@@ -17,7 +17,7 @@ import type { CameraValue, ImageValue, ModelPart, NodeGpu, SkyValue } from '../.
 import type { ModelRenderCtx, PartsDrawParams } from '../model-render';
 import { resolveAndDenoise } from './rt-denoise';
 import { RT_MAX_PIXELS, RT_STACK, RT_TILE_MIN, type RtFrame, type RtPacked } from './rt-layout';
-import { packScene, rtForgetLive, type PackOptions, rtLiveCount, rtUnsupported } from './rt-scene';
+import { packScene, rtForgetLive, rtRole, type PackOptions, rtLiveCount, rtUnsupported } from './rt-scene';
 import { createAccum, destroyAccum, destroyScene, disposeSkyTables, skyTable, tracePasses, uploadScene, type RtAccum, type RtScene } from './rt-trace';
 
 export interface RtRequest {
@@ -133,7 +133,12 @@ class Hasher {
   get seed(): number { return this.s >>> 0; }
 }
 
-function requestHash(r: RtRequest): { key: string; seed: number } {
+/** Parts the tracer holds (traced and stand-ins): the overlay (Hologram, Wire), smoke, fire and fog are redrawn every ask and stay out of the key. */
+function tracedParts(parts: readonly ModelPart[]): ModelPart[] {
+  return parts.filter((q) => { const k = rtRole(q); return k === 'traced' || k === 'standIn'; });
+}
+
+function requestHash(r: RtRequest, parts: readonly ModelPart[]): { key: string; seed: number } {
   const h = new Hasher();
   h.num(r.width); h.num(r.height); h.num(r.unit);
   const c = r.camera;
@@ -143,7 +148,7 @@ function requestHash(r: RtRequest): { key: string; seed: number } {
   h.num(r.skyBehind ? 1 : 0); h.num(r.passes);
   if (r.ground) { h.num(r.ground.y); h.nums(r.ground.center); h.num(r.ground.radius); h.num(r.ground.strength); } else h.num(-2);
   h.str(r.lightsKey ?? '');
-  for (const q of r.parts) {
+  for (const q of parts) {
     h.id(q.mesh); h.num(q.mesh.triangleCount); h.nums(q.mesh.bounds.min); h.nums(q.mesh.bounds.max);
     h.nums(q.matrix); h.str(q.shading ?? 'smooth'); h.num(q.catcher ? 1 : 0);
     if (q.tint) { h.str(q.tint.mode); h.nums(q.tint.color); }
@@ -328,18 +333,19 @@ async function renderRaytracedNow(ctx: ModelRenderCtx, r: RtRequest): Promise<Rt
   const st = stateOf(gpu);
   touchIdleTimer();
   // 3. who is asking (a cheap walk, nothing packed)
-  const { key, seed } = requestHash(r);
+  const tparts = tracedParts(r.parts);
+  const { key, seed } = requestHash(r, tparts);
   const refused = st.refused.get(key);
   if (refused) {
     note(refused);
     return raster;
   }
   const pack = async (): Promise<RtPacked | null> => {
-    const decoded = await decodePictures(ctx, r.parts);
-    const packed = packScene(r.parts, { decoded, ground: r.ground ?? null }, st.scenes[st.scenes.length - 1]?.packed ?? null);
+    const decoded = await decodePictures(ctx, tparts);
+    const packed = packScene(tparts, { decoded, ground: r.ground ?? null }, st.scenes[st.scenes.length - 1]?.packed ?? null);
     if (rtLiveCount() > 16) {
       const keep = new Set<string>();
-      for (const q of r.parts) if (q.mesh.liveKey) keep.add(q.mesh.liveKey);
+      for (const q of tparts) if (q.mesh.liveKey) keep.add(q.mesh.liveKey);
       rtForgetLive(keep);
     }
     if (packed.maxDepth > RT_STACK - 2) {

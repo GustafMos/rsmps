@@ -11,7 +11,7 @@ import { DEFAULT_MATERIAL, MAX_TRIANGLES } from '../gen-model';
 import { buildTriangleBvh } from '../triangle-bvh';
 import {
   RT_ATTR_BYTES, RT_ATTR_CORNER_BYTES, RT_INST, RT_INST_BYTES, RT_INST_CUTOUT, RT_INST_DOUBLE_SIDED, RT_INST_FLAT, RT_INST_FLIP,
-  RT_INST_CATCHER, RT_INST_HAS_UV, RT_INST_HAS_VERTEX_COLOR, RT_INST_UNLIT, RT_MAT, RT_MATF_DOUBLE_SIDED, RT_MATF_PLANAR, RT_MATF_TRIPLANAR, RT_MAT_BYTES, RT_MAT_EMISSIVE,
+  RT_INST_CATCHER, RT_INST_HAS_UV, RT_INST_HIDDEN, RT_INST_HAS_VERTEX_COLOR, RT_INST_UNLIT, RT_MAT, RT_MATF_DOUBLE_SIDED, RT_MATF_PLANAR, RT_MATF_TRIPLANAR, RT_MAT_BYTES, RT_MAT_EMISSIVE,
   RT_MAT_GLASS, RT_MAT_MATTE, RT_MAT_PBR, RT_MAT_SOFT, RT_MAX_TEXTURE_LAYERS, RT_NODE_BYTES, RT_NO_MAP, RT_STACK, RT_TRI_BYTES,
   rtI32, rtPackColor, rtPackNormal, rtU32,
   type RtMeshRange, type RtPacked, type RtTexture, type RtUnsupported,
@@ -21,10 +21,24 @@ import {
 
 const MAX_TEXTURE_BYTES_NOTE = 'too many pictures';
 
-/** Models whose look the traced path does not draw yet (step 1). */
-const UNSUPPORTED_MODELS: Record<string, string> = {
-  toon: 'toon', hologram: 'hologram', matcap: 'matcap', wire: 'wire',
-};
+/**
+ * Who draws a part of a raytraced picture (step 2, brief G):
+ *   traced   the tracer draws it (and it casts and takes shadows);
+ *   standIn  Toon and Matcap: the tracer holds a plain matte twin the camera does not see (it casts shadows and shows in mirrors),
+ *            and the normal draw puts the real look on top;
+ *   over     Hologram and Wire: not in the traced scene at all (see-through, no shadow), the normal draw puts them on top;
+ *   volume   smoke, fire and fog: the normal march draws them over the traced picture;
+ *   none     liquid (the whole picture goes back to the normal one).
+ */
+export type RtRole = 'traced' | 'standIn' | 'over' | 'volume' | 'none';
+export function rtRole(q: Pick<ModelPart, 'material' | 'volume' | 'liquid'>): RtRole {
+  if (q.liquid) return 'none';
+  if (q.volume) return 'volume';
+  const model = q.material && !q.material.pictureOnly ? q.material.model : '';
+  if (model === 'toon' || model === 'matcap') return 'standIn';
+  if (model === 'hologram' || model === 'wire') return 'over';
+  return 'traced';
+}
 
 const texId = new WeakMap<object, number>();
 let texCounter = 0;
@@ -62,10 +76,8 @@ export function rtUnsupported(parts: readonly ModelPart[], p: Record<string, unk
   const pics = new Set<number>();
   for (const q of parts) {
     if (q.liquid) return 'Raytracing does not draw liquid yet. Showing the normal picture.';
-    if (q.volume?.gas) return 'Raytracing does not draw smoke or fire yet. Showing the normal picture.';
-    if (q.volume?.fog) return 'Raytracing does not draw fog yet. Showing the normal picture.';
-    const m = q.material;
-    if (m && UNSUPPORTED_MODELS[m.model]) return `Raytracing does not draw the ${UNSUPPORTED_MODELS[m.model]} look yet. Showing the normal picture.`;
+    const role = rtRole(q);
+    if (role === 'over' || role === 'volume') continue;
     if (!seen.has(q.mesh)) { seen.add(q.mesh); tris += q.mesh.triangleCount; }
     for (const id of partPictureIds(q)) pics.add(id);
   }
@@ -326,7 +338,7 @@ export function packScene(realParts: readonly ModelPart[], opts: PackOptions = {
 
   for (let pi = 0; pi < parts.length; pi++) {
     const q = parts[pi];
-    if (q.liquid || q.volume) continue;
+    if (q.liquid || q.volume || rtRole(q) === 'over') continue;
     const mesh = packMesh(q.mesh);
     if (!mesh) continue;
     const inv = invertAffine(q.matrix);
@@ -385,7 +397,7 @@ export function packScene(realParts: readonly ModelPart[], opts: PackOptions = {
         } else if (real && real.model === 'glass') {
           rec[23] = Math.min(2, 1 + 3.75 * Math.max(0, real.f[1])); // refraction 0 = 1 (no bending), the default 0.12 = 1.45, never above 2
         }
-        if (real && real.flags.rim && real.model !== 'hologram' && real.model !== 'wire' && real.model !== 'matcap') {
+        if (real && real.flags.rim && real.model !== 'hologram' && real.model !== 'wire' && real.model !== 'matcap' && real.model !== 'toon') {
           const k = real.c[3];
           rec[24] = srgbToLin(Math.min(1, Math.max(0, real.c[0]))) * k; rec[25] = srgbToLin(Math.min(1, Math.max(0, real.c[1]))) * k; rec[26] = srgbToLin(Math.min(1, Math.max(0, real.c[2]))) * k;
           rec[27] = real.f[0];
@@ -406,6 +418,7 @@ export function packScene(realParts: readonly ModelPart[], opts: PackOptions = {
     if (q.mesh.hasColors && !override) flags |= RT_INST_HAS_VERTEX_COLOR;
     if (inv.det < 0) flags |= RT_INST_FLIP;
     if (q.catcher) flags |= RT_INST_CATCHER;
+    if (rtRole(q) === 'standIn') flags |= RT_INST_HIDDEN;
     // per-material decisions live in the materials (cut-off, two-sided); these two bits only say "some material of this part does"
     for (let k = 0; k < set.count; k++) {
       const rec = matRecords[set.offset + k];
