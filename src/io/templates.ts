@@ -6,6 +6,7 @@
 import { withCurrentEdition } from './project-upgrade';
 import { fallingShapesScene } from './templates-physics';
 import { build, PROJECT, type Spec } from './templates-build';
+import { gradeThis, GRADE_CHAIN } from '../engine/lib/grade-setup';
 import { madeNodeTemplates } from './templates-made';
 import type { Edge, GraphDoc, NodeInstance, ProjectSettings } from '../engine/types';
 
@@ -33,6 +34,27 @@ export interface Template {
   /** Node ids the template needs to exist in the registry (a missing one hides the template instead of breaking it). */
   requires: string[];
   graph: GraphDoc;
+}
+
+/**
+ * "Grade a clip": a stand-in picture and an Output, run through the SAME `gradeThis` the "Grade this" button uses, so the template and the button
+ * can never differ. The function only needs to know that each node has one picture in and one out, so a plain stand-in registry does; ids
+ * are then renamed to fixed ones so the template (and its thumbnail hash) is the same on every load.
+ */
+function gradeClipGraph(): GraphDoc {
+  const def = { category: 'color', inputs: { image: { type: 'image' } }, outputs: { image: { type: 'image' } }, params: {} };
+  const stub = { get: () => def } as never;
+  // a colorful test field stands in for the clip (a new project shows the grade at once); the label says to replace it
+  const base = build('Grade a clip', [{ id: 'src', type: 'voronoi', params: { mode: 'cells', scale: 160, motion: 0 }, label: 'Replace with your clip' }, OUT], ['src>out']);
+  const r = gradeThis(base, stub, 'src');
+  const rename = new Map<string, string>(r.ids.map((id, i) => [id, GRADE_CHAIN[i] === 'color-wheels' ? 'wheels' : GRADE_CHAIN[i] === 'white-balance' ? 'wb' : GRADE_CHAIN[i]]));
+  const nid = (id: string) => rename.get(id) ?? id;
+  return {
+    ...r.graph,
+    nodes: r.graph.nodes.map((n) => ({ ...n, id: nid(n.id), ...(n.frame ? { frame: 'grade' } : {}) })),
+    edges: r.graph.edges.map((e, i) => ({ ...e, id: `e${i + 1}`, from: { ...e.from, node: nid(e.from.node) }, to: { ...e.to, node: nid(e.to.node) } })),
+    frames: (r.graph.frames ?? []).map((f) => ({ ...f, id: 'grade' })),
+  };
 }
 
 /** Move nodes of a built graph to chosen places (x, y) so tall nodes do not overlap. */
@@ -1531,6 +1553,14 @@ export const TEMPLATES: Template[] = [
   }),
 
   /* ------------------------------------------ Color ------------------------------------------ */
+  make({
+    id: 'grade-a-clip',
+    title: 'Grade a clip',
+    group: 'Color',
+    description: 'White balance, exposure, color wheels and curves in one frame called Grade. Nothing changes until you move a slider.',
+    needs: 'clip',
+    graph: gradeClipGraph(),
+  }),
   make({
     id: 'teal-orange',
     title: 'Teal and orange grade',

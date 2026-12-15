@@ -13,6 +13,7 @@ import { freezeIntoSpace } from '../../engine/lib/freeze-setup';
 import { freezeOneObject, giveEachThingItsOwnLook, nameTagsOnThings, type FindObjectsSetup } from '../../engine/lib/find-objects-setup';
 import { flowThroughPicture } from '../../engine/lib/flow-setup';
 import { cutWithShape, fitToLoop, giveOwnLoop, moveResult3d } from '../../engine/lib/boolean-setup';
+import { gradeThis } from '../../engine/lib/grade-setup';
 import { putInScene } from '../../engine/lib/scene-setup';
 import { plantTrees } from '../../engine/lib/environment/plant-setup';
 import { setOnFire as setNodeOnFire } from '../../engine/lib/fire-setup';
@@ -2107,6 +2108,29 @@ export class Editor {
     this.patch({ selection: [made], selectedFrame: null });
     this.setViewed(this.fullId(made));
     this.toast('Added a Repeat after it. Set its loop length and speed.', 'ok');
+    return made;
+  }
+
+  /**
+   * "Grade this": White Balance, Exposure, Color Wheels and Curves wired after a picture node, in a frame called Grade, ONE undo step.
+   * Selects and views the Color Wheels node. Returns its id.
+   */
+  gradeThis(nodeId: string): string | null {
+    let made: string | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = gradeThis(g, this.registry, nodeId);
+        made = r.focusId;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    this.patch({ selection: [made], selectedFrame: null });
+    this.setViewed(this.fullId(made));
+    this.toast('Added a Grade: white balance, exposure, color wheels and curves. Nothing changes until you move something.', 'ok');
     return made;
   }
 

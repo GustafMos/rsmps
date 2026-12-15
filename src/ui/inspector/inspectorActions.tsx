@@ -1,3 +1,5 @@
+import { canGrade } from '../../engine/lib/grade-setup';
+import { gradeThisAndShow } from './gradeThis';
 import { useState, type ComponentType } from 'react';
 import type { AnyNodeDef, NodeInstance } from '../../engine/types';
 import type { Editor } from '../store/editor';
@@ -59,7 +61,7 @@ export interface InspectorAction {
 }
 
 /** The headings, in the order they appear in a page. */
-export const SECTION_ORDER = ['Smooth playback', 'Text', 'Shape', 'Turn into', 'Movement', 'Camera and scene', 'Use it for', 'Land', 'Physics', 'Put in liquid'];
+export const SECTION_ORDER = ['Color', 'Smooth playback', 'Text', 'Shape', 'Turn into', 'Movement', 'Camera and scene', 'Use it for', 'Land', 'Physics', 'Put in liquid'];
 
 const has = (ed: Editor, type: string) => !!ed.registry.get(type);
 
@@ -208,6 +210,18 @@ function FitToLoop({ id, ed }: ActionCtx) {
         Fit to the loop
       </button>
       <p className="rs-insp__hint">Adds a Loop Sync after the video, so it plays exactly once per project loop and starts again exactly when the loop does. Its clip length is filled in from the video.</p>
+    </div>
+  );
+}
+
+function GradeThis({ id, ed, app }: ActionCtx) {
+  return (
+    <div className="rs-insp__sec" data-grade-this-panel>
+      <div className="rs-caps">Grade</div>
+      <button className="rs-btn" data-grade-this title="Adds white balance, exposure, color wheels and curves after this, wired for you." onClick={() => gradeThisAndShow(ed, app, id)}>
+        Grade this
+      </button>
+      <p className="rs-insp__hint">Adds White Balance, Exposure, Color Wheels and Curves after this, in one frame called Grade. The picture stays the same until you move something.</p>
     </div>
   );
 }
@@ -486,6 +500,7 @@ function MakeNormalMap({ id, ed, app }: ActionCtx) {
 
 /** Every one-step setup of the inspector. To add one, add an entry here: the tab bar, the count and the page follow. */
 export const INSPECTOR_ACTIONS: InspectorAction[] = [
+  { id: 'grade-this', page: 'add', section: 'Color', applies: ({ ed, node }) => canGrade(ed.registry, node, ed.level), Panel: GradeThis },
   { id: 'cache-shot', page: 'add', section: 'Smooth playback', applies: ({ ed, node }) => canCacheShot({ ed }, node), Panel: CacheShot },
   { id: 'cut', page: 'add', section: 'Shape', applies: ({ node }) => canCutWithShape(node), Panel: CutAction },
   { id: 'move-result', page: 'add', section: 'Shape', applies: ({ node }) => canMoveResult(node), Panel: ({ id }) => <MoveResultPanel id={id} /> },
