@@ -1,4 +1,5 @@
 import { defineNode } from '../../define';
+import { depthFor } from '../../lib/layers';
 
 const SIDES: Record<string, number> = { circle: 0, hexagon: 6, octagon: 8 };
 const QUALITY: Record<string, number> = { draft: 64, normal: 160, high: 288 };
@@ -15,7 +16,7 @@ export default defineNode({
     does: 'Out-of-focus blur with a real camera look: the blur is a disc or polygon (bokeh), bright lights bloom into visible discs, and an optional depth map keeps the in-focus band sharp.',
     steps: [
       'Wire a picture into Image.',
-      'You can also wire a picture into Depth and a mask into Mask (optional).',
+      'You can also wire a picture into Depth and a mask into Mask (optional). A picture that carries a Depth layer (Attach Layer) is used without wiring Depth.',
       'Change Blur size, Bokeh shape and Blade rotation in the panel until it looks right. Blur size: Radius of the out-of-focus disc.',
       'Use the Image output: wire it into the next effect, or into Output to see the result.',
     ],
@@ -69,7 +70,8 @@ export default defineNode({
   render(ctx) {
     const p = ctx.params;
     const src = ctx.in.image;
-    const depth = ctx.in.depth;
+    const depth = depthFor(ctx.in.depth, src);
+    if (depth && !ctx.in.depth) ctx.note("Using the picture's Depth layer");
     if (p.radius < 0.5) return { image: src };
     const gpu = ctx.gpu;
 

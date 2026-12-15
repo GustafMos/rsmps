@@ -1,4 +1,5 @@
 import { defineNode } from '../../define';
+import { depthFor } from '../../lib/layers';
 import { asImage, growMask, guidedSmooth, shrinkTo } from '../../lib/mask-util';
 import type { ImageValue, MaskValue, NodeGpu } from '../../types';
 import { gaussianBlur } from '../filter/blur.node';
@@ -139,7 +140,7 @@ export default defineNode({
     does: 'Splits one image into 2-4 depth layers with their hidden parts filled in, ready for Parallax.',
     steps: [
       'Wire a picture into Image.',
-      'You can also wire a picture into Depth map (white = near) (optional).',
+      'You can also wire a picture into Depth map (white = near) (optional). A picture that carries a Depth layer (Attach Layer) is used without wiring it.',
       'Change Layers, Split by and Invert depth in the panel until it looks right. Invert depth: Use when the connected map has black = near.',
       'Its outputs are Layer 1 (back), Layer 2, Layer 3, Layer 4 (front) and Depth: wire the ones you need into the nodes that use them.',
     ],
@@ -191,12 +192,14 @@ export default defineNode({
     const work = shrinkTo(gpu, img, 512);
 
     // --- depth map at work resolution, then edge-aware upsample to full resolution -------------------------------
+    const depthIn = depthFor(ctx.in.depth, img);
+    if (depthIn && !ctx.in.depth) ctx.note("Using the picture's Depth layer");
     let raw: MaskValue;
-    if (ctx.in.depth) {
+    if (depthIn) {
       raw = gpu.passMask({
         label: 'depth-input',
         size: work,
-        textures: { d: ctx.in.depth },
+        textures: { d: depthIn },
         uniforms: { inv: p.invertDepth },
         wgsl: /* wgsl */ `
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
@@ -212,7 +215,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     const factor = Math.max(1, img.width / work.width);
     const depth = guidedSmooth(gpu, raw, asImage(img), {
       radius: Math.max(3, factor * 1.5 + 2),
-      iterations: ctx.in.depth ? 1 : 2,
+      iterations: depthIn ? 1 : 2,
       colorSigma: 0.12,
     });
 
