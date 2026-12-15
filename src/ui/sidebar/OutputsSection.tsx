@@ -3,7 +3,7 @@ import { KIND_SHORT, describeOutput, hasKind, kindOptions } from '../lib/outputI
 import { exportCount, outputNodes } from '../../engine/graph';
 import { MenuPopup, type MenuItem } from '../components/Menu';
 import { frameSize, hasFrameParams } from '../viewer/FrameControl';
-import { CATEGORIES } from '../../engine/types';
+import { nodeColor } from '../lib/family';
 import { kindLabel, readDestinations } from '../../engine/lib/output-destinations';
 import { Icon } from '../components/Icon';
 import { PanelHeader } from '../panels/PanelHeader';
@@ -59,7 +59,7 @@ export function OutputsSection({ stacked = false }: { stacked?: boolean } = {}) 
                 }}
                 title={`${n.label || def.title}${fs ? ` · ${fs.width}×${fs.height}` : ''}: select and view this output`}
               >
-                {isAudioOut(id) ? <Icon name="volume" size={14} /> : <span className="rs-side__chip" style={{ background: CATEGORIES[def.category]?.color }} />}
+                {isAudioOut(id) ? <Icon name="volume" size={14} /> : <span className="rs-side__chip" style={{ background: nodeColor(def) }} />}
                 <span className="rs-side__name">{n.label || def.title}</span>
                 {active === id && <span className="rs-side__active" title="Active output: previews use its frame">active</span>}
                 {errors.has(id) && <Icon name="warn" size={13} />}

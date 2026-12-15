@@ -1,5 +1,6 @@
 import { Fragment, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { libraryAssetName, nodeDisplayName } from '../lib/nodeTitle';
+import { nodeColor } from '../lib/family';
 import { CATEGORIES, type AnyNodeDef, type InputSchema, type NodeInstance, type ParamDef } from '../../engine/types';
 import { Icon } from '../components/Icon';
 import { NumberField } from '../components/NumberField';
@@ -225,7 +226,7 @@ function NodePanel({ id }: { id: string }) {
     <div className="rs-insp__scroll">
       <div className="rs-insp__sec">
         <div className="rs-insp__kind" title={`Node type: ${def.id}`}>
-          <span className="rs-insp__chip" style={{ background: cat?.color }} />
+          <span className="rs-insp__chip" style={{ background: nodeColor(def) }} />
           <span className="rs-caps">{cat?.title}</span>
           <span className="rs-insp__id">{nodeDisplayName(node, def, libraryAssetName(io.library))}</span>
         </div>

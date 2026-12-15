@@ -388,6 +388,13 @@ A wire may carry `Edge.convert` (a way id, `/^[a-z0-9-]{1,40}$/`) to pick anothe
   `ConvertEnv.canvas` is the picture size of the receiving node (used by points → picture / mask). The viewer asks for a picture with `EvalRequest.asPicture`: through `EvalGate.evaluateHeld`, a result that is only points
   is drawn like Draw Points with its defaults (`Engine.pointsPicture`). A preview only, nothing is wired.
 
+### Wire families
+
+Wire colours are not per kind: every `SocketType` belongs to one of a few families (picture, value, motion and time, sound, 3D, points, found things; recipe and project for later) and takes its colour.
+A small mark inside the socket dot (plain dot, ring, target, square, diamond, triangle, half) says the exact kind. The table is `src/engine/families.ts` (`FAMILY_OF`, `KIND_INFO`, `nodeFamily`);
+it is typed over `SocketType`, so a new kind does not compile until it has a family and a free mark. The colours are the `--fam-*` tokens in `src/ui/tokens.css` (`--sock-*` point at them).
+Terrain keeps its black wire and strip as the single exception. A node's strip colour is the family of its first output; nodes about the project itself (`PROJECT_NODE_TYPES`, Output nodes) get the Project strip.
+
 ## Pending rules (to be numbered)
 
 - **Game state = `keepsState` + `ctx.lastState()`.** For the Game page's unlooped run (`Player.setRunOn(true)`): a node with `keepsState: true` may return a reserved
