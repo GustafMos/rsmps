@@ -30,6 +30,7 @@ import { canShowRoomPoints, roomPointsDrawer, showRoomAsPoints } from '../../eng
 import { canSetUpFindObjects } from '../../engine/lib/find-objects-setup';
 import { KNOWN_NAMES, parseLookFor } from '../../engine/lib/find-objects-math';
 import { cacheThisShot, cacheShotLabel, canCacheShot } from '../store/cacheShot';
+import { ProjectorsSideBySide } from './ProjectorsPanel';
 import { ObjectScope, canShowObjectScope } from './ObjectScope';
 
 /** The pages of a node's inspector. Settings is always there; the others show only when they have something for the node. */
@@ -408,6 +409,15 @@ function AddCornerPin({ id, ed, app }: ActionCtx) {
   );
 }
 
+function AddProjectionMap({ id, ed, app }: ActionCtx) {
+  return (
+    <div className="rs-insp__sec" data-projection-map-setup>
+      <button className="rs-btn rs-btn--primary" data-add-projection-map onClick={() => { if (ed.addProjectionMapBeforeOutput(id)) frameGraph(app); }}>Add Projection Map</button>
+      <p className="rs-insp__hint">Several surfaces from one projector: boxes, walls, screens.</p>
+    </div>
+  );
+}
+
 function AnimateLetters({ id, ed, app }: ActionCtx) {
   const add = (t: 'write-on' | 'letter-offset' | 'letter-colors') => { if (ed.addLetterEffect(id, t)) frameGraph(app); };
   return (
@@ -560,6 +570,8 @@ export const INSPECTOR_ACTIONS: InspectorAction[] = [
   { id: 'find-objects-looks', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canSetUpFindObjects(node, ed.registry), Panel: FindObjectsLooks },
   { id: 'use-path', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canAddFromPath(node) && has(ed, 'polygon-mask'), Panel: UsePath },
   { id: 'corner-pin', page: 'add', section: 'Fit to a surface', applies: ({ ed, node }) => node.type === 'image-out' && has(ed, 'corner-pin') && !ed.hasCornerPinBefore(node.id), Panel: AddCornerPin },
+  { id: 'projectors-side-by-side', page: 'add', section: 'Fit to a surface', applies: ({ ed, node }) => node.type === 'image-out' && ed.canSetUpProjectors(node.id), Panel: ProjectorsSideBySide },
+  { id: 'projection-map', page: 'add', section: 'Fit to a surface', applies: ({ ed, node }) => node.type === 'image-out' && has(ed, 'projection-map') && !ed.hasNodeBefore(node.id, 'projection-map'), Panel: AddProjectionMap },
   { id: 'animate-letters', page: 'add', section: 'Text', applies: ({ ed, node }) => node.type === 'text' && has(ed, 'write-on') && has(ed, 'letter-offset') && has(ed, 'letter-colors') && !!ed.registry.get('text')?.inputs.letters, Panel: AnimateLetters },
   { id: 'droste-wobble', page: 'add', section: 'Use it for', applies: ({ node, wired }) => node.type === 'droste' && !wired.has('edge'), Panel: Wobble },
   { id: 'switch-fade', page: 'add', section: 'Use it for', applies: ({ node }) => node.type === 'switch', Panel: SwitchFade },

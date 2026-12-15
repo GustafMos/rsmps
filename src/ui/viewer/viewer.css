@@ -351,3 +351,5 @@
 /* Corner Pin / Mesh Warp (WarpOverlay.tsx): the handles sit on the picture's corners, so the tool row goes top-centre (on a phone it is in the dock) and the handles stay above it */
 .rs-warp .rs-giz__svg { z-index: 6; }
 .rs-warp > .rs-b2d__chips { left: 50%; transform: translateX(-50%); }
+.rs-pmap__hit { fill: transparent; stroke: none; pointer-events: all; cursor: pointer; touch-action: none; }
+.rs-pmap__surface[data-selected='1'] .rs-pmap__hit { cursor: move; }

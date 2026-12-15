@@ -561,6 +561,34 @@ export const TEMPLATES: Template[] = [
     ),
   }),
   make({
+    id: 'projection-map-three',
+    title: 'Projection Map: three surfaces',
+    group: 'Video art',
+    description: 'One projector, three things to light: the left, middle and right third of a picture, each placed on its own surface. Select the Projection Map and drag the corners onto your surfaces.',
+    graph: build(
+      'Projection Map: three surfaces',
+      [
+        { id: 'chart', type: 'test-pattern', label: 'Test pattern: swap for your picture' },
+        {
+          id: 'map',
+          type: 'projection-map',
+          label: 'Drag the corners',
+          params: {
+            selected: 's2',
+            surfaces: [
+              { id: 's1', name: 'Left', slice: [0, 0, 0.3333, 1], corners: [[0.04, 0.12], [0.3, 0.07], [0.3, 0.86], [0.04, 0.92]] },
+              { id: 's2', name: 'Middle', slice: [0.3333, 0, 0.3333, 1], corners: [[0.37, 0.2], [0.64, 0.2], [0.64, 0.8], [0.37, 0.8]] },
+              { id: 's3', name: 'Right', slice: [0.6667, 0, 0.3333, 1], corners: [[0.7, 0.07], [0.96, 0.13], [0.96, 0.92], [0.7, 0.86]] },
+            ],
+          },
+        },
+        OUT,
+      ],
+      ['chart>map', 'map>out'],
+      { width: 1280, height: 720 },
+    ),
+  }),
+  make({
     id: 'build-your-own-glitch',
     title: 'Build your own glitch',
     group: 'Video art',
