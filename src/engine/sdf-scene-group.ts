@@ -44,7 +44,7 @@ export function sdfPlacementProblem(root: GraphDoc, path: readonly string[], nod
   return stray(nodes) ? SDF_HINT : null;
 }
 
-/** A fresh SDF Scene group node: a Scene Output, one Sphere wired to it, the render settings exposed, camera / material / size inputs, image / depth / scene outputs. */
+/** A fresh SDF Scene group node: a SDF Render, one Sphere wired to it, the render settings exposed, camera / material / size inputs, image / depth / scene outputs. */
 export function newSdfScene(registry: Pick<Registry, 'get'>, id: string, at: { x: number; y: number }): NodeInstance {
   const renderDef = registry.get(SDF_RENDER_TYPE);
   const shapeDef = registry.get(SDF_SHAPE_TYPE);

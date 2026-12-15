@@ -1,6 +1,6 @@
 /**
  * The per-shape handles of an SDF Scene against really rendered pixels: where the handle says a shape is, the scene must draw it, and a drag
- * worked out by the handle's own maths must carry the drawn shape by that many pixels, also for a shape under a rotated and scaled SDF Move
+ * worked out by the handle's own maths must carry the drawn shape by that many pixels, also for a shape under a rotated and scaled SDF Transform
  * inside a rotated scene, in a landscape and a portrait picture. Also CPU picking against the GPU's own depth.
  */
 import { describe, expect, it } from 'vitest';
@@ -20,7 +20,7 @@ let shared: ReturnType<typeof harness> | null = null;
 const T = () => (shared ??= harness());
 const TO = { timeout: 180_000 };
 
-/** The scene is rotated, the shape sits under an SDF Move that is rotated and scaled too. */
+/** The scene is rotated, the shape sits under an SDF Transform that is rotated and scaled too. */
 const SCENE = { rotX: 20, rotY: -35, rotZ: 8, objectScale: 1.1, posX: 0.15, posY: -0.1, cameraType: 'perspective', fov: 40, scale: 0.6, ambient: 1, specular: 0, ao: 0 };
 const MOVE = { posX: 0.5, posY: 0.2, posZ: -0.3, rotX: 15, rotY: 40, rotZ: -25, objectScale: 1.4 };
 const SHAPE = { shape: 'sphere', radius: 0.14, posX: -0.3, posY: 0.25, posZ: 0.2 };
@@ -75,7 +75,7 @@ async function viewOf(graph: GraphDoc, size: { width: number; height: number }) 
 for (const size of [{ width: 256, height: 160 }, { width: 160, height: 256 }]) {
   const name = `${size.width}x${size.height}`;
 
-  it(`${name}: the handle sits on the centre of the drawn shape (under a rotated, scaled SDF Move in a rotated scene)`, TO, async () => {
+  it(`${name}: the handle sits on the centre of the drawn shape (under a rotated, scaled SDF Transform in a rotated scene)`, TO, async () => {
     // the other shape is in the scene for the tree, but the centre of coverage is measured on the shape alone
     const full = await build(true, {}, size);
     const alone = await build(false, {}, size);

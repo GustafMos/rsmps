@@ -10,7 +10,7 @@
  *  - the slot chain `acc = op(acc, shape, smooth x gooeyness)` becomes SDF Combine nodes in slot order: the same operator and the same
  *    blend radius, so shape and colour blending are the same maths. Neighbouring hard joins of one operator share a single Combine;
  *  - Mirror, Shell, Twist, Bend, Inflate (as Round) and Repeat become SDF Modify nodes in the order SDF 3D applies them;
- *  - camera, spin, light, shading, quality, picture settings and the scene's own move / scale are the Scene Output settings on the group.
+ *  - camera, spin, light, shading, quality, picture settings and the scene's own move / scale are the SDF Render settings on the group.
  * Approximated: endless Repeat (a limited number of copies), Noise displace (another noise pattern).
  * Not available: Morph 1 to 2, Kaleidoscope, Texture, Displace map, Taper, Melt, Explode, Low-fi snap, Morph to sphere.
  */

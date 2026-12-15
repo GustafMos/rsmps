@@ -277,7 +277,7 @@ export function eulerZYX(m: M3, near: Euler = [0, 0, 0], limit = 360): Euler {
 const IDENTITY3: M3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 const transposeM = (m: M3): M3 => [m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]];
 /**
- * Rotate X / Y / Z of an object whose WORLD rotation is `world`, when it sits inside a parent turned by `parent` (an SDF Move or a scene):
+ * Rotate X / Y / Z of an object whose WORLD rotation is `world`, when it sits inside a parent turned by `parent` (an SDF Transform or a scene):
  * its own angles are written in the parent's space, so the parent's turn is taken off first. No parent = `eulerZYX`.
  */
 export const localEuler = (world: M3, parent: M3, near: Euler): Euler => eulerZYX(parent === IDENTITY3 ? world : mul3(transposeM(parent), world), near);

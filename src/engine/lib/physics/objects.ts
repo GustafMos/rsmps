@@ -24,7 +24,7 @@ export interface Collider {
   note: string | null;
 }
 
-/** Nodes that can be given physics: the ones with a Motion socket that are not groups, not the Physics node itself and not the scene's own camera (Scene Output). */
+/** Nodes that can be given physics: the ones with a Motion socket that are not groups, not the Physics node itself and not the scene's own camera (SDF Render). */
 export function canBePhysical(node: NodeInstance, registry: Registry): boolean {
   if (node.type === PHYSICS_TYPE || node.type === 'sdf-render') return false;
   if ((node.params as Record<string, unknown>).kind === 'group') return false;
