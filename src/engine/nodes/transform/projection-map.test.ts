@@ -116,7 +116,7 @@ describe('projection-map', () => {
     expect(px(plain, 0.75, 0.5)[0]).toBeGreaterThan(240);
     expect(px(plain, 0.75, 0.5)[1]).toBeLessThan(15);
     const lit = await t.pixels((await t.run('projection-map', { surfaces, selected: 'b', highlight: true }, { image: src })).image as never);
-    expect(px(lit, 0.62, 0.5)[1]).toBeGreaterThan(240);
+    expect(px(lit, 0.69, 0.5)[1]).toBeGreaterThan(240);
     expect(px(lit, 0.25, 0.5)[1]).toBeLessThan(15);
   });
 
