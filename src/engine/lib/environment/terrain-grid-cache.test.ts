@@ -16,6 +16,7 @@ function rig(opts: { sig?: () => string; varies?: boolean; node?: string } = {})
   });
   const ctx: TerrainGridCtx = {
     nodeId: opts.node ?? 'n1',
+    quality: 'preview',
     gpu: { pass: (() => ({ texture: {} })) as never, read: read as never, recycle: (() => {}) as never },
     time: { get frame() { return frame; } },
     item: { index: 0 },

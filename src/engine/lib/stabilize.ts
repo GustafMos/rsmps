@@ -119,7 +119,7 @@ export function findCornersCore(g: Grey, opts: { cell?: number; border?: number;
   const cell = opts.cell ?? Math.max(10, Math.round(long / 14));
   const border = opts.border ?? Math.max(8, Math.round(long / 28));
   const min = opts.min ?? 20;
-  if (!c || !Number.isInteger(cell) || !Number.isInteger(border) || cell < 1 || border < 0 || !Number.isFinite(min) || g.d.length < w * h) return null;
+  if (!c || !Number.isInteger(cell) || !Number.isInteger(border) || cell < 1 || border < 2 || !Number.isFinite(min) || g.d.length < w * h) return null;
   if (w < 2 * border + 6 || h < 2 * border + 6) return [];
   try {
     const cells = Math.ceil(w / cell) * Math.ceil(h / cell);
