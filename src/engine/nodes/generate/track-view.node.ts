@@ -5,6 +5,7 @@ export default defineNode({
   id: 'track-view',
   title: 'Draw Track',
   category: 'game',
+  madeFor: ['game'],
   description:
     'Draws a Race Track from a 3D Camera, on the floor, see-through where there is no road. Use it when the camera follows the car: the road cannot take that camera itself, because the car already waits for the road.',
   guide: {

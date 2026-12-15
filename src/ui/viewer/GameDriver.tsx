@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { controlsFromStick } from '../../io/game-input';
 import { GameKeys } from '../../io/game-keys';
-import { isGameTab } from '../store/editor';
+import { isGameProject } from '../store/editor';
 import { useApp, useEd } from '../store/context';
 import { stopGame, useGamePlaying, useGameProject } from '../store/game';
 import '../transport/game.css';
@@ -16,7 +16,7 @@ const coarse = (): boolean => typeof matchMedia === 'function' && matchMedia('(p
 export function GameDriver() {
   const { io } = useApp();
   const playing = useGamePlaying();
-  const isGame = useEd((s) => isGameTab(s));
+  const isGame = useEd((s) => isGameProject(s, io.registry));
   const startedIn = useGameProject();
   const project = useEd((s) => s.activeProject);
   // leaving the game tab (or closing it) ends the game

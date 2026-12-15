@@ -27,6 +27,7 @@ export default defineNode({
   id: 'arena-view',
   title: 'Draw Arena',
   category: 'game',
+  madeFor: ['game'],
   keepsState: true,
   description:
     'Draws the top-down game: a dark glowing field that scrolls under your hero, the enemies, the gems, your weapon and the hero with a neon trail. It follows the hero. Needs nothing behind it: its picture is complete.',
