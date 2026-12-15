@@ -1,6 +1,5 @@
 import { defineNode } from '../../define';
-import { DEPTH_WGSL } from '../../lib/depth';
-import { depthMaskPass } from '../../lib/depth-heuristic';
+import { depthConvertPass, depthMaskPass } from '../../lib/depth-heuristic';
 
 /**
  * Converts between the two depth conventions (lib/depth.ts): the 3D nodes' scene depth (distance in scene units, alpha = hit) and the
@@ -47,27 +46,7 @@ export default defineNode({
   summary: (p) => (p.mode === 'scene-to-picture' ? `3D to map ${p.near}-${p.far}` : `map to 3D ${p.near}-${p.far}`),
   render(ctx) {
     const p = ctx.params;
-    const depth = ctx.gpu.pass({
-      label: 'depth-convert',
-      size: ctx.in.depth,
-      format: 'rgba16float',
-      textures: { src: ctx.in.depth },
-      uniforms: { toPicture: p.mode === 'scene-to-picture', near: p.near, far: p.far, inv: p.invert },
-      wgsl: /* wgsl */ `${DEPTH_WGSL}
-fn fx(uv: vec2f, px: vec2f) -> vec4f {
-  let c = textureSampleLevel(src, smpNearest, uv, 0.0);
-  if (u.toPicture > 0.5) {
-    // misses (alpha 0) are infinitely far
-    var d = select(0.0, dp_sceneToPicture(c.r, u.near, u.far), c.a > 0.5);
-    if (u.inv > 0.5) { d = 1.0 - d; }
-    return vec4f(d, d, d, 1.0);
-  }
-  var d = luma(c.rgb / max(c.a, 0.004));
-  if (u.inv > 0.5) { d = 1.0 - d; }
-  let z = dp_pictureToScene(d, u.near, u.far);
-  return vec4f(z, z, z, 1.0);
-}`,
-    });
+    const depth = depthConvertPass(ctx.gpu, ctx.in.depth, p.mode === 'scene-to-picture', p.near, p.far, p.invert);
     // The mask is always the depth MAP (white = near): the result when converting to a map, the input when converting from one.
     return { depth, mask: ctx.wants('mask') ? depthMaskPass(ctx.gpu, p.mode === 'scene-to-picture' ? depth : ctx.in.depth) : null };
   },

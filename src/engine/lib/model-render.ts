@@ -1467,6 +1467,10 @@ export interface PartsOptions {
   skyBehind?: boolean;
   /** Also make the depth picture (see `depth` in the result). */
   wantDepth?: boolean;
+  /** Also make a normals picture (see `normal` in the result): made from the finished depth by one extra pass, so it needs and forces the depth, for the normal and the traced picture alike. Left out = nothing extra is drawn. */
+  wantNormal?: boolean;
+  /** Internal: told the camera the picture is drawn with (the wired one or the built-in one that frames the parts). */
+  onCamera?: (camera: CameraValue) => void;
   /** Internal: the light's view for a ground shadow. */
   lightView?: boolean;
   /** Real cast shadows from the light: every part shadows every part (and itself). */
@@ -1658,6 +1662,76 @@ export async function renderModelPartsFull(
   camera: CameraValue | null,
   allParts: readonly ModelPart[],
   opts: PartsOptions = {},
+): Promise<{ image: ImageValue; depth: ImageValue | null; normal: ImageValue | null; cam: CameraValue | null }> {
+  if (opts.wantNormal !== true) return { ...(await renderModelPartsBase(ctx, p, size, camera, allParts, opts)), normal: null, cam: null };
+  const seen: { cam: CameraValue | null } = { cam: null };
+  const r = await renderModelPartsBase(ctx, p, size, camera, allParts, { ...opts, wantDepth: true, onCamera: (c) => { seen.cam = c; } });
+  const cam = seen.cam;
+  const depth = r.depth!;
+  // nothing drawn (no camera was needed): empty normals
+  const normal = ctx.gpu.pass({
+    label: 'model-3d normals',
+    size: { width: depth.width, height: depth.height, unit: depth.unit },
+    format: 'rgba16float',
+    uniforms: cam ? cameraUniforms(cam, depth.width, depth.height) : {},
+    textures: { D: depth },
+    wgsl: cam ? NORMALS_FROM_DEPTH_WGSL : 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return vec4f(0.0); }',
+  });
+  // the depth was only made for the normals: give it back
+  if (opts.wantDepth !== true) ctx.gpu.recycle(depth);
+  return { image: r.image, depth: opts.wantDepth === true ? depth : null, normal, cam };
+}
+
+/**
+ * Normals of the finished picture, from its depth (the Depth encoding of docs/ENGINE.md): each pixel's surface point is the camera ray times
+ * the depth; the normal is the cross of the steps to the neighbours (the nearer neighbour on each axis, so an edge does not tilt it), turned
+ * toward the camera. World space, stored as n * 0.5 + 0.5 (x right, y up, z forward), a = 1 where a surface was hit.
+ */
+const NORMALS_FROM_DEPTH_WGSL = /* wgsl */ `
+${RAY_WGSL}
+${FRAME_WGSL}
+fn surfAt(px: vec2f, hit: ptr<function, bool>, rdOut: ptr<function, vec3f>) -> vec3f {
+  let sz = vec2f(textureDimensions(D));
+  let q = clamp(px, vec2f(0.5), sz - vec2f(0.5));
+  let v = textureSampleLevel(D, smp, q / sz, 0.0);
+  var ro = vec3f(0.0);
+  var rd = vec3f(0.0, 0.0, 1.0);
+  let ok = rayAt(q, &ro, &rd);
+  *hit = ok && v.a > 0.5;
+  *rdOut = rd;
+  return ro + rd * v.r;
+}
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  var h0 = false; var h1 = false; var h2 = false; var h3 = false; var h4 = false;
+  var rd = vec3f(0.0, 0.0, 1.0);
+  var tmp = vec3f(0.0);
+  let c = surfAt(px, &h0, &rd);
+  if (!h0) { return vec4f(0.0); }
+  let r = surfAt(px + vec2f(1.0, 0.0), &h1, &tmp);
+  let l = surfAt(px - vec2f(1.0, 0.0), &h2, &tmp);
+  let d = surfAt(px + vec2f(0.0, 1.0), &h3, &tmp);
+  let t = surfAt(px - vec2f(0.0, 1.0), &h4, &tmp);
+  var dx = r - c; var okx = h1;
+  if (!h1 || (h2 && length(c - l) < length(r - c))) { dx = c - l; okx = h2; }
+  var dy = d - c; var oky = h3;
+  if (!h3 || (h4 && length(c - t) < length(d - c))) { dy = c - t; oky = h4; }
+  if (!okx || !oky) { return vec4f(-rd * 0.5 + 0.5, 1.0); }
+  var n = cross(dy, dx);
+  let len = length(n);
+  if (len < 1e-12) { return vec4f(-rd * 0.5 + 0.5, 1.0); }
+  n = n / len;
+  if (dot(n, rd) > 0.0) { n = -n; }
+  return vec4f(n * 0.5 + 0.5, 1.0);
+}
+`;
+
+async function renderModelPartsBase(
+  ctx: ModelRenderCtx,
+  p: PartsDrawParams,
+  size: { width: number; height: number; unit?: number },
+  camera: CameraValue | null,
+  allParts: readonly ModelPart[],
+  opts: PartsOptions = {},
 ): Promise<{ image: ImageValue; depth: ImageValue | null }> {
   const { sky = null, lightView = false } = opts;
   const out = ctx.gpu.alloc(size.width, size.height, size.unit ?? 1, 'rgba8unorm');
@@ -1719,6 +1793,7 @@ export async function renderModelPartsFull(
       orthoSize: unit.orthoSize * radiusW,
     };
   }
+  opts.onCamera?.(cam);
   const basis = cameraBasis(cam);
   const dist = Math.hypot(basis.position[0] - centerW[0], basis.position[1] - centerW[1], basis.position[2] - centerW[2]);
   const reach = radiusW * 1.15;

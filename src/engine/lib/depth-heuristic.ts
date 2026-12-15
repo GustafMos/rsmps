@@ -1,3 +1,4 @@
+import { DEPTH_WGSL } from './depth';
 import { gridFor, occupancy, signedField } from './gen-sdf2d';
 import { analyseSubject, subjectScore, SUBJECT_DEFAULTS, type SubjectAnalysis } from './mask-subject-gpu';
 import { asImage, fitTo } from './mask-util';
@@ -421,6 +422,31 @@ export interface DepthHeuristicCtx {
  * A depth map as a MASK (coverage = nearness: white = near), so it can go straight into any mask input: limit an effect to the
  * foreground, fade it with distance. Mask Invert selects the background; Mask Levels narrows it to a band of depth.
  */
+/** Depth Convert's pass, shared with 3D Scene's depth layer: 3D distance (r = units, a = hit) to a depth map (white = near, no hit = black) when `toPicture`, or back. */
+export function depthConvertPass(gpu: NodeGpu, src: ImageValue, toPicture: boolean, near: number, far: number, invert: boolean): ImageValue {
+  return gpu.pass({
+    label: 'depth-convert',
+    size: src,
+    format: 'rgba16float',
+    textures: { src },
+    uniforms: { toPicture, near, far, inv: invert },
+    wgsl: /* wgsl */ `${DEPTH_WGSL}
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let c = textureSampleLevel(src, smpNearest, uv, 0.0);
+  if (u.toPicture > 0.5) {
+    // misses (alpha 0) are infinitely far
+    var d = select(0.0, dp_sceneToPicture(c.r, u.near, u.far), c.a > 0.5);
+    if (u.inv > 0.5) { d = 1.0 - d; }
+    return vec4f(d, d, d, 1.0);
+  }
+  var d = luma(c.rgb / max(c.a, 0.004));
+  if (u.inv > 0.5) { d = 1.0 - d; }
+  let z = dp_pictureToScene(d, u.near, u.far);
+  return vec4f(z, z, z, 1.0);
+}`,
+  });
+}
+
 export function depthMaskPass(gpu: NodeGpu, depth: ImageValue): MaskValue {
   return gpu.passMask({
     label: 'depth mask',

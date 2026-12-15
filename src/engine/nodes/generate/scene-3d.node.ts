@@ -2,7 +2,9 @@ import { rtUnblock } from '../../lib/raytrace/rt-guard';
 import { defineNode } from '../../define';
 import { applyCameraLight, GROUND_PARAMS, LIGHT_FROM_CAMERA_PARAM, LIGHT_PARAMS } from '../../lib/gen-3d';
 import { renderModelPartsFull } from '../../lib/model-render';
-import type { ModelPart } from '../../types';
+import { depthConvertPass } from '../../lib/depth-heuristic';
+import { withLayers } from '../../lib/layers';
+import type { ImageLayer, ModelPart } from '../../types';
 
 /**
  * 3D Scene: draws every model wired into `models` (the 3D Model output of 3D Object, 3D Character and 3D Modeler) in ONE picture
@@ -26,7 +28,7 @@ export default defineNode({
   title: '3D Scene',
   category: 'generate',
   description: 'Puts several 3D models in one picture so they hide behind each other correctly. Wire the 3D Model output of 3D Objects, 3D Characters and 3D Modelers into it.',
-  keywords: ['scene', '3d', 'models', 'combine', 'together', 'group', 'world', 'stage', 'character', 'cube', 'depth', 'occlusion', 'merge'],
+  keywords: ['scene', '3d', 'models', 'combine', 'together', 'group', 'world', 'stage', 'character', 'cube', 'depth', 'occlusion', 'merge', 'send depth', 'send normals', 'layers', 'aov', 'passes'],
   guide: {
     does: 'Draws several 3D models together, in one picture, as real 3D: a model in front hides the one behind it.',
     steps: [
@@ -88,6 +90,15 @@ export default defineNode({
     fireShadows: { type: 'bool', default: true, label: 'Fire shadows', group: 'Lighting', hint: 'Things near a fire in the scene throw flickering shadows away from it. Has no effect without a fire.', visibleIf: (p) => !raytraced(p) },
     ...GROUND_PARAMS,
     groundSoftness: { ...GROUND_PARAMS.groundSoftness, hint: 'Sharp to very soft edge. With Raytraced: Shadow softness under Lighting sets it.', visibleIf: (p) => p.groundShadow === true && !raytraced(p) },
+    sendLayers: {
+      type: 'bool',
+      default: false,
+      label: 'Output AOVs',
+      group: 'Layers',
+      advanced: true,
+      aka: ['send layers', 'send depth', 'send normals', 'layers', 'AOV', 'render passes'],
+      hint: "Adds the scene's depth and normals to the picture so Lens Blur, Depth Slice and Pick Layer can use them.",
+    },
   },
   heavy: { best: (p) => (p.raytraced === true ? { rtQuality: 'best' } : {}) },
   summary: (p, wired) =>
@@ -100,17 +111,28 @@ export default defineNode({
     const parts: ModelPart[] = (ctx.in.models ?? []).flatMap((m) => (m && m.kind === 'model' ? m.parts : []));
     const sky = ctx.in.sky ?? null;
     const rt = p.raytraced === true;
+    const layers = p.sendLayers === true;
     if (!rt) rtUnblock(); // unticking Raytraced lets the next tick try again after a failure
     const r = await renderModelPartsFull(ctx, p, size, ctx.in.camera, parts, {
       sky,
       skyBehind: !!sky && p.skyBehind !== false,
-      wantDepth: ctx.wants('depth'),
+      wantDepth: ctx.wants('depth') || layers,
+      wantNormal: layers,
       shadows: p.shadows === true,
       shadowSoftness: typeof p.shadowSoftness === 'number' ? p.shadowSoftness : 0.5,
       fireShadows: p.fireShadows !== false,
       raytraced: rt,
       rtPasses: RT_PASSES[p.rtQuality as string] ?? RT_PASSES.good,
     });
-    return { image: r.image, depth: r.depth };
+    const wantsDepth = ctx.wants('depth');
+    let image = r.image;
+    if (layers && r.depth && r.normal) {
+      // the picture carries the scene's depth as a depth MAP (white = near, 0..1, no hit = black: Depth Convert's conversion over the camera's distance to its target, +-2 units, the convention every depth consumer reads) and its world normals; both are this picture's size
+      const layer = (v: { texture: GPUTexture }): ImageLayer => ({ texture: v.texture, format: v.texture.format });
+      const c = r.cam;
+      const dd = c ? Math.hypot(c.position[0] - c.target[0], c.position[1] - c.target[1], c.position[2] - c.target[2]) : 4.5;
+      image = withLayers(image, { depth: layer(depthConvertPass(ctx.gpu, r.depth, true, Math.max(0.05, dd - 2), dd + 2, false)), normal: layer(r.normal) });
+    }
+    return { image, depth: wantsDepth ? r.depth : null };
   },
 });
