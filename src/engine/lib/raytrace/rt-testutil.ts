@@ -7,9 +7,10 @@
  */
 import type { ImageValue, NodeGpu } from '../../types';
 import { buildTriangleBvh } from '../triangle-bvh';
+import { toHalf } from '../sky';
 import {
   RT_ACCUM_BYTES, RT_ATTR_BYTES, RT_COVER_BYTES, RT_INST_BYTES, RT_INST_CUTOUT, RT_INST_HAS_UV, RT_MATF_DOUBLE_SIDED, RT_MATF_PLANAR, RT_MATF_TRIPLANAR, RT_MAT_BYTES, RT_MAT_GLASS, RT_MAT_MATTE, RT_NODE_BYTES, RT_NO_MAP, RT_TRI_BYTES,
-  rtI32, rtPackNormal, rtU32, type RtFrame, type RtMatKind, type RtPacked,
+  rtI32, rtPackNormal, rtU32, type RtFrame, type RtMatKind, type RtPacked, type RtVolume,
 } from './rt-layout';
 import type { RtAccum } from './rt-trace';
 
@@ -383,4 +384,34 @@ export async function readGuide(gpu: NodeGpu, tex: GPUTexture, width: number, he
   const out = new Float32Array(width * height * 4);
   for (let y = 0; y < height; y++) for (let x = 0; x < width * 4; x++) out[y * width * 4 + x] = halfToFloat(raw[(y * bpr) / 2 + x]);
   return out;
+}
+
+// ---------------------------------------------------------------- gas boxes
+/**
+ * A small gas box for the tracer: an n x n x n field as a picture of tiles (rgba16float, r = density, g = temperature), `fill(x, y, z)` giving
+ * [density, temperature] per cell. Plain defaults (white smoke, sigma 4, no flame light, detail 0); `over` changes any of them. The picture is kept
+ * for the whole test run. `atlas` is the same picture the way renderGas takes it.
+ */
+export function testAtlas(
+  gpu: NodeGpu, n: number, fill: (x: number, y: number, z: number) => [number, number], over: Partial<RtVolume> = {},
+): RtVolume & { atlas: GPUTexture; gasAtlas: { image: ImageValue; cols: number } } {
+  const cols = Math.max(1, Math.ceil(Math.sqrt(n)));
+  const rows = Math.ceil(n / cols);
+  const image = gpu.alloc(cols * n, rows * n, 1, 'rgba16float');
+  (gpu as unknown as { retain?: (t: GPUTexture) => void }).retain?.(image.texture); // a test image is never recycled
+  const data = new Uint16Array(cols * n * rows * n * 4);
+  for (let z = 0; z < n; z++) {
+    const tx = (z % cols) * n, ty = Math.floor(z / cols) * n;
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const [d, t] = fill(x, y, z);
+      data.set([toHalf(d), toHalf(t), 0, 0], ((ty + y) * cols * n + tx + x) * 4);
+    }
+  }
+  gpu.device.queue.writeTexture({ texture: image.texture }, data, { bytesPerRow: cols * n * 8 }, [cols * n, rows * n]);
+  return {
+    atlas: image.texture, gasAtlas: { image, cols }, cols, nx: n, ny: n, nz: n,
+    lo: [-1, 1, -1], hi: [1, 2, 1], smoke: [1, 1, 1], sigma: 4,
+    flame: [[0.6, 0.05, 0], [1, 0.3, 0.02], [1, 0.65, 0.15], [1, 0.9, 0.7]], flameGain: 0, fireSigma: 0, detail: 0, time: 0, steps: 16, lightGain: 1,
+    ...over,
+  };
 }

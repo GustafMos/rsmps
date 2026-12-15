@@ -353,6 +353,13 @@ export interface GasAtlas {
 
 const atlasSamplers = new WeakMap<GPUDevice, GPUSampler>();
 
+/** The linear clamp sampler the march shader reads a gas atlas with (one per device; the raytracer reads atlases with the same one). */
+export function gasAtlasSampler(device: GPUDevice): GPUSampler {
+  let smp = atlasSamplers.get(device);
+  if (!smp) atlasSamplers.set(device, (smp = device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' })));
+  return smp;
+}
+
 const TO_ATLAS_WGSL = /* wgsl */ `
 @group(0) @binding(0) var<storage, read> S: array<vec4f>;
 @group(0) @binding(1) var atlas: texture_storage_2d<rgba16float, write>;
@@ -597,10 +604,8 @@ export function renderGas(gpu: NodeGpu, o: GasDraw): { image: ImageValue; depth:
   let volSampler: GPUSampler;
   let dimsBuf: GPUBuffer | null = null;
   if (o.atlas) {
-    let smp = atlasSamplers.get(device);
-    if (!smp) atlasSamplers.set(device, (smp = device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' })));
     volView = gpu.view(o.atlas.image.texture);
-    volSampler = smp;
+    volSampler = gasAtlasSampler(device);
   } else {
     const vol = volumeFor(gpu, o.nx, o.ny, o.nz);
     volView = vol.view;

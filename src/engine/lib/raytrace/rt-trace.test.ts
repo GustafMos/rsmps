@@ -8,7 +8,7 @@ import { resolveAndDenoise } from './rt-denoise';
 import { RT_INST_CATCHER, RT_INST_FLAT, RT_INST_UNLIT, RT_MAT_EMISSIVE, RT_MAT_GLASS, RT_MAT_MATTE, RT_MAT_PBR, RT_MAT_SOFT, RT_TILE_START } from './rt-layout';
 import { packScene } from './rt-scene';
 import { createAccum, destroyAccum, destroyScene, skyTable, tracePasses, uploadScene } from './rt-trace';
-import { boxTris, bruteForce, floorTris, packBvhScene, packTestScene, pixelRay, readAccum, readCover, readGuide, sphereTris, testFrame, type TestPart } from './rt-testutil';
+import { testAtlas, boxTris, bruteForce, floorTris, packBvhScene, packTestScene, pixelRay, readAccum, readCover, readGuide, sphereTris, testFrame, type TestPart } from './rt-testutil';
 
 const gpuOf = async (): Promise<NodeGpu> => (await testGpu()).facade();
 const bitsEqual = (a: Float32Array, b: Float32Array) => {
@@ -650,4 +650,222 @@ describe('rt-trace (GPU)', () => {
     expect(Math.abs(a.mean(fx, fy) - b.mean(fx, fy))).toBeLessThan(0.02);
     free(a); free(b);
   });
+
+  // ------------------------------------------------------------------ Step 3 brief H: smoke and fire in the kernel
+  const sideCam = (x = 0, y = 0.5, z = 10, size = 4) => ({ projection: 'orthographic' as const, fov: 40, orthoSize: size, position: V(x, y, z), target: V(x, y, 0), roll: 0, shift: [0, 0] as [number, number] });
+  const farPlate: TestPart = { tris: floorTris(0.1, -50), color: [0.5, 0.5, 0.5] };
+  const noSky = { texture: null, strength: 1, turn: 0, even: V(0, 0, 0), showBehind: false };
+  const evenSky = (v: number, behind = true) => ({ texture: null, strength: 1, turn: 0, even: V(v, v, v), showBehind: behind });
+  const avg = (r: { mean: (x: number, y: number, c?: number) => number }, x0: number, x1: number, y0: number, y1: number, c = 0) => {
+    let m = 0, n = 0;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { m += r.mean(x, y, c); n++; }
+    return m / n;
+  };
+  const withVolumes = async (parts: TestPart[], W: number, H: number, over: Parameters<typeof testFrame>[2], vols: Parameters<typeof testAtlas>[3][] | null, passes: number, mk: (G: NodeGpu) => ReturnType<typeof testAtlas>[]) => {
+    const G = (await testGpu()).facade();
+    return render(parts, W, H, { ...over, volumes: vols === null ? undefined : mk(G) }, passes);
+  };
+
+  it('H: no volumes, and an empty list of volumes, give the same bits', async () => {
+    const parts = world();
+    const over = { sun: { dir: V(0.4, 1, 0.3), color: V(1, 1, 1), radius: 0.03 }, sky: evenSky(0.4) };
+    const a = await render(parts, 48, 30, over, 8);
+    const b = await render(parts, 48, 30, { ...over, volumes: [] }, 8);
+    expect(bitsEqual(a.sum, b.sum)).toBe(true);
+    free(a); free(b);
+  });
+
+  it('H: with a volume the picture is deterministic (8 passes, 8 calls of 1 pass, two tile sizes)', async () => {
+    const G = await gpuOf();
+    const W = 48, H = 30, parts = world();
+    const vol = testAtlas(G, 12, (x, y, z) => [x > 3 && x < 9 ? 0.8 : 0.2, y > 5 ? 0.9 : 0.1], { lo: V(-1, 0.2, -1), hi: V(1, 1.4, 1), detail: 0.6, flameGain: 2, fireSigma: 1, sigma: 3, steps: 12 });
+    const over = { sun: { dir: V(0.4, 1, 0.3), color: V(1, 1, 1), radius: 0.03 }, sky: evenSky(0.4), volumes: [vol] };
+    const a = await render(parts, W, H, over, 8);
+    const b = createAccum(G, W, H);
+    for (let p = 0; p < 8; p++) await tracePasses(G, a.scene, testFrame(W, H, over), b, p, 1, 0);
+    const c = await render(parts, W, H, over, 8, { tile: 16 });
+    const d = await render(parts, W, H, over, 8, { tile: 29 });
+    expect(finite(a.sum)).toBe(true);
+    expect(bitsEqual(a.sum, await readAccum(G, b))).toBe(true);
+    expect(bitsEqual(a.sum, c.sum)).toBe(true);
+    expect(bitsEqual(a.sum, d.sum)).toBe(true);
+    const none = await render(parts, W, H, { ...over, volumes: null }, 8);
+    expect(bitsEqual(a.sum, none.sum)).toBe(false); // the gas is really in the picture
+    destroyAccum(G, b);
+    free(a); free(c); free(d); free(none);
+  });
+
+  it('H: smoke between the sun and a floor shadows it; sigma 0 leaves the floor as it was', async () => {
+    const G = await gpuOf();
+    const W = 48, parts: TestPart[] = [{ tris: floorTris(3), color: [0.8, 0.8, 0.8] }];
+    const over = { camera: topDown(6), sun: { dir: V(1, 1, 0), color: V(1, 1, 1), radius: 0 }, sky: noSky };
+    const mk = (sigma: number) => testAtlas(G, 16, () => [1, 0], { smoke: V(0, 0, 0), sigma });
+    const [lx, ly] = floorPx(2.5, 0, 6, W), [sx, sy] = floorPx(-1.5, 0, 6, W);
+    const plain = await render(parts, W, W, over, 16);
+    const smoky = await render(parts, W, W, { ...over, volumes: [mk(4)] }, 16);
+    const thin = await render(parts, W, W, { ...over, volumes: [mk(0)] }, 16);
+    expect(plain.mean(lx, ly)).toBeGreaterThan(0.2);
+    expect(smoky.mean(sx, sy)).toBeLessThan(plain.mean(lx, ly) * 0.35);
+    expect(smoky.mean(lx, ly)).toBeGreaterThan(plain.mean(lx, ly) * 0.9);
+    expect(bitsEqual(thin.sum, plain.sum)).toBe(true);
+    free(plain); free(smoky); free(thin);
+  });
+
+  it('H: smoke in front of a red wall hides it; black smoke absorbs, bright smoke lit by the sun is far brighter', async () => {
+    const G = await gpuOf();
+    const W = 32, wall: TestPart = { tris: boxTris([-3, -2, -3], [3, 3, -2]), color: [0.8, 0.1, 0.1] };
+    const over = { camera: sideCam(), sun: { dir: V(0, 0, 1), color: V(1, 1, 1), radius: 0 }, sky: noSky };
+    const box = { lo: V(-1, 0, -1), hi: V(1, 1, 1) };
+    const at = (r: { mean: (x: number, y: number, c?: number) => number }) => r.mean(W / 2, W / 2, 0);
+    const plain = await render([wall], W, W, over, 32);
+    const dark = await render([wall], W, W, { ...over, volumes: [testAtlas(G, 16, () => [1, 0], { ...box, smoke: V(0, 0, 0), sigma: 4 })] }, 32);
+    const bright = await render([wall], W, W, { ...over, volumes: [testAtlas(G, 16, () => [1, 0], { ...box, smoke: V(0.8, 0.8, 0.8), sigma: 4 })] }, 32);
+    expect(at(plain)).toBeGreaterThan(0.5);
+    expect(at(dark)).toBeLessThan(at(plain) * 0.25);
+    expect(at(dark)).toBeLessThan(0.02);
+    expect(at(bright)).toBeGreaterThan(Math.max(at(dark) * 5, 0.05));
+    free(plain); free(dark); free(bright);
+  });
+
+  it('H: furnace, thin smoke of colour 1 in an even surrounding of 1 reads 1; thick smoke loses light, never gains', async () => {
+    const G = await gpuOf();
+    const W = 32;
+    const over = { camera: sideCam(), sun: noSun, sky: evenSky(1) };
+    const run = async (sigma: number) => {
+      const r = await render([farPlate], W, W, { ...over, volumes: [testAtlas(G, 16, () => [1, 0], { lo: V(-1, 0, -1), hi: V(1, 1, 1), sigma })] }, 64);
+      const v = avg(r, 12, 20, 12, 20);
+      free(r);
+      return v;
+    };
+    expect(Math.abs((await run(0.3)) - 1)).toBeLessThan(0.04);
+    const thick = await run(6);
+    expect(thick).toBeGreaterThan(0.6);
+    expect(thick).toBeLessThanOrEqual(1.0001);
+  });
+
+  it('H: a hot block with nothing behind it glows warm and is mostly opaque; it does not light a floor beside it; a mirror ball shows it', async () => {
+    const G = await gpuOf();
+    const W = 32;
+    const hot = (extra = {}) => testAtlas(G, 16, () => [0, 1.2], { lo: V(-1, 0, -1), hi: V(1, 1, 1), flameGain: 8, fireSigma: 3, ...extra });
+    const r = await render([farPlate], W, W, { camera: sideCam(), sun: noSun, sky: noSky, volumes: [hot()] }, 32);
+    const cov = await readCover(r.gpu, r.accum);
+    const px = (W / 2) + (W / 2) * W;
+    expect(cov[px] / 32).toBeGreaterThan(0.8);
+    expect(r.mean(W / 2, W / 2, 0)).toBeGreaterThan(0.3);
+    expect(r.mean(W / 2, W / 2, 0)).toBeGreaterThan(r.mean(W / 2, W / 2, 2) * 1.2);
+    free(r);
+    // a floor beside the block: as bright as without it (the fire lights list does that job, once)
+    const parts: TestPart[] = [{ tris: floorTris(6), color: [0.8, 0.8, 0.8] }];
+    const over = { camera: topDown(8), sun: { dir: V(0, 1, 0), color: V(1, 1, 1), radius: 0 }, sky: evenSky(0.2, false) };
+    const [fx, fy] = floorPx(3, 0, 8, 32);
+    const a = await render(parts, 32, 32, over, 16);
+    const b = await render(parts, 32, 32, { ...over, volumes: [hot({ lo: V(-1, 1, -1), hi: V(1, 2, 1) })] }, 16);
+    expect(b.mean(fx, fy)).toBeLessThan(a.mean(fx, fy) * 1.02);
+    expect(b.mean(fx, fy)).toBeGreaterThan(a.mean(fx, fy) * 0.9);
+    free(a); free(b);
+    // the mirror ball: the block stands outside the picture, to the right and behind the ball
+    const mirror: TestPart = { tris: sphereTris(1, 16, 12), pos: V(0, 0, 0), color: [1, 1, 1], kind: RT_MAT_PBR, roughness: 0.03, metal: 1, normalAt: (p) => p };
+    const m = await render([mirror], 48, 48, { camera: sideCam(0, 0, 10, 4), sun: noSun, sky: noSky, volumes: [hot({ lo: V(3, -1.5, -3), hi: V(5, 1.5, -0.8) })] }, 32);
+    const mr = avg(m, 12, 15, 23, 26, 0), mb = avg(m, 12, 15, 23, 26, 2);
+    expect(mr).toBeGreaterThan(0.1);
+    expect(mr).toBeGreaterThan(mb * 1.2);
+    free(m);
+  });
+
+  it('H: a fire light inside smoke lights the smoke near it more than far from it', async () => {
+    const G = await testGpu();
+    const W = 32;
+    const lights = lightsBuffer(G, 1, [{ pos: V(-0.8, 0.5, 0), reach: 3, color: V(4, 4, 4) }]);
+    const vol = testAtlas(G.facade(), 16, () => [1, 0], { lo: V(-1, 0, -1), hi: V(1, 1, 1), sigma: 1.5 });
+    const r = await render([farPlate], W, W, { camera: sideCam(), sun: noSun, sky: noSky, lights, volumes: [vol] }, 64);
+    // the camera looks down -z, so screen right is -x: the light at x = -0.8 sits on the right
+    const near = avg(r, 20, 24, 14, 18), far = avg(r, 8, 12, 14, 18);
+    expect(near).toBeGreaterThan(0.005);
+    expect(near).toBeGreaterThan(far * 1.3);
+    free(r);
+  });
+
+  it('H: a catcher floor under a smoke block shows its shadow', async () => {
+    const G = await gpuOf();
+    const W = 64, passes = 64;
+    const vol = testAtlas(G, 16, () => [1, 0], { lo: V(-0.4, 1.6, -0.4), hi: V(0.4, 2.4, 0.4), smoke: V(0, 0, 0), sigma: 8 });
+    const r = await render([catcherFloor(1)], W, W, { ...ballOver(), volumes: [vol] }, passes);
+    const cov = await readCover(r.gpu, r.accum);
+    const [px, py] = floorPx(-1, 0, 6, W), [fx, fy] = floorPx(3, 0, 6, W);
+    expect(cov[py * W + px] / passes).toBeGreaterThan(0.15);
+    expect(cov[fy * W + fx] / passes).toBeLessThan(0.02);
+    free(r);
+  });
+
+  it('H: a spark is a bright dot in front of nothing, and a dense box in front hides it', async () => {
+    const G = await gpuOf();
+    const W = 32;
+    const spark = { x: 0, y: 0.5, z: 0, r: 0.3, b: 1, heat: 1 };
+    const empty = testAtlas(G, 8, () => [0, 0], { lo: V(-1, 0, -1), hi: V(1, 1, 1), sparks: [spark] });
+    const over = { camera: sideCam(), sun: noSun, sky: noSky };
+    const a = await render([farPlate], W, W, { ...over, volumes: [empty] }, 8);
+    expect(a.mean(W / 2, W / 2, 0)).toBeGreaterThan(0.5);
+    expect(a.mean(2, 2, 0)).toBeLessThan(1e-3);
+    const wall = testAtlas(G, 16, () => [1, 0], { lo: V(-1, 0, 2), hi: V(1, 1, 4), smoke: V(0, 0, 0), sigma: 10 });
+    const b = await render([farPlate], W, W, { ...over, volumes: [empty, wall] }, 8);
+    expect(b.mean(W / 2, W / 2, 0)).toBeLessThan(a.mean(W / 2, W / 2, 0) * 0.1);
+    free(a); free(b);
+  });
+
+  it('H: no NaN with an empty box, or with a box the camera sits inside', async () => {
+    const G = await gpuOf();
+    const parts = world();
+    const over = { sun: { dir: V(0.4, 1, 0.3), color: V(1, 1, 1), radius: 0.03 }, sky: evenSky(0.4) };
+    const zero = testAtlas(G, 8, () => [0, 0], { lo: V(-2, 0, -2), hi: V(2, 2, 2) });
+    const inside = testAtlas(G, 12, () => [0.5, 0.5], { lo: V(-5, -1, -5), hi: V(5, 5, 6), detail: 0.5, flameGain: 1, fireSigma: 1, sigma: 1 });
+    for (const v of [zero, inside]) {
+      const r = await render(parts, 32, 20, { ...over, volumes: [v] }, 8);
+      expect(finite(r.sum)).toBe(true);
+      free(r);
+    }
+  });
+
+  it('H: measurements (software GPU, a ratio only): the shadow scene with and without the block, and the lightGain check against renderGas', async () => {
+    const G = await gpuOf();
+    const W = 96, H = 64;
+    const parts: TestPart[] = [{ tris: floorTris(3), color: [0.8, 0.8, 0.8] }];
+    const over = { camera: topDown(6), sun: { dir: V(1, 1, 0), color: V(1, 1, 1), radius: 0 }, sky: noSky };
+    const vol = testAtlas(G, 16, () => [1, 0], { smoke: V(0.8, 0.8, 0.8), sigma: 4 });
+    const a = await render(parts, W, H, over, 4);
+    const t0 = a.scene.lastPassMs;
+    const b = await render(parts, W, H, { ...over, volumes: [vol] }, 4);
+    const t1 = b.scene.lastPassMs;
+    // the same sunlit block seen from the side by the tracer and by renderGas
+    const cam = sideCam();
+    const thick = testAtlas(G, 16, () => [1, 0], { lo: V(-1, 0, -1), hi: V(1, 1, 1), smoke: V(0.8, 0.8, 0.8), sigma: 1 });
+    const r = await render([farPlate], 32, 32, { camera: cam, sun: { dir: V(0, 0, 1), color: V(1, 1, 1), radius: 0 }, sky: noSky, volumes: [thick] }, 64);
+    const ours = avg(r, 14, 18, 14, 18);
+    const { renderGas } = await import('../gas/render');
+    const g = renderGas(G, {
+      atlas: thick.gasAtlas, nx: 16, ny: 16, nz: 16, lo: thick.lo, hi: thick.hi,
+      camera: { kind: 'camera', ...cam, ground: undefined } as never, size: { width: 32, height: 32, unit: 1 }, light: V(0, 0, 1), time: 0,
+      look: { smoke: V(0.8, 0.8, 0.8).map((c) => Math.pow(c, 1 / 2.2)) as F3, sigma: thick.sigma, flameGain: 0, fireSigma: 0, detail: 0, ambient: 0, exposure: 1, flame: [V(1, 0, 0), V(1, 0, 0), V(1, 0, 0), V(1, 0, 0)] },
+      hide: null, wantDepth: false,
+    });
+    const px = new Uint16Array(await (async () => {
+      const bpr = 256;
+      const rb = G.createBuffer({ label: 'rt-test-gas', size: bpr * 32, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+      const enc = G.device.createCommandEncoder();
+      enc.copyTextureToBuffer({ texture: g.image.texture }, { buffer: rb, bytesPerRow: bpr }, { width: 32, height: 32 });
+      G.device.queue.submit([enc.finish()]);
+      await rb.mapAsync(GPUMapMode.READ);
+      const out = rb.getMappedRange().slice(0);
+      rb.unmap();
+      return out;
+    })());
+    const half = (h: number) => { const e = (h >> 10) & 31, m = h & 1023; return e === 0 ? m * 2 ** -24 : (1 + m / 1024) * 2 ** (e - 15); };
+    const o = 16 * 128 + 16 * 4;
+    const alpha = half(px[o + 3]);
+    const srgb = half(px[o]) / Math.max(alpha, 1e-4);
+    const c0 = Math.pow(srgb, 2.2);
+    const theirs = (c0 / Math.max(1 - 0.18 * c0, 1e-3)) * alpha;
+    console.log(`H measure: ms per pass at ${W}x${H}: without ${t0.toFixed(1)}, with the block ${t1.toFixed(1)} (x${(t1 / Math.max(t0, 1e-6)).toFixed(2)}); sunlit smoke (sigma 1): tracer ${ours.toFixed(3)}, renderGas ${theirs.toFixed(3)}, ratio ${(ours / Math.max(theirs, 1e-6)).toFixed(2)}`);
+    expect(Number.isFinite(ours)).toBe(true);
+    free(a); free(b); free(r);
+  }, 120_000);
 });

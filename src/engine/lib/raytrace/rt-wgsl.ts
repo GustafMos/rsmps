@@ -8,10 +8,11 @@
  * Bindings (group 0): 0 uniform, 1 nodes, 2 tris, 3 attrs, 4 insts, 5 mats, 6 accum (read_write),
  * 7 guide normal+depth (storage texture), 8 guide albedo+coverage (storage texture), 9 sky (sampled, level 0), 10 colour pictures (array),
  * 11 cover (read_write, one f32 per pixel: how many passes ended the first segment on a surface), 12 the Sky's table of bright parts (r32float, 128 x 65, read with
- * textureLoad), 13 fire lights (storage, read: raster's list).
- * That is 8 storage buffers and 2 storage textures: inside the default limits (8 and 4).
+ * textureLoad), 13 fire lights (storage, read: raster's list), 14 the gas boxes (uniform RtVols: smoke and fire, step 3), 15 to 18 their four atlases
+ * (sampled, filterable), 19 the linear clamp sampler they are read with.
+ * That is 8 storage buffers, 2 storage textures, 2 uniform buffers and 7 sampled textures: inside the default limits (8, 4, 12, 16).
  */
-import { RT_WGSL_CONSTS, RT_WGSL_STRUCTS, RT_WGSL_UNPACK, RT_GUIDE_ALBEDO_FORMAT, RT_GUIDE_NORMAL_DEPTH_FORMAT } from './rt-layout';
+import { RT_MAX_SPARKS, RT_WGSL_CONSTS, RT_WGSL_STRUCTS, RT_WGSL_VOL_STRUCTS, RT_WGSL_UNPACK, RT_GUIDE_ALBEDO_FORMAT, RT_GUIDE_NORMAL_DEPTH_FORMAT } from './rt-layout';
 
 /** Floats of the `U` uniform (14 vec4). Field order is written by rt-trace.ts `frameUniform`. */
 export const RT_UNIFORM_FLOATS = 56;
@@ -21,6 +22,7 @@ export const RT_UNIFORM_BYTES = RT_UNIFORM_FLOATS * 4;
 
 export const RT_KERNEL = /* wgsl */ `
 ${RT_WGSL_STRUCTS}
+${RT_WGSL_VOL_STRUCTS}
 ${RT_WGSL_CONSTS}
 ${RT_WGSL_UNPACK}
 
@@ -58,6 +60,12 @@ struct U {
 @group(0) @binding(11) var<storage, read_write> cover: array<f32>;
 @group(0) @binding(12) var skyCdf: texture_2d<f32>;
 @group(0) @binding(13) var<storage, read> lights: array<vec4<f32>>;
+@group(0) @binding(14) var<uniform> vv: RtVols;
+@group(0) @binding(15) var vtex0: texture_2d<f32>;
+@group(0) @binding(16) var vtex1: texture_2d<f32>;
+@group(0) @binding(17) var vtex2: texture_2d<f32>;
+@group(0) @binding(18) var vtex3: texture_2d<f32>;
+@group(0) @binding(19) var vsmp: sampler;
 
 // ------------------------------------------------------------------ random numbers
 var<private> rngState: u32;
@@ -545,6 +553,269 @@ fn fireSample(p: vec3<f32>, n: vec3<f32>) -> FireS {
   return f;
 }
 
+
+// ------------------------------------------------------------------ smoke and fire (gas boxes; step 3 brief H)
+// Everything here reads vv and the four atlases only. Colours in vv are linear. Random numbers come from rand(), the noise from position and time.
+fn vAtlas(i: u32, uv: vec2<f32>) -> vec2<f32> {
+  switch (i) {
+    case 0u: { return textureSampleLevel(vtex0, vsmp, uv, 0.0).xy; }
+    case 1u: { return textureSampleLevel(vtex1, vsmp, uv, 0.0).xy; }
+    case 2u: { return textureSampleLevel(vtex2, vsmp, uv, 0.0).xy; }
+    default: { return textureSampleLevel(vtex3, vsmp, uv, 0.0).xy; }
+  }
+}
+fn vAtlasSize(i: u32) -> vec2<f32> {
+  switch (i) {
+    case 0u: { return vec2<f32>(textureDimensions(vtex0)); }
+    case 1u: { return vec2<f32>(textureDimensions(vtex1)); }
+    case 2u: { return vec2<f32>(textureDimensions(vtex2)); }
+    default: { return vec2<f32>(textureDimensions(vtex3)); }
+  }
+}
+fn vTile(i: u32, xy: vec2<f32>, z: f32) -> vec2<f32> {
+  let v = vv.vol[i];
+  let cols = v.lo.w;
+  let ty = floor(z / cols);
+  let tx = z - ty * cols;
+  return vAtlas(i, (vec2<f32>(tx * v.dims.x, ty * v.dims.y) + xy) / vAtlasSize(i));
+}
+/** Raster's atlas field: two bilinear reads, clamped to the box. */
+fn vRead(i: u32, g: vec3<f32>) -> vec2<f32> {
+  let dims = vv.vol[i].dims.xyz;
+  let c = clamp(g + vec3<f32>(0.5), vec3<f32>(0.5), dims - vec3<f32>(0.5));
+  let zf = c.z - 0.5;
+  let z0 = floor(zf);
+  let z1 = min(z0 + 1.0, dims.z - 1.0);
+  return mix(vTile(i, c.xy, z0), vTile(i, c.xy, z1), zf - z0);
+}
+fn hash3(p: vec3<i32>) -> f32 {
+  var h = u32(p.x) * 374761393u + u32(p.y) * 668265263u + u32(p.z) * 2147483647u;
+  h = (h ^ (h >> 13u)) * 1274126177u;
+  h = h ^ (h >> 16u);
+  return f32(h & 16777215u) / 16777216.0;
+}
+fn vnoise(p: vec3<f32>) -> f32 {
+  let i = vec3<i32>(floor(p));
+  let f = fract(p);
+  let s = f * f * (3.0 - 2.0 * f);
+  let a = mix(mix(hash3(i), hash3(i + vec3<i32>(1, 0, 0)), s.x), mix(hash3(i + vec3<i32>(0, 1, 0)), hash3(i + vec3<i32>(1, 1, 0)), s.x), s.y);
+  let b = mix(mix(hash3(i + vec3<i32>(0, 0, 1)), hash3(i + vec3<i32>(1, 0, 1)), s.x), mix(hash3(i + vec3<i32>(0, 1, 1)), hash3(i + vec3<i32>(1, 1, 1)), s.x), s.y);
+  return mix(a, b, s.z);
+}
+fn fbm(p: vec3<f32>) -> f32 { return vnoise(p) * 0.7 + vnoise(p * 2.07 + vec3<f32>(5.2, 1.3, 7.1)) * 0.3; }
+
+/** Density (x) and temperature (y) of box i at grid point g (cells, cell centres at whole numbers), as raster's march reads them. */
+fn volField(i: u32, g: vec3<f32>, detail: bool) -> vec2<f32> {
+  let v = vv.vol[i];
+  let useD = detail && v.k.z > 0.0;
+  var dis = vec3<f32>(0.0);
+  if (useD) {
+    let np = g * 0.55 + vec3<f32>(0.0, -v.hi.w * 2.4, 0.0);
+    dis = (vec3<f32>(vnoise(np), vnoise(np + vec3<f32>(17.0, 3.0, 9.0)), vnoise(np + vec3<f32>(5.0, 31.0, 13.0))) - vec3<f32>(0.5)) * (v.k.z * 2.4);
+  }
+  let fv = vRead(i, g + dis);
+  var dens = fv.x;
+  var temp = fv.y;
+  if (dens < 0.004 && temp < 0.02) { return vec2<f32>(0.0); }
+  let e = min(min(g.x, v.dims.x - 1.0 - g.x), min(min(g.z, v.dims.z - 1.0 - g.z), v.dims.y - 1.0 - g.y));
+  let edge = smoothstep(0.0, 7.0, e);
+  dens = dens * edge;
+  temp = temp * edge;
+  if (useD) {
+    let nn = fbm(g * 0.9 + vec3<f32>(0.0, -v.hi.w * 1.6, 0.0));
+    dens = dens * (0.55 + 0.9 * nn);
+    temp = temp * (0.72 + 0.56 * nn);
+  }
+  return vec2<f32>(dens, temp);
+}
+
+fn volFlame(i: u32, x: f32) -> vec3<f32> {
+  let v = vv.vol[i];
+  var c = mix(v.fA.rgb, v.fB.rgb, smoothstep(0.0, 0.4, x));
+  c = mix(c, v.fC.rgb, smoothstep(0.3, 0.75, x));
+  c = mix(c, v.fD.rgb, smoothstep(0.7, 1.0, x));
+  return c;
+}
+
+struct VolC { sigS: f32, sigF: f32, glow: vec3<f32> }
+/** What the gas does at one point: smoke thickness, fire thickness, and the light it gives (glow of the flames plus the glow of hot smoke). */
+fn volCoef(i: u32, fv: vec2<f32>) -> VolC {
+  let v = vv.vol[i];
+  let dens = fv.x;
+  let temp = fv.y;
+  let x = clamp((temp - 0.28) / 1.25, 0.0, 1.0);
+  let fire = x * x * (3.0 - 2.0 * x);
+  var c: VolC;
+  c.sigS = dens * v.smoke.w * (1.0 - 0.7 * fire);
+  c.sigF = fire * v.k.y;
+  let emit = volFlame(i, x) * (pow(x, 1.4) * v.k.x);
+  let hot = volFlame(i, clamp(temp / 1.5, 0.0, 1.0)) * (smoothstep(0.25, 0.8, temp) * 0.5) * (0.5 * clamp(dens, 0.0, 1.0));
+  c.glow = emit + hot * c.sigS;
+  return c;
+}
+
+/** Steps over a stretch of length len in box i: the wanted number (never more than raster's, never under 4). */
+fn volSteps(i: u32, len: f32, limit: u32) -> u32 {
+  let v = vv.vol[i];
+  let cell = (v.hi.xyz - v.lo.xyz) / v.dims.xyz;
+  let cmin = min(cell.x, min(cell.y, cell.z));
+  let want = min(ceil(len / (cmin * 0.75)), f32(limit));
+  return u32(max(4.0, want));
+}
+/** Where the ray is inside box i: x = entry (never before the origin), y = exit (never past tmax); y <= x means it misses. */
+fn volBox(i: u32, o: vec3<f32>, inv: vec3<f32>, tmax: f32) -> vec2<f32> {
+  let v = vv.vol[i];
+  let a = (v.lo.xyz - o) * inv;
+  let b = (v.hi.xyz - o) * inv;
+  let tn = max(max(min(a.x, b.x), min(a.y, b.y)), min(a.z, b.z));
+  let tf = min(min(max(a.x, b.x), max(a.y, b.y)), max(a.z, b.z));
+  return vec2<f32>(max(tn, 0.0), min(tf, tmax));
+}
+
+/** How much light gets through all boxes along the ray: exp(-thickness), no noise detail, the fewer shadow steps. */
+fn volThrough(o: vec3<f32>, d: vec3<f32>, tmax: f32) -> f32 {
+  let inv = safeInv(d);
+  let jit = rand();
+  var sum = 0.0;
+  let cnt = min(vv.head.x, 4u);
+  for (var i = 0u; i < cnt; i = i + 1u) {
+    let s = volBox(i, o, inv, tmax);
+    if (!(s.y > s.x)) { continue; }
+    let len = s.y - s.x;
+    let n = volSteps(i, len, vv.head.z);
+    let ds = len / f32(n);
+    let v = vv.vol[i];
+    let cell = (v.hi.xyz - v.lo.xyz) / v.dims.xyz;
+    for (var k = 0u; k < n; k = k + 1u) {
+      let t = s.x + (f32(k) + jit) * ds;
+      let g = (o + d * t - v.lo.xyz) / cell - vec3<f32>(0.5);
+      let c = volCoef(i, volField(i, g, false));
+      sum = sum + (c.sigS + c.sigF) * ds;
+    }
+    if (sum > 12.0) { break; }
+  }
+  return exp(-sum);
+}
+
+/** The light that reaches the ray's far end: rtShadow, times the gas in between (only when there is gas). */
+fn lightTo(o: vec3<f32>, d: vec3<f32>, tmax: f32) -> vec3<f32> {
+  let sh = rtShadow(o, d, tmax);
+  if (vv.head.x == 0u || !(sh.x > 0.0 || sh.y > 0.0 || sh.z > 0.0)) { return sh; }
+  return sh * volThrough(o, d, tmax);
+}
+
+struct VolHit { glow: vec3<f32>, tr: f32, t: f32, w: vec3<f32>, met: bool, box: u32 }
+
+/**
+ * Walk the boxes a segment crosses (nearest entry first; boxes that overlap are walked one after the other). The glow of the whole segment is added
+ * up (when wanted); one random depth picks where the path meets the smoke: there t, the share of light the scatter keeps (w) and the box are recorded.
+ */
+fn volWalk(o: vec3<f32>, d: vec3<f32>, tmax: f32, firstSeg: bool, wantGlow: bool) -> VolHit {
+  var r: VolHit;
+  r.glow = vec3<f32>(0.0);
+  r.tr = 1.0;
+  r.t = 0.0;
+  r.w = vec3<f32>(0.0);
+  r.met = false;
+  r.box = 0u;
+  let inv = safeInv(d);
+  var ts: array<f32, 4>;
+  var te: array<f32, 4>;
+  var id: array<u32, 4>;
+  var m = 0u;
+  let cnt = min(vv.head.x, 4u);
+  for (var i = 0u; i < cnt; i = i + 1u) {
+    let s = volBox(i, o, inv, tmax);
+    if (!(s.y > s.x)) { continue; }
+    var j = m;
+    while (j > 0u && ts[j - 1u] > s.x) {
+      ts[j] = ts[j - 1u];
+      te[j] = te[j - 1u];
+      id[j] = id[j - 1u];
+      j = j - 1u;
+    }
+    ts[j] = s.x;
+    te[j] = s.y;
+    id[j] = i;
+    m = m + 1u;
+  }
+  if (m == 0u) { return r; }
+  let pick = -log(1.0 - rand());
+  let jit = rand();
+  var acc = 0.0;
+  for (var q = 0u; q < m; q = q + 1u) {
+    let i = id[q];
+    let v = vv.vol[i];
+    let len = te[q] - ts[q];
+    let n = volSteps(i, len, select(vv.head.y, u32(v.dims.w), firstSeg));
+    let ds = len / f32(n);
+    let cell = (v.hi.xyz - v.lo.xyz) / v.dims.xyz;
+    for (var k = 0u; k < n; k = k + 1u) {
+      let t = ts[q] + (f32(k) + jit) * ds;
+      let g = (o + d * t - v.lo.xyz) / cell - vec3<f32>(0.5);
+      let c = volCoef(i, volField(i, g, true));
+      let sig = c.sigS + c.sigF;
+      if (sig < 1e-4 && dot(c.glow, c.glow) < 1e-6) { continue; }
+      if (wantGlow) { r.glow = r.glow + r.tr * c.glow * select(ds, (1.0 - exp(-sig * ds)) / sig, sig > 1e-5); }
+      if (!r.met && sig > 1e-6 && acc + sig * ds >= pick) {
+        r.met = true;
+        r.t = ts[q] + (f32(k) + (pick - acc) / (sig * ds)) * ds;
+        r.w = v.smoke.rgb * (c.sigS / sig);
+        r.box = i;
+      }
+      acc = acc + sig * ds;
+      r.tr = r.tr * exp(-sig * ds);
+      if (r.tr < 0.01 || (r.met && !wantGlow)) { return r; }
+    }
+  }
+  return r;
+}
+
+/** The sparks nearer than tmax along the camera ray, as raster adds them (not dimmed by gas: the caller multiplies by the walk's tr). */
+fn volSparks(o: vec3<f32>, d: vec3<f32>, tmax: f32) -> vec3<f32> {
+  var acc = vec3<f32>(0.0);
+  let n = min(vv.head.w, ${RT_MAX_SPARKS}u);
+  for (var s = 0u; s < n; s = s + 1u) {
+    let sp = vv.sparks[s * 2u];
+    let sq = vv.sparks[s * 2u + 1u];
+    let rel = sp.xyz - o;
+    let tt = dot(rel, d);
+    if (tt <= 0.0 || tt >= tmax) { continue; }
+    let perp = length(rel - d * tt);
+    let rr = max(sp.w, 1e-6);
+    let fall = exp(-(perp * perp) / (rr * rr));
+    acc = acc + volFlame(min(u32(sq.z), 3u), clamp(sq.x, 0.0, 1.0)) * (sq.y * fall * 2.5);
+  }
+  return acc;
+}
+
+/** fireSample without the face: one fire light picked at random, the light it sends to a point in smoke (no shadow yet). */
+fn fireSampleVol(p: vec3<f32>) -> FireS {
+  var f: FireS;
+  f.ok = false;
+  f.c = vec3<f32>(0.0);
+  f.dir = vec3<f32>(0.0, 1.0, 0.0);
+  f.dist = 0.0;
+  if (u.ext.z == 0u) { return f; }
+  let cnt = u32(lights[0].x);
+  if (cnt == 0u) { return f; }
+  let k = min(u32(rand() * f32(cnt)), cnt - 1u);
+  let lp = lights[1u + k * 2u];
+  let lc = lights[2u + k * 2u].rgb;
+  let to = lp.xyz - p;
+  let d2 = dot(to, to);
+  let cut = clamp(1.0 - d2 / (lp.w * lp.w), 0.0, 1.0);
+  if (cut <= 0.0) { return f; }
+  let soft = lp.w * 0.06;
+  let at = cut * cut / (d2 + soft * soft);
+  let dist = sqrt(max(d2, 1e-12));
+  f.c = lc * (at * f32(cnt));
+  f.dir = to / dist;
+  f.dist = dist;
+  f.ok = true;
+  return f;
+}
+
 // ------------------------------------------------------------------ camera
 struct Ray { o: vec3<f32>, d: vec3<f32> }
 
@@ -588,15 +859,68 @@ fn pathTrace(o0: vec3<f32>, d0: vec3<f32>) -> PathOut {
   var catchKeep = 1.0; // product of what the catchers let through
   var caught = false;
   var fireCov = 0.0;
+  var volN = 0u; // scatters inside smoke so far
+  var volCov = 0.0; // coverage of the first segment from the glow of gas it crossed
   let tabOn = tableOn();
   let maxB = u.pas.w;
   let eps = u.sunDir.w;
   let sunOn = lum(u.sunCol.rgb) > 0.0;
   let tanM = u.sunMir.x;
-  for (var iter = 0u; iter < RT_MAX_BOUNCES + RT_MAX_GLASS + 16u; iter = iter + 1u) {
+  for (var iter = 0u; iter < RT_MAX_BOUNCES + RT_MAX_GLASS + RT_MAX_VOL_SCATTER + 16u; iter = iter + 1u) {
     // the first thing the camera sees: nothing scattered and no glass crossed yet
-    let firstSeg = bounce == 0u && glassN == 0u;
+    let firstSeg = bounce == 0u && glassN == 0u && volN == 0u;
     let h = rtNearest(o, d, 1e30, firstSeg);
+    if (vv.head.x > 0u) {
+      // gas on the way to the surface (or to nowhere): its glow, the sparks, and whether the path meets the smoke before the surface
+      let segEnd = select(1e30, h.t, h.tri >= 0);
+      let glowOn = firstSeg || lastSpec;
+      let vh = volWalk(o, d, segEnd, firstSeg, glowOn);
+      if (glowOn) {
+        let g = tp * vh.glow;
+        if (firstSeg) { Lf = Lf + g; volCov = max(volCov, min(1.0, lum(g))); } else { Lr = Lr + g; }
+      }
+      if (firstSeg && vv.head.w > 0u) {
+        let sk = tp * volSparks(o, d, segEnd) * vh.tr;
+        Lf = Lf + sk;
+        volCov = max(volCov, min(1.0, lum(sk)));
+      }
+      if (vh.met) {
+        if (firstSeg) { covered = true; }
+        tp = tp * vh.w;
+        if (!(tp.x > 0.0 || tp.y > 0.0 || tp.z > 0.0)) { break; }
+        volN = volN + 1u;
+        if (volN > RT_MAX_VOL_SCATTER) { break; }
+        let P = o + d * vh.t;
+        let lg = vv.vol[vh.box].k.w;
+        if (sunOn) {
+          let c = tp * u.sunCol.rgb * lg * lightTo(P, sunSample(), 1e30);
+          if (firstSeg) { Lf = Lf + c; } else { Lr = Lr + c; }
+        }
+        if (tabOn) {
+          var pdfS = 0.0;
+          let Lk = skySample(&pdfS);
+          if (pdfS > 0.0) {
+            let sh = lightTo(P, Lk, 1e30);
+            let c = tp * skyRadiance(Lk) * sh * ((1.0 / (4.0 * PI)) / (pdfS + 1.0 / (4.0 * PI)));
+            if (firstSeg) { Lf = Lf + c; } else { Lr = Lr + c; }
+          }
+        }
+        let fv = fireSampleVol(P);
+        if (fv.ok) {
+          let c = tp * fv.c * lg * lightTo(P, fv.dir, fv.dist);
+          if (firstSeg) { Lf = Lf + c; } else { Lr = Lr + c; }
+        }
+        // on in a random direction, all directions alike
+        let zz = 1.0 - 2.0 * rand();
+        let ph = TAU * rand();
+        let rr = sqrt(max(1.0 - zz * zz, 0.0));
+        d = vec3<f32>(rr * cos(ph), rr * sin(ph), zz);
+        lastSpec = false;
+        lastPdf = 1.0 / (4.0 * PI);
+        o = P;
+        continue;
+      }
+    }
     if (h.tri < 0) {
       if (firstSeg) {
         if (u.skyP.w > 0.5) { Lf = Lf + tp * skyRadiance(d); covered = true; }
@@ -622,7 +946,7 @@ fn pathTrace(o0: vec3<f32>, d0: vec3<f32>) -> PathOut {
         if (nl > 0.0 && dot(S.ng, Ls) > 0.0) {
           let sl = lum(u.sunCol.rgb) * nl;
           lit0 = lit0 + sl;
-          lit1 = lit1 + sl * lum(rtShadow(S.p + S.ng * eps, Ls, 1e30));
+          lit1 = lit1 + sl * lum(lightTo(S.p + S.ng * eps, Ls, 1e30));
         }
       }
       let rc = sqrt(rand());
@@ -630,12 +954,12 @@ fn pathTrace(o0: vec3<f32>, d0: vec3<f32>) -> PathOut {
       let kd = onb(S.n) * vec3<f32>(rc * cos(ra), rc * sin(ra), sqrt(max(1.0 - rc * rc, 0.0)));
       let sk = lum(skyRadiance(kd));
       lit0 = lit0 + sk;
-      if (dot(S.ng, kd) > 0.0) { lit1 = lit1 + sk * lum(rtShadow(S.p + S.ng * eps, kd, 1e30)); }
+      if (dot(S.ng, kd) > 0.0) { lit1 = lit1 + sk * lum(lightTo(S.p + S.ng * eps, kd, 1e30)); }
       var dark = 0.0;
       if (lit0 > 1e-4) { dark = clamp(1.0 - lit1 / lit0, 0.0, 1.0) * clamp(S.cs, 0.0, 1.0); }
       let fs = fireSample(S.p, S.n);
       if (fs.ok && dot(S.ng, fs.dir) > 0.0) {
-        let fl = fs.c * rtShadow(S.p + S.ng * eps, fs.dir, fs.dist);
+        let fl = fs.c * lightTo(S.p + S.ng * eps, fs.dir, fs.dist);
         Lf = Lf + tp * fl;
         fireCov = max(fireCov, min(1.0, lum(fl)));
       }
@@ -665,7 +989,7 @@ fn pathTrace(o0: vec3<f32>, d0: vec3<f32>) -> PathOut {
       let Ls = sunSample();
       let nol = dot(S.n, Ls);
       if (nol > 0.0 && dot(S.ng, Ls) > 0.0) {
-        let sh = rtShadow(S.p + S.ng * eps, Ls, 1e30);
+        let sh = lightTo(S.p + S.ng * eps, Ls, 1e30);
         if (lum(sh) > 0.0) {
           let specNee = S.kind == RT_MAT_PBR && S.rough > 0.1;
           let c = tp * brdfPi(S, V, Ls, specNee) * u.sunCol.rgb * nol * sh;
@@ -673,7 +997,7 @@ fn pathTrace(o0: vec3<f32>, d0: vec3<f32>) -> PathOut {
         }
       } else if (softT > 0.0 && nol < 0.0 && dot(S.ng, Ls) < 0.0) {
         // the sun behind a soft thing: its light shines through, tinted
-        let sh = rtShadow(S.p - S.ng * eps, Ls, 1e30);
+        let sh = lightTo(S.p - S.ng * eps, Ls, 1e30);
         if (lum(sh) > 0.0) {
           let c = tp * softT * S.second.rgb * u.sunCol.rgb * (-nol) * sh;
           if (first) { Lf = Lf + c; } else { Lr = Lr + c; }
@@ -686,7 +1010,7 @@ fn pathTrace(o0: vec3<f32>, d0: vec3<f32>) -> PathOut {
       let Lk = skySample(&pdfS);
       let nok = dot(S.n, Lk);
       if (pdfS > 0.0 && nok > 0.0 && dot(S.ng, Lk) > 0.0) {
-        let sh = rtShadow(S.p + S.ng * eps, Lk, 1e30);
+        let sh = lightTo(S.p + S.ng * eps, Lk, 1e30);
         if (lum(sh) > 0.0) {
           let c = tp * brdfPi(S, V, Lk, S.kind == RT_MAT_PBR) * skyRadiance(Lk) * nok * sh / (PI * (pdfS + bsdfPdf(S, V, Lk, softT)));
           if (first) { Lf = Lf + c; } else { Lr = Lr + c; }
@@ -697,7 +1021,7 @@ fn pathTrace(o0: vec3<f32>, d0: vec3<f32>) -> PathOut {
     if (S.kind != RT_MAT_GLASS) {
       let fs = fireSample(S.p, S.n);
       if (fs.ok && dot(S.ng, fs.dir) > 0.0) {
-        let sh = rtShadow(S.p + S.ng * eps, fs.dir, fs.dist);
+        let sh = lightTo(S.p + S.ng * eps, fs.dir, fs.dist);
         if (lum(sh) > 0.0) {
           let c = tp * brdfPi(S, V, fs.dir, S.kind == RT_MAT_PBR && S.rough > 0.1) * fs.c * sh;
           if (first) { Lf = Lf + c; } else { Lr = Lr + c; }
@@ -798,6 +1122,7 @@ fn pathTrace(o0: vec3<f32>, d0: vec3<f32>) -> PathOut {
   out.covered = covered;
   out.cover = select(0.0, 1.0, covered);
   if (!covered && caught) { out.cover = max(1.0 - catchKeep, min(1.0, fireCov)); }
+  if (!covered) { out.cover = max(out.cover, volCov); }
   return out;
 }
 
