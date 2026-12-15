@@ -4,7 +4,7 @@ const SWAPS = ['none', 'rbg', 'grb', 'gbr', 'brg', 'bgr'];
 
 export default defineNode({
   id: 'bit-crush',
-  title: 'Color Crush',
+  title: 'Bit Crush',
   category: 'color',
   description:
     'Throws color precision away: a different bit depth per channel with optional dither noise, plus broken-hardware tricks like swapping channels and XOR-ing bits of each channel (emulated exactly on 8-bit values).',
@@ -21,7 +21,7 @@ export default defineNode({
     ],
     seeAlso: ['posterize', 'color-adjust', 'color-space'],
   },
-  keywords: ['bit crush', 'posterize', 'bit depth', 'quantize', 'xor', 'channel swap', 'glitch', 'retro', '8-bit', 'corrupt', 'banding', 'dither noise', 'color crush', 'color depth'],
+  keywords: ['bit crush', 'posterize', 'bit depth', 'quantize', 'xor', 'channel swap', 'glitch', 'retro', '8-bit', 'corrupt', 'banding', 'dither noise', 'color crush', 'color depth', 'fewer colors', 'reduce colors'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   maskable: true,

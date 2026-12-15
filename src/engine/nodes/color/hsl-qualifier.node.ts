@@ -19,7 +19,7 @@ export default defineNode({
     ],
     seeAlso: ['key-color', 'color-range', 'key-luma'],
   },
-  keywords: ['qualifier', 'key', 'color key', 'color key', 'hsl', 'hue', 'select', 'matte', 'isolate', 'secondary', 'grade', 'chroma key', 'pick color', 'range'],
+  keywords: ['qualifier', 'key', 'color key', 'color key', 'hsl', 'hue', 'select', 'matte', 'isolate', 'secondary', 'grade', 'chroma key', 'pick color', 'range', 'pick a color range', 'select a color', 'pick a color', 'color range'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { mask: { type: 'mask', label: 'Matte' }, preview: { type: 'image', label: 'Preview' } },
   params: {

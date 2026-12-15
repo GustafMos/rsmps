@@ -25,7 +25,7 @@ async function render(formula: string, inputs: Record<string, ImageValue> = {}, 
 
 const differs = (a: Uint8ClampedArray, b: Uint8ClampedArray): boolean => a.some((v, i) => v !== b[i]);
 
-describe('reading the lines (the parser is the one Point Formula uses)', () => {
+describe('reading the lines (the parser is the one Point Expression uses)', () => {
   it('names the line and a likely word for a typo', () => {
     const c = compilePicture('r = 1\nb = brigth', A_ONLY);
     if (c.ok) throw new Error('should fail');
@@ -84,7 +84,7 @@ describe('reading the lines (the parser is the one Point Formula uses)', () => {
     expect(parseFormula('r = 1; } fn evil() {', PICTURE_FUNCTIONS).ok).toBe(false);
   });
 
-  it('keeps the size limits of Point Formula', () => {
+  it('keeps the size limits of Point Expression', () => {
     expect(compilePicture('r = 1\n'.repeat(41), A_ONLY).ok).toBe(false);
     expect(compilePicture('r = ' + '1 + '.repeat(600) + '1', A_ONLY).ok).toBe(false);
   });

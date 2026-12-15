@@ -30,6 +30,12 @@ export function scoreNode(def: Searchable, tokens: string[]): number {
   }
   if (title.trim() === whole) total += EXACT_BONUS;
   else if (title.startsWith(whole)) total += PREFIX_BONUS;
+  else if (tokens.length) {
+    // A plain-word phrase listed as a keyword ("look file" for LUT) lands near the top, like a title would.
+    const phrases = (def.keywords ?? []).map((k) => fold(k).trim());
+    if (phrases.includes(whole)) total += PREFIX_BONUS;
+    else if (phrases.some((k) => k.startsWith(whole))) total += PREFIX_BONUS / 2;
+  }
   return total;
 }
 

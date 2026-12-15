@@ -9,7 +9,7 @@ import { defineAudio } from '../../audio/types';
  */
 export default defineNode({
   id: 'midi-keyboard',
-  title: 'Keyboard',
+  title: 'MIDI Keyboard',
   category: 'synth',
   description: 'Play notes from your computer keyboard (A W S E D F T G Y H U J K...) or the on-screen piano while this node is selected. Digits 1-9 pick the octave.',
   guide: {
@@ -21,7 +21,7 @@ export default defineNode({
     ],
     seeAlso: ['midi-device', 'audio-to-midi', 'midi-transpose'],
   },
-  keywords: ['piano', 'keys', 'play', 'midi', 'notes', 'on-screen', 'computer keyboard', 'octave'],
+  keywords: ['piano', 'keys', 'play', 'midi', 'notes', 'on-screen', 'computer keyboard', 'octave', 'Keyboard'],
   playable: true,
   inputs: {},
   outputs: { midi: { type: 'midi', label: 'MIDI' } },

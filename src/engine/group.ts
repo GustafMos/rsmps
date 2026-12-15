@@ -107,7 +107,7 @@ export interface GroupData {
   inputs: GroupPort[];
   outputs: GroupPort[];
   exposed: GroupExposed[];
-  /** An SDF Scene: a group whose inside holds SDF nodes around a Scene Output node (lib/sdf-scene-group.ts). Only in an SDF Scene can SDF nodes be added. */
+  /** An SDF Scene: a group whose inside holds SDF nodes around a SDF Render node (lib/sdf-scene-group.ts). Only in an SDF Scene can SDF nodes be added. */
   sdfScene?: boolean;
   /** Repeat only. */
   count?: number;
@@ -143,9 +143,9 @@ export const isPathId = (id: string): boolean => id.includes(PATH_SEP);
 const arr = <T,>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
 
 /**
- * An SDF Scene shows every render setting the CURRENT Scene Output definition has (SDF_SCENE_PARAMS), not only the ones listed when the
+ * An SDF Scene shows every render setting the CURRENT SDF Render definition has (SDF_SCENE_PARAMS), not only the ones listed when the
  * group was saved: settings added later (Ground shadow, ...) appear on old scenes without touching the saved document. Missing ones are
- * derived here at read time, in the definition's order; their values stay unset until the user changes them, so the Scene Output's own
+ * derived here at read time, in the definition's order; their values stay unset until the user changes them, so the SDF Render's own
  * defaults apply and opening a project changes nothing.
  */
 function withSceneParams(listed: GroupExposed[], nodes: NodeInstance[]): GroupExposed[] {
@@ -314,7 +314,7 @@ export function groupDefOf(node: Pick<NodeInstance, 'params' | 'type'>): AnyNode
     id: GROUP_TYPE,
     title,
     category: data.color ?? (data.sdfScene ? 'sdf' : 'math'),
-    description: data.description || (data.sdfScene ? 'A place to model with SDF shapes. Double-click to open it, add shapes inside, and wire them to the Scene Output. It renders the scene and can also be wired into another SDF Scene.' : data.kind === 'repeat' ? 'Applies the nodes inside several times, each pass on the result of the one before.' : 'Nodes bundled into one. Double-click to open it.'),
+    description: data.description || (data.sdfScene ? 'A place to model with SDF shapes. Double-click to open it, add shapes inside, and wire them to the SDF Render. It renders the scene and can also be wired into another SDF Scene.' : data.kind === 'repeat' ? 'Applies the nodes inside several times, each pass on the result of the one before.' : 'Nodes bundled into one. Double-click to open it.'),
     inputs,
     outputs,
     params,

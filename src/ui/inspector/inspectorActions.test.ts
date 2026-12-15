@@ -164,7 +164,7 @@ describe('inspector actions', () => {
       if (!registry.get(type)) continue;
       const node: NodeInstance = { id: 'n', type, x: 0, y: 0, params: {} };
       const acts = actionsFor(ctxFor(setup([node]), node));
-      // a picture node only gets the "own loop" and "Grade this" helpers: no 3D, camera or physics helpers
+      // a picture node only gets the "own loop" and "Add grade" helpers: no 3D, camera or physics helpers
       expect(acts.map((a) => a.id).filter((id) => id !== 'own-loop' && id !== 'grade-this')).toEqual([]);
       expect(pagesOf(acts)).not.toContain('physics');
     }
@@ -277,7 +277,7 @@ describe('inspector actions', () => {
 });
 
 describe('stamp into a landscape', () => {
-  it('adds Hills, Stamp into Terrain and Terrain 3D, wired, in one edit; offered on a 3D Object and a Rock', () => {
+  it('adds Hills, Terrain Stamp and Terrain 3D, wired, in one edit; offered on a 3D Object and a Rock', () => {
     for (const type of ['object-3d', 'rock']) {
       const node: NodeInstance = { id: 'o', type, x: 0, y: 0, params: {} };
       const ed = setup([node]);

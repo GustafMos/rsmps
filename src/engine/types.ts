@@ -333,7 +333,7 @@ export interface TrackValue {
 }
 
 /**
- * A block world for 2D dig-and-build games (Block World makes it; Platformer collides with it; Draw Blocks draws it). A grid of cells,
+ * A block world for 2D dig-and-build games (Voxel World makes it; Platformer collides with it; Draw Blocks draws it). A grid of cells,
  * row 0 at the BOTTOM, `cells[y * w + x]` is a block id (0 = air). Pure helpers live in lib/block-world.ts.
  */
 export interface BlocksValue {
@@ -581,7 +581,7 @@ export interface SdfShapeNode {
   grid?: SdfGrid;
 }
 /**
- * A baked distance field on a cube of `n` x `n` x `n` cells, centred on the shape's own position (the "Blobs from Points" shape, `cloud`).
+ * A baked distance field on a cube of `n` x `n` x `n` cells, centred on the shape's own position (the "Metaballs" shape, `cloud`).
  * Cell (x, y, z) is at ((x - (n-1)/2) * cell, ...) in the shape's own frame; `d` = signed distance in scene units (negative inside),
  * `rgb` = the colour there (3 floats a cell). Both are x-fastest. Pure data: the scene renderer uploads it as one picture of tiles.
  */
@@ -878,6 +878,8 @@ export type ParamUnit = 'px' | 'norm' | 'deg' | '%' | 's' | 'hz' | 'db' | 'st' |
 
 interface ParamBase {
   label?: string;
+  /** Plain or older words people may know this setting by. Shown only at the end of its hint ("Also called: ..."); never searched on its own. */
+  aka?: string[];
   /**
    * The control is only offered on a computer (not on a phone: layout class `phone` with a coarse pointer). On such a phone the setting is not
    * shown, and the `visibleIf` of the OTHER settings is judged as if every `desktopOnly` setting had its default (a project made on a desktop

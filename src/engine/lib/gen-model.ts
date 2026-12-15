@@ -26,7 +26,7 @@ export interface ModelTexture {
    */
   data: ArrayBuffer;
   mime: string;
-  /** A live picture (GPU texture) used instead of decoding `data` (Picture on Surface). Straight alpha, v = 0 is the top row. */
+  /** A live picture (GPU texture) used instead of decoding `data` (Decal). Straight alpha, v = 0 is the top row. */
   image?: import('../types').ImageValue;
 }
 

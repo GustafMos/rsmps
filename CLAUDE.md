@@ -38,7 +38,7 @@ Rules that follow from it (apply them in every brief to a coding agent):
 - Every node explains itself in plain words: a `guide` ("How to use") entry, an unwired required input says so on the
   node, and the summary line states what the node is doing or what it is missing.
 - Offer one-step setups ("do it for me") for common chains, and a template.
-- No jargon in the UI.
+- Names use pro terms (owner, 2026-12-15): node titles, setting labels and menu names are the terms professionals use; plain words go in `keywords` / `aka` so search finds them, and descriptions, hints and guides explain in plain words. Never product names. Ids never change.
 - Before reporting, the agent must open the feature in a real page at desktop and phone size, screenshot it, and judge
   the screenshot as a newcomer would. Reviewing those screenshots is part of the top-tier model's review.
 - When reporting to the owner, say how to use the feature in steps, not how it works inside.

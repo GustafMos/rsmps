@@ -25,7 +25,7 @@ function setup() {
   return ed;
 }
 const sdf = (id: string) => ({ node: id, port: 'sdf' });
-/** An editor inside a fresh SDF Scene with a second shape added: shape1 is wired to the Scene Output, shape2 is loose. */
+/** An editor inside a fresh SDF Scene with a second shape added: shape1 is wired to the SDF Render, shape2 is loose. */
 function inScene() {
   const ed = setup();
   const gid = ed.addNodeAt('sdf-scene', { x: 0, y: 0 })!;
@@ -36,7 +36,7 @@ function inScene() {
 const combines = (ed: InstanceType<typeof Editor>) => ed.state.level.nodes.filter((n) => n.type === 'sdf-combine');
 
 describe('mergeOutputs: SDF shapes make an SDF Combine', () => {
-  it('base first, held second, Union; the Scene Output now reads the Combine; selected', () => {
+  it('base first, held second, Union; the SDF Render now reads the Combine; selected', () => {
     const { ed, shape2 } = inScene();
     expect(ed.mergeOutputs(sdf(shape2), sdf('shape1'))).toBe(true);
     const [c] = combines(ed);

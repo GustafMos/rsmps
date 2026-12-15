@@ -37,7 +37,7 @@ export interface Template {
 }
 
 /**
- * "Grade a clip": a stand-in picture and an Output, run through the SAME `gradeThis` the "Grade this" button uses, so the template and the button
+ * "Grade a clip": a stand-in picture and an Output, run through the SAME `gradeThis` the "Add grade" button uses, so the template and the button
  * can never differ. The function only needs to know that each node has one picture in and one out, so a plain stand-in registry does; ids
  * are then renamed to fixed ones so the template (and its thumbnail hash) is the same on every load.
  */
@@ -228,7 +228,7 @@ export function trippyKartGraph(): GraphDoc {
 
 /**
  * "Burrow": a side-view dig-and-build game. Walk the hills, jump, dig down into caves for glowing crystals and build steps back up.
- * Controller -> Platformer (walk, jump, look) on the Block World's blocks; the Platformer's Aim goes through a From last frame (the Platformer
+ * Controller -> Platformer (walk, jump, look) on the Voxel World's blocks; the Platformer's Aim goes through a From last frame (the Platformer
  * needs the blocks, the world needs the aim: the one-frame delay is what lets that loop close) into Dig at / Build at; Draw Blocks shows it.
  */
 export function burrowGraph(): GraphDoc {
@@ -1419,7 +1419,7 @@ export const TEMPLATES: Template[] = [
     id: 'mountain-from-model',
     title: 'Mountain from a model',
     group: '3D',
-    description: 'A rock is pressed into rolling hills like a stamp, then rain weathers it into a mountain. Swap the Rock for any 3D shape, or move and size it on Stamp into Terrain.',
+    description: 'A rock is pressed into rolling hills like a stamp, then rain weathers it into a mountain. Swap the Rock for any 3D shape, or move and size it on Terrain Stamp.',
     graph: build(
       'Mountain from a model',
       [
@@ -1519,7 +1519,7 @@ export const TEMPLATES: Template[] = [
     id: 'scope-waterfall',
     title: 'Scope Waterfall',
     group: 'Audio-reactive',
-    description: 'A glowing sound line with its past stacked behind it, like a ridge-line album cover. Swap the Tone Generator for your sound.',
+    description: 'A glowing sound line with its past stacked behind it, like a ridge-line album cover. Swap the Oscillator for your sound.',
     graph: build(
       'Scope Waterfall',
       [
@@ -1538,7 +1538,7 @@ export const TEMPLATES: Template[] = [
     id: 'spiral-wobble',
     title: 'Spiral that wobbles with the music',
     group: 'Audio-reactive',
-    description: 'A picture spiraling in and in, with the edge of every copy moving like the sound. Swap the Tone Generator for your sound and the colored cells for your picture.',
+    description: 'A picture spiraling in and in, with the edge of every copy moving like the sound. Swap the Oscillator for your sound and the colored cells for your picture.',
     graph: build(
       'Spiral that wobbles with the music',
       [

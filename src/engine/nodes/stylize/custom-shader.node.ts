@@ -90,7 +90,7 @@ export default defineNode({
       'Use the Image output: wire it into the next effect, or into Output to see the result.',
     ],
   },
-  keywords: ['shader', 'wgsl', 'code', 'glsl', 'shadertoy', 'fragment', 'program', 'script', 'custom', 'effect', 'generator', 'webgpu'],
+  keywords: ['shader', 'wgsl', 'code', 'glsl', 'fragment', 'program', 'script', 'custom', 'effect', 'generator', 'webgpu'],
   inputs: {
     image: { type: 'image', label: 'Image' },
     image2: { type: 'image', label: 'Image 2' },

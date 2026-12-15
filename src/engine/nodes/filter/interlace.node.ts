@@ -28,14 +28,15 @@ export default defineNode({
     gap: { type: 'number', default: 1, min: 1, max: 30, softMax: 6, step: 1, integer: true, label: 'Time between lines', hint: 'How much earlier the in-between lines are. Bigger means wider tearing on movement.' },
     darken: { type: 'number', default: 0.15, min: 0, max: 1, step: 0.01, label: 'Darken old lines' },
     order: {
+      aka: ['Top lines newest', 'Bottom lines newest'],
       type: 'enum',
       default: 'top',
       label: 'Line order',
       group: 'More',
       hint: 'Which set of lines shows the current moment.',
       options: [
-        { value: 'top', label: 'Top lines newest' },
-        { value: 'bottom', label: 'Bottom lines newest' },
+        { value: 'top', label: 'Upper field first' },
+        { value: 'bottom', label: 'Lower field first' },
       ],
     },
     flicker: { type: 'bool', default: false, label: 'Swap every frame', group: 'More', hint: 'Swap which lines are newest on each frame, like a TV showing one half at a time. Animates.' },

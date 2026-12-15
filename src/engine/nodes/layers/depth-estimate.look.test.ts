@@ -9,7 +9,7 @@ import { buildNode, cam, evalPort, readHalf } from '../../lib/splat-testutil';
 import { addNode, connect, createGraph } from '../../graph';
 import type { ImageValue } from '../../types';
 
-/** Looks at Depth from Picture on scripts/screenshots/assets/base-scene.png: depth per preset, and the depth through Picture to Splats from two angles. Writes PNGs to <scratchpad>/png/depth/. */
+/** Looks at Depth from Picture on scripts/screenshots/assets/base-scene.png: depth per preset, and the depth through Image to Splats from two angles. Writes PNGs to <scratchpad>/png/depth/. */
 const T = { timeout: 300_000 };
 const DIR = `${PNG_DIR}/depth`;
 mkdirSync(DIR, { recursive: true });
@@ -55,7 +55,7 @@ it('tuning variants', T, async () => {
   save('tune-splats', sheet(shots, 2));
 });
 
-it('base-scene: depth for every preset, and through Picture to Splats from two angles', T, async () => {
+it('base-scene: depth for every preset, and through Image to Splats from two angles', T, async () => {
   const t = await harness();
   const base = await loadPng('base-scene.png');
   const picture = t.fromFn(base.width, base.height, (x, y) => Array.from(base.data.subarray((y * base.width + x) * 4, (y * base.width + x) * 4 + 4)) as [number, number, number, number]);

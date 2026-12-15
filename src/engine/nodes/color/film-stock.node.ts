@@ -68,7 +68,7 @@ export function layerResponse(m: number, g: number, lat: number): number {
 
 export default defineNode({
   id: 'film-stock',
-  title: 'Film Stock',
+  title: 'Film Emulation',
   category: 'color',
   description: 'The colour and contrast of film: negative, cinema, slide and black-and-white stocks, plus processing accidents and stocks that see colour wrong. Built from a model of how film layers answer light, so highlights roll off and colours get dense the way film does.',
   guide: {
@@ -84,7 +84,7 @@ export default defineNode({
     ],
     seeAlso: ['invert', 'threshold'],
   },
-  keywords: ['film', 'film look', 'emulation', 'stock', 'negative', 'slide', 'portra', 'ektar', 'gold', 'fuji', 'kodak', 'vision3', 'velvia', 'kodachrome', 'tri-x', 'bleach bypass', 'cross process', 'redscale', 'lomo', 'aerochrome', 'analog', 'cinema', 'print', 'spektrafilm', 'black and white'],
+  keywords: ['film', 'film look', 'emulation', 'stock', 'negative', 'slide', 'portra', 'ektar', 'gold', 'fuji', 'kodak', 'vision3', 'velvia', 'kodachrome', 'tri-x', 'bleach bypass', 'cross process', 'redscale', 'lomo', 'aerochrome', 'analog', 'cinema', 'print', 'spektrafilm', 'black and white', 'Film Stock', 'film stock'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   maskable: true,

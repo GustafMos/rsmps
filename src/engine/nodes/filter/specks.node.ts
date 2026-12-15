@@ -5,7 +5,7 @@ import { SPECK_PARAMS, SPECKS_WGSL, speckUniforms, type SpeckParamValues } from 
 /** Stand-alone specks: the generator that Analog Video uses for tape dropouts, as its own node that can sit over anything. */
 export default defineNode({
   id: 'specks',
-  title: 'Specks / Dropouts',
+  title: 'Dust & Scratches',
   category: 'stylize',
   description:
     'Tape dropouts, dust, dots, blocks and film scratches drawn as editable particles over the picture: density, clustering, length, thickness, shape, color, opacity, blend, flicker and drift. The same generator that Analog Video uses for its dropouts.',
@@ -22,7 +22,7 @@ export default defineNode({
     ],
     seeAlso: ['analog-video', 'chroma-smear', 'film-gauge'],
   },
-  keywords: ['dropout', 'speck', 'dust', 'scratch', 'tape', 'vhs', 'film', 'noise', 'damage', 'particles', 'glitch', 'streak'],
+  keywords: ['dropout', 'speck', 'dust', 'scratch', 'tape', 'vhs', 'film', 'noise', 'damage', 'particles', 'glitch', 'streak', 'Specks / Dropouts', 'specks', 'dropouts', 'scratches'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   maskable: true,

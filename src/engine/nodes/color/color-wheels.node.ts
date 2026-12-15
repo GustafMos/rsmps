@@ -22,7 +22,7 @@ export default defineNode({
     does: 'Tints and brightens the dark parts, the middle and the bright parts of a picture with color wheels, like the grading tools of a video editor.',
     steps: [
       'Wire a picture into Image, and the Image output into the next effect or into Output.',
-      'Drag the dot in Shadows toward a color to tint the dark parts. Midtones is the middle, Highlights the bright parts, Everything the whole picture. Farther from the middle = stronger.',
+      'Drag the dot in Lift toward a color to tint the shadows (the dark parts). Gamma is the midtones, Gain the highlights, Offset the whole picture. Farther from the middle = stronger.',
       'Drag the Brightness bar under a wheel to make that part darker or brighter.',
       'Double-tap a wheel (or a bar) to reset it, or press Reset all wheels.',
     ],
@@ -31,7 +31,7 @@ export default defineNode({
     ],
     seeAlso: ['curves', 'color-adjust', 'color-space'],
   },
-  keywords: ['grade', 'lift', 'gamma', 'gain', 'offset', 'wheels', 'primary', 'asc cdl', 'cdl', 'slope', 'power', 'contrast', 'pivot', 'color balance', 'color balance', 'resolve'],
+  keywords: ['grade', 'lift', 'gamma', 'gain', 'offset', 'wheels', 'primary', 'asc cdl', 'cdl', 'slope', 'power', 'contrast', 'pivot', 'color balance', 'shadows', 'midtones', 'highlights', 'three way', 'dark parts', 'bright parts', 'tint shadows', 'tint highlights'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   maskable: true,

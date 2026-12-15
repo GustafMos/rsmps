@@ -16,7 +16,7 @@ export default defineNode({
     steps: [
       'Wire a picture into Image.',
       'You can also wire a picture into Depth and a mask into Mask (optional).',
-      'Change Blur size, Aperture shape and Blade rotation in the panel until it looks right. Blur size: Radius of the out-of-focus disc.',
+      'Change Blur size, Bokeh shape and Blade rotation in the panel until it looks right. Blur size: Radius of the out-of-focus disc.',
       'Use the Image output: wire it into the next effect, or into Output to see the result.',
     ],
     needs: [
@@ -36,7 +36,7 @@ export default defineNode({
     shape: {
       type: 'enum',
       default: 'circle',
-      label: 'Aperture shape',
+      label: 'Bokeh shape',
       group: 'Aperture',
       options: [
         { value: 'circle', label: 'Circle' },
@@ -45,8 +45,8 @@ export default defineNode({
       ],
     },
     rotation: { type: 'number', default: 0, min: -180, max: 180, step: 1, unit: 'deg', label: 'Blade rotation', group: 'Aperture', visibleIf: (p) => p.shape !== 'circle' },
-    highlightThreshold: { type: 'number', default: 0.75, min: 0, max: 1, step: 0.01, label: 'Highlight cutoff', group: 'Highlights', hint: 'Areas brighter than this bloom into bokeh discs.' },
-    highlightGain: { type: 'number', default: 4, min: 0, max: 12, softMax: 8, step: 0.1, label: 'Highlight boost', group: 'Highlights', hint: '0 = plain even blur.' },
+    highlightThreshold: { type: 'number', default: 0.75, min: 0, max: 1, step: 0.01, label: 'Threshold', aka: ['Highlight cutoff'], group: 'Highlights', hint: 'Areas brighter than this bloom into bokeh discs.' },
+    highlightGain: { type: 'number', default: 4, min: 0, max: 12, softMax: 8, step: 0.1, label: 'Highlight gain', aka: ['Highlight boost'], group: 'Highlights', hint: '0 = plain even blur.' },
     quality: {
       type: 'enum',
       default: 'normal',
@@ -58,8 +58,8 @@ export default defineNode({
         { value: 'high', label: 'High' },
       ],
     },
-    focus: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Focus depth', group: 'Depth map', hint: 'Depth value (0..1) that stays sharp. Only used when a depth image is wired.' },
-    range: { type: 'number', default: 0.1, min: 0, max: 0.95, step: 0.01, label: 'In-focus range', group: 'Depth map', hint: 'Depth band around the focus that stays fully sharp.' },
+    focus: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Focal distance', aka: ['Focus depth'], group: 'Depth map', hint: 'Depth value (0..1) that stays sharp. Only used when a depth image is wired.' },
+    range: { type: 'number', default: 0.1, min: 0, max: 0.95, step: 0.01, label: 'Depth of field', aka: ['In-focus range'], group: 'Depth map', hint: 'Depth band around the focus that stays fully sharp.' },
   },
   heavy: {
     best: () => ({ quality: 'high' }),

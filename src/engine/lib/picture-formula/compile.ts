@@ -1,5 +1,5 @@
 /**
- * Picture Formula, step 2: check the tree and write the shader FROM THE TREE. The user's text is never pasted into the shader:
+ * Image Expression, step 2: check the tree and write the shader FROM THE TREE. The user's text is never pasted into the shader:
  * numbers become float literals, every name becomes a fixed local (`w_<name>`), every function a fixed helper (`pf_*`).
  * A text from a stranger can therefore only ever draw.
  */

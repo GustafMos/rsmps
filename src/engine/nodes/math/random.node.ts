@@ -11,7 +11,7 @@ function hash01(a: number, b: number): number {
 
 export default defineNode({
   id: 'random',
-  title: 'Random Number',
+  title: 'Random',
   category: 'math',
   description: 'A repeatable random number in a range. The same seed always gives the same value; optionally a different one for every file in a batch.',
   guide: {
@@ -23,7 +23,7 @@ export default defineNode({
     ],
     seeAlso: ['animate', 'delay-value', 'value'],
   },
-  keywords: ['rand', 'noise', 'seed', 'variation', 'jitter', 'chance'],
+  keywords: ['rand', 'noise', 'seed', 'variation', 'jitter', 'chance', 'Random Number'],
   inputs: {},
   outputs: { value: { type: 'number', label: 'Number' } },
   params: {

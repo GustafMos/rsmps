@@ -2,7 +2,7 @@ import type { BlocksValue } from '../types';
 
 /**
  * A 2D block world for dig-and-build games. Pure: the world is a function of its seed (`makeWorld`), and everything the player
- * changes is a small list of edits kept by the Block World node (`applyEdits`), so the saved state stays compact.
+ * changes is a small list of edits kept by the Voxel World node (`applyEdits`), so the saved state stays compact.
  * Cells: `cells[y * w + x]`, row 0 is the bottom of the world.
  */
 

@@ -205,7 +205,7 @@ describe('Apply my changes: baking the transform', () => {
   });
 });
 
-describe('Picture to Splats on the CPU', () => {
+describe('Image to Splats on the CPU', () => {
   const toHalf = (f: number) => {
     const b = new DataView(new ArrayBuffer(4));
     b.setFloat32(0, f);

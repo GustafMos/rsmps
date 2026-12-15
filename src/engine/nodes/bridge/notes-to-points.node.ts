@@ -61,7 +61,7 @@ export default defineNode({
     steps: [
       'Wire notes (a MIDI Keyboard, a MIDI Device or an Audio Timeline) into Notes. Nothing shows until a key is down.',
       'Select the MIDI Keyboard and press keys: a point appears for each and disappears when you let go.',
-      'Wire Points into Draw Points to see them, or into Copies on Points to grow a shape on every key.',
+      'Wire Points into Draw Points to see them, or into Copy to Points to grow a shape on every key.',
     ],
     needs: [{ input: 'midi', hint: 'Wire the notes into Notes: a MIDI Keyboard, a MIDI Device or an Audio Timeline.' }],
     seeAlso: ['midi-value', 'midi-keyboard', 'draw-points', 'copies-on-points'],

@@ -29,7 +29,7 @@ export default defineNode({
   category: 'generate',
   description:
     'Turns a clip (or a set of photos) into a 3D Gaussian splat scene you can fly through, and gives back the camera move of the original shot. Desktop app only: it runs two optional add-on programs on your computer, COLMAP (finds where the camera was) and Brush (trains the splats). Works best on a sharp, steady 20 to 60 second walk around a still, textured subject. Until you press Reconstruct the clip passes through.',
-  keywords: ['reconstruct', 'photogrammetry', '3dgs', 'train', 'scan', 'nerf', 'capture', 'colmap', 'brush', 'gaussian splatting', 'splat', 'structure from motion', 'match move', 'camera track'],
+  keywords: ['reconstruct', 'photogrammetry', '3dgs', 'train', 'scan', 'nerf', 'capture', 'brush', 'gaussian splatting', 'splat', 'structure from motion', 'match move', 'camera track'],
   guide: {
     does: 'Builds a 3D scene from a walk-around clip or photos, then shows it as a 3D object you can move, turn and resize.',
     steps: [

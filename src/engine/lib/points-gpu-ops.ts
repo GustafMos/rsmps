@@ -1,5 +1,5 @@
 /**
- * The point effects (Jitter, Noise Move, Attract, Set Value) as one compute shader over the pooled point textures
+ * The point effects (Jitter, Noise Move, Attract, Set Attribute) as one compute shader over the pooled point textures
  * (PointsValue.gpu). Each run writes NEW textures and returns a GPU-only value. The maths matches points-ops.ts (the CPU path): the
  * same integer hashes and the same value noise, so both paths give the same numbers within float tolerance.
  */
@@ -339,7 +339,7 @@ export function attractOnGpu(gpu: NodeGpu, pv: PointsValue, target: [number, num
 }
 
 /**
- * Set Value (colour or size) on the card. Returns the value unchanged when by age / speed and the points carry no velocity. The result
+ * Set Attribute (colour or size) on the card. Returns the value unchanged when by age / speed and the points carry no velocity. The result
  * has no `tris` / `from` change: colours and sizes do not move points, so they are kept.
  */
 export async function setValueOnGpu(

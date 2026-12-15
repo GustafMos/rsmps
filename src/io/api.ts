@@ -308,7 +308,7 @@ export interface TakeApi {
   /** The picture of a live source right now (the camera's video element...), or null when it has none. Never opens a source. */
   drawable(source: import('../engine/types').LiveSource): CanvasImageSource | null;
   /**
-   * Start remembering every live sound-to-picture value (Sound to Numbers and the like), one per frame at `fps`, from now. Call the
+   * Start remembering every live sound-to-picture value (Envelope Follower and the like), one per frame at `fps`, from now. Call the
    * returned function to stop; it gives the values (null when none were read: the sound was off, or nothing uses them).
    */
   captureSignals(fps: number): () => import('./signals').SignalCapture | null;

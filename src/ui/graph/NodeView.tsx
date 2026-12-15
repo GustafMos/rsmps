@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { paramHintText } from '../lib/paramHint';
 import { clockOf } from '../../engine/lib/clock';
 import { libraryAssetName, nodeDisplayName } from '../lib/nodeTitle';
 import { motionLabels } from '../lib/driveLabels';
@@ -527,16 +528,16 @@ function ParamRowView({ row, node, isWired }: { row: ParamRow; node: NodeInstanc
   } else {
     switch (p.type) {
       case 'number':
-        control = p.unit === 'cycles' ? <LoopSyncField label={label} value={value as number} min={p.min} max={p.max} softMax={p.softMax} scrubSpan={p.scrubSpan} askKey={`${node.id}:${row.key}`} step={p.step} integer={p.integer} autoUnder={p.autoUnder} defaultValue={p.default} onChange={set} title={p.hint} /> : <NumberField label={label} value={value as number} min={p.min} max={p.max} softMax={p.softMax} scrubSpan={p.scrubSpan} askKey={`${node.id}:${row.key}`} step={p.step} unit={p.unit} integer={p.integer} autoUnder={p.autoUnder} defaultValue={p.default} onChange={set} title={p.hint} />;
+        control = p.unit === 'cycles' ? <LoopSyncField label={label} value={value as number} min={p.min} max={p.max} softMax={p.softMax} scrubSpan={p.scrubSpan} askKey={`${node.id}:${row.key}`} step={p.step} integer={p.integer} autoUnder={p.autoUnder} defaultValue={p.default} onChange={set} title={paramHintText(p)} /> : <NumberField label={label} value={value as number} min={p.min} max={p.max} softMax={p.softMax} scrubSpan={p.scrubSpan} askKey={`${node.id}:${row.key}`} step={p.step} unit={p.unit} integer={p.integer} autoUnder={p.autoUnder} defaultValue={p.default} onChange={set} title={paramHintText(p)} />;
         break;
       case 'bool':
-        control = <CheckField label={label} value={!!value} onChange={set} title={p.hint} />;
+        control = <CheckField label={label} value={!!value} onChange={set} title={paramHintText(p)} />;
         break;
       case 'enum':
         control = (
           <div className="rs-row__pair">
             <span className="rs-row__label" title={label}>{label}</span>
-            <SelectField value={String(value)} options={p.options} onChange={set} label={label} title={p.hint} />
+            <SelectField value={String(value)} options={p.options} onChange={set} label={label} title={paramHintText(p)} />
           </div>
         );
         break;

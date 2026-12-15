@@ -1,5 +1,5 @@
 /**
- * Picture Formula, step 3: compile the generated shader once and keep the answer. The text is written by our own code from the tree, so
+ * Image Expression, step 3: compile the generated shader once and keep the answer. The text is written by our own code from the tree, so
  * a failure here is a bug in this app and should never happen; if it ever does the person sees a plain sentence and the picture goes
  * through unchanged. The outcome is remembered per shader text (a pure function of the text).
  */

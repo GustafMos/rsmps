@@ -29,7 +29,7 @@ export default defineNode({
     softness: { type: 'number', default: 0.2, min: 0, max: 1, step: 0.01, label: 'Softness' },
     radius: { type: 'number', default: 24, min: 0, max: 300, step: 0.5, unit: 'px', label: 'Radius' },
     intensity: { type: 'number', default: 0.8, min: 0, max: 4, step: 0.01, label: 'Intensity' },
-    tint: { type: 'color', default: [1, 1, 1, 1], label: 'Glow color', perPixel: true },
+    tint: { type: 'color', default: [1, 1, 1, 1], label: 'Tint', aka: ['Glow color'], perPixel: true },
   },
   summary: (p) => `${p.radius} px · ${p.intensity}`,
   render(ctx) {

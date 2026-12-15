@@ -18,7 +18,7 @@ export default defineNode({
     does: 'Makes the sound seem to be in a room or hall.',
     steps: [
       'Wire a sound into Audio.',
-      'Change Room size, Decay time and Damping in the panel until it sounds right. Damping: Higher = darker tail.',
+      'Change Size, Decay and Damping in the panel until it sounds right. Damping: Higher = darker tail.',
       'Use the Audio output: wire it into the next sound effect, or into Audio Output to hear it.',
     ],
     needs: [
@@ -29,11 +29,11 @@ export default defineNode({
   inputs: { audio: { type: 'audio', required: true, label: 'Audio' } },
   outputs: { audio: { type: 'audio', label: 'Audio' } },
   params: {
-    size: { type: 'number', default: 0.6, min: 0, max: 1, step: 0.01, label: 'Room size' },
-    decay: { type: 'number', default: 2.5, min: 0.1, max: 20, step: 0.1, unit: 's', label: 'Decay time' },
+    size: { type: 'number', default: 0.6, min: 0, max: 1, step: 0.01, label: 'Size', aka: ['Room size'] },
+    decay: { type: 'number', default: 2.5, min: 0.1, max: 20, step: 0.1, unit: 's', label: 'Decay', aka: ['Decay time'] },
     damping: { type: 'number', default: 0.4, min: 0, max: 1, step: 0.01, label: 'Damping', hint: 'Higher = darker tail.' },
     preDelay: { type: 'number', default: 15, min: 0, max: 250, step: 1, label: 'Pre-delay ms' },
-    width: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Stereo width' },
+    width: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Width', aka: ['Stereo width'] },
     mix: { type: 'number', default: 0.3, min: 0, max: 1, step: 0.01, label: 'Mix' },
   },
   summary: (p) => `${p.decay.toFixed(1)} s · ${Math.round(p.mix * 100)}% wet`,

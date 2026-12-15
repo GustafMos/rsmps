@@ -1,5 +1,5 @@
 /**
- * Copies on Points: a copy of a 3D model on every point. Pure maths, no GPU.
+ * Copy to Points: a copy of a 3D model on every point. Pure maths, no GPU.
  *
  * The 3D Scene already draws parts that share ONE mesh object (and Material and shading) as a single instanced draw, with each part's
  * own matrix and tint riding in a buffer (see "GPU instancing" in model-render.ts). So a copy here is NOT new geometry: it is one

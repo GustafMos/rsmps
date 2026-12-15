@@ -303,7 +303,7 @@ export default defineNode({
       group: 'Sprite sheet',
       visibleIf: (p) => p.kind === 'spritesheet',
     },
-    sheetTrim: { advanced: true, type: 'bool', default: false, label: 'Trim frames', hint: 'Cut away transparent borders. The offset is written to the metadata, so engines and Sprite Sheet In put the frame back where it was.', group: 'Sprite sheet', visibleIf: (p) => p.kind === 'spritesheet' },
+    sheetTrim: { advanced: true, type: 'bool', default: false, label: 'Trim frames', hint: 'Cut away transparent borders. The offset is written to the metadata, so engines and Sprite Sheet put the frame back where it was.', group: 'Sprite sheet', visibleIf: (p) => p.kind === 'spritesheet' },
     extrude: { advanced: true, type: 'number', default: 0, min: 0, max: 16, integer: true, label: 'Extrude', hint: 'Repeat the edge pixels of every frame this many texels outward, so texture filtering cannot pull in a neighboring frame.', group: 'Sprite sheet', visibleIf: (p) => p.kind === 'spritesheet' },
     powerOfTwo: { advanced: true, type: 'bool', default: false, label: 'Power of two', hint: 'Round every sheet up to 2, 4, 8 ... 1024 texels per side.', group: 'Sprite sheet', visibleIf: (p) => p.kind === 'spritesheet' },
     maxSheet: { advanced: true, type: 'number', default: 0, min: 0, max: 16384, softMax: 4096, integer: true, label: 'Max sheet size', hint: '0 = no limit. Otherwise frames that do not fit start another page: name_1.png, name_2.png ...', group: 'Sprite sheet', visibleIf: (p) => p.kind === 'spritesheet' },

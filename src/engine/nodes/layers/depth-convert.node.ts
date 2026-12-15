@@ -12,12 +12,12 @@ export default defineNode({
   title: 'Depth Convert',
   category: 'composite',
   description:
-    'Converts a depth picture between conventions: the Depth output of the 3D nodes (distance in scene units) and a depth map (white = near), which Depth Slice, Lens Blur, Image to 3D and Picture to Splats read.',
+    'Converts a depth picture between conventions: the Depth output of the 3D nodes (distance in scene units) and a depth map (white = near), which Depth Slice, Lens Blur, Image to 3D and Image to Splats read.',
   guide: {
     does: 'Converts a depth picture between conventions: the Depth output of the 3D nodes (distance in scene units) and a depth map (white = near), which Depth Slice, Lens Blur, Image to 3D and.',
     steps: [
       'Wire a picture into Depth.',
-      'Change Convert, Near distance and Far distance in the panel until it looks right. Near distance: Scene units that map to white. Use the same two numbers as Picture to Splats.',
+      'Change Convert, Near distance and Far distance in the panel until it looks right. Near distance: Scene units that map to white. Use the same two numbers as Image to Splats.',
       'Its outputs are Depth and Mask (near = white): wire the ones you need into the nodes that use them.',
     ],
     needs: [
@@ -40,7 +40,7 @@ export default defineNode({
       ],
       hint: 'A depth map is white = near, black = far. 3D distance is the Depth output of 3D Object, SDF 3D and Image to 3D: scene units in red, alpha 1 where something was hit.',
     },
-    near: { type: 'number', default: 3.5, min: 0.05, max: 100, step: 0.01, label: 'Near distance', hint: 'Scene units that map to white. Use the same two numbers as Picture to Splats.' },
+    near: { type: 'number', default: 3.5, min: 0.05, max: 100, step: 0.01, label: 'Near distance', hint: 'Scene units that map to white. Use the same two numbers as Image to Splats.' },
     far: { type: 'number', default: 5.5, min: 0.05, max: 200, step: 0.01, label: 'Far distance', hint: 'Scene units that map to black.' },
     invert: { type: 'bool', default: false, label: 'Invert', hint: 'Flip the result (black = near).' },
   },

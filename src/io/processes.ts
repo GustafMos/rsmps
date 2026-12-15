@@ -378,7 +378,7 @@ export function itemDependent(graph: GraphDoc, registry: Registry, fromNode: str
     if (node && def) {
       if (node.type === 'item') return true;
       try {
-        if ((def.batchSize?.(resolveParams(def, node.params) as never) ?? 1) > 1) return true; // a node that hands out its own items (Sprite Sheet In)
+        if ((def.batchSize?.(resolveParams(def, node.params) as never) ?? 1) > 1) return true; // a node that hands out its own items (Sprite Sheet)
       } catch {
         /* a throwing batchSize counts as none, like batchCount */
       }

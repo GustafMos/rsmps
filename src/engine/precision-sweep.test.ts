@@ -1,7 +1,7 @@
 /**
  * High precision: the NaN / infinity sweep. A float target keeps NaN and Inf (an 8-bit one swallowed them), a blur spreads one bad pixel over the
  * picture and Feedback keeps it for ever. Built on src/bench/node-sweep.ts: for EVERY node type a small graph is built like the speed sweep does,
- * then each picture wired into the node is replaced by one with values below 0 and above 1 (Picture Math, not kept from 0 to 1: about -0.6 to 1.9), the
+ * then each picture wired into the node is replaced by one with values below 0 and above 1 (Image Math, not kept from 0 to 1: about -0.6 to 1.9), the
  * project is switched to High precision and the node's outputs are read back as half floats. Fails on any NaN / Inf, and on any error that only
  * shows up with the switch on (for example a node drawing with a hand-written 8-bit pipeline into a texture that is now 16-bit).
  *

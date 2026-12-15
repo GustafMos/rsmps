@@ -13,7 +13,7 @@ export default defineNode({
     steps: [
       'Wire a picture into Image.',
       'You can also wire a mask into Mask (optional).',
-      'Change From, To and Mix in the panel until it looks right.',
+      'Change Input space, Output space and Mix in the panel until it looks right.',
       'Use the Image output: wire it into the next effect, or into Output to see the result.',
     ],
     needs: [
@@ -26,11 +26,12 @@ export default defineNode({
   outputs: { image: { type: 'image', label: 'Image' } },
   maskable: true,
   params: {
-    from: { type: 'enum', default: 'srgb', label: 'From', options: SPACE_OPTIONS, hint: 'What the incoming values ARE. The engine\'s pictures are sRGB, so leave this on sRGB unless an earlier node changed the encoding.' },
+    from: { aka: ['From'], type: 'enum', default: 'srgb', label: 'Input space', options: SPACE_OPTIONS, hint: 'What the incoming values ARE. The engine\'s pictures are sRGB, so leave this on sRGB unless an earlier node changed the encoding.' },
     to: {
+      aka: ['To'],
       type: 'enum',
       default: 'linear',
-      label: 'To',
+      label: 'Output space',
       options: SPACE_OPTIONS,
       hint:
         'What the values become. The result is still shown as sRGB, so a linear or log result looks dark / flat: that is the data, not a bug. Primaries are converted between Rec.709, P3 (D65) and Rec.2020 exactly (matrices derived from the chromaticities, D65 white, no adaptation). Log curves are the TRANSFER curves only (Rec.709 primaries): camera gamuts such as S-Gamut3 or AWG are not applied. Samsung Log is the exception: its gamut is Rec.2020, so From: Samsung Log, To: sRGB is the complete conversion of Galaxy log footage. Camera logs offered here are only those whose published constants are included; F-Log, Canon Log and N-Log are left out.',

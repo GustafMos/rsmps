@@ -140,7 +140,7 @@ const SCAN_JITTER: Made = {
   category: 'stylize',
   icon: 'brush',
   does: 'Makes thin rows wobble sideways and lays dark scan lines over the picture.',
-  steps: ['Wire a picture into Picture.', 'Change Jitter for how far the rows wobble, and Line strength for the dark lines.', 'Open the node to see Bands, a Shift and a Picture Formula that draws the lines.'],
+  steps: ['Wire a picture into Picture.', 'Change Jitter for how far the rows wobble, and Line strength for the dark lines.', 'Open the node to see Bands, a Shift and an Image Expression that draws the lines.'],
   parts: [
     { id: 'rows', type: 'bands', label: 'Thin rows', params: { count: 120, variety: 0.3, reroll: 2 } },
     { id: 'jitter', type: 'shift', label: 'Wobble the rows', params: { shiftX: 8 } },

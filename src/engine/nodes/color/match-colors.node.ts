@@ -73,13 +73,13 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 }
 
 /**
- * Match Colors: moves the colors of a picture toward a reference picture. It measures the average color and the spread of both (in a
+ * Color Match: moves the colors of a picture toward a reference picture. It measures the average color and the spread of both (in a
  * way that follows how the eye sees brightness and color) and shifts and stretches the picture so its numbers equal the reference's.
  * The classic "statistics transfer": no masks, no look-up tables.
  */
 export default defineNode({
   id: 'match-colors',
-  title: 'Match Colors',
+  title: 'Color Match',
   category: 'color',
   description: 'Make a picture look like another: it takes on the overall brightness and colors of the reference picture.',
   guide: {
@@ -96,10 +96,10 @@ export default defineNode({
     ],
     seeAlso: ['color-wheels', 'white-balance', 'picture-math'],
   },
-  keywords: ['match', 'shot match', 'reference', 'color transfer', 'look', 'grade'],
+  keywords: ['match', 'shot match', 'reference', 'color transfer', 'look', 'grade', 'match colors', 'look like this', 'copy the colors', 'same look as'],
   inputs: {
     image: { type: 'image', required: true, label: 'Image' },
-    reference: { type: 'image', label: 'Look like this' },
+    reference: { type: 'image', label: 'Reference' },
   },
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {

@@ -1,5 +1,5 @@
 /**
- * Pictures that are read back from the card each frame (a gradient into Set Value, a mask into Select Points / Scatter on Terrain) are
+ * Pictures that are read back from the card each frame (a gradient into Set Attribute, a mask into Select Points / Scatter on Terrain) are
  * read once while they do not change, again when something upstream changes, and every frame when they move.
  */
 import { beforeAll, describe, expect, it, vi } from 'vitest';
@@ -58,7 +58,7 @@ describe('pictures read back once while they do not change', () => {
 
   type Case = { name: string; node: string; p: Record<string, unknown>; port: string; socket: string; still: string; moving: string; width: number; other: Record<string, { type: string }> };
   const cases: Case[] = [
-    { name: 'Set Value: gradient into Colors', node: 'set-point-value', p: { name: 'Cd', how: 'height' }, port: 'points', socket: 'colors', still: 'rm-ramp', moving: 'rm-ramp-moving', width: 33, other: { points: { type: 'rm-points' } } },
+    { name: 'Set Attribute: gradient into Colors', node: 'set-point-value', p: { name: 'Cd', how: 'height' }, port: 'points', socket: 'colors', still: 'rm-ramp', moving: 'rm-ramp-moving', width: 33, other: { points: { type: 'rm-points' } } },
     { name: 'Select Points: mask picture', node: 'select-points', p: { rule: 'mask' }, port: 'points', socket: 'mask', still: 'rm-mask', moving: 'rm-mask-moving', width: 37, other: { points: { type: 'rm-points' } } },
     { name: 'Scatter on Terrain: mask', node: 'scatter-terrain', p: { count: 10 }, port: 'model', socket: 'mask', still: 'rm-mask-big', moving: 'rm-mask-big-moving', width: 256, other: { terrain: { type: 'rm-land' } } },
   ];
@@ -85,7 +85,7 @@ describe('pictures read back once while they do not change', () => {
     });
   }
 
-  it('Set Value: a moving gradient gives each frame its own colours, a still one the same colours', async () => {
+  it('Set Attribute: a moving gradient gives each frame its own colours, a still one the same colours', async () => {
     // the first colour of the ramp lands on the lowest point of the square
     const first = async (type: string, seconds: number) => {
       const { g, id } = build('set-point-value', { name: 'Cd', how: 'height' }, { points: { type: 'rm-points' }, colors: { type, v: 0.1 } });

@@ -2,7 +2,7 @@
  * Data wires as points and back: colour lists (palette), detected boxes (regions), and the poses of people, faces and animals.
  *
  * Each kind becomes one point per item (a colour, a box centre, a joint or landmark), carrying its numbers as named values so the point
- * nodes (Jitter, Noise Move, Attract, Set Value...) can reshape them. The points remember the original in `from`, so the way back puts the
+ * nodes (Jitter, Noise Move, Attract, Set Attribute...) can reshape them. The points remember the original in `from`, so the way back puts the
  * MOVED points and values into a copy of it: whatever the points did not change comes back as the very same numbers. Points that did not
  * come from that kind (or lost points on the way) are turned into the nearest honest equivalent, described on each way in points-rules.ts.
  * Pure CPU maths. Positions follow the picture rule of lib/points.ts: 4 units wide, centred, y up, z = 0 (v runs down, so y = (0.5 - v) * 4 / aspect).
@@ -164,7 +164,7 @@ function poseAttrs(lens: number[], size: number, extra: Record<string, PointAttr
 
 /**
  * One point per joint, at its 3D place in metres (scene axes, centred between the hips: move a point and the joint moves). Values: `id` (joint
- * number), `item` (which person), `visibility`, and `image` (the joint's place in the picture, 0..1; Set Value or a node can change it).
+ * number), `item` (which person), `visibility`, and `image` (the joint's place in the picture, 0..1; Set Attribute or a node can change it).
  */
 export function pointsFromBody(b: BodyValue): PointsValue {
   const lens = b.people.map((p) => p.world.length);
