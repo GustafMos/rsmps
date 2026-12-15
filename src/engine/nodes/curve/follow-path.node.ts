@@ -28,12 +28,12 @@ export default defineNode({
   params: {
     laps: { type: 'number', default: 1, min: 0, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Laps per loop', hint: 'Whole trips per loop, so the loop closes exactly. On a path with two ends, one trip is there and back.' },
     mode: {
-      aka: ['There and back'],
+      aka: ['There and back', 'Once, then jump back'],
       type: 'enum',
       default: 'bounce',
       options: [
         { value: 'bounce', label: 'Ping-pong' },
-        { value: 'once', label: 'Once, then jump back' },
+        { value: 'once', label: 'Once' },
       ],
       label: 'At the ends',
       hint: 'Closed loops just keep going round. An open path can go there and back, or run once from start to end.',

@@ -1,5 +1,5 @@
 /**
- * Draw a polyline on the GPU: Draw Path and Polygon Mask share this. The points go into a small data texture (one texel each, in picture
+ * Draw a polyline on the GPU: Draw Path and Roto Shape share this. The points go into a small data texture (one texel each, in picture
  * coordinates 0..1) and the shader walks the segments for the distance to the line and the inside test.
  */
 import type { NodeGpu } from '../types';
