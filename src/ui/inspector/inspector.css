@@ -301,3 +301,4 @@
 .rs-insp__chan.is-on { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 .rs-insp__chan:not(.is-on) { text-decoration-color: var(--text-faint); }
 @media (pointer: coarse) { .rs-insp__chan { min-height: 40px; } }
+@media (pointer: coarse) { .rs-insp__loopmenu { min-width: var(--touch, 44px); min-height: var(--touch, 44px); } }

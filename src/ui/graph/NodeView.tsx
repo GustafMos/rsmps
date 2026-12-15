@@ -9,6 +9,7 @@ import type { AnyNodeDef, InputSchema, NodeInstance, OutputSchema, ParamDef, Soc
 import { Icon, type IconName } from '../components/Icon';
 import { KIND_ICON, kindOptions } from '../lib/outputInfo';
 import { NumberField } from '../components/NumberField';
+import { LoopSyncField } from '../components/LoopSyncField';
 import { CheckField, ColorField, SelectField, TextField, Vec2Field } from '../components/fields';
 import { hexOf } from '../lib/drag';
 import { paletteInputPort } from '../lib/sockets';
@@ -526,7 +527,7 @@ function ParamRowView({ row, node, isWired }: { row: ParamRow; node: NodeInstanc
   } else {
     switch (p.type) {
       case 'number':
-        control = <NumberField label={label} value={value as number} min={p.min} max={p.max} softMax={p.softMax} scrubSpan={p.scrubSpan} askKey={`${node.id}:${row.key}`} step={p.step} unit={p.unit} integer={p.integer} autoUnder={p.autoUnder} defaultValue={p.default} onChange={set} title={p.hint} />;
+        control = p.unit === 'cycles' ? <LoopSyncField label={label} value={value as number} min={p.min} max={p.max} softMax={p.softMax} scrubSpan={p.scrubSpan} askKey={`${node.id}:${row.key}`} step={p.step} integer={p.integer} autoUnder={p.autoUnder} defaultValue={p.default} onChange={set} title={p.hint} /> : <NumberField label={label} value={value as number} min={p.min} max={p.max} softMax={p.softMax} scrubSpan={p.scrubSpan} askKey={`${node.id}:${row.key}`} step={p.step} unit={p.unit} integer={p.integer} autoUnder={p.autoUnder} defaultValue={p.default} onChange={set} title={p.hint} />;
         break;
       case 'bool':
         control = <CheckField label={label} value={!!value} onChange={set} title={p.hint} />;

@@ -48,7 +48,16 @@ export default defineNode({
     boilHold: { type: 'number', default: 1, min: 1, max: 12, step: 1, integer: true, label: 'Change every N', group: 'Boil', visibleIf: (p) => (p.boil as number) > 0 },
     seed: { type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Seed', group: 'Boil', visibleIf: (p) => (p.boil as number) > 0 },
   },
-  summary: (p) => `${p.blend} · ${Math.round(p.amount * 100)}%${p.boil > 0 ? ` · boil ${p.boilPoses}` : ''}`,
+  summary: (p, _wired, clock) => {
+    let boil = '';
+    if (p.boil > 0) {
+      // what really runs: a new pose every `boilHold` frames; with Loop on the last hold is shortened so the loop closes
+      const hold = Math.max(1, Math.round(p.boilHold));
+      const short = clock?.loop && clock.frames % hold !== 0;
+      boil = ` · boil ${p.boilPoses} poses${hold > 1 ? `, new one every ${hold} frames` : ', new one every frame'}${short ? ' (last one shorter to close the loop)' : ''}`;
+    }
+    return `${p.blend} · ${Math.round(p.amount * 100)}%${boil}`;
+  },
   async render(ctx) {
     const p = ctx.params;
     const src = ctx.in.image;

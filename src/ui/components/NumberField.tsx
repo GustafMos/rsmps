@@ -28,6 +28,12 @@ export interface NumberFieldProps {
   title?: string;
   /** Larger variant for the inspector. */
   large?: boolean;
+  /** How the value is shown when not being edited (default: the plain number). Loop sync uses it for "x2". */
+  display?: (v: number) => string;
+  /** Quiet secondary text after the value ("every 2 s"). */
+  note?: string;
+  /** Extra class on the field. */
+  className?: string;
 }
 
 const UNIT_LABEL: Record<string, string> = { px: 'px', norm: '', deg: '°', '%': '%', s: 's', hz: 'Hz', db: 'dB', st: 'st', cycles: '×' };
@@ -189,7 +195,7 @@ export function NumberField(p: NumberFieldProps) {
   return (
     <div
       ref={root}
-      className={`rs-nf${p.large ? ' rs-nf--lg' : ''}${showFill ? ' rs-nf--bounded' : ''}${p.disabled ? ' is-disabled' : ''}${changed ? ' is-changed' : ''}`}
+      className={`rs-nf${p.className ? ' ' + p.className : ''}${p.large ? ' rs-nf--lg' : ''}${showFill ? ' rs-nf--bounded' : ''}${p.disabled ? ' is-disabled' : ''}${changed ? ' is-changed' : ''}`}
       data-nodrag
       tabIndex={p.disabled ? -1 : 0}
       role="spinbutton"
@@ -243,7 +249,8 @@ export function NumberField(p: NumberFieldProps) {
         />
       ) : (
         <span className="rs-nf__value rs-num">
-          {formatNumber(value, integer)}
+          {p.display ? p.display(value) : formatNumber(value, integer)}
+          {p.note && <span className="rs-nf__note">{p.note}</span>}
           {unit && <span className="rs-nf__unit">{unit}</span>}
         </span>
       )}

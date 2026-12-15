@@ -1,9 +1,13 @@
 import { Fragment, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { libraryAssetName, nodeDisplayName } from '../lib/nodeTitle';
-import { nodeColor } from '../lib/family';
-import { CATEGORIES, type AnyNodeDef, type InputSchema, type NodeInstance, type ParamDef } from '../../engine/types';
+import { menuSection, nodeColor } from '../lib/family';
+import { type AnyNodeDef, type InputSchema, type NodeInstance, type ParamDef } from '../../engine/types';
 import { Icon } from '../components/Icon';
 import { NumberField } from '../components/NumberField';
+import { canGiveOwnLoop } from '../../engine/lib/boolean-setup';
+import { showMenu } from '../menus/menuRegistry';
+import { settingItems } from '../menus/settingMenu';
+import { LoopSyncField } from '../components/LoopSyncField';
 import { CheckField, ColorField, SelectField, TextField, Vec2Field } from '../components/fields';
 import { parseHex, toHex } from '../lib/colorMath';
 import { clampChoice, numberChoices, useWiredValue } from '../lib/inputValue';
@@ -214,7 +218,7 @@ function NodePanel({ id }: { id: string }) {
       </div>
     );
   }
-  const cat = CATEGORIES[def.category];
+  const cat = menuSection(def);
   const palPort = paletteInputPort(def);
   const project = useEd((s) => s.graph.project);
   const workNote = useWorkModeNote(node, def, fullId);
@@ -717,7 +721,8 @@ function BundleRow({ node, bundle, kind = 'vector', isWired, wiredFrom, onSelect
 function ParamControl({ node, def, keyName, p, isWired, via, wiredFrom, pinned, onPin, onSelectSource, onDisconnect }: { node: NodeInstance; def: AnyNodeDef; keyName: string; p: ParamDef; isWired: boolean; via?: ParamBundle; wiredFrom: string; pinned: boolean; onPin: (on: boolean) => void; onSelectSource: () => void; onDisconnect: () => void }) {
   const [hintOpen, setHintOpen] = useState(false); // touch: the setting's hint, behind the small "i" (on a mouse it is the row's tooltip)
   const sockType = paramSocketType(def, keyName);
-  const { ed, io } = useApp();
+  const app = useApp();
+  const { ed, io } = app;
   const level = useEd((st) => st.level);
   const label = p.label ?? keyName;
   // the sockets of this node that have a wire, as a stable text (a code editor's problem line can depend on them)
@@ -780,7 +785,15 @@ function ParamControl({ node, def, keyName, p, isWired, via, wiredFrom, pinned, 
   } else {
     switch (p.type) {
       case 'number':
-        control = itemNames.length ? <SelectField large value={clampChoice(Number(value), itemNames.length)} options={numberChoices(itemNames)} onChange={(v) => set(Number(v))} label={label} /> : <NumberField large name={label} askKey={`${node.id}:${keyName}`} softMax={p.softMax} scrubSpan={p.scrubSpan} value={value as number} min={p.min} max={p.max} step={p.step} unit={p.unit} integer={p.integer} autoUnder={p.autoUnder} defaultValue={p.default} onChange={set} />;
+        control = itemNames.length ? <SelectField large value={clampChoice(Number(value), itemNames.length)} options={numberChoices(itemNames)} onChange={(v) => set(Number(v))} label={label} /> : p.unit === 'cycles' ? <LoopSyncField large name={label} askKey={`${node.id}:${keyName}`} softMax={p.softMax} scrubSpan={p.scrubSpan} value={value as number} min={p.min} max={p.max} step={p.step} integer={p.integer} autoUnder={p.autoUnder} defaultValue={p.default} onChange={set} /> : <NumberField large name={label} askKey={`${node.id}:${keyName}`} softMax={p.softMax} scrubSpan={p.scrubSpan} value={value as number} min={p.min} max={p.max} step={p.step} unit={p.unit} integer={p.integer} autoUnder={p.autoUnder} defaultValue={p.default} onChange={set} />;
+        if (p.unit === 'cycles' && !itemNames.length && canGiveOwnLoop(ed.registry, node)) {
+          control = (
+            <div className="rs-insp__nowrap">
+              {control}
+              <button className="rs-btn rs-btn--icon rs-btn--ghost rs-insp__loopmenu" aria-label={`More about ${label}`} title="More: give it its own loop" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); showMenu({ x: r.left, y: r.bottom }, settingItems(app, node.id, keyName, { at: { x: r.left, y: r.bottom } })); }}><Icon name="more" size={16} /></button>
+            </div>
+          );
+        }
         if (p.unit === 's') {
           control = (
             <div className="rs-insp__nowrap">

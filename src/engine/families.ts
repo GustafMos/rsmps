@@ -8,7 +8,7 @@
  * Pure data: no GPU, no UI imports. Adding a SocketType without a family and a KIND_INFO entry fails to compile.
  * A new kind picks a family and a free mark; a new family needs the owner's OK (docs/UI_RULES.md section 4).
  */
-import type { AnyNodeDef, SocketType } from './types';
+import { CATEGORIES, type AnyNodeDef, type Category, type SocketType } from './types';
 
 export type FamilyId = 'picture' | 'value' | 'motion' | 'sound' | 'space' | 'points' | 'found' | 'recipe' | 'project';
 
@@ -98,7 +98,7 @@ export function kindLabel(type: SocketType): string {
  * Nodes that deal with the project itself (time, loops, caching, recording) rather than making a picture, sound or shape.
  * They get the Project strip whatever they output. Every id must exist in the registry (tested).
  */
-export const PROJECT_NODE_TYPES: ReadonlySet<string> = new Set(['recorder', 'cache', 'repeat', 'loop', 'retime', 'time-offset']);
+export const PROJECT_NODE_TYPES: ReadonlySet<string> = new Set(['time', 'recorder', 'cache', 'repeat', 'loop', 'retime', 'time-offset']);
 
 /**
  * The family a node's colour strip shows: the family of its first output. Nodes with no outputs, nodes in the Output
@@ -114,3 +114,15 @@ export function nodeFamily(def: Pick<AnyNodeDef, 'id' | 'category' | 'outputs'>)
 
 /** Terrain nodes keep their black strip with the sand edge (owner's earlier request). */
 export const isTerrainNode = (def: Pick<AnyNodeDef, 'category'>): boolean => def.category === 'terrain';
+
+/** The section id of the Add menu's "Project" section (a view over the nodes whose family is 'project'; no category id is ever changed). */
+export const PROJECT_SECTION = 'project' as const;
+
+/**
+ * Which section of the Add menu (and which section name anywhere the UI shows one) a node belongs to: "Project" for every node whose
+ * strip is the Project family (see `nodeFamily`), else its category. `category` itself never changes: much code tests it.
+ */
+export function menuSection(def: Pick<AnyNodeDef, 'id' | 'category' | 'outputs'>): { key: Category | typeof PROJECT_SECTION; title: string } {
+  if (nodeFamily(def) === 'project') return { key: PROJECT_SECTION, title: WIRE_FAMILIES.project.title };
+  return { key: def.category, title: CATEGORIES[def.category]?.title ?? def.category };
+}
