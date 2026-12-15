@@ -1,4 +1,5 @@
 import { OlderChip } from '../upgrade/UpgradeDialog';
+import { isOlder } from '../../io/project-upgrade';
 import { useEffect, useRef } from 'react';
 import { Icon, type IconName } from '../components/Icon';
 import { MEDIA_TIMELINE_ID } from '../../engine/lib/media-edit';
@@ -202,8 +203,9 @@ function PhoneBar() {
   const canUndo = useEd((s) => s.canUndo);
   const canRedo = useEd((s) => s.canRedo);
   const prompting = useEd((s) => s.namePrompt !== null && s.namePrompt === s.activeProject);
+  const old = useEd((s) => isOlder(s.graph) && s.mode !== 'scan');
   return (
-    <header className="rs-pbar">
+    <header className={`rs-pbar${old ? ' has-old' : ''}`}>
       <img src={`${import.meta.env.BASE_URL}ripscorpy-mark.png`} alt="" width={28} height={28} />
       <input
         key={prompting ? 'naming' : 'name'}
@@ -215,11 +217,11 @@ function PhoneBar() {
         autoFocus={prompting}
         onFocus={(e) => { if (prompting) e.currentTarget.select(); }}
         onChange={(e) => ed.setName(e.target.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') { ed.dismissNamePrompt(); e.currentTarget.blur(); } }} />
-      <OlderChip />
       {prompting && <button className="rs-btn rs-btn--ghost rs-pbar__skip" onClick={() => ed.dismissNamePrompt()}>Skip</button>}
       <button className="rs-btn rs-btn--icon rs-btn--ghost" disabled={!canUndo} onClick={() => ed.undo()} aria-label="Undo"><Icon name="undo" size={18} /></button>
       <button className="rs-btn rs-btn--icon rs-btn--ghost" disabled={!canRedo} onClick={() => ed.redo()} aria-label="Redo"><Icon name="redo" size={18} /></button>
       <button className="rs-btn rs-btn--primary rs-pbar__export" onClick={() => void ed.runExport([], ed.exportPrefs(ed.state.activeProject).items)} aria-label="Export enabled outputs"><Icon name="export" size={16} /> Export</button>
+      {old && <div className="rs-up__row"><OlderChip /></div>}
     </header>
   );
 }

@@ -5,5 +5,8 @@
 .rs-up__chip { flex: none; min-height: var(--ctl-h); padding: 0 var(--s-2); background: var(--bg-1); border: 1px solid var(--line); color: var(--text-dim); font-family: var(--font-ui); font-size: var(--fs-xs); border-radius: var(--r); cursor: pointer; white-space: nowrap; }
 .rs-up__chip:hover { border-color: var(--line-strong); color: var(--text); }
 html[data-vp='phone'] .rs-up__chip { min-height: 40px; padding: 0 var(--s-3); }
-html[data-vp='phone'] .rs-up__btns { flex-direction: column-reverse; width: 100%; }
-html[data-vp='phone'] .rs-up__btns .rs-btn { min-height: 44px; width: 100%; }
+html[data-vp='phone'] .rs-up__btns { flex-direction: column; width: 100%; }
+html[data-vp='phone'] .rs-dlg__foot .rs-up__btns .rs-btn { flex: none; min-height: 44px; width: 100%; }
+html[data-vp='phone'] .rs-dlg__foot:has(.rs-up__btns) { flex-wrap: nowrap; }
+html[data-vp='phone'] .rs-pbar.has-old, html[data-vp='phone'][data-orient='landscape'] .rs-pbar.has-old { flex-wrap: wrap; height: auto; padding-bottom: var(--s-1); }
+.rs-up__row { flex: 0 0 100%; display: flex; padding-left: 36px; }
