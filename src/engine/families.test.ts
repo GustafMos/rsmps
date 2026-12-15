@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FAMILY_KINDS, FAMILY_OF, KIND_INFO, MARKS, PROJECT_NODE_TYPES, WIRE_FAMILIES, kindLabel, nodeFamily } from './families';
+import { FAMILY_KINDS, FAMILY_OF, KIND_INFO, MARKS, PROJECT_NODE_TYPES, menuSection, WIRE_FAMILIES, kindLabel, nodeFamily } from './families';
 import { createRegistry } from '../cli/nodes';
 import type { SocketType } from './types';
 
@@ -35,5 +35,13 @@ describe('wire families', () => {
     expect(nodeFamily(defs.find((d) => d.id === 'camera')!)).toBe('space');
     expect(nodeFamily(defs.find((d) => d.id === 'image-out')!)).toBe('project');
     expect(nodeFamily(defs.find((d) => d.id === 'recorder')!)).toBe('project');
+  });
+  it('the Add menu section: Project for project nodes (Clock, outputs, no-output nodes), the category for the rest; category is untouched', () => {
+    const by = (id: string) => defsAll.find((d) => d.id === id)!;
+    for (const id of ['time', 'recorder', 'cache', 'repeat', 'image-out']) expect(menuSection(by(id)).title, id).toBe('Project');
+    expect(by('time').category).toBe('math');
+    expect(by('image-out').category).toBe('output');
+    expect(menuSection(by('noise'))).toEqual({ key: by('noise').category, title: 'Generate' });
+    for (const d of defsAll) expect(menuSection(d).key === 'project', d.id).toBe(nodeFamily(d) === 'project');
   });
 });

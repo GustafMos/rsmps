@@ -14,3 +14,5 @@ export function sectionColor(defs: readonly Pick<AnyNodeDef, 'id' | 'category' |
   for (const d of defs) n.set(nodeColor(d), (n.get(nodeColor(d)) ?? 0) + 1);
   return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'var(--fam-project)';
 }
+
+export { menuSection } from '../../engine/families';

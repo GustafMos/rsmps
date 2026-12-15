@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { CATEGORIES, type AnyNodeDef, type Category } from '../../engine/types';
-import { nodeColor, sectionColor } from '../lib/family';
+import { menuSection, nodeColor, sectionColor } from '../lib/family';
 import { Icon } from '../components/Icon';
 import { NODE_W } from '../lib/layout';
 import { REGIONS_SETUPS, regionsSetupAvailable, setupsForMenu } from '../lib/regions-setup';
@@ -80,9 +80,15 @@ function AddMenuInner() {
     const mine = allowed.filter(isPreset);
     if (mine.length) out.push({ key: '_mine', title: 'My nodes', color: 'var(--accent)', defs: mine });
     if (recent.length) out.push({ key: '_recent', title: 'Recent', color: 'var(--yellow)', defs: recent });
+    // sections in category order, with "Project" (the nodes about time, loops, caching, recording and outputs) right after Input
+    const order: (Category | 'project')[] = [];
     for (const key of Object.keys(CATEGORIES) as Category[]) {
-      const list = allowed.filter((d) => d.category === key).sort((a, b) => a.title.localeCompare(b.title));
-      if (list.length) out.push({ key, title: CATEGORIES[key].title, color: sectionColor(list), defs: list });
+      order.push(key);
+      if (key === 'input') order.push('project');
+    }
+    for (const key of order) {
+      const list = allowed.filter((d) => menuSection(d).key === key).sort((a, b) => a.title.localeCompare(b.title));
+      if (list.length) out.push({ key, title: menuSection(list[0]!).title, color: sectionColor(list), defs: list });
     }
     return out;
   }, [allowed]);
@@ -350,7 +356,7 @@ function AddMenuInner() {
               </span>
               {bindingsOf(nodeCommandId(d.id))[0] && <span className="rs-kbd rs-add__key">{bindingsOf(nodeCommandId(d.id))[0]}</span>}
               {missingCapabilities(io, d)[0] && <span className="rs-add__req" title={missingCapabilities(io, d)[0].explanation}>{missingCapabilities(io, d)[0].label}</span>}
-              {searching && <span className="rs-add__item-cat">{CATEGORIES[d.category]?.title}</span>}
+              {searching && <span className="rs-add__item-cat">{menuSection(d).title}</span>}
               {canDrive(d) && <span className="rs-add__drive" role="button" title={`Drive a parameter of ${selTitle}… (Shift+Enter)`} onClick={(ev) => { ev.stopPropagation(); drive(d); }}>Drive {selTitle}…</span>}
               {isPreset(d) && <span className="rs-add__more" role="button" aria-label={`Rename, share or delete ${d.title}`} title="Rename, share or delete" onClick={(ev) => { ev.stopPropagation(); const r = (ev.currentTarget as HTMLElement).getBoundingClientRect(); entryMenu(d, { x: r.left, y: r.bottom }); }}><Icon name="more" size={16} /></span>}
               {!isPreset(d) && <span className="rs-add__assign" role="button" title="Assign a hotkey that adds this node (Ctrl+K)" onClick={(ev) => { ev.stopPropagation(); setAssign({ type: d.id }); input.current?.focus(); }}><Icon name="keyboard" size={14} /></span>}

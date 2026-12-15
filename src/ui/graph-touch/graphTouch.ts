@@ -32,7 +32,8 @@ export interface PendingWire {
 }
 
 /** The wire waiting for its second tap. Read by the chip. */
-export const wireStore = createStore<{ pending: PendingWire | null }>({ pending: null });
+/** `notice`: why the last tap did not fit, shown INSIDE the chip (a toast would cover its Cancel button), with an optional one-tap fix. */
+export const wireStore = createStore<{ pending: PendingWire | null; notice?: { text: string; action?: { label: string; run: () => void } } | null }>({ pending: null, notice: null });
 
 const SOCKET_MARKS = ['data-dim', 'data-ok', 'data-pending'] as const;
 
@@ -80,7 +81,7 @@ export function installGraphTouch(app: AppCtx, opts: GraphTouchOptions): () => v
     }
   };
   const setPending = (p: PendingWire | null) => {
-    wireStore.set({ pending: p });
+    wireStore.set({ pending: p, notice: null });
     // a vector wire looking for an input: the nodes show their bundle sockets (one socket for an X / Y / Z group) so one can be tapped
     showBundleSockets(!!p && p.side === 'out' && (p.type === 'vector' || p.type === 'motion'));
     // outline the nodes on screen that can take the pending wire (a finger has no "coming close": tapping a node opens its picker)
@@ -120,8 +121,8 @@ export function installGraphTouch(app: AppCtx, opts: GraphTouchOptions): () => v
     if (err) {
       // another kind: say why, with the node that bridges the two when there is one
       const [a, b] = p.side === 'out' ? [{ node: p.node, port: p.port }, { node: el.dataset.node!, port: el.dataset.port! }] : [{ node: el.dataset.node!, port: el.dataset.port! }, { node: p.node, port: p.port }];
-      if (el.dataset.type && !canConnect(...((p.side === 'out' ? [p.type, el.dataset.type] : [el.dataset.type, p.type]) as [SocketType, SocketType]))) ed.explainBadWire(a, b);
-      else ed.toast(err, 'error');
+      const info = el.dataset.type && !canConnect(...((p.side === 'out' ? [p.type, el.dataset.type] : [el.dataset.type, p.type]) as [SocketType, SocketType])) ? ed.badWireInfo(a, b) : null;
+      wireStore.set({ pending: p, notice: info ?? { text: err } });
       return;
     }
     const slot = el.dataset.slot !== undefined ? Number(el.dataset.slot) : undefined;

@@ -37,6 +37,8 @@ export interface TransportUpdate {
   /** Seek to this position. */
   seconds?: number;
   duration?: number;
+  /** Master loop length in seconds. Absent with `duration` = the same as `duration`. */
+  loopSeconds?: number;
   loop?: boolean;
   bpm?: number;
 }
@@ -138,7 +140,7 @@ export function audioAssetIds(graph: GraphDoc, registry: Registry, item = 0): st
 export class AudioGraphRunner {
   readonly sampleRate: number;
   readonly blockSize: number;
-  readonly time: AudioTime = { seconds: 0, sample: 0, bpm: 120, playing: false, loop: false, duration: 0, item: 0 };
+  readonly time: AudioTime = { seconds: 0, sample: 0, bpm: 120, playing: false, loop: false, duration: 0, loopSeconds: 0, item: 0 };
 
   private registry: Registry;
   private fadeOnRebuild: boolean;
@@ -190,6 +192,7 @@ export class AudioGraphRunner {
     a.playing = b.playing;
     a.loop = b.loop;
     a.duration = b.duration;
+    a.loopSeconds = b.loopSeconds;
     a.item = b.item;
   }
 
@@ -220,7 +223,10 @@ export class AudioGraphRunner {
   setTransport(t: TransportUpdate): void {
     const tm = this.time;
     if (t.playing !== undefined) tm.playing = t.playing;
-    if (t.duration !== undefined) tm.duration = t.duration;
+    if (t.duration !== undefined) {
+      tm.duration = t.duration;
+      tm.loopSeconds = t.loopSeconds ?? t.duration; // no master loop given: the loop is the whole project
+    } else if (t.loopSeconds !== undefined) tm.loopSeconds = t.loopSeconds;
     if (t.loop !== undefined) tm.loop = t.loop;
     if (t.bpm !== undefined) tm.bpm = t.bpm;
     if (t.item !== undefined) tm.item = t.item;

@@ -75,7 +75,7 @@ export function bakeJobOf(app: Pick<App, 'ed'>, nodeId: string): { fraction: num
 }
 
 /** Bake (or re-bake) one Cache / Bake node. Resolves true when the frames were stored and the node now serves them. */
-export async function bakeNode(app: App, nodeId: string, quality: BakeQuality = getBakeQuality(), quiet = false): Promise<boolean> {
+export async function bakeNode(app: App, nodeId: string, quality: BakeQuality = getBakeQuality(), quiet = false, silent = false): Promise<boolean> {
   const { ed } = app;
   // `nodeId` is a full path id; what is wired is read on the flattened document (a Cache inside a group may be fed from outside it).
   const node = nodeAtPath(ed.state.graph, nodeId);
@@ -85,7 +85,7 @@ export async function bakeNode(app: App, nodeId: string, quality: BakeQuality = 
     ed.toast('Connect a picture to the Cache / Bake node first: there is nothing to bake.', 'info');
     return false;
   }
-  return runProcess(app, nodeId, { options: { quality }, quiet });
+  return runProcess(app, nodeId, { options: { quality }, quiet, silent });
 }
 
 export function cancelBake(app: App, nodeId: string): void {

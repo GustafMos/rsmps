@@ -71,4 +71,13 @@ describe('paper-texture', () => {
     expect(r.seam, r.text).toBeLessThan(2);
     expect(r.worst.diff).toBeLessThan(14);
   });
+
+  it('the summary says how often the boil really changes, and that the last one is shorter when the loop does not divide', async () => {
+    const t = await harness();
+    const sum = t.registry.get('paper-texture')!.summary!;
+    const p = { blend: 'multiply', amount: 0.8, boil: 0.05, boilPoses: 3, boilHold: 4 } as never;
+    expect(sum(p, new Set(), { loop: true, frames: 100, fps: 25 })).toContain('new one every 4 frames');
+    expect(sum(p, new Set(), { loop: true, frames: 102, fps: 25 })).toContain('last one shorter');
+    expect(sum(p, new Set(), { loop: true, frames: 100, fps: 25 })).not.toContain('shorter');
+  });
 });

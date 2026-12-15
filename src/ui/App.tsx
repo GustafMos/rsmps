@@ -182,8 +182,10 @@ export function App() {
       <Workspace3DHost />
       <LiveHost />
       <SocketPicker />
-      <ExportBar />
-      <CacheShotBar />
+      <div className="rs-expbars">
+        <ExportBar />
+        <CacheShotBar />
+      </div>
       <SupportCard />
       <Toasts />
     </div>

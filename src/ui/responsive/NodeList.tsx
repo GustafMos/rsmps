@@ -1,8 +1,8 @@
 import { clockOf } from '../../engine/lib/clock';
 import { useMemo } from 'react';
 import { libraryAssetName, nodeDisplayName } from '../lib/nodeTitle';
-import { CATEGORIES, type ParamDef } from '../../engine/types';
-import { nodeColor } from '../lib/family';
+import { type ParamDef } from '../../engine/types';
+import { menuSection, nodeColor } from '../lib/family';
 import { GROUP_TYPE, defOf } from '../../engine/group';
 import { Icon } from '../components/Icon';
 import { evaluationOrder } from '../graph-touch/pure';
@@ -62,7 +62,7 @@ export function NodeList() {
       <ol className="rs-nlist__list">
         {ordered.map((n, i) => {
           const def = defOf(io.registry, n);
-          const cat = def ? CATEGORIES[def.category] : undefined;
+          const cat = def ? menuSection(def) : undefined;
           const sel = selection.includes(n.id);
           const viewed = viewedId === fullId(n.id);
           const err = errors.get(fullId(n.id));

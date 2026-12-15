@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import { defineAudio } from '../../audio/types';
+import { soundLoopSeconds } from '../../lib/clock';
 import { BeatLive } from '../../lib/beat-live';
 import { TrackAnalyzer, type BeatAnalysis } from '../../lib/beat';
 import { asAnalysis, gridAt, hasGrid, lastEvent, pulse, type GridParams, type GridPos } from '../../lib/beat-grid';
@@ -168,7 +169,7 @@ export default defineNode({
       g.half = p.half;
       g.snap = p.snap;
       g.loop = io.time.loop;
-      g.duration = io.time.duration;
+      g.duration = soundLoopSeconds(io.time); // the beat grid snaps to whole beats per master loop
       const an: BeatAnalysis | null = st.an;
       if (p.mode === 'auto' && hasGrid(an, g)) {
         const t = io.time.seconds + n / sr;

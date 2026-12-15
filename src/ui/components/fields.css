@@ -12,6 +12,9 @@
 .rs-nf.is-changed .rs-nf__fill { background: color-mix(in srgb, var(--accent) 38%, var(--bg-3)); }
 .rs-nf__label { position: relative; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .rs-nf__value { position: relative; margin-left: auto; color: var(--text); white-space: nowrap; }
+.rs-nf--loopsync .rs-nf__label { flex-shrink: 0; max-width: 55%; }
+.rs-nf--loopsync .rs-nf__value { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.rs-nf__note { color: var(--text-faint); margin-left: var(--s-1); font-size: var(--fs-xs); }
 .rs-nf__unit { color: var(--text-faint); margin-left: 2px; }
 .rs-nf__input {
   position: relative; width: 100%; min-width: 0; height: 100%; border: 0; background: transparent;

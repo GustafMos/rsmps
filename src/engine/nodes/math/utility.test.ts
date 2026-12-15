@@ -14,6 +14,16 @@ describe('time / item / random', () => {
     expect((await t.run('time', {}, {}, { seconds: 2, project })).phase).toBe(0);
   });
 
+  it('Clock gives loop length, frame rate and project length', async () => {
+    const t = await harness();
+    const a = await t.run('time', {}, {}, { seconds: 1, project });
+    expect([a.loopSeconds, a.fps, a.duration]).toEqual([2, 10, 2]);
+    // a loop shorter than the project: progress follows the loop, length stays the project's
+    const b = await t.run('time', {}, {}, { seconds: 1.5, project: { ...project, duration: 4, loopLength: 1 } });
+    expect([b.loopSeconds, b.fps, b.duration]).toEqual([1, 10, 4]);
+    expect(b.phase).toBeCloseTo(0.5, 6);
+  });
+
   it('item reports the batch position', async () => {
     const t = await harness();
     const out = await t.run('item', {}, {}, { item: 2, itemCount: 5 });

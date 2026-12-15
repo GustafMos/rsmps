@@ -80,7 +80,7 @@ export async function cacheThisShot(app: AppCtx, node: NodeInstance): Promise<bo
   const outcome = await runShotSteps(steps, {
     cancelled: () => cancelled,
     onStep: (index, total, step) => shotStore.set({ index, total, step, project }),
-    run: (step) => (step.id === full ? bakeNode(app, step.id, undefined, true) : runProcess(app, step.id, { quiet: true })),
+    run: (step) => (step.id === full ? bakeNode(app, step.id, undefined, true, true) : runProcess(app, step.id, { quiet: true, silent: true })),
   });
   shotStore.set(null);
   if (outcome.ok) {

@@ -10,6 +10,7 @@ import { effectivePins } from '../lib/layout';
 import { setPin } from '../store/nodeView';
 import type { AppCtx } from '../store/context';
 import { openHelp } from '../help/openHelp';
+import { canGiveOwnLoop } from '../../engine/lib/boolean-setup';
 
 /** Settings whose default is a plain setting, so "back to the default" is safe to offer (files, drawn data and code are work, not a setting). */
 export function canResetSetting(p: ParamDef): boolean {
@@ -91,6 +92,9 @@ export function settingItems(app: AppCtx, nodeId: string, key: string, o: Settin
   }
   if (!o.nodeFace) {
     items.push({ label: pinned ? 'Hide from the node' : 'Show on the node', icon: 'pin', onClick: () => setPin(ed, nodeId, key, !pinned, pins) });
+  }
+  if (p.type === 'number' && p.unit === 'cycles' && canGiveOwnLoop(ed.registry, node)) {
+    items.push({ label: 'Give it its own loop', icon: 'loop', onClick: () => ed.giveOwnLoop(nodeId) });
   }
   items.push({ label: `What's this? (${label})`, icon: 'help', onClick: () => openHelp({ kind: 'setting', type: node.type, param: key }) });
   return items;

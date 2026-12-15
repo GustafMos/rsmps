@@ -73,3 +73,8 @@ export function wholeLoops(c: Pick<Clock, 'loopSeconds' | 'duration'>): number |
   const n = Math.round(c.duration / c.loopSeconds);
   return n >= 1 && Math.abs(n * c.loopSeconds - c.duration) < 1e-6 ? n : null;
 }
+
+/** The loop length (seconds) a sound node follows when it "loops with the project": the transport's master loop, else the project length. 0 = unknown. */
+export function soundLoopSeconds(t: { duration: number; loopSeconds?: number }): number {
+  return t.loopSeconds !== undefined && t.loopSeconds > 0 ? t.loopSeconds : t.duration;
+}

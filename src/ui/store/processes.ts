@@ -58,7 +58,7 @@ function applyResult(app: AppCtx, project: string, nodeId: string, result: Proce
  * Run (or re-run) the process of one node. Resolves true when the result was stored and written into the node.
  * `options` go to the job (Bake: { quality }). `quiet` = no "ready" toast (batches report once themselves).
  */
-export async function runProcess(app: AppCtx, nodeId: string, opts: { options?: Record<string, unknown>; quiet?: boolean } = {}): Promise<boolean> {
+export async function runProcess(app: AppCtx, nodeId: string, opts: { options?: Record<string, unknown>; quiet?: boolean; /** no failure / cancel toast: the caller says it in its own words */ silent?: boolean } = {}): Promise<boolean> {
   const { ed, io } = app;
   const graph = ed.state.graph;
   const node = nodeAtPath(graph, nodeId);
@@ -77,8 +77,8 @@ export async function runProcess(app: AppCtx, nodeId: string, opts: { options?: 
   } catch (err) {
     if ((err as { name?: string })?.name === 'AbortError') {
       io.processes.dismiss(nodeId, project);
-      ed.toast(`${def.process.title} canceled.`, 'info');
-    } else ed.toast(`${def.process.title} failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
+      if (!opts.silent) ed.toast(`${def.process.title} canceled.`, 'info');
+    } else if (!opts.silent) ed.toast(`${def.process.title} failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
     return false;
   }
 }
