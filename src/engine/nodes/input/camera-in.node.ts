@@ -16,7 +16,7 @@ export default defineNode({
   guide: {
     does: 'Live picture from a webcam, the camera of this phone or tablet, or another capture device (not the 3D camera; see 3D Camera). Needs camera permission.',
     steps: [
-      'Add it. It needs no wires: it makes a picture by itself.',
+      'Add it, then press Play (Space): the camera starts when playback starts. It needs no wires: it makes a picture by itself.',
       'Pick the device in Camera. Change Side, Resolution and Frame rate in the panel until it looks right.',
       'Its outputs are Image, Sound and Silent tap (always live): wire the ones you need into the nodes that use them.',
     ],

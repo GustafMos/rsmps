@@ -1,9 +1,17 @@
 # RipScorpy Media Processing Suite (RSMPS)
 
+<p align="center">
+  <a href="https://gustafmos.github.io/rsmps/"><img alt="Open RSMPS in your browser" src="https://img.shields.io/badge/Open%20RSMPS%20in%20your%20browser-no%20install%20needed-4cc9f0?style=for-the-badge" height="44"></a>
+  &nbsp;
+  <a href="https://gustafmos.github.io/rsmps/beta/"><img alt="Open the RSMPS beta in your browser" src="https://img.shields.io/badge/Open%20the%20beta%20in%20your%20browser-newest%20features-f72585?style=for-the-badge" height="44"></a>
+</p>
+
 [![CI](https://github.com/GustafMos/rsmps/actions/workflows/ci.yml/badge.svg)](https://github.com/GustafMos/rsmps/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-4cc9f0.svg)](LICENSE)
 
-**A GPU node graph for making game assets in batches: images, video, animation and sound.**
+**A GPU node graph for live visuals at concerts, streams and VJ sets, and for everything else you make with pictures and sound: video editing and VFX, motion graphics, 3D, pixel art and game assets, and audio.**
+
+Live work is one part of RSMPS, not the whole of it: the same nodes render finished files, so one tool covers the show, the edit and the assets.
 
 ![RSMPS: a pixel-art pipeline (Media In, Pixelate, Dither with a Palette, CRT Display, Output) with the result in the viewer and the CRT node's settings in the inspector](docs/screenshots/01-hero.png)
 
@@ -15,7 +23,9 @@ results along their wires.
 
 > **Beta.** RSMPS is in early development. Many features are new and not fully tested. If something looks wrong or breaks, please [report it](https://github.com/GustafMos/rsmps/issues/new): every report helps.
 
-**Live demo:** <https://gustafmos.github.io/rsmps/> · **Beta:** <https://gustafmos.github.io/rsmps/beta/> · **Desktop app:** [itch.io](https://ripscorpy.itch.io/rsmps) or [Gumroad](https://ripscorpy.gumroad.com/l/rsmps) (pay what you want) · **Versions:** [Releases](https://github.com/GustafMos/rsmps/releases) (source) · **Changelog:** [CHANGELOG.md](CHANGELOG.md)
+**Web app:** [stable](https://gustafmos.github.io/rsmps/) or [beta](https://gustafmos.github.io/rsmps/beta/) · **Desktop app:** [itch.io](https://ripscorpy.itch.io/rsmps) or [Gumroad](https://ripscorpy.gumroad.com/l/rsmps) (pay what you want) · **Versions:** [Releases](https://github.com/GustafMos/rsmps/releases) (source) · **Changelog:** [CHANGELOG.md](CHANGELOG.md)
+
+**Stable or beta?** Stable is the last release that was fully tested. Beta is where every new feature lands first, so it has the newest tools for live shows, but things in it can still break.
 
 ---
 

@@ -2,9 +2,20 @@ import { describe, expect, it } from 'vitest';
 import { harness } from '../engine/testing';
 import { defineNode } from '../engine/define';
 import { validateGraph } from '../engine/graph';
-import type { ImageValue } from '../engine/types';
+import type { GraphDoc, ImageValue } from '../engine/types';
 import { TEMPLATES, TEMPLATE_GROUPS, TEMPLATE_TABS, availableTemplates, templateGraph, templateGroups, templateTab, templateTabs } from './templates';
 import { encodeShareLink, decodeShareLink } from './share';
+
+/**
+ * First-use rule: a graph must show its effect the moment it opens, so no picture chain may start from an empty Media In
+ * (a gradient or other generator labelled "Replace with ..." stands in). Returns the ids of empty Media In nodes whose picture is wired.
+ */
+export function emptyPictureSources(g: GraphDoc): string[] {
+  return g.nodes
+    .filter((n) => n.type === 'media-in' && !((n.params.assets as unknown[] | undefined) ?? []).length)
+    .filter((n) => g.edges.some((e) => e.from.node === n.id && e.from.port === 'image'))
+    .map((n) => n.id);
+}
 
 /** Stands in for the empty Media In of templates that need media: same ports, picture supplied by the test. */
 function testSource(holder: { image: ImageValue | null }) {
@@ -127,4 +138,15 @@ describe('template "Every thing its own look"', () => {
     expect(g.edges.filter((e) => e.to.node === things).map((e) => type(e.from.node))).toEqual(['scroll']);
     expect(g.edges.some((e) => e.from.node === things)).toBe(false);
   });
+});
+
+describe('first use: a template shows something right away', () => {
+  /** These need real footage to find faces, animals or motion, or a sound, so a stand-in picture would show nothing meaningful. */
+  const NEEDS_REAL_FILE = new Set(['regions-different-effects', 'regions-boxes-moving', 'face-filter', 'explosion-in-footage', 'cat-copies-a-cat']);
+  for (const t of TEMPLATES) {
+    it(`${t.id}: no picture chain starts from an empty Media In`, () => {
+      if (NEEDS_REAL_FILE.has(t.id)) return;
+      expect(emptyPictureSources(templateGraph(t))).toEqual([]);
+    });
+  }
 });
