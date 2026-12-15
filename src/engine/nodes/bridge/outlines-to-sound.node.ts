@@ -36,7 +36,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 }
 
 /**
- * Outlines to Sound: turns a picture into a sound that an oscilloscope in XY mode (a real one, an app, or the Oscilloscope node)
+ * Outlines to Audio: turns a picture into a sound that an oscilloscope in XY mode (a real one, an app, or the Oscilloscope node)
  * draws as the picture's outlines. Left channel = X, right channel = Y of the beam. Moving pictures move on the scope.
  *
  * Picture side (`render`, one call per frame): shrinks the picture, reads it back, traces its outlines into ONE continuous path
@@ -49,10 +49,10 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
  */
 export default defineNode({
   id: 'outlines-to-sound',
-  title: 'Outlines to Sound',
+  title: 'Outlines to Audio',
   category: 'audio-source',
   description: 'Turns the outlines of a picture into a sound that draws them on an oscilloscope. Left sound = across, right sound = up and down.',
-  keywords: ['oscilloscope', 'xy', 'vector', 'lissajous', 'scope music', 'outline', 'wireframe', 'line art', 'edges', 'draw', 'picture to sound', 'image to audio', 'sonify'],
+  keywords: ['oscilloscope', 'xy', 'vector', 'lissajous', 'scope music', 'outline', 'wireframe', 'line art', 'edges', 'draw', 'picture to sound', 'image to audio', 'sonify', 'Outlines to Sound'],
   guide: {
     does: 'Turns the outlines of any picture (a 3D Object, a Shape, Text, a video) into a sound. On an oscilloscope set to XY, that sound draws the outlines.',
     steps: [

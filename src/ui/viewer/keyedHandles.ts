@@ -1,7 +1,7 @@
 /**
  * Handles on a setting that a Keyframes / Color Keyframes / Motion Path node feeds (the Key button made that wire): the handle stays
  * live, shows what the keys give at the play head, and a drag sets the key at the play head (the same path as the inspector).
- * Any other wire (Animate, Math, Beat Detect...) still blocks the handle.
+ * Any other wire (Animate, Math, Beat Detector...) still blocks the handle.
  */
 import type { AnyNodeDef } from '../../engine/types';
 import type { GraphDoc } from '../../engine/types';

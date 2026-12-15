@@ -1953,9 +1953,9 @@ export class Editor {
   }
 
   /**
-   * "Draw on oscilloscope" on a 3D Object, Shape or Text: an Outlines to Sound node wired from its picture, an Oscilloscope and an Audio Out
+   * "Draw on oscilloscope" on a 3D Object, Shape or Text: an Outlines to Audio node wired from its picture, an Oscilloscope and an Audio Out
    * wired from that sound (real wires, placed to the right), ONE undo step. Selects the new node and shows the oscilloscope in the viewer.
-   * Returns the Outlines to Sound node's id.
+   * Returns the Outlines to Audio node's id.
    */
   drawOnScope(objId: string): string | null {
     let out: { outlinesId: string; scopeId: string | null } | null = null;

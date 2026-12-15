@@ -81,7 +81,7 @@ solid lines) and Upscale (edge-sharpened 2x). Put the **Scan** frames in through
    *Dither · Ordered 4×4*, *Blue-noise dissolve* or *Halftone dots grow*; *Pattern size* sets how big the dither cells are.
 3. Drive **Progress** (it is also a socket) from the music: add **Envelope Follower** (`audio-level`) on your audio and wire its
    *Loudness* (or *Bass*) into a **Smooth** node, then the Smooth output into Progress. Set Envelope Follower *From* 0 and *To* 1 so a loud
-   beat pushes the picture toward B and silence falls back to A. With **Note Pulse** (`midi-trigger`) from a drum track instead, each hit
+   beat pushes the picture toward B and silence falls back to A. With **MIDI Trigger** (`midi-trigger`) from a drum track instead, each hit
    flicks the morph, and Smooth's attack and release shape the flick.
 4. For a morph that needs no music, wire an **Animate** node (Sine, 1 repeat per loop) into Progress: A turns into B and back, looping exactly.
    **Morph / Transition (timed)** does the same with its own start, length, hold and ping-pong controls.
@@ -630,9 +630,9 @@ A game saved to a file opens again as a game, with its Play button.
 
 See docs/LIVE_INPUT.md, "Stop-motion capture". Put a camera on a tripod, capture on twos, check the onion skin, then **Save and open** to animate the sequence in the graph.
 
-## Cut on the beat (Beat Detect)
+## Cut on the beat (Beat Detector)
 
-1. Put a clip with music on a **Media In** (or an Audio File for the soundtrack and a picture clip beside it). Add **Beat Detect** and wire the sound into its **Sound** input.
+1. Put a clip with music on a **Media In** (or an Audio File for the soundtrack and a picture clip beside it). Add **Beat Detector** and wire the sound into its **Sound** input.
 2. For exact beats, choose the music under *Sound file* and press **Analyze sound file** once. Skip this to listen live instead.
 3. Two or more clips into **Switch**: wire **Beat count** into the Switch's *Index*. The picture changes on every beat. Use *Half time* (analyzed) to change on every second beat.
 4. For a glitch on the snare: **Snare** into the Glitch node's *Trigger*. For a flash on the kick: **Kick** through a Remap into an Exposure or Color Adjust setting.

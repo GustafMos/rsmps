@@ -1326,7 +1326,7 @@ export interface Host {
   signal?(nodeId: string, name: string, seconds: number): number;
   /**
    * The other way across the bridge: a picture-domain node hands the sound side a drawing made from the picture of this frame
-   * (Outlines to Sound). Live it goes to the audio engine; during an export the exporter keeps one drawing per frame (`seconds` says which)
+   * (Outlines to Audio). Live it goes to the audio engine; during an export the exporter keeps one drawing per frame (`seconds` says which)
    * and the sound is rendered from them. Optional: a host without sound (tests, the command line) ignores it.
    */
   publishPath?(nodeId: string, path: OutlinePathData, seconds: number): void;

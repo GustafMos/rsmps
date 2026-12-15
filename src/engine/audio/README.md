@@ -140,7 +140,7 @@ Goal: sing into the microphone and let the loudness (or pitch, or notes) move an
   publish) and a frame-domain `render` that only does `ctx.host.signal?.(ctx.nodeId, name, ctx.time.seconds) ?? 0`
   (reading `ctx.time` makes the node re-render every frame; the files import only audio code so the worklet stays clean).
 * Nodes: **`audio-level`** (Envelope Follower: `level` loudness, `peak`, `low`/`mid`/`high` bands, `pitch`),
-  **`midi-value`** (MIDI to Numbers: `note`, `velocity`, `gate`, `count`, `cc`), **`midi-trigger`** (Note Pulse:
+  **`midi-value`** (MIDI to Numbers: `note`, `velocity`, `gate`, `count`, `cc`), **`midi-trigger`** (MIDI Trigger:
   `envelope` fired by every note-on).
 * Loudness is RMS (20 ms mean-square window) followed by attack/release in ms, converted to dB and mapped from
   `floor`..`ceiling` (dB) to `from`..`to`, clamped. `pitch` is a 0..1 position between the lowest and highest note (then
@@ -174,16 +174,16 @@ Goal: sing into the microphone and let the loudness (or pitch, or notes) move an
    the microphone.
 
 For notes: Microphone.tap, Audio to MIDI, then `MIDI to Numbers` (`Note` for height, `Key down` for visibility) or
-`Note Pulse` for a bounce on every note.
+`MIDI Trigger` for a bounce on every note.
 
-### Into the points wire: Sound to Points, Notes to Points, Points to Sound
+### Into the points wire: Audio to Points, MIDI to Points, Points to Audio
 
 The same bridge reaches the Points wire (docs/ENGINE.md "Wiring rulebook"; the audio and midi wires stay out of the wire converters because they are live handles).
 `sound-to-points` and `notes-to-points` (category `points`, files in `nodes/bridge/`) are Envelope Follower with a points output: the kernel publishes numbers by name, `render` builds a `PointsValue` from
-`Host.signal`. `points-to-sound` is Outlines to Sound fed by points instead of a picture: same kernel (`outlines.audio`), `pointsToPath` makes the drawing. These files are bundled into the worklet:
+`Host.signal`. `points-to-sound` is Outlines to Audio fed by points instead of a picture: same kernel (`outlines.audio`), `pointsToPath` makes the drawing. These files are bundled into the worklet:
 no GPU imports (the preview picture is `bridge/points-preview.ts`). Tests: `sound-to-points.test.ts` (shapes, counts, the round trip circle -> sound -> Left/right drawing), `notes-to-points.test.ts`, `points-to-sound.test.ts`.
 
-### The other way: picture to sound (Outlines to Sound)
+### The other way: picture to sound (Outlines to Audio)
 
 `outlines-to-sound` (category `audio-source`, file in `nodes/bridge/`) turns the outlines of a picture into a stereo sound: left = X, right = Y of a beam that
 walks the traced outlines, `speed` times a second. An XY oscilloscope (hardware, an app, or the Oscilloscope node) draws them; a moving picture moves on the scope.
@@ -194,7 +194,7 @@ walks the traced outlines, `speed` times a second. An XY oscilloscope (hardware,
   between strokes (and the closing step back to the start) are squeezed to at most 2 % of the walk in total, so the lines that connect strokes stay faint. A new path is taken
   over only at the end of a walk. Fixed buffers (4096 points), no allocation in `process`. Silent while the transport is paused.
 * Export: `renderAudioOffline` takes `paths(nodeId, frameIndex)` and `fps`; the exporter makes them in a first pass over the frames (`Exporter.preparePaths`).
-* One-step setup: the inspector of a 3D Object, Shape and Text has "Draw on oscilloscope" (`engine/lib/scope-setup.ts`, `Editor.drawOnScope`): Outlines to Sound, an Oscilloscope and an
+* One-step setup: the inspector of a 3D Object, Shape and Text has "Draw on oscilloscope" (`engine/lib/scope-setup.ts`, `Editor.drawOnScope`): Outlines to Audio, an Oscilloscope and an
   Audio Out, wired with real wires in one undo step. Template: "Draw a spinning cube on an oscilloscope".
 
 ## Devices, microphones and the playable keyboard

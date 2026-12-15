@@ -125,10 +125,10 @@ describe('sound-to-points', () => {
     }
   });
 
-  it('Points to Sound of a circle, then Sound to Points as a Left/right drawing, gives the circle back', () => {
+  it('Points to Audio of a circle, then Audio to Points as a Left/right drawing, gives the circle back', () => {
     const n = 64;
     const source = circle(n, 1.5);
-    // fixed scale: 2 scene units from the middle is full scale, which is what Sound to Points at Size 2 undoes
+    // fixed scale: 2 scene units from the middle is full scale, which is what Audio to Points at Size 2 undoes
     const path: OutlinePathData = pointsToPath(source, false, 2);
     expect(path.jump.every((j) => j === 0)).toBe(true);
     const sound = runKernel(getDef('points-to-sound'), { params: { speed: 110, size: 1, fit: false }, frames: SR / 2, path });

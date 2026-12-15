@@ -565,9 +565,9 @@ How the picture gets there: the viewer's canvas is captured into a video in the 
 frame of latency. If the browser gives no picture that way within 1.5 seconds it switches to copying the canvas every animation frame, which has no extra latency but costs a copy. If the browser blocks the window,
 allow pop-ups for the site (the icon at the right of the address bar) and press Output again. Not tested on a real second monitor or projector.
 
-## Beat Detect: live and analyzed
+## Beat Detector: live and analyzed
 
-**Beat Detect** (Math and utility) turns a sound into numbers: `Hit` (a pulse that jumps to 1 on every sharp sound and fades over *Pulse ms*), `Beat pulse`, `Beat ramp` (0 to 1 through each beat),
+**Beat Detector** (Math and utility) turns a sound into numbers: `Hit` (a pulse that jumps to 1 on every sharp sound and fades over *Pulse ms*), `Beat pulse`, `Beat ramp` (0 to 1 through each beat),
 `Bar ramp` (through each bar, *Beats per bar*), `Tempo` (BPM), `Kick`, `Snare`, `Hat` (hits in the low, mid and high band), `Loudness` and `Beat count` (a whole number that grows by one per beat: wire it into a Switch
 index or a Frame Interleave to step through pictures). Wire any sound into its Sound input. Because the audio engine only runs a node that has something wired in, **the Sound input must be wired in both modes**.
 
@@ -581,6 +581,6 @@ index or a Frame Interleave to step through pictures). Wire any sound into its S
 
 Exports do not need the analysis: they replay the audio graph offline and the detector gives the same numbers on every run. Analyzing makes them exact and better than the live detector.
 
-Right-click a number setting and pick **React to sound** to wire it in one step: Loudness, Beat pulse, Kick, Snare, Hat, Any hit or Beat ramp go through one shared Beat Detect and a **Remap** node into the setting. The setting's
+Right-click a number setting and pick **React to sound** to wire it in one step: Loudness, Beat pulse, Kick, Snare, Hat, Any hit or Beat ramp go through one shared Beat Detector and a **Remap** node into the setting. The setting's
 current value is the value at silence (the look does not jump); the Remap's *To max* is how far it goes. It is one undo step; **Stop reacting** removes the wiring and restores the value. The presets
 Pulse with the beat, Glitch on snare, Hue cycle per bar, Strobe cut on beats and Zoom punch per beat show it ready made.

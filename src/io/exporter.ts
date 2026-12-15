@@ -74,7 +74,7 @@ export interface ExporterDeps {
   library: Library;
   audio: AudioBridge;
   router?: SignalRouter;
-  /** Picture to sound drawings (Outlines to Sound). Without it such nodes export silence. */
+  /** Picture to sound drawings (Outlines to Audio). Without it such nodes export silence. */
   paths?: PathRouter;
   /** Pausing the player for the duration of an export keeps it from evaluating (and recycling textures) between frames. */
   player?: { hold(): () => void };
@@ -574,7 +574,7 @@ export class ExporterImpl implements Exporter {
   }
 
   /**
-   * Picture to sound (Outlines to Sound): the sound of such a node depends on every picture of the video, but the sound is needed
+   * Picture to sound (Outlines to Audio): the sound of such a node depends on every picture of the video, but the sound is needed
    * BEFORE the first frame is encoded (it is muxed as the frames go in), so the pictures are looked at first: every frame of one pass of
    * the project is evaluated for each picture tap, the drawings are kept per frame (`PathRouter`), and `renderAudioOffline` then plays them.
    * Costs one extra evaluation of what the tap's picture needs. Deterministic: same graph, same drawings, same sound.

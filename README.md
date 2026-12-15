@@ -68,7 +68,7 @@ Footage and scans by the author.
   "what did this node change"; a render queue that renders several projects one after another; sharing a look as a small file or a link (without your media);
   a start screen with templates; stop-motion capture from a camera with onion skin. See [docs/RECIPES.md](docs/RECIPES.md).
 - **Groups and repeat groups.** Select nodes and press Ctrl+G: they become one node with exposed settings; a repeat group applies its nodes N times (see Infinite Zoom below).
-- **Live and reactive.** Beat Detect and "React to sound" on any number setting, MIDI learn on any setting, and an interface-free Output window for a projector.
+- **Live and reactive.** Beat Detector and "React to sound" on any number setting, MIDI learn on any setting, and an interface-free Output window for a projector.
 - **Color grading and new looks.** White Balance, Lift Gamma Gain, Curves (including Hue vs Sat), Exposure, LUT, HSL Qualifier and a Scope; Subtitles, Digital Glitch, Analog Video, Infinite Zoom, Array, Kaleidoscope, Feedback, Material 2D and Normal Map.
 - **3D and splats.** SDF 3D, Image to 3D, 3D Array, Materials, Gaussian Splat files, Picture to Splats, AI Depth (optional model, never downloaded by itself) and Splat from Video (desktop app, optional add-ons).
 - **More than 380 nodes** in 22 families, each one file under `src/engine/nodes/`: Input, Output, Generate, Color, Filter,

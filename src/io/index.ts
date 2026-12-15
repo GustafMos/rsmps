@@ -79,7 +79,7 @@ export const createIo: CreateIo = async () => {
   router.live = (id, name) => audio.signal(id, name);
   router.game = readGameControl;
   library.signals = router;
-  // Picture to sound: drawings published by Outlines to Sound go to the audio engine (and are kept per frame during an export)
+  // Picture to sound: drawings published by Outlines to Audio go to the audio engine (and are kept per frame during an export)
   const paths = new PathRouter();
   paths.live = (id, path) => audio.setPath(id, path);
   library.paths = paths;

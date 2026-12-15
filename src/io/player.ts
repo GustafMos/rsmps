@@ -60,7 +60,7 @@ export interface PlayerDeps {
   audio: AudioBridge;
   library: Library;
   router: SignalRouter;
-  /** Picture to sound drawings (Outlines to Sound). Absent in tests that have no sound. */
+  /** Picture to sound drawings (Outlines to Audio). Absent in tests that have no sound. */
   paths?: PathRouter;
   memory?: { snapshot(): MemoryState; relieve(): void };
   /** Phone microphone routing: told about every graph so it can map pairing tokens to Phone Camera nodes. */
@@ -241,7 +241,7 @@ export class PlayerImpl implements Player {
   /** The shown node sits downstream of a Live trail (history that nothing can rebuild): see `feedsFromHistory`. */
   private hasHistory = false;
   private liveTick = 0;
-  /** Picture taps (Outlines to Sound): nodes the player evaluates itself every frame so their sound follows the picture. */
+  /** Picture taps (Outlines to Audio): nodes the player evaluates itself every frame so their sound follows the picture. */
   private tapIds: string[] = [];
   private tapErrors: ReadonlyMap<string, string> = EMPTY_ERRORS;
   /** What the taps were last evaluated for: the document, the frame, the media version, the item. */
