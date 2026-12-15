@@ -9,7 +9,7 @@ import { addNode, connect, setParam } from '../graph';
 import { clipMap, type ClipParams } from './media-time';
 import type { Edge, GraphDoc, NodeInstance } from '../types';
 
-const SHIFT = 300;
+export const SHIFT = 300;
 const ROW = 260;
 
 /** Can this node be cut with another shape? Shapes and 3D Objects that are primitives (imported models can't be cut yet). */
@@ -39,9 +39,9 @@ export function moveOutgoing(g: GraphDoc, fromNode: string, fromPort: string, to
   };
 }
 
-export function shiftDownstream(g: GraphDoc, id: string, keep: ReadonlySet<string>): GraphDoc {
+export function shiftDownstream(g: GraphDoc, id: string, keep: ReadonlySet<string>, by = SHIFT): GraphDoc {
   const down = downstreamOf(g, id);
-  return { ...g, nodes: g.nodes.map((n) => (down.has(n.id) && !keep.has(n.id) ? { ...n, x: n.x + SHIFT } : n)) };
+  return { ...g, nodes: g.nodes.map((n) => (down.has(n.id) && !keep.has(n.id) ? { ...n, x: n.x + by } : n)) };
 }
 
 export function cutShape2d(g: GraphDoc, registry: Registry, shapeId: string): { graph: GraphDoc; secondId: string; combineId: string } {

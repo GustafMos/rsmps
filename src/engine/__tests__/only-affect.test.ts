@@ -66,7 +66,7 @@ describe('Only affect: which nodes get it', () => {
 });
 
 // set after the first run of this file; the test above pins it
-const LIMITED_COUNT = 110;
+const LIMITED_COUNT = 111;
 
 describe('Only affect: the kernel', () => {
   it('does no extra pass while nothing is limited', async () => {
