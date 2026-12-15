@@ -17,8 +17,8 @@ function make() {
   const registry = { get: (t: string) => (t === 'live-src' ? { params: { liveTick: {} }, category: 'source', inputs: {}, outputs: {} } : t === 'out-t' ? { params: {}, category: 'output', inputs: {}, outputs: {} } : undefined) };
   const deps = { gpu: {}, gate: {}, registry, audio, library: { version: 1, playing: false }, router: { fps: 0 }, phoneAudio: undefined };
   const player = new PlayerImpl(deps as never);
-  const inner = player as unknown as { programOn: boolean };
-  inner.programOn = true;
+  const inner = player as unknown as { program: { on: boolean } };
+  inner.program.on = true;
   return { player, inner };
 }
 
