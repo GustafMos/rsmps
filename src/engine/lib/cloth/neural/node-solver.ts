@@ -46,9 +46,6 @@ export const SOLVER_NOTES = {
   unstable: NEURAL_UNSTABLE_NOTE,
 } as const;
 
-/** Frames of run-up before frame 0 at most, for Neural cloth (every frame of it costs far more than XPBD's). */
-export const NEURAL_WARMUP = 6;
-
 /** The part of the render context this file uses. */
 interface SolverCtx {
   readonly gpu?: unknown;
@@ -138,7 +135,7 @@ export async function runNeuralJob(job: NeuralJob, solver: unknown, build: () =>
       settings = made.settings;
       stepper = made.stepper;
     }
-    return await runClothCache(job, { settings, start: b.start, warmup: b.warmup, inputsAt: b.inputsAt, stepper }, clothSignature(settings, b.key, b.wires));
+    return await runClothCache(job, { settings, fast: b.fast, start: b.start, warmup: b.warmup, inputsAt: b.inputsAt, stepper }, clothSignature(settings, b.key, b.wires));
   } finally {
     b.release?.();
   }

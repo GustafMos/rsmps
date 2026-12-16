@@ -13,6 +13,7 @@ import type { ClothStepper } from '../stepper';
 import type { ClothFrame, ClothSettings } from '../types';
 import { neuralSetup, type NeuralState } from './choose';
 import type { Quality } from '../presets';
+import { Cloth } from '../solver';
 
 /** Bytes of cloth frames one job may store. */
 export const CLOTH_CACHE_MAX_BYTES = 96 * 1024 * 1024;
@@ -40,7 +41,9 @@ export interface ClothJobSetup {
   /** The Neural settings (they carry the model and budget). */
   settings: ClothSettings;
   start: ArrayLike<number> | ((first: ClothFrame) => ArrayLike<number>);
-  /** Frames stepped (with frame 0's inputs) before frame 0 is recorded. */
+  /** The Fast (XPBD) settings of the same cloth. The run-up is done by the XPBD cloth (cheap), and the Neural cloth takes over from its last pose and velocity. */
+  fast: ClothSettings;
+  /** XPBD frames stepped (with frame 0's inputs) before frame 0, as the XPBD run does: frame 0 IS the XPBD frame 0. */
   warmup: number;
   inputsAt(j: number): Promise<ClothFrame> | ClothFrame;
   /** Default: the Neural stepper on the job's card (`neuralStepper`). Tests give the CPU reference. */
@@ -145,12 +148,12 @@ export async function runClothCache(job: ClothJobCtx, setup: ClothJobSetup, sig:
     const start = typeof setup.start === 'function' ? setup.start(f0) : setup.start;
     const initial = Float64Array.from({ length: count * 3 }, (_, i) => Number(start[i]) || 0);
     if (stepper.getReady) await stepper.getReady();
-    await stepper.reset(initial, f0.pins ?? null);
 
-    // the frames after frame 0 each cost about the same: the warm-up and frame 0 are counted as one unit of work each
+    // the run-up is the XPBD cloth's (free); the Neural cloth starts from its last pose and velocity, so frame 0 is the XPBD frame 0
     const warmup = Math.max(0, setup.warmup);
-    const units = warmup + frames;
+    const units = frames;
     let doneFrames = 0;
+    await stepper.reset(initial, f0.pins ?? null);
     const resumed = stepper.restore ? await resumeFrom(job, sig, count, all) : null;
     if (resumed) {
       await stepper.restore!(resumed.snap);
@@ -163,7 +166,7 @@ export async function runClothCache(job: ClothJobCtx, setup: ClothJobSetup, sig:
       const spent = performance.now() - t0;
       const perUnit = tAfterFirst >= 0 && frameCount > 0 ? (performance.now() - tAfterFirst) / frameCount : unitsDone > 0 ? spent / unitsDone : 0;
       const left = perUnit > 0 ? ((units - unitsDone) * perUnit) / 1000 : 0;
-      const shown = Math.min(frames, Math.max(0, unitsDone - warmup));
+      const shown = Math.min(frames, Math.max(0, unitsDone));
       job.progress(Math.min(1, unitsDone / units), `Frame ${shown} of ${frames}${left > 0 ? ` · about ${fmtSeconds(left)} left` : ''}`, { frame: shown, frames, seconds: Math.round(left), bytes: shown * count * 12 });
     };
 
@@ -184,17 +187,20 @@ export async function runClothCache(job: ClothJobCtx, setup: ClothJobSetup, sig:
     };
 
     if (doneFrames === 0) {
+      const xp = new Cloth(setup.fast);
+      xp.reset(initial, f0.pins ?? null);
       for (let w = 0; w < warmup; w++) {
-        await job.yield();
-        stop();
-        await stepFrame(f0);
-        checkStable();
-        report(w + 1);
+        if (w % 8 === 0) {
+          await job.yield();
+          stop();
+        }
+        xp.step(f0);
       }
-      all.set(stepper.pos as ArrayLike<number>, 0);
+      all.set(xp.pos, 0); // frame 0, exactly the XPBD frame 0 (stored as float32, as the XPBD run does)
+      await stepper.reset(xp.pos, f0.pins ?? null, xp.vel);
       doneFrames = 1;
-      report(warmup + 1);
-    } else report(warmup + doneFrames);
+      report(1);
+    } else report(doneFrames);
 
     let saved = resumed ? doneFrames : 0;
     let saves = 0;
@@ -226,7 +232,7 @@ export async function runClothCache(job: ClothJobCtx, setup: ClothJobSetup, sig:
       doneFrames = f + 1;
       if (tAfterFirst < 0) tAfterFirst = performance.now();
       else frameCount++;
-      report(warmup + doneFrames);
+      report(doneFrames);
       if (doneFrames - saved >= (options.saveEvery ?? CLOTH_SAVE_EVERY)) await save();
     }
     stop();

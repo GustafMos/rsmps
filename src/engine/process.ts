@@ -10,6 +10,7 @@ import type {
   ImageValue,
   NodeGpu,
   NodeInstance,
+  ProcessDef,
   ProcessLive,
   ProcessResult,
   ProcessState,
@@ -210,6 +211,16 @@ export function backgroundCandidates(
     else if (st && (st.state === 'none' || st.state === 'stale' || st.state === 'missing')) out.push(n.id);
   }
   return out;
+}
+
+/**
+ * The process of a node as it stands with its params: `def.process`, or undefined when the node has none or `ProcessDef.applies` says it does
+ * not apply now. Everything that treats a node as "a process node" (cache keys, static shortcuts, badges, the engine) asks this, so a node whose
+ * process does not apply behaves exactly as a node without one.
+ */
+export function activeProcess(def: { process?: ProcessDef<any> } | null | undefined, params: Record<string, unknown> | undefined): ProcessDef<any> | undefined {
+  const pd = def?.process;
+  return pd && (!pd.applies || pd.applies(params ?? {})) ? pd : undefined;
 }
 
 /** Process nodes of a graph in document order (for "Process selected nodes" and the panels). */

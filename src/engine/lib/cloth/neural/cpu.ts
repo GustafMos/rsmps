@@ -64,7 +64,7 @@ export function sampleWind(out: Float64Array, wd: ClothWind | null, t: number, p
 }
 
 export interface NeuralOptions {
-  /** Network iterations per small step (design: 5 / 10 / 15 for Phone / Normal / High). Default 10. */
+  /** Network iterations per small step (shipped: 3 / 5 / 8 for Phone / Normal / High, see `NEURAL_ITERATIONS`). Default 10. */
   iterations?: number;
   /** Override the fabric-derived material (look-gate tuning). */
   material?: NeuralMaterial;
@@ -114,13 +114,14 @@ export class NeuralClothCpu implements ClothStepper {
     this.history = initialHistory(n);
   }
 
-  reset(positions: ArrayLike<number>, pins?: ArrayLike<number> | null): void {
+  reset(positions: ArrayLike<number>, pins?: ArrayLike<number> | null, velocities?: ArrayLike<number> | null): void {
     for (let k = 0; k < this.count * 3; k++) {
       const v = Number(positions[k]);
       this.pos[k] = Number.isFinite(v) ? v : 0;
     }
     this.vel.fill(0);
-    this.prevVel.fill(0);
+    if (velocities) for (let k = 0; k < this.count * 3; k++) this.vel[k] = Number.isFinite(Number(velocities[k])) ? Number(velocities[k]) : 0;
+    this.prevVel.set(this.vel);
     this.history = initialHistory(this.count);
     this.frames = 0;
     this.unstable = false;

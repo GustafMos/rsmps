@@ -6,6 +6,7 @@ import { motionLabels } from '../lib/driveLabels';
 import { MOTION_PORT } from '../../engine/define';
 import { nodeColor } from '../lib/family';
 import { defOf, groupData, GROUP_INPUT_TYPE, GROUP_TYPE, isBoundaryNode, NEW_PORT, PATH_SEP } from '../../engine/group';
+import { activeProcess } from '../../engine/process';
 import type { AnyNodeDef, InputSchema, NodeInstance, OutputSchema, ParamDef, SocketType } from '../../engine/types';
 import { Icon, type IconName } from '../components/Icon';
 import { KIND_ICON, kindOptions } from '../lib/outputInfo';
@@ -160,7 +161,7 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
   const touchy = typeof document !== 'undefined' && !!document.documentElement.dataset.touch; // no keyboard hints in tooltips on touch
   const keyHint = (k: string) => (touchy ? '' : ` (${k})`);
   const isCache =node.type === 'cache';
-  const hasProcess = !!def?.process;
+  const hasProcess = !!activeProcess(def, node.params);
   const activeProject = useEd((s) => s.activeProject) ?? 'project';
   // Process mode: the scheduler's job for this node (null for nodes without a process: no work at all for them).
   const job = useSelector(processStore, (s) => (hasProcess ? jobOf(s.jobs, activeProject, fullId) : null));

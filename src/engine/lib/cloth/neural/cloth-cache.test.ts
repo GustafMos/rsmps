@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { testGpu } from '../../../testing';
 import type { ProcessPartial, ProcessView } from '../../../types';
 import { clothSettings } from '../presets';
+import { Cloth } from '../solver';
 import type { ClothSettings } from '../types';
 import { cachedClothFrame, clothStatsLine, jobGpu, runClothCache, type ClothJobCtx, type ClothJobSetup } from './cloth-cache';
 import { NeuralClothCpu } from './cpu';
@@ -59,6 +60,7 @@ function rig(frames: number, opts: { abortAt?: number; partial?: ProcessPartial;
 const { s: S8, start: START8 } = sheet(8);
 const cpuSetup = (warmup = 2): ClothJobSetup => ({
   settings: S8,
+  fast: S8,
   start: START8,
   warmup,
   inputsAt: () => ({}),
@@ -67,20 +69,23 @@ const cpuSetup = (warmup = 2): ClothJobSetup => ({
 const bytes = (a: Float32Array) => Buffer.from(a.buffer, a.byteOffset, a.byteLength);
 
 describe('Neural cloth job (Cache simulation)', () => {
-  it('stores what the CPU reference gives: frame 0 is after the run-up, 6 frames, 12 bytes a point', { timeout: 240_000 }, async () => {
+  it('stores what the CPU reference gives: frame 0 is the XPBD run-up, the Neural cloth takes over with its velocity, 6 frames, 12 bytes a point', { timeout: 240_000 }, async () => {
     const { job, stored, notes } = rig(6);
     const out = await runClothCache(job, cpuSetup(2), 'sig-a');
+    const xp = new Cloth(S8);
+    xp.reset(START8);
+    xp.step({});
+    xp.step({});
     const ref = new NeuralClothCpu(S8, weights, { iterations: 3 });
-    ref.reset(START8);
-    ref.step({});
-    ref.step({});
+    ref.reset(xp.pos, null, xp.vel);
     const want = new Float32Array(6 * 64 * 3);
-    want.set(ref.pos, 0);
+    want.set(xp.pos, 0); // frame 0 is the XPBD frame 0
     for (let f = 1; f < 6; f++) {
       ref.step({});
       want.set(ref.pos, f * 64 * 3);
     }
     const got = stored.get('pos')!;
+    expect(bytes(got.subarray(0, 64 * 3)).equals(bytes(Float32Array.from(xp.pos)))).toBe(true);
     expect(got.length).toBe(6 * 64 * 3);
     expect(bytes(got).equals(bytes(want))).toBe(true);
     expect(out.meta).toMatchObject({ sig: 'sig-a', frames: 6, count: 64 });

@@ -9,7 +9,8 @@ export interface ClothStepper {
   readonly count: number;
   /** 3 numbers per particle, valid after `reset` / `step` resolve. */
   readonly pos: ArrayLike<number>;
-  reset(positions: ArrayLike<number>, pins?: ArrayLike<number> | null): void | Promise<void>;
+  /** `velocities` (m/s, 3 per particle) are for a cloth that starts moving: the neural cloth taking over from the XPBD run-up. Default: at rest. */
+  reset(positions: ArrayLike<number>, pins?: ArrayLike<number> | null, velocities?: ArrayLike<number> | null): void | Promise<void>;
   /** Advance one project frame. */
   step(frame: ClothFrame): void | Promise<void>;
   /**

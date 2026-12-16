@@ -19,6 +19,8 @@ export interface NeuralMaterial {
   edgeKe: number;
   /** Trained 0.1 to 1.5. */
   friction: number;
+  /** B1 strain limit: stiffness (N/m) of the wall past `STRAIN_ONSET` stretch; 0 or absent = none. */
+  strainK?: number;
 }
 
 /** NeDO defaults. */
@@ -35,7 +37,18 @@ export const NEURAL_FABRICS = {
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
-/** Material for a weight in kg/m2: stiffnesses interpolated between the fabric rows (clamped to the trained range). */
+/**
+ * B1: membrane stiffness is this many times NeDO's trained numbers, for every fabric. NeDO's values are for garments under gravity; our wind
+ * pulls on a flag with tens of newtons, and at the trained stiffness the cloth stretched like rubber (up to 73 %). Outside the trained range, but
+ * stable (measured). Changing it changes the cloth, so it is part of `NEURAL_MODEL_SUFFIX`.
+ */
+export const NEURAL_MEMBRANE_SCALE = 10;
+/** B1: stiffness (N/m) of the wall that stops stretch beyond `STRAIN_ONSET` (3 %). */
+export const NEURAL_STRAIN_LIMIT_K = 1500;
+/** Added to the model id in the cloth signature: caches made with other numbers go stale. */
+export const NEURAL_MODEL_SUFFIX = '+b1-stiff10-limit1500';
+
+/** Material for a weight in kg/m2: stiffnesses interpolated between the fabric rows (clamped to the trained range), membrane x `NEURAL_MEMBRANE_SCALE`. */
 export function neuralMaterialFor(density: number, friction = NEDO_DEFAULT_MATERIAL.friction): NeuralMaterial {
   const rows = [NEURAL_FABRICS.silk, NEURAL_FABRICS.cotton, NEURAL_FABRICS.canvas, NEURAL_FABRICS.heavy];
   const d = clamp(Number.isFinite(density) ? density : 0.2, rows[0].density, rows[3].density);
@@ -45,17 +58,23 @@ export function neuralMaterialFor(density: number, friction = NEDO_DEFAULT_MATER
   const t = (d - a.density) / (b.density - a.density);
   return {
     density: d,
-    triKe: lerp(a.triKe, b.triKe, t),
-    triKa: lerp(a.triKa, b.triKa, t),
+    triKe: lerp(a.triKe, b.triKe, t) * NEURAL_MEMBRANE_SCALE,
+    triKa: lerp(a.triKa, b.triKa, t) * NEURAL_MEMBRANE_SCALE,
     edgeKe: lerp(a.edgeKe, b.edgeKe, t),
     friction: clamp(Number.isFinite(friction) ? friction : 0.6, 0.1, 1.5),
+    strainK: NEURAL_STRAIN_LIMIT_K,
   };
 }
 
-/** Small steps per project frame and their length: `dt` stays near the trained 1/300 s. */
-export function neuralSubsteps(fps: number): { substeps: number; dt: number } {
+/** Small steps per project frame at 30 fps, by quality (B2: fewer network runs; `High` keeps NeDO's trained dt of 1/300 s). */
+export const NEURAL_SUBSTEPS_AT_30: Record<'phone' | 'normal' | 'high', number> = { phone: 3, normal: 5, high: 10 };
+const SUBSTEPS_MIN: Record<'phone' | 'normal' | 'high', number> = { phone: 2, normal: 3, high: 5 };
+
+/** Small steps per project frame and their length for a quality (default `high`, the trained `dt` of about 1/300 s). Scales with the frame rate. */
+export function neuralSubsteps(fps: number, quality: 'phone' | 'normal' | 'high' = 'high'): { substeps: number; dt: number } {
   const f = Math.max(1, Number.isFinite(fps) ? fps : 30);
-  const substeps = clamp(Math.round(300 / f), 5, 13);
+  const q = NEURAL_SUBSTEPS_AT_30[quality] ? quality : 'high';
+  const substeps = clamp(Math.round((NEURAL_SUBSTEPS_AT_30[q] * 30) / f), SUBSTEPS_MIN[q], 13);
   return { substeps, dt: 1 / (f * substeps) };
 }
 
@@ -238,7 +257,7 @@ export function buildNeuralModel(settings: ClothSettings, material?: NeuralMater
   }
   let shortest = Infinity;
   for (const l of restEdgeLength) shortest = Math.min(shortest, l);
-  const { substeps, dt } = neuralSubsteps(settings.fps);
+  const { substeps, dt } = settings.neural?.substeps ? { substeps: settings.neural.substeps, dt: 1 / (Math.max(1, settings.fps) * settings.neural.substeps) } : neuralSubsteps(settings.fps);
   return {
     count: n, nx, ny, material: mat,
     bulk: mat.triKa + mat.triKe,

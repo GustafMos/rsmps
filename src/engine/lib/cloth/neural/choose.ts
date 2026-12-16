@@ -7,7 +7,7 @@
 import { QUALITY, type Quality } from '../presets';
 import type { ClothStepper } from '../stepper';
 import type { ClothSettings } from '../types';
-import { neuralSubsteps } from './model';
+import { NEURAL_MODEL_SUFFIX, neuralSubsteps } from './model';
 import type { Gpu } from '../../../gpu/gpu';
 import { NeuralClothGpu } from './gpu';
 import { getNedoWeightsService, NEDO_MODEL } from './weights-bridge';
@@ -31,15 +31,15 @@ export interface NeuralChoice {
   state: NeuralState;
 }
 
-/** Network iterations per small step for a Quality (design section 4). */
-export const NEURAL_ITERATIONS: Record<Quality, number> = { phone: 5, normal: 10, high: 15 };
+/** Network iterations per small step for a Quality (B2: 3 / 5 / 8; with the small steps of `neuralSubsteps` that is 9 / 25 / 80 network runs a frame at 30 fps). */
+export const NEURAL_ITERATIONS: Record<Quality, number> = { phone: 3, normal: 5, high: 8 };
 
 /** The Detailed settings for these Fast settings: solver, model and budget go into the signature. */
 export function neuralSettings(settings: ClothSettings, quality: Quality): ClothSettings {
   return {
     ...settings,
     solver: 'neural',
-    neural: { model: NEDO_MODEL.id, iterations: NEURAL_ITERATIONS[quality] ?? NEURAL_ITERATIONS.normal, substeps: neuralSubsteps(settings.fps).substeps },
+    neural: { model: NEDO_MODEL.id + NEURAL_MODEL_SUFFIX, iterations: NEURAL_ITERATIONS[quality] ?? NEURAL_ITERATIONS.normal, substeps: neuralSubsteps(settings.fps, quality).substeps },
   };
 }
 

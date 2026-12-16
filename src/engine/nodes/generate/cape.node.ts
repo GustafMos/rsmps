@@ -12,7 +12,7 @@ import { capeColliders, capeLayout, capePins, capeStart, capeWind, type CapeSpec
 import { bodyOf } from '../../lib/cloth/bodies';
 import type { ClothFrame, ClothWind } from '../../lib/cloth/types';
 import type { ModelBody, ModelPart, ModelValue } from '../../types';
-import { neuralClothFrame, neuralClothSignature, neuralEstimate, NEURAL_PROCESS, NEURAL_WARMUP, runNeuralJob, SOLVER_GUIDE, SOLVER_KEYWORDS, SOLVER_LIVE_WARNING, SOLVER_PARAM, wantsNeural } from '../../lib/cloth/neural/node-solver';
+import { neuralClothFrame, neuralClothSignature, neuralEstimate, NEURAL_PROCESS, runNeuralJob, SOLVER_GUIDE, SOLVER_KEYWORDS, SOLVER_LIVE_WARNING, SOLVER_PARAM, wantsNeural } from '../../lib/cloth/neural/node-solver';
 
 /**
  * Cape: "put a cape on this character". Wire a 3D Character's 3D Model in and the cape hangs from the upper back, follows the body every
@@ -32,6 +32,8 @@ const VIEWS: Record<string, { viewAzimuth: number; viewElevation: number }> = {
 };
 
 /** The key the Neural cape's stored frames carry (the character itself is covered by the process signature). */
+/** XPBD frames of run-up before frame 0 (the Fast cloth's own, and the Neural cloth's: it takes over from there). */
+const CAPE_WARMUP = 50;
 const neuralKey = (p: { wind: number; windDir: number; gusts: number }, warmup: number): string => JSON.stringify(['cape', p.wind, p.windDir, p.gusts, warmup]);
 /** Rough point counts of the cape's grid by quality, for the estimate before a character is wired. */
 const CAPE_POINTS: Record<string, number> = { phone: 260, normal: 800, high: 1800 };
@@ -162,7 +164,7 @@ export default defineNode({
           if (j === 0) wind = capeWind(b, p.wind, p.windDir, p.gusts);
           return { pins: capePins(b, layout), wind, colliders: capeColliders(b) };
         };
-        return { fast: layout.settings, quality: spec.quality, key: neuralKey(p, NEURAL_WARMUP), start: () => capeStart(body0, layout), warmup: NEURAL_WARMUP, inputsAt };
+        return { fast: layout.settings, quality: spec.quality, key: neuralKey(p, CAPE_WARMUP), start: () => capeStart(body0, layout), warmup: CAPE_WARMUP, inputsAt };
       }),
   },
   heavy: {
@@ -196,11 +198,11 @@ export default defineNode({
     const body0 = await bodyAt(0, body);
     const layout = capeLayout(body0, spec);
     // Neural cloth plays what its Cache simulation stored; it is never worked out here. Until then (and when out of date) the XPBD cloth shows.
-    let positions = await neuralClothFrame(ctx, p.solver, neuralClothSignature(layout.settings, spec.quality, neuralKey(p, NEURAL_WARMUP)), layout.settings.nx * layout.settings.ny, spec.quality, frame, total);
+    let positions = await neuralClothFrame(ctx, p.solver, neuralClothSignature(layout.settings, spec.quality, neuralKey(p, CAPE_WARMUP)), layout.settings.nx * layout.settings.ny, spec.quality, frame, total);
     if (!positions) {
       let first: ModelBody | null = null;
       const sig = clothSignature(layout.settings, JSON.stringify([p.wind, p.windDir, p.gusts, 50]), ctx.inputSignature('character'));
-      const run = getClothRun(sig, { settings: layout.settings, start: () => capeStart(first ?? body0, layout), warmup: 50 });
+      const run = getClothRun(sig, { settings: layout.settings, start: () => capeStart(first ?? body0, layout), warmup: CAPE_WARMUP });
       let last = body0;
       const inputsAt = async (j: number): Promise<ClothFrame> => {
         const b = j === 0 ? body0 : await bodyAt(j, last);

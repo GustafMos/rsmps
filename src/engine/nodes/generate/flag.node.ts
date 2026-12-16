@@ -9,7 +9,7 @@ import { clothSignature, getClothRun } from '../../lib/cloth/run';
 import { fabricOf, qualityOf } from '../../lib/cloth/presets';
 import { flagFrame, flagLayout, flagMesh, poleMesh, type FlagSpec } from '../../lib/cloth/flag';
 import type { ModelPart } from '../../types';
-import { neuralClothFrame, neuralClothSignature, neuralEstimate, NEURAL_PROCESS, NEURAL_WARMUP, runNeuralJob, SOLVER_GUIDE, SOLVER_KEYWORDS, SOLVER_LIVE_WARNING, SOLVER_PARAM, wantsNeural } from '../../lib/cloth/neural/node-solver';
+import { neuralClothFrame, neuralClothSignature, neuralEstimate, NEURAL_PROCESS, runNeuralJob, SOLVER_GUIDE, SOLVER_KEYWORDS, SOLVER_LIVE_WARNING, SOLVER_PARAM, wantsNeural } from '../../lib/cloth/neural/node-solver';
 
 /**
  * Flag: a flag on a pole that waves in the wind, simulated as real cloth (lib/cloth). It shows a waving flag as soon as it is added:
@@ -40,8 +40,7 @@ function flagCloth(p: { wind: number; windDir: number; gusts: number; fabric: st
   const layout = flagLayout(spec);
   const key = (warmup: number) => JSON.stringify([spec.windDir, spec.wind, spec.gusts, spec.pole, warmup]);
   // Neural cloth: a shorter run-up, because every frame of it costs far more (the flag still starts already flying)
-  const neuralWarmup = Math.min(layout.warmup, NEURAL_WARMUP);
-  return { spec, layout, key, neuralWarmup, count: layout.settings.nx * layout.settings.ny };
+  return { spec, layout, key, count: layout.settings.nx * layout.settings.ny };
 }
 
 export default defineNode({
@@ -144,7 +143,7 @@ export default defineNode({
         const aspect = v && v.kind === 'image' && v.height && v.width ? v.width / v.height : 1.5;
         pic.release();
         const c = flagCloth(job.params, Math.max(1, job.fps), aspect);
-        return { fast: c.layout.settings, quality: c.spec.quality, key: c.key(c.neuralWarmup), start: c.layout.start, warmup: c.neuralWarmup, inputsAt: () => flagFrame(c.layout) };
+        return { fast: c.layout.settings, quality: c.spec.quality, key: c.key(c.layout.warmup), start: c.layout.start, warmup: c.layout.warmup, inputsAt: () => flagFrame(c.layout) };
       }),
   },
   heavy: {
@@ -164,7 +163,7 @@ export default defineNode({
     const total = Math.max(1, Math.round(ctx.time.loopSeconds * fps));
     const frame = ctx.time.loop ? ((ctx.time.frame % total) + total) % total : ctx.time.frame;
     // Neural cloth plays what its Cache simulation stored; it is never worked out here. Until then (and when out of date) the XPBD cloth shows.
-    let positions = await neuralClothFrame(ctx, p.solver, neuralClothSignature(layout.settings, spec.quality, c.key(c.neuralWarmup)), c.count, spec.quality, frame, total);
+    let positions = await neuralClothFrame(ctx, p.solver, neuralClothSignature(layout.settings, spec.quality, c.key(c.layout.warmup)), c.count, spec.quality, frame, total);
     if (!positions) {
       const run = getClothRun(clothSignature(layout.settings, c.key(layout.warmup)), { settings: layout.settings, start: layout.start, warmup: layout.warmup });
       positions = run.positions(await run.ensure(frame, () => flagFrame(layout)));

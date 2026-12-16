@@ -206,3 +206,35 @@ it('Solver shelved: the setting is hidden, and a project saved with Neural runs 
   expect(flag.summary!({ solver: 'neural' } as never, undefined as never)).not.toMatch(/Neural/);
   expect(flag.heavy!.liveWarning!({ solver: 'neural' } as never, undefined as never) ?? '').not.toMatch(/Neural/);
 });
+
+it('ProcessDef.applies false means no process at all: XPBD (or the switch off) is not a process node for caching, status, export or badges', async () => {
+  const { activeProcess, processNodes, pendingProcesses } = await import('../../process');
+  const t = await H();
+  const g = (params: Record<string, unknown>) => doc([node('flag', 'flag', params), node('out', 'output-image', {})], [wire(1, 'flag', 'image', 'out', 'image')]);
+  for (const type of ['flag', 'cape', 'cloth']) {
+    const def = t.registry.get(type)!;
+    forceNeuralClothForTests(true);
+    expect(activeProcess(def, { solver: 'neural' })).toBe(def.process);
+    for (const solver of ['xpbd', undefined]) expect(activeProcess(def, { solver })).toBeUndefined();
+    forceNeuralClothForTests(null); // the switch is off: Neural settings in a saved project count as XPBD
+    expect(activeProcess(def, { solver: 'neural' })).toBeUndefined();
+  }
+  for (const [force, solver] of [[true, 'xpbd'], [null, 'neural']] as const) {
+    forceNeuralClothForTests(force);
+    const gr = g({ solver });
+    expect(t.engine.processStatus(gr, 'flag')).toBeNull();
+    expect(processNodes(gr, t.registry)).toEqual([]);
+    expect(pendingProcesses(gr, t.registry, (id) => t.engine.processStatus(gr, id))).toEqual([]);
+  }
+  forceNeuralClothForTests(true);
+  const gn = g({ solver: 'neural' });
+  expect(t.engine.processStatus(gn, 'flag')).not.toBeNull();
+  expect(processNodes(gn, t.registry).map((n) => n.id)).toEqual(['flag']);
+  // XPBD renders and caches exactly as before: the same frame twice is one evaluation, and equals the plain cloth
+  forceNeuralClothForTests(null);
+  await fresh();
+  const a = await t.engine.evaluate({ graph: g({ quality: 'phone' }), node: 'flag', port: 'image', seconds: 0.25, quality: 'final' });
+  const b = await t.engine.evaluate({ graph: g({ quality: 'phone', solver: 'xpbd' }), node: 'flag', port: 'image', seconds: 0.25, quality: 'final' });
+  expect(a.notes?.get('flag') ?? '').toBe('');
+  expect(b.notes?.get('flag') ?? '').toBe('');
+});
