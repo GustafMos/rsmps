@@ -166,6 +166,11 @@ html[data-look='float'] .rs-top__split > .rs-btn--primary {
 html[data-look='float'] .rs-top__split > .rs-btn--primary:hover:not(:disabled) { background: rgba(255, 255, 255, 0.12); box-shadow: none; }
 html[data-look='float'] .rs-top__split > .rs-btn--primary:active:not(:disabled) { background: rgba(0, 0, 0, 0.12); box-shadow: none; transform: none; }
 html[data-look='float'] .rs-top__split > .rs-btn--primary:disabled { background: transparent; color: var(--export-ink); }
+html[data-look='float'] .rs-top__split[data-out='sel'] > .rs-top__caret::before { background: rgba(0, 0, 0, 0.25); }
+/* an Output node is selected: Export lights up like Add (the accent), so it is clear what the button will send out */
+html[data-look='float'] .rs-top__split[data-out='sel'] { background: var(--accent); box-shadow: none; }
+html[data-look='float'] .rs-top__split[data-out='sel']:hover { box-shadow: inset 0 0 0 40px rgba(0, 0, 0, 0.1); }
+html[data-look='float'] .rs-top__split[data-out='sel'] > .rs-btn--primary, html[data-look='float'] .rs-top__split[data-out='sel'] > .rs-btn--primary:disabled { color: var(--accent-text); }
 html[data-look='float'] .rs-top__split > .rs-btn:first-child { border-radius: var(--r-ctl) 0 0 var(--r-ctl); padding: 0 var(--s-3) 0 var(--s-4); }
 html[data-look='float'] .rs-top__split > .rs-top__caret { border-radius: 0 var(--r-ctl) var(--r-ctl) 0; border: 0; padding: 0 var(--s-2) 0 var(--s-2); min-width: 30px; position: relative; }
 html[data-look='float'] .rs-top__split > .rs-top__caret::before { content: ''; position: absolute; left: 0; top: 6px; bottom: 6px; width: 1px; background: rgba(255, 255, 255, 0.25); }
@@ -683,6 +688,7 @@ html[data-look='float'][data-vp='phone'] .rs-pbar .rs-btn--icon { width: 40px; m
 html[data-look='float'][data-vp='phone'] .rs-pbar__export {
   height: 40px; padding: 0 var(--s-3); background: var(--export-bg); border: 0; color: var(--export-ink); font-weight: 600; box-shadow: inset 0 0 0 1px var(--export-line);
 }
+html[data-look='float'][data-vp='phone'] .rs-pbar__export[data-out='sel'], html[data-look='float'][data-vp='phone'] .rs-pbar__export[data-out='sel']:hover, html[data-look='float'][data-vp='phone'] .rs-pbar__export[data-out='sel']:active { background: var(--accent); color: var(--accent-text); box-shadow: none; }
 html[data-look='float'][data-vp='phone'] .rs-pbar__export:hover, html[data-look='float'][data-vp='phone'] .rs-pbar__export:active { background: var(--export-bg); box-shadow: inset 0 0 0 1px var(--export-line); }
 /* viewer: a head card over the picture card; the name / scale chip docks under the picture; the transport is its own card below */
 html[data-look='float'][data-vp='phone'] .rs-pshell__viewer { background: transparent; border: 0; }
