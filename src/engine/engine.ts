@@ -17,6 +17,7 @@ import { clearPointsRuns, forgetPointsRuns, pruneRunsExcept } from './lib/points
 import { stableStringify } from './lib/stable-json';
 import { deriveProcessStatus, isBackgroundCaching, isServable, placeholderCard, PLACEHOLDER_STEPS, processDataPresent, processResultOf, type ProcessStatus } from './process';
 import { effectiveWorkMode } from './lib/project-abilities';
+import { illegalCycleNodes } from './cycles';
 import { defOf, flattenGraph, groupData, groupDefOf, GROUP_TYPE, hasGroups, localId, nodeAtPath, PATH_SEP, resolveFlatTarget, storedCount, type FlatView } from './group';
 import type {
   SocketType,
@@ -193,7 +194,7 @@ const formatKey = (format: Scope['format']): string => (format ? `^${format}` : 
 /** Node and inbound-wire maps of a graph, built once per graph object (the cache-hit path then does no O(nodes) work to start). */
 /** Documents with another project length / loop setting, by original document then `duration|loop` (`scopeClock`). */
 const clockGraphs = new WeakMap<GraphDoc, Map<string, GraphDoc>>();
-type GraphIdx = { nodes: Map<string, NodeInstance>; inbound: Map<string, Edge[]>; feedbackIn: Map<string, Edge[]>; delayed: Set<Edge>; slot: Set<Edge>; afterIn: Set<Edge> };
+type GraphIdx = { nodes: Map<string, NodeInstance>; inbound: Map<string, Edge[]>; feedbackIn: Map<string, Edge[]>; delayed: Set<Edge>; slot: Set<Edge>; afterIn: Set<Edge>; /** Nodes on an illegal loop (a hand-made file can hold one; the editor refuses them): reported, never evaluated. */ cycle: Set<string> };
 const indexMemo = new WeakMap<GraphDoc, GraphIdx>();
 function graphIndex(graph: GraphDoc, registry: Registry): GraphIdx {
   const hit = indexMemo.get(graph);
@@ -219,7 +220,7 @@ function graphIndex(graph: GraphDoc, registry: Registry): GraphIdx {
     if (list) list.push(e);
     else map.set(e.to.node, [e]);
   }
-  const idx = { nodes, inbound, feedbackIn, delayed, slot, afterIn };
+  const idx = { nodes, inbound, feedbackIn, delayed, slot, afterIn, cycle: illegalCycleNodes(graph, registry) };
   indexMemo.set(graph, idx);
   return idx;
 }
@@ -1476,6 +1477,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       return null;
     }
     if (!def.render) return null; // stream-domain only node: nothing to do per frame
+    // A node on an illegal loop is not evaluated (it would wait for its own result): the error is its whole result, its consumers see "input failed".
+    if (graphIndex(scope.graph, this.registry).cycle.has(id)) throw new Error('Cycle in graph');
     if (this.shouldAbort?.(scope.quality)) throw new Error('Rendering is paused');
     const stackKey = `${id}@${scope.frame}${part ? '|slot' : ''}`;
     if (scope.stack.has(stackKey)) throw new Error('Cycle in graph');
