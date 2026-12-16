@@ -323,3 +323,5 @@
   /* on Do more / Physics the node header steps aside so the page starts right under the tabs; Settings shows it */
   .rs-insp__scroll:has(> .rs-insp__tabs:not([data-page=settings])) > .rs-insp__sec:first-of-type { display: none; }
 }
+.rs-crowd__builtin { display: flex; flex-direction: column; gap: var(--s-1); }
+.rs-crowd__builtin .rs-insp__hint { margin: 0; }

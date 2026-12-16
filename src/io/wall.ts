@@ -136,7 +136,7 @@ export class WallService implements WallApi {
   private old = false;
 
   /** `crowd` only lends its relay choice and address memory (one relay for both features). */
-  constructor(private crowd: Pick<CrowdApi, 'pickRelay'>) {}
+  constructor(private crowd: Pick<CrowdApi, 'pickRelay'> & Partial<Pick<CrowdApi, 'publicRelay' | 'builtInGone'>>) {}
 
   tooOld(): boolean {
     return this.old;
@@ -188,7 +188,7 @@ export class WallService implements WallApi {
     const have = this.rooms.get(room);
     if (have && !have.closed) return true;
     const s = this.load(room);
-    if (!s) return false;
+    if (!s || this.crowd.builtInGone?.(s.relay)) return false; // a room on the built-in relay does not outlive it
     const rec: RoomRec = { room, relay: s.relay, key: s.key, link: 'connecting', error: '', ws: null, attempt: 0, timer: null, screens: new Map(), iceServers: null, version: 0, closed: false, layout: null, stream: null, bitrate: 8_000_000, cameraClient: null, hellos: new Set(), photos: new Set() };
     this.rooms.set(room, rec);
     this.connect(rec);
@@ -204,7 +204,7 @@ export class WallService implements WallApi {
     const v: WallRoomView = {
       room,
       relay: r.relay,
-      joinUrl: wallUrl(r.relay, room),
+      joinUrl: wallUrl(this.crowd.publicRelay?.(r.relay) ?? r.relay, room),
       link: r.link,
       error: r.error,
       screens: [...r.screens.values()].filter((s) => s.hello).map((s) => ({ id: s.id, client: s.client, name: s.name, w: s.w, h: s.h, dpr: s.dpr, here: true, rtc: s.rtc, camera: s.camera })),

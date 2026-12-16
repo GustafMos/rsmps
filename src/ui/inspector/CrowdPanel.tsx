@@ -4,6 +4,7 @@ import type { CrowdPhone, CrowdRoomView } from '../../io/crowd';
 import { GB_PER_GRANT } from '../../../crowd-relay/shared/turn-budget';
 import { Icon } from '../components/Icon';
 import { useApp } from '../store/context';
+import { BuiltInRelayNote, UseThisComputer } from './BuiltInRelayNote';
 
 export const CROWD_NODE = 'crowd-cameras';
 
@@ -178,6 +179,14 @@ export function CrowdPanel({ node }: { node: NodeInstance }) {
     () => io.crowd.hint(relay),
   );
   const policy = node.params.policy === 'all' ? 'all' : 'ask';
+  const builtIn = io.crowd.usesBuiltIn(relay); // desktop app, no relay of the person's own: this computer is the relay
+  const useThisComputer = async () => {
+    io.crowd.forgetRelay();
+    const r = await io.crowd.create({ relay: '' });
+    if (room) io.crowd.close(room);
+    io.crowd.setPolicy(r, policy);
+    ed.setParams(node.id, { relay: '', session: r, pick: '' });
+  };
 
   const make = async () => {
     setBusy(true);
@@ -266,8 +275,10 @@ export function CrowdPanel({ node }: { node: NodeInstance }) {
           <p className="rs-insp__hint">The QR code is on the screen this node is wired to. Keep this page open while people are connected.</p>
         </>
       )}
-      {!changing && (v || hint !== 'setup') && <TurnNote relay={relay} />}
-      {!changing && (v || hint !== 'setup') && <button className="rs-crowd__link" onClick={() => setChanging(true)}>Change relay</button>}
+      {builtIn && <BuiltInRelayNote setup={<RelaySetup node={node} onDone={() => setErr('')} />} />}
+      {!builtIn && !changing && (v || hint !== 'setup') && <TurnNote relay={relay} />}
+      {!builtIn && !changing && (v || hint !== 'setup') && <button className="rs-crowd__link" onClick={() => setChanging(true)}>Change relay</button>}
+      {!builtIn && !changing && io.crowd.builtInAvailable() && <UseThisComputer onUse={useThisComputer} />}
     </div>
   );
 }

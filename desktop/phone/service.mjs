@@ -1,16 +1,20 @@
 // The phone link server of the desktop app: an https server that exists only while the user has asked for a phone link.
 //
-// It serves ONLY the phone page and its assets from the app bundle, /__rsmps/ping and the pairing WebSocket
-// (/__rsmps/phone-ws). Everything else is 404. The pairing logic is the very same module the Vite dev plugin uses
+// It serves ONLY the phone page and its assets from the app bundle, /__rsmps/ping, the pairing WebSocket
+// (/__rsmps/phone-ws) and the built-in Crowd Cameras / Screen Wall relay (/api/*, /j/*, /w/* and the two small page scripts
+// /crowd.js and /wall.js; the same relay code the Vite dev plugin uses, vite-plugins/crowd-relay-core.ts, so phones and screens on
+// the same Wi-Fi need no Cloudflare relay). Everything else is 404. The pairing logic is the very same module the Vite dev plugin uses
 // (vite-plugins/phone-session.ts, bundled in by desktop/scripts/bundle-phone.mjs), so there is one implementation.
 // Nothing is logged that identifies a session (no tokens, no addresses of phones).
 import { createServer } from 'node:https';
 import { createServer as createNetServer } from 'node:net';
 import { createSecureContext } from 'node:tls';
+import { readFile } from 'node:fs/promises';
 import { createReadStream, existsSync, readFileSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { WebSocketServer } from 'ws';
 import { CLOSE_CODES, PhoneSessions } from '../../vite-plugins/phone-session.ts';
+import { createCrowdRelay } from '../../vite-plugins/crowd-relay-core.ts';
 import { INFO_PATH, PING_PATH, WS_PATH, lanCandidates } from '../../vite-plugins/phone-link.ts';
 import { ensureCertificate, fingerprintOf } from './cert.mjs';
 import { tailscaleCertificate } from './tailscale.mjs';
@@ -36,10 +40,10 @@ function portFree(port) {
 }
 
 /**
- * @param {{ userData: string, webRoot: string, appOrigin: string }} cfg
+ * @param {{ userData: string, webRoot: string, appOrigin: string, version?: string }} cfg
  *   appOrigin: the origin of the desktop app's own pages (the desktop side of a session must come from there).
  */
-export function createPhoneService({ userData, webRoot, appOrigin }) {
+export function createPhoneService({ userData, webRoot, appOrigin, version = 'desktop' }) {
   const settingsFile = join(userData, 'phone-settings.json');
   /** @type {{ port?: number, consent: 'ask' | 'allow', tailscale: boolean }} */
   let settings = { consent: 'ask', tailscale: false };
@@ -63,6 +67,7 @@ export function createPhoneService({ userData, webRoot, appOrigin }) {
   let port = 0;
   let server = null;
   let wss = null;
+  let relay = null; // the built-in Crowd Cameras / Screen Wall relay (exists while the server is on)
   let sessions = new PhoneSessions();
   let sweepTimer = null;
   let idleTimer = null;
@@ -96,6 +101,7 @@ export function createPhoneService({ userData, webRoot, appOrigin }) {
       origins: list.map((c) => c.url),
       candidates: list,
       port,
+      relay: { builtIn: true, rooms: relay?.stats().rooms ?? 0 },
       protocol: 'https',
       ws: `wss://127.0.0.1:${port}`,
       tailscale: settings.tailscale,
@@ -119,6 +125,8 @@ export function createPhoneService({ userData, webRoot, appOrigin }) {
 
   function allowedFile(pathname) {
     if (pathname === '/phone' || pathname === '/phone/') return join(root, 'phone.html');
+    // the two page scripts of the built-in relay's pages (built by crowd-relay/scripts/build-phone.mjs, staged in web/crowd/)
+    if (pathname === '/crowd.js' || pathname === '/wall.js') return join(root, 'crowd', pathname.slice(1));
     if (!/^\/(assets|fonts)\/[\w.\-/]+$/.test(pathname) && !/^\/[\w.-]+\.(png|ico|svg)$/.test(pathname)) return null;
     if (pathname.includes('..')) return null;
     const file = resolve(root, '.' + pathname);
@@ -132,6 +140,8 @@ export function createPhoneService({ userData, webRoot, appOrigin }) {
       res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' });
       res.end(body);
     };
+    // the built-in relay (rooms for Crowd Cameras / Screen Wall); it answers only its own paths and sends CORS headers itself
+    if (relay && relay.handle(req, res)) return;
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(404, 'Not found');
     if (url.pathname === PING_PATH) {
       const token = url.searchParams.get('token') ?? '';
@@ -189,10 +199,13 @@ export function createPhoneService({ userData, webRoot, appOrigin }) {
     ws.on('close', () => {
       sessions.closed(token, role, peer);
       // The last Phone Camera link was closed: nobody needs the open port any more.
-      if (role === 'desktop' && everHadSession && sessions.size === 0) setTimeout(() => state === 'on' && sessions.size === 0 && void stop(), 1500).unref();
+      if (role === 'desktop' && everHadSession && sessions.size === 0) setTimeout(() => state === 'on' && sessions.size === 0 && !relayBusy() && void stop(), 1500).unref();
     });
     ws.on('error', () => ws.close());
   }
+
+  /** A Crowd Cameras / Screen Wall operator is connected: the port stays open for it (rooms end by themselves when it leaves). */
+  const relayBusy = () => (relay?.stats().operators ?? 0) > 0;
 
   // ---- lifecycle ------------------------------------------------------------------------------------------------------
 
@@ -218,6 +231,11 @@ export function createPhoneService({ userData, webRoot, appOrigin }) {
       sessions = new PhoneSessions();
       everHadSession = false;
       wss = new WebSocketServer({ noServer: true, maxPayload: 4 * 1024 * 1024 });
+      relay = createCrowdRelay({
+        builtIn: true,
+        version,
+        readPage: (page) => readFile(join(root, 'crowd', page === 'wall' ? 'wall.html' : 'crowd.html'), 'utf8'),
+      });
       server = createServer({
         key: own.key,
         cert: own.cert,
@@ -228,7 +246,8 @@ export function createPhoneService({ userData, webRoot, appOrigin }) {
       server.headersTimeout = 15_000;
       server.on('upgrade', (req, socket, head) => {
         const url = new URL(req.url ?? '/', 'http://x');
-        if (url.pathname !== WS_PATH) return socket.destroy();
+        touch();
+        if (url.pathname !== WS_PATH) return relay?.upgrade(req, socket, head) ? undefined : socket.destroy();
         wss.handleUpgrade(req, socket, head, (ws) => onSocket(ws, url, req));
       });
       server.on('tlsClientError', () => undefined);
@@ -242,7 +261,10 @@ export function createPhoneService({ userData, webRoot, appOrigin }) {
       server.on('error', () => undefined);
       touch();
       sweepTimer = setInterval(() => sessions.sweep(Date.now()), 15_000);
-      idleTimer = setInterval(() => Date.now() - lastActivity > IDLE_STOP_MS && void stop(), 30_000);
+      idleTimer = setInterval(() => {
+        if (relayBusy()) touch();
+        else if (Date.now() - lastActivity > IDLE_STOP_MS) void stop();
+      }, 30_000);
       sweepTimer.unref();
       idleTimer.unref();
       setState('on');
@@ -261,6 +283,8 @@ export function createPhoneService({ userData, webRoot, appOrigin }) {
     for (const c of wss?.clients ?? []) c.terminate();
     wss?.close();
     wss = null;
+    relay?.close();
+    relay = null;
     const s = server;
     server = null;
     if (s) {
@@ -273,6 +297,11 @@ export function createPhoneService({ userData, webRoot, appOrigin }) {
   function start() {
     if (state === 'on') return Promise.resolve(info());
     return (starting ??= doStart().finally(() => (starting = null)));
+  }
+
+  /** Stop unless a Crowd Cameras / Screen Wall operator is using the relay (what the app's own "I am done" calls use). */
+  async function stopUnlessBusy() {
+    return relayBusy() ? info() : stop();
   }
 
   async function stop() {
@@ -301,6 +330,7 @@ export function createPhoneService({ userData, webRoot, appOrigin }) {
     info,
     start,
     stop,
+    stopUnlessBusy,
     /** Chromium certificate fingerprint ("sha256/<base64>") of what this server presents; used to trust it, nothing else. */
     isOurCertificate: (fingerprint) => !!tls && tls.fingerprints.has(String(fingerprint).replace(/^sha256\//, '')),
     hosts: () => ['127.0.0.1', 'localhost', ...candidates().map((c) => c.address), ...(tls?.tailnetName ? [tls.tailnetName] : [])],

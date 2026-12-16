@@ -5,6 +5,7 @@
  *
  * Nothing here reaches the screen before the operator approves a phone: only `approved` / `live` phones are ever drawn.
  */
+import type { BuiltInRelay } from './builtin-relay';
 import { CLOSE, parseMessage, type FromOperator, type PhoneStatus, type Signal, type ToOperator } from '../../crowd-relay/shared/protocol';
 import { CROWD_DEFAULTS, NO_RELAY_MESSAGE, chooseRelay, drawnIds, eligible, gridCells, joinUrl, liveUnion, lookOf, normalizeRelay, parseRelayAddress, pictureSize, placePicture, relayHint, resolveAlias, summaryLine, type CrowdLook, type RelayChoice } from './crowd-compose';
 import { qrMatrix } from './qr';
@@ -69,6 +70,14 @@ export interface CrowdApi {
   connectRelay(input: string): Promise<{ ok: true; base: string } | { ok: false; why: string }>;
   /** Forget the remembered relay. */
   forgetRelay(): void;
+  /** Desktop app: is this computer's built-in relay (no Cloudflare) available at all? */
+  builtInAvailable(): boolean;
+  /** Does a node with this Relay address use the built-in relay (desktop app, empty address, no relay of the person's own remembered)? */
+  usesBuiltIn(relay: string): boolean;
+  /** The address phones and screens use for a room on `base` (the computer's Wi-Fi address for the built-in relay, else `base`). */
+  publicRelay(base: string): string;
+  /** `base` is the built-in relay of this app (its loopback address) and that relay is not running now: such a room is gone. */
+  builtInGone(base: string): boolean;
   /** Can phones on mobile data connect through this relay (does it have a TURN key)? 'unknown' for an old relay or before it was asked. */
   turnStatus(relay: string): 'on' | 'off' | 'unknown';
   /** TURN use in the last 30 days and the safety cap, in GB (null when the relay did not say). */
@@ -142,6 +151,25 @@ interface RoomRec {
 const wsUrl = (relay: string, room: string): string => `${relay.replace(/^http/i, 'ws')}/api/rooms/${room}/ws?role=op`;
 
 export class CrowdService implements CrowdApi {
+  /** `builtIn`: the desktop app's own relay (undefined in the web version). */
+  constructor(private builtIn?: BuiltInRelay) {}
+
+  builtInAvailable(): boolean {
+    return !!this.builtIn;
+  }
+
+  usesBuiltIn(relay: string): boolean {
+    return !!this.builtIn && !normalizeRelay(relay) && !this.remembered();
+  }
+
+  publicRelay(base: string): string {
+    return this.builtIn?.publicOf(base) ?? base;
+  }
+
+  builtInGone(base: string): boolean {
+    return !!this.builtIn?.owns(base) && !this.builtIn.running();
+  }
+
   private rooms = new Map<string, RoomRec>();
   private listeners = new Set<() => void>();
   private host: HTMLElement | null = null;
@@ -173,7 +201,9 @@ export class CrowdService implements CrowdApi {
         this.notify();
       }
     }
-    return chooseRelay({ param, origin, originHasRelay });
+    let builtIn: string | undefined;
+    if (!param.trim() && !originHasRelay && this.builtIn && !this.remembered()) builtIn = (await this.builtIn.ensure()).base; // throws plain words (declined, no network)
+    return chooseRelay({ param, origin, originHasRelay, builtIn });
   }
 
   remembered(): string {
@@ -271,7 +301,7 @@ export class CrowdService implements CrowdApi {
   }
 
   hint(relay: string): 'making' | 'setup' | 'make' {
-    return relayHint({ param: relay, remembered: this.remembered(), origin: this.origin(), standIn: this.standIn });
+    return relayHint({ param: relay, remembered: this.remembered(), origin: this.origin(), standIn: this.standIn, builtIn: !!this.builtIn });
   }
 
   async create(opts: { relay?: string; title?: string } = {}): Promise<string> {
@@ -295,7 +325,7 @@ export class CrowdService implements CrowdApi {
     const have = this.rooms.get(room);
     if (have && !have.closed) return true;
     const s = this.load(room);
-    if (!s) return false;
+    if (!s || this.builtInGone(s.relay)) return false; // a room on this computer's built-in relay does not outlive the relay
     const rec: RoomRec = { room, relay: s.relay, key: s.key, title: s.title, policy: s.policy, link: 'connecting', error: '', ws: null, attempt: 0, timer: null, phones: new Map(), iceServers: null, version: 0, lastLive: '', closed: false, drawers: new Map(), sweep: null, clients: new Map(), memory: new Map(), alias: new Map() };
     rec.sweep = setInterval(() => this.applyLive(rec), 1000);
     this.rooms.set(room, rec);
@@ -312,7 +342,7 @@ export class CrowdService implements CrowdApi {
     const v: CrowdRoomView = {
       room,
       relay: r.relay,
-      joinUrl: joinUrl(r.relay, room),
+      joinUrl: joinUrl(this.publicRelay(r.relay), room),
       title: r.title,
       link: r.link,
       error: r.error,

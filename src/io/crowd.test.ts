@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { CrowdService } from './crowd';
+import type { BuiltInRelay } from './builtin-relay';
 import { autoIndex, chooseRelay, parseRelayAddress, relayHint, drawnIds, eligible, gridCells, joinUrl, liveUnion, resolveAlias, roomsToClose, lookOf, normalizeRelay, pictureSize, placePicture, summaryLine, type CrowdLook, type CrowdPhoneInfo } from './crowd-compose';
 
 const look = (o: Partial<CrowdLook> = {}): CrowdLook => ({ show: 'grid', pick: '', every: 5, fit: 'fill', max: 9, ...o });
@@ -195,5 +196,43 @@ describe('TURN status of a relay', () => {
     mockHealth({ ok: true, turn: true });
     await c.checkTurn(base, true);
     expect(c.turnStatus(base)).toBe('on');
+  });
+});
+
+describe('the desktop app built-in relay', () => {
+  const o = { remembered: '', origin: '', standIn: null as boolean | null };
+  const fake = (running = true): BuiltInRelay => ({
+    ensure: async () => ({ base: 'https://127.0.0.1:47831', publicBase: 'https://192.168.1.20:47831' }),
+    owns: (b) => b === 'https://127.0.0.1:47831',
+    publicOf: (b) => (b === 'https://127.0.0.1:47831' ? 'https://192.168.1.20:47831' : b),
+    running: () => running,
+  });
+  it('chooseRelay: the node address and this page still win, then the built-in relay', () => {
+    const b = { param: '', origin: '', originHasRelay: false, builtIn: 'https://127.0.0.1:47831' };
+    expect(chooseRelay(b)).toEqual({ base: 'https://127.0.0.1:47831', from: 'builtin' });
+    expect(chooseRelay({ ...b, param: 'a.workers.dev' })).toEqual({ base: 'https://a.workers.dev', from: 'node' });
+    expect(chooseRelay({ ...b, origin: 'http://localhost:5173', originHasRelay: true })).toEqual({ base: 'http://localhost:5173', from: 'page' });
+  });
+  it('relayHint: no setup in the desktop app unless the person has their own relay', () => {
+    expect(relayHint({ ...o, param: '', standIn: false, builtIn: true })).toBe('making');
+    expect(relayHint({ ...o, param: '', standIn: false, builtIn: false })).toBe('setup');
+    expect(relayHint({ ...o, param: '', standIn: false, builtIn: true, remembered: 'https://a.workers.dev' })).toBe('make'); // the remembered Cloudflare relay wins
+    expect(relayHint({ ...o, param: 'https://stranger.example', builtIn: true })).toBe('make');
+  });
+  it('a node with no address uses it; a remembered relay or a typed address does not', async () => {
+    const c = new CrowdService(fake());
+    expect(c.usesBuiltIn('')).toBe(true);
+    expect(c.usesBuiltIn('a.workers.dev')).toBe(false);
+    expect((await c.pickRelay(''))?.base).toBe('https://127.0.0.1:47831');
+    expect((await c.pickRelay('a.workers.dev'))?.from).toBe('node');
+    expect(new CrowdService().usesBuiltIn('')).toBe(false); // the web version
+  });
+  it('the join link uses the Wi-Fi address, rooms of a stopped relay are gone', () => {
+    const c = new CrowdService(fake());
+    expect(c.publicRelay('https://127.0.0.1:47831')).toBe('https://192.168.1.20:47831');
+    expect(c.publicRelay('https://a.workers.dev')).toBe('https://a.workers.dev');
+    expect(c.builtInGone('https://127.0.0.1:47831')).toBe(false);
+    expect(new CrowdService(fake(false)).builtInGone('https://127.0.0.1:47831')).toBe(true);
+    expect(new CrowdService(fake(false)).builtInGone('https://a.workers.dev')).toBe(false);
   });
 });

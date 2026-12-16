@@ -14,6 +14,7 @@ import { DOT_TEXT, WALL_RELAY_OLD, dotOf, liveSummary, notInPhoto, type ScreenSt
 import type { WallRoomView } from '../../io/wall';
 import { applyWallPhoto, makeWallRoom, setWallMode, setWallNote, useWallError, useWallMode, useWallNote } from '../store/wallRooms';
 import { DEPLOY_URL } from './CrowdPanel';
+import { BuiltInRelayNote, UseThisComputer } from './BuiltInRelayNote';
 import './screen-wall-panel.css';
 
 export const WALL_NODE = 'screen-wall';
@@ -171,6 +172,13 @@ export function ScreenWallPanel({ node }: { node: NodeInstance }) {
     (fn) => io.crowd.subscribe(fn),
     () => io.crowd.hint(relay),
   );
+  const builtIn = io.crowd.usesBuiltIn(relay); // desktop app, no relay of the person's own: this computer is the relay
+  const useThisComputer = async () => {
+    io.crowd.forgetRelay();
+    if (room) io.wall.close(room);
+    ed.setParams(node.id, { relay: '', session: '' });
+    await makeWallRoom(app, node.id);
+  };
   const [busy, setBusy] = useState(false);
   const [making, setMaking] = useState(false);
   const [over, setOver] = useState(false);
@@ -280,6 +288,8 @@ export function ScreenWallPanel({ node }: { node: NodeInstance }) {
       )}
       {v && v.link !== 'open' && v.link !== 'ended' && <p className="rs-insp__hint" role="status">Reconnecting to the relay…</p>}
       {v?.link === 'ended' && v.error && <p className="rs-insp__hint" role="status">{v.error}</p>}
+      {builtIn && <BuiltInRelayNote setup={<WallRelaySetup node={node} onDone={() => undefined} />} />}
+      {!builtIn && io.crowd.builtInAvailable() && <UseThisComputer onUse={useThisComputer} />}
 
       <div className="rs-caps">Where the screens are</div>
       <div
