@@ -1,7 +1,7 @@
 import { canGrade } from '../../engine/lib/grade-setup';
 import { gradeThisAndShow } from './gradeThis';
 import { useState, type ComponentType } from 'react';
-import type { AnyNodeDef, NodeInstance } from '../../engine/types';
+import type { AnyNodeDef, ImageValue, NodeInstance } from '../../engine/types';
 import type { Editor } from '../store/editor';
 import type { AppCtx } from '../store/context';
 import { frameGraph } from '../graph/gestures';
@@ -70,16 +70,38 @@ const has = (ed: Editor, type: string) => !!ed.registry.get(type);
 
 function KeyMeshPanel({ id, ed, app }: ActionCtx) {
   const keyed = !!findMeshKeying(ed.level, id);
+  const is3d = ed.level.nodes.find((n) => n.id === id)?.type === 'mesh-warp-3d';
   return (
     <div className="rs-insp__sec" data-mesh-key-setup>
       <div className="rs-caps">Animate</div>
       <button className="rs-btn" onClick={() => {
         const size = app.io.player.getState().imageSize;
         const g = ed.level;
+        if (is3d) {
+          // the cage shown now is what the node drew at the play head (its hidden Handles output)
+          const st = app.io.player.getState();
+          void app.io.evaluate(ed.state.graph, ed.fullId(id), { port: 'handles', seconds: st.seconds, item: ed.state.item, proxy: 1 })
+            .then((v) => {
+              const c = (v as ImageValue | null)?.warp3d?.cage;
+              if (c && ed.keyCage(id, c) && !keyed) frameGraph(app);
+            })
+            .catch(() => ed.toast('Wire a picture or a 3D model into Mesh Warp 3D first, then key the cage.', 'info'));
+          return;
+        }
         const made = ed.keyMesh(id, meshNow(g, id, ed.keyClock()), size ? size.height / Math.max(1, size.width) : 9 / 16);
         if (made && !keyed) frameGraph(app);
-      }}>Keyframe Mesh</button>
-      <p className="rs-insp__hint">{keyed ? 'Adds a key with the shape shown now at the play-head time. Move the play-head, drag the points, and the new shape is saved as a key.' : 'Adds a Mesh Keyframes node wired into Mesh, with the shape shown now as the first key. Then move the play-head and drag the points to warp it in time.'}</p>
+      }}>{is3d ? 'Keyframe Cage' : 'Keyframe Mesh'}</button>
+      <p className="rs-insp__hint">{keyed ? 'Adds a key with the shape shown now at the play-head time. Move the play-head, drag the points, and the new shape is saved as a key.' : 'Adds a Mesh Keyframes node wired into ' + (is3d ? 'Cage' : 'Mesh') + ', with the shape shown now as the first key. Then move the play-head and drag the points to warp it in time.'}</p>
+    </div>
+  );
+}
+
+function ContinueIn3d({ id, ed, app }: ActionCtx) {
+  return (
+    <div className="rs-insp__sec" data-continue-3d>
+      <div className="rs-caps">3D</div>
+      <button className="rs-btn" onClick={() => { if (ed.continueMeshWarpIn3d(id)) frameGraph(app); }}>Continue in 3D</button>
+      <p className="rs-insp__hint">Swaps in a Mesh Warp 3D with the same points, so you can pull them in depth and orbit.</p>
     </div>
   );
 }
@@ -611,7 +633,8 @@ export const INSPECTOR_ACTIONS: InspectorAction[] = [
   { id: 'normal-map-setup', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canMakeNormalMap(node, ed.registry), Panel: MakeNormalMap },
   { id: 'attach-depth-layer', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canAttachAsDepth(node, ed.registry), Panel: AttachDepthLayer },
   { id: 'use-webpage', page: 'add', section: 'Use it for', applies: ({ ed, node }) => node.type === 'url-in' && has(ed, 'webpage-in') && looksLikeWebPage(String(node.params.url ?? '')), Panel: UseWebPage },
-  { id: 'key-mesh', page: 'add', section: 'Movement', applies: ({ node, ed }) => node.type === 'mesh-warp' && !!ed.registry.get('keyframes-mesh') && !meshWiredFromElsewhere(ed.level, node.id), Panel: KeyMeshPanel },
+  { id: 'key-mesh', page: 'add', section: 'Movement', applies: ({ node, ed }) => (node.type === 'mesh-warp' || node.type === 'mesh-warp-3d') && !!ed.registry.get('keyframes-mesh') && !meshWiredFromElsewhere(ed.level, node.id), Panel: KeyMeshPanel },
+  { id: 'continue-3d', page: 'add', section: 'Turn into', applies: ({ node, ed }) => node.type === 'mesh-warp' && !!ed.registry.get('mesh-warp-3d'), Panel: ContinueIn3d },
   { id: 'object-physics', page: 'physics', section: 'Physics', applies: ({ ed, node }) => canShowObjectPhysics(node, ed.registry), Panel: ({ node }) => <ObjectPhysics node={node} /> },
   { id: 'object-liquid', page: 'physics', section: 'Put in liquid', applies: ({ ed, node }) => canShowObjectLiquid(node, ed.registry), Panel: ({ node }) => <ObjectLiquid node={node} /> },
 ];

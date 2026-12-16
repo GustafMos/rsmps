@@ -151,8 +151,8 @@
 }
 /* desktop: Orbit view sits under the Move / Turn / Size row instead of beside it (they collide in a narrower picture) */
 @container (min-width: 641px) {
-  .rs-viewer:has(.rs-giz > .rs-giz__bar) .rs-orbit { top: 44px; max-width: calc(100% - 2 * var(--s-2)); }
-  .rs-viewer:has(.rs-giz > .rs-giz__bar) .rs-viewer__recbar ~ .rs-orbit { top: 88px; }
+  .rs-viewer:has(.rs-giz > .rs-giz__bar) .rs-orbit, .rs-viewer:has(.rs-warp3d .rs-giz__bar) .rs-orbit { top: 44px; max-width: calc(100% - 2 * var(--s-2)); }
+  .rs-viewer:has(.rs-giz > .rs-giz__bar) .rs-viewer__recbar ~ .rs-orbit, .rs-viewer:has(.rs-warp3d .rs-giz__bar) .rs-viewer__recbar ~ .rs-orbit { top: 88px; }
 }
 
 /* Phone: the tool rows (Move / Turn / Size, Orbit view, "?") dock in a bar UNDER the picture, 44 px buttons, scrolling sideways when
@@ -278,6 +278,10 @@
 .rs-orbit[data-on] { border-color: var(--accent, #58c4dd); }
 .rs-orbit__short { display: none; }
 .rs-orbit__who { flex: 1 1 100%; order: -1; padding: 0 var(--s-2); font-size: var(--fs-xs); color: var(--text-dim, var(--text)); overflow-wrap: anywhere; text-align: right; }
+/* Mesh Warp 3D's row is wide: Orbit view below it, not wider than it needs */
+@container (min-width: 641px) {
+  .rs-viewer:has(.rs-warp3d .rs-giz__bar) .rs-orbit { max-width: min(480px, calc(100% - 2 * var(--s-2))); }
+}
 /* beside the move / turn / size bar at the top left: leave it room */
 @container (min-width: 641px) {
   .rs-orbit { max-width: calc(100% - 340px); }
@@ -353,6 +357,9 @@
 .rs-warp .rs-giz__svg { z-index: 6; }
 .rs-warp > .rs-b2d__chips { left: 50%; transform: translateX(-50%); width: max-content; }
 .rs-warp > .rs-b2d__chips > .rs-giz__bar { position: static; }
+/* a narrow picture: the row wraps onto a second line instead of running over itself (Key, previous / next / delete, Depth, Proportional Edit, Reset) */
+.rs-warp > .rs-b2d__chips > .rs-giz__bar { flex-wrap: wrap; white-space: normal; height: auto; min-height: 30px; justify-content: center; row-gap: 2px; padding: 2px; }
+.rs-warp > .rs-b2d__chips > .rs-giz__bar .rs-btn, .rs-warp > .rs-b2d__chips > .rs-giz__bar .rs-giz__note { white-space: nowrap; }
 .rs-pmap__hit { fill: transparent; stroke: none; pointer-events: all; cursor: pointer; touch-action: none; }
 .rs-pmap__surface[data-selected='1'] .rs-pmap__hit { cursor: move; }
 
