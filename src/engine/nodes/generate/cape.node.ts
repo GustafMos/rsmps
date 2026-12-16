@@ -11,8 +11,8 @@ import { clothGridMesh } from '../../lib/cloth/mesh';
 import { capeColliders, capeLayout, capePins, capeStart, capeWind, type CapeSpec } from '../../lib/cloth/cape';
 import { bodyOf } from '../../lib/cloth/bodies';
 import type { ClothFrame, ClothWind } from '../../lib/cloth/types';
-import type { ModelBody, ModelPart } from '../../types';
-import { chooseSolver, ensureWithNotes, NEURAL_WARMUP, SOLVER_GUIDE, SOLVER_KEYWORDS, SOLVER_LIVE_WARNING, SOLVER_PARAM, stepperOf, wantsNeural } from '../../lib/cloth/neural/node-solver';
+import type { ModelBody, ModelPart, ModelValue } from '../../types';
+import { neuralClothFrame, neuralClothSignature, neuralEstimate, NEURAL_PROCESS, runNeuralJob, SOLVER_GUIDE, SOLVER_KEYWORDS, SOLVER_LIVE_WARNING, SOLVER_PARAM, wantsNeural } from '../../lib/cloth/neural/node-solver';
 
 /**
  * Cape: "put a cape on this character". Wire a 3D Character's 3D Model in and the cape hangs from the upper back, follows the body every
@@ -30,6 +30,13 @@ const VIEWS: Record<string, { viewAzimuth: number; viewElevation: number }> = {
   front: { viewAzimuth: 0, viewElevation: 0 },
   side: { viewAzimuth: 90, viewElevation: 0 },
 };
+
+/** The key the Neural cape's stored frames carry (the character itself is covered by the process signature). */
+/** XPBD frames of run-up before frame 0 (the Fast cloth's own, and the Neural cloth's: it takes over from there). */
+const CAPE_WARMUP = 50;
+const neuralKey = (p: { wind: number; windDir: number; gusts: number }, warmup: number): string => JSON.stringify(['cape', p.wind, p.windDir, p.gusts, warmup]);
+/** Rough point counts of the cape's grid by quality, for the estimate before a character is wired. */
+const CAPE_POINTS: Record<string, number> = { phone: 260, normal: 800, high: 1800 };
 
 const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 const NEEDS_CHARACTER = 'Wire a 3D Character\'s 3D Model in. The cape needs a character to hang on: a 3D Object has no body.';
@@ -128,9 +135,41 @@ export default defineNode({
     y: { type: 'number', default: 0.5, min: -0.5, max: 1.5, step: 0.005, unit: 'norm', label: 'Frame Y', group: 'Built-in camera', hint: 'Position in the frame (built-in camera only).' },
     scale: { type: 'number', default: 0.85, min: 0.02, max: 3, step: 0.005, unit: 'norm', label: 'Frame size', group: 'Built-in camera', hint: 'Fraction of the frame\'s shorter side. Ignored when a Camera is wired in.' },
   },
+  process: {
+    ...NEURAL_PROCESS,
+    signature: (p, inputs) => JSON.stringify(['cape-neural', p.wind, p.windDir, p.gusts, p.fabric, p.width, p.length, p.quality, inputs.character ?? '', inputs.color ?? '']),
+    estimate: (p, project) => neuralEstimate(CAPE_POINTS[p.quality as string] ?? CAPE_POINTS.normal, Math.max(1, Math.round(project.duration * project.fps)), qualityOf(p.quality)),
+    run: (job) =>
+      runNeuralJob(job, job.params.solver, async () => {
+        const p = job.params;
+        const fps = Math.max(1, job.fps);
+        const spec: CapeSpec = { width: p.width, length: p.length, fabric: fabricOf(p.fabric), quality: qualityOf(p.quality), fps };
+        // the character at frame j, pulled when asked for (a still character costs a cheap pull each time)
+        let last: ModelBody | null = null;
+        const bodyAt = async (j: number): Promise<ModelBody> => {
+          const pulled = await job.pull('character', { frame: j, quality: 'final' });
+          try {
+            const b = bodyOf(pulled.value as ModelValue | null) ?? last;
+            if (!b) throw new Error(NEEDS_CHARACTER);
+            return (last = b);
+          } finally {
+            pulled.release();
+          }
+        };
+        const body0 = await bodyAt(0);
+        const layout = capeLayout(body0, spec);
+        let wind: ClothWind | null = null;
+        const inputsAt = async (j: number): Promise<ClothFrame> => {
+          const b = j === 0 ? body0 : await bodyAt(j);
+          if (j === 0) wind = capeWind(b, p.wind, p.windDir, p.gusts);
+          return { pins: capePins(b, layout), wind, colliders: capeColliders(b) };
+        };
+        return { fast: layout.settings, quality: spec.quality, key: neuralKey(p, CAPE_WARMUP), start: () => capeStart(body0, layout), warmup: CAPE_WARMUP, inputsAt };
+      }),
+  },
   heavy: {
     best: () => ({ quality: 'high' }),
-    liveWarning: (p) => (wantsNeural(p.solver) ? SOLVER_LIVE_WARNING : p.quality === 'high' ? 'High quality cloth is slow to calculate and may stutter live. Pick Phone or Normal.' : null),
+    liveWarning: (p, info) => (wantsNeural(p.solver) ? (info?.cached ? null : SOLVER_LIVE_WARNING) : p.quality === 'high' ? 'High quality cloth is slow to calculate and may stutter live. Pick Phone or Normal.' : null),
   },
   summary: (p, wired) =>
     wired?.has('character') ? `Cape on the character · ${WIND_WORDS(p.wind)} · ${wired?.has('color') ? 'your picture' : 'plain colour'}${wantsNeural(p.solver) ? ' · Neural' : ''}` : 'Wire a 3D Character in',
@@ -158,25 +197,24 @@ export default defineNode({
     // the layout comes from frame 0's body, so the pose of later frames cannot restart the run
     const body0 = await bodyAt(0, body);
     const layout = capeLayout(body0, spec);
-    let first: ModelBody | null = null;
-    // Neural cloth: a shorter settling run-up (every frame of it costs far more); the cape still starts hanging
-    const choice = await chooseSolver(ctx, p.solver, layout.settings, spec.quality);
-    const warmup = choice.state === 'detailed' ? NEURAL_WARMUP : 50;
-    const sig = clothSignature(choice.settings, JSON.stringify([p.wind, p.windDir, p.gusts, warmup]), ctx.inputSignature('character'));
-    const run = getClothRun(sig, { settings: choice.settings, start: () => capeStart(first ?? body0, layout), warmup, ...stepperOf(choice) });
-
-    let last = body0;
-    const inputsAt = async (j: number): Promise<ClothFrame> => {
-      const b = j === 0 ? body0 : await bodyAt(j, last);
-      last = b;
-      if (j === 0) {
-        first = b;
-        run.memo.wind = capeWind(b, p.wind, p.windDir, p.gusts);
-      }
-      return { pins: capePins(b, layout), wind: run.memo.wind as ClothWind, colliders: capeColliders(b) };
-    };
-    const at = await ensureWithNotes(ctx, run, choice, p.solver, frame, inputsAt);
-    const positions = run.positions(at);
+    // Neural cloth plays what its Cache simulation stored; it is never worked out here. Until then (and when out of date) the XPBD cloth shows.
+    let positions = await neuralClothFrame(ctx, p.solver, neuralClothSignature(layout.settings, spec.quality, neuralKey(p, CAPE_WARMUP)), layout.settings.nx * layout.settings.ny, spec.quality, frame, total);
+    if (!positions) {
+      let first: ModelBody | null = null;
+      const sig = clothSignature(layout.settings, JSON.stringify([p.wind, p.windDir, p.gusts, 50]), ctx.inputSignature('character'));
+      const run = getClothRun(sig, { settings: layout.settings, start: () => capeStart(first ?? body0, layout), warmup: CAPE_WARMUP });
+      let last = body0;
+      const inputsAt = async (j: number): Promise<ClothFrame> => {
+        const b = j === 0 ? body0 : await bodyAt(j, last);
+        last = b;
+        if (j === 0) {
+          first = b;
+          run.memo.wind = capeWind(b, p.wind, p.windDir, p.gusts);
+        }
+        return { pins: capePins(b, layout), wind: run.memo.wind as ClothWind, colliders: capeColliders(b) };
+      };
+      positions = run.positions(await run.ensure(frame, inputsAt));
+    }
     if (!positions) throw new Error('The cape could not be simulated.');
 
     const pic = ctx.colorMaps?.color ?? null;

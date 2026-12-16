@@ -14,7 +14,7 @@ Most nodes in RSMPS pass pictures along. A mask also fits where a picture is wan
 
 A wire joins an output to an input of the same type. Sockets are colored by type, and the app refuses a wire that does not fit.
 
-## Nodes that make picture (312)
+## Nodes that make picture (313)
 
 - [MIDI to Points](../nodes/notes-to-points.md)
 - [Oscilloscope](../nodes/oscilloscope.md)
@@ -315,6 +315,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Infinite Zoom](../nodes/infinite-zoom.md)
 - [Kaleidoscope Regions](../nodes/kaleido-regions.md)
 - [Kaleidoscope](../nodes/kaleidoscope.md)
+- [Mesh Warp 3D](../nodes/mesh-warp-3d.md)
 - [Mesh Warp](../nodes/mesh-warp.md)
 - [Pad Canvas](../nodes/pad.md)
 - [Projection Map](../nodes/projection-map.md)
@@ -329,7 +330,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Camera Tracker](../nodes/track-camera.md)
 - [Transform](../nodes/transform.md)
 
-## Nodes that take picture (281)
+## Nodes that take picture (282)
 
 - [Oscilloscope](../nodes/oscilloscope.md)
 - [Outlines to Audio](../nodes/outlines-to-sound.md)
@@ -599,6 +600,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Infinite Zoom](../nodes/infinite-zoom.md)
 - [Kaleidoscope Regions](../nodes/kaleido-regions.md)
 - [Kaleidoscope](../nodes/kaleidoscope.md)
+- [Mesh Warp 3D](../nodes/mesh-warp-3d.md)
 - [Mesh Warp](../nodes/mesh-warp.md)
 - [Pad Canvas](../nodes/pad.md)
 - [Projection Map](../nodes/projection-map.md)

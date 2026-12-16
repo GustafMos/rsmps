@@ -4,6 +4,8 @@ import { NEDO_MODEL } from '../../engine/lib/cloth/neural/weights-bridge';
 import { modelEntry } from '../../io/model-catalogue';
 import { modelStore } from '../../io/models';
 import type { NodeInstance } from '../../engine/types';
+import { clothStatsLine, type ClothCacheMeta } from '../../engine/lib/cloth/neural/cloth-cache';
+import { ProcessPanel } from './ProcessPanel';
 
 /** The cloth nodes that have a Solver setting. */
 export const CLOTH_SOLVER_NODES: readonly string[] = ['flag', 'cloth', 'cape'];
@@ -12,9 +14,10 @@ export const CLOTH_SOLVER_NODES: readonly string[] = ['flag', 'cloth', 'cape'];
 export const showsClothSolverDownload = (node: Pick<NodeInstance, 'type' | 'params'>): boolean => neuralClothEnabled() && CLOTH_SOLVER_NODES.includes(node.type) && node.params.solver === 'neural';
 
 /**
- * Inspector section of Flag, Cape and Cloth under the Solver setting: when Neural is chosen and its model is not on this device, ONE button
- * downloads it (0.5 MB, once). Until then the node shows XPBD cloth and says so. Nothing is downloaded before the button is pressed; after
- * the download the node starts over with Neural by itself (it asks again after a short rest). Once the model is here the section is gone.
+ * Inspector section of Flag, Cape and Cloth under the Solver setting, once Neural is chosen. Step 1, only while the model is not on this
+ * device: ONE button downloads it (0.5 MB, once); nothing is downloaded before it is pressed. Step 2: ONE button, Cache simulation, works the
+ * cloth out in the background (a card counts the frames with the time left); the node shows XPBD cloth meanwhile and plays the stored Neural
+ * cloth when it is done. After a run the card has a line to copy: graphics card, ms a frame, ms a network run, longest slice.
  */
 export function ClothSolverPanel({ node }: { node: NodeInstance }) {
   const store = modelStore();
@@ -24,7 +27,20 @@ export function ClothSolverPanel({ node }: { node: NodeInstance }) {
   }, [store]);
   if (!showsClothSolverDownload(node)) return null;
   const s = store.status(NEDO_MODEL.id);
-  if (s.state === 'ready') return null;
+  if (s.state === 'ready') {
+    return (
+      <ProcessPanel
+        node={node}
+        runLabel="Cache simulation"
+        rerunLabel="Cache simulation again"
+        hint="Works the Neural cloth out for every frame, in the background. You can keep working, and the XPBD cloth keeps moving until it is done. Then the node plays the stored cloth. Change a setting and it says it is out of date: press again."
+        facts={(status) => {
+          const m = status.result?.meta as Partial<ClothCacheMeta> | undefined;
+          return m?.msPerFrame ? clothStatsLine(m) : null;
+        }}
+      />
+    );
+  }
   const m = modelEntry(NEDO_MODEL.id)!;
   const busy = s.state === 'downloading';
   return (

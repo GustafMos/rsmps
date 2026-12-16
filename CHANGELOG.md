@@ -4,6 +4,25 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+## [0.90.0-beta.34] - 2026-12-16
+
+Mesh Warp in 3D, Proportional Edit and mesh keyframes.
+
+### Added
+- **Mesh Warp 3D**: a picture becomes a sheet in 3D with a grid of points. Drag points in the view, pull them towards or away from you with Depth, and turn on Orbit view to look around: the sheet can fold over itself with real depth. Wire a 3D model (or points) in instead and the grid becomes a cage that bends the model. Proportional Edit and Key work as in Mesh Warp; its 3D Model output goes into a 3D Scene.
+- **Continue in 3D** on Mesh Warp (Do more): swaps in a Mesh Warp 3D with the same points and keyframes.
+- Template "Mesh Warp 3D: fold a picture".
+- **Proportional Edit** in Mesh Warp: dragging a point softly pulls the points near it. Falloff Radius and Falloff shape (Smooth, Sphere, Root, Sharp, Linear, Constant, Random); the O key toggles it, and the mouse wheel or a two-finger pinch during a drag changes the radius.
+- **Mesh Keyframes**: press Key on a Mesh Warp to keyframe its points. A Mesh Keyframes node is wired into the Mesh Warp; move the play-head, drag a point, and a new key is set. Any points node can also drive the mesh through the new Mesh input.
+
+### Changed
+- **Edge Blend** zones go up to 100%, and the four blend edges can be dragged on the picture.
+- **Mesh Warp** points stop before the picture would fold over itself (old projects that already fold look as before).
+- Mesh Keyframes also holds 3D cages. The raw Mesh / Cage rows are no longer shown in the Inspector (Reset in the viewer clears them).
+
+### Known limits
+- Mesh Warp 3D is not tested on a real phone. Bending a heavy model every frame costs about 30 ms per 100,000 points.
+
 ## [0.90.0-beta.33] - 2026-12-16
 
 Test results from phones reach GitHub, and an Idea button.

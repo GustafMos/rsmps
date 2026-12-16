@@ -12,13 +12,14 @@ A list of points in 3D, each carrying named values (color, size and any value yo
 
 A wire joins an output to an input of the same type. Sockets are colored by type, and the app refuses a wire that does not fit.
 
-## Nodes that make points (32)
+## Nodes that make points (33)
 
 - [MIDI to Points](../nodes/notes-to-points.md)
 - [Audio to Points](../nodes/sound-to-points.md)
 - [Explosion 3D](../nodes/explosion-3d.md)
 - [Fog](../nodes/fog-3d.md)
 - [Smoke & Fire 3D](../nodes/smoke-fire-3d.md)
+- [Mesh Keyframes](../nodes/keyframes-mesh.md)
 - [Attractor](../nodes/attract-points.md)
 - [Blend Points](../nodes/blend-points.md)
 - [Metaballs](../nodes/blobs-from-points.md)
@@ -47,7 +48,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Rearrange Pixels](../nodes/rearrange-pixels.md)
 - [Camera Tracker](../nodes/track-camera.md)
 
-## Nodes that take points (30)
+## Nodes that take points (32)
 
 - [Points to Audio](../nodes/points-to-sound.md)
 - [Smoke & Fire 3D](../nodes/smoke-fire-3d.md)
@@ -79,3 +80,5 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Snap to Surface](../nodes/stick-to-surface.md)
 - [Surface from Points](../nodes/surface-from-points.md)
 - [Tear Apart](../nodes/tear-apart.md)
+- [Mesh Warp 3D](../nodes/mesh-warp-3d.md)
+- [Mesh Warp](../nodes/mesh-warp.md)

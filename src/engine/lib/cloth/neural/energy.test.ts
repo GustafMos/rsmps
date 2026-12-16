@@ -3,7 +3,7 @@ import { clothSettings } from '../presets';
 import type { ClothCollider } from '../types';
 import { Cloth } from '../solver';
 import { TERM_NAMES, colliderPlanes, contactPotential, evaluateEnergy, frictionWork, stretching, type TermName } from './energy';
-import { buildNeuralModel, neuralMaterialFor, neuralSubsteps } from './model';
+import { buildNeuralModel, NEURAL_MEMBRANE_SCALE, neuralMaterialFor, neuralSubsteps } from './model';
 
 /** Small deterministic generator (no Math.random). */
 function rng(seed: number) {
@@ -88,12 +88,18 @@ describe('NeDO rest model', () => {
     expect(neuralSubsteps(100).substeps).toBe(5);
     expect(neuralSubsteps(30).dt).toBeCloseTo(1 / 300, 12);
     const silk = neuralMaterialFor(0.1), heavy = neuralMaterialFor(5);
-    expect(silk.triKe).toBe(5);
+    expect(silk.triKe).toBe(5 * NEURAL_MEMBRANE_SCALE); // B1: membrane x10 for every fabric
+    expect(silk.strainK).toBeGreaterThan(0);
+    // B2: network runs a frame = iterations x small steps; Phone 3 x 3, Normal 5 x 5 at 30 fps
+    expect(neuralSubsteps(30, 'phone').substeps).toBe(3);
+    expect(neuralSubsteps(30, 'normal').substeps).toBe(5);
+    expect(neuralSubsteps(30, 'high').substeps).toBe(10);
+    expect(neuralSubsteps(60, 'phone').substeps).toBe(2);
     expect(heavy.density).toBe(0.9);
     expect(heavy.edgeKe).toBe(5e-3);
     const mid = neuralMaterialFor(0.29);
-    expect(mid.triKe).toBeGreaterThan(10);
-    expect(mid.triKe).toBeLessThan(20);
+    expect(mid.triKe).toBeGreaterThan(10 * NEURAL_MEMBRANE_SCALE);
+    expect(mid.triKe).toBeLessThan(20 * NEURAL_MEMBRANE_SCALE);
     expect(neuralMaterialFor(0.2, 9).friction).toBe(1.5);
   });
 });
@@ -137,10 +143,35 @@ describe('energies (T2)', () => {
   });
 
   it('stretch is continuous across the linear extension below det 1e-20', () => {
-    const mk = (s: number) => stretching([1, 0, 0], [0, s, 0], 1, 0, 0, 1, 0.5, 10, 30, model.slope);
+    const slope = (30 * (1e-10 - 1) - 10) / 2e-10; // the slope that goes with mu 10 and bulk 30 (the model's is for its own, stiffer, material)
+    const mk = (s: number) => stretching([1, 0, 0], [0, s, 0], 1, 0, 0, 1, 0.5, 10, 30, slope);
     const a = mk(1.00001e-10), b = mk(0.99999e-10); // det = s^2 around 1e-20
     expect(Math.abs(a.value - b.value)).toBeLessThan(1e-6);
     for (let k = 0; k < 3; k++) expect(Math.abs(a.g1[k] - b.g1[k]) + Math.abs(a.g2[k] - b.g2[k])).toBeLessThan(1e-3);
+  });
+
+  it('strain limit: energy and gradient match finite differences, zero below 3 % and never pushes a relaxed cloth', () => {
+    const rnd = (() => { let a = 7; return () => ((a = (a * 1664525 + 1013904223) >>> 0) / 2 ** 32) - 0.5; })();
+    const limitK = 900;
+    for (const stretch of [0.9, 1.0, 1.02, 1.1, 1.4]) {
+      for (let trial = 0; trial < 5; trial++) {
+        const a: [number, number, number] = [stretch + 0.05 * rnd(), 0.05 * rnd(), 0.05 * rnd()];
+        const b: [number, number, number] = [0.05 * rnd(), stretch + 0.05 * rnd(), 0.05 * rnd()];
+        const E = (a_: number[], b_: number[]) => stretching(a_ as never, b_ as never, 1, 0, 0, 1, 0.5, 10, 30, model.slope, limitK).value;
+        const r = stretching(a, b, 1, 0, 0, 1, 0.5, 10, 30, model.slope, limitK);
+        const h = 1e-6;
+        for (let c = 0; c < 3; c++) {
+          const ap = [...a], am = [...a], bp = [...b], bm = [...b];
+          ap[c] += h; am[c] -= h; bp[c] += h; bm[c] -= h;
+          expect(r.g1[c]).toBeCloseTo((E(ap, b) - E(am, b)) / (2 * h), 4);
+          expect(r.g2[c]).toBeCloseTo((E(a, bp) - E(a, bm)) / (2 * h), 4);
+        }
+      }
+    }
+    // below the onset the term adds exactly nothing; above it it adds energy
+    const base = (k: number, s: number) => stretching([s, 0, 0], [0, s, 0], 1, 0, 0, 1, 0.5, 10, 30, model.slope, k).value;
+    expect(base(900, 1.02)).toBe(base(0, 1.02));
+    expect(base(900, 1.3)).toBeGreaterThan(base(0, 1.3));
   });
 
   it('bend gradient matches finite differences, including a folded hinge', () => {

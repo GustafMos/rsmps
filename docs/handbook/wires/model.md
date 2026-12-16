@@ -12,7 +12,7 @@ A real 3D model made of meshes.
 
 A wire joins an output to an input of the same type. Sockets are colored by type, and the app refuses a wire that does not fit.
 
-## Nodes that make 3d model (33)
+## Nodes that make 3d model (34)
 
 - [Copies Along Path](../nodes/copies-path.md)
 - [Tube Along Path](../nodes/tube-path.md)
@@ -47,8 +47,9 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Connect Points](../nodes/join-nearby-points.md)
 - [Point Trails](../nodes/point-trails.md)
 - [Surface from Points](../nodes/surface-from-points.md)
+- [Mesh Warp 3D](../nodes/mesh-warp-3d.md)
 
-## Nodes that take 3d model (22)
+## Nodes that take 3d model (23)
 
 - [Copies Along Path](../nodes/copies-path.md)
 - [Liquid 3D](../nodes/liquid-3d.md)
@@ -72,3 +73,4 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [To Points](../nodes/to-points.md)
 - [Terrain 3D](../nodes/terrain-3d.md)
 - [Terrain Stamp](../nodes/terrain-stamp.md)
+- [Mesh Warp 3D](../nodes/mesh-warp-3d.md)

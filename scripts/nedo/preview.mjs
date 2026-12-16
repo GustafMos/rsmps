@@ -4,7 +4,7 @@
 // grid, settings, pins, wind and colliders, then draws both side by side (left = Fast, right = Detailed) and writes
 //   <out>/<scene>.mp4            the clip
 //   <out>/<scene>-sheet.png      contact sheet: 6 frames, top row Fast, bottom row Detailed
-//   <out>/<scene>-timing.json    CPU ms per frame of each solver
+//   <out>/<scene>-timing.json    CPU ms per frame of each solver, network runs per frame, stretch and sag of each (interior edges, mean sag), stability
 //
 // Scenes: hang (a sheet hanging from a rod that sways), flag (the Flag node's layout at Wind 4), drape (the Cloth node's sheet over its ball).
 // Drawing: a small software rasteriser in this file (z-buffer, two sided Lambert, picture checker so folds and stretch show). It uses the
@@ -26,7 +26,7 @@ const opt = (name, def) => {
   const i = args.indexOf(`--${name}`);
   return i >= 0 && args[i + 1] ? args[i + 1] : def;
 };
-const outDir = resolve(opt('out', '/mnt/project-files/nedo-cloth/gate'));
+const outDir = resolve(opt('out', '/mnt/project-files/nedo-cloth/gate2'));
 const quality = opt('quality', 'phone');
 const fabric = opt('fabric', 'cotton');
 const weightsFile = resolve(opt('weights', join(root, 'test-assets/nedo/2026-12-05.pt')));
@@ -51,9 +51,11 @@ const { clothSettings } = await import('../../src/engine/lib/cloth/presets.ts');
 const { flagLayout, flagFrame } = await import('../../src/engine/lib/cloth/flag.ts');
 const { drapeSettings, drapeStart, drapeColliders, drapeWind, SHAPES } = await import('../../src/engine/lib/cloth/drape.ts');
 const { gridNormals } = await import('../../src/engine/lib/cloth/mesh.ts');
+const { neuralSettings } = await import('../../src/engine/lib/cloth/neural/choose.ts');
+const { buildNeuralModel } = await import('../../src/engine/lib/cloth/neural/model.ts');
 
 const weights = readNedoCheckpoint(new Uint8Array(readFileSync(weightsFile)));
-const iterations = Number(opt('iterations', quality === 'phone' ? 5 : quality === 'normal' ? 10 : 15));
+// the shipped numbers for this quality (B2): iterations x small steps; `--iterations N` overrides the iterations
 
 // ---------------------------------------------------------------- scenes
 /** Each scene: settings, start pose, frameAt(f), camera, static props to draw, default frame count. */
@@ -87,7 +89,7 @@ function makeScene(name) {
     const layout = flagLayout({ aspect: 1.5, width: 1.5, wind: 4, windDir: 0, gusts: 0.4, fabric, pole: true, quality, fps: FPS });
     const fr = flagFrame(layout);
     return {
-      settings: layout.settings, start: layout.start, frames: 120, pinsAt0: layout.pinTargets,
+      settings: layout.settings, start: layout.start, warmup: layout.warmup, frames: 120, pinsAt0: layout.pinTargets,
       frameAt: () => fr,
       cam: { eye: [1.0, 1.3, -4.6], target: [0.9, 1.3, 0], fov: 40 },
       props: { floor: true, pole: { height: layout.poleHeight, radius: layout.poleRadius } },
@@ -112,25 +114,58 @@ function makeScene(name) {
 // ---------------------------------------------------------------- simulate
 const sc = makeScene(scene);
 const nFrames = Number(opt('frames', sc.frames));
+const nset = neuralSettings(sc.settings, quality);
+const iterations = Number(opt('iterations', nset.neural.iterations));
+const nmodel = buildNeuralModel(nset);
+const interior = (p) => { // longest edge over rest length, edges that touch no pinned point
+  let worst = 0;
+  for (let e = 0; e < nmodel.edges.length / 2; e++) {
+    const a = nmodel.edges[e * 2], b = nmodel.edges[e * 2 + 1];
+    if (nmodel.pinned[a] || nmodel.pinned[b]) continue;
+    worst = Math.max(worst, Math.hypot(p[a * 3] - p[b * 3], p[a * 3 + 1] - p[b * 3 + 1], p[a * 3 + 2] - p[b * 3 + 2]) / nmodel.restEdgeLength[e]);
+  }
+  return worst;
+};
+const sagOf = (p) => { // how far the free (last) column is below where it started, for the flag
+  if (scene !== 'flag') return 0;
+  let s = 0;
+  for (let j = 0; j < ny0; j++) s += sc.start[(j * nx0 + nx0 - 1) * 3 + 1] - p[(j * nx0 + nx0 - 1) * 3 + 1];
+  return s / ny0;
+};
+const { nx: nx0, ny: ny0 } = sc.settings;
+// the XPBD run-up: both sides start from the same frame 0 (the Neural cloth takes over from its pose and velocity, as the Cache simulation job does)
+const xpWarm = new Cloth(sc.settings);
+xpWarm.reset(sc.start, sc.pinsAt0.length ? sc.pinsAt0 : null);
+for (let w = 0; w < (sc.warmup ?? 0); w++) xpWarm.step(sc.frameAt(0));
+const warmPos = Float64Array.from(xpWarm.pos), warmVel = Float64Array.from(xpWarm.vel);
 function simulate(label, make) {
   const c = make();
-  c.reset(sc.start, sc.pinsAt0.length ? sc.pinsAt0 : null);
+  c.reset(warmPos, sc.pinsAt0.length ? sc.pinsAt0 : null, label === 'detailed' ? warmVel : undefined);
+  if (label === 'fast') c.vel.set(warmVel);
   const frames = [];
   const times = [];
+  const stretch = [];
+  const sag = [];
   let bad = -1;
   for (let f = 0; f < nFrames; f++) {
     const t0 = performance.now();
     c.step(sc.frameAt(f));
     times.push(performance.now() - t0);
     frames.push(Float32Array.from(c.pos));
+    stretch.push(interior(c.pos));
+    sag.push(sagOf(c.pos));
     if (bad < 0 && (c.unstable || frames[f].some((v) => !Number.isFinite(v)))) bad = f;
     if (f % 10 === 9) process.stderr.write(`[${scene}/${label}] frame ${f + 1}/${nFrames}, ${(times.slice(-10).reduce((a, b) => a + b, 0) / 10).toFixed(0)} ms/frame\n`);
   }
-  return { frames, ms: times.reduce((a, b) => a + b, 0) / times.length, unstableAt: bad };
+  const avg = (a) => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
+  return { frames, ms: avg(times), unstableAt: bad, maxStretch: Math.max(...stretch), meanStretch: avg(stretch), meanSag: avg(sag), maxSag: Math.max(...sag) };
 }
 const fast = simulate('fast', () => new Cloth(sc.settings));
-const det = simulate('detailed', () => new NeuralClothCpu(sc.settings, weights, { iterations }));
-const timing = { scene, quality, fabric, grid: [sc.settings.nx, sc.settings.ny], frames: nFrames, iterations, fastMsPerFrame: fast.ms, detailedMsPerFrame: det.ms, detailedUnstableAtFrame: det.unstableAt };
+const det = simulate('detailed', () => new NeuralClothCpu(nset, weights, { iterations }));
+const r3 = (v) => Math.round(v * 1000) / 1000;
+const timing = { scene, quality, fabric, grid: [sc.settings.nx, sc.settings.ny], frames: nFrames, iterations, smallSteps: nmodel.substeps, networkRunsPerFrame: iterations * nmodel.substeps, fastMsPerFrame: fast.ms, detailedMsPerFrame: det.ms, detailedUnstableAtFrame: det.unstableAt,
+  stretch: { fastMax: r3(fast.maxStretch), fastMean: r3(fast.meanStretch), detailedMax: r3(det.maxStretch), detailedMean: r3(det.meanStretch) },
+  sagMetres: { fastMean: r3(fast.meanSag), detailedMean: r3(det.meanSag), fastMax: r3(fast.maxSag), detailedMax: r3(det.maxSag) } };
 console.error(JSON.stringify(timing));
 writeFileSync(join(outDir, `${scene}${tag}-timing.json`), JSON.stringify(timing, null, 1));
 

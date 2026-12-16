@@ -13,9 +13,11 @@ import { DutyPacer, type Pacer } from '../../mpm/pace';
 import type { ClothStepper } from '../stepper';
 import { MAX_COLLIDERS, type ClothCollider, type ClothFrame, type ClothSettings } from '../types';
 import { lerpCollider, sampleWind } from './cpu';
+import { STRAIN_ONSET } from './energy';
 import { buildNeuralModel, type NeuralMaterial, type NeuralModel } from './model';
 import { INITIAL_LOG_SCALE } from './network';
 import { PACKED_LENGTH } from './pt';
+import { f32, f64, packSnapshot, unpackSnapshot } from './snapshot';
 import { KERNEL_SOURCES, NET_WIDTH, POOL_GROUP, WORKGROUP, type KernelName } from './wgsl';
 
 /** Words per vertex in MESH_V (design said 14: the hinge list needs its own start and count). */
@@ -116,7 +118,7 @@ function writeCollider(f: Float32Array, base: number, c: ClothCollider): void {
 }
 
 export interface NeuralGpuOptions {
-  /** Network iterations per small step (design: 5 / 10 / 15 for Phone / Normal / High). Default 10. */
+  /** Network iterations per small step (shipped: 3 / 5 / 8 for Phone / Normal / High, see `NEURAL_ITERATIONS`). Default 10. */
   iterations?: number;
   /** Override the fabric-derived material (look-gate tuning). */
   material?: NeuralMaterial;
@@ -336,7 +338,7 @@ export class NeuralClothGpu implements ClothStepper {
     this.make('pin', Math.max(1, this.pinList.length) * 16, S);
     this.make('wind', n * 16, S);
     this.make('u', this.ubuf.byteLength, GPUBufferUsage.UNIFORM);
-    q.writeBuffer(this.make('w', weights.byteLength, S), 0, weights.buffer, weights.byteOffset, weights.byteLength);
+    q.writeBuffer(this.make('w', Math.ceil(weights.byteLength / 16) * 16, S), 0, weights.buffer, weights.byteOffset, weights.byteLength);
 
     const dt = m.dt;
     const u = this.uu, f = this.uf;
@@ -347,7 +349,7 @@ export class NeuralClothGpu implements ClothStepper {
     f[16] = m.bodyRadius; f[17] = m.bodyStiffness;
     f[18] = 0.5 * 1.2 * this.settings.airDrag; f[19] = 0.5 * 1.2 * this.settings.airLift;
     u[20] = facesOff; u[21] = hingesOff; u[22] = incTriOff; u[23] = incHingeOff;
-    u[24] = this.aero ? 1 : 0; u[25] = this.pinList.length;
+    u[24] = this.aero ? 1 : 0; u[25] = this.pinList.length; f[26] = m.material.strainK ?? 0; f[27] = STRAIN_ONSET;
 
     // errors from the creates above surface here, not later as a lost device
     const invalid = device.popErrorScope();
@@ -520,7 +522,7 @@ export class NeuralClothGpu implements ClothStepper {
   // ---- the stepper ----
 
   /** Start from `positions` (3 per particle) at rest. Pinned particles start on their targets (`pins`, or where `positions` has them). */
-  async reset(positions: ArrayLike<number>, pins?: ArrayLike<number> | null): Promise<void> {
+  async reset(positions: ArrayLike<number>, pins?: ArrayLike<number> | null, velocities?: ArrayLike<number> | null): Promise<void> {
     await this.init();
     this.live();
     const n = this.count;
@@ -542,13 +544,46 @@ export class NeuralClothGpu implements ClothStepper {
     this.part = null;
     this.colPrev = [];
     this.colCur = [];
-    this.setState(this.pos);
+    const vel = velocities ? Float64Array.from({ length: n * 3 }, (_, k) => (Number.isFinite(Number(velocities[k])) ? Number(velocities[k]) : 0)) : null;
+    this.setState(this.pos, vel, vel);
     const q = this.device.queue;
     q.writeBuffer(this.buf.get('c')!, 0, new Float32Array(6 * n * 4));
     const g = new Float32Array(this.sizes.get('g')! / 4);
     g.fill(INITIAL_LOG_SCALE, 3, 6);
     q.writeBuffer(this.buf.get('g')!, 0, g);
     this.setWind(null);
+  }
+
+  /** Everything carried from one frame to the next (see `ClothStepper.snapshot`): state, optimizer memory, pins, colliders. Between frames only. */
+  async snapshot(): Promise<Uint8Array> {
+    await this.init();
+    this.live();
+    const n = this.count;
+    const [x, c, g] = await Promise.all([this.readRaw(this.buf.get('x')!, 0, 4 * n * 16), this.readRaw(this.buf.get('c')!, 0, 6 * n * 16), this.readRaw(this.buf.get('g')!, 0, 64)]);
+    return packSnapshot({ frames: this.frames, unstable: this.unstable, colPrev: this.colPrev, colCur: this.colCur }, [x, c, g, this.pos, this.goodPos, this.pinPrev, this.pinCur]);
+  }
+
+  async restore(data: Uint8Array): Promise<void> {
+    await this.init();
+    this.live();
+    const { header, bytes } = unpackSnapshot(data);
+    const [x, c, g] = bytes.slice(0, 3).map(f32);
+    const n = this.count;
+    if (x.length !== 4 * n * 4 || c.length !== 6 * n * 4 || f64(bytes[5]).length !== this.pinPrev.length) throw new Error('This saved cloth does not fit this cloth.');
+    const q = this.device.queue;
+    q.writeBuffer(this.buf.get('x')!, 0, x);
+    q.writeBuffer(this.buf.get('c')!, 0, c);
+    q.writeBuffer(this.buf.get('g')!, 0, g);
+    this.pos.set(f32(bytes[3]));
+    this.goodPos.set(f32(bytes[4]));
+    this.pinPrev.set(f64(bytes[5]));
+    this.pinCur.set(f64(bytes[6]));
+    this.frames = Number(header.frames) || 0;
+    this.unstable = header.unstable === true;
+    this.colPrev = header.colPrev as ClothCollider[];
+    this.colCur = header.colCur as ClothCollider[];
+    this.part = null;
+    this.uDirty = true;
   }
 
   /** Advance one project frame: `substeps` small steps, one submit each, then one readback of the positions. */

@@ -70,10 +70,13 @@ export function frictionWork(rel: V3, normal: V3, load: number, eps: number): { 
   return { value, grad: g };
 }
 
+/** Stretch (edge length over rest length along a grid axis) beyond which the strain limit starts to push back. */
+export const STRAIN_ONSET = 1.03;
+
 // ---- stretch (membrane), `stretching` in kernels.py ----
 
 export function stretching(
-  a: V3, b: V3, dm00: number, dm10: number, dm01: number, dm11: number, area: number, mu: number, bulk: number, slope: number,
+  a: V3, b: V3, dm00: number, dm10: number, dm01: number, dm11: number, area: number, mu: number, bulk: number, slope: number, limitK = 0, onset = STRAIN_ONSET,
 ): { value: number; g1: [number, number, number]; g2: [number, number, number] } {
   const f0 = [a[0] * dm00 + b[0] * dm10, a[1] * dm00 + b[1] * dm10, a[2] * dm00 + b[2] * dm10];
   const f1 = [a[0] * dm01 + b[0] * dm11, a[1] * dm01 + b[1] * dm11, a[2] * dm01 + b[2] * dm11];
@@ -87,10 +90,19 @@ export function stretching(
     density += slope * (det - 1e-20);
     d = slope;
   }
+  // strain limit (ours, B1): a quadratic wall once the cloth is stretched past `onset` along either grid axis; the network only sees gradients
+  let w0 = 0, w1 = 0;
+  if (limitK > 0) {
+    const l0 = Math.hypot(f0[0], f0[1], f0[2]), l1 = Math.hypot(f1[0], f1[1], f1[2]);
+    const e0 = Math.max(0, l0 - onset), e1 = Math.max(0, l1 - onset);
+    density += 0.5 * limitK * (e0 * e0 + e1 * e1);
+    w0 = e0 > 0 ? (limitK * e0) / l0 : 0;
+    w1 = e1 > 0 ? (limitK * e1) / l1 : 0;
+  }
   const cross = (u: number[], v: number[]) => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
   const f1c = cross(f1, c), cf0 = cross(c, f0);
-  const p0 = [0, 1, 2].map((k) => area * (mu * f0[k] + 2 * d * f1c[k]));
-  const p1 = [0, 1, 2].map((k) => area * (mu * f1[k] + 2 * d * cf0[k]));
+  const p0 = [0, 1, 2].map((k) => area * ((mu + w0) * f0[k] + 2 * d * f1c[k]));
+  const p1 = [0, 1, 2].map((k) => area * ((mu + w1) * f1[k] + 2 * d * cf0[k]));
   return {
     value: area * density,
     g1: [p0[0] * dm00 + p1[0] * dm01, p0[1] * dm00 + p1[1] * dm01, p0[2] * dm00 + p1[2] * dm01],
@@ -196,7 +208,7 @@ export function evaluateEnergy(model: NeuralModel, x: ArrayLike<number>, input: 
     const a = sub([X[j * 3], X[j * 3 + 1], X[j * 3 + 2]], [X[i * 3], X[i * 3 + 1], X[i * 3 + 2]]) as unknown as V3;
     const b = sub([X[k * 3], X[k * 3 + 1], X[k * 3 + 2]], [X[i * 3], X[i * 3 + 1], X[i * 3 + 2]]) as unknown as V3;
     // dm[f][r][c] = D[f*4 + r*2 + c]; kernel args are (dm00, dm10, dm01, dm11)
-    const r = stretching(a, b, D[f * 4], D[f * 4 + 2], D[f * 4 + 1], D[f * 4 + 3], model.area[f], mu, model.bulk, model.slope);
+    const r = stretching(a, b, D[f * 4], D[f * 4 + 2], D[f * 4 + 1], D[f * 4 + 3], model.area[f], mu, model.bulk, model.slope, model.material.strainK ?? 0, STRAIN_ONSET);
     values.stretch += r.value;
     add('stretch', i, [-r.g1[0] - r.g2[0], -r.g1[1] - r.g2[1], -r.g1[2] - r.g2[2]]);
     add('stretch', j, r.g1);

@@ -21,10 +21,10 @@ Fades the edges of a picture so that where two projectors overlap, the overlap i
 
 ## Settings
 
-- **Right**: How far the right edge fades, as a percent of the picture width. Starts at 15 percent. Goes from 0 to 50.
-- **Left**: How far the left edge fades, as a percent of the picture width. Starts at 0 percent. Goes from 0 to 50.
-- **Top**: How far the top edge fades, as a percent of the picture height. Starts at 0 percent. Goes from 0 to 50.
-- **Bottom**: How far the bottom edge fades, as a percent of the picture height. Starts at 0 percent. Goes from 0 to 50.
+- **Right**: How far the right edge fades, as a percent of the picture width. Starts at 15 percent. Goes from 0 to 100.
+- **Left**: How far the left edge fades, as a percent of the picture width. Starts at 0 percent. Goes from 0 to 100.
+- **Top**: How far the top edge fades, as a percent of the picture height. Starts at 0 percent. Goes from 0 to 100.
+- **Bottom**: How far the bottom edge fades, as a percent of the picture height. Starts at 0 percent. Goes from 0 to 100.
 - **Curve**: Shape of the fade. Higher is steeper in the middle and softer at both ends. Starts at 2. Goes from 0.5 to 4.
 - **Gamma**: Match the projector. Raise it if the overlap looks dark, lower it if it looks bright. Starts at 2.2. Goes from 1 to 3.
 - **Black Level** _(advanced)_: Lifts black OUTSIDE the overlap so it matches the overlap, where two projectors' black adds up. Raise it until the blend zone no longer shows a darker or lighter band in a black picture. Starts at 0. Goes from 0 to 0.2.

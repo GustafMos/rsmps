@@ -15,7 +15,7 @@ import { clockOf, frameDistance, phaseAt } from './lib/clock';
 import { clampProxy, proxySize } from './lib/proxy-size';
 import { clearPointsRuns, forgetPointsRuns, pruneRunsExcept } from './lib/points-sim/run';
 import { stableStringify } from './lib/stable-json';
-import { deriveProcessStatus, isBackgroundCaching, isServable, placeholderCard, PLACEHOLDER_STEPS, processDataPresent, processResultOf, type ProcessStatus } from './process';
+import { activeProcess, deriveProcessStatus, isBackgroundCaching, isServable, placeholderCard, PLACEHOLDER_STEPS, processDataPresent, processResultOf, type ProcessStatus } from './process';
 import { effectiveWorkMode } from './lib/project-abilities';
 import { defOf, flattenGraph, groupData, groupDefOf, GROUP_TYPE, hasGroups, localId, nodeAtPath, PATH_SEP, resolveFlatTarget, storedCount, type FlatView } from './group';
 import type {
@@ -234,7 +234,7 @@ const processMemo = new WeakMap<GraphDoc, boolean>();
 function hasProcessNodes(graph: GraphDoc, registry: Registry): boolean {
   let v = processMemo.get(graph);
   if (v === undefined) {
-    v = graph.nodes.some((n) => !!defOf(registry, n)?.process);
+    v = graph.nodes.some((n) => !!activeProcess(defOf(registry, n), n.params));
     processMemo.set(graph, v);
   }
   return v;
@@ -969,14 +969,14 @@ export class Engine {
       (scope as { root?: GraphDoc }).root = graph;
       const node = scope.nodes.get(view.alias.get(nodeId) ?? nodeId);
       const def = defOf(this.registry, node);
-      if (!node || !def?.process) return null;
-      return this.processStatusFor(node, def, scope);
+      if (!node || !activeProcess(def, node.params)) return null;
+      return this.processStatusFor(node, def!, scope);
     }
     const scope = this.miniScope(graph, canvas);
     const node = scope.nodes.get(nodeId);
     const def = node && this.registry.get(node.type);
-    if (!node || !def?.process) return null;
-    return this.processStatusFor(node, def, scope);
+    if (!node || !activeProcess(def, node.params)) return null;
+    return this.processStatusFor(node, def!, scope);
   }
 
   /** The signature a finished process of this node must carry (`ProcessDef.signature`), or null for a node without `process`. */
@@ -1450,7 +1450,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
   /** Nodes with optional outputs (and process nodes) are never taken by the per-node fast path: what they produce depends on the evaluation's target / their process state. */
   private staticOptional(scope: Scope, id: string): boolean {
     const def = defOf(this.registry, scope.nodes.get(id));
-    return !def || !!def.optionalOutputs?.length || !!def.skippableOutputs?.length || !!def.process || hasSlotOutputs(def);
+    return !def || !!def.optionalOutputs?.length || !!def.skippableOutputs?.length || !!activeProcess(def, scope.nodes.get(id)?.params) || hasSlotOutputs(def);
   }
 
   /** Key of a node's CPU-only results: everything that decides them (structure upstream, frame, item, quality), no evaluation needed. */
@@ -1483,7 +1483,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
 
     try {
       // Process mode: where this node's process stands is part of every key below. Nodes without `process` skip all of it.
-      const pstat = def.process && !node.bypass ? this.processStatusFor(node, def, scope) : null;
+      const pstat = activeProcess(def, node.params) && !node.bypass ? this.processStatusFor(node, def, scope) : null;
       const psig = pstat ? `|p:${pstat.key}` : '';
 
       // 0. Analysis nodes: a weightless result for this frame may exist already; then nothing upstream needs to run.
@@ -1845,7 +1845,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
             const n = scope.nodes.get(nid);
             if (!n) return;
             const d = defOf(this.registry, n);
-            if (d?.process && !n.bypass && n.type !== GROUP_TYPE) parts.push(`${nid}=${this.processStatusFor(n, d, scope).key}`);
+            if (activeProcess(d, n.params) && !n.bypass && n.type !== GROUP_TYPE) parts.push(`${nid}=${this.processStatusFor(n, d!, scope).key}`);
             for (const e of scope.inbound.get(nid) ?? []) walk(e.from.node);
           };
           for (const e of edges.filter((e) => e.to.port === input)) walk(e.from.node);
