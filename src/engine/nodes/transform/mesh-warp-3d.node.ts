@@ -178,10 +178,10 @@ export default defineNode({
     steps: [
       'Wire a picture into Image (or a 3D model into 3D Model), or press Continue in 3D on a Mesh Warp. The picture shows at once, with a grid of points.',
       'Drag a point to move it. Switch on Depth and drag a point up or down to push or pull it, or turn on Orbit view, look from the side and drag again.',
-      'Switch on Proportional Edit so a dragged point softly pulls its neighbours along.',
+      'Switch on Proportional Edit so a dragged point softly pulls its neighbours along. Press Key to animate: move the play-head, drag the points, and each new shape is saved as a key.',
       'Wire the 3D Model output into a 3D Scene to place the bent result, or wire a Camera in to look from somewhere else.',
     ],
-    seeAlso: ['mesh-warp', 'scene-3d', 'corner-pin', 'camera'],
+    seeAlso: ['mesh-warp', 'scene-3d', 'corner-pin', 'camera', 'keyframes-mesh'],
   },
   inputs: {
     image: { type: 'image', label: 'Image' },
@@ -205,6 +205,7 @@ export default defineNode({
       default: [],
       label: 'Cage',
       hint: 'Layers of rows of [x, y, z] points in scene units. Empty means a regular cage. Drag the points in the viewer instead of typing.',
+      visibleIf: () => false, // owned by the viewer's handles (Reset puts it back), like the Mesh Warp's mesh
     },
     smooth: {
       type: 'enum',

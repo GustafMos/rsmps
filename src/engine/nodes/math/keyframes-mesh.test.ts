@@ -3,6 +3,7 @@ import { harness } from '../../testing';
 import { pointsToMesh } from '../../lib/mesh-keys';
 import { regularMesh, type Pt } from '../../lib/warp';
 import type { PointsValue } from '../../types';
+import { cageToParam, restSheet } from '../../lib/warp3d';
 
 const project = { fps: 10, duration: 2, loop: true };
 const bent = (dx: number) => regularMesh(3, 3).map((row, r) => row.map((p, c) => (r === 1 && c === 1 ? ([p[0] + dx, p[1]] as Pt) : p)));
@@ -49,4 +50,20 @@ describe('keyframes-mesh', () => {
     expect(def.summary?.({ keys } as never)).toBe('2 keys');
     expect(def.summary?.({ keys: [] } as never)).toBe('No keys yet');
   });
+});
+
+describe('keyframes-mesh with 3D cage keys', () => {
+  const cage = (z: number) => cageToParam({ ...restSheet(3, 2, 0.5), p: restSheet(3, 2, 0.5).p.map((v, i) => (i === 4 * 3 + 2 ? z : v)) });
+  const keys3 = [{ t: 0, mesh: cage(0) }, { t: 0.5, mesh: cage(2) }];
+  it('the points are the cage points as they are, interpolated per coordinate; 2D keys are untouched', async () => {
+    const t = await harness();
+    const run = async (seconds: number) => (await t.run('keyframes-mesh', { cols: 3, rows: 2, layers: 1, ease: 'linear', loop: 'never', keys: keys3 }, {}, { seconds, project })).points as PointsValue;
+    const half = await run(0.5);
+    expect(half.count).toBe(6);
+    expect(Array.from(half.P.slice(0, 3))).toEqual(restSheet(3, 2, 0.5).p.slice(0, 3).map((v) => Math.fround(v)));
+    expect(half.P[4 * 3 + 2]).toBeCloseTo(1, 5);
+    expect(half.from).toBeUndefined();
+    expect(def(t).summary?.({ keys: keys3 } as never)).toBe('2 keys');
+  });
+  const def = (t: Awaited<ReturnType<typeof harness>>) => t.registry.get('keyframes-mesh')!;
 });

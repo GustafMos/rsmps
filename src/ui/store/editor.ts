@@ -65,7 +65,7 @@ import { createScanProject } from '../scan/session';
 import { starterGameGraph } from '../../io/templates';
 import { isOlder, previewUpgrade, runUpgrade, withCurrentEdition } from '../../io/project-upgrade';
 import { buildLayeredScanGraph, guideRemovalStep } from '../scan/scanGraph';
-import { cageFromMesh, cageToParam } from '../../engine/lib/warp3d';
+import { cageFromMesh, cageToParam, type Cage } from '../../engine/lib/warp3d';
 import { meshFor } from '../../engine/lib/warp';
 import { PICTURE_WIDTH } from '../../engine/lib/points';
 import { reconcileMediaEdits, type DescribeSource } from '../../engine/lib/media-edit-graph';
@@ -129,7 +129,8 @@ import { download } from '../palette/formats';
 import { applyNewProjectDefaults, appSettingsStore } from '../settings/prefs';
 import './keyframes-split';
 import { splitMergeOffers } from './split-merge';
-import { deleteMeshKeyHere, keyMesh as keyMeshGraph, resizeMeshKeys } from '../lib/meshKeying';
+import { deleteMeshKeyHere, findMeshKeying, keyCage as keyCageGraph, keyMesh as keyMeshGraph, resizeCageKeys, resizeMeshKeys } from '../lib/meshKeying';
+import { cageKeysToJson, validMeshKeys } from '../../engine/lib/mesh-keys';
 import { findKeying, keyKindOf, keySetting as keyGraphSetting, keyClockOf, valueAt as keyedValueAt, type Clock } from '../lib/keying';
 
 /** A port name from the socket it was made from. */
@@ -782,6 +783,13 @@ export class Editor {
       const synced = resizeMeshKeys(setParam(this.level, nodeId, key, value), nodeId, Math.round(cols), Math.round(rows));
       return this.commitLevel(synced, `p:${nodeId}:${key}`);
     }
+    // Columns / Rows / Layers of a keyed Mesh Warp 3D: the same
+    if ((key === 'cols' || key === 'rows' || key === 'layers') && this.level.nodes.find((n) => n.id === nodeId)?.type === 'mesh-warp-3d') {
+      const node = this.level.nodes.find((n) => n.id === nodeId)!;
+      const num = (k: string, d: number) => Math.round(Number(k === key ? value : node.params[k] ?? d));
+      const synced = resizeCageKeys(setParam(this.level, nodeId, key, value), nodeId, Math.max(2, Math.min(12, num('cols', 4))), Math.max(2, Math.min(12, num('rows', 4))), num('layers', 3));
+      return this.commitLevel(synced, `p:${nodeId}:${key}`);
+    }
     const keep = this.pivotKeepInPlace(nodeId, key, value);
     if (keep) return this.setParams(nodeId, keep, `p:${nodeId}:${key}`);
     this.commitLevel(setParam(this.level, nodeId, key, value), `p:${nodeId}:${key}`);
@@ -856,6 +864,21 @@ export class Editor {
     }
     if (!result) {
       this.toast('Something else is already wired into Mesh. Disconnect it first to key the mesh.', 'info');
+      return null;
+    }
+    this.commitLevel(result.graph, opts.coalesce);
+    if (!opts.quiet) this.toast(result.said, 'ok');
+    return result.keyNode;
+  }
+
+  /**
+   * The Key button of a Mesh Warp 3D: like `keyMesh`, for a cage (x y z in scene units). The first time a Mesh Keyframes node is made left of the
+   * node and wired into its Cage input; after that it adds a key, or replaces the one at this time. Same `quiet` / `coalesce` as `keyMesh`.
+   */
+  keyCage(nodeId: string, cage: Cage, opts: { quiet?: boolean; coalesce?: string } = {}): string | null {
+    const result = keyCageGraph(this.level, this.registry, nodeId, cage, { clock: this.keyClock() });
+    if (!result) {
+      this.toast('Something else is already wired into Cage. Disconnect it first to key the cage.', 'info');
       return null;
     }
     this.commitLevel(result.graph, opts.coalesce);
@@ -1887,14 +1910,17 @@ export class Editor {
   /**
    * Mesh Warp "Continue in 3D": swaps the 2D Mesh Warp for a Mesh Warp 3D at the same place with the same Columns / Rows / Curve / Proportional
    * Edit settings and a cage made from the 2D mesh (a sheet, z = 0). The Image wire and every outgoing wire move onto the new node, the 2D node is
-   * removed, the new node is selected and viewed. ONE undo step. A keyed Mesh Warp (Mesh wired) is left alone, with a message.
+   * removed, the new node is selected and viewed. ONE undo step. A keyed Mesh Warp brings its Mesh Keyframes node along: the keys become 3D cages (z = 0) wired into Cage, same undo step; if that node feeds anything else too the swap is refused with a message.
    * Returns the new node's id (null when not possible).
    */
   continueMeshWarpIn3d(nodeId: string): string | null {
     const node = this.level.nodes.find((n) => n.id === nodeId);
     if (!node || node.type !== 'mesh-warp' || !this.registry.get('mesh-warp-3d')) return null;
-    if (this.level.edges.some((e) => e.to.node === nodeId && e.to.port === 'points')) {
-      this.toast('This Mesh Warp is keyframed. Keyframes for Mesh Warp 3D come later, so it stays as it is.', 'info');
+    // a keyed Mesh Warp: its Mesh Keyframes node comes along (keys as 3D cages, z = 0) when it feeds only this Mesh Warp
+    const keyEdge = this.level.edges.find((e) => e.to.node === nodeId && e.to.port === 'points');
+    const keyNode = findMeshKeying(this.level, nodeId);
+    if (keyEdge && (!keyNode || this.level.edges.some((e) => e.from.node === keyNode.id && e.id !== keyEdge.id))) {
+      this.toast('This Mesh Warp is keyframed by something that feeds other nodes too, so it stays as it is.', 'info');
       return null;
     }
     const cols = Math.max(2, Math.min(12, Math.round(Number(node.params.cols) || 4)));
@@ -1914,6 +1940,11 @@ export class Editor {
       const into = g0.edges.filter((e) => e.to.node === nodeId && e.to.port === 'image');
       const out = g0.edges.filter((e) => e.from.node === nodeId);
       g = removeNodes(g, this.registry, [nodeId], false);
+      if (keyNode) {
+        const keys = validMeshKeys(keyNode.params.keys, cols, rows).map((k) => ({ t: k.t, cage: cageFromMesh(k.mesh, aspect) }));
+        g = { ...g, nodes: g.nodes.map((n) => (n.id === keyNode.id ? { ...n, params: { ...n.params, cols, rows, layers: 1, keys: cageKeysToJson(keys) } } : n)) };
+        g = connect(g, this.registry, { node: keyNode.id, port: 'points' }, { node: id, port: 'points' });
+      }
       for (const e of into) g = connect(g, this.registry, e.from, { node: id, port: 'image' });
       for (const e of out) g = connect(g, this.registry, { node: id, port: 'image' }, e.to);
       return { ...g, nodes: g.nodes.map((n) => (n.id === id ? { ...n, label: node.label } : n)) };

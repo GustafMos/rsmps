@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
-import { Icon } from '../components/Icon';
+import { MeshKeyButtons, SoftButton, keyStatus } from './MeshKeyTools';
 import { meshKeyInfo, meshKeyPlace, meshShownAt, meshWiredFromElsewhere } from '../lib/meshKeying';
 import { limitMove, meshFolds, meshFor, meshLines, regularMesh, UNIT_QUAD, validCorners, type Mesh, type Pt } from '../../engine/lib/warp';
 import { isFalloffShape } from '../../engine/lib/falloff';
@@ -212,46 +212,9 @@ export function WarpOverlay({ nodeId, kind, stage, width, height }: { nodeId: st
         <div className="rs-b2d__chips" data-nodrag onPointerDown={(e) => e.stopPropagation()}>
           <div className="rs-giz__bar rs-viewer__chip">
             <HelpButton text={help} />
-            <span className="rs-giz__note" role="status">{isPin ? 'Drag the corners' : external ? 'Points come from the wire' : keyPlace ? (keyPlace.count === 0 ? 'No keys yet' : keyPlace.here >= 0 ? `Key ${keyPlace.here + 1} of ${keyPlace.count}` : 'Between keys') : 'Drag the points'}</span>
-            {!isPin && !external && (
-              <button
-                className={`rs-btn rs-btn--ghost rs-warp__key${keyPlace ? (keyPlace.here >= 0 ? ' is-here' : ' is-keyed') : ''}`}
-                data-testid="warp-key"
-                aria-label={keyPlace ? (keyPlace.here >= 0 ? 'Update the key here' : 'Add a key here') : 'Key the mesh'}
-                title={keyPlace ? 'Save the shape shown now as a key at the play head.' : 'Animate the mesh: adds a Mesh Keyframes node with the shape shown now as the first key.'}
-                onClick={keyNow}
-              >
-                <Icon name="diamond" size={14} />
-                <span>Key</span>
-              </button>
-            )}
-            {keyPlace && keyPlace.count > 0 && (
-              <>
-                <button className="rs-btn rs-btn--ghost" data-testid="warp-key-prev" aria-label="Previous key" title="Go to the previous key" disabled={keyPlace.prev === null} onClick={() => jump(keyPlace.prev)}><Icon name="chevronLeft" size={14} /></button>
-                <button className="rs-btn rs-btn--ghost" data-testid="warp-key-next" aria-label="Next key" title="Go to the next key" disabled={keyPlace.next === null} onClick={() => jump(keyPlace.next)}><Icon name="chevronRight" size={14} /></button>
-                <button className="rs-btn rs-btn--ghost" data-testid="warp-key-delete" aria-label="Delete key" title="Delete the key at the play head" disabled={keyPlace.here < 0} onClick={() => ed.deleteMeshKey(nodeId)}>{phone ? <Icon name="trash" size={14} /> : 'Delete key'}</button>
-              </>
-            )}
-            {!isPin && !external && (
-              <button
-                className={`rs-btn rs-btn--ghost${soft ? ' is-on' : ''}`}
-                data-testid="warp-soft"
-                aria-pressed={soft}
-                aria-label="Proportional Edit"
-                title="Proportional Edit (O): dragging a point softly pulls the points near it along."
-                style={phone ? { width: 40, height: 40, minWidth: 40, padding: 0 } : undefined}
-                onClick={toggleSoft}
-              >
-                {phone ? (
-                  <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6">
-                    <circle cx="11" cy="11" r="9" strokeDasharray="3 3" />
-                    <circle cx="11" cy="11" r="2.5" fill="currentColor" />
-                  </svg>
-                ) : (
-                  'Proportional Edit'
-                )}
-              </button>
-            )}
+            <span className="rs-giz__note" role="status">{isPin ? 'Drag the corners' : external ? 'Points come from the wire' : keyPlace ? keyStatus(keyPlace) : 'Drag the points'}</span>
+            {!isPin && !external && <MeshKeyButtons place={keyPlace} phone={phone} what="mesh" onKey={keyNow} onJump={jump} onDelete={() => ed.deleteMeshKey(nodeId)} />}
+            {!isPin && !external && <SoftButton on={soft} phone={phone} onToggle={toggleSoft} />}
             {!external && <button className="rs-btn rs-btn--ghost" data-testid="warp-reset" title={isPin ? 'Put the four corners back on the corners of the picture.' : keyInfo ? 'Put the key at the play head back on a regular grid.' : 'Put every point back on a regular grid.'} onClick={reset}>Reset</button>}
           </div>
         </div>

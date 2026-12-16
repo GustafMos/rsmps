@@ -55,6 +55,7 @@ export default defineNode({
       default: [],
       label: 'Mesh',
       hint: 'Rows of [x, y] points from 0 to 1 of the frame. Empty means a regular grid. Drag the points on the picture instead of typing. Points stop before the picture would fold over itself.',
+      visibleIf: () => false, // owned by the viewer's handles (Reset puts it back), like the Mesh Warp 3D's cage
     },
     smooth: {
       type: 'enum',

@@ -1,13 +1,15 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { isFalloffShape } from '../../engine/lib/falloff';
 import { anyCage, type Cage } from '../../engine/lib/warp3d';
 import { trackPointer } from '../lib/drag';
+import { cageKeyInfo, cageShownAt, meshKeyPlace, meshWiredFromElsewhere } from '../lib/meshKeying';
 import { useApp, useEd } from '../store/context';
 import { FalloffCircle } from './FalloffCircle';
 import { trackFalloffRadius, useFalloffKey } from './falloffTool';
 import { orbitStore } from './orbitStore';
 import { viewFields } from './orbitView';
 import { HelpButton, InDock, useIsPhone } from './toolDock';
+import { MeshKeyButtons, SoftButton, keyStatus } from './MeshKeyTools';
 import {
   arrowStep, cagePairs, cageParam, falloffPixels, handleSize, layerOf, liveCamera, lensFor, moveInDepth, moveInPlane, nudgeInPlane, placeCage, pointOf, sameSize, displaceCage,
 } from './meshWarp3dMath';
@@ -16,7 +18,7 @@ import { toFrame } from './warpHandles';
 
 type Rect = { l: number; t: number; w: number; h: number; bw: number; bh: number };
 
-const HELP = 'Drag a point to move it in the plane you are looking at. Turn on Orbit view to look around and pull points in depth. Depth: while it is on, dragging a point up pushes it away and down pulls it towards you, without orbiting. Proportional Edit (O) pulls the points near it along; the wheel or a two-finger pinch changes how far it reaches while you drag. Select a point and press the arrow keys to nudge it (Shift for ten). Points may fold over the picture: that is the point.';
+const HELP = 'Drag a point to move it in the plane you are looking at. Turn on Orbit view to look around and pull points in depth. Depth: while it is on, dragging a point up pushes it away and down pulls it towards you, without orbiting. Proportional Edit (O) pulls the points near it along; the wheel or a two-finger pinch changes how far it reaches while you drag. Select a point and press the arrow keys to nudge it (Shift for ten). Points may fold over the picture: that is the point. Press Key to animate the cage: move the play-head and drag the points, and each new shape is saved as a key.';
 
 /**
  * Handles for Mesh Warp 3D: one round handle per cage point, placed with the camera the picture is drawn with (built-in, wired, or the viewer's
@@ -24,9 +26,18 @@ const HELP = 'Drag a point to move it in the plane you are looking at. Turn on O
  * limited. Proportional Edit pulls neighbours by their 3D distance. ONE undo step per drag. Writes only the node's own `cage` setting.
  */
 export function MeshWarp3dOverlay({ nodeId, stage }: { nodeId: string; stage: RefObject<HTMLDivElement | null> }) {
-  const { ed } = useApp();
+  const { ed, io } = useApp();
   const params = useEd((s) => s.level.nodes.find((n) => n.id === nodeId)?.params);
-  const cageWired = useEd((s) => s.level.edges.some((e) => e.to.node === nodeId && e.to.port === 'points'));
+  const level = useEd((s) => s.level);
+  // keys: a Mesh Keyframes node wired into Cage (made by the Key button) animates the cage; the handles then show the cage at the play head
+  const keyInfo = useMemo(() => cageKeyInfo(level, nodeId), [level, nodeId]);
+  // any other points source: the cage comes from the wire and the handles are only a picture of it
+  const cageWired = !keyInfo && meshWiredFromElsewhere(level, nodeId);
+  useSyncExternalStore(
+    (fn) => (keyInfo ? io.player.subscribe(fn) : () => {}),
+    () => (keyInfo ? io.player.getState().seconds : 0),
+  );
+  const clock = ed.keyClock();
   const read = useMeshWarp3dHandles(nodeId);
   const root = useRef<HTMLDivElement>(null);
   const [rect, setRect] = useState<Rect | null>(null);
@@ -41,18 +52,24 @@ export function MeshWarp3dOverlay({ nodeId, stage }: { nodeId: string; stage: Re
   // the cage on screen: the node's own setting when it fits what was drawn (so a drag shows at once), else what was drawn; an empty setting is the rest cage
   const cage: Cage | null = useMemo(() => {
     if (!h) return null;
+    if (keyInfo) {
+      const shown = cageShownAt(keyInfo, clock);
+      return shown && sameSize(shown, h.cage) ? shown : (h.cage as Cage);
+    }
     const own = anyCage(params?.cage);
     if (!own) return h.rest as Cage;
     return sameSize(own, h.cage) ? own : (h.cage as Cage);
-  }, [h, params?.cage]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [h, params?.cage, keyInfo, clock.seconds]);
+  const keyPlace = keyInfo ? meshKeyPlace(keyInfo, clock) : null;
   const camera = h ? liveCamera(h.camera, read!.orbit, orbitOn ? orbitStore.get().cam : null, viewFields) : null;
   const lens = h && camera ? lensFor(camera, h.width, h.height) : null;
 
   const soft = params?.soft === true;
   const softRadius = Math.min(6, Math.max(0.1, Number(params?.softRadius) || 1.5));
   const softShape = isFalloffShape(params?.softShape) ? params.softShape : 'smooth';
-  const live = useRef({ cage, lens, soft, softRadius, softShape, depth, wired: cageWired, h });
-  live.current = { cage, lens, soft, softRadius, softShape, depth, wired: cageWired, h };
+  const live = useRef({ cage, lens, soft, softRadius, softShape, depth, wired: cageWired, h, keyed: !!keyInfo });
+  live.current = { cage, lens, soft, softRadius, softShape, depth, wired: cageWired, h, keyed: !!keyInfo };
 
   useEffect(() => {
     let raf = 0;
@@ -71,7 +88,11 @@ export function MeshWarp3dOverlay({ nodeId, stage }: { nodeId: string; stage: Re
   const toggleSoft = () => ed.setParam(nodeId, 'soft', !live.current.soft);
   useFalloffKey(toggleSoft, !cageWired);
 
-  const write = (c: Cage) => ed.setParam(nodeId, 'cage', cageParam(c));
+  /** Write a cage: keyed, it becomes the key at the play head (replaces the key there, else a new one), quietly; else the node's own setting. */
+  const write = (c: Cage) => {
+    if (live.current.keyed) ed.keyCage(nodeId, c, { quiet: true, coalesce: `warp:${nodeId}` });
+    else ed.setParam(nodeId, 'cage', cageParam(c));
+  };
   const count = cage ? cage.cols * cage.rows * cage.layers : 0;
   const selIdx = Math.min(sel, Math.max(0, count - 1));
 
@@ -144,11 +165,14 @@ export function MeshWarp3dOverlay({ nodeId, stage }: { nodeId: string; stage: Re
     });
   };
   const reset = () => {
-    ed.setParam(nodeId, 'cage', []);
+    if (keyInfo) ed.keyCage(nodeId, h.rest as Cage); // keyed: only the key at the play head goes back to the rest cage
+    else ed.setParam(nodeId, 'cage', []);
     setSel(0);
   };
+  const keyNow = () => ed.keyCage(nodeId, cage);
+  const jump = (seconds: number | null) => { if (seconds !== null) io.player.seek(seconds); };
 
-  const note = cageWired ? 'Points come from the wire' : depth ? 'Depth: drag a point up or down' : orbitOn ? 'Drag a point in this view' : 'Drag the points';
+  const note = cageWired ? 'Points come from the wire' : keyPlace ? keyStatus(keyPlace) : depth ? 'Depth: drag a point up or down' : orbitOn ? 'Drag a point in this view' : 'Drag the points';
   const help = `${HELP}${orbitOn ? '' : ' Turn on Orbit view to look around and pull points in depth.'}`;
 
   return (
@@ -189,6 +213,7 @@ export function MeshWarp3dOverlay({ nodeId, stage }: { nodeId: string; stage: Re
             {(!phone || cageWired) && <span className="rs-giz__note" role="status">{note}</span>}
             {!cageWired && (
               <>
+                <MeshKeyButtons place={keyPlace} phone={phone} what="cage" onKey={keyNow} onJump={jump} onDelete={() => ed.deleteMeshKey(nodeId)} />
                 <button
                   className={`rs-btn rs-btn--ghost${depth ? ' is-on' : ''}`}
                   data-testid="warp3d-depth"
@@ -199,25 +224,8 @@ export function MeshWarp3dOverlay({ nodeId, stage }: { nodeId: string; stage: Re
                 >
                   Depth
                 </button>
-                <button
-                  className={`rs-btn rs-btn--ghost${soft ? ' is-on' : ''}`}
-                  data-testid="warp-soft"
-                  aria-pressed={soft}
-                  aria-label="Proportional Edit"
-                  title="Proportional Edit (O): dragging a point softly pulls the points near it along."
-                  style={phone ? { width: 40, height: 40, minWidth: 40, padding: 0 } : undefined}
-                  onClick={toggleSoft}
-                >
-                  {phone ? (
-                    <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6">
-                      <circle cx="11" cy="11" r="9" strokeDasharray="3 3" />
-                      <circle cx="11" cy="11" r="2.5" fill="currentColor" />
-                    </svg>
-                  ) : (
-                    'Proportional Edit'
-                  )}
-                </button>
-                <button className="rs-btn rs-btn--ghost" data-testid="warp3d-reset" title="Put every point back where it started." onClick={reset}>Reset</button>
+                <SoftButton on={soft} phone={phone} onToggle={toggleSoft} />
+                <button className="rs-btn rs-btn--ghost" data-testid="warp3d-reset" title={keyInfo ? 'Put the key at the play head back on the regular cage.' : 'Put every point back where it started.'} onClick={reset}>Reset</button>
               </>
             )}
           </div>

@@ -63,12 +63,11 @@ describe('Mesh Warp "Continue in 3D"', () => {
     expect(ed.level.nodes.some((x) => x.id === id)).toBe(true);
   });
 
-  it('a keyframed Mesh Warp stays as it is', () => {
+  it('a keyframed Mesh Warp is swapped too: see editor.cagekeys.test.ts for the keys', () => {
     const { ed, mw } = setup({}, true);
-    const before = ed.state.graph;
-    expect(ed.continueMeshWarpIn3d(mw)).toBeNull();
-    expect(ed.state.graph).toBe(before);
-    expect(ed.state.toasts.at(-1)?.text).toMatch(/keyframed/);
+    const id = ed.continueMeshWarpIn3d(mw)!;
+    expect(id).toBeTruthy();
+    expect(ed.level.edges.some((e) => e.to.node === id && e.to.port === 'points')).toBe(true);
   });
 
   it('the sheet the cage makes is the surface the 2D mesh makes (same picture before and after), smooth and linear', () => {

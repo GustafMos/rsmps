@@ -32,7 +32,7 @@ describe('mesh-warp-3d', () => {
     expect(def.title).toBe('Mesh Warp 3D');
     expect(def.guide!.steps.length).toBeLessThanOrEqual(4);
     expect(def.guide!.needs).toBeUndefined(); // either input will do: the summary line says what is missing
-    expect(def.guide!.seeAlso).toEqual(['mesh-warp', 'scene-3d', 'corner-pin', 'camera']);
+    expect(def.guide!.seeAlso).toEqual(['mesh-warp', 'scene-3d', 'corner-pin', 'camera', 'keyframes-mesh']);
     expect(def.summary!({ cols: 4, rows: 4, layers: 3, cage: [], smooth: 'smooth' } as never, new Set())).toBe('Wire a picture or a 3D model');
     expect(def.summary!({ cols: 4, rows: 4, layers: 3, cage: [], smooth: 'smooth' } as never, new Set(['image']))).toBe('Drag the points on the picture');
     expect(def.summary!({ cols: 4, rows: 4, layers: 3, cage: sheetCage([[1, 1, [0, 0, -1]]]), smooth: 'smooth' } as never, new Set(['image']))).toBe('4 × 4 sheet · smooth');
@@ -228,3 +228,47 @@ function restBoxFor(model: ModelValue, cols: number, rows: number, layers: numbe
 }
 
 export type { CameraValue };
+
+describe('mesh-warp-3d fed by Mesh Keyframes with 3D cage keys', () => {
+  async function keyed(extra: Record<string, unknown> = {}) {
+    const t = await harness();
+    let g: GraphDoc = createGraph('t');
+    g.project = { ...g.project, width: W, height: H, fps: 10, duration: 2, loop: true };
+    const src = addNode(g, t.registry, 'test-pattern', { x: 0, y: 0 });
+    g = src.graph;
+    const w = addNode(g, t.registry, 'mesh-warp-3d', { x: 300, y: 0 }, { cols: 3, rows: 3, smooth: 'linear' });
+    g = connect(g = w.graph, t.registry, { node: src.node.id, port: 'image' }, { node: w.node.id, port: 'image' });
+    const pulled = (z: number) => cageToParam({ ...restSheet(3, 3, 1), p: restSheet(3, 3, 1).p.map((v, i) => (i === 4 * 3 + 2 ? z : v)) });
+    const k = addNode(g, t.registry, 'keyframes-mesh', { x: 0, y: 200 }, { cols: 3, rows: 3, layers: 1, keys: [{ t: 0, mesh: pulled(0) }, { t: 0.5, mesh: pulled(-3) }], ...extra });
+    g = connect(k.graph, t.registry, { node: k.node.id, port: 'points' }, { node: w.node.id, port: 'points' });
+    const at = (seconds: number, port = 'image') => t.evalGraph(g, w.node.id, { port, seconds });
+    return { t, at };
+  }
+
+  it('half way through the key time the handles hold the halfway cage and the picture lies between the two key pictures', async () => {
+    const x = await keyed({ ease: 'linear', loop: 'never' });
+    const mid = ((await x.at(0.5, 'handles')) as ImageValue).warp3d!;
+    expect(mid.cage.layers).toBe(1);
+    expect(mid.cage.p[4 * 3 + 2]).toBeCloseTo(-1.5, 4);
+    expect(mid.cage.p[0]).toBeCloseTo(restSheet(3, 3, 1).p[0], 4);
+    const a = (await x.at(0)) as ImageValue;
+    const m = (await x.at(0.5)) as ImageValue;
+    const b = (await x.at(1)) as ImageValue;
+    const ab = await mad(x.t, a, b);
+    expect(ab).toBeGreaterThan(1);
+    expect(await mad(x.t, a, m)).toBeLessThan(ab);
+    expect(await mad(x.t, m, b)).toBeLessThan(ab);
+    expect(await mad(x.t, a, m)).toBeGreaterThan(0.1);
+  });
+
+  it('loops without a jump: the end of the loop is the first key, and it flows back through the middle', async () => {
+    const x = await keyed({ ease: 'linear', loop: 'project' });
+    const first = ((await x.at(0, 'handles')) as ImageValue).warp3d!;
+    const end = ((await x.at(2, 'handles')) as ImageValue).warp3d!;
+    expect(end.cage.p).toEqual(first.cage.p);
+    const back = ((await x.at(1.5, 'handles')) as ImageValue).warp3d!; // t = 0.75, halfway from the key at 0.5 back to 0
+    expect(back.cage.p[4 * 3 + 2]).toBeCloseTo(-1.5, 4);
+    const near = ((await x.at(1.99, 'handles')) as ImageValue).warp3d!;
+    expect(Math.abs(near.cage.p[4 * 3 + 2] - first.cage.p[4 * 3 + 2])).toBeLessThan(0.1);
+  });
+});
