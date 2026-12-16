@@ -8,7 +8,7 @@ Puts a grid of points on a picture (as a flat sheet in 3D) or around a 3D model.
 
 1. Wire a picture into Image (or a 3D model into 3D Model), or press Continue in 3D on a Mesh Warp. The picture shows at once, with a grid of points.
 2. Drag a point to move it. Switch on Depth and drag a point up or down to push or pull it, or turn on Orbit view, look from the side and drag again.
-3. Switch on Proportional Edit so a dragged point softly pulls its neighbours along.
+3. Switch on Proportional Edit so a dragged point softly pulls its neighbours along. Press Key to animate: move the play-head, drag the points, and each new shape is saved as a key.
 4. Wire the 3D Model output into a 3D Scene to place the bent result, or wire a Camera in to look from somewhere else.
 
 ## In more detail
@@ -48,3 +48,10 @@ Bend a picture or a 3D model with a cage of points you drag in 3D: wrap a pictur
 - [3D Scene](scene-3d.md)
 - [Corner Pin](corner-pin.md)
 - [3D Camera](camera.md)
+- [Mesh Keyframes](keyframes-mesh.md)
+
+## See it working
+
+These templates use it. Open one and press play.
+
+- **Mesh Warp 3D: fold a picture** (template): A picture on a sheet of points that already folds over itself. Select the Mesh Warp 3D, drag a point, then turn on Orbit view to look at the fold from the side and pull points in depth.

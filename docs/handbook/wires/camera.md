@@ -28,7 +28,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Marker Camera](../nodes/marker-camera.md)
 - [Camera Tracker](../nodes/track-camera.md)
 
-## Nodes that take camera (58)
+## Nodes that take camera (59)
 
 - [Copies Along Path](../nodes/copies-path.md)
 - [3D Path](../nodes/path-3d.md)
@@ -88,3 +88,4 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Transform 3D](../nodes/transform-3d.md)
 - [Twist 3D](../nodes/twist-3d.md)
 - [Terrain 3D](../nodes/terrain-3d.md)
+- [Mesh Warp 3D](../nodes/mesh-warp-3d.md)
