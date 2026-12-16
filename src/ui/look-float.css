@@ -659,7 +659,7 @@ html[data-look='float'] .rs-fvgrip:hover::after { border-color: var(--on); }
 html[data-look='float'] .rs-center[data-over] > .rs-panel--viewer { background: transparent; border: 0; border-radius: 0; box-shadow: none; overflow: visible; padding-top: 52px; }
 html[data-look='float'] .rs-center[data-over] .rs-viewer-wrap { padding: 0 var(--s-1) var(--s-1); }
 html[data-look='float'] .rs-center[data-over] .rs-viewer-wrap > .rs-viewer { background: transparent; border: 0; border-radius: 0; box-shadow: none; }
-html[data-look='float'] .rs-center[data-over] .rs-viewer__backing, html[data-look='float'] .rs-center[data-over] .rs-viewer__canvas { border-radius: 12px; }
+html[data-look='float'] .rs-center[data-over] .rs-viewer__backing, html[data-look='float'] .rs-center[data-over] .rs-viewer__canvas { border-radius: 0; }
 html[data-look='float'] .rs-center[data-over] .rs-viewer__backing { box-shadow: none; }
 html[data-look='float'] .rs-center[data-over] .rs-viewer__canvas { box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); }
 html[data-look='float'] .rs-center[data-over] .rs-graph {
