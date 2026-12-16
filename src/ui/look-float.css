@@ -187,10 +187,10 @@ html[data-look='float'] .rs-top__split > .rs-top__caret::before { content: ''; p
 
 /* ---------- project tabs: each tab is its own small pill on the canvas (1 px outline, a gap between), the active one a filled card pill ----------
    The row scrolls sideways when the tabs do not fit (as in classic); the tabs shrink first. Hover only styles while a mouse is really over the tab. */
-html[data-look='float'] .rs-tabs { height: 36px; padding: 0 var(--s-1); gap: var(--s-2); background: transparent; border: 0; align-items: center; margin-top: -4px; }
-html[data-look='float'] .rs-tab { height: 28px; min-width: 72px; flex: 0 1 auto; background: transparent; border: 1px solid var(--card-line); border-radius: var(--r-ctl); color: var(--text-dim); padding: 0 var(--s-1) 0 var(--s-3); }
-@media (hover: hover) { html[data-look='float'] .rs-tab:hover { background: var(--bg-2); border-color: var(--bg-5); color: var(--text); } }
-html[data-look='float'] .rs-tab.is-active, html[data-look='float'] .rs-tab.is-active:hover { height: 28px; background: var(--card); border-color: var(--bg-5); box-shadow: var(--shadow-node); color: var(--text); font-weight: 600; }
+html[data-look='float'] .rs-tabs { height: 30px; padding: 0 var(--s-1); gap: 6px; background: transparent; border: 0; align-items: center; margin-top: -4px; }
+html[data-look='float'] .rs-tab { height: 24px; font-size: var(--fs-sm); min-width: 64px; flex: 0 1 auto; background: var(--bg-2); border: 1px solid var(--card-line); border-radius: var(--r-ctl); color: var(--text-dim); padding: 0 var(--s-1) 0 var(--s-3); }
+@media (hover: hover) { html[data-look='float'] .rs-tab:hover { background: var(--bg-3); border-color: var(--bg-5); color: var(--text); } }
+html[data-look='float'] .rs-tab.is-active, html[data-look='float'] .rs-tab.is-active:hover { height: 24px; background: var(--on-soft); border-color: transparent; box-shadow: none; color: var(--on-text); font-weight: 600; } /* each tab is its own filled box, the open one tinted like a chosen option in the Inspector */
 html[data-look='float'] .rs-tab__x { border-radius: 50%; }
 html[data-look='float'] .rs-tab__dot { border-radius: 50%; background: var(--on); }
 html[data-look='float'] .rs-tab__kind { color: var(--text-dim); }
