@@ -58,6 +58,16 @@ describe('mesh-warp', () => {
     expect(sum / ((W - 8) * (H - 8))).toBeLessThan(6);
   });
 
+  it('Proportional Edit and Falloff Radius are editing aids: they do not change the picture', async () => {
+    const t = await harness();
+    const src = make(t);
+    const mesh = regularMesh(4, 4);
+    mesh[1][1] = [0.4, 0.4];
+    const a = await t.pixels((await t.run('mesh-warp', { mesh }, { image: src })).image as never);
+    const b = await t.pixels((await t.run('mesh-warp', { mesh, soft: true, softRadius: 1.2 }, { image: src })).image as never);
+    for (let y = 0; y < H; y += 3) for (let x = 0; x < W; x += 3) expect(b.at(x, y)).toEqual(a.at(x, y));
+  });
+
   it('guides draw the mesh lines', async () => {
     const t = await harness();
     const out = await t.pixels((await t.run('mesh-warp', { guides: true }, { image: t.solid(W, H, [0, 0, 0, 255]) })).image as never);
@@ -84,5 +94,22 @@ describe('mesh-warp', () => {
     expect(warp.tex).toBeLessThanOrEqual(control.tex);
     expect(warp.buf).toBeLessThanOrEqual(control.buf);
     expect(warp.created).toBeLessThanOrEqual(control.created);
+  });
+});
+
+describe('mesh-warp Mesh input', () => {
+  it('a points wire of cols x rows points replaces the Mesh setting (same picture), a wrong count is ignored', async () => {
+    const t = await harness();
+    const src = make(t);
+    const mesh = regularMesh(5, 5);
+    mesh[1][1] = [0.4, 0.4];
+    const viaSetting = await t.pixels((await t.run('mesh-warp', { cols: 5, rows: 5, mesh }, { image: src })).image as never);
+    const viaWire = await t.pixels((await t.run('mesh-warp', { cols: 5, rows: 5 }, { image: src, points: { node: 'keyframes-mesh', params: { cols: 5, rows: 5, aspect: H / W, keys: [{ t: 0, mesh }] } } })).image as never);
+    let worst = 0;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) worst = Math.max(worst, Math.abs(viaSetting.at(x, y)[0] - viaWire.at(x, y)[0]));
+    expect(worst).toBeLessThanOrEqual(2);
+    // 4 x 4 points into a 5 x 5 warp: ignored, the picture comes back untouched
+    const wrong = (await t.run('mesh-warp', { cols: 5, rows: 5 }, { image: src, points: { node: 'keyframes-mesh', params: { cols: 4, rows: 4, keys: [] } } })).image;
+    expect(wrong).toBe(src);
   });
 });

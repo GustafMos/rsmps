@@ -68,6 +68,23 @@ function placed(g: GraphDoc, at: Record<string, [number, number]>): GraphDoc {
   return { ...g, nodes: g.nodes.map((n) => (at[n.id] ? { ...n, x: at[n.id][0], y: at[n.id][1] } : n)) };
 }
 
+/**
+ * A 4 x 4 sheet (the 16:9 picture, 4 units wide) whose right edge curls over the middle: the right two columns swing left and towards the camera,
+ * so the nearer part really is in front and the fold shows at once. Points are [x, y, z] by row (top first) and column.
+ */
+const FOLDED_SHEET: number[][][][] = [
+  [0, 1, 2, 3].map((r) => {
+    const y = Number(((0.5 - r / 3) * 2.25).toFixed(4));
+    const bulge = r === 1 || r === 2 ? 0.25 : 0;
+    return [
+      [-2, y, 0],
+      [-0.67, y, 0],
+      [0.9 - bulge, y, -0.5 - bulge],
+      [-0.1 - bulge, y * 0.9, -1.1 - bulge],
+    ];
+  }),
+];
+
 const OUT: Spec = { id: 'out', type: 'image-out' };
 /** Frame the 3D Character on the head and shoulders (built-in camera: bigger frame, moved so the head is in the middle). Tuned by eye in a real render. */
 const FRAME_HEAD = { scale: 3.4, y: 1.65 };
@@ -639,6 +656,22 @@ export const TEMPLATES: Template[] = [
         { id: 'out', type: 'image-out', at: [1420, 0], params: { sendTo: [{ id: 'd1', kind: 'display', on: false }] } },
       ],
       ['moving>look.colorMap', 'look.material>box.material', 'box.model>scene.models', 'box.model>proj.model', 'proj.camera>scene.camera', 'scene>guides.images', 'proj.image>guides.images', 'guides>out'],
+      { width: 1280, height: 720 },
+    ),
+  }),
+  make({
+    id: 'mesh-warp-3d',
+    title: 'Mesh Warp 3D: fold a picture',
+    group: 'Video art',
+    description: 'A picture on a sheet of points that already folds over itself. Select the Mesh Warp 3D, drag a point, then turn on Orbit view to look at the fold from the side and pull points in depth.',
+    graph: build(
+      'Mesh Warp 3D: fold a picture',
+      [
+        { id: 'chart', type: 'test-pattern', at: [0, 0], label: 'Your picture: swap me', params: { pattern: 'bars' } },
+        { id: 'fold', type: 'mesh-warp-3d', at: [320, 0], label: '1 Drag a point, 2 Turn on Orbit view', params: { cols: 4, rows: 4, cage: FOLDED_SHEET } },
+        { ...OUT, at: [640, 0], params: { sendTo: [{ id: 'd1', kind: 'display', on: false }] } },
+      ],
+      ['chart>fold.image', 'fold>out'],
       { width: 1280, height: 720 },
     ),
   }),

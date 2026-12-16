@@ -30,6 +30,8 @@ import { PerfOverlay, perfStore, setPerfPanel } from './PerfOverlay';
 import { SpeedPanel, setSpeedPanel, speedStore } from './SpeedPanel';
 import { PointsOverlay } from './PointsOverlay';
 import { WarpOverlay } from './WarpOverlay';
+import { MeshWarp3dOverlay } from './MeshWarp3dOverlay';
+import { EdgeBlendOverlay } from './EdgeBlendOverlay';
 import { ProjectionMapOverlay } from './ProjectionMapOverlay';
 import { ScreenWallOverlay } from './ScreenWallOverlay';
 import { ProjectorCameraOverlay } from './ProjectorCameraOverlay';
@@ -418,6 +420,8 @@ export function Viewer() {
   });
   // Corner Pin and Mesh Warp get their handles on the picture (WarpOverlay.tsx)
   const warpNode = useEd((s) => (s.selection.length === 1 ? s.level.nodes.find((n) => n.id === s.selection[0] && (n.type === 'corner-pin' || n.type === 'mesh-warp') && !n.bypass) : undefined));
+  const warp3dNode = useEd((s) => (s.selection.length === 1 ? s.level.nodes.find((n) => n.id === s.selection[0] && n.type === 'mesh-warp-3d' && !n.bypass) : undefined));
+  const blendNode = useEd((s) => (s.selection.length === 1 ? s.level.nodes.find((n) => n.id === s.selection[0] && n.type === 'edge-blend' && !n.bypass) : undefined));
   const pmapNode = useEd((s) => (s.selection.length === 1 ? s.level.nodes.find((n) => n.id === s.selection[0] && n.type === 'projection-map' && !n.bypass) : undefined));
   const wallNode = useEd((s) => (s.selection.length === 1 ? s.level.nodes.find((n) => n.id === s.selection[0] && n.type === 'screen-wall' && !n.bypass) : undefined));
   const projNode = useEd((s) => (s.selection.length === 1 ? s.level.nodes.find((n) => n.id === s.selection[0] && n.type === 'projector-camera' && !n.bypass) : undefined));
@@ -442,13 +446,13 @@ export function Viewer() {
     if (s.selection.length !== 1) return null;
     const n = s.level.nodes.find((x) => x.id === s.selection[0]);
     const d = n && !n.bypass && !isKind2D(n.type) ? io.registry.get(n.type) : undefined;
-    if (n && (n.type === 'corner-pin' || n.type === 'mesh-warp' || n.type === 'projection-map' || n.type === 'screen-wall')) return null;
+    if (n && (n.type === 'corner-pin' || n.type === 'mesh-warp' || n.type === 'mesh-warp-3d' || n.type === 'projection-map' || n.type === 'screen-wall' || n.type === 'edge-blend')) return null;
     if (!n || !d || d.category === 'output' || Object.values(d.outputs as Record<string, { type: string }>)[0]?.type !== 'image') return null;
     if (s.level.edges.some((e) => e.from.node === n.id && s.level.nodes.find((x) => x.id === e.to.node)?.type === 'transform')) return null;
     return n.id;
   });
   const walkingId = useWalkingId();
-  const showGizmo = !walkingId && !projNode && !!gizmoId && !!gizmoDef && !!viewedNode && gizmoSeen.current === gizmoId;
+  const showGizmo = !walkingId && !projNode && !warp3dNode && !!gizmoId && !!gizmoDef && !!viewedNode && gizmoSeen.current === gizmoId;
   // The 3D Modeler has two ways of working, never both at once: shaping (points, edges, faces) or the usual handles for the whole object
   const modelerId = gizmoNode?.type === 'modeler-3d' && gizmoId && selectedOnly === gizmoId ? gizmoId : null;
   const modelerMode = useModelerMode(modelerId);
@@ -739,6 +743,8 @@ export function Viewer() {
       <CompareStrip />
       {pointsNode && <PointsOverlay key={pointsNode.id} nodeId={pointsNode.id} stage={stage} />}
       {warpNode && !pointsNode && !paint && !aiMask && imageSize && <WarpOverlay key={warpNode.id} nodeId={warpNode.id} kind={warpNode.type as 'corner-pin' | 'mesh-warp'} stage={stage} width={iw} height={ih} />}
+      {warp3dNode && !pointsNode && !paint && !aiMask && imageSize && <MeshWarp3dOverlay key={warp3dNode.id} nodeId={warp3dNode.id} stage={stage} />}
+      {blendNode && !pointsNode && !paint && !aiMask && imageSize && <EdgeBlendOverlay key={blendNode.id} nodeId={blendNode.id} stage={stage} />}
       {pmapNode && !pointsNode && !paint && !aiMask && imageSize && <ProjectionMapOverlay key={pmapNode.id} nodeId={pmapNode.id} stage={stage} width={iw} height={ih} />}
       {wallNode && !pointsNode && !paint && !aiMask && imageSize && <ScreenWallOverlay key={wallNode.id} nodeId={wallNode.id} stage={stage} />}
       {projNode && !pointsNode && !paint && !aiMask && imageSize && <ProjectorCameraOverlay key={projNode.id} nodeId={projNode.id} stage={stage} width={iw} height={ih} />}

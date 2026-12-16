@@ -65,6 +65,9 @@ import { createScanProject } from '../scan/session';
 import { starterGameGraph } from '../../io/templates';
 import { isOlder, previewUpgrade, runUpgrade, withCurrentEdition } from '../../io/project-upgrade';
 import { buildLayeredScanGraph, guideRemovalStep } from '../scan/scanGraph';
+import { cageFromMesh, cageToParam, type Cage } from '../../engine/lib/warp3d';
+import { meshFor } from '../../engine/lib/warp';
+import { PICTURE_WIDTH } from '../../engine/lib/points';
 import { reconcileMediaEdits, type DescribeSource } from '../../engine/lib/media-edit-graph';
 import { isDefaultProjectName } from '../lib/projectName';
 import { clipMap } from '../../engine/lib/media-time';
@@ -126,6 +129,8 @@ import { download } from '../palette/formats';
 import { applyNewProjectDefaults, appSettingsStore } from '../settings/prefs';
 import './keyframes-split';
 import { splitMergeOffers } from './split-merge';
+import { deleteMeshKeyHere, findMeshKeying, keyCage as keyCageGraph, keyMesh as keyMeshGraph, resizeCageKeys, resizeMeshKeys } from '../lib/meshKeying';
+import { cageKeysToJson, validMeshKeys } from '../../engine/lib/mesh-keys';
 import { findKeying, keyKindOf, keySetting as keyGraphSetting, keyClockOf, valueAt as keyedValueAt, type Clock } from '../lib/keying';
 
 /** A port name from the socket it was made from. */
@@ -770,6 +775,21 @@ export class Editor {
 
   setParam(nodeId: string, key: string, value: unknown): void {
     this.rememberPending(nodeId, key, value);
+    // Columns / Rows of a keyed Mesh Warp: every key is resampled and the Mesh Keyframes node follows, in the same undo step
+    if ((key === 'cols' || key === 'rows') && this.level.nodes.find((n) => n.id === nodeId)?.type === 'mesh-warp') {
+      const node = this.level.nodes.find((n) => n.id === nodeId)!;
+      const cols = key === 'cols' ? Number(value) : Number(node.params.cols ?? 4);
+      const rows = key === 'rows' ? Number(value) : Number(node.params.rows ?? 4);
+      const synced = resizeMeshKeys(setParam(this.level, nodeId, key, value), nodeId, Math.round(cols), Math.round(rows));
+      return this.commitLevel(synced, `p:${nodeId}:${key}`);
+    }
+    // Columns / Rows / Layers of a keyed Mesh Warp 3D: the same
+    if ((key === 'cols' || key === 'rows' || key === 'layers') && this.level.nodes.find((n) => n.id === nodeId)?.type === 'mesh-warp-3d') {
+      const node = this.level.nodes.find((n) => n.id === nodeId)!;
+      const num = (k: string, d: number) => Math.round(Number(k === key ? value : node.params[k] ?? d));
+      const synced = resizeCageKeys(setParam(this.level, nodeId, key, value), nodeId, Math.max(2, Math.min(12, num('cols', 4))), Math.max(2, Math.min(12, num('rows', 4))), num('layers', 3));
+      return this.commitLevel(synced, `p:${nodeId}:${key}`);
+    }
     const keep = this.pivotKeepInPlace(nodeId, key, value);
     if (keep) return this.setParams(nodeId, keep, `p:${nodeId}:${key}`);
     this.commitLevel(setParam(this.level, nodeId, key, value), `p:${nodeId}:${key}`);
@@ -825,6 +845,53 @@ export class Editor {
     this.commitLevel(result.graph, opts.coalesce);
     if (!opts.quiet) this.toast(result.said, 'ok');
     return result.keyNode;
+  }
+
+  /**
+   * The Key button of a Mesh Warp: add a key holding `mesh` (the shape shown now) at the play-head time. The first time a Mesh Keyframes node is
+   * made left of the Mesh Warp and wired into its Mesh input: ONE undo step. After that it adds a key, or replaces the one at this time.
+   * `aspect` = picture height / width. `quiet` = no message (a drag on a keyed mesh); `coalesce` makes a whole drag one undo step.
+   * Returns the node that holds the keys, or null.
+   */
+  keyMesh(nodeId: string, mesh: [number, number][][], aspect: number, opts: { quiet?: boolean; coalesce?: string } = {}): string | null {
+    const g = this.level;
+    let result: ReturnType<typeof keyMeshGraph> = null;
+    try {
+      result = keyMeshGraph(g, this.registry, nodeId, mesh, { clock: this.keyClock(), aspect });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : String(err), 'error');
+      return null;
+    }
+    if (!result) {
+      this.toast('Something else is already wired into Mesh. Disconnect it first to key the mesh.', 'info');
+      return null;
+    }
+    this.commitLevel(result.graph, opts.coalesce);
+    if (!opts.quiet) this.toast(result.said, 'ok');
+    return result.keyNode;
+  }
+
+  /**
+   * The Key button of a Mesh Warp 3D: like `keyMesh`, for a cage (x y z in scene units). The first time a Mesh Keyframes node is made left of the
+   * node and wired into its Cage input; after that it adds a key, or replaces the one at this time. Same `quiet` / `coalesce` as `keyMesh`.
+   */
+  keyCage(nodeId: string, cage: Cage, opts: { quiet?: boolean; coalesce?: string } = {}): string | null {
+    const result = keyCageGraph(this.level, this.registry, nodeId, cage, { clock: this.keyClock() });
+    if (!result) {
+      this.toast('Something else is already wired into Cage. Disconnect it first to key the cage.', 'info');
+      return null;
+    }
+    this.commitLevel(result.graph, opts.coalesce);
+    if (!opts.quiet) this.toast(result.said, 'ok');
+    return result.keyNode;
+  }
+
+  /** Delete the mesh key at the play head (the Mesh Keyframes node stays). Returns true when a key was deleted. */
+  deleteMeshKey(nodeId: string): boolean {
+    const next = deleteMeshKeyHere(this.level, nodeId, this.keyClock());
+    if (!next) return false;
+    this.commitLevel(next);
+    return true;
   }
 
   /** Split / merge for the selection (any node kind registered in split-merge.ts): one undo step each. Returns true when something changed. */
@@ -1838,6 +1905,55 @@ export class Editor {
     const here = nodeAtPath(this.state.graph, path);
     if (!here || here.type !== type || here.params[key] === value) return;
     this.quietEdit((g) => updateNodeAtPath(g, path, (n) => (n.type === type ? { ...n, params: { ...n.params, [key]: value } } : n)));
+  }
+
+  /**
+   * Mesh Warp "Continue in 3D": swaps the 2D Mesh Warp for a Mesh Warp 3D at the same place with the same Columns / Rows / Curve / Proportional
+   * Edit settings and a cage made from the 2D mesh (a sheet, z = 0). The Image wire and every outgoing wire move onto the new node, the 2D node is
+   * removed, the new node is selected and viewed. ONE undo step. A keyed Mesh Warp brings its Mesh Keyframes node along: the keys become 3D cages (z = 0) wired into Cage, same undo step; if that node feeds anything else too the swap is refused with a message.
+   * Returns the new node's id (null when not possible).
+   */
+  continueMeshWarpIn3d(nodeId: string): string | null {
+    const node = this.level.nodes.find((n) => n.id === nodeId);
+    if (!node || node.type !== 'mesh-warp' || !this.registry.get('mesh-warp-3d')) return null;
+    // a keyed Mesh Warp: its Mesh Keyframes node comes along (keys as 3D cages, z = 0) when it feeds only this Mesh Warp
+    const keyEdge = this.level.edges.find((e) => e.to.node === nodeId && e.to.port === 'points');
+    const keyNode = findMeshKeying(this.level, nodeId);
+    if (keyEdge && (!keyNode || this.level.edges.some((e) => e.from.node === keyNode.id && e.id !== keyEdge.id))) {
+      this.toast('This Mesh Warp is keyframed by something that feeds other nodes too, so it stays as it is.', 'info');
+      return null;
+    }
+    const cols = Math.max(2, Math.min(12, Math.round(Number(node.params.cols) || 4)));
+    const rows = Math.max(2, Math.min(12, Math.round(Number(node.params.rows) || 4)));
+    const size = this.io.player.getState().imageSize;
+    const aspect = size ? size.height / Math.max(1, size.width) : 9 / 16;
+    const cage = cageFromMesh(meshFor(node.params.mesh, cols, rows), aspect);
+    const radius = Math.min(6, Math.max(0.1, (Number(node.params.softRadius) || 0.6) * PICTURE_WIDTH));
+    let id = '';
+    this.editLevel((g0) => {
+      const added = addNode(g0, this.registry, 'mesh-warp-3d', { x: node.x, y: node.y }, {
+        cols, rows, smooth: node.params.smooth === 'linear' ? 'linear' : 'smooth', soft: node.params.soft === true, softShape: node.params.softShape ?? 'smooth', softRadius: Number(radius.toFixed(3)),
+        guides: node.params.guides === true, cage: cageToParam(cage),
+      });
+      id = added.node.id;
+      let g = added.graph;
+      const into = g0.edges.filter((e) => e.to.node === nodeId && e.to.port === 'image');
+      const out = g0.edges.filter((e) => e.from.node === nodeId);
+      g = removeNodes(g, this.registry, [nodeId], false);
+      if (keyNode) {
+        const keys = validMeshKeys(keyNode.params.keys, cols, rows).map((k) => ({ t: k.t, cage: cageFromMesh(k.mesh, aspect) }));
+        g = { ...g, nodes: g.nodes.map((n) => (n.id === keyNode.id ? { ...n, params: { ...n.params, cols, rows, layers: 1, keys: cageKeysToJson(keys) } } : n)) };
+        g = connect(g, this.registry, { node: keyNode.id, port: 'points' }, { node: id, port: 'points' });
+      }
+      for (const e of into) g = connect(g, this.registry, e.from, { node: id, port: 'image' });
+      for (const e of out) g = connect(g, this.registry, { node: id, port: 'image' }, e.to);
+      return { ...g, nodes: g.nodes.map((n) => (n.id === id ? { ...n, label: node.label } : n)) };
+    });
+    if (!id || !this.level.nodes.some((n) => n.id === id)) return null;
+    this.patch({ selection: [id], selectedFrame: null });
+    this.setViewed(this.fullId(id));
+    this.toast('Swapped in a Mesh Warp 3D with the same points. Drag a point, or turn on Orbit view to pull it in depth.', 'ok');
+    return id;
   }
 
   /** Is a Projector Camera already wired into this 3D Scene's Camera? */

@@ -54,6 +54,18 @@ describe('inspector actions', () => {
     expect(sectionsOf(acts, 'add').map((s) => s.section)).toContain('Shape');
   });
 
+  it('Mesh Warp gets Keyframe Mesh, until something else feeds its Mesh input', () => {
+    const node: NodeInstance = { id: 'm', type: 'mesh-warp', x: 0, y: 0, params: {} };
+    const ed = setup([node]);
+    expect(actionsFor(ctxFor(ed, node)).map((a) => a.id)).toContain('key-mesh');
+    expect(actionsFor(ctxFor(setup([{ id: 'c', type: 'corner-pin', x: 0, y: 0, params: {} }]), { id: 'c', type: 'corner-pin', x: 0, y: 0, params: {} })).map((a) => a.id)).not.toContain('key-mesh');
+  });
+
+  it('Mesh Warp 3D gets Keyframe Cage too', () => {
+    const node: NodeInstance = { id: 'm3', type: 'mesh-warp-3d', x: 0, y: 0, params: {} };
+    expect(actionsFor(ctxFor(setup([node]), node)).map((a) => a.id)).toContain('key-mesh');
+  });
+
   it('Text gets Animate letters, which wires real effects into its Letter effects input and chains them', () => {
     const node: NodeInstance = { id: 't', type: 'text', x: 0, y: 0, params: {} };
     const ed = setup([node]);

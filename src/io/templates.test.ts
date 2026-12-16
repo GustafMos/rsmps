@@ -151,6 +151,24 @@ describe('first use: a template shows something right away', () => {
   }
 });
 
+describe('Mesh Warp 3D template', () => {
+  it('a picture into a Mesh Warp 3D whose cage is already folded over itself, then an Output with a Display row switched off', async () => {
+    const { anyCage } = await import('../engine/lib/warp3d');
+    const t = TEMPLATES.find((x) => x.id === 'mesh-warp-3d')!;
+    const g = templateGraph(t);
+    const w = g.edges.map((e) => `${e.from.node}.${e.from.port}>${e.to.node}.${e.to.port}`);
+    expect(w).toEqual(['chart.image>fold.image', 'fold.image>out.image']);
+    const cage = anyCage(g.nodes.find((n) => n.id === 'fold')!.params.cage)!;
+    expect(cage).toMatchObject({ cols: 4, rows: 4, layers: 1 });
+    // folded: some column sits left of the column before it, and part of the sheet is nearer the camera
+    const x = (c: number) => cage.p[c * 3];
+    expect(Math.min(x(3), x(2)) < x(2) || x(3) < x(2)).toBe(true);
+    expect(Math.min(...cage.p.filter((_, i) => i % 3 === 2))).toBeLessThan(-0.5);
+    const rows = (g.nodes.find((n) => n.id === 'out')!.params.sendTo as { kind: string; on: boolean }[]);
+    expect(rows).toEqual([expect.objectContaining({ kind: 'display', on: false })]);
+  });
+});
+
 describe('Projector Camera template', () => {
   it('maps a box: model into the Projector Camera and the scene, Guides over the scene, Output with a Display row switched off', () => {
     const t = TEMPLATES.find((x) => x.id === 'projector-camera')!;

@@ -46,4 +46,31 @@ describe('edge-blend', () => {
     expect(px.at(80, 10)[0]).toBeGreaterThan(150); // yellow line over blue
     expect(px.at(50, 10)[0]).toBe(0);
   });
+
+  it('a side can reach 100%: no NaN, dark at the edge, full at the far side, and opposite zones multiply', async () => {
+    const t = await harness();
+    const full = await t.pixels((await t.run('edge-blend', { right: 100, left: 0 }, { image: white(t) })).image as never);
+    expect(full.at(0, 10)[0]).toBe(255);
+    expect(full.at(99, 10)[0]).toBeLessThan(10);
+    expect(full.at(50, 10)[0]).toBeGreaterThan(Math.pow(0.5, 1 / 2.2) * 255 - 12);
+    expect(full.at(50, 10)[3]).toBe(255);
+    // left 100 and right 100 overlap everywhere: both fades multiply, still finite, black at both edges and darker than either alone in the middle
+    const both = await t.pixels((await t.run('edge-blend', { left: 100, right: 100, top: 100, bottom: 100 }, { image: white(t) })).image as never);
+    const one = await t.pixels((await t.run('edge-blend', { left: 100, right: 0 }, { image: white(t) })).image as never);
+    for (const [x, y] of [[0, 0], [50, 10], [99, 19], [0, 10], [99, 10]]) {
+      for (const c of both.at(x, y)) expect(Number.isFinite(c)).toBe(true);
+      expect(both.at(x, y)[3]).toBe(255);
+    }
+    expect(both.at(0, 10)[0]).toBeLessThan(10);
+    expect(both.at(99, 10)[0]).toBeLessThan(10);
+    expect(both.at(50, 10)[0]).toBeLessThan(one.at(50, 10)[0]);
+  });
+
+  it('guides still draw with a 100% zone', async () => {
+    const t = await harness();
+    const px = await t.pixels((await t.run('edge-blend', { right: 100, guides: true }, { image: t.solid(W, H, [0, 0, 255, 255]) })).image as never);
+    expect(px.at(0, 10)[0]).toBeGreaterThan(100); // the inner end of the zone is on the far (left) edge
+    expect(px.at(50, 10)[0]).toBeGreaterThan(0); // the faint middle line
+    expect(px.at(25, 10)[0]).toBe(0);
+  });
 });

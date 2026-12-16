@@ -1,3 +1,4 @@
+import { falloffWeights, type FalloffShape } from '../../engine/lib/falloff';
 import { WARP_MAX, WARP_MIN, type Mesh, type Pt } from '../../engine/lib/warp';
 
 /** Finger-sized handles: never smaller than this when there is room. */
@@ -35,4 +36,22 @@ export function meshHitSize(mesh: Mesh, w: number, h: number): number {
     }
   }
   return Math.max(20, Math.min(TOUCH, Number.isFinite(best) ? best : TOUCH));
+}
+
+/**
+ * The mesh after dragging point `index` (row-major) by `d` (picture fractions): that point moves fully, every other point by `d` times its
+ * falloff weight (`shape`, see engine/lib/falloff). Distances are taken between the points' positions in `start` (the mesh when the drag
+ * began), in picture pixels, so the falloff is round on a wide picture. `radiusPx` 0 moves the one point only. Points stay within range.
+ */
+export function displaceMesh(start: Mesh, index: number, d: Pt, radiusPx: number, width: number, height: number, shape: FalloffShape = 'smooth'): Mesh {
+  const cols = start[0].length;
+  const flat = start.flat();
+  const w = radiusPx > 0 ? falloffWeights(shape, flat, index, radiusPx, [width, height]) : null;
+  return start.map((row, r) =>
+    row.map((p, c) => {
+      const i = r * cols + c;
+      const k = i === index ? 1 : w ? w[i] : 0;
+      return k ? clampPt([p[0] + d[0] * k, p[1] + d[1] * k]) : p;
+    }),
+  );
 }
