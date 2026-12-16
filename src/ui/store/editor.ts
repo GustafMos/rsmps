@@ -2,7 +2,7 @@
  * The editor store: one document, selection, view and UI prefs, with undo/redo as a stack of
  * GraphDoc references (the pure helpers in engine/graph share structure, so this is cheap).
  */
-import { sanitizeFloatViewer } from '../graph/floatViewer';
+import { storedFloatViewer } from '../graph/floatViewer';
 import { splitIntoChannels } from './split-channels-wire';
 import { hideSupportLinks } from '../../io/android';
 import { setAllFor, setCameraFor, showInAr, walkAround } from '../../engine/lib/ar-setup';
@@ -277,7 +277,7 @@ function loadPrefs(): UiPrefs {
   const base: UiPrefs = { leftOpen: true, rightOpen: true, split: 0.46, maximized: null, debug: false };
   try {
     const raw = localStorage.getItem(PREFS_KEY);
-    if (raw) return { ...base, ...JSON.parse(raw), floatViewer: sanitizeFloatViewer(JSON.parse(raw)?.floatViewer), maximized: null, nodesHidden: false };
+    if (raw) return { ...base, ...JSON.parse(raw), floatViewer: storedFloatViewer(JSON.parse(raw)?.floatViewer), maximized: null, nodesHidden: false };
   } catch {
     /* storage unavailable */
   }

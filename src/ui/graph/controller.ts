@@ -1,3 +1,4 @@
+import { fitView } from './floatViewer';
 import { WireRouter, type Rect, type WireStyle } from './wireRoute';
 import { nextWindow, type CullWindow } from './cull';
 
@@ -36,6 +37,10 @@ export class GraphController {
   readonly frameEls = new Map<string, HTMLElement>();
   /** Per wire: [hit path, drawn path, the copy drawn above the nodes (only used when no clean route exists)]. */
   readonly edgeEls = new Map<string, SVGPathElement[]>();
+  /** Float look only: per wire the group of extra paths (glow, glow, flow dots, pulse) drawn on top of it; wireFlow.ts sets their state. Their `d` follows the drawn path. */
+  readonly edgeFx = new Map<string, SVGGElement>();
+  /** Called when a wire's extra paths are mounted (wireFlow gives it its state at once). */
+  onFxMount: ((id: string, g: SVGGElement) => void) | null = null;
   /** The blend gradient of each wire whose two ends differ in type (kept in step with the path while dragging). */
   readonly edgeGrads = new Map<string, SVGLinearGradientElement>();
   /** Change how wires are drawn now (the caller redraws the wires). */
@@ -96,6 +101,7 @@ export class GraphController {
     if (this.root) {
       const g = 24 * zoom;
       this.root.style.setProperty('--grid', `${g}px`);
+      this.root.toggleAttribute('data-nogrid', g < 10);
       this.root.style.setProperty('--gx', `${x}px`);
       this.root.style.setProperty('--gy', `${y}px`);
       this.root.style.setProperty('--zoom', String(zoom));
@@ -139,12 +145,11 @@ export class GraphController {
   /** Fit a world rectangle into the view. */
   fit(bounds: { x: number; y: number; w: number; h: number }, maxZoom = 1.2): void {
     const r = this.rect();
-    const free = this.freeRect?.() ?? { x: 0, y: 0, w: r.width, h: r.height };
-    const pad = 56;
-    const z = Math.min(maxZoom, Math.max(0.15, Math.min((free.w - pad * 2) / Math.max(1, bounds.w), (free.h - pad * 2) / Math.max(1, bounds.h))));
-    this.view.zoom = z;
-    this.view.x = free.x + (free.w - bounds.w * z) / 2 - bounds.x * z;
-    this.view.y = free.y + (free.h - bounds.h * z) / 2 - bounds.y * z;
+    const whole = { x: 0, y: 0, w: r.width, h: r.height };
+    const v = fitView(bounds, this.freeRect?.() ?? whole, whole, maxZoom);
+    this.view.zoom = v.zoom;
+    this.view.x = v.x;
+    this.view.y = v.y;
     this.applyView();
   }
 

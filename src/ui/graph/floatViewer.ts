@@ -16,8 +16,15 @@ export interface Box {
   h: number;
 }
 
-/** About 45% of the column's width stays free beside the card (and 44% of its height below it): room for the nodes at 1280x720. */
-export const DEFAULT_FLOAT_VIEWER: FloatViewerPref = { w: 0.55, h: 0.56 };
+/** About half of the column's width stays free beside the card (and half of its height below it). */
+export const DEFAULT_FLOAT_VIEWER: FloatViewerPref = { w: 0.48, h: 0.5 };
+/** A centre column narrower than this gets the card across the whole top instead of in the corner. */
+export const NARROW_COLUMN = 560;
+export const NARROW_FLOAT_VIEWER: FloatViewerPref = { w: 1, h: 0.42 };
+/** The card's default fractions for a column this wide (a stored pref of the user wins over this, see App). */
+export const defaultFloatViewer = (colW: number): FloatViewerPref => (colW < NARROW_COLUMN ? NARROW_FLOAT_VIEWER : DEFAULT_FLOAT_VIEWER);
+/** Fit view never zooms below this just to get out from under the card. */
+export const FIT_MIN_ZOOM = 0.5;
 export const FLOAT_VIEWER_MIN = { w: 240, h: 200 };
 
 /** A stored pref made safe: anything that is not two sensible fractions becomes the default. */
@@ -25,6 +32,15 @@ export function sanitizeFloatViewer(v: unknown): FloatViewerPref {
   const o = (v ?? {}) as { w?: unknown; h?: unknown };
   const ok = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0.05 && n <= 1;
   return { w: ok(o.w) ? o.w : DEFAULT_FLOAT_VIEWER.w, h: ok(o.h) ? o.h : DEFAULT_FLOAT_VIEWER.h };
+}
+
+/** A stored pref, or undefined when the user never set one (the first beta's default of 0.55 x 0.56 counts as never set). */
+export function storedFloatViewer(v: unknown): FloatViewerPref | undefined {
+  const o = (v ?? undefined) as { w?: unknown; h?: unknown } | undefined;
+  if (!o || typeof o !== 'object') return undefined;
+  const p = sanitizeFloatViewer(o);
+  if ((o.w === 0.55 && o.h === 0.56) || p.w !== o.w || p.h !== o.h) return undefined;
+  return p;
 }
 
 /** The card's size in px for a column of this size: at least 240x200 (when the column is that big), never larger than the column. */
@@ -50,4 +66,26 @@ export function largestFreeRect(graph: { w: number; h: number }, card: Box | nul
   const below: Box = { x: 0, y: Math.min(graph.h, card.y + card.h), w: graph.w, h: Math.max(0, graph.h - (card.y + card.h)) };
   const best = right.w * right.h >= below.w * below.h ? right : below;
   return best.w * best.h > 0 ? best : whole;
+}
+
+/**
+ * Where to put the view so `bounds` (world) is framed. Without a card (`free` = `whole`) it is the plain fit, down to 15%.
+ * With a card, the nodes are framed in the free strip, but never below 50%:
+ * when they do not fit there the graph's top-left is put at the strip's top-left, so the start of the chain stays readable.
+ */
+export function fitView(bounds: Box, free: Box, whole: Box, maxZoom = 1.2, pad = 56): { x: number; y: number; zoom: number } {
+  const zoomFor = (r: Box) => Math.min((r.w - pad * 2) / Math.max(1, bounds.w), (r.h - pad * 2) / Math.max(1, bounds.h));
+  const clamp = (z: number, lo: number) => Math.min(maxZoom, Math.max(lo, z));
+  const carded = free.w < whole.w || free.h < whole.h || free.x > 0 || free.y > 0;
+  if (!carded) {
+    const z = clamp(zoomFor(free), 0.15);
+    return { zoom: z, x: free.x + (free.w - bounds.w * z) / 2 - bounds.x * z, y: free.y + (free.h - bounds.h * z) / 2 - bounds.y * z };
+  }
+  const floor = FIT_MIN_ZOOM;
+  const want = zoomFor(free);
+  if (want >= floor) {
+    const z = clamp(want, floor);
+    return { zoom: z, x: free.x + (free.w - bounds.w * z) / 2 - bounds.x * z, y: free.y + (free.h - bounds.h * z) / 2 - bounds.y * z };
+  }
+  return { zoom: floor, x: free.x + pad - bounds.x * floor, y: free.y + pad - bounds.y * floor };
 }

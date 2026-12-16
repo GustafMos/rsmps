@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Icon } from './components/Icon';
 import { CacheShotBar, DialogHost, ExportBar, SupportCard, Toasts } from './dialogs/Overlays';
 import { GraphView } from './graph/GraphView';
@@ -17,7 +17,7 @@ import { Transport } from './transport/Transport';
 import { Viewer } from './viewer/Viewer';
 import { trackPointer } from './lib/drag';
 import { useAppSettings } from './settings/prefs';
-import { DEFAULT_FLOAT_VIEWER, floatViewerFromDrag, floatViewerSize, largestFreeRect } from './graph/floatViewer';
+import { defaultFloatViewer, floatViewerFromDrag, floatViewerSize, largestFreeRect } from './graph/floatViewer';
 import { useShortcuts } from './shortcuts';
 import { ScanView } from './scan/ScanView';
 import { TimelineEditor } from './timeline/TimelineEditor';
@@ -70,7 +70,8 @@ export function App() {
   // Floating cards look, desktop, nothing maximised, picture and graph side by side: the viewer is a card lying over the graph
   const look = useAppSettings().look;
   const floatMode = look === 'float' && cls === 'desktop' && !over && !max && !startOpen && !(mode === 'scan' && scanStage === 1);
-  const fv = prefs.floatViewer ?? DEFAULT_FLOAT_VIEWER;
+  const [colW, setColW] = useState(1200);
+  const fv = prefs.floatViewer ?? defaultFloatViewer(colW);
   useEffect(() => {
     // the open tab's own name (a scan tab has no graph name of its own, so the graph's "Untitled" must not leak into the title)
     const set = () => {
@@ -83,13 +84,23 @@ export function App() {
     return ed.store.subscribe(set);
   }, [ed]);
 
+  // the centre column's width: a narrow one gets the card across the top by default
+  useEffect(() => {
+    const c = center.current;
+    if (!c || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => setColW(Math.round(c.clientWidth)));
+    ro.observe(c);
+    setColW(Math.round(c.clientWidth));
+    return () => ro.disconnect();
+  }, []);
+
   // fits frame the nodes in the part of the graph the floating card leaves free (the graph panel fills the whole centre column then)
   useEffect(() => {
     app.graphCtl.freeRect = () => {
       const c = center.current;
       if (!c || c.dataset.fv !== 'on') return null;
       const col = { w: c.clientWidth, h: c.clientHeight };
-      const size = floatViewerSize(ed.state.prefs.floatViewer ?? DEFAULT_FLOAT_VIEWER, col);
+      const size = floatViewerSize(ed.state.prefs.floatViewer ?? defaultFloatViewer(col.w), col);
       return largestFreeRect(col, { x: 0, y: 0, ...size });
     };
     return () => {

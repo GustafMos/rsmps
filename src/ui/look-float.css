@@ -325,6 +325,8 @@ html[data-look='float'] .rs-graph {
   background-size: var(--grid) var(--grid);
   background-position: var(--gx) var(--gy);
 }
+/* zoomed far out the dots are noise: hide them when the on-screen step is under 10px (the graph sets data-nogrid) */
+html[data-look='float'] .rs-graph[data-nogrid] { background-image: none; }
 html[data-look='float'] .rs-panel--graph > .rs-panel__head {
   position: absolute; top: var(--s-2); right: var(--s-2); z-index: 11; height: 36px; padding: 0 var(--s-1); gap: 2px; background: var(--card);
   border: 1px solid var(--card-line); border-radius: var(--r-ctl); box-shadow: var(--shadow-node);
@@ -575,7 +577,7 @@ html[data-look='float'] .rs-tries__meter > span { background: var(--on); }
 html[data-look='float'] .rs-center[data-fv='on'] { position: relative; }
 html[data-look='float'] .rs-center[data-fv='on'] > .rs-panel--viewer {
   position: absolute; top: 0; left: 0; z-index: 12; flex: none;
-  width: clamp(min(240px, 100%), calc(var(--fv-w, 0.55) * 100%), 100%); height: clamp(min(200px, 100%), calc(var(--fv-h, 0.56) * 100%), 100%);
+  width: clamp(min(240px, 100%), calc(var(--fv-w, 0.48) * 100%), 100%); height: clamp(min(200px, 100%), calc(var(--fv-h, 0.5) * 100%), 100%);
 }
 /* the graph's own pills go to the bottom-left (the top-left is under the card); the layout / maximise pill stays top-right */
 html[data-look='float'] .rs-center[data-fv='on'] .rs-graph__bar { top: auto; bottom: var(--s-2); }
@@ -592,3 +594,43 @@ html[data-look='float'] .rs-fvgrip:hover::after { border-color: var(--on); }
 html[data-look='float'] .rs-tp .rs-tp__loop.is-on, html[data-look='float'] .rs-tp .rs-tp__fill.is-on, html[data-look='float'] .rs-tp .rs-tp__keep.is-on { background: var(--well); border-color: var(--card-line); color: var(--text); }
 /* the "preview is scaled down" notice is shortened with an ellipsis inside a small floating viewer instead of being cut off mid-letter */
 html[data-look='float'] .rs-viewer__scaled { max-width: calc(100% - 2 * var(--s-3)); overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- wires: states (glow + flow), drawn by wireFlow.ts through data-ws on each wire's <g> ---------- */
+/* No filters, no blur: the glow is a wider faint copy of the path; the motion is stroke-dashoffset in steps (about 20 repaints a second).
+   data-wm on the graph is set only while something plays or runs (and the tab is shown, motion is allowed, nothing is being dragged). */
+html[data-look='float'] .rs-wfx { display: none; fill: none; pointer-events: none; stroke-linecap: round; }
+html[data-look='float'] .rs-wfx--ga { stroke-width: 8px; opacity: 0.24; }
+html[data-look='float'] .rs-wfx--gb { stroke-width: 14px; opacity: 0.09; }
+html[data-look='float'] .rs-wfx--fl { stroke-width: 3px; stroke-dasharray: 2 22; stroke: color-mix(in srgb, var(--wc, #fff) 55%, #fff); }
+html[data-look='float'] .rs-wfx--fl.rs-wire--mix { stroke: var(--wire-mix); }
+html[data-look='float'] .rs-wfx--pu { stroke-width: 3.5px; stroke-dasharray: 7 200; stroke-dashoffset: 7; stroke: color-mix(in srgb, var(--wc, #fff) 45%, #fff); }
+html[data-look='float'] .rs-wfx--pu.rs-wire--mix { stroke: var(--wire-mix); }
+/* terrain wires keep their outline and get no glow */
+html[data-look='float'] .rs-wire--terrain.rs-wfx--ga, html[data-look='float'] .rs-wire--terrain.rs-wfx--gb { display: none !important; }
+/* off: grey dashes */
+html[data-look='float'] .rs-wire-g[data-ws='off'] > .rs-wire { stroke: #5a5d66; stroke-width: 1.6px; stroke-dasharray: 4 5; opacity: 1; }
+/* computing: the wire itself is round dots, faint glow */
+html[data-look='float'] .rs-wire-g[data-ws='computing'] > .rs-wire { stroke-width: 2.6px; stroke-dasharray: 0.1 7; opacity: 1; }
+html[data-look='float'] .rs-wire-g[data-ws='computing'] > .rs-wfx-g > .rs-wfx--ga { display: inline; opacity: 0.08; }
+/* cached: steady glow */
+html[data-look='float'] .rs-wire-g[data-ws='cached'] > .rs-wfx-g > .rs-wfx--ga { display: inline; }
+/* live: glow, plus dots drifting forward (the dots only exist while the wire is allowed to move: data-mv) */
+html[data-look='float'] .rs-wire-g[data-ws='live'] > .rs-wfx-g > .rs-wfx--ga, html[data-look='float'] .rs-wire-g[data-ws='live'] > .rs-wfx-g > .rs-wfx--gb { display: inline; }
+html[data-look='float'] .rs-wire-g[data-ws='live'][data-mv] > .rs-wfx-g > .rs-wfx--fl { display: inline; }
+/* too many wires: states are only plain / dotted / dashed lines */
+html[data-look='float'] .rs-graph[data-wnog] .rs-wfx--ga, html[data-look='float'] .rs-graph[data-wnog] .rs-wfx--gb { display: none !important; }
+/* the one pulse along a still wire whose value just changed */
+html[data-look='float'] .rs-wire-g[data-pulse] > .rs-wfx-g > .rs-wfx--pu { display: inline; }
+/* motion: only while the graph says so */
+@keyframes wfx-flow { to { stroke-dashoffset: -24; } }
+@keyframes wfx-march { to { stroke-dashoffset: -7.1; } }
+@keyframes wfx-pulse { from { stroke-dashoffset: 7; } to { stroke-dashoffset: -100; } }
+html[data-look='float'] .rs-graph[data-wm='on'] .rs-wire-g[data-ws='live'][data-mv] > .rs-wfx-g > .rs-wfx--fl { animation: wfx-flow 1.2s steps(24) infinite; }
+html[data-look='float'] .rs-graph[data-wm='on'] .rs-wire-g[data-ws='computing'][data-mv] > .rs-wire { animation: wfx-march 0.5s steps(10) infinite; }
+html[data-look='float'] .rs-graph[data-wm='on'] .rs-wire-g[data-pulse] > .rs-wfx-g > .rs-wfx--pu { animation: wfx-pulse 1s steps(20) 1 forwards; }
+/* paused while the user pans / drags / draws a wire / boxes */
+html[data-look='float'] .rs-graph.is-panning .rs-wire-g *, html[data-look='float'] .rs-graph.is-dragging .rs-wire-g *, html[data-look='float'] .rs-graph.is-wiring .rs-wire-g *,
+html[data-look='float'] .rs-graph.is-boxing .rs-wire-g *, html[data-look='float'] .rs-graph.is-space .rs-wire-g * { animation-play-state: paused !important; }
+@media (prefers-reduced-motion: reduce) {
+  html[data-look='float'] .rs-wire-g *, html[data-look='float'] .rs-wire-g { animation: none !important; }
+}

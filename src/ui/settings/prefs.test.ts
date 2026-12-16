@@ -9,6 +9,12 @@ describe('loadAppSettings', () => {
     expect(loadAppSettings(() => JSON.stringify({ look: 'classic' })).look).toBe('classic');
   });
 
+  it('wire motion defaults to on and only an explicit false turns it off', () => {
+    expect(loadAppSettings(() => null).wireMotion).toBe(true);
+    expect(loadAppSettings(() => JSON.stringify({ wireMotion: 'x' })).wireMotion).toBe(true);
+    expect(loadAppSettings(() => JSON.stringify({ wireMotion: false })).wireMotion).toBe(false);
+  });
+
   it('the viewer enlarge choice defaults to today\'s behaviour and rejects junk', () => {
     expect(loadAppSettings(() => null).viewerEnlarge).toBe('auto');
     expect(loadAppSettings(() => JSON.stringify({ viewerEnlarge: 'x' })).viewerEnlarge).toBe('auto');

@@ -54,6 +54,8 @@ export interface NewProjectDefaults {
 
 export interface AppSettings {
   look: LookId;
+  /** Floating cards: wires glow and move while the graph is working. Off = the states still show, nothing moves. */
+  wireMotion: boolean;
   theme: ThemeId;
   accent: AccentId;
   uiSize: UiSize;
@@ -81,6 +83,7 @@ export const DEFAULT_NEW_PROJECT: NewProjectDefaults = {
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   look: 'float',
+  wireMotion: true,
   theme: 'dark',
   accent: 'blue',
   uiSize: 100,
@@ -122,6 +125,7 @@ export function loadAppSettings(read: () => string | null = readStorage): AppSet
   const d = DEFAULT_APP_SETTINGS;
   return {
     look: o.look === 'classic' ? 'classic' : 'float',
+    wireMotion: o.wireMotion !== false,
     theme: THEMES.some((t) => t.id === o.theme) ? (o.theme as ThemeId) : d.theme,
     accent: ACCENTS.some((a) => a.id === o.accent) ? (o.accent as AccentId) : d.accent,
     uiSize: UI_SIZES.includes(o.uiSize as UiSize) ? (o.uiSize as UiSize) : d.uiSize,

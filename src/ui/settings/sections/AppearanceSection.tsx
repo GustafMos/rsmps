@@ -5,7 +5,7 @@ import { resetPanelLayout } from '../../store/panels';
 import { useApp } from '../../store/context';
 import { nodeViewStore } from '../../store/nodeView';
 import { ACCENTS, LOOKS, THEMES, UI_SIZES, resetAppSettings, setAppSettings, useAppSettings } from '../prefs';
-import { Choice, Row, Section } from './ui';
+import { Choice, Row, Section, Switch } from './ui';
 
 export function AppearanceSection() {
   const { graphCtl } = useApp();
@@ -21,12 +21,15 @@ export function AppearanceSection() {
     <Section
       title="Appearance"
       onReset={() => {
-        resetAppSettings(['look', 'theme', 'accent', 'uiSize']);
+        resetAppSettings(['look', 'wireMotion', 'theme', 'accent', 'uiSize']);
         setWires('curved');
       }}
     >
       <Row label="Look" hint={LOOKS.find((l) => l.id === s.look)?.hint ?? ''}>
         <Choice label="Look" value={s.look} options={LOOKS} onChange={(look) => setAppSettings({ look })} />
+      </Row>
+      <Row label="Wire motion" hint="Wires glow and move while the graph is working. Turn off on slow devices.">
+        <Switch label="Wire motion" on={s.wireMotion} onChange={(v) => setAppSettings({ wireMotion: v })} />
       </Row>
       <Row label="Theme" hint={THEMES.find((t) => t.id === s.theme)?.hint ?? ''}>
         <Choice label="Theme" value={s.theme} options={THEMES} onChange={(theme) => setAppSettings({ theme })} />
