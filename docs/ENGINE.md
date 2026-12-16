@@ -246,6 +246,30 @@ indistinguishable from a built-in node. See `docs/PLUGINS.md`.
 21. New socket types beyond the originals: `regions` (tracked boxes), `camera`, `material`, `vector` (three numbers, `[x, y, z]`); param type `device`; node flags
     `playable`, `maskable`. Stream nodes can publish numbers to the picture side with `io.signal` (see audio/README.md).
 
+## Slot outputs (a loop that leaves a node and comes back into it)
+
+A wire that leaves a node and re-enters it is normally a cycle, so it is refused (a delayed output, e.g. Feedback's Last result, is the one
+exception: it carries last frame's value). A **slot output** is the second exception, for a node that must hand something to the nodes
+around it *within the same frame* and then take their answer back: Media Timeline's editor gives the outgoing / incoming pictures and the
+progress of the transition at this frame, a transition made of ordinary nodes mixes them, and the result comes back into the editor.
+
+- `OutputDef.slot: true` marks the node's **early part**; `InputDef.afterSlot: true` marks the inputs the early part may not read. A node
+  has both or neither (checked at registration); a slot output cannot be `delayed`.
+- At port level there is no loop: slot outputs depend only on the other inputs and on time; the main outputs depend on all inputs. The
+  engine therefore evaluates the early part as its own unit: `evalNode(id, scope, lite, 'slot')` (the part is an argument, never on
+  `Scope`), its own cache entry and `reads` entry. Its key is the node's normal key built WITHOUT the afterSlot inputs plus a fixed `|slot`
+  suffix, so editing what is wired into the afterSlot input never invalidates it. `render` gets `ctx.part === 'slot'`, `ctx.in` is null for
+  the afterSlot inputs, `ctx.pull` on one throws, and `ctx.wants` is true only for the slot outputs. The node returns only slot outputs
+  then and only the other outputs in the main part (the engine drops the wrong ones).
+- `structSig`: a wire leaving a slot output takes the early-part signature of its source, which is what ends the walk. `dependsOnLive`,
+  the live-history key and the evaluation memo / stack are part-aware the same way.
+- Time is the only context. The early part must be a function of its inputs and the frame: it may not use `lastState`, `keepState` or
+  `previous` (they throw in dev), so nothing about it is keyed by node id alone. A time-shifted pull of a slot output (Echo, Delay inside
+  the loop) just asks the early part at another frame. The clips the early part pulls are the same cache entries the main part pulls.
+- Loop check (`graph.ts`, `connectError`): a cycle is legal only if it leaves a slot output and re-enters the same node through an
+  afterSlot input. Any path from a non-slot output back into the node, or a slot output into an ordinary input, stays "That would create a loop".
+- Speed panel: the early part's time is added to the node's own (`timings` are per node id). Auto layout treats the wire into the afterSlot input as the one that returns.
+
 ## GPU memory (rules added by the memory pass)
 
 Measured before the pass: one Pixel Sort on a 4K image held **5.9 GB** of textures for a moment (78 passes of a 67 MB
