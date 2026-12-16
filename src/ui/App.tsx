@@ -40,6 +40,8 @@ import { StartScreen } from './start/StartScreen';
 import { useStartOpen } from './start/startOpen';
 import { GameBar } from './transport/GameBar';
 import { graphOverDefault } from './responsive/graphOver';
+// the "Floating cards" look (html[data-look='float']) comes last of all: it overrides the layers above only while that look is on
+import './look-float.css';
 
 export function App() {
   const { ed, io } = useApp();

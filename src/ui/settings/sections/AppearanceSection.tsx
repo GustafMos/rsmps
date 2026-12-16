@@ -4,7 +4,7 @@ import type { WireStyle } from '../../graph/wireRoute';
 import { resetPanelLayout } from '../../store/panels';
 import { useApp } from '../../store/context';
 import { nodeViewStore } from '../../store/nodeView';
-import { ACCENTS, THEMES, UI_SIZES, resetAppSettings, setAppSettings, useAppSettings } from '../prefs';
+import { ACCENTS, LOOKS, THEMES, UI_SIZES, resetAppSettings, setAppSettings, useAppSettings } from '../prefs';
 import { Choice, Row, Section } from './ui';
 
 export function AppearanceSection() {
@@ -21,10 +21,13 @@ export function AppearanceSection() {
     <Section
       title="Appearance"
       onReset={() => {
-        resetAppSettings(['theme', 'accent', 'uiSize']);
+        resetAppSettings(['look', 'theme', 'accent', 'uiSize']);
         setWires('curved');
       }}
     >
+      <Row label="Look" hint={LOOKS.find((l) => l.id === s.look)?.hint ?? ''}>
+        <Choice label="Look" value={s.look} options={LOOKS} onChange={(look) => setAppSettings({ look })} />
+      </Row>
       <Row label="Theme" hint={THEMES.find((t) => t.id === s.theme)?.hint ?? ''}>
         <Choice label="Theme" value={s.theme} options={THEMES} onChange={(theme) => setAppSettings({ theme })} />
       </Row>

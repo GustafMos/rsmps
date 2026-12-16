@@ -3,6 +3,12 @@ import { DEFAULT_PROJECT } from '../../engine/types';
 import { DEFAULT_APP_SETTINGS, applyNewProjectDefaults, loadAppSettings, saveAppSettings, validateNewProject } from './prefs';
 
 describe('loadAppSettings', () => {
+  it('the look defaults to Floating cards and rejects junk', () => {
+    expect(loadAppSettings(() => null).look).toBe('float');
+    expect(loadAppSettings(() => JSON.stringify({ look: 'x' })).look).toBe('float');
+    expect(loadAppSettings(() => JSON.stringify({ look: 'classic' })).look).toBe('classic');
+  });
+
   it('the viewer enlarge choice defaults to today\'s behaviour and rejects junk', () => {
     expect(loadAppSettings(() => null).viewerEnlarge).toBe('auto');
     expect(loadAppSettings(() => JSON.stringify({ viewerEnlarge: 'x' })).viewerEnlarge).toBe('auto');
