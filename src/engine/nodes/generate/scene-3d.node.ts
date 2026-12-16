@@ -19,23 +19,33 @@ import type { ImageLayer, ModelPart } from '../../types';
  * picture, with a note saying what (lib/raytrace/rt-render.ts). Only this node's picture is affected: nothing global, no new wire.
  * LIMITS: wireframe and Deform of the source nodes are not carried by the wire.
  */
-const RT_PASSES: Record<string, number> = { quick: 16, good: 64, best: 256 };
-const RT_NAMES: Record<string, string> = { quick: 'Quick', good: 'Good', best: 'Best' };
+// Samples: "Viewport samples" is how far the picture sharpens while you work, "Render samples" what an export (High quality render) takes.
+// Projects saved before these two settings have the old Raytrace quality (rtQuality): Quick 16, Good 64, Best 256 samples for both. A node
+// that never stored them reads 64 (what Good was), so an old Quick or Best still gives its old number until the new setting is touched.
+const RT_LEGACY: Record<string, number> = { quick: 16, good: 64, best: 256 };
+export const RT_UNSET_SAMPLES = 64;
 const raytraced = (p: Record<string, unknown>) => p.raytraced === true;
+const samplesOf = (v: unknown, legacy: unknown): number => {
+  const n = typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : RT_UNSET_SAMPLES;
+  return n === RT_UNSET_SAMPLES && typeof legacy === 'string' && legacy in RT_LEGACY ? RT_LEGACY[legacy] : n;
+};
+/** Samples the picture sharpens to while you work (the Viewport samples), and for an export (the Render samples). */
+export const rtViewSamples = (p: Record<string, unknown>): number => samplesOf(p.rtViewSamples, p.rtQuality);
+export const rtRenderSamples = (p: Record<string, unknown>): number => samplesOf(p.rtRenderSamples, p.rtQuality);
 
 export default defineNode({
   id: 'scene-3d',
   title: '3D Scene',
   category: 'generate',
   description: 'Puts several 3D models in one picture so they hide behind each other correctly. Wire the 3D Model output of 3D Objects, 3D Characters and 3D Modelers into it.',
-  keywords: ['scene', '3d', 'models', 'combine', 'together', 'group', 'world', 'stage', 'character', 'cube', 'depth', 'occlusion', 'merge', 'send depth', 'send normals', 'layers', 'aov', 'passes'],
+  keywords: ['scene', '3d', 'models', 'combine', 'together', 'group', 'world', 'stage', 'character', 'cube', 'depth', 'occlusion', 'merge', 'send depth', 'send normals', 'layers', 'aov', 'passes', 'samples', 'quality', 'noise', 'preview', 'render'],
   guide: {
     does: 'Draws several 3D models together, in one picture, as real 3D: a model in front hides the one behind it.',
     steps: [
       'On a 3D Object, Image to 3D, 3D Character, 3D Modeler, Flag, Cape or Cloth, press Put in a 3D Scene. It adds this node and wires the model in for you. (By hand: turn on the 3D Model output of that node and wire it into 3D Models.)',
       'Add more models with + add model, or press Put in a 3D Scene on another node. Each keeps its own place, size and turn: move it on its own node. Wire a Camera into Camera to look from somewhere else, and a Sky into Sky to light the models from all around and give shiny ones something to reflect.',
       'Set the light here (turn on Shadows for real shadows between the models; with a Smoke & Fire 3D in the scene the smoke then shades the floor and models behind it). It lights every model in the scene the same. For depth of field, wire the Depth output into Depth Convert and that into the Depth input of Lens Blur.',
-      'For real light, tick Raytraced under Lighting (on a computer). The normal picture shows at once and sharpens in a few seconds; Raytrace quality sets how far.',
+      'For real light, tick Raytraced under Lighting (on a computer). Orbiting shows a small quick picture; when you stop it sharpens to the Viewport samples. A High quality render uses the Render samples.',
     ],
     needs: [{ input: 'models', hint: 'Wire the 3D Model output of a 3D Object, 3D Character or 3D Modeler in.' }],
     seeAlso: ['sky', 'object-3d', 'character-3d', 'modeler-3d', 'camera', 'depth-convert', 'lens-blur'],
@@ -70,6 +80,37 @@ export default defineNode({
     gloss: { ...LIGHT_PARAMS.gloss, visibleIf: (p) => !raytraced(p) },
     ...LIGHT_FROM_CAMERA_PARAM,
     raytraced: { type: 'bool', default: false, label: 'Raytraced', group: 'Lighting', desktopOnly: true, hint: 'Real light: soft shadows, light bouncing between things, true reflections. Slower: the picture sharpens while you wait. Smoke and fire take part in the real light: they cast shadows and are lit by the Sky and the fire. Toon, Hologram, Matcap and Wire looks and fog are drawn on top the normal way.' },
+    rtViewSamples: {
+      type: 'number',
+      default: 16,
+      absent: RT_UNSET_SAMPLES,
+      min: 1,
+      max: 4096,
+      step: 1,
+      integer: true,
+      label: 'Viewport samples',
+      group: 'Lighting',
+      desktopOnly: true,
+      aka: ['quality', 'passes', 'samples', 'noise', 'preview'],
+      hint: 'How many samples the picture takes while you work. More is cleaner and slower: it sharpens for longer after you stop moving. While you orbit or drag, a small quick picture shows instead.',
+      visibleIf: (p) => raytraced(p),
+    },
+    rtRenderSamples: {
+      type: 'number',
+      default: 256,
+      absent: RT_UNSET_SAMPLES,
+      min: 1,
+      max: 4096,
+      step: 1,
+      integer: true,
+      label: 'Render samples',
+      group: 'Lighting',
+      desktopOnly: true,
+      aka: ['quality', 'passes', 'samples', 'noise', 'render', 'export'],
+      hint: 'How many samples a final render or export takes. Use a high number here (256 is clean, 1024 is very clean); the picture on screen stays quick.',
+      visibleIf: (p) => raytraced(p),
+    },
+    // Old projects: the choice that Viewport and Render samples replace. Hidden; it only sets the sample counts of a node that never stored them.
     rtQuality: {
       type: 'enum',
       default: 'good',
@@ -77,13 +118,13 @@ export default defineNode({
       group: 'Lighting',
       advanced: true,
       desktopOnly: true,
-      hint: 'How long the picture sharpens: Quick is rough in a moment, Good takes a few seconds, Best is the cleanest (and what a High quality render uses).',
+      hint: 'Old setting, replaced by Viewport samples and Render samples.',
       options: [
         { value: 'quick', label: 'Quick' },
         { value: 'good', label: 'Good' },
         { value: 'best', label: 'Best' },
       ],
-      visibleIf: (p) => raytraced(p),
+      visibleIf: () => false,
     },
     shadows: { type: 'bool', default: false, label: 'Shadows', group: 'Lighting', hint: 'Real shadows from the light: models shadow each other and themselves, and fall on a model used as the floor. Turn on for a table under a donut.', visibleIf: (p) => !raytraced(p) },
     shadowSoftness: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Shadow softness', group: 'Lighting', advanced: true, hint: 'How blurry the edge of the shadows is. With Raytraced: the size of the sun.', visibleIf: (p) => p.shadows === true || raytraced(p) },
@@ -100,10 +141,11 @@ export default defineNode({
       hint: "Adds the scene's depth and normals to the picture so Lens Blur, Depth Slice and Pick Layer can use them.",
     },
   },
-  heavy: { best: (p) => (p.raytraced === true ? { rtQuality: 'best' } : {}) },
+  // a High quality render takes the Render samples (never fewer than the viewport shows)
+  heavy: { best: (p) => (p.raytraced === true ? { rtViewSamples: Math.max(rtViewSamples(p), rtRenderSamples(p)) } : {}) },
   summary: (p, wired) =>
     wired?.has('models')
-      ? `Drawing the wired models together${wired.has('sky') ? ' · lit by the Sky' : ''}${p.raytraced ? ` · raytraced (${RT_NAMES[p.rtQuality as string] ?? 'Good'})` : `${p.shadows ? ' · shadows' : ''}${p.fireShadows !== false ? ' · fire shadows' : ''}`}${p.groundShadow ? ' · ground shadow' : ''}`
+      ? `Drawing the wired models together${wired.has('sky') ? ' · lit by the Sky' : ''}${p.raytraced ? ` · raytraced (${rtViewSamples(p)} samples)` : `${p.shadows ? ' · shadows' : ''}${p.fireShadows !== false ? ' · fire shadows' : ''}`}${p.groundShadow ? ' · ground shadow' : ''}`
       : 'Wire 3D Models in',
   async render(ctx) {
     const p = applyCameraLight(ctx.params, ctx.in.camera);
@@ -122,7 +164,7 @@ export default defineNode({
       shadowSoftness: typeof p.shadowSoftness === 'number' ? p.shadowSoftness : 0.5,
       fireShadows: p.fireShadows !== false,
       raytraced: rt,
-      rtPasses: RT_PASSES[p.rtQuality as string] ?? RT_PASSES.good,
+      rtPasses: ctx.quality === 'final' ? rtRenderSamples(p) : rtViewSamples(p),
     });
     const wantsDepth = ctx.wants('depth');
     let image = r.image;

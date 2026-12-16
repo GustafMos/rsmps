@@ -47,7 +47,7 @@ const doc = (sceneParams: Record<string, unknown>, cam?: Record<string, unknown>
   edges: [wire(1, 'f', 'model', 's', 'models'), wire(2, 'b', 'model', 's', 'models'), ...(cam ? [wire(3, 'k', 'camera', 's', 'camera')] : [])],
 });
 
-const QUICK = { raytraced: true, rtQuality: 'quick' };
+const QUICK = { raytraced: true, rtViewSamples: 16, rtRenderSamples: 16 };
 
 async function ask(h: Awaited<ReturnType<typeof harness>>, g: GraphDoc, opts: { port?: string; quality?: 'preview' | 'final' } = {}): Promise<{ res: EvalResult; data: Uint8ClampedArray }> {
   const res = await h.engine.evaluate({ graph: g, node: 's', port: opts.port ?? 'image', quality: opts.quality });
@@ -63,19 +63,23 @@ const fromHalf = (h: number) => {
 
 it('has the tick, the quality choice, the phone flag and a heavy "best"', () => {
   expect(scene.params.raytraced).toMatchObject({ type: 'bool', default: false, group: 'Lighting', desktopOnly: true, label: 'Raytraced' });
-  expect(scene.params.rtQuality).toMatchObject({ type: 'enum', default: 'good', advanced: true, desktopOnly: true, label: 'Raytrace quality' });
-  expect((scene.params as any).rtQuality.visibleIf!({ raytraced: true })).toBe(true);
-  expect((scene.params as any).rtQuality.visibleIf!({ raytraced: false })).toBe(false);
+  expect(scene.params.rtViewSamples).toMatchObject({ type: 'number', default: 16, min: 1, max: 4096, integer: true, desktopOnly: true, label: 'Viewport samples' });
+  expect(scene.params.rtRenderSamples).toMatchObject({ type: 'number', default: 256, min: 1, max: 4096, integer: true, desktopOnly: true, label: 'Render samples' });
+  for (const k of ['rtViewSamples', 'rtRenderSamples']) {
+    expect((scene.params as any)[k].visibleIf!({ raytraced: true })).toBe(true);
+    expect((scene.params as any)[k].visibleIf!({ raytraced: false })).toBe(false);
+  }
+  expect((scene.params as any).rtQuality.visibleIf!({ raytraced: true })).toBe(false); // the old choice stays only to carry old projects
   for (const k of ['shadows', 'fireShadows', 'specular', 'gloss']) {
     expect((scene.params as any)[k].visibleIf!({ raytraced: true })).toBe(false);
     expect((scene.params as any)[k].visibleIf!({ raytraced: false })).toBe(true);
   }
   expect(scene.params.shadowSoftness.visibleIf!({ shadows: false, raytraced: true })).toBe(true);
   expect(scene.params.shadowSoftness.visibleIf!({ shadows: false, raytraced: false })).toBe(false);
-  expect(scene.heavy!.best!({ raytraced: true } as never)).toEqual({ rtQuality: 'best' });
+  expect(scene.heavy!.best!({ raytraced: true, rtViewSamples: 16, rtRenderSamples: 256 } as never)).toEqual({ rtViewSamples: 256 });
   expect(scene.heavy!.best!({ raytraced: false } as never)).toEqual({});
   expect(scene.guide!.steps.length).toBeLessThanOrEqual(4);
-  expect(scene.summary!({ raytraced: true, rtQuality: 'good' } as never, new Set(['models']))).toMatch(/raytraced \(Good\)/);
+  expect(scene.summary!({ raytraced: true, rtViewSamples: 16 } as never, new Set(['models']))).toMatch(/raytraced \(16 samples\)/);
   expect(scene.summary!({ raytraced: true, rtQuality: 'good', shadows: true, fireShadows: true } as never, new Set(['models']))).not.toMatch(/shadows/);
 });
 
@@ -127,15 +131,15 @@ async function sharpening(): Promise<void> {
     const n = last.res.provisional?.get('s');
     if (!n) break;
     notes.push(n);
-    expect(n).toMatch(/^Raytraced · sharpening \d+ of 16$/);
+    expect(n).toMatch(/^Raytraced · \d+ of 16$/);
   }
   console.log('DBG', JSON.stringify(notes), [...(last.res.notes ?? [])], [...last.res.timings.keys()], last.res.errors.size);
   expect(last.res.provisional).toBeUndefined();
-  expect(last.res.notes?.get('s')).toMatch(/^Raytraced · done · \d+ passes/);
+  expect(last.res.notes?.get('s')).toMatch(/^Raytraced · done · \d+ samples/);
   expect(same(last.data, raster)).toBe(false); // the traced picture
   const again = await ask(h, g);
   expect(again.res.timings.has('s')).toBe(false); // from the cache: nothing rendered
-  expect(again.res.notes?.get('s')).toMatch(/^Raytraced · done · \d+ passes/); // a cached node keeps its note
+  expect(again.res.notes?.get('s')).toMatch(/^Raytraced · done · \d+ samples/); // a cached node keeps its note
   expect(same(again.data, last.data)).toBe(true);
   // the final quality (an export) makes exactly the same bytes in one call
   h.engine.clear();
@@ -209,7 +213,7 @@ it('Ground shadow with Raytraced: no "cannot draw" note, a traced picture, a sha
   const g = only({ ...QUICK, groundShadow: true, groundStrength: 1 });
   let last = await ask(h, g);
   for (let i = 0; i < 120 && last.res.provisional; i++) last = await ask(h, g);
-  expect(last.res.notes?.get('s')).toMatch(/^Raytraced · done · \d+ passes/);
+  expect(last.res.notes?.get('s')).toMatch(/^Raytraced · done · \d+ samples/);
   const plain = await ask(h, only(QUICK));
   let withGround = 0, withoutGround = 0;
   for (let i = 3; i < last.data.length; i += 4) { if (last.data[i] > 0) withGround++; if (plain.data[i] > 0) withoutGround++; }

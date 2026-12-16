@@ -16,11 +16,30 @@ it affects only the models wired into that 3D Scene.
 
 1. Wire your models (and a floor) into a 3D Scene.
 2. Open Lighting and tick **Raytraced**.
-3. Wait: the node line reads "Raytraced · sharpening 12 of 64", then "Raytraced · done · 64 passes · 38 ms each · 256 px tiles".
-4. Pick **Raytrace quality** (Quick 16 passes, Good 64, Best 256) if you want it cleaner or faster. Export always draws every pass.
+3. Wait: the node line reads "Raytraced · 12 of 16", then "Raytraced · done · 16 samples · 38 ms each · 256 px tiles".
+   While you orbit the camera or drag something it reads "Raytraced · moving": a small quick picture, enlarged, that follows your hand.
+4. Set **Viewport samples** (default 16) for how clean the picture gets while you work, and **Render samples** (default 256) for a final
+   render or export (a High quality render raises the picture to the Render samples).
 
-The last line is also the speed report: passes, measured milliseconds per pass, and the tile size the card settled on. If you send a
-bug or a speed question, paste that line.
+The last line is also the speed report: samples, measured milliseconds per sample, and the tile size the card settled on. If you send a
+bug or a speed question, paste that line. Once it says "done" nothing more is traced until something in the picture changes.
+
+### Viewport samples, Render samples, moving (Blender Cycles' way of working)
+
+- `rtViewSamples` (1 to 4096, default 16): a preview (and the viewer) sharpens to this many samples, then stops. `rtRenderSamples` (default 256):
+  what `ctx.quality === 'final'` (export) takes. The old Raytrace quality (`rtQuality`, Quick 16, Good 64, Best 256) stays as a hidden setting.
+  A node saved before the new settings never stored them: they read 64 (what Good was) unless its `rtQuality` was Quick or Best, which still
+  gives 16 or 256, so old projects look the same. (No project edition step: those ask the owner to convert, and nothing here changes a look.)
+- While the picture keeps changing (a different picture asked within 400 ms of the last ask: an orbit, a gizmo drag, an animated camera) the
+  tracer draws ONE sample at a quarter of the pixels per axis (`RT_MOVE_SCALE`), denoised and enlarged to full size, as a provisional
+  picture. When the same picture is asked again 200 ms later (`RT_STILL_MS`) it sharpens at full size from the first sample. Playback
+  traces nothing (as before). The detection is per card inside `rt-render.ts`: no global state, nothing wired.
+- A camera move re-uses everything but the trace: the packed scene, BVHs and uploaded buffers are found by `sceneKey` (the parts and the ground,
+  not the camera), the Sky's table is per Sky picture, the kernel is built once. `rtStats` (exported) counts packs, uploads, scene reuse, passes
+  and milliseconds per phase; the tests read it.
+- An ask never runs past its 100 ms by a whole pass any more: `tracePasses` can stop between two groups of tiles (`stop`) and the next ask
+  resumes there (`resume`); the resolve shader counts the extra sample only for the pixels already traced. A scene whose one pass takes
+  seconds (smoke on a big picture) therefore answers in about a group of tiles, and the final bytes for a sample count do not change.
 
 ## What is traced
 
@@ -61,7 +80,7 @@ too slow for the smallest tile. Each shows one plain line on the node. Never a h
 
 Mechanics: one sample per pixel per pass, dispatched tile by tile (start 256 px; halves over 30 ms, doubles under 8 ms) so a slow card
 never gets one long dispatch. Random numbers are hash(pixel, pass, seed), so the sum buffer is bit-identical however passes and tiles were
-split (ENGINE rule 9). A preview ask works about 100 ms and returns `ctx.provisional`; the finished picture is an ordinary cached result.
+split (ENGINE rule 9). A preview ask works about 100 ms (it may end inside a pass) and returns `ctx.provisional`; the finished picture is an ordinary cached result.
 Then an à-trous denoise guided by normal, depth and albedo (no model weights), weaker with more passes, off from 256.
 
 ## The layer 2 hook
