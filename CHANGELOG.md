@@ -4,12 +4,28 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+## [0.90.0-beta.32] - 2026-12-16
+
+Orbit view is lighter, Screen Wall and Projector Camera.
+
+### Added
+- **Screen Wall node** (Transform): turn phones, tablets and old monitors into one big screen. Wire a picture in, let every device scan the QR code and tap once, and each shows its own square code. Take one photo of them all (with any joined phone, or drop a photo in) and the app works out where every screen is, how big and which way round. The picture then runs across all of them, live. Move a phone and take the photo again. Fill or Stretch, picture size up to 3840 px, drag a screen on the picture to fine-tune, up to 48 screens. New template "Screen Wall".
+- **Projector Camera**: project onto a real object from its 3D model. Pick corners on the model, aim each numbered cross at the real corner, and the node finds where the projector stands, its lens angle and lens shift. Wire its Camera into a 3D Scene and the picture lands on the object. Four points are enough; six or more also find the lens shift.
+- **Calibrate Projector** on a 3D Scene's Do more page: adds the Projector Camera, wires the scene's model and camera, and lays the guides over the scene in one step.
+- Template "Projector Camera: map a box".
+
 ### Changed
 - Orbit view is much lighter on scenes built from parts: while you look around, only the 3D Scene is drawn again. Before, every part wired into it (Smoke & Fire, 3D Object, Character and so on) also drew its own picture again on each mouse move, although nobody saw it.
 - 3D parts no longer draw a picture that nothing uses. A Smoke & Fire 3D, Explosion 3D, 3D Object, 3D Character, Animal, Cape, Cloth or Flag that only gives its 3D Model to a 3D Scene skips its own picture; looking at the part itself, or wiring its Image, draws it as before.
 
 ### Fixed
 - The Speed panel no longer shows the internal name "__wc0": the viewer's hidden cameras show as one row called "Orbit view".
+
+### Known limits
+- Screen Wall is not tested on real phones, iOS Safari, mobile data (TURN) or a real deployed relay. Projector Camera is not tested with a real projector and a real object, or pinch zoom in Pick on a real phone.
+
+### Relay update needed for Screen Wall
+- Screen Wall uses the same small relay as Crowd Cameras. If you run your own relay, deploy it again (same Deploy button): a relay deployed before this version is too old, and the node tells you when yours is. Crowd Cameras keeps working with old and new relays.
 
 ## [0.90.0-beta.31] - 2026-12-16
 

@@ -46,3 +46,9 @@ Finds where a real projector stands, from the 3D model of what it lights. Pick a
 - [3D Camera](camera.md)
 - [Projection Map](projection-map.md)
 - [Corner Pin](corner-pin.md)
+
+## See it working
+
+These templates use it. Open one and press play.
+
+- **Projector Camera: map a box** (template): Light a real box from its 3D model. Select the Projector Camera, tap 6 corners in Pick, switch to Aim and drag each cross onto the real corner.

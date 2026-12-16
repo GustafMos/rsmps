@@ -14,10 +14,11 @@ A camera carries its point of view and also its light and floor, so the effect f
 
 A wire joins an output to an input of the same type. Sockets are colored by type, and the app refuses a wire that does not fit.
 
-## Nodes that make camera (10)
+## Nodes that make camera (11)
 
 - [Path Camera](../nodes/path-camera.md)
 - [3D Camera](../nodes/camera.md)
+- [Projector Camera](../nodes/projector-camera.md)
 - [Splat from Video](../nodes/splat-train.md)
 - [AR Camera](../nodes/ar-camera.md)
 - [Phone Link](../nodes/phone-link.md)

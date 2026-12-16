@@ -38,4 +38,5 @@ Fractal noise texture. Animates and loops seamlessly over the project duration.
 These templates use it. Open one and press play.
 
 - **Retro green plasma** (template): Scrolling noise in the four greens of a handheld, with scanlines. Loops exactly.
-- **Neon flow background** (template): A moving neon background of flowing green, pink, violet and orange bands. No clip needed. Change Colors or Bands on the Color Cycle node.
+- **Screen Wall** (template): One picture across separate screens (phones, tablets, a monitor). Three example screens are placed: select Screen Wall and drop a photo of yours.
+- **Projector Camera: map a box** (template): Light a real box from its 3D model. Select the Projector Camera, tap 6 corners in Pick, switch to Aim and drag each cross onto the real corner.
