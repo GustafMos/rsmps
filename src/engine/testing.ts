@@ -227,6 +227,9 @@ export async function harness(extraDefs: AnyNodeDef[] = [], host: Host = nullHos
       const r = await engine.evaluate({ graph, node: added.node.id, port, seconds: opts.seconds, item: opts.item, itemCount: opts.itemCount, proxy: opts.proxy, quality: opts.quality });
       const err = r.errors.get(added.node.id);
       if (err) throw new Error(`${type}: ${err}`);
+      // The next port's evaluation may recycle this picture's texture (a node keeps only its newest few results): keep what is handed back.
+      const tex = (r.value as { texture?: GPUTexture } | null)?.texture;
+      if (tex) gpu.retain(tex);
       outputs[port] = r.value;
     }
     return outputs;

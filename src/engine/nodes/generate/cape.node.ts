@@ -59,6 +59,7 @@ export default defineNode({
   },
   outputs: { image: { type: 'image', label: 'Image' }, model: { type: 'model', label: '3D Model' } },
   optionalOutputs: ['model'],
+  skippableOutputs: ['image'],
   defaultPins: ['color', 'length', 'wind'],
   params: {
     color: {
@@ -141,7 +142,7 @@ export default defineNode({
     const size = ctx.in.size ?? ctx.canvas;
     const wired = ctx.in.character && ctx.in.character.kind === 'model' ? ctx.in.character : null;
     if (!wired) {
-      return { image: await renderModelParts(ctx, p, size, ctx.in.camera, []), model: ctx.wants('model') ? modelValue([]) : null };
+      return { image: ctx.wants('image') ? await renderModelParts(ctx, p, size, ctx.in.camera, []) : null, model: ctx.wants('model') ? modelValue([]) : null };
     }
     const body = bodyOf(wired);
     if (!body) throw new Error(NEEDS_CHARACTER);
@@ -190,7 +191,7 @@ export default defineNode({
     const mesh = clothGridMesh(layout.settings.nx, layout.settings.ny, positions, { liveKey: ctx.path, material });
     const cape: ModelPart = { mesh, matrix: IDENTITY, shading: 'smooth', tint: { mode: 'model', color: [1, 1, 1, 1] }, material: withPictureColor(null, pic) };
     const parts = [...wired.parts, cape];
-    const image = await renderModelParts(ctx, p, size, ctx.in.camera, parts);
+    const image = ctx.wants('image') ? await renderModelParts(ctx, p, size, ctx.in.camera, parts) : null;
     return { image, model: ctx.wants('model') ? modelValue(parts) : null };
   },
 });

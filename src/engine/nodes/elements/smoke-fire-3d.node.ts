@@ -76,6 +76,7 @@ export default defineNode({
     points: { type: 'points', label: 'Points', hint: 'A point wherever the smoke and fire are thick enough, coloured like the look and moving with the air. Its Color alpha is how thick it is there.' },
   },
   optionalOutputs: ['depth', 'model', 'points'],
+  skippableOutputs: ['image'],
   defaultPins: ['look', 'amount'],
   params: {
     look: {
@@ -221,22 +222,27 @@ export default defineNode({
     const az = (p.lightAzimuth * Math.PI) / 180;
     const el = (p.lightElevation * Math.PI) / 180;
     const camera = ctx.in.camera ?? defaultGasCamera(size.width, size.height);
-    const { image, depth } = renderGas(ctx.gpu, {
-      field: field.buffer,
-      nx: geo.nx,
-      ny: geo.ny,
-      nz: geo.nz,
-      lo: geo.lo,
-      hi: geo.hi,
-      camera,
-      size: { width: size.width, height: size.height, unit: size.unit ?? 1 },
-      light: [Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)],
-      time: frame / fps,
-      look: fireLook(fp),
-      hide: p.hideBehind ? ((ctx.in.hide as ImageValue | null) ?? null) : null,
-      wantDepth: ctx.wants('depth'),
-      maxSteps: geo.nx > 64 ? 150 : 110,
-    });
+    // The picture itself is only drawn when something uses it (a part wired to a 3D Scene only gives its 3D Model, which the scene draws).
+    let image: ImageValue | null = null;
+    let depth: ImageValue | null = null;
+    if (ctx.wants('image') || ctx.wants('depth')) {
+      ({ image, depth } = renderGas(ctx.gpu, {
+        field: field.buffer,
+        nx: geo.nx,
+        ny: geo.ny,
+        nz: geo.nz,
+        lo: geo.lo,
+        hi: geo.hi,
+        camera,
+        size: { width: size.width, height: size.height, unit: size.unit ?? 1 },
+        light: [Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)],
+        time: frame / fps,
+        look: fireLook(fp),
+        hide: p.hideBehind ? ((ctx.in.hide as ImageValue | null) ?? null) : null,
+        wantDepth: ctx.wants('depth'),
+        maxSteps: geo.nx > 64 ? 150 : 110,
+      }));
+    }
     // for a 3D Scene: this frame's field as a picture of tiles that rides on the model wire (the scene draws it with its own camera and sun)
     let model = null;
     let points = null;

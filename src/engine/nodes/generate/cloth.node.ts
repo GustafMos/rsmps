@@ -54,6 +54,7 @@ export default defineNode({
   },
   outputs: { image: { type: 'image', label: 'Image' }, model: { type: 'model', label: '3D Model' } },
   optionalOutputs: ['model'],
+  skippableOutputs: ['image'],
   defaultPins: ['color', 'shape', 'hold'],
   params: {
     color: {
@@ -227,7 +228,7 @@ export default defineNode({
     const mesh = clothGridMesh(settings.nx, settings.ny, positions, { liveKey: ctx.path, material, bounds: { min: lo, max: hi } });
     const cloth: ModelPart = { mesh, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], shading: 'smooth', tint: { mode: 'model', color: [1, 1, 1, 1] }, material: withPictureColor(null, pic) };
     const parts = [...own, ...wires.flatMap((m) => (m && m.kind === 'model' ? m.parts : [])), cloth];
-    const image = await renderModelParts(ctx, p, size, ctx.in.camera, parts);
+    const image = ctx.wants('image') ? await renderModelParts(ctx, p, size, ctx.in.camera, parts) : null;
     return { image, model: ctx.wants('model') ? modelValue(parts) : null };
   },
 });

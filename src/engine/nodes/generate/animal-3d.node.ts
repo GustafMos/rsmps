@@ -48,6 +48,7 @@ export default defineNode({
   },
   outputs: { image: { type: 'image', label: 'Image' }, model: { type: 'model', label: '3D Model' } },
   optionalOutputs: ['model'],
+  skippableOutputs: ['image'],
   defaultPins: ['kind', 'color'],
   params: {
     kind: {
@@ -147,7 +148,7 @@ export default defineNode({
         applyPose(sk);
       },
     };
-    const image = await renderModel(ctx, base, size, ctx.in.camera, null, null, null, false, live);
+    const image = ctx.wants('image') ? await renderModel(ctx, base, size, ctx.in.camera, null, null, null, false, live) : null;
     let modelOut = null;
     if (ctx.wants('model')) {
       // The posed animal of THIS frame, copied into new arrays (a model value never changes after it is output).

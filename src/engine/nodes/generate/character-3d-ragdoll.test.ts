@@ -32,7 +32,7 @@ async function draw(frame: number, ragdoll: RagdollValue | null): Promise<Float3
     host: {},
     time: { seconds: frame / 30, frame, fps: 30, duration: 20, phase: 0, loop: false },
     path: 'g/char',
-    wants: () => false,
+    wants: (o: string) => o === 'image', // the picture is the part that reads the pose (a part nobody asks a picture of does not draw it)
     inputSignature: () => '',
     pull: async () => null,
   });

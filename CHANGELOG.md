@@ -4,6 +4,13 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+### Changed
+- Orbit view is much lighter on scenes built from parts: while you look around, only the 3D Scene is drawn again. Before, every part wired into it (Smoke & Fire, 3D Object, Character and so on) also drew its own picture again on each mouse move, although nobody saw it.
+- 3D parts no longer draw a picture that nothing uses. A Smoke & Fire 3D, Explosion 3D, 3D Object, 3D Character, Animal, Cape, Cloth or Flag that only gives its 3D Model to a 3D Scene skips its own picture; looking at the part itself, or wiring its Image, draws it as before.
+
+### Fixed
+- The Speed panel no longer shows the internal name "__wc0": the viewer's hidden cameras show as one row called "Orbit view".
+
 ## [0.90.0-beta.31] - 2026-12-16
 
 Raytraced keeps up while you orbit, and Projection Map.

@@ -70,6 +70,7 @@ export default defineNode({
   },
   outputs: { image: { type: 'image', label: 'Image' }, solid: { type: 'sdf', label: 'Solid' }, model: { type: 'model', label: '3D Model' } },
   optionalOutputs: ['solid', 'model'],
+  skippableOutputs: ['image'],
   defaultPins: [],
   params: {
     character: { type: 'assets', default: [], accept: 'model', label: 'Character', hint: 'A rigged .glb or .vrm file. Empty = the built-in mannequin.' },
@@ -223,7 +224,7 @@ export default defineNode({
       if (ctx.in.ragdoll) await ragdollNow(ctx.in.ragdoll); // says what is missing once it would start
       // A file without bones is simply drawn where it stands (and has no Solid: there are no bones to build it on).
       return {
-        image: await renderModel(ctx, base, size, ctx.in.camera, null),
+        image: ctx.wants('image') ? await renderModel(ctx, base, size, ctx.in.camera, null) : null,
         solid: ctx.wants('solid') ? sdfValue(null) : null,
         model: ctx.wants('model') ? modelValue([modelPart(model, base, ctx.time)]) : null,
       };
@@ -251,7 +252,7 @@ export default defineNode({
         applyPose(sk);
       },
     };
-    const image = await renderModel(ctx, base, size, ctx.in.camera, null, null, null, false, live);
+    const image = ctx.wants('image') ? await renderModel(ctx, base, size, ctx.in.camera, null, null, null, false, live) : null;
     let solid = null;
     if (ctx.wants('solid')) {
       // the same placement as the picture: world = pos + R * scale * (p - centre of the file's box)

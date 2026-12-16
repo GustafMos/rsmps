@@ -165,23 +165,28 @@ export default defineNode({
     const az = (p.lightAzimuth * Math.PI) / 180;
     const el = (p.lightElevation * Math.PI) / 180;
     const camera = ctx.in.camera ?? defaultGasCamera(size.width, size.height);
-    const { image, depth } = renderGas(ctx.gpu, {
-      field: field.buffer,
-      nx: geo.nx,
-      ny: geo.ny,
-      nz: geo.nz,
-      lo: geo.lo,
-      hi: geo.hi,
-      camera,
-      size: { width: size.width, height: size.height, unit: size.unit ?? 1 },
-      light: [Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)],
-      time: frame / fps,
-      look: blastLook(bp, frame, fps),
-      hide: p.hideBehind ? ((ctx.in.hide as ImageValue | null) ?? null) : null,
-      wantDepth: ctx.wants('depth'),
-      sparks: blastSparks(bp, frame, fps, FLOOR),
-      maxSteps: geo.nx > 64 ? 150 : 110,
-    });
+    // The picture itself is only drawn when something uses it (a part wired to a 3D Scene only gives its 3D Model, which the scene draws).
+    let image: ImageValue | null = null;
+    let depth: ImageValue | null = null;
+    if (ctx.wants('image') || ctx.wants('depth')) {
+      ({ image, depth } = renderGas(ctx.gpu, {
+        field: field.buffer,
+        nx: geo.nx,
+        ny: geo.ny,
+        nz: geo.nz,
+        lo: geo.lo,
+        hi: geo.hi,
+        camera,
+        size: { width: size.width, height: size.height, unit: size.unit ?? 1 },
+        light: [Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)],
+        time: frame / fps,
+        look: blastLook(bp, frame, fps),
+        hide: p.hideBehind ? ((ctx.in.hide as ImageValue | null) ?? null) : null,
+        wantDepth: ctx.wants('depth'),
+        sparks: blastSparks(bp, frame, fps, FLOOR),
+        maxSteps: geo.nx > 64 ? 150 : 110,
+      }));
+    }
     // for a 3D Scene: this frame's field as a picture of tiles that rides on the model wire (the scene draws it with its own camera and sun)
     let model = null;
     let points = null;

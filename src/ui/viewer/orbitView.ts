@@ -134,15 +134,27 @@ interface Level {
   edges: Edge[];
 }
 
-/** Ids of the nodes upstream of `seeds` (the seeds included) on one level. */
-function upstreamOf(edges: readonly Edge[], seeds: readonly string[]): Set<string> {
+/** Output types that are not a picture: a part that reaches the view only through these draws nothing the view shows (a 3D Scene draws its parts with its own camera). */
+const NOT_PICTURE = new Set([...SCENE_TYPES, 'points']);
+
+/**
+ * Ids of the nodes whose PICTURE reaches `seeds` (the seeds included) on one level: upstream, but only along wires that carry a picture.
+ * A 3D part wired into a 3D Scene by its `3D Model` is not in the set, so Orbit view leaves its camera alone and it is served from cache.
+ */
+function upstreamOf(edges: readonly Edge[], seeds: readonly string[], nodes: readonly NodeInstance[], registry: Reg): Set<string> {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
   const seen = new Set<string>();
   const todo = [...seeds];
   while (todo.length) {
     const id = todo.pop()!;
     if (seen.has(id)) continue;
     seen.add(id);
-    for (const e of edges) if (e.to.node === id && e.from.node !== GROUP_IN) todo.push(e.from.node);
+    for (const e of edges) {
+      if (e.to.node !== id || e.from.node === GROUP_IN) continue;
+      const out = (defOf(registry, byId.get(e.from.node))?.outputs as Record<string, { type: string }> | undefined)?.[e.from.port];
+      if (out && NOT_PICTURE.has(out.type)) continue;
+      todo.push(e.from.node);
+    }
   }
   return seen;
 }
@@ -168,8 +180,10 @@ function rewriteLevel(level: Level, up: ReadonlySet<string>, cam: Partial<Camera
       // a group that takes no camera of its own: the 3D nodes inside it that feed its outputs get the work camera
       const d = groupData(n);
       const inner = { nodes: d.nodes, edges: d.edges };
-      const feeding = d.edges.filter((e) => e.to.node === GROUP_OUT).map((e) => e.from.node);
-      const next = rewriteLevel(inner, upstreamOf(d.edges, feeding), cam, registry, [...path, n.id], found, idOf, scope);
+      // only the outputs of the group that carry a picture (a group that hands on a 3D Model keeps its parts' own cameras)
+      const picture = new Set(d.outputs.filter((o) => !NOT_PICTURE.has(o.type)).map((o) => o.id));
+      const feeding = d.edges.filter((e) => e.to.node === GROUP_OUT && picture.has(e.to.port)).map((e) => e.from.node);
+      const next = rewriteLevel(inner, upstreamOf(d.edges, feeding, d.nodes, registry), cam, registry, [...path, n.id], found, idOf, scope);
       if (next.nodes !== inner.nodes || next.edges !== inner.edges) {
         if (nodes === level.nodes) nodes = [...nodes];
         nodes[nodes.indexOf(n)] = { ...n, params: { ...n.params, nodes: next.nodes, edges: next.edges } };
@@ -198,7 +212,8 @@ function rewriteLevel(level: Level, up: ReadonlySet<string>, cam: Partial<Camera
 }
 
 /**
- * The graph the viewer shows while Orbit view is on: a copy in which every 3D node upstream of `viewed` looks through `cam`.
+ * The graph the viewer shows while Orbit view is on: a copy in which every 3D node whose picture reaches `viewed` looks through `cam`
+ * (a part that only hands its 3D Model to a 3D Scene keeps its own camera: the scene draws it).
  * `viewed` may be a path into a group (`g1/n3`): the level it lives on is covered, and so are the groups upstream of it on that level.
  * Pure: `graph` is not changed. Returns `graph` itself when nothing is overridden.
  */
@@ -210,7 +225,7 @@ export function withWorkCamera(graph: GraphDoc, viewed: string | null, cam: Came
   const go = (level: Level, depth: number, path: string[]): Level => {
     if (depth === parts.length - 1) {
       if (!level.nodes.some((n) => n.id === parts[depth])) return level;
-      return rewriteLevel(level, upstreamOf(level.edges, [parts[depth]]), view, registry, path, found, seq, scope);
+      return rewriteLevel(level, upstreamOf(level.edges, [parts[depth]], level.nodes, registry), view, registry, path, found, seq, scope);
     }
     const g = level.nodes.find((n) => n.id === parts[depth] && n.type === GROUP_TYPE);
     if (!g) return level;
