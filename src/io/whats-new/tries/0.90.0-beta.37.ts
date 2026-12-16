@@ -22,4 +22,35 @@ export const TRIES: Try[] = [
     wires: ['tone.audio>scope.audio', 'scope>stack', 'bg.color>comp.background', 'stack>comp.foreground', 'comp>out'],
     focus: 'comp',
   },
+  {
+    id: 'b90-37-floating-cards-fixed',
+    version: '0.90.0-beta.37',
+    title: 'Floating cards, fixed after your test',
+    steps: [
+      'Look at the Media panel and the Inspector.',
+      'Look at Export at the top right, then select the Output node.',
+      'In the Inspector look at Send to.',
+      'Move the pointer across the project tabs and away again.',
+    ],
+    expect: 'Flat cards with no grain, white instead of violet, one grey Export pill that turns white while the Output is selected, a small tick, and no tab stays highlighted.',
+    nodes: [
+      { id: 'pic', type: 'test-pattern', at: [0, 0], label: 'Your picture' },
+      { id: 'out', type: 'image-out', at: [320, 0], label: 'Output', params: { enabled: false } },
+    ],
+    wires: ['pic>out'],
+    focus: 'out',
+  },
+  {
+    id: 'b90-37-pop-out-viewer',
+    version: '0.90.0-beta.37',
+    title: 'Pop the picture out of the graph',
+    steps: ['Put the graph over the picture.', 'Press the round button at the top right of the graph.', 'Press it again.'],
+    expect: 'The picture becomes a Viewer card on the graph, then goes back behind the graph. The nodes stay readable (never zoomed below 70%).',
+    nodes: [
+      { id: 'pic', type: 'test-pattern', at: [0, 0], label: 'Your picture' },
+      { id: 'out', type: 'image-out', at: [320, 0], label: 'Output', params: { enabled: false } },
+    ],
+    wires: ['pic>out'],
+    focus: 'out',
+  },
 ];

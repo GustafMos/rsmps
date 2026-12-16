@@ -6,7 +6,7 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [0.90.0-beta.37] - 2026-12-16
 
-Faster playback: Firefox no longer stuck near 10 fps, Scope Waterfall at full speed.
+Floating cards fixed after the first test (flat, white accent), and faster playback: Firefox no longer stuck near 10 fps.
 
 ### Fixed
 - **Floating cards look**, from the first test: the look is flat now, with solid colours and no gradients or grain; white marks what is on instead of violet, and Export is a quiet grey pill that turns white while an Output node is selected; Export is one pill again instead of a cut-off arrow; the tick in the Output's Send to list is a normal small checkbox; project tabs are separate pills and their preview no longer stays after the pointer leaves; trim handles on node faces are slim bars that no longer look like sockets; the single pulse on still wires is gone.
