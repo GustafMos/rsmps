@@ -3,6 +3,7 @@
  * (PointsValue.gpu). Each run writes NEW textures and returns a GPU-only value. The maths matches points-ops.ts (the CPU path): the
  * same integer hashes and the same value noise, so both paths give the same numbers within float tolerance.
  */
+import { settleGpu } from '../gpu/gpu';
 import type { NodeGpu, PointsValue } from '../types';
 import { gpuPointsBounds, gpuPointsMax, gpuPointsTextures, pointsToGpu } from './points-gpu';
 import { hasMotionData, type ValueSource } from './points-ops';
@@ -300,7 +301,7 @@ async function maxOf(gpu: NodeGpu, pv: PointsValue, mode: 0 | 1 | 2, centre: [nu
     pass.end();
     enc.copyBufferToBuffer(out, 0, read, 0, 16);
     device.queue.submit([enc.finish()]);
-    await read.mapAsync(GPUMapMode.READ, 0, 16);
+    await settleGpu(device, read.mapAsync(GPUMapMode.READ, 0, 16));
     const v = new Float32Array(read.getMappedRange(0, 16).slice(0))[0];
     read.unmap();
     return v;

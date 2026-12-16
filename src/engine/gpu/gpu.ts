@@ -197,7 +197,80 @@ export class DeviceReplacedError extends Error {
   }
 }
 
+/**
+ * Firefox finishes `onSubmittedWorkDone()` and `mapAsync()` only on a 100 ms timer in its graphics process (Mozilla bugs
+ * 1870699 and 2008103), so every wait costs up to 100 ms and playback sits near 10 pictures per second. A queue submit makes
+ * Firefox poll, so while such a promise is pending we keep submitting empty lists. Chrome resolves in 1-3 ms and never
+ * reaches the nudge. To remove this once Firefox is fixed: delete `settleGpu`, its state and the calls to it (or set
+ * `Gpu.nudge = 'off'`).
+ */
+interface NudgeState {
+  /** The real queue submit, not counted in `queueSubmits`. */
+  submit: (bufs: Iterable<GPUCommandBuffer>) => void;
+  dead: boolean;
+  /** Deadlines (ms) of the promises being nudged. */
+  pending: Map<object, number>;
+  running: boolean;
+  /** Empty submits sent (diagnostics). */
+  nudges: number;
+}
+const nudgeStates = new WeakMap<GPUDevice, NudgeState>();
+const NUDGE_GRACE_MS = 3;
+const NUDGE_EVERY_MS = 2;
+const NUDGE_CAP_MS = 250;
+
+function nudgeTick(st: NudgeState): void {
+  const now = performance.now();
+  for (const [k, deadline] of st.pending) if (now >= deadline) st.pending.delete(k);
+  if (st.dead || st.pending.size === 0 || (typeof document !== 'undefined' && document.hidden)) {
+    st.pending.clear();
+    st.running = false;
+    return;
+  }
+  try {
+    st.submit([]);
+    st.nudges++;
+  } catch {
+    st.dead = true;
+    st.pending.clear();
+    st.running = false;
+    return;
+  }
+  setTimeout(() => nudgeTick(st), NUDGE_EVERY_MS);
+}
+
+/** Returns `p` unchanged, but while it is pending past a short grace, keeps empty submits flowing (see above). One shared loop per device. */
+export function settleGpu<T>(device: GPUDevice, p: Promise<T>): Promise<T> {
+  const st = nudgeStates.get(device);
+  if (!st || Gpu.nudge === 'off' || st.dead) return p;
+  let done = false;
+  const token = {};
+  const end = () => {
+    done = true;
+    st.pending.delete(token);
+  };
+  p.then(end, end);
+  setTimeout(() => {
+    if (done || st.dead || Gpu.nudge === 'off') return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    st.pending.set(token, performance.now() + NUDGE_CAP_MS);
+    if (!st.running) {
+      st.running = true;
+      nudgeTick(st);
+    }
+  }, NUDGE_GRACE_MS);
+  return p;
+}
+
+/** Empty submits sent for a device so far (tests, diagnostics). */
+export function nudgeCount(device: GPUDevice): number {
+  return nudgeStates.get(device)?.nudges ?? 0;
+}
+
 export class Gpu {
+  /** 'auto' nudges a slow-to-finish wait (Firefox); 'off' never does (tests, benches). */
+  static nudge: 'auto' | 'off' = 'auto';
+
   /** The current device. Replaced (never the Gpu object) by `replaceDevice` after a device loss. */
   device: GPUDevice;
   /** Counts the devices this Gpu has had (0 = the first). Work that began under another number must not touch this device's objects. */
@@ -324,6 +397,8 @@ export class Gpu {
     const rawWriteTexture = q.writeTexture.bind(q);
     const rawCopyExt = q.copyExternalImageToTexture?.bind(q);
     const rawDone = q.onSubmittedWorkDone.bind(q);
+    const nst: NudgeState = { submit: rawSubmit, dead: false, pending: new Map(), running: false, nudges: 0 };
+    nudgeStates.set(this.device, nst);
     this.rawSubmit = (b) => {
       rawSubmit(b);
       this.queueSubmits++;
@@ -351,8 +426,13 @@ export class Gpu {
       }) as GPUQueue['copyExternalImageToTexture'];
     q.onSubmittedWorkDone = () => {
       if (live()) self.flush();
-      return rawDone();
+      return settleGpu(dev, rawDone());
     };
+  }
+
+  /** `buffer.mapAsync` that keeps Firefox polling while it waits (see `settleGpu`). Use for every readback. */
+  mapRead(buffer: GPUBuffer, mode: number = GPUMapMode.READ, offset?: number, size?: number): Promise<void> {
+    return settleGpu(this.device, buffer.mapAsync(mode, offset, size));
   }
 
   /** Submit everything recorded so far. Cheap when nothing is pending. Call at the end of an evaluation and before handing a texture outside the engine. */
@@ -386,6 +466,11 @@ export class Gpu {
    * library and player keep working with it.
    */
   replaceDevice(device: GPUDevice): void {
+    const oldState = nudgeStates.get(this.device);
+    if (oldState) {
+      oldState.dead = true;
+      oldState.pending.clear();
+    }
     // The old device's memory goes away with the device; best effort explicit destroy so nothing waits for GC.
     try {
       this.device.destroy();
@@ -1253,7 +1338,7 @@ ${VERTEX}`;
     try {
       const waitFrom = performance.now();
       try {
-        await buffer.mapAsync(GPUMapMode.READ, 0, bytesPerRow * height);
+        await this.mapRead(buffer, GPUMapMode.READ, 0, bytesPerRow * height);
       } finally {
         this.readWaitMs += performance.now() - waitFrom;
       }
@@ -1298,7 +1383,7 @@ ${VERTEX}`;
     try {
       const waitFrom = performance.now();
       try {
-        await buffer.mapAsync(GPUMapMode.READ, 0, bytesPerRow * height);
+        await this.mapRead(buffer, GPUMapMode.READ, 0, bytesPerRow * height);
       } finally {
         this.readWaitMs += performance.now() - waitFrom;
       }

@@ -1766,6 +1766,7 @@ export class PlayerImpl implements Player {
         canvas: job.frameSpec.canvas,
         quality: job.final ? 'final' : 'preview',
         asPicture: true,
+        ...(this.playing && !job.final ? { playing: true } : {}),
       });
     } catch (err) {
       if (err instanceof DeviceReplacedError) {

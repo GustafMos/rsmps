@@ -4,6 +4,11 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+### Fixed
+- Scope Waterfall and other setups where a video's Sound drives a picture played far too slowly. A Sound wire made the video decode a whole picture every time the picture node was drawn; with Infinite Zoom's "frames older per level" that was 17 video pictures per frame. A Sound wire no longer draws the source's picture.
+- While playing, effects that look back in time (Infinite Zoom with older levels, Echo, Frame Blend, Motion Smear and others) reuse the pictures that were really drawn instead of drawing each earlier frame again. Frames that playback skipped no longer make it slower still. Paused pictures and exports are exact, as before.
+- Playback in Firefox was held to about 10 pictures per second on every project: Firefox only tells the page that the graphics card is done every 100 ms. While the page waits for that (or for a picture read back from the graphics card), it now keeps the card busy with empty submits so Firefox answers at once. Chrome and Edge answer in a few milliseconds and are not affected. If a browser still reports slowly, the Speed panel now says so in plain words instead of blaming the effects.
+
 ### Changed
 - **Crowd Cameras**: the Deploy to Cloudflare page for your relay no longer asks for a TURN key, so it goes through. The node's panel shows whether phones on mobile data can connect and, if not, how to add a free TURN key later (and a Check again button). TURN is only used for phones that cannot connect directly and stops at a safety cap (default 500 GB per 30 days) so it never leaves the free tier.
 
