@@ -31,7 +31,7 @@ describe('mesh-warp-3d', () => {
     expect(def.category).toBe('transform');
     expect(def.title).toBe('Mesh Warp 3D');
     expect(def.guide!.steps.length).toBeLessThanOrEqual(4);
-    expect(def.guide!.needs![0].hint).toBe('Wire a picture or a 3D model');
+    expect(def.guide!.needs).toBeUndefined(); // either input will do: the summary line says what is missing
     expect(def.guide!.seeAlso).toEqual(['mesh-warp', 'scene-3d', 'corner-pin', 'camera']);
     expect(def.summary!({ cols: 4, rows: 4, layers: 3, cage: [], smooth: 'smooth' } as never, new Set())).toBe('Wire a picture or a 3D model');
     expect(def.summary!({ cols: 4, rows: 4, layers: 3, cage: [], smooth: 'smooth' } as never, new Set(['image']))).toBe('Drag the points on the picture');

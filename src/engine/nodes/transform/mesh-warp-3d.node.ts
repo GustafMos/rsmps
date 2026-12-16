@@ -176,12 +176,11 @@ export default defineNode({
   guide: {
     does: 'Puts a grid of points on a picture (as a flat sheet in 3D) or around a 3D model. Moving the points in 3D bends it: the picture can fold over itself.',
     steps: [
-      'Wire a picture into Image (or a 3D model into 3D Model). The picture shows at once, with a grid of points.',
-      'Drag a point to move it. Turn the view round (Orbit) and drag again to pull points towards or away from you.',
+      'Wire a picture into Image (or a 3D model into 3D Model), or press Continue in 3D on a Mesh Warp. The picture shows at once, with a grid of points.',
+      'Drag a point to move it. Switch on Depth and drag a point up or down to push or pull it, or turn on Orbit view, look from the side and drag again.',
       'Switch on Proportional Edit so a dragged point softly pulls its neighbours along.',
       'Wire the 3D Model output into a 3D Scene to place the bent result, or wire a Camera in to look from somewhere else.',
     ],
-    needs: [{ input: 'image', hint: 'Wire a picture or a 3D model' }],
     seeAlso: ['mesh-warp', 'scene-3d', 'corner-pin', 'camera'],
   },
   inputs: {

@@ -31,6 +31,7 @@ export function useFalloffKey(toggle: () => void, enabled = true): void {
 export function trackFalloffRadius(getRadius: () => number, setRadius: (r: number) => void, limits: { min: number; max: number }, first?: { pointerId: number; pointerType: string; clientX: number; clientY: number }): () => void {
   const wheel = (e: WheelEvent) => {
     e.preventDefault();
+    e.stopPropagation(); // the viewer must not zoom (or, in Orbit view, dolly) while the wheel sets the radius
     setRadius(changeRadius(getRadius(), e.deltaY, limits));
   };
   const fingers = new Map<number, { x: number; y: number }>();
@@ -60,13 +61,13 @@ export function trackFalloffRadius(getRadius: () => number, setRadius: (r: numbe
     fingers.delete(e.pointerId);
     gap0 = 0;
   };
-  window.addEventListener('wheel', wheel, { passive: false });
+  window.addEventListener('wheel', wheel, { passive: false, capture: true });
   window.addEventListener('pointerdown', down, true);
   window.addEventListener('pointermove', move, true);
   window.addEventListener('pointerup', up, true);
   window.addEventListener('pointercancel', up, true);
   return () => {
-    window.removeEventListener('wheel', wheel);
+    window.removeEventListener('wheel', wheel, true);
     window.removeEventListener('pointerdown', down, true);
     window.removeEventListener('pointermove', move, true);
     window.removeEventListener('pointerup', up, true);

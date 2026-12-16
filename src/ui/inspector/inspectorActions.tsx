@@ -84,6 +84,16 @@ function KeyMeshPanel({ id, ed, app }: ActionCtx) {
   );
 }
 
+function ContinueIn3d({ id, ed, app }: ActionCtx) {
+  return (
+    <div className="rs-insp__sec" data-continue-3d>
+      <div className="rs-caps">3D</div>
+      <button className="rs-btn" onClick={() => { if (ed.continueMeshWarpIn3d(id)) frameGraph(app); }}>Continue in 3D</button>
+      <p className="rs-insp__hint">Swaps in a Mesh Warp 3D with the same points, so you can pull them in depth and orbit.</p>
+    </div>
+  );
+}
+
 function Wobble({ id, ed, app }: ActionCtx) {
   return (
     <div className="rs-insp__sec">
@@ -612,6 +622,7 @@ export const INSPECTOR_ACTIONS: InspectorAction[] = [
   { id: 'attach-depth-layer', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canAttachAsDepth(node, ed.registry), Panel: AttachDepthLayer },
   { id: 'use-webpage', page: 'add', section: 'Use it for', applies: ({ ed, node }) => node.type === 'url-in' && has(ed, 'webpage-in') && looksLikeWebPage(String(node.params.url ?? '')), Panel: UseWebPage },
   { id: 'key-mesh', page: 'add', section: 'Movement', applies: ({ node, ed }) => node.type === 'mesh-warp' && !!ed.registry.get('keyframes-mesh') && !meshWiredFromElsewhere(ed.level, node.id), Panel: KeyMeshPanel },
+  { id: 'continue-3d', page: 'add', section: 'Turn into', applies: ({ node, ed }) => node.type === 'mesh-warp' && !!ed.registry.get('mesh-warp-3d'), Panel: ContinueIn3d },
   { id: 'object-physics', page: 'physics', section: 'Physics', applies: ({ ed, node }) => canShowObjectPhysics(node, ed.registry), Panel: ({ node }) => <ObjectPhysics node={node} /> },
   { id: 'object-liquid', page: 'physics', section: 'Put in liquid', applies: ({ ed, node }) => canShowObjectLiquid(node, ed.registry), Panel: ({ node }) => <ObjectLiquid node={node} /> },
 ];

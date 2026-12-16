@@ -65,6 +65,9 @@ import { createScanProject } from '../scan/session';
 import { starterGameGraph } from '../../io/templates';
 import { isOlder, previewUpgrade, runUpgrade, withCurrentEdition } from '../../io/project-upgrade';
 import { buildLayeredScanGraph, guideRemovalStep } from '../scan/scanGraph';
+import { cageFromMesh, cageToParam } from '../../engine/lib/warp3d';
+import { meshFor } from '../../engine/lib/warp';
+import { PICTURE_WIDTH } from '../../engine/lib/points';
 import { reconcileMediaEdits, type DescribeSource } from '../../engine/lib/media-edit-graph';
 import { isDefaultProjectName } from '../lib/projectName';
 import { clipMap } from '../../engine/lib/media-time';
@@ -1879,6 +1882,47 @@ export class Editor {
     const here = nodeAtPath(this.state.graph, path);
     if (!here || here.type !== type || here.params[key] === value) return;
     this.quietEdit((g) => updateNodeAtPath(g, path, (n) => (n.type === type ? { ...n, params: { ...n.params, [key]: value } } : n)));
+  }
+
+  /**
+   * Mesh Warp "Continue in 3D": swaps the 2D Mesh Warp for a Mesh Warp 3D at the same place with the same Columns / Rows / Curve / Proportional
+   * Edit settings and a cage made from the 2D mesh (a sheet, z = 0). The Image wire and every outgoing wire move onto the new node, the 2D node is
+   * removed, the new node is selected and viewed. ONE undo step. A keyed Mesh Warp (Mesh wired) is left alone, with a message.
+   * Returns the new node's id (null when not possible).
+   */
+  continueMeshWarpIn3d(nodeId: string): string | null {
+    const node = this.level.nodes.find((n) => n.id === nodeId);
+    if (!node || node.type !== 'mesh-warp' || !this.registry.get('mesh-warp-3d')) return null;
+    if (this.level.edges.some((e) => e.to.node === nodeId && e.to.port === 'points')) {
+      this.toast('This Mesh Warp is keyframed. Keyframes for Mesh Warp 3D come later, so it stays as it is.', 'info');
+      return null;
+    }
+    const cols = Math.max(2, Math.min(12, Math.round(Number(node.params.cols) || 4)));
+    const rows = Math.max(2, Math.min(12, Math.round(Number(node.params.rows) || 4)));
+    const size = this.io.player.getState().imageSize;
+    const aspect = size ? size.height / Math.max(1, size.width) : 9 / 16;
+    const cage = cageFromMesh(meshFor(node.params.mesh, cols, rows), aspect);
+    const radius = Math.min(6, Math.max(0.1, (Number(node.params.softRadius) || 0.6) * PICTURE_WIDTH));
+    let id = '';
+    this.editLevel((g0) => {
+      const added = addNode(g0, this.registry, 'mesh-warp-3d', { x: node.x, y: node.y }, {
+        cols, rows, smooth: node.params.smooth === 'linear' ? 'linear' : 'smooth', soft: node.params.soft === true, softShape: node.params.softShape ?? 'smooth', softRadius: Number(radius.toFixed(3)),
+        guides: node.params.guides === true, cage: cageToParam(cage),
+      });
+      id = added.node.id;
+      let g = added.graph;
+      const into = g0.edges.filter((e) => e.to.node === nodeId && e.to.port === 'image');
+      const out = g0.edges.filter((e) => e.from.node === nodeId);
+      g = removeNodes(g, this.registry, [nodeId], false);
+      for (const e of into) g = connect(g, this.registry, e.from, { node: id, port: 'image' });
+      for (const e of out) g = connect(g, this.registry, { node: id, port: 'image' }, e.to);
+      return { ...g, nodes: g.nodes.map((n) => (n.id === id ? { ...n, label: node.label } : n)) };
+    });
+    if (!id || !this.level.nodes.some((n) => n.id === id)) return null;
+    this.patch({ selection: [id], selectedFrame: null });
+    this.setViewed(this.fullId(id));
+    this.toast('Swapped in a Mesh Warp 3D with the same points. Drag a point, or turn on Orbit view to pull it in depth.', 'ok');
+    return id;
   }
 
   /** Is a Projector Camera already wired into this 3D Scene's Camera? */

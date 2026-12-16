@@ -40,6 +40,15 @@ export function restSheet(cols: number, rows: number, aspect: number): Cage {
   return { cols, rows, layers: 1, p };
 }
 
+/** The cage of a 2D Mesh Warp's mesh (rows of [x, y] in 0..1 of the frame, y down) as a sheet: picture width PICTURE_WIDTH, z = 0. `aspect` = height / width. */
+export function cageFromMesh(mesh: readonly (readonly (readonly number[])[])[], aspect: number): Cage {
+  const rows = mesh.length;
+  const cols = mesh[0]?.length ?? 0;
+  const p: number[] = [];
+  for (const row of mesh) for (const pt of row) p.push(Number(((pt[0] - 0.5) * PICTURE_WIDTH).toFixed(5)), Number(((0.5 - pt[1]) * PICTURE_WIDTH * aspect).toFixed(5)), 0);
+  return { cols, rows, layers: 1, p };
+}
+
 /** The box a model lives in, grown 5% each way (a flat axis gets a thin box so every vertex still has a place in it), as a regular cage. */
 export function restBox(min: readonly number[], max: readonly number[], cols: number, rows: number, layers: number): Cage {
   const biggest = Math.max(max[0] - min[0], max[1] - min[1], max[2] - min[2], 1e-6);
