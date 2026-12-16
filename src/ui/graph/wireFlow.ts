@@ -3,7 +3,7 @@
  *
  *   off        a node at one end is switched off (bypassed)          grey dashes
  *   computing  the node the wire comes from has a running job        round dots marching, faint glow
- *   cached     the node it comes from is frozen behind a bake        solid + steady glow
+ *   cached     the node it comes from is frozen behind a bake, or is the bake (its bake is current)   solid + steady glow
  *   live       playing, and the node it comes from ran just now      solid + glow + small dots drifting
  *   still      everything else                                       plain (one short pulse when an edit made the node run again)
  *
@@ -16,7 +16,7 @@
  */
 import { PATH_SEP } from '../../engine/group';
 import type { Edge } from '../../engine/types';
-import { frozenIds } from '../store/bake';
+import { frozenIds, servingBakeIds } from '../store/bake';
 import type { AppCtx } from '../store/context';
 import { processStore } from '../store/processes';
 import { isActiveJob } from '../lib/process';
@@ -43,6 +43,8 @@ export interface WireStateInput {
   /** Full ids with a running / queued / paused job. */
   active: ReadonlySet<string>;
   frozen: ReadonlySet<string>;
+  /** Bake / Cache nodes whose bake is current: their own outgoing wires are cached too. */
+  baked?: ReadonlySet<string>;
   playing: boolean;
   /** Full ids that ran in the recent frames. */
   ran: ReadonlySet<string>;
@@ -57,7 +59,7 @@ export function wireStates(i: WireStateInput): Map<string, WireState> {
     let s: WireState;
     if (i.bypassed.has(a) || i.bypassed.has(e.to.node)) s = 'off';
     else if (i.active.has(fa)) s = 'computing';
-    else if (i.frozen.has(a)) s = 'cached';
+    else if (i.frozen.has(a) || i.baked?.has(a)) s = 'cached';
     else if (i.playing && i.ran.has(fa)) s = 'live';
     else s = 'still';
     out.set(e.id, s);
@@ -184,8 +186,9 @@ export function installWireFlow(app: AppCtx, root: HTMLElement): () => void {
     const bypassed = new Set<string>();
     for (const n of level.nodes) if (n.bypass) bypassed.add(n.id);
     const frozen = st.path.length ? new Set<string>() : frozenIds(app, st.graph);
+    const baked = st.path.length ? new Set<string>() : servingBakeIds(app, st.graph);
     const edges = level.edges;
-    states = wireStates({ edges, fullId: (id) => prefix + id, bypassed, active, frozen, playing: pl.playing, ran });
+    states = wireStates({ edges, fullId: (id) => prefix + id, bypassed, active, frozen, baked, playing: pl.playing, ran });
 
     const anyMoving = pl.playing || active.size > 0;
     const allowed = appSettingsStore.get().wireMotion && !reduce?.matches && !document.hidden && onScreen;

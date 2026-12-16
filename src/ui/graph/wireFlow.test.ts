@@ -18,6 +18,9 @@ describe('wire states', () => {
     const s = wireStates({ ...base, edges, active: new Set(['a']), frozen: new Set(['a']), playing: true, ran: new Set(['a']) });
     expect(s.get('w1')).toBe('computing');
   });
+  it('a current bake node: its own wire is cached', () => {
+    expect(wireStates({ ...base, edges, baked: new Set(['a']) }).get('w1')).toBe('cached');
+  });
   it('frozen source: cached', () => {
     expect(wireStates({ ...base, edges, frozen: new Set(['a']) }).get('w1')).toBe('cached');
   });

@@ -23,15 +23,18 @@
   --text-dim: #b4b8c2;
   --text-faint: #8b8f99;
 
-  /* teal marks what is ON; the accent setting (apply.ts, inline) still wins over these three */
-  --accent: #2fd4b8;
-  --accent-hi: #6fe6d2;
-  --accent-lo: #0f3d36;
-  --accent-text: #052420;
-  --accent-default: #2fd4b8; /* the look's own accent, for the "Default" swatch in Settings */
+  /* violet marks what is ON and is the one accent; the accent setting (apply.ts, inline) still wins over these three */
+  --accent: #8b6cff;
+  --accent-hi: #b9a8ff;
+  --accent-lo: #2a2260;
+  --accent-text: #ffffff;
+  --accent-end: #4f66f2;
+  --accent-grad: linear-gradient(135deg, var(--accent), var(--accent-end));
+  --accent-default: #8b6cff; /* the look's own accent, for the "Default" swatch in Settings */
   --on: var(--accent);
   --on-ink: var(--accent-text);
-  --on-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+  --on-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+  --on-text: var(--accent-hi); /* text on a soft fill, active tab text: 7:1 on the card */
   --violet: #8b6cff;
   --violet-grad: linear-gradient(135deg, #8b6cff, #4f66f2);
   --violet-glow: 0 0 28px rgba(111, 92, 255, 0.3);
@@ -107,7 +110,7 @@ html[data-look='float'] .rs-pnl__item { overflow: visible; }
 html[data-look='float'] .rs-pnl__item + .rs-pnl__divider + .rs-pnl__item { margin-top: 0; }
 html[data-look='float'] .rs-safe { border-radius: var(--r-ctl); border: 1px solid var(--yellow); background: transparent; padding: var(--s-1) var(--s-4); }
 html[data-look='float'] .rs-safe--bar { border-radius: 24px; }
-/* resize grips live in the gaps; on hover they show as a slim teal line */
+/* resize grips live in the gaps; on hover they show as a slim violet line */
 html[data-look='float'] .rs-left__grip, html[data-look='float'] .rs-right__grip { width: var(--gap); }
 html[data-look='float'] .rs-left__grip { right: calc(var(--gap) / -1); }
 html[data-look='float'] .rs-right__grip { left: calc(var(--gap) / -1); }
@@ -128,14 +131,14 @@ html[data-look='float'] .rs-top {
 html[data-look='float'] .rs-top .rs-btn { border-radius: var(--r-ctl); }
 html[data-look='float'] .rs-top .rs-btn--ghost { color: var(--text-dim); }
 html[data-look='float'] .rs-top .rs-btn--ghost:hover { background: var(--bg-3); border-color: transparent; color: var(--text); }
-html[data-look='float'] .rs-top .rs-btn--ghost.is-on { background: var(--on-soft); color: var(--on); border-color: transparent; }
+html[data-look='float'] .rs-top .rs-btn--ghost.is-on { background: var(--on-soft); color: var(--on-text); border-color: transparent; }
 html[data-look='float'] .rs-top__brand img { image-rendering: auto; }
 html[data-look='float'] .rs-top__word { font-family: var(--font-ui); font-size: var(--fs-md); font-weight: 600; letter-spacing: 0.02em; }
 html[data-look='float'] .rs-top__sep { height: 16px; background: var(--card-line); }
 html[data-look='float'] .rs-top__name { border-radius: var(--r-ctl); text-align: center; padding: 0 var(--s-3); }
 html[data-look='float'] .rs-top__name:hover { background: var(--well); border-color: var(--well-line); }
 html[data-look='float'] .rs-top__name:focus { background: var(--well); border-color: var(--on); }
-/* Support, Report a bug and BETA are quiet: plain text with their icon, no filled blocks, so violet and teal stay the strong colours */
+/* Support, Report a bug and BETA are quiet: plain text with their icon, no filled blocks, so violet stays the one strong colour */
 html[data-look='float'] .rs-top__support, html[data-look='float'] .rs-top__bug { background: transparent; border-color: var(--card-line); font-weight: 500; }
 html[data-look='float'] .rs-top__support { color: var(--text-dim); }
 html[data-look='float'] .rs-top__support:hover { background: var(--bg-3); border-color: var(--card-line); color: var(--text); }
@@ -152,6 +155,25 @@ html[data-look='float'] .rs-top .rs-btn--primary:hover { background: var(--viole
 html[data-look='float'] .rs-top .rs-btn--primary:active { transform: none; }
 html[data-look='float'] .rs-top__split > .rs-btn:first-child { border-radius: var(--r-ctl) 0 0 var(--r-ctl); padding: 0 var(--s-3) 0 var(--s-4); }
 html[data-look='float'] .rs-top__caret { border-left: 1px solid rgba(255, 255, 255, 0.25); border-radius: 0 var(--r-ctl) var(--r-ctl) 0; padding: 0 var(--s-2); }
+
+/* tablet and narrow windows: the pill bar must fit without clipping Export (the separators and gaps give way first, then the BETA badge) */
+@media (max-width: 1100px) {
+  html[data-look='float']:not([data-vp='phone']) .rs-top { gap: 0; padding: 0 var(--s-2) 0 var(--s-3); }
+  html[data-look='float']:not([data-vp='phone']) .rs-top__sep { display: none; }
+  html[data-look='float']:not([data-vp='phone']) .rs-top__name { min-width: 72px; }
+}
+@media (max-width: 960px) {
+  html[data-look='float']:not([data-vp='phone']) .rs-top__beta { display: none; }
+}
+@media (max-width: 800px) {
+  html[data-look='float']:not([data-vp='phone']) .rs-top__support, html[data-look='float']:not([data-vp='phone']) .rs-top__bug { display: none; }
+  html[data-look='float']:not([data-vp='phone']) .rs-top__brand { padding-right: 0; }
+}
+@media (max-width: 720px) {
+  html[data-look='float']:not([data-vp='phone']):not([data-touch]) .rs-top .rs-btn--icon { width: 26px; min-width: 26px; }
+  html[data-look='float']:not([data-vp='phone']) .rs-top .rs-btn:not(.rs-btn--icon):not(.rs-btn--primary) { padding: 0 var(--s-2); }
+  html[data-look='float']:not([data-vp='phone']) .rs-top__name { min-width: 48px; width: 48px; }
+}
 
 /* ---------- project tabs: pills on the canvas ---------- */
 html[data-look='float'] .rs-tabs { height: 36px; padding: 0 var(--s-1); gap: var(--s-1); background: transparent; border: 0; align-items: center; margin-top: -4px; }
@@ -204,7 +226,7 @@ html[data-look='float'] .rs-side__out { border-radius: var(--r-row); }
 html[data-look='float'] .rs-side__out:hover { background: var(--bg-3); }
 html[data-look='float'] .rs-side__out.is-sel { background: var(--on-soft); border-color: transparent; }
 html[data-look='float'] .rs-side__chk { accent-color: var(--on); }
-html[data-look='float'] .rs-side__active { border-color: var(--on); color: var(--on); border-radius: var(--r-ctl); }
+html[data-look='float'] .rs-side__active { border-color: var(--on); color: var(--on-text); border-radius: var(--r-ctl); }
 html[data-look='float'] .rs-side__chip, html[data-look='float'] .rs-insp__chip, html[data-look='float'] .rs-viewer__dot, html[data-look='float'] .rs-add__chip { border: 0; border-radius: 50%; width: 8px; height: 8px; }
 html[data-look='float'] .rs-expbar, html[data-look='float'] .rs-support, html[data-look='float'] .rs-mem__pop, html[data-look='float'] .rs-tp__morepop {
   background: var(--card); border: 1px solid var(--card-line); border-radius: var(--r-menu); box-shadow: var(--shadow-card);
@@ -213,11 +235,11 @@ html[data-look='float'] .rs-expbar, html[data-look='float'] .rs-support, html[da
 /* Media list */
 html[data-look='float'] .rs-media__tools { background: transparent; border-bottom: 0; padding: 0 var(--s-3) var(--s-2); gap: var(--s-2); }
 html[data-look='float'] .rs-media__chip { height: 24px; padding: 0 var(--s-2); border-radius: var(--r-ctl); background: var(--well); border-color: var(--well-line); }
-html[data-look='float'] .rs-media__chip.is-on { background: var(--on-soft); border-color: transparent; color: var(--on); }
-html[data-look='float'] .rs-media__chip.is-on .rs-num { color: var(--on); }
+html[data-look='float'] .rs-media__chip.is-on { background: var(--on-soft); border-color: transparent; color: var(--on-text); }
+html[data-look='float'] .rs-media__chip.is-on .rs-num { color: var(--on-text); }
 html[data-look='float'] .rs-media__seg { border-radius: var(--r-ctl); border-color: var(--well-line); background: var(--well); padding: 2px; gap: 2px; }
 html[data-look='float'] .rs-media__seg button { height: 22px; border: 0; background: transparent; border-radius: var(--r-ctl); }
-html[data-look='float'] .rs-media__seg button.is-on { background: var(--on-soft); color: var(--on); }
+html[data-look='float'] .rs-media__seg button.is-on { background: var(--on-soft); color: var(--on-text); }
 html[data-look='float'] .rs-media__scope button { height: 26px; }
 html[data-look='float'] .rs-media__empty { border-radius: var(--r-field); border-color: var(--card-line); }
 html[data-look='float'] .rs-media__head { background: var(--well); border-color: var(--well-line); border-radius: var(--r-row); }
@@ -235,14 +257,14 @@ html[data-look='float'] .rs-insp__group { background: transparent; border-bottom
 html[data-look='float'] .rs-insp__tabs { margin: 0 var(--s-4) var(--s-2); padding: 3px; gap: 2px; background: var(--well); border: 1px solid var(--well-line); border-radius: var(--r-ctl); position: sticky; }
 html[data-look='float'] .rs-insp__tab { height: 28px; border: 0; margin: 0; border-radius: var(--r-ctl); color: var(--text-dim); font-weight: 500; }
 html[data-look='float'] .rs-insp__tab:hover { background: var(--bg-3); }
-html[data-look='float'] .rs-insp__tab.is-on { background: var(--on-soft); color: var(--on); }
+html[data-look='float'] .rs-insp__tab.is-on { background: var(--on-soft); color: var(--on-text); }
 html[data-look='float'] .rs-insp__tabcount { border-radius: 999px; background: var(--bg-4); }
-html[data-look='float'] .rs-insp__tab.is-on .rs-insp__tabcount { background: var(--on-soft); color: var(--on); }
+html[data-look='float'] .rs-insp__tab.is-on .rs-insp__tabcount { background: var(--on-soft); color: var(--on-text); }
 @media (pointer: coarse) { html[data-look='float'] .rs-insp__tab { height: 40px; } }
 html[data-look='float'] .rs-insp__acthead { background: transparent; border-bottom-color: var(--card-line); }
 html[data-look='float'] .rs-insp__act > .rs-insp__sec { border-bottom-color: var(--card-line); }
 html[data-look='float'] .rs-guide { border-radius: var(--r-field); background: var(--well); border-color: var(--well-line); }
-html[data-look='float'] .rs-insp__more { color: var(--on); }
+html[data-look='float'] .rs-insp__more { color: var(--on-text); }
 html[data-look='float'] .rs-insp__chip2 { border-radius: var(--r-ctl); background: var(--well); border-color: var(--well-line); }
 html[data-look='float'] .rs-insp__chip2:hover { border-color: var(--on); }
 html[data-look='float'] .rs-insp__swatch, html[data-look='float'] .rs-pal__sw { border-radius: 6px; border-color: var(--card-line); }
@@ -280,8 +302,8 @@ html[data-look='float'] .rs-tp .rs-btn { border-radius: var(--r-ctl); height: 30
 html[data-look='float'] .rs-tp .rs-btn--icon { width: 30px; min-width: 30px; border-radius: 50%; background: transparent; border-color: transparent; }
 html[data-look='float'] .rs-tp .rs-btn--icon:hover { background: var(--bg-3); }
 html[data-look='float'] .rs-tp__group { gap: var(--s-1); }
-html[data-look='float'] .rs-tp .rs-tp__play, html[data-look='float'] .rs-tp .rs-tp__play.is-on { width: 32px; min-width: 32px; height: 32px; border-radius: 50%; background: var(--accent); color: var(--accent-text); border-color: transparent; }
-html[data-look='float'] .rs-tp .rs-tp__play:hover { background: var(--accent-hi); }
+html[data-look='float'] .rs-tp .rs-tp__play, html[data-look='float'] .rs-tp .rs-tp__play.is-on { width: 32px; min-width: 32px; height: 32px; border-radius: 50%; background: var(--accent-grad); color: var(--accent-text); border-color: transparent; }
+html[data-look='float'] .rs-tp .rs-tp__play:hover { background: var(--accent-grad); box-shadow: inset 0 0 0 40px rgba(255, 255, 255, 0.14); }
 html[data-look='float'] .rs-tp__loop, html[data-look='float'] .rs-tp__fill, html[data-look='float'] .rs-tp__keep {
   height: 30px; margin-left: 0; padding: 0 var(--s-3); gap: var(--s-2); background: var(--well); border: 1px solid var(--card-line); box-shadow: none;
   font-family: var(--font-ui); font-size: var(--fs-sm); font-weight: 600; letter-spacing: 0; color: var(--text);
@@ -294,10 +316,10 @@ html[data-look='float'] .rs-tp__renderpause.is-on { border-radius: var(--r-ctl);
 html[data-look='float'] .rs-tp__read { flex: none; flex-direction: row; align-items: baseline; gap: var(--s-2); min-width: 0; white-space: nowrap; line-height: 1; }
 html[data-look='float'] .rs-tp__time { font-family: var(--font-ui); font-size: var(--fs-lg); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); }
 html[data-look='float'] .rs-tp__frame { font-size: var(--fs-xs); color: var(--text-dim); white-space: nowrap; }
-/* scrub track: 4 px, teal fill up to the playhead (its own element), 12 px round white knob */
+/* scrub track: 4 px, violet fill up to the playhead (its own element), 12 px round white knob */
 html[data-look='float'] .rs-tp__rail { left: 0; top: 14px; height: 4px; margin: 0; border: 0; border-radius: 2px; background: var(--track); box-sizing: border-box; }
 html[data-look='float'] .rs-tp__cache { border-radius: 2px; opacity: 0.5; }
-html[data-look='float'] .rs-tp__fillbar { display: block; position: absolute; left: 0; top: 14px; height: 4px; width: 0; border-radius: 2px; background: var(--on); pointer-events: none; }
+html[data-look='float'] .rs-tp__fillbar { display: block; position: absolute; left: 0; top: 14px; height: 4px; width: 0; border-radius: 2px; background: var(--accent-grad); pointer-events: none; }
 html[data-look='float'] .rs-tp__head { top: 10px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--knob); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5); z-index: 1; }
 html[data-look='float'] .rs-tp__head::before { display: none; }
 /* labels written in capitals in the DOM read as sentence case here ("KEEP GOING" -> "Keep going"); the small ON/OFF chips stay capitals */
@@ -305,7 +327,7 @@ html[data-look='float'] .rs-tp__loop > span:not(.rs-tp__loopstate), html[data-lo
 html[data-look='float'] .rs-tp__fill > span:not(.rs-tp__loopstate), html[data-look='float'] .rs-tp__renderpause > span { text-transform: lowercase; }
 html[data-look='float'] .rs-tp__loop > span:not(.rs-tp__loopstate)::first-letter, html[data-look='float'] .rs-tp__keep > span:not(.rs-tp__loopstate)::first-letter,
 html[data-look='float'] .rs-tp__fill > span:not(.rs-tp__loopstate)::first-letter, html[data-look='float'] .rs-tp__renderpause > span::first-letter { text-transform: uppercase; }
-/* calm: only Play and the ON chips are coloured; the number fields have no teal fill here */
+/* calm: only Play and the ON chips are coloured; the number fields have no violet fill here */
 html[data-look='float'] .rs-tp .rs-nf__fill { display: none; }
 html[data-look='float'] .rs-tp__loop .rs-icon, html[data-look='float'] .rs-tp__loop svg { color: var(--text-dim); }
 html[data-look='float'] .rs-tp__field { width: auto; min-width: 84px; }
@@ -348,9 +370,9 @@ html[data-look='float'] .rs-graph__hint[data-chip] { border-color: var(--card-li
 html[data-look='float'] .rs-seltb { background: var(--card); border: 1px solid var(--card-line); border-radius: var(--r-ctl); box-shadow: var(--shadow-node); padding: 2px 3px; }
 html[data-look='float'] .rs-seltb.is-below { border-width: 1px; border-radius: var(--r-ctl); }
 html[data-look='float'] .rs-seltb__btn { border-radius: 50%; }
-html[data-look='float'] .rs-seltb__btn.is-on { color: var(--on); }
-html[data-look='float'] .rs-seltb__make { border-radius: var(--r-ctl); background: var(--accent); color: var(--accent-text); }
-html[data-look='float'] .rs-seltb__make:hover { background: var(--accent-hi); }
+html[data-look='float'] .rs-seltb__btn.is-on { color: var(--on-text); }
+html[data-look='float'] .rs-seltb__make { border-radius: var(--r-ctl); background: var(--accent-grad); color: var(--accent-text); }
+html[data-look='float'] .rs-seltb__make:hover { background: var(--accent-grad); box-shadow: inset 0 0 0 40px rgba(255, 255, 255, 0.14); }
 html[data-look='float'] .rs-frame { border-radius: var(--r-card); }
 html[data-look='float'] .rs-frame.is-selected { outline-color: var(--violet); }
 html[data-look='float'] .rs-frame__head { border-radius: var(--r-card) var(--r-card) 0 0; }
@@ -377,7 +399,7 @@ html[data-look='float'] .rs-node--boundary .rs-node__head { background: transpar
 html[data-look='float'] .rs-node.is-accepts { outline-color: color-mix(in srgb, var(--cat, var(--accent)) 70%, transparent); border-radius: var(--r-node); }
 html[data-look='float'] .rs-node.is-near { outline-color: var(--on); }
 html[data-look='float'] .rs-node[data-add-to] { outline-color: var(--on); }
-html[data-look='float'] .rs-node[data-add-to]::before { background: var(--accent); color: var(--accent-text); border: 0; border-radius: var(--r-ctl); }
+html[data-look='float'] .rs-node[data-add-to]::before { background: var(--accent-grad); color: var(--accent-text); border: 0; border-radius: var(--r-ctl); }
 html[data-look='float'] .rs-node__kbd, html[data-look='float'] .rs-node__off { border-radius: var(--r-ctl); }
 html[data-look='float'] .rs-node__head {
   height: 30px; padding: 0 2px; background: transparent; box-shadow: none; border-radius: var(--r-node) var(--r-node) 0 0;
@@ -392,11 +414,11 @@ html[data-look='float'] .rs-node__title { font-size: var(--fs-md); font-weight: 
 html[data-look='float'] .rs-node__rename { background: var(--well); border-color: var(--on); border-radius: var(--r-ctl); }
 html[data-look='float'] .rs-node__hbtn { border-radius: 50%; }
 html[data-look='float'] .rs-node__hbtn:hover { background: var(--bg-4); }
-html[data-look='float'] .rs-node__hbtn.is-on { color: var(--on); }
-html[data-look='float'] .rs-node__hbtn:not(.rs-node__eye):not(.rs-node__exp).is-on { background: var(--on-soft); color: var(--on); }
-html[data-look='float'] .rs-node__eye.is-on { color: var(--on); }
+html[data-look='float'] .rs-node__hbtn.is-on { color: var(--on-text); }
+html[data-look='float'] .rs-node__hbtn:not(.rs-node__eye):not(.rs-node__exp).is-on { background: var(--on-soft); color: var(--on-text); }
+html[data-look='float'] .rs-node__eye.is-on { color: var(--on-text); }
 html[data-look='float'] .rs-node__eye.is-on svg { fill: var(--on-soft); }
-html[data-look='float'] .rs-node__exp.is-on { background: var(--on-soft); color: var(--on); }
+html[data-look='float'] .rs-node__exp.is-on { background: var(--on-soft); color: var(--on-text); }
 html[data-look='float'] .rs-node__hbtn:focus-visible { outline-color: var(--on); }
 html[data-look='float'] .rs-node.is-bypassed { opacity: 0.55; }
 html[data-look='float'] .rs-node.is-bypassed > :not(.rs-node__head) { opacity: 1; }
@@ -412,10 +434,10 @@ html[data-look='float'] .rs-node__req { border-radius: var(--r-ctl); background:
 html[data-look='float'] .rs-node__ms { font-variant-numeric: tabular-nums; }
 html[data-look='float'] .rs-node__errtext, html[data-look='float'] .rs-node__warntext { border-radius: var(--r-field); padding: 4px var(--s-3); }
 html[data-look='float'] .rs-node__warntext { background: rgba(245, 197, 66, 0.1); }
-/* working: a thin 3 px teal line along the bottom edge, filled by --p (the badge shows the percent); the existing meter is that line */
+/* working: a thin 3 px violet line along the bottom edge, filled by --p (the badge shows the percent); the existing meter is that line */
 html[data-look='float'] .rs-node__meter { left: 0; right: 0; bottom: 0; height: 3px; border-radius: 0 0 var(--r-node) var(--r-node); overflow: hidden; background: transparent; }
 html[data-look='float'] .rs-node__meter > span { height: 3px; background: var(--on); }
-/* a running job: the stripes give way to a 3 px teal progress line at the bottom edge (--p is set on the node while the job runs); the badge fills with the same teal */
+/* a running job: the stripes give way to a 3 px violet progress line at the bottom edge (--p is set on the node while the job runs); the badge fills with the same violet */
 html[data-look='float'] .rs-node.is-processing::after { inset: auto 0 0 0; height: 3px; border-radius: 0 0 var(--r-node) var(--r-node); background: linear-gradient(90deg, var(--on) var(--p, 0%), var(--bg-4) var(--p, 0%)); }
 html[data-look='float'] .rs-node__proc[data-kind='running'], html[data-look='float'] .rs-node__proc[data-kind='paused'], html[data-look='float'] .rs-node__bake[data-kind='baking'] {
   background: linear-gradient(90deg, var(--on-soft) var(--p, 0%), var(--well) var(--p, 0%)); border-radius: var(--r-ctl); border-color: var(--card-line);
@@ -438,18 +460,18 @@ html[data-look='float'] .rs-phint { border-radius: var(--r-field); background: r
 html[data-look='float'] .rs-nodekind { color: var(--text); }
 html[data-look='float'] .rs-nodekind .rs-select { font-weight: 600; }
 
-/* ---------- fields: pills, wells, teal for "on" ---------- */
+/* ---------- fields: pills, wells, violet for "on" ---------- */
 html[data-look='float'] .rs-btn { border-radius: var(--r-ctl); background: var(--well); border-color: var(--card-line); }
 html[data-look='float'] .rs-btn:hover { background: var(--bg-3); border-color: var(--bg-4); }
 html[data-look='float'] .rs-btn--ghost { background: transparent; border-color: transparent; }
 html[data-look='float'] .rs-btn--ghost:hover { background: var(--bg-3); border-color: transparent; }
 html[data-look='float'] .rs-btn--icon { border-radius: 50%; }
 html[data-look='float'] .rs-btn:active { transform: none; }
-html[data-look='float'] .rs-btn--primary { background: var(--accent); border-color: transparent; color: var(--accent-text); box-shadow: none; }
-html[data-look='float'] .rs-btn--primary:hover { background: var(--accent-hi); border-color: transparent; }
-html[data-look='float'] .rs-btn--primary:active { box-shadow: none; transform: none; }
-html[data-look='float'] .rs-btn.is-on { background: var(--on-soft); border-color: transparent; color: var(--on); }
-html[data-look='float'] .rs-btn--ghost.is-on { background: var(--on-soft); border-color: transparent; color: var(--on); }
+html[data-look='float'] .rs-btn--primary { background: var(--accent-grad); border-color: transparent; color: var(--accent-text); box-shadow: none; }
+html[data-look='float'] .rs-btn--primary:hover { background: var(--accent-grad); box-shadow: inset 0 0 0 40px rgba(255, 255, 255, 0.12); border-color: transparent; }
+html[data-look='float'] .rs-btn--primary:active { box-shadow: inset 0 0 0 40px rgba(0, 0, 0, 0.12); transform: none; }
+html[data-look='float'] .rs-btn.is-on { background: var(--on-soft); border-color: transparent; color: var(--on-text); }
+html[data-look='float'] .rs-btn--ghost.is-on { background: var(--on-soft); border-color: transparent; color: var(--on-text); }
 html[data-look='float'] .rs-btn--danger:hover { background: var(--danger-bg); border-color: var(--danger); }
 html[data-look='float'] .rs-input, html[data-look='float'] .rs-text, html[data-look='float'] .rs-select, html[data-look='float'] .rs-nf, html[data-look='float'] .rs-color, html[data-look='float'] .rs-check {
   border-radius: var(--r-ctl); background: var(--well); border-color: var(--well-line);
@@ -463,23 +485,23 @@ html[data-look='float'] .rs-nf__mode { border-radius: var(--r-ctl); background: 
 html[data-look='float'] .rs-nf--lg, html[data-look='float'] .rs-select--lg, html[data-look='float'] .rs-text--lg { border-radius: var(--r-ctl); }
 html[data-look='float'] .rs-swatch { border-radius: 50%; border-color: var(--card-line); outline: 0; }
 html[data-look='float'] .rs-kbd { border-radius: 6px; background: var(--well); border-color: var(--card-line); }
-/* Toggle (the whole row is the switch): a 30x16 pill, teal when on. The classic 14 px box becomes the toggle; the tick turns into the knob. */
+/* Toggle (the whole row is the switch): a 30x16 pill, violet when on. The classic 14 px box becomes the toggle; the tick turns into the knob. */
 html[data-look='float'] .rs-check__box { position: relative; width: 30px; height: 16px; border: 0; border-radius: 9px; background: var(--track); color: transparent; }
 html[data-look='float'] .rs-check__box::after { content: ''; position: absolute; left: 2px; top: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--text-faint); }
 html[data-look='float'] .rs-check__box > svg { display: none; }
-html[data-look='float'] .rs-check.is-on .rs-check__box { background: var(--on); border: 0; }
+html[data-look='float'] .rs-check.is-on .rs-check__box { background: var(--accent-grad); border: 0; }
 html[data-look='float'] .rs-check.is-on .rs-check__box::after { left: 16px; background: var(--on-ink); }
-/* real checkboxes (lists, dialogs) are 6 px rounded with a teal fill and a dark tick */
+/* real checkboxes (lists, dialogs) are 6 px rounded with a violet fill and a dark tick */
 html[data-look='float'] input[type='checkbox'] { accent-color: var(--on); }
 html[data-look='float'] input[type='range'] { accent-color: var(--on); }
-/* sliders: 4 px track, teal fill, 14 px white knob (range editor and the native sliders) */
+/* sliders: 4 px track, violet fill, 14 px white knob (range editor and the native sliders) */
 html[data-look='float'] .rs-range__bar { height: 22px; border-radius: var(--r-ctl); background: var(--well); border-color: var(--well-line); }
 html[data-look='float'] .rs-range__span { background: var(--on-soft); }
 html[data-look='float'] .rs-range__handle { width: 14px; margin-left: -7px; top: 4px; bottom: 4px; border: 0; border-radius: 7px; background: var(--knob); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5); }
 html[data-look='float'] .rs-kind__btn, html[data-look='float'] .rs-code__chip { border-radius: var(--r-ctl); background: var(--well); border-color: var(--well-line); }
-html[data-look='float'] .rs-kind__btn.is-on { background: var(--on-soft); border-color: transparent; color: var(--on); }
+html[data-look='float'] .rs-kind__btn.is-on { background: var(--on-soft); border-color: transparent; color: var(--on-text); }
 html[data-look='float'] .rs-pop { background: var(--card); border: 1px solid var(--card-line); border-radius: var(--r-menu); box-shadow: var(--shadow-card); }
-html[data-look='float'] .rs-dlg__seg .rs-btn.is-on { background: var(--on-soft); color: var(--on); }
+html[data-look='float'] .rs-dlg__seg .rs-btn.is-on { background: var(--on-soft); color: var(--on-text); }
 html[data-look='float'] ::selection { background: var(--accent-lo); }
 
 /* ---------- menus, popovers, sheets, toasts ---------- */
@@ -497,7 +519,7 @@ html[data-look='float'] .rs-add__filter { background: var(--well); border-bottom
 html[data-look='float'] .rs-add__cats { background: transparent; border-right-color: var(--card-line); }
 html[data-look='float'] .rs-add__items { background-image: none; }
 html[data-look='float'] .rs-add__cat.is-active { background: var(--bg-3); }
-html[data-look='float'] .rs-add__cat.is-focus, html[data-look='float'] .rs-add__item.is-active, html[data-look='float'] .rs-sp__item.is-active { background: var(--on-soft); color: var(--on); }
+html[data-look='float'] .rs-add__cat.is-focus, html[data-look='float'] .rs-add__item.is-active, html[data-look='float'] .rs-sp__item.is-active { background: var(--on-soft); color: var(--on-text); }
 html[data-look='float'] .rs-add__item.is-active .rs-add__item-desc, html[data-look='float'] .rs-add__item.is-active .rs-add__item-cat, html[data-look='float'] .rs-sp__item.is-active .rs-sp__kind, html[data-look='float'] .rs-sp__item.is-active .rs-sp__cur { color: var(--text-dim); }
 html[data-look='float'] .rs-menu__item.is-active .rs-menu__reason { color: var(--text-faint); opacity: 1; }
 html[data-look='float'] .rs-add__foot, html[data-look='float'] .rs-add__ctx { border-top-color: var(--card-line); }
@@ -520,7 +542,7 @@ html[data-look='float'] .rs-dlg__title, html[data-look='float'] .rs-set__title {
 html[data-look='float'] .rs-dlg__foot { background: transparent; border-top-color: var(--card-line); }
 html[data-look='float'] .rs-dlg__warn, html[data-look='float'] .rs-km__warn, html[data-look='float'] .rs-set__note--warn { border-radius: var(--r-field); background: rgba(245, 197, 66, 0.08); border-color: rgba(245, 197, 66, 0.4); }
 html[data-look='float'] .rs-dlg__bar { border-radius: 2px; background: var(--track); border: 0; height: 4px; }
-html[data-look='float'] .rs-dlg__bar > div { background: var(--on); background-image: none; border-radius: 2px; transition: none; }
+html[data-look='float'] .rs-dlg__bar > div { background: var(--accent-grad); background-image: none; border-radius: 2px; transition: none; }
 html[data-look='float'] .rs-dlg__note code { border-radius: 6px; }
 html[data-look='float'] .rs-plug, html[data-look='float'] .rs-preset, html[data-look='float'] .rs-set__note { border-radius: var(--r-field); background: var(--well); border-color: var(--well-line); }
 html[data-look='float'] .rs-plug.has-error { background: var(--danger-bg); border-color: var(--danger); }
@@ -528,16 +550,16 @@ html[data-look='float'] .rs-preset__img { border-radius: 8px; background-image: 
 html[data-look='float'] .rs-set__nav { background: transparent; border-right-color: var(--card-line); }
 html[data-look='float'] .rs-set__navitem { border-radius: var(--r-row); }
 html[data-look='float'] .rs-set__navitem:hover { background: var(--bg-3); }
-html[data-look='float'] .rs-set__navitem.is-on { background: var(--on-soft); border-color: transparent; color: var(--on); box-shadow: none; }
+html[data-look='float'] .rs-set__navitem.is-on { background: var(--on-soft); border-color: transparent; color: var(--on-text); box-shadow: none; }
 html[data-look='float'] .rs-set__sechead, html[data-look='float'] .rs-set__row, html[data-look='float'] .rs-km__row { border-bottom-color: var(--card-line); }
 html[data-look='float'] .rs-set__switch { border-radius: 999px; background: var(--well); border-color: var(--well-line); }
-html[data-look='float'] .rs-set__switch.is-on { background: var(--on-soft); border-color: transparent; color: var(--on); }
+html[data-look='float'] .rs-set__switch.is-on { background: var(--on-soft); border-color: transparent; color: var(--on-text); }
 html[data-look='float'] .rs-set__knob { border: 0; background: var(--text-faint); }
 html[data-look='float'] .rs-set__switch.is-on .rs-set__knob { background: var(--on); }
 html[data-look='float'] .rs-set__swatch[data-default] { background: var(--accent-default); }
 html[data-look='float'] .rs-set__swatch { border-width: 0; box-shadow: 0 0 0 1px var(--card-line); }
 html[data-look='float'] .rs-set__swatch.is-on { box-shadow: 0 0 0 2px var(--bg-2), 0 0 0 4px var(--on); }
-html[data-look='float'] .rs-set__note a, html[data-look='float'] .rs-set__reset:hover { color: var(--on); }
+html[data-look='float'] .rs-set__note a, html[data-look='float'] .rs-set__reset:hover { color: var(--on-text); }
 html[data-look='float'] .rs-set__copy code, html[data-look='float'] .rs-set__color { border-radius: var(--r-field); }
 html[data-look='float'] .rs-dlg__scrim { background: #000000b0; }
 html[data-vp='phone'][data-look='float'] .rs-dlg, html[data-vp='phone'][data-look='float'] .rs-set { border-radius: 0; }
@@ -552,15 +574,15 @@ html[data-look='float'] .rs-tile { padding: var(--s-3); gap: var(--s-2); }
 html[data-look='float'] .rs-tile:hover, html[data-look='float'] .rs-tile:focus-visible, html[data-look='float'] .rs-newgame__card:hover, html[data-look='float'] .rs-newgame__card:focus-visible { background: var(--card); border-color: var(--bg-5); }
 html[data-look='float'] .rs-tile__img { border-radius: var(--r-field); background: var(--well); }
 html[data-look='float'] .rs-start__big:hover { background: var(--card); border-color: var(--bg-5); }
-/* the chosen "what do you want to make" tile: a card with a teal soft fill and a teal 1 px line, not a solid block */
+/* the chosen "what do you want to make" tile: a card with a violet soft fill and a violet 1 px line, not a solid block */
 html[data-look='float'] .rs-start__big--main, html[data-look='float'] .rs-start__big--main:hover { background: var(--on-soft); border-color: var(--on); }
 html[data-look='float'] .rs-start__big--main .rs-start__bigdesc { color: var(--text-dim); opacity: 1; }
-html[data-look='float'] .rs-start__big--main > svg { color: var(--on); }
+html[data-look='float'] .rs-start__big--main > svg { color: var(--on-text); }
 /* template tabs: pills */
 html[data-look='float'] .rs-gtabs { gap: var(--s-1); border-bottom: 0; padding-bottom: 2px; }
 html[data-look='float'] .rs-gtab { min-height: 36px; border: 0; border-radius: var(--r-ctl); padding: 0 var(--s-4); color: var(--text-dim); font-weight: 500; }
 html[data-look='float'] .rs-gtab:hover { background: var(--bg-2); color: var(--text); }
-html[data-look='float'] .rs-gtab.is-on { background: var(--on-soft); color: var(--on); }
+html[data-look='float'] .rs-gtab.is-on { background: var(--on-soft); color: var(--on-text); }
 html[data-look='float'] .rs-gtab__count { background: var(--bg-4); }
 html[data-look='float'] .rs-start__betatag { color: var(--text-dim); }
 html[data-look='float'] .rs-start__beta a { color: var(--text-dim); }
@@ -595,6 +617,110 @@ html[data-look='float'] .rs-tp .rs-tp__loop.is-on, html[data-look='float'] .rs-t
 /* the "preview is scaled down" notice is shortened with an ellipsis inside a small floating viewer instead of being cut off mid-letter */
 html[data-look='float'] .rs-viewer__scaled { max-width: calc(100% - 2 * var(--s-3)); overflow: hidden; text-overflow: ellipsis; }
 
+/* ---------- phone shell (viewport class phone): cards on the canvas, 8 px margin and gaps, 40 px+ tap targets, nothing floats over the picture ---------- */
+html[data-look='float'][data-vp='phone'] { --gap: 8px; --r-card: 18px; --tabbar-h: 60px; }
+html[data-look='float'][data-vp='phone'] .rs-app { padding: calc(var(--safe-t) + var(--gap)) calc(var(--safe-r) + var(--gap)) calc(var(--safe-b) + var(--gap)) calc(var(--safe-l) + var(--gap)); gap: 0; }
+html[data-look='float'][data-vp='phone'] .rs-pshell { gap: var(--gap); }
+html[data-look='float'][data-vp='phone'] .rs-pshell__body { gap: var(--gap); }
+/* top bar: one 52 px card */
+html[data-look='float'][data-vp='phone'] .rs-pbar {
+  height: 52px; padding: 0 var(--s-1) 0 var(--s-3); gap: 2px; background: var(--card); border: 1px solid var(--card-line); border-radius: 18px; box-shadow: var(--shadow-card);
+}
+html[data-look='float'][data-vp='phone'] .rs-pbar img { image-rendering: auto; }
+html[data-look='float'][data-vp='phone'] .rs-pbar__name { border-radius: var(--r-ctl); margin-left: var(--s-1); }
+html[data-look='float'][data-vp='phone'] .rs-pbar__name.is-naming, html[data-look='float'][data-vp='phone'] .rs-pbar__name:focus { border-color: var(--on); background: var(--well); }
+html[data-look='float'][data-vp='phone'] .rs-pbar .rs-btn--icon { width: 40px; min-width: 40px; height: 40px; }
+html[data-look='float'][data-vp='phone'] .rs-pbar__export {
+  height: 40px; padding: 0 var(--s-3); background: var(--violet-grad); border: 0; color: #fff; font-weight: 600; box-shadow: 0 6px 18px rgba(99, 92, 245, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+html[data-look='float'][data-vp='phone'] .rs-pbar__export:hover, html[data-look='float'][data-vp='phone'] .rs-pbar__export:active { background: var(--violet-grad); box-shadow: 0 6px 18px rgba(99, 92, 245, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.22); }
+/* viewer: a head card over the picture card; the name / scale chip docks under the picture; the transport is its own card below */
+html[data-look='float'][data-vp='phone'] .rs-pshell__viewer { background: transparent; border: 0; }
+html[data-look='float'][data-vp='phone'] .rs-pshell__viewer[data-mode='dock'], html[data-look='float'][data-vp='phone'] .rs-pshell__viewer[data-mode='dock-folded'] { border-bottom: 0; }
+html[data-look='float'][data-vp='phone'] .rs-pshell__vhead {
+  height: 44px; background: var(--card); border: 1px solid var(--card-line); border-bottom: 0; border-radius: 18px 18px 0 0; padding: 0 var(--s-1) 0 var(--s-4);
+}
+html[data-look='float'][data-vp='phone'] .rs-pshell__vhead .rs-btn.is-on { color: var(--on-text); background: var(--on-soft); border-radius: 50%; }
+html[data-look='float'][data-vp='phone'] .rs-pshell__vbody { background: var(--card); border: 1px solid var(--card-line); border-top: 0; border-radius: 0 0 18px 18px; box-shadow: var(--shadow-card); overflow: hidden; }
+html[data-look='float'][data-vp='phone'] .rs-pshell__viewer[data-mode='dock-folded'] .rs-pshell__vhead { border-bottom: 1px solid var(--card-line); border-radius: 18px; }
+html[data-look='float'][data-vp='phone'] .rs-viewer-wrap { padding: 0 var(--s-2) var(--s-2); gap: var(--s-1); }
+html[data-look='float'][data-vp='phone'] .rs-viewer-wrap > .rs-viewer__bar { order: 2; height: 40px; padding: 0 var(--s-1); }
+html[data-look='float'][data-vp='phone'] .rs-viewer-wrap > .rs-viewer__dock { order: 3; }
+html[data-look='float'][data-vp='phone'] .rs-viewer-wrap > .rs-viewer { order: 1; border-radius: 12px; box-shadow: none; }
+/* the strip above the Inspector: more room for the picture (the output chip is on the View tab), and the tool row under it */
+html[data-look='float'][data-vp='phone'] .rs-pshell__viewer[data-mode='dock'] { min-height: 250px; }
+html[data-look='float'][data-vp='phone'] .rs-pshell__viewer[data-mode='dock'] .rs-viewer-wrap > .rs-viewer__bar { display: none; }
+html[data-look='float'][data-vp='phone'] .rs-pshell__grip { background: transparent; border: 0; height: 16px; }
+html[data-look='float'][data-vp='phone'] .rs-pshell__grip span { background: var(--bg-5); }
+html[data-look='float'][data-vp='phone'] .rs-pshell__grip:active span { background: var(--on); }
+/* Graph tab: the picture card sits behind the nodes between the bar and the transport; the graph area is the dotted canvas, rounded */
+html[data-look='float'][data-vp='phone'] .rs-pshell__viewer[data-mode='behind'] { inset: calc(52px + var(--gap)) 0 0 0; gap: var(--gap); }
+html[data-look='float'][data-vp='phone'] .rs-pshell__viewer[data-mode='behind'] .rs-pshell__vbody { border-top: 1px solid var(--card-line); border-radius: 18px; }
+html[data-look='float'][data-vp='phone'] .rs-pshell[data-vmode='behind'] .rs-pshell__main { margin-bottom: calc(52px + var(--gap)); }
+html[data-look='float'][data-vp='phone'] .rs-pshell__main { background: transparent; gap: 0; }
+html[data-look='float'][data-vp='phone'] .rs-pshell__graph { border-radius: 18px; overflow: hidden; }
+html[data-look='float'][data-vp='phone'] .rs-pshell[data-tab='graph']:not([data-vmode='behind']) .rs-pshell__graph { border: 1px solid var(--card-line); }
+html[data-look='float'][data-vp='phone'] .rs-pshell[data-vmode='behind'] .rs-graph { background-image: none; }
+html[data-look='float'][data-vp='phone'] .rs-pshell__eye { background: var(--card); border: 1px solid var(--card-line); border-radius: 50%; box-shadow: var(--shadow-node); }
+html[data-look='float'][data-vp='phone'] .rs-pshell__eye.is-on { background: var(--accent-grad); border-color: transparent; color: #fff; }
+/* graph tools: Graph / List as a pill track, Add as the violet pill, the rest as round buttons, all on the canvas */
+html[data-look='float'][data-vp='phone'] .rs-gtb { height: 52px; padding: 0 0 var(--s-2); background: transparent; border: 0; gap: var(--s-2); }
+html[data-look='float'][data-vp='phone'] .rs-gtb__seg { padding: 3px; gap: 2px; background: var(--card); border: 1px solid var(--card-line); border-radius: var(--r-ctl); box-shadow: var(--shadow-node); }
+html[data-look='float'][data-vp='phone'] .rs-gtb__seg .rs-btn { border-radius: var(--r-ctl); margin-left: 0; background: transparent; border-color: transparent; height: 40px; min-width: 56px; }
+html[data-look='float'][data-vp='phone'] .rs-gtb__seg .rs-btn.is-on { background: var(--on-soft); color: var(--on-text); }
+html[data-look='float'][data-vp='phone'] .rs-gtb > .rs-btn:not(.rs-btn--primary), html[data-look='float'][data-vp='phone'] .rs-gtb > .rs-btn--icon { background: var(--card); border: 1px solid var(--card-line); box-shadow: var(--shadow-node); }
+html[data-look='float'][data-vp='phone'] .rs-gtb .rs-btn--primary { height: 40px; box-shadow: none; }
+/* transport: one 52 px card, Play 40 round violet, 4 px scrub with a white knob, Loop and "..." as 40 px round buttons; Fill cache lives in "..." */
+html[data-look='float'][data-vp='phone'] .rs-ptp {
+  height: 52px; padding: 0 var(--s-1) 0 var(--s-2); gap: 2px; background: var(--card); border: 1px solid var(--card-line); border-radius: 18px; box-shadow: var(--shadow-card); overflow: hidden;
+}
+html[data-look='float'][data-vp='phone'] .rs-pshell__viewer[data-mode='dock'] .rs-ptp { height: 52px; }
+html[data-look='float'][data-vp='phone'] .rs-ptp .rs-btn--icon { width: 40px; min-width: 40px; height: 40px; border-radius: 50%; flex: none; }
+html[data-look='float'][data-vp='phone'] .rs-ptp .rs-ptp__play, html[data-look='float'][data-vp='phone'] .rs-ptp .rs-ptp__play.is-on { background: var(--accent-grad); color: var(--accent-text); border-color: transparent; margin-right: var(--s-1); }
+html[data-look='float'][data-vp='phone'] .rs-ptp__fill { display: none; }
+html[data-look='float'][data-vp='phone'] .rs-ptp .rs-tp__read { gap: var(--s-1); }
+html[data-look='float'][data-vp='phone'] .rs-ptp .rs-tp__time { font-size: 15px; }
+html[data-look='float'][data-vp='phone'] .rs-ptp .rs-tp__frame { display: none; }
+html[data-look='float'][data-vp='phone'] .rs-ptp .rs-tp__scrub { margin: 0 var(--s-2); }
+html[data-look='float'][data-vp='phone'] .rs-ptp .rs-tp__rail, html[data-look='float'][data-vp='phone'] .rs-ptp .rs-tp__cache { top: 18px; height: 4px; }
+html[data-look='float'][data-vp='phone'] .rs-ptp .rs-tp__fillbar { top: 18px; }
+html[data-look='float'][data-vp='phone'] .rs-ptp .rs-tp__head { top: 14px; width: 12px; height: 12px; }
+html[data-look='float'][data-vp='phone'] .rs-ptp .rs-tp__head::before { display: block; content: ''; position: absolute; left: -14px; top: -14px; width: 40px; height: 40px; background: transparent; border: 0; box-shadow: none; outline: 0; }
+html[data-look='float'][data-vp='phone'] .rs-ptp__loop.is-on { background: var(--on-soft); border-color: transparent; color: var(--on-text); }
+/* tab bar: one 60 px card, five tabs, the active one a soft violet fill */
+html[data-look='float'][data-vp='phone'] .rs-tabbar {
+  height: var(--tabbar-h); padding: 4px; gap: 2px; margin: 0; background: var(--card); border: 1px solid var(--card-line); border-radius: 18px; box-shadow: var(--shadow-card);
+}
+html[data-look='float'][data-vp='phone'] .rs-tabbar__btn { height: 100%; border-radius: 14px; }
+html[data-look='float'][data-vp='phone'] .rs-tabbar__btn.is-active { background: var(--on-soft); color: var(--on-text); box-shadow: none; }
+html[data-look='float'][data-vp='phone'] .rs-tabbar__dot { border-radius: 50%; border-color: var(--card); }
+/* Inspector tab: a crumb card, then the settings in one card (the groups are not separate wrappers in the DOM) */
+html[data-look='float'][data-vp='phone'] .rs-pshell__pane { gap: var(--gap); }
+html[data-look='float'][data-vp='phone'] .rs-pshell__crumb { height: 48px; background: var(--card); border: 1px solid var(--card-line); border-radius: 18px; box-shadow: var(--shadow-node); }
+html[data-look='float'][data-vp='phone'] .rs-pshell__scroll { background: var(--card); border: 1px solid var(--card-line); border-radius: 18px; box-shadow: var(--shadow-card); overflow: hidden; }
+html[data-look='float'][data-vp='phone'] .rs-pshell__scroll > .rs-insp { background: transparent; }
+html[data-look='float'][data-vp='phone'] .rs-pshell__pane--media > .rs-left { background: var(--card); border: 1px solid var(--card-line); border-radius: 18px; box-shadow: var(--shadow-card); overflow: hidden; }
+html[data-look='float'][data-vp='phone'] .rs-insp__tabs { margin: var(--s-2) var(--s-3); }
+html[data-look='float'][data-vp='phone'] .rs-insp__row, html[data-look='float'][data-vp='phone'] .rs-row { min-height: 44px; }
+/* More tab: rows 44 px+ on one card */
+html[data-look='float'][data-vp='phone'] .rs-more { background: var(--card); border: 1px solid var(--card-line); border-radius: 18px; box-shadow: var(--shadow-card); }
+html[data-look='float'][data-vp='phone'] .rs-more__rows { border-top: 0; }
+html[data-look='float'][data-vp='phone'] .rs-more__row { background: transparent; border-bottom-color: var(--card-line); }
+html[data-look='float'][data-vp='phone'] .rs-more__row:active { background: var(--bg-3); }
+html[data-look='float'][data-vp='phone'] .rs-more__tabs { background: transparent; }
+/* sheets: radius 18 on the top corners, rows 44 px */
+html[data-look='float'][data-vp='phone'] .rs-sheet { background: var(--card); border: 1px solid var(--card-line); border-width: 1px 0 0; border-radius: 18px 18px 0 0; box-shadow: var(--shadow-card); overflow: hidden; }
+html[data-look='float'][data-vp='phone'] .rs-sheet__head { background: transparent; border-bottom-color: var(--card-line); }
+html[data-look='float'][data-vp='phone'] .rs-sheet__grab { height: 4px; border-radius: 2px; }
+html[data-look='float'][data-vp='phone'] .rs-sheet__title { font-family: var(--font-ui); font-size: var(--fs-lg); font-weight: 600; letter-spacing: 0; text-transform: none; }
+html[data-look='float'][data-vp='phone'] .rs-sheet__foot { border-top-color: var(--card-line); }
+html[data-look='float'][data-vp='phone'] .rs-menu--sheet .rs-menu__item { min-height: 44px; }
+html[data-look='float'][data-vp='phone'] .rs-add { border-radius: 0; background: var(--bg-0); }
+html[data-look='float'][data-vp='phone'] .rs-nlist, html[data-look='float'][data-vp='phone'] .rs-nlist__item { background: transparent; }
+html[data-look='float'][data-vp='phone'] .rs-wirechip { background: var(--card); border-color: var(--card-line); border-radius: 18px; box-shadow: var(--shadow-card); }
+
+html[data-look='float'][data-vp='phone'] .rs-gtab { min-height: 40px; }
+
 /* ---------- wires: states (glow + flow), drawn by wireFlow.ts through data-ws on each wire's <g> ---------- */
 /* No filters, no blur: the glow is a wider faint copy of the path; the motion is stroke-dashoffset in steps (about 20 repaints a second).
    data-wm on the graph is set only while something plays or runs (and the tab is shown, motion is allowed, nothing is being dragged). */
@@ -612,6 +738,9 @@ html[data-look='float'] .rs-wire-g[data-ws='off'] > .rs-wire { stroke: #5a5d66; 
 /* computing: the wire itself is round dots, faint glow */
 html[data-look='float'] .rs-wire-g[data-ws='computing'] > .rs-wire { stroke-width: 2.6px; stroke-dasharray: 0.1 7; opacity: 1; }
 html[data-look='float'] .rs-wire-g[data-ws='computing'] > .rs-wfx-g > .rs-wfx--ga { display: inline; opacity: 0.08; }
+/* hovering or selecting a wire thickens it in every state (the state rules above set a width of their own and would otherwise win) */
+html[data-look='float'] .rs-wire-g[data-ws='off']:hover > .rs-wire, html[data-look='float'] .rs-wire-g[data-ws='off'].is-hot > .rs-wire { stroke-width: 3px; }
+html[data-look='float'] .rs-wire-g[data-ws='computing']:hover > .rs-wire, html[data-look='float'] .rs-wire-g[data-ws='computing'].is-hot > .rs-wire { stroke-width: 3.6px; }
 /* cached: steady glow */
 html[data-look='float'] .rs-wire-g[data-ws='cached'] > .rs-wfx-g > .rs-wfx--ga { display: inline; }
 /* live: glow, plus dots drifting forward (the dots only exist while the wire is allowed to move: data-mv) */
