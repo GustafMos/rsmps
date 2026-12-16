@@ -1,3 +1,4 @@
+import { falloffWeights, type FalloffShape } from '../../engine/lib/falloff';
 import { WARP_MAX, WARP_MIN, type Mesh, type Pt } from '../../engine/lib/warp';
 
 /** Finger-sized handles: never smaller than this when there is room. */
@@ -37,26 +38,20 @@ export function meshHitSize(mesh: Mesh, w: number, h: number): number {
   return Math.max(20, Math.min(TOUCH, Number.isFinite(best) ? best : TOUCH));
 }
 
-/** Falloff of Proportional Edit: 1 at the dragged point, 0 at the radius and beyond, smooth in between. */
-export function softWeight(dist: number, radius: number): number {
-  if (!(radius > 0) || dist >= radius) return 0;
-  const k = 1 - (dist / radius) ** 2;
-  return k * k;
-}
-
 /**
  * The mesh after dragging point `index` (row-major) by `d` (picture fractions): that point moves fully, every other point by `d` times its
- * weight. Distances are taken between the points' positions in `start` (the mesh when the drag began), in picture pixels, so the
- * falloff is round on a wide picture. `radiusPx` 0 moves the one point only. Points stay within the allowed range.
+ * falloff weight (`shape`, see engine/lib/falloff). Distances are taken between the points' positions in `start` (the mesh when the drag
+ * began), in picture pixels, so the falloff is round on a wide picture. `radiusPx` 0 moves the one point only. Points stay within range.
  */
-export function displaceMesh(start: Mesh, index: number, d: Pt, radiusPx: number, width: number, height: number): Mesh {
+export function displaceMesh(start: Mesh, index: number, d: Pt, radiusPx: number, width: number, height: number, shape: FalloffShape = 'smooth'): Mesh {
   const cols = start[0].length;
-  const o = start[Math.floor(index / cols)][index % cols];
+  const flat = start.flat();
+  const w = radiusPx > 0 ? falloffWeights(shape, flat, index, radiusPx, [width, height]) : null;
   return start.map((row, r) =>
     row.map((p, c) => {
       const i = r * cols + c;
-      const w = i === index ? 1 : softWeight(Math.hypot((p[0] - o[0]) * width, (p[1] - o[1]) * height), radiusPx);
-      return w ? clampPt([p[0] + d[0] * w, p[1] + d[1] * w]) : p;
+      const k = i === index ? 1 : w ? w[i] : 0;
+      return k ? clampPt([p[0] + d[0] * k, p[1] + d[1] * k]) : p;
     }),
   );
 }

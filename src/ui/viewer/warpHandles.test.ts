@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { regularMesh } from '../../engine/lib/warp';
-import { clampPt, displaceMesh, softWeight, meshHitSize, nudgeOf, nudgePt, toFrame } from './warpHandles';
+import { clampPt, displaceMesh, meshHitSize, nudgeOf, nudgePt, toFrame } from './warpHandles';
 
 describe('warp handles maths', () => {
   it('clamps to -0.5..1.5', () => {
@@ -25,18 +25,11 @@ describe('warp handles maths', () => {
 });
 
 describe('proportional edit maths', () => {
-  it('weight is 1 at the point, 0 at the radius and beyond, falling smoothly', () => {
-    expect(softWeight(0, 100)).toBe(1);
-    expect(softWeight(100, 100)).toBe(0);
-    expect(softWeight(250, 100)).toBe(0);
-    expect(softWeight(50, 100)).toBeCloseTo(0.5625);
-    expect(softWeight(10, 0)).toBe(0);
-  });
   it('moves the dragged point fully and near points by their weight, far ones not at all', () => {
     const m = regularMesh(5, 5);
     const out = displaceMesh(m, 12, [0.1, 0], 0.35 * 1000, 1000, 1000); // centre point
     expect(out[2][2][0]).toBeCloseTo(0.6);
-    expect(out[2][3][0]).toBeGreaterThan(0.75); // neighbour pulled along
+    expect(out[2][3][0]).toBeGreaterThan(0.75); // neighbour pulled along (smooth weight 0.5 at 250 of 350 px: about 0.78)
     expect(out[2][3][0]).toBeLessThan(0.85);
     expect(out[0][0]).toEqual([0, 0]); // far away
     expect(out[2][0]).toEqual([0, 0.5]);
@@ -52,5 +45,10 @@ describe('proportional edit maths', () => {
     const out = displaceMesh(regularMesh(3, 3), 4, [0.1, 0.1], 0, 100, 100);
     expect(out[1][1]).toEqual([0.6, 0.6]);
     expect(out[1][2]).toEqual([1, 0.5]);
+  });
+  it('takes the falloff shape: constant pulls every point inside the radius by the full amount', () => {
+    const out = displaceMesh(regularMesh(5, 5), 12, [0.1, 0], 400, 1000, 1000, 'constant');
+    expect(out[2][3][0]).toBeCloseTo(0.85); // 250 px away, inside 400
+    expect(out[2][4][0]).toBe(1); // 500 px away, outside
   });
 });

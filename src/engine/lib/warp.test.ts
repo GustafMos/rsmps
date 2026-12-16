@@ -104,6 +104,42 @@ describe('mesh folding', () => {
     const again = limitMove(got, bad);
     expect(meshFolds(again)).toBe(false);
   });
+  it('Smooth: control cells are fine but the drawn surface overshoots and folds, so the move is limited', () => {
+    const cur = regularMesh(4, 2);
+    const wanted = regularMesh(4, 2).map((row) => row.map((p) => [...p] as Pt));
+    for (const row of wanted) { row[1][0] = 0.4; row[2][0] = 0.45; } // two columns squeezed together, the next far away
+    expect(meshFolds(wanted, false)).toBe(false); // every control cell is a good quad
+    expect(meshFolds(wanted, true)).toBe(true); // the smooth curve loops back
+    const got = limitMove(cur, wanted, true);
+    expect(got).not.toBe(wanted);
+    expect(meshFolds(got, true)).toBe(false);
+    expect(limitMove(cur, wanted, false)).toBe(wanted); // Linear draws the straight patches: fine
+  });
+  it('the fold check cuts as finely as the node draws (a coarser 4 would miss folds the node shows)', () => {
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+    let folds = 0;
+    let coarserDiffers = 0;
+    for (let k = 0; k < 400; k++) {
+      const cols = 3 + Math.floor(rnd() * 4);
+      const rows = 3 + Math.floor(rnd() * 4);
+      const m = regularMesh(cols, rows).map((row) => row.map((p) => [p[0] + (rnd() - 0.5) * 0.5, p[1] + (rnd() - 0.5) * 0.5] as Pt));
+      const node = meshFolds(m, true, 8);
+      if (node) folds++;
+      if (node) expect(meshFolds(m, true)).toBe(true);
+      if (meshFolds(m, true, 4) !== node) coarserDiffers++;
+    }
+    expect(folds).toBeGreaterThan(20);
+    console.log('coarser (4) check disagreed with 8 on', coarserDiffers, 'of 400 meshes');
+  });
+  it('a 12 x 12 fold check is fast enough for a drag', () => {
+    const m = regularMesh(12, 12);
+    const t0 = performance.now();
+    for (let i = 0; i < 13; i++) meshFolds(m, true);
+    const ms = performance.now() - t0;
+    console.log(`12x12 smooth limitMove cost (13 checks): ${ms.toFixed(1)} ms`);
+    expect(ms).toBeLessThan(500);
+  });
   it('a mesh that is already folded is never limited', () => {
     const folded = regularMesh(3, 3);
     folded[1][1] = [1.2, 1.2];

@@ -216,36 +216,72 @@ export function evalMesh(mesh: Mesh, smooth: boolean, u: number, v: number): Pt 
 
 /** Smallest cell area (in picture-fraction squared) that still counts as a real cell. */
 const CELL_EPS = 1e-7;
+/** Pieces per cell the fold check cuts the drawn surface into (the same 8 the node draws for Smooth; 4 missed small folds on random meshes, see warp.test.ts). */
+export const FOLD_SUB = 8;
+
+/** True when a quad of control points is dented, crossed, flipped the wrong way round or flat. */
+function cellFolds(q: Pt[]): boolean {
+  if (!isConvexQuad(q) || quadWinding(q) !== 1) return true;
+  let a = 0;
+  for (let i = 0; i < 4; i++) a += q[i][0] * q[(i + 1) % 4][1] - q[(i + 1) % 4][0] * q[i][1];
+  return Math.abs(a) / 2 < CELL_EPS;
+}
 
 /**
- * True when any grid cell (four neighbouring control points) is dented, crossed, flipped the wrong way round or flat: the picture then
- * folds over itself. A regular mesh never folds.
+ * True when the picture folds over itself. Checks the surface that is DRAWN: with Curve = Smooth the surface is cut into triangles like
+ * the node does and a fold is any triangle that has flipped round or is flat; with Linear the grid cells must also each be a proper
+ * clockwise convex quad. A regular mesh never folds.
  */
-export function meshFolds(mesh: Mesh): boolean {
-  for (let r = 0; r + 1 < mesh.length; r++) {
-    for (let c = 0; c + 1 < mesh[r].length; c++) {
-      const q = [mesh[r][c], mesh[r][c + 1], mesh[r + 1][c + 1], mesh[r + 1][c]];
-      if (!isConvexQuad(q) || quadWinding(q) !== 1) return true;
-      let a = 0;
-      for (let i = 0; i < 4; i++) a += q[i][0] * q[(i + 1) % 4][1] - q[(i + 1) % 4][0] * q[i][1];
-      if (Math.abs(a) / 2 < CELL_EPS) return true;
+export function meshFolds(mesh: Mesh, smooth = false, sub = FOLD_SUB): boolean {
+  if (!smooth) {
+    for (let r = 0; r + 1 < mesh.length; r++) {
+      for (let c = 0; c + 1 < mesh[r].length; c++) {
+        if (cellFolds([mesh[r][c], mesh[r][c + 1], mesh[r + 1][c + 1], mesh[r + 1][c]])) return true;
+      }
+    }
+  }
+  const rows = mesh.length;
+  const cols = mesh[0].length;
+  const nx = (cols - 1) * sub;
+  const ny = (rows - 1) * sub;
+  const w = nx + 1;
+  const g = new Float64Array(w * (ny + 1) * 2);
+  for (let j = 0; j <= ny; j++) {
+    for (let i = 0; i <= nx; i++) {
+      const p = evalMesh(mesh, smooth, i / nx, j / ny);
+      g[(j * w + i) * 2] = p[0];
+      g[(j * w + i) * 2 + 1] = p[1];
+    }
+  }
+  const eps = CELL_EPS / (sub * sub); // twice the area of a triangle that is as small as a still-real cell allows
+  for (let j = 0; j < ny; j++) {
+    for (let i = 0; i < nx; i++) {
+      const a = (j * w + i) * 2;
+      const b = a + 2;
+      const c = a + w * 2;
+      const d = c + 2;
+      // the two triangles of the piece, as drawn: (a b c) and (b d c); both must run clockwise (y down)
+      const t1 = (g[b] - g[a]) * (g[c + 1] - g[a + 1]) - (g[b + 1] - g[a + 1]) * (g[c] - g[a]);
+      const t2 = (g[d] - g[b]) * (g[c + 1] - g[b + 1]) - (g[d + 1] - g[b + 1]) * (g[c] - g[b]);
+      if (!(t1 > eps) || !(t2 > eps)) return true;
     }
   }
   return false;
 }
 
 /**
- * The mesh to use for an edit: `current + t * (wanted - current)` with the largest t in 0..1 that does not fold. When `current` is
- * already folded (an old project) the edit is not limited, so a fold can always be dragged out of.
+ * The mesh to use for an edit: `current + t * (wanted - current)` with the largest t in 0..1 that does not fold. `smooth` is the node's
+ * Curve (the surface that is drawn is what must not fold). When `current` is already folded (an old project) the edit is not limited,
+ * so a fold can always be dragged out of.
  */
-export function limitMove(current: Mesh, wanted: Mesh): Mesh {
-  if (meshFolds(current) || !meshFolds(wanted)) return wanted;
+export function limitMove(current: Mesh, wanted: Mesh, smooth = false): Mesh {
+  if (meshFolds(current, smooth) || !meshFolds(wanted, smooth)) return wanted;
   const at = (t: number): Mesh => current.map((row, r) => row.map((p, c) => [p[0] + t * (wanted[r][c][0] - p[0]), p[1] + t * (wanted[r][c][1] - p[1])] as Pt));
   let lo = 0;
   let hi = 1;
   for (let i = 0; i < 12; i++) {
     const mid = (lo + hi) / 2;
-    if (meshFolds(at(mid))) hi = mid;
+    if (meshFolds(at(mid), smooth)) hi = mid;
     else lo = mid;
   }
   return at(lo);

@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import { drawMesh } from '../../lib/warp-gpu';
+import { FALLOFF_SHAPES } from '../../lib/falloff';
 import { isRegularMesh, meshFor, meshKey, meshLines, tessellate, type Mesh } from '../../lib/warp';
 
 const cache = new Map<string, { tri: Float32Array; lines: Float32Array }>();
@@ -35,7 +36,7 @@ export default defineNode({
       'Wire a picture into Image and select this node. A grid of points appears on the picture.',
       'Drag any point to bend the picture. Arrow keys nudge the selected point.',
       'Use Columns and Rows for more or fewer points; the bend you made is kept.',
-      'Switch on Proportional Edit so a dragged point softly pulls the points near it along. Change Falloff Radius for how far the pull reaches.',
+      'Switch on Proportional Edit (or press O) so a dragged point softly pulls the points near it along. Falloff sets how the pull fades; Falloff Radius how far it reaches (wheel or pinch while dragging).',
       'Switch on Show Guides to draw the grid into the picture while you line it up on a real surface.',
     ],
     needs: [{ input: 'image', hint: 'Wire the picture to bend here.' }],
@@ -69,14 +70,22 @@ export default defineNode({
       aka: ['Soft pull', 'Falloff', 'Magnet', 'Soft selection'],
       hint: 'Dragging a point softly pulls the points near it along. An editing aid only: it does not change the picture by itself.',
     },
+    softShape: {
+      type: 'enum',
+      default: 'smooth',
+      options: FALLOFF_SHAPES,
+      label: 'Falloff',
+      hint: 'How the pull fades with distance: Smooth (soft hill), Sphere (round, strong near the point), Root (long tail), Sharp (tight peak), Linear, Constant (all the same), Random (each point by its own random amount).',
+      visibleIf: (p) => !!p.soft,
+    },
     softRadius: {
       type: 'number',
-      default: 0.35,
+      default: 0.6,
       min: 0.05,
       max: 1.5,
       step: 0.01,
       label: 'Falloff Radius',
-      hint: 'How far the soft pull reaches, as a fraction of the picture width. On a computer the mouse wheel changes it while you drag.',
+      hint: 'How far the soft pull reaches, as a fraction of the picture width. The mouse wheel (or a two-finger pinch) changes it while you drag.',
       visibleIf: (p) => !!p.soft,
     },
     guides: { type: 'bool', default: false, label: 'Show Guides', hint: 'Draws the mesh lines into the picture, so you see them on the wall while lining up.' },
