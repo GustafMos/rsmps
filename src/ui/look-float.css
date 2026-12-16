@@ -321,7 +321,7 @@ html[data-look='float'] .rs-tp__frame { font-size: var(--fs-xs); color: var(--te
 /* scrub track: 4 px, violet fill up to the playhead (its own element), 12 px round white knob */
 html[data-look='float'] .rs-tp__rail { left: 0; top: 14px; height: 4px; margin: 0; border: 0; border-radius: 2px; background: var(--track); box-sizing: border-box; }
 html[data-look='float'] .rs-tp__cache { border-radius: 2px; opacity: 0.5; }
-html[data-look='float'] .rs-tp__fillbar { display: block; position: absolute; left: 0; top: 14px; height: 4px; width: 0; border-radius: 2px; background: var(--accent-grad); pointer-events: none; }
+html[data-look='float'] .rs-tp__fillbar { display: block; position: absolute; left: 0; top: 14px; height: 4px; width: 100%; transform: scaleX(0); transform-origin: 0 50%; border-radius: 2px; background: var(--accent-grad); pointer-events: none; }
 html[data-look='float'] .rs-tp__head { top: 10px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--knob); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5); z-index: 1; }
 html[data-look='float'] .rs-tp__head::before { display: none; }
 /* labels written in capitals in the DOM read as sentence case here ("KEEP GOING" -> "Keep going"); the small ON/OFF chips stay capitals */

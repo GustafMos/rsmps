@@ -258,7 +258,7 @@ export function Scrubber() {
       if (!t) return;
       const total = Math.max(1, s.totalFrames);
       if (head.current) head.current.style.left = `${((s.frame + 0.5) / total) * 100}%`;
-      if (fill.current) fill.current.style.width = `${((s.frame + 0.5) / total) * 100}%`;
+      if (fill.current) fill.current.style.transform = `scaleX(${(s.frame + 0.5) / total})`; // a transform: no layout per frame
       const cv = cache.current;
       const l = last.current;
       const w = t.clientWidth;

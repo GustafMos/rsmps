@@ -14,6 +14,15 @@ colours are the only colourful things on screen. Each place shows one main thing
 Explanations, keyboard hints and rare actions sit one tap away (a small `?`, a `...` menu, an "Advanced" section), not
 on screen by default. On a phone, one thing fills the screen at a time and nothing floats over the picture.
 
+### The "Floating cards" look (owner's pick, 2026-12-16, tested from 0.90 beta 35)
+
+Settings > Appearance > Look. It lives in `src/ui/look-float.css`, everything behind `html[data-look='float']`; the classic look
+must stay unchanged while both exist. In this look the rules of section 1 read: the graph is a dark dotted canvas, panels are
+rounded cards on it, and the one accent is violet (`--accent` / `--on`: things that are on, Export, the selected node). No
+turquoise. Gradients carry a little static grain (`--grain`). Panel titles use the UI font, sentence case. It must stay cheap
+on the GPU: no `backdrop-filter`, no blur, static shadows, and the only motion is on the wires (`src/ui/graph/wireFlow.ts`:
+capped, stepped, and stopped when idle, hidden, off screen, switched off, or under reduced motion).
+
 ## 1. Look
 
 - Use only the tokens in `src/ui/tokens.css`. No new colours, sizes or fonts in component CSS. If a token is missing,
