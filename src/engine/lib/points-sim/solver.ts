@@ -3,7 +3,7 @@
  * `snapshot()` / `restore()` copy the state (checkpoints); `copyToTextures` hands the picture of the points to the Points wire.
  * It needs only a GPUDevice plus an allocator (the node passes the engine's counted one so memory stays accounted).
  */
-import { uncountedAlloc } from '../../gpu/gpu';
+import { uncountedAlloc, settleGpu } from '../../gpu/gpu';
 import { BIRTH, PACK, UNPACK, UNIFORM_BYTES, UNIFORM_STRIDE, stepCode } from './wgsl';
 import { colliderTexture, type ColliderData } from './collider';
 import { slowTexture, type SlowData } from './slow';
@@ -315,7 +315,7 @@ export class PointsSolver {
       this.device.queue.submit([enc.finish()]);
       const out: Float32Array[] = [];
       for (const s of stages) {
-        await s.mapAsync(GPUMapMode.READ);
+        await settleGpu(this.device, s.mapAsync(GPUMapMode.READ));
         out.push(new Float32Array(s.getMappedRange().slice(0, bytes)));
         s.unmap();
       }
@@ -370,7 +370,7 @@ export async function packState(device: GPUDevice, alloc: SimAlloc, pos: GPUBuff
     pass.end();
     enc.copyBufferToBuffer(out, 0, stage, 0, bytes);
     device.queue.submit([enc.finish()]);
-    await stage.mapAsync(GPUMapMode.READ);
+    await settleGpu(device, stage.mapAsync(GPUMapMode.READ));
     const res = new Uint32Array(stage.getMappedRange().slice(0, bytes));
     stage.unmap();
     return res;

@@ -11,6 +11,7 @@
  * engine keeps them alive while the value is cached and recycles them after), write them, and return
  * `{ kind: 'points', count, P: new Float32Array(0), attrs: {}, gpu: t }`.
  */
+import { settleGpu } from '../gpu/gpu';
 import type { NodeGpu, PointsValue } from '../types';
 import { defaultPointSize, type PointsBounds } from './points';
 
@@ -121,7 +122,7 @@ async function readTexels(gpu: NodeGpu, tex: GPUTexture, count: number, width: n
     const enc = gpu.device.createCommandEncoder({ label: 'points readback' });
     enc.copyTextureToBuffer({ texture: tex }, { buffer, bytesPerRow, rowsPerImage: rows }, [width, rows]);
     gpu.device.queue.submit([enc.finish()]);
-    await buffer.mapAsync(GPUMapMode.READ, 0, bytesPerRow * rows);
+    await settleGpu(gpu.device, buffer.mapAsync(GPUMapMode.READ, 0, bytesPerRow * rows));
     const mapped = new Float32Array(buffer.getMappedRange(0, bytesPerRow * rows));
     const out = new Float32Array(count * 4);
     const rowFloats = bytesPerRow / 4;
@@ -253,7 +254,7 @@ export function gpuPointsBounds(gpu: NodeGpu, v: PointsValue, includeAll = false
         pass.end();
         enc.copyBufferToBuffer(out, 0, read, 0, 32);
         device.queue.submit([enc.finish()]);
-        await read.mapAsync(GPUMapMode.READ, 0, 32);
+        await settleGpu(gpu.device, read.mapAsync(GPUMapMode.READ, 0, 32));
         const f = new Float32Array(read.getMappedRange(0, 32).slice(0));
         read.unmap();
         if (f[0] > f[3]) return zero;
