@@ -91,7 +91,13 @@ export type ToPhone =
   /** from the operator: */
   | { t: 'status'; status: PhoneStatus }
   | { t: 'signal'; data: Signal }
-  | { t: 'room'; room: RoomInfo };
+  | { t: 'room'; room: RoomInfo }
+  /** the operator asks this phone to switch route and offer again: 'turn' = fetch TURN first, 'direct' = back to STUN only */
+  | { t: 'route'; want: RouteWant };
+
+/** What the operator asks a device to do about its route (delay manager). */
+export type RouteWant = 'turn' | 'direct';
+export const isRouteWant = (v: unknown): v is RouteWant => v === 'turn' || v === 'direct';
 
 // ---- phone -> relay (forwarded to the operator with `from` added) ---------------------------------------------------------
 export type FromPhone =
@@ -102,7 +108,9 @@ export type FromPhone =
   | { t: 'hello'; name: string; camera: 'user' | 'environment' | 'none'; client?: string }
   | { t: 'signal'; data: Signal }
   /** the person pressed Stop: the operator drops the picture at once (the socket is closed right after) */
-  | { t: 'bye' };
+  | { t: 'bye' }
+  /** answer to a `route` request: did this device get TURN servers (false = no key or budget used up)? */
+  | { t: 'route-result'; turn: boolean };
 
 // ---- relay -> operator ----------------------------------------------------------------------------------------------
 export type ToOperator =
@@ -126,6 +134,8 @@ export type FromOperator =
   | { t: 'show'; to: string; what: 'code' | 'picture' | 'blank'; code?: number; n?: number }
   | { t: 'place'; to: string; m: number[] | null; pw: number; ph: number }
   | { t: 'camera'; to: string; on: boolean }
+  /** to one phone or screen: switch route (see RouteWant) */
+  | { t: 'route'; to: string; want: RouteWant }
   /** end the room for everyone */
   | { t: 'close' };
 
@@ -134,7 +144,8 @@ export type FromOperator =
 export type FromScreen =
   | { t: 'hello'; name: string; client: string; w: number; h: number; dpr: number }
   | { t: 'signal'; data: Signal }
-  | { t: 'bye' };
+  | { t: 'bye' }
+  | { t: 'route-result'; turn: boolean };
 
 /** operator -> screen. `show.code` = which wall code to draw (0-based), `n` = the screen's number (1-based) for the small corner label. */
 export type ToScreen =
@@ -145,7 +156,8 @@ export type ToScreen =
   | { t: 'place'; m: number[] | null; pw: number; ph: number }
   | { t: 'camera'; on: boolean }
   | { t: 'signal'; data: Signal }
-  | { t: 'room'; room: RoomInfo };
+  | { t: 'room'; room: RoomInfo }
+  | { t: 'route'; want: RouteWant };
 
 /** Video sent by a phone, by status. `scale` = scaleResolutionDownBy of the 1280x720 capture. */
 export const QUALITY: Record<PhoneStatus, { maxBitrate: number; scale: number; maxFramerate: number }> = {

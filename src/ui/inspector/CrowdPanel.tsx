@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { LinkChip } from './LinkChip';
 import type { NodeInstance } from '../../engine/types';
 import type { CrowdPhone, CrowdRoomView } from '../../io/crowd';
 import { GB_PER_GRANT } from '../../../crowd-relay/shared/turn-budget';
@@ -254,6 +255,7 @@ export function CrowdPanel({ node }: { node: NodeInstance }) {
                 <div className="rs-crowd__name">
                   <span title={p.name}>{p.name}</span>
                   <span className={`rs-crowd__badge is-${p.status}`}>{p.connected ? BADGE[p.status] : `${BADGE[p.status]} · connecting`}</span>
+                  <LinkChip link={p.link} />
                 </div>
                 <div className="rs-crowd__btns">
                   {p.status === 'waiting' && <button className="rs-btn rs-btn--primary" onClick={() => io.crowd.approve(room, p.id)}>Let in</button>}

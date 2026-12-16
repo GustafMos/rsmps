@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type DragEvent } from 'react';
+import { LinkChip } from './LinkChip';
 import { MARKER_CELLS } from '../../engine/lib/marker-code';
 import { WALL_COUNT, wallCellWhite } from '../../engine/lib/wall-code';
 import { SHAPES, codeRectOnScreen, readAspect, readScreens, reshapeScreen, shapeOf, type WallScreen } from '../../engine/lib/wall-layout';
@@ -343,7 +344,7 @@ export function ScreenWallPanel({ node }: { node: NodeInstance }) {
                 <span className={`rs-wall__dot is-${dot}`} role="img" aria-label={DOT_TEXT[dot]} title={DOT_TEXT[dot]} data-wall-dot={dot} />
                 <button className="rs-btn rs-btn--ghost rs-wall__btn" aria-label={`Remove ${s.name}`} title="Remove this screen" onClick={() => remove(i)}><Icon name="trash" size={14} /></button>
               </div>
-              <p className="rs-insp__hint rs-wall__state">{DOT_TEXT[dot]}{here ? ` · ${s.w} × ${s.h}` : ''}</p>
+              <p className="rs-insp__hint rs-wall__state">{DOT_TEXT[dot]}{here ? ` · ${s.w} × ${s.h}` : ''}{here && <> <LinkChip link={v?.screens.find((x) => x.client === s.id)?.link} /></>}</p>
               {s.found === false && <p className="rs-insp__hint">{here ? 'No place yet: take the photo with its code showing.' : 'Not in the last photo. Take the photo again with its code showing.'}</p>}
               <div className="rs-wall__line">
                 <input

@@ -9,6 +9,7 @@ import type { BuiltInRelay } from './builtin-relay';
 import { CLOSE, parseMessage, type FromOperator, type PhoneStatus, type Signal, type ToOperator } from '../../crowd-relay/shared/protocol';
 import { CROWD_DEFAULTS, NO_RELAY_MESSAGE, chooseRelay, drawnIds, eligible, gridCells, joinUrl, liveUnion, lookOf, normalizeRelay, parseRelayAddress, pictureSize, placePicture, relayHint, resolveAlias, summaryLine, type CrowdLook, type RelayChoice } from './crowd-compose';
 import { qrMatrix } from './qr';
+import { LinkMonitor, type LinkHealth } from './link-health';
 import { validSignal } from '../../crowd-relay/shared/room';
 
 export type CrowdLinkState = 'connecting' | 'open' | 'offline' | 'ended';
@@ -21,6 +22,8 @@ export interface CrowdPhone {
   connected: boolean;
   /** The hidden video that holds the phone's picture (draw it into a canvas for a thumbnail). */
   video: HTMLVideoElement;
+  /** Route and delay of the picture's link (null until measured). */
+  link: LinkHealth | null;
 }
 
 export interface CrowdRoomView {
@@ -146,6 +149,8 @@ interface RoomRec {
   memory: Map<string, { status: PhoneStatus; name: string }>;
   /** old phone id -> the id it came back as (the node's "picked phone" keeps showing the same person) */
   alias: Map<string, string>;
+  /** Delay manager: measures each phone's link and asks it to switch route when it is slow. */
+  monitor: LinkMonitor;
 }
 
 const wsUrl = (relay: string, room: string): string => `${relay.replace(/^http/i, 'ws')}/api/rooms/${room}/ws?role=op`;
@@ -326,7 +331,8 @@ export class CrowdService implements CrowdApi {
     if (have && !have.closed) return true;
     const s = this.load(room);
     if (!s || this.builtInGone(s.relay)) return false; // a room on this computer's built-in relay does not outlive the relay
-    const rec: RoomRec = { room, relay: s.relay, key: s.key, title: s.title, policy: s.policy, link: 'connecting', error: '', ws: null, attempt: 0, timer: null, phones: new Map(), iceServers: null, version: 0, lastLive: '', closed: false, drawers: new Map(), sweep: null, clients: new Map(), memory: new Map(), alias: new Map() };
+    const rec: RoomRec = { room, relay: s.relay, key: s.key, title: s.title, policy: s.policy, link: 'connecting', error: '', ws: null, attempt: 0, timer: null, phones: new Map(), iceServers: null, version: 0, lastLive: '', closed: false, drawers: new Map(), sweep: null, clients: new Map(), memory: new Map(), alias: new Map(), monitor: null as unknown as LinkMonitor };
+    rec.monitor = new LinkMonitor((id, want) => this.send(rec, { t: 'route', to: id, want }), () => this.bump(rec));
     rec.sweep = setInterval(() => this.applyLive(rec), 1000);
     this.rooms.set(room, rec);
     this.connect(rec);
@@ -346,7 +352,7 @@ export class CrowdService implements CrowdApi {
       title: r.title,
       link: r.link,
       error: r.error,
-      phones: [...r.phones.values()].filter((p) => p.started).map((p) => ({ id: p.id, name: p.name, status: p.status, connected: p.connected, video: p.video })),
+      phones: [...r.phones.values()].filter((p) => p.started).map((p) => ({ id: p.id, name: p.name, status: p.status, connected: p.connected, video: p.video, link: r.monitor.health(p.id) })),
       lookers: [...r.phones.values()].filter((p) => !p.started).length,
       version: r.version,
     };
@@ -601,6 +607,7 @@ export class CrowdService implements CrowdApi {
     r.timer = null;
     if (r.sweep) clearInterval(r.sweep);
     r.sweep = null;
+    r.monitor.stop();
     r.drawers.clear();
     const ws = r.ws;
     r.ws = null;
@@ -653,6 +660,8 @@ export class CrowdService implements CrowdApi {
       this.bump(r);
     } else if (m.t === 'bye' && 'from' in m) {
       this.dropPhone(r, m.from);
+    } else if (m.t === 'route-result' && 'from' in m && typeof m.turn === 'boolean') {
+      r.monitor.turnResult(m.from, m.turn);
     } else if (m.t === 'signal' && 'from' in m) {
       const rec = r.phones.get(m.from);
       if (!rec || !rec.started || !validSignal(m.data)) return; // no signal from a phone that has not said hello
@@ -670,6 +679,7 @@ export class CrowdService implements CrowdApi {
     this.mount(video);
     p = { id, name: 'Phone', status: 'waiting', video, pc: null, connected: false, started: false, pending: [], chain: Promise.resolve(), client: '', dead: false };
     r.phones.set(id, p);
+    r.monitor.watch(id, () => p!.pc, 'in');
     return p;
   }
 
@@ -707,6 +717,7 @@ export class CrowdService implements CrowdApi {
     const p = r.phones.get(id);
     if (!p) return;
     p.dead = true;
+    r.monitor.unwatch(id);
     p.pending.length = 0;
     if (remember && p.started && p.client) {
       r.memory.set(p.client, { status: p.status, name: p.name });
