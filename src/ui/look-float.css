@@ -29,8 +29,8 @@
   --accent-lo: #2a2260;
   --accent-text: #ffffff;
   --accent-end: #4f66f2;
-  /* a little static grain on every gradient, so none looks flat: one small tiled picture, drawn once, no filter or blend mode */
-  --grain: url('./grain.png') 0 0 / 128px 128px;
+  /* a little static grain on the violet gradients only (the big cards stay clean: on a normal 1x screen it read as dirt there): one small tiled picture, drawn once, no filter or blend mode */
+  --grain: url('./grain.png') 0 0 / 192px 192px; /* very faint: about 1% (the first version was far too strong on a normal screen) */
   --accent-grad: var(--grain), linear-gradient(135deg, var(--accent), var(--accent-end));
   --accent-default: #8b6cff; /* the look's own accent, for the "Default" swatch in Settings */
   --on: var(--accent);
@@ -41,7 +41,7 @@
   --violet-grad: var(--grain), linear-gradient(135deg, #8b6cff, #4f66f2);
   --violet-glow: 0 0 28px rgba(111, 92, 255, 0.3);
 
-  --card: var(--grain), linear-gradient(180deg, #1c1d22, #16171b);
+  --card: linear-gradient(180deg, #1c1d22, #16171b);
   --card-line: rgba(255, 255, 255, 0.05);
   --well: #121317;
   --well-line: rgba(255, 255, 255, 0.04);
@@ -77,7 +77,7 @@
   --bg-3: #15171b;
   --bg-4: #1f2126;
   --bg-5: #2a2d33;
-  --card: var(--grain), linear-gradient(180deg, #111216, #0b0c0f);
+  --card: linear-gradient(180deg, #111216, #0b0c0f);
   --well: #07080a;
   --track: #1f2126;
 }
@@ -93,7 +93,7 @@
   --text: #f4f5f7;
   --text-dim: #c9ced6;
   --text-faint: #a8aeb9;
-  --card: var(--grain), linear-gradient(180deg, #343841, #2d3138);
+  --card: linear-gradient(180deg, #343841, #2d3138);
   --card-line: rgba(255, 255, 255, 0.08);
   --well: #23262c;
   --track: #4c525c;
@@ -148,15 +148,23 @@ html[data-look='float'] .rs-top__bug { color: var(--text-dim); }
 html[data-look='float'] .rs-top__bug:hover { background: var(--bg-3); border-color: var(--card-line); color: var(--danger); }
 html[data-look='float'] .rs-top__beta { border-color: var(--card-line); border-radius: var(--r-ctl); color: var(--text-faint); font-weight: 600; padding: 0 8px; }
 html[data-look='float'] .rs-top__beta:hover { background: var(--bg-3); color: var(--text); }
-/* Export: the violet pill */
-html[data-look='float'] .rs-top__split { margin-left: var(--s-2); }
-html[data-look='float'] .rs-top .rs-btn--primary {
-  height: 32px; background: var(--violet-grad); border: 0; color: #fff; font-weight: 600; box-shadow: 0 6px 18px rgba(99, 92, 245, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+/* Export: ONE violet pill. The split wrapper owns the gradient, shadow and rounding; its two buttons are transparent halves (text | arrow)
+   with a thin divider between them, so the gradient is continuous and nothing is clipped. */
+html[data-look='float'] .rs-top__split {
+  margin-left: var(--s-2); height: 32px; border-radius: var(--r-ctl); background: var(--violet-grad);
+  box-shadow: 0 6px 18px rgba(99, 92, 245, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
-html[data-look='float'] .rs-top .rs-btn--primary:hover { background: var(--violet-grad); filter: none; box-shadow: 0 6px 22px rgba(99, 92, 245, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.3); }
-html[data-look='float'] .rs-top .rs-btn--primary:active { transform: none; }
+html[data-look='float'] .rs-top__split:hover { box-shadow: 0 6px 22px rgba(99, 92, 245, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.3); }
+html[data-look='float'] .rs-top__split:has(> .rs-btn:disabled:not(.rs-top__caret)) { opacity: 0.55; box-shadow: none; }
+html[data-look='float'] .rs-top__split > .rs-btn--primary {
+  height: 32px; background: transparent; border: 0; color: #fff; font-weight: 600; box-shadow: none; filter: none; opacity: 1;
+}
+html[data-look='float'] .rs-top__split > .rs-btn--primary:hover:not(:disabled) { background: rgba(255, 255, 255, 0.12); box-shadow: none; }
+html[data-look='float'] .rs-top__split > .rs-btn--primary:active:not(:disabled) { background: rgba(0, 0, 0, 0.12); box-shadow: none; transform: none; }
+html[data-look='float'] .rs-top__split > .rs-btn--primary:disabled { background: transparent; color: #fff; }
 html[data-look='float'] .rs-top__split > .rs-btn:first-child { border-radius: var(--r-ctl) 0 0 var(--r-ctl); padding: 0 var(--s-3) 0 var(--s-4); }
-html[data-look='float'] .rs-top__caret { border-left: 1px solid rgba(255, 255, 255, 0.25); border-radius: 0 var(--r-ctl) var(--r-ctl) 0; padding: 0 var(--s-2); }
+html[data-look='float'] .rs-top__split > .rs-top__caret { border-radius: 0 var(--r-ctl) var(--r-ctl) 0; border: 0; padding: 0 var(--s-2) 0 var(--s-2); min-width: 30px; position: relative; }
+html[data-look='float'] .rs-top__split > .rs-top__caret::before { content: ''; position: absolute; left: 0; top: 6px; bottom: 6px; width: 1px; background: rgba(255, 255, 255, 0.25); }
 
 /* tablet and narrow windows: the pill bar must fit without clipping Export (the separators and gaps give way first, then the BETA badge) */
 @media (max-width: 1100px) {
@@ -177,17 +185,19 @@ html[data-look='float'] .rs-top__caret { border-left: 1px solid rgba(255, 255, 2
   html[data-look='float']:not([data-vp='phone']) .rs-top__name { min-width: 48px; width: 48px; }
 }
 
-/* ---------- project tabs: pills on the canvas ---------- */
-html[data-look='float'] .rs-tabs { height: 36px; padding: 0 var(--s-1); gap: var(--s-1); background: transparent; border: 0; align-items: center; margin-top: -4px; }
-html[data-look='float'] .rs-tab { height: 28px; min-width: 96px; background: transparent; border: 1px solid transparent; border-radius: var(--r-ctl); color: var(--text-dim); padding: 0 var(--s-1) 0 var(--s-3); }
-html[data-look='float'] .rs-tab:hover { background: var(--bg-2); color: var(--text); }
-html[data-look='float'] .rs-tab.is-active { height: 28px; background: var(--card); border-color: var(--card-line); box-shadow: var(--shadow-node); color: var(--text); }
+/* ---------- project tabs: each tab is its own small pill on the canvas (1 px outline, a gap between), the active one a filled card pill ----------
+   The row scrolls sideways when the tabs do not fit (as in classic); the tabs shrink first. Hover only styles while a mouse is really over the tab. */
+html[data-look='float'] .rs-tabs { height: 36px; padding: 0 var(--s-1); gap: var(--s-2); background: transparent; border: 0; align-items: center; margin-top: -4px; }
+html[data-look='float'] .rs-tab { height: 28px; min-width: 72px; flex: 0 1 auto; background: transparent; border: 1px solid var(--card-line); border-radius: var(--r-ctl); color: var(--text-dim); padding: 0 var(--s-1) 0 var(--s-3); }
+@media (hover: hover) { html[data-look='float'] .rs-tab:hover { background: var(--bg-2); border-color: var(--bg-5); color: var(--text); } }
+html[data-look='float'] .rs-tab.is-active, html[data-look='float'] .rs-tab.is-active:hover { height: 28px; background: var(--card); border-color: var(--bg-5); box-shadow: var(--shadow-node); color: var(--text); font-weight: 600; }
 html[data-look='float'] .rs-tab__x { border-radius: 50%; }
 html[data-look='float'] .rs-tab__dot { border-radius: 50%; background: var(--on); }
 html[data-look='float'] .rs-tab__kind { color: var(--text-dim); }
 html[data-look='float'] .rs-tab__rename { background: var(--well); border-color: var(--on); border-radius: var(--r-ctl); }
 html[data-look='float'] .rs-tabs__new { border-radius: 50%; }
-html[data-look='float'] .rs-tab__tip, html[data-look='float'] .rs-switching > div { background: var(--card); border: 1px solid var(--card-line); border-radius: var(--r-menu); box-shadow: var(--shadow-card); }
+html[data-look='float'] .rs-tab__tip { top: 108px; } /* below the pill row, never over the tabs */
+html[data-look='float'] .rs-tab__tip, html[data-look='float'] .rs-switching > div { background: var(--card); border: 1px solid var(--card-line); border-radius: var(--r-menu); box-shadow: var(--shadow-node); }
 html[data-look='float'] .rs-tab__tip img, html[data-look='float'] .rs-tab__nothumb { border-radius: 8px; image-rendering: auto; }
 html[data-look='float'] .rs-switching { background-image: none; }
 
@@ -227,7 +237,6 @@ html[data-look='float'] .rs-empty { background: none; }
 html[data-look='float'] .rs-side__out { border-radius: var(--r-row); }
 html[data-look='float'] .rs-side__out:hover { background: var(--bg-3); }
 html[data-look='float'] .rs-side__out.is-sel { background: var(--on-soft); border-color: transparent; }
-html[data-look='float'] .rs-side__chk { accent-color: var(--on); }
 html[data-look='float'] .rs-side__active { border-color: var(--on); color: var(--on-text); border-radius: var(--r-ctl); }
 html[data-look='float'] .rs-side__chip, html[data-look='float'] .rs-insp__chip, html[data-look='float'] .rs-viewer__dot, html[data-look='float'] .rs-add__chip { border: 0; border-radius: 50%; width: 8px; height: 8px; }
 html[data-look='float'] .rs-expbar, html[data-look='float'] .rs-support, html[data-look='float'] .rs-mem__pop, html[data-look='float'] .rs-tp__morepop {
@@ -494,12 +503,32 @@ html[data-look='float'] .rs-check__box > svg { display: none; }
 html[data-look='float'] .rs-check.is-on .rs-check__box { background: var(--accent-grad); border: 0; }
 html[data-look='float'] .rs-check.is-on .rs-check__box::after { left: 16px; background: var(--on-ink); }
 /* real checkboxes (lists, dialogs) are 6 px rounded with a violet fill and a dark tick */
-html[data-look='float'] input[type='checkbox'] { accent-color: var(--on); }
+html[data-look='float'] input[type='checkbox'] {
+  -webkit-appearance: none; appearance: none; flex: none; box-sizing: border-box; width: 16px; height: 16px; min-width: 16px; margin: 0; padding: 0; cursor: pointer;
+  border: 1px solid var(--bg-5); border-radius: 6px; background: var(--well) center / 12px 12px no-repeat;
+}
+html[data-look='float'] input[type='checkbox']:hover { border-color: var(--on-text); }
+html[data-look='float'] input[type='checkbox']:checked, html[data-look='float'] input[type='checkbox']:indeterminate {
+  border-color: transparent; background-color: transparent; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 6.4l2.4 2.4 4.6-5'/%3E%3C/svg%3E"), linear-gradient(135deg, var(--accent), var(--accent-end));
+}
+html[data-look='float'] input[type='checkbox']:indeterminate { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M3 6h6'/%3E%3C/svg%3E"), linear-gradient(135deg, var(--accent), var(--accent-end)); }
+html[data-look='float'] input[type='checkbox']:disabled { opacity: 0.4; cursor: default; }
+html[data-look='float'] input[type='checkbox']:focus-visible { outline: 0; box-shadow: var(--focus); }
+/* touch and phone keep a bigger box (the rows around it are the 40 px tap target) */
+html[data-look='float'][data-touch] input[type='checkbox'], html[data-look='float'][data-vp='phone'] input[type='checkbox'] { width: 24px; height: 24px; min-width: 24px; background-size: 16px 16px; }
+html[data-look='float'] .rs-sendto__sw { width: 18px; height: 18px; min-width: 18px; margin: 0 var(--s-1) 0 0; }
+html[data-look='float'][data-touch] .rs-sendto__sw, html[data-look='float'][data-vp='phone'] .rs-sendto__sw { width: 24px; height: 24px; min-width: 24px; }
 html[data-look='float'] input[type='range'] { accent-color: var(--on); }
-/* sliders: 4 px track, violet fill, 14 px white knob (range editor and the native sliders) */
+/* sliders: violet fill, slim white handle bars (range editor); the native sliders keep their violet accent */
 html[data-look='float'] .rs-range__bar { height: 22px; border-radius: var(--r-ctl); background: var(--well); border-color: var(--well-line); }
 html[data-look='float'] .rs-range__span { background: var(--on-soft); }
-html[data-look='float'] .rs-range__handle { width: 14px; margin-left: -7px; top: 4px; bottom: 4px; border: 0; border-radius: 7px; background: var(--knob); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5); }
+/* trim / range handles are slim 3 px bars INSIDE the track (never knobs: round white dots on a node read as sockets, and a knob at 0% would sit on the socket column) */
+html[data-look='float'] .rs-range__handle { width: 3px; margin-left: 0; top: 4px; bottom: 4px; border: 0; border-radius: 2px; background: var(--knob); box-shadow: none; }
+html[data-look='float'] .rs-range__handle + .rs-range__handle { margin-left: -3px; }
+html[data-look='float'] .rs-range__handle::before { content: ''; position: absolute; inset: -4px -7px; } /* the grab area stays wide */
+html[data-look='float'] .rs-range--compact .rs-range__bar { height: 18px; }
+html[data-look='float'] .rs-range--compact .rs-range__handle { top: 3px; bottom: 3px; }
+@media (pointer: coarse) { html[data-look='float'] .rs-range__handle::before { inset: -6px -14px; } }
 html[data-look='float'] .rs-kind__btn, html[data-look='float'] .rs-code__chip { border-radius: var(--r-ctl); background: var(--well); border-color: var(--well-line); }
 html[data-look='float'] .rs-kind__btn.is-on { background: var(--on-soft); border-color: transparent; color: var(--on-text); }
 html[data-look='float'] .rs-pop { background: var(--card); border: 1px solid var(--card-line); border-radius: var(--r-menu); box-shadow: var(--shadow-card); }
@@ -613,6 +642,21 @@ html[data-look='float'] .rs-fvgrip::after {
 }
 html[data-look='float'] .rs-fvgrip:hover::after { border-color: var(--on); }
 @media (pointer: coarse) { html[data-look='float'] .rs-fvgrip { width: 24px; height: 24px; } }
+
+/* ---------- graph over the picture (desktop): the centre is the canvas, not a card ----------
+   The viewer panel loses its card (no background, border, radius or shadow), so the canvas colour runs on into the cards on both sides;
+   the picture lies on the canvas as a rounded picture with a soft static shadow; the graph tool pills float at the corners (top-left:
+   Add / tools, top-right: layout button) and the picture starts below them. The dots return on the canvas around the picture. */
+html[data-look='float'] .rs-center[data-over] > .rs-panel--viewer { background: transparent; border: 0; border-radius: 0; box-shadow: none; overflow: visible; padding-top: 52px; }
+html[data-look='float'] .rs-center[data-over] .rs-viewer-wrap { padding: 0 var(--s-1) var(--s-1); }
+html[data-look='float'] .rs-center[data-over] .rs-viewer-wrap > .rs-viewer { background: transparent; border: 0; border-radius: 0; box-shadow: none; }
+html[data-look='float'] .rs-center[data-over] .rs-viewer__backing, html[data-look='float'] .rs-center[data-over] .rs-viewer__canvas { border-radius: 12px; }
+html[data-look='float'] .rs-center[data-over] .rs-viewer__backing { box-shadow: none; }
+html[data-look='float'] .rs-center[data-over] .rs-viewer__canvas { box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); }
+html[data-look='float'] .rs-center[data-over] .rs-graph {
+  background-image: radial-gradient(circle, #ffffff0d 1px, transparent 1.5px); background-size: var(--grid) var(--grid); background-position: var(--gx) var(--gy);
+}
+html[data-look='float'] .rs-center[data-over] .rs-graph[data-nogrid] { background-image: none; }
 
 /* transport switches stay neutral when on (only the ON chip is coloured); these win over the generic .is-on tint above */
 html[data-look='float'] .rs-tp .rs-tp__loop.is-on, html[data-look='float'] .rs-tp .rs-tp__fill.is-on, html[data-look='float'] .rs-tp .rs-tp__keep.is-on { background: var(--well); border-color: var(--card-line); color: var(--text); }
@@ -731,8 +775,6 @@ html[data-look='float'] .rs-wfx--ga { stroke-width: 8px; opacity: 0.24; }
 html[data-look='float'] .rs-wfx--gb { stroke-width: 14px; opacity: 0.09; }
 html[data-look='float'] .rs-wfx--fl { stroke-width: 3px; stroke-dasharray: 2 22; stroke: color-mix(in srgb, var(--wc, #fff) 55%, #fff); }
 html[data-look='float'] .rs-wfx--fl.rs-wire--mix { stroke: var(--wire-mix); }
-html[data-look='float'] .rs-wfx--pu { stroke-width: 3.5px; stroke-dasharray: 7 200; stroke-dashoffset: 7; stroke: color-mix(in srgb, var(--wc, #fff) 45%, #fff); }
-html[data-look='float'] .rs-wfx--pu.rs-wire--mix { stroke: var(--wire-mix); }
 /* terrain wires keep their outline and get no glow */
 html[data-look='float'] .rs-wire--terrain.rs-wfx--ga, html[data-look='float'] .rs-wire--terrain.rs-wfx--gb { display: none !important; }
 /* off: grey dashes */
@@ -750,15 +792,11 @@ html[data-look='float'] .rs-wire-g[data-ws='live'] > .rs-wfx-g > .rs-wfx--ga, ht
 html[data-look='float'] .rs-wire-g[data-ws='live'][data-mv] > .rs-wfx-g > .rs-wfx--fl { display: inline; }
 /* too many wires: states are only plain / dotted / dashed lines */
 html[data-look='float'] .rs-graph[data-wnog] .rs-wfx--ga, html[data-look='float'] .rs-graph[data-wnog] .rs-wfx--gb { display: none !important; }
-/* the one pulse along a still wire whose value just changed */
-html[data-look='float'] .rs-wire-g[data-pulse] > .rs-wfx-g > .rs-wfx--pu { display: inline; }
 /* motion: only while the graph says so */
 @keyframes wfx-flow { to { stroke-dashoffset: -24; } }
 @keyframes wfx-march { to { stroke-dashoffset: -7.1; } }
-@keyframes wfx-pulse { from { stroke-dashoffset: 7; } to { stroke-dashoffset: -100; } }
 html[data-look='float'] .rs-graph[data-wm='on'] .rs-wire-g[data-ws='live'][data-mv] > .rs-wfx-g > .rs-wfx--fl { animation: wfx-flow 1.2s steps(24) infinite; }
 html[data-look='float'] .rs-graph[data-wm='on'] .rs-wire-g[data-ws='computing'][data-mv] > .rs-wire { animation: wfx-march 0.5s steps(10) infinite; }
-html[data-look='float'] .rs-graph[data-wm='on'] .rs-wire-g[data-pulse] > .rs-wfx-g > .rs-wfx--pu { animation: wfx-pulse 1s steps(20) 1 forwards; }
 /* paused while the user pans / drags / draws a wire / boxes */
 html[data-look='float'] .rs-graph.is-panning .rs-wire-g *, html[data-look='float'] .rs-graph.is-dragging .rs-wire-g *, html[data-look='float'] .rs-graph.is-wiring .rs-wire-g *,
 html[data-look='float'] .rs-graph.is-boxing .rs-wire-g *, html[data-look='float'] .rs-graph.is-space .rs-wire-g * { animation-play-state: paused !important; }

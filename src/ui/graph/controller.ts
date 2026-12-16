@@ -1,4 +1,5 @@
-import { fitView } from './floatViewer';
+import { appSettingsStore } from '../settings/prefs';
+import { FIT_MIN_ZOOM, fitView } from './floatViewer';
 import { WireRouter, type Rect, type WireStyle } from './wireRoute';
 import { nextWindow, type CullWindow } from './cull';
 
@@ -37,7 +38,7 @@ export class GraphController {
   readonly frameEls = new Map<string, HTMLElement>();
   /** Per wire: [hit path, drawn path, the copy drawn above the nodes (only used when no clean route exists)]. */
   readonly edgeEls = new Map<string, SVGPathElement[]>();
-  /** Float look only: per wire the group of extra paths (glow, glow, flow dots, pulse) drawn on top of it; wireFlow.ts sets their state. Their `d` follows the drawn path. */
+  /** Float look only: per wire the group of extra paths (glow, glow, flow dots) drawn on top of it; wireFlow.ts sets their state. Their `d` follows the drawn path. */
   readonly edgeFx = new Map<string, SVGGElement>();
   /** Called when a wire's extra paths are mounted (wireFlow gives it its state at once). */
   onFxMount: ((id: string, g: SVGGElement) => void) | null = null;
@@ -142,11 +143,16 @@ export class GraphController {
     this.applyView();
   }
 
+  /** The Floating cards look keeps the automatic fit at a readable zoom (70%); classic and the phone shell (which shows the whole graph in a small window) keep the 15% floor. */
+  private readableFloor(): boolean {
+    return appSettingsStore.get().look === 'float' && document.documentElement.dataset.vp !== 'phone';
+  }
+
   /** Fit a world rectangle into the view. */
   fit(bounds: { x: number; y: number; w: number; h: number }, maxZoom = 1.2): void {
     const r = this.rect();
     const whole = { x: 0, y: 0, w: r.width, h: r.height };
-    const v = fitView(bounds, this.freeRect?.() ?? whole, whole, maxZoom);
+    const v = fitView(bounds, this.freeRect?.() ?? whole, whole, maxZoom, 56, this.readableFloor() ? FIT_MIN_ZOOM : undefined);
     this.view.zoom = v.zoom;
     this.view.x = v.x;
     this.view.y = v.y;

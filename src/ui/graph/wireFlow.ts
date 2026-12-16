@@ -5,7 +5,7 @@
  *   computing  the node the wire comes from has a running job        round dots marching, faint glow
  *   cached     the node it comes from is frozen behind a bake, or is the bake (its bake is current)   solid + steady glow
  *   live       playing, and the node it comes from ran just now      solid + glow + small dots drifting
- *   still      everything else                                       plain (one short pulse when an edit made the node run again)
+ *   still      everything else                                       a plain wire
  *
  * Cheapness (the picture must never pay for the wires): React is not involved. Each wire's <g> gets a `data-ws` attribute from here
  * (only when it changed), the graph root gets `data-wm` while anything may move, and the drawing is CSS in look-float.css: wider faint
@@ -26,14 +26,9 @@ export type WireState = 'off' | 'computing' | 'cached' | 'live' | 'still';
 
 export const MAX_MOVING = 48;
 export const MAX_GLOW_WIRES = 300;
-export const MAX_PULSES = 24;
 export const UPDATE_MS = 250;
 /** A node counts as "ran recently" for this long after it last showed up in the player's timings (they are published 4 times a second). */
 export const RAN_MS = 1200;
-const PULSE_GAP_MS = 1000;
-const PULSE_MS = 1100;
-/** After an edit, a node that runs again pulses its wires for this long. */
-const EDIT_WINDOW_MS = 2000;
 
 export interface WireStateInput {
   edges: readonly Pick<Edge, 'id' | 'from' | 'to'>[];
@@ -121,25 +116,19 @@ function addWithParents(into: Set<string>, id: string): void {
 export function installWireFlow(app: AppCtx, root: HTMLElement): () => void {
   const { ed, playerStore, graphCtl } = app;
   const written = new Map<string, string>(); // edge id -> "state|moving" as last written
-  const lastPulse = new Map<string, number>();
   const lastRanAt = new Map<string, number>(); // full id -> time it was last in the timings
   let lastTimings: unknown = null;
-  let freshRan: ReadonlySet<string> = new Set();
-  let lastGraph = ed.state.graph;
-  let lastEdit = 0;
   let states = new Map<string, WireState>();
   let moving = new Set<string>();
   let timer: ReturnType<typeof setTimeout> | null = null;
   let lastRun = 0;
   let motion = '';
   let nog = false;
-  let pulseUntil = 0;
   let stopped = false;
 
   const reduce = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
   let onScreen = true;
 
-  const gOf = (id: string): SVGGElement | null => graphCtl.edgeFx.get(id) ?? null;
   // `fx` is the wire's group of extra paths; the attributes go on its parent, the wire's own <g>
   const write = (id: string, fx: SVGGElement) => {
     const g = fx.parentElement;
@@ -176,7 +165,6 @@ export function installWireFlow(app: AppCtx, root: HTMLElement): () => void {
       lastTimings = pl.timings;
       const fresh = new Set<string>();
       for (const id of pl.timings.keys()) addWithParents(fresh, id);
-      freshRan = fresh;
       for (const id of fresh) lastRanAt.set(id, now);
       if (lastRanAt.size > 4000) for (const [k, t] of lastRanAt) if (now - t > RAN_MS) lastRanAt.delete(k);
     }
@@ -196,35 +184,9 @@ export function installWireFlow(app: AppCtx, root: HTMLElement): () => void {
     const upstream = upstreamWires(edges, st.viewedNodeId ? (st.viewedNodeId.startsWith(prefix) ? st.viewedNodeId.slice(prefix.length) : null) : null);
     moving = allowed && anyMoving ? pickMoving(order, states, upstream) : new Set();
 
-    // a wire's value changed while not playing: one pulse along the wires of the nodes that ran again
-    const pulses: string[] = [];
-    if (allowed && !pl.playing && now - lastEdit < EDIT_WINDOW_MS) {
-      for (const e of edges) {
-        const id = e.id;
-        if (!graphCtl.edgeFx.has(id) || !freshRan.has(prefix + e.from.node)) continue;
-        const s = states.get(id);
-        if (s === 'off' || s === 'computing') continue;
-        if (now - (lastPulse.get(id) ?? -1e9) < PULSE_GAP_MS) continue;
-        pulses.push(id);
-      }
-      freshRan = new Set(); // one pulse per run, not one per update
-      if (pulses.length > MAX_PULSES) pulses.length = 0;
-    }
-
     for (const [id, g] of graphCtl.edgeFx) write(id, g);
-    if (pulses.length) {
-      pulseUntil = now + PULSE_MS;
-      setTimeout(schedule, PULSE_MS + 50); // one more pass to switch the motion off again
-    }
-    for (const id of pulses) {
-      const g = gOf(id)?.parentElement;
-      if (!g) continue;
-      lastPulse.set(id, now);
-      g.removeAttribute('data-pulse');
-      requestAnimationFrame(() => g.setAttribute('data-pulse', '')); // removed first, set a frame later: restarts the animation
-    }
     // root switches: motion allowed at all, and no glow on a graph with very many wires
-    const nextMotion = allowed && (anyMoving || pulses.length > 0 || now < pulseUntil) ? 'on' : '';
+    const nextMotion = allowed && anyMoving ? 'on' : '';
     if (nextMotion !== motion) {
       motion = nextMotion;
       if (motion) root.setAttribute('data-wm', 'on');
@@ -250,23 +212,10 @@ export function installWireFlow(app: AppCtx, root: HTMLElement): () => void {
     write(id, g);
     schedule();
   };
-  const onEnd = (ev: AnimationEvent) => {
-    if (ev.animationName !== 'wfx-pulse') return;
-    (ev.target as Element | null)?.closest('.rs-wire-g')?.removeAttribute('data-pulse');
-  };
-  root.addEventListener('animationend', onEnd);
-
   const unsubs = [
     playerStore.subscribe(schedule),
     processStore.subscribe(schedule),
-    ed.store.subscribe(() => {
-      const g = ed.state.graph;
-      if (g !== lastGraph) {
-        lastGraph = g;
-        lastEdit = performance.now();
-      }
-      schedule();
-    }),
+    ed.store.subscribe(schedule),
     appSettingsStore.subscribe(schedule),
   ];
   const onVis = () => schedule();
@@ -288,7 +237,6 @@ export function installWireFlow(app: AppCtx, root: HTMLElement): () => void {
     document.removeEventListener('visibilitychange', onVis);
     reduce?.removeEventListener?.('change', onVis);
     io?.disconnect();
-    root.removeEventListener('animationend', onEnd);
     root.removeAttribute('data-wm');
     root.removeAttribute('data-wnog');
     graphCtl.onFxMount = null;
