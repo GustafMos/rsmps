@@ -46,6 +46,7 @@ export default defineNode({
   },
   outputs: { image: { type: 'image', label: 'Image' }, model: { type: 'model', label: '3D Model' } },
   optionalOutputs: ['model'],
+  skippableOutputs: ['image'],
   defaultPins: ['color', 'wind'],
   params: {
     color: {
@@ -169,7 +170,7 @@ export default defineNode({
     const parts: ModelPart[] = [cloth];
     if (p.pole) parts.push({ name: 'Pole', ...modelPart(poleMesh(layout), place, ctx.time) });
 
-    const image = await renderModelParts(ctx, p, size, ctx.in.camera, parts);
+    const image = ctx.wants('image') ? await renderModelParts(ctx, p, size, ctx.in.camera, parts) : null;
     return { image, model: ctx.wants('model') ? modelValue(parts) : null };
   },
 });

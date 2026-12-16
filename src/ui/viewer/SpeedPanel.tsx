@@ -5,7 +5,7 @@ import { revealNodes } from '../store/media';
 import { createStore, useSelector } from '../store/createStore';
 import { useApp, usePlayer } from '../store/context';
 import { bindSpeedOpen, perfStore, usePerfSnapshot } from './PerfOverlay';
-import { rollUp, speedSentence, speedTone } from './speedText';
+import { rollUp, rowName, speedSentence, speedTone } from './speedText';
 
 type App = ReturnType<typeof useApp>;
 
@@ -71,7 +71,7 @@ export function SpeedPanel() {
           {rows.map((r, i) => (
             <li key={r.id}>
               <button className="rs-speed__row" onClick={() => revealNodes(app, [r.id])} title="Show this node in the graph">
-                <span className="rs-speed__name">{nameOf(r.id)}</span>
+                <span className="rs-speed__name">{rowName(r.id, nameOf)}</span>
                 <span className={`rs-speed__ms rs-num rs-speed__ms--${speedTone(r.ms, i === 0)}`}>{fmt(r.ms)} ms</span>
               </button>
             </li>

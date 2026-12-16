@@ -1555,7 +1555,7 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
   inputProcessKey(input: keyof I): string;
   /**
    * Is this output used? True when a wire leaves it or it is the output being evaluated. Only meaningful for outputs listed in
-   * `NodeDef.optionalOutputs` (the kernel then keys the cache by the answer); for any other output it is always true.
+   * `NodeDef.optionalOutputs` or `NodeDef.skippableOutputs` (the kernel then keys the cache by the answer); for any other output it is always true.
    */
   wants(output: string): boolean;
   /**
@@ -1905,6 +1905,11 @@ export interface NodeDef<
    * The cache key includes which of them are wanted, so wiring one later re-renders the node once.
    */
   optionalOutputs?: readonly string[];
+  /**
+   * Main picture outputs that may be skipped when nothing uses them (a 3D part whose Image is not wired because the 3D Scene draws its 3D Model).
+   * Like `optionalOutputs` for `ctx.wants` and the cache key, but the sockets stay visible and listed as usual: only the work is skipped.
+   */
+  skippableOutputs?: readonly string[];
   /** The output shown when this node is viewed without naming one, instead of the first output (for nodes whose first outputs are not pictures). */
   previewOutput?: string;
   /** The settings shown on the node body before the user pins any (default: the first few). `[]` = a bare node: title, sockets and summary only. */

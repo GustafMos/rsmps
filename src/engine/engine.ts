@@ -1439,7 +1439,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
   /** Nodes with optional outputs (and process nodes) are never taken by the per-node fast path: what they produce depends on the evaluation's target / their process state. */
   private staticOptional(scope: Scope, id: string): boolean {
     const def = defOf(this.registry, scope.nodes.get(id));
-    return !def || !!def.optionalOutputs?.length || !!def.process;
+    return !def || !!def.optionalOutputs?.length || !!def.skippableOutputs?.length || !!def.process;
   }
 
   /** Key of a node's CPU-only results: everything that decides them (structure upstream, frame, item, quality), no evaluation needed. */
@@ -1689,7 +1689,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
 
       // 5. Cache lookup.
       // Outputs that are only produced when used (depth maps): which of them are wanted is part of the identity.
-      const optional = def.optionalOutputs ?? [];
+      const optional = def.skippableOutputs?.length ? [...(def.optionalOutputs ?? []), ...def.skippableOutputs] : (def.optionalOutputs ?? []);
       const wantedSet = new Set(optional.filter((o) => (scope.rootNode === id && scope.rootPort === o) || scope.graph.edges.some((e) => e.from.node === id && e.from.port === o)));
       const wantedSig = optional.length ? `|w${[...wantedSet].sort().join(',')}` : '';
       const staticSig = hash(

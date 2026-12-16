@@ -80,6 +80,7 @@ export default defineNode({
   inputs: { size: { type: 'image', label: 'Size from' }, camera: { type: 'camera', label: 'Camera' }, displaceMap: { type: 'image', label: 'Displace map' }, material: { type: 'material', label: 'Material' }, water: { type: 'water', label: 'Water', visibleIf: () => false } },
   outputs: { image: { type: 'image', label: 'Image' }, depth: { type: 'image', label: 'Depth' }, solid: { type: 'sdf', label: 'Solid' }, model: { type: 'model', label: '3D Model' } },
   optionalOutputs: ['depth', 'solid', 'model'],
+  skippableOutputs: ['image'],
   params: {
     shape: {
       type: 'enum',
@@ -189,7 +190,7 @@ export default defineNode({
       // Same renderer as the legacy 3D Model node (lib/model-render.ts): imported mesh, same camera and lighting params.
       // Deform runs in its vertex shader. The depth output is not produced for custom models (rasterised, no ray distance).
       // A wired Material is applied in the rasteriser's fragment stage (the model's own UVs when it has them, triplanar otherwise).
-      const image = p.catcher ? clearedImage(ctx, size) : await renderModel(ctx, pic ? { ...p, baseColor: [1, 1, 1, p.baseColor[3] ?? 1] } : p, size, ctx.in.camera, null, hasDf ? { p: dp, map: feat.map ? ctx.in.displaceMap : null } : null, mat);
+      const image = !ctx.wants('image') ? null : p.catcher ? clearedImage(ctx, size) : await renderModel(ctx, pic ? { ...p, baseColor: [1, 1, 1, p.baseColor[3] ?? 1] } : p, size, ctx.in.camera, null, hasDf ? { p: dp, map: feat.map ? ctx.in.displaceMap : null } : null, mat);
       let model = null;
       if (ctx.wants('model')) {
         // The loaded file, placed exactly as the picture places it (Fit to view, Move, scale, rotation, spin, pivot).
@@ -428,7 +429,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 }`;
     // the Displace map picture is bound as `dmap` whenever the deform shader samples it (without it the shader does not compile)
     const textures = mat || feat.map ? { ...(mat ? materialTextures(mat) : {}), dmap: feat.map ? ctx.in.displaceMap : null } : undefined;
-    const image = p.catcher ? clearedImage(ctx, size) : ctx.gpu.pass({ label: mat ? `object-3d ${materialKey(mat)}` : 'object-3d', size, uniforms, textures, wgsl });
+    const image = !ctx.wants('image') ? null : p.catcher ? clearedImage(ctx, size) : ctx.gpu.pass({ label: mat ? `object-3d ${materialKey(mat)}` : 'object-3d', size, uniforms, textures, wgsl });
     // depth: rgba16float, r = g = b = distance from the camera along the ray (scene units), a = 1 on a hit (see lib/gen-3d.ts)
     const depth = ctx.wants('depth') ? ctx.gpu.pass({ label: 'object-3d depth', size, uniforms, textures, wgsl: wgsl.slice(0, wgsl.indexOf('fn fx(uv: vec2f, px: vec2f)')) + depthFx, format: 'rgba16float' }) : null;
     // Solid: the same primitive as a shape tree for 3D Boolean (position, spun rotation, scale and colour as drawn; bevel and deform are not part of it)
