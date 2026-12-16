@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createGraph } from '../../graph';
 import { clearClothRuns } from '../../lib/cloth/run';
 import { harness } from '../../testing';
@@ -8,6 +8,7 @@ import flag from './flag.node';
 import { readNedoCheckpoint } from '../../lib/cloth/neural/pt';
 import { setNedoWeightsService } from '../../lib/cloth/neural/weights-bridge';
 import { forceNeuralClothForTests } from '../../lib/cloth/neural/flag';
+import { NeuralClothGpu } from '../../lib/cloth/neural/gpu';
 
 let shared: ReturnType<typeof harness> | null = null;
 const H = () => (shared ??= harness());
@@ -174,7 +175,7 @@ it('Solver: a setting in Advanced, XPBD by default, offered on a phone, named in
   expect(flag.heavy!.liveWarning!({ solver: 'xpbd', quality: 'normal' } as never, undefined as never)).toBeNull();
 });
 
-it('Solver: Neural with no weights shows exactly the XPBD cloth and says so; with the weights it differs and reports Neural', async () => {
+it('Solver: Neural shows exactly the XPBD cloth, and says what to press, until the Cache simulation has stored it; it never steps Neural cloth itself', async () => {
   forceNeuralClothForTests(true);
   const at = 2 / 24;
   const a = await posAt({ quality: 'phone' }, at);
@@ -187,38 +188,16 @@ it('Solver: Neural with no weights shows exactly the XPBD cloth and says so; wit
   expect(await posAt(asked, at)).toEqual(a);
   expect(await noteAt(asked, at)).toMatch(/Neural needs a 0\.5 MB download/);
   await fresh();
-  setNedoWeightsService({ ready: async () => true, load: async () => WEIGHTS });
-  const b = await posAt(asked, at);
-  expect(b.length).toBe(a.length);
-  expect(b.every(Number.isFinite)).toBe(true);
-  expect(b).not.toEqual(a);
-  expect(await noteAt(asked, at)).toMatch(/^Neural · done/);
+  const load = vi.fn(async () => WEIGHTS);
+  setNedoWeightsService({ ready: async () => true, load });
+  const steps = [vi.spyOn(NeuralClothGpu.prototype, 'reset'), vi.spyOn(NeuralClothGpu.prototype, 'stepSome'), vi.spyOn(NeuralClothGpu.prototype, 'step')];
+  expect(await posAt(asked, at)).toEqual(a); // the XPBD cloth, bit for bit
+  expect(await noteAt(asked, at)).toMatch(/^XPBD shown · press Cache simulation \(about /);
+  expect(load).not.toHaveBeenCalled(); // not even the weights are read on the picture path
+  for (const spy of steps) expect(spy).not.toHaveBeenCalled();
+  steps.forEach((spy) => spy.mockRestore());
   expect(await noteAt({ quality: 'phone' }, at)).toBe(''); // XPBD says nothing
 }, 180000);
-
-it('Solver: a preview evaluation of a fresh Neural flag returns within its budget every time and makes progress (a slow card never freezes the page)', async () => {
-  forceNeuralClothForTests(true);
-  await fresh();
-  setNedoWeightsService({ ready: async () => true, load: async () => WEIGHTS });
-  const t = await H();
-  const g = doc([node('flag', 'flag', { quality: 'phone', solver: 'neural' })], []);
-  const worst = { ms: 0 };
-  let notes: string[] = [];
-  for (let i = 0; i < 400; i++) {
-    const t0 = performance.now();
-    const r = await t.engine.evaluate({ graph: g, node: 'flag', port: 'image', seconds: 0, quality: 'preview' });
-    worst.ms = Math.max(worst.ms, performance.now() - t0);
-    expect(r.errors?.size ?? 0).toBe(0);
-    const note = r.provisional?.get('flag') ?? '';
-    notes.push(note);
-    if (!note) break; // frame 0 (after the run-up) is there
-  }
-  expect(notes[0]).toMatch(/^Neural · simulating 0 of 0/); // the first call is quick and shows the starting cloth
-  expect(notes[notes.length - 1]).toBe(''); // progress: the run-up finished across calls, without ever holding one call for long
-  expect(notes.length).toBeGreaterThan(1);
-  expect(worst.ms).toBeLessThan(5000); // one small step (about 0.4 s on a software card) plus the budget; the 15 s page watchdog is far away
-  expect((await t.engine.evaluate({ graph: g, node: 'flag', port: 'image', seconds: 0, quality: 'preview' })).notes?.get('flag')).toMatch(/^Neural · done/);
-}, 240000);
 
 it('Solver shelved: the setting is hidden, and a project saved with Neural runs the normal cloth', async () => {
   const s = flag.params.solver as unknown as { visibleIf: (p: Record<string, unknown>) => boolean };

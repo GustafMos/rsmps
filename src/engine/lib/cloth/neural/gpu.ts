@@ -16,6 +16,7 @@ import { lerpCollider, sampleWind } from './cpu';
 import { buildNeuralModel, type NeuralMaterial, type NeuralModel } from './model';
 import { INITIAL_LOG_SCALE } from './network';
 import { PACKED_LENGTH } from './pt';
+import { f32, f64, packSnapshot, unpackSnapshot } from './snapshot';
 import { KERNEL_SOURCES, NET_WIDTH, POOL_GROUP, WORKGROUP, type KernelName } from './wgsl';
 
 /** Words per vertex in MESH_V (design said 14: the hinge list needs its own start and count). */
@@ -549,6 +550,38 @@ export class NeuralClothGpu implements ClothStepper {
     g.fill(INITIAL_LOG_SCALE, 3, 6);
     q.writeBuffer(this.buf.get('g')!, 0, g);
     this.setWind(null);
+  }
+
+  /** Everything carried from one frame to the next (see `ClothStepper.snapshot`): state, optimizer memory, pins, colliders. Between frames only. */
+  async snapshot(): Promise<Uint8Array> {
+    await this.init();
+    this.live();
+    const n = this.count;
+    const [x, c, g] = await Promise.all([this.readRaw(this.buf.get('x')!, 0, 4 * n * 16), this.readRaw(this.buf.get('c')!, 0, 6 * n * 16), this.readRaw(this.buf.get('g')!, 0, 64)]);
+    return packSnapshot({ frames: this.frames, unstable: this.unstable, colPrev: this.colPrev, colCur: this.colCur }, [x, c, g, this.pos, this.goodPos, this.pinPrev, this.pinCur]);
+  }
+
+  async restore(data: Uint8Array): Promise<void> {
+    await this.init();
+    this.live();
+    const { header, bytes } = unpackSnapshot(data);
+    const [x, c, g] = bytes.slice(0, 3).map(f32);
+    const n = this.count;
+    if (x.length !== 4 * n * 4 || c.length !== 6 * n * 4 || f64(bytes[5]).length !== this.pinPrev.length) throw new Error('This saved cloth does not fit this cloth.');
+    const q = this.device.queue;
+    q.writeBuffer(this.buf.get('x')!, 0, x);
+    q.writeBuffer(this.buf.get('c')!, 0, c);
+    q.writeBuffer(this.buf.get('g')!, 0, g);
+    this.pos.set(f32(bytes[3]));
+    this.goodPos.set(f32(bytes[4]));
+    this.pinPrev.set(f64(bytes[5]));
+    this.pinCur.set(f64(bytes[6]));
+    this.frames = Number(header.frames) || 0;
+    this.unstable = header.unstable === true;
+    this.colPrev = header.colPrev as ClothCollider[];
+    this.colCur = header.colCur as ClothCollider[];
+    this.part = null;
+    this.uDirty = true;
   }
 
   /** Advance one project frame: `substeps` small steps, one submit each, then one readback of the positions. */

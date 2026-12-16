@@ -1843,6 +1843,11 @@ export interface ProcessDef<P extends ParamSchema = ParamSchema> {
   required?: ProcessRequired;
   /** Start by itself when the node becomes stale or is new. Default false: the user presses Process. */
   auto?: boolean;
+  /**
+   * Does this node need its process with the settings it has now? Receives the node's raw params. False: the export does not wait for it and a Live
+   * project does not say it needs it (Flag, Cape and Cloth need "Cache simulation" only while Solver is Neural). Default: always.
+   */
+  applies?(params: Record<string, unknown>): boolean;
   /** One GPU-heavy job runs at a time (default true). Set false for jobs that only do CPU work. */
   gpu?: boolean;
   /**

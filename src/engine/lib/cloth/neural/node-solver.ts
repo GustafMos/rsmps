@@ -1,14 +1,19 @@
 /**
- * What Flag, Cape and Cloth share about the Solver setting: the setting itself, the choice of solver for a render, and the plain-words
- * line on the node's face ("Neural · simulating 42 of 300"). The wiring rule holds: the solver is a setting of the node and changes only
- * that node's cloth. Nothing here downloads anything (the Download button in the inspector does).
+ * What Flag, Cape and Cloth share about the Solver setting: the setting itself, the Cache simulation job's pieces and the plain-words line
+ * on the node's face ("XPBD shown · press Cache simulation (about 2 min)"). The wiring rule holds: the solver is a setting of the node and
+ * changes only that node's cloth. Nothing here downloads anything (the Download button in the inspector does) and NOTHING HERE STEPS Neural
+ * cloth: the job (cloth-cache.ts) does, in the background; `render` only plays what it stored and shows XPBD until then.
  */
-import type { ParamDef } from '../../../types';
-import type { ClothFrame, ClothSettings } from '../types';
+import type { ParamDef, ProcessCtx, ProcessView } from '../../../types';
+import type { ClothStepper } from '../stepper';
+import type { ClothFrame } from '../types';
+import type { ClothSettings } from '../types';
 import type { Quality } from '../presets';
-import type { ClothRun, ClothRunSetup } from '../run';
-import { neuralSetup, type NeuralChoice } from './choose';
+import { clothSignature } from '../run';
+import { cachedClothFrame, neuralStepper, neuralTimeWords, NEURAL_UNSTABLE_NOTE, runClothCache, type ClothJobCtx } from './cloth-cache';
+import { neuralSettings } from './choose';
 import { neuralClothEnabled, NEURAL_CLOTH_ENABLED } from './flag';
+import { getNedoWeightsService } from './weights-bridge';
 
 export const SOLVER_PARAM = {
   type: 'enum',
@@ -17,7 +22,7 @@ export const SOLVER_PARAM = {
   // Hidden while Neural cloth is switched off (flag.ts); the key stays so old projects load.
   visibleIf: () => neuralClothEnabled(),
   label: 'Solver',
-  hint: 'XPBD is the normal cloth: fast, and it moves as soon as you press play. Neural makes finer, more natural folds but is much slower: it works the cloth out first, then plays. It needs a small download (0.5 MB, once). Neural cloth can still pass through itself for now.',
+  hint: 'XPBD is the normal cloth: fast, and it moves as soon as you press play. Neural makes finer, more natural folds but is much slower: press Cache simulation and it works the cloth out in the background, then plays it. Until then the XPBD cloth shows. It needs a small download (0.5 MB, once). Neural cloth can still pass through itself for now.',
   aka: ['fast', 'detailed', 'neural cloth', 'finer folds', 'wrinkles', 'self collision'],
   options: [
     { value: 'xpbd', label: 'XPBD' },
@@ -29,7 +34,7 @@ export const SOLVER_PARAM = {
 export const SOLVER_KEYWORDS: string[] = NEURAL_CLOTH_ENABLED ? ['neural cloth', 'detailed cloth', 'finer folds', 'wrinkles', 'self collision'] : [];
 
 /** The sentence added to step 4 of each node's guide. */
-export const SOLVER_GUIDE = !NEURAL_CLOTH_ENABLED ? '' : 'For finer folds tick Advanced settings and set Solver to Neural: press Download once, then wait while it works the cloth out.';
+export const SOLVER_GUIDE = !NEURAL_CLOTH_ENABLED ? '' : 'For finer folds tick Advanced settings and set Solver to Neural: press Download once, then press Cache simulation and keep working while it counts the frames.';
 
 export const SOLVER_LIVE_WARNING = 'Neural cloth is worked out ahead of time and will not keep up live. Pick XPBD.';
 
@@ -38,65 +43,106 @@ export const SOLVER_NOTES = {
   'needs-download': 'XPBD cloth · Neural needs a 0.5 MB download',
   'no-service': 'Neural cloth needs its model file. Showing XPBD cloth.',
   'no-gpu': 'This device cannot run Neural cloth. Showing XPBD cloth.',
-  unstable: 'Neural cloth became unstable here. Try a heavier Fabric or less Wind.',
+  unstable: NEURAL_UNSTABLE_NOTE,
 } as const;
 
-/** Frames of run-up before frame 0 at most, for Neural cloth (every frame costs far more than XPBD's). */
+/** Frames of run-up before frame 0 at most, for Neural cloth (every frame of it costs far more than XPBD's). */
 export const NEURAL_WARMUP = 6;
-
-/** Preview renders stop stepping Neural cloth after this long and show the newest frame reached (final renders do all the work). */
-export const NEURAL_PREVIEW_BUDGET_MS = 150;
 
 /** The part of the render context this file uses. */
 interface SolverCtx {
   readonly gpu?: unknown;
   readonly quality: 'preview' | 'final';
+  readonly process?: ProcessView;
   provisional(note: string): void;
   note(text: string): void;
 }
 
 export const wantsNeural = (solver: unknown): boolean => neuralClothEnabled() && solver === 'neural';
 
-/** The settings and stepper for this render: Neural when asked for and possible, else the XPBD settings untouched. */
-export async function chooseSolver(ctx: SolverCtx, solver: unknown, settings: ClothSettings, quality: Quality): Promise<NeuralChoice> {
-  if (!wantsNeural(solver)) return { settings, state: 'fast' };
-  return neuralSetup(ctx, settings, quality);
-}
+/** `ProcessDef.applies` of the three nodes: the job is needed only while Solver is Neural. */
+export const neuralApplies = (params: Record<string, unknown>): boolean => wantsNeural(params.solver);
 
-/** `stepper` for `ClothRunSetup` (only present when Neural runs). */
-export const stepperOf = (choice: NeuralChoice): Pick<ClothRunSetup, 'stepper'> => (choice.stepper ? { stepper: choice.stepper } : {});
-
-const secondsWords = (ms: number): string => `${(ms / 1000).toFixed(ms < 100 ? 3 : ms < 1000 ? 2 : 1)} s`;
+/** The signature of the stored frames: today's cloth signature, of the Neural settings. `key` is what the node adds for its own setup. */
+export const neuralClothSignature = (settings: ClothSettings, quality: Quality, key: string, wires = ''): string => clothSignature(neuralSettings(settings, quality), key, wires);
 
 /**
- * `run.ensure` plus the note on the node's face. XPBD (no `solver` asked): exactly `run.ensure(frame, inputsAt)`, no note. Neural asked:
- * preview renders stop after a budget and report "Neural · simulating 42 of 300" (the player asks again); the finished run says
- * "Neural · done, 0.4 s per frame" (measured). A fallback to XPBD says why. `settle` is how many frames were stepped before frame 0
- * (the Cape's warm-up) and are not counted.
+ * The Neural cloth of this frame, from what the job stored, or null (the node then draws its XPBD cloth, and this has said why in its note).
+ * Reads only: it never steps anything and never waits for the job. Solver = XPBD: null, no note.
  */
-export async function ensureWithNotes(ctx: SolverCtx, run: ClothRun, choice: NeuralChoice, asked: unknown, frame: number, inputsAt: (k: number) => Promise<ClothFrame> | ClothFrame): Promise<number> {
-  if (!wantsNeural(asked)) return run.ensure(frame, inputsAt);
-  if (choice.state !== 'detailed') {
-    const text = choice.state === 'fast' ? null : SOLVER_NOTES[choice.state];
-    const at = await run.ensure(frame, inputsAt);
-    // weights not downloaded yet: ask again after a short rest, so the cloth starts over with Neural by itself when the download is done
-    if (text) (choice.state === 'needs-download' && ctx.quality === 'preview' ? ctx.provisional : ctx.note)(text);
-    return at;
+export async function neuralClothFrame(ctx: SolverCtx, asked: unknown, sig: string, count: number, quality: Quality, frame: number, totalFrames: number): Promise<Float32Array | null> {
+  if (!wantsNeural(asked)) return null;
+  const hit = await cachedClothFrame(ctx.process, sig, count, frame);
+  if (hit) {
+    ctx.note(`Neural · cached, ${hit.frames} frames`);
+    return hit.positions;
   }
-  // seconds per frame is measured on the frames after frame 0 only (frame 0 also pays for the run-up and the first compile)
-  let tFirst = -1, kFirst = 0;
-  const timed = (k: number) => {
-    if (k >= 1 && tFirst < 0) { tFirst = performance.now(); kFirst = k; }
-    return inputsAt(k);
-  };
-  const at = await run.ensure(frame, timed, ctx.quality === 'preview' ? { budgetMs: NEURAL_PREVIEW_BUDGET_MS } : {});
-  const m = run.memo as { neuralMs?: number; neuralFrames?: number };
-  if (tFirst >= 0 && run.frontier >= kFirst) {
-    m.neuralMs = (m.neuralMs ?? 0) + (performance.now() - tFirst);
-    m.neuralFrames = (m.neuralFrames ?? 0) + (run.frontier - kFirst + 1);
+  const ps = ctx.process;
+  if (ps?.state === 'running' || ps?.state === 'queued') {
+    ctx.note(`XPBD shown · Neural cloth is being worked out${ps.state === 'queued' ? ', waiting for its turn' : ''}`);
+    return null;
   }
-  if (run.unstable) ctx.note(SOLVER_NOTES.unstable);
-  else if (!run.reaches(frame)) ctx.provisional(`Neural · simulating ${Math.max(0, at)} of ${run.target(frame)}`);
-  else ctx.note(m.neuralFrames ? `Neural · done, ${secondsWords(m.neuralMs! / m.neuralFrames)} per frame` : 'Neural · done');
-  return at;
+  if (!getNedoWeightsService()) ctx.note(SOLVER_NOTES['no-service']);
+  else if (!ctx.gpu) ctx.note(SOLVER_NOTES['no-gpu']);
+  else if (!(await getNedoWeightsService()!.ready())) (ctx.quality === 'preview' ? ctx.provisional : ctx.note)(SOLVER_NOTES['needs-download']);
+  else if (ps?.result) ctx.note('XPBD shown · settings changed, press Cache simulation again');
+  else ctx.note(`XPBD shown · press Cache simulation (${neuralTimeWords(Math.max(1, totalFrames), quality)})`);
+  return null;
 }
+
+/* ---- the Cache simulation job, shared by the three nodes ---- */
+
+/** The fields of `process` that are the same for Flag, Cape and Cloth. A node adds `signature`, `estimate` and `run`. */
+export const NEURAL_PROCESS = {
+  title: 'Cache simulation',
+  description: 'Work the Neural cloth out for every frame of the project, in the background, and store it. The node then plays the stored cloth. Until it is done the XPBD cloth shows.',
+  standIn: 'preview',
+  required: 'always',
+  gpu: true,
+  applies: neuralApplies,
+} as const;
+
+/** What a node tells the job: its Fast settings (the job makes the Neural ones), and how the cloth starts and what feeds it each frame. */
+export interface NeuralJobBuild {
+  fast: ClothSettings;
+  quality: Quality;
+  /** The same `setupKey` the node's render gives `clothSignature`. */
+  key: string;
+  /** The same `wires` string the node's render gives `clothSignature`. */
+  wires?: string;
+  start: ArrayLike<number> | ((first: ClothFrame) => ArrayLike<number>);
+  warmup: number;
+  inputsAt(j: number): Promise<ClothFrame> | ClothFrame;
+  /** Called when the job ends, however it ends (give back pulled pictures). */
+  release?(): void;
+}
+
+export type NeuralJob = ClothJobCtx & Pick<ProcessCtx, 'fps' | 'pull'>;
+
+/** Tests give the CPU reference here instead of the card. */
+let testStepper: ((settings: ClothSettings) => ClothStepper) | null = null;
+export const setNeuralJobStepperForTests = (f: ((settings: ClothSettings) => ClothStepper) | null): void => { testStepper = f; };
+
+/** The `run` of the three nodes. */
+export async function runNeuralJob(job: NeuralJob, solver: unknown, build: () => Promise<NeuralJobBuild>): Promise<{ meta: Record<string, unknown> }> {
+  if (!wantsNeural(solver)) throw new Error('Set Solver to Neural first.');
+  const b = await build();
+  try {
+    let settings: ClothSettings, stepper: () => ClothStepper;
+    if (testStepper) {
+      settings = neuralSettings(b.fast, b.quality);
+      stepper = () => testStepper!(settings);
+    } else {
+      const made = await neuralStepper(job.gpu, b.fast, b.quality);
+      if ('state' in made) throw new Error(made.state === 'needs-download' ? 'Neural cloth needs its 0.5 MB download first. Press Download Neural solver.' : SOLVER_NOTES[made.state]);
+      settings = made.settings;
+      stepper = made.stepper;
+    }
+    return await runClothCache(job, { settings, start: b.start, warmup: b.warmup, inputsAt: b.inputsAt, stepper }, clothSignature(settings, b.key, b.wires));
+  } finally {
+    b.release?.();
+  }
+}
+
+/** `ProcessDef.estimate` of the three nodes. */
+export const neuralEstimate = (count: number, frames: number, quality: Quality): { frames: number; bytes: number; note: string } => ({ frames, bytes: frames * count * 12, note: `Neural cloth takes ${neuralTimeWords(frames, quality)}` });

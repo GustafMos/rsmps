@@ -22,6 +22,13 @@ export interface ClothStepper {
    * frame is complete (the next call continues it, ignoring its `frame`). Without it a frame is one `step` and cannot be interrupted.
    */
   stepSome?(frame: ClothFrame, over: () => boolean): Promise<boolean>;
+  /**
+   * Optional: everything this stepper carries from one frame to the next, between frames (not part way through one). `restore` on a stepper
+   * made the same way (and `reset`) puts it back, and the next frames are then bit for bit what an uninterrupted run gives. Used by the
+   * "Cache simulation" job of Neural cloth to go on after an interruption.
+   */
+  snapshot?(): Uint8Array | Promise<Uint8Array>;
+  restore?(data: Uint8Array): void | Promise<void>;
   dispose?(): void;
 }
 

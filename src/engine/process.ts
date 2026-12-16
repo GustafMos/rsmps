@@ -166,6 +166,7 @@ export function pendingProcesses(
     const node = byId.get(id)!;
     const def = defOf(registry, node);
     if (!def?.process || node.bypass) continue;
+    if (def.process.applies && !def.process.applies(node.params ?? {})) continue;
     const st = statusOf(id);
     if (!st || st.state === 'done') continue;
     const req = def.process.required ?? 'always';
@@ -214,13 +215,17 @@ export function backgroundCandidates(
 /** Process nodes of a graph in document order (for "Process selected nodes" and the panels). */
 export function processNodes(graph: GraphDoc, registry: Registry, ids?: Iterable<string>): NodeInstance[] {
   const set = ids ? new Set(ids) : null;
-  return graph.nodes.filter((n) => (!set || set.has(n.id)) && !!defOf(registry, n)?.process);
+  return graph.nodes.filter((n) => (!set || set.has(n.id)) && !!defOf(registry, n)?.process && (defOf(registry, n)!.process!.applies?.(n.params ?? {}) ?? true));
 }
 
 /** Process nodes among the nodes at FULL path ids (`group/inner`), in the order given (the shown level's selection, mapped to paths). */
 export function processNodePaths(graph: GraphDoc, registry: Registry, ids: Iterable<string>): string[] {
   const out: string[] = [];
-  for (const id of ids) if (defOf(registry, nodeAtPath(graph, id))?.process) out.push(id);
+  for (const id of ids) {
+    const node = nodeAtPath(graph, id);
+    const pd = defOf(registry, node)?.process;
+    if (pd && (pd.applies?.(node?.params ?? {}) ?? true)) out.push(id);
+  }
   return out;
 }
 

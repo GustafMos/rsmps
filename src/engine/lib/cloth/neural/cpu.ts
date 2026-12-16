@@ -14,6 +14,7 @@ import { MAX_COLLIDERS, type ClothCollider, type ClothFrame, type ClothSettings,
 import { colliderPlanes, evaluateEnergy, type ColliderPlanes } from './energy';
 import { buildNeuralModel, type NeuralMaterial, type NeuralModel } from './model';
 import { NeuralNetwork, initialHistory, type NeuralGraph, type NeuralHistory } from './network';
+import { f32, f64, packSnapshot, unpackSnapshot } from './snapshot';
 
 const AIR_DENSITY = 1.2;
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -133,6 +134,29 @@ export class NeuralClothCpu implements ClothStepper {
         this.pos[this.pins[p] * 3 + c] = x;
       }
     }
+    this.good = null;
+  }
+
+  /** Everything carried from one frame to the next (see `ClothStepper.snapshot`). */
+  snapshot(): Uint8Array {
+    const h = this.history;
+    return packSnapshot({ frames: this.frames, unstable: this.unstable, colPrev: this.colPrev, colCur: this.colCur }, [this.pos, this.vel, this.prevVel, this.pinPrev, this.pinCur, h.lastGradient, h.lastUpdate, h.logScale]);
+  }
+
+  restore(data: Uint8Array): void {
+    const { header, bytes } = unpackSnapshot(data);
+    const [pos, vel, prevVel, pinPrev, pinCur] = bytes.slice(0, 5).map(f64);
+    if (pos.length !== this.pos.length || pinPrev.length !== this.pinPrev.length) throw new Error('This saved cloth does not fit this cloth.');
+    this.pos.set(pos);
+    this.vel.set(vel);
+    this.prevVel.set(prevVel);
+    this.pinPrev.set(pinPrev);
+    this.pinCur.set(pinCur);
+    this.history = { lastGradient: f32(bytes[5]).slice(), lastUpdate: f32(bytes[6]).slice(), logScale: f32(bytes[7]).slice() };
+    this.frames = Number(header.frames) || 0;
+    this.unstable = header.unstable === true;
+    this.colPrev = header.colPrev as ClothCollider[];
+    this.colCur = header.colCur as ClothCollider[];
     this.good = null;
   }
 
