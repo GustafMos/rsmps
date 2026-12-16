@@ -34,12 +34,10 @@ export default defineNode({
   guide: {
     does: 'Bends a picture by moving the points of a grid laid over it. The picture follows the grid smoothly.',
     steps: [
-      'Wire a picture into Image and select this node. A grid of points appears on the picture.',
-      'Drag any point to bend the picture. Arrow keys nudge the selected point.',
-      'Use Columns and Rows for more or fewer points; the bend you made is kept.',
-      'Switch on Proportional Edit (or press O) so a dragged point softly pulls the points near it along. Falloff sets how the pull fades; Falloff Radius how far it reaches (wheel or pinch while dragging).',
+      'Wire a picture into Image and select this node. Drag any point of the grid to bend the picture; arrow keys nudge it.',
+      'Use Columns and Rows for more or fewer points. Show Guides draws the grid into the picture while you line it up on a real surface.',
+      'Switch on Proportional Edit (or press O) so a dragged point softly pulls the points near it. Falloff Radius sets how far it reaches.',
       'Press Key to animate the grid: it adds a Mesh Keyframes node wired into Mesh. Move the play-head and drag points to add more keys.',
-      'Switch on Show Guides to draw the grid into the picture while you line it up on a real surface.',
     ],
     needs: [{ input: 'image', hint: 'Wire the picture to bend here.' }],
     seeAlso: ['corner-pin', 'transform'],
