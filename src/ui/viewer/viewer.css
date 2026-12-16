@@ -142,6 +142,7 @@
 /* the "?" in the tool row: its text opens once, as a small popover */
 .rs-giz__help { display: inline-flex; }
 .rs-giz__helpbtn { font-weight: 800; min-width: 28px; }
+.rs-giz__bar .rs-btn[aria-pressed="true"] { background: var(--accent); color: #fff; }
 .rs-giz__pop { position: fixed; z-index: 60; height: auto; max-width: min(300px, calc(100vw - 16px)); padding: var(--s-2) var(--s-3); white-space: normal; line-height: 1.4; cursor: pointer; }
 .rs-giz__note { padding: 0 var(--s-2); color: var(--text-dim); font-size: var(--fs-xs); }
 @media (pointer: coarse) {
@@ -350,7 +351,8 @@
 
 /* Corner Pin / Mesh Warp (WarpOverlay.tsx): the handles sit on the picture's corners, so the tool row goes top-centre (on a phone it is in the dock) and the handles stay above it */
 .rs-warp .rs-giz__svg { z-index: 6; }
-.rs-warp > .rs-b2d__chips { left: 50%; transform: translateX(-50%); }
+.rs-warp > .rs-b2d__chips { left: 50%; transform: translateX(-50%); width: max-content; }
+.rs-warp > .rs-b2d__chips > .rs-giz__bar { position: static; }
 .rs-pmap__hit { fill: transparent; stroke: none; pointer-events: all; cursor: pointer; touch-action: none; }
 .rs-pmap__surface[data-selected='1'] .rs-pmap__hit { cursor: move; }
 
@@ -366,3 +368,7 @@
 .rs-pjc__switch { display: inline-flex; gap: 2px; }
 .rs-pjc__sw.is-on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .rs-pjc__hint { white-space: nowrap; }
+/* Mesh Warp Key button: the same diamond as the key button beside a setting: yellow once the mesh is keyed, filled when there is a key here */
+.rs-warp__key { gap: var(--s-1); }
+.rs-warp__key.is-keyed, .rs-warp__key.is-here { color: var(--yellow); }
+.rs-warp__key.is-here svg path { fill: currentColor; }

@@ -5,6 +5,7 @@ import type { AnyNodeDef, NodeInstance } from '../../engine/types';
 import type { Editor } from '../store/editor';
 import type { AppCtx } from '../store/context';
 import { frameGraph } from '../graph/gestures';
+import { findMeshKeying, meshNow, meshWiredFromElsewhere } from '../lib/meshKeying';
 import { SdfConvertPanel } from './SdfConvertPanel';
 import { CutPanel, MoveResultPanel } from './CutPanel';
 import { canCutWithShape, canFitToLoop, canGiveOwnLoop, canMoveResult } from '../../engine/lib/boolean-setup';
@@ -66,6 +67,22 @@ export interface InspectorAction {
 export const SECTION_ORDER = ['Color', 'Smooth playback', 'Text', 'Shape', 'Turn into', 'Movement', 'Camera and scene', 'Use it for', 'Land', 'Physics', 'Put in liquid'];
 
 const has = (ed: Editor, type: string) => !!ed.registry.get(type);
+
+function KeyMeshPanel({ id, ed, app }: ActionCtx) {
+  const keyed = !!findMeshKeying(ed.level, id);
+  return (
+    <div className="rs-insp__sec" data-mesh-key-setup>
+      <div className="rs-caps">Animate</div>
+      <button className="rs-btn" onClick={() => {
+        const size = app.io.player.getState().imageSize;
+        const g = ed.level;
+        const made = ed.keyMesh(id, meshNow(g, id, ed.keyClock()), size ? size.height / Math.max(1, size.width) : 9 / 16);
+        if (made && !keyed) frameGraph(app);
+      }}>Keyframe Mesh</button>
+      <p className="rs-insp__hint">{keyed ? 'Adds a key with the shape shown now at the play-head time. Move the play-head, drag the points, and the new shape is saved as a key.' : 'Adds a Mesh Keyframes node wired into Mesh, with the shape shown now as the first key. Then move the play-head and drag the points to warp it in time.'}</p>
+    </div>
+  );
+}
 
 function Wobble({ id, ed, app }: ActionCtx) {
   return (
@@ -594,6 +611,7 @@ export const INSPECTOR_ACTIONS: InspectorAction[] = [
   { id: 'normal-map-setup', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canMakeNormalMap(node, ed.registry), Panel: MakeNormalMap },
   { id: 'attach-depth-layer', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canAttachAsDepth(node, ed.registry), Panel: AttachDepthLayer },
   { id: 'use-webpage', page: 'add', section: 'Use it for', applies: ({ ed, node }) => node.type === 'url-in' && has(ed, 'webpage-in') && looksLikeWebPage(String(node.params.url ?? '')), Panel: UseWebPage },
+  { id: 'key-mesh', page: 'add', section: 'Movement', applies: ({ node, ed }) => node.type === 'mesh-warp' && !!ed.registry.get('keyframes-mesh') && !meshWiredFromElsewhere(ed.level, node.id), Panel: KeyMeshPanel },
   { id: 'object-physics', page: 'physics', section: 'Physics', applies: ({ ed, node }) => canShowObjectPhysics(node, ed.registry), Panel: ({ node }) => <ObjectPhysics node={node} /> },
   { id: 'object-liquid', page: 'physics', section: 'Put in liquid', applies: ({ ed, node }) => canShowObjectLiquid(node, ed.registry), Panel: ({ node }) => <ObjectLiquid node={node} /> },
 ];
