@@ -643,6 +643,17 @@ export class Engine {
     clearTimeout(timer);
   }
 
+  /**
+   * True when the last clean evaluation of this document (and node, when given) found nothing that depends on time: every frame is the
+   * same picture and later asks are answered from the cache. Read-only; false after an edit (a new document object) or a cache clear.
+   */
+  isStill(graph: GraphDoc, node?: string): boolean {
+    const s = this.staticRoot;
+    if (!s || s.graph !== graph) return false;
+    if (node !== undefined && !s.req.startsWith(`${node}|`)) return false;
+    return this.cache.has(s.entry);
+  }
+
   private async evaluateNow(req: EvalRequest): Promise<EvalResult> {
     await this.gpu.throttle(); // never more than a couple of frames of GPU work in flight (export would otherwise queue unbounded)
     this.tick++;

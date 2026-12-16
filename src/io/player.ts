@@ -43,7 +43,7 @@ import { pictureTapIds, type PathRouter } from './picture-tap';
 import { conformImage, enlargeNearest } from './frame-gpu';
 import { effectiveConform, isCustomFrame, readFrameParams, resolveFrame, scaleSize, type ConformAnchor, type Size } from './frame';
 import { errorMessage, renderHash, totalFramesOf } from './util';
-import { FILL_STARVED_MS, fillRestMs, FILL_WAITING_HIDDEN, FILL_WAITING_JOB, FILL_WAITING_PLAYING, STARVED_WAIT_MS, planFill, spareWhilePlaying, updateEstimate, type FillCacheInfo } from './fill-cache';
+import { FILL_STILL, FILL_STARVED_MS, fillRestMs, FILL_WAITING_HIDDEN, FILL_WAITING_JOB, FILL_WAITING_PLAYING, STARVED_WAIT_MS, planFill, spareWhilePlaying, updateEstimate, type FillCacheInfo } from './fill-cache';
 
 const FILL_KEY = 'rsmps.fillCache';
 /** Rest between two renders of a provisional frame (a simulation catching up): about 30 % of a 120 ms piece, so the card stays under 70 % busy. */
@@ -1988,6 +1988,13 @@ export class PlayerImpl implements Player {
     return null;
   }
 
+  /** The view is one picture on every frame (the engine found nothing in it that depends on time): nothing to cache. */
+  private fillStill(): boolean {
+    const view = this.view;
+    if (!view || !view.node) return false;
+    return this.deps.gate.isStill(this.graphOf(view), view.node);
+  }
+
   private fillPlanNow() {
     const proxy = this.fillProxy(this.frameSpecOfView());
     const plan = planFill({
@@ -2013,6 +2020,7 @@ export class PlayerImpl implements Player {
     if (!this.fillOn) return { on: false, state: 'off', cached: this.cache.frames.size, total, why: '' };
     const why = this.fillBlocked();
     if (why) return { on: true, state: 'unavailable', cached: 0, total, why };
+    if (this.fillStill()) return { on: true, state: 'done', cached: this.cache.frames.size, total, why: FILL_STILL, still: true };
     const { plan } = this.fillPlanNow();
     if (plan.kind === 'done') return { on: true, state: 'done', cached: plan.cached, total, why: '' };
     const full = plan.kind === 'full' || this.fillIsStopped();
@@ -2096,7 +2104,7 @@ export class PlayerImpl implements Player {
     try {
       // never before the first picture is on screen: a heavy view must show one frame before it is asked for 150 more
       if (this.hidden) next = 1000;
-      else if (this.shown && this.fillBlocked() === null && !this.fillIsStopped() && !this.bgBusy?.()) {
+      else if (this.shown && this.fillBlocked() === null && !this.fillStill() && !this.fillIsStopped() && !this.bgBusy?.()) {
         next = this.playing ? 6 : 60;
         // While playing on a slow card there is never spare time: after a long wait one frame is let in (the same rule background jobs use,
         // only slower), so filling still moves; the line beside the switch says what is going on meanwhile.
