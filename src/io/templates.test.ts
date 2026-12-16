@@ -150,3 +150,18 @@ describe('first use: a template shows something right away', () => {
     });
   }
 });
+
+describe('Projector Camera template', () => {
+  it('maps a box: model into the Projector Camera and the scene, Guides over the scene, Output with a Display row switched off', () => {
+    const t = TEMPLATES.find((x) => x.id === 'projector-camera')!;
+    const g = templateGraph(t);
+    const w = g.edges.map((e) => `${e.from.node}.${e.from.port}>${e.to.node}.${e.to.port}`);
+    expect(w).toContain('box.model>proj.model');
+    expect(w).toContain('box.model>scene.models');
+    expect(w).toContain('proj.camera>scene.camera');
+    expect(g.edges.filter((e) => e.to.node === 'guides').map((e) => e.from.node)).toEqual(['scene', 'proj']);
+    const rows = (g.nodes.find((n) => n.id === 'out')!.params.sendTo as { kind: string; on: boolean }[]);
+    expect(rows).toEqual([expect.objectContaining({ kind: 'display', on: false })]);
+    expect(templateTab(t)).toBe('Live');
+  });
+});

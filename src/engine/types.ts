@@ -39,6 +39,25 @@ export interface ImageValue {
    * (gpu.alloc / gpu.pass) and are kept alive with the picture. See src/engine/lib/layers.ts.
    */
   layers?: Partial<Record<LayerName, ImageLayer>>;
+  /** Only on the Projector Camera's hidden `picks` output: what a viewer overlay needs to draw and pick the model on the processor. */
+  projector?: ProjectorPicks;
+}
+
+/** The model's feature edges and vertices in world space, plus the solved camera, for the viewer's Projector overlay. */
+export interface ProjectorPicks {
+  /** Line list: 6 numbers per edge (ax ay az bx by bz), capped. */
+  edges: Float32Array;
+  /** Vertices of those edges (xyz each, welded, capped): what a tap snaps to. */
+  vertices: Float32Array;
+  camera: CameraValue;
+  /** Solved from at least 4 points (false: the camera is the default front view). */
+  solved: boolean;
+  /** RMS error in pixels (0 when not solved) and per usable point, in the order of the `points` param (off points skipped). */
+  rms: number;
+  errors: number[];
+  /** Frame size the errors are measured in. */
+  width: number;
+  height: number;
 }
 
 export type LayerName = 'depth' | 'normal' | 'matte' | 'motion';
