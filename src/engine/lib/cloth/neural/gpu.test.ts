@@ -389,7 +389,7 @@ describe('NeuralClothGpu network passes (lavapipe)', () => {
     solver.dispose();
   });
 
-  it('T6: 20 frames twice give identical bytes (wind, a moving sphere, moving pins), one submit per small step', async () => {
+  it('T6: 20 frames twice give identical bytes (wind, a moving sphere, moving pins), small steps counted', async () => {
     const { s, start } = tiny({ airDrag: 1, airLift: 0.5 });
     const gpu = await testGpu();
     const solver = new NeuralClothGpu(gpu, s, weights, { iterations: 5, pace: false });
@@ -401,9 +401,9 @@ describe('NeuralClothGpu network passes (lavapipe)', () => {
     const runs: Float32Array[] = [];
     for (let rep = 0; rep < 2; rep++) {
       await solver.reset(start);
-      const before = solver.submits;
+      const before = solver.smallSteps;
       for (let f = 0; f < 20; f++) await solver.step(frameAt(f));
-      expect(solver.submits - before).toBe(20 * solver.model.substeps);
+      expect(solver.smallSteps - before).toBe(20 * solver.model.substeps);
       runs.push(solver.pos.slice());
     }
     expect(same(runs[0], runs[1])).toBe(true);
@@ -419,7 +419,7 @@ describe('NeuralClothGpu network passes (lavapipe)', () => {
     solver.dispose();
   }, 240_000);
 
-  it('paces between small steps: the pacer is told each step and may make the next one wait', async () => {
+  it('paces between slices: the pacer is told each step and may make the next one wait', async () => {
     const { s, start } = tiny();
     const gpu = await testGpu();
     let spent = 0, slept = 0;
@@ -427,8 +427,9 @@ describe('NeuralClothGpu network passes (lavapipe)', () => {
     const solver = new NeuralClothGpu(gpu, s, weights, { iterations: 2, pacer });
     await solver.reset(start);
     await solver.step({});
-    expect(spent).toBe(solver.model.substeps);
-    expect(slept).toBe(solver.model.substeps);
+    expect(spent).toBe(solver.submits);
+    expect(slept).toBe(solver.submits);
+    expect(solver.submits).toBeGreaterThanOrEqual(solver.model.substeps);
     solver.dispose();
   });
 
@@ -478,4 +479,70 @@ describe('NeuralClothGpu network passes (lavapipe)', () => {
     expect(gpu.stats().scratchIdleBytes).toBeGreaterThan(before);
     await expect(solver.step({})).rejects.toThrow(/disposed/);
   });
+
+  it('A2: any slicing gives the same bytes (1 kernel, 1 iteration, the whole step), and every slice is waited for', async () => {
+    const { s, start } = tiny({ airDrag: 1, airLift: 0.5 });
+    const gpu = await testGpu();
+    const frame: ClothFrame = { wind: { velocity: [1.5, 0, 0.5], gust: 0.4, turbulence: 0.4 }, colliders: [{ kind: 'sphere', center: [0.25, 0.55, 0.06], radius: 0.1 }] };
+    const out: Float32Array[] = [];
+    const counts: number[] = [];
+    for (const sliceKernels of [1, ITERATION.length, 100000]) {
+      const solver = new NeuralClothGpu(gpu, s, weights, { iterations: 3, pace: false, sliceKernels });
+      await solver.reset(start);
+      for (let f = 0; f < 2; f++) await solver.step(frame);
+      out.push(solver.pos.slice());
+      counts.push(solver.submits);
+      solver.dispose();
+    }
+    expect(same(out[0], out[1])).toBe(true);
+    expect(same(out[0], out[2])).toBe(true);
+    expect(counts[0]).toBeGreaterThan(counts[1]);
+    expect(counts[1]).toBeGreaterThan(counts[2]);
+    expect(maxDiff(out[0], start)).toBeGreaterThan(1e-5);
+  }, 240_000);
+
+  it('A2: the slice size adapts to the target (fake clock: no slice above the target after the first two) and stats are exposed', async () => {
+    const { s, start } = tiny();
+    const gpu = await testGpu();
+    let solver!: NeuralClothGpu;
+    const times: number[] = [];
+    // every kernel pass costs 2 "ms"; the target is 12, so slices settle at 6 passes
+    const clock = () => (solver ? solver.passes * 2 : 0);
+    solver = new NeuralClothGpu(gpu, s, weights, { iterations: 5, pace: false, sliceMs: 12, clock });
+    await solver.reset(start);
+    let last = 0;
+    const orig = (solver as unknown as { noteSlice(n: number, ms: number, p: number): void }).noteSlice.bind(solver);
+    (solver as unknown as { noteSlice(n: number, ms: number, p: number): void }).noteSlice = (n, ms, p) => { times.push(ms); last = ms; orig(n, ms, p); };
+    await solver.step({});
+    await solver.step({});
+    expect(times.length).toBeGreaterThan(4);
+    for (const t of times.slice(2, -1)) expect(t).toBeLessThanOrEqual(12);
+    expect(last).toBeGreaterThan(0);
+    const st = solver.stats;
+    expect(st.slices).toBe(solver.submits);
+    expect(st.longestSliceMs).toBe(Math.max(...times));
+    expect(st.msPerNetworkRun).toBeGreaterThan(0);
+    solver.dispose();
+  }, 240_000);
+
+  it('A2: over() is honoured after every slice, mid small step, and the frame still finishes with the same bytes', async () => {
+    const { s, start } = tiny();
+    const gpu = await testGpu();
+    const whole = new NeuralClothGpu(gpu, s, weights, { iterations: 3, pace: false });
+    await whole.reset(start);
+    await whole.step({});
+    const split = new NeuralClothGpu(gpu, s, weights, { iterations: 3, pace: false, sliceKernels: 3 });
+    await split.reset(start);
+    let calls = 0, done = false;
+    while (!done) {
+      const before = split.submits;
+      done = await split.stepSome({}, () => true);
+      calls++;
+      if (!done) expect(split.submits - before).toBe(1); // one slice per call, even mid small step
+    }
+    expect(calls).toBeGreaterThan(split.model.substeps);
+    expect(same(split.pos, whole.pos)).toBe(true);
+    whole.dispose();
+    split.dispose();
+  }, 240_000);
 });

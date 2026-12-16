@@ -1,7 +1,7 @@
 /** Test results of "Test this beta" / "What's new": kept on this device only, one record per app version. */
 import { createStore } from '../store/createStore';
 
-export type TryResult = 'works' | 'broken' | null;
+export type TryResult = 'works' | 'broken' | 'idea' | null;
 export interface TryRecord {
   result: TryResult;
   comment: string;
@@ -24,7 +24,7 @@ export function loadResults(version: string, storage: Pick<Storage, 'getItem'> |
     const out: Results = {};
     for (const [id, v] of Object.entries(o as Record<string, Partial<TryRecord>>)) {
       if (!v || typeof v !== 'object') continue;
-      const rec: TryRecord = { result: v.result === 'works' || v.result === 'broken' ? v.result : null, comment: typeof v.comment === 'string' ? v.comment : '', at: typeof v.at === 'number' ? v.at : 0 };
+      const rec: TryRecord = { result: v.result === 'works' || v.result === 'broken' || v.result === 'idea' ? v.result : null, comment: typeof v.comment === 'string' ? v.comment : '', at: typeof v.at === 'number' ? v.at : 0 };
       if (typeof v.project === 'string' && rec.result === 'broken') rec.project = v.project;
       if (v.projectNote === 'too-big' && rec.result === 'broken') rec.projectNote = 'too-big';
       out[id] = rec;

@@ -7,6 +7,7 @@ import type { Edge, GraphDoc, ImageValue, ModelValue, NodeInstance } from '../..
 import flag from './flag.node';
 import { readNedoCheckpoint } from '../../lib/cloth/neural/pt';
 import { setNedoWeightsService } from '../../lib/cloth/neural/weights-bridge';
+import { forceNeuralClothForTests } from '../../lib/cloth/neural/flag';
 
 let shared: ReturnType<typeof harness> | null = null;
 const H = () => (shared ??= harness());
@@ -147,7 +148,7 @@ it('Phone quality is a coarser cloth than High', async () => {
 
 // ---- the Solver setting (Neural cloth) ----
 const WEIGHTS = readNedoCheckpoint(new Uint8Array(readFileSync('test-assets/nedo/2026-12-05.pt')));
-afterEach(() => setNedoWeightsService(null));
+afterEach(() => { setNedoWeightsService(null); forceNeuralClothForTests(null); });
 const fresh = async () => { clearClothRuns(); (await H()).engine.clear(); };
 const posAt = async (p: Record<string, unknown>, s: number) => Array.from((await modelAt(p, s)).parts[0].mesh.positions);
 async function noteAt(params: Record<string, unknown>, seconds: number): Promise<string> {
@@ -157,6 +158,7 @@ async function noteAt(params: Record<string, unknown>, seconds: number): Promise
 }
 
 it('Solver: a setting in Advanced, XPBD by default, offered on a phone, named in plain words', () => {
+  forceNeuralClothForTests(true);
   const s = flag.params.solver as unknown as { default: string; advanced?: boolean; desktopOnly?: boolean; options: { value: string; label: string }[]; hint: string; aka?: string[] };
   expect(s.default).toBe('xpbd');
   expect(s.advanced).toBe(true);
@@ -165,14 +167,15 @@ it('Solver: a setting in Advanced, XPBD by default, offered on a phone, named in
   expect(s.hint).toMatch(/finer/);
   expect(s.hint).toMatch(/pass through itself/);
   expect(s.aka).toEqual(expect.arrayContaining(['fast', 'detailed', 'neural cloth', 'finer folds']));
-  expect(flag.keywords).toEqual(expect.arrayContaining(['neural cloth', 'detailed cloth', 'finer folds']));
+  expect(flag.keywords).not.toContain('neural cloth'); // shelved: not searchable
   expect(flag.guide!.steps.length).toBeLessThanOrEqual(4);
-  expect(flag.guide!.steps.join(' ')).toMatch(/Solver to Neural/);
+  expect(flag.guide!.steps.join(' ')).not.toMatch(/Neural/); // shelved: not in the guide
   expect(flag.heavy!.liveWarning!({ solver: 'neural' } as never, undefined as never)).toMatch(/Pick XPBD/);
   expect(flag.heavy!.liveWarning!({ solver: 'xpbd', quality: 'normal' } as never, undefined as never)).toBeNull();
 });
 
 it('Solver: Neural with no weights shows exactly the XPBD cloth and says so; with the weights it differs and reports Neural', async () => {
+  forceNeuralClothForTests(true);
   const at = 2 / 24;
   const a = await posAt({ quality: 'phone' }, at);
   const asked = { quality: 'phone', solver: 'neural' };
@@ -194,6 +197,7 @@ it('Solver: Neural with no weights shows exactly the XPBD cloth and says so; wit
 }, 180000);
 
 it('Solver: a preview evaluation of a fresh Neural flag returns within its budget every time and makes progress (a slow card never freezes the page)', async () => {
+  forceNeuralClothForTests(true);
   await fresh();
   setNedoWeightsService({ ready: async () => true, load: async () => WEIGHTS });
   const t = await H();
@@ -215,3 +219,11 @@ it('Solver: a preview evaluation of a fresh Neural flag returns within its budge
   expect(worst.ms).toBeLessThan(5000); // one small step (about 0.4 s on a software card) plus the budget; the 15 s page watchdog is far away
   expect((await t.engine.evaluate({ graph: g, node: 'flag', port: 'image', seconds: 0, quality: 'preview' })).notes?.get('flag')).toMatch(/^Neural · done/);
 }, 240000);
+
+it('Solver shelved: the setting is hidden, and a project saved with Neural runs the normal cloth', async () => {
+  const s = flag.params.solver as unknown as { visibleIf: (p: Record<string, unknown>) => boolean };
+  expect(s.visibleIf({ solver: 'neural' })).toBe(false);
+  forceNeuralClothForTests(null);
+  expect(flag.summary!({ solver: 'neural' } as never, undefined as never)).not.toMatch(/Neural/);
+  expect(flag.heavy!.liveWarning!({ solver: 'neural' } as never, undefined as never) ?? '').not.toMatch(/Neural/);
+});

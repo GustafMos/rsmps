@@ -1,7 +1,7 @@
 import pkg from '../../../package.json';
 
 /** The last lines of every report: app version, browser and GPU. Nothing about the project. */
-export const reportFooter = (gpu: string, userAgent: string): string[] => [`App: RSMPS ${pkg.version}`, `Browser: ${userAgent}`, `GPU: ${gpu}`];
+export const reportFooter = (gpu: string, userAgent: string, appVersion: string = pkg.version): string[] => [`App: RSMPS ${appVersion}`, `Browser: ${userAgent}`, `GPU: ${gpu}`];
 
 /** The GPU's name as WebGPU reports it, or 'unknown'. */
 export async function gpuDescription(): Promise<string> {

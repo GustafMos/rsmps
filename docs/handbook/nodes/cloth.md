@@ -9,7 +9,7 @@ Drops a square sheet of cloth that falls and drapes over things: a tablecloth, a
 1. Add Cloth: a sheet falls over a ball straight away. There is nothing to wire. Press play to watch it fall.
 2. To drop it on your own things, wire their 3D Model into Drape over (a 3D Object, a 3D Character or a 3D Modeler: turn on its 3D Model output). The ball goes away and the sheet falls on what you wired.
 3. Wire any picture or video into Cloth picture to print it on the sheet. Size is the width of the sheet. Drop height is how high above the thing it starts. Fabric changes how light and floppy it is.
-4. Hold by: None lets it fall freely, Top edge or Top corners hangs it like a curtain, Four corners holds it like a tent or a hammock. Wind blows it a little. Press Put in a 3D Scene to draw it with other models. On a phone set Quality to Phone. For finer folds tick Advanced settings and set Solver to Neural: press Download once, then wait while it works the cloth out.
+4. Hold by: None lets it fall freely, Top edge or Top corners hangs it like a curtain, Four corners holds it like a tent or a hammock. Wind blows it a little. Press Put in a 3D Scene to draw it with other models. On a phone set Quality to Phone. 
 
 ## Needs to be wired
 

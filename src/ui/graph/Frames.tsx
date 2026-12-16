@@ -57,9 +57,9 @@ const FrameView = memo(function FrameView({ frame, x, y, w, h }: { frame: FrameB
             onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => { e.stopPropagation(); openTry(wn.tries[tryIdx]!.id); }}
             title="Open this try in the list"
-            aria-label={`Open try ${tryIdx + 1}${tryRec?.result ? `, marked ${tryRec.result === 'works' ? 'works' : 'broken'}` : ''}`}
+            aria-label={`Open try ${tryIdx + 1}${tryRec?.result ? `, marked ${tryRec.result}` : ''}`}
           >
-            {tryIdx + 1}{tryRec?.result === 'works' ? ' ✓' : tryRec?.result === 'broken' ? ' ✕' : ''}
+            {tryIdx + 1}{tryRec?.result === 'works' ? ' ✓' : tryRec?.result === 'broken' ? ' ✕' : tryRec?.result === 'idea' ? ' ◆' : ''}
           </button>
         )}
         {renaming ? (

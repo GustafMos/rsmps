@@ -10,6 +10,7 @@ import type { Edge, GraphDoc, ImageValue, ModelBody, ModelValue, NodeInstance } 
 import cape from './cape.node';
 import { readNedoCheckpoint } from '../../lib/cloth/neural/pt';
 import { setNedoWeightsService } from '../../lib/cloth/neural/weights-bridge';
+import { forceNeuralClothForTests } from '../../lib/cloth/neural/flag';
 
 let shared: ReturnType<typeof harness> | null = null;
 const H = () => (shared ??= harness());
@@ -216,7 +217,7 @@ it('defaults: top pinned across both shoulders, wider than the shoulders, to abo
 
 // ---- the Solver setting (Neural cloth) ----
 const WEIGHTS = readNedoCheckpoint(new Uint8Array(readFileSync('test-assets/nedo/2026-12-05.pt')));
-afterEach(() => setNedoWeightsService(null));
+afterEach(() => { setNedoWeightsService(null); forceNeuralClothForTests(null); });
 const fresh = async () => { clearClothRuns(); (await H()).engine.clear(); };
 const posAt = async (p: Record<string, unknown>, s: number) => capePositions(await modelAt(caped(p), s));
 async function noteAt(params: Record<string, unknown>, seconds: number): Promise<string> {
@@ -226,6 +227,7 @@ async function noteAt(params: Record<string, unknown>, seconds: number): Promise
 }
 
 it('Solver: a setting in Advanced, XPBD by default, offered on a phone, named in plain words', () => {
+  forceNeuralClothForTests(true);
   const s = cape.params.solver as unknown as { default: string; advanced?: boolean; desktopOnly?: boolean; options: { value: string; label: string }[]; hint: string; aka?: string[] };
   expect(s.default).toBe('xpbd');
   expect(s.advanced).toBe(true);
@@ -234,14 +236,15 @@ it('Solver: a setting in Advanced, XPBD by default, offered on a phone, named in
   expect(s.hint).toMatch(/finer/);
   expect(s.hint).toMatch(/pass through itself/);
   expect(s.aka).toEqual(expect.arrayContaining(['fast', 'detailed', 'neural cloth', 'finer folds']));
-  expect(cape.keywords).toEqual(expect.arrayContaining(['neural cloth', 'detailed cloth', 'finer folds']));
+  expect(cape.keywords).not.toContain('neural cloth'); // shelved: not searchable
   expect(cape.guide!.steps.length).toBeLessThanOrEqual(4);
-  expect(cape.guide!.steps.join(' ')).toMatch(/Solver to Neural/);
+  expect(cape.guide!.steps.join(' ')).not.toMatch(/Neural/); // shelved: not in the guide
   expect(cape.heavy!.liveWarning!({ solver: 'neural' } as never, undefined as never)).toMatch(/Pick XPBD/);
   expect(cape.heavy!.liveWarning!({ solver: 'xpbd', quality: 'normal' } as never, undefined as never)).toBeNull();
 });
 
 it('Solver: Neural with no weights shows exactly the XPBD cloth and says so; with the weights it differs and reports Neural', async () => {
+  forceNeuralClothForTests(true);
   const at = 2 / 24;
   const a = await posAt({ quality: 'phone' }, at);
   const asked = { quality: 'phone', solver: 'neural' };
@@ -261,3 +264,11 @@ it('Solver: Neural with no weights shows exactly the XPBD cloth and says so; wit
   expect(await noteAt(asked, at)).toMatch(/^Neural · done/);
   expect(await noteAt({ quality: 'phone' }, at)).toBe(''); // XPBD says nothing
 }, 180000);
+
+it('Solver shelved: the setting is hidden, and a project saved with Neural runs the normal cloth', async () => {
+  const s = cape.params.solver as unknown as { visibleIf: (p: Record<string, unknown>) => boolean };
+  expect(s.visibleIf({ solver: 'neural' })).toBe(false);
+  forceNeuralClothForTests(null);
+  expect(cape.summary!({ solver: 'neural' } as never, undefined as never)).not.toMatch(/Neural/);
+  expect(cape.heavy!.liveWarning!({ solver: 'neural' } as never, undefined as never) ?? '').not.toMatch(/Neural/);
+});

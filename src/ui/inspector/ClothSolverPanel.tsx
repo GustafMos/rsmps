@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react';
+import { neuralClothEnabled } from '../../engine/lib/cloth/neural/flag';
 import { NEDO_MODEL } from '../../engine/lib/cloth/neural/weights-bridge';
 import { modelEntry } from '../../io/model-catalogue';
 import { modelStore } from '../../io/models';
@@ -8,7 +9,7 @@ import type { NodeInstance } from '../../engine/types';
 export const CLOTH_SOLVER_NODES: readonly string[] = ['flag', 'cloth', 'cape'];
 
 /** Is the Download section offered? Solver is Neural (the model's presence is judged by the panel). Pure. */
-export const showsClothSolverDownload = (node: Pick<NodeInstance, 'type' | 'params'>): boolean => CLOTH_SOLVER_NODES.includes(node.type) && node.params.solver === 'neural';
+export const showsClothSolverDownload = (node: Pick<NodeInstance, 'type' | 'params'>): boolean => neuralClothEnabled() && CLOTH_SOLVER_NODES.includes(node.type) && node.params.solver === 'neural';
 
 /**
  * Inspector section of Flag, Cape and Cloth under the Solver setting: when Neural is chosen and its model is not on this device, ONE button

@@ -9,7 +9,7 @@
  * buffer creation, pipeline creation and submits run inside error scopes, so a problem is a readable error, not a lost device.
  */
 import { DeviceReplacedError, type Gpu } from '../../../gpu/gpu';
-import { livePacer, type Pacer } from '../../mpm/pace';
+import { DutyPacer, type Pacer } from '../../mpm/pace';
 import type { ClothStepper } from '../stepper';
 import { MAX_COLLIDERS, type ClothCollider, type ClothFrame, type ClothSettings } from '../types';
 import { lerpCollider, sampleWind } from './cpu';
@@ -122,8 +122,37 @@ export interface NeuralGpuOptions {
   material?: NeuralMaterial;
   /** Keep the card's share of time under the live duty (lib/mpm/pace.ts) by waiting between small steps. Default true; it changes when steps run, never what they compute. */
   pace?: boolean;
-  /** The pacer to use (default: the shared one of this device). */
+  /** The pacer to use (default: the shared one of this device and duty). */
   pacer?: Pacer;
+  /** The card's share of time (0..1) the default pacer allows. Default 0.5: a phone also has to draw the page. */
+  duty?: number;
+  /** Target time of one GPU submit in ms (default 12). Slices adapt to it: they start at one iteration and shrink or grow by the measured time. */
+  sliceMs?: number;
+  /** Fix the slice size to this many kernel passes (tests; 7 = one iteration). Absent: adaptive. */
+  sliceKernels?: number;
+  /** Clock for slice timing (tests). */
+  clock?: () => number;
+}
+
+/** What the slicing measured (the panel's copyable line, the bench). */
+export interface NeuralSliceStats {
+  /** Submits made so far. */
+  slices: number;
+  /** The longest single submit, ms. */
+  longestSliceMs: number;
+  /** Mean ms per network run (one iteration of the optimizer), from all slices so far; 0 before the first. */
+  msPerNetworkRun: number;
+  /** The slice size now, in kernel passes. */
+  sliceKernels: number;
+}
+
+const neuralPacers = new WeakMap<object, Map<number, DutyPacer>>();
+function neuralPacer(device: object, duty: number): DutyPacer {
+  let m = neuralPacers.get(device);
+  if (!m) neuralPacers.set(device, (m = new Map()));
+  let p = m.get(duty);
+  if (!p) m.set(duty, (p = new DutyPacer(duty, 150)));
+  return p;
 }
 
 export class NeuralClothGpu implements ClothStepper {
@@ -138,8 +167,16 @@ export class NeuralClothGpu implements ClothStepper {
   frames = 0;
   /** Milliseconds the last frame took from the first submit to the readback (diagnostics, bench). */
   lastFrameMs = 0;
-  /** Small-step submits so far (tests: one per small step). */
+  /** GPU submits (slices) so far. */
   submits = 0;
+  /** Small steps finished so far (tests: `substeps` per frame). */
+  smallSteps = 0;
+  /** Kernel passes dispatched so far (the fake clock of the tests counts them). */
+  passes = 0;
+  private sliceSize = ITERATION.length;
+  private sliceTotalMs = 0;
+  private networkRuns = 0;
+  private longestMs = 0;
 
   private gpu: Gpu;
   private device: GPUDevice;
@@ -175,6 +212,7 @@ export class NeuralClothGpu implements ClothStepper {
     this.settings = settings;
     this.count = model.count;
     this.iterations = Math.max(1, Math.round(options.iterations ?? 10));
+    if (options.sliceKernels !== undefined) this.sliceSize = Math.max(1, Math.round(options.sliceKernels));
     this.pinList = Int32Array.from(settings.pins.filter((p) => p >= 0 && p < model.count));
     this.aero = settings.airDrag > 0 || settings.airLift > 0;
     this.pos = new Float32Array(model.count * 3);
@@ -391,7 +429,28 @@ export class NeuralClothGpu implements ClothStepper {
 
   // ---- stages ----
 
+  /** What the slicing measured so far. */
+  get stats(): NeuralSliceStats {
+    return {
+      slices: this.submits,
+      longestSliceMs: this.longestMs,
+      msPerNetworkRun: this.networkRuns > 0 ? this.sliceTotalMs / this.networkRuns : 0,
+      sliceKernels: this.sliceSize,
+    };
+  }
+
+  /** The kernels of one small step in order: prepare, `iterations` network runs, finish. */
+  private plan(): KernelName[] {
+    const out: KernelName[] = [];
+    if (this.aero) out.push('aero');
+    out.push('prepare');
+    for (let it = 0; it < this.iterations; it++) out.push(...ITERATION);
+    out.push('finish');
+    return out;
+  }
+
   private dispatch(enc: GPUCommandEncoder, name: KernelName): void {
+    this.passes++;
     const pass = enc.beginComputePass({ label: `neural-cloth ${name}` });
     pass.setPipeline(this.pipes.get(name)!);
     pass.setBindGroup(0, this.groups.get(name)!);
@@ -498,7 +557,7 @@ export class NeuralClothGpu implements ClothStepper {
   }
 
   /** A frame begun by `stepSome` and not finished: the next small step to make, and the time spent so far. */
-  private part: { k: number; ms: number } | null = null;
+  private part: { k: number; pass: number; ms: number } | null = null;
 
   /**
    * Advance one project frame in pieces: make small steps (at least one per call) until `over()` says stop, and resolve to whether the frame
@@ -512,7 +571,7 @@ export class NeuralClothGpu implements ClothStepper {
     const tCall = performance.now();
     const s = this.settings;
     if (!this.part) {
-      this.part = { k: 0, ms: 0 };
+      this.part = { k: 0, pass: 0, ms: 0 };
       this.pinPrev.set(this.pinCur);
       if (frame.pins) {
         for (let k = 0; k < this.pinCur.length; k++) {
@@ -531,33 +590,46 @@ export class NeuralClothGpu implements ClothStepper {
     }
     const part = this.part;
     const { substeps } = this.model;
-    const pacer = this.options.pace === false ? null : (this.options.pacer ?? livePacer(this.device));
+    const pacer = this.options.pace === false ? null : (this.options.pacer ?? neuralPacer(this.device, this.options.duty ?? 0.5));
+    const clock = this.options.clock ?? (() => performance.now());
     const target = new Float64Array(this.pinList.length * 3);
     const readback = this.readbackBuffer();
+    const plan = this.plan();
     for (let k = part.k; k < substeps; k++) {
-      const a0 = k / substeps, alpha = (k + 1) / substeps;
-      for (let q = 0; q < target.length; q++) target[q] = this.pinPrev[q] + (this.pinCur[q] - this.pinPrev[q]) * alpha;
-      this.setPins(target);
-      this.setColliders(this.colPrev.map((c, i) => lerpCollider(c, this.colCur[i], a0)), this.colPrev.map((c, i) => lerpCollider(c, this.colCur[i], alpha)));
-      const t1 = performance.now();
-      await this.run((enc) => {
-        this.encodePrepare(enc);
-        for (let it = 0; it < this.iterations; it++) this.encodeIteration(enc);
-        this.encodeFinish(enc);
-        if (k === substeps - 1) enc.copyBufferToBuffer(this.buf.get('x')!, 0, readback, 0, this.count * 16);
-      });
-      this.submits++;
-      if (pacer) {
-        pacer.spent(performance.now() - t1);
-        const w = pacer.wait();
-        if (w > 0) await pacer.sleep(w);
+      if (part.pass === 0) {
+        const a0 = k / substeps, alpha = (k + 1) / substeps;
+        for (let q = 0; q < target.length; q++) target[q] = this.pinPrev[q] + (this.pinCur[q] - this.pinPrev[q]) * alpha;
+        this.setPins(target);
+        this.setColliders(this.colPrev.map((c, i) => lerpCollider(c, this.colCur[i], a0)), this.colPrev.map((c, i) => lerpCollider(c, this.colCur[i], alpha)));
       }
-      this.live();
+      while (part.pass < plan.length) {
+        if (pacer) {
+          const w = pacer.wait();
+          if (w > 0) await pacer.sleep(w);
+        }
+        const from = part.pass;
+        const n = Math.max(1, Math.min(this.sliceSize, plan.length - from));
+        const lastSlice = from + n >= plan.length;
+        const t1 = clock();
+        await this.run((enc) => {
+          this.live();
+          for (let i = 0; i < n; i++) this.dispatch(enc, plan[from + i]);
+          if (lastSlice && k === substeps - 1) enc.copyBufferToBuffer(this.buf.get('x')!, 0, readback, 0, this.count * 16);
+        });
+        const ms = clock() - t1;
+        this.submits++;
+        part.pass = from + n;
+        this.noteSlice(n, ms, plan.length);
+        pacer?.spent(ms);
+        this.live();
+        if (!(lastSlice && k === substeps - 1) && over()) {
+          part.ms += performance.now() - tCall;
+          return false;
+        }
+      }
       part.k = k + 1;
-      if (part.k < substeps && over()) {
-        part.ms += performance.now() - tCall;
-        return false;
-      }
+      part.pass = 0;
+      this.smallSteps++;
     }
     await readback.mapAsync(GPUMapMode.READ, 0, this.count * 16);
     const raw = new Float32Array(readback.getMappedRange(0, this.count * 16).slice(0));
@@ -575,6 +647,21 @@ export class NeuralClothGpu implements ClothStepper {
     this.lastFrameMs = part.ms + (performance.now() - tCall);
     this.part = null;
     return true;
+  }
+
+  /** Record a slice and, unless the size is fixed, size the next one to the target time (shrink at once, at most double). */
+  private noteSlice(n: number, ms: number, planLength: number): void {
+    this.sliceTotalMs += ms;
+    this.networkRuns += (n * this.iterations) / Math.max(1, planLength);
+    this.longestMs = Math.max(this.longestMs, ms);
+    if (this.options.sliceKernels !== undefined) {
+      this.sliceSize = Math.max(1, Math.round(this.options.sliceKernels));
+      return;
+    }
+    const target = this.options.sliceMs ?? 12;
+    const perPass = ms / n;
+    const want = perPass > 0 ? Math.floor(target / perPass) : this.sliceSize * 2;
+    this.sliceSize = Math.max(1, Math.min(want, this.sliceSize * 2, 4096));
   }
 
   private readbackBuffer(): GPUBuffer {

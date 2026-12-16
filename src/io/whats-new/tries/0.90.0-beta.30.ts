@@ -1,26 +1,6 @@
 import type { Try } from '../types';
 
 export const TRIES: Try[] = [
-  // Neural cloth, part 1
-  {
-    id: 'b90-30-neural-cloth',
-    version: '0.90.0-beta.30',
-    title: 'Neural cloth on a flag',
-    steps: [
-      'Look at the Flag: it is set to Solver Neural at Quality Phone, with Advanced settings open. It says "Neural needs a 0.5 MB download" until the file is there.',
-      'First time only: press Download Neural solver under Solver and wait. Until it is there the flag keeps moving with XPBD and says so.',
-      'Wait while the node counts frames ("Neural · simulating ..."). When it says "Neural · done", press play.',
-      'Set Solver back to XPBD to compare: same flag, rougher folds, and it works out live.',
-    ],
-    expect: 'The flag shows finer, more natural folds, and the line on the node reads "Neural · done". After that, scrubbing and playing cost nothing.',
-    nodes: [
-      { id: 'sky', type: 'gradient', at: [0, 0], label: 'Your picture here', params: { angle: 0 } },
-      { id: 'flag', type: 'flag', at: [390, 0], label: 'Neural flag', params: { wind: 3, width: 2.2, solver: 'neural', quality: 'phone' } },
-      { id: 'out', type: 'image-out', at: [780, 0], label: 'Output', params: { enabled: false } },
-    ],
-    wires: ['sky>flag.color', 'flag>out'],
-    focus: 'flag',
-  },
   // Projection mapping, part 1
   {
     id: 'b90-30-corner-pin',
@@ -100,7 +80,7 @@ export const TRIES: Try[] = [
     version: '0.90.0-beta.30',
     title: 'Add Corner Pin in one step',
     steps: [
-      'Click Output and open Do more in the inspector.',
+      'Click Output. In the inspector open Do more (on a phone: tap Output, then the Inspector tab, then Do more).',
       'Press Add Corner Pin. A Corner Pin appears on the wire into the Output, with handles on the picture.',
       'Press undo. The Corner Pin goes away in one step.',
     ],

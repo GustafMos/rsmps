@@ -42,7 +42,14 @@ export interface EnsureOptions {
   budgetMs?: number;
   /** Clock for the budget (tests). */
   now?: () => number;
+  /**
+   * Cancel: once aborted, the call stops at the next piece (a slice of a frame for a stepper with `stepSome`, else a frame) and rejects with
+   * an AbortError. The run stays usable: a later `ensure` carries on from where this one stopped, with the same results.
+   */
+  signal?: AbortSignal;
 }
+
+const abortError = (signal: AbortSignal): unknown => (signal.reason instanceof Error && signal.reason.name === 'AbortError' ? signal.reason : new DOMException('The cloth run was cancelled', 'AbortError'));
 
 /** Restarts after a lost graphics device in one `ensure` before the error is passed on. */
 const MAX_RESTARTS = 2;
@@ -104,6 +111,12 @@ export class ClothRun {
     return false;
   }
 
+  /** Give the stepper's buffers back once everything queued on this run has settled. The run is not used after this. */
+  dispose(): void {
+    const s = this.stepper;
+    this.chain = this.chain.then(() => { try { s.dispose?.(); } catch { /* already gone */ } });
+  }
+
   /** The graphics device was replaced: what lives on the card is gone, so start again from frame 0 with a new stepper. Kept frames go too. */
   private restart(): void {
     this.stepper.dispose?.();
@@ -123,11 +136,13 @@ export class ClothRun {
   ensure(frame: number, inputsAt: (k: number) => Promise<ClothFrame> | ClothFrame, options: EnsureOptions = {}): Promise<number> {
     const want = this.target(frame);
     const now = options.now ?? (() => performance.now());
+    const signal = options.signal;
     const job = this.chain.then(async () => {
+      if (signal?.aborted) throw abortError(signal);
       const t0 = now();
       for (let attempt = 0; ; attempt++) {
         try {
-          return await this.advance(want, inputsAt, options.budgetMs, t0, now);
+          return await this.advance(want, inputsAt, options.budgetMs, t0, now, signal);
         } catch (e) {
           if (!(e instanceof DeviceReplacedError) || attempt >= MAX_RESTARTS) throw e;
           this.restart();
@@ -163,14 +178,15 @@ export class ClothRun {
    * One piece of stepping: the whole frame for a plain stepper, or small steps until the budget is used for one that can stop part way.
    * At least one piece is always made, so every call progresses.
    */
-  private async stepOne(f: ClothFrame, budgetMs: number | undefined, t0: number, now: () => number): Promise<boolean> {
+  private async stepOne(f: ClothFrame, budgetMs: number | undefined, t0: number, now: () => number, signal?: AbortSignal): Promise<boolean> {
     const s = this.stepper;
-    if (s.stepSome) return s.stepSome(f, () => budgetMs !== undefined && now() - t0 >= budgetMs && true);
+    if (s.stepSome) return s.stepSome(f, () => !!signal?.aborted || (budgetMs !== undefined && now() - t0 >= budgetMs));
     await s.step(f);
     return true;
   }
 
-  private async advance(want: number, inputsAt: (k: number) => Promise<ClothFrame> | ClothFrame, budgetMs: number | undefined, t0: number, now: () => number): Promise<number> {
+  private async advance(want: number, inputsAt: (k: number) => Promise<ClothFrame> | ClothFrame, budgetMs: number | undefined, t0: number, now: () => number, signal?: AbortSignal): Promise<number> {
+    const stop = () => { if (signal?.aborted) throw abortError(signal); };
     const over = () => budgetMs !== undefined && now() - t0 >= budgetMs;
     if (!this.started) {
       if (!this.first) {
@@ -189,24 +205,31 @@ export class ClothRun {
         this.resetting = go();
         this.resetting.catch(() => undefined);
       }
+      stop();
       if (!this.resetDone && !(await this.waited(this.resetting, budgetMs, t0, now))) return this.frontier;
       await this.resetting; // a failure surfaces here (and a restart clears it)
       // the run-up before frame 0, a piece at a time under a budget
       let made = false;
       while (this.warmDone < (this.setup.warmup ?? 0)) {
+        stop();
         if (made && over()) return this.frontier;
-        if (await this.stepOne(f0, budgetMs, t0, now)) this.warmDone++;
+        if (await this.stepOne(f0, budgetMs, t0, now, signal)) this.warmDone++;
         made = true;
+        stop();
       }
       this.record();
       this.started = true; // only once frame 0 exists: a failed or cancelled first pull leaves the run to start over
     }
     while (this.frontier < want && !this.unstable) {
+      stop();
       if (over()) break; // a call begins under its budget, so every call still makes progress
       const k = this.frontier + 1;
       if (!this.pending || this.pending.k !== k) this.pending = { k, frame: await inputsAt(k) };
-      const done = await this.stepOne(this.pending.frame, budgetMs, t0, now);
-      if (!done) break;
+      const done = await this.stepOne(this.pending.frame, budgetMs, t0, now, signal);
+      if (!done) {
+        stop(); // cut short by the signal (the frame is continued by the next call), or by the budget
+        break;
+      }
       this.pending = null;
       if (this.blewUp()) {
         this.unstable = true;
@@ -245,6 +268,7 @@ export function getClothRun(signature: string, setup: ClothRunSetup): ClothRun {
       for (const e of runs) if (e[1] !== r && (!oldest || e[1].lastUse < oldest[1].lastUse)) oldest = e;
       if (!oldest) break;
       runs.delete(oldest[0]);
+      oldest[1].dispose();
     }
   }
   r.lastUse = ++useClock;
@@ -252,5 +276,7 @@ export function getClothRun(signature: string, setup: ClothRunSetup): ClothRun {
 }
 
 export function clearClothRuns(): void {
+  const old = [...runs.values()];
   runs.clear();
+  for (const r of old) r.dispose();
 }
