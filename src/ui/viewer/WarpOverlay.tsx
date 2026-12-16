@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
-import { meshFor, meshLines, regularMesh, UNIT_QUAD, validCorners, type Pt } from '../../engine/lib/warp';
+import { limitMove, meshFolds, meshFor, meshLines, regularMesh, UNIT_QUAD, validCorners, type Mesh, type Pt } from '../../engine/lib/warp';
 import { trackPointer } from '../lib/drag';
 import { useApp, useEd } from '../store/context';
-import { HelpButton, InDock } from './toolDock';
-import { clampPt, meshHitSize, nudgeOf, nudgePt, roundPt, toFrame, TOUCH } from './warpHandles';
+import { HelpButton, InDock, useIsPhone } from './toolDock';
+import { clampPt, displaceMesh, meshHitSize, nudgeOf, roundPt, toFrame, TOUCH } from './warpHandles';
 
 type Rect = { l: number; t: number; w: number; h: number; bw: number; bh: number };
 
@@ -19,6 +19,8 @@ export function WarpOverlay({ nodeId, kind, stage, width, height }: { nodeId: st
   const [rect, setRect] = useState<Rect | null>(null);
   const [sel, setSel] = useState<number>(0);
   const [busy, setBusy] = useState(false);
+  const [ring, setRing] = useState<Pt | null>(null); // centre of the falloff circle while dragging with Proportional Edit
+  const phone = useIsPhone();
   const isPin = kind === 'corner-pin';
 
   const cols = Math.max(2, Math.min(12, Math.round(Number(params?.cols) || 4)));
@@ -26,9 +28,11 @@ export function WarpOverlay({ nodeId, kind, stage, width, height }: { nodeId: st
   const smooth = params?.smooth !== 'linear';
   const corners = validCorners(params?.corners) ?? UNIT_QUAD;
   const mesh = isPin ? regularMesh(2, 2) : meshFor(params?.mesh, cols, rows);
+  const soft = !isPin && params?.soft === true;
+  const softRadius = Math.min(1.5, Math.max(0.05, Number(params?.softRadius) || 0.35));
   // what the keyboard and the drag see, always the latest
-  const live = useRef({ corners, mesh });
-  live.current = { corners, mesh };
+  const live = useRef({ corners, mesh, soft, softRadius });
+  live.current = { corners, mesh, soft, softRadius };
 
   useEffect(() => {
     let raf = 0;
@@ -50,13 +54,20 @@ export function WarpOverlay({ nodeId, kind, stage, width, height }: { nodeId: st
   /** Writes one moved handle to the node's own setting. */
   const writePoint = (i: number, p: Pt) => {
     const q = roundPt(clampPt(p));
-    if (isPin) {
-      const next = live.current.corners.map((c, k) => (k === i ? q : roundPt(c)));
-      ed.setParam(nodeId, 'corners', next);
-    } else {
-      const next = live.current.mesh.map((row, r) => row.map((c, k) => (r * cols + k === i ? q : roundPt(c))));
-      ed.setParam(nodeId, 'mesh', next);
-    }
+    const next = live.current.corners.map((c, k) => (k === i ? q : roundPt(c)));
+    ed.setParam(nodeId, 'corners', next);
+  };
+  /**
+   * Mesh Warp: point `i` goes by `d` from `from` (the mesh when the move began); with Proportional Edit the points near it follow. The result
+   * never folds the picture over itself (limitMove): the point stops at the limit.
+   */
+  const moveMesh = (from: Mesh, i: number, d: Pt, radius: number) => {
+    const cur = live.current.mesh;
+    const wanted = displaceMesh(from, i, d, soft ? radius * width : 0, width, height);
+    let next = limitMove(cur, wanted).map((row) => row.map((c) => roundPt(c)));
+    if (meshFolds(next) && !meshFolds(cur)) next = cur.map((row) => row.map((c) => roundPt(c)));
+    ed.setParam(nodeId, 'mesh', next);
+    return next;
   };
 
   useEffect(() => {
@@ -69,7 +80,8 @@ export function WarpOverlay({ nodeId, kind, stage, width, height }: { nodeId: st
       e.preventDefault();
       e.stopImmediatePropagation();
       ed.beginHold();
-      writePoint(selIdx, nudgePt(pointAt(selIdx), by));
+      if (isPin) writePoint(selIdx, [pointAt(selIdx)[0] + by[0], pointAt(selIdx)[1] + by[1]]);
+      else moveMesh(live.current.mesh, selIdx, by, live.current.softRadius);
       ed.endHold();
     };
     window.addEventListener('keydown', key, true);
@@ -93,16 +105,34 @@ export function WarpOverlay({ nodeId, kind, stage, width, height }: { nodeId: st
     const gap: Pt = [at[0] - from[0], at[1] - from[1]];
     ed.beginHold();
     setBusy(true);
+    const mesh0 = live.current.mesh;
+    const useSoft = !isPin && live.current.soft;
+    if (useSoft) setRing(at);
+    // the wheel changes the falloff while a point is held (a computer; on a phone use the setting)
+    const wheel = (we: WheelEvent) => {
+      if (!useSoft) return;
+      we.preventDefault();
+      const next = Math.min(1.5, Math.max(0.05, live.current.softRadius * Math.exp(-we.deltaY * 0.0015)));
+      ed.setParam(nodeId, 'softRadius', Number(next.toFixed(3)));
+    };
+    window.addEventListener('wheel', wheel, { passive: false });
+    let last: Pt = at;
     trackPointer(e.nativeEvent, (ev) => {
       const r = stage.current?.getBoundingClientRect();
       if (!r || !r.width) return;
       const p = toFrame(ev.clientX, ev.clientY, r);
-      writePoint(i, [p[0] + gap[0], p[1] + gap[1]]);
+      last = [p[0] + gap[0], p[1] + gap[1]];
+      if (isPin) return writePoint(i, last);
+      const m = moveMesh(mesh0, i, [last[0] - at[0], last[1] - at[1]], live.current.softRadius);
+      if (useSoft) setRing(m[Math.floor(i / cols)][i % cols]);
     }, (_ev, cancelled) => {
+      window.removeEventListener('wheel', wheel);
       setBusy(false);
+      setRing(null);
       ed.endHold(cancelled);
     });
   };
+  const toggleSoft = () => ed.setParam(nodeId, 'soft', !soft);
   const reset = () => {
     if (isPin) ed.setParam(nodeId, 'corners', UNIT_QUAD.map((p) => [...p]));
     else ed.setParam(nodeId, 'mesh', []);
@@ -129,13 +159,14 @@ export function WarpOverlay({ nodeId, kind, stage, width, height }: { nodeId: st
   }
   const help = isPin
     ? 'Drag the four numbered corners onto the corners of the surface. Select a corner and press the arrow keys to nudge it by one pixel (Shift for ten). Corners can go outside the picture.'
-    : 'Drag any point to bend the picture. Select a point and press the arrow keys to nudge it by one pixel (Shift for ten). Use Columns and Rows in the settings for more points.';
+    : 'Drag any point to bend the picture. Points stop before the picture would fold over itself. Switch on Proportional Edit to pull the points near a dragged point along softly. Select a point and press the arrow keys to nudge it by one pixel (Shift for ten). Use Columns and Rows in the settings for more points.';
 
   return (
     <div ref={root} className={`rs-giz rs-warp${busy ? ' is-busy' : ''}`} data-kind={kind} data-busy={busy ? '1' : ''}>
       <svg className="rs-giz__svg" width={rect.bw} height={rect.bh} viewBox={`0 0 ${rect.bw} ${rect.bh}`}>
         <path className="rs-giz__line rs-giz__line--under" d={outline} pointerEvents="none" style={isPin ? undefined : { strokeWidth: 3 }} />
         <path className="rs-giz__line" d={outline} pointerEvents="none" style={isPin ? undefined : { strokeWidth: 1.25 }} />
+        {ring && soft && <circle className="rs-warp__falloff" cx={sp(ring).x} cy={sp(ring).y} r={softRadius * rect.w} fill="none" stroke="rgba(255,255,255,0.55)" strokeWidth={1} strokeDasharray="4 4" pointerEvents="none" />}
         {handles.map((h, i) => {
           const c = sp(h.p);
           const on = i === selIdx;
@@ -160,6 +191,26 @@ export function WarpOverlay({ nodeId, kind, stage, width, height }: { nodeId: st
           <div className="rs-giz__bar rs-viewer__chip">
             <HelpButton text={help} />
             <span className="rs-giz__note" role="status">{isPin ? 'Drag the corners' : 'Drag the points'}</span>
+            {!isPin && (
+              <button
+                className={`rs-btn rs-btn--ghost${soft ? ' is-on' : ''}`}
+                data-testid="warp-soft"
+                aria-pressed={soft}
+                aria-label="Proportional Edit"
+                title="Proportional Edit: dragging a point softly pulls the points near it along."
+                style={phone ? { width: 40, height: 40, minWidth: 40, padding: 0 } : undefined}
+                onClick={toggleSoft}
+              >
+                {phone ? (
+                  <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6">
+                    <circle cx="11" cy="11" r="9" strokeDasharray="3 3" />
+                    <circle cx="11" cy="11" r="2.5" fill="currentColor" />
+                  </svg>
+                ) : (
+                  'Proportional Edit'
+                )}
+              </button>
+            )}
             <button className="rs-btn rs-btn--ghost" data-testid="warp-reset" title={isPin ? 'Put the four corners back on the corners of the picture.' : 'Put every point back on a regular grid.'} onClick={reset}>Reset</button>
           </div>
         </div>

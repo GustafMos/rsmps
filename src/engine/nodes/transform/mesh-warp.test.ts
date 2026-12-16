@@ -58,6 +58,16 @@ describe('mesh-warp', () => {
     expect(sum / ((W - 8) * (H - 8))).toBeLessThan(6);
   });
 
+  it('Proportional Edit and Falloff Radius are editing aids: they do not change the picture', async () => {
+    const t = await harness();
+    const src = make(t);
+    const mesh = regularMesh(4, 4);
+    mesh[1][1] = [0.4, 0.4];
+    const a = await t.pixels((await t.run('mesh-warp', { mesh }, { image: src })).image as never);
+    const b = await t.pixels((await t.run('mesh-warp', { mesh, soft: true, softRadius: 1.2 }, { image: src })).image as never);
+    for (let y = 0; y < H; y += 3) for (let x = 0; x < W; x += 3) expect(b.at(x, y)).toEqual(a.at(x, y));
+  });
+
   it('guides draw the mesh lines', async () => {
     const t = await harness();
     const out = await t.pixels((await t.run('mesh-warp', { guides: true }, { image: t.solid(W, H, [0, 0, 0, 255]) })).image as never);

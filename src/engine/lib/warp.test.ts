@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyH, evalMesh, homography, invert3, isConvexQuad, meshFor, regularMesh, resampleMesh, tessellate, UNIT_QUAD, validMesh, type Pt } from './warp';
+import { applyH, evalMesh, homography, invert3, isConvexQuad, limitMove, meshFolds, meshFor, regularMesh, resampleMesh, tessellate, UNIT_QUAD, validMesh, type Pt } from './warp';
 
 const near = (a: Pt, b: Pt, e = 1e-6) => Math.hypot(a[0] - b[0], a[1] - b[1]) < e;
 
@@ -72,6 +72,51 @@ describe('mesh helpers', () => {
     for (let i = 0; i < t.length; i += 4) {
       expect(t[i]).toBeCloseTo(t[i + 2], 5);
       expect(t[i + 1]).toBeCloseTo(t[i + 3], 5);
+    }
+  });
+});
+
+describe('mesh folding', () => {
+  it('a regular mesh does not fold; a dented, crossed or flipped one does', () => {
+    expect(meshFolds(regularMesh(4, 4))).toBe(false);
+    const dent = regularMesh(3, 3);
+    dent[1][1] = [0.9, 0.9]; // past its lower right neighbour region -> cell flips
+    dent[1][1] = [1.2, 1.2];
+    expect(meshFolds(dent)).toBe(true);
+    const flat = regularMesh(3, 3);
+    flat[1][1] = [0.5, 0];
+    expect(meshFolds(flat)).toBe(true);
+    const mirrored = regularMesh(3, 3).map((row) => row.map((p) => [1 - p[0], p[1]] as Pt));
+    expect(meshFolds(mirrored)).toBe(true);
+  });
+  it('limitMove lets a valid move through and stops a folding one at the limit', () => {
+    const cur = regularMesh(4, 4);
+    const ok = cur.map((r) => r.map((p) => [...p] as Pt));
+    ok[1][1] = [0.4, 0.4];
+    expect(limitMove(cur, ok)).toBe(ok);
+    const bad = cur.map((r) => r.map((p) => [...p] as Pt));
+    bad[1][1] = [1.4, 1.4];
+    const got = limitMove(cur, bad);
+    expect(meshFolds(got)).toBe(false);
+    expect(got[1][1][0]).toBeGreaterThan(0.34);
+    expect(got[1][1][0]).toBeLessThan(1.4);
+    // a second try further along the same line stays at the limit (no jump)
+    const again = limitMove(got, bad);
+    expect(meshFolds(again)).toBe(false);
+  });
+  it('a mesh that is already folded is never limited', () => {
+    const folded = regularMesh(3, 3);
+    folded[1][1] = [1.2, 1.2];
+    const wanted = regularMesh(3, 3);
+    wanted[1][1] = [1.4, 1.4];
+    expect(limitMove(folded, wanted)).toBe(wanted);
+  });
+  it('changing Columns / Rows of an unfolded mesh does not fold it', () => {
+    const m = regularMesh(4, 4);
+    m[1][1] = [0.45, 0.45];
+    m[2][2] = [0.55, 0.7];
+    for (const [c, r] of [[3, 3], [6, 6], [7, 4], [12, 12], [2, 2]] as const) {
+      expect(meshFolds(resampleMesh(m, c, r))).toBe(false);
     }
   });
 });

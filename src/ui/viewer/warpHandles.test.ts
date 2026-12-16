@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { regularMesh } from '../../engine/lib/warp';
-import { clampPt, meshHitSize, nudgeOf, nudgePt, toFrame } from './warpHandles';
+import { clampPt, displaceMesh, softWeight, meshHitSize, nudgeOf, nudgePt, toFrame } from './warpHandles';
 
 describe('warp handles maths', () => {
   it('clamps to -0.5..1.5', () => {
@@ -21,5 +21,36 @@ describe('warp handles maths', () => {
     expect(meshHitSize(regularMesh(3, 3), 1000, 1000)).toBe(44);
     expect(meshHitSize(regularMesh(12, 12), 300, 300)).toBeGreaterThanOrEqual(20);
     expect(meshHitSize(regularMesh(12, 12), 300, 300)).toBeLessThan(44);
+  });
+});
+
+describe('proportional edit maths', () => {
+  it('weight is 1 at the point, 0 at the radius and beyond, falling smoothly', () => {
+    expect(softWeight(0, 100)).toBe(1);
+    expect(softWeight(100, 100)).toBe(0);
+    expect(softWeight(250, 100)).toBe(0);
+    expect(softWeight(50, 100)).toBeCloseTo(0.5625);
+    expect(softWeight(10, 0)).toBe(0);
+  });
+  it('moves the dragged point fully and near points by their weight, far ones not at all', () => {
+    const m = regularMesh(5, 5);
+    const out = displaceMesh(m, 12, [0.1, 0], 0.35 * 1000, 1000, 1000); // centre point
+    expect(out[2][2][0]).toBeCloseTo(0.6);
+    expect(out[2][3][0]).toBeGreaterThan(0.75); // neighbour pulled along
+    expect(out[2][3][0]).toBeLessThan(0.85);
+    expect(out[0][0]).toEqual([0, 0]); // far away
+    expect(out[2][0]).toEqual([0, 0.5]);
+  });
+  it('is round on a wide picture (distance in pixels)', () => {
+    const m = regularMesh(5, 5);
+    // 2000 x 500: a neighbour one column away is 500 px, one row away 125 px
+    const out = displaceMesh(m, 12, [0.1, 0], 400, 2000, 500);
+    expect(out[3][2][0]).toBeGreaterThan(0.5); // below: inside the radius
+    expect(out[2][3][0]).toBe(0.75); // right: outside
+  });
+  it('no radius moves one point only', () => {
+    const out = displaceMesh(regularMesh(3, 3), 4, [0.1, 0.1], 0, 100, 100);
+    expect(out[1][1]).toEqual([0.6, 0.6]);
+    expect(out[1][2]).toEqual([1, 0.5]);
   });
 });

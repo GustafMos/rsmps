@@ -142,6 +142,7 @@
 /* the "?" in the tool row: its text opens once, as a small popover */
 .rs-giz__help { display: inline-flex; }
 .rs-giz__helpbtn { font-weight: 800; min-width: 28px; }
+.rs-giz__bar .rs-btn[aria-pressed="true"] { background: var(--accent); color: #fff; }
 .rs-giz__pop { position: fixed; z-index: 60; height: auto; max-width: min(300px, calc(100vw - 16px)); padding: var(--s-2) var(--s-3); white-space: normal; line-height: 1.4; cursor: pointer; }
 .rs-giz__note { padding: 0 var(--s-2); color: var(--text-dim); font-size: var(--fs-xs); }
 @media (pointer: coarse) {

@@ -214,6 +214,43 @@ export function evalMesh(mesh: Mesh, smooth: boolean, u: number, v: number): Pt 
   return [0, 1].map((k) => cr(rowAt(r0 - 1, k as 0 | 1), rowAt(r0, k as 0 | 1), rowAt(r0 + 1, k as 0 | 1), rowAt(r0 + 2, k as 0 | 1), ty)) as Pt;
 }
 
+/** Smallest cell area (in picture-fraction squared) that still counts as a real cell. */
+const CELL_EPS = 1e-7;
+
+/**
+ * True when any grid cell (four neighbouring control points) is dented, crossed, flipped the wrong way round or flat: the picture then
+ * folds over itself. A regular mesh never folds.
+ */
+export function meshFolds(mesh: Mesh): boolean {
+  for (let r = 0; r + 1 < mesh.length; r++) {
+    for (let c = 0; c + 1 < mesh[r].length; c++) {
+      const q = [mesh[r][c], mesh[r][c + 1], mesh[r + 1][c + 1], mesh[r + 1][c]];
+      if (!isConvexQuad(q) || quadWinding(q) !== 1) return true;
+      let a = 0;
+      for (let i = 0; i < 4; i++) a += q[i][0] * q[(i + 1) % 4][1] - q[(i + 1) % 4][0] * q[i][1];
+      if (Math.abs(a) / 2 < CELL_EPS) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * The mesh to use for an edit: `current + t * (wanted - current)` with the largest t in 0..1 that does not fold. When `current` is
+ * already folded (an old project) the edit is not limited, so a fold can always be dragged out of.
+ */
+export function limitMove(current: Mesh, wanted: Mesh): Mesh {
+  if (meshFolds(current) || !meshFolds(wanted)) return wanted;
+  const at = (t: number): Mesh => current.map((row, r) => row.map((p, c) => [p[0] + t * (wanted[r][c][0] - p[0]), p[1] + t * (wanted[r][c][1] - p[1])] as Pt));
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 12; i++) {
+    const mid = (lo + hi) / 2;
+    if (meshFolds(at(mid))) hi = mid;
+    else lo = mid;
+  }
+  return at(lo);
+}
+
 /** The same surface on a new grid of control points: the new points sit on the old surface, so the shape is kept. */
 export function resampleMesh(mesh: Mesh | null, cols: number, rows: number): Mesh {
   if (!mesh || mesh.length < 2 || mesh[0].length < 2) return regularMesh(cols, rows);
