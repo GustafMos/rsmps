@@ -4,6 +4,10 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+## [0.90.0-beta.37] - 2026-12-16
+
+Faster playback: Firefox no longer stuck near 10 fps, Scope Waterfall at full speed.
+
 ### Fixed
 - Scope Waterfall and other setups where a video's Sound drives a picture played far too slowly. A Sound wire made the video decode a whole picture every time the picture node was drawn; with Infinite Zoom's "frames older per level" that was 17 video pictures per frame. A Sound wire no longer draws the source's picture.
 - While playing, effects that look back in time (Infinite Zoom with older levels, Echo, Frame Blend, Motion Smear and others) reuse the pictures that were really drawn instead of drawing each earlier frame again. Frames that playback skipped no longer make it slower still. Paused pictures and exports are exact, as before.
