@@ -91,7 +91,8 @@ export function dotOf(s: WallScreen, st: ScreenState | undefined, mode: WallMode
 export const DOT_TEXT: Record<DotState, string> = { connecting: 'Connecting', code: 'Showing its code', picture: 'Showing the picture', lost: 'Not connected', camera: 'Taking the photo' };
 
 /** The line on the node face. */
-export function liveSummary(list: readonly WallScreen[], states: ReadonlyMap<string, ScreenState>, mode: WallMode, room: { made: boolean; norelay?: boolean; ended?: boolean; offline?: boolean }): string {
+export function liveSummary(list: readonly WallScreen[], states: ReadonlyMap<string, ScreenState>, mode: WallMode, room: { made: boolean; norelay?: boolean; ended?: boolean; offline?: boolean; failed?: boolean }): string {
+  if (!room.made && room.failed) return 'Could not make the room: select this node';
   if (!room.made) return room.norelay ? 'Needs your relay: one-time setup in the inspector' : 'making the room…';
   if (room.ended) return 'room ended: make a new one';
   if (room.offline) return 'reconnecting…';

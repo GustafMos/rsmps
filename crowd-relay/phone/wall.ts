@@ -227,6 +227,9 @@ function boot() {
   }
   lastSize = `${size().w}x${size().h}`;
   render();
+  // a reload of this page in this tab goes on by itself (the person already agreed); full screen and keeping awake need a tap again
+  let again = false;
+  try { again = sessionStorage.getItem(STARTED_KEY) === '1'; } catch { /* ignore */ }
   void (async () => {
     try {
       const r = await fetch(iceUrl(loc.relay, loc.room));
@@ -234,5 +237,6 @@ function boot() {
     } catch { /* keep the fallback */ }
   })();
   connect();
+  if (again) dispatch({ type: 'tap' });
 }
 boot();

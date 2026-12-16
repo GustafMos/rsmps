@@ -7,6 +7,8 @@ import {
   DEFAULT_ASPECT, MAX_WALL_SCREENS, codeRectOnScreen, codeQuadFromQuad, cssMatrix3d, photoToGrey, readScreens, reshapeScreen, screenAt, screensFromPhoto, screenMatrix, solveWall, wallGuideLines, withQuad,
   type Pt, type Quad, type ShownScreen, type WallScreen,
 } from './wall-layout';
+import { WALL_DATA, WALL_GRID } from '../../../crowd-relay/shared/wall';
+import { MARKER_CELLS, MARKER_DATA } from './marker-code';
 import { screenCornersOnTable, tablePhoto, type TableScreen } from './wall-testutil';
 import { applyH } from './warp';
 
@@ -280,5 +282,13 @@ describe('screensFromPhoto', () => {
     const none = screensFromPhoto([], renamed);
     expect(none.found).toBe(0);
     expect(none.screens).toEqual(renamed);
+  });
+});
+
+describe('one source for the codes (shared with the wall page in crowd-relay/)', () => {
+  it('the page grid is the marker grid, and the codes are the searched ones', () => {
+    expect(WALL_GRID).toBe(MARKER_CELLS);
+    expect(WALL_DATA).toBe(MARKER_DATA);
+    expect(searchWallCodes()).toEqual([...WALL_CODES]);
   });
 });

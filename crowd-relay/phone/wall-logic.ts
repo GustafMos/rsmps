@@ -128,13 +128,12 @@ export function reduceWall(s: WallState, ev: WallEvent): { state: WallState; fx:
           if (!v) return { state: s, fx: none };
           const code = v.code !== undefined ? v.code : s.code;
           const next: WallState = { ...s, what: v.what, code: code % WALL_COUNT, n: v.n ?? s.n };
-          if (v.what === 'code') next.moved = false;
           return { state: next, fx: none };
         }
         case 'place': {
           const v = checkPlace(m);
           if (!v) return { state: s, fx: none };
-          return { state: { ...s, place: v, moved: false }, fx: none };
+          return { state: { ...s, place: v, moved: v.m ? false : s.moved }, fx: none }; // only a real place ends "Moved?"
         }
         case 'camera':
           if (typeof m.on !== 'boolean') return { state: s, fx: none };

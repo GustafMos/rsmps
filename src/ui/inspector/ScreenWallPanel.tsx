@@ -78,10 +78,11 @@ export function WallChip({ node }: { node: NodeInstance }) {
   const relay = String(params.relay ?? '');
   const v = useWallRoom(room);
   const mode = useWallMode(node.id);
+  const failed = !!useWallError(node.id);
   const hint = useSyncExternalStore((fn) => io.crowd.subscribe(fn), () => io.crowd.hint(relay));
   const states = new Map<string, ScreenState>();
   for (const sc of v?.screens ?? []) states.set(sc.client, { here: true, rtc: sc.rtc, camera: sc.camera });
-  const text = liveSummary(readScreens(params.screens), states, mode, { made: !!v, norelay: hint === 'setup', ended: v?.link === 'ended', offline: v?.link === 'offline' || v?.link === 'connecting' });
+  const text = liveSummary(readScreens(params.screens), states, mode, { made: !!v, failed, norelay: hint === 'setup', ended: v?.link === 'ended', offline: v?.link === 'offline' || v?.link === 'connecting' });
   const tone = v?.link === 'ended' ? ' is-bad' : [...states.values()].some((x) => x.rtc) ? ' is-ok' : '';
   return (
     <div className={`rs-phonechip${tone}`} title={text} role="status">
@@ -333,7 +334,7 @@ export function ScreenWallPanel({ node }: { node: NodeInstance }) {
                 <button className="rs-btn rs-btn--ghost rs-wall__btn" aria-label={`Remove ${s.name}`} title="Remove this screen" onClick={() => remove(i)}><Icon name="trash" size={14} /></button>
               </div>
               <p className="rs-insp__hint rs-wall__state">{DOT_TEXT[dot]}{here ? ` · ${s.w} × ${s.h}` : ''}</p>
-              {s.found === false && <p className="rs-insp__hint">Not in the last photo. Take the photo again with its code showing.</p>}
+              {s.found === false && <p className="rs-insp__hint">{here ? 'No place yet: take the photo with its code showing.' : 'Not in the last photo. Take the photo again with its code showing.'}</p>}
               <div className="rs-wall__line">
                 <input
                   className="rs-text rs-wall__rename"

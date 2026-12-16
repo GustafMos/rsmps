@@ -125,9 +125,9 @@ export function installWallRooms(app: Pick<AppCtx, 'ed' | 'io'>): () => void {
   };
   const closeRoom = (room: string) => {
     unhook(room);
-    io.wall.close(room);
-    owned.delete(room);
+    owned.delete(room); // before closing: closing tells the service's listeners, which call sync again
     since.delete(room);
+    io.wall.close(room);
     for (const k of [...tried]) if (k.endsWith(`|${room}`)) tried.delete(k);
   };
 
@@ -202,7 +202,17 @@ export function installWallRooms(app: Pick<AppCtx, 'ed' | 'io'>): () => void {
     }
   };
 
+  let syncing = false;
   const sync = () => {
+    if (syncing) return; // the service tells us about its own changes while we are changing it
+    syncing = true;
+    try {
+      syncOnce();
+    } finally {
+      syncing = false;
+    }
+  };
+  const syncOnce = () => {
     if (ed.state.activeProject !== project) {
       project = ed.state.activeProject;
       epoch++;
