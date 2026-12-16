@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { WallScreen } from '../engine/lib/wall-layout';
 import { WALL_COUNT } from '../engine/lib/wall-code';
-import { DOT_TEXT, applyJoin, bitrateFor, dotOf, liveSummary, lowestFreeCode, notInPhoto, placeFor, showFor, throttleWait, type ScreenState } from './wall-compose';
+import { matrixCss } from '../../crowd-relay/shared/wall';
+import { DOT_TEXT, addWiredScreen, applyJoin, applySize, wiredView, bitrateFor, dotOf, liveSummary, lowestFreeCode, notInPhoto, placeFor, showFor, throttleWait, type ScreenState } from './wall-compose';
 
 const scr = (id: string, code: number, extra: Partial<WallScreen> = {}): WallScreen => ({ id, name: id, code, quad: [[0, 0], [0.5, 0], [0.5, 1], [0, 1]], w: 400, h: 800, on: true, ...extra });
 const C = (n: number) => n.toString(16).padStart(16, '0');
@@ -113,5 +114,48 @@ describe('status and words', () => {
     expect(throttleWait(1000, 1030)).toBe(70);
     expect(throttleWait(1000, 1100)).toBe(0);
     expect(throttleWait(0, 5000)).toBe(0);
+  });
+});
+
+describe('wired displays', () => {
+  const wired = (id: string, extra: Partial<WallScreen> = {}) => scr(id, 0, { wired: true, w: 1280, h: 720, ...extra });
+  it('addWiredScreen names Display 2, 3 ..., takes the next free code, a monitor shape, no place', () => {
+    const one = addWiredScreen([]);
+    expect(one[0]).toMatchObject({ name: 'Display 2', code: 0, w: 1280, h: 720, wired: true, found: false, on: true });
+    const two = addWiredScreen([...one, scr('s9', 1)]);
+    expect(two[2]).toMatchObject({ name: 'Display 3', code: 2, wired: true });
+    expect(new Set(two.map((x) => x.id)).size).toBe(3);
+    const full = Array.from({ length: WALL_COUNT }, (_, i) => scr(`q${i}`, i));
+    expect(addWiredScreen(full)).toHaveLength(WALL_COUNT);
+  });
+  it('shows the code until the screen has a place, then the picture with the same matrix a phone gets', () => {
+    const mode = 'picture' as const;
+    const size = { w: 1280, h: 720 };
+    const lost = wiredView([wired('a', { found: false })], 'a', 16 / 9, 1920, 1080, mode, size)!;
+    expect(lost).toMatchObject({ what: 'code', code: 0, n: 1, pic: null });
+    const list = [wired('a')];
+    const v = wiredView(list, 'a', 16 / 9, 1920, 1080, mode, size)!;
+    const p = placeFor(list[0], 16 / 9, 1920, 1080);
+    expect(v.what).toBe('picture');
+    expect(v.pic).toEqual({ width: '1920px', height: '1080px', transform: matrixCss(p.m!) });
+    // the code asked for again (Show codes), a switched-off screen, a window that was resized, an unknown id
+    expect(wiredView(list, 'a', 16 / 9, 1920, 1080, 'codes', size)!.what).toBe('code');
+    expect(wiredView([wired('a', { on: false })], 'a', 16 / 9, 1920, 1080, mode, size)!.what).toBe('blank');
+    expect(wiredView(list, 'a', 16 / 9, 1920, 1080, mode, { w: 1000, h: 700 })!.what).toBe('code');
+    expect(wiredView(list, 'zz', 16 / 9, 1920, 1080, mode, size)).toBeNull();
+  });
+  it('a window reports its size: a change makes the place unknown, the same size changes nothing', () => {
+    const list = [wired('a')];
+    expect(applySize(list, 'a', 1280, 720)).toBeNull();
+    expect(applySize(list, 'zz', 100, 100)).toBeNull();
+    expect(applySize(list, 'a', 0, 5)).toBeNull();
+    expect(applySize(list, 'a', 1920, 1080)![0]).toMatchObject({ w: 1920, h: 1080, found: false });
+  });
+  it('the node line counts wired screens and needs no relay when all are wired', () => {
+    const l = [wired('a', { found: false }), wired('b', { found: false, code: 1 })];
+    const none = { made: false, norelay: true };
+    expect(liveSummary(l, new Map(), 'picture', none)).toBe('2 screens · 2 wired · take a photo of them');
+    expect(liveSummary([...l, scr('p', 2)], new Map(), 'picture', none)).toBe('Needs your relay: one-time setup in the inspector');
+    expect(liveSummary([wired('a'), l[1]], new Map([['a', st()]]), 'picture', { made: false })).toBe('2 screens · 2 wired · 1 showing the picture');
   });
 });

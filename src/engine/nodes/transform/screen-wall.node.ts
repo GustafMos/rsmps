@@ -14,7 +14,8 @@ export const wallSummary = (p: Record<string, unknown>): string => {
   const list = readScreens(p.screens);
   if (!list.length) return 'No screens yet: drop a photo of the screens';
   const lost = list.filter((s) => s.found === false).length;
-  const n = `${list.length} screen${list.length === 1 ? '' : 's'}`;
+  const wired = list.filter((s) => s.wired).length;
+  const n = `${list.length} screen${list.length === 1 ? '' : 's'}${wired ? ` · ${wired} wired` : ''}`;
   return lost ? `${n} · ${lost} not found in the photo` : n;
 };
 
@@ -44,7 +45,7 @@ export default defineNode({
     does: 'Lays one picture across many separate screens. Every screen shows a square code; you take one photo of all of them and the node learns where each one is.',
     steps: [
       'Wire the picture you want on the wall into Image. It shows every screen\'s outline and number once they are placed.',
-      'Open the page on each phone or screen so it shows its code (use Show a code here to try it on a second window).',
+      'Scan the QR code on each phone, or press Add a wired display for a monitor plugged into this computer (no internet needed). Each screen shows its code.',
       'Take one photo of all the screens, or drop a photo into the node panel. The screens appear on the picture.',
       'Moved a phone? Take the photo again. To tidy one by hand, drag its corners on the picture.',
     ],
