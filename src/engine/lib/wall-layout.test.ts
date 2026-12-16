@@ -4,7 +4,7 @@ import { detectMarkers } from './marker-detect';
 import { orbitPose } from './marker-testutil';
 import { WALL_CODES, WALL_COUNT, matchWallCode, searchWallCodes, wallCodeBitmap, wallMatch, WALL_MIN_DISTANCE } from './wall-code';
 import {
-  DEFAULT_ASPECT, MAX_WALL_SCREENS, codeRectOnScreen, codeQuadFromQuad, cssMatrix3d, photoToGrey, readScreens, reshapeScreen, screenAt, screensFromPhoto, screenMatrix, solveWall, wallGuideLines, withQuad,
+  DEFAULT_ASPECT, MAX_WALL_SCREENS, addBlankScreen, moveScreen, placeByHand, screenTurn, sizeScreen, snapTurn, turnScreen, codeRectOnScreen, codeQuadFromQuad, cssMatrix3d, photoToGrey, readScreens, reshapeScreen, screenAt, screensFromPhoto, screenMatrix, solveWall, wallGuideLines, withQuad,
   type Pt, type Quad, type ShownScreen, type WallScreen,
 } from './wall-layout';
 import { WALL_DATA, WALL_GRID } from '../../../crowd-relay/shared/wall';
@@ -282,6 +282,114 @@ describe('screensFromPhoto', () => {
     const none = screensFromPhoto([], renamed);
     expect(none.found).toBe(0);
     expect(none.screens).toEqual(renamed);
+  });
+});
+
+describe('placing a screen by hand', () => {
+  const A = 16 / 9;
+  const lost = (id: string, code: number, w = 390, h = 844): WallScreen => ({ id, name: id, code, quad: [[0, 0], [1, 0], [1, 1], [0, 1]], w, h, on: true, found: false });
+  const metric = (q: Quad): Pt[] => q.map((p) => [p[0] * A, p[1]] as Pt);
+  const edge = (a: Pt, b: Pt) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+
+  it('puts a screen at the wall centre, its real shape, unturned, a quarter of the wall wide when nothing else has a place', () => {
+    const out = placeByHand([lost('a', 0, 844, 390)], 'a', A);
+    const s = out[0];
+    expect(s.found).toBeUndefined();
+    expect(s.placed).toBe('hand');
+    const m = metric(s.quad);
+    expect(edge(m[0], m[1]) / edge(m[0], m[3])).toBeCloseTo(844 / 390, 6);
+    expect(edge(m[0], m[1])).toBeCloseTo(0.25 * A, 6);
+    expect(screenTurn(s, A)).toBeCloseTo(0, 9);
+    const cx = s.quad.reduce((a, p) => a + p[0], 0) / 4, cy = s.quad.reduce((a, p) => a + p[1], 0) / 4;
+    expect(cx).toBeCloseTo(0.5, 9);
+    expect(cy).toBeCloseTo(0.5, 9);
+    // the code square follows
+    expect(s.codeQuad).toBeDefined();
+  });
+  it('is never bigger than the wall (a tall phone on a wide wall)', () => {
+    const s = placeByHand([lost('a', 0)], 'a', A)[0];
+    const ys = s.quad.map((p) => p[1]);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeLessThanOrEqual(0.9 + 1e-9);
+  });
+  it('is sized by the median units per pixel of the screens that have a place', () => {
+    const base = placeByHand([lost('a', 0)], 'a', A);
+    const small = sizeScreen(base[0], 0.5, A); // half the scale of a
+    const big = sizeScreen(base[0], 0.25, A); // quarter
+    const list = [lost('x', 1), { ...small, id: 'b' }, { ...big, id: 'c' }, { ...base[0], id: 'd' }];
+    const out = placeByHand(list, 'x', A);
+    const k = (s: WallScreen) => edge(metric(s.quad)[0], metric(s.quad)[1]) / s.w;
+    expect(k(out[0])).toBeCloseTo(k(small), 6); // median of 0.25, 0.5, 1 times
+    // a screen without a place does not count
+    const only = placeByHand([lost('x', 1), lost('y', 2)], 'x', A);
+    expect(edge(metric(only[0].quad)[0], metric(only[0].quad)[1])).toBeCloseTo(0.25 * A * (only[0].w > 0 ? Math.min(1, (0.9 * 390) / (0.25 * 844 * A)) : 1), 6);
+  });
+  it('an unknown id changes nothing', () => {
+    const l = [lost('a', 0)];
+    expect(placeByHand(l, 'zz', A)).toEqual(l);
+  });
+  it('moves, turns and sizes without bending the screen', () => {
+    const s0 = placeByHand([lost('a', 0)], 'a', A)[0];
+    const shape = (s: WallScreen) => { const m = metric(s.quad); return [edge(m[0], m[1]) / edge(m[0], m[3]), edge(m[0], m[2])]; };
+    const moved = moveScreen(s0, 0.1, -0.05);
+    expect(moved.quad[0][0]).toBeCloseTo(s0.quad[0][0] + 0.1, 9);
+    expect(shape(moved)[0]).toBeCloseTo(shape(s0)[0], 9);
+    const turned = turnScreen(s0, Math.PI / 6, A);
+    expect(screenTurn(turned, A)).toBeCloseTo(Math.PI / 6, 9);
+    expect(shape(turned)[0]).toBeCloseTo(shape(s0)[0], 9);
+    expect(shape(turned)[1]).toBeCloseTo(shape(s0)[1], 9);
+    const c = (s: WallScreen) => [s.quad.reduce((a, p) => a + p[0], 0) / 4, s.quad.reduce((a, p) => a + p[1], 0) / 4];
+    expect(c(turned)[0]).toBeCloseTo(c(s0)[0], 9);
+    expect(c(turned)[1]).toBeCloseTo(c(s0)[1], 9);
+    const grown = sizeScreen(s0, 2, A);
+    expect(shape(grown)[1]).toBeCloseTo(shape(s0)[1] * 2, 9);
+    expect(shape(grown)[0]).toBeCloseTo(shape(s0)[0], 9);
+    expect(c(grown)[0]).toBeCloseTo(c(s0)[0], 9);
+    // four quarter turns come back
+    let t = s0;
+    for (let i = 0; i < 4; i++) t = turnScreen(t, Math.PI / 2, A);
+    t.quad.forEach((p, i) => { expect(p[0]).toBeCloseTo(s0.quad[i][0], 9); expect(p[1]).toBeCloseTo(s0.quad[i][1], 9); });
+  });
+  it('snapTurn snaps to quarter turns within 4 degrees only', () => {
+    const d = (x: number) => (x * Math.PI) / 180;
+    expect(snapTurn(d(3))).toBe(0);
+    expect(snapTurn(d(-3.9))).toBe(0);
+    expect(snapTurn(d(87))).toBeCloseTo(Math.PI / 2, 12);
+    expect(snapTurn(d(184))).toBeCloseTo(Math.PI, 12);
+    expect(snapTurn(d(5))).toBeCloseTo(d(5), 12);
+    expect(snapTurn(d(-92))).toBeCloseTo(-Math.PI / 2, 12);
+  });
+  it('addBlankScreen adds Screen N, a phone, the next free code, placed by hand', () => {
+    const l = addBlankScreen([lost('a', 0), lost('s2', 2)], A);
+    expect(l).toHaveLength(3);
+    expect(l[2]).toMatchObject({ name: 'Screen 3', code: 1, w: 390, h: 844, placed: 'hand', on: true });
+    expect(l[2].found).toBeUndefined();
+    expect(l[2].id).not.toBe('a');
+    const full = Array.from({ length: MAX_WALL_SCREENS }, (_, i) => lost(`q${i}`, i));
+    expect(addBlankScreen(full, A)).toHaveLength(MAX_WALL_SCREENS);
+  });
+  it('is written and read by readScreens (placed and wired), junk dropped', () => {
+    const r = readScreens([{ id: 'a', name: 'A', code: 1, quad: [[0, 0], [1, 0], [1, 1], [0, 1]], w: 100, h: 200, on: true, placed: 'hand', wired: true }, { id: 'b', placed: 'x', wired: 'yes' }]);
+    expect(r[0]).toMatchObject({ placed: 'hand', wired: true });
+    expect(r[1].placed).toBeUndefined();
+    expect(r[1].wired).toBeUndefined();
+  });
+  it('a new photo keeps a hand-placed screen it does not find, and replaces it (dropping placed) when it finds it', () => {
+    const pose = orbitPose(6.5, 0, 90);
+    const { grey } = tablePhoto(SCREENS, pose, W, H, FOV);
+    const dets = detectMarkers(grey, W, H, { match: wallMatch, allowMirror: false }).map((d) => ({ code: d.id, corners: d.corners }));
+    const first = screensFromPhoto(dets, []);
+    const extra = placeByHand([...first.screens, lost('hand1', 10)], 'hand1', first.aspect);
+    const kept = screensFromPhoto(dets, extra);
+    const h1 = kept.screens.find((s) => s.id === 'hand1')!;
+    expect(h1.placed).toBe('hand');
+    expect(h1.found).toBeUndefined();
+    expect(h1.quad).toEqual(extra.find((s) => s.id === 'hand1')!.quad);
+    // the same screen seen in the photo: the photo's place wins
+    const withCode = extra.map((s) => (s.id === first.screens[0].id ? { ...s, placed: 'hand' as const, quad: [[0.1, 0.1], [0.2, 0.1], [0.2, 0.3], [0.1, 0.3]] as Quad } : s));
+    const replaced = screensFromPhoto(dets, withCode);
+    const r0 = replaced.screens.find((s) => s.id === first.screens[0].id)!;
+    expect(r0.placed).toBeUndefined();
+    expect(r0.quad[0][0]).not.toBeCloseTo(0.1, 2);
   });
 });
 

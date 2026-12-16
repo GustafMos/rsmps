@@ -57,6 +57,9 @@ export function setWallNote(nodeId: string, note: { ok: boolean; text: string } 
   else notes.delete(nodeId);
   emit();
 }
+/** The screen (client id) that took the last photo of a node: it is not in the photo, so it is listed as "Took the photo" until it is placed. */
+const shotBy = new Map<string, string>();
+export const useWallPhotoBy = (nodeId: string): string => useSyncExternalStore(subscribe, () => shotBy.get(nodeId) ?? '');
 /** Why the room could not be made (plain words), or ''. */
 export const useWallError = (nodeId: string): string => useSyncExternalStore(subscribe, () => errors.get(nodeId) ?? '');
 
@@ -149,6 +152,10 @@ export function installWallRooms(app: Pick<AppCtx, 'ed' | 'io'>): () => void {
     const offPhoto = io.wall.onPhoto(room, (photo) => {
       const node = wallNodes(ed.state.graph.nodes).find((n) => n.params.session === room);
       if (!node) return;
+      if (photo.client) {
+        shotBy.set(node.id, photo.client);
+        emit();
+      }
       void applyWallPhoto(app, node.id, new Blob([photo.bytes as BlobPart], { type: photo.kind === 'png' ? 'image/png' : 'image/jpeg' })).then((res) => setWallNote(node.id, res));
     });
     hooks.set(room, () => {

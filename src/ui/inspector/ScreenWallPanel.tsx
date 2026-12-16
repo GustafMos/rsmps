@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type DragEvent } from 'react';
 import { MARKER_CELLS } from '../../engine/lib/marker-code';
 import { WALL_COUNT, wallCellWhite } from '../../engine/lib/wall-code';
-import { SHAPES, codeRectOnScreen, readAspect, readScreens, reshapeScreen, shapeOf, type WallScreen } from '../../engine/lib/wall-layout';
+import { SHAPES, codeRectOnScreen, readAspect, readScreens, reshapeScreen, shapeOf, addBlankScreen, placeByHand, type WallScreen } from '../../engine/lib/wall-layout';
 import type { NodeInstance } from '../../engine/types';
 import { Icon } from '../components/Icon';
 import { NumberField } from '../components/NumberField';
@@ -12,7 +12,7 @@ import { selectWallScreen, useWallScreen } from './wallSelect';
 import { qrMatrix } from '../../io/qr';
 import { DOT_TEXT, WALL_RELAY_OLD, dotOf, liveSummary, notInPhoto, type ScreenState } from '../../io/wall-compose';
 import type { WallRoomView } from '../../io/wall';
-import { applyWallPhoto, makeWallRoom, setWallMode, setWallNote, useWallError, useWallMode, useWallNote } from '../store/wallRooms';
+import { applyWallPhoto, makeWallRoom, setWallMode, setWallNote, useWallError, useWallMode, useWallNote, useWallPhotoBy } from '../store/wallRooms';
 import { DEPLOY_URL } from './CrowdPanel';
 import './screen-wall-panel.css';
 
@@ -167,6 +167,8 @@ export function ScreenWallPanel({ node }: { node: NodeInstance }) {
   const note = useWallNote(node.id);
   const error = useWallError(node.id);
   const mode = useWallMode(node.id);
+  const shotBy = useWallPhotoBy(node.id);
+  const [placedNow, setPlacedNow] = useState('');
   const hint = useSyncExternalStore(
     (fn) => io.crowd.subscribe(fn),
     () => io.crowd.hint(relay),
@@ -227,7 +229,26 @@ export function ScreenWallPanel({ node }: { node: NodeInstance }) {
     write(list.filter((_, k) => k !== i));
     if (list[i].id === sel) selectWallScreen(node.id, '');
   };
-  const removeGone = () => write(list.filter((s) => states.get(s.id)?.here));
+  /** Give a screen a place on the wall picture by hand: it shows the picture at once and is selected, so its handles are on the picture. */
+  const placeHand = (id: string) => {
+    write(placeByHand(list, id, aspect));
+    selectWallScreen(node.id, id);
+    setWallMode(node.id, 'picture');
+    setPlacedNow(id);
+    // on a phone the picture is above or below the panel: bring it into view
+    requestAnimationFrame(() => document.querySelector('.rs-viewer')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+  };
+  const addByHand = () => {
+    const next = addBlankScreen(list, aspect);
+    if (next.length === list.length) return;
+    write(next);
+    const id = next[next.length - 1].id;
+    selectWallScreen(node.id, id);
+    setWallMode(node.id, 'picture');
+    setPlacedNow(id);
+  };
+  const keep = (s: WallScreen) => !!states.get(s.id)?.here || s.wired === true || s.placed === 'hand';
+  const removeGone = () => write(list.filter(keep));
   const [custom, setCustom] = useState<Set<string>>(new Set());
   const nextCode = () => Math.max(0, ...list.map((s) => s.code)) + (list.length ? 1 : 0);
 
@@ -249,7 +270,7 @@ export function ScreenWallPanel({ node }: { node: NodeInstance }) {
     }).catch(() => undefined);
   };
   const tooOld = error === WALL_RELAY_OLD;
-  const gone = list.filter((s) => !states.get(s.id)?.here).length;
+  const gone = list.filter((s) => !(!!states.get(s.id)?.here || s.wired === true || s.placed === 'hand')).length;
   const notes = notInPhoto(list);
 
   return (
@@ -334,7 +355,13 @@ export function ScreenWallPanel({ node }: { node: NodeInstance }) {
                 <button className="rs-btn rs-btn--ghost rs-wall__btn" aria-label={`Remove ${s.name}`} title="Remove this screen" onClick={() => remove(i)}><Icon name="trash" size={14} /></button>
               </div>
               <p className="rs-insp__hint rs-wall__state">{DOT_TEXT[dot]}{here ? ` · ${s.w} × ${s.h}` : ''}</p>
-              {s.found === false && <p className="rs-insp__hint">{here ? 'No place yet: take the photo with its code showing.' : 'Not in the last photo. Take the photo again with its code showing.'}</p>}
+              {s.found === false && (
+                <>
+                  <p className="rs-insp__hint" data-wall-unplaced>{s.id === shotBy ? 'Took the photo. It is not in the photo, so place it by hand.' : 'Not in the photo'}{s.id !== shotBy && here ? '. Take the photo again with its code showing, or place it by hand.' : ''}</p>
+                  <button className="rs-btn rs-wall__big" data-wall-place={s.id} onClick={() => placeHand(s.id)}>Place by hand</button>
+                </>
+              )}
+              {s.found !== false && s.placed === 'hand' && <p className="rs-insp__hint" data-wall-hand>{s.id === shotBy ? 'Took the photo. Placed by hand' : 'Placed by hand'}{placedNow === s.id ? '. Drag it on the picture to line it up with the real screen. Drag the round handle to turn it.' : ''}</p>}
               <div className="rs-wall__line">
                 <input
                   className="rs-text rs-wall__rename"
@@ -360,6 +387,7 @@ export function ScreenWallPanel({ node }: { node: NodeInstance }) {
           );
         })}
       </ol>
+      <button className="rs-btn rs-wall__big" data-wall-add-hand title="Adds a screen to the list and puts it on the picture. It has no device yet: use it for a screen that cannot show a code." onClick={addByHand}>Add a screen by hand</button>
       {room && gone > 0 && gone < list.length + 1 && <button className="rs-btn rs-wall__big" data-wall-remove-gone onClick={removeGone}>Remove screens that are not connected ({gone})</button>}
       <button className="rs-btn rs-wall__big" data-wall-show-code onClick={() => setShowCode(nextCode() % WALL_COUNT)} title="Opens a full-window code. Open it in a second browser window or on a spare monitor to try the wall without phones.">Show a code here</button>
       {showCode !== null && <ShowCode start={showCode} onClose={() => setShowCode(null)} />}

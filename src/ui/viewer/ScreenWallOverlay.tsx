@@ -1,29 +1,38 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
-import { readScreens, screenAt, withQuad, type Quad, type WallScreen } from '../../engine/lib/wall-layout';
+import { moveScreen, readAspect, readScreens, screenAt, screenTurn, sizeScreen, snapTurn, turnScreen, withQuad, type Quad, type WallScreen } from '../../engine/lib/wall-layout';
+import { wallPictureSize } from '../../engine/lib/wall-picture';
 import type { Pt } from '../../engine/lib/warp';
-import { selectWallScreen, useWallScreen } from '../inspector/wallSelect';
+import { selectWallScreen, setWallFreeCorners, useWallFreeCorners, useWallScreen } from '../inspector/wallSelect';
 import { trackPointer } from '../lib/drag';
 import { useApp, useEd } from '../store/context';
-import { roundPt, toFrame, TOUCH } from './warpHandles';
+import { HelpButton, InDock } from './toolDock';
+import { nudgeOf, roundPt, toFrame, TOUCH } from './warpHandles';
 
 type Rect = { l: number; t: number; w: number; h: number; bw: number; bh: number };
 
+const roundQuad = (s: WallScreen): WallScreen => withQuad(s, s.quad.map((p) => roundPt(p)) as Quad);
+const DEG = Math.PI / 180;
+
 /**
- * The screens of a Screen Wall on the picture, for tidying by hand: tap a screen to select it; its four corners show handles (drag one to
- * place that corner) and dragging inside moves the whole screen. ONE undo step per drag. The outlines and numbers themselves are drawn into
- * the picture by the node (Show Screens); with that off, thin outlines are drawn here so the screens can still be found.
+ * The screens of a Screen Wall on the picture, for tidying by hand: tap a screen to select it. A selected screen is dragged by its body
+ * (move), turned with the round handle above its top edge (snaps to quarter turns) and sized with its corner tabs (its shape is kept).
+ * "Free corners" in the tool row gives each corner back its own drag (for a screen found in a photo that is not quite right).
+ * Arrow keys nudge 1 pixel of the wall picture (Shift 10); [ and ] turn by 1 degree. ONE undo step per drag.
+ * The outlines and numbers are drawn into the picture by the node (Show Screens); with that off, thin outlines are drawn here.
  */
 export function ScreenWallOverlay({ nodeId, stage }: { nodeId: string; stage: RefObject<HTMLDivElement | null> }) {
   const { ed } = useApp();
   const params = useEd((s) => s.level.nodes.find((n) => n.id === nodeId)?.params);
   const sel = useWallScreen(nodeId);
+  const freeChoice = useWallFreeCorners(nodeId);
   const root = useRef<HTMLDivElement>(null);
   const [rect, setRect] = useState<Rect | null>(null);
   const [busy, setBusy] = useState(false);
   const list = readScreens(params?.screens);
   const guides = params?.guides !== false;
-  const live = useRef({ list, sel });
-  live.current = { list, sel };
+  const aspect = readAspect(params?.aspect);
+  const live = useRef({ list, sel, aspect, params });
+  live.current = { list, sel, aspect, params };
 
   useEffect(() => {
     let raf = 0;
@@ -39,12 +48,42 @@ export function ScreenWallOverlay({ nodeId, stage }: { nodeId: string; stage: Re
     return () => cancelAnimationFrame(raf);
   }, [stage]);
 
+  const replace = (id: string, next: (s: WallScreen) => WallScreen) => ed.setParam(nodeId, 'screens', live.current.list.map((s) => (s.id === id ? next(s) : s)));
+
+  // arrow keys nudge the selected screen 1 pixel of the wall picture (Shift 10); [ and ] turn it by 1 degree
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const { list: l, sel: id, aspect: a, params: p } = live.current;
+      const s = l.find((x) => x.id === id && x.on && x.found !== false);
+      if (!s) return;
+      const pic = wallPictureSize(a, Number(p?.quality));
+      const by = nudgeOf(e.key, e.shiftKey, pic.width, pic.height);
+      const turn = e.key === '[' ? -DEG : e.key === ']' ? DEG : 0;
+      if (!by && !turn) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      ed.beginHold();
+      replace(s.id, (x) => roundQuad(by ? moveScreen(x, by[0], by[1]) : turnScreen(x, turn, a)));
+      ed.endHold();
+    };
+    window.addEventListener('keydown', key, true);
+    return () => window.removeEventListener('keydown', key, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nodeId]);
+
   if (!rect) return <div ref={root} className="rs-giz" />;
 
   const sp = (p: Pt) => ({ x: rect.l + p[0] * rect.w, y: rect.t + p[1] * rect.h });
   const poly = (pts: readonly Pt[]) => `${pts.map((c, i) => `${i ? 'L' : 'M'}${sp(c).x.toFixed(1)} ${sp(c).y.toFixed(1)}`).join('')}Z`;
-  const replace = (id: string, next: (s: WallScreen) => WallScreen) => ed.setParam(nodeId, 'screens', live.current.list.map((s) => (s.id === id ? next(s) : s)));
+  const metric = (p: Pt): Pt => [p[0] * live.current.aspect, p[1]];
 
+  const current = list.find((s) => s.id === sel && s.on && s.found !== false) ?? null;
+  const free = freeChoice ?? (current ? current.placed !== 'hand' : true);
+
+  /** Drag one corner on its own (Free corners on). */
   const startCorner = (e: ReactPointerEvent, id: string, i: number) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     e.stopPropagation();
@@ -62,6 +101,57 @@ export function ScreenWallOverlay({ nodeId, stage }: { nodeId: string; stage: Re
       const p = toFrame(ev.clientX, ev.clientY, r);
       const q = roundPt([p[0] + gap[0], p[1] + gap[1]]);
       replace(id, (s) => withQuad(s, s.quad.map((c, k) => (k === i ? q : c)) as Quad));
+    }, (_ev, cancelled) => {
+      setBusy(false);
+      ed.endHold(cancelled);
+    });
+  };
+
+  /** Drag a corner tab: the screen gets bigger or smaller about its centre and keeps its shape. */
+  const startSize = (e: ReactPointerEvent, id: string) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    e.stopPropagation();
+    e.preventDefault();
+    const r0 = stage.current?.getBoundingClientRect();
+    const base = live.current.list.find((s) => s.id === id);
+    if (!r0 || !r0.width || !base) return;
+    const a = live.current.aspect;
+    const c = metric(base.quad.reduce<Pt>((acc, p) => [acc[0] + p[0] / 4, acc[1] + p[1] / 4], [0, 0]));
+    const dist = (p: Pt) => { const m = metric(p); return Math.hypot(m[0] - c[0], m[1] - c[1]); };
+    const d0 = dist(toFrame(e.clientX, e.clientY, r0)) || 1e-6;
+    ed.beginHold();
+    setBusy(true);
+    trackPointer(e.nativeEvent, (ev) => {
+      const r = stage.current?.getBoundingClientRect();
+      if (!r || !r.width) return;
+      replace(id, () => roundQuad(sizeScreen(base, dist(toFrame(ev.clientX, ev.clientY, r)) / d0, a)));
+    }, (_ev, cancelled) => {
+      setBusy(false);
+      ed.endHold(cancelled);
+    });
+  };
+
+  /** Drag the round handle above the top edge: the screen turns about its centre; it snaps to 0 / 90 / 180 / 270 degrees within 4 degrees. */
+  const startTurn = (e: ReactPointerEvent, id: string) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    e.stopPropagation();
+    e.preventDefault();
+    const r0 = stage.current?.getBoundingClientRect();
+    const base = live.current.list.find((s) => s.id === id);
+    if (!r0 || !r0.width || !base) return;
+    const a = live.current.aspect;
+    const c = metric(base.quad.reduce<Pt>((acc, p) => [acc[0] + p[0] / 4, acc[1] + p[1] / 4], [0, 0]));
+    const angle = (p: Pt) => { const m = metric(p); return Math.atan2(m[1] - c[1], m[0] - c[0]); };
+    const a0 = angle(toFrame(e.clientX, e.clientY, r0));
+    const t0 = screenTurn(base, a);
+    ed.beginHold();
+    setBusy(true);
+    trackPointer(e.nativeEvent, (ev) => {
+      const r = stage.current?.getBoundingClientRect();
+      if (!r || !r.width) return;
+      const delta = angle(toFrame(ev.clientX, ev.clientY, r)) - a0;
+      const want = ev.altKey ? t0 + delta : snapTurn(t0 + delta);
+      replace(id, () => roundQuad(turnScreen(base, want - t0, a)));
     }, (_ev, cancelled) => {
       setBusy(false);
       ed.endHold(cancelled);
@@ -96,7 +186,7 @@ export function ScreenWallOverlay({ nodeId, stage }: { nodeId: string; stage: Re
         ed.beginHold();
         setBusy(true);
       }
-      replace(hit, () => withQuad(base, base.quad.map((c) => roundPt([c[0] + dx, c[1] + dy])) as Quad));
+      replace(hit, () => roundQuad(moveScreen(base, dx, dy)));
     }, (_ev, cancelled) => {
       if (!started) return;
       setBusy(false);
@@ -104,7 +194,20 @@ export function ScreenWallOverlay({ nodeId, stage }: { nodeId: string; stage: Re
     });
   };
 
-  const current = list.find((s) => s.id === sel && s.on && s.found !== false) ?? null;
+  // the turn handle: above the middle of the screen's top edge, pushed outwards from the centre
+  let turnAt: { x: number; y: number; ex: number; ey: number } | null = null;
+  if (current) {
+    const q = current.quad.map(sp);
+    const mx = (q[0].x + q[1].x) / 2, my = (q[0].y + q[1].y) / 2;
+    const cx = q.reduce((acc, p) => acc + p.x / 4, 0), cy = q.reduce((acc, p) => acc + p.y / 4, 0);
+    const dx = q[1].x - q[0].x, dy = q[1].y - q[0].y;
+    const len = Math.hypot(dx, dy) || 1;
+    let nx = dy / len, ny = -dx / len;
+    if (nx * (mx - cx) + ny * (my - cy) < 0) { nx = -nx; ny = -ny; }
+    turnAt = { ex: mx, ey: my, x: mx + nx * (TOUCH / 2 + 10), y: my + ny * (TOUCH / 2 + 10) };
+  }
+  const help = 'Tap a screen to select it. Drag it to move it. Drag the round handle above it to turn it (it snaps straight). Drag a square corner to make it bigger or smaller. Arrow keys nudge it by one pixel (Shift for ten); [ and ] turn it a little. Free corners lets you move each corner on its own.';
+
   return (
     <div ref={root} className={`rs-giz rs-warp rs-wall-overlay${busy ? ' is-busy' : ''}`} data-kind="screen-wall" data-busy={busy ? '1' : ''}>
       <svg className="rs-giz__svg" width={rect.bw} height={rect.bh} viewBox={`0 0 ${rect.bw} ${rect.bh}`}>
@@ -122,18 +225,50 @@ export function ScreenWallOverlay({ nodeId, stage }: { nodeId: string; stage: Re
             </g>
           );
         })}
+        {current && turnAt && (
+          <g className="rs-giz__h rs-wall__turn" data-nodrag data-wall-turn transform={`translate(${turnAt.x} ${turnAt.y})`} onPointerDown={(e) => startTurn(e, current.id)}>
+            <title>Drag to turn this screen</title>
+            <line x1={turnAt.ex - turnAt.x} y1={turnAt.ey - turnAt.y} x2={0} y2={0} className="rs-giz__line rs-giz__line--under" pointerEvents="none" />
+            <circle className="rs-giz__hit" r={TOUCH / 2} />
+            <circle className="rs-giz__knob" r={11} />
+            <path d="M-5 1.5a5 5 0 1 1 1.6 3.6M-5 -3v4.5h4.5" fill="none" stroke="#000" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" />
+          </g>
+        )}
         {current && current.quad.map((p, i) => {
           const c = sp(p);
-          return (
+          return free ? (
             <g key={i} className="rs-giz__h" data-nodrag data-warp={i} data-selected="1" transform={`translate(${c.x} ${c.y})`} onPointerDown={(e) => startCorner(e, current.id, i)}>
               <title>{`Corner ${i + 1}: drag to move`}</title>
               <circle className="rs-giz__hit" r={TOUCH / 2} />
               <circle className="rs-giz__knob" r={9} />
               <text y={4} textAnchor="middle" fontSize={11} fontWeight={700} fill="#000" pointerEvents="none">{i + 1}</text>
             </g>
+          ) : (
+            <g key={i} className="rs-giz__h rs-wall__size" data-nodrag data-wall-size={i} transform={`translate(${c.x} ${c.y})`} onPointerDown={(e) => startSize(e, current.id)}>
+              <title>Drag to make this screen bigger or smaller</title>
+              <circle className="rs-giz__hit" r={TOUCH / 2} />
+              <rect className="rs-giz__knob" x={-8} y={-8} width={16} height={16} rx={3} />
+            </g>
           );
         })}
       </svg>
+      <InDock>
+        <div className="rs-b2d__chips" data-nodrag onPointerDown={(e) => e.stopPropagation()}>
+          <div className="rs-giz__bar rs-viewer__chip" data-wall-tools>
+            <HelpButton text={help} />
+            <button
+              className="rs-btn rs-btn--ghost"
+              data-wall-free
+              aria-pressed={free}
+              disabled={!current}
+              title={free ? 'Each corner moves on its own. Press to size the whole screen with its corners instead (the shape stays true).' : 'Press to move each corner on its own (the shape may bend).'}
+              onClick={() => setWallFreeCorners(nodeId, !free)}
+            >
+              Free corners
+            </button>
+          </div>
+        </div>
+      </InDock>
     </div>
   );
 }

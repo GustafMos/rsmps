@@ -34,6 +34,10 @@ export interface WallScreen {
   on: boolean;
   /** false: the screen joined but its code was not found in the last photo (it has no place yet, and is not drawn). Default true. */
   found?: boolean;
+  /** 'hand': the place was set by hand (Place by hand), not found in a photo. A new photo keeps it unless the photo finds the screen. */
+  placed?: 'hand';
+  /** true: a display plugged into this computer (a window of the app, no relay), not a phone that joined. */
+  wired?: boolean;
 }
 
 export const MAX_WALL_SCREENS = 48;
@@ -274,7 +278,7 @@ export function readScreens(raw: unknown): WallScreen[] {
     const codeQuad = cleanQuad(o.codeQuad);
     const w = isNum(o.w) ? Math.round(clamp(o.w, 100, 8000)) : PHONE.w;
     const h = isNum(o.h) ? Math.round(clamp(o.h, 100, 8000)) : PHONE.h;
-    out.push({ id, name, code, quad, ...(codeQuad ? { codeQuad } : {}), w, h, on: o.on !== false, ...(o.found === false ? { found: false } : {}) });
+    out.push({ id, name, code, quad, ...(codeQuad ? { codeQuad } : {}), w, h, on: o.on !== false, ...(o.found === false ? { found: false } : {}), ...(o.placed === 'hand' ? { placed: 'hand' as const } : {}), ...(o.wired === true ? { wired: true } : {}) });
   }
   return out;
 }
@@ -401,7 +405,95 @@ export function screensFromPhoto(detections: readonly Detection[], existing: rea
   const place = new Map(solved.screens.map((s) => [s.id, s]));
   const screens = all.map((s) => {
     const p = place.get(s.id);
-    return p ? { ...s, quad: p.quad, codeQuad: p.codeQuad, found: undefined } : { ...s, found: false };
+    // found in the photo: the photo's place wins over a hand place; not found: a hand-placed screen keeps its place, any other has none
+    if (p) { const { placed: _hand, ...rest } = s; return { ...rest, quad: p.quad, codeQuad: p.codeQuad, found: undefined }; }
+    return s.placed === 'hand' && s.found !== false ? s : { ...s, found: false };
   }).map((s) => { const { found, ...rest } = s; return found === false ? { ...rest, found: false } : rest; }) as WallScreen[];
   return { screens, aspect: solved.aspect, found: solved.screens.length, added: added.length, missing: solved.missing, error: solved.error };
+}
+
+/* ------------------------------------------------------------------ */
+/* placing a screen by hand                                             */
+/* ------------------------------------------------------------------ */
+
+const centreOf = (q: readonly Pt[]): Pt => [q.reduce((a, p) => a + p[0], 0) / q.length, q.reduce((a, p) => a + p[1], 0) / q.length];
+
+/** Wall units (metric: x * aspect, y) per CSS pixel of a screen that has a place: the mean of its top and left edge. */
+function unitsPerPixel(s: WallScreen, aspect: number): number {
+  const m = s.quad.map((p) => toMetric(p, aspect));
+  const top = Math.hypot(m[1][0] - m[0][0], m[1][1] - m[0][1]) / s.w;
+  const left = Math.hypot(m[3][0] - m[0][0], m[3][1] - m[0][1]) / s.h;
+  return (top + left) / 2;
+}
+
+/**
+ * Screen `id` gets a place by hand: at the wall's centre, its real shape (w : h), unturned. Sized like its neighbours: the median wall
+ * units per CSS pixel of the screens that have a place; with none, a quarter of the wall's width (made smaller when that would not
+ * fit the wall's height). Marked `placed: 'hand'` and found. An unknown id gives the list back unchanged.
+ */
+export function placeByHand(list: readonly WallScreen[], id: string, aspect: number): WallScreen[] {
+  const target = list.find((s) => s.id === id);
+  if (!target) return [...list];
+  const ks = list.filter((s) => s.id !== id && s.found !== false).map((s) => unitsPerPixel(s, aspect)).filter((k) => Number.isFinite(k) && k > 0).sort((a, b) => a - b);
+  let k: number;
+  if (ks.length) k = ks.length % 2 ? ks[(ks.length - 1) / 2] : (ks[ks.length / 2 - 1] + ks[ks.length / 2]) / 2;
+  else k = (0.25 * aspect) / target.w;
+  // never bigger than the wall itself
+  k = Math.min(k, (0.9 * aspect) / target.w, 0.9 / target.h);
+  const halfW = (target.w * k) / 2, halfH = (target.h * k) / 2;
+  const cx = aspect / 2, cy = 0.5;
+  const quad = ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as Pt[]).map(([sx, sy]) => fromMetric([cx + sx * halfW, cy + sy * halfH], aspect)) as Quad;
+  return list.map((s) => {
+    if (s.id !== id) return s;
+    const { found: _f, ...rest } = withQuad(s, quad);
+    return { ...rest, placed: 'hand' as const };
+  });
+}
+
+/** The screen moved by (dx, dy) in wall space (0..1 both ways). */
+export const moveScreen = (s: WallScreen, dx: number, dy: number): WallScreen => withQuad(s, s.quad.map((p) => [p[0] + dx, p[1] + dy] as Pt) as Quad);
+
+/** The screen turned by `radians` about its centre, as a true turn on the table (the wall's shape `aspect` is accounted for, so the screen keeps its shape). */
+export function turnScreen(s: WallScreen, radians: number, aspect: number): WallScreen {
+  const m = s.quad.map((p) => toMetric(p, aspect));
+  const c = centreOf(m);
+  const cs = Math.cos(radians), sn = Math.sin(radians);
+  const quad = m.map(([x, y]) => fromMetric([c[0] + (x - c[0]) * cs - (y - c[1]) * sn, c[1] + (x - c[0]) * sn + (y - c[1]) * cs], aspect)) as Quad;
+  return withQuad(s, quad);
+}
+
+/** The screen made `factor` times as big about its centre, keeping its shape (0.05 to 20 times at most). */
+export function sizeScreen(s: WallScreen, factor: number, aspect: number): WallScreen {
+  const f = clamp(isNum(factor) ? factor : 1, 0.05, 20);
+  const m = s.quad.map((p) => toMetric(p, aspect));
+  const c = centreOf(m);
+  return withQuad(s, m.map(([x, y]) => fromMetric([c[0] + (x - c[0]) * f, c[1] + (y - c[1]) * f], aspect)) as Quad);
+}
+
+/** How far the screen is turned, in radians: the direction of its top edge on the table (0 = unturned, clockwise on screen is positive). */
+export function screenTurn(s: WallScreen, aspect: number): number {
+  const a = toMetric(s.quad[0], aspect), b = toMetric(s.quad[1], aspect);
+  return Math.atan2(b[1] - a[1], b[0] - a[0]);
+}
+
+/** A new screen entry ("Screen N", phone shape, the next free code) placed by hand. A full list is returned as it is. */
+export function addBlankScreen(list: readonly WallScreen[], aspect: number): WallScreen[] {
+  if (list.length >= MAX_WALL_SCREENS) return [...list];
+  const taken = new Set(list.map((s) => s.code));
+  let code = 0;
+  while (code < WALL_COUNT && taken.has(code)) code++;
+  if (code >= WALL_COUNT) return [...list];
+  const id = nextScreenId(list);
+  let n = list.length + 1;
+  const names = new Set(list.map((s) => s.name));
+  while (names.has(`Screen ${n}`)) n++;
+  const entry: WallScreen = { id, name: `Screen ${n}`, code, quad: [[0, 0], [1, 0], [1, 1], [0, 1]], w: PHONE.w, h: PHONE.h, on: true, found: false };
+  return placeByHand([...list, entry], id, aspect);
+}
+
+/** A turn (radians) snapped to 0 / 90 / 180 / 270 degrees when it is within `within` degrees of one (default 4); else as it is. */
+export function snapTurn(radians: number, within = 4): number {
+  const q = Math.PI / 2;
+  const near = Math.round(radians / q) * q + 0; // + 0: no negative zero
+  return Math.abs(radians - near) <= (within * Math.PI) / 180 ? near : radians;
 }
