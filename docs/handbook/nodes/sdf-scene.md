@@ -33,4 +33,4 @@ This node has no settings. Wire it up and it does its job.
 
 - [SDF Shape](sdf-shape.md)
 - [SDF Modify](sdf-modify.md)
-- [Scene Output](sdf-render.md)
+- [SDF Render](sdf-render.md)

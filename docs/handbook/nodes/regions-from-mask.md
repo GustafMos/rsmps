@@ -38,6 +38,6 @@ Turns any mask into regions: every separate white island becomes a region with a
 
 ## Connect next
 
-- [Track](track.md)
+- [Tracker](track.md)
 - [Effects On Regions](region-fx.md)
-- [Detect Blobs](detect-blobs.md)
+- [Blob Tracker](detect-blobs.md)

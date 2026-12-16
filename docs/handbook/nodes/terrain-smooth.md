@@ -1,4 +1,4 @@
-# Smooth Terrain
+# Terrain Smooth
 
 _Terrain_
 

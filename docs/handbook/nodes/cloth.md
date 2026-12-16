@@ -9,7 +9,7 @@ Drops a square sheet of cloth that falls and drapes over things: a tablecloth, a
 1. Add Cloth: a sheet falls over a ball straight away. There is nothing to wire. Press play to watch it fall.
 2. To drop it on your own things, wire their 3D Model into Drape over (a 3D Object, a 3D Character or a 3D Modeler: turn on its 3D Model output). The ball goes away and the sheet falls on what you wired.
 3. Wire any picture or video into Cloth picture to print it on the sheet. Size is the width of the sheet. Drop height is how high above the thing it starts. Fabric changes how light and floppy it is.
-4. Hold by: None lets it fall freely, Top edge or Top corners hangs it like a curtain, Four corners holds it like a tent or a hammock. Wind blows it a little. Press Put in a 3D Scene to draw it with other models. On a phone set Quality to Phone.
+4. Hold by: None lets it fall freely, Top edge or Top corners hangs it like a curtain, Four corners holds it like a tent or a hammock. Wind blows it a little. Press Put in a 3D Scene to draw it with other models. On a phone set Quality to Phone. For finer folds tick Advanced settings and set Solver to Neural: press Download once, then wait while it works the cloth out.
 
 ## Needs to be wired
 
@@ -42,6 +42,7 @@ A square sheet of cloth that falls and drapes over things: a tablecloth, a ghost
 - **Shadow strength** _(advanced)_: 0 = no shadow, 1 = fully black. Starts at 0.6. Goes from 0 to 1.
 - **Shadow softness** _(advanced)_: Sharp to very soft edge. Starts at 0.35. Goes from 0 to 1.
 - **Ground height** _(advanced)_: 0 puts the floor at the lowest point of the object (in AR: on the surface you placed it on). Positive raises it, negative lowers it. Starts at 0. Goes from -10 to 10.
+- **Solver** _(advanced)_: XPBD is the normal cloth: fast, and it moves as soon as you press play. Neural makes finer, more natural folds but is much slower: it works the cloth out first, then plays. It needs a small download (0.5 MB, once). Neural cloth can still pass through itself for now. Choices: XPBD; Neural. Starts as XPBD.
 - **Built-in camera**: Choices: Perspective; Orthographic. Starts as Perspective.
 - **Perspective**: Starts at 30 degrees. Goes from 5 to 90.
 - **Frame X**: Ignored when a Camera is wired in. Starts at 0.5 of the picture size (0 to 1). Goes from -0.5 to 1.5.

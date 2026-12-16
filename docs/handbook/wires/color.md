@@ -20,7 +20,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Color](../nodes/color.md)
 - [Combine Color](../nodes/combine-color.md)
 - [Color Keyframes](../nodes/keyframes-color.md)
-- [Mix Colors](../nodes/mix-color.md)
+- [Color Mix](../nodes/mix-color.md)
 
 ## Nodes that take color (1)
 

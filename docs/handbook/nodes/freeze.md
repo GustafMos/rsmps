@@ -29,5 +29,5 @@ Hold one moment of the footage for the whole project, like a still photo taken f
 ## Connect next
 
 - [Cache / Bake](cache.md)
-- [Frame Echo](echo.md)
+- [Echo](echo.md)
 - [Frame Array](frame-array.md)

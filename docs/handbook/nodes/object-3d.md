@@ -7,8 +7,8 @@ A lit 3D object with a transparent background. A camera only affects the objects
 ## How to use
 
 1. Pick a shape (or your own model) and set its size and turn.
-2. To see it in your room, open its Camera section and press Show in AR: it adds a World AR Camera and wires this object to it. Then press Start AR (Android Chrome) and tap the floor to place it. Another object joins with its Camera dropdown: no wire to drag.
-3. To float it on water, press Put in water in its Water section: it adds a Water Surface if you have none, and it splashes in and floats (or sinks, your choice). To cut a hole or join two objects, press Cut with another shape (adds a 3D Boolean).
+2. To make a 3D thing sit in your footage, turn on Catch shadows (it catches light and shadows) on a Plane lying on the ground and put it in the same 3D Scene: the plane stays invisible and only shows the shadows and fire light that fall on it.
+3. To see it in your room, press Show in AR in its Camera section, then Start AR (Android Chrome) and tap the floor. To float it on water, press Put in water. To cut a hole, press Cut with another shape.
 4. To put it in one scene with other models (they hide behind each other correctly), press Put in a 3D Scene. The 3D Model output carries the real shape; Edge bevel is not part of it.
 
 ## In more detail
@@ -46,6 +46,7 @@ A lit 3D object that can spin in a perfect loop: a primitive (cube, sphere, cyli
 - **Pivot X** _(advanced)_: The point the object turns and resizes around, measured from its middle (before scale). 0, 0, 0 = the middle. Changing it here moves Move X / Y / Z too, so the object stays where it is. Starts at 0. Goes from -20 to 20.
 - **Pivot Y** _(advanced)_: Up is positive. A standing object turns on its feet with the pivot at its lowest point. Starts at 0. Goes from -20 to 20.
 - **Pivot Z** _(advanced)_: Starts at 0. Goes from -20 to 20.
+- **Catch shadows**: Catch light and shadows: the object is not drawn. Instead, shadows from other objects and light from fire in the same 3D Scene fall on it, as a darker or brighter layer over your footage. Use it on a Plane laid on the ground. A switch, off to start with.
 - **Edge bevel**: 0 = perfectly sharp edges and corners. About 0.07 gives the slightly soft edge older versions had; 1 rounds the shape right off. Applies to cube, cylinder, cone, pyramid and octahedron. Starts at 0. Goes from 0 to 1.
 - **Light azimuth** _(advanced)_: Left to right. Starts at -35 degrees. Goes from -180 to 180.
 - **Light height** _(advanced)_: Starts at 40 degrees. Goes from -90 to 90.
@@ -101,6 +102,6 @@ A lit 3D object that can spin in a perfect loop: a primitive (cube, sphere, cyli
 
 These templates use it. Open one and press play.
 
+- **Explosion in your footage** (template): Drop in a clip you filmed while moving, press Track on Camera Tracker, and an explosion goes off on the floor of your shot, lighting it and throwing shadows.
 - **Donut with sprinkles** (template): A lumpy dough ring with pink icing, sprinkles on top, a plate, soft studio light and a blurred background. Change the colors and counts.
 - **Liquid in a scene** (template): Water pours onto a floor next to a ball, with a sky and a camera, all drawn together in one 3D Scene. Move the Camera to look around, or change the Liquid look and Position.
-- **Things floating in water** (template): A box of water with a cube that floats and a ball that sinks. Press play. Select the cube or the ball and open Put in liquid to change what it does.

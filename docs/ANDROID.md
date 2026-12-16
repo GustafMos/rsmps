@@ -95,7 +95,7 @@ Until this is done the app still works; it just shows a thin Chrome bar at the t
 - Does your app collect or share any of the required user data types? **No.** (Everything happens on the device; nothing is sent to us or to a third party.)
 - Is all of the user data collected by your app encrypted in transit? Not shown when nothing is collected. If it still asks: **Yes** (the app itself is only loaded over https).
 - Account creation: **No account.**
-- Optional model downloads from huggingface.co send no personal data and are triggered only by a button, so they do not count as collection.
+- Optional model downloads from huggingface.co (and raw.githubusercontent.com for the Neural cloth solver) send no personal data and are triggered only by a button, so they do not count as collection.
 
 **Store settings**
 - Category: **Art & Design**. Tags: image editor, video editor, pixel art, design tools.

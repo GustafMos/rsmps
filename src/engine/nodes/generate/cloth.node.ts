@@ -13,6 +13,7 @@ import { obstaclesOf, type Obstacles } from '../../lib/cloth/bodies';
 import { drapeColliders, drapeSettings, drapeStart, drapeWind, holdOf, SHAPES, type DrapeSpec, type DrapeStart } from '../../lib/cloth/drape';
 import type { ClothCollider, ClothFrame, ClothWind } from '../../lib/cloth/types';
 import type { ModelPart, ModelValue } from '../../types';
+import { chooseSolver, ensureWithNotes, SOLVER_GUIDE, SOLVER_KEYWORDS, SOLVER_LIVE_WARNING, SOLVER_PARAM, stepperOf, wantsNeural } from '../../lib/cloth/neural/node-solver';
 
 /**
  * Cloth: a square sheet that falls and drapes over things: a tablecloth, a ghost sheet, a curtain. It shows something as soon as it is
@@ -34,14 +35,14 @@ export default defineNode({
   category: 'generate',
   description:
     'A square sheet of cloth that falls and drapes over things: a tablecloth, a ghost sheet, a curtain. It falls over a ball the moment you add it. Wire 3D Models into Drape over to drop it on those instead.',
-  keywords: ['cloth', 'fabric', 'drape', 'tablecloth', 'sheet', 'curtain', 'ghost', 'blanket', 'towel', 'flag', 'wind', 'textile', 'hammock', 'tent', 'cover', 'cape', 'physics', 'silk', '3d'],
+  keywords: ['cloth', 'fabric', 'drape', 'tablecloth', 'sheet', 'curtain', 'ghost', 'blanket', 'towel', 'flag', 'wind', 'textile', 'hammock', 'tent', 'cover', 'cape', 'physics', 'silk', '3d', ...SOLVER_KEYWORDS],
   guide: {
     does: 'Drops a square sheet of cloth that falls and drapes over things: a tablecloth, a sheet over a ghost, a curtain from a rod. It is real cloth, so it folds and cannot go through what it lies on.',
     steps: [
       'Add Cloth: a sheet falls over a ball straight away. There is nothing to wire. Press play to watch it fall.',
       'To drop it on your own things, wire their 3D Model into Drape over (a 3D Object, a 3D Character or a 3D Modeler: turn on its 3D Model output). The ball goes away and the sheet falls on what you wired.',
       'Wire any picture or video into Cloth picture to print it on the sheet. Size is the width of the sheet. Drop height is how high above the thing it starts. Fabric changes how light and floppy it is.',
-      'Hold by: None lets it fall freely, Top edge or Top corners hangs it like a curtain, Four corners holds it like a tent or a hammock. Wind blows it a little. Press Put in a 3D Scene to draw it with other models. On a phone set Quality to Phone.',
+      'Hold by: None lets it fall freely, Top edge or Top corners hangs it like a curtain, Four corners holds it like a tent or a hammock. Wind blows it a little. Press Put in a 3D Scene to draw it with other models. On a phone set Quality to Phone. '+SOLVER_GUIDE,
     ],
     needs: [{ input: 'models', hint: 'Optional: wire the 3D Model of a 3D Object, 3D Character or 3D Modeler to drop the cloth on it. Without one the cloth falls over its own ball.' }],
     seeAlso: ['cape', 'flag', 'scene-3d', 'object-3d', 'character-3d'],
@@ -116,6 +117,7 @@ export default defineNode({
     ...LIGHT_PARAMS,
     ...LIGHT_FROM_CAMERA_PARAM,
     ...GROUND_PARAMS,
+    solver: SOLVER_PARAM,
     cameraType: {
       type: 'enum',
       default: 'perspective',
@@ -133,11 +135,11 @@ export default defineNode({
   },
   heavy: {
     best: () => ({ quality: 'high' }),
-    liveWarning: (p) => (p.quality === 'high' ? 'High quality cloth is slow to calculate and may stutter live. Pick Phone or Normal.' : null),
+    liveWarning: (p) => (wantsNeural(p.solver) ? SOLVER_LIVE_WARNING : p.quality === 'high' ? 'High quality cloth is slow to calculate and may stutter live. Pick Phone or Normal.' : null),
   },
   summary: (p, wired) => {
     const under = wired?.has('models') ? 'the wired models' : SHAPE_WORDS[p.shape] ?? 'a ball';
-    return `Cloth ${HOLD_WORDS[p.hold] ?? HOLD_WORDS.none} over ${under} · ${WIND_WORDS(p.wind)}${wired?.has('color') ? ' · your picture' : ''}`;
+    return `Cloth ${HOLD_WORDS[p.hold] ?? HOLD_WORDS.none} over ${under} · ${WIND_WORDS(p.wind)}${wired?.has('color') ? ' · your picture' : ''}${wantsNeural(p.solver) ? ' · Neural' : ''}`;
   },
   async render(ctx) {
     const p = applyCameraLight(ctx.params, ctx.in.camera);
@@ -147,7 +149,9 @@ export default defineNode({
     const wired = wires.length > 0;
     const hold = holdOf(p.hold);
     const spec: DrapeSpec = { size: p.sheetSize, hold, drop: p.drop, fabric: fabricOf(p.fabric), quality: qualityOf(p.quality), fps };
-    const settings = drapeSettings(spec);
+    const fast = drapeSettings(spec);
+    const choice = await chooseSolver(ctx, p.solver, fast, spec.quality);
+    const settings = choice.settings;
 
     // the node's own content while nothing is wired: a ball or a box standing on the ground (y = 0)
     const own: ModelPart[] = [];
@@ -171,7 +175,7 @@ export default defineNode({
     const sig = clothSignature(settings, JSON.stringify([hold, p.drop, p.wind, p.windDir, wired ? '' : p.shape]), ctx.inputSignature('models'));
     let first: DrapeStart | null = null;
     let under: Obstacles = ownBox;
-    const run = getClothRun(sig, { settings, start: () => (first ??= drapeStart(settings, spec, under)).start, warmup: 0 });
+    const run = getClothRun(sig, { settings, start: () => (first ??= drapeStart(settings, spec, under)).start, warmup: 0, ...stepperOf(choice) });
 
     // the things under the cloth in simulated frame j: this frame's come in as inputs, other frames are asked for at their own time (only when they move)
     const moves = wired && ctx.inputVaries('models');
@@ -192,7 +196,7 @@ export default defineNode({
       const f0 = run.memo.first as DrapeStart;
       return { pins: f0.pinTargets, wind: run.memo.wind as ClothWind, colliders: drapeColliders(ob.colliders, f0.ground) };
     };
-    const at = await run.ensure(frame, inputsAt);
+    const at = await ensureWithNotes(ctx, run, choice, p.solver, frame, inputsAt);
     const positions = run.positions(at);
     if (!positions) throw new Error('The cloth could not be simulated.');
 

@@ -46,6 +46,14 @@ Reveals a picture as a staircase of blocks of mixed sizes, half-dissolved into d
 - **Crosshatch**: Fine diagonal lines over the picture. 0 = none. Starts at 0.3. Goes from 0 to 1.
 - **Background**: Choices: Transparent; A color. Starts as Transparent.
 - **Color** _(advanced)_: A color, starting at #0a0d17.
+- **Red**: A switch, on to start with.
+- **Green**: A switch, on to start with.
+- **Blue**: A switch, on to start with.
+- **Alpha**: A switch, on to start with.
+- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
+- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
+- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
+- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
 - **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in

@@ -21,7 +21,7 @@ Put a foreground over a background with a blend mode. The background sets the ou
 - **Opacity**: Starts at 1. Goes from 0 to 1.
 - **Position**: Two numbers, starting at 0.5 and 0.5 of the picture size (0 to 1).
 - **Scale**: Starts at 1. Goes from 0.01 to 20.
-- **Top size**: Choices: Fit inside; Fill; Stretch; Actual size. Starts as Fit inside.
+- **Top size**: Choices: Fit; Fill; Stretch; 1:1. Starts as Fit.
 
 ## Wires in
 
@@ -42,6 +42,6 @@ Put a foreground over a background with a blend mode. The background sets the ou
 
 These templates use it. Open one and press play.
 
+- **Build your own glitch** (template): A glitch made from small parts: split the colors, tear rows, pixelate patches, and let random bursts switch it on and off. Follow the numbers 1 to 5.
+- **Every thing its own look** (template): Colorful shapes drift across a dark picture and every one gets its own effect and a name tag, even as it moves. Swap the shapes for a camera or video to do it to real things.
 - **Logo fall with Infinite Zoom** (template): A letter that keeps falling into its own hole. Type another letter, or put a logo with a hole in it in place of the text.
-- **Feedback tunnel** (template): A spinning star fed back into itself: a color-shifting tunnel with a glow.
-- **VHS look** (template): A test card through tape wobble, color bleed, scanlines and grain. Put your clip in front of the analog node to use it.

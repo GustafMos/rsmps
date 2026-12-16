@@ -38,11 +38,11 @@ Finds a person in a video or live camera and tells the nodes after it where thei
 ## Connect next
 
 - [3D Character](character-3d.md)
-- [Webcam](camera-in.md)
-- [Detect Faces](detect-faces.md)
+- [Camera In](camera-in.md)
+- [Face Tracker](detect-faces.md)
 
 ## See it working
 
 These templates use it. Open one and press play.
 
-- **Camera motion capture** (template): A 3D character copies your moves. Stand back so your whole body shows, press play, and move. Swap the Webcam for a video to capture from a clip.
+- **Camera motion capture** (template): A 3D character copies your moves. Stand back so your whole body shows, press play, and move. Swap the camera for a video to capture from a clip.

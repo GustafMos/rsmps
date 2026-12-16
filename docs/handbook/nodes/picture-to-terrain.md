@@ -1,4 +1,4 @@
-# Picture to Terrain
+# Image to Terrain
 
 _Terrain_
 

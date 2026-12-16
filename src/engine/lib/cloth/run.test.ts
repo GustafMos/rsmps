@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { clearClothRuns, clothRunsStarted, clothSignature, getClothRun, MAX_RUN_FRAMES, RUN_BYTES, ClothRun } from './run';
+import { DeviceReplacedError } from '../../gpu/gpu';
 import { flagFrame, flagLayout, flagMesh, poleMesh, type FlagSpec } from './flag';
 
 const spec: FlagSpec = { aspect: 1.5, width: 1.5, wind: 5, windDir: 0, gusts: 0.5, fabric: 'cotton', pole: true, quality: 'normal', fps: 24 };
@@ -102,5 +103,110 @@ describe('failed inputs', () => {
     expect(r.frames.length).toBe(0);
     await r.ensure(8, () => flagFrame(l));
     expect(Array.from(r.positions(8)!)).toEqual(want);
+  });
+});
+
+describe('stepper seam (T7)', () => {
+  /** A stepper that answers late and moves every particle by the frame number, so frames are easy to compare. */
+  const fake = (count = 4) => {
+    const pos = new Float64Array(count * 3);
+    let n = 0;
+    const s: import('./stepper').ClothStepper & { steps: number; disposed: number } = {
+      count, pos, steps: 0, disposed: 0,
+      async reset(p) { await Promise.resolve(); pos.set(Array.from(p as ArrayLike<number>)); n = 0; },
+      async step() { await Promise.resolve(); n++; s.steps++; for (let i = 0; i < pos.length; i++) pos[i] += n * 0.01 + i * 1e-3; },
+      dispose() { s.disposed++; },
+    };
+    return s;
+  };
+  const base = setup().run;
+  const mk = (extra: Partial<import('./run').ClothRunSetup> = {}) => {
+    const l = flagLayout(spec);
+    const f = fake();
+    return { f, run: new ClothRun({ settings: l.settings, start: new Float64Array(12), stepper: () => f, ...extra }) };
+  };
+
+  it('hands the stepper the start positions at full double precision (Fast cloth output must not change)', async () => {
+    let got: ArrayLike<number> = [];
+    const f = fake();
+    f.reset = async (p) => { got = p; };
+    const l = flagLayout(spec);
+    const x = 0.1 + 1e-12;
+    const run = new ClothRun({ settings: l.settings, start: new Float64Array(12).fill(x), stepper: () => f });
+    await run.ensure(0, () => ({}) as never);
+    expect(got[0]).toBe(x);
+  });
+
+  it('a budgeted ensure returns early and later reaches the same frames as an unbudgeted run', async () => {
+    const a = mk();
+    let clock = 0;
+    const now = () => clock++; // every look at the clock costs 1 ms
+    const first = await a.run.ensure(20, () => ({}), { budgetMs: 5, now });
+    expect(first).toBeLessThan(20);
+    expect(a.run.reaches(20)).toBe(false);
+    let at = first, guard = 0;
+    while (!a.run.reaches(20) && guard++ < 100) at = await a.run.ensure(20, () => ({}), { budgetMs: 5, now });
+    expect(at).toBe(20);
+    const b = mk();
+    await b.run.ensure(20, () => ({}));
+    expect(a.run.frames.map((f) => Array.from(f))).toEqual(b.run.frames.map((f) => Array.from(f)));
+  });
+
+  it('a zero budget still makes progress each call', async () => {
+    const a = mk();
+    const r1 = await a.run.ensure(10, () => ({}), { budgetMs: 0 });
+    const r2 = await a.run.ensure(10, () => ({}), { budgetMs: 0 });
+    expect(r1).toBe(0); // frame 0 only
+    expect(r2).toBe(0);
+    expect(a.run.reaches(10)).toBe(false);
+  });
+
+  it('the solver is part of the signature, and a Fast signature is unchanged', () => {
+    const l = flagLayout(spec);
+    const fast = clothSignature(l.settings, 'k');
+    expect(fast).not.toContain('solver');
+    const detailed = clothSignature({ ...l.settings, solver: 'neural', neural: { model: 'm', iterations: 10, substeps: 8 } }, 'k');
+    expect(detailed).not.toBe(fast);
+    expect(clothSignature({ ...l.settings, solver: 'neural', neural: { model: 'm', iterations: 5, substeps: 8 } }, 'k')).not.toBe(detailed);
+    const n = clothRunsStarted();
+    getClothRun(fast, base);
+    getClothRun(detailed, base);
+    expect(clothRunsStarted()).toBe(n + 2);
+  });
+
+  it('a lost device restarts the run from frame 0 on a new stepper', async () => {
+    const l = flagLayout(spec);
+    const made: ReturnType<typeof fake>[] = [];
+    let throwAt = 3;
+    const run = new ClothRun({
+      settings: l.settings, start: new Float64Array(12),
+      stepper: () => {
+        const f = fake();
+        const step = f.step.bind(f);
+        f.step = async (fr) => { if (made.length === 1 && f.steps === throwAt) { throwAt = -1; throw new DeviceReplacedError(); } await step(fr); };
+        made.push(f);
+        return f;
+      },
+    });
+    expect(await run.ensure(8, () => ({}))).toBe(8);
+    expect(made.length).toBe(2);
+    expect(made[0].disposed).toBe(1);
+    expect(run.frames.length).toBe(9);
+    const clean = mk();
+    await clean.run.ensure(8, () => ({}));
+    expect(run.frames.map((f) => Array.from(f))).toEqual(clean.run.frames.map((f) => Array.from(f)));
+  });
+
+  it('a Detailed run that goes non-finite holds its last good frame', async () => {
+    const l = flagLayout(spec);
+    const f = fake();
+    const step = f.step.bind(f);
+    f.step = async (fr) => { await step(fr); if (f.steps === 4) (f.pos as Float64Array)[2] = NaN; };
+    const run = new ClothRun({ settings: { ...l.settings, solver: 'neural' }, start: new Float64Array(12), stepper: () => f });
+    expect(await run.ensure(20, () => ({}))).toBe(3);
+    expect(run.unstable).toBe(true);
+    expect(run.reaches(20)).toBe(true);
+    expect(Array.from(run.positions(20)!).every(Number.isFinite)).toBe(true);
+    expect(f.steps).toBe(4); // stopped stepping
   });
 });

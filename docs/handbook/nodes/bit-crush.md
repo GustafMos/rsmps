@@ -1,4 +1,4 @@
-# Color Crush
+# Bit Crush
 
 _Color_
 
@@ -32,6 +32,14 @@ Throws color precision away: a different bit depth per channel with optional dit
 - **XOR blue with**: Starts at 0. Goes from 0 to 255, whole numbers only.
 - **Rotate bits by**: Rolls the 8 bits of every channel to the left. Starts at 0. Goes from 0 to 7, whole numbers only.
 - **Seed**: Starts at 1. Goes from 0 to 9999, whole numbers only.
+- **Red**: A switch, on to start with.
+- **Green**: A switch, on to start with.
+- **Blue**: A switch, on to start with.
+- **Alpha**: A switch, on to start with.
+- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
+- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
+- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
+- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
 - **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in
@@ -46,5 +54,5 @@ Throws color precision away: a different bit depth per channel with optional dit
 ## Connect next
 
 - [Posterize](posterize.md)
-- [Color Adjust](color-adjust.md)
+- [Color Correct](color-adjust.md)
 - [Color Space](color-space.md)

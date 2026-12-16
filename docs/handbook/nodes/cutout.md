@@ -7,7 +7,7 @@ Applies a mask as the image alpha (alpha x mask), with optional edge shrink, fea
 ## How to use
 
 1. Wire a picture into Image and a mask into Mask.
-2. Change Invert mask, Shrink edge and Feather in the panel until it looks right.
+2. Change Invert mask, Erode and Feather in the panel until it looks right.
 3. Use the Image output: wire it into the next effect, or into Output to see the result.
 
 ## Needs to be wired
@@ -18,9 +18,9 @@ Applies a mask as the image alpha (alpha x mask), with optional edge shrink, fea
 ## Settings
 
 - **Invert mask**: A switch, off to start with.
-- **Shrink edge**: Starts at 0 pixels. Goes from 0 to 50.
+- **Erode**: Starts at 0 pixels. Goes from 0 to 50.
 - **Feather**: Starts at 0 pixels. Goes from 0 to 50.
-- **Decontaminate**: Replaces the color of semi-transparent edge pixels with color from the inside of the subject. Starts at 0.6. Goes from 0 to 1.
+- **Despill**: Replaces the color of semi-transparent edge pixels with color from the inside of the subject. Starts at 0.6. Goes from 0 to 1.
 
 ## Wires in
 

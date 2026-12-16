@@ -3,6 +3,7 @@ import { DEPTH_AI_MODEL } from '../engine/lib/depth-ai-bridge';
 import { DEPTH_ANYTHING_V2_SMALL_ID, AI_MASK_MODEL_IDS, MODEL_CATALOGUE, STYLE_AI_MODEL_IDS, modelEntry, type ModelEntry } from './model-catalogue';
 import { AI_MASK_MODEL } from '../engine/lib/ai-mask-bridge';
 import { STYLE_AI_MODEL } from '../engine/lib/style-ai-bridge';
+import { NEDO_MODEL } from '../engine/lib/cloth/neural/weights-bridge';
 import { MemoryModelBackend, ModelStore, describeNetworkError } from './models';
 
 const FILE = new Uint8Array(1000).map((_, i) => (i * 7) % 251);
@@ -50,12 +51,17 @@ const make = (f: ReturnType<typeof fakeFetch>, backend = new MemoryModelBackend(
 
 describe('model catalogue', () => {
   it('pins every model by revision, size and checksum, with a permissive licence, and offers nothing non-commercial', () => {
-    expect(MODEL_CATALOGUE.map((m) => m.id)).toEqual([DEPTH_ANYTHING_V2_SMALL_ID, STYLE_AI_MODEL.encoder, STYLE_AI_MODEL.decoder, AI_MASK_MODEL.encoder, AI_MASK_MODEL.decoder]);
+    expect(MODEL_CATALOGUE.map((m) => m.id)).toEqual([DEPTH_ANYTHING_V2_SMALL_ID, STYLE_AI_MODEL.encoder, STYLE_AI_MODEL.decoder, AI_MASK_MODEL.encoder, AI_MASK_MODEL.decoder, NEDO_MODEL.id]);
     for (const m of MODEL_CATALOGUE) {
       expect(m.revision, m.id).toMatch(/^[0-9a-f]{40}$/);
       expect(m.sha256, m.id).toMatch(/^[0-9a-f]{64}$/);
-      expect(m.url, m.id).toBe(`${m.sourceUrl}/resolve/${m.revision}/${m.file}`);
-      expect(m.url.startsWith('https://huggingface.co/'), m.id).toBe(true);
+      if (m.id === NEDO_MODEL.id) {
+        // the Detailed cloth weights come straight from the upstream repository at the pinned commit
+        expect(m.url).toBe(`https://raw.githubusercontent.com/zhojyu/nedo/${m.revision}/${m.file}`);
+      } else {
+        expect(m.url, m.id).toBe(`${m.sourceUrl}/resolve/${m.revision}/${m.file}`);
+        expect(m.url.startsWith('https://huggingface.co/'), m.id).toBe(true);
+      }
       expect(['Apache-2.0', 'MIT'], m.id).toContain(m.license.name);
       expect(m.license.url, m.id).toMatch(/^https:\/\//);
       expect(m.attribution, m.id).toContain(m.license.name);

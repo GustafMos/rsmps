@@ -17,7 +17,7 @@ Repeating datamosh: a held frame is dragged along the motion of the playing clip
 
 ## In more detail
 
-Repeating datamosh: a held frame is dragged along the motion of the playing clip, so shapes smear, bloom and melt like a video that lost its key frames. A fresh key frame every few frames snaps it back, so it keeps repeating on its own. Needs moving footage; a still picture comes back unchanged. To mosh just one chosen span of the loop use Datamosh Span.
+Repeating datamosh: a held frame is dragged along the motion of the playing clip, so shapes smear, bloom and melt like a video that lost its key frames. A fresh key frame every few frames snaps it back, so it keeps repeating on its own. Needs moving footage; a still picture comes back unchanged. To mosh just one chosen span of the loop use Datamosh.
 
 ## Settings
 
@@ -38,6 +38,6 @@ Repeating datamosh: a held frame is dragged along the motion of the playing clip
 
 ## Connect next
 
-- [Frame Echo](echo.md)
+- [Echo](echo.md)
 - [Feedback](feedback.md)
 - [Time Displace](time-displace.md)

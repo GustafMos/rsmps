@@ -30,4 +30,4 @@ Nothing goes in: this node makes its result by itself.
 
 - [Keyframes](keyframes.md)
 - [Motion Path](keyframes-xy.md)
-- [Note Pulse](midi-trigger.md)
+- [MIDI Trigger](midi-trigger.md)

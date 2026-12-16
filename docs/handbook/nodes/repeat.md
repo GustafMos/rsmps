@@ -37,5 +37,6 @@ Gives what you wire into it its own loop: its own length and speed, whatever the
 ## Connect next
 
 - [Make Loop](loop.md)
-- [Retime](retime.md)
+- [Loop Sync](loop-sync.md)
+- [Time Remap](retime.md)
 - [Time Offset](time-offset.md)

@@ -47,8 +47,8 @@ Finds cats, dogs and other four-legged animals in a video, live camera or pictur
 - [Body Pose](body-pose.md)
 - [Region Overlay](region-overlay.md)
 - [Region Trails](region-trails.md)
-- [Track](track.md)
-- [Webcam](camera-in.md)
+- [Tracker](track.md)
+- [Camera In](camera-in.md)
 
 ## See it working
 

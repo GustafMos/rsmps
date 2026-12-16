@@ -1,4 +1,4 @@
-# Sprite Sheet In
+# Sprite Sheet
 
 _Input_
 

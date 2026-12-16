@@ -17,7 +17,7 @@ The feel of a film format and its projector: Super 8, 16mm, Super 16, 35mm or 65
 
 ## In more detail
 
-The feel of a film format and its projector: Super 8, 16mm, Super 16, 35mm or 65mm. Softness, grain, gate weave, flicker, dust, scratches, dark corners and the rounded edge of the gate. Use it after Film Stock and Halation for a full film look.
+The feel of a film format and its projector: Super 8, 16mm, Super 16, 35mm or 65mm. Softness, grain, gate weave, flicker, dust, scratches, dark corners and the rounded edge of the gate. Use it after Film Emulation and Halation for a full film look.
 
 ## Settings
 
@@ -36,6 +36,14 @@ The feel of a film format and its projector: Super 8, 16mm, Super 16, 35mm or 65
 - **Animated**: Off: one frozen frame of film. A switch, on to start with.
 - **Change every N** _(advanced)_: Grain, weave and dust change every N project frames. At 30 fps, 2 feels like film shot at 15 to 18 fps. Starts at 1. Goes from 1 to 6, whole numbers only.
 - **Seed** _(advanced)_: Starts at 1. Goes from 0 to 9999, whole numbers only.
+- **Red**: A switch, on to start with.
+- **Green**: A switch, on to start with.
+- **Blue**: A switch, on to start with.
+- **Alpha**: A switch, on to start with.
+- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
+- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
+- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
+- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
 - **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in

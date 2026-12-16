@@ -1,4 +1,4 @@
-# Terrain to 3D Model
+# Terrain to Mesh
 
 _Terrain_
 
@@ -23,7 +23,7 @@ Turns a terrain into a real 3D model made of triangles, so other 3D nodes can us
 
 - **Look**: How the land is coloured: by height (valleys, hills, peaks) and by steepness (steep = rock). A wired Colors picture replaces it. Choices: Natural; Desert; Snowy; Volcanic; Clay. Starts as Natural.
 - **Detail**: How many triangles the land has. Rough is fast on a phone; Very fine keeps every small gully. Choices: Rough; Medium; Fine; Very fine. Starts as Medium.
-- **Colors**: Wire a picture (a Height Map Picture, a painted map) to drape it over the land seen from above. Without one the land is coloured by height and steepness. A color, starting at #66702e.
+- **Colors**: Wire a picture (a Terrain Heightmap, a painted map) to drape it over the land seen from above. Without one the land is coloured by height and steepness. A color, starting at #66702e.
 - **Width**: How wide the square of land is. Keep it equal to Terrain 3D (default 6) so the two line up. Starts at 6. Goes from 0.5 to 100.
 - **Height**: How tall the mountains are, from the lowest ground to the highest peak. Keep it equal to Terrain 3D (default 1.5). Starts at 1.5. Goes from 0 to 20.
 - **Move X** _(advanced)_: Starts at 0. Goes from -50 to 50.

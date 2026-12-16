@@ -4,6 +4,41 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+## [0.90.0-beta.30] - 2026-12-15
+
+Neural cloth for finer folds, and projection mapping.
+
+### Added
+- **Neural cloth (Solver setting)**: Flag, Cape and Cloth have a new setting, Solver, under Advanced settings. XPBD is the normal cloth and stays the default, so old projects look exactly as before. Neural makes finer, more natural folds, is much slower, and works the cloth out first, then plays. The node says what it is doing on its face: "XPBD cloth · Neural needs a 0.5 MB download", then "Neural · simulating 42 of 300", then "Neural · done, 0.4 s per frame". After that, scrubbing and playing cost nothing. To try it, add a Flag, tick Advanced settings, set Solver to Neural (Quality Phone on a phone), press Download Neural solver the first time, wait for "Neural · done" and press play.
+- The small model file (0.5 MB, Apache-2.0, from the NeDO authors) is optional and downloaded only when you press Download Neural solver (in the node's panel, or Plugins > AI models). It comes from raw.githubusercontent.com. The Privacy page, README, notices and credits are updated.
+- New template "Neural cloth flag" (3D): a Flag already set to Neural at Phone quality, with its Advanced settings open.
+- **Corner Pin (new node, Transform)**: drag the four corners of a picture, right on the picture, to fit it onto a wall, a screen or the side of a box, with true perspective. Arrow keys nudge the selected corner one pixel. Show Guides draws a grid and corner marks into the picture so you can line it up on the real surface. Unpin does the opposite and pulls a photographed screen flat.
+- **Mesh Warp (new node, Transform)**: a grid of points on the picture, up to 12 by 12, to bend it over curved or uneven surfaces. Smooth or straight between points.
+- **Edge Blend (new node, Transform)**: fades the chosen edges of a picture with a projector-corrected curve, so two overlapping projectors give one even picture. Guides show where each blend zone ends.
+- **Test Pattern (new node, Generate)**: Alignment Grid, Color Bars, Grey Ramp, Full White and Pixel Check, for lining up and checking a projector or screen.
+- New template "Projection Mapping" (Video art), and **Add Corner Pin** on the Output's Do more page, which puts a Corner Pin on the wire into the Output in one step.
+- **Display in the Output's Send to list**: every Output can own a window on a projector or second screen. Add a Display row, pick the display and press Start. Several Outputs can each show on their own display at once. The Outputs panel gets Start all displays, Stop all, Blackout and Identify (shows each display's number for a moment). In the desktop app the window opens borderless and full screen on the chosen display; Esc leaves full screen. Which display an Output uses is remembered on this device, not in the project file, and nothing opens by itself when a project opens.
+
+### Changed
+- Naming pass 3: about 100 more names are now the pro term: 60 node titles and about 40 setting labels. The old words still find them in search and show under "Also called". Saved projects open as before (ids and keys are unchanged). For example: Webcam is now Camera In, Animate is now LFO, Lens Blur is now Defocus, Track Camera is now Camera Tracker, Detect Faces is now Face Tracker, Web Page is now Browser Source. The handbook node pages list every name.
+  - Audio and MIDI: Volume & Pan -> Gain & Pan, Pitch Correct -> Pitch Correction, Beat Detect -> Beat Detector, Note Pulse -> MIDI Trigger, Notes to Points -> MIDI to Points, Outlines/Points/Sound to ... -> Outlines to Audio, Points to Audio, Audio to Points, Basic Drums -> Drum Synth, Plucked String -> Pluck Synth.
+  - Color and picture: Color Adjust -> Color Correct, Saturation / Vibrance -> Saturation, Polygon Mask -> Roto Shape, Paint Mask -> Roto Paint, Mix Colors -> Color Mix, Kaleidoscope / Mirror -> Kaleidoscope, Lens Blur -> Defocus, Glints -> Star Glow, Warped Echo -> Feedback Warp, Datamosh Span -> Datamosh, Scan Line Relief -> Line Displacement, CRT (simple) -> CRT Basic, Paper / Texture Overlay -> Texture Overlay, Sprite Outline -> Outline, Sprite Shadow -> Drop Shadow, Text On Path -> Text on Path.
+  - Depth, tracking and inputs: Webcam -> Camera In, Controller -> Gamepad, URL / Stream -> Stream In, Web Page -> Browser Source, Depth Convert -> Depth Remap, Depth from Picture -> Depth from Image, Track -> Tracker, Track Camera -> Camera Tracker, Detect Blobs/Color/Faces -> Blob Tracker, Color Tracker, Face Tracker, Find Objects -> Object Detection, AR Marker -> Tracking Marker, Work Camera -> Viewport Camera.
+  - Values: Animate -> LFO, Number -> Value, Delay Number -> Delay Value, From last frame -> Previous Value, Smooth / Interpolate -> Smooth.
+  - 3D, points and terrain: Walk and Run -> Locomotion, Lumpy 3D -> Noise Deform 3D, Bumpy 3D -> Displace 3D, Round 3D -> Bevel 3D, SDF Combine -> SDF Boolean, Attract -> Attractor, Fog from Points -> Volume from Points, Join Nearby Points -> Connect Points, Merge Close Points -> Fuse Points, Select Points -> Group Points, Simulate Materials -> Material Solver, Stick to Surface -> Snap to Surface, Height Map Picture -> Terrain Heightmap, Land Colors -> Terrain Colors, Place the land -> Terrain Placement.
+
+### Fixed
+- Desktop app: the Output window's display choice. Choosing display 1, 2 or 3 in Settings was ignored and always acted like Auto. It now opens on the chosen display.
+
+### Known limits
+- Neural cloth can still pass through itself for now (self contact comes in a later version).
+- Neural is much slower than XPBD: a few frames per second at best on a good graphics card, seconds per frame on a phone. A live project warns "Neural cloth is worked out ahead of time and will not keep up live. Pick XPBD."
+- Neural needs a graphics device (WebGPU). Without one, or without the file, the node shows XPBD and says so. The setting stays Neural.
+- The run-up before frame 0 is shorter for Neural (6 frames), so a Neural flag or cape may start slightly less settled than the XPBD one.
+- The network was trained on garments on bodies; flags and big sheets in strong wind are outside what it was trained for, and wind is our own addition.
+- A High quality render does not switch XPBD to Neural by itself.
+- Projection mapping and Display windows are not tested on a real projector, a real second display or in the built desktop app.
+
 ## [0.90.0-beta.29] - 2026-12-15
 
 Layers: pictures can now carry their depth and normals along the wire.

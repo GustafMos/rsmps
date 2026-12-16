@@ -8,7 +8,7 @@ Finds the paths water would take down your land and carves a river bed along the
 
 1. Wire a terrain (Mountains is a good start) into Terrain, and Rivers’ Terrain into Terrain 3D.
 2. Amount of rivers: low gives a few big rivers, high gives many small streams. Width and Depth shape the river bed. Meander makes the rivers wind more on flat ground. Seed gives a different winding.
-3. To colour the water, wire River mask into the River input of Land Colors (or any picture effect’s Mask). Wet mask is the wider, softer strip of river banks.
+3. To colour the water, wire River mask into the River input of Terrain Colors (or any picture effect’s Mask). Wet mask is the wider, softer strip of river banks.
 4. Terrain 3D’s Water input is one flat water level (Water Surface), so it floods low ground rather than filling the river beds. Use the River mask for river colour.
 
 ## Needs to be wired
@@ -43,4 +43,4 @@ Digs rivers into the land where rain would gather and run downhill: small stream
 - [Mountains](terrain-mountains.md)
 - [Erosion](terrain-erosion.md)
 - [Terrain 3D](terrain-3d.md)
-- [Land Colors](land-colors.md)
+- [Terrain Colors](land-colors.md)

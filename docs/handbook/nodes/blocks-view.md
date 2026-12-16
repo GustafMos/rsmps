@@ -6,18 +6,18 @@ Shows your block world and your character on the screen.
 
 ## How to use
 
-1. Wire a Block World's Blocks and a Platformer's Position into this node. Wire the Platformer's Aim too to see the frame on the next block you would dig.
+1. Wire a Voxel World's Blocks and a Platformer's Position into this node. Wire the Platformer's Aim too to see the frame on the next block you would dig.
 2. Merge its Image over a Gradient sky (Gradient is the background, this is the foreground).
 3. Raise Zoom to see more blocks across, lower it to see closer.
 
 ## Needs to be wired
 
-- **Blocks** _(needed)_: Wire a Block World's Blocks.
+- **Blocks** _(needed)_: Wire a Voxel World's Blocks.
 - **Player** _(needed)_: Wire a Platformer's Position: the camera follows it.
 
 ## In more detail
 
-Draws a Block World as a side view that follows your character: grass, dirt, stone, caves, glowing crystals, and the little character with a frame on the block you would dig. The sky is see-through, so merge it over a Gradient.
+Draws a Voxel World as a side view that follows your character: grass, dirt, stone, caves, glowing crystals, and the little character with a frame on the block you would dig. The sky is see-through, so merge it over a Gradient.
 
 ## Settings
 
@@ -38,7 +38,7 @@ Draws a Block World as a side view that follows your character: grass, dirt, sto
 
 ## Connect next
 
-- [Block World](block-world.md)
+- [Voxel World](block-world.md)
 - [Platformer](platformer.md)
 
 ## See it working

@@ -16,7 +16,7 @@ Real depth from a neural model (Depth Anything V2 Small) that runs on your own G
 
 ## In more detail
 
-Real depth from a neural model (Depth Anything V2 Small) that runs on your own GPU, nothing is uploaded. Press Estimate depth once: it walks the clip, keeps the depth steady from frame to frame and stores it with the project. White = near, like Depth from Picture, so it plugs into Picture to Splats, Lens Blur, Depth Slice and Image to 3D. Needs a 50 MB model you download yourself (Plugins, AI models). Until it has run, the node shows the quick Depth from Picture guess.
+Real depth from a neural model (Depth Anything V2 Small) that runs on your own GPU, nothing is uploaded. Press Estimate depth once: it walks the clip, keeps the depth steady from frame to frame and stores it with the project. White = near, like Depth from Image, so it plugs into Image to Splats, Defocus, Depth Slice and Image to 3D. Needs a 50 MB model you download yourself (Plugins, AI models). Until it has run, the node shows the quick Depth from Image guess.
 
 ## Settings
 
@@ -42,6 +42,6 @@ Real depth from a neural model (Depth Anything V2 Small) that runs on your own G
 
 ## Connect next
 
-- [Depth from Picture](depth-estimate.md)
-- [Depth Convert](depth-convert.md)
+- [Depth from Image](depth-estimate.md)
+- [Depth Remap](depth-convert.md)
 - [Depth Slice](depth-slice.md)

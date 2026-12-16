@@ -1,4 +1,4 @@
-# Specks / Dropouts
+# Dust & Scratches
 
 _Stylize_
 
@@ -46,6 +46,14 @@ Tape dropouts, dust, dots, blocks and film scratches drawn as editable particles
 - **Drift X** _(advanced)_: Whole picture widths per loop. Combine with 0 flicker for specks that travel. Starts at 0 cycles per loop. Goes from -8 to 8, whole numbers only.
 - **Drift Y** _(advanced)_: Starts at 0 cycles per loop. Goes from -8 to 8, whole numbers only.
 - **Specks seed** _(advanced)_: Starts at 1. Goes from 0 to 9999, whole numbers only.
+- **Red**: A switch, on to start with.
+- **Green**: A switch, on to start with.
+- **Blue**: A switch, on to start with.
+- **Alpha**: A switch, on to start with.
+- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
+- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
+- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
+- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
 - **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in

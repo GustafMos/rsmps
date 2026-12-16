@@ -1,4 +1,4 @@
-# Similar Color
+# Color Range
 
 _Mask_
 
@@ -38,4 +38,4 @@ Selects pixels similar to one picked color using separate hue, saturation and va
 ## Connect next
 
 - [HSL Qualifier](hsl-qualifier.md)
-- [Paint Mask](paint-mask.md)
+- [Roto Paint](paint-mask.md)

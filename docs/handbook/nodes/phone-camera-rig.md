@@ -34,5 +34,5 @@ Replaced by Phone Link, whose Camera output already follows the phone. This old 
 ## Connect next
 
 - [AR Camera](ar-camera.md)
-- [Webcam](camera-in.md)
+- [Camera In](camera-in.md)
 - [Phone Camera](phone-camera.md)

@@ -1,4 +1,4 @@
-# Sample & Hold / Steps
+# Sample & Hold
 
 _Math & Utility_
 
@@ -33,6 +33,6 @@ Update a number only now and then and keep it still in between: every few frames
 
 ## Connect next
 
-- [Animate](animate.md)
-- [Beat Detect](beat-detect.md)
-- [Note Pulse](midi-trigger.md)
+- [LFO](animate.md)
+- [Beat Detector](beat-detect.md)
+- [MIDI Trigger](midi-trigger.md)

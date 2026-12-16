@@ -25,5 +25,5 @@ Nothing goes in: this node makes its result by itself.
 
 ## Connect next
 
-- [Animate](animate.md)
+- [LFO](animate.md)
 - [Batch Item](item.md)

@@ -39,7 +39,9 @@ Applies an effect only inside the regions (boxes) found by a Detect node: pixela
 - **Effect C gets** _(advanced)_: Labels or ids, comma separated, e.g. "person, 12". A word matches any label that contains it. Text.
 - **Effect D gets** _(advanced)_: Labels or ids, comma separated, e.g. "person, 12". A word matches any label that contains it. Text.
 - **Seed** _(advanced)_: Starts at 1. Goes from 0 to 9999, whole numbers only.
-- **Shape**: Choices: Box; Rounded box; Ellipse. Starts as Box.
+- **Cut to**: What each effect is cut to: the real outline of the thing, or its box. Choices: Automatic (Follows the real outline of each thing when the regions have one (Blob Tracker and Regions From Mask make them), otherwise the box); Box (Always the box, shaped by the Shape setting below); Object shape (Follows the outline of each thing. A region with no outline still uses its box). Starts as Automatic.
+- **Shape edge** _(advanced)_: Softens the edge of an outline. 0 is as crisp as the screen allows. Starts at 0 pixels. Goes from 0 to 40.
+- **Box shape**: The shape used for things that have no outline of their own (and for all of them when Cut to is Box). Choices: Box; Rounded box; Ellipse. Starts as Box.
 - **Roundness** _(advanced)_: Starts at 0.35. Goes from 0 to 1.
 - **Grow**: Makes every region bigger (or smaller when negative), in percent of its own size on each side. Starts at 0. Goes from -90 to 300.
 - **Feather**: Softens the edge, centered on the box edge. Starts at 0 pixels. Goes from 0 to 300.
@@ -64,8 +66,8 @@ Applies an effect only inside the regions (boxes) found by a Detect node: pixela
 ## Connect next
 
 - [Detect Motion](detect-motion.md)
-- [Detect Blobs](detect-blobs.md)
-- [Track](track.md)
+- [Blob Tracker](detect-blobs.md)
+- [Tracker](track.md)
 - [Region Overlay](region-overlay.md)
 
 ## See it working
@@ -73,3 +75,4 @@ Applies an effect only inside the regions (boxes) found by a Detect node: pixela
 These templates use it. Open one and press play.
 
 - **Different effects on tracked regions** (template): Finds bright spots in your clip, follows them, and gives each one its own look: pixelated, inverted, and so on. Change Give effects to share them out another way.
+- **Every thing its own look** (template): Colorful shapes drift across a dark picture and every one gets its own effect and a name tag, even as it moves. Swap the shapes for a camera or video to do it to real things.

@@ -6,10 +6,10 @@ Turns a picture into a solid object: the picture is its front (and back) face, t
 
 ## How to use
 
-1. Wire a picture into Picture.
-2. You can also wire a picture into Side image and a picture into Back image (optional).
-3. Change Mode, Thickness and Relief in the panel until it looks right. Thickness: Scene units. The picture’s longer side is 2 units.
-4. Its outputs are Image and Depth: wire the ones you need into the nodes that use them.
+1. Wire a picture into Picture (a Side image and a Back image are optional).
+2. Change Mode, Thickness and Relief in the panel until it looks right. Thickness: Scene units. The picture’s longer side is 2 units.
+3. To stand it in a 3D Scene with other 3D objects, press Put in a 3D Scene (one tap), or wire its 3D Model output into a 3D Scene. Relief shows only in the Image output.
+4. Depth is a second output for compositing: wire it into the nodes that use it.
 
 ## Needs to be wired
 
@@ -17,7 +17,7 @@ Turns a picture into a solid object: the picture is its front (and back) face, t
 
 ## In more detail
 
-Turns a picture into a solid object: the picture is its front (and back) face, transparent pixels are holes and it has thickness. Pixel-art sprites become chunky voxel-like objects, logos get colored walls. Mix in a depth map for relief, or spin the silhouette around a vertical axis (Lathe) for a vase or bottle from a drawing. Works on animated and video input every frame; use the Camera node and the depth output for compositing.
+Turns a picture into a solid object: the picture is its front (and back) face, transparent pixels are holes and it has thickness. Pixel-art sprites become chunky voxel-like objects, logos get colored walls. Mix in a depth map for relief, or spin the silhouette around a vertical axis (Lathe) for a vase or bottle from a drawing. Works on animated and video input every frame; use the Camera node and the depth output for compositing. The 3D Model output puts the object in a 3D Scene together with other 3D models.
 
 ## Settings
 
@@ -91,6 +91,7 @@ Turns a picture into a solid object: the picture is its front (and back) face, t
 
 - [Image](../wires/image.md): A picture (one frame of a picture or video).
 - [Depth](../wires/image.md): A picture (one frame of a picture or video).
+- [3D Model](../wires/model.md): A real 3D model made of meshes.
 
 ## Connect next
 

@@ -27,6 +27,14 @@ Keep only what you drew on a rotoscope sheet: removes the printed guide picture 
 - **Guide threshold**: Darkness below which a mark counts as guide, not drawing. Used when there is no Original frame. Faint and outline add the printed strength. Starts at 0.2. Goes from 0 to 0.9.
 - **Edge softness**: Starts at 0.1. Goes from 0.005 to 0.6.
 - **Output**: Choices: Drawing on white paper; Drawing only. Starts as Drawing on white paper.
+- **Red**: A switch, on to start with.
+- **Green**: A switch, on to start with.
+- **Blue**: A switch, on to start with.
+- **Alpha**: A switch, on to start with.
+- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
+- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
+- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
+- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
 - **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in

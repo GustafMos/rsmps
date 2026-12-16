@@ -7,8 +7,8 @@ The glitch classic: runs ("spans") of pixels are sorted along the row, column or
 ## How to use
 
 1. Wire a picture into Image.
-2. You can also wire a mask into Span mask and a mask into Mask (optional).
-3. Change Sort along, Tilt the direction and Effect in the panel until it looks right. Tilt the direction: Sort along a tilted line instead. The picture is resampled (nearest) for non-zero angles.
+2. You can also wire a mask into Interval mask and a mask into Mask (optional).
+3. Change Direction, Tilt the direction and Effect in the panel until it looks right. Tilt the direction: Sort along a tilted line instead. The picture is resampled (nearest) for non-zero angles.
 4. Use the Image output: wire it into the next effect, or into Output to see the result.
 
 ## Needs to be wired
@@ -21,10 +21,10 @@ The glitch classic: runs ("spans") of pixels are sorted along the row, column or
 
 ## Settings
 
-- **Sort along**: Choices: Rows; Columns. Starts as Rows.
+- **Direction**: Choices: Rows; Columns. Starts as Rows.
 - **Tilt the direction**: Sort along a tilted line instead. The picture is resampled (nearest) for non-zero angles. Starts at 0 degrees. Goes from -90 to 90.
 - **Effect**: Choices: Sort the pixels; Smear forward; Smear backward. Starts as Sort the pixels.
-- **Spans from**: Choices: Brightness window; Edges; Random lengths; The span mask input. Starts as Brightness window.
+- **Spans from**: Choices: Threshold; Edges; Random lengths; The span mask input. Starts as Threshold.
 - **Window from**: Brightness at which the sorting window starts. Starts at 0.25. Goes from 0 to 1.
 - **Window to**: Brightness at which the sorting window ends. Starts at 0.85. Goes from 0 to 1.
 - **Invert window** _(advanced)_: Sort everything outside the window instead. A switch, off to start with.
@@ -35,12 +35,20 @@ The glitch classic: runs ("spans") of pixels are sorted along the row, column or
 - **Reverse order**: A switch, off to start with.
 - **Sweep window** _(advanced)_: The brightness window slides up and down this many times per loop. 0 = still. Starts at 0 cycles per loop. Goes from 0 to 8, whole numbers only.
 - **Sweep distance** _(advanced)_: Starts at 0.3. Goes from 0 to 0.6.
+- **Red**: A switch, on to start with.
+- **Green**: A switch, on to start with.
+- **Blue**: A switch, on to start with.
+- **Alpha**: A switch, on to start with.
+- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
+- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
+- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
+- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
 - **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in
 
 - [Image](../wires/image.md) _(needed)_: A picture (one frame of a picture or video).
-- [Span mask](../wires/mask.md) _(optional)_: A black and white picture that says where an effect applies (white = yes).
+- [Interval mask](../wires/mask.md) _(optional)_: A black and white picture that says where an effect applies (white = yes).
 - [Mask](../wires/mask.md) _(optional)_: A black and white picture that says where an effect applies (white = yes).
 
 ## Wires out
@@ -49,6 +57,6 @@ The glitch classic: runs ("spans") of pixels are sorted along the row, column or
 
 ## Connect next
 
-- [Datamosh Span](datamosh.md)
+- [Datamosh](datamosh.md)
 - [Codec Datamosh](datamosh-real.md)
 - [Directional Blur](directional-blur.md)

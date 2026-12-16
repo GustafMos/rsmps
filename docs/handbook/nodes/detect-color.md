@@ -1,4 +1,4 @@
-# Detect Color
+# Color Tracker
 
 _Detect & Track_
 
@@ -44,7 +44,7 @@ Finds areas of one picked color, such as a tracking marker or a colored prop, an
 
 ## Connect next
 
-- [Track](track.md)
+- [Tracker](track.md)
 - [Effects On Regions](region-fx.md)
 - [Region Overlay](region-overlay.md)
-- [Detect Blobs](detect-blobs.md)
+- [Blob Tracker](detect-blobs.md)

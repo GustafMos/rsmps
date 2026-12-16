@@ -52,5 +52,5 @@ A full little drum kit with a step sequencer. Play it from MIDI notes, or draw a
 
 ## Connect next
 
-- [Basic Drums](drum.md)
+- [Drum Synth](drum.md)
 - [Arpeggiator](arpeggiator.md)

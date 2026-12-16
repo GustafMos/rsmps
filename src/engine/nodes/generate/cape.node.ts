@@ -12,6 +12,7 @@ import { capeColliders, capeLayout, capePins, capeStart, capeWind, type CapeSpec
 import { bodyOf } from '../../lib/cloth/bodies';
 import type { ClothFrame, ClothWind } from '../../lib/cloth/types';
 import type { ModelBody, ModelPart } from '../../types';
+import { chooseSolver, ensureWithNotes, NEURAL_WARMUP, SOLVER_GUIDE, SOLVER_KEYWORDS, SOLVER_LIVE_WARNING, SOLVER_PARAM, stepperOf, wantsNeural } from '../../lib/cloth/neural/node-solver';
 
 /**
  * Cape: "put a cape on this character". Wire a 3D Character's 3D Model in and the cape hangs from the upper back, follows the body every
@@ -39,14 +40,14 @@ export default defineNode({
   category: 'generate',
   description:
     'Puts a cape on a 3D Character. It hangs from the shoulders, follows the body and flutters in the wind, as real cloth that cannot go through the body. Wire a 3D Character\'s 3D Model in; the picture shows the caped character straight away, and the 3D Model output carries it on to a 3D Scene.',
-  keywords: ['cape', 'cloak', 'cloth', 'fabric', 'drape', 'superhero', 'hero', 'clothing', 'garment', 'textile', 'wind', 'fluttering', 'character', 'costume', 'mantle', 'physics', 'silk', '3d'],
+  keywords: ['cape', 'cloak', 'cloth', 'fabric', 'drape', 'superhero', 'hero', 'clothing', 'garment', 'textile', 'wind', 'fluttering', 'character', 'costume', 'mantle', 'physics', 'silk', '3d', ...SOLVER_KEYWORDS],
   guide: {
     does: 'Puts a cape on a 3D Character. The cape hangs from the shoulders, swings when the character moves and flutters in the wind. It is real cloth, so it cannot go through the body, the legs or the arms.',
     steps: [
       'On a 3D Character, press Add a cape. It adds this node and wires the character in for you. (By hand: turn on the 3D Model output of the 3D Character and wire it into Character.) The picture shows the character with its cape: press play and the cape moves.',
       'Wire any picture or video into Cape picture to print it on the cape. Without one the cape is a plain colour. Length is how far down the back it hangs, Width how wide it is, Fabric how light and floppy.',
       'Wind and Wind direction make it flutter (0 = hanging still). Gusts make the wind swell and drop. On a phone set Quality to Phone.',
-      'Press Put in a 3D Scene to draw the caped character together with other models.',
+      'Press Put in a 3D Scene to draw the caped character together with other models. '+SOLVER_GUIDE,
     ],
     needs: [{ input: 'character', hint: 'Wire a 3D Character\'s 3D Model in (turn on its 3D Model output, or press Add a cape on the character).' }],
     seeAlso: ['character-3d', 'scene-3d', 'flag', 'cloth', 'camera'],
@@ -98,6 +99,7 @@ export default defineNode({
     ...LIGHT_PARAMS,
     ...LIGHT_FROM_CAMERA_PARAM,
     ...GROUND_PARAMS,
+    solver: SOLVER_PARAM,
     cameraType: {
       type: 'enum',
       default: 'perspective',
@@ -127,10 +129,10 @@ export default defineNode({
   },
   heavy: {
     best: () => ({ quality: 'high' }),
-    liveWarning: (p) => (p.quality === 'high' ? 'High quality cloth is slow to calculate and may stutter live. Pick Phone or Normal.' : null),
+    liveWarning: (p) => (wantsNeural(p.solver) ? SOLVER_LIVE_WARNING : p.quality === 'high' ? 'High quality cloth is slow to calculate and may stutter live. Pick Phone or Normal.' : null),
   },
   summary: (p, wired) =>
-    wired?.has('character') ? `Cape on the character · ${WIND_WORDS(p.wind)} · ${wired?.has('color') ? 'your picture' : 'plain colour'}` : 'Wire a 3D Character in',
+    wired?.has('character') ? `Cape on the character · ${WIND_WORDS(p.wind)} · ${wired?.has('color') ? 'your picture' : 'plain colour'}${wantsNeural(p.solver) ? ' · Neural' : ''}` : 'Wire a 3D Character in',
   async render(ctx) {
     const lit = applyCameraLight(ctx.params, ctx.in.camera);
     // the built-in camera moves around the character: the light goes with it, so the side we look at is lit
@@ -156,8 +158,11 @@ export default defineNode({
     const body0 = await bodyAt(0, body);
     const layout = capeLayout(body0, spec);
     let first: ModelBody | null = null;
-    const sig = clothSignature(layout.settings, JSON.stringify([p.wind, p.windDir, p.gusts]), ctx.inputSignature('character'));
-    const run = getClothRun(sig, { settings: layout.settings, start: () => capeStart(first ?? body0, layout), warmup: 50 });
+    // Neural cloth: a shorter settling run-up (every frame of it costs far more); the cape still starts hanging
+    const choice = await chooseSolver(ctx, p.solver, layout.settings, spec.quality);
+    const warmup = choice.state === 'detailed' ? NEURAL_WARMUP : 50;
+    const sig = clothSignature(choice.settings, JSON.stringify([p.wind, p.windDir, p.gusts, warmup]), ctx.inputSignature('character'));
+    const run = getClothRun(sig, { settings: choice.settings, start: () => capeStart(first ?? body0, layout), warmup, ...stepperOf(choice) });
 
     let last = body0;
     const inputsAt = async (j: number): Promise<ClothFrame> => {
@@ -169,7 +174,7 @@ export default defineNode({
       }
       return { pins: capePins(b, layout), wind: run.memo.wind as ClothWind, colliders: capeColliders(b) };
     };
-    const at = await run.ensure(frame, inputsAt);
+    const at = await ensureWithNotes(ctx, run, choice, p.solver, frame, inputsAt);
     const positions = run.positions(at);
     if (!positions) throw new Error('The cape could not be simulated.');
 

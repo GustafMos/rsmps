@@ -1,4 +1,4 @@
-# Detect Faces
+# Face Tracker
 
 _Detect & Track_
 
@@ -40,7 +40,7 @@ Finds the faces in a picture or live camera, and tells the nodes after it where 
 
 - [Effects On Regions](region-fx.md)
 - [Stamp On Regions](region-stamp.md)
-- [Track](track.md)
+- [Tracker](track.md)
 - [Filter Regions](region-filter.md)
 
 ## See it working

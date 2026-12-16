@@ -1,4 +1,4 @@
-# Track Camera
+# Camera Tracker
 
 _Transform_
 
@@ -8,7 +8,8 @@ Follows the camera in your footage, so a 3D object you add stays in place on the
 
 1. Wire your clip in and press Track. It runs on this computer (the COLMAP add-on) and takes a few minutes.
 2. Turn on Show track points to see what it locked on to: small dots that should stick to the scene. Then press Put a 3D object in this shot.
-3. To use the camera in Blender, press Save for Blender and open the .glb file there.
+3. Do more > Show room as points adds a Draw Points that draws the tracked spots in the room: dots that stay stuck to it (the Room points output).
+4. To use the camera in Blender, press Save for Blender and open the .glb file there.
 
 ## Needs to be wired
 
@@ -39,8 +40,15 @@ Finds where the camera was in a clip (camera tracking, match moving) so you can 
 
 - [Picture](../wires/image.md): A picture (one frame of a picture or video).
 - [Camera](../wires/camera.md): A 3D camera: the point of view, field of view and what it carries with it.
+- [Room points](../wires/points.md): A list of points in 3D, each carrying named values (color, size and any value you name); 3D models, paths, landscapes and pictures can all become points.
 
 ## Connect next
 
 - [Splat from Video](splat-train.md)
 - [3D Object](object-3d.md)
+
+## See it working
+
+These templates use it. Open one and press play.
+
+- **Explosion in your footage** (template): Drop in a clip you filmed while moving, press Track on Camera Tracker, and an explosion goes off on the floor of your shot, lighting it and throwing shadows.

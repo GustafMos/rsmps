@@ -8,7 +8,7 @@ Gives a path real thickness: a 3D tube, flat ribbon or square bar that follows t
 
 1. Wire a Path into Path (from 3D Path, or from Draw Path through a 3D Path). The tube appears.
 2. Pick Round tube, Flat ribbon or Square bar, and set Thickness. End thickness below 1 makes it taper like a tentacle or tail.
-3. To draw it on, wire a number that goes from 0 to 1 into How much (an Animate node does it). Without a wire, 1 = all of it.
+3. To draw it on, wire a number that goes from 0 to 1 into How much (an LFO node does it). Without a wire, 1 = all of it.
 4. Optional: wire a Camera to look from somewhere else. To stand it next to other 3D models, wire the 3D Model output into a 3D Scene.
 
 ## Needs to be wired
@@ -24,7 +24,7 @@ Turns a Path into a real 3D tube, flat ribbon or square bar that follows it. Mak
 - **Shape**: Round tube, a flat ribbon (wide, lying flat on a level path) or a square bar. Choices: Round tube; Flat ribbon; Square bar. Starts as Round tube.
 - **Thickness**: How thick it is (half the width of a round tube), in scene units. A 3D Path of Size 3 is 3 units wide. Starts at 0.12. Goes from 0.005 to 5.
 - **End thickness**: 1 = the same all along. 0 = it narrows to a point. 2 = it swells to twice as thick. Starts at 1. Goes from 0 to 2.
-- **How much of it**: 0 = nothing yet, 1 = the whole path. Wire an Animate node (From 0, To 1) to draw it on. Starts at 1. Goes from 0 to 1.
+- **How much of it**: 0 = nothing yet, 1 = the whole path. Wire an LFO node (From 0, To 1) to draw it on. Starts at 1. Goes from 0 to 1.
 - **Color**: A color, starting at #33d9ff.
 - **Flat color**: Shows the color as it is, like a neon tube, with no light and shade. A switch, off to start with.
 - **Smoothness** _(advanced)_: Corners round the tube. More = rounder and heavier. Starts at 12. Goes from 3 to 48, whole numbers only.

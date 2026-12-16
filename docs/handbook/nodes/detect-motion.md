@@ -43,7 +43,7 @@ Finds the areas that move, by comparing the current frame with the frame a few f
 
 ## Connect next
 
-- [Track](track.md)
+- [Tracker](track.md)
 - [Effects On Regions](region-fx.md)
 - [Region Overlay](region-overlay.md)
 

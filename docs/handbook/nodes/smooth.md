@@ -1,4 +1,4 @@
-# Smooth / Interpolate
+# Smooth
 
 _Math & Utility_
 
@@ -41,6 +41,6 @@ Glide toward a number (or a vector, each of its three numbers on its own) instea
 
 ## Connect next
 
-- [Delay Number](delay-value.md)
+- [Delay Value](delay-value.md)
 - [Keyframes](keyframes.md)
 - [Motion Path](keyframes-xy.md)
