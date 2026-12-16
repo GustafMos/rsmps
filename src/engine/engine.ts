@@ -193,7 +193,7 @@ const formatKey = (format: Scope['format']): string => (format ? `^${format}` : 
 /** Node and inbound-wire maps of a graph, built once per graph object (the cache-hit path then does no O(nodes) work to start). */
 /** Documents with another project length / loop setting, by original document then `duration|loop` (`scopeClock`). */
 const clockGraphs = new WeakMap<GraphDoc, Map<string, GraphDoc>>();
-type GraphIdx = { nodes: Map<string, NodeInstance>; inbound: Map<string, Edge[]>; feedbackIn: Map<string, Edge[]>; delayed: Set<Edge> };
+type GraphIdx = { nodes: Map<string, NodeInstance>; inbound: Map<string, Edge[]>; feedbackIn: Map<string, Edge[]>; delayed: Set<Edge>; slot: Set<Edge>; afterIn: Set<Edge> };
 const indexMemo = new WeakMap<GraphDoc, GraphIdx>();
 function graphIndex(graph: GraphDoc, registry: Registry): GraphIdx {
   const hit = indexMemo.get(graph);
@@ -206,14 +206,20 @@ function graphIndex(graph: GraphDoc, registry: Registry): GraphIdx {
   // Wires that leave a DELAYED output (OutputDef.delayed): they carry the source's value from the previous frame, so they are not
   // dependencies of this frame (structure signatures stop at them; the evaluator reads the source at frame - 1).
   const delayed = new Set<Edge>();
+  // Slot wires (OutputDef.slot): `slot` = wires that leave a slot output (they carry the source's EARLY part, evaluated without its afterSlot
+  // inputs, so the loop they close through an afterSlot input never shows); `afterIn` = wires into an afterSlot input (the early part ignores them).
+  const slot = new Set<Edge>();
+  const afterIn = new Set<Edge>();
   for (const e of graph.edges) {
     if (defOf(registry, nodes.get(e.from.node))?.outputs[e.from.port]?.delayed) delayed.add(e);
+    if (defOf(registry, nodes.get(e.from.node))?.outputs[e.from.port]?.slot) slot.add(e);
+    if ((defOf(registry, nodes.get(e.to.node))?.inputs[e.to.port] as { afterSlot?: true } | undefined)?.afterSlot) afterIn.add(e);
     const map = defOf(registry, nodes.get(e.to.node))?.feedback ? feedbackIn : inbound;
     const list = map.get(e.to.node);
     if (list) list.push(e);
     else map.set(e.to.node, [e]);
   }
-  const idx = { nodes, inbound, feedbackIn, delayed };
+  const idx = { nodes, inbound, feedbackIn, delayed, slot, afterIn };
   indexMemo.set(graph, idx);
   return idx;
 }
@@ -232,6 +238,11 @@ function hasProcessNodes(graph: GraphDoc, registry: Registry): boolean {
     processMemo.set(graph, v);
   }
   return v;
+}
+
+/** Does the node declare slot outputs (OutputDef.slot): is it evaluated in two parts? */
+function hasSlotOutputs(def: AnyNodeDef): boolean {
+  return Object.values(def.outputs as Record<string, { slot?: true }>).some((o) => o.slot);
 }
 
 function hash(str: string): string {
@@ -722,7 +733,7 @@ export class Engine {
         for (const d of view.dynamic) {
           let n = storedCount(groupData(nodeAtPath(root, d.path) ?? { params: {} }));
           if (d.source) {
-            const r = await this.evalNode(d.source.node, sc, true);
+            const r = await this.evalNode(d.source.node, sc, true, this.partOfPort(sc, d.source.node, d.source.port));
             const v = r?.outputs[d.source.port];
             if (typeof v === 'number' && Number.isFinite(v)) n = Math.max(1, Math.round(v));
           }
@@ -764,7 +775,7 @@ export class Engine {
         const here = Math.round(scope.frame);
         const back = here - 1 < 0 && project.loop && total > 1 ? total - 1 : here - 1;
         result = back < 0 ? null : await this.evalNode(node.id, { ...scope, frame: back, seconds: back / project.fps });
-      } else result = await this.evalNode(node.id, scope);
+      } else result = await this.evalNode(node.id, scope, false, viewPort ? this.partOfPort(scope, node.id, viewPort) : undefined);
       await this.captureFeedback(scope);
       if (def && result) {
         const port = target?.port ?? def.previewOutput ?? Object.keys(def.outputs)[0];
@@ -775,7 +786,7 @@ export class Engine {
           const firstIn = Object.keys(def.inputs)[0];
           const edge = firstIn ? (scope.inbound.get(node.id) ?? []).find((e) => e.to.port === firstIn) : undefined;
           if (edge) {
-            const up = await this.evalNode(edge.from.node, scope);
+            const up = await this.evalNode(edge.from.node, scope, false, this.partOfPort(scope, edge.from.node, edge.from.port));
             value = up?.outputs[edge.from.port] ?? null;
             if (up) made = { result: up, port: edge.from.port };
           }
@@ -1390,12 +1401,12 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
    * `lite`: the caller only reads outputs that are not textures (regions, numbers), so a weightless LiteEntry is as good as a full
    * result and the node's inputs need not be evaluated at all.
    */
-  private evalNode(id: string, scope: Scope, lite = false): Promise<NodeResult | null> {
-    const memoKey = `${id}@${scope.frame}${lite ? '~' : ''}`;
+  private evalNode(id: string, scope: Scope, lite = false, part?: 'slot'): Promise<NodeResult | null> {
+    const memoKey = `${id}@${scope.frame}${lite ? '~' : ''}${part ? '|slot' : ''}`;
     const existing = scope.memo.get(memoKey);
     if (existing) return existing;
     const known = this.staticNodes.get(scope.graph);
-    const sKey = scope.staticNew ? `${id}|${scope.item}/${scope.itemCount}|${scope.quality}|${scope.canvas.width}x${scope.canvas.height}|${scope.fullCanvas.width}x${scope.fullCanvas.height}|${scope.proxy}|${lite ? 1 : 0}` : '';
+    const sKey = scope.staticNew && !part ? `${id}|${scope.item}/${scope.itemCount}|${scope.quality}|${scope.canvas.width}x${scope.canvas.height}|${scope.fullCanvas.width}x${scope.fullCanvas.height}|${scope.proxy}|${lite ? 1 : 0}` : '';
     if (sKey) {
       let hitKey = known?.get(sKey) ?? '';
       let entry = hitKey ? this.cache.get(hitKey) : undefined;
@@ -1414,17 +1425,17 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         this.staticNodeHits++;
         this.frontier.add(entry.key);
         const res: NodeResult = { key: entry.key, outputs: entry.outputs, tv: false };
-        if (this.liveWanted.size) this.liveRecord(this.liveKeyOf(id, scope, lite), scope, res);
+        if (this.liveWanted.size) this.liveRecord(this.liveKeyOf(id, scope, lite, part), scope, res);
         const hit = Promise.resolve<NodeResult | null>(res);
         scope.memo.set(memoKey, hit);
         return hit;
       }
     }
-    const promise = this.evalNodeInner(id, scope, lite).then(
+    const promise = this.evalNodeInner(id, scope, lite, part).then(
       (r) => {
         if (sKey && r && !r.tv && this.cache.has(r.key) && !this.staticOptional(scope, id)) scope.staticNew!.push([sKey, r.key, `${this.structSig(id, scope, new Set(), false, scope.sigMemo)}|${sKey}`]);
         // a node somebody looks back into: this frame's result goes into its history (rendered just now or found in the cache)
-        if (r && this.liveWanted.size) this.liveRecord(this.liveKeyOf(id, scope, lite), scope, r);
+        if (r && this.liveWanted.size) this.liveRecord(this.liveKeyOf(id, scope, lite, part), scope, r);
         return r;
       },
       (err) => {
@@ -1439,7 +1450,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
   /** Nodes with optional outputs (and process nodes) are never taken by the per-node fast path: what they produce depends on the evaluation's target / their process state. */
   private staticOptional(scope: Scope, id: string): boolean {
     const def = defOf(this.registry, scope.nodes.get(id));
-    return !def || !!def.optionalOutputs?.length || !!def.skippableOutputs?.length || !!def.process;
+    return !def || !!def.optionalOutputs?.length || !!def.skippableOutputs?.length || !!def.process || hasSlotOutputs(def);
   }
 
   /** Key of a node's CPU-only results: everything that decides them (structure upstream, frame, item, quality), no evaluation needed. */
@@ -1451,7 +1462,12 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
     return def.cpu === true && Object.values(def.outputs as Record<string, { type: string }>).some((o) => !isTextureSocket(o.type));
   }
 
-  private async evalNodeInner(id: string, scope: Scope, lite = false): Promise<NodeResult | null> {
+  /** 'slot' when the port is a slot output (its value comes from the node's early part), else undefined. */
+  private partOfPort(scope: Scope, node: string, port: string): 'slot' | undefined {
+    return defOf(this.registry, scope.nodes.get(node))?.outputs[port]?.slot ? 'slot' : undefined;
+  }
+
+  private async evalNodeInner(id: string, scope: Scope, lite = false, part?: 'slot'): Promise<NodeResult | null> {
     const node = scope.nodes.get(id);
     if (!node) return null;
     const def = defOf(this.registry, node);
@@ -1461,7 +1477,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
     }
     if (!def.render) return null; // stream-domain only node: nothing to do per frame
     if (this.shouldAbort?.(scope.quality)) throw new Error('Rendering is paused');
-    const stackKey = `${id}@${scope.frame}`;
+    const stackKey = `${id}@${scope.frame}${part ? '|slot' : ''}`;
     if (scope.stack.has(stackKey)) throw new Error('Cycle in graph');
     scope.stack.add(stackKey);
 
@@ -1472,7 +1488,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
 
       // 0. Analysis nodes: a weightless result for this frame may exist already; then nothing upstream needs to run.
       let liteKey = '';
-      if (!node.bypass && this.liteCapable(def)) {
+      if (!node.bypass && !part && this.liteCapable(def)) {
         liteKey = this.liteKeyOf(id, scope) + psig;
         const hit = lite ? this.lite.get(liteKey) : undefined;
         if (hit) {
@@ -1482,8 +1498,10 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       }
 
       // 1. Gather inputs (sockets and param sockets) from upstream.
-      const edges = scope.inbound.get(id) ?? [];
-      const delayedIn = graphIndex(scope.graph, this.registry).delayed;
+      const gidx = graphIndex(scope.graph, this.registry);
+      // The early part (slot outputs) does not see the afterSlot inputs: their wires are not read, not keyed, not pulled.
+      const edges = part ? (scope.inbound.get(id) ?? []).filter((e) => !gidx.afterIn.has(e)) : (scope.inbound.get(id) ?? []);
+      const delayedIn = gidx.delayed;
       const inputs: Record<string, Value | Value[] | null> = {};
       const sigs: string[] = [];
       const wiredParams: Record<string, Value> = {};
@@ -1492,7 +1510,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       const tvPorts = new Set<string>();
       const lazyWired = new Set<string>();
       for (const [name, idef] of Object.entries(def.inputs as Record<string, { type: string; multi?: boolean }>)) {
-        inputs[name] = idef.multi ? [] : null;
+        inputs[name] = idef.multi && !(part && (idef as { afterSlot?: true }).afterSlot) ? [] : null;
       }
       for (const edge of edges) {
         const lazyDef = def.inputs[edge.to.port] as { lazy?: boolean; freezeLive?: boolean | ((params: Record<string, unknown>) => boolean) } | undefined;
@@ -1526,11 +1544,11 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
           if (back < 0 || depth > total + 1 || (evalScope.quality === 'preview' && depth > Engine.DELAY_CAP)) up = null;
           else {
             this.widenAllowance(edge.from.node, 3);
-            up = await this.evalNode(edge.from.node, { ...evalScope, frame: back, seconds: back / scope.graph.project.fps, delay: depth }, !!fromType && !isTextureSocket(fromType));
+            up = await this.evalNode(edge.from.node, { ...evalScope, frame: back, seconds: back / scope.graph.project.fps, delay: depth }, !!fromType && !isTextureSocket(fromType), gidx.slot.has(edge) ? 'slot' : undefined);
           }
           tvIn = true;
           tvPorts.add(edge.to.port);
-        } else up = await this.evalNode(edge.from.node, evalScope, !!fromType && !isTextureSocket(fromType));
+        } else up = await this.evalNode(edge.from.node, evalScope, !!fromType && !isTextureSocket(fromType), gidx.slot.has(edge) ? 'slot' : undefined);
         if (up?.tv) {
           tvIn = true;
           tvPorts.add(edge.to.port);
@@ -1618,13 +1636,14 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       // 2. Bypass: pass the first input through to the first output of a compatible type.
       if (node.bypass) {
         const outputs: Record<string, Value | null> = {};
-        const outNames = Object.keys(def.outputs);
+        // a node with slot outputs bypasses each part into its own outputs
+        const outNames = Object.keys(def.outputs).filter((o) => !!def.outputs[o].slot === !!part);
         for (const [name, idef] of Object.entries(def.inputs as Record<string, { type: string; multi?: boolean }>)) {
           const out = outNames.find((o) => def.outputs[o].type === idef.type && !(o in outputs));
           const v = inputs[name];
           if (out) outputs[out] = Array.isArray(v) ? (v[0] ?? null) : v;
         }
-        const bypassKey = hash(`bypass|${sortByPort(sigs).join('|')}|c${scope.canvas.width}x${scope.canvas.height}`);
+        const bypassKey = hash(`bypass|${sortByPort(sigs).join('|')}|c${scope.canvas.width}x${scope.canvas.height}`) + (part ? '|slot' : '');
         if (!Object.values(outputs).some(isPendingColor)) return { key: bypassKey, outputs, tv: tvIn };
         // A color passed through a bypassed node as a picture: the flat picture belongs to a cache entry of its own.
         const kept = this.cache.get(bypassKey);
@@ -1658,7 +1677,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       // 3. Required inputs missing → the node produces nothing.
       for (const [name, idef] of Object.entries(def.inputs as Record<string, { required?: boolean; multi?: boolean }>)) {
         const v = inputs[name];
-        if (lazyWired.has(name)) continue;
+        if (lazyWired.has(name) || (part && (idef as { afterSlot?: true }).afterSlot)) continue;
         if (idef.required && (v === null || (Array.isArray(v) && v.length === 0))) return { key: `empty:${id}`, outputs: {}, tv: tvIn };
       }
 
@@ -1694,12 +1713,12 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       const wantedSig = optional.length ? `|w${[...wantedSet].sort().join(',')}` : '';
       const staticSig = hash(
         `${def.id}|${Object.keys(wiredParams).length ? stableStringify(def.keyParams ? def.keyParams(raw) : raw) : settingsText(node.params, undefined, false, () => stableStringify(def.keyParams ? def.keyParams(raw) : raw))}|${sortByPort(sigs).join('|')}|u${ref.unit}|c${scope.canvas.width}x${scope.canvas.height}${formatKey(scope.format)}|${scope.quality}${wantedSig}${psig}`,
-      );
+      ) + (part ? '|slot' : '');
       const readsKey = `${id}|${staticSig}`;
       const known = this.reads.get(readsKey);
       const fullKey = (r: { time: boolean; item: boolean; path?: boolean; delay?: boolean }) =>
         staticSig + (r.path ? `^${id}` : '') + (r.delay ? `~${scope.delay ?? 0}` : '') + (r.time ? `@${scope.frame}/${scope.graph.project.fps}/${scope.graph.project.duration}/${scope.graph.project.loop}${scope.graph.project.loopLength !== undefined ? `/${scope.graph.project.loopLength}` : ''}` : '') + (r.item ? `#${scope.item}/${scope.itemCount}` : '');
-      const stateful = statefulNow(def, this.projectNow(scope.graph.project));
+      const stateful = !part && statefulNow(def, this.projectNow(scope.graph.project));
       const ringSig = `${staticSig}#${scope.item}/${scope.itemCount}`;
       if (stateful) {
         const served = this.serveFromRing(id, ringSig, scope);
@@ -1751,7 +1770,9 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         (selfBase ??= `${this.structSig(id, scope, new Set(), false, variantMemo(scope, false, false, !!def.previousLoose?.(scope.nodes.get(id)?.params ?? {})), def.previousKey, false, !!def.previousLoose?.(scope.nodes.get(id)?.params ?? {}))}|u${ref.unit}|${scope.canvas.width}x${scope.canvas.height}${formatKey(scope.format)}|${scope.quality}|${scope.item}/${scope.itemCount}`);
       const ctx = {
         inputVaries: (input: string) => tvPorts.has(input),
+        part,
         previous: (opts?: { wrap?: boolean; carry?: boolean; back?: number }) => {
+          if (part) throw new Error(`${def.id}: the early part (slot outputs) may not use ctx.previous: it must be a function of its inputs and time only`);
           if (!def.usesPrevious) return null;
           used.time = true;
           // frame 0 of a loop has a previous one only when the node asks (`wrap`): the last frame of the loop. `back` looks further back
@@ -1769,6 +1790,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
           return v;
         },
         lastState: () => {
+          if (part) throw new Error(`${def.id}: the early part (slot outputs) may not use ctx.lastState: it must be a function of its inputs and time only`);
           if (!statefulNow(def, this.projectNow(scope.graph.project))) return null;
           used.time = true;
           const e = this.stateOf(id, scope.format);
@@ -1801,13 +1823,13 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
           return id;
         },
         proxy: scope.proxy,
-        wants: (output: string) => !optional.includes(output) || wantedSet.has(output),
+        wants: (output: string) => (!!def.outputs[output]?.slot === !!part || !hasSlotOutputs(def)) && (!optional.includes(output) || wantedSet.has(output)),
         unitFor: (w: number, h: number) => this.unitFor(scope.graph, w, h, scope.proxy),
         canvasAt: (proxy: number) => this.scopeAt(scope, proxy).canvas,
         px: (unitPixels: number, r?: { unit: number }) => unitPixels * (r ?? ref).unit,
         inputIsLive: (input: string) => {
           const edge = edges.find((e) => e.to.port === input);
-          return !!edge && this.dependsOnLive(edge.from.node, scope);
+          return !!edge && this.dependsOnLive(edge.from.node, scope, gidx.slot.has(edge) ? 'slot' : undefined);
         },
         inputSignature: (input: string, opts?: { ignoreLiveTick?: boolean }) => {
           const edge = edges.find((e) => e.to.port === input);
@@ -1830,8 +1852,10 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
           return parts.sort().join(';');
         },
         pull: async (input: string, at?: { seconds?: number; wire?: number; proxy?: number; fractional?: boolean; duration?: number; loop?: boolean }) => {
+          if (part && (def.inputs as Record<string, { afterSlot?: true }>)[input]?.afterSlot) throw new Error(`${def.id}: the early part (slot outputs) may not read the afterSlot input "${input}"`);
           const edge = edges.filter((e) => e.to.port === input)[at?.wire ?? 0];
           if (!edge) return null;
+          const upPart: 'slot' | undefined = gidx.slot.has(edge) ? 'slot' : undefined;
           // No `at` = current frame. That only makes this node time-dependent when what it pulled varies with time: a static
           // upstream gives the same picture on every frame, so a pass-through node (Cache / Bake) stays cacheable.
           // `at.proxy` = evaluate the input at another ABSOLUTE proxy factor (docs/ENGINE.md, Pending rules): same graph, canvas / unit / sources at that factor.
@@ -1858,7 +1882,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
             !!upDef &&
             !statefulNow(upDef, this.projectNow(base.graph.project)) &&
             !def.holdsLiveMoments &&
-            this.dependsOnLive(edge.from.node, scope);
+            this.dependsOnLive(edge.from.node, scope, upPart);
           // further back than a history reaches (a held moment of a node that is not flagged): the plain way, as before
           const live = liveCapable && frame !== scope.frame && -this.frameOffset(scope.frame, frame, base.graph.project) < Engine.LIVE_HISTORY_MAX;
           if (frame !== scope.frame && !live) this.widenAllowance(edge.from.node, Math.abs(scope.frame - frame) + 1);
@@ -1871,12 +1895,12 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
           if (!otherFrame && pullActive++ === 0) pullFrom = performance.now();
           let up: NodeResult | null;
           try {
-            up = await this.evalNode(edge.from.node, subScope, lite);
+            up = await this.evalNode(edge.from.node, subScope, lite, upPart);
             if (live && up) {
               const back = -this.frameOffset(scope.frame, frame, base.graph.project);
               // back <= 0: a pull into the future has no history to ask: it gets the current result, like a plain pull
               if (back > 0) {
-                const rk = this.liveKeyOf(edge.from.node, nowScope, lite);
+                const rk = this.liveKeyOf(edge.from.node, nowScope, lite, upPart);
                 this.liveWant(rk, back);
                 this.liveRecord(rk, nowScope, up); // it may have run before anybody asked for history
                 const ring = this.liveRings.get(rk);
@@ -1888,7 +1912,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
             // A time-shifted look at the current frame (the clamp at the start of the clip): not history yet, but it shows the node is being
             // looked into, so its pictures are kept from this very frame on and the first echoes are not missing one.
             if (liveCapable && frame === scope.frame && up) {
-              const rk = this.liveKeyOf(edge.from.node, nowScope, lite);
+              const rk = this.liveKeyOf(edge.from.node, nowScope, lite, upPart);
               this.liveWant(rk, 1);
               this.liveRecord(rk, nowScope, up);
             }
@@ -1954,14 +1978,18 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
           } else if (isPendingColor(v)) inputs[name] = this.flatPicture(v.pendingColor, scope);
         }
         outputs = ((await def.render(ctx as never)) ?? {}) as Record<string, Value | null>;
+        if (hasSlotOutputs(def)) {
+          // each part gives only its own outputs (the early part the slot ones, the main part the others)
+          outputs = Object.fromEntries(Object.entries(outputs).filter(([k]) => !!def.outputs[k]?.slot === !!part || !def.outputs[k]));
+        }
         this.checkOutputs(def, outputs);
         if (stateful && outputs.state !== undefined) {
           const wrapped = !!def.keepsStateAcrossLoop && this.wrapsLoop(this.stateOf(id, scope.format)?.cur.frame ?? -1, Math.round(scope.frame), scope.graph.project);
           this.keepState(id, scope.frame, outputs.state, scope.format, wrapped);
           ringPending = { sig: ringSig, wrapped };
         }
-        if (def.feedback) this.feedbackRan.set(id, scope);
-        if (def.onlyAffect) this.applyOnlyAffect(def, inputs, outputs, params, scope.format);
+        if (def.feedback && !part) this.feedbackRan.set(id, scope);
+        if (def.onlyAffect && !part) this.applyOnlyAffect(def, inputs, outputs, params, scope.format);
         this.carryLayers(def, inputs, outputs);
         await this.gpu.checkErrors();
         if (this.measureGpu) await this.gpu.device.queue.onSubmittedWorkDone().catch(() => undefined);
@@ -2000,7 +2028,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       this.cache.set(key, { key, node: id, tv, outputs, bytes, lastUsed: this.tick, renderMs });
       this.cacheBytes += bytes;
       this.holdLayers(outputs);
-      if (def.usesPrevious && used.time) {
+      if (def.usesPrevious && used.time && !part) {
         const idx = `${selfBaseOf()}@${scope.frame}`;
         this.selfIndex.delete(idx);
         this.selfIndex.set(idx, key);
@@ -2019,22 +2047,27 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
   }
 
   /** Hash of a node and everything upstream of it (types, stored params, wiring): changes only when the graph is edited. */
-  private structSig(id: string, scope: Scope, seen: Set<string>, full = false, memo: Map<string, string> = new Map(), onlyParams?: string[], skipLive = false, loose = false): string {
+  private structSig(id: string, scope: Scope, seen: Set<string>, full = false, memo: Map<string, string> = new Map(), onlyParams?: string[], skipLive = false, loose = false, part?: 'slot'): string {
     // With `onlyParams` the root is a partial fingerprint: never read from or written to the shared memo (its upstream nodes are).
-    const done = onlyParams ? undefined : memo.get(id);
+    // `part: 'slot'` = the node's early part (slot outputs): its own memo / `seen` entry, and the afterSlot inputs are left out of it.
+    const mk = part ? `${id}|slot` : id;
+    const done = onlyParams ? undefined : memo.get(mk);
     if (done) return done;
-    if (seen.has(id)) return 'cycle';
-    seen.add(id);
+    if (seen.has(mk)) return 'cycle';
+    seen.add(mk);
     const node = scope.nodes.get(id);
     if (!node) {
-      seen.delete(id);
+      seen.delete(mk);
       return 'missing';
     }
     // sorted by socket, but the order of the wires into one socket is kept (the layers of a Stack): a reordered wire is a different structure
     // a wire out of a delayed output ends the signature (the loop it closes would never end): it counts as "last frame's <that node's type>"
-    const delayedEdges = graphIndex(scope.graph, this.registry).delayed;
+    // a wire out of a slot output takes the EARLY-part signature of its source (so the loop through an afterSlot input ends there)
+    const sidx = graphIndex(scope.graph, this.registry);
+    const delayedEdges = sidx.delayed;
     const ins = (scope.inbound.get(id) ?? [])
-      .map((e) => [e.to.port, `${e.to.port}<${e.from.port}${e.convert ? '>' + e.convert : ''}:${delayedEdges.has(e) ? `delayed:${scope.nodes.get(e.from.node)?.type}` : this.structSig(e.from.node, scope, seen, full, memo, undefined, skipLive, loose)}`] as const)
+      .filter((e) => !part || !sidx.afterIn.has(e))
+      .map((e) => [e.to.port, `${e.to.port}<${e.from.port}${e.convert ? '>' + e.convert : ''}:${delayedEdges.has(e) ? `delayed:${scope.nodes.get(e.from.node)?.type}` : this.structSig(e.from.node, scope, seen, full, memo, undefined, skipLive, loose, sidx.slot.has(e) ? 'slot' : undefined)}`] as const)
       .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
       .map((x) => x[1])
       .join(',');
@@ -2055,9 +2088,9 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
     }
     // `full`: independent of the playback proxy, so a signature taken while playing equals one taken while paused.
     const c = full ? scope.fullCanvas : scope.canvas;
-    const sig = hash(`${node.type}|${loose ? '' : settingsText(node.params, onlyParams, skipLive)}${media}|${loose ? 'loose|' : ''}${node.bypass ? 1 : 0}|${ins}|${c.width}x${c.height}|${p.fps}|${p.duration}${p.loopLength !== undefined ? `~${p.loopLength}` : ''}|${p.loop}|${p.lengthMode}|${p.referenceSide}${formatKey(scope.format)}`);
-    seen.delete(id);
-    if (!onlyParams) memo.set(id, sig);
+    const sig = hash(`${node.type}|${loose ? '' : settingsText(node.params, onlyParams, skipLive)}${media}|${loose ? 'loose|' : ''}${node.bypass ? 1 : 0}|${ins}|${c.width}x${c.height}|${p.fps}|${p.duration}${p.loopLength !== undefined ? `~${p.loopLength}` : ''}|${p.loop}|${p.lengthMode}|${p.referenceSide}${formatKey(scope.format)}${part ? '|slot' : ''}`);
+    seen.delete(mk);
+    if (!onlyParams) memo.set(mk, sig);
     return sig;
   }
 
@@ -2213,7 +2246,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       const edge = (graphIndex(sc.graph, this.registry).feedbackIn.get(id) ?? [])[0];
       const def = defOf(this.registry, sc.nodes.get(id));
       if (edge) {
-        const up = await this.evalNode(edge.from.node, sc, true);
+        const up = await this.evalNode(edge.from.node, sc, true, this.partOfPort(sc, edge.from.node, edge.from.port));
         if (!up) continue; // error / abort / paused: the previous value survives
         const fromType = defOf(this.registry, sc.nodes.get(edge.from.node))?.outputs[edge.from.port]?.type;
         const want = def?.inputs.value?.type;
@@ -2296,34 +2329,37 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
   /* ------------------------------------------------------------------------------------------------------------------------------ */
 
   /** True when the node, or anything wired into it (not through a delayed wire: that one only looks at the past), has a live source's `liveTick`. */
-  private dependsOnLive(id: string, scope: Scope): boolean {
+  private dependsOnLive(id: string, scope: Scope, part?: 'slot'): boolean {
     let memo = liveMemos.get(scope.nodes);
     if (!memo) liveMemos.set(scope.nodes, (memo = new Map()));
-    const delayed = graphIndex(scope.graph, this.registry).delayed;
+    const gi = graphIndex(scope.graph, this.registry);
+    const delayed = gi.delayed;
     const visiting = new Set<string>();
-    const walk = (nid: string): boolean => {
-      const known = memo!.get(nid);
+    // the early part of a node with slot outputs is its own entry (it does not read the afterSlot inputs)
+    const walk = (nid: string, pt?: 'slot'): boolean => {
+      const mk = pt ? `${nid}|slot` : nid;
+      const known = memo!.get(mk);
       if (known !== undefined) return known;
-      if (visiting.has(nid)) return false;
+      if (visiting.has(mk)) return false;
       const n = scope.nodes.get(nid);
       if (!n) return false;
-      visiting.add(nid);
+      visiting.add(mk);
       let r: boolean = 'liveTick' in n.params;
-      if (!r) for (const e of scope.inbound.get(nid) ?? []) if (!delayed.has(e) && walk(e.from.node)) { r = true; break; }
-      visiting.delete(nid);
-      memo!.set(nid, r);
+      if (!r) for (const e of scope.inbound.get(nid) ?? []) if (!delayed.has(e) && !(pt && gi.afterIn.has(e)) && walk(e.from.node, gi.slot.has(e) ? 'slot' : undefined)) { r = true; break; }
+      visiting.delete(mk);
+      memo!.set(mk, r);
       return r;
     };
-    return walk(id);
+    return walk(id, part);
   }
 
   /**
    * Which history a result belongs to: the node and everything that changes what it looks like (size, quality, batch item, project clock).
    * Not the document: every live frame is a new document object, and an edit simply ages the old pictures out.
    */
-  private liveKeyOf(id: string, scope: Scope, lite: boolean): string {
+  private liveKeyOf(id: string, scope: Scope, lite: boolean, part?: 'slot'): string {
     const p = scope.graph.project;
-    return `${id}|${scope.item}/${scope.itemCount}|${scope.quality}|${scope.proxy}|${scope.canvas.width}x${scope.canvas.height}|${p.fps}/${p.duration}/${p.loop}${p.loopLength !== undefined ? `/${p.loopLength}` : ''}${formatKey(scope.format)}${lite ? '~' : ''}`;
+    return `${id}${part ? '|slot' : ''}|${scope.item}/${scope.itemCount}|${scope.quality}|${scope.proxy}|${scope.canvas.width}x${scope.canvas.height}|${p.fps}/${p.duration}/${p.loop}${p.loopLength !== undefined ? `/${p.loopLength}` : ''}${formatKey(scope.format)}${lite ? '~' : ''}`;
   }
 
   /** Someone pulls `back` frames into the past of this history: keep that many (this evaluation and the one before decide). */

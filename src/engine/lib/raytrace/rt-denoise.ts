@@ -46,6 +46,8 @@ export interface RtDenoiseOptions {
   toneWgsl?: string;
   /** Filter strength 0..1 (default 1); the pass count scales it further. 0 = no filtering. */
   strength?: number;
+  /** A pass that was cut part way: pixels above row `y`, and the pixels of the band `y` to `y + band` left of column `x`, carry one more pass than `passes`. */
+  partial?: { y: number; band: number; x: number } | null;
   /** Kept for callers that pass it: the coverage now comes from `accum.cover`, which is 1 everywhere when Sky behind is on. */
   skyBehind?: boolean;
   unit?: number;
@@ -59,7 +61,7 @@ export function rtDenoiseAmount(passes: number, strength = 1): number {
 }
 
 const RESOLVE_WGSL = /* wgsl */ `
-struct U { size: vec2<u32>, passes: f32, pad: f32 }
+struct U { size: vec2<u32>, passes: f32, extraRows: f32, bandEnd: f32, xCut: f32, pad0: f32, pad1: f32 }
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var<storage, read> accum: array<vec4<f32>>;
 @group(0) @binding(2) var<storage, read> cover: array<f32>;
@@ -72,7 +74,10 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
   if (id.x >= u.size.x || id.y >= u.size.y) { return; }
   let idx = id.y * u.size.x + id.x;
   let a = accum[idx];
-  let n = max(u.passes, 1.0);
+  // pixels above extraRows, and in the cut band left of xCut, already have one more pass than u.passes (a pass that was cut: see RtTraceOptions.stop)
+  let fy = f32(id.y);
+  let extra = fy < u.extraRows || (fy < u.bandEnd && f32(id.x) < u.xCut);
+  let n = max(select(u.passes, u.passes + 1.0, extra), 1.0);
   let alpha = clamp(cover[idx] / n, 0.0, 1.0);
   // the sum holds colour x coverage: dividing by the coverage gives the colour of the thing itself (0 where nothing was ever hit)
   var mean = vec3<f32>(0.0);
@@ -272,10 +277,11 @@ export function resolveAndDenoise(
   const coverage = gpu.alloc(width, height, unit, 'rgba16float');
   {
     const pipe = gpu.computePipeline('rt resolve', RESOLVE_WGSL);
-    const ub = gpu.scratch(16, GPUBufferUsage.UNIFORM, 'rt resolve');
-    const u = new ArrayBuffer(16);
+    const ub = gpu.scratch(32, GPUBufferUsage.UNIFORM, 'rt resolve');
+    const u = new ArrayBuffer(32);
     new Uint32Array(u, 0, 2).set([width, height]);
-    new Float32Array(u, 8, 1)[0] = passes;
+    const cut = opts.partial;
+    new Float32Array(u, 8, 4).set([passes, cut ? cut.y : 0, cut ? cut.y + cut.band : 0, cut ? cut.x : 0]);
     device.queue.writeBuffer(ub, 0, u);
     const enc = device.createCommandEncoder({ label: 'rt resolve' });
     const cp = enc.beginComputePass();
@@ -285,7 +291,7 @@ export function resolveAndDenoise(
       device.createBindGroup({
         layout: pipe.getBindGroupLayout(0),
         entries: [
-          { binding: 0, resource: { buffer: ub, size: 16 } },
+          { binding: 0, resource: { buffer: ub, size: 32 } },
           { binding: 1, resource: { buffer: accum.buffer, size: width * height * RT_ACCUM_BYTES } },
           { binding: 2, resource: { buffer: accum.cover, size: Math.max(16, width * height * RT_COVER_BYTES) } },
           { binding: 3, resource: gpu.view(guides.albedo.texture) },

@@ -855,6 +855,11 @@ export interface InputDef {
    * node renders again only when something is edited (Palette: extract once, not 30 times a second). The pull still returns the live picture of that moment.
    */
   freezeLive?: boolean | ((params: Record<string, unknown>) => boolean);
+  /**
+   * The node's early part (its `slot` outputs) may not read this input: in that part `ctx.in` holds null for it and `ctx.pull` on it throws.
+   * Only the main part sees it. Wiring one of the node's own slot outputs (through other nodes) back into it is legal. See `OutputDef.slot`.
+   */
+  afterSlot?: true;
   /** Show the socket only while this returns true (or while a wire is on it). Presentation only: hidden sockets still work. */
   visibleIf?: (params: Record<string, unknown>) => boolean;
   /**
@@ -877,6 +882,14 @@ export interface OutputDef {
    * cached steps from at most 3 frames back, an export ('final') goes back as far as needed, so it stays exact and order-independent.
    */
   delayed?: boolean;
+  /**
+   * A SLOT output: part of the node's "early part". The engine evaluates the slot outputs as a unit of their own (`ctx.part === 'slot'`) that
+   * may not read the node's `afterSlot` inputs, so a wire that leaves a slot output and re-enters the same node through an `afterSlot` input
+   * is a legal loop (the editor accepts it, the engine reports no cycle). A slot output must be a function of the node's other inputs and of
+   * time only (never of lastState / keepState / previous). In the early part `render` returns only slot outputs; in the main part only the
+   * others. Cannot be combined with `delayed`. A node with slot outputs needs at least one `afterSlot` input and vice versa. See docs/ENGINE.md, "Slot outputs".
+   */
+  slot?: true;
 }
 
 /**
@@ -1558,6 +1571,11 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
    * `NodeDef.optionalOutputs` or `NodeDef.skippableOutputs` (the kernel then keys the cache by the answer); for any other output it is always true.
    */
   wants(output: string): boolean;
+  /**
+   * Which part of the node is being evaluated: 'slot' = the early part (only the `slot` outputs are wanted; `afterSlot` inputs are absent),
+   * absent = the main part (only the non-slot outputs). Only meaningful for a node that declares slot outputs.
+   */
+  part?: 'slot';
   /**
    * True when what is wired to `input` changes with time (so frames differ), false when it is the same picture on every
    * frame (a still, a generator without motion). Valid for a normal input after evaluation and for a `lazy` input after its
