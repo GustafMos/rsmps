@@ -8,6 +8,13 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 - Scope Waterfall and other setups where a video's Sound drives a picture played far too slowly. A Sound wire made the video decode a whole picture every time the picture node was drawn; with Infinite Zoom's "frames older per level" that was 17 video pictures per frame. A Sound wire no longer draws the source's picture.
 - While playing, effects that look back in time (Infinite Zoom with older levels, Echo, Frame Blend, Motion Smear and others) reuse the pictures that were really drawn instead of drawing each earlier frame again. Frames that playback skipped no longer make it slower still. Paused pictures and exports are exact, as before.
 
+## [0.90.0-beta.36] - 2026-12-16
+
+Fill cache no longer works through every frame of a still picture.
+
+### Fixed
+- **Fill cache** on a project where nothing moves (for example one photo into the Output) no longer draws and stores the same picture for every frame of the timeline. It says "Nothing moves here: it is one picture, so there is nothing to cache" and does no work. As soon as something moves, it caches as before.
+
 ## [0.90.0-beta.35] - 2026-12-16
 
 A new look: floating cards, and wires that show what the graph is doing.

@@ -75,6 +75,7 @@ export function spareWhilePlaying(timeLeftMs: number, estimateMs: number, waited
 export const FILL_STARVED_MS = 2000;
 export const FILL_WAITING_PLAYING = 'Playback is using all the time, so frames are cached slowly. Pause for the fastest fill.';
 export const FILL_WAITING_HIDDEN = 'Paused while the app is in the background. It goes on when you come back.';
+export const FILL_STILL = 'Nothing moves here: it is one picture, so there is nothing to cache.';
 export const FILL_WAITING_JOB = 'Waiting for a background job (a "caching" card) to finish.';
 
 /**
@@ -103,6 +104,8 @@ export interface FillCacheInfo {
   total: number;
   /** Plain-language reason when the state is 'unavailable', or why 'filling' is slow or waiting. */
   why: string;
+  /** True when the view is one picture on every frame (state is 'done'): there is nothing to cache. */
+  still?: boolean;
 }
 
 /** Name of the setting that limits the frame cache (Settings > Performance). */
@@ -116,6 +119,7 @@ export function fillCacheText(i: FillCacheInfo, short = false): string {
     case 'filling':
       return short ? `${i.cached}/${i.total}${i.why ? ' (slow)' : ''}` : `Caching ${i.cached} of ${i.total} frames${i.why ? `. ${i.why}` : ''}`;
     case 'done':
+      if (i.still) return short ? 'Still picture' : FILL_STILL;
       return short ? 'All cached' : `All ${i.total} frames cached`;
     case 'full':
       return short ? `Full ${i.cached}/${i.total}` : `Memory full: ${i.cached} of ${i.total} frames fit. Raise ${CACHE_LIMIT_SETTING} in Settings > Performance.`;
