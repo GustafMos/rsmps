@@ -29,7 +29,7 @@ afterAll(() => {
 
 const FRAMES = Number(process.env.FF ?? 12);
 
-async function setup(kind: 'noise' | 'points' | 'rain' | 'torus' | 'feedback' | 'sand' = 'noise') {
+async function setup(kind: 'noise' | 'still' | 'points' | 'rain' | 'torus' | 'feedback' | 'sand' = 'noise') {
   const gpu = await testGpu();
   const registry = new Registry();
   registerBuiltins(registry);
@@ -53,7 +53,7 @@ async function setup(kind: 'noise' | 'points' | 'rain' | 'torus' | 'feedback' | 
   const a =
     kind === 'points'
       ? addNode(createGraph('fill'), registry, 'simulate-points', { x: 0, y: 0 }, { born: 'start', amount: 100, maxPoints: 500, life: 50, speed: 3, size: 0.05 })
-      : addNode(createGraph('fill'), registry, 'noise', { x: 0, y: 0 }, {});
+      : addNode(createGraph('fill'), registry, 'noise', { x: 0, y: 0 }, { evolution: kind === 'still' ? 0 : 1 }); // moving, except 'still': a still picture is not filled
   const b = addNode(a.graph, registry, kind === 'points' ? 'draw-points' : 'image-out', { x: 0, y: 0 }, {});
   let graph = connect(b.graph, registry, { node: a.node.id, port: kind === 'points' ? 'points' : 'image' }, { node: b.node.id, port: kind === 'points' ? 'points' : 'image' });
   let out = b.node.id;
@@ -170,6 +170,19 @@ describe('Fill cache (real Player)', () => {
     expect(player.getState().cachedFrames.size).toBe(FRAMES);
     player.dispose();
   }, 60_000);
+
+  it('a still picture is not filled: one picture, nothing to cache', async () => {
+    const { player, evaluations } = await setup('still');
+    await sleep(400);
+    player.setFillCache(true);
+    expect(await until(() => player.getState().fillCache.state === 'done')).toBe(true);
+    const before = evaluations();
+    await sleep(1200);
+    const s = player.getState();
+    expect(s.fillCache.still).toBe(true);
+    expect(s.cachedFrames.size).toBeLessThanOrEqual(1);
+    expect(evaluations() - before).toBe(0); // nothing keeps rendering
+  });
 
   it('fills every frame without moving the playhead, then plays from the cache at the finest size', async () => {
     const { player, evaluations } = await setup();
