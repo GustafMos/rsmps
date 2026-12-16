@@ -211,6 +211,7 @@ export function MeshWarp3dOverlay({ nodeId, stage }: { nodeId: string; stage: Re
             <HelpButton text={help} />
             {/* on a phone the row is tight: the hint is left out (the pressed Depth button shows the mode) so Orbit view stays in reach */}
             {(!phone || cageWired) && <span className="rs-giz__note" role="status">{note}</span>}
+            {phone && keyPlace && !cageWired && <span className="rs-giz__note" role="status" data-testid="warp3d-keystatus">{keyPlace.here >= 0 ? `Key ${keyPlace.here + 1}/${keyPlace.count}` : keyPlace.count ? 'Between' : 'No keys'}</span>}
             {!cageWired && (
               <>
                 <MeshKeyButtons place={keyPlace} phone={phone} what="cage" onKey={keyNow} onJump={jump} onDelete={() => ed.deleteMeshKey(nodeId)} />

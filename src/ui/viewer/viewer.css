@@ -357,6 +357,9 @@
 .rs-warp .rs-giz__svg { z-index: 6; }
 .rs-warp > .rs-b2d__chips { left: 50%; transform: translateX(-50%); width: max-content; }
 .rs-warp > .rs-b2d__chips > .rs-giz__bar { position: static; }
+/* a narrow picture: the row wraps onto a second line instead of running over itself (Key, previous / next / delete, Depth, Proportional Edit, Reset) */
+.rs-warp > .rs-b2d__chips > .rs-giz__bar { flex-wrap: wrap; white-space: normal; height: auto; min-height: 30px; justify-content: center; row-gap: 2px; padding: 2px; }
+.rs-warp > .rs-b2d__chips > .rs-giz__bar .rs-btn, .rs-warp > .rs-b2d__chips > .rs-giz__bar .rs-giz__note { white-space: nowrap; }
 .rs-pmap__hit { fill: transparent; stroke: none; pointer-events: all; cursor: pointer; touch-action: none; }
 .rs-pmap__surface[data-selected='1'] .rs-pmap__hit { cursor: move; }
 
