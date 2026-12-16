@@ -46,6 +46,10 @@ export function speedSentence(s: PerfSnapshot, nameOf: (id: string) => string, t
   if (reached >= s.projectFps * 0.93) {
     return `Your project runs at ${fps} fps and keeps up. It cannot go faster than that: raise the speed in Project settings to go faster.`;
   }
+  // The wait is long while the evaluation itself was short, over a run of frames: the browser reports "done" late (measured, not sniffed).
+  if (w.frames >= 5 && w.gpuWaitAvg > 50 && w.gpuWaitAvg > w.evalAvg * 4) {
+    return 'The browser is slow to report when the graphics card is done. Chrome, Edge or the desktop app play this faster.';
+  }
   const waiting = w.readbackAvg + w.gpuWaitAvg;
   if (w.evalAvg > 0 && waiting > w.evalAvg * 0.4 && waiting > 6) {
     return 'A lot of each picture is spent waiting for the graphics card. Fewer or lighter effects, or a smaller picture, will help.';

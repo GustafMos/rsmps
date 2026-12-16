@@ -1,4 +1,4 @@
-import { uncountedAlloc } from '../../gpu/gpu';
+import { uncountedAlloc, settleGpu } from '../../gpu/gpu';
 /**
  * Gas: a 3D grid fluid on the GPU (compute shaders) for fire, smoke, steam and explosions.
  *
@@ -616,7 +616,7 @@ export class GasSolver {
       pass.end();
       enc.copyBufferToBuffer(out, 0, stage, 0, bytes);
       this.device.queue.submit([enc.finish()]);
-      await stage.mapAsync(GPUMapMode.READ);
+      await settleGpu(this.device, stage.mapAsync(GPUMapMode.READ));
       const words = new Uint32Array(stage.getMappedRange().slice(0, bytes));
       stage.unmap();
       const res = new Uint8Array(this.cells * 2);
@@ -639,7 +639,7 @@ export class GasSolver {
       const enc = this.device.createCommandEncoder({ label: 'gas read' });
       enc.copyBufferToBuffer(this.field, 0, stage, 0, bytes);
       this.device.queue.submit([enc.finish()]);
-      await stage.mapAsync(GPUMapMode.READ);
+      await settleGpu(this.device, stage.mapAsync(GPUMapMode.READ));
       const out = new Float32Array(stage.getMappedRange().slice(0, bytes));
       stage.unmap();
       return out;

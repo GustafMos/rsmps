@@ -68,6 +68,12 @@ export interface EvalRequest {
    * the way Draw Points does with its default settings. A preview only; nothing is wired. Use `EvalGate.evaluateHeld`, which makes it.
    */
   asPicture?: boolean;
+  /**
+   * The player is PLAYING and this is a preview picture for the screen. A time-shifted pull ("the picture N frames ago") may then be answered
+   * from what the upstream node really drew a moment ago (`liveRings`) instead of drawing that past frame again: frames playback skipped were
+   * never drawn, so drawing them would make every picture slower, which skips more. Never set for paused, final or export renders (exact).
+   */
+  playing?: boolean;
 }
 
 export interface EvalResult {
@@ -697,6 +703,7 @@ export class Engine {
     const { width: cw, height: ch } = proxySize(frame0, proxy);
     const fullCanvas = { width: Math.max(1, Math.round(frame0.width)), height: Math.max(1, Math.round(frame0.height)) };
     this.rootFrame = frame;
+    this.playingNow = !!req.playing && (req.quality ?? 'preview') === 'preview';
     // The picture format of this evaluation (see Scope.format). Only a High precision project asks the device anything.
     const pictureFormat: Scope['format'] = project.precision === 'high' && (await this.gpu.floatTargets()) ? 'rgba16float' : undefined;
     const makeScope = (graph: GraphDoc): Scope => {
@@ -1533,6 +1540,17 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         }
         const upDef = defOf(this.registry, scope.nodes.get(edge.from.node));
         const fromType = upDef?.outputs[edge.from.port]?.type;
+        // A SOUND wire carries nothing the picture side can read (sound is made in the audio engine; a picture node reads its numbers through
+        // `Host.signal`, by time). So the node upstream is NOT rendered for it: a Media In whose Sound alone feeds a Scope must not decode a
+        // video picture each time the Scope is drawn (once per past frame for a time-shifted pull: Infinite Zoom drew 17 per picture).
+        // The wire still counts in the node's identity (structure and settings upstream), and it makes the node time-dependent like any
+        // moving source (what it reads through `Host.signal` changes with time).
+        if (fromType === 'audio' && (def.inputs as Record<string, { type?: string }>)[edge.to.port]?.type === 'audio') {
+          sigs.push(`${edge.to.port}=sound:${this.structSig(edge.from.node, scope, new Set(), false, scope.sigMemo)}:${edge.from.port}:${scope.item}:${scope.proxy}`);
+          tvIn = true;
+          tvPorts.add(edge.to.port);
+          continue;
+        }
         // `sizedByFirst`: the wires after the first one see the first picture's size as the frame.
         const sizedIn = def.inputs[edge.to.port] as { multi?: boolean; sizedByFirst?: boolean } | undefined;
         let evalScope = scope;
@@ -1885,17 +1903,23 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
           // recent results. Only while the evaluation is at its own frame (a pull made from inside another time-shifted evaluation is rare and
           // keeps the plain way), and never for a stateful node (its own ring, `serveFromRing`, answers those).
           const upDef = defOf(this.registry, scope.nodes.get(edge.from.node));
-          const liveCapable =
+          const liveBase =
             timed &&
             this.liveHistory &&
             !at?.fractional &&
             Math.round(scope.frame) === this.rootFrame &&
             !!upDef &&
             !statefulNow(upDef, this.projectNow(base.graph.project)) &&
-            !def.holdsLiveMoments &&
-            this.dependsOnLive(edge.from.node, scope, upPart);
+            !def.holdsLiveMoments;
+          // a live source, or (while playing a preview) anything: what it drew a moment ago stands in for a past frame nobody drew
+          const fromLive = liveBase && this.dependsOnLive(edge.from.node, scope, upPart);
+          const liveCapable = liveBase && (fromLive || this.playingNow);
+          const backNow = -this.frameOffset(scope.frame, frame, base.graph.project);
+          const rkNow = liveCapable ? this.liveKeyOf(edge.from.node, base === scope ? scope : { ...base, frame: scope.frame, seconds: scope.seconds }, lite, upPart) : '';
+          // Not a live source: the kept picture nearest at or before the wanted frame, if the history has one (else this pull draws it exactly, as before)
+          const keptFrame = liveCapable && !fromLive && backNow > 0 ? this.liveNearest(rkNow, frame, base.graph.project) : null;
           // further back than a history reaches (a held moment of a node that is not flagged): the plain way, as before
-          const live = liveCapable && frame !== scope.frame && -this.frameOffset(scope.frame, frame, base.graph.project) < Engine.LIVE_HISTORY_MAX;
+          const live = liveCapable && frame !== scope.frame && backNow < Engine.LIVE_HISTORY_MAX && (fromLive || keptFrame !== null);
           if (frame !== scope.frame && !live) this.widenAllowance(edge.from.node, Math.abs(scope.frame - frame) + 1);
           // A pull at ANOTHER frame is this node's own cost (it asked for the extra frames): evaluate it with throwaway timings so the
           // upstream nodes are not blamed for it in the Speed panel, and leave it in this node's own time. Same-frame pulls are upstream's.
@@ -1906,6 +1930,14 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
           if (!otherFrame && pullActive++ === 0) pullFrom = performance.now();
           let up: NodeResult | null;
           try {
+            // Playing, a node that is not a live source: its history starts from what this node was already given for the CURRENT frame
+            // (found in the evaluation's memo: no extra drawing), so later pictures can be answered from it.
+            if (liveCapable && !fromLive && !live && backNow > 0) {
+              this.liveWant(rkNow, backNow);
+              const given = nowScope.memo.get(`${edge.from.node}@${nowScope.frame}${lite ? '~' : ''}${upPart ? '|slot' : ''}`);
+              const cur = given ? await given : null;
+              if (cur) this.liveRecord(rkNow, nowScope, cur);
+            }
             up = await this.evalNode(edge.from.node, subScope, lite, upPart);
             if (live && up) {
               const back = -this.frameOffset(scope.frame, frame, base.graph.project);
@@ -1916,7 +1948,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
                 this.liveRecord(rk, nowScope, up); // it may have run before anybody asked for history
                 const ring = this.liveRings.get(rk);
                 // the oldest there is when the history is not that long yet: every echo shows the current picture and they part as it fills
-                const e = ring?.[Math.max(0, ring.length - 1 - back)];
+                const e = fromLive ? ring?.[Math.max(0, ring.length - 1 - back)] : ring?.find((x) => x.frame === keptFrame);
                 if (e) up = { key: e.key, outputs: e.outputs, tv: e.tv };
               }
             }
@@ -2243,6 +2275,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
   private feedbackRan = new Map<string, Scope>();
   /** The frame the running evaluation was asked for: feedback nodes rendered at any other frame (Echo, time offset) are not captured. */
   private rootFrame = 0;
+  /** This evaluation is a preview picture of playback (`EvalRequest.playing`). */
+  private playingNow = false;
 
   /**
    * After a frame: for each feedback node that rendered in it, read the value on its (otherwise ignored) input at this frame and keep it as the
@@ -2371,6 +2405,19 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
   private liveKeyOf(id: string, scope: Scope, lite: boolean, part?: 'slot'): string {
     const p = scope.graph.project;
     return `${id}${part ? '|slot' : ''}|${scope.item}/${scope.itemCount}|${scope.quality}|${scope.proxy}|${scope.canvas.width}x${scope.canvas.height}|${p.fps}/${p.duration}/${p.loop}${p.loopLength !== undefined ? `/${p.loopLength}` : ''}${formatKey(scope.format)}${lite ? '~' : ''}`;
+  }
+
+  /** Frame of the kept result nearest at or before `frame` in this history (the short way round a loop), or null when none is kept. */
+  private liveNearest(rk: string, frame: number, project: GraphDoc['project']): number | null {
+    const ring = this.liveRings.get(rk);
+    if (!ring?.length) return null;
+    let best: number | null = null;
+    let bestD = Infinity;
+    for (const e of ring) {
+      const d = this.frameOffset(e.frame, frame, project); // >= 0: the entry is at or before
+      if (d >= 0 && d < bestD) (best = e.frame), (bestD = d);
+    }
+    return best;
   }
 
   /** Someone pulls `back` frames into the past of this history: keep that many (this evaluation and the one before decide). */

@@ -5,7 +5,7 @@
  * material costs, not what the box costs. `copyToTextures` hands
  * the picture of the particles to the Points wire; `snapshot` / `restore` are the checkpoints.
  */
-import { uncountedAlloc } from '../../gpu/gpu';
+import { uncountedAlloc, settleGpu } from '../../gpu/gpu';
 import type { PointsGpuTextures, SimAlloc } from '../points-sim/solver';
 import { dispatchSize, packState } from '../points-sim/solver';
 import { gpuPointsRows, gpuPointsWidth } from '../points-gpu';
@@ -536,7 +536,7 @@ export class MpmSolver {
       const enc = this.device.createCommandEncoder({ label: 'mpm control read' });
       enc.copyBufferToBuffer(this.bt, 0, stage, 0, 32);
       this.device.queue.submit([enc.finish()]);
-      await stage.mapAsync(GPUMapMode.READ);
+      await settleGpu(this.device, stage.mapAsync(GPUMapMode.READ));
       const w = new Uint32Array(stage.getMappedRange().slice(0));
       stage.unmap();
       return { peakBlocks: w[5], overflow: w[4] };
@@ -577,7 +577,7 @@ export class MpmSolver {
       pass.end();
       enc.copyBufferToBuffer(out, 0, stage, 0, bytes);
       this.device.queue.submit([enc.finish()]);
-      await stage.mapAsync(GPUMapMode.READ);
+      await settleGpu(this.device, stage.mapAsync(GPUMapMode.READ));
       const res = new Uint32Array(stage.getMappedRange().slice(0, words * 4));
       stage.unmap();
       return res;
@@ -633,7 +633,7 @@ export class MpmSolver {
       const out = new Uint8Array(this.stateBytes(n));
       let at = 0;
       for (let i = 0; i < stages.length; i++) {
-        await stages[i].mapAsync(GPUMapMode.READ);
+        await settleGpu(this.device, stages[i].mapAsync(GPUMapMode.READ));
         out.set(new Uint8Array(stages[i].getMappedRange()), at);
         stages[i].unmap();
         at += parts[i][1];
@@ -687,7 +687,7 @@ export class MpmSolver {
       const enc = this.device.createCommandEncoder({ label: 'mpm sleep read' });
       enc.copyBufferToBuffer(this.md, 0, stage, 0, n * 32);
       this.device.queue.submit([enc.finish()]);
-      await stage.mapAsync(GPUMapMode.READ);
+      await settleGpu(this.device, stage.mapAsync(GPUMapMode.READ));
       const w = new Float32Array(stage.getMappedRange().slice(0));
       stage.unmap();
       let c = 0;
@@ -710,7 +710,7 @@ export class MpmSolver {
       this.device.queue.submit([enc.finish()]);
       const parts: Uint8Array[] = [];
       for (const s of stages) {
-        await s.mapAsync(GPUMapMode.READ);
+        await settleGpu(this.device, s.mapAsync(GPUMapMode.READ));
         parts.push(new Uint8Array(s.getMappedRange().slice(0)));
         s.unmap();
       }
