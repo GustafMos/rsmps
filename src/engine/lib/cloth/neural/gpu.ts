@@ -8,7 +8,7 @@
  * are compiled with `createComputePipelineAsync` and cached per device; every buffer comes from `gpu.scratch` and goes back in `dispose`;
  * buffer creation, pipeline creation and submits run inside error scopes, so a problem is a readable error, not a lost device.
  */
-import { DeviceReplacedError, type Gpu } from '../../../gpu/gpu';
+import { DeviceReplacedError, type Gpu, settleGpu } from '../../../gpu/gpu';
 import { DutyPacer, type Pacer } from '../../mpm/pace';
 import type { ClothStepper } from '../stepper';
 import { MAX_COLLIDERS, type ClothCollider, type ClothFrame, type ClothSettings } from '../types';
@@ -666,7 +666,7 @@ export class NeuralClothGpu implements ClothStepper {
       part.pass = 0;
       this.smallSteps++;
     }
-    await readback.mapAsync(GPUMapMode.READ, 0, this.count * 16);
+    await settleGpu(this.device, readback.mapAsync(GPUMapMode.READ, 0, this.count * 16));
     const raw = new Float32Array(readback.getMappedRange(0, this.count * 16).slice(0));
     readback.unmap();
     let ok = true;
@@ -730,7 +730,7 @@ export class NeuralClothGpu implements ClothStepper {
       const enc = this.device.createCommandEncoder();
       enc.copyBufferToBuffer(src, offset, out, 0, bytes);
       this.device.queue.submit([enc.finish()]);
-      await out.mapAsync(GPUMapMode.READ, 0, bytes);
+      await settleGpu(this.device, out.mapAsync(GPUMapMode.READ, 0, bytes));
       const copy = new Float32Array(out.getMappedRange(0, bytes).slice(0));
       out.unmap();
       return copy;

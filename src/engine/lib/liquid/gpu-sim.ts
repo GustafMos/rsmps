@@ -18,6 +18,7 @@
  * whole state (positions, velocities, emitter) is kept in memory. A frame that left the window is rebuilt from the nearest earlier
  * checkpoint by simulating forward again (deterministic, so the same numbers), instead of storing every frame like the CPU run.
  */
+import { settleGpu } from '../../gpu/gpu';
 import { MAX_FRAMES, MAXN, VMAX, hash, type ColliderFeed, type LiquidRunLike, type LiquidSpec } from './sim';
 import { ACC, BODY0, BODY_V4, BODY_FLOATS, BOX_V4, CAP0, CAP_V4, CONTACT_PULL, EMPTY_SET, MAX_FLOATERS, PACK_V4, SETTLED, Y_FIX, Y_OFF, V_FIX, initBodies, packColliders, type BodyWorld, type ColliderSet } from './colliders';
 
@@ -917,12 +918,12 @@ export class LiquidGpuWorld {
     }
     const bytes = Math.max(16, (k - 1) * this.cap * 16 + counts[k - 1] * 16);
     if (bstage) {
-      await bstage.mapAsync(GPUMapMode.READ, 0, k * BODY_FLOATS * 4);
+      await settleGpu(this.device, bstage.mapAsync(GPUMapMode.READ, 0, k * BODY_FLOATS * 4));
       const bm = new Float32Array(bstage.getMappedRange(0, k * BODY_FLOATS * 4));
       this.lastBodies = Array.from({ length: k }, (_, f) => bm.slice(f * BODY_FLOATS, (f + 1) * BODY_FLOATS));
       bstage.unmap();
     }
-    await stage.mapAsync(GPUMapMode.READ, 0, bytes);
+    await settleGpu(this.device, stage.mapAsync(GPUMapMode.READ, 0, bytes));
     const mapped = new Float32Array(stage.getMappedRange(0, bytes));
     const out = counts.map((na, f) => {
       const o = new Float32Array(na * 3);
@@ -950,7 +951,7 @@ export class LiquidGpuWorld {
     const enc = this.device.createCommandEncoder();
     enc.copyBufferToBuffer(this.bufs.pos, 0, stage, 0, this.na * 16);
     this.device.queue.submit([enc.finish()]);
-    await stage.mapAsync(GPUMapMode.READ, 0, this.na * 16);
+    await settleGpu(this.device, stage.mapAsync(GPUMapMode.READ, 0, this.na * 16));
     const m = new Float32Array(stage.getMappedRange(0, this.na * 16));
     const o = new Float32Array(this.na * 3);
     for (let i = 0; i < this.na; i++) {
@@ -977,7 +978,7 @@ export class LiquidGpuWorld {
       enc.copyBufferToBuffer(this.bufs.pos, 0, stage, 0, na * 16);
       enc.copyBufferToBuffer(this.bufs.vel, 0, stage, na * 16, na * 16);
       this.device.queue.submit([enc.finish()]);
-      await stage.mapAsync(GPUMapMode.READ, 0, na * 32);
+      await settleGpu(this.device, stage.mapAsync(GPUMapMode.READ, 0, na * 32));
       const m = new Float32Array(stage.getMappedRange(0, na * 32));
       for (let i = 0; i < na; i++) {
         for (let c = 0; c < 3; c++) {
@@ -993,7 +994,7 @@ export class LiquidGpuWorld {
       const enc = this.device.createCommandEncoder();
       enc.copyBufferToBuffer(this.bufs.col, BODY0 * 16, bs, 0, BODY_FLOATS * 4);
       this.device.queue.submit([enc.finish()]);
-      await bs.mapAsync(GPUMapMode.READ, 0, BODY_FLOATS * 4);
+      await settleGpu(this.device, bs.mapAsync(GPUMapMode.READ, 0, BODY_FLOATS * 4));
       bodies = new Float32Array(bs.getMappedRange(0, BODY_FLOATS * 4)).slice();
       bs.unmap();
     }
