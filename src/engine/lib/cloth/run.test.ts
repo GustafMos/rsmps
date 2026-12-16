@@ -209,4 +209,57 @@ describe('stepper seam (T7)', () => {
     expect(Array.from(run.positions(20)!).every(Number.isFinite)).toBe(true);
     expect(f.steps).toBe(4); // stopped stepping
   });
+
+  it('A1: evicting or clearing a run disposes its stepper after the queued work settles', async () => {
+    const l = flagLayout(spec);
+    const made: ReturnType<typeof fake>[] = [];
+    const run = (i: number) => ({ settings: l.settings, start: new Float64Array(12), stepper: () => { const f = fake(); made.push(f); return f; }, warmup: i * 0 });
+    clearClothRuns();
+    const first = getClothRun('a', run(0));
+    const busy = first.ensure(5, () => ({}));
+    for (const k of ['b', 'c', 'd', 'e']) getClothRun(k, run(0)); // 5 runs, at most 4 kept: 'a' goes
+    expect(made[0].disposed).toBe(0); // its work is still queued
+    await busy;
+    await first.ensure(0, () => ({})).catch(() => undefined);
+    expect(made[0].disposed).toBe(1);
+    expect(made.slice(1).map((f) => f.disposed)).toEqual([0, 0, 0, 0]);
+    clearClothRuns();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(made.map((f) => f.disposed)).toEqual([1, 1, 1, 1, 1]);
+  });
+
+  /** A stepper that makes a frame in three slices, so a run can be cancelled part way through one. */
+  const sliced = () => {
+    const f = fake();
+    let slice = 0;
+    f.stepSome = async (fr, over) => {
+      for (;;) {
+        await Promise.resolve();
+        slice++;
+        if (slice === 3) { slice = 0; await f.step(fr); return true; }
+        if (over()) return false;
+      }
+    };
+    return f;
+  };
+
+  it('A1: an aborted ensure rejects with AbortError at the next piece, and the run finishes the frame later with the same bytes', async () => {
+    const l = flagLayout(spec);
+    const f = sliced();
+    const run = new ClothRun({ settings: l.settings, start: new Float64Array(12), stepper: () => f });
+    const ctl = new AbortController();
+    let asked = 0;
+    const p = run.ensure(6, () => { if (++asked === 4) ctl.abort(); return {}; }, { signal: ctl.signal });
+    await expect(p).rejects.toMatchObject({ name: 'AbortError' });
+    expect(run.frontier).toBeLessThan(6);
+    expect(await run.ensure(6, () => ({}))).toBe(6);
+    const clean = new ClothRun({ settings: l.settings, start: new Float64Array(12), stepper: () => sliced() });
+    await clean.ensure(6, () => ({}));
+    expect(run.frames.map((x) => Array.from(x))).toEqual(clean.frames.map((x) => Array.from(x)));
+    // already aborted: nothing is stepped
+    const dead = AbortSignal.abort();
+    const steps = f.steps;
+    await expect(run.ensure(9, () => ({}), { signal: dead })).rejects.toMatchObject({ name: 'AbortError' });
+    expect(f.steps).toBe(steps);
+  });
 });

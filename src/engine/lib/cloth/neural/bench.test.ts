@@ -47,7 +47,7 @@ describe.skipIf(!on)('Detailed cloth bench', () => {
       const runs = model.substeps * iterations;
       console.log(`BENCH ${quality}: ${s.nx}x${s.ny} = ${model.count} points, ${model.substeps} small steps x ${iterations} iterations = ${runs} network runs per frame; ` +
         `ms per frame ${times.map((t) => Math.round(t)).join(', ')}; setup ${Math.round(setup)} ms; compile ms ${JSON.stringify(Object.fromEntries(Object.entries(neuralCompileMs).map(([k, v]) => [k, Math.round(v)])))}; ` +
-        `${((model.count * runs * 102_500) / 1e9).toFixed(1)} G multiply-adds per frame`);
+        `${((model.count * runs * 102_500) / 1e9).toFixed(1)} G multiply-adds per frame; longest slice ${Math.round(solver.stats.longestSliceMs)} ms, ${solver.stats.slices} slices, ${solver.stats.msPerNetworkRun.toFixed(1)} ms per network run`);
       for (const v of solver.pos) expect(Number.isFinite(v)).toBe(true);
       expect(QUALITY[quality]).toBeTruthy();
       solver.dispose();
