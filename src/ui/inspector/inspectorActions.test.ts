@@ -460,3 +460,81 @@ describe('Projectors side by side', () => {
     expect(ed.setUpProjectorsSideBySide('out', 2, 15)).toBeNull();
   });
 });
+
+describe('Calibrate Projector', () => {
+  const build = (withModel = true, withCamera = false) => {
+    const nodes: NodeInstance[] = [
+      { id: 'box', type: 'object-3d', x: 0, y: 0, params: {} },
+      { id: 'cam', type: 'camera', x: 0, y: 300, params: {} },
+      { id: 'scene', type: 'scene-3d', x: 400, y: 0, params: {} },
+      { id: 'out', type: 'image-out', x: 900, y: 0, params: {} },
+    ];
+    const edges = [
+      ...(withModel ? [{ id: 'e1', from: { node: 'box', port: 'model' }, to: { node: 'scene', port: 'models' } }] : []),
+      ...(withCamera ? [{ id: 'e2', from: { node: 'cam', port: 'camera' }, to: { node: 'scene', port: 'camera' } }] : []),
+      { id: 'e3', from: { node: 'scene', port: 'image' }, to: { node: 'out', port: 'image' } },
+    ];
+    const ed = setup(nodes);
+    ed.loadGraph({ ...createGraph('t'), nodes, edges } as GraphDoc);
+    return ed;
+  };
+  const wires = (ed: ReturnType<typeof build>) => ed.level.edges.map((e) => `${e.from.node}.${e.from.port}>${e.to.node}.${e.to.port}`);
+
+  it('adds a Projector Camera, wires model and camera, lays Guides over the picture, ONE undo step', () => {
+    const ed = build(true, true);
+    const before = JSON.stringify(ed.level);
+    expect(actionsFor(ctxFor(ed, ed.level.nodes.find((n) => n.id === 'scene')!)).map((a) => a.id)).toContain('calibrate-projector');
+    const id = ed.calibrateProjector('scene')!;
+    expect(id).toBeTruthy();
+    const stack = ed.level.nodes.find((n) => n.type === 'stack')!;
+    const w = wires(ed);
+    expect(w).toContain(`box.model>${id}.model`);
+    expect(w).toContain(`${id}.camera>scene.camera`);
+    expect(w).not.toContain('cam.camera>scene.camera');
+    expect(w).toContain(`scene.image>${stack.id}.images`);
+    expect(w).toContain(`${id}.image>${stack.id}.images`);
+    expect(w).toContain(`${stack.id}.image>out.image`);
+    expect(w).not.toContain('scene.image>out.image');
+    // scene is the ground (first wire), Guides on top
+    const into = ed.level.edges.filter((e) => e.to.node === stack.id).map((e) => e.from.node);
+    expect(into).toEqual(['scene', id]);
+    expect(ed.level.nodes.find((n) => n.id === id)!.x).toBeLessThan(ed.level.nodes.find((n) => n.id === 'scene')!.x);
+    expect(ed.state.selection).toEqual([id]);
+    expect(ed.state.viewedNodeId).toBe(stack.id);
+    // not twice
+    expect(ed.calibrateProjector('scene')).toBeNull();
+    expect(actionsFor(ctxFor(ed, ed.level.nodes.find((n) => n.id === 'scene')!)).map((a) => a.id)).not.toContain('calibrate-projector');
+    expect(ed.level.nodes.filter((n) => n.type === 'projector-camera')).toHaveLength(1);
+    ed.undo();
+    expect(JSON.stringify(ed.level)).toBe(before);
+  });
+
+  it('still builds the set when no model is wired (the node then asks for one), and when the picture goes nowhere', () => {
+    const ed = build(false);
+    ed.loadGraph({ ...ed.level, edges: [] });
+    const id = ed.calibrateProjector('scene')!;
+    const w = wires(ed);
+    expect(w.some((x) => x.endsWith(`>${id}.model`))).toBe(false);
+    expect(w).toContain(`${id}.camera>scene.camera`);
+    const stack = ed.level.nodes.find((n) => n.type === 'stack')!;
+    expect(w).toContain(`scene.image>${stack.id}.images`);
+    expect(w).toContain(`${id}.image>${stack.id}.images`);
+  });
+
+  it('is only for a 3D Scene', () => {
+    const ed = build();
+    expect(ed.calibrateProjector('box')).toBeNull();
+  });
+
+  it('Pick / Aim and the selected point are written without an undo step', () => {
+    const ed = build();
+    const id = ed.calibrateProjector('scene')!;
+    ed.undo();
+    ed.redo();
+    ed.setProjectorView(id, 'aim');
+    ed.selectProjectorPoint(id, 'p2');
+    expect(ed.level.nodes.find((n) => n.id === id)!.params).toMatchObject({ view: 'aim', selected: 'p2' });
+    ed.undo();
+    expect(ed.level.nodes.some((n) => n.type === 'projector-camera')).toBe(false);
+  });
+});

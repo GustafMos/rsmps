@@ -32,6 +32,7 @@ import { PointsOverlay } from './PointsOverlay';
 import { WarpOverlay } from './WarpOverlay';
 import { ProjectionMapOverlay } from './ProjectionMapOverlay';
 import { ScreenWallOverlay } from './ScreenWallOverlay';
+import { ProjectorCameraOverlay } from './ProjectorCameraOverlay';
 import { XformGizmo } from './XformGizmo';
 import { ModelerObjectChip, ModelerOverlay } from './ModelerOverlay';
 import { useModelerMode } from './modelerUi';
@@ -419,6 +420,7 @@ export function Viewer() {
   const warpNode = useEd((s) => (s.selection.length === 1 ? s.level.nodes.find((n) => n.id === s.selection[0] && (n.type === 'corner-pin' || n.type === 'mesh-warp') && !n.bypass) : undefined));
   const pmapNode = useEd((s) => (s.selection.length === 1 ? s.level.nodes.find((n) => n.id === s.selection[0] && n.type === 'projection-map' && !n.bypass) : undefined));
   const wallNode = useEd((s) => (s.selection.length === 1 ? s.level.nodes.find((n) => n.id === s.selection[0] && n.type === 'screen-wall' && !n.bypass) : undefined));
+  const projNode = useEd((s) => (s.selection.length === 1 ? s.level.nodes.find((n) => n.id === s.selection[0] && n.type === 'projector-camera' && !n.bypass) : undefined));
   // a node of the 3D family gets move / turn / size handles on the picture (which node: see gizmoTarget.ts)
   const gizmoId = useEd((s) => gizmoTarget(s.level, s.selection, s.viewedNodeId, s.path, io.registry, s.graph));
   const selectedOnly = useEd((s) => (s.selection.length === 1 ? s.selection[0] : null));
@@ -446,7 +448,7 @@ export function Viewer() {
     return n.id;
   });
   const walkingId = useWalkingId();
-  const showGizmo = !walkingId && !!gizmoId && !!gizmoDef && !!viewedNode && gizmoSeen.current === gizmoId;
+  const showGizmo = !walkingId && !projNode && !!gizmoId && !!gizmoDef && !!viewedNode && gizmoSeen.current === gizmoId;
   // The 3D Modeler has two ways of working, never both at once: shaping (points, edges, faces) or the usual handles for the whole object
   const modelerId = gizmoNode?.type === 'modeler-3d' && gizmoId && selectedOnly === gizmoId ? gizmoId : null;
   const modelerMode = useModelerMode(modelerId);
@@ -739,6 +741,7 @@ export function Viewer() {
       {warpNode && !pointsNode && !paint && !aiMask && imageSize && <WarpOverlay key={warpNode.id} nodeId={warpNode.id} kind={warpNode.type as 'corner-pin' | 'mesh-warp'} stage={stage} width={iw} height={ih} />}
       {pmapNode && !pointsNode && !paint && !aiMask && imageSize && <ProjectionMapOverlay key={pmapNode.id} nodeId={pmapNode.id} stage={stage} width={iw} height={ih} />}
       {wallNode && !pointsNode && !paint && !aiMask && imageSize && <ScreenWallOverlay key={wallNode.id} nodeId={wallNode.id} stage={stage} />}
+      {projNode && !pointsNode && !paint && !aiMask && imageSize && <ProjectorCameraOverlay key={projNode.id} nodeId={projNode.id} stage={stage} width={iw} height={ih} />}
       {paint && <PaintOverlay nodeId={paint.id} stage={stage} />}
       {aiMask && <AiMaskOverlay key={aiMask.id} nodeId={aiMask.id} stage={stage} />}
       {sculptId && sculptDef && <SculptOverlay key={sculptId} nodeId={sculptId} def={sculptDef} stage={stage} width={iw} height={ih} />}

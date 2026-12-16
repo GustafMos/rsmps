@@ -353,3 +353,16 @@
 .rs-warp > .rs-b2d__chips { left: 50%; transform: translateX(-50%); }
 .rs-pmap__hit { fill: transparent; stroke: none; pointer-events: all; cursor: pointer; touch-action: none; }
 .rs-pmap__surface[data-selected='1'] .rs-pmap__hit { cursor: move; }
+
+/* Projector Camera: Pick (the model on its own ground) and Aim (numbered crosses on the picture), ProjectorCameraOverlay.tsx */
+.rs-pjc__pick { position: absolute; pointer-events: auto; touch-action: none; overflow: hidden; cursor: crosshair; background: var(--bg-0); }
+.rs-pjc__canvas { display: block; }
+.rs-pjc__arm { fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; pointer-events: none; }
+.rs-pjc__arm.is-sel { stroke: var(--accent); stroke-width: 2.5; }
+.rs-pjc__arm--under { stroke: #000; stroke-width: 4.5; opacity: 0.7; }
+.rs-pjc__num { font-size: 13px; font-weight: 700; fill: #fff; stroke: #000; stroke-width: 3; paint-order: stroke; pointer-events: none; }
+.rs-pjc__num.is-sel { fill: var(--accent); }
+.rs-pjc__worst { fill: none; stroke: var(--danger); stroke-width: 2.5; stroke-dasharray: 4 3; pointer-events: none; }
+.rs-pjc__switch { display: inline-flex; gap: 2px; }
+.rs-pjc__sw.is-on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.rs-pjc__hint { white-space: nowrap; }
