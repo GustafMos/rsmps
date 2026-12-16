@@ -258,6 +258,10 @@ class Cleaner {
         delete params.pick;
         delete params.relay; // an address somebody else typed is never contacted by itself
       }
+      if (type === 'screen-wall') {
+        delete params.session; // Screen Wall: same rule (the layout in `screens` stays: it is the project's own data)
+        delete params.relay;
+      }
     } else {
       // Unknown type (plugin): keep the data as is (copied safely) so the sender's graph can be inspected; it is listed as needing a plugin.
       for (const key of Object.keys(rawParams)) {

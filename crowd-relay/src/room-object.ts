@@ -3,7 +3,7 @@
  * nothing. Who is who (operator / phone id / name) is kept on each socket with serializeAttachment, and the room's own state
  * (key, title, counters) in storage, so the Room (shared/room.ts) can be rebuilt after every wake-up.
  */
-import { AUTH_TIMEOUT_MS } from '../shared/protocol';
+import { AUTH_TIMEOUT_MS, type RoomKind } from '../shared/protocol';
 import { Room, type Peer, type RoomState } from '../shared/room';
 import type { Env } from './worker';
 
@@ -60,8 +60,8 @@ export class CrowdRoom {
     const url = new URL(request.url);
     if (url.pathname === '/init') {
       if (this.room) return new Response('exists', { status: 409 });
-      const b = (await request.json()) as { code: string; key: string; title: string };
-      this.room = new Room({ code: b.code, key: b.key, info: { title: b.title }, idleSince: Date.now() });
+      const b = (await request.json()) as { code: string; key: string; title: string; kind?: RoomKind };
+      this.room = new Room({ code: b.code, key: b.key, info: { title: b.title }, idleSince: Date.now(), kind: b.kind });
       await this.save();
       return new Response('ok');
     }
@@ -80,7 +80,7 @@ export class CrowdRoom {
       server.serializeAttachment({ role: 'op-pending' } satisfies Attachment);
       this.awaitKey(room, peer);
     } else {
-      const id = room.openPhone(peer, now);
+      const id = url.searchParams.get('role') === 'screen' ? room.openScreen(peer, now) : room.openPhone(peer, now);
       if (id) {
         server.serializeAttachment({ role: 'phone', id, name: '' } satisfies Attachment);
         await this.save();

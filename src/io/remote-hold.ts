@@ -49,7 +49,7 @@ function remoteHost(node: NodeInstance, registry: Pick<Registry, 'get'>): string
       return (typeof o.url === 'string' && hostOf(o.url)) || (o.kind === 'camera' ? 'a camera' : o.kind === 'phone' ? 'a phone link' : 'a live link');
     }
   }
-  return node.type === 'crowd-cameras' ? (hostOf(String(node.params?.relay ?? '')) ?? 'the crowd-camera relay') : null;
+  return node.type === 'crowd-cameras' || node.type === 'screen-wall' ? (hostOf(String(node.params?.relay ?? '')) ?? (node.type === 'screen-wall' ? 'the screen-wall relay' : 'the crowd-camera relay')) : null;
 }
 
 function holdList(nodes: NodeInstance[], registry: Pick<Registry, 'get'>, path: string[], held: HeldNode[]): NodeInstance[] {

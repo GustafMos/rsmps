@@ -1,0 +1,294 @@
+import { describe, expect, it } from 'vitest';
+import { MARKER_CODES, bitCount, rotateCode } from './marker-code';
+import { detectMarkers } from './marker-detect';
+import { orbitPose } from './marker-testutil';
+import { WALL_CODES, WALL_COUNT, matchWallCode, searchWallCodes, wallCodeBitmap, wallMatch, WALL_MIN_DISTANCE } from './wall-code';
+import {
+  DEFAULT_ASPECT, MAX_WALL_SCREENS, codeRectOnScreen, codeQuadFromQuad, cssMatrix3d, photoToGrey, readScreens, reshapeScreen, screenAt, screensFromPhoto, screenMatrix, solveWall, wallGuideLines, withQuad,
+  type Pt, type Quad, type ShownScreen, type WallScreen,
+} from './wall-layout';
+import { WALL_DATA, WALL_GRID } from '../../../crowd-relay/shared/wall';
+import { MARKER_CELLS, MARKER_DATA } from './marker-code';
+import { screenCornersOnTable, tablePhoto, type TableScreen } from './wall-testutil';
+import { applyH } from './warp';
+
+const rots = (c: number): number[] => {
+  const o = [c];
+  for (let i = 1; i < 4; i++) o.push(rotateCode(o[i - 1]));
+  return o;
+};
+
+describe('wall codes', () => {
+  it('the search gives at least 32 codes, and the list in the file is what it finds', () => {
+    expect(searchWallCodes(48)).toEqual([...WALL_CODES]);
+    expect(searchWallCodes(500).length).toBeGreaterThanOrEqual(32);
+    expect(WALL_COUNT).toBe(48);
+  });
+  it('every reading of every code is at least 4 cells from every other, own rotations and Marker Camera codes included; 5 to 11 white cells', () => {
+    const all = [...WALL_CODES.map(rots), ...MARKER_CODES.map(rots)];
+    let min = 16;
+    for (let i = 0; i < all.length; i++) {
+      for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++) min = Math.min(min, bitCount(all[i][a] ^ all[i][b]));
+      for (let j = i + 1; j < all.length; j++) for (const a of all[i]) for (const b of all[j]) min = Math.min(min, bitCount(a ^ b));
+    }
+    expect(min).toBeGreaterThanOrEqual(WALL_MIN_DISTANCE);
+    for (const c of WALL_CODES) {
+      expect(bitCount(c)).toBeGreaterThanOrEqual(5);
+      expect(bitCount(c)).toBeLessThanOrEqual(11);
+    }
+  });
+  it('matches every rotation, corrects one wrong cell, refuses two, and never reads a Marker Camera code', () => {
+    WALL_CODES.forEach((c, id) => {
+      rots(c).forEach((r, k) => {
+        expect(matchWallCode(r)).toEqual({ id, rotation: k, errors: 0 });
+        expect(matchWallCode(r ^ 0x0100)).toEqual({ id, rotation: k, errors: 1 });
+        expect(matchWallCode(r ^ 0x0101)).toBeNull();
+      });
+    });
+    for (const m of MARKER_CODES) for (const r of rots(m)) expect(matchWallCode(r)).toBeNull();
+    expect(wallMatch(WALL_CODES[3])).toEqual({ id: 3, turns: 0, mirrored: false, errors: 0 });
+  });
+  it('the bitmap has the border black, the quiet zone white and the cells of the code', () => {
+    const { data, size } = wallCodeBitmap(5, 4, 1);
+    expect(size).toBe(32);
+    expect(data[0]).toBe(255);
+    expect(data[4 * 32 + 4]).toBe(0);
+    let white = 0;
+    for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) if (data[(8 + y * 4 + 1) * 32 + 8 + x * 4 + 1] === 255) white++;
+    expect(white).toBe(bitCount(WALL_CODES[5]));
+  });
+});
+
+/** Best similarity (no mirror) of `from` onto `to`, and the largest corner distance after it. */
+function procrustes(from: Pt[], to: Pt[]): number {
+  const n = from.length;
+  const mean = (p: Pt[]) => [p.reduce((a, q) => a + q[0], 0) / n, p.reduce((a, q) => a + q[1], 0) / n];
+  const [fx, fy] = mean(from), [tx, ty] = mean(to);
+  let d = 0, a = 0, b = 0;
+  for (let i = 0; i < n; i++) {
+    const px = from[i][0] - fx, py = from[i][1] - fy, qx = to[i][0] - tx, qy = to[i][1] - ty;
+    d += px * px + py * py; a += px * qx + py * qy; b += px * qy - py * qx;
+  }
+  a /= d; b /= d;
+  let worst = 0;
+  for (let i = 0; i < n; i++) {
+    const x = a * (from[i][0] - fx) - b * (from[i][1] - fy) + tx;
+    const y = b * (from[i][0] - fx) + a * (from[i][1] - fy) + ty;
+    worst = Math.max(worst, Math.hypot(x - to[i][0], y - to[i][1]));
+  }
+  return worst;
+}
+
+const W = 960, H = 720, FOV = 52;
+const K = 0.5 / 390;
+const mk = (code: number, w: number, h: number, cx: number, cy: number, turn: number, k = K): TableScreen => ({ code, w, h, cx, cy, turn, k });
+const SCREENS: TableScreen[] = [
+  mk(0, 390, 844, -1.0, 0.1, 0),
+  mk(1, 844, 390, 0.1, -0.5, 0),
+  mk(2, 820, 1180, 1.1, 0.2, 90, 0.7 / 820),
+  mk(3, 390, 844, -0.1, 0.8, 180),
+];
+
+function run(screens: TableScreen[], el: number, az: number, dist = 6.5) {
+  const pose = orbitPose(dist, az, el);
+  const { grey, truth } = tablePhoto(screens, pose, W, H, FOV);
+  const dets = detectMarkers(grey, W, H, { match: wallMatch, allowMirror: false });
+  const shown: ShownScreen[] = screens.map((s, i) => ({ id: `s${i}`, name: `S${i}`, code: s.code, w: s.w, h: s.h }));
+  const solved = solveWall(dets.map((d) => ({ code: d.id, corners: d.corners })), shown);
+  return { solved, dets, truth, shown };
+}
+/** Largest corner error of the solved layout against the table, as a fraction of the wall width. */
+function layoutError(screens: TableScreen[], solved: ReturnType<typeof solveWall>, found: number[]): number {
+  const got: Pt[] = [], want: Pt[] = [];
+  screens.forEach((s, i) => {
+    if (!found.includes(i)) return;
+    const sc = solved.screens.find((x) => x.id === `s${i}`)!;
+    got.push(...sc.quad.map((p) => [p[0] * solved.aspect, p[1]] as Pt));
+    want.push(...screenCornersOnTable(s));
+  });
+  const wall = Math.max(...got.map((p) => p[0])) - Math.min(...got.map((p) => p[0]));
+  // the fitted similarity has a scale: measure the error in wall units
+  const fitScale = (() => {
+    const gd = Math.hypot(got[1][0] - got[0][0], got[1][1] - got[0][1]);
+    const wd = Math.hypot(want[1][0] - want[0][0], want[1][1] - want[0][1]);
+    return gd / wd;
+  })();
+  return (procrustes(want.map((p) => [p[0] * fitScale, p[1] * fitScale] as Pt), got) / wall);
+}
+
+describe('solveWall on synthetic photos', () => {
+  for (const el of [90, 75, 60, 50]) {
+    it(`four screens of different sizes, one turned 90 and one 180 degrees, camera elevation ${el}`, () => {
+      const { solved, dets } = run(SCREENS, el, el === 90 ? 0 : 12);
+      expect(dets.map((d) => d.id).sort()).toEqual([0, 1, 2, 3]);
+      expect(solved.missing).toEqual([]);
+      expect(solved.screens).toHaveLength(4);
+      expect(layoutError(SCREENS, solved, [0, 1, 2, 3])).toBeLessThan(0.015);
+      for (const s of solved.screens) for (const p of s.quad) for (const v of p) { expect(v).toBeGreaterThan(-0.001); expect(v).toBeLessThan(1.001); }
+    });
+  }
+  it('a top-down photo with the camera upright gives the layout as seen: the left screen is on the left, the turned one keeps its corner order', () => {
+    const { solved } = run(SCREENS, 90, 0);
+    const c = (id: string) => solved.screens.find((s) => s.id === id)!.quad;
+    const cx = (q: Quad) => q.reduce((a, p) => a + p[0], 0) / 4;
+    expect(cx(c('s0'))).toBeLessThan(cx(c('s1')));
+    expect(cx(c('s1'))).toBeLessThan(cx(c('s2')));
+    // the screen turned 180 degrees: its own top-left is at the bottom right of its quad
+    const q3 = c('s3');
+    expect(q3[0][0]).toBeGreaterThan(q3[2][0]);
+    expect(q3[0][1]).toBeGreaterThan(q3[2][1]);
+    // the phone's page is 390 x 844: sides are in that ratio (true shape: aspect compensated)
+    const q0 = c('s0');
+    const wm = Math.hypot((q0[1][0] - q0[0][0]) * solved.aspect, q0[1][1] - q0[0][1]);
+    const hm = Math.hypot((q0[3][0] - q0[0][0]) * solved.aspect, q0[3][1] - q0[0][1]);
+    expect(hm / wm).toBeGreaterThan(844 / 390 - 0.06);
+    expect(hm / wm).toBeLessThan(844 / 390 + 0.06);
+  });
+  it('a screen whose code is not in the photo is reported missing, the others still land', () => {
+    const three = SCREENS.slice(0, 3);
+    const pose = orbitPose(6.5, 0, 70);
+    const { grey } = tablePhoto(three, pose, W, H, FOV);
+    const dets = detectMarkers(grey, W, H, { match: wallMatch, allowMirror: false });
+    const shown: ShownScreen[] = SCREENS.map((s, i) => ({ id: `s${i}`, name: `S${i}`, code: s.code, w: s.w, h: s.h }));
+    const solved = solveWall(dets.map((d) => ({ code: d.id, corners: d.corners })), shown);
+    expect(solved.missing).toEqual(['s3']);
+    expect(solved.screens.map((s) => s.id)).toEqual(['s0', 's1', 's2']);
+    expect(layoutError(SCREENS, solved, [0, 1, 2])).toBeLessThan(0.015);
+  });
+  it('a single screen fills the wall (the margin apart) and nothing found gives nothing', () => {
+    const one = [mk(7, 390, 844, 0, 0, 0)];
+    const { solved } = run(one, 65, 0);
+    expect(solved.screens).toHaveLength(1);
+    const q = solved.screens[0].quad;
+    expect(Math.min(...q.map((p) => p[0]))).toBeLessThan(0.05);
+    expect(Math.max(...q.map((p) => p[0]))).toBeGreaterThan(0.95);
+    expect(Math.min(...q.map((p) => p[1]))).toBeLessThan(0.05);
+    expect(Math.max(...q.map((p) => p[1]))).toBeGreaterThan(0.95);
+    expect(solved.aspect).toBeGreaterThan(0.4);
+    expect(solved.aspect).toBeLessThan(0.56);
+    const none = solveWall([], [{ id: 'a', name: 'A', code: 1, w: 390, h: 844 }]);
+    expect(none.screens).toEqual([]);
+    expect(none.missing).toEqual(['a']);
+    expect(none.aspect).toBe(DEFAULT_ASPECT);
+  });
+  it('a Marker Camera sheet in the photo is not mistaken for a screen', () => {
+    // wall detector ignores the six marker codes (checked on the readings above); here the detector sees nothing to match
+    expect(WALL_CODES.some((c) => MARKER_CODES.includes(c))).toBe(false);
+  });
+});
+
+describe('screen matrices and the list', () => {
+  const quad: Quad = [[0.1, 0.2], [0.5, 0.15], [0.55, 0.7], [0.05, 0.75]];
+  it('the screen quad lands on the page corners', () => {
+    const m = screenMatrix(quad, 1.6, 390, 844);
+    const want: Pt[] = [[0, 0], [390, 0], [390, 844], [0, 844]];
+    quad.forEach((p, i) => {
+      const q = applyH(m, p);
+      expect(q[0]).toBeCloseTo(want[i][0], 3);
+      expect(q[1]).toBeCloseTo(want[i][1], 3);
+    });
+  });
+  it('the CSS matrix does the same for an element of the picture size', () => {
+    const m = screenMatrix(quad, 1.6, 390, 844);
+    const c = cssMatrix3d(m, 1600, 1000);
+    expect(c).toHaveLength(16);
+    const apply = (x: number, y: number): Pt => {
+      const X = c[0] * x + c[4] * y + c[12];
+      const Y = c[1] * x + c[5] * y + c[13];
+      const w = c[3] * x + c[7] * y + c[15];
+      return [X / w, Y / w];
+    };
+    const want: Pt[] = [[0, 0], [390, 0], [390, 844], [0, 844]];
+    quad.forEach((p, i) => {
+      const q = apply(p[0] * 1600, p[1] * 1000);
+      expect(q[0]).toBeCloseTo(want[i][0], 2);
+      expect(q[1]).toBeCloseTo(want[i][1], 2);
+    });
+  });
+  it('the code square sits in the middle of the page, 70% of the short side', () => {
+    expect(codeRectOnScreen(390, 844)).toEqual({ x: 58.5, y: (844 - 273) / 2, size: 273 });
+    const s: WallScreen = { id: 'a', name: 'A', code: 0, quad: [[0, 0], [0.5, 0], [0.5, 1], [0, 1]], w: 400, h: 800, on: true };
+    const cq = codeQuadFromQuad(s.quad, 400, 800);
+    expect(cq[0][0]).toBeCloseTo(0.075, 6);
+    expect(cq[2][0]).toBeCloseTo(0.425, 6);
+  });
+  it('a new shape keeps the code where it is', () => {
+    const base: WallScreen = { id: 'a', name: 'A', code: 0, quad: [[0.25, 0.1], [0.75, 0.1], [0.75, 0.9], [0.25, 0.9]], w: 500, h: 800, on: true };
+    const a = reshapeScreen(base, 800, 500, 1);
+    const cq = (s: WallScreen) => s.codeQuad!;
+    const before = codeQuadFromQuad(base.quad, 500, 800);
+    cq(a).forEach((p, i) => { expect(p[0]).toBeCloseTo(before[i][0], 6); expect(p[1]).toBeCloseTo(before[i][1], 6); });
+    // the code of a 800 x 500 page is 350 px, the code of the old one 350 px too: the new quad is as wide as 800 px, as tall as 500
+    const wd = a.quad[1][0] - a.quad[0][0];
+    const ht = a.quad[3][1] - a.quad[0][1];
+    expect(wd / ht).toBeCloseTo(800 / 500, 4);
+    const moved = withQuad(a, a.quad.map((p) => [p[0] + 0.1, p[1]] as Pt) as Quad);
+    expect(moved.codeQuad![0][0]).toBeCloseTo(before[0][0] + 0.1, 6);
+  });
+  it('readScreens cleans junk', () => {
+    const list = readScreens([
+      { id: 'a', name: '  ', code: 99, quad: [[0, 0], [9, 9]], w: 5, h: 'x', on: false },
+      { id: 'a', code: -1, quad: [[0, 0], [1, 0], [1, 1], [0, 1]], w: 390, h: 844, codeQuad: [[0, 0], [1, 0], [1, 1], [0, 1]] },
+      'junk',
+      null,
+      { quad: [[0, 0], [1, 0], [1, 1], [NaN, 1]] },
+    ]);
+    expect(list).toHaveLength(3);
+    expect(list[0]).toMatchObject({ id: 'a', name: 'Screen 1', code: 99 % WALL_COUNT, w: 100, h: 844, on: false });
+    expect(list[0].quad).toEqual([[0, 0], [1, 0], [1, 1], [0, 1]]);
+    expect(list[1].id).not.toBe('a');
+    expect(list[1].code).toBe(WALL_COUNT - 1);
+    expect(list[1].codeQuad).toBeDefined();
+    expect(new Set(list.map((s) => s.id)).size).toBe(3);
+    expect(readScreens(undefined)).toEqual([]);
+    expect(readScreens(Array.from({ length: 80 }, () => ({})))).toHaveLength(MAX_WALL_SCREENS);
+  });
+  it('screenAt picks the topmost screen under a point', () => {
+    const a: WallScreen = { id: 'a', name: 'A', code: 0, quad: [[0, 0], [0.6, 0], [0.6, 1], [0, 1]], w: 390, h: 844, on: true };
+    const b: WallScreen = { ...a, id: 'b', quad: [[0.4, 0], [1, 0], [1, 1], [0.4, 1]] };
+    expect(screenAt([a, b], [0.5, 0.5])).toBe(1);
+    expect(screenAt([a, b], [0.2, 0.5])).toBe(0);
+    expect(screenAt([a, { ...b, on: false }], [0.5, 0.5])).toBe(0);
+    expect(screenAt([a], [0.9, 0.5])).toBe(-1);
+  });
+  it('photoToGrey downsizes and turns to grey; guide lines have 8 floats per segment', () => {
+    const data = new Uint8ClampedArray(40 * 20 * 4).fill(255);
+    const g = photoToGrey({ data, width: 40, height: 20 }, 10);
+    expect([g.width, g.height]).toEqual([10, 5]);
+    expect(g.grey[0]).toBe(255);
+    expect(wallGuideLines([{ id: 'a', name: 'A', code: 0, quad: [[0, 0], [1, 0], [1, 1], [0, 1]], w: 390, h: 844, on: true }], 640, 360).length % 8).toBe(0);
+  });
+});
+
+describe('screensFromPhoto', () => {
+  it('names new screens left to right, keeps known ones and marks the lost ones', () => {
+    const pose = orbitPose(6.5, 0, 90);
+    const { grey } = tablePhoto(SCREENS, pose, W, H, FOV);
+    const dets = detectMarkers(grey, W, H, { match: wallMatch, allowMirror: false }).map((d) => ({ code: d.id, corners: d.corners }));
+    const first = screensFromPhoto(dets, []);
+    expect(first.found).toBe(4);
+    expect(first.added).toBe(4);
+    expect(first.screens.map((s) => s.code)).toEqual([0, 3, 1, 2]); // left to right in the photo
+    expect(first.screens.map((s) => s.name)).toEqual(['Screen 1', 'Screen 2', 'Screen 3', 'Screen 4']);
+    // a second photo without code 3, and the user had renamed screen 2 and switched it off
+    const renamed = first.screens.map((s) => (s.code === 3 ? { ...s, name: 'Left lamp', on: false } : s));
+    const again = screensFromPhoto(dets.filter((d) => d.code !== 3), renamed);
+    expect(again.found).toBe(3);
+    expect(again.missing).toEqual([renamed.find((s) => s.code === 3)!.id]);
+    const lost = again.screens.find((s) => s.code === 3)!;
+    expect(lost).toMatchObject({ name: 'Left lamp', on: false, found: false });
+    expect(again.screens.filter((s) => s.found === false)).toHaveLength(1);
+    // nothing found: the list is unchanged
+    const none = screensFromPhoto([], renamed);
+    expect(none.found).toBe(0);
+    expect(none.screens).toEqual(renamed);
+  });
+});
+
+describe('one source for the codes (shared with the wall page in crowd-relay/)', () => {
+  it('the page grid is the marker grid, and the codes are the searched ones', () => {
+    expect(WALL_GRID).toBe(MARKER_CELLS);
+    expect(WALL_DATA).toBe(MARKER_DATA);
+    expect(searchWallCodes()).toEqual([...WALL_CODES]);
+  });
+});

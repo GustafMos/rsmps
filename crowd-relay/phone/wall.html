@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#000000" />
+    <title>Screen wall</title>
+    <style>
+      :root { color-scheme: dark; }
+      [hidden] { display: none !important; }
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #000; cursor: none; -webkit-user-select: none; user-select: none; }
+      body { color: #e8ecf4; font: 17px/1.4 system-ui, sans-serif; position: fixed; inset: 0; }
+      #join { position: absolute; inset: 0; border: 0; border-radius: 0; background: #000; color: #fff; font: inherit; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; text-align: center; cursor: pointer; }
+      #join b { font-size: 30px; line-height: 1.2; }
+      #join span { font-size: 16px; color: #94a3b8; max-width: 30em; }
+      #code { position: absolute; inset: 0; width: 100%; height: 100%; background: #fff; display: block; }
+      #num { position: absolute; left: 8px; top: 6px; font: 600 14px/1 system-ui, sans-serif; color: #475569; }
+      #moved { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; font-size: 14px; color: #64748b; }
+      #pic { position: absolute; left: 0; top: 0; transform-origin: 0 0; background: #000; border: 0; object-fit: fill; }
+      #stage { position: absolute; inset: 0; background: #000; overflow: hidden; }
+      #net { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; font-size: 13px; color: #fbbf24; text-shadow: 0 0 3px #000; }
+      #info { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; text-align: center; background: #000; color: #cbd5e1; }
+      #photo { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; background: #0f172a; cursor: default; }
+      #photo label { display: inline-block; background: #16a34a; border: 1px solid #22c55e; color: #fff; font-size: 24px; font-weight: 700; padding: 22px 30px; border-radius: 14px; cursor: pointer; min-height: 40px; }
+      #photo p { margin: 0; color: #94a3b8; max-width: 26em; }
+      #photoErr { color: #fca5a5; min-height: 1.2em; }
+    </style>
+  </head>
+  <body>
+    <button id="join" type="button"><b id="joinTitle"></b><span id="joinHint"></span></button>
+    <div id="stage" hidden>
+      <video id="pic" muted playsinline autoplay hidden></video>
+    </div>
+    <canvas id="code" hidden></canvas>
+    <div id="num" hidden></div>
+    <div id="moved" hidden></div>
+    <div id="info" hidden><b id="infoText"></b></div>
+    <div id="photo" hidden>
+      <label>
+        <span id="photoLabel"></span>
+        <input id="photoFile" type="file" accept="image/*" capture="environment" hidden />
+      </label>
+      <p id="photoHint"></p>
+      <p id="photoErr" role="status"></p>
+    </div>
+    <div id="net" hidden></div>
+    <script type="module" src="/crowd-relay/phone/wall.ts"></script>
+  </body>
+</html>

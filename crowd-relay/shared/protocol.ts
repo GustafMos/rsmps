@@ -9,14 +9,16 @@
  * Video goes phone -> operator with WebRTC (the phone offers, send-only video, no sound), through TURN when a direct path fails.
  *
  * HTTP API of a relay (base URL = the relay's origin, e.g. https://rsmps-crowd.example.workers.dev):
- *   POST /api/rooms            body {title?: string}         -> 200 {room, key, expiresAt}   (makes a room; key = operator secret)
+ *   POST /api/rooms            body {title?: string, kind?: 'cameras' | 'wall'} -> 200 {room, key, expiresAt, kind}   (makes a room; key = operator secret; kind defaults to 'cameras')
  *   GET  /api/ice?room=<room>                                -> 200 {iceServers: RTCIceServer[]} (short-lived TURN credentials, or STUN only); 404 when the room does not exist
  *   GET  /j/<room>                                           -> the phone page (crowd.html), which reads the room from its path
- *   GET  /api/health                                         -> 200 {ok: true, version}
+ *   GET  /w/<room>                                           -> the Screen Wall page (wall.html), same
+ *   GET  /api/health                                         -> 200 {ok: true, version, features?: string[]}   (features has 'wall' from relay version 2 on)
  * WebSocket:
  *   /api/rooms/<room>/ws?role=op              the operator (one at a time; a second operator socket replaces the first, and the first is closed with
  *                                             CLOSE.kicked). Its first message must be {t:'auth', key} within AUTH_TIMEOUT_MS (keys stay out of URLs and logs).
- *   /api/rooms/<room>/ws?role=phone           an audience phone
+ *   /api/rooms/<room>/ws?role=phone           an audience phone (cameras rooms only)
+ *   /api/rooms/<room>/ws?role=screen          a Screen Wall screen (wall rooms only, at most MAX_SCREENS)
  * The relay closes a socket with a CLOSE code below when the request is refused.
  */
 
@@ -29,6 +31,13 @@ export const KEY_HEX_LEN = 32;
 export const ROOM_IDLE_MS = 15 * 60_000;
 /** Phones connected to one room at most (waiting + approved + live). Further phones get CLOSE.full. */
 export const MAX_PHONES = 60;
+/** Screens in one wall room at most (the number of wall codes). Further screens get CLOSE.full. */
+export const MAX_SCREENS = 48;
+/** The relay's own version: 2 = knows Screen Wall rooms. */
+export const RELAY_VERSION = '2';
+/** What a room is for. */
+export type RoomKind = 'cameras' | 'wall';
+export const isRoomKind = (v: unknown): v is RoomKind => v === 'cameras' || v === 'wall';
 /** The operator must send {t:'auth', key} this soon after its socket opens, else the relay closes it with CLOSE.badKey. */
 export const AUTH_TIMEOUT_MS = 5000;
 /** Per socket: messages per second the relay accepts, and the burst size. Excess messages are dropped; sustained excess closes the socket. */
@@ -96,11 +105,11 @@ export type FromPhone =
 // ---- relay -> operator ----------------------------------------------------------------------------------------------
 export type ToOperator =
   /** first message: who is in the room now (also after an operator reconnect) */
-  | { t: 'welcome'; room: string; info: RoomInfo; expiresAt: number; phones: { id: string; name: string }[] }
+  | { t: 'welcome'; room: string; info: RoomInfo; expiresAt: number; phones: { id: string; name: string }[]; /** only in wall rooms (the "phones" are screens then) */ kind?: RoomKind }
   | { t: 'joined'; id: string }
   | { t: 'left'; id: string }
   /** a phone's message, with the relay-assigned sender id */
-  | ({ from: string } & FromPhone);
+  | ({ from: string } & (FromPhone | FromScreen));
 
 // ---- operator -> relay ----------------------------------------------------------------------------------------------
 export type FromOperator =
@@ -111,8 +120,30 @@ export type FromOperator =
   /** remove a phone from the room (its socket is closed with CLOSE.kicked; the room remembers its `client` id and refuses it again with CLOSE.kicked) */
   | { t: 'kick'; to: string }
   | { t: 'room'; info: RoomInfo }
+  /** wall rooms only, to one screen (see ToScreen) */
+  | { t: 'show'; to: string; what: 'code' | 'picture' | 'blank'; code?: number; n?: number }
+  | { t: 'place'; to: string; m: number[] | null; pw: number; ph: number }
+  | { t: 'camera'; to: string; on: boolean }
   /** end the room for everyone */
   | { t: 'close' };
+
+// ---- Screen Wall (wall rooms): a screen is a phone-like peer with its own messages -------------------------------------
+/** screen -> operator (forwarded with `from` added). w, h = the page's size in CSS px, dpr = device pixel ratio; sent again on resize / rotate. */
+export type FromScreen =
+  | { t: 'hello'; name: string; client: string; w: number; h: number; dpr: number }
+  | { t: 'signal'; data: Signal }
+  | { t: 'bye' };
+
+/** operator -> screen. `show.code` = which wall code to draw (0-based), `n` = the screen's number (1-based) for the small corner label. */
+export type ToScreen =
+  | { t: 'welcome'; id: string; room: RoomInfo; operator: boolean }
+  | { t: 'operator'; present: boolean }
+  | { t: 'show'; what: 'code' | 'picture' | 'blank'; code?: number; n?: number }
+  /** the CSS matrix3d (16 numbers) for the picture element and the wall picture's pixel size; null = this screen is not in the picture */
+  | { t: 'place'; m: number[] | null; pw: number; ph: number }
+  | { t: 'camera'; on: boolean }
+  | { t: 'signal'; data: Signal }
+  | { t: 'room'; room: RoomInfo };
 
 /** Video sent by a phone, by status. `scale` = scaleResolutionDownBy of the 1280x720 capture. */
 export const QUALITY: Record<PhoneStatus, { maxBitrate: number; scale: number; maxFramerate: number }> = {

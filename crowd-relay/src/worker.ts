@@ -2,7 +2,7 @@
  * Crowd Cameras relay (Cloudflare Worker). Passes small signalling messages between audience phones and the operator; never sees video.
  * The API is described in ../shared/protocol.ts. One Durable Object (CrowdRoom, see room-object.ts) holds each room.
  */
-import { ROOM_IDLE_MS, isRoomCode } from '../shared/protocol';
+import { RELAY_VERSION, ROOM_IDLE_MS, isRoomCode, isRoomKind, type RoomKind } from '../shared/protocol';
 import { MAX_TITLE, newKey, newRoomCode } from '../shared/room';
 
 export { CrowdRoom } from './room-object';
@@ -17,7 +17,7 @@ export interface Env {
   ROOM_LIMIT?: { limit(o: { key: string }): Promise<{ success: boolean }> };
 }
 
-const VERSION = '1';
+const VERSION = RELAY_VERSION;
 const MAX_BODY = 2048;
 const STUN_ONLY = [{ urls: 'stun:stun.cloudflare.com:3478' }];
 
@@ -63,10 +63,15 @@ async function createRoom(request: Request, env: Env): Promise<Response> {
   const text = await request.text();
   if (text.length > MAX_BODY) return json({ error: 'too big' }, 413);
   let title = '';
+  let kind: RoomKind = 'cameras';
   if (text.trim()) {
     try {
       const v = JSON.parse(text);
       if (v && typeof v.title === 'string') title = v.title.slice(0, MAX_TITLE);
+      if (v && v.kind !== undefined) {
+        if (!isRoomKind(v.kind)) return json({ error: 'bad kind' }, 400);
+        kind = v.kind;
+      }
     } catch {
       return json({ error: 'bad json' }, 400);
     }
@@ -74,9 +79,9 @@ async function createRoom(request: Request, env: Env): Promise<Response> {
   const room = newRoomCode(randomBytes);
   const key = newKey(randomBytes);
   const stub = env.ROOMS.get(env.ROOMS.idFromName(room));
-  const res = await stub.fetch('https://room/init', { method: 'POST', body: JSON.stringify({ code: room, key, title }) });
+  const res = await stub.fetch('https://room/init', { method: 'POST', body: JSON.stringify({ code: room, key, title, kind }) });
   if (!res.ok) return json({ error: 'try again' }, 503);
-  return json({ room, key, expiresAt: Date.now() + ROOM_IDLE_MS });
+  return json({ room, key, expiresAt: Date.now() + ROOM_IDLE_MS, kind });
 }
 
 export default {
@@ -86,7 +91,7 @@ export default {
 
     if (path.startsWith('/api/')) {
       if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
-      if (path === '/api/health') return json({ ok: true, version: VERSION });
+      if (path === '/api/health') return json({ ok: true, version: VERSION, features: ['wall'] });
       if (path === '/api/rooms' && request.method === 'POST') return createRoom(request, env);
       if (path === '/api/ice' && request.method === 'GET') {
         const code = url.searchParams.get('room') ?? '';
@@ -107,6 +112,8 @@ export default {
 
     // The phone page: /j/<room> is crowd.html (the page reads the room from its path).
     if (path.startsWith('/j/')) return env.ASSETS.fetch(new Request(new URL('/crowd.html', url), { headers: request.headers }));
+    // The Screen Wall page: /w/<room> is wall.html (same idea).
+    if (path.startsWith('/w/')) return env.ASSETS.fetch(new Request(new URL('/wall.html', url), { headers: request.headers }));
     return env.ASSETS.fetch(request);
   },
 };
