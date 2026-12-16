@@ -50,7 +50,7 @@ async function setup() {
   const inner = player as unknown as { canvas: unknown; ctx: unknown };
   inner.canvas = { width: 0, height: 0, style: {} };
   inner.ctx = { getCurrentTexture: () => target, configure() {}, unconfigure() {} };
-  const a = addNode(createGraph('fill'), registry, 'noise', { x: 0, y: 0 }, {});
+  const a = addNode(createGraph('fill'), registry, 'noise', { x: 0, y: 0 }, { evolution: 1 }); // moving: a still picture is not filled
   const b = addNode(a.graph, registry, 'image-out', { x: 0, y: 0 }, {});
   const graph = connect(b.graph, registry, { node: a.node.id, port: 'image' }, { node: b.node.id, port: 'image' });
   graph.project = { ...graph.project, width: 320, height: 180, fps: 24, duration: FRAMES / 24, loop: true };

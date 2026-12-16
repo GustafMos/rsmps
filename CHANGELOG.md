@@ -4,6 +4,13 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+## [0.90.0-beta.36] - 2026-12-16
+
+Fill cache no longer works through every frame of a still picture.
+
+### Fixed
+- **Fill cache** on a project where nothing moves (for example one photo into the Output) no longer draws and stores the same picture for every frame of the timeline. It says "Nothing moves here: it is one picture, so there is nothing to cache" and does no work. As soon as something moves, it caches as before.
+
 ## [0.90.0-beta.35] - 2026-12-16
 
 A new look: floating cards, and wires that show what the graph is doing.

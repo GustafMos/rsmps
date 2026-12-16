@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CACHE_LIMIT_SETTING, fillCacheText, fillRestMs, hasSpareBeforeNextFrame, nextMissing, planFill, spareWhilePlaying, STARVED_WAIT_MS, updateEstimate } from './fill-cache';
+import { CACHE_LIMIT_SETTING, FILL_STILL, fillCacheText, fillRestMs, hasSpareBeforeNextFrame, nextMissing, planFill, spareWhilePlaying, STARVED_WAIT_MS, updateEstimate } from './fill-cache';
 
 const setOf = (...f: number[]) => {
   const s = new Set(f);
@@ -102,5 +102,17 @@ describe('fillRestMs', () => {
     expect(fillRestMs(500, false)).toBe(200);
     expect(fillRestMs(500, true)).toBe(150);
     expect(fillRestMs(60_000, false)).toBe(1500);
+  });
+});
+
+describe('fillCacheText for a still picture', () => {
+  const still = { on: true, state: 'done' as const, cached: 1, total: 100, why: FILL_STILL, still: true };
+  it('says nothing moves, in long and short form', () => {
+    expect(fillCacheText(still)).toBe(FILL_STILL);
+    expect(fillCacheText(still, true)).toBe('Still picture');
+  });
+  it('keeps the normal done text when the picture moves', () => {
+    expect(fillCacheText({ ...still, still: false, cached: 100 })).toBe('All 100 frames cached');
+    expect(fillCacheText({ ...still, still: undefined, cached: 100 }, true)).toBe('All cached');
   });
 });
