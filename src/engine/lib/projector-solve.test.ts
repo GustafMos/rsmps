@@ -84,3 +84,33 @@ describe('solveProjector', () => {
     expect(s.camera.position[2]).toBeLessThan(0);
   });
 });
+
+describe('hand-aimed points', () => {
+  const corners: V3[] = [[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1], [-1, 1, 1], [1, 1, 1], [1, -1, 1]];
+  const truth = cam([2.5, 2, -6], [0, 0.2, 0], 35, 2, [0.05, 0.2]);
+  const aimed = (n: number, px: number, w: number, h: number): ProjectorPoint[] =>
+    corners.slice(0, n).map((p) => {
+      const a = projectPoint(truth, p, w, h)!;
+      return { p, a: [a[0] + ((rnd() - 0.5) * 2 * px) / w, a[1] + ((rnd() - 0.5) * 2 * px) / h] };
+    });
+
+  it('six and seven cube corners a few pixels off still give a near camera, never a far long lens', () => {
+    for (const n of [6, 7]) for (let trial = 0; trial < 12; trial++) {
+      const s = solveProjector(aimed(n, 3, 1920, 1080), { width: 1920, height: 1080 })!;
+      expect(s).not.toBeNull();
+      expect(s.camera.fov).toBeGreaterThan(4);
+      const d = Math.hypot(s.camera.position[0] - 2.5, s.camera.position[1] - 2, s.camera.position[2] + 6);
+      expect(d, `n=${n} trial=${trial} fov=${s.camera.fov}`).toBeLessThan(3);
+      expect(s.rms).toBeLessThan(8);
+    }
+  });
+
+  it('the answer does not depend on the preview size', () => {
+    const pts = aimed(6, 0, 1920, 1080).map((q, i) => ({ p: q.p, a: [q.a[0] + (i % 2 ? 0.002 : -0.0015), q.a[1] + (i % 3 ? -0.002 : 0.001)] as [number, number] }));
+    const big = solveProjector(pts, { width: 1920, height: 1080 })!;
+    const small = solveProjector(pts, { width: 640, height: 360 })!;
+    for (let k = 0; k < 3; k++) expect(small.camera.position[k]).toBeCloseTo(big.camera.position[k], 6);
+    expect(small.camera.fov).toBeCloseTo(big.camera.fov, 6);
+    expect(small.rms * 3).toBeCloseTo(big.rms, 6);
+  });
+});

@@ -79,8 +79,15 @@ interface State {
 }
 
 const BIG_PENALTY = 1e4;
+/** The lens angles a real projector can have (over the shorter side). A hand-aimed set of points fits almost as well from very far with a very long lens; the bounds keep the solver off that. */
+export const MIN_FOV = 4;
+export const MAX_FOV = 130;
 
 function residuals(s: State, pts: readonly ProjectorPoint[], W: number, H: number, out: number[]): void {
+  const short = Math.min(W, H);
+  const lfMin = Math.log(short / (2 * tanHalf(MAX_FOV)));
+  const lfMax = Math.log(short / (2 * tanHalf(MIN_FOV)));
+  out[2 * pts.length] = (s.lf > lfMax ? s.lf - lfMax : s.lf < lfMin ? lfMin - s.lf : 0) * BIG_PENALTY;
   const f = Math.exp(s.lf);
   const R = s.R;
   for (let i = 0; i < pts.length; i++) {
@@ -132,7 +139,7 @@ const sumSq = (r: number[]) => {
 /** Levenberg-Marquardt on the reprojection error. `full` also solves the principal point (9 unknowns), else 7. */
 function refine(start: State, pts: readonly ProjectorPoint[], W: number, H: number, full: boolean, scale: number): { s: State; cost: number } {
   const m = full ? 9 : 7;
-  const n = pts.length * 2;
+  const n = pts.length * 2 + 1;
   let s = start;
   let r = new Array<number>(n);
   residuals(s, pts, W, H, r);
@@ -327,17 +334,22 @@ function dltStart(pts: readonly ProjectorPoint[], centre: V3, spread: number, W:
 /* The solver                                                          */
 /* ------------------------------------------------------------------ */
 
-function validate(s: State, pts: readonly ProjectorPoint[], centre: V3): boolean {
+function validate(s: State, pts: readonly ProjectorPoint[], centre: V3, W: number, H: number): boolean {
   if (!Number.isFinite(s.lf) || !s.R.every(Number.isFinite) || !s.c.every(Number.isFinite)) return false;
   const f = Math.exp(s.lf);
   if (!(f > 1) || !(f < 1e6)) return false;
+  const fovDeg = (2 * Math.atan(Math.min(W, H) / (2 * f)) * 180) / Math.PI;
+  if (fovDeg < MIN_FOV - 0.5 || fovDeg > MAX_FOV + 0.5) return false;
   const fwd: V3 = [s.R[6], s.R[7], s.R[8]];
   for (const q of pts) if (!(dot(sub(q.p, s.c), fwd) > 1e-6)) return false;
   return dot(sub(centre, s.c), fwd) > 0;
 }
 
 export function solveProjector(points: readonly ProjectorPoint[], opts: ProjectorSolveOptions): ProjectorSolution | null {
-  const { width: W, height: H } = opts;
+  if (!(opts.width > 0) || !(opts.height > 0)) return null;
+  // solve in a frame whose shorter side is 1000, so the answer is the same at every preview size; errors are scaled back at the end
+  const K = 1000 / Math.min(opts.width, opts.height);
+  const W = opts.width * K, H = opts.height * K;
   const pts = points.filter((q) => q.p.every(Number.isFinite) && q.a.every(Number.isFinite));
   if (pts.length < 4 || !(W > 0) || !(H > 0)) return null;
   const n = pts.length;
@@ -357,21 +369,21 @@ export function solveProjector(points: readonly ProjectorPoint[], opts: Projecto
   const short = Math.min(W, H);
 
   const cost = (s: State) => {
-    const r = new Array<number>(n * 2);
+    const r = new Array<number>(n * 2 + 1);
     residuals(s, pts, W, H, r);
     return sumSq(r);
   };
   let best: { s: State; cost: number } | null = null;
   const consider = (s: State, full: boolean) => {
     const out = refine(s, pts, W, H, full, spread);
-    if (!validate(out.s, pts, centre)) return;
+    if (!validate(out.s, pts, centre, W, H)) return;
     if (!best || out.cost < best.cost) best = out;
   };
 
   let solvedShift = false;
   if (n >= 6 && !flat) {
     const d = dltStart(pts, centre, spread, W, H);
-    if (d && validate(d, pts, centre)) consider(d, true);
+    if (d && validate(d, pts, centre, W, H)) consider(d, true);
     // a second try from the multi-start when the direct way did not fit well (noise, near-degenerate set)
     const ok = best && Math.sqrt((best as { cost: number }).cost / n) < 3;
     if (!ok) {
@@ -392,7 +404,7 @@ export function solveProjector(points: readonly ProjectorPoint[], opts: Projecto
   for (const q of pts) {
     const pr = projectPoint(camera, q.p, W, H);
     if (!pr) return null;
-    errors.push(Math.hypot((pr[0] - q.a[0]) * W, (pr[1] - q.a[1]) * H));
+    errors.push(Math.hypot((pr[0] - q.a[0]) * opts.width, (pr[1] - q.a[1]) * opts.height));
   }
   const rms = Math.sqrt(errors.reduce((s, e) => s + e * e, 0) / errors.length);
   if (!Number.isFinite(rms)) return null;
