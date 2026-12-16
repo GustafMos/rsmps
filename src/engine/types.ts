@@ -41,6 +41,19 @@ export interface ImageValue {
   layers?: Partial<Record<LayerName, ImageLayer>>;
   /** Only on the Projector Camera's hidden `picks` output: what a viewer overlay needs to draw and pick the model on the processor. */
   projector?: ProjectorPicks;
+  /** Only on the Mesh Warp 3D's hidden `handles` output: what a viewer overlay needs to draw and drag the cage points. */
+  warp3d?: MeshWarp3dHandles;
+}
+
+/** The cage in use, the rest cage and the camera the picture was drawn with (scene units; point order: layer, row, column, x y z each). */
+export interface MeshWarp3dHandles {
+  cage: { cols: number; rows: number; layers: number; p: number[] };
+  rest: { cols: number; rows: number; layers: number; p: number[] };
+  camera: CameraValue;
+  /** Frame size the picture was drawn at. */
+  width: number;
+  height: number;
+  mode: 'sheet' | 'model';
 }
 
 /** The model's feature edges and vertices in world space, plus the solved camera, for the viewer's Projector overlay. */
