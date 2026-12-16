@@ -4,6 +4,16 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+## [0.90.0-beta.33] - 2026-12-16
+
+Test results from phones reach GitHub, and an Idea button.
+
+### Changed
+- Send results now puts your marked tries (Broken, Idea, Works) with title, id, version and your note straight into the GitHub issue, plus app version, browser and GPU. The results file is optional ("Also save the full results file").
+- New Idea button beside Works and Broken ("What would you like?"), counted separately.
+- On a phone the Inspector's Settings / Do more tabs now sit at the top, and Do more starts right under the tabs.
+- Neural cloth is switched off for now: it was too slow and could freeze phones. Flag, Cape and Cloth use the normal cloth again, also in projects saved with Neural.
+
 ## [0.90.0-beta.32] - 2026-12-16
 
 Orbit view is lighter, Screen Wall and Projector Camera.
