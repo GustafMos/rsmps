@@ -8,7 +8,7 @@
  * Interrupted jobs go on: every few frames the frames so far and the stepper's whole state are kept (`job.partial`).
  */
 import type { ProcessCtx, ProcessView } from '../../../types';
-import type { Gpu } from '../../../gpu/gpu';
+import { uncountedAlloc, type Gpu } from '../../../gpu/gpu';
 import type { ClothStepper } from '../stepper';
 import type { ClothFrame, ClothSettings } from '../types';
 import { neuralSetup, type NeuralState } from './choose';
@@ -64,7 +64,7 @@ export function jobGpu(g: Pick<ProcessCtx['gpu'], 'device'>): Gpu {
     get device() {
       return g.device;
     },
-    scratch: (size: number, usage: number, label = 'scratch') => g.device.createBuffer({ label, size: Math.max(4, Math.ceil(size / 4) * 4), usage: usage | GPUBufferUsage.COPY_DST }),
+    scratch: (size: number, usage: number, label = 'scratch') => uncountedAlloc(g.device).create({ label, size: Math.max(4, Math.ceil(size / 4) * 4), usage: usage | GPUBufferUsage.COPY_DST }),
     releaseScratch: (b: GPUBuffer) => b.destroy(),
   } as unknown as Gpu;
 }
