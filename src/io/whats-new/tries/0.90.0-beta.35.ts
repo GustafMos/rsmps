@@ -60,20 +60,6 @@ export const TRIES: Try[] = [
     focus: 'bake',
   },
   {
-    id: 'b90-35-wire-pulse',
-    version: '0.90.0-beta.35',
-    title: 'One pulse on a still picture',
-    steps: ['Do not press Play.', "Change Bloom's Radius once."],
-    expect: 'One short pulse runs along the wire, then it is a plain wire again.',
-    nodes: [
-      { id: 'cells', type: 'voronoi', at: [0, 0], label: 'Voronoi (still)', params: { cycles: 0 } },
-      { id: 'glow', type: 'bloom', at: [320, 0], label: 'Bloom' },
-      { id: 'out', type: 'image-out', at: [640, 0], label: 'Output', params: { enabled: false } },
-    ],
-    wires: ['cells>glow', 'glow>out'],
-    focus: 'glow',
-  },
-  {
     id: 'b90-35-wire-motion-off',
     version: '0.90.0-beta.35',
     title: 'Wire motion off',

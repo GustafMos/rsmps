@@ -78,7 +78,7 @@ const WireG = memo(function WireG({ item, hot, fx, graphCtl }: { item: WireItem;
 
 /**
  * Floating cards look: the extra paths of a wire, drawn once and hidden by CSS until wireFlow.ts gives the wire a state (`data-ws`):
- * two wider faint copies (the glow), a dotted copy (the flow) and one for the single pulse. They use the wire's own colour classes.
+ * two wider faint copies (the glow), and a dotted copy (the flow). They use the wire's own colour classes.
  * Their `d` is kept in step with the wire by the controller (`edgeFx`) like the wire's own paths.
  */
 const WireFx = memo(function WireFx({ item, graphCtl }: { item: WireItem; graphCtl: GraphController }) {
@@ -99,7 +99,6 @@ const WireFx = memo(function WireFx({ item, graphCtl }: { item: WireItem; graphC
       <path className={`rs-wfx rs-wfx--gb ${cls}`} d={d} />
       <path className={`rs-wfx rs-wfx--ga ${cls}`} d={d} />
       <path className={`rs-wfx rs-wfx--fl ${cls}`} d={d} />
-      <path className={`rs-wfx rs-wfx--pu ${cls}`} d={d} pathLength={100} />
     </g>
   );
 });

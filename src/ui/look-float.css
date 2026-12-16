@@ -23,25 +23,27 @@
   --text-dim: #b4b8c2;
   --text-faint: #8b8f99;
 
-  /* violet marks what is ON and is the one accent; the accent setting (apply.ts, inline) still wins over these three */
-  --accent: #8b6cff;
-  --accent-hi: #b9a8ff;
-  --accent-lo: #2a2260;
-  --accent-text: #ffffff;
-  --accent-end: #4f66f2;
-  /* a little static grain on every gradient, so none looks flat: one small tiled picture, drawn once, no filter or blend mode */
-  --grain: url('./grain.png') 0 0 / 128px 128px;
-  --accent-grad: var(--grain), linear-gradient(135deg, var(--accent), var(--accent-end));
-  --accent-default: #8b6cff; /* the look's own accent, for the "Default" swatch in Settings */
+  /* accent marks what is ON and is the one accent; the accent setting (apply.ts, inline) still wins over these three */
+  --accent: #ececf0;
+  --accent-hi: #ffffff;
+  --accent-lo: #3a3d47;
+  --accent-text: #0d0e11;
+  --accent-end: #ececf0;
+  /* flat on purpose (owner, 2026-12-16): no gradients, no grain. The *-grad tokens stay as one-colour images so rules that use them as background images keep working. */
+  --accent-grad: linear-gradient(var(--accent), var(--accent));
+  --accent-default: #ececf0; /* the look's own accent, for the "Default" swatch in Settings */
   --on: var(--accent);
   --on-ink: var(--accent-text);
   --on-soft: color-mix(in srgb, var(--accent) 16%, transparent);
   --on-text: var(--accent-hi); /* text on a soft fill, active tab text: 7:1 on the card */
-  --violet: #8b6cff;
-  --violet-grad: var(--grain), linear-gradient(135deg, #8b6cff, #4f66f2);
-  --violet-glow: 0 0 28px rgba(111, 92, 255, 0.3);
+  --violet: #ececf0;
+  --export-bg: var(--bg-4); /* Export is a quiet filled pill, not the accent (owner, 2026-12-16) */
+  --export-line: rgba(255, 255, 255, 0.16);
+  --export-ink: var(--text);
+  --violet-grad: linear-gradient(var(--accent), var(--accent));
+  --violet-glow: 0 0 0 0 transparent;
 
-  --card: var(--grain), linear-gradient(180deg, #1c1d22, #16171b);
+  --card: linear-gradient(#18191d, #18191d);
   --card-line: rgba(255, 255, 255, 0.05);
   --well: #121317;
   --well-line: rgba(255, 255, 255, 0.04);
@@ -65,6 +67,8 @@
   --font-pixel: var(--font-ui);
 }
 /* desktop controls are a little taller than the classic 24 / 28 px; phone and touch keep their own sizes */
+/* a colour picked in Settings > Appearance > Accent is set inline by apply.ts; those are all mid-tone, so text on them is white */
+:root[data-look='float'][style*='--accent:'] { --accent-text: #ffffff; }
 :root[data-look='float']:not([data-touch]):not([data-vp='phone']) {
   --ctl-h: 28px;
   --ctl-h-lg: 30px;
@@ -77,7 +81,7 @@
   --bg-3: #15171b;
   --bg-4: #1f2126;
   --bg-5: #2a2d33;
-  --card: var(--grain), linear-gradient(180deg, #111216, #0b0c0f);
+  --card: linear-gradient(#0e0f12, #0e0f12);
   --well: #07080a;
   --track: #1f2126;
 }
@@ -93,7 +97,7 @@
   --text: #f4f5f7;
   --text-dim: #c9ced6;
   --text-faint: #a8aeb9;
-  --card: var(--grain), linear-gradient(180deg, #343841, #2d3138);
+  --card: linear-gradient(#30343c, #30343c);
   --card-line: rgba(255, 255, 255, 0.08);
   --well: #23262c;
   --track: #4c525c;
@@ -112,7 +116,7 @@ html[data-look='float'] .rs-pnl__item { overflow: visible; }
 html[data-look='float'] .rs-pnl__item + .rs-pnl__divider + .rs-pnl__item { margin-top: 0; }
 html[data-look='float'] .rs-safe { border-radius: var(--r-ctl); border: 1px solid var(--yellow); background: transparent; padding: var(--s-1) var(--s-4); }
 html[data-look='float'] .rs-safe--bar { border-radius: 24px; }
-/* resize grips live in the gaps; on hover they show as a slim violet line */
+/* resize grips live in the gaps; on hover they show as a slim accent line */
 html[data-look='float'] .rs-left__grip, html[data-look='float'] .rs-right__grip { width: var(--gap); }
 html[data-look='float'] .rs-left__grip { right: calc(var(--gap) / -1); }
 html[data-look='float'] .rs-right__grip { left: calc(var(--gap) / -1); }
@@ -140,7 +144,7 @@ html[data-look='float'] .rs-top__sep { height: 16px; background: var(--card-line
 html[data-look='float'] .rs-top__name { border-radius: var(--r-ctl); text-align: center; padding: 0 var(--s-3); }
 html[data-look='float'] .rs-top__name:hover { background: var(--well); border-color: var(--well-line); }
 html[data-look='float'] .rs-top__name:focus { background: var(--well); border-color: var(--on); }
-/* Support, Report a bug and BETA are quiet: plain text with their icon, no filled blocks, so violet stays the one strong colour */
+/* Support, Report a bug and BETA are quiet: plain text with their icon, no filled blocks, so accent stays the one strong colour */
 html[data-look='float'] .rs-top__support, html[data-look='float'] .rs-top__bug { background: transparent; border-color: var(--card-line); font-weight: 500; }
 html[data-look='float'] .rs-top__support { color: var(--text-dim); }
 html[data-look='float'] .rs-top__support:hover { background: var(--bg-3); border-color: var(--card-line); color: var(--text); }
@@ -148,15 +152,28 @@ html[data-look='float'] .rs-top__bug { color: var(--text-dim); }
 html[data-look='float'] .rs-top__bug:hover { background: var(--bg-3); border-color: var(--card-line); color: var(--danger); }
 html[data-look='float'] .rs-top__beta { border-color: var(--card-line); border-radius: var(--r-ctl); color: var(--text-faint); font-weight: 600; padding: 0 8px; }
 html[data-look='float'] .rs-top__beta:hover { background: var(--bg-3); color: var(--text); }
-/* Export: the violet pill */
-html[data-look='float'] .rs-top__split { margin-left: var(--s-2); }
-html[data-look='float'] .rs-top .rs-btn--primary {
-  height: 32px; background: var(--violet-grad); border: 0; color: #fff; font-weight: 600; box-shadow: 0 6px 18px rgba(99, 92, 245, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+/* Export: ONE quiet pill. The split wrapper owns the fill, outline and rounding; its two buttons are transparent halves (text | arrow)
+   with a thin divider between them, so the gradient is continuous and nothing is clipped. */
+html[data-look='float'] .rs-top__split {
+  margin-left: var(--s-2); height: 32px; border-radius: var(--r-ctl); background: var(--export-bg);
+  box-shadow: inset 0 0 0 1px var(--export-line);
 }
-html[data-look='float'] .rs-top .rs-btn--primary:hover { background: var(--violet-grad); filter: none; box-shadow: 0 6px 22px rgba(99, 92, 245, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.3); }
-html[data-look='float'] .rs-top .rs-btn--primary:active { transform: none; }
+html[data-look='float'] .rs-top__split:hover { box-shadow: inset 0 0 0 1px var(--export-line), inset 0 0 0 40px rgba(255, 255, 255, 0.06); }
+html[data-look='float'] .rs-top__split:has(> .rs-btn:disabled:not(.rs-top__caret)) { opacity: 0.55; box-shadow: inset 0 0 0 1px var(--export-line); }
+html[data-look='float'] .rs-top__split > .rs-btn--primary {
+  height: 32px; background: transparent; border: 0; color: var(--export-ink); font-weight: 600; box-shadow: none; filter: none; opacity: 1;
+}
+html[data-look='float'] .rs-top__split > .rs-btn--primary:hover:not(:disabled) { background: rgba(255, 255, 255, 0.12); box-shadow: none; }
+html[data-look='float'] .rs-top__split > .rs-btn--primary:active:not(:disabled) { background: rgba(0, 0, 0, 0.12); box-shadow: none; transform: none; }
+html[data-look='float'] .rs-top__split > .rs-btn--primary:disabled { background: transparent; color: var(--export-ink); }
+html[data-look='float'] .rs-top__split[data-out='sel'] > .rs-top__caret::before { background: rgba(0, 0, 0, 0.25); }
+/* an Output node is selected: Export lights up like Add (the accent), so it is clear what the button will send out */
+html[data-look='float'] .rs-top__split[data-out='sel'] { background: var(--accent); box-shadow: none; }
+html[data-look='float'] .rs-top__split[data-out='sel']:hover { box-shadow: inset 0 0 0 40px rgba(0, 0, 0, 0.1); }
+html[data-look='float'] .rs-top__split[data-out='sel'] > .rs-btn--primary, html[data-look='float'] .rs-top__split[data-out='sel'] > .rs-btn--primary:disabled { color: var(--accent-text); }
 html[data-look='float'] .rs-top__split > .rs-btn:first-child { border-radius: var(--r-ctl) 0 0 var(--r-ctl); padding: 0 var(--s-3) 0 var(--s-4); }
-html[data-look='float'] .rs-top__caret { border-left: 1px solid rgba(255, 255, 255, 0.25); border-radius: 0 var(--r-ctl) var(--r-ctl) 0; padding: 0 var(--s-2); }
+html[data-look='float'] .rs-top__split > .rs-top__caret { border-radius: 0 var(--r-ctl) var(--r-ctl) 0; border: 0; padding: 0 var(--s-2) 0 var(--s-2); min-width: 30px; position: relative; }
+html[data-look='float'] .rs-top__split > .rs-top__caret::before { content: ''; position: absolute; left: 0; top: 6px; bottom: 6px; width: 1px; background: rgba(255, 255, 255, 0.25); }
 
 /* tablet and narrow windows: the pill bar must fit without clipping Export (the separators and gaps give way first, then the BETA badge) */
 @media (max-width: 1100px) {
@@ -177,17 +194,19 @@ html[data-look='float'] .rs-top__caret { border-left: 1px solid rgba(255, 255, 2
   html[data-look='float']:not([data-vp='phone']) .rs-top__name { min-width: 48px; width: 48px; }
 }
 
-/* ---------- project tabs: pills on the canvas ---------- */
-html[data-look='float'] .rs-tabs { height: 36px; padding: 0 var(--s-1); gap: var(--s-1); background: transparent; border: 0; align-items: center; margin-top: -4px; }
-html[data-look='float'] .rs-tab { height: 28px; min-width: 96px; background: transparent; border: 1px solid transparent; border-radius: var(--r-ctl); color: var(--text-dim); padding: 0 var(--s-1) 0 var(--s-3); }
-html[data-look='float'] .rs-tab:hover { background: var(--bg-2); color: var(--text); }
-html[data-look='float'] .rs-tab.is-active { height: 28px; background: var(--card); border-color: var(--card-line); box-shadow: var(--shadow-node); color: var(--text); }
+/* ---------- project tabs: each tab is its own small pill on the canvas (1 px outline, a gap between), the active one a filled card pill ----------
+   The row scrolls sideways when the tabs do not fit (as in classic); the tabs shrink first. Hover only styles while a mouse is really over the tab. */
+html[data-look='float'] .rs-tabs { height: 30px; padding: 0 var(--s-1); gap: 6px; background: transparent; border: 0; align-items: center; margin-top: -4px; }
+html[data-look='float'] .rs-tab { height: 24px; font-size: var(--fs-sm); min-width: 64px; flex: 0 1 auto; background: var(--bg-2); border: 1px solid var(--card-line); border-radius: var(--r-ctl); color: var(--text-dim); padding: 0 var(--s-1) 0 var(--s-3); }
+@media (hover: hover) { html[data-look='float'] .rs-tab:hover { background: var(--bg-3); border-color: var(--bg-5); color: var(--text); } }
+html[data-look='float'] .rs-tab.is-active, html[data-look='float'] .rs-tab.is-active:hover { height: 24px; background: var(--on-soft); border-color: transparent; box-shadow: none; color: var(--on-text); font-weight: 600; } /* each tab is its own filled box, the open one tinted like a chosen option in the Inspector */
 html[data-look='float'] .rs-tab__x { border-radius: 50%; }
 html[data-look='float'] .rs-tab__dot { border-radius: 50%; background: var(--on); }
 html[data-look='float'] .rs-tab__kind { color: var(--text-dim); }
 html[data-look='float'] .rs-tab__rename { background: var(--well); border-color: var(--on); border-radius: var(--r-ctl); }
 html[data-look='float'] .rs-tabs__new { border-radius: 50%; }
-html[data-look='float'] .rs-tab__tip, html[data-look='float'] .rs-switching > div { background: var(--card); border: 1px solid var(--card-line); border-radius: var(--r-menu); box-shadow: var(--shadow-card); }
+html[data-look='float'] .rs-tab__tip { top: 108px; } /* below the pill row, never over the tabs */
+html[data-look='float'] .rs-tab__tip, html[data-look='float'] .rs-switching > div { background: var(--card); border: 1px solid var(--card-line); border-radius: var(--r-menu); box-shadow: var(--shadow-node); }
 html[data-look='float'] .rs-tab__tip img, html[data-look='float'] .rs-tab__nothumb { border-radius: 8px; image-rendering: auto; }
 html[data-look='float'] .rs-switching { background-image: none; }
 
@@ -227,7 +246,6 @@ html[data-look='float'] .rs-empty { background: none; }
 html[data-look='float'] .rs-side__out { border-radius: var(--r-row); }
 html[data-look='float'] .rs-side__out:hover { background: var(--bg-3); }
 html[data-look='float'] .rs-side__out.is-sel { background: var(--on-soft); border-color: transparent; }
-html[data-look='float'] .rs-side__chk { accent-color: var(--on); }
 html[data-look='float'] .rs-side__active { border-color: var(--on); color: var(--on-text); border-radius: var(--r-ctl); }
 html[data-look='float'] .rs-side__chip, html[data-look='float'] .rs-insp__chip, html[data-look='float'] .rs-viewer__dot, html[data-look='float'] .rs-add__chip { border: 0; border-radius: 50%; width: 8px; height: 8px; }
 html[data-look='float'] .rs-expbar, html[data-look='float'] .rs-support, html[data-look='float'] .rs-mem__pop, html[data-look='float'] .rs-tp__morepop {
@@ -305,7 +323,7 @@ html[data-look='float'] .rs-tp .rs-btn--icon { width: 30px; min-width: 30px; bor
 html[data-look='float'] .rs-tp .rs-btn--icon:hover { background: var(--bg-3); }
 html[data-look='float'] .rs-tp__group { gap: var(--s-1); }
 html[data-look='float'] .rs-tp .rs-tp__play, html[data-look='float'] .rs-tp .rs-tp__play.is-on { width: 32px; min-width: 32px; height: 32px; border-radius: 50%; background: var(--accent-grad); color: var(--accent-text); border-color: transparent; }
-html[data-look='float'] .rs-tp .rs-tp__play:hover { background: var(--accent-grad); box-shadow: inset 0 0 0 40px rgba(255, 255, 255, 0.14); }
+html[data-look='float'] .rs-tp .rs-tp__play:hover { background: var(--accent-grad); box-shadow: inset 0 0 0 40px rgba(0, 0, 0, 0.12); }
 html[data-look='float'] .rs-tp__loop, html[data-look='float'] .rs-tp__fill, html[data-look='float'] .rs-tp__keep {
   height: 30px; margin-left: 0; padding: 0 var(--s-3); gap: var(--s-2); background: var(--well); border: 1px solid var(--card-line); box-shadow: none;
   font-family: var(--font-ui); font-size: var(--fs-sm); font-weight: 600; letter-spacing: 0; color: var(--text);
@@ -318,7 +336,7 @@ html[data-look='float'] .rs-tp__renderpause.is-on { border-radius: var(--r-ctl);
 html[data-look='float'] .rs-tp__read { flex: none; flex-direction: row; align-items: baseline; gap: var(--s-2); min-width: 0; white-space: nowrap; line-height: 1; }
 html[data-look='float'] .rs-tp__time { font-family: var(--font-ui); font-size: var(--fs-lg); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); }
 html[data-look='float'] .rs-tp__frame { font-size: var(--fs-xs); color: var(--text-dim); white-space: nowrap; }
-/* scrub track: 4 px, violet fill up to the playhead (its own element), 12 px round white knob */
+/* scrub track: 4 px, accent fill up to the playhead (its own element), 12 px round white knob */
 html[data-look='float'] .rs-tp__rail { left: 0; top: 14px; height: 4px; margin: 0; border: 0; border-radius: 2px; background: var(--track); box-sizing: border-box; }
 html[data-look='float'] .rs-tp__cache { border-radius: 2px; opacity: 0.5; }
 html[data-look='float'] .rs-tp__fillbar { display: block; position: absolute; left: 0; top: 14px; height: 4px; width: 100%; transform: scaleX(0); transform-origin: 0 50%; border-radius: 2px; background: var(--accent-grad); pointer-events: none; }
@@ -329,7 +347,7 @@ html[data-look='float'] .rs-tp__loop > span:not(.rs-tp__loopstate), html[data-lo
 html[data-look='float'] .rs-tp__fill > span:not(.rs-tp__loopstate), html[data-look='float'] .rs-tp__renderpause > span { text-transform: lowercase; }
 html[data-look='float'] .rs-tp__loop > span:not(.rs-tp__loopstate)::first-letter, html[data-look='float'] .rs-tp__keep > span:not(.rs-tp__loopstate)::first-letter,
 html[data-look='float'] .rs-tp__fill > span:not(.rs-tp__loopstate)::first-letter, html[data-look='float'] .rs-tp__renderpause > span::first-letter { text-transform: uppercase; }
-/* calm: only Play and the ON chips are coloured; the number fields have no violet fill here */
+/* calm: only Play and the ON chips are coloured; the number fields have no accent fill here */
 html[data-look='float'] .rs-tp .rs-nf__fill { display: none; }
 html[data-look='float'] .rs-tp__loop .rs-icon, html[data-look='float'] .rs-tp__loop svg { color: var(--text-dim); }
 html[data-look='float'] .rs-tp__field { width: auto; min-width: 84px; }
@@ -366,7 +384,7 @@ html[data-look='float'] .rs-graph__crumbs { top: 52px; border-radius: var(--r-ct
 html[data-look='float'] button.rs-graph__crumb { border-radius: var(--r-ctl); }
 html[data-look='float'] .rs-graph__empty > div { border-radius: var(--r-card); background: var(--card); border-color: var(--card-line); }
 html[data-look='float'] .rs-graph.is-drop { box-shadow: inset 0 0 0 2px var(--on); }
-html[data-look='float'] .rs-graph__box { border-color: var(--violet); background: rgba(139, 108, 255, 0.08); border-radius: var(--r-row); }
+html[data-look='float'] .rs-graph__box { border-color: var(--violet); background: color-mix(in srgb, var(--accent) 8%, transparent); border-radius: var(--r-row); }
 html[data-look='float'] .rs-graph__hint { border-radius: var(--r-field); box-shadow: var(--shadow-node); }
 html[data-look='float'] .rs-graph__hint[data-chip] { border-color: var(--card-line); background: var(--card); }
 html[data-look='float'] .rs-seltb { background: var(--card); border: 1px solid var(--card-line); border-radius: var(--r-ctl); box-shadow: var(--shadow-node); padding: 2px 3px; }
@@ -374,7 +392,7 @@ html[data-look='float'] .rs-seltb.is-below { border-width: 1px; border-radius: v
 html[data-look='float'] .rs-seltb__btn { border-radius: 50%; }
 html[data-look='float'] .rs-seltb__btn.is-on { color: var(--on-text); }
 html[data-look='float'] .rs-seltb__make { border-radius: var(--r-ctl); background: var(--accent-grad); color: var(--accent-text); }
-html[data-look='float'] .rs-seltb__make:hover { background: var(--accent-grad); box-shadow: inset 0 0 0 40px rgba(255, 255, 255, 0.14); }
+html[data-look='float'] .rs-seltb__make:hover { background: var(--accent-grad); box-shadow: inset 0 0 0 40px rgba(0, 0, 0, 0.12); }
 html[data-look='float'] .rs-frame { border-radius: var(--r-card); }
 html[data-look='float'] .rs-frame.is-selected { outline-color: var(--violet); }
 html[data-look='float'] .rs-frame__head { border-radius: var(--r-card) var(--r-card) 0 0; }
@@ -385,8 +403,8 @@ html[data-look='float'] .rs-node {
   background: var(--card); border-radius: var(--r-node); box-shadow: 0 0 0 1px var(--card-line), var(--shadow-node);
 }
 html[data-look='float'] .rs-node:hover { box-shadow: 0 0 0 1px var(--bg-5), var(--shadow-node); }
-html[data-look='float'] .rs-node.is-selected { outline: 0; box-shadow: 0 0 0 1px rgba(139, 108, 255, 0.35), var(--violet-glow), var(--shadow-node); }
-/* the violet 1 px gradient border (a masked pseudo-element, so nothing inside the node moves by a pixel) */
+html[data-look='float'] .rs-node.is-selected { outline: 0; box-shadow: 0 0 0 1px var(--accent), var(--shadow-node); }
+/* the accent 1 px gradient border (a masked pseudo-element, so nothing inside the node moves by a pixel) */
 html[data-look='float'] .rs-node.is-selected::after {
   content: ''; position: absolute; inset: -1px; border-radius: calc(var(--r-node) + 1px); padding: 1px; pointer-events: none; z-index: 4;
   background: var(--violet-grad); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
@@ -436,10 +454,10 @@ html[data-look='float'] .rs-node__req { border-radius: var(--r-ctl); background:
 html[data-look='float'] .rs-node__ms { font-variant-numeric: tabular-nums; }
 html[data-look='float'] .rs-node__errtext, html[data-look='float'] .rs-node__warntext { border-radius: var(--r-field); padding: 4px var(--s-3); }
 html[data-look='float'] .rs-node__warntext { background: rgba(245, 197, 66, 0.1); }
-/* working: a thin 3 px violet line along the bottom edge, filled by --p (the badge shows the percent); the existing meter is that line */
+/* working: a thin 3 px accent line along the bottom edge, filled by --p (the badge shows the percent); the existing meter is that line */
 html[data-look='float'] .rs-node__meter { left: 0; right: 0; bottom: 0; height: 3px; border-radius: 0 0 var(--r-node) var(--r-node); overflow: hidden; background: transparent; }
 html[data-look='float'] .rs-node__meter > span { height: 3px; background: var(--on); }
-/* a running job: the stripes give way to a 3 px violet progress line at the bottom edge (--p is set on the node while the job runs); the badge fills with the same violet */
+/* a running job: the stripes give way to a 3 px accent progress line at the bottom edge (--p is set on the node while the job runs); the badge fills with the same accent */
 html[data-look='float'] .rs-node.is-processing::after { inset: auto 0 0 0; height: 3px; border-radius: 0 0 var(--r-node) var(--r-node); background: linear-gradient(90deg, var(--on) var(--p, 0%), var(--bg-4) var(--p, 0%)); }
 html[data-look='float'] .rs-node__proc[data-kind='running'], html[data-look='float'] .rs-node__proc[data-kind='paused'], html[data-look='float'] .rs-node__bake[data-kind='baking'] {
   background: linear-gradient(90deg, var(--on-soft) var(--p, 0%), var(--well) var(--p, 0%)); border-radius: var(--r-ctl); border-color: var(--card-line);
@@ -462,7 +480,7 @@ html[data-look='float'] .rs-phint { border-radius: var(--r-field); background: r
 html[data-look='float'] .rs-nodekind { color: var(--text); }
 html[data-look='float'] .rs-nodekind .rs-select { font-weight: 600; }
 
-/* ---------- fields: pills, wells, violet for "on" ---------- */
+/* ---------- fields: pills, wells, accent for "on" ---------- */
 html[data-look='float'] .rs-btn { border-radius: var(--r-ctl); background: var(--well); border-color: var(--card-line); }
 html[data-look='float'] .rs-btn:hover { background: var(--bg-3); border-color: var(--bg-4); }
 html[data-look='float'] .rs-btn--ghost { background: transparent; border-color: transparent; }
@@ -470,7 +488,7 @@ html[data-look='float'] .rs-btn--ghost:hover { background: var(--bg-3); border-c
 html[data-look='float'] .rs-btn--icon { border-radius: 50%; }
 html[data-look='float'] .rs-btn:active { transform: none; }
 html[data-look='float'] .rs-btn--primary { background: var(--accent-grad); border-color: transparent; color: var(--accent-text); box-shadow: none; }
-html[data-look='float'] .rs-btn--primary:hover { background: var(--accent-grad); box-shadow: inset 0 0 0 40px rgba(255, 255, 255, 0.12); border-color: transparent; }
+html[data-look='float'] .rs-btn--primary:hover { background: var(--accent-grad); box-shadow: inset 0 0 0 40px rgba(0, 0, 0, 0.12); border-color: transparent; }
 html[data-look='float'] .rs-btn--primary:active { box-shadow: inset 0 0 0 40px rgba(0, 0, 0, 0.12); transform: none; }
 html[data-look='float'] .rs-btn.is-on { background: var(--on-soft); border-color: transparent; color: var(--on-text); }
 html[data-look='float'] .rs-btn--ghost.is-on { background: var(--on-soft); border-color: transparent; color: var(--on-text); }
@@ -487,19 +505,39 @@ html[data-look='float'] .rs-nf__mode { border-radius: var(--r-ctl); background: 
 html[data-look='float'] .rs-nf--lg, html[data-look='float'] .rs-select--lg, html[data-look='float'] .rs-text--lg { border-radius: var(--r-ctl); }
 html[data-look='float'] .rs-swatch { border-radius: 50%; border-color: var(--card-line); outline: 0; }
 html[data-look='float'] .rs-kbd { border-radius: 6px; background: var(--well); border-color: var(--card-line); }
-/* Toggle (the whole row is the switch): a 30x16 pill, violet when on. The classic 14 px box becomes the toggle; the tick turns into the knob. */
+/* Toggle (the whole row is the switch): a 30x16 pill, accent when on. The classic 14 px box becomes the toggle; the tick turns into the knob. */
 html[data-look='float'] .rs-check__box { position: relative; width: 30px; height: 16px; border: 0; border-radius: 9px; background: var(--track); color: transparent; }
 html[data-look='float'] .rs-check__box::after { content: ''; position: absolute; left: 2px; top: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--text-faint); }
 html[data-look='float'] .rs-check__box > svg { display: none; }
 html[data-look='float'] .rs-check.is-on .rs-check__box { background: var(--accent-grad); border: 0; }
 html[data-look='float'] .rs-check.is-on .rs-check__box::after { left: 16px; background: var(--on-ink); }
-/* real checkboxes (lists, dialogs) are 6 px rounded with a violet fill and a dark tick */
-html[data-look='float'] input[type='checkbox'] { accent-color: var(--on); }
+/* real checkboxes (lists, dialogs) are 6 px rounded with a accent fill and a dark tick */
+html[data-look='float'] input[type='checkbox'] {
+  -webkit-appearance: none; appearance: none; flex: none; box-sizing: border-box; width: 16px; height: 16px; min-width: 16px; margin: 0; padding: 0; cursor: pointer;
+  border: 1px solid var(--bg-5); border-radius: 6px; background: var(--well) center / 12px 12px no-repeat;
+}
+html[data-look='float'] input[type='checkbox']:hover { border-color: var(--on-text); }
+html[data-look='float'] input[type='checkbox']:checked, html[data-look='float'] input[type='checkbox']:indeterminate {
+  border-color: transparent; background-color: transparent; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%230d0e11' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 6.4l2.4 2.4 4.6-5'/%3E%3C/svg%3E"), linear-gradient(135deg, var(--accent), var(--accent-end));
+}
+html[data-look='float'] input[type='checkbox']:indeterminate { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%230d0e11' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M3 6h6'/%3E%3C/svg%3E"), linear-gradient(135deg, var(--accent), var(--accent-end)); }
+html[data-look='float'] input[type='checkbox']:disabled { opacity: 0.4; cursor: default; }
+html[data-look='float'] input[type='checkbox']:focus-visible { outline: 0; box-shadow: var(--focus); }
+/* touch and phone keep a bigger box (the rows around it are the 40 px tap target) */
+html[data-look='float'][data-touch] input[type='checkbox'], html[data-look='float'][data-vp='phone'] input[type='checkbox'] { width: 24px; height: 24px; min-width: 24px; background-size: 16px 16px; }
+html[data-look='float'] .rs-sendto__sw { width: 18px; height: 18px; min-width: 18px; margin: 0 var(--s-1) 0 0; }
+html[data-look='float'][data-touch] .rs-sendto__sw, html[data-look='float'][data-vp='phone'] .rs-sendto__sw { width: 24px; height: 24px; min-width: 24px; }
 html[data-look='float'] input[type='range'] { accent-color: var(--on); }
-/* sliders: 4 px track, violet fill, 14 px white knob (range editor and the native sliders) */
+/* sliders: accent fill, slim white handle bars (range editor); the native sliders keep their accent accent */
 html[data-look='float'] .rs-range__bar { height: 22px; border-radius: var(--r-ctl); background: var(--well); border-color: var(--well-line); }
 html[data-look='float'] .rs-range__span { background: var(--on-soft); }
-html[data-look='float'] .rs-range__handle { width: 14px; margin-left: -7px; top: 4px; bottom: 4px; border: 0; border-radius: 7px; background: var(--knob); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5); }
+/* trim / range handles are slim 3 px bars INSIDE the track (never knobs: round white dots on a node read as sockets, and a knob at 0% would sit on the socket column) */
+html[data-look='float'] .rs-range__handle { width: 3px; margin-left: 0; top: 4px; bottom: 4px; border: 0; border-radius: 2px; background: var(--knob); box-shadow: none; }
+html[data-look='float'] .rs-range__handle + .rs-range__handle { margin-left: -3px; }
+html[data-look='float'] .rs-range__handle::before { content: ''; position: absolute; inset: -4px -7px; } /* the grab area stays wide */
+html[data-look='float'] .rs-range--compact .rs-range__bar { height: 18px; }
+html[data-look='float'] .rs-range--compact .rs-range__handle { top: 3px; bottom: 3px; }
+@media (pointer: coarse) { html[data-look='float'] .rs-range__handle::before { inset: -6px -14px; } }
 html[data-look='float'] .rs-kind__btn, html[data-look='float'] .rs-code__chip { border-radius: var(--r-ctl); background: var(--well); border-color: var(--well-line); }
 html[data-look='float'] .rs-kind__btn.is-on { background: var(--on-soft); border-color: transparent; color: var(--on-text); }
 html[data-look='float'] .rs-pop { background: var(--card); border: 1px solid var(--card-line); border-radius: var(--r-menu); box-shadow: var(--shadow-card); }
@@ -576,7 +614,7 @@ html[data-look='float'] .rs-tile { padding: var(--s-3); gap: var(--s-2); }
 html[data-look='float'] .rs-tile:hover, html[data-look='float'] .rs-tile:focus-visible, html[data-look='float'] .rs-newgame__card:hover, html[data-look='float'] .rs-newgame__card:focus-visible { background: var(--card); border-color: var(--bg-5); }
 html[data-look='float'] .rs-tile__img { border-radius: var(--r-field); background: var(--well); }
 html[data-look='float'] .rs-start__big:hover { background: var(--card); border-color: var(--bg-5); }
-/* the chosen "what do you want to make" tile: a card with a violet soft fill and a violet 1 px line, not a solid block */
+/* the chosen "what do you want to make" tile: a card with a accent soft fill and a accent 1 px line, not a solid block */
 html[data-look='float'] .rs-start__big--main, html[data-look='float'] .rs-start__big--main:hover { background: var(--on-soft); border-color: var(--on); }
 html[data-look='float'] .rs-start__big--main .rs-start__bigdesc { color: var(--text-dim); opacity: 1; }
 html[data-look='float'] .rs-start__big--main > svg { color: var(--on-text); }
@@ -614,6 +652,21 @@ html[data-look='float'] .rs-fvgrip::after {
 html[data-look='float'] .rs-fvgrip:hover::after { border-color: var(--on); }
 @media (pointer: coarse) { html[data-look='float'] .rs-fvgrip { width: 24px; height: 24px; } }
 
+/* ---------- graph over the picture (desktop): the centre is the canvas, not a card ----------
+   The viewer panel loses its card (no background, border, radius or shadow), so the canvas colour runs on into the cards on both sides;
+   the picture lies on the canvas as a rounded picture with a soft static shadow; the graph tool pills float at the corners (top-left:
+   Add / tools, top-right: layout button) and the picture starts below them. The dots return on the canvas around the picture. */
+html[data-look='float'] .rs-center[data-over] > .rs-panel--viewer { background: transparent; border: 0; border-radius: 0; box-shadow: none; overflow: visible; padding-top: 52px; }
+html[data-look='float'] .rs-center[data-over] .rs-viewer-wrap { padding: 0 var(--s-1) var(--s-1); }
+html[data-look='float'] .rs-center[data-over] .rs-viewer-wrap > .rs-viewer { background: transparent; border: 0; border-radius: 0; box-shadow: none; }
+html[data-look='float'] .rs-center[data-over] .rs-viewer__backing, html[data-look='float'] .rs-center[data-over] .rs-viewer__canvas { border-radius: 12px; }
+html[data-look='float'] .rs-center[data-over] .rs-viewer__backing { box-shadow: none; }
+html[data-look='float'] .rs-center[data-over] .rs-viewer__canvas { box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); }
+html[data-look='float'] .rs-center[data-over] .rs-graph {
+  background-image: radial-gradient(circle, #ffffff0d 1px, transparent 1.5px); background-size: var(--grid) var(--grid); background-position: var(--gx) var(--gy);
+}
+html[data-look='float'] .rs-center[data-over] .rs-graph[data-nogrid] { background-image: none; }
+
 /* transport switches stay neutral when on (only the ON chip is coloured); these win over the generic .is-on tint above */
 html[data-look='float'] .rs-tp .rs-tp__loop.is-on, html[data-look='float'] .rs-tp .rs-tp__fill.is-on, html[data-look='float'] .rs-tp .rs-tp__keep.is-on { background: var(--well); border-color: var(--card-line); color: var(--text); }
 /* the "preview is scaled down" notice is shortened with an ellipsis inside a small floating viewer instead of being cut off mid-letter */
@@ -633,9 +686,10 @@ html[data-look='float'][data-vp='phone'] .rs-pbar__name { border-radius: var(--r
 html[data-look='float'][data-vp='phone'] .rs-pbar__name.is-naming, html[data-look='float'][data-vp='phone'] .rs-pbar__name:focus { border-color: var(--on); background: var(--well); }
 html[data-look='float'][data-vp='phone'] .rs-pbar .rs-btn--icon { width: 40px; min-width: 40px; height: 40px; }
 html[data-look='float'][data-vp='phone'] .rs-pbar__export {
-  height: 40px; padding: 0 var(--s-3); background: var(--violet-grad); border: 0; color: #fff; font-weight: 600; box-shadow: 0 6px 18px rgba(99, 92, 245, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  height: 40px; padding: 0 var(--s-3); background: var(--export-bg); border: 0; color: var(--export-ink); font-weight: 600; box-shadow: inset 0 0 0 1px var(--export-line);
 }
-html[data-look='float'][data-vp='phone'] .rs-pbar__export:hover, html[data-look='float'][data-vp='phone'] .rs-pbar__export:active { background: var(--violet-grad); box-shadow: 0 6px 18px rgba(99, 92, 245, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.22); }
+html[data-look='float'][data-vp='phone'] .rs-pbar__export[data-out='sel'], html[data-look='float'][data-vp='phone'] .rs-pbar__export[data-out='sel']:hover, html[data-look='float'][data-vp='phone'] .rs-pbar__export[data-out='sel']:active { background: var(--accent); color: var(--accent-text); box-shadow: none; }
+html[data-look='float'][data-vp='phone'] .rs-pbar__export:hover, html[data-look='float'][data-vp='phone'] .rs-pbar__export:active { background: var(--export-bg); box-shadow: inset 0 0 0 1px var(--export-line); }
 /* viewer: a head card over the picture card; the name / scale chip docks under the picture; the transport is its own card below */
 html[data-look='float'][data-vp='phone'] .rs-pshell__viewer { background: transparent; border: 0; }
 html[data-look='float'][data-vp='phone'] .rs-pshell__viewer[data-mode='dock'], html[data-look='float'][data-vp='phone'] .rs-pshell__viewer[data-mode='dock-folded'] { border-bottom: 0; }
@@ -664,15 +718,15 @@ html[data-look='float'][data-vp='phone'] .rs-pshell__graph { border-radius: 18px
 html[data-look='float'][data-vp='phone'] .rs-pshell[data-tab='graph']:not([data-vmode='behind']) .rs-pshell__graph { border: 1px solid var(--card-line); }
 html[data-look='float'][data-vp='phone'] .rs-pshell[data-vmode='behind'] .rs-graph { background-image: none; }
 html[data-look='float'][data-vp='phone'] .rs-pshell__eye { background: var(--card); border: 1px solid var(--card-line); border-radius: 50%; box-shadow: var(--shadow-node); }
-html[data-look='float'][data-vp='phone'] .rs-pshell__eye.is-on { background: var(--accent-grad); border-color: transparent; color: #fff; }
-/* graph tools: Graph / List as a pill track, Add as the violet pill, the rest as round buttons, all on the canvas */
+html[data-look='float'][data-vp='phone'] .rs-pshell__eye.is-on { background: var(--accent-grad); border-color: transparent; color: var(--accent-text); }
+/* graph tools: Graph / List as a pill track, Add as the accent pill, the rest as round buttons, all on the canvas */
 html[data-look='float'][data-vp='phone'] .rs-gtb { height: 52px; padding: 0 0 var(--s-2); background: transparent; border: 0; gap: var(--s-2); }
 html[data-look='float'][data-vp='phone'] .rs-gtb__seg { padding: 3px; gap: 2px; background: var(--card); border: 1px solid var(--card-line); border-radius: var(--r-ctl); box-shadow: var(--shadow-node); }
 html[data-look='float'][data-vp='phone'] .rs-gtb__seg .rs-btn { border-radius: var(--r-ctl); margin-left: 0; background: transparent; border-color: transparent; height: 40px; min-width: 56px; }
 html[data-look='float'][data-vp='phone'] .rs-gtb__seg .rs-btn.is-on { background: var(--on-soft); color: var(--on-text); }
 html[data-look='float'][data-vp='phone'] .rs-gtb > .rs-btn:not(.rs-btn--primary), html[data-look='float'][data-vp='phone'] .rs-gtb > .rs-btn--icon { background: var(--card); border: 1px solid var(--card-line); box-shadow: var(--shadow-node); }
 html[data-look='float'][data-vp='phone'] .rs-gtb .rs-btn--primary { height: 40px; box-shadow: none; }
-/* transport: one 52 px card, Play 40 round violet, 4 px scrub with a white knob, Loop and "..." as 40 px round buttons; Fill cache lives in "..." */
+/* transport: one 52 px card, Play 40 round accent, 4 px scrub with a white knob, Loop and "..." as 40 px round buttons; Fill cache lives in "..." */
 html[data-look='float'][data-vp='phone'] .rs-ptp {
   height: 52px; padding: 0 var(--s-1) 0 var(--s-2); gap: 2px; background: var(--card); border: 1px solid var(--card-line); border-radius: 18px; box-shadow: var(--shadow-card); overflow: hidden;
 }
@@ -689,7 +743,7 @@ html[data-look='float'][data-vp='phone'] .rs-ptp .rs-tp__fillbar { top: 18px; }
 html[data-look='float'][data-vp='phone'] .rs-ptp .rs-tp__head { top: 14px; width: 12px; height: 12px; }
 html[data-look='float'][data-vp='phone'] .rs-ptp .rs-tp__head::before { display: block; content: ''; position: absolute; left: -14px; top: -14px; width: 40px; height: 40px; background: transparent; border: 0; box-shadow: none; outline: 0; }
 html[data-look='float'][data-vp='phone'] .rs-ptp__loop.is-on { background: var(--on-soft); border-color: transparent; color: var(--on-text); }
-/* tab bar: one 60 px card, five tabs, the active one a soft violet fill */
+/* tab bar: one 60 px card, five tabs, the active one a soft accent fill */
 html[data-look='float'][data-vp='phone'] .rs-tabbar {
   height: var(--tabbar-h); padding: 4px; gap: 2px; margin: 0; background: var(--card); border: 1px solid var(--card-line); border-radius: 18px; box-shadow: var(--shadow-card);
 }
@@ -731,8 +785,6 @@ html[data-look='float'] .rs-wfx--ga { stroke-width: 8px; opacity: 0.24; }
 html[data-look='float'] .rs-wfx--gb { stroke-width: 14px; opacity: 0.09; }
 html[data-look='float'] .rs-wfx--fl { stroke-width: 3px; stroke-dasharray: 2 22; stroke: color-mix(in srgb, var(--wc, #fff) 55%, #fff); }
 html[data-look='float'] .rs-wfx--fl.rs-wire--mix { stroke: var(--wire-mix); }
-html[data-look='float'] .rs-wfx--pu { stroke-width: 3.5px; stroke-dasharray: 7 200; stroke-dashoffset: 7; stroke: color-mix(in srgb, var(--wc, #fff) 45%, #fff); }
-html[data-look='float'] .rs-wfx--pu.rs-wire--mix { stroke: var(--wire-mix); }
 /* terrain wires keep their outline and get no glow */
 html[data-look='float'] .rs-wire--terrain.rs-wfx--ga, html[data-look='float'] .rs-wire--terrain.rs-wfx--gb { display: none !important; }
 /* off: grey dashes */
@@ -750,15 +802,11 @@ html[data-look='float'] .rs-wire-g[data-ws='live'] > .rs-wfx-g > .rs-wfx--ga, ht
 html[data-look='float'] .rs-wire-g[data-ws='live'][data-mv] > .rs-wfx-g > .rs-wfx--fl { display: inline; }
 /* too many wires: states are only plain / dotted / dashed lines */
 html[data-look='float'] .rs-graph[data-wnog] .rs-wfx--ga, html[data-look='float'] .rs-graph[data-wnog] .rs-wfx--gb { display: none !important; }
-/* the one pulse along a still wire whose value just changed */
-html[data-look='float'] .rs-wire-g[data-pulse] > .rs-wfx-g > .rs-wfx--pu { display: inline; }
 /* motion: only while the graph says so */
 @keyframes wfx-flow { to { stroke-dashoffset: -24; } }
 @keyframes wfx-march { to { stroke-dashoffset: -7.1; } }
-@keyframes wfx-pulse { from { stroke-dashoffset: 7; } to { stroke-dashoffset: -100; } }
 html[data-look='float'] .rs-graph[data-wm='on'] .rs-wire-g[data-ws='live'][data-mv] > .rs-wfx-g > .rs-wfx--fl { animation: wfx-flow 1.2s steps(24) infinite; }
 html[data-look='float'] .rs-graph[data-wm='on'] .rs-wire-g[data-ws='computing'][data-mv] > .rs-wire { animation: wfx-march 0.5s steps(10) infinite; }
-html[data-look='float'] .rs-graph[data-wm='on'] .rs-wire-g[data-pulse] > .rs-wfx-g > .rs-wfx--pu { animation: wfx-pulse 1s steps(20) 1 forwards; }
 /* paused while the user pans / drags / draws a wire / boxes */
 html[data-look='float'] .rs-graph.is-panning .rs-wire-g *, html[data-look='float'] .rs-graph.is-dragging .rs-wire-g *, html[data-look='float'] .rs-graph.is-wiring .rs-wire-g *,
 html[data-look='float'] .rs-graph.is-boxing .rs-wire-g *, html[data-look='float'] .rs-graph.is-space .rs-wire-g * { animation-play-state: paused !important; }

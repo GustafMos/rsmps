@@ -31,6 +31,15 @@ export function ProjectTabs() {
   const dragId = useRef<string | null>(null);
   const strip = useRef<HTMLDivElement>(null);
 
+  // the preview never outlives the pointer: it goes with a window blur, a key press or the strip changing (tabs closed, added or reordered)
+  useEffect(() => {
+    const off = () => setTip(null);
+    window.addEventListener('blur', off);
+    window.addEventListener('keydown', off, true);
+    return () => { window.removeEventListener('blur', off); window.removeEventListener('keydown', off, true); };
+  }, []);
+  useEffect(() => setTip(null), [projects.length, active]);
+
   useEffect(() => {
     // keep the active tab visible
     strip.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -60,7 +69,7 @@ export function ProjectTabs() {
   ];
 
   return (
-    <div className="rs-tabs" role="tablist" aria-label="Open projects" ref={strip}>
+    <div className="rs-tabs" role="tablist" aria-label="Open projects" ref={strip} onPointerLeave={() => setTip(null)} onScroll={() => setTip(null)}>
       {projects.map((p) => (
         <div
           key={p.id}
@@ -69,7 +78,8 @@ export function ProjectTabs() {
           tabIndex={0}
           className={`rs-tab${p.id === active ? ' is-active' : ''}${namePrompt === p.id ? ' is-naming' : ''}`}
           draggable={renaming !== p.id && namePrompt !== p.id}
-          onDragStart={() => (dragId.current = p.id)}
+          onDragStart={() => { dragId.current = p.id; setTip(null); }}
+          onDragEnd={() => { dragId.current = null; setTip(null); }}
           onDragOver={(e) => e.preventDefault()}
           onDrop={() => {
             const from = dragId.current;
@@ -79,14 +89,15 @@ export function ProjectTabs() {
             ids.splice(ids.indexOf(p.id) + (projects.findIndex((x) => x.id === from) < projects.findIndex((x) => x.id === p.id) ? 1 : 0), 0, from);
             void ed.reorderTabs(ids);
           }}
-          onClick={() => void ed.switchTo(p.id)}
+          onClick={() => { setTip(null); void ed.switchTo(p.id); }}
           onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); void ed.closeTab(p.id); } }}
           onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }}
           onDoubleClick={() => setRenaming(p.id)}
           onContextMenu={(e) => void openMenu(e, p.id)}
           onKeyDown={(e) => { if (e.key === 'Enter') void ed.switchTo(p.id); }}
-          onMouseEnter={(e) => setTip({ p, x: e.currentTarget.getBoundingClientRect().left })}
-          onMouseLeave={() => setTip(null)}
+          onPointerEnter={(e) => { if (e.pointerType === 'mouse') setTip({ p, x: e.currentTarget.getBoundingClientRect().left }); }}
+          onPointerLeave={() => setTip(null)}
+          onPointerCancel={() => setTip(null)}
         >
           {(p as { kind?: string }).kind === 'game' && <span className="rs-tab__kind rs-tab__kind--game" title="Game"><Icon name="keyboard" size={12} /></span>}
           {(p as { kind?: string }).kind === 'scan' && <span className="rs-tab__kind" title="Scan"><Icon name="image" size={12} /></span>}

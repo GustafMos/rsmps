@@ -41,6 +41,7 @@ import { isGameProject } from './store/editor';
 import { StartScreen } from './start/StartScreen';
 import { useStartOpen } from './start/startOpen';
 import { GameBar } from './transport/GameBar';
+import { frameGraph } from './graph/gestures';
 import { graphOverDefault } from './responsive/graphOver';
 // the "Floating cards" look (html[data-look='float']) comes last of all: it overrides the layers above only while that look is on
 import './look-float.css';
@@ -108,6 +109,23 @@ export function App() {
     };
   }, [app, ed]);
 
+  // popping the picture out (or back behind the graph) changes which part of the graph is free but not the panel's size, so the resize
+  // observer never fires: re-frame here, but only when the graph still shows the last automatic fit (a view the user moved is left alone)
+  const lastFloat = useRef(floatMode);
+  useEffect(() => {
+    if (lastFloat.current === floatMode) return;
+    lastFloat.current = floatMode;
+    const ctl = app.graphCtl;
+    const f = ctl.fitView;
+    const v = ctl.view;
+    if (!f || f.x !== v.x || f.y !== v.y || f.zoom !== v.zoom) return;
+    const t = setTimeout(() => {
+      frameGraph(app);
+      ctl.fitView = { ...ctl.view };
+    }, 60);
+    return () => clearTimeout(t);
+  }, [floatMode, app]);
+
   const dragGrip = (e: React.PointerEvent) => {
     e.preventDefault();
     e.stopPropagation();
@@ -156,13 +174,16 @@ export function App() {
       <Icon name={max === panel ? 'restore' : 'maximize'} size={14} />
     </button>
   );
+  // the Floating cards look says what the button does to the picture; the classic look keeps its wording
+  const cardLook = look === 'float' && cls === 'desktop';
+  const layoutLabel = cardLook ? (over ? 'Pop the picture out as a viewer card' : 'Put the picture behind the graph') : over ? 'Show the picture and graph side by side' : 'Show the graph over the picture';
   const layoutBtn = (
     <button
       className={`rs-btn rs-btn--icon rs-btn--ghost${over ? ' is-on' : ''}`}
       onClick={() => ed.setPrefs({ graphOver: !over, maximized: null, nodesHidden: false })}
       aria-pressed={over}
-      aria-label={over ? 'Show the picture and graph side by side' : 'Show the graph over the picture'}
-      title={over ? 'Show the picture and graph side by side' : 'Show the graph over the picture'}
+      aria-label={layoutLabel}
+      title={layoutLabel}
     >
       <Icon name={over ? 'layout' : 'stack'} size={14} />
     </button>

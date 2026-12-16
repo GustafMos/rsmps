@@ -23,8 +23,8 @@ export const NARROW_COLUMN = 560;
 export const NARROW_FLOAT_VIEWER: FloatViewerPref = { w: 1, h: 0.42 };
 /** The card's default fractions for a column this wide (a stored pref of the user wins over this, see App). */
 export const defaultFloatViewer = (colW: number): FloatViewerPref => (colW < NARROW_COLUMN ? NARROW_FLOAT_VIEWER : DEFAULT_FLOAT_VIEWER);
-/** Fit view never zooms below this just to get out from under the card. */
-export const FIT_MIN_ZOOM = 0.5;
+/** Floating cards look: the automatic fit never zooms below this (nodes stay readable); classic keeps its 15% floor. */
+export const FIT_MIN_ZOOM = 0.7;
 export const FLOAT_VIEWER_MIN = { w: 240, h: 200 };
 
 /** A stored pref made safe: anything that is not two sensible fractions becomes the default. */
@@ -69,23 +69,21 @@ export function largestFreeRect(graph: { w: number; h: number }, card: Box | nul
 }
 
 /**
- * Where to put the view so `bounds` (world) is framed. Without a card (`free` = `whole`) it is the plain fit, down to 15%.
- * With a card, the nodes are framed in the free strip, but never below 50%:
- * when they do not fit there the graph's top-left is put at the strip's top-left, so the start of the chain stays readable.
+ * Where to put the view so `bounds` (world) is framed. The classic look passes no `floor`: the plain fit, centred, down to 15%.
+ * The Floating cards look passes `floor` (FIT_MIN_ZOOM, 70%) so node text stays readable, with or without the viewer card:
+ * the nodes are framed in the free area, but never below the floor; when they do not fit there at the floor, the graph's
+ * top-left is put at the free area's top-left (plus the padding), so the start of the chain stays readable.
+ * A card (a `free` area smaller than `whole`) implies the floor.
  */
-export function fitView(bounds: Box, free: Box, whole: Box, maxZoom = 1.2, pad = 56): { x: number; y: number; zoom: number } {
+export function fitView(bounds: Box, free: Box, whole: Box, maxZoom = 1.2, pad = 56, floor?: number): { x: number; y: number; zoom: number } {
   const zoomFor = (r: Box) => Math.min((r.w - pad * 2) / Math.max(1, bounds.w), (r.h - pad * 2) / Math.max(1, bounds.h));
   const clamp = (z: number, lo: number) => Math.min(maxZoom, Math.max(lo, z));
   const carded = free.w < whole.w || free.h < whole.h || free.x > 0 || free.y > 0;
-  if (!carded) {
-    const z = clamp(zoomFor(free), 0.15);
-    return { zoom: z, x: free.x + (free.w - bounds.w * z) / 2 - bounds.x * z, y: free.y + (free.h - bounds.h * z) / 2 - bounds.y * z };
-  }
-  const floor = FIT_MIN_ZOOM;
+  const lo = floor ?? (carded ? FIT_MIN_ZOOM : undefined);
   const want = zoomFor(free);
-  if (want >= floor) {
-    const z = clamp(want, floor);
+  if (lo === undefined || want >= lo) {
+    const z = clamp(want, lo ?? 0.15);
     return { zoom: z, x: free.x + (free.w - bounds.w * z) / 2 - bounds.x * z, y: free.y + (free.h - bounds.h * z) / 2 - bounds.y * z };
   }
-  return { zoom: floor, x: free.x + pad - bounds.x * floor, y: free.y + pad - bounds.y * floor };
+  return { zoom: lo, x: free.x + pad - bounds.x * lo, y: free.y + pad - bounds.y * lo };
 }

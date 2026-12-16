@@ -200,7 +200,8 @@ function InspectorCrumb() {
 }
 
 function PhoneBar() {
-  const { ed } = useApp();
+  const { ed, io } = useApp();
+  const outSelected = useEd((s) => s.selection.some((id) => io.registry.get(s.graph.nodes.find((n) => n.id === id)?.type ?? '')?.category === 'output'));
   const name = useEd((s) => s.graph.name);
   const canUndo = useEd((s) => s.canUndo);
   const canRedo = useEd((s) => s.canRedo);
@@ -222,7 +223,7 @@ function PhoneBar() {
       {prompting && <button className="rs-btn rs-btn--ghost rs-pbar__skip" onClick={() => ed.dismissNamePrompt()}>Skip</button>}
       <button className="rs-btn rs-btn--icon rs-btn--ghost" disabled={!canUndo} onClick={() => ed.undo()} aria-label="Undo"><Icon name="undo" size={18} /></button>
       <button className="rs-btn rs-btn--icon rs-btn--ghost" disabled={!canRedo} onClick={() => ed.redo()} aria-label="Redo"><Icon name="redo" size={18} /></button>
-      <button className="rs-btn rs-btn--primary rs-pbar__export" onClick={() => void ed.runExport([], ed.exportPrefs(ed.state.activeProject).items)} aria-label="Export enabled outputs"><Icon name="export" size={16} /> Export</button>
+      <button className="rs-btn rs-btn--primary rs-pbar__export" data-out={outSelected ? 'sel' : undefined} onClick={() => void ed.runExport([], ed.exportPrefs(ed.state.activeProject).items)} aria-label="Export enabled outputs"><Icon name="export" size={16} /> Export</button>
       {old && <div className="rs-up__row"><OlderChip /></div>}
     </header>
   );
