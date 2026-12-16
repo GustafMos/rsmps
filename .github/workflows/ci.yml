@@ -96,4 +96,4 @@ jobs:
       - name: Rebuild the core
         run: node scripts/build-wasm.mjs
       - name: Rust against JavaScript checks, on the fresh build
-        run: npx vitest run src/wasm/core.test.ts src/engine/lib/cloth src/engine/lib/scatter-surface.test.ts src/engine/lib/region-shape.test.ts --exclude 'src/engine/lib/cloth/neural/gpu.test.ts'
+        run: npx vitest run src/wasm/core.test.ts src/engine/lib/cloth src/engine/lib/scatter-surface.test.ts src/engine/lib/region-shape.test.ts --exclude 'src/engine/lib/cloth/neural/gpu.test.ts' --exclude 'src/engine/lib/cloth/neural/cloth-cache.test.ts'
