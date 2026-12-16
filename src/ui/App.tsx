@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Icon } from './components/Icon';
 import { CacheShotBar, DialogHost, ExportBar, SupportCard, Toasts } from './dialogs/Overlays';
 import { GraphView } from './graph/GraphView';
@@ -16,6 +16,8 @@ import { ProjectTabs } from './topbar/ProjectTabs';
 import { Transport } from './transport/Transport';
 import { Viewer } from './viewer/Viewer';
 import { trackPointer } from './lib/drag';
+import { useAppSettings } from './settings/prefs';
+import { defaultFloatViewer, floatViewerFromDrag, floatViewerSize, largestFreeRect } from './graph/floatViewer';
 import { useShortcuts } from './shortcuts';
 import { ScanView } from './scan/ScanView';
 import { TimelineEditor } from './timeline/TimelineEditor';
@@ -40,10 +42,13 @@ import { StartScreen } from './start/StartScreen';
 import { useStartOpen } from './start/startOpen';
 import { GameBar } from './transport/GameBar';
 import { graphOverDefault } from './responsive/graphOver';
+// the "Floating cards" look (html[data-look='float']) comes last of all: it overrides the layers above only while that look is on
+import './look-float.css';
 
 export function App() {
-  const { ed, io } = useApp();
-  useShortcuts(useApp());
+  const app = useApp();
+  const { ed, io } = app;
+  useShortcuts(app);
   usePlayKeys(useApp());
   useRenderWatchdog(useApp());
   useResponsiveEffects();
@@ -62,6 +67,11 @@ export function App() {
   const over = graphOverDefault(prefs.graphOver, vp.coarse);
   const nodesHidden = over && !!prefs.nodesHidden && !timelineNode;
   const max = over ? null : prefs.maximized;
+  // Floating cards look, desktop, nothing maximised, picture and graph side by side: the viewer is a card lying over the graph
+  const look = useAppSettings().look;
+  const floatMode = look === 'float' && cls === 'desktop' && !over && !max && !startOpen && !(mode === 'scan' && scanStage === 1);
+  const [colW, setColW] = useState(1200);
+  const fv = prefs.floatViewer ?? defaultFloatViewer(colW);
   useEffect(() => {
     // the open tab's own name (a scan tab has no graph name of its own, so the graph's "Untitled" must not leak into the title)
     const set = () => {
@@ -73,6 +83,54 @@ export function App() {
     set();
     return ed.store.subscribe(set);
   }, [ed]);
+
+  // the centre column's width: a narrow one gets the card across the top by default
+  useEffect(() => {
+    const c = center.current;
+    if (!c || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => setColW(Math.round(c.clientWidth)));
+    ro.observe(c);
+    setColW(Math.round(c.clientWidth));
+    return () => ro.disconnect();
+  }, []);
+
+  // fits frame the nodes in the part of the graph the floating card leaves free (the graph panel fills the whole centre column then)
+  useEffect(() => {
+    app.graphCtl.freeRect = () => {
+      const c = center.current;
+      if (!c || c.dataset.fv !== 'on') return null;
+      const col = { w: c.clientWidth, h: c.clientHeight };
+      const size = floatViewerSize(ed.state.prefs.floatViewer ?? defaultFloatViewer(col.w), col);
+      return largestFreeRect(col, { x: 0, y: 0, ...size });
+    };
+    return () => {
+      app.graphCtl.freeRect = null;
+    };
+  }, [app, ed]);
+
+  const dragGrip = (e: React.PointerEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const c = center.current!;
+    const r = c.getBoundingClientRect();
+    let next = fv;
+    document.body.style.cursor = 'nwse-resize';
+    trackPointer(
+      e,
+      (ev) => {
+        next = floatViewerFromDrag(ev.clientX - r.left, ev.clientY - r.top, { w: r.width, h: r.height });
+        const v = viewerPanel.current;
+        if (v) {
+          v.style.setProperty('--fv-w', String(next.w));
+          v.style.setProperty('--fv-h', String(next.h));
+        }
+      },
+      () => {
+        document.body.style.cursor = '';
+        ed.setPrefs({ floatViewer: next });
+      },
+    );
+  };
 
   const dragDivider = (e: React.PointerEvent) => {
     e.preventDefault();
@@ -138,14 +196,15 @@ export function App() {
       {cls === 'phone' || startOpen ? null : mode === 'scan' && scanStage === 1 ? <ScanView /> : (
       <div className="rs-main">
         {cls === 'desktop' ? <PanelColumn side="left" /> : <TabletDrawer side="left" title="Media"><Sidebar fill /></TabletDrawer>}
-        <section className="rs-center" ref={center} data-over={over ? 'on' : undefined} data-nodes={nodesHidden ? 'off' : 'on'}>
+        <section className="rs-center" ref={center} data-over={over ? 'on' : undefined} data-nodes={nodesHidden ? 'off' : 'on'} data-fv={floatMode ? 'on' : undefined}>
           {max !== 'graph' && (
-            <div className="rs-panel rs-panel--viewer" ref={viewerPanel} style={over || max === 'viewer' ? { flex: 1 } : { flex: `0 0 ${prefs.split * 100}%` }}>
+            <div className="rs-panel rs-panel--viewer" ref={viewerPanel} style={floatMode ? ({ '--fv-w': fv.w, '--fv-h': fv.h } as React.CSSProperties) : over || max === 'viewer' ? { flex: 1 } : { flex: `0 0 ${prefs.split * 100}%` }}>
               <div className="rs-panel__head"><span className="rs-caps">Viewer</span><span className="rs-panel__spacer" />{layoutBtn}{maxBtn('viewer')}</div>
               <div className="rs-panel__body"><Viewer /></div>
+              {floatMode && <div className="rs-fvgrip" onPointerDown={dragGrip} role="separator" aria-label="Resize the viewer" title="Drag to resize the viewer" />}
             </div>
           )}
-          {!max && !over && <div className="rs-divider" onPointerDown={dragDivider} role="separator" aria-orientation="horizontal" title="Drag to resize" />}
+          {!max && !over && !floatMode && <div className="rs-divider" onPointerDown={dragDivider} role="separator" aria-orientation="horizontal" title="Drag to resize" />}
           {max !== 'viewer' && (
             <div className="rs-panel rs-panel--graph" style={{ flex: 1 }}>
               <div className="rs-panel__head"><span className="rs-caps">Node graph</span><span className="rs-panel__spacer" />{!over && <span className="rs-panel__tip">Shift+A add · Space+drag pan · wheel zoom</span>}{layoutBtn}{!over && maxBtn('graph')}</div>

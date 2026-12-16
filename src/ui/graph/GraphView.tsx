@@ -6,6 +6,7 @@ import { PinchTracker, pinchView } from './touchGestures';
 import { NodeView } from './NodeView';
 import { visibleNodes } from './cull';
 import { Wires } from './Wires';
+import { installWireFlow } from './wireFlow';
 import { Frames } from './Frames';
 import { SelectionToolbar } from './SelectionToolbar';
 import { nodeViewStore } from '../store/nodeView';
@@ -119,6 +120,8 @@ export function GraphView() {
 
   // expanding "N more…" or pinning a param changes a node's height: reflow the nodes below it
   useEffect(() => nodeViewStore.subscribe(() => ed.reflow()), [ed]);
+  // Floating cards: wire states (glow, flow) are written on the wires from here, never through React
+  useEffect(() => installWireFlow(app, root.current!), [app]);
 
   // Native drag-and-drop, focus loss and tab switches swallow pointerup / keyup: drop back to idle on each of them
   useEffect(() => {

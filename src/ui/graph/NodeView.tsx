@@ -180,7 +180,7 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
       className={`rs-node${isGroup ? ' rs-node--group' : ''}${boundary ? ' rs-node--boundary' : ''}${selected ? ' is-selected' : ''}${viewed ? ' is-viewed' : ''}${node.bypass ? ' is-bypassed' : ''}${def?.category === 'terrain' ? ' rs-node--terrain' : ''}${def?.category === 'game' ? ' rs-node--game' : ''}${missing ? ' rs-node--missing' : ''}${error ? ' has-error' : ''}${liveWarn ? ' has-livewarn' : ''}${node.collapsed ? ' is-collapsed' : ''}${exportOff ? ' is-notexported' : ''}${frozen ? ' is-frozen' : ''}${processing ? ' is-processing' : ''}${accepts ? ' is-accepts' : ''}${nearSig ? ' is-near' : ''}`}
       data-node-id={node.id}
       title={frozen ? 'Frozen: everything after this node is baked, so it is not calculated any more' : undefined}
-      style={{ transform: `translate(${node.x}px, ${node.y}px)`, width: layout.width, height: layout.height, ['--cat' as string]: catColor(def) }}
+      style={{ transform: `translate(${node.x}px, ${node.y}px)`, width: layout.width, height: layout.height, ['--cat' as string]: catColor(def), ...(processing ? { ['--p' as string]: `${Math.round((job?.progress ?? 0) * 100)}%` } : null) }}
     >
       {exportOff && <span className="rs-node__off">not exported</span>}
       {kbd && <span className="rs-node__kbd" title="Computer keys play this node. Esc or deselect to release.">Keyboard plays this node</span>}

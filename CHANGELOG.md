@@ -4,6 +4,16 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+### Added
+- **Floating cards look** (being tested): the graph is a dark dotted canvas and the viewer, Inspector, Media, Outputs, top bar and playback bar lie on it as rounded cards. Violet marks what is on, Export and the selected node. On desktop the viewer is a card over the graph: drag its bottom-right corner to resize it. The phone gets the same cards. Settings > Appearance > Look switches back to Classic.
+- **Wires show what the graph is doing** (Floating cards look): a wire glows and small dots drift along it while its node is producing frames, turns into marching dots while its node is working on a job, glows steadily after a bake, pulses once when a still picture changed, and is grey dashes next to a switched-off node. Settings > Appearance > Wire motion turns the movement off.
+
+### Changed
+- The playback bar is slimmer in the Floating cards look, with the played part of the scrub bar filled in.
+
+### Known limits
+- The Floating cards look is new: scan, the timeline editors, the 3D workspace and the live panels only got its colours, not a full pass. Wire motion is not measured on a real phone.
+
 ## [0.90.0-beta.34] - 2026-12-16
 
 Mesh Warp in 3D, Proportional Edit and mesh keyframes.

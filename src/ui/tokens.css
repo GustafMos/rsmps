@@ -89,6 +89,21 @@
   --s-8: 32px;
 
   --r: 2px;
+  /* Look tokens (the "Floating cards" look, look-float.css, overrides them; these are the classic values) */
+  --r-ctl: 2px; /* buttons, chips, selects, number fields */
+  --r-field: 2px; /* text areas and multi-line fields */
+  --r-card: 2px; /* panels, menus, dialogs */
+  --r-node: 2px; /* node cards */
+  --card: var(--bg-2); /* card fill */
+  --card-line: var(--line-strong); /* card edge */
+  --well: var(--bg-1); /* sunk fields, chips, segmented tracks */
+  --shadow-card: var(--shadow-hard);
+  --shadow-node: 3px 3px 0 rgba(0, 0, 0, 0.45);
+  --on: var(--accent-hi); /* "this is on" */
+  --on-ink: var(--accent-text);
+  --on-soft: var(--accent-lo);
+  --violet: #8b6cff; /* Floating cards look only: Export button and the selected node */
+  --violet-grad: linear-gradient(135deg, #8b6cff, #4f66f2);
   --ctl-h: 24px;
   --ctl-h-lg: 28px;
   --bar-h: 40px;

@@ -62,6 +62,8 @@ export function createGestures(app: AppCtx) {
         const d = r.d;
         els[0]?.setAttribute('d', d);
         els[1]?.setAttribute('d', d);
+        const fx = ctl.edgeFx.get(e.id);
+        if (fx) for (const c of Array.from(fx.children)) c.setAttribute('d', d);
         if (r.kind === 'fallback') els[2]?.setAttribute('d', d);
         else els[2]?.removeAttribute('d');
         const gr = ctl.edgeGrads.get(e.id);
@@ -95,6 +97,7 @@ export function createGestures(app: AppCtx) {
     if (!wireStore.get().pending) showBundleSockets(false);
     ctl.root?.querySelectorAll('.is-insert').forEach((x) => x.classList.remove('is-insert'));
     ctl.edgeEls.forEach((els) => els.forEach((p) => (p.style.display = '')));
+    ctl.edgeFx.forEach((g) => g.removeAttribute('visibility'));
   }
 
   /* ------------------------------- panning -------------------------------- */
@@ -291,6 +294,7 @@ export function createGestures(app: AppCtx) {
         fixed = { side: 'out', node: existing.from.node, port: existing.from.port, type: t };
         detached = existing.id;
         ctl.edgeEls.get(existing.id)?.forEach((p) => (p.style.display = 'none'));
+        ctl.edgeFx.get(existing.id)?.setAttribute('visibility', 'hidden');
       } else fixed = { side: 'in', node, port, type: it.type };
     }
     const fnode = g.nodes.find((n) => n.id === fixed.node)!;
@@ -461,7 +465,10 @@ export function createGestures(app: AppCtx) {
         if (ctl.root) clearWireStates(ctl.root);
         if (ctl.hint) ctl.hint.style.display = 'none';
         path?.removeAttribute('d');
-        if (detached) ctl.edgeEls.get(detached)?.forEach((p) => (p.style.display = ''));
+        if (detached) {
+          ctl.edgeEls.get(detached)?.forEach((p) => (p.style.display = ''));
+          ctl.edgeFx.get(detached)?.removeAttribute('visibility');
+        }
         if (cancelled) return;
         if (mergeTo) {
           if (ed.state.socketPicker) ed.openSocketPicker(null);

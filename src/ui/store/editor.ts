@@ -2,6 +2,7 @@
  * The editor store: one document, selection, view and UI prefs, with undo/redo as a stack of
  * GraphDoc references (the pure helpers in engine/graph share structure, so this is cheap).
  */
+import { storedFloatViewer } from '../graph/floatViewer';
 import { splitIntoChannels } from './split-channels-wire';
 import { hideSupportLinks } from '../../io/android';
 import { setAllFor, setCameraFor, showInAr, walkAround } from '../../engine/lib/ar-setup';
@@ -195,6 +196,8 @@ export interface UiPrefs {
   /** Viewer height as a fraction of the centre column. */
   split: number;
   maximized: null | 'viewer' | 'graph';
+  /** Size of the viewer card floating over the graph (look "Floating cards", desktop), as fractions of the centre column. */
+  floatViewer?: { w: number; h: number };
   debug: boolean;
   /** Inspector width in px on desktop (unset: 320), set by dragging its left edge. */
   rightWidth?: number;
@@ -274,7 +277,7 @@ function loadPrefs(): UiPrefs {
   const base: UiPrefs = { leftOpen: true, rightOpen: true, split: 0.46, maximized: null, debug: false };
   try {
     const raw = localStorage.getItem(PREFS_KEY);
-    if (raw) return { ...base, ...JSON.parse(raw), maximized: null, nodesHidden: false };
+    if (raw) return { ...base, ...JSON.parse(raw), floatViewer: storedFloatViewer(JSON.parse(raw)?.floatViewer), maximized: null, nodesHidden: false };
   } catch {
     /* storage unavailable */
   }
