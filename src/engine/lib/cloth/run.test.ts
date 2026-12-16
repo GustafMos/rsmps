@@ -126,6 +126,17 @@ describe('stepper seam (T7)', () => {
     return { f, run: new ClothRun({ settings: l.settings, start: new Float64Array(12), stepper: () => f, ...extra }) };
   };
 
+  it('hands the stepper the start positions at full double precision (Fast cloth output must not change)', async () => {
+    let got: ArrayLike<number> = [];
+    const f = fake();
+    f.reset = async (p) => { got = p; };
+    const l = flagLayout(spec);
+    const x = 0.1 + 1e-12;
+    const run = new ClothRun({ settings: l.settings, start: new Float64Array(12).fill(x), stepper: () => f });
+    await run.ensure(0, () => ({}) as never);
+    expect(got[0]).toBe(x);
+  });
+
   it('a budgeted ensure returns early and later reaches the same frames as an unbudgeted run', async () => {
     const a = mk();
     let clock = 0;

@@ -140,7 +140,7 @@ export class ClothRun {
 
   /** Frame 0's inputs, and where the cloth starts: known as soon as the first evaluation begins, so a picture exists before any step is made. */
   private first: ClothFrame | null = null;
-  private initial: Float32Array | null = null;
+  private initial: ArrayLike<number> | null = null;
   private resetting: Promise<void> | null = null;
   private resetDone = false;
   private warmDone = 0;
@@ -176,7 +176,7 @@ export class ClothRun {
       if (!this.first) {
         const f0 = await inputsAt(0);
         const start = typeof this.setup.start === 'function' ? this.setup.start(f0) : this.setup.start;
-        this.initial = Float32Array.from({ length: this.stepper.count * 3 }, (_, i) => Number(start[i]) || 0);
+        this.initial = Float64Array.from({ length: this.stepper.count * 3 }, (_, i) => Number(start[i]) || 0);
         this.first = f0;
       }
       const f0 = this.first;
@@ -219,7 +219,7 @@ export class ClothRun {
 
   /** Positions of frame `k` (clamped to what exists), 3 numbers per particle. */
   positions(k: number): Float32Array | null {
-    return this.frames[Math.max(0, Math.min(this.frontier, Math.floor(k)))] ?? this.initial;
+    return this.frames[Math.max(0, Math.min(this.frontier, Math.floor(k)))] ?? (this.initial ? Float32Array.from(this.initial) : null);
   }
 }
 
