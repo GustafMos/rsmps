@@ -34,5 +34,5 @@ Nothing comes out: this node is an end point (it shows or saves what it gets).
 
 These templates use it. Open one and press play.
 
-- **Stream alerts over your camera** (template): Your webcam with a stream alerts overlay on top, and the alert sounds sent to the Audio Output. Paste your overlay link into URL on Web Page. Desktop app only.
+- **Stream alerts over your camera** (template): Your webcam with a stream alerts overlay on top, and the alert sounds sent to the Audio Output. Paste your overlay link into URL on Browser Source. Desktop app only.
 - **Draw a spinning cube on an oscilloscope** (template): A cube turns its outlines into a sound that an oscilloscope draws. Press Play and turn the sound up. Swap the cube for any picture.

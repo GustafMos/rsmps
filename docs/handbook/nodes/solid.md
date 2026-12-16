@@ -27,7 +27,7 @@ Folded into the Color node: Color now fills the frame when you plug it into a pi
 - [Color](color.md)
 - [Gradient](gradient.md)
 - [Bend 3D](bend-3d.md)
-- [Bumpy 3D](bumpy-3d.md)
+- [Displace 3D](bumpy-3d.md)
 
 ## See it working
 

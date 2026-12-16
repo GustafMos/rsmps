@@ -43,7 +43,7 @@ Covers the high ground with snow. Snow lies deep on flat ground and in hollows, 
 
 - [Mountains](terrain-mountains.md)
 - [Glacier](terrain-glacier.md)
-- [Land Colors](land-colors.md)
+- [Terrain Colors](land-colors.md)
 - [Terrain 3D](terrain-3d.md)
 
 ## See it working

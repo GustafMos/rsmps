@@ -32,4 +32,4 @@ A rectangle or ellipse mask with rotation, rounded corners and a feathered edge.
 
 - [Gradient Mask](gradient-mask.md)
 - [Feather Mask](mask-feather.md)
-- [Grow / Shrink Mask](mask-grow.md)
+- [Dilate / Erode](mask-grow.md)

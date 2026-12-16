@@ -2,7 +2,7 @@
 
 _Mask_
 
-Chroma key: removes one chosen color (green screen, flat sprite background). Output is a matte, 1 = keep. For picking a range of hues, see HSL Qualifier or Similar Color.
+Chroma key: removes one chosen color (green screen, flat sprite background). Output is a matte, 1 = keep. For picking a range of hues, see HSL Qualifier or Color Range.
 
 ## How to use
 
@@ -19,7 +19,7 @@ Chroma key: removes one chosen color (green screen, flat sprite background). Out
 - **Key color**: Wire a picture of the empty backdrop (a clean plate) to compare each pixel with the picture at the same spot. A color, starting at #00b340.
 - **Tolerance**: Distance in OKLab that is fully keyed out. Starts at 0.16. Goes from 0 to 1.
 - **Softness**: Extra distance over which the matte fades in. Starts at 0.1. Goes from 0 to 1.
-- **Brightness weight**: Lower values key shadows and highlights of the color too. Starts at 0.4. Goes from 0 to 1.
+- **Luma weight**: Lower values key shadows and highlights of the color too. Starts at 0.4. Goes from 0 to 1.
 - **Invert key**: Select everything but the key color. A switch, off to start with.
 
 ## Wires in

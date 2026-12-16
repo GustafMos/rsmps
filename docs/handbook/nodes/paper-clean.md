@@ -30,6 +30,14 @@ Cleans up a photo or scan of a drawing on paper: evens out shadows and uneven li
 - **Output**: Choices: On white paper; Ink only. Starts as On white paper.
 - **Ink threshold**: Starts at 0.12. Goes from 0 to 0.9.
 - **Ink edge softness**: Starts at 0.12. Goes from 0.005 to 0.6.
+- **Red**: A switch, on to start with.
+- **Green**: A switch, on to start with.
+- **Blue**: A switch, on to start with.
+- **Alpha**: A switch, on to start with.
+- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
+- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
+- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
+- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
 - **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in
@@ -45,7 +53,7 @@ Cleans up a photo or scan of a drawing on paper: evens out shadows and uneven li
 
 - [Remove Printed Guide](remove-guide.md)
 - [White Balance](white-balance.md)
-- [Color Adjust](color-adjust.md)
+- [Color Correct](color-adjust.md)
 
 ## See it working
 

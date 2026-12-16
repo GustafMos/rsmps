@@ -1,4 +1,4 @@
-# Lumpy 3D
+# Noise Deform 3D
 
 _Generate_
 
@@ -17,7 +17,7 @@ Pushes the surface of a 3D Model in and out in a random, natural way, so a perfe
 
 ## In more detail
 
-Makes a 3D Model lumpy and uneven, like hand-made clay or a potato. For 3D Models; for Solids use Bumpy 3D.
+Makes a 3D Model lumpy and uneven, like hand-made clay or a potato. For 3D Models; for Solids use Displace 3D.
 
 ## Settings
 
@@ -41,7 +41,7 @@ Makes a 3D Model lumpy and uneven, like hand-made clay or a potato. For 3D Model
 - [Smooth 3D](smooth-3d.md)
 - [3D Modeler](modeler-3d.md)
 - [3D Object](object-3d.md)
-- [Bumpy 3D](bumpy-3d.md)
+- [Displace 3D](bumpy-3d.md)
 
 ## See it working
 

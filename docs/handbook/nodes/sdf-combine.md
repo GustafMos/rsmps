@@ -1,4 +1,4 @@
-# SDF Combine
+# SDF Boolean
 
 _SDF Modelling_
 

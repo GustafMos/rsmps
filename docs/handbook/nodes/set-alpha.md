@@ -17,7 +17,7 @@ Use a mask as the image transparency: white keeps the image, black makes it see-
 
 ## Settings
 
-- **Combine**: Choices: Multiply existing alpha; Replace existing alpha. Starts as Multiply existing alpha.
+- **Combine**: Choices: Multiply alpha; Replace alpha. Starts as Multiply alpha.
 - **Invert mask**: A switch, off to start with.
 
 ## Wires in

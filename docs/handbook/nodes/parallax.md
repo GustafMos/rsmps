@@ -41,5 +41,5 @@ Animates a virtual camera over a background and cutout layers (back to front) so
 ## Connect next
 
 - [Depth Slice](depth-slice.md)
-- [Depth from Picture](depth-estimate.md)
+- [Depth from Image](depth-estimate.md)
 - [Split Layers](split-layers.md)

@@ -2,7 +2,7 @@
 
 _Audio Effects_
 
-Makes the volume pulse. With Stereo spread it swings the sound left and right (auto-pan).
+Makes the volume pulse. With Stereo phase it swings the sound left and right (auto-pan).
 
 ## How to use
 
@@ -19,7 +19,7 @@ Makes the volume pulse. With Stereo spread it swings the sound left and right (a
 - **Speed**: Starts at 5 Hz. Goes from 0.05 to 30.
 - **Depth**: Starts at 0.7. Goes from 0 to 1.
 - **Shape**: Choices: Smooth; Triangle; Choppy. Starts as Smooth.
-- **Stereo spread**: Auto-pan. Starts at 0. Goes from 0 to 1.
+- **Stereo phase**: Auto-pan. Starts at 0. Goes from 0 to 1.
 
 ## Wires in
 

@@ -44,10 +44,10 @@ Finds a face in a video or live camera and tells the nodes after it how it moves
 
 - [3D Character](character-3d.md)
 - [Body Pose](body-pose.md)
-- [Webcam](camera-in.md)
+- [Camera In](camera-in.md)
 
 ## See it working
 
 These templates use it. Open one and press play.
 
-- **Face capture avatar** (template): A 3D character copies your face: blinks, smiles, an open mouth and how you turn your head. Face the camera with light on your face and press play. Swap the Webcam for a video to capture from a clip.
+- **Face capture avatar** (template): A 3D character copies your face: blinks, smiles, an open mouth and how you turn your head. Face the camera with light on your face and press play. Swap the camera for a video to capture from a clip.

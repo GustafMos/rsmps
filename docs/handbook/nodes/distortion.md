@@ -16,10 +16,10 @@ Adds grit: soft or hard clipping, wave folding, or lo-fi bit crushing.
 
 ## Settings
 
-- **Style**: Choices: Soft clip; Hard clip; Wave fold; Bit crush. Starts as Soft clip.
+- **Style**: Choices: Soft clip; Hard clip; Wavefold; Bit crush. Starts as Soft clip.
 - **Drive**: Starts at 12 dB. Goes from 0 to 48.
 - **Bits**: Starts at 8. Goes from 1 to 16, whole numbers only.
-- **Sample-rate divide**: Starts at 1. Goes from 1 to 32, whole numbers only.
+- **Downsample**: Starts at 1. Goes from 1 to 32, whole numbers only.
 - **Tone**: Dark to bright. Starts at 1. Goes from 0 to 1.
 - **Output level**: Starts at -6 dB. Goes from -36 to 12.
 - **Mix**: Starts at 1. Goes from 0 to 1.

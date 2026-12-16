@@ -16,7 +16,7 @@ Builds a full terrain tileset from five source pieces drawn in a row (center, ed
 
 ## In more detail
 
-Builds a full terrain tileset from five source pieces drawn in a row (center, edge, outer corner, inner corner, single): the 47-tile "blob" set or the 16-tile edge set, laid out in a documented grid. Every tile is put together from quarter tiles of the pieces, turned by whole quarter turns, so the pieces must be drawn with the edge on top and the corners at the top left. Pair it with Tileset Map to paint a terrain picture from a mask.
+Builds a full terrain tileset from five source pieces drawn in a row (center, edge, outer corner, inner corner, single): the 47-tile "blob" set or the 16-tile edge set, laid out in a documented grid. Every tile is put together from quarter tiles of the pieces, turned by whole quarter turns, so the pieces must be drawn with the edge on top and the corners at the top left. Pair it with Tilemap to paint a terrain picture from a mask.
 
 ## Settings
 
@@ -37,6 +37,6 @@ Builds a full terrain tileset from five source pieces drawn in a row (center, ed
 
 ## Connect next
 
-- [Tileset Map](tileset-map.md)
-- [Make Seamless](make-seamless.md)
+- [Tilemap](tileset-map.md)
+- [Make Tileable](make-seamless.md)
 - [Pixel Outline](pixel-outline.md)

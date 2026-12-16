@@ -9,7 +9,7 @@ Rounds off a 3D Model: it cuts every triangle into four and softens the shape, s
 1. Wire a 3D Model into this node (the 3D Model output of a 3D Object, 3D Modeler or a loaded file).
 2. Raise Smoothness to round it more. Each step makes four times as many triangles; it stops at 1.5 million.
 3. Set Shading to Flat if you want the little facets to show.
-4. Wire the 3D Model output on, for example into Lumpy 3D or a 3D Scene.
+4. Wire the 3D Model output on, for example into Noise Deform 3D or a 3D Scene.
 
 ## Needs to be wired
 
@@ -17,7 +17,7 @@ Rounds off a 3D Model: it cuts every triangle into four and softens the shape, s
 
 ## In more detail
 
-Rounds off a 3D Model and gives it more detail, so blocky shapes look soft. For 3D Models; for Solids use Round 3D. Stops at 1.5 million triangles.
+Rounds off a 3D Model and gives it more detail, so blocky shapes look soft. For 3D Models; for Solids use Bevel 3D. Stops at 1.5 million triangles.
 
 ## Settings
 
@@ -35,7 +35,7 @@ Rounds off a 3D Model and gives it more detail, so blocky shapes look soft. For 
 
 ## Connect next
 
-- [Lumpy 3D](lumpy-3d.md)
+- [Noise Deform 3D](lumpy-3d.md)
 - [3D Modeler](modeler-3d.md)
 - [3D Object](object-3d.md)
 - [3D Scene](scene-3d.md)

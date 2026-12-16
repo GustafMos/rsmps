@@ -30,10 +30,20 @@ The unsteadiness of film in a camera or projector: slow drift along the film, a 
 - **Film speed**: The film moves once per film frame. Super 8 runs at 18, silent film at about 16. Choices: Project frame rate; 24 frames a second; 18 frames a second; 16 frames a second; 12 frames a second. Starts as Project frame rate.
 - **Edges**: What happens where the moved picture does not reach the frame. Choices: Zoom in to fill; Mirror the edge; Repeat the edge; Transparent. Starts as Zoom in to fill.
 - **Seed**: Starts at 1. Goes from 0 to 9999, whole numbers only.
+- **Red**: A switch, on to start with.
+- **Green**: A switch, on to start with.
+- **Blue**: A switch, on to start with.
+- **Alpha**: A switch, on to start with.
+- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
+- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
+- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
+- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
+- **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in
 
 - [Image](../wires/image.md) _(needed)_: A picture (one frame of a picture or video).
+- [Mask](../wires/mask.md) _(optional)_: A black and white picture that says where an effect applies (white = yes).
 
 ## Wires out
 

@@ -39,4 +39,4 @@ Draws a waveform, RGB parade, histogram or vectorscope of its input as a picture
 
 - [Exposure](exposure.md)
 - [Levels](levels.md)
-- [Color Adjust](color-adjust.md)
+- [Color Correct](color-adjust.md)

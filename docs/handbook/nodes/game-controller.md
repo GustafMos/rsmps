@@ -1,4 +1,4 @@
-# Controller
+# Gamepad
 
 _Game_
 

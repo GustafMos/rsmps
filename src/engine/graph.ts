@@ -55,23 +55,45 @@ export function inputType(
   return pt ? { type: pt, multi: false } : null;
 }
 
-/** Does a chain of wires lead from `from` to `target`? A wire into a feedback node (Previous Value), or out of a delayed output, does not count: it is read one frame later. */
-function reaches(graph: GraphDoc, registry: Registry, from: string, target: string): boolean {
+/**
+ * Does a chain of wires lead from the node `from` to the node `target`? A wire into a feedback node (Previous Value), or out of a delayed output,
+ * does not count: it is read one frame later. A node with slot outputs (OutputDef.slot) is two units, its early part (`id|slot`) and its main
+ * part (`id`): a wire out of a slot output leaves the early part, a wire into an `afterSlot` input enters only the main part, any other input
+ * feeds both. So a loop that leaves a slot output and re-enters the same node through an `afterSlot` input is no loop; every other way back is.
+ * `from` is a node id or an early-part unit (`id|slot`); `targetUnit` is the unit looked for.
+ */
+function reaches(graph: GraphDoc, registry: Registry, from: string, target: string, targetUnit = target): boolean {
   const seen = new Set<string>();
   const stack = [from];
   const feedback = new Set(graph.nodes.filter((n) => defOf(registry, n)?.feedback).map((n) => n.id));
+  const unitOf = (node: string, port: string) => (defOf(registry, graph.nodes.find((n) => n.id === node))?.outputs[port]?.slot ? `${node}|slot` : node);
   while (stack.length) {
-    const id = stack.pop()!;
-    if (id === target) return true;
-    if (seen.has(id)) continue;
-    seen.add(id);
+    const unit = stack.pop()!;
+    if (unit === targetUnit) return true;
+    if (seen.has(unit)) continue;
+    seen.add(unit);
     for (const e of graph.edges) {
-      if (e.from.node !== id || feedback.has(e.to.node)) continue;
+      if (unitOf(e.from.node, e.from.port) !== unit || feedback.has(e.to.node)) continue;
       // a wire leaving a delayed output carries last frame's value: not a dependency of this frame
-      if (defOf(registry, graph.nodes.find((n) => n.id === id))?.outputs[e.from.port]?.delayed) continue;
-      stack.push(e.to.node);
+      if (defOf(registry, graph.nodes.find((n) => n.id === e.from.node))?.outputs[e.from.port]?.delayed) continue;
+      const toDef = defOf(registry, graph.nodes.find((n) => n.id === e.to.node));
+      const after = !!(toDef?.inputs[e.to.port] as { afterSlot?: true } | undefined)?.afterSlot;
+      stack.push(e.to.node); // the main part is fed by every input
+      if (!after && toDef && Object.values(toDef.outputs).some((o) => (o as { slot?: true }).slot)) stack.push(`${e.to.node}|slot`); // the early part by the others
     }
   }
+  return false;
+}
+
+/** Would the wire `from` -> `to` close a loop that is not a legal slot loop (see `reaches`)? */
+function loopsBack(graph: GraphDoc, registry: Registry, from: Edge['from'], to: Edge['to']): boolean {
+  const fromSlot = !!defOf(registry, graph.nodes.find((n) => n.id === from.node))?.outputs[from.port]?.slot;
+  const toDef = defOf(registry, graph.nodes.find((n) => n.id === to.node));
+  const after = !!(toDef?.inputs[to.port] as { afterSlot?: true } | undefined)?.afterSlot;
+  const sourceUnit = fromSlot ? `${from.node}|slot` : from.node;
+  // the wire feeds the main part of its target, and the early part too unless the input is `afterSlot`
+  if (reaches(graph, registry, to.node, from.node, sourceUnit)) return true;
+  if (!after && toDef && Object.values(toDef.outputs).some((o) => (o as { slot?: true }).slot) && reaches(graph, registry, `${to.node}|slot`, from.node, sourceUnit)) return true;
   return false;
 }
 
@@ -84,7 +106,7 @@ export function connectError(graph: GraphDoc, registry: Registry, from: Edge['fr
   if (!canConnect(ft, tt.type)) return `Cannot connect ${ft} to ${tt.type}`;
   const toFeedback = !!defOf(registry, graph.nodes.find((n) => n.id === to.node))?.feedback;
   const fromDelayed = !!defOf(registry, graph.nodes.find((n) => n.id === from.node))?.outputs[from.port]?.delayed;
-  if (!toFeedback && !fromDelayed && (from.node === to.node || reaches(graph, registry, to.node, from.node))) return 'That would create a loop';
+  if (!toFeedback && !fromDelayed && loopsBack(graph, registry, from, to)) return 'That would create a loop';
   return null;
 }
 

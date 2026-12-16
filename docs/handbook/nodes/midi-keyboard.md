@@ -1,4 +1,4 @@
-# Keyboard
+# MIDI Keyboard
 
 _Synth & MIDI_
 
@@ -30,4 +30,4 @@ Nothing goes in: this node makes its result by itself.
 
 - [MIDI Device](midi-device.md)
 - [Audio to MIDI](audio-to-midi.md)
-- [Transpose](midi-transpose.md)
+- [MIDI Transpose](midi-transpose.md)

@@ -6,7 +6,7 @@ Builds a stop motion or time-lapse animation from single shots taken with a came
 
 ## How to use
 
-1. Wire a Webcam (or any live picture) into Picture.
+1. Wire a Camera In (or any live picture) into Picture.
 2. Open its settings and press Take picture for each frame, or Auto shoot for a time-lapse.
 3. The shots play back as a looping animation. The previous shot shows faintly so you can line up the next.
 
@@ -16,7 +16,7 @@ Builds a stop motion or time-lapse animation from single shots taken with a came
 
 ## In more detail
 
-Make stop motion or a time-lapse: wire in a Webcam, press Take picture for each frame (or Auto shoot for a time-lapse), and the shots play back as a looping animation. Shows the previous shot faintly over the live picture so you can line up the next one. For a smooth hyperlapse put a Stabilize node after it.
+Make stop motion or a time-lapse: wire in a Camera In, press Take picture for each frame (or Auto shoot for a time-lapse), and the shots play back as a looping animation. Shows the previous shot faintly over the live picture so you can line up the next one. For a smooth hyperlapse put a Stabilize node after it.
 
 ## Settings
 
@@ -44,5 +44,5 @@ Make stop motion or a time-lapse: wire in a Webcam, press Take picture for each 
 
 ## Connect next
 
-- [Webcam](camera-in.md)
+- [Camera In](camera-in.md)
 - [Stabilize](stabilize.md)

@@ -33,8 +33,16 @@ Replaces colors outright. Fill turns everything into one color and keeps the sha
 - **With this color**: A color, starting at #ffffff.
 - **Tolerance**: How different from the picked color a pixel may be and still be replaced fully. Starts at 0.15. Goes from 0 to 1.
 - **Softness**: Extra range over which the replacement fades out. Starts at 0.1. Goes from 0 to 1.
-- **Dark becomes**: A color, starting at #0d0d33.
-- **Light becomes**: A color, starting at #ffe6b3.
+- **Shadow color**: A color, starting at #0d0d33.
+- **Highlight color**: A color, starting at #ffe6b3.
+- **Red**: A switch, on to start with.
+- **Green**: A switch, on to start with.
+- **Blue**: A switch, on to start with.
+- **Alpha**: A switch, on to start with.
+- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
+- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
+- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
+- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
 - **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in

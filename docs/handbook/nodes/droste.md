@@ -1,4 +1,4 @@
-# Droste Spiral
+# Droste
 
 _Transform_
 
@@ -35,12 +35,22 @@ The picture inside itself, for ever: nested copies that shrink toward the middle
 - **Driver push**: With a picture wired into Driver: how far its bright and dark parts push the spiral in and out, in copies. Wire Noise for a dreamy drift, an Oscilloscope for a spiral that follows the sound. Starts at 0.5. Goes from -3 to 3.
 - **Driver turn** _(advanced)_: How far the driver turns the spiral round its middle. Starts at 0. Goes from -3 to 3.
 - **Driver reads** _(advanced)_: On screen: the driver picture sits over the frame. Along the spiral: it is wrapped round the spiral, so the same disturbance repeats in every copy. Choices: As it lies on screen; Along the spiral. Starts as As it lies on screen.
+- **Red**: A switch, on to start with.
+- **Green**: A switch, on to start with.
+- **Blue**: A switch, on to start with.
+- **Alpha**: A switch, on to start with.
+- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
+- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
+- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
+- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
+- **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in
 
 - [Image](../wires/image.md) _(needed)_: A picture (one frame of a picture or video).
 - [Driver](../wires/image.md) _(optional)_: A picture (one frame of a picture or video).
 - [Edge wobble](../wires/image.md) _(optional)_: A picture (one frame of a picture or video).
+- [Mask](../wires/mask.md) _(optional)_: A black and white picture that says where an effect applies (white = yes).
 
 ## Wires out
 
@@ -55,4 +65,4 @@ The picture inside itself, for ever: nested copies that shrink toward the middle
 
 These templates use it. Open one and press play.
 
-- **Spiral that wobbles with the music** (template): A picture spiraling in and in, with the edge of every copy moving like the sound. Swap the Tone Generator for your sound and the colored cells for your picture.
+- **Spiral that wobbles with the music** (template): A picture spiraling in and in, with the edge of every copy moving like the sound. Swap the Oscillator for your sound and the colored cells for your picture.

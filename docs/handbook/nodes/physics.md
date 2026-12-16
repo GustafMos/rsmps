@@ -9,7 +9,7 @@ Makes objects fall and bounce. Wire the World AR Camera into this node and they 
 1. Select a 3D object or SDF shape and choose Falls under Physics in its settings. That adds this node and wires it for you.
 2. In the AR view, wire the World AR Camera into the AR camera socket: the objects use the real floor and stand where you placed them.
 3. Press play. It starts again from the start pose every loop. In the AR view it keeps falling in real time: Restart physics in the AR view drops everything again, and raising the object drops it from that height onto the real floor.
-4. To drop things in water: tick them in the Water Surface settings (Things in the water), or choose Drop into water in the object's Physics settings. That wires the water into this node: objects then splash in, sink a little, pop up and float, rocking with the waves. The floor moves to the bottom of the water.
+4. To drop things in water: tick them in the Water Surface settings (Things in the water), or choose Drop into water in the object's Physics settings. That wires the water into this node: objects then splash in, sink a little, pop up and float, rocking with the waves. The floor moves to the bottom of the water. To blow things away, select an Explosion 3D and tick them in its "Blows these away" list: its Blast is wired into Explosion here and they fly off when it goes off.
 
 ## In more detail
 
@@ -63,6 +63,7 @@ Makes objects fall, bounce and pile up on a floor, or splash into water and floa
 - [Push now](../wires/number.md) _(optional)_: A single number.
 - [AR camera](../wires/camera.md) _(optional)_: A 3D camera: the point of view, field of view and what it carries with it.
 - [Water](../wires/water.md) _(optional)_: A water surface: its level, waves and tint.
+- [Explosion](../wires/blast.md) _(optional)_: An explosion: where and when it goes off, how big and how hard it pushes.
 - [Move body 1](../wires/vector.md) _(optional)_: Three numbers (x, y, z), such as a position or a direction in 3D.
 - [Turn body 1](../wires/vector.md) _(optional)_: Three numbers (x, y, z), such as a position or a direction in 3D.
 - [Move body 2](../wires/vector.md) _(optional)_: Three numbers (x, y, z), such as a position or a direction in 3D.
@@ -117,6 +118,7 @@ Makes objects fall, bounce and pile up on a floor, or splash into water and floa
 - [World AR Camera](world-ar.md)
 - [3D Object](object-3d.md)
 - [Water Surface](water-surface.md)
+- [Explosion 3D](explosion-3d.md)
 
 ## See it working
 

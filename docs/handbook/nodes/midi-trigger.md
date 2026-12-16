@@ -1,4 +1,4 @@
-# Note Pulse
+# MIDI Trigger
 
 _Math & Utility_
 
@@ -30,6 +30,6 @@ Gives a pulse every time a note starts: rises fast, then falls away. Great for b
 
 ## Connect next
 
-- [Beat Detect](beat-detect.md)
+- [Beat Detector](beat-detect.md)
 - [MIDI to Numbers](midi-value.md)
-- [Animate](animate.md)
+- [LFO](animate.md)

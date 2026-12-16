@@ -43,3 +43,9 @@ Rain runs down the land and carves gullies and river valleys, then drops the soi
 - [Mountains](terrain-mountains.md)
 - [Terrain 3D](terrain-3d.md)
 - [Crumble](terrain-crumble.md)
+
+## See it working
+
+These templates use it. Open one and press play.
+
+- **Mountain from a model** (template): A rock is pressed into rolling hills like a stamp, then rain weathers it into a mountain. Swap the Rock for any 3D shape, or move and size it on Terrain Stamp.

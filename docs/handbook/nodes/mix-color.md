@@ -1,4 +1,4 @@
-# Mix Colors
+# Color Mix
 
 _Math & Utility_
 

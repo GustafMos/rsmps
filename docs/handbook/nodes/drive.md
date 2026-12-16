@@ -6,25 +6,25 @@ Gives a 3D Object car handling: it speeds up with Gas, turns with Steer and can 
 
 ## How to use
 
-1. Wire a Controller's Steer and Gas into this node.
+1. Wire a Gamepad's Steer and Gas into this node.
 2. Wire this node's Motion into your car's 3D Object (its Motion socket).
 3. Open the Game page and press Play. Lower Grip for a drifty car, raise Top speed for a faster one.
 
 ## In more detail
 
-Drives a car on the ground. Wire Steer and Gas from a Controller, wire Motion into your car's 3D Object, then press Play on the Game page. The car speeds up, slides in the corners and turns only while it moves.
+Drives a car on the ground. Wire Steer and Gas from a Gamepad, wire Motion into your car's 3D Object, then press Play on the Game page. The car speeds up, slides in the corners and turns only while it moves.
 
 ## Settings
 
-- **Steer**: Left is -1, right is 1. Wire a Controller's Steer here. Starts at 0. Goes from -1 to 1.
-- **Gas**: Forward is 1, brake or reverse is -1. Wire a Controller's Gas here. Starts at 0. Goes from -1 to 1.
+- **Steer**: Left is -1, right is 1. Wire a Gamepad's Steer here. Starts at 0. Goes from -1 to 1.
+- **Gas**: Forward is 1, brake or reverse is -1. Wire a Gamepad's Gas here. Starts at 0. Goes from -1 to 1.
 - **Top speed**: Fastest the car goes, in scene units per second. Starts at 14. Goes from 0.5 to 100.
 - **Acceleration**: How quickly the car speeds up. Starts at 10. Goes from 0.5 to 100.
 - **Turning**: Degrees per second at full steer and good speed. Starts at 120 degrees. Goes from 5 to 360.
 - **Grip**: 1 keeps the car on rails. Lower slides and drifts in the corners. Starts at 0.8. Goes from 0 to 1.
 - **Grass slows**: With a Track wired: how much driving on the grass slows the car. 0 = not at all, 1 = nearly stops. Starts at 0.6. Goes from 0 to 1.
 - **Stop**: At 1 the car brakes to a halt and ignores Gas and Steer. Wire a Lap Counter's Finished here to stop it when the race is over. Starts at 0. Goes from 0 to 1.
-- **Stop after laps**: With a Track wired: after this many laps the car brakes to a halt. 0 = never. (Older games use this. Better: wire a Lap Counter's Finished through a From last frame node into Stop, so the number of laps is set in one place.) Starts at 0. Goes from 0 to 99, whole numbers only.
+- **Stop after laps**: With a Track wired: after this many laps the car brakes to a halt. 0 = never. (Older games use this. Better: wire a Lap Counter's Finished through a Previous Value node into Stop, so the number of laps is set in one place.) Starts at 0. Goes from 0 to 99, whole numbers only.
 - **Start left-right**: Starts at 0. Goes from -1000 to 1000.
 - **Start forward**: Away from the camera is positive. Starts at 0. Goes from -1000 to 1000.
 - **Start direction**: 0 drives away from the camera. Positive turns right. Starts at 0 degrees. Goes from -360 to 360.
@@ -47,7 +47,7 @@ Drives a car on the ground. Wire Steer and Gas from a Controller, wire Motion in
 
 ## Connect next
 
-- [Controller](game-controller.md)
+- [Gamepad](game-controller.md)
 - [3D Object](object-3d.md)
 
 ## See it working

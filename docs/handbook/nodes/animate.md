@@ -1,4 +1,4 @@
-# Animate
+# LFO
 
 _Math & Utility_
 
@@ -32,11 +32,12 @@ Nothing goes in: this node makes its result by itself.
 ## Connect next
 
 - [Motion Path](keyframes-xy.md)
-- [Note Pulse](midi-trigger.md)
-- [Beat Detect](beat-detect.md)
+- [MIDI Trigger](midi-trigger.md)
+- [Beat Detector](beat-detect.md)
 
 ## See it working
 
 These templates use it. Open one and press play.
 
+- **Ball through sand** (template): A ball rolls sideways through a pile of sand and pushes it aside. Click Material Solver: the ball is ticked under Things in the way.
 - **Neon tube drawing on** (template): A glowing neon tube draws itself along a spiral, over and over. Change the shape on 3D Path, the thickness and color on Tube Along Path, or draw your own path.

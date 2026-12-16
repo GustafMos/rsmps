@@ -43,4 +43,5 @@ Nothing goes in: this node makes its result by itself.
 
 These templates use it. Open one and press play.
 
+- **Mountain from a model** (template): A rock is pressed into rolling hills like a stamp, then rain weathers it into a mountain. Swap the Rock for any 3D shape, or move and size it on Terrain Stamp.
 - **Walk the hills** (template): Walk a person over hills with the camera behind them. Arrow keys or the on-screen stick walk, Shift runs, Space jumps.

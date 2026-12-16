@@ -1,4 +1,4 @@
-# Saturation / Vibrance
+# Saturation
 
 _Color_
 
@@ -25,8 +25,16 @@ Changes color intensity without changing brightness. The default scales chroma i
 - **Saturation**: 1 = unchanged, 0 = gray (luminance is kept in the first two methods). Starts at 1. Goes from 0 to 4.
 - **Vibrance**: Positive boosts muted colors more than already vivid ones. Negative tames the vivid ones first. Measured in OKLab chroma. Starts at 0. Goes from -1 to 1.
 - **Protect skin tones**: Reduces positive vibrance on orange-red skin hues (a heuristic band around one OKLCh hue angle). Starts at 0.5. Goes from 0 to 1.
-- **Shadow roll-off**: Fades the saturation change out in the shadows (below about 40% OKLab lightness). Starts at 0. Goes from 0 to 1.
-- **Highlight roll-off**: Fades the saturation change out in the highlights (above about 60% OKLab lightness). Starts at 0. Goes from 0 to 1.
+- **Shadow rolloff**: Fades the saturation change out in the shadows (below about 40% OKLab lightness). Starts at 0. Goes from 0 to 1.
+- **Highlight rolloff**: Fades the saturation change out in the highlights (above about 60% OKLab lightness). Starts at 0. Goes from 0 to 1.
+- **Red**: A switch, on to start with.
+- **Green**: A switch, on to start with.
+- **Blue**: A switch, on to start with.
+- **Alpha**: A switch, on to start with.
+- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
+- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
+- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
+- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
 - **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in
@@ -40,6 +48,6 @@ Changes color intensity without changing brightness. The default scales chroma i
 
 ## Connect next
 
-- [Color Adjust](color-adjust.md)
+- [Color Correct](color-adjust.md)
 - [Color Space](color-space.md)
 - [Color Wheels](color-wheels.md)

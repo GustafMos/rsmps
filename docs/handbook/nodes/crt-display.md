@@ -29,7 +29,7 @@ A physically motivated cathode-ray-tube emulation in linear light, built for pix
 - **Phosphor** _(advanced)_: Choices: Color; Green monochrome; Amber monochrome; White monochrome. Starts as Color.
 - **Scan lines**: Starts at 0.8. Goes from 0 to 1.
 - **Beam width** _(advanced)_: Width of a dark line, in line spacings. Starts at 0.2. Goes from 0.1 to 0.8.
-- **Bright lines grow** _(advanced)_: Bright lines get fatter and fill the gaps. Starts at 0.15. Goes from 0 to 0.6.
+- **Beam bloom** _(advanced)_: Bright lines get fatter and fill the gaps. Starts at 0.15. Goes from 0 to 0.6.
 - **Interlace flicker** _(advanced)_: Alternate lines dim on alternate frames. Animates; off by default. Starts at 0. Goes from 0 to 1.
 - **Phosphor mask**: Choices: None; Aperture grille; Slot mask; Shadow mask; Fine. Starts as Aperture grille.
 - **Mask pitch** _(advanced)_: Width of one red-green-blue triad, in source pixels (never narrower than 3 output pixels). 1 = one triad per art pixel. Starts at 0.5 pixels. Goes from 0.25 to 16.
@@ -60,6 +60,14 @@ A physically motivated cathode-ray-tube emulation in linear light, built for pix
 - **Static noise** _(advanced)_: Changes every frame; off by default. Starts at 0. Goes from 0 to 1.
 - **Hum bar** _(advanced)_: A dark band rolling up the screen. Starts at 0. Goes from 0 to 1.
 - **Hum bar speed** _(advanced)_: Starts at 1 cycles per loop. Goes from 1 to 8, whole numbers only.
+- **Red**: A switch, on to start with.
+- **Green**: A switch, on to start with.
+- **Blue**: A switch, on to start with.
+- **Alpha**: A switch, on to start with.
+- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
+- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
+- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
+- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
 - **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in
@@ -73,7 +81,7 @@ A physically motivated cathode-ray-tube emulation in linear light, built for pix
 
 ## Connect next
 
-- [CRT (simple)](crt.md)
+- [CRT Basic](crt.md)
 - [Scanlines](scanlines.md)
 - [Analog Video](analog-video.md)
 

@@ -7,7 +7,7 @@ Turn an image's transparency into a mask: opaque areas become white, see-through
 ## How to use
 
 1. Wire a picture into Image.
-2. Change Hard cutoff and Invert in the panel until it does what you want. Hard cutoff: 0 = keep soft edges. Above 0, anything more opaque than this becomes solid white, the rest black.
+2. Change Threshold and Invert in the panel until it does what you want. Threshold: 0 = keep soft edges. Above 0, anything more opaque than this becomes solid white, the rest black.
 3. Use the Mask output: wire it into the Mask socket of an effect to limit where it works.
 
 ## Needs to be wired
@@ -16,7 +16,7 @@ Turn an image's transparency into a mask: opaque areas become white, see-through
 
 ## Settings
 
-- **Hard cutoff**: 0 = keep soft edges. Above 0, anything more opaque than this becomes solid white, the rest black. Starts at 0. Goes from 0 to 1.
+- **Threshold**: 0 = keep soft edges. Above 0, anything more opaque than this becomes solid white, the rest black. Starts at 0. Goes from 0 to 1.
 - **Invert**: A switch, off to start with.
 
 ## Wires in

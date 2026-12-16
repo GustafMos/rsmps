@@ -15,7 +15,7 @@ vi.mock('../../lib/liquid/render', async (orig) => {
 });
 import * as liquidRender from '../../lib/liquid/render';
 import { createGraph } from '../../graph';
-import { rtDispose } from '../../lib/raytrace/rt-render';
+import { rtDispose, rtLimits } from '../../lib/raytrace/rt-render';
 import { renderModelPartsFull } from '../../lib/model-render';
 import { applyCameraLight } from '../../lib/gen-3d';
 import { harness } from '../../testing';
@@ -97,6 +97,17 @@ it('with the tick off the picture is the same bytes as the plain draw (no option
 }, T.timeout);
 
 it('with the tick on, asked again and again: the normal picture first, then provisional sharpening, then final; then served from the cache with zero renders', async () => {
+  // the software card's speed varies from run to run and can trip the "card too slow" refusal, which this test is not about
+  const limit = rtLimits.tooSlowTileMs;
+  rtLimits.tooSlowTileMs = Infinity;
+  try {
+    await sharpening();
+  } finally {
+    rtLimits.tooSlowTileMs = limit;
+  }
+}, T.timeout);
+
+async function sharpening(): Promise<void> {
   const h = await H();
   const g = doc(QUICK);
   const raster = (await ask(h, doc({ raytraced: false }))).data;
@@ -134,7 +145,7 @@ it('with the tick on, asked again and again: the normal picture first, then prov
   // unticking removes the note on the next render
   const off = await ask(h, doc({ raytraced: false }));
   expect(off.res.notes?.get('s')).toBeUndefined();
-}, T.timeout);
+}
 
 it('where the device cannot raytrace (a phone) the normal picture is drawn with the phone note', async () => {
   const h = await HP();

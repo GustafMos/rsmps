@@ -16,7 +16,7 @@ Finds a printed square marker in the camera picture and gives you a 3D camera th
 
 ## In more detail
 
-Anchors 3D objects in the room with a printed square marker. Print the marker (button below), lay it flat, and point the camera at it: this node finds it in the picture and outputs a 3D camera that stands exactly where your phone is, so a 3D Object wired to it stands on the marker and stays there while you walk round it. Wire a Webcam (back camera) or a filmed clip into Picture in; wire Camera into the 3D Object; merge the object over this node's Picture output.
+Anchors 3D objects in the room with a printed square marker. Print the marker (button below), lay it flat, and point the camera at it: this node finds it in the picture and outputs a 3D camera that stands exactly where your phone is, so a 3D Object wired to it stands on the marker and stays there while you walk round it. Wire a Camera In (back camera) or a filmed clip into Picture in; wire Camera into the 3D Object; merge the object over this node's Picture output.
 
 ## Settings
 
@@ -58,4 +58,4 @@ Anchors 3D objects in the room with a printed square marker. Print the marker (b
 
 These templates use it. Open one and press play.
 
-- **An object standing on a marker** (template): Augmented reality with a printed marker. Put a Webcam (back camera) in place of the marker picture, print the marker from Marker Camera, and walk round it.
+- **An object standing on a marker** (template): Augmented reality with a printed marker. Put a Camera In (back camera) in place of the marker picture, print the marker from Marker Camera, and walk round it.

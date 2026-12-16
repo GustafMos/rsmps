@@ -44,5 +44,5 @@ Selects pixels by explicit hue, saturation and lightness ranges with soft edges,
 ## Connect next
 
 - [Chroma Key](key-color.md)
-- [Similar Color](color-range.md)
-- [Key Luma](key-luma.md)
+- [Color Range](color-range.md)
+- [Luma Key](key-luma.md)

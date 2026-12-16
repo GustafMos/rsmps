@@ -76,6 +76,13 @@ export interface ClothSettings {
   seed: number;
   /** Particles that follow a target each frame (the order of `ClothFrame.pins`). */
   pins: readonly number[];
+  /**
+   * Which solver advances the cloth: 'xpbd' (Fast, the default; absent means the same) or 'neural' (Detailed, lib/cloth/neural). Part of the
+   * run signature, so changing it starts a new run from frame 0. Absent on Fast cloth so its signature stays what it always was.
+   */
+  solver?: 'xpbd' | 'neural';
+  /** Detailed solver only: the checkpoint id (`NEDO_MODEL.id`), network iterations per small step, small steps per frame. */
+  neural?: { model: string; iterations: number; substeps: number };
 }
 
 /** What changes from frame to frame. Everything is interpolated across the small steps of the frame (from the previous frame's values). */

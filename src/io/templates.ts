@@ -58,6 +58,11 @@ function gradeClipGraph(): GraphDoc {
 }
 
 /** Move nodes of a built graph to chosen places (x, y) so tall nodes do not overlap. */
+/** A template whose node opens with its Advanced settings showing (so the setting the template is about is in view). */
+function shownAdvanced(id: string, g: GraphDoc): GraphDoc {
+  return { ...g, nodes: g.nodes.map((n) => (n.id === id ? { ...n, showAdvanced: true } : n)) };
+}
+
 function placed(g: GraphDoc, at: Record<string, [number, number]>): GraphDoc {
   return { ...g, nodes: g.nodes.map((n) => (at[n.id] ? { ...n, x: at[n.id][0], y: at[n.id][1] } : n)) };
 }
@@ -1314,6 +1319,25 @@ export const TEMPLATES: Template[] = [
       ['sky>art.background', 'txt>art.foreground', 'art>flag.color', 'flag>out'],
       { duration: 8, loop: false },
     ),
+  }),
+
+  make({
+    id: 'neural-cloth-flag',
+    title: 'Neural cloth flag',
+    group: '3D',
+    description: 'A flag worked out with the Neural solver: finer, more natural folds. Select the Flag and press Download Neural solver once (0.5 MB); it then simulates before it plays.',
+    graph: shownAdvanced('flag', build(
+      'Neural cloth flag',
+      [
+        { id: 'sky', type: 'gradient', params: { angle: 0 }, label: 'Your picture here' },
+        { id: 'txt', type: 'text', params: { text: 'HELLO', fontSize: 260, weight: 900, color: [1, 1, 1, 1] } },
+        { id: 'art', type: 'merge', label: 'Picture on the flag' },
+        { id: 'flag', type: 'flag', label: 'Neural flag', params: { wind: 3, width: 2.2, solver: 'neural', quality: 'phone' } },
+        OUT,
+      ],
+      ['sky>art.background', 'txt>art.foreground', 'art>flag.color', 'flag>out'],
+      { duration: 4, loop: false },
+    )),
   }),
 
   make({

@@ -72,6 +72,14 @@ Degrades the picture the way an analogue video signal would, before it reaches t
 - **Hold offset** _(advanced)_: Starts at 0 of the picture size (0 to 1). Goes from 0 to 1.
 - **Vertical roll** _(advanced)_: Whole rolls per loop. 0 = steady picture. Starts at 0 cycles per loop. Goes from 0 to 8, whole numbers only.
 - **Seed** _(advanced)_: Starts at 1. Goes from 0 to 9999, whole numbers only.
+- **Red**: A switch, on to start with.
+- **Green**: A switch, on to start with.
+- **Blue**: A switch, on to start with.
+- **Alpha**: A switch, on to start with.
+- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
+- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
+- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
+- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
 - **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in
@@ -85,7 +93,7 @@ Degrades the picture the way an analogue video signal would, before it reaches t
 
 ## Connect next
 
-- [Specks / Dropouts](specks.md)
+- [Dust & Scratches](specks.md)
 - [Chroma Smear](chroma-smear.md)
 - [Film Gauge](film-gauge.md)
 

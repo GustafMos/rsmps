@@ -1,0 +1,29 @@
+/**
+ * The seam between a cloth run and whatever advances the cloth: the Fast cloth (`Cloth`, XPBD, synchronous) and the Detailed
+ * (neural) cloth (`NeuralClothCpu`, later `NeuralClothGpu`, which may be asynchronous). Section 4 of the design (docs: nedo-cloth).
+ */
+import type { Cloth } from './solver';
+import type { ClothFrame } from './types';
+
+export interface ClothStepper {
+  readonly count: number;
+  /** 3 numbers per particle, valid after `reset` / `step` resolve. */
+  readonly pos: ArrayLike<number>;
+  reset(positions: ArrayLike<number>, pins?: ArrayLike<number> | null): void | Promise<void>;
+  /** Advance one project frame. */
+  step(frame: ClothFrame): void | Promise<void>;
+  /**
+   * Optional: do the slow first-time work (buffers, kernel compile) so `reset` is quick. The run races it against a preview budget and
+   * carries on in the next call, so the first evaluation never blocks for long.
+   */
+  getReady?(): Promise<void>;
+  /**
+   * Optional: advance one project frame in pieces. Makes at least one piece, then stops once `over()` is true; resolves to whether the
+   * frame is complete (the next call continues it, ignoring its `frame`). Without it a frame is one `step` and cannot be interrupted.
+   */
+  stepSome?(frame: ClothFrame, over: () => boolean): Promise<boolean>;
+  dispose?(): void;
+}
+
+/** Compile-time proof that the Fast cloth already is a stepper (so the run can take either). */
+export type FastClothIsAStepper = Cloth extends ClothStepper ? true : never;

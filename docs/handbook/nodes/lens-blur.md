@@ -1,4 +1,4 @@
-# Lens Blur
+# Defocus
 
 _Filter_
 
@@ -7,8 +7,8 @@ Out-of-focus blur with a real camera look: the blur is a disc or polygon (bokeh)
 ## How to use
 
 1. Wire a picture into Image.
-2. You can also wire a picture into Depth and a mask into Mask (optional).
-3. Change Blur size, Aperture shape and Blade rotation in the panel until it looks right. Blur size: Radius of the out-of-focus disc.
+2. You can also wire a picture into Depth and a mask into Mask (optional). A picture that carries a Depth layer (Attach Layer) is used without wiring Depth.
+3. Change Max blur, Bokeh shape and Iris rotation in the panel until it looks right. Max blur: Radius of the out-of-focus disc.
 4. Use the Image output: wire it into the next effect, or into Output to see the result.
 
 ## Needs to be wired
@@ -17,14 +17,22 @@ Out-of-focus blur with a real camera look: the blur is a disc or polygon (bokeh)
 
 ## Settings
 
-- **Blur size**: Radius of the out-of-focus disc. Starts at 14 pixels. Goes from 0 to 300.
-- **Aperture shape**: Choices: Circle; Hexagon; Octagon. Starts as Circle.
-- **Blade rotation**: Starts at 0 degrees. Goes from -180 to 180.
-- **Highlight cutoff**: Areas brighter than this bloom into bokeh discs. Starts at 0.75. Goes from 0 to 1.
-- **Highlight boost**: 0 = plain even blur. Starts at 4. Goes from 0 to 12.
+- **Max blur**: Radius of the out-of-focus disc. Starts at 14 pixels. Goes from 0 to 300.
+- **Bokeh shape**: Choices: Circle; Hexagon; Octagon. Starts as Circle.
+- **Iris rotation**: Starts at 0 degrees. Goes from -180 to 180.
+- **Threshold**: Areas brighter than this bloom into bokeh discs. Starts at 0.75. Goes from 0 to 1.
+- **Highlight gain**: 0 = plain even blur. Starts at 4. Goes from 0 to 12.
 - **Quality**: Choices: Draft; Normal; High. Starts as Normal.
-- **Focus depth**: Depth value (0..1) that stays sharp. Only used when a depth image is wired. Starts at 0.5. Goes from 0 to 1.
-- **In-focus range**: Depth band around the focus that stays fully sharp. Starts at 0.1. Goes from 0 to 0.95.
+- **Focal distance**: Depth value (0..1) that stays sharp. Only used when a depth image is wired. Starts at 0.5. Goes from 0 to 1.
+- **Depth of field**: Depth band around the focus that stays fully sharp. Starts at 0.1. Goes from 0 to 0.95.
+- **Red**: A switch, on to start with.
+- **Green**: A switch, on to start with.
+- **Blue**: A switch, on to start with.
+- **Alpha**: A switch, on to start with.
+- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
+- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
+- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
+- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
 - **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in
@@ -41,7 +49,7 @@ Out-of-focus blur with a real camera look: the blur is a disc or polygon (bokeh)
 
 - [Blur](blur.md)
 - [Directional Blur](directional-blur.md)
-- [Displace by Map](displace-map.md)
+- [Displace](displace-map.md)
 
 ## See it working
 

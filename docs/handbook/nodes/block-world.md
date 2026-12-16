@@ -1,4 +1,4 @@
-# Block World
+# Voxel World
 
 _Game_
 
@@ -7,12 +7,12 @@ Makes the world of blocks for a dig-and-build game, and changes it when you dig 
 ## How to use
 
 1. Pick a Seed: every number is a different world. Wire Blocks into a Platformer and into a Draw Blocks.
-2. To dig and build, wire a Controller's Button B into Dig and Button C into Build.
-3. Wire the Platformer's Aim (through a From last frame set to Position) into both Dig at and Build at. Dig breaks that block, Build puts one there if it is empty.
+2. To dig and build, wire a Gamepad's Button B into Dig and Button C into Build.
+3. Wire the Platformer's Aim (through a Previous Value set to Position) into both Dig at and Build at. Dig breaks that block, Build puts one there if it is empty.
 
 ## Needs to be wired
 
-- **Dig at** _(needed)_: Wire the block to dig (a Platformer's Aim, through From last frame).
+- **Dig at** _(needed)_: Wire the block to dig (a Platformer's Aim, through Previous Value).
 
 ## In more detail
 
@@ -46,8 +46,8 @@ A world of blocks to dig and build in: grass hills, dirt, stone, caves and shiny
 
 - [Platformer](platformer.md)
 - [Draw Blocks](blocks-view.md)
-- [From last frame](last-frame.md)
-- [Controller](game-controller.md)
+- [Previous Value](last-frame.md)
+- [Gamepad](game-controller.md)
 
 ## See it working
 

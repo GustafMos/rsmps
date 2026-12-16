@@ -37,3 +37,5 @@ Nothing goes in: this node makes its result by itself.
 These templates use it. Open one and press play.
 
 - **Falling shapes** (template): Five shapes drop onto a floor, bounce and settle, all in one SDF Scene. Open the scene and click the Physics node to change them.
+- **RGB split** (template): Pulls the red and blue apart. Open the node to see how it is built from two Shift nodes.
+- **VHS tear** (template): Tears the picture in rows, in bursts. Open the node to see how it is built.

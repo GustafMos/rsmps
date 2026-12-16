@@ -33,10 +33,20 @@ Cuts a picture (or lettering from a Text node) into a grid of tiles. Each tile s
 - **Center** _(advanced)_: The tile grid and the Squeeze are centered here. Two numbers, starting at 0.5 and 0.5 of the picture size (0 to 1). Each goes from -1 to 2.
 - **Seed** _(advanced)_: Another number gives another random pattern. Starts at 1. Goes from 0 to 9999, whole numbers only.
 - **Past the edge** _(advanced)_: What a tile shows when it looks past the edge of the picture. Choices: Repeat; Mirror; Clear. Starts as Mirror.
+- **Red**: A switch, on to start with.
+- **Green**: A switch, on to start with.
+- **Blue**: A switch, on to start with.
+- **Alpha**: A switch, on to start with.
+- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
+- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
+- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
+- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
+- **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in
 
 - [Image](../wires/image.md) _(needed)_: A picture (one frame of a picture or video).
+- [Mask](../wires/mask.md) _(optional)_: A black and white picture that says where an effect applies (white = yes).
 
 ## Wires out
 
@@ -44,5 +54,5 @@ Cuts a picture (or lettering from a Text node) into a grid of tiles. Each tile s
 
 ## Connect next
 
-- [Kaleidoscope / Mirror](kaleidoscope.md)
+- [Kaleidoscope](kaleidoscope.md)
 - [Array](array.md)

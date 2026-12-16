@@ -27,10 +27,20 @@ Cuts the picture into squares, hexagons, irregular cells or rings, and makes eve
 - **Spin**: Whole turns per loop. 0 = still. Starts at 1. Goes from -8 to 8, whole numbers only.
 - **Counter-spin**: Neighbouring regions spin opposite ways. A switch, on to start with.
 - **Dark edges**: Darkens every region toward its rim, like facets. Starts at 0.15. Goes from 0 to 1.
+- **Red**: A switch, on to start with.
+- **Green**: A switch, on to start with.
+- **Blue**: A switch, on to start with.
+- **Alpha**: A switch, on to start with.
+- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
+- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
+- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
+- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
+- **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in
 
 - [Image](../wires/image.md) _(needed)_: A picture (one frame of a picture or video).
+- [Mask](../wires/mask.md) _(optional)_: A black and white picture that says where an effect applies (white = yes).
 
 ## Wires out
 
@@ -40,4 +50,4 @@ Cuts the picture into squares, hexagons, irregular cells or rings, and makes eve
 
 - [Fractal Mirror](fractal-mirror.md)
 - [Hyperbolic Tiling](hyperbolic.md)
-- [Kaleidoscope / Mirror](kaleidoscope.md)
+- [Kaleidoscope](kaleidoscope.md)

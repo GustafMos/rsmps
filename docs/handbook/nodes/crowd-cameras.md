@@ -39,4 +39,4 @@ Nothing goes in: this node makes its result by itself.
 ## Connect next
 
 - [Phone Link](phone-link.md)
-- [URL / Stream](url-in.md)
+- [Stream In](url-in.md)

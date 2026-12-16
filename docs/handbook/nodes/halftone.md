@@ -24,6 +24,14 @@ Print-style dots whose size follows the image brightness: single ink, or cyan/ma
 - **Ink color**: A color, starting at #0d0d14.
 - **Paper color**: A color, starting at #fffaed.
 - **On the pixel grid**: On: the dots sit in square cells counted from the top left corner, edge to edge with Pixelate at the same size (the screen angle is not used). Off: the angled screen, as before. A switch, off to start with.
+- **Red**: A switch, on to start with.
+- **Green**: A switch, on to start with.
+- **Blue**: A switch, on to start with.
+- **Alpha**: A switch, on to start with.
+- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
+- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
+- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
+- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
 - **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in

@@ -9,7 +9,7 @@ Gives a 3D Character a ready-made move to play, with no camera or video needed.
 1. Add this node, then wire its "Body pose" into a 3D Character's "Body pose". (Or right-click the 3D Character and choose "Add an animation": it does the wire for you.)
 2. Pick the move in "Move": walk, jog, sprint, jump, sit, punch, dance and more, listed in groups. "Speed" plays it faster or slower. "Start at" waits that many seconds before the move begins.
 3. Walk, jog, stand, sit and dance repeat over and over. Jump, punch, sit down and similar moves play once and then hold their last pose. Crouching, sitting and rolling lower the whole body by themselves.
-4. Leave "Mirror" on in the 3D Character (it is on by default): then the moves use the character's own left and right. To pick the move from how something moves (stand, walk or run by speed), use Walk and Run instead.
+4. Leave "Mirror" on in the 3D Character (it is on by default): then the moves use the character's own left and right. To pick the move from how something moves (stand, walk or run by speed), use Locomotion instead.
 
 ## In more detail
 
@@ -32,5 +32,5 @@ Nothing goes in: this node makes its result by itself.
 ## Connect next
 
 - [3D Character](character-3d.md)
-- [Walk and Run](walk-run.md)
+- [Locomotion](walk-run.md)
 - [Body Pose](body-pose.md)

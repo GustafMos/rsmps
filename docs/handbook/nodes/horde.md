@@ -8,7 +8,7 @@ Makes the swarm: it spawns just outside the screen, chases your hero, and grows 
 
 1. Wire the Walker's Position into Chase this.
 2. Wire Enemies into an Auto Attack and a Draw Arena. Wire Touching into a Health's Damage.
-3. Wire the Auto Attack's Hits through a From last frame (Crowd) into Hits, so your weapon can hurt them.
+3. Wire the Auto Attack's Hits through a Previous Value (Crowd) into Hits, so your weapon can hurt them.
 
 ## Needs to be wired
 
@@ -50,7 +50,7 @@ A swarm of enemies that walks at your hero from every side, more every wave. The
 - [Health](health.md)
 - [Gem Drops](gem-drops.md)
 - [Draw Arena](arena-view.md)
-- [From last frame](last-frame.md)
+- [Previous Value](last-frame.md)
 
 ## See it working
 

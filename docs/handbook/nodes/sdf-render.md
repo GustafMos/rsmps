@@ -1,4 +1,4 @@
-# Scene Output
+# SDF Render
 
 _SDF Modelling_
 

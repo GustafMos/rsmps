@@ -2,13 +2,14 @@
 
 _Output_
 
-Export target: image, image sequence, video or sprite sheet. Several outputs export several variants.
+Where the picture goes: save a file (picture, video, GIF, sprite sheet), and more files from the same picture with the Send to list.
 
 ## How to use
 
 1. Wire a picture into Image.
-2. Change Include in export, File name and Export as in the panel until it does what you want. Include in export: Untick to skip this one when exporting everything. You can still export it on its own.
-3. Add it, then check the panel for what it does.
+2. Send to starts with Save a file. Pick what it saves in the panel (picture, video, GIF).
+3. Tap + Add a destination for more files from the same picture, or a Display to show it full screen on a projector. Each row has its own switch.
+4. Press Export for the files, or Start on the Display row to open its window.
 
 ## Needs to be wired
 
@@ -17,6 +18,7 @@ Export target: image, image sequence, video or sprite sheet. Several outputs exp
 ## Settings
 
 - **Include in export**: Untick to skip this output when exporting everything. You can still export it on its own. A switch, on to start with.
+- **Send to**: More files made from the same picture, besides the first row (Save a file). Edit it in the panel: + Add a destination.
 - **File name**: Tokens: {name} {index} {width} {height} {frame}. Text, starting as "{name}".
 - **Export as**: Choices: Auto; Still image; Image sequence; Video; Sprite sheet; Print sheets. Starts as Auto.
 - **Frame**: Aspect ratio presets keep the project short side, so the look and pixel size stay the same. Choices: Project canvas; 16:9; 9:16; 1:1; 4:3; 3:4; 4:5; 2:3; 21:9; Custom size. Starts as Project canvas.
@@ -45,7 +47,7 @@ Export target: image, image sequence, video or sprite sheet. Several outputs exp
 - **Sheet columns** _(advanced)_: 0 = auto. Starts at 0. Goes from 0 to 64, whole numbers only.
 - **Sheet padding** _(advanced)_: Gap between cells, texels. Starts at 0. Goes from 0 to 64, whole numbers only.
 - **Sheet layout** _(advanced)_: Grid uses Sheet columns (0 = about square). Packed places the frames tightly with a deterministic shelf packer; combine it with Trim frames. Choices: Grid; Single row; Single column; Packed. Starts as Grid.
-- **Trim frames** _(advanced)_: Cut away transparent borders. The offset is written to the metadata, so engines and Sprite Sheet In put the frame back where it was. A switch, off to start with.
+- **Trim frames** _(advanced)_: Cut away transparent borders. The offset is written to the metadata, so engines and Sprite Sheet put the frame back where it was. A switch, off to start with.
 - **Extrude** _(advanced)_: Repeat the edge pixels of every frame this many texels outward, so texture filtering cannot pull in a neighboring frame. Starts at 0. Goes from 0 to 16, whole numbers only.
 - **Power of two** _(advanced)_: Round every sheet up to 2, 4, 8 ... 1024 texels per side. A switch, off to start with.
 - **Max sheet size** _(advanced)_: 0 = no limit. Otherwise frames that do not fit start another page: name_1.png, name_2.png ... Starts at 0. Goes from 0 to 16384, whole numbers only.
