@@ -5,11 +5,15 @@
  *   rtDispose(gpu)                  frees everything this module holds on one device (tests, the idle timer)
  *
  * What the user sees (design.md section 3): the first answer to a new picture is the normal (raster) picture, then within a moment the
- * traced one, already smoothed, which keeps sharpening. While the scene is moving (a drag, a playing animation) nothing is traced at all.
+ * traced one, already smoothed, which keeps sharpening. While the picture is changing (orbiting, a drag, an animated camera) a small
+ * one-sample picture is traced instead and enlarged ("moving", like the first pass of a Cycles viewport); a playing animation traces nothing.
  *
- * How: a preview ask works about 100 ms and returns `ctx.provisional(...)` until the wanted number of passes is reached; the player asks
- * again at once, so the sum buffer of the picture grows from ask to ask. At the end the answer is an ordinary cached node result.
- * 'final' quality (export) traces every pass in one call. Both give the same bytes: random numbers depend on pixel, pass and the seed only.
+ * How: a preview ask works about 100 ms (it can stop between two bands of tiles, so even a slow card or a heavy scene answers in time) and
+ * returns `ctx.provisional(...)` until the wanted number of passes (the Viewport samples) is reached; the player asks again at once, so the
+ * sum buffer of the picture grows from ask to ask. At the end the answer is an ordinary cached node result and the scene does NOTHING more
+ * until something changes. 'final' quality (export) traces every pass (the Render samples) in one call. Both give the same bytes for the
+ * same number of samples: random numbers depend on pixel, pass and the seed only.
+ * A new camera alone reuses the packed scene, its BVHs, the Sky's table and the kernel: only tracing is redone (`sceneKey`).
  *
  * Nothing here is global behaviour of the app: one small LRU of scenes and pictures per graphics device, freed after 20 s without an ask.
  */
@@ -33,7 +37,7 @@ export interface RtRequest {
   light: [number, number, number];
   sky: SkyValue | null;
   skyBehind: boolean;
-  /** 16 | 64 | 256. */
+  /** Samples (passes) to reach: the Viewport samples in a preview, the Render samples in an export. */
   passes: number;
   wantDepth: boolean;
   /** Ground shadow: the floor square (height, middle, size of the scene, strength), or null / absent = none. */
@@ -50,12 +54,51 @@ export type RtAnswer = { kind: 'picture'; image: ImageValue; depth: ImageValue |
 
 /** How long one preview ask traces before it hands back what it has. */
 const ASK_BUDGET_MS = 100;
+/** The moving picture is traced at 1 / this many pixels per axis (Cycles' viewport does the same while you move), one sample, then enlarged. */
+export const RT_MOVE_SCALE = 4;
+/** A new picture asked within this long after the last ask means the view is changing (orbit, drag, animated camera). */
+export const RT_MOVE_WINDOW_MS = 400;
+/** The picture must stay the same this long before the full size picture starts to sharpen. */
+export const RT_STILL_MS = 200;
+const NOTE_MOVING = 'Raytraced · moving';
+/** The clock of the moving test (a box so a test can drive it). */
+export const rtClock = { now: (): number => performance.now() };
+
+/** What the tracer did (counters; read by the tests, and by anybody who wants to know where a slow ask went). */
+export const rtStats = {
+  asks: 0,
+  moving: 0,
+  packs: 0,
+  uploads: 0,
+  sceneReuse: 0,
+  accums: 0,
+  traceCalls: 0,
+  passes: 0,
+  resolves: 0,
+  skyTables: 0,
+  /** Milliseconds per phase, summed over asks: key, pack, upload, sky, accum, trace, resolve, moving. */
+  ms: {} as Record<string, number>,
+};
+export function rtStatsReset(): void {
+  for (const k of Object.keys(rtStats) as (keyof typeof rtStats)[]) {
+    if (k === 'ms') rtStats.ms = {};
+    else (rtStats[k] as number) = 0;
+  }
+}
+const phase = async <T>(name: string, fn: () => T | Promise<T>): Promise<T> => {
+  const t = performance.now();
+  try {
+    return await fn();
+  } finally {
+    rtStats.ms[name] = (rtStats.ms[name] ?? 0) + (performance.now() - t);
+  }
+};
 /** The brightest light (luminance) the part of a sample after the first bounce may carry: stops single bright specks. */
 const LIGHT_CLAMP = 32;
 /** One tile slower than this at the smallest tile size: the card is too slow for this scene. */
 const TOO_SLOW_TILE_MS = 200;
 /** The limit in force (a box so a test on a software card, whose speed varies from run to run, can switch the slow-card refusal off; nothing else changes it). */
-export const rtLimits = { tooSlowTileMs: TOO_SLOW_TILE_MS };
+export const rtLimits = { tooSlowTileMs: TOO_SLOW_TILE_MS, askBudgetMs: ASK_BUDGET_MS };
 const IDLE_MS = 20_000;
 const REMEMBER_KEYS = 4;
 const MAX_SCENES = 2;
@@ -84,6 +127,8 @@ interface Entry {
   scene: RtScene;
   frame: RtFrame;
   passes: number;
+  /** Where pass number `passes` was cut when the ask ran out of time (band 0 = it was not): the next ask goes on from there. */
+  cut: { y: number; x: number; band: number };
   /** Milliseconds spent tracing so far (all calls), for the speed line. */
   ms: number;
   note: string;
@@ -99,6 +144,14 @@ interface DeviceState {
   entries: Entry[];
   /** Keys that cannot be traced here, with the note to show. */
   refused: Map<string, string>;
+  /** The key and time of the last preview ask, and when the picture last changed under a quick succession of asks (the view is moving). */
+  lastKey: string | null;
+  lastAt: number;
+  movedAt: number;
+  /** Scenes by the key of what is in them (parts, ground; not the camera): a camera move finds its scene here without packing. */
+  byScene: Map<string, RtScene>;
+  /** The small one-sample picture of the moving view (one per card; the buffer is reused). */
+  low: { accum: RtAccum; key: string; passes: number } | null;
 }
 
 const states = new WeakMap<GPUDevice, DeviceState>();
@@ -146,6 +199,14 @@ class Hasher {
   get key(): string { return this.k.toString(36); }
   get seed(): number { return this.s >>> 0; }
 }
+
+/** Feeds the same numbers to two hashers. */
+const fan = (a: Hasher, b: Hasher) => ({
+  num: (n: number) => { a.num(n); b.num(n); },
+  nums: (x: ArrayLike<number>) => { a.nums(x); b.nums(x); },
+  id: (o: object | null | undefined) => { a.id(o); b.id(o); },
+  str: (t: string) => { a.str(t); b.str(t); },
+});
 
 const gasBox = (q: ModelPart): number => {
   const g = q.volume!.gas!;
@@ -205,15 +266,16 @@ function tracedParts(parts: readonly ModelPart[]): ModelPart[] {
   return parts.filter((q) => { const k = rtRole(q); return k === 'traced' || k === 'standIn' || k === 'liquid'; });
 }
 
-function requestHash(r: RtRequest, parts: readonly ModelPart[]): { key: string; seed: number } {
+function requestHash(r: RtRequest, parts: readonly ModelPart[]): { key: string; seed: number; sceneKey: string } {
   const h = new Hasher();
+  const hs = new Hasher(); // what the PACKED scene is made of: the parts and the ground, nothing about the camera, the light or the sample count
   h.num(r.width); h.num(r.height); h.num(r.unit);
   const c = r.camera;
   h.str(c.projection); h.num(c.fov); h.num(c.orthoSize); h.nums(c.position); h.nums(c.target); h.num(c.roll); h.nums(c.shift);
   h.nums(r.light); h.num(r.p.ambient); h.num(r.p.shadowSoftness ?? 0.5);
   if (r.sky) { h.id(r.sky); h.id(r.sky.texture); h.num(r.sky.strength); h.num(r.sky.turn); } else h.num(-1);
   h.num(r.skyBehind ? 1 : 0); h.num(r.passes);
-  if (r.ground) { h.num(r.ground.y); h.nums(r.ground.center); h.num(r.ground.radius); h.num(r.ground.strength); } else h.num(-2);
+  if (r.ground) { h.num(r.ground.y); h.nums(r.ground.center); h.num(r.ground.radius); h.num(r.ground.strength); hs.num(r.ground.y); hs.nums(r.ground.center); hs.num(r.ground.radius); hs.num(r.ground.strength); } else { h.num(-2); hs.num(-2); }
   h.str(r.lightsKey ?? '');
   // traced smoke and fire: every number of the box and its look (a playing fire is a new picture each frame); the atlas only by identity
   for (const q of rtTracedGases(r.parts)) {
@@ -225,37 +287,50 @@ function requestHash(r: RtRequest, parts: readonly ModelPart[]): { key: string; 
     for (const sp of g.sparks ?? []) { h.num(sp.x); h.num(sp.y); h.num(sp.z); h.num(sp.r); h.num(sp.b); }
     h.id(g.atlas.texture);
   }
+  const hh = fan(h, hs);
   for (const q of parts) {
     if (q.liquid) {
       // a liquid: its particle array by identity, the spacing, the move (only the move is used) and every number of the look
       const l = q.liquid;
-      h.id(l.positions); h.num(l.positions.length); h.num(l.spacing); h.num(q.matrix[12] ?? 0); h.num(q.matrix[13] ?? 0); h.num(q.matrix[14] ?? 0);
-      h.nums(l.look.color); h.nums(l.look.deep); h.num(l.look.density); h.num(l.look.minOpacity); h.num(l.look.reflect); h.num(l.look.glint); h.num(l.look.gloss); h.num(l.look.glow);
+      hh.id(l.positions); hh.num(l.positions.length); hh.num(l.spacing); hh.num(q.matrix[12] ?? 0); hh.num(q.matrix[13] ?? 0); hh.num(q.matrix[14] ?? 0);
+      hh.nums(l.look.color); hh.nums(l.look.deep); hh.num(l.look.density); hh.num(l.look.minOpacity); hh.num(l.look.reflect); hh.num(l.look.glint); hh.num(l.look.gloss); hh.num(l.look.glow);
       continue;
     }
-    h.id(q.mesh); h.num(q.mesh.triangleCount); h.nums(q.mesh.bounds.min); h.nums(q.mesh.bounds.max);
-    h.nums(q.matrix); h.str(q.shading ?? 'smooth'); h.num(q.catcher ? 1 : 0);
-    if (q.tint) { h.str(q.tint.mode); h.nums(q.tint.color); }
+    hh.id(q.mesh); hh.num(q.mesh.triangleCount); hh.nums(q.mesh.bounds.min); hh.nums(q.mesh.bounds.max);
+    hh.nums(q.matrix); hh.str(q.shading ?? 'smooth'); hh.num(q.catcher ? 1 : 0);
+    if (q.tint) { hh.str(q.tint.mode); hh.nums(q.tint.color); }
     const m = q.material;
     if (m) {
-      h.str(m.model); h.nums(m.base); h.nums(m.a); h.nums(m.b); h.num(m.flags.emission ? 1 : 0); h.num(m.flags.triplanar ? 1 : 0); h.num(m.pictureOnly ? 1 : 0);
-      h.nums(m.c); h.nums(m.d); h.nums(m.e); h.nums(m.f); h.num(m.flags.rim ? 1 : 0);
-      h.id(m.maps.colorMap); h.id(m.maps.normalMap); h.id(m.maps.roughnessMap); h.id(m.maps.emissionMap);
-    } else h.str('file');
+      hh.str(m.model); hh.nums(m.base); hh.nums(m.a); hh.nums(m.b); hh.num(m.flags.emission ? 1 : 0); hh.num(m.flags.triplanar ? 1 : 0); hh.num(m.pictureOnly ? 1 : 0);
+      hh.nums(m.c); hh.nums(m.d); hh.nums(m.e); hh.nums(m.f); hh.num(m.flags.rim ? 1 : 0);
+      hh.id(m.maps.colorMap); hh.id(m.maps.normalMap); hh.id(m.maps.roughnessMap); hh.id(m.maps.emissionMap);
+    } else hh.str('file');
   }
-  return { key: h.key, seed: h.seed };
+  return { key: h.key, seed: h.seed, sceneKey: hs.key };
 }
 
 // ---------------------------------------------------------------- state
 function stateOf(gpu: NodeGpu): DeviceState {
   let st = states.get(gpu.device);
   if (!st) {
-    st = { gpu, asked: [], scenes: [], entries: [], refused: new Map() };
+    st = { gpu, asked: [], scenes: [], entries: [], refused: new Map(), lastKey: null, lastAt: 0, movedAt: 0, byScene: new Map(), low: null };
     states.set(gpu.device, st);
     live.set(gpu.device, st);
   }
   st.gpu = gpu; // the newest facade of this device
   return st;
+}
+
+/** Tests only: forget what the last asks said (the moving detector, the asked keys, pictures in progress), so one test's asks never colour the next. Scenes stay (they are keyed by content). */
+export function rtResetForTests(): void {
+  for (const st of live.values()) {
+    for (const e of st.entries) destroyAccum(st.gpu, e.accum);
+    st.entries = [];
+    st.asked = [];
+    st.lastKey = null;
+    st.lastAt = 0;
+    st.movedAt = 0;
+  }
 }
 
 /** Remember that a picture cannot be traced here (the newest REFUSED_KEYS only). */
@@ -268,8 +343,11 @@ function refuse(st: DeviceState, key: string, why: string): void {
 function freeState(st: DeviceState): void {
   for (const e of st.entries) destroyAccum(st.gpu, e.accum);
   for (const s of st.scenes) destroyScene(st.gpu, s);
+  if (st.low) destroyAccum(st.gpu, st.low.accum);
   st.entries = [];
   st.scenes = [];
+  st.byScene.clear();
+  st.low = null;
 }
 
 /** Frees everything this module holds on this device: pictures in progress, scenes, remembered keys. */
@@ -347,13 +425,14 @@ function frameOf(r: RtRequest, seed: number, cdf: GPUTexture | null): RtFrame {
   };
 }
 
-function resolve(r: RtRequest, gpu: NodeGpu, accum: RtAccum, passes: number): { image: ImageValue; depth: ImageValue | null } {
+function resolve(r: RtRequest, gpu: NodeGpu, accum: RtAccum, passes: number, partial: { y: number; band: number; x: number } | null = null): { image: ImageValue; depth: ImageValue | null } {
+  rtStats.resolves++;
   const out = resolveAndDenoise(
     gpu,
     { buffer: accum.buffer, cover: accum.cover, width: accum.width, height: accum.height },
     { normalDepth: { texture: accum.normalDepth }, albedo: { texture: accum.albedo } },
     passes,
-    { sky: !!r.sky, toneWgsl: r.toneWgsl, skyBehind: r.skyBehind, unit: r.unit },
+    { sky: !!r.sky, toneWgsl: r.toneWgsl, skyBehind: r.skyBehind, unit: r.unit, partial },
   );
   if (!r.wantDepth) {
     gpu.recycle(out.depth);
@@ -371,6 +450,7 @@ function sceneFor(st: DeviceState, packed: RtPacked): RtScene {
   if (at >= 0) {
     const [s] = st.scenes.splice(at, 1);
     st.scenes.push(s);
+    rtStats.sceneReuse++;
     return s;
   }
   let prev: RtScene | undefined;
@@ -379,6 +459,7 @@ function sceneFor(st: DeviceState, packed: RtPacked): RtScene {
     // pictures in progress that were made from it lose their scene with it
     for (const e of st.entries.filter((x) => x.scene === prev)) dropEntry(st, e);
   }
+  rtStats.uploads++;
   const s = uploadScene(gpu, packed, prev);
   st.scenes.push(s);
   return s;
@@ -408,8 +489,11 @@ export function renderRaytraced(ctx: ModelRenderCtx, r: RtRequest): Promise<RtAn
 /** The one plain line the owner can read off a real card: passes, measured milliseconds per pass, and the tile edge the card settled on. */
 export function speedLine(e: { passes: number; ms: number; scene: { tile: number } }): string {
   const each = e.passes > 0 && e.ms > 0 ? ` · ${Math.max(1, Math.round(e.ms / e.passes))} ms each · ${e.scene.tile} px tiles` : '';
-  return `Raytraced · done · ${e.passes} passes${each}`;
+  return `Raytraced · done · ${e.passes} samples${each}`;
 }
+
+const SCALE_UP = 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return textureSampleLevel(src, smp, uv, 0.0); }';
+const SCALE_UP_NEAREST = 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return textureSampleLevel(src, smpNearest, uv, 0.0); }';
 
 /**
  * Never throws into the frame loop: any failure (a GPU error caught in a scope, a lost device, a bug) switches raytracing off for the
@@ -464,7 +548,7 @@ async function traceNow(ctx: ModelRenderCtx, r: RtRequest): Promise<RtAnswer> {
   touchIdleTimer();
   // 3. who is asking (a cheap walk, nothing packed)
   const tparts = tracedParts(r.parts);
-  const { key, seed } = requestHash(r, tparts);
+  const { key, seed, sceneKey } = await phase('key', () => requestHash(r, tparts));
   const refused = st.refused.get(key);
   if (refused) {
     note(refused);
@@ -477,6 +561,7 @@ async function traceNow(ctx: ModelRenderCtx, r: RtRequest): Promise<RtAnswer> {
     return raster;
   }
   const pack = async (): Promise<RtPacked | null> => {
+    rtStats.packs++;
     const decoded = await decodePictures(ctx, tparts);
     const packed = packScene(tparts, { decoded, ground: r.ground ?? null }, st.scenes[st.scenes.length - 1]?.packed ?? null);
     if (rtLiveCount() > 16) {
@@ -503,27 +588,53 @@ async function traceNow(ctx: ModelRenderCtx, r: RtRequest): Promise<RtAnswer> {
       throw err;
     }
   };
-  const frame = frameOf(r, seed, r.sky ? await G(() => skyTable(gpu, r.sky!)) : null);
+  rtStats.asks++;
+  const sky = r.sky ? await phase('sky', () => G(() => { rtStats.skyTables++; return skyTable(gpu, r.sky!); })) : null;
+  const frame = frameOf(r, seed, sky);
+  /** The scene of this ask: the one already on the card when only the camera (or the light, or the sample count) changed, else packed and uploaded. */
+  const sceneOf = async (): Promise<RtScene | null> => {
+    const known = st.byScene.get(sceneKey);
+    if (known && !known.destroyed && st.scenes.includes(known)) {
+      st.scenes = st.scenes.filter((x) => x !== known);
+      st.scenes.push(known);
+      rtStats.sceneReuse++;
+      return known;
+    }
+    const packed = await phase('pack', pack);
+    if (!packed) return null;
+    const scene = await phase('upload', () => upload(packed));
+    if (scene) st.byScene.set(sceneKey, scene);
+    for (const [k, v] of st.byScene) if (v.destroyed) st.byScene.delete(k);
+    return scene;
+  };
 
   // 4. an export: every pass in one call, no provisional answer
   if (ctx.quality === 'final') {
-    const packed = await pack();
-    if (!packed) return raster;
-    const scene = await upload(packed);
+    const scene = await sceneOf();
     if (!scene) return raster;
     const accum = await G(() => createAccum(gpu, r.width, r.height));
     try {
-      await tracePasses(gpu, scene, frame, accum, 0, r.passes, 0);
-      const out = await G(() => resolve(r, gpu, accum, r.passes));
+      rtStats.traceCalls++;
+      await phase('trace', () => tracePasses(gpu, scene, frame, accum, 0, r.passes, 0));
+      rtStats.passes += r.passes;
+      const out = await phase('resolve', () => G(() => resolve(r, gpu, accum, r.passes)));
       return { kind: 'picture', image: out.image, depth: out.depth };
     } finally {
       destroyAccum(gpu, accum);
     }
   }
 
-  // 5. a preview: the normal picture first, then the traced one in pieces
+  // 5. a preview. Is the view changing? A different picture asked soon after the last ask (an orbit, a drag, a moving camera) is "moving".
+  const now = rtClock.now();
+  if (st.lastKey !== null && key !== st.lastKey && now - st.lastAt < RT_MOVE_WINDOW_MS) st.movedAt = now;
+  st.lastKey = key;
+  st.lastAt = now;
   st.entries = st.entries.filter((e) => !e.scene.destroyed);
   let entry = st.entries.find((e) => e.key === key);
+  const moving = !entry && st.movedAt > 0 && now - st.movedAt < RT_STILL_MS && ctx.host.refineNow?.() !== false;
+  if (moving) return phase('moving', () => movingPicture(ctx, r, st, key, frame, sceneOf));
+
+  // 6. the normal picture first, then the traced one in pieces
   if (!entry && !st.asked.includes(key)) {
     st.asked.push(key);
     if (st.asked.length > REMEMBER_KEYS) st.asked.shift();
@@ -535,7 +646,7 @@ async function traceNow(ctx: ModelRenderCtx, r: RtRequest): Promise<RtAnswer> {
     // playback runs: no tracing now, the picture so far stands in
     ctx.provisional?.(entry.note);
     if (entry.passes <= 0) return raster;
-    const out = await G(() => resolve(r, gpu, entry!.accum, entry!.passes));
+    const out = await G(() => resolve(r, gpu, entry!.accum, entry!.passes, entry!.cut.band > 0 ? entry!.cut : null));
     return { kind: 'picture', image: out.image, depth: out.depth };
   }
   if (!entry && ctx.host.refineNow?.() === false) {
@@ -543,12 +654,11 @@ async function traceNow(ctx: ModelRenderCtx, r: RtRequest): Promise<RtAnswer> {
     return raster;
   }
   if (!entry) {
-    const packed = await pack();
-    if (!packed) return raster;
-    const scene = await upload(packed);
+    const scene = await sceneOf();
     if (!scene) return raster;
     room(st, r.width * r.height);
-    entry = { key, accum: await G(() => createAccum(gpu, r.width, r.height)), scene, frame, passes: 0, ms: 0, note: 'Raytraced · starting' };
+    rtStats.accums++;
+    entry = { key, accum: await phase('accum', () => G(() => createAccum(gpu, r.width, r.height))), scene, frame, passes: 0, cut: { y: 0, x: 0, band: 0 }, ms: 0, note: 'Raytraced · starting' };
     st.entries.push(entry);
   } else {
     st.entries = st.entries.filter((e) => e !== entry);
@@ -557,9 +667,13 @@ async function traceNow(ctx: ModelRenderCtx, r: RtRequest): Promise<RtAnswer> {
   const e = entry;
   e.frame.lights = r.lights ?? null; // the buffer of an earlier ask is gone
   e.frame.volumes = volumesOf(r); // so is the atlas of an earlier ask
-  const done = await tracePasses(gpu, e.scene, e.frame, e.accum, e.passes, r.passes - e.passes, ASK_BUDGET_MS);
+  const stop = { y: 0, x: 0, band: 0, ms: 0, tiles: 0 };
+  rtStats.traceCalls++;
+  const done = await phase('trace', () => tracePasses(gpu, e.scene, e.frame, e.accum, e.passes, r.passes - e.passes, rtLimits.askBudgetMs, { resume: e.cut, stop }));
+  rtStats.passes += done;
   e.passes += done;
-  e.ms += e.scene.lastPassMs * done;
+  e.cut = { y: stop.y, x: stop.x, band: stop.band };
+  e.ms += stop.ms;
   // a card that needs more than 200 ms for even the smallest tile: not for this scene
   if (e.scene.tile <= RT_TILE_MIN && e.scene.lastPassTiles > 0 && e.scene.lastPassMs / e.scene.lastPassTiles > rtLimits.tooSlowTileMs) {
     dropEntry(st, e);
@@ -567,9 +681,15 @@ async function traceNow(ctx: ModelRenderCtx, r: RtRequest): Promise<RtAnswer> {
     note(NOTE_SLOW);
     return raster;
   }
-  const out = await G(() => resolve(r, gpu, e.accum, e.passes));
+  if (e.passes < 1) {
+    // the first pass is not whole yet (its first rows have no normals and colours to filter by): the normal picture stands in
+    e.note = 'Raytraced · starting';
+    ctx.provisional?.(e.note);
+    return raster;
+  }
+  const out = await phase('resolve', () => G(() => resolve(r, gpu, e.accum, e.passes, e.cut.band > 0 ? e.cut : null)));
   if (e.passes < r.passes) {
-    e.note = `Raytraced · sharpening ${e.passes} of ${r.passes}`;
+    e.note = `Raytraced · ${e.passes} of ${r.passes}`;
     ctx.provisional?.(e.note);
   } else {
     // finished: the engine now caches this picture. The sum buffer is freed, the scene stays for the next picture.
@@ -577,4 +697,58 @@ async function traceNow(ctx: ModelRenderCtx, r: RtRequest): Promise<RtAnswer> {
     note(speedLine(e));
   }
   return { kind: 'picture', image: out.image, depth: out.depth };
+}
+
+/**
+ * The picture while the view is moving: one sample at 1 / RT_MOVE_SCALE of the pixels per axis (16 times fewer), denoised, enlarged to the
+ * picture's size and handed back as provisional. The scene, its BVHs and the Sky's table are the ones already on the card, so a camera move costs
+ * one small trace. The same picture asked again is not traced again.
+ */
+async function movingPicture(
+  ctx: ModelRenderCtx,
+  r: RtRequest,
+  st: DeviceState,
+  key: string,
+  frame: RtFrame,
+  sceneOf: () => Promise<RtScene | null>,
+): Promise<RtAnswer> {
+  const gpu = ctx.gpu;
+  const G = <T>(fn: () => T | Promise<T>): Promise<T> => rtGuard(gpu.device, fn);
+  const scene = await sceneOf();
+  if (!scene) return { kind: 'raster' };
+  rtStats.moving++;
+  if (!st.asked.includes(key)) {
+    st.asked.push(key); // once it stops, the picture sharpens at once (no "starting" flash of the normal picture)
+    if (st.asked.length > REMEMBER_KEYS) st.asked.shift();
+  }
+  const lw = Math.max(8, Math.ceil(r.width / RT_MOVE_SCALE));
+  const lh = Math.max(8, Math.ceil(r.height / RT_MOVE_SCALE));
+  if (st.low && (st.low.accum.width !== lw || st.low.accum.height !== lh)) {
+    destroyAccum(gpu, st.low.accum);
+    st.low = null;
+  }
+  if (!st.low) st.low = { accum: await G(() => createAccum(gpu, lw, lh)), key: '', passes: 0 };
+  const low = st.low;
+  if (low.key !== key || low.passes < 1) {
+    const small: RtFrame = { ...frame, width: lw, height: lh, volumes: volumesOf(r) };
+    low.passes = 0;
+    rtStats.traceCalls++;
+    // one whole small pass (no cut: a cut one could not be shown); a card too slow even for that falls back to the normal picture
+    const stop = { y: 0, x: 0, band: 0, ms: 0, tiles: 0 };
+    await tracePasses(gpu, scene, small, low.accum, 0, 1, 0, { stop });
+    rtStats.passes += 1;
+    low.key = key;
+    low.passes = 1;
+  }
+  const tiny = await G(() => resolve({ ...r, width: lw, height: lh, wantDepth: r.wantDepth }, gpu, low.accum, 1));
+  const size = { width: r.width, height: r.height, unit: r.unit };
+  const image = gpu.pass({ label: 'rt moving enlarge', size, textures: { src: tiny.image }, wgsl: SCALE_UP });
+  gpu.recycle(tiny.image);
+  let depth: ImageValue | null = null;
+  if (tiny.depth) {
+    depth = gpu.pass({ label: 'rt moving enlarge depth', size, format: 'rgba16float', textures: { src: tiny.depth }, wgsl: SCALE_UP_NEAREST });
+    gpu.recycle(tiny.depth);
+  }
+  ctx.provisional?.(NOTE_MOVING);
+  return { kind: 'picture', image, depth };
 }

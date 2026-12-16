@@ -86,6 +86,14 @@ export interface RtScene {
 export interface RtTraceOptions {
   /** Force this tile edge and never adapt (tests, export). */
   tile?: number;
+  /** Where an earlier call cut the FIRST pass (see `stop`): it goes on from there. */
+  resume?: { y: number; x: number; band: number } | null;
+  /**
+   * Filled in by the call, and the way to ask for a budget that can end INSIDE a pass: `y`, `x` and `band` say where the cut pass stands (rows above `y` and the
+   * first `x` columns of the band `y` to `y + band` are traced; `band` 0 = the call ended on a whole pass), `ms` = milliseconds this call spent tracing,
+   * `tiles` = tiles it traced. A cut pass is why a heavy scene (one pass = seconds) still answers within the budget.
+   */
+  stop?: { y: number; x: number; band: number; ms: number; tiles: number };
 }
 
 const f16Zero = new Uint16Array([0, 0, 0, 0]);
@@ -455,13 +463,16 @@ export async function tracePasses(
   let tiles = 0;
   let firstPassTiles = 0;
   const GROUP = 4;
+  let cut: { y: number; x: number; band: number } | null = null;
+  const from = opts.resume && opts.resume.band > 0 ? opts.resume : null;
   try {
     for (let k = 0; k < count; k++) {
       const pass = fromPass + k;
       const tilesBefore = tiles;
-      for (let y = 0; y < H; ) {
-        const bandH = Math.min(scene.tile, H - y);
-        let x = 0;
+      for (let y = k === 0 && from ? Math.min(H, from.y) : 0; y < H; ) {
+        const resumed = k === 0 && from !== null && y === from.y;
+        const bandH = resumed ? Math.min(from!.band, H - y) : Math.min(scene.tile, H - y);
+        let x = resumed ? Math.min(W, from!.x) : 0;
         while (x < W) {
           if (rtDeviceLost(dev)) throw new RtGpuError('the graphics card was reset', true);
           const tg = performance.now();
@@ -494,17 +505,27 @@ export async function tracePasses(
             if (per > RT_TILE_SLOW_MS) scene.tile = Math.max(RT_TILE_MIN, Math.floor(scene.tile / 2));
             else if (per < RT_TILE_FAST_MS) scene.tile = Math.min(RT_TILE_MAX, scene.tile * 2);
           }
+          // out of time between two groups of tiles: stop here, the rest of this pass is traced by the next call (the player asks again at once)
+          if (opts.stop && budgetMs > 0 && performance.now() - t0 >= budgetMs && (x < W || y + bandH < H)) {
+            cut = x < W ? { y, x, band: bandH } : { y: y + bandH, x: 0, band: Math.min(scene.tile, H - y - bandH) };
+            break;
+          }
         }
+        if (cut) break;
         y += bandH;
       }
+      if (cut) break;
       done++;
       if (done === 1) firstPassTiles = tiles - tilesBefore;
       if (budgetMs > 0 && performance.now() - t0 >= budgetMs) break;
     }
   } finally {
+    const spent = performance.now() - t0;
+    if (opts.stop) { opts.stop.y = cut?.y ?? 0; opts.stop.x = cut?.x ?? 0; opts.stop.band = cut?.band ?? 0; opts.stop.ms = spent; opts.stop.tiles = tiles; }
     scene.tiles = tiles;
-    scene.lastPassTiles = done > 0 ? firstPassTiles : 0;
-    scene.lastPassMs = done > 0 ? (performance.now() - t0) / done : 0;
+    // no whole pass in this call (a cut one): the average over its tiles still tells how slow the card is
+    scene.lastPassTiles = done > 0 ? firstPassTiles : tiles;
+    scene.lastPassMs = done > 0 ? spent / done : spent;
     gpu.releaseScratch(ubo);
     gpu.releaseScratch(vbo);
   }

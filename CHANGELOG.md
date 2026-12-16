@@ -4,6 +4,25 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+## [0.90.0-beta.31] - 2026-12-16
+
+Raytraced keeps up while you orbit, and Projection Map.
+
+### Added
+- **Raytraced is quick to work with**: while you orbit the camera or drag something in a 3D Scene with Raytraced ticked, it shows a small, quick, smoothed picture that keeps up with your hand (the node line says "Raytraced · moving"). When you let go it sharpens at full size to the samples you chose, then stops: a finished still picture does nothing more. A heavy scene (smoke and fire on a big picture) no longer holds the page for seconds at a time while it sharpens.
+- **Viewport samples and Render samples** on the 3D Scene (Lighting, with Raytraced ticked): Viewport samples (16 to start) is how clean the picture gets while you work; Render samples (256 to start) is for a final render or export, and a High quality render uses it.
+- **Projection Map (new node, Transform)**: lay out everything one projector lights in one node. A list of surfaces, each showing its own slice of a picture, warped onto its place as a quad or a mesh. Tap a surface on the picture to select it, drag its corners, drag inside to move it; corners snap to neighbouring surfaces. Up to four source pictures, per-surface opacity, brightness and soft edge, Highlight to find the selected surface on the wall, Show Guides, Copy mapping and Paste mapping. New template "Projection Map: three surfaces" and **Add Projection Map** on the Output's Do more page.
+- **Projectors side by side** (Output, Do more): pick 2 to 4 projectors and an overlap, and one press builds a Crop, Edge Blend, Corner Pin and Output with a Display row for each projector, so one wide picture runs across all of them with soft seams.
+
+### Changed
+- Old projects look the same: the old Raytrace quality (Quick, Good, Best) is turned into its sample count (16, 64, 256).
+
+### Fixed
+- A still, paused raytraced picture no longer keeps the page busy; each step is short.
+
+### Known limits
+- Projection Map and Projectors side by side are not tested on real projectors.
+
 ## [0.90.0-beta.30] - 2026-12-15
 
 Neural cloth for finer folds, and projection mapping.
