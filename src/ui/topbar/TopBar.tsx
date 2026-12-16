@@ -36,6 +36,8 @@ export function TopBar() {
   const canRedo = useEd((s) => s.canRedo);
   const mode = useEd((s) => s.mode);
   const enabledCount = useEd((s) => exportCount(s.graph, io.registry));
+  // an Output node is selected: the Floating cards look lights Export up then (classic ignores the attribute)
+  const outSelected = useEd((s) => s.selection.some((id) => io.registry.get(s.graph.nodes.find((n) => n.id === id)?.type ?? '')?.category === 'output'));
   const { mediaOpen, inspectorOpen: rightOpen, toggleMedia, toggleInspector, openInspector } = usePanelToggles(); // desktop: fold the media rail / hide the inspector; tablet: open the drawers
 
   // Non-personal technical context only: no project name, file names or graph contents.
@@ -166,7 +168,7 @@ export function TopBar() {
       {!hideSupportLinks() && <a className="rs-btn rs-top__link rs-top__support" href="https://ko-fi.com/ripscorpy" target="_blank" rel="noopener noreferrer" title="Buy me a coffee: it feeds two cats" aria-label="Support"><Icon name="coffee" /><span className="rs-top__label">Support</span></a>}
       <a className="rs-btn rs-top__link rs-top__bug" href={bugUrl} target="_blank" rel="noopener noreferrer" title="Report a bug on GitHub (only app version, browser and GPU are pre-filled)" aria-label="Report a bug"><Icon name="bug" /><span className="rs-top__label">Report a bug</span></a>
       <div className="rs-top__sep" />
-      <div className="rs-top__split">
+      <div className="rs-top__split" data-out={outSelected ? 'sel' : undefined}>
         <button className="rs-btn rs-btn--primary" onClick={() => void ed.runExport([], ed.exportPrefs(ed.state.activeProject).items)} disabled={enabledCount === 0} title="Export the outputs that are ticked (Outputs panel)"><Icon name="export" /> Export ({enabledCount})</button>
         <MenuButton className="rs-btn rs-btn--primary rs-top__caret" title="More export options" items={[
           { label: 'Export enabled outputs', onClick: () => void ed.runExport([], ed.exportPrefs(ed.state.activeProject).items) },
