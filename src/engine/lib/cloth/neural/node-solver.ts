@@ -8,11 +8,14 @@ import type { ClothFrame, ClothSettings } from '../types';
 import type { Quality } from '../presets';
 import type { ClothRun, ClothRunSetup } from '../run';
 import { neuralSetup, type NeuralChoice } from './choose';
+import { neuralClothEnabled, NEURAL_CLOTH_ENABLED } from './flag';
 
 export const SOLVER_PARAM = {
   type: 'enum',
   default: 'xpbd',
   advanced: true,
+  // Hidden while Neural cloth is switched off (flag.ts); the key stays so old projects load.
+  visibleIf: () => neuralClothEnabled(),
   label: 'Solver',
   hint: 'XPBD is the normal cloth: fast, and it moves as soon as you press play. Neural makes finer, more natural folds but is much slower: it works the cloth out first, then plays. It needs a small download (0.5 MB, once). Neural cloth can still pass through itself for now.',
   aka: ['fast', 'detailed', 'neural cloth', 'finer folds', 'wrinkles', 'self collision'],
@@ -23,10 +26,10 @@ export const SOLVER_PARAM = {
 } as const satisfies ParamDef;
 
 /** Words for the node's keywords, so search for "neural cloth", "detailed cloth" or "finer folds" finds the node. */
-export const SOLVER_KEYWORDS = ['neural cloth', 'detailed cloth', 'finer folds', 'wrinkles', 'self collision'];
+export const SOLVER_KEYWORDS: string[] = NEURAL_CLOTH_ENABLED ? ['neural cloth', 'detailed cloth', 'finer folds', 'wrinkles', 'self collision'] : [];
 
 /** The sentence added to step 4 of each node's guide. */
-export const SOLVER_GUIDE = 'For finer folds tick Advanced settings and set Solver to Neural: press Download once, then wait while it works the cloth out.';
+export const SOLVER_GUIDE = !NEURAL_CLOTH_ENABLED ? '' : 'For finer folds tick Advanced settings and set Solver to Neural: press Download once, then wait while it works the cloth out.';
 
 export const SOLVER_LIVE_WARNING = 'Neural cloth is worked out ahead of time and will not keep up live. Pick XPBD.';
 
@@ -52,7 +55,7 @@ interface SolverCtx {
   note(text: string): void;
 }
 
-export const wantsNeural = (solver: unknown): boolean => solver === 'neural';
+export const wantsNeural = (solver: unknown): boolean => neuralClothEnabled() && solver === 'neural';
 
 /** The settings and stepper for this render: Neural when asked for and possible, else the XPBD settings untouched. */
 export async function chooseSolver(ctx: SolverCtx, solver: unknown, settings: ClothSettings, quality: Quality): Promise<NeuralChoice> {

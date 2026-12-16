@@ -9,7 +9,7 @@ Shows a flag on a pole waving in the wind, and prints any picture or video on it
 1. Add Flag: a flag waves straight away. There is nothing to wire.
 2. Wire a picture or a video into Flag picture to put it on the flag. The flag takes the picture's shape, so nothing is stretched.
 3. Turn Wind up or down (0 = still air, the flag hangs down) and set Wind direction to choose which way it blows. Fabric changes how light and floppy the cloth is.
-4. Press Put in a 3D Scene to stand the flag next to other 3D models (it adds the scene and wires it for you). On a phone, set Quality to Phone. Every time you play or export, the flag moves the same way. For finer folds tick Advanced settings and set Solver to Neural: press Download once, then wait while it works the cloth out.
+4. Press Put in a 3D Scene to stand the flag next to other 3D models (it adds the scene and wires it for you). On a phone, set Quality to Phone. Every time you play or export, the flag moves the same way. 
 
 ## In more detail
 
@@ -70,4 +70,3 @@ A flag on a pole that waves in the wind, as real cloth. It waves the moment you 
 These templates use it. Open one and press play.
 
 - **Flag in the wind** (template): A flag on a pole waves in the wind with your picture on it. Swap the gradient and text for your own picture or video.
-- **Neural cloth flag** (template): A flag worked out with the Neural solver: finer, more natural folds. Select the Flag and press Download Neural solver once (0.5 MB); it then simulates before it plays.

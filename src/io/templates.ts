@@ -3,6 +3,7 @@
  * graphs that need no media; the rest reuse the built-in presets (a Media In shows its "Drop your clip here" label while it is empty).
  * Every template is evaluated at frame 0 against the real registry by templates.test.ts, so they cannot rot.
  */
+import { NEURAL_CLOTH_ENABLED } from '../engine/lib/cloth/neural/flag';
 import { withCurrentEdition } from './project-upgrade';
 import { fallingShapesScene } from './templates-physics';
 import { build, PROJECT, type Spec } from './templates-build';
@@ -1341,7 +1342,8 @@ export const TEMPLATES: Template[] = [
     ),
   }),
 
-  make({
+  // Shelved: Neural cloth is switched off (src/engine/lib/cloth/neural/flag.ts)
+  ...(NEURAL_CLOTH_ENABLED ? [make({
     id: 'neural-cloth-flag',
     title: 'Neural cloth flag',
     group: '3D',
@@ -1358,7 +1360,7 @@ export const TEMPLATES: Template[] = [
       ['sky>art.background', 'txt>art.foreground', 'art>flag.color', 'flag>out'],
       { duration: 4, loop: false },
     )),
-  }),
+  })] : []),
 
   make({
     id: 'caped-hero',

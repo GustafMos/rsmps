@@ -35,6 +35,8 @@ What it touches: a part with a character body uses its capsules; a clearly round
 
 ## Neural solver: how to use it
 
+**Neural cloth is switched off for now** (2026-12-16: too slow, froze phones). The Solver setting is hidden, every project uses XPBD, and nothing downloads. The code stays; `NEURAL_CLOTH_ENABLED` in `src/engine/lib/cloth/neural/flag.ts` brings it back. What follows describes the switched-on behaviour.
+
 Flag, Cape and Cloth each have a **Solver** setting (tick **Advanced settings** on the node). **XPBD** is the cloth described above and is the default, so old projects are unchanged. **Neural** makes finer, more natural folds, is much slower and works the cloth out first, then plays. It changes only the node it is set on.
 
 1. Add a Flag (or a Cloth, or a cape). It moves straight away, as before.

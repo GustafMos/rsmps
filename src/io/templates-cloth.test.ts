@@ -38,16 +38,7 @@ describe('cloth templates', () => {
     expect(g.project.loop).toBe(false);
   });
 
-  it('Neural cloth flag: a Flag with Solver set to Neural at Phone quality, advanced settings showing', () => {
-    const t = TEMPLATES.find((x) => x.id === 'neural-cloth-flag')!;
-    expect(t.title).toBe('Neural cloth flag');
-    for (const id of t.requires) expect(registry.get(id), id).toBeTruthy();
-    const g = templateGraph(t);
-    expect(validateGraph(g, registry)).toEqual([]);
-    const flag = g.nodes.find((n) => n.id === 'flag')!;
-    expect(flag.params).toMatchObject({ solver: 'neural', quality: 'phone' });
-    expect(flag.showAdvanced).toBe(true);
-    expect(wired(g, 'art', 'image', 'flag', 'color')).toBe(true);
-    expect(g.project.loop).toBe(false);
+  it('Neural cloth flag: not listed while Neural cloth is switched off', () => {
+    expect(TEMPLATES.find((x) => x.id === 'neural-cloth-flag')).toBeUndefined();
   });
 });

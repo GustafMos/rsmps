@@ -1,26 +1,6 @@
 import type { Try } from '../types';
 
 export const TRIES: Try[] = [
-  // Neural cloth, part 1
-  {
-    id: 'b90-30-neural-cloth',
-    version: '0.90.0-beta.30',
-    title: 'Neural cloth on a flag',
-    steps: [
-      'Look at the Flag: it is set to Solver Neural at Quality Phone, with Advanced settings open. It says "Neural needs a 0.5 MB download" until the file is there.',
-      'First time only: press Download Neural solver under Solver and wait. Until it is there the flag keeps moving with XPBD and says so.',
-      'Wait while the node counts frames ("Neural · simulating ..."). When it says "Neural · done", press play.',
-      'Set Solver back to XPBD to compare: same flag, rougher folds, and it works out live.',
-    ],
-    expect: 'The flag shows finer, more natural folds, and the line on the node reads "Neural · done". After that, scrubbing and playing cost nothing.',
-    nodes: [
-      { id: 'sky', type: 'gradient', at: [0, 0], label: 'Your picture here', params: { angle: 0 } },
-      { id: 'flag', type: 'flag', at: [390, 0], label: 'Neural flag', params: { wind: 3, width: 2.2, solver: 'neural', quality: 'phone' } },
-      { id: 'out', type: 'image-out', at: [780, 0], label: 'Output', params: { enabled: false } },
-    ],
-    wires: ['sky>flag.color', 'flag>out'],
-    focus: 'flag',
-  },
   // Projection mapping, part 1
   {
     id: 'b90-30-corner-pin',
