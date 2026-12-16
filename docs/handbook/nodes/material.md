@@ -73,5 +73,6 @@ A surface look for 3D nodes: matte, clay, soft (food, skin, wax), plastic, metal
 
 These templates use it. Open one and press play.
 
+- **Projector Camera: map a box** (template): Light a real box from its 3D model. Select the Projector Camera, tap 6 corners in Pick, switch to Aim and drag each cross onto the real corner.
 - **Donut with sprinkles** (template): A lumpy dough ring with pink icing, sprinkles on top, a plate, soft studio light and a blurred background. Change the colors and counts.
 - **Lit 2D logo** (template): Flat text turned into a bevelled gold object lit by a sweeping light. Replace the text with your logo.

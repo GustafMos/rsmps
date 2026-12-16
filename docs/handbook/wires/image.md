@@ -14,7 +14,7 @@ Most nodes in RSMPS pass pictures along. A mask also fits where a picture is wan
 
 A wire joins an output to an input of the same type. Sockets are colored by type, and the app refuses a wire that does not fit.
 
-## Nodes that make picture (310)
+## Nodes that make picture (312)
 
 - [MIDI to Points](../nodes/notes-to-points.md)
 - [Oscilloscope](../nodes/oscilloscope.md)
@@ -138,6 +138,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Physics](../nodes/physics.md)
 - [Pickups](../nodes/pickups.md)
 - [Decal](../nodes/picture-on-surface.md)
+- [Projector Camera](../nodes/projector-camera.md)
 - [Race Track](../nodes/race-track.md)
 - [Ragdoll](../nodes/ragdoll.md)
 - [Reaction Diffusion](../nodes/reaction-diffusion.md)
@@ -321,13 +322,14 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Render Scale](../nodes/render-scale.md)
 - [Resize](../nodes/resize.md)
 - [Scatter](../nodes/scatter.md)
+- [Screen Wall](../nodes/screen-wall.md)
 - [Scroll](../nodes/scroll.md)
 - [Shift](../nodes/shift.md)
 - [Stabilize](../nodes/stabilize.md)
 - [Camera Tracker](../nodes/track-camera.md)
 - [Transform](../nodes/transform.md)
 
-## Nodes that take picture (280)
+## Nodes that take picture (281)
 
 - [Oscilloscope](../nodes/oscilloscope.md)
 - [Outlines to Audio](../nodes/outlines-to-sound.md)
@@ -604,6 +606,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Render Scale](../nodes/render-scale.md)
 - [Resize](../nodes/resize.md)
 - [Scatter](../nodes/scatter.md)
+- [Screen Wall](../nodes/screen-wall.md)
 - [Scroll](../nodes/scroll.md)
 - [Shift](../nodes/shift.md)
 - [Stabilize](../nodes/stabilize.md)

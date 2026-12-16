@@ -24,7 +24,8 @@ Run one picture across many separate screens (phones, tablets, old monitors). Ea
 - **Screens**: The screens and where they are on the wall. Made by the photo and the list in the panel; drag them on the picture to tidy.
 - **Show Screens**: Draws the outline and number of every screen on the picture, so you see the layout. Off: the picture goes on unchanged. A switch, on to start with.
 - **Wall shape** _(advanced)_: Wall width divided by height, found from the last photo. For information. Starts at 1.778. Goes from 0.1 to 10.
-- **Picture size**: Long side of the picture sent to the screens. Choices: 1280 px; 1920 px; 2560 px; 3840 px. Starts as 1920 px.
+- **Fit**: Fill: the picture covers the wall and its edges are cut off to match the wall's shape. Stretch: the whole picture is squeezed into the wall's shape. Choices: Fill; Stretch. Starts as Fill.
+- **Picture size**: Long side of the picture sent to the screens. Bigger is sharper and needs a faster network. Choices: 1280 px; 1920 px; 2560 px; 3840 px. Starts as 1920 px.
 - **Relay address**: Your relay (set up once, free). Text.
 - **Room**: Text.
 
@@ -35,6 +36,7 @@ Run one picture across many separate screens (phones, tablets, old monitors). Ea
 ## Wires out
 
 - [Image](../wires/image.md): A picture (one frame of a picture or video).
+- [Wall picture](../wires/image.md): A picture (one frame of a picture or video).
 
 ## Connect next
 
