@@ -28,6 +28,7 @@
   --accent-hi: #6fe6d2;
   --accent-lo: #0f3d36;
   --accent-text: #052420;
+  --accent-default: #2fd4b8; /* the look's own accent, for the "Default" swatch in Settings */
   --on: var(--accent);
   --on-ink: var(--accent-text);
   --on-soft: color-mix(in srgb, var(--accent) 14%, transparent);
@@ -293,13 +294,20 @@ html[data-look='float'] .rs-tp__renderpause.is-on { border-radius: var(--r-ctl);
 html[data-look='float'] .rs-tp__read { flex: none; flex-direction: row; align-items: baseline; gap: var(--s-2); min-width: 0; white-space: nowrap; line-height: 1; }
 html[data-look='float'] .rs-tp__time { font-family: var(--font-ui); font-size: var(--fs-lg); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); }
 html[data-look='float'] .rs-tp__frame { font-size: var(--fs-xs); color: var(--text-dim); white-space: nowrap; }
-/* scrub track: 4 px, teal fill up to the playhead, 12 px round white knob. The fill is the playhead's own ::before reaching left across the
-   whole track (its width is the track's width, 100cqw) and the track clips it, so it needs no extra element. */
-html[data-look='float'] .rs-tp__scrub { container-type: inline-size; clip-path: inset(-8px 0 -8px -6px); }
-html[data-look='float'] .rs-tp__rail { left: -6px; top: 14px; height: 4px; margin: 0; border: 0; border-radius: 2px; background: var(--track); box-sizing: border-box; }
+/* scrub track: 4 px, teal fill up to the playhead (its own element), 12 px round white knob */
+html[data-look='float'] .rs-tp__rail { left: 0; top: 14px; height: 4px; margin: 0; border: 0; border-radius: 2px; background: var(--track); box-sizing: border-box; }
 html[data-look='float'] .rs-tp__cache { border-radius: 2px; opacity: 0.5; }
+html[data-look='float'] .rs-tp__fillbar { display: block; position: absolute; left: 0; top: 14px; height: 4px; width: 0; border-radius: 2px; background: var(--on); pointer-events: none; }
 html[data-look='float'] .rs-tp__head { top: 10px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--knob); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5); z-index: 1; }
-html[data-look='float'] .rs-tp__head::before { left: auto; right: 6px; top: 4px; width: 100cqw; height: 4px; border-radius: 2px; background: var(--on); box-shadow: none; z-index: -1; }
+html[data-look='float'] .rs-tp__head::before { display: none; }
+/* labels written in capitals in the DOM read as sentence case here ("KEEP GOING" -> "Keep going"); the small ON/OFF chips stay capitals */
+html[data-look='float'] .rs-tp__loop > span:not(.rs-tp__loopstate), html[data-look='float'] .rs-tp__keep > span:not(.rs-tp__loopstate),
+html[data-look='float'] .rs-tp__fill > span:not(.rs-tp__loopstate), html[data-look='float'] .rs-tp__renderpause > span { text-transform: lowercase; }
+html[data-look='float'] .rs-tp__loop > span:not(.rs-tp__loopstate)::first-letter, html[data-look='float'] .rs-tp__keep > span:not(.rs-tp__loopstate)::first-letter,
+html[data-look='float'] .rs-tp__fill > span:not(.rs-tp__loopstate)::first-letter, html[data-look='float'] .rs-tp__renderpause > span::first-letter { text-transform: uppercase; }
+/* calm: only Play and the ON chips are coloured; the number fields have no teal fill here */
+html[data-look='float'] .rs-tp .rs-nf__fill { display: none; }
+html[data-look='float'] .rs-tp__loop .rs-icon, html[data-look='float'] .rs-tp__loop svg { color: var(--text-dim); }
 html[data-look='float'] .rs-tp__field { width: auto; min-width: 84px; }
 html[data-look='float'] .rs-tp__field--wide { min-width: 104px; }
 html[data-look='float'] .rs-tp .rs-nf, html[data-look='float'] .rs-tp .rs-select { height: 30px; }
@@ -405,6 +413,11 @@ html[data-look='float'] .rs-node__warntext { background: rgba(245, 197, 66, 0.1)
 /* working: a thin 3 px teal line along the bottom edge, filled by --p (the badge shows the percent); the existing meter is that line */
 html[data-look='float'] .rs-node__meter { left: 0; right: 0; bottom: 0; height: 3px; border-radius: 0 0 var(--r-node) var(--r-node); overflow: hidden; background: transparent; }
 html[data-look='float'] .rs-node__meter > span { height: 3px; background: var(--on); }
+/* a running job: the stripes give way to a 3 px teal progress line at the bottom edge (--p is set on the node while the job runs); the badge fills with the same teal */
+html[data-look='float'] .rs-node.is-processing::after { inset: auto 0 0 0; height: 3px; border-radius: 0 0 var(--r-node) var(--r-node); background: linear-gradient(90deg, var(--on) var(--p, 0%), var(--bg-4) var(--p, 0%)); }
+html[data-look='float'] .rs-node__proc[data-kind='running'], html[data-look='float'] .rs-node__proc[data-kind='paused'], html[data-look='float'] .rs-node__bake[data-kind='baking'] {
+  background: linear-gradient(90deg, var(--on-soft) var(--p, 0%), var(--well) var(--p, 0%)); border-radius: var(--r-ctl); border-color: var(--card-line);
+}
 html[data-look='float'] .rs-row { font-size: var(--fs-sm); }
 html[data-look='float'] .rs-row--param > .rs-nf { flex: 1; min-width: 0; }
 html[data-look='float'] .rs-row__label { color: var(--text-dim); }
@@ -519,6 +532,7 @@ html[data-look='float'] .rs-set__switch { border-radius: 999px; background: var(
 html[data-look='float'] .rs-set__switch.is-on { background: var(--on-soft); border-color: transparent; color: var(--on); }
 html[data-look='float'] .rs-set__knob { border: 0; background: var(--text-faint); }
 html[data-look='float'] .rs-set__switch.is-on .rs-set__knob { background: var(--on); }
+html[data-look='float'] .rs-set__swatch[data-default] { background: var(--accent-default); }
 html[data-look='float'] .rs-set__swatch { border-width: 0; box-shadow: 0 0 0 1px var(--card-line); }
 html[data-look='float'] .rs-set__swatch.is-on { box-shadow: 0 0 0 2px var(--bg-2), 0 0 0 4px var(--on); }
 html[data-look='float'] .rs-set__note a, html[data-look='float'] .rs-set__reset:hover { color: var(--on); }
@@ -554,3 +568,27 @@ html[data-look='float'] .rs-tries { background: var(--card); border: 1px solid v
 html[data-look='float'] .rs-tries__head, html[data-look='float'] .rs-tries__bar { border-bottom-color: var(--card-line); }
 html[data-look='float'] .rs-tries__meter { border-radius: 2px; background: var(--track); overflow: hidden; }
 html[data-look='float'] .rs-tries__meter > span { background: var(--on); }
+
+/* ---------- floating viewer: on desktop the viewer is a resizable card lying over the graph (App.tsx sets data-fv on .rs-center) ----------
+   The graph panel then fills the whole centre column. The card's size is the pref floatViewer (fractions of the column, --fv-w / --fv-h);
+   at least 240x200 and never larger than the column. Nothing animates. */
+html[data-look='float'] .rs-center[data-fv='on'] { position: relative; }
+html[data-look='float'] .rs-center[data-fv='on'] > .rs-panel--viewer {
+  position: absolute; top: 0; left: 0; z-index: 12; flex: none;
+  width: clamp(min(240px, 100%), calc(var(--fv-w, 0.55) * 100%), 100%); height: clamp(min(200px, 100%), calc(var(--fv-h, 0.56) * 100%), 100%);
+}
+/* the graph's own pills go to the bottom-left (the top-left is under the card); the layout / maximise pill stays top-right */
+html[data-look='float'] .rs-center[data-fv='on'] .rs-graph__bar { top: auto; bottom: var(--s-2); }
+html[data-look='float'] .rs-center[data-fv='on'] .rs-graph__crumbs { top: auto; bottom: 52px; }
+/* corner grip, bottom-right of the card: a small corner mark; 24 px hit area on touch */
+html[data-look='float'] .rs-fvgrip { position: absolute; right: 0; bottom: 0; z-index: 3; width: 20px; height: 20px; cursor: nwse-resize; touch-action: none; }
+html[data-look='float'] .rs-fvgrip::after {
+  content: ''; position: absolute; right: 6px; bottom: 6px; width: 8px; height: 8px; border-right: 2px solid var(--bg-5); border-bottom: 2px solid var(--bg-5); border-radius: 0 0 4px 0;
+}
+html[data-look='float'] .rs-fvgrip:hover::after { border-color: var(--on); }
+@media (pointer: coarse) { html[data-look='float'] .rs-fvgrip { width: 24px; height: 24px; } }
+
+/* transport switches stay neutral when on (only the ON chip is coloured); these win over the generic .is-on tint above */
+html[data-look='float'] .rs-tp .rs-tp__loop.is-on, html[data-look='float'] .rs-tp .rs-tp__fill.is-on, html[data-look='float'] .rs-tp .rs-tp__keep.is-on { background: var(--well); border-color: var(--card-line); color: var(--text); }
+/* the "preview is scaled down" notice is shortened with an ellipsis inside a small floating viewer instead of being cut off mid-letter */
+html[data-look='float'] .rs-viewer__scaled { max-width: calc(100% - 2 * var(--s-3)); overflow: hidden; text-overflow: ellipsis; }

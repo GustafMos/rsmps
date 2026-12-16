@@ -56,6 +56,8 @@ export class GraphController {
   needsFit = true;
   /** The view as last set by an automatic fit; while the view still equals it, a panel resize refits. */
   fitView: { x: number; y: number; zoom: number } | null = null;
+  /** The part of the graph (graph-local px) that is not covered by a floating card: fits frame the nodes there. Null = the whole graph. */
+  freeRect: (() => { x: number; y: number; w: number; h: number } | null) | null = null;
   spaceDown = false;
   spaceUsed = false;
   /** Binding that started the current hold-to-pan (so its release can be matched). */
@@ -137,11 +139,12 @@ export class GraphController {
   /** Fit a world rectangle into the view. */
   fit(bounds: { x: number; y: number; w: number; h: number }, maxZoom = 1.2): void {
     const r = this.rect();
+    const free = this.freeRect?.() ?? { x: 0, y: 0, w: r.width, h: r.height };
     const pad = 56;
-    const z = Math.min(maxZoom, Math.max(0.15, Math.min((r.width - pad * 2) / Math.max(1, bounds.w), (r.height - pad * 2) / Math.max(1, bounds.h))));
+    const z = Math.min(maxZoom, Math.max(0.15, Math.min((free.w - pad * 2) / Math.max(1, bounds.w), (free.h - pad * 2) / Math.max(1, bounds.h))));
     this.view.zoom = z;
-    this.view.x = (r.width - bounds.w * z) / 2 - bounds.x * z;
-    this.view.y = (r.height - bounds.h * z) / 2 - bounds.y * z;
+    this.view.x = free.x + (free.w - bounds.w * z) / 2 - bounds.x * z;
+    this.view.y = free.y + (free.h - bounds.h * z) / 2 - bounds.y * z;
     this.applyView();
   }
 

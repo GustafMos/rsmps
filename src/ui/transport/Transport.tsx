@@ -247,6 +247,7 @@ export function Scrubber() {
   const { io, ed } = useApp();
   const track = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLDivElement>(null);
+  const fill = useRef<HTMLDivElement>(null);
   const cache = useRef<HTMLCanvasElement>(null);
   const last = useRef<{ set: ReadonlySet<number> | null; size: number; total: number; w: number }>({ set: null, size: -1, total: 0, w: 0 });
 
@@ -257,6 +258,7 @@ export function Scrubber() {
       if (!t) return;
       const total = Math.max(1, s.totalFrames);
       if (head.current) head.current.style.left = `${((s.frame + 0.5) / total) * 100}%`;
+      if (fill.current) fill.current.style.width = `${((s.frame + 0.5) / total) * 100}%`;
       const cv = cache.current;
       const l = last.current;
       const w = t.clientWidth;
@@ -311,6 +313,7 @@ export function Scrubber() {
     <div className="rs-tp__scrub" ref={track} onPointerDown={down} onPointerMove={move} title="Drag to scrub. Green = cached frames that play back instantly.">
       <div className="rs-tp__rail" />
       <canvas ref={cache} className="rs-tp__cache" />
+      <div ref={fill} className="rs-tp__fillbar" />
       <div ref={head} className="rs-tp__head" />
     </div>
   );

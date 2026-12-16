@@ -18,6 +18,7 @@
 .rs-tp__scrub { position: relative; flex: 1; min-width: 80px; height: 32px; cursor: pointer; touch-action: none; }
 .rs-tp__rail { position: absolute; left: 0; right: 0; top: 14px; height: 4px; background: var(--bg-0); border: 1px solid var(--line-strong); box-sizing: content-box; margin-top: -1px; }
 .rs-tp__cache { position: absolute; left: 0; top: 14px; width: 100%; height: 4px; pointer-events: none; }
+.rs-tp__fillbar { display: none; } /* the played part of the scrub track: drawn only by the Floating cards look */
 .rs-tp__head { position: absolute; top: 6px; width: 2px; height: 20px; margin-left: -1px; background: var(--yellow); box-shadow: 0 0 0 1px #000; pointer-events: none; }
 .rs-tp__head::before { content: ''; position: absolute; left: -4px; top: -2px; width: 10px; height: 6px; background: var(--yellow); box-shadow: 0 0 0 1px #000; }
 .rs-tp__field { width: 92px; }

@@ -33,9 +33,12 @@ export function AppearanceSection() {
       </Row>
       <Row label="Accent colour" hint="The colour of buttons and highlights.">
         <div className="rs-set__swatches" role="radiogroup" aria-label="Accent colour">
-          {ACCENTS.map((a) => (
-            <button key={a.id} type="button" role="radio" aria-checked={a.id === s.accent} aria-label={a.label} title={a.label} className={`rs-set__swatch${a.id === s.accent ? ' is-on' : ''}`} style={{ background: a.accent }} onClick={() => setAppSettings({ accent: a.id })} />
-          ))}
+          {ACCENTS.map((a) => {
+            // in the Floating cards look the first swatch is the look's own colour (teal), so it is called "Default" and drawn from a token
+            const own = a.id === 'blue' && s.look === 'float';
+            const label = own ? 'Default' : a.label;
+            return <button key={a.id} type="button" role="radio" aria-checked={a.id === s.accent} aria-label={label} title={own ? 'Default: follows the look' : label} data-default={own ? '' : undefined} className={`rs-set__swatch${a.id === s.accent ? ' is-on' : ''}`} style={own ? undefined : { background: a.accent }} onClick={() => setAppSettings({ accent: a.id })} />;
+          })}
         </div>
       </Row>
       <Row label="Text size" hint="Makes the writing bigger or smaller. Buttons and the node canvas keep their size.">
