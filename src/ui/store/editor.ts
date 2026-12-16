@@ -126,6 +126,7 @@ import { download } from '../palette/formats';
 import { applyNewProjectDefaults, appSettingsStore } from '../settings/prefs';
 import './keyframes-split';
 import { splitMergeOffers } from './split-merge';
+import { deleteMeshKeyHere, keyMesh as keyMeshGraph, resizeMeshKeys } from '../lib/meshKeying';
 import { findKeying, keyKindOf, keySetting as keyGraphSetting, keyClockOf, valueAt as keyedValueAt, type Clock } from '../lib/keying';
 
 /** A port name from the socket it was made from. */
@@ -770,6 +771,14 @@ export class Editor {
 
   setParam(nodeId: string, key: string, value: unknown): void {
     this.rememberPending(nodeId, key, value);
+    // Columns / Rows of a keyed Mesh Warp: every key is resampled and the Mesh Keyframes node follows, in the same undo step
+    if ((key === 'cols' || key === 'rows') && this.level.nodes.find((n) => n.id === nodeId)?.type === 'mesh-warp') {
+      const node = this.level.nodes.find((n) => n.id === nodeId)!;
+      const cols = key === 'cols' ? Number(value) : Number(node.params.cols ?? 4);
+      const rows = key === 'rows' ? Number(value) : Number(node.params.rows ?? 4);
+      const synced = resizeMeshKeys(setParam(this.level, nodeId, key, value), nodeId, Math.round(cols), Math.round(rows));
+      return this.commitLevel(synced, `p:${nodeId}:${key}`);
+    }
     const keep = this.pivotKeepInPlace(nodeId, key, value);
     if (keep) return this.setParams(nodeId, keep, `p:${nodeId}:${key}`);
     this.commitLevel(setParam(this.level, nodeId, key, value), `p:${nodeId}:${key}`);
@@ -825,6 +834,38 @@ export class Editor {
     this.commitLevel(result.graph, opts.coalesce);
     if (!opts.quiet) this.toast(result.said, 'ok');
     return result.keyNode;
+  }
+
+  /**
+   * The Key button of a Mesh Warp: add a key holding `mesh` (the shape shown now) at the play-head time. The first time a Mesh Keyframes node is
+   * made left of the Mesh Warp and wired into its Mesh input: ONE undo step. After that it adds a key, or replaces the one at this time.
+   * `aspect` = picture height / width. `quiet` = no message (a drag on a keyed mesh); `coalesce` makes a whole drag one undo step.
+   * Returns the node that holds the keys, or null.
+   */
+  keyMesh(nodeId: string, mesh: [number, number][][], aspect: number, opts: { quiet?: boolean; coalesce?: string } = {}): string | null {
+    const g = this.level;
+    let result: ReturnType<typeof keyMeshGraph> = null;
+    try {
+      result = keyMeshGraph(g, this.registry, nodeId, mesh, { clock: this.keyClock(), aspect });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : String(err), 'error');
+      return null;
+    }
+    if (!result) {
+      this.toast('Something else is already wired into Mesh. Disconnect it first to key the mesh.', 'info');
+      return null;
+    }
+    this.commitLevel(result.graph, opts.coalesce);
+    if (!opts.quiet) this.toast(result.said, 'ok');
+    return result.keyNode;
+  }
+
+  /** Delete the mesh key at the play head (the Mesh Keyframes node stays). Returns true when a key was deleted. */
+  deleteMeshKey(nodeId: string): boolean {
+    const next = deleteMeshKeyHere(this.level, nodeId, this.keyClock());
+    if (!next) return false;
+    this.commitLevel(next);
+    return true;
   }
 
   /** Split / merge for the selection (any node kind registered in split-merge.ts): one undo step each. Returns true when something changed. */
