@@ -19,6 +19,7 @@ describe('parseLocation', () => {
     expect(wsUrl('https://r', ROOM)).toBe(`wss://r/api/rooms/${ROOM}/ws?role=phone`);
     expect(wsUrl('http://r', ROOM)).toBe(`ws://r/api/rooms/${ROOM}/ws?role=phone`);
     expect(iceUrl('https://r', ROOM)).toBe(`https://r/api/ice?room=${ROOM}`);
+    expect(iceUrl('https://r', ROOM, true)).toBe(`https://r/api/ice?room=${ROOM}&turn=1`);
   });
 });
 

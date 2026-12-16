@@ -69,6 +69,12 @@ export interface CrowdApi {
   connectRelay(input: string): Promise<{ ok: true; base: string } | { ok: false; why: string }>;
   /** Forget the remembered relay. */
   forgetRelay(): void;
+  /** Can phones on mobile data connect through this relay (does it have a TURN key)? 'unknown' for an old relay or before it was asked. */
+  turnStatus(relay: string): 'on' | 'off' | 'unknown';
+  /** TURN use in the last 30 days and the safety cap, in GB (null when the relay did not say). */
+  turnUsage(relay: string): { used: number; cap: number } | null;
+  /** Ask the relay once (cached per relay address; `again` asks again). Notifies when the answer changes. */
+  checkTurn(relay: string, again?: boolean): Promise<void>;
 }
 
 const STORE = 'rsmps.crowd.';
@@ -178,6 +184,55 @@ export class CrowdService implements CrowdApi {
     }
   }
 
+  private turn = new Map<string, 'on' | 'off' | 'unknown'>();
+  private turnAsked = new Set<string>();
+  private usage = new Map<string, { used: number; cap: number }>();
+
+  private noteUsage(base: string, j: { turnUsedGB?: unknown; turnCapGB?: unknown } | null): boolean {
+    const u = typeof j?.turnUsedGB === 'number' && typeof j?.turnCapGB === 'number' ? { used: j.turnUsedGB, cap: j.turnCapGB } : null;
+    const old = this.usage.get(base);
+    if (!u) return this.usage.delete(base);
+    this.usage.set(base, u);
+    return !old || old.used !== u.used || old.cap !== u.cap;
+  }
+
+  turnUsage(relay: string): { used: number; cap: number } | null {
+    return this.usage.get(this.relayBase(relay)) ?? null;
+  }
+
+  /** The address a node's Relay setting means right now, or ''. */
+  private relayBase(relay: string): string {
+    const own = normalizeRelay(relay);
+    if (own) return own;
+    const remembered = this.remembered();
+    if (remembered) return remembered;
+    return this.standIn ? this.origin() : '';
+  }
+
+  turnStatus(relay: string): 'on' | 'off' | 'unknown' {
+    return this.turn.get(this.relayBase(relay)) ?? 'unknown';
+  }
+
+  async checkTurn(relay: string, again = false): Promise<void> {
+    const base = this.relayBase(relay);
+    if (!base || (!again && this.turnAsked.has(base))) return;
+    this.turnAsked.add(base);
+    let status: 'on' | 'off' | 'unknown' = 'unknown';
+    let usageChanged = false;
+    try {
+      const res = await fetch(`${base}/api/health`, { cache: 'no-store' });
+      const j = res.ok ? ((await res.json()) as { turn?: unknown; turnUsedGB?: unknown; turnCapGB?: unknown }) : null;
+      status = typeof j?.turn === 'boolean' ? (j.turn ? 'on' : 'off') : 'unknown';
+      usageChanged = this.noteUsage(base, j);
+    } catch {
+      status = 'unknown';
+    }
+    if (this.turn.get(base) !== status || usageChanged) {
+      this.turn.set(base, status);
+      this.notify();
+    }
+  }
+
   forgetRelay(): void {
     try {
       localStorage.removeItem(RELAY_KEY);
@@ -196,13 +251,16 @@ export class CrowdService implements CrowdApi {
     } catch {
       return { ok: false, why: `Could not reach ${a.base}. Check the address for typos and that you are online. A new relay can take a minute to start: wait a little and press Connect again.` };
     }
-    let j: { ok?: boolean } | null = null;
+    let j: { ok?: boolean; turn?: unknown; turnUsedGB?: unknown; turnCapGB?: unknown } | null = null;
     try {
-      j = res.ok ? ((await res.json()) as { ok?: boolean }) : null;
+      j = res.ok ? ((await res.json()) as { ok?: boolean; turn?: unknown; turnUsedGB?: unknown; turnCapGB?: unknown }) : null;
     } catch {
       j = null;
     }
     if (j?.ok !== true) return { ok: false, why: `${a.base} answers, but it is not your relay (it did not say it is a Crowd Cameras relay). Copy the address Cloudflare shows after Deploy.` };
+    this.turnAsked.add(a.base);
+    this.turn.set(a.base, typeof j.turn === 'boolean' ? (j.turn ? 'on' : 'off') : 'unknown');
+    this.noteUsage(a.base, j);
     try {
       localStorage.setItem(RELAY_KEY, a.base);
     } catch {

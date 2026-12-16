@@ -5,14 +5,21 @@
 import { RELAY_VERSION, ROOM_IDLE_MS, isRoomCode, isRoomKind, type RoomKind } from '../shared/protocol';
 import { MAX_TITLE, newKey, newRoomCode } from '../shared/room';
 
+import { TTL_HOURS, parseCap } from '../shared/turn-budget';
+
 export { CrowdRoom } from './room-object';
+export { TurnBudget } from './turn-budget';
 
 export interface Env {
   ROOMS: DurableObjectNamespace;
+  /** the TURN safety cap's book (one TurnBudget object) */
+  BUDGET: DurableObjectNamespace;
   ASSETS: Fetcher;
   /** optional secrets: Cloudflare TURN key (see README) */
   TURN_KEY_ID?: string;
   TURN_KEY_API_TOKEN?: string;
+  /** optional plain-text variable: TURN safety cap in GB per 30 days (0..900, default 500) */
+  TURN_SAFE_GB?: string;
   /** optional rate limiter for making rooms (wrangler.toml [[ratelimits]]) */
   ROOM_LIMIT?: { limit(o: { key: string }): Promise<{ success: boolean }> };
 }
@@ -33,21 +40,64 @@ const json = (body: unknown, status = 200): Response =>
 
 const randomBytes = (n: number): Uint8Array => crypto.getRandomValues(new Uint8Array(n));
 
-async function iceServers(env: Env): Promise<unknown[]> {
-  if (!env.TURN_KEY_ID || !env.TURN_KEY_API_TOKEN) return STUN_ONLY;
+/** A TURN key is set (a placeholder such as "none" or "-", typed to get past a Deploy page, counts as not set). */
+function hasTurn(env: Env): boolean {
+  return (env.TURN_KEY_ID ?? '').trim().length >= 16 && (env.TURN_KEY_API_TOKEN ?? '').trim().length >= 16;
+}
+
+const budget = (env: Env) => env.BUDGET.get(env.BUDGET.idFromName('turn-budget'));
+
+/** STUN only, or TURN when asked for, a key is set and the safety cap still has room (the cap is reserved before Cloudflare is asked). */
+async function iceServers(env: Env, room: string, wantTurn: boolean): Promise<{ iceServers: unknown[]; turn: boolean; capped?: boolean }> {
+  const stun = { iceServers: STUN_ONLY, turn: false };
+  if (!wantTurn || !hasTurn(env)) return stun;
+  let id: number;
   try {
-    const res = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(env.TURN_KEY_ID)}/credentials/generate-ice-servers`, {
+    const r = await budget(env).fetch('https://budget/reserve', { method: 'POST', body: JSON.stringify({ room, cap: parseCap(env.TURN_SAFE_GB) }) });
+    const d = (await r.json()) as { ok?: boolean; id?: number };
+    if (!d.ok || typeof d.id !== 'number') return { ...stun, capped: true };
+    id = d.id;
+  } catch {
+    return { ...stun, capped: true }; // no book, no TURN
+  }
+  const release = async () => {
+    try {
+      await budget(env).fetch('https://budget/release', { method: 'POST', body: JSON.stringify({ id }) });
+    } catch {
+      /* the reservation stays: it only errs on the safe side */
+    }
+  };
+  try {
+    const res = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(env.TURN_KEY_ID!.trim())}/credentials/generate-ice-servers`, {
       method: 'POST',
-      headers: { authorization: `Bearer ${env.TURN_KEY_API_TOKEN}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ ttl: 4 * 3600 }) // a show's length; a phone that reconnects asks again,
+      headers: { authorization: `Bearer ${env.TURN_KEY_API_TOKEN!.trim()}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ ttl: TTL_HOURS * 3600 })
     });
-    if (!res.ok) return STUN_ONLY; // Cloudflare answers 201 on success
+    if (!res.ok) { await release(); return stun; } // Cloudflare answers 201 on success
     const data = (await res.json()) as { iceServers?: unknown };
     const list = Array.isArray(data.iceServers) ? data.iceServers : data.iceServers ? [data.iceServers] : [];
-    return list.length ? list : STUN_ONLY;
+    if (!list.length) { await release(); return stun; }
+    return { iceServers: list, turn: true };
   } catch {
-    return STUN_ONLY;
+    await release();
+    return stun;
   }
+}
+
+async function health(env: Env): Promise<Response> {
+  const turn = hasTurn(env);
+  const body: Record<string, unknown> = { ok: true, version: VERSION, features: ['wall'], turn };
+  if (turn) {
+    body.turnCapGB = parseCap(env.TURN_SAFE_GB);
+    try {
+      const r = await budget(env).fetch('https://budget/usage');
+      const d = (await r.json()) as { usedGB?: number };
+      if (typeof d.usedGB === 'number') body.turnUsedGB = Math.round(d.usedGB * 10) / 10;
+    } catch {
+      /* leave it out */
+    }
+  }
+  return json(body);
 }
 
 async function createRoom(request: Request, env: Env): Promise<Response> {
@@ -91,7 +141,7 @@ export default {
 
     if (path.startsWith('/api/')) {
       if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
-      if (path === '/api/health') return json({ ok: true, version: VERSION, features: ['wall'] });
+      if (path === '/api/health') return health(env);
       if (path === '/api/rooms' && request.method === 'POST') return createRoom(request, env);
       if (path === '/api/ice' && request.method === 'GET') {
         const code = url.searchParams.get('room') ?? '';
@@ -99,7 +149,7 @@ export default {
         // TURN costs bandwidth: hand credentials out only for a room that exists right now
         const live = await env.ROOMS.get(env.ROOMS.idFromName(code)).fetch('https://room/exists');
         if (live.status !== 204) return json({ error: 'unknown room' }, 404);
-        return json({ iceServers: await iceServers(env) });
+        return json(await iceServers(env, code, url.searchParams.get('turn') === '1'));
       }
       const m = /^\/api\/rooms\/([^/]+)\/ws$/.exec(path);
       if (m) {

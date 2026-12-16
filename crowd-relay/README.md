@@ -9,7 +9,7 @@ there is no shared relay.
 ## Set it up (once, about two minutes)
 
 1. Press the **Deploy to Cloudflare** button above. Sign in (or make a free Cloudflare account) and follow the page.
-2. It asks for two optional values (`TURN_KEY_ID`, `TURN_KEY_API_TOKEN`). Leave them empty for now; see "Phones on mobile data" below.
+2. The Deploy page asks for nothing; just press **Deploy**.
 3. Wait about a minute. When it is done it shows your relay address, which ends in `.workers.dev`
    (for example `https://rsmps-crowd.yourname.workers.dev`). Copy it.
 4. In the app, add a **Crowd Cameras** node, select it, paste the address under **Paste your relay address** and press **Connect**.
@@ -27,16 +27,29 @@ account, it updates your relay) and the app stops saying "Your relay is from bef
 A wall room holds up to 48 screens; the picture goes from the app to every screen as one video (never through this server), and a
 photo from a phone used as the camera goes the same way, small and never stored.
 
-## Phones on mobile data (optional)
+## Phones on mobile data (optional, add after deploying)
 
-Most phones connect straight to your computer. Some networks (many mobile data connections, hotel Wi-Fi) block that, and then
-the picture needs a helper. Cloudflare offers one with a free allowance:
+Most phones on Wi-Fi connect straight to your computer. Mobile data and strict Wi-Fi (hotels, venues) often block that, and then
+the picture needs a helper (a TURN server). Cloudflare offers one, free up to 1,000 GB a month:
 
-1. Cloudflare dashboard > Realtime > TURN Server > Create. Copy the key ID and the API token it shows.
-2. Give them to your relay: in the dashboard open your Worker > Settings > Variables and Secrets, add `TURN_KEY_ID` and
-   `TURN_KEY_API_TOKEN` as secrets (or fill them in on the Deploy page).
+1. In the Cloudflare dashboard open Realtime > TURN Server and press Create. Copy the Key ID and the API token it shows
+   (the token is shown only once).
+2. Open Workers & Pages > your relay (`rsmps-crowd`) > Settings > Variables and Secrets. Add two secrets: `TURN_KEY_ID` (the Key ID)
+   and `TURN_KEY_API_TOKEN` (the API token). Save. No redeploy is needed: saving a secret updates the Worker.
+3. In the app, select the Crowd Cameras node and press **Check again**. It says "Phones on mobile data: ready (TURN on)".
 
-Without this the relay still works, but some phones may not manage to send their picture.
+**TURN is only used when needed, and it can never cost you.** Phones start without TURN (`/api/ice?room=X` answers STUN only). Only
+a phone whose direct connection failed asks again with `turn=1` (once per page) and gets credentials. Cloudflare itself has no
+spending cap (past 1,000 GB it charges $0.05 per GB), so the relay keeps its own book (a second Durable Object, `TurnBudget`): each
+credential reserves its worst case (3 hours at 4 Mbps, 5.4 GB), and the relay stops handing out TURN once the reserved GB in any
+rolling 30 days would pass the safety cap, or when one room asked more than 20 times in 30 days. The cap is **500 GB** unless you
+set the optional plain-text variable `TURN_SAFE_GB` (Settings > Variables and Secrets; 0 to 900, anything above 900 counts as 900,
+not a number counts as 500). When the cap is reached phones still try a direct connection and the app says "TURN paused". The
+panel and `/api/health` (`turnUsedGB`, `turnCapGB`) show the use. Redeploy once (same Deploy button) so the relay gets the new
+`BUDGET` object.
+
+Without this the relay still works, but some phones on mobile data may not manage to send their picture. The Deploy page does not
+ask for these values on purpose, so that deploying always goes through. (`/api/health` only says whether they are set, never their values.)
 
 ## Instead of the button: deploy by hand
 
@@ -46,6 +59,7 @@ You need Node.js and a free Cloudflare account. In this folder:
 2. `npx wrangler login` (a browser window opens)
 3. `npm run deploy` (builds the phone page into `public/`, then runs `wrangler deploy`)
 4. Optional TURN secrets: `npx wrangler secret put TURN_KEY_ID` and `npx wrangler secret put TURN_KEY_API_TOKEN`.
+5. To test TURN locally with `npm run dev`, create `.dev.vars` in this folder with the two keys (`TURN_KEY_ID=...` and `TURN_KEY_API_TOKEN=...`). It is git-ignored.
 
 It prints your relay address. To update later, run `npm run deploy` again.
 
@@ -61,7 +75,7 @@ Crowd Cameras and `wall.html` + `wall.ts` for Screen Wall (`npm run build` makes
 - Workers: 100,000 requests per day. A phone joining costs one page load plus one connection, so thousands of phones a day are fine.
 - Durable Objects: 100,000 requests and 13,000 GB-seconds per day. Idle rooms sleep and cost nothing.
 - Message passing is cheap: incoming WebSocket messages count 1 request per 20 messages.
-- TURN: 1,000 GB per month free, which is a lot of hours of phone video for the few phones that need it.
+- TURN: 1,000 GB per month free, then $0.05 per GB with no spending cap on Cloudflare's side. The relay's own safety cap (default 500 GB per rolling 30 days, `TURN_SAFE_GB`) stops handing out TURN long before that, so it never leaves the free tier.
 - A room holds up to 60 phones (48 screens in a Screen Wall room) and is forgotten 15 minutes after the operator leaves.
 
 If you go over, the relay stops answering until the next day; nothing is charged on the free plan.

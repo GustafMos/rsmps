@@ -16,7 +16,13 @@ export function parseLocation(loc: { origin: string; pathname: string; search: s
   return { room: isRoomCode(raw) ? raw : '', relay };
 }
 
-export const iceUrl = (relay: string, room: string): string => `${relay}/api/ice?room=${encodeURIComponent(room)}`;
+export const iceUrl = (relay: string, room: string, turn = false): string => `${relay}/api/ice?room=${encodeURIComponent(room)}${turn ? '&turn=1' : ''}`;
+
+/** The servers in an /api/ice answer, or null when it has none. */
+export const iceFrom = (j: unknown): RTCIceServer[] | null => {
+  const l = (j as { iceServers?: unknown } | null)?.iceServers;
+  return Array.isArray(l) && l.length ? (l as RTCIceServer[]) : null;
+};
 export const wsUrl = (relay: string, room: string): string =>
   `${relay.replace(/^http/i, 'ws')}/api/rooms/${encodeURIComponent(room)}/ws?role=phone`;
 

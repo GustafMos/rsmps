@@ -76,10 +76,10 @@ export function crowdRelay(): Plugin {
             res.end();
             return;
           }
-          if (path === '/api/health') return reply(res, 200, { ok: true, version: 'dev', features: ['wall'] });
+          if (path === '/api/health') return reply(res, 200, { ok: true, version: 'dev', features: ['wall'], turn: false });
           if (path === '/api/ice' && req.method === 'GET') {
             if (!isRoomCode(url.searchParams.get('room') ?? '')) return reply(res, 400, { error: 'bad room' });
-            return reply(res, 200, { iceServers: [] });
+            return reply(res, 200, { iceServers: [], turn: false }); // STUN only, also for turn=1
           }
           if (path === '/api/rooms' && req.method === 'POST') {
             const text = await readBody(req);
