@@ -80,7 +80,7 @@ export const TRIES: Try[] = [
     version: '0.90.0-beta.30',
     title: 'Add Corner Pin in one step',
     steps: [
-      'Click Output and open Do more in the inspector.',
+      'Click Output. In the inspector open Do more (on a phone: tap Output, then the Inspector tab, then Do more).',
       'Press Add Corner Pin. A Corner Pin appears on the wire into the Output, with handles on the picture.',
       'Press undo. The Corner Pin goes away in one step.',
     ],

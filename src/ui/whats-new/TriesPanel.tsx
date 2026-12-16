@@ -11,6 +11,7 @@ import { useApp, useEd } from '../store/context';
 import { useSelector } from '../store/createStore';
 import { downloadText } from '../dialogs/GroupDialogs';
 import { resultsIssueUrl, countResults } from './issue';
+import { APP_VERSION } from './open';
 import { buildBundle, bundleFileName, bundleHasProjects } from './bundle';
 import { commentTry, loadResults, markTry, refreshSnapshot, resultsStore, triedCount, type Results } from './results';
 import { expandTries, foldTries, setCurrentTry, triesPanel } from './panelStore';
@@ -72,9 +73,9 @@ function TryCard({ t, n, total, results, wn, onNext, compact }: { t: Info; n: nu
   const app = useApp();
   const rec = results[t.id];
   const [comment, setComment] = useState(rec?.comment ?? '');
-  const [showComment, setShowComment] = useState(!!rec?.comment || rec?.result === 'broken');
+  const [showComment, setShowComment] = useState(!!rec?.comment || rec?.result === 'broken' || rec?.result === 'idea');
   useEffect(() => {
-    if (rec?.result === 'broken') setShowComment(true);
+    if (rec?.result === 'broken' || rec?.result === 'idea') setShowComment(true);
   }, [rec?.result]);
   const release = wn.mode === 'release';
   const show = () => {
@@ -118,16 +119,21 @@ function TryCard({ t, n, total, results, wn, onNext, compact }: { t: Info; n: nu
       <ol className="rs-try__steps">{t.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
       <p className="rs-try__expect"><b>You should see:</b> {t.expect}</p>
       <div className="rs-try__btns">
-        <button className="rs-btn" onClick={show}><Icon name="layout" size={14} /> Show me</button>
+        <button className="rs-btn rs-try__show" onClick={show}><Icon name="layout" size={14} /> Show me</button>
+        <div className="rs-try__choices" role="group" aria-label="Your result">
         <button className={`rs-btn rs-try__ok${rec?.result === 'works' ? ' is-on' : ''}`} aria-pressed={rec?.result === 'works'} onClick={() => markTry(t.id, 'works')}>
           <Icon name="check" size={14} /> {release ? 'Nice' : 'Works'}
         </button>
         <button className={`rs-btn rs-try__bad${rec?.result === 'broken' ? ' is-on' : ''}`} aria-pressed={rec?.result === 'broken'} onClick={() => markTry(t.id, 'broken', app.ed.state.graph)}>
           <Icon name="close" size={14} /> {release ? 'Not right' : 'Broken'}
         </button>
+        <button className={`rs-btn rs-try__idea${rec?.result === 'idea' ? ' is-on' : ''}`} aria-pressed={rec?.result === 'idea'} onClick={() => markTry(t.id, 'idea')} title="Suggest something: what would you like this to do?">
+          <Icon name="diamond" size={14} /> Idea
+        </button>
+        </div>
       </div>
       {showComment ? (
-        <textarea className="rs-try__comment" rows={2} value={comment} placeholder="What happened? (optional)" aria-label="Your comment" onChange={(e) => setComment(e.target.value)} onBlur={() => commentTry(t.id, comment, app.ed.state.graph)} />
+        <textarea className="rs-try__comment" rows={2} value={comment} placeholder={rec?.result === 'idea' ? 'What would you like? (optional)' : 'What happened? (optional)'} aria-label="Your comment" onChange={(e) => setComment(e.target.value)} onBlur={() => commentTry(t.id, comment, app.ed.state.graph)} />
       ) : (
         <button className="rs-try__addnote" onClick={() => setShowComment(true)}>Add a note</button>
       )}
@@ -146,7 +152,7 @@ function Row({ t, n, results, onPick }: { t: Info; n: number; results: Results; 
     <button className="rs-try__row" onClick={onPick} data-try-row={t.id}>
       <span className="rs-try__n">{n}</span>
       <span className="rs-try__rowtitle">{t.title}</span>
-      <span className={`rs-try__mark${r ? ` is-${r}` : ''}`} aria-label={r === 'works' ? 'Works' : r === 'broken' ? 'Broken' : 'Not tried yet'}>{r === 'works' ? '✓' : r === 'broken' ? '✕' : ''}</span>
+      <span className={`rs-try__mark${r ? ` is-${r}` : ''}`} aria-label={r === 'works' ? 'Works' : r === 'broken' ? 'Broken' : r === 'idea' ? 'Idea' : 'Not tried yet'}>{r === 'works' ? '✓' : r === 'broken' ? '✕' : r === 'idea' ? '◆' : ''}</span>
     </button>
   );
 }
@@ -178,22 +184,23 @@ function Body({ wn, compact }: { wn: WhatsNewInfo; compact: boolean }) {
       showTry(app, n);
     }
   };
+  const [saveFile, setSaveFile] = useState(false);
   const send = () => {
     const c = countResults(wn.tries, results);
-    if (!c.works && !c.broken) {
-      app.ed.toast('Mark at least one try as Works or Broken first.', 'info');
+    if (!c.works && !c.broken && !c.idea) {
+      app.ed.toast('Mark at least one try as Works, Broken or Idea first.', 'info');
       return;
     }
-    // A link cannot hold a file: the test projects of the Broken tries go in one file, saved to Downloads, and the report says to drag it in.
+    // The results go into the issue itself. The file with the test projects is optional (a phone cannot attach it to GitHub).
     const ua = typeof navigator === 'undefined' ? 'unknown' : navigator.userAgent;
-    const bundle = buildBundle(wn.version, wn.tries, results, gpu, ua, app.ed.state.graph);
     let file: string | undefined;
-    if (bundleHasProjects(bundle)) {
+    if (saveFile) {
+      const bundle = buildBundle(wn.version, wn.tries, results, gpu, ua, app.ed.state.graph);
       file = bundleFileName(wn.version);
       downloadText(file, JSON.stringify(bundle));
-      app.ed.toast(`Saved ${file} to your Downloads. Drag it into the GitHub page.`, 'info');
+      app.ed.toast(`Saved ${file} to your Downloads.`, 'info');
     }
-    window.open(resultsIssueUrl(wn.version, wn.tries, results, gpu, ua, file), '_blank', 'noopener');
+    window.open(resultsIssueUrl(wn.version, wn.tries, results, gpu, ua, file, APP_VERSION), '_blank', 'noopener');
   };
   const bodyRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -207,6 +214,7 @@ function Body({ wn, compact }: { wn: WhatsNewInfo; compact: boolean }) {
           <span className="rs-tries__meter" aria-hidden="true"><span style={{ width: `${wn.tries.length ? (100 * tried) / wn.tries.length : 0}%` }} /></span>
         </div>
         <button className="rs-btn rs-btn--primary" onClick={send} title="Opens a GitHub page with your results filled in. Nothing is sent until you press Submit there.">{release ? 'Tell us what you think' : 'Send results'}</button>
+        <label className="rs-tries__file"><input type="checkbox" checked={saveFile} onChange={(e) => setSaveFile(e.target.checked)} /> Also save the full results file</label>
       </div>
       <div className="rs-tries__list" ref={bodyRef} data-pane-scroll>
         {groups.map((g, gi) => {
@@ -265,6 +273,7 @@ export function TriesPanel() {
             </button>
             <button className={`rs-btn rs-try__ok${results[cur.id]?.result === 'works' ? ' is-on' : ''}`} onClick={() => markTry(cur.id, 'works')} aria-label="Works">{wn.mode === 'release' ? 'Nice' : 'Works'}</button>
             <button className={`rs-btn rs-try__bad${results[cur.id]?.result === 'broken' ? ' is-on' : ''}`} onClick={() => { markTry(cur.id, 'broken', app.ed.state.graph); expandTries(); }} aria-label="Broken">{wn.mode === 'release' ? 'Not right' : 'Broken'}</button>
+            <button className={`rs-btn rs-try__idea${results[cur.id]?.result === 'idea' ? ' is-on' : ''}`} onClick={() => { markTry(cur.id, 'idea'); expandTries(); }} aria-label="Idea">Idea</button>
           </div>
         )}
         {expanded && (

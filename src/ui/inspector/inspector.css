@@ -306,3 +306,13 @@
 .rs-insp__hand { margin-top: var(--s-2); }
 .rs-insp__handsum { display: flex; align-items: center; min-height: 40px; cursor: pointer; color: var(--text-dim); font-size: var(--fs-sm); }
 .rs-insp__hand[open] > .rs-insp__handsum { color: var(--text); }
+
+/* Phone: the page tabs (Settings / Do more / Physics) sit at the very top of the inspector, not under the long node header, where they were
+   pushed below the fold and under the Tries bar. */
+@media (pointer: coarse) and (max-width: 700px) {
+  .rs-insp__scroll:has(> .rs-insp__tabs) { display: flex; flex-direction: column; }
+  .rs-insp__scroll:has(> .rs-insp__tabs) > * { flex: none; }
+  .rs-insp__scroll > .rs-insp__tabs { order: -1; }
+  /* on Do more / Physics the node header steps aside so the page starts right under the tabs; Settings shows it */
+  .rs-insp__scroll:has(> .rs-insp__tabs:not([data-page=settings])) > .rs-insp__sec:first-of-type { display: none; }
+}

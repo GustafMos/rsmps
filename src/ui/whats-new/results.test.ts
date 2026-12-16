@@ -35,14 +35,15 @@ describe('issue url', () => {
     let r = withResult({}, 't0', 'works');
     r = withResult(r, 't1', 'broken');
     r = withComment(r, 't1', 'it\nfroze');
-    expect(countResults(tries, r)).toEqual({ works: 1, broken: 1, untried: 10 });
+    expect(countResults(tries, r)).toEqual({ works: 1, broken: 1, idea: 0, untried: 10 });
     const u = new URL(resultsIssueUrl('0.80.0-beta.9', tries, r, 'GPU X', 'UA X'));
-    expect(u.searchParams.get('title')).toBe('Test results for 0.80.0-beta.9: 1 work, 1 broken, 10 not tried');
+    expect(u.searchParams.get('title')).toBe('Test results 0.80.0-beta.9');
+    expect(u.searchParams.get('template')).toBe('test-results.md');
     expect(u.searchParams.get('labels')).toBe('beta');
     const body = u.searchParams.get('body')!;
-    expect(body).toContain('✅ 1. Try number 0 (0.80.0-beta.9)');
-    expect(body).toContain('❌ 2. Try number 1 (0.80.0-beta.9)\n    it froze');
-    expect(body).toContain('⏳ 3.');
+    expect(body).toContain('**✅ Works: Try number 0** (`t0`, 0.80.0-beta.9)');
+    expect(body).toContain('**❌ Broken: Try number 1** (`t1`, 0.80.0-beta.9)\n> it froze');
+    expect(body).not.toContain('Try number 2');
     expect(body.endsWith('App: RSMPS ' + body.split('App: RSMPS ')[1])).toBe(true);
     expect(body).toContain('Browser: UA X');
     expect(body).toContain('GPU: GPU X');
@@ -52,11 +53,40 @@ describe('issue url', () => {
     for (const t of tries) r = withComment(withResult(r, t.id, 'broken'), t.id, 'é'.repeat(3000));
     const url = resultsIssueUrl('0.80.0-beta.9', tries, r);
     expect(url.length).toBeLessThanOrEqual(ISSUE_URL_MAX);
-    expect(new URL(url).searchParams.get('body')).toContain('(shortened)');
+    expect(new URL(url).searchParams.get('body')).toContain('(full results in the downloaded file)');
   });
-  it('holds nothing but the tries, comments and footer', () => {
-    const body = new URL(resultsIssueUrl('1.0.0', tries.slice(0, 1), {}, 'g', 'u')).searchParams.get('body')!;
-    expect(body.split('\n')).toEqual(['⏳ 1. Try number 0 (0.80.0-beta.9)', '', '---', expect.stringMatching(/^App: RSMPS /), 'Browser: u', 'GPU: g']);
+  it('lists only marked tries, Ideas included, with the running app version', () => {
+    let r = withComment(withResult({}, 't3', 'idea'), 't3', 'Let me pin four corners at once');
+    r = withResult(r, 't5', 'works');
+    expect(countResults(tries, r)).toMatchObject({ works: 1, idea: 1, broken: 0, untried: 10 });
+    const body = new URL(resultsIssueUrl('0.80.0-beta.9', tries, r, 'g', 'u', undefined, '0.90.0-beta.32')).searchParams.get('body')!;
+    expect(body.split('\n')[0]).toBe('Tried 0.80.0-beta.9: 0 broken, 1 idea, 1 works, 10 not tried.');
+    expect(body).toContain('**💡 Idea: Try number 3** (`t3`, 0.80.0-beta.9)\n> Let me pin four corners at once');
+    expect(body).toContain('Try number 5');
+    expect(body).not.toContain('Try number 0');
+    expect(body).not.toMatch(/What happened|Steps|Expected/);
+    expect(body).toContain('App: RSMPS 0.90.0-beta.32');
+    expect(body).toContain('Browser: u');
+    expect(body).toContain('GPU: g');
+    expect(body.indexOf('Idea')).toBeLessThan(body.indexOf('Works'));
+  });
+  it('keeps the file as an optional line', () => {
+    const r = withResult({}, 't0', 'broken');
+    const u = (f?: string) => new URL(resultsIssueUrl('v', tries, r, 'g', 'u', f)).searchParams.get('body')!;
+    expect(u('f.json')).toContain('f.json');
+    expect(u()).not.toContain('f.json');
+  });
+  it('the Idea choice toggles like the others, is counted apart and old files still load', () => {
+    let r = withResult({}, 'a', 'idea', 1);
+    expect(r.a!.result).toBe('idea');
+    expect(triedCount(r, ['a'])).toBe(1);
+    r = withResult(r, 'a', 'idea', 2);
+    expect(r.a!.result).toBeNull();
+    const s = mem();
+    saveResults('v', withResult({}, 'a', 'idea', 1), s);
+    expect(loadResults('v', s).a!.result).toBe('idea');
+    s.setItem(resultsKey('old'), JSON.stringify({ a: { result: 'works', comment: 'x', at: 1 }, b: { result: 'nonsense', comment: '', at: 1 } }));
+    expect(loadResults('old', s)).toEqual({ a: { result: 'works', comment: 'x', at: 1 }, b: { result: null, comment: '', at: 1 } });
   });
 });
 
@@ -107,10 +137,5 @@ describe('test project snapshots and the results file', () => {
     expect(none.tries[0]!.note).toMatch(/No test project/);
     expect(bundleHasProjects(none)).toBe(false);
     expect(bundleFileName('0.80.0-beta.14')).toBe('rsmps-0.80.0-beta.14-test-results.json');
-  });
-  it('puts the drag-in line first in the report only when there is a file', () => {
-    const u = (f?: string) => new URL(resultsIssueUrl('v', tries, {}, 'g', 'u', f)).searchParams.get('body')!;
-    expect(u('rsmps-v-test-results.json').split('\n')[0]).toBe('Please drag the file rsmps-v-test-results.json from your Downloads into this box so the test projects come along.');
-    expect(u()).not.toContain('Please drag');
   });
 });
