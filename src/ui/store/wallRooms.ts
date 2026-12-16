@@ -198,7 +198,7 @@ export function installWallRooms(app: Pick<AppCtx, 'ed' | 'io'>): () => void {
     } else if (streams.has(n.id)) {
       streams.delete(n.id);
       io.wall.setStream(room, null, quality);
-      io.player.setNodeFeed(n.id, false, who);
+      io.player.setNodeFeed(n.id, false, who, undefined, 'wall');
     }
   };
 
@@ -266,12 +266,13 @@ export function installWallRooms(app: Pick<AppCtx, 'ed' | 'io'>): () => void {
   const timer = setInterval(() => {
     reconcile();
     for (const n of wallNodes(ed.state.graph.nodes)) drive(n); // picks up a feed canvas that appeared after the first screen joined
+    for (const [id] of streams) io.player.refreshNodeFeed(id, 'wall'); // a still picture: one frame a second, so a screen that joins later gets it
   }, 1000);
   return () => {
     unsub();
     unWall();
     clearInterval(timer);
-    for (const [id] of streams) io.player.setNodeFeed(id, false, `wall:${id}`);
+    for (const [id] of streams) io.player.setNodeFeed(id, false, `wall:${id}`, undefined, 'wall');
     for (const room of [...owned]) closeRoom(room);
   };
 }

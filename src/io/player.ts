@@ -877,6 +877,18 @@ export class PlayerImpl implements Player {
     if (!f.on) this.nodeFeeds.delete(key);
   }
 
+  /**
+   * Draw a node feed again although nothing changed. A capture of a canvas only gets a frame when the canvas draws, so a still picture
+   * would never reach a viewer that connects later (a screen joining a Screen Wall).
+   */
+  refreshNodeFeed(nodeId: string, port?: string): void {
+    const f = this.nodeFeeds.get(nodeId + (port ? `#${port}` : ''));
+    if (!f?.on || this.disposed) return;
+    f.dirty = true;
+    f.done = null;
+    this.kick();
+  }
+
   /** The steady canvas of the Output's feed while it is on, else null. */
   nodeFeedCanvas(nodeId: string, port?: string): HTMLCanvasElement | null {
     const f = this.nodeFeeds.get(nodeId + (port ? `#${port}` : ''));

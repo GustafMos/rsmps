@@ -162,6 +162,8 @@ export interface Player {
   setNodeFeed(nodeId: string, on: boolean, who?: string, maxSide?: number, port?: string): void;
   /** The steady canvas of an Output's feed while it is on, else null. `port`: a feed of that other output of the node (Screen Wall's `wall`), separate from the main one. */
   nodeFeedCanvas(nodeId: string, port?: string): HTMLCanvasElement | null;
+  /** Draw a node feed again although nothing changed (a still picture must reach a viewer that connects later). */
+  refreshNodeFeed(nodeId: string, port?: string): void;
   play(): void;
   pause(): void;
   toggle(): void;
