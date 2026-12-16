@@ -36,17 +36,18 @@ const edgesOf = (m: ModelValue) => {
   return e;
 };
 
-/** Last solve per settings, so the summary line can say how well it fits without solving in the panel code. */
-const lastSolve = new Map<string, number | null>();
+/** Solves kept per settings: an animated model re-renders every frame and must not solve again, and the summary line reads the fit from here. */
+const solves = new Map<string, ProjectorSolution | null>();
 const solveKey = (pts: ProjectorPointParam[], shift: [number, number], fov: number, W: number, H: number) =>
   JSON.stringify([pts.map((q) => [q.p, q.a]), shift, fov, W, H]);
 
 function solveFor(pts: ProjectorPointParam[], shift: [number, number], fov: number, W: number, H: number, start?: CameraValue): ProjectorSolution | null {
-  const sol = solveProjector(pts.map((q) => ({ p: q.p, a: q.a })), { width: W, height: H, shift, start, fovStart: fov });
   const key = solveKey(pts, shift, fov, W, H);
-  lastSolve.delete(key);
-  lastSolve.set(key, sol ? sol.rms : null);
-  if (lastSolve.size > 50) lastSolve.delete(lastSolve.keys().next().value as string);
+  const kept = solves.get(key);
+  if (kept !== undefined) return kept;
+  const sol = solveProjector(pts.map((q) => ({ p: q.p, a: q.a })), { width: W, height: H, shift, start, fovStart: fov });
+  solves.set(key, sol);
+  if (solves.size > 50) solves.delete(solves.keys().next().value as string);
   return sol;
 }
 
@@ -57,8 +58,8 @@ export const projectorSummary = (p: { points: unknown; shiftX: number; shiftY: n
   if (pts.length < 4) return `${4 - pts.length} more point${4 - pts.length === 1 ? '' : 's'}`;
   const shift: [number, number] = [p.shiftX, p.shiftY];
   const key = solveKey(pts, shift, p.fov, 1920, 1080);
-  let rms = lastSolve.get(key);
-  if (rms === undefined) rms = solveFor(pts, shift, p.fov, 1920, 1080)?.rms ?? null;
+  const sol = solves.has(key) ? solves.get(key) : solveFor(pts, shift, p.fov, 1920, 1080);
+  const rms = sol ? sol.rms : null;
   return rms === null ? 'Could not solve: move a point' : `Solved · ${rms.toFixed(1)} px off`;
 };
 
