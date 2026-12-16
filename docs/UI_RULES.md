@@ -19,7 +19,7 @@ on screen by default. On a phone, one thing fills the screen at a time and nothi
 Settings > Appearance > Look. It lives in `src/ui/look-float.css`, everything behind `html[data-look='float']`; the classic look
 must stay unchanged while both exist. In this look the rules of section 1 read: the graph is a dark dotted canvas, panels are
 rounded cards on it, and the one accent is violet (`--accent` / `--on`: things that are on, Export, the selected node). No
-turquoise. The violet gradients carry a very faint static grain (`--grain`); the big cards have none. Panel titles use the UI font, sentence case. It must stay cheap
+turquoise. It is flat (owner, 2026-12-16): solid colours, no gradients, no grain, no glows. Panel titles use the UI font, sentence case. It must stay cheap
 on the GPU: no `backdrop-filter`, no blur, static shadows, and the only motion is on the wires (`src/ui/graph/wireFlow.ts`:
 capped, stepped, and stopped when idle, hidden, off screen, switched off, or under reduced motion).
 

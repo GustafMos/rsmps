@@ -29,19 +29,18 @@
   --accent-lo: #2a2260;
   --accent-text: #ffffff;
   --accent-end: #4f66f2;
-  /* a little static grain on the violet gradients only (the big cards stay clean: on a normal 1x screen it read as dirt there): one small tiled picture, drawn once, no filter or blend mode */
-  --grain: url('./grain.png') 0 0 / 192px 192px; /* very faint: about 1% (the first version was far too strong on a normal screen) */
-  --accent-grad: var(--grain), linear-gradient(135deg, var(--accent), var(--accent-end));
+  /* flat on purpose (owner, 2026-12-16): no gradients, no grain. The *-grad tokens stay as one-colour images so rules that use them as background images keep working. */
+  --accent-grad: linear-gradient(var(--accent), var(--accent));
   --accent-default: #8b6cff; /* the look's own accent, for the "Default" swatch in Settings */
   --on: var(--accent);
   --on-ink: var(--accent-text);
   --on-soft: color-mix(in srgb, var(--accent) 16%, transparent);
   --on-text: var(--accent-hi); /* text on a soft fill, active tab text: 7:1 on the card */
   --violet: #8b6cff;
-  --violet-grad: var(--grain), linear-gradient(135deg, #8b6cff, #4f66f2);
-  --violet-glow: 0 0 28px rgba(111, 92, 255, 0.3);
+  --violet-grad: linear-gradient(var(--accent), var(--accent));
+  --violet-glow: 0 0 0 0 transparent;
 
-  --card: linear-gradient(180deg, #1c1d22, #16171b);
+  --card: linear-gradient(#18191d, #18191d);
   --card-line: rgba(255, 255, 255, 0.05);
   --well: #121317;
   --well-line: rgba(255, 255, 255, 0.04);
@@ -77,7 +76,7 @@
   --bg-3: #15171b;
   --bg-4: #1f2126;
   --bg-5: #2a2d33;
-  --card: linear-gradient(180deg, #111216, #0b0c0f);
+  --card: linear-gradient(#0e0f12, #0e0f12);
   --well: #07080a;
   --track: #1f2126;
 }
@@ -93,7 +92,7 @@
   --text: #f4f5f7;
   --text-dim: #c9ced6;
   --text-faint: #a8aeb9;
-  --card: linear-gradient(180deg, #343841, #2d3138);
+  --card: linear-gradient(#30343c, #30343c);
   --card-line: rgba(255, 255, 255, 0.08);
   --well: #23262c;
   --track: #4c525c;
@@ -152,9 +151,9 @@ html[data-look='float'] .rs-top__beta:hover { background: var(--bg-3); color: va
    with a thin divider between them, so the gradient is continuous and nothing is clipped. */
 html[data-look='float'] .rs-top__split {
   margin-left: var(--s-2); height: 32px; border-radius: var(--r-ctl); background: var(--violet-grad);
-  box-shadow: 0 6px 18px rgba(99, 92, 245, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  box-shadow: none;
 }
-html[data-look='float'] .rs-top__split:hover { box-shadow: 0 6px 22px rgba(99, 92, 245, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.3); }
+html[data-look='float'] .rs-top__split:hover { box-shadow: inset 0 0 0 40px rgba(255, 255, 255, 0.1); }
 html[data-look='float'] .rs-top__split:has(> .rs-btn:disabled:not(.rs-top__caret)) { opacity: 0.55; box-shadow: none; }
 html[data-look='float'] .rs-top__split > .rs-btn--primary {
   height: 32px; background: transparent; border: 0; color: #fff; font-weight: 600; box-shadow: none; filter: none; opacity: 1;
@@ -394,7 +393,7 @@ html[data-look='float'] .rs-node {
   background: var(--card); border-radius: var(--r-node); box-shadow: 0 0 0 1px var(--card-line), var(--shadow-node);
 }
 html[data-look='float'] .rs-node:hover { box-shadow: 0 0 0 1px var(--bg-5), var(--shadow-node); }
-html[data-look='float'] .rs-node.is-selected { outline: 0; box-shadow: 0 0 0 1px rgba(139, 108, 255, 0.35), var(--violet-glow), var(--shadow-node); }
+html[data-look='float'] .rs-node.is-selected { outline: 0; box-shadow: 0 0 0 1px var(--accent), var(--shadow-node); }
 /* the violet 1 px gradient border (a masked pseudo-element, so nothing inside the node moves by a pixel) */
 html[data-look='float'] .rs-node.is-selected::after {
   content: ''; position: absolute; inset: -1px; border-radius: calc(var(--r-node) + 1px); padding: 1px; pointer-events: none; z-index: 4;
@@ -677,9 +676,9 @@ html[data-look='float'][data-vp='phone'] .rs-pbar__name { border-radius: var(--r
 html[data-look='float'][data-vp='phone'] .rs-pbar__name.is-naming, html[data-look='float'][data-vp='phone'] .rs-pbar__name:focus { border-color: var(--on); background: var(--well); }
 html[data-look='float'][data-vp='phone'] .rs-pbar .rs-btn--icon { width: 40px; min-width: 40px; height: 40px; }
 html[data-look='float'][data-vp='phone'] .rs-pbar__export {
-  height: 40px; padding: 0 var(--s-3); background: var(--violet-grad); border: 0; color: #fff; font-weight: 600; box-shadow: 0 6px 18px rgba(99, 92, 245, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  height: 40px; padding: 0 var(--s-3); background: var(--violet-grad); border: 0; color: #fff; font-weight: 600; box-shadow: none;
 }
-html[data-look='float'][data-vp='phone'] .rs-pbar__export:hover, html[data-look='float'][data-vp='phone'] .rs-pbar__export:active { background: var(--violet-grad); box-shadow: 0 6px 18px rgba(99, 92, 245, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.22); }
+html[data-look='float'][data-vp='phone'] .rs-pbar__export:hover, html[data-look='float'][data-vp='phone'] .rs-pbar__export:active { background: var(--violet-grad); box-shadow: none; }
 /* viewer: a head card over the picture card; the name / scale chip docks under the picture; the transport is its own card below */
 html[data-look='float'][data-vp='phone'] .rs-pshell__viewer { background: transparent; border: 0; }
 html[data-look='float'][data-vp='phone'] .rs-pshell__viewer[data-mode='dock'], html[data-look='float'][data-vp='phone'] .rs-pshell__viewer[data-mode='dock-folded'] { border-bottom: 0; }
