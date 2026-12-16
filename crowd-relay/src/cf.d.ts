@@ -4,6 +4,8 @@ interface DurableObjectStorage {
   put(key: string, value: unknown): Promise<void>;
   deleteAll(): Promise<void>;
   setAlarm(time: number): Promise<void>;
+  /** SQLite-backed objects only */
+  sql: { exec(query: string, ...bindings: unknown[]): { toArray(): unknown[]; one(): Record<string, any> } };
 }
 interface DurableObjectState {
   storage: DurableObjectStorage;

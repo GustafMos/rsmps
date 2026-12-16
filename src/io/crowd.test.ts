@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi, afterEach } from 'vitest';
+import { CrowdService } from './crowd';
 import { autoIndex, chooseRelay, parseRelayAddress, relayHint, drawnIds, eligible, gridCells, joinUrl, liveUnion, resolveAlias, roomsToClose, lookOf, normalizeRelay, pictureSize, placePicture, summaryLine, type CrowdLook, type CrowdPhoneInfo } from './crowd-compose';
 
 const look = (o: Partial<CrowdLook> = {}): CrowdLook => ({ show: 'grid', pick: '', every: 5, fit: 'fill', max: 9, ...o });
@@ -169,5 +170,30 @@ describe('closing rooms that no node uses', () => {
     expect(roomsToClose(owned, new Set(['r1', 'r2']), since, 9_999, 10_000)).toEqual([]); // Undo: back
     expect(roomsToClose(owned, new Set(['r1']), since, 12_000, 10_000)).toEqual([]); // the clock started again
     expect(roomsToClose(owned, new Set(['r1']), since, 22_000, 10_000)).toEqual(['r2']);
+  });
+});
+
+describe('TURN status of a relay', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const base = 'https://rsmps-crowd.me.workers.dev';
+  const mockHealth = (body: unknown) => vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => body })));
+  it('on, off and unknown (old relay without the field)', async () => {
+    for (const [body, want] of [[{ ok: true, turn: true }, 'on'], [{ ok: true, turn: false }, 'off'], [{ ok: true }, 'unknown']] as const) {
+      mockHealth(body);
+      const c = new CrowdService();
+      expect(c.turnStatus(base)).toBe('unknown');
+      await c.checkTurn(base);
+      expect(c.turnStatus(base)).toBe(want);
+    }
+  });
+  it('asks once per relay, and again when told to', async () => {
+    mockHealth({ ok: true, turn: false });
+    const c = new CrowdService();
+    await c.checkTurn(base);
+    await c.checkTurn(base);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    mockHealth({ ok: true, turn: true });
+    await c.checkTurn(base, true);
+    expect(c.turnStatus(base)).toBe('on');
   });
 });

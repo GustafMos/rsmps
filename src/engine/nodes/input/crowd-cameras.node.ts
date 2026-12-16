@@ -29,7 +29,7 @@ export default defineNode({
   guide: {
     does: 'Shows a big QR code for the audience, then puts the phones you let in on screen: one, a grid, or switching by itself.',
     steps: [
-      'First time only: select this node and follow the two setup steps (press Deploy to Cloudflare, wait about a minute, paste the address it shows, press Connect). It is free and you do it once.',
+      'First time only: select this node and follow the two setup steps (press Deploy to Cloudflare, wait about a minute, paste the address it shows, press Connect). It is free and you do it once; the Deploy page asks you for nothing. Phones on mobile data need a free TURN key, with steps in this node\'s panel.',
       'Wire Image to the screen (or an Output node). It shows the big QR code right away: people scan it with their phone camera and press Start.',
       'Select this node: every phone that joins appears in a list with a small live preview. Press Let in for the ones you want. Nothing reaches the screen before you do.',
       'Press Show now on a phone to put it on screen, or set Show to Grid of phones or Switch automatically. Press Remove to send someone away.',

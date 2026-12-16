@@ -1,6 +1,6 @@
 /** The phone page: join a room, stream the camera to the organiser. Small and dependency-free (only ../protocol and ./logic). */
 import type { FromPhone, PhoneStatus, Signal } from '../shared/protocol';
-import { DEFAULT_TITLE, INTRO, KEEP_OPEN, clientIdOr, iceUrl, initialState, parseLocation, qualityParams, reconnectDelay, reduce, statusText, wsUrl, type PhoneEvent, type PhoneState } from './logic';
+import { DEFAULT_TITLE, INTRO, KEEP_OPEN, clientIdOr, iceFrom, iceUrl, initialState, parseLocation, qualityParams, reconnectDelay, reduce, statusText, wsUrl, type PhoneEvent, type PhoneState } from './logic';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const loc = parseLocation(window.location);
@@ -115,6 +115,17 @@ function closePc() {
   pendingCandidates = [];
 }
 
+/** TURN costs the relay's owner bandwidth: ask for it only once, after a direct connection failed. */
+let turnAsked = false;
+async function fetchTurnOnce() {
+  if (turnAsked) return;
+  turnAsked = true;
+  try {
+    const r = await fetch(iceUrl(loc.relay, loc.room, true));
+    if (r.ok) { const l = iceFrom(await r.json()); if (l) iceServers = l; }
+  } catch { /* keep STUN */ }
+}
+
 async function startOffer() {
   if (!stream || state.phase !== 'live') return;
   closePc();
@@ -127,7 +138,7 @@ async function startOffer() {
   conn.onconnectionstatechange = () => {
     if (pc !== conn) return;
     if (conn.connectionState === 'connected') void applyQuality();
-    if (conn.connectionState === 'failed') void startOffer();
+    if (conn.connectionState === 'failed') void (async () => { await fetchTurnOnce(); void startOffer(); })();
   };
   try {
     const offer = await conn.createOffer();
@@ -291,7 +302,7 @@ async function boot() {
   render();
   try {
     const r = await fetch(iceUrl(loc.relay, loc.room));
-    if (r.ok) { const j = await r.json(); if (Array.isArray(j.iceServers) && j.iceServers.length) iceServers = j.iceServers; }
+    if (r.ok) { const l = iceFrom(await r.json()); if (l) iceServers = l; }
   } catch { /* keep the fallback */ }
   connect();
   let again = false;

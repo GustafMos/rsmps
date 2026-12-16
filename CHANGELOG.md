@@ -4,6 +4,9 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+### Changed
+- **Crowd Cameras**: the Deploy to Cloudflare page for your relay no longer asks for a TURN key, so it goes through. The node's panel shows whether phones on mobile data can connect and, if not, how to add a free TURN key later (and a Check again button). TURN is only used for phones that cannot connect directly and stops at a safety cap (default 500 GB per 30 days) so it never leaves the free tier.
+
 ## [0.90.0-beta.36] - 2026-12-16
 
 Fill cache no longer works through every frame of a still picture.

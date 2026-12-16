@@ -10,10 +10,12 @@
  *
  * HTTP API of a relay (base URL = the relay's origin, e.g. https://rsmps-crowd.example.workers.dev):
  *   POST /api/rooms            body {title?: string, kind?: 'cameras' | 'wall'} -> 200 {room, key, expiresAt, kind}   (makes a room; key = operator secret; kind defaults to 'cameras')
- *   GET  /api/ice?room=<room>                                -> 200 {iceServers: RTCIceServer[]} (short-lived TURN credentials, or STUN only); 404 when the room does not exist
+ *   GET  /api/ice?room=<room>[&turn=1]                       -> 200 {iceServers, turn: boolean, capped?: true}; STUN only unless turn=1 (a phone whose direct connection failed),
+ *                                                               then 3 h TURN credentials, only while the safety cap allows (TURN_SAFE_GB, default 500 GB per rolling 30 days, 0..900;
+ *                                                               Cloudflare itself has no spending cap); 404 when the room does not exist
  *   GET  /j/<room>                                           -> the phone page (crowd.html), which reads the room from its path
  *   GET  /w/<room>                                           -> the Screen Wall page (wall.html), same
- *   GET  /api/health                                         -> 200 {ok: true, version, features?: string[]}   (features has 'wall' from relay version 2 on)
+ *   GET  /api/health                                         -> 200 {ok: true, version, features?: string[], turn?: boolean, turnUsedGB?: number, turnCapGB?: number}   (features has 'wall' from relay version 2 on)
  * WebSocket:
  *   /api/rooms/<room>/ws?role=op              the operator (one at a time; a second operator socket replaces the first, and the first is closed with
  *                                             CLOSE.kicked). Its first message must be {t:'auth', key} within AUTH_TIMEOUT_MS (keys stay out of URLs and logs).
