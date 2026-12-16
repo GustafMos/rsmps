@@ -41,9 +41,27 @@ export interface EditClip {
   mute?: boolean;
 }
 
+/**
+ * A custom transition at a cut: the picture of wire `source` of the `transitions` input (a frame of nodes fed by the node's Outgoing,
+ * Incoming and Progress outputs) replaces the two clips around the cut for `duration` seconds, centred on the cut.
+ */
+export interface EditTransition {
+  id: string;
+  /** Id of the INCOMING clip: the cut is at its `start`. */
+  at: string;
+  /** Wire index into the `transitions` input. */
+  source: number;
+  /** Seconds, centred on the cut: the window is [cut - duration / 2, cut + duration / 2]. */
+  duration: number;
+}
+
 export interface MediaEdit {
   clips: EditClip[];
+  /** Custom transitions. Absent or empty = none (an edit that had none never gets the key). */
+  transitions?: EditTransition[];
 }
+
+export const MAX_TRANSITION_SECONDS = 60;
 
 export const MIN_DURATION = 0.04;
 
@@ -81,7 +99,29 @@ export function normalizeEdit(raw: unknown): MediaEdit {
     if (r.mute === true) c.mute = true;
     clips.push(c);
   }
-  return { clips };
+  const out: MediaEdit = { clips };
+  const trs = normalizeTransitions((raw as MediaEdit | null | undefined)?.transitions, clips);
+  if (trs.length) out.transitions = trs;
+  return out;
+}
+
+/** Valid transitions only: the incoming clip must exist (a video clip), one per cut, unique ids, duration clamped. */
+function normalizeTransitions(raw: unknown, clips: readonly EditClip[]): EditTransition[] {
+  if (!Array.isArray(raw)) return [];
+  const ids = new Set<string>();
+  const cuts = new Set<string>();
+  const out: EditTransition[] = [];
+  for (const r of raw as Partial<EditTransition>[]) {
+    if (!r || typeof r !== 'object' || typeof r.at !== 'string') continue;
+    if (!clips.some((c) => c.id === r.at && c.kind === 'video')) continue;
+    if (cuts.has(r.at)) continue;
+    let id = typeof r.id === 'string' && r.id ? r.id : 't';
+    if (ids.has(id)) id = `${id}_${ids.size}`;
+    ids.add(id);
+    cuts.add(r.at);
+    out.push({ id, at: r.at, source: Math.max(0, Math.round(num(r.source, 0))), duration: Math.min(MAX_TRANSITION_SECONDS, Math.max(MIN_DURATION, num(r.duration, 1))) });
+  }
+  return out;
 }
 
 export const clipEnd = (c: Pick<EditClip, 'start' | 'duration'>): number => c.start + c.duration;
@@ -149,6 +189,92 @@ export function activeAt(edit: MediaEdit, kind: EditKind, t: number): ActiveClip
 /** Clips whose source is needed at t (video clips with a wire). Used by the node to pull ONLY these. */
 export const activeVideo = (edit: MediaEdit, t: number): ActiveClip[] => activeAt(edit, 'video', t);
 
+/* ----------------------------------------------------------------------- */
+/* Custom transitions                                                        */
+/* ----------------------------------------------------------------------- */
+
+export interface TransitionAt {
+  tr: EditTransition;
+  /** The clip on the same track that ends at (or overlaps) the cut: the latest-ending one. */
+  outgoing: EditClip;
+  incoming: EditClip;
+  /** 0 at the start of the window, 1 at its end (0.5 for `nearestTransition` outside every window). */
+  progress: number;
+  /**
+   * Source seconds to pull for each clip at the asked time (`clip.in + (t - clip.start)`). Not clamped: it may run past the outgoing
+   * clip's end or before the incoming clip's in point, and may be negative. The caller pulls it anyway; a file source returns what it has,
+   * and when a pull returns null the caller holds the edge frame (the outgoing clip's last frame, the incoming clip's first).
+   */
+  aSeconds: number;
+  bSeconds: number;
+}
+
+interface Resolved { tr: EditTransition; outgoing: EditClip; incoming: EditClip; cut: number; lo: number; hi: number }
+
+/** Every transition that has both clips, with its cut and window. Order of the edit's list. */
+function resolveTransitions(edit: MediaEdit): Resolved[] {
+  const out: Resolved[] = [];
+  for (const tr of edit.transitions ?? []) {
+    const incoming = edit.clips.find((c) => c.id === tr.at && c.kind === 'video' && !c.mute);
+    if (!incoming) continue;
+    const cut = incoming.start;
+    let outgoing: EditClip | undefined;
+    for (const c of edit.clips) {
+      if (c === incoming || c.kind !== 'video' || c.mute || c.track !== incoming.track) continue;
+      if (!(c.start < cut - 1e-9) || clipEnd(c) < cut - 1e-9) continue;
+      if (!outgoing || clipEnd(c) > clipEnd(outgoing) + 1e-9 || (Math.abs(clipEnd(c) - clipEnd(outgoing)) <= 1e-9 && c.start > outgoing.start)) outgoing = c;
+    }
+    if (!outgoing) continue; // no clip to come from: the transition is ignored
+    out.push({ tr, outgoing, incoming, cut, lo: cut - tr.duration / 2, hi: cut + tr.duration / 2 });
+  }
+  return out;
+}
+
+const shape = (r: Resolved, t: number, progress: number): TransitionAt => ({
+  tr: r.tr,
+  outgoing: r.outgoing,
+  incoming: r.incoming,
+  progress,
+  aSeconds: r.outgoing.in + (t - r.outgoing.start),
+  bSeconds: r.incoming.in + (t - r.incoming.start),
+});
+
+const activeTransitions = (edit: MediaEdit, t: number): Resolved[] => {
+  const list = resolveTransitions(edit).filter((r) => t >= r.lo - 1e-9 && t <= r.hi + 1e-9);
+  // the lower track wins; on one track the earlier cut
+  list.sort((a, b) => a.incoming.track - b.incoming.track || a.cut - b.cut);
+  return list;
+};
+
+/**
+ * The custom transition running at time t (window [cut - d/2, cut + d/2]), or null. Used by BOTH parts of the node (the early part for the
+ * Outgoing / Incoming / Progress outputs, the main part to decide what to draw), so they always agree. When two are active at once the one
+ * on the LOWER track wins; the other is in `transitionsShadowedAt`.
+ */
+export function transitionAt(edit: MediaEdit, t: number): TransitionAt | null {
+  const r = activeTransitions(edit, t)[0];
+  return r ? shape(r, t, Math.min(1, Math.max(0, (t - r.lo) / r.tr.duration))) : null;
+}
+
+/** Transitions that are inside their window at t but lose to a lower track (their clips fall back to the normal overlap dissolve). */
+export function transitionsShadowedAt(edit: MediaEdit, t: number): EditTransition[] {
+  return activeTransitions(edit, t).slice(1).map((r) => r.tr);
+}
+
+/** The designing rule: outside every window, the transition whose cut is nearest to t, held at progress 0.5. Null when the edit has none. */
+export function nearestTransition(edit: MediaEdit, t: number): TransitionAt | null {
+  let best: Resolved | null = null;
+  let bd = Infinity;
+  for (const r of resolveTransitions(edit)) {
+    const d = Math.abs(r.cut - t);
+    if (d < bd - 1e-9 || (Math.abs(d - bd) <= 1e-9 && best && r.incoming.track < best.incoming.track)) {
+      bd = d;
+      best = r;
+    }
+  }
+  return best ? shape(best, t, 0.5) : null;
+}
+
 /** "00:12.5": minutes:seconds with one decimal. */
 export function formatTime(seconds: number): string {
   const s = Math.max(0, seconds);
@@ -179,11 +305,12 @@ export function groupOf(edit: MediaEdit, id: string): EditClip[] {
 
 const mapGroup = (edit: MediaEdit, id: string, fn: (c: EditClip) => EditClip): MediaEdit => {
   const ids = new Set(groupOf(edit, id).map((c) => c.id));
-  return { clips: edit.clips.map((c) => (ids.has(c.id) ? fn(c) : c)) };
+  return { ...edit, clips: edit.clips.map((c) => (ids.has(c.id) ? fn(c) : c)) };
 };
 
 export function updateClip(edit: MediaEdit, id: string, patch: Partial<EditClip>): MediaEdit {
   return {
+    ...edit,
     clips: edit.clips.map((c) => {
       if (c.id !== id) return c;
       const n = { ...c, ...patch };
@@ -203,6 +330,7 @@ export function moveClip(edit: MediaEdit, id: string, start: number, track?: num
   const group = groupOf(edit, id);
   const dt = Math.max(start - c.start, -Math.min(...group.map((g) => g.start)));
   return {
+    ...edit,
     clips: edit.clips.map((x) => {
       if (!group.includes(x)) return x;
       const moved = { ...x, start: x.start + dt };
@@ -257,13 +385,13 @@ export function splitAt(edit: MediaEdit, id: string, t: number): { edit: MediaEd
     clips.push({ ...c, id: rid, start: t, in: c.in + cut, duration: c.duration - cut, fadeIn: 0, fadeOut: Math.min(c.fadeOut, c.duration - cut), link });
     right.push(rid);
   }
-  return { edit: { clips }, right };
+  return { edit: { ...edit, clips }, right };
 }
 
 /** Delete a clip and everything linked to it. */
 export function removeClip(edit: MediaEdit, id: string): MediaEdit {
   const gone = new Set(groupOf(edit, id).map((c) => c.id));
-  return { clips: edit.clips.filter((c) => !gone.has(c.id)) };
+  return withClips(edit, edit.clips.filter((c) => !gone.has(c.id)));
 }
 
 /** Closest of `targets` to t within `threshold` seconds, else t unchanged. */
@@ -326,7 +454,7 @@ export function appendSource(edit: MediaEdit, port: 'clips' | 'sounds', wire: nu
       clips.push({ ...base, id: `c${counter++}`, kind: 'video', source: wire, track: 0, start, in: part.start, duration: Math.max(MIN_DURATION, part.duration), name: `${info.name} ${k + 1}` });
       start += Math.max(MIN_DURATION, part.duration);
     });
-    return { clips: clips.map((c) => (c.link === undefined ? stripLink(c) : c)) };
+    return withClips(edit, clips.map((c) => (c.link === undefined ? stripLink(c) : c)));
   }
   if (port === 'clips') {
     const start = editEnd(edit, 'video');
@@ -339,7 +467,12 @@ export function appendSource(edit: MediaEdit, port: 'clips' | 'sounds', wire: nu
     const start = editEnd(edit, 'audio');
     clips.push({ ...base, id: `c${counter++}`, kind: 'audio', source: wire, track: 0, start, in: info.asset ? (info.assetIn ?? 0) : 0, asset: info.asset });
   }
-  return { clips: clips.map((c) => (c.link === undefined ? stripLink(c) : c)) };
+  return withClips(edit, clips.map((c) => (c.link === undefined ? stripLink(c) : c)));
+}
+/** The edit with other clips, keeping its transitions (only those whose incoming clip is still there). */
+function withClips(edit: MediaEdit, clips: EditClip[]): MediaEdit {
+  const trs = edit.transitions?.filter((t) => clips.some((c) => c.id === t.at));
+  return trs && trs.length ? { clips, transitions: trs } : { clips };
 }
 function stripLink(c: EditClip): EditClip {
   const { link: _l, ...rest } = c;
@@ -350,7 +483,17 @@ function stripLink(c: EditClip): EditClip {
  * The wires of an input changed (ids in wire order before and after): keep every clip pointing at the same source. Wires that are gone
  * take their clips (and linked clips) with them; reordered wires renumber the clips; new wires are NOT handled here (see `appendSource`).
  */
-export function remapSources(edit: MediaEdit, port: 'clips' | 'sounds', before: readonly string[], after: readonly string[]): MediaEdit {
+export function remapSources(edit: MediaEdit, port: 'clips' | 'sounds' | 'transitions', before: readonly string[], after: readonly string[]): MediaEdit {
+  if (port === 'transitions') {
+    if (!edit.transitions?.length) return edit;
+    const trs: EditTransition[] = [];
+    for (const t of edit.transitions) {
+      const wireId = before[t.source];
+      const now = wireId === undefined ? -1 : after.indexOf(wireId);
+      if (now >= 0) trs.push(now === t.source ? t : { ...t, source: now });
+    }
+    return trs.length ? { ...edit, transitions: trs } : { clips: edit.clips };
+  }
   const kind: EditKind = port === 'clips' ? 'video' : 'audio';
   const gone = new Set<string>();
   const clips: EditClip[] = [];
@@ -367,7 +510,7 @@ export function remapSources(edit: MediaEdit, port: 'clips' | 'sounds', before: 
     } else clips.push(now === c.source ? c : { ...c, source: now });
   }
   const kept = clips.filter((c) => !(c.link && gone.has(`link:${c.link}`)));
-  return { clips: kept };
+  return withClips(edit, kept);
 }
 
 /**
@@ -391,5 +534,5 @@ export function syncParts(edit: MediaEdit, wire: number, info: Pick<SourceInfo, 
     clips.push({ id: `c${counter++}`, kind: 'video', source: wire, track: 0, start, in: part.start, duration, fadeIn: 0, fadeOut: 0, level: 1, name: `${info.name} ${k + 1}` });
     start += duration;
   });
-  return { clips };
+  return withClips(edit, clips);
 }
