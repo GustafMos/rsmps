@@ -4,6 +4,11 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+### Fixed
+- **Floating cards look**, from the first test: the grain is now only on the violet gradients and very faint (panels and cards have none); Export is one pill again instead of a cut-off arrow; the tick in the Output's Send to list is a normal small checkbox; project tabs are separate pills and their preview no longer stays after the pointer leaves; trim handles on node faces are slim bars that no longer look like sockets; the single pulse on still wires is gone.
+- With the graph over the picture, the centre is an open canvas instead of a box, and its corner button pops the picture out as a viewer card (and back).
+- The graph no longer opens zoomed out so far that nodes are unreadable in the Floating cards look (never below 70% on its own).
+
 ## [0.90.0-beta.35] - 2026-12-16
 
 A new look: floating cards, and wires that show what the graph is doing.
