@@ -321,6 +321,18 @@ function stateOf(gpu: NodeGpu): DeviceState {
   return st;
 }
 
+/** Tests only: forget what the last asks said (the moving detector, the asked keys, pictures in progress), so one test's asks never colour the next. Scenes stay (they are keyed by content). */
+export function rtResetForTests(): void {
+  for (const st of live.values()) {
+    for (const e of st.entries) destroyAccum(st.gpu, e.accum);
+    st.entries = [];
+    st.asked = [];
+    st.lastKey = null;
+    st.lastAt = 0;
+    st.movedAt = 0;
+  }
+}
+
 /** Remember that a picture cannot be traced here (the newest REFUSED_KEYS only). */
 function refuse(st: DeviceState, key: string, why: string): void {
   st.refused.delete(key);

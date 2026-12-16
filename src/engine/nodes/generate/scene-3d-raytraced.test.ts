@@ -1,5 +1,5 @@
 import { rtPipeline } from '../../lib/raytrace/rt-trace';
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { gasPart, liquidPart } from '../../lib/model-value';
 import { testAtlas } from '../../lib/raytrace/rt-testutil';
 import type { GasLook } from '../../lib/gas/render';
@@ -15,7 +15,7 @@ vi.mock('../../lib/liquid/render', async (orig) => {
 });
 import * as liquidRender from '../../lib/liquid/render';
 import { createGraph } from '../../graph';
-import { rtDispose, rtLimits } from '../../lib/raytrace/rt-render';
+import { rtDispose, rtLimits, rtResetForTests } from '../../lib/raytrace/rt-render';
 import { renderModelPartsFull } from '../../lib/model-render';
 import { applyCameraLight } from '../../lib/gen-3d';
 import { harness } from '../../testing';
@@ -24,6 +24,7 @@ import type { EvalResult } from '../../engine';
 import scene from './scene-3d.node';
 
 const T = { timeout: 300_000 };
+afterEach(() => rtResetForTests()); // one test's quick asks must not make the next test's first ask look like a moving view
 const noHost: Host = { assetInfo: () => null, assetFrame: async () => null };
 const phoneHost: Host = { assetInfo: () => null, assetFrame: async () => null, canRaytrace: () => false };
 let shared: ReturnType<typeof harness> | null = null;
@@ -131,9 +132,9 @@ async function sharpening(): Promise<void> {
     const n = last.res.provisional?.get('s');
     if (!n) break;
     notes.push(n);
-    expect(n).toMatch(/^Raytraced · \d+ of 16$/);
+    // a slow card can still be in the first pass for a few asks (asks stop between tile groups)
+    expect(n).toMatch(/^Raytraced · (starting|\d+ of 16)$/);
   }
-  console.log('DBG', JSON.stringify(notes), [...(last.res.notes ?? [])], [...last.res.timings.keys()], last.res.errors.size);
   expect(last.res.provisional).toBeUndefined();
   expect(last.res.notes?.get('s')).toMatch(/^Raytraced · done · \d+ samples/);
   expect(same(last.data, raster)).toBe(false); // the traced picture
