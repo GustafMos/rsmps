@@ -84,10 +84,10 @@ export default defineNode({
   guide: {
     does: 'Finds where a real projector stands from your 3D model, so the picture lands on the real object. Wire its Camera into the 3D Scene.',
     steps: [
-      'Wire the 3D model of the object into 3D Model.',
-      'Pick: turn the model and tap a corner you can also see on the real object. Do this for 4 points or more.',
-      'Aim: drag each cross until the projected cross sits on that real corner. With 6 points or more the lens shift is found too.',
-      'Wire Camera into the 3D Scene. Switch Show Guides off when it fits.',
+      'Quickest start: select your 3D Scene, open Do more and press Calibrate Projector. It adds this node and wires it in. Or wire the 3D model of the object into 3D Model yourself.',
+      'Pick: turn the model by dragging and tap a corner you can also see on the real object. Do this for 4 points or more. Each gets a number.',
+      'Aim: switch to Aim and drag each numbered cross until the projected cross sits on that real corner. With 6 points or more the lens shift is found too.',
+      'The scene snaps onto the object. The point that fits worst is circled; fix it or switch it off in the list. Switch Show Guides off when it fits.',
     ],
     needs: [{ input: 'model', hint: 'Wire a 3D model' }],
     seeAlso: ['scene-3d', 'camera', 'projection-map', 'corner-pin'],

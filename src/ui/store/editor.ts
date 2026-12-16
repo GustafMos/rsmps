@@ -1823,6 +1823,64 @@ export class Editor {
     this.quietEdit((g) => updateNodeAtPath(g, path, (n) => (n.type === 'projection-map' ? { ...n, params: { ...n.params, selected: surfaceId } } : n)));
   }
 
+  /** Projector Camera: which point is selected (a setting of the node, where you look: no undo step). */
+  selectProjectorPoint(nodeId: string, pointId: string): void {
+    this.quietNodeParam(nodeId, 'projector-camera', 'selected', pointId);
+  }
+
+  /** Projector Camera: Pick or Aim (a setting of the node, where you look: no undo step). */
+  setProjectorView(nodeId: string, view: 'pick' | 'aim'): void {
+    this.quietNodeParam(nodeId, 'projector-camera', 'view', view);
+  }
+
+  private quietNodeParam(nodeId: string, type: string, key: string, value: unknown): void {
+    const path = this.fullId(nodeId);
+    const here = nodeAtPath(this.state.graph, path);
+    if (!here || here.type !== type || here.params[key] === value) return;
+    this.quietEdit((g) => updateNodeAtPath(g, path, (n) => (n.type === type ? { ...n, params: { ...n.params, [key]: value } } : n)));
+  }
+
+  /** Is a Projector Camera already wired into this 3D Scene's Camera? */
+  hasProjectorCameraFor(sceneId: string): boolean {
+    const e = this.level.edges.find((x) => x.to.node === sceneId && x.to.port === 'camera');
+    return !!e && this.level.nodes.find((n) => n.id === e.from.node)?.type === 'projector-camera';
+  }
+
+  /**
+   * 3D Scene "Calibrate Projector": a Projector Camera left of the scene with the scene's first wired 3D model wired into it, its Camera
+   * wired into the scene's Camera (replacing a camera that was there; Undo brings it back), and its Guides laid over the scene's picture by a
+   * Stack Layers (the scene is the ground, Guides on top) that takes over every wire the scene's picture went out on. The Projector Camera is
+   * selected and the Stack's picture is viewed. ONE undo step. Returns the Projector Camera's id (null when not possible or already set up).
+   */
+  calibrateProjector(sceneId: string): string | null {
+    const scene = this.level.nodes.find((n) => n.id === sceneId);
+    if (!scene || scene.type !== 'scene-3d' || !this.registry.get('projector-camera') || !this.registry.get('stack') || this.hasProjectorCameraFor(sceneId)) return null;
+    const model = this.level.edges.find((e) => e.to.node === sceneId && e.to.port === 'models');
+    const goes = this.level.edges.filter((e) => e.from.node === sceneId && e.from.port === 'image');
+    let projector = '';
+    let stack = '';
+    this.editLevel((g0) => {
+      const pc = addNode(g0, this.registry, 'projector-camera', { x: scene.x - 380, y: scene.y + 320 });
+      projector = pc.node.id;
+      let g = pc.graph;
+      if (model) g = connect(g, this.registry, model.from, { node: projector, port: 'model' });
+      g = connect(g, this.registry, { node: projector, port: 'camera' }, { node: sceneId, port: 'camera' });
+      const st = addNode(g, this.registry, 'stack', { x: scene.x + 340, y: scene.y });
+      stack = st.node.id;
+      g = st.graph;
+      for (const e of goes) g = disconnect(g, e.id);
+      g = connect(g, this.registry, { node: sceneId, port: 'image' }, { node: stack, port: 'images' });
+      g = connect(g, this.registry, { node: projector, port: 'image' }, { node: stack, port: 'images' });
+      for (const e of goes) g = connect(g, this.registry, { node: stack, port: 'image' }, e.to);
+      return g;
+    });
+    if (!projector || !this.level.nodes.some((n) => n.id === projector)) return null;
+    this.patch({ selection: [projector], selectedFrame: null });
+    this.setViewed(this.fullId(stack));
+    this.toast(model ? 'Added a Projector Camera. Tap a corner of the model in the picture to start.' : 'Added a Projector Camera. Wire the scene\'s 3D model into it.', 'ok');
+    return projector;
+  }
+
   /**
    * Text "Animate letters": add a Write On, Letter Offset or Letter Colors beside the Text and wire it into its Letter effects input, ONE undo step.
    * When effects are already wired in, the new one is added at the END of the chain (the old last effect is wired into the new one, the new

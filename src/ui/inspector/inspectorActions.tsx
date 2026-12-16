@@ -409,6 +409,15 @@ function AddCornerPin({ id, ed, app }: ActionCtx) {
   );
 }
 
+function CalibrateProjector({ id, ed, app }: ActionCtx) {
+  return (
+    <div className="rs-insp__sec" data-calibrate-projector>
+      <button className="rs-btn rs-btn--primary" data-calibrate-projector-btn onClick={() => { if (ed.calibrateProjector(id)) frameGraph(app); }}>Calibrate Projector</button>
+      <p className="rs-insp__hint">Make the picture land on a real object: tap corners of the model, then drag each to the real corner. Adds a Projector Camera and wires it in.</p>
+    </div>
+  );
+}
+
 function AddProjectionMap({ id, ed, app }: ActionCtx) {
   return (
     <div className="rs-insp__sec" data-projection-map-setup>
@@ -572,6 +581,7 @@ export const INSPECTOR_ACTIONS: InspectorAction[] = [
   { id: 'corner-pin', page: 'add', section: 'Fit to a surface', applies: ({ ed, node }) => node.type === 'image-out' && has(ed, 'corner-pin') && !ed.hasCornerPinBefore(node.id), Panel: AddCornerPin },
   { id: 'projectors-side-by-side', page: 'add', section: 'Fit to a surface', applies: ({ ed, node }) => node.type === 'image-out' && ed.canSetUpProjectors(node.id), Panel: ProjectorsSideBySide },
   { id: 'projection-map', page: 'add', section: 'Fit to a surface', applies: ({ ed, node }) => node.type === 'image-out' && has(ed, 'projection-map') && !ed.hasNodeBefore(node.id, 'projection-map'), Panel: AddProjectionMap },
+  { id: 'calibrate-projector', page: 'add', section: 'Fit to a surface', applies: ({ ed, node }) => node.type === 'scene-3d' && has(ed, 'projector-camera') && has(ed, 'stack') && !ed.hasProjectorCameraFor(node.id), Panel: CalibrateProjector },
   { id: 'animate-letters', page: 'add', section: 'Text', applies: ({ ed, node }) => node.type === 'text' && has(ed, 'write-on') && has(ed, 'letter-offset') && has(ed, 'letter-colors') && !!ed.registry.get('text')?.inputs.letters, Panel: AnimateLetters },
   { id: 'droste-wobble', page: 'add', section: 'Use it for', applies: ({ node, wired }) => node.type === 'droste' && !wired.has('edge'), Panel: Wobble },
   { id: 'switch-fade', page: 'add', section: 'Use it for', applies: ({ node }) => node.type === 'switch', Panel: SwitchFade },

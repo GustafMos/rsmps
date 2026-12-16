@@ -6,10 +6,10 @@ Finds where a real projector stands from your 3D model, so the picture lands on 
 
 ## How to use
 
-1. Wire the 3D model of the object into 3D Model.
-2. Pick: turn the model and tap a corner you can also see on the real object. Do this for 4 points or more.
-3. Aim: drag each cross until the projected cross sits on that real corner. With 6 points or more the lens shift is found too.
-4. Wire Camera into the 3D Scene. Switch Show Guides off when it fits.
+1. Quickest start: select your 3D Scene, open Do more and press Calibrate Projector. It adds this node and wires it in. Or wire the 3D model of the object into 3D Model yourself.
+2. Pick: turn the model by dragging and tap a corner you can also see on the real object. Do this for 4 points or more. Each gets a number.
+3. Aim: switch to Aim and drag each numbered cross until the projected cross sits on that real corner. With 6 points or more the lens shift is found too.
+4. The scene snaps onto the object. The point that fits worst is circled; fix it or switch it off in the list. Switch Show Guides off when it fits.
 
 ## Needs to be wired
 
