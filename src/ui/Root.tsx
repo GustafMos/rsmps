@@ -12,6 +12,7 @@ import { PENDING_KEY, type PendingEdit } from './watchdog';
 import { beginSafety, installSafety, pushView, safetyStore } from './safety';
 import { installProcesses } from './store/processes';
 import { installCrowdRooms } from './store/crowdRooms';
+import { installWallRooms } from './store/wallRooms';
 import { installLiveRecord } from './store/liveRecord';
 import { installProjectMedia } from './store/projectMedia';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -131,6 +132,7 @@ export function Root() {
         const uninstall = installSafety(app);
         const uninstallProcesses = installProcesses(app);
         const uninstallCrowdRooms = installCrowdRooms(app);
+        const uninstallWallRooms = installWallRooms(app);
         const offAudioProblem = io.player.onAudioProblem((msg) => ed.toast(msg, 'error'));
         const cancelUpdate = startUpdateCheck(ed);
         const cancelThanks = startSupportPrompt(ed);
@@ -145,6 +147,7 @@ export function Root() {
           uninstall();
           uninstallProcesses();
           uninstallCrowdRooms();
+          uninstallWallRooms();
           unsubSafety();
           unsubOrbit();
           unsubOut.forEach((u) => u());

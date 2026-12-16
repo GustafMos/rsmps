@@ -37,6 +37,12 @@ describe('remote hold', () => {
     expect(describeHeld(held)).toContain('example.com');
     expect(graph.nodes.map((n) => !!n.bypass)).toEqual([true, true, false, true, true]);
   });
+  it('a Screen Wall node (it reaches a relay) is switched off like Crowd Cameras', () => {
+    const r = holdRemoteNodes(doc([node('w', 'screen-wall', { relay: 'https://rsmps-crowd.someone.workers.dev' }), node('w2', 'screen-wall', {})]), registry);
+    expect(r.held.map((h) => h.id)).toEqual(['w', 'w2']);
+    expect(r.held[0].host).toBe('rsmps-crowd.someone.workers.dev');
+    expect(r.graph.nodes.every((n) => n.bypass)).toBe(true);
+  });
   it('leaves a project without such nodes untouched', () => {
     const plain = doc([node('x', 'url-in', {})]);
     const r = holdRemoteNodes(plain, registry);

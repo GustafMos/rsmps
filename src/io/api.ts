@@ -159,9 +159,11 @@ export interface Player {
    * holder (`who`, default 'display'). When it is the active Output and the program feed is on, the picture is shared, not drawn twice.
    * A feed whose Output is deleted stops by itself.
    */
-  setNodeFeed(nodeId: string, on: boolean, who?: string, maxSide?: number): void;
-  /** The steady canvas of an Output's feed while it is on, else null. */
-  nodeFeedCanvas(nodeId: string): HTMLCanvasElement | null;
+  setNodeFeed(nodeId: string, on: boolean, who?: string, maxSide?: number, port?: string): void;
+  /** The steady canvas of an Output's feed while it is on, else null. `port`: a feed of that other output of the node (Screen Wall's `wall`), separate from the main one. */
+  nodeFeedCanvas(nodeId: string, port?: string): HTMLCanvasElement | null;
+  /** Draw a node feed again although nothing changed (a still picture must reach a viewer that connects later). */
+  refreshNodeFeed(nodeId: string, port?: string): void;
   play(): void;
   pause(): void;
   toggle(): void;
@@ -945,6 +947,8 @@ export interface Io {
   phone: PhoneApi;
   /** Crowd Cameras: audience phones join a room by QR code and stream their camera (see crowd.ts). */
   crowd: import('./crowd').CrowdApi;
+  /** Screen Wall: screens join a room by QR and each shows its part of one picture (see wall.ts). */
+  wall: import('./wall').WallApi;
   /** Motion sensors of the device the app runs on (see device-sensors.ts). Absent on implementations without them. */
   sensors?: DeviceSensorsApi;
   /** Record a live picture input into a clip in the Media library (the Record button on Camera In, Phone Camera and Stream In). */

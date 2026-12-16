@@ -17,6 +17,16 @@ there is no shared relay.
 
 To check by hand, open your address followed by `/api/health` in a browser: you should see `{"ok":true,...}`.
 
+## Screen Wall (new: deploy again to get it)
+
+The same relay also runs **Screen Wall**: phones, tablets and monitors scan a QR code from a Screen Wall node, each shows a code, one
+photo places them, and every screen then shows its part of one picture. Rooms for it are a second kind (`{"kind":"wall"}` when a room
+is made), screens join at `/w/<room>` and the app only asks the relay what it can do (`/api/health` lists `"features":["wall"]`
+from relay version 2). A relay set up before this does not know the new page: press **Deploy to Cloudflare** again (same button, same
+account, it updates your relay) and the app stops saying "Your relay is from before Screen Wall". Nothing changes for Crowd Cameras.
+A wall room holds up to 48 screens; the picture goes from the app to every screen as one video (never through this server), and a
+photo from a phone used as the camera goes the same way, small and never stored.
+
 ## Phones on mobile data (optional)
 
 Most phones connect straight to your computer. Some networks (many mobile data connections, hotel Wi-Fi) block that, and then
@@ -43,8 +53,8 @@ It prints your relay address. To update later, run `npm run deploy` again.
 
 This folder is the whole relay, fully self-contained (the button copies just this folder):
 `src/` the Worker and one Durable Object per room, `shared/` the message format and room rules (the app's own dev stand-in
-imports these too), `phone/` the page people see after scanning the QR code (`npm run build` makes `public/crowd.js` and
-`public/crowd.html` from it).
+imports these too, and the wall codes), `phone/` the pages people see after scanning the QR code: `index.html` + `main.ts` for
+Crowd Cameras and `wall.html` + `wall.ts` for Screen Wall (`npm run build` makes `public/crowd.*` and `public/wall.*` from them).
 
 ## Free plan limits (as of writing, check Cloudflare's pages for current numbers)
 
@@ -52,7 +62,7 @@ imports these too), `phone/` the page people see after scanning the QR code (`np
 - Durable Objects: 100,000 requests and 13,000 GB-seconds per day. Idle rooms sleep and cost nothing.
 - Message passing is cheap: incoming WebSocket messages count 1 request per 20 messages.
 - TURN: 1,000 GB per month free, which is a lot of hours of phone video for the few phones that need it.
-- A room holds up to 60 phones and is forgotten 15 minutes after the operator leaves.
+- A room holds up to 60 phones (48 screens in a Screen Wall room) and is forgotten 15 minutes after the operator leaves.
 
 If you go over, the relay stops answering until the next day; nothing is charged on the free plan.
 

@@ -14,7 +14,7 @@
  *
  * Coordinates: pixel (i, j) covers [i, i+1) x [j, j+1); its centre is (i + 0.5, j + 0.5). y points down.
  */
-import { MARKER_CELLS, matchCode } from './marker-code';
+import { MARKER_CELLS, matchCode, type CodeMatch } from './marker-code';
 import { homography, mapPoint, type Pt } from './marker-pose';
 
 export interface MarkerDetection {
@@ -38,6 +38,8 @@ export interface DetectOptions {
   allowMirror?: boolean;
   /** Smallest brightness difference between paper and ink (0..255, default 24). */
   minContrast?: number;
+  /** Which dictionary reads the 16 cells (default: the Marker Camera codes). Screen Wall passes its own (lib/wall-code.ts, `wallMatch`). */
+  match?: (read: number, allowMirror: boolean) => CodeMatch | null;
 }
 
 /** Bilinear sample at continuous (x, y), clamped at the border. */
@@ -351,7 +353,7 @@ function decodeQuad(g: Uint8Array, w: number, h: number, q: [Pt, Pt, Pt, Pt], sh
   }
   let read = 0;
   for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) if (cell(x + 1, y + 1) > thr) read |= 1 << (15 - (y * 4 + x));
-  const m = matchCode(read, o.allowMirror !== false);
+  const m = (o.match ?? matchCode)(read, o.allowMirror !== false);
   if (!m) return null;
   if (o.id !== undefined && o.id >= 0 && m.id !== o.id) return null;
   // which of the four picture corners is the marker's own top-left (see marker-code.ts: turned clockwise `turns` times, mirror first)

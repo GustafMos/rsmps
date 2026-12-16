@@ -2,6 +2,7 @@
  * Crowd Cameras: the rules of one room, shared by the Cloudflare relay (crowd-relay/) and the local stand-in (vite-plugins/crowd-relay.ts).
  * Pure logic: no Node or Cloudflare APIs. The caller wraps each socket in a Peer and feeds events in.
  */
+import { checkPlace, checkShow, checkSize } from './wall';
 import {
   CLOSE,
   RATE_BURST,
@@ -11,6 +12,9 @@ import {
   MAX_MESSAGE_BYTES,
   MAX_NAME,
   MAX_PHONES,
+  MAX_SCREENS,
+  isRoomKind,
+  type RoomKind,
   ROOM_ALPHABET,
   ROOM_IDLE_MS,
   ROOM_LEN,
@@ -20,6 +24,7 @@ import {
   type RoomInfo,
   type ToOperator,
   type ToPhone,
+  type ToScreen,
 } from './protocol';
 
 export interface Peer {
@@ -71,6 +76,8 @@ export interface RoomState {
   closed: boolean;
   /** client ids of removed phones (a removed person cannot rejoin with the same tab) */
   kicked: string[];
+  /** 'wall' = a Screen Wall room (screens, no phones); missing in older saved rooms = 'cameras' */
+  kind?: RoomKind;
 }
 
 /** Most removed client ids remembered. */
@@ -89,6 +96,8 @@ interface PhoneSlot {
   peer: Peer;
   name: string;
   client?: string;
+  /** a Screen Wall screen (ids start with 's'; phones' with 'p') */
+  screen: boolean;
 }
 
 /** A signalling payload that is well formed: {sdp: {type, sdp}} or {candidate: object | null}. */
@@ -111,10 +120,12 @@ export class Room {
   private byPeer = new Map<Peer, string>();
   /** operator sockets that have not sent {t:'auth'} yet */
   private pendingOps = new Set<Peer>();
+  readonly kind: RoomKind;
   private kicked: string[];
   private buckets = new Map<Peer, { tokens: number; at: number; dropped: number }>();
 
-  constructor(state: { code: string; key: string; info?: RoomInfo; nextId?: number; idleSince: number; closed?: boolean; kicked?: string[] }) {
+  constructor(state: { code: string; key: string; info?: RoomInfo; nextId?: number; idleSince: number; closed?: boolean; kicked?: string[]; kind?: RoomKind }) {
+    this.kind = isRoomKind(state.kind) ? state.kind : 'cameras';
     this.code = state.code;
     this.key = state.key;
     this.info = { title: cleanTitle(state.info?.title) };
@@ -125,7 +136,7 @@ export class Room {
   }
 
   state(): RoomState {
-    return { code: this.code, key: this.key, info: this.info, nextId: this.nextId, idleSince: this.idleSince, closed: this.closed, kicked: [...this.kicked] };
+    return { code: this.code, key: this.key, info: this.info, nextId: this.nextId, idleSince: this.idleSince, closed: this.closed, kicked: [...this.kicked], ...(this.kind === 'wall' ? { kind: this.kind } : {}) };
   }
 
   /** The operator is away and has been for ROOM_IDLE_MS (or the room was closed). */
@@ -187,22 +198,35 @@ export class Room {
     this.pendingOps.delete(peer);
     this.restoreOperator(peer);
     this.idleSince = now;
-    this.sendOperator({ t: 'welcome', room: this.code, info: this.info, expiresAt: this.expiresAt(now), phones: [...this.phones].map(([id, p]) => ({ id, name: p.name })) });
+    this.sendOperator({ t: 'welcome', room: this.code, info: this.info, expiresAt: this.expiresAt(now), phones: [...this.phones].map(([id, p]) => ({ id, name: p.name })), ...(this.kind === 'wall' ? { kind: this.kind } : {}) });
     for (const p of this.phones.values()) send(p.peer, { t: 'operator', present: true } satisfies ToPhone);
     return true;
   }
 
-  /** Phone socket opened. Returns its id, or null when the room is full or closed (the peer is closed). */
+  /** Phone socket opened (cameras rooms). Returns its id, or null when the room is full, closed or a wall room (the peer is closed). */
   openPhone(peer: Peer, now: number): string | null {
+    return this.openMember(peer, false);
+  }
+
+  /** Screen socket opened (wall rooms). Same as openPhone for the other kind of room. */
+  openScreen(peer: Peer, now: number): string | null {
+    return this.openMember(peer, true);
+  }
+
+  private openMember(peer: Peer, screen: boolean): string | null {
     if (this.closed) {
       refuse(peer, CLOSE.unknownRoom, 'room closed');
       return null;
     }
-    if (this.phones.size >= MAX_PHONES) {
+    if ((this.kind === 'wall') !== screen) {
+      refuse(peer, CLOSE.badMessage, screen ? 'not a wall room' : 'this is a wall room');
+      return null;
+    }
+    if (this.phones.size >= (screen ? MAX_SCREENS : MAX_PHONES)) {
       refuse(peer, CLOSE.full, 'room full');
       return null;
     }
-    const id = `p${this.nextId++}`;
+    const id = `${screen ? 's' : 'p'}${this.nextId++}`;
     this.restorePhone(id, peer, '');
     send(peer, { t: 'welcome', id, room: this.info, operator: !!this.operator } satisfies ToPhone);
     this.sendOperator({ t: 'joined', id });
@@ -224,7 +248,7 @@ export class Room {
   }
 
   restorePhone(id: string, peer: Peer, name: string, client?: string): void {
-    this.phones.set(id, { peer, name: name.slice(0, MAX_NAME), client: isClientId(client) ? client : undefined });
+    this.phones.set(id, { peer, name: name.slice(0, MAX_NAME), client: isClientId(client) ? client : undefined, screen: id.startsWith('s') });
     this.byPeer.set(peer, id);
     const n = Number(id.slice(1));
     if (Number.isInteger(n) && n >= this.nextId) this.nextId = n + 1;
@@ -290,6 +314,7 @@ export class Room {
   private fromPhone(id: string, msg: { t: string; [k: string]: unknown }): void {
     const slot = this.phones.get(id);
     if (!slot) return;
+    if (slot.screen) return this.fromScreen(id, slot, msg);
     switch (msg.t) {
       case 'hello': {
         if (typeof msg.name !== 'string' || typeof msg.camera !== 'string' || !CAMERAS.includes(msg.camera)) return;
@@ -315,11 +340,50 @@ export class Room {
     }
   }
 
+  private fromScreen(id: string, slot: PhoneSlot, msg: { t: string; [k: string]: unknown }): void {
+    switch (msg.t) {
+      case 'hello': {
+        const size = checkSize(msg.w, msg.h, msg.dpr);
+        if (typeof msg.name !== 'string' || !isClientId(msg.client) || !size) return;
+        if (this.kicked.includes(msg.client)) {
+          this.phones.delete(id);
+          this.byPeer.delete(slot.peer);
+          close(slot.peer, CLOSE.kicked, 'removed');
+          this.sendOperator({ t: 'left', id });
+          return;
+        }
+        slot.name = msg.name.slice(0, MAX_NAME);
+        slot.client = msg.client;
+        this.sendOperator({ from: id, t: 'hello', name: slot.name, client: msg.client, ...size });
+        return;
+      }
+      case 'signal':
+        if (validSignal(msg.data)) this.sendOperator({ from: id, t: 'signal', data: msg.data as never });
+        return;
+      case 'bye':
+        this.sendOperator({ from: id, t: 'bye' });
+        return;
+    }
+  }
+
   private fromOperator(msg: { t: string; [k: string]: unknown }, now: number): void {
     const to = typeof msg.to === 'string' ? this.phones.get(msg.to) : undefined;
     switch (msg.t) {
+      case 'show': {
+        const v = to?.screen ? checkShow(msg) : null;
+        if (to && v) send(to.peer, { t: 'show', ...v } satisfies ToScreen);
+        return;
+      }
+      case 'place': {
+        const v = to?.screen ? checkPlace(msg) : null;
+        if (to && v) send(to.peer, { t: 'place', ...v } satisfies ToScreen);
+        return;
+      }
+      case 'camera':
+        if (to?.screen && typeof msg.on === 'boolean') send(to.peer, { t: 'camera', on: msg.on } satisfies ToScreen);
+        return;
       case 'status':
-        if (to && typeof msg.status === 'string' && STATUSES.includes(msg.status as PhoneStatus)) send(to.peer, { t: 'status', status: msg.status as PhoneStatus } satisfies ToPhone);
+        if (to && !to.screen && typeof msg.status === 'string' && STATUSES.includes(msg.status as PhoneStatus)) send(to.peer, { t: 'status', status: msg.status as PhoneStatus } satisfies ToPhone);
         return;
       case 'signal':
         if (to && validSignal(msg.data)) send(to.peer, { t: 'signal', data: msg.data as never } satisfies ToPhone);

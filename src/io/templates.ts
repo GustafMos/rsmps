@@ -594,6 +594,34 @@ export const TEMPLATES: Template[] = [
     ),
   }),
   make({
+    id: 'screen-wall',
+    title: 'Screen Wall',
+    group: 'Video art',
+    description: 'One picture across separate screens (phones, tablets, a monitor). Three example screens are placed: select Screen Wall and drop a photo of yours.',
+    graph: build(
+      'Screen Wall',
+      [
+        { id: 'moving', type: 'noise', label: 'Moving picture: swap for yours', params: { scale: 380, octaves: 3, evolution: 2 } },
+        {
+          id: 'wall',
+          type: 'screen-wall',
+          label: 'Drop a photo of your screens',
+          params: {
+            aspect: 1.7778,
+            screens: [
+              { id: 's1', name: 'Phone', code: 0, w: 390, h: 844, quad: [[0.04, 0.12], [0.2, 0.12], [0.2, 0.88], [0.04, 0.88]] },
+              { id: 's2', name: 'Tablet', code: 1, w: 820, h: 1180, quad: [[0.3, 0.1], [0.58, 0.1], [0.58, 0.9], [0.3, 0.9]] },
+              { id: 's3', name: 'Monitor', code: 2, w: 1280, h: 720, quad: [[0.66, 0.25], [0.96, 0.25], [0.96, 0.75], [0.66, 0.75]] },
+            ],
+          },
+        },
+        OUT,
+      ],
+      ['moving>wall', 'wall>out'],
+      { width: 1280, height: 720 },
+    ),
+  }),
+  make({
     id: 'build-your-own-glitch',
     title: 'Build your own glitch',
     group: 'Video art',
@@ -1864,6 +1892,7 @@ const TAB_OVERRIDE: Record<string, TemplateTab> = {
   'wrapped-neon-background': 'Motion & graphics',
   'cube-on-scope': 'Sound',
   'projection-mapping': 'Live',
+  'screen-wall': 'Live',
   'stream-alerts': 'Live',
   'picture-in-picture': 'Live',
   'camera-mocap': 'Live',

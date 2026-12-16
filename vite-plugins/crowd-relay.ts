@@ -1,6 +1,7 @@
 /**
  * Vite plugin: a local stand-in for the Crowd Cameras relay (crowd-relay/), same paths and messages, rooms kept in memory.
- *  - POST /api/rooms, GET /api/ice (no servers), GET /api/health, WebSocket /api/rooms/<room>/ws, GET /j/<room> (the phone page).
+ *  - POST /api/rooms (kind 'cameras' or 'wall'), GET /api/ice (no servers), GET /api/health, WebSocket /api/rooms/<room>/ws, GET /j/<room> (the phone page),
+ *    GET /w/<room> (the Screen Wall page). `?old=1` is not supported: tests that need an old relay start their own tiny server.
  * Works in plain `npm run dev` and, through the https front of phone-link.ts, in `npm run dev:lan` (so phones can use it).
  */
 import { readFile } from 'node:fs/promises';
@@ -10,7 +11,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Duplex } from 'node:stream';
 import type { Plugin } from 'vite';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { AUTH_TIMEOUT_MS, CLOSE, ROOM_IDLE_MS, isRoomCode } from '../crowd-relay/shared/protocol';
+import { AUTH_TIMEOUT_MS, CLOSE, ROOM_IDLE_MS, isRoomCode, isRoomKind, type RoomKind } from '../crowd-relay/shared/protocol';
 import { MAX_TITLE, Room, newKey, newRoomCode, type Peer } from '../crowd-relay/shared/room';
 
 const MAX_BODY = 2048;
@@ -60,11 +61,12 @@ export function crowdRelay(): Plugin {
       server.middlewares.use(async (req, res, next) => {
         const url = new URL(req.url ?? '/', 'http://x');
         const path = url.pathname;
-        if (!path.startsWith('/api/') && !path.startsWith('/j/')) return next();
+        if (!path.startsWith('/api/') && !path.startsWith('/j/') && !path.startsWith('/w/')) return next();
         try {
-          if (path.startsWith('/j/')) {
-            const html = await readFile(resolve(server.config.root, 'crowd-relay/phone/index.html'), 'utf8');
-            const out = await server.transformIndexHtml('/crowd.html', html, req.originalUrl);
+          if (path.startsWith('/j/') || path.startsWith('/w/')) {
+            const wallPage = path.startsWith('/w/');
+            const html = await readFile(resolve(server.config.root, wallPage ? 'crowd-relay/phone/wall.html' : 'crowd-relay/phone/index.html'), 'utf8');
+            const out = await server.transformIndexHtml(wallPage ? '/wall.html' : '/crowd.html', html, req.originalUrl);
             res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
             res.end(out);
             return;
@@ -74,7 +76,7 @@ export function crowdRelay(): Plugin {
             res.end();
             return;
           }
-          if (path === '/api/health') return reply(res, 200, { ok: true, version: 'dev' });
+          if (path === '/api/health') return reply(res, 200, { ok: true, version: 'dev', features: ['wall'] });
           if (path === '/api/ice' && req.method === 'GET') {
             if (!isRoomCode(url.searchParams.get('room') ?? '')) return reply(res, 400, { error: 'bad room' });
             return reply(res, 200, { iceServers: [] });
@@ -83,10 +85,15 @@ export function crowdRelay(): Plugin {
             const text = await readBody(req);
             if (text === null) return reply(res, 413, { error: 'too big' });
             let title = '';
+            let kind: RoomKind = 'cameras';
             if (text.trim()) {
               try {
                 const v = JSON.parse(text);
                 if (v && typeof v.title === 'string') title = v.title.slice(0, MAX_TITLE);
+                if (v && v.kind !== undefined) {
+                  if (!isRoomKind(v.kind)) return reply(res, 400, { error: 'bad kind' });
+                  kind = v.kind;
+                }
               } catch {
                 return reply(res, 400, { error: 'bad json' });
               }
@@ -94,8 +101,8 @@ export function crowdRelay(): Plugin {
             const code = newRoomCode(rnd);
             const key = newKey(rnd);
             const now = Date.now();
-            rooms.set(code, new Room({ code, key, info: { title }, idleSince: now }));
-            return reply(res, 200, { room: code, key, expiresAt: now + ROOM_IDLE_MS });
+            rooms.set(code, new Room({ code, key, info: { title }, idleSince: now, kind }));
+            return reply(res, 200, { room: code, key, expiresAt: now + ROOM_IDLE_MS, kind });
           }
           reply(res, 404, { error: 'not found' });
         } catch (err) {
@@ -117,7 +124,8 @@ export function crowdRelay(): Plugin {
           room.awaitOperator(peer); // the key comes as the first message
           const t = setTimeout(() => room.authTimeout(peer), AUTH_TIMEOUT_MS);
           ws.on('close', () => clearTimeout(t));
-        } else room.openPhone(peer, Date.now());
+        } else if (url.searchParams.get('role') === 'screen') room.openScreen(peer, Date.now());
+        else room.openPhone(peer, Date.now());
         ws.on('message', (data, isBinary) => {
           if (isBinary) return ws.close(CLOSE.badMessage, 'bad message');
           room.message(peer, data.toString(), Date.now());

@@ -1,0 +1,117 @@
+import { describe, expect, it } from 'vitest';
+import type { WallScreen } from '../engine/lib/wall-layout';
+import { WALL_COUNT } from '../engine/lib/wall-code';
+import { DOT_TEXT, applyJoin, bitrateFor, dotOf, liveSummary, lowestFreeCode, notInPhoto, placeFor, showFor, throttleWait, type ScreenState } from './wall-compose';
+
+const scr = (id: string, code: number, extra: Partial<WallScreen> = {}): WallScreen => ({ id, name: id, code, quad: [[0, 0], [0.5, 0], [0.5, 1], [0, 1]], w: 400, h: 800, on: true, ...extra });
+const C = (n: number) => n.toString(16).padStart(16, '0');
+const st = (o: Partial<ScreenState> = {}): ScreenState => ({ here: true, rtc: true, camera: false, ...o });
+
+describe('codes for joining screens', () => {
+  it('gives the lowest free code', () => {
+    expect(lowestFreeCode([])).toBe(0);
+    expect(lowestFreeCode([0, 1, 3])).toBe(2);
+    expect(lowestFreeCode(Array.from({ length: WALL_COUNT }, (_, i) => i))).toBe(-1);
+  });
+  it('a new device is added with its code, no place yet, and a number in its name', () => {
+    const r = applyJoin([], { client: C(1), name: 'Phone', w: 390, h: 844 });
+    expect(r.isNew).toBe(true);
+    expect(r.list).toHaveLength(1);
+    expect(r.screen).toMatchObject({ id: C(1), code: 0, w: 390, h: 844, on: true, found: false, name: 'Phone 1' });
+    const r2 = applyJoin(r.list, { client: C(2), name: 'Tablet', w: 820, h: 1180 });
+    expect(r2.screen?.code).toBe(1);
+  });
+  it('a code freed by a removed screen is reused', () => {
+    const list = [scr(C(1), 0), scr(C(3), 2)];
+    expect(applyJoin(list, { client: C(9), name: 'x', w: 1, h: 1 }).screen?.code).toBe(1);
+  });
+  it('the same device again keeps code, place, name and switch; a changed size makes the place unknown', () => {
+    const list = [scr(C(1), 5, { name: 'Left', on: false })];
+    const same = applyJoin(list, { client: C(1), name: 'Phone', w: 400, h: 800 });
+    expect(same.changed).toBe(false);
+    expect(same.list[0]).toEqual(list[0]);
+    const turned = applyJoin(list, { client: C(1), name: 'Phone', w: 800, h: 400 });
+    expect(turned.changed).toBe(true);
+    expect(turned.list[0]).toMatchObject({ code: 5, name: 'Left', on: false, w: 800, h: 400, found: false });
+    expect(turned.list[0].quad).toEqual(list[0].quad);
+  });
+  it('the 49th device is refused', () => {
+    const full = Array.from({ length: WALL_COUNT }, (_, i) => scr(C(i + 1), i));
+    const r = applyJoin(full, { client: C(99), name: 'x', w: 1, h: 1 });
+    expect(r.refused).toBe(true);
+    expect(r.list).toHaveLength(WALL_COUNT);
+  });
+  it('a hostile name is cleaned', () => {
+    const r = applyJoin([], { client: C(1), name: '<img src=x onerror=alert(1)>'.padEnd(60, 'a'), w: 10, h: 10 });
+    expect(r.screen?.name).not.toMatch(/[<>]/);
+    expect(r.screen!.name.length).toBeLessThanOrEqual(40);
+  });
+});
+
+describe('what a screen is told', () => {
+  it('shows the picture only for screens found in the photo and switched on', () => {
+    expect(showFor(scr('a', 3), 1, 'picture')).toEqual({ what: 'picture', code: 3, n: 1 });
+    expect(showFor(scr('a', 3, { found: false }), 2, 'picture')).toEqual({ what: 'code', code: 3, n: 2 });
+    expect(showFor(scr('a', 3, { on: false }), 2, 'picture')).toEqual({ what: 'blank', code: 3, n: 2 });
+    expect(showFor(scr('a', 3), 1, 'codes').what).toBe('code');
+    expect(showFor(scr('a', 3, { on: false }), 1, 'codes').what).toBe('code');
+  });
+  it('place: a matrix for found screens, null otherwise', () => {
+    const p = placeFor(scr('a', 0), 2, 1920, 960);
+    expect(p.pw).toBe(1920);
+    expect(p.m).toHaveLength(16);
+    expect(p.m!.every(Number.isFinite)).toBe(true);
+    expect(placeFor(scr('a', 0, { found: false }), 2, 1920, 960).m).toBeNull();
+    expect(placeFor(scr('a', 0, { on: false }), 2, 1920, 960).m).toBeNull();
+  });
+  it('the matrix puts the left half of the picture on the whole of a screen that covers the left half', () => {
+    // screen quad = left half of the wall, aspect 2 (wall 2:1), screen page 400 x 800 (the same 1:2 shape as the left half of a 2:1 wall)
+    const m = placeFor(scr('a', 0), 2, 1000, 500).m!;
+    // matrix3d column-major: x' = (m0 x + m4 y + m12) / w, w = m3 x + m7 y + m15
+    const at = (x: number, y: number) => {
+      const w = m[3] * x + m[7] * y + m[15];
+      return [(m[0] * x + m[4] * y + m[12]) / w, (m[1] * x + m[5] * y + m[13]) / w];
+    };
+    const tl = at(0, 0), br = at(500, 500); // picture px (0,0) and the middle-bottom
+    expect(tl[0]).toBeCloseTo(0, 3);
+    expect(tl[1]).toBeCloseTo(0, 3);
+    expect(br[0]).toBeCloseTo(400, 2);
+    expect(br[1]).toBeCloseTo(800, 2);
+  });
+});
+
+describe('status and words', () => {
+  it('dot per screen', () => {
+    const a = scr('a', 0, { found: undefined });
+    expect(dotOf(a, undefined, 'picture')).toBe('lost');
+    expect(dotOf(a, st(), 'picture')).toBe('picture');
+    expect(dotOf(a, st({ rtc: false }), 'picture')).toBe('connecting');
+    expect(dotOf(a, st(), 'codes')).toBe('code');
+    expect(dotOf(scr('b', 1, { found: false }), st(), 'picture')).toBe('code');
+    expect(dotOf(a, st({ camera: true }), 'picture')).toBe('camera');
+    for (const k of Object.keys(DOT_TEXT)) expect(DOT_TEXT[k as keyof typeof DOT_TEXT]).toBeTruthy();
+  });
+  it('the node line', () => {
+    const list = [scr('a', 0), scr('b', 1), scr('c', 2), scr('d', 3), scr('e', 4, { found: false })];
+    const states = new Map(list.map((s) => [s.id, st()]));
+    expect(liveSummary(list, states, 'picture', { made: true })).toBe('5 screens · 4 showing the picture');
+    expect(liveSummary([], new Map(), 'picture', { made: true })).toBe('No screens yet: scan the QR code on each device');
+    expect(liveSummary([], new Map(), 'picture', { made: false, norelay: true })).toMatch(/Needs your relay/);
+    expect(liveSummary([], new Map(), 'picture', { made: false })).toMatch(/making the room/);
+    expect(liveSummary(list, states, 'picture', { made: true, offline: true })).toBe('reconnecting…');
+    const fresh = [scr('a', 0, { found: false }), scr('b', 1, { found: false })];
+    expect(liveSummary(fresh, new Map(fresh.map((s) => [s.id, st()])), 'picture', { made: true })).toBe('2 screens · take a photo of them');
+  });
+  it('says which screens were not in the photo', () => {
+    expect(notInPhoto([scr('a', 0), scr('b', 1), scr('c', 2), scr('d', 3, { found: false })])).toEqual(['Screen 4 was not in the photo']);
+  });
+  it('bitrate follows the quality; place messages go out 10 a second', () => {
+    expect(bitrateFor('1280')).toBe(4_000_000);
+    expect(bitrateFor('1920')).toBe(8_000_000);
+    expect(bitrateFor('2560')).toBe(12_000_000);
+    expect(bitrateFor('3840')).toBe(20_000_000);
+    expect(throttleWait(1000, 1030)).toBe(70);
+    expect(throttleWait(1000, 1100)).toBe(0);
+    expect(throttleWait(0, 5000)).toBe(0);
+  });
+});
