@@ -25,6 +25,10 @@ export interface PluginEditor {
    * nothing yet. For overlays that draw live positions; poll it from a timer or `requestAnimationFrame`, it is not announced by `subscribe`.
    */
   stateOf(nodeId: string): unknown;
+  /** The project's work mode ("How you'll use this project"): live nodes that keep state only run in 'live'. */
+  workMode(): 'live' | 'render' | undefined;
+  /** Switch the project's work mode (inside `batch`, part of the one undo step). A pack's one-step setup uses it so the thing it just built works at once. */
+  setWorkMode(mode: 'live' | 'render'): void;
   /** Called after every change of the graph or the selection. Returns the stop function. */
   subscribe(fn: () => void): () => void;
 }

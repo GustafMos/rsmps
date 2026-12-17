@@ -45,6 +45,8 @@ export function makePluginEditor(ed: Editor): PluginEditor {
       };
     },
     stateOf: (nodeId) => ed.liveStateOf(nodeId),
+    workMode: () => ed.state.graph.project.workMode,
+    setWorkMode: (mode) => ed.setProject({ workMode: mode }),
     subscribe: (fn) => ed.store.subscribe(fn),
   };
 }

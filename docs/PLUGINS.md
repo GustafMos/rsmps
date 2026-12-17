@@ -178,7 +178,7 @@ api.editor(): PluginEditor
 - **Pages** get `{ ed, close() }`. They are listed under File > Pages (More > Pages on a phone) and in Plugins. The node graph keeps running underneath;
   a page changes nodes through `ed` like the inspector does. Back or Esc returns to the graph.
 - **PluginEditor** (the only way to change the project): `addNodeAt(type, {x, y}, params?)`, `connect(from, to)`, `disconnect(edgeId)`, `setParam(nodeId, key, value)`,
-  `setParams(nodeId, patch)`, `stateOf(nodeId)` (a read-only copy of what a live node last kept, see below), `select(ids)`, `batch(fn)` (everything inside is one undo step), `undo()`, `toast(text, kind?)`, `read()` (a copy of the shown nodes, wires
+  `setParams(nodeId, patch)`, `stateOf(nodeId)` (a read-only copy of what a live node last kept, see below), `workMode()` / `setWorkMode('live' | 'render')` (the project's work mode, for one-step setups of live nodes), `select(ids)`, `batch(fn)` (everything inside is one undo step), `undo()`, `toast(text, kind?)`, `read()` (a copy of the shown nodes, wires
   and selection) and `subscribe(fn)`. Engine internals are not exposed. `api.ui.useGraph()` is the same as `read()` as a React hook.
 
 ### Live nodes and saved state
