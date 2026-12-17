@@ -1996,7 +1996,9 @@ const TAB_OVERRIDE: Record<string, TemplateTab> = {
   'camera-mocap': 'Live',
   'face-capture-avatar': 'Live',
 };
-export const templateTab = (t: Template): TemplateTab => TAB_OVERRIDE[t.id] ?? GROUP_TAB[t.group as TemplateGroup] ?? 'Motion & graphics';
+/** Groups that plugin packs add, by the tab they belong in (any other pack group lands in Motion & graphics). */
+const PACK_GROUP_TAB: Record<string, TemplateTab> = { Tabletop: 'Games' };
+export const templateTab = (t: Template): TemplateTab => TAB_OVERRIDE[t.id] ?? GROUP_TAB[t.group as TemplateGroup] ?? PACK_GROUP_TAB[t.group] ?? 'Motion & graphics';
 
 /** Templates by tab (empty tabs left out), each tab by group. */
 export const templateTabs = (list: readonly Template[] = TEMPLATES): { tab: TemplateTab; groups: { group: string; items: Template[] }[] }[] =>
