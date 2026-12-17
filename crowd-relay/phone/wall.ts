@@ -5,7 +5,7 @@
  */
 import type { FromScreen, Signal } from '../shared/protocol';
 import { PHOTO_CHUNK, codeRectOnScreen, photoMessages, wallCellWhite } from '../shared/wall';
-import { PHOTO_MAX_SIDE, WALL_TEXT, defaultName, initialWall, parseWallLocation, photoSize, pictureStyle, reduceWall, viewOf, wallReconnectDelay, wallWsUrl, type WallEvent, type WallState } from './wall-logic';
+import { LINK_REPORT_MS, PHOTO_MAX_SIDE, WALL_TEXT, defaultName, initialWall, jitterTarget, linkFromStats, parseWallLocation, photoSize, pictureStyle, reduceWall, treeDiff, viewOf, wallReconnectDelay, wallWsUrl, type LinkMemory, type WallEvent, type WallState } from './wall-logic';
 import { clientIdOr, iceFrom, iceHasTurn, iceUrl, routeWant, STUN_ONLY } from './logic';
 import { enterFullScreen, layoutBox, mountFullScreenBar, type FullBar } from './wall-fullscreen';
 
@@ -31,6 +31,13 @@ let timer: number | undefined;
 let wake: { release: () => Promise<void> } | null = null;
 let resizeTimer: number | undefined;
 let lastSize = '';
+/** passing the picture on: where this screen's picture comes from (null = the organiser) and the screens it feeds */
+interface Kid { pc: RTCPeerConnection; pending: RTCIceCandidateInit[] }
+const kidTries = new Map<string, number>();
+let stream: MediaStream | null = null;
+const kids = new Map<string, Kid>();
+let linkMem: LinkMemory | null = null;
+let linkTimer: number | undefined;
 let fsBar: FullBar | undefined;
 
 const send = (m: FromScreen) => { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); };
@@ -97,7 +104,10 @@ function dispatch(ev: WallEvent) {
   state = r.state;
   const fx = r.fx;
   if (fx.hello) sendHello();
-  if (fx.signal) void onSignal(fx.signal);
+  if (fx.signal && state.parent === null) void onSignal(fx.signal, null);
+  if (fx.peerSignal) void onPeerSignal(fx.peerSignal.peer, fx.peerSignal.data);
+  if (fx.tree) onTree(fx.tree);
+  if (fx.delay !== undefined) applyDelay();
   if (fx.teardown) teardown();
   if (fx.reconnect) scheduleReconnect();
   render();
@@ -127,6 +137,7 @@ function scheduleReconnect() {
 
 // ---- video: the operator offers, this side answers ----
 function closePc() {
+  linkMem = null;
   if (pc) { pc.onicecandidate = null; pc.onconnectionstatechange = null; pc.ontrack = null; pc.ondatachannel = null; pc.close(); pc = null; }
   channel = null;
   pending = [];
@@ -168,7 +179,9 @@ async function changeRoute(want: 'turn' | 'direct') {
   send({ t: 'route-result', turn: ok });
 }
 
-async function onSignal(data: Signal) {
+/** `via`: the screen the offer comes from, null = the organiser. Answers and candidates go back the same way. */
+async function onSignal(data: Signal, via: string | null) {
+  const reply = (d: Signal) => send(via === null ? { t: 'signal', data: d } : { t: 'peer-signal', peer: via, data: d });
   try {
     if ('sdp' in data) {
       if (data.sdp.type !== 'offer') return;
@@ -176,11 +189,14 @@ async function onSignal(data: Signal) {
       const conn = new RTCPeerConnection({ iceServers });
       pc = conn;
       conn.onconnectionstatechange = () => { if (conn.connectionState === 'failed') void fetchTurnOnce(conn); };
-      conn.onicecandidate = (e) => { if (pc === conn) send({ t: 'signal', data: { candidate: e.candidate ? (e.candidate.toJSON() as RTCIceCandidateInit) : null } }); };
+      conn.onicecandidate = (e) => { if (pc === conn) reply({ candidate: e.candidate ? (e.candidate.toJSON() as RTCIceCandidateInit) : null }); };
       conn.ontrack = (e) => {
         const v = $('pic') as HTMLVideoElement;
-        v.srcObject = e.streams[0] ?? new MediaStream([e.track]);
+        stream = e.streams[0] ?? new MediaStream([e.track]);
+        v.srcObject = stream;
         void v.play().catch(() => { /* needs the tap, which happened */ });
+        applyDelay();
+        feedKids(e.track);
       };
       conn.ondatachannel = (e) => { if (pc === conn && e.channel.label === 'wall') channel = e.channel; };
       await conn.setRemoteDescription(data.sdp);
@@ -188,12 +204,112 @@ async function onSignal(data: Signal) {
       const answer = await conn.createAnswer();
       if (pc !== conn) return;
       await conn.setLocalDescription(answer);
-      send({ t: 'signal', data: { sdp: conn.localDescription!.toJSON() } });
+      reply({ sdp: conn.localDescription!.toJSON() as RTCSessionDescriptionInit });
     } else if (data.candidate) {
       if (pc?.remoteDescription) await pc.addIceCandidate(data.candidate).catch(() => {});
       else if (pending.length < 50) pending.push(data.candidate);
     }
   } catch { /* a bad signal: the organiser offers again */ }
+}
+
+// ---- passing the picture on: this screen is a parent of up to two screens ----
+const peerSend = (peer: string, data: Signal) => send({ t: 'peer-signal', peer, data });
+
+function applyTree(t: { parent: string | null; children: string[] }, prev: { parent: string | null; children: string[] }) {
+  const d = treeDiff(prev, t);
+  if (d.parentChanged) { closePc(); stream = null; }
+  for (const id of d.closeChildren) { closeKid(id); kidTries.delete(id); }
+  const track = stream?.getVideoTracks()[0];
+  if (track) for (const id of d.openChildren) void offerKid(id, track);
+}
+let treeNow: { parent: string | null; children: string[] } = { parent: null, children: [] };
+function onTree(t: { parent: string | null; children: string[] }) {
+  const prev = treeNow;
+  treeNow = t;
+  applyTree(t, prev);
+}
+
+function closeKid(id: string) {
+  const k = kids.get(id);
+  if (!k) return;
+  kids.delete(id);
+  k.pc.onicecandidate = null; k.pc.onconnectionstatechange = null;
+  try { k.pc.close(); } catch { /* already closed */ }
+}
+
+/** The received picture arrived (or changed): hand it to every child, without a new offer when the link already exists. */
+function feedKids(track: MediaStreamTrack) {
+  for (const id of treeNow.children) {
+    const k = kids.get(id);
+    const sender = k?.pc.getSenders().find((x) => x.track?.kind === 'video' || x.track === null);
+    if (k && sender) void sender.replaceTrack(track).catch(() => closeKid(id));
+    if (!k || !sender) void offerKid(id, track);
+  }
+}
+
+async function offerKid(id: string, track: MediaStreamTrack) {
+  closeKid(id);
+  const conn = new RTCPeerConnection({ iceServers });
+  const kid: Kid = { pc: conn, pending: [] };
+  kids.set(id, kid);
+  conn.addTransceiver(track, { direction: 'sendonly', streams: [stream ?? new MediaStream([track])] });
+  conn.onicecandidate = (e) => { if (kids.get(id) === kid) peerSend(id, { candidate: e.candidate ? (e.candidate.toJSON() as RTCIceCandidateInit) : null }); };
+  conn.onconnectionstatechange = () => {
+    if (kids.get(id) !== kid) return;
+    if (conn.connectionState === 'connected') kidTries.delete(id);
+    if (conn.connectionState !== 'failed') return;
+    // up to three more tries with fresh candidates; after that the organiser's delay manager moves this child elsewhere
+    const n = (kidTries.get(id) ?? 0) + 1;
+    kidTries.set(id, n);
+    closeKid(id);
+    if (n > 3) return;
+    window.setTimeout(() => {
+      const t = stream?.getVideoTracks()[0];
+      if (t && treeNow.children.includes(id) && !kids.has(id)) void offerKid(id, t);
+    }, 2000);
+  };
+  try {
+    const offer = await conn.createOffer();
+    if (kids.get(id) !== kid) return;
+    await conn.setLocalDescription(offer);
+    peerSend(id, { sdp: conn.localDescription!.toJSON() as RTCSessionDescriptionInit });
+  } catch { /* the organiser sends the tree again on the next change */ }
+}
+
+async function onPeerSignal(peer: string, data: Signal) {
+  try {
+    if (peer === treeNow.parent) { await onSignal(data, peer); return; }
+    const k = kids.get(peer);
+    if (!k) return;
+    if ('candidate' in data) {
+      if (k.pc.remoteDescription && data.candidate) await k.pc.addIceCandidate(data.candidate).catch(() => {});
+      else if (data.candidate && k.pending.length < 50) k.pending.push(data.candidate);
+    } else if (data.sdp.type === 'answer' && k.pc.signalingState === 'have-local-offer') {
+      await k.pc.setRemoteDescription(data.sdp);
+      for (const c of k.pending.splice(0)) await k.pc.addIceCandidate(c).catch(() => {});
+    }
+  } catch { /* a bad signal from a peer: ignored, the link is retried */ }
+}
+
+/** Hold the picture back by the extra wait the organiser asked for (all screens then show the same moment). Not every browser has it. */
+function applyDelay() {
+  const target = jitterTarget(state.delayMs);
+  for (const r of pc?.getReceivers() ?? []) {
+    try { (r as RTCRtpReceiver & { jitterBufferTarget?: number | null }).jitterBufferTarget = target; } catch { /* not supported */ }
+  }
+}
+
+/** Every few seconds: how is the link that brings this screen its picture? The organiser cannot see links between screens. */
+function reportLink() {
+  const conn = pc;
+  if (!conn || conn.connectionState !== 'connected') return;
+  void conn.getStats().then((rep) => {
+    if (pc !== conn) return;
+    const hadPrev = linkMem !== null;
+    const r = linkFromStats(rep, linkMem, Date.now());
+    linkMem = r.mem;
+    if (hadPrev) send({ t: 'link', ...r.link }); // the first sample has nothing to compare with, so it is not sent
+  }).catch(() => {});
 }
 
 // ---- joining, full screen, staying awake ----
@@ -213,6 +329,9 @@ async function getWake() {
 }
 function teardown() {
   clearTimeout(timer);
+  clearInterval(linkTimer);
+  for (const id of [...kids.keys()]) closeKid(id);
+  kidTries.clear();
   closePc();
   void wake?.release().catch(() => {});
   wake = null;
@@ -283,6 +402,7 @@ function boot() {
     } catch { /* keep the fallback */ }
   })();
   connect();
+  linkTimer = window.setInterval(reportLink, LINK_REPORT_MS);
   if (again) dispatch({ type: 'tap' });
 }
 boot();

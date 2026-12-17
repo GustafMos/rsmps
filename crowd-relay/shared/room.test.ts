@@ -366,3 +366,58 @@ describe('route messages (delay manager)', () => {
     expect(o.last()).toEqual({ from: id, t: 'route-result', turn: true });
   });
 });
+
+describe('wall tree messages', () => {
+  const wall = () => {
+    const r = new Room({ code: 'abcdefghjk', key: 'a'.repeat(32), idleSince: 0, kind: 'wall' });
+    const o = op(r);
+    const a = new Fake();
+    const b = new Fake();
+    const ia = r.openScreen(a, 0)!;
+    const ib = r.openScreen(b, 0)!;
+    return { r, o, a, b, ia, ib };
+  };
+  it('passes tree and delay operator -> screen, validated', () => {
+    const { r, o, a, ia, ib } = wall();
+    r.message(o, JSON.stringify({ t: 'tree', to: ia, parent: null, children: [ib] }), 0);
+    expect(a.last()).toEqual({ t: 'tree', parent: null, children: [ib] });
+    const n = a.got.length;
+    r.message(o, JSON.stringify({ t: 'tree', to: ia, parent: null, children: ['s1', 's2', 's3'] }), 0);
+    r.message(o, JSON.stringify({ t: 'tree', to: ia, parent: 5, children: [] }), 0);
+    r.message(o, JSON.stringify({ t: 'tree', to: ia, parent: null, children: ['x', 'x'] }), 0);
+    expect(a.got.length).toBe(n);
+    r.message(o, JSON.stringify({ t: 'delay', to: ia, ms: 120.4 }), 0);
+    expect(a.last()).toEqual({ t: 'delay', ms: 120 });
+    const m = a.got.length;
+    r.message(o, JSON.stringify({ t: 'delay', to: ia, ms: 5000 }), 0);
+    r.message(o, JSON.stringify({ t: 'delay', to: ia, ms: 'x' }), 0);
+    expect(a.got.length).toBe(m);
+  });
+  it('passes peer-signal both ways, only to screens, and swaps `peer` to the sender', () => {
+    const { r, o, a, b, ia, ib } = wall();
+    const sig = { sdp: { type: 'offer', sdp: 'v=0' } };
+    r.message(a, JSON.stringify({ t: 'peer-signal', peer: ib, data: sig }), 0);
+    expect(o.last()).toEqual({ from: ia, t: 'peer-signal', peer: ib, data: sig });
+    r.message(o, JSON.stringify({ t: 'peer-signal', to: ib, peer: ia, data: sig }), 0);
+    expect(b.last()).toEqual({ t: 'peer-signal', peer: ia, data: sig });
+    const n = b.got.length;
+    r.message(o, JSON.stringify({ t: 'peer-signal', to: ib, peer: 'nobody', data: sig }), 0);
+    r.message(o, JSON.stringify({ t: 'peer-signal', to: ib, peer: ia, data: { sdp: 1 } }), 0);
+    expect(b.got.length).toBe(n);
+    const m = o.got.length;
+    r.message(a, JSON.stringify({ t: 'peer-signal', peer: '../x', data: sig }), 0);
+    r.message(a, JSON.stringify({ t: 'peer-signal', peer: ib, data: { bad: 1 } }), 0);
+    expect(o.got.length).toBe(m);
+  });
+  it('passes link screen -> operator, bounded', () => {
+    const { r, o, a, ia } = wall();
+    r.message(a, JSON.stringify({ t: 'link', rttMs: 40.2, lossPct: 1.5, fps: 29, delayMs: 60, lan: true }), 0);
+    expect(o.last()).toEqual({ from: ia, t: 'link', rttMs: 40, lossPct: 1.5, fps: 29, delayMs: 60, lan: true });
+    r.message(a, JSON.stringify({ t: 'link', rttMs: null, lossPct: 0, fps: 0, delayMs: 0 }), 0);
+    expect(o.last()).toMatchObject({ rttMs: null });
+    const n = o.got.length;
+    r.message(a, JSON.stringify({ t: 'link', rttMs: 1, lossPct: 500, fps: 1, delayMs: 1 }), 0);
+    r.message(a, JSON.stringify({ t: 'link', rttMs: 'a', lossPct: 1, fps: 1, delayMs: 1 }), 0);
+    expect(o.got.length).toBe(n);
+  });
+});

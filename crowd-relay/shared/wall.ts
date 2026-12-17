@@ -39,6 +39,34 @@ export const MAX_PICTURE = 16384;
 /** Matrix entries are CSS matrix3d numbers: perspective terms can be tiny, translations a few thousand pixels. */
 export const MAX_MATRIX_ENTRY = 1e7;
 
+/** Screens a screen may pass the picture on to, and the longest delay the operator may ask for (ms). */
+export const MAX_CHILDREN = 2;
+export const MAX_WALL_DELAY_MS = 400;
+const isPeerId = (v: unknown): v is string => typeof v === 'string' && /^[a-z0-9]{1,12}$/.test(v);
+/** A screen id as the relay hands them out ('s1', 's2', ...). */
+export const isScreenId = isPeerId;
+
+/** {parent, children} of a `tree` message, or null when malformed. */
+export function checkTree(m: Record<string, unknown>): { parent: string | null; children: string[] } | null {
+  const parent = m.parent === null ? null : isPeerId(m.parent) ? m.parent : undefined;
+  if (parent === undefined || !Array.isArray(m.children) || m.children.length > MAX_CHILDREN) return null;
+  if (!m.children.every(isPeerId) || new Set(m.children).size !== m.children.length) return null;
+  return { parent, children: [...m.children] as string[] };
+}
+
+/** The numbers of a `link` message (a screen's own incoming link), bounded; null when malformed. */
+export function checkLink(m: Record<string, unknown>): { rttMs: number | null; lossPct: number; fps: number; delayMs: number; lan: boolean } | null {
+  const rttMs = m.rttMs === null ? null : isNum(m.rttMs, 0, 60_000) ? Math.round(m.rttMs) : undefined;
+  if (rttMs === undefined || !isNum(m.lossPct, 0, 100) || !isNum(m.fps, 0, 1000) || !isNum(m.delayMs, 0, 60_000)) return null;
+  return { rttMs, lossPct: m.lossPct, fps: m.fps, delayMs: Math.round(m.delayMs), lan: m.lan === true };
+}
+
+/** ms of a `delay` message, or null. */
+export const checkDelay = (m: Record<string, unknown>): number | null => (isNum(m.ms, 0, MAX_WALL_DELAY_MS) ? Math.round(m.ms) : null);
+
+/** The other screen a peer-signal names, or null. */
+export const checkPeer = (v: unknown): string | null => (isPeerId(v) ? v : null);
+
 export interface ScreenHello { name: string; client: string; w: number; h: number; dpr: number }
 
 /** A screen's size report: w and h 1..MAX_PAGE (whole CSS px), dpr 0.25..10. Null when anything is off. */
