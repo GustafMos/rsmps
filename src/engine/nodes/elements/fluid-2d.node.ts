@@ -43,6 +43,8 @@ const GRID: Record<Quality, { base: number; iters: number }> = {
 /** Fluid 2D's own natural flame (kept as it always was); the other choices use the shared ramps. */
 const FLUID_NATURAL: [number, number, number][] = [[0.75, 0.08, 0.02], [1, 0.5, 0.06], [1, 0.86, 0.32], [1, 0.97, 0.88]];
 const showsFlame = (p: Record<string, unknown>) => p.look === 'fire' || (p.look === 'custom' && p.flame === true);
+/** A fluid (smoke, ink, paint, custom without flame) that is dyed with a color ramp instead of its single Color. */
+const showsDyeRamp = (p: Record<string, unknown>) => !showsFlame(p) && p.dyeRamp !== undefined && p.dyeRamp !== 'off';
 
 type Look = 'smoke' | 'ink' | 'fire' | 'paint' | 'custom';
 interface LookDef {
@@ -206,8 +208,25 @@ export default defineNode({
         { value: 'custom', label: 'Your own colors' },
       ],
     },
-    flameInner: { advanced: true, type: 'color', default: [1, 0.8, 0.25, 1], label: 'Core color', group: 'Color', hint: 'The color in the hottest middle of the flame.', visibleIf: (p) => showsFlame(p) && p.flameColor === 'custom' },
-    flameOuter: { advanced: true, type: 'color', default: [1, 0.3, 0.04, 1], label: 'Edge color', group: 'Color', hint: 'The color at the tips and edges of the flame.', visibleIf: (p) => showsFlame(p) && p.flameColor === 'custom' },
+    dyeRamp: {
+      advanced: true,
+      type: 'enum',
+      default: 'off',
+      label: 'Color ramp',
+      group: 'Color',
+      hint: 'Dye the fluid in a range of colors, thin wisps in the edge color and thick fluid in the core color, and it still swirls like smoke or ink. Off uses the Color setting. Fire has its own Flame color. A picture in Paint with brings its own colors.',
+      visibleIf: (p) => !showsFlame(p),
+      options: [
+        { value: 'off', label: 'Off (use Color)' },
+        { value: 'orange', label: 'Orange' },
+        { value: 'blue', label: 'Blue' },
+        { value: 'green', label: 'Green' },
+        { value: 'purple', label: 'Purple' },
+        { value: 'custom', label: 'Your own colors' },
+      ],
+    },
+    flameInner: { advanced: true, type: 'color', default: [1, 0.8, 0.25, 1], label: 'Core color', group: 'Color', hint: 'The color in the hottest middle of the flame, or of the thickest fluid in a Color ramp.', visibleIf: (p) => (showsFlame(p) && p.flameColor === 'custom') || (showsDyeRamp(p) && p.dyeRamp === 'custom') },
+    flameOuter: { advanced: true, type: 'color', default: [1, 0.3, 0.04, 1], label: 'Edge color', group: 'Color', hint: 'The color at the tips and edges of the flame, or of the thinnest wisps in a Color ramp.', visibleIf: (p) => (showsFlame(p) && p.flameColor === 'custom') || (showsDyeRamp(p) && p.dyeRamp === 'custom') },
   },
   heavy: {
     best: () => ({ quality: 'high' }),
@@ -524,13 +543,20 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     const bgPremul = [bg[0] * bg[3], bg[1] * bg[3], bg[2] * bg[3], bg[3]];
     const wB = blend ? Math.min(1, Math.max(0, (f + 1 - (total - X)) / X)) : 0;
     const wS = wB * wB * (3 - 2 * wB);
-    const flameStops = p.flameColor === 'natural' || p.flameColor === undefined ? FLUID_NATURAL : flameRamp(p.flameColor as string, p.flameInner, p.flameOuter);
+    const rampOn = !look.flame && !paintIn && p.dyeRamp !== undefined && p.dyeRamp !== 'off';
+    const flameStops = rampOn
+      ? p.dyeRamp === 'orange'
+        ? FLUID_NATURAL
+        : flameRamp(p.dyeRamp as string, p.flameInner, p.flameOuter)
+      : p.flameColor === 'natural' || p.flameColor === undefined
+        ? FLUID_NATURAL
+        : flameRamp(p.flameColor as string, p.flameInner, p.flameOuter);
     const show = (a: State, b: State | null): ImageValue =>
       gpu.pass({
         label: 'fluid-show',
         size: out,
         textures: { vA: a.v, dA: a.d, vB: b ? b.v : null, dB: b ? b.d : null },
-        uniforms: { mixB: b ? wS : 0, fc0: flameStops[0], fc1: flameStops[1], fc2: flameStops[2], fc3: flameStops[3], thick: look.thick * (look.flame ? 1 : 1), shade: look.shade, flame: look.flame ? 1 : 0, bg: bgPremul, col: [c[0], c[1], c[2]], dir: [-0.6, -0.8] },
+        uniforms: { mixB: b ? wS : 0, fc0: flameStops[0], fc1: flameStops[1], fc2: flameStops[2], fc3: flameStops[3], thick: look.thick * (look.flame ? 1 : 1), shade: look.shade, flame: look.flame ? 1 : 0, ramp: rampOn ? 1 : 0, bg: bgPremul, col: [c[0], c[1], c[2]], dir: [-0.6, -0.8] },
         wgsl: /* wgsl */ `
 fn bs(t: texture_2d<f32>, uv: vec2f) -> vec4f {
   let sz = vec2f(textureDimensions(t));
@@ -567,6 +593,13 @@ fn dyeColor(vt: texture_2d<f32>, dt: texture_2d<f32>, uv: vec2f) -> vec4f {
     let e = 2.2 / vec2f(textureDimensions(dt));
     let s = (bs(dt, uv - u.dir * e).a - bs(dt, uv + u.dir * e).a) * u.thick;
     col = col * clamp(0.72 + 0.28 * u.shade + s * 0.5 * u.shade, 0.6, 1.0);
+  }
+  if (u.ramp > 0.5) {
+    // thin wisps take the edge color, thick fluid the core color: only the color changes, the dye behaves as before
+    let h = min(d * 2.2, 1.15);
+    var rc = mix(u.fc0, u.fc1, smoothstep(0.12, 0.42, h));
+    rc = mix(rc, u.fc2, smoothstep(0.4, 0.75, h));
+    col = mix(rc, u.fc3, smoothstep(0.75, 1.15, h));
   }
   col = clamp(col, vec3f(0.0), vec3f(1.0));
   return vec4f(col * alpha, alpha);
