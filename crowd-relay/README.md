@@ -51,6 +51,16 @@ panel and `/api/health` (`turnUsedGB`, `turnCapGB`) show the use. Redeploy once 
 Without this the relay still works, but some phones on mobile data may not manage to send their picture. The Deploy page does not
 ask for these values on purpose, so that deploying always goes through. (`/api/health` only says whether they are set, never their values.)
 
+## Routes and delay
+
+Each phone (Crowd Cameras) and screen (Screen Wall) shows a small chip with its route and delay: **Wi-Fi** (direct on the same network), **Internet** (direct over the internet) or **Cloudflare** (through the TURN relay). The app reads this from the video connection's own reports every 3 seconds, so nothing extra is sent.
+
+- A link that stays slow for 8 seconds (delay over 400 ms, more than 8 % of packets lost, or no new picture for 4 seconds) asks that phone or screen for Cloudflare TURN. Without a TURN key, or when the safe data cap is used up, it stays as it is and does not ask again for 2 minutes.
+- On Cloudflare, a link that is still slow after a minute tries the direct way again, and one that has been fine for 2 minutes on the same network goes direct again, which saves TURN data.
+- A device changes route at most once every 20 seconds.
+
+Between the app and a phone this is one small message each way (`route`, and `route-result` to say whether TURN was available).
+
 ## Instead of the button: deploy by hand
 
 You need Node.js and a free Cloudflare account. In this folder:

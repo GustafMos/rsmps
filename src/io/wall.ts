@@ -7,6 +7,7 @@
  * Wires are the only connections: this service knows nothing about nodes. The store (ui/store/wallRooms.ts) makes the room for a node,
  * writes joined screens into the node's list, and calls `apply` with the node's list; the stream is the node's own `wall` feed.
  */
+import { LinkMonitor, type LinkHealth } from './link-health';
 import { CLOSE, parseMessage, type FromOperator, type Signal, type ToOperator } from '../../crowd-relay/shared/protocol';
 import { validSignal } from '../../crowd-relay/shared/room';
 import { PhotoAssembler } from '../../crowd-relay/shared/wall';
@@ -19,6 +20,8 @@ import { isClientId } from '../../crowd-relay/shared/protocol';
 export type WallLinkState = 'connecting' | 'open' | 'offline' | 'ended';
 
 export interface WallScreenView extends ScreenState {
+  /** Route and delay of the picture's link (null until measured). */
+  link?: LinkHealth | null;
   /** the relay's id for this connection (changes on a reconnect) */
   id: string;
   client: string;
@@ -104,6 +107,8 @@ interface ScreenRec {
   placeTimer: ReturnType<typeof setTimeout> | null;
   stream: MediaStream | null;
   dead: boolean;
+  /** the screen was asked for TURN and has not answered yet */
+  awaitTurn: boolean;
 }
 
 interface RoomRec {
@@ -123,6 +128,7 @@ interface RoomRec {
   stream: MediaStream | null;
   bitrate: number;
   cameraClient: string | null;
+  monitor: LinkMonitor;
   hellos: Set<(j: JoinInfo) => void>;
   photos: Set<(p: WallPhoto) => void>;
 }
@@ -189,7 +195,8 @@ export class WallService implements WallApi {
     if (have && !have.closed) return true;
     const s = this.load(room);
     if (!s || this.crowd.builtInGone?.(s.relay)) return false; // a room on the built-in relay does not outlive it
-    const rec: RoomRec = { room, relay: s.relay, key: s.key, link: 'connecting', error: '', ws: null, attempt: 0, timer: null, screens: new Map(), iceServers: null, version: 0, closed: false, layout: null, stream: null, bitrate: 8_000_000, cameraClient: null, hellos: new Set(), photos: new Set() };
+    const rec: RoomRec = { room, relay: s.relay, key: s.key, link: 'connecting', error: '', ws: null, attempt: 0, timer: null, screens: new Map(), iceServers: null, version: 0, closed: false, layout: null, stream: null, bitrate: 8_000_000, cameraClient: null, hellos: new Set(), photos: new Set(), monitor: null as unknown as LinkMonitor };
+    rec.monitor = new LinkMonitor((id, want) => this.changeRoute(rec, id, want), () => this.bump(rec));
     this.rooms.set(room, rec);
     this.connect(rec);
     this.bump(rec);
@@ -207,7 +214,7 @@ export class WallService implements WallApi {
       joinUrl: wallUrl(this.crowd.publicRelay?.(r.relay) ?? r.relay, room),
       link: r.link,
       error: r.error,
-      screens: [...r.screens.values()].filter((s) => s.hello).map((s) => ({ id: s.id, client: s.client, name: s.name, w: s.w, h: s.h, dpr: s.dpr, here: true, rtc: s.rtc, camera: s.camera })),
+      screens: [...r.screens.values()].filter((s) => s.hello).map((s) => ({ id: s.id, client: s.client, name: s.name, w: s.w, h: s.h, dpr: s.dpr, here: true, rtc: s.rtc, camera: s.camera, link: r.monitor.health(s.id) })),
       version: r.version,
     };
     this.view.set(room, { version: r.version, v });
@@ -500,7 +507,17 @@ export class WallService implements WallApi {
     } catch {
       /* ignore */
     }
+    r.monitor.stop();
     for (const id of [...r.screens.keys()]) this.dropScreen(r, id, true);
+  }
+
+  /** Delay manager: ask a screen to switch route. 'turn' waits for its answer (it may have no TURN); 'direct' offers again at once (messages arrive in order). */
+  private changeRoute(r: RoomRec, id: string, want: 'turn' | 'direct'): void {
+    const s = r.screens.get(id);
+    if (!s || !s.hello) return;
+    this.send(r, { t: 'route', to: id, want });
+    if (want === 'turn') s.awaitTurn = true;
+    else void this.offer(r, s);
   }
 
   private send(r: RoomRec, msg: FromOperator): void {
@@ -510,8 +527,10 @@ export class WallService implements WallApi {
   private screen(r: RoomRec, id: string): ScreenRec {
     let s = r.screens.get(id);
     if (!s) {
-      s = { id, client: '', name: 'Screen', w: 0, h: 0, dpr: 1, hello: false, pc: null, dc: null, rtc: false, camera: false, pending: [], chain: Promise.resolve(), photo: new PhotoAssembler(), sentShow: '', sentPlace: '', placeAt: 0, placeTimer: null, stream: null, dead: false };
+      s = { id, client: '', name: 'Screen', w: 0, h: 0, dpr: 1, hello: false, pc: null, dc: null, rtc: false, camera: false, pending: [], chain: Promise.resolve(), photo: new PhotoAssembler(), sentShow: '', sentPlace: '', placeAt: 0, placeTimer: null, stream: null, dead: false, awaitTurn: false };
       r.screens.set(id, s);
+      const rec = s;
+      r.monitor.watch(id, () => rec.pc, 'out');
     }
     return s;
   }
@@ -520,6 +539,7 @@ export class WallService implements WallApi {
     const s = r.screens.get(id);
     if (!s) return;
     s.dead = true;
+    r.monitor.unwatch(id);
     if (s.placeTimer) clearTimeout(s.placeTimer);
     this.closePc(s);
     r.screens.delete(id);
@@ -567,6 +587,14 @@ export class WallService implements WallApi {
       if (first || !s.pc) void this.offer(r, s);
       this.tell(r, s);
       this.bump(r);
+    } else if (m.t === 'route-result' && 'from' in m && typeof m.turn === 'boolean') {
+      const s = r.screens.get(m.from);
+      if (!s) return;
+      r.monitor.turnResult(s.id, m.turn);
+      if (s.awaitTurn) {
+        s.awaitTurn = false;
+        if (m.turn) void this.offer(r, s); // a new connection that can use TURN
+      }
     } else if (m.t === 'bye' && 'from' in m) {
       this.dropScreen(r, m.from);
     } else if (m.t === 'signal' && 'from' in m) {
