@@ -2273,6 +2273,7 @@ export class PlayerImpl implements Player {
       fullRes: this.fullReq ? (this.fullReq.done ? 'shown' : 'rendering') : 'off',
       cachedFrames: this.cache.frames,
       fillCache: this.fillInfo(),
+      viewStill: this.fillStill(),
       notes: this.notes,
       errors: this.tapErrors.size ? new Map([...this.errors, ...this.tapErrors]) : this.errors,
       timings: this.timings,

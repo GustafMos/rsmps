@@ -1,11 +1,23 @@
 /**
  * Wire states for the Floating cards look: the wires show what the graph is doing.
  *
- *   off        a node at one end is switched off (bypassed)          grey dashes
+ *   off        a switched-off (bypassed) node at one end, and the wire does not pass through it   grey dashes
+ *   skip       a wire through a switched-off node that passes its picture on (its pass-through input, and its outputs): "skipped,
+ *              the picture still flows"                              family colour, dimmer, short dashes; dots drift while the node
+ *                                                                    upstream of the switched-off node is live (it is see-through)
  *   computing  the node the wire comes from has a running job        round dots marching, faint glow
  *   cached     the node it comes from is frozen behind a bake, or is the bake (its bake is current)   solid + steady glow
- *   live       playing, and the node it comes from ran just now      solid + glow + small dots drifting
+ *   live       playing, and the node it comes from is part of what is being drawn and the view is not a still (or it ran just now)
+ *                                                                    solid + glow + small dots drifting
  *   still      everything else                                       a plain wire
+ *
+ * "Live" does NOT depend on the Speed panel's measuring: the player only publishes per-node timings while that is on (and not at all
+ * while frames replay from the cache), so timings are only an extra signal. The main one: playing, the node is upstream of the viewed
+ * node, and the engine did not find the viewed picture still (`PlayerState.viewStill`). The engine answers that for the whole view only,
+ * so a still picture inside a moving graph is drawn live too.
+ *
+ * A bypassed node passes inputs through by the engine's rule (see `bypassPasses`): each input goes to the first free output of the same
+ * type. For deciding live / cached / computing, a passing bypassed node is see-through: its wires follow the real source behind it.
  *
  * Cheapness (the picture must never pay for the wires): React is not involved. Each wire's <g> gets a `data-ws` attribute from here
  * (only when it changed), the graph root gets `data-wm` while anything may move, and the drawing is CSS in look-float.css: wider faint
@@ -22,7 +34,9 @@ import { processStore } from '../store/processes';
 import { isActiveJob } from '../lib/process';
 import { appSettingsStore } from '../settings/prefs';
 
-export type WireState = 'off' | 'computing' | 'cached' | 'live' | 'still';
+export type WireState = 'off' | 'skip' | 'computing' | 'cached' | 'live' | 'still';
+
+const NO_IDS: ReadonlySet<string> = new Set();
 
 export const MAX_MOVING = 48;
 export const MAX_GLOW_WIRES = 300;
@@ -41,35 +55,94 @@ export interface WireStateInput {
   /** Bake / Cache nodes whose bake is current: their own outgoing wires are cached too. */
   baked?: ReadonlySet<string>;
   playing: boolean;
-  /** Full ids that ran in the recent frames. */
+  /** Full ids that ran in the recent frames (an extra signal; only fresh while the player measures). */
   ran: ReadonlySet<string>;
+  /** Level node ids that are part of the picture being played (upstream of the viewed node) while the view is not a still. */
+  drawn?: ReadonlySet<string>;
+  /** Bypassed node id -> input name -> the output it is passed to (`bypassPasses`). A bypassed node missing here passes nothing. */
+  passes?: ReadonlyMap<string, ReadonlyMap<string, string>>;
 }
 
-/** The state of every wire (see the table above). The state of a wire is the state of the node it comes from. */
-export function wireStates(i: WireStateInput): Map<string, WireState> {
-  const out = new Map<string, WireState>();
-  for (const e of i.edges) {
-    const a = e.from.node;
-    const fa = i.fullId(a);
-    let s: WireState;
-    if (i.bypassed.has(a) || i.bypassed.has(e.to.node)) s = 'off';
-    else if (i.active.has(fa)) s = 'computing';
-    else if (i.frozen.has(a) || i.baked?.has(a)) s = 'cached';
-    else if (i.playing && i.ran.has(fa)) s = 'live';
-    else s = 'still';
-    out.set(e.id, s);
+export interface WireResolved {
+  states: Map<string, WireState>;
+  /** `skip` wires whose real source is live or computing: these may move like a live wire. */
+  skipLive: Set<string>;
+}
+
+interface PassDef {
+  inputs: Record<string, { type: string }>;
+  outputs: Record<string, { type: string; slot?: boolean }>;
+}
+
+/** The engine's bypass rule: every input is passed to the first not yet used (non-slot) output of the same type. Input name -> output name. */
+export function bypassPasses(def: PassDef): Map<string, string> {
+  const out = new Map<string, string>();
+  const used = new Set<string>();
+  const outNames = Object.keys(def.outputs).filter((o) => !def.outputs[o].slot);
+  for (const [name, idef] of Object.entries(def.inputs)) {
+    const o = outNames.find((n) => def.outputs[n].type === idef.type && !used.has(n));
+    if (o) {
+      used.add(o);
+      out.set(name, o);
+    }
   }
   return out;
 }
 
+/** The state of every wire (see the table above). The state of a wire is the state of the node it comes from. */
+export function wireStates(i: WireStateInput): Map<string, WireState> {
+  return resolveWires(i).states;
+}
+
+export function resolveWires(i: WireStateInput): WireResolved {
+  const states = new Map<string, WireState>();
+  const skipLive = new Set<string>();
+  const into = new Map<string, Pick<Edge, 'id' | 'from' | 'to'>>();
+  if (i.bypassed.size) for (const e of i.edges) if (!into.has(`${e.to.node}|${e.to.port}`)) into.set(`${e.to.node}|${e.to.port}`, e);
+  /** The real node a wire's picture comes from: through bypassed nodes that pass it on. Null when it stops at one that does not. */
+  const sourceOf = (e: Pick<Edge, 'from'>): string | null => {
+    let node = e.from.node;
+    let port = e.from.port;
+    for (let n = 0; n < 64; n++) {
+      if (!i.bypassed.has(node)) return node;
+      const m = i.passes?.get(node);
+      let input: string | null = null;
+      if (m) for (const [inp, out] of m) if (out === port) input = inp;
+      const up = input === null ? undefined : into.get(`${node}|${input}`);
+      if (!up) return null;
+      node = up.from.node;
+      port = up.from.port;
+    }
+    return null;
+  };
+  const liveNode = (id: string) => !!i.playing && (i.drawn?.has(id) === true || i.ran.has(i.fullId(id)));
+  for (const e of i.edges) {
+    const a = e.from.node;
+    let s: WireState;
+    if (i.bypassed.has(a) || i.bypassed.has(e.to.node)) {
+      const real = sourceOf(e);
+      const intoPasses = !i.bypassed.has(e.to.node) || i.passes?.get(e.to.node)?.has(e.to.port) === true;
+      if (real !== null && intoPasses) {
+        s = 'skip';
+        if (i.active.has(i.fullId(real)) || liveNode(real)) skipLive.add(e.id);
+      } else s = 'off';
+    } else if (i.active.has(i.fullId(a))) s = 'computing';
+    else if (i.frozen.has(a) || i.baked?.has(a)) s = 'cached';
+    else if (liveNode(a)) s = 'live';
+    else s = 'still';
+    states.set(e.id, s);
+  }
+  return { states, skipLive };
+}
+
 /**
  * Which wires may move: at most `cap`, the ones upstream of the viewed node first, then the others in the order given.
- * Only wires in a moving state (computing / live) are candidates.
+ * Only wires in a moving state (computing / live, and skip wires whose real source is live: `skipLive`) are candidates.
  */
-export function pickMoving(order: readonly string[], states: ReadonlyMap<string, WireState>, upstream: ReadonlySet<string>, cap = MAX_MOVING): Set<string> {
+export function pickMoving(order: readonly string[], states: ReadonlyMap<string, WireState>, upstream: ReadonlySet<string>, cap = MAX_MOVING, skipLive?: ReadonlySet<string>): Set<string> {
   const moves = (id: string) => {
     const s = states.get(id);
-    return s === 'live' || s === 'computing';
+    return s === 'live' || s === 'computing' || (s === 'skip' && skipLive?.has(id) === true);
   };
   const out = new Set<string>();
   for (const id of order) if (out.size < cap && upstream.has(id) && moves(id)) out.add(id);
@@ -97,6 +170,32 @@ export function upstreamWires(edges: readonly Pick<Edge, 'id' | 'from' | 'to'>[]
   return out;
 }
 
+/** The nodes that lead into `node` (through any number of nodes), not `node` itself unless it is in a loop. */
+export function upstreamNodes(edges: readonly Pick<Edge, 'id' | 'from' | 'to'>[], node: string | null): Set<string> {
+  const out = new Set<string>();
+  if (!node) return out;
+  const into = new Map<string, string[]>();
+  for (const e of edges) (into.get(e.to.node) ?? into.set(e.to.node, []).get(e.to.node)!).push(e.from.node);
+  const todo = [node];
+  while (todo.length) {
+    for (const f of into.get(todo.pop()!) ?? []) {
+      if (!out.has(f)) {
+        out.add(f);
+        todo.push(f);
+      }
+    }
+  }
+  return out;
+}
+
+/** The node of this level that the viewed node (a full path id) is, or sits inside (a group). Null when the view is elsewhere. */
+export function viewedAtLevel(viewed: string | null, prefix: string): string | null {
+  if (!viewed || !viewed.startsWith(prefix)) return null;
+  const rest = viewed.slice(prefix.length);
+  const k = rest.indexOf(PATH_SEP);
+  return k < 0 ? rest : rest.slice(0, k);
+}
+
 /** A path id and each of its parents ("a/b/c" -> a, a/b, a/b/c): a group "ran" when something inside it did. */
 function addWithParents(into: Set<string>, id: string): void {
   let at = 0;
@@ -122,6 +221,9 @@ export function installWireFlow(app: AppCtx, root: HTMLElement): () => void {
   let moving = new Set<string>();
   let timer: ReturnType<typeof setTimeout> | null = null;
   let lastRun = 0;
+  let upKey: { edges: unknown; view: string | null } = { edges: null, view: null };
+  let upNodes: ReadonlySet<string> = NO_IDS;
+  let upWires: ReadonlySet<string> = NO_IDS;
   let motion = '';
   let nog = false;
   let stopped = false;
@@ -134,6 +236,9 @@ export function installWireFlow(app: AppCtx, root: HTMLElement): () => void {
     const g = fx.parentElement;
     const s = states.get(id);
     if (!s || !g) return;
+    // the copy drawn above the nodes (a wire with no clean route) follows the state too, so it does not look solid next to a switched-off node
+    const over = graphCtl.edgeEls.get(id)?.[2];
+    if (over && over.getAttribute('data-ws') !== s) over.setAttribute('data-ws', s);
     const v = `${s}|${moving.has(id) ? 1 : 0}`;
     if (written.get(id) === v) return;
     written.set(id, v);
@@ -176,13 +281,27 @@ export function installWireFlow(app: AppCtx, root: HTMLElement): () => void {
     const frozen = st.path.length ? new Set<string>() : frozenIds(app, st.graph);
     const baked = st.path.length ? new Set<string>() : servingBakeIds(app, st.graph);
     const edges = level.edges;
-    states = wireStates({ edges, fullId: (id) => prefix + id, bypassed, active, frozen, baked, playing: pl.playing, ran });
+    // what is being drawn: everything upstream of the viewed node, unless the engine found the view still (cached by graph + view)
+    const viewedHere = viewedAtLevel(st.viewedNodeId, prefix);
+    if (upKey.edges !== edges || upKey.view !== viewedHere) {
+      upKey = { edges, view: viewedHere };
+      upNodes = upstreamNodes(edges, viewedHere);
+      upWires = upstreamWires(edges, viewedHere);
+    }
+    const drawn = pl.playing && !pl.viewStill ? upNodes : NO_IDS;
+    const passes = new Map<string, ReadonlyMap<string, string>>();
+    for (const n of level.nodes) {
+      if (!n.bypass) continue;
+      const def = ed.registry.get(n.type);
+      if (def) passes.set(n.id, bypassPasses(def as unknown as PassDef));
+    }
+    const res = resolveWires({ edges, fullId: (id) => prefix + id, bypassed, active, frozen, baked, playing: pl.playing, ran, drawn, passes });
+    states = res.states;
 
     const anyMoving = pl.playing || active.size > 0;
     const allowed = appSettingsStore.get().wireMotion && !reduce?.matches && !document.hidden && onScreen;
     const order = [...graphCtl.edgeFx.keys()];
-    const upstream = upstreamWires(edges, st.viewedNodeId ? (st.viewedNodeId.startsWith(prefix) ? st.viewedNodeId.slice(prefix.length) : null) : null);
-    moving = allowed && anyMoving ? pickMoving(order, states, upstream) : new Set();
+    moving = allowed && anyMoving ? pickMoving(order, states, upWires, MAX_MOVING, res.skipLive) : new Set();
 
     for (const [id, g] of graphCtl.edgeFx) write(id, g);
     // root switches: motion allowed at all, and no glow on a graph with very many wires
