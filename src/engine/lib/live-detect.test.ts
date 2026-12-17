@@ -129,4 +129,16 @@ describe('live tracker', () => {
     advance(2000);
     expect(await run(99, 'two', 'D')).toBe('D'); // nothing for two seconds: someone is editing, not playing
   });
+
+  it('a finder slower than 250 ms does not keep playback exact for good', async () => {
+    const { tracker, advance } = setup();
+    // the exact call itself takes 400 ms of wall clock
+    const first = tracker.run('n', { timeMs: 0, exact: false, job: async () => { advance(400); return 'A'; } });
+    expect(await first).toBe('A');
+    advance(33); // the player drew the next picture 33 ms later
+    let jobs = 0;
+    const v = await tracker.run('n', { timeMs: 33, exact: false, job: async () => { jobs++; advance(400); return 'B'; } });
+    expect(v).toBe('A'); // the first call's own 400 ms are not counted: this is live, it does not wait
+    expect(jobs).toBe(1);
+  });
 });

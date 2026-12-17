@@ -14,11 +14,17 @@ import { sdfPictureScene } from '../lib/sdf-view';
 import { chainOf, IDENTITY_FRAME, modHint, reachOf, toLocal, toWorld, composeFrames, frameOfPlace } from './sdfHandles';
 import { loadSdfView, type SdfView } from './sdfView';
 import { effectiveCamera, useOrbitCam } from './orbitStore';
+import { isCoarse, MoveShape, PivotShape, RotateShape, ScaleShape, type ArrowGeom, type ShapeBase } from './GizmoShapes';
 import {
   angleStep,
-  axisTriad,
+  axisLook,
   clampTo,
-  depthFactorForDrag,
+  depthAlong,
+  FORESHORTENED,
+  gimbalNormals,
+  moveAlongDir,
+  moveAxes,
+  ringAngle,
   depthFactorForWheel,
   dragDepth,
   dragMove,
@@ -39,21 +45,19 @@ import {
 /** 'off' = the handles are put away (press the lit button again): the whole picture pans and zooms as if they were not there. */
 export type GizmoMode = 'move' | 'turn' | 'size' | 'pivot' | 'off';
 const MODES: { id: Exclude<GizmoMode, 'off' | 'pivot'>; label: string; title: string; reset: ResetKind; resetTitle: string }[] = [
-  { id: 'move', label: 'Move', title: 'Drag the object to move it. The round handle beside it pushes it away or pulls it closer.', reset: 'position', resetTitle: 'Back to the middle' },
-  { id: 'turn', label: 'Turn', title: 'Drag on the object to turn it freely. Drag the outer ring to roll it. This sets the starting angles; any Spin is added on top.', reset: 'rotation', resetTitle: 'No rotation: 0, 0, 0' },
-  { id: 'size', label: 'Size', title: 'Drag the corner handle away from the object to make it larger.', reset: 'size', resetTitle: 'Normal size' },
+  { id: 'move', label: 'Move', title: 'Drag an arrow to move along one axis, the small ring (or the object) to move freely. A dot beside the ring pushes it away or pulls it closer.', reset: 'position', resetTitle: 'Back to the middle' },
+  { id: 'turn', label: 'Rotate', title: 'Drag a coloured ring to rotate about one axis, the white ring to roll, or the object itself to turn it freely. This sets the starting angles; any Spin is added on top.', reset: 'rotation', resetTitle: 'No rotation: 0, 0, 0' },
+  { id: 'size', label: 'Scale', title: 'Drag a square (or the circle) away from the object to make it larger.', reset: 'size', resetTitle: 'Normal size' },
 ];
 /** Shown only for objects that have a pivot. Not remembered: it is a quick tool, the handles come back as Move next time. */
-const PIVOT_MODE = { id: 'pivot' as const, label: 'Pivot', title: 'Move the point the object turns around (a hinge, where you stand). The object stays where it is; Turn and Size then work about this point.' };
+const PIVOT_MODE = { id: 'pivot' as const, label: 'Pivot', title: 'Move the point the object turns around (a hinge, where you stand). The object stays where it is; Rotate and Scale then work about this point.' };
 const HELP: Record<Exclude<GizmoMode, 'off'>, string> = {
-  move: 'Drag the object to move it. The round handle beside it pushes it away or pulls it closer. X / Y / Z lock the move to one direction.',
-  turn: 'Drag on the object to turn it freely. Drag the outer ring to roll it. X / Y / Z turn it about one axis only.',
-  size: 'Drag the square handle away from the object to make it larger, towards it to make it smaller.',
-  pivot: 'Drag the dot to change the point the object turns around. The object stays where it is.',
+  move: 'Drag a red, green or blue arrow to move along that one axis. Drag the small ring, or the object itself, to move it freely. When an axis points at you, a dot beside the ring pushes the object away (up) or pulls it closer (down). X / Y / Z lock the move to one direction.',
+  turn: 'Drag a red, green or blue ring to rotate about that one axis. Drag the white outer ring to roll it. Drag the object itself to turn it freely. X / Y / Z turn it about one axis only.',
+  size: 'Drag a square, or the circle, away from the object to make it larger, towards it to make it smaller.',
+  pivot: 'Drag the small ring to change the point the object turns around. The object stays where it is.',
 };
 const MODE_KEY = 'rsmps.ui.gizmoMode';
-/** Finger-sized: every handle is at least this many CSS pixels across. */
-const TOUCH = 44;
 
 const readMode = (): GizmoMode => {
   try {
@@ -96,6 +100,8 @@ export function XformGizmo({ nodeId, def, stage, width, height }: { nodeId: stri
   const [rect, setRect] = useState<Rect | null>(null);
   const [cam, setCam] = useState<{ edge: string; value: CameraValue | null } | null>(null);
   const [busy, setBusy] = useState(false); // a handle is being dragged
+  const [activeId, setActiveId] = useState<string | null>(null); // which one (the others fade)
+  const pendingId = useRef<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const dragging = useRef<{ wheel?: (factor: number) => void } | null>(null);
   // the axis lock: set with the Axis button of the tool bar or with X / Y / Z during a transform key; the running key operation (`keyInfo`) shares it
@@ -331,9 +337,11 @@ export function XformGizmo({ nodeId, def, stage, width, height }: { nodeId: stri
     ed.beginHold();
     dragging.current = { wheel };
     setBusy(true);
+    setActiveId(pendingId.current);
     trackPointer(e.nativeEvent, onMove, () => {
       dragging.current = null;
       setBusy(false);
+      setActiveId(null);
       ed.endHold();
     });
   };
@@ -377,11 +385,41 @@ export function XformGizmo({ nodeId, def, stage, width, height }: { nodeId: stri
       ed.setObjectPose(nodeId, Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, roundTo(v, 3)])), key('pivot'));
     });
   };
-  const startDepth = (e: React.PointerEvent) => {
+  /** An arrow: slide along that one axis of the parent (the scene's, or an SDF Transform's own) and nothing else. */
+  const startAxisMove = (e: React.PointerEvent, i: number) => {
+    if (!lens || off.move || !rect) return;
+    const dir = moveAxes(parentR)[i];
+    const p0 = posW;
+    const [x0, y0] = [e.clientX, e.clientY];
+    begin(e, (ev) => {
+      const v = moveAlongDir(lens, p0, dir, ev.clientX - x0, ev.clientY - y0, rect.w, rect.h);
+      writePos([p0[0] + dir[0] * v, p0[1] + dir[1] * v, p0[2] + dir[2] * v], key('move'));
+    });
+  };
+  /** The dot of an axis that points at you: drag up to push the object away along it, down to pull it closer. */
+  const startAxisDepth = (e: React.PointerEvent, i: number) => {
     if (!lens || off.move) return;
+    const dir = moveAxes(parentR)[i];
     const p0 = posW;
     const y0 = e.clientY;
-    begin(e, (ev) => writePos(dragDepth(lens, p0, depthFactorForDrag(ev.clientY - y0)), key('move')));
+    begin(e, (ev) => {
+      const v = depthAlong(lens, dir, ev.clientY - y0);
+      writePos([p0[0] + dir[0] * v, p0[1] + dir[1] * v, p0[2] + dir[2] * v], key('move'));
+    });
+  };
+  /** A ring: turn about the axis that ONE of Rotate X / Y / Z really turns about, changing only that value. */
+  const startRing = (e: React.PointerEvent, i: number, cx: number, cy: number, R: number) => {
+    if (!lens || off.turn) return;
+    const n = gimbalNormals(rot, parentR)[i];
+    const o = root.current!.getBoundingClientRect();
+    const at = (ev: { clientX: number; clientY: number }, near?: number) => ringAngle(lens, n, [(ev.clientX - o.left - cx) / R, (ev.clientY - o.top - cy) / R], near);
+    const st = { last: at(e), total: 0 };
+    begin(e, (ev) => {
+      const a = at(ev, st.last);
+      st.total += angleStep(st.last, a);
+      st.last = a;
+      writeRot(turnOneAxis(rot, 'xyz'[i] as Axis, radToDeg(st.total)), key('turn'));
+    });
   };
   const startTrackball = (e: React.PointerEvent, radius: number) => {
     if (!lens || off.turn) return;
@@ -481,9 +519,6 @@ export function XformGizmo({ nodeId, def, stage, width, height }: { nodeId: stri
   // an object that has left the pane keeps its handle at the edge, so it can always be dragged back
   const cx = clampTo(rect.l + pr.x * rect.w, 24, Math.max(24, rect.bw - 24));
   const cy = clampTo(rect.t + pr.y * rect.h, 24, Math.max(24, rect.bh - 24));
-  const diag = Math.SQRT1_2;
-  const hx = clampTo(cx + (R + TOUCH / 2 + 4) * diag, TOUCH / 2, rect.bw - TOUCH / 2);
-  const hy = clampTo(cy + (R + TOUCH / 2 + 4) * diag, TOUCH / 2, rect.bh - TOUCH / 2);
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   // Pivot tool: where the middle of the object is, when it is not at the pivot (a dot joined to the pivot by a dashed line)
   let mid: { x: number; y: number } | null = null;
@@ -494,7 +529,26 @@ export function XformGizmo({ nodeId, def, stage, width, height }: { nodeId: stri
       if (pm.visible) mid = { x: rect.l + pm.x * rect.w, y: rect.t + pm.y * rect.h };
     }
   }
-  const triad = axisTriad(lens, rot, parentR);
+  // the arrows: where each axis the Move values slide along points on screen; an axis that points at you gets a dot instead
+  const arrows: ArrowGeom[] = moveAxes(parentR).map((dir, i) => {
+    const look = axisLook(lens, posW, dir, rect.w, rect.h);
+    return { axis: 'xyz'[i] as ArrowGeom['axis'], dir: look.dir, frac: look.frac, usable: look.frac >= FORESHORTENED };
+  });
+  const normals = gimbalNormals(rot, parentR);
+  const depthIndex = arrows.filter((a) => !a.usable).sort((p, q) => p.frac - q.frac)[0];
+  /** One handle was pressed: which drag it starts. */
+  const down = (id: string, e: React.PointerEvent) => {
+    pendingId.current = id;
+    if (id === 'body' || id === 'move') return startMove(e);
+    if (id.startsWith('move-')) return startAxisMove(e, 'xyz'.indexOf(id[5]));
+    if (id === 'depth') return depthIndex ? startAxisDepth(e, 'xyz'.indexOf(depthIndex.axis)) : undefined;
+    if (id === 'ball') return lock ? startRoll(e, cx, cy) : startTrackball(e, R);
+    if (id === 'roll') return startRoll(e, cx, cy);
+    if (id.startsWith('turn-')) return startRing(e, 'xyz'.indexOf(id[5]), cx, cy, R);
+    if (id === 'pivot') return startPivot(e);
+    if (id.startsWith('size')) return startSize(e, cx, cy);
+  };
+  const shape: ShapeBase = { cx, cy, attr: 'data-giz', active: activeId, coarse: isCoarse(), onDown: down, onDouble: stop };
 
   // the coloured line through the object: the axis a key operation is locked to, or the Axis button's lock while Move / Turn is up
   const shownAxis: Axis | null = keyInfo ? keyInfo.axis : mode === 'move' || mode === 'turn' ? lock : null;
@@ -527,79 +581,10 @@ export function XformGizmo({ nodeId, def, stage, width, height }: { nodeId: stri
       )}
       {pr.visible && !off[mode] && (
         <svg className="rs-giz__svg" width={rect.bw} height={rect.bh} viewBox={`0 0 ${rect.bw} ${rect.bh}`}>
-          {mode === 'move' && (
-            <>
-              <g className="rs-giz__h rs-giz__h--move" data-nodrag data-giz="move" transform={`translate(${cx} ${cy})`} onPointerDown={startMove} onDoubleClick={stop}>
-                <title>Drag to move the object. Alt + mouse wheel: push away or pull closer.</title>
-                <circle className="rs-giz__hit" r={Math.max(R, TOUCH / 2)} />
-                <circle className="rs-giz__line rs-giz__line--under" r={R} />
-                <circle className="rs-giz__line" r={R} />
-                <path className="rs-giz__glyph rs-giz__glyph--under" d="M-14 0h28 M0 -14v28 M-14 0l5 -5 M-14 0l5 5 M14 0l-5 -5 M14 0l-5 5 M0 -14l-5 5 M0 -14l5 5 M0 14l-5 -5 M0 14l5 -5" />
-                <path className="rs-giz__glyph" d="M-14 0h28 M0 -14v28 M-14 0l5 -5 M-14 0l5 5 M14 0l-5 -5 M14 0l-5 5 M0 -14l-5 5 M0 -14l5 5 M0 14l-5 -5 M0 14l5 -5" />
-              </g>
-              <g className="rs-giz__h rs-giz__h--depth" data-nodrag data-giz="depth" transform={`translate(${hx} ${hy})`} onPointerDown={startDepth} onDoubleClick={stop}>
-                <title>Depth: drag up to push the object away, down to pull it closer.</title>
-                <circle className="rs-giz__hit" r={TOUCH / 2} />
-                <circle className="rs-giz__knob" r={15} />
-                <path className="rs-giz__glyph rs-giz__glyph--dark" d="M0 -9v18 M0 -9l-4 4 M0 -9l4 4 M0 9l-4 -4 M0 9l4 -4" />
-              </g>
-            </>
-          )}
-          {mode === 'turn' && (
-            <>
-              <g className="rs-giz__h rs-giz__h--roll" data-nodrag data-giz="roll" transform={`translate(${cx} ${cy})`} onPointerDown={(e) => startRoll(e, cx, cy)} onDoubleClick={stop}>
-                <title>Drag round the ring to roll the object.</title>
-                <circle className="rs-giz__hitring" r={R + TOUCH / 2} strokeWidth={TOUCH} />
-                <circle className="rs-giz__line rs-giz__line--under" r={R + TOUCH / 2} />
-                <circle className="rs-giz__line rs-giz__line--ring" r={R + TOUCH / 2} />
-              </g>
-              <g className="rs-giz__h rs-giz__h--ball" data-nodrag data-giz="ball" transform={`translate(${cx} ${cy})`} onPointerDown={(e) => (lock ? startRoll(e, cx, cy) : startTrackball(e, R))} onDoubleClick={stop}>
-                <title>{lock ? `Drag round the object to turn it about the ${lock.toUpperCase()} axis only.` : 'Drag to turn the object: the side facing you follows the pointer.'}</title>
-                <circle className="rs-giz__hit" r={R} />
-                <circle className="rs-giz__line rs-giz__line--under" r={R} />
-                <circle className="rs-giz__line" r={R} />
-                {triad.map(([ax, ay], i) => (
-                  <g key={i} className={`rs-giz__axis rs-giz__axis--${'xyz'[i]}`}>
-                    <line className="rs-giz__axisunder" x2={ax * R * 0.8} y2={ay * R * 0.8} />
-                    <line x2={ax * R * 0.8} y2={ay * R * 0.8} />
-                    <text x={ax * R * 0.8 + ax * 9} y={ay * R * 0.8 + ay * 9 + 4} textAnchor="middle">{'XYZ'[i]}</text>
-                  </g>
-                ))}
-              </g>
-            </>
-          )}
-          {mode === 'pivot' && (
-            <>
-              {mid && (
-                <g transform={`translate(${mid.x} ${mid.y})`} pointerEvents="none">
-                  <line className="rs-giz__line rs-giz__line--under" x1={0} y1={0} x2={cx - mid.x} y2={cy - mid.y} />
-                  <line className="rs-giz__line rs-giz__line--dash" x1={0} y1={0} x2={cx - mid.x} y2={cy - mid.y} />
-                  <circle className="rs-giz__dot" r={5} />
-                </g>
-              )}
-              <g className="rs-giz__h rs-giz__h--pivot" data-nodrag data-giz="pivot" transform={`translate(${cx} ${cy})`} onPointerDown={startPivot} onDoubleClick={stop}>
-                <title>Drag to move the pivot, the point the object turns around. The object stays where it is.</title>
-                <circle className="rs-giz__hit" r={TOUCH / 2 + 4} />
-                <circle className="rs-giz__knob" r={14} />
-                <path className="rs-giz__glyph rs-giz__glyph--dark" d="M-9 0h18 M0 -9v18" />
-                <circle className="rs-giz__line" r={5} />
-                <text className="rs-giz__label" y={34} textAnchor="middle">Turns around here</text>
-              </g>
-            </>
-          )}
-          {mode === 'size' && (
-            <>
-              <g transform={`translate(${cx} ${cy})`} pointerEvents="none">
-                <circle className="rs-giz__line rs-giz__line--under" r={R} />
-                <circle className="rs-giz__line" r={R} />
-              </g>
-              <g className="rs-giz__h rs-giz__h--size" data-nodrag data-giz="size" transform={`translate(${cx + R * diag} ${cy + R * diag})`} onPointerDown={(e) => startSize(e, cx, cy)} onDoubleClick={stop}>
-                <title>Drag away from the object to make it larger, towards it to make it smaller.</title>
-                <circle className="rs-giz__hit" r={TOUCH / 2} />
-                <rect className="rs-giz__knob" x={-9} y={-9} width={18} height={18} />
-              </g>
-            </>
-          )}
+          {mode === 'move' && <MoveShape b={shape} R={R} arrows={arrows} />}
+          {mode === 'turn' && <RotateShape b={shape} R={R} lens={lens} normals={normals} lockLabel={lock ? lock.toUpperCase() : null} />}
+          {mode === 'pivot' && <PivotShape b={shape} mid={mid} />}
+          {mode === 'size' && <ScaleShape b={shape} R={R} bounds={{ w: rect.bw, h: rect.bh }} />}
         </svg>
       )}
       <InDock>{bar}</InDock>

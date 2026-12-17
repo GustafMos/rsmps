@@ -61,7 +61,7 @@ describe('turning about one axis', () => {
 describe('hint chip', () => {
   it('says what is happening in plain words', () => {
     const t = hintText({ kind: 'turn', axis: 'y', typed: '', value: '45°' });
-    expect(t).toContain('Turn · Y axis · 45°');
+    expect(t).toContain('Rotate · Y axis · 45°');
     expect(t).toContain('Esc: cancel');
   });
   it('has no axis keys for 3D size', () => {

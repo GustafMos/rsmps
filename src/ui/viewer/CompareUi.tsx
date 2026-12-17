@@ -165,12 +165,13 @@ export function CompareOverlay({ stage, box }: { stage: RefObject<HTMLDivElement
       const r = el.getBoundingClientRect();
       patchCompare({ wipePos: wipePosFromPointer((ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height, compareStore.get().wipeAngle, aspect) });
     };
+    const win = el.ownerDocument.defaultView ?? window; // the pop-out window's own pointer events
     const up = () => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
+      win.removeEventListener('pointermove', move);
+      win.removeEventListener('pointerup', up);
     };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
+    win.addEventListener('pointermove', move);
+    win.addEventListener('pointerup', up);
   };
 
   if (!snap || !url || mode === 'off') return null;

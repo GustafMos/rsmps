@@ -3653,7 +3653,8 @@ export class Editor {
     await this.newProjectTab(doc);
   }
 
-  async closeTab(id: string): Promise<void> {
+  /** `quiet`: no "Closed …" note (Close all says it once). The project stays saved either way and can be reopened. */
+  async closeTab(id: string, quiet = false): Promise<void> {
     const s = this.state;
     if (s.switching) return;
     const closing = s.projects.find((p) => p.id === id);
@@ -3670,7 +3671,7 @@ export class Editor {
           await this.newProjectTab();
         }
       } else await this.refreshProjects();
-      this.toast(`Closed "${closing?.name ?? 'project'}"`, 'info', [{ label: 'Reopen', run: () => void this.reopenProject(id) }]);
+      if (!quiet) this.toast(`Closed "${closing?.name ?? 'project'}"`, 'info', [{ label: 'Reopen', run: () => void this.reopenProject(id) }]);
       setTimeout(() => this.maybeSupport('close'), 600);
     } catch (err) {
       this.toast(`Could not close the tab: ${err instanceof Error ? err.message : String(err)}`, 'error');

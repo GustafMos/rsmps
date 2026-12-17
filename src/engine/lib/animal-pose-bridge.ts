@@ -75,6 +75,10 @@ export interface AnimalPoseOptions {
   max: number;
   /** Smallest finder score that counts as an animal, 0..1. */
   minConfidence: number;
+  /** A live (playing) frame: the finder may be skipped and the last box reused, see `findEvery`. Exact frames (paused, scrubbed, exported) always run the finder. */
+  live?: boolean;
+  /** While live: run the finder on every Nth picture; in between the skeleton model is run on the last box, grown and moved with the skeleton. 1 = every picture. */
+  findEvery?: number;
 }
 
 export interface AnimalPoseEngine {

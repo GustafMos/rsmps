@@ -9,9 +9,10 @@ import { trackPointer } from '../lib/drag';
 import { drivenParams, OBJECT_KEYS, OBJECT_RADIUS, transformOf } from '../lib/xform3d';
 import { useViewportClass } from '../responsive/viewport';
 import { useApp, useEd } from '../store/context';
-import { angleStep, depthFactorForDrag, depthFactorForWheel, lensOf, projectPoint, screenAngle, screenRadius, type Euler, type V3 } from '../viewer/gizmoMath';
+import { angleStep, axisLook, depthFactorForWheel, depthSign, FORESHORTENED, gimbalNormals, lensOf, moveAxes, projectPoint, ringAngle, screenAngle, screenRadius, type Euler, type V3 } from '../viewer/gizmoMath';
+import { isCoarse, MoveShape, PivotShape, RotateShape, ScaleShape, type ArrowGeom, type ShapeBase } from '../viewer/GizmoShapes';
 import { orbitBy, panBy, zoomBy } from '../viewer/orbitView';
-import { axisDepth, axisMoveDrag, axisTurnDrag, depthDrag, moveDrag, pivotAt, pivotDrag, pivotIsMiddle, rollDrag, sizePatch, turnDrag, type Axis, type Tool } from './gizmo';
+import { axisDepth, axisMoveDrag, axisTurnDrag, depthDrag, moveDrag, pivotAt, pivotDrag, pivotIsMiddle, ringTurnDrag, rollDrag, sizePatch, turnDrag, type Axis, type Tool } from './gizmo';
 import { AXES, axisScreenDir, toggleLock } from '../viewer/xformKeys';
 import { PIVOT_KEYS, pivotOffset } from '../../engine/lib/gen-3d';
 import { rotationZYX } from '../../engine/lib/gen-common';
@@ -24,9 +25,9 @@ import { closeWorkspace3d, useWorkspace3d } from './workspaceStore';
 import './workspace3d.css';
 
 const TOOLS: { id: Tool; label: string; title: string }[] = [
-  { id: 'move', label: 'Move', title: 'Drag the round handle to move the object. The small handle beside it pushes it away or pulls it closer.' },
-  { id: 'turn', label: 'Turn', title: 'Drag on the object to turn it. Drag the outer ring to roll it.' },
-  { id: 'size', label: 'Size', title: 'Drag the square handle away from the object to make it larger.' },
+  { id: 'move', label: 'Move', title: 'Drag an arrow to move along one axis, the small ring (or the object) to move freely. A dot beside the ring pushes it away or pulls it closer.' },
+  { id: 'turn', label: 'Rotate', title: 'Drag a coloured ring to rotate about one axis, the white ring to roll, or the object itself to turn it freely.' },
+  { id: 'size', label: 'Scale', title: 'Drag a square (or the circle) away from the object to make it larger.' },
   { id: 'pivot', label: 'Pivot', title: 'Choose the point the object turns and sizes around. The object stays where it is.' },
 ];
 
@@ -114,7 +115,7 @@ function Workspace3D({ rootId }: { rootId: string }) {
   };
 
   const [toolWanted, setTool] = useState<Tool>('move');
-  // X / Y / Z lock: Move and Turn change that one axis only (buttons, or the keys X Y Z)
+  // X / Y / Z lock: Move and Rotate change that one axis only (buttons, or the keys X Y Z)
   const [axis, setAxisState] = useState<Axis | null>(null);
   const axisRef = useRef<Axis | null>(null);
   const setAxis = (a: Axis | null) => {
@@ -122,6 +123,8 @@ function Workspace3D({ rootId }: { rootId: string }) {
     setAxisState(a);
   };
   const [pivotNote, setPivotNote] = useState('');
+  const [activeId, setActiveId] = useState<string | null>(null); // the handle being dragged (the others fade)
+  const pendingId = useRef<string | null>(null);
   const [showHelp, setShowHelp] = useState(false);
   const [sheet, setSheet] = useState(false);
   const view = useRef<HTMLDivElement>(null);
@@ -327,7 +330,11 @@ function Workspace3D({ rootId }: { rootId: string }) {
     e.stopPropagation();
     e.preventDefault();
     ed.beginHold();
-    trackPointer(e.nativeEvent, move, () => ed.endHold());
+    setActiveId(pendingId.current);
+    trackPointer(e.nativeEvent, move, () => {
+      setActiveId(null);
+      ed.endHold();
+    });
   };
   const write = (patch: Record<string, number> | null, key: string) => {
     if (!patch || !picked) return;
@@ -367,12 +374,32 @@ function Workspace3D({ rootId }: { rootId: string }) {
       write(a ? axisMoveDrag(pickedDef, lens, pos, a, ev.clientX - x0, ev.clientY - y0, box.w, box.h) : moveDrag(pickedDef, lens, pos, grab, frameOf(ev)), `ws:${picked}:move`);
     });
   };
-  const startDepth = (e: React.PointerEvent) => {
+  /** An arrow: slide along that one axis only. */
+  const startAxisMove = (e: React.PointerEvent, a: Axis) => {
+    if (!lens || !pickedDef || off.move) return;
+    const [x0, y0] = [e.clientX, e.clientY];
+    drag(e, (ev) => write(axisMoveDrag(pickedDef, lens, pos, a, ev.clientX - x0, ev.clientY - y0, box.w, box.h), `ws:${picked}:move`));
+  };
+  /** The dot of an axis that points at you: up pushes the object away along it, down pulls it closer. */
+  const startDepth = (e: React.PointerEvent, a: Axis) => {
     if (!lens || !pickedDef || off.move) return;
     const y0 = e.clientY;
+    const sign = depthSign(lens, moveAxes()['xyz'.indexOf(a)]);
+    drag(e, (ev) => write(axisDepth(pickedDef, pos, a, Math.exp((-sign * (ev.clientY - y0)) / 216)), `ws:${picked}:move`));
+  };
+  /** A ring: turn about the axis that ONE of Rotate X / Y / Z really turns about, changing only that value. */
+  const startRing = (e: React.PointerEvent, i: number) => {
+    if (!lens || !pickedDef || off.turn) return;
+    const n = gimbalNormals(rot)[i];
+    const o = view.current!.getBoundingClientRect();
+    const at = (ev: { clientX: number; clientY: number }, near?: number) => ringAngle(lens, n, [(ev.clientX - o.left - cx) / R, (ev.clientY - o.top - cy) / R], near);
+    let prev = at(e);
+    let total = 0;
     drag(e, (ev) => {
-      const a = axisRef.current;
-      write(a ? axisDepth(pickedDef, pos, a, depthFactorForDrag(ev.clientY - y0)) : depthDrag(pickedDef, lens, pos, ev.clientY - y0), `ws:${picked}:move`);
+      const a = at(ev, prev);
+      total += angleStep(prev, a);
+      prev = a;
+      write(ringTurnDrag(pickedDef, rot, 'xyz'[i] as Axis, total), `ws:${picked}:turn`);
     });
   };
   // Alt + wheel: push away / pull closer (along the locked axis when one is set)
@@ -438,6 +465,27 @@ function Workspace3D({ rootId }: { rootId: string }) {
     drag(e, (ev) => write(sizePatch(pickedDef, size, d0, dist(ev)), `ws:${picked}:size`));
   };
 
+  // the arrows: where each axis the Move values slide along points on screen; an axis that points at you gets a dot instead
+  const arrows: ArrowGeom[] = lens
+    ? moveAxes().map((dir, i) => {
+        const look = axisLook(lens, pos, dir, box.w, box.h);
+        return { axis: 'xyz'[i] as ArrowGeom['axis'], dir: look.dir, frac: look.frac, usable: look.frac >= FORESHORTENED };
+      })
+    : [];
+  const depthAxis = arrows.filter((a) => !a.usable).sort((x, y) => x.frac - y.frac)[0];
+  /** One handle was pressed: which drag it starts. */
+  const down = (id: string, e: React.PointerEvent) => {
+    pendingId.current = id;
+    if (id === 'body' || id === 'move') return startMove(e);
+    if (id.startsWith('move-')) return startAxisMove(e, id[5] as Axis);
+    if (id === 'depth') return depthAxis ? startDepth(e, depthAxis.axis) : undefined;
+    if (id === 'ball') return startTurn(e);
+    if (id === 'roll') return startRoll(e);
+    if (id.startsWith('turn-')) return startRing(e, 'xyz'.indexOf(id[5]));
+    if (id === 'pivot') return startPivot(e);
+    if (id.startsWith('size')) return startSize(e);
+  };
+  const shape: ShapeBase = { cx, cy, attr: 'data-h', active: activeId, coarse: isCoarse(), onDown: down, onDouble: (e) => e.stopPropagation() };
   const note = !placeable
     ? isScene && picked === rootId
       ? 'Tap an object in the picture or in the list to move it.'
@@ -445,7 +493,7 @@ function Workspace3D({ rootId }: { rootId: string }) {
     : off[tool]
       ? `A wire sets this ${tool === 'move' ? 'position' : tool === 'turn' ? 'turn' : tool === 'size' ? 'size' : 'pivot'}, so the handle is off. Change it where the wire comes from.`
       : tool === 'pivot'
-        ? pivotNote || (pivotIsMiddle(p ?? {}) ? 'It turns and sizes around its middle. Drag the dot to choose another point.' : 'It turns and sizes around the dot. Drag it to change.')
+        ? pivotNote || (pivotIsMiddle(p ?? {}) ? 'It rotates and scales around its middle. Drag the ring to choose another point.' : 'It rotates and scales around the ring. Drag it to change.')
         : axis && (tool === 'move' || tool === 'turn')
           ? `Locked to ${axis.toUpperCase()}: only ${axis.toUpperCase()} changes. Tap ${axis.toUpperCase()} again to unlock.`
           : '';
@@ -534,30 +582,30 @@ function Workspace3D({ rootId }: { rootId: string }) {
             )}
             {placeable && tool === 'pivot' && !!p && (
               <span className="rs-ws3__axes" role="group" aria-label="Pivot point">
-                <button className="rs-btn" aria-pressed={pivotIsMiddle(p)} disabled={off.pivot} title="Turn and size around the middle of the object. It stays where it is." onClick={pivotMiddle}>Middle</button>
+                <button className="rs-btn" aria-pressed={pivotIsMiddle(p)} disabled={off.pivot} title="Rotate and scale around the middle of the object. It stays where it is." onClick={pivotMiddle}>Middle</button>
                 {pickedNode && hasKnownBottom(pickedNode.type) && (
-                  <button className="rs-btn" disabled={off.pivot} title="Turn and size around the lowest point, like standing on its feet. It stays where it is." onClick={() => void pivotBottom()}>Bottom</button>
+                  <button className="rs-btn" disabled={off.pivot} title="Rotate and scale around the lowest point, like standing on its feet. It stays where it is." onClick={() => void pivotBottom()}>Bottom</button>
                 )}
-                <button className="rs-btn" aria-pressed={!pivotIsMiddle(p)} title="Drag the dot in the picture to choose any point." onClick={() => setPivotNote("Drag the dot in the picture to choose any point.")}>Custom</button>
+                <button className="rs-btn" aria-pressed={!pivotIsMiddle(p)} title="Drag the ring in the picture to choose any point." onClick={() => setPivotNote("Drag the ring in the picture to choose any point.")}>Custom</button>
               </span>
             )}
             <button className="rs-btn rs-btn--icon" style={{ minWidth: 40 }} aria-label="How to use the handles" aria-expanded={showHelp} onClick={() => setShowHelp((s) => !s)}>
               <Icon name="help" size={16} />
             </button>
-            <span className="rs-ws3__note">{showHelp ? 'Drag the picture to look around, pinch or scroll to zoom, tap an object to pick it. Shift + drag slides. X, Y, Z (or the buttons) lock Move and Turn to one direction. Alt + scroll pushes the object away or pulls it closer.' : note}</span>
+            <span className="rs-ws3__note">{showHelp ? 'Drag the picture to look around, pinch or scroll to zoom, tap an object to pick it. Shift + drag slides. Drag a red, green or blue arrow to move along one direction, or a ring to rotate about one. X, Y, Z (or the buttons) lock Move and Rotate to one direction. Alt + scroll pushes the object away or pulls it closer.' : note}</span>
           </div>
           <div className="rs-ws3__view" ref={view} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} data-testid="ws3-view">
             {url && <img className="rs-ws3__img" src={url} alt="The 3D scene, seen from your own view" draggable={false} />}
             {!url && !failed && <div className="rs-ws3__msg">Drawing the scene…</div>}
             {failed && !url && <div className="rs-ws3__msg">Nothing to draw yet. Wire a 3D Model into the scene.</div>}
             {placeable && pr && pr.visible && !!p && (
-              <svg className="rs-ws3__svg" aria-label={name ? `Handles on ${name}` : 'Handles'}>
-                <circle className="rs-ws3__ring" cx={cx} cy={cy} r={R} />
+              <svg className={`rs-ws3__svg${activeId ? ' is-busy' : ''}`} aria-label={name ? `Handles on ${name}` : 'Handles'}>
                 {axis && (tool === 'move' || tool === 'turn') && lens && (() => {
                   const d = axisScreenDir(lens, pos, axis, box.w, box.h);
                   const reach = Math.hypot(box.w, box.h);
                   return d ? (
                     <g className="rs-ws3__axisline" data-axis={axis}>
+                      <line className="rs-ws3__under" x1={cx - d[0] * reach} y1={cy - d[1] * reach} x2={cx + d[0] * reach} y2={cy + d[1] * reach} />
                       <line x1={cx - d[0] * reach} y1={cy - d[1] * reach} x2={cx + d[0] * reach} y2={cy + d[1] * reach} />
                       <text x={cx + d[0] * (R + 30)} y={cy + d[1] * (R + 30) + 4} textAnchor="middle">{axis.toUpperCase()}</text>
                     </g>
@@ -565,44 +613,14 @@ function Workspace3D({ rootId }: { rootId: string }) {
                     <text className="rs-ws3__axislabel" x={cx} y={cy - R - 8} textAnchor="middle">{axis.toUpperCase()} points at you</text>
                   );
                 })()}
-                {tool === 'pivot' && p && (
-                  <>
-                    {(() => {
-                      const o = pivotOffset({ objectScale: size, pivotX: num('pivotX'), pivotY: num('pivotY'), pivotZ: num('pivotZ') }, rotationZYX(rot[0], rot[1], rot[2]));
-                      const pm = o.some((v) => Math.abs(v) > 1e-4) ? projectPoint(lens!, [pos[0] - o[0], pos[1] - o[1], pos[2] - o[2]]) : null;
-                      return pm?.visible ? (
-                        <g pointerEvents="none">
-                          <line className="rs-ws3__ring" strokeDasharray="4 6" x1={pm.x * box.w} y1={pm.y * box.h} x2={cx} y2={cy} />
-                          <circle className="rs-ws3__dot" cx={pm.x * box.w} cy={pm.y * box.h} r={4} opacity={0.6} />
-                        </g>
-                      ) : null;
-                    })()}
-                    {!off.pivot && <circle data-h="pivot" className="rs-ws3__hit" cx={cx} cy={cy} r={24} onPointerDown={startPivot} />}
-                    <circle className="rs-ws3__dot" cx={cx} cy={cy} r={9} pointerEvents="none" />
-                    <path className="rs-ws3__ring" d={`M${cx - 6} ${cy} h12 M${cx} ${cy - 6} v12`} pointerEvents="none" />
-                  </>
-                )}
-                {tool === 'move' && !off.move && (
-                  <>
-                    <circle data-h="move" className="rs-ws3__hit" cx={cx} cy={cy} r={Math.max(22, Math.min(R, 44))} onPointerDown={startMove} />
-                    <circle className="rs-ws3__dot" cx={cx} cy={cy} r={7} pointerEvents="none" />
-                    <circle data-h="depth" className="rs-ws3__hit" cx={cx + R + 30} cy={cy} r={22} onPointerDown={startDepth} />
-                    <path className="rs-ws3__ring" d={`M${cx + R + 30} ${cy - 10} v20 M${cx + R + 24} ${cy - 5} l6 -5 l6 5 M${cx + R + 24} ${cy + 5} l6 5 l6 -5`} pointerEvents="none" />
-                  </>
-                )}
-                {tool === 'turn' && !off.turn && (
-                  <>
-                    <circle data-h="turn" className="rs-ws3__hit" cx={cx} cy={cy} r={R} onPointerDown={startTurn} />
-                    <circle data-h="roll" className="rs-ws3__hring" cx={cx} cy={cy} r={R + 22} onPointerDown={startRoll} />
-                    <circle className="rs-ws3__ring" cx={cx} cy={cy} r={R + 22} strokeDasharray="4 6" pointerEvents="none" />
-                  </>
-                )}
-                {tool === 'size' && !off.size && (
-                  <>
-                    <circle data-h="size" className="rs-ws3__hit" cx={cx + R * 0.7071} cy={cy - R * 0.7071} r={22} onPointerDown={startSize} />
-                    <rect className="rs-ws3__dot" x={cx + R * 0.7071 - 7} y={cy - R * 0.7071 - 7} width={14} height={14} pointerEvents="none" />
-                  </>
-                )}
+                {tool === 'pivot' && p && !!lens && (() => {
+                  const o = pivotOffset({ objectScale: size, pivotX: num('pivotX'), pivotY: num('pivotY'), pivotZ: num('pivotZ') }, rotationZYX(rot[0], rot[1], rot[2]));
+                  const pm = o.some((v) => Math.abs(v) > 1e-4) ? projectPoint(lens, [pos[0] - o[0], pos[1] - o[1], pos[2] - o[2]]) : null;
+                  return <PivotShape b={shape} mid={pm?.visible ? { x: pm.x * box.w, y: pm.y * box.h } : null} wired={off.pivot} />;
+                })()}
+                {tool === 'move' && !off.move && lens && <MoveShape b={shape} R={R} arrows={arrows} />}
+                {tool === 'turn' && !off.turn && lens && <RotateShape b={shape} R={R} lens={lens} normals={gimbalNormals(rot)} lockLabel={axis ? axis.toUpperCase() : null} />}
+                {tool === 'size' && !off.size && <ScaleShape b={shape} R={R} bounds={{ w: box.w, h: box.h }} />}
               </svg>
             )}
           </div>

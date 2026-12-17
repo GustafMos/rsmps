@@ -7,7 +7,7 @@ Builds a 3D scene from a walk-around clip or photos, then shows it as a 3D objec
 ## How to use
 
 1. Wire your clip in (or choose photos) and press Reconstruct. It takes minutes and runs on this computer.
-2. When it is done, drag the scene in the viewer: Move, Turn and Size work exactly as on a 3D Object. Use Pivot to turn it about another spot.
+2. When it is done, drag the scene in the viewer: Move, Rotate and Scale work exactly as on a 3D Object. Use Pivot to turn it about another spot.
 3. To see it in your room, open its Camera section and press Show in AR.
 
 ## In more detail

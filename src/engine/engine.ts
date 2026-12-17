@@ -92,6 +92,8 @@ export interface EvalResult {
    * Kept per node until that node renders again, so a node served from the cache still has its note. Absent when no node has one.
    */
   notes?: Map<string, string>;
+  /** True when this evaluation found the asked view static (nothing in it depends on time): every frame is the same picture. */
+  still?: boolean;
 }
 
 interface Entry {
@@ -677,7 +679,7 @@ export class Engine {
       if (entry) {
         entry.lastUsed = this.tick;
         this.gpu.fence();
-        return { value: entry.outputs[fast.port] ?? null, errors: new Map(), timings: new Map(), ...(this.steadyNotes.size ? { notes: new Map(this.steadyNotes) } : {}) };
+        return { value: entry.outputs[fast.port] ?? null, errors: new Map(), timings: new Map(), still: true, ...(this.steadyNotes.size ? { notes: new Map(this.steadyNotes) } : {}) };
       }
     }
     this.feedbackRan.clear();
@@ -837,7 +839,7 @@ export class Engine {
     }
     if (view) this.liftGroupErrors(view, scope.errors);
     this.gpu.fence();
-    return { value, errors: scope.errors, timings: scope.timings, ...(this.provisionalNotes.size ? { provisional: this.provisionalNotes } : {}), ...(this.steadyNotes.size ? { notes: new Map(this.steadyNotes) } : {}) };
+    return { value, errors: scope.errors, timings: scope.timings, ...(this.staticRoot ? { still: true } : {}), ...(this.provisionalNotes.size ? { provisional: this.provisionalNotes } : {}), ...(this.steadyNotes.size ? { notes: new Map(this.steadyNotes) } : {}) };
   }
 
   /** Steady notes (`RenderCtx.note`) by node path: set by the render that called it, removed by the next render that did not. */

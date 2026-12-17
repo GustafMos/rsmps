@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ANIMAL_DETECTOR_MODEL, ANIMAL_POSE_MODEL, ANIMAL_POSE_MODEL_GPU } from '../engine/lib/animal-pose-bridge';
 import { createAnimalPoseRuntime, skeletonFor, type DetectorLike } from './animal-pose';
 import { sha256Hex } from './face-detect';
+import { followBox } from './animal-pose-core';
 import { createWorkerAnimalPose } from './animal-pose-proxy';
 import { WorkerUnavailable, type WorkerLike } from './mediapipe-proxy';
 
@@ -139,6 +140,25 @@ describe('animal pose runtime', () => {
   }
   const frame = (grey = 128) => new Uint8ClampedArray(100 * 80 * 4).fill(grey);
   const opts = { kind: 'all' as const, max: 1, minConfidence: 0.4 };
+
+  it('while playing runs the finder only every Nth picture; exact frames always run it', async () => {
+    const { rt, log } = rig();
+    const eng = await rt.open();
+    const live = { ...opts, live: true, findEvery: 4 };
+    for (let i = 0; i < 8; i++) await eng.detect(frame(10 + i), 100, 80, i * 33, 'k', live); // each picture differs
+    expect(log.detects).toBe(2); // pictures 0 and 4
+    expect(log.runs).toBe(8); // the skeleton runs on every picture
+    await eng.detect(frame(99), 100, 80, 999, 'k', { ...opts, findEvery: 4 }); // not live: exact
+    expect(log.detects).toBe(3);
+    await eng.detect(frame(98), 100, 80, 1000, 'k', { ...live, findEvery: 1 }); // 1 = every picture
+    expect(log.detects).toBe(4);
+  });
+
+  it('followBox grows the box around the confident points', () => {
+    const b = followBox({ box: [0.4, 0.4, 0.6, 0.6], points: [[0.3, 0.5], [0.9, 0.9]], pointScores: [0.9, 0.1] });
+    expect(b[0]).toBeCloseTo(0.3 - 0.03, 5); // point 0 widens it, 0.1 grow
+    expect(b[2]).toBeCloseTo(0.6 + 0.03, 5); // the unsure point is ignored
+  });
 
   it('uses the processor without a graphics card, with one run per animal', async () => {
     const { rt, log } = rig();

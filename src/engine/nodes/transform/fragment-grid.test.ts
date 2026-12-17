@@ -57,4 +57,27 @@ describe('fragment-grid', () => {
       expect(r.seam, r.text).toBeLessThan(LOOP_SEAM_OK);
     }
   });
+
+  it('Flat is the default and Glass differs, with brighter top and left edges', async () => {
+    const t = await harness();
+    const src = t.fromFn(80, 80, (x, y) => [60 + x, 70 + y, 90, 255]);
+    const cfg = { ...flat, squeeze: 0.2, tiles: 4 };
+    const a = await t.pixels((await t.run('fragment-grid', cfg, { image: src })).image as never);
+    const f = await t.pixels((await t.run('fragment-grid', { ...cfg, material: 'flat' }, { image: src })).image as never);
+    const g = await t.pixels((await t.run('fragment-grid', { ...cfg, material: 'glass' }, { image: src })).image as never);
+    let same = 0, diff = 0, edge = 0, mid = 0;
+    for (let y = 0; y < 80; y++) for (let x = 0; x < 80; x++) {
+      same += Math.abs(a.at(x, y)[0] - f.at(x, y)[0]);
+      diff += Math.abs(g.at(x, y)[0] - f.at(x, y)[0]);
+    }
+    // tiles are 20 px: row 20 / column 20 are the first pixel of a tile (top / left rim)
+    for (const k of [5, 10, 15, 25, 30, 35, 45, 50, 55]) {
+      edge += g.at(40 + 0, k)[0] - f.at(40, k)[0] + g.at(k, 40)[0] - f.at(k, 40)[0];
+      mid += g.at(50, k)[0] - f.at(50, k)[0];
+    }
+    expect(same).toBe(0);
+    expect(diff).toBeGreaterThan(2000);
+    expect(edge).toBeGreaterThan(0);
+    void mid;
+  });
 });

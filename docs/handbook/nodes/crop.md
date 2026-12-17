@@ -7,8 +7,8 @@ Cut the image down to a rectangle. The output is smaller; pixels are not resampl
 ## How to use
 
 1. Wire a picture into Image.
-2. Change Crop by, Top-left and Size in the panel until it looks right.
-3. Use the Image output: wire it into the next effect, or into Output to see the result.
+2. Select the Crop node and view it: drag the corners or sides of the frame on the picture.
+3. Press Edit crop again to see the result; exact numbers are in the panel.
 
 ## Needs to be wired
 

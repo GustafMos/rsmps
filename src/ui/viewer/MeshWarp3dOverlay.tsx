@@ -200,7 +200,7 @@ export function MeshWarp3dOverlay({ nodeId, stage }: { nodeId: string; stage: Re
             <g key={i} className="rs-giz__h" data-nodrag data-warp3d={i} data-layer={Math.floor(i / per)} data-selected={on ? '1' : '0'} transform={`translate(${c.x} ${c.y})`} opacity={on ? 1 : fade(i)} onPointerDown={(e) => start(e, i)}>
               <title>Drag to move</title>
               <circle className="rs-giz__hit" r={hit / 2} />
-              <circle className="rs-giz__knob" r={on ? 6 : 4.5} style={on ? { fill: 'var(--accent)', stroke: '#fff' } : undefined} />
+              <circle className={`rs-giz__knob rs-giz__knob--point${on ? ' is-sel' : ''}`} r={on ? 5.5 : 4.5} />
             </g>
           );
         })}

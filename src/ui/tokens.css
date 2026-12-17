@@ -33,6 +33,15 @@
   --ok: #5fd68a;
   --select: #ffd24a;
 
+  /* On-picture handles (gizmos): the same in every look. X red, Y green, Z blue, white for the rest, a soft dark stroke under every line. */
+  --giz-x: #ff5f6b;
+  --giz-y: #7ed957;
+  --giz-z: #5b9dff;
+  --giz: #ffffff;
+  --giz-shadow: rgba(0, 0, 0, 0.55);
+  --giz-off: #9a9a9a; /* driven by a wire */
+  --crop-dim: rgba(0, 0, 0, 0.45); /* the part of the picture the crop frame cuts away */
+
   /* Wire families: the colour of a wire says its family; a mark inside the socket dot says the exact kind (src/engine/families.ts). */
   --fam-picture: #e6b84a; /* amber */
   --fam-picture-soft: #d9cba6; /* pale amber: a single channel (mask) of the Picture family, so a mask wire still reads apart from a picture wire */

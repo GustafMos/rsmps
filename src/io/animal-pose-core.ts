@@ -88,6 +88,27 @@ export function pictureFingerprint(rgba: Uint8ClampedArray, width: number, heigh
   return `${width}x${height}:${n}:${h >>> 0}`;
 }
 
+/**
+ * The box to crop the skeleton model around when the finder is skipped: the last skeleton's confident points (it follows the animal as it
+ * moves) joined with the last box, grown by 20%. Normalised 0..1 in, normalised 0..1 out.
+ */
+export function followBox(prev: { box: readonly number[]; points: readonly (readonly number[])[]; pointScores: readonly number[] }): [number, number, number, number] {
+  let [x0, y0, x1, y1] = prev.box;
+  prev.points.forEach((p, i) => {
+    if ((prev.pointScores[i] ?? 0) < 0.3) return;
+    x0 = Math.min(x0, p[0]);
+    y0 = Math.min(y0, p[1]);
+    x1 = Math.max(x1, p[0]);
+    y1 = Math.max(y1, p[1]);
+  });
+  const gx = (x1 - x0) * 0.1;
+  const gy = (y1 - y0) * 0.1;
+  return [Math.max(0, x0 - gx), Math.max(0, y0 - gy), Math.min(1, x1 + gx), Math.min(1, y1 + gy)];
+}
+
+/** Mean point confidence below this: the animal is lost, the finder runs again at once. */
+export const LOST_BELOW = 0.2;
+
 const area = (b: readonly number[]) => (b[2] - b[0]) * (b[3] - b[1]);
 
 export function createAnimalPoseCore(opts: AnimalPoseCoreOptions = {}): AnimalPoseCore {
@@ -122,6 +143,7 @@ export function createAnimalPoseCore(opts: AnimalPoseCoreOptions = {}): AnimalPo
       const live = await l;
       live?.detector.close();
       lastAnswer.clear();
+      sinceFind.clear();
       await live?.session.release();
     } catch {
       /* already gone */
@@ -208,6 +230,8 @@ export function createAnimalPoseCore(opts: AnimalPoseCoreOptions = {}): AnimalPo
 
   /** The newest answer per node and what it was made from: a picture that did not change (a still, a paused video) is not searched again. */
   const lastAnswer = new Map<string, { sig: string; found: AnimalFound[] }>();
+  /** Pictures since the finder last ran, per node (live frames only). */
+  const sinceFind = new Map<string, number>();
 
   const core: AnimalPoseCore = {
     get provider() {
@@ -236,13 +260,30 @@ export function createAnimalPoseCore(opts: AnimalPoseCoreOptions = {}): AnimalPo
         const norm = (b: readonly number[]): [number, number, number, number] => [Math.max(0, b[0] / width), Math.max(0, b[1] / height), Math.min(1, b[2] / width), Math.min(1, b[3] / height)];
 
         const frame = typeof ImageData !== 'undefined' ? new ImageData(data, width, height) : ({ data, width, height } as ImageData);
-        const boxes = live.detector
-          .detect(frame, o.minConfidence)
-          .filter((d) => d.score >= o.minConfidence && keepClass(d.label, o.kind))
-          .sort((a, b) => area(b.box) - area(a.box))
-          .slice(0, o.max);
-        const sk = await skeletons(live, data, width, height, boxes.map((d) => d.box));
-        const found = boxes.map((d, i): AnimalFound => ({ label: d.label.toLowerCase(), score: d.score, box: norm(d.box), ...sk[i] }));
+        const mean = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
+        const every = Math.max(1, Math.floor(o.findEvery ?? 1));
+        const prevFound = lastAnswer.get(key)?.found ?? [];
+        const n = (sinceFind.get(key) ?? 0) + 1;
+        let found: AnimalFound[] | null = null;
+        // Live and the finder ran recently: skip it, run the skeleton model on the last boxes (it moves with the animal).
+        if (o.live && every > 1 && n < every && prevFound.length > 0) {
+          const boxes = prevFound.map((f) => followBox(f));
+          const sk = await skeletons(live, data, width, height, boxes.map((b): [number, number, number, number] => [b[0] * width, b[1] * height, b[2] * width, b[3] * height]));
+          if (sk.every((k) => mean(k.pointScores) >= LOST_BELOW)) {
+            found = prevFound.map((f, i): AnimalFound => ({ label: f.label, score: f.score, box: boxes[i], ...sk[i] }));
+            sinceFind.set(key, n);
+          }
+        }
+        if (!found) {
+          const boxes = live.detector
+            .detect(frame, o.minConfidence)
+            .filter((d) => d.score >= o.minConfidence && keepClass(d.label, o.kind))
+            .sort((a, b) => area(b.box) - area(a.box))
+            .slice(0, o.max);
+          const sk = await skeletons(live, data, width, height, boxes.map((d) => d.box));
+          found = boxes.map((d, i): AnimalFound => ({ label: d.label.toLowerCase(), score: d.score, box: norm(d.box), ...sk[i] }));
+          sinceFind.set(key, 0);
+        }
         if (lastAnswer.size > 32) lastAnswer.delete(lastAnswer.keys().next().value as string);
         lastAnswer.set(key, { sig, found });
         touch();

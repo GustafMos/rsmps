@@ -7,7 +7,7 @@ Shows a 3D scan (a splat file) as a 3D object: move, turn and resize it like a 3
 ## How to use
 
 1. Choose your splat file (.ply or .splat) in Splat file. If it is upside down, change Up axis.
-2. Drag it in the viewer: Move, Turn and Size on the picture work exactly as on a 3D Object. To turn it about another spot (where you stand, a hinge), open Pivot and press Move pivot.
+2. Drag it in the viewer: Move, Rotate and Scale on the picture work exactly as on a 3D Object. To turn it about another spot (where you stand, a hinge), open Pivot and press Move pivot.
 3. Too many long streaks? Render style Clean (the default) tames them; Streaky shows the file exactly.
 4. To see it in your room, open its Camera section and press Show in AR, then tap the floor to place it.
 

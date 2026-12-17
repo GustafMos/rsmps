@@ -90,7 +90,7 @@ export function GraphToolbar() {
         <button className={`rs-btn${!list ? ' is-on' : ''}`} onClick={() => dispatchShell({ type: 'list', on: false })} aria-pressed={!list}>Graph</button>
         <button className={`rs-btn${list ? ' is-on' : ''}`} onClick={() => dispatchShell({ type: 'list', on: true })} aria-pressed={list}>List</button>
       </div>
-      <button className="rs-btn rs-btn--primary" onClick={addNode}><Icon name="plus" size={16} /> Add</button>
+      <button className="rs-btn rs-btn--primary rs-gtb__add" onClick={addNode} aria-label="Add a node"><Icon name="plus" size={16} /><span className="rs-gtb__addlabel"> Add</span></button>
       {!list && (
         <>
           <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={() => frameLegible(app)} aria-label="Frame the graph" title="Frame the graph at a readable size"><Icon name="focus" size={18} /></button>

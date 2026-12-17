@@ -7,7 +7,7 @@ Turns a picture (and its depth) into a 3D object made of soft splats, so a camer
 ## How to use
 
 1. Wire your picture into Picture. For real relief also wire a depth picture into Depth.
-2. Wire a Camera to look around it, or drag it in the viewer: Move, Turn and Size work exactly as on a 3D Object. Use Pivot to turn it about another spot.
+2. Wire a Camera to look around it, or drag it in the viewer: Move, Rotate and Scale work exactly as on a 3D Object. Use Pivot to turn it about another spot.
 3. To see it in your room, open its Camera section and press Show in AR.
 
 ## Needs to be wired

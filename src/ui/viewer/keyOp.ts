@@ -4,6 +4,7 @@
  * Esc or a right click puts everything back. The adapter (3D handles, 2D Transform node) knows how to write the value; this file
  * knows nothing about the object. The whole operation is ONE undo step (ed.beginHold) and a cancel leaves no trace (endHold(true)).
  */
+import { viewerWindows } from './viewerWindows';
 import type { Editor } from '../store/editor';
 import { parseTyped, toggleLock, typeKey, type Axis, type OpInfo, type OpKind } from './xformKeys';
 
@@ -28,14 +29,20 @@ export interface OpAdapter {
 
 /** Where the mouse is, always (a key press has no position of its own). */
 const mouse = { x: NaN, y: NaN };
-if (typeof window !== 'undefined') {
-  const t = (e: MouseEvent) => {
-    mouse.x = e.clientX;
-    mouse.y = e.clientY;
+const trackMouse = (e: MouseEvent) => {
+  mouse.x = e.clientX;
+  mouse.y = e.clientY;
+};
+/** Follow the mouse in this window too (the Viewer's pop-out window). Returns the undo. */
+export function watchMouseIn(win: Window): () => void {
+  win.addEventListener('pointermove', trackMouse, { capture: true, passive: true });
+  win.addEventListener('mousemove', trackMouse, { capture: true, passive: true });
+  return () => {
+    win.removeEventListener('pointermove', trackMouse, true);
+    win.removeEventListener('mousemove', trackMouse, true);
   };
-  window.addEventListener('pointermove', t, { capture: true, passive: true });
-  window.addEventListener('mousemove', t, { capture: true, passive: true });
 }
+if (typeof window !== 'undefined') watchMouseIn(window);
 export const lastMouse = (): { x: number; y: number } | null => (Number.isFinite(mouse.x) ? { x: mouse.x, y: mouse.y } : null);
 
 export interface KeyOpArgs {
@@ -72,20 +79,23 @@ export function runKeyOp(a: KeyOpArgs): (cancel?: boolean) => void {
     e.preventDefault();
     e.stopImmediatePropagation();
   };
+  const wins = viewerWindows();
   const finish = (cancel: boolean) => {
     if (done) return;
     done = true;
-    window.removeEventListener('keydown', key, true);
-    window.removeEventListener('pointermove', move, true);
-    window.removeEventListener('pointerdown', down, true);
+    for (const w of wins) {
+      w.removeEventListener('keydown', key, true);
+      w.removeEventListener('pointermove', move, true);
+      w.removeEventListener('pointerdown', down, true);
+    }
     a.lock.set(before);
     a.ed.endHold(cancel);
     a.onInfo(null);
     a.onEnd?.(cancel);
     // the click that ended the operation must not also select, drag or open a menu
     const late = ['pointerup', 'mousedown', 'mouseup', 'click', 'contextmenu', 'dblclick'] as const;
-    for (const t of late) window.addEventListener(t, swallow, true);
-    setTimeout(() => late.forEach((t) => window.removeEventListener(t, swallow, true)), 300);
+    for (const w of wins) for (const t of late) w.addEventListener(t, swallow, true);
+    setTimeout(() => wins.forEach((w) => late.forEach((t) => w.removeEventListener(t, swallow, true))), 300);
   };
   const key = (e: KeyboardEvent) => {
     if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
@@ -125,9 +135,11 @@ export function runKeyOp(a: KeyOpArgs): (cancel?: boolean) => void {
     if (e.button === 0) finish(false);
     else if (e.button === 2) finish(true);
   };
-  window.addEventListener('keydown', key, true);
-  window.addEventListener('pointermove', move, true);
-  window.addEventListener('pointerdown', down, true);
+  for (const w of wins) {
+    w.addEventListener('keydown', key, true);
+    w.addEventListener('pointermove', move, true);
+    w.addEventListener('pointerdown', down, true);
+  }
   apply();
   return (cancel = true) => finish(cancel);
 }

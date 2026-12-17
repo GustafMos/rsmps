@@ -6,7 +6,17 @@ import {
   angleStep,
   apply3,
   axisAngle,
+  axisLook,
   axisTriad,
+  depthAlong,
+  FORESHORTENED,
+  gimbalNormals,
+  moveAlongDir,
+  moveAxes,
+  ringAngle,
+  ringBasis,
+  ringPoints,
+  ringOpenness,
   depthFactorForDrag,
   depthFactorForWheel,
   dragDepth,
@@ -319,5 +329,119 @@ describe("rotation in the nodes' own convention (Rotate X, then Y, then Z)", () 
     close(t[0], [1, 0]);
     close(t[1], [0, -1]);
     close(t[2], [0, 0]);
+  });
+});
+
+describe('handle geometry: arrows, rings', () => {
+  const l = lensOf(builtin(), W, H);
+  const unitRot = (r: Euler): number[] => matrixOf(r);
+
+  it('move arrows follow the parent axes', () => {
+    const id = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+    expect(moveAxes(id)).toEqual([[1, 0, 0], [0, 1, 0], [0, 0, 1]]);
+    const turned = rotationZYX(0, 0, 90); // parent turned a quarter about Z: its X axis points up
+    close(moveAxes(turned)[0], [0, 1, 0], 1e-9);
+  });
+
+  it('an arrow lies in the picture plane: unit direction, full length; the viewing axis is foreshortened', () => {
+    const right = axisLook(l, [0, 0, 0], [1, 0, 0], W, H);
+    close(right.dir, [1, 0], 1e-6);
+    expect(right.frac).toBeGreaterThan(0.95);
+    const up = axisLook(l, [0, 0, 0], [0, 1, 0], W, H);
+    close(up.dir, [0, -1], 1e-6); // y is up in the world, down-negative on screen
+    expect(up.frac).toBeGreaterThan(0.95);
+    const depth = axisLook(l, [0, 0, 0], [0, 0, 1], W, H);
+    expect(depth.frac).toBeLessThan(FORESHORTENED);
+  });
+
+  it('turn the camera and all three arrows show', () => {
+    const o = lensOf(cam('perspective', { roll: 0, shift: [0, 0], position: orbitPosition([0, 0, 0], 4.5, 40, 25) }), W, H);
+    const fr = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((d) => axisLook(o, [0, 0, 0], d as V3, W, H).frac);
+    fr.forEach((f) => expect(f).toBeGreaterThan(FORESHORTENED));
+  });
+
+  it('dragging along an arrow moves only along that axis, by the pixels the arrow shows', () => {
+    const p0: V3 = [0.3, -0.2, 0.1];
+    const look = axisLook(l, p0, [1, 0, 0], W, H);
+    const v = moveAlongDir(l, p0, [1, 0, 0], look.dir[0] * 100, look.dir[1] * 100, W, H);
+    const a = projectPoint(l, p0);
+    const b = projectPoint(l, [p0[0] + v, p0[1], p0[2]]);
+    expect(Math.hypot((b.x - a.x) * W, (b.y - a.y) * H)).toBeCloseTo(100, 0);
+    // a drag across the arrow moves nothing
+    expect(Math.abs(moveAlongDir(l, p0, [1, 0, 0], 0, 50, W, H))).toBeLessThan(1e-9);
+  });
+
+  it('the depth dot: up = away from you along the axis, whichever way it points', () => {
+    expect(depthAlong(l, [0, 0, 1], -108)).toBeCloseTo(1, 9);
+    expect(depthAlong(l, [0, 0, 1], 108)).toBeCloseTo(-1, 9);
+    expect(depthAlong(l, [0, 0, -1], -108)).toBeCloseTo(-1, 9); // this axis points at you: up still pushes away from you, which is against it
+  });
+
+  it('GIMBAL: changing ONLY rotX / rotY / rotZ turns the object about that ring\'s normal, by exactly the change', () => {
+    for (let k = 0; k < 20; k++) {
+      const rot: Euler = [rnd() * 360 - 180, rnd() * 160 - 80, rnd() * 360 - 180];
+      const d = 7 + rnd() * 40;
+      const parent = k % 2 ? rotationZYX(rnd() * 90, rnd() * 90, rnd() * 90) : [1, 0, 0, 0, 1, 0, 0, 0, 1];
+      const normals = gimbalNormals(rot, parent);
+      for (let i = 0; i < 3; i++) {
+        const next: Euler = [...rot] as Euler;
+        next[i] += d;
+        const before = mul3(parent, unitRot(rot));
+        const after = mul3(parent, unitRot(next));
+        // after = Rot(normal, d) * before, in the parent's (scene) space
+        const expected = mul3(axisAngle(normals[i], (d * Math.PI) / 180), before);
+        expect(maxDiff(after, expected)).toBeLessThan(1e-9);
+        // and the normal is a fixed point of that turn
+        close(apply3(axisAngle(normals[i], 1), normals[i]), normals[i], 1e-9);
+      }
+    }
+  });
+
+  it('a ring is a unit circle in the plane of its normal, and the angle read back from a point of it is the angle it was made with', () => {
+    const o = lensOf(cam('orthographic', { roll: 0, shift: [0, 0], position: orbitPosition([0, 0, 0], 4.5, 40, 25) }), W, H);
+    for (const n of gimbalNormals([30, 40, 50])) {
+      const { a, b } = ringBasis(n);
+      close([dot(a, n), dot(b, n), dot(a, b)], [0, 0, 0], 1e-9);
+      const [cx, cy, cz] = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+      close([cx, cy, cz], n.map((v) => v / Math.hypot(...n)), 1e-9);
+      for (const t of [-2.5, -1, 0.2, 1.7, 3]) {
+        const p: V3 = [a[0] * Math.cos(t) + b[0] * Math.sin(t), a[1] * Math.cos(t) + b[1] * Math.sin(t), a[2] * Math.cos(t) + b[2] * Math.sin(t)];
+        const rel: [number, number] = [dot(p, o.right), -dot(p, o.up)];
+        if (ringOpenness(o, n) > 0.4) expect(Math.abs(angleStep(t, ringAngle(o, n, rel)))).toBeLessThan(1e-6);
+      }
+    }
+  });
+
+  it('ring points: 48 segments, front half faces the viewer; an edge-on ring is a line', () => {
+    const pts = ringPoints(l, [0, 0, 1]); // the Z ring seen from the front: a full circle
+    expect(pts).toHaveLength(49);
+    pts.forEach((p) => expect(Math.hypot(p.x, p.y)).toBeCloseTo(1, 6));
+    const line = ringPoints(l, [1, 0, 0]); // the X ring edge-on: x stays ~0
+    line.forEach((p) => expect(Math.abs(p.x)).toBeLessThan(1e-6));
+    const half = ringPoints(lensOf(cam('orthographic', { roll: 0, shift: [0, 0], position: [0, 0, -5] }), W, H), [0, 1, 0]).filter((p) => p.front).length;
+    expect(half).toBeGreaterThan(20);
+  });
+
+  it('a ring seen edge on still turns when the pointer moves ALONG its line (and keeps to one side of it)', () => {
+    const o = lensOf(cam('orthographic', { roll: 0, shift: [0, 0], position: [0, 0, -5] }), W, H); // looks straight along +z
+    const n: V3 = [0, 1, 0]; // the Y ring: a horizontal line on screen
+    const t0 = ringAngle(o, n, [0.5, 0]);
+    const t1 = ringAngle(o, n, [0.1, 0], t0);
+    const t2 = ringAngle(o, n, [-0.3, 0], t1);
+    expect(Math.abs(angleStep(t0, t1))).toBeGreaterThan(0.3);
+    expect(Math.abs(angleStep(t1, t2))).toBeGreaterThan(0.2);
+    // the same sense all the way: no flip to the other side of the ring
+    expect(Math.sign(angleStep(t0, t1))).toBe(Math.sign(angleStep(t1, t2)));
+    // and the front side is where an unguided read starts
+    const front = ringPoints(o, n).filter((p) => p.front).length;
+    expect(front).toBeGreaterThan(0);
+  });
+
+  it('a positive turn about a ring\'s normal moves a ring point to a larger angle t (so the angle read from the pointer IS the Rotate change)', () => {
+    for (const n of gimbalNormals([20, -35, 70])) {
+      const { a, b } = ringBasis(n);
+      const at = (t: number): V3 => [a[0] * Math.cos(t) + b[0] * Math.sin(t), a[1] * Math.cos(t) + b[1] * Math.sin(t), a[2] * Math.cos(t) + b[2] * Math.sin(t)];
+      close(apply3(axisAngle(n, 0.4), at(1.1)), at(1.5), 1e-9);
+    }
   });
 });
