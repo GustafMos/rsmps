@@ -3,8 +3,8 @@ import pkg from '../../../package.json';
 import { Icon, type IconName } from '../components/Icon';
 import { isDesktop } from '../../io/desktop';
 import { reloadInSafeMode } from '../safety';
-import { useApp } from '../store/context';
-import { ProjectTabs } from '../topbar/ProjectTabs';
+import { useApp, useEd } from '../store/context';
+import type { OpenProject } from '../../io/api';
 import { hideSupportLinks } from '../../io/android';
 import { DISCORD_URL } from '../../io/update-links';
 import { checkNow, openSupportPage } from '../updateNotice';
@@ -41,6 +41,54 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+/**
+ * The open projects on a phone: a list with full names (the desktop tab strip squeezed them down to a dot), a close button per row,
+ * "Close all" and the closed ones to reopen. Closing never deletes: the project stays saved in this browser / app.
+ */
+function PhoneProjects() {
+  const { ed, io } = useApp();
+  const projects = useEd((s) => s.projects);
+  const active = useEd((s) => s.activeProject);
+  const [closed, setClosed] = useState<OpenProject[]>([]);
+  const [showClosed, setShowClosed] = useState(false);
+  useEffect(() => {
+    let live = true;
+    io.projects.listClosed().then((c) => { if (live) setClosed(c); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [io, projects]);
+  const closeAll = async () => {
+    const n = projects.length;
+    const cur = ed.state.activeProject;
+    for (const p of projects) if (p.id !== cur) await ed.closeTab(p.id, true);
+    if (cur) await ed.closeTab(cur, true);
+    ed.toast(`Closed ${n} ${n === 1 ? 'project' : 'projects'}. They are still saved: find them under Recent.`, 'info');
+  };
+  return (
+    <>
+      {projects.map((p) => (
+        <div key={p.id} className={`rs-more__proj${p.id === active ? ' is-active' : ''}`}>
+          <button className="rs-more__projmain" onClick={() => { if (p.id !== active) void ed.switchTo(p.id); showTab('graph'); }} aria-current={p.id === active ? 'true' : undefined}>
+            <span className="rs-more__projdot" aria-hidden="true" />
+            <span className="rs-more__lbl">{p.name || 'Untitled'}</span>
+            {p.id === active && <span className="rs-more__hint">open now</span>}
+          </button>
+          <button className="rs-more__projx" aria-label={`Close ${p.name || 'Untitled'}`} onClick={() => void ed.closeTab(p.id)}><Icon name="close" size={16} /></button>
+        </div>
+      ))}
+      <Row icon="close" label="Close all projects" hint="they stay saved" onClick={() => void closeAll()} />
+      {closed.length > 0 && <Row icon="restore" label={showClosed ? 'Hide closed projects' : 'Reopen a closed project…'} hint={String(closed.length)} onClick={() => setShowClosed((v) => !v)} />}
+      {showClosed && closed.map((c) => (
+        <div key={c.id} className="rs-more__proj rs-more__proj--closed">
+          <button className="rs-more__projmain" onClick={() => { void ed.reopenProject(c.id); showTab('graph'); }}>
+            <span className="rs-more__lbl">{c.name || 'Untitled'}</span>
+            <span className="rs-more__hint">reopen</span>
+          </button>
+        </div>
+      ))}
+    </>
+  );
+}
+
 /** The "More" tab: everything the desktop File menu, top bar links and help offer, as a list of thumb-sized rows. */
 export function MoreSheet() {
   const app = useApp();
@@ -65,7 +113,7 @@ export function MoreSheet() {
         <Row icon="gear" label="Settings" hint="look, sound, new projects" onClick={() => ed.openDialog('settings')} />
       </Group>
       <Group title="Projects">
-        <div className="rs-more__tabs"><ProjectTabs /></div>
+        <PhoneProjects />
         <Row icon="plus" label="New project (new tab)" onClick={() => void newBlankTab(ed)} />
         <Row icon="keyboard" label="New game…" onClick={() => openFeature('newgame')} />
         <Row icon="stack" label="New from template…" onClick={() => openFeature('templates')} />

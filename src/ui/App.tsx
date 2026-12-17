@@ -16,6 +16,9 @@ import { ProjectTabs } from './topbar/ProjectTabs';
 import { Transport } from './transport/Transport';
 import { Viewer } from './viewer/Viewer';
 import { trackPointer } from './lib/drag';
+import { popOutHint } from './panels/popupWindow';
+import { usePanelActions } from './panels/usePanelActions';
+import { usePanels } from './store/panels';
 import { useAppSettings } from './settings/prefs';
 import { defaultFloatViewer, floatViewerFromDrag, floatViewerSize, largestFreeRect } from './graph/floatViewer';
 import { useShortcuts } from './shortcuts';
@@ -65,9 +68,12 @@ export function App() {
   const startOpen = useStartOpen();
   const center = useRef<HTMLDivElement>(null);
   const viewerPanel = useRef<HTMLDivElement>(null);
-  const over = graphOverDefault(prefs.graphOver, vp.coarse);
+  // The Viewer in a window of its own (desktop only): the graph takes the whole centre; the saved picture-over-graph, maximise and card-size choices stay as they are
+  const viewerOut = usePanels((s) => s.viewerPopped) && cls === 'desktop';
+  const panelAct = usePanelActions();
+  const over = !viewerOut && graphOverDefault(prefs.graphOver, vp.coarse);
   const nodesHidden = over && !!prefs.nodesHidden && !timelineNode;
-  const max = over ? null : prefs.maximized;
+  const max = over || viewerOut ? null : prefs.maximized;
   // Floating cards look, desktop, nothing maximised, picture and graph side by side: the viewer is a card lying over the graph
   const look = useAppSettings().look;
   const floatMode = look === 'float' && cls === 'desktop' && !over && !max && !startOpen && !(mode === 'scan' && scanStage === 1);
@@ -177,6 +183,11 @@ export function App() {
   // the Floating cards look says what the button does to the picture; the classic look keeps its wording
   const cardLook = look === 'float' && cls === 'desktop';
   const layoutLabel = cardLook ? (over ? 'Pop the picture out as a viewer card' : 'Put the picture behind the graph') : over ? 'Show the picture and graph side by side' : 'Show the graph over the picture';
+  const popBtn = (
+    <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={() => panelAct.popOut('viewer')} aria-label="Pop out Viewer into its own window" title={`${popOutHint()}. Move the Viewer out of the app, for example to another screen.`}>
+      <Icon name="popout" size={14} />
+    </button>
+  );
   const layoutBtn = (
     <button
       className={`rs-btn rs-btn--icon rs-btn--ghost${over ? ' is-on' : ''}`}
@@ -218,17 +229,17 @@ export function App() {
       <div className="rs-main">
         {cls === 'desktop' ? <PanelColumn side="left" /> : <TabletDrawer side="left" title="Media"><Sidebar fill /></TabletDrawer>}
         <section className="rs-center" ref={center} data-over={over ? 'on' : undefined} data-nodes={nodesHidden ? 'off' : 'on'} data-fv={floatMode ? 'on' : undefined}>
-          {max !== 'graph' && (
+          {max !== 'graph' && !viewerOut && (
             <div className="rs-panel rs-panel--viewer" ref={viewerPanel} style={floatMode ? ({ '--fv-w': fv.w, '--fv-h': fv.h } as React.CSSProperties) : over || max === 'viewer' ? { flex: 1 } : { flex: `0 0 ${prefs.split * 100}%` }}>
-              <div className="rs-panel__head"><span className="rs-caps">Viewer</span><span className="rs-panel__spacer" />{layoutBtn}{maxBtn('viewer')}</div>
+              <div className="rs-panel__head"><span className="rs-caps">Viewer</span><span className="rs-panel__spacer" />{layoutBtn}{cls === 'desktop' && popBtn}{maxBtn('viewer')}</div>
               <div className="rs-panel__body"><Viewer /></div>
               {floatMode && <div className="rs-fvgrip" onPointerDown={dragGrip} role="separator" aria-label="Resize the viewer" title="Drag to resize the viewer" />}
             </div>
           )}
-          {!max && !over && !floatMode && <div className="rs-divider" onPointerDown={dragDivider} role="separator" aria-orientation="horizontal" title="Drag to resize" />}
+          {!max && !over && !floatMode && !viewerOut && <div className="rs-divider" onPointerDown={dragDivider} role="separator" aria-orientation="horizontal" title="Drag to resize" />}
           {max !== 'viewer' && (
             <div className="rs-panel rs-panel--graph" style={{ flex: 1 }}>
-              <div className="rs-panel__head"><span className="rs-caps">Node graph</span><span className="rs-panel__spacer" />{!over && <span className="rs-panel__tip">Shift+A add · Space+drag pan · wheel zoom</span>}{layoutBtn}{!over && maxBtn('graph')}</div>
+              <div className="rs-panel__head"><span className="rs-caps">Node graph</span><span className="rs-panel__spacer" />{!over && <span className="rs-panel__tip">Shift+A add · Space+drag pan · wheel zoom</span>}{!viewerOut && layoutBtn}{!over && !viewerOut && maxBtn('graph')}</div>
               <div className="rs-panel__body" hidden={nodesHidden}>
                 <GraphView />
                 {vp.coarse && <div className="rs-gt-overlay"><SelectToggle /></div>}

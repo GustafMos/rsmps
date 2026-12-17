@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { viewerWindows } from './viewerWindows';
 import { changeRadius, pinchRadius } from '../../engine/lib/falloff';
 
 const inField = (t: EventTarget | null) => {
@@ -61,16 +62,21 @@ export function trackFalloffRadius(getRadius: () => number, setRadius: (r: numbe
     fingers.delete(e.pointerId);
     gap0 = 0;
   };
-  window.addEventListener('wheel', wheel, { passive: false, capture: true });
-  window.addEventListener('pointerdown', down, true);
-  window.addEventListener('pointermove', move, true);
-  window.addEventListener('pointerup', up, true);
-  window.addEventListener('pointercancel', up, true);
+  const wins = viewerWindows();
+  for (const w of wins) {
+    w.addEventListener('wheel', wheel, { passive: false, capture: true });
+    w.addEventListener('pointerdown', down, true);
+    w.addEventListener('pointermove', move, true);
+    w.addEventListener('pointerup', up, true);
+    w.addEventListener('pointercancel', up, true);
+  }
   return () => {
-    window.removeEventListener('wheel', wheel, true);
-    window.removeEventListener('pointerdown', down, true);
-    window.removeEventListener('pointermove', move, true);
-    window.removeEventListener('pointerup', up, true);
-    window.removeEventListener('pointercancel', up, true);
+    for (const w of wins) {
+      w.removeEventListener('wheel', wheel, true);
+      w.removeEventListener('pointerdown', down, true);
+      w.removeEventListener('pointermove', move, true);
+      w.removeEventListener('pointerup', up, true);
+      w.removeEventListener('pointercancel', up, true);
+    }
   };
 }
