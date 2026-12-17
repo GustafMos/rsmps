@@ -1,6 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { pngBytes } from '../../lib/gen-3d-testutil';
 import { seamRatio } from '../../lib/copy-testutil';
 import { LOOP_SEAM_OK, harness } from '../../testing';
 
@@ -81,19 +79,5 @@ describe('fragment-grid', () => {
     expect(diff).toBeGreaterThan(2000);
     expect(edge).toBeGreaterThan(0);
     void mid;
-  });
-
-  it('writes before and after pictures', async () => {
-    const t = await harness();
-    const dir = '/mnt/project-files/leftovers/fragment-grid/';
-    mkdirSync(dir, { recursive: true });
-    const src = t.fromFn(1280, 720, (x, y) => {
-      const bar = Math.abs(x - 640) < 130 || (y > 300 && y < 420 && x > 300 && x < 980);
-      return bar ? [250, 235, 210, 255] : [30 + (x / 1280) * 60, 70 + (y / 720) * 90, 150 + (x / 1280) * 80, 255];
-    });
-    for (const m of ['flat', 'glass']) {
-      const px = await t.pixels((await t.run('fragment-grid', { tiles: 12, squeeze: 0.25, shiftX: 0.1, edges: 'square', material: m }, { image: src })).image as never);
-      writeFileSync(`${dir}${m}.png`, pngBytes(px, false));
-    }
   });
 });
