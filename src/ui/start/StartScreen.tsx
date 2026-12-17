@@ -6,6 +6,9 @@ import type { OpenProject } from '../../io/api';
 import type { GraphDoc } from '../../engine/types';
 import { NEEDS_TEXT, availableTemplates, emptyGameGraph, starterGameGraph, isBlankGraph, templateGraph, templateTabs, type Template, type TemplateTab } from '../../io/templates';
 import { Icon } from '../components/Icon';
+import { usePluginHost } from '../plugins/hooks';
+import { makePluginEditor } from '../plugins/runtime';
+import { parseGraph } from '../../io/projects';
 import { Dialog } from '../dialogs/Dialog';
 import { useSelector } from '../store/createStore';
 import { useApp, useEd } from '../store/context';
@@ -33,7 +36,15 @@ export async function openTemplate(app: ReturnType<typeof useApp>, t: Template):
   const { ed, io } = app;
   const before = ed.state.activeProject;
   const blank = !!before && isBlankGraph(ed.state.graph, io.registry);
-  await ed.newProjectTab(templateGraph(t), t.kind === 'game' ? 'game' : 'graph');
+  if (t.build) {
+    // a plugin pack builds this one with the editor: a fresh blank project, then the pack adds and wires its nodes (it can be undone like any edit)
+    await ed.newProjectTab(withCurrentEdition({ ...templateGraph(t), name: t.title }), 'graph');
+    try {
+      await t.build(makePluginEditor(ed));
+    } catch (err) {
+      ed.toast(`${t.title}: ${err instanceof Error ? err.message : String(err)}`, 'error');
+    }
+  } else await ed.newProjectTab(t.pack ? parseGraph(templateGraph(t)) : templateGraph(t), t.kind === 'game' ? 'game' : 'graph');
   if (blank && before && ed.state.activeProject !== before) await ed.closeTab(before).catch(() => undefined);
 }
 
@@ -56,8 +67,8 @@ function Tile({ t, onOpen }: { t: Template; onOpen: () => void }) {
   // undefined: the picture is on its way; null: there is none (needs media, safe mode, could not render)
   const [src, setSrc] = useState<string | null | undefined>(undefined);
   useEffect(() => {
-    if (noRender) {
-      setSrc((p) => p ?? null); // safe mode: nothing renders, so no thumbnail is asked for
+    if (noRender || t.build) {
+      setSrc((p) => p ?? null); // safe mode (or a template a plugin builds with code: no picture): nothing renders, so no thumbnail is asked for
       return;
     }
     let live = true;
@@ -67,7 +78,7 @@ function Tile({ t, onOpen }: { t: Template; onOpen: () => void }) {
       clearTimeout(id);
     };
   }, [app, t, noRender]);
-  const state = src ? 'ready' : src === undefined && !t.needs ? 'wait' : 'none';
+  const state = src ? 'ready' : src === undefined && !t.needs && !t.build ? 'wait' : 'none';
   return (
     <button className={`rs-tile${state === 'none' ? ' rs-tile--compact' : ''}`} onClick={onOpen} title={t.description}>
       {state !== 'none' && <div className={`rs-tile__img is-${state}`}>{src ? <img src={src} alt="" /> : null}</div>}
@@ -112,6 +123,7 @@ const readTab = (): string | null => {
 export function TemplateGallery({ onPicked, withRecent }: { onPicked?: () => void; withRecent?: boolean }) {
   const app = useApp();
   const { ed, io } = app;
+  usePluginHost(); // templates from plugin packs come and go
   const tabs = templateTabs(availableTemplates(io.registry));
   const recent = useRecent();
   const hasRecent = !!withRecent && recent.length > 0;

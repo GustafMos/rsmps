@@ -208,3 +208,7 @@
 .rs-stops__from > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .rs-stops__add { display: flex; align-items: center; justify-content: center; gap: var(--s-1); width: 100%; padding: 0; border: 0; border-top: 1px dashed var(--line-strong); background: transparent; color: var(--text-dim); font-size: var(--fs-sm); cursor: pointer; }
 .rs-stops__add:hover { color: var(--accent-hi); background: var(--bg-3); }
+
+.rs-node__needs { display: inline-flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+.rs-node__getit { height: 22px; padding: 0 var(--s-2); background: var(--accent); color: var(--accent-text); border: 1px solid var(--accent-hi); font: inherit; font-size: var(--fs-xs); cursor: pointer; }
+@media (pointer: coarse) { .rs-node__getit { height: 40px; min-width: 40px; } }

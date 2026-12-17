@@ -9,6 +9,7 @@ import { fallingShapesScene } from './templates-physics';
 import { build, PROJECT, type Spec } from './templates-build';
 import { gradeThis, GRADE_CHAIN } from '../engine/lib/grade-setup';
 import { madeNodeTemplates } from './templates-made';
+import { pluginHost, typesUsed, type PluginEditor } from './plugin-host';
 import type { Edge, GraphDoc, NodeInstance, ProjectSettings } from '../engine/types';
 
 export const TEMPLATE_GROUPS = ['Pixel art', 'Video art', '3D', 'Paper & scan', 'Audio-reactive', 'Color', 'Film', 'Captions', 'Games', 'Build your own'] as const;
@@ -27,9 +28,14 @@ export const NEEDS_TEXT: Record<TemplateNeeds, string> = {
 export interface Template {
   id: string;
   title: string;
-  group: TemplateGroup;
+  /** One of TEMPLATE_GROUPS, or (for a template a plugin pack adds) the pack's own group name. */
+  group: string;
   description: string;
   needs?: TemplateNeeds;
+  /** A template from a plugin pack that builds its graph with the editor of a fresh blank project (see `api.templates.add`). `graph` is then empty. */
+  build?: (ed: PluginEditor) => void | Promise<void>;
+  /** The id of the plugin pack that added this template. */
+  pack?: string;
   /** 'game': opens as a game tab (with a Play button) instead of an ordinary project tab. */
   kind?: 'game';
   /** Node ids the template needs to exist in the registry (a missing one hides the template instead of breaking it). */
@@ -1948,8 +1954,12 @@ export const TEMPLATES: Template[] = [
   ...madeNodeTemplates(),
 ];
 
-export const templateGroups = (list: readonly Template[] = TEMPLATES): { group: TemplateGroup; items: Template[] }[] =>
-  TEMPLATE_GROUPS.map((group) => ({ group, items: list.filter((t) => t.group === group) })).filter((g) => g.items.length);
+/** Groups in TEMPLATE_GROUPS order, then any group a plugin pack brought, in the order they appear. */
+export const templateGroups = (list: readonly Template[] = TEMPLATES): { group: string; items: Template[] }[] => {
+  const names: string[] = [...TEMPLATE_GROUPS];
+  for (const t of list) if (!names.includes(t.group)) names.push(t.group);
+  return names.map((group) => ({ group, items: list.filter((t) => t.group === group) })).filter((g) => g.items.length);
+};
 
 /** The tabs the start page and New from template show, in this order. A tab with no template is not shown. */
 export const TEMPLATE_TABS = ['Video', 'Motion & graphics', '3D', 'Games', 'Sound', 'Live'] as const;
@@ -1986,15 +1996,33 @@ const TAB_OVERRIDE: Record<string, TemplateTab> = {
   'camera-mocap': 'Live',
   'face-capture-avatar': 'Live',
 };
-export const templateTab = (t: Template): TemplateTab => TAB_OVERRIDE[t.id] ?? GROUP_TAB[t.group];
+/** Groups that plugin packs add, by the tab they belong in (any other pack group lands in Motion & graphics). */
+const PACK_GROUP_TAB: Record<string, TemplateTab> = { Tabletop: 'Games' };
+export const templateTab = (t: Template): TemplateTab => TAB_OVERRIDE[t.id] ?? GROUP_TAB[t.group as TemplateGroup] ?? PACK_GROUP_TAB[t.group] ?? 'Motion & graphics';
 
 /** Templates by tab (empty tabs left out), each tab by group. */
-export const templateTabs = (list: readonly Template[] = TEMPLATES): { tab: TemplateTab; groups: { group: TemplateGroup; items: Template[] }[] }[] =>
+export const templateTabs = (list: readonly Template[] = TEMPLATES): { tab: TemplateTab; groups: { group: string; items: Template[] }[] }[] =>
   TEMPLATE_TABS.map((tab) => ({ tab, groups: templateGroups(list.filter((t) => templateTab(t) === tab)) })).filter((x) => x.groups.length);
 
 /** Templates whose nodes all exist in this registry (a missing node type hides the template; it never breaks the gallery). */
 export function availableTemplates(registry: { get(id: string): unknown }): Template[] {
-  return TEMPLATES.filter((t) => t.requires.every((id) => !!registry.get(id)));
+  return [...TEMPLATES, ...packTemplates()].filter((t) => t.requires.every((id) => !!registry.get(id)));
+}
+
+const NO_GRAPH: GraphDoc = { schema: 'rsmps/graph', version: 2, name: 'Untitled', project: PROJECT, nodes: [], edges: [] };
+
+/** The templates installed plugin packs added (read fresh each time: packs come and go). They sit in the pack's own group. */
+export function packTemplates(): Template[] {
+  return pluginHost.templates().map((t) => ({
+    id: t.id,
+    title: t.title,
+    group: t.group,
+    description: t.description,
+    requires: t.graph ? [...typesUsed(t.graph.nodes)] : [],
+    graph: t.graph ?? NO_GRAPH,
+    build: t.build,
+    pack: t.packId,
+  }));
 }
 
 /** A fresh copy of a template's graph (templates are shared constants; never hand the original to the editor). */

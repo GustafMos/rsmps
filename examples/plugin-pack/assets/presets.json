@@ -1,0 +1,7 @@
+{
+  "looks": [
+    { "name": "Warm", "warmth": 0.6, "amount": 0.8 },
+    { "name": "Cool", "warmth": -0.6, "amount": 0.8 },
+    { "name": "Neutral", "warmth": 0, "amount": 0 }
+  ]
+}

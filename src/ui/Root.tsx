@@ -7,6 +7,7 @@ import { bootIo } from './boot';
 import { GraphController } from './graph/controller';
 import { AppProvider, type AppCtx } from './store/context';
 import { Editor, resolveProgramOutput } from './store/editor';
+import { setPluginEditor } from './plugins/runtime';
 import { createPlayerStore } from './store/playerStore';
 import { PENDING_KEY, type PendingEdit } from './watchdog';
 import { beginSafety, installSafety, pushView, safetyStore } from './safety';
@@ -58,6 +59,7 @@ export function Root() {
         if (cancelled) return;
         beginSafety(); // safe start? (unclean last run, Shift, ?safe, "Reload in safe mode"): decides before anything renders
         const ed = new Editor(io);
+        setPluginEditor(ed);
         const playerStore = createPlayerStore(io);
         const graphCtl = new GraphController();
 
@@ -121,6 +123,13 @@ export function Root() {
             }
           }
         };
+        // Saved state for live nodes (NodeDef.persistState): every few seconds, and when the page is hidden, what they kept goes into their params
+        const persistTimer = window.setInterval(() => ed.persistLiveState(), 4000);
+        const persistNow = () => {
+          if (document.visibilityState === 'hidden') ed.persistLiveState();
+        };
+        document.addEventListener('visibilitychange', persistNow);
+        window.addEventListener('pagehide', persistNow);
         const unsub = ed.store.subscribe(sync);
         const unsubSafety = safetyStore.subscribe(sync);
         const unsubOrbit = orbitStore.subscribe(sync);
@@ -163,6 +172,9 @@ export function Root() {
           unsubOut.forEach((u) => u());
           unsub();
           unreg();
+          window.clearInterval(persistTimer);
+          document.removeEventListener('visibilitychange', persistNow);
+          window.removeEventListener('pagehide', persistNow);
         };
         setBoot({ status: 'ready', app });
       } catch (err) {

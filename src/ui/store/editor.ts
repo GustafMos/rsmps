@@ -2,6 +2,8 @@
  * The editor store: one document, selection, view and UI prefs, with undo/redo as a stack of
  * GraphDoc references (the pure helpers in engine/graph share structure, so this is cheap).
  */
+import { persistPatches, withPersisted } from '../../engine/lib/persist-state';
+import { statefulNow } from '../../engine/engine';
 import { storedFloatViewer } from '../graph/floatViewer';
 import { splitIntoChannels } from './split-channels-wire';
 import { hideSupportLinks } from '../../io/android';
@@ -650,6 +652,25 @@ export class Editor {
     }
     this.holdPushed = false;
     this.lastKey = '';
+  }
+
+  /**
+   * Run `fn` (any number of edits of any kind) and leave ONE undo step behind: undo goes back to the graph as it was before `fn`.
+   * `beginHold` / `endHold` only merge edits that share a key; a plugin pack's one-step setup mixes adding nodes, wires and settings.
+   */
+  asOneStep<T>(fn: () => T): T {
+    const before = this.past.length;
+    this.beginHold();
+    try {
+      return fn();
+    } finally {
+      this.endHold();
+      if (this.past.length > before + 1) {
+        this.past.splice(before + 1); // keep the first entry: the graph from before the first edit
+        this.lastKey = '';
+        this.patch({ canUndo: this.past.length > 0 });
+      }
+    }
   }
 
   /**
@@ -3365,8 +3386,39 @@ export class Editor {
     this.patch({ projects: projects.map((p) => (p.id === activeProject ? { ...p, name: graph.name, dirty: true, updatedAt: Date.now() } : p)) });
   }
 
+  /**
+   * Saved state for live nodes (`NodeDef.persistState`): write what each such node last kept into its params, with NO undo step (the undo
+   * history is left as it is: undoing an edit never takes the saved state back). Does nothing when the params already say the same.
+   * Called on a timer, when the page is hidden and before a file is saved. Returns true when the graph changed.
+   */
+  persistLiveState(): boolean {
+    const g = this.state.graph;
+    const patches = persistPatches(g, this.registry, (id) => this.io.engine.lastStateOf(id), statefulNow);
+    if (!patches.size) return false;
+    this.applyGraph(withPersisted(g, patches));
+    return true;
+  }
+
+  /**
+   * Set one param WITHOUT an undo step (quietEdit: undo and redo never take it back). For values that are not something the user did:
+   * a page's momentary taps and bookkeeping (a plugin's GM Screen). Top-level nodes only; an unknown node or a value already there does nothing.
+   */
+  setParamQuiet(nodeId: string, key: string, value: unknown): void {
+    this.quietEdit((g) => {
+      const n = g.nodes.find((x) => x.id === nodeId);
+      if (!n || JSON.stringify(n.params[key]) === JSON.stringify(value)) return g;
+      return { ...g, nodes: g.nodes.map((x) => (x.id === nodeId ? { ...x, params: { ...x.params, [key]: value } } : x)) };
+    });
+  }
+
+  /** A read-only copy of what a live node (`keepsState`) last kept, or null. For plugin overlays that draw live positions. */
+  liveStateOf(nodeId: string): unknown {
+    return this.io.engine.lastStateOf(nodeId);
+  }
+
   /** Save the live project with a fresh thumbnail (when leaving it) and wait until it is written. */
   private async saveWithThumb(): Promise<void> {
+    this.persistLiveState();
     const id = this.state.activeProject;
     if (!id) return;
     const blob = await this.io.player.snapshot().catch(() => null);
@@ -3746,6 +3798,7 @@ export class Editor {
   /** Write the active project to a file; the tab's dirty dot clears when that succeeds. */
   async saveFile(): Promise<void> {
     const id = this.state.activeProject;
+    this.persistLiveState();
     try {
       await this.io.projects.saveToFile(isGameTab(this.state) ? { ...withoutKind(this.state.graph), kind: 'game' } : withoutKind(this.state.graph));
       if (id) {
