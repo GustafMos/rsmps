@@ -813,3 +813,24 @@ html[data-look='float'] .rs-graph.is-boxing .rs-wire-g *, html[data-look='float'
 @media (prefers-reduced-motion: reduce) {
   html[data-look='float'] .rs-wire-g *, html[data-look='float'] .rs-wire-g { animation: none !important; }
 }
+
+/* ---------- meaning colours (owner, 2026-12-17) ----------
+   White is the accent for "on", but states that MEAN something keep their colour: green = works / keep / fine, red = broken / remove /
+   recording, yellow = idea / paused / watch out. Flat: a soft tint, a 1 px line and coloured text; solid only for recording. */
+html[data-look='float'] .rs-try__ok svg, html[data-look='float'] .rs-try__mark.is-works, html[data-look='float'] .rs-frame__try.is-works { color: var(--ok); }
+html[data-look='float'] .rs-try__bad svg, html[data-look='float'] .rs-try__mark.is-broken, html[data-look='float'] .rs-frame__try.is-broken { color: var(--danger); }
+html[data-look='float'] .rs-try__idea svg, html[data-look='float'] .rs-try__mark.is-idea, html[data-look='float'] .rs-frame__try.is-idea { color: var(--yellow); }
+html[data-look='float'] .rs-frame__try.is-works { border-color: var(--ok); }
+html[data-look='float'] .rs-frame__try.is-broken { border-color: var(--danger); }
+html[data-look='float'] .rs-frame__try.is-idea { border-color: var(--yellow); }
+html[data-look='float'] .rs-btn.rs-try__ok.is-on, html[data-look='float'] .rs-btn.rs-mm__keep.is-on { background: color-mix(in srgb, var(--ok) 18%, transparent); border-color: var(--ok); color: var(--ok); }
+html[data-look='float'] .rs-btn.rs-try__bad.is-on, html[data-look='float'] .rs-btn.rs-mm__remove.is-on { background: color-mix(in srgb, var(--danger) 18%, transparent); border-color: var(--danger); color: var(--danger); }
+html[data-look='float'] .rs-btn.rs-try__idea.is-on, html[data-look='float'] .rs-btn.rs-tp__renderpause.is-on { background: color-mix(in srgb, var(--yellow) 16%, transparent); border-color: var(--yellow); color: var(--yellow); }
+html[data-look='float'] .rs-mm__keep.is-on { background: color-mix(in srgb, var(--ok) 18%, transparent); border-color: var(--ok); color: var(--ok); }
+html[data-look='float'] .rs-mm__remove.is-on { background: color-mix(in srgb, var(--danger) 18%, transparent); border-color: var(--danger); color: var(--danger); }
+html[data-look='float'] .rs-tp__renderpause.is-on { background: color-mix(in srgb, var(--yellow) 16%, transparent); border-color: var(--yellow); color: var(--yellow); }
+/* recording is the one solid red */
+html[data-look='float'] .rs-btn.rs-tl__rec.is-on, html[data-look='float'] .rs-tl__rec.is-on, html[data-look='float'] .rs-btn.rs-rec__btn.is-on, html[data-look='float'] .rs-rec__btn.is-on { background: var(--danger); border-color: var(--danger); color: #fff; }
+html[data-look='float'] .rs-btn.rs-rec__btn.is-armed, html[data-look='float'] .rs-rec__btn.is-armed { border-color: var(--danger); }
+html[data-look='float'] .rs-btn.rs-viewer__rec.is-on, html[data-look='float'] .rs-viewer__rec.is-on, html[data-look='float'] .rs-btn.rs-viewer__smbtn.is-on, html[data-look='float'] .rs-viewer__smbtn.is-on { border-color: var(--danger); color: var(--danger); background: color-mix(in srgb, var(--danger) 14%, transparent); }
+html[data-look='float'] .rs-toast--ok { border-color: color-mix(in srgb, var(--ok) 55%, transparent); }
