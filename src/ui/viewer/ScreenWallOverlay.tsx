@@ -128,8 +128,8 @@ export function ScreenWallOverlay({ nodeId, stage }: { nodeId: string; stage: Re
             <g key={i} className="rs-giz__h" data-nodrag data-warp={i} data-selected="1" transform={`translate(${c.x} ${c.y})`} onPointerDown={(e) => startCorner(e, current.id, i)}>
               <title>{`Corner ${i + 1}: drag to move`}</title>
               <circle className="rs-giz__hit" r={TOUCH / 2} />
-              <circle className="rs-giz__knob" r={9} />
-              <text y={4} textAnchor="middle" fontSize={11} fontWeight={700} fill="#000" pointerEvents="none">{i + 1}</text>
+              <circle className="rs-giz__knob" r={8.5} />
+              <text y={4} textAnchor="middle" fontSize={11} fontWeight={700} fill="#111" pointerEvents="none">{i + 1}</text>
             </g>
           );
         })}

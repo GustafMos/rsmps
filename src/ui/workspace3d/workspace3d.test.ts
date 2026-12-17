@@ -10,7 +10,7 @@ const { createGraph } = await import('../../engine/graph');
 const { lensOf } = await import('../viewer/gizmoMath');
 const { frameCamera, pickObject, targetOf, workspaceGraph, workspaceMembers, opensWorkspace } = await import('./model');
 const { popOutPart, mergeBack, canMergeBack } = await import('./pop');
-const { moveDrag, turnDrag, sizePatch, depthDrag, axisMoveDrag, axisTurnDrag, axisDepth, pivotDrag, pivotAt, pivotIsMiddle } = await import('./gizmo');
+const { moveDrag, turnDrag, sizePatch, depthDrag, axisMoveDrag, axisTurnDrag, axisDepth, ringTurnDrag, pivotDrag, pivotAt, pivotIsMiddle } = await import('./gizmo');
 const { numberChoices, clampChoice } = await import('../lib/inputValue');
 const { partNames, modelValue } = await import('../../engine/lib/model-value');
 import type { Io } from '../../io/api';
@@ -212,6 +212,13 @@ describe('axis lock', () => {
     const d = axisDepth(def, [1, 2, 3], 'z', 2);
     expect(Object.keys(d)).toEqual(['posZ']);
     expect(d.posZ).toBeGreaterThan(3);
+  });
+  it('a ring drag writes only its own Rotate value, by the angle gone round the ring', () => {
+    for (const ax of ['x', 'y', 'z'] as const) {
+      const t = ringTurnDrag(def, [10, 20, 30], ax, Math.PI / 6);
+      expect(Object.keys(t)).toEqual([`rot${ax.toUpperCase()}`]);
+      expect(t[`rot${ax.toUpperCase()}`]).toBeCloseTo([10, 20, 30]['xyz'.indexOf(ax)] + 30, 1);
+    }
   });
   it('a locked move never writes the other two axes, whatever the pointer does', () => {
     const patch = axisMoveDrag(def, lens, [0, 0, 0], 'z', 50, 50, 800, 600);

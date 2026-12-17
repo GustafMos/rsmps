@@ -127,13 +127,13 @@ export function EdgeBlendOverlay({ nodeId, stage }: { nodeId: string; stage: Ref
             <g key={s} data-eb={s} data-selected={sel ? '1' : '0'} data-active={on ? '1' : '0'}>
               {zone && <rect {...zone} fill="#000" opacity={0.18} pointerEvents="none" />}
               <line className="rs-giz__line rs-giz__line--under" x1={x1} y1={y1} x2={x2} y2={y2} pointerEvents="none" />
-              <line className="rs-giz__line" x1={x1} y1={y1} x2={x2} y2={y2} pointerEvents="none" style={{ stroke, strokeWidth: on ? 3 : sel ? 2.5 : 2 }} />
+              <line className="rs-giz__line" x1={x1} y1={y1} x2={x2} y2={y2} pointerEvents="none" style={{ stroke, strokeWidth: on ? 2 : sel ? 1.5 : 1.25 }} />
               <g className="rs-giz__h" data-nodrag onPointerDown={(e) => start(e, s)}>
                 <title>{`${LABEL[s]}: drag to set how far the ${LABEL[s].toLowerCase()} edge fades`}</title>
                 {/* the whole line can be grabbed (a thin strip), and the tab is a 40 px target */}
                 <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="transparent" strokeWidth={22} pointerEvents="stroke" />
                 <rect x={cx - TAB / 2} y={cy - TAB / 2} width={TAB} height={TAB} fill="transparent" pointerEvents="all" />
-                <rect x={cx - tw / 2} y={cy - th / 2} width={tw} height={th} rx={4} className="rs-giz__knob" pointerEvents="none" style={on ? { fill: 'var(--accent, #58c4dd)' } : sel ? { fill: '#fff' } : undefined} />
+                <rect x={cx - tw / 2} y={cy - th / 2} width={tw} height={th} rx={4} className={`rs-giz__knob${on || sel ? '' : ' rs-giz__knob--point'}`} pointerEvents="none" style={on ? { fill: 'var(--accent, #58c4dd)' } : undefined} />
               </g>
               {on && (
                 <text className="rs-giz__label" x={h ? cx + (s === 'left' ? 14 : -14) : cx} y={h ? cy - 22 : cy + (s === 'top' ? 24 : -16)} textAnchor={h ? (s === 'left' ? 'start' : 'end') : 'middle'} style={{ fill: 'var(--accent, #58c4dd)', fontSize: 13 }}>

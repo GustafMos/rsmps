@@ -4,13 +4,14 @@ import { trackPointer } from '../lib/drag';
 import { drivenParams } from '../lib/xform3d';
 import { useApp, useEd } from '../store/context';
 import { HelpButton, InDock } from './toolDock';
+import { isCoarse } from './GizmoShapes';
 import { keyedSettings, paramsWithKeys, writeHandlePatch } from './keyedHandles';
 import { boxOf, capsOf, CORNER_SIGNS, cornersOf, deltaToImage, isDriven, isKind2D, movePatch, pivotPatch, sizePatch, textSize, toImage, toScreen, turnCw, turnDegrees, turnPatch, type Box, type Dims, type Kind2D, type Params, type Ranges, type ScreenRect, type V2 } from './box2d';
 
-/** Finger-sized: every handle is at least this many CSS pixels across. */
-const TOUCH = 44;
-/** How far the round turning handle sits above the box. */
-const TURN_GAP = 44;
+/** The invisible hit zone of a small handle, as a radius: 44 px across for a finger, 22 with a mouse. */
+const hitR = (coarse: boolean) => (coarse ? 22 : 12);
+/** How far the small round turning handle sits above the box: far enough on a touch screen that its 44 px hit zone clears the top corners'. */
+const turnGap = (coarse: boolean) => (coarse ? 40 : 24);
 
 /** The size of a Text node's words on the picture (image px), measured with the browser; null when that is not possible. */
 function measureText(p: Params): V2 | null {
@@ -84,6 +85,8 @@ export function Handles2D({ nodeId, def, stage, width, height }: { nodeId: strin
   const corners = cornersOf(box).map(sp);
   const poly = corners.map((c) => `${c.x},${c.y}`).join(' ');
   const canTurn = caps.turn.length > 0;
+  const coarse = isCoarse();
+  const TURN_GAP = turnGap(coarse);
   // the turning handle: above the middle of the top edge, in the box's own "up"
   const topMid = sp({ x: box.centre.x + turnCw({ x: 0, y: -box.hh }, box.ang).x, y: box.centre.y + turnCw({ x: 0, y: -box.hh }, box.ang).y });
   const up = turnCw({ x: 0, y: -1 }, box.ang);
@@ -182,6 +185,8 @@ export function Handles2D({ nodeId, def, stage, width, height }: { nodeId: strin
   };
 
   const grey = (b: boolean) => (b ? ' is-wired' : '');
+  // while one handle is dragged the others fade
+  const dim = (what: string) => (busy && busy !== what ? ' is-dim' : '');
   return (
     <div ref={root} className={`rs-giz rs-b2d${busy ? ' is-busy' : ''}`} data-kind={kind} data-busy={busy ?? ''}>
       <svg className="rs-giz__svg" width={rect.bw} height={rect.bh} viewBox={`0 0 ${rect.bw} ${rect.bh}`}>
@@ -191,43 +196,44 @@ export function Handles2D({ nodeId, def, stage, width, height }: { nodeId: strin
         <polygon className="rs-giz__line rs-giz__line--under" points={poly} pointerEvents="none" />
         <polygon className={`rs-giz__line rs-b2d__edge${grey(off.move && off.size)}`} points={poly} pointerEvents="none" />
         {canTurn && (
-          <g pointerEvents="none">
+          <g pointerEvents="none" className={dim('turn')}>
             <line className="rs-giz__line rs-giz__line--under" x1={turnFrom.x} y1={turnFrom.y} x2={turnAt.x} y2={turnAt.y} />
-            <line className={`rs-giz__line${grey(off.turn)}`} x1={turnFrom.x} y1={turnFrom.y} x2={turnAt.x} y2={turnAt.y} />
+            <line className={`rs-giz__line rs-b2d__stem${grey(off.turn)}`} x1={turnFrom.x} y1={turnFrom.y} x2={turnAt.x} y2={turnAt.y} />
           </g>
         )}
         {corners.map((c, i) => (
-          <g key={i} className={`rs-giz__h rs-b2d__corner${grey(off.size)}`} data-nodrag data-b2d={`size-${CORNER_SIGNS[i][0] > 0 ? 'r' : 'l'}${CORNER_SIGNS[i][1] > 0 ? 'b' : 't'}`} transform={`translate(${c.x} ${c.y})`} onPointerDown={(e) => startSize(e, i)}>
+          <g key={i} className={`rs-giz__h rs-b2d__corner${grey(off.size)}${dim('size')}`} data-nodrag data-b2d={`size-${CORNER_SIGNS[i][0] > 0 ? 'r' : 'l'}${CORNER_SIGNS[i][1] > 0 ? 'b' : 't'}`} transform={`translate(${c.x} ${c.y})`} onPointerDown={(e) => startSize(e, i)}>
             <title>{off.size ? 'Sized by a wire' : 'Drag to make it bigger or smaller'}</title>
-            <circle className="rs-giz__hit" r={TOUCH / 2} />
-            <rect className="rs-giz__knob" x={-8} y={-8} width={16} height={16} />
+            <circle className="rs-giz__hit" r={hitR(coarse)} />
+            <rect className="rs-giz__knob" x={-4} y={-4} width={8} height={8} />
           </g>
         ))}
         {canTurn && (
-          <g className={`rs-giz__h rs-b2d__turn${grey(off.turn)}`} data-nodrag data-b2d="turn" transform={`translate(${turnAt.x} ${turnAt.y})`} onPointerDown={startTurn}>
+          <g className={`rs-giz__h rs-b2d__turn${grey(off.turn)}${dim('turn')}`} data-nodrag data-b2d="turn" transform={`translate(${turnAt.x} ${turnAt.y})`} onPointerDown={startTurn}>
             <title>{off.turn ? 'Turned by a wire' : 'Drag around to turn it'}</title>
-            <circle className="rs-giz__hit" r={TOUCH / 2} />
-            <circle className="rs-giz__knob" r={11} />
-            <path className="rs-giz__glyph rs-giz__glyph--dark" d="M-4 -3a5 5 0 1 1 -1 6 M-4 -3v-3 M-4 -3h3" />
+            <circle className="rs-giz__hit" r={hitR(coarse)} />
+            <circle className="rs-giz__knob" r={4.5} />
           </g>
         )}
         {pivotAt && (
-          <g className={`rs-giz__h rs-b2d__pivot${grey(off.pivot)}`} data-nodrag data-b2d="pivot" transform={`translate(${pivotAt.x} ${pivotAt.y})`} onPointerDown={startPivot}>
-            <title>{off.pivot ? 'The centre point is set by a wire' : 'Drag the dot to change the point it turns and sizes around'}</title>
-            <circle className="rs-giz__hit" r={TOUCH / 2} />
-            <circle className="rs-giz__knob" r={8} />
-            <circle className="rs-giz__dot" r={3} />
+          <g className={`rs-giz__h rs-b2d__pivot${grey(off.pivot)}${dim('pivot')}`} data-nodrag data-b2d="pivot" transform={`translate(${pivotAt.x} ${pivotAt.y})`} onPointerDown={startPivot}>
+            <title>{off.pivot ? 'The centre point is set by a wire' : 'Drag the ring to change the point it turns and sizes around'}</title>
+            <circle className="rs-giz__hit" r={hitR(coarse)} />
+            <circle className="rs-giz__line rs-giz__line--under" r={6} />
+            <circle className="rs-giz__line" r={6} />
+            <path className="rs-giz__glyph rs-giz__glyph--under" d="M-11 0h22 M0 -11v22" />
+            <path className="rs-giz__glyph" d="M-11 0h22 M0 -11v22" />
           </g>
         )}
       </svg>
       <InDock>
         <div className="rs-b2d__chips" data-nodrag onPointerDown={(e) => e.stopPropagation()}>
           <div className="rs-giz__bar rs-viewer__chip">
-            <HelpButton text={`Drag the picture to move it. Drag a corner square to make it bigger or smaller${canTurn ? '. Drag the round handle to turn it' : ''}${pivotAt ? '. Drag the dot to change the point it turns around' : ''}.`} />
+            <HelpButton text={`Drag the picture to move it. Drag a corner square to make it bigger or smaller${canTurn ? '. Drag the small circle above it to turn it' : ''}${pivotAt ? '. Drag the ring in the middle to change the point it turns around' : ''}.`} />
             {keysNow ? (
-              <span className="rs-giz__note" role="status" style={{ color: 'var(--yellow)' }}>Sets a key at the play head</span>
+              <span className="rs-giz__note" role="status" style={{ color: 'var(--text)' }}>Sets a key at the play head</span>
             ) : note ? (
-              <span className="rs-giz__note" role="status" style={{ color: 'var(--yellow)' }}>{note}</span>
+              <span className="rs-giz__note" role="status" style={{ color: 'var(--text)' }}>{note}</span>
             ) : null}
           </div>
         </div>

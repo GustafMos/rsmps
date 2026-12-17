@@ -61,9 +61,14 @@ export function axisTurnDrag(def: AnyNodeDef, lens: Lens, rot0: Euler, axis: Axi
   const k = OBJECT_KEYS.rot[AXIS_INDEX[axis]];
   return { [k]: rotPatch(def, turnOneAxis(rot0, axis, radToDeg(rad) * turnSign(lens, axis)))[k] };
 }
+/** A ring drag: `rad` is the way round the ring (about the axis that value really turns the object about, see gimbalNormals). Only that one Rotate value is written. */
+export function ringTurnDrag(def: AnyNodeDef, rot0: Euler, axis: Axis, rad: number): Record<string, number> {
+  const k = OBJECT_KEYS.rot[AXIS_INDEX[axis]];
+  return { [k]: rotPatch(def, turnOneAxis(rot0, axis, radToDeg(rad)))[k] };
+}
 export { AXIS_VEC };
 
-/* ---------------- pivot: the point Turn and Size work around (the 3D Object's own Pivot settings) ---------------- */
+/* ---------------- pivot: the point Rotate and Scale work around (the 3D Object's own Pivot settings) ---------------- */
 
 const round3 = (patch: Record<string, number>): Record<string, number> => Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, roundTo(v, 3)]));
 /** Drag the pivot to where the pointer is: the object stays exactly where it is (Pivot and Move change together). */

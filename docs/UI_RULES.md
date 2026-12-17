@@ -82,9 +82,14 @@ capped, stepped, and stopped when idle, hidden, off screen, switched off, or und
 
 ## 5. Direct manipulation (gizmos)
 
-- One handle language for 2D and 3D: the same Move / Turn / Size / Pivot row in the same place (top of the picture on
-  desktop, the docked bar under the picture on phone), the same yellow handles, 44 px hit areas.
-- Axis toggles are buttons with a label ("X", "Y", "Z" at button size), not coloured letters.
+- One handle language for 2D and 3D: the same Move / Rotate / Scale / Pivot row in the same place (top of the picture on
+  desktop, the docked bar under the picture on phone), and the same slim handles: thin 1.5 px lines over a soft dark
+  stroke (`--giz-shadow`) so they read on any picture, X red / Y green / Z blue from the `--giz-x/y/z` tokens, white
+  (`--giz`) for everything neutral, grey dashed (`--giz-off`) when a wire drives the setting. No yellow on the picture.
+  The visuals stay small (8 px corner squares, 9 px arrowheads, a 6 px centre ring); the hit zones stay big and
+  invisible: 44 px on touch, at least 14 px with a mouse. Hovering thickens the line; while one handle is dragged the
+  others fade to a quarter. Shared pieces live in `GizmoShapes.tsx` and the `.rs-giz__*` classes in `viewer.css`.
+- Axis toggles are buttons with a label ("X", "Y", "Z" at button size); the letters take the axis colours of the handles.
 - Instructions for a handle show once in the tool row's `?`, not as text over the picture.
 
 ## 6. Menus

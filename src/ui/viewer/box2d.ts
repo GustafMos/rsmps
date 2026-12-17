@@ -227,7 +227,7 @@ export function sizePatch(kind: Kind2D, start: Params, box: Box, corner: number,
 
 /**
  * Pivot (Transform only): the pivot goes to the image point `mouse`, and Move changes with it so the picture does not jump.
- * (Turn and Size then work about the new point.)
+ * (Rotate and Scale then work about the new point.)
  */
 export function pivotPatch(start: Params, mouse: V2, dims: Dims, r: Ranges = {}): Patch {
   const pv = vec(start, 'pivot', [0.5, 0.5]);

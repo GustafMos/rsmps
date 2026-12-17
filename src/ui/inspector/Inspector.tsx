@@ -426,7 +426,7 @@ function TransformReset({ node, def, wired }: { node: NodeInstance; def: AnyNode
           </button>
         )}
       </div>
-      {t.kind === 'object' && <p className="rs-insp__hint">You can also drag the object on the picture: select this node and use Move, Turn and Size in the viewer.</p>}
+      {t.kind === 'object' && <p className="rs-insp__hint">You can also drag the object on the picture: select this node and use Move, Rotate and Scale in the viewer.</p>}
       {t.pivot && <PivotSection node={node} params={params} driven={pivotDriven} />}
     </div>
   );
