@@ -333,3 +333,36 @@ describe('client ids', () => {
     }
   });
 });
+
+describe('route messages (delay manager)', () => {
+  it('passes route operator -> one phone or screen, and route-result back, validated', () => {
+    const r = mk();
+    const o = op(r);
+    const ph = new Fake();
+    const id = r.openPhone(ph, 0)!;
+    hello(r, ph);
+    r.message(o, JSON.stringify({ t: 'route', to: id, want: 'turn' }), 0);
+    expect(ph.last()).toEqual({ t: 'route', want: 'turn' });
+    r.message(o, JSON.stringify({ t: 'route', to: id, want: 'direct' }), 0);
+    expect(ph.last()).toEqual({ t: 'route', want: 'direct' });
+    const n = ph.got.length;
+    r.message(o, JSON.stringify({ t: 'route', to: id, want: 'bogus' }), 0);
+    r.message(o, JSON.stringify({ t: 'route', to: 'nobody', want: 'turn' }), 0);
+    expect(ph.got.length).toBe(n);
+    r.message(ph, JSON.stringify({ t: 'route-result', turn: false }), 0);
+    expect(o.last()).toEqual({ from: id, t: 'route-result', turn: false });
+    const m = o.got.length;
+    r.message(ph, JSON.stringify({ t: 'route-result', turn: 'yes' }), 0);
+    expect(o.got.length).toBe(m);
+  });
+  it('works for screens in wall rooms too', () => {
+    const r = new Room({ code: 'abcdefghjk', key: 'a'.repeat(32), idleSince: 0, kind: 'wall' });
+    const o = op(r);
+    const s = new Fake();
+    const id = r.openScreen(s, 0)!;
+    r.message(o, JSON.stringify({ t: 'route', to: id, want: 'turn' }), 0);
+    expect(s.last()).toEqual({ t: 'route', want: 'turn' });
+    r.message(s, JSON.stringify({ t: 'route-result', turn: true }), 0);
+    expect(o.last()).toEqual({ from: id, t: 'route-result', turn: true });
+  });
+});

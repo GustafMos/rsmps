@@ -107,3 +107,19 @@ describe('client id and join again', () => {
     expect(reduce(live, { type: 'socket-close', code: CLOSE.full }).state).toMatchObject({ phase: 'stopped', again: false });
   });
 });
+
+import { iceHasTurn, routeWant } from './logic';
+describe('delay manager helpers', () => {
+  it('routeWant reads only route messages', () => {
+    expect(routeWant('{"t":"route","want":"turn"}')).toBe('turn');
+    expect(routeWant('{"t":"route","want":"direct"}')).toBe('direct');
+    expect(routeWant('{"t":"route","want":"x"}')).toBeNull();
+    expect(routeWant('{"t":"status"}')).toBeNull();
+    expect(routeWant('nope')).toBeNull();
+  });
+  it('iceHasTurn is false for a STUN-only (capped) answer', () => {
+    expect(iceHasTurn({ iceServers: [{ urls: 'stun:x' }], turn: false, capped: true })).toBe(false);
+    expect(iceHasTurn({ iceServers: [{ urls: 'turn:x' }], turn: true })).toBe(true);
+    expect(iceHasTurn(null)).toBe(false);
+  });
+});

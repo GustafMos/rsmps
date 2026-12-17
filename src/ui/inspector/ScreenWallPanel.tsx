@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type DragEvent } from 'react';
+import { LinkChip } from './LinkChip';
 import { MARKER_CELLS } from '../../engine/lib/marker-code';
 import { WALL_COUNT, wallCellWhite } from '../../engine/lib/wall-code';
 import { SHAPES, codeRectOnScreen, readAspect, readScreens, reshapeScreen, shapeOf, addBlankScreen, placeByHand, type WallScreen } from '../../engine/lib/wall-layout';
@@ -395,7 +396,7 @@ export function ScreenWallPanel({ node }: { node: NodeInstance }) {
                 <span className={`rs-wall__dot is-${dot}`} role="img" aria-label={DOT_TEXT[dot]} title={DOT_TEXT[dot]} data-wall-dot={dot} />
                 <button className="rs-btn rs-btn--ghost rs-wall__btn" aria-label={`Remove ${s.name}`} title="Remove this screen" onClick={() => remove(i)}><Icon name="trash" size={14} /></button>
               </div>
-              <p className="rs-insp__hint rs-wall__state">{s.wired && !here ? 'Wired display, not started' : `${s.wired ? 'Wired display · ' : ''}${DOT_TEXT[dot]}`}{here ? ` · ${s.w} × ${s.h}` : ''}</p>
+              <p className="rs-insp__hint rs-wall__state">{s.wired && !here ? 'Wired display, not started' : `${s.wired ? 'Wired display · ' : ''}${DOT_TEXT[dot]}`}{here ? ` · ${s.w} × ${s.h}` : ''}{here && !s.wired && <> <LinkChip link={v?.screens.find((x) => x.client === s.id)?.link} /></>}</p>
               {s.found === false && (
                 <>
                   <p className="rs-insp__hint" data-wall-unplaced>{unplacedLine(list, s, { shotBy: s.id === shotBy, here })}</p>

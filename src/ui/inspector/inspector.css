@@ -325,3 +325,9 @@
 }
 .rs-crowd__builtin { display: flex; flex-direction: column; gap: var(--s-1); }
 .rs-crowd__builtin .rs-insp__hint { margin: 0; }
+
+/* Delay manager chip: route and delay of one phone or screen (greyscale, a small dot for ok / slow / bad) */
+.rs-link { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-xs); color: var(--text-dim); white-space: nowrap; }
+.rs-link__dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); flex: none; }
+.rs-link__dot.is-slow { background: var(--yellow); }
+.rs-link__dot.is-bad { background: var(--text-dim); outline: 1px solid var(--text); outline-offset: 1px; }
