@@ -45,13 +45,18 @@ export function meshHitSize(mesh: Mesh, w: number, h: number): number {
  */
 export function displaceMesh(start: Mesh, index: number, d: Pt, radiusPx: number, width: number, height: number, shape: FalloffShape = 'smooth'): Mesh {
   const cols = start[0].length;
-  const flat = start.flat();
-  const w = radiusPx > 0 ? falloffWeights(shape, flat, index, radiusPx, [width, height]) : null;
+  const w = meshWeights(start, index, radiusPx, width, height, shape);
   return start.map((row, r) =>
     row.map((p, c) => {
-      const i = r * cols + c;
-      const k = i === index ? 1 : w ? w[i] : 0;
+      const k = w[r * cols + c];
       return k ? clampPt([p[0] + d[0] * k, p[1] + d[1] * k]) : p;
     }),
   );
+}
+
+/** How much each point (row-major) follows a drag of point `index`: 1 for that point, the falloff weight for the others (0 with `radiusPx` 0). */
+export function meshWeights(start: Mesh, index: number, radiusPx: number, width: number, height: number, shape: FalloffShape = 'smooth'): number[] {
+  const flat = start.flat();
+  const w = radiusPx > 0 ? falloffWeights(shape, flat, index, radiusPx, [width, height]) : null;
+  return flat.map((_, i) => (i === index ? 1 : w ? w[i] : 0));
 }
