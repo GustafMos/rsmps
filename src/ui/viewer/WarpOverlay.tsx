@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { MeshKeyButtons, SoftButton, keyStatus } from './MeshKeyTools';
 import { meshKeyInfo, meshKeyPlace, meshShownAt, meshWiredFromElsewhere } from '../lib/meshKeying';
-import { limitMove, meshFolds, meshFor, meshLines, regularMesh, UNIT_QUAD, validCorners, type Mesh, type Pt } from '../../engine/lib/warp';
+import { limitMove, meshFolds, meshFor, meshLines, pushMove, regularMesh, UNIT_QUAD, validCorners, type Mesh, type Pt } from '../../engine/lib/warp';
 import { isFalloffShape } from '../../engine/lib/falloff';
 import { trackPointer } from '../lib/drag';
 import { useApp, useEd } from '../store/context';
 import { HelpButton, InDock, useIsPhone } from './toolDock';
 import { FalloffCircle } from './FalloffCircle';
 import { trackFalloffRadius, useFalloffKey } from './falloffTool';
-import { clampPt, displaceMesh, meshHitSize, nudgeOf, roundPt, toFrame, TOUCH } from './warpHandles';
+import { clampPt, displaceMesh, meshHitSize, meshWeights, nudgeOf, roundPt, toFrame, TOUCH } from './warpHandles';
 
 type Rect = { l: number; t: number; w: number; h: number; bw: number; bh: number };
 
@@ -79,7 +79,8 @@ export function WarpOverlay({ nodeId, kind, stage, width, height }: { nodeId: st
   };
   /**
    * Mesh Warp: point `i` goes by `d` from `from` (the mesh when the move began); with Proportional Edit the points near it follow. The result
-   * never folds the picture over itself (limitMove): the point stops at the limit.
+   * never folds the picture over itself. Without Proportional Edit the point stops at the limit (limitMove); with it the pull goes on and
+   * pushes the neighbours along (pushMove).
    */
   /** Mesh Warp: write a mesh. Keyed: it becomes the key at the play head (replaces the key there, else a new one), quietly, like a keyed handle. */
   const writeMesh = (next: Mesh) => {
@@ -89,8 +90,10 @@ export function WarpOverlay({ nodeId, kind, stage, width, height }: { nodeId: st
   const moveMesh = (from: Mesh, i: number, d: Pt, radius: number) => {
     const cur = live.current.mesh;
     const smooth = live.current.smooth;
-    const wanted = displaceMesh(from, i, d, soft ? radius * width : 0, width, height, live.current.softShape);
-    let next = limitMove(cur, wanted, smooth).map((row) => row.map((c) => roundPt(c)));
+    let moved: Mesh;
+    if (soft) moved = pushMove(from, i, d, meshWeights(from, i, radius * width, width, height, live.current.softShape), smooth);
+    else moved = limitMove(cur, displaceMesh(from, i, d, 0, width, height, live.current.softShape), smooth);
+    let next = moved.map((row) => row.map((c) => roundPt(c)));
     if (meshFolds(next, smooth) && !meshFolds(cur, smooth)) next = cur.map((row) => row.map((c) => roundPt(c)));
     writeMesh(next);
     return next;
@@ -181,7 +184,7 @@ export function WarpOverlay({ nodeId, kind, stage, width, height }: { nodeId: st
   }
   const help = isPin
     ? 'Drag the four numbered corners onto the corners of the surface. Select a corner and press the arrow keys to nudge it by one pixel (Shift for ten). Corners can go outside the picture.'
-    : 'Drag any point to bend the picture. Points stop before the picture would fold over itself. Switch on Proportional Edit (or press O) to pull the points near a dragged point along softly; the wheel or a two-finger pinch changes how far it reaches while you drag. Select a point and press the arrow keys to nudge it by one pixel (Shift for ten). Use Columns and Rows in the settings for more points. Press Key to animate the mesh: move the play-head and drag the points, and each new shape is saved as a key.';
+    : 'Drag any point to bend the picture. Points stop before the picture would fold over itself. Switch on Proportional Edit (or press O) to pull the points near a dragged point along softly; a pull past that stop pushes the neighbours along instead of stopping. the wheel or a two-finger pinch changes how far it reaches while you drag. Select a point and press the arrow keys to nudge it by one pixel (Shift for ten). Use Columns and Rows in the settings for more points. Press Key to animate the mesh: move the play-head and drag the points, and each new shape is saved as a key.';
 
   return (
     <div ref={root} className={`rs-giz rs-warp${busy ? ' is-busy' : ''}`} data-kind={kind} data-busy={busy ? '1' : ''}>

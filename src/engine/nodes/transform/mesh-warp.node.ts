@@ -36,7 +36,7 @@ export default defineNode({
     steps: [
       'Wire a picture into Image and select this node. Drag any point of the grid to bend the picture; arrow keys nudge it.',
       'Use Columns and Rows for more or fewer points. Show Guides draws the grid into the picture while you line it up on a real surface.',
-      'Switch on Proportional Edit (or press O) so a dragged point softly pulls the points near it. Falloff Radius sets how far it reaches.',
+      'Switch on Proportional Edit (or press O) so a dragged point softly pulls the points near it. Falloff Radius sets how far it reaches. Pull past a neighbour and it is pushed along.',
       'Press Key to animate the grid: it adds a Mesh Keyframes node wired into Mesh. Move the play-head and drag points to add more keys.',
     ],
     needs: [{ input: 'image', hint: 'Wire the picture to bend here.' }],
@@ -72,7 +72,7 @@ export default defineNode({
       default: false,
       label: 'Proportional Edit',
       aka: ['Soft pull', 'Falloff', 'Magnet', 'Soft selection'],
-      hint: 'Dragging a point softly pulls the points near it along. An editing aid only: it does not change the picture by itself.',
+      hint: 'Dragging a point softly pulls the points near it along, and a hard pull pushes them out of the way instead of stopping. An editing aid only: it does not change the picture by itself.',
     },
     softShape: {
       type: 'enum',
