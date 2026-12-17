@@ -154,7 +154,7 @@ path with `..` or starting with `/`, assets only of the types picture, model, so
 ```ts
 api.app = { version: string, isPhone(): boolean }
 api.react                       // the app's own React (no imports needed)
-api.ui = { Button, Toggle, Slider, Select, Section, Hint, useGraph }   // the app's own small components
+api.ui = { Button, Toggle, Slider, Select, Section, Hint, useGraph, Preview }   // the app's own small components
 
 api.nodes.define(def | def[])   // same object as defineNode(); id must start with "<packId>/"
 api.templates.add({ id, title, description, group, graph | build(ed) })
@@ -178,7 +178,7 @@ api.editor(): PluginEditor
 - **Pages** get `{ ed, close() }`. They are listed under File > Pages (More > Pages on a phone) and in Plugins. The node graph keeps running underneath;
   a page changes nodes through `ed` like the inspector does. Back or Esc returns to the graph.
 - **PluginEditor** (the only way to change the project): `addNodeAt(type, {x, y}, params?)`, `connect(from, to)`, `disconnect(edgeId)`, `setParam(nodeId, key, value)`,
-  `setParams(nodeId, patch)`, `stateOf(nodeId)` (a read-only copy of what a live node last kept, see below), `workMode()` / `setWorkMode('live' | 'render')` (the project's work mode, for one-step setups of live nodes), `select(ids)`, `batch(fn)` (everything inside is one undo step), `undo()`, `toast(text, kind?)`, `read()` (a copy of the shown nodes, wires
+  `setParams(nodeId, patch)`, `setParamQuiet(nodeId, key, value)` (a param with NO undo step, for momentary values and bookkeeping that are not something the user did; undo never takes it back), `importFiles(files)` (picture, sound and video files into the Media library, like the Media panel's import; resolves with `{ id, name, kind }` per file), `stateOf(nodeId)` (a read-only copy of what a live node last kept, see below), `workMode()` / `setWorkMode('live' | 'render')` (the project's work mode, for one-step setups of live nodes), `select(ids)`, `batch(fn)` (everything inside is one undo step), `undo()`, `toast(text, kind?)`, `read()` (a copy of the shown nodes, wires
   and selection) and `subscribe(fn)`. Engine internals are not exposed. `api.ui.useGraph()` is the same as `read()` as a React hook.
 
 ### Live nodes and saved state
@@ -189,6 +189,14 @@ and reads it back with `ctx.lastState()`. `persistState(state)` turns that state
 patch into the node's params without an undo step, so the project reopens where the live session ended. Keep a signature of the params the state started from
 inside the state so the node restarts when the user changes them (undo, inspector) but not from its own saved patch. Overlays and panels can draw live values with
 `api.editor().stateOf(nodeId)`.
+
+**`api.ui.Preview`** shows one Output node (an Image Output) live inside a page: `<Preview nodeId={outputId} onTap={(u, v) => ...} />`. It reuses the
+player's node feed (the one a Display window uses; it stops when the preview unmounts), so the node must be an Output and the project must be playing.
+`onTap` gets a tap as 0..1 of the picture (u from the left, v from the top). Give the wrapper a definite height; the picture keeps its own aspect ratio.
+
+**Sound from a page.** Audio lives on the node graph: a page never makes sound itself. It adds Audio File nodes (`importFiles`, `addNodeAt('audio-file', ...)`)
+wired to an Audio Output with real wires, and then sets their params. An Audio File with `ownClock: true` ignores the playhead: `playing` plays and pauses
+it, and each change of `restart` starts it again from the beginning (a one-shot). Loading a project never fires a sound.
 
 `addNodeAt` adds a node and wires nothing (it never splices the node into the chain of the selected node, as the Add menu does); wire it yourself with `connect`.
 

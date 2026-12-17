@@ -109,3 +109,21 @@ describe('Editor.persistLiveState', () => {
     expect(live.persistLiveState()).toBe(false);
   });
 });
+
+describe('setParamQuiet', () => {
+  it('sets a param with no undo step, and undo never takes it back', () => {
+    const ed = setup();
+    const pe = makePluginEditor(ed);
+    const a = pe.addNodeAt('noise', { x: 0, y: 0 })!;
+    pe.setParamQuiet(a, 'scale', 77);
+    expect(ed.state.graph.nodes.find((n) => n.id === a)!.params.scale).toBe(77);
+    pe.setParam(a, 'seed', 5);
+    ed.undo(); // undoes the seed edit only
+    expect(ed.state.graph.nodes.find((n) => n.id === a)!.params.scale).toBe(77);
+    const steps = (ed as unknown as { past: unknown[] }).past.length;
+    pe.setParamQuiet(a, 'scale', 78);
+    pe.setParamQuiet(a, 'scale', 78); // same value: nothing
+    pe.setParamQuiet('nope', 'scale', 1); // unknown node: nothing
+    expect((ed as unknown as { past: unknown[] }).past.length).toBe(steps);
+  });
+});

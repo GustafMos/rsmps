@@ -3399,6 +3399,18 @@ export class Editor {
     return true;
   }
 
+  /**
+   * Set one param WITHOUT an undo step (quietEdit: undo and redo never take it back). For values that are not something the user did:
+   * a page's momentary taps and bookkeeping (a plugin's GM Screen). Top-level nodes only; an unknown node or a value already there does nothing.
+   */
+  setParamQuiet(nodeId: string, key: string, value: unknown): void {
+    this.quietEdit((g) => {
+      const n = g.nodes.find((x) => x.id === nodeId);
+      if (!n || JSON.stringify(n.params[key]) === JSON.stringify(value)) return g;
+      return { ...g, nodes: g.nodes.map((x) => (x.id === nodeId ? { ...x, params: { ...x.params, [key]: value } } : x)) };
+    });
+  }
+
   /** A read-only copy of what a live node (`keepsState`) last kept, or null. For plugin overlays that draw live positions. */
   liveStateOf(nodeId: string): unknown {
     return this.io.engine.lastStateOf(nodeId);

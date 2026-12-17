@@ -8,6 +8,10 @@
 .rs-plugpage__pack { margin-left: auto; color: var(--text-faint); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rs-plugpage__body { flex: 1; min-height: 0; overflow: auto; padding: var(--s-4); display: flex; flex-direction: column; gap: var(--s-4); }
 
+.rs-plugprev { position: relative; background: var(--bg-0); border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; min-height: 0; }
+.rs-plugprev__canvas { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; touch-action: none; }
+.rs-plugprev__wait { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: var(--s-3); text-align: center; color: var(--text-dim); font-size: var(--fs-sm); pointer-events: none; }
+
 .rs-missing { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); background: var(--bg-2); border: 1px solid var(--line-strong); border-left: 3px solid var(--accent-hi); }
 .rs-missing__head { display: flex; align-items: center; gap: var(--s-2); }
 .rs-missing__btns { display: flex; flex-wrap: wrap; gap: var(--s-2); }

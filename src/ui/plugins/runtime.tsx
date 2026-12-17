@@ -10,6 +10,7 @@ import { CheckField, SelectField } from '../components/fields';
 import { useEd } from '../store/context';
 import type { Editor } from '../store/editor';
 import { viewportStore } from '../responsive/viewport';
+import { Preview } from './Preview';
 
 let current: Editor | null = null;
 export function setPluginEditor(ed: Editor | null): void {
@@ -29,6 +30,8 @@ export function makePluginEditor(ed: Editor): PluginEditor {
     disconnect: (edgeId) => ed.disconnect(edgeId),
     setParam: (nodeId, key, value) => ed.setParam(nodeId, key, value),
     setParams: (nodeId, patch) => ed.setParams(nodeId, patch),
+    setParamQuiet: (nodeId, key, value) => ed.setParamQuiet(nodeId, key, value),
+    importFiles: async (files) => (await ed.io.library.add(files)).map((a) => ({ id: a.id, name: a.name, kind: a.kind })),
     select: (ids) => ed.select(ids),
     batch,
     undo: () => ed.undo(),
@@ -82,7 +85,7 @@ function useGraph() {
   }), [level, selection]);
 }
 
-export const PLUGIN_UI_KIT = { Button, Toggle, Slider, Select, Section, Hint, useGraph };
+export const PLUGIN_UI_KIT = { Button, Toggle, Slider, Select, Section, Hint, useGraph, Preview };
 
 /** Hand the runtime to the plugin manager (call before `restore`). */
 export function installPluginRuntime(io: Io): void {

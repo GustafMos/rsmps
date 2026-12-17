@@ -13,6 +13,13 @@ export interface PluginEditor {
   disconnect(edgeId: string): void;
   setParam(nodeId: string, key: string, value: unknown): void;
   setParams(nodeId: string, patch: Record<string, unknown>): void;
+  /**
+   * Set one param with NO undo step: undo and redo never take it back. For momentary values and bookkeeping that are not something the user
+   * did (a page's "tap here" note on a node, a saved scene list). Everything the user would call an edit still goes through `setParam`.
+   */
+  setParamQuiet(nodeId: string, key: string, value: unknown): void;
+  /** Bring picture, sound or video files into the Media library (the same as the Media panel's import) and say what they became. */
+  importFiles(files: File[]): Promise<readonly { id: string; name: string; kind: string }[]>;
   select(ids: readonly string[]): void;
   /** Run `fn`; everything it changes is ONE undo step. */
   batch<T>(fn: () => T): T;
