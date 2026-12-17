@@ -190,6 +190,8 @@ patch into the node's params without an undo step, so the project reopens where 
 inside the state so the node restarts when the user changes them (undo, inspector) but not from its own saved patch. Overlays and panels can draw live values with
 `api.editor().stateOf(nodeId)`.
 
+`addNodeAt` adds a node and wires nothing (it never splices the node into the chain of the selected node, as the Add menu does); wire it yourself with `connect`.
+
 A pack's pieces only touch what is wired to them. Wires are the only connections: do not add anything that changes nodes it is not wired to. If a
 tool needs to wire things for the user, make real wires with `ed.connect` inside one `ed.batch`.
 

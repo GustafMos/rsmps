@@ -27,7 +27,11 @@ export function makePluginEditor(ed: Editor): PluginEditor {
     }
   };
   return {
-    addNodeAt: (type, at, params) => ed.addNodeAt(type, at, undefined, params),
+    // never wires by itself: the editor would insert a node added while one node is selected into that node's chain (a hidden connection)
+    addNodeAt: (type, at, params) => {
+      if (ed.state.selection.length) ed.select([]);
+      return ed.addNodeAt(type, at, undefined, params);
+    },
     connect: (from, to) => ed.connect(from, to),
     disconnect: (edgeId) => ed.disconnect(edgeId),
     setParam: (nodeId, key, value) => ed.setParam(nodeId, key, value),
