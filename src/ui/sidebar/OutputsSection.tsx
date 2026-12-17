@@ -36,7 +36,10 @@ export function OutputsSection({ stacked = false }: { stacked?: boolean } = {}) 
   const errors = usePlayer((s) => s.errors);
   const out = getLive(app).output;
   const hasDisplays = useEd((s) => s.graph.nodes.some((n) => n.type === 'image-out' && readDestinations(n.params).some((d) => d.kind === 'display')));
-  const allBlack = useSelector(out.nodes, (s) => { const w = Object.values(s.wins).filter((x) => x.open); return w.length > 0 && w.every((x) => x.blackout); });
+  const wall = getLive(app).wall;
+  const wiredMap = useSelector(wall.store, (s) => s.wins);
+  const wiredWins = Object.values(wiredMap);
+  const allBlack = useSelector(out.nodes, (s) => { const w = Object.values(s.wins).filter((x) => x.open); return (w.length > 0 || wiredWins.length > 0) && w.every((x) => x.blackout) && wiredWins.every((x) => x.blackout); });
   return (
     <section className={stacked ? 'rs-pnl__outputs' : 'rs-side__sec rs-side__outputs'}>
       <PanelHeader id="outputs" extra={<span className="rs-side__count rs-num" title="How many Output nodes your project has">{ids.length}</span>} />
@@ -45,12 +48,12 @@ export function OutputsSection({ stacked = false }: { stacked?: boolean } = {}) 
           <Icon name="export" size={14} /> Export enabled ({enabledCount})
         </button>
       </div>
-      {hasDisplays && (
+      {(hasDisplays || wiredWins.length > 0) && (
         <div className="rs-disp__bar" data-displays-bar role="group" aria-label="All displays">
           <button className="rs-btn" onClick={() => out.openAll()} title="Open a full-screen window for every Output whose Display row is on.">Start all displays</button>
-          <button className="rs-btn" onClick={() => out.closeAll()} title="Close every display window.">Stop all</button>
-          <button className="rs-btn" aria-pressed={allBlack} onClick={() => out.blackoutAll()} title="Turn every display black, or bring the picture back.">Blackout</button>
-          <button className="rs-btn" onClick={() => out.identify()} title="Show a big number on every display for 3 seconds.">Identify</button>
+          <button className="rs-btn" onClick={() => { out.closeAll(); wall.stopAll(); }} title="Close every display window.">Stop all</button>
+          <button className="rs-btn" aria-pressed={allBlack} onClick={() => { out.blackoutAll(!allBlack); wall.blackoutAll(!allBlack); }} title="Turn every display black, or bring the picture back.">Blackout</button>
+          <button className="rs-btn" onClick={() => { out.identify(); wall.identify(); }} title="Show a big number on every display for 3 seconds.">Identify</button>
         </div>
       )}
       <div className="rs-side__list">

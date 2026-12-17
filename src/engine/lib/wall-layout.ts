@@ -34,6 +34,14 @@ export interface WallScreen {
   on: boolean;
   /** false: the screen joined but its code was not found in the last photo (it has no place yet, and is not drawn). Default true. */
   found?: boolean;
+  /** 'hand': the place was set by hand (Place by hand), not found in a photo. A new photo keeps it unless the photo finds the screen. */
+  placed?: 'hand';
+  /** true: a display plugged into this computer (a window of the app, no relay), not a phone that joined. */
+  wired?: boolean;
+  /** true: a wired window changed size (for example went full screen) after the photo; its place was kept. Cleared by the next photo or a hand edit. */
+  resized?: true;
+  /** true: a new photo could not tell where this hand-placed screen now is (no screen in common); the panel says "Check its place". Cleared by a hand edit or a photo that finds it. */
+  check?: true;
 }
 
 export const MAX_WALL_SCREENS = 48;
@@ -184,6 +192,25 @@ export function solveWall(detections: readonly Detection[], shown: readonly Show
 const toMetric = (p: Pt, aspect: number): Pt => [p[0] * aspect, p[1]];
 const fromMetric = (p: Pt, aspect: number): Pt => [p[0] / aspect, p[1]];
 
+/**
+ * Where the wall sits in the picture the node shows (its Image output, which is the INPUT picture with the outlines drawn on it).
+ * The wall picture is the input cut ('fill', the default) or squeezed ('stretch') to the wall's shape, so wall point (u, v) is at
+ * frame point (u * sx + ox, v * sy + oy), both 0..1 of the input picture. The frame's pixels and the wall's metric shape differ only
+ * by one scale on both axes, so a true square screen is a true square in the frame: outlines, handles and turns use this one mapping.
+ */
+export interface WallFrame { sx: number; sy: number; ox: number; oy: number }
+export const IDENTITY_FRAME: WallFrame = { sx: 1, sy: 1, ox: 0, oy: 0 };
+/** `wallW` x `wallH`: the wall picture's pixels (wall-picture.ts); `srcW` x `srcH`: the input picture's pixels. */
+export function wallFrame(wallW: number, wallH: number, srcW: number, srcH: number, fit: 'fill' | 'stretch' = 'fill'): WallFrame {
+  if (![wallW, wallH, srcW, srcH].every((v) => isNum(v) && v > 0) || fit === 'stretch') return IDENTITY_FRAME;
+  const k = Math.max(wallW / srcW, wallH / srcH);
+  const w = srcW * k, h = srcH * k; // the input, as it lies on the wall picture
+  const x = (wallW - w) / 2, y = (wallH - h) / 2;
+  return { sx: wallW / w, sy: wallH / h, ox: -x / w + 0, oy: -y / h + 0 };
+}
+export const wallToFrame = (p: Pt, f: WallFrame): Pt => [p[0] * f.sx + f.ox, p[1] * f.sy + f.oy];
+export const frameToWall = (p: Pt, f: WallFrame): Pt => [(p[0] - f.ox) / f.sx, (p[1] - f.oy) / f.sy];
+
 /** The code square on a screen, in wall space, from the screen's quad (a hand-moved quad keeps the code with it). */
 export function codeQuadFromQuad(quad: Quad, w: number, h: number): Quad {
   const H = homography(pageCorners(w, h), quad);
@@ -201,7 +228,8 @@ export function reshapeScreen(s: WallScreen, w: number, h: number, aspect: numbe
 
 /** The screen with its quad set by hand (a moved corner or the whole screen moved); the code square follows it. */
 export function withQuad(s: WallScreen, quad: Quad): WallScreen {
-  return { ...s, quad, codeQuad: codeQuadFromQuad(quad, s.w, s.h) };
+  const { resized: _r, check: _c, ...rest } = s;
+  return { ...rest, quad, codeQuad: codeQuadFromQuad(quad, s.w, s.h) };
 }
 
 /** The 3 x 3 (row-major) that takes a point of the wall picture (0..1 both ways) to a pixel of that screen's page. */
@@ -274,7 +302,7 @@ export function readScreens(raw: unknown): WallScreen[] {
     const codeQuad = cleanQuad(o.codeQuad);
     const w = isNum(o.w) ? Math.round(clamp(o.w, 100, 8000)) : PHONE.w;
     const h = isNum(o.h) ? Math.round(clamp(o.h, 100, 8000)) : PHONE.h;
-    out.push({ id, name, code, quad, ...(codeQuad ? { codeQuad } : {}), w, h, on: o.on !== false, ...(o.found === false ? { found: false } : {}) });
+    out.push({ id, name, code, quad, ...(codeQuad ? { codeQuad } : {}), w, h, on: o.on !== false, ...(o.found === false ? { found: false } : {}), ...(o.placed === 'hand' ? { placed: 'hand' as const } : {}), ...(o.wired === true ? { wired: true } : {}), ...(o.resized === true ? { resized: true as const } : {}), ...(o.check === true ? { check: true as const } : {}) });
   }
   return out;
 }
@@ -319,7 +347,7 @@ const SEG_LINE: Record<string, [number, number, number, number]> = {
  * Line segments (x0, y0, x1, y1, r, g, b, a: eight floats each, picture space 0..1) for the outlines and numbers of the screens, as the
  * Screen Wall node draws them: amber lines with a dark edge, for a picture `width` x `height` pixels.
  */
-export function wallGuideLines(list: readonly WallScreen[], width: number, height: number): Float32Array {
+export function wallGuideLines(list: readonly WallScreen[], width: number, height: number, frame: WallFrame = IDENTITY_FRAME): Float32Array {
   const out: number[] = [];
   const line = (a: Pt, b: Pt, col: readonly number[], off: number) => {
     // off: sideways shift in pixels, so one segment becomes a thicker stroke
@@ -337,10 +365,11 @@ export function wallGuideLines(list: readonly WallScreen[], width: number, heigh
   const digitH = Math.max(14, height * 0.05);
   list.forEach((s, i) => {
     if (!s.on || s.found === false) return;
-    for (let k = 0; k < 4; k++) stroke(s.quad[k], s.quad[(k + 1) % 4]);
+    const quad = s.quad.map((p) => wallToFrame(p, frame));
+    for (let k = 0; k < 4; k++) stroke(quad[k], quad[(k + 1) % 4]);
     // the number in the middle of the screen, upright on the picture
-    const cx = s.quad.reduce((a, p) => a + p[0], 0) / 4;
-    const cy = s.quad.reduce((a, p) => a + p[1], 0) / 4;
+    const cx = quad.reduce((a, p) => a + p[0], 0) / 4;
+    const cy = quad.reduce((a, p) => a + p[1], 0) / 4;
     const text = String(i + 1);
     const u = digitH / 2; // one unit of the digit grid, in pixels
     const advance = 1.8 * u;
@@ -375,6 +404,35 @@ export interface PhotoResult {
 }
 
 /**
+ * The map that takes `from` points to `to` points: a similarity (scale, turn, shift), or, with `affine` and a result that is still close
+ * to a similarity (no mirror, stretch within 25 %), a full affine fit. Both are least squares.
+ */
+export function fitPlane(from: readonly Pt[], to: readonly Pt[], affine = false): (p: Pt) => Pt {
+  const sim = similarity(from, to);
+  if (!affine || from.length < 6) return sim.map;
+  // normal equations of [x y 1] -> x' and y'
+  const n = from.length;
+  let sxx = 0, sxy = 0, sx = 0, syy = 0, sy = 0;
+  let bx0 = 0, bx1 = 0, bx2 = 0, by0 = 0, by1 = 0, by2 = 0;
+  for (let i = 0; i < n; i++) {
+    const [x, y] = from[i], [u, v] = to[i];
+    sxx += x * x; sxy += x * y; sx += x; syy += y * y; sy += y;
+    bx0 += x * u; bx1 += y * u; bx2 += u;
+    by0 += x * v; by1 += y * v; by2 += v;
+  }
+  const A = [[sxx, sxy, sx], [sxy, syy, sy], [sx, sy, n]];
+  const det3 = (m: number[][]) => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+  const d = det3(A);
+  if (!Number.isFinite(d) || Math.abs(d) < 1e-12) return sim.map;
+  const solve = (b: number[]) => [0, 1, 2].map((c) => det3(A.map((row, r) => row.map((v, k) => (k === c ? b[r] : v)))) / d);
+  const [a, b, c] = solve([bx0, bx1, bx2]);
+  const [dd, e, f] = solve([by0, by1, by2]);
+  const q = Math.hypot((a + e) / 2, (dd - b) / 2), r = Math.hypot((a - e) / 2, (dd + b) / 2);
+  const ok = q > r && (q - r) / (q + r) > 0.8;
+  return ok ? (p: Pt): Pt => [a * p[0] + b * p[1] + c, dd * p[0] + e * p[1] + f] : sim.map;
+}
+
+/**
  * The list after a photo. Screens already in the list keep their id, name, size and switch and get their place from the photo; codes in
  * the photo that are not in the list become new screens (named "Screen N", a tall phone unless told otherwise, in the order they lie in the
  * photo from left to right); screens of the list whose code is not in the photo stay in the list marked `found: false`.
@@ -399,9 +457,123 @@ export function screensFromPhoto(detections: readonly Detection[], existing: rea
   const solved = solveWall(detections, all.map((s) => ({ id: s.id, name: s.name, code: s.code, w: s.w, h: s.h })), { pad: opts.pad });
   if (!solved.screens.length) return { screens: [...existing], aspect: opts.aspect ?? DEFAULT_ASPECT, found: 0, added: 0, missing: solved.missing, error: 0 };
   const place = new Map(solved.screens.map((s) => [s.id, s]));
+  const oldAspect = opts.aspect ?? DEFAULT_ASPECT;
+  const kept = (s: WallScreen) => !place.has(s.id) && s.placed === 'hand' && s.found !== false;
+  const carry = all.filter(kept);
+  // screens found by BOTH the old layout and this photo tie the old wall space to the new one: kept hand-placed screens go through that fit
+  const common = existing.filter((s) => s.found !== false && place.has(s.id));
+  const fit = carry.length && common.length
+    ? fitPlane(common.flatMap((s) => s.quad.map((p) => toMetric(p, oldAspect))), common.flatMap((s) => place.get(s.id)!.quad.map((p) => toMetric(p, solved.aspect))), common.length >= 3)
+    : null;
+  const moved = new Map<string, Quad>();
+  if (fit) for (const s of carry) moved.set(s.id, s.quad.map((p) => fit(toMetric(p, oldAspect))) as Quad);
+  // the new wall box also holds the carried screens (the photo's own box, margin included, stays inside it)
+  let x0 = 0, y0 = 0, x1 = solved.aspect, y1 = 1;
+  for (const q of moved.values()) for (const p of q) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); }
+  const bw = x1 - x0 || 1, bh = y1 - y0 || 1;
+  const same = moved.size === 0 || (x0 === 0 && y0 === 0 && x1 === solved.aspect && y1 === 1);
+  const toBox = (p: Pt): Pt => (same ? fromMetric(p, solved.aspect) : [(p[0] - x0) / bw, (p[1] - y0) / bh]);
+  const reBox = (q: Quad): Quad => (same ? q : (q.map((p) => toBox(toMetric(p, solved.aspect))) as Quad));
   const screens = all.map((s) => {
     const p = place.get(s.id);
-    return p ? { ...s, quad: p.quad, codeQuad: p.codeQuad, found: undefined } : { ...s, found: false };
+    // found in the photo: the photo's place wins over a hand place; not found: a hand-placed screen keeps its place, any other has none
+    if (p) {
+      const { placed: _hand, check: _check, resized: _resized, ...rest } = s;
+      return { ...rest, quad: reBox(p.quad), codeQuad: p.codeQuad ? reBox(p.codeQuad) : undefined, found: undefined };
+    }
+    if (kept(s)) {
+      const mq = moved.get(s.id);
+      if (mq) { const quad = mq.map(toBox) as Quad; const { check: _check, ...rest } = s; return { ...rest, quad, codeQuad: codeQuadFromQuad(quad, s.w, s.h) }; }
+      return { ...s, check: true as const }; // nothing in common to follow: the person must look at it
+    }
+    return { ...s, found: false };
   }).map((s) => { const { found, ...rest } = s; return found === false ? { ...rest, found: false } : rest; }) as WallScreen[];
-  return { screens, aspect: solved.aspect, found: solved.screens.length, added: added.length, missing: solved.missing, error: solved.error };
+  const aspect = same ? solved.aspect : bw / bh;
+  return { screens, aspect, found: solved.screens.length, added: added.length, missing: solved.missing, error: solved.error };
+}
+
+/* ------------------------------------------------------------------ */
+/* placing a screen by hand                                             */
+/* ------------------------------------------------------------------ */
+
+const centreOf = (q: readonly Pt[]): Pt => [q.reduce((a, p) => a + p[0], 0) / q.length, q.reduce((a, p) => a + p[1], 0) / q.length];
+
+/** Wall units (metric: x * aspect, y) per CSS pixel of a screen that has a place: the mean of its top and left edge. */
+function unitsPerPixel(s: WallScreen, aspect: number): number {
+  const m = s.quad.map((p) => toMetric(p, aspect));
+  const top = Math.hypot(m[1][0] - m[0][0], m[1][1] - m[0][1]) / s.w;
+  const left = Math.hypot(m[3][0] - m[0][0], m[3][1] - m[0][1]) / s.h;
+  return (top + left) / 2;
+}
+
+/**
+ * Screen `id` gets a place by hand: at the wall's centre, its real shape (w : h), unturned. Sized like its neighbours: the median wall
+ * units per CSS pixel of the screens that have a place; with none, a quarter of the wall's width (made smaller when that would not
+ * fit the wall's height). Marked `placed: 'hand'` and found. An unknown id gives the list back unchanged.
+ */
+export function placeByHand(list: readonly WallScreen[], id: string, aspect: number): WallScreen[] {
+  const target = list.find((s) => s.id === id);
+  if (!target) return [...list];
+  const ks = list.filter((s) => s.id !== id && s.found !== false).map((s) => unitsPerPixel(s, aspect)).filter((k) => Number.isFinite(k) && k > 0).sort((a, b) => a - b);
+  let k: number;
+  if (ks.length) k = ks.length % 2 ? ks[(ks.length - 1) / 2] : (ks[ks.length / 2 - 1] + ks[ks.length / 2]) / 2;
+  else k = (0.25 * aspect) / target.w;
+  // never bigger than the wall itself
+  k = Math.min(k, (0.9 * aspect) / target.w, 0.9 / target.h);
+  const halfW = (target.w * k) / 2, halfH = (target.h * k) / 2;
+  const cx = aspect / 2, cy = 0.5;
+  const quad = ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as Pt[]).map(([sx, sy]) => fromMetric([cx + sx * halfW, cy + sy * halfH], aspect)) as Quad;
+  return list.map((s) => {
+    if (s.id !== id) return s;
+    const { found: _f, ...rest } = withQuad(s, quad);
+    return { ...rest, placed: 'hand' as const };
+  });
+}
+
+/** The screen moved by (dx, dy) in wall space (0..1 both ways). */
+export const moveScreen = (s: WallScreen, dx: number, dy: number): WallScreen => withQuad(s, s.quad.map((p) => [p[0] + dx, p[1] + dy] as Pt) as Quad);
+
+/** The screen turned by `radians` about its centre, as a true turn on the table (the wall's shape `aspect` is accounted for, so the screen keeps its shape). */
+export function turnScreen(s: WallScreen, radians: number, aspect: number): WallScreen {
+  const m = s.quad.map((p) => toMetric(p, aspect));
+  const c = centreOf(m);
+  const cs = Math.cos(radians), sn = Math.sin(radians);
+  const quad = m.map(([x, y]) => fromMetric([c[0] + (x - c[0]) * cs - (y - c[1]) * sn, c[1] + (x - c[0]) * sn + (y - c[1]) * cs], aspect)) as Quad;
+  return withQuad(s, quad);
+}
+
+/** The screen made `factor` times as big about its centre, keeping its shape (0.05 to 20 times at most). */
+export function sizeScreen(s: WallScreen, factor: number, aspect: number): WallScreen {
+  const f = clamp(isNum(factor) ? factor : 1, 0.05, 20);
+  const m = s.quad.map((p) => toMetric(p, aspect));
+  const c = centreOf(m);
+  return withQuad(s, m.map(([x, y]) => fromMetric([c[0] + (x - c[0]) * f, c[1] + (y - c[1]) * f], aspect)) as Quad);
+}
+
+/** How far the screen is turned, in radians: the direction of its top edge on the table (0 = unturned, clockwise on screen is positive). */
+export function screenTurn(s: WallScreen, aspect: number): number {
+  const a = toMetric(s.quad[0], aspect), b = toMetric(s.quad[1], aspect);
+  return Math.atan2(b[1] - a[1], b[0] - a[0]);
+}
+
+/** A new screen entry ("Screen N", phone shape, the next free code) placed by hand. A full list is returned as it is. */
+export function addBlankScreen(list: readonly WallScreen[], aspect: number): WallScreen[] {
+  if (list.length >= MAX_WALL_SCREENS) return [...list];
+  const taken = new Set(list.map((s) => s.code));
+  let code = 0;
+  while (code < WALL_COUNT && taken.has(code)) code++;
+  if (code >= WALL_COUNT) return [...list];
+  const id = nextScreenId(list);
+  let n = list.length + 1;
+  const names = new Set(list.map((s) => s.name));
+  while (names.has(`Screen ${n}`)) n++;
+  const entry: WallScreen = { id, name: `Screen ${n}`, code, quad: [[0, 0], [1, 0], [1, 1], [0, 1]], w: PHONE.w, h: PHONE.h, on: true, found: false };
+  return placeByHand([...list, entry], id, aspect);
+}
+
+/** A turn (radians) snapped to 0 / 90 / 180 / 270 degrees when it is within `within` degrees of one (default 4); else as it is. */
+export function snapTurn(radians: number, within = 4): number {
+  const q = Math.PI / 2;
+  const near = Math.round(radians / q) * q + 0; // + 0: no negative zero
+  return Math.abs(radians - near) <= (within * Math.PI) / 180 ? near : radians;
 }

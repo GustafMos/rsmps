@@ -57,6 +57,15 @@ export function setWallNote(nodeId: string, note: { ok: boolean; text: string } 
   else notes.delete(nodeId);
   emit();
 }
+/** The screen (client id) that took the last photo of a node: it is not in the photo, so it is listed as "Took the photo" until it is placed. */
+const shotBy = new Map<string, string>();
+export const useWallPhotoBy = (nodeId: string): string => useSyncExternalStore(subscribe, () => shotBy.get(nodeId) ?? '');
+/** The "Took the photo" label of a screen goes when that screen gets a place (a photo finds it, or it is placed by hand). */
+export function clearWallPhotoBy(nodeId: string, screenId: string): void {
+  if (shotBy.get(nodeId) !== screenId) return;
+  shotBy.delete(nodeId);
+  emit();
+}
 /** Why the room could not be made (plain words), or ''. */
 export const useWallError = (nodeId: string): string => useSyncExternalStore(subscribe, () => errors.get(nodeId) ?? '');
 
@@ -75,6 +84,8 @@ export async function applyWallPhoto(app: Pick<AppCtx, 'ed'>, nodeId: string, fi
     const r = await calibrateFromPhoto(file, list, readAspect(node.params.aspect));
     if (!r.found) return { ok: false, text: 'No codes found. Make sure every screen shows its code and the photo is sharp.' };
     ed.setParams(nodeId, { screens: r.screens, aspect: Number(r.aspect.toFixed(4)) });
+    const by = shotBy.get(nodeId);
+    if (by && r.screens.some((s) => s.id === by && s.found !== false)) clearWallPhotoBy(nodeId, by);
     setWallMode(nodeId, 'picture');
     const names = r.screens.map((s, i) => (s.found === false ? i + 1 : 0)).filter(Boolean);
     const lost = names.length ? `. ${names.map((n) => `Screen ${n}`).join(', ')} ${names.length === 1 ? 'was' : 'were'} not in the photo and keep${names.length === 1 ? 's' : ''} showing ${names.length === 1 ? 'its' : 'their'} code` : '';
@@ -149,6 +160,10 @@ export function installWallRooms(app: Pick<AppCtx, 'ed' | 'io'>): () => void {
     const offPhoto = io.wall.onPhoto(room, (photo) => {
       const node = wallNodes(ed.state.graph.nodes).find((n) => n.params.session === room);
       if (!node) return;
+      if (photo.client) {
+        shotBy.set(node.id, photo.client);
+        emit();
+      }
       void applyWallPhoto(app, node.id, new Blob([photo.bytes as BlobPart], { type: photo.kind === 'png' ? 'image/png' : 'image/jpeg' })).then((res) => setWallNote(node.id, res));
     });
     hooks.set(room, () => {
