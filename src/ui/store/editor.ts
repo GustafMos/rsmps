@@ -655,6 +655,25 @@ export class Editor {
   }
 
   /**
+   * Run `fn` (any number of edits of any kind) and leave ONE undo step behind: undo goes back to the graph as it was before `fn`.
+   * `beginHold` / `endHold` only merge edits that share a key; a plugin pack's one-step setup mixes adding nodes, wires and settings.
+   */
+  asOneStep<T>(fn: () => T): T {
+    const before = this.past.length;
+    this.beginHold();
+    try {
+      return fn();
+    } finally {
+      this.endHold();
+      if (this.past.length > before + 1) {
+        this.past.splice(before + 1); // keep the first entry: the graph from before the first edit
+        this.lastKey = '';
+        this.patch({ canUndo: this.past.length > 0 });
+      }
+    }
+  }
+
+  /**
    * Change the document WITHOUT an undo step: `fn` runs on the current graph and on every remembered undo / redo state, so undo and redo
    * never take the change back. Only for bookkeeping that is not part of what the user did (the media panel's per-project file list).
    * `fn` must be safe to run on older states too (adding ids to a list is).

@@ -18,14 +18,7 @@ export function setPluginEditor(ed: Editor | null): void {
 
 /** The editor, cut down to what a pack may use. Every change inside `batch` is one undo step. */
 export function makePluginEditor(ed: Editor): PluginEditor {
-  const batch = <T,>(fn: () => T): T => {
-    ed.beginHold();
-    try {
-      return fn();
-    } finally {
-      ed.endHold();
-    }
-  };
+  const batch = <T,>(fn: () => T): T => ed.asOneStep(fn);
   return {
     // never wires by itself: the editor would insert a node added while one node is selected into that node's chain (a hidden connection)
     addNodeAt: (type, at, params) => {
