@@ -4,12 +4,35 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+## [0.90.0-beta.38] - 2026-12-17
+
+Screen Wall on wired monitors and placed by hand, a movable Speed panel, and wires that keep glowing while you play.
+
+### Added
+- **Screen Wall screens pass the picture on**: with more than 4 screens, the extra ones get the picture from another screen on the same Wi-Fi instead of from this computer (each screen feeds at most two others), so a big wall no longer needs this computer to send to every screen. A screen with a poor link is moved to another screen or back to this computer by itself, all screens wait for the slowest so the wall stays in step, and the screen list says "via Screen 2 · 80 ms". In the node's Advanced settings, **Routing** (Automatic, Direct only, Pass along) and **Direct feeds** (default 4) set it.
+- **Screen Wall: wired displays.** "Add a wired display" in the Screen Wall panel puts the wall on a monitor plugged into the computer (Display 2, 3, ...). It shows a code like the phones do and joins the same photo. Wired displays need no relay and no internet, and a wall can mix them with phones.
+- **Screen Wall: Place by hand.** A screen the photo missed, or the phone that took the photo, gets "Place by hand": it drops onto the picture at its real shape, and you move, turn and size it there. "Add a screen by hand" makes a new one. Hand-placed screens follow along when you take a new photo.
+- **Screen page: full screen on iPad.** The page has a Full screen button that works in iPad Safari. On iPhone, where Safari allows no page full screen, it shows how to get it: Share, Add to Home Screen, open from there.
+
+### Changed
+- The Speed panel can be dragged anywhere by its title row, folded to one line, and popped out into its own window.
+- Screen Wall outlines on the picture now match the wall's real shape (a wide wall no longer shows stretched screens).
+
+### Fixed
+- Floating cards look: wires keep their glow and moving dots for as long as you play (they stopped when frames came from the cache). Wire motion off stops the dots and keeps the glow. The glow next to a bake is visible at normal zoom.
+- A switched-off node that passes its picture on keeps its wire colour, dimmed and dashed, and the dots move through it.
+- Fill cache is a clear switch in the Floating cards look.
+- Works, Broken and Idea are green, red and yellow again, and so are recording (red) and a paused render (yellow).
+- Floating cards look: with the graph over the picture, the picture has square corners.
+
+### Relay update needed
+- If you deployed your own relay, press Deploy again: the screen page changed (wired displays, full screen, passing the picture on) and the TURN safety cap is new.
+
 ## [0.90.0-beta.37] - 2026-12-16
 
 Floating cards fixed after the first test (flat, white accent), faster playback in Firefox, and Crowd Cameras and Screen Wall on your Wi-Fi with no Cloudflare setup.
 
 ### Added
-- **Screen Wall screens pass the picture on**: with more than 4 screens, the extra ones get the picture from another screen on the same Wi-Fi instead of from this computer (each screen feeds at most two others), so a big wall no longer needs this computer to send to every screen. A screen with a poor link is moved to another screen or back to this computer by itself, all screens wait for the slowest so the wall stays in step, and the screen list says "via Screen 2 · 80 ms". In the node's Advanced settings, **Routing** (Automatic, Direct only, Pass along) and **Direct feeds** (default 4) set it.
 - **Crowd Cameras and Screen Wall show each phone's route and delay** ("Wi-Fi · 40 ms", "Internet · 120 ms", "Cloudflare · 90 ms") and switch a slow link to Cloudflare TURN by themselves when you have a key (within the safe data cap), and back to a direct link when they can. No extra traffic: it reads the video connection's own reports.
 
 ### Fixed
