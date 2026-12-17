@@ -60,6 +60,7 @@ import { TRIES as D34 } from './tries/0.90.0-beta.34';
 import { TRIES as D35 } from './tries/0.90.0-beta.35';
 import { TRIES as D36 } from './tries/0.90.0-beta.36';
 import { TRIES as D37 } from './tries/0.90.0-beta.37';
+import { TRIES as D38 } from './tries/0.90.0-beta.38';
 
 /** '0.80.0-beta.9' -> true. */
 export const isBeta = (version: string): boolean => version.includes('-');
@@ -68,7 +69,7 @@ export const isBeta = (version: string): boolean => version.includes('-');
 export const baseVersion = (version: string): string => version.split('-')[0];
 
 /** Every try written so far, all versions. */
-export const ALL_TRIES: Try[] = [...B1, ...B2, ...B3, ...B4, ...B5, ...B6, ...B7, ...B8, ...B9, ...B10, ...B11, ...B12, ...B13, ...B14, ...B15, ...R080, ...C1, ...C2, ...D1, ...D2, ...D3, ...D4, ...D5, ...D6, ...D7, ...D8, ...D9, ...D10, ...D11, ...D12, ...D13, ...D14, ...D15, ...D16, ...D17, ...D18, ...D19, ...D20, ...D21, ...D22, ...D23, ...D24, ...D25, ...D26, ...D27, ...D28, ...D29, ...D30, ...D31, ...D32, ...D33, ...D34, ...D35, ...D36, ...D37];
+export const ALL_TRIES: Try[] = [...B1, ...B2, ...B3, ...B4, ...B5, ...B6, ...B7, ...B8, ...B9, ...B10, ...B11, ...B12, ...B13, ...B14, ...B15, ...R080, ...C1, ...C2, ...D1, ...D2, ...D3, ...D4, ...D5, ...D6, ...D7, ...D8, ...D9, ...D10, ...D11, ...D12, ...D13, ...D14, ...D15, ...D16, ...D17, ...D18, ...D19, ...D20, ...D21, ...D22, ...D23, ...D24, ...D25, ...D26, ...D27, ...D28, ...D29, ...D30, ...D31, ...D32, ...D33, ...D34, ...D35, ...D36, ...D37, ...D38];
 
 /** Order within one base version: betas by number, the full release last. */
 const rank = (version: string): number => (isBeta(version) ? Number(/(\d+)$/.exec(version)?.[1] ?? 0) : Number.POSITIVE_INFINITY);

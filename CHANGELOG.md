@@ -5,23 +5,49 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 ## [Unreleased]
 
 ### Added
-- **Fragment Grid can look like glass** (#377): set Tile material to Glass and every tile bends the picture a little, like cut or reeded glass, with a bright top-left edge, a soft dark bottom-right edge and a faint shine. Refraction and Bevel appear when Glass is picked. Flat stays the default, so old projects look the same.
 - **Stretch one direction with the side squares, and crop on the picture.** Select a Transform or Shape node: besides the corner squares there is now a small square in the middle of each side. Drag a side to stretch only that direction (Transform changes Stretch left-right or up-down; Shape changes only its Width or its Height). To crop: wire a picture into a Crop node, select it and view it (or press "Crop" under "Do more" on a Transform, which adds a Crop in front of it for you). The whole picture shows with a frame: drag the corners or sides to choose what to keep, drag inside the frame to slide it. Press "Edit crop" to see the cropped result, and again for the frame; "Reset" shows the whole picture; the size of the result is shown beside them. The numbers in the panel change as you drag, and one drag is one undo. While the Output window is open, you are live or recording, the frame is off and the viewer shows exactly what leaves the app.
 
 ### Changed
 - **On-picture handles are slim and standard now, like Blender or Maya**: no more thick yellow circle, four-arrow cross and fat knobs. Move shows a red, green and blue arrow: drag one to move along that one direction, drag the small ring in the middle (or the object itself) to move freely. When a direction points at you, a small dot beside the ring pushes the object away (drag up) or pulls it closer (drag down). Rotate (was Turn) shows a red, green and blue ring: drag one to rotate about that one axis only, drag the white outer ring to roll, or drag the object to turn it freely; the half of a ring behind the object is faint. Scale (was Size) is a thin circle with four small squares: drag one outwards to make the object larger. Pivot is a small ring with a cross-hair. Boxes on a Transform, Shape or Text are a thin outline with small corner squares and a small round turn handle. Lines have a soft dark edge so they read on light and dark pictures, the handle you drag stays bright while the others fade, a handle driven by a wire is grey and dashed, and hit areas stay large and invisible (44 px on a touch screen). Warp, Mesh Warp, Projection Map, Edge Blend and Screen Wall points use the same look, and so does the 3D workspace.
 - **Modeler, Sculpt, Points and Mesh Warp key marks use the same slim white handles** (selected = solid white, others = dark with a white edge), no more yellow on the picture.
+
+## [0.90.0-beta.38] - 2026-12-17
+
+Screen Wall on wired monitors and placed by hand, Viewer and Speed panel in their own windows, glass Fragment Grid tiles, and smoother Animal Pose.
+
+### Added
+- **Screen Wall screens pass the picture on**: with more than 4 screens, the extra ones get the picture from another screen on the same Wi-Fi instead of from this computer (each screen feeds at most two others), so a big wall no longer needs this computer to send to every screen. A screen with a poor link is moved to another screen or back to this computer by itself, all screens wait for the slowest so the wall stays in step, and the screen list says "via Screen 2 · 80 ms". In the node's Advanced settings, **Routing** (Automatic, Direct only, Pass along) and **Direct feeds** (default 4) set it.
+- **Screen Wall: wired displays.** "Add a wired display" in the Screen Wall panel puts the wall on a monitor plugged into the computer (Display 2, 3, ...). It shows a code like the phones do and joins the same photo. Wired displays need no relay and no internet, and a wall can mix them with phones.
+- **Screen Wall: Place by hand.** A screen the photo missed, or the phone that took the photo, gets "Place by hand": it drops onto the picture at its real shape, and you move, turn and size it there. "Add a screen by hand" makes a new one. Hand-placed screens follow along when you take a new photo.
+- **Screen page: full screen on iPad.** The page has a Full screen button that works in iPad Safari. On iPhone, where Safari allows no page full screen, it shows how to get it: Share, Add to Home Screen, open from there.
+- **Fragment Grid can look like glass** (#377): set Tile material to Glass and every tile bends the picture a little, like cut or reeded glass, with a bright top-left edge, a soft dark bottom-right edge and a faint shine. Refraction and Bevel appear when Glass is picked. Flat stays the default, so old projects look the same.
+- The Viewer can pop out into its own window, like Inspector and Outputs: the pop-out button in the Viewer head or View > Pop out Viewer. The graph gets the whole centre meanwhile (desktop only).
+
+### Changed
+- Mesh Warp: with Proportional Edit on, a pull past the point where the picture would fold no longer stops. The neighbours are pushed along, so the point goes where you drag it and the picture still never folds. With Proportional Edit off a point still stops before a fold.
+- The Speed panel can be dragged anywhere by its title row, folded to one line, and popped out into its own window.
+- Screen Wall outlines on the picture now match the wall's real shape (a wide wall no longer shows stretched screens).
 - **Animal Pose stays smooth while playing**: it looks for the animal only every 6th picture and follows its skeleton in between (Advanced, "Detection interval"), and a slow computer no longer drops back to waiting for every picture. Paused and exported pictures look fully, as before.
+- Popped-out panels stay above the main window: always in the desktop app; in Chrome and Edge the first one you pop out (the browser allows one), and the others say so; Firefox and Safari cannot.
 
 ### Fixed
+- Floating cards look: wires keep their glow and moving dots for as long as you play (they stopped when frames came from the cache). Wire motion off stops the dots and keeps the glow. The glow next to a bake is visible at normal zoom.
+- A switched-off node that passes its picture on keeps its wire colour, dimmed and dashed, and the dots move through it.
+- Fill cache is a clear switch in the Floating cards look.
+- Works, Broken and Idea are green, red and yellow again, and so are recording (red) and a paused render (yellow).
+- Floating cards look: with the graph over the picture, the picture has square corners.
 - **Fluid 2D in fire colors looks like a fluid**: smoke, ink and paint now have a Color ramp (Advanced): pick orange, blue, green, purple or your own Core and Edge colors and the fluid still curls and swirls like smoke, in those colors. Only the Fire look is shaped like a flame.
+- In the desktop app the Data panel and the Speed panel could not open in their own window.
+- Phone, Floating cards look: Add is a + in a white circle; the folded try bar leaves room for the try's name and marks Works, Broken and Idea in green, red and yellow; More lists open projects by name with a close button each, Close all projects (they stay saved under Recent) and Reopen a closed project.
+
+### Relay update needed
+- If you deployed your own relay, press Deploy again: the screen page changed (wired displays, full screen, passing the picture on) and the TURN safety cap is new.
 
 ## [0.90.0-beta.37] - 2026-12-16
 
 Floating cards fixed after the first test (flat, white accent), faster playback in Firefox, and Crowd Cameras and Screen Wall on your Wi-Fi with no Cloudflare setup.
 
 ### Added
-- **Screen Wall screens pass the picture on**: with more than 4 screens, the extra ones get the picture from another screen on the same Wi-Fi instead of from this computer (each screen feeds at most two others), so a big wall no longer needs this computer to send to every screen. A screen with a poor link is moved to another screen or back to this computer by itself, all screens wait for the slowest so the wall stays in step, and the screen list says "via Screen 2 · 80 ms". In the node's Advanced settings, **Routing** (Automatic, Direct only, Pass along) and **Direct feeds** (default 4) set it.
 - **Crowd Cameras and Screen Wall show each phone's route and delay** ("Wi-Fi · 40 ms", "Internet · 120 ms", "Cloudflare · 90 ms") and switch a slow link to Cloudflare TURN by themselves when you have a key (within the safe data cap), and back to a direct link when they can. No extra traffic: it reads the video connection's own reports.
 
 ### Fixed
