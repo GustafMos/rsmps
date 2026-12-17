@@ -332,3 +332,117 @@ export function axisTriad(l: Pick<Lens, 'right' | 'up'>, rot: Euler, parent: M3 
 
 export const roundTo = (v: number, decimals: number): number => Number(v.toFixed(decimals));
 export const clampTo = (v: number, min: number, max: number): number => Math.min(max, Math.max(min, v));
+
+/* -------------------------------------------------------------------------- */
+/* Handle geometry: move arrows, gimbal rings                                  */
+/* -------------------------------------------------------------------------- */
+
+const unit3 = (v: V3): V3 => mulS(v, 1 / (len(v) || 1));
+const cross3 = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const column = (m: M3, i: number): V3 => [m[i], m[3 + i], m[6 + i]];
+
+/** The axes the Move X / Y / Z values slide along: the scene axes, or (inside a parent, e.g. an SDF Transform) the parent's own axes. */
+export const moveAxes = (parent: M3 = IDENTITY3): [V3, V3, V3] => [column(parent, 0), column(parent, 1), column(parent, 2)];
+
+/** How an axis looks on screen at `p`: its unit direction (px, y down) and how much of its full length is visible (1 = in the picture plane, 0 = points at the camera). */
+export function axisLook(l: Lens, p: V3, dir: V3, frameW: number, frameH: number): { dir: [number, number]; frac: number } {
+  const step = 0.25;
+  const c = projectPoint(l, p);
+  const e = projectPoint(l, add(p, mulS(dir, step)));
+  if (!e.visible || !c.visible) return { dir: [1, 0], frac: 0 };
+  const sx = (e.x - c.x) * frameW;
+  const sy = (e.y - c.y) * frameH;
+  const n = Math.hypot(sx, sy);
+  const full = Math.max(1e-6, screenRadius(l, p, step) * Math.min(frameW, frameH));
+  return { dir: n < 1e-6 ? [1, 0] : [sx / n, sy / n], frac: Math.min(1, n / full) };
+}
+
+/** Below this share of its full length an axis counts as "pointing at you": it gets a dot to drag instead of an arrow. */
+export const FORESHORTENED = 0.3;
+
+/**
+ * The Euler rings of the Rotate tool, as the axes each Rotate X / Y / Z value really turns the object about (scene space).
+ * Matches `rotationZYX` (X first, then Y, then Z, each about the fixed scene axes): changing rotX turns the object about
+ * Rz*Ry*(1,0,0), changing rotY about Rz*(0,1,0), changing rotZ about (0,0,1). Inside a parent they are turned by the parent too.
+ */
+export function gimbalNormals(rot: Euler, parent: M3 = IDENTITY3): [V3, V3, V3] {
+  const nx = column(rotationZYX(0, rot[1], rot[2]), 0);
+  const ny = column(rotationZYX(0, 0, rot[2]), 1);
+  const nz: V3 = [0, 0, 1];
+  return [apply3(parent, nx), apply3(parent, ny), apply3(parent, nz)];
+}
+
+/** Two unit vectors a, b with a x b = n: the circle p(t) = cos t a + sin t b turns the way a positive rotation about n turns. */
+export function ringBasis(n: V3): { a: V3; b: V3 } {
+  const nn = unit3(n);
+  const h: V3 = Math.abs(nn[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+  const a = unit3(cross3(h, nn));
+  return { a, b: cross3(nn, a) };
+}
+
+/** A ring about `n` as the polyline of a unit circle on screen (x right, y down, radius 1); `front` = the half that faces the viewer. */
+export function ringPoints(l: Pick<Lens, 'right' | 'up' | 'fwd'>, n: V3, segments = 48): { x: number; y: number; front: boolean }[] {
+  const { a, b } = ringBasis(n);
+  const out: { x: number; y: number; front: boolean }[] = [];
+  for (let i = 0; i <= segments; i++) {
+    const t = (i / segments) * 2 * Math.PI;
+    const p = add(mulS(a, Math.cos(t)), mulS(b, Math.sin(t)));
+    out.push({ x: dot(p, l.right), y: -dot(p, l.up), front: dot(p, l.fwd) <= 0 });
+  }
+  return out;
+}
+
+/** How wide the ring looks (1 = a full circle, 0 = a line seen edge on). */
+export const ringOpenness = (l: Pick<Lens, 'fwd'>, n: V3): number => Math.abs(dot(unit3(n), l.fwd));
+
+/**
+ * The angle t on a ring about `n` that a pointer at `rel` (screen offset from the centre divided by the ring's radius, y down) means.
+ * A ring that looks open: the angle where the pointer's line of sight meets the ring's plane. A ring seen (nearly) edge on is a line, and
+ * the plane is almost parallel to the view: then it is the point of the ring closest to the pointer, so a drag ALONG the line turns it.
+ * That has two answers (the front and the back of the ring); `near` (the angle last read) keeps it on the same side, and with none
+ * the side facing you wins.
+ */
+export function ringAngle(l: Pick<Lens, 'right' | 'up' | 'fwd'>, n: V3, rel: [number, number], near?: number): number {
+  const { a, b } = ringBasis(n);
+  const [m00, m01, m10, m11] = [dot(a, l.right), dot(b, l.right), -dot(a, l.up), -dot(b, l.up)];
+  const det = m00 * m11 - m01 * m10;
+  if (Math.abs(det) >= 0.3) return Math.atan2((-m10 * rel[0] + m00 * rel[1]) / det, (m11 * rel[0] - m01 * rel[1]) / det);
+  const dist = (t: number) => Math.hypot(m00 * Math.cos(t) + m01 * Math.sin(t) - rel[0], m10 * Math.cos(t) + m11 * Math.sin(t) - rel[1]);
+  const away = (t: number) => dot(add(mulS(a, Math.cos(t)), mulS(b, Math.sin(t))), l.fwd); // > 0: the far side
+  const steps = 360;
+  const ds: number[] = [];
+  for (let i = 0; i < steps; i++) ds.push(dist((i / steps) * 2 * Math.PI - Math.PI));
+  const best = Math.min(...ds);
+  // the (up to two) local minima: the two sides of a flat ring. With `near` a side that is only a little further away still counts.
+  const slack = near !== undefined ? 0.2 : 1e-7;
+  const mins: number[] = [];
+  for (let i = 0; i < steps; i++) if (ds[i] <= ds[(i + steps - 1) % steps] && ds[i] <= ds[(i + 1) % steps] && ds[i] <= best + slack) mins.push((i / steps) * 2 * Math.PI - Math.PI);
+  const pick = mins.reduce((p, q) => ((near !== undefined ? Math.abs(angleStep(near, q)) < Math.abs(angleStep(near, p)) : away(q) < away(p)) ? q : p));
+  // refine within a degree either side
+  let [lo, hi] = [pick - 0.02, pick + 0.02];
+  for (let i = 0; i < 24; i++) {
+    const [m1, m2] = [lo + (hi - lo) / 3, hi - (hi - lo) / 3];
+    if (dist(m1) < dist(m2)) hi = m2;
+    else lo = m1;
+  }
+  return (lo + hi) / 2;
+}
+
+/** Which way a vertical drag on the depth dot pushes along `dir`: +1 when up means further along `dir`, -1 when `dir` points at you (up always means away from you). */
+export const depthSign = (l: Pick<Lens, 'fwd'>, dir: V3): 1 | -1 => (dot(dir, l.fwd) < 0 ? -1 : 1);
+
+/** How far along the direction `dir` (a unit vector in the scene) a pointer movement of (dxPx, dyPx) goes, in scene units. 0 when `dir` points at the camera. */
+export function moveAlongDir(l: Lens, p0: V3, dir: V3, dxPx: number, dyPx: number, frameW: number, frameH: number): number {
+  const step = 0.25;
+  const c = projectPoint(l, p0);
+  const e = projectPoint(l, add(p0, mulS(dir, step)));
+  if (!e.visible || !c.visible) return 0;
+  const sx = (e.x - c.x) * frameW;
+  const sy = (e.y - c.y) * frameH;
+  const len2 = sx * sx + sy * sy;
+  if (len2 < 1e-6) return 0;
+  return ((dxPx * sx + dyPx * sy) / len2) * step;
+}
+
+/** The depth dot's drag: `dyPx` (down positive) moves the point along `dir`; up = away from the viewer. Scene units. */
+export const depthAlong = (l: Pick<Lens, 'fwd'>, dir: V3, dyPx: number): number => (-dyPx / 108) * depthSign(l, dir);

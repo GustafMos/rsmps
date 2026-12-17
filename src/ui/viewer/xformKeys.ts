@@ -9,7 +9,7 @@ export type OpKind = 'move' | 'turn' | 'size';
 export const AXES: Axis[] = ['x', 'y', 'z'];
 export const AXIS_INDEX: Record<Axis, number> = { x: 0, y: 1, z: 2 };
 export const AXIS_VEC: Record<Axis, V3> = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
-export const OP_LABEL: Record<OpKind, string> = { move: 'Move', turn: 'Turn', size: 'Size' };
+export const OP_LABEL: Record<OpKind, string> = { move: 'Move', turn: 'Rotate', size: 'Scale' };
 const DEG = Math.PI / 180;
 
 /** The axis button of the tool bar: Any -> X -> Y -> Z -> Any. */

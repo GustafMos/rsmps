@@ -105,14 +105,14 @@ export function ProjectorCameraOverlay({ nodeId, stage, width, height }: { nodeI
       if (!s) return;
       const on = p.id === selId;
       g.globalAlpha = p.on === false ? 0.45 : 1;
-      g.fillStyle = on ? tok('--accent', '#4a8eff') : tok('--yellow', '#ffd84a');
-      g.strokeStyle = '#000';
-      g.lineWidth = 2;
+      g.fillStyle = on ? tok('--giz', '#fff') : '#1b1b1b';
+      g.strokeStyle = on ? '#000' : tok('--giz', '#fff');
+      g.lineWidth = 1;
       g.beginPath();
       g.arc(s.x, s.y, 10, 0, Math.PI * 2);
       g.fill();
       g.stroke();
-      g.fillStyle = on ? '#fff' : '#000';
+      g.fillStyle = on ? '#000' : tok('--giz', '#fff');
       g.font = `700 12px ${tok('--font-ui', 'sans-serif')}`;
       g.textAlign = 'center';
       g.textBaseline = 'middle';

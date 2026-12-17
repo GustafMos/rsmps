@@ -24,7 +24,7 @@ export default defineNode({
     does: 'Turns a picture (and its depth) into a 3D object made of soft splats, so a camera can move around it. It moves, turns and resizes like a 3D Object.',
     steps: [
       'Wire your picture into Picture. For real relief also wire a depth picture into Depth.',
-      'Wire a Camera to look around it, or drag it in the viewer: Move, Turn and Size work exactly as on a 3D Object. Use Pivot to turn it about another spot.',
+      'Wire a Camera to look around it, or drag it in the viewer: Move, Rotate and Scale work exactly as on a 3D Object. Use Pivot to turn it about another spot.',
       'To see it in your room, open its Camera section and press Show in AR.',
     ],
     needs: [{ input: 'image', hint: 'Wire the picture to turn into splats.' }],

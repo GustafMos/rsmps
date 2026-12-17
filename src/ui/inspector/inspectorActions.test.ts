@@ -11,13 +11,14 @@ const { Editor } = await import('../store/editor');
 const { Registry } = await import('../../engine/define');
 const { registerBuiltins } = await import('../../engine/nodes');
 const { createGraph } = await import('../../engine/graph');
-const { INSPECTOR_ACTIONS, actionsFor, sectionsOf } = await import('./inspectorActions');
+const { INSPECTOR_ACTIONS, actionsFor, sectionsOf, cropOnPicture } = await import('./inspectorActions');
 const { pagesOf, shownPage } = await import('./inspectorTabs');
 import { readDestinations } from '../../engine/lib/output-destinations';
 import { stampIntoLandscape } from '../../engine/lib/terrain-stamp-setup';
 import { makeNormalMap, maskByFacing } from '../../engine/lib/facing-setup';
 import { attachAsDepthLayer } from '../../engine/lib/layer-setup';
 import { TURN_INTO, materialOf } from '../../engine/lib/materials-setup';
+import { cropBeforeBlocked } from '../../engine/lib/crop-setup';
 import type { Io } from '../../io/api';
 import type { GraphDoc, NodeInstance } from '../../engine/types';
 import type { ActionCtx } from './inspectorActions';
@@ -548,5 +549,59 @@ describe('Calibrate Projector', () => {
     expect(ed.level.nodes.find((n) => n.id === id)!.params).toMatchObject({ view: 'aim', selected: 'p2' });
     ed.undo();
     expect(ed.level.nodes.some((n) => n.type === 'projector-camera')).toBe(false);
+  });
+});
+
+describe('Crop on a Transform (one-step setup)', () => {
+  const nodes = (): NodeInstance[] => [
+    { id: 's', type: 'solid', x: 0, y: 0, params: {} },
+    { id: 'xf', type: 'transform', x: 400, y: 0, params: {} },
+    { id: 'out', type: 'image-out', x: 800, y: 0, params: {} },
+  ];
+  const wired = () => {
+    const ed = setup(nodes());
+    ed.loadGraph({
+      ...ed.level,
+      edges: [
+        { id: 'e1', from: { node: 's', port: 'image' }, to: { node: 'xf', port: 'image' } },
+        { id: 'e2', from: { node: 'xf', port: 'image' }, to: { node: 'out', port: 'image' } },
+      ],
+    });
+    return ed;
+  };
+  const w = (ed: InstanceType<typeof Editor>) => ed.level.edges.map((e) => `${e.from.node}.${e.from.port}>${e.to.node}.${e.to.port}`).sort();
+
+  it('is offered on a Transform, and not on other nodes', () => {
+    const ed = wired();
+    const xf = ed.level.nodes.find((n) => n.id === 'xf')!;
+    expect(actionsFor(ctxFor(ed, xf)).map((a) => a.id)).toContain('crop-before');
+    const s = ed.level.nodes.find((n) => n.id === 's')!;
+    expect(actionsFor(ctxFor(ed, s)).map((a) => a.id)).not.toContain('crop-before');
+  });
+
+  it('puts a real Crop on the wire into Image, selects and views it, in ONE undo step', () => {
+    const ed = wired();
+    const before = w(ed);
+    const id = cropOnPicture(ed, 'xf')!;
+    expect(ed.level.nodes.find((n) => n.id === id)?.type).toBe('crop');
+    expect(w(ed)).toEqual([`${id}.image>xf.image`, 's.image>' + id + '.image', 'xf.image>out.image'].sort());
+    expect(ed.state.selection).toEqual([id]);
+    expect(ed.state.viewedNodeId).toBe(id);
+    ed.undo();
+    expect(w(ed)).toEqual(before);
+    expect(ed.level.nodes.some((n) => n.type === 'crop')).toBe(false);
+  });
+
+  it('is blocked, with a plain reason, when Image is not wired, and does nothing twice', () => {
+    const ed = setup(nodes());
+    const xf = ed.level.nodes.find((n) => n.id === 'xf')!;
+    expect(cropBeforeBlocked(ed.level, 'xf')).toMatch(/Wire a picture into Image/);
+    expect(cropOnPicture(ed, 'xf')).toBeNull();
+    expect(ed.level.nodes.some((n) => n.type === 'crop')).toBe(false);
+    void xf;
+    const ed2 = wired();
+    const first = cropOnPicture(ed2, 'xf');
+    expect(cropOnPicture(ed2, 'xf')).toBe(first);
+    expect(ed2.level.nodes.filter((n) => n.type === 'crop')).toHaveLength(1);
   });
 });

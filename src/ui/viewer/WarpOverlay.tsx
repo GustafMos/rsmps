@@ -201,11 +201,11 @@ export function WarpOverlay({ nodeId, kind, stage, width, height }: { nodeId: st
               <circle className="rs-giz__hit" r={hit / 2} />
               {h.label ? (
                 <>
-                  <circle className="rs-giz__knob" r={9} style={on ? { fill: '#fff' } : undefined} />
-                  <text y={4} textAnchor="middle" fontSize={11} fontWeight={700} fill="#000" pointerEvents="none">{h.label}</text>
+                  <circle className={`rs-giz__knob rs-giz__knob--point${on ? ' is-sel' : ''}`} r={9} />
+                  <text y={4} textAnchor="middle" fontSize={11} fontWeight={700} fill={on ? '#111' : '#fff'} pointerEvents="none">{h.label}</text>
                 </>
               ) : (
-                <circle className="rs-giz__knob" r={on ? 6 : 4.5} style={on ? { fill: '#fff' } : undefined} />
+                <circle className={`rs-giz__knob rs-giz__knob--point${on ? ' is-sel' : ''}`} r={on ? 5.5 : 4.5} />
               )}
             </g>
           );

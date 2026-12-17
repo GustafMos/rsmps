@@ -4,6 +4,13 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+### Added
+- **Stretch one direction with the side squares, and crop on the picture.** Select a Transform or Shape node: besides the corner squares there is now a small square in the middle of each side. Drag a side to stretch only that direction (Transform changes Stretch left-right or up-down; Shape changes only its Width or its Height). To crop: wire a picture into a Crop node, select it and view it (or press "Crop" under "Do more" on a Transform, which adds a Crop in front of it for you). The whole picture shows with a frame: drag the corners or sides to choose what to keep, drag inside the frame to slide it. Press "Edit crop" to see the cropped result, and again for the frame; "Reset" shows the whole picture; the size of the result is shown beside them. The numbers in the panel change as you drag, and one drag is one undo. While the Output window is open, you are live or recording, the frame is off and the viewer shows exactly what leaves the app.
+
+### Changed
+- **On-picture handles are slim and standard now, like Blender or Maya**: no more thick yellow circle, four-arrow cross and fat knobs. Move shows a red, green and blue arrow: drag one to move along that one direction, drag the small ring in the middle (or the object itself) to move freely. When a direction points at you, a small dot beside the ring pushes the object away (drag up) or pulls it closer (drag down). Rotate (was Turn) shows a red, green and blue ring: drag one to rotate about that one axis only, drag the white outer ring to roll, or drag the object to turn it freely; the half of a ring behind the object is faint. Scale (was Size) is a thin circle with four small squares: drag one outwards to make the object larger. Pivot is a small ring with a cross-hair. Boxes on a Transform, Shape or Text are a thin outline with small corner squares and a small round turn handle. Lines have a soft dark edge so they read on light and dark pictures, the handle you drag stays bright while the others fade, a handle driven by a wire is grey and dashed, and hit areas stay large and invisible (44 px on a touch screen). Warp, Mesh Warp, Projection Map, Edge Blend and Screen Wall points use the same look, and so does the 3D workspace.
+- **Modeler, Sculpt, Points and Mesh Warp key marks use the same slim white handles** (selected = solid white, others = dark with a white edge), no more yellow on the picture.
+
 ## [0.90.0-beta.38] - 2026-12-17
 
 Screen Wall on wired monitors and placed by hand, Viewer and Speed panel in their own windows, glass Fragment Grid tiles, and smoother Animal Pose.

@@ -26,6 +26,7 @@ import { looksLikeWebPage } from '../../engine/lib/live-source';
 import { FACING_CHOICES, canMakeNormalMap, canMaskByFacing, makeNormalMap, maskByFacing, normalMapOf } from '../../engine/lib/facing-setup';
 import { attachAsDepthLayer, attachedDepthOf, canAttachAsDepth } from '../../engine/lib/layer-setup';
 import { canLoopThroughEffect, loopEffectOf, loopThroughEffect } from '../../engine/lib/feedback-loop-setup';
+import { canCropBefore, cropBeforeBlocked, cropBeforeNode, cropFeeding } from '../../engine/lib/crop-setup';
 import { canFreezeInto3d } from '../../engine/lib/freeze-setup';
 import { canShowRoomPoints, roomPointsDrawer, showRoomAsPoints } from '../../engine/lib/room-points-setup';
 import { canSetUpFindObjects } from '../../engine/lib/find-objects-setup';
@@ -592,10 +593,45 @@ function MakeNormalMap({ id, ed, app }: ActionCtx) {
   );
 }
 
+/** "Crop": a real Crop node on the wire into this node's Image, selected and viewed so its frame is up. One undo step. Returns the Crop's id, or null. */
+export function cropOnPicture(ed: Editor, id: string): string | null {
+  let made = '';
+  ed.editLevel((g) => {
+    const r = cropBeforeNode(g, ed.registry, id);
+    made = r.cropId;
+    return r.graph;
+  });
+  if (!made) return null;
+  ed.select([made]);
+  ed.setViewed(ed.fullId(made));
+  return made;
+}
+
+function CropBefore({ id, ed, app }: ActionCtx) {
+  const why = cropBeforeBlocked(ed.level, id);
+  const done = cropFeeding(ed.level, id);
+  return (
+    <div className="rs-insp__sec" data-crop-setup>
+      <div className="rs-caps">Crop</div>
+      <button
+        className="rs-btn"
+        data-crop-before
+        disabled={!!why}
+        title={why ?? undefined}
+        onClick={() => { if (cropOnPicture(ed, id)) frameGraph(app); }}
+      >
+        {done ? 'Show its Crop' : 'Crop'}
+      </button>
+      <p className="rs-insp__hint">{why ?? 'Adds a Crop node between the picture and this node, and shows it with a frame you drag on the picture to choose what to keep.'}</p>
+    </div>
+  );
+}
+
 /** Every one-step setup of the inspector. To add one, add an entry here: the tab bar, the count and the page follow. */
 export const INSPECTOR_ACTIONS: InspectorAction[] = [
   { id: 'grade-this', page: 'add', section: 'Color', applies: ({ ed, node }) => canGrade(ed.registry, node, ed.level), Panel: GradeThis },
   { id: 'cache-shot', page: 'add', section: 'Smooth playback', applies: ({ ed, node }) => canCacheShot({ ed }, node), Panel: CacheShot },
+  { id: 'crop-before', page: 'add', section: 'Shape', applies: ({ ed, node }) => canCropBefore(node, ed.registry), Panel: CropBefore },
   { id: 'cut', page: 'add', section: 'Shape', applies: ({ node }) => canCutWithShape(node), Panel: CutAction },
   { id: 'move-result', page: 'add', section: 'Shape', applies: ({ node }) => canMoveResult(node), Panel: ({ id }) => <MoveResultPanel id={id} /> },
   { id: 'sdf-convert', page: 'add', section: 'Shape', applies: ({ node }) => node.type === 'sdf-3d', Panel: ({ id }) => <SdfConvertPanel id={id} /> },
