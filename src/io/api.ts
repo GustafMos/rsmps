@@ -80,6 +80,11 @@ export interface PlayerState {
   cachedFrames: ReadonlySet<number>;
   /** "Fill cache" switch and its progress (frames cached at the size playback replays at, of all frames). */
   fillCache: import('./fill-cache').FillCacheInfo;
+  /**
+   * True when the engine found nothing in the viewed picture that depends on time (every frame is the same picture). Cheap; does not
+   * need the Speed panel. The graph's wires use it: while it is false and playing, everything upstream of the view is "live".
+   */
+  viewStill?: boolean;
   /** Node id → error message from the last evaluation. */
   errors: ReadonlyMap<string, string>;
   /**
