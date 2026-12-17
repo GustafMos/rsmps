@@ -4,6 +4,15 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+### Added
+- **Fragment Grid can look like glass** (#377): set Tile material to Glass and every tile bends the picture a little, like cut or reeded glass, with a bright top-left edge, a soft dark bottom-right edge and a faint shine. Refraction and Bevel appear when Glass is picked. Flat stays the default, so old projects look the same.
+
+### Changed
+- **Animal Pose stays smooth while playing**: it looks for the animal only every 6th picture and follows its skeleton in between (Advanced, "Detection interval"), and a slow computer no longer drops back to waiting for every picture. Paused and exported pictures look fully, as before.
+
+### Fixed
+- **Fluid 2D in fire colors looks like a fluid**: smoke, ink and paint now have a Color ramp (Advanced): pick orange, blue, green, purple or your own Core and Edge colors and the fluid still curls and swirls like smoke, in those colors. Only the Fire look is shaped like a flame.
+
 ## [0.90.0-beta.37] - 2026-12-16
 
 Floating cards fixed after the first test (flat, white accent), faster playback in Firefox, and Crowd Cameras and Screen Wall on your Wi-Fi with no Cloudflare setup.

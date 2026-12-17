@@ -100,6 +100,7 @@ export default defineNode({
     lineColor: { type: 'color', default: [1, 1, 1, 1], label: 'Line color', group: 'Drawing', hint: 'Tints the skeleton lines. White keeps the colors: head yellow, back teal, front legs blue, back legs pink.' },
     lineWidth: { type: 'number', default: 1, min: 0.25, max: 4, step: 0.05, label: 'Line width', group: 'Drawing', hint: 'How thick the skeleton lines are. 1 is normal.' },
     lineSoftness: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Soft lines', group: 'Drawing', hint: 'Makes the edges of the lines soft and blurry. 0 is crisp. This is only how the lines look; it does not change the tracking.' },
+    findEvery: { type: 'number', default: 6, min: 1, max: 30, step: 1, integer: true, label: 'Detection interval', group: 'Advanced', hint: 'While playing, the animal finder looks for animals on every this-many pictures; in between the skeleton just follows the animal. Higher is smoother on a slow computer but notices a new animal later. 1 looks at every picture. Paused and exported pictures always look fully.' },
     minConfidence: { type: 'number', default: 0.4, min: 0, max: 1, step: 0.01, label: 'Min confidence', group: 'Advanced', hint: 'How sure the finder must be that it sees an animal. Raise it if it finds animals that are not there; lower it if it misses real ones.' },
   },
   heavy: {
@@ -129,7 +130,7 @@ export default defineNode({
           // The picture is shrunk and its read-back started right here, before anything is awaited: the frame may end while the finder works.
           const grid = readGrid({ gpu: ctx.gpu, src: img, long: live ? LIVE_LONG : LONG, label: 'animal-pose-grid', user: key, seconds: ctx.time.seconds });
           const [rgba, engine] = await Promise.all([grid.rgba, service.open()]); // a readable error here shows on the node
-          const animals = await engine.detect(rgba, grid.width, grid.height, timeMs, key, o);
+          const animals = await engine.detect(rgba, grid.width, grid.height, timeMs, key, { ...o, live, findEvery: p.findEvery });
           setAnimalPoseProvider(engine.provider);
           return animals;
         },
