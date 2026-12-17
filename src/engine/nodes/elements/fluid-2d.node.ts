@@ -217,7 +217,7 @@ export default defineNode({
       hint: 'Dye the fluid in a range of colors, thin wisps in the edge color and thick fluid in the core color, and it still swirls like smoke or ink. Off uses the Color setting. Fire has its own Flame color. A picture in Paint with brings its own colors.',
       visibleIf: (p) => !showsFlame(p),
       options: [
-        { value: 'off', label: 'Off (use Color)' },
+        { value: 'off', label: 'Off' },
         { value: 'orange', label: 'Orange' },
         { value: 'blue', label: 'Blue' },
         { value: 'green', label: 'Green' },
