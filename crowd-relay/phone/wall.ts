@@ -8,6 +8,8 @@ import { PHOTO_CHUNK, codeRectOnScreen, photoMessages, wallCellWhite } from '../
 import { LINK_REPORT_MS, PHOTO_MAX_SIDE, WALL_TEXT, defaultName, initialWall, jitterTarget, linkFromStats, parseWallLocation, photoSize, pictureStyle, reduceWall, treeDiff, viewOf, wallReconnectDelay, wallWsUrl, type LinkMemory, type WallEvent, type WallState } from './wall-logic';
 import { clientIdOr, iceFrom, iceHasTurn, iceUrl, routeWant, STUN_ONLY } from './logic';
 import { enterFullScreen, layoutBox, mountFullScreenBar, type FullBar } from './wall-fullscreen';
+import { TouchCollector, normalizeTouch } from './wall-touch';
+import type { TouchPoint } from '../shared/wall';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const loc = parseWallLocation(window.location);
@@ -39,6 +41,8 @@ const kids = new Map<string, Kid>();
 let linkMem: LinkMemory | null = null;
 let linkTimer: number | undefined;
 let fsBar: FullBar | undefined;
+const touches = new TouchCollector();
+let touchTimer: number | undefined;
 
 const send = (m: FromScreen) => { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); };
 const size = () => ({ ...layoutBox(document.body, window), dpr: Math.round((window.devicePixelRatio || 1) * 100) / 100 });
@@ -66,8 +70,51 @@ function drawCode() {
       if (!wallCellWhite(state.code, x, y)) ctx.fillRect(r.x + x * cell - 0.25, r.y + y * cell - 0.25, cell + 0.5, cell + 0.5);
 }
 
+// ---- touches: fingers on the picture go back to the organiser (data channel when this screen has one, else the relay socket) ----
+function sendTouch(p: TouchPoint[] | null) {
+  if (!p) return;
+  const m: FromScreen = { t: 'touch', p };
+  if (channel && channel.readyState === 'open') {
+    try { channel.send(JSON.stringify(m)); return; } catch { /* closed meanwhile: the socket carries it */ }
+  }
+  send(m);
+}
+function touchTick() {
+  sendTouch(touches.tick(performance.now()));
+  if (!touches.active) { clearInterval(touchTimer); touchTimer = undefined; }
+}
+function releaseTouches() {
+  sendTouch(touches.releaseAll(performance.now()));
+  clearInterval(touchTimer);
+  touchTimer = undefined;
+}
+function bindTouch(el: HTMLElement) {
+  const at = (e: PointerEvent) => normalizeTouch(e.clientX, e.clientY, document.body.getBoundingClientRect());
+  el.addEventListener('pointerdown', (e) => {
+    if (viewOf(state) !== 'picture') return;
+    const pos = at(e);
+    if (!pos) return;
+    e.preventDefault();
+    try { el.setPointerCapture(e.pointerId); } catch { /* not capturable */ }
+    sendTouch(touches.down(e.pointerId, pos.x, pos.y, performance.now()));
+    if (touches.active && touchTimer === undefined) touchTimer = window.setInterval(touchTick, 33);
+  });
+  el.addEventListener('pointermove', (e) => {
+    const pos = at(e);
+    if (pos) sendTouch(touches.move(e.pointerId, pos.x, pos.y, performance.now()));
+  });
+  const lift = (e: PointerEvent) => {
+    sendTouch(touches.up(e.pointerId, performance.now()));
+    if (!touches.active) { clearInterval(touchTimer); touchTimer = undefined; }
+  };
+  el.addEventListener('pointerup', lift);
+  el.addEventListener('pointercancel', lift);
+  el.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+
 function render() {
   const v = viewOf(state);
+  if (v !== 'picture' && touches.active) releaseTouches();
   const vis = (id: string, on: boolean) => { $(id).hidden = !on; };
   vis('join', v === 'join');
   vis('stage', v === 'picture');
@@ -330,6 +377,8 @@ async function getWake() {
 function teardown() {
   clearTimeout(timer);
   clearInterval(linkTimer);
+  clearInterval(touchTimer);
+  touchTimer = undefined;
   for (const id of [...kids.keys()]) closeKid(id);
   kidTries.clear();
   closePc();
@@ -371,6 +420,7 @@ async function sendPhoto(file: File) {
 // ---- boot ----
 function boot() {
   $('join').addEventListener('click', () => void join());
+  bindTouch($('stage'));
   ($('photoFile') as HTMLInputElement).addEventListener('change', (e) => {
     const f = (e.target as HTMLInputElement).files?.[0];
     if (f) void sendPhoto(f);
@@ -383,7 +433,7 @@ function boot() {
       if (`${s.w}x${s.h}` !== lastSize) dispatch({ type: 'resized' });
     }, 250);
   });
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && state.phase === 'live') { void getWake(); if (!ws) connect(); } });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && touches.active) releaseTouches(); if (document.visibilityState === 'visible' && state.phase === 'live') { void getWake(); if (!ws) connect(); } });
   if (!loc.room) {
     state = { ...state, phase: 'stopped', message: 'This link has no wall in it. Scan the code on the organiser\'s screen again.' };
     render();

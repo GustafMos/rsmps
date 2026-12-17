@@ -16,7 +16,11 @@ const DROP = 180;
 export function pointsPortOf(registry: Registry, node: NodeInstance | undefined): string | null {
   const def = node ? defOf(registry, node) : undefined;
   if (!def) return null;
-  for (const [name, o] of Object.entries(def.outputs ?? {})) if ((o as { type: string }).type === 'points') return name;
+  // an output the node keeps hidden until asked for (Screen Touch's Touches, behind Advanced outputs) is not something to set on fire yet
+  for (const [name, o] of Object.entries(def.outputs ?? {})) {
+    const out = o as { type: string; visibleIf?: (p: Record<string, unknown>) => boolean };
+    if (out.type === 'points' && (!out.visibleIf || out.visibleIf(node?.params ?? {}))) return name;
+  }
   return null;
 }
 

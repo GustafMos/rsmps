@@ -17,6 +17,7 @@ import { directMaxOf, routingOf } from '../../io/wall-tree';
 import { WALL_FPS, applyJoin, pictureOf, type WallMode } from '../../io/wall-compose';
 import { calibrateFromPhoto } from '../inspector/wallPhoto';
 import type { AppCtx } from './context';
+import { touchRoomEdits } from './touchRooms';
 
 export const WALL_NODE_TYPE = 'screen-wall';
 
@@ -125,9 +126,11 @@ export function installWallRooms(app: Pick<AppCtx, 'ed' | 'io'>): () => void {
   /** per node: the feed canvas the stream was made from */
   const streams = new Map<string, { canvas: HTMLCanvasElement; stream: MediaStream; quality: string }>();
   /** per node: what was last handed to the service (to send only changes) */
-  const pushed = new Map<string, { screens: unknown; aspect: unknown; quality: unknown; routing: unknown; directMax: unknown; mode: WallMode; room: string }>();
+  const pushed = new Map<string, { screens: unknown; aspect: unknown; quality: unknown; fit: unknown; routing: unknown; directMax: unknown; mode: WallMode; room: string }>();
   let project = ed.state.activeProject;
   let epoch = 0;
+  /** each wall's room as last seen: a Screen Touch follows its wall when the room changes (touchRooms.ts) */
+  const lastRooms = new Map<string, string>();
 
   const referenced = (): Set<string> => new Set(wallNodes(ed.state.graph.nodes).map((n) => String(n.params.session ?? '')).filter(Boolean));
 
@@ -182,11 +185,11 @@ export function installWallRooms(app: Pick<AppCtx, 'ed' | 'io'>): () => void {
     hook(n.id, room);
     const mode = wallModeOf(n.id);
     const last = pushed.get(n.id);
-    if (!last || last.room !== room || last.screens !== n.params.screens || last.aspect !== n.params.aspect || last.quality !== n.params.quality || last.routing !== n.params.routing || last.directMax !== n.params.directMax || last.mode !== mode) {
-      pushed.set(n.id, { screens: n.params.screens, aspect: n.params.aspect, quality: n.params.quality, routing: n.params.routing, directMax: n.params.directMax, mode, room });
+    if (!last || last.room !== room || last.screens !== n.params.screens || last.aspect !== n.params.aspect || last.quality !== n.params.quality || last.fit !== n.params.fit || last.routing !== n.params.routing || last.directMax !== n.params.directMax || last.mode !== mode) {
+      pushed.set(n.id, { screens: n.params.screens, aspect: n.params.aspect, quality: n.params.quality, fit: n.params.fit, routing: n.params.routing, directMax: n.params.directMax, mode, room });
       const aspect = readAspect(n.params.aspect);
       const size = pictureOf(n.params, aspect);
-      io.wall.apply(room, { screens: readScreens(n.params.screens), aspect, pw: size.width, ph: size.height, mode, routing: routingOf(n.params.routing), directMax: directMaxOf(n.params.directMax) });
+      io.wall.apply(room, { screens: readScreens(n.params.screens), aspect, pw: size.width, ph: size.height, mode, fit: n.params.fit === 'stretch' ? 'stretch' : 'fill', routing: routingOf(n.params.routing), directMax: directMaxOf(n.params.directMax) });
     }
     // the picture: only while somebody is in the room (nothing renders for an empty wall)
     const want = v.screens.length > 0;
@@ -271,6 +274,7 @@ export function installWallRooms(app: Pick<AppCtx, 'ed' | 'io'>): () => void {
     }
     reconcile();
     for (const n of wallNodes(ed.state.graph.nodes)) drive(n);
+    for (const e of touchRoomEdits(ed.state.graph.nodes, lastRooms)) ed.setParams(e.id, { room: e.room }, `touch-room:${e.id}`);
     // feeds of nodes that are gone stop with them (the player stops a deleted node's feed by itself); forget what we kept
     const ids = new Set(wallNodes(ed.state.graph.nodes).map((n) => n.id));
     for (const id of [...streams.keys()]) if (!ids.has(id)) streams.delete(id);

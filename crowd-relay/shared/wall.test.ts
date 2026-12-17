@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CLOSE, MAX_SCREENS } from './protocol';
 import { Room, type Peer } from './room';
-import { MAX_PHOTO_BYTES, PHOTO_CHUNK, PhotoAssembler, WALL_COUNT, checkPlace, checkShow, checkSize, codeRectOnScreen, matrixCss, photoKind, photoMessages, wallCellWhite } from './wall';
+import { MAX_PHOTO_BYTES, MAX_TOUCH_POINTS, PHOTO_CHUNK, PhotoAssembler, TOUCH_RELAY_BURST, TouchLimiter, WALL_COUNT, checkPlace, checkTouch, checkShow, checkSize, codeRectOnScreen, matrixCss, photoKind, photoMessages, wallCellWhite } from './wall';
 
 class Fake implements Peer {
   got: any[] = [];
@@ -197,5 +197,33 @@ describe('photo over the data channel', () => {
     // a photo that starts right works after errors
     a.push(JSON.stringify({ t: 'photo', size: 10 }));
     expect(a.push(jpeg(10))?.kind).toBe('jpeg');
+  });
+});
+
+describe('touch validation', () => {
+  it('accepts up to ten fingers inside the page', () => {
+    const p = Array.from({ length: MAX_TOUCH_POINTS }, (_, i) => ({ id: i, x: i / 10, y: 1 - i / 10, down: i % 2 === 0 }));
+    expect(checkTouch({ p })).toEqual(p);
+    expect(checkTouch({ p: [{ id: 0, x: 0, y: 1, down: false, extra: 'ignored' }] })).toEqual([{ id: 0, x: 0, y: 1, down: false }]);
+  });
+  it('refuses anything out of bounds, not finite, twice, or too many', () => {
+    expect(checkTouch({})).toBeNull();
+    expect(checkTouch({ p: 'x' })).toBeNull();
+    expect(checkTouch({ p: [{ id: 0, x: -0.01, y: 0, down: true }] })).toBeNull();
+    expect(checkTouch({ p: [{ id: 0, x: 0, y: Infinity, down: true }] })).toBeNull();
+    expect(checkTouch({ p: [{ id: 0.5, x: 0, y: 0, down: true }] })).toBeNull();
+    expect(checkTouch({ p: [null] })).toBeNull();
+    expect(checkTouch({ p: Array.from({ length: MAX_TOUCH_POINTS + 1 }, (_, i) => ({ id: i % 10, x: 0, y: 0, down: true })) })).toBeNull();
+  });
+});
+
+describe('TouchLimiter', () => {
+  it('lets a burst through, then refills with time, and never refuses a lift', () => {
+    const l = new TouchLimiter();
+    let ok = 0;
+    for (let i = 0; i < 100; i++) if (l.allow(0, false)) ok++;
+    expect(ok).toBe(TOUCH_RELAY_BURST);
+    expect(l.allow(0, true)).toBe(true);
+    expect(l.allow(1000, false)).toBe(true); // a second later there is room again
   });
 });

@@ -18,6 +18,7 @@ import { gradeThis } from '../../engine/lib/grade-setup';
 import { putInScene } from '../../engine/lib/scene-setup';
 import { plantTrees } from '../../engine/lib/environment/plant-setup';
 import { setOnFire as setNodeOnFire } from '../../engine/lib/fire-setup';
+import { addTouchInput as addNodeTouchInput } from '../../engine/lib/touch-setup';
 import { colorLand } from '../../engine/lib/terrain-land-colors-setup';
 import { addCape } from '../../engine/lib/cape-setup';
 import { moveAlongPath, pointCameraAt, addFromPath, type PathUse } from '../../engine/lib/path-setup';
@@ -2557,6 +2558,29 @@ export class Editor {
     this.patch({ selection: [m.fireId], selectedFrame: null });
     this.toast(m.created ? 'Set on fire. Change the flames on the new Smoke & Fire 3D.' : 'This is already on fire.', 'ok');
     return m.fireId;
+  }
+
+  /**
+   * "Add touch input" on a Screen Wall, ONE undo step: a Screen Touch set to this wall, and a glowing ring wired to follow the touch, layered over the
+   * picture that feeds the wall (see engine/lib/touch-setup.ts). Returns the Screen Touch's id (null on an error, which is a toast).
+   */
+  addTouchInput(wallId: string): string | null {
+    let made: { touchId: string; created: boolean } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = addNodeTouchInput(g, this.registry, wallId);
+        made = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not add touch input.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    const m = made as { touchId: string; created: boolean };
+    this.patch({ selection: [m.touchId], selectedFrame: null });
+    this.toast(m.created ? 'Added touch input. Touch any screen of the wall: a ring follows your finger.' : 'This wall already has touch input.', 'ok');
+    return m.touchId;
   }
 
   /** "Color the land" on a Terrain 3D, ONE undo step: a Terrain Colors fed by the same terrain is wired into Colors from above. Returns its id (null on an error, which is a toast). */

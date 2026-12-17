@@ -11,7 +11,8 @@ import { LinkMonitor, type LinkHealth } from './link-health';
 import { DIRECT_MAX_DEFAULT, TREE_DEFAULTS, childrenOf, delayChanged, emptyPlan, forwarding, pathDelays, planTree, screenInput, syncDelays, viaLabel, type Routing, type TreePlan, type TreeScreen } from './wall-tree';
 import { CLOSE, parseMessage, type FromOperator, type Signal, type ToOperator } from '../../crowd-relay/shared/protocol';
 import { validSignal } from '../../crowd-relay/shared/room';
-import { PhotoAssembler } from '../../crowd-relay/shared/wall';
+import { PhotoAssembler, checkTouch, type TouchPoint } from '../../crowd-relay/shared/wall';
+import { WallTouchState } from './wall-touch';
 import type { WallScreen } from '../engine/lib/wall-layout';
 import type { CrowdApi } from './crowd';
 import { WALL_RELAY_OLD, bitrateFor, placeFor, showFor, throttleWait, type JoinInfo, type PlaceMsg, type ScreenState, type WallMode } from './wall-compose';
@@ -53,6 +54,8 @@ export interface WallLayout {
   pw: number;
   ph: number;
   mode: WallMode;
+  /** how the picture is laid on the wall (default 'fill'): the touches need it */
+  fit?: 'fill' | 'stretch';
   /** how the picture reaches the screens (default 'auto') and how many this computer feeds itself (default 4) */
   routing?: Routing;
   directMax?: number;
@@ -79,6 +82,10 @@ export interface WallApi {
   setCamera(room: string, client: string | null): void;
   /** Send this device away (it cannot rejoin with the same tab). */
   kick(room: string, client: string): void;
+  /** Fingers on a screen of this room, as its page reports them (0..1 of the page). `screenId` = the screen's id in the node's list. Wired windows call this; phones arrive by themselves. */
+  touch(room: string, screenId: string, points: readonly TouchPoint[]): void;
+  /** One reading of the room's touches for the signal bridge (`wall.<room>`, see wall-touch.ts); 0 for an unknown room or name, `live` 0 when there is no such room open here. */
+  touchSignal(room: string, name: string): number;
   /** The relay of this room is from before Screen Wall? Only known after a failed make. */
   tooOld(): boolean;
 }
@@ -155,6 +162,8 @@ interface RoomRec {
   /** delay from this computer to each screen through the tree (ms), for the screen list */
   pathMs: Map<string, number>;
   treeTimer: ReturnType<typeof setInterval> | null;
+  /** fingers on the screens */
+  touches: WallTouchState;
 }
 
 const wsUrl = (relay: string, room: string): string => `${relay.replace(/^http/i, 'ws')}/api/rooms/${room}/ws?role=op`;
@@ -219,7 +228,7 @@ export class WallService implements WallApi {
     if (have && !have.closed) return true;
     const s = this.load(room);
     if (!s || this.crowd.builtInGone?.(s.relay)) return false; // a room on the built-in relay does not outlive it
-    const rec: RoomRec = { room, relay: s.relay, key: s.key, link: 'connecting', error: '', ws: null, attempt: 0, timer: null, screens: new Map(), iceServers: null, version: 0, closed: false, layout: null, stream: null, bitrate: 8_000_000, cameraClient: null, hellos: new Set(), photos: new Set(), monitor: null as unknown as LinkMonitor, routing: 'auto', directMax: DIRECT_MAX_DEFAULT, plan: emptyPlan(), pathMs: new Map(), treeTimer: null };
+    const rec: RoomRec = { room, relay: s.relay, key: s.key, link: 'connecting', error: '', ws: null, attempt: 0, timer: null, screens: new Map(), iceServers: null, version: 0, closed: false, layout: null, stream: null, bitrate: 8_000_000, cameraClient: null, hellos: new Set(), photos: new Set(), monitor: null as unknown as LinkMonitor, routing: 'auto', directMax: DIRECT_MAX_DEFAULT, plan: emptyPlan(), pathMs: new Map(), treeTimer: null, touches: new WallTouchState() };
     rec.monitor = new LinkMonitor((id, want) => this.changeRoute(rec, id, want), () => this.bump(rec));
     rec.treeTimer = setInterval(() => this.replan(rec), REPLAN_MS);
     this.rooms.set(room, rec);
@@ -296,6 +305,7 @@ export class WallService implements WallApi {
     const r = this.rooms.get(room);
     if (!r || r.closed) return;
     r.layout = layout;
+    r.touches.setLayout({ screens: layout.screens, aspect: layout.aspect, pw: layout.pw, ph: layout.ph, fit: layout.fit === 'stretch' ? 'stretch' : 'fill' });
     for (const s of r.screens.values()) this.tell(r, s);
     const routing = layout.routing ?? 'auto';
     const directMax = layout.directMax ?? DIRECT_MAX_DEFAULT;
@@ -465,7 +475,36 @@ export class WallService implements WallApi {
     for (const c of s.pending.splice(0)) await pc.addIceCandidate(c).catch(() => undefined);
   }
 
+  /** Fingers a screen reported (validated again here: the data channel does not pass the relay). */
+  private onTouch(r: RoomRec, s: ScreenRec, msg: Record<string, unknown>): void {
+    const p = s.hello && !s.dead && !s.camera ? checkTouch(msg) : null;
+    if (p && s.client) r.touches.apply(this.layoutId(r, s), p, Date.now());
+  }
+
+  /** The id this screen has in the node's list (a phone's id is its client id). */
+  private layoutId(r: RoomRec, s: ScreenRec): string {
+    return r.layout?.screens.find((x) => x.id === s.client)?.id ?? s.client;
+  }
+
+  touch(room: string, screenId: string, points: readonly TouchPoint[]): void {
+    const r = this.rooms.get(room);
+    if (!r || r.closed) return;
+    const p = checkTouch({ p: points });
+    if (p) r.touches.apply(screenId, p, Date.now());
+  }
+
+  touchSignal(room: string, name: string): number {
+    const r = this.rooms.get(room);
+    if (!r || r.closed) return 0;
+    return r.touches.signal(name, Date.now());
+  }
+
   private onChannel(r: RoomRec, s: ScreenRec, data: string | ArrayBuffer): void {
+    if (typeof data === 'string' && data.length < 2048 && data.startsWith('{"t":"touch"')) {
+      const m = parseMessage(data);
+      if (m && m.t === 'touch') this.onTouch(r, s, m);
+      return;
+    }
     if (!s.camera) return; // a photo only counts from the phone that was asked for one
     const done = s.photo.push(typeof data === 'string' ? data : new Uint8Array(data));
     if (!done) return;
@@ -583,6 +622,7 @@ export class WallService implements WallApi {
     const s = r.screens.get(id);
     if (!s) return;
     s.dead = true;
+    if (s.client) r.touches.release(this.layoutId(r, s), Date.now());
     r.monitor.unwatch(id);
     if (s.placeTimer) clearTimeout(s.placeTimer);
     this.closePc(s);
@@ -648,6 +688,9 @@ export class WallService implements WallApi {
       this.onLink(r, m as unknown as { from: string; rttMs: number | null; lossPct: number; fps: number; delayMs: number; lan?: boolean });
     } else if (m.t === 'peer-signal' && 'from' in m) {
       this.onPeerSignal(r, m as unknown as { from: string; peer: string; data: Signal });
+    } else if (m.t === 'touch' && 'from' in m) {
+      const s = r.screens.get(m.from);
+      if (s) this.onTouch(r, s, m as unknown as Record<string, unknown>);
     } else if (m.t === 'bye' && 'from' in m) {
       this.dropScreen(r, m.from);
     } else if (m.t === 'signal' && 'from' in m) {

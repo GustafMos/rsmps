@@ -17,6 +17,8 @@ import type { Io } from '../../io/api';
 import { openPopup, popupFeatures, toggleFullscreen } from './displayWindow';
 import type { OutputController } from './output';
 import { wallModeOf, wallNodes } from './wallRooms';
+import { TouchCollector, normalizeTouch } from '../../../crowd-relay/phone/wall-touch';
+import type { TouchPoint } from '../../../crowd-relay/shared/wall';
 
 /** Windows of wired screens: `rsmps-wall-1` .. `rsmps-wall-8`, one slot per open window. */
 export const WALL_WINDOW = 'rsmps-wall';
@@ -47,7 +49,7 @@ function loadChoice(): Record<string, string> {
 /** The page of a wired window (pure string, so it can be tested). */
 export function wallWindowHtml(): string {
   return `<!doctype html><html><head><meta charset="utf-8"><title>RSMPS Screen</title><style>
-html,body{margin:0;height:100%;overflow:hidden;background:#fff;color:#222;font:13px system-ui,sans-serif}
+html,body{margin:0;height:100%;overflow:hidden;touch-action:none;background:#fff;color:#222;font:13px system-ui,sans-serif}
 #code{position:fixed;inset:0;width:100%;height:100%;display:block}
 #pic{position:fixed;left:0;top:0;transform-origin:0 0;max-width:none;display:none;background:#000}
 #num{position:fixed;left:12px;top:12px;min-width:28px;padding:2px 8px;border-radius:14px;background:rgba(0,0,0,.65);color:#fff;font:700 15px system-ui,sans-serif;text-align:center}
@@ -78,6 +80,12 @@ class WiredWin {
   private stream: MediaStream | null = null;
   private drawn = '';
   private cleanup: (() => void) | null = null;
+  /** touches on this window (a touch screen or a mouse) while it shows the picture: they go to the node's room like a phone's */
+  private touches = new TouchCollector();
+  private touchTimer = 0;
+  /** the window shows the picture now (set by render) */
+  picture = false;
+  onTouch: (p: TouchPoint[]) => void = () => undefined;
 
   constructor(readonly nodeId: string, readonly screenId: string, private notify: (m: string, k: 'ok' | 'info' | 'error') => void, private onGone: () => void) {}
 
@@ -114,6 +122,7 @@ class WiredWin {
     } catch {
       /* refused */
     }
+    this.bindTouch(w, doc);
     doc.addEventListener('keydown', (e) => {
       const k = e.key.toLowerCase();
       if (k === 'f') toggleFullscreen(w, this.notify, 'screen');
@@ -133,6 +142,34 @@ class WiredWin {
     return true;
   }
 
+  private sendTouch(p: TouchPoint[] | null): void {
+    if (p) this.onTouch(p);
+    if (!this.touches.active && this.touchTimer) {
+      clearInterval(this.touchTimer);
+      this.touchTimer = 0;
+    }
+  }
+
+  /** Pointer events of the window (finger, pen or mouse) become touches, in 0..1 of the window, only while it shows the picture. */
+  private bindTouch(w: Window, doc: Document): void {
+    const at = (e: PointerEvent) => normalizeTouch(e.clientX, e.clientY, { left: 0, top: 0, width: w.innerWidth, height: w.innerHeight });
+    const now = () => performance.now();
+    doc.addEventListener('pointerdown', (e) => {
+      if (!this.picture) return;
+      const pos = at(e);
+      if (!pos) return;
+      this.sendTouch(this.touches.down(e.pointerId, pos.x, pos.y, now()));
+      if (this.touches.active && !this.touchTimer) this.touchTimer = window.setInterval(() => this.sendTouch(this.touches.tick(now())), 33);
+    });
+    doc.addEventListener('pointermove', (e) => {
+      const pos = at(e);
+      if (pos) this.sendTouch(this.touches.move(e.pointerId, pos.x, pos.y, now()));
+    });
+    const lift = (e: PointerEvent) => this.sendTouch(this.touches.up(e.pointerId, now()));
+    doc.addEventListener('pointerup', lift);
+    doc.addEventListener('pointercancel', lift);
+  }
+
   /** Called by the controller when the window's size changed. */
   resized: () => void = () => undefined;
 
@@ -143,6 +180,9 @@ class WiredWin {
   }
 
   close(): void {
+    if (this.touches.active) this.sendTouch(this.touches.releaseAll(performance.now()));
+    clearInterval(this.touchTimer);
+    this.touchTimer = 0;
     clearTimeout(this.hideTimer);
     clearTimeout(this.identTimer);
     this.cleanup?.();
@@ -184,6 +224,8 @@ class WiredWin {
     const num = d.getElementById('num') as HTMLElement | null;
     if (!code || !pic || !num) return;
     const showPic = view.what === 'picture' && !!view.pic;
+    if (this.picture && !showPic && this.touches.active) this.sendTouch(this.touches.releaseAll(performance.now()));
+    this.picture = showPic;
     code.style.display = showPic ? 'none' : 'block';
     pic.style.display = showPic ? 'block' : 'none';
     num.style.display = view.what === 'code' ? 'block' : 'none';
@@ -291,6 +333,10 @@ export class WallDisplays {
     void this.output.loadDisplays(false);
     const { displays, displaysFrom } = this.output.nodes.get();
     const win = new WiredWin(nodeId, screenId, (m, k) => this.ed.toast(m, k), () => this.stop(nodeId, screenId));
+    win.onTouch = (p) => {
+      const room = String(wallNodes(this.ed.state.graph.nodes).find((x) => x.id === nodeId)?.params.session ?? '');
+      if (room) this.io.wall.touch(room, screenId, p);
+    };
     win.resized = () => this.tick();
     win.changed = () => this.publish();
     if (!win.open(slot, popupFeatures(this.choice(nodeId, screenId), displays, displaysFrom, isDesktop()), quiet)) return false;

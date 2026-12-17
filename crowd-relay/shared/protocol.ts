@@ -158,7 +158,13 @@ export type FromScreen =
    * every 5 s: how this screen's own incoming link is doing (from its getStats). The "got it" feedback for links the operator cannot see.
    * `delayMs` = this hop only (half the round trip); the operator adds the hops up the tree. `lan` = the pair of addresses in use is on one local network.
    */
-  | { t: 'link'; rttMs: number | null; lossPct: number; fps: number; delayMs: number; lan?: boolean };
+  | { t: 'link'; rttMs: number | null; lossPct: number; fps: number; delayMs: number; lan?: boolean }
+  /**
+   * fingers on this screen while it shows the picture: `p` = at most 10 {id 0..9, x, y 0..1 of the page, down}; `down: false` = lifted.
+   * Sent at once on down and up, moves at most 30 a second, and every 400 ms for held fingers. Over the data channel to the operator when the
+   * screen has one, else over this socket. The relay validates it and rate-limits it per screen.
+   */
+  | { t: 'touch'; p: { id: number; x: number; y: number; down: boolean }[] };
 
 /** operator -> screen. `show.code` = which wall code to draw (0-based), `n` = the screen's number (1-based) for the small corner label. */
 export type ToScreen =

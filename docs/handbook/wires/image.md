@@ -330,7 +330,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Camera Tracker](../nodes/track-camera.md)
 - [Transform](../nodes/transform.md)
 
-## Nodes that take picture (282)
+## Nodes that take picture (283)
 
 - [Oscilloscope](../nodes/oscilloscope.md)
 - [Outlines to Audio](../nodes/outlines-to-sound.md)
@@ -463,6 +463,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Test Pattern](../nodes/test-pattern.md)
 - [Text](../nodes/text.md)
 - [Voronoi](../nodes/voronoi.md)
+- [Screen Touch](../nodes/screen-touch.md)
 - [Sprite Sheet](../nodes/sprite-sheet-in.md)
 - [Stop Motion](../nodes/stop-motion.md)
 - [Attach Layer](../nodes/attach-layer.md)

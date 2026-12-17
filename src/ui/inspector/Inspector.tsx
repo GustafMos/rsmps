@@ -66,6 +66,7 @@ import { SendToPanel } from './SendToPanel';
 import { SurfacesPanel } from './SurfacesPanel';
 import { ProjectorPointsPanel } from './ProjectorPointsPanel';
 import { ScreenWallPanel, WALL_NODE } from './ScreenWallPanel';
+import { ScreenTouchPanel, TOUCH_NODE } from './ScreenTouchPanel';
 import { PhysicsPanel } from './PhysicsPanel';
 import { ColorWheelsPanel, WHEEL_PARAM_KEYS } from './ColorWheelsPanel';
 import { RagdollPanel } from './RagdollPanel';
@@ -365,6 +366,7 @@ function NodePanel({ id }: { id: string }) {
       {node.type === 'projection-map' && <SurfacesPanel node={node} />}
       {node.type === 'projector-camera' && <ProjectorPointsPanel node={node} wired={new Set(wired.keys())} />}
       {node.type === WALL_NODE && <ScreenWallPanel node={node} />}
+      {node.type === TOUCH_NODE && <ScreenTouchPanel node={node} />}
       {node.type === 'walk-controls' && <WalkPanel node={node} />}
       <TransformReset node={node} def={def} wired={wired} />
       <ParamGroups

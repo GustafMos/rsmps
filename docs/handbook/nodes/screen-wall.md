@@ -7,7 +7,7 @@ Lays one picture across many separate screens. Every screen shows a square code;
 ## How to use
 
 1. Wire the picture you want on the wall into Image. It shows every screen's outline and number once they are placed.
-2. Open the page on each phone or screen so it shows its code (use Show a code here to try it on a second window).
+2. Scan the QR code on each phone, or press Add a wired display for a monitor plugged into this computer. Each screen shows its code. In the desktop app phones join over your Wi-Fi with no account; wired displays need no network at all.
 3. Take one photo of all the screens, or drop a photo into the node panel. The screens appear on the picture.
 4. Moved a phone? Take the photo again. To tidy one by hand, drag its corners on the picture.
 
@@ -26,6 +26,8 @@ Run one picture across many separate screens (phones, tablets, old monitors). Ea
 - **Wall shape** _(advanced)_: Wall width divided by height, found from the last photo. For information. Starts at 1.778. Goes from 0.1 to 10.
 - **Fit**: Fill: the picture covers the wall and its edges are cut off to match the wall's shape. Stretch: the whole picture is squeezed into the wall's shape. Choices: Fill; Stretch. Starts as Fill.
 - **Picture size**: Long side of the picture sent to the screens. Bigger is sharper and needs a faster network. Choices: 1280 px; 1920 px; 2560 px; 3840 px. Starts as 1920 px.
+- **Routing**: How the picture reaches the screens. Automatic: this computer sends to every screen until there are more than the number below, then screens pass the picture on to each other. Direct: this computer sends to every screen. Pass along: always let screens pass it on (needs more screens than the number below). Choices: Automatic; Direct only; Pass along. Starts as Automatic.
+- **Direct feeds**: How many screens get the picture straight from this computer; the others get it from a screen next to them. Fewer is easier on this computer and its network. Starts at 4. Goes from 1 to 16.
 - **Relay address**: Your relay (set up once, free). Text.
 - **Room**: Text.
 
@@ -49,3 +51,4 @@ Run one picture across many separate screens (phones, tablets, old monitors). Ea
 These templates use it. Open one and press play.
 
 - **Screen Wall** (template): One picture across separate screens (phones, tablets, a monitor). Three example screens are placed: select Screen Wall and drop a photo of yours.
+- **Touch the wall** (template): Touch a phone, tablet or monitor of a Screen Wall and a ring follows your finger across all the screens. Scan the code on each screen, then touch any of them. Wire Screen Touch's Position into anything that should follow a finger.

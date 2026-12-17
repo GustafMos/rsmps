@@ -640,6 +640,37 @@ export const TEMPLATES: Template[] = [
     ),
   }),
   make({
+    id: 'touch-wall',
+    title: 'Touch the wall',
+    group: 'Video art',
+    description: 'Touch a phone, tablet or monitor of a Screen Wall and a ring follows your finger across all the screens. Scan the code on each screen, then touch any of them. Wire Screen Touch\'s Position into anything that should follow a finger.',
+    graph: build(
+      'Touch the wall',
+      [
+        { id: 'moving', type: 'noise', label: 'Moving picture: swap for yours', params: { scale: 380, octaves: 3, evolution: 2 } },
+        { id: 'touch', type: 'screen-touch', label: 'Touch: where fingers are', at: [0, 420] },
+        { id: 'ring', type: 'shape', label: 'Ring that follows a finger', at: [260, 420], params: { kind: 'ring', width: 0.12, height: 0.12, thickness: 14, soft: 10, fill: [1, 0.82, 0.3, 1] } },
+        { id: 'over', type: 'stack', label: 'Ring over the picture', at: [520, 170] },
+        {
+          id: 'wall',
+          type: 'screen-wall',
+          label: 'Drop a photo of your screens',
+          params: {
+            aspect: 1.7778,
+            screens: [
+              { id: 's1', name: 'Phone', code: 0, w: 390, h: 844, quad: [[0.04, 0.12], [0.2, 0.12], [0.2, 0.88], [0.04, 0.88]] },
+              { id: 's2', name: 'Tablet', code: 1, w: 820, h: 1180, quad: [[0.3, 0.1], [0.58, 0.1], [0.58, 0.9], [0.3, 0.9]] },
+              { id: 's3', name: 'Monitor', code: 2, w: 1280, h: 720, quad: [[0.66, 0.25], [0.96, 0.25], [0.96, 0.75], [0.66, 0.75]] },
+            ],
+          },
+        },
+        OUT,
+      ],
+      ['moving>over.images', 'ring>over.images', 'moving>ring.size', 'moving>touch.picture', 'touch.position>ring.@xyz', 'touch.touching>over.opacity', 'over>wall', 'wall>out'],
+      { width: 1280, height: 720 },
+    ),
+  }),
+  make({
     id: 'projector-camera',
     title: 'Projector Camera: map a box',
     group: 'Video art',
@@ -1948,6 +1979,7 @@ const TAB_OVERRIDE: Record<string, TemplateTab> = {
   'cube-on-scope': 'Sound',
   'projection-mapping': 'Live',
   'screen-wall': 'Live',
+  'touch-wall': 'Live',
   'projector-camera': 'Live',
   'stream-alerts': 'Live',
   'picture-in-picture': 'Live',

@@ -14,7 +14,7 @@ Wire a number into the small socket beside a setting to make that setting follow
 
 A wire joins an output to an input of the same type. Sockets are colored by type, and the app refuses a wire that does not fit.
 
-## Nodes that make number (52)
+## Nodes that make number (53)
 
 - [Envelope Follower](../nodes/audio-level.md)
 - [Beat Detector](../nodes/beat-detect.md)
@@ -36,6 +36,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Phone Link](../nodes/phone-link.md)
 - [Platformer](../nodes/platformer.md)
 - [3D Scan](../nodes/scan-3d.md)
+- [Screen Touch](../nodes/screen-touch.md)
 - [Sprite Sheet](../nodes/sprite-sheet-in.md)
 - [Stop Motion](../nodes/stop-motion.md)
 - [Walker](../nodes/walker.md)

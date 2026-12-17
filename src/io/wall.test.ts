@@ -322,3 +322,57 @@ describe('WallService: screens pass the picture on', () => {
     expect(trees(ws).get('s5')!.parent).not.toBe(parent);
   });
 });
+
+describe('WallService: touches', () => {
+  const found = entry(CLIENT, 4, { found: undefined, quad: [[0.1, 0.2], [0.3, 0.2], [0.3, 0.8], [0.1, 0.8]] });
+  const layout = { screens: [found], aspect: 2, pw: 1920, ph: 960, mode: 'picture' as const, fit: 'stretch' as const };
+  const down = (x: number, y: number) => ({ t: 'touch', p: [{ id: 0, x, y, down: true }] });
+
+  it('a finger that arrives through the relay is put on the wall (the page 0..1 turned back through its place) and read by the signal bridge', async () => {
+    const { svc, room, ws } = await joined();
+    svc.apply(room, layout);
+    ws.recv({ from: 's1', ...down(0.5, 0.5) });
+    expect(svc.touchSignal(room, 'live')).toBe(1);
+    expect(svc.touchSignal(room, 'count')).toBe(1);
+    expect(svc.touchSignal(room, 'x')).toBeCloseTo(0.2, 5);
+    expect(svc.touchSignal(room, 'y')).toBeCloseTo(0.5, 5);
+    expect(svc.touchSignal(room, 'screen.0')).toBe(1);
+    expect(svc.touchSignal(room, 'fit')).toBe(1);
+    ws.recv({ from: 's1', t: 'touch', p: [{ id: 0, x: 0.5, y: 0.5, down: false }] });
+    expect(svc.touchSignal(room, 'count')).toBe(0);
+  });
+
+  it('a finger that arrives over the data channel counts the same, and the channel only counts for a screen that said hello', async () => {
+    const { svc, room } = await joined();
+    svc.apply(room, layout);
+    await flush();
+    const dc = FakePC.all[0].dcs[0];
+    dc.onmessage?.({ data: JSON.stringify(down(0, 0)) });
+    expect(svc.touchSignal(room, 'count')).toBe(1);
+    expect(svc.touchSignal(room, 'x')).toBeCloseTo(0.1, 5);
+    expect(svc.touchSignal(room, 'y')).toBeCloseTo(0.2, 5);
+  });
+
+  it('refuses what is not a valid touch (out of range, too many, wrong shape) and fingers from a screen that is not in the list', async () => {
+    const { svc, room, ws } = await joined();
+    svc.apply(room, layout);
+    ws.recv({ from: 's1', ...down(1.5, 0.5) });
+    ws.recv({ from: 's1', t: 'touch', p: 'nope' });
+    ws.recv({ from: 's1', t: 'touch', p: Array.from({ length: 11 }, (_, i) => ({ id: i, x: 0.5, y: 0.5, down: true })) });
+    ws.recv({ from: 's9', ...down(0.5, 0.5) });
+    expect(svc.touchSignal(room, 'count')).toBe(0);
+    svc.touch(room, CLIENT, [{ id: 0, x: 2, y: 0, down: true }]);
+    expect(svc.touchSignal(room, 'count')).toBe(0);
+  });
+
+  it('wired windows report through touch(); a finger on a screen that leaves the room lifts; an unknown room answers 0', async () => {
+    const { svc, room, ws } = await joined();
+    svc.apply(room, layout);
+    svc.touch(room, CLIENT, [{ id: 1, x: 0.5, y: 0.5, down: true }]);
+    expect(svc.touchSignal(room, 'count')).toBe(1);
+    ws.recv({ t: 'left', id: 's1' });
+    expect(svc.touchSignal(room, 'count')).toBe(0);
+    expect(svc.touchSignal('zzzzzzzzzz', 'live')).toBe(0);
+    expect(svc.touchSignal('zzzzzzzzzz', 'count')).toBe(0);
+  });
+});

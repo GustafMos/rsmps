@@ -2,7 +2,7 @@
  * Crowd Cameras: the rules of one room, shared by the Cloudflare relay (crowd-relay/) and the local stand-in (vite-plugins/crowd-relay.ts).
  * Pure logic: no Node or Cloudflare APIs. The caller wraps each socket in a Peer and feeds events in.
  */
-import { checkDelay, checkLink, checkPeer, checkPlace, checkShow, checkSize, checkTree } from './wall';
+import { TouchLimiter, checkDelay, checkLink, checkPeer, checkPlace, checkShow, checkSize, checkTouch, checkTree } from './wall';
 import {
   CLOSE,
   RATE_BURST,
@@ -99,6 +99,8 @@ interface PhoneSlot {
   client?: string;
   /** a Screen Wall screen (ids start with 's'; phones' with 'p') */
   screen: boolean;
+  /** rate limit of this screen's `touch` messages (made on the first one) */
+  touch?: TouchLimiter;
 }
 
 /** A signalling payload that is well formed: {sdp: {type, sdp}} or {candidate: object | null}. */
@@ -290,7 +292,7 @@ export class Room {
     } else if (peer === this.operator) this.fromOperator(msg, now);
     else {
       const id = this.byPeer.get(peer);
-      if (id !== undefined) this.fromPhone(id, msg);
+      if (id !== undefined) this.fromPhone(id, msg, now);
     }
   }
 
@@ -312,10 +314,10 @@ export class Room {
     return false;
   }
 
-  private fromPhone(id: string, msg: { t: string; [k: string]: unknown }): void {
+  private fromPhone(id: string, msg: { t: string; [k: string]: unknown }, now: number): void {
     const slot = this.phones.get(id);
     if (!slot) return;
-    if (slot.screen) return this.fromScreen(id, slot, msg);
+    if (slot.screen) return this.fromScreen(id, slot, msg, now);
     switch (msg.t) {
       case 'hello': {
         if (typeof msg.name !== 'string' || typeof msg.camera !== 'string' || !CAMERAS.includes(msg.camera)) return;
@@ -344,7 +346,7 @@ export class Room {
     }
   }
 
-  private fromScreen(id: string, slot: PhoneSlot, msg: { t: string; [k: string]: unknown }): void {
+  private fromScreen(id: string, slot: PhoneSlot, msg: { t: string; [k: string]: unknown }, now: number): void {
     switch (msg.t) {
       case 'hello': {
         const size = checkSize(msg.w, msg.h, msg.dpr);
@@ -378,6 +380,13 @@ export class Room {
       case 'link': {
         const v = checkLink(msg);
         if (v) this.sendOperator({ from: id, t: 'link', ...v });
+        return;
+      }
+      case 'touch': {
+        const p = slot.client ? checkTouch(msg) : null; // only a screen that said hello
+        if (!p || !p.length) return;
+        const limiter = (slot.touch ??= new TouchLimiter());
+        if (limiter.allow(now, p.some((x) => !x.down))) this.sendOperator({ from: id, t: 'touch', p });
         return;
       }
     }

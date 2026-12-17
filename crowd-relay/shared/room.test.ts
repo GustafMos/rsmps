@@ -421,3 +421,60 @@ describe('wall tree messages', () => {
     expect(o.got.length).toBe(n);
   });
 });
+
+describe('wall touch messages', () => {
+  const CLIENT = '0123456789abcdef';
+  const wall = (hello = true) => {
+    const r = new Room({ code: 'abcdefghjk', key: 'a'.repeat(32), idleSince: 0, kind: 'wall' });
+    const o = op(r);
+    const a = new Fake();
+    const ia = r.openScreen(a, 0)!;
+    if (hello) r.message(a, JSON.stringify({ t: 'hello', name: 'Ann', client: CLIENT, w: 390, h: 844, dpr: 3 }), 0);
+    o.got.length = 0;
+    return { r, o, a, ia };
+  };
+  const touch = (p: unknown) => JSON.stringify({ t: 'touch', p });
+  it('passes touch screen -> operator with the sender added, validated', () => {
+    const { r, o, a, ia } = wall();
+    r.message(a, touch([{ id: 0, x: 0.25, y: 0.5, down: true }, { id: 3, x: 1, y: 0, down: true }]), 0);
+    expect(o.last()).toEqual({ from: ia, t: 'touch', p: [{ id: 0, x: 0.25, y: 0.5, down: true }, { id: 3, x: 1, y: 0, down: true }] });
+    const n = o.got.length;
+    for (const bad of [
+      [{ id: 0, x: 1.5, y: 0, down: true }],
+      [{ id: 0, x: 'a', y: 0, down: true }],
+      [{ id: 0, x: NaN, y: 0, down: true }],
+      [{ id: 10, x: 0, y: 0, down: true }],
+      [{ id: 0, x: 0, y: 0, down: 1 }],
+      [{ id: 0, x: 0, y: 0, down: true }, { id: 0, x: 0, y: 0, down: true }],
+      Array.from({ length: 11 }, (_, i) => ({ id: i, x: 0, y: 0, down: true })),
+      [],
+      'x',
+    ]) r.message(a, touch(bad), 0);
+    expect(o.got.length).toBe(n);
+  });
+  it('ignores touch from a screen that has not said hello, and from phones in a camera room', () => {
+    const { r, o, a } = wall(false);
+    r.message(a, touch([{ id: 0, x: 0, y: 0, down: true }]), 0);
+    expect(o.got.length).toBe(0);
+    const c = new Room({ code: 'abcdefghjk', key: 'a'.repeat(32), idleSince: 0 });
+    const oc = op(c);
+    const p = new Fake();
+    c.openPhone(p, 0);
+    hello(c, p);
+    oc.got.length = 0;
+    c.message(p, touch([{ id: 0, x: 0, y: 0, down: true }]), 0);
+    expect(oc.got.length).toBe(0);
+  });
+  it('rate-limits moves per screen but always lets a lift through', () => {
+    const { r, o, a } = wall();
+    const move = touch([{ id: 0, x: 0.5, y: 0.5, down: true }]);
+    for (let i = 0; i < 100; i++) r.message(a, move, 0); // 100 in one instant: only the burst passes
+    const passed = o.got.filter((m) => m.t === 'touch').length;
+    expect(passed).toBeLessThan(30);
+    expect(passed).toBeGreaterThan(0);
+    const n = o.got.length;
+    r.message(a, touch([{ id: 0, x: 0.5, y: 0.5, down: false }]), 0);
+    expect(o.got.length).toBe(n + 1);
+    expect(o.last().p[0].down).toBe(false);
+  });
+});
