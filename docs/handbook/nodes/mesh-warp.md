@@ -8,7 +8,7 @@ Bends a picture by moving the points of a grid laid over it. The picture follows
 
 1. Wire a picture into Image and select this node. Drag any point of the grid to bend the picture; arrow keys nudge it.
 2. Use Columns and Rows for more or fewer points. Show Guides draws the grid into the picture while you line it up on a real surface.
-3. Switch on Proportional Edit (or press O) so a dragged point softly pulls the points near it. Falloff Radius sets how far it reaches.
+3. Switch on Proportional Edit (or press O) so a dragged point softly pulls the points near it. Falloff Radius sets how far it reaches. Pull past a neighbour and it is pushed along.
 4. Press Key to animate the grid: it adds a Mesh Keyframes node wired into Mesh. Move the play-head and drag points to add more keys.
 
 ## Needs to be wired
@@ -25,7 +25,7 @@ Lay a grid of points over the picture and drag them to bend it: a curved screen,
 - **Rows**: Points down the picture. Starts at 4. Goes from 2 to 12, whole numbers only.
 - **Mesh**: Rows of [x, y] points from 0 to 1 of the frame. Empty means a regular grid. Drag the points on the picture instead of typing. Points stop before the picture would fold over itself.
 - **Curve**: Smooth rounds the surface through the points. Linear joins them with straight patches. Choices: Smooth; Linear. Starts as Smooth.
-- **Proportional Edit**: Dragging a point softly pulls the points near it along. An editing aid only: it does not change the picture by itself. A switch, off to start with.
+- **Proportional Edit**: Dragging a point softly pulls the points near it along, and a hard pull pushes them out of the way instead of stopping. An editing aid only: it does not change the picture by itself. A switch, off to start with.
 - **Falloff**: How the pull fades with distance: Smooth (soft hill), Sphere (round, strong near the point), Root (long tail), Sharp (tight peak), Linear, Constant (all the same), Random (each point by its own random amount). Choices: Smooth; Sphere; Root; Sharp; Linear; Constant; Random. Starts as Smooth.
 - **Falloff Radius**: How far the soft pull reaches, as a fraction of the picture width. The mouse wheel (or a two-finger pinch) changes it while you drag. Starts at 0.6. Goes from 0.05 to 1.5.
 - **Show Guides**: Draws the mesh lines into the picture, so you see them on the wall while lining up. A switch, off to start with.

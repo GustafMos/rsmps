@@ -8,6 +8,13 @@
 export const OUTPUT_FRAME = /^rsmps-(?:output(?:-[1-8])?|wall-[1-8])$/;
 export const isOutputFrame = (name) => OUTPUT_FRAME.test(String(name ?? ''));
 
+/**
+ * The frame names of popped-out windows that follow the main window: the four side panels, the Viewer and the Speed panel.
+ * (Their window is a child of the main window, so it stays above it.)
+ */
+export const PANEL_FRAME = /^(?:rsmps-panel-(?:media|inspector|outputs|data|viewer)|rsmps-speed)$/;
+export const isPanelFrame = (name) => PANEL_FRAME.test(String(name ?? ''));
+
 /** `display=auto|N` and `fs=1` out of a `window.open` features string. N counts from 1 in the order of the display list. */
 export function parseFeatures(features) {
   const f = String(features ?? '');

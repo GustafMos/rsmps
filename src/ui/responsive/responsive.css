@@ -348,6 +348,16 @@ html[data-vp='phone'] .rs-graph__crumbs { top: var(--s-2); }
 .rs-more__hint { color: var(--text-faint); font-size: 12px; }
 .rs-more__row svg:last-child { color: var(--text-faint); flex: none; }
 .rs-more__tabs { overflow-x: auto; background: var(--bg-1); }
+.rs-more__proj { display: flex; align-items: center; min-height: 52px; background: var(--bg-1); border-bottom: 1px solid var(--line); }
+.rs-more__proj.is-active { background: var(--bg-3); }
+.rs-more__projmain { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s-3); min-height: 52px; padding: 0 var(--s-2) 0 var(--s-4); background: none; border: 0; color: var(--text); font-size: 16px; text-align: left; cursor: pointer; }
+.rs-more__projmain .rs-more__lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-more__projdot { width: 8px; height: 8px; border-radius: 50%; background: var(--bg-5); flex: none; }
+.rs-more__proj.is-active .rs-more__projdot { background: var(--accent); }
+.rs-more__proj.is-active .rs-more__lbl { font-weight: 600; }
+.rs-more__proj--closed .rs-more__projmain { padding-left: calc(var(--s-4) + 20px + var(--s-3)); color: var(--text-dim); }
+.rs-more__projx { flex: none; width: 48px; height: 48px; display: inline-flex; align-items: center; justify-content: center; background: none; border: 0; color: var(--text-dim); cursor: pointer; }
+.rs-more__projx:active { color: var(--text); }
 .rs-more__foot { margin: var(--s-4); color: var(--text-faint); font-size: 12px; }
 
 /* sheets (transport settings, and any bottom sheet) */

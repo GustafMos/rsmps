@@ -12,6 +12,7 @@ import { menuProps } from '../menus/menuRegistry';
 import { layerLabel } from '../../engine/lib/layers';
 import { missingCapabilities } from '../lib/requirements';
 import { trackPointer } from '../lib/drag';
+import { useOwnerWin } from '../lib/ownerDoc';
 import type { CameraValue } from '../../engine/types';
 import { isTap } from '../graph-touch/pure';
 import { inSdfScene } from '../../engine/sdf-scene-group';
@@ -70,6 +71,7 @@ export function Viewer() {
   const outOpen = useSelector(live.output.store, (s) => s.open);
   const onAir = useSelector(live.stream.store, (s) => s.phase !== 'idle');
   const programId = useEd((s) => resolveProgramOutput(s, io.registry).id);
+  const ownWin = useOwnerWin(); // the window the picture is in: the main one, or the Viewer's pop-out
   const box = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const [dockEl, setDockEl] = useState<HTMLDivElement | null>(null); // the bar under the picture on a phone (toolDock.tsx)
@@ -149,6 +151,8 @@ export function Viewer() {
   useEffect(() => applyRef.current(), [viewerEnlarge]);
   const applyRef = useRef<() => void>(() => undefined);
 
+  const overRef = useRef(false); // the mouse is over the picture (kept across renders: this effect re-subscribes on every one)
+
   const apply = useCallback(() => {
     const v = view.current;
     const b = box.current;
@@ -171,8 +175,8 @@ export function Viewer() {
     const pct = Math.round(v.zoom * 100);
     setZoomPct((p) => (p === pct ? p : pct));
     // tell the player how big the picture really is on the screen: playback does not render finer than that
-    io.player.setViewerTarget({ cssWidth: iw * v.zoom, cssHeight: ih * v.zoom, dpr: window.devicePixelRatio || 1 });
-  }, [iw, ih, io]);
+    io.player.setViewerTarget({ cssWidth: iw * v.zoom, cssHeight: ih * v.zoom, dpr: ownWin.devicePixelRatio || 1 });
+  }, [iw, ih, io, ownWin]);
   applyRef.current = apply;
 
   useEffect(() => {
@@ -241,11 +245,10 @@ export function Viewer() {
 
   useEffect(() => {
     const el = box.current!;
-    let over = false;
-    const enter = () => (over = true);
-    const leave = () => (over = false);
+    const enter = () => (overRef.current = true);
+    const leave = () => (overRef.current = false);
     const key = (e: KeyboardEvent) => {
-      if (!over || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (!overRef.current || e.ctrlKey || e.metaKey || e.altKey) return;
       const t = e.target as HTMLElement;
       if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT') return;
       const r = el.getBoundingClientRect();
@@ -529,7 +532,7 @@ export function Viewer() {
       { label: 'Keep this look', disabled: !viewedNode, onClick: () => ed.keepPreviewLook(keepPct) },
     );
   }
-  if (level >= 4) moreItems.push({ label: 'Output window…', onClick: () => openOutput(Math.max(8, window.innerWidth - 300), 90) });
+  if (level >= 4) moreItems.push({ label: 'Output window…', onClick: () => openOutput(Math.max(8, ownWin.innerWidth - 300), 90) });
   if (level >= 5) moreItems.push(...cmp.foldItems);
   if (level >= 2 && count > 1) moreItems.push({ head: `Batch item ${item + 1} / ${count}` }, { label: 'Previous item', onClick: () => ed.setItem(item - 1) }, { label: 'Next item', onClick: () => ed.setItem(item + 1) });
   moreItems.push(...frameItems);

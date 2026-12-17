@@ -3,7 +3,9 @@ import { createPortal } from 'react-dom';
 import { Icon } from '../components/Icon';
 import { isTypingTarget } from '../lib/drag';
 import { OwnerDocContext } from '../lib/ownerDoc';
-import { PANEL_TITLES, dockBack, getPopup, isUnloading, openPopupWindow, setBounds, type PanelId } from '../store/panels';
+import { watchMouseIn } from '../viewer/keyOp';
+import { PopoutMenuHost } from '../menus/MenuHost';
+import { POP_TITLES, dockBack, getPopup, getPopupInfo, isUnloading, openPopupWindow, setBounds, type PopId } from '../store/panels';
 
 export const SHELL = (title: string) =>
   `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title></head><body style="margin:0;height:100%;background:#0d0f14"><div id="rs-popout-root" style="height:100vh"></div></body></html>`;
@@ -77,15 +79,36 @@ export function forwardShortcuts(win: Window): () => void {
   return () => win.removeEventListener('keydown', onKey);
 }
 
+const joinStops = (...f: Array<() => void>) => () => f.forEach((x) => x());
+
+/**
+ * Every key (not typed into a field) also reaches the main window's shortcuts, as the Viewer's own keys (F, 1, Z, Delete, Space to play...)
+ * listen on the main window. A key the main window handled does not also act in the pop-out.
+ */
+export function forwardAllKeys(win: Window): () => void {
+  const onKey = (e: KeyboardEvent) => {
+    if (isTypingTarget(e.target)) return;
+    const copy = new KeyboardEvent(e.type, { key: e.key, code: e.code, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey, altKey: e.altKey, repeat: e.repeat, bubbles: true, cancelable: true });
+    window.dispatchEvent(copy);
+    if (copy.defaultPrevented) e.preventDefault();
+  };
+  win.addEventListener('keydown', onKey);
+  win.addEventListener('keyup', onKey);
+  return () => {
+    win.removeEventListener('keydown', onKey);
+    win.removeEventListener('keyup', onKey);
+  };
+}
+
 /**
  * A panel shown in a window of its own. It is the same live React tree and the same stores: the panel is rendered through a portal into
  * the new window's document, which gets copies of the page's style sheets. The window is opened by the click that asked for it
  * (`popOut` in store/panels.ts); at app start there is no click, so a blocked pop-up quietly puts the panel back.
  * Closing the window puts the panel back in its column.
  */
-export function PopoutWindow({ id, children }: { id: PanelId; children: ReactNode }) {
-  const [root, setRoot] = useState<{ doc: Document; el: HTMLElement } | null>(null);
-  const title = PANEL_TITLES[id];
+export function PopoutWindow({ id, children }: { id: PopId; children: ReactNode }) {
+  const [root, setRoot] = useState<{ doc: Document; el: HTMLElement; note: string | null } | null>(null);
+  const title = POP_TITLES[id];
   useEffect(() => {
     const win = getPopup(id) ?? openPopupWindow(id);
     if (!win) {
@@ -97,7 +120,7 @@ export function PopoutWindow({ id, children }: { id: PanelId; children: ReactNod
     doc.write(SHELL(`RSMPS – ${title}`));
     doc.close();
     const stopStyles = mirrorStyles(win);
-    const stopKeys = forwardShortcuts(win);
+    const stopKeys = id === 'viewer' ? joinStops(forwardAllKeys(win), watchMouseIn(win)) : forwardShortcuts(win);
     const el = doc.getElementById('rs-popout-root');
     if (!el) {
       dockBack(id);
@@ -111,8 +134,10 @@ export function PopoutWindow({ id, children }: { id: PanelId; children: ReactNod
     };
     win.addEventListener('pagehide', onGone);
     let lastBounds = '';
+    const info = getPopupInfo(id);
     const timer = window.setInterval(() => {
       if (win.closed) return onGone();
+      if (info.onTop) return; // a Picture-in-Picture window cannot be placed, so there is no place to remember
       if (win.outerWidth < 200 || win.outerHeight < 120) return; // minimised
       const b = { x: win.screenX, y: win.screenY, w: win.outerWidth, h: win.outerHeight };
       const key = `${b.x},${b.y},${b.w},${b.h}`;
@@ -121,7 +146,7 @@ export function PopoutWindow({ id, children }: { id: PanelId; children: ReactNod
         lastBounds = key;
       }
     }, 500);
-    setRoot({ doc, el });
+    setRoot({ doc, el, note: info.note });
     return () => {
       window.clearInterval(timer);
       stopStyles();
@@ -138,7 +163,8 @@ export function PopoutWindow({ id, children }: { id: PanelId; children: ReactNod
   if (!root) return null;
   return createPortal(
     <OwnerDocContext.Provider value={root.doc}>
-      <div className="rs-popout">
+      <div className="rs-popout" data-popout={id}>
+        <PopoutMenuHost doc={root.doc} />
         <div className="rs-panel__head rs-popout__head">
           <span className="rs-caps">{title}</span>
           <span className="rs-panel__spacer" />
@@ -146,6 +172,7 @@ export function PopoutWindow({ id, children }: { id: PanelId; children: ReactNod
             <Icon name="restore" size={14} /> Put back in the main window
           </button>
         </div>
+        {root.note && <p className="rs-popout__note">{root.note}</p>}
         <div className="rs-popout__body">{children}</div>
       </div>
     </OwnerDocContext.Provider>,

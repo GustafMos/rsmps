@@ -43,6 +43,8 @@ interface State<T> {
   /** Previous request, to tell playback from scrubbing. */
   prevTime: number;
   prevWall: number;
+  /** Wall ms the previous exact call spent waiting for the finder: that time is ours, not the project's frame interval. */
+  prevBlocked: number;
 }
 
 /**
@@ -70,7 +72,7 @@ export function createLiveTracker<T>(opts: LiveTrackerOptions = {}): LiveTracker
     let s = states.get(key);
     if (!s) {
       if (states.size > 64) states.delete(states.keys().next().value as string);
-      s = { pending: null, pendingTime: NaN, last: null, error: undefined, hasError: false, prevTime: NaN, prevWall: 0 };
+      s = { pending: null, pendingTime: NaN, last: null, error: undefined, hasError: false, prevTime: NaN, prevWall: 0, prevBlocked: 0 };
       states.set(key, s);
     }
     return s;
@@ -102,7 +104,8 @@ export function createLiveTracker<T>(opts: LiveTrackerOptions = {}): LiveTracker
     async run(key, r) {
       const s = stateFor(key);
       const wall = now();
-      const playing = !r.exact && (s.last?.sig ?? '') === (r.signature ?? '') && isPlaying(r.timeMs - s.prevTime, wall - s.prevWall);
+      const playing = !r.exact && (s.last?.sig ?? '') === (r.signature ?? '') && isPlaying(r.timeMs - s.prevTime, wall - s.prevWall - s.prevBlocked);
+      s.prevBlocked = 0;
       s.prevTime = r.timeMs;
       s.prevWall = wall;
 
@@ -120,24 +123,12 @@ export function createLiveTracker<T>(opts: LiveTrackerOptions = {}): LiveTracker
         return s.last.value;
       }
       // Exact: wait for any job in flight (the finder follows one video in order), then look at this frame's own picture.
-      if (s.pending) {
-        if (r.timeMs === s.pendingTime) {
-          await s.pending;
-          if (s.last && s.last.time === r.timeMs) return s.last.value;
-        } else await s.pending;
-        if (s.hasError) {
-          const e = s.error;
-          s.hasError = false;
-          s.error = undefined;
-          throw e;
-        }
-      }
+      // The time spent waiting is taken off the next frame's interval check, or a slow finder (frames more than 250 ms apart) would keep playback exact for good.
+      const waitStart = now();
       try {
-        return await start(s, r, false);
-      } catch (e) {
-        s.hasError = false; // thrown to this caller already
-        s.error = undefined;
-        throw e;
+        return await exact(s, r);
+      } finally {
+        s.prevBlocked = now() - waitStart;
       }
     },
     reset(key) {
@@ -145,4 +136,25 @@ export function createLiveTracker<T>(opts: LiveTrackerOptions = {}): LiveTracker
       else states.delete(key);
     },
   };
+  async function exact(s: State<T>, r: LiveRun<T>): Promise<T> {
+    if (s.pending) {
+      if (r.timeMs === s.pendingTime) {
+        await s.pending;
+        if (s.last && s.last.time === r.timeMs) return s.last.value;
+      } else await s.pending;
+      if (s.hasError) {
+        const e = s.error;
+        s.hasError = false;
+        s.error = undefined;
+        throw e;
+      }
+    }
+    try {
+      return await start(s, r, false);
+    } catch (e) {
+      s.hasError = false; // thrown to this caller already
+      s.error = undefined;
+      throw e;
+    }
+  }
 }

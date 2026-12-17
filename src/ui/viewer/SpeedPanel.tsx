@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom';
 import { nodeAtPath } from '../../engine/group';
 import type { PerfSnapshot } from '../../io/perf';
 import { Icon } from '../components/Icon';
-import { OwnerDocContext } from '../lib/ownerDoc';
+import { OwnerDocContext, useOwnerDoc, useOwnerWin } from '../lib/ownerDoc';
+import { openWindow, popOutHint } from '../panels/popupWindow';
 import { SHELL, forwardShortcuts, mirrorStyles } from '../panels/PopoutWindow';
 import { revealNodes } from '../store/media';
 import { createStore, useSelector } from '../store/createStore';
@@ -39,12 +40,12 @@ function setPos(next: SpeedPanelPos): void {
 }
 
 /** The window the panel is popped out into (never remembered). */
-const speedPopup = createStore<{ win: Window | null }>({ win: null });
+const speedPopup = createStore<{ win: Window | null; note: string | null }>({ win: null, note: null });
 const POPUP_NAME = 'rsmps-speed';
 
 function closeSpeedPopup(): void {
   const { win } = speedPopup.get();
-  speedPopup.set({ win: null });
+  speedPopup.set({ win: null, note: null });
   try {
     if (win && !win.closed) win.close();
   } catch {
@@ -118,35 +119,39 @@ function usePopupRoot(win: Window | null, onGone: () => void): { doc: Document; 
 /** The default place: top-left of the picture. Follows the picture when the layout changes. */
 function useViewerCorner(): { x: number; y: number } {
   const [c, setC] = useState({ x: 8, y: 8 });
+  const doc = useOwnerDoc();
+  const ownWin = useOwnerWin();
   useLayoutEffect(() => {
     const measure = () => {
-      const r = document.querySelector('.rs-viewer')?.getBoundingClientRect();
+      const r = doc.querySelector('.rs-viewer')?.getBoundingClientRect();
       if (!r) return;
       const next = { x: Math.round(r.left) + 8, y: Math.round(r.top) + 8 };
       setC((o) => (o.x === next.x && o.y === next.y ? o : next));
     };
     measure();
-    window.addEventListener('resize', measure);
+    ownWin.addEventListener('resize', measure);
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
-    const v = document.querySelector('.rs-viewer');
+    const v = doc.querySelector('.rs-viewer');
     if (ro && v) ro.observe(v);
     const t = window.setInterval(measure, 600); // the side columns can be dragged without a window resize
     return () => {
-      window.removeEventListener('resize', measure);
+      ownWin.removeEventListener('resize', measure);
       ro?.disconnect();
       window.clearInterval(t);
     };
-  }, []);
+  }, [doc, ownWin]);
   return c;
 }
 
 function useWindowSize(): { w: number; h: number } {
-  const [s, setS] = useState({ w: window.innerWidth, h: window.innerHeight });
+  const w = useOwnerWin();
+  const [s, setS] = useState({ w: w.innerWidth, h: w.innerHeight });
   useEffect(() => {
-    const on = () => setS({ w: window.innerWidth, h: window.innerHeight });
-    window.addEventListener('resize', on);
-    return () => window.removeEventListener('resize', on);
-  }, []);
+    const on = () => setS({ w: w.innerWidth, h: w.innerHeight });
+    on();
+    w.addEventListener('resize', on);
+    return () => w.removeEventListener('resize', on);
+  }, [w]);
   return s;
 }
 
@@ -158,8 +163,10 @@ export function SpeedPanel() {
   const lastTimings = usePlayer((s) => s.timings);
   const pos = useSelector(speedPosStore, (s) => s);
   const popup = useSelector(speedPopup, (s) => s.win);
+  const popupNote = useSelector(speedPopup, (s) => s.note);
   const vp = useViewport();
   const win = useWindowSize();
+  const ownWin = useOwnerWin();
   const corner = useViewerCorner();
   const panel = useRef<HTMLDivElement>(null);
   const nameOf = useMemo(
@@ -203,14 +210,14 @@ export function SpeedPanel() {
       const d = drag.current;
       const el = panel.current;
       if (!d || d.id !== e.pointerId || !el) return;
-      const p = clampSpeedPos(e.clientX - d.dx, e.clientY - d.dy, el.offsetWidth, window.innerWidth, window.innerHeight);
+      const p = clampSpeedPos(e.clientX - d.dx, e.clientY - d.dy, el.offsetWidth, ownWin.innerWidth, ownWin.innerHeight);
       d.x = p.x;
       d.y = p.y;
       el.style.left = `${p.x}px`;
       el.style.top = `${p.y}px`;
-      el.style.maxHeight = `${Math.max(SPEED_HEAD_H, window.innerHeight - p.y - 8)}px`;
+      el.style.maxHeight = `${Math.max(SPEED_HEAD_H, ownWin.innerHeight - p.y - 8)}px`;
     },
-    [],
+    [ownWin],
   );
   const onHeadUp = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
     const d = drag.current;
@@ -225,19 +232,12 @@ export function SpeedPanel() {
   }, []);
 
   const popOut = () => {
-    // window.open must run inside this click
-    let w: Window | null = null;
-    try {
-      const left = Math.max(0, window.screenX + Math.max(40, window.outerWidth - 340 - 60));
-      w = window.open('', POPUP_NAME, `popup=yes,width=340,height=420,left=${left},top=${Math.max(0, window.screenY + 90)}`);
-    } catch {
-      w = null;
-    }
-    if (!w) {
-      ed.toast(POPUP_BLOCKED, 'error');
-      return;
-    }
-    speedPopup.set({ win: w });
+    // the window must be asked for inside this click
+    const left = Math.max(0, window.screenX + Math.max(40, window.outerWidth - 340 - 60));
+    void openWindow({ name: POPUP_NAME, width: 340, height: 420, left, top: Math.max(0, window.screenY + 90) }).then((o) => {
+      if (!o) ed.toast(POPUP_BLOCKED, 'error');
+      else speedPopup.set({ win: o.win, note: o.note });
+    });
   };
 
   if (!open) return null;
@@ -291,7 +291,7 @@ export function SpeedPanel() {
           </button>
         )}
         {!touch && !popped && (
-          <button className="rs-btn rs-btn--icon rs-btn--ghost rs-speed__ic" onClick={popOut} aria-label="Pop out the speed panel into its own window" title="Pop out into its own window, so it covers nothing">
+          <button className="rs-btn rs-btn--icon rs-btn--ghost rs-speed__ic" onClick={popOut} aria-label="Pop out the speed panel into its own window" title={popOutHint()}>
             <Icon name="popout" size={14} />
           </button>
         )}
@@ -302,6 +302,7 @@ export function SpeedPanel() {
         )}
         <button className="rs-btn rs-btn--ghost" onClick={close} aria-label="Close the speed panel">Close</button>
       </div>
+      {popped && popupNote && <p className="rs-speed__say">{popupNote}</p>}
       {!folded && (
         <>
           <div className="rs-speed__big rs-num" data-speed-fps>{headline}</div>
