@@ -62,3 +62,11 @@ describe('licence: when a pack may run', () => {
     expect(licenceState(applyVerdict(r, { ok: true, email: 'a***@b.c' }, T), T)).toBe('ok');
   });
 });
+
+import { verifyKey as verifyKey429 } from './licence';
+import { it as it429, expect as expect429 } from 'vitest';
+it429('a busy licence server (429) never counts as a bad key', async () => {
+  const v = await verifyKey429(async () => ({ status: 429, json: async () => ({ success: false }) }), 'p', 'k', false);
+  expect429(v.ok).toBe(false);
+  if (!v.ok) expect429(v.reason).toBe('network');
+});

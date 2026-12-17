@@ -48,6 +48,7 @@ export async function verifyKey(fetchFn: FetchLike, productId: string, key: stri
     if (status === 0 || status >= 500) return { ok: false, reason: 'network', message: 'Could not reach the licence server. Check your connection and try again.' };
     data = null;
   }
+  if (status === 429 || status === 408) return { ok: false, reason: 'network', message: 'The licence server is busy right now. Try again in a minute.' };
   if (status >= 500) return { ok: false, reason: 'network', message: 'The licence server is not answering right now. Try again later.' };
   const d = (data && typeof data === 'object' ? data : {}) as { success?: unknown; purchase?: Record<string, unknown>; uses?: unknown };
   if (d.success !== true) return { ok: false, reason: 'invalid', message: 'That key was not accepted. Check it for typos, and that it is the key for this plugin.' };
