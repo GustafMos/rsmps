@@ -11,6 +11,8 @@ export function Preview({ nodeId, port, onTap, maxSide = 960, label }: { nodeId:
   const canvasRef = React.useRef<HTMLCanvasElement | null>(null);
   const [size, setSize] = React.useState<{ w: number; h: number } | null>(null);
   const who = React.useId();
+  // a 2D canvas the browser lost (the graphics process restarted) is replaced by a fresh one: the picture comes back by itself
+  const [gen, setGen] = React.useState(0);
 
   React.useEffect(() => {
     if (!nodeId) return;
@@ -28,7 +30,9 @@ export function Preview({ nodeId, port, onTap, maxSide = 960, label }: { nodeId:
           dst.height = src.height;
           setSize({ w: src.width, h: src.height });
         }
-        dst.getContext('2d')?.drawImage(src, 0, 0);
+        const g = dst.getContext('2d');
+        if (g?.isContextLost?.()) setGen((n) => n + 1);
+        else g?.drawImage(src, 0, 0);
       }
       raf = requestAnimationFrame(draw);
     };
@@ -49,6 +53,7 @@ export function Preview({ nodeId, port, onTap, maxSide = 960, label }: { nodeId:
   return (
     <div className="rs-plugprev" data-plugin-preview={nodeId ?? ''}>
       <canvas
+        key={gen}
         ref={canvasRef}
         className="rs-plugprev__canvas"
         width={size?.w ?? 16}
