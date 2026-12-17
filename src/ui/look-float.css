@@ -333,6 +333,14 @@ html[data-look='float'] .rs-tp__loop.is-on:hover { background: var(--well); bord
 html[data-look='float'] .rs-tp__loopstate { font-family: var(--font-ui); font-size: var(--fs-xs); font-weight: 700; padding: 1px 8px; border-radius: var(--r-ctl); background: var(--bg-4); color: var(--text-dim); }
 html[data-look='float'] .rs-tp__loop.is-on .rs-tp__loopstate, html[data-look='float'] .rs-tp__fill.is-on .rs-tp__loopstate, html[data-look='float'] .rs-tp__keep.is-on .rs-tp__loopstate { background: var(--on); color: var(--on-ink); }
 html[data-look='float'] .rs-tp__renderpause.is-on { border-radius: var(--r-ctl); }
+/* Fill cache is a switch: label + pill (white track and dark knob when on, dark track and grey knob when off), the same pill as .rs-check.
+   Pure CSS on the existing button: ::after is the track, ::before the knob. */
+html[data-look='float'] .rs-tp__fill { position: relative; }
+html[data-look='float'] .rs-tp__fill::after { content: ''; flex: none; width: 30px; height: 16px; border-radius: 9px; background: var(--track); box-shadow: inset 0 0 0 1px var(--card-line); }
+html[data-look='float'] .rs-tp__fill::before { content: ''; position: absolute; top: 50%; right: calc(var(--s-3) + 16px); width: 12px; height: 12px; margin-top: -6px; border-radius: 50%; background: var(--text-faint); z-index: 1; pointer-events: none; }
+html[data-look='float'] .rs-tp__fill.is-on::after { background: var(--on); box-shadow: none; }
+html[data-look='float'] .rs-tp__fill.is-on::before { right: calc(var(--s-3) + 2px); background: var(--accent-text); }
+
 html[data-look='float'] .rs-tp__read { flex: none; flex-direction: row; align-items: baseline; gap: var(--s-2); min-width: 0; white-space: nowrap; line-height: 1; }
 html[data-look='float'] .rs-tp__time { font-family: var(--font-ui); font-size: var(--fs-lg); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); }
 html[data-look='float'] .rs-tp__frame { font-size: var(--fs-xs); color: var(--text-dim); white-space: nowrap; }
