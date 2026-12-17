@@ -4,8 +4,8 @@
  * the list the display picker shows, and the options of the "Identify" number windows.
  */
 
-/** The frame names of an output window: the old single one and one per Output (`rsmps-output-1` .. `-8`). */
-export const OUTPUT_FRAME = /^rsmps-output(?:-[1-8])?$/;
+/** The frame names of an output window: the old single one and one per Output (`rsmps-output-1` .. `-8`), and one per wired Screen Wall screen (`rsmps-wall-1` .. `-8`). */
+export const OUTPUT_FRAME = /^rsmps-(?:output(?:-[1-8])?|wall-[1-8])$/;
 export const isOutputFrame = (name) => OUTPUT_FRAME.test(String(name ?? ''));
 
 /** `display=auto|N` and `fs=1` out of a `window.open` features string. N counts from 1 in the order of the display list. */

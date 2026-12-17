@@ -80,6 +80,7 @@ describe('screen-wall node', () => {
     expect(wallSummary({ screens: [] })).toBe('No screens yet: drop a photo of the screens');
     expect(wallSummary({ screens: Array.from({ length: 5 }, (_, i) => screen(`s${i}`, 0, 0, 1, 1)) })).toBe('5 screens');
     expect(wallSummary({ screens: [screen('a', 0, 0, 1, 1)] })).toBe('1 screen');
+    expect(wallSummary({ screens: [screen('a', 0, 0, 1, 1), screen('b', 0, 0, 1, 1, { wired: true }), screen('c', 0, 0, 1, 1, { wired: true })] })).toBe('3 screens · 2 wired');
     expect(wallSummary({ screens: [screen('a', 0, 0, 1, 1), screen('b', 0, 0, 1, 1), screen('c', 0, 0, 1, 1, { found: false })] })).toBe('3 screens · 1 not found in the photo');
   });
   it('readScreens keeps found: false and drops junk', () => {

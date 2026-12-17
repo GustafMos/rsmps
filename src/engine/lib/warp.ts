@@ -287,6 +287,39 @@ export function limitMove(current: Mesh, wanted: Mesh, smooth = false): Mesh {
   return at(lo);
 }
 
+/**
+ * Force pull for Proportional Edit: the mesh after dragging point `index` of `from` (the mesh when the drag began) by `d`, with `weights`
+ * (one per point, row-major, 0..1; the grabbed point always moves fully) saying how much each point follows. When that would fold, the
+ * reach widens only as much as needed: weights go to `w + k * (1 - w)` and the smallest k that does not fold wins, so neighbours are
+ * pushed along instead of the pull stopping. At k = 1 every point moves by `d` (a plain translation, which cannot fold). Points stay
+ * within WARP_MIN..WARP_MAX. When `from` is already folded (an old project) nothing is limited.
+ */
+export function pushMove(from: Mesh, index: number, d: Pt, weights: readonly number[] | null, smooth = false): Mesh {
+  const cols = from[0].length;
+  const clamp = (v: number) => Math.min(WARP_MAX, Math.max(WARP_MIN, v));
+  const at = (k: number): Mesh =>
+    from.map((row, r) =>
+      row.map((p, c) => {
+        const i = r * cols + c;
+        const w0 = i === index ? 1 : weights ? weights[i] ?? 0 : 0;
+        const w = w0 + k * (1 - w0);
+        return w ? ([clamp(p[0] + d[0] * w), clamp(p[1] + d[1] * w)] as Pt) : p;
+      }),
+    );
+  const first = at(0);
+  if (!meshFolds(first, smooth) || meshFolds(from, smooth)) return first;
+  const last = at(1);
+  if (meshFolds(last, smooth)) return limitMove(from, first, smooth); // only when clamping broke the translation
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 12; i++) {
+    const mid = (lo + hi) / 2;
+    if (meshFolds(at(mid), smooth)) lo = mid;
+    else hi = mid;
+  }
+  return at(hi);
+}
+
 /** The same surface on a new grid of control points: the new points sit on the old surface, so the shape is kept. */
 export function resampleMesh(mesh: Mesh | null, cols: number, rows: number): Mesh {
   if (!mesh || mesh.length < 2 || mesh[0].length < 2) return regularMesh(cols, rows);
