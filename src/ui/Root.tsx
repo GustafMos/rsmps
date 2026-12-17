@@ -7,6 +7,7 @@ import { bootIo } from './boot';
 import { GraphController } from './graph/controller';
 import { AppProvider, type AppCtx } from './store/context';
 import { Editor, resolveProgramOutput } from './store/editor';
+import { setPluginEditor } from './plugins/runtime';
 import { createPlayerStore } from './store/playerStore';
 import { PENDING_KEY, type PendingEdit } from './watchdog';
 import { beginSafety, installSafety, pushView, safetyStore } from './safety';
@@ -58,6 +59,7 @@ export function Root() {
         if (cancelled) return;
         beginSafety(); // safe start? (unclean last run, Shift, ?safe, "Reload in safe mode"): decides before anything renders
         const ed = new Editor(io);
+        setPluginEditor(ed);
         const playerStore = createPlayerStore(io);
         const graphCtl = new GraphController();
 

@@ -3,6 +3,12 @@
 A plugin adds nodes to RSMPS without rebuilding the app. Once installed it is stored in the browser
 and behaves exactly like a built-in node: add menu, search, inspector, saving in project files.
 
+There are two formats:
+
+1. **A single `.js` file** (format 1) of node definitions: described first, below.
+2. **A plugin pack, `.rsmps-plugin`** (format 2): a zip that can also add templates, "Do more" buttons, inspector panels, viewer tools,
+   full-screen pages, pictures, models and sounds, and can ask for a licence key. See "Plugin packs" further down.
+
 > **Security warning.** A plugin is JavaScript that runs inside the app page with **full page
 > privileges**: it can read your imported media, your saved projects and anything else the page can
 > reach, and it can make network requests. Only install plugin files you wrote yourself or trust
@@ -106,3 +112,104 @@ inspector), give it a title, a color stripe and a description, then **Save as no
 
 Write a plugin when no combination of nodes can do it (a new shader, a new kind of analysis). A group can contain plugin nodes; whoever opens it
 then needs that plugin installed too.
+
+## Plugin packs (format 2)
+
+A `.rsmps-plugin` file is a zip:
+
+```
+plugin.json     the manifest
+main.js         one ES module, no imports; default export: function register(api) { ... } (may be async)
+assets/**       pictures, models (.glb), sounds, fonts, json
+```
+
+Build one from a folder with `npm run plugin:pack -- <folder> [out-file]` (plain node, no extra tools). A small free example is in
+`examples/plugin-pack/`. Install it in Plugins like a `.js` file. Installing the same pack id again replaces it (and keeps its licence key).
+
+### plugin.json
+
+```json
+{
+  "format": 2,
+  "id": "rsmps-tabletop",
+  "name": "RSMPS Tabletop",
+  "version": "1.0.0",
+  "author": "RSMPS",
+  "description": "Tabletop RPG maps for phones lying on a table.",
+  "minApp": "0.90.0",
+  "entry": "main.js",
+  "licence": { "kind": "gumroad", "productId": "abc123==", "buyUrl": "https://example.gumroad.com/l/tabletop" },
+  "official": true
+}
+```
+
+`id` is lowercase letters, digits and dashes and is the **namespace**: every id the pack registers (nodes, templates, actions, pages) must start
+with `<id>/`, for example `rsmps-tabletop/token`. Anything else is refused, and if `register` throws, everything it added is rolled back and
+the error is shown. `licence` and `official` are optional. `buyUrl` must be https. `official` only shows the Official badge when the licence
+`productId` is also on the app's own list (`OFFICIAL_PRODUCTS` in `src/io/licence.ts`). Limits: 200 MB in total, 2000 files, `main.js` 8 MB, no
+path with `..` or starting with `/`, assets only of the types picture, model, sound, font, json and txt.
+
+### The api handed to register(api)
+
+```ts
+api.app = { version: string, isPhone(): boolean }
+api.react                       // the app's own React (no imports needed)
+api.ui = { Button, Toggle, Slider, Select, Section, Hint, useGraph }   // the app's own small components
+
+api.nodes.define(def | def[])   // same object as defineNode(); id must start with "<packId>/"
+api.templates.add({ id, title, description, group, graph | build(ed) })
+api.inspector.addAction({ id, nodeType, label, hint?, page: 'do-more', run(ed, nodeId) })
+api.inspector.addPanel({ nodeType, Component })    // extra panel in that node type's inspector
+api.viewer.addOverlay({ nodeType, Component })     // shown over the viewer while a node of that type is selected
+api.pages.add({ id, title, icon?, Component })     // a full-screen page instead of the node graph
+api.asset(path): string         // a blob address for assets/<path>
+api.storage = { get(key), set(key, value), remove(key), keys() }   // small per-pack settings (1 MB), all async
+api.editor(): PluginEditor
+```
+
+- **Templates** show in the templates list in their own `group` (for example "Tabletop"). `graph` is a project graph (`{ schema: 'rsmps/graph', version: 2, ... }`);
+  `build(ed)` instead gets the editor of a fresh blank project and adds and wires nodes itself.
+- **Actions** appear in the node's Do more tab under the pack's name. Everything `run` changes is ONE undo step.
+- **Panels** get `{ node, nodeId, params, setParam(key, value), ed }`.
+- **Overlays** get `{ node, nodeId, params, setParam, ed, width, height, box, toPicture(clientX, clientY) -> [u, v], toScreen(u, v) -> { x, y } }`:
+  `width`/`height` are the picture in pixels, `box` is where the picture sits inside the overlay (CSS pixels), `toPicture` turns a pointer position into
+  0..1 of the picture, `toScreen` turns a picture position back into overlay pixels. The overlay layer lets pointer events through: give your own handles
+  `pointer-events: auto`.
+- **Pages** get `{ ed, close() }`. They are listed under File > Pages (More > Pages on a phone) and in Plugins. The node graph keeps running underneath;
+  a page changes nodes through `ed` like the inspector does. Back or Esc returns to the graph.
+- **PluginEditor** (the only way to change the project): `addNodeAt(type, {x, y}, params?)`, `connect(from, to)`, `disconnect(edgeId)`, `setParam(nodeId, key, value)`,
+  `setParams(nodeId, patch)`, `select(ids)`, `batch(fn)` (everything inside is one undo step), `undo()`, `toast(text, kind?)`, `read()` (a copy of the shown nodes, wires
+  and selection) and `subscribe(fn)`. Engine internals are not exposed. `api.ui.useGraph()` is the same as `read()` as a React hook.
+
+A pack's pieces only touch what is wired to them. Wires are the only connections: do not add anything that changes nodes it is not wired to. If a
+tool needs to wire things for the user, make real wires with `ed.connect` inside one `ed.batch`.
+
+Removing or replacing a pack takes away everything it added: nodes, templates, buttons, panels, overlays, pages and the blob addresses.
+
+### Licence keys (paid packs)
+
+A pack whose `plugin.json` has a `licence` does **not run** until it has a valid key:
+
+- Plugins shows it as **Needs a licence key** with a key box and a **Buy** link (`buyUrl`). In the Google Play build of the Android app (`?app=play`)
+  the Buy link is hidden (Play forbids outside payment links); the key box still works.
+- The key is checked with Gumroad (`POST https://api.gumroad.com/v2/licenses/verify`, fields `product_id`, `license_key`, `increment_uses_count`: true the
+  first time on a device, false later). It is valid when Gumroad says success and the purchase is not refunded, disputed or charged back, and (for a
+  membership) not ended, cancelled or failed.
+- The app keeps the key, the time of the last good check, the buyer's email with only its first letter and domain (`m***@example.com`) and the use count.
+- While online it checks again at most every 7 days (at start-up and when the device comes back online). **Offline it keeps working for 30 days** after the
+  last good check; after that Plugins says "Connect to the internet once to check your licence" and the pack does not run (projects keep its nodes as
+  "Needs the ... plugin").
+- A refunded, disputed or disabled key stops the pack with a plain message. A reply that is not an answer (offline, server error) never counts as a bad key.
+- The key is sent only to `api.gumroad.com`. It is never logged, never put in a project file or a share link.
+- **Be honest about what this is:** JavaScript cannot be truly locked. The key is a gate that keeps the honest honest, not copy protection, and not a sandbox.
+
+### Projects that use a plugin you do not have
+
+A saved project lists the packs its nodes come from (`plugins: [{ id, name, version, buyUrl? }]`, only packs actually used, never a key). Opening it without
+the pack (or without a licence) keeps every node and wire; those nodes say "Needs the <name> plugin" and, when the project knows the shop address, offer
+**Get it**. The address must be https and is only opened when you tap the button. Other nodes are not affected.
+
+### Security warning for packs
+
+A pack is JavaScript that runs with **full page privileges**, exactly like a single `.js` plugin. The licence gate is not a sandbox, and the app cannot
+check what a pack does. Only install packs from people you trust.

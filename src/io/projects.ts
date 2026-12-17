@@ -18,6 +18,7 @@ import { parseMidiMap } from '../engine/lib/midi-map';
 import { parseFaders } from '../engine/lib/viewer-faders';
 import { catchesOf } from '../engine/lib/freeze-catch-list';
 import { EDITION_MAX, MADE_WITH_RE, currentEdition, stampSave } from './project-upgrade';
+import { parseProjectPlugins, withPluginRefs } from './plugin-host';
 import { GROUP_MAX_DEPTH, GROUP_TYPE, groupData } from '../engine/group';
 
 const AUTOSAVE_DELAY_MS = 400;
@@ -115,6 +116,7 @@ export function parseGraph(raw: unknown): GraphDoc {
     nodes: doc.nodes,
     edges: doc.edges.map(cleanEdgeConvert),
     frames: Array.isArray(doc.frames) ? doc.frames : [],
+    ...(parseProjectPlugins(doc.plugins).length ? { plugins: parseProjectPlugins(doc.plugins) } : {}),
     ...(doc.kind === 'game' ? { kind: 'game' as const } : {}),
     ...(doc.media && typeof doc.media === 'object' && Array.isArray(doc.media.bins) ? { media: doc.media } : {}),
     ...(parseMidiMap(doc.midiMap)?.mappings.length ? { midiMap: parseMidiMap(doc.midiMap)! } : {}),
@@ -242,7 +244,7 @@ export class ProjectStoreImpl implements ProjectStore {
     this.pendingActive = null;
     this.writing = this.writing.then(async () => {
       try {
-        for (const [id, p] of jobs) await this.session.saveProject(id, stampSave(p.graph), p.thumbnail);
+        for (const [id, p] of jobs) await this.session.saveProject(id, stampSave(withPluginRefs(p.graph)), p.thumbnail);
         for (const [id, s] of scans) {
           const first = s.photos[0]?.blob;
           let thumb: Blob | undefined;
@@ -254,8 +256,8 @@ export class ProjectStoreImpl implements ProjectStore {
         }
         if (legacy) {
           const id = await this.session.activeId();
-          if (id) await this.session.saveProject(id, stampSave(legacy));
-          else await this.session.createProject(stampSave(legacy));
+          if (id) await this.session.saveProject(id, stampSave(withPluginRefs(legacy)));
+          else await this.session.createProject(stampSave(withPluginRefs(legacy)));
         }
       } catch (err) {
         console.warn('Autosave failed:', errorMessage(err));
@@ -285,7 +287,7 @@ export class ProjectStoreImpl implements ProjectStore {
   /* ---------------------------------- files --------------------------------- */
 
   async saveToFile(graph: GraphDoc): Promise<void> {
-    const text = JSON.stringify(stampSave(graph), null, 2);
+    const text = JSON.stringify(stampSave(withPluginRefs(graph)), null, 2);
     const blob = new Blob([text], { type: 'application/json' });
     const suggested = `${safeName(graph.name)}.rsmps.json`;
     const w = window as unknown as {

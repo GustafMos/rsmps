@@ -2222,6 +2222,8 @@ export interface GraphDoc {
   midiMap?: import('./lib/midi-map').MidiMap;
   /** Number settings shown as faders on the viewer (lib/viewer-faders.ts). A shortcut to a setting; the engine never reads it. */
   faders?: import('./lib/viewer-faders').ViewerFader[];
+  /** Plugin packs this project's nodes come from (name, version, shop address): lets a missing pack be named and found. Never a licence key. */
+  plugins?: { id: string; name: string; version?: string; buyUrl?: string }[];
   /** Present only for games: the file opens as a game tab with a Play button. Absent = an ordinary project. */
   kind?: 'game';
   /** Present only in a "Try what's new" / "Test this beta" project: the tries shown in its Tries panel. The engine never reads it. */
