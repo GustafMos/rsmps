@@ -864,3 +864,19 @@ html[data-look='float'] .rs-speed__head .rs-btn:focus-visible { outline: 2px sol
 html[data-look='float'] .rs-speed__row { border-radius: var(--r-row); background: var(--bg-3); }
 html[data-look='float'] .rs-speed__row:hover { background: var(--on-soft); }
 html[data-look='float'] .rs-speed__switch input { accent-color: var(--on); }
+
+/* phone: Add is a clear + in a white circle (owner, 2026-12-17: the "+ Add" pill was clipped on a real phone) */
+html[data-look='float'][data-vp='phone'] .rs-gtb .rs-gtb__add { flex: none; width: 44px; min-width: 44px; height: 44px; padding: 0; border-radius: 50%; justify-content: center; background: var(--accent); color: var(--accent-text); }
+html[data-look='float'][data-vp='phone'] .rs-gtb .rs-gtb__add svg { width: 22px; height: 22px; stroke-width: 2.5; }
+html[data-look='float'][data-vp='phone'] .rs-gtb__addlabel { display: none; }
+/* phone: the folded try bar is a card; the three answers are round marks in their meaning colours so the try's name has room */
+html[data-look='float'] .rs-tries__minbar { left: var(--s-2); right: var(--s-2); margin-bottom: var(--s-2); padding: 4px 6px 4px var(--s-3); gap: var(--s-2); background: var(--card); border: 1px solid var(--card-line); border-radius: var(--r-card); box-shadow: var(--shadow-card); }
+html[data-look='float'] .rs-tries__minbar .rs-btn { flex: none; width: 40px; min-width: 40px; height: 40px; min-height: 40px; padding: 0; border-radius: 50%; font-size: 0; justify-content: center; background: var(--bg-3); border: 1px solid var(--card-line); }
+html[data-look='float'] .rs-tries__minbar .rs-btn::before { font-size: 17px; font-weight: 700; line-height: 1; }
+html[data-look='float'] .rs-tries__minbar .rs-try__ok::before { content: '\2713'; color: var(--ok); }
+html[data-look='float'] .rs-tries__minbar .rs-try__bad::before { content: '\2715'; color: var(--danger); }
+html[data-look='float'] .rs-tries__minbar .rs-try__idea::before { content: '\25C6'; color: var(--yellow); }
+html[data-look='float'] .rs-tries__pill { background: var(--card); border: 1px solid var(--card-line); border-radius: var(--r-ctl); box-shadow: var(--shadow-card); }
+html[data-look='float'][data-vp='phone'] .rs-more__proj { background: transparent; border-bottom-color: var(--card-line); }
+html[data-look='float'][data-vp='phone'] .rs-more__proj.is-active { background: var(--on-soft); }
+html[data-look='float'][data-vp='phone'] .rs-more__proj.is-active .rs-more__projdot { background: var(--on); }
