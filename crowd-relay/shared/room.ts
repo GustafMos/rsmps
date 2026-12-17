@@ -2,7 +2,7 @@
  * Crowd Cameras: the rules of one room, shared by the Cloudflare relay (crowd-relay/) and the local stand-in (vite-plugins/crowd-relay.ts).
  * Pure logic: no Node or Cloudflare APIs. The caller wraps each socket in a Peer and feeds events in.
  */
-import { checkPlace, checkShow, checkSize } from './wall';
+import { checkDelay, checkLink, checkPeer, checkPlace, checkShow, checkSize, checkTree } from './wall';
 import {
   CLOSE,
   RATE_BURST,
@@ -370,6 +370,16 @@ export class Room {
       case 'route-result':
         if (typeof msg.turn === 'boolean') this.sendOperator({ from: id, t: 'route-result', turn: msg.turn });
         return;
+      case 'peer-signal': {
+        const peer = checkPeer(msg.peer);
+        if (peer && validSignal(msg.data)) this.sendOperator({ from: id, t: 'peer-signal', peer, data: msg.data as never });
+        return;
+      }
+      case 'link': {
+        const v = checkLink(msg);
+        if (v) this.sendOperator({ from: id, t: 'link', ...v });
+        return;
+      }
     }
   }
 
@@ -392,6 +402,21 @@ export class Room {
       case 'route':
         if (to && isRouteWant(msg.want)) send(to.peer, { t: 'route', want: msg.want } satisfies ToPhone | ToScreen);
         return;
+      case 'tree': {
+        const v = to?.screen ? checkTree(msg) : null;
+        if (to && v) send(to.peer, { t: 'tree', ...v } satisfies ToScreen);
+        return;
+      }
+      case 'peer-signal': {
+        const peer = checkPeer(msg.peer);
+        if (to?.screen && peer && this.phones.get(peer)?.screen && validSignal(msg.data)) send(to.peer, { t: 'peer-signal', peer, data: msg.data as never } satisfies ToScreen);
+        return;
+      }
+      case 'delay': {
+        const ms = to?.screen ? checkDelay(msg) : null;
+        if (to && ms !== null) send(to.peer, { t: 'delay', ms } satisfies ToScreen);
+        return;
+      }
       case 'status':
         if (to && !to.screen && typeof msg.status === 'string' && STATUSES.includes(msg.status as PhoneStatus)) send(to.peer, { t: 'status', status: msg.status as PhoneStatus } satisfies ToPhone);
         return;

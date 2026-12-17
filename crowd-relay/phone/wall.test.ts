@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CLOSE } from '../shared/protocol';
-import { defaultName, initialWall, parseWallLocation, photoSize, pictureStyle, reduceWall, viewOf, wallReconnectDelay, wallWsUrl, type WallEvent, type WallState } from './wall-logic';
+import { defaultName, initialWall, jitterTarget, linkFromStats, treeDiff, parseWallLocation, photoSize, pictureStyle, reduceWall, viewOf, wallReconnectDelay, wallWsUrl, type WallEvent, type WallState } from './wall-logic';
 
 const IDENT = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 const msg = (m: object): WallEvent => ({ type: 'message', text: JSON.stringify(m) });
@@ -112,5 +112,56 @@ describe('wall page: state machine', () => {
     expect(defaultName(1920, 1080)).toBe('Screen');
     expect(photoSize(4000, 3000)).toEqual({ width: 1600, height: 1200 });
     expect(photoSize(800, 600)).toEqual({ width: 800, height: 600 });
+  });
+});
+
+describe('wall page: passing the picture on', () => {
+  const sig = { sdp: { type: 'offer', sdp: 'v=0' } };
+  const treed = (parent: string | null, children: string[]) => run(joined(), msg({ t: 'tree', parent, children }));
+  it('learns its own id and the tree', () => {
+    expect(joined().id).toBe('s1');
+    const r = reduceWall(joined(), msg({ t: 'tree', parent: 's2', children: ['s3'] }));
+    expect(r.fx.tree).toEqual({ parent: 's2', children: ['s3'] });
+    expect(r.state.parent).toBe('s2');
+    expect(r.state.children).toEqual(['s3']);
+  });
+  it('refuses a malformed tree, one with itself in it, and more than two children', () => {
+    for (const bad of [{ parent: 5, children: [] }, { parent: null, children: ['a', 'b', 'c'] }, { parent: 's1', children: [] }, { parent: null, children: ['s1'] }, { parent: null, children: 'x' }, { parent: '../x', children: [] }]) {
+      expect(reduceWall(joined(), msg({ t: 'tree', ...bad })).fx.tree).toBeUndefined();
+    }
+  });
+  it('takes peer signals only from its parent or its children', () => {
+    const s = treed('s2', ['s3']);
+    expect(reduceWall(s, msg({ t: 'peer-signal', peer: 's2', data: sig })).fx.peerSignal).toEqual({ peer: 's2', data: sig });
+    expect(reduceWall(s, msg({ t: 'peer-signal', peer: 's3', data: { candidate: null } })).fx.peerSignal?.peer).toBe('s3');
+    expect(reduceWall(s, msg({ t: 'peer-signal', peer: 's9', data: sig })).fx.peerSignal).toBeUndefined();
+    expect(reduceWall(s, msg({ t: 'peer-signal', peer: 's2', data: { evil: 1 } })).fx.peerSignal).toBeUndefined();
+    expect(reduceWall(joined(), msg({ t: 'peer-signal', peer: 's2', data: sig })).fx.peerSignal).toBeUndefined();
+  });
+  it('takes a delay between 0 and 400 ms', () => {
+    expect(reduceWall(joined(), msg({ t: 'delay', ms: 120 })).fx.delay).toBe(120);
+    expect(reduceWall(joined(), msg({ t: 'delay', ms: 120 })).state.delayMs).toBe(120);
+    for (const ms of [-1, 401, 'a', null]) expect(reduceWall(joined(), msg({ t: 'delay', ms })).fx.delay).toBeUndefined();
+    expect(jitterTarget(0)).toBeNull();
+    expect(jitterTarget(120.4)).toBe(120);
+    expect(jitterTarget(NaN)).toBeNull();
+  });
+  it('says which links to close and open when the tree changes', () => {
+    expect(treeDiff({ parent: null, children: ['a', 'b'] }, { parent: 'p', children: ['b', 'c'] })).toEqual({ parentChanged: true, closeChildren: ['a'], openChildren: ['c'] });
+    expect(treeDiff({ parent: 'p', children: [] }, { parent: 'p', children: [] })).toEqual({ parentChanged: false, closeChildren: [], openChildren: [] });
+  });
+  it('measures its own incoming link from stats', () => {
+    const rep = (frames: number, lost: number, received: number) => [
+      { id: 't', type: 'transport', selectedCandidatePairId: 'p' },
+      { id: 'p', type: 'candidate-pair', localCandidateId: 'l', remoteCandidateId: 'r', currentRoundTripTime: 0.08 },
+      { id: 'l', type: 'local-candidate', candidateType: 'host' },
+      { id: 'r', type: 'remote-candidate', candidateType: 'host' },
+      { id: 'i', type: 'inbound-rtp', kind: 'video', framesDecoded: frames, packetsLost: lost, packetsReceived: received },
+    ];
+    const a = linkFromStats(rep(100, 0, 1000), null, 1000);
+    expect(a.link).toMatchObject({ rttMs: 80, delayMs: 40, lan: true, fps: 0 });
+    const b = linkFromStats(rep(250, 10, 1090), a.mem, 6000);
+    expect(b.link).toMatchObject({ fps: 30, lossPct: 10, rttMs: 80 });
+    expect(linkFromStats(null, null, 0).link).toMatchObject({ rttMs: null, delayMs: 0, lan: false });
   });
 });

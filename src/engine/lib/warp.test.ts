@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyH, evalMesh, homography, invert3, isConvexQuad, limitMove, meshFolds, meshFor, regularMesh, resampleMesh, tessellate, UNIT_QUAD, validMesh, type Pt } from './warp';
+import { applyH, evalMesh, homography, invert3, isConvexQuad, limitMove, meshFolds, meshFor, pushMove, regularMesh, resampleMesh, tessellate, UNIT_QUAD, validMesh, type Pt } from './warp';
 
 const near = (a: Pt, b: Pt, e = 1e-6) => Math.hypot(a[0] - b[0], a[1] - b[1]) < e;
 
@@ -155,4 +155,37 @@ describe('mesh folding', () => {
       expect(meshFolds(resampleMesh(m, c, r))).toBe(false);
     }
   });
+});
+
+describe('pushMove (force pull with Proportional Edit)', () => {
+  const start = regularMesh(4, 4);
+  // point 5 (row 1, col 1) with a small round falloff: its right/left/up/down neighbours follow a little
+  const weights = start.flat().map((_, i) => (i === 5 ? 1 : [4, 6, 1, 9].includes(i) ? 0.3 : 0));
+  const displaced = (d: Pt, k = 0): ReturnType<typeof regularMesh> =>
+    start.map((row, r) => row.map((p, c) => { const i = r * 4 + c; const w0 = weights[i]; const w = w0 + k * (1 - w0); return [p[0] + d[0] * w, p[1] + d[1] * w] as Pt; }));
+
+  for (const smooth of [false, true]) {
+    const tag = smooth ? 'smooth' : 'linear';
+    it(`a small pull that does not fold is the plain displaced mesh (${tag})`, () => {
+      const out = pushMove(start, 5, [0.05, 0.02], weights, smooth);
+      expect(out).toEqual(displaced([0.05, 0.02]));
+    });
+    it(`a pull across a neighbour lands the point exactly and never folds (${tag})`, () => {
+      const d: Pt = [0.6, 0.1];
+      expect(meshFolds(displaced(d), smooth)).toBe(true); // the old behaviour had to stop here
+      const out = pushMove(start, 5, d, weights, smooth);
+      expect(meshFolds(out, smooth)).toBe(false);
+      expect(near(out[1][1], [start[1][1][0] + d[0], start[1][1][1] + d[1]])).toBe(true);
+      expect(out[1][2][0]).toBeGreaterThan(displaced(d)[1][2][0]); // the neighbour was pushed further along
+    });
+    it(`dragging back to nothing gives the start mesh (${tag})`, () => {
+      expect(pushMove(start, 5, [0, 0], weights, smooth)).toEqual(start);
+    });
+    it(`a folded start is not limited (${tag})`, () => {
+      const folded = regularMesh(4, 4).map((row) => row.map((p) => [...p] as Pt));
+      folded[1][1] = [0.9, 0.9];
+      const out = pushMove(folded, 5, [0.1, 0.1], weights, smooth);
+      expect(out[1][1]).toEqual([1, 1]);
+    });
+  }
 });

@@ -28,6 +28,8 @@ export interface PlayerSlice {
   totalFrames: number;
   /** "Fill cache" switch and progress. */
   fillCache: FillCacheInfo;
+  /** The viewed picture does not depend on time (see PlayerState.viewStill): the wires have nothing to show as live. */
+  viewStill: boolean;
   audio: { needed: boolean; running: boolean; interrupted: boolean; micNodes: number; micState: 'off' | 'opening' | 'ready' | 'blocked' | 'unavailable' };
 }
 
@@ -68,6 +70,7 @@ export function createPlayerStore(io: Io): Store<PlayerSlice> {
     layers: NO_LAYERS,
     totalFrames: 1,
     fillCache: FILL_OFF,
+    viewStill: false,
     audio: { needed: false, running: false, interrupted: false, micNodes: 0, micState: 'off' },
   });
   // Speed numbers change every frame while playing; publish them to the UI at most 4 times a second.
@@ -116,6 +119,7 @@ export function createPlayerStore(io: Io): Store<PlayerSlice> {
       layers: sameList(cur.layers, s.shownLayers) ? cur.layers : [...(s.shownLayers ?? [])],
       totalFrames: s.totalFrames,
       fillCache: sameFill(cur.fillCache, s.fillCache) ? cur.fillCache : { ...s.fillCache },
+      viewStill: !!s.viewStill,
       audio:
         cur.audio.needed === s.audio.needed && cur.audio.running === s.audio.running && cur.audio.interrupted === s.audio.interrupted && cur.audio.micNodes === s.audio.micNodes && cur.audio.micState === s.audio.micState
           ? cur.audio
@@ -136,6 +140,7 @@ export function createPlayerStore(io: Io): Store<PlayerSlice> {
       next.layers !== cur.layers ||
       next.totalFrames !== cur.totalFrames ||
       next.fillCache !== cur.fillCache ||
+      next.viewStill !== cur.viewStill ||
       next.audio !== cur.audio
     ) {
       store.set(next);

@@ -180,8 +180,21 @@ describe('Fill cache (real Player)', () => {
     await sleep(1200);
     const s = player.getState();
     expect(s.fillCache.still).toBe(true);
-    expect(s.cachedFrames.size).toBeLessThanOrEqual(1);
+    expect(s.cachedFrames.size).toBe(FRAMES); // the bar is full: every frame is the same picture
+    expect(s.fillCache.cached).toBe(FRAMES);
     expect(evaluations() - before).toBe(0); // nothing keeps rendering
+    await sleep(1500);
+    const s2 = player.getState();
+    expect(s2.fillCache.state).toBe('done');
+    expect(s2.fillCache.still).toBe(true);
+    expect(s2.cachedFrames.size).toBe(FRAMES);
+    // the picture starts moving: the verdict clears and filling works as before
+    const g = (player as unknown as { view: { graph: import('../engine/types').GraphDoc; node: string } }).view;
+    const noise = g.graph.nodes.find((n) => n.type === 'noise')!;
+    player.setView({ graph: { ...g.graph, nodes: g.graph.nodes.map((n) => (n.id === noise.id ? { ...n, params: { ...n.params, evolution: 1 } } : n)) }, node: g.node, item: 0, itemCount: 1 });
+    expect(await until(() => player.getState().fillCache.state === 'done' && !player.getState().fillCache.still)).toBe(true);
+    expect(player.getState().fillCache.cached).toBe(FRAMES);
+    player.dispose();
   });
 
   it('fills every frame without moving the playhead, then plays from the cache at the finest size', async () => {

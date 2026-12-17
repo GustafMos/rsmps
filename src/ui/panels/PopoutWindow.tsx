@@ -5,7 +5,7 @@ import { isTypingTarget } from '../lib/drag';
 import { OwnerDocContext } from '../lib/ownerDoc';
 import { PANEL_TITLES, dockBack, getPopup, isUnloading, openPopupWindow, setBounds, type PanelId } from '../store/panels';
 
-const SHELL = (title: string) =>
+export const SHELL = (title: string) =>
   `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title></head><body style="margin:0;height:100%;background:#0d0f14"><div id="rs-popout-root" style="height:100vh"></div></body></html>`;
 
 /** The style sheets of the main page (a <style> per tag in dev, <link> in a build), as one string that changes when any does. */
@@ -15,7 +15,7 @@ function sheetsOf(doc: Document): HTMLElement[] {
 const signature = (els: HTMLElement[]) => els.map((n) => (n instanceof HTMLLinkElement ? `L${n.href}|${n.media}` : `S${n.textContent}`)).join('\u0000');
 
 /** Copy the main page's style sheets and <html> attributes (theme, touch flags) into the pop-out, and keep them in step. */
-function mirrorStyles(win: Window): () => void {
+export function mirrorStyles(win: Window): () => void {
   const doc = win.document;
   let last = '';
   const syncSheets = () => {
@@ -66,7 +66,7 @@ function mirrorStyles(win: Window): () => void {
 }
 
 /** Undo, redo and save also work with the pop-out in front: the main window's shortcuts hear them. */
-function forwardShortcuts(win: Window): () => void {
+export function forwardShortcuts(win: Window): () => void {
   const onKey = (e: KeyboardEvent) => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey || isTypingTarget(e.target)) return;
     if (!['z', 'y', 's'].includes(e.key.toLowerCase())) return;

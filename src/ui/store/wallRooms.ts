@@ -13,6 +13,7 @@ import { useSyncExternalStore } from 'react';
 import { ROOM_GRACE_MS, roomsToClose } from '../../io/crowd-compose';
 import type { NodeInstance } from '../../engine/types';
 import { readAspect, readScreens, type WallScreen } from '../../engine/lib/wall-layout';
+import { directMaxOf, routingOf } from '../../io/wall-tree';
 import { WALL_FPS, applyJoin, pictureOf, type WallMode } from '../../io/wall-compose';
 import { calibrateFromPhoto } from '../inspector/wallPhoto';
 import type { AppCtx } from './context';
@@ -57,6 +58,15 @@ export function setWallNote(nodeId: string, note: { ok: boolean; text: string } 
   else notes.delete(nodeId);
   emit();
 }
+/** The screen (client id) that took the last photo of a node: it is not in the photo, so it is listed as "Took the photo" until it is placed. */
+const shotBy = new Map<string, string>();
+export const useWallPhotoBy = (nodeId: string): string => useSyncExternalStore(subscribe, () => shotBy.get(nodeId) ?? '');
+/** The "Took the photo" label of a screen goes when that screen gets a place (a photo finds it, or it is placed by hand). */
+export function clearWallPhotoBy(nodeId: string, screenId: string): void {
+  if (shotBy.get(nodeId) !== screenId) return;
+  shotBy.delete(nodeId);
+  emit();
+}
 /** Why the room could not be made (plain words), or ''. */
 export const useWallError = (nodeId: string): string => useSyncExternalStore(subscribe, () => errors.get(nodeId) ?? '');
 
@@ -75,6 +85,8 @@ export async function applyWallPhoto(app: Pick<AppCtx, 'ed'>, nodeId: string, fi
     const r = await calibrateFromPhoto(file, list, readAspect(node.params.aspect));
     if (!r.found) return { ok: false, text: 'No codes found. Make sure every screen shows its code and the photo is sharp.' };
     ed.setParams(nodeId, { screens: r.screens, aspect: Number(r.aspect.toFixed(4)) });
+    const by = shotBy.get(nodeId);
+    if (by && r.screens.some((s) => s.id === by && s.found !== false)) clearWallPhotoBy(nodeId, by);
     setWallMode(nodeId, 'picture');
     const names = r.screens.map((s, i) => (s.found === false ? i + 1 : 0)).filter(Boolean);
     const lost = names.length ? `. ${names.map((n) => `Screen ${n}`).join(', ')} ${names.length === 1 ? 'was' : 'were'} not in the photo and keep${names.length === 1 ? 's' : ''} showing ${names.length === 1 ? 'its' : 'their'} code` : '';
@@ -113,7 +125,7 @@ export function installWallRooms(app: Pick<AppCtx, 'ed' | 'io'>): () => void {
   /** per node: the feed canvas the stream was made from */
   const streams = new Map<string, { canvas: HTMLCanvasElement; stream: MediaStream; quality: string }>();
   /** per node: what was last handed to the service (to send only changes) */
-  const pushed = new Map<string, { screens: unknown; aspect: unknown; quality: unknown; mode: WallMode; room: string }>();
+  const pushed = new Map<string, { screens: unknown; aspect: unknown; quality: unknown; routing: unknown; directMax: unknown; mode: WallMode; room: string }>();
   let project = ed.state.activeProject;
   let epoch = 0;
 
@@ -149,6 +161,10 @@ export function installWallRooms(app: Pick<AppCtx, 'ed' | 'io'>): () => void {
     const offPhoto = io.wall.onPhoto(room, (photo) => {
       const node = wallNodes(ed.state.graph.nodes).find((n) => n.params.session === room);
       if (!node) return;
+      if (photo.client) {
+        shotBy.set(node.id, photo.client);
+        emit();
+      }
       void applyWallPhoto(app, node.id, new Blob([photo.bytes as BlobPart], { type: photo.kind === 'png' ? 'image/png' : 'image/jpeg' })).then((res) => setWallNote(node.id, res));
     });
     hooks.set(room, () => {
@@ -166,11 +182,11 @@ export function installWallRooms(app: Pick<AppCtx, 'ed' | 'io'>): () => void {
     hook(n.id, room);
     const mode = wallModeOf(n.id);
     const last = pushed.get(n.id);
-    if (!last || last.room !== room || last.screens !== n.params.screens || last.aspect !== n.params.aspect || last.quality !== n.params.quality || last.mode !== mode) {
-      pushed.set(n.id, { screens: n.params.screens, aspect: n.params.aspect, quality: n.params.quality, mode, room });
+    if (!last || last.room !== room || last.screens !== n.params.screens || last.aspect !== n.params.aspect || last.quality !== n.params.quality || last.routing !== n.params.routing || last.directMax !== n.params.directMax || last.mode !== mode) {
+      pushed.set(n.id, { screens: n.params.screens, aspect: n.params.aspect, quality: n.params.quality, routing: n.params.routing, directMax: n.params.directMax, mode, room });
       const aspect = readAspect(n.params.aspect);
       const size = pictureOf(n.params, aspect);
-      io.wall.apply(room, { screens: readScreens(n.params.screens), aspect, pw: size.width, ph: size.height, mode });
+      io.wall.apply(room, { screens: readScreens(n.params.screens), aspect, pw: size.width, ph: size.height, mode, routing: routingOf(n.params.routing), directMax: directMaxOf(n.params.directMax) });
     }
     // the picture: only while somebody is in the room (nothing renders for an empty wall)
     const want = v.screens.length > 0;
