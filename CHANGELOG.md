@@ -4,6 +4,10 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+## [0.90.0-beta.39] - 2026-12-17
+
+Slim, standard on-picture handles (no more yellow), side stretch and crop on the picture.
+
 ### Added
 - **Stretch one direction with the side squares, and crop on the picture.** Select a Transform or Shape node: besides the corner squares there is now a small square in the middle of each side. Drag a side to stretch only that direction (Transform changes Stretch left-right or up-down; Shape changes only its Width or its Height). To crop: wire a picture into a Crop node, select it and view it (or press "Crop" under "Do more" on a Transform, which adds a Crop in front of it for you). The whole picture shows with a frame: drag the corners or sides to choose what to keep, drag inside the frame to slide it. Press "Edit crop" to see the cropped result, and again for the frame; "Reset" shows the whole picture; the size of the result is shown beside them. The numbers in the panel change as you drag, and one drag is one undo. While the Output window is open, you are live or recording, the frame is off and the viewer shows exactly what leaves the app.
 
