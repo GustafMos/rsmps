@@ -41,6 +41,8 @@ import { useModelerMode } from './modelerUi';
 import { SculptOverlay } from './SculptOverlay';
 import { KeyOp2D } from './KeyOp2D';
 import { Handles2D, MoveThisButton } from './Handles2D';
+import { CropHandles, ViewCropButton } from './CropHandles';
+import { cropEditStore, cropSelection } from './cropView';
 import { InDock, ToolDockProvider } from './toolDock';
 import { isKind2D } from './box2d';
 import { WalkDriver } from './WalkDriver';
@@ -441,12 +443,20 @@ export function Viewer() {
   // a Transform, Shape or Text node gets a box with move / turn / size handles on the picture (Handles2D.tsx)
   const box2d = useEd((s) => (s.selection.length === 1 ? s.level.nodes.find((n) => n.id === s.selection[0] && isKind2D(n.type) && !n.bypass) : undefined));
   const box2dDef = box2d ? io.registry.get(box2d.type) : undefined;
+  // a selected Crop node gets a frame on the picture while it is the one shown (CropHandles.tsx); selected but not shown, a button to show it
+  const cropOff = useSelector(cropEditStore, (c) => c.off);
+  const cropSel = useEd((s) => {
+    const c = cropSelection(s.level, s.path, s.selection, s.viewedNodeId, cropOff);
+    return c ? `${c.id}|${c.fullId}|${c.state}` : '';
+  });
+  const [cropId, cropFull, cropState] = cropSel ? cropSel.split('|') : ['', '', ''];
+  const cropDef = cropId ? io.registry.get('crop') : undefined;
   // any other picture that is selected and has no Transform right after it is offered "Move this"
   const moveThis = useEd((s) => {
     if (s.selection.length !== 1) return null;
     const n = s.level.nodes.find((x) => x.id === s.selection[0]);
     const d = n && !n.bypass && !isKind2D(n.type) ? io.registry.get(n.type) : undefined;
-    if (n && (n.type === 'corner-pin' || n.type === 'mesh-warp' || n.type === 'mesh-warp-3d' || n.type === 'projection-map' || n.type === 'screen-wall' || n.type === 'edge-blend')) return null;
+    if (n && (n.type === 'crop' || n.type === 'corner-pin' || n.type === 'mesh-warp' || n.type === 'mesh-warp-3d' || n.type === 'projection-map' || n.type === 'screen-wall' || n.type === 'edge-blend')) return null;
     if (!n || !d || d.category === 'output' || Object.values(d.outputs as Record<string, { type: string }>)[0]?.type !== 'image') return null;
     if (s.level.edges.some((e) => e.from.node === n.id && s.level.nodes.find((x) => x.id === e.to.node)?.type === 'transform')) return null;
     return n.id;
@@ -756,6 +766,8 @@ export function Viewer() {
       {showGizmo && gizmoId && gizmoDef && !paint && !pointsNode && !aiMask && !modelerEdit && !sculptId && <XformGizmo key={gizmoId} nodeId={gizmoId} def={gizmoDef} stage={stage} width={iw} height={ih} />}
       {box2d && box2dDef && !walkingId && !paint && !pointsNode && !aiMask && !sculptId && !modelerEdit && imageSize && <Handles2D key={`h2d:${box2d.id}`} nodeId={box2d.id} def={box2dDef} stage={stage} width={iw} height={ih} />}
       {moveThis && !showGizmo && !walkingId && !paint && !pointsNode && !aiMask && !sculptId && !modelerEdit && imageSize && <MoveThisButton key={`mv:${moveThis}`} nodeId={moveThis} />}
+      {cropId && cropDef && (cropState === 'edit' || cropState === 'off') && !walkingId && !paint && !pointsNode && !aiMask && !sculptId && !modelerEdit && imageSize && <CropHandles key={`crop:${cropFull}`} nodeId={cropId} fullId={cropFull} def={cropDef} editing={cropState === 'edit'} blocked={goingOut} stage={stage} width={iw} height={ih} />}
+      {cropId && cropState === 'notviewed' && !walkingId && !paint && !pointsNode && !aiMask && imageSize && <ViewCropButton key={`vc:${cropFull}`} nodeId={cropId} />}
       {keys2d && keys2dDef && !paint && !pointsNode && !aiMask && <KeyOp2D key={keys2d.id} nodeId={keys2d.id} def={keys2dDef} stage={stage} width={iw} height={ih} />}
       <WalkDriver />
       <GameDriver />

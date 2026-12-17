@@ -89,6 +89,7 @@ capped, stepped, and stopped when idle, hidden, off screen, switched off, or und
   The visuals stay small (8 px corner squares, 9 px arrowheads, a 6 px centre ring); the hit zones stay big and
   invisible: 44 px on touch, at least 14 px with a mouse. Hovering thickens the line; while one handle is dragged the
   others fade to a quarter. Shared pieces live in `GizmoShapes.tsx` and the `.rs-giz__*` classes in `viewer.css`.
+- Side handles (6 px squares, mid-edge) and the crop frame are the same handle language: 1 px white frame over the `--giz-shadow` stroke, small white squares, flat 45 % dim (`--crop-dim`) outside the frame, thirds lines only while dragging. A side square is hidden on an edge shorter than 48 px (72 px on touch); the corners win.
 - Axis toggles are buttons with a label ("X", "Y", "Z" at button size); the letters take the axis colours of the handles.
 - Instructions for a handle show once in the tool row's `?`, not as text over the picture.
 

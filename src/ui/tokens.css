@@ -40,6 +40,7 @@
   --giz: #ffffff;
   --giz-shadow: rgba(0, 0, 0, 0.55);
   --giz-off: #9a9a9a; /* driven by a wire */
+  --crop-dim: rgba(0, 0, 0, 0.45); /* the part of the picture the crop frame cuts away */
 
   /* Wire families: the colour of a wire says its family; a mark inside the socket dot says the exact kind (src/engine/families.ts). */
   --fam-picture: #e6b84a; /* amber */

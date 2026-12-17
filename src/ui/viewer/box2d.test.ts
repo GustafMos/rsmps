@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boxOf, capsOf, cornersOf, deltaToImage, isDriven, movePatch, pivotPatch, sizePatch, toImage, toScreen, turnCw, turnDegrees, turnPatch, type Dims } from './box2d';
+import { boxOf, capsOf, cornersOf, deltaToImage, isDriven, movePatch, pivotPatch, sideAllowed, sideCaps, sideCursor, sidePatch, sidePoint, sizePatch, toImage, toScreen, turnCw, turnDegrees, turnPatch, type Dims } from './box2d';
 
 const D: Dims = { w: 1920, h: 1080 };
 // the viewer shows the 1920 x 1080 picture at 50 %, panned to (100, 40)
@@ -167,5 +167,99 @@ describe('wires', () => {
     expect(isDriven(capsOf('transform').turn, driven)).toBe(true);
     expect(isDriven(capsOf('transform').move, driven)).toBe(false);
     expect(isDriven(capsOf('transform').pivot, new Set(['translate']))).toBe(true);
+  });
+});
+
+describe('side handles (stretch one direction)', () => {
+  const R = { stretch: { min: 0.01, max: 50 }, width: { min: 0, max: 3 }, height: { min: 0, max: 3 } };
+  it('Transform: left / right change only Stretch X, top / bottom only Stretch Y, about the centre pivot', () => {
+    const start = {};
+    const box = boxOf('transform', start, D);
+    // the right side sits at x = 1920; dragging it to 1920 + 960 doubles the width
+    const r = sidePatch('transform', start, box, 'r', { x: 2880, y: 540 }, D, R) as { stretch: number[] };
+    expect(r.stretch).toEqual([2, 1]);
+    const l = sidePatch('transform', start, box, 'l', { x: -480, y: 300 }, D, R) as { stretch: number[] };
+    expect(l.stretch).toEqual([1.5, 1]);
+    const b = sidePatch('transform', start, box, 'b', { x: 0, y: 1620 }, D, R) as { stretch: number[] };
+    expect(b.stretch).toEqual([1, 2]);
+    const t = sidePatch('transform', start, box, 't', { x: 500, y: -270 }, D, R) as { stretch: number[] };
+    expect(t.stretch).toEqual([1, 1.5]);
+  });
+  it('Transform: an off-centre pivot is the point that stays put', () => {
+    const start = { pivot: [0.25, 0.5], stretch: [1, 1] };
+    const box = boxOf('transform', start, D);
+    // pivot at x = 480; the right side is 1440 from it. Dragging it to 480 + 2880 triples X
+    expect((sidePatch('transform', start, box, 'r', { x: 3360, y: 0 }, D, R) as { stretch: number[] }).stretch).toEqual([2, 1]);
+    // the left side is only 480 from the pivot; to x = 480 - 960 it doubles
+    expect((sidePatch('transform', start, box, 'l', { x: -480, y: 0 }, D, R) as { stretch: number[] }).stretch).toEqual([2, 1]);
+  });
+  it('Transform: a side through the pivot cannot stretch', () => {
+    const start = { pivot: [1, 0.5] };
+    expect(sideAllowed('transform', start, 'r', D)).toBe(false);
+    expect(sideAllowed('transform', start, 'l', D)).toBe(true);
+    expect(sidePatch('transform', start, boxOf('transform', start, D), 'r', { x: 5000, y: 0 }, D, R)).toEqual({});
+  });
+  it('Transform: follows Scale, Move and a turned box', () => {
+    const start = { scale: 2, translate: [0.1, 0], rotate: 90, stretch: [1, 1] };
+    const box = boxOf('transform', start, D);
+    // turned a quarter turn clockwise: the picture's right side now points down on screen, from the middle at (960 + 192, 540)
+    const at = sidePoint(box, 'r');
+    near(at.x, 960 + 192, 3);
+    near(at.y, 540 + 1920, 3);
+    // dragging it 960 further down (along the picture's own X) adds half again: 1920 * 2 -> 2880 * 2 from the pivot, so X is 1.5
+    const p = sidePatch('transform', start, box, 'r', { x: at.x, y: at.y + 1920 }, D, R) as { stretch: number[] };
+    expect(p.stretch[0]).toBeCloseTo(2, 3);
+    expect(p.stretch[1]).toBe(1);
+  });
+  it('Transform: clamps to the setting range, and keeps the other direction', () => {
+    const start = { stretch: [1, 3] };
+    const box = boxOf('transform', start, D);
+    expect((sidePatch('transform', start, box, 'r', { x: 1e6, y: 0 }, D, R) as { stretch: number[] }).stretch).toEqual([50, 3]);
+    expect((sidePatch('transform', start, box, 'r', { x: 0, y: 0 }, D, R) as { stretch: number[] }).stretch).toEqual([0.01, 3]);
+  });
+  it('Transform: a side drag equals a corner drag without keeping the shape, in the one direction', () => {
+    const start = { stretch: [1, 1], rotate: 30, pivot: [0.3, 0.6], translate: [0.05, -0.02] };
+    const box = boxOf('transform', start, D);
+    const m = { x: 1500, y: 700 };
+    const corner = sizePatch('transform', start, box, 2, m, false, D, R) as { stretch: number[] };
+    const side = sidePatch('transform', start, box, 'r', m, D, R) as { stretch: number[] };
+    expect(side.stretch[0]).toBeCloseTo(corner.stretch[0], 3);
+    const bottom = sidePatch('transform', start, box, 'b', m, D, R) as { stretch: number[] };
+    expect(bottom.stretch[1]).toBeCloseTo(corner.stretch[1], 3);
+  });
+  it('Shape: left / right change only Width, top / bottom only Height; a line only has Width', () => {
+    const start = { width: 0.5, height: 0.25, x: 0.5, y: 0.5 };
+    const box = boxOf('shape', start, D);
+    // Width is a fraction of the shorter side (1080): half-width 270, so the right side sits at 960 + 270
+    expect(sidePatch('shape', start, box, 'r', { x: 960 + 540, y: 0 }, D, R)).toEqual({ width: 1 });
+    expect(sidePatch('shape', start, box, 'l', { x: 960 - 108, y: 900 }, D, R)).toEqual({ width: 0.2 });
+    expect(sidePatch('shape', start, box, 'b', { x: 0, y: 540 + 270 }, D, R)).toEqual({ height: 0.5 });
+    expect(sidePatch('shape', start, box, 't', { x: 0, y: 540 - 54 }, D, R)).toEqual({ height: 0.1 });
+    const line = { kind: 'line', width: 0.5, x: 0.5, y: 0.5 };
+    expect(sidePatch('shape', line, boxOf('shape', line, D), 'b', { x: 0, y: 900 }, D, R)).toEqual({});
+    expect(sideAllowed('shape', line, 'l', D)).toBe(true);
+    expect(sideAllowed('shape', line, 't', D)).toBe(false);
+  });
+  it('Shape: follows its turn, and clamps', () => {
+    const start = { width: 0.5, height: 0.25, x: 0.5, y: 0.5, rotation: -90 }; // Shape turns anticlockwise for +, so -90 = a quarter turn clockwise
+    const box = boxOf('shape', start, D);
+    const at = sidePoint(box, 'r'); // now pointing down on screen
+    near(at.x, 960, 3);
+    near(at.y, 540 + 270, 3);
+    expect(sidePatch('shape', start, box, 'r', { x: 960, y: 540 + 540 }, D, R)).toEqual({ width: 1 });
+    expect(sidePatch('shape', start, box, 'r', { x: 960, y: 1e6 }, D, R)).toEqual({ width: 3 });
+  });
+  it('Text has no side handles; what each side writes is named', () => {
+    expect(sideAllowed('text', {}, 'r', D)).toBe(false);
+    expect(sidePatch('text', {}, boxOf('text', {}, D), 'r', { x: 5, y: 5 }, D)).toEqual({});
+    expect(sideCaps('transform', 'l')).toEqual(['stretch']);
+    expect(sideCaps('shape', 'r')).toEqual(['width']);
+    expect(sideCaps('shape', 't')).toEqual(['height']);
+  });
+  it('the cursor turns with the box', () => {
+    expect(sideCursor('r', 0)).toBe('ew-resize');
+    expect(sideCursor('t', 0)).toBe('ns-resize');
+    expect(sideCursor('r', Math.PI / 2)).toBe('ns-resize');
+    expect(sideCursor('r', Math.PI / 4)).toBe('nwse-resize');
   });
 });
