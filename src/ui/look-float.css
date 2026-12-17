@@ -789,6 +789,8 @@ html[data-look='float'] .rs-wfx--fl.rs-wire--mix { stroke: var(--wire-mix); }
 html[data-look='float'] .rs-wire--terrain.rs-wfx--ga, html[data-look='float'] .rs-wire--terrain.rs-wfx--gb { display: none !important; }
 /* off: grey dashes */
 html[data-look='float'] .rs-wire-g[data-ws='off'] > .rs-wire { stroke: #5a5d66; stroke-width: 1.6px; stroke-dasharray: 4 5; opacity: 1; }
+html[data-look='float'] .rs-wire.is-over[data-ws='off'] { stroke: #5a5d66; stroke-width: 1.6px; stroke-dasharray: 4 5; }
+html[data-look='float'] .rs-wire.is-over[data-ws='skip'] { stroke-dasharray: 5 4; opacity: 0.55; }
 /* computing: the wire itself is round dots, faint glow */
 html[data-look='float'] .rs-wire-g[data-ws='computing'] > .rs-wire { stroke-width: 2.6px; stroke-dasharray: 0.1 7; opacity: 1; }
 html[data-look='float'] .rs-wire-g[data-ws='computing'] > .rs-wfx-g > .rs-wfx--ga { display: inline; opacity: 0.08; }

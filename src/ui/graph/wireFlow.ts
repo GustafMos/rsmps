@@ -236,6 +236,9 @@ export function installWireFlow(app: AppCtx, root: HTMLElement): () => void {
     const g = fx.parentElement;
     const s = states.get(id);
     if (!s || !g) return;
+    // the copy drawn above the nodes (a wire with no clean route) follows the state too, so it does not look solid next to a switched-off node
+    const over = graphCtl.edgeEls.get(id)?.[2];
+    if (over && over.getAttribute('data-ws') !== s) over.setAttribute('data-ws', s);
     const v = `${s}|${moving.has(id) ? 1 : 0}`;
     if (written.get(id) === v) return;
     written.set(id, v);
