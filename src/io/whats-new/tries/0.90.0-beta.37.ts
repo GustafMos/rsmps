@@ -53,4 +53,34 @@ export const TRIES: Try[] = [
     wires: ['pic>out'],
     focus: 'out',
   },
+  {
+    id: 'b90-37-crowd-wifi-relay',
+    version: '0.90.0-beta.37',
+    title: 'Crowd Cameras on Wi-Fi, no Cloudflare',
+    steps: [
+      'Use the desktop app. Switch Crowd Cameras on (select it and press B) and allow the port when asked.',
+      'Scan the QR code with a phone on the same Wi-Fi and let it in (accept the "not secure" warning once).',
+      'Look at the phone in the node’s panel.',
+    ],
+    expect: 'The phone joins with no Cloudflare account, and its row shows the route and delay, such as "Wi-Fi · 40 ms".',
+    nodes: [
+      { id: 'crowd', type: 'crowd-cameras', at: [0, 0], label: 'Crowd Cameras', off: true },
+      { id: 'out', type: 'image-out', at: [320, 0], label: 'Output', params: { enabled: false } },
+    ],
+    wires: ['crowd>out'],
+    focus: 'crowd',
+  },
+  {
+    id: 'b90-37-fill-cache-still-full',
+    version: '0.90.0-beta.37',
+    title: 'Fill cache: a still picture is all green',
+    steps: ['Switch Fill cache on and wait a few seconds.', 'Look at the green bar on the timeline.', 'Set Evolution per loop on the Noise to 1.'],
+    expect: 'With the still Noise the whole bar is green at once, with no gaps, and it says "Nothing moves here". Once the Noise moves, the bar fills frame by frame as before.',
+    nodes: [
+      { id: 'noise', type: 'noise', at: [0, 0], label: 'Noise (still)', params: { evolution: 0 } },
+      { id: 'out', type: 'image-out', at: [320, 0], label: 'Output', params: { enabled: false } },
+    ],
+    wires: ['noise>out'],
+    focus: 'out',
+  },
 ];

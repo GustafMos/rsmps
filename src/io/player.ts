@@ -165,6 +165,8 @@ export class PlayerImpl implements Player {
   private view: View | null = null;
   private key = '';
   private keyDirty = true;
+  /** The view key whose last clean render was found static by the engine ('' = none). */
+  private stillKey = '';
   private dirty = false;
 
   private playing = false;
@@ -1334,6 +1336,7 @@ export class PlayerImpl implements Player {
     this.freeRestoreTexture();
     this.view = null;
     this.key = '';
+    this.stillKey = '';
     this.keyDirty = true;
     this.fullReal = null;
     this.frame = 0;
@@ -1783,6 +1786,7 @@ export class PlayerImpl implements Player {
     }
     this.errors = res.errors;
     this.timings = res.timings;
+    if (!this.keyDirty && job.key === this.key) this.noteStill(job.key, res);
     // A node returned a finished frame short of the one asked (a live simulation catching up): show it, never store it, ask again soon.
     const provisional = res.provisional?.size ? res.provisional : null;
     // what the node faces say: provisional notes first (a picture still being worked on), else the steady notes (`RenderCtx.note`)
@@ -1993,8 +1997,21 @@ export class PlayerImpl implements Player {
   private fillStill(): boolean {
     const view = this.view;
     if (!view || !view.node) return false;
-    return this.deps.gate.isStill(this.graphOf(view), view.node);
+    return !this.keyDirty && this.stillKey !== '' && this.stillKey === this.key;
   }
+
+  /** Remember (sticky, per view key) what the player's own render of the view found: still, or not. Other evaluations never change it. */
+  private noteStill(key: string, res: EvalResult): void {
+    if (res.still) this.stillKey = key;
+    else if (this.stillKey === key) this.stillKey = '';
+  }
+
+  private stillFrames(): ReadonlySet<number> {
+    const n = this.totalFrames;
+    if (this.stillSet?.size !== n) this.stillSet = new Set(Array.from({ length: n }, (_, i) => i));
+    return this.stillSet;
+  }
+  private stillSet: Set<number> | null = null;
 
   private fillPlanNow() {
     const proxy = this.fillProxy(this.frameSpecOfView());
@@ -2021,7 +2038,7 @@ export class PlayerImpl implements Player {
     if (!this.fillOn) return { on: false, state: 'off', cached: this.cache.frames.size, total, why: '' };
     const why = this.fillBlocked();
     if (why) return { on: true, state: 'unavailable', cached: 0, total, why };
-    if (this.fillStill()) return { on: true, state: 'done', cached: this.cache.frames.size, total, why: FILL_STILL, still: true };
+    if (this.fillStill()) return { on: true, state: 'done', cached: total, total, why: FILL_STILL, still: true };
     const { plan } = this.fillPlanNow();
     if (plan.kind === 'done') return { on: true, state: 'done', cached: plan.cached, total, why: '' };
     const full = plan.kind === 'full' || this.fillIsStopped();
@@ -2166,6 +2183,7 @@ export class PlayerImpl implements Player {
         asPicture: true,
       });
       if (stale()) return;
+      this.noteStill(key, res);
       if (res.provisional?.size) {
         // a simulation (or a raytraced picture) still catching up: not this frame yet, nothing is stored; the next round asks for the same frame again.
         // The drawing took time all the same: the estimate (is there spare time?) stays honest.
@@ -2271,7 +2289,7 @@ export class PlayerImpl implements Player {
       measuredFps: this.measuredFps(),
       proxy: this.shown ? this.shownProxy : this.currentProxy(),
       fullRes: this.fullReq ? (this.fullReq.done ? 'shown' : 'rendering') : 'off',
-      cachedFrames: this.cache.frames,
+      cachedFrames: this.fillStill() ? this.stillFrames() : this.cache.frames,
       fillCache: this.fillInfo(),
       notes: this.notes,
       errors: this.tapErrors.size ? new Map([...this.errors, ...this.tapErrors]) : this.errors,
