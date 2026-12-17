@@ -95,31 +95,31 @@ describe('panel layout: actions', () => {
     P.setBounds('outputs', { x: 5, y: 6, w: 400, h: 300 });
     expect(JSON.parse(mem.get(P.PANELS_KEY)!).bounds.outputs).toEqual({ x: 5, y: 6, w: 400, h: 300 });
   });
-  it('pop out needs a window: blocked pop-ups tell the user and change nothing', () => {
+  it('pop out needs a window: blocked pop-ups tell the user and change nothing', async () => {
     vi.stubGlobal('window', { open: () => null, screenX: 0, screenY: 0, outerWidth: 1200 });
     const notify = vi.fn();
-    expect(P.popOut('outputs', notify)).toBe(false);
+    expect(await P.popOut('outputs', notify)).toBe(false);
     expect(notify).toHaveBeenCalledWith(P.POPUP_BLOCKED, 'error');
     expect(P.panelsStore.get().panels.outputs.popped).toBe(false);
   });
-  it('pop out, dock back and close', () => {
+  it('pop out, dock back and close', async () => {
     const win = { closed: false, close: vi.fn(() => { win.closed = true; }) };
     vi.stubGlobal('window', { open: () => win, screenX: 0, screenY: 0, outerWidth: 1200 });
-    expect(P.popOut('outputs')).toBe(true);
+    expect(await P.popOut('outputs')).toBe(true);
     expect(P.panelsStore.get().panels.outputs.popped).toBe(true);
     expect(P.columnPanels(P.panelsStore.get(), 'right')).toEqual(['inspector']);
     P.dockBack('outputs');
     expect(win.close).toHaveBeenCalled();
     expect(P.panelsStore.get().panels.outputs).toEqual({ side: 'right', open: true, popped: false });
-    expect(P.popOut('outputs')).toBe(true);
+    expect(await P.popOut('outputs')).toBe(true);
     P.setPanelOpen('outputs', false); // closing a popped panel closes its window and un-pops it
     expect(P.panelsStore.get().panels.outputs).toEqual({ side: 'right', open: false, popped: false });
   });
-  it('reset docks everything back, reopens everything and closes windows', () => {
+  it('reset docks everything back, reopens everything and closes windows', async () => {
     const win = { closed: false, close: vi.fn(() => { win.closed = true; }) };
     vi.stubGlobal('window', { open: () => win, screenX: 0, screenY: 0, outerWidth: 1200 });
     P.movePanel('media', 'right');
-    P.popOut('outputs');
+    await P.popOut('outputs');
     P.setPanelOpen('inspector', false);
     P.resetPanelLayout();
     expect(P.panelsStore.get()).toEqual(P.defaultLayout());

@@ -7,6 +7,7 @@
  * (only the ratio between neighbours matters, so it works for any combination of panels in a column).
  */
 import { createStore, useSelector } from './createStore';
+import { openNormalWindow, openWindow, type OpenedWindow, type WindowRequest } from '../panels/popupWindow';
 
 export type PanelId = 'media' | 'inspector' | 'outputs' | 'data';
 export type PanelSide = 'left' | 'right';
@@ -206,6 +207,7 @@ export function resetPanelLayout(): void {
 /* ------------------------------------------------------------ pop-out windows */
 
 const popups = new Map<PanelId, Window>();
+const popupInfo = new Map<PanelId, { onTop: boolean; note: string | null }>();
 let unloading = false;
 /** True once the main window started closing: a pop-out that goes away then keeps its place for the next start. */
 export const isUnloading = (): boolean => unloading;
@@ -216,13 +218,22 @@ export const popupName = (id: PanelId) => `rsmps-panel-${id}`;
 /** The open window of a popped-out panel, if it still exists. */
 export function getPopup(id: PanelId): Window | null {
   const w = popups.get(id);
-  if (w && w.closed) popups.delete(id);
+  if (w && w.closed) {
+    popups.delete(id);
+    popupInfo.delete(id);
+  }
   return popups.get(id) ?? null;
+}
+
+/** Whether the panel's window is the on-top (Picture-in-Picture) kind, and what to tell the user about its place. */
+export function getPopupInfo(id: PanelId): { onTop: boolean; note: string | null } {
+  return popupInfo.get(id) ?? { onTop: false, note: null };
 }
 
 function closePopup(id: PanelId): void {
   const w = popups.get(id);
   popups.delete(id);
+  popupInfo.delete(id);
   try {
     if (w && !w.closed) w.close();
   } catch {
@@ -230,33 +241,45 @@ function closePopup(id: PanelId): void {
   }
 }
 
-/** window.open for a panel (must run inside a click to be allowed in a browser). Null when blocked. */
-export function openPopupWindow(id: PanelId): Window | null {
-  const existing = getPopup(id);
-  if (existing) return existing;
+function requestFor(id: PanelId): WindowRequest {
   const b = panelsStore.get().bounds[id];
   const size = DEFAULT_SIZE[id];
   const w = b?.w ?? size.w;
   const h = b?.h ?? size.h;
-  const x = b?.x ?? Math.max(0, window.screenX + Math.max(40, window.outerWidth - w - 60));
-  const y = b?.y ?? Math.max(0, window.screenY + 90);
-  let win: Window | null = null;
-  try {
-    win = window.open('', popupName(id), `popup=yes,width=${w},height=${h},left=${x},top=${y}`);
-  } catch {
-    win = null;
-  }
-  if (win) popups.set(id, win);
-  return win;
+  return {
+    name: popupName(id),
+    width: w,
+    height: h,
+    left: b?.x ?? Math.max(0, window.screenX + Math.max(40, window.outerWidth - w - 60)),
+    top: b?.y ?? Math.max(0, window.screenY + 90),
+  };
+}
+
+function keep(id: PanelId, o: OpenedWindow): Window {
+  popups.set(id, o.win);
+  popupInfo.set(id, { onTop: o.onTop, note: o.note });
+  return o.win;
+}
+
+/** An ordinary pop-up for a panel, at once (no click needed in the desktop app; in a browser a blocked pop-up gives null). Used to reopen at app start. */
+export function openPopupWindow(id: PanelId): Window | null {
+  const existing = getPopup(id);
+  if (existing) return existing;
+  const o = openNormalWindow(requestFor(id));
+  return o ? keep(id, o) : null;
 }
 
 export const POPUP_BLOCKED = 'The panel window was blocked. Allow pop-ups for this site (the icon at the right of the address bar), then try again.';
 
-/** Move a panel into its own window. `notify` hears about a blocked pop-up. */
-export function popOut(id: PanelId, notify?: (message: string, kind: 'error') => void): boolean {
-  if (!openPopupWindow(id)) {
-    notify?.(POPUP_BLOCKED, 'error');
-    return false;
+/** Move a panel into its own window, on top of the main window where the browser can (see popupWindow.ts). Call it inside the click. `notify` hears about a blocked pop-up. */
+export async function popOut(id: PanelId, notify?: (message: string, kind: 'error') => void): Promise<boolean> {
+  if (!getPopup(id)) {
+    const o = await openWindow(requestFor(id));
+    if (!o) {
+      notify?.(POPUP_BLOCKED, 'error');
+      return false;
+    }
+    keep(id, o);
   }
   update((l) => patchPanel(l, id, { open: true, popped: true }));
   return true;

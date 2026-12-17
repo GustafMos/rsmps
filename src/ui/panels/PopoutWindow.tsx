@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Icon } from '../components/Icon';
 import { isTypingTarget } from '../lib/drag';
 import { OwnerDocContext } from '../lib/ownerDoc';
-import { PANEL_TITLES, dockBack, getPopup, isUnloading, openPopupWindow, setBounds, type PanelId } from '../store/panels';
+import { PANEL_TITLES, dockBack, getPopup, getPopupInfo, isUnloading, openPopupWindow, setBounds, type PanelId } from '../store/panels';
 
 export const SHELL = (title: string) =>
   `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title></head><body style="margin:0;height:100%;background:#0d0f14"><div id="rs-popout-root" style="height:100vh"></div></body></html>`;
@@ -84,7 +84,7 @@ export function forwardShortcuts(win: Window): () => void {
  * Closing the window puts the panel back in its column.
  */
 export function PopoutWindow({ id, children }: { id: PanelId; children: ReactNode }) {
-  const [root, setRoot] = useState<{ doc: Document; el: HTMLElement } | null>(null);
+  const [root, setRoot] = useState<{ doc: Document; el: HTMLElement; note: string | null } | null>(null);
   const title = PANEL_TITLES[id];
   useEffect(() => {
     const win = getPopup(id) ?? openPopupWindow(id);
@@ -111,8 +111,10 @@ export function PopoutWindow({ id, children }: { id: PanelId; children: ReactNod
     };
     win.addEventListener('pagehide', onGone);
     let lastBounds = '';
+    const info = getPopupInfo(id);
     const timer = window.setInterval(() => {
       if (win.closed) return onGone();
+      if (info.onTop) return; // a Picture-in-Picture window cannot be placed, so there is no place to remember
       if (win.outerWidth < 200 || win.outerHeight < 120) return; // minimised
       const b = { x: win.screenX, y: win.screenY, w: win.outerWidth, h: win.outerHeight };
       const key = `${b.x},${b.y},${b.w},${b.h}`;
@@ -121,7 +123,7 @@ export function PopoutWindow({ id, children }: { id: PanelId; children: ReactNod
         lastBounds = key;
       }
     }, 500);
-    setRoot({ doc, el });
+    setRoot({ doc, el, note: info.note });
     return () => {
       window.clearInterval(timer);
       stopStyles();
@@ -146,6 +148,7 @@ export function PopoutWindow({ id, children }: { id: PanelId; children: ReactNod
             <Icon name="restore" size={14} /> Put back in the main window
           </button>
         </div>
+        {root.note && <p className="rs-popout__note">{root.note}</p>}
         <div className="rs-popout__body">{children}</div>
       </div>
     </OwnerDocContext.Provider>,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { identifyHtml, identifyOptions, isOutputFrame, listDisplays, outputWindowOptions, parseFeatures, pickDisplay } from './displays.mjs';
+import { identifyHtml, identifyOptions, isOutputFrame, isPanelFrame, listDisplays, outputWindowOptions, parseFeatures, pickDisplay } from './displays.mjs';
 
 const d1 = { id: 1, label: 'Built-in', bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 30, width: 1920, height: 1050 } };
 const d2 = { id: 2, label: '', bounds: { x: 1920, y: 0, width: 1280, height: 720 }, workArea: { x: 1920, y: 0, width: 1280, height: 720 } };
@@ -52,5 +52,12 @@ describe('desktop output windows and displays', () => {
     expect(o.x + o.width / 2).toBe(1920 + 640);
     expect(identifyHtml(3)).toContain('>3');
     expect(identifyHtml('<script>')).toContain('>0');
+  });
+});
+
+describe('isPanelFrame', () => {
+  it('allows the four panels and the speed panel only', () => {
+    for (const ok of ['rsmps-panel-media', 'rsmps-panel-inspector', 'rsmps-panel-outputs', 'rsmps-panel-data', 'rsmps-speed']) expect(isPanelFrame(ok)).toBe(true);
+    for (const bad of ['rsmps-panel-', 'rsmps-panel-x', 'rsmps-panel-data2', 'xrsmps-speed', 'rsmps-speed-2', 'rsmps-output', '', undefined]) expect(isPanelFrame(bad)).toBe(false);
   });
 });

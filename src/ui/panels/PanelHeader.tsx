@@ -6,6 +6,7 @@ import { OwnerDocContext } from '../lib/ownerDoc';
 import { useViewportClass } from '../responsive/viewport';
 import { useApp } from '../store/context';
 import { PANEL_TITLES, usePanels, type PanelId } from '../store/panels';
+import { popOutHint } from './popupWindow';
 import { usePanelActions } from './usePanelActions';
 
 /**
@@ -49,7 +50,7 @@ export function PanelHeader({ id, extra, extraInWindow = false }: { id: PanelId;
       <span className="rs-caps">{title}</span>
       <span className="rs-panel__spacer" />
       {extra}
-      <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={() => act.popOut(id)} aria-label={`Pop out ${title} into its own window`} title={`Pop out into its own window: move ${title} out of the app so you can put it on another screen`}>
+      <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={() => act.popOut(id)} aria-label={`Pop out ${title} into its own window`} title={`${popOutHint()}. Move ${title} out of the app, for example to another screen.`}>
         <Icon name="popout" size={14} />
       </button>
       <MenuButton className="rs-btn rs-btn--icon rs-btn--ghost" items={items} title={`More: move ${title} to the ${other} side, pop it out, reset the layout`} ariaLabel={`More for ${title}`}>
