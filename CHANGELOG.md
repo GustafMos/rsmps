@@ -5,6 +5,7 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 ## [Unreleased]
 
 ### Added
+- **Fragment Grid can look like glass** (#377): set Tile material to Glass and every tile bends the picture a little, like cut or reeded glass, with a bright top-left edge, a soft dark bottom-right edge and a faint shine. Refraction and Bevel appear when Glass is picked. Flat stays the default, so old projects look the same.
 - **Crowd Cameras and Screen Wall show each phone's route and delay** ("Wi-Fi · 40 ms", "Internet · 120 ms", "Cloudflare · 90 ms") and switch a slow link to Cloudflare TURN by themselves when you have a key (within the safe data cap), and back to a direct link when they can. No extra traffic: it reads the video connection's own reports.
 
 ### Changed
