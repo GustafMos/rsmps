@@ -128,27 +128,29 @@ describe('audio-file with its own clock (live control)', () => {
     };
   }
 
-  it('plays from the start, ignores the playhead (even paused), and the first block never fires a restart', () => {
+  it('waits when the project opens (even with Playing saved on), then plays from the start on Restart, ignoring the playhead', () => {
     const play = player();
-    const a = play({ restart: 7 }, 4, false);
+    expect(peak(play({ playing: true, restart: 7 }, 4, false))).toBe(0);
+    const a = play({ playing: true, restart: 8 }, 4, false); // a new Restart count, playhead paused
     expect(peak(a.subarray(300))).toBeCloseTo(0.5, 3);
   });
   it('Playing off pauses (fades to silence) and on resumes where it left off', () => {
     const play = player();
-    play({}, 4);
-    const paused = play({ playing: false }, 4);
+    play({ restart: 0 }, 2);
+    play({ restart: 1, playing: true }, 4);
+    const paused = play({ restart: 1, playing: false }, 4);
     expect(peak(paused.subarray(128))).toBe(0);
-    const back = play({ playing: true }, 4);
+    const back = play({ restart: 1, playing: true }, 4);
     expect(peak(back.subarray(200))).toBeCloseTo(0.5, 3);
   });
   it('a change of Restart count plays again from the beginning, and a one-shot ends by itself', () => {
-    const play = player({ playing: false });
-    expect(peak(play({ restart: 0 }, 4))).toBe(0); // starts paused: silent until fired
-    const shot = play({ restart: 1, playing: false }, 6);
+    const play = player();
+    expect(peak(play({ restart: 0 }, 4))).toBe(0); // silent until fired
+    const shot = play({ restart: 1 }, 6);
     expect(peak(shot.subarray(200, 500))).toBeCloseTo(0.5, 3);
-    const long = play({ restart: 1, playing: false }, 200); // 25600 samples > the 0.5 s file (24000)
+    const long = play({ restart: 1 }, 200); // 25600 samples > the 0.5 s file (24000)
     expect(peak(long.subarray(long.length - 512))).toBe(0);
-    expect(peak(play({ restart: 2, playing: false }, 4).subarray(200))).toBeCloseTo(0.5, 3);
+    expect(peak(play({ restart: 2 }, 4).subarray(200))).toBeCloseTo(0.5, 3);
   });
   it('the playhead behaviour is unchanged when Own clock is off', () => {
     const r = runKernel(def, { params: { assets: ['a'] }, assets: { a: asset }, frames: 1000, time: { playing: false } });

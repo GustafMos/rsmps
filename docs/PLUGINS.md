@@ -196,8 +196,8 @@ player's node feed (the one a Display window uses; it stops when the preview unm
 `onTap` gets a tap as 0..1 of the picture (u from the left, v from the top). Give the wrapper a definite height; the picture keeps its own aspect ratio.
 
 **Sound from a page.** Audio lives on the node graph: a page never makes sound itself. It adds Audio File nodes (`importFiles`, `addNodeAt('audio-file', ...)`)
-wired to an Audio Output with real wires, and then sets their params. An Audio File with `ownClock: true` ignores the playhead: `playing` plays and pauses
-it, and each change of `restart` starts it again from the beginning (a one-shot). Loading a project never fires a sound.
+wired to an Audio Output with real wires, and then sets their params. An Audio File with `ownClock: true` ignores the playhead: a change of `playing` plays or pauses
+it, and each change of `restart` starts it again from the beginning (a one-shot). A file with its own clock waits when the project opens, so loading a project never fires a sound.
 
 `addNodeAt` adds a node and wires nothing (it never splices the node into the chain of the selected node, as the Add menu does); wire it yourself with `connect`.
 

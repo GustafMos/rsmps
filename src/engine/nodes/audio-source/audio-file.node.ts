@@ -6,16 +6,16 @@ import { dbToLin } from '../../audio/dsp';
 interface FileState { g: number; expected: number; fade: number; pos: number; run: boolean | null; seenRestart: number; seenPlaying: boolean; gate: number }
 
 /**
- * "Own clock": the file does not follow the playhead. It runs while `run` is true: Playing on = running (from where it paused), off = paused;
- * a change of Restart count starts it again from the beginning. The first block only notes the params (loading a project never fires a sound);
+ * "Own clock": the file does not follow the playhead. It runs while `run` is true: switching Playing on = running (from where it paused), off = paused;
+ * a change of Restart count starts it again from the beginning. The first block only notes the params and waits (loading a project never fires a sound);
  * a file that reaches its end stops unless it repeats. Starts and stops ramp over 64 samples so they do not click. The sample positions depend
  * only on the blocks counted, so the same params give the same sound every time.
  */
 function ownClockBlock(st: FileState, io: { params: Record<string, any>; frames: number; out: Record<string, [Float32Array, Float32Array]> }, asset: { frames: number; sampleRate: number; left: Float32Array; right: Float32Array } | undefined): void { // eslint-disable-line @typescript-eslint/no-explicit-any
-  const playing = io.params.playing !== false;
+  const playing = io.params.playing === true;
   const restart = Number(io.params.restart) || 0;
   if (st.run === null) {
-    st.run = playing;
+    st.run = false; // opening a project never starts a sound: it waits for a change of Playing or Restart count
     st.seenRestart = restart;
     st.seenPlaying = playing;
     st.pos = 0;
@@ -87,7 +87,7 @@ export default defineNode({
     loop: { type: 'bool', default: false, label: 'Repeat the file' },
     startOffset: { type: 'number', default: 0, min: 0, max: 3600, step: 0.01, unit: 's', label: 'Skip into file', hint: 'Start playing this far into the file when the playhead is at zero.' },
     ownClock: { type: 'bool', default: false, label: 'Own clock (live control)', group: 'Live control', advanced: true, hint: 'The file runs on its own clock instead of following the playhead: Playing starts and pauses it, and every change of Restart count plays it again from the start. For pages and tools that play sounds on demand (a sound board).' },
-    playing: { type: 'bool', default: true, label: 'Playing', group: 'Live control', advanced: true, hint: 'Only with Own clock: on plays (from where it paused), off pauses.' },
+    playing: { type: 'bool', default: false, label: 'Playing', group: 'Live control', advanced: true, hint: 'Only with Own clock: switching it on plays (from where it paused), off pauses. A file with Own clock waits when the project opens: it starts only when this is switched or Restart count changes.' },
     restart: { type: 'number', default: 0, min: 0, max: 1e9, step: 1, integer: true, label: 'Restart count', group: 'Live control', advanced: true, hint: 'Only with Own clock: each time this number changes the file starts again from the beginning and plays.' },
   },
   summary: (p) => (p.assets.length ? `${p.assets[0]}${p.loop ? ' · repeat' : ''}${p.ownClock ? ' · own clock' : ''}` : 'no file'),
