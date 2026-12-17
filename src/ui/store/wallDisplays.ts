@@ -54,8 +54,20 @@ html,body{margin:0;height:100%;overflow:hidden;background:#fff;color:#222;font:1
 #black{position:fixed;inset:0;background:#000;display:none}
 #ident{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.7);color:#fff;font:700 40vmin system-ui,sans-serif}
 #hint{position:fixed;left:12px;bottom:12px;padding:6px 10px;border-radius:6px;background:rgba(0,0,0,.65);color:#ddd;transition:opacity .4s}
+#fs{position:fixed;left:50%;bottom:8px;transform:translateX(-50%);display:none;box-sizing:border-box;min-width:220px;padding:0 24px;border:0;border-radius:10px;background:rgba(0,0,0,.78);color:#fff;font:600 20px system-ui,sans-serif;cursor:pointer}
 </style></head><body><canvas id="code"></canvas><video id="pic" autoplay muted playsinline></video><div id="num"></div><div id="black"></div><div id="ident"></div>
-<div id="hint">F or double-click: full screen &nbsp; B: blackout</div></body></html>`;
+<div id="hint">F or double-click: full screen &nbsp; B: blackout</div><button id="fs" type="button">Tap for full screen</button></body></html>`;
+}
+
+/**
+ * Room for the "Tap for full screen" button in a wired window: the strip under the code square (the code is centred, 70 % of the shorter
+ * side, see codeRectOnScreen), so the button is never drawn over the code. Null when there is no room for a finger-sized button.
+ */
+export function fullScreenButtonBox(w: number, h: number, fullScreen: boolean): { height: number } | null {
+  if (fullScreen) return null;
+  const strip = (h - Math.min(w, h) * 0.7) / 2;
+  const height = Math.min(64, Math.floor(strip - 16));
+  return height >= 32 ? { height } : null;
 }
 
 class WiredWin {
@@ -94,6 +106,14 @@ class WiredWin {
     doc.addEventListener('mousemove', showCursor);
     showCursor();
     doc.addEventListener('dblclick', () => toggleFullscreen(w, this.notify, 'screen'));
+    doc.getElementById('fs')?.addEventListener('click', () => toggleFullscreen(w, this.notify, 'screen'));
+    doc.addEventListener('fullscreenchange', () => this.resized());
+    // Start was a press: ask for full screen at once where the browser allows it (it often needs a press in this window; the button is there then)
+    try {
+      void doc.documentElement.requestFullscreen?.().catch(() => undefined);
+    } catch {
+      /* refused */
+    }
     doc.addEventListener('keydown', (e) => {
       const k = e.key.toLowerCase();
       if (k === 'f') toggleFullscreen(w, this.notify, 'screen');
@@ -199,6 +219,12 @@ class WiredWin {
       if (pic.paused) void pic.play().catch(() => undefined);
     }
     if (view.what !== 'blank') d.body.style.background = '#fff';
+    const fs = d.getElementById('fs') as HTMLElement | null;
+    if (fs) {
+      const box = fullScreenButtonBox(size.w, size.h, !!d.fullscreenElement);
+      fs.style.display = box && view.what !== 'blank' ? 'block' : 'none';
+      if (box) fs.style.height = `${box.height}px`;
+    }
   }
 }
 

@@ -1,7 +1,7 @@
 import { defineNode } from '../../define';
 import { drawSurfaces } from '../../lib/warp-gpu';
 import { conformRect } from '../../../io/frame';
-import { DEFAULT_ASPECT, readAspect, readScreens, wallGuideLines } from '../../lib/wall-layout';
+import { DEFAULT_ASPECT, readAspect, readScreens, wallFrame, wallGuideLines } from '../../lib/wall-layout';
 import { wallPictureSize } from '../../lib/wall-picture';
 import type { ImageValue } from '../../types';
 
@@ -119,7 +119,9 @@ export default defineNode({
         : src;
     }
     if (!ctx.params.guides || !list.some((s) => s.on && s.found !== false)) return { image: src, ...(wall ? { wall } : {}) };
-    const lines = wallGuideLines(list, src.width, src.height);
+    // the outlines sit where the wall picture lies on this picture (cut or squeezed to the wall's shape), so a 4:1 wall is drawn 4:1
+    const wallSize = wallPictureSize(readAspect(ctx.params.aspect), Number(ctx.params.quality));
+    const lines = wallGuideLines(list, src.width, src.height, wallFrame(wallSize.width, wallSize.height, src.width, src.height, ctx.params.fit === 'stretch' ? 'stretch' : 'fill'));
     return { image: drawSurfaces(ctx.gpu, src, [{ src, tri: FULL }], lines), ...(wall ? { wall } : {}) };
   },
 });

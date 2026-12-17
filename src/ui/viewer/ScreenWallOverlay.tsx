@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
-import { moveScreen, readAspect, readScreens, screenAt, screenTurn, sizeScreen, snapTurn, turnScreen, withQuad, type Quad, type WallScreen } from '../../engine/lib/wall-layout';
+import { frameToWall, moveScreen, readAspect, readScreens, screenAt, screenTurn, sizeScreen, snapTurn, turnScreen, wallFrame, wallToFrame, withQuad, type Quad, type WallFrame, type WallScreen } from '../../engine/lib/wall-layout';
 import { wallPictureSize } from '../../engine/lib/wall-picture';
 import type { Pt } from '../../engine/lib/warp';
 import { selectWallScreen, setWallFreeCorners, useWallFreeCorners, useWallScreen } from '../inspector/wallSelect';
@@ -19,8 +19,11 @@ const DEG = Math.PI / 180;
  * "Free corners" in the tool row gives each corner back its own drag (for a screen found in a photo that is not quite right).
  * Arrow keys nudge 1 pixel of the wall picture (Shift 10); [ and ] turn by 1 degree. ONE undo step per drag.
  * The outlines and numbers are drawn into the picture by the node (Show Screens); with that off, thin outlines are drawn here.
+ * The picture shown is the node's INPUT, the wall lies on it as the wall picture does (cut or squeezed to the wall's shape, `wallFrame`):
+ * the node's outlines and these handles use that one mapping, and every pointer position is turned back into wall space first, so a
+ * turn follows the pointer and a screen keeps its true shape on a wall of any proportion (a 4:1 wall on a 16:9 picture too).
  */
-export function ScreenWallOverlay({ nodeId, stage }: { nodeId: string; stage: RefObject<HTMLDivElement | null> }) {
+export function ScreenWallOverlay({ nodeId, stage, width, height }: { nodeId: string; stage: RefObject<HTMLDivElement | null>; width: number; height: number }) {
   const { ed } = useApp();
   const params = useEd((s) => s.level.nodes.find((n) => n.id === nodeId)?.params);
   const sel = useWallScreen(nodeId);
@@ -31,8 +34,12 @@ export function ScreenWallOverlay({ nodeId, stage }: { nodeId: string; stage: Re
   const list = readScreens(params?.screens);
   const guides = params?.guides !== false;
   const aspect = readAspect(params?.aspect);
-  const live = useRef({ list, sel, aspect, params });
-  live.current = { list, sel, aspect, params };
+  const wallPx = wallPictureSize(aspect, Number(params?.quality));
+  const frame = wallFrame(wallPx.width, wallPx.height, width, height, params?.fit === 'stretch' ? 'stretch' : 'fill');
+  const live = useRef({ list, sel, aspect, params, frame });
+  live.current = { list, sel, aspect, params, frame };
+  /** A pointer position as a point of the wall (0..1 of the wall picture). */
+  const toWall = (clientX: number, clientY: number, r: { left: number; top: number; width: number; height: number }): Pt => frameToWall(toFrame(clientX, clientY, r), live.current.frame);
 
   useEffect(() => {
     let raf = 0;
@@ -76,7 +83,7 @@ export function ScreenWallOverlay({ nodeId, stage }: { nodeId: string; stage: Re
 
   if (!rect) return <div ref={root} className="rs-giz" />;
 
-  const sp = (p: Pt) => ({ x: rect.l + p[0] * rect.w, y: rect.t + p[1] * rect.h });
+  const sp = (p: Pt) => { const f = wallToFrame(p, frame); return { x: rect.l + f[0] * rect.w, y: rect.t + f[1] * rect.h }; };
   const poly = (pts: readonly Pt[]) => `${pts.map((c, i) => `${i ? 'L' : 'M'}${sp(c).x.toFixed(1)} ${sp(c).y.toFixed(1)}`).join('')}Z`;
   const metric = (p: Pt): Pt => [p[0] * live.current.aspect, p[1]];
 
@@ -91,14 +98,14 @@ export function ScreenWallOverlay({ nodeId, stage }: { nodeId: string; stage: Re
     const r0 = stage.current?.getBoundingClientRect();
     const s0 = live.current.list.find((s) => s.id === id);
     if (!r0 || !r0.width || !s0) return;
-    const from = toFrame(e.clientX, e.clientY, r0);
+    const from = toWall(e.clientX, e.clientY, r0);
     const gap: Pt = [s0.quad[i][0] - from[0], s0.quad[i][1] - from[1]];
     ed.beginHold();
     setBusy(true);
     trackPointer(e.nativeEvent, (ev) => {
       const r = stage.current?.getBoundingClientRect();
       if (!r || !r.width) return;
-      const p = toFrame(ev.clientX, ev.clientY, r);
+      const p = toWall(ev.clientX, ev.clientY, r);
       const q = roundPt([p[0] + gap[0], p[1] + gap[1]]);
       replace(id, (s) => withQuad(s, s.quad.map((c, k) => (k === i ? q : c)) as Quad));
     }, (_ev, cancelled) => {
@@ -118,13 +125,13 @@ export function ScreenWallOverlay({ nodeId, stage }: { nodeId: string; stage: Re
     const a = live.current.aspect;
     const c = metric(base.quad.reduce<Pt>((acc, p) => [acc[0] + p[0] / 4, acc[1] + p[1] / 4], [0, 0]));
     const dist = (p: Pt) => { const m = metric(p); return Math.hypot(m[0] - c[0], m[1] - c[1]); };
-    const d0 = dist(toFrame(e.clientX, e.clientY, r0)) || 1e-6;
+    const d0 = dist(toWall(e.clientX, e.clientY, r0)) || 1e-6;
     ed.beginHold();
     setBusy(true);
     trackPointer(e.nativeEvent, (ev) => {
       const r = stage.current?.getBoundingClientRect();
       if (!r || !r.width) return;
-      replace(id, () => roundQuad(sizeScreen(base, dist(toFrame(ev.clientX, ev.clientY, r)) / d0, a)));
+      replace(id, () => roundQuad(sizeScreen(base, dist(toWall(ev.clientX, ev.clientY, r)) / d0, a)));
     }, (_ev, cancelled) => {
       setBusy(false);
       ed.endHold(cancelled);
@@ -142,14 +149,14 @@ export function ScreenWallOverlay({ nodeId, stage }: { nodeId: string; stage: Re
     const a = live.current.aspect;
     const c = metric(base.quad.reduce<Pt>((acc, p) => [acc[0] + p[0] / 4, acc[1] + p[1] / 4], [0, 0]));
     const angle = (p: Pt) => { const m = metric(p); return Math.atan2(m[1] - c[1], m[0] - c[0]); };
-    const a0 = angle(toFrame(e.clientX, e.clientY, r0));
+    const a0 = angle(toWall(e.clientX, e.clientY, r0));
     const t0 = screenTurn(base, a);
     ed.beginHold();
     setBusy(true);
     trackPointer(e.nativeEvent, (ev) => {
       const r = stage.current?.getBoundingClientRect();
       if (!r || !r.width) return;
-      const delta = angle(toFrame(ev.clientX, ev.clientY, r)) - a0;
+      const delta = angle(toWall(ev.clientX, ev.clientY, r)) - a0;
       const want = ev.altKey ? t0 + delta : snapTurn(t0 + delta);
       replace(id, () => roundQuad(turnScreen(base, want - t0, a)));
     }, (_ev, cancelled) => {
@@ -165,7 +172,7 @@ export function ScreenWallOverlay({ nodeId, stage }: { nodeId: string; stage: Re
     const r0 = stage.current?.getBoundingClientRect();
     if (!r0 || !r0.width) return;
     e.preventDefault();
-    const from = toFrame(e.clientX, e.clientY, r0);
+    const from = toWall(e.clientX, e.clientY, r0);
     // overlapping screens: the one on top at this point wins, unless the selected one is hit
     const top = screenAt(live.current.list, from);
     const hit = live.current.sel === id ? id : top >= 0 ? live.current.list[top].id : id;
@@ -177,11 +184,12 @@ export function ScreenWallOverlay({ nodeId, stage }: { nodeId: string; stage: Re
     trackPointer(e.nativeEvent, (ev) => {
       const r = stage.current?.getBoundingClientRect();
       if (!r || !r.width) return;
-      const p = toFrame(ev.clientX, ev.clientY, r);
+      const p = toWall(ev.clientX, ev.clientY, r);
       const dx = p[0] - from[0];
       const dy = p[1] - from[1];
       if (!started) {
-        if (Math.hypot(dx * r.width, dy * r.height) < 3) return;
+        const f = live.current.frame;
+        if (Math.hypot(dx * f.sx * r.width, dy * f.sy * r.height) < 3) return;
         started = true;
         ed.beginHold();
         setBusy(true);

@@ -10,9 +10,9 @@ import { useOverlay } from '../lib/overlay';
 import { useApp, useEd } from '../store/context';
 import { selectWallScreen, useWallScreen } from './wallSelect';
 import { qrMatrix } from '../../io/qr';
-import { DOT_TEXT, WALL_RELAY_OLD, addWiredScreen, dotOf, liveSummary, notInPhoto, type ScreenState } from '../../io/wall-compose';
+import { DOT_TEXT, WALL_RELAY_OLD, addWiredScreen, dotOf, liveSummary, notInPhoto, placeNote, unplacedLine, type ScreenState } from '../../io/wall-compose';
 import type { WallRoomView } from '../../io/wall';
-import { applyWallPhoto, makeWallRoom, setWallMode, setWallNote, useWallError, useWallMode, useWallNote, useWallPhotoBy } from '../store/wallRooms';
+import { applyWallPhoto, clearWallPhotoBy, makeWallRoom, setWallMode, setWallNote, useWallError, useWallMode, useWallNote, useWallPhotoBy } from '../store/wallRooms';
 import { DEPLOY_URL } from './CrowdPanel';
 import { DisplayPicker } from './DisplayRow';
 import { useSelector } from '../store/createStore';
@@ -246,6 +246,7 @@ export function ScreenWallPanel({ node }: { node: NodeInstance }) {
   /** Give a screen a place on the wall picture by hand: it shows the picture at once and is selected, so its handles are on the picture. */
   const placeHand = (id: string) => {
     write(placeByHand(list, id, aspect));
+    clearWallPhotoBy(node.id, id);
     selectWallScreen(node.id, id);
     setWallMode(node.id, 'picture');
     setPlacedNow(id);
@@ -387,11 +388,12 @@ export function ScreenWallPanel({ node }: { node: NodeInstance }) {
               <p className="rs-insp__hint rs-wall__state">{s.wired && !here ? 'Wired display, not started' : `${s.wired ? 'Wired display · ' : ''}${DOT_TEXT[dot]}`}{here ? ` · ${s.w} × ${s.h}` : ''}</p>
               {s.found === false && (
                 <>
-                  <p className="rs-insp__hint" data-wall-unplaced>{s.id === shotBy ? 'Took the photo. It is not in the photo, so place it by hand.' : 'Not in the photo'}{s.id !== shotBy && here ? '. Take the photo again with its code showing, or place it by hand.' : ''}</p>
+                  <p className="rs-insp__hint" data-wall-unplaced>{unplacedLine(list, s, { shotBy: s.id === shotBy, here })}</p>
                   <button className="rs-btn rs-wall__big" data-wall-place={s.id} onClick={() => placeHand(s.id)}>Place by hand</button>
                 </>
               )}
               {s.found !== false && s.placed === 'hand' && <p className="rs-insp__hint" data-wall-hand>{s.id === shotBy ? 'Took the photo. Placed by hand' : 'Placed by hand'}{placedNow === s.id ? '. Drag it on the picture to line it up with the real screen. Drag the round handle to turn it.' : ''}</p>}
+              {placeNote(s) && <p className="rs-insp__hint" data-wall-note={s.resized ? 'resized' : 'check'}>{placeNote(s)}</p>}
               <div className="rs-wall__line">
                 <input
                   className="rs-text rs-wall__rename"

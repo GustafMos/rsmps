@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { WallScreen } from '../engine/lib/wall-layout';
 import { WALL_COUNT } from '../engine/lib/wall-code';
 import { matrixCss } from '../../crowd-relay/shared/wall';
-import { DOT_TEXT, addWiredScreen, applyJoin, applySize, wiredView, bitrateFor, dotOf, liveSummary, lowestFreeCode, notInPhoto, placeFor, showFor, throttleWait, type ScreenState } from './wall-compose';
+import { DOT_TEXT, addWiredScreen, applyJoin, applySize, wiredView, bitrateFor, dotOf, liveSummary, lowestFreeCode, notInPhoto, placeFor, placeNote, showFor, unplacedLine, throttleWait, type ScreenState } from './wall-compose';
 
 const scr = (id: string, code: number, extra: Partial<WallScreen> = {}): WallScreen => ({ id, name: id, code, quad: [[0, 0], [0.5, 0], [0.5, 1], [0, 1]], w: 400, h: 800, on: true, ...extra });
 const C = (n: number) => n.toString(16).padStart(16, '0');
@@ -138,18 +138,50 @@ describe('wired displays', () => {
     const p = placeFor(list[0], 16 / 9, 1920, 1080);
     expect(v.what).toBe('picture');
     expect(v.pic).toEqual({ width: '1920px', height: '1080px', transform: matrixCss(p.m!) });
-    // the code asked for again (Show codes), a switched-off screen, a window that was resized, an unknown id
+    // the code asked for again (Show codes), a switched-off screen, an unknown id
     expect(wiredView(list, 'a', 16 / 9, 1920, 1080, 'codes', size)!.what).toBe('code');
     expect(wiredView([wired('a', { on: false })], 'a', 16 / 9, 1920, 1080, mode, size)!.what).toBe('blank');
-    expect(wiredView(list, 'a', 16 / 9, 1920, 1080, mode, { w: 1000, h: 700 })!.what).toBe('code');
     expect(wiredView(list, 'zz', 16 / 9, 1920, 1080, mode, size)).toBeNull();
   });
-  it('a window reports its size: a change makes the place unknown, the same size changes nothing', () => {
+  it('a window reports its size: a screen with a place keeps it (same quad, new w / h, marked resized), the same size changes nothing', () => {
     const list = [wired('a')];
     expect(applySize(list, 'a', 1280, 720)).toBeNull();
     expect(applySize(list, 'zz', 100, 100)).toBeNull();
     expect(applySize(list, 'a', 0, 5)).toBeNull();
-    expect(applySize(list, 'a', 1920, 1080)![0]).toMatchObject({ w: 1920, h: 1080, found: false });
+    const big = applySize(list, 'a', 1920, 1080)![0];
+    expect(big).toMatchObject({ w: 1920, h: 1080, resized: true });
+    expect(big.found).toBeUndefined();
+    expect(big.quad).toEqual(list[0].quad);
+    // a screen with no place just takes the size
+    const open = applySize([wired('a', { found: false })], 'a', 1920, 1080)![0];
+    expect(open).toMatchObject({ w: 1920, h: 1080, found: false });
+    expect(open.resized).toBeUndefined();
+  });
+  it('a resized window keeps showing the picture: the matrix maps the same wall quad to the new size', () => {
+    const list = [wired('a')];
+    const mode = 'picture' as const;
+    const v = wiredView(list, 'a', 16 / 9, 1920, 1080, mode, { w: 1920, h: 1080 })!;
+    expect(v.what).toBe('picture');
+    const want = placeFor({ ...list[0], w: 1920, h: 1080 }, 16 / 9, 1920, 1080);
+    expect(v.pic!.transform).toBe(matrixCss(want.m!));
+    expect(v.pic!.transform).not.toBe(matrixCss(placeFor(list[0], 16 / 9, 1920, 1080).m!));
+    // and without a place it still shows its code
+    expect(wiredView([wired('a', { found: false })], 'a', 16 / 9, 1920, 1080, mode, { w: 1920, h: 1080 })!.what).toBe('code');
+  });
+  it('the lines under a screen: first photo still to come, size changed, check its place', () => {
+    const fresh = [wired('a', { found: false })];
+    expect(unplacedLine(fresh, fresh[0], { shotBy: false, here: true })).toBe('Showing its code: take the photo');
+    expect(unplacedLine(fresh, fresh[0], { shotBy: false, here: false })).toBe('Start it to show its code, then take the photo');
+    const phone = [scr('p', 0, { found: false })];
+    expect(unplacedLine(phone, phone[0], { shotBy: false, here: true })).toBe('Showing its code: take the photo');
+    const some = [scr('x', 1), scr('p', 0, { found: false })];
+    expect(unplacedLine(some, some[1], { shotBy: false, here: false })).toBe('Not in the photo');
+    expect(unplacedLine(some, some[1], { shotBy: false, here: true })).toMatch(/^Not in the photo\. Take the photo again/);
+    expect(unplacedLine(some, some[1], { shotBy: true, here: true })).toMatch(/^Took the photo/);
+    expect(placeNote(wired('a', { resized: true }))).toBe('Its size changed since the photo: take the photo again if it looks off');
+    expect(placeNote(scr('h', 0, { placed: 'hand', check: true }))).toBe('Check its place');
+    expect(placeNote(scr('h', 0))).toBe('');
+    expect(placeNote(wired('a', { resized: true, found: false }))).toBe('');
   });
   it('the node line counts wired screens and needs no relay when all are wired', () => {
     const l = [wired('a', { found: false }), wired('b', { found: false, code: 1 })];
