@@ -6,6 +6,7 @@ import type { Editor } from './editor';
 import { createStore, type Store } from './createStore';
 import { MidiController } from './midi';
 import { OutputController } from './output';
+import { WallDisplays } from './wallDisplays';
 import { StreamController } from './stream';
 import { RecorderController } from './recorder';
 import { StopMotionController } from './stopMotion';
@@ -26,6 +27,8 @@ export interface LiveUi {
 export class Live {
   readonly midi: MidiController;
   readonly output: OutputController;
+  /** Wired displays of Screen Wall nodes: windows on screens plugged into this computer. */
+  readonly wall: WallDisplays;
   /** Go live (desktop app): the output with its sound to a streaming service. */
   readonly stream: StreamController;
   /** The Recorder node's Record button. */
@@ -42,6 +45,7 @@ export class Live {
   ) {
     this.midi = new MidiController(ed, io);
     this.output = new OutputController((m, k) => ed.toast(m, k), io.player, () => ed.state.graph.nodes.filter((n) => n.type === 'image-out' && hasDisplayRowOn(n.params)).map((n) => n.id));
+    this.wall = new WallDisplays(ed, io, this.output);
     // a window follows its row: deleting the Output or switching its Display row off closes the window (and releases its feed)
     ed.store.subscribe(() => this.output.reconcile());
     this.stream = new StreamController(io.stream, (m, k) => ed.toast(m, k), undefined, io.player);

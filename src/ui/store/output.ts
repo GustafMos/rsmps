@@ -13,6 +13,7 @@
 import { createStore, type Store } from './createStore';
 import { isDesktop } from '../../io/desktop';
 import { identifyDesktopDisplays, listBrowserScreens, listDesktopDisplays, type DisplayInfo } from '../../io/displays';
+import { openPopup, popupFeatures, toggleFullscreen } from './displayWindow';
 
 export type OutputFit = 'fit' | 'fill' | 'native';
 /** How the picture is enlarged to fill the window: hard square pixels or blended edges. (Both are drawn by the browser, so they cost nothing.) */
@@ -183,16 +184,8 @@ class OutWin {
       this.win!.focus();
       return true;
     }
-    let w: Window | null = null;
-    try {
-      w = window.open('', this.cfg.name, this.cfg.features());
-    } catch {
-      w = null;
-    }
-    if (!w) {
-      if (!this.cfg.quiet) this.cfg.notify('The output window was blocked. Allow pop-ups for this site (the icon at the right of the address bar), then try again.', 'error');
-      return false;
-    }
+    const w = openPopup(this.cfg.name, this.cfg.features(), this.cfg.notify, this.cfg.quiet);
+    if (!w) return false;
     this.win = w;
     const doc = w.document;
     doc.open();
@@ -245,10 +238,7 @@ class OutWin {
   }
 
   fullscreen(): void {
-    const el = this.win?.document.documentElement;
-    if (!el) return;
-    if (this.win!.document.fullscreenElement) void this.win!.document.exitFullscreen().catch(() => undefined);
-    else void el.requestFullscreen().catch(() => this.cfg.notify('Full screen was refused. Click inside the output window and press F again.', 'info'));
+    if (this.win) toggleFullscreen(this.win, this.cfg.notify);
   }
 
   /** Show `text` big over the picture for 3 s (which window is which). */
@@ -586,16 +576,7 @@ export class OutputController {
 
   /** The features of the popup of an Output: its display, and (desktop app) borderless full screen on it. */
   nodeFeatures(nodeId: string): string {
-    const o = this.nodeOpts(nodeId);
     const { displays, displaysFrom } = this.nodes.get();
-    let f = `popup=yes,width=1280,height=720,left=80,top=80,display=${o.display}`;
-    if (displaysFrom === 'browser' && displays.length) {
-      const pick = o.display === 'auto' ? (displays.find((d) => !d.primary) ?? displays[0]) : displays[Number(o.display) - 1];
-      if (pick && pick.left !== undefined && pick.top !== undefined) {
-        f = `popup=yes,width=${Math.max(320, Math.min(1280, pick.width - 80))},height=${Math.max(200, Math.min(720, pick.height - 80))},left=${pick.left + 40},top=${pick.top + 40},display=${o.display}`;
-      }
-    }
-    if (isDesktop()) f += ',fs=1';
-    return f;
+    return popupFeatures(this.nodeOpts(nodeId).display, displays, displaysFrom);
   }
 }

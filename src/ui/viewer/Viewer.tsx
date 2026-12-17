@@ -746,7 +746,7 @@ export function Viewer() {
       {warp3dNode && !pointsNode && !paint && !aiMask && imageSize && <MeshWarp3dOverlay key={warp3dNode.id} nodeId={warp3dNode.id} stage={stage} />}
       {blendNode && !pointsNode && !paint && !aiMask && imageSize && <EdgeBlendOverlay key={blendNode.id} nodeId={blendNode.id} stage={stage} />}
       {pmapNode && !pointsNode && !paint && !aiMask && imageSize && <ProjectionMapOverlay key={pmapNode.id} nodeId={pmapNode.id} stage={stage} width={iw} height={ih} />}
-      {wallNode && !pointsNode && !paint && !aiMask && imageSize && <ScreenWallOverlay key={wallNode.id} nodeId={wallNode.id} stage={stage} />}
+      {wallNode && !pointsNode && !paint && !aiMask && imageSize && <ScreenWallOverlay key={wallNode.id} nodeId={wallNode.id} stage={stage} width={iw} height={ih} />}
       {projNode && !pointsNode && !paint && !aiMask && imageSize && <ProjectorCameraOverlay key={projNode.id} nodeId={projNode.id} stage={stage} width={iw} height={ih} />}
       {paint && <PaintOverlay nodeId={paint.id} stage={stage} />}
       {aiMask && <AiMaskOverlay key={aiMask.id} nodeId={aiMask.id} stage={stage} />}
