@@ -40,7 +40,7 @@ export const TRIES: Try[] = [
     version: '0.90.0-beta.35',
     title: 'Wires next to a switched-off node',
     steps: ['Look at the wires at Bloom, which is switched off.', 'Switch Bloom back on (select it and press B, or tap the switch on its header).'],
-    expect: 'Grey dashed wires next to the switched-off node, normal wires again once it is on.',
+    expect: 'Dimmed, dashed wires in their own colour next to the switched-off node (dots still move through it while playing), normal wires again once it is on.',
     ...chain(true),
     focus: 'glow',
   },
