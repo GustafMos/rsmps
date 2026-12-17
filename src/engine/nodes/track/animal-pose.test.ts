@@ -30,7 +30,7 @@ describe('animal-pose', () => {
     expect(r.items[0].label).toBe('cat');
     expect(r.items[0].points).toHaveLength(17);
     expect(r.items[0].pointScores).toHaveLength(17);
-    expect(calls[0]).toEqual({ kind: 'cat', max: 1, minConfidence: 0.4 });
+    expect(calls[0]).toMatchObject({ kind: 'cat', max: 1, minConfidence: 0.4 });
     const { data: img, width: W, height: H } = await t.pixels(out.image as never);
     const at = (x: number, y: number) => {
       const i = (Math.round(y * (H - 1)) * W + Math.round(x * (W - 1))) * 4;

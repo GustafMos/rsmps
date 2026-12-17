@@ -6,18 +6,22 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [0.90.0-beta.38] - 2026-12-17
 
-Screen Wall on wired monitors and placed by hand, a movable Speed panel, and wires that keep glowing while you play.
+Screen Wall on wired monitors and placed by hand, Viewer and Speed panel in their own windows, glass Fragment Grid tiles, and smoother Animal Pose.
 
 ### Added
 - **Screen Wall screens pass the picture on**: with more than 4 screens, the extra ones get the picture from another screen on the same Wi-Fi instead of from this computer (each screen feeds at most two others), so a big wall no longer needs this computer to send to every screen. A screen with a poor link is moved to another screen or back to this computer by itself, all screens wait for the slowest so the wall stays in step, and the screen list says "via Screen 2 · 80 ms". In the node's Advanced settings, **Routing** (Automatic, Direct only, Pass along) and **Direct feeds** (default 4) set it.
 - **Screen Wall: wired displays.** "Add a wired display" in the Screen Wall panel puts the wall on a monitor plugged into the computer (Display 2, 3, ...). It shows a code like the phones do and joins the same photo. Wired displays need no relay and no internet, and a wall can mix them with phones.
 - **Screen Wall: Place by hand.** A screen the photo missed, or the phone that took the photo, gets "Place by hand": it drops onto the picture at its real shape, and you move, turn and size it there. "Add a screen by hand" makes a new one. Hand-placed screens follow along when you take a new photo.
 - **Screen page: full screen on iPad.** The page has a Full screen button that works in iPad Safari. On iPhone, where Safari allows no page full screen, it shows how to get it: Share, Add to Home Screen, open from there.
+- **Fragment Grid can look like glass** (#377): set Tile material to Glass and every tile bends the picture a little, like cut or reeded glass, with a bright top-left edge, a soft dark bottom-right edge and a faint shine. Refraction and Bevel appear when Glass is picked. Flat stays the default, so old projects look the same.
+- The Viewer can pop out into its own window, like Inspector and Outputs: the pop-out button in the Viewer head or View > Pop out Viewer. The graph gets the whole centre meanwhile (desktop only).
 
 ### Changed
 - Mesh Warp: with Proportional Edit on, a pull past the point where the picture would fold no longer stops. The neighbours are pushed along, so the point goes where you drag it and the picture still never folds. With Proportional Edit off a point still stops before a fold.
 - The Speed panel can be dragged anywhere by its title row, folded to one line, and popped out into its own window.
 - Screen Wall outlines on the picture now match the wall's real shape (a wide wall no longer shows stretched screens).
+- **Animal Pose stays smooth while playing**: it looks for the animal only every 6th picture and follows its skeleton in between (Advanced, "Detection interval"), and a slow computer no longer drops back to waiting for every picture. Paused and exported pictures look fully, as before.
+- Popped-out panels stay above the main window: always in the desktop app; in Chrome and Edge the first one you pop out (the browser allows one), and the others say so; Firefox and Safari cannot.
 
 ### Fixed
 - Floating cards look: wires keep their glow and moving dots for as long as you play (they stopped when frames came from the cache). Wire motion off stops the dots and keeps the glow. The glow next to a bake is visible at normal zoom.
@@ -25,6 +29,9 @@ Screen Wall on wired monitors and placed by hand, a movable Speed panel, and wir
 - Fill cache is a clear switch in the Floating cards look.
 - Works, Broken and Idea are green, red and yellow again, and so are recording (red) and a paused render (yellow).
 - Floating cards look: with the graph over the picture, the picture has square corners.
+- **Fluid 2D in fire colors looks like a fluid**: smoke, ink and paint now have a Color ramp (Advanced): pick orange, blue, green, purple or your own Core and Edge colors and the fluid still curls and swirls like smoke, in those colors. Only the Fire look is shaped like a flame.
+- In the desktop app the Data panel and the Speed panel could not open in their own window.
+- Phone, Floating cards look: Add is a + in a white circle; the folded try bar leaves room for the try's name and marks Works, Broken and Idea in green, red and yellow; More lists open projects by name with a close button each, Close all projects (they stay saved under Recent) and Reopen a closed project.
 
 ### Relay update needed
 - If you deployed your own relay, press Deploy again: the screen page changed (wired displays, full screen, passing the picture on) and the TURN safety cap is new.

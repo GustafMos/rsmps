@@ -15,18 +15,19 @@ export default defineNode({
   title: 'Fragment Grid',
   category: 'transform',
   description:
-    'Cuts a picture (or lettering from a Text node) into a grid of tiles. Each tile shows a shifted, squeezed or rotated copy of the picture, so the subject repeats in steps across the tiles, with straight, sawtooth or triangle edges. Wobbles in a perfect loop.',
+    'Cuts a picture (or lettering from a Text node) into a grid of tiles. Each tile shows a shifted, squeezed or rotated copy of the picture, so the subject repeats in steps across the tiles, with straight, sawtooth or triangle edges. Wobbles in a perfect loop. Tile material Glass makes every tile bend the picture a little like a pane of cut glass, with a bright top-left edge and a faint shine.',
   guide: {
     does: 'Cuts a picture or a word into a grid of tiles. Each tile shows its own shifted, squeezed or rotated copy, so the subject repeats in steps, like fragmented lettering on a poster.',
     steps: [
       'Wire a picture, or a Text node for fragmented lettering, into Image.',
       'Change Tiles across, Squeeze and Grid shift until it looks right.',
       'Rotate tiles, Random motion and Speed make it move.',
+      'Set Tile material to Glass for tiles that look like cut glass; Refraction and Bevel then appear.',
     ],
     needs: [{ input: 'image', hint: 'Wire a picture or a Text node here.' }],
     seeAlso: ['kaleidoscope', 'array'],
   },
-  keywords: ['fragment', 'fragmented', 'tiles', 'grid', 'mosaic', 'shards', 'typography', 'glitch', 'repeat', 'stepped', 'sawtooth', 'slices'],
+  keywords: ['fragment', 'fragmented', 'tiles', 'grid', 'mosaic', 'shards', 'typography', 'glitch', 'repeat', 'stepped', 'sawtooth', 'slices', 'glass', 'glassy', 'fluted', 'reeded', 'bevel', 'refraction'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {
@@ -50,6 +51,18 @@ export default defineNode({
     },
     random: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Random motion', hint: 'How much every tile is nudged and turned on its own. 0 = none.' },
     speed: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Speed', hint: 'Whole wobbles per loop; 0 = still.' },
+    material: {
+      type: 'enum',
+      default: 'flat',
+      label: 'Tile material',
+      hint: 'Flat: plain tiles. Glass: every tile bends the picture a little, like a pane of cut or reeded glass, with a bright top-left edge, a soft dark bottom-right edge and a faint shine.',
+      options: [
+        { value: 'flat', label: 'Flat' },
+        { value: 'glass', label: 'Glass' },
+      ],
+    },
+    refraction: { type: 'number', default: 0.4, min: 0, max: 1, step: 0.01, label: 'Refraction', hint: 'How much each glass tile bends the picture behind it. Edges bend more than the middle. 0 = clear.', visibleIf: (p) => p.material === 'glass' },
+    bevel: { type: 'number', default: 0.12, min: 0.02, max: 0.5, step: 0.01, label: 'Bevel', hint: 'How wide the lit and shaded rim of each glass tile is, as a share of the tile.', visibleIf: (p) => p.material === 'glass' },
     centre: { advanced: true, type: 'vec2', default: [0.5, 0.5], unit: 'norm', min: -1, max: 2, step: 0.005, label: 'Center', hint: 'The tile grid and the Squeeze are centered here.' },
     seed: { advanced: true, type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Seed', hint: 'Another number gives another random pattern.' },
     outside: {
@@ -92,6 +105,9 @@ export default defineNode({
         theta: Math.PI * 2 * p.speed * phase,
         seed: Math.round(p.seed),
         ctr: [p.centre[0] * src.width, p.centre[1] * src.height],
+        glass: p.material === 'glass' ? 1 : 0,
+        refr: p.refraction,
+        bevelW: Math.max(0.005, p.bevel),
         outside: OUTSIDE[p.outside as keyof typeof OUTSIDE] ?? 3,
       },
       wgsl: /* wgsl */ `
@@ -127,8 +143,23 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   var q = vec2f(l.x * c + l.y * s, -l.x * s + l.y * c);
   q = vec2f(q.x / u.zoom, q.y / (u.zoom * u.stretchY));
   let base = u.ctr + (tc - u.ctr) * (1.0 - u.squeeze) + off * u.shift * tw;
-  let rd = base + q + wob + hs;
-  return edgeSample(src, rd, i32(u.outside + 0.5), true);
+  var rd = base + q + wob + hs;
+  let om = i32(u.outside + 0.5);
+  if (u.glass < 0.5) { return edgeSample(src, rd, om, true); }
+  // glass: a smooth lens across the tile (cubic, so the rim bends more than the middle), a lit top-left rim,
+  // a soft dark bottom-right rim and a faint diagonal sheen
+  let hw = 0.5 * tw;
+  let n = clamp(l / hw, vec2f(-1.0), vec2f(1.0));
+  rd = rd - u.refr * 0.35 * tw * n * (0.25 + 0.75 * n * n);
+  var col = edgeSample(src, rd, om, true);
+  let bw = max(u.bevelW * tw, 1.0);
+  let dTL = min(hw + l.x, hw + l.y);
+  let dBR = min(hw - l.x, hw - l.y);
+  let lit = (1.0 - smoothstep(0.0, bw * 0.45, dTL)) * 0.55 + (1.0 - smoothstep(0.0, bw, dTL)) * 0.12;
+  let shade = (1.0 - smoothstep(0.0, bw, dBR)) * 0.28;
+  let sheen = 0.07 * smoothstep(0.35, -0.2, abs(n.x + n.y - 0.35)) ;
+  let rgb = col.rgb * (1.0 - shade) + vec3f(lit + sheen) * col.a;
+  return vec4f(rgb, col.a);
 }`,
     });
     return { image };

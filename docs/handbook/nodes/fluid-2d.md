@@ -40,8 +40,9 @@ A real fluid simulation: smoke that rises and curls, ink spreading in water, fla
 - **Light and shade** _(advanced)_: Soft shading that makes smoke look puffy. 0 is flat. Starts at 1. Goes from 0 to 2.
 - **Flame colors** _(advanced)_: Show the heat as a flame (white, yellow, orange, red) instead of colored smoke. A switch, off to start with.
 - **Flame color** _(advanced)_: The color of the flame: natural orange, blue, green, purple, or pick Your own colors to choose a Core color and an Edge color. Choices: Natural; Blue; Green; Purple; Your own colors. Starts as Natural.
-- **Core color** _(advanced)_: The color in the hottest middle of the flame. A color, starting at #ffcc40.
-- **Edge color** _(advanced)_: The color at the tips and edges of the flame. A color, starting at #ff4d0a.
+- **Color ramp** _(advanced)_: Dye the fluid in a range of colors, thin wisps in the edge color and thick fluid in the core color, and it still swirls like smoke or ink. Off uses the Color setting. Fire has its own Flame color. A picture in Paint with brings its own colors. Choices: Off; Orange; Blue; Green; Purple; Your own colors. Starts as Off.
+- **Core color** _(advanced)_: The color in the hottest middle of the flame, or of the thickest fluid in a Color ramp. A color, starting at #ffcc40.
+- **Edge color** _(advanced)_: The color at the tips and edges of the flame, or of the thinnest wisps in a Color ramp. A color, starting at #ff4d0a.
 
 ## Wires in
 

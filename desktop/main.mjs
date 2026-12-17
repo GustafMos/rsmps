@@ -12,7 +12,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createBackupMirror, MAX_BODY as BACKUP_MAX_BODY } from './backups.mjs';
 import { createPending, loopbackFor, requestFromApp, toSourceList, validChoice } from './capture.mjs';
 import { UNRESPONSIVE_DIALOG, onChildGone, onRendererGone, withSafeParam } from './crash.mjs';
-import { identifyHtml, identifyOptions, isOutputFrame, listDisplays, outputWindowOptions as outputOptions } from './displays.mjs';
+import { identifyHtml, identifyOptions, isOutputFrame, isPanelFrame, listDisplays, outputWindowOptions as outputOptions } from './displays.mjs';
 import { createWebPages, validId, validOpen } from './webpage.mjs';
 import { canSelfUpdate, initialState } from './updater-support.mjs';
 
@@ -874,8 +874,8 @@ app.on('web-contents-created', (_e, contents) => {
     if (isOutputFrame(frameName) && (url === 'about:blank' || url === '') && contents === win?.webContents) {
       return { action: 'allow', overrideBrowserWindowOptions: outputWindowOptions(String(features ?? '')) };
     }
-    // A side panel popped out of the main window (Media, Inspector or Outputs): the app's own blank popup, opened by the main window only.
-    if (/^rsmps-panel-(media|inspector|outputs)$/.test(String(frameName)) && (url === 'about:blank' || url === '') && contents === win?.webContents) {
+    // A panel popped out of the main window (Media, Inspector, Outputs, Data or Speed): the app's own blank popup, opened by the main window only.
+    if (isPanelFrame(frameName) && (url === 'about:blank' || url === '') && contents === win?.webContents) {
       return { action: 'allow', overrideBrowserWindowOptions: panelWindowOptions(frameName, String(features ?? '')) };
     }
     openExternalSafe(url);
@@ -892,7 +892,7 @@ app.on('web-contents-created', (_e, contents) => {
       });
       return;
     }
-    if (!/^rsmps-panel-/.test(String(details.frameName))) return;
+    if (!isPanelFrame(details.frameName)) return;
     panelWindows.add(child);
     child.on('closed', () => panelWindows.delete(child));
   });
@@ -935,7 +935,7 @@ async function handleDisplays(request, rel) {
 
 /** Pop-out panel windows that are open; they close with the main window. */
 const panelWindows = new Set();
-const PANEL_TITLES = { media: 'Media', inspector: 'Inspector', outputs: 'Outputs' };
+const PANEL_TITLES = { media: 'Media', inspector: 'Inspector', outputs: 'Outputs', data: 'Data', viewer: 'Viewer' };
 
 /** An ordinary resizable window for a popped-out panel. Size and place come from the features string (`width=..,left=..`) when given. */
 function panelWindowOptions(frameName, features) {
@@ -952,7 +952,10 @@ function panelWindowOptions(frameName, features) {
     minHeight: 160,
     autoHideMenuBar: true,
     backgroundColor: '#0d0f14',
-    title: `RSMPS – ${PANEL_TITLES[frameName.replace('rsmps-panel-', '')] ?? 'Panel'}`,
+    title: `RSMPS – ${frameName === 'rsmps-speed' ? 'Speed' : (PANEL_TITLES[frameName.replace('rsmps-panel-', '')] ?? 'Panel')}`,
+    // A child of the main window: it always stays above it (and minimises and closes with it) but not above other apps. `parent` works
+    // the same on Windows, macOS and Linux, so no global alwaysOnTop.
+    parent: win && !win.isDestroyed() ? win : undefined,
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false },
   };
   let x = num('left');
