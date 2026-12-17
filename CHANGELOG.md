@@ -7,6 +7,9 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 ### Added
 - **Crowd Cameras and Screen Wall show each phone's route and delay** ("Wi-Fi · 40 ms", "Internet · 120 ms", "Cloudflare · 90 ms") and switch a slow link to Cloudflare TURN by themselves when you have a key (within the safe data cap), and back to a direct link when they can. No extra traffic: it reads the video connection's own reports.
 
+### Changed
+- **Animal Pose stays smooth while playing**: it looks for the animal only every 6th picture and follows its skeleton in between (Advanced, "Detection interval"), and a slow computer no longer drops back to waiting for every picture. Paused and exported pictures look fully, as before.
+
 ### Fixed
 - **Floating cards look**, from the first test: the look is flat now, with solid colours and no gradients or grain; white marks what is on instead of violet, and Export is a quiet grey pill that turns white while an Output node is selected; Export is one pill again instead of a cut-off arrow; the tick in the Output's Send to list is a normal small checkbox; project tabs are separate pills and their preview no longer stays after the pointer leaves; trim handles on node faces are slim bars that no longer look like sockets; the single pulse on still wires is gone.
 - With the graph over the picture, the centre is an open canvas instead of a box, and its corner button pops the picture out as a viewer card (and back).
