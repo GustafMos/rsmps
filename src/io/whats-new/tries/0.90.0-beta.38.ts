@@ -78,4 +78,18 @@ export const TRIES: Try[] = [
     wires: ['pic>wall', 'wall>out'],
     focus: 'wall',
   },
+  {
+    id: 'b90-38-mesh-warp-force-pull',
+    version: '0.90.0-beta.38',
+    title: 'Mesh Warp: pull past a fold',
+    steps: ['Proportional Edit is on. Drag a middle point far across the points beside it.', 'Drag it back.'],
+    expect: 'The point follows your finger all the way, the points in its way move ahead of it and nothing overlaps. Dragging back puts them where they were.',
+    nodes: [
+      { id: 'pic', type: 'test-pattern', at: [0, 0], label: 'Test Pattern' },
+      { id: 'warp', type: 'mesh-warp', at: [320, 0], label: 'Mesh Warp', params: { soft: true, softRadius: 0.25 } },
+      { id: 'out', type: 'image-out', at: [640, 0], label: 'Output', params: { enabled: false } },
+    ],
+    wires: ['pic>warp', 'warp>out'],
+    focus: 'warp',
+  },
 ];

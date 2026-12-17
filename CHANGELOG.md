@@ -15,6 +15,7 @@ Screen Wall on wired monitors and placed by hand, a movable Speed panel, and wir
 - **Screen page: full screen on iPad.** The page has a Full screen button that works in iPad Safari. On iPhone, where Safari allows no page full screen, it shows how to get it: Share, Add to Home Screen, open from there.
 
 ### Changed
+- Mesh Warp: with Proportional Edit on, a pull past the point where the picture would fold no longer stops. The neighbours are pushed along, so the point goes where you drag it and the picture still never folds. With Proportional Edit off a point still stops before a fold.
 - The Speed panel can be dragged anywhere by its title row, folded to one line, and popped out into its own window.
 - Screen Wall outlines on the picture now match the wall's real shape (a wide wall no longer shows stretched screens).
 
