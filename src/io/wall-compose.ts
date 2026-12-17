@@ -5,9 +5,10 @@
  *  - the words: the line on the node, the "not in the photo" notes, the relay-too-old message.
  */
 import { WALL_COUNT } from '../engine/lib/wall-code';
-import { MAX_WALL_SCREENS, cssMatrix3d, screenMatrix, type WallScreen } from '../engine/lib/wall-layout';
+import { MAX_WALL_SCREENS, codeQuadFromQuad, cssMatrix3d, screenMatrix, type WallScreen } from '../engine/lib/wall-layout';
 import { wallPictureSize } from '../engine/lib/wall-picture';
 import { MAX_NAME } from '../../crowd-relay/shared/protocol';
+import { matrixCss } from '../../crowd-relay/shared/wall';
 
 /** All screens show their code (to take a photo) or the picture. */
 export type WallMode = 'codes' | 'picture';
@@ -70,6 +71,74 @@ export function placeFor(s: WallScreen, aspect: number, pw: number, ph: number):
   return { m: m.every(Number.isFinite) ? m : null, pw, ph };
 }
 
+/** What a wired display's window draws, from the node's list (the same decisions a phone page makes from `show` and `place`). */
+export interface WiredView {
+  what: 'code' | 'picture' | 'blank';
+  code: number;
+  n: number;
+  /** The style of the picture element when `what` is 'picture'. */
+  pic: { width: string; height: string; transform: string } | null;
+}
+
+/**
+ * What the window of wired screen `id` shows. `size` is the window's real size in CSS px. A wired screen that already has a place KEEPS it
+ * when the window's size changes (a window that went full screen is still the same physical screen): the quad stays and the picture's
+ * matrix maps it to the new size, so the picture goes on showing. A screen with no place shows its code. Null when the screen is not in the list.
+ */
+export function wiredView(list: readonly WallScreen[], id: string, aspect: number, pw: number, ph: number, mode: WallMode, size: { w: number; h: number }): WiredView | null {
+  const i = list.findIndex((s) => s.id === id);
+  if (i < 0) return null;
+  const s = list[i];
+  const show = showFor(s, i + 1, mode);
+  const place = placeFor({ ...s, w: size.w, h: size.h }, aspect, pw, ph);
+  if (show.what === 'picture' && place.m) return { ...show, what: 'picture', pic: { width: `${pw}px`, height: `${ph}px`, transform: matrixCss(place.m) } };
+  return { ...show, what: show.what === 'blank' ? 'blank' : 'code', pic: null };
+}
+
+/**
+ * A wired window reports its real size. The list after it, or null when nothing changes. A screen that has a place keeps it (the same
+ * physical rectangle on the wall: only w / h change) and is marked `resized`, because the photo may have been taken in the other size;
+ * the next photo clears the mark. A screen with no place just takes the size.
+ */
+export function applySize(list: readonly WallScreen[], id: string, w: number, h: number): WallScreen[] | null {
+  const i = list.findIndex((s) => s.id === id);
+  if (i < 0 || w < 1 || h < 1) return null;
+  const s = list[i];
+  if (s.w === w && s.h === h) return null;
+  const placed = s.found !== false;
+  const next: WallScreen = placed ? { ...s, w, h, codeQuad: codeQuadFromQuad(s.quad, w, h), resized: true } : { ...s, w, h };
+  return list.map((x, k) => (k === i ? next : x));
+}
+
+/** The line under a screen that has no place yet (`found: false`): what to do next, in plain words. */
+export function unplacedLine(list: readonly WallScreen[], s: WallScreen, o: { shotBy: boolean; here: boolean }): string {
+  if (o.shotBy) return 'Took the photo. It is not in the photo, so place it by hand.';
+  // no screen has a place yet: this is the first photo that is still to come
+  if (list.every((x) => x.found === false)) return !o.here && s.wired ? 'Start it to show its code, then take the photo' : 'Showing its code: take the photo';
+  return o.here ? 'Not in the photo. Take the photo again with its code showing, or place it by hand.' : 'Not in the photo';
+}
+
+/** The line under a screen that has a place but needs a look (empty when nothing). */
+export function placeNote(s: WallScreen): string {
+  if (s.found === false) return '';
+  if (s.resized) return 'Its size changed since the photo: take the photo again if it looks off';
+  if (s.check) return 'Check its place';
+  return '';
+}
+
+/** A new wired display entry: "Display 2", "Display 3" ... (the main display is 1), the next free code, a monitor shape, no place yet. A full wall adds nothing. */
+export function addWiredScreen(list: readonly WallScreen[]): WallScreen[] {
+  const code = lowestFreeCode(list.map((s) => s.code));
+  if (code < 0 || list.length >= MAX_WALL_SCREENS) return [...list];
+  const names = new Set(list.map((s) => s.name));
+  let n = 2;
+  while (names.has(`Display ${n}`)) n++;
+  const used = new Set(list.map((s) => s.id));
+  let k = list.length + 1;
+  while (used.has(`s${k}`)) k++;
+  return [...list, { id: `s${k}`, name: `Display ${n}`, code, quad: [[0, 0], [1, 0], [1, 1], [0, 1]], w: 1280, h: 720, on: true, found: false, wired: true }];
+}
+
 export interface ScreenState {
   /** the screen is connected and has said hello */
   here: boolean;
@@ -92,15 +161,18 @@ export const DOT_TEXT: Record<DotState, string> = { connecting: 'Connecting', co
 
 /** The line on the node face. */
 export function liveSummary(list: readonly WallScreen[], states: ReadonlyMap<string, ScreenState>, mode: WallMode, room: { made: boolean; norelay?: boolean; ended?: boolean; offline?: boolean; failed?: boolean }): string {
-  if (!room.made && room.failed) return 'Could not make the room: select this node';
-  if (!room.made) return room.norelay ? 'Needs your relay: one-time setup in the inspector' : 'making the room…';
-  if (room.ended) return 'room ended: make a new one';
-  if (room.offline) return 'reconnecting…';
+  const wired = list.filter((s) => s.wired).length;
+  // wired displays need no relay: with only those, the room's state is not what the line is about
+  const noRoomNeeded = !room.made && wired > 0 && wired === list.length;
+  if (!noRoomNeeded && !room.made && room.failed) return 'Could not make the room: select this node';
+  if (!room.made && !noRoomNeeded) return room.norelay ? 'Needs your relay: one-time setup in the inspector' : 'making the room…';
+  if (!noRoomNeeded && room.ended) return 'room ended: make a new one';
+  if (!noRoomNeeded && room.offline) return 'reconnecting…';
   const here = [...states.values()].filter((s) => s.here).length;
   const total = Math.max(list.length, here);
   if (total === 0) return 'No screens yet: scan the QR code on each device';
   const showing = list.filter((s) => dotOf(s, states.get(s.id), mode) === 'picture').length;
-  const n = `${total} screen${total === 1 ? '' : 's'}`;
+  const n = `${total} screen${total === 1 ? '' : 's'}${wired ? ` · ${wired} wired` : ''}`;
   if (showing > 0) return `${n} · ${showing} showing the picture`;
   const lost = list.filter((s) => s.found === false).length;
   return list.length && lost === list.length ? `${n} · take a photo of them` : `${n} · none showing the picture yet`;

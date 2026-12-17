@@ -1,7 +1,7 @@
 import { defineNode } from '../../define';
 import { drawSurfaces } from '../../lib/warp-gpu';
 import { conformRect } from '../../../io/frame';
-import { DEFAULT_ASPECT, readAspect, readScreens, wallGuideLines } from '../../lib/wall-layout';
+import { DEFAULT_ASPECT, readAspect, readScreens, wallFrame, wallGuideLines } from '../../lib/wall-layout';
 import { wallPictureSize } from '../../lib/wall-picture';
 import type { ImageValue } from '../../types';
 
@@ -14,7 +14,8 @@ export const wallSummary = (p: Record<string, unknown>): string => {
   const list = readScreens(p.screens);
   if (!list.length) return 'No screens yet: drop a photo of the screens';
   const lost = list.filter((s) => s.found === false).length;
-  const n = `${list.length} screen${list.length === 1 ? '' : 's'}`;
+  const wired = list.filter((s) => s.wired).length;
+  const n = `${list.length} screen${list.length === 1 ? '' : 's'}${wired ? ` · ${wired} wired` : ''}`;
   return lost ? `${n} · ${lost} not found in the photo` : n;
 };
 
@@ -44,7 +45,7 @@ export default defineNode({
     does: 'Lays one picture across many separate screens. Every screen shows a square code; you take one photo of all of them and the node learns where each one is.',
     steps: [
       'Wire the picture you want on the wall into Image. It shows every screen\'s outline and number once they are placed.',
-      'Open the page on each phone or screen so it shows its code (use Show a code here to try it on a second window). In the desktop app this works right away on your Wi-Fi, with no account; a free Cloudflare relay is only needed for screens on other networks and in the web version (the panel shows the steps).',
+      'Scan the QR code on each phone, or press Add a wired display for a monitor plugged into this computer. Each screen shows its code. In the desktop app phones join over your Wi-Fi with no account; wired displays need no network at all.',
       'Take one photo of all the screens, or drop a photo into the node panel. The screens appear on the picture.',
       'Moved a phone? Take the photo again. To tidy one by hand, drag its corners on the picture.',
     ],
@@ -142,7 +143,9 @@ export default defineNode({
         : src;
     }
     if (!ctx.params.guides || !list.some((s) => s.on && s.found !== false)) return { image: src, ...(wall ? { wall } : {}) };
-    const lines = wallGuideLines(list, src.width, src.height);
+    // the outlines sit where the wall picture lies on this picture (cut or squeezed to the wall's shape), so a 4:1 wall is drawn 4:1
+    const wallSize = wallPictureSize(readAspect(ctx.params.aspect), Number(ctx.params.quality));
+    const lines = wallGuideLines(list, src.width, src.height, wallFrame(wallSize.width, wallSize.height, src.width, src.height, ctx.params.fit === 'stretch' ? 'stretch' : 'fill'));
     return { image: drawSurfaces(ctx.gpu, src, [{ src, tri: FULL }], lines), ...(wall ? { wall } : {}) };
   },
 });

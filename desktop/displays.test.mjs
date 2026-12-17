@@ -5,6 +5,11 @@ const d1 = { id: 1, label: 'Built-in', bounds: { x: 0, y: 0, width: 1920, height
 const d2 = { id: 2, label: '', bounds: { x: 1920, y: 0, width: 1280, height: 720 }, workArea: { x: 1920, y: 0, width: 1280, height: 720 } };
 
 describe('desktop output windows and displays', () => {
+  it('allows the wired Screen Wall windows rsmps-wall-1..8 only, opened like an output window', () => {
+    for (const ok of ['rsmps-wall-1', 'rsmps-wall-8']) expect(isOutputFrame(ok)).toBe(true);
+    for (const bad of ['rsmps-wall', 'rsmps-wall-0', 'rsmps-wall-9', 'rsmps-wall-10', 'xrsmps-wall-1', 'rsmps-wall-1x']) expect(isOutputFrame(bad)).toBe(false);
+    expect(outputWindowOptions('popup=yes,display=2,fs=1', [d1, d2], d1)).toMatchObject({ fullscreen: true, frame: false });
+  });
   it('allows the old frame name and rsmps-output-1..8 only', () => {
     for (const ok of ['rsmps-output', 'rsmps-output-1', 'rsmps-output-8']) expect(isOutputFrame(ok)).toBe(true);
     for (const bad of ['rsmps-output-0', 'rsmps-output-9', 'rsmps-output-10', 'rsmps-output-', 'xrsmps-output', 'rsmps-output-1x', 'rsmps-panel-media', '', undefined]) expect(isOutputFrame(bad)).toBe(false);

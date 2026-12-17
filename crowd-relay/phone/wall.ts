@@ -7,6 +7,7 @@ import type { FromScreen, Signal } from '../shared/protocol';
 import { PHOTO_CHUNK, codeRectOnScreen, photoMessages, wallCellWhite } from '../shared/wall';
 import { LINK_REPORT_MS, PHOTO_MAX_SIDE, WALL_TEXT, defaultName, initialWall, jitterTarget, linkFromStats, parseWallLocation, photoSize, pictureStyle, reduceWall, treeDiff, viewOf, wallReconnectDelay, wallWsUrl, type LinkMemory, type WallEvent, type WallState } from './wall-logic';
 import { clientIdOr, iceFrom, iceHasTurn, iceUrl, routeWant, STUN_ONLY } from './logic';
+import { enterFullScreen, layoutBox, mountFullScreenBar, type FullBar } from './wall-fullscreen';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const loc = parseWallLocation(window.location);
@@ -37,9 +38,10 @@ let stream: MediaStream | null = null;
 const kids = new Map<string, Kid>();
 let linkMem: LinkMemory | null = null;
 let linkTimer: number | undefined;
+let fsBar: FullBar | undefined;
 
 const send = (m: FromScreen) => { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); };
-const size = () => ({ w: Math.max(1, Math.round(window.innerWidth)), h: Math.max(1, Math.round(window.innerHeight)), dpr: Math.round((window.devicePixelRatio || 1) * 100) / 100 });
+const size = () => ({ ...layoutBox(document.body, window), dpr: Math.round((window.devicePixelRatio || 1) * 100) / 100 });
 function sendHello() {
   const s = size();
   lastSize = `${s.w}x${s.h}`;
@@ -74,6 +76,7 @@ function render() {
   vis('moved', v === 'code' && state.moved);
   vis('info', v === 'wait' || v === 'stopped' || v === 'blank');
   vis('photo', v === 'camera');
+  fsBar?.update(v);
   $('joinTitle').textContent = WALL_TEXT.join;
   $('joinHint').textContent = WALL_TEXT.joinHint;
   $('photoLabel').textContent = WALL_TEXT.camera;
@@ -313,7 +316,7 @@ function reportLink() {
 async function join() {
   dispatch({ type: 'tap' });
   try { sessionStorage.setItem(STARTED_KEY, '1'); } catch { /* private mode */ }
-  try { await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); } catch { /* iPhone Safari has no full screen for pages: the page already fills the window */ }
+  await enterFullScreen(document.documentElement); // iPhone Safari has none: the bar then says how (Add to Home Screen)
   void getWake();
   void ($('pic') as HTMLVideoElement).play().catch(() => {});
 }
@@ -387,6 +390,7 @@ function boot() {
     return;
   }
   lastSize = `${size().w}x${size().h}`;
+  fsBar = mountFullScreenBar({ onChange: () => window.dispatchEvent(new Event('resize')), getSize: () => size() });
   render();
   // a reload of this page in this tab goes on by itself (the person already agreed); full screen and keeping awake need a tap again
   let again = false;
