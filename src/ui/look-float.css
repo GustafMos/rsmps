@@ -834,3 +834,13 @@ html[data-look='float'] .rs-btn.rs-tl__rec.is-on, html[data-look='float'] .rs-tl
 html[data-look='float'] .rs-btn.rs-rec__btn.is-armed, html[data-look='float'] .rs-rec__btn.is-armed { border-color: var(--danger); }
 html[data-look='float'] .rs-btn.rs-viewer__rec.is-on, html[data-look='float'] .rs-viewer__rec.is-on, html[data-look='float'] .rs-btn.rs-viewer__smbtn.is-on, html[data-look='float'] .rs-viewer__smbtn.is-on { border-color: var(--danger); color: var(--danger); background: color-mix(in srgb, var(--danger) 14%, transparent); }
 html[data-look='float'] .rs-toast--ok { border-color: color-mix(in srgb, var(--ok) 55%, transparent); }
+
+/* Speed panel: a flat dark card, draggable on a mouse screen */
+html[data-look='float'] .rs-speed { background: var(--card); border: 1px solid var(--card-line); border-radius: var(--r-card); box-shadow: var(--shadow-card); backdrop-filter: none; }
+html[data-look='float'] .rs-speed--popped { border: 0; border-radius: 0; box-shadow: none; }
+html[data-look='float'] .rs-speed__head .rs-btn { background: transparent; border: 0; border-radius: var(--r-ctl); }
+html[data-look='float'] .rs-speed__head .rs-btn:hover { background: var(--on-soft); color: var(--on-text); }
+html[data-look='float'] .rs-speed__head .rs-btn:focus-visible { outline: 2px solid var(--on); outline-offset: 1px; }
+html[data-look='float'] .rs-speed__row { border-radius: var(--r-row); background: var(--bg-3); }
+html[data-look='float'] .rs-speed__row:hover { background: var(--on-soft); }
+html[data-look='float'] .rs-speed__switch input { accent-color: var(--on); }
