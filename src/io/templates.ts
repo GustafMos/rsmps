@@ -643,7 +643,7 @@ export const TEMPLATES: Template[] = [
     id: 'touch-wall',
     title: 'Touch the wall',
     group: 'Video art',
-    description: 'Touch a phone, tablet or monitor of a Screen Wall and a ring follows your finger across all the screens. Scan the code on each screen, then touch any of them. Wire Screen Touch\'s Position into anything that should follow a finger.',
+    description: 'Touch any phone, tablet or monitor of a Screen Wall and a ring follows your finger across all the screens. Scan the code on each screen, then touch one.',
     graph: build(
       'Touch the wall',
       [

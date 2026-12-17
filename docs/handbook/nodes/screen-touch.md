@@ -43,4 +43,4 @@ Where fingers touch the screens of a Screen Wall (phones, tablets, monitors), as
 
 These templates use it. Open one and press play.
 
-- **Touch the wall** (template): Touch a phone, tablet or monitor of a Screen Wall and a ring follows your finger across all the screens. Scan the code on each screen, then touch any of them. Wire Screen Touch's Position into anything that should follow a finger.
+- **Touch the wall** (template): Touch any phone, tablet or monitor of a Screen Wall and a ring follows your finger across all the screens. Scan the code on each screen, then touch one.

@@ -47,6 +47,6 @@ A crisp vector shape (rectangle, ellipse, polygon, star, line or ring) with fill
 
 These templates use it. Open one and press play.
 
-- **Touch the wall** (template): Touch a phone, tablet or monitor of a Screen Wall and a ring follows your finger across all the screens. Scan the code on each screen, then touch any of them. Wire Screen Touch's Position into anything that should follow a finger.
+- **Touch the wall** (template): Touch any phone, tablet or monitor of a Screen Wall and a ring follows your finger across all the screens. Scan the code on each screen, then touch one.
 - **Every thing its own look** (template): Colorful shapes drift across a dark picture and every one gets its own effect and a name tag, even as it moves. Swap the shapes for a camera or video to do it to real things.
 - **Turn one picture into another** (template): The pixels of a rainbow picture fly across and rearrange themselves into a gold star on a dark sky. Swap either picture for your own.
