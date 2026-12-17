@@ -47,6 +47,13 @@ export function makePluginEditor(ed: Editor): PluginEditor {
     stateOf: (nodeId) => ed.liveStateOf(nodeId),
     workMode: () => ed.state.graph.project.workMode,
     setWorkMode: (mode) => ed.setProject({ workMode: mode }),
+    playing: () => !!ed.io.player.getState().playing,
+    setPlaying: (on) => {
+      if (on) {
+        void ed.io.player.enableAudio?.();
+        ed.io.player.play();
+      } else ed.io.player.pause();
+    },
     subscribe: (fn) => ed.store.subscribe(fn),
   };
 }

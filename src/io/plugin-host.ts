@@ -36,6 +36,10 @@ export interface PluginEditor {
   workMode(): 'live' | 'render' | undefined;
   /** Switch the project's work mode (inside `batch`, part of the one undo step). A pack's one-step setup uses it so the thing it just built works at once. */
   setWorkMode(mode: 'live' | 'render'): void;
+  /** Is the project playing (the playhead running)? Live nodes and live pictures only move while it is. */
+  playing(): boolean;
+  /** Play or pause the project, like the transport's button (from a tap, so the browser allows sound). Not an edit: nothing goes on the undo stack. */
+  setPlaying(on: boolean): void;
   /** Called after every change of the graph or the selection. Returns the stop function. */
   subscribe(fn: () => void): () => void;
 }
