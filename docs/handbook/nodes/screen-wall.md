@@ -7,7 +7,7 @@ Lays one picture across many separate screens. Every screen shows a square code;
 ## How to use
 
 1. Wire the picture you want on the wall into Image. It shows every screen's outline and number once they are placed.
-2. Open the page on each phone or screen so it shows its code (use Show a code here to try it on a second window).
+2. Open the page on each phone or screen so it shows its code (use Show a code here to try it on a second window). In the desktop app this works right away on your Wi-Fi, with no account; a free Cloudflare relay is only needed for screens on other networks and in the web version (the panel shows the steps).
 3. Take one photo of all the screens, or drop a photo into the node panel. The screens appear on the picture.
 4. Moved a phone? Take the photo again. To tidy one by hand, drag its corners on the picture.
 

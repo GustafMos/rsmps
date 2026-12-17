@@ -4,6 +4,10 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+## [0.90.0-beta.37] - 2026-12-16
+
+Floating cards fixed after the first test (flat, white accent), faster playback in Firefox, and Crowd Cameras and Screen Wall on your Wi-Fi with no Cloudflare setup.
+
 ### Added
 - **Screen Wall screens pass the picture on**: with more than 4 screens, the extra ones get the picture from another screen on the same Wi-Fi instead of from this computer (each screen feeds at most two others), so a big wall no longer needs this computer to send to every screen. A screen with a poor link is moved to another screen or back to this computer by itself, all screens wait for the slowest so the wall stays in step, and the screen list says "via Screen 2 · 80 ms". In the node's Advanced settings, **Routing** (Automatic, Direct only, Pass along) and **Direct feeds** (default 4) set it.
 - **Crowd Cameras and Screen Wall show each phone's route and delay** ("Wi-Fi · 40 ms", "Internet · 120 ms", "Cloudflare · 90 ms") and switch a slow link to Cloudflare TURN by themselves when you have a key (within the safe data cap), and back to a direct link when they can. No extra traffic: it reads the video connection's own reports.
@@ -11,6 +15,7 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 ### Fixed
 - **Floating cards look**, from the first test: the look is flat now, with solid colours and no gradients or grain; white marks what is on instead of violet, and Export is a quiet grey pill that turns white while an Output node is selected; Export is one pill again instead of a cut-off arrow; the tick in the Output's Send to list is a normal small checkbox; project tabs are separate pills and their preview no longer stays after the pointer leaves; trim handles on node faces are slim bars that no longer look like sockets; the single pulse on still wires is gone.
 - With the graph over the picture, the centre is an open canvas instead of a box, and its corner button pops the picture out as a viewer card (and back).
+- **Fill cache** on a still picture no longer leaves gaps in the green bar: once nothing moves, the whole bar is green and it stays "Nothing moves here" (before, the check was sometimes lost between rounds and a few frames were drawn).
 - The graph no longer opens zoomed out so far that nodes are unreadable in the Floating cards look (never below 70% on its own).
 - Scope Waterfall and other setups where a video's Sound drives a picture played far too slowly. A Sound wire made the video decode a whole picture every time the picture node was drawn; with Infinite Zoom's "frames older per level" that was 17 video pictures per frame. A Sound wire no longer draws the source's picture.
 - While playing, effects that look back in time (Infinite Zoom with older levels, Echo, Frame Blend, Motion Smear and others) reuse the pictures that were really drawn instead of drawing each earlier frame again. Frames that playback skipped no longer make it slower still. Paused pictures and exports are exact, as before.
