@@ -13,6 +13,9 @@ export type PanelId = 'media' | 'inspector' | 'outputs' | 'data';
 export type PanelSide = 'left' | 'right';
 export const PANEL_IDS: readonly PanelId[] = ['media', 'inspector', 'outputs', 'data'];
 export const PANEL_TITLES: Record<PanelId, string> = { media: 'Media', inspector: 'Inspector', outputs: 'Outputs', data: 'Data' };
+/** Everything that can be shown in a window of its own: the four side panels and the Viewer (which never sits in a column or the rail). */
+export type PopId = PanelId | 'viewer';
+export const POP_TITLES: Record<PopId, string> = { ...PANEL_TITLES, viewer: 'Viewer' };
 
 export interface PanelState {
   side: PanelSide;
@@ -30,8 +33,10 @@ export interface PanelLayout {
   panels: Record<PanelId, PanelState>;
   /** Share of the column height each panel gets (relative weights). */
   split: Record<PanelId, number>;
+  /** The Viewer is shown in its own window instead of in the middle of the main window. */
+  viewerPopped: boolean;
   /** Where each pop-out window was last (size and position). */
-  bounds: Partial<Record<PanelId, PopBounds>>;
+  bounds: Partial<Record<PopId, PopBounds>>;
 }
 
 export const PANELS_KEY = 'rsmps.ui.panels';
@@ -48,6 +53,7 @@ export function defaultLayout(): PanelLayout {
       data: { side: 'right', open: false, popped: false }, // opened from View > Panels or a node's "Show its data"
     },
     split: { media: 1, inspector: 0.7, outputs: 0.3, data: 1 },
+    viewerPopped: false,
     bounds: {},
   };
 }
@@ -58,7 +64,8 @@ const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinit
 export function sanitizeLayout(raw: unknown): PanelLayout {
   const d = defaultLayout();
   if (!raw || typeof raw !== 'object') return d;
-  const r = raw as { panels?: Record<string, Partial<PanelState>>; split?: Record<string, unknown>; bounds?: Record<string, Partial<PopBounds>> };
+  const r = raw as { panels?: Record<string, Partial<PanelState>>; split?: Record<string, unknown>; bounds?: Record<string, Partial<PopBounds>>; viewerPopped?: unknown };
+  d.viewerPopped = r.viewerPopped === true;
   for (const id of PANEL_IDS) {
     const p = r.panels?.[id];
     if (p && typeof p === 'object') {
@@ -71,6 +78,8 @@ export function sanitizeLayout(raw: unknown): PanelLayout {
     }
     const s = r.split?.[id];
     if (num(s) && s > 0 && s < 100) d.split[id] = s;
+  }
+  for (const id of [...PANEL_IDS, 'viewer'] as PopId[]) {
     const b = r.bounds?.[id];
     if (b && num(b.x) && num(b.y) && num(b.w) && num(b.h) && b.w >= 200 && b.h >= 120 && b.w < 10000 && b.h < 10000) d.bounds[id] = { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.w), h: Math.round(b.h) };
   }
@@ -182,9 +191,10 @@ export function movePanel(id: PanelId, side: PanelSide): void {
   update((l) => patchPanel(l, id, { side, open: true, popped: false }));
 }
 /** Put a popped-out panel back in its column. */
-export function dockBack(id: PanelId): void {
+export function dockBack(id: PopId): void {
   closePopup(id);
-  update((l) => (l.panels[id].popped ? patchPanel(l, id, { popped: false, open: true }) : l));
+  if (id === 'viewer') update((l) => (l.viewerPopped ? { ...l, viewerPopped: false } : l));
+  else update((l) => (l.panels[id].popped ? patchPanel(l, id, { popped: false, open: true }) : l));
 }
 export function setSplit(upper: PanelId, lower: PanelId, frac: number): void {
   update((l) => splitBetween(l, upper, lower, frac));
@@ -193,30 +203,30 @@ export function resetSplit(upper: PanelId, lower: PanelId): void {
   const d = defaultLayout().split;
   update((l) => ({ ...l, split: { ...l.split, [upper]: d[upper], [lower]: d[lower] } }));
 }
-export function setBounds(id: PanelId, b: PopBounds): void {
+export function setBounds(id: PopId, b: PopBounds): void {
   const cur = panelsStore.get().bounds[id];
   if (cur && cur.x === b.x && cur.y === b.y && cur.w === b.w && cur.h === b.h) return;
   update((l) => ({ ...l, bounds: { ...l.bounds, [id]: b } }));
 }
 /** Defaults for everything: all panels docked back where they started and every pop-out window closed. */
 export function resetPanelLayout(): void {
-  for (const id of PANEL_IDS) closePopup(id);
+  for (const id of [...PANEL_IDS, 'viewer'] as PopId[]) closePopup(id);
   update(() => defaultLayout());
 }
 
 /* ------------------------------------------------------------ pop-out windows */
 
-const popups = new Map<PanelId, Window>();
-const popupInfo = new Map<PanelId, { onTop: boolean; note: string | null }>();
+const popups = new Map<PopId, Window>();
+const popupInfo = new Map<PopId, { onTop: boolean; note: string | null }>();
 let unloading = false;
 /** True once the main window started closing: a pop-out that goes away then keeps its place for the next start. */
 export const isUnloading = (): boolean => unloading;
-const DEFAULT_SIZE: Record<PanelId, { w: number; h: number }> = { media: { w: 360, h: 720 }, inspector: { w: 380, h: 720 }, outputs: { w: 380, h: 420 }, data: { w: 520, h: 520 } };
+const DEFAULT_SIZE: Record<PopId, { w: number; h: number }> = { media: { w: 360, h: 720 }, inspector: { w: 380, h: 720 }, outputs: { w: 380, h: 420 }, data: { w: 520, h: 520 }, viewer: { w: 960, h: 600 } };
 
-export const popupName = (id: PanelId) => `rsmps-panel-${id}`;
+export const popupName = (id: PopId) => `rsmps-panel-${id}`;
 
 /** The open window of a popped-out panel, if it still exists. */
-export function getPopup(id: PanelId): Window | null {
+export function getPopup(id: PopId): Window | null {
   const w = popups.get(id);
   if (w && w.closed) {
     popups.delete(id);
@@ -226,11 +236,11 @@ export function getPopup(id: PanelId): Window | null {
 }
 
 /** Whether the panel's window is the on-top (Picture-in-Picture) kind, and what to tell the user about its place. */
-export function getPopupInfo(id: PanelId): { onTop: boolean; note: string | null } {
+export function getPopupInfo(id: PopId): { onTop: boolean; note: string | null } {
   return popupInfo.get(id) ?? { onTop: false, note: null };
 }
 
-function closePopup(id: PanelId): void {
+function closePopup(id: PopId): void {
   const w = popups.get(id);
   popups.delete(id);
   popupInfo.delete(id);
@@ -241,7 +251,7 @@ function closePopup(id: PanelId): void {
   }
 }
 
-function requestFor(id: PanelId): WindowRequest {
+function requestFor(id: PopId): WindowRequest {
   const b = panelsStore.get().bounds[id];
   const size = DEFAULT_SIZE[id];
   const w = b?.w ?? size.w;
@@ -255,14 +265,14 @@ function requestFor(id: PanelId): WindowRequest {
   };
 }
 
-function keep(id: PanelId, o: OpenedWindow): Window {
+function keep(id: PopId, o: OpenedWindow): Window {
   popups.set(id, o.win);
   popupInfo.set(id, { onTop: o.onTop, note: o.note });
   return o.win;
 }
 
 /** An ordinary pop-up for a panel, at once (no click needed in the desktop app; in a browser a blocked pop-up gives null). Used to reopen at app start. */
-export function openPopupWindow(id: PanelId): Window | null {
+export function openPopupWindow(id: PopId): Window | null {
   const existing = getPopup(id);
   if (existing) return existing;
   const o = openNormalWindow(requestFor(id));
@@ -272,7 +282,7 @@ export function openPopupWindow(id: PanelId): Window | null {
 export const POPUP_BLOCKED = 'The panel window was blocked. Allow pop-ups for this site (the icon at the right of the address bar), then try again.';
 
 /** Move a panel into its own window, on top of the main window where the browser can (see popupWindow.ts). Call it inside the click. `notify` hears about a blocked pop-up. */
-export async function popOut(id: PanelId, notify?: (message: string, kind: 'error') => void): Promise<boolean> {
+export async function popOut(id: PopId, notify?: (message: string, kind: 'error') => void): Promise<boolean> {
   if (!getPopup(id)) {
     const o = await openWindow(requestFor(id));
     if (!o) {
@@ -281,7 +291,7 @@ export async function popOut(id: PanelId, notify?: (message: string, kind: 'erro
     }
     keep(id, o);
   }
-  update((l) => patchPanel(l, id, { open: true, popped: true }));
+  update((l) => (id === 'viewer' ? { ...l, viewerPopped: true } : patchPanel(l, id, { open: true, popped: true })));
   return true;
 }
 

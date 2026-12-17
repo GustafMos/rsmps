@@ -57,8 +57,9 @@ export function TopBar() {
   const open = () => ed.openFileTab();
   const cls = useViewportClass();
   const panels = usePanels((s) => s.panels);
+  const viewerPopped = usePanels((s) => s.viewerPopped);
   const panelAct = usePanelActions();
-  const viewItems = panelMenuItems(panels, panelAct);
+  const viewItems = panelMenuItems(panels, panelAct, viewerPopped);
   const save = () => ed.saveFile();
   const mem = io.memory();
   const mb = Math.round((mem.engineCacheBytes + mem.gpuPoolBytes + mem.frameCacheBytes + mem.decodedMediaBytes) / 1048576);

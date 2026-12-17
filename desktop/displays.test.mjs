@@ -56,8 +56,8 @@ describe('desktop output windows and displays', () => {
 });
 
 describe('isPanelFrame', () => {
-  it('allows the four panels and the speed panel only', () => {
-    for (const ok of ['rsmps-panel-media', 'rsmps-panel-inspector', 'rsmps-panel-outputs', 'rsmps-panel-data', 'rsmps-speed']) expect(isPanelFrame(ok)).toBe(true);
+  it('allows the four panels, the viewer and the speed panel only', () => {
+    for (const ok of ['rsmps-panel-media', 'rsmps-panel-inspector', 'rsmps-panel-outputs', 'rsmps-panel-data', 'rsmps-panel-viewer', 'rsmps-speed']) expect(isPanelFrame(ok)).toBe(true);
     for (const bad of ['rsmps-panel-', 'rsmps-panel-x', 'rsmps-panel-data2', 'xrsmps-speed', 'rsmps-speed-2', 'rsmps-output', '', undefined]) expect(isPanelFrame(bad)).toBe(false);
   });
 });

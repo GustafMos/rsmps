@@ -41,6 +41,7 @@
 .rs-popout__note { flex: none; margin: 0; padding: var(--s-1) var(--s-3); font-size: var(--fs-xs); color: var(--text-dim); border-bottom: 1px solid var(--line); }
 .rs-popout__body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .rs-popout__body > .rs-pnl { flex: 1; }
+.rs-popout__body > .rs-panel--popped { flex: 1; min-height: 0; }
 
 /* The way back for a closed panel: a slim strip down the window edge, or a row under the panels still open */
 .rs-pnl__again--strip { flex: none; width: 30px; display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 8px 3px; background: var(--bg-1); }

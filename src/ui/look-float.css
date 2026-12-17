@@ -236,6 +236,10 @@ html[data-look='float'] .rs-pnl__divider:focus-visible::after { opacity: 1; back
 html[data-look='float'] .rs-pnl__again--strip, html[data-look='float'] .rs-pnl__again--row { background: transparent; border: 0; }
 html[data-look='float'] .rs-pnl__again-btn { background: var(--card); border: 1px solid var(--card-line); border-radius: var(--r-ctl); }
 html[data-look='float'] .rs-popout { background: var(--bg-0); }
+/* the Viewer in its own window: the window is the card, so the picture fills it with square corners */
+html[data-look='float'] .rs-popout__body > .rs-panel--popped { background: transparent; border: 0; border-radius: 0; box-shadow: none; }
+html[data-look='float'] .rs-popout .rs-viewer-wrap { padding: 0 var(--s-2) var(--s-2); }
+html[data-look='float'] .rs-popout .rs-viewer-wrap > .rs-viewer { border-radius: 0; box-shadow: none; }
 
 /* Media (left card) and Outputs */
 html[data-look='float'] .rs-side__sec { border-bottom: 0; }

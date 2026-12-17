@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { nodeAtPath } from '../../engine/group';
 import type { PerfSnapshot } from '../../io/perf';
 import { Icon } from '../components/Icon';
-import { OwnerDocContext } from '../lib/ownerDoc';
+import { OwnerDocContext, useOwnerDoc, useOwnerWin } from '../lib/ownerDoc';
 import { openWindow, popOutHint } from '../panels/popupWindow';
 import { SHELL, forwardShortcuts, mirrorStyles } from '../panels/PopoutWindow';
 import { revealNodes } from '../store/media';
@@ -119,35 +119,39 @@ function usePopupRoot(win: Window | null, onGone: () => void): { doc: Document; 
 /** The default place: top-left of the picture. Follows the picture when the layout changes. */
 function useViewerCorner(): { x: number; y: number } {
   const [c, setC] = useState({ x: 8, y: 8 });
+  const doc = useOwnerDoc();
+  const ownWin = useOwnerWin();
   useLayoutEffect(() => {
     const measure = () => {
-      const r = document.querySelector('.rs-viewer')?.getBoundingClientRect();
+      const r = doc.querySelector('.rs-viewer')?.getBoundingClientRect();
       if (!r) return;
       const next = { x: Math.round(r.left) + 8, y: Math.round(r.top) + 8 };
       setC((o) => (o.x === next.x && o.y === next.y ? o : next));
     };
     measure();
-    window.addEventListener('resize', measure);
+    ownWin.addEventListener('resize', measure);
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
-    const v = document.querySelector('.rs-viewer');
+    const v = doc.querySelector('.rs-viewer');
     if (ro && v) ro.observe(v);
     const t = window.setInterval(measure, 600); // the side columns can be dragged without a window resize
     return () => {
-      window.removeEventListener('resize', measure);
+      ownWin.removeEventListener('resize', measure);
       ro?.disconnect();
       window.clearInterval(t);
     };
-  }, []);
+  }, [doc, ownWin]);
   return c;
 }
 
 function useWindowSize(): { w: number; h: number } {
-  const [s, setS] = useState({ w: window.innerWidth, h: window.innerHeight });
+  const w = useOwnerWin();
+  const [s, setS] = useState({ w: w.innerWidth, h: w.innerHeight });
   useEffect(() => {
-    const on = () => setS({ w: window.innerWidth, h: window.innerHeight });
-    window.addEventListener('resize', on);
-    return () => window.removeEventListener('resize', on);
-  }, []);
+    const on = () => setS({ w: w.innerWidth, h: w.innerHeight });
+    on();
+    w.addEventListener('resize', on);
+    return () => w.removeEventListener('resize', on);
+  }, [w]);
   return s;
 }
 
@@ -162,6 +166,7 @@ export function SpeedPanel() {
   const popupNote = useSelector(speedPopup, (s) => s.note);
   const vp = useViewport();
   const win = useWindowSize();
+  const ownWin = useOwnerWin();
   const corner = useViewerCorner();
   const panel = useRef<HTMLDivElement>(null);
   const nameOf = useMemo(
@@ -205,14 +210,14 @@ export function SpeedPanel() {
       const d = drag.current;
       const el = panel.current;
       if (!d || d.id !== e.pointerId || !el) return;
-      const p = clampSpeedPos(e.clientX - d.dx, e.clientY - d.dy, el.offsetWidth, window.innerWidth, window.innerHeight);
+      const p = clampSpeedPos(e.clientX - d.dx, e.clientY - d.dy, el.offsetWidth, ownWin.innerWidth, ownWin.innerHeight);
       d.x = p.x;
       d.y = p.y;
       el.style.left = `${p.x}px`;
       el.style.top = `${p.y}px`;
-      el.style.maxHeight = `${Math.max(SPEED_HEAD_H, window.innerHeight - p.y - 8)}px`;
+      el.style.maxHeight = `${Math.max(SPEED_HEAD_H, ownWin.innerHeight - p.y - 8)}px`;
     },
-    [],
+    [ownWin],
   );
   const onHeadUp = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
     const d = drag.current;

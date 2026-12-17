@@ -935,7 +935,7 @@ async function handleDisplays(request, rel) {
 
 /** Pop-out panel windows that are open; they close with the main window. */
 const panelWindows = new Set();
-const PANEL_TITLES = { media: 'Media', inspector: 'Inspector', outputs: 'Outputs', data: 'Data' };
+const PANEL_TITLES = { media: 'Media', inspector: 'Inspector', outputs: 'Outputs', data: 'Data', viewer: 'Viewer' };
 
 /** An ordinary resizable window for a popped-out panel. Size and place come from the features string (`width=..,left=..`) when given. */
 function panelWindowOptions(frameName, features) {
