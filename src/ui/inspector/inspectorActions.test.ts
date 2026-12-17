@@ -552,6 +552,45 @@ describe('Calibrate Projector', () => {
   });
 });
 
+describe('Add touch input (Screen Wall)', () => {
+  const build = () => {
+    const noise: NodeInstance = { id: 'src', type: 'noise', x: 0, y: 0, params: {} };
+    const wall: NodeInstance = { id: 'wall', type: 'screen-wall', x: 800, y: 0, params: { session: 'abcdefghjk' } };
+    const ed = setup([noise, wall]);
+    ed.loadGraph({ ...ed.state.graph, edges: [{ id: 'e0', from: { node: 'src', port: 'image' }, to: { node: 'wall', port: 'image' } }] } as GraphDoc);
+    return { ed, wall };
+  };
+
+  it('is offered on a Screen Wall, in its own Touch section on Do more, and nowhere else', () => {
+    const { ed, wall } = build();
+    const acts = actionsFor(ctxFor(ed, wall));
+    expect(acts.map((a) => a.id)).toContain('touch-input');
+    expect(sectionsOf(acts, 'add').map((s) => s.section)).toContain('Touch');
+    const noise = ed.level.nodes.find((n) => n.id === 'src')!;
+    expect(actionsFor(ctxFor(ed, noise)).map((a) => a.id)).not.toContain('touch-input');
+  });
+
+  it('builds the whole chain in ONE undo step and selects the Screen Touch', () => {
+    const { ed } = build();
+    const before = ed.level.nodes.length;
+    const id = ed.addTouchInput('wall')!;
+    expect(ed.level.nodes.length).toBe(before + 3);
+    expect(ed.level.nodes.find((n) => n.id === id)!.type).toBe('screen-touch');
+    expect(ed.state.selection).toEqual([id]);
+    ed.undo();
+    expect(ed.level.nodes.length).toBe(before);
+    expect(ed.level.edges.map((e) => `${e.from.node}>${e.to.node}`)).toEqual(['src>wall']); // the picture goes straight into the wall again
+  });
+
+  it('a second press adds nothing', () => {
+    const { ed } = build();
+    const id = ed.addTouchInput('wall')!;
+    const n = ed.level.nodes.length;
+    expect(ed.addTouchInput('wall')).toBe(id);
+    expect(ed.level.nodes.length).toBe(n);
+  });
+});
+
 describe('Crop on a Transform (one-step setup)', () => {
   const nodes = (): NodeInstance[] => [
     { id: 's', type: 'solid', x: 0, y: 0, params: {} },

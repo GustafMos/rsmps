@@ -258,6 +258,7 @@ class Cleaner {
         delete params.pick;
         delete params.relay; // an address somebody else typed is never contacted by itself
       }
+      if (type === 'screen-touch') delete params.room; // listens to the sender's wall room: a shared node starts without one
       if (type === 'screen-wall') {
         delete params.session; // Screen Wall: same rule (the layout in `screens` stays: it is the project's own data)
         delete params.relay;

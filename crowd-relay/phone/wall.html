@@ -11,7 +11,7 @@
     <style>
       :root { color-scheme: dark; }
       [hidden] { display: none !important; }
-      html, body { margin: 0; height: 100%; overflow: hidden; background: #000; cursor: none; -webkit-user-select: none; user-select: none; }
+      html, body { margin: 0; height: 100%; overflow: hidden; touch-action: none; overscroll-behavior: none; background: #000; cursor: none; -webkit-user-select: none; user-select: none; }
       body { color: #e8ecf4; font: 17px/1.4 system-ui, sans-serif; position: fixed; inset: 0; }
       #join { position: absolute; inset: 0; border: 0; border-radius: 0; background: #000; color: #fff; font: inherit; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; text-align: center; cursor: pointer; }
       #join b { font-size: 30px; line-height: 1.2; }
@@ -20,7 +20,7 @@
       #num { position: absolute; left: 8px; top: max(6px, env(safe-area-inset-top)); font: 600 14px/1 system-ui, sans-serif; color: #475569; }
       #moved { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; font-size: 14px; color: #64748b; }
       #pic { position: absolute; left: 0; top: 0; transform-origin: 0 0; background: #000; border: 0; object-fit: fill; }
-      #stage { position: absolute; inset: 0; background: #000; overflow: hidden; }
+      #stage { position: absolute; inset: 0; background: #000; overflow: hidden; touch-action: none; -webkit-touch-callout: none; }
       #net { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; font-size: 13px; color: #fbbf24; text-shadow: 0 0 3px #000; }
       #info { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; text-align: center; background: #000; color: #cbd5e1; }
       #photo { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; background: #0f172a; cursor: default; }

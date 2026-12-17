@@ -211,6 +211,7 @@ export const createIo: CreateIo = async () => {
     if (token === THIS_DEVICE) sensors.demand();
     return phone.motion.signal(token, name);
   };
+  router.wall = (room, name) => wall.touchSignal(room, name);
   phone.onStream((token, stream) => phoneAudio.setStream(token, stream));
   const recording = new RecordingController(audio, player, library);
   const liveRecorder = new LiveRecordController({ live: library.live, add: (files) => library.add(files) });

@@ -13,6 +13,7 @@ import { canPutInScene, sceneOf } from '../../engine/lib/scene-setup';
 import { canPlantTrees, scatterOf } from '../../engine/lib/environment/plant-setup';
 import { canStampIntoLand, stampIntoLandscape, stampOf } from '../../engine/lib/terrain-stamp-setup';
 import { canSetOnFire, fireOf } from '../../engine/lib/fire-setup';
+import { canAddTouchInput, touchOf } from '../../engine/lib/touch-setup';
 import { landColorsOf } from '../../engine/lib/terrain-land-colors-setup';
 import { canAddCape, capeOf } from '../../engine/lib/cape-setup';
 import { canMoveAlongPath, canAddFromPath, followOf, madeFromPath, cameraLooksAt, MOTION_PORT } from '../../engine/lib/path-setup';
@@ -65,7 +66,7 @@ export interface InspectorAction {
 }
 
 /** The headings, in the order they appear in a page. */
-export const SECTION_ORDER = ['Color', 'Smooth playback', 'Text', 'Shape', 'Turn into', 'Movement', 'Camera and scene', 'Use it for', 'Land', 'Physics', 'Put in liquid'];
+export const SECTION_ORDER = ['Color', 'Smooth playback', 'Text', 'Shape', 'Turn into', 'Touch', 'Movement', 'Camera and scene', 'Use it for', 'Land', 'Physics', 'Put in liquid'];
 
 const has = (ed: Editor, type: string) => !!ed.registry.get(type);
 
@@ -393,6 +394,23 @@ function SetOnFire({ id, ed, app }: ActionCtx) {
   );
 }
 
+function AddTouchInput({ id, ed, app }: ActionCtx) {
+  const done = touchOf(ed.level, id);
+  return (
+    <div className="rs-insp__sec" data-touch-input-setup>
+      <div className="rs-caps">Touch</div>
+      <button
+        className="rs-btn"
+        data-add-touch-input
+        onClick={() => { const made = ed.addTouchInput(id); if (made) frameGraph(app); }}
+      >
+        {done ? 'Show the touch input' : 'Add touch input'}
+      </button>
+      <p className="rs-insp__hint">{done ? 'This wall already has a Screen Touch. Wire its Position into anything that should follow a finger.' : 'Touch a screen and a ring follows your finger, even from one screen to the next. Adds a Screen Touch and a ring, wired for you; the ring only shows while a finger is down.'}</p>
+    </div>
+  );
+}
+
 function CacheShot({ node, ed, app }: ActionCtx) {
   return (
     <div className="rs-insp__sec" data-cache-shot-panel>
@@ -630,6 +648,7 @@ function CropBefore({ id, ed, app }: ActionCtx) {
 /** Every one-step setup of the inspector. To add one, add an entry here: the tab bar, the count and the page follow. */
 export const INSPECTOR_ACTIONS: InspectorAction[] = [
   { id: 'grade-this', page: 'add', section: 'Color', applies: ({ ed, node }) => canGrade(ed.registry, node, ed.level), Panel: GradeThis },
+  { id: 'touch-input', page: 'add', section: 'Touch', applies: ({ ed, node }) => canAddTouchInput(ed.registry, node), Panel: AddTouchInput },
   { id: 'cache-shot', page: 'add', section: 'Smooth playback', applies: ({ ed, node }) => canCacheShot({ ed }, node), Panel: CacheShot },
   { id: 'crop-before', page: 'add', section: 'Shape', applies: ({ ed, node }) => canCropBefore(node, ed.registry), Panel: CropBefore },
   { id: 'cut', page: 'add', section: 'Shape', applies: ({ node }) => canCutWithShape(node), Panel: CutAction },

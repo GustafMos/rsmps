@@ -67,7 +67,7 @@ export function playGraph(graph: GraphDoc): GraphDoc {
 }
 
 /** Nodes whose picture or sound comes from a camera, a microphone, a web address or an AI model: they cannot work in an exported game. */
-const LIVE_TYPES = ['url-in', 'camera-in', 'phone-camera', 'phone-camera-rig', 'phone-link', 'crowd-cameras', 'microphone', 'body-pose', 'face-capture', 'animal-pose', 'person-mask', 'detect-faces', 'ai-mask'];
+const LIVE_TYPES = ['url-in', 'camera-in', 'phone-camera', 'phone-camera-rig', 'phone-link', 'screen-touch', 'crowd-cameras', 'microphone', 'body-pose', 'face-capture', 'animal-pose', 'person-mask', 'detect-faces', 'ai-mask'];
 
 /** Plain names of the nodes in the game that will not work once it is exported (no duplicates). */
 export function webGameLiveNodes(graph: GraphDoc, registry: Registry): string[] {

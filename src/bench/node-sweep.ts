@@ -73,6 +73,7 @@ export const SKIP: Record<string, string> = {
   'phone-link': 'needs a phone link',
   'phone-camera-rig': 'needs a phone link',
   'phone-motion': 'needs phone sensors',
+  'screen-touch': 'needs a Screen Wall with screens',
   'screen-in': 'needs screen capture',
   'webpage-in': 'needs a network page',
   'url-in': 'needs a network address',

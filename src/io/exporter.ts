@@ -321,9 +321,9 @@ export class ExporterImpl implements Exporter {
 
     const files: ExportedFile[] = [];
     const errors: string[] = [];
-    // Phone Motion also needs the router in export mode: live phone values answer 0 there, so the node reads its recorded take (or says so).
+    // Phone Motion also needs the router in export mode: live phone values answer 0 there, so the node reads its recorded take (or says so). Screen Touch likewise: an export has no fingers.
     const audioSignals = this.d.audio.hasSignals(graph, registry);
-    const sigs = this.d.router && (audioSignals || graph.nodes.some((n) => n.type === 'phone-motion' || n.type === 'phone-link' || n.type === 'ar-camera')) ? this.d.router : null;
+    const sigs = this.d.router && (audioSignals || graph.nodes.some((n) => n.type === 'phone-motion' || n.type === 'phone-link' || n.type === 'ar-camera' || n.type === 'screen-touch')) ? this.d.router : null;
     let sigItem = -1;
     try {
     for (current = 0; current < jobs.length; current++) {

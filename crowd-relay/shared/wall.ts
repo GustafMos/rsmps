@@ -67,6 +67,49 @@ export const checkDelay = (m: Record<string, unknown>): number | null => (isNum(
 /** The other screen a peer-signal names, or null. */
 export const checkPeer = (v: unknown): string | null => (isPeerId(v) ? v : null);
 
+// ---- touches: fingers on a screen, sent back to the operator -----------------------------------------------------
+/** Fingers (pointers) one message may carry, and the pointer ids the screen page hands out (0..MAX_TOUCH_POINTS - 1, reused). */
+export const MAX_TOUCH_POINTS = 10;
+/** Most `touch` messages per second a screen sends for movement (down and up always go at once). */
+export const TOUCH_MOVES_PER_SEC = 30;
+/** A screen repeats its held fingers this often (a still finger sends no move), and the operator forgets a finger this long after the last news of it. */
+export const TOUCH_HEARTBEAT_MS = 400;
+export const TOUCH_STALE_MS = 1500;
+/** The relay lets one screen send this many `touch` messages a second (a little above what the page sends), with a small burst. A message that lifts a finger always passes. */
+export const TOUCH_RELAY_PER_SEC = 40;
+export const TOUCH_RELAY_BURST = 20;
+
+/** One finger: `id` 0..9 (stable while it is down), `x` and `y` 0..1 of the screen page (left to right, top to bottom), `down` false = the finger lifted. */
+export interface TouchPoint { id: number; x: number; y: number; down: boolean }
+
+/** The fingers of a `touch` message, or null when anything is off (not a list, too long, an id twice, a number out of range or not finite). */
+export function checkTouch(m: Record<string, unknown>): TouchPoint[] | null {
+  const p = m.p;
+  if (!Array.isArray(p) || p.length > MAX_TOUCH_POINTS) return null;
+  const seen = new Set<number>();
+  const out: TouchPoint[] = [];
+  for (const e of p) {
+    if (!isObj(e) || !isInt(e.id, 0, MAX_TOUCH_POINTS - 1) || !isNum(e.x, 0, 1) || !isNum(e.y, 0, 1) || typeof e.down !== 'boolean' || seen.has(e.id)) return null;
+    seen.add(e.id);
+    out.push({ id: e.id, x: e.x, y: e.y, down: e.down });
+  }
+  return out;
+}
+
+/** Token bucket for the `touch` messages of ONE screen (pure; `now` in ms). A message that lifts a finger is never refused, so a finger cannot get stuck. */
+export class TouchLimiter {
+  private tokens = TOUCH_RELAY_BURST;
+  private at = -1;
+  allow(now: number, hasLift: boolean): boolean {
+    if (this.at >= 0) this.tokens = Math.min(TOUCH_RELAY_BURST, this.tokens + (Math.max(0, now - this.at) / 1000) * TOUCH_RELAY_PER_SEC);
+    this.at = now;
+    if (hasLift) return true;
+    if (this.tokens < 1) return false;
+    this.tokens -= 1;
+    return true;
+  }
+}
+
 export interface ScreenHello { name: string; client: string; w: number; h: number; dpr: number }
 
 /** A screen's size report: w and h 1..MAX_PAGE (whole CSS px), dpr 0.25..10. Null when anything is off. */

@@ -62,6 +62,17 @@ describe('share: crowd cameras', () => {
   });
 });
 
+describe('share: screen touch', () => {
+  it('never carries the room it listens to (it belongs to the sender)', () => {
+    const g = graph({ nodes: [{ id: 't', type: 'screen-touch', x: 0, y: 0, params: { room: 'abcdefghjk', advOut: true } }], edges: [] });
+    const { text } = shareFileText(g, registry);
+    expect(text).not.toContain('abcdefghjk');
+    const { graph: back } = parseShareText(text, registry);
+    expect(back.nodes[0].params.room ?? '').toBe('');
+    expect(back.nodes[0].params.advOut).toBe(true);
+  });
+});
+
 describe('share: file', () => {
   it('removes media, keeps the look, reports placeholders', () => {
     const { text, report } = shareFileText(graph(), registry, { assetInfo: info });

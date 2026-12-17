@@ -39,6 +39,16 @@ organiser also tells all screens to hold the picture back to the slowest one (at
 With 4 screens or fewer nothing is passed on. Screens only reach each other with the browser's normal connection setup (the same STUN servers as
 before); the TURN relay is not used between screens.
 
+### Touches: fingers on the screens come back to the computer
+
+A screen that shows the picture sends the fingers on it back to the organiser: `{"t":"touch","p":[{"id":0,"x":0.4,"y":0.7,"down":true}]}`, at most
+10 fingers, `id` 0 to 9 (kept while the finger is down), `x` and `y` 0 to 1 of the screen's page (left to right, top to bottom), `down:false` when the
+finger lifts. The page sends a finger going down or up at once, moves at most 30 a second, and repeats held fingers every 0.4 s (a still finger sends
+nothing by itself). It goes over the screen's own data channel to the organiser when it has one, else through this relay, which checks every number
+(finite, in range, at most 10 fingers, no id twice), only accepts it from a screen that has said hello, allows each screen 40 touch messages a second
+(a message that lifts a finger is never refused) and passes it on with `from` added. **Deploy the relay again to get touches:** the screen page that sends them is served by the relay, and screens that pass the picture on use its socket for them. The built-in relay of the desktop app and `npm run dev` already have it. The app turns each finger back through the matrix that puts the picture on that screen, so the Screen Touch node gives positions on
+the picture wired into the Screen Wall.
+
 ## Phones on mobile data (optional, add after deploying)
 
 Most phones on Wi-Fi connect straight to your computer. Mobile data and strict Wi-Fi (hotels, venues) often block that, and then
