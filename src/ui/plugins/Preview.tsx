@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { useIo } from '../store/context';
+import { feedCanvasSafe, startFeedSafe } from './preview-safe';
 
 /**
  * `api.ui.Preview`: a live picture of one Output node (an Image Output), for a plugin page. It reuses the player's node feed (the same one a
@@ -13,16 +14,22 @@ export function Preview({ nodeId, port, onTap, maxSide = 960, label }: { nodeId:
   const who = React.useId();
   // a 2D canvas the browser lost (the graphics process restarted) is replaced by a fresh one: the picture comes back by itself
   const [gen, setGen] = React.useState(0);
+  // no GPU, or the feed threw: a plain box instead of a crash
+  const [failed, setFailed] = React.useState(false);
 
   React.useEffect(() => {
     if (!nodeId) return;
     const holder = `plugin-preview:${who}`;
-    io.player.setNodeFeed(nodeId, true, holder, maxSide, port);
+    setFailed(false);
+    if (!startFeedSafe(() => io.player.setNodeFeed(nodeId, true, holder, maxSide, port))) {
+      setFailed(true);
+      return;
+    }
     let raf = 0;
     let stopped = false;
     const draw = () => {
       if (stopped) return;
-      const src = io.player.nodeFeedCanvas(nodeId, port);
+      const src = feedCanvasSafe(() => io.player.nodeFeedCanvas(nodeId, port));
       const dst = canvasRef.current;
       if (src && dst && src.width > 0 && src.height > 0) {
         if (dst.width !== src.width || dst.height !== src.height) {
@@ -40,7 +47,11 @@ export function Preview({ nodeId, port, onTap, maxSide = 960, label }: { nodeId:
     return () => {
       stopped = true;
       cancelAnimationFrame(raf);
-      io.player.setNodeFeed(nodeId, false, holder, undefined, port);
+      try {
+        io.player.setNodeFeed(nodeId, false, holder, undefined, port);
+      } catch {
+        /* nothing was started */
+      }
     };
   }, [io, nodeId, port, maxSide, who]);
 
@@ -49,6 +60,14 @@ export function Preview({ nodeId, port, onTap, maxSide = 960, label }: { nodeId:
     if (!onTap || r.width <= 0 || r.height <= 0) return;
     onTap(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)));
   };
+
+  if (failed) {
+    return (
+      <div className="rs-plugprev" data-plugin-preview={nodeId ?? ''}>
+        <div className="rs-plugprev__wait" style={{ position: 'static', minHeight: 96 }}>No live picture here</div>
+      </div>
+    );
+  }
 
   return (
     <div className="rs-plugprev" data-plugin-preview={nodeId ?? ''}>
