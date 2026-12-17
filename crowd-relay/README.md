@@ -29,13 +29,13 @@ photo from a phone used as the camera goes the same way, small and never stored.
 
 ### Big walls: screens pass the picture on
 
-With more than 4 screens, this computer feeds only the first 4 (the Screen Wall node's Advanced setting **Screens fed directly**, 1 to 16). Every other
+With more than 4 screens, this computer feeds only the first 4 (the Screen Wall node's Advanced setting **Direct feeds**, 1 to 16). Every other
 screen gets the picture from a screen that is already showing it: each screen passes it on to at most two others, at most three steps from this
 computer, and a screen on the same Wi-Fi is preferred. The relay does nothing new for this: it only carries the same small messages
 (`tree`, `peer-signal`, `link`, `delay`) and never sees video. Every 5 seconds each screen tells the organiser how its own link is doing. A forwarded
 screen whose link is slow or lossy (the same limits as the route chip) is given another screen, or this computer, at most once every 20 seconds; the
 organiser also tells all screens to hold the picture back to the slowest one (at most 0.4 s) so the wall stays in step. A forwarded screen's chip reads
-"via Screen 2 · 80 ms". The node's **Routing** setting: *Automatic* (pass on only above 4 screens), *Direct to every screen* (never), *Pass along (tree)*.
+"via Screen 2 · 80 ms". The node's **Routing** setting: *Automatic* (pass on only above 4 screens), *Direct only* (never), *Pass along* (always).
 With 4 screens or fewer nothing is passed on. Screens only reach each other with the browser's normal connection setup (the same STUN servers as
 before); the TURN relay is not used between screens.
 

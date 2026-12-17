@@ -98,8 +98,8 @@ export default defineNode({
       group: 'Advanced',
       options: [
         { value: 'auto', label: 'Automatic' },
-        { value: 'direct', label: 'Direct to every screen' },
-        { value: 'tree', label: 'Pass along (tree)' },
+        { value: 'direct', label: 'Direct only' },
+        { value: 'tree', label: 'Pass along' },
       ],
     },
     directMax: {
@@ -108,7 +108,7 @@ export default defineNode({
       min: 1,
       max: 16,
       step: 1,
-      label: 'Screens fed directly',
+      label: 'Direct feeds',
       hint: 'How many screens get the picture straight from this computer; the others get it from a screen next to them. Fewer is easier on this computer and its network.',
       group: 'Advanced',
       visibleIf: (p) => p.routing !== 'direct',
