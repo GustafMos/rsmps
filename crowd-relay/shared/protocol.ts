@@ -10,10 +10,12 @@
  *
  * HTTP API of a relay (base URL = the relay's origin, e.g. https://rsmps-crowd.example.workers.dev):
  *   POST /api/rooms            body {title?: string, kind?: 'cameras' | 'wall'} -> 200 {room, key, expiresAt, kind}   (makes a room; key = operator secret; kind defaults to 'cameras')
- *   GET  /api/ice?room=<room>                                -> 200 {iceServers: RTCIceServer[]} (short-lived TURN credentials, or STUN only); 404 when the room does not exist
+ *   GET  /api/ice?room=<room>[&turn=1]                       -> 200 {iceServers, turn: boolean, capped?: true}; STUN only unless turn=1 (a phone whose direct connection failed),
+ *                                                               then 3 h TURN credentials, only while the safety cap allows (TURN_SAFE_GB, default 500 GB per rolling 30 days, 0..900;
+ *                                                               Cloudflare itself has no spending cap); 404 when the room does not exist
  *   GET  /j/<room>                                           -> the phone page (crowd.html), which reads the room from its path
  *   GET  /w/<room>                                           -> the Screen Wall page (wall.html), same
- *   GET  /api/health                                         -> 200 {ok: true, version, features?: string[]}   (features has 'wall' from relay version 2 on)
+ *   GET  /api/health                                         -> 200 {ok: true, version, features?: string[], turn?: boolean, turnUsedGB?: number, turnCapGB?: number}   (features has 'wall' from relay version 2 on)
  * WebSocket:
  *   /api/rooms/<room>/ws?role=op              the operator (one at a time; a second operator socket replaces the first, and the first is closed with
  *                                             CLOSE.kicked). Its first message must be {t:'auth', key} within AUTH_TIMEOUT_MS (keys stay out of URLs and logs).
@@ -89,7 +91,13 @@ export type ToPhone =
   /** from the operator: */
   | { t: 'status'; status: PhoneStatus }
   | { t: 'signal'; data: Signal }
-  | { t: 'room'; room: RoomInfo };
+  | { t: 'room'; room: RoomInfo }
+  /** the operator asks this phone to switch route and offer again: 'turn' = fetch TURN first, 'direct' = back to STUN only */
+  | { t: 'route'; want: RouteWant };
+
+/** What the operator asks a device to do about its route (delay manager). */
+export type RouteWant = 'turn' | 'direct';
+export const isRouteWant = (v: unknown): v is RouteWant => v === 'turn' || v === 'direct';
 
 // ---- phone -> relay (forwarded to the operator with `from` added) ---------------------------------------------------------
 export type FromPhone =
@@ -100,7 +108,9 @@ export type FromPhone =
   | { t: 'hello'; name: string; camera: 'user' | 'environment' | 'none'; client?: string }
   | { t: 'signal'; data: Signal }
   /** the person pressed Stop: the operator drops the picture at once (the socket is closed right after) */
-  | { t: 'bye' };
+  | { t: 'bye' }
+  /** answer to a `route` request: did this device get TURN servers (false = no key or budget used up)? */
+  | { t: 'route-result'; turn: boolean };
 
 // ---- relay -> operator ----------------------------------------------------------------------------------------------
 export type ToOperator =
@@ -124,6 +134,8 @@ export type FromOperator =
   | { t: 'show'; to: string; what: 'code' | 'picture' | 'blank'; code?: number; n?: number }
   | { t: 'place'; to: string; m: number[] | null; pw: number; ph: number }
   | { t: 'camera'; to: string; on: boolean }
+  /** to one phone or screen: switch route (see RouteWant) */
+  | { t: 'route'; to: string; want: RouteWant }
   /** end the room for everyone */
   | { t: 'close' };
 
@@ -132,7 +144,8 @@ export type FromOperator =
 export type FromScreen =
   | { t: 'hello'; name: string; client: string; w: number; h: number; dpr: number }
   | { t: 'signal'; data: Signal }
-  | { t: 'bye' };
+  | { t: 'bye' }
+  | { t: 'route-result'; turn: boolean };
 
 /** operator -> screen. `show.code` = which wall code to draw (0-based), `n` = the screen's number (1-based) for the small corner label. */
 export type ToScreen =
@@ -143,7 +156,8 @@ export type ToScreen =
   | { t: 'place'; m: number[] | null; pw: number; ph: number }
   | { t: 'camera'; on: boolean }
   | { t: 'signal'; data: Signal }
-  | { t: 'room'; room: RoomInfo };
+  | { t: 'room'; room: RoomInfo }
+  | { t: 'route'; want: RouteWant };
 
 /** Video sent by a phone, by status. `scale` = scaleResolutionDownBy of the 1280x720 capture. */
 export const QUALITY: Record<PhoneStatus, { maxBitrate: number; scale: number; maxFramerate: number }> = {

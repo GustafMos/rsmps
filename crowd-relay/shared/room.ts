@@ -8,6 +8,7 @@ import {
   RATE_BURST,
   RATE_PER_SEC,
   isClientId,
+  isRouteWant,
   KEY_HEX_LEN,
   MAX_MESSAGE_BYTES,
   MAX_NAME,
@@ -337,6 +338,9 @@ export class Room {
       case 'bye':
         this.sendOperator({ from: id, t: 'bye' });
         return;
+      case 'route-result':
+        if (typeof msg.turn === 'boolean') this.sendOperator({ from: id, t: 'route-result', turn: msg.turn });
+        return;
     }
   }
 
@@ -363,6 +367,9 @@ export class Room {
       case 'bye':
         this.sendOperator({ from: id, t: 'bye' });
         return;
+      case 'route-result':
+        if (typeof msg.turn === 'boolean') this.sendOperator({ from: id, t: 'route-result', turn: msg.turn });
+        return;
     }
   }
 
@@ -381,6 +388,9 @@ export class Room {
       }
       case 'camera':
         if (to?.screen && typeof msg.on === 'boolean') send(to.peer, { t: 'camera', on: msg.on } satisfies ToScreen);
+        return;
+      case 'route':
+        if (to && isRouteWant(msg.want)) send(to.peer, { t: 'route', want: msg.want } satisfies ToPhone | ToScreen);
         return;
       case 'status':
         if (to && !to.screen && typeof msg.status === 'string' && STATUSES.includes(msg.status as PhoneStatus)) send(to.peer, { t: 'status', status: msg.status as PhoneStatus } satisfies ToPhone);

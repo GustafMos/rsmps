@@ -173,7 +173,7 @@ async function handleInternal(request, rel, url) {
   if (rel === '/__rsmps/lan-start' || rel === '/__rsmps/lan-stop') {
     if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
     if (!phone) return json(unavailableInfo());
-    return json(rel.endsWith('start') ? await phoneStart() : await phone.stop());
+    return json(rel.endsWith('start') ? await phoneStart() : await phone.stopUnlessBusy());
   }
   if (rel === '/__rsmps/lan-settings') {
     if (request.method === 'GET') return json(phone ? { tailscale: phone.settings.tailscale, consent: phone.settings.consent } : { tailscale: false, consent: 'ask' });
@@ -364,7 +364,7 @@ async function loadPhone() {
   const file = app.isPackaged ? join(app.getAppPath(), 'phone-server.mjs') : join(dirname(fileURLToPath(import.meta.url)), 'build', 'phone-server.mjs');
   try {
     const mod = await import(pathToFileURL(file).toString());
-    phone = mod.createPhoneService({ userData: app.getPath('userData'), webRoot: join(app.getAppPath(), 'web'), appOrigin: ORIGIN });
+    phone = mod.createPhoneService({ userData: app.getPath('userData'), webRoot: join(app.getAppPath(), 'web'), appOrigin: ORIGIN, version: app.getVersion() });
     await phone.reservePort();
     phone.onChange(() => buildMenu());
     return mod;

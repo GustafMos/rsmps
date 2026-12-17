@@ -58,6 +58,35 @@ export async function runPhoneSmoke(svc, ctx) {
   for (const p of ['/', '/index.html', '/__rsmps/lan-info', '/package.json', '/assets/../main.mjs', '/%2e%2e/package.json', '/phone-cert.pem'])
     check(`404 for ${p}`, (await get(p)).status === 404);
 
+  // The built-in Crowd Cameras / Screen Wall relay: answers its own paths only, STUN only, rooms in memory.
+  const health = await get('/api/health');
+  const h = health.status === 200 ? JSON.parse(health.body) : {};
+  check('relay health says built-in, wall, no TURN', h.ok === true && h.builtIn === true && h.turn === false && Array.isArray(h.features) && h.features.includes('wall'), h);
+  const post = (path, body) =>
+    new Promise((ok, fail) => {
+      const req = request({ host: '127.0.0.1', port, path, method: 'POST', rejectUnauthorized: false, servername: '', headers: { 'content-type': 'application/json' } }, (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => ok({ status: res.statusCode, body: Buffer.concat(chunks).toString('utf8') }));
+      });
+      req.on('error', fail);
+      req.end(JSON.stringify(body));
+    });
+  const made = await post('/api/rooms', { kind: 'wall' });
+  const room = made.status === 200 ? JSON.parse(made.body) : {};
+  check('relay makes a wall room', typeof room.room === 'string' && room.kind === 'wall');
+  const ice = await get(`/api/ice?room=${room.room}`);
+  check('relay ice is STUN only', ice.status === 200 && JSON.parse(ice.body).iceServers.every((s) => String(s.urls).startsWith('stun:')));
+  check('relay: unknown /api path is 404', (await get('/api/nothing')).status === 404);
+  const roomWs = await new Promise((ok) => {
+    const w = new WebSocket(`wss://127.0.0.1:${port}/api/rooms/${room.room}/ws?role=op`, { rejectUnauthorized: false, servername: '' });
+    w.on('open', () => (w.send(JSON.stringify({ t: 'auth', key: room.key })), setTimeout(() => (w.close(), ok('open')), 400)));
+    w.on('error', () => ok('error'));
+  });
+  check('relay operator socket opens', roomWs === 'open');
+  const wallPage = await get(`/w/${room.room}`);
+  check('relay wall page served when bundled (else a plain error, no file path)', wallPage.status === 200 ? /<html/i.test(wallPage.body) : wallPage.status === 500 && JSON.parse(wallPage.body).error === 'error');
+
   const open = (role, tok, origin) =>
     new Promise((ok) => {
       const ws = new WebSocket(`wss://127.0.0.1:${port}/__rsmps/phone-ws?role=${role}&token=${tok}`, { rejectUnauthorized: false, servername: '', ...(origin ? { origin } : {}) });
