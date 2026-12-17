@@ -44,7 +44,8 @@ export interface PluginApi {
   templates: { add(t: TemplateSpec): void };
   inspector: { addAction(a: ActionSpec): void; addPanel(p: PanelSpec): void };
   viewer: { addOverlay(o: OverlaySpec): void };
-  pages: { add(p: PageSpec): void };
+  /** `open(id)` shows one of this pack's own pages now (from a button or an action), as File > Pages does. */
+  pages: { add(p: PageSpec): void; open(id: string): void };
   asset(path: string): string;
   storage: PackStorage;
   editor(): PluginEditor;
@@ -66,6 +67,8 @@ export interface ApiDeps {
   runtime: PluginRuntime | null;
   assets: Map<string, Uint8Array>;
   storage: PackStorage;
+  /** Show a page (the host's `openPage`). */
+  openPage?: (id: string) => void;
 }
 
 function mustBeOwn(packId: string, id: unknown, what: string): string {
@@ -144,6 +147,11 @@ export function buildApi(d: ApiDeps): BuiltApi {
         live();
         mustBeOwn(d.packId, p?.id, 'Page');
         contribs.pages.push({ id: p.id, title: text(p.title, 'Page title', 40), icon: p.icon, Component: component(p.Component, 'Page'), packId: d.packId });
+      },
+      open(id) {
+        live();
+        mustBeOwn(d.packId, id, 'Page');
+        d.openPage?.(id);
       },
     },
     asset(path) {

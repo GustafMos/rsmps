@@ -162,6 +162,7 @@ api.inspector.addAction({ id, nodeType, label, hint?, page: 'do-more', run(ed, n
 api.inspector.addPanel({ nodeType, Component })    // extra panel in that node type's inspector
 api.viewer.addOverlay({ nodeType, Component })     // shown over the viewer while a node of that type is selected
 api.pages.add({ id, title, icon?, Component })     // a full-screen page instead of the node graph
+api.pages.open(id)                                  // show one of the pack's own pages now (a button or action can open it)
 api.asset(path): string         // a blob address for assets/<path>
 api.storage = { get(key), set(key, value), remove(key), keys() }   // small per-pack settings (1 MB), all async
 api.editor(): PluginEditor

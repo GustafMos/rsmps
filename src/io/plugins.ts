@@ -305,7 +305,7 @@ export class PluginManagerImpl implements PluginManager {
         return { ...info, status, ...(st === 'revoked' ? { error: rec.licence?.revoked } : {}) };
       }
     }
-    const built = buildApi({ packId: m.id, registry: this.registry, appVersion: this.appVersion, runtime: this.runtime, assets: parsed.assets, storage: this.storageFor(m.id) });
+    const built = buildApi({ packId: m.id, registry: this.registry, appVersion: this.appVersion, runtime: this.runtime, assets: parsed.assets, storage: this.storageFor(m.id), openPage: (id) => this.host.openPage(id) });
     try {
       const mod = await this.loadModule(parsed.main);
       const register = mod.default;

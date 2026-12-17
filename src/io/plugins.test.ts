@@ -112,6 +112,15 @@ describe('packs: rules of the api', () => {
     expect(ok.status).toBe('running');
     expect(registry.get('tabletop/b')).toBeTruthy();
   });
+  it('a pack can open its own page by id, and only its own', async () => {
+    const { mgr, host } = setup();
+    const main = `export default function register(api) { api.pages.add({ id: 'tabletop/gm', title: 'GM Screen', Component() { return null; } }); globalThis.__open = api.pages.open; }`;
+    await mgr.install(fileOf('t.rsmps-plugin', pack({}, main)));
+    const open = (globalThis as unknown as { __open: (id: string) => void }).__open;
+    open('tabletop/gm');
+    expect(host.openPageId()).toBe('tabletop/gm');
+    expect(() => open('other/gm')).toThrow(/must start with/);
+  });
   it('serves assets as blob addresses and keeps per-pack storage', async () => {
     const { mgr, host } = setup();
     const main = `export default function register(api) { globalThis.__asset = api.asset('a.json'); globalThis.__st = api.storage; }`;
