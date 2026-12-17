@@ -8,6 +8,7 @@
  * writes joined screens into the node's list, and calls `apply` with the node's list; the stream is the node's own `wall` feed.
  */
 import { LinkMonitor, type LinkHealth } from './link-health';
+import { DIRECT_MAX_DEFAULT, TREE_DEFAULTS, childrenOf, delayChanged, emptyPlan, forwarding, pathDelays, planTree, screenInput, syncDelays, viaLabel, type Routing, type TreePlan, type TreeScreen } from './wall-tree';
 import { CLOSE, parseMessage, type FromOperator, type Signal, type ToOperator } from '../../crowd-relay/shared/protocol';
 import { validSignal } from '../../crowd-relay/shared/room';
 import { PhotoAssembler } from '../../crowd-relay/shared/wall';
@@ -20,8 +21,10 @@ import { isClientId } from '../../crowd-relay/shared/protocol';
 export type WallLinkState = 'connecting' | 'open' | 'offline' | 'ended';
 
 export interface WallScreenView extends ScreenState {
-  /** Route and delay of the picture's link (null until measured). */
+  /** Route and delay of the picture's link (null until measured). For a screen that gets the picture from another screen: what that screen reported. */
   link?: LinkHealth | null;
+  /** "via Screen 2 · 80 ms" when another screen passes the picture on to this one; '' when this computer sends it directly */
+  via?: string;
   /** the relay's id for this connection (changes on a reconnect) */
   id: string;
   client: string;
@@ -50,6 +53,9 @@ export interface WallLayout {
   pw: number;
   ph: number;
   mode: WallMode;
+  /** how the picture reaches the screens (default 'auto') and how many this computer feeds itself (default 4) */
+  routing?: Routing;
+  directMax?: number;
 }
 
 export interface WallPhoto { bytes: Uint8Array; kind: 'jpeg' | 'png'; client: string }
@@ -109,7 +115,19 @@ interface ScreenRec {
   dead: boolean;
   /** the screen was asked for TURN and has not answered yet */
   awaitTurn: boolean;
+  /** which screen passes the picture on to this one (relay id), null = this computer sends it */
+  parent: string | null;
+  /** the last `tree` message sent (JSON), so only changes go out */
+  sentTree: string;
+  /** the last extra wait sent (ms) */
+  sentDelay: number | undefined;
+  /** what the screen said about its own incoming link (every 5 s) */
+  reported: { health: LinkHealth; lan: boolean; delayMs: number; at: number } | null;
 }
+
+const NO_TREE = JSON.stringify({ parent: null, children: [] });
+const REPLAN_MS = 5000;
+const REPORT_STALE_MS = 15_000;
 
 interface RoomRec {
   room: string;
@@ -131,6 +149,12 @@ interface RoomRec {
   monitor: LinkMonitor;
   hellos: Set<(j: JoinInfo) => void>;
   photos: Set<(p: WallPhoto) => void>;
+  routing: Routing;
+  directMax: number;
+  plan: TreePlan;
+  /** delay from this computer to each screen through the tree (ms), for the screen list */
+  pathMs: Map<string, number>;
+  treeTimer: ReturnType<typeof setInterval> | null;
 }
 
 const wsUrl = (relay: string, room: string): string => `${relay.replace(/^http/i, 'ws')}/api/rooms/${room}/ws?role=op`;
@@ -195,8 +219,9 @@ export class WallService implements WallApi {
     if (have && !have.closed) return true;
     const s = this.load(room);
     if (!s || this.crowd.builtInGone?.(s.relay)) return false; // a room on the built-in relay does not outlive it
-    const rec: RoomRec = { room, relay: s.relay, key: s.key, link: 'connecting', error: '', ws: null, attempt: 0, timer: null, screens: new Map(), iceServers: null, version: 0, closed: false, layout: null, stream: null, bitrate: 8_000_000, cameraClient: null, hellos: new Set(), photos: new Set(), monitor: null as unknown as LinkMonitor };
+    const rec: RoomRec = { room, relay: s.relay, key: s.key, link: 'connecting', error: '', ws: null, attempt: 0, timer: null, screens: new Map(), iceServers: null, version: 0, closed: false, layout: null, stream: null, bitrate: 8_000_000, cameraClient: null, hellos: new Set(), photos: new Set(), monitor: null as unknown as LinkMonitor, routing: 'auto', directMax: DIRECT_MAX_DEFAULT, plan: emptyPlan(), pathMs: new Map(), treeTimer: null };
     rec.monitor = new LinkMonitor((id, want) => this.changeRoute(rec, id, want), () => this.bump(rec));
+    rec.treeTimer = setInterval(() => this.replan(rec), REPLAN_MS);
     this.rooms.set(room, rec);
     this.connect(rec);
     this.bump(rec);
@@ -214,11 +239,20 @@ export class WallService implements WallApi {
       joinUrl: wallUrl(this.crowd.publicRelay?.(r.relay) ?? r.relay, room),
       link: r.link,
       error: r.error,
-      screens: [...r.screens.values()].filter((s) => s.hello).map((s) => ({ id: s.id, client: s.client, name: s.name, w: s.w, h: s.h, dpr: s.dpr, here: true, rtc: s.rtc, camera: s.camera, link: r.monitor.health(s.id) })),
+      screens: [...r.screens.values()].filter((s) => s.hello).map((s) => ({ id: s.id, client: s.client, name: s.name, w: s.w, h: s.h, dpr: s.dpr, here: true, rtc: s.rtc, camera: s.camera, link: s.parent !== null ? (s.reported?.health ?? null) : r.monitor.health(s.id), via: this.viaOf(r, s) })),
       version: r.version,
     };
     this.view.set(room, { version: r.version, v });
     return v;
+  }
+
+  /** "via Screen 2 · 80 ms" for a screen that gets the picture from another screen. */
+  private viaOf(r: RoomRec, s: ScreenRec): string {
+    if (s.parent === null) return '';
+    const p = r.screens.get(s.parent);
+    if (!p) return '';
+    const i = r.layout?.screens.findIndex((x) => x.id === p.client) ?? -1;
+    return viaLabel(i >= 0 ? `Screen ${i + 1}` : p.name, r.pathMs.get(s.id) ?? null);
   }
 
   subscribe(fn: () => void): () => void {
@@ -263,6 +297,13 @@ export class WallService implements WallApi {
     if (!r || r.closed) return;
     r.layout = layout;
     for (const s of r.screens.values()) this.tell(r, s);
+    const routing = layout.routing ?? 'auto';
+    const directMax = layout.directMax ?? DIRECT_MAX_DEFAULT;
+    if (routing !== r.routing || directMax !== r.directMax) {
+      r.routing = routing;
+      r.directMax = directMax;
+      this.replan(r);
+    }
   }
 
   private tell(r: RoomRec, s: ScreenRec): void {
@@ -314,6 +355,7 @@ export class WallService implements WallApi {
         }
       }
     }
+    this.replan(r);
     this.bump(r);
   }
 
@@ -336,7 +378,7 @@ export class WallService implements WallApi {
     r.stream = stream;
     r.bitrate = bitrate;
     for (const s of r.screens.values()) {
-      if (!s.hello) continue;
+      if (!s.hello || s.parent !== null) continue; // a screen that gets the picture from another screen is not sent it from here
       if (changed || !s.pc) void this.offer(r, s);
       else void this.applyRate(r, s);
     }
@@ -360,7 +402,7 @@ export class WallService implements WallApi {
   private async offer(r: RoomRec, s: ScreenRec): Promise<void> {
     if (s.dead || r.closed) return;
     if (!r.iceServers) r.iceServers = await this.fetchIce(r);
-    if (s.dead || r.closed) return;
+    if (s.dead || r.closed || s.parent !== null) return;
     this.closePc(s);
     const pc = new RTCPeerConnection({ iceServers: r.iceServers });
     s.pc = pc;
@@ -508,6 +550,8 @@ export class WallService implements WallApi {
       /* ignore */
     }
     r.monitor.stop();
+    if (r.treeTimer) clearInterval(r.treeTimer);
+    r.treeTimer = null;
     for (const id of [...r.screens.keys()]) this.dropScreen(r, id, true);
   }
 
@@ -517,7 +561,7 @@ export class WallService implements WallApi {
     if (!s || !s.hello) return;
     this.send(r, { t: 'route', to: id, want });
     if (want === 'turn') s.awaitTurn = true;
-    else void this.offer(r, s);
+    else if (s.parent === null) void this.offer(r, s);
   }
 
   private send(r: RoomRec, msg: FromOperator): void {
@@ -527,7 +571,7 @@ export class WallService implements WallApi {
   private screen(r: RoomRec, id: string): ScreenRec {
     let s = r.screens.get(id);
     if (!s) {
-      s = { id, client: '', name: 'Screen', w: 0, h: 0, dpr: 1, hello: false, pc: null, dc: null, rtc: false, camera: false, pending: [], chain: Promise.resolve(), photo: new PhotoAssembler(), sentShow: '', sentPlace: '', placeAt: 0, placeTimer: null, stream: null, dead: false, awaitTurn: false };
+      s = { id, client: '', name: 'Screen', w: 0, h: 0, dpr: 1, hello: false, pc: null, dc: null, rtc: false, camera: false, pending: [], chain: Promise.resolve(), photo: new PhotoAssembler(), sentShow: '', sentPlace: '', placeAt: 0, placeTimer: null, stream: null, dead: false, awaitTurn: false, parent: null, sentTree: NO_TREE, sentDelay: undefined, reported: null };
       r.screens.set(id, s);
       const rec = s;
       r.monitor.watch(id, () => rec.pc, 'out');
@@ -543,7 +587,10 @@ export class WallService implements WallApi {
     if (s.placeTimer) clearTimeout(s.placeTimer);
     this.closePc(s);
     r.screens.delete(id);
-    if (!quiet) this.bump(r);
+    if (!quiet) {
+      this.replan(r); // its children get another parent at once
+      this.bump(r);
+    }
   }
 
   private onMessage(r: RoomRec, m: ToOperator): void {
@@ -554,6 +601,7 @@ export class WallService implements WallApi {
       const known = new Set(m.phones.map((p) => p.id));
       for (const id of [...r.screens.keys()]) if (!known.has(id)) this.dropScreen(r, id, true);
       for (const p of m.phones) this.screen(r, p.id);
+      this.replan(r);
       this.bump(r);
       return;
     }
@@ -584,7 +632,8 @@ export class WallService implements WallApi {
         this.send(r, { t: 'camera', to: s.id, on: true });
       }
       for (const fn of [...r.hellos]) fn({ client: s.client, name: s.name, w: s.w, h: s.h });
-      if (first || !s.pc) void this.offer(r, s);
+      this.replan(r);
+      if (s.parent === null && (first || !s.pc)) void this.offer(r, s);
       this.tell(r, s);
       this.bump(r);
     } else if (m.t === 'route-result' && 'from' in m && typeof m.turn === 'boolean') {
@@ -595,6 +644,10 @@ export class WallService implements WallApi {
         s.awaitTurn = false;
         if (m.turn) void this.offer(r, s); // a new connection that can use TURN
       }
+    } else if (m.t === 'link' && 'from' in m) {
+      this.onLink(r, m as unknown as { from: string; rttMs: number | null; lossPct: number; fps: number; delayMs: number; lan?: boolean });
+    } else if (m.t === 'peer-signal' && 'from' in m) {
+      this.onPeerSignal(r, m as unknown as { from: string; peer: string; data: Signal });
     } else if (m.t === 'bye' && 'from' in m) {
       this.dropScreen(r, m.from);
     } else if (m.t === 'signal' && 'from' in m) {
@@ -602,6 +655,103 @@ export class WallService implements WallApi {
       if (!s || !s.hello || !validSignal(m.data)) return;
       s.chain = s.chain.then(() => this.onSignal(r, s, m.data)).catch(() => undefined);
     }
+  }
+
+  /* ------------------------------------------- the forwarding tree ------------------------------------------- */
+
+  /** A screen's own report of the link that brings it its picture (this computer cannot see links between screens). */
+  private onLink(r: RoomRec, m: { from: string; rttMs: number | null; lossPct: number; fps: number; delayMs: number; lan?: boolean }): void {
+    const s = r.screens.get(m.from);
+    if (!s || !s.hello || typeof m.lossPct !== 'number' || typeof m.fps !== 'number' || typeof m.delayMs !== 'number') return;
+    const lan = m.lan === true;
+    const health: LinkHealth = { route: lan ? 'wifi' : 'internet', rttMs: m.rttMs, lossPct: m.lossPct, fps: m.fps, stalledMs: 0, sameLan: lan };
+    const was = s.reported?.health;
+    s.reported = { health, lan, delayMs: m.delayMs, at: Date.now() };
+    if (s.parent !== null) {
+      const changed = !s.rtc || !was || was.rttMs !== health.rttMs || was.lossPct !== health.lossPct;
+      s.rtc = true;
+      this.replan(r);
+      if (changed) this.bump(r);
+    }
+  }
+
+  /** Signalling between two screens goes through here, and only along the edges this computer assigned (parent <-> child). */
+  private onPeerSignal(r: RoomRec, m: { from: string; peer: string; data: Signal }): void {
+    const a = r.screens.get(m.from);
+    const b = r.screens.get(m.peer);
+    if (!a || !b || a === b || !a.hello || !b.hello || !validSignal(m.data)) return;
+    if (a.parent !== b.id && b.parent !== a.id) return;
+    this.send(r, { t: 'peer-signal', to: b.id, peer: a.id, data: m.data });
+  }
+
+  /** Decide who passes the picture to whom (pure planning in wall-tree.ts), tell the screens what changed, keep the wall in step. */
+  private replan(r: RoomRec): void {
+    if (r.closed) return;
+    const now = Date.now();
+    const all = [...r.screens.values()].filter((s) => s.hello && !s.dead);
+    const list = all.filter((s) => !s.camera);
+    const forward = forwarding(r.routing, list.length, r.directMax);
+    const lanMemo = new Map<string, boolean>();
+    const lanOf = (s: ScreenRec, depth = 0): boolean => {
+      const have = lanMemo.get(s.id);
+      if (have !== undefined) return have;
+      const p = s.parent !== null && depth < 6 ? r.screens.get(s.parent) : undefined;
+      const v = s.parent === null || !p ? (r.monitor.health(s.id)?.sameLan ?? false) : (s.reported?.lan ?? false) && lanOf(p, depth + 1);
+      lanMemo.set(s.id, v);
+      return v;
+    };
+    const inputs: TreeScreen[] = list.map((s) => {
+      const p = s.parent !== null ? r.screens.get(s.parent) : undefined;
+      const fromScreen = s.parent !== null && s.reported ? { health: s.reported.health, lan: s.reported.lan } : null;
+      return screenInput(s.id, fromScreen, r.monitor.health(s.id), p ? lanOf(p) : false);
+    });
+    const plan = planTree(inputs, r.plan, now, forward, { ...TREE_DEFAULTS, directMax: r.directMax });
+    r.plan = plan;
+    const kids = childrenOf(plan, list.map((s) => s.id));
+    let changed = false;
+    const became: { s: ScreenRec; from: string | null }[] = [];
+    for (const s of all) {
+      const np = list.includes(s) ? (plan.parent.get(s.id) ?? null) : null;
+      if (np !== s.parent) {
+        became.push({ s, from: s.parent });
+        s.parent = np;
+        s.reported = null;
+        changed = true;
+      }
+    }
+    // tree messages first (a message to one screen arrives in order), then the connections that follow from them
+    for (const s of all) {
+      const msg = JSON.stringify({ parent: s.parent, children: kids.get(s.id) ?? [] });
+      if (msg !== s.sentTree) {
+        s.sentTree = msg;
+        this.send(r, { t: 'tree', to: s.id, ...JSON.parse(msg) });
+      }
+    }
+    for (const { s, from } of became) {
+      if (s.parent !== null) {
+        this.closePc(s); // it gets the picture from a screen now
+        s.rtc = false;
+      } else if (from !== null) void this.offer(r, s); // back to this computer
+    }
+    // the wall shows one moment: every screen waits for the slowest one (only while pictures are passed on)
+    const hop = (id: string): number | null => {
+      const s = r.screens.get(id);
+      if (!s) return null;
+      if (s.reported && s.reported.health.rttMs !== null) return s.reported.delayMs;
+      const rtt = r.monitor.health(id)?.rttMs ?? null;
+      return rtt === null ? null : rtt / 2;
+    };
+    r.pathMs = forward ? pathDelays(plan.parent, hop) : new Map();
+    const sync = forward ? syncDelays(r.pathMs) : new Map<string, number>();
+    for (const s of list) {
+      const ms = sync.get(s.id) ?? 0;
+      if (delayChanged(s.sentDelay, ms)) {
+        s.sentDelay = ms;
+        this.send(r, { t: 'delay', to: s.id, ms });
+      }
+    }
+    for (const s of list) if (s.parent !== null && s.reported && now - s.reported.at > REPORT_STALE_MS && s.rtc) { s.rtc = false; changed = true; }
+    if (changed) this.bump(r);
   }
 
   /* --------------------------------------------- storage + events --------------------------------------------- */

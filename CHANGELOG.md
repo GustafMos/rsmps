@@ -5,6 +5,7 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 ## [Unreleased]
 
 ### Added
+- **Screen Wall screens pass the picture on**: with more than 4 screens, the extra ones get the picture from another screen on the same Wi-Fi instead of from this computer (each screen feeds at most two others), so a big wall no longer needs this computer to send to every screen. A screen with a poor link is moved to another screen or back to this computer by itself, all screens wait for the slowest so the wall stays in step, and the screen list says "via Screen 2 · 80 ms". In the node's Advanced settings, **Routing** (Automatic, Direct to every screen, Pass along) and **Screens fed directly** (default 4) set it.
 - **Crowd Cameras and Screen Wall show each phone's route and delay** ("Wi-Fi · 40 ms", "Internet · 120 ms", "Cloudflare · 90 ms") and switch a slow link to Cloudflare TURN by themselves when you have a key (within the safe data cap), and back to a direct link when they can. No extra traffic: it reads the video connection's own reports.
 
 ### Fixed

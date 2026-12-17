@@ -136,6 +136,12 @@ export type FromOperator =
   | { t: 'camera'; to: string; on: boolean }
   /** to one phone or screen: switch route (see RouteWant) */
   | { t: 'route'; to: string; want: RouteWant }
+  /** wall rooms only: who this screen gets the picture from (null = the operator) and who it passes it on to (screen ids of this room) */
+  | { t: 'tree'; to: string; parent: string | null; children: string[] }
+  /** wall rooms only: signalling between two screens, passed on by the operator. `peer` = the screen it is for (the relay swaps it to the sender on delivery) */
+  | { t: 'peer-signal'; to: string; peer: string; data: Signal }
+  /** wall rooms only: play the picture this many ms later than you receive it, so all screens show the same moment (see wall-tree.ts) */
+  | { t: 'delay'; to: string; ms: number }
   /** end the room for everyone */
   | { t: 'close' };
 
@@ -145,7 +151,14 @@ export type FromScreen =
   | { t: 'hello'; name: string; client: string; w: number; h: number; dpr: number }
   | { t: 'signal'; data: Signal }
   | { t: 'bye' }
-  | { t: 'route-result'; turn: boolean };
+  | { t: 'route-result'; turn: boolean }
+  /** signalling for another screen (its parent or one of its children in the tree); `peer` = that screen's id */
+  | { t: 'peer-signal'; peer: string; data: Signal }
+  /**
+   * every 5 s: how this screen's own incoming link is doing (from its getStats). The "got it" feedback for links the operator cannot see.
+   * `delayMs` = this hop only (half the round trip); the operator adds the hops up the tree. `lan` = the pair of addresses in use is on one local network.
+   */
+  | { t: 'link'; rttMs: number | null; lossPct: number; fps: number; delayMs: number; lan?: boolean };
 
 /** operator -> screen. `show.code` = which wall code to draw (0-based), `n` = the screen's number (1-based) for the small corner label. */
 export type ToScreen =
@@ -157,7 +170,11 @@ export type ToScreen =
   | { t: 'camera'; on: boolean }
   | { t: 'signal'; data: Signal }
   | { t: 'room'; room: RoomInfo }
-  | { t: 'route'; want: RouteWant };
+  | { t: 'route'; want: RouteWant }
+  | { t: 'tree'; parent: string | null; children: string[] }
+  /** `peer` = the screen the signal comes from */
+  | { t: 'peer-signal'; peer: string; data: Signal }
+  | { t: 'delay'; ms: number };
 
 /** Video sent by a phone, by status. `scale` = scaleResolutionDownBy of the 1280x720 capture. */
 export const QUALITY: Record<PhoneStatus, { maxBitrate: number; scale: number; maxFramerate: number }> = {

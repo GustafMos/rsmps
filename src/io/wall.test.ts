@@ -212,3 +212,113 @@ async function joinedFake() {
   await vi.advanceTimersByTimeAsync(5);
   return { svc, room, ws };
 }
+
+describe('WallService: screens pass the picture on', () => {
+  const clientOf = (i: number) => `000000000000000${i.toString(16)}`;
+  async function many(n: number, opts: { routing?: 'auto' | 'direct' | 'tree'; directMax?: number } = {}) {
+    stubFetch({ ok: true, version: '2', features: ['wall'] });
+    const svc = make();
+    const room = await svc.create();
+    await flush();
+    const ws = FakeWS.all[0];
+    ws.recv({ t: 'welcome', room, info: { title: '' }, expiresAt: 0, phones: [], kind: 'wall' });
+    if (opts.routing || opts.directMax) svc.apply(room, { screens: [], aspect: 2, pw: 1000, ph: 500, mode: 'picture', ...opts });
+    for (let i = 1; i <= n; i++) {
+      ws.recv({ t: 'joined', id: `s${i}` });
+      ws.recv({ from: `s${i}`, t: 'hello', name: 'Phone', client: clientOf(i), w: 390, h: 844, dpr: 3 });
+    }
+    await flush();
+    return { svc, room, ws };
+  }
+  const trees = (ws: FakeWS) => {
+    const last = new Map<string, { parent: string | null; children: string[] }>();
+    for (const m of ws.sent) if (m.t === 'tree') last.set(m.to, { parent: m.parent, children: m.children });
+    return last;
+  };
+
+  it('up to four screens: everything direct, no tree messages', async () => {
+    const { ws } = await many(4);
+    expect(trees(ws).size).toBe(0);
+    expect(FakePC.all).toHaveLength(4);
+  });
+
+  it('a fifth screen is fed by another screen: tree messages, no offer from here for it', async () => {
+    const { svc, room, ws } = await many(5);
+    const t = trees(ws);
+    const kid = [...t].find(([, v]) => v.parent !== null)!;
+    expect(kid[0]).toBe('s5');
+    expect(t.get(kid[1].parent!)!.children).toEqual(['s5']);
+    expect(ws.sent.filter((m) => m.t === 'signal' && m.to === 's5')).toHaveLength(0);
+    expect(FakePC.all).toHaveLength(4);
+    expect(svc.room(room)!.screens.find((s) => s.id === 's5')!.via).toMatch(/^via .+ · \d+ ms$/);
+    expect(svc.room(room)!.screens.find((s) => s.id === 's1')!.via).toBe('');
+  });
+
+  it('direct mode never passes on; the number fed directly is a setting', async () => {
+    expect(trees((await many(8, { routing: 'direct' })).ws).size).toBe(0);
+    FakeWS.all = []; FakePC.all = [];
+    const t = trees((await many(4, { routing: 'tree', directMax: 2 })).ws);
+    expect([...t.values()].filter((v) => v.parent === null && v.children.length >= 0).length).toBeGreaterThan(0);
+    expect([...t.values()].filter((v) => v.parent !== null).length).toBe(2);
+  });
+
+  it('forwards peer signals only between a screen and its parent or child, and swaps the sender', async () => {
+    const { ws } = await many(5);
+    const parent = trees(ws).get('s5')!.parent!;
+    const sig = { sdp: { type: 'offer', sdp: 'v=0' } };
+    ws.recv({ from: parent, t: 'peer-signal', peer: 's5', data: sig });
+    expect(ws.sent.filter((m) => m.t === 'peer-signal').pop()).toEqual({ t: 'peer-signal', to: 's5', peer: parent, data: sig });
+    ws.recv({ from: 's5', t: 'peer-signal', peer: parent, data: { candidate: null } });
+    expect(ws.sent.filter((m) => m.t === 'peer-signal').pop()).toMatchObject({ to: parent, peer: 's5' });
+    const n = ws.sent.length;
+    const other = ['s1', 's2', 's3', 's4'].find((x) => x !== parent)!;
+    ws.recv({ from: other, t: 'peer-signal', peer: 's5', data: sig }); // not its parent
+    ws.recv({ from: 's5', t: 'peer-signal', peer: 's99', data: sig });
+    ws.recv({ from: 's5', t: 'peer-signal', peer: parent, data: { sdp: 5 } });
+    expect(ws.sent.length).toBe(n);
+  });
+
+  it('shows what the screen reported about its link, and makes the wall wait for the slowest', async () => {
+    const { svc, room, ws } = await many(5);
+    const parent = trees(ws).get('s5')!.parent!;
+    ws.recv({ from: 's5', t: 'link', rttMs: 160, lossPct: 1, fps: 30, delayMs: 80, lan: true });
+    const v = svc.room(room)!.screens.find((s) => s.id === 's5')!;
+    expect(v.link).toMatchObject({ rttMs: 160, route: 'wifi' });
+    expect(v.rtc).toBe(true);
+    // the child is the slowest (hop + forwarding); the others wait for it
+    const delays = new Map(ws.sent.filter((m) => m.t === 'delay').map((m) => [m.to, m.ms]));
+    expect(delays.get(parent)).toBeGreaterThan(0);
+    expect(delays.has('s5')).toBe(false); // the slowest waits for nobody
+  });
+
+  it('a bad forwarded link moves the screen elsewhere after a while', async () => {
+    vi.useFakeTimers();
+    try {
+      stubFetch({ ok: true, version: '2', features: ['wall'] });
+      const svc = make();
+      const room = await svc.create();
+      await vi.advanceTimersByTimeAsync(5);
+      const ws = FakeWS.all[0];
+      ws.recv({ t: 'welcome', room, info: { title: '' }, expiresAt: 0, phones: [], kind: 'wall' });
+      for (let i = 1; i <= 6; i++) {
+        ws.recv({ t: 'joined', id: `s${i}` });
+        ws.recv({ from: `s${i}`, t: 'hello', name: 'Phone', client: clientOf(i), w: 390, h: 844, dpr: 3 });
+      }
+      await vi.advanceTimersByTimeAsync(5);
+      const before = trees(ws).get('s5')!.parent!;
+      vi.advanceTimersByTime(25_000);
+      ws.recv({ from: 's5', t: 'link', rttMs: 900, lossPct: 0, fps: 30, delayMs: 450, lan: false });
+      expect(trees(ws).get('s5')!.parent).not.toBe(before);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a screen that leaves hands its children to another parent at once', async () => {
+    const { ws } = await many(5);
+    const parent = trees(ws).get('s5')!.parent!;
+    ws.recv({ t: 'left', id: parent });
+    await flush();
+    expect(trees(ws).get('s5')!.parent).not.toBe(parent);
+  });
+});

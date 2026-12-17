@@ -1,6 +1,6 @@
 /** Pure logic of the Screen Wall page (no DOM, no network), so it can be tested. Every message is untrusted: it is validated here. */
 import { CLOSE, isClientId, isRoomCode, parseMessage, type Signal } from '../shared/protocol';
-import { checkPlace, checkShow, matrixCss, WALL_COUNT } from '../shared/wall';
+import { checkDelay, checkPeer, checkPlace, checkShow, checkTree, matrixCss, WALL_COUNT } from '../shared/wall';
 import { validSignal } from '../shared/room';
 
 export interface WallLocation { room: string; relay: string }
@@ -57,8 +57,15 @@ export interface WallState {
   /** the page was resized or turned since the organiser last placed it */
   moved: boolean;
   message: string;
+  /** this screen's id in the room (from welcome), '' until then */
+  id: string;
+  /** who the picture comes from (null = the organiser) and who it is passed on to; set by the organiser's `tree` message */
+  parent: string | null;
+  children: string[];
+  /** extra wait (ms) the organiser asked for, so the whole wall shows the same moment */
+  delayMs: number;
 }
-export const initialWall = (): WallState => ({ phase: 'join', connected: false, operator: false, what: 'wait', code: 0, n: 0, place: null, camera: false, moved: false, message: '' });
+export const initialWall = (): WallState => ({ phase: 'join', connected: false, operator: false, what: 'wait', code: 0, n: 0, place: null, camera: false, moved: false, message: '', id: '', parent: null, children: [], delayMs: 0 });
 
 /** What the page draws. */
 export type WallView = 'join' | 'wait' | 'code' | 'picture' | 'blank' | 'camera' | 'stopped';
@@ -89,6 +96,12 @@ export interface WallEffects {
   /** send hello (name, client, size) */
   hello?: boolean;
   signal?: Signal;
+  /** signalling from the parent or a child screen (never from anyone else) */
+  peerSignal?: { peer: string; data: Signal };
+  /** the tree changed: the page closes links it no longer needs and opens the ones it now does */
+  tree?: { parent: string | null; children: string[] };
+  /** play this many ms later (0 = the browser's own buffer) */
+  delay?: number;
   teardown?: boolean;
   reconnect?: boolean;
   /** the camera duty changed */
@@ -120,7 +133,22 @@ export function reduceWall(s: WallState, ev: WallEvent): { state: WallState; fx:
       if (!m) return { state: s, fx: none };
       switch (m.t) {
         case 'welcome':
-          return { state: { ...s, operator: m.operator === true }, fx: none };
+          return { state: { ...s, operator: m.operator === true, id: checkPeer(m.id) ?? '' }, fx: none };
+        case 'tree': {
+          const v = checkTree(m);
+          if (!v || (s.id && (v.parent === s.id || v.children.includes(s.id)))) return { state: s, fx: none };
+          return { state: { ...s, parent: v.parent, children: v.children }, fx: { tree: v } };
+        }
+        case 'peer-signal': {
+          const peer = checkPeer(m.peer);
+          // only the screen this one gets the picture from, or one it passes the picture to
+          if (!peer || (peer !== s.parent && !s.children.includes(peer)) || !validSignal(m.data)) return { state: s, fx: none };
+          return { state: s, fx: { peerSignal: { peer, data: m.data as Signal } } };
+        }
+        case 'delay': {
+          const ms = checkDelay(m);
+          return ms === null ? { state: s, fx: none } : { state: { ...s, delayMs: ms }, fx: { delay: ms } };
+        }
         case 'operator':
           return { state: { ...s, operator: m.present === true }, fx: none };
         case 'show': {
@@ -145,6 +173,60 @@ export function reduceWall(s: WallState, ev: WallEvent): { state: WallState; fx:
       }
     }
   }
+}
+
+// ---- passing the picture on ----
+
+/** Which links to close and which to open when the tree changes. */
+export function treeDiff(prev: { parent: string | null; children: readonly string[] }, next: { parent: string | null; children: readonly string[] }): { parentChanged: boolean; closeChildren: string[]; openChildren: string[] } {
+  return {
+    parentChanged: prev.parent !== next.parent,
+    closeChildren: prev.children.filter((c) => !next.children.includes(c)),
+    openChildren: next.children.filter((c) => !prev.children.includes(c)),
+  };
+}
+
+/** What the browser needs for `receiver.jitterBufferTarget`: milliseconds, or null for "the browser's own". */
+export const jitterTarget = (ms: number): number | null => (Number.isFinite(ms) && ms > 0 ? Math.min(4000, Math.round(ms)) : null);
+
+/** How often a screen reports its own incoming link, ms. */
+export const LINK_REPORT_MS = 5000;
+
+export interface LinkMemory { at: number; frames: number; lost: number; received: number }
+export interface LinkReport { rttMs: number | null; lossPct: number; fps: number; delayMs: number; lan: boolean }
+
+type Stat = Record<string, unknown>;
+const finite = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const text = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+
+/** Pure: this screen's incoming link from a getStats() report (Map-like or array), and what to remember for the next one. */
+export function linkFromStats(report: unknown, prev: LinkMemory | null, now: number): { link: LinkReport; mem: LinkMemory } {
+  const r = report as { values?: () => Iterable<Stat> } | null;
+  const list: Stat[] = r && typeof r.values === 'function' ? [...r.values()] : Array.isArray(report) ? (report as Stat[]) : [];
+  const byId = new Map(list.map((s) => [text(s.id) ?? '', s]));
+  const transport = list.find((s) => s.type === 'transport' && text(s.selectedCandidatePairId));
+  let pair = transport ? byId.get(text(transport.selectedCandidatePairId)!) : undefined;
+  pair ??= list.find((s) => s.type === 'candidate-pair' && (s.selected === true || (s.nominated === true && s.state === 'succeeded')));
+  const lt = text(byId.get(text(pair?.localCandidateId) ?? '')?.candidateType);
+  const rt = text(byId.get(text(pair?.remoteCandidateId) ?? '')?.candidateType);
+  const rtt = finite(pair?.currentRoundTripTime);
+  const rttMs = rtt === null ? null : Math.round(rtt * 1000);
+  const inb = list.find((s) => s.type === 'inbound-rtp' && (text(s.kind) ?? text(s.mediaType)) !== 'audio');
+  const frames = finite(inb?.framesDecoded) ?? 0;
+  const lost = finite(inb?.packetsLost) ?? 0;
+  const received = finite(inb?.packetsReceived) ?? 0;
+  let lossPct = 0;
+  let fps = 0;
+  if (prev && now > prev.at) {
+    const dl = Math.max(0, lost - prev.lost);
+    const dr = Math.max(0, received - prev.received);
+    lossPct = dl + dr > 0 ? (dl / (dl + dr)) * 100 : 0;
+    fps = (Math.max(0, frames - prev.frames) * 1000) / (now - prev.at);
+  }
+  return {
+    link: { rttMs, lossPct: Math.round(lossPct * 10) / 10, fps: Math.round(fps * 10) / 10, delayMs: rttMs === null ? 0 : Math.round(rttMs / 2), lan: lt === 'host' && rt === 'host' },
+    mem: { at: now, frames, lost, received },
+  };
 }
 
 /** A name for a screen that has none: Screen + the last digits of its tab id are not shown; only the device kind is guessed from the size. */
