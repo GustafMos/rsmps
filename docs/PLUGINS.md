@@ -178,8 +178,17 @@ api.editor(): PluginEditor
 - **Pages** get `{ ed, close() }`. They are listed under File > Pages (More > Pages on a phone) and in Plugins. The node graph keeps running underneath;
   a page changes nodes through `ed` like the inspector does. Back or Esc returns to the graph.
 - **PluginEditor** (the only way to change the project): `addNodeAt(type, {x, y}, params?)`, `connect(from, to)`, `disconnect(edgeId)`, `setParam(nodeId, key, value)`,
-  `setParams(nodeId, patch)`, `select(ids)`, `batch(fn)` (everything inside is one undo step), `undo()`, `toast(text, kind?)`, `read()` (a copy of the shown nodes, wires
+  `setParams(nodeId, patch)`, `stateOf(nodeId)` (a read-only copy of what a live node last kept, see below), `select(ids)`, `batch(fn)` (everything inside is one undo step), `undo()`, `toast(text, kind?)`, `read()` (a copy of the shown nodes, wires
   and selection) and `subscribe(fn)`. Engine internals are not exposed. `api.ui.useGraph()` is the same as `read()` as a React hook.
+
+### Live nodes and saved state
+
+A pack's nodes may use `keepsState`, `keepsStateIf` (for example `(project) => project.workMode === 'live'`, so the node is a normal cached node in the other
+work modes, like the Track node) and `persistState`, exactly as built-in nodes do (docs/ENGINE.md, "Game state"). `render` returns a reserved `state` (plain JSON)
+and reads it back with `ctx.lastState()`. `persistState(state)` turns that state into a params patch; when the project is saved or autosaved the app writes the
+patch into the node's params without an undo step, so the project reopens where the live session ended. Keep a signature of the params the state started from
+inside the state so the node restarts when the user changes them (undo, inspector) but not from its own saved patch. Overlays and panels can draw live values with
+`api.editor().stateOf(nodeId)`.
 
 A pack's pieces only touch what is wired to them. Wires are the only connections: do not add anything that changes nodes it is not wired to. If a
 tool needs to wire things for the user, make real wires with `ed.connect` inside one `ed.batch`.

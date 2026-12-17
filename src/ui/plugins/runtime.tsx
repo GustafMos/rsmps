@@ -44,6 +44,7 @@ export function makePluginEditor(ed: Editor): PluginEditor {
         selection: [...ed.state.selection],
       };
     },
+    stateOf: (nodeId) => ed.liveStateOf(nodeId),
     subscribe: (fn) => ed.store.subscribe(fn),
   };
 }

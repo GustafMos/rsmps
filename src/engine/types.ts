@@ -2018,6 +2018,16 @@ export interface NodeDef<
    */
   keepsStateIf?: (project: GraphDoc['project']) => boolean;
   /**
+   * Saved state for live nodes. Needs `keepsState`. When the project is saved or autosaved, the editor asks each such node for a params patch
+   * made from what the node last kept (`persistState(state)`, a pure function, e.g. `{ tokens: [...] }` with the positions a live node moved things to)
+   * and writes it into the node's params WITHOUT an undo step (nothing is written when the patch equals the params already there). The node
+   * starts from its params, so a reopened project begins where the last session ended. When the user changes the params (undo, inspector, overlay)
+   * the node restarts from them: keep a signature of the params the state started from inside the state, and accept the state only while the
+   * params still match that signature or the patch this very function made from it. Plugin UI reads the live state with `api.editor().stateOf(nodeId)`.
+   * See "Saved state for live nodes" in docs/ENGINE.md.
+   */
+  persistState?: (state: unknown) => Record<string, unknown>;
+  /**
    * With `keepsState` and Loop on: when the preview wraps from the last frame(s) to frame 0 the state is kept (`ctx.lastState()` returns it)
    * instead of starting over. The node must then not rely on frame numbers only going up. A real scrub back still starts fresh.
    */

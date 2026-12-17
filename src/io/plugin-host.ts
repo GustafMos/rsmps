@@ -20,6 +20,11 @@ export interface PluginEditor {
   toast(text: string, kind?: 'info' | 'ok' | 'error'): void;
   /** A copy of the graph level now shown: nodes (id, type, label, x, y, params) and wires. */
   read(): { nodes: readonly { id: string; type: string; label?: string; x: number; y: number; params: Record<string, unknown> }[]; edges: readonly { id: string; from: { node: string; port: string }; to: { node: string; port: string } }[]; selection: readonly string[] };
+  /**
+   * A read-only copy of what a live node (one with `keepsState`, such as a pack's Tokens in Live work mode) last kept, or null when it has kept
+   * nothing yet. For overlays that draw live positions; poll it from a timer or `requestAnimationFrame`, it is not announced by `subscribe`.
+   */
+  stateOf(nodeId: string): unknown;
   /** Called after every change of the graph or the selection. Returns the stop function. */
   subscribe(fn: () => void): () => void;
 }

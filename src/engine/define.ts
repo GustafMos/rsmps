@@ -41,6 +41,8 @@ export function validateDef(def: AnyNodeDef): string[] {
   if (slotOuts.some((o) => o.delayed)) problems.push('a slot output may not be delayed');
   if (afterIns.length && !slotOuts.length) problems.push('afterSlot inputs need at least one slot output');
   if (slotOuts.length && !afterIns.length) problems.push('slot outputs need at least one afterSlot input');
+  if (def.persistState !== undefined && typeof def.persistState !== 'function') problems.push('persistState must be a function');
+  if (def.persistState && !def.keepsState) problems.push('persistState needs keepsState');
   if (def.guide) {
     if (!def.guide.does || !def.guide.steps?.length) problems.push('guide: needs "does" and at least one step');
     for (const n of def.guide.needs ?? []) if (!inputs.includes(n.input)) problems.push(`guide: needs "${n.input}" is not an input`);
