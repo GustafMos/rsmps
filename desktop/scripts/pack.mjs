@@ -16,6 +16,7 @@ function run(a) {
   if (r.status !== 0) process.exit(r.status ?? 1);
 }
 if (!skipWeb) run([join(root, 'node_modules', 'vite', 'bin', 'vite.js'), 'build']);
+run([join(root, 'crowd-relay', 'scripts', 'build-phone.mjs')]); // the Crowd Cameras / Screen Wall pages for the built-in relay
 run([join(root, 'desktop', 'scripts', 'make-icons.mjs')]);
 run([join(root, 'desktop', 'scripts', 'bundle-modules.mjs')]);
 run([join(root, 'desktop', 'scripts', 'stage.mjs')]);

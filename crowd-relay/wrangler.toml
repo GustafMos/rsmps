@@ -15,11 +15,22 @@ html_handling = "none"
 name = "ROOMS"
 class_name = "CrowdRoom"
 
+# One Durable Object that keeps the book of TURN credentials handed out (the safety cap, see README).
+[[durable_objects.bindings]]
+name = "BUDGET"
+class_name = "TurnBudget"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["CrowdRoom"]
 
-# Optional secrets for phones on mobile networks (see README): TURN_KEY_ID, TURN_KEY_API_TOKEN
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["TurnBudget"]
+
+# Optional secrets TURN_KEY_ID and TURN_KEY_API_TOKEN (for phones on mobile data) are not asked for on the Deploy page:
+# add them after deploying, in the Cloudflare dashboard under Variables and Secrets (see README).
+# Optional plain-text variable TURN_SAFE_GB (0 to 900, default 500) sets the safety cap on TURN use per 30 days.
 
 # Making rooms is limited per visitor address (about 10 a minute, counted per Cloudflare location). Needs Wrangler 4.36 or newer;
 # without this binding the Worker simply does not limit.

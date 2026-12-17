@@ -4,6 +4,9 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+### Added
+- **Crowd Cameras and Screen Wall show each phone's route and delay** ("Wi-Fi · 40 ms", "Internet · 120 ms", "Cloudflare · 90 ms") and switch a slow link to Cloudflare TURN by themselves when you have a key (within the safe data cap), and back to a direct link when they can. No extra traffic: it reads the video connection's own reports.
+
 ### Fixed
 - **Floating cards look**, from the first test: the look is flat now, with solid colours and no gradients or grain; white marks what is on instead of violet, and Export is a quiet grey pill that turns white while an Output node is selected; Export is one pill again instead of a cut-off arrow; the tick in the Output's Send to list is a normal small checkbox; project tabs are separate pills and their preview no longer stays after the pointer leaves; trim handles on node faces are slim bars that no longer look like sockets; the single pulse on still wires is gone.
 - With the graph over the picture, the centre is an open canvas instead of a box, and its corner button pops the picture out as a viewer card (and back).
@@ -11,6 +14,10 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 - Scope Waterfall and other setups where a video's Sound drives a picture played far too slowly. A Sound wire made the video decode a whole picture every time the picture node was drawn; with Infinite Zoom's "frames older per level" that was 17 video pictures per frame. A Sound wire no longer draws the source's picture.
 - While playing, effects that look back in time (Infinite Zoom with older levels, Echo, Frame Blend, Motion Smear and others) reuse the pictures that were really drawn instead of drawing each earlier frame again. Frames that playback skipped no longer make it slower still. Paused pictures and exports are exact, as before.
 - Playback in Firefox was held to about 10 pictures per second on every project: Firefox only tells the page that the graphics card is done every 100 ms. While the page waits for that (or for a picture read back from the graphics card), it now keeps the card busy with empty submits so Firefox answers at once. Chrome and Edge answer in a few milliseconds and are not affected. If a browser still reports slowly, the Speed panel now says so in plain words instead of blaming the effects.
+
+### Changed
+- **Crowd Cameras and Screen Wall** in the desktop app work right away on your Wi-Fi with no Cloudflare account: this computer is the relay (it opens the same port as the phone link, after the same OK, and closes it when you are done). Phones and screens on the same Wi-Fi scan the QR code; they show a "not secure" warning once (Tailscale in Settings removes it). A Cloudflare relay of your own is optional, for phones on other networks, and "Use this computer instead" switches back.
+- **Crowd Cameras**: the Deploy to Cloudflare page for your relay no longer asks for a TURN key, so it goes through. The node's panel shows whether phones on mobile data can connect and, if not, how to add a free TURN key later (and a Check again button). TURN is only used for phones that cannot connect directly and stops at a safety cap (default 500 GB per 30 days) so it never leaves the free tier.
 
 ## [0.90.0-beta.36] - 2026-12-16
 

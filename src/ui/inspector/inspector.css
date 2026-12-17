@@ -199,6 +199,13 @@
 .rs-crowd__setup { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-2); border: 1px solid var(--line); background: var(--bg-0); }
 .rs-crowd__step { font-size: var(--fs-sm); color: var(--text); }
 .rs-crowd__deploy { display: inline-flex; align-self: flex-start; align-items: center; padding: 0 var(--s-3); text-decoration: none; }
+.rs-crowd__turn { display: flex; flex-direction: column; gap: 0; }
+.rs-crowd__turn > .rs-insp__hint { margin-bottom: 0; }
+.rs-crowd__turn details { margin: 0; }
+.rs-crowd__turn summary { min-height: 40px; display: flex; align-items: center; gap: var(--s-1); padding: 0 var(--s-2); border: 1px solid var(--line); background: var(--bg-0); color: var(--text); font-size: var(--fs-xs); cursor: pointer; list-style: none; }
+.rs-crowd__turn summary::-webkit-details-marker { display: none; }
+.rs-crowd__turn details[open] summary { margin-bottom: var(--s-2); }
+.rs-crowd__turn ol { margin: 0; padding-left: var(--s-4); }
 .rs-crowd__link { align-self: flex-start; background: none; border: 0; padding: var(--s-2) 0; min-height: 44px; color: var(--text-dim); font-size: var(--fs-xs); text-decoration: underline; cursor: pointer; }
 .rs-crowd__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
 .rs-crowd__phone { display: grid; grid-template-columns: 96px minmax(0, 1fr); grid-template-areas: 'thumb name' 'thumb btns'; align-content: start; gap: var(--s-1) var(--s-2); padding: var(--s-1); border: 1px solid var(--line); background: var(--bg-0); }
@@ -316,3 +323,11 @@
   /* on Do more / Physics the node header steps aside so the page starts right under the tabs; Settings shows it */
   .rs-insp__scroll:has(> .rs-insp__tabs:not([data-page=settings])) > .rs-insp__sec:first-of-type { display: none; }
 }
+.rs-crowd__builtin { display: flex; flex-direction: column; gap: var(--s-1); }
+.rs-crowd__builtin .rs-insp__hint { margin: 0; }
+
+/* Delay manager chip: route and delay of one phone or screen (greyscale, a small dot for ok / slow / bad) */
+.rs-link { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-xs); color: var(--text-dim); white-space: nowrap; }
+.rs-link__dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); flex: none; }
+.rs-link__dot.is-slow { background: var(--yellow); }
+.rs-link__dot.is-bad { background: var(--text-dim); outline: 1px solid var(--text); outline-offset: 1px; }

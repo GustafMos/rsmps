@@ -15,6 +15,9 @@ mkdirSync(stage, { recursive: true });
 
 // web build minus source maps (phone.html and its assets stay: the on-demand phone server serves them)
 cpSync(join(root, 'dist'), join(stage, 'web'), { recursive: true, filter: (p) => !p.endsWith('.map') });
+// the pages of the built-in relay (crowd-relay/scripts/build-phone.mjs, run by pack.mjs): served by the phone link server at /j/<room>, /w/<room>
+if (!existsSync(join(root, 'crowd-relay', 'public', 'crowd.html'))) throw new Error('crowd-relay/public is missing. Run node crowd-relay/scripts/build-phone.mjs first.');
+cpSync(join(root, 'crowd-relay', 'public'), join(stage, 'web', 'crowd'), { recursive: true });
 cpSync(join(root, 'desktop', 'main.mjs'), join(stage, 'main.mjs'));
 cpSync(join(root, 'desktop', 'backups.mjs'), join(stage, 'backups.mjs')); // imported by main.mjs
 cpSync(join(root, 'desktop', 'crash.mjs'), join(stage, 'crash.mjs'));

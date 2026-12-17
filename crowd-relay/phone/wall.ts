@@ -6,7 +6,7 @@
 import type { FromScreen, Signal } from '../shared/protocol';
 import { PHOTO_CHUNK, codeRectOnScreen, photoMessages, wallCellWhite } from '../shared/wall';
 import { PHOTO_MAX_SIDE, WALL_TEXT, defaultName, initialWall, parseWallLocation, photoSize, pictureStyle, reduceWall, viewOf, wallReconnectDelay, wallWsUrl, type WallEvent, type WallState } from './wall-logic';
-import { clientIdOr, iceUrl } from './logic';
+import { clientIdOr, iceFrom, iceHasTurn, iceUrl, routeWant, STUN_ONLY } from './logic';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const loc = parseWallLocation(window.location);
@@ -108,7 +108,12 @@ function connect() {
   try { sock = new WebSocket(wallWsUrl(loc.relay, loc.room)); } catch { scheduleReconnect(); return; }
   ws = sock;
   sock.onopen = () => { if (ws === sock) { attempt = 0; dispatch({ type: 'socket-open' }); } };
-  sock.onmessage = (e) => { if (ws === sock && typeof e.data === 'string') dispatch({ type: 'message', text: e.data }); };
+  sock.onmessage = (e) => {
+    if (ws !== sock || typeof e.data !== 'string') return;
+    const want = routeWant(e.data);
+    if (want) void changeRoute(want);
+    else dispatch({ type: 'message', text: e.data });
+  };
   sock.onclose = (e) => { if (ws === sock) { ws = null; dispatch({ type: 'socket-close', code: e.code }); } };
   sock.onerror = () => { /* onclose follows */ };
 }
@@ -119,9 +124,45 @@ function scheduleReconnect() {
 
 // ---- video: the operator offers, this side answers ----
 function closePc() {
-  if (pc) { pc.onicecandidate = null; pc.ontrack = null; pc.ondatachannel = null; pc.close(); pc = null; }
+  if (pc) { pc.onicecandidate = null; pc.onconnectionstatechange = null; pc.ontrack = null; pc.ondatachannel = null; pc.close(); pc = null; }
   channel = null;
   pending = [];
+}
+
+/** TURN costs the relay's owner bandwidth: ask for it only once, after a direct connection failed. The operator then offers again and the new connection uses it. */
+let turnAsked = false;
+async function fetchTurnOnce(conn: RTCPeerConnection) {
+  if (turnAsked) return;
+  turnAsked = true;
+  try {
+    const r = await fetch(iceUrl(loc.relay, loc.room, true));
+    if (r.ok) {
+      const l = iceFrom(await r.json());
+      if (l) { iceServers = l; try { conn.setConfiguration({ iceServers: l }); } catch { /* closed */ } }
+    }
+  } catch { /* keep STUN */ }
+}
+
+/** The organiser's delay manager asks for another route; it then offers again with an ICE restart and the new servers apply. */
+async function changeRoute(want: 'turn' | 'direct') {
+  if (want === 'direct') {
+    iceServers = STUN_ONLY;
+    turnAsked = false;
+    try { pc?.setConfiguration({ iceServers }); } catch { /* closed */ }
+    return;
+  }
+  let ok = false;
+  try {
+    const r = await fetch(iceUrl(loc.relay, loc.room, true));
+    if (r.ok) {
+      const j = await r.json();
+      ok = iceHasTurn(j);
+      const l = iceFrom(j);
+      if (l) { iceServers = l; try { pc?.setConfiguration({ iceServers: l }); } catch { /* closed */ } }
+    }
+  } catch { /* keep STUN */ }
+  turnAsked = ok;
+  send({ t: 'route-result', turn: ok });
 }
 
 async function onSignal(data: Signal) {
@@ -131,6 +172,7 @@ async function onSignal(data: Signal) {
       closePc();
       const conn = new RTCPeerConnection({ iceServers });
       pc = conn;
+      conn.onconnectionstatechange = () => { if (conn.connectionState === 'failed') void fetchTurnOnce(conn); };
       conn.onicecandidate = (e) => { if (pc === conn) send({ t: 'signal', data: { candidate: e.candidate ? (e.candidate.toJSON() as RTCIceCandidateInit) : null } }); };
       conn.ontrack = (e) => {
         const v = $('pic') as HTMLVideoElement;
@@ -233,7 +275,7 @@ function boot() {
   void (async () => {
     try {
       const r = await fetch(iceUrl(loc.relay, loc.room));
-      if (r.ok) { const j = await r.json(); if (Array.isArray(j.iceServers) && j.iceServers.length) iceServers = j.iceServers; }
+      if (r.ok) { const l = iceFrom(await r.json()); if (l) iceServers = l; }
     } catch { /* keep the fallback */ }
   })();
   connect();
