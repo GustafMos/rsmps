@@ -19,6 +19,7 @@
 import { APP_VERSION, EDITION_MAX, MADE_WITH_RE, currentEdition } from './project-upgrade';
 import { Inflate, deflateSync } from 'fflate';
 import type { Registry } from '../engine/define';
+import { withoutIllegalCycles } from '../engine/cycles';
 import { catchesOf } from '../engine/lib/freeze-catch-list';
 import { GROUP_KEYS, GROUP_MAX_DEPTH, GROUP_TYPE, validateGroupNode } from '../engine/group';
 import { DEFAULT_PROJECT, type Edge, type FrameBox, type GraphDoc, type NodeInstance, type ParamDef, type ProjectSettings } from '../engine/types';
@@ -381,6 +382,9 @@ export function clampProject(raw: unknown): ProjectSettings {
   return out;
 }
 
+/** The note for wires removed because they closed a loop (shared by the share and project-file loaders). */
+export const loopNote = (n: number): string => `${n} wire${n === 1 ? '' : 's'} that formed a loop ${n === 1 ? 'was' : 'were'} removed`;
+
 /** Clean a graph for sending: media removed, defaults dropped (compact), results removed. */
 export function prepareShare(graph: GraphDoc, registry: Reg, opts: CleanOptions = {}): { doc: SharedDoc; report: ShareReport } {
   return clean(graph, registry, { compact: true, ...opts }, true);
@@ -426,6 +430,15 @@ function clean(raw: unknown, registry: Reg, opts: CleanOptions, sending: boolean
     }
     edgeIds.add(e.id);
     edges.push({ id: e.id, from: { node: f.node, port: f.port }, to: { node: t.node, port: t.port } });
+  }
+  // A file from a stranger may hold a loop the editor would refuse (the engine would only report it): the wires that close it are removed.
+  if (!sending) {
+    const fixed = withoutIllegalCycles({ schema: 'rsmps/graph', version: 2, name: '', project: { ...DEFAULT_PROJECT }, nodes, edges, frames: [] }, registry);
+    if (fixed.removed) {
+      nodes.splice(0, nodes.length, ...fixed.graph.nodes);
+      edges.splice(0, edges.length, ...fixed.graph.edges);
+      c.note(loopNote(fixed.removed));
+    }
   }
   const frames: FrameBox[] = [];
   if (Array.isArray(raw.frames)) {

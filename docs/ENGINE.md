@@ -268,6 +268,9 @@ progress of the transition at this frame, a transition made of ordinary nodes mi
   the loop) just asks the early part at another frame. The clips the early part pulls are the same cache entries the main part pulls.
 - Loop check (`graph.ts`, `connectError`): a cycle is legal only if it leaves a slot output and re-enters the same node through an
   afterSlot input. Any path from a non-slot output back into the node, or a slot output into an ordinary input, stays "That would create a loop".
+  The unit rules live in `cycles.ts` (shared by `connectError`, the engine and the file loaders). A slot loop wholly inside a group is legal;
+  a loop that would cross the group boundary is refused (a group is one unit from outside). A document that holds an illegal loop anyway
+  (a hand-made file) is not evaluated on that loop: the nodes on it report "Cycle in graph", and opening a project or share file removes the wire that closes it.
 - Speed panel: the early part's time is added to the node's own (`timings` are per node id). Auto layout treats the wire into the afterSlot input as the one that returns.
 
 ## GPU memory (rules added by the memory pass)

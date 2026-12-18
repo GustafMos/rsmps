@@ -6,7 +6,8 @@
 import type { Registry } from '../engine/define';
 import { validateGraph } from '../engine/graph';
 import { DEFAULT_PROJECT, type GraphDoc, type ProjectSettings } from '../engine/types';
-import { SHARE_LIMITS, ShareError, clampProject, safeClone } from './share';
+import { SHARE_LIMITS, ShareError, clampProject, loopNote, safeClone } from './share';
+import { withoutIllegalCycles } from '../engine/cycles';
 import type { ProjectStore } from './api';
 import type { ScanSession } from './api';
 import { ProjectSession, type OpenProject } from './session';
@@ -42,7 +43,7 @@ const builtinModules = import.meta.glob('./presets/*.json', { eager: true, impor
  * Text of a project file -> graph. Safety only (the file is the user's own, so media, results and devices stay): size cap, own keys
  * only (`__proto__` / `constructor` / `prototype` dropped), non-finite numbers, depth and size budgets, then `parseGraph`.
  */
-export function parseProjectText(text: string, fileName = 'This file'): GraphDoc {
+export function parseProjectText(text: string, fileName = 'This file', opts: { registry?: Pick<Registry, 'get'>; notes?: string[] } = {}): GraphDoc {
   if (text.length > OPEN_FILE_MAX_BYTES) throw new Error(`"${fileName}" is too large to open.`);
   let parsed: unknown;
   try {
@@ -52,7 +53,13 @@ export function parseProjectText(text: string, fileName = 'This file'): GraphDoc
   }
   try {
     const graph = parseGraph(safeClone(parsed, { keys: 0, notes: [], limits: OPEN_LIMITS }));
-    return { ...graph, nodes: cleanCatches(graph.nodes, 0) };
+    const cleaned = { ...graph, nodes: cleanCatches(graph.nodes, 0) };
+    // A loop the editor would refuse (only a hand-made file has one) is cut: the fewest wires, and the open notes say so. Needs the node
+    // definitions (which wires are legal feedback), so only where the caller gave a registry.
+    if (!opts.registry) return cleaned;
+    const fixed = withoutIllegalCycles(cleaned, opts.registry);
+    if (fixed.removed) opts.notes?.push(loopNote(fixed.removed));
+    return fixed.graph;
   } catch (err) {
     if (err instanceof ShareError) throw new Error(`"${fileName}" is too large or too tangled to open safely.`);
     throw err;
@@ -331,8 +338,9 @@ export class ProjectStoreImpl implements ProjectStore {
     } else file = await pickWithInput();
     if (!file) return null;
     if (file.size > OPEN_FILE_MAX_BYTES) throw new Error(`"${file.name}" is too large to open (${Math.round(file.size / 1024 / 1024)} MB).`);
-    const graph = parseProjectText(await file.text(), file.name);
-    this.lastOpenProblems = validateGraph(graph, this.registry);
+    const notes: string[] = [];
+    const graph = parseProjectText(await file.text(), file.name, { registry: this.registry, notes });
+    this.lastOpenProblems = [...validateGraph(graph, this.registry), ...notes.map((message) => ({ message }))];
     if (this.lastOpenProblems.length) {
       // Unknown node types stay in the graph (a plugin may be missing); the player reports them per node.
       console.warn(`"${file.name}" opened with ${this.lastOpenProblems.length} problem(s):`, this.lastOpenProblems);
