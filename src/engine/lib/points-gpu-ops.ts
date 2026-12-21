@@ -52,18 +52,8 @@ export function pickSlot(pv: PointsValue, name: string | null): { tex: GPUTextur
   return e ? { tex: x!.tex[Math.floor(e.offset / 4)], lane: e.offset % 4 } : null;
 }
 
-const WGSL = /* wgsl */ `
-struct U { head: vec4u, ip: vec4u, a: vec4f, b: vec4f, c: vec4f, d: vec4f, pick: vec4u }
-@group(0) @binding(0) var<uniform> u: U;
-@group(0) @binding(1) var posIn: texture_2d<f32>;
-@group(0) @binding(2) var colIn: texture_2d<f32>;
-@group(0) @binding(3) var velIn: texture_2d<f32>;
-@group(0) @binding(4) var posOut: texture_storage_2d<rgba32float, write>;
-@group(0) @binding(5) var colOut: texture_storage_2d<rgba32float, write>;
-@group(0) @binding(6) var velOut: texture_storage_2d<rgba32float, write>;
-@group(0) @binding(7) var<storage, read> aux: array<f32>;
-@group(0) @binding(8) var pickIn: texture_2d<f32>;
-
+/** points-ops' `hash01` and value noise (`noise3`) as WGSL: the same integers, so the same numbers as the processor. */
+export const NOISE_WGSL = /* wgsl */ `
 fn hash01(i: u32, salt: u32) -> f32 {
   var h = (i * 0x9e3779b1u) ^ (salt * 0x85ebca6bu);
   h = (h ^ (h >> 16u)) * 0x7feb352du;
@@ -91,7 +81,21 @@ fn noise3(p: vec3f, seed: u32) -> f32 {
   let y1 = mix(x01, x11, w.y);
   return mix(y0, y1, w.z) * 2.0 - 1.0;
 }
-fn paletteAt(t: f32) -> vec3f {
+`;
+
+const WGSL = /* wgsl */ `
+struct U { head: vec4u, ip: vec4u, a: vec4f, b: vec4f, c: vec4f, d: vec4f, pick: vec4u }
+@group(0) @binding(0) var<uniform> u: U;
+@group(0) @binding(1) var posIn: texture_2d<f32>;
+@group(0) @binding(2) var colIn: texture_2d<f32>;
+@group(0) @binding(3) var velIn: texture_2d<f32>;
+@group(0) @binding(4) var posOut: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(5) var colOut: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(6) var velOut: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(7) var<storage, read> aux: array<f32>;
+@group(0) @binding(8) var pickIn: texture_2d<f32>;
+
+${NOISE_WGSL}fn paletteAt(t: f32) -> vec3f {
   let m = u.ip.z;
   if (m == 0u) { return vec3f(0.0); }
   let f = clamp(t, 0.0, 1.0) * f32(m - 1u);
