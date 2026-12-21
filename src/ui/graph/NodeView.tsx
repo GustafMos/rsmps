@@ -517,7 +517,7 @@ function RowView({ row, node, wired }: { row: Row; node: NodeInstance; wired: Se
       </div>
     );
   }
-  return <ParamRowView row={row} node={node} isWired={wired.has(row.key)} />;
+  return <ParamRowView row={row} node={node} isWired={row.socket !== null && wired.has(row.key)} />;
 }
 
 function ParamRowView({ row, node, isWired }: { row: ParamRow; node: NodeInstance; isWired: boolean }) {

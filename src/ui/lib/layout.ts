@@ -366,7 +366,7 @@ export function parsePortSignature(sig: string): MissingPorts {
 }
 
 /** Is `port` a param socket of the definition (a wireable param or a bundle), as opposed to an input? */
-export const isParamPort = (def: AnyNodeDef, port: string): boolean => port in def.params || !!paramBundle(def, port) || (!!paramMotion(def) && port === paramMotion(def)!.port);
+export const isParamPort = (def: AnyNodeDef, port: string): boolean => (port in def.params && !(port in def.inputs)) || !!paramBundle(def, port) || (!!paramMotion(def) && port === paramMotion(def)!.port);
 
 /** Pins / expansion / wired params of a node, from the shared view store and the wires. */
 export function bodyViewFor(def: AnyNodeDef, node: NodeInstance, edges: Edge[]): BodyView {

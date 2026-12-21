@@ -216,6 +216,7 @@ export function paramBundle(def: AnyNodeDef, port: string): ParamBundle | null {
 export function paramSocketType(def: AnyNodeDef, key: string): SocketType | null {
   const p = def.params[key];
   if (!p) return paramBundle(def, key) ? 'vector' : motionPort(def, key) ? 'motion' : null;
+  if (key in def.inputs) return null; // an input of the same name owns the port (CRT: the Mask input and the "mask" setting)
   if (p.type === 'number') return 'number';
   if (p.type === 'color') return 'color';
   if (p.type === 'palette') return 'palette';
