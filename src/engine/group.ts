@@ -13,6 +13,7 @@
  */
 import { isInputPort, type Registry } from './define';
 import { isAdvancedParam } from './lib/advanced';
+import { LOOP_GROUP_KEYS, LOOP_TYPES, OWN_LOOP_PARAMS, cleanLoopParams, cleanLoopValue, loopSummary } from './lib/own-loop';
 import { SDF_RENDER_ID, SDF_SCENE_PARAMS } from './lib/sdf-scene-params';
 import { stableStringify } from './lib/stable-json';
 import {
@@ -37,6 +38,8 @@ export const GROUP_TYPE = 'group';
 export const GROUP_INPUT_TYPE = 'group-input';
 export const GROUP_OUTPUT_TYPE = 'group-output';
 export const ITERATION_TYPE = 'iteration';
+/** The internal node behind each output of a Loop Group (nodes/time/own-loop.node.ts). */
+export const OWN_LOOP_TYPE = 'own-loop';
 /** Pseudo node ids used by inner wires (and the ids of the boundary nodes shown when a group is open). */
 export const GROUP_IN = '@in';
 export const GROUP_OUT = '@out';
@@ -53,7 +56,7 @@ export const REPEAT_MAX = 64;
 export const REPEAT_SOFT_MAX = 16;
 export const REPEAT_DEFAULT = 4;
 
-export type GroupKind = 'group' | 'repeat';
+export type GroupKind = 'group' | 'repeat' | 'loop';
 export type RepeatMode = 'chain' | 'accumulate';
 
 /** One port of a group. `loop` marks the Repeat input that carries the previous pass's picture. */
@@ -114,12 +117,17 @@ export interface GroupData {
   mode?: RepeatMode;
   blend?: string;
   opacity?: number;
+  /** Loop Group only (the settings of the Repeat node). */
+  loopSeconds?: number;
+  loopSpeed?: number;
+  loopRun?: boolean;
+  loopStart?: number;
   /** UI only: where the boundary nodes sit when the group is open, and the frames drawn inside it. */
   ui?: { in?: { x: number; y: number }; out?: { x: number; y: number }; frames?: FrameBox[] };
 }
 
 /** Params of a group node that are not exposed values. Exposed ids must not use these. */
-export const GROUP_KEYS: readonly string[] = ['kind', 'title', 'color', 'icon', 'description', 'guide', 'nodes', 'edges', 'inputs', 'outputs', 'exposed', 'sdfScene', 'count', 'mode', 'blend', 'opacity', 'ui', PROCESS_PARAM];
+export const GROUP_KEYS: readonly string[] = ['kind', 'title', 'color', 'icon', 'description', 'guide', 'nodes', 'edges', 'inputs', 'outputs', 'exposed', 'sdfScene', 'count', 'mode', 'blend', 'opacity', ...Object.keys(LOOP_GROUP_KEYS), 'ui', PROCESS_PARAM];
 
 export const REPEAT_BLENDS = [
   { value: 'normal', label: 'Normal' },
@@ -201,6 +209,7 @@ export function cleanGroupParams(params: Record<string, unknown>): Record<string
   const icon = groupIconOf(out.icon);
   if (icon) out.icon = icon;
   else delete out.icon;
+  cleanLoopParams(out);
   const guide = cleanGuide(out.guide);
   if (guide) out.guide = guide;
   else delete out.guide;
@@ -225,7 +234,7 @@ export function cleanGroupParams(params: Record<string, unknown>): Record<string
 /** The group record of a group node, with missing fields defaulted (never throws). */
 export function groupData(node: Pick<NodeInstance, 'params'>): GroupData {
   const p = node.params ?? {};
-  const kind: GroupKind = p.kind === 'repeat' ? 'repeat' : 'group';
+  const kind: GroupKind = p.kind === 'repeat' || p.kind === 'loop' ? p.kind : 'group';
   return {
     kind,
     title: typeof p.title === 'string' ? p.title : undefined,
@@ -243,6 +252,10 @@ export function groupData(node: Pick<NodeInstance, 'params'>): GroupData {
     mode: p.mode === 'accumulate' ? 'accumulate' : p.mode === 'chain' ? 'chain' : undefined,
     blend: typeof p.blend === 'string' ? p.blend : undefined,
     opacity: typeof p.opacity === 'number' ? p.opacity : undefined,
+    loopSeconds: cleanLoopValue('length', p.loopSeconds) as number | undefined,
+    loopSpeed: cleanLoopValue('speed', p.loopSpeed) as number | undefined,
+    loopRun: cleanLoopValue('keepRunning', p.loopRun) as boolean | undefined,
+    loopStart: cleanLoopValue('start', p.loopStart) as number | undefined,
     ui: p.ui && typeof p.ui === 'object' ? (p.ui as GroupData['ui']) : undefined,
   };
 }
@@ -271,6 +284,20 @@ const REPEAT_PARAMS: Record<string, ParamDef> = {
   },
   blend: { type: 'enum', default: 'normal', options: REPEAT_BLENDS, label: 'Blend', hint: 'Accumulate: how each pass is blended over the result so far.', visibleIf: (p) => p.mode === 'accumulate' },
   opacity: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Pass opacity', hint: 'Accumulate: opacity of each pass over the result so far.', visibleIf: (p) => p.mode === 'accumulate' },
+};
+
+/** The four settings of a Loop Group, under the group's param names. */
+const LOOP_GROUP_PARAMS: Record<string, ParamDef> = Object.fromEntries(Object.entries(LOOP_GROUP_KEYS).map(([group, key]) => [group, OWN_LOOP_PARAMS[key]]));
+
+const LOOP_DESCRIPTION = 'Gives the nodes inside a loop of their own, with its own length and speed, whatever the length of the project. What you wire into the group runs on that loop too.';
+const LOOP_GUIDE: GroupGuide = {
+  does: LOOP_DESCRIPTION,
+  steps: [
+    'Set Loop length: everything inside starts over every that many seconds. Speed changes how fast it moves.',
+    'What you wire into the group runs on the same loop. Sound does not: it follows the player.',
+    'Tick Keep running for things that should never start over.',
+    'Double-click the group to open it and change what is inside (shown there on the project\'s time).',
+  ],
 };
 
 function cleanParamDef(def: ParamDef, label: string): ParamDef {
@@ -302,6 +329,7 @@ export function groupDefOf(node: Pick<NodeInstance, 'params' | 'type'>): AnyNode
   for (const p of data.outputs) outputs[p.id] = { type: SOCKETS.includes(p.type) ? p.type : 'image', label: p.name };
   const params: Record<string, ParamDef> = {};
   if (data.kind === 'repeat') Object.assign(params, REPEAT_PARAMS);
+  if (data.kind === 'loop') Object.assign(params, LOOP_GROUP_PARAMS);
   for (const x of data.exposed) {
     if (!x.def || typeof x.def !== 'object' || x.id in inputs || GROUP_KEYS.includes(x.id)) continue;
     // an SDF Scene shows its render settings with their groups and conditions (the plain snapshot drops both)
@@ -309,19 +337,22 @@ export function groupDefOf(node: Pick<NodeInstance, 'params' | 'type'>): AnyNode
     params[x.id] = full ? ({ ...full, label: x.label } as ParamDef) : cleanParamDef(x.def, x.label);
     if (x.advanced === true) params[x.id] = { ...params[x.id], advanced: true } as ParamDef;
   }
-  const title = data.title || (data.sdfScene ? 'SDF Scene' : data.kind === 'repeat' ? 'Repeat' : 'Group');
+  const title = data.title || (data.sdfScene ? 'SDF Scene' : data.kind === 'repeat' ? 'Repeat' : data.kind === 'loop' ? 'Loop Group' : 'Group');
+  const guide = data.guide ?? (data.kind === 'loop' ? LOOP_GUIDE : undefined);
   const def: AnyNodeDef = {
     id: GROUP_TYPE,
     title,
     category: data.color ?? (data.sdfScene ? 'sdf' : 'math'),
-    description: data.description || (data.sdfScene ? 'A place to model with SDF shapes. Double-click to open it, add shapes inside, and wire them to the SDF Render. It renders the scene and can also be wired into another SDF Scene.' : data.kind === 'repeat' ? 'Applies the nodes inside several times, each pass on the result of the one before.' : 'Nodes bundled into one. Double-click to open it.'),
+    description: data.description || (data.sdfScene ? 'A place to model with SDF shapes. Double-click to open it, add shapes inside, and wire them to the SDF Render. It renders the scene and can also be wired into another SDF Scene.' : data.kind === 'repeat' ? 'Applies the nodes inside several times, each pass on the result of the one before.' : data.kind === 'loop' ? LOOP_DESCRIPTION : 'Nodes bundled into one. Double-click to open it.'),
     inputs,
     outputs,
     params,
-    ...(data.guide ? { guide: { does: data.guide.does || 'A node made from other nodes.', steps: data.guide.steps.length ? data.guide.steps : ['Wire what it needs into its inputs, then change the settings shown on the node.'] } } : {}),
-    summary: () => {
+    ...(data.kind === 'loop' ? { keywords: ['loop', 'own loop', 'cycle', 'speed', 'independent', 'keep running'] } : {}),
+    ...(guide ? { guide: { does: guide.does || 'A node made from other nodes.', steps: guide.steps.length ? guide.steps : ['Wire what it needs into its inputs, then change the settings shown on the node.'] } } : {}),
+    summary: (p) => {
       const n = data.nodes.length;
       const base = `${n} node${n === 1 ? '' : 's'}`;
+      if (data.kind === 'loop') return `${base} · ${loopSummary(Object.fromEntries(Object.entries(LOOP_GROUP_KEYS).map(([group, key]) => [key, cleanLoopValue(key, p[group]) ?? OWN_LOOP_PARAMS[key].default])) as never)}`;
       return data.kind === 'repeat' ? `${base} · ${data.mode === 'accumulate' ? 'accumulate' : 'chain'}` : base;
     },
     render: renderBakedGroup,
@@ -627,6 +658,25 @@ function flattenImpl(graph: GraphDoc, opts: FlatOptions): FlatView {
       return true;
     };
 
+    /** Loop Group: each output goes through a node that runs everything before it (the inside, and what is wired into the group) on the group's loop. */
+    const onOwnLoop = (g: NodeInstance, path: string, data: GroupData, result: Map<string, PortRef | null>, wireInto: (port: string) => Edge | undefined) => {
+      const settings = Object.fromEntries(Object.entries(LOOP_GROUP_KEYS).map(([group, key]) => [key, data[group as keyof typeof LOOP_GROUP_KEYS] ?? OWN_LOOP_PARAMS[key].default]));
+      for (const o of data.outputs) {
+        const src = result.get(o.id);
+        // sound and MIDI follow the transport: passed on as in a plain group
+        if (!src || o.type === 'audio' || o.type === 'midi') continue;
+        const id = `${path}${PATH_SEP}~loop:${o.id}`;
+        nodesOut.push({ id, type: OWN_LOOP_TYPE, x: g.x, y: g.y, params: { type: LOOP_TYPES.includes(o.type) ? o.type : 'image', ...settings } });
+        edgesOut.push({ id: `${id}:in`, from: src, to: { node: id, port: 'value' } });
+        for (const [group, key] of Object.entries(LOOP_GROUP_KEYS)) {
+          const wire = wireInto(group);
+          const from = wire ? resolve(wire.from) : null;
+          if (from) edgesOut.push({ id: `${id}:${key}`, from, to: { node: id, port: key }, ...(wire!.convert ? { convert: wire!.convert } : {}) });
+        }
+        result.set(o.id, { node: id, port: 'value' });
+      }
+    };
+
     const resolve = (ref: PortRef): PortRef | null => {
       if (ref.node === GROUP_IN) return inputOf(ref.port);
       const n = byId.get(ref.node);
@@ -683,6 +733,7 @@ function flattenImpl(graph: GraphDoc, opts: FlatOptions): FlatView {
         }
       } else if (data.kind !== 'repeat') {
         result = runLevel(innerNodes, innerEdges, path + PATH_SEP, lpath === null ? null : lpath + PATH_SEP, depth + 1, iter, innerInput);
+        if (data.kind === 'loop') onOwnLoop(g, path, data, result, wireInto);
       } else {
         let n = storedCount(data);
         if (wiredCount(g)) {
@@ -861,7 +912,7 @@ export function levelGraph(root: GraphDoc, path: readonly string[]): GraphDoc {
     const outPos = d.ui?.out ?? { x: maxX + 300, y: minY };
     const inNode: NodeInstance = { id: GROUP_IN, type: GROUP_INPUT_TYPE, x: inPos.x, y: inPos.y, params: { ports: d.inputs } };
     const outNode: NodeInstance = { id: GROUP_OUT, type: GROUP_OUTPUT_TYPE, x: outPos.x, y: outPos.y, params: { ports: d.outputs } };
-    level = { ...root, name: d.title || (d.kind === 'repeat' ? 'Repeat' : 'Group'), nodes: [inNode, ...d.nodes, outNode], edges: d.edges, frames: Array.isArray(d.ui?.frames) ? d.ui!.frames : [] };
+    level = { ...root, name: d.title || (d.kind === 'repeat' ? 'Repeat' : d.kind === 'loop' ? 'Loop Group' : 'Group'), nodes: [inNode, ...d.nodes, outNode], edges: d.edges, frames: Array.isArray(d.ui?.frames) ? d.ui!.frames : [] };
   }
   const map = m ?? new Map<string, GraphDoc>();
   if (!m) levelMemo.set(root, map);
@@ -1039,7 +1090,7 @@ export function makeGroup(
   const ys = inner.map((n) => n.y);
   const params: Record<string, unknown> = {
     kind,
-    title: opts.title ?? (kind === 'repeat' ? 'Repeat' : 'Group'),
+    title: opts.title ?? (kind === 'repeat' ? 'Repeat' : kind === 'loop' ? 'Loop Group' : 'Group'),
     nodes: inner,
     edges: innerEdges,
     inputs,
@@ -1047,6 +1098,8 @@ export function makeGroup(
     exposed: [],
   };
   if (kind === 'repeat') Object.assign(params, { count: REPEAT_DEFAULT, mode: 'chain', blend: 'normal', opacity: 1 });
+  // twice the project's loop, so it visibly differs from what was there
+  if (kind === 'loop') Object.assign(params, { loopSeconds: cleanLoopValue('length', 2 * (graph.project.loopLength ?? graph.project.duration)) ?? 4, loopSpeed: 1, loopRun: false, loopStart: 0 });
   const group: NodeInstance = { id: gid, type: GROUP_TYPE, x: Math.round(Math.min(...xs)), y: Math.round(Math.min(...ys)), params, collapsed: undefined };
   const kept = graph.nodes.filter((n) => !set.has(n.id));
   const usedFrames = new Set(kept.map((n) => n.frame).filter(Boolean));

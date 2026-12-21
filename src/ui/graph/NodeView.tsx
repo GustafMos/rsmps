@@ -197,7 +197,7 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
         </button>
         {isGroup && (
           <button className="rs-node__hbtn rs-node__stack" data-nodrag title="A group: double-click (or Tab) to open it" aria-label="Open group" onClick={() => ed.enterGroup(node.id)}>
-            <Icon name={(groupData(node).icon ?? 'stack') as IconName} size={16} />
+            <Icon name={(groupData(node).icon ?? (groupData(node).kind === 'loop' ? 'loop' : 'stack')) as IconName} size={16} />
           </button>
         )}
         {renaming ? (

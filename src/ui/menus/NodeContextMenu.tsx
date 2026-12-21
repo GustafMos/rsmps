@@ -217,6 +217,7 @@ export function NodeContextMenu() {
     ...(multi && !boundary ? [{ label: 'Make it a node…', icon: 'puzzle' as const, onClick: () => ed.openMakeNode() } as MenuItem] : []),
     { label: 'Group', icon: 'stack', onClick: () => ed.groupNodes(), shortcut: bindingsOf('graph.makeGroup')[0], disabled: boundary },
     { label: 'Repeat', onClick: () => ed.groupNodes('repeat'), shortcut: bindingsOf('graph.repeat')[0], disabled: boundary },
+    { label: 'Loop Group', icon: 'loop', onClick: () => ed.groupNodes('loop'), shortcut: bindingsOf('graph.loopGroup')[0], disabled: boundary },
     ...(node && def && !multi ? [{ label: node.showAll ? 'Show fewer inputs' : 'Show all inputs', icon: 'plug' as const, onClick: () => setShowAll(ed, node.id, !node.showAll) } as MenuItem] : []),
     ...(path.length ? [{ label: 'Close group', icon: 'chevronLeft' as const, onClick: () => ed.exitGroup(), shortcut: 'Esc' } as MenuItem] : []),
     ...(isGroup && !multi && node

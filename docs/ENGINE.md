@@ -735,6 +735,12 @@ Terrain keeps its black wire and strip as the single exception. A node's strip c
   first, then unrolls that many passes (a wired value above the cap is clamped and reported on the group); an animated count unrolls per frame (the flattening is memoised per count). The plain
   path `repeatId/innerId` resolves to the last pass (viewer, errors). Known limit: a process node downstream of a Repeat whose count is wired compares its signature against the unexpanded
   Repeat node (it is stable, but not the same string as with a fixed count).
+- **Loop Groups** (`kind: 'loop'`) give a whole chain a loop of its own, for any socket type. They flatten like a plain group, then each output
+  with a source gets one internal node `loopId/~loop:<port>` (`own-loop`, hidden, `retypeBy` its `type`) that pulls its input the way the Repeat
+  node does (`pull` with `seconds`, `duration`, `loop`; shared maths in `lib/own-loop.ts`), so the inside AND what is wired into the group run on
+  that loop. Settings: `loopSeconds` (4; made in the UI: twice the project's loop), `loopSpeed`, `loopRun`, `loopStart`; wires into them become
+  real wires to that node. `audio` and `midi` outputs are not wrapped (sound follows the transport). An inner node viewed in the open group is
+  on project time. Bypass is the plain group's; a bake stores the project's frames only. An older build reads it as a plain group.
 - **Bake a group (cache region).** A group's process (`groupDefOf(...).process`, title Bake, stand-in `bypass`, `required: 'never'`) renders every frame of its OUTPUTS live
   (`ProcessCtx.pullOutput`, which evaluates the node's own output with its result handle cleared) and stores pictures and masks as sequences (`out:<port>`, lossless) and numbers / colors as one
   JSON array. Its signature is `Engine.groupSignature`: the structure of what feeds each output in the fully expanded document (inner nodes and params, exposed values, outer inputs, project,
