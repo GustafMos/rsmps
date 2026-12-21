@@ -2514,7 +2514,7 @@ export class Editor {
       this.editLevel((g) => placeTransition(g, timelineId, clipId, wire));
       made = normalizeMediaEdit(this.level.nodes.find((n) => n.id === timelineId)?.params.edit).transitions?.find((t) => t.at === clipId)?.id ?? null;
     });
-    if (made) this.toast(useWire === undefined ? 'Added a transition and a Transition frame on the graph. Drag the block to set its length.' : 'This cut now uses the same transition. Drag the block to set its length.', 'ok');
+    if (made) this.toast(useWire === undefined ? 'Added a transition and its frame on the graph.' : 'This cut now uses the same transition.', 'ok');
     return made;
   }
 

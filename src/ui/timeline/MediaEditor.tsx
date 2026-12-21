@@ -25,6 +25,9 @@ import { ClipHandles, ClipWave } from './ClipParts';
 import { AddPicker, PICTURE_GROUPS } from './AddPicker';
 import type { MediaItem } from '../lib/mediaFilter';
 import { wiresInto } from '../../engine/graph';
+import { canAddTransition, transitionNodeIds, transitionSources } from '../../engine/lib/transition-setup';
+import { frameNodes } from '../graph/gestures';
+import { CutHandle, TransitionBlock, TransitionPanel, shadowedIds } from './TransitionParts';
 import { dragWindow, usePanelFrame } from './panel';
 import './timeline.css';
 
@@ -49,8 +52,10 @@ interface Lane {
  * taller tracks, 40 px trim hit areas. Shares its chrome (resizable, collapsible), fade handles and waveform with the audio Timeline editor.
  */
 export function MediaEditor({ nodeId, onClose, sheet = false }: { nodeId: string; onClose: () => void; sheet?: boolean }) {
-  const { ed, io } = useApp();
+  const app = useApp();
+  const { ed, io } = app;
   const node = useEd((s) => s.graph.nodes.find((n) => n.id === nodeId));
+  const level = useEd((s) => s.level);
   const project = useEd((s) => s.graph.project);
   const [pps, setPps] = useState(60);
   const frame = usePanelFrame();
@@ -60,6 +65,8 @@ export function MediaEditor({ nodeId, onClose, sheet = false }: { nodeId: string
   const [pop, setPop] = useState<string | null>(null);
   const [more, setMore] = useState<{ x: number; y: number } | null>(null);
   const [adding, setAdding] = useState<{ anchor: DOMRect | null } | null>(null);
+  const [trSel, setTrSel] = useState<string | null>(null);
+  const [cutMenu, setCutMenu] = useState<{ clip: EditClip; x: number; y: number } | null>(null);
   const head = useRef<HTMLDivElement>(null);
   const heads = useRef<HTMLDivElement>(null);
   const coarse = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
@@ -122,6 +129,29 @@ export function MediaEditor({ nodeId, onClose, sheet = false }: { nodeId: string
     setPop(null);
   };
 
+  /** Transitions: the wires of the Transitions input by the frame they come from, and what is covered by another. */
+  const sources = transitionSources(level, io.registry, nodeId);
+  const shadowed = shadowedIds(edit);
+  const selTr = trSel ? edit.transitions?.find((t) => t.id === trSel) : undefined;
+  const addTransitionAt = (clip: EditClip, wire?: number) => {
+    const id = ed.addTransition(nodeId, clip.id, wire);
+    setCutMenu(null);
+    if (id) setTrSel(id);
+  };
+  const openCutMenu = (clip: EditClip, anchor: DOMRect) => {
+    setSel(clip.id);
+    setCutMenu({ clip, x: Math.max(8, Math.min(window.innerWidth - 232, anchor.left)), y: anchor.bottom + 4 });
+  };
+  const openOnGraph = (trId: string) => {
+    const t = edit.transitions?.find((x) => x.id === trId);
+    if (!t) return;
+    const ids = transitionNodeIds(ed.state.level, nodeId, t.source);
+    onClose();
+    if (!ids.length) return ed.toast('That transition has no frame wired in yet.', 'info');
+    ed.select(ids);
+    frameNodes(app, ids);
+  };
+
   /** The right-click / long-press menu of one clip. */
   const clipMenu = (c: EditClip): MenuItem[] => {
     const at = playhead();
@@ -132,6 +162,7 @@ export function MediaEditor({ nodeId, onClose, sheet = false }: { nodeId: string
       { label: 'Cut off the start up to the play head', disabled: !inside, reason: why, onClick: () => write(trimStart(editRef.current, c.id, at)) },
       { label: 'Cut off the end after the play head', disabled: !inside, reason: why, onClick: () => write(trimEnd(editRef.current, c.id, at)) },
       { sep: true },
+      ...(canAddTransition(editRef.current, c.id) ? [{ label: 'Add transition before this clip', onClick: () => { setSel(c.id); addTransitionAt(c); } } as MenuItem] : []),
       { label: c.kind === 'video' ? 'Opacity and fades…' : 'Volume and fades…', onClick: () => { setSel(c.id); setPop(c.id); } },
       { sep: true },
       { label: 'Delete', icon: 'trash', shortcut: 'Del', onClick: () => { write(removeClip(editRef.current, c.id)); setSel(null); setPop(null); } },
@@ -303,6 +334,25 @@ export function MediaEditor({ nodeId, onClose, sheet = false }: { nodeId: string
                     <span className="rs-tl__edge rs-tl__edge--r" onPointerDown={(e) => dragClip(e, c, 'r')} />
                   </div>
                 ))}
+                {l.kind === 'video' && edit.clips.filter((c) => c.kind === 'video' && c.track === l.track && canAddTransition(edit, c.id)).map((c) => (
+                  <CutHandle key={`cut-${c.id}`} clip={c} pps={pps} onOpen={openCutMenu} />
+                ))}
+                {l.kind === 'video' && (edit.transitions ?? []).map((tr) => {
+                  const inc = edit.clips.find((c) => c.id === tr.at && c.kind === 'video' && c.track === l.track);
+                  return inc ? (
+                    <TransitionBlock
+                      key={tr.id}
+                      tr={tr}
+                      cut={inc.start}
+                      pps={pps}
+                      selected={tr.id === trSel}
+                      shadowed={shadowed.has(tr.id)}
+                      onSelect={() => { setTrSel(tr.id); setPop(null); }}
+                      onLength={(v) => ed.setTransitionLength(nodeId, tr.id, v)}
+                      onHold={(on) => (on ? ed.beginHold() : ed.endHold())}
+                    />
+                  ) : null;
+                })}
               </div>
             ))}
             {edit.clips.length === 0 && <div className="rs-tl__empty" style={{ position: 'absolute', left: 0, right: 0, top: RULER + TRACK_H }}>{sheet ? 'Tap Add clip to put a picture or video here. Each one is added at the end.' : 'Click Add clip, or wire pictures into the Clips input of this node (and sounds into Sounds): each one is added at the end.'}</div>}
@@ -323,7 +373,32 @@ export function MediaEditor({ nodeId, onClose, sheet = false }: { nodeId: string
           </div>
         </div>
       )}
-      {!collapsed && <div className="rs-tl__foot rs-insp__hint">Higher video tracks are in front · clips overlapping on one track cross-dissolve · drag to move, edges trim, S splits at the playhead, Del removes · Alt = no snapping · dashed line = end of the edit</div>}
+      {!collapsed && selTr && (
+        <TransitionPanel
+          tr={selTr}
+          edit={edit}
+          sources={sources}
+          shadowed={shadowed.has(selTr.id)}
+          sheet={sheet}
+          onClose={() => setTrSel(null)}
+          onLength={(v) => ed.setTransitionLength(nodeId, selTr.id, v)}
+          onSource={(w) => ed.setTransitionSource(nodeId, selTr.id, w)}
+          onOpenGraph={() => openOnGraph(selTr.id)}
+          onRemove={() => { ed.removeTransition(nodeId, selTr.id); setTrSel(null); ed.toast('Removed the transition from this cut. Its frame stays on the graph.', 'info'); }}
+        />
+      )}
+      {cutMenu && (
+        <MenuPopup
+          x={cutMenu.x}
+          y={cutMenu.y}
+          onClose={() => setCutMenu(null)}
+          items={[
+            ...sources.map((s) => ({ label: `Use ${s.label}`, onClick: () => addTransitionAt(cutMenu.clip, s.wire) } as MenuItem)),
+            { label: sources.length ? 'New transition' : 'Add transition', onClick: () => addTransitionAt(cutMenu.clip) },
+          ]}
+        />
+      )}
+      {!collapsed && <div className="rs-tl__foot rs-insp__hint">Higher video tracks are in front · clips overlapping on one track cross-dissolve · + on a cut adds a transition · drag to move, edges trim, S splits at the playhead, Del removes · Alt = no snapping · dashed line = end of the edit</div>}
     </div>
   );
 }
