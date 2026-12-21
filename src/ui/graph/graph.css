@@ -85,6 +85,7 @@
 .rs-graph__empty { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
 .rs-graph__empty > div { padding: var(--s-4) var(--s-6); background: var(--bg-1); border: 1px dashed var(--line-strong); color: var(--text-dim); font-size: var(--fs-md); text-align: center; line-height: 1.7; }
 .rs-graph.is-drop { box-shadow: inset 0 0 0 2px var(--accent-hi); }
+.rs-node.is-droptarget { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
 .rs-graph:focus-visible { box-shadow: none; }
 
 /* selection toolbar */

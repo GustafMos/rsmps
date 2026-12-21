@@ -430,6 +430,7 @@ html[data-look='float'] .rs-node--boundary { background: var(--bg-1); box-shadow
 html[data-look='float'] .rs-node--boundary .rs-node__head { background: transparent; box-shadow: none; }
 html[data-look='float'] .rs-node.is-accepts { outline-color: color-mix(in srgb, var(--cat, var(--accent)) 70%, transparent); border-radius: var(--r-node); }
 html[data-look='float'] .rs-node.is-near { outline-color: var(--on); }
+html[data-look='float'] .rs-node.is-droptarget { outline: 2px solid var(--on); border-radius: var(--r-node); }
 html[data-look='float'] .rs-node[data-add-to] { outline-color: var(--on); }
 html[data-look='float'] .rs-node[data-add-to]::before { background: var(--accent-grad); color: var(--accent-text); border: 0; border-radius: var(--r-ctl); }
 html[data-look='float'] .rs-node__kbd, html[data-look='float'] .rs-node__off { border-radius: var(--r-ctl); }
