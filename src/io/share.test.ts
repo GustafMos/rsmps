@@ -337,14 +337,16 @@ describe('share: master loop length', () => {
   it('keeps a usable loopLength that differs from the project length', () => {
     expect(clampProject({ duration: 12, loopLength: 4 }).loopLength).toBe(4);
   });
-  it('drops it when absent, equal to the length, or not a usable number', () => {
+  it('keeps one equal to the length (a Media Timeline fitted to one loop sets that length)', () => {
+    expect(clampProject({ duration: 4, loopLength: 4 }).loopLength).toBe(4);
+  });
+  it('drops it when absent or not a usable number', () => {
     expect('loopLength' in clampProject({ duration: 4 })).toBe(false);
-    expect('loopLength' in clampProject({ duration: 4, loopLength: 4 })).toBe(false);
     expect('loopLength' in clampProject({ duration: 4, loopLength: 'x' })).toBe(false);
     expect('loopLength' in clampProject({ duration: 4, loopLength: Number.NaN })).toBe(false);
   });
   it('clamps it to a sane range', () => {
-    expect(clampProject({ duration: 36000, loopLength: 1e9 }).loopLength).toBe(undefined);
+    expect(clampProject({ duration: 36000, loopLength: 1e9 }).loopLength).toBe(36000);
     expect(clampProject({ duration: 20, loopLength: -3 }).loopLength).toBe(0.01);
   });
 });

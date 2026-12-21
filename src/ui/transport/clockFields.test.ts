@@ -23,6 +23,7 @@ describe('transport clock fields', () => {
     expect(patchLoop(P(10, 4), 2, false)).toEqual({ loopLength: 2 });
     expect(patchLoop(P(10), 10, false)).toEqual({ duration: 10, loopLength: undefined });
     expect(patchLoop(P(4), 2, true)).toEqual({ loopLength: 2 });
+    expect(patchLoop(P(4), 4, true)).toEqual({ loopLength: 4 });
   });
   it('Length in loops writes duration = loop x n', () => {
     expect(patchLoops(P(4), 3)).toEqual({ duration: 12, loopLength: 4 });

@@ -489,7 +489,7 @@ function cleanPrecision(project: ProjectSettings): ProjectSettings {
   return rest;
 }
 
-/** `loopLength` only survives when `clampProject` accepted it (a bad number, or one equal to the length, is dropped: absent already means the same). */
+/** `loopLength` only survives when `clampProject` accepted it (a bad number is dropped). */
 function cleanLoopLength(project: ProjectSettings, raw: Partial<ProjectSettings>): ProjectSettings {
   if (raw.loopLength === undefined) return project;
   const kept = clampProject(raw).loopLength;
