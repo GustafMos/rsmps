@@ -163,3 +163,11 @@ export function withoutTransition(edit: MediaEdit, trId: string): MediaEdit {
   const rest = edit.transitions.filter((t) => t.id !== trId);
   return rest.length ? { ...edit, transitions: rest } : { clips: edit.clips };
 }
+
+/** The nodes to show for wire `wire` of Transitions: every node of the frame its picture comes from (else just that node). Empty when there is no such wire. */
+export function transitionNodeIds(g: GraphDoc, timelineId: string, wire: number): string[] {
+  const e = wiresInto(g, timelineId, 'transitions')[wire];
+  const n = e && g.nodes.find((x) => x.id === e.from.node);
+  if (!n) return [];
+  return n.frame ? g.nodes.filter((x) => x.frame === n.frame).map((x) => x.id) : [n.id];
+}
