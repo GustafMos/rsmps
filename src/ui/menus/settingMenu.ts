@@ -9,6 +9,8 @@ import { findKeying, keyKindOf } from '../lib/keying';
 import { effectivePins } from '../lib/layout';
 import { setPin } from '../store/nodeView';
 import type { AppCtx } from '../store/context';
+import { getLive, reactItems } from '../store/live';
+import { reactionOf } from '../store/react';
 import { openHelp } from '../help/openHelp';
 import { canGiveOwnLoop } from '../../engine/lib/boolean-setup';
 
@@ -65,6 +67,10 @@ export function settingItems(app: AppCtx, nodeId: string, key: string, o: Settin
   if (keyKind) {
     if (keying) items.push({ label: 'Add a key here', icon: 'diamond', onClick: () => void ed.keySetting(nodeId, key) }, { label: 'Stop animating (remove the keys)', icon: 'close', onClick: () => ed.unkeySetting(nodeId, key) });
     else items.push({ label: 'Animate: add a key here', icon: 'diamond', onClick: () => void ed.keySetting(nodeId, key), disabled: !!wire, reason: wire ? 'A wire drives this: take the wire out first' : undefined });
+  }
+  if (p.type === 'number') {
+    const sub = reactItems(getLive(app), nodeId, key);
+    if (sub.length) items.push({ label: reactionOf(ed.level, nodeId, key) ? 'Audio Reactive: change' : 'Audio Reactive', icon: 'audio', items: sub });
   }
   items.push({ sep: true });
   items.push({
