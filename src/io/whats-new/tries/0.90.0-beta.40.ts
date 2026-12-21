@@ -35,4 +35,21 @@ export const TRIES: Try[] = [
     wires: ['moving>over.images', 'ring>over.images', 'moving>ring.size', 'moving>touch.picture', 'touch.position>ring.@xyz', 'touch.touching>over.opacity', 'over>wall', 'wall>out'],
     focus: 'wall',
   },
+  {
+    id: 'b90-40-plugin-pack',
+    version: '0.90.0-beta.40',
+    title: 'Install a plugin pack',
+    steps: [
+      'Download example-pack.rsmps-plugin from the app’s plugins folder (plugins/example-pack.rsmps-plugin next to the app’s address).',
+      'Open Plugins (File menu, or More on a phone) and install it.',
+      'Add the Warm / Cool Tint node from the Add menu, or open its template.',
+    ],
+    expect: 'The pack is listed as Running with what it added; its node is in the Add menu, and its Do more button shows on that node.',
+    nodes: [
+      { id: 'pic', type: 'test-pattern', at: [0, 0], label: 'Your picture' },
+      { id: 'out', type: 'image-out', at: [320, 0], label: 'Output', params: { enabled: false } },
+    ],
+    wires: ['pic>out'],
+    focus: 'out',
+  },
 ];
