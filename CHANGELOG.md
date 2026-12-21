@@ -4,6 +4,17 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+## [0.90.0-beta.45] - 2026-12-21
+
+Big point clouds keep their selections and formulas on the graphics card.
+
+### Changed
+- **Faster points with selections.** Group Points, Transform Points and "Only selected" on Jitter, Noise Move, Attractor, Set Attribute and Blend now stay on the graphics card for big clouds (50,000 points and more), along with up to 8 numbers of your own per point (normals, uv, id, groups). Before, a selection sent the whole cloud back to the processor.
+- **Point Expression runs on the graphics card** for big clouds, with the same results as before. Very short clouds, very many custom values and a few rare cases still run on the processor.
+
+### Fixed
+- Blend no longer drops the custom values of a big point cloud.
+
 ## [0.90.0-beta.44] - 2026-12-21
 
 Drop files onto the Media Timeline, fit an edit to the loop, and sound that crossfades across transitions.

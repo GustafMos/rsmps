@@ -1,0 +1,53 @@
+import type { Try, TrySpec } from '../types';
+
+const ball = (): TrySpec => ({ id: 'obj', type: 'object-3d', label: '3D Object', at: [0, 0], params: { shape: 'sphere' } });
+const bigCloud = (): TrySpec => ({ id: 'pts', type: 'to-points', label: 'To Points', at: [340, 0], params: { from: 'model', where: 'surface', count: 200_000 } });
+const out = (x: number): TrySpec => ({ id: 'out', type: 'image-out', label: 'Output', at: [x, 0], params: { enabled: false } });
+
+export const TRIES: Try[] = [
+  {
+    id: 'b90-45-fast-selections',
+    version: '0.90.0-beta.45',
+    title: 'Fast selections on points',
+    steps: [
+      'Press play. Part of a ball of 200,000 points trembles.',
+      'Select Group Points and drag Radius up and down while it plays.',
+      'Drag Centre X to move the trembling patch.',
+    ],
+    expect: 'The trembling patch follows as you drag, and playback stays smooth.',
+    nodes: [
+      ball(),
+      bigCloud(),
+      { id: 'grp', type: 'select-points', label: 'Group Points', at: [680, 0], params: { rule: 'ball' } },
+      { id: 'jit', type: 'jitter-points', label: 'Jitter', at: [1020, 0], params: { amount: 0.15, onlySelected: true, everyFrame: true } },
+      { id: 'draw', type: 'draw-points', label: 'Draw Points', at: [1360, 0] },
+      out(1700),
+    ],
+    wires: ['obj.model>pts.model', 'pts>grp', 'grp>jit', 'jit>draw', 'draw>out'],
+    focus: 'grp',
+  },
+  {
+    id: 'b90-45-expression-big',
+    version: '0.90.0-beta.45',
+    title: 'Point Expression on big clouds',
+    steps: [
+      'Press play. A ball of 200,000 points ripples and changes colour.',
+      'Select Point Expression and change 0.2 to 0.5 in Lines to run, then tap outside the box.',
+    ],
+    expect: 'The bumps get deeper straight away and playback stays smooth.',
+    nodes: [
+      ball(),
+      bigCloud(),
+      {
+        id: 'pf', type: 'point-formula', label: 'Point Expression', at: [680, 0],
+        params: {
+          formula: '_n = noise(x * 3, y * 3, z * 3 + sin(phase * tau))\n_push = 1 + _n * 0.2\nx = x * _push\ny = y * _push\nz = z * _push\nr = 0.5 + 0.5 * sin(_n * 6 + phase * tau)\ng = 0.5 + 0.5 * sin(_n * 6 + 2 + phase * tau)\nb = 0.5 + 0.5 * sin(_n * 6 + 4 + phase * tau)',
+        },
+      },
+      { id: 'draw', type: 'draw-points', label: 'Draw Points', at: [1020, 0] },
+      out(1360),
+    ],
+    wires: ['obj.model>pts.model', 'pts>pf', 'pf>draw', 'draw>out'],
+    focus: 'pf',
+  },
+];
