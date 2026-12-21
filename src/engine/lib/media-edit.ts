@@ -282,6 +282,67 @@ export function nearestTransition(edit: MediaEdit, t: number): TransitionAt | nu
   return best ? shape(best, t, 0.5) : null;
 }
 
+/* ----------------------------------------------------------------------- */
+/* Sound of the clips (with the crossfade across a transition)               */
+/* ----------------------------------------------------------------------- */
+
+/** How close a sound's edge must be to the cut to belong to it. */
+const CUT_TOLERANCE = 0.001;
+
+/** One sound clip as it is heard. */
+export interface SoundClip {
+  /** The clip. Across a transition a copy that plays half the transition longer at that edge (`start`, `in`, `duration` moved; `in` may be negative: silence there). */
+  clip: EditClip;
+  /** Linear fades (see `resolveFades`). */
+  fades: { fadeIn: number; fadeOut: number };
+  /** Equal power rise (sin) across a transition window: from `from`, `seconds` long. */
+  rise?: { from: number; seconds: number };
+  /** Equal power fall (cos) across a transition window. */
+  fall?: { from: number; seconds: number };
+}
+
+/**
+ * The unmuted sound clips as they are heard. A transition crossfades the linked sounds of its two clips: the sound that ends at the cut
+ * plays half the transition longer and falls (cos), the one that starts there begins half the transition earlier and rises (sin). Each side
+ * is judged on its own: a sound whose edge is not at the cut (J/L cut) is left alone, and an edge that already has a fade (set by the user,
+ * or an overlap dissolve) keeps exactly that. Without transitions this is every sound clip with its `resolveFades`.
+ */
+export function soundClips(edit: MediaEdit): SoundClip[] {
+  const fades = resolveFades(edit);
+  const list: SoundClip[] = edit.clips.filter((c) => c.kind === 'audio' && !c.mute).map((c) => ({ clip: c, fades: fades.get(c.id)! }));
+  const byId = new Map(edit.clips.map((c) => [c.id, c]));
+  for (const { tr, outgoing, incoming, cut, lo } of resolveTransitions(edit)) {
+    const half = tr.duration / 2;
+    const window = { from: lo, seconds: tr.duration };
+    for (const s of list) {
+      const own = byId.get(s.clip.id)!; // as stored: the edge tests must not see an earlier transition's extension
+      if (!own.link) continue;
+      if (own.link === outgoing.link && !s.fall && Math.abs(clipEnd(own) - cut) <= CUT_TOLERANCE && own.fadeOut <= 0 && s.fades.fadeOut <= CUT_TOLERANCE) {
+        s.fall = window;
+        s.fades = { ...s.fades, fadeOut: 0 };
+        s.clip = { ...s.clip, duration: cut + half - s.clip.start };
+      }
+      if (own.link === incoming.link && !s.rise && Math.abs(own.start - cut) <= CUT_TOLERANCE && own.fadeIn <= 0 && s.fades.fadeIn <= CUT_TOLERANCE) {
+        const earlier = s.clip.start - lo;
+        s.rise = window;
+        s.fades = { ...s.fades, fadeIn: 0 };
+        s.clip = { ...s.clip, start: lo, in: s.clip.in - earlier, duration: s.clip.duration + earlier };
+      }
+    }
+  }
+  return list;
+}
+
+const progressIn = (w: { from: number; seconds: number }, t: number): number => Math.min(1, Math.max(0, (t - w.from) / w.seconds));
+
+/** Gain of a sound at timeline time t: level, the fades and the transition crossfades. 0 outside the (extended) clip. */
+export function soundWeightAt(s: SoundClip, t: number): number {
+  let g = weightAt(s.clip, t, s.fades);
+  if (s.rise) g *= Math.sin((progressIn(s.rise, t) * Math.PI) / 2);
+  if (s.fall) g *= Math.cos((progressIn(s.fall, t) * Math.PI) / 2);
+  return g;
+}
+
 /** "00:12.5": minutes:seconds with one decimal. */
 export function formatTime(seconds: number): string {
   const s = Math.max(0, seconds);
@@ -415,9 +476,9 @@ export function snapTime(t: number, targets: readonly number[], threshold: numbe
   return best;
 }
 
-/** Edges worth snapping to: starts and ends of the other clips, zero, and the playhead. */
-export function snapTargets(edit: MediaEdit, except: ReadonlySet<string>, playhead: number): number[] {
-  const out = [0, playhead];
+/** Edges worth snapping to: starts and ends of the other clips, zero, the playhead, and any `extra` times (loop marks). */
+export function snapTargets(edit: MediaEdit, except: ReadonlySet<string>, playhead: number, extra: readonly number[] = []): number[] {
+  const out = [0, playhead, ...extra];
   for (const c of edit.clips) {
     if (except.has(c.id)) continue;
     out.push(c.start, clipEnd(c));

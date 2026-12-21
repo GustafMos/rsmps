@@ -8,6 +8,7 @@ import { withCurrentEdition } from './project-upgrade';
 import { fallingShapesScene } from './templates-physics';
 import { build, PROJECT, type Spec } from './templates-build';
 import { gradeThis, GRADE_CHAIN } from '../engine/lib/grade-setup';
+import { addTransition } from '../engine/lib/transition-setup';
 import { madeNodeTemplates } from './templates-made';
 import { beadBallGraph, crumblingStatueGraph, meltingSunGraph, oscilloscopePortraitGraph, tapeDecayGraph } from './templates-looks';
 import { pluginHost, typesUsed, type PluginEditor } from './plugin-host';
@@ -63,6 +64,48 @@ function gradeClipGraph(): GraphDoc {
     edges: r.graph.edges.map((e, i) => ({ ...e, id: `e${i + 1}`, from: { ...e.from, node: nid(e.from.node) }, to: { ...e.to, node: nid(e.to.node) } })),
     frames: (r.graph.frames ?? []).map((f) => ({ ...f, id: 'grade' })),
   };
+}
+
+/**
+ * "Cut with a custom transition": two moving stand-in clips already on a Media Timeline, and the SAME `addTransition` the editor's
+ * "Add transition" button uses, so the two can never differ. As above, a stand-in registry is enough (only the sockets the setup wires),
+ * and the ids it makes are renamed to fixed ones.
+ */
+function cutTransitionGraph(): GraphDoc {
+  const image = { type: 'image' };
+  const slot = (type: string) => ({ type, slot: true });
+  const defs: Record<string, unknown> = {
+    'media-timeline': {
+      category: 'time',
+      inputs: { transitions: { ...image, multi: true, afterSlot: true } },
+      outputs: { image, outgoing: slot('image'), incoming: slot('image'), progress: slot('number') },
+      params: {},
+    },
+    transition: { category: 'filter', inputs: { a: image, b: image }, outputs: { image }, params: { progress: { type: 'number', default: 0.5 } } },
+  };
+  const stub = { get: (id: string) => defs[id] } as never;
+  const clip = (id: string, source: number, start: number, name: string) => ({ id, kind: 'video', source, track: 0, start, in: 0, duration: 3, fadeIn: 0, fadeOut: 0, level: 1, name });
+  const base = build(
+    'Cut with a custom transition',
+    [
+      { id: 'one', type: 'voronoi', label: 'Replace with your clip', params: { mode: 'cells', scale: 160, motion: 0.8, cycles: 1 } },
+      { id: 'two', type: 'pattern', label: 'Replace with clip two', params: { kind: 'stripes', cellSize: 90, lineWidth: 40, angle: 35, scrollX: 3, colorA: [0.55, 0.08, 0.12, 1], colorB: [1, 0.8, 0.2, 1] } },
+      { id: 'timeline', type: 'media-timeline', params: { edit: { clips: [clip('c1', 0, 0, 'Clip one'), clip('c2', 1, 3, 'Clip two')] }, setsLength: true } },
+      OUT,
+    ],
+    ['one>timeline.clips', 'two>timeline.clips', 'timeline>out'],
+    { duration: 6 },
+  );
+  const r = addTransition(base, stub, 'timeline', 'c2', { duration: 1 });
+  const nid = (id: string) => (id === r.nodeId ? 'morph' : id);
+  const g: GraphDoc = {
+    ...r.graph,
+    // an iris opening from the middle reads as a transition at once (a plain fade would not)
+    nodes: r.graph.nodes.map((n) => (n.id === r.nodeId ? { ...n, id: 'morph', params: { ...n.params, mode: 'iris', softness: 0.05 }, frame: 'transition' } : n)),
+    edges: r.graph.edges.map((e, i) => ({ ...e, id: `e${i + 1}`, from: { ...e.from, node: nid(e.from.node) }, to: { ...e.to, node: nid(e.to.node) } })),
+    frames: (r.graph.frames ?? []).map((f) => ({ ...f, id: 'transition' })),
+  };
+  return placed(g, { one: [0, 0], two: [0, 260], timeline: [300, 0], out: [640, 0], morph: [640, 260] });
 }
 
 /** Move nodes of a built graph to chosen places (x, y) so tall nodes do not overlap. */
@@ -1774,6 +1817,15 @@ export const TEMPLATES: Template[] = [
       ],
       ['pic>spiral.image', 'tone.audio>scope.audio', 'scope.wave>spiral.edge', 'spiral>out'],
     ),
+  }),
+
+  /* ------------------------------------------ Editing ------------------------------------------ */
+  make({
+    id: 'cut-with-transition',
+    title: 'Cut with a custom transition',
+    group: 'Video art',
+    description: 'Two clips on a Media Timeline with an iris transition on the cut, built in its own frame. Put your clips in place of the two pictures.',
+    graph: cutTransitionGraph(),
   }),
 
   /* ------------------------------------------ Color ------------------------------------------ */

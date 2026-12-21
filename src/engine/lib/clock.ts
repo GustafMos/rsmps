@@ -37,6 +37,18 @@ export function validLoopLength(v: unknown): number | undefined {
   return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : undefined;
 }
 
+/** The project length that fits `end` to the master loop: the nearest whole number of loops, at least one. */
+export function fittedLength(end: number, loopSeconds: number): number {
+  return Math.max(1, Math.round(end / loopSeconds)) * loopSeconds;
+}
+
+/** Times of the whole-loop boundaries after 0 and up to `total` (included when it falls on one). Empty for an unusable loop length. */
+export function loopMarks(loopSeconds: number, total: number): number[] {
+  if (!(loopSeconds > 0) || !(total > 0) || !Number.isFinite(total)) return [];
+  const n = Math.min(10000, Math.floor(total / loopSeconds + 1e-6));
+  return Array.from({ length: n }, (_, i) => (i + 1) * loopSeconds);
+}
+
 /** Project settings -> clock. */
 export function clockOf(p: ClockSettings): Clock {
   const loopSeconds = validLoopLength(p.loopLength) ?? p.duration;

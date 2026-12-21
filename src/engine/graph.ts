@@ -220,16 +220,16 @@ function batchOf(nodes: readonly NodeInstance[], registry: Registry, depth: numb
 }
 
 /** Longest `projectLength` among nodes (groups included, bypassed nodes skipped), in seconds, unrounded. */
-function longestLength(nodes: readonly NodeInstance[], registry: Registry, depth: number): number | null {
+function longestLength(nodes: readonly NodeInstance[], registry: Registry, project: GraphDoc['project'], depth: number): number | null {
   let best: number | null = null;
   for (const n of nodes) {
     if (n.bypass) continue;
     let len: number | null = null;
-    if (n.type === GROUP_TYPE) len = depth < GROUP_MAX_DEPTH ? longestLength(groupData(n).nodes, registry, depth + 1) : null;
+    if (n.type === GROUP_TYPE) len = depth < GROUP_MAX_DEPTH ? longestLength(groupData(n).nodes, registry, project, depth + 1) : null;
     else {
       const def = registry.get(n.type);
       if (!def?.projectLength) continue;
-      len = def.projectLength(resolveParams(def, n.params) as never);
+      len = def.projectLength(resolveParams(def, n.params) as never, project);
     }
     if (typeof len === 'number' && Number.isFinite(len) && len > 0 && (best === null || len > best)) best = len;
   }
@@ -304,7 +304,7 @@ export function groupOutputs(graph: GraphDoc, nodeIds: Iterable<string>, registr
  * wins; bypassed nodes do not count. Whole frames, at least one.
  */
 export function effectiveDuration(graph: GraphDoc, registry: Registry): number | null {
-  const best = longestLength(graph.nodes, registry, 0);
+  const best = longestLength(graph.nodes, registry, graph.project, 0);
   if (best === null) return null;
   const fps = graph.project.fps > 0 ? graph.project.fps : 1;
   return Math.max(1, Math.round(best * fps)) / fps;
