@@ -38,6 +38,109 @@ export function artSize(mode: string, value: number, blockTexels: number, srcW: 
 }
 
 /**
+ * The edge-aware shift search reads the edge map (`sub` texels per art pixel) at 25 overlapping windows of sub x sub nearest samples: up to
+ * 400 reads of the same few dozen texels. For the usual sub = 4 each texel is read once instead and the windows add up from that cache.
+ * This returns which cached column / row every sample of every shift lands in (rows of 4 samples, one per shift -2..2), relative to
+ * `4 * cell + lo`. Null when a sample falls on (or very near) a texel border, where only the sampler itself can say which texel it takes.
+ */
+export function shiftCache(align: number): { lo: number; span: number; k: number[][] } | null {
+  const at = [-2, -1, 0, 1, 2].map((s) => [0, 1, 2, 3].map((i) => 2 + s * 0.84 * align + (i - 1.5) * 0.98));
+  const all = at.flat();
+  if (all.some((v) => Math.abs(v - Math.round(v)) < 0.02)) return null;
+  const lo = Math.floor(Math.min(...all));
+  const span = Math.floor(Math.max(...all)) - lo + 1;
+  return span <= 8 ? { lo, span, k: at.map((row) => row.map((v) => Math.floor(v) - lo)) } : null;
+}
+
+/** The sum over one window, from samples or from the cache. */
+const SAMPLED_SUM = /* wgsl */ `for (var j = 0; j < n; j++) {
+        for (var i = 0; i < n; i++) {
+          let q = px + off + ((vec2f(f32(i), f32(j)) + 0.5) / f32(n) - 0.5) * 0.98;
+          sum += textureSampleLevel(edge, smpNearest, q / u.size, 0.0).r;
+        }
+      }`;
+const CACHED_SUM = /* wgsl */ `let kx = ks[sx + 2];
+      let ky = ks[sy + 2];
+      for (var j = 0; j < 4; j++) {
+        let row = ky[j] * 8;
+        sum += cache[row + kx.x];
+        sum += cache[row + kx.y];
+        sum += cache[row + kx.z];
+        sum += cache[row + kx.w];
+      }`;
+const CACHE_FILL = /* wgsl */ `var cache: array<f32, 64>;
+  let last = vec2i(textureDimensions(edge)) - 1;
+  let first = vec2i(floor(px)) * 4 + i32(u.lo);
+  let span = i32(u.span);
+  for (var y = 0; y < span; y++) {
+    for (var x = 0; x < span; x++) {
+      cache[y * 8 + x] = textureLoad(edge, clamp(first + vec2i(x, y), vec2i(0), last), 0).r;
+    }
+  }
+  var ks = array<vec4i, 5>(vec4i(u.k0), vec4i(u.k1), vec4i(u.k2), vec4i(u.k3), vec4i(u.k4));`;
+
+/** Blend the average towards the most common colour of a 3x3 / 5x5 sample grid. Only in the shader when it is used. */
+const DOMINANT = /* wgsl */ `  {
+    var cols: array<vec3f, 25>;
+    var count = 0;
+    let m = i32(u.grid);
+    for (var j = 0; j < m; j++) {
+      for (var i = 0; i < m; i++) {
+        let s = tapAt(centre + ((vec2f(f32(i), f32(j)) + 0.5) / f32(m) - 0.5) * span);
+        if (s.a > select(0.06, 0.5, u.crisp > 0.5)) { cols[count] = s.rgb / s.a; count++; }
+      }
+    }
+    var bestN = 0;
+    var bestI = 0;
+    for (var a = 0; a < count; a++) {
+      var n = 0;
+      for (var b = 0; b < count; b++) {
+        let d = cols[a] - cols[b];
+        if (dot(d, d) < 0.01) { n++; }
+      }
+      if (n > bestN) { bestN = n; bestI = a; }
+    }
+    if (count > 0) {
+      var sum = vec3f(0.0);
+      var k = 0.0;
+      for (var b = 0; b < count; b++) {
+        let d = cols[bestI] - cols[b];
+        if (dot(d, d) < 0.01) { sum += cols[b]; k += 1.0; }
+      }
+      colour = mix(colour, sum / k, u.blend);
+    }
+  }`;
+
+/**
+ * DOMINANT for the usual 3x3 grid as straight-line code: no arrays, and each pair of samples is compared once. Same choice (the first sample with
+ * the most others close to it) and the same sum in the same order.
+ */
+function dominant3(): string {
+  const nine = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+  const taps = nine.map((i) => `  let s${i} = tapAt(centre + ((vec2f(${i % 3}.0, ${Math.floor(i / 3)}.0) + 0.5) / m - 0.5) * span);
+    let h${i} = s${i}.a > least;
+    let c${i} = s${i}.rgb / s${i}.a;
+    var n${i} = select(0, 1, h${i});`);
+  const pairs = nine.flatMap((a) => nine.filter((b) => b > a).map((b) => `    if (h${a} && h${b}) { let d = c${a} - c${b}; if (dot(d, d) < 0.01) { n${a}++; n${b}++; } }`));
+  return /* wgsl */ `{
+    let least = select(0.06, 0.5, u.crisp > 0.5);
+    // Divided by the uniform, not by a constant: a constant divisor becomes a multiplication, which samples a hair differently.
+    let m = f32(i32(u.grid));
+  ${taps.join('\n  ')}
+${pairs.join('\n')}
+    var bestN = 0;
+    var best = vec3f(0.0);
+${nine.map((i) => `    if (n${i} > bestN) { bestN = n${i}; best = c${i}; }`).join('\n')}
+    if (bestN > 0) {
+      var sum = vec3f(0.0);
+      var k = 0.0;
+${nine.map((i) => `      if (h${i}) { let d = best - c${i}; if (dot(d, d) < 0.01) { sum += c${i}; k += 1.0; } }`).join('\n')}
+      colour = mix(colour, sum / k, u.blend);
+    }
+  }`;
+}
+
+/**
  * Downsample to an art grid. The output is the small art-resolution image with `unit: 1`, so every
  * downstream length is in art pixels.
  *
@@ -231,19 +334,25 @@ export default defineNode({
         wgsl: /* wgsl */ `
 fn at(uv: vec2f, o: vec2f) -> vec4f { return textureSampleLevel(src, smp, uv + o * u.d, 0.0); }
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
-  let gx = (at(uv, vec2f(1, -1)) + 2.0 * at(uv, vec2f(1, 0)) + at(uv, vec2f(1, 1))) - (at(uv, vec2f(-1, -1)) + 2.0 * at(uv, vec2f(-1, 0)) + at(uv, vec2f(-1, 1)));
-  let gy = (at(uv, vec2f(-1, 1)) + 2.0 * at(uv, vec2f(0, 1)) + at(uv, vec2f(1, 1))) - (at(uv, vec2f(-1, -1)) + 2.0 * at(uv, vec2f(0, -1)) + at(uv, vec2f(1, -1)));
+  // The four corners count in both directions: read once.
+  let tl = at(uv, vec2f(-1, -1));
+  let tr = at(uv, vec2f(1, -1));
+  let bl = at(uv, vec2f(-1, 1));
+  let br = at(uv, vec2f(1, 1));
+  let gx = (tr + 2.0 * at(uv, vec2f(1, 0)) + br) - (tl + 2.0 * at(uv, vec2f(-1, 0)) + bl);
+  let gy = (bl + 2.0 * at(uv, vec2f(0, 1)) + br) - (tl + 2.0 * at(uv, vec2f(0, -1)) + tr);
   let mag = sqrt(dot(gx, gx) + dot(gy, gy)) / 4.0;
   let e = smoothstep(u.cutoff * 0.7, u.cutoff * 1.3, mag);
   return vec4f(e, e, e, 1.0);
 }`,
       });
+      const cache = sub === 4 ? shiftCache(p.alignment) : null;
       let field = gpu.pass({
         label: 'pixelate-shift',
         size: { width: W, height: H },
         textures: { edge: edges },
         format: 'rgba16float',
-        uniforms: { align: p.alignment, sub },
+        uniforms: { align: p.alignment, sub, ...(cache ? { lo: cache.lo, span: cache.span, k0: cache.k[0], k1: cache.k[1], k2: cache.k[2], k3: cache.k[3], k4: cache.k[4] } : {}) },
         wgsl: /* wgsl */ `
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let n = i32(u.sub);
@@ -258,18 +367,16 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     }
   }
   centre = centre / f32(n * n);
+  // No edge at all under the centred window: every other window has a penalty, so none can win.
+  if (centre == 0.0) { return vec4f(0.0, 0.0, 0.0, 1.0); }
+  ${cache ? CACHE_FILL : ''}
   for (var sy = -2; sy <= 2; sy++) {
     for (var sx = -2; sx <= 2; sx++) {
       let off = vec2f(f32(sx), f32(sy)) * 0.21 * u.align;
       let penalty = 0.055 * dot(off, off);
       if (penalty > centre) { continue; }
       var sum = 0.0;
-      for (var j = 0; j < n; j++) {
-        for (var i = 0; i < n; i++) {
-          let q = px + off + ((vec2f(f32(i), f32(j)) + 0.5) / f32(n) - 0.5) * 0.98;
-          sum += textureSampleLevel(edge, smpNearest, q / u.size, 0.0).r;
-        }
-      }
+      ${cache ? CACHED_SUM : SAMPLED_SUM}
       let score = sum / f32(n * n) + penalty;
       if (score < bestScore) { bestScore = score; best = off; }
     }
@@ -337,36 +444,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   var colour = vec3f(0.0);
   if (acc.a > 0.0001) { colour = acc.rgb / acc.a; }
 
-  if (u.blend > 0.0) {
-    var cols: array<vec3f, 25>;
-    var count = 0;
-    let m = i32(u.grid);
-    for (var j = 0; j < m; j++) {
-      for (var i = 0; i < m; i++) {
-        let s = tapAt(centre + ((vec2f(f32(i), f32(j)) + 0.5) / f32(m) - 0.5) * span);
-        if (s.a > select(0.06, 0.5, u.crisp > 0.5)) { cols[count] = s.rgb / s.a; count++; }
-      }
-    }
-    var bestN = 0;
-    var bestI = 0;
-    for (var a = 0; a < count; a++) {
-      var n = 0;
-      for (var b = 0; b < count; b++) {
-        let d = cols[a] - cols[b];
-        if (dot(d, d) < 0.01) { n++; }
-      }
-      if (n > bestN) { bestN = n; bestI = a; }
-    }
-    if (count > 0) {
-      var sum = vec3f(0.0);
-      var k = 0.0;
-      for (var b = 0; b < count; b++) {
-        let d = cols[bestI] - cols[b];
-        if (dot(d, d) < 0.01) { sum += cols[b]; k += 1.0; }
-      }
-      colour = mix(colour, sum / k, u.blend);
-    }
-  }
+  ${useDominant ? (cell > 8 ? DOMINANT : dominant3()) : ''}
   var a = acc.a;
   if (u.crisp > 0.5) { a = select(0.0, 1.0, a >= max(u.cutoff, 0.0001)); }
   else if (a < u.cutoff) { a = 0.0; }
