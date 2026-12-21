@@ -3,11 +3,12 @@ import type { AnyNodeDef, CameraValue } from '../../engine/types';
 import { trackPointer } from '../lib/drag';
 import { onGizmoModeRequest, onKeyOpRequest, type KeyOpKind } from './gizmoBus';
 import { lastMouse, runKeyOp, type OpAdapter } from './keyOp';
-import { AXIS_VEC, axisScreenDir, hintText, moveAlongAxis, radToDeg, signed, turnOneAxis, turnSign, wiredNote, type Axis, type OpInfo } from './xformKeys';
+import { AXES, AXIS_INDEX, AXIS_VEC, axisScreenDir, hintText, moveAlongAxis, radToDeg, signed, turnOneAxis, turnSign, wiredNote, type Axis, type OpInfo } from './xformKeys';
 import { physicsOf } from '../../engine/lib/physics/objects';
-import { PIVOT_KEYS, pivotChangePatch, pivotToWorldPoint, pivotOffset } from '../../engine/lib/gen-3d';
+import { PIVOT_KEYS, pivotChangePatch, pivotToWorldPoint, pivotOffset, stretchOf } from '../../engine/lib/gen-3d';
 import { rotationZYX } from '../../engine/lib/gen-common';
-import { cameraOf, drivenParams, OBJECT_KEYS, OBJECT_RADIUS, patchIsNoop, resetPatch, transformOf, type ResetKind } from '../lib/xform3d';
+import { cameraOf, drivenParams, OBJECT_KEYS, OBJECT_RADIUS, patchIsNoop, resetPatch, transformOf, hasStretch, type ResetKind } from '../lib/xform3d';
+import { scaleAxes } from '../workspace3d/gizmo';
 import { useApp, useEd, usePlayer } from '../store/context';
 import { HelpButton, InDock } from './toolDock';
 import { sdfPictureScene } from '../lib/sdf-view';
@@ -239,7 +240,9 @@ export function XformGizmo({ nodeId, def, stage, width, height }: { nodeId: stri
     const p = (def.params as Record<string, { min?: number; max?: number }>)[k];
     return [p?.min ?? -Infinity, p?.max ?? Infinity];
   };
-  const off = { move: OBJECT_KEYS.pos.some((k) => wired.has(k)), turn: OBJECT_KEYS.rot.some((k) => wired.has(k)), size: wired.has(OBJECT_KEYS.scale), pivot: [...OBJECT_KEYS.pos, ...PIVOT_KEYS].some((k) => wired.has(k)), off: true };
+  const canStretch = hasStretch(def);
+  const wiredAxes = new Set(AXES.filter((_, i) => wired.has(OBJECT_KEYS.stretch[i])));
+  const off = { move: OBJECT_KEYS.pos.some((k) => wired.has(k)), turn: OBJECT_KEYS.rot.some((k) => wired.has(k)), size: wired.has(OBJECT_KEYS.scale) && (!canStretch || wiredAxes.size === 3), pivot: [...OBJECT_KEYS.pos, ...PIVOT_KEYS].some((k) => wired.has(k)), off: true };
   // the Pivot tool exists only for objects that have a pivot
   const mode: GizmoMode = modeWanted === 'pivot' && !t.pivot ? 'move' : modeWanted;
   const key = (what: string) => `giz:${nodeId}:${what}`;
@@ -256,6 +259,8 @@ export function XformGizmo({ nodeId, def, stage, width, height }: { nodeId: stri
     const r = stage.current!.getBoundingClientRect();
     return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
   };
+
+  const scaled = lens && canStretch ? scaleAxes(lens, posW, rot, rect?.w ?? 1, rect?.h ?? 1) : [];
 
   live.current = lens && !off.move ? { depth: (f) => writePos(dragDepth(lens, posW, f), key('depth')) } : null;
 
@@ -276,11 +281,12 @@ export function XformGizmo({ nodeId, def, stage, width, height }: { nodeId: stri
     const fr = (p: { x: number; y: number }) => ({ x: (p.x - box.left - rect.l) / rect.w, y: (p.y - box.top - rect.t) / rect.h });
     const k = key('keys');
     const [p0, rot0, s0] = [posW, rot, size];
+    const st0 = stretchOf(params);
     const ang = (p: { x: number; y: number }) => screenAngle(centre.x, centre.y, p.x, p.y);
     let last = ang(start);
     let total = 0;
     const adapter: OpAdapter = {
-      axis: (a) => (kind === 'size' ? { ok: false, note: 'Size is the same on every axis' } : { ok: true }),
+      axis: (a) => (kind === 'size' && !canStretch ? { ok: false, note: 'Size is the same on every axis' } : { ok: true }),
       apply: ({ mouse, axis, typed }) => {
         if (kind === 'move') {
           let p: V3;
@@ -312,9 +318,16 @@ export function XformGizmo({ nodeId, def, stage, width, height }: { nodeId: stri
         }
         const d = (p: { x: number; y: number }) => Math.hypot(p.x - centre.x, p.y - centre.y);
         const [min, max] = range(OBJECT_KEYS.scale);
-        const next = typed !== null ? clampTo(s0 * typed, min, max) : dragScale(s0, Math.max(8, d(start)), d(mouse), min, max);
-        ed.setParams(nodeId, { [OBJECT_KEYS.scale]: roundTo(next, 3) }, k);
-        return { value: `x${Number((next / s0).toFixed(2))}`, axis: null };
+        // S then X / Y / Z: that Scale value only (Size goes back to what it was when the key was pressed, and the other way round)
+        const i = axis && canStretch ? AXIS_INDEX[axis] : -1;
+        const from = i < 0 ? s0 : st0[i];
+        const [lo, hi] = i < 0 ? [min, max] : range(OBJECT_KEYS.stretch[i]);
+        const next = typed !== null ? clampTo(from * typed, lo, hi) : dragScale(from, Math.max(8, d(start)), d(mouse), lo, hi);
+        const patch: Record<string, number> = { [OBJECT_KEYS.scale]: s0 };
+        if (canStretch) OBJECT_KEYS.stretch.forEach((key2, j) => (patch[key2] = st0[j]));
+        patch[i < 0 ? OBJECT_KEYS.scale : OBJECT_KEYS.stretch[i]] = roundTo(next, 3);
+        ed.setParams(nodeId, patch, k);
+        return { value: `x${Number((next / from).toFixed(2))}`, ...(i < 0 ? { axis: null } : {}) };
       },
     };
     keyStop.current = runKeyOp({
@@ -448,7 +461,27 @@ export function XformGizmo({ nodeId, def, stage, width, height }: { nodeId: stri
       writeRot(st.near, key('turn'));
     });
   };
+  const startStretch = (e: React.PointerEvent, cx: number, cy: number, a: Axis, dir: [number, number]) => {
+    if (off.size || wiredAxes.has(a)) return;
+    const o = root.current!.getBoundingClientRect();
+    const along = (ev: { clientX: number; clientY: number }) => (ev.clientX - o.left - cx) * dir[0] + (ev.clientY - o.top - cy) * dir[1];
+    const d0 = Math.max(8, along(e));
+    const i = AXIS_INDEX[a];
+    const v0 = stretchOf(params)[i];
+    begin(e, (ev) => ed.setParams(nodeId, { [OBJECT_KEYS.stretch[i]]: roundTo(dragScale(v0, d0, Math.max(0, along(ev)), ...range(OBJECT_KEYS.stretch[i])), 3) }, key('size')));
+  };
   const startSize = (e: React.PointerEvent, cx: number, cy: number) => {
+    const only = canStretch ? lockRef.current : null;
+    if (only) {
+      const g = scaled[AXIS_INDEX[only]];
+      if (off.size || wiredAxes.has(only) || !g) return;
+      const o2 = root.current!.getBoundingClientRect();
+      const far = (ev: { clientX: number; clientY: number }) => Math.hypot(ev.clientX - o2.left - cx, ev.clientY - o2.top - cy);
+      const from = far(e);
+      const i = AXIS_INDEX[only];
+      const v0 = stretchOf(params)[i];
+      return begin(e, (ev) => ed.setParams(nodeId, { [OBJECT_KEYS.stretch[i]]: roundTo(dragScale(v0, from, far(ev), ...range(OBJECT_KEYS.stretch[i])), 3) }, key('size')));
+    }
     if (off.size) return;
     const o = root.current!.getBoundingClientRect();
     const dist = (ev: { clientX: number; clientY: number }) => Math.hypot(ev.clientX - o.left - cx, ev.clientY - o.top - cy);
@@ -474,7 +507,7 @@ export function XformGizmo({ nodeId, def, stage, width, height }: { nodeId: stri
       ) : (
         <button className="rs-btn rs-btn--ghost" title={active.resetTitle} disabled={patchIsNoop(params, resetNow)} onClick={() => ed.setParams(nodeId, resetNow, key('reset'))}>Reset</button>
       )}
-      {(mode === 'move' || mode === 'turn') && !off[mode] && (
+      {(mode === 'move' || mode === 'turn' || (mode === 'size' && canStretch)) && !off[mode] && (
         <span className="rs-giz__axes" role="group" aria-label={`Lock ${mode === 'move' ? 'moving' : 'turning'} to one axis`}>
           {(['x', 'y', 'z'] as Axis[]).map((a) => (
             <button
@@ -482,7 +515,7 @@ export function XformGizmo({ nodeId, def, stage, width, height }: { nodeId: stri
               className={`rs-btn rs-btn--ghost rs-giz__axisbtn rs-giz__axisbtn--${a}${lock === a ? ' is-on' : ''}`}
               data-axis={a}
               aria-pressed={lock === a}
-              title={lock === a ? `Locked to the ${a.toUpperCase()} axis. Press to unlock.` : `${mode === 'move' ? 'Only slide' : 'Only turn'} along the ${a.toUpperCase()} axis. Press again to unlock.`}
+              title={lock === a ? `Locked to the ${a.toUpperCase()} axis. Press to unlock.` : `${mode === 'move' ? 'Only slide' : mode === 'turn' ? 'Only turn' : 'Only scale'} along the ${a.toUpperCase()} axis. Press again to unlock.`}
               onClick={() => setLock(lock === a ? null : a)}
             >
               {a.toUpperCase()}
@@ -523,7 +556,7 @@ export function XformGizmo({ nodeId, def, stage, width, height }: { nodeId: stri
   // Pivot tool: where the middle of the object is, when it is not at the pivot (a dot joined to the pivot by a dashed line)
   let mid: { x: number; y: number } | null = null;
   if (mode === 'pivot' && t.pivot && !isSdf) {
-    const o = pivotOffset({ objectScale: size, pivotX: num('pivotX'), pivotY: num('pivotY'), pivotZ: num('pivotZ') }, rotationZYX(rot[0], rot[1], rot[2]));
+    const o = pivotOffset({ ...params, objectScale: size, pivotX: num('pivotX'), pivotY: num('pivotY'), pivotZ: num('pivotZ') }, rotationZYX(rot[0], rot[1], rot[2]));
     if (o.some((v) => Math.abs(v) > 1e-4)) {
       const pm = projectPoint(lens, [posW[0] - o[0], posW[1] - o[1], posW[2] - o[2]]);
       if (pm.visible) mid = { x: rect.l + pm.x * rect.w, y: rect.t + pm.y * rect.h };
@@ -546,12 +579,16 @@ export function XformGizmo({ nodeId, def, stage, width, height }: { nodeId: stri
     if (id === 'roll') return startRoll(e, cx, cy);
     if (id.startsWith('turn-')) return startRing(e, 'xyz'.indexOf(id[5]), cx, cy, R);
     if (id === 'pivot') return startPivot(e);
+    if (id.startsWith('stretch-')) {
+      const g = scaled[AXIS_INDEX[id[8] as Axis]];
+      return g ? startStretch(e, cx, cy, id[8] as Axis, g.dir) : undefined;
+    }
     if (id.startsWith('size')) return startSize(e, cx, cy);
   };
   const shape: ShapeBase = { cx, cy, attr: 'data-giz', active: activeId, coarse: isCoarse(), onDown: down, onDouble: stop };
 
   // the coloured line through the object: the axis a key operation is locked to, or the Axis button's lock while Move / Turn is up
-  const shownAxis: Axis | null = keyInfo ? keyInfo.axis : mode === 'move' || mode === 'turn' ? lock : null;
+  const shownAxis: Axis | null = keyInfo ? keyInfo.axis : mode === 'move' || mode === 'turn' || (mode === 'size' && canStretch) ? lock : null;
   const axisDir = shownAxis && pr.visible ? axisScreenDir(lens, posW, shownAxis, rect.w, rect.h) : null;
   const reachPx = Math.hypot(rect.bw, rect.bh);
 
@@ -584,7 +621,7 @@ export function XformGizmo({ nodeId, def, stage, width, height }: { nodeId: stri
           {mode === 'move' && <MoveShape b={shape} R={R} arrows={arrows} />}
           {mode === 'turn' && <RotateShape b={shape} R={R} lens={lens} normals={normals} lockLabel={lock ? lock.toUpperCase() : null} />}
           {mode === 'pivot' && <PivotShape b={shape} mid={mid} />}
-          {mode === 'size' && <ScaleShape b={shape} R={R} bounds={{ w: rect.bw, h: rect.bh }} />}
+          {mode === 'size' && <ScaleShape b={shape} R={R} bounds={{ w: rect.bw, h: rect.bh }} axes={scaled} only={canStretch ? lock : null} wiredAxes={wiredAxes} />}
         </svg>
       )}
       <InDock>{bar}</InDock>

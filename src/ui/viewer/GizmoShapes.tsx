@@ -206,17 +206,22 @@ export const SCALE_CORNERS: { id: Id; sx: number; sy: number }[] = [
   { id: 'size-4', sx: -1, sy: 1 },
 ];
 
-/** Scale: a thin circle with four small squares on its diagonals; drag a square (or the circle) away from the centre to make it larger. */
-export function ScaleShape({ b, R, wired, bounds }: { b: ShapeBase; R: number; wired?: boolean; bounds?: { w: number; h: number } }) {
+/**
+ * Scale: a thin circle with four small squares on its diagonals; drag a square (or the circle) away from the centre to make it larger.
+ * With `axes` (the object's own X / Y / Z on screen) there is also a coloured handle per axis that stretches along that one axis only.
+ * `only` = the axis lock: the one handle that shows, and what the squares and the circle then change.
+ */
+export function ScaleShape({ b, R, wired, bounds, axes, only, wiredAxes }: { b: ShapeBase; R: number; wired?: boolean; bounds?: { w: number; h: number }; axes?: ArrowGeom[]; only?: GizmoAxis | null; wiredAxes?: ReadonlySet<GizmoAxis> }) {
   const { cx, cy, coarse } = b;
   const d = R * Math.SQRT1_2;
   const half = hitKnob(coarse);
   const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+  const how = only ? `Drag away from the object to make it longer along ${only.toUpperCase()} only, towards it to make it shorter.` : 'Drag away from the object to make it larger, towards it to make it smaller.';
   return (
     <g>
       <g transform={`translate(${f(cx)} ${f(cy)})`}>
         <H b={b} id="size-ring" cls="rs-giz__h--size" wired={wired}>
-          <title>Drag away from the object to make it larger, towards it to make it smaller.</title>
+          <title>{how}</title>
           <circle className="rs-giz__hitring" r={R} strokeWidth={hitLine(coarse)} />
           <Ring r={R} />
         </H>
@@ -227,11 +232,29 @@ export function ScaleShape({ b, R, wired, bounds }: { b: ShapeBase; R: number; w
         return (
           <g key={c.id} transform={`translate(${f(x)} ${f(y)})`}>
             <H b={b} id={c.id} cls="rs-giz__h--size" wired={wired}>
-              <title>Drag away from the object to make it larger, towards it to make it smaller.</title>
+              <title>{how}</title>
               <circle className="rs-giz__hit" r={half} />
               <rect className="rs-giz__knob" x={-3.5} y={-3.5} width={7} height={7} />
             </H>
           </g>
+        );
+      })}
+      {axes?.filter((a) => a.usable && (!only || only === a.axis)).map((a) => {
+        // just outside the circle, kept inside the picture
+        const len = R + (coarse ? 36 : 28);
+        const x = bounds ? clamp(cx + a.dir[0] * len, half, bounds.w - half) : cx + a.dir[0] * len;
+        const y = bounds ? clamp(cy + a.dir[1] * len, half, bounds.h - half) : cy + a.dir[1] * len;
+        const name = a.axis.toUpperCase();
+        return (
+          <H key={a.axis} b={b} id={`stretch-${a.axis}`} cls={`rs-giz__ax rs-giz__ax--${a.axis}`} wired={wired || wiredAxes?.has(a.axis)}>
+            <title>{`Drag to scale along ${name} only`}</title>
+            <Ln x1={cx} y1={cy} x2={x} y2={y} />
+            <g transform={`translate(${f(x)} ${f(y)})`}>
+              <circle className="rs-giz__hit" r={half} />
+              <rect className="rs-giz__knob" x={-5} y={-5} width={10} height={10} />
+              <text className="rs-giz__label" x={a.dir[0] * 14} y={a.dir[1] * 14 + 4} textAnchor="middle">{name}</text>
+            </g>
+          </H>
         );
       })}
     </g>

@@ -1,6 +1,6 @@
 import { defineNode } from '../../define';
 import { cameraBasis, PROJECTION_ID, simpleCamera } from '../../lib/gen-camera';
-import { applyCameraLight, GROUND_PARAMS, GROUND_WGSL, groundOn, groundUniforms, LIGHT_FROM_CAMERA_PARAM, PIVOT_PARAMS, pivotedPos, RAY_WGSL } from '../../lib/gen-3d';
+import { applyCameraLight, GROUND_PARAMS, GROUND_WGSL, groundOn, groundUniforms, LIGHT_FROM_CAMERA_PARAM, PIVOT_PARAMS, pivotedPos, RAY_WGSL, STRETCH_PARAMS, stretchOf } from '../../lib/gen-3d';
 import { withPictureColor, materialKey, materialShadowFactor, materialTextures, materialUniforms, materialWgsl } from '../../lib/gen-material';
 import { DEFORM_PARAMS, deformAnimated, deformFeatures, deformGrow, deformUniforms, deformWgsl, deformStepScale, deformAny, type DeformP } from '../../lib/gen-deform';
 import { SPIN_AROUND_PARAM, spunRotation, rgba, rotationZYX } from '../../lib/gen-common';
@@ -158,6 +158,7 @@ export default defineNode({
     rotY: { type: 'number', default: 35, min: -360, max: 360, step: 1, scrubSpan: 360, unit: 'deg', label: 'Rotation Y', hint: 'Turn.', group: 'Rotation' },
     rotZ: { type: 'number', default: 0, min: -360, max: 360, step: 1, scrubSpan: 360, unit: 'deg', label: 'Rotation Z', hint: 'Roll.', group: 'Rotation' },
     objectScale: { type: 'number', default: 1, min: 0.01, max: 500, softMax: 20, step: 0.01, scrubSpan: 4, label: 'Size', group: 'Object', hint: 'How big the object is: 1 is the normal size, 2 is twice as big.' },
+    ...STRETCH_PARAMS,
     spinX: { advanced: true, type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Spin X', group: 'Rotation', hint: 'Whole turns per loop, so it loops exactly.' },
     spinY: { advanced: true, type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Spin Y', group: 'Rotation', hint: 'Whole turns per loop, so it loops exactly.' },
     spinZ: { advanced: true, type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Spin Z', group: 'Rotation', hint: 'Whole turns per loop, so it loops exactly.' },
@@ -215,10 +216,15 @@ export default defineNode({
     // Water carried by the Motion wire (a Physics node with Water wired in): this object draws itself in it
     const water = ctx.in.water && ctx.in.water.kind === 'water' ? ctx.in.water : null;
     const ground = groundOn(p);
-    // the lowest point of the rotated object: world y of its local point furthest along -y
-    const lowest = ground ? pw[1] - Math.max(0.001, p.objectScale) * supportOf(p.shape, [-R[3], -R[4], -R[5]], p.bevel * 0.55) : 0;
+    const stretch = stretchOf(p);
+    const stretchMin = Math.min(...stretch);
+    const stretchMax = Math.max(...stretch);
+    // the lowest point of the rotated object: world y of its local point furthest along -y (stretched: the support along the scaled direction)
+    const down = [-R[3] * stretch[0], -R[4] * stretch[1], -R[5] * stretch[2]];
+    const len = Math.hypot(...down);
+    const lowest = ground ? pw[1] - Math.max(0.001, p.objectScale) * len * supportOf(p.shape, down.map((v) => v / len), p.bevel * 0.55) : 0;
     const uniforms = {
-      ...(ground ? groundUniforms(p, cam, { bottom: lowest, center: pw, radius: Math.max(0.001, p.objectScale) * (hasDf ? 1.2 + deformGrow(dp) : p.shape === 'plane' ? 1.4 : 1), opacity: materialShadowFactor(mat) }) : {}),
+      ...(ground ? groundUniforms(p, cam, { bottom: lowest, center: pw, radius: Math.max(0.001, p.objectScale) * stretchMax * (hasDf ? 1.2 + deformGrow(dp) : p.shape === 'plane' ? 1.4 : 1), opacity: materialShadowFactor(mat) }) : {}),
       ...(mat ? materialUniforms(mat) : {}),
       ...(water ? waterObjectUniforms(water) : {}),
       ...(hasDf ? { ...deformUniforms(dp, phase), dfGrow: deformGrow(dp), dfStepK: (deformStepScale(dp) * 0.8) / 0.9 } : {}),
@@ -234,6 +240,11 @@ export default defineNode({
         shift: cam.shift,
         objPos: pw,
         objScale: Math.max(0.001, p.objectScale),
+        stretch,
+        stretchMin,
+        stretchMax,
+        // a stretched round shape marches in shorter steps (see map), so it gets more of them
+        iters: Math.round(128 * Math.min(3, Math.sqrt(stretchMax / stretchMin))),
         t0: [R[0], R[3], R[6]],
         t1: [R[1], R[4], R[7]],
         t2: [R[2], R[5], R[8]],
@@ -302,11 +313,17 @@ fn mapObj(p: vec3f) -> f32 {
   return sdOcta(p, 1.0 - 1.7320508 * r) - r;
 }
 ${hasDf ? deformWgsl(feat) : ''}
+// Scale X / Y / Z is not distance preserving. A box (cube, plane) just gets longer sides, which stays exact. Every other shape, and a deformed
+// one, is read in squashed space and the distance multiplied by the smallest scale: never longer than the truth, so rays and shadows stay right.
 fn map(pw: vec3f) -> f32 {
   let q = pw - u.objPos;
-  ${hasDf ? `let p0 = vec3f(dot(u.t0, q), dot(u.t1, q), dot(u.t2, q)) / u.objScale;
+  let l = vec3f(dot(u.t0, q), dot(u.t1, q), dot(u.t2, q)) / u.objScale;
+  ${hasDf ? `let p0 = l / u.stretch;
   let p1 = dfPoint(p0);
-  return dfDist(p0, p1, mapObj(p1)) * u.objScale;` : 'return mapObj(vec3f(dot(u.t0, q), dot(u.t1, q), dot(u.t2, q)) / u.objScale) * u.objScale;'}
+  return dfDist(p0, p1, mapObj(p1)) * u.objScale * u.stretchMin;` : `let k = i32(u.shape);
+  if (k == 0) { return sdBox(l, vec3f(0.55) * u.stretch, min(u.bevel, 0.55) * u.stretchMin) * u.objScale; }
+  if (k == 8) { return sdBox(l, vec3f(0.95, 0.004, 0.95) * u.stretch, 0.0) * u.objScale; }
+  return mapObj(l / u.stretch) * u.objScale * u.stretchMin;`}
 }
 fn calcNormal(p: vec3f) -> vec3f {
   let e = vec2f(1.0, -1.0) * 0.0008;
@@ -323,7 +340,7 @@ fn trace(ro: vec3f, rd: vec3f) -> f32 {
   let bc = u.objPos - ro;
   // the plane's corners reach 0.95 * sqrt(2) = 1.34 from the middle, so it gets a larger bounding sphere
   let br0 = select(1.2, 1.4, i32(u.shape) == 8);
-  let br = ${hasDf ? '(br0 + u.dfGrow) * u.objScale' : 'br0 * u.objScale'};
+  let br = ${hasDf ? '(br0 + u.dfGrow) * u.objScale' : 'br0 * u.objScale'} * u.stretchMax;
   let tca = dot(bc, rd);
   let d2 = dot(bc, bc) - tca * tca;
   if (d2 > br * br) { return -1.0; }
@@ -334,15 +351,15 @@ fn trace(ro: vec3f, rd: vec3f) -> f32 {
   var hit = false;
   var h = 1.0;
   var iters = 0;
-  for (var i = 0; i < 128; i++) {
+  for (var i = 0; i < i32(u.iters); i++) {
     iters = i;
     h = map(ro + rd * t);
-    if (h < 0.0007 * u.objScale) { hit = true; break; }
+    if (h < 0.0007 * u.objScale * u.stretchMin) { hit = true; break; }
     t += h * ${hasDf ? 'u.dfStepK' : '0.8'};
     if (t > tmax) { break; }
   }
   // grazing rays along a flat face can run out of steps while skimming the surface: count them as hits
-  if (!hit && iters == 127 && h < 0.01 * u.objScale) { hit = true; }
+  if (!hit && iters == i32(u.iters) - 1 && h < 0.01 * u.objScale * u.stretchMin) { hit = true; }
   if (!hit) { return -1.0; }
   return t;
 }
@@ -369,7 +386,7 @@ fn shade(uf: vec2f, ff: vec2f) -> vec4f {
     s = step(0.55, s);
   }
 ${mat ? `let q0 = pos - u.objPos;
-  let pl = vec3f(dot(u.t0, q0), dot(u.t1, q0), dot(u.t2, q0)) / u.objScale;
+  let pl = vec3f(dot(u.t0, q0), dot(u.t1, q0), dot(u.t2, q0)) / u.objScale / u.stretch;
   let nl = vec3f(dot(u.t0, n), dot(u.t1, n), dot(u.t2, n));
   let mc = matShade(vec3f(1.0), n, rd, 1.0, 1.0, pl, nl, gScr);
   gA = mc.a;
@@ -438,7 +455,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       const sd = SOLIDS[p.shape];
       const c = rgba(p.baseColor);
       const shape = sd ? sdfShape(ctx.path, sd.kind, { size: sd.size, color: [c[0], c[1], c[2]] }) : null;
-      solid = sdfValue(shape ? sdfMove(`${ctx.path}/solid`, shape, { pos: pw, scale: Math.max(0.001, p.objectScale), matrix: [...R] }) : null);
+      solid = sdfValue(shape ? sdfMove(`${ctx.path}/solid`, shape, { pos: pw, scale: Math.max(0.001, p.objectScale), stretch, matrix: [...R] }) : null);
     }
     // 3D Model: the primitive as a real mesh, placed as drawn above (Edge bevel and Deform are not part of the mesh)
     let model = null;
