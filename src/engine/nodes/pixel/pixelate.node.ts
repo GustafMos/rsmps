@@ -249,9 +249,20 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let n = i32(u.sub);
   var best = vec2f(0.0);
   var bestScore = 1e9;
+  // The centred window has no penalty. A window whose penalty alone is above that score can never win, so it is not sampled.
+  var centre = 0.0;
+  for (var j = 0; j < n; j++) {
+    for (var i = 0; i < n; i++) {
+      let q = px + ((vec2f(f32(i), f32(j)) + 0.5) / f32(n) - 0.5) * 0.98;
+      centre += textureSampleLevel(edge, smpNearest, q / u.size, 0.0).r;
+    }
+  }
+  centre = centre / f32(n * n);
   for (var sy = -2; sy <= 2; sy++) {
     for (var sx = -2; sx <= 2; sx++) {
       let off = vec2f(f32(sx), f32(sy)) * 0.21 * u.align;
+      let penalty = 0.055 * dot(off, off);
+      if (penalty > centre) { continue; }
       var sum = 0.0;
       for (var j = 0; j < n; j++) {
         for (var i = 0; i < n; i++) {
@@ -259,7 +270,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
           sum += textureSampleLevel(edge, smpNearest, q / u.size, 0.0).r;
         }
       }
-      let score = sum / f32(n * n) + 0.055 * dot(off, off);
+      let score = sum / f32(n * n) + penalty;
       if (score < bestScore) { bestScore = score; best = off; }
     }
   }
