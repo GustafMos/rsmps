@@ -7,7 +7,6 @@ import { Dialog } from '../dialogs/Dialog';
 import { useApp } from '../store/context';
 import { useSelector } from '../store/createStore';
 import { getLive, type Live } from '../store/live';
-import { REACT_FEATURES, reactionOf } from '../store/react';
 import './live.css';
 
 /**
@@ -101,14 +100,13 @@ function ParamMenu({ live, x, y, node, param, onClose }: { live: Live; x: number
   return <MenuPopup x={x} y={y} items={items} onClose={onClose} />;
 }
 
-/** The live items of one setting: MIDI learn, fader on the viewer, react to sound. Empty for settings that cannot be played live. */
+/** The live items of one setting: MIDI learn, fader on the viewer. Empty for settings that cannot be played live. */
 export function liveParamItems(live: Live, node: string, param: string): MenuItem[] {
   const def = live.midi.paramDef(node, param) as ParamDef | undefined;
   if (!def || !(def.type === 'number' || def.type === 'bool' || def.type === 'enum')) return [];
   const mapped = live.midi.mappingsFor(node, param);
   const level = live.ed.state.level;
   const wired = level.edges.some((e) => e.to.node === node && e.to.port === param);
-  const reacting = reactionOf(level, node, param);
   const items: MenuItem[] = [
     { head: live.midi.label(node, param) },
     { label: mapped.length ? 'MIDI learn another control' : 'MIDI learn', onClick: () => void live.midi.learn(node, param), disabled: wired },
@@ -121,11 +119,6 @@ export function liveParamItems(live: Live, node: string, param: string): MenuIte
   if (def.type === 'number' && def.min !== undefined && def.max !== undefined) {
     const shown = live.hasFader(node, param);
     items.push({ sep: true }, { label: shown ? '✓ Shown as a fader on the viewer (remove)' : 'Show as a fader on the viewer', onClick: () => live.showFader(node, param, !shown) });
-  }
-  if (def.type === 'number') {
-    items.push({ sep: true }, { head: reacting ? 'Reacts to sound: change' : 'React to sound' });
-    for (const f of REACT_FEATURES) items.push({ label: `${reacting?.feature === f.id ? '✓ ' : ''}${f.label}`, onClick: () => live.react(node, param, f.id), disabled: wired && !reacting });
-    if (reacting) items.push({ label: 'Stop reacting', onClick: () => live.stopReacting(node, param) });
   }
   return items;
 }

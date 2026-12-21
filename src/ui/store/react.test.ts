@@ -99,3 +99,28 @@ describe('react to sound (patch builder on the real registry)', () => {
     expect(defaultSwing({ type: 'bool', default: false }, false)).toBeNull();
   });
 });
+
+describe('React to sound with no sound in the project', () => {
+  it('adds a Microphone left of the node and wires it, in one editLevel (one undo step)', async () => {
+    const { Live } = await import('./live');
+    const p = project();
+    let g = { ...p.g, nodes: p.g.nodes.filter((n) => n.type !== 'media-in'), edges: p.g.edges.filter((e) => e.from.node !== p.media) };
+    const toasts: string[] = [];
+    let edits = 0;
+    const ed = {
+      state: { get level() { return g; } },
+      editLevel: (fn: (x: GraphDoc) => GraphDoc) => { edits++; g = fn(g); },
+      toast: (m: string) => toasts.push(m),
+    };
+    const live = Object.create(Live.prototype) as InstanceType<typeof Live>;
+    Object.assign(live, { ed, io: { registry }, ui: { set: () => {} } });
+    live.react(p.xf, 'scale', 'level');
+    expect(edits).toBe(1);
+    const mic = g.nodes.find((n) => n.type === 'microphone')!;
+    const xf = g.nodes.find((n) => n.id === p.xf)!;
+    expect(mic.x).toBeLessThan(xf.x);
+    expect(reactionOf(g, p.xf, 'scale')!.source).toBe(mic.id);
+    expect(validateGraph(g, registry)).toEqual([]);
+    expect(toasts[0]).toMatch(/Added a Microphone/);
+  });
+});

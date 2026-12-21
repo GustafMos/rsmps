@@ -101,4 +101,5 @@ Degrades the picture the way an analogue video signal would, before it reaches t
 
 These templates use it. Open one and press play.
 
+- **Tape Decay Loop** (template): A moving picture copied again and again, then played on a worn analog tape with wrong colors. Loops exactly. Swap in your own video.
 - **VHS look** (template): A test card through tape wobble, color bleed, scanlines and grain. Put your clip in front of the analog node to use it.

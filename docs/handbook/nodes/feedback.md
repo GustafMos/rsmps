@@ -56,4 +56,5 @@ Endless video feedback: every frame is laid over a zoomed, turned, shifted, reco
 
 These templates use it. Open one and press play.
 
+- **Melting Sun** (template): A glowing sun drips and melts into a warm, fading trail. Loops exactly. Swap the sun for your own picture.
 - **Feedback tunnel** (template): A spinning star fed back into itself: a color-shifting tunnel with a glow.

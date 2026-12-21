@@ -90,3 +90,4 @@ A physically motivated cathode-ray-tube emulation in linear light, built for pix
 These templates use it. Open one and press play.
 
 - **Pixel art on a CRT** (template): Your pixel art or clip, cleaned and shown on a curved arcade monitor.
+- **Oscilloscope Portrait** (template): A face drawn as glowing green wavy lines on a phosphor screen: bright parts wiggle more. Swap the made face for your own portrait.
