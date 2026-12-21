@@ -86,7 +86,7 @@ export default defineNode({
     gain: { type: 'number', default: 0, min: -60, max: 24, step: 0.1, unit: 'db', label: 'Volume' },
     loop: { type: 'bool', default: false, label: 'Repeat the file' },
     startOffset: { type: 'number', default: 0, min: 0, max: 3600, step: 0.01, unit: 's', label: 'Skip into file', hint: 'Start playing this far into the file when the playhead is at zero.' },
-    ownClock: { type: 'bool', default: false, label: 'Own clock (live control)', group: 'Live control', advanced: true, hint: 'The file runs on its own clock instead of following the playhead: Playing starts and pauses it, and every change of Restart count plays it again from the start. For pages and tools that play sounds on demand (a sound board).' },
+    ownClock: { type: 'bool', default: false, label: 'Own clock', group: 'Live control', advanced: true, hint: 'The file runs on its own clock instead of following the playhead: Playing starts and pauses it, and every change of Restart count plays it again from the start. For pages and tools that play sounds on demand (a sound board).' },
     playing: { type: 'bool', default: false, label: 'Playing', group: 'Live control', advanced: true, hint: 'Only with Own clock: switching it on plays (from where it paused), off pauses. A file with Own clock waits when the project opens: it starts only when this is switched or Restart count changes.' },
     restart: { type: 'number', default: 0, min: 0, max: 1e9, step: 1, integer: true, label: 'Restart count', group: 'Live control', advanced: true, hint: 'Only with Own clock: each time this number changes the file starts again from the beginning and plays.' },
   },
