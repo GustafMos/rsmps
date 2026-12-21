@@ -44,74 +44,100 @@ import { FALLBACK_PARAM, paletteSummary, resolvePalette } from '../../lib/pixel-
 const SEQUENTIAL_BUDGET = 350_000;
 const isSequential = (p: { algorithm: string; serpentine: boolean }): boolean => p.algorithm === 'riemersma' || p.serpentine;
 
-const WGSL = /* wgsl */ `
-${PALETTE_WGSL}
-
-fn pcg(v: u32) -> u32 {
-  let s = v * 747796405u + 2891336453u;
-  let w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;
-  return (w >> 22u) ^ w;
-}
-
-fn threshold(cell: vec2i) -> f32 {
-  if (i32(u.kind) == 1) {
-    let h = pcg(pcg(u32(cell.x) + 0x9e3779b9u * u32(u.seed + 1.0)) + u32(cell.y));
-    return (f32(h >> 8u) + 0.5) / 16777216.0;
-  }
-  let mw = i32(u.matW);
-  let mh = i32(u.matH);
-  return textureLoad(mat, vec2i(cell.x % mw, cell.y % mh), 0).r;
-}
-
-fn clampWork(c: vec3f) -> vec3f {
-  if (i32(u.colorSpace) == 0) { return vec3f(clamp(c.x, 0.0, 1.0), clamp(c.yz, vec2f(-0.5), vec2f(0.5))); }
-  return clamp(c, vec3f(0.0), vec3f(1.0));
-}
-
-// Knoll: 16 trial colours from accumulated error, sorted dark to light, the matrix picks one.
-fn knoll(tgt: vec3f, t: f32) -> i32 {
-  var cand: array<i32, 16>;
-  var err = vec3f(0.0);
-  for (var i = 0; i < 16; i++) {
-    let q = nearestIdx(clampWork(tgt + err * u.strength));
-    cand[i] = q;
-    err += tgt - palSpace(q);
-  }
-  for (var i = 1; i < 16; i++) {
-    let v = cand[i];
-    let k = palKey(v);
-    var j = i - 1;
-    loop {
-      if (j < 0) { break; }
-      if (palKey(cand[j]) <= k) { break; }
-      cand[j + 1] = cand[j];
-      j = j - 1;
-    }
-    cand[j + 1] = v;
-  }
-  return cand[clamp(i32(floor(t * 16.0)), 0, 15)];
-}
-
-// Yliluoma-style: best two-colour mix among the four nearest palette colours, matrix decides which one.
-fn yliluoma(tgt: vec3f, t: f32) -> i32 {
-  let n = i32(u.palCount);
-  var ids = array<i32, 4>(0, 0, 0, 0);
-  var ds = array<f32, 4>(1e30, 1e30, 1e30, 1e30);
-  for (var i = 0; i < n; i++) {
-    let d = spaceDist(tgt, palSpace(i));
-    if (d < ds[3]) {
-      ds[3] = d;
-      ids[3] = i;
-      var j = 3;
-      loop {
-        if (j == 0) { break; }
-        if (ds[j - 1] <= ds[j]) { break; }
-        let td = ds[j - 1]; ds[j - 1] = ds[j]; ds[j] = td;
-        let ti = ids[j - 1]; ids[j - 1] = ids[j]; ids[j] = ti;
-        j = j - 1;
+/** Batcher's odd-even merge sort for 16 values as min / max on the scalar variables v0..v15. */
+function sort16(): string {
+  let out = '';
+  for (let p = 1; p < 16; p *= 2) {
+    for (let k = p; k >= 1; k /= 2) {
+      for (let j = k % p; j + k < 16; j += 2 * k) {
+        for (let i = 0; i < k && i + j + k < 16; i++) {
+          if (Math.floor((i + j) / (2 * p)) !== Math.floor((i + j + k) / (2 * p))) continue;
+          const [a, b] = [`v${i + j}`, `v${i + j + k}`];
+          out += `  { let lo = min(${a}, ${b}); ${b} = max(${a}, ${b}); ${a} = lo; }\n`;
+        }
       }
     }
   }
+  return out;
+}
+
+const SIXTEEN = Array.from({ length: 16 }, (_, i) => i);
+
+/** Palettes up to this size are read once per pixel and searched with straight-line code (one shader per size); bigger ones loop over the texture. */
+const CACHED_COLOURS = 64;
+
+/**
+ * Knoll: 16 trial colours from accumulated error, sorted dark to light, the matrix picks one.
+ * Each trial is packed as (lightness key, trial number, palette index) into one integer, so a fixed sorting network puts them in the same
+ * order as a stable sort by lightness. The key is a half float in the palette texture and never negative, so its bits sort like its value.
+ */
+function knollWgsl(colours: number): string {
+  const cached = colours <= CACHED_COLOURS;
+  const each = (fn: (i: number) => string) => Array.from({ length: colours }, (_, i) => fn(i)).join('\n');
+  const load = cached
+    ? `
+var<private> cachedColour: array<vec3f, ${CACHED_COLOURS}>;
+var<private> cachedKey: array<u32, ${CACHED_COLOURS}>;
+fn loadPalette() {
+${each((i) => `  cachedColour[${i}] = palSpace(${i}); cachedKey[${i}] = keyBits(${i});`)}
+}
+fn trialNearest(c: vec3f) -> i32 {
+  var best = 0;
+  var bestD = 1e30;
+${each((i) => `  { let d = spaceDist(c, cachedColour[${i}]); if (d < bestD) { bestD = d; best = ${i}; } }`)}
+  return best;
+}`
+    : `
+fn loadPalette() {}
+fn trialNearest(c: vec3f) -> i32 { return nearestIdx(c); }`;
+  return `
+fn keyBits(i: i32) -> u32 { return (pack2x16float(vec2f(palKey(i), 0.0)) & 0xffffu) << 14u; }
+${load}
+fn pick(tgt: vec3f, t: f32) -> i32 {
+  loadPalette();
+  var cand: array<u32, 16>;
+  var err = vec3f(0.0);
+  for (var i = 0; i < 16; i++) {
+    let q = trialNearest(clampWork(tgt + err * u.strength));
+    cand[i] = ${cached ? 'cachedKey[q]' : 'keyBits(q)'} | (u32(i) << 10u) | u32(q);
+    err += tgt - ${cached ? 'cachedColour[q]' : 'palSpace(q)'};
+  }
+${SIXTEEN.map((i) => `  var v${i} = cand[${i}];`).join('\n')}
+${sort16()}  cand = array<u32, 16>(${SIXTEEN.map((i) => `v${i}`).join(', ')});
+  return i32(cand[clamp(i32(floor(t * 16.0)), 0, 15)] & 1023u);
+}
+`;
+}
+
+// Yliluoma-style: best two-colour mix among the four nearest palette colours, matrix decides which one.
+function yliluomaWgsl(colours: number): string {
+  // Small palettes: straight-line code, as for Knoll. `consider` keeps the four nearest in order.
+  const scan = colours <= CACHED_COLOURS
+    ? Array.from({ length: colours }, (_, i) => `  consider(spaceDist(tgt, palSpace(${i})), ${i});`).join('\n')
+    : '  for (var i = 0; i < n; i++) { consider(spaceDist(tgt, palSpace(i)), i); }';
+  return /* wgsl */ `
+var<private> ids: array<i32, 4>;
+var<private> ds: array<f32, 4>;
+fn consider(d: f32, i: i32) {
+  if (d < ds[3]) {
+    ds[3] = d;
+    ids[3] = i;
+    if (ds[2] <= ds[3]) { return; }
+    let td = ds[2]; ds[2] = ds[3]; ds[3] = td;
+    let ti = ids[2]; ids[2] = ids[3]; ids[3] = ti;
+    if (ds[1] <= ds[2]) { return; }
+    let td1 = ds[1]; ds[1] = ds[2]; ds[2] = td1;
+    let ti1 = ids[1]; ids[1] = ids[2]; ids[2] = ti1;
+    if (ds[0] <= ds[1]) { return; }
+    let td0 = ds[0]; ds[0] = ds[1]; ds[1] = td0;
+    let ti0 = ids[0]; ids[0] = ids[1]; ids[1] = ti0;
+  }
+}
+fn pick(tgt: vec3f, t: f32) -> i32 {
+  let n = i32(u.palCount);
+  ids = array<i32, 4>(0, 0, 0, 0);
+  ds = array<f32, 4>(1e30, 1e30, 1e30, 1e30);
+${scan}
   let m = min(4, n);
   var wv = vec3f(0.3, 0.59, 0.11);
   if (i32(u.colorSpace) == 0) { wv = vec3f(1.0, 1.6, 1.6); }
@@ -139,22 +165,51 @@ fn yliluoma(tgt: vec3f, t: f32) -> i32 {
   if (t < soft) { return hi; }
   return lo;
 }
+`;
+}
 
+// Plain nearest colour.
+const NEAREST_WGSL = /* wgsl */ `
+fn pick(tgt: vec3f, t: f32) -> i32 { return nearestIdx(tgt); }
+`;
+
+/** One shader per method, so a pixel never pays for a method it does not use. */
+function ditherWgsl(kind: number, colours: number): string {
+  const pick = kind === 2 ? NEAREST_WGSL : kind === 3 ? yliluomaWgsl(colours) : knollWgsl(colours);
+  return /* wgsl */ `
+${PALETTE_WGSL}
+
+fn pcg(v: u32) -> u32 {
+  let s = v * 747796405u + 2891336453u;
+  let w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;
+  return (w >> 22u) ^ w;
+}
+
+fn threshold(cell: vec2i) -> f32 {
+  if (i32(u.kind) == 1) {
+    let h = pcg(pcg(u32(cell.x) + 0x9e3779b9u * u32(u.seed + 1.0)) + u32(cell.y));
+    return (f32(h >> 8u) + 0.5) / 16777216.0;
+  }
+  let mw = i32(u.matW);
+  let mh = i32(u.matH);
+  return textureLoad(mat, vec2i(cell.x % mw, cell.y % mh), 0).r;
+}
+
+fn clampWork(c: vec3f) -> vec3f {
+  if (i32(u.colorSpace) == 0) { return vec3f(clamp(c.x, 0.0, 1.0), clamp(c.yz, vec2f(-0.5), vec2f(0.5))); }
+  return clamp(c, vec3f(0.0), vec3f(1.0));
+}
+
+${pick}
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let s = textureSampleLevel(src, smpNearest, uv, 0.0);
   if (s.a <= 0.0001) { return s; }
   let tgt = toSpace(s.rgb / s.a);
-  let kind = i32(u.kind);
-  var idx = 0;
-  if (kind == 2) {
-    idx = nearestIdx(tgt);
-  } else {
-    let t = threshold(vec2i(floor(px / u.scale)));
-    if (kind == 3) { idx = yliluoma(tgt, t); } else { idx = knoll(tgt, t); }
-  }
-  return premul(vec4f(palSrgb(idx), s.a));
+  ${kind === 2 ? 'let t = 0.0;' : 'let t = threshold(vec2i(floor(px / u.scale)));'}
+  return premul(vec4f(palSrgb(pick(tgt, t)), s.a));
 }
 `;
+}
 
 export default defineNode({
   id: 'dither',
@@ -259,7 +314,7 @@ export default defineNode({
           matH: mat.height,
           seed: p.seed,
         },
-        wgsl: WGSL,
+        wgsl: ditherWgsl(kind, colors.length),
       });
     });
     return { image };
