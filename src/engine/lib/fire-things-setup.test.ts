@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { Registry } from '../define';
 import { addNode, connect, createGraph } from '../graph';
 import { registerBuiltins } from '../nodes';
+import { illegalCycleNodes } from '../cycles';
+import { setBlastObject } from './blast-setup';
 import { fireSceneOf, fireThingRows, setFireThing } from './fire-things-setup';
 import { putInScene } from './scene-setup';
 
@@ -54,5 +56,17 @@ describe('Things in the fire setup', () => {
     const second = addNode(g, registry, 'smoke-fire-3d', { x: 300, y: 0 });
     const withSecond = putInScene(second.graph, registry, second.node.id).graph;
     expect(fireThingRows(withSecond, registry, fire).some((r) => r.id === second.node.id)).toBe(false);
+  });
+
+  it('an Explosion 3D has the same list, and an object it blows away can also be in its way (no loop)', () => {
+    let { g, ball } = level();
+    const boom = addNode(g, registry, 'explosion-3d', { x: 300, y: 0 });
+    g = putInScene(boom.graph, registry, boom.node.id).graph;
+    g = putInScene(g, registry, ball).graph;
+    expect(fireThingRows(g, registry, boom.node.id).map((r) => r.id)).toContain(ball);
+    g = setBlastObject(g, registry, boom.node.id, ball, true);
+    g = setFireThing(g, registry, boom.node.id, ball, true);
+    expect(thingWires(g, boom.node.id)).toHaveLength(1);
+    expect(illegalCycleNodes(g, registry).size).toBe(0);
   });
 });
