@@ -26,6 +26,7 @@ import { Socket } from './Socket';
 import { StopRows } from './StopRows';
 import { FamilySelect } from '../components/FamilySelect';
 import { missingCapabilities } from '../lib/requirements';
+import { shopLinksAllowed, useMissingPack } from '../plugins/missing';
 import { useWorkModeNote } from '../lib/workModeNote';
 import { PhoneChip, hasSessionParam } from '../inspector/PhonePanel';
 import { CROWD_NODE, CrowdChip } from '../inspector/CrowdPanel';
@@ -219,7 +220,7 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
             }}
           />
         ) : (
-          <span className="rs-node__title" onDoubleClick={() => setRenaming(true)} title={def ? def.description : `Missing node type "${node.type}". Install the plugin that provides it.`}>
+          <span className="rs-node__title" onDoubleClick={() => setRenaming(true)} title={def ? def.description : `Missing node type "${node.type}". Install the plugin that provides it (Plugins).`}>
             {title}
           </span>
         )}
@@ -308,12 +309,25 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
       )}
       {missing && !node.collapsed && (
         <div className="rs-node__missing" style={{ top: HEAD_H + 6 + ROW_H * Math.max(1, layout.rows.length) }}>
-          Missing node type
+          <MissingNodeLabel type={node.type} />
         </div>
       )}
     </div>
   );
 });
+
+/** "Needs the <name> plugin" for a node whose plugin pack is missing; the plain old text when the type has no pack name. A "Get it" button when the project knows where. */
+function MissingNodeLabel({ type }: { type: string }) {
+  const m = useMissingPack(type);
+  if (!m) return <>Missing node type</>;
+  const canGet = m.state === 'not-installed' && !!m.buyUrl && shopLinksAllowed();
+  return (
+    <span className="rs-node__needs" data-missing-plugin={m.id} title={m.state === 'not-installed' ? 'Install the plugin, or tap Get it.' : (m.message ?? 'Open Plugins to fix this.')}>
+      Needs the {m.name} plugin
+      {canGet && <button className="rs-node__getit" data-nodrag onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); window.open(m.buyUrl, '_blank', 'noopener,noreferrer'); }} title={`Opens ${m.buyUrl} in a new tab`}>Get it</button>}
+    </span>
+  );
+}
 
 function KindSelect({ node }: { node: NodeInstance }) {
   const { ed } = useApp();

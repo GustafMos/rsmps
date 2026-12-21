@@ -2018,6 +2018,16 @@ export interface NodeDef<
    */
   keepsStateIf?: (project: GraphDoc['project']) => boolean;
   /**
+   * Saved state for live nodes. Needs `keepsState`. When the project is saved or autosaved, the editor asks each such node for a params patch
+   * made from what the node last kept (`persistState(state)`, a pure function, e.g. `{ tokens: [...] }` with the positions a live node moved things to)
+   * and writes it into the node's params WITHOUT an undo step (nothing is written when the patch equals the params already there). The node
+   * starts from its params, so a reopened project begins where the last session ended. When the user changes the params (undo, inspector, overlay)
+   * the node restarts from them: keep a signature of the params the state started from inside the state, and accept the state only while the
+   * params still match that signature or the patch this very function made from it. Plugin UI reads the live state with `api.editor().stateOf(nodeId)`.
+   * See "Saved state for live nodes" in docs/ENGINE.md.
+   */
+  persistState?: (state: unknown) => Record<string, unknown>;
+  /**
    * With `keepsState` and Loop on: when the preview wraps from the last frame(s) to frame 0 the state is kept (`ctx.lastState()` returns it)
    * instead of starting over. The node must then not rely on frame numbers only going up. A real scrub back still starts fresh.
    */
@@ -2222,6 +2232,8 @@ export interface GraphDoc {
   midiMap?: import('./lib/midi-map').MidiMap;
   /** Number settings shown as faders on the viewer (lib/viewer-faders.ts). A shortcut to a setting; the engine never reads it. */
   faders?: import('./lib/viewer-faders').ViewerFader[];
+  /** Plugin packs this project's nodes come from (name, version, shop address): lets a missing pack be named and found. Never a licence key. */
+  plugins?: { id: string; name: string; version?: string; buyUrl?: string }[];
   /** Present only for games: the file opens as a game tab with a Play button. Absent = an ordinary project. */
   kind?: 'game';
   /** Present only in a "Try what's new" / "Test this beta" project: the tries shown in its Tries panel. The engine never reads it. */

@@ -2309,6 +2309,20 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
     return e && e.format === format ? e : undefined;
   }
 
+  /**
+   * A read-only copy of what a `keepsState` node last kept (null when it has kept nothing, or is not stateful in this project). For saving
+   * (`NodeDef.persistState`) and for plugin overlays that draw live positions. Never steps or evaluates anything.
+   */
+  lastStateOf(id: string): unknown {
+    const e = this.nodeStates.get(id);
+    if (!e || e.cur.state === undefined || e.cur.state === null) return null;
+    try {
+      return structuredClone(e.cur.state);
+    } catch {
+      return null;
+    }
+  }
+
   /** Store what a `keepsState` node's result at `frame` kept (see RenderCtx.lastState): later frame = new latest, same frame = replaced, earlier = start over. */
   private keepState(id: string, frame: number, state: unknown, format: Scope['format'], wrapped = false): void {
     const f = Math.round(frame);

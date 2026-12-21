@@ -2,6 +2,7 @@ import type { Io } from '../io/api';
 import { installDeviceDefaults } from './settings/apply';
 import { appSettingsStore } from './settings/prefs';
 import { viewportStore } from './responsive/viewport';
+import { installPluginRuntime } from './plugins/runtime';
 
 /**
  * The only place the UI reaches for the io implementation. Throws a readable error when
@@ -12,6 +13,7 @@ export async function bootIo(): Promise<Io> {
   setGpuPowerPreference(appSettingsStore.get().gpuPower === 'low' ? 'low-power' : 'high-performance'); // read once, here: "Takes effect after restart"
   const mod = await import('../io');
   const io = await mod.createIo();
+  installPluginRuntime(io); // React, the small component kit and the editor for plugin packs (before restore: packs register then)
   await io.plugins.restore().catch((e: unknown) => console.warn('Plugin restore failed', e));
   installDeviceDefaults(io);
   // Raytraced pictures are made on a computer: a phone (phone layout and a finger) shows the normal picture

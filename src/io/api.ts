@@ -338,23 +338,45 @@ export interface Exporter {
   download(files: ExportedFile[]): void;
 }
 
+export type PluginStatus = 'running' | 'needs-key' | 'check-needed' | 'revoked' | 'error';
+
 export interface PluginInfo {
-  /** Stable id of the stored plugin file. */
+  /** Stable id of the stored plugin: the pack id for a `.rsmps-plugin` pack, a file hash for a single `.js` file. */
   id: string;
   fileName: string;
   /** Node ids the module registered. */
   nodeIds: string[];
   error?: string;
+  /** 1 = a single .js file of nodes, 2 = a `.rsmps-plugin` pack. */
+  format?: 1 | 2;
+  name?: string;
+  version?: string;
+  author?: string;
+  description?: string;
+  /** Marked official by its maker AND its licence product is on the app's allowlist (OFFICIAL_PRODUCTS). */
+  official?: boolean;
+  status?: PluginStatus;
+  /** Present for a pack that needs a licence key. The key itself is never in here. */
+  licence?: { buyUrl: string; email?: string; uses?: number; lastCheck?: number; message?: string };
+  /** What the pack added besides nodes (counts, for the list). */
+  adds?: { templates: number; pages: number; actions: number };
 }
 
-/** Loads plugin modules, registers their nodes and remembers them across reloads. */
+/** Loads plugin modules and packs, registers what they add and remembers them across reloads. */
 export interface PluginManager {
+  /** A single `.js` file (format 1) or a `.rsmps-plugin` pack (format 2). */
   install(file: File): Promise<PluginInfo>;
   remove(id: string): Promise<void>;
   list(): PluginInfo[];
   /** Re-register every stored plugin (call once at start-up, before loading a graph). */
   restore(): Promise<void>;
   subscribe(listener: () => void): () => void;
+  /** Check a licence key with the shop and, when it is good, keep it and start the pack. The key goes to the shop and nowhere else. */
+  enterKey(id: string, key: string): Promise<PluginInfo>;
+  /** Ask the shop again about a stored key (a pack that was switched off for being offline too long may start). */
+  recheck(id: string): Promise<PluginInfo | undefined>;
+  /** What packs need from the UI: React, the small component kit and the editor. Set once at start-up, before `restore`. */
+  setRuntime(runtime: import('./plugin-api').PluginRuntime): void;
 }
 
 /** Project persistence: the graph document itself (assets are referenced by id). */

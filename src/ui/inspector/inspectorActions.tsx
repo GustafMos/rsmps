@@ -35,6 +35,7 @@ import { KNOWN_NAMES, parseLookFor } from '../../engine/lib/find-objects-math';
 import { cacheThisShot, cacheShotLabel, canCacheShot } from '../store/cacheShot';
 import { ProjectorsSideBySide } from './ProjectorsPanel';
 import { ObjectScope, canShowObjectScope } from './ObjectScope';
+import { packActionsFor } from '../plugins/actions';
 
 /** The pages of a node's inspector. Settings is always there; the others show only when they have something for the node. */
 export type InspectorPage = 'settings' | 'add' | 'physics';
@@ -696,9 +697,10 @@ export const INSPECTOR_ACTIONS: InspectorAction[] = [
 
 /** The helpers that apply to this node, in list order. */
 export function actionsFor(ctx: ActionCtx): InspectorAction[] {
-  return INSPECTOR_ACTIONS.filter((a) => {
+  const own = INSPECTOR_ACTIONS.filter((a) => {
     try { return a.applies(ctx); } catch { return false; }
   });
+  return [...own, ...packActionsFor(ctx.node.type)]; // plus the buttons installed plugin packs add for this node type
 }
 
 /** The applying helpers of one page, grouped by section heading (SECTION_ORDER first, then any new heading in list order). */

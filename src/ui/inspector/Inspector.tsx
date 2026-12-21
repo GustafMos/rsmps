@@ -109,6 +109,9 @@ import { bottomPivotY, hasKnownBottom } from '../lib/pivotBounds';
 import { requestGizmoMode } from '../viewer/gizmoBus';
 import { GuidePanel } from './GuidePanel';
 import { actionsFor, type ActionCtx } from './inspectorActions';
+import { usePluginHost } from '../plugins/hooks';
+import { PluginPanels } from '../plugins/panels';
+import { MissingPluginNote } from '../plugins/missing';
 import { GradePrecisionHint } from './HighPrecision';
 import { InspectorPages } from './inspectorTabs';
 import './inspector.css';
@@ -215,12 +218,14 @@ function NodePanel({ id }: { id: string }) {
   const error = usePlayer((s) => s.errors.get(fullId));
   const { io } = useApp();
   const missing = missingCapabilities(io, def);
+  usePluginHost(); // buttons and panels from plugin packs come and go
   if (!node) return null;
   if (!def) {
     return (
       <div className="rs-insp__scroll">
         <div className="rs-insp__sec">
           <div className="rs-insp__title" style={{ color: 'var(--danger)' }}>Missing node type</div>
+          <MissingPluginNote type={node.type} />
           <p className="rs-insp__hint">"{node.type}" is not installed (it probably comes from a plugin). Its connections are kept, so installing the plugin restores the graph.</p>
           <button className="rs-btn" onClick={() => ed.openDialog('plugins')}><Icon name="plug" /> Plugins…</button>
         </div>
@@ -368,6 +373,7 @@ function NodePanel({ id }: { id: string }) {
       {node.type === WALL_NODE && <ScreenWallPanel node={node} />}
       {node.type === TOUCH_NODE && <ScreenTouchPanel node={node} />}
       {node.type === 'walk-controls' && <WalkPanel node={node} />}
+      <PluginPanels node={node} />
       <TransformReset node={node} def={def} wired={wired} />
       <ParamGroups
         node={node}
