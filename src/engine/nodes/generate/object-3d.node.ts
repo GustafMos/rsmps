@@ -444,7 +444,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     let model = null;
     if (ctx.wants('model')) {
       const mesh = primitiveMesh(p.shape);
-      model = modelValue(mesh ? [catchIf(p, modelPart(mesh, { ...p, autoFit: false, objectScale: Math.max(0.001, p.objectScale), colorMode: 'override', shading: 'smooth', ...(mat ? { baseColor: [1, 1, 1, rgba(p.baseColor)[3]] } : {}) }, ctx.time, mat))] : []);
+      model = modelValue(mesh ? [{ name: p.shape.replace(/^./, (c) => c.toUpperCase()), ...catchIf(p, modelPart(mesh, { ...p, autoFit: false, objectScale: Math.max(0.001, p.objectScale), colorMode: 'override', shading: 'smooth', ...(mat ? { baseColor: [1, 1, 1, rgba(p.baseColor)[3]] } : {}) }, ctx.time, mat)) }] : []);
     }
     return { image, depth, solid, model };
   },

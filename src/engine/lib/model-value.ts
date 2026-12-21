@@ -28,6 +28,12 @@ export function modelPart(mesh: ParsedModel, p: ModelPartParams, time: Pick<Time
 /** The name of each part of a model as the user sees it: the part's own name, else "Part N". */
 export const partNames = (model: ModelValue): string[] => model.parts.map((q, i) => (q.name?.trim() ? q.name.trim() : `Part ${i + 1}`));
 
+/** `part` with a name for the lists (display only; parts are still addressed by number). */
+export const namedPart = (part: ModelPart, name: string): ModelPart => ({ ...part, name });
+
+/** The file name of an asset without its extension ('' when unknown). */
+export const assetBaseName = (name: string | undefined): string => name?.replace(/\.[^.]*$/, '').trim() ?? '';
+
 /** A 3D Model wire value (no parts = nothing to draw). */
 export const modelValue = (parts: ModelPart[]): ModelValue => ({ kind: 'model', parts });
 
