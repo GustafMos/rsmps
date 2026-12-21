@@ -4,6 +4,14 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+## [0.90.0-beta.43] - 2026-12-21
+
+Transitions between clips in the Media Timeline, built as nodes you can change.
+
+### Added
+- **Transitions in the Media Timeline editor.** Between two clips on the same track, a small + sits on the cut. Tap it and choose "Add transition": a block appears on the cut and, in one undo step, a frame called "Transition" is built on the graph next to the editor, holding one Morph / Transition node already wired. Drag either edge of the block to set its length (it is centred on the cut, at least 0.1 s, and stays inside both clips). Tap the block to see its length, which frame draws it (when you have several), "Open on the graph" (closes the editor and shows the frame's nodes, where you change the style) and "Remove" (the frame stays). A second cut can "Use" the same frame or make a "New transition". "Add transition before this clip" is also in a clip's menu. A transition covered by another one on a lower track at the same time is drawn hatched and says a cross-dissolve is used there. Cuts without a transition behave exactly as before.
+- **Make your own transition from the Media Timeline** (the earlier node part). The Media Timeline has a Transitions input and three outputs that show only once wired: Outgoing and Incoming (the two clips around a cut) and Progress (0 to 1 across the transition). Build anything from them and wire the result into Transitions; the edit's transition blocks pick which wire draws them. Without a transition the node looks and behaves as before.
+
 ## [0.90.0-beta.42] - 2026-12-21
 
 Make any setting follow the music, and five new art-look templates.
