@@ -371,7 +371,7 @@ export function MediaEditor({ nodeId, onClose, sheet = false }: { nodeId: string
             {lanes.map((l, i) => (
               <div key={`${l.kind}${l.track}`} className={`rs-tl__lane${i === nV ? ' rs-tl__lane--split' : ''}`} data-lane={`${l.kind}${l.track}`} data-kind={l.kind} data-track={l.track} style={{ height: TRACK_H }} onPointerDown={(e) => { if (e.target === e.currentTarget) setSel(null); }}>
                 <div className="rs-tl__loop rs-tl__loop--lane" style={{ width: project.duration * pps }} />
-                {marks.map((t) => <div key={t} className="rs-tl__mark" style={{ left: t * pps }} />)}
+                {loop !== undefined && loop * pps >= 8 && <div className="rs-tl__marks" style={{ backgroundSize: `${loop * pps}px 100%` }} />}
                 {edit.clips.filter((c) => c.kind === l.kind && c.track === l.track).map((c) => (
                   <div
                     key={c.id}

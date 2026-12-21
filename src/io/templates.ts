@@ -105,7 +105,7 @@ function cutTransitionGraph(): GraphDoc {
     edges: r.graph.edges.map((e, i) => ({ ...e, id: `e${i + 1}`, from: { ...e.from, node: nid(e.from.node) }, to: { ...e.to, node: nid(e.to.node) } })),
     frames: (r.graph.frames ?? []).map((f) => ({ ...f, id: 'transition' })),
   };
-  return placed(g, { one: [0, 0], two: [0, 260], timeline: [300, 0], out: [640, 0], morph: [640, 260] });
+  return placed(g, { one: [0, 0], two: [0, 480], timeline: [300, 0], out: [640, 0], morph: [640, 260] });
 }
 
 /** Move nodes of a built graph to chosen places (x, y) so tall nodes do not overlap. */
