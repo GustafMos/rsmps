@@ -1,6 +1,6 @@
 import { defineNode } from '../../define';
 import { noiseMovePoints } from '../../lib/points-ops';
-import { noiseMoveOnGpu, pointsForGpuOp } from '../../lib/points-gpu-ops';
+import { noiseMoveOnGpu, pickName, pickOnCard, pointsForGpuOp } from '../../lib/points-gpu-ops';
 import { limitToPicked, onlySelectedNote, onlySelectedParams } from '../../lib/points-select';
 import type { PointsValue } from '../../types';
 import { pointsOnCpu } from '../../lib/points-gpu';
@@ -35,8 +35,9 @@ export default defineNode({
   async render(ctx) {
     const raw = ctx.in.points as PointsValue | null;
     if (!raw) return {};
-    const on = ctx.params.onlySelected ? null : pointsForGpuOp(ctx.gpu, raw);
-    if (on) return { points: noiseMoveOnGpu(ctx.gpu, on, ctx.params.strength, ctx.params.size, ctx.params.seed, ctx.time.phase, ctx.params.speed) };
+    const only = pickName(ctx.params);
+    const on = pickOnCard(only) ? pointsForGpuOp(ctx.gpu, raw) : null;
+    if (on) return { points: noiseMoveOnGpu(ctx.gpu, on, ctx.params.strength, ctx.params.size, ctx.params.seed, ctx.time.phase, ctx.params.speed, only) };
     const pv = await pointsOnCpu(ctx.gpu, raw);
     const p = ctx.params;
     const out = noiseMovePoints(pv, p.strength, p.size, p.seed, ctx.time.phase, p.speed);

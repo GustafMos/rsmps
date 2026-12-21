@@ -10,7 +10,7 @@
  */
 import { cameraBasis, orbitPosition, PROJECTION_ID } from './gen-camera';
 import { defaultPointSize, PICTURE_WIDTH, pointsBounds, type PointsBounds } from './points';
-import { packPoints, writeTexels } from './points-gpu';
+import { gpuPointsBounds, packPoints, writeTexels, type GpuPointsBounds } from './points-gpu';
 import type { CameraValue, ImageValue, NodeGpu, PointsValue } from '../types';
 
 export type DotLook = 'round' | 'square' | 'sprite' | 'cube';
@@ -410,19 +410,30 @@ export async function drawPoints(gpu: NodeGpu, points: PointsValue, o: DrawPoint
   }
   const pl = await getPipes(device);
   const image = gpu.alloc(W, H, o.unit, 'rgba8unorm');
-  // the box around the points: from the numbers, or (points that only live on the card) found on the card
   // CPU points are framed by their box. Points that live on the card, and pictures made into points, are never measured: they are seen
   // through a fixed view, and only the depth range comes from a nominal box around what the camera looks at (no readback, no per-frame zoom).
   const onCard = points.P.length < points.count * 3;
-  const fixedView = !o.camera && (onCard || framedBySource(points));
-  const cam = o.camera ?? (fixedView ? fixedPointsCamera(points, W, H) : framePointsCamera(points, W, H, pointsBounds(points)));
+  // Card points that stand in for a processor result (cpuLike) are framed by their box like CPU points (a few bytes read back, not them)
+  let box: GpuPointsBounds | null = null;
+  let sizeScale = o.sizeScale;
+  if (onCard && points.gpu?.cpuLike && points.count > 0) {
+    box = await gpuPointsBounds(gpu, points, true);
+    if (points.gpu.made?.includes('size') && box.maxSize > 0) {
+      // the filler size on the card may be from before the points moved: use what the processor would give them now
+      const now = defaultPointSize(points, box);
+      sizeScale *= now / box.maxSize;
+      box = { ...box, maxSize: now };
+    }
+  }
+  const fixedView = !o.camera && (framedBySource(points) || (onCard && !box));
+  const cam = o.camera ?? (fixedView ? fixedPointsCamera(points, W, H) : framePointsCamera(points, W, H, box ?? pointsBounds(points)));
   let bb: PointsBounds;
-  if (onCard || fixedView) {
+  if ((onCard && !box) || fixedView) {
     const t = cam.target;
     const reach = Math.max(4, Math.hypot(cam.position[0] - t[0], cam.position[1] - t[1], cam.position[2] - t[2]));
     bb = { min: [t[0] - reach, t[1] - reach, t[2] - reach], max: [t[0] + reach, t[1] + reach, t[2] + reach], center: [t[0], t[1], t[2]], radius: reach };
   } else {
-    bb = pointsBounds(points);
+    bb = box ?? pointsBounds(points);
   }
   const b = cameraBasis(cam);
   const ortho = cam.projection === 'orthographic';
@@ -447,7 +458,7 @@ export async function drawPoints(gpu: NodeGpu, points: PointsValue, o: DrawPoint
     ...b.up, Math.max(0.001, cam.orthoSize) / 2,
     ...b.forward, near,
     short / W, short / H, cam.shift[0] * 2, cam.shift[1] * 2,
-    Math.max(0, o.sizeScale), Math.max(0, o.glow), Math.min(1, Math.max(0, o.fade)), LOOK_ID[o.look] ?? 0,
+    Math.max(0, sizeScale), Math.max(0, o.glow), Math.min(1, Math.max(0, o.fade)), LOOK_ID[o.look] ?? 0,
     Math.max(zMin, near), 1 / Math.max(zMax - Math.max(zMin, near), 1e-6), far, tx ? tx.width : 1,
   ]);
   void PROJECTION_ID;

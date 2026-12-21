@@ -373,6 +373,7 @@ function texturesOf(v: unknown): GPUTexture[] {
     const out = [g.pos];
     if (g.col !== g.pos) out.push(g.col);
     if (g.vel && !out.includes(g.vel)) out.push(g.vel);
+    for (const t of g.extra?.tex ?? []) if (!out.includes(t)) out.push(t);
     return out;
   }
   if (v && typeof v === 'object' && (v as { kind?: string }).kind === 'material') {

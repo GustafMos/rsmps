@@ -5,6 +5,7 @@
  *
  * Layout (the contract with the simulation):
  *   pos = x y z size     col = straight sRGB r g b a     vel = velocity x y z, age in seconds
+ *   extra = every other value, packed 4 floats a texture (at most 8 floats; more than that stays on the processor)
  * Rows are `ceil(count / width)` high. Texels past `count` are padding and never read.
  *
  * To make output textures for a simulation: `const t = gpuPointsTextures(ctx.gpu, count, withVel)` inside render (pooled, so the
@@ -40,6 +41,44 @@ export function gpuPointsTextures(gpu: NodeGpu, count: number, withVel = true): 
   const rows = gpuPointsRows(count, width);
   const make = () => gpu.alloc(width, rows, 1, 'rgba32float').texture;
   return { width, pos: make(), col: make(), ...(withVel ? { vel: make() } : {}) };
+}
+
+/** The values that live in pos / col / vel, with the size they must have. */
+export const TEXTURE_VALUES: Readonly<Record<string, number>> = { Cd: 4, size: 1, v: 3, age: 1 };
+export const isTextureValue = (name: string): boolean => Object.prototype.hasOwnProperty.call(TEXTURE_VALUES, name);
+
+/** Most textures of extra values (4 floats each). */
+export const MAX_EXTRA_TEXTURES = 2;
+
+export type ExtraLayout = NonNullable<NonNullable<PointsValue['gpu']>['extra']>['layout'];
+
+/** Where the other values go (N first, then the biggest), or null when they do not fit. */
+export function planExtras(attrs: PointsValue['attrs']): ExtraLayout | null {
+  const names = Object.keys(attrs).filter((k) => !isTextureValue(k));
+  names.sort((a, b) => Number(b === 'N') - Number(a === 'N') || attrs[b].size - attrs[a].size);
+  const used = new Array<number>(MAX_EXTRA_TEXTURES).fill(0);
+  const layout: ExtraLayout = [];
+  for (const name of names) {
+    const size = attrs[name].size;
+    const t = used.findIndex((u) => u + size <= 4);
+    if (!(size >= 1 && size <= 4) || t < 0) return null;
+    layout.push({ name, size, offset: t * 4 + used[t] });
+    used[t] += size;
+  }
+  return layout;
+}
+
+/** True when every value the points carry fits the textures, so a GPU-only result loses nothing. */
+export function fitsOnCard(v: PointsValue): boolean {
+  for (const k in v.attrs) if (isTextureValue(k) && TEXTURE_VALUES[k] !== v.attrs[k].size) return false;
+  return !!planExtras(v.attrs);
+}
+
+/** False when a value that has both CPU numbers and textures no longer has the same extra values on both. */
+export function extrasMatch(v: PointsValue): boolean {
+  const layout = v.gpu?.extra?.layout ?? [];
+  const names = Object.keys(v.attrs).filter((k) => !isTextureValue(k));
+  return names.length === layout.length && layout.every((e) => v.attrs[e.name]?.size === e.size);
 }
 
 interface Packed {
@@ -109,7 +148,30 @@ export function pointsToGpu(gpu: NodeGpu, v: PointsValue): PointsValue {
     writeTexels(gpu.device, t.col, pk.col, pk.width, pk.rows);
     if (pk.vel && t.vel) writeTexels(gpu.device, t.vel, pk.vel, pk.width, pk.rows);
   }
+  const made: string[] = [];
+  if (!(v.attrs.Cd?.size === 4)) made.push('Cd');
+  if (!(v.attrs.size?.size === 1)) made.push('size');
+  if (pk.vel && !(v.attrs.v?.size === 3)) made.push('v');
+  if (pk.vel && !(v.attrs.age?.size === 1)) made.push('age');
+  if (made.length) t.made = made;
+  const layout = planExtras(v.attrs);
+  if (layout?.length) t.extra = uploadExtras(gpu, v, layout, pk.width, pk.rows);
   return { ...v, gpu: t };
+}
+
+function uploadExtras(gpu: NodeGpu, v: PointsValue, layout: ExtraLayout, width: number, rows: number): NonNullable<NonNullable<PointsValue['gpu']>['extra']> {
+  const count = 1 + Math.max(...layout.map((e) => Math.floor(e.offset / 4)));
+  const data = Array.from({ length: count }, () => new Float32Array(width * rows * 4));
+  for (const e of layout) {
+    const src = v.attrs[e.name].data, out = data[Math.floor(e.offset / 4)], lane = e.offset % 4;
+    for (let i = 0; i < v.count; i++) for (let c = 0; c < e.size; c++) out[i * 4 + lane + c] = src[i * e.size + c];
+  }
+  const tex = data.map((d) => {
+    const t = gpu.alloc(width, rows, 1, 'rgba32float').texture;
+    if (v.count > 0) writeTexels(gpu.device, t, d, width, rows);
+    return t;
+  });
+  return { layout, tex };
 }
 
 const readbacks = new WeakMap<PointsValue, Promise<PointsValue>>();
@@ -141,7 +203,8 @@ async function readTexels(gpu: NodeGpu, tex: GPUTexture, count: number, width: n
 /**
  * The numbers of GPU points on the processor: P, and the values size, Cd, and (when the value has a `vel` texture) v and age. A value
  * that already has CPU data (or no points) is returned unchanged. The result keeps `gpu` (the same textures, still true to the numbers),
- * so it can still be drawn without another upload. Read once per value however many nodes ask.
+ * so it can still be drawn without another upload (except a `cpuLike` value whose size is filler, which is left to be uploaded afresh).
+ * The other values (`gpu.extra`) come back too. Read once per value however many nodes ask.
  */
 export function pointsOnCpu(gpu: NodeGpu, v: PointsValue): Promise<PointsValue> {
   if (!v.gpu || v.count === 0 || v.P.length >= v.count * 3) return Promise.resolve(v);
@@ -150,7 +213,12 @@ export function pointsOnCpu(gpu: NodeGpu, v: PointsValue): Promise<PointsValue> 
     hit = (async () => {
       const g = v.gpu!;
       const n = v.count;
-      const [pos, col, vel] = await Promise.all([readTexels(gpu, g.pos, n, g.width), readTexels(gpu, g.col, n, g.width), g.vel ? readTexels(gpu, g.vel, n, g.width) : Promise.resolve(null)]);
+      const [pos, col, vel, ...extra] = await Promise.all([
+        readTexels(gpu, g.pos, n, g.width),
+        readTexels(gpu, g.col, n, g.width),
+        g.vel ? readTexels(gpu, g.vel, n, g.width) : Promise.resolve(null),
+        ...(g.extra?.tex ?? []).map((t) => readTexels(gpu, t, n, g.width)),
+      ]);
       const P = new Float32Array(n * 3);
       const size = new Float32Array(n);
       for (let i = 0; i < n; i++) {
@@ -172,7 +240,19 @@ export function pointsOnCpu(gpu: NodeGpu, v: PointsValue): Promise<PointsValue> 
         attrs.v = { size: 3, data: vv };
         attrs.age = { size: 1, data: age };
       }
-      return { ...v, P, attrs };
+      for (const e of g.extra?.layout ?? []) {
+        const src = extra[Math.floor(e.offset / 4)]!, lane = e.offset % 4;
+        const data = new Float32Array(n * e.size);
+        for (let i = 0; i < n; i++) for (let c = 0; c < e.size; c++) data[i * e.size + c] = src[i * 4 + lane + c];
+        attrs[e.name] = { size: e.size, data };
+      }
+      const out: PointsValue = { ...v, P, attrs };
+      if (g.cpuLike && g.made) {
+        for (const k of g.made) delete attrs[k];
+        // the filler size was worked out when the points were uploaded; they may have moved since, so a draw uploads afresh
+        if (g.made.includes('size')) delete out.gpu;
+      }
+      return out;
     })();
     readbacks.set(v, hit);
     hit.catch(() => readbacks.delete(v));
