@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
-import { loadResults, resultsKey, saveResults, snapshotOf, SNAPSHOT_MAX, triedCount, withComment, withResult, withSnapshot } from './results';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { loadResults, resultsKey, saveResults, snapshotOf, SNAPSHOT_MAX, triedCount, commentTry, flushResults, resultsStore, SAVE_DELAY_MS, withComment, withResult, withSnapshot } from './results';
 import { buildBundle, bundleFileName, bundleHasProjects } from './bundle';
-import { countResults, resultsIssueUrl, ISSUE_URL_MAX } from './issue';
+import { countResults, resultsIssueUrl, resultsReport, copyWithin, ISSUE_URL_MAX } from './issue';
 
 const mem = () => {
   const m = new Map<string, string>();
@@ -35,7 +35,7 @@ describe('issue url', () => {
     let r = withResult({}, 't0', 'works');
     r = withResult(r, 't1', 'broken');
     r = withComment(r, 't1', 'it\nfroze');
-    expect(countResults(tries, r)).toEqual({ works: 1, broken: 1, idea: 0, untried: 10 });
+    expect(countResults(tries, r)).toEqual({ works: 1, broken: 1, idea: 0, note: 0, untried: 10 });
     const u = new URL(resultsIssueUrl('0.80.0-beta.9', tries, r, 'GPU X', 'UA X'));
     expect(u.searchParams.get('title')).toBe('Test results 0.80.0-beta.9');
     expect(u.searchParams.get('template')).toBe('test-results.md');
@@ -53,7 +53,13 @@ describe('issue url', () => {
     for (const t of tries) r = withComment(withResult(r, t.id, 'broken'), t.id, 'é'.repeat(3000));
     const url = resultsIssueUrl('0.80.0-beta.9', tries, r);
     expect(url.length).toBeLessThanOrEqual(ISSUE_URL_MAX);
-    expect(new URL(url).searchParams.get('body')).toContain('(full results in the downloaded file)');
+    expect(new URL(url).searchParams.get('body')).toContain('(shortened: paste the copied results here for the full text)');
+    expect(new URL(url).searchParams.get('body')).not.toContain('downloaded file');
+    const withFile = new URL(resultsIssueUrl('v', tries, r, 'g', 'u', 'f.json')).searchParams.get('body')!;
+    expect(withFile).toContain('f.json (full results in the downloaded file)');
+    const full = resultsReport('v', tries, r, 'g', 'u');
+    expect(full.split('é'.repeat(3000)).length - 1).toBe(tries.length);
+    expect(full).not.toContain('shortened');
   });
   it('lists only marked tries, Ideas included, with the running app version', () => {
     let r = withComment(withResult({}, 't3', 'idea'), 't3', 'Let me pin four corners at once');
@@ -137,5 +143,74 @@ describe('test project snapshots and the results file', () => {
     expect(none.tries[0]!.note).toMatch(/No test project/);
     expect(bundleHasProjects(none)).toBe(false);
     expect(bundleFileName('0.80.0-beta.14')).toBe('rsmps-0.80.0-beta.14-test-results.json');
+  });
+});
+
+describe('notes and comment saving', () => {
+  const tries = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, version: 'v', title: `Try ${id}` }));
+  const body = (r: Parameters<typeof resultsIssueUrl>[2]) => new URL(resultsIssueUrl('v', tries, r, 'g', 'u')).searchParams.get('body')!;
+  afterEach(() => {
+    flushResults();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('includes unmarked notes after Broken and Idea, before Works, and counts them', () => {
+    let r = withResult({}, 'a', 'works');
+    r = withComment(r, 'b', '  just a thought  ');
+    r = withResult(r, 'c', 'idea');
+    r = withResult(r, 'd', 'broken');
+    r = withComment(r, 'e', '   \n ');
+    expect(countResults(tries, r)).toEqual({ works: 1, broken: 1, idea: 1, note: 1, untried: 1 });
+    const b = body(r);
+    expect(b.split('\n')[0]).toBe('Tried v: 1 broken, 1 idea, 1 note, 1 works, 1 not tried.');
+    expect(b).toContain('**📝 Note: Try b** (`b`, v)\n> just a thought');
+    expect(b).not.toContain('Try e');
+    const at = ['Try d', 'Try c', 'Try b', 'Try a'].map((x) => b.indexOf(x));
+    expect(at).toEqual([...at].sort((x, y) => x - y));
+    expect(body(withComment(r, 'e', 'more')).split('\n')[0]).toContain('2 notes, 1 works, 0 not tried.');
+    expect(body(withResult({}, 'a', 'works'))).not.toMatch(/\d notes?,/);
+  });
+
+  it('keeps line breaks in the full report as quoted lines', () => {
+    const r = withComment({}, 'b', 'first\n\nthird');
+    expect(resultsReport('v', tries, r, 'g', 'u', 'f.json', '1.2.3')).toBe('Tried v: 0 broken, 0 ideas, 1 note, 0 works, 4 not tried.\n\n**📝 Note: Try b** (`b`, v)\n> first\n>\n> third\n\nAlso saved on the phone/computer: f.json\n\n---\nApp: RSMPS 1.2.3\nBrowser: u\nGPU: g');
+    expect(body(r)).toContain('> first third');
+  });
+
+  it('saves typing at once in memory, later on the device, keeping the mark and the Broken snapshot', () => {
+    vi.useFakeTimers();
+    const s = mem();
+    const setItem = vi.fn(s.setItem);
+    vi.stubGlobal('localStorage', { getItem: s.getItem, setItem });
+    resultsStore.set({ version: 'typing', results: withResult({}, 'a', 'broken', 1, { project: '{"p":1}' }) });
+    commentTry('a', 'f');
+    commentTry('a', 'fr');
+    expect(resultsStore.get().results.a).toMatchObject({ result: 'broken', comment: 'fr', project: '{"p":1}' });
+    expect(setItem).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(SAVE_DELAY_MS);
+    expect(setItem).toHaveBeenCalledTimes(1);
+    commentTry('a', 'froze');
+    flushResults();
+    expect(loadResults('typing', s).a).toMatchObject({ result: 'broken', comment: 'froze', project: '{"p":1}' });
+    commentTry('a', 'froze again');
+    expect(loadResults('typing').a!.comment).toBe('froze again'); // reading flushes first
+  });
+
+  it('copying never blocks: missing, refused and slow clipboards', async () => {
+    vi.stubGlobal('navigator', {});
+    expect(await copyWithin('x')).toBe(false);
+    vi.stubGlobal('navigator', { clipboard: { writeText: () => Promise.reject(new Error('no')) } });
+    expect(await copyWithin('x')).toBe(false);
+    vi.useFakeTimers();
+    let ok = () => {};
+    vi.stubGlobal('navigator', { clipboard: { writeText: () => new Promise<void>((res) => (ok = res)) } });
+    const late = vi.fn();
+    const p = copyWithin('x', 400, late);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(await p).toBe(false);
+    ok();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(late).toHaveBeenCalled();
   });
 });

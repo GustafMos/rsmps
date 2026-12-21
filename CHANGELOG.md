@@ -14,6 +14,7 @@ Big point clouds keep their selections and formulas on the graphics card.
 
 ### Fixed
 - Blend no longer drops the custom values of a big point cloud.
+- Test comments from a phone are no longer lost: notes are saved as you type, notes without a Works or Broken mark are sent too, and Send results also copies your results so you can paste them if the GitHub page comes up empty.
 - Phone, Floating cards look: wires end exactly on their dots again (every dot sat 9 px too low).
 - CRT Basic: a wire into Mask no longer ends down at the "RGB phosphor mask" setting, and that setting stays editable.
 

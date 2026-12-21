@@ -11,6 +11,13 @@
 .rs-tries__progress { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-sm); min-width: 0; flex: 1; }
 .rs-tries__meter { display: block; height: 4px; background: var(--bg-4); }
 .rs-tries__meter > span { display: block; height: 100%; background: var(--accent-hi); }
+.rs-sent { flex: 0 1 auto; max-height: 60%; overflow-y: auto; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-2) var(--s-3); border-bottom: 1px solid var(--line); background: var(--bg-3); font-size: var(--fs-sm); }
+.rs-sent__top { display: flex; align-items: flex-start; gap: var(--s-2); }
+.rs-sent__text { flex: 1; min-width: 0; margin: 0; line-height: 1.5; }
+.rs-sent__btns { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.rs-sent__btns .rs-btn { flex: 1 1 auto; justify-content: center; text-decoration: none; }
+.rs-sent > * { flex: none; }
+@media (pointer: coarse) { .rs-sent .rs-btn { min-height: 40px; } .rs-sent__top .rs-btn { min-width: 40px; } }
 .rs-tries__list { flex: 1; min-height: 0; overflow-y: auto; padding: var(--s-2) var(--s-3) var(--s-4); display: flex; flex-direction: column; gap: var(--s-2); }
 .rs-tries__group { display: flex; flex-direction: column; gap: var(--s-2); }
 .rs-tries__group > summary { cursor: pointer; padding: 6px 0; font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-dim); }

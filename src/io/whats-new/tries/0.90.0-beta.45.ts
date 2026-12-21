@@ -71,4 +71,18 @@ export const TRIES: Try[] = [
     wires: ['noise>blur', 'grad>crt.mask', 'blur>out'],
     focus: 'crt',
   },
+  {
+    id: 'b90-45-phone-notes',
+    version: '0.90.0-beta.45',
+    title: 'Send notes from a phone',
+    where: 'phone',
+    steps: [
+      'Press Add a note on this try and write something. Leave Works and Broken unmarked.',
+      'Press Send results.',
+      'If the GitHub box is empty or shows old text, clear it and paste.',
+    ],
+    expect: 'Your note is in the GitHub box.',
+    nodes: [],
+    wires: [],
+  },
 ];

@@ -16,6 +16,7 @@ export type Results = Record<string, TryRecord>;
 export const resultsKey = (version: string): string => `rsmps.whatsNew.${version}`;
 
 export function loadResults(version: string, storage: Pick<Storage, 'getItem'> | null = safeStorage()): Results {
+  flushResults(); // typing not written yet must not be read back stale
   try {
     const raw = storage?.getItem(resultsKey(version));
     if (!raw) return {};
@@ -111,17 +112,47 @@ export function useResultsFor(version: string): void {
   if (resultsStore.get().version !== version) resultsStore.set({ version, results: loadResults(version) });
 }
 
+/** Typing saves often and the record may hold big test projects, so the write waits for a pause (`flushResults` forces it). */
+export const SAVE_DELAY_MS = 500;
+let pending: { version: string; results: Results } | null = null;
+let timer: ReturnType<typeof setTimeout> | undefined;
+
+/** Write what is still waiting to be saved. */
+export function flushResults(): void {
+  clearTimeout(timer);
+  const p = pending;
+  pending = null;
+  if (p) saveResults(p.version, p.results);
+}
+function saveSoon(version: string, results: Results): void {
+  if (pending && pending.version !== version) flushResults();
+  pending = { version, results };
+  clearTimeout(timer);
+  timer = setTimeout(flushResults, SAVE_DELAY_MS);
+}
+function saveNow(version: string, results: Results): void {
+  pending = { version, results };
+  flushResults();
+}
+// A phone may close or freeze the page without a blur.
+if (typeof window !== 'undefined') window.addEventListener?.('pagehide', flushResults);
+if (typeof document !== 'undefined')
+  document.addEventListener?.('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushResults();
+  });
+
 export function markTry(id: string, result: Exclude<TryResult, null>, graph?: GraphLike | null): void {
   resultsStore.set((s) => {
     const results = withResult(s.results, id, result, Date.now(), snapshotOf(graph, id));
-    saveResults(s.version, results);
+    saveNow(s.version, results);
     return { ...s, results };
   });
 }
+/** The store takes the text at once. Without a graph (typing) the write is delayed; with one (leaving the box) it is made now. */
 export function commentTry(id: string, comment: string, graph?: GraphLike | null): void {
   resultsStore.set((s) => {
     const results = withComment(s.results, id, comment, Date.now(), snapshotOf(graph, id));
-    saveResults(s.version, results);
+    (graph ? saveNow : saveSoon)(s.version, results);
     return { ...s, results };
   });
 }
@@ -132,7 +163,7 @@ export function refreshSnapshot(id: string, graph: GraphLike | null | undefined)
   resultsStore.set((s) => {
     const results = withSnapshot(s.results, id, snap);
     if (results === s.results) return s;
-    saveResults(s.version, results);
+    saveNow(s.version, results);
     return { ...s, results };
   });
 }
