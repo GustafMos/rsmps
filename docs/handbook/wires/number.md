@@ -71,7 +71,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Marker Camera](../nodes/marker-camera.md)
 - [Region Info](../nodes/region-info.md)
 
-## Nodes that take number (18)
+## Nodes that take number (19)
 
 - [Draw Arena](../nodes/arena-view.md)
 - [Arena Walker](../nodes/arena-walker.md)
@@ -86,6 +86,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Delay Value](../nodes/delay-value.md)
 - [Sample & Hold](../nodes/hold.md)
 - [Color Keyframes](../nodes/keyframes-color.md)
+- [Curve Keyframes](../nodes/keyframes-curve.md)
 - [Motion Path](../nodes/keyframes-xy.md)
 - [Keyframes](../nodes/keyframes.md)
 - [Previous Value](../nodes/last-frame.md)

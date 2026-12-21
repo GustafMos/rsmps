@@ -7,7 +7,7 @@ import { curveLoops, type CurveAxis } from './curveAxis';
 import './curve.css';
 
 /** Compact live thumbnail of a `curve` param; click opens the full editor. */
-export function CurveField({ nodeId, keyName, label, value, min, max, axis = 'time', large }: { nodeId: string; keyName: string; label: string; value: unknown; min?: number; max?: number; axis?: CurveAxis; large?: boolean }) {
+export function CurveField({ nodeId, keyName, label, value, min, max, axis = 'time', large, title, onChange }: { nodeId: string; keyName: string; label: string; value: unknown; min?: number; max?: number; axis?: CurveAxis; large?: boolean; title?: string; /** Where an edit goes (default: the setting itself). */ onChange?: (c: CurveValue) => void }) {
   const { ed } = useApp();
   const projectLoop = useEd((s) => s.graph.project.loop);
   const loop = curveLoops(axis, projectLoop);
@@ -44,9 +44,9 @@ export function CurveField({ nodeId, keyName, label, value, min, max, axis = 'ti
     <>
       <button className={`rs-curve${large ? ' rs-curve--lg' : ''}`} data-nodrag onClick={() => setOpen((o) => !o)} title="Edit the curve (keyframes and splines)">
         <canvas ref={cv} />
-        <span>{curve.keys.length} {curve.keys.length === 1 ? 'key' : 'keys'}</span>
+        <span>{curve.keys.length} {axis === 'time' ? (curve.keys.length === 1 ? 'key' : 'keys') : curve.keys.length === 1 ? 'point' : 'points'}</span>
       </button>
-      {open && <CurveEditor title={label} curve={curve} min={min} max={max} axis={axis} onChange={(c) => ed.setParam(nodeId, keyName, c)} onClose={() => setOpen(false)} />}
+      {open && <CurveEditor title={title ?? label} curve={curve} min={min} max={max} axis={axis} onChange={(c) => (onChange ? onChange(c) : ed.setParam(nodeId, keyName, c))} onClose={() => setOpen(false)} />}
     </>
   );
 }

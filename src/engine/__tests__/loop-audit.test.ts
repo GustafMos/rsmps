@@ -305,6 +305,7 @@ export const ROWS: Row[] = [
 export const OUT_OF_SCOPE: Record<string, string> = {
   'hold-frame': 'it shows an earlier frame of its input while Hold is above 0.5 (found by walking back over the wrapped loop), and adds no motion of its own: nodes/time/hold-frame.test.ts checks freezing and scrubbing',
   'jitter-points': 'its output is a Points wire, not a picture; Every frame shakes each point around a circle between two fixed random offsets, whole turns per loop, so frame 0 equals the loop end: nodes/points/jitter-points.test.ts checks it',
+  'keyframes-curve': 'its output is a Curve wire, not a picture; with At the end on the last curve blends back to the first across the loop end, so frame 0 equals the loop end: nodes/math/keyframes-curve.test.ts checks it',
   'keyframes-mesh': 'its output is a Points wire, not a picture; with At the end on the last key flows back to the first across the loop end, so frame 0 equals the loop end: nodes/math/keyframes-mesh.test.ts checks it',
   'noise-move-points': 'its output is a Points wire, not a picture; the noise is sampled round a circle in time with whole cycles per loop, so it closes exactly: nodes/points/noise-move-points.test.ts checks it',
   'point-formula': 'its output is a Points wire, not a picture; it reads the clock only when the user writes time, frame or phase, so the loop is theirs to close: every example uses phase * tau and closes exactly (nodes/points/point-formula.test.ts)',

@@ -421,7 +421,8 @@ export function basicPins(def: AnyNodeDef, params: Record<string, unknown>, show
     if (!showAdvanced && isAdvancedParam(p)) continue;
     const flag = (p as ParamDef).wire;
     if (flag === 'rare') continue;
-    const isWireable = paramSocketType(def, key) !== null;
+    // a curve's dot does not count as one of the wired settings: a curve node keeps the same few rows on its face
+    const isWireable = p.type !== 'curve' && paramSocketType(def, key) !== null;
     if (flag === 'basic') {
       out.push(key);
       if (isWireable) wired++;

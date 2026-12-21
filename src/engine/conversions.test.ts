@@ -5,7 +5,7 @@ import { canConnect } from './define';
 import { setWireConversion, createGraph } from './graph';
 import type { Edge, SocketType } from './types';
 
-const KINDS: SocketType[] = ['image', 'mask', 'palette', 'number', 'color', 'vector', 'motion', 'regions', 'camera', 'material', 'sdf', 'water', 'blast', 'audio', 'midi', 'body', 'face', 'model', 'terrain', 'track', 'blocks', 'crowd', 'ragdoll', 'path', 'sky', 'animal', 'letters', 'points'];
+const KINDS: SocketType[] = ['image', 'mask', 'palette', 'number', 'color', 'vector', 'motion', 'regions', 'camera', 'material', 'sdf', 'water', 'blast', 'audio', 'midi', 'body', 'face', 'model', 'terrain', 'track', 'blocks', 'crowd', 'ragdoll', 'path', 'sky', 'animal', 'letters', 'points', 'curve'];
 
 /** The hard-coded rules canConnect had before the rulebook table (points rows are new and excluded from this comparison). */
 function oldCanConnect(from: SocketType, to: SocketType): boolean {
