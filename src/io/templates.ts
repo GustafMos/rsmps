@@ -9,6 +9,7 @@ import { fallingShapesScene } from './templates-physics';
 import { build, PROJECT, type Spec } from './templates-build';
 import { gradeThis, GRADE_CHAIN } from '../engine/lib/grade-setup';
 import { madeNodeTemplates } from './templates-made';
+import { beadBallGraph, crumblingStatueGraph, meltingSunGraph, oscilloscopePortraitGraph, tapeDecayGraph } from './templates-looks';
 import { pluginHost, typesUsed, type PluginEditor } from './plugin-host';
 import type { Edge, GraphDoc, NodeInstance, ProjectSettings } from '../engine/types';
 
@@ -767,6 +768,41 @@ export const TEMPLATES: Template[] = [
     group: 'Video art',
     description: 'Colorful shapes drift across a dark picture and every one gets its own effect and a name tag, even as it moves. Swap the shapes for a camera or video to do it to real things.',
     graph: everyThingGraph(),
+  }),
+  make({
+    id: 'melting-sun',
+    title: 'Melting Sun',
+    group: 'Video art',
+    description: 'A glowing sun drips and melts into a warm, fading trail. Loops exactly. Swap the sun for your own picture.',
+    graph: meltingSunGraph(),
+  }),
+  make({
+    id: 'oscilloscope-portrait',
+    title: 'Oscilloscope Portrait',
+    group: 'Video art',
+    description: 'A face drawn as glowing green wavy lines on a phosphor screen: bright parts wiggle more. Swap the made face for your own portrait.',
+    graph: oscilloscopePortraitGraph(),
+  }),
+  make({
+    id: 'tape-decay-loop',
+    title: 'Tape Decay Loop',
+    group: 'Video art',
+    description: 'A moving picture copied again and again, then played on a worn analog tape with wrong colors. Loops exactly. Swap in your own video.',
+    graph: tapeDecayGraph(),
+  }),
+  make({
+    id: 'crumbling-statue',
+    title: 'Crumbling Statue',
+    group: '3D',
+    description: 'A stone figure made of points stands for a second, then crumbles into a pile of sand. Swap the figure for any 3D object.',
+    graph: crumblingStatueGraph(),
+  }),
+  make({
+    id: 'bead-ball',
+    title: 'Bead Ball',
+    group: '3D',
+    description: 'A ball of shiny beads drops, bounces and wobbles like jelly. Change Stiffness on Bouncy jelly.',
+    graph: beadBallGraph(),
   }),
   make({
     id: 'regions-boxes-moving',
