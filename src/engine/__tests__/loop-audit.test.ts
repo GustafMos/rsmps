@@ -367,6 +367,7 @@ export const OUT_OF_SCOPE: Record<string, string> = {
   'image-to-splats': 'static unless its input moves',
   track: 'process node (analysis of the whole clip)',
   'region-trails': 'draws the trails of tracked regions (needs a tracker upstream)',
+  'region-fx': 'Oil Slick swirls once per loop (u.time = 2*pi*phase), so it loops by construction; other built-ins are still',
   smooth: 'loopAware history (tested in math tests)',
   hold: 'loopAware history (tested in math tests)',
   'delay-value': 'loopAware history (tested in math tests)',

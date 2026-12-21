@@ -144,7 +144,7 @@ fn builtinFx(kind: i32, amt: f32, col: vec4f, org: vec4f, uv: vec2f, px: vec2f) 
   else if (kind == 12) {
     let l = luma(c);
     let w = (px / u.size - vec2f(0.5)) * 6.0;
-    let sw = sin(w.x + u.time * 0.3 + sin(w.y * 1.3 - u.time * 0.2)) * 0.5 + 0.5;
+    let sw = sin(w.x + u.time + sin(w.y * 1.3 - u.time)) * 0.5 + 0.5;
     let ph = (l * 1.5 + sw * 0.6 + w.y * 0.1) * 6.2831853;
     let rb = vec3f(0.5) + 0.5 * cos(ph + vec3f(0.0, 2.094, 4.188));
     o = mix(c, clamp(rb * (0.35 + 0.85 * l + 0.15), vec3f(0.0), vec3f(1.0)), amt);
@@ -426,7 +426,7 @@ export default defineNode({
       feather: Math.max(p.feather, 1),
       inv: p.invert,
       amount: p.amount,
-      time: ctx.time.seconds,
+      time: ctx.time.phase * 6.283185307, // one full swirl per loop, so it loops by construction
       ...(table ? { shapeEdge: Math.max(p.feather, p.shapeEdge) } : {}),
       first: active.indexOf(true),
       bk: builtin as [number, number, number, number],
