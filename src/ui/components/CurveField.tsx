@@ -3,12 +3,14 @@ import type { CurveValue } from '../../engine/types';
 import { normalizeCurve, sampleCurve, curveBounds } from '../../engine/lib/util-curve';
 import { useApp, useEd } from '../store/context';
 import { CurveEditor } from './CurveEditor';
+import { curveLoops, type CurveAxis } from './curveAxis';
 import './curve.css';
 
 /** Compact live thumbnail of a `curve` param; click opens the full editor. */
-export function CurveField({ nodeId, keyName, label, value, min, max, large }: { nodeId: string; keyName: string; label: string; value: unknown; min?: number; max?: number; large?: boolean }) {
+export function CurveField({ nodeId, keyName, label, value, min, max, axis = 'time', large }: { nodeId: string; keyName: string; label: string; value: unknown; min?: number; max?: number; axis?: CurveAxis; large?: boolean }) {
   const { ed } = useApp();
-  const loop = useEd((s) => s.graph.project.loop);
+  const projectLoop = useEd((s) => s.graph.project.loop);
+  const loop = curveLoops(axis, projectLoop);
   const [open, setOpen] = useState(false);
   const cv = useRef<HTMLCanvasElement>(null);
   const curve = normalizeCurve(value as CurveValue);
@@ -44,7 +46,7 @@ export function CurveField({ nodeId, keyName, label, value, min, max, large }: {
         <canvas ref={cv} />
         <span>{curve.keys.length} {curve.keys.length === 1 ? 'key' : 'keys'}</span>
       </button>
-      {open && <CurveEditor title={label} curve={curve} min={min} max={max} onChange={(c) => ed.setParam(nodeId, keyName, c)} onClose={() => setOpen(false)} />}
+      {open && <CurveEditor title={label} curve={curve} min={min} max={max} axis={axis} onChange={(c) => ed.setParam(nodeId, keyName, c)} onClose={() => setOpen(false)} />}
     </>
   );
 }

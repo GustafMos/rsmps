@@ -136,7 +136,7 @@ export default defineNode({
         { value: 'custom', label: 'Draw my own' },
       ],
     },
-    curve: { type: 'curve', default: presetEaseInOut(), label: 'Curve', hint: 'Left = start, right = end. Up = further along. Going above the top line makes pixels shoot past and come back.', visibleIf: (p) => p.easing === 'custom' },
+    curve: { type: 'curve', axis: 'value', default: presetEaseInOut(), label: 'Curve', hint: 'Left = start, right = end. Up = further along. Going above the top line makes pixels shoot past and come back.', visibleIf: (p) => p.easing === 'custom' },
     motion: {
       type: 'enum',
       default: 'crowd',

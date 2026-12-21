@@ -5,7 +5,7 @@ import { GROUP_OUT, GROUP_TYPE, groupData } from '../../engine/group';
 import camera from '../../engine/nodes/generate/camera.node';
 import workCamera from '../../engine/nodes/generate/work-camera.node';
 import type { CameraValue, Edge, GraphDoc, NodeInstance } from '../../engine/types';
-import { DEFAULT_WORK_CAMERA, cameraParams, isOrbitable, orbitBy, orbitLine, orbitOf, orbitScope, overriddenNodes, panBy, viewAsSceneCamera, withWorkCamera, zoomBy } from './orbitView';
+import { DEFAULT_WORK_CAMERA, cameraParams, cameraPortOf, isOrbitable, orbitBy, orbitLine, orbitOf, orbitScope, overriddenNodes, panBy, viewAsSceneCamera, withWorkCamera, zoomBy } from './orbitView';
 
 const registry = createRegistry();
 const cam: CameraValue = { ...DEFAULT_WORK_CAMERA, position: [3, 2, -4], target: [0.5, 0, 0], fov: 55, roll: 7, shift: [0.1, -0.05] };
@@ -292,5 +292,34 @@ describe('Orbit view limited to the selection', () => {
     const r = viewAsSceneCamera(g, registry, targets, cam);
     expect(r.graph.nodes.filter((n) => n.type === 'camera')).toHaveLength(2); // the old one for b, one new for a
     expect(r.graph.nodes.find((n) => n.id === 'cam')?.params).toEqual(g.nodes.find((n) => n.id === 'cam')?.params);
+  });
+});
+
+describe('Freeze into Points: the work camera goes into View from, never the Shot camera', () => {
+  const g = () => doc([node('cam', 'camera'), node('fz', 'freeze-to-points'), node('s', 'solid')], [edge('e1', 'cam', 'camera', 'fz', 'camera'), edge('e2', 's', 'image', 'fz', 'image')]);
+
+  it('knows which input a node is looked at through', () => {
+    expect(cameraPortOf(registry.get('freeze-to-points'))).toBe('view');
+    expect(cameraPortOf(registry.get('object-3d'))).toBe('camera');
+    expect(cameraPortOf(registry.get('blur'))).toBeNull();
+  });
+
+  it('orbits through `view` and leaves the shot camera wire untouched', () => {
+    const before = g();
+    const w = withWorkCamera(before, 'fz', cam, registry);
+    const into = w.edges.find((e) => e.to.node === 'fz' && e.to.port === 'view')!;
+    expect(w.nodes.find((n) => n.id === into.from.node)?.type).toBe('work-camera');
+    expect(w.edges.find((e) => e.id === 'e1')).toBe(before.edges[0]);
+  });
+
+  it('"Use as scene camera" adds a 3D Camera into `view`, then moves that one', () => {
+    const r = viewAsSceneCamera(g(), registry, ['fz'], cam);
+    const into = r.graph.edges.find((e) => e.to.node === 'fz' && e.to.port === 'view')!;
+    expect(into.from.node).not.toBe('cam');
+    expect(r.graph.edges.find((e) => e.to.port === 'camera')?.from.node).toBe('cam');
+    expect(r.graph.nodes.find((n) => n.id === 'cam')!.params).toEqual({});
+    const again = viewAsSceneCamera(r.graph, registry, ['fz'], { ...cam, fov: 33 });
+    expect(again.graph.nodes).toHaveLength(r.graph.nodes.length);
+    expect(again.graph.nodes.find((n) => n.id === into.from.node)!.params.fov).toBe(33);
   });
 });

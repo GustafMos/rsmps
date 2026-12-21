@@ -851,7 +851,7 @@ function ParamControl({ node, def, keyName, p, isWired, via, wiredFrom, pinned, 
         control = <AssetsEditor value={value as string[]} accept={p.accept} onChange={set} />;
         break;
       case 'curve':
-        control = <CurveField large nodeId={node.id} keyName={keyName} label={label} value={value} min={p.min} max={p.max} />;
+        control = <CurveField large nodeId={node.id} keyName={keyName} label={label} value={value} min={p.min} max={p.max} axis={p.axis} />;
         break;
       case 'device':
         control = <DeviceField large value={String(value ?? '')} kind={p.device} onChange={set} />;

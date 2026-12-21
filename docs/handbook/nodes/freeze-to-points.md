@@ -8,8 +8,8 @@ Catches a thing at the moments you choose and keeps it as points standing in the
 
 1. Wire your video into Picture and a mask of the thing into What to freeze.
 2. Move to the moment you want and press Freeze now; press again for more. On a live camera it keeps what the camera sees right now.
-3. Wire the Camera of the shot (Camera Tracker or World AR Camera) so the cubes stay put in the room.
-4. Wire a Depth picture for real 3D shape. Use Points with Draw Points or Copy to Points for other looks.
+3. Wire the camera of the shot (Camera Tracker or World AR Camera) into Shot camera so the cubes stay put in the room.
+4. Wire a Depth picture for real 3D shape. To look from another side, use Orbit view or wire a 3D Camera into View from.
 
 ## Needs to be wired
 
@@ -20,6 +20,7 @@ Catches a thing at the moments you choose and keeps it as points standing in the
 - **Moments**: Set it in the panel and watch what changes.
 - **Catch now**: Set by the Freeze now button while a live camera plays: the time of the press. The node then catches the frame it is drawing. Starts at 0.
 - **Live catches**: The live catches kept in the project (hidden stored media).
+- **Stand at**: Choices: Middle; Old place. Starts as Middle.
 - **Points per freeze**: How many points one freeze is made of. More points look finer and take longer to catch. Starts at 20000. Goes from 500 to 60000, whole numbers only.
 - **Cube size**: 1 = cubes just touch. Smaller leaves gaps, bigger makes them overlap. Starts at 1. Goes from 0.1 to 4.
 - **Show each freeze** _(advanced)_: Each freeze can appear when its moment comes (the statues stand up one by one) or be there all the time (a loop then has no pop). Choices: From its moment on; All the time. Starts as From its moment on.
@@ -35,7 +36,8 @@ Catches a thing at the moments you choose and keeps it as points standing in the
 
 - [Picture](../wires/image.md) _(needed)_: A picture (one frame of a picture or video).
 - [What to freeze](../wires/mask.md) _(optional)_: A black and white picture that says where an effect applies (white = yes).
-- [Camera](../wires/camera.md) _(optional)_: A 3D camera: the point of view, field of view and what it carries with it.
+- [Shot camera](../wires/camera.md) _(optional)_: A 3D camera: the point of view, field of view and what it carries with it.
+- [View from](../wires/camera.md) _(optional)_: A 3D camera: the point of view, field of view and what it carries with it.
 - [Depth](../wires/image.md) _(optional)_: A picture (one frame of a picture or video).
 
 ## Wires out

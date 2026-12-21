@@ -1108,6 +1108,8 @@ export interface CurveParam extends ParamBase {
   /** Suggested vertical range of the editor. */
   min?: number;
   max?: number;
+  /** What the horizontal axis is. Default time (the loop). value = an input value 0..1; hue = the colour wheel, which wraps. */
+  axis?: 'time' | 'value' | 'hue';
 }
 /** Free-form JSON for nodes with a custom inspector (strokes, curves…). Avoid when a typed param works. */
 export interface JsonParam extends ParamBase {

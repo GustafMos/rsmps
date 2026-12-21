@@ -395,7 +395,12 @@ export class Editor {
     const here = nodeAtPath(this.state.graph, nodePath);
     if (here && catchesOf(here.params.catches).length >= MAX_CATCHES) this.toast(`A Freeze into Points keeps ${MAX_CATCHES} live freezes: the oldest one was dropped.`, 'info');
     this.edit((g) =>
-      updateNodeAtPath(g, nodePath, (n) => (n.type === 'freeze-to-points' ? { ...n, params: { ...n.params, catches: catchesOf([...catchesOf(n.params.catches), entry]) } } : n)),
+      updateNodeAtPath(g, nodePath, (n) => {
+        if (n.type !== 'freeze-to-points') return n;
+        const before = catchesOf(n.params.catches);
+        // a first catch is made with today's front camera, so a node of an older project must stop reading its list as old ones
+        return { ...n, params: { ...n.params, ...(before.length ? {} : { standAt: 'middle' }), catches: catchesOf([...before, entry]) } };
+      }),
     );
   }
 

@@ -400,6 +400,18 @@ function getPipes(device: GPUDevice): Promise<Pipes> {
 
 const LOOK_ID: Record<DotLook, number> = { round: 0, square: 1, sprite: 2, cube: 3 };
 
+/** The camera `drawPoints` looks through: the wired one, else its own (a fixed view for pictures and points on the card, else framed by the box). */
+export function drawPointsCamera(points: PointsValue, camera: CameraValue | null, width: number, height: number): { cam: CameraValue; fixedView: boolean; onCard: boolean } {
+  // CPU points are framed by their box. Points that live on the card, and pictures made into points, are never measured: they are seen
+  // through a fixed view, and only the depth range comes from a nominal box around what the camera looks at (no readback, no per-frame zoom).
+  const onCard = points.P.length < points.count * 3;
+  const fixedView = !camera && (onCard || framedBySource(points));
+  const W = Math.max(1, Math.round(width));
+  const H = Math.max(1, Math.round(height));
+  const cam = camera ?? (fixedView ? fixedPointsCamera(points, W, H) : framePointsCamera(points, W, H, pointsBounds(points)));
+  return { cam, fixedView, onCard };
+}
+
 /** The picture of the points, premultiplied, transparent where nothing is drawn. */
 export async function drawPoints(gpu: NodeGpu, points: PointsValue, o: DrawPointsOptions): Promise<ImageValue> {
   const device = gpu.device;
@@ -411,11 +423,7 @@ export async function drawPoints(gpu: NodeGpu, points: PointsValue, o: DrawPoint
   const pl = await getPipes(device);
   const image = gpu.alloc(W, H, o.unit, 'rgba8unorm');
   // the box around the points: from the numbers, or (points that only live on the card) found on the card
-  // CPU points are framed by their box. Points that live on the card, and pictures made into points, are never measured: they are seen
-  // through a fixed view, and only the depth range comes from a nominal box around what the camera looks at (no readback, no per-frame zoom).
-  const onCard = points.P.length < points.count * 3;
-  const fixedView = !o.camera && (onCard || framedBySource(points));
-  const cam = o.camera ?? (fixedView ? fixedPointsCamera(points, W, H) : framePointsCamera(points, W, H, pointsBounds(points)));
+  const { cam, fixedView, onCard } = drawPointsCamera(points, o.camera, W, H);
   let bb: PointsBounds;
   if (onCard || fixedView) {
     const t = cam.target;
