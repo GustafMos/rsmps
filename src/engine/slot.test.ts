@@ -5,6 +5,8 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { addNode, connect, connectError, createGraph } from './graph';
+import { groupData, makeGroup } from './group';
+import { parseProjectText } from '../io/projects';
 import { harness, type Harness } from './testing';
 import type { AnyNodeDef, GraphDoc, ImageValue } from './types';
 
@@ -251,5 +253,29 @@ describe('slot outputs', () => {
     const mini = addNode(a.graph, t.registry, 'test-mini-editor', { x: 200, y: 0 });
     g = w(mini.graph, [a.node.id, 'image'], [mini.node.id, 'clips']);
     expect(await rgbAt(g, mini.node.id, 2)).toEqual([200, 0, 0, 255]);
+  });
+
+  it('a slot node inside a group together with its loop nodes: legal, works, and a project file with it is left untouched', async () => {
+    const { graph, mini, mix, a, b } = build();
+    const made = makeGroup(graph, t.registry, [a, b, mini, mix]);
+    expect(groupData(made.group).inputs.length).toBe(0); // the whole loop is inside
+    for (const f of [0, 3, 7]) expect(await rgbAt(made.graph, made.group.id, f, 'out1')).toEqual(expectedMix(f));
+    const opened = parseProjectText(JSON.stringify(made.graph), 'x.json', { registry: t.registry, notes: [] });
+    expect(groupData(opened.nodes.find((n) => n.id === made.group.id)!).edges.length).toBe(groupData(made.group).edges.length);
+    const plain = parseProjectText(JSON.stringify(graph), 'x.json', { registry: t.registry, notes: [] });
+    expect(plain.edges.length).toBe(graph.edges.length); // the slot loop at the top level: untouched
+  });
+
+  it('a loop that crosses the group boundary is refused with the normal loop message (a group is one unit from outside)', () => {
+    const { graph, mini, mix, a, b } = build();
+    // the editor and the mix outside, the closing wire (mix -> transitions) not made yet: group the editor with its clips only
+    const open = { ...graph, edges: graph.edges.filter((e) => !(e.from.node === mix && e.to.node === mini)) };
+    const made = makeGroup(open, t.registry, [a, b, mini]);
+    const data = groupData(made.group);
+    const mixIn = made.graph.edges.find((e) => e.to.node === mix && e.from.node === made.group.id)!;
+    expect(mixIn).toBeTruthy();
+    // a new group input: mix's picture back into the group closes the loop group -> mix -> group, whatever happens inside
+    const withInput = { ...made.graph, nodes: made.graph.nodes.map((n) => (n.id === made.group.id ? { ...n, params: { ...n.params, inputs: [...data.inputs, { id: 'in9', name: 'Back', type: 'image' }] } } : n)) };
+    expect(connectError(withInput, t.registry, { node: mix, port: 'image' }, { node: made.group.id, port: 'in9' })).toBe('That would create a loop');
   });
 });
