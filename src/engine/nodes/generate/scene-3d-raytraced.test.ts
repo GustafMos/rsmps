@@ -1,5 +1,5 @@
 import { rtPipeline } from '../../lib/raytrace/rt-trace';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { gasPart, liquidPart } from '../../lib/model-value';
 import { testAtlas } from '../../lib/raytrace/rt-testutil';
 import type { GasLook } from '../../lib/gas/render';
@@ -24,6 +24,10 @@ import type { EvalResult } from '../../engine';
 import scene from './scene-3d.node';
 
 const T = { timeout: 300_000 };
+// the software card's speed varies from run to run and can trip the "card too slow" refusal, which no test in this file is about
+const slowLimit = rtLimits.tooSlowTileMs;
+beforeEach(() => { rtLimits.tooSlowTileMs = Infinity; });
+afterEach(() => { rtLimits.tooSlowTileMs = slowLimit; });
 afterEach(() => rtResetForTests()); // one test's quick asks must not make the next test's first ask look like a moving view
 const noHost: Host = { assetInfo: () => null, assetFrame: async () => null };
 const phoneHost: Host = { assetInfo: () => null, assetFrame: async () => null, canRaytrace: () => false };
@@ -102,14 +106,7 @@ it('with the tick off the picture is the same bytes as the plain draw (no option
 }, T.timeout);
 
 it('with the tick on, asked again and again: the normal picture first, then provisional sharpening, then final; then served from the cache with zero renders', async () => {
-  // the software card's speed varies from run to run and can trip the "card too slow" refusal, which this test is not about
-  const limit = rtLimits.tooSlowTileMs;
-  rtLimits.tooSlowTileMs = Infinity;
-  try {
-    await sharpening();
-  } finally {
-    rtLimits.tooSlowTileMs = limit;
-  }
+  await sharpening();
 }, T.timeout);
 
 async function sharpening(): Promise<void> {
