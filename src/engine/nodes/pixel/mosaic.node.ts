@@ -2,6 +2,27 @@ import { defineNode } from '../../define';
 import { withArtGrid } from '../../lib/art-grid';
 
 /** Flat blocks painted on the full-resolution image (no art grid, size unchanged). For a real art-resolution image, or a masked art grid that Dither can follow, use Pixelate. */
+/** The colour of block `cell` (a WGSL expression in block counts) of the source. */
+const blockColour = (cell: string): string => /* wgsl */ `
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let dims = vec2f(textureDimensions(src));
+  let cell = ${cell};
+  let lo = cell * u.block;
+  let hi = min(lo + vec2f(u.block), dims);
+  if (u.center > 0.5) {
+    return textureSampleLevel(src, smp, (lo + hi) * 0.5 / dims, 0.0);
+  }
+  let n = i32(clamp(ceil(u.block), 1.0, 12.0));
+  var acc = vec4f(0.0);
+  for (var j = 0; j < n; j++) {
+    for (var i = 0; i < n; i++) {
+      let p = lo + (vec2f(f32(i), f32(j)) + 0.5) / f32(n) * (hi - lo);
+      acc += textureSampleLevel(src, smp, p / dims, 0.0);
+    }
+  }
+  return acc / f32(n * n);
+}`;
+
 export default defineNode({
   id: 'mosaic',
   title: 'Mosaic',
@@ -58,31 +79,30 @@ export default defineNode({
       const wanted = grid.toArt(ctx.params.block);
       const block = align ? Math.max(1, wanted) : Math.max(1, Math.round(wanted));
       effective = block * grid.cell;
-      return ctx.gpu.pass({
-      label: 'mosaic',
-      size: src,
-      textures: { src },
-      uniforms: { block, center: ctx.params.mode === 'center' },
-      wgsl: /* wgsl */ `
+      const uniforms = { block, center: ctx.params.mode === 'center' };
+      // Every pixel of a block has the same colour, so it is worked out once per block (in a picture with one texel per block) and then copied.
+      // Blocks under 2 texels would make that picture nearly as large as the source: they are worked out per pixel.
+      if (block < 2) return ctx.gpu.pass({ label: 'mosaic', size: src, textures: { src }, uniforms, wgsl: blockColour('floor(px / u.block)') });
+      const cells = (texels: number) => Math.floor(texels / block) + 2;
+      const colours = ctx.gpu.pass({
+        label: 'mosaic-blocks',
+        size: { width: cells(src.width), height: cells(src.height), unit: src.unit },
+        textures: { src },
+        uniforms,
+        wgsl: blockColour('floor(px)'),
+      });
+      const painted = ctx.gpu.pass({
+        label: 'mosaic',
+        size: src,
+        textures: { blocks: colours },
+        uniforms: { block },
+        wgsl: /* wgsl */ `
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
-  let dims = vec2f(textureDimensions(src));
-  let cell = floor(px / u.block);
-  let lo = cell * u.block;
-  let hi = min(lo + vec2f(u.block), dims);
-  if (u.center > 0.5) {
-    return textureSampleLevel(src, smp, (lo + hi) * 0.5 / dims, 0.0);
-  }
-  let n = i32(clamp(ceil(u.block), 1.0, 12.0));
-  var acc = vec4f(0.0);
-  for (var j = 0; j < n; j++) {
-    for (var i = 0; i < n; i++) {
-      let p = lo + (vec2f(f32(i), f32(j)) + 0.5) / f32(n) * (hi - lo);
-      acc += textureSampleLevel(src, smp, p / dims, 0.0);
-    }
-  }
-  return acc / f32(n * n);
+  return textureLoad(blocks, vec2i(floor(px / u.block)), 0);
 }`,
       });
+      ctx.gpu.recycle(colours);
+      return painted;
     });
     return { image, pixelSize: effective / input.unit };
   },
