@@ -21,7 +21,6 @@ export default defineNode({
       'Change Phase Error to tilt the hue further. 0 is a clean signal.',
       'Turn Delay Line on to see the bars melt away, or off to bring them back.',
       'Raise Chroma Bandwidth to smear the colour sideways. Open Advanced settings for line noise, Cross-Color and the line count.',
-      'Use the Image output: wire it into the next effect, or into Output to see the result.',
     ],
     needs: [{ input: 'image', hint: 'Wire a picture here.' }],
     seeAlso: ['analog-video', 'chroma-smear', 'crt-display'],
