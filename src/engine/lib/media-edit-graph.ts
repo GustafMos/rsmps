@@ -29,7 +29,7 @@ export function reconcileMediaEdits(prev: GraphDoc, next: GraphDoc, describe: De
     if (node.type !== MEDIA_TIMELINE_ID || !prev.nodes.some((n) => n.id === node.id)) continue;
     let edit = normalizeEdit(node.params.edit);
     let changed = false;
-    for (const port of ['clips', 'sounds'] as const) {
+    for (const port of ['clips', 'sounds', 'transitions'] as const) {
       const before = wiresInto(prev, node.id, port);
       const after = wiresInto(next, node.id, port);
       const bIds = before.map((e) => e.id);
@@ -37,6 +37,7 @@ export function reconcileMediaEdits(prev: GraphDoc, next: GraphDoc, describe: De
       if (bIds.length === aIds.length && bIds.every((id, i) => id === aIds[i])) continue;
       changed = true;
       edit = remapSources(edit, port, bIds, aIds);
+      if (port === 'transitions') continue; // a new frame wired in is placed on a cut by the editor, never by the wiring
       after.forEach((e, wire) => {
         if (bIds.includes(e.id)) return;
         const src = next.nodes.find((n) => n.id === e.from.node);
