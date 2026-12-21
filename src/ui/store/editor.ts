@@ -17,6 +17,7 @@ import { freezeOneObject, giveEachThingItsOwnLook, nameTagsOnThings, type FindOb
 import { flowThroughPicture } from '../../engine/lib/flow-setup';
 import { cutWithShape, fitToLoop, giveOwnLoop, moveResult3d } from '../../engine/lib/boolean-setup';
 import { gradeThis } from '../../engine/lib/grade-setup';
+import { addTransitionWires, canAddTransition, placeTransition, withTransitionLength, withoutTransition } from '../../engine/lib/transition-setup';
 import { putInScene } from '../../engine/lib/scene-setup';
 import { plantTrees } from '../../engine/lib/environment/plant-setup';
 import { setOnFire as setNodeOnFire } from '../../engine/lib/fire-setup';
@@ -75,7 +76,7 @@ import { PICTURE_WIDTH } from '../../engine/lib/points';
 import { reconcileMediaEdits, type DescribeSource } from '../../engine/lib/media-edit-graph';
 import { isDefaultProjectName } from '../lib/projectName';
 import { clipMap } from '../../engine/lib/media-time';
-import { DEFAULT_CLIP_SECONDS } from '../../engine/lib/media-edit';
+import { DEFAULT_CLIP_SECONDS, MEDIA_TIMELINE_ID as MEDIA_TIMELINE, normalizeEdit as normalizeMediaEdit, type MediaEdit } from '../../engine/lib/media-edit';
 import { applyTake, normalizeTimeline, type LoopRecordMode } from '../../engine/audio/timeline';
 import { rateForFirstVideo } from '../lib/firstVideoRate';
 import { soundToWire } from '../lib/exportSound';
@@ -2492,6 +2493,50 @@ export class Editor {
     this.setViewed(this.fullId(made));
     this.toast('Added a Grade: white balance, exposure, color wheels and curves. Nothing changes until you move something.', 'ok');
     return made;
+  }
+
+  /**
+   * "Add transition" on the cut before a clip of a Media Timeline, ONE undo step. Without `useWire` it builds a new frame ("Transition", one
+   * Morph / Transition node, real wires, see transition-setup.ts); with `useWire` (a wire of the Transitions input) the cut uses that frame
+   * and nothing is built. Returns the id of the new transition, or null (a toast says why).
+   */
+  addTransition(timelineId: string, clipId: string, useWire?: number): string | null {
+    const node = this.level.nodes.find((n) => n.id === timelineId && n.type === MEDIA_TIMELINE);
+    if (!node || !canAddTransition(normalizeMediaEdit(node.params.edit), clipId)) {
+      this.toast('A transition needs a clip before this one on the same track.', 'error');
+      return null;
+    }
+    let made: string | null = null;
+    this.asOneStep(() => {
+      let wire = useWire ?? 0;
+      // the wires first: the editor keeps the edit in step with them, so the transition goes in with a second commit
+      if (useWire === undefined) this.editLevel((g) => { const r = addTransitionWires(g, this.registry, timelineId); wire = r.wire; return r.graph; });
+      this.editLevel((g) => placeTransition(g, timelineId, clipId, wire));
+      made = normalizeMediaEdit(this.level.nodes.find((n) => n.id === timelineId)?.params.edit).transitions?.find((t) => t.at === clipId)?.id ?? null;
+    });
+    if (made) this.toast(useWire === undefined ? 'Added a transition and its frame on the graph.' : 'This cut now uses the same transition.', 'ok');
+    return made;
+  }
+
+  private setMediaEdit(timelineId: string, fn: (e: MediaEdit) => MediaEdit, key?: string): void {
+    const node = this.level.nodes.find((n) => n.id === timelineId && n.type === MEDIA_TIMELINE);
+    if (!node) return;
+    const cur = normalizeMediaEdit(node.params.edit);
+    const next = fn(cur);
+    if (next === cur) return;
+    this.commitLevel(setParam(this.level, timelineId, 'edit', next), key);
+  }
+  /** A transition's length in seconds, centred on its cut (clamped to what both clips allow). Calls inside one `beginHold` make one undo step. */
+  setTransitionLength(timelineId: string, trId: string, seconds: number): void {
+    this.setMediaEdit(timelineId, (e) => withTransitionLength(e, trId, seconds), `tr:${timelineId}:${trId}`);
+  }
+  /** Which frame draws a transition: wire `wire` of the Transitions input. */
+  setTransitionSource(timelineId: string, trId: string, wire: number): void {
+    this.setMediaEdit(timelineId, (e) => (e.transitions?.some((t) => t.id === trId && t.source !== wire) ? { ...e, transitions: e.transitions.map((t) => (t.id === trId ? { ...t, source: wire } : t)) } : e));
+  }
+  /** Take the transition off its cut. The frame and its wires stay on the graph (another cut may use them). */
+  removeTransition(timelineId: string, trId: string): void {
+    this.setMediaEdit(timelineId, (e) => withoutTransition(e, trId));
   }
 
   /** "Fit to the loop" on a Media In with a video: a Loop Sync wired right after it, Clip length filled in, ONE undo step. Returns the new node's id. */
