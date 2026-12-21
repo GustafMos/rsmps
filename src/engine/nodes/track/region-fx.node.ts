@@ -295,7 +295,7 @@ function slotParams(): Record<string, ParamDef> {
       max: 1,
       step: 0.01,
       label: `${L} amount`,
-      ...(k === 0 ? { hint: 'How strong the built-in effect is. For Pixelate, Dither and Voxel Blocks, how big the blocks are; for Blur and Smear, how far it spreads.' } : {}),
+      ...(k === 0 ? { hint: 'How strong the built-in effect is. For Pixelate, Dither and Voxels, how big the blocks are; for Blur and Smear, how far it spreads.' } : {}),
       visibleIf: (p) => shown(p) && !!BUILTIN_ID[String(p[`fx${L}`])],
     } as ParamDef;
     out[`col${L}`] = {
