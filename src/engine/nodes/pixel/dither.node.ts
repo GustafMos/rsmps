@@ -63,21 +63,31 @@ function sort16(): string {
 
 const SIXTEEN = Array.from({ length: 16 }, (_, i) => i);
 
-/** Palettes up to this size are read once per pixel and searched with straight-line code (one shader per size); bigger ones loop over the texture. */
-const CACHED_COLOURS = 64;
+/**
+ * Palettes up to the last size are read once per pixel and searched with straight-line code; bigger ones loop over the texture. One shader
+ * per size BUCKET (not per count, so dragging a color count compiles little): entries the palette may not have are behind a guard on palCount.
+ */
+const BUCKETS = [2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64];
+const bucketOf = (colours: number): number => BUCKETS.find((b) => b >= colours) ?? 0;
+
+/** `count` lines of straight-line code for a bucket; the ones past the previous bucket run only when the palette has that entry. */
+function eachEntry(bucket: number, line: (i: number) => string): string {
+  const sure = BUCKETS[BUCKETS.indexOf(bucket) - 1] ?? 0;
+  return Array.from({ length: bucket }, (_, i) => (i <= sure ? line(i) : `  if (${i} < i32(u.palCount)) {\n${line(i)}\n  }`)).join('\n');
+}
 
 /**
  * Knoll: 16 trial colours from accumulated error, sorted dark to light, the matrix picks one.
  * Each trial is packed as (lightness key, trial number, palette index) into one integer, so a fixed sorting network puts them in the same
  * order as a stable sort by lightness. The key is a half float in the palette texture and never negative, so its bits sort like its value.
  */
-function knollWgsl(colours: number): string {
-  const cached = colours <= CACHED_COLOURS;
-  const each = (fn: (i: number) => string) => Array.from({ length: colours }, (_, i) => fn(i)).join('\n');
+function knollWgsl(bucket: number): string {
+  const cached = bucket > 0;
+  const each = (fn: (i: number) => string) => eachEntry(bucket, fn);
   const load = cached
     ? `
-var<private> cachedColour: array<vec3f, ${CACHED_COLOURS}>;
-var<private> cachedKey: array<u32, ${CACHED_COLOURS}>;
+var<private> cachedColour: array<vec3f, ${bucket}>;
+var<private> cachedKey: array<u32, ${bucket}>;
 fn loadPalette() {
 ${each((i) => `  cachedColour[${i}] = palSpace(${i}); cachedKey[${i}] = keyBits(${i});`)}
 }
@@ -110,10 +120,10 @@ ${sort16()}  cand = array<u32, 16>(${SIXTEEN.map((i) => `v${i}`).join(', ')});
 }
 
 // Yliluoma-style: best two-colour mix among the four nearest palette colours, matrix decides which one.
-function yliluomaWgsl(colours: number): string {
+function yliluomaWgsl(bucket: number): string {
   // Small palettes: straight-line code, as for Knoll. `consider` keeps the four nearest in order.
-  const scan = colours <= CACHED_COLOURS
-    ? Array.from({ length: colours }, (_, i) => `  consider(spaceDist(tgt, palSpace(${i})), ${i});`).join('\n')
+  const scan = bucket > 0
+    ? eachEntry(bucket, (i) => `  consider(spaceDist(tgt, palSpace(${i})), ${i});`)
     : '  for (var i = 0; i < n; i++) { consider(spaceDist(tgt, palSpace(i)), i); }';
   return /* wgsl */ `
 var<private> ids: array<i32, 4>;
@@ -175,7 +185,7 @@ fn pick(tgt: vec3f, t: f32) -> i32 { return nearestIdx(tgt); }
 
 /** One shader per method, so a pixel never pays for a method it does not use. */
 function ditherWgsl(kind: number, colours: number): string {
-  const pick = kind === 2 ? NEAREST_WGSL : kind === 3 ? yliluomaWgsl(colours) : knollWgsl(colours);
+  const pick = kind === 2 ? NEAREST_WGSL : kind === 3 ? yliluomaWgsl(bucketOf(colours)) : knollWgsl(bucketOf(colours));
   return /* wgsl */ `
 ${PALETTE_WGSL}
 

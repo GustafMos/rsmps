@@ -145,7 +145,7 @@ function palette(n: number): Rgb[] {
 
 const SPACES: DitherSpace[] = ['oklab', 'linear', 'srgb'];
 const ALGORITHMS = ['bayer-4', 'bayer-8', 'blue-noise', 'white-noise', 'yliluoma', 'threshold'];
-const SIZES = [2, 4, 16, 33, 64, 65];
+const SIZES = [2, 4, 5, 13, 16, 33, 40, 64, 65];
 
 async function compare(t: Harness, img: ImageValue, cases: Case[]): Promise<string[]> {
   const problems: string[] = [];
