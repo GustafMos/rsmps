@@ -8,7 +8,8 @@ A small video editor: arranges the clips you wire into it on tracks and gives yo
 
 1. Wire your video clips into Clips and your sounds into Sounds. Each new wire goes on the end.
 2. Arrange, trim, fade and layer them in the editor (Open editor).
-3. Wire Image and Sound into your output.
+3. For your own transition, build it from Outgoing, Incoming and Progress and wire the result into Transitions.
+4. Wire Image and Sound into your output.
 
 ## Needs to be wired
 
@@ -29,11 +30,15 @@ A small video editor: arrange the clips wired into it on tracks (trim, move, fad
 
 - [Clips](../wires/image.md) _(optional)_: A picture (one frame of a picture or video). Takes several wires.
 - [Sounds](../wires/audio.md) _(optional)_: Sound. Takes several wires.
+- [Transitions](../wires/image.md) _(optional)_: A picture (one frame of a picture or video). Takes several wires.
 
 ## Wires out
 
 - [Image](../wires/image.md): A picture (one frame of a picture or video).
 - [Sound](../wires/audio.md): Sound.
+- [Outgoing](../wires/image.md): A picture (one frame of a picture or video).
+- [Incoming](../wires/image.md): A picture (one frame of a picture or video).
+- [Progress](../wires/number.md): A single number.
 
 ## Connect next
 
