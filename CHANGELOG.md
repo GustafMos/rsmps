@@ -4,6 +4,16 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+## [0.90.0-beta.40] - 2026-12-21
+
+Touch the screens of a Screen Wall.
+
+### Added
+- **Screen Touch**: touch the phones, tablets or touch monitors of a Screen Wall and the computer knows where, across every screen. New Input node with Position, Touching and Tap (advanced: every finger as points, finger count). Screen Wall > Do more > Add touch input sets up a ring that follows your finger. Template "Touch the wall".
+
+### Relay update needed
+- A Cloudflare relay of your own needs Deploy again for touch. The built-in desktop relay works at once.
+
 ## [0.90.0-beta.39] - 2026-12-17
 
 Slim, standard on-picture handles (no more yellow), side stretch and crop on the picture.
