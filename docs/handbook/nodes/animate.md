@@ -39,5 +39,6 @@ Nothing goes in: this node makes its result by itself.
 
 These templates use it. Open one and press play.
 
+- **Melting Sun** (template): A glowing sun drips and melts into a warm, fading trail. Loops exactly. Swap the sun for your own picture.
 - **Ball through sand** (template): A ball rolls sideways through a pile of sand and pushes it aside. Click Material Solver: the ball is ticked under Things in the way.
 - **Neon tube drawing on** (template): A glowing neon tube draws itself along a spiral, over and over. Change the shape on 3D Path, the thickness and color on Tube Along Path, or draw your own path.

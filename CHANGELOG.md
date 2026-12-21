@@ -4,6 +4,17 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+## [0.90.0-beta.42] - 2026-12-21
+
+Make any setting follow the music, and five new art-look templates.
+
+### Added
+- **Audio Reactive on every number setting.** Right-click a setting (long-press on a phone) and pick Audio Reactive > Loudness, Beat pulse, Kick, Snare, Hat, Any hit or Beat ramp. It wires the project's sound through a Beat Detector and a Remap into the setting, in one undo step. A project with no sound gets a Microphone added for you (switch it on to hear it). "Stop reacting" takes it out again.
+- **Five art-look templates**: Melting Sun (a glowing sun that drips), Oscilloscope Portrait (a face drawn in glowing green wave lines on an old screen), Tape Decay Loop (a worn video tape look with PAL Decode), Crumbling Statue (a figure that turns to sand and slumps into a pile) and Bead Ball (a jelly ball of shiny beads that drops and wobbles).
+
+### Changed
+- The React to sound items moved out of "Live controls" up into the setting's own menu, renamed Audio Reactive.
+
 ## [0.90.0-beta.41] - 2026-12-21
 
 A real PAL decode look, four new looks for found things, Optical Flow driving Feedback, and a fix for project files with a wire loop.

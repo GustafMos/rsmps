@@ -46,5 +46,6 @@ Draws points as a picture: round dots, squares, cubes or a little picture for ea
 
 These templates use it. Open one and press play.
 
+- **Crumbling Statue** (template): A stone figure made of points stands for a second, then crumbles into a pile of sand. Swap the figure for any 3D object.
 - **Sand and water** (template): A cube of sand and a ball of water fall onto each other. Change what each is made of on Set Material.
 - **Ball through sand** (template): A ball rolls sideways through a pile of sand and pushes it aside. Click Material Solver: the ball is ticked under Things in the way.

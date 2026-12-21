@@ -50,4 +50,5 @@ Recolors the image by mapping its brightness through a palette: darkest pixels t
 
 These templates use it. Open one and press play.
 
+- **Melting Sun** (template): A glowing sun drips and melts into a warm, fading trail. Loops exactly. Swap the sun for your own picture.
 - **Glow Blobs** (template): Your clip melted into soft bright cyan shapes on near-black, with a strong blue glow, fine scan lines and a thin frame. Change Blob size to taste.

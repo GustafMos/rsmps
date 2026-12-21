@@ -48,3 +48,9 @@ Puts a copy of a 3D model on every point: trees on a hill of points, spikes on a
 - [Group Points](select-points.md)
 - [Scatter on Surface](scatter-surface.md)
 - [3D Scene](scene-3d.md)
+
+## See it working
+
+These templates use it. Open one and press play.
+
+- **Bead Ball** (template): A ball of shiny beads drops, bounces and wobbles like jelly. Change Stiffness on Bouncy jelly.

@@ -50,3 +50,9 @@ Copies the picture through a worn medium again and again (a tape, a compressed v
 - [Compression Artifacts](compression-artifacts.md)
 - [Analog Video](analog-video.md)
 - [Chroma Smear](chroma-smear.md)
+
+## See it working
+
+These templates use it. Open one and press play.
+
+- **Tape Decay Loop** (template): A moving picture copied again and again, then played on a worn analog tape with wrong colors. Loops exactly. Swap in your own video.

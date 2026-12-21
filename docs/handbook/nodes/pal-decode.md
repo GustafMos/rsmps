@@ -2,7 +2,7 @@
 
 _Stylize_
 
-Simulates a PAL analog video decode. The colour signal gets a phase error that flips every other line, then it is decoded with limited color bandwidth. Delay Line off shows the classic Hanover bars; on averages each line with the one above, which cancels the hue error.
+Makes the colour errors of a PAL analog TV: hues shift and every other line flips, giving the striped Hanover bars.
 
 ## How to use
 
@@ -10,7 +10,6 @@ Simulates a PAL analog video decode. The colour signal gets a phase error that f
 2. Change Phase Error to tilt the hue further. 0 is a clean signal.
 3. Turn Delay Line on to see the bars melt away, or off to bring them back.
 4. Raise Chroma Bandwidth to smear the colour sideways. Open Advanced settings for line noise, Cross-Color and the line count.
-5. Use the Image output: wire it into the next effect, or into Output to see the result.
 
 ## Needs to be wired
 
@@ -53,3 +52,9 @@ Runs the picture through a PAL analog video decoder: the colour phase drifts and
 - [Analog Video](analog-video.md)
 - [Chroma Smear](chroma-smear.md)
 - [CRT Display](crt-display.md)
+
+## See it working
+
+These templates use it. Open one and press play.
+
+- **Tape Decay Loop** (template): A moving picture copied again and again, then played on a worn analog tape with wrong colors. Loops exactly. Swap in your own video.

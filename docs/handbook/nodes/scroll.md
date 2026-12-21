@@ -50,3 +50,4 @@ These templates use it. Open one and press play.
 
 - **Retro green plasma** (template): Scrolling noise in the four greens of a handheld, with scanlines. Loops exactly.
 - **Every thing its own look** (template): Colorful shapes drift across a dark picture and every one gets its own effect and a name tag, even as it moves. Swap the shapes for a camera or video to do it to real things.
+- **Tape Decay Loop** (template): A moving picture copied again and again, then played on a worn analog tape with wrong colors. Loops exactly. Swap in your own video.

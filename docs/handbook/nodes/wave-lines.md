@@ -49,3 +49,9 @@ Redraws the picture as wavy lines. Where the picture is bright the waves get fas
 - [Line Displacement](line-modulation.md)
 - [Contour Lines](contour-lines.md)
 - [Halftone](halftone.md)
+
+## See it working
+
+These templates use it. Open one and press play.
+
+- **Oscilloscope Portrait** (template): A face drawn as glowing green wavy lines on a phosphor screen: bright parts wiggle more. Swap the made face for your own portrait.

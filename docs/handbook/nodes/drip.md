@@ -53,3 +53,9 @@ Pulls the picture down in uneven streaks, like wet paint running or a screen mel
 - [Wave Warp](wave-warp.md)
 - [Liquid Warp](liquid-warp.md)
 - [Pixel Sort](pixel-sort.md)
+
+## See it working
+
+These templates use it. Open one and press play.
+
+- **Melting Sun** (template): A glowing sun drips and melts into a warm, fading trail. Loops exactly. Swap the sun for your own picture.
