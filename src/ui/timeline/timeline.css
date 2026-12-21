@@ -190,30 +190,53 @@
 .rs-addpick.is-page .rs-addpick__close { width: 44px; height: 44px; }
 .rs-tl__head--sheet .rs-tl__addbtn { color: var(--accent-hi, var(--text)); }
 
-/* Transitions on a cut of the Media Timeline editor: the "+" on the cut, the block, its grips, the hatched covered state */
+/* Transitions on a cut of the Media Timeline editor: the "+" on the cut, the block, its grips, the hatched covered state.
+   Both the "+" and the block keep to the upper part of the lane, so the two clips' trim edges stay reachable below them. */
 .rs-tl__cut { position: absolute; top: 2px; z-index: 4; width: 22px; height: 22px; margin-left: -11px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--bg-3); border: 1px solid var(--accent-hi); color: var(--text); cursor: pointer; touch-action: none; }
 .rs-tl__cut:hover { background: var(--accent-lo); }
-.rs-tl__tr { position: absolute; top: 4px; bottom: 4px; z-index: 3; box-sizing: border-box; border: 1px solid var(--accent-hi); background: color-mix(in srgb, var(--accent) 45%, transparent); border-radius: var(--r); cursor: pointer; touch-action: none; }
-.rs-tl__tr.is-sel { outline: 2px solid var(--select); z-index: 5; }
-.rs-tl__tr.is-shadowed { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--accent) 40%, transparent) 0 4px, transparent 4px 8px); border-style: dashed; }
-.rs-tl__trgrip { position: absolute; top: 0; bottom: 0; width: 14px; cursor: ew-resize; touch-action: none; z-index: 1; }
-.rs-tl__trgrip::after { content: ''; position: absolute; top: 25%; bottom: 25%; width: 3px; border-radius: 2px; background: var(--text); opacity: 0.8; }
-.rs-tl__trgrip--l { left: -14px; } .rs-tl__trgrip--l::after { right: 0; }
-.rs-tl__trgrip--r { right: -14px; } .rs-tl__trgrip--r::after { left: 0; }
+/* the element is the hit area (at least a tap target wide); .rs-tl__trbody is the block as drawn */
+.rs-tl__tr { position: absolute; top: 2px; height: 55%; z-index: 3; cursor: pointer; touch-action: none; }
+.rs-tl__tr.is-sel { z-index: 5; }
+.rs-tl__trbody { position: absolute; top: 0; bottom: 0; box-sizing: border-box; display: flex; align-items: center; justify-content: center; overflow: hidden; white-space: nowrap; font-size: var(--fs-xs); color: var(--text); border: 1px solid var(--accent-hi); background: color-mix(in srgb, var(--accent) 35%, var(--bg-3)); border-radius: var(--r); }
+.rs-tl__tr.is-sel .rs-tl__trbody { border-color: var(--select); box-shadow: 0 0 0 1px var(--select); }
+.rs-tl__tr.is-shadowed .rs-tl__trbody { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--accent) 60%, var(--bg-3)) 0 4px, var(--bg-3) 4px 8px); border-style: dashed; }
+/* grips: only on the selected block (with a mouse also on the hovered one); a wide invisible hit area, a slim tab drawn at the block's edge */
+.rs-tl__trgrip { display: none; position: absolute; top: 0; bottom: 0; cursor: ew-resize; touch-action: none; z-index: 1; }
+.rs-tl__tr.is-sel .rs-tl__trgrip { display: block; }
+@media (hover: hover) and (pointer: fine) { .rs-tl__tr:hover .rs-tl__trgrip { display: block; } }
+.rs-tl__trgrip::after { content: ''; position: absolute; top: 0; bottom: 0; width: 8px; background: linear-gradient(var(--bg-0), var(--bg-0)) center / 2px 50% no-repeat, var(--select); }
+.rs-tl__tr.is-outside .rs-tl__trgrip--l::after, .rs-tl__tr.is-inside .rs-tl__trgrip--r::after { right: 0; }
+.rs-tl__tr.is-outside .rs-tl__trgrip--r::after, .rs-tl__tr.is-inside .rs-tl__trgrip--l::after { left: 0; }
+.rs-tl__trgrip--l::after { border-radius: var(--r) 0 0 var(--r); }
+.rs-tl__trgrip--r::after { border-radius: 0 var(--r) var(--r) 0; }
+/* a clip's name would sit under the block: in a lane with a transition it is written at the bottom */
+.rs-tl__lane.has-tr .rs-tl__cname { top: auto; bottom: 0; line-height: 1.1; }
 .rs-tl__trfield { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--text-dim); }
 .rs-tl__trfield select { min-height: 28px; }
 @media (pointer: coarse) {
-  .rs-tl__cut { width: 40px; height: 40px; margin-left: -20px; top: 0; }
-  .rs-tl__trgrip { width: 40px; }
-  .rs-tl__trgrip--l { left: -40px; } .rs-tl__trgrip--r { right: -40px; }
+  .rs-tl__cut { width: 40px; height: 40px; margin-left: -20px; }
+  .rs-tl__tr { top: 0; height: 44px; }
+  .rs-tl__trgrip::after { width: 14px; }
+  .rs-tl__trbody { font-size: var(--fs-sm); }
 }
+/* the phone sheet (a narrow window with a mouse included) */
+.rs-tl--sheet .rs-tl__tr { top: 0; height: 44px; }
+.rs-tl--sheet .rs-tl__trgrip::after { width: 14px; }
+.rs-tl--sheet .rs-tl__trbody { font-size: var(--fs-sm); }
+.rs-tl--sheet .rs-tl__lane.has-tr .rs-tl__cname { top: auto; bottom: 4px; }
+.rs-tl--sheet .rs-tl__lane.has-tr .rs-tl__edge::after { top: 46px; }
 .rs-tl--sheet .rs-tl__trfield select { min-height: 44px; }
-/* the transition's panel: a bar along the bottom of the editor on desktop (the strip is short), a bottom sheet on the phone */
-.rs-tl__trpop.is-bar { left: 0; right: 0; bottom: 0; width: auto; flex-direction: row; align-items: center; flex-wrap: wrap; gap: var(--s-3); border-width: 1px 0 0; }
+/* the transition's panel is part of the layout and covers no track: a bar in place of the hint line on desktop, a block under the lanes on the phone */
+.rs-tl__trpop { flex: none; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-1) var(--s-2); background: var(--bg-3); border-top: 1px solid var(--accent-hi); }
+.rs-tl__trpop .rs-caps { display: flex; justify-content: space-between; align-items: center; }
+.rs-tl__trpop.is-bar { flex-direction: row; align-items: center; flex-wrap: wrap; gap: var(--s-3); }
 .rs-tl__trpop.is-bar .rs-caps { gap: var(--s-3); }
 .rs-tl__trpop.is-bar .rs-tl__trfield { flex-direction: row; align-items: center; }
 .rs-tl__trpop.is-bar .rs-tl__trhint { flex: 1 1 200px; }
-.rs-tl__trpop.is-sheet { left: var(--s-2); right: var(--s-2); bottom: var(--s-2); width: auto; }
 .rs-tl__trpop.is-sheet .rs-tl__trhint { display: block; }
 .rs-tl--sheet .rs-tl__trpop .rs-tl__trfield { flex-direction: row; align-items: center; gap: var(--s-3); }
 .rs-tl--sheet .rs-tl__trpop .rs-tl__trfield select { flex: 1; }
+.rs-tl--sheet .rs-tl__trpop .rs-btn { min-height: 44px; }
+.rs-tl--sheet .rs-tl__trpop .rs-btn--icon { width: 44px; }
+.rs-tl--sheet .rs-tl__trpop .rs-insp__actions { flex-wrap: nowrap; }
+.rs-tl--sheet .rs-tl__trpop .rs-insp__actions .rs-btn { flex: 1; }

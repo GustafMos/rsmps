@@ -268,6 +268,19 @@ export function transitionsShadowedAt(edit: MediaEdit, t: number): EditTransitio
   return activeTransitions(edit, t).slice(1).map((r) => r.tr);
 }
 
+/**
+ * The opacity of a running custom transition's picture: the two clips' levels, mixed by progress. Each side keeps its own fade that is away
+ * from the cut (the outgoing clip's fade in, the incoming clip's fade out); the fades AT the cut are replaced by the transition.
+ * Exactly 1 for two clips at full level without such fades, so the picture is then handed on untouched.
+ */
+export function transitionWeight(a: TransitionAt, t: number): number {
+  const { outgoing: o, incoming: i } = a;
+  const ramp = (seconds: number, into: number): number => (seconds > 0 ? Math.min(1, Math.max(0, into / seconds)) : 1);
+  const from = o.level * ramp(o.fadeIn, t - o.start);
+  const to = i.level * ramp(i.fadeOut, clipEnd(i) - t);
+  return from + (to - from) * a.progress;
+}
+
 /** The designing rule: outside every window, the transition whose cut is nearest to t, held at progress 0.5. Null when the edit has none. */
 export function nearestTransition(edit: MediaEdit, t: number): TransitionAt | null {
   let best: Resolved | null = null;

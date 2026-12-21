@@ -37,6 +37,8 @@ const HEAD_W = 120;
 const HEAD_W_PHONE = 64;
 const HEAD_W_SHEET = 76;
 const TRACK_H_SHEET = 60;
+/** On a finger, a lane with a transition (or a "+" for one) is taller: the block above, the clips' trim edges below, both tap targets. */
+const TRACK_H_TRANSITION = 80;
 const RULER_H = 24;
 const RULER_H_SHEET = 36;
 
@@ -79,6 +81,8 @@ export function MediaEditor({ nodeId, onClose, sheet = false }: { nodeId: string
   const editRef = useRef(edit);
   editRef.current = edit;
   const write = (next: MediaEdit) => ed.setParam(nodeId, 'edit', next);
+  const touch = sheet || coarse;
+  const scroller = useRef<HTMLDivElement>(null);
   const end = editEnd(edit);
   const total = Math.max(project.duration, end, 6) + 2;
   const setsLength = node?.params.setsLength === true;
@@ -187,8 +191,27 @@ export function MediaEditor({ nodeId, onClose, sheet = false }: { nodeId: string
   const addTransitionAt = (clip: EditClip, wire?: number) => {
     const id = ed.addTransition(nodeId, clip.id, wire);
     setCutMenu(null);
-    if (id) setTrSel(id);
+    if (id) selectTransition(id);
   };
+  /** One thing is selected at a time: a transition (its panel) or a clip. */
+  const selectTransition = (id: string) => {
+    setTrSel(id);
+    setSel(null);
+    setPop(null);
+  };
+  const selectClip = (id: string | null) => {
+    setSel(id);
+    setTrSel(null);
+  };
+  // the panel takes room at the bottom: keep the lane of the selected transition in view
+  useEffect(() => {
+    const box = scroller.current;
+    const lane = trSel ? box?.querySelector(`[data-transition="${CSS.escape(trSel)}"]`)?.closest<HTMLElement>('[data-lane]') : null;
+    if (!box || !lane) return;
+    const bottom = lane.offsetTop + lane.offsetHeight;
+    if (lane.offsetTop < box.scrollTop) box.scrollTop = lane.offsetTop;
+    else if (bottom > box.scrollTop + box.clientHeight) box.scrollTop = Math.min(lane.offsetTop, bottom - box.clientHeight);
+  }, [trSel]);
   const openCutMenu = (clip: EditClip, anchor: DOMRect) => {
     setSel(clip.id);
     setCutMenu({ clip, x: Math.max(8, Math.min(window.innerWidth - 232, anchor.left)), y: anchor.bottom + 4 });
@@ -213,8 +236,8 @@ export function MediaEditor({ nodeId, onClose, sheet = false }: { nodeId: string
       { label: 'Cut off the start up to the play head', disabled: !inside, reason: why, onClick: () => write(trimStart(editRef.current, c.id, at)) },
       { label: 'Cut off the end after the play head', disabled: !inside, reason: why, onClick: () => write(trimEnd(editRef.current, c.id, at)) },
       { sep: true },
-      ...(canAddTransition(editRef.current, c.id) ? [{ label: 'Add transition before this clip', onClick: () => { setSel(c.id); addTransitionAt(c); } } as MenuItem] : []),
-      { label: c.kind === 'video' ? 'Opacity and fades…' : 'Volume and fades…', onClick: () => { setSel(c.id); setPop(c.id); } },
+      ...(canAddTransition(editRef.current, c.id) ? [{ label: 'Add transition before this clip', onClick: () => addTransitionAt(c) } as MenuItem] : []),
+      { label: c.kind === 'video' ? 'Opacity and fades…' : 'Volume and fades…', onClick: () => { selectClip(c.id); setPop(c.id); } },
       { sep: true },
       { label: 'Delete', icon: 'trash', shortcut: 'Del', onClick: () => { write(removeClip(editRef.current, c.id)); setSel(null); setPop(null); } },
     ];
@@ -244,7 +267,7 @@ export function MediaEditor({ nodeId, onClose, sheet = false }: { nodeId: string
   const dragClip = (e: React.PointerEvent, clip: EditClip, part: 'move' | 'l' | 'r') => {
     e.preventDefault();
     e.stopPropagation();
-    setSel(clip.id);
+    selectClip(clip.id);
     root.current?.focus();
     const x0 = e.clientX;
     ed.beginHold();
@@ -274,7 +297,7 @@ export function MediaEditor({ nodeId, onClose, sheet = false }: { nodeId: string
     if (part === 'loop') return;
     e.preventDefault();
     e.stopPropagation();
-    setSel(clip.id);
+    selectClip(clip.id);
     const x0 = e.clientX;
     const base = editRef.current;
     ed.beginHold();
@@ -291,6 +314,12 @@ export function MediaEditor({ nodeId, onClose, sheet = false }: { nodeId: string
   const step = pps >= 100 ? 1 : pps >= 40 ? 2 : pps >= 18 ? 5 : 10;
   const ticks: number[] = [];
   for (let t = 0; t <= total; t += step) ticks.push(t);
+
+  /** Video lanes holding a transition (drawn as a tab over the top of the lane), and those with a "+" for one. */
+  const trTracks = new Set((edit.transitions ?? []).map((tr) => edit.clips.find((c) => c.id === tr.at)?.track));
+  const cutTracks = new Set(edit.clips.filter((c) => c.kind === 'video' && canAddTransition(edit, c.id)).map((c) => c.track));
+  const hasTr = (l: Lane) => l.kind === 'video' && trTracks.has(l.track);
+  const laneH = (l: Lane) => (touch && l.kind === 'video' && (trTracks.has(l.track) || cutTracks.has(l.track)) ? TRACK_H_TRANSITION : TRACK_H);
 
   if (!node) return null;
   const popClip = pop ? edit.clips.find((c) => c.id === pop) : undefined;
@@ -342,7 +371,7 @@ export function MediaEditor({ nodeId, onClose, sheet = false }: { nodeId: string
         <div ref={heads} className="rs-tl__heads" style={{ width: headW }}>
           <div className="rs-tl__corner" style={{ height: RULER }} />
           {lanes.map((l, i) => (
-            <div key={`${l.kind}${l.track}`} className={`rs-tl__thead${i === nV ? ' rs-tl__lane--split' : ''}`} style={{ height: TRACK_H }}>
+            <div key={`${l.kind}${l.track}`} className={`rs-tl__thead${i === nV ? ' rs-tl__lane--split' : ''}`} style={{ height: laneH(l) }}>
               <div className="rs-tl__trow">
                 <Icon name={l.kind === 'video' ? 'video' : 'audio'} size={13} />
                 <span className="rs-tl__lbl rs-num">{l.kind === 'video' ? 'V' : 'A'}{l.track + 1}</span>
@@ -351,7 +380,7 @@ export function MediaEditor({ nodeId, onClose, sheet = false }: { nodeId: string
             </div>
           ))}
         </div>
-        <div className="rs-tl__scroll" onScroll={(e) => { if (heads.current) heads.current.scrollTop = e.currentTarget.scrollTop; }}>
+        <div ref={scroller} className="rs-tl__scroll" onScroll={(e) => { if (heads.current) heads.current.scrollTop = e.currentTarget.scrollTop; }} onPointerDown={(e) => { if (e.target === e.currentTarget || (e.target as HTMLElement).classList.contains('rs-tl__canvas')) selectClip(null); }}>
           <div className="rs-tl__canvas" style={{ width: total * pps }}>
             <div
               className="rs-tl__ruler"
@@ -369,7 +398,7 @@ export function MediaEditor({ nodeId, onClose, sheet = false }: { nodeId: string
               ))}
             </div>
             {lanes.map((l, i) => (
-              <div key={`${l.kind}${l.track}`} className={`rs-tl__lane${i === nV ? ' rs-tl__lane--split' : ''}`} data-lane={`${l.kind}${l.track}`} data-kind={l.kind} data-track={l.track} style={{ height: TRACK_H }} onPointerDown={(e) => { if (e.target === e.currentTarget) setSel(null); }}>
+              <div key={`${l.kind}${l.track}`} className={`rs-tl__lane${i === nV ? ' rs-tl__lane--split' : ''}${hasTr(l) ? ' has-tr' : ''}`} data-lane={`${l.kind}${l.track}`} data-kind={l.kind} data-track={l.track} style={{ height: laneH(l) }} onPointerDown={(e) => { if (e.target === e.currentTarget) selectClip(null); }}>
                 <div className="rs-tl__loop rs-tl__loop--lane" style={{ width: project.duration * pps }} />
                 {loop !== undefined && loop * pps >= 8 && <div className="rs-tl__marks" style={{ backgroundSize: `${loop * pps}px 100%` }} />}
                 {edit.clips.filter((c) => c.kind === l.kind && c.track === l.track).map((c) => (
@@ -379,7 +408,7 @@ export function MediaEditor({ nodeId, onClose, sheet = false }: { nodeId: string
                     style={{ left: c.start * pps, width: Math.max(4, c.duration * pps) }}
                     onPointerDown={(e) => dragClip(e, c, 'move')}
                     onDoubleClick={() => setPop(c.id)}
-                    {...menuProps(() => { setSel(c.id); return clipMenu(c); })}
+                    {...menuProps(() => { selectClip(c.id); return clipMenu(c); })}
                     title={`${c.name ?? (c.kind === 'video' ? 'Clip' : 'Sound')} · ${formatTime(c.start)} to ${formatTime(clipEnd(c))} · drag to move (Alt: no snap) · edges trim · S splits at the playhead · Del · double-click: opacity, fades`}
                   >
                     {c.kind === 'audio' && c.asset && <ClipWave clip={{ length: c.duration, offset: c.in, loop: false, srcLength: c.duration, asset: c.asset }} pps={pps} />}
@@ -400,9 +429,10 @@ export function MediaEditor({ nodeId, onClose, sheet = false }: { nodeId: string
                       tr={tr}
                       cut={inc.start}
                       pps={pps}
+                      touch={touch}
                       selected={tr.id === trSel}
                       shadowed={shadowed.has(tr.id)}
-                      onSelect={() => { setTrSel(tr.id); setPop(null); }}
+                      onSelect={() => selectTransition(tr.id)}
                       onLength={(v) => ed.setTransitionLength(nodeId, tr.id, v)}
                       onHold={(on) => (on ? ed.beginHold() : ed.endHold())}
                     />
@@ -429,7 +459,18 @@ export function MediaEditor({ nodeId, onClose, sheet = false }: { nodeId: string
           </div>
         </div>
       )}
-      {!collapsed && selTr && (
+      {cutMenu && (
+        <MenuPopup
+          x={cutMenu.x}
+          y={cutMenu.y}
+          onClose={() => setCutMenu(null)}
+          items={[
+            ...sources.map((s) => ({ label: `Use ${s.label}`, onClick: () => addTransitionAt(cutMenu.clip, s.wire) } as MenuItem)),
+            { label: sources.length ? 'New transition' : 'Add transition', onClick: () => addTransitionAt(cutMenu.clip) },
+          ]}
+        />
+      )}
+      {!collapsed && (selTr ? (
         <TransitionPanel
           tr={selTr}
           edit={edit}
@@ -442,19 +483,9 @@ export function MediaEditor({ nodeId, onClose, sheet = false }: { nodeId: string
           onOpenGraph={() => openOnGraph(selTr.id)}
           onRemove={() => { ed.removeTransition(nodeId, selTr.id); setTrSel(null); ed.toast('Removed the transition from this cut. Its frame stays on the graph.', 'info'); }}
         />
-      )}
-      {cutMenu && (
-        <MenuPopup
-          x={cutMenu.x}
-          y={cutMenu.y}
-          onClose={() => setCutMenu(null)}
-          items={[
-            ...sources.map((s) => ({ label: `Use ${s.label}`, onClick: () => addTransitionAt(cutMenu.clip, s.wire) } as MenuItem)),
-            { label: sources.length ? 'New transition' : 'Add transition', onClick: () => addTransitionAt(cutMenu.clip) },
-          ]}
-        />
-      )}
-      {!collapsed && <div className="rs-tl__foot rs-insp__hint">Higher video tracks are in front · clips overlapping on one track cross-dissolve · + on a cut adds a transition · drag to move, edges trim, S splits at the playhead, Del removes · Alt = no snapping · dashed line = end of the edit</div>}
+      ) : (
+        <div className="rs-tl__foot rs-insp__hint">Higher video tracks are in front · clips overlapping on one track cross-dissolve · + on a cut adds a transition · drag to move, edges trim, S splits at the playhead, Del removes · Alt = no snapping · dashed line = end of the edit</div>
+      ))}
     </div>
   );
 }

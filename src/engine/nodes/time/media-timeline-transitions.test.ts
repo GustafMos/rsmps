@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { defineNode } from '../../define';
 import { addNode, connect, createGraph } from '../../graph';
-import { MAX_TRANSITION_SECONDS, nearestTransition, normalizeEdit, removeClip, remapSources, splitAt, transitionAt, transitionsShadowedAt, type EditClip, type EditTransition, type MediaEdit } from '../../lib/media-edit';
+import { MAX_TRANSITION_SECONDS, nearestTransition, normalizeEdit, removeClip, remapSources, splitAt, transitionAt, transitionWeight, transitionsShadowedAt, type EditClip, type EditTransition, type MediaEdit, weightAt } from '../../lib/media-edit';
 import { harness } from '../../testing';
 import type { AnyNodeDef, GraphDoc, ImageValue } from '../../types';
 import def from './media-timeline.node';
@@ -63,6 +63,35 @@ describe('transitionAt (pure)', () => {
     expect(nearestTransition(two, 4)!.tr.id).toBe('t2');
     expect(nearestTransition(two, 4)!.progress).toBe(0.5);
     expect(nearestTransition({ clips: base() }, 1)).toBeNull();
+  });
+});
+
+describe('transitionWeight (pure)', () => {
+  const weight = (clips: EditClip[], t: number) => transitionWeight(transitionAt({ clips, transitions: [tr({ id: 't1', at: 'b' })] }, t)!, t);
+  const pair = (a: Partial<EditClip> = {}, b: Partial<EditClip> = {}) => [clip({ id: 'a', start: 0, duration: 2, ...a }), clip({ id: 'b', start: 2, duration: 2, ...b })];
+
+  it('is exactly 1 for two clips at full level without fades', () => {
+    for (const t of [1.5, 1.7, 2, 2.3, 2.5]) expect(weight(pair(), t)).toBe(1);
+  });
+
+  it('goes from the outgoing level to the incoming one', () => {
+    const clips = pair({ level: 0.5 });
+    expect(weight(clips, 1.5)).toBeCloseTo(0.5, 9);
+    expect(weight(clips, 2)).toBeCloseTo(0.75, 9);
+    expect(weight(clips, 2.5)).toBeCloseTo(1, 9);
+  });
+
+  it('the fades at the cut do not count, the other two do', () => {
+    expect(weight(pair({ fadeOut: 1 }, { fadeIn: 1 }), 2)).toBe(1);
+    expect(weight(pair({ fadeIn: 2 }), 1.5)).toBeCloseTo(0.75, 9); // outgoing still fading in
+    expect(weight(pair({}, { fadeOut: 2 }), 2.5)).toBeCloseTo(0.75, 9); // incoming already fading out
+  });
+
+  it('does not jump at either end of the window', () => {
+    const clips = pair({ level: 0.5, fadeIn: 1.8 }, { level: 0.8, fadeOut: 1.8 });
+    const [a, b] = clips;
+    expect(weight(clips, 1.5)).toBeCloseTo(weightAt(a, 1.5), 9);
+    expect(weight(clips, 2.5)).toBeCloseTo(weightAt(b, 2.5), 9);
   });
 });
 
