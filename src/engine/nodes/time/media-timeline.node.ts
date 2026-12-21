@@ -1,8 +1,78 @@
 import { defineNode } from '../../define';
 import { defineAudio } from '../../audio/types';
 import { colorSources, wiredColor } from '../../lib/color-source';
-import { MEDIA_TIMELINE_ID, activeVideo, clipEnd, editEnd, formatTime, normalizeEdit, resolveFades, weightAt, type EditClip, type MediaEdit } from '../../lib/media-edit';
-import type { ImageValue } from '../../types';
+import { MEDIA_TIMELINE_ID, activeVideo, clipEnd, editEnd, formatTime, nearestTransition, normalizeEdit, resolveFades, transitionAt, weightAt, type EditClip, type MediaEdit } from '../../lib/media-edit';
+import type { NodeGpu, ImageValue } from '../../types';
+
+type Fit = 'contain' | 'cover' | 'stretch';
+const EDGE = 1 / 60; // how far in from a clip's last frame the held edge frame is read when a pull past the end returns nothing
+
+/**
+ * Draw `fg` over `prev` (recycled) fitted to the project canvas with the node's Fit setting, at opacity `weight`. The one fit code of this
+ * node: the main part layers clips with it, the early part fits Outgoing / Incoming with it.
+ */
+function layerOver(gpu: NodeGpu, prev: ImageValue, fg: ImageValue, weight: number, fit: Fit, size: { width: number; height: number; unit: number }): ImageValue {
+  const { width, height, unit } = size;
+  let sx = 1;
+  let sy = 1;
+  if (fit !== 'stretch') {
+    const k = fit === 'contain' ? Math.min(width / fg.width, height / fg.height) : Math.max(width / fg.width, height / fg.height);
+    sx = (fg.width * k) / width;
+    sy = (fg.height * k) / height;
+  }
+  const same = fg.width === width && fg.height === height && sx === 1 && sy === 1;
+  const acc = gpu.pass({
+    label: 'edit-layer',
+    size: { width, height, unit },
+    textures: { bg: prev, fg },
+    uniforms: { fsize: [sx, sy], weight },
+    wgsl: /* wgsl */ `
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let b = textureSampleLevel(bg, smpNearest, uv, 0.0);
+  let fuv = (uv - 0.5) / u.fsize + 0.5;
+  if (fuv.x < 0.0 || fuv.y < 0.0 || fuv.x > 1.0 || fuv.y > 1.0) { return b; }
+  let f = ${same ? 'textureSampleLevel(fg, smpNearest, fuv, 0.0)' : 'sampleCrisp(fg, fuv, vec2f(textureDimensions(fg)) / (u.fsize * u.size))'} * u.weight;
+  return f + b * (1.0 - f.a);
+}`,
+  });
+  gpu.recycle(prev);
+  return acc;
+}
+
+type EarlyCtx = Parameters<NonNullable<Parameters<typeof defineNode>[0]['render']>>[0];
+
+/**
+ * The early part (slot outputs): Outgoing, Incoming and Progress as a function of time and the edit only. The transition running now,
+ * else the nearest one at progress 0.5 (so a frame being designed always shows something); an edit with none gives its first two clips.
+ * The clips are pulled at their own source time, which may lie past the outgoing clip's end or before the incoming clip's start: a source
+ * that has nothing there returns null, and then the edge frame is held (the outgoing clip's last frame, the incoming clip's first).
+ * The pulls are the same cache entries the main part uses, so each source is drawn once per frame.
+ */
+async function earlyPart(ctx: EarlyCtx, edit: MediaEdit, t: number, fit: Fit, size: { width: number; height: number; unit: number }) {
+  const pullFit = async (clip: EditClip, seconds: number, hold: number): Promise<ImageValue | null> => {
+    let image = (await ctx.pull('clips', { seconds: Math.max(0, seconds), wire: clip.source })) as ImageValue | null;
+    if (!image) image = (await ctx.pull('clips', { seconds: Math.max(0, hold), wire: clip.source })) as ImageValue | null;
+    if (!image) return null;
+    if (image.width === size.width && image.height === size.height) return image;
+    const blank = ctx.gpu.pass({ label: 'edit-blank', size, textures: {}, uniforms: {}, wgsl: /* wgsl */ `fn fx(uv: vec2f, px: vec2f) -> vec4f { return vec4f(0.0); }` });
+    return layerOver(ctx.gpu, blank, image, 1, fit, size);
+  };
+  const tr = transitionAt(edit, t) ?? nearestTransition(edit, t);
+  if (tr) {
+    return {
+      outgoing: await pullFit(tr.outgoing, tr.aSeconds, tr.outgoing.in + Math.max(0, tr.outgoing.duration - EDGE)),
+      incoming: await pullFit(tr.incoming, tr.bSeconds, tr.incoming.in),
+      progress: tr.progress,
+    };
+  }
+  const first = edit.clips.filter((c) => c.kind === 'video' && !c.mute).sort((a, b) => a.start - b.start || a.track - b.track);
+  const at = (c: EditClip) => c.in + Math.min(c.duration, Math.max(0, t - c.start));
+  return {
+    outgoing: first[0] ? await pullFit(first[0], at(first[0]), first[0].in) : null,
+    incoming: first[1] ? await pullFit(first[1], at(first[1]), first[1].in) : null,
+    progress: 0.5,
+  };
+}
 
 /**
  * A small video editor in one node. Wire any number of picture sources into `Clips` (Media In, generators, whole effect chains) and
@@ -26,6 +96,7 @@ export default defineNode({
     steps: [
       'Wire your video clips into Clips and your sounds into Sounds. Each new wire goes on the end.',
       'Arrange, trim, fade and layer them in the editor (Open editor).',
+      'For your own transition, build it from Outgoing, Incoming and Progress and wire the result into Transitions.',
       'Wire Image and Sound into your output.',
     ],
     needs: [
@@ -36,8 +107,16 @@ export default defineNode({
   inputs: {
     clips: { type: 'image', multi: true, lazy: true, label: 'Clips' },
     sounds: { type: 'audio', multi: true, label: 'Sounds' },
+    transitions: { type: 'image', multi: true, lazy: true, afterSlot: true, label: 'Transitions' },
   },
-  outputs: { image: { type: 'image', label: 'Image' }, audio: { type: 'audio', label: 'Sound' } },
+  outputs: {
+    image: { type: 'image', label: 'Image' },
+    audio: { type: 'audio', label: 'Sound' },
+    // The early part: what a custom transition is built from. Hidden until a wire leaves them, so the face of an old project is unchanged.
+    outgoing: { type: 'image', slot: true, label: 'Outgoing', visibleIf: () => false },
+    incoming: { type: 'image', slot: true, label: 'Incoming', visibleIf: () => false },
+    progress: { type: 'number', slot: true, label: 'Progress', visibleIf: () => false },
+  },
   params: {
     edit: { type: 'json', default: { clips: [] }, label: 'Edit', hint: 'The clips on the tracks. Edited in the editor (Open editor in the inspector).' },
     setsLength: { type: 'bool', default: false, label: 'Set project length', hint: 'The whole project (playback and export) becomes exactly as long as this edit.' },
@@ -56,7 +135,8 @@ export default defineNode({
   summary: (p) => {
     const e = normalizeEdit(p.edit);
     const n = e.clips.filter((c) => c.kind === 'video' || !c.link).length;
-    return `${n} clip${n === 1 ? '' : 's'} · ${formatTime(editEnd(e))}`;
+    const tn = e.transitions?.length ?? 0;
+    return `${n} clip${n === 1 ? '' : 's'} · ${formatTime(editEnd(e))}${tn > 0 ? ` · ${tn} transition${tn === 1 ? '' : 's'}` : ''}`;
   },
   projectLength: (p) => {
     if (!p.setsLength) return null;
@@ -69,12 +149,34 @@ export default defineNode({
     const { width, height, unit } = ctx.canvas;
     const t = ctx.time.seconds;
     const gpu = ctx.gpu;
+    const size = { width, height, unit };
+
+    if (ctx.part === 'slot') return earlyPart(ctx, edit, t, fit, size);
 
     // Only what is on screen now is evaluated (the input is lazy): off-screen sources cost nothing.
+    // A custom transition running now whose frame is wired and has a picture: its picture stands in for the incoming clip's place in the
+    // stack, and its two clips are not drawn. Otherwise (no transition, unwired, not finished) it is today's overlap behaviour exactly.
     const layers: { image: ImageValue; weight: number }[] = [];
-    for (const a of activeVideo(edit, t)) {
-      const image = await ctx.pull('clips', { seconds: a.local, wire: a.clip.source });
-      if (image) layers.push({ image, weight: a.weight });
+    const tr = transitionAt(edit, t);
+    const custom = tr ? await ctx.pull('transitions', { wire: tr.tr.source }) : null;
+    if (tr && custom) {
+      const entries: { clip: EditClip; local: number; weight: number; custom: boolean }[] = activeVideo(edit, t)
+        .filter((a) => a.clip.id !== tr.outgoing.id && a.clip.id !== tr.incoming.id)
+        .map((a) => ({ clip: a.clip, local: a.local, weight: a.weight, custom: false }));
+      entries.push({ clip: tr.incoming, local: 0, weight: 1, custom: true });
+      entries.sort((a, b) => a.clip.track - b.clip.track || a.clip.start - b.clip.start);
+      for (const e of entries) {
+        if (e.custom) layers.push({ image: custom, weight: 1 });
+        else {
+          const image = await ctx.pull('clips', { seconds: e.local, wire: e.clip.source });
+          if (image) layers.push({ image, weight: e.weight });
+        }
+      }
+    } else {
+      for (const a of activeVideo(edit, t)) {
+        const image = await ctx.pull('clips', { seconds: a.local, wire: a.clip.source });
+        if (image) layers.push({ image, weight: a.weight });
+      }
     }
 
     // One clip, fully opaque, already the frame size, nothing behind it: hand it on untouched.
@@ -85,37 +187,12 @@ export default defineNode({
     const cs = colorSources(ctx, ['background']);
     let acc = gpu.pass({
       label: 'edit-background',
-      size: { width, height, unit },
+      size,
       textures: { ...cs.textures },
       uniforms: { ...cs.uniforms },
       wgsl: cs.wgsl + /* wgsl */ `fn fx(uv: vec2f, px: vec2f) -> vec4f { let bg = background_at(uv); return vec4f(bg.rgb * bg.a, bg.a); }`,
     });
-    for (const { image: fg, weight } of layers) {
-      let sx = 1;
-      let sy = 1;
-      if (fit !== 'stretch') {
-        const k = fit === 'contain' ? Math.min(width / fg.width, height / fg.height) : Math.max(width / fg.width, height / fg.height);
-        sx = (fg.width * k) / width;
-        sy = (fg.height * k) / height;
-      }
-      const same = fg.width === width && fg.height === height && sx === 1 && sy === 1;
-      const prev = acc;
-      acc = gpu.pass({
-        label: 'edit-layer',
-        size: { width, height, unit },
-        textures: { bg: prev, fg },
-        uniforms: { fsize: [sx, sy], weight },
-        wgsl: /* wgsl */ `
-fn fx(uv: vec2f, px: vec2f) -> vec4f {
-  let b = textureSampleLevel(bg, smpNearest, uv, 0.0);
-  let fuv = (uv - 0.5) / u.fsize + 0.5;
-  if (fuv.x < 0.0 || fuv.y < 0.0 || fuv.x > 1.0 || fuv.y > 1.0) { return b; }
-  let f = ${same ? 'textureSampleLevel(fg, smpNearest, fuv, 0.0)' : 'sampleCrisp(fg, fuv, vec2f(textureDimensions(fg)) / (u.fsize * u.size))'} * u.weight;
-  return f + b * (1.0 - f.a);
-}`,
-      });
-      gpu.recycle(prev);
-    }
+    for (const { image: fg, weight } of layers) acc = layerOver(gpu, acc, fg, weight, fit, size);
     return { image: acc };
   },
 

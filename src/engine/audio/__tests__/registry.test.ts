@@ -47,7 +47,8 @@ describe('node definitions', () => {
     // Phone Link is the one input node that also carries the phone's movement (numbers, vectors) and a 3D camera next to picture and sound
     const phoneLinkTypes = def.id === 'phone-link' ? ['camera', 'number', 'vector'] : [];
     for (const i of Object.values(def.inputs as Record<string, { type: string }>)) expect(def.category === 'time' || def.category === 'generate' || def.pictureTap || def.id === 'phone-link' ? ['image', 'points', 'audio', ...phoneLinkTypes] : ['audio', 'midi']).toContain(i.type);
-    for (const o of Object.values(def.outputs as Record<string, { type: string }>)) expect(def.category === 'math' ? ['number'] : def.category === 'points' ? ['points', 'image'] : def.category === 'input' || def.category === 'time' || def.category === 'generate' ? ['image', 'audio', ...phoneLinkTypes] : ['audio', 'midi']).toContain(o.type);
+    // a slot output (the Media Timeline's Progress for a transition) is a plain number next to the picture and sound outputs
+    for (const o of Object.values(def.outputs as Record<string, { type: string; slot?: boolean }>)) expect(o.slot && o.type === 'number' ? ['number'] : def.category === 'math' ? ['number'] : def.category === 'points' ? ['points', 'image'] : def.category === 'input' || def.category === 'time' || def.category === 'generate' ? ['image', 'audio', ...phoneLinkTypes] : ['audio', 'midi']).toContain(o.type);
     // every param has a plain-English label and sane numeric bounds
     for (const [key, p] of Object.entries(def.params as Record<string, ParamDef>)) {
       expect(p.label, `${def.id}.${key} needs a label`).toBeTruthy();
