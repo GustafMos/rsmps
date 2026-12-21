@@ -181,3 +181,31 @@
 .rs-addpick__empty { padding: var(--s-3); color: var(--text-dim); font-size: var(--fs-sm); line-height: 1.4; }
 .rs-addpick.is-page .rs-addpick__close { width: 44px; height: 44px; }
 .rs-tl__head--sheet .rs-tl__addbtn { color: var(--accent-hi, var(--text)); }
+
+/* Transitions on a cut of the Media Timeline editor: the "+" on the cut, the block, its grips, the hatched covered state */
+.rs-tl__cut { position: absolute; top: 2px; z-index: 4; width: 22px; height: 22px; margin-left: -11px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--bg-3); border: 1px solid var(--accent-hi); color: var(--text); cursor: pointer; touch-action: none; }
+.rs-tl__cut:hover { background: var(--accent-lo); }
+.rs-tl__tr { position: absolute; top: 4px; bottom: 4px; z-index: 3; box-sizing: border-box; border: 1px solid var(--accent-hi); background: color-mix(in srgb, var(--accent) 45%, transparent); border-radius: var(--r); cursor: pointer; touch-action: none; }
+.rs-tl__tr.is-sel { outline: 2px solid var(--select); z-index: 5; }
+.rs-tl__tr.is-shadowed { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--accent) 40%, transparent) 0 4px, transparent 4px 8px); border-style: dashed; }
+.rs-tl__trgrip { position: absolute; top: 0; bottom: 0; width: 14px; cursor: ew-resize; touch-action: none; z-index: 1; }
+.rs-tl__trgrip::after { content: ''; position: absolute; top: 25%; bottom: 25%; width: 3px; border-radius: 2px; background: var(--text); opacity: 0.8; }
+.rs-tl__trgrip--l { left: -14px; } .rs-tl__trgrip--l::after { right: 0; }
+.rs-tl__trgrip--r { right: -14px; } .rs-tl__trgrip--r::after { left: 0; }
+.rs-tl__trfield { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--text-dim); }
+.rs-tl__trfield select { min-height: 28px; }
+@media (pointer: coarse) {
+  .rs-tl__cut { width: 40px; height: 40px; margin-left: -20px; top: 0; }
+  .rs-tl__trgrip { width: 40px; }
+  .rs-tl__trgrip--l { left: -40px; } .rs-tl__trgrip--r { right: -40px; }
+}
+.rs-tl--sheet .rs-tl__trfield select { min-height: 44px; }
+/* the transition's panel: a bar along the bottom of the editor on desktop (the strip is short), a bottom sheet on the phone */
+.rs-tl__trpop.is-bar { left: 0; right: 0; bottom: 0; width: auto; flex-direction: row; align-items: center; flex-wrap: wrap; gap: var(--s-3); border-width: 1px 0 0; }
+.rs-tl__trpop.is-bar .rs-caps { gap: var(--s-3); }
+.rs-tl__trpop.is-bar .rs-tl__trfield { flex-direction: row; align-items: center; }
+.rs-tl__trpop.is-bar .rs-tl__trhint { flex: 1 1 200px; }
+.rs-tl__trpop.is-sheet { left: var(--s-2); right: var(--s-2); bottom: var(--s-2); width: auto; }
+.rs-tl__trpop.is-sheet .rs-tl__trhint { display: block; }
+.rs-tl--sheet .rs-tl__trpop .rs-tl__trfield { flex-direction: row; align-items: center; gap: var(--s-3); }
+.rs-tl--sheet .rs-tl__trpop .rs-tl__trfield select { flex: 1; }

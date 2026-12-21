@@ -211,6 +211,18 @@ export interface TransitionAt {
 
 interface Resolved { tr: EditTransition; outgoing: EditClip; incoming: EditClip; cut: number; lo: number; hi: number }
 
+/** The clip a transition on `incoming` comes from: on the same track, the latest-ending one that ends at or overlaps the cut. */
+export function outgoingOf(edit: MediaEdit, incoming: EditClip): EditClip | undefined {
+  const cut = incoming.start;
+  let outgoing: EditClip | undefined;
+  for (const c of edit.clips) {
+    if (c === incoming || c.kind !== 'video' || c.mute || c.track !== incoming.track) continue;
+    if (!(c.start < cut - 1e-9) || clipEnd(c) < cut - 1e-9) continue;
+    if (!outgoing || clipEnd(c) > clipEnd(outgoing) + 1e-9 || (Math.abs(clipEnd(c) - clipEnd(outgoing)) <= 1e-9 && c.start > outgoing.start)) outgoing = c;
+  }
+  return outgoing;
+}
+
 /** Every transition that has both clips, with its cut and window. Order of the edit's list. */
 function resolveTransitions(edit: MediaEdit): Resolved[] {
   const out: Resolved[] = [];
@@ -218,12 +230,7 @@ function resolveTransitions(edit: MediaEdit): Resolved[] {
     const incoming = edit.clips.find((c) => c.id === tr.at && c.kind === 'video' && !c.mute);
     if (!incoming) continue;
     const cut = incoming.start;
-    let outgoing: EditClip | undefined;
-    for (const c of edit.clips) {
-      if (c === incoming || c.kind !== 'video' || c.mute || c.track !== incoming.track) continue;
-      if (!(c.start < cut - 1e-9) || clipEnd(c) < cut - 1e-9) continue;
-      if (!outgoing || clipEnd(c) > clipEnd(outgoing) + 1e-9 || (Math.abs(clipEnd(c) - clipEnd(outgoing)) <= 1e-9 && c.start > outgoing.start)) outgoing = c;
-    }
+    const outgoing = outgoingOf(edit, incoming);
     if (!outgoing) continue; // no clip to come from: the transition is ignored
     out.push({ tr, outgoing, incoming, cut, lo: cut - tr.duration / 2, hi: cut + tr.duration / 2 });
   }
