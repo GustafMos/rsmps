@@ -32,7 +32,8 @@ Endless video feedback: every frame is laid over a zoomed, turned, shifted, reco
 - **Pivot Y**: Starts at 0.5 of the picture size (0 to 1). Goes from 0 to 1.
 - **Hue shift**: Per frame. Starts at 0 degrees. Goes from -180 to 180.
 - **Blur per frame**: Starts at 0 pixels. Goes from 0 to 20.
-- **Warp amount**: Used when an image is wired to Warp: its red and green push the trail around (0.5 = no push). Starts at 8 pixels. Goes from 0 to 100.
+- **Warp Mode**: What the Warp picture means. Picture: its red and green push the trail around (0.5 = no push). Motion Vectors: for the Flow output of Optical Flow, the trail is pushed along the motion in the picture. Choices: Picture; Motion Vectors. Starts as Picture.
+- **Warp amount**: Used when an image is wired to Warp. Picture mode: how far its red and green push the trail around (0.5 = no push). Motion Vectors mode: 8 follows the measured motion exactly, more overshoots, less lags. Starts at 8 pixels. Goes from 0 to 100.
 
 ## Wires in
 
