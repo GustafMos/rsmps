@@ -4,15 +4,28 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+## [0.90.0-beta.40] - 2026-12-21
+
+Touch the screens of a Screen Wall, and plugin packs with licence keys for paid plugins.
+
+### Added
+- **Screen Touch**: touch the phones, tablets or touch monitors of a Screen Wall and the computer knows where, across every screen. New Input node with Position, Touching and Tap (advanced: every finger as points, finger count). Screen Wall > Do more > Add touch input sets up a ring that follows your finger. Template "Touch the wall".
+- **Plugin packs (`.rsmps-plugin`)**: a plugin can now be a zip with a `plugin.json`, a `main.js` and an `assets` folder, and add nodes, templates, "Do more" buttons, inspector panels, viewer tools, full-screen pages (open them from File > Pages, or More > Pages on a phone), pictures, models and sounds. Install it in Plugins like a `.js` file; single `.js` plugins keep working. `npm run plugin:pack -- <folder>` zips a folder, `examples/plugin-pack/` is a tiny free example. See docs/PLUGINS.md.
+- **Licence keys for paid plugins**: a pack can ask for a Gumroad licence key. It stays off until the key is entered (Plugins shows "Needs a licence key", a Buy link and a key box), is checked again at most every 7 days, keeps working offline for 30 days after the last good check, and stops when the key is refunded or disputed. The key goes only to Gumroad, never into project files or share links. This is a gate, not copy protection.
+- **A project that uses a missing plugin says so**: its nodes show "Needs the <name> plugin" and, when the project remembers where the plugin is sold, a Get it button (never opened by itself). The project file now lists the plugins it uses (name, version, shop address, never a key). Other nodes keep working.
+
+### Changed
+- Audio File has an own clock (Advanced): it can play, pause and start again by itself, so a control page can run a music player or a sound board.
+
+### Relay update needed
+- A Cloudflare relay of your own needs Deploy again for touch. The built-in desktop relay works at once.
+
 ## [0.90.0-beta.39] - 2026-12-17
 
 Slim, standard on-picture handles (no more yellow), side stretch and crop on the picture.
 
 ### Added
 - **Stretch one direction with the side squares, and crop on the picture.** Select a Transform or Shape node: besides the corner squares there is now a small square in the middle of each side. Drag a side to stretch only that direction (Transform changes Stretch left-right or up-down; Shape changes only its Width or its Height). To crop: wire a picture into a Crop node, select it and view it (or press "Crop" under "Do more" on a Transform, which adds a Crop in front of it for you). The whole picture shows with a frame: drag the corners or sides to choose what to keep, drag inside the frame to slide it. Press "Edit crop" to see the cropped result, and again for the frame; "Reset" shows the whole picture; the size of the result is shown beside them. The numbers in the panel change as you drag, and one drag is one undo. While the Output window is open, you are live or recording, the frame is off and the viewer shows exactly what leaves the app.
-- **Plugin packs (`.rsmps-plugin`)**: a plugin can now be a zip with a `plugin.json`, a `main.js` and an `assets` folder, and add nodes, templates, "Do more" buttons, inspector panels, viewer tools, full-screen pages (open them from File > Pages, or More > Pages on a phone), pictures, models and sounds. Install it in Plugins like a `.js` file; single `.js` plugins keep working. `npm run plugin:pack -- <folder>` zips a folder, `examples/plugin-pack/` is a tiny free example. See docs/PLUGINS.md.
-- **Licence keys for paid plugins**: a pack can ask for a Gumroad licence key. It stays off until the key is entered (Plugins shows "Needs a licence key", a Buy link and a key box), is checked again at most every 7 days, keeps working offline for 30 days after the last good check, and stops when the key is refunded or disputed. The key goes only to Gumroad, never into project files or share links. This is a gate, not copy protection.
-- **A project that uses a missing plugin says so**: its nodes show "Needs the <name> plugin" and, when the project remembers where the plugin is sold, a Get it button (never opened by itself). The project file now lists the plugins it uses (name, version, shop address, never a key). Other nodes keep working.
 
 ### Changed
 - **On-picture handles are slim and standard now, like Blender or Maya**: no more thick yellow circle, four-arrow cross and fat knobs. Move shows a red, green and blue arrow: drag one to move along that one direction, drag the small ring in the middle (or the object itself) to move freely. When a direction points at you, a small dot beside the ring pushes the object away (drag up) or pulls it closer (drag down). Rotate (was Turn) shows a red, green and blue ring: drag one to rotate about that one axis only, drag the white outer ring to roll, or drag the object to turn it freely; the half of a ring behind the object is faint. Scale (was Size) is a thin circle with four small squares: drag one outwards to make the object larger. Pivot is a small ring with a cross-hair. Boxes on a Transform, Shape or Text are a thin outline with small corner squares and a small round turn handle. Lines have a soft dark edge so they read on light and dark pictures, the handle you drag stays bright while the others fade, a handle driven by a wire is grey and dashed, and hit areas stay large and invisible (44 px on a touch screen). Warp, Mesh Warp, Projection Map, Edge Blend and Screen Wall points use the same look, and so does the 3D workspace.
