@@ -1098,8 +1098,8 @@ export function makeGroup(
     exposed: [],
   };
   if (kind === 'repeat') Object.assign(params, { count: REPEAT_DEFAULT, mode: 'chain', blend: 'normal', opacity: 1 });
-  // twice the project's loop, so it visibly differs from what was there
-  if (kind === 'loop') Object.assign(params, { loopSeconds: cleanLoopValue('length', 2 * (graph.project.loopLength ?? graph.project.duration)) ?? 4, loopSpeed: 1, loopRun: false, loopStart: 0 });
+  // half the project's loop: it visibly differs from what was there and still closes at the end of the project
+  if (kind === 'loop') Object.assign(params, { loopSeconds: cleanLoopValue('length', 0.5 * (graph.project.loopLength ?? graph.project.duration)) ?? 4, loopSpeed: 1, loopRun: false, loopStart: 0 });
   const group: NodeInstance = { id: gid, type: GROUP_TYPE, x: Math.round(Math.min(...xs)), y: Math.round(Math.min(...ys)), params, collapsed: undefined };
   const kept = graph.nodes.filter((n) => !set.has(n.id));
   const usedFrames = new Set(kept.map((n) => n.frame).filter(Boolean));

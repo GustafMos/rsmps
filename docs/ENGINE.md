@@ -738,7 +738,7 @@ Terrain keeps its black wire and strip as the single exception. A node's strip c
 - **Loop Groups** (`kind: 'loop'`) give a whole chain a loop of its own, for any socket type. They flatten like a plain group, then each output
   with a source gets one internal node `loopId/~loop:<port>` (`own-loop`, hidden, `retypeBy` its `type`) that pulls its input the way the Repeat
   node does (`pull` with `seconds`, `duration`, `loop`; shared maths in `lib/own-loop.ts`), so the inside AND what is wired into the group run on
-  that loop. Settings: `loopSeconds` (4; made in the UI: twice the project's loop), `loopSpeed`, `loopRun`, `loopStart`; wires into them become
+  that loop. Settings: `loopSeconds` (4; made in the UI: half the project's loop), `loopSpeed`, `loopRun`, `loopStart`; wires into them become
   real wires to that node. `audio` and `midi` outputs are not wrapped (sound follows the transport). An inner node viewed in the open group is
   on project time. Bypass is the plain group's; a bake stores the project's frames only. An older build reads it as a plain group.
 - **Bake a group (cache region).** A group's process (`groupDefOf(...).process`, title Bake, stand-in `bypass`, `required: 'never'`) renders every frame of its OUTPUTS live

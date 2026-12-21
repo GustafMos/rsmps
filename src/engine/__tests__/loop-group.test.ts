@@ -113,14 +113,14 @@ describe('loop groups', () => {
     expect(await t.diff(a.value as ImageValue, b.value as ImageValue)).toBeGreaterThan(0);
   });
 
-  it('made from the UI it loops twice as long as the project and says so', async () => {
+  it('made from the UI it loops in half the project loop and says so', async () => {
     const t = await harness([clock, seconds]);
     const r = pictureGraph(t, 'loop');
     const g = r.graph.nodes.find((n) => n.id === r.gid)!;
-    expect(g.params.loopSeconds).toBe(4);
+    expect(g.params.loopSeconds).toBe(1);
     const def = defOf(t.registry, g)!;
     expect(def.title).toBe('Loop Group');
-    expect(def.summary!(g.params as never)).toBe('1 node · every 4 s · 1×');
+    expect(def.summary!(g.params as never)).toBe('1 node · every 1 s · 1×');
     expect(def.summary!({ ...g.params, loopRun: true } as never)).toBe('1 node · keeps running · 1×');
   });
 
