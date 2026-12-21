@@ -15,7 +15,7 @@ export function touchRoomEdits(nodes: readonly NodeInstance[], last: Map<string,
     const room = String(w.params.session ?? '');
     const was = last.get(w.id);
     if (was && room && was !== room) moved.set(was, room);
-    last.set(w.id, room);
+    if (room || !was) last.set(w.id, room); // a wall between two rooms keeps the old one in mind
   }
   for (const id of [...last.keys()]) if (!walls.some((w) => w.id === id)) last.delete(id);
   const withRoom = walls.filter((w) => String(w.params.session ?? ''));

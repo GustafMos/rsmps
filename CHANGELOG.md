@@ -8,6 +8,7 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 - **Keyframes for color curves.** Every curve of Curves (Master, Red, Hue vs Sat and the rest) has the Key button. The first press makes a Curve Keyframes node wired into that curve; move the play head, change the curve, and one shape blends into the next.
 - **Tear Apart takes a Camera**, and Orbit view works on it. "Follow the pieces" turns the old backing-away view on.
 - **Freeze into Points has a View from input:** wire a 3D Camera there to look at the frozen points from another side.
+- **Forget button for your relay.** Screen Wall and Crowd Cameras now show your relay address at the top of their panel with a Forget button (before, it was only in Settings). If phones or screens are connected, it asks first. It replaces the "Use this computer instead" link in the desktop app.
 
 ### Changed
 - Tear Apart's view now stands still while the pieces come apart. Strands and pieces can leave the picture.

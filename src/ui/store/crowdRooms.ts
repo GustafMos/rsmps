@@ -9,6 +9,7 @@
 import { ROOM_GRACE_MS, roomsToClose } from '../../io/crowd-compose';
 import type { NodeInstance } from '../../engine/types';
 import type { AppCtx } from './context';
+import { roomGen, roomHeld } from './roomHold';
 
 export const CROWD_NODE_TYPE = 'crowd-cameras';
 
@@ -73,6 +74,7 @@ export function installCrowdRooms(app: Pick<AppCtx, 'ed' | 'io'>): () => void {
       const key = `${n.id}|${session}`;
       if (tried.has(key)) continue;
       tried.add(key);
+      if (roomHeld(n.id)) continue; // Forget relay is making this node's room itself
       if (session && io.crowd.open(session)) continue;
       const policy = n.params.policy === 'all' ? 'all' : 'ask';
       // A shared or imported project never makes a room by itself at an address somebody else typed: only this person's own relay
@@ -81,12 +83,13 @@ export function installCrowdRooms(app: Pick<AppCtx, 'ed' | 'io'>): () => void {
       const mine = io.crowd.remembered();
       if (io.crowd.hint(own || mine) === 'make') continue;
       const myEpoch = epoch;
+      const gen = roomGen(n.id);
       // the remembered address is written into the node's own, visible "Relay address" (never read behind its back)
       const relay = own || mine;
       io.crowd
         .create({ relay })
         .then((room) => {
-          const stillThere = myEpoch === epoch && crowdNodes(ed.state.graph.nodes).some((x) => x.id === n.id);
+          const stillThere = myEpoch === epoch && gen === roomGen(n.id) && crowdNodes(ed.state.graph.nodes).some((x) => x.id === n.id);
           owned.add(room);
           if (!stillThere) {
             closeRoom(room); // the node was deleted (or the project closed) while the room was being made
