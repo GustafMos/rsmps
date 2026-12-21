@@ -15,7 +15,7 @@ export default defineNode({
   description:
     'Runs the picture through a PAL analog video decoder: the colour phase drifts and flips every other line, so hues shift and bands show up (Hanover bars), colour is smeared sideways, and a little brightness leaks into colour. Turn on Delay Line to see how a real PAL set hides the error.',
   guide: {
-    does: 'Simulates a PAL analog video decode. The colour signal gets a phase error that flips every other line, then it is decoded with limited color bandwidth. Delay Line off shows the classic Hanover bars; on averages each line with the one above, which cancels the hue error.',
+    does: 'Makes the colour errors of a PAL analog TV: hues shift and every other line flips, giving the striped Hanover bars.',
     steps: [
       'Wire a picture into Image. The colours shift and bars appear right away.',
       'Change Phase Error to tilt the hue further. 0 is a clean signal.',
