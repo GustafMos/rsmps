@@ -39,10 +39,14 @@ const FX = [
   { value: 'outline', label: 'Outline' },
   { value: 'hide', label: 'Hide, see through' },
   { value: 'solid', label: 'Solid color' },
+  { value: 'dither', label: 'Dither' },
+  { value: 'oilslick', label: 'Oil Slick' },
+  { value: 'smear', label: 'Smear' },
+  { value: 'voxel', label: 'Voxels' },
 ] as const;
 type FxKind = (typeof FX)[number]['value'];
 /** Index of a built-in in the shader (0 = none). */
-const BUILTIN_ID: Record<string, number> = { pixelate: 1, blur: 2, invert: 3, bw: 4, tint: 5, brighten: 6, darken: 7, outline: 8, hide: 9, solid: 10 };
+const BUILTIN_ID: Record<string, number> = { pixelate: 1, blur: 2, invert: 3, bw: 4, tint: 5, brighten: 6, darken: 7, outline: 8, hide: 9, solid: 10, dither: 11, oilslick: 12, smear: 13, voxel: 14 };
 const FX_HINT = 'Built-in effects need no wiring. To use your own effect instead, wire a picture into the matching Effect picture socket.';
 const FX_OPTION_HINTS: Partial<Record<FxKind, string>> = {
   wire: 'Uses the picture wired into this effect. Nothing happens until you wire one.',
@@ -57,6 +61,10 @@ const FX_OPTION_HINTS: Partial<Record<FxKind, string>> = {
   outline: 'Turns the area into a line drawing.',
   hide: 'Makes the area see through, so what is behind shows.',
   solid: 'Covers the area with the color below, like a censor bar. A see-through color lets the picture show.',
+  dither: 'Few colours with a dot pattern, like old computer screens. More amount, bigger dots and fewer colours.',
+  oilslick: 'Rainbow colours that swirl like oil on water or a soap bubble, and slowly move.',
+  smear: 'Drags the picture sideways into streaks, like a smudged wet painting. More amount, longer streaks.',
+  voxel: 'Chunky blocks with a light top-left edge and dark bottom-right edge, so they look like little cubes. More amount, bigger blocks.',
 };
 const COLOR_FX = (k: unknown) => k === 'tint' || k === 'solid';
 const EFFECTS = ['A', 'B', 'C', 'D'] as const;
@@ -120,6 +128,49 @@ fn builtinFx(kind: i32, amt: f32, col: vec4f, org: vec4f, uv: vec2f, px: vec2f) 
     let gx = bfxLuma(px + vec2f(d, 0.0)) - bfxLuma(px - vec2f(d, 0.0));
     let gy = bfxLuma(px + vec2f(0.0, d)) - bfxLuma(px - vec2f(0.0, d));
     o = mix(c, vec3f(clamp(length(vec2f(gx, gy)) * 4.0, 0.0, 1.0)), amt);
+  }
+  else if (kind == 11) {
+    let cell = max(1.0, floor(1.0 + amt * 0.02 * m));
+    let q = floor(px / cell);
+    let bx = i32(q.x) & 3;
+    let by = i32(q.y) & 3;
+    let xy = bx ^ by;
+    let bi = (xy & 1) * 8 + (by & 1) * 4 + ((xy >> 1) & 1) * 2 + ((by >> 1) & 1);
+    let thr = (f32(bi) + 0.5) / 16.0 - 0.5;
+    let lv = mix(255.0, 2.0, clamp(amt, 0.0, 1.0));
+    let lq = floor(clamp(c + vec3f(thr / max(lv, 1.0) * 1.0), vec3f(0.0), vec3f(1.0)) * lv + vec3f(0.5)) / max(lv, 1.0);
+    o = mix(c, lq, clamp(amt * 4.0, 0.0, 1.0));
+  }
+  else if (kind == 12) {
+    let l = luma(c);
+    let w = (px / u.size - vec2f(0.5)) * 6.0;
+    let sw = sin(w.x + u.time * 0.3 + sin(w.y * 1.3 - u.time * 0.2)) * 0.5 + 0.5;
+    let ph = (l * 1.5 + sw * 0.6 + w.y * 0.1) * 6.2831853;
+    let rb = vec3f(0.5) + 0.5 * cos(ph + vec3f(0.0, 2.094, 4.188));
+    o = mix(c, clamp(rb * (0.35 + 0.85 * l + 0.15), vec3f(0.0), vec3f(1.0)), amt);
+  }
+  else if (kind == 13) {
+    let len = amt * 0.25 * u.size.x;
+    if (len < 1.0) { return org; }
+    var acc = vec4f(0.0);
+    for (var j = 0; j < 16; j++) {
+      let t = (f32(j) + 0.5) / 16.0;
+      acc += textureSampleLevel(src, smp, (px + vec2f(-t * len, 0.0)) / u.size, 0.0);
+    }
+    return acc / 16.0;
+  }
+  else if (kind == 14) {
+    if (amt < 0.02) { return org; }
+    let cell = max(2.0, amt * 0.08 * m);
+    let f = fract(px / cell);
+    let ctr = (floor(px / cell) + vec2f(0.5)) * cell;
+    let t = textureSampleLevel(src, smp, ctr / u.size, 0.0);
+    let tc = select(vec3f(0.0), t.rgb / max(t.a, 0.0001), t.a > 0.0001);
+    let e = 0.18;
+    var sh = 1.0;
+    if (f.x < e || f.y < e) { sh = 1.35; }
+    if (f.x > 1.0 - e || f.y > 1.0 - e) { sh = 0.6; }
+    return vec4f(clamp(tc * sh, vec3f(0.0), vec3f(1.0)) * a, a);
   }
   else if (kind == 9) { return org * (1.0 - amt); }
   else if (kind == 10) { let top = vec4f(col.rgb * col.a, col.a) * amt; return top + org * (1.0 - top.a); }
@@ -244,7 +295,7 @@ function slotParams(): Record<string, ParamDef> {
       max: 1,
       step: 0.01,
       label: `${L} amount`,
-      ...(k === 0 ? { hint: 'How strong the built-in effect is. For Pixelate and Blur, how big the blocks and the blur are.' } : {}),
+      ...(k === 0 ? { hint: 'How strong the built-in effect is. For Pixelate, Dither and Voxel Blocks, how big the blocks are; for Blur and Smear, how far it spreads.' } : {}),
       visibleIf: (p) => shown(p) && !!BUILTIN_ID[String(p[`fx${L}`])],
     } as ParamDef;
     out[`col${L}`] = {
@@ -282,7 +333,7 @@ export default defineNode({
   category: 'track',
   description:
     'Applies an effect only inside the regions (boxes) found by a Detect node: pixelate or blur the moving things, invert the bright ones, and so on. Pick a built-in effect for Effect A and it just works. For anything fancier, build your own effect branch from the same picture and wire it into an Effect picture socket. See-through parts of an effect show the original picture. With several effects, choose which region gets which. Where regions overlap, the smallest one wins.',
-  keywords: ['regions', 'effects', 'different', 'each', 'tracked', 'apply', 'per region', 'blobs', 'mask', 'censor', 'pixelate', 'blur', 'hide', 'moving'],
+  keywords: ['regions', 'effects', 'different', 'each', 'tracked', 'apply', 'per region', 'blobs', 'mask', 'censor', 'dither', '8-bit', 'halftone', 'rainbow', 'iridescent', 'oil slick', 'smear', 'drag', 'streak', 'voxel', 'lego', 'cubes', 'pixelate', 'blur', 'hide', 'moving'],
   guide: {
     does: 'Applies an effect only to the things a Detect node found, such as pixelating everything that moves.',
     steps: [
@@ -375,6 +426,7 @@ export default defineNode({
       feather: Math.max(p.feather, 1),
       inv: p.invert,
       amount: p.amount,
+      time: ctx.time.seconds,
       ...(table ? { shapeEdge: Math.max(p.feather, p.shapeEdge) } : {}),
       first: active.indexOf(true),
       bk: builtin as [number, number, number, number],
