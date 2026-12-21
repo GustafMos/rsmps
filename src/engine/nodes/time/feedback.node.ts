@@ -86,7 +86,17 @@ export default defineNode({
     pivotY: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, unit: 'norm', label: 'Pivot Y' },
     hueShift: { type: 'number', default: 0, min: -180, max: 180, step: 0.5, unit: 'deg', label: 'Hue shift', hint: 'Per frame.' },
     blur: { type: 'number', default: 0, min: 0, max: 20, softMax: 6, step: 0.1, unit: 'px', label: 'Blur per frame' },
-    warpAmount: { type: 'number', default: 8, min: 0, max: 100, softMax: 40, step: 0.5, unit: 'px', label: 'Warp amount', hint: 'Used when an image is wired to Warp: its red and green push the trail around (0.5 = no push).' },
+    warpMode: {
+      type: 'enum',
+      default: 'picture',
+      label: 'Warp Mode',
+      hint: 'What the Warp picture means. Picture: its red and green push the trail around (0.5 = no push). Motion Vectors: for the Flow output of Optical Flow, the trail is pushed along the motion in the picture.',
+      options: [
+        { value: 'picture', label: 'Picture' },
+        { value: 'motion', label: 'Motion Vectors', hint: 'For the Flow output of Optical Flow: the trail is pushed along the motion in the picture.' },
+      ],
+    },
+    warpAmount: { type: 'number', default: 8, min: 0, max: 100, softMax: 40, step: 0.5, unit: 'px', label: 'Warp amount', hint: 'Used when an image is wired to Warp. Picture mode: how far its red and green push the trail around (0.5 = no push). Motion Vectors mode: 8 follows the measured motion exactly, more overshoots, less lags.' },
   },
   summary: (p, wired) =>
     wired?.has('loopBack') ? `loops through your effects · x${p.zoom} · gain ${p.decay}` : `${p.memory} frames · x${p.zoom} · gain ${p.decay}`,
@@ -115,6 +125,7 @@ export default defineNode({
           hue: p.hueShift / 360,
           blur: p.blur,
           wamt: p.warpAmount,
+          wmot: p.warpMode === 'motion' ? 1 : 0,
         },
         wgsl: /* wgsl */ `
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
@@ -123,7 +134,9 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   ${
     acc
       ? `var tuv = uv;
-  ${warp ? 'tuv += (textureSampleLevel(warp, smp, uv, 0.0).rg - 0.5) * 2.0 * u.wamt / u.size;' : ''}
+  ${warp ? `let wrg = textureSampleLevel(warp, smp, uv, 0.0).rg;
+  // Motion Vectors: wrg is signed motion as a fraction of the picture per frame, so the trail (read from where it came from) steps back by it
+  if (u.wmot > 0.5) { tuv -= wrg * (u.wamt / 8.0); } else { tuv += (wrg - 0.5) * 2.0 * u.wamt / u.size; }` : ''}
   let pp = (tuv - u.piv) * u.size - u.shf;
   let c = cos(-u.rot); let s = sin(-u.rot);
   let r = vec2f(c * pp.x - s * pp.y, s * pp.x + c * pp.y) / u.scl;

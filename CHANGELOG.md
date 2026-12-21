@@ -4,6 +4,18 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+## [0.90.0-beta.41] - 2026-12-21
+
+A real PAL decode look, four new looks for found things, Optical Flow driving Feedback, and a fix for project files with a wire loop.
+
+### Added
+- **PAL Decode** (Stylize): the colour errors of a real PAL analog TV decode. Phase Error turns the colours, and with Delay Line off every other line shifts the other way, giving the classic Hanover bars; Chroma Bandwidth smears the colour sideways. Advanced: Line Noise, Cross-Color, Lines, Seed.
+- **Region Effects: Dither, Oil Slick, Smear and Voxels** built-in looks. Pick one for Effect A to D; no wiring needed. Oil Slick swirls once per loop.
+- **Feedback: Warp Mode > Motion Vectors.** Wire the Flow output of Optical Flow into Feedback's Warp and pick Motion Vectors: the trail is pushed along the movement in the picture.
+
+### Fixed
+- Safety: a project or shared look with a wire loop no longer freezes the app. The nodes on it say "Cycle in graph", and opening the file removes the wire that closes the loop.
+
 ## [0.90.0-beta.40] - 2026-12-21
 
 Touch the screens of a Screen Wall, and plugin packs with licence keys for paid plugins.

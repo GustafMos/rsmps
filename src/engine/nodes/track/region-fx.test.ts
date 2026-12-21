@@ -243,7 +243,7 @@ describe('built-in effects (GPU)', () => {
     const img = scene(t);
     list = [R(1, [...BOX])];
     const ref = await t.pixels(img);
-    for (const kind of ['pixelate', 'blur', 'invert', 'bw', 'tint', 'brighten', 'darken', 'outline', 'hide', 'solid']) {
+    for (const kind of ['pixelate', 'blur', 'invert', 'bw', 'tint', 'brighten', 'darken', 'outline', 'hide', 'solid', 'dither', 'oilslick', 'smear', 'voxel']) {
       const px = await t.pixels((await fxRun(t, { fxA: kind, colA: [0, 1, 0, 1], amtA: 1 }, { image: img })).image as ImageValue);
       expect(inside(px, ref), kind).toBeGreaterThan(100);
       expect(same(px, ref), `${kind} outside`).toBe(0);
@@ -267,12 +267,28 @@ describe('built-in effects (GPU)', () => {
     expect(bright.at(32, 32)[0]).toBeGreaterThan(200);
   });
 
+  it('new looks: dither uses few levels, voxel has lit and shaded edges, smear and oil slick change the region', async () => {
+    const { t } = await setup();
+    const img = scene(t);
+    list = [R(1, [...BOX])];
+    const ref = await t.pixels(img);
+    for (const kind of ['dither', 'oilslick', 'smear', 'voxel']) {
+      const px = await t.pixels((await fxRun(t, { fxA: kind, amtA: 0.8 }, { image: img })).image as ImageValue);
+      expect(inside(px, ref), kind).toBeGreaterThan(100);
+      expect(same(px, ref), `${kind} outside`).toBe(0);
+    }
+    const d = await t.pixels((await fxRun(t, { fxA: 'dither', amtA: 1 }, { image: img })).image as ImageValue);
+    const vals = new Set<number>();
+    for (let y = 20; y < 44; y++) for (let x = 20; x < 44; x++) vals.add(d.at(x, y)[1]);
+    expect(vals.size).toBeLessThanOrEqual(3);
+  });
+
   it('amount 0 leaves the picture as it was', async () => {
     const { t } = await setup();
     const img = scene(t);
     list = [R(1, [...BOX])];
     const ref = await t.pixels(img);
-    for (const kind of ['pixelate', 'blur', 'invert', 'bw', 'brighten', 'darken', 'outline']) {
+    for (const kind of ['pixelate', 'blur', 'invert', 'bw', 'brighten', 'darken', 'outline', 'dither', 'oilslick', 'smear', 'voxel']) {
       const px = await t.pixels((await fxRun(t, { fxA: kind, amtA: 0 }, { image: img })).image as ImageValue);
       expect(inside(px, ref) / 96, kind).toBeLessThan(3);
     }
@@ -321,7 +337,7 @@ describe('built-in effects (GPU)', () => {
     await fxRun(t, { fxA: 'pixelate' }, { image: img });
     const before = count();
     expect(before).toBeGreaterThan(0);
-    for (const kind of ['blur', 'invert', 'bw', 'tint', 'brighten', 'darken', 'outline', 'hide', 'solid']) await fxRun(t, { fxA: kind, amtA: 0.5 }, { image: img });
+    for (const kind of ['blur', 'invert', 'bw', 'tint', 'brighten', 'darken', 'outline', 'hide', 'solid', 'dither', 'oilslick', 'smear', 'voxel']) await fxRun(t, { fxA: kind, amtA: 0.5 }, { image: img });
     await fxRun(t, { fxA: 'blur', fxB: 'solid', give: 'cycle' }, { image: img });
     expect(count()).toBe(before);
   });
