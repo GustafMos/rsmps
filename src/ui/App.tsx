@@ -44,6 +44,7 @@ import { isGameProject } from './store/editor';
 import { StartScreen } from './start/StartScreen';
 import { useStartOpen } from './start/startOpen';
 import { GameBar } from './transport/GameBar';
+import { PluginPageHost } from './plugins/PageHost';
 import { frameGraph } from './graph/gestures';
 import { graphOverDefault } from './responsive/graphOver';
 // the "Floating cards" look (html[data-look='float']) comes last of all: it overrides the layers above only while that look is on
@@ -269,6 +270,7 @@ export function App() {
       <NodeContextMenu />
       <MenuHost />
       <DialogHost />
+      <PluginPageHost />
       <FeatureHost />
       <Workspace3DHost />
       <LiveHost />

@@ -7,6 +7,8 @@ import { pickAndImportFiles } from '../sidebar/pickImport';
 import { BETA } from '../aboutCopy';
 import { Icon } from '../components/Icon';
 import { MenuButton, type MenuItem } from '../components/Menu';
+import { pluginHost } from '../../io/plugin-host';
+import { usePluginHost } from '../plugins/hooks';
 import { useEffect, useState } from 'react';
 import pkg from '../../../package.json';
 import { exportCount } from '../../engine/graph';
@@ -64,6 +66,8 @@ export function TopBar() {
   const mem = io.memory();
   const mb = Math.round((mem.engineCacheBytes + mem.gpuPoolBytes + mem.frameCacheBytes + mem.decodedMediaBytes) / 1048576);
 
+  usePluginHost();
+  const pluginPages = pluginHost.pages(); // full-screen pages installed plugin packs add
   const fileItems: MenuItem[] = [
     { label: 'New project (new tab)', onClick: () => void newBlankTab(ed), shortcut: 'Ctrl+Alt+T' },
     { label: 'New game…', onClick: () => openFeature('newgame') },
@@ -86,6 +90,7 @@ export function TopBar() {
     { label: 'Reload in safe mode (rendering paused)', onClick: () => reloadInSafeMode(app) },
     { label: 'Palette Studio…', onClick: () => { ed.studioTarget = null; ed.openDialog('palette'); } },
     { label: 'Plugins…', onClick: () => ed.openDialog('plugins') },
+    ...(pluginPages.length ? [{ label: 'Pages', icon: 'stack' as const, items: pluginPages.map((p) => ({ label: p.title, onClick: () => pluginHost.openPage(p.id) })) }] : []),
     { sep: true },
     {
       label: 'Copy graph for bug report',

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { resolveParams } from '../../audio/params';
 import { SR, saw, db, getDef, noise, peak, rms, runKernel, sine, toneAmp, zeroCrossFreq, allFinite } from '../../audio/testing';
 import type { AudioAsset } from '../../audio/types';
 
@@ -100,5 +101,59 @@ describe('audio-out', () => {
   });
   it('with nothing connected outputs silence', () => {
     expect(peak(runKernel(getDef('audio-out'), { frames: 1000 }).out.master[0])).toBe(0);
+  });
+});
+
+describe('audio-file with its own clock (live control)', () => {
+  const asset: AudioAsset = (() => {
+    const l = new Float32Array(SR / 2).fill(0.5);
+    return { sampleRate: SR, frames: SR / 2, left: l, right: l };
+  })();
+  const def = getDef('audio-file');
+  /** One kernel, driven block by block with params that change between calls. */
+  function player(base: Record<string, unknown> = {}) {
+    const kernel = def.audio!;
+    const st = kernel.create({ sampleRate: SR, blockSize: 128, nodeId: 'own' });
+    let sample = 0;
+    return (params: Record<string, unknown>, blocks: number, playhead = true): Float32Array => {
+      const p = resolveParams(def, { assets: ['a'], ownClock: true, gain: 0, ...base, ...params });
+      const out = new Float32Array(blocks * 128);
+      for (let b = 0; b < blocks; b++) {
+        const buf: [Float32Array, Float32Array] = [new Float32Array(128), new Float32Array(128)];
+        kernel.process(st, { frames: 128, sampleRate: SR, in: {}, midiIn: {}, out: { audio: buf }, midiOut: {}, params: p, time: { seconds: sample / SR, sample, bpm: 120, playing: playhead, loop: false, duration: 0, item: 0 }, assets: { get: () => asset }, live: { mic: null, deviceMidi: [], uiMidi: [] }, signal: () => {} } as never);
+        out.set(buf[0], b * 128);
+        sample += 128;
+      }
+      return out;
+    };
+  }
+
+  it('waits when the project opens (even with Playing saved on), then plays from the start on Restart, ignoring the playhead', () => {
+    const play = player();
+    expect(peak(play({ playing: true, restart: 7 }, 4, false))).toBe(0);
+    const a = play({ playing: true, restart: 8 }, 4, false); // a new Restart count, playhead paused
+    expect(peak(a.subarray(300))).toBeCloseTo(0.5, 3);
+  });
+  it('Playing off pauses (fades to silence) and on resumes where it left off', () => {
+    const play = player();
+    play({ restart: 0 }, 2);
+    play({ restart: 1, playing: true }, 4);
+    const paused = play({ restart: 1, playing: false }, 4);
+    expect(peak(paused.subarray(128))).toBe(0);
+    const back = play({ restart: 1, playing: true }, 4);
+    expect(peak(back.subarray(200))).toBeCloseTo(0.5, 3);
+  });
+  it('a change of Restart count plays again from the beginning, and a one-shot ends by itself', () => {
+    const play = player();
+    expect(peak(play({ restart: 0 }, 4))).toBe(0); // silent until fired
+    const shot = play({ restart: 1 }, 6);
+    expect(peak(shot.subarray(200, 500))).toBeCloseTo(0.5, 3);
+    const long = play({ restart: 1 }, 200); // 25600 samples > the 0.5 s file (24000)
+    expect(peak(long.subarray(long.length - 512))).toBe(0);
+    expect(peak(play({ restart: 2 }, 4).subarray(200))).toBeCloseTo(0.5, 3);
+  });
+  it('the playhead behaviour is unchanged when Own clock is off', () => {
+    const r = runKernel(def, { params: { assets: ['a'] }, assets: { a: asset }, frames: 1000, time: { playing: false } });
+    expect(peak(r.out.audio[0])).toBe(0);
   });
 });

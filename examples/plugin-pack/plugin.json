@@ -1,0 +1,10 @@
+{
+  "format": 2,
+  "id": "example-pack",
+  "name": "Example Pack",
+  "version": "1.0.0",
+  "author": "RSMPS",
+  "description": "A tiny free example: one node, one template, one Do more button and one asset.",
+  "minApp": "0.90.0",
+  "entry": "main.js"
+}

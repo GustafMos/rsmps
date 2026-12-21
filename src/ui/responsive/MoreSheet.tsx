@@ -15,6 +15,9 @@ import { pickAndImportFiles } from '../sidebar/pickImport';
 import { hasWhatsNew, openWhatsNew, whatsNewLabel } from '../whats-new/open';
 import { copyText, perfStore, performanceReport, setPerfPanel } from '../viewer/PerfOverlay';
 import { useSelector } from '../store/createStore';
+import { pluginHost } from '../../io/plugin-host';
+import { usePluginHost } from '../plugins/hooks';
+import { pageIcon } from '../plugins/PageHost';
 
 function Row({ icon, label, hint, onClick, href }: { icon: IconName; label: string; hint?: string; onClick?: () => void; href?: string }) {
   const body = (
@@ -104,6 +107,8 @@ export function MoreSheet() {
   const bugBody = ['## What happened', '', '', '## Steps', '1. ', '', '## Expected', '', '', '---', `App: RSMPS ${pkg.version}`, `Browser: ${navigator.userAgent}`, `GPU: ${gpu}`].join('\n');
   const bugUrl = `https://github.com/GustafMos/rsmps/issues/new?body=${encodeURIComponent(bugBody)}`;
   const perfOn = useSelector(perfStore, (st) => st.on);
+  usePluginHost();
+  const pluginPages = pluginHost.pages();
   const mem = io.memory();
   const mb = Math.round((mem.engineCacheBytes + mem.gpuPoolBytes + mem.frameCacheBytes + mem.decodedMediaBytes) / 1048576);
 
@@ -137,6 +142,11 @@ export function MoreSheet() {
         <Row icon="palette" label="Palette Studio…" onClick={() => { ed.studioTarget = null; ed.openDialog('palette'); }} />
         <Row icon="puzzle" label="Plugins…" onClick={() => ed.openDialog('plugins')} />
       </Group>
+      {pluginPages.length > 0 && (
+        <Group title="Pages">
+          {pluginPages.map((p) => <Row key={p.id} icon={pageIcon(p.icon)} label={p.title} hint={pluginHost.info(p.packId)?.name} onClick={() => pluginHost.openPage(p.id)} />)}
+        </Group>
+      )}
       <Group title="Help">
         {hasWhatsNew() && <Row icon="check" label={whatsNewLabel()} hint="try each new thing, send what you found" onClick={() => void openWhatsNew(app).then(() => showTab('graph'))} />}
         <Row icon="help" label="Node handbook" hint="what every node does" onClick={openHandbook} />

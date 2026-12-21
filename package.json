@@ -43,6 +43,7 @@
     "golden:update": "npm run gen && node scripts/golden.mjs --update",
     "check": "npm run gen && tsc --noEmit && vitest run",
     "cli": "node scripts/build-cli.mjs && node dist-cli/rsmps.mjs",
+    "plugin:pack": "node scripts/plugin-pack.mjs",
     "build:cli": "node scripts/build-cli.mjs",
     "desktop:dev": "node desktop/scripts/dev.mjs",
     "desktop:icons": "node desktop/scripts/make-icons.mjs",
