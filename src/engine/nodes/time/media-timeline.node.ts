@@ -1,7 +1,7 @@
 import { defineNode } from '../../define';
 import { defineAudio } from '../../audio/types';
 import { colorSources, wiredColor } from '../../lib/color-source';
-import { MEDIA_TIMELINE_ID, activeVideo, clipEnd, editEnd, formatTime, nearestTransition, normalizeEdit, soundClips, soundWeightAt, transitionAt, type EditClip, type MediaEdit, type SoundClip } from '../../lib/media-edit';
+import { MEDIA_TIMELINE_ID, activeVideo, clipEnd, editEnd, formatTime, nearestTransition, normalizeEdit, soundClips, soundWeightAt, transitionAt, transitionWeight, type EditClip, type MediaEdit, type SoundClip } from '../../lib/media-edit';
 import { fittedLength, validLoopLength } from '../../lib/clock';
 import type { NodeGpu, ImageValue } from '../../types';
 
@@ -176,10 +176,10 @@ export default defineNode({
       const entries: { clip: EditClip; local: number; weight: number; custom: boolean }[] = activeVideo(edit, t)
         .filter((a) => a.clip.id !== tr.outgoing.id && a.clip.id !== tr.incoming.id)
         .map((a) => ({ clip: a.clip, local: a.local, weight: a.weight, custom: false }));
-      entries.push({ clip: tr.incoming, local: 0, weight: 1, custom: true });
+      entries.push({ clip: tr.incoming, local: 0, weight: transitionWeight(tr, t), custom: true });
       entries.sort((a, b) => a.clip.track - b.clip.track || a.clip.start - b.clip.start);
       for (const e of entries) {
-        if (e.custom) layers.push({ image: custom, weight: 1 });
+        if (e.custom) layers.push({ image: custom, weight: e.weight });
         else {
           const image = await ctx.pull('clips', { seconds: e.local, wire: e.clip.source });
           if (image) layers.push({ image, weight: e.weight });

@@ -3,6 +3,7 @@ import { MIN_TRANSITION_SECONDS, maxTransitionSeconds, type TransitionSource } f
 import { Icon } from '../components/Icon';
 import { NumberField } from '../components/NumberField';
 import { dragWindow } from './panel';
+import { transitionBlockLayout } from './transitionLayout';
 
 /** Transitions that lose to another one on a lower track at the same time (drawn hatched, said in their panel). */
 export function shadowedIds(edit: MediaEdit): Set<string> {
@@ -35,15 +36,18 @@ export function CutHandle({ clip, pps, onOpen }: { clip: EditClip; pps: number; 
 }
 
 /**
- * The block of a transition: centred on its cut, as long as the transition. Drag either edge to change the length (it grows and shrinks
- * on both sides of the cut at once); tap it to see its panel. One undo step per drag.
+ * The block of a transition: a tab over the upper part of the lane, centred on its cut and as long as the transition (below it the clips'
+ * own trim edges stay reachable). The element itself is the hit area, never narrower than a tap target; the drawn block sits inside it.
+ * Drag a grip to change the length (it grows and shrinks on both sides of the cut at once); tap the block to see its panel. One undo step per drag.
  */
 export function TransitionBlock({
-  tr, cut, pps, selected, shadowed, onSelect, onLength, onHold,
+  tr, cut, pps, touch, selected, shadowed, onSelect, onLength, onHold,
 }: {
   tr: EditTransition;
   cut: number;
   pps: number;
+  /** A finger (or the phone sheet): 40 px targets. */
+  touch: boolean;
   selected: boolean;
   shadowed: boolean;
   onSelect: () => void;
@@ -51,7 +55,10 @@ export function TransitionBlock({
   /** Called with true when a drag starts and false when it ends (the editor holds one undo step). */
   onHold: (on: boolean) => void;
 }) {
-  const w = Math.max(10, tr.duration * pps);
+  const { box, drawn, grip, inside, label } = transitionBlockLayout(tr.duration, pps, touch);
+  const pad = (box - drawn) / 2;
+  /** Where a grip starts, from its side of the hit area: just inside the drawn block, or just outside it, touching. */
+  const at = inside ? pad : pad - grip;
   const grab = (e: React.PointerEvent, side: 1 | -1) => {
     e.preventDefault();
     e.stopPropagation();
@@ -66,8 +73,8 @@ export function TransitionBlock({
   };
   return (
     <div
-      className={`rs-tl__tr${selected ? ' is-sel' : ''}${shadowed ? ' is-shadowed' : ''}`}
-      style={{ left: cut * pps - w / 2, width: w }}
+      className={`rs-tl__tr${selected ? ' is-sel' : ''}${shadowed ? ' is-shadowed' : ''}${inside ? ' is-inside' : ' is-outside'}`}
+      style={{ left: cut * pps - box / 2, width: box }}
       data-transition={tr.id}
       role="button"
       tabIndex={0}
@@ -76,8 +83,9 @@ export function TransitionBlock({
       onPointerDown={(e) => { e.stopPropagation(); onSelect(); }}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(); } }}
     >
-      <span className="rs-tl__trgrip rs-tl__trgrip--l" data-edge="l" onPointerDown={(e) => grab(e, -1)} />
-      <span className="rs-tl__trgrip rs-tl__trgrip--r" data-edge="r" onPointerDown={(e) => grab(e, 1)} />
+      <span className="rs-tl__trbody rs-num" style={{ left: pad, width: drawn }}>{label}</span>
+      <span className="rs-tl__trgrip rs-tl__trgrip--l" data-edge="l" style={{ left: at, width: grip }} onPointerDown={(e) => grab(e, -1)} />
+      <span className="rs-tl__trgrip rs-tl__trgrip--r" data-edge="r" style={{ right: at, width: grip }} onPointerDown={(e) => grab(e, 1)} />
     </div>
   );
 }
@@ -100,7 +108,7 @@ export function TransitionPanel({
   const inc = edit.clips.find((c) => c.id === tr.at);
   const max = maxTransitionSeconds(edit, tr.id);
   return (
-    <div className={`rs-tl__pop rs-tl__trpop${sheet ? ' is-sheet' : ' is-bar'}`} onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+    <div className={`rs-tl__trpop${sheet ? ' is-sheet' : ' is-bar'}`} onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
       <div className="rs-caps">
         <span>Transition{inc ? ` at ${formatTime(inc.start)}` : ''}</span>
         <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={onClose} aria-label="Close"><Icon name="close" size={sheet ? 14 : 12} /></button>

@@ -98,7 +98,7 @@ const LIGHT_CLAMP = 32;
 /** One tile slower than this at the smallest tile size: the card is too slow for this scene. */
 const TOO_SLOW_TILE_MS = 200;
 /** The limit in force (a box so a test on a software card, whose speed varies from run to run, can switch the slow-card refusal off; nothing else changes it). */
-export const rtLimits = { tooSlowTileMs: TOO_SLOW_TILE_MS, askBudgetMs: ASK_BUDGET_MS };
+export const rtLimits: { tooSlowTileMs: number; askBudgetMs: number; /** A fixed tile edge for a test (unset: tiles follow the card's speed). */ tile?: number } = { tooSlowTileMs: TOO_SLOW_TILE_MS, askBudgetMs: ASK_BUDGET_MS };
 const IDLE_MS = 20_000;
 const REMEMBER_KEYS = 4;
 const MAX_SCENES = 2;
@@ -669,7 +669,7 @@ async function traceNow(ctx: ModelRenderCtx, r: RtRequest): Promise<RtAnswer> {
   e.frame.volumes = volumesOf(r); // so is the atlas of an earlier ask
   const stop = { y: 0, x: 0, band: 0, ms: 0, tiles: 0 };
   rtStats.traceCalls++;
-  const done = await phase('trace', () => tracePasses(gpu, e.scene, e.frame, e.accum, e.passes, r.passes - e.passes, rtLimits.askBudgetMs, { resume: e.cut, stop }));
+  const done = await phase('trace', () => tracePasses(gpu, e.scene, e.frame, e.accum, e.passes, r.passes - e.passes, rtLimits.askBudgetMs, { resume: e.cut, stop, tile: rtLimits.tile }));
   rtStats.passes += done;
   e.passes += done;
   e.cut = { y: stop.y, x: stop.x, band: stop.band };
