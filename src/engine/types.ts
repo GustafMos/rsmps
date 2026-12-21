@@ -2078,9 +2078,10 @@ export interface NodeDef<
   /**
    * Project length contributed by this node, in seconds, or null when it does not set one. When it returns a number the
    * whole project (playback and export) is exactly that long: `projectLength` is read ONLY by `effectiveDuration` in graph.ts,
-   * which the editor store and the CLI apply to `project.duration`. Receives the node's resolved params. Must be pure.
+   * which the editor store and the CLI apply to `project.duration`. Receives the node's resolved params and the project's loop length
+   * (absent = the loop is the project length, so it must not be fitted to). Must be pure.
    */
-  projectLength?: (params: ParamsOf<P>) => number | null;
+  projectLength?: (params: ParamsOf<P>, project?: Pick<ProjectSettings, 'loopLength'>) => number | null;
   /**
    * Batch items this node creates by itself, from its resolved params (a sprite sheet that hands out one item per cell), or null when it
    * does not set a count (then only the `assets` lists decide). Read ONLY by `batchCount` in graph.ts: the batch size is the largest of

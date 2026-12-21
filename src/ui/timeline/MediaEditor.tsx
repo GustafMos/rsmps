@@ -26,7 +26,8 @@ import { AddPicker, PICTURE_GROUPS } from './AddPicker';
 import type { MediaItem } from '../lib/mediaFilter';
 import { wiresInto } from '../../engine/graph';
 import { canAddTransition, transitionNodeIds, transitionSources } from '../../engine/lib/transition-setup';
-import { frameNodes } from '../graph/gestures';
+import { dropOnTimeline, dropPayload, frameNodes, isMediaDrag } from '../graph/gestures';
+import { fittedLength, loopMarks, validLoopLength } from '../../engine/lib/clock';
 import { CutHandle, TransitionBlock, TransitionPanel, shadowedIds } from './TransitionParts';
 import { dragWindow, usePanelFrame } from './panel';
 import './timeline.css';
@@ -81,6 +82,18 @@ export function MediaEditor({ nodeId, onClose, sheet = false }: { nodeId: string
   const end = editEnd(edit);
   const total = Math.max(project.duration, end, 6) + 2;
   const setsLength = node?.params.setsLength === true;
+  /** The project's own loop length: only then can the length be fitted to whole loops. */
+  const loop = validLoopLength(project.loopLength);
+  const marks = loop ? loopMarks(loop, total) : [];
+  const fitting = setsLength && node?.params.fitLoop === true && loop !== undefined;
+  const fitted = fitting && end > 0 ? fittedLength(end, loop) : null;
+  const loops = fitted === null ? 0 : Math.round(fitted / loop!);
+  const over = fitted === null ? 0 : end - fitted;
+  const fitSays = fitted === null ? '' : over > 0.05 ? `${over.toFixed(1)} s is cut off` : over < -0.05 ? `${(-over).toFixed(1)} s stays empty at the end` : 'fits exactly';
+  const lenText = fitted === null ? formatTime(end) : `${formatTime(fitted)} · ${loops} ${loops === 1 ? 'loop' : 'loops'}`;
+  // switching one of the two switches the other with it, in one undo step
+  const toggleLength = () => ed.setParams(nodeId, setsLength ? { setsLength: false, fitLoop: false } : { setsLength: true });
+  const toggleFit = () => ed.setParams(nodeId, fitting ? { fitLoop: false } : { setsLength: true, fitLoop: true });
 
   const maxOf = (kind: Lane['kind']) => Math.max(-1, ...edit.clips.filter((c) => c.kind === kind).map((c) => c.track));
   const nV = Math.max(2, maxOf('video') + 2);
@@ -110,18 +123,56 @@ export function MediaEditor({ nodeId, onClose, sheet = false }: { nodeId: string
     const r = splitAt(editRef.current, clip.id, at);
     if (r.right.length) write(r.edit);
   };
-  /**
-   * "Add clip": a clip is a picture wired into this node's Clips input (the node keeps its edit in step with its wires and puts the new
-   * clip, with its own sound, at the end). So this makes a REAL Media In node holding the picked file and wires it in, in one undo step,
-   * exactly what dragging the file to the graph and wiring it would do.
-   */
+  /** "Add clip": the picked file goes on the end of the edit through a real source node wired in, as a dropped file does. */
   const addClipFrom = (item: MediaItem) => {
-    const at = ed.state.level.nodes.find((n) => n.id === nodeId);
-    const n = wiresInto(ed.state.level, nodeId, 'clips').length;
-    const id = ed.addNodeAt('media-in', { x: Math.round((at?.x ?? 0) - 300), y: Math.round((at?.y ?? 0) + n * 170) }, { side: 'in', node: nodeId, port: 'clips', type: 'image' }, { assets: [item.id] });
+    ed.addClipsToTimeline(nodeId, [item.id]);
     setAdding(null);
-    if (id) ed.toast(`Added "${item.name}" at the end of the edit (a Media In node wired into Clips).`, 'ok');
   };
+
+  /* ---- dropping files and Media panel items on the editor ---- */
+  const insert = useRef<HTMLDivElement>(null);
+  const hideInsert = () => {
+    if (insert.current) insert.current.style.display = 'none';
+  };
+  useEffect(() => {
+    window.addEventListener('dragend', hideInsert);
+    window.addEventListener('drop', hideInsert);
+    return () => {
+      window.removeEventListener('dragend', hideInsert);
+      window.removeEventListener('drop', hideInsert);
+    };
+  }, []);
+  /** Where a drop at the pointer goes: on a lane, that time (snapped, Alt = free) and track; anywhere else, the end of the edit. */
+  const dropSpot = (e: React.DragEvent) => {
+    const lane = (e.target as HTMLElement).closest<HTMLElement>('[data-lane]');
+    if (!lane) return { lane: null, at: editEnd(editRef.current), opts: {} };
+    const t = Math.max(0, (e.clientX - lane.getBoundingClientRect().left) / pps);
+    const at = e.altKey ? t : snapTime(t, snapTargets(editRef.current, new Set(), playhead(), marks), thr);
+    return { lane, at, opts: { start: at, track: Number(lane.dataset.track), kind: lane.dataset.kind as Lane['kind'] } };
+  };
+  const onDragOver = (e: React.DragEvent) => {
+    if (!isMediaDrag(e.dataTransfer)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = 'copy';
+    const line = insert.current;
+    if (!line) return;
+    const { lane, at } = dropSpot(e);
+    line.style.display = 'block';
+    line.style.transform = `translateX(${at * pps}px)`;
+    line.style.top = lane ? `${lane.offsetTop}px` : '0';
+    line.style.height = lane ? `${lane.offsetHeight}px` : '100%';
+  };
+  const onDrop = (e: React.DragEvent) => {
+    if (!isMediaDrag(e.dataTransfer)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const { opts } = dropSpot(e);
+    hideInsert();
+    const payload = dropPayload(e.dataTransfer);
+    if (payload) void dropOnTimeline(app, nodeId, payload, opts);
+  };
+
   const remove = () => {
     if (!sel) return;
     write(removeClip(editRef.current, sel));
@@ -199,7 +250,7 @@ export function MediaEditor({ nodeId, onClose, sheet = false }: { nodeId: string
     ed.beginHold();
     const base = editRef.current;
     const ids = new Set(groupOf(base, clip.id).map((c) => c.id));
-    const targets = snapTargets(base, ids, playhead());
+    const targets = snapTargets(base, ids, playhead(), marks);
     const snap = (t: number, alt: boolean) => (alt ? t : snapTime(t, targets, thr));
     dragWindow(
       (ev) => {
@@ -244,7 +295,7 @@ export function MediaEditor({ nodeId, onClose, sheet = false }: { nodeId: string
   if (!node) return null;
   const popClip = pop ? edit.clips.find((c) => c.id === pop) : undefined;
   return (
-    <div ref={root} className={`rs-tl${collapsed ? ' is-collapsed' : ''}${sheet ? ' rs-tl--sheet' : ''}`} style={collapsed || sheet ? undefined : { height: h }} tabIndex={-1} role="region" aria-label="Media timeline">
+    <div ref={root} className={`rs-tl${collapsed ? ' is-collapsed' : ''}${sheet ? ' rs-tl--sheet' : ''}`} style={collapsed || sheet ? undefined : { height: h }} tabIndex={-1} role="region" aria-label="Media timeline" onDragOver={onDragOver} onDrop={onDrop} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) hideInsert(); }}>
       {!collapsed && !sheet && <div className="rs-tl__grip" onPointerDown={grip} role="separator" aria-orientation="horizontal" title="Drag to resize the editor" />}
       {sheet ? (
         <div className="rs-tl__head rs-tl__head--sheet">
@@ -262,28 +313,31 @@ export function MediaEditor({ nodeId, onClose, sheet = false }: { nodeId: string
               y={more.y}
               onClose={() => setMore(null)}
               items={[
-                { label: 'Set project length to this edit', checked: setsLength, onClick: () => ed.setParam(nodeId, 'setsLength', !setsLength) },
+                { label: 'Set project length to this edit', checked: setsLength, onClick: toggleLength },
+                { label: 'Fit to loop', checked: fitting, disabled: loop === undefined, reason: setsLength ? 'Set a Loop length in the transport first' : 'Turn on Set project length, then set a Loop length in the transport', onClick: toggleFit },
                 { label: 'Reset zoom', onClick: () => setPps(60) },
               ]}
             />
           )}
         </div>
       ) : (
-      <div className="rs-tl__head">
+      <div className="rs-tl__head rs-tl__head--media">
         <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={toggle} aria-expanded={!collapsed} title={collapsed ? 'Expand the editor' : 'Collapse the editor'}><span style={{ display: 'inline-flex', transform: collapsed ? 'rotate(180deg)' : undefined }}><Icon name="chevronDown" /></span></button>
         <span className="rs-caps">Edit{node.label ? ` · ${node.label}` : ''}</span>
-        <span className="rs-tl__len rs-num" title="Length of the edit">{formatTime(end)}</span>
+        <span className="rs-tl__len rs-num" title={fitted === null ? 'Length of the edit' : `The project is ${loops} whole ${loops === 1 ? 'loop' : 'loops'} long: ${over > 0.05 || over < -0.05 ? fitSays : 'the edit fits exactly'}.`}>{lenText}</span>
         <span className="rs-tl__sp" />
         {!collapsed && <>
           <button className="rs-btn" onClick={(e) => setAdding({ anchor: e.currentTarget.getBoundingClientRect() })} title="Pick a picture or video from this project's media and add it to the end of the edit"><Icon name="plus" /> Add clip</button>
-          <button className={`rs-btn${setsLength ? ' is-on' : ''}`} onClick={() => ed.setParam(nodeId, 'setsLength', !setsLength)} aria-pressed={setsLength} title="The whole project (playback and export) becomes exactly as long as this edit.">Set project length</button>
+          <button className={`rs-btn${setsLength ? ' is-on' : ''}`} onClick={toggleLength} aria-pressed={setsLength} title="The whole project (playback and export) becomes exactly as long as this edit.">Set project length</button>
+          {loop !== undefined && <button className={`rs-btn${fitting ? ' is-on' : ''}`} onClick={toggleFit} aria-pressed={fitting} title="The project becomes the nearest whole number of loops to this edit, so it loops in time.">Fit to loop</button>}
           <button className="rs-btn" onClick={split} title="Cut the selected clip at the playhead (S)">Split</button>
           <button className="rs-btn" onClick={remove} disabled={!sel} title="Delete the selected clip (Del)"><Icon name="trash" /></button>
-          <div style={{ width: 120 }}><NumberField label="Zoom" min={10} max={400} integer value={pps} defaultValue={60} onChange={setPps} /></div>
+          <div style={{ width: 96 }}><NumberField label="Zoom" min={10} max={400} integer value={pps} defaultValue={60} onChange={setPps} /></div>
         </>}
-        <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={onClose} aria-label="Close"><Icon name="close" /></button>
+        <button className="rs-btn rs-btn--icon rs-btn--ghost rs-tl__close" onClick={onClose} aria-label="Close"><Icon name="close" /></button>
       </div>
       )}
+      {sheet && fitted !== null && <div className="rs-tl__fitline rs-num">{lenText} · {fitSays}</div>}
       {!collapsed && <div className="rs-tl__body">
         <div ref={heads} className="rs-tl__heads" style={{ width: headW }}>
           <div className="rs-tl__corner" style={{ height: RULER }} />
@@ -317,6 +371,7 @@ export function MediaEditor({ nodeId, onClose, sheet = false }: { nodeId: string
             {lanes.map((l, i) => (
               <div key={`${l.kind}${l.track}`} className={`rs-tl__lane${i === nV ? ' rs-tl__lane--split' : ''}`} data-lane={`${l.kind}${l.track}`} data-kind={l.kind} data-track={l.track} style={{ height: TRACK_H }} onPointerDown={(e) => { if (e.target === e.currentTarget) setSel(null); }}>
                 <div className="rs-tl__loop rs-tl__loop--lane" style={{ width: project.duration * pps }} />
+                {loop !== undefined && loop * pps >= 8 && <div className="rs-tl__marks" style={{ backgroundSize: `${loop * pps}px 100%` }} />}
                 {edit.clips.filter((c) => c.kind === l.kind && c.track === l.track).map((c) => (
                   <div
                     key={c.id}
@@ -355,9 +410,10 @@ export function MediaEditor({ nodeId, onClose, sheet = false }: { nodeId: string
                 })}
               </div>
             ))}
-            {edit.clips.length === 0 && <div className="rs-tl__empty" style={{ position: 'absolute', left: 0, right: 0, top: RULER + TRACK_H }}>{sheet ? 'Tap Add clip to put a picture or video here. Each one is added at the end.' : 'Click Add clip, or wire pictures into the Clips input of this node (and sounds into Sounds): each one is added at the end.'}</div>}
+            {edit.clips.length === 0 && <div className="rs-tl__empty" style={{ position: 'absolute', left: 0, right: 0, top: RULER + TRACK_H }}>{sheet ? 'Tap Add clip to put a picture or video here. Each one is added at the end.' : 'Drop files here or click Add clip. You can also wire pictures into the Clips input of this node (and sounds into Sounds): each one is added at the end.'}</div>}
             <div className="rs-tl__end" style={{ left: end * pps }} title="End of the edit" />
             <div ref={head} className="rs-tl__playhead" />
+            <div ref={insert} className="rs-tl__insert" />
           </div>
         </div>
       </div>}

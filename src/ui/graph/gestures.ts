@@ -25,6 +25,7 @@ import { squarePath } from './wireRoute';
 import { inputsAccepting } from '../lib/sockets';
 import { compatibleSockets } from '../lib/compat';
 import { setRemoteHold } from '../store/features';
+import { MEDIA_TIMELINE_ID } from '../../engine/lib/media-edit';
 import { wireError } from '../lib/wireConvert';
 import { applyWireStates, changeChip, clearWireStates } from './wireStates';
 import { canConnect } from '../../engine/define';
@@ -38,6 +39,45 @@ import { NEAR_PX, visibleRects, wireHints, type NodeRect } from '../lib/wireNear
 const THRESHOLD = 3;
 export const ASSET_MIME = 'application/x-rsmps-asset';
 
+/** Is this a drag of files from the computer, or of items from the Media panel? */
+export const isMediaDrag = (dt: DataTransfer): boolean => Array.from(dt.types).some((t) => t === ASSET_MIME || t === 'Files');
+
+export type DropPayload = { ids: string[] } | { files: File[] };
+
+/** What was dropped. Read at once: the DataTransfer is empty after the first await. */
+export function dropPayload(dt: DataTransfer): DropPayload | null {
+  const raw = dt.getData(ASSET_MIME);
+  if (raw) {
+    try {
+      const ids = JSON.parse(raw) as unknown;
+      return Array.isArray(ids) ? { ids: ids.filter((x): x is string => typeof x === 'string') } : null;
+    } catch {
+      return null;
+    }
+  }
+  return dt.files.length ? { files: Array.from(dt.files) } : null;
+}
+
+/** Put dropped media on a Media Timeline: files are imported first; if the timeline is no longer in view by then they just stay in the media. */
+export async function dropOnTimeline(app: Pick<AppCtx, 'ed' | 'io'>, timelineId: string, payload: DropPayload, opts?: Parameters<AppCtx['ed']['addClipsToTimeline']>[2]): Promise<void> {
+  const { ed, io } = app;
+  if ('ids' in payload) {
+    ed.addClipsToTimeline(timelineId, payload.ids, opts);
+    return;
+  }
+  const media = payload.files.filter((f) => !f.name.toLowerCase().endsWith(NODE_FILE_EXT));
+  if (!media.length) return ed.toast('Drop saved nodes on an empty part of the graph.', 'info');
+  const where = () => `${ed.state.activeProject} ${ed.state.path.join('/')}`;
+  const from = where();
+  try {
+    const ids = (await io.library.add(media)).map((i) => i.id);
+    if (where() !== from || !ed.state.level.nodes.some((n) => n.id === timelineId)) return ed.toast('Added to the media only: the timeline they were dropped on is no longer open.', 'info');
+    ed.addClipsToTimeline(timelineId, ids, opts);
+  } catch (err) {
+    ed.toast(`Import failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
+  }
+}
+
 export type Gestures = ReturnType<typeof createGestures>;
 
 export function createGestures(app: AppCtx) {
@@ -45,6 +85,8 @@ export function createGestures(app: AppCtx) {
   const reg = io.registry;
 
   const cls = (name: string, on: boolean) => ctl.root?.classList.toggle(name, on);
+  /** The Media Timeline node marked as the target of a media drag. */
+  let dropNode: HTMLElement | null = null;
   const dist = (ax: number, ay: number, bx: number, by: number) => Math.hypot(ax - bx, ay - by);
 
   function updateEdges(offsets: ReadonlyMap<string, { dx: number; dy: number }>) {
@@ -791,14 +833,27 @@ export function createGestures(app: AppCtx) {
       if (types.includes(ASSET_MIME) || types.includes('Files')) {
         e.preventDefault();
         e.dataTransfer.dropEffect = 'copy';
-        cls('is-drop', true);
+        // over a Media Timeline the drop goes into its edit: that node is marked, not the whole graph
+        const tl = timelineUnder(e.target);
+        markDropNode(tl);
+        cls('is-drop', !tl);
       }
     },
     onDragLeave() {
+      markDropNode(null);
       cls('is-drop', false);
     },
     async onDrop(e: RDragEvent<HTMLElement>) {
+      markDropNode(null);
       cls('is-drop', false);
+      const tl = timelineUnder(e.target);
+      const dropped = tl ? dropPayload(e.dataTransfer) : null;
+      // saved node files keep their own path below, wherever they are dropped
+      if (tl && dropped && !('files' in dropped && dropped.files.some((f) => f.name.toLowerCase().endsWith(NODE_FILE_EXT)))) {
+        e.preventDefault();
+        await dropOnTimeline(app, tl.dataset.nodeId!, dropped);
+        return;
+      }
       const at = ctl.toWorld(e.clientX, e.clientY);
       const raw = e.dataTransfer.getData(ASSET_MIME);
       if (raw) {
@@ -842,6 +897,17 @@ export function createGestures(app: AppCtx) {
       }
     },
   };
+
+  function timelineUnder(target: EventTarget): HTMLElement | null {
+    const el = (target as HTMLElement).closest?.<HTMLElement>('[data-node-id]') ?? null;
+    return el && ed.state.level.nodes.some((n) => n.id === el.dataset.nodeId && n.type === MEDIA_TIMELINE_ID) ? el : null;
+  }
+
+  function markDropNode(el: HTMLElement | null) {
+    if (dropNode !== el) dropNode?.classList.remove('is-droptarget');
+    el?.classList.add('is-droptarget');
+    dropNode = el;
+  }
 
   function placeAssets(ids: string[], at: { x: number; y: number }) {
     const lib = io.library.list();

@@ -366,10 +366,11 @@ export function clampProject(raw: unknown): ProjectSettings {
     lengthMode: p.lengthMode === 'absolute' ? 'absolute' : 'relative',
     referenceSide: clamp(p.referenceSide, 1, 16384, d.referenceSide),
   };
-  // The master loop length: dropped when it is not a usable number or is the same as the project length (absent already means that).
+  // The master loop length: dropped when it is not a usable number. One equal to the
+  // project length is kept: the length may be set by a Media Timeline that is fitted to this loop, and must not become the loop itself.
   if (p.loopLength !== undefined) {
     const v = clamp(p.loopLength, 0.01, 36000, out.duration);
-    if (typeof p.loopLength === 'number' && Number.isFinite(p.loopLength) && Math.abs(v - out.duration) > 1e-9) out.loopLength = v;
+    if (typeof p.loopLength === 'number' && Number.isFinite(p.loopLength)) out.loopLength = v;
   }
   if (p.loops !== undefined) {
     const n = Math.round(clamp(p.loops, 1, 100, 1));

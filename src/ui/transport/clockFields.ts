@@ -31,7 +31,8 @@ export function patchLoop(p: Pick<ProjectSettings, 'duration' | 'loopLength' | '
   const n = lengthLocked ? null : wholeLoops(clockOf(p));
   if (n === null) {
     // the length cannot follow (not a whole number of loops, or set by the Media Timeline): only the loop changes
-    return { loopLength: Math.abs(v - p.duration) < 1e-9 ? undefined : v };
+    // (a length set by the Media Timeline keeps its own loop even when the two are equal now: the edit may still grow)
+    return { loopLength: !lengthLocked && Math.abs(v - p.duration) < 1e-9 ? undefined : v };
   }
   return n === 1 ? { duration: v, loopLength: undefined } : { duration: round(v * n), loopLength: v };
 }

@@ -33,9 +33,9 @@ describe('project files: master loop length', () => {
   it('a file without it stays without it', () => {
     expect('loopLength' in parseProjectText(withProject({ duration: 12 })).project).toBe(false);
   });
-  it('drops a bad or redundant value', () => {
+  it('drops a bad value and keeps one equal to the length', () => {
     expect('loopLength' in parseProjectText(withProject({ duration: 4, loopLength: 'soon' })).project).toBe(false);
-    expect('loopLength' in parseProjectText(withProject({ duration: 4, loopLength: 4 })).project).toBe(false);
+    expect('loopLength' in parseProjectText(withProject({ duration: 4, loopLength: 4 })).project).toBe(true);
   });
 });
 

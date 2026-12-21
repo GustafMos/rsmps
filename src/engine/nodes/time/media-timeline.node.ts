@@ -1,7 +1,8 @@
 import { defineNode } from '../../define';
 import { defineAudio } from '../../audio/types';
 import { colorSources, wiredColor } from '../../lib/color-source';
-import { MEDIA_TIMELINE_ID, activeVideo, clipEnd, editEnd, formatTime, nearestTransition, normalizeEdit, resolveFades, transitionAt, weightAt, type EditClip, type MediaEdit } from '../../lib/media-edit';
+import { MEDIA_TIMELINE_ID, activeVideo, clipEnd, editEnd, formatTime, nearestTransition, normalizeEdit, soundClips, soundWeightAt, transitionAt, type EditClip, type MediaEdit, type SoundClip } from '../../lib/media-edit';
+import { fittedLength, validLoopLength } from '../../lib/clock';
 import type { NodeGpu, ImageValue } from '../../types';
 
 type Fit = 'contain' | 'cover' | 'stretch';
@@ -82,8 +83,9 @@ async function earlyPart(ctx: EarlyCtx, edit: MediaEdit, t: number, fit: Fit, si
  * Picture: for the current time only the clips that are on screen are pulled (the `clips` input is lazy), so a source that is not
  * showing is never evaluated. Visible clips are fitted onto the project canvas and composited bottom to top.
  * Sound: the same edit applied to sound. A clip made from a file with sound plays that file directly, at the right offset; a clip
- * for a wired `Sounds` source gates that wire (a live wire cannot be moved in time).
- * Length: with `setsLength` the project is exactly as long as the last clip (`projectLength`).
+ * for a wired `Sounds` source gates that wire (a live wire cannot be moved in time). A transition crossfades the two clips' own sounds.
+ * Length: with `setsLength` the project is exactly as long as the last clip (`projectLength`); with `fitLoop` too, the nearest whole number
+ * of master loops.
  */
 export default defineNode({
   id: MEDIA_TIMELINE_ID,
@@ -120,6 +122,14 @@ export default defineNode({
   params: {
     edit: { type: 'json', default: { clips: [] }, label: 'Edit', hint: 'The clips on the tracks. Edited in the editor (Open editor in the inspector).' },
     setsLength: { type: 'bool', default: false, label: 'Set project length', hint: 'The whole project (playback and export) becomes exactly as long as this edit.' },
+    fitLoop: {
+      type: 'bool',
+      default: false,
+      label: 'Fit to loop',
+      aka: ['Whole loops', 'Round to the loop'],
+      hint: 'Rounds the project length to the nearest whole number of loops, so repeating things end cleanly. Needs a Loop length that is different from the project length.',
+      visibleIf: (p) => !!p.setsLength,
+    },
     fit: {
       type: 'enum',
       default: 'contain',
@@ -138,10 +148,13 @@ export default defineNode({
     const tn = e.transitions?.length ?? 0;
     return `${n} clip${n === 1 ? '' : 's'} · ${formatTime(editEnd(e))}${tn > 0 ? ` · ${tn} transition${tn === 1 ? '' : 's'}` : ''}`;
   },
-  projectLength: (p) => {
+  projectLength: (p, project) => {
     if (!p.setsLength) return null;
     const end = editEnd(normalizeEdit(p.edit));
-    return end > 0 ? end : null;
+    if (!(end > 0)) return null;
+    // without its own loop length the loop IS the project length: fitting to it would chase its own tail
+    const loop = p.fitLoop ? validLoopLength(project?.loopLength) : undefined;
+    return loop === undefined ? end : fittedLength(end, loop);
   },
   async render(ctx) {
     const edit = normalizeEdit(ctx.params.edit);
@@ -200,13 +213,11 @@ export default defineNode({
     perWire: true,
     loadAssetsOnlyWhenWired: true,
     assets: (p) => [...new Set(normalizeEdit(p.edit).clips.filter((c) => c.kind === 'audio' && c.asset && !c.mute).map((c) => c.asset as string))],
-    create: () => ({ src: null as unknown, clips: [] as EditClip[], fades: new Map<string, { fadeIn: number; fadeOut: number }>() }),
+    create: () => ({ src: null as unknown, clips: [] as SoundClip[] }),
     process(st, io) {
       if (st.src !== io.params.edit) {
         st.src = io.params.edit;
-        const edit: MediaEdit = normalizeEdit(io.params.edit);
-        st.clips = edit.clips.filter((c) => c.kind === 'audio' && !c.mute);
-        st.fades = resolveFades(edit);
+        st.clips = soundClips(normalizeEdit(io.params.edit));
       }
       const n = io.frames;
       const sr = io.sampleRate;
@@ -214,9 +225,9 @@ export default defineNode({
       const t1 = t0 + n / sr;
       const [ol, or] = io.out.audio;
       const wires = io.inWires?.sounds;
-      for (const c of st.clips) {
+      for (const s of st.clips) {
+        const c = s.clip;
         if (t1 <= c.start || t0 >= clipEnd(c)) continue;
-        const fades = st.fades.get(c.id);
         if (c.asset) {
           // A file's own sound, read at the clip's offset (linear interpolation).
           if (!io.time.playing) continue;
@@ -225,7 +236,7 @@ export default defineNode({
           const last = a.frames - 1;
           for (let i = 0; i < n; i++) {
             const t = t0 + i / sr;
-            const g = weightAt(c, t, fades);
+            const g = soundWeightAt(s, t);
             if (g <= 0) continue;
             const pos = (c.in + (t - c.start)) * a.sampleRate;
             const i0 = Math.floor(pos);
@@ -239,7 +250,7 @@ export default defineNode({
           const w = wires?.[c.source];
           if (!w) continue;
           for (let i = 0; i < n; i++) {
-            const g = weightAt(c, t0 + i / sr, fades);
+            const g = soundWeightAt(s, t0 + i / sr);
             if (g <= 0) continue;
             ol[i] += w[0][i] * g;
             or[i] += w[1][i] * g;

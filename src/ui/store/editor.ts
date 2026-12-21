@@ -76,7 +76,7 @@ import { PICTURE_WIDTH } from '../../engine/lib/points';
 import { reconcileMediaEdits, type DescribeSource } from '../../engine/lib/media-edit-graph';
 import { isDefaultProjectName } from '../lib/projectName';
 import { clipMap } from '../../engine/lib/media-time';
-import { DEFAULT_CLIP_SECONDS, MEDIA_TIMELINE_ID as MEDIA_TIMELINE, normalizeEdit as normalizeMediaEdit, type MediaEdit } from '../../engine/lib/media-edit';
+import { DEFAULT_CLIP_SECONDS, MEDIA_TIMELINE_ID as MEDIA_TIMELINE, formatTime, moveClip, normalizeEdit as normalizeMediaEdit, updateClip as updateMediaClip, type EditKind, type MediaEdit } from '../../engine/lib/media-edit';
 import { applyTake, normalizeTimeline, type LoopRecordMode } from '../../engine/audio/timeline';
 import { rateForFirstVideo } from '../lib/firstVideoRate';
 import { soundToWire } from '../lib/exportSound';
@@ -2964,6 +2964,66 @@ export class Editor {
       return null;
     }
     return this.addNodeAt(src.def.id, at, undefined, { [src.key]: assetIds });
+  }
+
+  /**
+   * Put media files on a Media Timeline, in ONE undo step: each gets its own source node (Media In for pictures and videos, the sound
+   * file node for sounds) wired into Clips or Sounds, so the edit stays in step with real wires. Without `start` the clips go on the end;
+   * with it they are laid one after another from there (pictures and sounds each in their own row of time) on `track`. `kind` says which
+   * kind of lane `track` belongs to: clips of the other kind use the first track. Returns the ids of the new clips.
+   */
+  addClipsToTimeline(timelineId: string, assetIds: readonly string[], opts: { start?: number; track?: number; kind?: EditKind } = {}): string[] {
+    const isTimeline = (n: NodeInstance) => n.id === timelineId && n.type === MEDIA_TIMELINE;
+    if (!this.level.nodes.some(isTimeline)) return [];
+    const lib = this.io.library.list();
+    const clips = () => normalizeMediaEdit(this.level.nodes.find(isTimeline)?.params.edit).clips;
+    const made: string[] = [];
+    const added: { name: string; title: string; port: 'clips' | 'sounds' }[] = [];
+    const skipped: string[] = [];
+    const cursor = { video: opts.start ?? 0, audio: opts.start ?? 0 };
+    this.asOneStep(() => {
+      for (const assetId of assetIds) {
+        const info = lib.find((a) => a.id === assetId);
+        const src = info && (info.kind === 'image' || info.kind === 'video' || info.kind === 'audio') ? sourceDefFor(this.registry, info.kind) : null;
+        if (!info || !src) {
+          skipped.push(info?.name ?? 'a missing file');
+          continue;
+        }
+        const port = info.kind === 'audio' ? 'sounds' : 'clips';
+        // left of the timeline, under the sources already wired into it (anything else in the way: the node slides to free space)
+        const tl = this.level.nodes.find(isTimeline)!;
+        const rects = nodeRects(this.level, this.registry);
+        const wired = [...wiresInto(this.level, timelineId, 'clips'), ...wiresInto(this.level, timelineId, 'sounds')];
+        const bottoms = wired.map((e) => rects.get(e.from.node)).filter((r): r is NonNullable<typeof r> => !!r).map((r) => r.y + r.h + 24);
+        const at = { x: Math.round(tl.x - 300), y: Math.round(bottoms.length ? Math.max(...bottoms) : tl.y) };
+        const before = new Set(clips().map((c) => c.id));
+        if (!this.addNodeAt(src.def.id, at, { side: 'in', node: timelineId, port, type: port === 'clips' ? 'image' : 'audio' }, { [src.key]: [assetId] })) continue;
+        const fresh = clips().filter((c) => !before.has(c.id));
+        if (!fresh.length) continue;
+        const main = fresh.find((c) => c.kind === (port === 'clips' ? 'video' : 'audio')) ?? fresh[0];
+        this.setMediaEdit(timelineId, (e) => {
+          // a sound file's clip plays the file itself, so it starts from its beginning wherever it is put, and is as long as the file
+          let next = port === 'sounds' ? updateMediaClip(e, main.id, { asset: assetId, name: info.name, in: 0, duration: info.duration > 0 ? info.duration : DEFAULT_CLIP_SECONDS }) : e;
+          if (opts.start !== undefined) {
+            const track = opts.track !== undefined && (opts.kind === undefined || opts.kind === main.kind) ? opts.track : 0;
+            next = moveClip(next, main.id, cursor[main.kind], track);
+          }
+          return next;
+        });
+        const placed = clips().find((c) => c.id === main.id);
+        if (placed) cursor[main.kind] = placed.start + placed.duration;
+        made.push(...fresh.map((c) => c.id));
+        added.push({ name: info.name, title: src.def.title, port });
+      }
+    });
+    const where = opts.start === undefined ? 'at the end of the edit' : `at ${formatTime(Math.max(0, opts.start))}`;
+    const one = added.length === 1 ? added[0] : null;
+    const said = [
+      one ? `Added "${one.name}" ${where} (${/^[aeiou]/i.test(one.title) ? 'an' : 'a'} ${one.title} node wired into ${one.port === 'clips' ? 'Clips' : 'Sounds'}).` : added.length ? `Added ${added.length} files ${where}, each through its own node wired into the timeline.` : '',
+      skipped.length ? `Skipped ${skipped.join(', ')}: only pictures, videos and sounds go on a timeline.` : '',
+    ].filter(Boolean).join(' ');
+    if (said) this.toast(said, added.length ? 'ok' : 'info');
+    return made;
   }
 
   /** Commit a finished node drag: positions, frame membership and optional insertion on a wire, as ONE undo step. */
