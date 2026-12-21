@@ -770,7 +770,8 @@ html[data-look='float'][data-vp='phone'] .rs-pshell__scroll { background: var(--
 html[data-look='float'][data-vp='phone'] .rs-pshell__scroll > .rs-insp { background: transparent; }
 html[data-look='float'][data-vp='phone'] .rs-pshell__pane--media > .rs-left { background: var(--card); border: 1px solid var(--card-line); border-radius: 18px; box-shadow: var(--shadow-card); overflow: hidden; }
 html[data-look='float'][data-vp='phone'] .rs-insp__tabs { margin: var(--s-2) var(--s-3); }
-html[data-look='float'][data-vp='phone'] .rs-insp__row, html[data-look='float'][data-vp='phone'] .rs-row { min-height: 44px; }
+/* never on .rs-row: node rows have a fixed height, wires are drawn to positions computed from it (lib/layout.ts) */
+html[data-look='float'][data-vp='phone'] .rs-insp__row { min-height: 44px; }
 /* More tab: rows 44 px+ on one card */
 html[data-look='float'][data-vp='phone'] .rs-more { background: var(--card); border: 1px solid var(--card-line); border-radius: 18px; box-shadow: var(--shadow-card); }
 html[data-look='float'][data-vp='phone'] .rs-more__rows { border-top: 0; }
