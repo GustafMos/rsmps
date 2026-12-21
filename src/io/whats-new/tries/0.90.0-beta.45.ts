@@ -50,4 +50,25 @@ export const TRIES: Try[] = [
     wires: ['obj.model>pts.model', 'pts>pf', 'pf>draw', 'draw>out'],
     focus: 'pf',
   },
+  {
+    id: 'b90-45-wire-dots-phone',
+    version: '0.90.0-beta.45',
+    title: 'Wires end on their dots on a phone',
+    where: 'phone',
+    steps: [
+      'Open Graph and zoom in on the wire from Noise into Blur.',
+      'Look at the wire from the Gradient into Mask on CRT Basic.',
+      'Wire Noise into Image on CRT Basic yourself.',
+    ],
+    expect: 'Every wire ends in the middle of its dot, and the Mask wire ends on the Mask dot, not down at a setting.',
+    nodes: [
+      { id: 'noise', type: 'noise', label: 'Noise', at: [0, 0] },
+      { id: 'blur', type: 'blur', label: 'Blur', at: [340, 0] },
+      { id: 'grad', type: 'gradient', label: 'Gradient', at: [0, 360] },
+      { id: 'crt', type: 'crt', label: 'CRT Basic', at: [340, 360] },
+      out(680),
+    ],
+    wires: ['noise>blur', 'grad>crt.mask', 'blur>out'],
+    focus: 'crt',
+  },
 ];

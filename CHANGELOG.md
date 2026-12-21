@@ -14,6 +14,8 @@ Big point clouds keep their selections and formulas on the graphics card.
 
 ### Fixed
 - Blend no longer drops the custom values of a big point cloud.
+- Phone, Floating cards look: wires end exactly on their dots again (every dot sat 9 px too low).
+- CRT Basic: a wire into Mask no longer ends down at the "RGB phosphor mask" setting, and that setting stays editable.
 
 ## [0.90.0-beta.44] - 2026-12-21
 
