@@ -46,7 +46,7 @@ export default defineNode({
   previewOutput: 'image',
   defaultPins: ['length', 'fade'],
   params: {
-    length: { type: 'number', default: 10, min: 1, max: MAX_TRAIL_FRAMES, softMax: 40, step: 1, integer: true, label: 'Length in frames', hint: 'How many frames back each tail reaches. A longer tail on very many points is cut shorter (up to 1,500,000 points in all).' },
+    length: { type: 'number', perFrame: 'count', default: 10, min: 1, max: MAX_TRAIL_FRAMES, softMax: 40, step: 1, integer: true, label: 'Length in frames', hint: 'How many frames back each tail reaches. A longer tail on very many points is cut shorter (up to 1,500,000 points in all).' },
     fade: { type: 'bool', default: true, label: 'Fade out', hint: 'On: the tail gets thinner and darker toward its end, and its points get smaller.' },
     colorFrom: {
       type: 'enum',
@@ -55,7 +55,7 @@ export default defineNode({
       options: [{ value: 'points', label: 'Color of the points' }, { value: 'fixed', label: 'One color' }],
     },
     color: { type: 'color', default: [0.6, 0.85, 1, 1], label: 'Line color', visibleIf: (p) => p.colorFrom === 'fixed' },
-    step: { type: 'number', default: 1, min: 1, max: 30, step: 1, integer: true, label: 'Frames apart', advanced: true, hint: '1 = a point for every frame. 3 = one for every third frame: the same tail length (Length in frames) is covered with a third of the points.' },
+    step: { type: 'number', perFrame: 'count', perFrameKeep: [1], default: 1, min: 1, max: 30, step: 1, integer: true, label: 'Frames apart', advanced: true, hint: '1 = a point for every frame. 3 = one for every third frame: the same tail length (Length in frames) is covered with a third of the points.' },
     thickness: { type: 'number', default: 0, min: 0, max: 5, softMax: 0.2, step: 0.001, scrubSpan: 0.1, label: 'Thickness', advanced: true, hint: 'How thick the lines are at the head, in scene units. 0 = worked out from the spacing of the points.' },
     ...VIEW_PARAMS,
   },

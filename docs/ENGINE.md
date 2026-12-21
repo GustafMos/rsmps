@@ -557,6 +557,12 @@ Terrain keeps its black wire and strip as the single exception. A node's strip c
 - **Whole levels / cells / spacings per loop.** Infinite Zoom (levels), Array (cells), 3D Array (spacings) take integer `cycles` params. A per-copy color that travels with the copy
   only loops when its period divides the travel: with Loop on this is now closed for the user (see "Loop snapping"); "color follows the depth on screen" still always loops.
 
+- **Changing FPS keeps the look** (`lib/fps-retime.ts`). The transport promises that FPS changes no speed, but some settings count PROJECT frames. Such a number param says so with
+  `perFrame` (`count`, `add`, `multiply`, `lose`, `spread`; see types.ts, with `perFrameWhen`, `perFrameKeep` and `perFrameStride`). When the user changes FPS, or a first clip sets
+  it, `retimeForFps` rewrites those settings in the same undo step (also inside groups and in exposed group values) and one message says how many. Nothing in rendering reads the
+  mark, so there is no upgrade step and saved projects stay pixel identical. A memo kept by the editor makes 25 -> 30 -> 25 give the same numbers back. A node with a stored bake
+  is left as it is. Mark every new setting that counts project frames; not quality settings, a source's own frame rate, or print and export settings.
+
 - **Loop snapping** (`lib/loop-snap.ts`; pure, unit-tested; every node uses it instead of ad-hoc rounding). One-click looping: with the project's Loop switch on, an animated node repeats
   exactly over the project length whatever numbers the user typed. With Loop off every function returns its input and nothing changes (there is a checksum test). The rules:
   1. **Rates per loop**: rounded to the nearest whole number of cycles (half away from zero), never to 0 unless the user's value is 0 (0 < |v| < 1 goes to +-1): `wholeCycles(rate, loop)`.
