@@ -83,11 +83,13 @@ it('a pass cut between two groups of tiles gives the same bytes as one traced in
   const h = await H();
   const g = doc({ rtViewSamples: 6, rtRenderSamples: 6 });
   const budget = rtLimits.askBudgetMs;
-  rtLimits.askBudgetMs = 1; // every ask ends after its first group of tiles
+  rtLimits.askBudgetMs = 1e-6; // every ask ends after its first group of tiles
+  rtLimits.tile = 16; // several groups per pass: on a fast card the tiles would grow past this small picture and no pass would be cut
   const before = rtStats.traceCalls;
   const small = await settle(g, 2000);
   rtLimits.askBudgetMs = budget;
-  expect(rtStats.traceCalls - before).toBeGreaterThan(6); // several asks, passes cut part way
+  rtLimits.tile = undefined;
+  expect(rtStats.traceCalls - before).toBeGreaterThan(12); // several asks per pass, cut part way
   expect(small.done).toMatch(/done · 6 samples/);
   const a = new Uint8ClampedArray((await h.pixels((await h.engine.evaluate({ graph: g, node: 's', port: 'image' })).value as ImageValue)).data);
   h.engine.clear();
