@@ -23,6 +23,7 @@ A small video editor: arrange the clips wired into it on tracks (trim, move, fad
 
 - **Edit**: The clips on the tracks. Edited in the editor (Open editor in the inspector).
 - **Set project length**: The whole project (playback and export) becomes exactly as long as this edit. A switch, off to start with.
+- **Fit to loop**: Rounds the project length to the nearest whole number of loops, so repeating things end cleanly. Needs a Loop length that is different from the project length. A switch, off to start with.
 - **Clip fit**: Choices: Fit inside; Fill; Stretch. Starts as Fit inside.
 - **Background**: Shown where no clip covers the frame. Transparent by default. Wire a picture to paint it pixel by pixel. A color, starting at #000000.
 
@@ -44,3 +45,9 @@ A small video editor: arrange the clips wired into it on tracks (trim, move, fad
 
 - [Media In](media-in.md)
 - [Output](image-out.md)
+
+## See it working
+
+These templates use it. Open one and press play.
+
+- **Cut with a custom transition** (template): Two clips on a Media Timeline with an iris transition on the cut, built in its own frame. Put your clips in place of the two pictures.

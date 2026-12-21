@@ -4,6 +4,23 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+## [0.90.0-beta.44] - 2026-12-21
+
+Drop files onto the Media Timeline, fit an edit to the loop, and sound that crossfades across transitions.
+
+### Added
+- **Drop files onto the Media Timeline.** Drag pictures, videos or sounds from your computer or from the Media panel into the editor. On a track they land at that moment and on that track (they snap to clip edges, the playhead and whole loops; hold Alt for no snapping), and a thin line shows where. Anywhere else in the editor, or on the Media Timeline node on the graph, they are added at the end. Each file gets its own node wired into Clips or Sounds, and one Undo takes the whole drop back. A dropped sound plays from its own start and is as long as the file.
+- **Fit to loop.** When the project has its own Loop length, the Media Timeline editor has a "Fit to loop" switch (on a phone in the "..." menu): the project becomes the whole number of loops nearest to your edit. The editor shows the length and the number of loops, says how much is cut off or left empty, and draws a line at every loop that clips snap to.
+- **Sound crossfade across transitions.** Where two clips with sound meet in a transition, one sound now fades out while the other fades in.
+- **Template: Cut with a custom transition.** Two clips on a Media Timeline with an iris transition already built on the cut.
+
+### Changed
+- Turning "Set project length" off also turns "Fit to loop" off.
+- A transition now sits as a tab over the top of its cut, so you can still drag the two clips' edges underneath it (on the phone that lane is taller).
+- Very short transitions stay easy to tap and resize, and the block shows its length when there is room.
+- The transition's settings now sit at the bottom of the editor instead of covering the tracks.
+- A custom transition now follows the clips' opacity: half-transparent clips stay half-transparent while it runs.
+
 ## [0.90.0-beta.43] - 2026-12-21
 
 Transitions between clips in the Media Timeline, built as nodes you can change.

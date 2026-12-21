@@ -57,3 +57,9 @@ Changes from picture A to picture B with a chosen style: dither dissolves (order
 ## Connect next
 
 - [Switch](switch.md)
+
+## See it working
+
+These templates use it. Open one and press play.
+
+- **Cut with a custom transition** (template): Two clips on a Media Timeline with an iris transition on the cut, built in its own frame. Put your clips in place of the two pictures.
