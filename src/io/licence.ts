@@ -83,4 +83,6 @@ export function applyVerdict(rec: LicenceRecord, v: Verdict, now: number): Licen
 }
 
 /** Gumroad product ids of the plugins the app's maker sells. A pack shows the Official badge only when it says so AND its product is listed here. */
-export const OFFICIAL_PRODUCTS: readonly string[] = [];
+export const OFFICIAL_PRODUCTS: readonly string[] = [
+  'F1HqA-CU_QR1RSzH_JDmNA==', // RSMPS Tabletop
+];
