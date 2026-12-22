@@ -34,6 +34,26 @@ type Quality = keyof typeof COUNT;
 
 const isCustom = (p: Record<string, unknown>) => p.look === 'custom';
 const isBox = (p: Record<string, unknown>) => p.container === 'box';
+/** Width and depth: the walls of a box, or the area it rains over. */
+const hasArea = (p: Record<string, unknown>) => isBox(p) || p.start === 'rain';
+/** Rain that has fallen this far under the floor height is not drawn (it would only stretch the surface's grid). */
+const RAIN_GONE = 1;
+const rainSeen = new WeakMap<Float32Array, { floor: number; out: Float32Array }>();
+function rainInSight(p: Float32Array, floor: number): Float32Array {
+  const hit = rainSeen.get(p);
+  if (hit && hit.floor === floor) return hit.out;
+  const out = new Float32Array(p.length);
+  let n = 0;
+  for (let i = 0; i < p.length; i += 3) {
+    if (p[i + 1] < floor - RAIN_GONE) continue;
+    out[n++] = p[i];
+    out[n++] = p[i + 1];
+    out[n++] = p[i + 2];
+  }
+  const cut = out.subarray(0, n);
+  rainSeen.set(p, { floor, out: cut });
+  return cut;
+}
 const isBlobOrPour = (p: Record<string, unknown>) => p.start !== 'dam';
 const floaterCount = (p: Record<string, unknown>): number => normalizeFloaters(p.floaters).length;
 /** The Motion output of floater `i` (1-based): it moves the object that floats or sinks. */
@@ -47,18 +67,18 @@ export default defineNode({
   title: 'Liquid 3D',
   category: 'elements',
   description:
-    'A small 3D liquid that pours, splashes and settles: water, honey, slime, lava or milk, drawn as one smooth glossy surface. Add it and water pours from above into an invisible box standing on the floor. Pick a Look, or choose a different Start (drop a blob, dam break). Seen through the same Camera as 3D Objects, so it lines up with them in a Stack. It starts again from the start every loop.',
+    'A small 3D liquid that pours, splashes and settles: water, honey, slime, lava or milk, drawn as one smooth glossy surface. Add it and water pours from above into an invisible box standing on the floor. Pick a Look, or choose a different Start (drop a blob, dam break, rain). Seen through the same Camera as 3D Objects, so it lines up with them in a Stack. It starts again from the start every loop.',
   guide: {
     does: 'A real 3D liquid that pours, splashes and settles into a pool, drawn as glossy water (or honey, slime, lava, milk). It pours as soon as you add it, with nothing wired.',
     steps: [
-      'Add it. Water already pours from above into an invisible box on the floor (y = -1, where a default 3D Object stands). Pick a Look (Water, Honey, Slime, Lava, Milk) and a Start (Pour from above, Drop a blob, Dam break).',
+      'Add it. Water already pours from above into an invisible box on the floor (y = -1, where a default 3D Object stands). Pick a Look (Water, Honey, Slime, Lava, Milk) and a Start (Pour from above, Drop a blob, Dam break, Rain). Rain falls over Box width x Box depth around Pour X and Z from the Height, all the time.',
       'Amount is how much liquid. Container sets what holds it: a box, just the open floor, or nothing. Quality sets how many particles it uses: Phone-friendly is light enough for real time. Calculate on chooses the graphics card (fast) or the processor (slower, works everywhere).',
       'To see it from another angle, wire a Camera into Camera; to layer it with 3D Objects or a Water Surface, put them in a Stack with the same Camera. Or press Put in a 3D Scene: the scene draws it with its own Camera, Sky and light, and Position X, Y and Z move the liquid\'s box. A 360 sky picture in Sky picture changes what it reflects.',
-      'To make a 3D Object float or sink in it, select the object and choose Floats or Sinks under Put in liquid. Liquid flows around it wires the object\'s 3D Model into Things in the liquid (up to 32 boxes and 32 capsules). A liquid cannot loop: it starts again every loop, like Physics. Start at delays the pour.',
+      'To make a 3D Object float or sink in it, select the object and choose Floats or Sinks under Put in liquid. Liquid flows around it wires the object\'s 3D Model into Things in the liquid: the liquid meets the real shape of up to 8 parts, further parts and plain boxes count as boxes (up to 32), posed characters as capsules. Rain on it (on a 3D Object, 3D Modeler or 3D Scene) sets up rain over your models in one press. A liquid cannot loop: it starts again every loop, like Physics. Start at delays the pour.',
     ],
     seeAlso: ['object-3d', 'water-surface', 'physics', 'fluid-2d'],
   },
-  keywords: ['liquid', 'fluid', 'water', 'pour', 'splash', 'honey', 'slime', 'lava', 'milk', 'simulation', '3d', 'sph', 'particles', 'drip', 'spill', 'flood', 'dam break', 'goo'],
+  keywords: ['liquid', 'fluid', 'water', 'pour', 'splash', 'honey', 'slime', 'lava', 'milk', 'simulation', '3d', 'sph', 'particles', 'drip', 'spill', 'flood', 'dam break', 'goo', 'rain', 'raindrops', 'shower', 'wet'],
   inputs: {
     camera: { type: 'camera', label: 'Camera' },
     environment: { type: 'image', label: 'Sky picture (360°)' },
@@ -80,14 +100,15 @@ export default defineNode({
       type: 'enum',
       default: 'pour',
       label: 'Start',
-      hint: 'How the liquid begins. Pour from above: a stream falls in. Drop a blob: one big drop falls and splashes. Dam break: a block of liquid at one side is let go and sloshes across.',
+      hint: 'How the liquid begins. Pour from above: a stream falls in. Drop a blob: one big drop falls and splashes. Dam break: a block of liquid at one side is let go and sloshes across. Rain: drops fall from the Height all over Box width x Box depth, for the whole clip.',
       options: [
         { value: 'pour', label: 'Pour from above' },
         { value: 'drop', label: 'Drop a blob' },
         { value: 'dam', label: 'Dam break' },
+        { value: 'rain', label: 'Rain' },
       ],
     },
-    amount: { type: 'number', default: 1, min: 0.2, max: 3, step: 0.01, label: 'Amount', hint: 'How much liquid there is. 1 fills the default box about a quarter full. The same number of particles is spread over more or less liquid, so it stays smooth.' },
+    amount: { type: 'number', default: 1, min: 0.2, max: 3, step: 0.01, label: 'Amount', hint: 'How much liquid there is (for Rain: how much water is in the air and on things). 1 fills the default box about a quarter full. The same number of particles is spread over more or less liquid, so it stays smooth.' },
     pourX: { advanced: true, type: 'number', default: 0, min: -10, max: 10, step: 0.01, scrubSpan: 4, label: 'Pour X', group: 'Pour', hint: 'Where the stream or blob is: left and right. 0 is the middle of the box.', visibleIf: isBlobOrPour },
     pourZ: { advanced: true, type: 'number', default: 0, min: -10, max: 10, step: 0.01, scrubSpan: 4, label: 'Pour Z', group: 'Pour', hint: 'Where the stream or blob is: toward or away from the camera (away is positive).', visibleIf: isBlobOrPour },
     pourHeight: { advanced: true, type: 'number', default: 2, min: 0.3, max: 10, softMax: 5, step: 0.01, scrubSpan: 4, label: 'Height', group: 'Pour', hint: 'How high above the floor the stream starts, or the blob hangs.', visibleIf: isBlobOrPour },
@@ -103,9 +124,9 @@ export default defineNode({
         { value: 'none', label: 'None' },
       ],
     },
-    boxWidth: { advanced: true, type: 'number', default: 2, min: 0.5, max: 8, step: 0.01, scrubSpan: 4, label: 'Box width', group: 'Container', hint: 'Left to right. The default 3D Object is about 2 wide.', visibleIf: isBox },
-    boxDepth: { advanced: true, type: 'number', default: 2, min: 0.5, max: 8, step: 0.01, scrubSpan: 4, label: 'Box depth', group: 'Container', hint: 'Toward and away from the camera.', visibleIf: isBox },
-    floorHeight: { advanced: true, type: 'number', default: -1, min: -50, max: 50, step: 0.01, scrubSpan: 8, label: 'Floor height', group: 'Container', hint: 'Up is positive. The default -1 is the bottom of a default 3D Object.', visibleIf: (p) => p.container !== 'none' },
+    boxWidth: { advanced: true, type: 'number', default: 2, min: 0.5, max: 8, step: 0.01, scrubSpan: 4, label: 'Box width', group: 'Container', hint: 'Left to right: the walls of the box, or how wide an area Rain falls on. The default 3D Object is about 2 wide.', visibleIf: hasArea },
+    boxDepth: { advanced: true, type: 'number', default: 2, min: 0.5, max: 8, step: 0.01, scrubSpan: 4, label: 'Box depth', group: 'Container', hint: 'Toward and away from the camera: the walls of the box, or how deep an area Rain falls on.', visibleIf: hasArea },
+    floorHeight: { advanced: true, type: 'number', default: -1, min: -50, max: 50, step: 0.01, scrubSpan: 8, label: 'Floor height', group: 'Container', hint: 'Up is positive. The default -1 is the bottom of a default 3D Object.', visibleIf: (p) => p.container !== 'none' || p.start === 'rain' },
     posX: { type: 'number', default: 0, min: -100, max: 100, softMax: 10, step: 0.01, scrubSpan: 8, label: 'Position X', group: 'Place in a scene', hint: 'Moves the whole liquid and its box: left and right. 0 keeps it where it is on its own. Moving it does not restart the liquid.' },
     posY: { type: 'number', default: 0, min: -100, max: 100, softMax: 10, step: 0.01, scrubSpan: 8, label: 'Position Y', group: 'Place in a scene', hint: 'Moves the whole liquid and its box: up is positive. The box floor starts at the Floor height; raise this to stand it on a table or hill.' },
     posZ: { type: 'number', default: 0, min: -100, max: 100, softMax: 10, step: 0.01, scrubSpan: 8, label: 'Position Z', group: 'Place in a scene', hint: 'Moves the whole liquid and its box: toward or away from the camera (away is positive).' },
@@ -198,7 +219,8 @@ export default defineNode({
       device: useGpu ? 'gpu' : 'cpu',
       count: useGpu ? gpuCount : Math.min(gpuCount, CPU_MAX_PARTICLES),
       start: p.start as LiquidStart,
-      volume: r3(2.4 * (p.amount as number)),
+      // rain is thin: the same particles over less water, so the drops are small
+      volume: r3((p.start === 'rain' ? 0.16 : 2.4) * (p.amount as number)),
       pour: [r3(p.pourX as number), r3(p.pourZ as number)],
       height: r3(p.pourHeight as number),
       container: p.container as LiquidContainer,
@@ -269,6 +291,7 @@ export default defineNode({
       run = getLiquidRun(spec);
       positions = await run.get(k, await feedFor(run), { lookahead: ctx.quality === 'preview' });
     }
+    if (spec.start === 'rain') positions = rainInSight(positions, spec.floor);
     // where each floating thing is now: the Motion wire of the object it belongs to
     const out: Record<string, unknown> = {};
     const bodies = floaters.length ? run.bodies(k) : null;
@@ -299,9 +322,11 @@ export default defineNode({
     });
     let model = null;
     if (ctx.wants('model')) {
-      const w = spec.container === 'box' ? spec.boxW / 2 : 2;
-      const d = spec.container === 'box' ? spec.boxD / 2 : 2;
-      model = modelValue([liquidPart({ positions, spacing: run.spacing, look, box: { min: [-w, spec.floor, -d], max: [w, spec.floor + 1.5, d] } }, place)]);
+      const rain = spec.start === 'rain';
+      const w = spec.container === 'box' || rain ? spec.boxW / 2 : 2;
+      const d = spec.container === 'box' || rain ? spec.boxD / 2 : 2;
+      const top = spec.floor + (rain ? Math.max(1.5, spec.height + 0.2) : 1.5);
+      model = modelValue([liquidPart({ positions, spacing: run.spacing, look, box: { min: [-w, spec.floor, -d], max: [w, top, d] } }, place)]);
     }
     return { image, depth, model, ...out } as never;
   },

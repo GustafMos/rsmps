@@ -1,7 +1,7 @@
 /**
  * Things in the liquid: what the Liquid 3D solvers (sim.ts on the processor, gpu-sim.ts on the graphics card) share about solid things.
  *
- * Two kinds, both described in plain numbers so that both solvers read the SAME packed array (`PACK_V4` vec4s, see `packColliders`):
+ * Three kinds (SHAPES, a distance field per mesh, are described in shapes.ts), all described in plain numbers so that both solvers read the SAME packed array (`PACK_V4` vec4s, see `packColliders`):
  *   - OBSTACLES: oriented boxes and capsules taken from the 3D Models wired into "Things in the liquid" (`collidersFromModels`). They move
  *     only by what is wired (frame by frame, see `ColliderSet`); the liquid flows around them and a moving one pushes the liquid.
  *   - FLOATERS: rigid bodies (a box or a ball) that live inside the liquid step: gravity, buoyancy and drag from the liquid around them,
@@ -19,6 +19,9 @@
  */
 import type { ModelPart, ModelValue } from '../../types';
 import { matrixFromQuat, quatFromEuler, type Quat, type Vec3 } from '../physics/rotation';
+import { MAX_SHAPES, PATH_SAMPLES, shapeFieldOf, type ShapeField } from './shapes';
+
+export { MAX_SHAPES };
 
 export const MAX_BOXES = 32;
 export const MAX_CAPS = 32;
@@ -29,6 +32,13 @@ export const BODY_V4 = 8;
 export const CAP0 = MAX_BOXES * BOX_V4;
 export const BODY0 = CAP0 + MAX_CAPS * CAP_V4;
 export const PACK_V4 = BODY0 + MAX_FLOATERS * BODY_V4;
+/** Shapes (distance fields) sit after the bodies: per shape [origin, size] [axis x, open] [axis y, field offset] [axis z,0] [velocity,0] [spin,0] [field corner, voxel] [field dims,0]. */
+export const SHAPE_V4 = 8;
+export const SHAPE0 = PACK_V4;
+/** The card's buffer holds the fields themselves (4 floats a vec4) from here on. */
+export const FIELD0 = SHAPE0 + MAX_SHAPES * SHAPE_V4;
+/** floats of the packed array the processor side writes */
+export const PACK_FLOATS = FIELD0 * 4;
 /** floats of the body block */
 export const BODY_FLOATS = MAX_FLOATERS * BODY_V4 * 4;
 /** Density of a floating / sinking thing relative to the liquid. */
@@ -54,10 +64,20 @@ export interface CapsuleCollider {
   b: Vec3;
   r: number;
 }
+/** A part with its real shape: a distance field in the mesh's space, placed by the mesh's origin, unit axes and one size. */
+export interface ShapeCollider {
+  c: Vec3;
+  ax: Vec3;
+  ay: Vec3;
+  az: Vec3;
+  size: number;
+  field: ShapeField;
+}
 /** The solid things at one frame. `sig` names them (to tell whether a simulated frame is still valid); `ignored` counts what did not fit. */
 export interface ColliderSet {
   boxes: BoxCollider[];
   caps: CapsuleCollider[];
+  shapes?: ShapeCollider[];
   sig: string;
   ignored: number;
 }
@@ -70,6 +90,7 @@ export function shiftColliders(set: ColliderSet, place: Vec3): ColliderSet {
   return {
     boxes: set.boxes.map((b) => ({ ...b, c: sub(b.c) })),
     caps: set.caps.map((c) => ({ ...c, a: sub(c.a), b: sub(c.b) })),
+    ...(set.shapes ? { shapes: set.shapes.map((s) => ({ ...s, c: sub(s.c) })) } : {}),
     sig: set.sig ? `${set.sig}@${place.join(',')}` : set.sig,
     ignored: set.ignored,
   };
@@ -80,7 +101,7 @@ export function shiftColliders(set: ColliderSet, place: Vec3): ColliderSet {
 const r4 = (n: number) => Math.round(n * 1e4) / 1e4;
 
 /** FNV-1a over rounded numbers: a short name for a set. */
-function sigOf(boxes: BoxCollider[], caps: CapsuleCollider[]): string {
+function sigOf(boxes: BoxCollider[], caps: CapsuleCollider[], shapes: ShapeCollider[] = []): string {
   let h = 2166136261;
   const mix = (n: number) => {
     const v = Math.round(n * 1e3) | 0;
@@ -90,7 +111,11 @@ function sigOf(boxes: BoxCollider[], caps: CapsuleCollider[]): string {
   for (const b of boxes) [...b.c, ...b.ax, ...b.ay, ...b.az, ...b.half].forEach(mix);
   h = Math.imul(h ^ 0x9e37, 16777619);
   for (const c of caps) [...c.a, ...c.b, c.r].forEach(mix);
-  return `${boxes.length}.${caps.length}.${(h >>> 0).toString(36)}`;
+  for (const s of shapes) {
+    for (let i = 0; i < s.field.key.length; i++) mix(s.field.key.charCodeAt(i) / 1e3);
+    [...s.c, ...s.ax, ...s.ay, ...s.az, s.size].forEach(mix);
+  }
+  return `${boxes.length}.${caps.length}${shapes.length ? `.${shapes.length}` : ''}.${(h >>> 0).toString(36)}`;
 }
 
 /** The box of a part: its mesh's bounding box carried by the part's matrix (column-major; only the scale and turn of it are used). */
@@ -114,13 +139,30 @@ function boxOfPart(part: ModelPart): BoxCollider | null {
   return [...c, ...half].every(Number.isFinite) ? out : null;
 }
 
+/** A part with triangles whose real shape the liquid meets (null: it keeps its box). Posed meshes, stretched parts and box shapes keep the box. */
+function shapeOfPart(part: ModelPart): ShapeCollider | null {
+  const m = part.matrix;
+  const mesh = part.mesh;
+  if (!m || m.length < 16 || !mesh?.indices || mesh.indices.length < 3 || mesh.liveKey) return null;
+  const col = (i: number): Vec3 => [m[i * 4], m[i * 4 + 1], m[i * 4 + 2]];
+  const axes = [col(0), col(1), col(2)];
+  const s = axes.map((v) => Math.hypot(v[0], v[1], v[2]));
+  const size = Math.cbrt(s[0] * s[1] * s[2]);
+  if (!(size > 1e-9) || !Number.isFinite(size) || s.some((v) => Math.abs(v / size - 1) > 0.02)) return null;
+  const field = shapeFieldOf(mesh);
+  if (!field) return null;
+  const [ax, ay, az] = axes.map((v, i) => [v[0] / s[i], v[1] / s[i], v[2] / s[i]] as Vec3);
+  return { c: [m[12], m[13], m[14]], ax, ay, az, size, field };
+}
+
 /**
- * The colliders of the models wired in: a box per part (a posed 3D Character's parts give their body capsules instead). At most
+ * The colliders of the models wired in: the real shape of a part where it has one (at most MAX_SHAPES), else a box per part (a posed 3D Character's parts give their body capsules instead). At most
  * MAX_BOXES boxes and MAX_CAPS capsules are used; `ignored` says how many parts did not fit.
  */
 export function collidersFromModels(models: readonly (ModelValue | null | undefined)[]): ColliderSet {
   const boxes: BoxCollider[] = [];
   const caps: CapsuleCollider[] = [];
+  const shapes: ShapeCollider[] = [];
   let ignored = 0;
   for (const model of models) {
     if (!model || model.kind !== 'model') continue;
@@ -132,13 +174,18 @@ export function collidersFromModels(models: readonly (ModelValue | null | undefi
         }
         continue;
       }
+      const shape = shapes.length < MAX_SHAPES ? shapeOfPart(part) : null;
+      if (shape) {
+        shapes.push(shape);
+        continue;
+      }
       const b = boxOfPart(part);
       if (!b) continue;
       if (boxes.length >= MAX_BOXES) ignored++;
       else boxes.push(b);
     }
   }
-  return { boxes, caps, sig: boxes.length || caps.length ? sigOf(boxes, caps) : '', ignored };
+  return { boxes, caps, ...(shapes.length ? { shapes } : {}), sig: boxes.length || caps.length || shapes.length ? sigOf(boxes, caps, shapes) : '', ignored };
 }
 
 /* ---- packing for a substep ------------------------------------------------------------------------------------------------ */
@@ -152,35 +199,46 @@ const norm = (a: Vec3): Vec3 => {
   return [a[0] / l, a[1] / l, a[2] / l];
 };
 
+type Axes = { ax: Vec3; ay: Vec3; az: Vec3 };
+
+/** The axes `t` of the way from one frame's to the next (made square again: a frame's turn is small) and the spin that turn is. */
+function blendAxes(b0: Axes, b1: Axes, t: number, moving: boolean, inv: number): Axes & { w: Vec3 } {
+  const ax = norm(lerp3(b0.ax, b1.ax, t));
+  let ay = lerp3(b0.ay, b1.ay, t);
+  ay = norm(sub3(ay, [ax[0] * dot(ay, ax), ax[1] * dot(ay, ax), ax[2] * dot(ay, ax)]));
+  let az = cross(ax, ay);
+  if (dot(az, lerp3(b0.az, b1.az, t)) < 0) az = [-az[0], -az[1], -az[2]];
+  // spin from how the axes moved: w = 1/2 * sum(a x da/dt)
+  const w: Vec3 = [0, 0, 0];
+  if (moving) {
+    for (const [a0, a1] of [[b0.ax, b1.ax], [b0.ay, b1.ay], [b0.az, b1.az]] as [Vec3, Vec3][]) {
+      const k = cross(a1, [(a1[0] - a0[0]) * inv, (a1[1] - a0[1]) * inv, (a1[2] - a0[2]) * inv]);
+      w[0] += 0.5 * k[0];
+      w[1] += 0.5 * k[1];
+      w[2] += 0.5 * k[2];
+    }
+  }
+  return { ax, ay, az, w };
+}
+
+const velOf = (a: Vec3, b: Vec3, moving: boolean, inv: number): Vec3 => (moving ? [(b[0] - a[0]) * inv, (b[1] - a[1]) * inv, (b[2] - a[2]) * inv] : [0, 0, 0]);
+
 /**
  * Write the colliders for the substep that ends `t` (0..1) of the way from the frame `prev` to the frame `cur`, into `out` (the packed
- * array; only the box and capsule blocks are written). Returns [boxes, capsules]. The velocity is the frame's motion per second, so a
- * thing that moves pushes the liquid; with no earlier frame (or a different number of things) it does not move.
+ * array; only the box, capsule and shape blocks are written; a shape's field offset is left for the card). Returns [boxes, capsules, shapes].
+ * The velocity is the frame's motion per second, so a thing that moves pushes the liquid; with no earlier frame (or a different number of
+ * things) it does not move.
  */
-export function packColliders(prev: ColliderSet | null, cur: ColliderSet, t: number, frameSeconds: number, out: Float32Array): [number, number] {
+export function packColliders(prev: ColliderSet | null, cur: ColliderSet, t: number, frameSeconds: number, out: Float32Array): [number, number, number] {
   const inv = 1 / Math.max(1e-6, frameSeconds);
-  const matched = prev && prev.boxes.length === cur.boxes.length && prev.caps.length === cur.caps.length ? prev : null;
+  const shapes = cur.shapes ?? [];
+  const matched = prev && prev.boxes.length === cur.boxes.length && prev.caps.length === cur.caps.length && (prev.shapes?.length ?? 0) === shapes.length ? prev : null;
   for (let i = 0; i < cur.boxes.length; i++) {
     const b1 = cur.boxes[i];
     const b0 = matched ? matched.boxes[i] : b1;
     const c = lerp3(b0.c, b1.c, t);
-    // axes: a blend of the two frames' axes, made square again (a frame's turn is small)
-    const ax = norm(lerp3(b0.ax, b1.ax, t));
-    let ay = lerp3(b0.ay, b1.ay, t);
-    ay = norm(sub3(ay, [ax[0] * dot(ay, ax), ax[1] * dot(ay, ax), ax[2] * dot(ay, ax)]));
-    let az = cross(ax, ay);
-    if (dot(az, lerp3(b0.az, b1.az, t)) < 0) az = [-az[0], -az[1], -az[2]];
-    const v = matched ? ([(b1.c[0] - b0.c[0]) * inv, (b1.c[1] - b0.c[1]) * inv, (b1.c[2] - b0.c[2]) * inv] as Vec3) : ([0, 0, 0] as Vec3);
-    // spin from how the axes moved: w = 1/2 * sum(a x da/dt)
-    const w: Vec3 = [0, 0, 0];
-    if (matched) {
-      for (const [a0, a1] of [[b0.ax, b1.ax], [b0.ay, b1.ay], [b0.az, b1.az]] as [Vec3, Vec3][]) {
-        const k = cross(a1, [(a1[0] - a0[0]) * inv, (a1[1] - a0[1]) * inv, (a1[2] - a0[2]) * inv]);
-        w[0] += 0.5 * k[0];
-        w[1] += 0.5 * k[1];
-        w[2] += 0.5 * k[2];
-      }
-    }
+    const { ax, ay, az, w } = blendAxes(b0, b1, t, !!matched, inv);
+    const v = velOf(b0.c, b1.c, !!matched, inv);
     const o = i * BOX_V4 * 4;
     out.set([...c, 0, ...b1.half, 0, ...ax, 0, ...ay, 0, ...az, 0, ...v, 0, ...w, 0], o);
   }
@@ -189,11 +247,19 @@ export function packColliders(prev: ColliderSet | null, cur: ColliderSet, t: num
     const c0 = matched ? matched.caps[i] : c1;
     const a = lerp3(c0.a, c1.a, t);
     const b = lerp3(c0.b, c1.b, t);
-    const va: Vec3 = matched ? [(c1.a[0] - c0.a[0]) * inv, (c1.a[1] - c0.a[1]) * inv, (c1.a[2] - c0.a[2]) * inv] : [0, 0, 0];
-    const vb: Vec3 = matched ? [(c1.b[0] - c0.b[0]) * inv, (c1.b[1] - c0.b[1]) * inv, (c1.b[2] - c0.b[2]) * inv] : [0, 0, 0];
+    const va = velOf(c0.a, c1.a, !!matched, inv);
+    const vb = velOf(c0.b, c1.b, !!matched, inv);
     out.set([...a, c1.r, ...b, 0, ...va, 0, ...vb, 0], (CAP0 + i * CAP_V4) * 4);
   }
-  return [cur.boxes.length, cur.caps.length];
+  for (let i = 0; i < shapes.length; i++) {
+    const s1 = shapes[i];
+    const s0 = matched ? matched.shapes![i] : s1;
+    const { ax, ay, az, w } = blendAxes(s0, s1, t, !!matched, inv);
+    const v = velOf(s0.c, s1.c, !!matched, inv);
+    const f = s1.field;
+    out.set([...lerp3(s0.c, s1.c, t), s1.size, ...ax, f.open ? 1 : 0, ...ay, 0, ...az, 0, ...v, 0, ...w, 0, ...f.lo, f.voxel, ...f.dims, 0], (SHAPE0 + i * SHAPE_V4) * 4);
+  }
+  return [cur.boxes.length, cur.caps.length, shapes.length];
 }
 
 /* ---- floaters ------------------------------------------------------------------------------------------------------------ */
@@ -525,6 +591,76 @@ function bodyHit(col: Float32Array, o: number, x: number, y: number, z: number, 
   h.nz = m[6] * n0 + m[7] * n1 + m[8] * n2;
 }
 
+/** A shape: the trilinear distance and its slope in the mesh's space, carried to the scene (the card's `shapeHit` is the same). */
+function shapeHit(col: Float32Array, o: number, field: ShapeField, shell: number, x: number, y: number, z: number, h: Hit): void {
+  const qx = x - col[o];
+  const qy = y - col[o + 1];
+  const qz = z - col[o + 2];
+  const size = col[o + 3];
+  const lx = (qx * col[o + 4] + qy * col[o + 5] + qz * col[o + 6]) / size;
+  const ly = (qx * col[o + 8] + qy * col[o + 9] + qz * col[o + 10]) / size;
+  const lz = (qx * col[o + 12] + qy * col[o + 13] + qz * col[o + 14]) / size;
+  const voxel = col[o + 27];
+  const nx = col[o + 28];
+  const ny = col[o + 29];
+  const nz = col[o + 30];
+  const gx = (lx - col[o + 24]) / voxel - 0.5;
+  const gy = (ly - col[o + 25]) / voxel - 0.5;
+  const gz = (lz - col[o + 26]) / voxel - 0.5;
+  const cx = Math.min(nx - 1, Math.max(0, gx));
+  const cy = Math.min(ny - 1, Math.max(0, gy));
+  const cz = Math.min(nz - 1, Math.max(0, gz));
+  const half = col[o + 7] > 0.5 ? shell : 0;
+  // outside the field: the value at its edge plus the way there
+  const out = Math.hypot(gx - cx, gy - cy, gz - cz) * voxel;
+  h.vx = col[o + 16] + col[o + 21] * qz - col[o + 22] * qy;
+  h.vy = col[o + 17] + col[o + 22] * qx - col[o + 20] * qz;
+  h.vz = col[o + 18] + col[o + 20] * qy - col[o + 21] * qx;
+  if (out * size > 2 * shell + half) {
+    h.sd = 1e9;
+    h.nx = 0;
+    h.ny = 1;
+    h.nz = 0;
+    return;
+  }
+  const i = Math.min(Math.floor(cx), nx - 2);
+  const j = Math.min(Math.floor(cy), ny - 2);
+  const k = Math.min(Math.floor(cz), nz - 2);
+  const fx = cx - i;
+  const fy = cy - j;
+  const fz = cz - k;
+  const d = field.data;
+  const a = i + nx * (j + ny * k);
+  const b = a + nx;
+  const c = a + nx * ny;
+  const e = c + nx;
+  const v00 = d[a] + (d[a + 1] - d[a]) * fx;
+  const v10 = d[b] + (d[b + 1] - d[b]) * fx;
+  const v01 = d[c] + (d[c + 1] - d[c]) * fx;
+  const v11 = d[e] + (d[e + 1] - d[e]) * fx;
+  const v0 = v00 + (v10 - v00) * fy;
+  const v1 = v01 + (v11 - v01) * fy;
+  h.sd = (v0 + (v1 - v0) * fz + out) * size - half;
+  const sx0 = d[a + 1] - d[a] + (d[b + 1] - d[b] - d[a + 1] + d[a]) * fy;
+  const sx1 = d[c + 1] - d[c] + (d[e + 1] - d[e] - d[c + 1] + d[c]) * fy;
+  const sx = sx0 + (sx1 - sx0) * fz;
+  const sy = v10 - v00 + (v11 - v01 - v10 + v00) * fz;
+  const sz = v1 - v0;
+  const wx = col[o + 4] * sx + col[o + 8] * sy + col[o + 12] * sz;
+  const wy = col[o + 5] * sx + col[o + 9] * sy + col[o + 13] * sz;
+  const wz = col[o + 6] * sx + col[o + 10] * sy + col[o + 14] * sz;
+  const l = Math.hypot(wx, wy, wz);
+  if (l > 1e-9) {
+    h.nx = wx / l;
+    h.ny = wy / l;
+    h.nz = wz / l;
+  } else {
+    h.nx = 0;
+    h.ny = 1;
+    h.nz = 0;
+  }
+}
+
 const hit: Hit = { sd: 0, nx: 0, ny: 0, nz: 0, vx: 0, vy: 0, vz: 0 };
 
 /** Counts of what is in the packed array right now. */
@@ -532,6 +668,9 @@ export interface PackCounts {
   boxes: number;
   caps: number;
   bodies: number;
+  /** shapes, their fields (the processor's copy) */
+  shapes?: number;
+  fields?: ShapeField[];
 }
 
 /** Push (x, y, z) out of every collider to its surface plus `margin`; the result is written to `out`. Returns true when anything moved it. */
@@ -549,6 +688,16 @@ export function pushOut(col: Float32Array, n: PackCounts, margin: number, x: num
   };
   for (let i = 0; i < n.boxes; i++) go(boxHit, i * BOX_V4 * 4);
   for (let i = 0; i < n.caps; i++) go(capHit, (CAP0 + i * CAP_V4) * 4);
+  for (let i = 0; i < (n.shapes ?? 0); i++) {
+    shapeHit(col, (SHAPE0 + i * SHAPE_V4) * 4, n.fields![i], margin, x, y, z, hit);
+    if (hit.sd < margin) {
+      const k = margin - hit.sd;
+      x += hit.nx * k;
+      y += hit.ny * k;
+      z += hit.nz * k;
+      moved = true;
+    }
+  }
   for (let i = 0; i < n.bodies; i++) go(bodyHit, (BODY0 + i * BODY_V4) * 4);
   out[0] = x;
   out[1] = y;
@@ -572,8 +721,54 @@ export function contactVelocity(col: Float32Array, n: PackCounts, margin: number
   };
   for (let i = 0; i < n.boxes; i++) go(boxHit, i * BOX_V4 * 4);
   for (let i = 0; i < n.caps; i++) go(capHit, (CAP0 + i * CAP_V4) * 4);
+  for (let i = 0; i < (n.shapes ?? 0); i++) {
+    shapeHit(col, (SHAPE0 + i * SHAPE_V4) * 4, n.fields![i], margin, x, y, z, hit);
+    if (hit.sd < best) {
+      best = hit.sd;
+      out[0] = hit.vx;
+      out[1] = hit.vy;
+      out[2] = hit.vz;
+      found = true;
+    }
+  }
   for (let i = 0; i < n.bodies; i++) go(bodyHit, (BODY0 + i * BODY_V4) * 4);
   return found;
+}
+
+/**
+ * A fast particle must not jump through a thin part: when its step from `x, y, z` to the guess in `p` is longer than half the margin,
+ * points along the way are tried; at the first one inside a shape it is put back out and keeps only the part of the rest that runs along
+ * the surface. The result is written to `p`. (The card's `sweep` is the same.)
+ */
+export function sweepShapes(col: Float32Array, n: PackCounts, margin: number, x: number, y: number, z: number, p: Float64Array): void {
+  const dx = p[0] - x;
+  const dy = p[1] - y;
+  const dz = p[2] - z;
+  const len = Math.hypot(dx, dy, dz);
+  if (!(len > 0.5 * margin)) return;
+  const steps = Math.min(PATH_SAMPLES, Math.ceil(len / (0.5 * margin)));
+  for (let s = 1; s < steps; s++) {
+    const t = s / steps;
+    const qx = x + dx * t;
+    const qy = y + dy * t;
+    const qz = z + dz * t;
+    for (let i = 0; i < (n.shapes ?? 0); i++) {
+      shapeHit(col, (SHAPE0 + i * SHAPE_V4) * 4, n.fields![i], margin, qx, qy, qz, hit);
+      if (hit.sd >= margin) continue;
+      const k = margin - hit.sd;
+      let rx = p[0] - qx;
+      let ry = p[1] - qy;
+      let rz = p[2] - qz;
+      const into = Math.min(0, rx * hit.nx + ry * hit.ny + rz * hit.nz);
+      rx -= hit.nx * into;
+      ry -= hit.ny * into;
+      rz -= hit.nz * into;
+      p[0] = qx + hit.nx * k + rx;
+      p[1] = qy + hit.ny * k + ry;
+      p[2] = qz + hit.nz * k + rz;
+      return;
+    }
+  }
 }
 
 /** Share of a contact particle's velocity that becomes the collider's (per substep). */

@@ -22,7 +22,8 @@ import { canMoveAlongPath, canAddFromPath, followOf, madeFromPath, cameraLooksAt
 import { ragdollOf } from '../../engine/lib/ragdoll/setup';
 import { animationOf } from '../../engine/lib/anim-setup';
 import { ObjectPhysics, canShowObjectPhysics } from './ObjectPhysics';
-import { ObjectLiquid, canShowObjectLiquid } from './ObjectLiquid';
+import { ObjectLiquid, RainOnIt, canShowObjectLiquid } from './ObjectLiquid';
+import { canRainOn } from '../../engine/lib/liquid-setup';
 import { ObjectAr, canShowObjectAr } from './ObjectAr';
 import { TURN_INTO, TURN_INTO_LABEL, canTurnInto, materialOf, turnedIntoOf } from '../../engine/lib/materials-setup';
 import { looksLikeWebPage } from '../../engine/lib/live-source';
@@ -733,6 +734,7 @@ export const INSPECTOR_ACTIONS: InspectorAction[] = [
   { id: 'key-mesh', page: 'add', section: 'Movement', applies: ({ node, ed }) => (node.type === 'mesh-warp' || node.type === 'mesh-warp-3d') && !!ed.registry.get('keyframes-mesh') && !meshWiredFromElsewhere(ed.level, node.id), Panel: KeyMeshPanel },
   { id: 'continue-3d', page: 'add', section: 'Turn into', applies: ({ node, ed }) => node.type === 'mesh-warp' && !!ed.registry.get('mesh-warp-3d'), Panel: ContinueIn3d },
   { id: 'object-physics', page: 'physics', section: 'Physics', applies: ({ ed, node }) => canShowObjectPhysics(node, ed.registry), Panel: ({ node }) => <ObjectPhysics node={node} /> },
+  { id: 'rain-on', page: 'physics', section: 'Put in liquid', applies: ({ ed, node }) => canRainOn(node) && has(ed, 'liquid-3d') && has(ed, 'scene-3d'), Panel: ({ node }) => <RainOnIt node={node} /> },
   { id: 'object-liquid', page: 'physics', section: 'Put in liquid', applies: ({ ed, node }) => canShowObjectLiquid(node, ed.registry), Panel: ({ node }) => <ObjectLiquid node={node} /> },
 ];
 

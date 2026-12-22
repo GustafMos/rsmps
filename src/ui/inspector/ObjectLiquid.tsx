@@ -74,3 +74,16 @@ export function ObjectLiquid({ node }: { node: NodeInstance }) {
     </div>
   );
 }
+
+/** "Rain on it": one press sets up rain over this model (or every model of this 3D Scene). */
+export function RainOnIt({ node }: { node: NodeInstance }) {
+  const { ed } = useApp();
+  return (
+    <div className="rs-insp__sec" data-rain-on-it>
+      <button className="rs-btn" data-rain-on onClick={() => void ed.rainOnIt(node.id)}>
+        Rain on it
+      </button>
+      <p className="rs-insp__hint">Drops fall on {node.type === 'scene-3d' ? "this scene's models" : 'this model'} and run off it. Adds a Liquid 3D and wires everything for you.</p>
+    </div>
+  );
+}

@@ -16,10 +16,10 @@
  * Runs live in a small module level store keyed by everything the simulation depends on (like lib/physics/sim.ts).
  */
 
-import { ACC, BODY0, BODY_V4, CONTACT_PULL, EMPTY_SET, MAX_FLOATERS, PACK_V4, SETTLED, accumulateLevel, contactVelocity, initBodies, packColliders, pushOut, stepBodies, type BodyWorld, type ColliderSet, type FloaterSpec, type PackCounts } from './colliders';
+import { ACC, BODY0, BODY_V4, CONTACT_PULL, EMPTY_SET, MAX_FLOATERS, SETTLED, accumulateLevel, contactVelocity, initBodies, packColliders, pushOut, sweepShapes, PACK_FLOATS, stepBodies, type BodyWorld, type ColliderSet, type FloaterSpec, type PackCounts } from './colliders';
 import { fract } from '../num';
 
-export type LiquidStart = 'pour' | 'drop' | 'dam';
+export type LiquidStart = 'pour' | 'drop' | 'dam' | 'rain';
 export type LiquidContainer = 'box' | 'open' | 'none';
 
 export interface LiquidSpec {
@@ -62,6 +62,21 @@ export const VMAX = 14;
 
 export const hash = (n: number) => fract(Math.sin(n * 127.1 + 311.7) * 43758.5453);
 
+/** Rain: how long a drop lives (seconds) before its particles are taken for new drops, and how fast it starts to fall. */
+export const RAIN_LIFE = 2.5;
+export const RAIN_SPEED = 3;
+/** How many particles drop `k` is (1 to 4). */
+export const rainSize = (k: number): number => 1 + Math.floor(hash(k * 5 + 1) * 4);
+const DROP_SHAPE: [number, number, number][] = [[0, 0, 0], [0.8, 0, 0], [0, 0.8, 0], [0, 0, 0.8]];
+
+/** The particles of drop `k`, the same for both solvers: evenly at random over the box width and depth around Pour X / Z, at the pour height (spread over one substep's fall). */
+export function rainDrop(k: number, spec: LiquidSpec, d: number, dt: number): [number, number, number][] {
+  const x = spec.pour[0] + (hash(k * 5 + 2) - 0.5) * spec.boxW;
+  const z = spec.pour[1] + (hash(k * 5 + 3) - 0.5) * spec.boxD;
+  const y = spec.floor + spec.height + hash(k * 5 + 4) * RAIN_SPEED * dt;
+  return DROP_SHAPE.slice(0, rainSize(k)).map((o) => [x + o[0] * d, y + o[1] * d, z + o[2] * d]);
+}
+
 export class LiquidWorld {
   readonly cap: number;
   na = 0;
@@ -95,11 +110,13 @@ export class LiquidWorld {
   private hi: [number, number, number] = [1e4, 1e4, 1e4];
   private emitAcc = 0;
   private emitted = 0;
+  /** rain: particles born so far; the ring slot of the next one is born % cap */
+  private born = 0;
   private stream: [number, number][] = [];
   private streamSpeed = 2.6;
   steps = 0;
   /** Solid things this frame and the one before (the node's wired things), and the packed copy of them for the substep. */
-  private readonly col = new Float32Array(PACK_V4 * 4);
+  private readonly col = new Float32Array(PACK_FLOATS);
   private readonly counts: PackCounts = { boxes: 0, caps: 0, bodies: 0 };
   private readonly bod: Float32Array;
   private readonly acc = new Int32Array(MAX_FLOATERS * ACC);
@@ -176,6 +193,7 @@ export class LiquidWorld {
     const s = this.spec;
     const d = this.d;
     const fl = s.container === 'none' ? s.floor : this.lo[1];
+    if (s.start === 'rain') return;
     if (s.start === 'pour') {
       const rs = 0.28;
       const m = Math.ceil(rs / d);
@@ -209,6 +227,7 @@ export class LiquidWorld {
 
   /** New layers of the stream arrive as the nozzle's flow requires. */
   private emit(dt: number): void {
+    if (this.spec.start === 'rain') return this.rain(dt);
     if (this.spec.start !== 'pour' || this.na >= this.cap) return;
     const sp = this.streamSpeed;
     this.emitAcc += sp * dt;
@@ -218,6 +237,24 @@ export class LiquidWorld {
       const yy = y0 + this.emitAcc;
       for (const [ox, oz] of this.stream) if (!this.add(this.spec.pour[0] + ox, yy, this.spec.pour[1] + oz, 0, -sp, 0)) break;
       this.emitted++;
+    }
+  }
+
+  private rain(dt: number): void {
+    this.emitAcc += (this.cap / RAIN_LIFE) * dt;
+    while (this.emitAcc >= rainSize(this.emitted)) {
+      const drop = rainDrop(this.emitted++, this.spec, this.d, dt);
+      this.emitAcc -= drop.length;
+      for (const [x, y, z] of drop) {
+        const i = this.born++ % this.cap;
+        this.x[i] = x;
+        this.y[i] = y;
+        this.z[i] = z;
+        this.vx[i] = 0;
+        this.vy[i] = -RAIN_SPEED;
+        this.vz[i] = 0;
+        if (i >= this.na) this.na = i + 1;
+      }
     }
   }
 
@@ -250,10 +287,12 @@ export class LiquidWorld {
     this.prevSet = prev;
     this.curSet = cur ?? EMPTY_SET;
     for (let s = 0; s < this.substeps; s++) {
-      const [nb, nc] = packColliders(this.prevSet, this.curSet, (s + 1) / this.substeps, dt * this.substeps, this.col);
+      const [nb, nc, ns] = packColliders(this.prevSet, this.curSet, (s + 1) / this.substeps, dt * this.substeps, this.col);
       this.counts.boxes = nb;
       this.counts.caps = nc;
-      this.active = nb + nc + this.nFloaters > 0;
+      this.counts.shapes = ns;
+      this.counts.fields = this.curSet.shapes?.map((x) => x.field);
+      this.active = nb + nc + ns + this.nFloaters > 0;
       this.substep(dt);
     }
     this.steps++;
@@ -280,6 +319,16 @@ export class LiquidWorld {
       px[i] = x[i] + vx[i] * dt;
       py[i] = y[i] + vy[i] * dt;
       pz[i] = z[i] + vz[i] * dt;
+      if (this.counts.shapes) {
+        const p = this.tmp;
+        p[0] = px[i];
+        p[1] = py[i];
+        p[2] = pz[i];
+        sweepShapes(this.col, this.counts, this.cmargin, x[i], y[i], z[i], p);
+        px[i] = p[0];
+        py[i] = p[1];
+        pz[i] = p[2];
+      }
       this.clamp(i);
     }
     this.neighbours(n);
