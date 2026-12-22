@@ -4,6 +4,7 @@
  * from its type, resolved params and the signatures of its inputs. A node is
  * re-rendered per frame only if it (or something upstream) actually read the clock.
  */
+import { clearLiveDepth } from './lib/depth-live-gpu';
 import { sameGeometry } from './lib/layers';
 import { isCurve, normalizeCurve } from './lib/util-curve';
 import { onlyAffectIsOff, onlyAffectUniforms, onlyAffectWgsl, readOnlyAffect } from './lib/only-affect';
@@ -1347,6 +1348,7 @@ export class Engine {
     this.layerRefs.clear(); // already empty after the releases above; cleared with the byte count so the two cannot drift
     this.reads.clear();
     clearPointsRuns(this.gpu.device); // kept particle simulations hold the card's memory too
+    clearLiveDepth(this.gpu); // and so do Live Depth's kept pictures
     if (!opts.demote) this.nodeStates.clear();
     // Pixels in the RAM tier (and the weightless analysis results) stay valid when the cache is only cleared to save memory, not when content changed.
     if (!opts.demote) {

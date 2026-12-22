@@ -110,20 +110,44 @@ async function readFloats(gpu: NodeGpu, buffer: GPUBuffer, bytes: number): Promi
   return out;
 }
 
+/** What freeing needs of the device (the node's facade and `Gpu` itself both have it). */
+type Freer = Pick<NodeGpu, 'device' | 'destroyTexture' | 'destroyBuffer'>;
+
+/** What `Engine.clear` calls per device, to let go of the kept depth pictures (the node registers, see depth-live.node.ts). */
+const clears = new WeakMap<GPUDevice, Set<(gpu: Freer) => void>>();
+export function onLiveDepthClear(device: GPUDevice, fn: (gpu: Freer) => void): void {
+  let set = clears.get(device);
+  if (!set) clears.set(device, (set = new Set()));
+  set.add(fn);
+}
+export function clearLiveDepth(gpu: Freer): void {
+  for (const fn of clears.get(gpu.device) ?? []) fn(gpu);
+}
+
+/** One depth texture of a surface. `serial` names what is in it now. */
+interface Slot {
+  tex: GPUTexture;
+  serial: number;
+  used: number;
+}
+
 /**
- * One node's buffers and its two depth textures (written in turn: the one handed out last is never the one being written). Belongs to one
- * device. `destroy` frees all of it.
+ * One node's buffers and its depth textures. Each result goes into the texture that has gone unused longest, never the one written last
+ * (the steadying blends with it); `need` says how many are kept (2, more while results wait for a held picture). `serialOf` tells whether a
+ * texture still holds the result it was handed out with. Belongs to one device. `destroy` frees all of it.
  */
 export class LiveDepthSurface {
-  private input: GPUBuffer | null = null;
+  /** Input buffers: one per model job in flight (a job reads its own after the next has been prepared). */
+  private free: GPUBuffer[] = [];
+  private busy = new Set<GPUBuffer>();
   private raw: GPUBuffer | null = null;
   private uniform: GPUBuffer | null = null;
   private grid: GPUBuffer | null = null;
   private gridRead: GPUBuffer | null = null;
-  private textures: GPUTexture[] = [];
-  /** Textures of an earlier size: a frame may still be showing one, so they go at the next size-checked write. */
-  private retired: GPUTexture[] = [];
-  private cur = 0;
+  private slots: Slot[] = [];
+  private last: Slot | null = null;
+  private clock = 0;
+  private dead = false;
 
   private buffer(gpu: NodeGpu, old: GPUBuffer | null, size: number, usage: number): GPUBuffer {
     if (old && old.size === size) return old;
@@ -137,21 +161,35 @@ export class LiveDepthSurface {
     return { buffer: this.uniform, size: data.byteLength };
   }
 
-  /** `picture` as the model's input at `dims`. The returned buffer is this surface's: valid until the next `prepare`. */
+  /** `picture` as the model's input at `dims`. The returned buffer is the caller's until `done`. */
   prepare(gpu: NodeGpu, picture: { texture: GPUTexture }, dims: { width: number; height: number }): GPUBuffer {
     const { width, height } = dims;
-    this.input = this.buffer(gpu, this.input, 3 * width * height * 4, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST);
+    const size = 3 * width * height * 4;
+    let input = this.free.pop() ?? null;
+    input = this.buffer(gpu, input, size, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST);
+    this.busy.add(input);
     const data = new ArrayBuffer(48);
     new Uint32Array(data, 0, 2).set([width, height]);
     new Float32Array(data, 16, 3).set(DEPTH_AI_INPUT.mean);
     new Float32Array(data, 32, 3).set(DEPTH_AI_INPUT.std);
-    dispatch(gpu, 'depth-live prepare', PREPARE, [this.uniforms(gpu, data), gpu.view(picture.texture), { buffer: this.input }], width, height);
-    return this.input;
+    try {
+      dispatch(gpu, 'depth-live prepare', PREPARE, [this.uniforms(gpu, data), gpu.view(picture.texture), { buffer: input }], width, height);
+    } catch (e) {
+      this.done(gpu, input);
+      throw e;
+    }
+    return input;
+  }
+
+  /** The job that read `input` is over: the buffer goes back for the next one. */
+  done(gpu: NodeGpu, input: GPUBuffer): void {
+    if (!this.busy.delete(input)) return;
+    if (this.free.length < 3) this.free.push(input);
+    else gpu.destroyBuffer(input);
   }
 
   /** The prepared input read back as a straight RGBA picture of the model's size: only for when the zero-copy run turns out not to work. */
-  async inputPixels(gpu: NodeGpu, dims: { width: number; height: number }): Promise<Uint8ClampedArray> {
-    const input = this.input!;
+  async inputPixels(gpu: NodeGpu, input: GPUBuffer, dims: { width: number; height: number }): Promise<Uint8ClampedArray> {
     const staging = gpu.createBuffer({ label: 'depth-live input read', size: input.size, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }, 'depth-live');
     try {
       const enc = gpu.device.createCommandEncoder();
@@ -180,34 +218,72 @@ export class LiveDepthSurface {
     return readFloats(gpu, read, bytes);
   }
 
-  /** Write `clamp(raw * gain + offset)` blended with the last texture (by `keep`) into the other texture and return it. */
-  apply(gpu: NodeGpu, out: Pick<DepthGpuOutput, 'buffer' | 'width' | 'height' | 'type'>, line: { gain: number; offset: number; keep: number }): GPUTexture {
+  /** What the texture holds (0 = nothing of this surface's): changes when it is written again. */
+  serialOf(tex: GPUTexture): number {
+    return this.slots.find((s) => s.tex === tex)?.serial ?? 0;
+  }
+
+  /** The texture was shown: it is the last to be written over. */
+  touch(tex: GPUTexture): void {
+    const slot = this.slots.find((s) => s.tex === tex);
+    if (slot) slot.used = ++this.clock;
+  }
+
+  private texture(gpu: NodeGpu, width: number, height: number): GPUTexture {
+    return gpu.createTexture({ label: 'depth-live depth', size: [width, height], format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC }, 'depth-live');
+  }
+
+  /** Write `clamp(raw * gain + offset)` blended with the last result (by `keep`) into a texture of its own and return it. */
+  apply(gpu: NodeGpu, out: Pick<DepthGpuOutput, 'buffer' | 'width' | 'height' | 'type'>, line: { gain: number; offset: number; keep: number }, need = 2): GPUTexture {
+    if (this.dead) throw new Error('Live Depth: this node was let go');
     const { width, height } = out;
-    if (this.textures[0]?.width !== width || this.textures[0]?.height !== height) {
-      for (const t of this.retired) gpu.destroyTexture(t);
-      this.retired = this.textures;
-      this.textures = [0, 1].map(() => gpu.createTexture({ label: 'depth-live depth', size: [width, height], format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC }, 'depth-live'));
-      line = { ...line, keep: 0 };
+    const want = Math.max(2, need);
+    const last = this.last;
+    const oldest = (not: Slot | null) => this.slots.filter((s) => s !== last && s !== not).sort((a, b) => a.used - b.used)[0];
+    while (this.slots.length < 2) this.slots.push({ tex: this.texture(gpu, width, height), serial: 0, used: 0 });
+    let slot: Slot;
+    if (this.slots.length < want) this.slots.push((slot = { tex: this.texture(gpu, width, height), serial: 0, used: 0 }));
+    else slot = oldest(null);
+    while (this.slots.length > want) {
+      const spare = oldest(slot);
+      if (!spare) break;
+      this.slots.splice(this.slots.indexOf(spare), 1);
+      gpu.destroyTexture(spare.tex);
     }
-    const next = 1 - this.cur;
-    const data = new Float32Array([line.gain, line.offset, line.keep, 0]).buffer;
-    dispatch(gpu, `depth-live apply ${out.type}`, applyWgsl(out.type === 'float16'), [this.uniforms(gpu, data), { buffer: out.buffer }, gpu.view(this.textures[this.cur]), gpu.view(this.textures[next])], width, height);
-    this.cur = next;
-    return this.textures[next];
+    if (slot.tex.width !== width || slot.tex.height !== height) {
+      gpu.destroyTexture(slot.tex);
+      slot.tex = this.texture(gpu, width, height);
+    }
+    const prev = last && last !== slot ? last : this.slots.find((s) => s !== slot)!;
+    const keep = prev === last && prev.tex.width === width && prev.tex.height === height ? line.keep : 0;
+    const data = new Float32Array([line.gain, line.offset, keep, 0]).buffer;
+    dispatch(gpu, `depth-live apply ${out.type}`, applyWgsl(out.type === 'float16'), [this.uniforms(gpu, data), { buffer: out.buffer }, gpu.view(prev.tex), gpu.view(slot.tex)], width, height);
+    slot.used = slot.serial = ++this.clock;
+    this.last = slot;
+    return slot.tex;
   }
 
   /** The same texture for a depth map that is already finished on the processor (0..1). */
-  upload(gpu: NodeGpu, depth: Float32Array, width: number, height: number): GPUTexture {
+  upload(gpu: NodeGpu, depth: Float32Array, width: number, height: number, need = 2): GPUTexture {
     this.raw = this.buffer(gpu, this.raw, width * height * 4, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
     gpu.device.queue.writeBuffer(this.raw, 0, depth as Float32Array<ArrayBuffer>);
-    return this.apply(gpu, { buffer: this.raw, width, height, type: 'float32' }, { gain: 1, offset: 0, keep: 0 });
+    return this.apply(gpu, { buffer: this.raw, width, height, type: 'float32' }, { gain: 1, offset: 0, keep: 0 }, need);
+  }
+
+  /** Let go of the depth pictures and the spare buffers (buffers a job is still reading stay). */
+  release(gpu: Freer): void {
+    for (const s of this.slots) gpu.destroyTexture(s.tex);
+    for (const b of this.free) gpu.destroyBuffer(b);
+    this.slots = [];
+    this.free = [];
+    this.last = null;
   }
 
   destroy(gpu: NodeGpu): void {
-    for (const t of [...this.textures, ...this.retired]) gpu.destroyTexture(t);
-    for (const b of [this.input, this.raw, this.uniform, this.grid, this.gridRead]) if (b) gpu.destroyBuffer(b);
-    this.textures = [];
-    this.retired = [];
-    this.input = this.raw = this.uniform = this.grid = this.gridRead = null;
+    this.release(gpu);
+    for (const b of [...this.busy, this.raw, this.uniform, this.grid, this.gridRead]) if (b) gpu.destroyBuffer(b);
+    this.busy.clear();
+    this.raw = this.uniform = this.grid = this.gridRead = null;
+    this.dead = true;
   }
 }
