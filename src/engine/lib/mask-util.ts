@@ -106,13 +106,16 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   }
   return vec4f(best, 0.0, 0.0);
 }`;
+  const jump = (stepSize: number) => {
+    const prev = seeds;
+    seeds = gpu.pass({ label: 'jfa-step', size, format: 'rgba16float', textures: { src: prev }, uniforms: { stepSize }, wgsl: stepWgsl });
+    gpu.recycle(prev);
+  };
   for (let s = step; s >= 1; s = Math.floor(s / 2)) {
-    seeds = gpu.pass({ label: 'jfa-step', size, format: 'rgba16float', textures: { src: seeds }, uniforms: { stepSize: s }, wgsl: stepWgsl });
-    if (s === 1) {
-      seeds = gpu.pass({ label: 'jfa-step', size, format: 'rgba16float', textures: { src: seeds }, uniforms: { stepSize: 1 }, wgsl: stepWgsl });
-    }
+    jump(s);
+    if (s === 1) jump(1);
   }
-  return gpu.passMask({
+  const out = gpu.passMask({
     label: 'jfa-final',
     size,
     textures: { src: mask, seed: seeds },
@@ -127,6 +130,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   return vec4f(vec3f(min(m, clamp(d - u.rad + 0.5, 0.0, 1.0))), 1.0);
 }`,
   });
+  gpu.recycle(seeds);
+  return out;
 }
 
 /** Gaussian blur of a mask (texels). */
