@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { catmullClarkModel } from './subdivide-model';
+import { startMesh, toParsedModel } from './mesh-edit';
 import smooth from '../nodes/mesh3d/smooth-3d.node';
 import lumpy from '../nodes/mesh3d/lumpy-3d.node';
 import { lumpModel, noise3, subdivideModel, weldByPosition } from './mesh-ops';
@@ -113,7 +115,25 @@ describe('nodes', () => {
     expect(outward(subdivideModel(torus(), 1).model)).toBe(0);
   });
   it('say what is missing', () => {
-    expect(smooth.summary!({ levels: 1, shading: 'smooth' }, new Set())).toBe('Wire a 3D Model in');
+    expect(smooth.summary!({ levels: 1, renderLevels: 'same', method: 'loop', creaseAngle: 180, sharpness: 2, shading: 'smooth' }, new Set())).toBe('Wire a 3D Model in');
     expect(lumpy.summary!({ amount: 0.12, size: 0.3, seed: 1, loops: 0, detail: 2 }, new Set(['model']))).toBe('Lumpy');
+  });
+});
+
+describe('Subdivision (Catmull-Clark) on a model', () => {
+  const model = () => toParsedModel(startMesh('cube'), { smooth: 0, flat: true });
+  const run = (angle: number, m = model()) => catmullClarkModel(m, { levels: 3, angle, sharp: 5, maxTriangles: 1e6 }).model;
+  it('keeps a cube crisp under the crease angle and rounds it over', () => {
+    expect(run(40).bounds.max[0]).toBeCloseTo(0.5, 6);
+    expect(run(180).bounds.max[0]).toBeLessThan(0.45);
+  });
+  it('joins triangle pairs back into quads when the model has no polygons', () => {
+    const bare = { ...model(), polys: undefined };
+    expect(run(180, bare).triangleCount).toBe(run(180).triangleCount);
+  });
+  it('stops at the triangle budget', () => {
+    const r = catmullClarkModel(model(), { levels: 4, angle: 180, sharp: 0, maxTriangles: 200 });
+    expect(r.capped).toBe(true);
+    expect(r.model.triangleCount).toBeLessThanOrEqual(200);
   });
 });

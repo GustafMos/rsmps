@@ -6,7 +6,7 @@ import { withPictureColor } from '../../lib/gen-material';
 import type { ParsedModel } from '../../lib/gen-model';
 import { EXAMPLES, loadBooleans, recipeState } from '../../lib/recipe';
 import { modelerShape } from '../../lib/recipe/node';
-import { startMesh, toParsedModel, type EditMesh } from '../../lib/mesh-edit';
+import { startMesh, toParsedModel, type CreaseBy, type EditMesh } from '../../lib/mesh-edit';
 import { modelPart, modelValue, namedPart } from '../../lib/model-value';
 import { renderModelData, type ModelDrawParams } from '../../lib/model-render';
 import type { CameraValue } from '../../types';
@@ -33,6 +33,8 @@ export interface ModelerParams extends ModelDrawParams {
   startShape: string;
   smooth: number;
   crease: number;
+  smoothCrease: number;
+  smoothSharp: number;
   baseColor: readonly number[];
   rotX: number;
   rotY: number;
@@ -78,13 +80,13 @@ export const modelerFlat = (p: { shading: string; smooth: number }): boolean => 
 const built = new Map<string, { model: ParsedModel; key: object }>();
 const MAX_BUILT = 4;
 
-function modelFor(mesh: EditMesh, smooth: number, flat: boolean, crease?: number): { model: ParsedModel; key: object } {
-  const id = `${smooth}|${flat}|${crease}|${JSON.stringify(mesh)}`;
+function modelFor(mesh: EditMesh, smooth: number, flat: boolean, crease?: number, keep?: CreaseBy): { model: ParsedModel; key: object } {
+  const id = `${smooth}|${flat}|${crease}|${keep?.angle}|${keep?.sharp}|${JSON.stringify(mesh)}`;
   let hit = built.get(id);
   if (hit) {
     built.delete(id);
   } else {
-    hit = { model: toParsedModel(mesh, { smooth, flat, ...(crease === undefined ? {} : { crease }) }), key: {} };
+    hit = { model: toParsedModel(mesh, { smooth, flat, keep, ...(crease === undefined ? {} : { crease }) }), key: {} };
   }
   built.set(id, hit);
   while (built.size > MAX_BUILT) built.delete(built.keys().next().value as string);
@@ -142,6 +144,8 @@ export default defineNode({
       problem: (text) => recipeState(text).error ?? null,
     },
     smooth: { type: 'number', default: 0, min: 0, max: 3, step: 1, integer: true, label: 'Smooth', hint: 'Rounds the shape off. Your edits are kept; set it back to 0 to see the blocky shape.' },
+    smoothCrease: { type: 'number', default: 180, min: 0, max: 180, step: 1, unit: 'deg', label: 'Smooth crease', hint: 'With Smooth up: edges sharper than this stay crisp. 180 rounds everything.', visibleIf: (p) => Number(p.smooth) > 0 },
+    smoothSharp: { type: 'number', default: 2, min: 0, max: 5, step: 0.1, label: 'Crease sharpness', hint: 'How many Smooth steps those edges stay sharp for. Lower gives a softer, rounder rim.', visibleIf: (p) => Number(p.smooth) > 0 },
     shading: {
       type: 'enum',
       default: 'auto',
@@ -214,7 +218,7 @@ export default defineNode({
     const mesh = shape.mesh;
     if (!mesh) throw new Error('This node’s shape could not be read (the saved data is damaged). Pick a shape in Start from and press Start over.');
     const smooth = Math.min(3, Math.max(0, Math.round(p.smooth)));
-    const src = modelFor(mesh, smooth, !(shape.soft && p.shading === 'auto') && modelerFlat({ shading: p.shading, smooth }), p.shading === 'angle' ? p.crease : undefined);
+    const src = modelFor(mesh, smooth, !(shape.soft && p.shading === 'auto') && modelerFlat({ shading: p.shading, smooth }), p.shading === 'angle' ? p.crease : undefined, smooth && p.smoothCrease < 180 ? { angle: p.smoothCrease, sharp: p.smoothSharp } : undefined);
     const pic = ctx.colorMaps?.baseColor;
     const mat = withPictureColor(ctx.in.material, pic);
     // vertex normals do the shading (flat shapes have their own vertices per face); the Color param colours the whole mesh
