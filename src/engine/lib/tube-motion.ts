@@ -5,7 +5,8 @@
  *
  * Glitches (tear, flagging, vertical hold, color slip, dropouts) come from their own settings and from Line jitter above 0.6.
  * They are short events in slots of about half a second, each exactly 0 at both slot edges (flagging also has a small constant part),
- * so the loop has no jump. Vertical hold rolls whole turns in slots of about 3 seconds instead. Callers add `TUBE_GLITCH_WGSL` only when `glitch` is not null.
+ * so the loop has no jump. Vertical hold rolls whole turns in slots of about 3 seconds instead. Callers keep `TUBE_GLITCH_WGSL` in the shader of every
+ * moving tube and pass `NO_GLITCH` while there is none: moving a slider past the point where glitches start must not compile a new shader.
  */
 import type { TimeInfo } from '../types';
 import { loopFrame } from './fx-util';
@@ -58,6 +59,9 @@ export interface TubeMotion {
   /** Whole-screen flicker gain, within 1 +/- 0.08. */
   gain: number;
 }
+
+/** The values of a moving tube without glitches. */
+export const NO_GLITCH: TubeGlitch = { tear: 0, tearSeed: 0, flagging: 0, holdShift: 0, holdLoose: 0, colorSlip: 0, dropout: 0, dropSeed: 0 };
 
 const fract = (v: number) => v - Math.floor(v);
 
@@ -226,6 +230,7 @@ fn tubeRoll(y: f32, head: f32, k: f32) -> f32 {
 export const TUBE_GLITCH_WGSL = /* wgsl */ `
 // Sideways shift (uv.x) of bands of lines. v = 0 top .. 1 bottom, lh = one line height in uv.x.
 fn tubeTear(v: f32, lh: f32, k: f32, seed: f32) -> f32 {
+  if (k <= 0.0) { return 0.0; }
   var shift = 0.0;
   for (var i = 0; i < 3; i++) {
     let b = f32(i);

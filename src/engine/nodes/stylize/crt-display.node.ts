@@ -6,7 +6,7 @@ import type { ImageValue } from '../../types';
 import { gaussianBlur } from '../filter/blur.node';
 import { liveDelayParam } from '../../lib/live-delay';
 import { rateClock, rateTurns } from '../../lib/rate-clock';
-import { TUBE_GLITCH_WGSL, TUBE_MOTION_WGSL, tubeMotion } from '../../lib/tube-motion';
+import { NO_GLITCH, TUBE_GLITCH_WGSL, TUBE_MOTION_WGSL, tubeMotion } from '../../lib/tube-motion';
 
 /**
  * Parameter bundles for the look presets. A preset wins over the matching params below;
@@ -248,7 +248,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     }
 
     const move = tubeMotion(ctx.time, p);
-    const glitch = move?.glitch;
+    const glitch = move && (move.glitch ?? NO_GLITCH);
 
     // --- (b) horizontal beam response: one row per picture line, output width ------------------
     const tint = PHOSPHORS[p.phosphor as string];

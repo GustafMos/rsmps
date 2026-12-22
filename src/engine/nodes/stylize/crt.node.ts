@@ -1,6 +1,6 @@
 import { defineNode } from '../../define';
 import { gaussianBlur } from '../filter/blur.node';
-import { TUBE_GLITCH_WGSL, TUBE_MOTION_WGSL, tubeMotion } from '../../lib/tube-motion';
+import { NO_GLITCH, TUBE_GLITCH_WGSL, TUBE_MOTION_WGSL, tubeMotion } from '../../lib/tube-motion';
 
 export default defineNode({
   id: 'crt',
@@ -41,7 +41,7 @@ export default defineNode({
     if (p.curvature <= 0 && p.scanlines <= 0 && p.mask <= 0 && p.glow <= 0 && p.motion <= 0) return { image: ctx.in.image };
     const glow = p.glow > 0 ? gaussianBlur(ctx.gpu, ctx.in.image, p.lineSize * 2.5) : ctx.in.image;
     const move = tubeMotion(ctx.time, { motion: p.motion, roll: p.roll, flicker: 0.5, jitter: p.jitter, grain: 0, rollCycles: 3 });
-    const glitch = move?.glitch;
+    const glitch = move && (move.glitch ?? NO_GLITCH);
     const image = ctx.gpu.pass({
       label: 'crt',
       size: ctx.in.image,
