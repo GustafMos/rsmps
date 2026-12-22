@@ -8,7 +8,7 @@ import { defaultParams } from '../engine/engine';
 import { toParsedModel, type EditMesh } from '../engine/lib/mesh-edit';
 import { poseOnPath, pathRide, type Ease } from '../engine/lib/path-follow';
 import { pointsPath } from '../engine/lib/path-shapes';
-import { movePart, partsBox } from '../engine/lib/place-parts';
+import { applyPoint, movePart, partsBox } from '../engine/lib/place-parts';
 import { buildRecipe } from '../engine/lib/recipe';
 import { spinPhase } from '../engine/lib/gen-common';
 import { groupMatrix, type GroupParams } from '../engine/nodes/mesh3d/group-3d.node';
@@ -16,7 +16,7 @@ import type { ModelPart, MotionValue, Vec3 } from '../engine/types';
 import { arrayNode } from './scene-copies';
 import { landContent, nodeContent } from './scene-nature';
 import { lookParams, type Look } from './looks';
-import { vec, type PartDef, type PathDef, type SceneInput, type V3 } from './scene-request';
+import { didYouMean, vec, type LampDef, type PartDef, type PathDef, type SceneInput, type V3 } from './scene-request';
 import type { SpecNode, ToolCtx } from './tools';
 
 export type Measure = (nodes: SpecNode[], wires: string[], ids: string[]) => Promise<Map<string, ModelPart[]> | null>;
@@ -54,6 +54,11 @@ export interface Built {
   on?: string;
   /** The Model Array, when it is what comes out (copies that float each on their own go through it). */
   array?: SpecNode;
+  /** Where its middle is in the parent's frame: the middle in its own axes, placed (a tilted shade keeps it on its axis). */
+  centre: V3;
+  /** Its own frame to the parent's frame. */
+  matrix: number[];
+  kids?: Map<string, Built>;
 }
 
 export interface LampSlot {
@@ -76,6 +81,8 @@ export interface Build {
   warnings: string[];
   measure: Measure;
   lamps: LampSlot[];
+  /** The request's lamps with `center` worked out. */
+  lights: Record<string, LampDef>;
   /** Circles of parts already told about. */
   circles: Set<string>;
   rides: Map<string, Ride>;
@@ -83,7 +90,7 @@ export interface Build {
 }
 
 export function newBuild(ctx: ToolCtx, input: SceneInput, measure: Measure, reserved: string[]): Build {
-  return { ctx, input, nodes: [], wires: [], ids: new Set(reserved), errors: [], warnings: [], measure, lamps: [], circles: new Set(), rides: new Map(), materials: new Map() };
+  return { ctx, input, nodes: [], wires: [], ids: new Set(reserved), errors: [], warnings: [], measure, lamps: [], lights: { ...(input.lights ?? {}) }, circles: new Set(), rides: new Map(), materials: new Map() };
 }
 
 export function newId(b: Build, want: string): string {
@@ -151,6 +158,7 @@ export interface Content {
   shore: number | null;
   asked: number;
   placed: number;
+  kids?: Map<string, Built>;
 }
 
 interface Level {
@@ -174,8 +182,38 @@ export async function buildParts(b: Build, defs: Record<string, PartDef>): Promi
     const built = await placed(b, top, name);
     if (built) out.push(built);
   }
+  // lamps of their own stand by the parts
+  for (const [name, l] of Object.entries(b.lights)) {
+    if (l.in || !l.center) continue;
+    const c = await centreOf(b, l.center, `lights.${name}.center`, async (first) => (first in defs ? placed(b, top, first) : null), Object.keys(defs));
+    if (c) b.lights[name] = { ...l, at: offset(c, l.at) };
+  }
   return out;
 }
+
+const offset = (c: V3, by: number[] | undefined): V3 => c.map((v, i) => r4(v + (by?.[i] ?? 0))) as V3;
+
+/** The middle of the part a dotted name points at, in the frame the first word is looked up in. */
+async function centreOf(b: Build, ref: string, at: string, first: (name: string) => Promise<Built | null | undefined>, known: string[]): Promise<V3 | null> {
+  const [head, ...rest] = String(ref).split('.');
+  let found = await first(head);
+  const chain: Built[] = [];
+  for (const word of rest) {
+    if (!found) break;
+    chain.push(found);
+    found = found.kids?.get(word) ?? null;
+  }
+  if (!found) {
+    b.errors.push(`${at}: there is no part "${ref}" here.${didYouMean(head, known)}`);
+    return null;
+  }
+  return chain.reduceRight((p, g) => applyPoint(g.matrix, p) as V3, found.centre);
+}
+
+const midOf = (parts: readonly ModelPart[]): V3 => {
+  const box = partsBox(parts);
+  return box ? (box.min.map((v, i) => (v + box.max[i]) / 2) as V3) : [0, 0, 0];
+};
 
 const turnOf = (t: PartDef['turn']): V3 => (typeof t === 'number' ? [0, t, 0] : vec(t) ? (t as V3) : [0, 0, 0]);
 
@@ -210,7 +248,9 @@ async function place(b: Build, level: Level, name: string, def: PartDef, at: str
   let surface: Built | null = null;
   if (def.on) surface = await placed(b, level, def.on);
 
-  const [ax, ay, az] = (def.at ?? [0, 0, 0]) as V3;
+  let [ax, ay, az] = (def.at ?? [0, 0, 0]) as V3;
+  const centred = def.center === undefined ? null : await centreOf(b, def.center, `${at}.center`, async (first) => (first !== name && first in level.defs ? placed(b, level, first) : null), Object.keys(level.defs).filter((n) => n !== name));
+  if (def.center !== undefined && !centred) return null;
   const turn = turnOf(def.turn);
   const size = def.size && def.node === undefined ? def.size : 1;
   const arrayed = !!def.copies || !!def.on;
@@ -224,7 +264,14 @@ async function place(b: Build, level: Level, name: string, def: PartDef, at: str
   let c = await content(b, inner, name, def, at);
   if (!c) return null;
   const hidden = def.hide === true;
-  const lampsIn = Object.entries(b.input.lights ?? {}).filter(([, l]) => l.in === name);
+  const lampsIn = Object.entries(b.lights).filter(([, l]) => l.in === name);
+  for (const [lamp, l] of lampsIn) {
+    if (!l.center) continue;
+    // a part inside this one, or this one itself
+    const ref = l.center === name ? '' : l.center.startsWith(`${name}.`) ? l.center.slice(name.length + 1) : l.center;
+    const mine = ref ? await centreOf(b, ref, `lights.${lamp}.center`, async (first) => c!.kids?.get(first), [...(c.kids?.keys() ?? [])]) : midOf(c.parts);
+    if (mine) b.lights[lamp] = { ...l, at: offset(mine, l.at) };
+  }
   if (lampsIn.length) {
     const inputs = [c.out];
     for (const [lamp] of lampsIn) {
@@ -241,6 +288,13 @@ async function place(b: Build, level: Level, name: string, def: PartDef, at: str
 
   let out = c.out;
   let parts = c.parts;
+  const own = midOf(c.parts);
+  if (centred) {
+    if (arrayed) b.errors.push(`${at}.center: cannot be used with copies or on`);
+    // its own middle, turned and sized, lands on the other's middle
+    const turned = applyPoint(groupMatrix({ ...GROUP_BASE, rotX: turn[0], rotY: turn[1], rotZ: turn[2], objectScale: size }, [0, 0, 0], PHASE0, null), own);
+    [ax, ay, az] = offset(centred.map((v, i) => v - turned[i]) as V3, def.at);
+  }
   let asked = c.asked;
   let placedCount = c.placed;
   let array: SpecNode | undefined;
@@ -284,6 +338,7 @@ async function place(b: Build, level: Level, name: string, def: PartDef, at: str
   const grow = arrayed ? 1 : size;
   let sweep = parts;
   const needs = !hidden && (move.some((v) => v) || rot.some((v) => v) || grow !== 1 || spin.some((v) => v) || !!ownRide);
+  let matrix = [...IDENTITY];
   if (needs) {
     const p: Partial<GroupParams> = { moveX: r4(move[0]), moveY: r4(move[1]), moveZ: r4(move[2]), rotX: rot[0], rotY: rot[1], rotZ: rot[2], objectScale: r4(grow), spinX: spin[0], spinY: spin[1], spinZ: spin[2] };
     const g = addNode(b, `${name}_place`, 'group-3d', Object.fromEntries(Object.entries(p).filter(([k, v]) => v !== (GROUP_BASE as unknown as Record<string, unknown>)[k])));
@@ -294,11 +349,15 @@ async function place(b: Build, level: Level, name: string, def: PartDef, at: str
       b.wires.push(`${ownRide.id}.motion -> ${g.id}.motion`);
       const at0 = ridePose(ownRide, 0);
       parts = groupMoved(local, p, at0);
+      matrix = groupMatrix({ ...GROUP_BASE, ...p }, [0, 0, 0], PHASE0, at0);
       sweep = Array.from({ length: 9 }, (_, i) => groupMoved(local, p, ridePose(ownRide!, i / 8))).flat();
-    } else sweep = parts = groupMoved(local, p);
+    } else {
+      sweep = parts = groupMoved(local, p);
+      matrix = groupMatrix({ ...GROUP_BASE, ...p }, [0, 0, 0], PHASE0, null);
+    }
   }
 
-  const built: Built = { name, out, parts, sweep, asked, placed: placedCount, hidden, floats: def.floats === true, estimated: c.estimated, shore: c.shore, raised: def.on ? ay : 0, on: def.on, ...(array && array.id === out ? { array } : {}) };
+  const built: Built = { name, out, parts, sweep, asked, placed: placedCount, hidden, floats: def.floats === true, estimated: c.estimated, shore: c.shore, raised: def.on ? ay : 0, on: def.on, matrix, centre: arrayed ? midOf(parts) : (applyPoint(matrix, own) as V3), kids: c.kids, ...(array && array.id === out ? { array } : {}) };
   level.done.set(name, built);
   return built;
 }
@@ -383,7 +442,7 @@ async function contentOf(b: Build, level: Level, name: string, def: PartDef, at:
     }
     const node = addNode(b, name, 'group-3d');
     for (const k of kids) b.wires.push(`${k.out}.model -> ${node.id}.models`);
-    return { ...one, out: node.id, parts: kids.flatMap((k) => k.parts), estimated: kids.some((k) => k.estimated) };
+    return { ...one, out: node.id, parts: kids.flatMap((k) => k.parts), estimated: kids.some((k) => k.estimated), kids: inner.done };
   }
   if (def.terrain) return landContent(b, name, def, at);
   return nodeContent(b, name, def, at);

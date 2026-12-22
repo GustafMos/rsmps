@@ -146,6 +146,7 @@ parts: { name: part } (1 to ${MAX_PARTS_IN_ALL} in all). A part is ONE of:
 Part words: ${PART_KEYS.join(', ')}.
   at [x,y,z]; turn degrees or [x,y,z] (about the part's own 0 0 0); size factor; spin [turns per clip]
   copies (${COPY_KEYS.join(', ')}): {"list": [[x,y,z,turn,size]]} | {"row": n, "step": [x,y,z]} | {"grid": [nx,nz], "step": [dx,dz]} | {"ring": n, "radius": r} | {"scatter": n, "area": [w,d], "gap": least distance, "seed", "vary": 0..1, "steepest" degrees, "lowest"/"highest" y, "sink"}. A scatter "area" is centred on the part's "at" (without "at": on the middle of the "on" part). Positions are where each copy's own 0 0 0 goes (model the part around 0 0 0).
+  "center": "shade" (or "group.shade") puts the part's middle on that part's middle ("at" is then an offset); for a turned part it is the middle in its own axes, so it stays on a tilted shade's axis. Lamps take "center" too. Build symmetrical things (lampshade + bulb) upright around one axis in a group, then turn the group.
   "on": "name" stands the part (or each copy) on top of a part beside it; give at [x,0,z]. Copies on land with a sea stay dry.
   path (${PATH_KEYS.join(', ')}): {"points": [[x,y,z],...], "ease": "gravity", "wheelbase": axle distance, "up": "path" on ramps, "mode": once|bounce}. The part rides it, facing its +z along the way; model vehicles with their length along z and wheels touching y = 0.
   "roll": wheel radius (in a part inside something with a path; axle along x).

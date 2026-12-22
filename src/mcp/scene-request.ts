@@ -68,6 +68,8 @@ export interface PartDef {
   parts?: Record<string, PartDef>;
   use?: string | string[];
   at?: number[];
+  /** Another part ("shade", "lamp.shade"): the middle of this part goes on the middle of that one; `at` is then an offset. */
+  center?: string;
   turn?: number | number[];
   size?: number;
   spin?: number[];
@@ -82,7 +84,9 @@ export interface PartDef {
 
 export interface LampDef {
   kind?: 'point' | 'spot' | 'area';
+  /** With `center`, an offset from that middle (may be left out). */
   at: number[];
+  center?: string;
   aim?: number[];
   color?: string;
   brightness?: number;
@@ -141,11 +145,11 @@ export const MAX_LAMPS = 24;
 export const MAX_REQUEST = 512 * 1024;
 
 export const TOP_KEYS = ['name', 'parts', 'water', 'jelly', 'view', 'light', 'raytraced', 'picture', 'picture_size', 'times', 'seconds', 'fps', 'size', 'lights', 'sun', 'ambient', 'sky', 'backdrop', 'sea', 'haze', 'weather', 'camera', 'finish', 'nodes', 'wires', 'save_to', 'change'] as const;
-export const PART_KEYS = ['recipe', 'look', 'shading', 'node', 'params', 'terrain', 'width', 'height', 'colors', 'parts', 'use', 'at', 'turn', 'size', 'spin', 'copies', 'path', 'roll', 'rollAxis', 'on', 'floats', 'hide'] as const;
+export const PART_KEYS = ['recipe', 'look', 'shading', 'node', 'params', 'terrain', 'width', 'height', 'colors', 'parts', 'use', 'at', 'center', 'turn', 'size', 'spin', 'copies', 'path', 'roll', 'rollAxis', 'on', 'floats', 'hide'] as const;
 export const COPY_KEYS = ['list', 'scatter', 'area', 'gap', 'seed', 'vary', 'row', 'step', 'grid', 'ring', 'radius', 'steepest', 'lowest', 'highest', 'lean', 'sink'] as const;
 export const STAMP_KEYS = ['recipe', 'at', 'turn', 'use', 'blend'] as const;
 export const PATH_KEYS = ['points', 'ease', 'smooth', 'closed', 'mode', 'laps', 'wheelbase', 'friction', 'up'] as const;
-export const LAMP_KEYS = ['kind', 'at', 'aim', 'color', 'brightness', 'reach', 'cone', 'size', 'width', 'height', 'flicker', 'shadows', 'in'] as const;
+export const LAMP_KEYS = ['kind', 'at', 'center', 'aim', 'color', 'brightness', 'reach', 'cone', 'size', 'width', 'height', 'flicker', 'shadows', 'in'] as const;
 export const CAMERA_KEYS = ['from', 'to', 'lens', 'move', 'follow', 'focus', 'blur'] as const;
 
 /** Old requests (name, parts of recipe + look, and the handful of options there were) are built the old way. */
@@ -214,6 +218,7 @@ export function checkRequest(input: SceneInput): string[] {
       const kinds = (['recipe', 'node', 'terrain', 'parts', 'use'] as const).filter((k) => p[k] !== undefined);
       if (kinds.length !== 1) errors.push(`${here}: needs exactly one of recipe, node, terrain, parts, use (has ${kinds.join(', ') || 'none'})`);
       for (const k of ['at', 'spin'] as const) if (p[k] !== undefined && !vec(p[k])) errors.push(`${here}.${k}: must be [x, y, z]`);
+      if (p.center !== undefined && (typeof p.center !== 'string' || p.copies !== undefined || p.on !== undefined)) errors.push(`${here}.center: the name of a part beside it ("group.part" goes inside one); not with copies or on`);
       if (p.turn !== undefined && typeof p.turn !== 'number' && !vec(p.turn)) errors.push(`${here}.turn: degrees about the upright, or [x, y, z]`);
       if (p.size !== undefined && !(typeof p.size === 'number' && p.size > 0)) errors.push(`${here}.size: must be a number above 0`);
       if (p.node !== undefined && p.size === undefined) errors.push(`${here}: a node part needs "size" (its longest side in your unit)`);
@@ -265,7 +270,8 @@ export function checkRequest(input: SceneInput): string[] {
   if (lamps.length > MAX_LAMPS) errors.push(`lights: ${lamps.length} lamps, at most ${MAX_LAMPS}`);
   for (const [name, l] of lamps) {
     unknown(l, LAMP_KEYS, `lights.${name}`);
-    if (!vec(l?.at)) errors.push(`lights.${name}.at: must be [x, y, z]`);
+    if (l?.center !== undefined && typeof l.center !== 'string') errors.push(`lights.${name}.center: the name of a part`);
+    if (!vec(l?.at) && !(l?.center !== undefined && l.at === undefined)) errors.push(`lights.${name}.at: must be [x, y, z] (or give "center": a part)`);
     if (l?.aim !== undefined && !vec(l.aim)) errors.push(`lights.${name}.aim: must be [x, y, z]`);
     if (l?.kind !== undefined && !['point', 'spot', 'area'].includes(l.kind)) errors.push(`lights.${name}.kind: point, spot or area`);
   }

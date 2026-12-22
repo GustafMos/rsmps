@@ -216,3 +216,18 @@ describe('make_scene: the full request', () => {
     expect((page.content as { text: string }[])[0].text).toContain('MAKE_SCENE');
   });
 });
+
+describe('make_scene center', () => {
+  it('a bulb and a lamp land on the axis of a tilted shade', async () => {
+    const r = await made({
+      parts: {
+        lamp: { at: [10, 20, 0], parts: { shade: { recipe: 'cone 4 2 6 32 | at 0 10 0', turn: [0, 0, 90] }, bulb: { recipe: 'sphere 1 8', center: 'shade' } } },
+      },
+      lights: { glow: { center: 'lamp.shade' } as never },
+    });
+    // the shade's middle (0, 10, 0) turned a quarter about z is (-10, 0, 0), inside a group at (10, 20, 0)
+    const bulb = r.build.graph.nodes.find((n) => n.id === 'bulb_place')!;
+    expect(bulb.params.moveX).toBeCloseTo(-10, 3);
+    expect(bulb.params.moveY ?? 0).toBeCloseTo(0, 3);
+  });
+});

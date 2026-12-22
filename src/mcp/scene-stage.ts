@@ -178,7 +178,7 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
   // lamps
   const inside = new Set(b.lamps.map((s) => s.name));
   for (const slot of b.lamps) {
-    const def = input.lights![slot.name];
+    const def = b.lights[slot.name];
     const f = world.k * slot.size;
     const made = lampParams(def, (p) => [p[0] * f, p[1] * f, p[2] * f] as V3, f, extent / slot.size);
     slot.node.params = made.params;
@@ -186,7 +186,7 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
     if (made.clipped) b.warnings.push(`lights.${slot.name}: too far or too bright for a lamp; clipped`);
   }
   const loose: string[] = [];
-  for (const [name, def] of Object.entries(input.lights ?? {})) {
+  for (const [name, def] of Object.entries(b.lights)) {
     if (inside.has(name)) continue;
     if (def.in) {
       b.errors.push(`lights.${name}.in: there is no part "${def.in}"`);
@@ -439,7 +439,7 @@ export function report(b: Build, tops: Built[], stage: Stage, aspect: number): s
     if (t.raised) warn.push(`${t.name}: ${t.raised > 0 ? `floats ${fmt(t.raised)} above` : `sinks ${fmt(-t.raised)} into`} "${t.on}"`);
     if (!b.input.camera?.move && !b.input.camera?.follow && !inView(box, stage, aspect)) warn.push(`${t.name}: outside the camera's view`);
   }
-  for (const [name, l] of Object.entries(b.input.lights ?? {})) {
+  for (const [name, l] of Object.entries(b.lights)) {
     if (l.in || !l.aim || (l.kind ?? 'point') === 'point') continue;
     const dir = [0, 1, 2].map((i) => l.aim![i] - l.at[i]);
     const len = Math.hypot(...dir) || 1;
