@@ -240,7 +240,7 @@ export const createIo: CreateIo = async () => {
   library.splatTrain = createSplatTrainHost() ?? undefined; // desktop app only: Splat from Video's COLMAP + Brush pipeline
   library.cameraTrack = createCameraTrackHost() ?? undefined; // desktop app only: Camera Tracker's COLMAP pipeline
   exporter.setProcesses(processes); // the export gate
-  installDepthAi(); // AI Depth jobs find their model runtime here (nothing is loaded or downloaded until a job asks)
+  installDepthAi(() => gpu.device); // AI Depth jobs find their model runtime here (nothing is loaded or downloaded until a job asks)
   installNedoWeights(); // Detailed cloth finds its weights here (nothing is loaded or downloaded until a cloth asks)
   installFaceCapture(); // Face Capture likewise (same package and WebAssembly as Body Pose, its own small model file)
   installBodyPose(); // Body Pose finds its model runtime here (the model file ships with the app; nothing loads until a node asks)

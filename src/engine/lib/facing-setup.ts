@@ -15,8 +15,8 @@ export const FACING_CHOICES: { value: Facing; label: string }[] = [
   { value: 'left', label: 'Left' },
   { value: 'right', label: 'Right' },
 ];
-const SKIP = new Set(['normal-map', 'facing-mask', 'depth-estimate', 'depth-ai']);
-const DEPTH = new Set(['depth-estimate', 'depth-ai']);
+const SKIP = new Set(['normal-map', 'facing-mask', 'depth-estimate', 'depth-ai', 'depth-live']);
+const DEPTH = new Set(['depth-estimate', 'depth-ai', 'depth-live']);
 
 /** The output that carries this node's picture (null when it has none). */
 export function imageOutOf(def: AnyNodeDef | undefined): string | null {
@@ -54,7 +54,7 @@ export function normalMapOf(g: GraphDoc, id: string): string | null {
 
 export function makeNormalMap(g: GraphDoc, registry: Registry, id: string): { graph: GraphDoc; normalId: string; created: boolean } {
   const node = g.nodes.find((n) => n.id === id);
-  if (!node || !canMakeNormalMap(node, registry)) throw new Error('Select a Depth from Image or AI Depth node to make a normal map.');
+  if (!node || !canMakeNormalMap(node, registry)) throw new Error('Select a Depth from Image, AI Depth or Live Depth node to make a normal map.');
   const already = normalMapOf(g, id);
   if (already) return { graph: g, normalId: already, created: false };
   const nm = addNode(g, registry, 'normal-map', { x: node.x + SHIFT, y: node.y }, { source: 'depth' });
