@@ -49,6 +49,9 @@ export interface LiquidSpec {
   floaters?: FloaterSpec[];
   /** Rain only: how much falls at once (the node's Amount; 1 when left out). */
   flow?: number;
+  /** Rain only: degrees the rain leans from straight down, and which way (0 = away from the viewer, +Z; 90 = to the right). Left out when it falls straight. */
+  slant?: number;
+  slantDir?: number;
   /** Names the node whose wired things this run is simulated with (left out when nothing is wired). */
   feed?: string;
 }
@@ -65,7 +68,7 @@ export const VMAX = 14;
 export const hash = (n: number) => fract(Math.sin(n * 127.1 + 311.7) * 43758.5453);
 
 /** Rain: how long a drop lives (seconds) before its particles are taken for new drops, and how fast it starts to fall. */
-export const RAIN_LIFE = 2.5;
+export const RAIN_LIFE = 5;
 export const RAIN_SPEED = 3;
 /** Rain: particles born per second at Amount 1 (never more than the particle budget allows). */
 export const RAIN_RATE = 800;
@@ -95,14 +98,70 @@ export function rainBorn(spec: LiquidSpec, cap: number, frame: number): number {
   return born;
 }
 
-/** How many particles drop `k` is (1 to 4). */
-export const rainSize = (k: number): number => 1 + Math.floor(hash(k * 5 + 1) * 4);
+/** How many particles drop `k` is (1 to 3). */
+export const rainSize = (k: number): number => 1 + Math.floor(hash(k * 5 + 1) * 3);
+/** Slanted rain: how far upwind the drops are born, as a share of the Height's lean (the things stand about that far under it). */
+const RAIN_LEAD = 0.55;
+/** A particle counts as falling (and takes the wind) when it falls faster than this. */
+export const RAIN_AIRBORNE = 2;
+/** With no floor, a particle this far under the floor height is gone: it waits (RAIN_AGAIN a second) and falls as a drop again. */
+const RAIN_SPENT = 0.6;
+const RAIN_AGAIN = 0.8;
+
+/** A number 0..1 from three whole numbers, the same on the card (gpu-sim.ts's `rainHash`). */
+export function rainHash(a: number, b: number, c: number): number {
+  let n = Math.imul(a, 73856093) ^ Math.imul(b, 19349663) ^ Math.imul(c, 83492791);
+  n = Math.imul(n ^ (n >>> 16), 0x45d9f3b);
+  n = Math.imul(n ^ (n >>> 16), 0x45d9f3b);
+  return ((n ^ (n >>> 16)) >>> 8) / 16777216;
+}
+
+/** What both solvers need to know about falling rain. */
+export interface RainAir {
+  /** A new drop's velocity. */
+  birth: [number, number, number];
+  /** The wind's push on falling drops (x, z), so that gravity does not straighten the slant. */
+  wind: [number, number];
+  /** The middle of the area drops are born over (x, z): upwind of the Box area. */
+  from: [number, number];
+  /** Born at this height; under `spent` a particle is gone and, `again` a second, falls anew. */
+  top: number;
+  spent: number;
+  again: number;
+}
+
+export function rainAir(spec: LiquidSpec): RainAir {
+  const t = Math.tan((Math.min(60, Math.max(0, spec.slant ?? 0)) * Math.PI) / 180);
+  const a = ((spec.slantDir ?? 0) * Math.PI) / 180;
+  const x = t * Math.sin(a);
+  const z = t * Math.cos(a);
+  return {
+    birth: [RAIN_SPEED * x, -RAIN_SPEED, RAIN_SPEED * z],
+    wind: [spec.gravity * x, spec.gravity * z],
+    from: [spec.pour[0] - x * spec.height * RAIN_LEAD, spec.pour[1] - z * spec.height * RAIN_LEAD],
+    top: spec.floor + spec.height,
+    spent: spec.container === 'none' ? spec.floor - RAIN_SPENT : -1e9,
+    again: RAIN_AGAIN * (spec.flow ?? 1),
+  };
+}
+
+/** How fast a drop creeps down a steep surface at most, units a second: its own for every drop. */
+export const rainRun = (i: number): number => 0.1 + 0.3 * rainHash(i >>> 2, 0, 9);
+/** Surfaces whose way out points up at least this much hold a bead; on steeper ones it runs down. */
+export const RAIN_FLAT = 0.75;
+/** The share of gravity along a steep surface that speeds a drop up: it stays a moment, then runs. */
+export const RAIN_SLIDE = 0.06;
+/** The share of a creeping drop's sideways speed that stays from one substep to the next. */
+export const RAIN_SIDE = 0.5;
+/** A hanging drop (under a thing) with more neighbours than this is too heavy to hold. */
+export const RAIN_HEAVY = 9;
 const DROP_SHAPE: [number, number, number][] = [[0, 0, 0], [0.8, 0, 0], [0, 0.8, 0], [0, 0, 0.8]];
 
 /** The particles of drop `k`, the same for both solvers: evenly at random over the box width and depth around Pour X / Z, at the pour height (spread over one substep's fall). */
 export function rainDrop(k: number, spec: LiquidSpec, d: number, dt: number): [number, number, number][] {
-  const x = spec.pour[0] + (hash(k * 5 + 2) - 0.5) * spec.boxW;
-  const z = spec.pour[1] + (hash(k * 5 + 3) - 0.5) * spec.boxD;
+  const from = rainAir(spec).from;
+  const x = from[0] + (hash(k * 5 + 2) - 0.5) * spec.boxW;
+  const z = from[1] + (hash(k * 5 + 3) - 0.5) * spec.boxD;
   const y = spec.floor + spec.height + hash(k * 5 + 4) * RAIN_SPEED * dt;
   return DROP_SHAPE.slice(0, rainSize(k)).map((o) => [x + o[0] * d, y + o[1] * d, z + o[2] * d]);
 }
@@ -142,6 +201,9 @@ export class LiquidWorld {
   private emitted = 0;
   /** rain: particles born so far; the ring slot of the next one is born % cap */
   private born = 0;
+  /** substeps since the start */
+  private tick = 0;
+  private readonly air: RainAir;
   private stream: [number, number][] = [];
   private streamSpeed = 2.6;
   steps = 0;
@@ -164,6 +226,7 @@ export class LiquidWorld {
     this.cap = n;
     this.d = spacingOf(spec, n);
     this.rainy = spec.start === 'rain';
+    this.air = rainAir(spec);
     this.h = this.d * 1.9;
     const mk = () => new Float32Array(n);
     [this.x, this.y, this.z, this.vx, this.vy, this.vz, this.px, this.py, this.pz, this.lam, this.dx, this.dy, this.dz] = [mk(), mk(), mk(), mk(), mk(), mk(), mk(), mk(), mk(), mk(), mk(), mk(), mk()];
@@ -282,9 +345,7 @@ export class LiquidWorld {
         this.x[i] = x;
         this.y[i] = y;
         this.z[i] = z;
-        this.vx[i] = 0;
-        this.vy[i] = -RAIN_SPEED;
-        this.vz[i] = 0;
+        [this.vx[i], this.vy[i], this.vz[i]] = this.air.birth;
         if (i >= this.na) this.na = i + 1;
       }
     }
@@ -325,6 +386,7 @@ export class LiquidWorld {
       this.counts.shapes = ns;
       this.counts.fields = this.curSet.shapes?.map((x) => x.field);
       this.active = nb + nc + ns + this.nFloaters > 0;
+      this.tick = this.steps * this.substeps + s;
       this.substep(dt);
     }
     this.steps++;
@@ -343,7 +405,20 @@ export class LiquidWorld {
     const g = this.spec.gravity;
     const visc = this.spec.viscosity;
     const damp = Math.exp(-(0.05 + 3 * visc * visc) * dt);
+    const air = this.air;
     for (let i = 0; i < n; i++) {
+      if (this.rainy) {
+        if (y[i] < air.spent && rainHash(i, this.tick, 0) < air.again * dt) {
+          x[i] = air.from[0] + (rainHash(i, this.tick, 1) - 0.5) * this.spec.boxW;
+          z[i] = air.from[1] + (rainHash(i, this.tick, 2) - 0.5) * this.spec.boxD;
+          y[i] = air.top + rainHash(i, this.tick, 3) * RAIN_SPEED * dt;
+          [vx[i], vy[i], vz[i]] = air.birth;
+        }
+        if (vy[i] < -RAIN_AIRBORNE) {
+          vx[i] += air.wind[0] * dt;
+          vz[i] += air.wind[1] * dt;
+        }
+      }
       vy[i] -= g * dt;
       vx[i] *= damp;
       vy[i] *= damp;
@@ -464,6 +539,10 @@ export class LiquidWorld {
       // a particle touching a solid thing takes some of its velocity (a moving paddle drags the liquid along)
       const t = this.tmp;
       if (this.active && contactVelocity(this.col, this.counts, this.cmargin, px[i], py[i], pz[i], t, this.rainy ? RAIN_REACH : 1.5)) {
+        if (this.rainy && t[4] < RAIN_FLAT) {
+          this.runDown(i, nOff[i + 1] - nOff[i], t, dt);
+          continue;
+        }
         const pull = this.rainy ? RAIN_PULL : CONTACT_PULL;
         vx[i] += (t[0] - vx[i]) * pull;
         vy[i] += (t[1] - vy[i]) * pull;
@@ -520,6 +599,50 @@ export class LiquidWorld {
       }
       stepBodies(this.bod, this.nFloaters, this.acc, this.bodyWorld);
     }
+  }
+
+  /**
+   * A rain drop on a steep surface or under one (the contact in `t`): it creeps down along it at its own speed, a little faster from a
+   * standstill every substep; it is held on, but hanging under something only while it is small (the card's `velocity` is the same).
+   */
+  private runDown(i: number, near: number, t: Float64Array, dt: number): void {
+    const { vx, vy, vz } = this;
+    const nx = t[3];
+    const ny = t[4];
+    const nz = t[5];
+    let rx = vx[i] - t[0];
+    let ry = vy[i] - t[1];
+    let rz = vz[i] - t[2];
+    let away = rx * nx + ry * ny + rz * nz;
+    rx -= nx * away;
+    ry -= ny * away;
+    rz -= nz * away;
+    // it arrived fast: it all but stops where it hit
+    const k = Math.hypot(rx, ry, rz) > 1 ? 0.05 : 1;
+    // what gravity adds along the surface in a substep
+    const gd = this.spec.gravity * dt;
+    const gx = gd * ny * nx;
+    const gy = gd * (ny * ny - 1);
+    const gz = gd * ny * nz;
+    // only the way downhill carries on; what goes sideways (or anywhere, flat under something) soon stops
+    const gl = Math.hypot(gx, gy, gz);
+    const down = gl > 0.15 * gd ? Math.max(0, (rx * gx + ry * gy + rz * gz) / gl) / gl : 0;
+    let sx = (gx * down + (rx - gx * down) * RAIN_SIDE) * k + gx * RAIN_SLIDE;
+    let sy = (gy * down + (ry - gy * down) * RAIN_SIDE) * k + gy * RAIN_SLIDE;
+    let sz = (gz * down + (rz - gz * down) * RAIN_SIDE) * k + gz * RAIN_SLIDE;
+    const run = rainRun(i);
+    const sp = Math.hypot(sx, sy, sz);
+    if (sp > run) {
+      sx *= run / sp;
+      sy *= run / sp;
+      sz *= run / sp;
+    }
+    away *= 1 - RAIN_PULL;
+    const hold = ny < -0.3 && near > RAIN_HEAVY ? 0 : RAIN_HOLD;
+    if (away > 0 && away < hold) away = -Math.max(0, t[6] - this.cmargin) / dt;
+    vx[i] = t[0] + sx - gx + nx * away;
+    vy[i] = t[1] + sy - gy + ny * away;
+    vz[i] = t[2] + sz - gz + nz * away;
   }
 
   /** Neighbour lists (within the kernel radius, from the guessed positions) with a hashed uniform grid and a counting sort. */

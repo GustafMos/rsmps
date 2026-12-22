@@ -179,11 +179,11 @@ describe('rain', () => {
 
   it('is deterministic, still raining at the end, and takes the oldest particle again', async () => {
     const run = new LiquidRun(RAIN);
-    const last = await run.get(120);
-    const again = await new LiquidRun(RAIN).get(120);
+    const last = await run.get(170);
+    const again = await new LiquidRun(RAIN).get(170);
     expect(Array.from(again)).toEqual(Array.from(last));
     expect(last.length).toBe(300 * 3);
-    // 4 s of 2.5 s lives: the ring has gone round, and some drops are high up and new
+    // drops that fell away come again: it is still raining, and some are high up and new, and some drops are high up and new
     let high = 0;
     let maxX = -9, minX = 9;
     for (let i = 0; i < last.length; i += 3) {
@@ -252,6 +252,61 @@ describe('small fast drops', () => {
         if (off === 0) expect(p[1]).toBeGreaterThan(0);
       }
   });
+});
+
+describe('slanted rain', () => {
+  const RAIN: LiquidSpec = { ...SPEC, count: 1500, start: 'rain', volume: 0, height: 2, boxW: 1.4, boxD: 1.4 };
+  /** A thin upright plate facing the viewer (in the x y plane), y -1 .. 0.4. */
+  const plate = modelOf(
+    [-0.6, -1, -0.02, 0.6, -1, -0.02, 0.6, 0.4, -0.02, -0.6, 0.4, -0.02, -0.6, -1, 0.02, 0.6, -1, 0.02, 0.6, 0.4, 0.02, -0.6, 0.4, 0.02],
+    [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 2, 3, 7, 2, 7, 6, 1, 2, 6, 1, 6, 5, 0, 4, 7, 0, 7, 3],
+  );
+  const onFace = (w: LiquidWorld) => Array.from({ length: w.na }, (_, i) => i).filter((i) => w.z[i] < -0.02 && w.z[i] > -0.08 && Math.abs(w.x[i]) < 0.55 && w.y[i] > -0.9 && w.y[i] < 0.35);
+
+  it('keeps its lean while it falls', () => {
+    const w = new LiquidWorld({ ...RAIN, slant: 30, slantDir: 90 });
+    for (let f = 0; f < 20; f++) w.step();
+    const v = w.velocities();
+    let n = 0;
+    for (let i = 0; i < w.na; i++) {
+      if (v[i * 3 + 1] > -3) continue;
+      n++;
+      expect(Math.abs(Math.atan2(v[i * 3], -v[i * 3 + 1]) * (180 / Math.PI) - 30)).toBeLessThan(3);
+    }
+    expect(n).toBeGreaterThan(100);
+  });
+
+  it('beads on an upright plate and runs down it slowly', () => {
+    const set = collidersFromModels([plate]);
+    const w = new LiquidWorld({ ...RAIN, slant: 25 });
+    for (let f = 0; f < 60; f++) w.step(set, set);
+    const before = onFace(w);
+    expect(before.length).toBeGreaterThan(30);
+    const y = before.map((i) => w.y[i]);
+    for (let f = 0; f < 15; f++) w.step(set, set);
+    const moved = before.map((i, k) => (y[k] - w.y[i]) / 0.5).filter((s) => s > -0.5 && s < 1).sort((a, b) => a - b);
+    const mid = moved[Math.floor(moved.length / 2)];
+    expect(mid).toBeGreaterThan(0.05);
+    expect(mid).toBeLessThan(0.5);
+  }, 60_000);
+
+  it('the graphics card does the same, and replays it', async () => {
+    const set = collidersFromModels([plate]);
+    const spec: LiquidSpec = { ...RAIN, slant: 25 };
+    const run = new LiquidGpuRun({ ...spec, device: 'gpu' }, gpu);
+    const g = await run.get(75, feedOf(set));
+    const c = cpu(spec, 75, set);
+    const face = (p: Float32Array) => {
+      let n = 0;
+      for (let i = 0; i < p.length; i += 3) if (p[i + 2] < -0.02 && p[i + 2] > -0.08 && Math.abs(p[i]) < 0.55 && p[i + 1] > -0.9 && p[i + 1] < 0.35) n++;
+      return n;
+    };
+    expect(face(g) / face(c.snapshot())).toBeGreaterThan(0.6);
+    expect(face(g) / face(c.snapshot())).toBeLessThan(1.6);
+    await run.get(10, feedOf(set));
+    expect(Array.from(await run.get(75, feedOf(set)))).toEqual(Array.from(g));
+    run.dispose();
+  }, 100_000);
 });
 
 describe('the other Starts', () => {

@@ -3,7 +3,7 @@ import { simpleCamera } from '../../lib/gen-camera';
 import { applyCameraLight } from '../../lib/gen-3d';
 import { renderLiquid, LIQUID_LOOKS, type LiquidLook, type Rgb } from '../../lib/liquid/render';
 import { CPU_MAX_PARTICLES, canRunLiquidOnGpu, liquidGpuStatus, makeLiquidGpuRun } from '../../lib/liquid/gpu-sim';
-import { getLiquidRun, rainBorn, RAIN_SPEED, type LiquidContainer, type LiquidRunLike, type LiquidSpec, type LiquidStart } from '../../lib/liquid/sim';
+import { getLiquidRun, rainAir, rainBorn, type LiquidContainer, type LiquidRunLike, type LiquidSpec, type LiquidStart } from '../../lib/liquid/sim';
 import { liquidPart, modelValue } from '../../lib/model-value';
 import { collidersFromModels, shiftColliders, MAX_FLOATERS, normalizeFloaters, BODY_V4 } from '../../lib/liquid/colliders';
 import { prepareFeed } from '../../lib/liquid/feed';
@@ -48,7 +48,7 @@ function rainInSight(run: LiquidRunLike, cur: Float32Array, prev: Float32Array, 
   const key = `${frame} ${s.floor}`;
   const hit = rainSeen.get(cur);
   if (hit && hit.key === key) return hit.out;
-  const out = rainStreaks({ cur, prev, spacing: run.spacing, frameSeconds: 1 / Math.max(1, s.fps), bornBefore: rainBorn(s, s.count, Math.max(0, frame - 1)), born: rainBorn(s, s.count, frame), cap: s.count, birth: [0, -RAIN_SPEED, 0], lowest: s.floor - RAIN_GONE });
+  const out = rainStreaks({ cur, prev, spacing: run.spacing, frameSeconds: 1 / Math.max(1, s.fps), bornBefore: rainBorn(s, s.count, Math.max(0, frame - 1)), born: rainBorn(s, s.count, frame), cap: s.count, birth: rainAir(s).birth, lowest: s.floor - RAIN_GONE });
   rainSeen.set(cur, { key, out });
   return out;
 }
@@ -69,7 +69,7 @@ export default defineNode({
   guide: {
     does: 'A real 3D liquid that pours, splashes and settles into a pool, drawn as glossy water (or honey, slime, lava, milk). It pours as soon as you add it, with nothing wired.',
     steps: [
-      'Add it. Water already pours from above into an invisible box on the floor (y = -1, where a default 3D Object stands). Pick a Look (Water, Honey, Slime, Lava, Milk) and a Start (Pour from above, Drop a blob, Dam break, Rain). Rain falls over the whole box the entire time, as small drops that streak while they fall and bead on things; Amount sets how much falls.',
+      'Add it. Water already pours from above into an invisible box on the floor (y = -1, where a default 3D Object stands). Pick a Look (Water, Honey, Slime, Lava, Milk) and a Start (Pour from above, Drop a blob, Dam break, Rain). Rain falls over the whole box the entire time, as thin streaks that bead on things and run down upright sides; Amount sets how much falls and Slant makes wind drive it.',
       'Amount is how much liquid. Container sets what holds it: a box, just the open floor, or nothing. Quality sets how many particles it uses: Phone-friendly is light enough for real time. Calculate on chooses the graphics card (fast) or the processor (slower, works everywhere).',
       'To see it from another angle, wire a Camera into Camera; to layer it with 3D Objects or a Water Surface, put them in a Stack with the same Camera. Or press Put in a 3D Scene: the scene draws it with its own Camera, Sky and light, and Position X, Y and Z move the liquid\'s box. A 360 sky picture in Sky picture changes what it reflects.',
       'To make a 3D Object float or sink in it, select the object and choose Floats or Sinks under Put in liquid. Liquid flows around it wires the object\'s 3D Model into Things in the liquid: the liquid meets the real shape of up to 32 parts (the largest), further parts and plain boxes count as boxes (up to 32), posed characters as capsules. Rain on it (on a 3D Object, 3D Modeler or 3D Scene) sets up rain over your models in one press. A liquid cannot loop: it starts again every loop, like Physics. Start at delays the pour.',
@@ -107,6 +107,8 @@ export default defineNode({
       ],
     },
     amount: { type: 'number', default: 1, min: 0.2, max: 3, step: 0.01, label: 'Amount', hint: 'How much liquid there is. 1 fills the default box about a quarter full. The same number of particles is spread over more or less liquid, so it stays smooth. For Rain it is how much falls at once; the drops stay small.' },
+    slant: { type: 'number', default: 0, min: 0, max: 60, step: 1, unit: 'deg', label: 'Slant', group: 'Rain', hint: 'How far the rain leans, as in wind. 0 falls straight down. Slanted rain hits upright things, like the lenses of glasses.', visibleIf: (p) => p.start === 'rain' },
+    slantDir: { advanced: true, type: 'number', default: 0, min: -180, max: 180, step: 1, unit: 'deg', label: 'Slant direction', group: 'Rain', hint: 'Which way the wind blows the rain. 0 is away from you, 90 to the right, -90 to the left, 180 toward you.', visibleIf: (p) => p.start === 'rain' && (p.slant as number) > 0 },
     pourX: { advanced: true, type: 'number', default: 0, min: -10, max: 10, step: 0.01, scrubSpan: 4, label: 'Pour X', group: 'Pour', hint: 'Where the stream or blob is: left and right. 0 is the middle of the box.', visibleIf: isBlobOrPour },
     pourZ: { advanced: true, type: 'number', default: 0, min: -10, max: 10, step: 0.01, scrubSpan: 4, label: 'Pour Z', group: 'Pour', hint: 'Where the stream or blob is: toward or away from the camera (away is positive).', visibleIf: isBlobOrPour },
     pourHeight: { advanced: true, type: 'number', default: 2, min: 0.3, max: 10, softMax: 5, step: 0.01, scrubSpan: 4, label: 'Height', group: 'Pour', hint: 'How high above the floor the stream starts, or the blob hangs.', visibleIf: isBlobOrPour },
@@ -236,6 +238,7 @@ export default defineNode({
       // rain's drop size comes from the area, its Amount is how much falls (flow)
       volume: p.start === 'rain' ? 0 : r3(2.4 * (p.amount as number)),
       ...(p.start === 'rain' ? { flow: r3(p.amount as number) } : {}),
+      ...(p.start === 'rain' && (p.slant as number) > 0 ? { slant: r3(p.slant as number), slantDir: r3(p.slantDir as number) } : {}),
       pour: [r3(p.pourX as number), r3(p.pourZ as number)],
       height: r3(p.pourHeight as number),
       container: p.container as LiquidContainer,
