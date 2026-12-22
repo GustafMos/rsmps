@@ -109,6 +109,8 @@ describe('Rain on it: one step, real wires', () => {
     expect(node.params.boxWidth as number).toBeGreaterThan(1.9);
     expect((node.params.floorHeight as number) + (node.params.pourHeight as number)).toBeGreaterThan(0.95);
     for (const w of [`${o}.model>${l}.things`, `${o}.model>${scene}.models`, `${l}.model>${scene}.models`]) expect(wires(ed)).toContain(w);
+    // the new scene has a sky for the drops to mirror
+    expect(wires(ed)).toContain(`${ofType(ed, 'sky')[0].id}.sky>${scene}.sky`);
     const after = [ed.level.nodes.length, ed.level.edges.length];
     expect(await ed.rainOnIt(o)).toBe(l);
     expect(await ed.rainOnIt(scene)).toBe(l);
