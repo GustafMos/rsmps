@@ -19,6 +19,7 @@ import { contactShade } from './contact-shade';
 import { findMirror, MIRROR_WGSL, RIPPLE_WGSL, SEA_MIRROR_WGSL, mirroredCamera, mirroredParts, mirrorSeen, withMips } from './scene-mirror';
 import { AA_FAST, averaged, encodeHardResolve, encodeLinearResolve, MAP_GRAD_WGSL, Mips, patchWgsl, sharpen, shiftedCamera, signature, type AaPlan } from './scene-aa';
 import { SPEC_AA_WGSL, withSpecularAA } from './specular-aa';
+import { sunRgb, sunToLinear } from './sun-color';
 import { shadowRegion, snapToTexel } from './shadow-region';
 import { FIRE_FACE_WGSL, fitSunShadow, LAMP_WGSL, lampsKey, lampsOf, LIGHT_FLOATS, LIGHT_VEC4, MAX_FIRE_LIGHTS, MAX_LIGHTS, packLamps, packSunShadow, shadowLamps, shadowLayerCount, SUN_TAN, type SunShadow } from './lights';
 import { drawFog } from './fog';
@@ -207,6 +208,8 @@ struct Frame {
   ripple: vec4f,    // a sea's fine ripples (lib/scene-mirror.ts): amount, longest length, wind, phase
   ripple2: vec4f,   // cycles of the longest ripple in the phase, 1 = per second
   psx: vec4f,       // Retro 3D: lines the corners snap to (0 = off), texture warp 0..1, light per corner (0 / 1), 0
+  sunCol: vec4f,    // the sun's colour (3D Scene "Sun color") as picked
+  sunLin: vec4f,    // and in linear light
 };
 // One entry per drawn copy of a mesh (GPU instancing): the part's own matrices, tint and shading. A single model is a list of one.
 // info: colour mode (0 model, 1 tint, 2 override), shading (0 smooth, 1 flat, 2 unlit), catcher (1 = draws only shadow and fire light), 0
@@ -853,13 +856,13 @@ fn toonLit(diff: f32) -> f32 {
     } else {
       fl = fireLight(i.wpos, n, V);
     }
-    col = base.rgb * (fr.light.w + (1.0 - fr.light.w) * lit) + vec3f(fr.shade.x * s) + base.rgb * (vec3f(1.0) - exp(-fl.d)) + fl.s * (0.5 * fr.shade.x);
+    col = base.rgb * (fr.light.w + (1.0 - fr.light.w) * lit * fr.sunCol.rgb) + vec3f(fr.shade.x * s) * fr.sunCol.rgb + base.rgb * (vec3f(1.0) - exp(-fl.d)) + fl.s * (0.5 * fr.shade.x);
     if (sk.q.x > 0.5) {
       // lit by the wired Sky: soft light from all round + the node's own light as an extra sun + a reflection of the sky, then a filmic tone map
       let ndv = clamp(dot(n, V), 0.0, 1.0);
       let F = (sk.q.y + (1.0 - sk.q.y) * pow(1.0 - ndv, 5.0)) * (1.0 - fr.psx.z);
       let refl = skyAt(reflect(-V, n), specAARough(sk.q.z) * sk.p.w * 0.8) * F;
-      let lin = srgbToLinear(base.rgb) * (skyLight(n) + vec3f(sk.q.w * (1.0 - fr.light.w) * lit) + fl.d) + refl + fl.s * (0.5 * fr.shade.x);
+      let lin = srgbToLinear(base.rgb) * (skyLight(n) + fr.sunLin.rgb * (sk.q.w * (1.0 - fr.light.w) * lit) + fl.d) + refl + fl.s * (0.5 * fr.shade.x);
       col = skyToDisplay(lin + srgbToLinear(base.rgb) * fl.ld + fl.ls * (0.25 * fr.shade.x));
     } else {
       col = addLamps(col, base.rgb, fl);
@@ -1080,6 +1083,7 @@ fn seaUnderSky(colour: vec3f, n: vec3f, V: vec3f) -> vec3f {
   gAaMapDx = du1 * 2.0 * u.mD.x * fr.opts.z; gAaMapDy = du2 * 2.0 * u.mD.x * fr.opts.z;
   gFoot = max(length(dpx), length(dpy)) * fr.opts.z / max(fr.objc.w, 1e-4);
   let sunVisible = shadowVis(i.wpos, n, normalize(fr.light.xyz), i.clip.xy) * (1.0 - fr.depth.w);
+  gSun = fr.sunCol.rgb;
   var s = matShade(base.rgb, n, -V, 1.0, sunVisible, pl, nl, i.clip.xy / mb.v[11].zw);
   var fl: FireLit;
   if (fr.psx.z > 0.5 && gLamp.a > 0.5) {
@@ -1090,7 +1094,7 @@ fn seaUnderSky(colour: vec3f, n: vec3f, V: vec3f) -> vec3f {
     if (u.cel > 0.5) { sun = min(floor(sun * u.steps), u.steps - 1.0) / (u.steps - 1.0); }
     var fill = vec3f(u.ambient);
     if (sk.q.x > 0.5) { fill = skyFill(gLamp.rgb, n); }
-    s = vec4f(clamp(gLamp.rgb * (fill + (1.0 - u.ambient) * sun) + psxEmit(pl, nl), vec3f(0.0), vec3f(1.0)), s.a);
+    s = vec4f(clamp(gLamp.rgb * (fill + (1.0 - u.ambient) * sun * fr.sunCol.rgb) + psxEmit(pl, nl), vec3f(0.0), vec3f(1.0)), s.a);
     fl = FireLit(i.vFire, vec3f(0.0), i.vLamp, vec3f(0.0));
   } else {
     fl = fireLight(i.wpos, n, V);
@@ -1246,7 +1250,7 @@ fn physPixel(i: VOut, front: bool) -> PhPixel {
   let sunVis = shadowVis(i.wpos, S.F.n, normalize(fr.light.xyz), i.clip.xy);
   // the sun as strong as the raytraced picture has it
   let sun = select(1.0, sk.q.w, sk.q.x > 0.5) * (1.0 - fr.light.w) * (1.0 - fr.depth.w);
-  var lin = phLit(S.P, S.F, v, normalize(fr.light.xyz)) * (PI * sun * sunVis);
+  var lin = phLit(S.P, S.F, v, normalize(fr.light.xyz)) * (PI * sun * sunVis) * fr.sunLin.rgb;
   lin += phLamps(S, v, i.wpos, n);
   lin += phEnvScene(S.P, S.F, v) + S.emis;
   if (S.P.trans > 0.0) {
@@ -1294,7 +1298,7 @@ function materialDrawWgsl(m: MaterialValue, sky: boolean, through: boolean): str
   if (m.model === 'physical') {
     // the prologue (colour, normal, object frame, maps, `matSetup`) is the one of the other materials
     const from = FS_MATERIAL.indexOf('  let ins = insts[i.inst];');
-    const to = FS_MATERIAL.indexOf('  var s = matShade(');
+    const to = FS_MATERIAL.indexOf('  gSun = fr.sunCol.rgb;');
     return SHADER + materialRasterWgsl(m, 2, true) + FS_PHYSICAL.replace('__PROLOGUE__', () => FS_MATERIAL.slice(from, to).trim()).replace('__GRADS__', () => (['colorMap', 'normalMap', 'roughnessMap', 'emissionMap', 'packA', 'packB', 'packC'] as const).some((k) => m.maps[k]) ? 'gPlDx = vec3f(dot(a0, dpx), dot(a1, dpx), dot(a2, dpx)) * k;\n  gPlDy = vec3f(dot(a0, dpy), dot(a1, dpy), dot(a2, dpy)) * k;\n  gUvDx = du1; gUvDy = du2;' : '') + (through ? BEHIND_WGSL + FS_PHYSICAL_GLASS : '');
   }
   return SHADER + withSpecularAA(sky ? skyMaterialWgsl(materialRasterWgsl(m, 2, true, through, true)) : materialRasterWgsl(m, 2, true, through, true)) + mirrorSurfaceWgsl(m) + (through ? FS_GLASS : FS_MATERIAL);
@@ -1738,8 +1742,11 @@ function frameArray(f: {
   sea?: SeaDetail;
   /** Retro 3D (left out = off). */
   psx?: PsxLook;
+  /** The sun's colour, sRGB (left out = white). */
+  sunColor?: readonly number[];
 }): Float32Array<ArrayBuffer> {
   const { basis, cam, W, H } = f;
+  const sunCol = sunRgb(f.sunColor);
   const short = Math.min(W, H);
   return new Float32Array([
     ...f.modelM,
@@ -1760,6 +1767,8 @@ function frameArray(f: {
     ...(f.mirror ?? [0, 0, 0, 0]),
     ...(f.sea ? [f.sea.ripples, f.sea.size, (f.sea.windDeg * Math.PI) / 180, f.sea.phase, f.sea.cycles, f.sea.free ? 1 : 0, 0, 0] : [0, 0, 0, 0, 0, 0, 0, 0]),
     f.psx?.snap ?? 0, f.psx?.warp ?? 0, f.psx?.vertexLight ? 1 : 0, 0,
+    ...sunCol, 0,
+    ...sunCol.map(sunToLinear), 0,
   ]);
 }
 
@@ -2024,6 +2033,8 @@ export interface PartsDrawParams extends GroundP {
   ambient: number;
   /** How strongly the sun shines, 0..1 (left out = 1). */
   sun?: number;
+  /** The sun's colour, sRGB (left out = white). */
+  sunColor?: number[];
   specular: number;
   gloss: number;
   cel: boolean;
@@ -2278,17 +2289,17 @@ fn sunSky(at: vec2f) -> vec3f {
   }
   spill /= 13.0;
   let glow = 1.0 - exp(-max(spill.r, max(spill.g, spill.b)) * 0.012);
-  let around = mix(skyToDisplay(c), vec3f(1.0, 0.86, 0.6), glow * 0.85);
+  let around = mix(skyToDisplay(c), vec3f(1.0, 0.86, 0.6) * u.sunT, glow * 0.85);
   let hot = smoothstep(60.0, 500.0, max(c.r, max(c.g, c.b)));
-  return mix(around, vec3f(1.0, 0.985, 0.9), hot);
+  return mix(around, vec3f(1.0, 0.985, 0.9) * u.sunT, hot);
 }
 `;
 
 /** The drawn sun: the light's direction and the disc's radius in radians (0 = none). */
-function discUniforms(p: { lightAzimuth: number; lightElevation: number }, diameter?: number): Record<string, number> {
+function discUniforms(p: { lightAzimuth: number; lightElevation: number; sunColor?: number[] }, diameter?: number): Record<string, number | number[]> {
   const az = (p.lightAzimuth * Math.PI) / 180;
   const el = (p.lightElevation * Math.PI) / 180;
-  return { dX: Math.sin(az) * Math.cos(el), dY: Math.sin(el), dZ: -Math.cos(az) * Math.cos(el), dR: ((diameter ?? 0) * Math.PI) / 360 };
+  return { dX: Math.sin(az) * Math.cos(el), dY: Math.sin(el), dZ: -Math.cos(az) * Math.cos(el), dR: ((diameter ?? 0) * Math.PI) / 360, sunT: sunRgb(p.sunColor) };
 }
 
 const SKY_BACKGROUND_WGSL = /* wgsl */ `
@@ -2310,8 +2321,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     // the drawn sun, where the light comes from: warmer the lower it stands, with a glow round it. The models are in front of it.
     let a = acos(clamp(dot(normalize(rd), vec3f(u.dX, u.dY, u.dZ)), -1.0, 1.0));
     let warm = mix(vec3f(1.0, 0.56, 0.24), vec3f(1.0, 0.94, 0.78), smoothstep(0.0, 0.35, u.dY));
-    c += (vec3f(1.0) - min(c, vec3f(1.0))) * warm * 0.65 * exp(-max(a - u.dR, 0.0) / (u.dR * 3.0));
-    c = mix(mix(warm, vec3f(1.0), 0.45), c, smoothstep(u.dR * 0.9, u.dR * 1.1, a));
+    c += (vec3f(1.0) - min(c, vec3f(1.0))) * warm * u.sunT * 0.65 * exp(-max(a - u.dR, 0.0) / (u.dR * 3.0));
+    c = mix(mix(warm, vec3f(1.0), 0.45) * u.sunT, c, smoothstep(u.dR * 0.9, u.dR * 1.1, a));
   }
   return base + vec4f(c, 1.0) * (1.0 - base.a);
 }
@@ -3015,6 +3026,7 @@ async function renderModelPartsBase(
     // one set of ripples per scene: the first sea's
     sea: parts.find((q) => q.sea && q.sea.ripples > 0)?.sea,
     psx: lightView ? undefined : opts.psx,
+    sunColor: p.sunColor,
     mirror: opts.mirrorClip ? [2, opts.mirrorClip.height, opts.mirrorClip.tolerance, 0] : mirrorTex ? [1, mirror!.height, mirror!.tolerance, mirrorTex.mipLevelCount - 1] : undefined,
   });
   const frameBuf = gpu.scratch(frame.byteLength, GPUBufferUsage.UNIFORM, 'model-3d scene frame');

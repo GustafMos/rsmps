@@ -140,6 +140,9 @@ export function materialWgsl(m: MaterialValue, opts: { mesh?: boolean; lightArgs
   if (mesh) lines.push('var<private> gMeshUv: vec3f;\nvar<private> gMeshT: vec3f;\nvar<private> gMeshB: vec3f;');
   // What the caller lights with the scene's lamps: the surface's own colour (rgb, colour map included) and how much of a lamp's shine it shows (a).
   if (mesh) lines.push('var<private> gLamp: vec4f;');
+  // the sun's colour where a rasteriser lights with it (3D Scene "Sun color"; white unless the caller sets it)
+  if (opts.raster) lines.push('var<private> gSun: vec3f = vec3f(1.0);');
+  const sc = opts.raster ? ' * gSun' : '';
 
   // --- texture lookups ---------------------------------------------------------------------------------------------
   lines.push(`
@@ -224,7 +227,7 @@ fn matUV(q: vec2f) -> vec2f { return q * u.mD.x + vec2f(0.5) + u.mD.yz; }`);
       model = `${m.flags.clay ? 'let diff2 = clamp(dot(n, L) * 0.7 + 0.3, 0.0, 1.0) * sh;' : 'let diff2 = diff;'}
   var lit = diff2;
   if (u.cel > 0.5) { lit = min(floor(diff2 * u.steps), u.steps - 1.0) / (u.steps - 1.0); }
-  col = alb * (u.ambient * ao * ${ambCol} + (1.0 - u.ambient) * lit);`;
+  col = alb * (u.ambient * ao * ${ambCol} + (1.0 - u.ambient) * lit${sc});`;
       break;
     case 'soft':
       // Cheap subsurface fake. mC.rgb = glow-through colour, mE.x = softness (how far light wraps round), mE.y = shine.
@@ -237,7 +240,7 @@ fn matUV(q: vec2f) -> vec2f { return q * u.mD.x + vec2f(0.5) + u.mD.yz; }`);
   let H = normalize(L + V);
   let shn = clamp(u.mE.y, 0.0, 1.0);
   let spw = pow(max(dot(n, H), 0.0), mix(6.0, 48.0, shn)) * shn * 0.35 * select(0.0, 1.0, dot(n, L) > 0.0) * sh;
-  col = sc * (u.ambient * ao * ${ambCol} + (1.0 - u.ambient) * wdc) + u.mC.rgb * tr * 0.9 + vec3f(spw);`;
+  col = sc * (u.ambient * ao * ${ambCol} + (1.0 - u.ambient) * wdc${sc}) + u.mC.rgb * tr * 0.9${sc} + vec3f(spw)${sc};`;
       break;
     case 'pbr':
       model = `${banded}
@@ -254,7 +257,7 @@ fn matUV(q: vec2f) -> vec2f { return q * u.mD.x + vec2f(0.5) + u.mD.yz; }`);
   var sp = F * (D * 0.25 / max(ndv, 0.25)) * diff;
   if (u.cel > 0.5) { sp = vec3f(step(0.5, max(sp.x, max(sp.y, sp.z)))) * F; }
   let Fe = f0 + (vec3f(1.0) - f0) * pow(1.0 - ndv, 5.0) * (1.0 - rough);
-  col = alb * (1.0 - metal) * (u.ambient * ao * ${ambCol} + (1.0 - u.ambient) * lit) + sp * u.mA.z * 4.0 + matEnvAt(reflect(rd, n)) * Fe * (1.0 - rough * 0.7) * ao;`;
+  col = alb * (1.0 - metal) * (u.ambient * ao * ${ambCol} + (1.0 - u.ambient) * lit${sc}) + sp * u.mA.z * 4.0${sc} + matEnvAt(reflect(rd, n)) * Fe * (1.0 - rough * 0.7) * ao;`;
       break;
     case 'glass':
       model = `let H = normalize(L + V);
@@ -266,7 +269,7 @@ fn matUV(q: vec2f) -> vec2f { return q * u.mD.x + vec2f(0.5) + u.mD.yz; }`);
       : 'let refr = matEnvAt(refract(rd, n, 0.75)) * alb;'
   }
   let gl = pow(max(dot(n, H), 0.0), mix(300.0, 40.0, rough)) * diff;
-  col = mix(refr, matEnvAt(reflect(rd, n)), F) + vec3f(gl * (0.4 + u.mA.z));
+  col = mix(refr, matEnvAt(reflect(rd, n)), F) + vec3f(gl * (0.4 + u.mA.z))${sc};
   alpha = clamp(alpha + F * (1.0 - alpha) + gl, 0.0, 1.0);${through ? '\n  gThAlb = alb; gThRefr = refr; gThOff = off; gThF = F; gThRough = rough;' : ''}`;
       break;
     case 'toon':
@@ -280,7 +283,7 @@ fn matUV(q: vec2f) -> vec2f { return q * u.mD.x + vec2f(0.5) + u.mD.yz; }`);
   band = band / (st - 1.0);
   let H = normalize(L + V);
   let hl = smoothstep(0.6 - bw, 0.6 + bw, pow(max(dot(n, H), 0.0), 40.0)) * select(0.0, 1.0, diff > 0.0);
-  col = alb * (u.ambient * ao * ${ambCol} + (1.0 - u.ambient) * band) + vec3f(hl * u.mA.z);
+  col = alb * (u.ambient * ao * ${ambCol} + (1.0 - u.ambient) * band${sc}) + vec3f(hl * u.mA.z)${sc};
   if (ndv < u.mE.y) { col = alb * 0.08; }`;
       break;
     case 'emissive':

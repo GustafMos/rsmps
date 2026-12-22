@@ -80,6 +80,7 @@ export default defineNode({
     ...LIGHT_PARAMS,
     sun: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Sunlight', advanced: true, group: 'Lighting', hint: 'How strongly the sun (the light set by azimuth and height) shines. Turn down to 0 for a night scene lit by 3D Lights; Ambient light sets how dark the shadows are.' },
     // what Raytraced replaces (the traced picture has its own shininess and shadows) is hidden while it is ticked
+    sunColor: { type: 'color', default: [1, 1, 1, 1], absent: [1, 1, 1, 1], label: 'Sun color', advanced: true, group: 'Lighting', hint: 'The colour of the sun: orange for a sunrise, pale blue for moonlight. It tints what the sun lights, the sun disc and its glow. Shadows keep the colour of the ambient light.' },
     specular: { ...LIGHT_PARAMS.specular, visibleIf: (p) => !raytraced(p) },
     gloss: { ...LIGHT_PARAMS.gloss, visibleIf: (p) => !raytraced(p) },
     ...LIGHT_FROM_CAMERA_PARAM,

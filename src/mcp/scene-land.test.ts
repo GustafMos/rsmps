@@ -31,3 +31,24 @@ describe('make_scene land', () => {
     expect(await why(flat({ level: 2, start: 'hills' }))).toContain('"start": "flat"');
   });
 });
+
+describe('make_scene sun colour', () => {
+  const YARD: SceneInput = { seconds: 10, parts: { floor: { recipe: 'box 10 0.2 10', look: 'matte white' } } };
+  const scene = async (input: SceneInput) => {
+    const r = await makeScene(ctx, input);
+    if (!r.ok) throw new Error(r.errors.join('\n'));
+    const { nodes, edges } = r.build.graph;
+    const one = nodes.find((n) => n.type === 'scene-3d')!;
+    return { one, fed: edges.filter((e) => e.to.node === one.id && e.to.port === 'sunColor').length };
+  };
+
+  it('sets it on the 3D Scene, over time with keys, and leaves a white sun alone', async () => {
+    expect((await scene({ ...YARD, sun: { color: '#ff8000' } })).one.params.sunColor).toEqual([1, expect.closeTo(0.502, 3), 0, 1]);
+    const white = await scene({ ...YARD, sun: { color: '#ffffff' } });
+    expect(white.one.params.sunColor).toEqual([1, 1, 1, 1]);
+    const keyed = await scene({ ...YARD, sun: { color: { keys: [[0, '#8090ff'], [10, '#ffa060']] } as unknown as string } });
+    expect(keyed.fed).toBe(1);
+    const bad = (await makeScene(ctx, { ...YARD, sun: { color: 'orange' } })) as { errors: string[] };
+    expect(bad.errors.join()).toContain('sun.color');
+  });
+});

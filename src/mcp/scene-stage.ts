@@ -493,7 +493,6 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
   }
   if (painted) wire(`${gradients(b, 'sky_colours', clipSeconds, keys?.backdrop, { colors: skyStops(backdrop!) }, skyStops, null)} -> ${sky}.picture`);
   const sun = input.sun;
-  if (sun?.color) b.warnings.push('sun.color: the sun has no colour of its own (use an area light with a colour); it is left out');
   let water: string | null = null;
   if (input.sea) {
     const s = input.sea;
@@ -550,6 +549,7 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
     ...(input.ambient !== undefined ? { ambient: clamp(input.ambient, 0, 1) } : {}),
     ...(sun?.strength !== undefined ? { sun: clamp(sun.strength, 0, 1) } : {}),
     ...(sun?.from ? { lightAzimuth: clamp(sun.from[0], -180, 180), lightElevation: clamp(sun.from[1], -90, 90) } : {}),
+    ...(sun?.color && sun.color.toLowerCase() !== '#ffffff' ? { sunColor: [...hexRgb(sun.color), 1] } : {}),
     ...((backdrop && sky && !painted) || clouds ? { skyBehind: false } : {}),
     ...(disc ? { sunDisc: r4(disc) } : {}),
   }).id;
@@ -559,6 +559,7 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
     animate(b, 'sun_path', clipSeconds, [0, 1].map((axis) => ({ to: turns.map((t) => t[axis]), keys: sunKeys.map(([at, v]) => [at, clamp(v[axis], axis ? -10 : -180, axis ? 90 : 180)] as [number, number]) })), 'smooth');
   }
   animateOne(b, 'sun_strength', clipSeconds, keys?.sunStrength, [`${scene}.sun`], (v) => clamp(v, 0, 1));
+  if (keys?.sunColor) animateColor(b, 'sun_color', clipSeconds, keys.sunColor, [`${scene}.sunColor`]);
   animateOne(b, 'ambient_light', clipSeconds, keys?.ambient, [`${scene}.ambient`], (v) => clamp(v, 0, 1));
   const skyNode = clouds ?? sky;
   if (skyNode) animateOne(b, 'sky_brightness', clipSeconds, keys?.skyBrightness, [`${skyNode}.brightness`], (v) => clamp(v, 0, clouds ? 3 : 8));

@@ -82,3 +82,14 @@ it('Sun disc draws the sun where the light comes from, behind the models', async
   // ahead of a camera that looks the other way from azimuth 0
   expect(differs(plain, await at({ sunDisc: 6 }))).toBeGreaterThan(20);
 }, T.timeout);
+
+it('Sun color: white changes nothing, orange takes blue out of what the sun lights, in every way of lighting', async () => {
+  const sum = (p: { data: Uint8ClampedArray }, channel: number) => p.data.reduce((n, v, i) => (i % 4 === channel ? n + v : n), 0);
+  for (const scene of [{}, { vertexLight: true }, { raytraced: true, rtViewSamples: 8, rtRenderSamples: 8 }]) {
+    const plain = await draw(scene);
+    expect(differs(plain, await draw({ ...scene, sunColor: [1, 1, 1, 1] }))).toBe(0);
+    const orange = await draw({ ...scene, sunColor: [1, 0.5, 0.2, 1] });
+    expect(sum(orange, 2) / sum(plain, 2)).toBeLessThan(0.85);
+    expect(sum(orange, 0) / sum(plain, 0)).toBeGreaterThan(0.95);
+  }
+}, T.timeout);

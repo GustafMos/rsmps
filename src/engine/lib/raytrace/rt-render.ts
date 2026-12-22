@@ -20,6 +20,7 @@
 import { physVectors } from '../gen-physical';
 import type { CameraValue, ImageValue, ModelPart, NodeGpu, SkyValue } from '../../types';
 import type { ModelRenderCtx, PartsDrawParams } from '../model-render';
+import { sunRgb, sunToLinear } from '../sun-color';
 import { resolveAndDenoise } from './rt-denoise';
 import { RT_MAX_PIXELS, RT_MAX_SPARKS, RT_MAX_VOLUMES, RT_STACK, RT_TILE_MIN, type RtFrame, type RtPacked, type RtVolume } from './rt-layout';
 import { failNote, rtBlock, rtBlocked, rtGuard, rtWatchLost } from './rt-guard';
@@ -289,6 +290,7 @@ function requestHash(r: RtRequest, parts: readonly ModelPart[]): { key: string; 
   h.str(c.projection); h.num(c.fov); h.num(c.orthoSize); h.nums(c.position); h.nums(c.target); h.num(c.roll); h.nums(c.shift);
   h.nums(r.light); h.num(r.p.ambient); h.num(r.p.shadowSoftness ?? 0.5);
   if ((r.p.sun ?? 1) !== 1) h.num(r.p.sun!);
+  if (sunRgb(r.p.sunColor).some((v) => v !== 1)) h.nums(sunRgb(r.p.sunColor));
   if (r.sky) { h.id(r.sky); h.id(r.sky.texture); h.num(r.sky.strength); h.num(r.sky.turn); } else h.num(-1);
   h.num(r.skyBehind ? 1 : 0); h.num(r.passes);
   if (r.ground) { h.num(r.ground.y); h.nums(r.ground.center); h.num(r.ground.radius); h.num(r.ground.strength); hs.num(r.ground.y); hs.nums(r.ground.center); hs.num(r.ground.radius); hs.num(r.ground.strength); } else { h.num(-2); hs.num(-2); }
@@ -435,7 +437,7 @@ function frameOf(r: RtRequest, seed: number, cdf: GPUTexture | null): RtFrame {
     width: r.width,
     height: r.height,
     camera: r.camera,
-    sun: { dir: r.light, color: [sun, sun, sun], radius: (soft * 3 * Math.PI) / 180 },
+    sun: { dir: r.light, color: sunRgb(r.p.sunColor).map((c) => sun * sunToLinear(c)) as [number, number, number], radius: (soft * 3 * Math.PI) / 180 },
     sky: { texture: r.sky?.texture ?? null, strength: r.sky?.strength ?? 1, turn: r.sky?.turn ?? 0, even: [amb, amb, amb], showBehind: r.skyBehind, cdf },
     seed,
     pass: 0,

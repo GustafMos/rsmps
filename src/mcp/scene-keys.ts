@@ -8,6 +8,7 @@ export type Keys<T> = [number, T][];
 export interface Keyed {
   sunFrom?: Keys<[number, number]>;
   sunStrength?: Keys<number>;
+  sunColor?: Keys<string>;
   ambient?: Keys<number>;
   backdrop?: Keys<string | string[]>;
   hazeAmount?: Keys<number>;
@@ -49,6 +50,7 @@ export function stripKeys(input: SceneInput): { input: SceneInput; keyed: Keyed 
     const sun: Record<string, unknown> = { ...input.sun };
     put(sun, 'from', take<[number, number]>(sun.from, pair, '[azimuth, height]', 'sun.from', (k) => (keyed.sunFrom = k)));
     put(sun, 'strength', take<number>(sun.strength, num, '0..1', 'sun.strength', (k) => (keyed.sunStrength = k)));
+    put(sun, 'color', take<string>(sun.color, hex, '"#rrggbb"', 'sun.color', (k) => (keyed.sunColor = k)));
     out.sun = sun;
   }
   put(out, 'ambient', take<number>(input.ambient, num, '0..1', 'ambient', (k) => (keyed.ambient = k)));

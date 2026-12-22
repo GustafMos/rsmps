@@ -531,6 +531,7 @@ export function checkRequest(input: SceneInput): string[] {
     if (!ok) errors.push('cuts: [[seconds, camera name], ...]');
     else for (const [, name] of input.cuts) if (!(name in (input.cameras ?? {}))) errors.push(`cuts: there is no camera "${name}".${didYouMean(name, Object.keys(input.cameras ?? {}))}`);
   }
+  if (input.sun?.color !== undefined && !/^#[0-9a-f]{6}$/i.test(String(input.sun.color))) errors.push('sun.color: "#rrggbb" or {"keys": [[seconds, "#rrggbb"], ...]}');
   if (input.sun?.disc !== undefined && !(typeof input.sun.disc === 'number' && input.sun.disc >= 0 && input.sun.disc <= 30)) errors.push('sun.disc: degrees across, 0 to 30 (0 = none)');
   if (isObj(input.sky)) {
     unknown(input.sky, ['sky', 'brightness', 'turn', 'clouds', 'cover', 'wind'], 'sky');
