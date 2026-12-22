@@ -7,6 +7,7 @@ import { NEURAL_CLOTH_ENABLED } from '../engine/lib/cloth/neural/flag';
 import { withCurrentEdition } from './project-upgrade';
 import { fallingShapesScene } from './templates-physics';
 import { build, PROJECT, type Spec } from './templates-build';
+import { gogglesGraph } from './templates-goggles';
 import { gradeThis, GRADE_CHAIN } from '../engine/lib/grade-setup';
 import { addTransition } from '../engine/lib/transition-setup';
 import { madeNodeTemplates } from './templates-made';
@@ -1183,6 +1184,14 @@ export const TEMPLATES: Template[] = [
       ],
       { width: 1280, height: 720, loop: false },
     ),
+  }),
+
+  make({
+    id: 'goggles-in-the-rain',
+    title: 'Goggles in the rain',
+    group: '3D',
+    description: 'Round goggles with frosted glass, a black frame and metal arms, with rain falling on them. Press play. Change the Materials, or the recipe on any 3D Modeler.',
+    graph: gogglesGraph(),
   }),
 
   make({

@@ -5,7 +5,7 @@
  *   rsmps mcp --http <port>       Streamable HTTP, stateless (every request is independent, so it can be hosted and scaled)
  *   rsmps mcp --app-url <url>     the app the links open (default https://gustafmos.github.io/rsmps/)
  */
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { dirname, resolve } from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -14,13 +14,18 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { z } from 'zod';
 import type { Registry } from '../engine/define';
 import { createRegistry } from '../cli/nodes';
+import type { PictureRenderer } from '../cli/picture';
+import type { GraphDoc } from '../engine/types';
+import { parseShareText, decodeShareLink, readShareHash } from '../io/share';
 import { handbookTool } from './handbook-tool';
 import { CHECK_MODEL_DESCRIPTION, checkModelTool } from './model-tool';
+import { MAKE_SCENE_DESCRIPTION, makeScene, type SceneInput } from './scene-tool';
 import pkg from '../../package.json';
 import {
   DEFAULT_APP_URL,
   buildGraph,
   checkGraph,
+  compile,
   describeNode,
   editGraph,
   fileTextOf,
@@ -28,13 +33,16 @@ import {
   formatResult,
   getLook,
   listLooks,
+  parseGraphInput,
   type BuildResult,
+  type BuildSuccess,
   type ToolCtx,
 } from './tools';
 
 export const SERVER_INSTRUCTIONS = `You build RSMPS node graphs for an artist who is not a programmer. RSMPS is a node-graph app for images, video and sound: media goes in through a Media In node, passes through effect nodes joined by wires, and leaves through an Output node. You describe the graph; the server checks it and returns a LINK that opens the finished, wired-up graph in the RSMPS web app, ready to edit.
 
 How to work
+For a 3D object or scene of your own (shapes with materials, water, jelly), use make_scene first: one call does the graph, the sizes and a picture.
 1. If a ready-made look is close to what was asked (list_looks), start from it: get_look gives its spec, change it with edit_graph (or send a changed spec to build_graph).
 2. Never invent node types or setting names. Search with find_nodes, then read describe_node for the sockets and settings of every node you use. Settings have limits; stay inside them.
 3. Keep graphs small and readable: usually 3 to 10 nodes in one left-to-right chain. Give nodes short, meaningful ids ("vhs_look", "glow", "out"); they become the names the person sees. Wire as "from_id.output -> to_id.input", for example "src.image -> vhs.image".
@@ -73,8 +81,45 @@ const graphInput = z.union([z.string(), z.record(z.string(), z.unknown())]).desc
 
 export interface ServerOptions {
   appUrl: string;
-  /** Allow `save_to` (writing files on this machine). Off for a hosted server. */
+  /** Allow `save_to` (writing files on this machine) and reading graph files. Off for a hosted server. */
   allowFiles: boolean;
+  /** Headless renderer (src/cli/picture.ts). With allowFiles it adds `render_picture` and pictures from `make_scene`. */
+  picture?: PictureRenderer;
+}
+
+const MAX_GRAPH_FILE = 4 * 1024 * 1024;
+
+/** A graph given as a path to a .json file, read into its text; anything else is passed on as it is. */
+async function fileInput(input: unknown): Promise<{ text: unknown; path?: string } | { error: string }> {
+  if (typeof input !== 'string') return { text: input };
+  const t = input.trim();
+  if (t.startsWith('{') || t.includes('#') || !/\.json$/i.test(t)) return { text: input };
+  const path = resolve(t);
+  try {
+    if ((await stat(path)).size > MAX_GRAPH_FILE) return { error: `${path} is too big to be a graph.` };
+    return { text: await readFile(path, 'utf8'), path };
+  } catch {
+    return { error: `Cannot read the graph file ${path}.` };
+  }
+}
+
+/** The graph to draw: a file or link keeps everything it holds (media, frames), a spec is built. */
+function graphToDraw(ctx: ToolCtx, input: unknown): GraphDoc | { error: string } {
+  try {
+    if (typeof input === 'string') {
+      const t = input.trim();
+      if (t.startsWith('{') && t.includes('"rsmps/graph"')) return parseShareText(t, ctx.registry).graph;
+      const at = t.indexOf('#');
+      const payload = at >= 0 ? readShareHash(t.slice(at)) : null;
+      if (payload) return decodeShareLink(payload, ctx.registry).graph;
+    }
+    const parsed = parseGraphInput(input, ctx.registry);
+    if ('error' in parsed) return parsed;
+    const built = compile(ctx, parsed.spec);
+    return built.ok ? built.graph : { error: built.errors.join('\n') };
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : String(err) };
+  }
 }
 
 const text = (t: string, isError = false) => ({ content: [{ type: 'text' as const, text: t }], ...(isError ? { isError: true } : {}) });
@@ -85,24 +130,27 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
   const ctx: ToolCtx = { registry, appUrl: opts.appUrl };
   const server = new McpServer({ name: 'rsmps', version: pkg.version }, { instructions: SERVER_INSTRUCTIONS });
 
+  /** Writes the graph file when asked; returns what to say about it. */
+  const save = async (res: BuildSuccess, saveTo: string): Promise<{ saved: boolean; note: string }> => {
+    if (!opts.allowFiles) return { saved: false, note: '(save_to was ignored: this server does not write files.)' };
+    try {
+      const path = resolve(saveTo.endsWith('.json') ? saveTo : `${saveTo}.rsmps.json`);
+      await mkdir(dirname(path), { recursive: true });
+      await writeFile(path, fileTextOf(res, registry), 'utf8');
+      return { saved: true, note: `Saved a file the app can open (File > Open, or drag it in): ${path}` };
+    } catch (err) {
+      return { saved: false, note: `The file could not be saved: ${err instanceof Error ? err.message : String(err)}` };
+    }
+  };
   const finish = async (res: BuildResult, saveTo?: string) => {
     if (!res.ok) return text(formatResult(res), true);
-    let out = formatResult(res);
-    if (saveTo) {
-      if (!opts.allowFiles) out += '\n\n(save_to was ignored: this server does not write files.)';
-      else {
-        try {
-          const path = resolve(saveTo.endsWith('.json') ? saveTo : `${saveTo}.rsmps.json`);
-          await mkdir(dirname(path), { recursive: true });
-          await writeFile(path, fileTextOf(res, registry), 'utf8');
-          out += `\n\nSaved a file the app can open (File > Open, or drag it in): ${path}`;
-        } catch (err) {
-          out += `\n\nThe file could not be saved: ${err instanceof Error ? err.message : String(err)}`;
-        }
-      }
-    }
-    return text(out);
+    if (!saveTo) return text(formatResult(res));
+    const s = await save(res, saveTo);
+    // the file holds the whole graph: the long spec is left out of the answer
+    return text(`${formatResult(res, { spec: !s.saved })}\n\n${s.note}`);
   };
+  const picture = opts.allowFiles ? opts.picture : undefined;
+  const image = (png: Uint8Array) => ({ type: 'image' as const, data: Buffer.from(png).toString('base64'), mimeType: 'image/png' });
   const saveTo = { save_to: z.string().optional().describe('Also write a .rsmps.json file to this path on this computer (only when the server runs on the same computer).') };
 
   server.registerTool(
@@ -150,6 +198,64 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
       return r.png ? { ...out, content: [...out.content, { type: 'image' as const, data: Buffer.from(r.png).toString('base64'), mimeType: 'image/png' }] } : out;
     },
   );
+  server.registerTool(
+    'make_scene',
+    {
+      description: MAKE_SCENE_DESCRIPTION,
+      inputSchema: {
+        name: z.string().optional(),
+        parts: z.record(z.string(), z.object({ recipe: z.string(), look: z.union([z.string(), z.record(z.string(), z.unknown())]).optional() })).describe('{ part_name: { recipe, look } }'),
+        water: z.enum(['rain', 'pour']).optional().describe('Water falling on it'),
+        jelly: z.boolean().optional().describe('Soft body: drops and wobbles'),
+        view: z.enum(['front', 'threeQuarter', 'side', 'top']).optional(),
+        light: z.string().optional().describe('Sky: studio (default), sunset, quarry, sunrise, beach, night, city'),
+        raytraced: z.boolean().optional(),
+        ...(picture ? { picture: z.enum(['none', 'quick', 'good']).optional().describe('default quick') } : {}),
+        ...saveTo,
+      },
+    },
+    async (a: Record<string, unknown>) => {
+      const r = await makeScene(ctx, a as unknown as SceneInput);
+      if (!r.ok) return text(`NOT MADE:\n${r.errors.join('\n')}`, true);
+      let out = r.text;
+      if (typeof a.save_to === 'string') out += `\n\n${(await save(r.build, a.save_to)).note}`;
+      if (!picture || a.picture === 'none') return text(out);
+      try {
+        const p = await picture(r.build.graph, { times: [r.time], quality: a.picture === 'good' ? 'good' : 'quick' });
+        if (p.warnings.length) out += `\n\nRender notes: ${p.warnings.join('; ')}`;
+        return { content: [{ type: 'text' as const, text: out }, image(p.png)] };
+      } catch (err) {
+        return text(`${out}\n\n${err instanceof Error ? err.message : String(err)}`);
+      }
+    },
+  );
+  if (picture) {
+    server.registerTool(
+      'render_picture',
+      {
+        description: 'Render a graph on this computer and see it: returns a PNG. Give a link, file text, spec or a path to a .rsmps.json file.',
+        inputSchema: {
+          graph: graphInput,
+          time: z.union([z.number(), z.array(z.number()).max(4)]).optional().describe('Seconds; up to 4 are joined side by side'),
+          size: z.number().optional().describe('Longest side in pixels, default 512'),
+          quality: z.enum(['quick', 'good']).optional(),
+        },
+      },
+      async (a) => {
+        const f = await fileInput(a.graph);
+        if ('error' in f) return text(f.error, true);
+        try {
+          // a file from this computer is read as the CLI reads it (with its media)
+          const graph = f.path ? (await import('../cli/prepare')).parseGraph(JSON.parse(String(f.text))) : graphToDraw(ctx, f.text);
+          if ('error' in graph) return text(graph.error, true);
+          const p = await picture(graph, { times: a.time === undefined ? undefined : [a.time].flat(), size: a.size, quality: a.quality });
+          return { content: [...(p.warnings.length ? [{ type: 'text' as const, text: `Render notes: ${p.warnings.join('; ')}` }] : []), image(p.png)] };
+        } catch (err) {
+          return text(err instanceof Error ? err.message : String(err), true);
+        }
+      },
+    );
+  }
   server.registerTool('list_looks', { description: 'The ready-made looks (templates): id, title, group, what media each needs, and a description.', inputSchema: {} }, async () => json(listLooks(ctx)));
   server.registerTool(
     'get_look',
@@ -168,7 +274,7 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
   server.registerTool(
     'edit_graph',
     {
-      description: 'Change an existing graph and get a new link. Give the graph (link, payload, file text or spec) and the changes. Wires of a removed node are removed with it.',
+      description: `Change an existing graph and get a new link. Give the graph (link, payload, file text or spec${opts.allowFiles ? ', or a path to a .rsmps.json file' : ''}) and the changes. Wires of a removed node are removed with it.`,
       inputSchema: {
         graph: graphInput,
         changes: z.object({
@@ -185,7 +291,15 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
         ...saveTo,
       },
     },
-    async (a) => finish(editGraph(ctx, a as never), (a as { save_to?: string }).save_to),
+    async (a) => {
+      let graph: unknown = a.graph;
+      if (opts.allowFiles) {
+        const f = await fileInput(a.graph);
+        if ('error' in f) return text(f.error, true);
+        graph = f.text;
+      }
+      return finish(editGraph(ctx, { graph, changes: a.changes as never }), (a as { save_to?: string }).save_to);
+    },
   );
   server.registerTool(
     'check_graph',

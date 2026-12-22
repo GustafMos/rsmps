@@ -1,0 +1,130 @@
+import { describe, expect, it } from 'vitest';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { createRegistry } from '../cli/nodes';
+import { createPictureRenderer } from '../cli/picture';
+import { validateGraph } from '../engine/graph';
+import { gogglesGraph } from '../io/templates-goggles';
+import { LOOKS, lookParams } from './looks';
+import { makeScene } from './scene-tool';
+import { createMcpServer, type ServerOptions } from './server';
+import { buildGraph, type ToolCtx } from './tools';
+
+const registry = createRegistry();
+const ctx: ToolCtx = { registry, appUrl: 'https://example.test/app/' };
+
+/** The goggles template's recipes, asked for the way an assistant would. */
+const template = gogglesGraph();
+const recipe = (id: string): string => template.nodes.find((n) => n.id === id)!.params.recipe as string;
+const goggles = {
+  name: 'Goggles in the rain',
+  parts: {
+    frame: { recipe: recipe('frame'), look: 'black plastic' },
+    lensL: { recipe: recipe('lensL'), look: 'frosted glass' },
+    lensR: { recipe: recipe('lensR'), look: 'frosted glass' },
+    arms: { recipe: recipe('arms'), look: 'metal' },
+    nose: { recipe: recipe('nose'), look: 'metal' },
+  },
+  water: 'rain' as const,
+};
+
+async function client(opts: Partial<ServerOptions>): Promise<Client> {
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await createMcpServer(registry, { appUrl: ctx.appUrl, allowFiles: false, ...opts }).connect(a);
+  const c = new Client({ name: 't', version: '1' });
+  await c.connect(b);
+  return c;
+}
+type Content = { type: string; text?: string; data?: string };
+
+describe('looks', () => {
+  it('every word makes a Material the graph builder accepts', () => {
+    for (const word of [...Object.keys(LOOKS), 'red plastic', 'Blue_Glass']) {
+      const look = lookParams(word);
+      if ('error' in look) throw new Error(look.error);
+      const r = buildGraph(ctx, { nodes: [{ id: 'm', type: 'material', params: look.params }, { id: 'o', type: 'object-3d' }, { id: 'out', type: 'image-out' }], wires: ['m.material -> o.material', 'o.image -> out.image'] });
+      expect(r.ok, word).toBe(true);
+    }
+  });
+  it('takes an object form, and names the known words for an unknown one', () => {
+    expect(lookParams({ base: 'metal', color: '#112233', roughness: 0.6 })).toMatchObject({ params: { model: 'metal', baseColor: '#112233', roughness: 0.6 } });
+    const bad = lookParams('wood');
+    expect('error' in bad && bad.error).toContain('frosted glass');
+    expect(lookParams({ base: 'velvet' })).toHaveProperty('error');
+  });
+});
+
+describe('make_scene', () => {
+  it('makes the goggles in the rain with no problems, in few tokens', async () => {
+    const r = await makeScene(ctx, goggles);
+    if (!r.ok) throw new Error(r.errors.join('\n'));
+    expect(validateGraph(r.build.graph, registry)).toEqual([]);
+    expect(r.build.warnings).toEqual([]);
+    expect(r.build.graph.nodes.filter((n) => n.type === 'material')).toHaveLength(3);
+    expect(r.build.graph.edges.filter((e) => e.to.node === 'water' && e.to.port === 'things')).toHaveLength(5);
+    expect((JSON.stringify(goggles).length + r.text.length) / 4).toBeLessThan(1500);
+    expect(r.text).toMatch(/frame: 120 x 54 x 16, closed/);
+    expect(r.text).not.toContain('"wires"');
+  });
+  it('gives the same size in the scene for millimetres and for single units', async () => {
+    const size = async (r: string) => {
+      const made = await makeScene(ctx, { parts: { a: { recipe: r } } });
+      if (!made.ok) throw new Error(made.errors.join('\n'));
+      const p = made.build.graph.nodes.find((n) => n.id === 'a')!.params as Record<string, number>;
+      return { p, cam: made.build.graph.nodes.find((n) => n.id === 'cam')!.params.distance };
+    };
+    const mm = await size('box 100 50 20 | at 200 0 0');
+    const one = await size('box 1 0.5 0.2 | at 2 0 0');
+    expect(mm.p.objectScale * 100).toBeCloseTo(1.5, 3);
+    expect(one.p.objectScale).toBeCloseTo(1.5, 3);
+    expect(mm.p.posX).toBeCloseTo(one.p.posX, 3);
+    expect(mm.cam).toBe(one.cam);
+    expect([mm.p.rotX, mm.p.rotY, mm.p.rotZ]).toEqual([0, 0, 0]);
+  });
+  it('jelly takes every part, and pour wires them into the water', async () => {
+    const r = await makeScene(ctx, { parts: { a: { recipe: 'sphere 10' }, b: { recipe: 'box 5 5 5 | at 0 20 0' } }, jelly: true, water: 'pour' });
+    if (!r.ok) throw new Error(r.errors.join('\n'));
+    const into = (to: string, port: string) => r.build.graph.edges.filter((e) => e.to.node === to && e.to.port === port).map((e) => e.from.node).sort();
+    expect(into('jelly', 'model')).toEqual(['a', 'b']);
+    expect(into('water', 'things')).toEqual(['jelly']);
+    expect(into('scene', 'models')).toEqual(['jelly', 'water']);
+    expect(r.text).toContain('floats');
+  });
+  it('names the part, line and column of a recipe error and makes nothing', async () => {
+    const r = await makeScene(ctx, { parts: { good: { recipe: 'sphere 1' }, bad: { recipe: 'sphere 1\nbox 1' }, odd: { recipe: 'sphere 1', look: 'wood' } } });
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.errors.join('\n')).toMatch(/bad: recipe error .*line 2/);
+    expect(r.errors.join('\n')).toContain('odd: unknown look');
+  });
+});
+
+describe('the server', () => {
+  const picture = createPictureRenderer(registry);
+
+  it('hosted: makes scenes without a picture and has no render_picture', async () => {
+    const c = await client({ allowFiles: false, picture });
+    const names = (await c.listTools()).tools.map((t) => t.name);
+    expect(names).toContain('make_scene');
+    expect(names).not.toContain('render_picture');
+    const res = await c.callTool({ name: 'make_scene', arguments: goggles });
+    expect((res.content as Content[]).map((x) => x.type)).toEqual(['text']);
+  });
+  it('local: render_picture returns a PNG', async () => {
+    const c = await client({ allowFiles: true, picture });
+    expect((await c.listTools()).tools.map((t) => t.name)).toContain('render_picture');
+    const graph = { nodes: [{ id: 'o', type: 'object-3d' }, { id: 'out', type: 'image-out' }], wires: ['o.image -> out.image'] };
+    const res = await c.callTool({ name: 'render_picture', arguments: { graph, size: 128, time: [0, 1] } });
+    const img = (res.content as Content[]).find((x) => x.type === 'image');
+    expect(res.isError, JSON.stringify(res.content)).toBeFalsy();
+    const png = Buffer.from(img!.data!, 'base64');
+    expect(png.subarray(1, 4).toString()).toBe('PNG');
+    expect(png.readUInt32BE(16)).toBe(260);
+  }, 60000);
+  it('says so plainly without a GPU', async () => {
+    const c = await client({ allowFiles: true, picture: createPictureRenderer(registry, { device: () => Promise.reject(new Error('none')) }) });
+    const res = await c.callTool({ name: 'make_scene', arguments: { parts: { a: { recipe: 'sphere 1' } } } });
+    expect((res.content as Content[])[0].text).toContain('no usable graphics');
+    expect(res.isError).toBeFalsy();
+  });
+});
