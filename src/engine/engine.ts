@@ -165,6 +165,8 @@ interface Scope {
    * that one held moment is exactly the same number on every frame.
    */
   clockShift?: number;
+  /** Below a `freshLive` input: a held live source answers with its newest picture here (see `Engine.heldResult`). */
+  fresh?: boolean;
   item: number;
   itemCount: number;
   proxy: number;
@@ -683,6 +685,7 @@ export class Engine {
     this.tick++;
     this.gpu.advance();
     this.evictTimed();
+    this.dueHolds(req.quality ?? 'preview');
     this.trimLive();
     this.evict();
     this.frontier = new Set();
@@ -1461,7 +1464,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         entry.lastUsed = this.tick;
         this.staticNodeHits++;
         this.frontier.add(entry.key);
-        const res: NodeResult = { key: entry.key, outputs: entry.outputs, tv: false };
+        const res = this.heldResult(id, scope, { key: entry.key, outputs: entry.outputs, tv: false }, lite, part);
         if (this.liveWanted.size) this.liveRecord(this.liveKeyOf(id, scope, lite, part), scope, res, id, lite, part);
         const hit = Promise.resolve<NodeResult | null>(res);
         scope.memo.set(memoKey, hit);
@@ -1469,7 +1472,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       }
     }
     const promise = this.evalNodeInner(id, scope, lite, part).then(
-      (r) => {
+      (made) => {
+        const r = made && this.heldResult(id, scope, made, lite, part);
         if (sKey && r && !r.tv && this.cache.has(r.key) && !this.staticOptional(scope, id)) scope.staticNew!.push([sKey, r.key, `${this.structSig(id, scope, new Set(), false, scope.sigMemo)}|${sKey}`]);
         // a node somebody looks back into: this frame's result goes into its history (rendered just now or found in the cache)
         if (r && this.liveWanted.size) this.liveRecord(this.liveKeyOf(id, scope, lite, part), scope, r, id, lite, part);
@@ -1486,7 +1490,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
 
   /** Memo key part: one frame of a shared clock scope can stand for different live moments. Only for what depends on a live source. */
   private shiftTag(id: string, scope: Scope, part?: 'slot'): string {
-    return scope.clockShift && this.dependsOnLive(id, scope, part) ? `^${scope.clockShift}` : '';
+    return (scope.clockShift || scope.fresh) && this.dependsOnLive(id, scope, part) ? `${scope.clockShift ? `^${scope.clockShift}` : ''}${scope.fresh ? '!' : ''}` : '';
   }
 
   /** True when the scope is at the present of its own clock (not a time-shifted look): only then is live history read and written. */
@@ -1558,6 +1562,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       let tvIn = false;
       const tvPorts = new Set<string>();
       const lazyWired = new Set<string>();
+      const newest: Record<string, Value | null> = {};
       for (const [name, idef] of Object.entries(def.inputs as Record<string, { type: string; multi?: boolean }>)) {
         inputs[name] = idef.multi && !(part && (idef as { afterSlot?: true }).afterSlot) ? [] : null;
       }
@@ -1626,6 +1631,16 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
             if (v !== null) (inputs[port] as Value[]).push(v);
           } else inputs[port] = v;
           sigs.push(`${port}=${valueSig(v, `${up?.key}:${edge.from.port}`)}${fromType !== idef.type ? `>${conversionWay(fromType, idef.type, edge.convert)?.id}` : ''}`);
+          // A tracker's picture while its source is held back: the newest one too (`ctx.newest`), and part of the key, so it is looked at every frame.
+          if ((idef as { freshLive?: true }).freshLive && this.holdNow.size && !evalScope.fresh && this.dependsOnLive(edge.from.node, scope)) {
+            const nu = await this.evalNode(edge.from.node, { ...evalScope, fresh: true }, false, gidx.slot.has(edge) ? 'slot' : undefined);
+            if (nu && nu.key !== up?.key) {
+              let nv = nu.outputs[edge.from.port] ?? null;
+              if (nv && fromType !== idef.type) nv = (await this.convertWired(fromType, idef.type, edge.convert, nv, `${nu.key}:${edge.from.port}`, scope.canvas)) as never;
+              newest[port] = nv;
+              sigs.push(`${port}~new=${valueSig(nv, `${nu.key}:${edge.from.port}`)}`);
+            }
+          }
         } else if (paramSocketType(def, port) && value !== null && fromType === paramSocketType(def, port)) {
           wiredParams[port] = value;
         } else if (paramSocketType(def, port) && value !== null && fromType && fromType !== paramSocketType(def, port) && conversionFor(fromType, paramSocketType(def, port)!)) {
@@ -1835,6 +1850,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       let selfBase: string | null = null;
       const selfBaseOf = () =>
         (selfBase ??= `${this.structSig(id, scope, new Set(), false, variantMemo(scope, false, false, !!def.previousLoose?.(scope.nodes.get(id)?.params ?? {})), def.previousKey, false, !!def.previousLoose?.(scope.nodes.get(id)?.params ?? {}))}|u${ref.unit}|${scope.canvas.width}x${scope.canvas.height}${formatKey(scope.format)}|${scope.quality}|${scope.item}/${scope.itemCount}`);
+      const self = this;
       const ctx = {
         inputVaries: (input: string) => tvPorts.has(input),
         part,
@@ -1903,6 +1919,21 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
           const skipLive = !!opts?.ignoreLiveTick;
           return edge ? `${edge.from.port}:${this.structSig(edge.from.node, scope, new Set(), true, variantMemo(scope, true, skipLive, false), undefined, skipLive)}` : '';
         },
+        newest: async (input: string) => {
+          if (input in newest) return newest[input];
+          const lazy = (def.inputs as Record<string, { lazy?: boolean }>)[input]?.lazy;
+          return lazy ? (ctx.pull as (i: string, at?: { fresh: boolean }) => Promise<Value | null>)(input, this.holdNow.size ? { fresh: true } : undefined) : (inputs[input] as Value | null);
+        },
+        get pictureNumber() {
+          return self.tick;
+        },
+        holdLive: (input: string, pictures: number) => {
+          if (scope.quality !== 'final' && this.atPresent(scope)) this.askHold(scope, id, edges.filter((e) => e.to.port === input), pictures);
+        },
+        liveHeld: (input: string) => {
+          if (scope.fresh || !this.heldBy.size) return 0;
+          return Math.max(0, ...this.liveSourcesUp(scope, edges.filter((e) => e.to.port === input)).map((s) => this.heldBy.get(s) ?? 0));
+        },
         inputProcessKey: (input: string) => {
           const parts: string[] = [];
           const seen = new Set<string>();
@@ -1918,7 +1949,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
           for (const e of edges.filter((e) => e.to.port === input)) walk(e.from.node);
           return parts.sort().join(';');
         },
-        pull: async (input: string, at?: { seconds?: number; wire?: number; proxy?: number; fractional?: boolean; duration?: number; loop?: boolean; liveBy?: string }) => {
+        pull: async (input: string, at?: { seconds?: number; wire?: number; proxy?: number; fractional?: boolean; duration?: number; loop?: boolean; liveBy?: string; fresh?: boolean }) => {
           if (part && (def.inputs as Record<string, { afterSlot?: true }>)[input]?.afterSlot) throw new Error(`${def.id}: the early part (slot outputs) may not read the afterSlot input "${input}"`);
           const edge = edges.filter((e) => e.to.port === input)[at?.wire ?? 0];
           if (!edge) return null;
@@ -1935,6 +1966,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
             base = this.scopeClock(base, at!.duration ?? base.graph.project.duration, at!.loop ?? base.graph.project.loop);
             used.time = true;
           }
+          const fresh = !!(scope.fresh || at?.fresh);
+          if (!!base.fresh !== fresh) base = { ...base, fresh };
           // `base` may be a cached proxy / clock scope made for another pull, so the shift is always set from `scope`
           const clockShift = (scope.clockShift ?? 0) + (ownClock && timed ? frame - scope.frame : 0);
           const sub: Scope = { ...base, frame, seconds: frame / project.fps, clockShift };
@@ -2470,7 +2503,89 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
    */
   private liveKeyOf(id: string, scope: Scope, lite: boolean, part?: 'slot'): string {
     const p = scope.graph.project;
-    return `${id}${part ? '|slot' : ''}|${scope.item}/${scope.itemCount}|${scope.quality}|${scope.proxy}|${scope.canvas.width}x${scope.canvas.height}|${p.fps}/${p.duration}/${p.loop}${p.loopLength !== undefined ? `/${p.loopLength}` : ''}${formatKey(scope.format)}${lite ? '~' : ''}`;
+    return `${id}${part ? '|slot' : ''}|${scope.item}/${scope.itemCount}|${scope.quality}|${scope.proxy}|${scope.canvas.width}x${scope.canvas.height}|${p.fps}/${p.duration}/${p.loop}${p.loopLength !== undefined ? `/${p.loopLength}` : ''}${formatKey(scope.format)}${lite ? '~' : ''}${scope.fresh && this.dependsOnLive(id, scope, part) ? '!' : ''}`;
+  }
+
+  /* ---- Holding a live source back for the trackers wired to it (docs/ENGINE.md, "Held live pictures") ---- */
+
+  /** Per live source: who wants it how many pictures behind, and in which evaluation they last said so. */
+  private holdAsks = new Map<string, Map<string, { n: number; tick: number }>>();
+  /** Per live source: the hold of the running evaluation (asks take effect from the next one). */
+  private holdNow = new Map<string, number>();
+  /** Per live source: how far behind its answer really is in this evaluation (less than asked while the ring fills). */
+  private heldBy = new Map<string, number>();
+  /** Hold rings that took their picture of an evaluation already. */
+  private holdSeen = new Map<string, number>();
+  /** An ask not repeated for this many evaluations is forgotten. */
+  static readonly HOLD_FORGET = 30;
+
+  private dueHolds(quality: 'preview' | 'final'): void {
+    this.holdNow.clear();
+    this.heldBy.clear();
+    for (const [source, asks] of this.holdAsks) {
+      for (const [asker, a] of asks) {
+        if (this.tick - a.tick > Engine.HOLD_FORGET) asks.delete(asker);
+        else if (quality !== 'final') this.holdNow.set(source, Math.max(a.n, this.holdNow.get(source) ?? 0));
+      }
+      if (!asks.size) this.holdAsks.delete(source);
+    }
+  }
+
+  /** The live source nodes wired (not through a delayed wire) into these wires. */
+  private liveSourcesUp(scope: Scope, wires: Edge[]): string[] {
+    const delayed = graphIndex(scope.graph, this.registry).delayed;
+    const found: string[] = [];
+    const seen = new Set<string>();
+    const walk = (e: Edge) => {
+      const id = e.from.node;
+      if (delayed.has(e) || seen.has(id)) return;
+      seen.add(id);
+      const n = scope.nodes.get(id);
+      if (!n) return;
+      if ('liveTick' in n.params) found.push(id);
+      for (const up of scope.inbound.get(id) ?? []) walk(up);
+    };
+    wires.forEach(walk);
+    return found;
+  }
+
+  private askHold(scope: Scope, asker: string, wires: Edge[], pictures: number): void {
+    for (const source of this.liveSourcesUp(scope, wires)) {
+      let asks = this.holdAsks.get(source);
+      if (pictures > 0) {
+        if (!asks) this.holdAsks.set(source, (asks = new Map()));
+        asks.set(asker, { n: Math.round(pictures), tick: this.tick });
+      } else asks?.delete(asker);
+    }
+  }
+
+  /**
+   * What a node answers with: a held live source hands out the picture of `holdNow` pictures ago (the oldest kept while the ring fills), the
+   * newest one in a `fresh` scope. Everything else (and every source while nothing is asked) is answered as it is.
+   */
+  private heldResult(id: string, scope: Scope, r: NodeResult, lite: boolean, part?: 'slot'): NodeResult {
+    if (!this.holdNow.size) return r;
+    const hold = this.holdNow.get(id);
+    if (!hold) {
+      // a node between a held source and a tracker: keep its newest results long enough to be the held ones later (no second drawing;
+      // twice the hold, since the held ones used meanwhile are younger by use than the one needed next)
+      if (scope.fresh && this.dependsOnLive(id, scope, part)) this.widenAllowance(id, 2 * Math.max(...this.holdNow.values()));
+      return r;
+    }
+    if (scope.quality === 'final' || !this.atPresent(scope)) return r;
+    const rk = `hold:${this.liveKeyOf(id, scope.fresh ? { ...scope, fresh: false } : scope, lite, part)}`;
+    this.liveWant(rk, hold);
+    if (this.holdSeen.get(rk) !== this.tick) {
+      this.holdSeen.set(rk, this.tick);
+      this.liveRecord(rk, scope, r, id, lite, part);
+    }
+    // (tv: a held answer is another one every frame, whatever the source read)
+    if (scope.fresh) return { ...r, tv: true };
+    const ring = this.liveRings.get(rk);
+    if (!ring?.length) return r;
+    const at = Math.max(0, ring.length - 1 - hold);
+    this.heldBy.set(id, ring.length - 1 - at);
+    return { key: ring[at].key, outputs: ring[at].outputs, tv: true };
   }
 
   /** Frame of the kept result nearest at or before `frame` in this history (the short way round a loop), or null when none is kept. */
@@ -2626,6 +2741,10 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
     for (const ring of this.liveRings.values()) for (const e of ring) this.dropLiveEntry(e, release);
     this.liveRings.clear();
     this.liveWanted.clear();
+    this.holdAsks.clear();
+    this.holdNow.clear();
+    this.heldBy.clear();
+    this.holdSeen.clear();
     this.liveBytes = 0;
   }
 
@@ -2638,6 +2757,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         for (const e of ring ?? []) this.dropLiveEntry(e, true);
         this.liveRings.delete(rk);
         this.liveWanted.delete(rk);
+        this.holdSeen.delete(rk);
         continue;
       }
       const keep = Math.min(Engine.LIVE_HISTORY_MAX, Math.max(Math.max(w.depth, w.prevDepth) + 1, ring ? this.liveClockKeep(ring, Math.max(w.span, w.prevSpan), w.loop) : 0));
