@@ -47,6 +47,7 @@ import {
   disconnect,
   outputNodes,
   removeNodes,
+  reconnect,
   moveWire,
   wiresInto,
   setParam,
@@ -1487,7 +1488,7 @@ export class Editor {
         const tdef = defOf(this.registry, next.nodes.find((n) => n.id === e.to.node));
         const multi = !!(tdef?.inputs as Record<string, { multi?: boolean }> | undefined)?.[e.to.port]?.multi;
         const pos = wiresInto(next, e.to.node, e.to.port).findIndex((x) => x.id === e.id);
-        next = connect(disconnect(next, e.id), this.registry, target, e.to);
+        next = reconnect(disconnect(next, e.id), this.registry, target, e);
         if (multi && pos >= 0) {
           const group = wiresInto(next, e.to.node, e.to.port);
           next = moveWire(next, group[group.length - 1].id, pos - (group.length - 1));
@@ -2037,7 +2038,7 @@ export class Editor {
         g = connect(g, this.registry, { node: keyNode.id, port: 'points' }, { node: id, port: 'points' });
       }
       for (const e of into) g = connect(g, this.registry, e.from, { node: id, port: 'image' });
-      for (const e of out) g = connect(g, this.registry, { node: id, port: 'image' }, e.to);
+      for (const e of out) g = reconnect(g, this.registry, { node: id, port: 'image' }, e, 'image');
       return { ...g, nodes: g.nodes.map((n) => (n.id === id ? { ...n, label: node.label } : n)) };
     });
     if (!id || !this.level.nodes.some((n) => n.id === id)) return null;
@@ -2078,7 +2079,7 @@ export class Editor {
       for (const e of goes) g = disconnect(g, e.id);
       g = connect(g, this.registry, { node: sceneId, port: 'image' }, { node: stack, port: 'images' });
       g = connect(g, this.registry, { node: projector, port: 'image' }, { node: stack, port: 'images' });
-      for (const e of goes) g = connect(g, this.registry, { node: stack, port: 'image' }, e.to);
+      for (const e of goes) g = reconnect(g, this.registry, { node: stack, port: 'image' }, e, 'image');
       return g;
     });
     if (!projector || !this.level.nodes.some((n) => n.id === projector)) return null;
@@ -3175,7 +3176,7 @@ export class Editor {
     const outPort = Object.keys(def.outputs).find((p) => !connectError(next, this.registry, { node: nodeId, port: p }, e.to));
     if (!outPort || connectError(next, this.registry, e.from, { node: nodeId, port: inPort })) return g;
     next = connect(next, this.registry, e.from, { node: nodeId, port: inPort });
-    return connect(next, this.registry, { node: nodeId, port: outPort }, e.to);
+    return reconnect(next, this.registry, { node: nodeId, port: outPort }, e);
   }
 
   addReroute(edgeId: string, at: { x: number; y: number }): void {
@@ -3189,7 +3190,7 @@ export class Editor {
       const { graph, node } = addNode(disconnect(g, e.id), this.registry, 'reroute', { x: Math.round(at.x - 20), y: Math.round(at.y - 12) });
       let next = graph;
       next = connect(next, this.registry, e.from, { node: node.id, port: inPort });
-      return connect(next, this.registry, { node: node.id, port: outPort }, e.to);
+      return reconnect(next, this.registry, { node: node.id, port: outPort }, e);
     });
   }
 
