@@ -50,6 +50,22 @@ if (setup) {
   await new Promise((ok) => ctx.on('close', ok));
   process.exit(0);
 }
+// Never leave a window behind, also when a run is stopped half-way.
+let closing = false;
+const quit = async (code) => {
+  if (closing) return;
+  closing = true;
+  await Promise.race([ctx.close().catch(() => {}), new Promise((ok) => setTimeout(ok, 5000))]);
+  server.close();
+  process.exit(code);
+};
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGBREAK', 'SIGHUP']) process.on(sig, () => void quit(130));
+process.on('uncaughtException', (e) => (console.error(e), void quit(1)));
+process.on('unhandledRejection', (e) => (console.error(e), void quit(1)));
+// The browser opens with one blank tab: use that one for every project instead of adding tabs.
+const page = ctx.pages()[0] ?? (await ctx.newPage());
+let consoleLines = [];
+page.on('console', (m) => ['error', 'warning'].includes(m.type()) && consoleLines.push(m.text().slice(0, 300)));
 const rows = [];
 for (const spec of args) {
   const [file, ...sets] = spec.split('@');
@@ -63,9 +79,7 @@ for (const spec of args) {
     for (const n of hit) n.params = { ...n.params, [key]: value };
   }
   const label = [basename(file, '.json'), ...sets].join(' ');
-  const page = await ctx.newPage();
-  const consoleLines = [];
-  page.on('console', (m) => ['error', 'warning'].includes(m.type()) && consoleLines.push(m.text().slice(0, 300)));
+  consoleLines = [];
   try {
     await page.goto(`http://127.0.0.1:${port}/`);
     const ready = () => page.waitForFunction(() => !!window.__rsmpsIo && !!window.__rsmps, null, { timeout: 60000 });
@@ -116,8 +130,6 @@ for (const spec of args) {
     rows.push({ label, failed: String(e), console: consoleLines.slice(0, 20) });
     console.log(`${label}: FAILED ${String(e).split('\n')[0]}`);
   }
-  await page.close();
   writeFileSync(join(out, 'results.json'), JSON.stringify(rows, null, 1));
 }
-await ctx.close();
-server.close();
+await quit(0);
