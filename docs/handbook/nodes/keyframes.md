@@ -51,3 +51,9 @@ Draw an animation as a curve with keyframes: steps, straight lines, smooth splin
 - [Curve Remap](curve-remap.md)
 - [Motion Path](keyframes-xy.md)
 - [Color Keyframes](keyframes-color.md)
+
+## See it working
+
+These templates use it. Open one and press play.
+
+- **Hand-drawn title** (template): A handwritten word that draws itself over a soft background, then holds. Draw your own on The word; Writing speed sets the timing.
