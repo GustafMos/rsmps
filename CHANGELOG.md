@@ -4,20 +4,37 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
-## [0.90.0-beta.45] - 2026-12-21
+## [0.90.0-beta.45] - 2026-12-22
 
 Big point clouds keep their selections and formulas on the graphics card.
 
 ### Added
+- **Loops inside loops tell you the length that fits.** Select a Repeat or a Loop Group, or open Project settings: when there are loops inside, one line says whether they all fit, or how often they line up, with a button that sets that Loop length (one Undo takes it back).
+- **Keyframes for color curves.** Every curve of Curves (Master, Red, Hue vs Sat and the rest) has the Key button. The first press makes a Curve Keyframes node wired into that curve; move the play head, change the curve, and one shape blends into the next.
+- **Tear Apart takes a Camera**, and Orbit view works on it. "Follow the pieces" turns the old backing-away view on.
+- **Freeze into Points has a View from input:** wire a 3D Camera there to look at the frozen points from another side.
 - **Forget button for your relay.** Screen Wall and Crowd Cameras now show your relay address at the top of their panel with a Forget button (before, it was only in Settings). If phones or screens are connected, it asks first. It replaces the "Use this computer instead" link in the desktop app.
 
 ### Changed
+- Speed on a new Repeat or Loop Group no longer shortens its loop: it starts over every Loop length seconds, and a faster speed just plays more inside that time. Repeats and Loop Groups in older projects keep their timing (the new "Hold loop length" switch, under Advanced settings, is off on them). The line on the node now says how often it really starts over.
+- Tear Apart's view now stands still while the pieces come apart. Strands and pieces can leave the picture.
+- Without a Shot camera, frozen points stand in the middle of the room facing the camera, so a normal 3D Camera sees them. The Camera input is now called Shot camera.
+- A picture wired into a mask by hand now uses its see-through parts when it has any, and its brightness otherwise ("auto → mask" on the wire). Projects made before keep their brightness masks.
+- A sound dropped on a number (or a number dragged to a sound) now connects: an Envelope Follower is added between them and its loudness drives the number. One Undo takes it back.
+- Screen Touch's Position follows the finger that went down last. When it lifts, the newest finger still down takes over.
+- A wire keeps how it turns one kind into another (for example "alpha → mask") when you insert a node on it, splice a node into the chain, or delete a node and the chain heals. Before, the mask quietly became brightness.
+- The 3D handles work on animated and wired settings. On keyed settings a drag, a typed G / R / S value or Reset sets a key at the play head. On a setting driven by another node (LFO, Math, a vector wire), dragging adds a visible Add node on top of the wire and your drag changes its number; one Undo takes it back. Motion wires (Physics) stay locked. The 2D handles are unchanged.
 - **Faster points with selections.** Group Points, Transform Points and "Only selected" on Jitter, Noise Move, Attractor, Set Attribute and Blend now stay on the graphics card for big clouds (50,000 points and more), along with up to 8 numbers of your own per point (normals, uv, id, groups). Before, a selection sent the whole cloud back to the processor.
 - **Point Expression runs on the graphics card** for big clouds, with the same results as before. Very short clouds, very many custom values and a few rare cases still run on the processor.
 
 ### Fixed
-- Blend no longer drops the custom values of a big point cloud.
+- Icing from Coating and sprinkles from Scatter on Surface now turn with the model instead of sliding round to face up. They also no longer rebuild while the model spins, turns, moves or grows evenly, so it is lighter. For snow that should always lie on top, set "Top is: Straight up" (the old way; on Scatter on Surface it is under advanced). Existing projects with a turned model will look different until you switch.
+- A new Decal stays on its spot when the model turns, instead of sliding over it. Decals in projects you already saved keep their old behavior, so no sticker moves; to switch one, set "Moves with" to "The model" under Advanced settings.
+- Orbit view turns around frozen points instead of catching them again from the new side, and starts from the view you already see on Draw Points, Freeze into Points and Tear Apart.
+- Color curves, Curve Remap and the Rearrange Pixels speed curve no longer show a playhead or frame numbers: the bottom line is the input value (or the color wheel).
+- The chosen segment type in the curve editor is readable again (it was white on white).
 - Test comments from a phone are no longer lost: notes are saved as you type, notes without a Works or Broken mark are sent too, and Send results also copies your results so you can paste them if the GitHub page comes up empty.
+- Blend no longer drops the custom values of a big point cloud.
 - Phone, Floating cards look: wires end exactly on their dots again (every dot sat 9 px too low).
 - CRT Basic: a wire into Mask no longer ends down at the "RGB phosphor mask" setting, and that setting stays editable.
 

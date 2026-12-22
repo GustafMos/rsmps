@@ -15,7 +15,7 @@ export async function phonePicture(ctx: RenderCtx<any, any>, p: PhonePicturePara
   const source = phoneSource(p);
   if (!source) throw new Error('Not linked to a phone yet. Use "Link a phone" in the inspector and scan the QR code.');
   const maxSide = ctx.proxy < 1 ? Math.ceil(Math.max(ctx.canvas.width, ctx.canvas.height)) : 0;
-  const frame = await host.liveFrame(source, maxSide, ctx.time.seconds);
+  const frame = await host.liveFrame(source, maxSide, ctx.time.liveSeconds);
   if (!frame) throw new Error('Waiting for the phone picture…');
   const turns = p.rotate === 'auto' || p.rotate === undefined ? 0 : Number(p.rotate) / 90;
   const mirror = !!p.mirror;

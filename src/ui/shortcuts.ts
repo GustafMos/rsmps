@@ -89,6 +89,7 @@ export const COMMANDS: Command[] = [
 
   { id: 'graph.makeGroup', label: 'Group the selected nodes into one node', group: 'Graph', defaults: ['Ctrl+G'], run: (c) => c.app.ed.groupNodes('group') },
   { id: 'graph.repeat', label: 'Repeat the selected nodes (a Repeat group)', group: 'Graph', defaults: [], run: (c) => c.app.ed.groupNodes('repeat') },
+  { id: 'graph.loopGroup', label: 'Put the selected nodes on their own loop (a Loop Group)', group: 'Graph', defaults: [], run: (c) => c.app.ed.groupNodes('loop') },
   {
     id: 'graph.ungroup',
     label: 'Ungroup the selected group node (or frame)',

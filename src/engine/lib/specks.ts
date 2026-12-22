@@ -84,7 +84,7 @@ export const SPECK_PARAMS = {
     group: G,
   },
   speckChroma: { advanced: true, type: 'number', default: 0.7, min: 0, max: 1, step: 0.01, label: 'Color loss', group: G, hint: 'How much of the picture color under a speck is lost.' },
-  speckFlicker: { advanced: true, type: 'number', default: 2, min: 0, max: 24, step: 1, integer: true, unit: 'cycles', label: 'Change every N', group: G, hint: 'Needs Animate. 0 = one fixed pattern.' },
+  speckFlicker: { advanced: true, type: 'number', perFrame: 'count', perFrameKeep: [1], default: 2, min: 0, max: 24, step: 1, integer: true, unit: 'cycles', label: 'Change every N', group: G, hint: 'Needs Animate. 0 = one fixed pattern.' },
   speckDriftX: { advanced: true, type: 'number', default: 0, min: -8, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Drift X', group: G, hint: 'Whole picture widths per loop. Combine with 0 flicker for specks that travel.' },
   speckDriftY: { advanced: true, type: 'number', default: 0, min: -8, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Drift Y', group: G },
   speckSeed: { advanced: true, type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Specks seed', group: G },

@@ -17,6 +17,7 @@ import { freezeOneObject, giveEachThingItsOwnLook, nameTagsOnThings, type FindOb
 import { flowThroughPicture } from '../../engine/lib/flow-setup';
 import { cutWithShape, fitToLoop, giveOwnLoop, moveResult3d } from '../../engine/lib/boolean-setup';
 import { gradeThis } from '../../engine/lib/grade-setup';
+import { followSurface, footageFor, putPictureOn, trackSurface } from '../../engine/lib/planar-setup';
 import { addTransitionWires, canAddTransition, placeTransition, withTransitionLength, withoutTransition } from '../../engine/lib/transition-setup';
 import { putInScene } from '../../engine/lib/scene-setup';
 import { plantTrees } from '../../engine/lib/environment/plant-setup';
@@ -47,6 +48,7 @@ import {
   disconnect,
   outputNodes,
   removeNodes,
+  reconnect,
   moveWire,
   wiresInto,
   setParam,
@@ -54,7 +56,9 @@ import {
   updateNode,
   createGraph,
   withEffectiveDuration,
+  effectiveDuration,
 } from '../../engine/graph';
+import { patchLoop } from '../transport/clockFields';
 import { canConnect, paramBundle, type Registry } from '../../engine/define';
 import { abilitiesOf } from '../../engine/lib/project-abilities';
 import { addPickLayer } from '../../engine/lib/layer-setup';
@@ -79,8 +83,9 @@ import { clipMap } from '../../engine/lib/media-time';
 import { DEFAULT_CLIP_SECONDS, MEDIA_TIMELINE_ID as MEDIA_TIMELINE, formatTime, moveClip, normalizeEdit as normalizeMediaEdit, updateClip as updateMediaClip, type EditKind, type MediaEdit } from '../../engine/lib/media-edit';
 import { applyTake, normalizeTimeline, type LoopRecordMode } from '../../engine/audio/timeline';
 import { rateForFirstVideo } from '../lib/firstVideoRate';
+import { retimeForFps, retimeMessage, type RetimeMemo } from '../../engine/lib/fps-retime';
 import { soundToWire } from '../lib/exportSound';
-import { makeWire, wireError } from '../lib/wireConvert';
+import { dropError, idleFollower, isSoundToNumber, makeWire } from '../lib/wireConvert';
 import { wireWhy } from '../lib/wireWhy';
 import { bridgeFor, bridgeInput } from '../../engine/bridges';
 import { cameraNodeFor, isHandheld, motionNodeParams } from '../lib/handheld';
@@ -395,7 +400,12 @@ export class Editor {
     const here = nodeAtPath(this.state.graph, nodePath);
     if (here && catchesOf(here.params.catches).length >= MAX_CATCHES) this.toast(`A Freeze into Points keeps ${MAX_CATCHES} live freezes: the oldest one was dropped.`, 'info');
     this.edit((g) =>
-      updateNodeAtPath(g, nodePath, (n) => (n.type === 'freeze-to-points' ? { ...n, params: { ...n.params, catches: catchesOf([...catchesOf(n.params.catches), entry]) } } : n)),
+      updateNodeAtPath(g, nodePath, (n) => {
+        if (n.type !== 'freeze-to-points') return n;
+        const before = catchesOf(n.params.catches);
+        // a first catch is made with today's front camera, so a node of an older project must stop reading its list as old ones
+        return { ...n, params: { ...n.params, ...(before.length ? {} : { standAt: 'middle' }), catches: catchesOf([...before, entry]) } };
+      }),
     );
   }
 
@@ -453,6 +463,7 @@ export class Editor {
     else this.past = [];
     this.future = [];
     this.lastKey = '';
+    this.retimeMemo.clear();
     this.patch({
       graph: g,
       path: [],
@@ -516,6 +527,16 @@ export class Editor {
     return { name, duration: 0 };
   };
 
+  /** What a change of FPS wrote into frame-counted settings (lib/fps-retime.ts); never saved. */
+  private retimeMemo: RetimeMemo = new Map();
+  /** `next` with its frame-counted settings rewritten for its frame rate (they were made for `fromFps`), and one message about it. */
+  private retimed(next: GraphDoc, fromFps: number): GraphDoc {
+    const r = retimeForFps(next, this.registry, fromFps, next.project.fps, this.retimeMemo);
+    const said = retimeMessage(r);
+    if (said) this.toast(said, 'info');
+    return r.doc;
+  }
+
   /** Replace the document. `key` coalesces rapid edits (slider drags) into one undo step. */
   commit(next: GraphDoc, key?: string): void {
     const s = this.state;
@@ -525,6 +546,7 @@ export class Editor {
     if (clipRate) {
       next = { ...next, project: { ...next.project, fps: clipRate } };
       this.toast(`Project frame rate set to ${clipRate} fps to match the clip.`, 'info');
+      next = this.retimed(next, s.graph.project.fps);
     }
     // Media Timeline bookkeeping: new / removed / reordered wires update its edit, and a node that sets the project length sets it.
     next = withEffectiveDuration(reconcileMediaEdits(s.graph, next, this.describeSource), this.registry);
@@ -1013,7 +1035,19 @@ export class Editor {
     const g = this.state.graph;
     const project = { ...g.project, ...patch };
     if (project.loopLength === undefined) delete project.loopLength; // absent = the same as the length (never store an empty key)
-    this.commit({ ...g, project }, 'project:' + Object.keys(patch).join(','));
+    const next = { ...g, project };
+    this.commit(project.fps === g.project.fps ? next : this.retimed(next, g.project.fps), 'project:' + Object.keys(patch).join(','));
+  }
+  /** "Set to 12 s" (LoopFitLine): the Loop length of the project (null) or of a Repeat / Loop Group of the open level. One undo step. */
+  setOuterLoop(id: string | null, seconds: number): void {
+    this.lastKey = ''; // a step of its own, even right after the Loop field was typed in
+    if (id === null) {
+      const lengthSet = effectiveDuration(this.state.graph, this.registry) !== null;
+      this.setProject(patchLoop(this.state.graph.project, seconds, lengthSet));
+      return;
+    }
+    const node = this.level.nodes.find((n) => n.id === id);
+    if (node) this.editLevel((g) => setParam(g, id, node.type === GROUP_TYPE ? 'loopSeconds' : 'length', seconds));
   }
   /** The High precision switch: on stores precision 'high', off removes the field. One undo step. */
   setHighPrecision(on: boolean): void {
@@ -1051,7 +1085,7 @@ export class Editor {
   }
 
   /** Connect, then (for multi inputs) place the new wire at layer position `slot`. */
-  connectSlot(g: GraphDoc, from: Edge['from'], to: Edge['to'], slot?: number): GraphDoc {
+  connectSlot(g: GraphDoc, from: Edge['from'], to: Edge['to'], slot?: number, moved?: Edge): GraphDoc {
     // a picture dropped on a mask input goes through an Image to Mask node (lib/wireConvert.ts); everything else is a plain wire
     const made = makeWire(g, this.registry, from, to);
     let next = made ? made.graph : connect(g, this.registry, from, to);
@@ -1060,7 +1094,24 @@ export class Editor {
       const mine = group[group.length - 1];
       if (mine) next = moveWire(next, mine.id, slot - (group.length - 1));
     }
-    return next;
+    return this.maskWay(g, next, from, to, moved);
+  }
+  /**
+   * The wire just made from `from` to `to` (in `after`, not in `before`) by the person. A picture into a mask is saved as
+   * 'picture-auto' (see-through parts first), written out because an absent `convert` must keep meaning brightness for saved
+   * projects. A wire that was only moved (`moved`, or the same two ends as before) onto the same kind of socket keeps what it had.
+   */
+  private maskWay(before: GraphDoc, after: GraphDoc, from: Edge['from'], to: Edge['to'], moved?: Edge): GraphDoc {
+    const same = (e: Edge) => e.from.node === from.node && e.from.port === from.port && e.to.node === to.node && e.to.port === to.port;
+    const had = new Set(before.edges.map((e) => e.id));
+    const made = after.edges.find((e) => same(e) && !had.has(e.id));
+    const kind = inputType(after, this.registry, to.node, to.port)?.type;
+    if (!made || !kind) return after;
+    const old = moved ?? before.edges.find(same);
+    // `before` may already lack the moved wire, but its end node is still there
+    if (old && inputType(before, this.registry, old.to.node, old.to.port)?.type === kind) return setWireConversion(after, made.id, old.convert);
+    if (kind !== 'mask' || outputType(after, this.registry, from.node, from.port) !== 'image') return after;
+    return setWireConversion(after, made.id, 'picture-auto');
   }
   moveLayerPure(g: GraphDoc, edgeId: string, delta: number): GraphDoc {
     return moveWire(g, edgeId, delta);
@@ -1087,7 +1138,8 @@ export class Editor {
       });
       return true;
     }
-    const err = wireError(this.level, this.registry, from, to);
+    if (isSoundToNumber(this.level, this.registry, from, to)) return this.driveFromSound(from, to);
+    const err = dropError(this.level, this.registry, from, to);
     if (err) {
       this.toast(err, 'error');
       return false;
@@ -1113,12 +1165,37 @@ export class Editor {
     const err = connectError(this.level, this.registry, from, to);
     if (!err) return null;
     if (canConnect(ft, tt.type)) return { text: err };
+    // a sound onto a number connects through a follower; when even that is refused (a loop) there is nothing to offer
+    const refused = isSoundToNumber(this.level, this.registry, from, to) ? dropError(this.level, this.registry, from, to) : null;
+    if (refused) return { text: refused };
     const id = bridgeFor(this.registry, ft, tt.type);
     const def = id ? this.registry.get(id) : undefined;
     return { text: wireWhy(ft, tt.type), action: def ? { label: `Add ${def.title} between`, run: () => this.addBridgeBetween(from, to, def.id) } : undefined };
   }
-  /** Add `type` between two sockets and wire both ends, ONE undo step. */
-  addBridgeBetween(from: Edge['from'], to: Edge['to'], type: string): void {
+  /**
+   * A sound dropped on a number: an Envelope Follower (one that is already there and untouched, else a new one) is wired between,
+   * with its first output (Loudness) driving the number. ONE undo step; `moved` is the wire being re-dropped, taken out with it.
+   */
+  driveFromSound(from: Edge['from'], to: Edge['to'], moved?: string): boolean {
+    const without = (g: GraphDoc) => (moved ? disconnect(g, moved) : g);
+    const g0 = without(this.level);
+    const err = dropError(g0, this.registry, from, to);
+    const def = this.registry.get(bridgeFor(this.registry, 'audio', 'number') ?? '');
+    const node = g0.nodes.find((n) => n.id === to.node);
+    const tdef = node && defOf(this.registry, node);
+    if (err || !def || !tdef) {
+      if (err) this.toast(err, 'error');
+      return false;
+    }
+    const what = isParamPort(tdef, to.port) ? 'this setting' : 'this input';
+    const have = idleFollower(g0, this.registry, from, to, def.id);
+    if (have) this.editLevel((g) => this.pinPort(this.connectSlot(without(g), { node: have, port: Object.keys(def.outputs)[0] }, to), to));
+    else this.addBridgeBetween(from, to, def.id, moved);
+    this.toast(`${have ? `Wired from your ${def.title}` : `${def.title} added`}: the loudness drives ${what}.`, 'info');
+    return true;
+  }
+  /** Add `type` between two sockets and wire both ends, ONE undo step (`moved`: a wire to take out in the same step). */
+  addBridgeBetween(from: Edge['from'], to: Edge['to'], type: string, moved?: string): void {
     const def = this.registry.get(type);
     const a = this.level.nodes.find((n) => n.id === from.node);
     const b = this.level.nodes.find((n) => n.id === to.node);
@@ -1128,7 +1205,7 @@ export class Editor {
     const outPort = Object.keys(def.outputs)[0];
     if (!inPort || !outPort) return;
     this.editLevel((g) => {
-      const made = addNode(g, this.registry, type, { x: Math.round((a.x + b.x) / 2), y: Math.round((a.y + b.y) / 2 + 60) });
+      const made = addNode(moved ? disconnect(g, moved) : g, this.registry, type, { x: Math.round((a.x + b.x) / 2), y: Math.round((a.y + b.y) / 2 + 60) });
       const mid = made.node.id;
       const first = connect(made.graph, this.registry, from, { node: mid, port: inPort });
       return this.pinPort(this.connectSlot(first, { node: mid, port: outPort }, to), to);
@@ -1192,7 +1269,9 @@ export class Editor {
       let next = graph;
       const tryConnect = (from: Edge['from'], to: Edge['to']) => {
         if (!connectError(next, this.registry, from, to)) {
+          const before = next;
           next = connect(next, this.registry, from, to);
+          if (link) next = this.maskWay(before, next, from, to); // the wire the person pulled out
           return true;
         }
         return false;
@@ -1423,7 +1502,7 @@ export class Editor {
         const tdef = defOf(this.registry, next.nodes.find((n) => n.id === e.to.node));
         const multi = !!(tdef?.inputs as Record<string, { multi?: boolean }> | undefined)?.[e.to.port]?.multi;
         const pos = wiresInto(next, e.to.node, e.to.port).findIndex((x) => x.id === e.id);
-        next = connect(disconnect(next, e.id), this.registry, target, e.to);
+        next = reconnect(disconnect(next, e.id), this.registry, target, e);
         if (multi && pos >= 0) {
           const group = wiresInto(next, e.to.node, e.to.port);
           next = moveWire(next, group[group.length - 1].id, pos - (group.length - 1));
@@ -1593,7 +1672,8 @@ export class Editor {
       this.toast(t.error, 'error');
       return false;
     }
-    this.editLevel((g) => connect(g, this.registry, held, { node: nodeId, port: t.port }));
+    const to = { node: nodeId, port: t.port };
+    this.editLevel((g) => this.maskWay(g, connect(g, this.registry, held, to), held, to));
     const v = this.state.viewedNodeId;
     this.patch({ selection: [nodeId], selectedFrame: null, ...(v === held.node ? { viewedNodeId: nodeId } : {}) });
     return true;
@@ -1972,7 +2052,7 @@ export class Editor {
         g = connect(g, this.registry, { node: keyNode.id, port: 'points' }, { node: id, port: 'points' });
       }
       for (const e of into) g = connect(g, this.registry, e.from, { node: id, port: 'image' });
-      for (const e of out) g = connect(g, this.registry, { node: id, port: 'image' }, e.to);
+      for (const e of out) g = reconnect(g, this.registry, { node: id, port: 'image' }, e, 'image');
       return { ...g, nodes: g.nodes.map((n) => (n.id === id ? { ...n, label: node.label } : n)) };
     });
     if (!id || !this.level.nodes.some((n) => n.id === id)) return null;
@@ -2013,7 +2093,7 @@ export class Editor {
       for (const e of goes) g = disconnect(g, e.id);
       g = connect(g, this.registry, { node: sceneId, port: 'image' }, { node: stack, port: 'images' });
       g = connect(g, this.registry, { node: projector, port: 'image' }, { node: stack, port: 'images' });
-      for (const e of goes) g = connect(g, this.registry, { node: stack, port: 'image' }, e.to);
+      for (const e of goes) g = reconnect(g, this.registry, { node: stack, port: 'image' }, e, 'image');
       return g;
     });
     if (!projector || !this.level.nodes.some((n) => n.id === projector)) return null;
@@ -2469,6 +2549,83 @@ export class Editor {
     this.patch({ selection: [made], selectedFrame: null });
     this.setViewed(this.fullId(made));
     this.toast('Added a Repeat after it. Set its loop length and speed.', 'ok');
+    return made;
+  }
+
+  /** The frame the play head shows (where new plane corners are placed). */
+  playFrame(): number {
+    return Math.max(0, Math.round(this.io.player.getState().frame) || 0);
+  }
+
+  /** "Put a picture on it" on a Planar Track: Test Pattern, Match Move and Merge wired in, the Merge viewed, ONE undo step. Returns the Test Pattern's id. */
+  putPictureOnSurface(trackId: string): string | null {
+    let made: { mergeId: string; pictureId: string } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = putPictureOn(g, this.registry, trackId);
+        made = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    const m = made as { mergeId: string; pictureId: string };
+    this.patch({ selection: [m.pictureId], selectedFrame: null });
+    this.setViewed(this.fullId(m.mergeId));
+    this.toast('A test picture now sticks to the surface. Wire your own picture into Match Move in place of the Test Pattern.', 'ok');
+    return m.pictureId;
+  }
+
+  /** A Media In with a video (or an image sequence) chosen. */
+  isVideoNode(n: NodeInstance): boolean {
+    const id = n.type === 'media-in' && Array.isArray(n.params.assets) ? n.params.assets[0] : null;
+    return typeof id === 'string' && this.io.library.assetInfo(id)?.kind === 'video';
+  }
+
+  /** "Follow a surface" on a Shape or Paint Mask: Planar Track on the video and Match Move after the mask, ONE undo step. */
+  followSurface(maskId: string): string | null {
+    const footage = footageFor(this.level, this.registry, maskId, this.state.selection, (n) => this.isVideoNode(n));
+    if (!footage) {
+      this.toast('Which video should the mask follow? Select the mask and the video together, then choose Follow a surface again.', 'error');
+      return null;
+    }
+    let made: string | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = followSurface(g, this.registry, maskId, footage, this.playFrame());
+        made = r.trackId;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    this.patch({ selection: [made], selectedFrame: null });
+    this.setViewed(this.fullId(made));
+    this.toast('Drag the four corners onto the surface under the mask, then press Track.', 'ok');
+    return made;
+  }
+
+  /** "Track a surface" on a picture: a Planar Track wired after it, selected and viewed, ONE undo step. */
+  trackSurface(nodeId: string): string | null {
+    let made: string | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = trackSurface(g, this.registry, nodeId, this.playFrame());
+        made = r.trackId;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    this.patch({ selection: [made], selectedFrame: null });
+    this.setViewed(this.fullId(made));
+    this.toast('Added Planar Track. Drag its four corners onto a flat surface, then press Track.', 'ok');
     return made;
   }
 
@@ -3110,7 +3267,7 @@ export class Editor {
     const outPort = Object.keys(def.outputs).find((p) => !connectError(next, this.registry, { node: nodeId, port: p }, e.to));
     if (!outPort || connectError(next, this.registry, e.from, { node: nodeId, port: inPort })) return g;
     next = connect(next, this.registry, e.from, { node: nodeId, port: inPort });
-    return connect(next, this.registry, { node: nodeId, port: outPort }, e.to);
+    return reconnect(next, this.registry, { node: nodeId, port: outPort }, e);
   }
 
   addReroute(edgeId: string, at: { x: number; y: number }): void {
@@ -3124,7 +3281,7 @@ export class Editor {
       const { graph, node } = addNode(disconnect(g, e.id), this.registry, 'reroute', { x: Math.round(at.x - 20), y: Math.round(at.y - 12) });
       let next = graph;
       next = connect(next, this.registry, e.from, { node: node.id, port: inPort });
-      return connect(next, this.registry, { node: node.id, port: outPort }, e.to);
+      return reconnect(next, this.registry, { node: node.id, port: outPort }, e);
     });
   }
 
@@ -3381,7 +3538,7 @@ export class Editor {
           const from = link.side === 'out' ? { node: link.node, port: link.port } : { node: id, port };
           const to = link.side === 'out' ? { node: id, port } : { node: link.node, port: link.port };
           if (!connectError(next, this.registry, from, to)) {
-            next = connect(next, this.registry, from, to);
+            next = this.maskWay(next, connect(next, this.registry, from, to), from, to);
             break;
           }
         }

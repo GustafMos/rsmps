@@ -197,7 +197,7 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
         </button>
         {isGroup && (
           <button className="rs-node__hbtn rs-node__stack" data-nodrag title="A group: double-click (or Tab) to open it" aria-label="Open group" onClick={() => ed.enterGroup(node.id)}>
-            <Icon name={(groupData(node).icon ?? 'stack') as IconName} size={16} />
+            <Icon name={(groupData(node).icon ?? (groupData(node).kind === 'loop' ? 'loop' : 'stack')) as IconName} size={16} />
           </button>
         )}
         {renaming ? (
@@ -590,7 +590,7 @@ function ParamRowView({ row, node, isWired }: { row: ParamRow; node: NodeInstanc
         control = (
           <div className="rs-row__pair">
             <span className="rs-row__label" title={label}>{label}</span>
-            <CurveField nodeId={node.id} keyName={row.key} label={label} value={value} min={p.min} max={p.max} />
+            <CurveField nodeId={node.id} keyName={row.key} label={label} value={value} min={p.min} max={p.max} axis={p.axis} />
           </div>
         );
         break;

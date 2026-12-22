@@ -19,7 +19,7 @@ export default defineNode({
   inputs: { value: { type: 'number', label: 'Number' }, vector: { type: 'vector', label: 'Vector' } },
   outputs: { value: { type: 'number', label: 'Number' }, vector: { type: 'vector', label: 'Vector' } },
   params: {
-    amount: { type: 'number', default: 0.25, min: 0, max: 36000, softMax: 30, step: 0.01, label: 'Delay' },
+    amount: { type: 'number', perFrame: 'count', perFrameWhen: (p) => p.units === 'frames', default: 0.25, min: 0, max: 36000, softMax: 30, step: 0.01, label: 'Delay' },
     units: {
       type: 'enum',
       default: 'seconds',

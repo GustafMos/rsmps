@@ -19,9 +19,10 @@ export function installProjectMedia({ io, ed }: Pick<AppCtx, 'io' | 'ed'>): () =
     const ids = [...pending].filter((id) => io.library.assetInfo(id));
     pending.clear();
     if (!ids.length) return;
-    // the first media file in a project that is still called "Untitled" names it (never a name the user typed)
+    // the first media file in a project that is still called "Untitled" names it (never a name the user typed). A LUT is a look, not the
+    // subject (and "Export LUT" adds one by itself), so it never names a project.
     if (s.mode === 'edit') {
-      const name = autoProjectName(s.graph.name, ids.map((id) => io.library.assetInfo(id)?.name ?? ''));
+      const name = autoProjectName(s.graph.name, ids.map((id) => io.library.assetInfo(id)!).filter((a) => a.kind !== 'lut').map((a) => a.name));
       if (name) void ed.renameTab(s.activeProject, name);
     }
     ed.quietEdit((g) => {

@@ -34,8 +34,8 @@ export const WIRE_FAMILIES: Record<FamilyId, { title: string; token: string }> =
 /** The kinds of each family, in mark order (first = plain dot, second = ring, ...). */
 export const FAMILY_KINDS: Record<FamilyId, readonly SocketType[]> = {
   picture: ['image', 'mask'],
-  value: ['number', 'color', 'vector', 'palette'],
-  motion: ['motion', 'path', 'track', 'blast'],
+  value: ['number', 'color', 'vector', 'palette', 'curve'],
+  motion: ['motion', 'path', 'track', 'blast', 'plane'],
   sound: ['audio', 'midi'],
   space: ['model', 'camera', 'material', 'sky', 'sdf', 'water', 'terrain'],
   points: ['points', 'letters', 'crowd', 'blocks'],
@@ -47,8 +47,8 @@ export const FAMILY_KINDS: Record<FamilyId, readonly SocketType[]> = {
 /** Typed over SocketType: a new SocketType without a family does not compile. */
 export const FAMILY_OF: Record<SocketType, FamilyId> = {
   image: 'picture', mask: 'picture',
-  number: 'value', color: 'value', vector: 'value', palette: 'value',
-  motion: 'motion', path: 'motion', track: 'motion', blast: 'motion',
+  number: 'value', color: 'value', vector: 'value', palette: 'value', curve: 'value',
+  motion: 'motion', path: 'motion', track: 'motion', blast: 'motion', plane: 'motion',
   audio: 'sound', midi: 'sound',
   model: 'space', camera: 'space', material: 'space', sky: 'space', sdf: 'space', water: 'space', terrain: 'space',
   points: 'points', letters: 'points', crowd: 'points', blocks: 'points',
@@ -63,6 +63,7 @@ export const KIND_INFO: Record<SocketType, { name: string; mark: Mark }> = {
   color: { name: 'Color', mark: 'ring' },
   vector: { name: 'Position (three numbers)', mark: 'target' },
   palette: { name: 'Color list', mark: 'square' },
+  curve: { name: 'Curve', mark: 'diamond' },
   motion: { name: 'Motion', mark: 'dot' },
   path: { name: 'Path', mark: 'ring' },
   audio: { name: 'Sound', mark: 'dot' },
@@ -80,6 +81,7 @@ export const KIND_INFO: Record<SocketType, { name: string; mark: Mark }> = {
   regions: { name: 'Regions', mark: 'dot' },
   track: { name: 'Race road', mark: 'target' },
   blast: { name: 'Blast', mark: 'square' },
+  plane: { name: 'Plane (tracked surface)', mark: 'diamond' },
   body: { name: 'Body poses', mark: 'ring' },
   face: { name: 'Faces', mark: 'target' },
   animal: { name: 'Animal poses', mark: 'square' },

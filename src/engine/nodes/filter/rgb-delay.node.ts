@@ -26,9 +26,9 @@ export default defineNode({
   outputs: { image: { type: 'image', label: 'Image' } },
   maskable: true,
   params: {
-    redFrames: { type: 'number', default: -3, min: -120, max: 120, softMax: 30, step: 1, integer: true, label: 'Red frame offset', group: 'Time', hint: 'Negative = earlier, positive = later. Each different offset re-renders the input once.' },
-    greenFrames: { type: 'number', default: 0, min: -120, max: 120, softMax: 30, step: 1, integer: true, label: 'Green frame offset', group: 'Time' },
-    blueFrames: { type: 'number', default: 3, min: -120, max: 120, softMax: 30, step: 1, integer: true, label: 'Blue frame offset', group: 'Time' },
+    redFrames: { type: 'number', perFrame: 'count', default: -3, min: -120, max: 120, softMax: 30, step: 1, integer: true, label: 'Red frame offset', group: 'Time', hint: 'Negative = earlier, positive = later. Each different offset re-renders the input once.' },
+    greenFrames: { type: 'number', perFrame: 'count', default: 0, min: -120, max: 120, softMax: 30, step: 1, integer: true, label: 'Green frame offset', group: 'Time' },
+    blueFrames: { type: 'number', perFrame: 'count', default: 3, min: -120, max: 120, softMax: 30, step: 1, integer: true, label: 'Blue frame offset', group: 'Time' },
     redX: { type: 'number', default: 0, min: -200, max: 200, softMax: 60, step: 0.5, unit: 'px', label: 'Red shift X', group: 'Space' },
     redY: { type: 'number', default: 0, min: -200, max: 200, softMax: 60, step: 0.5, unit: 'px', label: 'Red shift Y', group: 'Space' },
     greenX: { type: 'number', default: 0, min: -200, max: 200, softMax: 60, step: 0.5, unit: 'px', label: 'Green shift X', group: 'Space' },

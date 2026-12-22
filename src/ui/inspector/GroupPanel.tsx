@@ -57,8 +57,8 @@ export function GroupPanel({ node }: { node: NodeInstance }) {
   return (
     <>
       <div className="rs-insp__sec">
-        <div className="rs-caps"><Icon name="stack" size={12} /> {d.kind === 'repeat' ? 'Repeat group' : 'Group'}</div>
-        <TextField large value={d.title ?? ''} placeholder={d.kind === 'repeat' ? 'Repeat' : 'Group'} onChange={(v) => ed.setGroupInfo(node.id, { title: v })} />
+        <div className="rs-caps"><Icon name={d.kind === 'loop' ? 'loop' : 'stack'} size={12} /> {d.kind === 'repeat' ? 'Repeat group' : d.kind === 'loop' ? 'Loop group' : 'Group'}</div>
+        <TextField large value={d.title ?? ''} placeholder={d.kind === 'repeat' ? 'Repeat' : d.kind === 'loop' ? 'Loop Group' : 'Group'} onChange={(v) => ed.setGroupInfo(node.id, { title: v })} />
         <div className="rs-insp__actions">
           <button className="rs-btn rs-btn--primary" onClick={() => ed.enterGroup(node.id)} title="Open the group (double-click or Tab)"><Icon name="stack" /> Open</button>
           <button className="rs-btn" onClick={() => ed.ungroupNodes([node.id])} title="Put the nodes back (Ctrl+Shift+G)">Ungroup</button>
@@ -66,6 +66,7 @@ export function GroupPanel({ node }: { node: NodeInstance }) {
           <button className="rs-btn rs-btn--icon" onClick={() => downloadText(nodeFileName(node.label || d.title || 'group'), io.nodePresets.toFile(node))} title="Export a .rsmps-node.json file to share"><Icon name="export" /></button>
         </div>
         {d.kind === 'repeat' && <p className="rs-insp__hint">Inside, an Iteration node gives the pass number (0, 1, 2…): wire it into any parameter to change it from pass to pass.</p>}
+        {d.kind === 'loop' && <p className="rs-insp__hint">The nodes inside, and what is wired into the group, run on the loop set below. Sound is not looped.</p>}
       </div>
 
       <div className="rs-insp__sec">

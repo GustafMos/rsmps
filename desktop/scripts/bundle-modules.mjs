@@ -8,7 +8,7 @@
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { globPlugin } from '../../scripts/build-cli.mjs';
+import { copyManifold, globPlugin } from '../../scripts/build-cli.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const common = {
@@ -38,3 +38,4 @@ await build({ ...common, external: [...common.external, 'electron'], entryPoints
 // Built-in MCP server: needs the node registry (generated list) and the preset list, like the CLI bundle.
 await build({ ...common, entryPoints: [join(root, 'desktop', 'mcp', 'index.mjs')], outfile: join(root, 'desktop', 'build', 'mcp-server.mjs'), external: [...common.external, 'sharp', 'webgpu', '@ffmpeg-installer/ffmpeg'], plugins: [globPlugin] });
 console.log('desktop modules bundled');
+copyManifold(join(root, 'desktop', 'build')); // recipe booleans in the built-in MCP server

@@ -8,7 +8,7 @@
  * All pure functions on one graph level; the editor runs one as one undo step.
  */
 import { MOTION_PORT, type Registry } from '../define';
-import { addNode, connect, disconnect, setParam } from '../graph';
+import { addNode, connect, reconnect, disconnect, setParam } from '../graph';
 import { defOf } from '../group';
 import type { Edge, GraphDoc, NodeInstance } from '../types';
 import { MAX_FLOATERS, normalizeFloaters, type FloaterSpec } from './liquid/colliders';
@@ -135,7 +135,7 @@ function layerUnder(g: GraphDoc, registry: Registry, liquid: NodeInstance, obj: 
   for (const e of others) {
     if (e.to.node === obj.id) continue;
     try {
-      next = connect(disconnect(next, e.id), registry, { node: made.node.id, port: 'image' }, e.to);
+      next = reconnect(disconnect(next, e.id), registry, { node: made.node.id, port: 'image' }, e, 'image');
     } catch {
       /* that consumer feeds the object: it keeps looking at the liquid itself */
     }

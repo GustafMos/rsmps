@@ -634,6 +634,26 @@ export const TEMPLATES: Template[] = [
     ),
   }),
   make({
+    id: 'replace-a-screen',
+    title: 'Replace a screen',
+    group: 'Video art',
+    description: 'A picture sticks to a surface in a handheld clip. Swap the clip for your video, put the Planar Track corners on the screen and press Track.',
+    graph: build(
+      'Replace a screen',
+      [
+        { id: 'wall', type: 'voronoi', label: 'Stand-in clip: swap for yours', params: { mode: 'cells', scale: 90, motion: 0 } },
+        { id: 'hand', type: 'camera-shake', label: 'Camera movement', params: { look: 'documentary', strength: 3 } },
+        { id: 'track', type: 'planar-track', label: '1. Press Track' },
+        { id: 'chart', type: 'test-pattern', label: '2. Your picture here', params: { pattern: 'bars' } },
+        { id: 'move', type: 'match-move' },
+        { id: 'over', type: 'merge' },
+        OUT,
+      ],
+      ['wall>hand', 'hand>track', 'chart>move', 'track.plane>move.plane', 'hand>move.reference', 'hand>over.background', 'move>over.foreground', 'over>out'],
+      { width: 1280, height: 720 },
+    ),
+  }),
+  make({
     id: 'projection-map-three',
     title: 'Projection Map: three surfaces',
     group: 'Video art',

@@ -88,7 +88,9 @@ import { ModelerPanel } from './ModelerPanel';
 import { SculptPanel } from './SculptPanel';
 import { ShapeDitherPanel } from './ShapeDitherPanel';
 import { StabilizePanel } from './StabilizePanel';
+import { PlanarTrackPanel } from './PlanarTrackPanel';
 import { FreezeMoments } from './FreezeMoments';
+import { CurveKeys } from './CurveKeys';
 import { ProcessPanel } from './ProcessPanel';
 import { SplatTrainPanel } from './SplatTrainPanel';
 import { TrackCameraPanel } from './TrackCameraPanel';
@@ -101,6 +103,7 @@ import { AiMaskPanel } from './AiMaskPanel';
 import { FindObjectsPanel } from './FindObjectsPanel';
 import { StyleAiPanel } from './StyleAiPanel';
 import { GroupPanel } from './GroupPanel';
+import { LoopFitLine } from './LoopFitLine';
 import { defOf, GROUP_TYPE } from '../../engine/group';
 import { ONLY_GROUP } from '../../engine/lib/only-affect';
 import { drivenParams, patchIsNoop, resetPatch, transformOf, type ResetKind, type Transform3d } from '../lib/xform3d';
@@ -164,6 +167,7 @@ function MultiPanel({ count }: { count: number }) {
           ))}
           <button className="rs-btn" onClick={() => ed.groupNodes()} title="One node made of these nodes (Ctrl+G)"><Icon name="stack" /> Group</button>
           <button className="rs-btn" onClick={() => ed.groupNodes('repeat')} title="A Repeat group: the nodes applied several times">Repeat</button>
+          <button className="rs-btn" onClick={() => ed.groupNodes('loop')} title="A Loop Group: these nodes get their own loop length and speed"><Icon name="loop" /> Loop Group</button>
           <button className="rs-btn" onClick={() => ed.groupSelection()} title="Put them in a frame (Shift+G)"><Icon name="frame" /> Frame</button>
           <button className="rs-btn" onClick={() => ed.autoLayout(true)}><Icon name="layout" /> Arrange</button>
           <button className="rs-btn" onClick={() => void bakeSelection(app)} title="Group these nodes and bake the group: they stop costing time and memory (Ctrl+Shift+B)"><Icon name="save" /> Bake</button>
@@ -292,6 +296,7 @@ function NodePanel({ id }: { id: string }) {
       </div>
       <InspectorPages ctx={ctx} actions={actions} settings={<>
       {node.type === 'freeze-to-points' && <FreezeMoments node={node} />}
+      {node.type === 'keyframes-curve' && <CurveKeys node={node} />}
       {node.type === 'screen-in' && <ScreenPanel node={node} />}
       {node.type === 'webpage-in' && <WebPagePanel node={node} />}
       {node.type === MEDIA_TIMELINE_ID && (
@@ -321,7 +326,8 @@ function NodePanel({ id }: { id: string }) {
         </div>
       )}
       {(node.type === 'splat-3d' || node.type === 'scan-3d') && <WalkAroundButton node={node} />}
-      {node.type === GROUP_TYPE ? <GroupPanel node={node} /> : node.type === 'cache' ? <BakePanel node={node} /> : node.type === 'depth-ai' ? <DepthAiPanel node={node} /> : node.type === 'ai-mask' ? <AiMaskPanel node={node} /> : node.type === 'find-objects' ? <FindObjectsPanel node={node} /> : node.type === 'splat-train' ? <SplatTrainPanel node={node} /> : node.type === 'datamosh-real' ? <DatamoshPanel node={node} /> : node.type === 'stabilize' ? <StabilizePanel node={node} /> : node.type === 'track-camera' ? <TrackCameraPanel node={node} /> : node.type === 'style-transfer-ai' ? <StyleAiPanel node={node} /> : def.process && node.type !== 'scan-3d' && !CLOTH_SOLVER_NODES.includes(node.type) ? <ProcessPanel node={node} /> : null}
+      {(node.type === 'repeat' || (node.type === GROUP_TYPE && node.params.kind === 'loop')) && <LoopFitLine id={id} />}
+      {node.type === GROUP_TYPE ? <GroupPanel node={node} /> : node.type === 'cache' ? <BakePanel node={node} /> : node.type === 'depth-ai' ? <DepthAiPanel node={node} /> : node.type === 'ai-mask' ? <AiMaskPanel node={node} /> : node.type === 'find-objects' ? <FindObjectsPanel node={node} /> : node.type === 'splat-train' ? <SplatTrainPanel node={node} /> : node.type === 'datamosh-real' ? <DatamoshPanel node={node} /> : node.type === 'stabilize' ? <StabilizePanel node={node} /> : node.type === 'planar-track' ? <PlanarTrackPanel node={node} /> : node.type === 'track-camera' ? <TrackCameraPanel node={node} /> : node.type === 'style-transfer-ai' ? <StyleAiPanel node={node} /> : def.process && node.type !== 'scan-3d' && !CLOTH_SOLVER_NODES.includes(node.type) ? <ProcessPanel node={node} /> : null}
       {showsClothSolverDownload(node) && <ClothSolverPanel node={node} />}
       {node.type === 'shape-dither' && <ShapeDitherPanel node={node} wired={new Set(wired.keys())} />}
       {isSplatExportNode(node.type) && <SplatExportPanel node={node} />}
@@ -851,7 +857,7 @@ function ParamControl({ node, def, keyName, p, isWired, via, wiredFrom, pinned, 
         control = <AssetsEditor value={value as string[]} accept={p.accept} onChange={set} />;
         break;
       case 'curve':
-        control = <CurveField large nodeId={node.id} keyName={keyName} label={label} value={value} min={p.min} max={p.max} />;
+        control = <CurveField large nodeId={node.id} keyName={keyName} label={label} value={value} min={p.min} max={p.max} axis={p.axis} onChange={set} />;
         break;
       case 'device':
         control = <DeviceField large value={String(value ?? '')} kind={p.device} onChange={set} />;

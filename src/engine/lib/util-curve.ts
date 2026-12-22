@@ -469,3 +469,107 @@ export function animateToCurve(s: WaveSettings): CurveValue {
   for (let i = 0; i < n; i++) keys.push({ t: i / n, v: val(i / n), interp: 'smooth' });
   return { keys };
 }
+
+/* ----------------------------------------------------------------------- */
+/* Blending whole curves (Curve Keyframes)                                  */
+/* ----------------------------------------------------------------------- */
+
+/** Is this a curve (at least one key, every key an object)? For values that come over a wire or from a project file. */
+export function isCurve(v: unknown): v is CurveValue {
+  const keys = (v as { keys?: unknown } | null | undefined)?.keys;
+  return Array.isArray(keys) && keys.length > 0 && keys.every((k) => !!k && typeof k === 'object');
+}
+
+/** Points a blend of two differently built curves is made of. */
+const BLEND_SAMPLES = 65;
+const lerp = (a: number, b: number, f: number) => a + (b - a) * f;
+
+/**
+ * The curve part way (f 0..1) from `a` to `b`. Curves built alike (same number of keys, same kind of segment at each) move key by key,
+ * handles too. Otherwise both are sampled at 65 even places and the result is straight lines between those. `loop` = hue curves (periodic).
+ */
+export function blendCurves(a: CurveValue, b: CurveValue, f: number, opts: CurveOpts = {}): CurveValue {
+  const ca = normalizeCurve(a);
+  if (!(f > 0)) return ca;
+  const cb = normalizeCurve(b);
+  if (f >= 1) return cb;
+  const alike = ca.keys.length === cb.keys.length && ca.keys.every((k, i) => k.interp === cb.keys[i].interp && !k.in === !cb.keys[i].in && !k.out === !cb.keys[i].out);
+  if (alike) {
+    const handle = (x: [number, number], y: [number, number]): [number, number] => [lerp(x[0], y[0], f), lerp(x[1], y[1], f)];
+    return {
+      keys: ca.keys.map((k, i) => {
+        const o = cb.keys[i];
+        const out: CurveKey = { t: lerp(k.t, o.t, f), v: lerp(k.v, o.v, f), interp: k.interp };
+        if (k.in && o.in) out.in = handle(k.in, o.in);
+        if (k.out && o.out) out.out = handle(k.out, o.out);
+        return out;
+      }),
+    };
+  }
+  const loop = !!opts.loop;
+  return {
+    keys: Array.from({ length: BLEND_SAMPLES }, (_, i) => {
+      // a periodic curve has no key at 1: that place is 0 again
+      const t = i / (loop ? BLEND_SAMPLES : BLEND_SAMPLES - 1);
+      return { t, v: lerp(evalCurve(ca, t, opts), evalCurve(cb, t, opts), f), interp: 'linear' as const };
+    }),
+  };
+}
+
+/**
+ * The same part-way curve for the curve editor: few points a hand can grab. Curves built alike move key by key; otherwise it has the points
+ * of both (closer than 0.02 count as one), smooth where either curve bends. Very close to `blendCurves`, not identical to it.
+ */
+export function blendCurvesToEdit(a: CurveValue, b: CurveValue, f: number, opts: CurveOpts = {}): CurveValue {
+  const exact = blendCurves(a, b, f, opts);
+  const ca = normalizeCurve(a);
+  const cb = normalizeCurve(b);
+  if (exact.keys.length <= Math.max(ca.keys.length, cb.keys.length)) return exact;
+  const straight = [...ca.keys, ...cb.keys].every((k) => k.interp === 'linear');
+  const at: number[] = [];
+  for (const t of [...ca.keys, ...cb.keys].map((k) => k.t).sort((x, y) => x - y)) if (!at.length || t - at[at.length - 1] > 0.02) at.push(t);
+  return { keys: at.map((t) => ({ t, v: lerp(evalCurve(ca, t, opts), evalCurve(cb, t, opts), f), interp: straight ? ('linear' as const) : ('smooth' as const) })) };
+}
+
+/** One key of a Curve Keyframes node: a whole curve at a place in the loop (0..1). */
+export interface CurveKeyframe {
+  t: number;
+  curve: CurveValue;
+}
+export type CurveBlend = 'smooth' | 'linear' | 'hold';
+export const MAX_CURVE_KEYS = 64;
+
+/** The stored key list, made safe (project files come from anywhere): finite times, real curves, at most 64, in time order. */
+export function readCurveKeys(raw: unknown): CurveKeyframe[] {
+  if (!Array.isArray(raw)) return [];
+  const out: CurveKeyframe[] = [];
+  for (const e of raw) {
+    if (out.length >= MAX_CURVE_KEYS) break;
+    const k = e as { t?: unknown; curve?: unknown } | null;
+    if (!k || typeof k.t !== 'number' || !Number.isFinite(k.t) || !isCurve(k.curve)) continue;
+    out.push({ t: clamp(k.t, 0, 1), curve: normalizeCurve(k.curve) });
+  }
+  return out.sort((a, b) => a.t - b.t);
+}
+
+/**
+ * The curve at place `t` of a sorted key list. Outside the keys the first / last one holds; with `loop` the last blends back into the
+ * first across the end. `wrap` = hue curves. An empty list gives a straight line.
+ */
+export function curveAtTime(keys: CurveKeyframe[], t: number, opts: { loop?: boolean; blend?: CurveBlend; wrap?: boolean; /** for the curve editor: few points instead of the exact blend */ toEdit?: boolean }): CurveValue {
+  const n = keys.length;
+  if (!n) return presetLinear();
+  if (n === 1) return keys[0].curve;
+  const loop = !!opts.loop;
+  const x = loop ? mod1(t) : t;
+  let i = -1;
+  while (i + 1 < n && keys[i + 1].t <= x) i++;
+  if (!loop && (i < 0 || i === n - 1)) return keys[Math.max(0, i)].curve;
+  const a = keys[(i + n) % n];
+  const b = keys[(i + 1) % n];
+  const at = i < 0 ? a.t - 1 : a.t;
+  const bt = i === n - 1 ? b.t + 1 : b.t;
+  const s = bt - at > 1e-12 ? clamp((x - at) / (bt - at), 0, 1) : 1;
+  const f = opts.blend === 'hold' ? 0 : opts.blend === 'linear' ? s : s * s * (3 - 2 * s);
+  return (opts.toEdit ? blendCurvesToEdit : blendCurves)(a.curve, b.curve, f, { loop: !!opts.wrap });
+}

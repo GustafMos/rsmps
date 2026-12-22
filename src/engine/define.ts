@@ -221,6 +221,8 @@ export function paramSocketType(def: AnyNodeDef, key: string): SocketType | null
   if (p.type === 'color') return 'color';
   if (p.type === 'palette') return 'palette';
   if (p.type === 'vec2') return 'vector';
+  // a curve over an input value or the colour wheel takes a Curve wire (and can be keyed); a curve over time is itself the animation
+  if (p.type === 'curve') return p.axis === 'value' || p.axis === 'hue' ? 'curve' : null;
   return null;
 }
 

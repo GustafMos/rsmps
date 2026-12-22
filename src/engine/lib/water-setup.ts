@@ -10,7 +10,7 @@
  */
 import type { Registry } from '../define';
 import { defOf } from '../group';
-import { addNode, connect, disconnect, setParam } from '../graph';
+import { addNode, connect, reconnect, disconnect, setParam } from '../graph';
 import type { Edge, GraphDoc, NodeInstance } from '../types';
 import { canBePhysical, halfHeight, makePhysical, physicsOf, removeBodyOf, updateBody } from './physics/objects';
 import { normalizeBodies } from './physics/sim';
@@ -70,7 +70,7 @@ function layerOver(g: GraphDoc, registry: Registry, water: NodeInstance, obj: No
   for (const e of others) {
     if (e.to.node === obj.id) continue; // (the object sized from the water stays as it is)
     try {
-      const moved = connect(disconnect(next, e.id), registry, { node: stack.id, port: 'image' }, e.to);
+      const moved = reconnect(disconnect(next, e.id), registry, { node: stack.id, port: 'image' }, e, 'image');
       next = moved;
     } catch {
       /* that consumer feeds the object: it keeps looking at the water itself */

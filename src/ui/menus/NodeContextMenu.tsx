@@ -1,5 +1,7 @@
 import { canGrade } from '../../engine/lib/grade-setup';
+import { canFollowSurface, canPutPictureOn, offerTrackSurface } from '../../engine/lib/planar-setup';
 import { gradeThisAndShow } from '../inspector/gradeThis';
+import { EXPORT_LUT_LABEL, exportLut, lutChainFor } from '../store/gradeLut';
 import { cacheThisShot, cacheShotLabel, canCacheShot } from '../store/cacheShot';
 import { ragdollOf } from '../../engine/lib/ragdoll/setup';
 import { canSplitIntoChannels } from '../store/split-channels-wire';
@@ -118,6 +120,8 @@ export function NodeContextMenu() {
   // the selected 3D objects: all of them are wired to one World AR Camera in one undo step
   const arIds = sel.filter((id) => canShowInAr(ed.level.nodes.find((n) => n.id === id), ed.registry));
   const mi = (x: MenuItem | false | null | undefined): MenuItem[] => (x ? [x] : []);
+  // "Export LUT": on a node of a Grade frame (a refusal is told on use), on a selection only when it makes one straight colour line
+  const lut = node && !boundary ? lutChainFor(app, node.id, multi ? sel : []) : null;
   // node-specific one-step setups: they all go under ONE row, "Set up in one step…" (a submenu on desktop, a second sheet page on a phone)
   const setups: MenuItem[] = [
     ...(node && !multi && !boundary && canFlowThroughPicture(node, ed.registry) ? [{ label: 'Flow through this picture', onClick: () => { if (ed.flowThroughPicture(node.id)) frameGraph(app); } } as MenuItem] : []),
@@ -136,7 +140,11 @@ export function NodeContextMenu() {
     ...(node && !multi && !boundary && canCacheShot(app, node) ? [{ label: cacheShotLabel(app, node), onClick: () => void cacheThisShot(app, node) } as MenuItem] : []),
     ...(node && canAddCape(node) && !multi && ed.registry.get('cape') ? [{ label: 'Add a cape', onClick: () => { if (ed.addCape(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node?.type === 'object-3d' && !multi && canBePhysical(node, ed.registry) && ed.registry.get('water-surface') ? [{ label: waterOf(ed.level, node.id) ? 'Take out of water' : 'Put in water', onClick: () => { if (waterOf(ed.level, node.id)) ed.setObjectWater(node.id, null); else if (ed.putObjectInWater(node.id)) frameGraph(app); } } as MenuItem] : []),
+    ...(node && !multi && !boundary && canPutPictureOn(ed.registry, ed.level, node) ? [{ label: 'Put a picture on it', onClick: () => { if (ed.putPictureOnSurface(node.id)) frameGraph(app); } } as MenuItem] : []),
+    ...(node && !boundary && sel.length <= 2 && canFollowSurface(ed.registry, node) ? [{ label: 'Follow a surface', onClick: () => { if (ed.followSurface(node.id)) frameGraph(app); } } as MenuItem] : []),
+    ...(node && !multi && !boundary && offerTrackSurface(ed.registry, ed.level, node, (n) => ed.isVideoNode(n)) ? [{ label: 'Track a surface', onClick: () => { if (ed.trackSurface(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && !multi && !boundary && canGrade(ed.registry, node, ed.level) ? [{ label: 'Add grade', onClick: () => gradeThisAndShow(ed, app, node.id) } as MenuItem] : []),
+    ...(lut && (!multi || lut.ok) ? [{ label: EXPORT_LUT_LABEL, onClick: () => void exportLut(app, lut) } as MenuItem] : []),
     ...(node && !multi && !boundary && canFitToLoop(ed.registry, node, (a) => ed.io.library.assetInfo(a)) ? [{ label: 'Fit to the loop', onClick: () => { if (ed.fitToLoop(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && canMoveResult(node) && !multi ? [{ label: 'Move / spin the result as one', onClick: () => ed.moveResultAsOne(node.id) } as MenuItem] : []),
     ...(node && canPutInScene(node) && !multi && ed.registry.get('scene-3d') ? [{ label: 'Put in a 3D Scene', onClick: () => { if (ed.putInScene(node.id)) frameGraph(app); } } as MenuItem] : []),
@@ -217,6 +225,7 @@ export function NodeContextMenu() {
     ...(multi && !boundary ? [{ label: 'Make it a node…', icon: 'puzzle' as const, onClick: () => ed.openMakeNode() } as MenuItem] : []),
     { label: 'Group', icon: 'stack', onClick: () => ed.groupNodes(), shortcut: bindingsOf('graph.makeGroup')[0], disabled: boundary },
     { label: 'Repeat', onClick: () => ed.groupNodes('repeat'), shortcut: bindingsOf('graph.repeat')[0], disabled: boundary },
+    { label: 'Loop Group', icon: 'loop', onClick: () => ed.groupNodes('loop'), shortcut: bindingsOf('graph.loopGroup')[0], disabled: boundary },
     ...(node && def && !multi ? [{ label: node.showAll ? 'Show fewer inputs' : 'Show all inputs', icon: 'plug' as const, onClick: () => setShowAll(ed, node.id, !node.showAll) } as MenuItem] : []),
     ...(path.length ? [{ label: 'Close group', icon: 'chevronLeft' as const, onClick: () => ed.exitGroup(), shortcut: 'Esc' } as MenuItem] : []),
     ...(isGroup && !multi && node

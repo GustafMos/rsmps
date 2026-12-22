@@ -31,6 +31,8 @@ export interface DrawPointsOptions {
   width: number;
   height: number;
   unit: number;
+  /** Told the camera the points were drawn through. */
+  onView?: (cam: CameraValue) => void;
 }
 
 const MAX_CACHED = 3;
@@ -400,6 +402,21 @@ function getPipes(device: GPUDevice): Promise<Pipes> {
 
 const LOOK_ID: Record<DotLook, number> = { round: 0, square: 1, sprite: 2, cube: 3 };
 
+/**
+ * The camera `drawPoints` looks through: the wired one, else its own (a fixed view for pictures and points on the card, else framed by the box).
+ * `box` is the measured box of card points that stand in for a processor result (cpuLike): they are framed by it like CPU points.
+ */
+export function drawPointsCamera(points: PointsValue, camera: CameraValue | null, width: number, height: number, box?: GpuPointsBounds | null): { cam: CameraValue; fixedView: boolean; onCard: boolean } {
+  // CPU points are framed by their box. Other points that live on the card, and pictures made into points, are never measured: they are seen
+  // through a fixed view, and only the depth range comes from a nominal box around what the camera looks at (no readback, no per-frame zoom).
+  const onCard = points.P.length < points.count * 3;
+  const fixedView = !camera && (framedBySource(points) || (onCard && !box));
+  const W = Math.max(1, Math.round(width));
+  const H = Math.max(1, Math.round(height));
+  const cam = camera ?? (fixedView ? fixedPointsCamera(points, W, H) : framePointsCamera(points, W, H, box ?? pointsBounds(points)));
+  return { cam, fixedView, onCard };
+}
+
 /** The picture of the points, premultiplied, transparent where nothing is drawn. */
 export async function drawPoints(gpu: NodeGpu, points: PointsValue, o: DrawPointsOptions): Promise<ImageValue> {
   const device = gpu.device;
@@ -410,13 +427,10 @@ export async function drawPoints(gpu: NodeGpu, points: PointsValue, o: DrawPoint
   }
   const pl = await getPipes(device);
   const image = gpu.alloc(W, H, o.unit, 'rgba8unorm');
-  // CPU points are framed by their box. Points that live on the card, and pictures made into points, are never measured: they are seen
-  // through a fixed view, and only the depth range comes from a nominal box around what the camera looks at (no readback, no per-frame zoom).
-  const onCard = points.P.length < points.count * 3;
   // Card points that stand in for a processor result (cpuLike) are framed by their box like CPU points (a few bytes read back, not them)
   let box: GpuPointsBounds | null = null;
   let sizeScale = o.sizeScale;
-  if (onCard && points.gpu?.cpuLike && points.count > 0) {
+  if (points.P.length < points.count * 3 && points.gpu?.cpuLike && points.count > 0) {
     box = await gpuPointsBounds(gpu, points, true);
     if (points.gpu.made?.includes('size') && box.maxSize > 0) {
       // the filler size on the card may be from before the points moved: use what the processor would give them now
@@ -425,8 +439,8 @@ export async function drawPoints(gpu: NodeGpu, points: PointsValue, o: DrawPoint
       box = { ...box, maxSize: now };
     }
   }
-  const fixedView = !o.camera && (framedBySource(points) || (onCard && !box));
-  const cam = o.camera ?? (fixedView ? fixedPointsCamera(points, W, H) : framePointsCamera(points, W, H, box ?? pointsBounds(points)));
+  const { cam, fixedView, onCard } = drawPointsCamera(points, o.camera, W, H, box);
+  o.onView?.(cam);
   let bb: PointsBounds;
   if ((onCard && !box) || fixedView) {
     const t = cam.target;

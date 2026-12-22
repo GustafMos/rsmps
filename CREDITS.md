@@ -68,6 +68,8 @@ RSMPS is an original MIT-licensed implementation. It was inspired by, and refere
 - **Position Based Fluids** — Miles Macklin and Matthias Müller (SIGGRAPH 2013). The method behind the Liquid 3D node (`src/engine/lib/liquid/sim.ts`); the code is an original implementation.
 - **Rapier** physics engine — Dimforge, Apache-2.0, <https://rapier.rs>. It powers the Physics, ragdoll and floating-object features, used unmodified as the npm package `@dimforge/rapier3d-deterministic-compat`.
 
+- **Manifold**: Emmett Lalish and contributors, Apache-2.0, <https://github.com/elalish/manifold>. The cut, join and common steps of a 3D Modeler recipe, used unmodified as the npm package `manifold-3d` (WebAssembly), loaded only when a recipe uses one of them.
+
 ## 3D from video and camera tracking
 
 - **COLMAP**: Johannes L. Schönberger and contributors, ETH Zurich and UNC Chapel Hill, BSD-3-Clause. <https://colmap.github.io>, <https://github.com/colmap/colmap>. An optional desktop add-on that finds the camera of every frame. Splat from Video and Track Camera (`desktop/addons/camera-track.mjs`) both use it. It is never bundled: it is downloaded from its official GitHub release only when you press Install, and checked against a pinned SHA-256 (`desktop/addons/catalogue.json`). The release archives contain third-party libraries under their own licences; the CUDA build includes NVIDIA CUDA runtime libraries. See `THIRD_PARTY_NOTICES.md`. Papers: Schönberger and Frahm, "Structure-from-Motion Revisited" (CVPR 2016); Schönberger, Zheng, Pollefeys and Frahm, "Pixelwise View Selection for Unstructured Multi-View Stereo" (ECCV 2016).

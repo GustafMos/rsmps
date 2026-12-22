@@ -97,9 +97,34 @@ one of them, it ticks that box for you, so you can see exactly what was changed.
 | `build_graph` | Check a graph and make the link (`name`, `project`, `nodes`, `wires`, optional `save_to`) |
 | `edit_graph` | Change a graph or a link: add or remove nodes, set settings, add or remove wires |
 | `check_graph` | Check a graph or link and describe it, without changing anything |
+| `check_model` | Build 3D shapes written as recipes and report their sizes, volumes and the gaps between them, with an optional small picture |
 
 A graph is described as nodes with short names and wires like `"clip.image -> tape.image"`. The server only creates
 the wires that are written down: nothing is connected for you behind the scenes.
+
+## 3D shapes from text
+
+A 3D Modeler can build its shape from a few lines of text, a *recipe* (the language: `handbook` page `recipe`, or
+`rsmps model help`). The assistant tries the parts with `check_model`:
+
+```json
+{ "parts": { "frame": "r = slab (ellipse 52 40) 4 | cut (slab (ellipse 46 34) 8) | at 32 0 0\nr | mirror x | join (pipe 1.6 (path -9,7,0 0,11,0 9,7,0) 10)",
+             "lens": "slab (ellipse 45.6 33.6) 2 | at 32 0 0 | mirror x" },
+  "gaps": [["lens", "frame"]], "preview": "iso" }
+```
+
+and then builds the graph: one 3D Modeler per part, each with its own Material, all wired into one 3D Scene. Recipes use
+scene coordinates, so leave the parts unturned and unscaled:
+
+```json
+{ "nodes": [
+    { "id": "frame", "type": "modeler-3d", "params": { "startShape": "recipe", "recipe": "...", "rotX": 0, "rotY": 0, "objectScale": 1 } },
+    { "id": "lens",  "type": "modeler-3d", "params": { "startShape": "recipe", "recipe": "...", "rotX": 0, "rotY": 0, "objectScale": 1 } },
+    { "id": "metal", "type": "material" }, { "id": "glass", "type": "material" },
+    { "id": "scene", "type": "scene-3d" }, { "id": "out", "type": "image-out" } ],
+  "wires": [ "metal.material -> frame.material", "glass.material -> lens.material",
+             "frame.model -> scene.models", "lens.model -> scene.models", "scene.image -> out.image" ] }
+```
 
 ## Options
 

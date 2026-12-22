@@ -22,6 +22,7 @@ import { BAKE_OWNER, ProcessRuntime } from './processes';
 import type { CacheQuality } from './pixel-codec';
 import { GpuRecovery, GpuWatch } from './gpu-watch';
 import { EvalGate } from './gate';
+import type { EvalRequest } from '../engine/engine';
 import { Library } from './library';
 import { cameraPermission, listVideoInputs, onVideoDevicesChanged } from './live';
 import { renameCamera } from './camera-catalogue';
@@ -239,7 +240,7 @@ export const createIo: CreateIo = async () => {
   library.splatTrain = createSplatTrainHost() ?? undefined; // desktop app only: Splat from Video's COLMAP + Brush pipeline
   library.cameraTrack = createCameraTrackHost() ?? undefined; // desktop app only: Camera Tracker's COLMAP pipeline
   exporter.setProcesses(processes); // the export gate
-  installDepthAi(); // AI Depth jobs find their model runtime here (nothing is loaded or downloaded until a job asks)
+  installDepthAi(() => gpu.device); // AI Depth jobs find their model runtime here (nothing is loaded or downloaded until a job asks)
   installNedoWeights(); // Detailed cloth finds its weights here (nothing is loaded or downloaded until a cloth asks)
   installFaceCapture(); // Face Capture likewise (same package and WebAssembly as Body Pose, its own small model file)
   installBodyPose(); // Body Pose finds its model runtime here (the model file ships with the app; nothing loads until a node asks)
@@ -410,7 +411,7 @@ export const createIo: CreateIo = async () => {
       sendNote: (id, n, v, on) => audio.sendNote(id, n, v, on),
     },
     async evaluate(graph, node, opts = {}) {
-      const res = await gate.evaluate({
+      const req: EvalRequest = {
         graph,
         node,
         port: opts.port,
@@ -418,8 +419,16 @@ export const createIo: CreateIo = async () => {
         item: opts.item ?? 0,
         itemCount: batchCount(graph, registry),
         proxy: opts.proxy ?? 1,
-        quality: 'preview',
-      });
+        quality: opts.quality ?? 'preview',
+        canvas: opts.canvas,
+      };
+      if (!opts.use) return (await gate.evaluate(req)).value;
+      const res = await gate.evaluateHeld(req);
+      try {
+        await opts.use(res.value);
+      } finally {
+        gate.drop(res);
+      }
       return res.value;
     },
   };

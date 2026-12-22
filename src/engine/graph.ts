@@ -99,6 +99,17 @@ export function setWireConversion(graph: GraphDoc, edgeId: string, wayId: string
   };
 }
 
+/**
+ * `connect` for a wire that replaces (part of) an older one: the new leg `from` -> `old.to` keeps `old.convert` when it turns the same
+ * kind into the same kind (the far end is the same input). `oldType` is the kind the old wire carried; pass it when the old wire's
+ * source node is already gone. Any other pair gets the default way.
+ */
+export function reconnect(graph: GraphDoc, registry: Registry, from: Edge['from'], old: Edge, oldType = outputType(graph, registry, old.from.node, old.from.port)): GraphDoc {
+  const next = connect(graph, registry, from, old.to);
+  if (!old.convert || outputType(next, registry, from.node, from.port) !== oldType) return next;
+  return setWireConversion(next, next.edges[next.edges.length - 1].id, old.convert);
+}
+
 export function disconnect(graph: GraphDoc, edgeId: string): GraphDoc {
   return { ...graph, edges: graph.edges.filter((e) => e.id !== edgeId) };
 }
@@ -125,8 +136,9 @@ export function removeNodes(graph: GraphDoc, registry: Registry, ids: string[], 
       const firstOut = Object.keys(def.outputs)[0];
       const feed = incoming.find((e) => e.to.port === firstIn);
       if (feed && firstOut) {
+        const carried = outputType(g, registry, id, firstOut); // what the removed wires turned from
         for (const out of outgoing.filter((e) => e.from.port === firstOut)) {
-          if (!connectError(next, registry, feed.from, out.to)) next = connect(next, registry, feed.from, out.to);
+          if (!connectError(next, registry, feed.from, out.to)) next = reconnect(next, registry, feed.from, out, carried);
         }
       }
     }

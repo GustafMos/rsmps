@@ -38,7 +38,7 @@ export default defineNode({
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {
     refresh: {
-      type: 'number',
+      type: 'number', perFrame: 'count',
       default: 24,
       min: 2,
       max: 600,
@@ -48,7 +48,7 @@ export default defineNode({
       label: 'Key frame every',
       hint: 'In frames. Cost: playing forward = one flow estimate (about 12 small passes) and one warp per frame. The first frame after a jump in time replays the motion since the last key frame: up to this many estimates. Pick a number that divides the loop length so the loop seam is a key frame.',
     },
-    hold: { type: 'number', default: -1, min: -1, max: 100000, softMax: 600, step: 1, integer: true, label: 'Held frame number', hint: '-1 = each key frame is the clip\'s own frame at that moment. Otherwise every key frame shows this one frame of the clip (or of the Held frame input).' },
+    hold: { type: 'number', perFrame: 'count', default: -1, min: -1, max: 100000, softMax: 600, step: 1, integer: true, label: 'Held frame number', hint: '-1 = each key frame is the clip\'s own frame at that moment. Otherwise every key frame shows this one frame of the clip (or of the Held frame input).' },
     bleed: { type: 'number', default: 1, min: 0, max: 3, step: 0.01, label: 'Bleed', hint: '0 = the held frame stays frozen, 1 = follows the motion exactly, 2+ = exaggerated.' },
     block: { type: 'number', default: 16, min: 1, max: 128, softMax: 64, step: 1, unit: 'px', artPixel: true, label: 'Block size', hint: 'Motion is applied per block: larger = chunkier, more macroblock look. 1 = per pixel. Wire Pixelate\'s Pixel size in, or pick it under Same pixel size as..., and each block is one art pixel; type a whole multiple of it for bigger blocks that stay on the pixel grid.' },
     resolution: { type: 'number', default: FLOW_DEFAULTS.scale, min: 0.1, max: 1, step: 0.05, label: 'Flow resolution', hint: 'Motion is measured at this fraction of the picture size.' },
@@ -65,7 +65,7 @@ export default defineNode({
     const f = t.loop ? mod(t.frame, total) : Math.max(0, t.frame);
     const R = Math.max(2, Math.round(p.refresh));
     const r = Math.floor(f / R) * R;
-    const opts = { scale: p.resolution, levels: FLOW_DEFAULTS.levels, iterations: FLOW_DEFAULTS.iterations, window: FLOW_DEFAULTS.window };
+    const opts = { scale: p.resolution, levels: FLOW_DEFAULTS.levels, iterations: FLOW_DEFAULTS.iterations, window: FLOW_DEFAULTS.window, fixedWindow: true };
 
     const keyframe = async (): Promise<ImageValue> => {
       const at = p.hold >= 0 ? p.hold : r;
