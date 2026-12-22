@@ -1,9 +1,10 @@
 /**
  * Depth Smoke on a made-up depth map: a near disc (0.8) on a far background (0.1) with a small raised bump (a "nose") in the middle of the disc.
  */
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { setLightDevice } from '../../lib/device-class';
 import { lampPoint, lampSpace, strongestLamp } from '../../lib/smoke-depth/lamps';
-import { clearSmokeRuns, DETAIL_CORE, DETAIL_MOST, EYE, smokePlan, smokeRunsOf } from '../../lib/smoke-depth/sim';
+import { clearSmokeRuns, DETAIL_CORE, DETAIL_MOST, EYE, SMOKE_DETAIL, smokePlan, smokeRunsOf } from '../../lib/smoke-depth/sim';
 import { addLight } from '../../lib/light-setup';
 import { lampsOf } from '../../lib/lights';
 import def from './smoke-from-depth.node';
@@ -703,5 +704,46 @@ describe('Depth Smoke: Detail', () => {
     console.log('flicker: depth', plain.toFixed(5), '| with Detail 2', smooth.toFixed(5), '| the same without smoothing', raw.toFixed(5));
     expect(smooth).toBeLessThan(plain * 1.25);
     expect(smooth).toBeLessThan(raw * 0.8);
+  });
+});
+
+describe('Depth Smoke: Quality on Automatic', () => {
+  afterEach(() => setLightDevice(false));
+
+  /** The picture and the node's note, from an empty kept state. `detail: undefined` is a node saved without the setting. */
+  async function draw(detail: string | undefined, light: boolean) {
+    h ??= await harness();
+    clearSmokeRuns(h.gpu.device);
+    h.engine.clear();
+    setLightDevice(light);
+    const g = createGraph('t');
+    g.project = { ...g.project, width: 96, height: 96, referenceSide: 96 };
+    const node = addNode(g, h.registry, 'smoke-from-depth', { x: 0, y: 0 });
+    if (detail === undefined) delete node.node.params.detail;
+    else node.node.params.detail = detail;
+    const r = await h.engine.evaluate({ graph: node.graph, node: node.node.id, port: 'image' });
+    expect([...r.errors.values()]).toEqual([]);
+    const pixels = Buffer.from((await h.pixels(r.value as ImageValue)).data.buffer);
+    return { pixels, count: smokeRunsOf(h.gpu.device)[0].count, note: r.notes?.get(node.node.id) };
+  }
+
+  it('is what a new node has, and picks Phone on a phone and Normal elsewhere', async () => {
+    expect(def.params.detail.default).toBe('auto');
+    const phone = await draw('auto', true);
+    const computer = await draw('auto', false);
+    expect([phone.count, computer.count]).toEqual([SMOKE_DETAIL.phone, SMOKE_DETAIL.normal]);
+    expect(phone.pixels.equals((await draw('phone', false)).pixels)).toBe(true);
+    expect(computer.pixels.equals((await draw('normal', false)).pixels)).toBe(true);
+    expect([phone.note, computer.note]).toEqual([undefined, undefined]);
+  });
+
+  it('a node saved without the setting stays Normal; a heavy choice stays itself and says so on a phone only', async () => {
+    const old = await draw(undefined, true);
+    expect(old.count).toBe(SMOKE_DETAIL.normal);
+    const normal = await draw('normal', true);
+    expect(normal.count).toBe(SMOKE_DETAIL.normal);
+    expect(normal.note).toBe('Heavy for a phone: set Quality to Automatic');
+    expect((await draw('normal', false)).note).toBeUndefined();
+    expect((await draw('phone', true)).note).toBeUndefined();
   });
 });

@@ -1,7 +1,9 @@
+import { setLightDevice } from '../engine/lib/device-class';
 import type { Io } from '../io/api';
 import { installDeviceDefaults } from './settings/apply';
 import { appSettingsStore } from './settings/prefs';
 import { viewportStore } from './responsive/viewport';
+import { lightBrowser } from './responsive/deviceDefaults';
 import { installPluginRuntime } from './plugins/runtime';
 
 /**
@@ -11,6 +13,7 @@ import { installPluginRuntime } from './plugins/runtime';
 export async function bootIo(): Promise<Io> {
   const { setGpuPowerPreference } = await import('../engine/gpu/gpu');
   setGpuPowerPreference(appSettingsStore.get().gpuPower === 'low' ? 'low-power' : 'high-performance'); // read once, here: "Takes effect after restart"
+  setLightDevice(lightBrowser()); // before anything is drawn: what nodes' Automatic settings pick
   const mod = await import('../io');
   const io = await mod.createIo();
   installPluginRuntime(io); // React, the small component kit and the editor for plugin packs (before restore: packs register then)
