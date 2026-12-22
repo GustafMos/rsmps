@@ -8,11 +8,25 @@ import { addNode, r4, type Build, type Built } from './scene-build';
 import type { Copies, PartDef, V3 } from './scene-request';
 import type { SpecNode } from './tools';
 
+/** [x, y, z, turn, size]; turn may be [x, y, z] degrees. */
+type Row = (number | number[])[];
+
 /** The rows [x, y, z, turn, size] of a part's copies around its `at`. */
-function spotsOf(def: PartDef, at: V3, turn: number, size: number, area: [number, number], middle: [number, number]): { rows: number[][]; asked: number; scatter: boolean } {
+function spotsOf(def: PartDef, at: V3, turn: number, size: number, area: [number, number], middle: [number, number]): { rows: Row[]; asked: number; scatter: boolean } {
   const c: Copies = def.copies ?? { list: [[0, 0, 0]] };
-  const row = (x: number, y: number, z: number, t = 0, s = 1) => [at[0] + x, at[1] + y, at[2] + z, turn + t, size * s];
-  if (c.list) return { rows: c.list.map(([x, y, z, t, s]) => row(x, y, z, t ?? 0, s ?? 1)), asked: c.list.length, scatter: false };
+  const row = (x: number, y: number, z: number, t = 0, s = 1): Row => [at[0] + x, at[1] + y, at[2] + z, turn + t, size * s];
+  if (c.list) {
+    return {
+      rows: c.list.map(([x, y, z, t, s]): Row => {
+        const tip = Array.isArray(t) ? (t as number[]) : null;
+        const made = row(x as number, y as number, z as number, tip ? tip[1] : ((t as number) ?? 0), (s as number) ?? 1);
+        if (tip) made[3] = [tip[0], made[3] as number, tip[2]];
+        return made;
+      }),
+      asked: c.list.length,
+      scatter: false,
+    };
+  }
   if (c.row !== undefined) {
     const [sx, sy = 0, sz = 0] = c.step!;
     return { rows: Array.from({ length: c.row }, (_, i) => row(sx * i, sy * i, sz * i)), asked: c.row, scatter: false };
@@ -20,7 +34,7 @@ function spotsOf(def: PartDef, at: V3, turn: number, size: number, area: [number
   if (c.grid) {
     const [nx, nz] = c.grid;
     const [sx, sz = c.step![c.step!.length - 1]] = [c.step![0], c.step!.length > 2 ? c.step![2] : c.step![1]];
-    const rows: number[][] = [];
+    const rows: Row[] = [];
     for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) rows.push(row(sx * (i - (nx - 1) / 2), 0, sz * (k - (nz - 1) / 2)));
     return { rows, asked: nx * nz, scatter: false };
   }
@@ -55,7 +69,7 @@ export function arrayNode(b: Build, name: string, def: PartDef, at: string, shap
   const boxes = shapes.map((s) => partsBox(s.parts) ?? { min: [0, 0, 0] as V3, max: [0, 0, 0] as V3 });
   // Model Array stands a copy's middle on the spot: with one shape its own origin goes there instead, as written
   const shift = shapes.length === 1 ? [(boxes[0].min[0] + boxes[0].max[0]) / 2, (boxes[0].min[2] + boxes[0].max[2]) / 2] : [0, 0];
-  const rows = spots.rows.map(([x, y, z, t, s]) => [r4(x + shift[0]), r4(y), r4(z + shift[1]), r4(t), r4(s)]);
+  const rows = spots.rows.map(([x, y, z, t, s]) => [r4((x as number) + shift[0]), r4(y as number), r4((z as number) + shift[1]), Array.isArray(t) ? t.map(r4) : r4(t as number), r4(s as number)]);
   const vary = c.vary ?? 0;
   const params: ArrayParams = {
     layout: 'list',

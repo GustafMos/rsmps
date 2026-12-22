@@ -219,28 +219,30 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
   const half = [0, 1, 2].map((i) => ((frame.max[i] - frame.min[i]) / 2) * world.k) as V3;
   const startBox = (name: string): Box | null => boxOf(tops.find((t) => t.name === name)?.parts ?? []);
   const look = typeof cam.to === 'string' ? cam.to : cam.follow;
+  // with "follow", a point in "to" is how far to aim from that part, not a place
+  const aside = cam.follow && Array.isArray(cam.to) ? (cam.to as V3) : null;
   let target: V3 = [0, 0, 0];
-  if (Array.isArray(cam.to)) target = toScene(world, cam.to);
-  else if (look) target = toScene(world, mid(startBox(look) ?? frame));
+  if (Array.isArray(cam.to) && !aside) target = toScene(world, cam.to);
+  else if (look) target = toScene(world, mid(startBox(look) ?? frame).map((v, i) => v + (aside?.[i] ?? 0)) as V3);
   const angle = ANGLES[view];
   const position = cam.from ? toScene(world, cam.from) : (orbitPosition(target, Math.min(55, distanceFor(half, angle.azimuth, angle.elevation, fov, aspect)), angle.azimuth, angle.elevation).map(r4) as V3);
   if (position.some((v) => Math.abs(v) > 60)) b.warnings.push('camera.from: too far from the parts; it is brought closer');
 
   // a moving thing to look at or focus on: the same ride once more in scene units
-  const rideOfPart = (name: string, id: string): Followed | null => {
+  const rideOfPart = (name: string, id: string, by: V3 | null = null): Followed | null => {
     const r = b.rides.get(name);
     if (!r) return null;
     const top = tops.find((t) => t.name === name)!;
     const at = (b.input.parts[name].at ?? [0, 0, 0]) as V3;
     const start = ridePose(r, 0).pos;
     const centre = mid(boxOf(top.parts) ?? frame);
-    const lift = [0, 1, 2].map((i) => centre[i] - (start[i] + at[i]));
+    const lift = [0, 1, 2].map((i) => centre[i] - (start[i] + at[i]) + (by?.[i] ?? 0));
     const points = r.path.points.map((p) => toScene(world, [p[0] + at[0] + lift[0], p[1] + at[1] + lift[1], p[2] + at[2] + lift[2]]));
     const params = retimed(r.params, world.k);
     const moved: Ride = { ...r, params, value: pointsPath(points as Vec3[], r.value.closed, r.path.smooth ?? 1) };
     return { ...followNodes(b, id, points, r.path.smooth ?? 1, r.value.closed, params), pos: (t) => ridePose(moved, t).pos };
   };
-  const ride = look ? rideOfPart(look, 'cam') : null;
+  const ride = look ? rideOfPart(look, 'cam', aside) : null;
   if (look && !ride && cam.follow) b.warnings.push(`camera.follow: "${cam.follow}" has no path, so the camera stands still`);
   const watched = ride?.id ?? null;
   if (ride) target = ride.first;
@@ -429,8 +431,8 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
 const fmt = (v: number) => String(Number(v.toFixed(Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 1 ? 1 : 3)) || 0);
 const triple = (v: Vec3 | V3) => v.map(fmt).join(' ');
 
-/** Is any of the box in front of the camera and inside the picture? (Corners and middle: enough for a warning.) */
-function inView(box: Box, stage: Stage, aspect: number): boolean {
+/** Null when some of the box is inside the picture, else how far out it is (in the caller's unit) and to which side. */
+function outOfView(box: Box, stage: Stage, aspect: number): string | null {
   const { position, target, fov } = stage.camera;
   const lo = toScene(stage.world, box.min);
   const hi = toScene(stage.world, box.max);
@@ -439,19 +441,30 @@ function inView(box: Box, stage: Stage, aspect: number): boolean {
   const right = norm([f[2], 0, -f[0]]);
   const up = [f[1] * right[2] - f[2] * right[1], f[2] * right[0] - f[0] * right[2], f[0] * right[1] - f[1] * right[0]];
   const tan = Math.tan((fov * Math.PI) / 360);
-  let left = true, rightOf = true, below = true, above = true;
+  // for each side, how far beyond it the nearest corner is; negative: something is inside that side
+  const beyond = { 'to the left of': Infinity, 'to the right of': Infinity, below: Infinity, above: Infinity };
+  let front = false;
+  let back = Infinity;
   for (let c = 0; c < 8; c++) {
     const p = [c & 1 ? hi[0] : lo[0], c & 2 ? hi[1] : lo[1], c & 4 ? hi[2] : lo[2]].map((v, i) => v - position[i]);
     const z = p[0] * f[0] + p[1] * f[1] + p[2] * f[2];
-    if (z <= 0) continue;
-    const x = (p[0] * right[0] + p[1] * right[1] + p[2] * right[2]) / (z * tan * aspect);
-    const y = (p[0] * up[0] + p[1] * up[1] + p[2] * up[2]) / (z * tan);
-    left &&= x < -1;
-    rightOf &&= x > 1;
-    below &&= y < -1;
-    above &&= y > 1;
+    if (z <= 0) {
+      back = Math.min(back, -z);
+      continue;
+    }
+    front = true;
+    const x = p[0] * right[0] + p[1] * right[1] + p[2] * right[2];
+    const y = p[0] * up[0] + p[1] * up[1] + p[2] * up[2];
+    beyond['to the left of'] = Math.min(beyond['to the left of'], -x - z * tan * aspect);
+    beyond['to the right of'] = Math.min(beyond['to the right of'], x - z * tan * aspect);
+    beyond.below = Math.min(beyond.below, -y - z * tan);
+    beyond.above = Math.min(beyond.above, y - z * tan);
   }
-  return !(left || rightOf || below || above);
+  if (!front) return `${fmt(back / stage.world.k)} behind the camera`;
+  const out = Object.entries(beyond)
+    .filter(([, d]) => d > 0)
+    .map(([side, d]) => `${fmt(d / stage.world.k)} ${side}`);
+  return out.length ? `${out.join(' and ')} the picture` : null;
 }
 
 /** Sizes and places in the caller's unit, and what looks wrong. */
@@ -473,7 +486,8 @@ export function report(b: Build, tops: Built[], stage: Stage, aspect: number): s
     lines.push(`- ${t.name}: ${size.map(fmt).join(' x ')}; ${count}${triple(box.min)} .. ${triple(box.max)}${t.estimated ? ' (estimated: not measured here)' : ''}${sea}`);
     if (t.placed < t.asked) warn.push(`${t.name}: nothing under ${t.asked - t.placed} of ${t.asked} copies (off "${t.on}", too steep, or too low)`);
     if (t.raised) warn.push(`${t.name}: ${t.raised > 0 ? `floats ${fmt(t.raised)} above` : `sinks ${fmt(-t.raised)} into`} "${t.on}"`);
-    if (!b.input.camera?.move && !b.input.camera?.follow && !inView(box, stage, aspect)) warn.push(`${t.name}: outside the camera's view`);
+    const away = !b.input.camera?.move && !b.input.camera?.follow ? outOfView(box, stage, aspect) : null;
+    if (away) warn.push(`${t.name}: outside the camera's view, ${away}`);
   }
   for (const [name, l] of Object.entries(b.lights)) {
     if (l.in || !l.aim || (l.kind ?? 'point') === 'point') continue;

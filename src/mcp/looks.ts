@@ -48,6 +48,10 @@ export const COLOR_KINDS = ['plastic', 'metal', 'matte', 'glass'] as const;
 /** "glowing <colour>" and "neon <colour>": the colour is also its own light. */
 const GLOWS: Record<string, number> = { glowing: 1.2, neon: 2.6 };
 
+/** Words a caller reaches for when it wants light from a surface. */
+const GLOW_WORDS = ['glow', 'glowing', 'glowstrength', 'emissive', 'emission', 'emit', 'brightness', 'light', 'shine', 'strength'];
+const GLOW_HINT = /glow|emi|shin|light|neon/i;
+
 export const lookWords = (): string => `${Object.keys(LOOKS).join(', ')}, "glowing|neon <colour>", or "<colour> ${COLOR_KINDS.join('|')}" with colour one of ${Object.keys(COLORS).join(', ')}`;
 
 function fromWord(word: string): Params | null {
@@ -64,12 +68,14 @@ export type Look = string | Record<string, unknown>;
 /** The Material settings of a look and a short name for it, or what is wrong. */
 export function lookParams(look: Look | undefined): { name: string; params: Params } | { error: string } {
   if (look === undefined) return { name: 'matte white', params: { ...LOOKS['matte white'] } };
-  const unknown = (w: unknown) => ({ error: `unknown look ${JSON.stringify(w)}. Known: ${lookWords()}` });
+  const unknown = (w: unknown) => ({ error: `unknown look ${JSON.stringify(w)}.${GLOW_HINT.test(String(w)) ? ' For something that shines: "glowing <colour>", or {"base": "glowing orange", "emissionStrength": 2}.' : ''} Known: ${lookWords()}` });
   if (typeof look === 'string') {
     const p = fromWord(look);
     return p ? { name: look, params: p } : unknown(look);
   }
   const { base, color, ...rest } = look;
+  const glow = Object.keys(rest).find((k) => GLOW_WORDS.includes(k.toLowerCase()));
+  if (glow) return { error: `"${glow}" is not a look setting: how strongly it shines is "emissionStrength" (with "emissionColor"), as in {"base": "glowing orange", "emissionStrength": 2}` };
   const word = typeof base === 'string' ? base : 'matte white';
   const p = fromWord(word);
   if (!p) return unknown(base);

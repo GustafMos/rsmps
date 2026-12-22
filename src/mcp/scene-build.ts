@@ -8,6 +8,9 @@ import { defaultParams } from '../engine/engine';
 import { toParsedModel, type EditMesh } from '../engine/lib/mesh-edit';
 import { RIDE_DEFAULTS, ridePoseAt, type RideParams } from '../engine/lib/ride';
 import { pointsPath } from '../engine/lib/path-shapes';
+import { pathTangentAt } from '../engine/lib/path';
+import { upOnPath } from '../engine/lib/path-follow';
+import { fract } from '../engine/lib/num';
 import { applyPoint, movePart, partsBox } from '../engine/lib/place-parts';
 import { buildRecipe } from '../engine/lib/recipe';
 import { spinPhase } from '../engine/lib/gen-common';
@@ -120,7 +123,7 @@ export function addNode(b: Build, id: string, type: string, params: Record<strin
   return node;
 }
 
-export const GROUP_BASE: GroupParams = { moveX: 0, moveY: 0, moveZ: 0, rotX: 0, rotY: 0, rotZ: 0, spinX: 0, spinY: 0, spinZ: 0, objectScale: 1, pivot: 'origin', atX: 0, atY: 0, atZ: 0, rollRadius: 0, rollAxis: 'x', distance: 0 };
+export const GROUP_BASE: GroupParams = { moveX: 0, moveY: 0, moveZ: 0, rotX: 0, rotY: 0, rotZ: 0, spinX: 0, spinY: 0, spinZ: 0, spinSteps: 0, spinOvershoot: 0, objectScale: 1, pivot: 'origin', atX: 0, atY: 0, atZ: 0, rollRadius: 0, rollAxis: 'x', distance: 0 };
 const PHASE0 = spinPhase({ phase: 0, seconds: 0, loopSeconds: 1, frame: 0, loopFrames: 1 } as never, {} as never);
 
 export const groupMoved = (parts: readonly ModelPart[], p: Partial<GroupParams>, motion: MotionValue | null = null, pivot: readonly number[] = [0, 0, 0]): ModelPart[] => {
@@ -228,6 +231,19 @@ const midOf = (parts: readonly ModelPart[]): V3 => {
   return box ? (box.min.map((v, i) => (v + box.max[i]) / 2) as V3) : [0, 0, 0];
 };
 
+/** The Group 3D spin settings of a request's spin. Whole turns go per clip; part turns (a clock's second hand) per second. */
+function spinOf(given: PartDef['spin'], seconds: number): { spin: V3; extra: Partial<GroupParams> & Record<string, unknown> } {
+  if (!given || Array.isArray(given)) return { spin: (given ?? [0, 0, 0]) as V3, extra: {} };
+  const axis = given.axis ?? 'y';
+  const whole = Number.isInteger(given.turns);
+  const value = whole ? given.turns : r4(given.turns / Math.max(1e-3, seconds));
+  const key = `spin${axis.toUpperCase()}`;
+  return {
+    spin: (['x', 'y', 'z'] as const).map((a) => (a === axis ? value : 0)) as V3,
+    extra: { ...(whole ? {} : { [`${key}Rate`]: 'second' }), ...(given.steps ? { spinSteps: given.steps } : {}), ...(given.overshoot ? { spinOvershoot: given.overshoot } : {}) },
+  };
+}
+
 const turnOf = (t: PartDef['turn']): V3 => (typeof t === 'number' ? [0, t, 0] : vec(t) ? (t as V3) : [0, 0, 0]);
 
 async function placed(b: Build, level: Level, name: string): Promise<Built | null> {
@@ -271,12 +287,19 @@ async function place(b: Build, level: Level, name: string, def: PartDef, at: str
   // a path: its points are in the parent's frame
   let ride = level.ride;
   let ownRide: Ride | null = null;
-  if (def.path) ownRide = ride = makeRide(b, name, def.path);
+  if (def.path) ownRide = ride = makeRide(b, name, def.path, def.path.wheelbase ? wheelsOf(b, def) : null);
   const inner: Level = { ...level, size: level.size * size, pathScale: ownRide ? size : level.pathScale * size, ride };
 
   let c = await content(b, inner, name, def, at);
   if (!c) return null;
   const hidden = def.hide === true;
+  // the path is the ground, so the wheels' lowest point has to be at the thing's height 0
+  if (ownRide?.params.wheelRadius) {
+    const r = ownRide.params.wheelRadius;
+    const boxes = [...(c.kids ?? [])].filter(([k]) => def.parts?.[k]?.roll).map(([, kid]) => partsBox(kid.parts)).filter((x): x is NonNullable<typeof x> => !!x);
+    const low = boxes.length ? Math.min(...boxes.map((x) => x.min[1])) * size : 0;
+    if (Math.abs(low) > r * 0.1) b.warnings.push(`${at}: the wheels' lowest point is at y ${r4(low / size)} in it, not 0: with "wheelbase" the path is the ground, so build it with the wheels standing on y 0`);
+  }
   const lampsIn = Object.entries(b.lights).filter(([, l]) => l.in === name);
   for (const [lamp, l] of lampsIn) {
     if (!l.center) continue;
@@ -358,7 +381,7 @@ async function place(b: Build, level: Level, name: string, def: PartDef, at: str
     b.wires = b.wires.filter((w) => !(w.startsWith(`${kid.out}.model -> `) && w.endsWith(`-> ${name}.models`)));
   }
 
-  const spin = (def.spin ?? [0, 0, 0]) as V3;
+  const { spin, extra: spinMore } = spinOf(def.spin, b.input.seconds ?? 4);
   const move: V3 = arrayed ? [0, 0, 0] : [ax, ay, az];
   const rot: V3 = arrayed ? [0, 0, 0] : turn;
   const grow = arrayed ? 1 : size;
@@ -366,7 +389,7 @@ async function place(b: Build, level: Level, name: string, def: PartDef, at: str
   const needs = !hidden && (move.some((v) => v) || rot.some((v) => v) || grow !== 1 || spin.some((v) => v) || !!ownRide);
   let matrix = [...IDENTITY];
   if (needs) {
-    const p: Partial<GroupParams> = { moveX: r4(move[0]), moveY: r4(move[1]), moveZ: r4(move[2]), rotX: rot[0], rotY: rot[1], rotZ: rot[2], objectScale: r4(grow), spinX: spin[0], spinY: spin[1], spinZ: spin[2] };
+    const p: Partial<GroupParams> = { moveX: r4(move[0]), moveY: r4(move[1]), moveZ: r4(move[2]), rotX: rot[0], rotY: rot[1], rotZ: rot[2], objectScale: r4(grow), spinX: spin[0], spinY: spin[1], spinZ: spin[2], ...spinMore };
     const placing = Object.fromEntries(Object.entries(p).filter(([k, v]) => v !== (GROUP_BASE as unknown as Record<string, unknown>)[k]));
     const g = addNode(b, `${name}_place`, 'group-3d', placing);
     b.wires.push(`${out}.model -> ${g.id}.models`);
@@ -414,8 +437,23 @@ export function ridePose(ride: Ride, phase: number): MotionValue {
 
 export const pathText = (points: number[][]): string => points.map((p) => p.map(r4).join(', ')).join('\n');
 
+/** How long the extra moves take to come back to zero after the last pose. */
+const SETTLE = 0.3;
+
+/** The extra moves as Follow Path's text. Unless `hold`, they end at zero (a whole turn is zero) shortly after the last pose. */
+export function posesText(d: PathDef, seconds: number): string {
+  const keys = (d.poses ?? []).map(([when, e]) => ({ when: String(when), at: typeof when === 'number' ? when * seconds : parseFloat(when), e: { pitch: e.pitch ?? 0, roll: e.roll ?? 0, yaw: e.yaw ?? 0, lift: e.lift ?? 0 } }));
+  const last = [...keys].sort((a, c) => a.at - c.at).pop();
+  if (last && !d.hold && last.at < seconds - 0.05) {
+    const whole = (a: number) => Math.round(a / 360) * 360;
+    const home = { pitch: whole(last.e.pitch), roll: whole(last.e.roll), yaw: whole(last.e.yaw), lift: 0 };
+    if (home.pitch !== last.e.pitch || home.roll !== last.e.roll || home.yaw !== last.e.yaw || last.e.lift) keys.push({ when: `${r4(Math.min(seconds, last.at + SETTLE))}s`, at: 0, e: home });
+  }
+  return keys.map(({ when, e }) => `${when} ${e.pitch} ${e.roll} ${e.yaw} ${e.lift}`).join('\n');
+}
+
 /** The Follow Path settings of a path of the request (in the path's own unit). */
-export function rideParams(d: PathDef, unit: string | undefined): RideParams {
+export function rideParams(d: PathDef, unit: string | undefined, seconds = 4): RideParams {
   const mode = d.mode ?? 'once';
   const ease = d.ease ?? 'linear';
   const perMetre = unit ? UNITS[unit] : 1;
@@ -432,7 +470,7 @@ export function rideParams(d: PathDef, unit: string | undefined): RideParams {
     push: d.push ?? 0,
     wait: d.start ?? 0,
     stopAt: d.end ?? 0,
-    poses: (d.poses ?? []).map(([when, e]) => `${when} ${e.pitch ?? 0} ${e.roll ?? 0} ${e.yaw ?? 0} ${e.lift ?? 0}`).join('\n'),
+    poses: posesText(d, seconds),
   };
 }
 
@@ -444,12 +482,48 @@ export const rideNodeParams = (p: RideParams): Record<string, unknown> => ({
   ...Object.fromEntries(Object.entries(p).filter(([k, v]) => !['mode', 'ease', 'laps', 'start', 'arrive', 'face', 'bank', 'suspension'].includes(k) && v !== RIDE_DEFAULTS[k as keyof RideParams])),
 });
 
-function makeRide(b: Build, name: string, d: PathDef): Ride {
+/** The wheels of a thing on a path (its parts that roll about x): their radius in the path's unit, and the parts they are on. */
+function wheelsOf(b: Build, def: PartDef): { radius: number; parts: { name: string; def: PartDef }[] } | null {
+  const found: { name: string; def: PartDef; radius: number }[] = [];
+  const look = (d: PartDef, name: string, k: number) => {
+    const size = d.size && d.node === undefined ? d.size : 1;
+    if (d.roll && (d.rollAxis ?? 'x') === 'x' && !d.hide) found.push({ name, def: d, radius: d.roll * size * k });
+    for (const [n, kid] of Object.entries(d.parts ?? {})) look(kid, `${name}.${n}`, k * size);
+  };
+  look(def, '', 1);
+  return found.length ? { radius: r4(Math.max(...found.map((f) => f.radius))), parts: found } : null;
+}
+
+/** The tightest bend of a path that curves up under something riding it (a ramp's foot): its radius, or Infinity. */
+export function tightestBend(value: PathValue, up: 'world' | 'path', step: number): number {
+  if (!(value.length > 0) || !(step > 0)) return Infinity;
+  let best = Infinity;
+  const h = step / value.length;
+  for (let i = 0; i <= 200; i++) {
+    const t = i / 200;
+    if (!value.closed && (t < h || t > 1 - h)) continue;
+    const a = pathTangentAt(value, value.closed ? fract(t - h) : t - h);
+    const c = pathTangentAt(value, value.closed ? fract(t + h) : t + h);
+    const turn = c.map((v, k) => v - a[k]);
+    const angle = Math.hypot(...turn);
+    const tan = pathTangentAt(value, t);
+    const n = up === 'path' ? upOnPath(value, t) : ([-tan[0] * tan[1], 1 - tan[1] * tan[1], -tan[2] * tan[1]] as Vec3);
+    // only bends toward the side the wheels are on
+    if (turn[0] * n[0] + turn[1] * n[1] + turn[2] * n[2] > angle * 0.5 * Math.hypot(...n) && angle > 1e-4) best = Math.min(best, (2 * step) / angle);
+  }
+  return best;
+}
+
+function makeRide(b: Build, name: string, d: PathDef, wheels: ReturnType<typeof wheelsOf>): Ride {
   const path = addNode(b, `${name}_path`, 'path-3d', { shape: 'points', points: pathText(d.points), smooth: d.smooth ?? 1, closed: d.closed === true });
-  const params = rideParams(d, b.input.unit);
+  const params = { ...rideParams(d, b.input.unit, b.input.seconds ?? 4), ...(wheels ? { wheelRadius: wheels.radius } : {}) };
   const ride = addNode(b, `${name}_ride`, 'follow-path', rideNodeParams(params));
   b.wires.push(`${path.id}.path -> ${ride.id}.path`);
   const value = pointsPath(d.points as Vec3[], d.closed === true, d.smooth ?? 1);
+  if (wheels) {
+    const bend = tightestBend(value, params.up as 'world' | 'path', Math.min(value.length / 8, Math.max(wheels.radius * 0.25, value.length / 200)));
+    if (bend < wheels.radius * 0.95) b.warnings.push(`${name}.path: it bends up more tightly (radius ${r4(bend)}) than the wheels (radius ${wheels.radius}): they will cut it there`);
+  }
   const r: Ride = { id: ride.id, pathId: path.id, path: d, value, params, seconds: b.input.seconds ?? 4, frame: [...IDENTITY] };
   b.rides.set(name, r);
   b.followers.set(ride.id, r);

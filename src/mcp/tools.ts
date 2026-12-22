@@ -761,7 +761,9 @@ export function compile(ctx: ToolCtx, spec: Spec): BuildResult {
           errors.push(`${at} (${def.id}): there is no setting "${k}".${didYouMean(k, names)} Settings of ${def.id}: ${names.join(', ') || 'none'}.`);
           continue;
         }
-        const r = checkParam(p, v, (m) => warnings.push(`${at} setting "${k}" ${m}.`));
+        // a speed counted per second may be a fraction (the engine does not round it either)
+        const perSecond = (raw.params as Record<string, unknown>)[`${k}Rate`] === 'second';
+        const r = checkParam(perSecond && p.type === 'number' ? { ...p, integer: false } : p, v, (m) => warnings.push(`${at} setting "${k}" ${m}.`));
         if ('error' in r) errors.push(`${at} setting "${k}": ${r.error}.`);
         else {
           params[k] = r.value;

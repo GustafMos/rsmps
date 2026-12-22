@@ -228,6 +228,8 @@ function makeShape(env: Env, c: Call): Value {
   const s = SHAPES.find((x) => x.word === c.word)!;
   const named: Record<string, number> = {};
   for (const n of c.named) {
+    const byPlace = s.params.find((x) => x.name === n.key && x.default === undefined);
+    if (byPlace) fail(`${s.word} takes "${n.key}" by its place, not by name (write the value alone, in order): ${usage(s)}`, n);
     const p = s.named?.find((x) => x.name === n.key) ?? s.params.find((x) => x.name === n.key && x.default !== undefined) ?? fail(`${s.word} has no "${n.key}="; use: ${usage(s)}`, n);
     named[n.key] = checked(env, p, n.value);
   }
@@ -256,7 +258,10 @@ function makeShape(env: Env, c: Call): Value {
     return made(F.blob(all, named.blend ?? 0.3, detail), 'soft');
   }
   const required = s.params.filter((p) => p.default === undefined).length;
-  if (c.args.length < required || c.args.length > s.params.length) fail(`${s.word} takes: ${usage(s)}`, c);
+  if (c.args.length < required || c.args.length > s.params.length) {
+    const byName = c.args.length > s.params.length ? s.named?.[0] : undefined;
+    fail(`${s.word} takes: ${usage(s)}${byName ? ` ("${byName.name}" is written by name, like ${byName.name}=${byName.default ?? byName.min ?? 1})` : ''}`, c);
+  }
   const got: (number | Value)[] = s.params.map((p, i) => {
     if (i >= c.args.length) return named[p.name] ?? p.default!;
     if (named[p.name] !== undefined) fail(`"${p.name}" is given twice`, c);
@@ -455,7 +460,7 @@ function placement(env: Env, c: Call, flat: boolean): (q: V3) => V3 {
 
 function apply(env: Env, v: Value, c: Call): Value {
   const isPlace = c.word === 'at' || c.word === 'rot' || c.word === 'scale';
-  if (isPlace && c.named.length) fail(`${c.word} takes no "name="`, c);
+  if (isPlace && c.named.length) fail(`${c.word} takes no "name="; write the numbers in order: ${opForm(c.word)}`, c);
   if (v.kind === 'number') return fail('a number has no steps after "|"', c);
   if (v.kind === 'outline' && isPlace) {
     const move = placement(env, c, true);
@@ -469,6 +474,9 @@ function apply(env: Env, v: Value, c: Call): Value {
   return solidStep(env, v, c);
 }
 
+/** How an op is written, for a hint. */
+const opForm = (word: string): string => `${word} ${SOLID_OPS.find((o) => o.word === word)?.params ?? ''}`.trim();
+
 export const opWords = (): string[] => [...SOLID_OPS.map((o) => o.word), ...recipeMeshOps().map((o) => o.id)];
 
 type Solid = Extract<Value, { kind: 'solid' }>;
@@ -479,7 +487,7 @@ function solidStep(env: Env, v: Solid, c: Call): Solid {
     spend(env, mesh.f.length, c);
     return { ...v, mesh, ...more };
   };
-  const noNamed = () => c.named.length && fail(`${c.word} takes no "name="`, c);
+  const noNamed = () => c.named.length && fail(`${c.word} takes no "name="; write the values in order: ${opForm(c.word)}`, c);
   if (c.word === 'at' || c.word === 'rot' || c.word === 'scale') {
     const move = placement(env, c, false);
     let out = transformVerts(m, Array.from({ length: m.v.length / 3 }, (_, i) => i), move);
@@ -492,7 +500,7 @@ function solidStep(env: Env, v: Solid, c: Call): Solid {
     if (axis < 0) fail('mirror takes x, y or z', c.args[0] ?? c);
     const flags: Record<string, boolean> = {};
     for (const n of c.named) {
-      if (n.key !== 'cut' && n.key !== 'merge') fail(`mirror has no "${n.key}="`, n);
+      if (n.key !== 'cut' && n.key !== 'merge') fail(`mirror has no "${n.key}="; write: ${opForm('mirror')}`, n);
       flags[n.key] = bool(n.value);
     }
     // only a shape that reaches over the plane is cut first; one that sits to one side just gets its twin
@@ -619,7 +627,7 @@ function stepArgs(env: Env, c: Call, params: Param[], required: number, axisName
   if (c.args.length > params.length + (axisName ? 1 : 0)) fail(`too many arguments for ${c.word}`, c);
   c.args.forEach((a, i) => given.set(params[i]?.name ?? 'axis', a));
   for (const n of c.named) {
-    if ((!params.some((p) => p.name === n.key) && !(axisName && n.key === 'axis')) || given.has(n.key)) fail(given.has(n.key) ? `"${n.key}" is given twice` : `${c.word} has no "${n.key}="`, n);
+    if ((!params.some((p) => p.name === n.key) && !(axisName && n.key === 'axis')) || given.has(n.key)) fail(given.has(n.key) ? `"${n.key}" is given twice` : `${c.word} has no "${n.key}="; write: ${opForm(c.word)}`, n);
     given.set(n.key, n.value);
   }
   const values = params.map((p, i) => {

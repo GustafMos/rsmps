@@ -18,6 +18,30 @@ interface Arc {
 type Corners = Map<string, number[]>;
 
 export function bevelEdges(m: EditMesh, keys: string[], width: number, segments: number): { mesh: EditMesh; faces: number[]; note?: string } {
+  try {
+    return bevelOnce(m, keys, width, segments);
+  } catch (e) {
+    if (!(e instanceof Error) || e.message !== TOO_WIDE) throw e;
+    // the largest width that still works, by halving between none and the one asked
+    let low = 0;
+    let high = width;
+    for (let i = 0; i < 12; i++) {
+      const mid = (low + high) / 2;
+      try {
+        bevelOnce(m, keys, mid, segments);
+        low = mid;
+      } catch {
+        high = mid;
+      }
+    }
+    // rounded down, so that the number given works
+    const unit = 10 ** (Math.floor(Math.log10(low || 1)) - 2);
+    if (low > width * 0.001) return fail(`${TOO_WIDE} (the largest that works here is about ${Number((Math.floor(low / unit) * unit).toPrecision(3))})`);
+    throw e;
+  }
+}
+
+function bevelOnce(m: EditMesh, keys: string[], width: number, segments: number): { mesh: EditMesh; faces: number[]; note?: string } {
   const uses = edgeFaces(m);
   const open = keys.filter((k) => uses.get(k)?.length !== 2);
   const chosen = new Set(keys.filter((k) => uses.get(k)?.length === 2));

@@ -31,6 +31,8 @@ Joins 3D Models into one thing: move, turn, size or spin them together, ride the
 - **Spin X** _(advanced)_: Turns per loop (whole, so it loops exactly) or per second. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
 - **Spin Y** _(advanced)_: Turns per loop (whole, so it loops exactly) or per second. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
 - **Spin Z** _(advanced)_: Turns per loop (whole, so it loops exactly) or per second. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
+- **Steps** _(advanced)_: The spin moves in jumps, this many a turn (60 for a clock hand). 0 = smooth. Starts at 0. Goes from 0 to 3600, whole numbers only.
+- **Step overshoot** _(advanced)_: Each jump swings a little past its mark and settles. Starts at 0. Goes from 0 to 1.
 - **Pivot**: The point everything turns and grows around. Origin is the scene's 0, 0, 0; Middle is the middle of the group, of everything wired in (a wheel's axle). Choices: Origin; Middle; Custom. Starts as Origin.
 - **Pivot X**: Starts at 0. At least -10000000.
 - **Pivot Y**: Starts at 0. At least -10000000.

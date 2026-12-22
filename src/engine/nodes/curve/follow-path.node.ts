@@ -101,6 +101,7 @@ export default defineNode({
       visibleIf: (p) => p.face === true,
     },
     wheelbase: { type: 'number', default: 0, min: 0, max: 1e6, softMax: 3, step: 0.01, label: 'Wheelbase', hint: 'For vehicles: the distance between the two axles. Each follows the path on its own, so the body pitches smoothly over bumps and ramps. 0 = off.', visibleIf: (p) => p.face === true },
+    wheelRadius: { type: 'number', default: 0, min: 0, max: 1e6, softMax: 1, step: 0.001, label: 'Wheel radius', aka: ['wheels', 'axle height'], hint: 'With a wheelbase: the path is then the ground the wheels touch, on curves and ramps too. Build the thing with the bottom of its wheels at height 0. 0 = off.', visibleIf: (p) => p.face === true && (p.wheelbase as number) > 0 },
     bank: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Lean into turns', hint: '0 = stays level, 1 = leans like a bike on a bend.', advanced: true, visibleIf: (p) => p.face === true },
   },
   summary: (p, wired) => {

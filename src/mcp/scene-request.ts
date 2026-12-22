@@ -9,7 +9,8 @@ export type V3 = [number, number, number];
 export type View = 'front' | 'threeQuarter' | 'side' | 'top';
 
 export interface Copies {
-  list?: number[][];
+  /** [x, y, z, turn, size]; turn is degrees about the upright or [x, y, z]. */
+  list?: (number | number[])[][];
   scatter?: number;
   area?: [number, number];
   gap?: number;
@@ -46,6 +47,8 @@ export interface PathDef {
   end?: number;
   /** Turns added on the way: [fraction of the clip or "1.5s", {pitch, roll, yaw, lift}]. */
   poses?: [number | string, { pitch?: number; roll?: number; yaw?: number; lift?: number }][];
+  /** Keep the last pose to the end (else the moves come back to zero just after it). */
+  hold?: boolean;
 }
 
 /** A shape pressed into land, in the caller's unit: it stands where its recipe says, its origin at `at`, its y = 0 at the sea level. */
@@ -84,7 +87,8 @@ export interface PartDef {
   center?: string;
   turn?: number | number[];
   size?: number;
-  spin?: number[];
+  /** Turns per clip about x, y, z, or one axis that may tick: {turns, axis, steps (a turn), overshoot 0..1}. */
+  spin?: number[] | { turns: number; axis?: 'x' | 'y' | 'z'; steps?: number; overshoot?: number };
   copies?: Copies;
   path?: PathDef;
   /** 0..1: inside a group that has a path, this part hangs on springs (dips, pitches, leans). */
@@ -166,7 +170,7 @@ export const TOP_KEYS = ['name', 'unit', 'parts', 'water', 'jelly', 'view', 'lig
 export const PART_KEYS = ['recipe', 'look', 'shading', 'edges', 'node', 'params', 'terrain', 'width', 'height', 'colors', 'parts', 'use', 'at', 'center', 'turn', 'size', 'spin', 'copies', 'path', 'springs', 'roll', 'rollAxis', 'on', 'floats', 'hide'] as const;
 export const COPY_KEYS = ['list', 'scatter', 'area', 'gap', 'seed', 'vary', 'row', 'step', 'grid', 'ring', 'radius', 'steepest', 'lowest', 'highest', 'lean', 'sink'] as const;
 export const STAMP_KEYS = ['recipe', 'at', 'turn', 'use', 'blend'] as const;
-export const PATH_KEYS = ['points', 'ease', 'smooth', 'closed', 'mode', 'laps', 'wheelbase', 'friction', 'up', 'speed', 'push', 'start', 'end', 'poses'] as const;
+export const PATH_KEYS = ['points', 'ease', 'smooth', 'closed', 'mode', 'laps', 'wheelbase', 'friction', 'up', 'speed', 'push', 'start', 'end', 'poses', 'hold'] as const;
 export const LAMP_KEYS = ['kind', 'at', 'center', 'aim', 'color', 'brightness', 'reach', 'cone', 'size', 'width', 'height', 'flicker', 'shadows', 'in'] as const;
 export const CAMERA_KEYS = ['from', 'to', 'lens', 'move', 'follow', 'focus', 'blur'] as const;
 
@@ -237,7 +241,17 @@ export function checkRequest(input: SceneInput): string[] {
       const kinds = (['recipe', 'node', 'terrain', 'parts', 'use'] as const).filter((k) => p[k] !== undefined);
       if (kinds.length !== 1) errors.push(`${here}: needs exactly one of recipe, node, terrain, parts, use (has ${kinds.join(', ') || 'none'})`);
       if (p.edges !== undefined && p.edges !== false && !(typeof p.edges === 'number' && p.edges > 0 && p.recipe !== undefined)) errors.push(`${here}.edges: on a recipe part, a radius above 0, or false`);
-      for (const k of ['at', 'spin'] as const) if (p[k] !== undefined && !vec(p[k])) errors.push(`${here}.${k}: must be [x, y, z]`);
+      if (p.at !== undefined && !vec(p.at)) errors.push(`${here}.at: must be [x, y, z]`);
+      if (p.spin !== undefined && !vec(p.spin)) {
+        const sp = p.spin as Record<string, unknown>;
+        if (!isObj(sp) || !Number.isFinite(sp.turns)) errors.push(`${here}.spin: [x, y, z] turns per clip, or {"turns": 0.1, "axis": "y", "steps": 60}`);
+        else {
+          unknown(sp, ['turns', 'axis', 'steps', 'overshoot'], `${here}.spin`);
+          if (sp.axis !== undefined && !['x', 'y', 'z'].includes(sp.axis as string)) errors.push(`${here}.spin.axis: x, y or z`);
+          if (sp.steps !== undefined && !(Number.isInteger(sp.steps) && (sp.steps as number) >= 0 && (sp.steps as number) <= 3600)) errors.push(`${here}.spin.steps: whole jumps a turn, 0 (smooth) to 3600`);
+          if (sp.overshoot !== undefined && !(typeof sp.overshoot === 'number' && sp.overshoot >= 0 && sp.overshoot <= 1)) errors.push(`${here}.spin.overshoot: 0 to 1`);
+        }
+      }
       if (p.center !== undefined && (typeof p.center !== 'string' || p.copies !== undefined || p.on !== undefined)) errors.push(`${here}.center: the name of a part beside it ("group.part" goes inside one); not with copies or on`);
       if (p.turn !== undefined && typeof p.turn !== 'number' && !vec(p.turn)) errors.push(`${here}.turn: degrees about the upright, or [x, y, z]`);
       if (p.size !== undefined && !(typeof p.size === 'number' && p.size > 0)) errors.push(`${here}.size: must be a number above 0`);
@@ -268,7 +282,7 @@ export function checkRequest(input: SceneInput): string[] {
         const c = p.copies;
         const forms = (['list', 'scatter', 'row', 'grid', 'ring'] as const).filter((k) => c?.[k] !== undefined);
         if (forms.length !== 1) errors.push(`${here}.copies: give one of list, scatter, row, grid, ring`);
-        if (c?.list !== undefined && !(Array.isArray(c.list) && c.list.length && c.list.every((r) => Array.isArray(r) && r.length >= 3 && r.length <= 5 && r.every((x) => Number.isFinite(x))))) errors.push(`${here}.copies.list: rows of [x, y, z] (turn and size may follow)`);
+        if (c?.list !== undefined && !(Array.isArray(c.list) && c.list.length && c.list.every((r) => Array.isArray(r) && r.length >= 3 && r.length <= 5 && r.every((x, i) => Number.isFinite(x) || (i === 3 && vec(x)))))) errors.push(`${here}.copies.list: rows of [x, y, z] (turn, as degrees or [x, y, z], and size may follow)`);
         if (c?.grid !== undefined && !vec(c.grid, 2)) errors.push(`${here}.copies.grid: must be [count across, count away]`);
         if (c?.area !== undefined && !vec(c.area, 2)) errors.push(`${here}.copies.area: must be [width, depth]`);
         if ((c?.row !== undefined || c?.grid !== undefined) && !(Array.isArray(c.step) && c.step.length >= 2)) errors.push(`${here}.copies.step: the distance between copies ([x, y, z] for row, [x, z] for grid)`);
@@ -285,6 +299,7 @@ export function checkRequest(input: SceneInput): string[] {
         for (const k of ['push', 'start', 'end'] as const) if (d[k] !== undefined && !(typeof d[k] === 'number' && d[k]! >= 0)) errors.push(`${here}.path.${k}: a number, 0 or more`);
         if (d.poses !== undefined && !(Array.isArray(d.poses) && d.poses.every((r) => Array.isArray(r) && r.length === 2 && (typeof r[0] === 'number' || /^[0-9.]+s$/.test(String(r[0]))) && isObj(r[1]) && Object.entries(r[1]).every(([k, v]) => ['pitch', 'roll', 'yaw', 'lift'].includes(k) && Number.isFinite(v))))) errors.push(`${here}.path.poses: [[0.5 or "2s", {"pitch": 20, "roll": 0, "yaw": 0, "lift": 0}], ...]`);
       }
+      if (p.path?.hold !== undefined && typeof p.path.hold !== 'boolean') errors.push(`${here}.path.hold: true or false`);
       if (p.springs !== undefined && !(typeof p.springs === 'number' && p.springs >= 0 && p.springs <= 1)) errors.push(`${here}.springs: 0 to 1`);
       if (p.on !== undefined && (typeof p.on !== 'string' || !(p.on in parts) || p.on === name)) errors.push(`${here}.on: "${String(p.on)}" is not another part beside this one.${didYouMean(String(p.on), names.filter((n) => n !== name))}`);
       for (const u of [p.use ?? []].flat()) if (!(u in parts) && !(u in (input.parts ?? {}))) errors.push(`${here}.use: there is no part "${u}".${didYouMean(u, [...names, ...Object.keys(input.parts ?? {})])}`);

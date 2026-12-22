@@ -34,6 +34,7 @@ Makes a 3D object travel along a Path and turn to face the way it is going. Wire
 - **Face forward**: Turns the object to point along the path (also up and down on climbs). A switch, on to start with.
 - **Up**: Which way is up for the thing riding. World keeps it upright. Path carries its up along the curve: a board stays on a ramp, also where it goes straight up or down. Choices: World; Path. Starts as World.
 - **Wheelbase**: For vehicles: the distance between the two axles. Each follows the path on its own, so the body pitches smoothly over bumps and ramps. 0 = off. Starts at 0. At least 0.
+- **Wheel radius**: With a wheelbase: the path is then the ground the wheels touch, on curves and ramps too. Build the thing with the bottom of its wheels at height 0. 0 = off. Starts at 0. At least 0.
 - **Lean into turns** _(advanced)_: 0 = stays level, 1 = leans like a bike on a bend. Starts at 0. Goes from 0 to 1.
 
 ## Wires in
