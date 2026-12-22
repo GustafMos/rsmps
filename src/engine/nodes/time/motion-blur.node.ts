@@ -181,7 +181,7 @@ export default defineNode({
     }
 
     // Motion vectors.
-    const opts = { scale: FLOW_DEFAULTS.scale, levels: FLOW_DEFAULTS.levels, iterations: FLOW_DEFAULTS.iterations, window: FLOW_DEFAULTS.window };
+    const opts = { scale: FLOW_DEFAULTS.scale, levels: FLOW_DEFAULTS.levels, iterations: FLOW_DEFAULTS.iterations, window: FLOW_DEFAULTS.window, fixedWindow: true };
     const before = await pullFrameAbs(ctx as never, 'image', ctx.time.frame - 1, src);
     if (!before) return { image: src };
     const flow = flowBetween(gpu, src, before, null, opts);
