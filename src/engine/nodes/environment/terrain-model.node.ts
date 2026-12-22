@@ -64,6 +64,8 @@ export default defineNode({
     moveX: { type: 'number', default: 0, min: -50, max: 50, step: 0.01, scrubSpan: 10, label: 'Move X', group: 'Place', advanced: true },
     moveY: { type: 'number', default: 0, min: -20, max: 20, step: 0.01, scrubSpan: 6, label: 'Move Y', group: 'Place', advanced: true, hint: 'Up is positive. At 0 the lowest ground is at -1.5, as in Terrain 3D.' },
     moveZ: { type: 'number', default: 0, min: -50, max: 50, step: 0.01, scrubSpan: 10, label: 'Move Z', group: 'Place', advanced: true },
+    edgeSlope: { type: 'number', default: 0, min: 0, max: 0.5, step: 0.005, label: 'Edge slope', group: 'Place', advanced: true, hint: 'Slopes the land down to Edge height within this share of its four edges, so it does not end in mid air over a sea. 0 = off.' },
+    edgeHeight: { type: 'number', default: 0, min: -0.3, max: 1.6, step: 0.01, label: 'Edge height', group: 'Place', advanced: true, hint: 'The terrain height the edges go down to: a little under the Sea level.', visibleIf: (p) => (p.edgeSlope as number) > 0 },
     turn: { type: 'number', default: 30, min: -180, max: 180, step: 1, scrubSpan: 360, unit: 'deg', label: 'Turn', group: 'View', hint: 'Walk around the land in the picture. Used only when no Camera is wired.' },
     tilt: { type: 'number', default: 35, min: 3, max: 89, step: 1, scrubSpan: 90, unit: 'deg', label: 'Tilt', group: 'View', hint: 'How high you look from. 89 is straight down. Used only when no Camera is wired.' },
     zoom: { type: 'number', default: 1, min: 0.3, max: 6, step: 0.01, scrubSpan: 3, label: 'Size in picture', group: 'View', hint: 'How big the land is in the picture. Used only when no Camera is wired.' },
@@ -86,7 +88,7 @@ export default defineNode({
     const pic = ctx.colorMaps?.color ?? null;
     const land = landOf(p);
     const grid = await readTerrainGridCached(ctx, terr, detail + 1);
-    const mesh = buildTerrainMesh(grid, land, { detail, look: p.look, picture: !!pic });
+    const mesh = buildTerrainMesh(grid, land, { detail, look: p.look, picture: !!pic, ...(p.edgeSlope > 0 ? { edge: { width: p.edgeSlope as number, level: p.edgeHeight as number } } : {}) });
     const part: ModelPart = { mesh, matrix: IDENTITY_4, shading: 'smooth', tint: { mode: 'model', color: [1, 1, 1, 1] }, material: withTerrainMaterial(ctx, ctx.in.material ?? null, pic, p.crisp === true ? terr : null, land, detail) };
     let image = null;
     if (ctx.wants('image')) {

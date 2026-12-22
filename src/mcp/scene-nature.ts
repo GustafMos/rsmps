@@ -140,7 +140,9 @@ export async function landContent(b: Build, name: string, def: PartDef, at: stri
   if (b.errors.length > problems) return null;
   // sea level (with a coastline) or the lowest ground is at y = 0 of the part
   const moveY = r4(1.5 - (sea ?? 0) * high);
-  const mesh = addNode(b, `${name}_mesh`, 'terrain-model', { width: LAND, height: r4(Math.min(20, high)), detail: '256', moveY, lightFromCamera: false });
+  // by a sea the land goes under water before its square ends (an open sheet over water looks like a floating slab)
+  const edges = sea === null ? {} : { edgeSlope: 0.08, edgeHeight: r4(sea - 0.06) };
+  const mesh = addNode(b, `${name}_mesh`, 'terrain-model', { width: LAND, height: r4(Math.min(20, high)), detail: '256', moveY, lightFromCamera: false, ...edges });
   b.wires.push(`${last}.terrain -> ${mesh.id}.terrain`);
   if (def.colors !== undefined) {
     const colors = addNode(b, `${name}_colors`, 'land-colors', { look: def.colors });
