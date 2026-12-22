@@ -14,6 +14,23 @@ Big point clouds keep their selections and formulas on the graphics card.
 - **Tear Apart takes a Camera**, and Orbit view works on it. "Follow the pieces" turns the old backing-away view on.
 - **Freeze into Points has a View from input:** wire a 3D Camera there to look at the frozen points from another side.
 - **Forget button for your relay.** Screen Wall and Crowd Cameras now show your relay address at the top of their panel with a Forget button (before, it was only in Settings). If phones or screens are connected, it asks first. It replaces the "Use this computer instead" link in the desktop app.
+- **Scale X / Y / Z** on 3D Object, Model, 3D Modeler and Model Part (Advanced, next to Size). In the 3D workspace, Scale has a red, green and blue handle per direction, and the X / Y / Z chips (or keys) lock a drag to one direction, like Move. One drag is one undo.
+- **Split into parts** on 3D Object with a custom model: a glTF, GLB or OBJ file becomes one part per object, named as in the file, each can Pop out. On for new objects; older projects keep one part until you switch it on.
+- **Things in blast** on Explosion 3D: tick solid objects in the scene and the explosion's fire and smoke go round them, live and in Cache simulation.
+- Loop Group: select nodes and choose Loop Group (Inspector or the node's "..." menu). They become one node with its own Loop length, Speed and Keep running, for pictures, values, points and 3D alike. It starts at half the project's loop, so it closes with the project. Sound inside is not looped.
+- Export LUT: on a node inside a Grade frame (Do more, or the node menu), or on a selected line of color nodes. Saves the whole look as one 33-point .cube file and adds it to the media, ready for a LUT node or another app. It says why when a grade cannot be a LUT (a mask, Color Match, a blur).
+- Planar Track: follows a flat surface (a screen, a wall, a sign) through a clip. Put four corners on it, press Track once. No AI, nothing leaves the device.
+- Match Move: sticks a picture or a mask to the tracked surface, or shows the surface seen face-on (Flatten). Optional motion blur.
+- One-step setups: "Put a picture on it" on Planar Track, "Follow a surface" on a Shape Mask or Paint Mask, "Track a surface" on a video.
+- Template: Replace a screen.
+- 3D Modeler: Proportional editing (O key). Nearby points follow what you move, fading with distance. Mouse wheel or pinch sets the radius; pick the falloff shape.
+- 3D Modeler: Orientation for Move / Rotate / Scale locks: Global, Local or Normal. Scale accepts X / Y / Z locks.
+- 3D Modeler: new tools Bevel (Ctrl+B), Loop Cut (Ctrl+R), and under More tools: Bridge, Mirror, Solidify, Spin, Merge, Weld by Distance, Fill, Flip Normals, Triangulate, Dissolve, Select Loop / Ring (Alt+click an edge), grow and shrink selection.
+- 3D Modeler: every tool with a number shows a slider and number fields; Done keeps it, one undo step.
+- 3D Modeler: Start from Recipe. A short text describes the shape (solids, outlines, paths, bevel, cut / join) in exact numbers; hand edits still win and Start over goes back to the recipe.
+- AI assistant: new check_model tool measures recipe parts (size, closed, volume, gaps between parts) and returns a small preview picture, with no GPU. Also `rsmps model check` on the command line.
+- New dependency manifold-3d (Apache-2.0) for cut / join / common, loaded only when a recipe uses them.
+- **Live Depth** (new node): a depth map of your camera or a playing video that keeps up live, with no button to press. White is near. The picture and the depth stay on the graphics card. Needs the AI depth model from Plugins, AI models; until then it shows a quick guess. For a video file you will export, AI Depth is still the steadier choice.
 
 ### Changed
 - Speed on a new Repeat or Loop Group no longer shortens its loop: it starts over every Loop length seconds, and a faster speed just plays more inside that time. Repeats and Loop Groups in older projects keep their timing (the new "Hold loop length" switch, under Advanced settings, is off on them). The line on the node now says how often it really starts over.
@@ -26,6 +43,13 @@ Big point clouds keep their selections and formulas on the graphics card.
 - The 3D handles work on animated and wired settings. On keyed settings a drag, a typed G / R / S value or Reset sets a key at the play head. On a setting driven by another node (LFO, Math, a vector wire), dragging adds a visible Add node on top of the wire and your drag changes its number; one Undo takes it back. Motion wires (Physics) stay locked. The 2D handles are unchanged.
 - **Faster points with selections.** Group Points, Transform Points and "Only selected" on Jitter, Noise Move, Attractor, Set Attribute and Blend now stay on the graphics card for big clouds (50,000 points and more), along with up to 8 numbers of your own per point (normals, uv, id, groups). Before, a selection sent the whole cloud back to the processor.
 - **Point Expression runs on the graphics card** for big clouds, with the same results as before. Very short clouds, very many custom values and a few rare cases still run on the processor.
+- 3D parts carry real names: Cube, Torus, Cloth, Cape, the character's file name, and Copies as "<name> 1, 2, 3…" instead of "Part N".
+- Neural cloth (still switched off, experimental): stiffer bending and more small steps per frame, so it no longer crumples or passes through itself.
+- Changing FPS keeps the look: settings that count frames (Feedback's zoom per frame, "Every N frames", trail lengths and so on) are adjusted in the same undo step, and a message says how many. Existing projects do not change until you change their FPS. Baked nodes are left alone. Known limits: Glitch look presets and Datamosh's typed frame list are not adjusted.
+- 3D Modeler: the shaping tools now always fit inside the viewer; on a small viewer and on phones they sit under the picture. New Full view button gives the picture the whole window.
+- Speed: Dither is about 5 times cheaper on the graphics card, Mosaic about 8 times, Pixelate 2 to 4 times, Particles about 2 times; Shape Dither, Brush Strokes, Pixel Sort, Datamosh, Glass, Motion Blur and Motion Smear are lighter too. Pictures are unchanged.
+- CRT Display: the glow is blurred at half size by default (about 2.5 times cheaper). New advanced setting "Glow quality": Fast or Precise.
+- Image to 3D: on a live picture the automatic outline grid stops at 256 cells (about 4 times cheaper). Type a number under Silhouette grid for more precise outlines.
 
 ### Fixed
 - Icing from Coating and sprinkles from Scatter on Surface now turn with the model instead of sliding round to face up. They also no longer rebuild while the model spins, turns, moves or grows evenly, so it is lighter. For snow that should always lie on top, set "Top is: Straight up" (the old way; on Scatter on Surface it is under advanced). Existing projects with a turned model will look different until you switch.
@@ -37,6 +61,9 @@ Big point clouds keep their selections and formulas on the graphics card.
 - Blend no longer drops the custom values of a big point cloud.
 - Phone, Floating cards look: wires end exactly on their dots again (every dot sat 9 px too low).
 - CRT Basic: a wire into Mask no longer ends down at the "RGB phosphor mask" setting, and that setting stays editable.
+- Phone: after a one-step setup from the Inspector, the Graph tab opens on the new nodes at a readable size instead of a tiny graph in the corner.
+- Adding a LUT file no longer renames an Untitled project.
+- A camera, screen capture or other live picture inside a Repeat or Loop Group was copied to the graphics card twice per frame and could come out delayed. Echo, Time Offset and Infinite Zoom delay inside such a loop no longer redraw their input for every past frame.
 
 ## [0.90.0-beta.44] - 2026-12-21
 

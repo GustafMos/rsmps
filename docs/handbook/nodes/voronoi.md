@@ -45,6 +45,6 @@ Cellular texture: colored cells, crackle lines or a distance field. Cell centers
 
 These templates use it. Open one and press play.
 
+- **Replace a screen** (template): A picture sticks to a surface in a handheld clip. Swap the clip for your video, put the Planar Track corners on the screen and press Track.
 - **Logo fall with Infinite Zoom** (template): A letter that keeps falling into its own hole. Type another letter, or put a logo with a hole in it in place of the text.
 - **Scanned drawing cleanup** (template): Photos or scans of pencil drawings: remove the paper, keep the line.
-- **Scan line relief** (template): Turns scanned lines into lit, raised relief.
