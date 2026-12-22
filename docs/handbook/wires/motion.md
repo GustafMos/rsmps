@@ -23,12 +23,13 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Drive](../nodes/drive.md)
 - [Walker](../nodes/walker.md)
 
-## Nodes that take motion (10)
+## Nodes that take motion (11)
 
 - [Path Camera](../nodes/path-camera.md)
 - [Action Sequence](../nodes/action-sequence.md)
 - [3D Camera](../nodes/camera.md)
 - [3D Character](../nodes/character-3d.md)
+- [Drip Trail](../nodes/drips.md)
 - [Light](../nodes/light-3d.md)
 - [Physics](../nodes/physics.md)
 - [Pickups](../nodes/pickups.md)

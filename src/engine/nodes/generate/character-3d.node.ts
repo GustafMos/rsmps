@@ -126,7 +126,7 @@ export default defineNode({
     },
     baseColor: { type: 'color', default: [0.35, 0.6, 0.95, 1], label: 'Tint / color', group: 'Look', visibleIf: (p) => p.colorMode !== 'model' },
     bone: { type: 'enum', default: 'chest', label: 'Bone', advanced: true, group: 'Bone motion', hint: 'Which bone the Bone motion output follows.', options: [
-      { value: 'hips', label: 'Hips' }, { value: 'chest', label: 'Chest' }, { value: 'head', label: 'Head' },
+      { value: 'hips', label: 'Hips' }, { value: 'spine', label: 'Belly' }, { value: 'chest', label: 'Chest' }, { value: 'head', label: 'Head' },
       { value: 'leftHand', label: 'Left hand' }, { value: 'rightHand', label: 'Right hand' },
       { value: 'leftFoot', label: 'Left foot' }, { value: 'rightFoot', label: 'Right foot' },
     ] },

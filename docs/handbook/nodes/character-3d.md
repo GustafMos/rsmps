@@ -32,7 +32,7 @@ A 3D character with bones that copies the movement of a body found in a camera o
 - **Shading** _(advanced)_: Choices: Smooth; Flat; Unlit. Starts as Smooth.
 - **Color** _(advanced)_: Choices: As in the file; Tint the file’s colors; One flat color. Starts as As in the file.
 - **Tint / color**: A color, starting at #5999f2.
-- **Bone** _(advanced)_: Which bone the Bone motion output follows. Choices: Hips; Chest; Head; Left hand; Right hand; Left foot; Right foot. Starts as Chest.
+- **Bone** _(advanced)_: Which bone the Bone motion output follows. Choices: Hips; Belly; Chest; Head; Left hand; Right hand; Left foot; Right foot. Starts as Chest.
 - **Light azimuth** _(advanced)_: Left to right. A wired Camera brings its own light. Starts at -35 degrees. Goes from -180 to 180.
 - **Light height** _(advanced)_: Starts at 40 degrees. Goes from -90 to 90.
 - **Ambient light** _(advanced)_: Starts at 0.35. Goes from 0 to 1.

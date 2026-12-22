@@ -5,6 +5,7 @@
 import { parseActions, sequencePose, type SequenceSettings } from '../engine/lib/action-sequence';
 import { CLIP_LIST, loadClip, type AnimClip } from '../engine/lib/anim-library';
 import { dressBody, figurePlace } from '../engine/lib/body-parts';
+import { groundOf as groundHits } from '../engine/lib/ground-of';
 import { mannequin } from '../engine/lib/character-mannequin';
 import { retarget } from '../engine/lib/character-retarget';
 import { newPose, worldMatrices } from '../engine/lib/character-skin';
@@ -47,48 +48,10 @@ export function readyBody(clothes: PersonDef['clothes'] = {}): Record<string, Pa
   return out;
 }
 
-/** The height of the ground under (x, z): the highest triangle of the parts there, or null off them. */
+/** The height of the ground under (x, z), or null off the parts. */
 export function groundOf(parts: readonly ModelPart[]): (x: number, z: number) => number | null {
-  const tris: number[][] = [];
-  let lo = [Infinity, Infinity], hi = [-Infinity, -Infinity];
-  for (const q of parts) {
-    const { positions: p, indices } = q.mesh;
-    const m = q.matrix;
-    const at = (i: number) => [0, 1, 2].map((r) => m[r] * p[i * 3] + m[4 + r] * p[i * 3 + 1] + m[8 + r] * p[i * 3 + 2] + m[12 + r]);
-    for (let i = 0; i + 2 < indices.length; i += 3) {
-      const t = [...at(indices[i]), ...at(indices[i + 1]), ...at(indices[i + 2])];
-      tris.push(t);
-      lo = [Math.min(lo[0], t[0], t[3], t[6]), Math.min(lo[1], t[2], t[5], t[8])];
-      hi = [Math.max(hi[0], t[0], t[3], t[6]), Math.max(hi[1], t[2], t[5], t[8])];
-    }
-  }
-  const N = 96;
-  const cell = [(hi[0] - lo[0]) / N || 1, (hi[1] - lo[1]) / N || 1];
-  const clampCell = (v: number) => Math.min(N - 1, Math.max(0, Math.floor(v)));
-  const bins = new Map<number, number[][]>();
-  for (const t of tris) {
-    const xs = [t[0], t[3], t[6]], zs = [t[2], t[5], t[8]];
-    for (let i = clampCell((Math.min(...xs) - lo[0]) / cell[0]); i <= clampCell((Math.max(...xs) - lo[0]) / cell[0]); i++)
-      for (let j = clampCell((Math.min(...zs) - lo[1]) / cell[1]); j <= clampCell((Math.max(...zs) - lo[1]) / cell[1]); j++) {
-        const k = i * N + j;
-        if (!bins.has(k)) bins.set(k, []);
-        bins.get(k)!.push(t);
-      }
-  }
-  return (x, z) => {
-    let best: number | null = null;
-    for (const t of bins.get(clampCell((x - lo[0]) / cell[0]) * N + clampCell((z - lo[1]) / cell[1])) ?? []) {
-      const [ax, ay, az, bx, by, bz, cx, cy, cz] = t;
-      const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
-      if (Math.abs(d) < 1e-12) continue;
-      const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d;
-      const v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d;
-      if (u < -1e-6 || v < -1e-6 || u + v > 1 + 1e-6) continue;
-      const y = u * ay + v * by + (1 - u - v) * cy;
-      if (best === null || y > best) best = y;
-    }
-    return best;
-  };
+  const ground = groundHits(parts);
+  return (x, z) => ground(x, z)?.y ?? null;
 }
 
 /** The first time the person is done going: the first move after a going one that is not one. 0 = never. */
