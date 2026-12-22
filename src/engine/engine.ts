@@ -556,6 +556,8 @@ export class Engine {
   cacheBudget = 384 * 1024 * 1024;
 
   private cache = new Map<string, Entry>();
+  /** Results another one took the key of during this evaluation (see `replaceEntry`). */
+  private replaced: Entry[] = [];
   private cacheBytes = 0;
   /** Cache entries (and live-history entries) that hold each layer texture; its bytes are in cacheBytes while this is above 0. */
   private layerRefs = new Map<GPUTexture, number>();
@@ -709,6 +711,7 @@ export class Engine {
     await this.gpu.throttle(); // never more than a couple of frames of GPU work in flight (export would otherwise queue unbounded)
     this.tick++;
     this.gpu.advance();
+    this.freeReplaced();
     this.evictTimed();
     this.dueHolds(req.quality ?? 'preview', req.graph, req.node);
     this.trimLive();
@@ -1338,6 +1341,7 @@ export class Engine {
     // converted wire values (points, models, average colors) can be large: dropped with everything else
     this.convertCache.clear();
     this.dropAllLive(); // histories hold pictures too (and after a content change they are stale)
+    this.freeReplaced();
     for (const entry of this.cache.values()) {
       if (opts.demote && this.demote(entry)) continue;
       this.releaseEntry(entry);
@@ -1472,13 +1476,7 @@ export class Engine {
     } finally {
       this.gpu.end();
     }
-    const same = this.cache.get(key);
-    if (same) {
-      // brought back or rendered by someone else while this one waited: that entry may be in use, so it stays (see "7. Store")
-      for (const t of retained) this.gpu.release(t);
-      same.lastUsed = this.tick;
-      return { key, outputs: same.outputs, tv: same.tv };
-    }
+    this.replaceEntry(key);
     this.cache.set(key, { key, node: meta.node || node, tv: false, outputs, bytes: meta.bytes, lastUsed: this.tick, renderMs: meta.renderMs });
     this.cacheBytes += meta.bytes;
     meta.lastUsed = this.tick;
@@ -2218,19 +2216,11 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       let bytes = 0;
       const layerTex = layerTexturesOf(outputs); // counted once across entries (holdLayers), not in the entry's own bytes
       for (const tex of retained) if (!layerTex.has(tex)) bytes += tex.width * tex.height * texelBytes(tex.format);
+      this.replaceEntry(key);
       const tv = used.time || tvIn;
-      // Another node with the same settings and inputs (a duplicated layer) may have stored this key first. Its textures can already be
-      // an input of a node further down, so they stay, and the copy just rendered goes back to the pool.
-      const same = this.cache.get(key);
-      if (same) {
-        for (const tex of retained) this.gpu.release(tex);
-        same.lastUsed = this.tick;
-        outputs = same.outputs;
-      } else {
-        this.cache.set(key, { key, node: id, tv, outputs, bytes, lastUsed: this.tick, renderMs });
-        this.cacheBytes += bytes;
-        this.holdLayers(outputs);
-      }
+      this.cache.set(key, { key, node: id, tv, outputs, bytes, lastUsed: this.tick, renderMs });
+      this.cacheBytes += bytes;
+      this.holdLayers(outputs);
       if (def.usesPrevious && used.time && !part) {
         const idx = `${selfBaseOf()}@${scope.frame}`;
         this.selfIndex.delete(idx);
@@ -2339,6 +2329,21 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       const kind = typeof v === 'number' ? 'number' : Array.isArray(v) ? (v.length === 3 ? 'vector' : 'color') : (v as { kind: string }).kind;
       if (kind !== odef.type) throw new Error(`output "${name}" should be ${odef.type} but render() returned ${kind}`);
     }
+  }
+
+  /**
+   * A new result is about to take this key. The old one may come from another node with the same settings and inputs (a duplicated layer)
+   * and already be an input of a node further down, so its textures go back to the pool when the next evaluation starts, never now.
+   */
+  private replaceEntry(key: string): void {
+    const old = this.cache.get(key);
+    if (!old) return;
+    this.cacheBytes -= old.bytes;
+    this.replaced.push(old);
+  }
+
+  private freeReplaced(): void {
+    for (const entry of this.replaced.splice(0)) this.releaseEntry(entry);
   }
 
   private releaseEntry(entry: Entry): void {
@@ -2886,6 +2891,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
     this.staticNodes = new WeakMap();
     this.staticByStruct.clear();
     this.cache.clear();
+    this.replaced = [];
     this.cacheBytes = 0;
     this.layerRefs.clear();
     this.reads.clear();
