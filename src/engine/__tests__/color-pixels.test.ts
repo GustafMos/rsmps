@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { conversionStats } from '../convert-run';
 import { addNode, connect, createGraph, setWireConversion } from '../graph';
-import { makeGroup } from '../group';
+import { makeGroup, ungroupNode } from '../group';
 import { harness } from '../testing';
 import { fakeFinders, SCENES, TEXT_HOST, type Scene } from './color-pixel-nodes';
 import { renderScene, sources, type H } from './color-pixel-scene';
@@ -127,5 +127,14 @@ describe('auto → mask travels into a group', () => {
       const made = makeGroup(g, t.registry, ids);
       expect(Array.from((await t.pixels((await t.evalGraph(made.graph, made.group.id)) as never)).data)).toEqual(want);
     }
+    // the wire out of a group, and back out again
+    const out = makeGroup(g, t.registry, [s.node.id]);
+    expect(Array.from((await t.pixels((await t.evalGraph(out.graph, m.node.id)) as never)).data)).toEqual(want);
+    const inn = makeGroup(g, t.registry, [m.node.id]);
+    expect(ungroupNode(inn.graph, inn.group.id).graph.edges.map((e) => e.convert)).toEqual(['picture-auto']);
+    // a wire made onto the group itself: the inner wire has no way of its own
+    const g2 = structuredClone(inn.graph);
+    delete (g2.nodes.find((n) => n.id === inn.group.id)!.params.edges as { convert?: string }[])[0].convert;
+    expect(ungroupNode(g2, inn.group.id).graph.edges.map((e) => [e.convert, Object.keys(e.from).length])).toEqual([['picture-auto', 2]]);
   });
 });

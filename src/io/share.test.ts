@@ -62,6 +62,17 @@ describe('share: crowd cameras', () => {
   });
 });
 
+describe('share: the way a wire converts', () => {
+  it('travels with the wire; an unknown one does not', () => {
+    const e = (id: string, to: string, convert: string) => ({ id, from: { node: 'p', port: 'image' }, to: { node: to, port: 'mask' }, convert });
+    const g = graph({
+      nodes: [{ id: 'p', type: 'noise', x: 0, y: 0, params: {} }, ...['a', 'b'].map((id) => ({ id, type: 'mask-levels', x: 0, y: 0, params: {} }))],
+      edges: [e('1', 'a', 'picture-auto'), e('2', 'b', 'nonsense')],
+    });
+    expect(parseShareText(shareFileText(g, registry).text, registry).graph.edges.map((x) => x.convert)).toEqual(['picture-auto', undefined]);
+  });
+});
+
 describe('share: screen touch', () => {
   it('keeps the round Touches wire (the room of the wall still stays behind)', () => {
     const g = graph({
@@ -79,6 +90,15 @@ describe('share: screen touch', () => {
     const { text } = shareFileText(g, registry);
     expect(text).not.toContain('abcdefghjk');
     expect(parseShareText(text, registry).graph.edges).toHaveLength(3);
+  });
+  it('turns the room an older Screen Touch names into the wire it stood for', () => {
+    const wall = (id: string, session: string) => ({ id, type: 'screen-wall', x: 0, y: 0, params: { session } });
+    const g = graph({ nodes: [wall('w1', 'roomaaaaaa'), wall('w2', 'roombbbbbb'), { id: 't', type: 'screen-touch', x: 0, y: 0, params: { room: 'roombbbbbb' } }], edges: [] });
+    const back = parseShareText(shareFileText(g, registry).text, registry).graph;
+    expect(back.edges.map((e) => [e.from, e.to])).toEqual([[{ node: 'w2', port: 'touches' }, { node: 't', port: 'touches' }]]);
+    // shared before this existed: no rooms left, one wall
+    const earlier = graph({ nodes: [{ id: 'w', type: 'screen-wall', x: 0, y: 0, params: {} }, { id: 't', type: 'screen-touch', x: 0, y: 0, params: {} }], edges: [] });
+    expect(parseShareText(JSON.stringify(earlier), registry).graph.edges).toHaveLength(1);
   });
   it('never carries the room it listens to (it belongs to the sender)', () => {
     const g = graph({ nodes: [{ id: 't', type: 'screen-touch', x: 0, y: 0, params: { room: 'abcdefghjk', advOut: true } }], edges: [] });

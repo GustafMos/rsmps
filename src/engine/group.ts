@@ -1147,8 +1147,10 @@ export function ungroupNode(graph: GraphDoc, groupId: string): { graph: GraphDoc
   const source = (port: string): PortRef | null => {
     let last: Edge | undefined;
     for (const e of into) if (e.to.port === port) last = e;
-    return last ? last.from : null;
+    return last ? { ...last.from, ...(carriedIntoGroups(last.convert) ? { convert: last.convert } : {}) } : null;
   };
+  /** The wire's ends, and the way that came with its source (a wire into the group carries it), unless the wire has its own. */
+  const rewired = (e: Edge, { convert, ...from }: PortRef, to = e.to): Edge => ({ ...e, from, to, ...(!e.convert && convert ? { convert } : {}) });
   const innerSource = (ref: PortRef): PortRef | null => (ref.node === GROUP_IN ? source(ref.port) : { node: nid(ref.node), port: ref.port });
   const outputSource = new Map<string, PortRef | null>();
   for (const e of d.edges) if (e.to.node === GROUP_OUT) outputSource.set(e.to.port, innerSource(e.from));
@@ -1157,7 +1159,7 @@ export function ungroupNode(graph: GraphDoc, groupId: string): { graph: GraphDoc
     if (e.to.node === groupId) continue;
     if (e.from.node === groupId) {
       const src = outputSource.get(e.from.port);
-      if (src) edges.push({ ...e, from: src });
+      if (src) edges.push(rewired(e, src));
       continue;
     }
     edges.push(e);
@@ -1165,11 +1167,11 @@ export function ungroupNode(graph: GraphDoc, groupId: string): { graph: GraphDoc
   for (const e of d.edges) {
     if (e.to.node === GROUP_OUT) continue;
     const src = innerSource(e.from);
-    if (src) edges.push({ ...e, from: src, to: { node: nid(e.to.node), port: e.to.port } });
+    if (src) edges.push(rewired(e, src, { node: nid(e.to.node), port: e.to.port }));
   }
   for (const x of d.exposed) {
     const src = source(x.id);
-    if (src) edges.push({ id: freshId('e'), from: src, to: { node: nid(x.node), port: x.param } });
+    if (src) edges.push(rewired({ id: freshId('e'), from: src, to: { node: nid(x.node), port: x.param } }, src));
   }
   return { graph: { ...graph, nodes: [...graph.nodes.filter((n) => n.id !== groupId), ...nodes], edges }, ids: nodes.map((n) => n.id) };
 }
