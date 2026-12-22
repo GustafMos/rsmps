@@ -8,15 +8,40 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 - **Sound loops with a Loop Group.** Drop a sound or MIDI wire on a Loop Group: it gets a Sound input and output, and the sound starts over together with the pictures, at its own speed and pitch. The same sound wired straight to the Audio Output keeps playing through. Microphone, camera, phone and MIDI keyboard sound cannot be looped and passes straight through. Sound wired through an ordinary group was silent; now it plays.
 - **Screen Wall has a Touches output.** Wire it into a Screen Touch (or Draw Points, or Copies on Points): what follows a finger can go straight back into the wall's picture. A Screen Touch added next to your only Screen Wall is wired for you, and picking a wall in its panel makes the wire. "Add touch input" and the Touch the wall template use it too. Older projects keep working as before, with a "Use a wire" button. Shared looks made earlier get the wire when they are opened.
 - **Average Color node.** Turns a whole picture (or mask) into its one average color, for any color setting.
+
+### Changed
+- A picture wired into a color by hand now paints it pixel by pixel on many more settings: Wave Lines, Clouds, Water Surface (Custom look), Fluid 2D (background and flame colors), Test Pattern, Draw Arena, Draw Blocks (character), the Animal Pose and Face Capture lines, Text on Path and 3D Path. Where a setting can only take one color (Color Mix, for example), an Average Color node is added between them, so you can see it. One Undo takes both back. Older projects keep their look.
+
+## [0.90.0-beta.45] - 2026-12-22
+
+Big point clouds keep their selections and formulas on the graphics card.
+
+### Added
 - **Loops inside loops tell you the length that fits.** Select a Repeat or a Loop Group, or open Project settings: when there are loops inside, one line says whether they all fit, or how often they line up, with a button that sets that Loop length (one Undo takes it back).
 - **Keyframes for color curves.** Every curve of Curves (Master, Red, Hue vs Sat and the rest) has the Key button. The first press makes a Curve Keyframes node wired into that curve; move the play head, change the curve, and one shape blends into the next.
 - **Tear Apart takes a Camera**, and Orbit view works on it. "Follow the pieces" turns the old backing-away view on.
 - **Freeze into Points has a View from input:** wire a 3D Camera there to look at the frozen points from another side.
 - **Forget button for your relay.** Screen Wall and Crowd Cameras now show your relay address at the top of their panel with a Forget button (before, it was only in Settings). If phones or screens are connected, it asks first. It replaces the "Use this computer instead" link in the desktop app.
+- **Scale X / Y / Z** on 3D Object, Model, 3D Modeler and Model Part (Advanced, next to Size). In the 3D workspace, Scale has a red, green and blue handle per direction, and the X / Y / Z chips (or keys) lock a drag to one direction, like Move. One drag is one undo.
+- **Split into parts** on 3D Object with a custom model: a glTF, GLB or OBJ file becomes one part per object, named as in the file, each can Pop out. On for new objects; older projects keep one part until you switch it on.
+- **Things in blast** on Explosion 3D: tick solid objects in the scene and the explosion's fire and smoke go round them, live and in Cache simulation.
+- Loop Group: select nodes and choose Loop Group (Inspector or the node's "..." menu). They become one node with its own Loop length, Speed and Keep running, for pictures, values, points and 3D alike. It starts at half the project's loop, so it closes with the project. Sound inside is not looped.
+- Export LUT: on a node inside a Grade frame (Do more, or the node menu), or on a selected line of color nodes. Saves the whole look as one 33-point .cube file and adds it to the media, ready for a LUT node or another app. It says why when a grade cannot be a LUT (a mask, Color Match, a blur).
+- Planar Track: follows a flat surface (a screen, a wall, a sign) through a clip. Put four corners on it, press Track once. No AI, nothing leaves the device.
+- Match Move: sticks a picture or a mask to the tracked surface, or shows the surface seen face-on (Flatten). Optional motion blur.
+- One-step setups: "Put a picture on it" on Planar Track, "Follow a surface" on a Shape Mask or Paint Mask, "Track a surface" on a video.
+- Template: Replace a screen.
+- 3D Modeler: Proportional editing (O key). Nearby points follow what you move, fading with distance. Mouse wheel or pinch sets the radius; pick the falloff shape.
+- 3D Modeler: Orientation for Move / Rotate / Scale locks: Global, Local or Normal. Scale accepts X / Y / Z locks.
+- 3D Modeler: new tools Bevel (Ctrl+B), Loop Cut (Ctrl+R), and under More tools: Bridge, Mirror, Solidify, Spin, Merge, Weld by Distance, Fill, Flip Normals, Triangulate, Dissolve, Select Loop / Ring (Alt+click an edge), grow and shrink selection.
+- 3D Modeler: every tool with a number shows a slider and number fields; Done keeps it, one undo step.
+- 3D Modeler: Start from Recipe. A short text describes the shape (solids, outlines, paths, bevel, cut / join) in exact numbers; hand edits still win and Start over goes back to the recipe.
+- AI assistant: new check_model tool measures recipe parts (size, closed, volume, gaps between parts) and returns a small preview picture, with no GPU. Also `rsmps model check` on the command line.
+- New dependency manifold-3d (Apache-2.0) for cut / join / common, loaded only when a recipe uses them.
+- **Live Depth** (new node): a depth map of your camera or a playing video that keeps up live, with no button to press. White is near. The picture and the depth stay on the graphics card. Needs the AI depth model from Plugins, AI models; until then it shows a quick guess. For a video file you will export, AI Depth is still the steadier choice.
 - **Auto level on the Oscilloscope.** A quiet phone microphone draws as big a wave as a song. On for new Oscilloscopes and in the Scope Waterfall template; saved projects keep their look.
 
 ### Changed
-- A picture wired into a color by hand now paints it pixel by pixel on many more settings: Wave Lines, Clouds, Water Surface (Custom look), Fluid 2D (background and flame colors), Test Pattern, Draw Arena, Draw Blocks (character), the Animal Pose and Face Capture lines, Text on Path and 3D Path. Where a setting can only take one color (Color Mix, for example), an Average Color node is added between them, so you can see it. One Undo takes both back. Older projects keep their look.
 - Fragment Grid's Glass tiles are panes of beveled glass: sharp ground edges that bend the picture and split its colors a little, light at the top left, shade at the bottom right, a reflection across the middle. The glass also shows over see-through parts. It looked like soft gradients before.
 - Infinite Zoom with a Delay per level does far less work for the same picture (about 4 times faster in a browser drawing in software), which is what held back the Scope Waterfall.
 - Speed on a new Repeat or Loop Group no longer shortens its loop: it starts over every Loop length seconds, and a faster speed just plays more inside that time. Repeats and Loop Groups in older projects keep their timing (the new "Hold loop length" switch, under Advanced settings, is off on them). The line on the node now says how often it really starts over.
@@ -27,6 +52,15 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 - Screen Touch's Position follows the finger that went down last. When it lifts, the newest finger still down takes over.
 - A wire keeps how it turns one kind into another (for example "alpha → mask") when you insert a node on it, splice a node into the chain, or delete a node and the chain heals. Before, the mask quietly became brightness.
 - The 3D handles work on animated and wired settings. On keyed settings a drag, a typed G / R / S value or Reset sets a key at the play head. On a setting driven by another node (LFO, Math, a vector wire), dragging adds a visible Add node on top of the wire and your drag changes its number; one Undo takes it back. Motion wires (Physics) stay locked. The 2D handles are unchanged.
+- **Faster points with selections.** Group Points, Transform Points and "Only selected" on Jitter, Noise Move, Attractor, Set Attribute and Blend now stay on the graphics card for big clouds (50,000 points and more), along with up to 8 numbers of your own per point (normals, uv, id, groups). Before, a selection sent the whole cloud back to the processor.
+- **Point Expression runs on the graphics card** for big clouds, with the same results as before. Very short clouds, very many custom values and a few rare cases still run on the processor.
+- 3D parts carry real names: Cube, Torus, Cloth, Cape, the character's file name, and Copies as "<name> 1, 2, 3…" instead of "Part N".
+- Neural cloth (still switched off, experimental): stiffer bending and more small steps per frame, so it no longer crumples or passes through itself.
+- Changing FPS keeps the look: settings that count frames (Feedback's zoom per frame, "Every N frames", trail lengths and so on) are adjusted in the same undo step, and a message says how many. Existing projects do not change until you change their FPS. Baked nodes are left alone. Known limits: Glitch look presets and Datamosh's typed frame list are not adjusted.
+- 3D Modeler: the shaping tools now always fit inside the viewer; on a small viewer and on phones they sit under the picture. New Full view button gives the picture the whole window.
+- Speed: Dither is about 5 times cheaper on the graphics card, Mosaic about 8 times, Pixelate 2 to 4 times, Particles about 2 times; Shape Dither, Brush Strokes, Pixel Sort, Datamosh, Glass, Motion Blur and Motion Smear are lighter too. Pictures are unchanged.
+- CRT Display: the glow is blurred at half size by default (about 2.5 times cheaper). New advanced setting "Glow quality": Fast or Precise.
+- Image to 3D: on a live picture the automatic outline grid stops at 256 cells (about 4 times cheaper). Type a number under Silhouette grid for more precise outlines.
 
 ### Fixed
 - The Speed panel on a phone starts as one small line at the bottom of the view, opens to a small panel, and can be moved and resized (it covered the whole view). On a computer it can be resized too.
@@ -38,6 +72,12 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 - Color curves, Curve Remap and the Rearrange Pixels speed curve no longer show a playhead or frame numbers: the bottom line is the input value (or the color wheel).
 - The chosen segment type in the curve editor is readable again (it was white on white).
 - Test comments from a phone are no longer lost: notes are saved as you type, notes without a Works or Broken mark are sent too, and Send results also copies your results so you can paste them if the GitHub page comes up empty.
+- Blend no longer drops the custom values of a big point cloud.
+- Phone, Floating cards look: wires end exactly on their dots again (every dot sat 9 px too low).
+- CRT Basic: a wire into Mask no longer ends down at the "RGB phosphor mask" setting, and that setting stays editable.
+- Phone: after a one-step setup from the Inspector, the Graph tab opens on the new nodes at a readable size instead of a tiny graph in the corner.
+- Adding a LUT file no longer renames an Untitled project.
+- A camera, screen capture or other live picture inside a Repeat or Loop Group was copied to the graphics card twice per frame and could come out delayed. Echo, Time Offset and Infinite Zoom delay inside such a loop no longer redraw their input for every past frame.
 
 ## [0.90.0-beta.44] - 2026-12-21
 

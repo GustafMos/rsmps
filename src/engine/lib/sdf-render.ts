@@ -66,9 +66,9 @@ export function sdfSceneFn(root: SdfNode | null): string {
         return `r${id}`;
       }
       case 'move': {
-        lines.push(`let m${id} = vec3f(dot(${q(1)}.xyz, ${P} - ${q(0)}.xyz), dot(${q(2)}.xyz, ${P} - ${q(0)}.xyz), dot(${q(3)}.xyz, ${P} - ${q(0)}.xyz)) / ${q(0)}.w;`);
+        lines.push(`let m${id} = vec3f(dot(${q(1)}.xyz, ${P} - ${q(0)}.xyz), dot(${q(2)}.xyz, ${P} - ${q(0)}.xyz), dot(${q(3)}.xyz, ${P} - ${q(0)}.xyz)) / (${q(0)}.w * vec3f(${q(1)}.w, ${q(2)}.w, ${q(3)}.w));`);
         const kid = emit(node.child, `m${id}`);
-        lines.push(`var r${id} = ${kid};`, `r${id}.d = r${id}.d * ${q(0)}.w;`);
+        lines.push(`var r${id} = ${kid};`, `r${id}.d = r${id}.d * (${q(0)}.w * min(${q(1)}.w, min(${q(2)}.w, ${q(3)}.w)));`);
         return `r${id}`;
       }
       case 'mod': {

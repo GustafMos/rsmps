@@ -341,7 +341,7 @@ function NodePanel({ id }: { id: string }) {
       {node.type === 'camera' && <CameraObjects node={node} title="Objects of this camera" empty="No 3D objects yet. Add a 3D Object and tick it here: a camera only affects the objects wired to it." />}
       {node.type === 'water-surface' && <WaterObjects node={node} />}
       {node.type === 'explosion-3d' && <BlastObjects node={node} />}
-      {node.type === 'smoke-fire-3d' && <FireThings node={node} />}
+      {(node.type === 'smoke-fire-3d' || node.type === 'explosion-3d') && <FireThings node={node} />}
       {node.type === 'simulate-materials' && <SimThings node={node} />}
       {node.type === 'world-ar' && <WorldArPanel node={node} fullId={fullId} />}
       {node.type === 'scan-3d' && <ScanPanel node={node} />}

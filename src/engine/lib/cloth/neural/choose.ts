@@ -31,7 +31,7 @@ export interface NeuralChoice {
   state: NeuralState;
 }
 
-/** Network iterations per small step for a Quality (B2: 3 / 5 / 8; with the small steps of `neuralSubsteps` that is 9 / 25 / 80 network runs a frame at 30 fps). */
+/** Network iterations per small step for a Quality (3 / 5 / 8; with the small steps of `neuralSubsteps` that is 21 / 25 / 80 network runs a frame at 30 fps). */
 export const NEURAL_ITERATIONS: Record<Quality, number> = { phone: 3, normal: 5, high: 8 };
 
 /** The Detailed settings for these Fast settings: solver, model and budget go into the signature. */

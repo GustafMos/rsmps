@@ -72,7 +72,10 @@ function combineOnGpu(gpu: NodeGpu, sets: PointsValue[], total: number): PointsV
     at += s.count;
   }
   gpu.device.queue.submit([enc.finish()]);
-  return { kind: 'points', count: total, P: new Float32Array(0), attrs: {}, gpu: t };
+  // filler only where every set had filler (else the values are what the joined set carries)
+  const made = sets[0].gpu!.made?.filter((k) => sets.every((s) => s.gpu!.made?.includes(k)));
+  const cpuLike = sets.some((s) => s.gpu!.cpuLike);
+  return { kind: 'points', count: total, P: new Float32Array(0), attrs: {}, gpu: { ...t, ...(made?.length ? { made } : {}), ...(cpuLike ? { cpuLike } : {}) } };
 }
 
 /** Puts several sets of points into one set. */
@@ -102,7 +105,8 @@ export default defineNode({
     if (list.length === 0) return { points: null };
     if (list.length === 1) return { points: list[0] };
     const total = list.reduce((n, s) => n + s.count, 0);
-    const bare = (s: PointsValue) => !!s.gpu && s.P.length === 0 && Object.keys(s.attrs).length === 0;
+    // other values, and a filler size that must be worked out from where the points are now, need the processor's join
+    const bare = (s: PointsValue) => !!s.gpu && s.P.length === 0 && Object.keys(s.attrs).length === 0 && !s.gpu.extra && !(s.gpu.cpuLike && s.gpu.made?.includes('size'));
     const velAgree = list.every((s) => !!s.gpu?.vel) || list.every((s) => !s.gpu?.vel);
     if (total >= GPU_OPS_MIN_POINTS && velAgree && list.every(bare) && gpuPointsRows(total, gpuPointsWidth(total)) <= ctx.gpu.device.limits.maxTextureDimension2D)
       return { points: combineOnGpu(ctx.gpu, list, total) };

@@ -8,8 +8,8 @@ import { gasPointsGpu } from '../../lib/volume-points';
 import { gasSignature } from '../../lib/gas/sim';
 import { splatEmission, type Emission } from '../../lib/gas/points-source';
 import { pointsOnCpu } from '../../lib/points-gpu';
-import { MAX_THING_WIRES, solidGridOf } from '../../lib/gas/obstacles';
-import type { ImageValue, ModelValue, NodeGpu, PointsValue } from '../../types';
+import { jobSolid, liveSolid } from '../../lib/gas/obstacles';
+import type { ImageValue, NodeGpu, PointsValue } from '../../types';
 
 /** One frame's emission of a points value (the value is immutable, so the splat is kept with it). */
 const splats = new WeakMap<PointsValue, Map<string, Emission>>();
@@ -163,21 +163,8 @@ export default defineNode({
       const wired = first.value !== null && first.value !== undefined;
       first.release();
       // things in the fire: each frame's models are pulled as the cache runs and turned into solid cells
-      const modelsAt = async (frame: number): Promise<(ModelValue | null)[]> => {
-        const models: (ModelValue | null)[] = [];
-        for (let w = 0; w < MAX_THING_WIRES; w++) {
-          const pl = await job.pull('things', { frame, wire: w, quality: 'final' });
-          try {
-            models.push(pl.value as ModelValue | null);
-          } finally {
-            pl.release();
-          }
-        }
-        return models;
-      };
-      const thingsWired = (await modelsAt(0)).some((m) => !!m);
-      const spec = specOf({ ...p, fromPoints: wired }, job.fps, thingsWired);
-      const solidAt = thingsWired ? async (frame: number) => solidGridOf(await modelsAt(frame), geo) : undefined;
+      const solidAt = await jobSolid(job, geo);
+      const spec = specOf({ ...p, fromPoints: wired }, job.fps, !!solidAt);
       if (!wired) return runGasCache(job, spec, undefined, solidAt);
       return runGasCache(job, spec, async (frame) => {
         const pulled = await job.pull('points', { frame, quality: 'final' });
@@ -207,8 +194,7 @@ export default defineNode({
     const fps = ctx.time.fps;
     const geo = fireGeo(fp, FLOOR);
     // things in the fire: this frame's models become solid cells (kept per model, so a still thing costs nothing)
-    const things = ([] as (ModelValue | null)[]).concat((ctx.in.things as ModelValue | ModelValue[] | null | undefined) ?? []);
-    const solid = things.some((m) => !!m) ? solidGridOf(things, geo) : undefined;
+    const solid = liveSolid(ctx.in.things, geo);
     const spec = specOf(fp, fps, solid !== undefined);
     const frame = gasFrame(ctx.time);
     // points as the source: this frame's emission grid (nothing emits when the cloud is empty)

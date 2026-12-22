@@ -26,7 +26,7 @@ export interface NeuralMaterial {
 /** NeDO defaults. */
 export const NEDO_DEFAULT_MATERIAL: NeuralMaterial = { density: 0.2, triKe: 10, triKa: 20, edgeKe: 1e-3, friction: 0.6 };
 
-/** The four fabrics, as NeDO numbers (design section 4, to be tuned at the look gate). */
+/** The four fabrics, as NeDO numbers (design section 4, to be tuned at the look gate). `edgeKe` here is NeDO's; see `NEURAL_BEND_SCALE`. */
 export const NEURAL_FABRICS = {
   silk: { density: 0.1, triKe: 5, triKa: 10, edgeKe: 1e-5 },
   cotton: { density: 0.18, triKe: 10, triKa: 20, edgeKe: 1e-3 },
@@ -43,14 +43,23 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
  * stable (measured). Changing it changes the cloth, so it is part of `NEURAL_MODEL_SUFFIX`.
  */
 export const NEURAL_MEMBRANE_SCALE = 10;
+/**
+ * B2: bend stiffness is this many times NeDO's trained `edgeKe`, per fabric. NeDO's are garment values for fine meshes; on our coarse grids the
+ * cloth then creased at one-cell size and pushed through itself. Picked on the gate scenes at the Phone grid (`scripts/nedo/measure.mjs`:
+ * folds past 45 degrees, sharpest fold, stretch, self-crossings). x100 gave a few less sharp folds but looked like stiff paper in the clips.
+ * Silk takes more because its own value is 100x below cotton's.
+ */
+export const NEURAL_BEND_SCALE = { silk: 300, cotton: 30, canvas: 30, heavy: 30 } as const;
 /** B1: stiffness (N/m) of the wall that stops stretch beyond `STRAIN_ONSET` (3 %). */
 export const NEURAL_STRAIN_LIMIT_K = 1500;
 /** Added to the model id in the cloth signature: caches made with other numbers go stale. */
-export const NEURAL_MODEL_SUFFIX = '+b1-stiff10-limit1500';
+export const NEURAL_MODEL_SUFFIX = '+b2-stiff10-bend-limit1500';
 
-/** Material for a weight in kg/m2: stiffnesses interpolated between the fabric rows (clamped to the trained range), membrane x `NEURAL_MEMBRANE_SCALE`. */
-export function neuralMaterialFor(density: number, friction = NEDO_DEFAULT_MATERIAL.friction): NeuralMaterial {
-  const rows = [NEURAL_FABRICS.silk, NEURAL_FABRICS.cotton, NEURAL_FABRICS.canvas, NEURAL_FABRICS.heavy];
+/** Material for a weight in kg/m2: stiffnesses interpolated between the fabric rows (clamped to the trained range), membrane x `NEURAL_MEMBRANE_SCALE`, bend x `NEURAL_BEND_SCALE` (`bendScale` overrides the table: tuning). */
+export function neuralMaterialFor(density: number, friction = NEDO_DEFAULT_MATERIAL.friction, bendScale?: number): NeuralMaterial {
+  const names = ['silk', 'cotton', 'canvas', 'heavy'] as const;
+  const rows = names.map((name) => NEURAL_FABRICS[name]);
+  const bend = (i: number) => rows[i].edgeKe * (bendScale ?? NEURAL_BEND_SCALE[names[i]]);
   const d = clamp(Number.isFinite(density) ? density : 0.2, rows[0].density, rows[3].density);
   let k = 0;
   while (k < 2 && d > rows[k + 1].density) k++;
@@ -60,15 +69,18 @@ export function neuralMaterialFor(density: number, friction = NEDO_DEFAULT_MATER
     density: d,
     triKe: lerp(a.triKe, b.triKe, t) * NEURAL_MEMBRANE_SCALE,
     triKa: lerp(a.triKa, b.triKa, t) * NEURAL_MEMBRANE_SCALE,
-    edgeKe: lerp(a.edgeKe, b.edgeKe, t),
+    edgeKe: lerp(bend(k), bend(k + 1), t),
     friction: clamp(Number.isFinite(friction) ? friction : 0.6, 0.1, 1.5),
     strainK: NEURAL_STRAIN_LIMIT_K,
   };
 }
 
-/** Small steps per project frame at 30 fps, by quality (B2: fewer network runs; `High` keeps NeDO's trained dt of 1/300 s). */
-export const NEURAL_SUBSTEPS_AT_30: Record<'phone' | 'normal' | 'high', number> = { phone: 3, normal: 5, high: 10 };
-const SUBSTEPS_MIN: Record<'phone' | 'normal' | 'high', number> = { phone: 2, normal: 3, high: 5 };
+/**
+ * Small steps per project frame at 30 fps, by quality (`High` keeps NeDO's trained dt of 1/300 s). Phone takes more than Normal: with 3 the step
+ * was 3x the trained one and the cloth stayed crumpled; 7 passes the gate numbers at the Phone grid (scripts/nedo/measure.mjs). Normal is not yet measured.
+ */
+export const NEURAL_SUBSTEPS_AT_30: Record<'phone' | 'normal' | 'high', number> = { phone: 7, normal: 5, high: 10 };
+const SUBSTEPS_MIN: Record<'phone' | 'normal' | 'high', number> = { phone: 4, normal: 3, high: 5 };
 
 /** Small steps per project frame and their length for a quality (default `high`, the trained `dt` of about 1/300 s). Scales with the frame rate. */
 export function neuralSubsteps(fps: number, quality: 'phone' | 'normal' | 'high' = 'high'): { substeps: number; dt: number } {

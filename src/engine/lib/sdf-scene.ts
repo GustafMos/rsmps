@@ -47,9 +47,10 @@ export function sdfShape(id: string, shape: SdfShapeKind, o: Partial<Omit<SdfSha
 
 export const sdfCombine = (id: string, op: SdfCombineNode['op'], children: SdfNode[], smooth = 0): SdfCombineNode => ({ t: 'combine', id, op, smooth, children });
 
-export function sdfMove(id: string, child: SdfNode, o: { pos?: Vec3; rot?: Vec3; scale?: number; matrix?: number[] } = {}): SdfMoveNode {
+export function sdfMove(id: string, child: SdfNode, o: { pos?: Vec3; rot?: Vec3; scale?: number; matrix?: number[]; stretch?: Vec3 } = {}): SdfMoveNode {
   const n: SdfMoveNode = { t: 'move', id, pos: o.pos ?? [0, 0, 0], rot: o.rot ?? [0, 0, 0], scale: o.scale ?? 1, child };
   if (o.matrix) n.matrix = o.matrix;
+  if (o.stretch) n.stretch = o.stretch;
   return n;
 }
 
@@ -209,7 +210,7 @@ const rowsOf = (R: readonly number[]): [Vec3, Vec3, Vec3] => [
  * Every number of the scene in pre-order, four floats per slot:
  *  shape   6 slots: [pos, scale] [size, 0] [colour, 0] [t0, 0] [t1, 0] [t2, 0]
  *  combine 1 slot : [smooth, 0, 0, 0]
- *  move    4 slots: [pos, scale] [t0, 0] [t1, 0] [t2, 0]
+ *  move    4 slots: [pos, scale] [t0, stretch x] [t1, stretch y] [t2, stretch z]
  *  mod     2 slots: v0..3, v4..7
  */
 export function packSdf(root: SdfNode | null): Float32Array {
@@ -245,9 +246,10 @@ export function packSdf(root: SdfNode | null): Float32Array {
       case 'move': {
         const [t0, t1, t2] = rowsOf(n.matrix && n.matrix.length === 9 ? n.matrix : rotationZYX(n.rot[0], n.rot[1], n.rot[2]));
         put(n.pos[0], n.pos[1], n.pos[2], Math.max(1e-4, n.scale));
-        put(t0[0], t0[1], t0[2], 0);
-        put(t1[0], t1[1], t1[2], 0);
-        put(t2[0], t2[1], t2[2], 0);
+        const k = n.stretch ?? [1, 1, 1];
+        put(t0[0], t0[1], t0[2], k[0]);
+        put(t1[0], t1[1], t1[2], k[1]);
+        put(t2[0], t2[1], t2[2], k[2]);
         break;
       }
       case 'mod': {
@@ -310,8 +312,9 @@ export function sdfBounds(root: SdfNode | null): SdfBounds {
     case 'move': {
       const b = sdfBounds(root.child);
       const R = root.matrix && root.matrix.length === 9 ? root.matrix : rotationZYX(root.rot[0], root.rot[1], root.rot[2]);
-      const c = applyRows(R, b.center);
-      return { center: [root.pos[0] + c[0] * root.scale, root.pos[1] + c[1] * root.scale, root.pos[2] + c[2] * root.scale], radius: b.radius * root.scale };
+      const k = root.stretch ?? [1, 1, 1];
+      const c = applyRows(R, [b.center[0] * k[0], b.center[1] * k[1], b.center[2] * k[2]]);
+      return { center: [root.pos[0] + c[0] * root.scale, root.pos[1] + c[1] * root.scale, root.pos[2] + c[2] * root.scale], radius: b.radius * root.scale * Math.max(...k) };
     }
     case 'mod': {
       const b = sdfBounds(root.child);
