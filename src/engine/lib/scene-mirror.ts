@@ -115,3 +115,37 @@ fn mirrorOver(colour: vec3f, base: vec3f, n: vec3f, V: vec3f, scr: vec2f, rough:
   return mix(colour, r.rgb / r.a * mix(vec3f(1.0), base, metal), k * r.a);
 }
 `;
+
+/**
+ * A sea's fine ripples (needs `fr`): six short wave trains, bent so they do not line up into a pattern, added to the mesh's normal.
+ * A train shorter than a few pixels fades out and what it would have scattered becomes roughness (`gRippleRough`), so far water is
+ * calm and soft instead of speckled. Instance flag 2 asks for them; `fr.ripple` = amount, longest length, wind (radians), phase;
+ * `fr.ripple2.x` = cycles of the longest in the phase, `.y` = 1 when they need not be whole.
+ */
+export const RIPPLE_WGSL = /* wgsl */ `
+var<private> gRippleRough: f32;
+fn rippled(n: vec3f, wp: vec3f, foot: f32) -> vec3f {
+  var slope = vec2f(0.0);
+  var lost = 0.0;
+  let LEN = array<f32, 6>(1.0, 0.73, 0.52, 0.38, 0.27, 0.19);
+  let TURN = array<f32, 6>(0.1, -0.75, 0.62, -0.28, 1.25, -1.35);
+  for (var i = 0; i < 6; i++) {
+    let L = fr.ripple.y * LEN[i];
+    let a = fr.ripple.z + TURN[i];
+    let d = vec2f(sin(a), -cos(a));
+    let side = vec2f(-d.y, d.x);
+    let k = 6.2831853 / L;
+    var cyc = fr.ripple2.x * inverseSqrt(LEN[i]);
+    if (fr.ripple2.y < 0.5) { cyc = round(cyc); }
+    // bent along its crests, so each train is a row of short ridges and not one long stripe
+    let bend = 1.9 * sin(dot(side, wp.xz) * k * 0.31 + f32(i) * 2.1) + 1.1 * sin(dot(d, wp.xz) * k * 0.23 + f32(i) * 4.7);
+    let th = k * dot(d, wp.xz) + bend + f32(i) * 1.3 - 6.2831853 * fract(fr.ripple.w * cyc);
+    let steep = fr.ripple.x * 0.085;
+    let keep = 1.0 - smoothstep(0.12, 0.45, foot / L);
+    slope += d * (cos(th) * steep * keep);
+    lost += steep * steep * (1.0 - keep * keep);
+  }
+  gRippleRough = sqrt(lost) * 0.6;
+  return normalize(n - vec3f(slope.x, 0.0, slope.y) * n.y);
+}
+`;

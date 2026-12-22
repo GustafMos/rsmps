@@ -301,6 +301,9 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
     const color = s.color ?? '#10324a';
     water = addNode(b, 'sea', 'water-surface', {
       preset: 'custom',
+      ripples: r4(clamp(s.ripples ?? (s.calm ? 0.2 : s.choppy ? 0.85 : 0.4), 0, 1)),
+      ...(s.calm ? { choppy: 0.2 } : s.choppy ? { choppy: 0.85 } : {}),
+      ...(s.wind !== undefined ? { windDeg: clamp(s.wind, -180, 180) } : {}),
       level: r4(clamp(((s.y ?? 0) - world.c[1]) * world.k, -20, 20)),
       waveHeight: r4(clamp(waves / 0.3, 0, 4)),
       waveSize: r4(clamp(waves * 25, 0.3, 40)),

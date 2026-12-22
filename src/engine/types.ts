@@ -574,6 +574,8 @@ export interface SeaDetail {
   /** Loop phase 0..1 (or seconds when the waves run per second) and whole cycles of the longest ripple in it. */
   phase: number;
   cycles: number;
+  /** The speed is per second: `phase` counts seconds and `cycles` need not be whole. */
+  free?: boolean;
 }
 
 /**

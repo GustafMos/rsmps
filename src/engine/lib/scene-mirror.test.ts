@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { createGraph } from '../graph';
 import { harness } from '../testing';
 import { findMirror, mirroredCamera } from './scene-mirror';
+import { seaDetail } from './water-mesh';
 import type { CameraValue, Edge, GraphDoc, ImageValue, ModelPart, NodeInstance } from '../types';
 
 const T = { timeout: 180_000 };
@@ -53,3 +54,11 @@ it('a red ball shows in a glossy floor with Reflections on, not with it off; sav
   expect(await reddish(doc('floor', 0.1))).toBeGreaterThan(off * 1.2);
   expect(await reddish(doc('floor', 0.9))).toBe(await reddish(doc('off', 0.9)));
 }, T.timeout);
+
+it('a sea asks for ripples only when they are set, and they loop with whole cycles', () => {
+  const waves = { height: 0.1, size: 2, choppy: 0.5, windDeg: 30, speed: 1 };
+  expect(seaDetail({ waves, speed: 1, phase: 0 }).ripples).toBe(0);
+  const d = seaDetail({ waves, ripples: 0.5, speed: 1, phase: 0 });
+  expect(d.size).toBeCloseTo(0.32);
+  expect(Number.isInteger(d.cycles) && d.cycles >= 1).toBe(true);
+});

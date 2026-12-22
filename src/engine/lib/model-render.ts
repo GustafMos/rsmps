@@ -13,13 +13,13 @@ import { drawStreaks, renderLiquid } from './liquid/render';
 import { encodeFireLights, renderGas } from './gas/render';
 import { addLampAir } from './lamp-air';
 import { contactShade } from './contact-shade';
-import { findMirror, MIRROR_WGSL, mirroredCamera, mirroredParts, mirrorSeen, withMips } from './scene-mirror';
+import { findMirror, MIRROR_WGSL, RIPPLE_WGSL, mirroredCamera, mirroredParts, mirrorSeen, withMips } from './scene-mirror';
 import { AA_FAST, averaged, encodeLinearResolve, MAP_GRAD_WGSL, Mips, patchWgsl, sharpen, shiftedCamera, signature, withFilteredMaps, type AaPlan } from './scene-aa';
 import { SPEC_AA_WGSL, withSpecularAA } from './specular-aa';
 import { shadowRegion, snapToTexel } from './shadow-region';
 import { FIRE_FACE_WGSL, fitSunShadow, LAMP_WGSL, lampsKey, lampsOf, LIGHT_FLOATS, LIGHT_VEC4, MAX_FIRE_LIGHTS, MAX_LIGHTS, packLamps, packSunShadow, shadowLamps, shadowLayerCount, SUN_TAN, type SunShadow } from './lights';
 import { drawFog } from './fog';
-import type { CameraValue, Host, ImageValue, MaterialValue, ModelPart, NodeGpu, SkyValue, TimeInfo } from '../types';
+import type { CameraValue, Host, ImageValue, MaterialValue, ModelPart, NodeGpu, SeaDetail, SkyValue, TimeInfo } from '../types';
 
 /**
  * 3D Model: renders an imported glTF (.glb / self-contained .gltf) or .obj mesh with the same camera system and lighting
@@ -201,6 +201,8 @@ struct Frame {
   dfFlags: vec4f,   // x: bit set of the compiled-in features (0 = no deform at all); yzw: Scale X / Y / Z (0 = none)
   objc: vec4f,      // object centre in the world (xyz) and object scale (w): the object-space frame of materials
   mirror: vec4f,    // Reflections (lib/scene-mirror.ts): 0 off / 1 surfaces mirror / 2 the mirrored view, plane height, tolerance, picture levels
+  ripple: vec4f,    // a sea's fine ripples (lib/scene-mirror.ts): amount, longest length, wind, phase
+  ripple2: vec4f,   // cycles of the longest ripple in the phase, 1 = per second
 };
 // One entry per drawn copy of a mesh (GPU instancing): the part's own matrices, tint and shading. A single model is a list of one.
 // info: colour mode (0 model, 1 tint, 2 override), shading (0 smooth, 1 flat, 2 unlit), catcher (1 = draws only shadow and fire light), 0
@@ -552,7 +554,7 @@ fn addLamps(col: vec3f, base: vec3f, fl: FireLit) -> vec3f {
 }
 @group(1) @binding(0) var<uniform> mt: Mat;
 @group(1) @binding(1) var baseTex: texture_2d<f32>;
-${MIRROR_WGSL}
+${MIRROR_WGSL}${RIPPLE_WGSL}
 struct VIn { @location(0) pos: vec3f, @location(1) nrm: vec3f, @location(2) uv: vec2f, @location(3) col: vec4f };
 struct VOut {
   @builtin(position) clip: vec4f,
@@ -966,6 +968,8 @@ const FS_MATERIAL = /* wgsl */ `
   } else if (!front) {
     n = -n;
   }
+  gRippleRough = 0.0;
+  if ((u32(ins.info.w) & 2u) != 0u) { n = rippled(n, i.wpos, max(length(dpx.xz), length(dpy.xz))); }
   let t0 = ins.rot[0].xyz; let t1 = ins.rot[1].xyz; let t2 = ins.rot[2].xyz;
   let wl = (i.wpos - fr.objc.xyz) / max(fr.objc.w, 1e-4);
   let pl = vec3f(dot(t0, wl), dot(t1, wl), dot(t2, wl)) / stretch();
@@ -988,7 +992,7 @@ const FS_MATERIAL = /* wgsl */ `
   let a = clamp(base.a * s.a, 0.0, 1.0);
   var rgb = addLamps(clamp(s.rgb + base.rgb * (vec3f(1.0) - exp(-fl.d)) + fl.s * (0.5 * fr.shade.x), vec3f(0.0), vec3f(1.0)), gLamp.rgb, fl);
   if ((u32(ins.info.w) & 1u) != 0u && fr.mirror.x > 0.5 && abs(i.wpos.y - fr.mirror.y) <= fr.mirror.z && n.y > 0.5) {
-    rgb = mirrorOver(rgb, gLamp.rgb, mirrorNormal(n, pl, nl), V, i.clip.xy / mb.v[11].zw, mirrorRough(pl, nl), clamp(u.mA.y, 0.0, 1.0));
+    rgb = mirrorOver(rgb, gLamp.rgb, mirrorNormal(n, pl, nl), V, i.clip.xy / mb.v[11].zw, mirrorRough(pl, nl) + gRippleRough, clamp(u.mA.y, 0.0, 1.0));
   }
   return vec4f(rgb * a, a);
 }
@@ -1456,6 +1460,8 @@ function frameArray(f: {
   aa?: [number, number];
   /** Reflections: mode, plane height, tolerance, levels of the mirrored picture. Left out = none. */
   mirror?: [number, number, number, number];
+  /** A sea's ripples in this scene (none: left out). */
+  sea?: SeaDetail;
 }): Float32Array<ArrayBuffer> {
   const { basis, cam, W, H } = f;
   const short = Math.min(W, H);
@@ -1476,6 +1482,7 @@ function frameArray(f: {
     ...f.deform,
     ...f.objc,
     ...(f.mirror ?? [0, 0, 0, 0]),
+    ...(f.sea ? [f.sea.ripples, f.sea.size, (f.sea.windDeg * Math.PI) / 180, f.sea.phase, f.sea.cycles, f.sea.free ? 1 : 0, 0, 0] : [0, 0, 0, 0, 0, 0, 0, 0]),
   ]);
 }
 
@@ -2644,6 +2651,8 @@ async function renderModelPartsBase(
     sunOff: 1 - Math.min(1, Math.max(0, p.sun ?? 1)),
     // several views averaged filter by themselves: their pictures are read half as blurred
     aa: [improved ? (opts.aaView && !opts.aaView.specular ? 0.5 : 1) : 0, specular ? 1 : 0],
+    // one set of ripples per scene: the first sea's
+    sea: parts.find((q) => q.sea && q.sea.ripples > 0)?.sea,
     mirror: opts.mirrorClip ? [2, opts.mirrorClip.height, opts.mirrorClip.tolerance, 0] : mirrorTex ? [1, mirror!.height, mirror!.tolerance, mirrorTex.mipLevelCount - 1] : undefined,
   });
   const frameBuf = gpu.scratch(frame.byteLength, GPUBufferUsage.UNIFORM, 'model-3d scene frame');
@@ -2845,7 +2854,7 @@ async function renderModelPartsBase(
           color = mode === 0 ? [v[0], v[1], v[2], 1] : [color[0] * v[0], color[1] * v[1], color[2] * v[2], color[3]];
           mode = mode || 1;
         }
-        writeInstance(data, k * INST_FLOATS, q.matrix, rotationOf(q.matrix), color, mode, { smooth: 0, flat: 1, unlit: 2 }[q.shading ?? 'smooth'], q.catcher ? 1 : 0, mirror?.members.has(q) ? 1 : 0);
+        writeInstance(data, k * INST_FLOATS, q.matrix, rotationOf(q.matrix), color, mode, { smooth: 0, flat: 1, unlit: 2 }[q.shading ?? 'smooth'], q.catcher ? 1 : 0, (mirror?.members.has(q) ? 1 : 0) + (q.sea && q.sea.ripples > 0 ? 2 : 0));
       });
       const ibuf = gpu.scratch(bytes, GPUBufferUsage.STORAGE, 'model-3d instances');
       device.queue.writeBuffer(ibuf, 0, data);

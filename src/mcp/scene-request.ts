@@ -151,7 +151,7 @@ export interface SceneInput {
   ambient?: number;
   sky?: string | { sky?: string; brightness?: number; turn?: number; clouds?: CloudLook; cover?: number; wind?: number };
   backdrop?: string | [string, string];
-  sea?: { y?: number; waves?: number; color?: string };
+  sea?: { y?: number; waves?: number; color?: string; ripples?: number; wind?: number; calm?: boolean; choppy?: boolean };
   haze?: number | { amount?: number; color?: string; from?: number };
   weather?: 'rain' | { type?: 'rain'; amount?: number };
   camera?: CameraDef;
