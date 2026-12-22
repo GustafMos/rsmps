@@ -48,6 +48,8 @@ export interface RtRequest {
   lightsKey?: string;
   /** WGSL of `skyToDisplay` (model-render's TONE_WGSL), passed in so this module does not import model-render's code. */
   toneWgsl: string;
+  /** "Antialiasing" other than Fast. */
+  aa?: boolean;
 }
 
 export type RtAnswer = { kind: 'picture'; image: ImageValue; depth: ImageValue | null } | { kind: 'raster' };
@@ -290,6 +292,7 @@ function requestHash(r: RtRequest, parts: readonly ModelPart[]): { key: string; 
   h.num(r.skyBehind ? 1 : 0); h.num(r.passes);
   if (r.ground) { h.num(r.ground.y); h.nums(r.ground.center); h.num(r.ground.radius); h.num(r.ground.strength); hs.num(r.ground.y); hs.nums(r.ground.center); hs.num(r.ground.radius); hs.num(r.ground.strength); } else { h.num(-2); hs.num(-2); }
   h.str(r.lightsKey ?? '');
+  if (r.aa) h.str('aa');
   // traced smoke and fire: every number of the box and its look (a playing fire is a new picture each frame); the atlas only by identity
   for (const q of rtTracedGases(r.parts)) {
     const g = q.volume!.gas!;
@@ -438,6 +441,7 @@ function frameOf(r: RtRequest, seed: number, cdf: GPUTexture | null): RtFrame {
     volumes: volumesOf(r),
     volLaterSteps: VOL_LATER_STEPS,
     volShadowSteps: VOL_SHADOW_STEPS,
+    aa: r.aa,
   };
 }
 
@@ -448,7 +452,7 @@ function resolve(r: RtRequest, gpu: NodeGpu, accum: RtAccum, passes: number, par
     { buffer: accum.buffer, cover: accum.cover, width: accum.width, height: accum.height },
     { normalDepth: { texture: accum.normalDepth }, albedo: { texture: accum.albedo } },
     passes,
-    { sky: !!r.sky, toneWgsl: r.toneWgsl, skyBehind: r.skyBehind, unit: r.unit, partial },
+    { sky: !!r.sky, toneWgsl: r.toneWgsl, skyBehind: r.skyBehind, unit: r.unit, partial, keepEdges: r.aa },
   );
   if (!r.wantDepth) {
     gpu.recycle(out.depth);

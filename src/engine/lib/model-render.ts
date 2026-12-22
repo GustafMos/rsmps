@@ -2337,6 +2337,7 @@ async function renderModelPartsBase(
         lights: rtLights,
         lightsKey: rtFire.length || rtLamps.length ? `${fireLightsKey(rtFire)}${rtLamps.length ? `|${lampsKey(rtLamps)}` : ''}` : undefined,
         toneWgsl: TONE_WGSL,
+        aa: opts.aa?.improved === true,
       });
     } finally {
       for (const b of rtTemp) gpu.releaseScratch(b);
