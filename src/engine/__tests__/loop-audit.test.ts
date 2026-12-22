@@ -235,6 +235,8 @@ export const ROWS: Row[] = [
   { id: 'analog-video', note: 'tracking band 2 alone', params: { animate: true, tracking: 0.6, trackCycles: 2 }, input: 'img', exact: true },
   { id: 'analog-video', note: 'noise + jitter + tearing (hashed per frame)', params: { animate: true, noise: 0.3, jitter: 2, tearing: 0.4, headSwitch: 0.5 }, input: 'img', exact: true },
   { id: 'analog-video', note: 'dropouts flicker 7', params: { animate: true, dropouts: 0.6, speckFlicker: 7 }, input: 'img', exact: true },
+  { id: 'crt', note: 'movement', params: { motion: 1 }, input: 'img', exact: true },
+  { id: 'crt-display', note: 'movement alone', params: { outputScale: 'same', motion: 1 }, input: 'img', exact: true },
   { id: 'crt-display', note: 'noise alone', params: { outputScale: 'same', noise: 0.5 }, input: 'img', exact: true },
   { id: 'crt-display', note: 'hum 3 alone', params: { outputScale: 'same', hum: 0.8, humCycles: 3 }, input: 'img', exact: true },
   { id: 'crt-display', note: 'interlace alone', params: { outputScale: 'same', interlace: 0.8 }, input: 'img', exact: true, seam: 'skip' },

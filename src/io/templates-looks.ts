@@ -57,7 +57,7 @@ export function oscilloscopePortraitGraph(): GraphDoc {
         { id: 'm4', type: 'merge', at: [1280, 0], label: 'Add right eye' },
         { id: 'm5', type: 'merge', at: [1600, 0], label: 'Add mouth' },
         { id: 'scope', type: 'wave-lines', at: [1920, 0], label: 'Brightness wiggles the lines', params: { lines: 44, shape: 'straight', wiggle: 1, width: 3.5, lineColor: [0.25, 1, 0.45, 1], background: [0, 0.02, 0.005, 1], glow: 0.6, speed: 2 } },
-        { id: 'crt', type: 'crt-display', at: [2240, 0], label: 'Phosphor screen', params: { preset: 'terminal', glow: 0.7, scanStrength: 0.2 } },
+        { id: 'crt', type: 'crt-display', at: [2240, 0], label: 'Phosphor screen', params: { preset: 'terminal', glow: 0.7, scanStrength: 0.2, motion: 0.5 } },
         { ...OUT, at: [2560, 0] },
       ],
       ['bg>m1.background', 'shoulders>m1.foreground', 'm1>m2.background', 'head>m2.foreground', 'm2>m3.background', 'eyeL>m3.foreground', 'm3>m4.background', 'eyeR>m4.foreground', 'm4>m5.background', 'mouth>m5.foreground', 'm5>scope', 'scope>crt', 'crt>out'],

@@ -9,7 +9,7 @@ A physically motivated cathode-ray-tube emulation in linear light, built for pix
 1. Wire a picture into Image.
 2. You can also wire a mask into Mask (optional).
 3. Change Look and Scan lines in the panel until it looks right.
-4. Use the Image output: wire it into the next effect, or into Output to see the result.
+4. Press play to see the tube move (Movement), and wire Image into Output to keep the result.
 
 ## Needs to be wired
 
@@ -31,6 +31,12 @@ A physically motivated cathode-ray-tube emulation in linear light, built for pix
 - **Beam width** _(advanced)_: Width of a dark line, in line spacings. Starts at 0.2. Goes from 0.1 to 0.8.
 - **Beam bloom** _(advanced)_: Bright lines get fatter and fill the gaps. Starts at 0.15. Goes from 0 to 0.6.
 - **Interlace flicker** _(advanced)_: Alternate lines dim on alternate frames. Animates; off by default. Starts at 0. Goes from 0 to 1.
+- **Movement**: Life in the tube: a rolling refresh, flicker, unsteady lines and signal grain. 0 = a still screen. The Clean LCD look has none: an LCD has no beam. Starts at 0.5. Goes from 0 to 1.
+- **Refresh roll** _(advanced)_: A soft bright band moving down the screen. Starts at 0.5. Goes from 0 to 1.
+- **Roll speed** _(advanced)_: How often the band crosses the screen. Starts at 3 cycles per loop, or per second (the unit button). Goes from 1 to 24, whole numbers only.
+- **Flicker** _(advanced)_: Small changes of brightness from frame to frame. Starts at 0.5. Goes from 0 to 1.
+- **Line jitter** _(advanced)_: Scan lines shake and wave sideways. Starts at 0.5. Goes from 0 to 1.
+- **Signal grain** _(advanced)_: Fine noise running along the lines. Starts at 0.5. Goes from 0 to 1.
 - **Phosphor mask**: Choices: None; Aperture grille; Slot mask; Shadow mask; Fine. Starts as Aperture grille.
 - **Mask pitch** _(advanced)_: Width of one red-green-blue triad, in source pixels (never narrower than 3 output pixels). 1 = one triad per art pixel. Starts at 0.5 pixels. Goes from 0.25 to 16.
 - **Mask strength**: Starts at 0.6. Goes from 0 to 1.

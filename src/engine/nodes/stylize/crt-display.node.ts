@@ -6,6 +6,7 @@ import type { ImageValue } from '../../types';
 import { gaussianBlur } from '../filter/blur.node';
 import { liveDelayParam } from '../../lib/live-delay';
 import { rateClock, rateTurns } from '../../lib/rate-clock';
+import { TUBE_MOTION_WGSL, tubeMotion } from '../../lib/tube-motion';
 
 /**
  * Parameter bundles for the look presets. A preset wins over the matching params below;
@@ -40,7 +41,7 @@ const PRESETS: Record<string, Record<string, number | string | boolean>> = {
   lcd: {
     blendDither: 0.1, colorBleed: 0, scanStrength: 0.8, beamWidth: 0.22, beamBloom: 0.08, interlace: 0,
     maskType: 'none', maskPitch: 0.5, maskStrength: 0, glow: 0.1, halation: 0, curveX: 0, curveY: 0, cornerRadius: 0,
-    saturation: 1, brightness: 1.05, colorTemp: 6500, vignette: 0, convergence: 0, phosphor: 'rgb', noise: 0, blackLevel: 0,
+    saturation: 1, brightness: 1.05, colorTemp: 6500, vignette: 0, convergence: 0, phosphor: 'rgb', noise: 0, blackLevel: 0, motion: 0,
   },
 };
 
@@ -65,14 +66,14 @@ export default defineNode({
       'Wire a picture into Image.',
       'You can also wire a mask into Mask (optional).',
       'Change Look and Scan lines in the panel until it looks right.',
-      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+      'Press play to see the tube move (Movement), and wire Image into Output to keep the result.',
     ],
     needs: [
       { input: 'image', hint: 'Wire a picture here.' },
     ],
     seeAlso: ['crt', 'scanlines', 'analog-video'],
   },
-  keywords: ['crt', 'tube', 'television', 'monitor', 'scanlines', 'phosphor', 'aperture grille', 'trinitron', 'shadow mask', 'retro', 'arcade', 'pvm', 'curvature', 'pixel art', 'bloom'],
+  keywords: ['crt', 'tube', 'television', 'monitor', 'scanlines', 'phosphor', 'aperture grille', 'trinitron', 'shadow mask', 'retro', 'arcade', 'pvm', 'curvature', 'pixel art', 'bloom', 'movement', 'flicker', 'refresh', 'alive'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   maskable: true,
@@ -127,6 +128,12 @@ export default defineNode({
     beamWidth: { advanced: true, type: 'number', default: 0.2, min: 0.1, max: 0.8, step: 0.01, label: 'Beam width', group: 'Scan lines', hint: 'Width of a dark line, in line spacings.' },
     beamBloom: { advanced: true, type: 'number', default: 0.15, min: 0, max: 0.6, step: 0.01, label: 'Beam bloom', aka: ['Bright lines grow'], group: 'Scan lines', hint: 'Bright lines get fatter and fill the gaps.' },
     interlace: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Interlace flicker', group: 'Scan lines', hint: 'Alternate lines dim on alternate frames. Animates; off by default.' },
+    motion: { type: 'number', default: 0.5, absent: 0, min: 0, max: 1, step: 0.01, label: 'Movement', group: 'Movement', hint: 'Life in the tube: a rolling refresh, flicker, unsteady lines and signal grain. 0 = a still screen. The Clean LCD look has none: an LCD has no beam.' },
+    roll: { advanced: true, type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Refresh roll', group: 'Movement', hint: 'A soft bright band moving down the screen.', visibleIf: (p) => (p.motion as number) > 0 },
+    rollCycles: { advanced: true, type: 'number', default: 3, min: 1, max: 24, step: 1, integer: true, unit: 'cycles', label: 'Roll speed', group: 'Movement', hint: 'How often the band crosses the screen.', visibleIf: (p) => (p.motion as number) > 0 },
+    flicker: { advanced: true, type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Flicker', group: 'Movement', hint: 'Small changes of brightness from frame to frame.', visibleIf: (p) => (p.motion as number) > 0 },
+    jitter: { advanced: true, type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Line jitter', group: 'Movement', hint: 'Scan lines shake and wave sideways.', visibleIf: (p) => (p.motion as number) > 0 },
+    grain: { advanced: true, type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Signal grain', group: 'Movement', hint: 'Fine noise running along the lines.', visibleIf: (p) => (p.motion as number) > 0 },
     maskType: {
       type: 'enum',
       default: 'aperture',
@@ -235,6 +242,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       }
     }
 
+    const move = tubeMotion(ctx.time, p);
+
     // --- (b) horizontal beam response: one row per picture line, output width ------------------
     const tint = PHOSPHORS[p.phosphor as string];
     const sigma = 0.12 + p.blendDither * 1.1;
@@ -252,22 +261,25 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
         tint: tint ?? [1, 1, 1],
         field: 0,
         interlace: 0,
+        ...(move && { frame: move.frame, turns: move.turns, lh: H / (lines * W), jitter: move.jitter, grain: move.grain, flicker: move.flicker }),
       },
-      wgsl: /* wgsl */ `
+      wgsl: /* wgsl */ `${move ? TUBE_MOTION_WGSL : ''}
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let ws = f32(textureDimensions(pic).x);
   let rowUv = (floor(px.y) + 0.5) / u.size.y;
   let sg = max(vec3f(u.sigma) * (vec3f(1.0) + vec3f(u.bleed, 0.0, u.bleed)), vec3f(0.06));
   var acc = vec3f(0.0);
   var wsum = vec3f(0.0);
+  let x = ${move ? 'uv.x + tubeJitter(floor(px.y), u.size.y, u.lh, u.frame, u.turns, u.jitter)' : 'uv.x'};
   for (var k = -12; k <= 12; k++) {
     let off = f32(k) * 0.5;
-    let c = textureSampleLevel(pic, ${exactRows ? 'smpNearest' : 'smp'}, vec2f(uv.x + off / ws, rowUv), 0.0);
+    let c = textureSampleLevel(pic, ${exactRows ? 'smpNearest' : 'smp'}, vec2f(x + off / ws, rowUv), 0.0);
     let w = exp(-(off * off) / (2.0 * sg * sg));
     acc += pow(max(c.rgb, vec3f(0.0)), vec3f(u.gamma)) * w;
     wsum += w;
   }
   var rgb = acc / wsum;
+  ${move ? 'rgb = tubeGrain(rgb, uv.x / (0.5 * u.lh), floor(px.y), u.frame, u.grain) * tubeShimmer(floor(px.y), u.frame, u.flicker);' : ''}
   if (u.mono > 0.5) { rgb = vec3f(luma(rgb)) * u.tint; }
   return vec4f(rgb, 1.0);
 }`,
@@ -302,8 +314,9 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
         edge: p.edgeSoftness,
         conv: p.convergence * scale,
         bezel: p.bezelReflection,
+        ...(move && { roll: move.roll, head: move.head, flick: move.gain }),
       },
-      wgsl: /* wgsl */ `
+      wgsl: /* wgsl */ `${move ? TUBE_MOTION_WGSL : ''}
 fn maskWeights(px: vec2f) -> vec3f {
   let sg = 0.17;
   let avg = sg * 2.5066;
@@ -400,6 +413,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     let fade = exp(-dist * 9.0) * u.bezel * 0.18;
     rgb = vec3f(scanChannel(m.y * u.lines, m.x, 0), scanChannel(m.y * u.lines, m.x, 1), scanChannel(m.y * u.lines, m.x, 2)) * fade;
   }
+  ${move ? 'rgb = rgb * (tubeRoll(wuv.y, u.head, u.roll) * u.flick);' : ''}
   return vec4f(rgb, cover);
 }`,
     });

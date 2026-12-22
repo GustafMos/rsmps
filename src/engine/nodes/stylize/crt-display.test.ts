@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { LOOP_SEAM_OK, harness } from '../../testing';
 import { movingBarSource, timeChain } from '../../lib/fx-testutil';
+import { tubeFrame } from '../../lib/tube-testutil';
 
-const OFF = { glow: 0, halation: 0, vignette: 0, convergence: 0, curveX: 0, curveY: 0, cornerRadius: 0, maskType: 'none', blackLevel: 0, saturation: 1 };
+const OFF = { glow: 0, halation: 0, vignette: 0, convergence: 0, curveX: 0, curveY: 0, cornerRadius: 0, maskType: 'none', blackLevel: 0, saturation: 1, motion: 0 };
 
 describe('crt-display', () => {
   it('Auto output size enlarges small pixel art by a whole number', async () => {
@@ -98,11 +99,11 @@ describe('crt-display', () => {
     expect(a.at(32 + 14, 32)[0]).toBeGreaterThan(b.at(32 + 14, 32)[0] + 5);
     const outs = new Set<string>();
     for (const preset of ['arcade', 'consumer', 'trinitron', 'portable', 'terminal', 'lcd']) {
-      const px = await t.pixels((await t.run('crt-display', { preset }, { image: src })).image as never);
+      const px = await t.pixels((await t.run('crt-display', { preset, motion: 0 }, { image: src })).image as never);
       outs.add(Array.from(px.at(30, 20)).join());
     }
     expect(outs.size).toBeGreaterThan(3);
-    const term = await t.pixels((await t.run('crt-display', { preset: 'terminal' }, { image: t.solid(16, 16, [200, 100, 200, 255]) })).image as never);
+    const term = await t.pixels((await t.run('crt-display', { preset: 'terminal', motion: 0 }, { image: t.solid(16, 16, [200, 100, 200, 255]) })).image as never);
     const c = term.at(60, 60);
     expect(c[1]).toBeGreaterThan(c[0]);
     expect(c[1]).toBeGreaterThan(c[2]);
@@ -142,8 +143,8 @@ describe('crt-display flat screen', () => {
     const t = await harness();
     const src = t.solid(160, 120, [200, 200, 200, 255]);
     for (const preset of ['arcade', 'portable', 'consumer']) {
-      const curved = await t.pixels((await t.run('crt-display', { preset, outputScale: 'same' }, { image: src })).image as never);
-      const flat = await t.pixels((await t.run('crt-display', { preset, outputScale: 'same', curved: false }, { image: src })).image as never);
+      const curved = await t.pixels((await t.run('crt-display', { preset, outputScale: 'same', motion: 0 }, { image: src })).image as never);
+      const flat = await t.pixels((await t.run('crt-display', { preset, outputScale: 'same', curved: false, motion: 0 }, { image: src })).image as never);
       const lum = (c: number[]) => c[0] + c[1] + c[2];
       expect(lum(flat.at(1, 1)) + lum(flat.at(158, 118))).toBeGreaterThan(lum(curved.at(1, 1)) + lum(curved.at(158, 118)) + 60);
       expect(flat.at(0, 0)[3]).toBe(255);
@@ -166,8 +167,8 @@ describe('crt-display glow quality', () => {
     ];
     for (const [name, params, [w, h], bound] of cases) {
       const src = picture(w, h)(t);
-      const fast = await t.pixels((await t.run('crt-display', params, { image: src })).image as never);
-      const precise = await t.pixels((await t.run('crt-display', { ...params, glowQuality: 'precise' }, { image: src })).image as never);
+      const fast = await t.pixels((await t.run('crt-display', { ...params, motion: 0 }, { image: src })).image as never);
+      const precise = await t.pixels((await t.run('crt-display', { ...params, motion: 0, glowQuality: 'precise' }, { image: src })).image as never);
       let sum = 0;
       for (let i = 0; i < fast.data.length; i++) sum += Math.abs(fast.data[i] - precise.data[i]);
       const mean = sum / fast.data.length;
@@ -187,5 +188,42 @@ describe('crt-display glow quality', () => {
       expect(Math.abs(fast.at(64 + d, 64)[0] - fast.at(64, 64 + d)[0]), `even +${d}`).toBeLessThan(6);
     }
     expect(precise.at(64 + 14, 64)[0]).toBeGreaterThan(20);
+  });
+});
+
+describe('crt-display movement', () => {
+  const means = async (t: Awaited<ReturnType<typeof harness>>, type: string, params: Record<string, unknown>) => {
+    const src = t.solid(32, 32, [150, 150, 150, 255]);
+    const project = { fps: 10, duration: 2, loop: true };
+    const out: number[] = [];
+    for (let f = 0; f < 20; f++) {
+      const px = await t.pixels((await t.run(type, params, { image: src }, { seconds: f / 10, project })).image as never);
+      let sum = 0;
+      for (let i = 0; i < px.data.length; i += 4) sum += px.data[i] + px.data[i + 1] + px.data[i + 2];
+      out.push(sum / (px.data.length / 4));
+    }
+    return out;
+  };
+
+  it('moves over a solid picture, loops, and never changes the mean brightness by more than 10%', async () => {
+    const t = await harness();
+    const src = t.solid(32, 32, [150, 150, 150, 255]);
+    const r = await t.loopCheck('crt-display', { outputScale: '2', motion: 0.5 }, { image: src });
+    expect(r.seam).toBeLessThan(LOOP_SEAM_OK);
+    expect(r.motion).toBeGreaterThan(0.5);
+    for (const motion of [0.5, 1]) {
+      const m = await means(t, 'crt-display', { outputScale: '2', motion, roll: 1, flicker: 1, jitter: 1, grain: 1 });
+      expect(Math.max(...m) / Math.min(...m), `movement ${motion}`).toBeLessThan(1.1);
+    }
+  });
+
+  it('a node saved before Movement stays still, and so does the Clean LCD look', async () => {
+    const t = await harness();
+    const src = t.fromFn(16, 16, (x, y) => [x * 16, y * 16, 128, 255]);
+    const old = await tubeFrame(t, 'crt-display', src, { outputScale: 'same' });
+    expect(old).toEqual(await tubeFrame(t, 'crt-display', src, { outputScale: 'same' }, 0));
+    expect(old).not.toEqual(await tubeFrame(t, 'crt-display', src, { outputScale: 'same' }, 0.5));
+    const lcd = await t.loopCheck('crt-display', { preset: 'lcd', outputScale: 'same', motion: 1 }, { image: src });
+    expect(lcd.motion).toBe(0);
   });
 });

@@ -9,7 +9,7 @@ Old tube-television look in one node: curved screen, scanlines, RGB phosphor mas
 1. Wire a picture into Image.
 2. You can also wire a mask into Mask (optional).
 3. Change Screen curvature, Scanlines and RGB phosphor mask in the panel until it looks right.
-4. Use the Image output: wire it into the next effect, or into Output to see the result.
+4. Press play to see the tube move (Movement), and wire Image into Output to keep the result.
 
 ## Needs to be wired
 
@@ -22,6 +22,7 @@ Old tube-television look in one node: curved screen, scanlines, RGB phosphor mas
 - **RGB phosphor mask**: Starts at 0.3. Goes from 0 to 1.
 - **Glow**: Starts at 0.35. Goes from 0 to 1.
 - **Line size**: Height of one scanline; the phosphor stripes use the same size. Starts at 3 pixels. Goes from 1.5 to 24.
+- **Movement**: Life in the tube: a rolling refresh, flicker and unsteady lines. 0 = a still screen. Starts at 0.5. Goes from 0 to 1.
 - **Black outside**: A switch, on to start with.
 - **Red**: A switch, on to start with.
 - **Green**: A switch, on to start with.
