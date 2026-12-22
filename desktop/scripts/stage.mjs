@@ -23,6 +23,7 @@ cpSync(join(root, 'desktop', 'backups.mjs'), join(stage, 'backups.mjs')); // imp
 cpSync(join(root, 'desktop', 'crash.mjs'), join(stage, 'crash.mjs'));
 cpSync(join(root, 'desktop', 'capture.mjs'), join(stage, 'capture.mjs')); // Screen Capture helpers, imported by main.mjs
 cpSync(join(root, 'desktop', 'displays.mjs'), join(stage, 'displays.mjs')); // Output window / Display helpers, imported by main.mjs
+cpSync(join(root, 'desktop', 'menu.mjs'), join(stage, 'menu.mjs')); // menu model and window actions, imported by main.mjs
 cpSync(join(root, 'desktop', 'webpage.mjs'), join(stage, 'webpage.mjs')); // Web Page node helpers, imported by main.mjs
 cpSync(join(root, 'desktop', 'build', 'phone-server.mjs'), join(stage, 'phone-server.mjs'));
 cpSync(join(root, 'desktop', 'build', 'mcp-server.mjs'), join(stage, 'mcp-server.mjs')); // built-in MCP server for AI assistants (bundled)
