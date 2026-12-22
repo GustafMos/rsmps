@@ -298,7 +298,7 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
   if (input.sea) {
     const s = input.sea;
     const waves = (s.waves ?? extent * 0.008) * world.k;
-    const color = s.color ?? '#10324a';
+    const color = s.color ?? '#1a3038';
     water = addNode(b, 'sea', 'water-surface', {
       preset: 'custom',
       ripples: r4(clamp(s.ripples ?? (s.calm ? 0.2 : s.choppy ? 0.85 : 0.4), 0, 1)),

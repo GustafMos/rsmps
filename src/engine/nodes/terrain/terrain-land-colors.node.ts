@@ -61,6 +61,7 @@ export default defineNode({
     edge: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Edge noise', hint: '0 = clean, smooth borders between the layers. 1 = ragged, natural borders and a little speckle.' },
     ...(Object.fromEntries(LAND_LAYERS.map((k) => [`${k}Color`, colorParam(k)])) as Record<`${LandLayer}Color`, ReturnType<typeof colorParam>>),
     forest: { type: 'number', default: 1, min: 0, max: 2, step: 0.01, label: 'Forest floor', advanced: true, group: 'Rules', hint: '0 = no forest floor, 1 = as the Look says, 2 = more of it.' },
+    steep: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Steep rock', aka: ['cliff color', 'rock on cliffs'], hint: 'Rock colour in bands on every steep wall, also thin ones such as cliff layers, over grass and snow. 0 = off.' },
     snowSlope: { type: 'number', default: 56, min: 10, max: 90, step: 1, unit: 'deg', label: 'Snow clings up to', advanced: true, group: 'Rules', hint: 'The steepest slope that still holds snow. Steeper rock faces stay bare.' },
     tile: { type: 'number', default: 0.125, min: 0.02, max: 1, step: 0.005, label: 'Tile size', advanced: true, group: 'Rules', hint: 'How big one repeat of a wired texture picture is, as a part of the land (0.125 = it repeats 8 times across).' },
     seed: { type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Seed', advanced: true, group: 'Rules', hint: 'Another number moves the ragged edges and forest patches.' },
@@ -93,7 +94,7 @@ export default defineNode({
       textures: { src: terrainTex(src), river, ...cs.textures },
       uniforms: {
         ...cs.uniforms,
-        ...landUniforms({ look: p.look, snowShift: p.snowShift, rock: p.rock, sand: p.sand, edge: p.edge, forest: p.forest, snowSlope: p.snowSlope, seed: p.seed, tile: p.tile, shade: p.shade, bands: p.bands, colors: {} }),
+        ...landUniforms({ look: p.look, snowShift: p.snowShift, rock: p.rock, sand: p.sand, edge: p.edge, forest: p.forest, snowSlope: p.snowSlope, seed: p.seed, steep: p.steep, tile: p.tile, shade: p.shade, bands: p.bands, colors: {} }),
         texel: 1 / src.size,
       },
       wgsl: `${TERRAIN_NOISE_WGSL}\n${cs.wgsl}\n${fns}\n${landShader('', !!river)}`,

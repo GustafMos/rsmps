@@ -6,6 +6,30 @@ const QUALITY: Record<string, number> = { draft: 64, normal: 160, high: 288 };
 /** Largest radius (in texels) the gather pass ever works at; bigger blurs are done on a smaller copy and upsampled. */
 const WORK_RADIUS = 4;
 
+/**
+ * Clean edges, the last step: a pixel just outside something sharp still holds a part of it (the antialiased outline reaches further
+ * than the one depth per pixel says). How big a part is read from the colours across the outline; that part stays on top of the blur.
+ */
+const EDGE_WGSL = /* wgsl */ `let here = textureSampleLevel(src, smpNearest, uv, 0.0);
+  var out = mix(here, blur, k);
+  if (k < 0.5) { return out; }
+  let texel = 1.0 / vec2f(textureDimensions(src));
+  var sharpest = coc;
+  var off = vec2f(0.0);
+  let around = array<vec2f, 8>(vec2f(1.0, 0.0), vec2f(-1.0, 0.0), vec2f(0.0, 1.0), vec2f(0.0, -1.0), vec2f(1.0, 1.0), vec2f(-1.0, 1.0), vec2f(1.0, -1.0), vec2f(-1.0, -1.0));
+  for (var i = 0; i < 8; i++) {
+    let n = textureSampleLevel(depth, smp, uv + around[i] * texel, 0.0).r;
+    let c = clamp((abs(n - u.focus) - u.range) / u.denom, 0.0, 1.0);
+    if (c < sharpest) { sharpest = c; off = around[i]; }
+  }
+  let kn = smoothstep(0.0, 1.5, sharpest * u.radius);
+  if (kn >= 0.5) { return out; }
+  let front = textureSampleLevel(src, smpNearest, uv + off * texel, 0.0);
+  let behind = textureSampleLevel(src, smpNearest, uv - off * texel, 0.0);
+  let span = front - behind;
+  let part = clamp(dot(here - behind, span) / max(dot(span, span), 0.0005), 0.0, 0.5);
+  return mix(out, front, part * (1.0 - kn));`;
+
 export default defineNode({
   id: 'lens-blur',
   title: 'Defocus',
@@ -61,6 +85,7 @@ export default defineNode({
     },
     focus: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Focal distance', aka: ['Focus depth'], group: 'Depth map', hint: 'Depth value (0..1) that stays sharp. Only used when a depth image is wired.' },
     range: { type: 'number', default: 0.1, min: 0, max: 0.95, step: 0.01, label: 'Depth of field', aka: ['In-focus range'], group: 'Depth map', hint: 'Depth band around the focus that stays fully sharp.' },
+    cleanEdges: { type: 'bool', default: true, absent: false, label: 'Clean edges', aka: ['No halo'], group: 'Depth map', hint: 'What is sharp stays out of the blur behind it: no glowing rim or bright specks along its outline. Only used with a depth picture.' },
   },
   heavy: {
     best: () => ({ quality: 'high' }),
@@ -82,6 +107,31 @@ export default defineNode({
     const taps = Math.round(QUALITY[p.quality] * (ctx.quality === 'preview' ? 0.5 : 1));
     const depthUniforms = { focus: p.focus, range: p.range, denom: Math.max(Math.max(p.focus, 1 - p.focus) - p.range, 0.05) };
 
+    // Clean edges: how blurred every pixel is, with the sharp ones grown by a pixel (an antialiased outline pixel mixes both sides, and
+    // none of that mix may be smeared into the background). The blur below then takes only from what is itself out of focus.
+    const clean = !!depth && p.cleanEdges;
+    const coc = clean
+      ? gpu.pass({
+          label: 'lens-coc',
+          size: src,
+          format: 'rgba16float',
+          textures: { depth },
+          uniforms: depthUniforms,
+          wgsl: /* wgsl */ `
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let texel = 1.0 / vec2f(textureDimensions(depth));
+  var m = 1.0;
+  for (var j = -1; j <= 1; j++) {
+    for (var i = -1; i <= 1; i++) {
+      let d = textureSampleLevel(depth, smp, uv + vec2f(f32(i), f32(j)) * texel, 0.0).r;
+      m = min(m, clamp((abs(d - u.focus) - u.range) / u.denom, 0.0, 1.0));
+    }
+  }
+  return vec4f(m, 0.0, 0.0, 1.0);
+}`,
+        })
+      : null;
+
     // 1. linear-light premultiplied copies at working resolution (box filtered): boost-weighted colour+alpha, and the weights.
     //    Weighting is done per full-resolution texel, so small bright lights keep their punch after downsampling.
     const prepWgsl = (out: string) => /* wgsl */ `
@@ -93,21 +143,27 @@ fn boost(c: vec4f) -> f32 {
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let texel = 1.0 / vec2f(textureDimensions(src));
   var acc = vec4f(0.0);
-  var wacc = 0.0;
+  var wacc = 0.0;${clean ? '\n  var cacc = 0.0;' : ''}
   for (var j = -1; j <= 1; j++) {
     for (var i = -1; i <= 1; i++) {
       let s = unpremul(textureSampleLevel(src, smp, uv + vec2f(f32(i), f32(j)) * u.step * texel, 0.0));
       let c = vec4f(srgbToLinear(s.rgb) * s.a, s.a);
-      let w = boost(c);
+      ${
+        clean
+          ? `let k = textureSampleLevel(coc, smpNearest, uv + vec2f(f32(i), f32(j)) * u.step * texel, 0.0).r;
+      let w = boost(c) * max(clamp(k * u.radius, 0.0, 1.0), 0.001);
+      cacc += w * k;`
+          : 'let w = boost(c);'
+      }
       acc += c * w;
       wacc += w;
     }
   }
   ${out}
 }`;
-    const prepOpts = { size: low, format: 'rgba16float' as const, textures: { src }, uniforms: { step: down / 3, gain: p.highlightGain, thr: Math.pow(p.highlightThreshold, 2.2) } };
+    const prepOpts = { size: low, format: 'rgba16float' as const, textures: { src, coc: coc ?? null }, uniforms: { step: down / 3, gain: p.highlightGain, thr: Math.pow(p.highlightThreshold, 2.2), radius: p.radius } };
     const lin = gpu.pass({ ...prepOpts, label: 'lens-prep', wgsl: prepWgsl('return acc / 9.0;') });
-    const wts = gpu.pass({ ...prepOpts, label: 'lens-weights', wgsl: prepWgsl('return vec4f(wacc / 9.0);') });
+    const wts = gpu.pass({ ...prepOpts, label: 'lens-weights', wgsl: prepWgsl(clean ? 'return vec4f(wacc, cacc, 0.0, 0.0) / 9.0;' : 'return vec4f(wacc / 9.0);') });
 
     // 2. bounded gather: golden-angle spiral over a disc/polygon, weights boost highlights (and respect depth)
     const hasDepth = !!depth;
@@ -124,6 +180,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
         ...depthUniforms,
       },
       wgsl: /* wgsl */ `
+${clean ? `
+fn cocOf(w: vec4f) -> f32 { return w.g / max(w.r, 0.000001); }` : ''}
 fn polyScale(theta: f32) -> f32 {
   if (u.sides < 1.0) { return 1.0; }
   let seg = TAU / u.sides;
@@ -138,8 +196,15 @@ fn cocAt(uv: vec2f) -> f32 {
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let texel = 1.0 / vec2f(textureDimensions(lin));
   let centre = textureSampleLevel(lin, smp, uv, 0.0);
-  ${hasDepth ? 'let rad = u.radius * cocAt(uv);' : 'let rad = u.radius;'}
-  if (rad < 0.35) { return centre / max(textureSampleLevel(wts, smp, uv, 0.0).r, 0.0001); }
+  ${
+    clean
+      ? `let own = textureSampleLevel(wts, smp, uv, 0.0);
+  // nothing here is out of focus, yet the pixels of an outline beside it need the background that goes on behind: gather it
+  let rad = select(u.radius * cocOf(own), u.radius, own.r < 0.05);
+  if (rad < 0.35) { return centre / max(own.r, 0.000001); }`
+      : `${hasDepth ? 'let rad = u.radius * cocAt(uv);' : 'let rad = u.radius;'}
+  if (rad < 0.35) { return centre / max(textureSampleLevel(wts, smp, uv, 0.0).r, 0.0001); }`
+  }
   var acc = centre;
   var wsum = textureSampleLevel(wts, smp, uv, 0.0).r;
   let n = i32(clamp(u.taps, 8.0, 320.0));
@@ -152,10 +217,16 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     let tuv = uv + off * texel;
     let c = textureSampleLevel(lin, smp, tuv, 0.0);
     var wt = ps * ps;
-    ${hasDepth ? 'wt = wt * clamp(u.radius * cocAt(tuv) - length(off) + 1.0, 0.0, 1.0);' : ''}
-    acc += c * wt; wsum += textureSampleLevel(wts, smp, tuv, 0.0).r * wt;
+    ${
+      clean
+        ? `let tw = textureSampleLevel(wts, smp, tuv, 0.0);
+    wt = wt * clamp(u.radius * cocOf(tw) - length(off) + 1.0, 0.0, 1.0);
+    acc += c * wt; wsum += tw.r * wt;`
+        : `${hasDepth ? 'wt = wt * clamp(u.radius * cocAt(tuv) - length(off) + 1.0, 0.0, 1.0);' : ''}
+    acc += c * wt; wsum += textureSampleLevel(wts, smp, tuv, 0.0).r * wt;`
+    }
   }
-  return acc / wsum;
+  return acc / ${clean ? 'max(wsum, 0.000001)' : 'wsum'};
 }`,
     });
 
@@ -175,7 +246,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       ? `let d = textureSampleLevel(depth, smp, uv, 0.0).r;
   let coc = clamp((abs(d - u.focus) - u.range) / u.denom, 0.0, 1.0);
   let k = smoothstep(0.0, 1.5, coc * u.radius);
-  return mix(textureSampleLevel(src, smpNearest, uv, 0.0), blur, k);`
+  ${clean ? EDGE_WGSL : 'return mix(textureSampleLevel(src, smpNearest, uv, 0.0), blur, k);'}`
       : 'return blur;'
   }
 }`,

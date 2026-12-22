@@ -134,7 +134,8 @@ export default defineNode({
   var c = vec3f(0.0);
   for (var j = 0; j < 6; j++) {
     for (var i = 0; i < 6; i++) {
-      let s = textureSampleLevel(pic, smp, uv + (vec2f(f32(i), f32(j)) - 2.5) / (6.0 * u.size), 0.0).rgb;
+      // values below 0 (float pictures) would make pow() NaN
+      let s = max(textureSampleLevel(pic, smp, uv + (vec2f(f32(i), f32(j)) - 2.5) / (6.0 * u.size), 0.0).rgb, vec3f(0.0));
       // lamps and lit windows count for far more than their size
       c += s * (1.0 + 7.0 * pow(min(dot(s, vec3f(0.2126, 0.7152, 0.0722)), 1.0), 6.0));
     }
@@ -147,6 +148,7 @@ export default defineNode({
       label: under ? 'rain-over' : 'rain-on-black',
       size: out,
       textures: glow ? { rainTex: rain, pic: under!, glow } : under ? { rainTex: rain, pic: under } : { rainTex: rain },
+      uniforms: { lit },
       wgsl: /* wgsl */ `fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let r = textureSampleLevel(rainTex, smpNearest, uv, 0.0);
   let b = ${under ? 'textureSampleLevel(pic, smp, uv, 0.0)' : 'vec4f(0.0, 0.0, 0.0, 1.0)'};
@@ -165,9 +167,9 @@ export default defineNode({
   let l = near / 9.0 * 0.5 + halo / 16.0 * 0.9;
   let lum = dot(l, vec3f(0.2126, 0.7152, 0.0722));
   // fainter in the dark (never below DARK_GAIN, or night rain without a lamp is gone), strong and tinted where a lamp is
-  let gain = mix(1.0, clamp(0.25 + 4.5 * lum * lum + 2.0 * lum, ${DARK_GAIN}, 2.6), ${lit.toFixed(3)});
+  let gain = mix(1.0, clamp(0.25 + 4.5 * lum * lum + 2.0 * lum, ${DARK_GAIN}, 2.6), u.lit);
   // (too dark to have a colour: no tint, which would only darken the drops further)
-  let tint = mix(vec3f(1.0), l / max(lum, 0.001) * 0.6 + 0.4, ${lit.toFixed(3)} * 0.8 * smoothstep(0.015, 0.12, lum));
+  let tint = mix(vec3f(1.0), l / max(lum, 0.001) * 0.6 + 0.4, u.lit * 0.8 * smoothstep(0.015, 0.12, lum));
   let a = min(r.a * gain, 1.0);
   return vec4f(r.rgb * (a / max(r.a, 0.0001)) * tint + b.rgb * (1.0 - a), a + b.a * (1.0 - a));`
       : 'return r + b * (1.0 - r.a);'

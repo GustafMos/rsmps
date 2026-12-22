@@ -196,9 +196,9 @@ function wetMaterial(b: Build, got: { name: string; params: Record<string, unkno
   for (const [k, from] of maps) b.wires.push(`${from.includes('.') ? from : `${from}.image`} -> ${id}.${k}`);
   const places = addNode(b, `${id}_places`, 'noise', { scale: 230, octaves: 3, seed }).id;
   // the noise lies around the middle grey: below the edge is water
-  const edge = r4(0.32 + 0.24 * puddles);
+  const edge = r4(0.27 + 0.24 * puddles);
   const map = (name: string, outBlack: number) => {
-    const n = addNode(b, `${id}_${name}`, 'levels', { inBlack: edge, inWhite: r4(edge + 0.07), outBlack, outWhite: name === 'gloss' ? 0.5 : 1 }).id;
+    const n = addNode(b, `${id}_${name}`, 'levels', { inBlack: edge, inWhite: r4(edge + 0.18), outBlack, outWhite: name === 'gloss' ? 0.5 : 1 }).id;
     b.wires.push(`${places}.image -> ${n}.image`);
     return n;
   };

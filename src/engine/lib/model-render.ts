@@ -13,8 +13,8 @@ import { drawStreaks, renderLiquid } from './liquid/render';
 import { encodeFireLights, renderGas } from './gas/render';
 import { addLampAir } from './lamp-air';
 import { contactShade } from './contact-shade';
-import { findMirror, MIRROR_WGSL, RIPPLE_WGSL, mirroredCamera, mirroredParts, mirrorSeen, withMips } from './scene-mirror';
-import { AA_FAST, averaged, encodeLinearResolve, MAP_GRAD_WGSL, Mips, patchWgsl, sharpen, shiftedCamera, signature, withFilteredMaps, type AaPlan } from './scene-aa';
+import { findMirror, MIRROR_WGSL, RIPPLE_WGSL, SEA_MIRROR_WGSL, mirroredCamera, mirroredParts, mirrorSeen, withMips } from './scene-mirror';
+import { AA_FAST, averaged, encodeLinearResolve, MAP_GRAD_WGSL, Mips, patchWgsl, sharpen, shiftedCamera, signature, type AaPlan } from './scene-aa';
 import { SPEC_AA_WGSL, withSpecularAA } from './specular-aa';
 import { shadowRegion, snapToTexel } from './shadow-region';
 import { FIRE_FACE_WGSL, fitSunShadow, LAMP_WGSL, lampsKey, lampsOf, LIGHT_FLOATS, LIGHT_VEC4, MAX_FIRE_LIGHTS, MAX_LIGHTS, packLamps, packSunShadow, shadowLamps, shadowLayerCount, SUN_TAN, type SunShadow } from './lights';
@@ -554,7 +554,7 @@ fn addLamps(col: vec3f, base: vec3f, fl: FireLit) -> vec3f {
 }
 @group(1) @binding(0) var<uniform> mt: Mat;
 @group(1) @binding(1) var baseTex: texture_2d<f32>;
-${MIRROR_WGSL}${RIPPLE_WGSL}
+${MIRROR_WGSL}${RIPPLE_WGSL}${SEA_MIRROR_WGSL}
 struct VIn { @location(0) pos: vec3f, @location(1) nrm: vec3f, @location(2) uv: vec2f, @location(3) col: vec4f };
 struct VOut {
   @builtin(position) clip: vec4f,
@@ -938,6 +938,20 @@ function getPipelines(device: GPUDevice, gpu: NodeGpu): Promise<Pipelines> {
 
 /** Fragment stage of a model with a Material: the base colour / texture logic of `fs`, then the family's `matShade` (lib/gen-material.ts). */
 const FS_MATERIAL = /* wgsl */ `
+// Open water takes its colour from the sky (with Reflections on): the body colour is greyed a little, dimmed and tinted by the
+// sky's horizon, and the sky seen in the waves lies over it, more the lower the eye looks. So near and far water agree.
+fn seaUnderSky(colour: vec3f, n: vec3f, V: vec3f) -> vec3f {
+  let flatV = normalize(vec3f(-V.x, 0.05, -V.z));
+  let hz = skyToDisplay(skyAt(flatV, sk.p.w * 0.6));
+  let lum = vec3f(0.2126, 0.7152, 0.0722);
+  let body = mix(vec3f(dot(colour, lum)), colour, 0.6) * mix(vec3f(dot(hz, lum)), hz, 0.8);
+  // the waves are flattened for the look up: seen from above, full slopes read as busy stripes
+  let soft = normalize(mix(vec3f(0.0, 1.0, 0.0), n, 0.5));
+  var R = reflect(-V, soft);
+  R.y = abs(R.y);
+  let seen = skyToDisplay(skyAt(R, sk.p.w * 0.35));
+  return mix(body, seen * 0.88, clamp(0.2 + 0.7 * pow(1.0 - clamp(dot(soft, V), 0.0, 1.0), 3.0), 0.0, 0.8));
+}
 @fragment fn fsMat(i: VOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
   let ins = insts[i.inst];
   let dpx = dpdx(i.wpos); let dpy = dpdy(i.wpos); // before any branch on the instance: derivatives need uniform control flow
@@ -968,7 +982,9 @@ const FS_MATERIAL = /* wgsl */ `
   } else if (!front) {
     n = -n;
   }
+  let smoothN = n;
   gRippleRough = 0.0;
+  gRippleSlope = vec2f(0.0);
   if ((u32(ins.info.w) & 2u) != 0u) { n = rippled(n, i.wpos, max(length(dpx.xz), length(dpy.xz))); }
   let t0 = ins.rot[0].xyz; let t1 = ins.rot[1].xyz; let t2 = ins.rot[2].xyz;
   let wl = (i.wpos - fr.objc.xyz) / max(fr.objc.w, 1e-4);
@@ -992,7 +1008,17 @@ const FS_MATERIAL = /* wgsl */ `
   let a = clamp(base.a * s.a, 0.0, 1.0);
   var rgb = addLamps(clamp(s.rgb + base.rgb * (vec3f(1.0) - exp(-fl.d)) + fl.s * (0.5 * fr.shade.x), vec3f(0.0), vec3f(1.0)), gLamp.rgb, fl);
   if ((u32(ins.info.w) & 1u) != 0u && fr.mirror.x > 0.5 && abs(i.wpos.y - fr.mirror.y) <= fr.mirror.z && n.y > 0.5) {
-    rgb = mirrorOver(rgb, gLamp.rgb, mirrorNormal(n, pl, nl), V, i.clip.xy / mb.v[11].zw, mirrorRough(pl, nl) + gRippleRough, clamp(u.mA.y, 0.0, 1.0));
+    if ((u32(ins.info.w) & 4u) != 0u) {
+      if (sk.p.x > 0.0) { rgb = seaUnderSky(rgb, n, V); }
+      rgb = mirrorSea(rgb, smoothN, V, i.clip.xy / mb.v[11].zw, mirrorRough(pl, nl) + gRippleRough);
+    } else {
+      rgb = mirrorOver(rgb, gLamp.rgb, mirrorNormal(n, pl, nl), V, i.clip.xy / mb.v[11].zw, mirrorRough(pl, nl), clamp(u.mA.y, 0.0, 1.0));
+    }
+  }
+  // a sea (with ripples: older seas keep their look) goes over into the sky over the last degrees before the horizon, so no line is left
+  if ((u32(ins.info.w) & 2u) != 0u && sk.p.x > 0.0) {
+    let level = normalize(vec3f(-V.x, 0.004, -V.z));
+    rgb = mix(rgb, skyToDisplay(skyAt(level, 0.0)), 1.0 - smoothstep(0.002, 0.035, V.y));
   }
   return vec4f(rgb * a, a);
 }
@@ -1078,7 +1104,7 @@ function getMaterialPipelines(device: GPUDevice, m: MaterialValue, base: Pipelin
   }
   p = (async () => {
     modelMaterialDebug.pipelines++;
-    const module = device.createShaderModule({ label: 'model-3d material ' + key, code: SHADER + withFilteredMaps(withSpecularAA(sky ? skyMaterialWgsl(materialRasterWgsl(m, 2, true, through)) : materialRasterWgsl(m, 2, true, through))) + mirrorSurfaceWgsl(m) + (through ? FS_GLASS : FS_MATERIAL) });
+    const module = device.createShaderModule({ label: 'model-3d material ' + key, code: SHADER + withSpecularAA(sky ? skyMaterialWgsl(materialRasterWgsl(m, 2, true, through, true)) : materialRasterWgsl(m, 2, true, through, true)) + mirrorSurfaceWgsl(m) + (through ? FS_GLASS : FS_MATERIAL) });
     const info = await module.getCompilationInfo();
     const errors = info.messages.filter((e) => e.type === 'error');
     if (errors.length) throw new Error('model-3d material shader failed to compile: ' + errors.map((e) => 'line ' + e.lineNum + ': ' + e.message).join('; '));
@@ -1828,6 +1854,8 @@ export interface PartsOptions {
   sky?: SkyValue | null;
   /** Draw the sky as the background (only with `sky`). */
   skyBehind?: boolean;
+  /** With `skyBehind`: a sun is warm white with a glow, and the sky is read smoothly. */
+  sunGlow?: boolean;
   /** Also make the depth picture (see `depth` in the result). */
   wantDepth?: boolean;
   /** Also make a normals picture (see `normal` in the result): made from the finished depth by one extra pass, so it needs and forces the depth, for the normal and the traced picture alike. Left out = nothing extra is drawn. */
@@ -1946,10 +1974,53 @@ function getDepthPipelines(device: GPUDevice, base: Pipelines): Promise<DepthPip
 }
 
 /** The sky drawn behind the picture (premultiplied), through the same camera. Consumes `image`. */
+/**
+ * "Sun glow" of the sky behind. The sky is magnified many times there, so it is read smoothly (cubic, four reads). A sun is thousands
+ * of times brighter than the sky and, one channel at a time, tone maps to a flat yellow blob: what is that bright goes to warm white
+ * instead, and spills a soft glow (from a small mip) around itself.
+ */
+const SUN_SKY_WGSL = /* wgsl */ `
+fn skySmooth(at: vec2f) -> vec3f {
+  let size = vec2f(textureDimensions(sky));
+  let p = at * size - 0.5;
+  let i = floor(p);
+  let f = p - i;
+  let f2 = f * f;
+  let f3 = f2 * f;
+  let w0 = (1.0 - f) * (1.0 - f) * (1.0 - f) / 6.0;
+  let w1 = (3.0 * f3 - 6.0 * f2 + 4.0) / 6.0;
+  let w3 = f3 / 6.0;
+  let g0 = w0 + w1;
+  let g1 = 1.0 - g0;
+  let a = (i - 0.5 + w1 / g0) / size;
+  let b = (i + 1.5 + w3 / g1) / size;
+  return textureSampleLevel(sky, smp, vec2f(a.x, a.y), 0.0).rgb * g0.x * g0.y + textureSampleLevel(sky, smp, vec2f(b.x, a.y), 0.0).rgb * g1.x * g0.y
+    + textureSampleLevel(sky, smp, vec2f(a.x, b.y), 0.0).rgb * g0.x * g1.y + textureSampleLevel(sky, smp, vec2f(b.x, b.y), 0.0).rgb * g1.x * g1.y;
+}
+fn sunSky(at: vec2f) -> vec3f {
+  let c = skySmooth(at) * u.sStr;
+  // the glow: what is far above 1 near this direction (a ring of reads of a small mip, so no texel squares show)
+  var spill = vec3f(0.0);
+  for (var k = 0; k < 13; k++) {
+    let a = f32(k) * 2.39996;
+    let r = sqrt(f32(k) / 13.0) * 0.012;
+    let s = textureSampleLevel(sky, smp, at + vec2f(cos(a) * 0.5, sin(a)) * r, 2.5).rgb * u.sStr;
+    let top = max(s.r, max(s.g, s.b));
+    spill += s * (max(top - 6.0, 0.0) / max(top, 1e-4));
+  }
+  spill /= 13.0;
+  let glow = 1.0 - exp(-max(spill.r, max(spill.g, spill.b)) * 0.012);
+  let around = mix(skyToDisplay(c), vec3f(1.0, 0.86, 0.6), glow * 0.85);
+  let hot = smoothstep(60.0, 500.0, max(c.r, max(c.g, c.b)));
+  return mix(around, vec3f(1.0, 0.985, 0.9), hot);
+}
+`;
+
 const SKY_BACKGROUND_WGSL = /* wgsl */ `
 ${RAY_WGSL}
 ${FRAME_WGSL}
 ${TONE_WGSL}
+${SUN_SKY_WGSL}
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let base = textureSampleLevel(src, smp, uv, 0.0);
   if (base.a >= 0.999) { return base; }
@@ -1958,7 +2029,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   if (!rayAt(px, &ro, &rd)) { return base; }
   let r = vec3f(rd.x * u.sCos - rd.z * u.sSin, rd.y, rd.z * u.sCos + rd.x * u.sSin);
   let suv = vec2f(atan2(r.x, r.z) / TAU + 0.5, 0.5 - asin(clamp(r.y, -1.0, 1.0)) / PI);
-  let c = skyToDisplay(textureSampleLevel(sky, smp, suv, 0.0).rgb * u.sStr);
+  var c = skyToDisplay(textureSampleLevel(sky, smp, suv, 0.0).rgb * u.sStr);
+  if (u.sGlow > 0.5) { c = sunSky(suv); }
   return base + vec4f(c, 1.0) * (1.0 - base.a);
 }
 `;
@@ -2854,7 +2926,7 @@ async function renderModelPartsBase(
           color = mode === 0 ? [v[0], v[1], v[2], 1] : [color[0] * v[0], color[1] * v[1], color[2] * v[2], color[3]];
           mode = mode || 1;
         }
-        writeInstance(data, k * INST_FLOATS, q.matrix, rotationOf(q.matrix), color, mode, { smooth: 0, flat: 1, unlit: 2 }[q.shading ?? 'smooth'], q.catcher ? 1 : 0, (mirror?.members.has(q) ? 1 : 0) + (q.sea && q.sea.ripples > 0 ? 2 : 0));
+        writeInstance(data, k * INST_FLOATS, q.matrix, rotationOf(q.matrix), color, mode, { smooth: 0, flat: 1, unlit: 2 }[q.shading ?? 'smooth'], q.catcher ? 1 : 0, (mirror?.members.has(q) ? 1 : 0) + (q.sea && q.sea.ripples > 0 ? 2 : 0) + (q.sea ? 4 : 0));
       });
       const ibuf = gpu.scratch(bytes, GPUBufferUsage.STORAGE, 'model-3d instances');
       device.queue.writeBuffer(ibuf, 0, data);
@@ -2969,7 +3041,7 @@ async function renderModelPartsBase(
           label: 'model-3d sky behind glass',
           size: { width: W, height: H, unit: size.unit ?? 1 },
           format: 'rgba8unorm',
-          uniforms: { ...cameraUniforms(cam!, W, H), sStr: sky.strength, sCos: Math.cos(sky.turn), sSin: Math.sin(sky.turn) },
+          uniforms: { ...cameraUniforms(cam!, W, H), sStr: sky.strength, sCos: Math.cos(sky.turn), sSin: Math.sin(sky.turn), sGlow: opts.sunGlow ? 1 : 0 },
           textures: { src: out, sky: { texture: sky.texture } },
           wgsl: SKY_BACKGROUND_WGSL,
         });
@@ -3094,7 +3166,7 @@ async function renderModelPartsBase(
     image = gpu.pass({
       label: 'model-3d sky background',
       size: { width: W, height: H, unit: size.unit },
-      uniforms: { ...cameraUniforms(cam, W, H), sStr: sky.strength, sCos: Math.cos(sky.turn), sSin: Math.sin(sky.turn) },
+      uniforms: { ...cameraUniforms(cam, W, H), sStr: sky.strength, sCos: Math.cos(sky.turn), sSin: Math.sin(sky.turn), sGlow: opts.sunGlow ? 1 : 0 },
       textures: { src, sky: { texture: sky.texture } },
       wgsl: SKY_BACKGROUND_WGSL,
     });
