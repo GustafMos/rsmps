@@ -28,15 +28,17 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let mid = lumAt(c, dims);
   var lo = mid;
   var hi = mid;
+  var near = 0.0;
   for (var d = -r; d <= r; d++) {
     let v = lumAt(c + vec2i(d, 0), dims);
     lo = min(lo, v);
     hi = max(hi, v);
   }
-  return vec4f(lo, hi, mid, 1.0);
+  for (var d = -2; d <= 2; d++) { near += lumAt(c + vec2i(d, 0), dims); }
+  return vec4f(lo, hi, mid, near / 5.0);
 }`;
 
-/** Second half of the window: (smallest, largest, the cell's own depth). */
+/** Second half of the window: (smallest, largest, the cell's own depth, the mean depth of the 5 x 5 cells around it). */
 const MINMAX_V = /* wgsl */ `
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let dims = vec2i(textureDimensions(src));
@@ -45,39 +47,64 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let me = textureLoad(src, c, 0);
   var lo = me.r;
   var hi = me.g;
+  var mean = 0.0;
+  for (var d = -2; d <= 2; d++) { mean += textureLoad(src, clamp(c + vec2i(0, d), vec2i(0), dims - 1), 0).a; }
   for (var d = -r; d <= r; d++) {
     let s = textureLoad(src, clamp(c + vec2i(0, d), vec2i(0), dims - 1), 0);
     lo = min(lo, s.r);
     hi = max(hi, s.g);
   }
-  return vec4f(lo, hi, me.b, 1.0);
+  return vec4f(lo, hi, me.b, mean / 5.0);
 }`;
 
-/** Side of a cell in a step: > 0 near. The small bias gives a straight steep slope one side only, instead of a random one per cell. */
+/**
+ * Side of a cell in a step: > 0 near. A cell close to the middle of the step is read from the 5 x 5 mean, not its own depth, so the
+ * noise of a live depth map does not flip single cells (ragged specks along the cut); a cell clearly on one side decides for itself,
+ * so thin things stay. The small bias gives a straight steep slope one side only, instead of a random one per cell.
+ */
 const SIDE = /* wgsl */ `
-fn sideOf(w: vec4f) -> f32 { return w.b - (w.r + w.g) * 0.5 + 0.004; }`;
+fn sideOf(w: vec4f) -> f32 {
+  let mid = (w.r + w.g) * 0.5 - 0.004;
+  let own = w.b - mid;
+  return select(own, w.a - mid, abs(own) < 0.25 * (w.g - w.r));
+}`;
 
 /**
  * Start of the plateau values: (near, far, near known, far known). A cell whose depth is level right around it already is on its
- * plateau (a gently sloping wall beside the step keeps its slope); a cell of the soft ramp is never level.
+ * plateau (a gently sloping wall beside the step keeps its slope); a cell of the soft ramp is never level. The values are the median
+ * of the 5 x 5 cells: on a clean map that is the cell's own depth, on a noisy one it is far steadier. Noise also hides every level
+ * cell, so level is read from the 5 x 5 means as well.
  */
 const PLATEAU_START = /* wgsl */ `${SIDE}
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let dims = vec2i(textureDimensions(win));
   let c = vec2i(floor(px));
   let w = textureLoad(win, c, 0);
-  let l = w.b;
-  if (w.g - w.r <= u.jump) { return vec4f(l, l, 1.0, 1.0); }
-  var bumpLo = l;
-  var bumpHi = l;
+  // far from any step the value is never borrowed: skip the work
+  if (w.g - w.r <= 0.3 * u.jump) { return vec4f(w.b, w.b, 1.0, 1.0); }
+  var lo = vec2f(w.b, w.a);
+  var hi = lo;
   for (var j = -1; j <= 1; j++) {
     for (var i = -1; i <= 1; i++) {
-      let v = textureLoad(win, clamp(c + vec2i(i, j), vec2i(0), dims - 1), 0).b;
-      bumpLo = min(bumpLo, v);
-      bumpHi = max(bumpHi, v);
+      let v = textureLoad(win, clamp(c + vec2i(i, j), vec2i(0), dims - 1), 0).ba;
+      lo = min(lo, v);
+      hi = max(hi, v);
     }
   }
-  let level = bumpHi - bumpLo < 0.08 * u.jump;
+  // the median of the 5 x 5 cells
+  var m: array<f32, 25>;
+  for (var n = 0; n < 25; n++) {
+    let v = textureLoad(win, clamp(c + vec2i(n % 5 - 2, n / 5 - 2), vec2i(0), dims - 1), 0).b;
+    var k = n;
+    while (k > 0 && m[k - 1] > v) {
+      m[k] = m[k - 1];
+      k--;
+    }
+    m[k] = v;
+  }
+  let l = m[12];
+  if (w.g - w.r <= u.jump) { return vec4f(l, l, 1.0, 1.0); }
+  let level = min(hi.x - lo.x, hi.y - lo.y) < 0.08 * u.jump;
   let near = level && sideOf(w) > 0.0;
   let far = level && sideOf(w) <= 0.0;
   return vec4f(select(w.g, l, near), select(w.r, l, far), select(0.0, 1.0, near), select(0.0, 1.0, far));
@@ -184,13 +211,20 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   return vec4f(min(distance(vec2f(c), seedAt(s)), u.cap), at.r, at.g, 1.0);
 }`;
 
+/** (smallest, largest, own depth, 5 x 5 mean) of the depth map in the `r` cells around each cell of `grid`. The caller recycles it. */
+export function bakeDepthWindow(gpu: NodeGpu, depth: ImageValue, grid: Grid, r: number): ImageValue {
+  const size = { width: grid.gw, height: grid.gh };
+  const h = gpu.pass({ label: 'depth cut window x', size, textures: { dep: depth }, uniforms: { r }, wgsl: MINMAX_H, format: 'rgba16float' });
+  const win = gpu.pass({ label: 'depth cut window y', size, textures: { src: h }, uniforms: { r }, wgsl: MINMAX_V, format: 'rgba16float' });
+  gpu.recycle(h);
+  return win;
+}
+
 /** The `sheet` picture of a depth map on a grid (see the file comment). The caller recycles it. */
 export function bakeSheets(gpu: NodeGpu, depth: ImageValue, grid: Grid, jump: number): ImageValue {
   const size = { width: grid.gw, height: grid.gh };
   const r = cutRadius(grid);
-  const h = gpu.pass({ label: 'depth cut window x', size, textures: { dep: depth }, uniforms: { r }, wgsl: MINMAX_H, format: 'rgba16float' });
-  const win = gpu.pass({ label: 'depth cut window y', size, textures: { src: h }, uniforms: { r }, wgsl: MINMAX_V, format: 'rgba16float' });
-  gpu.recycle(h);
+  const win = bakeDepthWindow(gpu, depth, grid, r);
   let cur = gpu.pass({ label: 'depth cut plateau', size, textures: { win }, uniforms: { jump }, wgsl: PLATEAU_START, format: 'rgba16float' });
   // r + 2 steps of one cell, then one long step: the zone is up to 2r cells plus the ramp wide
   for (let i = 0; i < r + 3; i++) {
