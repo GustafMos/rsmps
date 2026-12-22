@@ -19,6 +19,7 @@ Draw on the picture: a new Draw node with a pen, shapes and an eraser. Import an
 - **Person Mask**: a new **Quality** setting. Fast is the small model as before. Better is a larger one (16 MB, loaded only when you pick it), meant to leave fewer gaps in arms and fewer stray blobs. While it loads the node shows Fast and says so.
 - **Turn Mandelbulb, Hypercube and Frame Array by dragging the picture.** Hold the middle mouse button and drag; the wheel comes closer, Shift slides. On a phone press Orbit view and drag with one finger. "Keep this view" adds a real 3D Camera. Each also has a Camera input (Advanced settings) for a 3D Camera. Their own circling keeps running while you look from another side.
 - **Look around in Fake 360 and Sweep 360 by dragging**, with Output set to Look around. The picture follows the pointer and the wheel zooms the lens. Sweep 360 keeps what it has painted while you look.
+- **Live Depth**: when the depth model is not downloaded, the viewer now says so under the picture with a **Get the model** button, and nodes fed by it (Depth Smoke, Rain) say "Depth is a quick guess". When the model arrives the real depth shows by itself, also on a paused picture.
 
 ### Fixed
 - Phone: the Orbit view bar fits, so Keep this view is on screen.

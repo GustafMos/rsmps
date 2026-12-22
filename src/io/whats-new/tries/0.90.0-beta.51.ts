@@ -125,4 +125,17 @@ export const TRIES: Try[] = [
     wires: ['wall>room.front'],
     focus: 'room',
   },
+  {
+    id: 'b90-51-depth-guess',
+    version: '0.90.0-beta.51',
+    title: 'Live Depth tells you',
+    steps: ['Look under the picture. If the depth model is already downloaded there is nothing to see here.', 'Press Get the model and download it.'],
+    expect: 'A notice says the depth is only a quick guess. When the download is done the real depth shows by itself.',
+    nodes: [
+      { id: 'cube', type: 'hypercube', label: 'A picture' },
+      { id: 'depth', type: 'depth-live', label: 'Live Depth' },
+    ],
+    wires: ['cube>depth.image'],
+    focus: 'depth',
+  },
 ];
