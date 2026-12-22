@@ -590,7 +590,7 @@ function ParamRowView({ row, node, isWired }: { row: ParamRow; node: NodeInstanc
         control = (
           <div className="rs-row__pair">
             <span className="rs-row__label" title={label}>{label}</span>
-            <CurveField nodeId={node.id} keyName={row.key} label={label} value={value} min={p.min} max={p.max} />
+            <CurveField nodeId={node.id} keyName={row.key} label={label} value={value} min={p.min} max={p.max} axis={p.axis} />
           </div>
         );
         break;

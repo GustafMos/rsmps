@@ -58,8 +58,10 @@ export class GraphController {
   /** An output clicked (not dragged): the next click on another output merges the two. */
   pendingOut: { node: string; port: string } | null = null;
   hovering = false;
-  /** True until the graph has been framed with a real panel size. */
+  /** True until the graph has been framed with a real panel size. A pan or zoom by the user clears it. */
   needsFit = true;
+  /** A fit asked for while the graph was hidden (another tab on a phone): what to frame when it gets a size. Null = the whole graph. */
+  private fitLater: { bounds: Rect; maxZoom: number } | null = null;
   /** The view as last set by an automatic fit; while the view still equals it, a panel resize refits. */
   fitView: { x: number; y: number; zoom: number } | null = null;
   /** The part of the graph (graph-local px) that is not covered by a floating card: fits frame the nodes there. Null = the whole graph. */
@@ -145,12 +147,33 @@ export class GraphController {
 
   /** The Floating cards look keeps the automatic fit at a readable zoom (70%); classic and the phone shell (which shows the whole graph in a small window) keep the 15% floor. */
   private readableFloor(): boolean {
-    return appSettingsStore.get().look === 'float' && document.documentElement.dataset.vp !== 'phone';
+    return appSettingsStore.get().look === 'float' && (typeof document === 'undefined' || document.documentElement.dataset.vp !== 'phone');
   }
 
-  /** Fit a world rectangle into the view. */
-  fit(bounds: { x: number; y: number; w: number; h: number }, maxZoom = 1.2): void {
+  /** Forget a waiting fit (another document is shown) and frame the whole graph as soon as there is a size. */
+  resetFit(): void {
+    this.needsFit = true;
+    this.fitLater = null;
+  }
+
+  /** The panel has a real size: the fit that is owed (once), or null when none is. */
+  takeFit(): { later: { bounds: Rect; maxZoom: number } | null } | null {
+    if (!this.needsFit) return null;
+    const later = this.fitLater;
+    this.needsFit = false;
+    this.fitLater = null;
+    return { later };
+  }
+
+  /** Fit a world rectangle into the view. While the graph is hidden this is only remembered: fitting into nothing would shrink it into a corner. */
+  fit(bounds: Rect, maxZoom = 1.2): void {
     const r = this.rect();
+    if (r.width < 50 || r.height < 50) {
+      this.needsFit = true;
+      this.fitLater = { bounds, maxZoom };
+      return;
+    }
+    this.fitLater = null;
     const whole = { x: 0, y: 0, w: r.width, h: r.height };
     const v = fitView(bounds, this.freeRect?.() ?? whole, whole, maxZoom, 56, this.readableFloor() ? FIT_MIN_ZOOM : undefined);
     this.view.zoom = v.zoom;

@@ -4,17 +4,19 @@
  * - A number setting is keyed by a Keyframes node (one curve per setting, extra curves are extra outputs "Number 2", "Number 3"...).
  * - A color setting is keyed by a Color Keyframes node (its stops in time order; the Pace curve places each stop at its time).
  * - A vector setting (Move, Stretch...) is keyed by a Motion Path node in its "Two curves" mode.
+ * - A curve setting over a value or the colour wheel (Curves' Master, Hue vs Sat...) is keyed by a Curve Keyframes node (one whole curve per key).
  * A key sits at a place in the loop (0..1) = play-head time divided by the project length, like every other curve in the app.
  */
 import { clockOf } from '../../engine/lib/clock';
 import { addNode, connect } from '../../engine/graph';
 import type { Registry } from '../../engine/define';
-import { evalCurve, MIN_KEY_GAP, normalizeCurve } from '../../engine/lib/util-curve';
+import { curveAtTime, evalCurve, isCurve, MAX_CURVE_KEYS, MIN_KEY_GAP, normalizeCurve, readCurveKeys, type CurveBlend } from '../../engine/lib/util-curve';
+import { defOf } from '../../engine/group';
 import { mixColors } from '../../engine/lib/util-color';
 import type { ColorValue, CurveKey, CurveValue, GraphDoc, NodeInstance, ParamDef } from '../../engine/types';
 import { MAX_CHANNELS } from '../../engine/nodes/math/keyframes.node';
 
-export type KeyKind = 'number' | 'color' | 'vector';
+export type KeyKind = 'number' | 'color' | 'vector' | 'curve';
 /** none = not keyed; keyed = keyed but no key at this time; here = a key exists at this time. */
 export type KeyState = 'none' | 'keyed' | 'here';
 
@@ -29,6 +31,7 @@ export interface Keying {
 export function keyKindOf(nodeType: string, p: ParamDef): KeyKind | null {
   if (nodeType.startsWith('keyframes') || nodeType === 'curve-remap') return null;
   if (p.type === 'color') return 'color';
+  if (p.type === 'curve') return p.axis === 'value' || p.axis === 'hue' ? 'curve' : null; // a curve over time is already an animation
   if (p.type === 'vec2') return p.range ? null : 'vector';
   if (p.type === 'number') return p.integer || p.unit === 'cycles' ? null : 'number';
   return null;
@@ -82,6 +85,7 @@ export function findKeying(g: GraphDoc, nodeId: string, key: string): Keying | n
     return channel ? { node: src, kind: 'number', channel } : null;
   }
   if (src.type === 'keyframes-color' && e.from.port === 'color') return { node: src, kind: 'color', channel: 1 };
+  if (src.type === 'keyframes-curve' && e.from.port === 'curve') return { node: src, kind: 'curve', channel: 1 };
   if (src.type === 'keyframes-xy' && e.from.port === 'position' && src.params.mode === 'curves') return { node: src, kind: 'vector', channel: 1 };
   return null;
 }
@@ -113,6 +117,7 @@ export function keyState(g: GraphDoc, nodeId: string, key: string, clock: Clock)
     const y = keyAtT(asCurve(k.node.params.yCurve), t, tol) >= 0;
     return x && y ? 'here' : 'keyed';
   }
+  if (k.kind === 'curve') return readCurveKeys(k.node.params.keys).some((c) => Math.abs(c.t - t) <= tol) ? 'here' : 'keyed';
   return stopTimes(k.node).some((st) => Math.abs(st - t) <= tol) ? 'here' : 'keyed';
 }
 
@@ -130,6 +135,9 @@ export function valueAt(g: GraphDoc, nodeId: string, key: string, clock: Clock, 
   if (k.kind === 'vector') {
     const loop = loopFor(k.node.params.loop);
     return [evalCurve(asCurve(k.node.params.xCurve), t, { loop }), evalCurve(asCurve(k.node.params.yCurve), t, { loop })];
+  }
+  if (k.kind === 'curve') {
+    return curveAtTime(readCurveKeys(k.node.params.keys), t, { loop: loopFor(k.node.params.loop), blend: k.node.params.blend as CurveBlend, wrap: !!k.node.params.wrap, toEdit: true });
   }
   const stops = colorStops(k.node);
   const loop = loopFor(k.node.params.loop);
@@ -151,8 +159,9 @@ function withKey(curve: CurveValue, t: number, v: number, tol: number): CurveVal
   return { keys };
 }
 
-/** Is the setting's value something the key can hold (a finite number, a pair, a color)? */
-function normalizeValue(kind: KeyKind, value: unknown): number | [number, number] | ColorValue | null {
+/** Is the setting's value something the key can hold (a finite number, a pair, a color, a curve)? */
+function normalizeValue(kind: KeyKind, value: unknown): number | [number, number] | ColorValue | CurveValue | null {
+  if (kind === 'curve') return isCurve(value) ? normalizeCurve(value) : null;
   if (kind === 'number') return typeof value === 'number' && Number.isFinite(value) ? value : null;
   if (kind === 'vector') return Array.isArray(value) && value.length >= 2 && Number.isFinite(value[0]) && Number.isFinite(value[1]) ? [value[0], value[1]] : null;
   return Array.isArray(value) && value.length >= 3 && value.slice(0, 3).every((c) => Number.isFinite(c)) ? [value[0], value[1], value[2], Number.isFinite(value[3]) ? value[3] : 1] : null;
@@ -196,6 +205,13 @@ export function keySetting(g: GraphDoc, registry: Registry, nodeId: string, key:
     } else if (kind === 'vector') {
       const v = val as [number, number];
       params = { xCurve: withKey(asCurve(node.params.xCurve), t, v[0], tol), yCurve: withKey(asCurve(node.params.yCurve), t, v[1], tol) };
+    } else if (kind === 'curve') {
+      const keys = readCurveKeys(node.params.keys);
+      const at = keys.findIndex((k) => Math.abs(k.t - t) <= tol);
+      if (at >= 0) keys[at] = { t: keys[at].t, curve: val as CurveValue };
+      else if (keys.length >= MAX_CURVE_KEYS) throw new Error(`That is the most keys one Curve Keyframes node holds (${MAX_CURVE_KEYS}). Remove one first.`);
+      else keys.push({ t, curve: val as CurveValue });
+      params = { keys: keys.sort((a, b) => a.t - b.t) };
     } else {
       const c = val as ColorValue;
       const stops = colorStops(node).map((s) => [s[0], s[1], s[2]] as [number, number, number]);
@@ -246,6 +262,12 @@ export function keySetting(g: GraphDoc, registry: Registry, nodeId: string, key:
     const v = val as [number, number];
     made = addNode(graph, registry, 'keyframes-xy', spot, { mode: 'curves', xCurve: { keys: [{ t, v: v[0], interp: 'smooth' }] }, yCurve: { keys: [{ t, v: v[1], interp: 'smooth' }] } });
     port = 'position';
+  } else if (kind === 'curve') {
+    const def = defOf(registry, target);
+    const p = def?.params[key] as ParamDef | undefined;
+    // one key; the node holds it at every time until more are added. 'never' = no blend back across the loop end
+    made = addNode(graph, registry, 'keyframes-curve', spot, { keys: [{ t, curve: val }], loop: 'never', wrap: p?.type === 'curve' && p.axis === 'hue' });
+    port = 'curve';
   } else {
     const c = val as ColorValue;
     // one stop; the node holds it at every time until more keys are added. 'never' = no wrap back to the first color
@@ -253,7 +275,7 @@ export function keySetting(g: GraphDoc, registry: Registry, nodeId: string, key:
     port = 'color';
   }
   graph = connect(made.graph, registry, { node: made.node.id, port }, { node: nodeId, port: key });
-  const what = kind === 'number' ? 'Keyframes' : kind === 'vector' ? 'Motion Path' : 'Color Keyframes';
+  const what = kind === 'number' ? 'Keyframes' : kind === 'vector' ? 'Motion Path' : kind === 'curve' ? 'Curve Keyframes' : 'Color Keyframes';
   return { graph, keyNode: made.node.id, said: `Made a ${what} node and wired it in, with the first key at ${when}. Move the play head, change the value, then tap Key again.`, created: true };
 }
 

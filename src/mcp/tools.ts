@@ -183,6 +183,7 @@ export const SOCKET_WORDS: Record<SocketType, string> = {
   crowd: 'a crowd of moving things, such as enemies (their places and health)',
   sky: 'a sky and its light',
   animal: 'animal poses found in the picture (where the head, legs and tail are), for a 3D Animal to copy',
+  curve: 'a curve (the shape a Curves setting uses); Curve Keyframes makes one that changes over the loop',
   letters: 'effects for the letters of a Text node (typing in, moving letters, letter colors), chained one after another',
   points: 'a list of points in 3D, each carrying named values (color, size and any value you name); 3D models, paths, landscapes and pictures can all become points',
 };

@@ -15,7 +15,7 @@ import type { WaveParams } from './lib/water';
 /* Sockets and values                                                       */
 /* ----------------------------------------------------------------------- */
 
-export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'blast' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain' | 'track' | 'blocks' | 'crowd' | 'ragdoll' | 'path' | 'sky' | 'animal' | 'letters' | 'points';
+export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'blast' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain' | 'track' | 'blocks' | 'crowd' | 'ragdoll' | 'path' | 'sky' | 'animal' | 'letters' | 'points' | 'curve';
 
 /**
  * A GPU image. RGBA8, sRGB-encoded, PREMULTIPLIED alpha, row 0 = top.
@@ -845,6 +845,7 @@ export interface SocketValueMap {
   animal: AnimalValue;
   letters: LettersValue;
   points: PointsValue;
+  curve: CurveWireValue;
 }
 export type Value = SocketValueMap[SocketType];
 
@@ -1112,6 +1113,10 @@ export interface CurveKey {
   in?: [number, number];
   out?: [number, number];
 }
+/** The Curve wire: a curve, marked like every other object on a wire. */
+export interface CurveWireValue extends CurveValue {
+  kind: 'curve';
+}
 /** A keyframed curve edited with the curve editor. */
 export interface CurveValue {
   keys: CurveKey[];
@@ -1122,6 +1127,8 @@ export interface CurveParam extends ParamBase {
   /** Suggested vertical range of the editor. */
   min?: number;
   max?: number;
+  /** What the horizontal axis is. Default time (the loop). value = an input value 0..1; hue = the colour wheel, which wraps. */
+  axis?: 'time' | 'value' | 'hue';
 }
 /** Free-form JSON for nodes with a custom inspector (strokes, curves…). Avoid when a typed param works. */
 export interface JsonParam extends ParamBase {

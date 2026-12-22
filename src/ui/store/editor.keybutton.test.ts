@@ -154,3 +154,42 @@ describe('Key button', () => {
     expect(kf(old)).toHaveLength(1);
   });
 });
+
+describe('Key button on a curve', () => {
+  const line = (v: number) => ({ keys: [{ t: 0, v: 0, interp: 'linear' as const }, { t: 1, v, interp: 'linear' as const }] });
+  const grade = () => setup({ nodes: [{ id: 'c', type: 'curves', x: 600, y: 100, params: { master: line(1) } }], edges: [] });
+  type Curve = { keys: { t: number; v: number }[] };
+
+  it('makes one Curve Keyframes node, then adds keys at the play head; halfway is between', () => {
+    const ed = grade();
+    const id = ed.keySetting('c', 'master')!;
+    const node = () => ed.level.nodes.find((n) => n.id === id)!;
+    expect(node().type).toBe('keyframes-curve');
+    expect(node().params).toMatchObject({ loop: 'never', wrap: false, keys: [{ t: 0, curve: line(1) }] });
+    expect(ed.level.edges.some((e) => e.from.node === id && e.from.port === 'curve' && e.to.node === 'c' && e.to.port === 'master')).toBe(true);
+    expect(validateGraph(ed.level, registry)).toEqual([]);
+    expect(keyState(ed.level, 'c', 'master', clock(ed))).toBe('here');
+    seconds = 2;
+    expect(keyState(ed.level, 'c', 'master', clock(ed))).toBe('keyed');
+    ed.keySetting('c', 'master', line(0.2), { quiet: true });
+    expect(keyState(ed.level, 'c', 'master', clock(ed))).toBe('here');
+    expect((node().params.keys as unknown[]).length).toBe(2);
+    const mid = valueAt(ed.level, 'c', 'master', { ...clock(ed), seconds: 1 }, true) as Curve;
+    expect(mid.keys[1].v).toBeCloseTo(0.6);
+    ed.keySetting('c', 'master', line(0.4), { quiet: true });
+    expect((node().params.keys as unknown[]).length).toBe(2);
+    expect(ed.level.nodes).toHaveLength(2);
+  });
+
+  it('a drag is one undo step, and hue curves are marked to wrap', () => {
+    const ed = grade();
+    const id = ed.keySetting('c', 'hueVsSat')!;
+    expect(ed.level.nodes.find((n) => n.id === id)!.params.wrap).toBe(true);
+    seconds = 1;
+    ed.beginHold();
+    for (const v of [0.6, 0.7, 0.8]) ed.keySetting('c', 'hueVsSat', line(v), { quiet: true, coalesce: 'k:c:hueVsSat' });
+    ed.endHold();
+    ed.undo();
+    expect((ed.level.nodes.find((n) => n.id === id)!.params.keys as unknown[]).length).toBe(1);
+  });
+});

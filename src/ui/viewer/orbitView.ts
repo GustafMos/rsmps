@@ -30,12 +30,21 @@ export function viewFields(cam: CameraValue): Partial<CameraValue> {
   return out as Partial<CameraValue>;
 }
 
-/** Can this node type take a camera? (a 3D node: an input named camera that carries a camera, and it does not pass a camera on itself) */
+/**
+ * The input that says where a node is looked at from: `view` when it has one (Freeze into Points, whose `camera` is the camera that filmed
+ * the picture and must not move), else `camera`, else none.
+ */
+export function cameraPortOf(def: { inputs: unknown } | null | undefined): 'view' | 'camera' | null {
+  const inputs = def?.inputs as Record<string, { type: string }> | undefined;
+  if (inputs?.view?.type === 'camera') return 'view';
+  return inputs?.camera?.type === 'camera' ? 'camera' : null;
+}
+
+/** Can this node type take a camera? (a 3D node: an input that carries a camera, and it does not pass a camera on itself) */
 function takesCamera(registry: Reg, node: NodeInstance): boolean {
   const def = defOf(registry, node);
   if (!def) return false;
-  const inp = (def.inputs as Record<string, { type: string }>).camera;
-  if (!inp || inp.type !== 'camera') return false;
+  if (!cameraPortOf(def)) return false;
   return !Object.values(def.outputs as Record<string, { type: string }>).some((o) => o.type === 'camera');
 }
 
@@ -192,7 +201,8 @@ function rewriteLevel(level: Level, up: ReadonlySet<string>, cam: Partial<Camera
     }
     if (!takesCamera(registry, n) || !inScope(scope, path, n.id)) continue;
     found.push({ path, id: n.id });
-    const wired = edges.find((e) => e.to.node === n.id && e.to.port === 'camera');
+    const port = cameraPortOf(defOf(registry, n))!;
+    const wired = edges.find((e) => e.to.node === n.id && e.to.port === port);
     if (wired) {
       // between the source and this node: the source keeps its light and floor, the work camera only replaces where it looks from
       const id = fresh();
@@ -204,7 +214,7 @@ function rewriteLevel(level: Level, up: ReadonlySet<string>, cam: Partial<Camera
         shared = fresh();
         add.push(work(shared, n));
       }
-      edges = [...edges, { id: `${ID_PREFIX}e~${idOf(n)}`, from: { node: shared, port: 'camera' }, to: { node: n.id, port: 'camera' } }];
+      edges = [...edges, { id: `${ID_PREFIX}e~${idOf(n)}`, from: { node: shared, port: 'camera' }, to: { node: n.id, port } }];
     }
   }
   void idOf;
@@ -347,7 +357,7 @@ export function viewAsSceneCamera(level: GraphDoc, registry: Registry, targets: 
   for (const id of targets) {
     const n = g.nodes.find((x) => x.id === id);
     if (!n) continue;
-    const wire = g.edges.find((e) => e.to.node === id && e.to.port === 'camera');
+    const wire = g.edges.find((e) => e.to.node === id && e.to.port === (cameraPortOf(defOf(registry, n)) ?? 'camera'));
     if (!wire) bare.push(n);
     else if (g.nodes.find((x) => x.id === wire.from.node)?.type === 'camera') move.add(wire.from.node);
     else other++;
@@ -358,7 +368,7 @@ export function viewAsSceneCamera(level: GraphDoc, registry: Registry, targets: 
     const at = { x: Math.min(...bare.map((n) => n.x)) - 260, y: Math.round(bare.reduce((s, n) => s + n.y, 0) / bare.length) };
     const made = addNode(g, registry as never, 'camera', at, params);
     g = made.graph;
-    for (const n of bare) g = connect(g, registry as never, { node: made.node.id, port: 'camera' }, { node: n.id, port: 'camera' });
+    for (const n of bare) g = connect(g, registry as never, { node: made.node.id, port: 'camera' }, { node: n.id, port: cameraPortOf(defOf(registry, n)) ?? 'camera' });
     added = true;
   }
   const parts: string[] = [];

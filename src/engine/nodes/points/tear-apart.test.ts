@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { clearTearRuns } from '../../lib/tear/run';
 import { harness } from '../../testing';
 import type { PointsValue } from '../../types';
-import tear, { settingsOf } from './tear-apart.node';
+import { liveViews } from '../../lib/live-view';
+import tear, { settingsOf, stillCorners } from './tear-apart.node';
 
 const lit = async (t: Awaited<ReturnType<typeof harness>>, image: unknown) => {
   const px = await t.pixels(image as never);
@@ -80,6 +81,32 @@ describe('tear-apart node', () => {
     expect(sw).toBeGreaterThan(5);
     // the line is a quarter of the way across a 4 wide sheet: x = -1
     expect(sx / sw).toBeLessThan(-0.4);
+  });
+
+  it('the view stands still: the same camera at the start and late, unless it follows the pieces or a Camera is wired', async () => {
+    const box = [-2, -1, 0, 2, 1, 0];
+    const height = (c: ReturnType<typeof stillCorners>) => c[1][1] - c[0][1];
+    expect(stillCorners(box, 'paper', 'pulled', 4 / 3)).toEqual(stillCorners(box, 'stringy', 'rip', 4 / 3));
+    expect(height(stillCorners(box, 'paper', 'pulled', 4 / 3))).toBeCloseTo(2 * Math.max(1.2, (0.82 * 4) / (4 / 3)));
+    expect(height(stillCorners(box, 'paper', 'hang', 10))).toBeCloseTo(3);
+    expect(height(stillCorners(box, 'goo', 'pulled', 10))).toBeCloseTo(4.9);
+
+    clearTearRuns();
+    const t = await harness();
+    const seen = async (params: Record<string, unknown>, seconds: number, inputs: Record<string, unknown> = {}) => {
+      liveViews.clear();
+      const out = (await t.run('tear-apart', { detail: 32, ...params }, inputs as never, { seconds, ...small })) as Record<string, unknown>;
+      return { image: out.image, camera: [...liveViews.values()][0]?.camera };
+    };
+    const first = await seen({}, 0);
+    const late = await seen({}, 3);
+    expect(first.camera).toBeTruthy();
+    expect(late.camera).toEqual(first.camera);
+    const followed = await seen({ followPieces: true }, 3);
+    expect(followed.camera).not.toEqual(late.camera);
+    const camera = { ...first.camera!, position: [6, 2, -8] as [number, number, number] };
+    const wired = await seen({}, 3, { camera });
+    expect(await t.diff(late.image as never, wired.image as never)).toBeGreaterThan(0.5);
   });
 
   it('settings: safe values, and the summary says what it is tearing', () => {
