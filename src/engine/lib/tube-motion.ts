@@ -5,7 +5,7 @@
  *
  * Glitches (tear, flagging, vertical hold, color slip, dropouts) come from their own settings and from Line jitter above 0.6.
  * They are short events in slots of about half a second, each exactly 0 at both slot edges (flagging also has a small constant part),
- * so the loop has no jump. Callers add `TUBE_GLITCH_WGSL` only when `glitch` is not null.
+ * so the loop has no jump. Vertical hold rolls whole turns in slots of about 3 seconds instead. Callers add `TUBE_GLITCH_WGSL` only when `glitch` is not null.
  */
 import type { TimeInfo } from '../types';
 import { loopFrame } from './fx-util';
@@ -31,8 +31,10 @@ export interface TubeGlitch {
   tear: number;
   tearSeed: number;
   flagging: number;
-  /** Signed shift of the picture, in picture heights (at most 0.35). */
+  /** How far the picture has rolled up, in turns: 0 to 1 is one whole roll (picture and blanking bar). May go a little below 0 while it locks. */
   holdShift: number;
+  /** 0..1, how loose the sync is: the top of the picture bends along while it rolls. */
+  holdLoose: number;
   /** Signed. */
   colorSlip: number;
   dropout: number;
@@ -72,6 +74,49 @@ const smoothstep = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
+/** Most of a second for the oscillator to settle once it has caught the sync again. */
+const LOCK_SECONDS = 0.6;
+
+/**
+ * Vertical hold as a set really loses it. The field oscillator runs a little slow, so the picture rolls UP and round, always the same way,
+ * with the blanking bar between two pictures. It creeps away, speeds up, drifts unevenly, slows down near the sync, catches it and swings
+ * once or twice past it. It never comes back the way it went: the roll ends after a whole number of turns, which is the picture in its place.
+ * `sec` = seconds since it let go, `run` = seconds of rolling, `rolls` = whole turns.
+ */
+function verticalRoll(sec: number, run: number, rolls: number, seed: number): { shift: number; loose: number } {
+  if (sec <= 0) return { shift: 0, loose: 0 };
+  const catchSpeed = 0.55; // turns per second when the sync catches it
+  if (sec < run) {
+    const u = sec / run;
+    const end = Math.min(1.5, (catchSpeed * run) / rolls);
+    const eased = u * u * (3 - 2 * u) + end * (u * u * u - u * u);
+    const drift = 0.035 * Math.sin(2 * Math.PI * (2 * u + seed)) * (4 * u * (1 - u)) ** 2;
+    return { shift: rolls * Math.max(0, eased + drift / rolls), loose: smoothstep(0, 0.15, u) };
+  }
+  const s = sec - run;
+  const fade = Math.max(0, 1 - s / LOCK_SECONDS);
+  const swing = 2 * Math.PI * 2.4;
+  return { shift: (catchSpeed / swing) * Math.sin(swing * s) * Math.exp(-6 * s) * fade, loose: fade ** 2 };
+}
+
+/** Vertical hold has its own, longer slots (about 3 s): a roll needs time. Each slot starts and ends with the picture locked in its place. */
+function tubeHoldRoll(time: TimeInfo, own: number, amount: number, perSecond: boolean): { shift: number; loose: number } {
+  if (!(amount > 0)) return { shift: 0, loose: 0 };
+  const slots = perSecond ? 0 : Math.max(1, Math.round(time.loopSeconds / 3));
+  const pos = perSecond ? time.seconds / 3 : time.phase * slots;
+  const slot = perSecond ? Math.floor(pos) : Math.floor(pos) % slots;
+  const seconds = perSecond ? 3 : time.loopSeconds / slots;
+  // its own slider, or Line jitter close to 1, always gives at least one roll per loop
+  const sure = (own > 0 || amount > 0.2) && !perSecond && slot === Math.floor(hash(0, 2, 5) * slots);
+  if (!sure && hash(slot, 2, 0) >= 0.1 + 0.8 * amount) return { shift: 0, loose: 0 };
+  const lock = Math.min(LOCK_SECONDS, 0.4 * seconds);
+  const room = Math.max(0.1, seconds - lock);
+  const rolls = Math.max(1, Math.min(Math.floor(room / 0.6), Math.round(1 + 2 * amount * hash(slot, 2, 2))));
+  const run = Math.min(room, 0.5 + rolls * 0.65);
+  const start = (room - run) * hash(slot, 2, 1);
+  return verticalRoll(fract(pos) * seconds - start, run, rolls, hash(slot, 2, 4));
+}
+
 function tubeGlitch(time: TimeInfo, p: TubeMotionSettings, perSecond: boolean, turns: number): TubeGlitch | null {
   const auto = smoothstep(0.6, 1, p.jitter) * 0.8;
   const scale = Math.min(1, p.motion * 2);
@@ -79,8 +124,8 @@ function tubeGlitch(time: TimeInfo, p: TubeMotionSettings, perSecond: boolean, t
   const amounts = [
     amount(p.tear ?? 0),
     amount(p.flagging ?? 0),
-    // the slip is the loudest one: Line jitter alone brings it less often and less far
-    amount(p.hold ?? 0, 0.5),
+    // a roll is the loudest one: Line jitter alone brings it less often
+    amount(p.hold ?? 0, 0.35),
     p.colorSlip === undefined ? 0 : amount(p.colorSlip),
     p.dropout === undefined ? 0 : amount(p.dropout),
   ];
@@ -92,8 +137,8 @@ function tubeGlitch(time: TimeInfo, p: TubeMotionSettings, perSecond: boolean, t
   const slotSeconds = perSecond ? 0.5 : time.loopSeconds / slots;
   const attack = Math.min(0.15, 1 / Math.max(1, time.fps * slotSeconds));
   const events = amounts.map((a, kind) => {
-    const none = { strength: 0, travel: 0, sign: 1, seed: 0 };
-    if (!(a > 0) || hash(slot, kind, 0) >= (kind === 2 ? 0.05 + 0.4 * a : 0.15 + 0.6 * a)) return none;
+    const none = { strength: 0, sign: 1, seed: 0 };
+    if (!(a > 0) || kind === 2 || hash(slot, kind, 0) >= 0.15 + 0.6 * a) return none; // 2 = vertical hold, below
     const start = 0.4 * hash(slot, kind, 1);
     const t = local - start;
     if (t <= 0) return none;
@@ -101,18 +146,18 @@ function tubeGlitch(time: TimeInfo, p: TubeMotionSettings, perSecond: boolean, t
     const decay = Math.max(0, 1 - (t - attack) / (1 - start - attack));
     return {
       strength: size * (t < attack ? t / attack : decay ** 1.5),
-      // eased out and back, for the picture slip
-      travel: size * Math.sin(Math.PI * Math.min(1, t / (1 - start))) ** 2,
       sign: hash(slot, kind, 3) < 0.5 ? -1 : 1,
       seed: 1 + Math.floor(hash(slot, kind, 4) * 9973),
     };
   });
-  const [tear, flag, hold, color, drop] = events;
+  const [tear, flag, , color, drop] = events;
+  const roll = tubeHoldRoll(time, p.hold ?? 0, amounts[2], perSecond);
   return {
     tear: tear.strength,
     tearSeed: tear.seed,
     flagging: Math.min(1, 0.35 * amounts[1] * (1 + 0.3 * Math.sin(2 * Math.PI * turns)) + flag.strength),
-    holdShift: hold.travel > 1e-6 ? 0.35 * hold.sign * hold.travel : 0,
+    holdShift: roll.shift,
+    holdLoose: roll.loose,
     colorSlip: color.sign * color.strength,
     dropout: drop.strength,
     dropSeed: drop.seed,
@@ -197,14 +242,15 @@ fn tubeTear(v: f32, lh: f32, k: f32, seed: f32) -> f32 {
 fn tubeFlag(v: f32, lh: f32, k: f32, turns: f32) -> f32 {
   return lh * 22.0 * k * exp(-v * 9.0) * (0.6 + 0.4 * sin(TAU * (turns * 2.0 + v * 2.0)));
 }
-// Picture height to sample while the vertical hold slips.
-fn tubeHold(v: f32, shift: f32) -> f32 {
-  return select(v, fract(v + shift), shift != 0.0);
+// Picture height to sample while the vertical hold is lost. A field is the picture plus its blanking bar (1.08 heights): above 1 is the bar.
+fn tubeHold(v: f32, turns: f32) -> f32 {
+  let field = 1.08;
+  let at = v / field + turns;
+  return select(v, (at - floor(at)) * field, turns != 0.0);
 }
-// The black blanking bar where the slipped picture wraps. 1 = untouched.
-fn tubeBlank(v: f32, shift: f32) -> f32 {
-  let d = min(v, 1.0 - v);
-  return 1.0 - (1.0 - smoothstep(0.015, 0.035, d)) * smoothstep(0.0, 0.02, abs(shift));
+// The black blanking bar between two pictures. 1 = picture.
+fn tubeBlank(held: f32) -> f32 {
+  return 1.0 - smoothstep(1.0, 1.008, held);
 }
 // Bright grey streaks of static on a few lines, in linear light.
 fn tubeDrop(rgb: vec3f, x: f32, row: f32, lh: f32, frame: f32, k: f32, seed: f32) -> vec3f {

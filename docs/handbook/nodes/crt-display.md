@@ -38,7 +38,7 @@ A physically motivated cathode-ray-tube emulation in linear light, built for pix
 - **Line jitter**: How much the lines shake. Above about 0.6 the set starts to misbehave: glitches come and go. Starts at 0.5. Goes from 0 to 1.
 - **Horizontal tear** _(advanced)_: Bands of lines jump sideways now and then. 0 = only what Line jitter brings. Starts at 0. Goes from 0 to 1.
 - **Flagging** _(advanced)_: The top of the picture bends and wobbles. 0 = only what Line jitter brings. Starts at 0. Goes from 0 to 1.
-- **Vertical hold** _(advanced)_: The picture slips up or down with a black bar. 0 = only what Line jitter brings. Starts at 0. Goes from 0 to 1.
+- **Vertical hold** _(advanced)_: The set loses its lock: the picture rolls round past a black bar, then catches again. 0 = only what Line jitter brings. Starts at 0. Goes from 0 to 1.
 - **Color slip** _(advanced)_: Red and blue jump apart now and then. 0 = only what Line jitter brings. Starts at 0. Goes from 0 to 1.
 - **Dropouts** _(advanced)_: Streaks of static on some lines. 0 = only what Line jitter brings. Starts at 0. Goes from 0 to 1.
 - **Signal grain** _(advanced)_: Fine noise running along the lines. Starts at 0.5. Goes from 0 to 1.

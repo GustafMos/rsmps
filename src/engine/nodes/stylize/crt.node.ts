@@ -49,7 +49,7 @@ export default defineNode({
       uniforms: {
         curve: p.curvature, scan: p.scanlines, mask: p.mask, glowAmt: p.glow, line: p.lineSize, black: p.blackCorners,
         ...(move && { frame: move.frame, turns: move.turns, head: move.head, roll: move.roll, jitter: move.jitter, flicker: move.flicker, flick: move.gain }),
-        ...(glitch && { gTear: glitch.tear, gTearSeed: glitch.tearSeed, gFlag: glitch.flagging, gHold: glitch.holdShift }),
+        ...(glitch && { gTear: glitch.tear, gTearSeed: glitch.tearSeed, gFlag: glitch.flagging, gHold: glitch.holdShift, gLoose: glitch.holdLoose }),
       },
       wgsl: /* wgsl */ `${move ? TUBE_MOTION_WGSL : ''}${glitch ? TUBE_GLITCH_WGSL : ''}
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
@@ -61,7 +61,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let inside = smoothstep(vec2f(0.0), edge, wuv) * (1.0 - smoothstep(vec2f(1.0) - edge, vec2f(1.0), wuv));
   let cover = inside.x * inside.y;
   ${move ? 'let row0 = floor(px.y / u.line);\n  let at = wuv + vec2f(tubeJitter(row0, u.size.y / u.line, u.line / u.size.x, u.frame, u.turns, u.jitter), 0.0);' : 'let at = wuv;'}
-  ${glitch ? 'let lh = u.line / u.size.x;\n  let held = tubeHold(wuv.y, u.gHold);\n  let hit = vec2f(at.x + tubeTear(wuv.y, lh, u.gTear, u.gTearSeed) + tubeFlag(wuv.y, lh, u.gFlag, u.turns), held);' : 'let hit = at;'}
+  ${glitch ? 'let lh = u.line / u.size.x;\n  let held = tubeHold(wuv.y, u.gHold);\n  let hit = vec2f(at.x + tubeTear(wuv.y, lh, u.gTear, u.gTearSeed) + tubeFlag(held, lh, u.gFlag + 0.35 * u.gLoose, u.turns), held);' : 'let hit = at;'}
   let s = unpremul(textureSampleLevel(src, smp, clamp(hit, vec2f(0.0), vec2f(1.0)), 0.0));
   let g = unpremul(textureSampleLevel(glow, smp, clamp(hit, vec2f(0.0), vec2f(1.0)), 0.0));
   // scanlines: bright at the row centre, dark between rows (screen space)
@@ -76,7 +76,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   col *= 1.0 + 0.25 * (u.scan * 0.6 + u.mask * 0.6);
   col *= 1.0 - u.curve * 0.55 * smoothstep(0.55, 1.5, length(cc));
   ${move ? '// the gains are for linear light, col is display encoded\n  col *= pow(tubeRoll(wuv.y, u.head, u.roll) * u.flick * tubeShimmer(row0, u.frame, u.flicker), 1.0 / 2.2);' : ''}
-  ${glitch ? 'col *= tubeBlank(held, u.gHold);' : ''}
+  ${glitch ? 'col *= tubeBlank(held);' : ''}
   col = clamp(col, vec3f(0.0), vec3f(1.0));
   let lit = premul(vec4f(col, s.a));
   if (u.black > 0.5) { return mix(vec4f(0.0, 0.0, 0.0, 1.0), lit, cover); }

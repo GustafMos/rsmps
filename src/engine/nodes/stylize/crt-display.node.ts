@@ -135,7 +135,7 @@ export default defineNode({
     jitter: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Line jitter', aka: ['Shake'], group: 'Movement', hint: 'How much the lines shake. Above about 0.6 the set starts to misbehave: glitches come and go.', visibleIf: (p) => (p.motion as number) > 0 },
     tear: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Horizontal tear', group: 'Movement', hint: 'Bands of lines jump sideways now and then. 0 = only what Line jitter brings.', visibleIf: (p) => (p.motion as number) > 0 },
     flagging: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Flagging', aka: ['Bent top'], group: 'Movement', hint: 'The top of the picture bends and wobbles. 0 = only what Line jitter brings.', visibleIf: (p) => (p.motion as number) > 0 },
-    hold: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Vertical hold', aka: ['Picture slip'], group: 'Movement', hint: 'The picture slips up or down with a black bar. 0 = only what Line jitter brings.', visibleIf: (p) => (p.motion as number) > 0 },
+    hold: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Vertical hold', aka: ['Picture roll'], group: 'Movement', hint: 'The set loses its lock: the picture rolls round past a black bar, then catches again. 0 = only what Line jitter brings.', visibleIf: (p) => (p.motion as number) > 0 },
     colorSlip: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Color slip', group: 'Movement', hint: 'Red and blue jump apart now and then. 0 = only what Line jitter brings.', visibleIf: (p) => (p.motion as number) > 0 },
     dropout: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Dropouts', group: 'Movement', hint: 'Streaks of static on some lines. 0 = only what Line jitter brings.', visibleIf: (p) => (p.motion as number) > 0 },
     grain: { advanced: true, type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Signal grain', group: 'Movement', hint: 'Fine noise running along the lines.', visibleIf: (p) => (p.motion as number) > 0 },
@@ -268,7 +268,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
         field: 0,
         interlace: 0,
         ...(move && { frame: move.frame, turns: move.turns, lh: H / (lines * W), jitter: move.jitter, grain: move.grain, flicker: move.flicker }),
-        ...(glitch && { gTear: glitch.tear, gTearSeed: glitch.tearSeed, gFlag: glitch.flagging, gHold: glitch.holdShift, gDrop: glitch.dropout, gDropSeed: glitch.dropSeed }),
+        ...(glitch && { gTear: glitch.tear, gTearSeed: glitch.tearSeed, gFlag: glitch.flagging, gHold: glitch.holdShift, gLoose: glitch.holdLoose, gDrop: glitch.dropout, gDropSeed: glitch.dropSeed }),
       },
       wgsl: /* wgsl */ `${move ? TUBE_MOTION_WGSL : ''}${glitch ? TUBE_GLITCH_WGSL : ''}
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
@@ -277,8 +277,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let sg = max(vec3f(u.sigma) * (vec3f(1.0) + vec3f(u.bleed, 0.0, u.bleed)), vec3f(0.06));
   var acc = vec3f(0.0);
   var wsum = vec3f(0.0);
-  let x = ${move ? 'uv.x + tubeJitter(floor(px.y), u.size.y, u.lh, u.frame, u.turns, u.jitter)' : 'uv.x'}${glitch ? ' + tubeTear(rowUv, u.lh, u.gTear, u.gTearSeed) + tubeFlag(rowUv, u.lh, u.gFlag, u.turns)' : ''};
-  ${glitch ? '// vertical hold: another picture row, snapped to its centre\n  let held = tubeHold(rowUv, u.gHold);\n  let srcV = (floor(held * u.size.y) + 0.5) / u.size.y;' : 'let srcV = rowUv;'}
+  ${glitch ? '// vertical hold: another picture row, snapped to its centre\n  let held = tubeHold(rowUv, u.gHold);\n  let srcV = (floor(min(held, 0.9999) * u.size.y) + 0.5) / u.size.y;' : 'let srcV = rowUv;'}
+  let x = ${move ? 'uv.x + tubeJitter(floor(px.y), u.size.y, u.lh, u.frame, u.turns, u.jitter)' : 'uv.x'}${glitch ? ' + tubeTear(rowUv, u.lh, u.gTear, u.gTearSeed) + tubeFlag(held, u.lh, u.gFlag + 0.35 * u.gLoose, u.turns)' : ''};
   for (var k = -12; k <= 12; k++) {
     let off = f32(k) * 0.5;
     let c = textureSampleLevel(pic, ${exactRows ? 'smpNearest' : 'smp'}, vec2f(x + off / ws, srcV), 0.0);
@@ -288,7 +288,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   }
   var rgb = acc / wsum;
   ${move ? 'rgb = tubeGrain(rgb, uv.x / (0.5 * u.lh), floor(px.y), u.frame, u.grain) * tubeShimmer(floor(px.y), u.frame, u.flicker);' : ''}
-  ${glitch ? 'rgb = tubeDrop(rgb * tubeBlank(held, u.gHold), uv.x, floor(px.y), u.lh, u.frame, u.gDrop, u.gDropSeed);' : ''}
+  ${glitch ? 'rgb = tubeDrop(rgb * tubeBlank(held), uv.x, floor(px.y), u.lh, u.frame, u.gDrop, u.gDropSeed);' : ''}
   if (u.mono > 0.5) { rgb = vec3f(luma(rgb)) * u.tint; }
   return vec4f(rgb, 1.0);
 }`,

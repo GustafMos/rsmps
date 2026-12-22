@@ -229,8 +229,9 @@ describe('crt-display movement', () => {
     const r = await t.loopCheck('crt-display', { outputScale: '2', motion: 0.5 }, { image: src });
     expect(r.seam).toBeLessThan(LOOP_SEAM_OK);
     expect(r.motion).toBeGreaterThan(0.5);
+    // Line jitter 0.6: the most shake without glitches (a roll shows its black bar, which is not a flash of the whole screen)
     for (const motion of [0.5, 1]) {
-      const m = await means(t, 'crt-display', { outputScale: '2', motion, roll: 1, flicker: 1, jitter: 1, grain: 1 });
+      const m = await means(t, 'crt-display', { outputScale: '2', motion, roll: 1, flicker: 1, jitter: 0.6, grain: 1 });
       expect(Math.max(...m) / Math.min(...m), `movement ${motion}`).toBeLessThan(1.1);
     }
   });
@@ -271,6 +272,26 @@ describe('crt-display glitches', () => {
     expect(r.seam, r.text).toBeLessThan(LOOP_SEAM_OK);
   });
 
+  it('Vertical hold rolls one way through whole turns, catches with a small swing, and is locked at the loop seam', () => {
+    for (const L of [1, 2, 4, 10]) {
+      const settings = { motion: 0.5, roll: 0, flicker: 0, jitter: 0.5, grain: 0, rollCycles: 3, hold: 1 };
+      const n = L * 60;
+      const shift = Array.from({ length: n + 1 }, (_, f) => {
+        const seconds = Math.min(L - 1e-6, f / 60);
+        return tubeMotion({ seconds, phase: seconds / L, loopSeconds: L, fps: 60, loopFrames: n } as TimeInfo, settings)!.glitch!.holdShift;
+      });
+      expect(Math.abs(shift[0])).toBeLessThan(0.001);
+      expect(Math.abs(shift[n])).toBeLessThan(0.001);
+      expect(Math.max(...shift), `loop of ${L} s`).toBeGreaterThan(0.9);
+      for (let f = 1; f <= n; f++) {
+        // on the circle: whole turns are the same place. Backwards only in the small swing of the lock.
+        const step = shift[f] - shift[f - 1] - Math.round(shift[f] - shift[f - 1]);
+        expect(step, `loop of ${L} s, frame ${f}`).toBeGreaterThan(-0.01);
+        expect(step).toBeLessThan(0.08);
+      }
+    }
+  });
+
   it('high Line jitter brings glitches by itself and no frame jumps in brightness', async () => {
     const at = (seconds: number) => ({ seconds, phase: seconds / 4, loopSeconds: 4, fps: 10, frame: Math.round(seconds * 10) }) as TimeInfo;
     const settings = { motion: 0.5, roll: 0.2, flicker: 0.5, jitter: 0.5, grain: 0.5, rollCycles: 3, tear: 0, flagging: 0, hold: 0, colorSlip: 0, dropout: 0 };
@@ -285,7 +306,7 @@ describe('crt-display glitches', () => {
     for (let s = 0; s < 8; s++) {
       for (const edge of [s / 2, s / 2 + 0.49999]) {
         const g = tubeMotion(at(edge), { ...settings, jitter: 1 })!.glitch!;
-        for (const k of ['tear', 'holdShift', 'colorSlip', 'dropout'] as const) expect(Math.abs(g[k]), `${k} at ${edge}`).toBeLessThan(0.001);
+        for (const k of ['tear', 'colorSlip', 'dropout'] as const) expect(Math.abs(g[k]), `${k} at ${edge}`).toBeLessThan(0.001);
       }
     }
     const t = await harness();
