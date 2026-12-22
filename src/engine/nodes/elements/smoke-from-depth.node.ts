@@ -1,4 +1,5 @@
 import { defineNode } from '../../define';
+import { lightDevice } from '../../lib/device-class';
 import { cameraBasis, orbitPosition } from '../../lib/gen-camera';
 import { lampsOf } from '../../lib/lights';
 import { lampSpace } from '../../lib/smoke-depth/lamps';
@@ -14,6 +15,8 @@ import type { CameraValue, ImageValue, MaskValue, ModelValue } from '../../types
 
 /** With Light nodes wired into Lights (on or off), the node's own light has nothing to do. */
 const ownLight = (p: Record<string, unknown>) => !(Array.isArray(p.__wired) && (p.__wired as string[]).includes('lights'));
+
+const HEAVY = 'Heavy for a phone: set Quality to Automatic';
 
 /** Long side of the depth grid the particles are born on, per Detail. */
 const GRID_LONG = { phone: 480, normal: 720, high: 960 } as const;
@@ -317,11 +320,14 @@ export default defineNode({
     detail: {
       advanced: true,
       type: 'enum',
-      default: 'normal',
+      default: 'auto',
+      // a node saved before Automatic without the setting stays as it was
+      absent: 'normal',
       label: 'Quality',
       group: 'Quality',
-      hint: 'How many particles: Phone 100 thousand, Normal 400 thousand, High 1 million. Phone also draws at a lower resolution.',
+      hint: 'Automatic picks Phone on a phone and Normal on a computer. Particles: Phone 100 thousand, Normal 400 thousand, High 1 million. Phone also draws at a lower resolution.',
       options: [
+        { value: 'auto', label: 'Automatic' },
         { value: 'phone', label: 'Phone' },
         { value: 'normal', label: 'Normal' },
         { value: 'high', label: 'High' },
@@ -367,7 +373,8 @@ export default defineNode({
     const maskIn = ctx.in.mask as MaskValue | null;
     const out = pic ?? depthIn ?? ctx.canvas;
     const aspect = out.width / out.height;
-    const detail = (p.detail in SMOKE_DETAIL ? p.detail : 'normal') as keyof typeof SMOKE_DETAIL;
+    const detail = (p.detail === 'auto' ? (lightDevice() ? 'phone' : 'normal') : p.detail in SMOKE_DETAIL ? p.detail : 'normal') as keyof typeof SMOKE_DETAIL;
+    const heavy = lightDevice() && (p.detail === 'normal' || p.detail === 'high') ? HEAVY : null;
     const long = Math.min(GRID_LONG[detail], depthIn ? Math.max(depthIn.width, depthIn.height) : Math.max(out.width, out.height));
     const grid = { width: Math.max(16, Math.round(aspect >= 1 ? long : long * aspect)), height: Math.max(16, Math.round(aspect >= 1 ? long / aspect : long)), unit: 1 };
     const t = ctx.time;
@@ -446,7 +453,9 @@ export default defineNode({
     const models = ((ctx.in.lights as (ModelValue | null)[] | null) ?? []).filter((m): m is ModelValue => !!m);
     const lamps = lampsOf(models.flatMap((m) => m.parts));
     const hasLamp = models.some((m) => m.parts.some((q) => q.light));
-    if (models.length) ctx.note(lamps.length ? `Lit by ${lamps.length} ${lamps.length === 1 ? 'light' : 'lights'}` : hasLamp ? 'Lights are off: only Ambient light' : 'No light in Lights: unwire it to set one here');
+    const lit = !models.length ? null : lamps.length ? `Lit by ${lamps.length} ${lamps.length === 1 ? 'light' : 'lights'}` : hasLamp ? 'Lights are off: only Ambient light' : 'No light in Lights: unwire it to set one here';
+    const note = [heavy, lit].filter(Boolean).join('. ');
+    if (note) ctx.note(note);
     // the light is set as seen from the picture, so it stays on the smoke while the camera walks around
     const az = (p.lightDir * Math.PI) / 180;
     const el = (p.lightHeight * Math.PI) / 180;

@@ -196,3 +196,33 @@ describe('live tracker, a job per picture (held sources)', () => {
     expect(Math.max(...r.flying)).toBe(1);
   });
 });
+
+describe('live tracker with a rest (weak devices)', () => {
+  it('runs one job at a time and draws pictures with the finder idle between two, also when asked to pipeline', async () => {
+    const { tracker, advance } = setup();
+    const jobs: ReturnType<typeof defer<string>>[] = [];
+    let n = 0;
+    const frame = () => {
+      const stamp = String(++n);
+      advance(33);
+      return tracker.run('n', { timeMs: n * 33, exact: false, rest: 50, pipeline: true, stamp, shownStamp: stamp, job: () => { const d = defer<string>(); jobs.push(d); return d.promise; } });
+    };
+    const first = frame();
+    jobs[0].resolve('A');
+    await first;
+    await frame(); // the finder is idle: noted, nothing started
+    await frame(); // 33 ms later: still resting
+    expect(jobs).toHaveLength(1);
+    await frame(); // 66 ms
+    expect(jobs).toHaveLength(2);
+    for (let i = 0; i < 5; i++) await frame();
+    expect(jobs).toHaveLength(2); // one at a time
+    jobs[1].resolve('B');
+    await tick();
+    expect(await frame()).toBe('B');
+    expect(jobs).toHaveLength(2);
+    await frame();
+    await frame();
+    expect(jobs).toHaveLength(3);
+  });
+});
