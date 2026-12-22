@@ -1,5 +1,5 @@
 /**
- * B1/B2 look gate on the CPU reference, at the shipped Phone and Normal numbers (3 iterations x 3 small steps, 5 x 5): the cloth must stay stable
+ * B1/B2 look gate on the CPU reference, at the shipped Phone and Normal numbers (3 iterations x 7 small steps, 5 x 5): the cloth must stay stable
  * and must not stretch more than the XPBD cloth does in the same scene (interior edges: the ones that do not touch a pinned point; XPBD itself
  * stretches 10-35 % in wind, so "no more than XPBD" is the honest bar, not a flat 1.10). A short run is always on; the long sweep (more scenes,
  * fabrics and frames) runs with NEURAL_SWEEP=1:
@@ -83,8 +83,8 @@ function run(scene: Scene, quality: Quality, frames: number): { neural: number; 
 }
 
 describe('Neural cloth at the shipped numbers (CPU reference)', () => {
-  it('Phone runs 9 network runs a frame and Normal 25 (30 fps)', () => {
-    for (const [q, runs] of [['phone', 9], ['normal', 25], ['high', 80]] as const) {
+  it('Phone runs 21 network runs a frame and Normal 25 (30 fps)', () => {
+    for (const [q, runs] of [['phone', 21], ['normal', 25], ['high', 80]] as const) {
       const s = neuralSettings(clothSettings({ width: 1, height: 1, fabric: 'cotton', quality: q, fps: FPS, pins: [] }), q);
       expect(s.neural!.iterations * s.neural!.substeps).toBe(runs);
       expect(buildNeuralModel(s).substeps).toBe(s.neural!.substeps);
@@ -93,7 +93,7 @@ describe('Neural cloth at the shipped numbers (CPU reference)', () => {
 
   it('Phone flag at Wind 4: stable and no more stretched than XPBD', { timeout: 120_000 }, () => {
     const r = run(flagScene(4, 'cotton', 'phone'), 'phone', 24);
-    expect(r.networkRunsPerFrame).toBe(9);
+    expect(r.networkRunsPerFrame).toBe(21);
     expect(r.stable).toBe(true);
     expect(r.neural).toBeLessThanOrEqual(r.xpbd * 1.1 + 0.02);
     expect(r.neural).toBeLessThan(1.5);
