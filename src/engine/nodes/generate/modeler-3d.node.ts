@@ -198,6 +198,7 @@ export default defineNode({
     celSteps: { type: 'number', default: 3, min: 2, max: 8, step: 1, integer: true, label: 'Shading bands', group: 'Lighting', visibleIf: (p) => p.cel === true },
     ...LIGHT_FROM_CAMERA_PARAM,
     ...GROUND_PARAMS,
+    partName: { type: 'string', default: '', label: 'Part name', advanced: true, hint: 'Names this shape on the 3D Model wire, so that Color choices in Model Array can pick it, for example walls.' },
   },
   summary: (p) => {
     const shape = p.startShape === 'recipe' ? modelerShape(p) : null;
@@ -225,7 +226,7 @@ export default defineNode({
     const draw: ModelDrawParams = { ...p, autoFit: false, shading: 'smooth', colorMode: 'override', nearestTexture: false, backFaces: false, baseColor: mat ? [1, 1, 1, p.baseColor[3] ?? 1] : p.baseColor };
     const image = await renderModelData(ctx, draw, size, ctx.in.camera, src, null, null, mat);
     // 3D Model: the same mesh (Smooth applied), placed as the picture places it (literal coordinates, no fitting)
-    const model = ctx.wants('model') ? modelValue(src.model.triangleCount ? [namedPart(modelPart(src.model, draw, ctx.time, mat), 'Model')] : []) : null;
+    const model = ctx.wants('model') ? modelValue(src.model.triangleCount ? [namedPart(modelPart(src.model, draw, ctx.time, mat), String(p.partName ?? '').trim() || 'Model')] : []) : null;
     return { image, model };
   },
 });

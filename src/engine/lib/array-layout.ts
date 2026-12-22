@@ -4,7 +4,7 @@
  */
 import { mulberry32 } from './prng';
 import { mul4 } from './path-copies';
-import { IDENTITY4, scaling, translation, turn4 } from './place-parts';
+import { IDENTITY4, translation, turn4 } from './place-parts';
 import type { Ground } from './surface-height';
 import type { Vec3 } from '../types';
 
@@ -19,6 +19,8 @@ export interface ArrayParams {
   areaWidth: number; areaDepth: number; minDistance: number;
   list: string;
   turnVariety: number; sizeVariety: number; colorVariety: number;
+  /** Stretches copies along their own up axis (absent = 0). */
+  heightVariety?: number;
   seed: number;
   order: string;
   lean: number; steepest: number; lowest: number; highest: number; sink: number;
@@ -57,6 +59,8 @@ export function parseList(text: string): Spot[] | null {
 
 const int = (v: number) => Math.max(1, Math.round(v));
 const rng = (seed: number, i: number) => mulberry32((Math.round(seed) * 1_000_003 + i) >>> 0);
+/** The height's own numbers, so Height variety never reshuffles the others. */
+const heightRng = (seed: number, i: number) => mulberry32(((Math.round(seed) * 1_000_003 + i) ^ 0x5f356495) >>> 0);
 
 /** The places of a layout, before variety and the surface. At most `max`. */
 export function layoutSpots(p: ArrayParams, max = MAX_ARRAY_COPIES): Spot[] {
@@ -116,6 +120,8 @@ export interface Copy {
   matrix: number[];
   /** Colour multiply, or null when Color variety is 0. */
   vary: Vec3 | null;
+  /** The number of its place in the layout (stays when a neighbour is left out). */
+  spot: number;
 }
 
 export interface ShapeBox { min: Vec3; max: Vec3 }
@@ -147,6 +153,9 @@ export function placeCopies(p: ArrayParams, boxes: readonly ShapeBox[], ground: 
     const base: Vec3 = [(box.min[0] + box.max[0]) / 2, box.min[1], (box.min[2] + box.max[2]) / 2];
     const s = Math.max(0.01, spot.size * (1 + (size * 2 - 1) * p.sizeVariety * 0.6));
     const yaw = spot.turn + (turn * 2 - 1) * p.turnVariety * 180;
+    // -35% to +60% at 1, half of the copies lower and half taller
+    const h = heightRng(p.seed, i)() * 2 - 1;
+    const tall = 1 + (p.heightVariety ?? 0) * h * (h < 0 ? 0.35 : 0.6);
     let to: Vec3 = [spot.pos[0], spot.pos[1] + base[1], spot.pos[2]];
     let lean = [...IDENTITY4];
     if (ground) {
@@ -155,11 +164,11 @@ export function placeCopies(p: ArrayParams, boxes: readonly ShapeBox[], ground: 
       to = [spot.pos[0], g.y - p.sink, spot.pos[2]];
       lean = leanMatrix(g.normal, p.lean);
     }
-    const matrix = [translation(to), lean, turn4(spot.tip?.[0] ?? 0, yaw, spot.tip?.[1] ?? 0), scaling(s), translation([-base[0], -base[1], -base[2]])].reduce<number[]>((a, b) => mul4(a, b), [...IDENTITY4]);
+    const matrix = [translation(to), lean, turn4(spot.tip?.[0] ?? 0, yaw, spot.tip?.[1] ?? 0), [s, 0, 0, 0, 0, s * tall, 0, 0, 0, 0, s, 0, 0, 0, 0, 1], translation([-base[0], -base[1], -base[2]])].reduce<number[]>((a, b) => mul4(a, b), [...IDENTITY4]);
     const v = p.colorVariety;
     const bright = 1 + (light - 0.5) * v * 0.8;
     const vary: Vec3 | null = v > 0 ? [red, green, blue].map((h) => Math.max(0, bright * (1 + (h - 0.5) * v * 0.6))) as Vec3 : null;
-    out.push({ shape, matrix, vary });
+    out.push({ shape, matrix, vary, spot: i });
   });
   return out;
 }

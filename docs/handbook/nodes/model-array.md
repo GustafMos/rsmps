@@ -8,7 +8,7 @@ Puts many copies of a 3D model in a row, grid, ring, scatter or list. With a sur
 
 1. Wire a 3D Model into Model. Cubes show until you do. Wire several and each copy takes one of them.
 2. Pick a Layout and set how many and how far apart.
-3. Wire a ground model (a terrain or a shape) into Surface to stand the copies on it. Use Turn, Size and Color variety so they do not look alike.
+3. Wire a ground model (a terrain or a shape) into Surface to stand the copies on it. Use the Variety settings (turn, size, height, color) so they do not look alike.
 4. Wire the 3D Model output into a 3D Scene. Add the surface there too. For boats, wire a Water Surface's Water into Water: each copy rides the waves on its own.
 
 ## Needs to be wired
@@ -41,6 +41,8 @@ Makes many copies of 3D Models: in a row, a grid, a ring, scattered or at places
 - **Turn variety**: Each copy turns by a random amount; 1 = any direction. Starts at 0. Goes from 0 to 1.
 - **Size variety**: Some copies bigger, some smaller. Starts at 0. Goes from 0 to 1.
 - **Color variety**: Each copy a slightly different shade, also with a Material. Starts at 0. Goes from 0 to 1.
+- **Height variety**: Some copies taller, some lower; they stay on their foot. Windows and doors stretch too, so about 0.2 suits houses. Starts at 0. Goes from 0 to 1.
+- **Color choices** _(advanced)_: One line per part: walls: #c0392b, #f3d9b1. Each copy takes one. "*:" means every part; a color such as #f1e6d0: means the parts of that color. Text.
 - **Seed**: Another number gives another arrangement. Starts at 1. Goes from 0 to 9999, whole numbers only.
 - **Lean with it**: 0 = upright, 1 = tilted like the ground under it. Starts at 0. Goes from 0 to 1.
 - **Steepest**: Copies on ground steeper than this are left out. Starts at 90 degrees. Goes from 0 to 90.

@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { defaultParams } from '../../engine';
 import { createGraph } from '../../graph';
+import { paintPart, parsePalette, picks, type PaletteLine } from '../../lib/array-palette';
 import { layoutSpots, parseList, placeCopies, type ArrayParams, type ShapeBox } from '../../lib/array-layout';
 import { rtLimits, rtResetForTests } from '../../lib/raytrace/rt-render';
 import { surfaceHeight } from '../../lib/surface-height';
 import { turn4 } from '../../lib/place-parts';
 import { primitiveMesh } from '../../lib/primitive-mesh';
 import { harness } from '../../testing';
-import type { Edge, GraphDoc, ImageValue, ModelValue, NodeInstance } from '../../types';
+import type { Edge, GraphDoc, ImageValue, ModelPart, ModelValue, NodeInstance } from '../../types';
 import array from './model-array.node';
 
 const params = (p: Partial<ArrayParams> = {}): ArrayParams => ({
@@ -155,6 +157,95 @@ describe('model-array: the node', () => {
       for (const c of b) expect(c[0]).toBeGreaterThan(c[1] * 1.5); // still the red Material
       const moved = b.map((c, i) => c[0] - a[i][0]);
       expect(Math.max(...moved) - Math.min(...moved)).toBeGreaterThan(8);
+    });
+  }
+});
+
+describe('model-array: copies that differ', () => {
+  it('Height variety stretches up from the foot, seeded, and leaves the other varieties alone', () => {
+    const base = params({ count: 40, turnVariety: 1, sizeVariety: 0.5, colorVariety: 1 });
+    const flat = placeCopies(base, [box], null);
+    const made = placeCopies({ ...base, heightVariety: 1 }, [box], null);
+    expect(placeCopies({ ...base, heightVariety: 1 }, [box], null)).toEqual(made);
+    expect(made.map((c) => c.vary)).toEqual(flat.map((c) => c.vary));
+    const tall = made.map((c, i) => Math.hypot(c.matrix[4], c.matrix[5], c.matrix[6]) / Math.hypot(flat[i].matrix[4], flat[i].matrix[5], flat[i].matrix[6]));
+    expect(Math.min(...tall)).toBeGreaterThanOrEqual(0.65);
+    expect(Math.min(...tall)).toBeLessThan(0.8);
+    expect(Math.max(...tall)).toBeLessThanOrEqual(1.6);
+    expect(Math.max(...tall)).toBeGreaterThan(1.3);
+    made.forEach((c, i) => {
+      // across is as it was, and the foot (local 0, -0.5, 0) stays where it stood
+      expect([c.matrix[0], c.matrix[2], c.matrix[8]]).toEqual([flat[i].matrix[0], flat[i].matrix[2], flat[i].matrix[8]]);
+      expect(c.matrix[13] - 0.5 * c.matrix[5]).toBeCloseTo(flat[i].matrix[13] - 0.5 * flat[i].matrix[5], 9);
+    });
+  });
+
+  it('a color line: never the color of the copy before, the same every time', () => {
+    for (const n of [2, 3, 5]) {
+      const got = picks(1, 'walls', n, 100);
+      expect(got.every((c, i) => c >= 0 && c < n && c !== got[i - 1])).toBe(true);
+      expect(new Set(got).size).toBe(n);
+      expect(picks(1, 'walls', n, 100)).toEqual(got);
+      expect(picks(2, 'walls', n, 100)).not.toEqual(got);
+    }
+    expect(parsePalette('walls: #c0392b, #f3d9b1\n\n*: #000')).toMatchObject([{ key: 'walls' }, { key: '*' }]);
+    expect(parsePalette('walls #c0392b')).toContain('Line 1');
+    expect(parsePalette('walls: red')).toContain('Line 1');
+  });
+
+  it('only the named part changes, meshes stay shared, one mesh with two looks changes only the one named', () => {
+    const mesh = primitiveMesh('cube')!;
+    const at = turn4(0, 0, 0);
+    const walls: ModelPart = { name: 'walls 2', mesh, matrix: at };
+    const roof: ModelPart = { name: 'roof', mesh, matrix: at, tint: { mode: 'override', color: [1, 0, 0, 1] } };
+    const lines = parsePalette('Walls: #00ff00') as PaletteLine[];
+    const used = new Set<number>();
+    const painted = paintPart(walls, lines, [[0, 1, 0]], used);
+    expect(painted.tint).toEqual({ mode: 'override', color: [0, 1, 0, 1] });
+    expect(painted.mesh).toBe(mesh);
+    expect(paintPart(roof, lines, [[0, 1, 0]], used)).toBe(roof);
+    expect([...used]).toEqual([0]);
+    const two = { ...mesh, materials: [{ ...mesh.materials[0], baseColor: [1, 0, 0, 1] }, { ...mesh.materials[0], baseColor: [0, 0, 1, 1] }] } as typeof mesh;
+    const made = paintPart({ mesh: two, matrix: at }, parsePalette('#0000ff: #ffffff') as PaletteLine[], [[1, 1, 1]], used);
+    expect(made.mesh.materials.map((m) => m.baseColor)).toEqual([[1, 0, 0, 1], [1, 1, 1, 1]]);
+    expect(made.mesh.positions).toBe(two.positions);
+  });
+
+  it('a project without the new settings looks as before', () => {
+    const d = defaultParams(array as never) as Record<string, unknown>;
+    expect([d.heightVariety, d.palette]).toEqual([0, '']);
+    expect(placeCopies(params({ sizeVariety: 1 }), [box], null)).toEqual(placeCopies(params({ sizeVariety: 1, heightVariety: 0 }), [box], null));
+  });
+
+  for (const raytraced of [false, true]) {
+    it(`Color choices really give the named part that color (${raytraced ? 'raytraced' : 'normal'})`, { timeout: 300_000 }, async () => {
+      const t = await harness();
+      const g = doc(
+        [
+          node('m', 'material', { baseColor: [0.8, 0.1, 0.1, 1] }),
+          node('c', 'modeler-3d', { partName: 'walls', rotX: 0, rotY: 0, rotZ: 0 }),
+          node('a', 'model-array', { count: 2, spacingX: 3, palette: 'walls: #0000ff, #00ff00' }),
+          node('s', 'scene-3d', raytraced ? { raytraced: true, rtViewSamples: 8, rtRenderSamples: 8 } : {}),
+        ],
+        [wire(1, 'm', 'material', 'c', 'material'), wire(2, 'c', 'model', 'a', 'model'), wire(3, 'a', 'model', 's', 'models')],
+      );
+      const m = (await t.evalGraph(g, 'a', { port: 'model' })) as ModelValue;
+      expect(m.parts).toHaveLength(2);
+      expect(m.parts[0].mesh).toBe(m.parts[1].mesh);
+      expect(m.parts[0].material).toBe(m.parts[1].material);
+      const px = await t.pixels((await t.evalGraph(g, 's', { port: 'image', quality: 'final' })) as ImageValue);
+      let red = 0, green = 0, blue = 0;
+      for (let y = 0; y < px.height; y++) {
+        for (let x = 0; x < px.width; x++) {
+          const [r, gr, b] = px.at(x, y);
+          if (r > 60 && r > gr * 2 && r > b * 2) red++;
+          if (gr > 60 && gr > r * 2 && gr > b * 2) green++;
+          if (b > 60 && b > r * 2 && b > gr * 2) blue++;
+        }
+      }
+      expect(red).toBe(0);
+      expect(green).toBeGreaterThan(20);
+      expect(blue).toBeGreaterThan(20);
     });
   }
 });

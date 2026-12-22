@@ -62,6 +62,7 @@ Build your own 3D shape: start from a cube, pick faces or edges on the picture a
 - **Shadow strength** _(advanced)_: 0 = no shadow, 1 = fully black. Starts at 0.6. Goes from 0 to 1.
 - **Shadow softness** _(advanced)_: Sharp to very soft edge. Starts at 0.35. Goes from 0 to 1.
 - **Ground height** _(advanced)_: 0 puts the floor at the lowest point of the object (in AR: on the surface you placed it on). Positive raises it, negative lowers it. Starts at 0. Goes from -10 to 10.
+- **Part name** _(advanced)_: Names this shape on the 3D Model wire, so that Color choices in Model Array can pick it, for example walls. Text.
 
 ## Wires in
 

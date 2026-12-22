@@ -1,6 +1,7 @@
 import { defineNode } from '../../define';
 import { modelCopyBudget } from '../../lib/array-3d-mesh';
 import { MAX_ARRAY_COPIES, parseList, placeCopies, type ShapeBox } from '../../lib/array-layout';
+import { bareName, paintPart, parsePalette, picks } from '../../lib/array-palette';
 import { applyCameraLight } from '../../lib/gen-3d';
 import { renderModelParts } from '../../lib/model-render';
 import { modelValue } from '../../lib/model-value';
@@ -39,13 +40,13 @@ export default defineNode({
   title: 'Model Array',
   category: 'generate',
   description: 'Makes many copies of 3D Models: in a row, a grid, a ring, scattered or at places you list. Wire a surface and they stand on it. Copies share the mesh, so thousands stay fast.',
-  keywords: ['3d', 'array', 'copies', 'clone', 'duplicate', 'instances', 'grid', 'row', 'ring', 'circle', 'scatter', 'village', 'forest', 'crowd', 'on hill', 'snap to ground', 'variety', 'repeat', 'fleet', 'boats', 'float', 'buoys', 'water'],
+  keywords: ['3d', 'array', 'copies', 'clone', 'duplicate', 'instances', 'grid', 'row', 'ring', 'circle', 'scatter', 'village', 'forest', 'crowd', 'on hill', 'snap to ground', 'variety', 'repeat', 'different heights', 'colors', 'street', 'houses', 'fleet', 'boats', 'float', 'buoys', 'water'],
   guide: {
     does: 'Puts many copies of a 3D model in a row, grid, ring, scatter or list. With a surface wired, each copy stands on it.',
     steps: [
       'Wire a 3D Model into Model. Cubes show until you do. Wire several and each copy takes one of them.',
       'Pick a Layout and set how many and how far apart.',
-      'Wire a ground model (a terrain or a shape) into Surface to stand the copies on it. Use Turn, Size and Color variety so they do not look alike.',
+      'Wire a ground model (a terrain or a shape) into Surface to stand the copies on it. Use the Variety settings (turn, size, height, color) so they do not look alike.',
       'Wire the 3D Model output into a 3D Scene. Add the surface there too. For boats, wire a Water Surface\'s Water into Water: each copy rides the waves on its own.',
     ],
     needs: [{ input: 'model', hint: 'Wire a 3D Model into Model (cubes show until you do).' }],
@@ -113,6 +114,21 @@ export default defineNode({
     turnVariety: variety('Turn variety', 'Each copy turns by a random amount; 1 = any direction.'),
     sizeVariety: variety('Size variety', 'Some copies bigger, some smaller.'),
     colorVariety: variety('Color variety', 'Each copy a slightly different shade, also with a Material.'),
+    heightVariety: variety('Height variety', 'Some copies taller, some lower; they stay on their foot. Windows and doors stretch too, so about 0.2 suits houses.'),
+    palette: {
+      type: 'string',
+      kind: 'code',
+      default: '',
+      label: 'Color choices',
+      group: 'Variety',
+      advanced: true,
+      editorTitle: 'Color choices',
+      hint: 'One line per part: walls: #c0392b, #f3d9b1. Each copy takes one. "*:" means every part; a color such as #f1e6d0: means the parts of that color.',
+      problem: (text) => {
+        const got = parsePalette(text);
+        return typeof got === 'string' ? got : null;
+      },
+    },
     seed: { type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Seed', group: 'Variety', hint: 'Another number gives another arrangement.' },
     lean: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Lean with it', group: 'Surface', hint: '0 = upright, 1 = tilted like the ground under it.' },
     steepest: { type: 'number', default: 90, min: 0, max: 90, step: 1, unit: 'deg', label: 'Steepest', group: 'Surface', hint: 'Copies on ground steeper than this are left out.' },
@@ -146,12 +162,19 @@ export default defineNode({
     const asked = p.layout === 'grid' ? p.gridX * p.gridY * p.gridZ : p.layout === 'list' ? (parseList(p.list)?.length ?? 0) : p.count;
     if (asked > max) ctx.note(`heavy model: only the first ${max.toLocaleString('en-US')} copies are made`);
     const parts: ModelPart[] = [];
+    const lines = parsePalette(p.palette);
+    if (typeof lines === 'string') ctx.note(`Color choices: ${lines}`);
+    const choices = typeof lines === 'string' ? [] : lines;
+    const picked = choices.map((l) => picks(p.seed, l.key, l.colors.length, copies.length ? copies[copies.length - 1].spot + 1 : 0));
+    const used = new Set<number>();
     const water = ctx.in.water && ctx.in.water.kind === 'water' ? ctx.in.water : null;
     const boxes = shapes.map(boxOf);
     copies.forEach((c, k) => {
       // each copy rides the water under its own hull
       const ride = water ? floatMatrix(water, hullOf(boxes[c.shape], c.matrix), p.rocking) : null;
-      for (const q of shapes[c.shape]) {
+      const chosen = choices.map((l, i) => l.colors[picked[i][c.spot]]);
+      for (const own of shapes[c.shape]) {
+        const q = choices.length ? paintPart(own, choices, chosen, used) : own;
         const placed = movePart(q, c.matrix);
         const moved = ride ? movePart(placed, ride) : placed;
         const v = c.vary;
@@ -162,6 +185,11 @@ export default defineNode({
         });
       }
     });
+    const unused = choices.filter((_, i) => !used.has(i)).map((l) => l.key);
+    if (copies.length && unused.length) {
+      const names = [...new Set(shapes.flat().filter((q) => !q.light).map((q) => bareName(q.name) || 'copy'))];
+      ctx.note(`no part is called ${unused.join(', ')}. Parts here: ${names.join(', ')}`);
+    }
     // gases and fogs are already placed in the scene: passed on once, not copied
     for (const m of wired) parts.push(...(m?.parts.filter((q) => q.volume) ?? []));
     const image = ctx.wants('image') ? await renderModelParts(ctx, p, ctx.in.size ?? ctx.canvas, ctx.in.camera, [...surface, ...parts]) : null;
