@@ -141,6 +141,93 @@ describe('website export', () => {
   });
 });
 
+/** A Page with a Music block wired from a drum machine, plus a sub page playing the same beat and linking back. */
+function musicSite() {
+  const s = site();
+  let g = s.g;
+  const beat = addNode(g, registry, 'drum-machine', { x: 0, y: 0 });
+  g = connect(beat.graph, registry, { node: beat.node.id, port: 'audio' }, { node: s.page, port: 'music' });
+  const about = addNode(g, registry, 'page', { x: 0, y: 0 }, { title: 'About', blocks: [{ id: 'b1', type: 'music' }, { id: 'b2', type: 'media', slot: 1 }] });
+  g = connect(about.graph, registry, { node: beat.node.id, port: 'audio' }, { node: about.node.id, port: 'music' });
+  g = connect(g, registry, { node: s.shape, port: 'image' }, { node: about.node.id, port: 'media1' });
+  g = connect(g, registry, { node: about.node.id, port: 'page' }, { node: s.page, port: 'pages1' });
+  g = { ...g, nodes: g.nodes.map((n) => (n.id === s.page ? { ...n, params: { ...n.params, blocks: [{ id: 'b1', type: 'music' }, { id: 'b2', type: 'media', slot: 1 }, { id: 'b3', type: 'button', label: 'About', link: `page:${about.node.id}` }] } } : n)) };
+  return { ...s, g, beat: beat.node.id, about: about.node.id };
+}
+
+/** The fake exporter, plus: an Audio Out asked for by id gives a sound file. */
+function fakeWithSound(moving: string | null) {
+  const f = fake(moving);
+  const run = f.deps.run;
+  f.deps.run = async (req) => {
+    if (req.audioFormat) {
+      f.requests.push(req);
+      return [{ name: 'Mine.m4a', blob: new Blob([new Uint8Array([9])]) }];
+    }
+    return run(req);
+  };
+  return f;
+}
+
+describe('website music and sub pages', () => {
+  it('renders the wired sound once, apart from the pictures, and puts a player that never autoplays on both pages', async () => {
+    const s = musicSite();
+    const f = fakeWithSound(s.noise);
+    const { files } = await bakeSite(f.deps, s.g, s.page, { item: 0 });
+    const sound = f.requests.filter((r) => r.audioFormat);
+    expect(sound).toHaveLength(1);
+    expect(sound[0].audioFormat).toBe('m4a');
+    // only the music's own Audio Out, so nothing else is in the file
+    const outs = sound[0].graph.nodes.filter((n) => n.type === 'audio-out');
+    expect(outs.map((n) => n.id)).toEqual(sound[0].outputs);
+    expect(sound[0].graph.edges.filter((e) => e.to.node === outs[0].id).map((e) => e.from.node)).toEqual([s.beat]);
+    // the picture run has no enabled Audio Out, so videos stay silent
+    const pictures = f.requests.find((r) => !r.audioFormat)!;
+    expect(pictures.graph.nodes.filter((n) => n.type === 'audio-out').map((n) => n.params.enabled)).toEqual([false]);
+    expect(files['assets/home-music.m4a']).toEqual(new Uint8Array([9]));
+    for (const page of ['index.html', 'about.html']) {
+      expect(files[page]).toContain('<audio class="pg-audio" controls loop preload="none" src="assets/home-music.m4a"></audio>');
+      expect(files[page]).not.toMatch(/<audio[^>]*autoplay/);
+    }
+  });
+
+  it('two pages link to each other with relative links, and both are in the zip', async () => {
+    const s = musicSite();
+    const { zip } = await buildWebsiteZip(fakeWithSound(s.noise).deps, s.g, s.page, { item: 0 });
+    const z = unzipSync(new Uint8Array(await zip.arrayBuffer()));
+    const text = (n: string) => new TextDecoder().decode(z[n]);
+    expect(Object.keys(z)).toEqual(expect.arrayContaining(['index.html', 'about.html', 'style.css', 'assets/home-music.m4a']));
+    for (const [page, here] of [['index.html', 'Mine'], ['about.html', 'About']] as const) {
+      const html = text(page);
+      expect(html).toContain('<a href="index.html" data-page="0"');
+      expect(html).toContain('<a href="about.html" data-page="1"');
+      expect(html).toContain(`aria-current="page">${here}</a>`);
+      expect(html).toContain('href="style.css"');
+      for (const m of html.matchAll(/(?:href|src|poster)="([^"]*)"/g)) if (!m[1].startsWith('mailto:')) expect(z[m[1]], `${page} -> ${m[1]}`).toBeDefined();
+    }
+  });
+
+  it('an empty Music block is left out of the website', async () => {
+    const s = site({ blocks: [{ id: 'b1', type: 'music' }] });
+    const f = fakeWithSound(null);
+    const { files } = await bakeSite(f.deps, s.g, s.page, { item: 0 });
+    expect(files['index.html']).not.toContain('<audio');
+    expect(f.requests.filter((r) => r.audioFormat)).toHaveLength(0);
+  });
+
+  it('a loop between pages, or a page wired into itself, cannot be made and does not hang a hand-made file', async () => {
+    const s = musicSite();
+    expect(() => connect(s.g, registry, { node: s.page, port: 'page' }, { node: s.about, port: 'pages1' })).toThrow();
+    expect(() => connect(s.g, registry, { node: s.page, port: 'page' }, { node: s.page, port: 'pages2' })).toThrow();
+    const looped: GraphDoc = { ...s.g, edges: [...s.g.edges, { id: 'back', from: { node: s.page, port: 'page' }, to: { node: s.about, port: 'pages1' } }, { id: 'self', from: { node: s.page, port: 'page' }, to: { node: s.page, port: 'pages2' } }] };
+    const f = fakeWithSound(s.noise);
+    const { files } = await bakeSite(f.deps, looped, s.page, { item: 0 });
+    expect(Object.keys(files).filter((n) => n.endsWith('.html')).sort()).toEqual(['about.html', 'index.html']);
+    // Page nodes render nothing, so they (and their loop) stay out of the temporary graphs
+    for (const r of f.requests) expect(r.graph.nodes.some((n) => n.type === 'page')).toBe(false);
+  });
+});
+
 describe('Add a destination > Web page', () => {
   it('adds a Page wired from what the Output shows, in one undo step', async () => {
     vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });

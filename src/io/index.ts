@@ -6,6 +6,9 @@ import { Registry } from '../engine/define';
 import { Engine } from '../engine/engine';
 import { Gpu, createBrowserDevice } from '../engine/gpu/gpu';
 import { batchCount } from '../engine/graph';
+import { audioRow } from './export-codecs';
+import { encodeAudioOwn } from './own-export';
+import { totalFramesOf } from './util';
 import { registerBuiltins } from '../engine/nodes';
 import type { Io, CreateIo } from './api';
 import { assetIdsOf } from './asset-ids';
@@ -409,6 +412,12 @@ export const createIo: CreateIo = async () => {
       listDevices: (kind) => audio.listDevices(kind),
       onDevicesChanged: (l) => audio.onDevicesChanged(l),
       sendNote: (id, n, v, on) => audio.sendNote(id, n, v, on),
+      renderLoop: async (graph) => {
+        const duration = totalFramesOf(graph.project) / graph.project.fps;
+        const pcm = await audio.renderOffline(graph, registry, (id) => library.assetAudio(id), { duration, loop: graph.project.loop });
+        if (!pcm?.channels[0]?.length) return null;
+        return new Blob(encodeAudioOwn(audioRow('wav')!, pcm) as BlobPart[], { type: 'audio/wav' });
+      },
     },
     async evaluate(graph, node, opts = {}) {
       const req: EvalRequest = {

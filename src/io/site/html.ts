@@ -9,14 +9,17 @@ export type PageMedia =
   | { kind: 'image'; src: string }
   | { kind: 'video'; src: string; poster?: string }
   /** A live drawing surface (preview only). */
-  | { kind: 'canvas'; width: number; height: number };
+  | { kind: 'canvas'; width: number; height: number }
+  /** A music player. No `src` yet in the preview while the sound is being made. */
+  | { kind: 'audio'; src?: string };
 
 export interface RenderOptions {
-  /** What to show for a wired source; null shows the empty box. */
+  /** What to show for a wired source (slot 0 = the music); null shows the empty box. */
   media(source: SiteSource, slot: number): PageMedia | null;
 }
 
 export const EMPTY_MEDIA_TEXT = 'Wire a picture or video here';
+export const EMPTY_MUSIC_TEXT = 'Wire a sound here';
 
 export function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -43,8 +46,16 @@ function mediaHtml(b: Extract<SiteBlock, { type: 'media' }>, o: RenderOptions): 
   const m = b.source ? o.media(b.source, b.slot) : null;
   if (!m) return `<div class="pg-empty"><span>${EMPTY_MEDIA_TEXT}</span><small>Media ${b.slot}</small></div>`;
   if (m.kind === 'canvas') return `<canvas class="pg-media" data-slot="${b.slot}" width="${Math.round(m.width)}" height="${Math.round(m.height)}"></canvas>`;
+  if (m.kind === 'audio') return '';
   if (m.kind === 'image') return `<img class="pg-media" src="${escapeHtml(m.src)}" alt="">`;
   return `<video class="pg-media" autoplay muted loop playsinline${m.poster ? ` poster="${escapeHtml(m.poster)}"` : ''} src="${escapeHtml(m.src)}"></video>`;
+}
+
+/** Never autoplays; the sound file is only fetched when the visitor presses play. */
+function musicHtml(b: Extract<SiteBlock, { type: 'music' }>, o: RenderOptions): string {
+  const m = b.source ? o.media(b.source, 0) : null;
+  if (m?.kind !== 'audio') return `<div class="pg-empty pg-empty--music"><span>${EMPTY_MUSIC_TEXT}</span><small>Music</small></div>`;
+  return `<audio class="pg-audio" controls loop preload="none"${m.src ? ` src="${escapeHtml(m.src)}"` : ''}></audio>`;
 }
 
 function blockHtml(b: SiteBlock, o: RenderOptions, files: string[]): string {
@@ -55,6 +66,8 @@ function blockHtml(b: SiteBlock, o: RenderOptions, files: string[]): string {
       return b.text.trim() ? `<p>${lines(b.text)}</p>` : '';
     case 'media':
       return mediaHtml(b, o);
+    case 'music':
+      return musicHtml(b, o);
     case 'button': {
       const label = escapeHtml(b.label.trim() || 'Button');
       if (b.page !== null) return `<div class="pg-row"><a class="pg-btn" href="${escapeHtml(files[b.page])}" data-page="${b.page}">${label}</a></div>`;
@@ -115,6 +128,9 @@ body { min-height: 100vh; display: grid; }
 .pg-hero .pg-media, .pg-hero .pg-empty { border-radius: 0; }
 .pg-hero video.pg-media, .pg-hero img.pg-media, .pg-hero canvas.pg-media { max-height: 75vh; object-fit: cover; }
 .pg-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; aspect-ratio: 16 / 9; width: 100%; padding: 16px; border: 2px dashed; border-color: color-mix(in srgb, currentColor 30%, transparent); border-radius: 10px; opacity: 0.75; }
+.pg-empty--music { aspect-ratio: auto; min-height: 64px; }
+.pg-audio { display: block; width: 100%; max-width: 480px; margin: 0 auto; }
+.pg-dark .pg-audio { color-scheme: dark; }
 .pg-row { display: flex; justify-content: center; }
 .pg-btn { display: inline-block; max-width: 100%; min-height: 44px; padding: 10px 26px; border-radius: 999px; background: var(--pg-accent); color: #fff; font-weight: 600; text-decoration: none; overflow-wrap: anywhere; text-shadow: 0 0 3px rgba(0, 0, 0, 0.45); }
 .pg-nolink { padding: 10px 0; opacity: 0.75; }

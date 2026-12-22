@@ -46,6 +46,12 @@ export async function openTemplate(app: ReturnType<typeof useApp>, t: Template):
     }
   } else await ed.newProjectTab(t.pack ? parseGraph(templateGraph(t)) : templateGraph(t), t.kind === 'game' ? 'game' : 'graph');
   if (blank && before && ed.state.activeProject !== before) await ed.closeTab(before).catch(() => undefined);
+  if (t.view && ed.state.graph.nodes.some((n) => n.id === t.view)) {
+    // a web page template opens as the page itself
+    ed.select([t.view]);
+    ed.setViewed(t.view);
+    if (document.documentElement.dataset.vp === 'phone') showTab('view');
+  }
 }
 
 /** Start with nothing but an Output node: the project keeps its settings (size, frame rate, length), every other node goes. */

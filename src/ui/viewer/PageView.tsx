@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { buildSite, type Site, type SiteSource } from '../../io/site/model';
+import { musicGraph } from '../../io/site/bake';
+import { upstream } from '../../engine/graph';
 import { SITE_CSS, pageBody } from '../../io/site/html';
 import { PAGE_TYPE } from '../../engine/lib/page-blocks';
 import type { ImageValue } from '../../engine/types';
@@ -21,6 +23,48 @@ function sourcesOf(site: Site, index: number): Map<number, SiteSource> {
 }
 
 /**
+ * A WAV of one loop of the page's music for the preview's player, made again when anything feeding it changes. It only plays when the
+ * visitor's button is pressed (no autoplay), as on the exported page.
+ */
+function useMusic(source: SiteSource | null): string | undefined {
+  const { io } = useApp();
+  const graph = useEd((s) => s.graph);
+  const [url, setUrl] = useState<string>();
+  const key = useMemo(() => {
+    if (!source) return '';
+    const up = upstream(graph, source.node);
+    up.add(source.node);
+    const p = graph.project;
+    return JSON.stringify([source, p.duration, p.loopLength, p.fps, graph.nodes.filter((n) => up.has(n.id)).map((n) => [n.id, n.params, n.bypass]), graph.edges.filter((e) => up.has(e.to.node))]);
+  }, [graph, source]);
+  const latest = useRef({ graph, source });
+  latest.current = { graph, source };
+  useEffect(() => {
+    let dead = false;
+    let made: string | undefined;
+    const timer = window.setTimeout(() => {
+      const { graph, source } = latest.current;
+      if (!source) return;
+      void io.audio
+        .renderLoop(musicGraph(graph, io.registry, source))
+        .then((blob) => {
+          if (dead || !blob) return;
+          made = URL.createObjectURL(blob);
+          setUrl(made);
+        })
+        .catch(() => undefined); // a source that fails shows its error on its own node
+    }, 400);
+    return () => {
+      dead = true;
+      window.clearTimeout(timer);
+      if (made) URL.revokeObjectURL(made);
+      setUrl(undefined);
+    };
+  }, [key, io]);
+  return url;
+}
+
+/**
  * The web page preview in the viewer: the HTML and CSS the website export writes (io/site/html.ts), inside a shadow root so the app's
  * styles stay out of it (not an iframe: the desktop app forbids frames). Its pictures are live frames of whatever is wired in.
  */
@@ -36,7 +80,9 @@ export function PageView({ nodeId }: { nodeId: string }) {
 
   const size = { width: graph.project.width, height: graph.project.height };
   const proxy = Math.min(1, PREVIEW_SIDE / Math.max(size.width, size.height));
-  const html = site ? pageBody(site, index, { media: () => ({ kind: 'canvas', width: size.width * proxy, height: size.height * proxy }) }) : '';
+  const track = site?.pages[index].blocks.find((b) => b.type === 'music');
+  const music = useMusic(track?.type === 'music' ? track.source : null);
+  const html = site ? pageBody(site, index, { media: (_s, slot) => (slot === 0 ? { kind: 'audio', src: music } : { kind: 'canvas', width: size.width * proxy, height: size.height * proxy }) }) : '';
 
   useEffect(() => {
     const el = host.current;

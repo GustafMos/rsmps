@@ -2,7 +2,7 @@ import { nodeDisplayName, libraryAssetName } from '../lib/nodeTitle';
 import { defOf } from '../../engine/group';
 import { setParam } from '../../engine/graph';
 import {
-  MAX_BLOCKS, MAX_LABEL, MAX_LINK, MAX_TEXT, PAGE_LINK_PREFIX, PAGE_TYPE, SUBPAGE_SLOTS, freshBlockId, mediaPort, nextMediaSlot, parseBlocks, safeColor, safeHref, subPagePort,
+  MAX_BLOCKS, MAX_LABEL, MAX_LINK, MAX_TEXT, MUSIC_PORT, PAGE_LINK_PREFIX, PAGE_TYPE, SUBPAGE_SLOTS, freshBlockId, mediaPort, nextMediaSlot, parseBlocks, safeColor, safeHref, subPagePort,
   type BlockType, type ButtonBlock, type PageBlock,
 } from '../../engine/lib/page-blocks';
 import type { ColorValue, NodeInstance } from '../../engine/types';
@@ -14,12 +14,13 @@ import { useIsPhone } from '../viewer/toolDock';
 import { openPageSheet } from './pageSheet';
 import './page-panel.css';
 
-const KIND_NAME: Record<BlockType, string> = { heading: 'Heading', text: 'Text', media: 'Picture or video', button: 'Button' };
+const KIND_NAME: Record<BlockType, string> = { heading: 'Heading', text: 'Text', media: 'Picture or video', button: 'Button', music: 'Music player' };
 const ADD: { type: BlockType; label: string }[] = [
   { type: 'heading', label: 'Heading' },
   { type: 'text', label: 'Text' },
   { type: 'media', label: 'Picture' },
   { type: 'button', label: 'Button' },
+  { type: 'music', label: 'Music' },
 ];
 
 /** The Page section of the inspector. On a phone it is one button that opens the full-screen editor. */
@@ -73,24 +74,27 @@ export function PageEditor({ nodeId, settings }: { nodeId: string; settings?: bo
     if (kind === 'media') {
       const slot = nextMediaSlot(blocks, wiredSlots);
       if (slot !== null) step([...blocks, { id, type: kind, slot }]);
-    } else if (kind === 'button') step([...blocks, { id, type: kind, label: 'Visit', link: '' }]);
+    } else if (kind === 'music') step([...blocks, { id, type: kind }]);
+    else if (kind === 'button') step([...blocks, { id, type: kind, label: 'Visit', link: '' }]);
     else step([...blocks, { id, type: kind, text: kind === 'text' ? 'New text' : '' }]);
   };
 
-  // what can be shown in a picture slot: any node on this level that makes a picture
-  const sources = level.nodes.flatMap((n) => {
-    const def = defOf(io.registry, n);
-    if (!def || n.id === nodeId || def.category === 'output') return [];
-    const port = Object.entries(def.outputs as Record<string, { type: string }>).find(([, o]) => o.type === 'image')?.[0];
-    return port ? [{ value: `${n.id}|${port}`, label: title(n) }] : [];
-  });
+  // what can be wired in: any node on this level that makes a picture (or a sound)
+  const outputsOfType = (type: 'image' | 'audio') =>
+    level.nodes.flatMap((n) => {
+      const def = defOf(io.registry, n);
+      if (!def || n.id === nodeId || def.category === 'output') return [];
+      const port = Object.entries(def.outputs as Record<string, { type: string }>).find(([, o]) => o.type === type)?.[0];
+      return port ? [{ value: `${n.id}|${port}`, label: title(n) }] : [];
+    });
+  const sources = outputsOfType('image');
+  const sounds = outputsOfType('audio');
   const subPages = Array.from({ length: SUBPAGE_SLOTS }, (_, i) => wires.get(subPagePort(i + 1))).flatMap((e) => {
     const p = e && level.nodes.find((n) => n.id === e.from.node && n.type === PAGE_TYPE);
     return p ? [{ value: PAGE_LINK_PREFIX + p.id, label: `Page: ${(typeof p.params.title === 'string' && p.params.title) || title(p)}` }] : [];
   });
 
-  const pickSource = (slot: number, value: string) => {
-    const port = mediaPort(slot);
+  const pickSource = (port: string, value: string) => {
     const wire = wires.get(port);
     if (!value) {
       if (wire) ed.disconnect(wire.id);
@@ -145,10 +149,21 @@ export function PageEditor({ nodeId, settings }: { nodeId: string; settings?: bo
             {b.type === 'text' && <TextField large multiline value={b.text} placeholder="Your words" onChange={(v) => patch(b.id, { text: v.slice(0, MAX_TEXT) })} />}
             {b.type === 'media' && (
               <>
-                <SelectField large label={`Media ${b.slot}`} value={wire ? `${wire.from.node}|${wire.from.port}` : ''} options={[{ value: '', label: 'Nothing wired' }, ...sources, ...(wire && !sources.some((s) => s.value === `${wire.from.node}|${wire.from.port}`) ? [{ value: `${wire.from.node}|${wire.from.port}`, label: 'Wired' }] : [])]} onChange={(v) => pickSource(b.slot, v)} />
+                <SelectField large label={`Media ${b.slot}`} value={wire ? `${wire.from.node}|${wire.from.port}` : ''} options={[{ value: '', label: 'Nothing wired' }, ...sources, ...(wire && !sources.some((s) => s.value === `${wire.from.node}|${wire.from.port}`) ? [{ value: `${wire.from.node}|${wire.from.port}`, label: 'Wired' }] : [])]} onChange={(v) => pickSource(mediaPort(b.slot), v)} />
                 {!wire && <p className="rs-insp__hint">{sources.length ? 'Pick what to show, or drag a wire onto the Page node.' : 'Add a picture or video node, then pick it here.'}</p>}
               </>
             )}
+            {b.type === 'music' && (() => {
+              const w = wires.get(MUSIC_PORT);
+              const now = w ? `${w.from.node}|${w.from.port}` : '';
+              return (
+                <>
+                  <SelectField large label="Music" value={now} options={[{ value: '', label: 'Nothing wired' }, ...sounds, ...(w && !sounds.some((s) => s.value === now) ? [{ value: now, label: 'Wired' }] : [])]} onChange={(v) => pickSource(MUSIC_PORT, v)} />
+                  {!w && <p className="rs-insp__hint">{sounds.length ? 'Pick what to play, or drag a sound wire onto the Page node.' : 'Add a sound node, then pick it here.'}</p>}
+                  {w && <p className="rs-insp__hint">One loop of the sound. The visitor presses play.</p>}
+                </>
+              );
+            })()}
             {b.type === 'button' && (
               <>
                 <TextField large value={b.label} placeholder="Button text" onChange={(v) => patch(b.id, { label: v.slice(0, MAX_LABEL) })} />
@@ -160,7 +175,7 @@ export function PageEditor({ nodeId, settings }: { nodeId: string; settings?: bo
       })}
       <div className="rs-page__add" role="group" aria-label="Add a block">
         {ADD.map((a) => (
-          <button key={a.type} className="rs-btn" disabled={blocks.length >= MAX_BLOCKS || (a.type === 'media' && nextMediaSlot(blocks) === null)} onClick={() => add(a.type)}>
+          <button key={a.type} className="rs-btn" disabled={blocks.length >= MAX_BLOCKS || (a.type === 'media' && nextMediaSlot(blocks) === null) || (a.type === 'music' && blocks.some((b) => b.type === 'music'))} onClick={() => add(a.type)}>
             <Icon name="plus" size={14} /> {a.label}
           </button>
         ))}

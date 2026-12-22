@@ -6,6 +6,7 @@
 import { canEncodeVideo } from 'mediabunny';
 import type { Registry } from '../../engine/define';
 import { connect, upstream } from '../../engine/graph';
+import { PAGE_TYPE } from '../../engine/lib/page-blocks';
 import type { GraphDoc, ImageValue, NodeInstance } from '../../engine/types';
 import type { ExportRequest, ExportedFile, Io } from '../api';
 import { hashString, throwIfAborted, totalFramesOf } from '../util';
@@ -82,11 +83,11 @@ export function mediaFrame(project: { width: number; height: number }, size: num
 }
 
 /**
- * A throwaway copy of the graph: the project's Outputs and Audio Outs are left out (so videos carry no sound), one pass of the master
+ * A throwaway copy of the graph: the project's Outputs and Audio Outs (and Page nodes, which render nothing) are left out (so videos carry no sound), one pass of the master
  * loop is the length. `graph` is not changed; nodes are shared, never edited.
  */
 export function tempGraph(graph: GraphDoc, registry: Registry): GraphDoc {
-  const sinks = new Set(graph.nodes.filter((n) => registry.get(n.type)?.category === 'output').map((n) => n.id));
+  const sinks = new Set(graph.nodes.filter((n) => n.type === PAGE_TYPE || registry.get(n.type)?.category === 'output').map((n) => n.id));
   const p = graph.project;
   const loop = p.loopLength;
   const duration = typeof loop === 'number' && loop > 0 && loop < p.duration ? loop : p.duration;
@@ -105,6 +106,14 @@ function addOutput(g: GraphDoc, registry: Registry, id: string, from: { node: st
   const withNode = { ...g, nodes: [...g.nodes, node(id, 'image-out', params, label)] };
   return connect(withNode, registry, from, { node: id, port: 'image' });
 }
+
+/** The throwaway graph that plays only `source`: one Audio Out, so the sound file holds what is wired into Music and nothing else. */
+export function musicGraph(graph: GraphDoc, registry: Registry, source: SiteSource, id = '__site-music'): GraphDoc {
+  const g = tempGraph(graph, registry);
+  return connect({ ...g, nodes: [...g.nodes, node(id, 'audio-out', {})] }, registry, source, { node: id, port: 'audio' });
+}
+
+const AUDIO_FILE = /\.(m4a|mp3|ogg|webm|wav)$/;
 
 /** Does the picture move? A video file upstream, or different frames at the start, one frame on, a third and two thirds in. */
 async function isMoving(deps: BakeDeps, g: GraphDoc, out: string, opts: BakeOptions): Promise<boolean> {
@@ -202,12 +211,42 @@ export async function bakeSite(deps: BakeDeps, graph: GraphDoc, rootId: string, 
     }
   }
 
+  // one sound file per wired sound, rendered apart from the pictures so no video gets it as its sound track
+  const names0 = pageFileNames(site);
+  const tracks = new Map<string, { source: SiteSource; name: string }>();
+  site.pages.forEach((page, i) => {
+    const base = i === 0 ? 'home' : names0[i].replace(/\.html$/, '');
+    for (const b of page.blocks) {
+      if (b.type !== 'music' || !b.source) continue;
+      const key = keyOf(b.source, 'music');
+      if (!tracks.has(key)) tracks.set(key, { source: b.source, name: `${base}-music` });
+    }
+  });
+  for (const [key, t] of tracks) {
+    throwIfAborted(opts.signal);
+    opts.onProgress?.({ label: 'Making the music…', fraction: 0.98 });
+    const id = '__site-music';
+    let g = musicGraph(graph, registry, t.source, id);
+    if (deps.prepare) g = await deps.prepare(g, [id], opts.signal);
+    const made = await deps.run({ graph: g, outputs: [id], items: 'current', item: opts.item, zip: false, audioFormat: 'm4a', runProcesses: !!deps.prepare, signal: opts.signal });
+    throwIfAborted(opts.signal);
+    const file = made.find((f) => AUDIO_FILE.test(f.name));
+    if (!file) {
+      const why = await made.find((f) => f.name === 'errors.txt')?.blob.text();
+      throw new Error(why?.trim() || 'The music could not be made.');
+    }
+    const path = `assets/${t.name}${AUDIO_FILE.exec(file.name)![0]}`;
+    files[path] = new Uint8Array(await file.blob.arrayBuffer());
+    media.set(key, { kind: 'audio', src: path });
+    loopSeconds = totalFramesOf(g.project) / g.project.fps;
+  }
+
   opts.onProgress?.({ label: 'Writing the pages…', fraction: 0.99 });
   // an empty picture slot is only a hint for the editor: the website leaves it out
-  const clean: Site = { pages: site.pages.map((p) => ({ ...p, blocks: p.blocks.filter((b) => b.type !== 'media' || b.source) })) };
+  const clean: Site = { pages: site.pages.map((p) => ({ ...p, blocks: p.blocks.filter((b) => (b.type !== 'media' && b.type !== 'music') || b.source) })) };
   const names = pageFileNames(clean);
   clean.pages.forEach((page, i) => {
-    files[names[i]] = pageDocument(clean, i, { media: (s) => media.get(keyOf(s, page.look)) ?? null });
+    files[names[i]] = pageDocument(clean, i, { media: (s, slot) => media.get(keyOf(s, slot === 0 ? 'music' : page.look)) ?? null });
   });
   files['style.css'] = SITE_CSS;
   return { files, title: site.pages[0].title, loopSeconds };

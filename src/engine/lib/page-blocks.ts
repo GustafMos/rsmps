@@ -4,16 +4,19 @@
  */
 import type { GraphDoc } from '../types';
 
-export type BlockType = 'heading' | 'text' | 'media' | 'button';
+export type BlockType = 'heading' | 'text' | 'media' | 'button' | 'music';
 export interface HeadingBlock { id: string; type: 'heading'; text: string }
 export interface TextBlock { id: string; type: 'text'; text: string }
 /** Shows what is wired into `media<slot>` of the Page node. */
 export interface MediaBlock { id: string; type: 'media'; slot: number }
 /** `link` is an address, or `page:<node id>` for a sub page wired into this page. */
 export interface ButtonBlock { id: string; type: 'button'; label: string; link: string }
-export type PageBlock = HeadingBlock | TextBlock | MediaBlock | ButtonBlock;
+/** A player for what is wired into `music`. One per page. */
+export interface MusicBlock { id: string; type: 'music' }
+export type PageBlock = HeadingBlock | TextBlock | MediaBlock | ButtonBlock | MusicBlock;
 
 export const PAGE_TYPE = 'page';
+export const MUSIC_PORT = 'music';
 export const MEDIA_SLOTS = 8;
 export const SUBPAGE_SLOTS = 6;
 export const MAX_BLOCKS = 60;
@@ -50,6 +53,7 @@ export function parseBlocks(raw: unknown): PageBlock[] {
       if (!(slot >= 1 && slot <= MEDIA_SLOTS)) continue;
       block = { id, type: 'media', slot };
     } else if (b.type === 'button') block = { id, type: 'button', label: str(b.label, MAX_LABEL), link: str(b.link, MAX_LINK) };
+    else if (b.type === 'music' && !out.some((x) => x.type === 'music')) block = { id, type: 'music' };
     else continue;
     ids.add(id);
     out.push(block);
@@ -96,20 +100,21 @@ export function nextMediaSlot(blocks: readonly PageBlock[], wired: ReadonlySet<n
   return free.find((n) => wired.has(n)) ?? free[0] ?? null;
 }
 
-/** Every wire that is new in `after` and ends on a media socket of a Page without a block for it gets a Media block (same undo step). */
+/** Every new wire onto a media or music socket of a Page without a block for it gets that block (same undo step). */
 export function addBlocksForNewWires(before: GraphDoc, after: GraphDoc): GraphDoc {
   if (before === after) return after;
   const had = new Set(before.edges.map((e) => `${e.to.node}.${e.to.port}`));
   let nodes = after.nodes;
   for (const e of after.edges) {
-    const m = /^media([1-8])$/.exec(e.to.port);
+    const m = /^(?:media([1-8])|music)$/.exec(e.to.port);
     if (!m || had.has(`${e.to.node}.${e.to.port}`)) continue;
     const node = nodes.find((n) => n.id === e.to.node);
     if (node?.type !== PAGE_TYPE) continue;
     const blocks = parseBlocks(node.params.blocks);
-    const slot = Number(m[1]);
-    if (blocks.length >= MAX_BLOCKS || blocks.some((b) => b.type === 'media' && b.slot === slot)) continue;
-    const next = [...blocks, { id: freshBlockId(blocks), type: 'media' as const, slot }];
+    const slot = m[1] ? Number(m[1]) : null;
+    if (blocks.length >= MAX_BLOCKS || blocks.some((b) => (slot === null ? b.type === 'music' : b.type === 'media' && b.slot === slot))) continue;
+    const id = freshBlockId(blocks);
+    const next: PageBlock[] = [...blocks, slot === null ? { id, type: 'music' } : { id, type: 'media', slot }];
     nodes = nodes.map((n) => (n === node ? { ...n, params: { ...n.params, blocks: next } } : n));
   }
   return nodes === after.nodes ? after : { ...after, nodes };

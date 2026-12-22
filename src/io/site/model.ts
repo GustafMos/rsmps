@@ -2,7 +2,7 @@
  * Graph -> the pages of a website. Follows wires only: a picture appears on a page only when it is wired into that Page node, and a
  * page is part of the site only when it is wired (directly or through other pages) into the root page. Pure: no DOM, no GPU.
  */
-import { PAGE_LINK_PREFIX, PAGE_TYPE, SUBPAGE_SLOTS, mediaPort, parseBlocks, safeColor, safeHref, subPagePort } from '../../engine/lib/page-blocks';
+import { MUSIC_PORT, PAGE_LINK_PREFIX, PAGE_TYPE, SUBPAGE_SLOTS, mediaPort, parseBlocks, safeColor, safeHref, subPagePort } from '../../engine/lib/page-blocks';
 import type { GraphDoc, NodeInstance } from '../../engine/types';
 
 export interface SiteSource {
@@ -12,6 +12,7 @@ export interface SiteSource {
 export type SiteBlock =
   | { id: string; type: 'heading' | 'text'; text: string }
   | { id: string; type: 'media'; slot: number; source: SiteSource | null }
+  | { id: string; type: 'music'; source: SiteSource | null }
   /** `page` = index of the target page in the site; `href` = a safe outside address. Both null: shown as plain text. */
   | { id: string; type: 'button'; label: string; href: string | null; page: number | null };
 
@@ -65,6 +66,7 @@ function readPage(graph: GraphDoc, node: NodeInstance, ids: readonly string[]): 
     mediaSize: [720, 1280, 1920].includes(size) ? size : 1280,
     blocks: parseBlocks(p.blocks).map((b): SiteBlock => {
       if (b.type === 'media') return { ...b, source: sourceOf(graph, node.id, mediaPort(b.slot)) };
+      if (b.type === 'music') return { ...b, source: sourceOf(graph, node.id, MUSIC_PORT) };
       if (b.type === 'button') {
         if (b.link.startsWith(PAGE_LINK_PREFIX)) {
           const at = ids.indexOf(b.link.slice(PAGE_LINK_PREFIX.length));

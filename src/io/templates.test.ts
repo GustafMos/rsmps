@@ -140,6 +140,22 @@ describe('template "Every thing its own look"', () => {
   });
 });
 
+describe('web page templates', () => {
+  it('open as their page, with every picture and the music wired into it and nothing playing in the app', () => {
+    for (const id of ['one-page-site', 'album-page']) {
+      const t = TEMPLATES.find((x) => x.id === id)!;
+      const g = t.graph;
+      const page = g.nodes.find((n) => n.id === t.view)!;
+      expect(page.type).toBe('page');
+      const blocks = page.params.blocks as { type: string; slot?: number }[];
+      for (const b of blocks.filter((x) => x.type === 'media')) expect(g.edges.some((e) => e.to.node === page.id && e.to.port === `media${b.slot}`), id).toBe(true);
+      expect(g.edges.some((e) => e.to.node === page.id && e.to.port === 'music')).toBe(blocks.some((b) => b.type === 'music'));
+      expect(g.nodes.some((n) => n.type === 'audio-out')).toBe(false);
+      expect(Number(g.nodes.find((n) => n.type === 'noise')!.params.evolution)).toBeGreaterThan(0);
+    }
+  });
+});
+
 describe('first use: a template shows something right away', () => {
   /** These need real footage to find faces, animals or motion, or a sound, so a stand-in picture would show nothing meaningful. */
   const NEEDS_REAL_FILE = new Set(['regions-different-effects', 'regions-boxes-moving', 'face-filter', 'explosion-in-footage', 'cat-copies-a-cat']);

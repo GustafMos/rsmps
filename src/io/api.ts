@@ -516,6 +516,8 @@ export interface AudioApi {
   /** Returns an unsubscribe function. */
   onDevicesChanged(listener: () => void): () => void;
   sendNote(nodeId: string, note: number, velocity: number, on: boolean): void;
+  /** One loop of what the graph's Audio Outs play, as a WAV (null when nothing is wired). For the web page preview's player. */
+  renderLoop(graph: GraphDoc): Promise<Blob | null>;
 }
 
 /** The main-process half of Go live (desktop/addons/live.mjs) plus the sound mix to record. The recording itself is made by the UI. */

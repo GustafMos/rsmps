@@ -131,6 +131,20 @@ describe('page node', () => {
     expect(parseBlocks(out.nodes[1].params.blocks).at(-1)).toMatchObject({ type: 'media', slot: 2 });
     expect(addBlocksForNewWires(out, out)).toBe(out);
   });
+  it('the Music socket shows once wired or asked for, and a new sound wire brings its block once', () => {
+    const vis = (params: Record<string, unknown>, wired: string[]) => def.inputs.music.visibleIf!({ ...params, __wired: wired });
+    expect(vis({}, [])).toBe(false);
+    expect(vis({}, ['in:music'])).toBe(true);
+    expect(vis({ blocks: [{ type: 'music' }] }, [])).toBe(true);
+    expect(parseBlocks([{ type: 'music' }, { type: 'music' }])).toHaveLength(1);
+    expect(def.summary!({ blocks: [{ type: 'music' }] } as never, new Set())).toBe('Wire a sound into Music');
+    const before = graphOf(['drum-machine', 'page']);
+    const after = connect(before, registry, { node: before.nodes[0].id, port: 'audio' }, { node: before.nodes[1].id, port: 'music' });
+    const out = addBlocksForNewWires(before, after);
+    expect(parseBlocks(out.nodes[1].params.blocks).filter((b) => b.type === 'music')).toHaveLength(1);
+    const body = pageBody(buildSite(out, out.nodes[1].id)!, 0, { media: (_s, slot) => (slot === 0 ? { kind: 'audio' } : null) });
+    expect(body).toContain('<audio class="pg-audio" controls loop preload="none"></audio>');
+  });
   it('counts as making a file, and stays outside groups', () => {
     const g = graphOf(['page']);
     expect(abilitiesOf(g, registry)).toEqual({ live: false, file: true, game: false });
