@@ -48,4 +48,19 @@ export const TRIES: Try[] = [
     wires: ['time.phase>draw.drawn'],
     focus: 'draw',
   },
+  {
+    id: 'b90-51-subdivision',
+    version: '0.90.0-beta.51',
+    title: 'Round it or keep it crisp',
+    steps: ['Select Subdivision and set Crease angle to 180.', 'Set it back to 40.', 'Set Crease sharpness to 1.', 'Move Levels from 0 to 4.'],
+    expect: 'At 180 the cube turns into a ball. At 40 it is a crisp cube again, and a low Crease sharpness gives it soft rims.',
+    nodes: [
+      { id: 'cube', type: 'modeler-3d', label: '3D Modeler' },
+      { id: 'sub', type: 'smooth-3d', label: 'Subdivision', params: { method: 'catmull', levels: 3, creaseAngle: 40, sharpness: 5 } },
+      { id: 'cam', type: 'camera', label: 'Camera', params: { rig: 'orbit', azimuth: 15, elevation: 25, distance: 4, fov: 35 } },
+      { id: 'scene', type: 'scene-3d', label: '3D Scene' },
+    ],
+    wires: ['cube.model>sub.model', 'sub.model>scene.models', 'cam.camera>scene.camera'],
+    focus: 'scene',
+  },
 ];

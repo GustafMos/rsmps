@@ -6,13 +6,19 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [0.90.0-beta.51] - 2026-12-22
 
-Draw on the picture: a new Draw node with a pen, shapes and an eraser.
+Draw on the picture: a new Draw node with a pen, shapes and an eraser. Subdivision for 3D models that keeps edges crisp.
 
 ### Added
 - **Draw** (new node): draw on the picture with a finger, pen or mouse. Pen, Eraser, Line, Rectangle and Ellipse, with color, width and Fill; a pen's pressure sets the thickness. Lines stay sharp at any size, and every stroke is one undo.
 - Move drags, sizes and turns the whole drawing on the picture.
 - **Drawn** goes from 0 to 1: animate it and the drawing draws itself. The Path output gives the lines to Follow Path and other path nodes.
 - Layers: **+ Layer, Drawing** adds an empty drawing with the Pen ready, so you can draw over your picture.
+- 3D Modeler: a **Crease** tool for chosen edges, and crease settings for Smooth. New recipes: subd, crease, soft joins and flowing pipes.
+
+### Changed
+- **Subdivision** (was Smooth 3D) now makes a true Catmull-Clark surface: separate levels for work and export, a crease angle that keeps edges crisp, and crease sharpness. Old projects keep the old method.
+- AI assistant: its 3D scenes get enough sides for their size and slightly rounded edges.
+- 3D Scene: Contact shading has a second, wider shade.
 
 ## [0.90.0-beta.50] - 2026-12-22
 
