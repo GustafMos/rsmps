@@ -117,6 +117,39 @@ fn mirrorOver(colour: vec3f, base: vec3f, n: vec3f, V: vec3f, scr: vec2f, rough:
 `;
 
 /**
+ * What a sea mirrors (needs MIRROR_WGSL, RIPPLE_WGSL's `gRippleSlope` and `fr.ripple`). Water seen at a low angle draws reflections out
+ * up and down: the many ripples inside a pixel each look at another height. So the mirrored picture is read at many places along the
+ * vertical (a bell curve as wide as the ripples are steep) and pushed only a little sideways. Read at one place per pixel, pushed by one
+ * normal, it breaks into islands with outlines. `n` = the waves' normal without the ripples. No noise: nothing flickers.
+ */
+export const SEA_MIRROR_WGSL = /* wgsl */ `
+fn mirrorSea(colour: vec3f, n: vec3f, V: vec3f, scr: vec2f, rough: f32) -> vec3f {
+  let tilt = n.xz - gRippleSlope * 0.25;
+  let right = fr.camRight.xz / max(length(fr.camRight.xz), 1e-4);
+  let ahead = fr.camFwd.xz / max(length(fr.camFwd.xz), 1e-4);
+  // a slope moves a reflection far up and down, and sideways only as much as the eye looks down on it
+  let off = vec2f(clamp(dot(tilt, right) * 0.35 * clamp(V.y * 2.0, 0.1, 1.0), -0.025, 0.025), clamp(dot(tilt, ahead) * 0.4, -0.05, 0.05));
+  let sigma = min(0.005 + fr.ripple.x * 0.09 + rough * 0.05, 0.09);
+  let size = vec2f(textureDimensions(mirrorTex));
+  let lod = clamp(log2(max(sigma * size.y * 4.0 / 19.0, 1.0)), 0.0, fr.mirror.w);
+  let lo = exp2(lod) * 0.5 / size;
+  let at = vec2f(scr.x, 1.0 - scr.y) + off;
+  var sum = vec4f(0.0);
+  var total = 0.0;
+  for (var k = 0; k < 20; k++) {
+    let t = (f32(k) - 9.5) / 9.5 * 2.0;
+    let w = exp(-0.5 * t * t);
+    sum += textureSampleLevel(mirrorTex, smpLinear, clamp(at + vec2f(0.0, t * sigma), lo, 1.0 - lo), lod) * w;
+    total += w;
+  }
+  let r = sum / total;
+  if (r.a <= 0.002) { return colour; }
+  let k = clamp(0.07 + 1.5 * pow(1.0 - clamp(dot(n, V), 0.0, 1.0), 3.0), 0.0, 0.95) * (1.0 - smoothstep(0.3, 0.7, rough));
+  return mix(colour, r.rgb / r.a, k * r.a);
+}
+`;
+
+/**
  * A sea's fine ripples (needs `fr`): six short wave trains, bent so they do not line up into a pattern, added to the mesh's normal.
  * A train shorter than a few pixels fades out and what it would have scattered becomes roughness (`gRippleRough`), so far water is
  * calm and soft instead of speckled. Instance flag 2 asks for them; `fr.ripple` = amount, longest length, wind (radians), phase;
@@ -124,6 +157,7 @@ fn mirrorOver(colour: vec3f, base: vec3f, n: vec3f, V: vec3f, scr: vec2f, rough:
  */
 export const RIPPLE_WGSL = /* wgsl */ `
 var<private> gRippleRough: f32;
+var<private> gRippleSlope: vec2f;
 fn rippled(n: vec3f, wp: vec3f, foot: f32) -> vec3f {
   var slope = vec2f(0.0);
   var lost = 0.0;
@@ -146,6 +180,7 @@ fn rippled(n: vec3f, wp: vec3f, foot: f32) -> vec3f {
     lost += steep * steep * (1.0 - keep * keep);
   }
   gRippleRough = sqrt(lost) * 0.6;
+  gRippleSlope = slope;
   return normalize(n - vec3f(slope.x, 0.0, slope.y) * n.y);
 }
 `;

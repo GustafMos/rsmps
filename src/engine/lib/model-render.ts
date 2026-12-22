@@ -13,7 +13,7 @@ import { drawStreaks, renderLiquid } from './liquid/render';
 import { encodeFireLights, renderGas } from './gas/render';
 import { addLampAir } from './lamp-air';
 import { contactShade } from './contact-shade';
-import { findMirror, MIRROR_WGSL, RIPPLE_WGSL, mirroredCamera, mirroredParts, mirrorSeen, withMips } from './scene-mirror';
+import { findMirror, MIRROR_WGSL, RIPPLE_WGSL, SEA_MIRROR_WGSL, mirroredCamera, mirroredParts, mirrorSeen, withMips } from './scene-mirror';
 import { AA_FAST, averaged, encodeLinearResolve, MAP_GRAD_WGSL, Mips, patchWgsl, sharpen, shiftedCamera, signature, withFilteredMaps, type AaPlan } from './scene-aa';
 import { SPEC_AA_WGSL, withSpecularAA } from './specular-aa';
 import { shadowRegion, snapToTexel } from './shadow-region';
@@ -554,7 +554,7 @@ fn addLamps(col: vec3f, base: vec3f, fl: FireLit) -> vec3f {
 }
 @group(1) @binding(0) var<uniform> mt: Mat;
 @group(1) @binding(1) var baseTex: texture_2d<f32>;
-${MIRROR_WGSL}${RIPPLE_WGSL}
+${MIRROR_WGSL}${RIPPLE_WGSL}${SEA_MIRROR_WGSL}
 struct VIn { @location(0) pos: vec3f, @location(1) nrm: vec3f, @location(2) uv: vec2f, @location(3) col: vec4f };
 struct VOut {
   @builtin(position) clip: vec4f,
@@ -968,7 +968,9 @@ const FS_MATERIAL = /* wgsl */ `
   } else if (!front) {
     n = -n;
   }
+  let smoothN = n;
   gRippleRough = 0.0;
+  gRippleSlope = vec2f(0.0);
   if ((u32(ins.info.w) & 2u) != 0u) { n = rippled(n, i.wpos, max(length(dpx.xz), length(dpy.xz))); }
   let t0 = ins.rot[0].xyz; let t1 = ins.rot[1].xyz; let t2 = ins.rot[2].xyz;
   let wl = (i.wpos - fr.objc.xyz) / max(fr.objc.w, 1e-4);
@@ -992,7 +994,11 @@ const FS_MATERIAL = /* wgsl */ `
   let a = clamp(base.a * s.a, 0.0, 1.0);
   var rgb = addLamps(clamp(s.rgb + base.rgb * (vec3f(1.0) - exp(-fl.d)) + fl.s * (0.5 * fr.shade.x), vec3f(0.0), vec3f(1.0)), gLamp.rgb, fl);
   if ((u32(ins.info.w) & 1u) != 0u && fr.mirror.x > 0.5 && abs(i.wpos.y - fr.mirror.y) <= fr.mirror.z && n.y > 0.5) {
-    rgb = mirrorOver(rgb, gLamp.rgb, mirrorNormal(n, pl, nl), V, i.clip.xy / mb.v[11].zw, mirrorRough(pl, nl) + gRippleRough, clamp(u.mA.y, 0.0, 1.0));
+    if ((u32(ins.info.w) & 4u) != 0u) {
+      rgb = mirrorSea(rgb, smoothN, V, i.clip.xy / mb.v[11].zw, mirrorRough(pl, nl) + gRippleRough);
+    } else {
+      rgb = mirrorOver(rgb, gLamp.rgb, mirrorNormal(n, pl, nl), V, i.clip.xy / mb.v[11].zw, mirrorRough(pl, nl), clamp(u.mA.y, 0.0, 1.0));
+    }
   }
   return vec4f(rgb * a, a);
 }
@@ -2854,7 +2860,7 @@ async function renderModelPartsBase(
           color = mode === 0 ? [v[0], v[1], v[2], 1] : [color[0] * v[0], color[1] * v[1], color[2] * v[2], color[3]];
           mode = mode || 1;
         }
-        writeInstance(data, k * INST_FLOATS, q.matrix, rotationOf(q.matrix), color, mode, { smooth: 0, flat: 1, unlit: 2 }[q.shading ?? 'smooth'], q.catcher ? 1 : 0, (mirror?.members.has(q) ? 1 : 0) + (q.sea && q.sea.ripples > 0 ? 2 : 0));
+        writeInstance(data, k * INST_FLOATS, q.matrix, rotationOf(q.matrix), color, mode, { smooth: 0, flat: 1, unlit: 2 }[q.shading ?? 'smooth'], q.catcher ? 1 : 0, (mirror?.members.has(q) ? 1 : 0) + (q.sea && q.sea.ripples > 0 ? 2 : 0) + (q.sea ? 4 : 0));
       });
       const ibuf = gpu.scratch(bytes, GPUBufferUsage.STORAGE, 'model-3d instances');
       device.queue.writeBuffer(ibuf, 0, data);
