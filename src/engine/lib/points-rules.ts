@@ -133,6 +133,7 @@ export const NO_POINTS_FORM: Record<string, string> = {
   water: 'Water is a set of waves and levels, not separate points.',
   blast: 'A blast is one explosion (where, when, how hard), not spots.',
   sky: 'The sky is a backdrop, not points.',
+  plane: 'A plane is the position of one flat surface in a frame, not spots.',
   blocks: 'Blocks are a building kit with their own nodes.',
   track: 'A track follows something through a video, one frame at a time.',
   crowd: 'A crowd is run by its own nodes.',
