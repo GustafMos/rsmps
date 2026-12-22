@@ -78,4 +78,9 @@ export class EvalGate {
   clearEngine(demote = false): Promise<void> {
     return this.exclusive(() => this.engine.clear({ demote }));
   }
+
+  /** The loop came round with live sound (see Engine.newPass), between two evaluations. */
+  newPass(): Promise<void> {
+    return this.exclusive(() => this.engine.newPass());
+  }
 }
