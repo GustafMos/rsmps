@@ -296,11 +296,13 @@ describe('RAM tier', () => {
     const before = { live: e.liveBytes, cache: e.cacheBytes };
     e.liveWanted.set('test-ring', { depth: 4, prevDepth: 0, tick: 0 });
     e.rootFrame = 0;
+    engine.playbackHistory = 'nearest'; // the stand-in scope below has no graph tables for the exact-frame stamp
     e.liveRecord('test-ring', { frame: 0, graph: c.graph }, { key: 'k-live', outputs: { out: v }, tv: true });
     const picture = SIDE * SIDE * 4;
     const depth = SIDE * SIDE * 8;
     expect(e.liveBytes - before.live).toBe(picture + depth); // the share sees the layer
     expect(e.cacheBytes - before.cache).toBe(picture); // the layer is already counted once through the cache entry that holds it
+    engine.playbackHistory = 'exact';
     e.dropAllLive();
     expect(e.liveBytes).toBe(0);
     expect(e.cacheBytes).toBe(before.cache);
