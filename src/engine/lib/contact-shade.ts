@@ -1,7 +1,7 @@
 /**
  * "Contact shading" of the 3D Scene's normal picture: a soft darkening where things meet, from a picture of the scene's face normals and
  * distances (`geom`: rgb = world normal toward the camera, a = distance, 0 = take no part: sky, glass, unlit things, catchers).
- * Three small passes: how closed in each point is (half size), a blur that stays on one surface, and the picture darkened by it. The reach
+ * Three small passes: how closed in each point is, at contact and five times as broad (half size), a blur that stays on one surface, and the picture darkened by it. The reach
  * is in scene units, and what is farther than that from a point does not darken it, so a near thing leaves no halo on the wall behind.
  * Only the colour changes, never the alpha.
  */
@@ -9,7 +9,9 @@ import type { NodeGpu } from '../types';
 import type { CameraValue, ImageValue } from '../types';
 import { cameraUniforms, FRAME_WGSL, RAY_WGSL } from './gen-3d';
 
+/** The broad shade reaches this many times as far as the contact one. */
 const OCCLUDE_WGSL = /* wgsl */ `
+const WIDE: f32 = 5.0;
 ${RAY_WGSL}
 ${FRAME_WGSL}
 fn geomAt(q: vec2f, full: vec2f) -> vec4f { return textureLoad(G, vec2i(clamp(q, vec2f(0.0), full - 1.0)), 0); }
@@ -18,17 +20,10 @@ fn posAt(q: vec2f, full: vec2f, d: f32) -> vec3f {
   let ok = rayAt((floor(q) + 0.5) / full * u.size, &ro, &rd);
   return ro + rd * d;
 }
-fn fx(uv: vec2f, px: vec2f) -> vec4f {
-  let full = vec2f(textureDimensions(G));
-  let q = floor(uv * full);
-  let g = geomAt(q, full);
-  if (g.a <= 0.0) { return vec4f(0.0); }
-  let p = posAt(q, full, g.a);
-  let n = normalize(g.rgb);
-  let r = min(u.reach / max(pixAt(g.a), 1e-9), 0.1 * min(full.x, full.y));
-  if (r < 2.0) { return vec4f(0.0, g.a, 0.0, 1.0); }
-  // a turn that repeats every 4x4 pixels, which the blur then averages away
-  let turn = fract(52.9829189 * fract(dot(floor(px), vec2f(0.06711056, 0.00583715)))) * 6.2831853;
+// how much of what lies within reach (scene units) closes this point in, 0..1, looking no farther than most pixels
+fn closedIn(q: vec2f, full: vec2f, p: vec3f, n: vec3f, d: f32, reach: f32, most: f32, turn: f32, sky: f32) -> f32 {
+  let r = min(reach / max(pixAt(d), 1e-9), most * min(full.x, full.y));
+  if (r < 2.0) { return 0.0; }
   var sum = 0.0;
   for (var k = 0; k < 20; k++) {
     let fk = f32(k) + 0.5;
@@ -43,29 +38,49 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     if (l < 1e-6) { continue; }
     // the allowance covers the rounding of the stored distance
     // (the last number keeps the flat facets of a round side, seen by its smooth normal, from shading each other in stripes)
-    sum += max((dot(n, v) - g.a * 0.0015) / l - 0.09, 0.0) * max(1.0 - l * l / (u.reach * u.reach), 0.0);
+    sum += max((dot(n, v) - d * 0.0015) / l - 0.09, 0.0) * max(1.0 - l * l / (reach * reach), 0.0)
+      // the broad shade is mostly the sky being hidden, so what hangs overhead counts and the floor below hardly does
+      * mix(1.0, 0.25 + 2.5 * max(v.y / l, 0.0), sky);
   }
-  return vec4f(clamp(sum / 20.0 * 5.0, 0.0, 1.0), g.a, 0.0, 1.0);
+  return clamp(sum / 20.0 * 5.0, 0.0, 1.0);
+}
+// r = the tight darkening where things touch, b = the broad soft one (under and between things), g = distance
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let full = vec2f(textureDimensions(G));
+  let q = floor(uv * full);
+  let g = geomAt(q, full);
+  if (g.a <= 0.0) { return vec4f(0.0); }
+  let p = posAt(q, full, g.a);
+  let n = normalize(g.rgb);
+  // a turn that repeats every 4x4 pixels, which the blur then averages away
+  let turn = fract(52.9829189 * fract(dot(floor(px), vec2f(0.06711056, 0.00583715)))) * 6.2831853;
+  return vec4f(closedIn(q, full, p, n, g.a, u.reach, 0.1, turn, 0.0), g.a, closedIn(q, full, p, n, g.a, u.reach * WIDE, 0.3, turn + 1.3, 1.0), 1.0);
 }
 `;
 
-// r = closed in, g = distance: average the neighbours that lie on about the same surface
+// r and b = closed in (tight, broad), g = distance: average the neighbours that lie on about the same surface; the broad one, being
+// noisier and soft anyway, from farther out
 const BLUR_WGSL = /* wgsl */ `
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let size = vec2i(textureDimensions(A));
   let at = vec2i(floor(uv * vec2f(size)));
   let c = textureLoad(A, at, 0);
   if (c.g <= 0.0) { return c; }
-  var sum = 0.0; var w = 0.0;
-  for (var y = -2; y <= 2; y++) {
-    for (var x = -2; x <= 2; x++) {
+  var near = 0.0; var nw = 0.0; var wide = 0.0; var ww = 0.0;
+  for (var y = -4; y <= 4; y++) {
+    for (var x = -4; x <= 4; x++) {
       let s = textureLoad(A, clamp(at + vec2i(x, y), vec2i(0), size - 1), 0);
       if (s.g <= 0.0) { continue; }
-      let k = exp(-abs(s.g - c.g) / (c.g * 0.01)) * (1.0 - 0.12 * f32(abs(x) + abs(y)));
-      sum += s.r * k; w += k;
+      let same = exp(-abs(s.g - c.g) / (c.g * 0.01));
+      if (abs(x) <= 2 && abs(y) <= 2) {
+        let k = same * (1.0 - 0.12 * f32(abs(x) + abs(y)));
+        near += s.r * k; nw += k;
+      }
+      let kw = same * (1.0 - 0.1 * f32(abs(x) + abs(y)));
+      wide += s.b * kw; ww += kw;
     }
   }
-  return vec4f(sum / max(w, 1e-5), c.g, 0.0, 1.0);
+  return vec4f(near / max(nw, 1e-5), c.g, wide / max(ww, 1e-5), 1.0);
 }
 `;
 
@@ -79,17 +94,20 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let h = uv * vec2f(size) - 0.5;
   let base = vec2i(floor(h));
   let f = h - floor(h);
-  var sum = 0.0; var w = 0.0;
+  var sum = vec2f(0.0); var w = 0.0;
   for (var y = 0; y < 2; y++) {
     for (var x = 0; x < 2; x++) {
       let s = textureLoad(A, clamp(base + vec2i(x, y), vec2i(0), size - 1), 0);
       if (s.g <= 0.0) { continue; }
       let k = (select(f.x, 1.0 - f.x, x == 0) * select(f.y, 1.0 - f.y, y == 0) + 0.001) * exp(-abs(s.g - d) / (d * 0.01));
-      sum += s.r * k; w += k;
+      sum += s.rb * k; w += k;
     }
   }
   if (w < 1e-6) { return c; }
-  return vec4f(c.rgb * (1.0 - u.strength * sum / w), c.a);
+  let ao = sum / w;
+  // contact takes away more of the light from the sky and the lamps than the broad shade does
+  let lit = (1.0 - u.strength * min(ao.x * 1.7, 1.0)) * (1.0 - u.strength * min(ao.y * 1.4, 1.0));
+  return vec4f(c.rgb * lit, c.a);
 }
 `;
 
