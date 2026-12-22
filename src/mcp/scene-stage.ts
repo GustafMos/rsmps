@@ -10,7 +10,7 @@ import { pointsPath } from '../engine/lib/path-shapes';
 import { partsBox } from '../engine/lib/place-parts';
 import type { ModelPart, Vec3 } from '../engine/types';
 import { addNode, pathText, r4, rideNodeParams, ridePose, type Build, type Built, type Ride } from './scene-build';
-import type { SceneInput, V3, View } from './scene-request';
+import { styleOf, UNITS, type SceneInput, type V3, type View } from './scene-request';
 import { realRun, RIDE_DEFAULTS, type RideParams } from '../engine/lib/ride';
 import type { SpecNode } from './tools';
 
@@ -112,6 +112,11 @@ export interface Stage {
   sceneNode: string;
 }
 
+/** What the psx style switches on in the 3D Scene. Wobble 0.5 snaps to the picture's own lines, 1 to half as many. */
+export function psxScene(s: { lines: number; wobble: number; warp: number }): Record<string, unknown> {
+  return { pictureLines: Math.round(s.lines), vertexSnap: s.wobble > 0 ? Math.round(s.lines * (1.5 - s.wobble)) : 0, textureWarp: r4(s.warp), vertexLight: true, hardPixels: true };
+}
+
 /** Lamps: settings in scene units; `brightness` 1 lights a white surface at a third of `reach` like the default sun. */
 export function lampParams(l: { kind?: string; at: number[]; aim?: number[]; color?: string; brightness?: number; reach?: number; cone?: number; size?: number; width?: number; height?: number; flicker?: number; shadows?: boolean }, toLamp: (p: number[]) => V3, f: number, extent: number): { params: Record<string, unknown>; clipped: boolean } {
   const kind = l.kind ?? 'point';
@@ -176,6 +181,9 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
   const frame = framed(tops, input);
   const world = worldOf(frame);
   const extent = longest(frame);
+  // grain: one speck is 10 cm, or a 200th of what is framed where that is less (and with no unit given)
+  const speck = Math.min(extent / 200, input.unit ? 0.1 * UNITS[input.unit] : Infinity) * world.k;
+  for (const params of b.grained) params.mapScale = r4(clamp(1 / (64 * speck), 0.02, 8));
   const wire = (w: string) => b.wires.push(w);
 
   // parts: one World group for everything that stands, one of its own for each thing that floats
@@ -335,7 +343,10 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
     for (const m of models) wire(`${m}.model -> ${jelly}.model`);
     things = [jelly];
   }
+  const style = styleOf(input);
+  if (style && input.raytraced) b.warnings.push('style: the psx look is not drawn raytraced (only its size and colors are)');
   const scene = addNode(b, 'scene', 'scene-3d', {
+    ...(style ? psxScene(style) : {}),
     shadows: true,
     shadowDetail: 'sharp',
     // a flat glossy floor, a wet ground or a sea mirrors what stands on it (nothing happens without one)
@@ -362,7 +373,16 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
     const colors = (backdrop ?? []).map(hexRgb);
     const g = clouds ?? addNode(b, 'backdrop', 'gradient', { colors: colors.length > 1 ? colors : [colors[0], colors[0]] }).id;
     const m = addNode(b, 'behind', 'merge').id;
-    wire(`${g}.image -> ${m}.background`);
+    let behind = `${g}.image`;
+    if (style) {
+      // the background as small as the scene's picture, so the chain after it stays small
+      if (clouds) {
+        const small = addNode(b, 'clouds_small', 'resize', { mode: 'height', height: style.lines }).id;
+        wire(`${behind} -> ${small}.image`);
+        behind = `${small}.image`;
+      } else wire(`${image} -> ${g}.size`);
+    }
+    wire(`${behind} -> ${m}.background`);
     wire(`${image} -> ${m}.foreground`);
     image = `${m}.image`;
   }
@@ -443,6 +463,11 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
   if (finish.bloom) step('bloom', 'bloom', { intensity: r4(clamp(finish.bloom * 2.5, 0, 4)) });
   if (finish.exposure) step('exposure', 'exposure', { stops: clamp(finish.exposure, -8, 8) });
   if (finish.grain) step('grain', 'grain', { amount: clamp(finish.grain, 0, 1) });
+  if (style) {
+    // the colors last, on the small picture (so the pattern is one per pixel), then up to the asked size with hard edges
+    step('colors', 'dither', { mode: 'bits', bits: style.bits, algorithm: 'bayer-4', strength: style.dither });
+    step('upscale', 'resize', { mode: 'exact', width: project.width, height: project.height, filter: 'nearest' });
+  }
 
   return { image, camera: { position, target, fov }, world, sceneNode: scene };
 }

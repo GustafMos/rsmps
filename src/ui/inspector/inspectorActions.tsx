@@ -535,6 +535,17 @@ function LightWithLamps({ id, ed, app }: ActionCtx) {
   );
 }
 
+function PsxLook({ id, ed, app }: ActionCtx) {
+  return (
+    <div className="rs-insp__sec" data-psx-panel>
+      <button className="rs-btn" data-psx-look onClick={() => { if (ed.psxLook(id)) frameGraph(app); }}>
+        PSX look
+      </button>
+      <p className="rs-insp__hint">Makes the scene look like an early 3D console: small picture, wobbly corners, 15-bit dithered color.</p>
+    </div>
+  );
+}
+
 function AddLight({ id, ed, app }: ActionCtx) {
   return (
     <div className="rs-insp__sec" data-light-panel>
@@ -771,6 +782,7 @@ export const INSPECTOR_ACTIONS: InspectorAction[] = [
   { id: 'object-ar', page: 'add', section: 'Camera and scene', applies: ({ ed, node }) => canShowObjectAr(node, ed.registry), Panel: ({ node }) => <ObjectAr node={node} /> },
   { id: 'in-scene', page: 'add', section: 'Camera and scene', applies: ({ ed, node }) => canPutInScene(node) && has(ed, 'scene-3d'), Panel: InScene },
   { id: 'light-with-lamps', page: 'add', section: 'Camera and scene', applies: ({ ed, node }) => canPutInScene(node) && inNoScene(ed.level, node.id) && has(ed, 'scene-3d') && has(ed, 'light-3d'), Panel: LightWithLamps },
+  { id: 'psx-look', page: 'add', section: 'Camera and scene', applies: ({ ed, node }) => node.type === 'scene-3d' && has(ed, 'dither') && has(ed, 'resize'), Panel: PsxLook },
   { id: 'add-light', page: 'add', section: 'Camera and scene', applies: ({ ed, node }) => !!lampPort(node) && has(ed, 'light-3d'), Panel: AddLight },
   { id: 'three-point', page: 'add', section: 'Camera and scene', applies: ({ ed, node }) => !!lampPort(node) && has(ed, 'light-3d'), Panel: ThreePoint },
   { id: 'scope', page: 'add', section: 'Camera and scene', applies: ({ ed, node }) => canShowObjectScope(node, ed.registry), Panel: ({ node }) => <ObjectScope node={node} /> },

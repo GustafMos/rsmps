@@ -221,6 +221,20 @@ export default defineNode({
     textureWarp: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Texture warp', group: 'Retro 3D', advanced: true, aka: ['PSX', 'affine', 'swim'], hint: 'Textures ignore perspective, so they bend and swim on large faces seen at an angle.', visibleIf: (p) => !raytraced(p) },
     vertexLight: { type: 'bool', default: false, label: 'Vertex light', group: 'Retro 3D', advanced: true, aka: ['PSX', 'gouraud'], hint: 'Light is worked out at the corners and blended between them, without highlights. Looks chunky on large faces.', visibleIf: (p) => !raytraced(p) },
     hardPixels: { type: 'bool', default: false, label: 'Hard pixels', group: 'Retro 3D', advanced: true, aka: ['PSX', 'nearest', 'aliased', 'jagged'], hint: 'Blocky textures and jagged edges: no smoothing at all, whatever Antialiasing says.', visibleIf: (p) => !raytraced(p) },
+    pictureLines: {
+      type: 'number',
+      default: 0,
+      min: 0,
+      max: 1080,
+      step: 1,
+      integer: true,
+      autoUnder: 60,
+      label: 'Pixel lines',
+      group: 'Retro 3D',
+      advanced: true,
+      aka: ['PSX', 'low resolution', '320x240', 'pixel art', 'render size'],
+      hint: 'Draws the picture this many lines high, so it comes out small (0 = full size). Scale it back up at the end with Resize set to Sharp; the PSX look button does that.',
+    },
     ...GROUND_PARAMS,
     groundSoftness: { ...GROUND_PARAMS.groundSoftness, hint: 'Sharp to very soft edge. With Raytraced: Shadow softness under Lighting sets it.', visibleIf: (p) => p.groundShadow === true && !raytraced(p) },
     sendLayers: {
@@ -241,7 +255,10 @@ export default defineNode({
       : 'Wire 3D Models in',
   async render(ctx) {
     const p = applyCameraLight(ctx.params, ctx.in.camera);
-    const size = ctx.in.size ?? ctx.canvas;
+    const full = ctx.in.size ?? ctx.canvas;
+    // "Pixel lines": the picture itself is made that small (cheaper than drawing it big and reducing it, and truer)
+    const lines = typeof p.pictureLines === 'number' ? Math.min(p.pictureLines, full.height) : 0;
+    const size = lines > 0 ? { width: Math.max(1, Math.round((full.width * lines) / full.height)), height: lines, unit: ((full.unit ?? 1) * lines) / full.height } : full;
     const parts: ModelPart[] = (ctx.in.models ?? []).flatMap((m) => (m && m.kind === 'model' ? m.parts : []));
     const sky = ctx.in.sky ?? null;
     const rt = p.raytraced === true;

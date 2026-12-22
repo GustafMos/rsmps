@@ -54,6 +54,7 @@ Puts several 3D models in one picture so they hide behind each other correctly. 
 - **Texture warp** _(advanced)_: Textures ignore perspective, so they bend and swim on large faces seen at an angle. Starts at 0. Goes from 0 to 1.
 - **Vertex light** _(advanced)_: Light is worked out at the corners and blended between them, without highlights. Looks chunky on large faces. A switch, off to start with.
 - **Hard pixels** _(advanced)_: Blocky textures and jagged edges: no smoothing at all, whatever Antialiasing says. A switch, off to start with.
+- **Pixel lines** _(advanced)_: Draws the picture this many lines high, so it comes out small (0 = full size). Scale it back up at the end with Resize set to Sharp; the PSX look button does that. Starts at 0. Goes from 0 to 1080, whole numbers only.
 - **Ground shadow** _(advanced)_: The object casts a shadow on an invisible floor under it. Over a photo or the AR camera it darkens the real floor. A switch, off to start with.
 - **Shadow strength** _(advanced)_: 0 = no shadow, 1 = fully black. Starts at 0.6. Goes from 0 to 1.
 - **Shadow softness** _(advanced)_: Sharp to very soft edge. With Raytraced: Shadow softness under Lighting sets it. Starts at 0.35. Goes from 0 to 1.

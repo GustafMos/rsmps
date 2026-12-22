@@ -27,6 +27,7 @@ import { followSurface, footageFor, putPictureOn, trackSurface } from '../../eng
 import { paintOutArea, paintPersonOut } from '../../engine/lib/paint-out-setup';
 import { addTransitionWires, canAddTransition, placeTransition, withTransitionLength, withoutTransition } from '../../engine/lib/transition-setup';
 import { putInScene } from '../../engine/lib/scene-setup';
+import { psxSetup } from '../../engine/lib/psx-setup';
 import { addLight, lightWithLamps, stageOf, threePointLight, type Stage } from '../../engine/lib/light-setup';
 import { plantTrees } from '../../engine/lib/environment/plant-setup';
 import { setOnFire as setNodeOnFire } from '../../engine/lib/fire-setup';
@@ -3014,6 +3015,23 @@ export class Editor {
     this.setViewed(this.fullId(m.sceneId));
     this.toast(m.created ? 'Added a 3D Scene and wired this model into it. Put more models in it to draw them together.' : 'Wired this model into the 3D Scene.', 'ok');
     return m.sceneId;
+  }
+
+  /** "PSX look" on a 3D Scene, ONE undo step (lib/psx-setup.ts). */
+  psxLook(sceneId: string): boolean {
+    let added = false;
+    try {
+      this.editLevel((g) => {
+        const r = psxSetup(g, this.registry, sceneId);
+        added = r.added;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return false;
+    }
+    this.toast(added ? 'PSX look: the scene draws small and wobbly; Dither and Resize were added at the end.' : 'PSX look: the scene settings are set again.', 'ok');
+    return true;
   }
 
   /** "Add a light" on a 3D Scene or a Relight, ONE undo step: a Light wired into it, selected, so its handle is up on the picture. */

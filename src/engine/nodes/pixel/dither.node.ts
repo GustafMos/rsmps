@@ -183,6 +183,30 @@ const NEAREST_WGSL = /* wgsl */ `
 fn pick(tgt: vec3f, t: f32) -> i32 { return nearestIdx(tgt); }
 `;
 
+/** "Bits per color": each of red, green and blue is cut to 2^bits steps, the pattern deciding which way a value in between goes. */
+const BITS_WGSL = /* wgsl */ `
+fn pcg(v: u32) -> u32 {
+  let s = v * 747796405u + 2891336453u;
+  let w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;
+  return (w >> 22u) ^ w;
+}
+fn threshold(cell: vec2i) -> f32 {
+  if (i32(u.kind) == 1) {
+    let h = pcg(pcg(u32(cell.x) + 0x9e3779b9u * u32(u.seed + 1.0)) + u32(cell.y));
+    return (f32(h >> 8u) + 0.5) / 16777216.0;
+  }
+  if (i32(u.kind) == 2) { return 0.5; }
+  return textureLoad(mat, vec2i(cell.x % i32(u.matW), cell.y % i32(u.matH)), 0).r;
+}
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let s = textureSampleLevel(src, smpNearest, uv, 0.0);
+  if (s.a <= 0.0001) { return s; }
+  let t = mix(0.5, threshold(vec2i(floor(px / u.scale))), u.strength);
+  let q = clamp(floor(s.rgb / s.a * u.steps + vec3f(t)), vec3f(0.0), vec3f(u.steps)) / u.steps;
+  return premul(vec4f(q, s.a));
+}
+`;
+
 /** One shader per method, so a pixel never pays for a method it does not use. */
 function ditherWgsl(kind: number, colours: number): string {
   const pick = kind === 2 ? NEAREST_WGSL : kind === 3 ? yliluomaWgsl(bucketOf(colours)) : knollWgsl(bucketOf(colours));
@@ -249,7 +273,18 @@ export default defineNode({
   outputs: { image: { type: 'image', label: 'Image' } },
   maskable: true,
   params: {
-    fallback: FALLBACK_PARAM,
+    mode: {
+      type: 'enum',
+      default: 'palette',
+      label: 'Colors from',
+      options: [
+        { value: 'palette', label: 'Palette' },
+        { value: 'bits', label: 'Bits per color' },
+      ],
+      aka: ['15 bit', 'high color', 'color depth', 'posterize', 'PSX'],
+    },
+    bits: { type: 'number', default: 5, min: 1, max: 8, step: 1, integer: true, label: 'Bits per color', hint: 'Steps of red, green and blue: 5 is the 15-bit color of early 3D consoles, 3 is very coarse. Error diffusion methods use the Bayer 4x4 pattern here.', visibleIf: (p) => p.mode === 'bits' },
+    fallback: { ...FALLBACK_PARAM, visibleIf: (p) => p.mode !== 'bits' },
     pixelSize: PIXEL_SIZE_PARAM,
     algorithm: {
       type: 'enum',
@@ -274,7 +309,7 @@ export default defineNode({
       hint: 'Size of one pattern cell. 1 = one art pixel (one texel after Pixelate, or one grid cell when Pixel size is used). On other images it scales with the media. Always rounded to a whole number of texels, never below 1, so patterns stay even on coarse or fine render grids.',
       visibleIf: (p) => algorithmFamily(p.algorithm as string) !== 'diffusion',
     },
-    colorSpace: { type: 'enum', default: 'oklab', options: SPACE_OPTIONS, label: 'Color space' },
+    colorSpace: { type: 'enum', default: 'oklab', options: SPACE_OPTIONS, label: 'Color space', visibleIf: (p) => p.mode !== 'bits' },
     serpentine: {
       type: 'bool',
       default: false,
@@ -285,10 +320,28 @@ export default defineNode({
     },
     seed: { type: 'number', default: 0, min: 0, max: 9999, step: 1, integer: true, label: 'Seed', visibleIf: (p) => p.algorithm === 'white-noise' },
   },
-  summary: (p, wired) => `${DITHER_ALGORITHMS.find((a) => a.id === p.algorithm)?.label ?? p.algorithm}${algorithmFamily(p.algorithm) === 'diffusion' ? (isSequential(p) ? ' · sequential (max 0.35 MP)' : ' · exact parallel') : ''} · ${paletteSummary(!!wired?.has('palette'), p.fallback)}`,
+  summary: (p, wired) => p.mode === 'bits' ? `${DITHER_ALGORITHMS.find((a) => a.id === p.algorithm)?.label ?? p.algorithm} · ${p.bits} bits per color` : `${DITHER_ALGORITHMS.find((a) => a.id === p.algorithm)?.label ?? p.algorithm}${algorithmFamily(p.algorithm) === 'diffusion' ? (isSequential(p) ? ' · sequential (max 0.35 MP)' : ' · exact parallel') : ''} · ${paletteSummary(!!wired?.has('palette'), p.fallback)}`,
   async render(ctx) {
     const input = ctx.in.image;
     const p = ctx.params;
+    if (p.mode === 'bits') {
+      const family = algorithmFamily(p.algorithm);
+      // the patterns as they are; a method that needs a palette (diffusion, the palette blend) falls back to Bayer 4x4
+      const algorithm = family === 'diffusion' || p.algorithm === 'yliluoma' ? 'bayer-4' : p.algorithm;
+      const matrix = thresholdMatrix(algorithm);
+      const kind = family === 'none' ? 2 : algorithm === 'white-noise' ? 1 : 0;
+      const image = withArtGrid(ctx.gpu, input, p.pixelSize, (src, grid) => {
+        const mat = matrix ? matrixTexture(ctx.gpu, matrix.width, matrix.height, matrix.data) : matrixTexture(ctx.gpu, 1, 1, new Float32Array([0.5]));
+        return ctx.gpu.pass({
+          label: 'dither bits',
+          size: src,
+          textures: { src, mat: { texture: mat.texture } },
+          uniforms: { steps: 2 ** p.bits - 1, strength: p.strength, scale: Math.max(1, Math.round(grid.toArt(p.scale))), kind, matW: mat.width, matH: mat.height, seed: p.seed },
+          wgsl: BITS_WGSL,
+        });
+      });
+      return { image };
+    }
     const colors = clampPalette(resolvePalette(ctx.in.palette, p.fallback));
     if (colors.length === 0) return { image: input };
     const space = p.colorSpace as DitherSpace;

@@ -21,7 +21,7 @@ import { arrayNode } from './scene-copies';
 import { personPart } from './scene-person';
 import { landContent, nodeContent } from './scene-nature';
 import { lookParams, type Look } from './looks';
-import { didYouMean, UNITS, vec, type LampDef, type PartDef, type PathDef, type SceneInput, type V3 } from './scene-request';
+import { didYouMean, styleOf, UNITS, vec, type LampDef, type PartDef, type PathDef, type SceneInput, type V3 } from './scene-request';
 import type { SpecNode, ToolCtx } from './tools';
 
 export type Measure = (nodes: SpecNode[], wires: string[], ids: string[]) => Promise<Map<string, ModelPart[]> | null>;
@@ -107,12 +107,14 @@ export interface Build {
   names: Map<string, Set<string>>;
   outs: Map<string, { name: string; turns: boolean }>;
   materials: Map<string, string>;
+  /** Settings of the Materials that carry the grain picture: their Texture scale is set once the size of the world is known. */
+  grained: Record<string, unknown>[];
   /** Every recipe shape node: how much its part is resized, and whether many of it are drawn (for `roundEnough`). */
   recipes: { node: SpecNode; size: number; copies: boolean; edges?: number | false }[];
 }
 
 export function newBuild(ctx: ToolCtx, input: SceneInput, measure: Measure, reserved: string[]): Build {
-  return { ctx, input, nodes: [], wires: [], ids: new Set(reserved), errors: [], warnings: [], measure, lamps: [], lights: { ...(input.lights ?? {}) }, circles: new Set(), rides: new Map(), keep: new Set(), followers: new Map(), local: new Map(), copies: new Map(), names: new Map(), outs: new Map(), materials: new Map(), recipes: [] };
+  return { ctx, input, nodes: [], wires: [], ids: new Set(reserved), errors: [], warnings: [], measure, lamps: [], lights: { ...(input.lights ?? {}) }, circles: new Set(), rides: new Map(), keep: new Set(), followers: new Map(), local: new Map(), copies: new Map(), names: new Map(), outs: new Map(), materials: new Map(), grained: [], recipes: [] };
 }
 
 export function newId(b: Build, want: string): string {
@@ -158,18 +160,44 @@ export function material(b: Build, look: Look | undefined, at: string, base?: Lo
     delete rest.material;
     wanted = rest;
   }
+  let grain = styleOf(b.input)?.grain ?? 0;
+  if (wanted && typeof wanted === 'object' && 'grain' in wanted) {
+    const { grain: asked, ...rest } = wanted as Record<string, unknown>;
+    if (typeof asked !== 'number' || !(asked >= 0 && asked <= 1)) b.errors.push(`${at}.look.grain: 0 to 1`);
+    else grain = asked;
+    wanted = rest;
+  }
   const got = lookParams(wanted);
   if ('error' in got) {
     b.errors.push(`${at}.look: ${got.error}`);
     return null;
   }
   if (wet !== undefined) return wetMaterial(b, got, maps, typeof wet === 'number' ? { amount: wet } : wet);
+  // "grain": a small speckled picture, nearest and box-mapped, unless the look has a colour picture of its own
+  if (grain > 0 && !maps.some(([k]) => k === 'colorMap')) {
+    maps.push(['colorMap', grainPicture(b, r4(grain))]);
+    if (got.params.mapScale === undefined) b.grained.push(got.params = { ...got.params });
+  }
   const key = JSON.stringify([got.params, maps]);
   let id = b.materials.get(key);
   if (!id) {
     id = addNode(b, got.name.toLowerCase().replace(/ /g, '_'), 'material', got.params).id;
     b.materials.set(key, id);
     for (const [k, from] of maps) b.wires.push(`${from.includes('.') ? from : `${from}.image`} -> ${id}.${k}`);
+  }
+  return id;
+}
+
+/** A 64 x 64 speckle, one picture per strength, shared by every look that asks for it. */
+function grainPicture(b: Build, grain: number): string {
+  const key = `grain ${grain}`;
+  let id = b.materials.get(key);
+  if (!id) {
+    const dark = r4(1 - 0.7 * grain);
+    const noise = addNode(b, 'grain_noise', 'noise', { scale: 1, octaves: 1, seed: 7, colorA: [dark, dark, dark, 1], colorB: [1, 1, 1, 1] }).id;
+    id = addNode(b, 'grain_tile', 'resize', { mode: 'exact', width: 64, height: 64, filter: 'nearest' }).id;
+    b.wires.push(`${noise}.image -> ${id}.image`);
+    b.materials.set(key, id);
   }
   return id;
 }

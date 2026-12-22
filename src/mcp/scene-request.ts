@@ -167,6 +167,24 @@ export interface CameraDef {
   blur?: number;
 }
 
+export interface StyleDef {
+  look: 'psx';
+  /** Lines of the picture (240). */
+  lines?: number;
+  /** Bits of red, green and blue (5). */
+  bits?: number;
+  dither?: number;
+  wobble?: number;
+  warp?: number;
+  /** Blocky speckle on every look (0 = none). */
+  grain?: number;
+}
+export const STYLE_KEYS = ['look', 'lines', 'bits', 'dither', 'wobble', 'warp', 'grain'] as const;
+export const styleOf = (input: SceneInput): Required<StyleDef> | null => {
+  const s = typeof input.style === 'string' ? { look: input.style } : input.style;
+  return s ? { lines: 240, bits: 5, dither: 1, wobble: 0.5, warp: 0.4, grain: 0.35, ...s } : null;
+};
+
 export const UNITS: Record<string, number> = { mm: 1000, cm: 100, m: 1, in: 39.3701, ft: 3.28084 };
 
 export interface SceneInput {
@@ -195,6 +213,8 @@ export interface SceneInput {
   weather?: 'rain' | { type?: 'rain'; amount?: number; size?: number; angle?: number; splashes?: number | boolean };
   camera?: CameraDef;
   finish?: { bloom?: number; grain?: number; exposure?: number; motionBlur?: number };
+  /** A whole look: "psx" = an early 3D console. */
+  style?: 'psx' | StyleDef;
   nodes?: { id: string; type: string; params?: Record<string, unknown> }[];
   wires?: string[];
   save_to?: string;
@@ -205,7 +225,7 @@ export const MAX_PARTS_IN_ALL = 400;
 export const MAX_LAMPS = 24;
 export const MAX_REQUEST = 512 * 1024;
 
-export const TOP_KEYS = ['name', 'unit', 'parts', 'water', 'jelly', 'view', 'light', 'raytraced', 'picture', 'picture_size', 'times', 'seconds', 'fps', 'size', 'lights', 'sun', 'ambient', 'sky', 'backdrop', 'sea', 'haze', 'weather', 'camera', 'finish', 'nodes', 'wires', 'save_to', 'change'] as const;
+export const TOP_KEYS = ['name', 'unit', 'parts', 'water', 'jelly', 'view', 'light', 'raytraced', 'picture', 'picture_size', 'times', 'seconds', 'fps', 'size', 'lights', 'sun', 'ambient', 'sky', 'backdrop', 'sea', 'haze', 'weather', 'camera', 'finish', 'style', 'nodes', 'wires', 'save_to', 'change'] as const;
 export const PART_KEYS = ['recipe', 'look', 'shading', 'edges', 'node', 'params', 'terrain', 'width', 'height', 'colors', 'parts', 'use', 'at', 'center', 'turn', 'size', 'spin', 'copies', 'path', 'springs', 'roll', 'rollAxis', 'on', 'floats', 'hide', 'wet', 'person'] as const;
 export const COPY_KEYS = ['list', 'scatter', 'area', 'gap', 'seed', 'vary', 'row', 'step', 'grid', 'ring', 'radius', 'steepest', 'lowest', 'highest', 'lean', 'sink'] as const;
 export const STAMP_KEYS = ['recipe', 'at', 'turn', 'use', 'blend'] as const;
@@ -218,7 +238,7 @@ export function isPlain(input: SceneInput): boolean {
   const old = ['name', 'parts', 'water', 'jelly', 'view', 'light', 'raytraced', 'picture', 'save_to'];
   if (Object.keys(input).some((k) => !old.includes(k))) return false;
   const parts = Object.values(input.parts ?? {});
-  return parts.length <= 16 && parts.every((p) => !!p && typeof p === 'object' && Object.keys(p).every((k) => k === 'recipe' || k === 'look' || k === 'edges'));
+  return parts.length <= 16 && parts.every((p) => !!p && typeof p === 'object' && Object.keys(p).every((k) => k === 'recipe' || k === 'look' || k === 'edges') && !(p.look && typeof p.look === 'object' && 'grain' in p.look));
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -411,5 +431,15 @@ export function checkRequest(input: SceneInput): string[] {
   if (skyName === 'backdrop' && input.backdrop === undefined) errors.push('sky: "backdrop" needs "backdrop" colours');
   if (input.size !== undefined && !/^\d{2,4}x\d{2,4}$/.test(String(input.size))) errors.push('size: the picture size as "1280x800"');
   if (input.backdrop !== undefined && ![input.backdrop].flat().every((x) => typeof x === 'string' && /^#[0-9a-fA-F]{6}$/.test(x))) errors.push('backdrop: "#rrggbb" or ["#top", "#bottom"]');
+  if (input.style !== undefined) {
+    const s: unknown = input.style;
+    if (isObj(s)) {
+      unknown(s, STYLE_KEYS, 'style');
+      if (s.lines !== undefined && !(typeof s.lines === 'number' && s.lines >= 60 && s.lines <= 1080)) errors.push('style.lines: 60 to 1080');
+      if (s.bits !== undefined && !(Number.isInteger(s.bits) && (s.bits as number) >= 1 && (s.bits as number) <= 8)) errors.push('style.bits: 1 to 8');
+      for (const k of ['dither', 'wobble', 'warp', 'grain'] as const) if (s[k] !== undefined && !(typeof s[k] === 'number' && (s[k] as number) >= 0 && (s[k] as number) <= 1)) errors.push(`style.${k}: 0 to 1`);
+    }
+    if (isObj(s) ? s.look !== 'psx' : s !== 'psx') errors.push('style: "psx" or {"look": "psx", "lines": 240, "bits": 5, "dither": 0..1, "wobble": 0..1, "warp": 0..1, "grain": 0..1}');
+  }
   return errors;
 }
