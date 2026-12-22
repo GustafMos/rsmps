@@ -244,13 +244,17 @@
 .rs-mdl__tri { fill: #000; pointer-events: none; }
 .rs-mdl__drag { position: absolute; inset: 0; pointer-events: auto; touch-action: none; cursor: move; background: rgba(255, 255, 255, 0.04); }
 /* the top group (what to work on + the hint) and the bottom group (the slider while adjusting + the tools): plain columns, so nothing overlaps whatever wraps */
-.rs-mdl__head, .rs-mdl__foot { position: absolute; left: var(--s-2); display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: calc(100% - 2 * var(--s-2)); pointer-events: none; }
+/* (over the picture only while the viewer is large; the right side is left free for the Orbit view button) */
+.rs-mdl__head, .rs-mdl__foot { position: absolute; left: var(--s-2); display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: calc(100% - 180px); pointer-events: none; }
 .rs-mdl__head { top: var(--s-2); }
 .rs-mdl__foot { bottom: var(--s-2); }
 .rs-mdl__head > .rs-viewer__chip, .rs-mdl__foot > .rs-viewer__chip { position: static; }
-.rs-mdl__bar { pointer-events: auto; gap: 2px; padding: 2px; height: auto; flex-wrap: wrap; white-space: nowrap; max-width: 100%; }
+.rs-mdl__bar { pointer-events: auto; gap: 2px; padding: 2px; height: auto; flex-wrap: wrap; white-space: nowrap; max-width: 100%; min-width: 0; }
+/* a bar of two or more rows: corners that the round buttons stay inside (the pill of a one-row chip cuts them off) */
+.rs-viewer__chip.rs-mdl__bar, html[data-look='float'] .rs-viewer__chip.rs-mdl__bar { border-radius: 16px; }
+.rs-mdl__grp { min-width: 0; flex-wrap: wrap; }
 .rs-mdl__bar .rs-btn { height: 28px; padding: 0 var(--s-2); flex: none; }
-.rs-mdl__grp { display: flex; gap: 2px; flex: none; }
+.rs-mdl__grp { display: flex; gap: 2px; flex: 0 1 auto; }
 .rs-mdl__top .rs-giz__sep { display: none; }
 .rs-mdl__hint, .rs-mdl__keys { height: auto; min-height: 28px; padding: 4px var(--s-3); white-space: normal; line-height: 1.35; pointer-events: none; color: var(--text); max-width: 100%; }
 .rs-mdl__slider { pointer-events: auto; padding: 0 var(--s-2); gap: var(--s-3); max-width: 100%; }
@@ -261,8 +265,28 @@
 .rs-mdl__back .rs-btn { height: 28px; padding: 0 var(--s-3); }
 .rs-center[data-over][data-nodes='on'] .rs-mdl:not(.is-modal) { z-index: 1; }
 .rs-center[data-over][data-nodes='on'] .rs-mdl:not(.is-modal) .rs-viewer__chip { display: none; }
-.rs-center[data-over][data-nodes='on'] .rs-mdl__back { display: none; }
+.rs-center[data-over][data-nodes='on'] .rs-mdl__back, .rs-center[data-over][data-nodes='on'] .rs-mdl__dock { display: none; }
+.rs-mdl__anchor { display: contents; }
+/* the bars under the picture (a small desktop viewer, and every phone): nothing covers the shape and nothing can be wider than the viewer */
+.rs-viewer__dock:has(> .rs-mdl__dock) { flex-wrap: wrap; overflow-x: hidden; touch-action: auto; }
+.rs-viewer__dock > .rs-mdl__dock { flex: 1 1 100%; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
+.rs-viewer__dock .rs-mdl__dock .rs-viewer__chip { position: static; max-width: 100%; }
+.rs-viewer__dock .rs-mdl__dock .rs-btn { height: 28px; min-width: 28px; padding: 0 var(--s-2); }
+.rs-viewer__dock .rs-mdl__dock .rs-mdl__bar { flex-wrap: wrap; }
+.rs-mdl__rows { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.rs-mdl__dock[data-layout='dock'] .rs-mdl__rows { max-height: 132px; overflow-y: auto; }
+/* one row, scrolling sideways: a very short viewer, and a phone */
+.rs-mdl__dock[data-layout='row'] .rs-mdl__rows { flex-direction: row; overflow-x: auto; scrollbar-width: thin; }
+.rs-viewer__dock .rs-mdl__dock[data-layout='row'] .rs-mdl__bar, .rs-viewer__dock .rs-mdl__dock[data-layout='row'] .rs-mdl__grp { flex: none; flex-wrap: nowrap; max-width: none; }
+.rs-viewer__dock .rs-mdl__dock[data-layout='phone'] .rs-mdl__grp { flex: none; flex-wrap: nowrap; }
+.rs-viewer__dock .rs-mdl__dock[data-layout='phone'] .rs-mdl__bar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.rs-viewer__dock .rs-mdl__dock[data-layout='phone'] .rs-btn { height: 44px; min-width: 44px; padding: 0 var(--s-3); }
+.rs-viewer__dock .rs-mdl__back { height: auto; }
+/* on a phone what a tap picks comes first: the row is narrow and scrolls */
+.rs-mdl__dock[data-layout='phone'] .rs-mdl__top .rs-mdl__grp[aria-label='Pick'] { order: -1; }
 @media (pointer: coarse) {
+  .rs-viewer__chip.rs-mdl__bar, html[data-look='float'] .rs-viewer__chip.rs-mdl__bar { border-radius: 24px; }
+  .rs-viewer__dock .rs-mdl__dock .rs-btn { height: var(--touch, 44px); min-width: var(--touch, 44px); }
   .rs-mdl__bar .rs-btn, .rs-mdl__back .rs-btn, .rs-mdl__slider .rs-btn { height: var(--touch, 44px); min-width: var(--touch, 44px); padding: 0 var(--s-3); }
   .rs-mdl__back { height: calc(var(--touch, 44px) + 4px); }
   .rs-mdl__slider { min-height: calc(var(--touch, 44px) + 4px); }

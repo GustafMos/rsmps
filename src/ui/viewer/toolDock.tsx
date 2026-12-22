@@ -28,6 +28,9 @@ export function useToolDock(): HTMLElement | null {
   return phone ? dock : null;
 }
 
+/** The dock element itself on every layout, for an editor that also docks in a small desktop viewer (3D Modeler) */
+export const useDockElement = (): HTMLElement | null => useContext(DockContext);
+
 /** Draws `children` in the dock on a phone, in place everywhere else */
 export function InDock({ children }: { children: ReactNode }) {
   const dock = useToolDock();

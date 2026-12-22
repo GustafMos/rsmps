@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
 import type { AnyNodeDef, CameraValue } from '../../engine/types';
 import {
   averageNormal,
@@ -21,6 +22,8 @@ import { trackPointer } from '../lib/drag';
 import { cameraOf } from '../lib/xform3d';
 import { effectiveCamera, useOrbitCam } from './orbitStore';
 import { useApp, useEd } from '../store/context';
+import { modelerLayout } from './modelerLayout';
+import { InDock, useDockElement, useIsPhone } from './toolDock';
 import { onKeyOpRequest, type KeyOpKind } from './gizmoBus';
 import { angleStep, dragMove, lensOf, projectPoint, screenAngle, type Lens } from './gizmoMath';
 import { lastMouse, runKeyOp, type OpAdapter } from './keyOp';
@@ -60,6 +63,11 @@ interface Rect {
   h: number;
   bw: number;
   bh: number;
+  /** The whole viewer (toolbar, picture and dock), which does not change when the bars move into the dock. */
+  ww: number;
+  wh: number;
+  /** Whether the viewer is a panel of the main window that can be maximised (not the picture behind the graph, not a popped-out window). */
+  full: boolean;
 }
 
 /** A pull-out or inset that is still being adjusted: all its writes are ONE undo step (an open hold) until it ends. */
@@ -98,7 +106,7 @@ export function ModelerObjectChip({ nodeId }: { nodeId: string }) {
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
       if (document.querySelector('.rs-dlg')) return;
       const lm = lastMouse();
-      const r = box.current?.parentElement?.getBoundingClientRect();
+      const r = box.current?.parentElement?.getBoundingClientRect(); // the anchor sits straight in the viewer
       if (!lm || !r || lm.x < r.left || lm.x > r.right || lm.y < r.top || lm.y > r.bottom) return;
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -108,8 +116,12 @@ export function ModelerObjectChip({ nodeId }: { nodeId: string }) {
     return () => window.removeEventListener('keydown', onKey, true);
   }, [nodeId]);
   return (
-    <div ref={box} className="rs-mdl__back rs-viewer__chip" data-nodrag onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
-      <button className="rs-btn rs-btn--ghost" title="Go back to shaping: points, edges and faces (Tab)" onClick={() => setModelerMode(nodeId, 'edit')}>Edit shape</button>
+    <div ref={box} className="rs-mdl__anchor">
+      <InDock>
+        <div className="rs-mdl__back rs-viewer__chip" data-nodrag onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+          <button className="rs-btn rs-btn--ghost" title="Go back to shaping: points, edges and faces (Tab)" onClick={() => setModelerMode(nodeId, 'edit')}>Edit shape</button>
+        </div>
+      </InDock>
     </div>
   );
 }
@@ -143,7 +155,22 @@ export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: 
   const [busy, setBusy] = useState(false);
   const [keyInfo, setKeyInfo] = useState<{ kind: KeyKind; info: OpInfo } | null>(null);
   const keyStop = useRef<((cancel?: boolean) => void) | null>(null);
-  const mode = useModelerMode(nodeId);
+  const phone = useIsPhone();
+  const dock = useDockElement();
+  // Full view: the existing viewer maximise. What it was before comes back when shaping ends (the overlay goes away).
+  const maximized = useEd((s) => s.prefs.maximized);
+  const fullBefore = useRef<{ prev: typeof maximized } | null>(null);
+  if (maximized !== 'viewer') fullBefore.current = null;
+  const toggleFull = () => {
+    if (maximized === 'viewer') ed.setPrefs({ maximized: fullBefore.current?.prev ?? null });
+    else {
+      ed.setPrefs({ maximized: 'viewer' });
+      fullBefore.current = { prev: maximized };
+    }
+  };
+  useEffect(() => () => {
+    if (fullBefore.current && ed.state.prefs.maximized === 'viewer') ed.setPrefs({ maximized: fullBefore.current.prev });
+  }, [ed]);
 
   const params = useMemo(() => {
     const out: Record<string, unknown> = {};
@@ -161,8 +188,11 @@ export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: 
       const r = stage.current?.getBoundingClientRect();
       const o = root.current?.parentElement?.getBoundingClientRect();
       if (!r || !o || !r.width || !r.height) return;
-      const next = { l: r.left - o.left, t: r.top - o.top, w: r.width, h: r.height, bw: o.width, bh: o.height };
-      setRect((cur) => (cur && (Object.keys(next) as (keyof Rect)[]).every((k) => Math.abs(cur[k] - next[k]) < 0.25) ? cur : next));
+      const el = root.current!;
+      const wr = (el.closest('.rs-viewer-wrap') ?? el.parentElement!).getBoundingClientRect();
+      const full = !!el.closest('.rs-panel--viewer') && !el.closest('.rs-center[data-over]');
+      const next: Rect = { l: r.left - o.left, t: r.top - o.top, w: r.width, h: r.height, bw: o.width, bh: o.height, ww: wr.width, wh: wr.height, full };
+      setRect((cur) => (cur && (Object.keys(next) as (keyof Rect)[]).every((k) => (k === 'full' ? cur.full === next.full : Math.abs((cur[k] as number) - (next[k] as number)) < 0.25)) ? cur : next));
     };
     read();
     return () => cancelAnimationFrame(raf);
@@ -614,75 +644,110 @@ export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: 
               ? 'Drag the arrow to pull it, or pick another tool.'
               : 'Press Move, then drag on the picture.';
 
-  const ui = (
-    <>
-      <div className="rs-mdl__head">
-      <div className="rs-mdl__bar rs-mdl__top rs-viewer__chip" data-nodrag onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
-        <div className="rs-mdl__grp" role="group" aria-label="What to work on">
-          <button className="rs-btn rs-btn--ghost is-on" aria-pressed title="Pick and change parts of the shape (Tab switches)">Edit shape</button>
-          <button className="rs-btn rs-btn--ghost" aria-pressed={false} title="Move, turn or resize the whole object (Tab switches)" onClick={() => setModelerMode(nodeId, 'object')}>Move whole object</button>
-        </div>
-        <span className="rs-giz__sep" />
-        <div className="rs-mdl__grp" role="group" aria-label="Pick">
-          {SEL_MODES.map((m) => (
-            <button key={m.id} className={`rs-btn rs-btn--ghost${m.id === selMode ? ' is-on' : ''}`} aria-pressed={m.id === selMode} title={m.title} onClick={() => changeSelMode(m.id)}>{m.label}</button>
-          ))}
-        </div>
+  const layout = rect ? modelerLayout(phone, rect.ww, rect.wh) : null;
+  const stop = { onPointerDown: (e: React.PointerEvent) => e.stopPropagation(), onDoubleClick: (e: React.MouseEvent) => e.stopPropagation() };
+
+  const fullBtn = !phone && rect?.full ? (
+    <button className={`rs-btn rs-btn--ghost${maximized === 'viewer' ? ' is-on' : ''}`} aria-pressed={maximized === 'viewer'} title="Give the picture the whole window while you shape. Press again to go back" onClick={toggleFull}>Full view</button>
+  ) : null;
+
+  const topBar = (
+    <div className="rs-mdl__bar rs-mdl__top rs-viewer__chip" data-nodrag {...stop}>
+      {layout === 'row' && fullBtn}
+      <div className="rs-mdl__grp" role="group" aria-label="What to work on">
+        <button className="rs-btn rs-btn--ghost is-on" aria-pressed title="Pick and change parts of the shape (Tab switches)">Edit shape</button>
+        <button className="rs-btn rs-btn--ghost" aria-pressed={false} title="Move, turn or resize the whole object (Tab switches)" onClick={() => setModelerMode(nodeId, 'object')}>Move whole object</button>
       </div>
-      {keyInfo ? (
-        <div className="rs-giz__keys rs-mdl__keys rs-viewer__chip" role="status" data-nodrag>
-          {keyInfo.kind === 'extrude' || keyInfo.kind === 'inset'
-            ? `${keyInfo.kind === 'extrude' ? 'Pull out' : 'Inset'} · ${keyInfo.info.typed ? keyInfo.info.typed + ' ' : ''}${keyInfo.info.value}  —  move the mouse or type a number · Enter or click: done · Esc: cancel`
-            : hintText(keyInfo.info)}
-        </div>
-      ) : (
-        <div className="rs-mdl__hint rs-viewer__chip" role="status" data-nodrag>{hint}</div>
-      )}
+      <span className="rs-giz__sep" />
+      <div className="rs-mdl__grp" role="group" aria-label="Pick">
+        {SEL_MODES.map((m) => (
+          <button key={m.id} className={`rs-btn rs-btn--ghost${m.id === selMode ? ' is-on' : ''}`} aria-pressed={m.id === selMode} title={m.title} onClick={() => changeSelMode(m.id)}>{m.label}</button>
+        ))}
       </div>
-      <div className="rs-mdl__foot">
-      {sess && (
-        <div className="rs-mdl__slider rs-viewer__chip" data-nodrag onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
-          <label>
-            <span>{sess.kind === 'extrude' ? 'Pull out' : 'Inset'}</span>
-            <input
-              type="range"
-              aria-label={sess.kind === 'extrude' ? 'How far to pull out' : 'How wide the border is'}
-              min={sess.kind === 'extrude' ? PULL_RANGE[0] : INSET_RANGE[0]}
-              max={sess.kind === 'extrude' ? PULL_RANGE[1] : INSET_RANGE[1]}
-              step={0.01}
-              value={clamp(sess.amount, ...(sess.kind === 'extrude' ? PULL_RANGE : INSET_RANGE))}
-              onChange={(e) => session.current && applySession(session.current, round(Number(e.target.value)))}
-            />
-            <b className="rs-num">{sess.kind === 'extrude' ? sess.amount.toFixed(2) : `${Math.round(sess.amount * 100)}%`}</b>
-          </label>
-          <button className="rs-btn rs-btn--primary" onClick={endSession}>Done</button>
-        </div>
-      )}
-      <div className="rs-mdl__bar rs-mdl__actions rs-viewer__chip" data-nodrag onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
-        <button className={`rs-btn rs-btn--ghost${tool === 'move' ? ' is-on' : ''}`} aria-pressed={tool === 'move'} disabled={!verts.length} title="Drag on the picture to move what you picked (G on a keyboard)" onClick={() => { endSession(); setTool(tool === 'move' ? 'none' : 'move'); }}>Move</button>
-        {tool === 'move' && (
-          <div className="rs-mdl__grp" role="group" aria-label="Lock to an axis">
-            {(['x', 'y', 'z'] as Axis[]).map((a) => (
-              <button key={a} className={`rs-btn rs-btn--ghost rs-mdl__axis${lock === a ? ' is-on' : ''}`} aria-pressed={lock === a} title={lock === a ? `Moving along ${a.toUpperCase()} only. Press to free it.` : `Only move along ${a.toUpperCase()}`} onClick={() => setLock(lock === a ? null : a)}>
-                <b className={`rs-giz__ax rs-giz__ax--${a}`}>{a.toUpperCase()}</b>
-              </button>
-            ))}
-          </div>
-        )}
-        <button className="rs-btn rs-btn--ghost" disabled={!hasFaces} title="Pull the picked faces out into a new part (E on a keyboard)" onClick={() => beginExtrude(DEFAULT_PULL)}>Extrude</button>
-        <button className="rs-btn rs-btn--ghost" disabled={!hasFaces} title="Make a smaller face inside each picked face (I on a keyboard)" onClick={() => beginInset(DEFAULT_INSET)}>Inset</button>
-        <button className="rs-btn rs-btn--ghost" disabled={!hasFaces} title="Cut each picked face into 4 smaller ones" onClick={cut}>Cut into 4</button>
-        <button className="rs-btn rs-btn--ghost" disabled={!anySel} title="Remove what you picked (Delete or X on a keyboard)" onClick={remove}>Delete</button>
-        <span className="rs-giz__sep" />
-        <button className="rs-btn rs-btn--ghost" disabled={!faceCount} title="Pick everything, or nothing when everything is picked (A on a keyboard)" onClick={toggleAll}>{allSelected ? 'Select none' : 'Select all'}</button>
-        <button className="rs-btn rs-btn--ghost" title="Throw away your changes and begin again from the shape chosen under Start from" onClick={startOver}>Start over</button>
-      </div>
-      </div>
-    </>
+      {layout !== 'row' && fullBtn}
+    </div>
   );
 
+  const status = keyInfo ? (
+    <div className="rs-giz__keys rs-mdl__keys rs-viewer__chip" role="status" data-nodrag>
+      {keyInfo.kind === 'extrude' || keyInfo.kind === 'inset'
+        ? `${keyInfo.kind === 'extrude' ? 'Pull out' : 'Inset'} · ${keyInfo.info.typed ? keyInfo.info.typed + ' ' : ''}${keyInfo.info.value}  —  move the mouse or type a number · Enter or click: done · Esc: cancel`
+        : hintText(keyInfo.info)}
+    </div>
+  ) : (
+    <div className="rs-mdl__hint rs-viewer__chip" role="status" data-nodrag>{hint}</div>
+  );
+
+  const slider = sess && (
+    <div className="rs-mdl__slider rs-viewer__chip" data-nodrag {...stop}>
+      <label>
+        <span>{sess.kind === 'extrude' ? 'Pull out' : 'Inset'}</span>
+        <input
+          type="range"
+          aria-label={sess.kind === 'extrude' ? 'How far to pull out' : 'How wide the border is'}
+          min={sess.kind === 'extrude' ? PULL_RANGE[0] : INSET_RANGE[0]}
+          max={sess.kind === 'extrude' ? PULL_RANGE[1] : INSET_RANGE[1]}
+          step={0.01}
+          value={clamp(sess.amount, ...(sess.kind === 'extrude' ? PULL_RANGE : INSET_RANGE))}
+          onChange={(e) => session.current && applySession(session.current, round(Number(e.target.value)))}
+        />
+        <b className="rs-num">{sess.kind === 'extrude' ? sess.amount.toFixed(2) : `${Math.round(sess.amount * 100)}%`}</b>
+      </label>
+      <button className="rs-btn rs-btn--primary" onClick={endSession}>Done</button>
+    </div>
+  );
+
+  const actions = (
+    <div className="rs-mdl__bar rs-mdl__actions rs-viewer__chip" data-nodrag {...stop}>
+      <button className={`rs-btn rs-btn--ghost${tool === 'move' ? ' is-on' : ''}`} aria-pressed={tool === 'move'} disabled={!verts.length} title="Drag on the picture to move what you picked (G on a keyboard)" onClick={() => { endSession(); setTool(tool === 'move' ? 'none' : 'move'); }}>Move</button>
+      {tool === 'move' && (
+        <div className="rs-mdl__grp" role="group" aria-label="Lock to an axis">
+          {(['x', 'y', 'z'] as Axis[]).map((a) => (
+            <button key={a} className={`rs-btn rs-btn--ghost rs-mdl__axis${lock === a ? ' is-on' : ''}`} aria-pressed={lock === a} title={lock === a ? `Moving along ${a.toUpperCase()} only. Press to free it.` : `Only move along ${a.toUpperCase()}`} onClick={() => setLock(lock === a ? null : a)}>
+              <b className={`rs-giz__ax rs-giz__ax--${a}`}>{a.toUpperCase()}</b>
+            </button>
+          ))}
+        </div>
+      )}
+      <button className="rs-btn rs-btn--ghost" disabled={!hasFaces} title="Pull the picked faces out into a new part (E on a keyboard)" onClick={() => beginExtrude(DEFAULT_PULL)}>Extrude</button>
+      <button className="rs-btn rs-btn--ghost" disabled={!hasFaces} title="Make a smaller face inside each picked face (I on a keyboard)" onClick={() => beginInset(DEFAULT_INSET)}>Inset</button>
+      <button className="rs-btn rs-btn--ghost" disabled={!hasFaces} title="Cut each picked face into 4 smaller ones" onClick={cut}>Cut into 4</button>
+      <button className="rs-btn rs-btn--ghost" disabled={!anySel} title="Remove what you picked (Delete or X on a keyboard)" onClick={remove}>Delete</button>
+      <span className="rs-giz__sep" />
+      <button className="rs-btn rs-btn--ghost" disabled={!faceCount} title="Pick everything, or nothing when everything is picked (A on a keyboard)" onClick={toggleAll}>{allSelected ? 'Select none' : 'Select all'}</button>
+      <button className="rs-btn rs-btn--ghost" title="Throw away your changes and begin again from the shape chosen under Start from" onClick={startOver}>Start over</button>
+    </div>
+  );
+
+  // over the picture while the viewer is large; else in the bar under it (always on a phone), so no button can stick out or cover the shape
+  const ui =
+    layout === null || layout === 'none' ? null : layout === 'over' ? (
+      <>
+        <div className="rs-mdl__head">
+          {topBar}
+          {status}
+        </div>
+        <div className="rs-mdl__foot">
+          {slider}
+          {actions}
+        </div>
+      </>
+    ) : dock ? (
+      createPortal(
+        <div className="rs-mdl__dock" data-layout={layout} data-nodrag {...stop}>
+          {(layout !== 'row' || keyInfo) && status}
+          {slider}
+          <div className="rs-mdl__rows" onWheel={(e) => { if (layout === 'row') e.currentTarget.scrollLeft += e.deltaY; }}>
+            {topBar}
+            {actions}
+          </div>
+        </div>,
+        dock,
+      )
+    ) : null;
+
   // a short strip (the viewer docked above the inspector on a phone): no room for the buttons, the full viewer has them
-  if (rect && rect.bh < 260) return <div ref={root} className="rs-mdl" />;
+  if (layout === 'none') return <div ref={root} className="rs-mdl" />;
   if (!rect || !lens || !mesh || !view) return <div ref={root} className="rs-mdl">{ui}</div>;
 
   const { scr, front, vis } = view;
