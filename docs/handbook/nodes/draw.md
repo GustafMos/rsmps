@@ -9,6 +9,7 @@ Draws your lines and shapes on a see-through background, sharp at any size. A ne
 1. Wire your picture into Size from, so the drawing has the same size.
 2. Press Draw on the picture and draw with a finger, pen or mouse: Pen, Eraser, Line, Rectangle, Ellipse; Move drags, sizes and turns it all. Your first stroke replaces the sample.
 3. Wire Image over your picture with Merge. Animate Drawn from 0 to 1 and the drawing draws itself.
+4. A logo as a file? Press Import SVG in the Inspector, then place it with Move. Save SVG saves your drawing as a file.
 
 ## In more detail
 
