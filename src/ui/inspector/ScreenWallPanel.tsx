@@ -15,7 +15,9 @@ import { DOT_TEXT, WALL_RELAY_OLD, addWiredScreen, dotOf, liveSummary, notInPhot
 import type { WallRoomView } from '../../io/wall';
 import { applyWallPhoto, clearWallPhotoBy, makeWallRoom, setWallMode, setWallNote, useWallError, useWallMode, useWallNote, useWallPhotoBy } from '../store/wallRooms';
 import { DEPLOY_URL } from './CrowdPanel';
-import { BuiltInRelayNote, UseThisComputer } from './BuiltInRelayNote';
+import { BuiltInRelayNote, RelayRow } from './BuiltInRelayNote';
+import { forgetRelay } from '../store/forgetRelay';
+import { useRoomHeld } from '../store/roomHold';
 import { DisplayPicker } from './DisplayRow';
 import { useSelector } from '../store/createStore';
 import { getLive } from '../store/live';
@@ -177,17 +179,12 @@ export function ScreenWallPanel({ node }: { node: NodeInstance }) {
   const mode = useWallMode(node.id);
   const shotBy = useWallPhotoBy(node.id);
   const [placedNow, setPlacedNow] = useState('');
+  const held = useRoomHeld(node.id);
   const hint = useSyncExternalStore(
     (fn) => io.crowd.subscribe(fn),
     () => io.crowd.hint(relay),
   );
   const builtIn = io.crowd.usesBuiltIn(relay); // desktop app, no relay of the person's own: this computer is the relay
-  const useThisComputer = async () => {
-    io.crowd.forgetRelay();
-    if (room) io.wall.close(room);
-    ed.setParams(node.id, { relay: '', session: '' });
-    await makeWallRoom(app, node.id);
-  };
   const [busy, setBusy] = useState(false);
   const [making, setMaking] = useState(false);
   const [over, setOver] = useState(false);
@@ -306,6 +303,8 @@ export function ScreenWallPanel({ node }: { node: NodeInstance }) {
   return (
     <div className="rs-insp__sec rs-wall" data-wall-panel>
       <div className="rs-caps">Screens join here</div>
+      {/* a failure to make the new room is shown below from useWallError */}
+      <RelayRow key={node.id} relay={relay} connected={v?.screens.length ?? 0} what="screen" onForget={() => forgetRelay(app, node.id).catch(() => undefined)} />
       {!v && hint === 'setup' && !tooOld && <WallRelaySetup node={node} onDone={() => undefined} />}
       {!v && hint !== 'setup' && !error && <p className="rs-insp__hint">{making ? 'Making the room…' : hint === 'make' ? 'This node points at a relay this app has not used yet. Press the button to make a room there.' : 'Making the room…'}</p>}
       {tooOld && (
@@ -316,7 +315,7 @@ export function ScreenWallPanel({ node }: { node: NodeInstance }) {
       )}
       {error && !tooOld && !(!v && hint === 'setup') && <p className="rs-insp__warn" role="alert">{error}</p>}
       {(!v || v.link === 'ended') && !(hint === 'setup' && !error) && (
-        <button className="rs-btn rs-btn--primary rs-wall__big" disabled={making} onClick={() => void make()}>{error ? 'Try again' : 'Make a new room'}</button>
+        <button className="rs-btn rs-btn--primary rs-wall__big" disabled={making || held} onClick={() => void make()}>{error ? 'Try again' : 'Make a new room'}</button>
       )}
       {v && v.link !== 'ended' && (
         <div className="rs-wall__join" data-wall-join>
@@ -332,7 +331,6 @@ export function ScreenWallPanel({ node }: { node: NodeInstance }) {
       {v && v.link !== 'open' && v.link !== 'ended' && <p className="rs-insp__hint" role="status">Reconnecting to the relay…</p>}
       {v?.link === 'ended' && v.error && <p className="rs-insp__hint" role="status">{v.error}</p>}
       {builtIn && <BuiltInRelayNote setup={<WallRelaySetup node={node} onDone={() => undefined} />} />}
-      {!builtIn && io.crowd.builtInAvailable() && <UseThisComputer onUse={useThisComputer} />}
 
       <div className="rs-caps">Wired displays</div>
       <p className="rs-insp__hint">Screens plugged into this computer need no internet. Each one opens a full-screen window that shows its code, then its part of the picture.</p>

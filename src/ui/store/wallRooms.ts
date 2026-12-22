@@ -18,6 +18,7 @@ import { WALL_FPS, applyJoin, pictureOf, type WallMode } from '../../io/wall-com
 import { calibrateFromPhoto } from '../inspector/wallPhoto';
 import type { AppCtx } from './context';
 import { touchRoomEdits } from './touchRooms';
+import { roomGen, roomHeld } from './roomHold';
 
 export const WALL_NODE_TYPE = 'screen-wall';
 
@@ -71,6 +72,10 @@ export function clearWallPhotoBy(nodeId: string, screenId: string): void {
 /** Why the room could not be made (plain words), or ''. */
 export const useWallError = (nodeId: string): string => useSyncExternalStore(subscribe, () => errors.get(nodeId) ?? '');
 
+export function clearWallError(nodeId: string): void {
+  if (errors.delete(nodeId)) emit();
+}
+
 /** A copy of a Screen Wall node must not share the room of the original. */
 export function wallWithoutRoom<T extends { type: string; params: Record<string, unknown> }>(n: T): T {
   return n.type === WALL_NODE_TYPE ? { ...n, params: { ...n.params, session: '' } } : n;
@@ -106,8 +111,13 @@ export async function makeWallRoom(app: Pick<AppCtx, 'ed' | 'io'>, nodeId: strin
   const relay = own || io.crowd.remembered();
   errors.delete(nodeId);
   emit();
+  const gen = roomGen(nodeId);
   try {
     const room = await io.wall.create({ relay });
+    if (gen !== roomGen(nodeId)) {
+      io.wall.close(room); // the relay was forgotten while the room was being made
+      return;
+    }
     ed.setParams(nodeId, { session: room, ...(relay && !own ? { relay } : {}) });
   } catch (e) {
     errors.set(nodeId, e instanceof Error ? e.message : String(e));
@@ -248,17 +258,19 @@ export function installWallRooms(app: Pick<AppCtx, 'ed' | 'io'>): () => void {
       const key = `${n.id}|${session}`;
       if (tried.has(key)) continue;
       tried.add(key);
+      if (roomHeld(n.id)) continue; // Forget relay is making this node's room itself
       if (session && io.wall.open(session)) continue;
       const own = String(n.params.relay ?? '').trim();
       const mine = io.crowd.remembered();
       if (io.crowd.hint(own || mine) === 'make') continue; // an address this person never used: "Make a new room" in the panel
       const myEpoch = epoch;
+      const gen = roomGen(n.id);
       const relay = own || mine;
       errors.delete(n.id);
       io.wall
         .create({ relay })
         .then((room) => {
-          const stillThere = myEpoch === epoch && wallNodes(ed.state.graph.nodes).some((x) => x.id === n.id);
+          const stillThere = myEpoch === epoch && gen === roomGen(n.id) && wallNodes(ed.state.graph.nodes).some((x) => x.id === n.id);
           owned.add(room);
           if (!stillThere) {
             closeRoom(room);

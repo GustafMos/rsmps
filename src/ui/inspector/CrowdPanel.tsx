@@ -5,7 +5,9 @@ import type { CrowdPhone, CrowdRoomView } from '../../io/crowd';
 import { GB_PER_GRANT } from '../../../crowd-relay/shared/turn-budget';
 import { Icon } from '../components/Icon';
 import { useApp } from '../store/context';
-import { BuiltInRelayNote, UseThisComputer } from './BuiltInRelayNote';
+import { BuiltInRelayNote, RelayRow } from './BuiltInRelayNote';
+import { forgetRelay } from '../store/forgetRelay';
+import { roomGen, useRoomHeld } from '../store/roomHold';
 
 export const CROWD_NODE = 'crowd-cameras';
 
@@ -167,7 +169,9 @@ function TurnNote({ relay }: { relay: string }) {
 
 /** Inspector panel of the Crowd Cameras node: the room, and the phones that joined. */
 export function CrowdPanel({ node }: { node: NodeInstance }) {
-  const { ed, io } = useApp();
+  const app = useApp();
+  const { ed, io } = app;
+  const held = useRoomHeld(node.id);
   const room = String(node.params.session ?? '');
   const v = useCrowdRoom(room);
   const [err, setErr] = useState('');
@@ -181,20 +185,18 @@ export function CrowdPanel({ node }: { node: NodeInstance }) {
   );
   const policy = node.params.policy === 'all' ? 'all' : 'ask';
   const builtIn = io.crowd.usesBuiltIn(relay); // desktop app, no relay of the person's own: this computer is the relay
-  const useThisComputer = async () => {
-    io.crowd.forgetRelay();
-    const r = await io.crowd.create({ relay: '' });
-    if (room) io.crowd.close(room);
-    io.crowd.setPolicy(r, policy);
-    ed.setParams(node.id, { relay: '', session: r, pick: '' });
-  };
 
   const make = async () => {
     setBusy(true);
     setErr('');
     try {
       const use = relay || io.crowd.remembered(); // the person's own relay goes into the node's visible Relay address
+      const gen = roomGen(node.id);
       const r = await io.crowd.create({ relay: use });
+      if (gen !== roomGen(node.id)) {
+        io.crowd.close(r); // the relay was forgotten while the room was being made
+        return;
+      }
       io.crowd.setPolicy(r, policy);
       ed.setParams(node.id, { session: r, pick: '', ...(use && !relay ? { relay: use } : {}) });
     } catch (e) {
@@ -234,13 +236,24 @@ export function CrowdPanel({ node }: { node: NodeInstance }) {
   return (
     <div className="rs-insp__sec rs-crowd">
       <div className="rs-caps">Audience phones</div>
+      <RelayRow
+        key={node.id}
+        relay={relay}
+        connected={v?.phones.length ?? 0}
+        what="phone"
+        onForget={() => {
+          setErr('');
+          setChanging(false);
+          return forgetRelay(app, node.id);
+        }}
+      />
       {(changing || (!v && hint === 'setup')) && <RelaySetup node={node} onDone={() => { setChanging(false); setErr(''); }} onCancel={changing ? () => setChanging(false) : undefined} />}
       {err && !(!v && hint === 'setup') && <p className="rs-insp__warn" role="alert">{err}</p>}
       {!v && !err && hint !== 'setup' && <p className="rs-insp__hint">{busy ? 'Making the room…' : hint === 'make' ? 'This node points at a relay this app has not used yet. Press the button to make a room there.' : 'No room yet.'}</p>}
       {v?.link === 'ended' && v.error && <p className="rs-insp__hint" role="status">{v.error}</p>}
       {(!v || v.link === 'ended') && !changing && !(!v && hint === 'setup') && (
         <div className="rs-insp__actions">
-          <button className="rs-btn rs-btn--primary rs-crowd__big" disabled={busy} onClick={() => void make()}>{err ? 'Try again' : 'Make a new room'}</button>
+          <button className="rs-btn rs-btn--primary rs-crowd__big" disabled={busy || held} onClick={() => void make()}>{err ? 'Try again' : 'Make a new room'}</button>
         </div>
       )}
       {v && v.link !== 'ended' && (
@@ -280,7 +293,6 @@ export function CrowdPanel({ node }: { node: NodeInstance }) {
       {builtIn && <BuiltInRelayNote setup={<RelaySetup node={node} onDone={() => setErr('')} />} />}
       {!builtIn && !changing && (v || hint !== 'setup') && <TurnNote relay={relay} />}
       {!builtIn && !changing && (v || hint !== 'setup') && <button className="rs-crowd__link" onClick={() => setChanging(true)}>Change relay</button>}
-      {!builtIn && !changing && io.crowd.builtInAvailable() && <UseThisComputer onUse={useThisComputer} />}
     </div>
   );
 }

@@ -85,4 +85,16 @@ export const TRIES: Try[] = [
     nodes: [],
     wires: [],
   },
+  {
+    id: 'b90-45-relay-forget',
+    version: '0.90.0-beta.45',
+    title: 'Forget your relay',
+    steps: [
+      'Select a Screen Wall that uses your own Cloudflare relay (or Crowd Cameras).',
+      'At the top of its panel, look at the relay address and press Forget.',
+    ],
+    expect: 'The address goes away. The desktop app shows a new QR code; the web version shows the setup steps again.',
+    nodes: [],
+    wires: [],
+  },
 ];
