@@ -50,6 +50,8 @@ const MAX_RUNS = 4;
 const CHURN = 0.7;
 /** The most "Detail" moves the surface, as a share of the depth range that smokes. */
 export const DETAIL_MOST = 0.14;
+/** Fine relief smaller than about this (depth units) is not boosted: one and a half 8-bit levels. */
+export const DETAIL_CORE = 1.5 / 255;
 
 export interface SmokeSim {
   count: number;
@@ -126,11 +128,17 @@ struct U {
 @group(0) @binding(5) var shapeSmp: sampler;
 @group(0) @binding(6) var detailTex: texture_2d<f32>;  // r = fine relief: depth minus its surroundings (nose +, eye sockets -), 0 at the outline
 
-/** What "Detail" adds to the depth at a picture point, in depth units: a soft limit, so nothing spikes. Which points smoke does not change. */
+/**
+ * What "Detail" adds to the depth at a picture point, in depth units: a soft limit, so nothing spikes. Which points smoke does not change.
+ * Relief of less than about one 8-bit level is cored away first (d³ / (d² + k²), a soft knee): it is the steps of an 8-bit depth picture or
+ * video, which boosted show as rings on anything round. The steps are the same size whatever Nearest and Farthest are, so the knee is too.
+ */
 fn lift(uv: vec2f) -> f32 {
   if (u.boost <= 0.0) { return 0.0; }
   let most = ${DETAIL_MOST.toFixed(2)} * max(u.near - u.far, 0.01);
-  return most * tanh(u.boost * textureSampleLevel(detailTex, shapeSmp, uv, 0.0).r / most);
+  let d = textureSampleLevel(detailTex, shapeSmp, uv, 0.0).r;
+  let k = ${DETAIL_CORE.toFixed(6)};
+  return most * tanh(u.boost * d * d * d / (d * d + k * k) / most);
 }
 /** The smoothed depth with "Detail" in it: what particles are born on and lit by. */
 fn surf(uv: vec2f) -> f32 { return at(uv).g + lift(uv); }

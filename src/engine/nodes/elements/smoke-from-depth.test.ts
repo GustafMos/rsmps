@@ -3,13 +3,13 @@
  */
 import { afterAll, describe, expect, it } from 'vitest';
 import { lampPoint, lampSpace, strongestLamp } from '../../lib/smoke-depth/lamps';
-import { clearSmokeRuns, DETAIL_MOST, EYE, smokePlan, smokeRunsOf } from '../../lib/smoke-depth/sim';
+import { clearSmokeRuns, DETAIL_CORE, DETAIL_MOST, EYE, smokePlan, smokeRunsOf } from '../../lib/smoke-depth/sim';
 import { addLight } from '../../lib/light-setup';
 import { lampsOf } from '../../lib/lights';
 import def from './smoke-from-depth.node';
 import { lightModel, type LightParams } from '../generate/light-3d.node';
 import { addNode, connect, createGraph } from '../../graph';
-import { headPixel } from '../../lib/smoke-depth/test-head';
+import { headDepth, headPixel } from '../../lib/smoke-depth/test-head';
 import { harness, type Harness } from '../../testing';
 import type { ImageValue } from '../../types';
 
@@ -530,9 +530,18 @@ describe('Depth Smoke: Detail', () => {
 
   const DW = 180;
   const DH = 240;
-  const head = async (params: Record<string, unknown>, saved: 'as-is' | 'before-detail' = 'as-is') => {
+  /** `bits`: the depth map in 8-bit steps (a picture or a video), or in half floats (as Live Depth gives it). */
+  const head = async (params: Record<string, unknown>, saved: 'as-is' | 'before-detail' = 'as-is', bits: 8 | 16 = 8) => {
     await fresh();
-    const src = h.source(h.fromFn(DW, DH, headPixel(DW, DH)));
+    const eight = h.fromFn(DW, DH, headPixel(DW, DH));
+    let map = eight;
+    if (bits === 16) {
+      const data = new Float32Array(DW * DH * 4);
+      for (let y = 0; y < DH; y++)
+        for (let x = 0; x < DW; x++) data.fill(headDepth((x + 0.5 - DW / 2) / DH, (y + 0.5) / DH - 0.5), (y * DW + x) * 4, (y * DW + x) * 4 + 3);
+      map = { ...eight, texture: h.gpu.dataTexture(data, DW, DH).texture };
+    }
+    const src = h.source(map);
     let g = createGraph('t');
     g.project = { ...g.project, width: DW * 2, height: DH * 2, referenceSide: DW * 2, fps: 30, duration: 20, loop: false };
     const smoke = addNode(g, h.registry, 'smoke-from-depth', { x: 0, y: 0 }, { detail: 'phone', background: 'none', ...still, ...params });
@@ -580,6 +589,41 @@ describe('Depth Smoke: Detail', () => {
     expect(nose(more)).toBeGreaterThan(nose(flat) * 1.3);
     expect(Math.abs(b.area / a.area - 1)).toBeLessThan(0.02);
     expect(Math.abs(b.wide - a.wide)).toBeLessThanOrEqual(3);
+  });
+
+  /**
+   * Rings on the chest, the round top of a dome whose middle is 0.55 picture heights under the picture's middle: the red of the picture
+   * averaged along arcs round it (the grain of the smoke cancels, rings stay), then how much that goes up and down about its own trend.
+   */
+  const rings = (p: Pix) => {
+    const sums: number[] = [];
+    const counts: number[] = [];
+    for (let y = 0; y < p.height; y++)
+      for (let x = 0; x < p.width; x++) {
+        const dx = (x + 0.5 - p.width / 2) / p.height;
+        const dy = (y + 0.5) / p.height - 1.05;
+        const i = Math.floor((Math.hypot(dx, dy) - 0.07) * p.height);
+        if (i < 0 || i >= 0.13 * p.height || Math.abs(dx) > -dy * 0.8) continue;
+        sums[i] = (sums[i] ?? 0) + p.at(x, y)[0];
+        counts[i] = (counts[i] ?? 0) + 1;
+      }
+    const line = Array.from(sums, (v, i) => v / counts[i]);
+    const R = 6;
+    let e = 0;
+    for (let i = R; i < line.length - R; i++) {
+      // a straight line fitted to the neighbourhood: its value is their mean
+      let m = 0;
+      for (let k = -R; k <= R; k++) m += line[i + k];
+      e += (line[i] - m / (2 * R + 1)) ** 2;
+    }
+    return Math.sqrt(e / (line.length - 2 * R));
+  };
+
+  it('an 8-bit depth map: its steps are not boosted into rings on the chest', async () => {
+    const out: Record<string, number> = {};
+    for (const bits of [8, 16] as const) for (const boost of [0, 2, 3]) out[`${bits}bit@${boost}`] = rings(await head({ detailBoost: boost }, 'as-is', bits));
+    console.log('rings', Object.entries(out).map(([k, v]) => `${k} ${v.toFixed(3)}`).join(' | '));
+    expect(out['8bit@2']).toBeLessThan(out['8bit@0'] * 1.3);
   });
 
   it('Detail 0 is the depth as it is, and so is a node saved before the setting: no extra passes', async () => {
@@ -635,7 +679,8 @@ describe('Depth Smoke: Detail', () => {
         for (let x = Math.round(fine.w * 0.4); x < fine.w * 0.6; x++) {
           const z = half(grid.v[(2 * y * grid.w + 2 * x) * 4 + 1]);
           plain.push(z);
-          boosted.push(z + most * Math.tanh((2 * half(fine.v[(y * fine.w + x) * 4])) / most));
+          const d = half(fine.v[(y * fine.w + x) * 4]);
+          boosted.push(z + most * Math.tanh((2 * d ** 3) / (d * d + DETAIL_CORE * DETAIL_CORE) / most));
         }
       return { plain, boosted };
     };
