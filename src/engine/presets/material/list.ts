@@ -283,18 +283,26 @@ const ASPHALT = material({
 });
 
 const WET = material({
-  id: 'wet-asphalt', title: 'Wet asphalt', keywords: ['road', 'rain', 'puddle', 'tarmac', 'street', 'night', 'water', 'reflective'], description: 'Asphalt after rain: dark, glossy puddles lying flat between damp stones.', size: 2,
+  id: 'wet-asphalt', title: 'Wet asphalt', keywords: ['road', 'rain', 'puddle', 'tarmac', 'street', 'night', 'water', 'reflective'], description: 'Asphalt after rain: stones darkening as they soak, water standing flat in the low spots.', size: 2,
   nodes: [
     ...ROAD,
-    mat('road', { baseColor: lin(0.06, 0.058, 0.056), roughness: 0.55, specularLevel: 0.45, bumpHeight: 0.008 }, 'Damp road'),
-    mat('water', { baseColor: lin(0.012, 0.012, 0.012), roughness: 0.02, ior: 1.33 }, 'Puddle water'),
-    noise('pools', grey(0), grey(1), { scale: 3, detail: 5, contrast: 1.5, seed: 12, size: '1024' }),
+    mat('road', { baseColor: lin(0.075, 0.072, 0.069), roughness: 0.75, specularLevel: 0.35, bumpHeight: 0.008 }, 'Damp road'),
+    mat('soaked', { baseColor: lin(0.035, 0.034, 0.033), roughness: 0.34, specularLevel: 0.45, bumpHeight: 0.006 }, 'Soaked road'),
+    mat('water', { baseColor: lin(0.022), roughness: 0.02, ior: 1.33 }, 'Puddle water'),
+    noise('pools', grey(0), grey(1), { scale: 3, detail: 4, contrast: 1.5, seed: 12, size: '1024' }),
     math('more', 'add', { amount: 0 }),
-    levels('shore', { inBlack: 0.47, inWhite: 0.55 }),
+    // under water the stones' own tones show much less
+    levels('dim', { outBlack: 0.45, outWhite: 0.8 }),
+    // water lies lower between the stones than on them, so it gets there first
+    levels('stoneh', { outWhite: 0.13 }),
+    math('depth', 'subtract'),
+    levels('soak', { inBlack: 0.14, inWhite: 0.5 }),
+    levels('shore', { inBlack: 0.34, inWhite: 0.52 }),
+    mix('damp', { heightBlend: 0 }),
     mix('m', { heightBlend: 0 }),
   ],
-  wires: [...ROAD_WIRES, 'color.image -> road.colorMap', 'laid.image -> road.heightMap', 'pools.image -> more.image', 'more.image -> shore.image', 'shore.image -> m.mask', 'road.material -> m.a', 'water.material -> m.b'],
-  show: [amountShow('more', 'Puddles'), colorShow('road', 'Road color'), roughShow('road', 'Road roughness'), roughShow('water', 'Puddle roughness', true), { node: 'pools', param: 'seed', label: 'Puddle shape', min: 0, max: 99, advanced: true }],
+  wires: [...ROAD_WIRES, 'color.image -> road.colorMap', 'color.image -> dim.image', 'dim.image -> soaked.colorMap', 'dim.image -> water.colorMap', 'laid.image -> road.heightMap', 'laid.image -> soaked.heightMap', 'pools.image -> more.image', 'laid.image -> stoneh.image', 'more.image -> depth.image', 'stoneh.image -> depth.b', 'depth.image -> soak.image', 'depth.image -> shore.image', 'road.material -> damp.a', 'soaked.material -> damp.b', 'soak.image -> damp.mask', 'damp.material -> m.a', 'water.material -> m.b', 'shore.image -> m.mask'],
+  show: [amountShow('more', 'Puddles'), colorShow('road', 'Road color'), colorShow('soaked', 'Wet color'), roughShow('road', 'Road roughness', true), roughShow('water', 'Puddle roughness', true), { node: 'pools', param: 'seed', label: 'Puddle shape', min: 0, max: 99, advanced: true }],
   thumb: 1.2,
 });
 
@@ -463,12 +471,14 @@ const RUST = material({
 const CARPAINT = material({
   id: 'car-paint', title: 'Car paint', keywords: ['automotive', 'metallic', 'flakes', 'glossy', 'lacquer', 'vehicle', 'clear coat'], description: 'Metallic car paint: sparkling flakes under a mirror clear coat.', size: 0.18,
   nodes: [
-    noise('sparkle', rgb(0.3, 0.3, 0.3), WHITE, { kind: 'grain', size: '1024' }),
-    vary(0.2, 256, { seed: 44, size: '1024', contrast: 3 }),
-    mat('m', { baseColor: lin(0.24, 0.004, 0.01), metallic: 0.85, roughness: 0.3, coat: 1, coatRoughness: 0.02 }),
+    noise('sparkle', grey(0), WHITE, { scale: 200, detail: 1, contrast: 2.2 }),
+    // most flakes lie dim, a few face the light
+    levels('flakes', { inBlack: 0.5, inWhite: 0.9, outBlack: 0.58 }),
+    vary(0.22, 128, { seed: 44, contrast: 3 }),
+    mat('m', { baseColor: lin(0.36, 0.008, 0.018), metallic: 0.85, roughness: 0.3, coat: 1, coatRoughness: 0.02 }),
   ],
-  wires: ['sparkle.image -> m.colorMap', 'rmap.image -> m.roughnessMap'],
-  show: [colorShow('m'), roughShow('m', 'Flake softness'), { node: 'sparkle', param: 'contrast', label: 'Flake sparkle', min: 0, max: 3 }, { node: 'm', param: 'coatRoughness', label: 'Coat roughness' }],
+  wires: ['sparkle.image -> flakes.image', 'flakes.image -> m.colorMap', 'rmap.image -> m.roughnessMap'],
+  show: [colorShow('m'), roughShow('m', 'Flake softness'), { node: 'flakes', param: 'outBlack', label: 'Base between', min: 0, max: 1 }, { node: 'm', param: 'coatRoughness', label: 'Coat roughness' }],
   thumb: 0.16,
 });
 
@@ -491,7 +501,7 @@ const CLEAR = [
   clear({ id: 'clear-glass', title: 'Clear glass', words: ['glass', 'window', 'crystal'], desc: 'Clear window glass with faint smears.', color: rgb(0.97, 0.99, 0.99), rough: 0.02, ior: 1.52, tint: [0.86, 0.97, 0.93], depth: 1.2, ripple: 0.001 }),
   clear({ id: 'frosted-glass', title: 'Frosted glass', words: ['glass', 'matte', 'etched', 'sandblasted', 'bathroom'], desc: 'Sandblasted glass: light comes through, shapes blur.', color: rgb(0.93, 0.97, 0.98), rough: 0.38, ior: 1.52, tint: [0.9, 0.96, 0.95], depth: 1, ripple: 0.0015 }),
   clear({ id: 'tinted-glass', title: 'Tinted glass', words: ['glass', 'colored', 'bottle', 'green', 'stained'], desc: 'Colored glass that deepens where it is thick.', color: rgb(0.9, 1, 0.95), rough: 0.03, ior: 1.52, tint: [0.3, 0.72, 0.48], depth: 1, ripple: 0.002 }),
-  clear({ id: 'water', title: 'Water', words: ['liquid', 'ripples', 'pool', 'sea', 'drink'], desc: 'Water with small ripples and a blue green depth.', color: rgb(0.95, 0.99, 1), rough: 0.01, ior: 1.33, tint: [0.35, 0.78, 0.82], depth: 0.8, ripple: 0.035 }),
+  clear({ id: 'water', title: 'Water', words: ['liquid', 'ripples', 'pool', 'sea', 'drink'], desc: 'Water with small ripples: clear where thin, faintly blue green where deep.', color: rgb(0.99, 1, 1), rough: 0.01, ior: 1.33, tint: [0.68, 0.92, 0.93], depth: 1.4, ripple: 0.022 }),
 ];
 
 // ---------------------------------------------------------------- other

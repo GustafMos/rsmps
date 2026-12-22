@@ -1,5 +1,5 @@
 /**
- * Pictures of the node presets for the Presets browser: one scene (rounded cube beside a ball, studio sky, three lights), rendered
+ * Pictures of the node presets for the Presets browser: one scene (rounded cube beside a ball, a studio with a softbox, three lights), rendered
  * headless, to public/presets/<kind>/<id>.webp (192 px, under 12 KB).
  *
  *   VK_ICD_FILENAMES=... node scripts/preset-thumbs.mjs [id ...]        all presets, or the named ones
@@ -23,6 +23,42 @@ const { createRegistry } = await vite.ssrLoadModule('/src/cli/nodes.ts');
 const { createPictureRenderer } = await vite.ssrLoadModule('/src/cli/picture.ts');
 const { createGraph } = await vite.ssrLoadModule('/src/engine/graph.ts');
 const { defaultParams } = await vite.ssrLoadModule('/src/engine/engine.ts');
+
+/** The thumbnail room: the Studio with a darker low half and a bright softbox beside it, so flat faces have something to reflect. */
+const { buildSkyData, skyData, skyDirection, studioPanorama } = await vite.ssrLoadModule('/src/engine/lib/sky.ts');
+await skyData('studio', () => {
+  const w = 1024, h = 512;
+  const data = studioPanorama(w, h);
+  const boxes = [
+    // direction, half size across and up (radians), brightness
+    { dir: [-0.766, -0.14, -0.643], hw: 0.1, hh: 0.75, power: 0.7 },
+    { dir: [-0.875, -0.16, -0.485], hw: 0.022, hh: 0.7, power: 5 },
+    { dir: [0.45, 0.5, 0.75], hw: 0.35, hh: 0.3, power: 2.5 },
+  ].map((b) => {
+    const l = Math.hypot(...b.dir), f = b.dir.map((v) => v / l);
+    const rl = Math.hypot(f[2], f[0]), r = [f[2] / rl, 0, -f[0] / rl];
+    const u = [f[1] * r[2] - f[2] * r[1], f[2] * r[0] - f[0] * r[2], f[0] * r[1] - f[1] * r[0]];
+    return { ...b, f, r, u };
+  });
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  for (let j = 0; j < h; j++) {
+    for (let i = 0; i < w; i++) {
+      const d = skyDirection((i + 0.5) / w, (j + 0.5) / h);
+      const o = (j * w + i) * 4;
+      // (the room behind the camera and low down goes dark: the panels stay, and so does the backdrop)
+      const dim = data[o] < 1 && d[1] < 0.1 && d[2] < 0 ? 0.3 : 1;
+      for (let c = 0; c < 3; c++) data[o + c] *= dim;
+      for (const b of boxes) {
+        const z = dot(d, b.f);
+        if (z <= 0) continue;
+        const edge = Math.max(Math.abs(Math.atan2(dot(d, b.r), z)) / b.hw, Math.abs(Math.atan2(dot(d, b.u), z)) / b.hh);
+        const m = 1 - Math.min(1, Math.max(0, (edge - 0.8) / 0.2));
+        for (let c = 0; c < 3; c++) data[o + c] += b.power * m * m * (3 - 2 * m);
+      }
+    }
+  }
+  return buildSkyData('studio', data, w, h);
+});
 
 const registry = createRegistry();
 const render = createPictureRenderer(registry, { limitMs: 300000 });
