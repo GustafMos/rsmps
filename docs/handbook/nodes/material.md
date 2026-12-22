@@ -9,7 +9,7 @@ Gives a 3D object a surface look. Physical covers plastic, metal, glass, paint, 
 1. Wire the Material output into the Material input of a 3D Object (or 3D Array, SDF 3D, Image to 3D).
 2. Set Color, then Metallic (bare metal or not) and Roughness (mirror to matte). Transmission turns it into glass.
 3. Physical: wire a picture or mask (Voronoi, Noise) into Roughness, Metallic or Height map. Height does = Displacement makes the height real in a 3D Scene.
-4. Tick Advanced settings for coat, sheen, thin film, subsurface and the IOR. A Sky in the 3D Scene gives the surface something to reflect.
+4. Tick Advanced settings for varnish, fabric glow, soap bubble colors and light that soaks in. A Sky in the 3D Scene gives the surface something to reflect.
 
 ## In more detail
 

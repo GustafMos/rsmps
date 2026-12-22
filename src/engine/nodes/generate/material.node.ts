@@ -122,7 +122,7 @@ export default defineNode({
       'Wire the Material output into the Material input of a 3D Object (or 3D Array, SDF 3D, Image to 3D).',
       'Set Color, then Metallic (bare metal or not) and Roughness (mirror to matte). Transmission turns it into glass.',
       'Physical: wire a picture or mask (Voronoi, Noise) into Roughness, Metallic or Height map. Height does = Displacement makes the height real in a 3D Scene.',
-      'Tick Advanced settings for coat, sheen, thin film, subsurface and the IOR. A Sky in the 3D Scene gives the surface something to reflect.',
+      'Tick Advanced settings for varnish, fabric glow, soap bubble colors and light that soaks in. A Sky in the 3D Scene gives the surface something to reflect.',
     ],
     needs: [],
     seeAlso: ['object-3d', 'scene-3d'],

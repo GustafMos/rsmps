@@ -49,8 +49,11 @@ describe('advanced settings helper', () => {
 
 /** Nodes that had 15 or more settings before the Advanced settings box existed. Their main list must stay short. */
 const BIG_NODES = 'object-3d image-to-3d boolean-3d model-3d sdf-render splat-3d scan-3d splat-train image-to-splats character-3d liquid-3d camera array array-3d ascii-art hypercube depth-estimate fm-synth material drum-machine sprite-sheet-in frame-array material-2d glass pixel-reveal specks glitch water-surface phone-link region-fx color-wheels synth fluid-2d physics phone-motion camera-in sampler chip-synth chroma-smear droste transition-auto mandelbulb contour-lines depth-scan feedback-trail line-modulation fractal pixel-outline film-gauge organ sweep-360 region-overlay oscilloscope recolor displace-map pixel-sort wave-warp walk-controls bass infinite-zoom image-out subtitles analog-video crt-display sdf-3d'.split(' ');
-/** Documented exceptions to "at most 12 main settings". SDF 3D has eight shape slots (one pick each), then Move, Scale and Rotate. */
-const MAX_MAIN: Record<string, number> = { 'sdf-3d': 16 };
+/**
+ * Documented exceptions to "at most 12 main settings". SDF 3D has eight shape slots (one pick each), then Move, Scale and Rotate.
+ * Material has eleven kinds with settings of their own: no kind shows more than 10 (the test below).
+ */
+const MAX_MAIN: Record<string, number> = { 'sdf-3d': 16, material: 16 };
 
 describe('every big node has a short main list', () => {
   const registry = new Registry();
@@ -72,6 +75,19 @@ describe('every big node has a short main list', () => {
       const steps = (d.guide?.steps ?? []).join(' ').toLowerCase().replaceAll('orbit view', '');
       for (const [k, p] of listed(d)) if (isAdvancedParam(p) && p.label && p.label.length > 4) expect(steps.includes(p.label.toLowerCase()), `${id}: the guide names "${p.label}" (${k}) but it is advanced`).toBe(false);
     });
+  }
+});
+
+it('Material: every kind shows a short main list, also with everything wired', () => {
+  const registry = new Registry();
+  registerBuiltins(registry);
+  const params = registry.get('material')!.params as Record<string, ParamDef>;
+  const kinds = (params.model as unknown as { options: { value: string }[] }).options.map((o) => o.value);
+  expect(kinds.length).toBeGreaterThan(8);
+  const defaults = Object.fromEntries(Object.entries(params).map(([k, p]) => [k, (p as { default?: unknown }).default]));
+  for (const model of kinds) {
+    const main = Object.entries(params).filter(([, p]) => !isAdvancedParam(p) && (p.visibleIf?.({ ...defaults, model } as never) ?? true)).map(([k]) => k);
+    expect(main.length, `${model}: ${main.join(', ')}`).toBeLessThanOrEqual(10);
   }
 });
 
