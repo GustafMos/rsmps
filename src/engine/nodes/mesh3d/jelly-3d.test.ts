@@ -66,6 +66,15 @@ it('starts lifted and whole, is the same every time, and scrubbing equals playin
   expect(played).toEqual(late);
 });
 
+it('with Loop on starts over at every loop: frame N is exactly frame 0', async () => {
+  const plain = one();
+  const g = { ...plain, project: { ...plain.project, loop: true, duration: 1 } };
+  const p0 = points(await at(g, 0)), p7 = points(await at(g, 7));
+  expect(p7).not.toEqual(p0);
+  expect(points(await at(g, 24))).toEqual(p0);
+  expect(points(await at(g, 31))).toEqual(p7);
+});
+
 it('lands without going under the floor, keeps about its volume and comes to rest in about its own shape', async () => {
   const g = one();
   const rest = await at(doc([cube('o')], []), 0, 'o');
