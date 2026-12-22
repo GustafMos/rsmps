@@ -69,6 +69,8 @@ export interface PartDef {
   recipe?: string;
   look?: Look;
   shading?: 'smooth' | 'flat' | 'auto' | 'angle';
+  /** Recipe parts: radius of the rounding on hard edges (absent: a tiny one), or false for dead sharp. */
+  edges?: number | false;
   node?: string;
   params?: Record<string, unknown>;
   terrain?: TerrainDef;
@@ -161,7 +163,7 @@ export const MAX_LAMPS = 24;
 export const MAX_REQUEST = 512 * 1024;
 
 export const TOP_KEYS = ['name', 'unit', 'parts', 'water', 'jelly', 'view', 'light', 'raytraced', 'picture', 'picture_size', 'times', 'seconds', 'fps', 'size', 'lights', 'sun', 'ambient', 'sky', 'backdrop', 'sea', 'haze', 'weather', 'camera', 'finish', 'nodes', 'wires', 'save_to', 'change'] as const;
-export const PART_KEYS = ['recipe', 'look', 'shading', 'node', 'params', 'terrain', 'width', 'height', 'colors', 'parts', 'use', 'at', 'center', 'turn', 'size', 'spin', 'copies', 'path', 'springs', 'roll', 'rollAxis', 'on', 'floats', 'hide'] as const;
+export const PART_KEYS = ['recipe', 'look', 'shading', 'edges', 'node', 'params', 'terrain', 'width', 'height', 'colors', 'parts', 'use', 'at', 'center', 'turn', 'size', 'spin', 'copies', 'path', 'springs', 'roll', 'rollAxis', 'on', 'floats', 'hide'] as const;
 export const COPY_KEYS = ['list', 'scatter', 'area', 'gap', 'seed', 'vary', 'row', 'step', 'grid', 'ring', 'radius', 'steepest', 'lowest', 'highest', 'lean', 'sink'] as const;
 export const STAMP_KEYS = ['recipe', 'at', 'turn', 'use', 'blend'] as const;
 export const PATH_KEYS = ['points', 'ease', 'smooth', 'closed', 'mode', 'laps', 'wheelbase', 'friction', 'up', 'speed', 'push', 'start', 'end', 'poses'] as const;
@@ -173,7 +175,7 @@ export function isPlain(input: SceneInput): boolean {
   const old = ['name', 'parts', 'water', 'jelly', 'view', 'light', 'raytraced', 'picture', 'save_to'];
   if (Object.keys(input).some((k) => !old.includes(k))) return false;
   const parts = Object.values(input.parts ?? {});
-  return parts.length <= 16 && parts.every((p) => !!p && typeof p === 'object' && Object.keys(p).every((k) => k === 'recipe' || k === 'look'));
+  return parts.length <= 16 && parts.every((p) => !!p && typeof p === 'object' && Object.keys(p).every((k) => k === 'recipe' || k === 'look' || k === 'edges'));
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -234,6 +236,7 @@ export function checkRequest(input: SceneInput): string[] {
       unknown(p, PART_KEYS, here);
       const kinds = (['recipe', 'node', 'terrain', 'parts', 'use'] as const).filter((k) => p[k] !== undefined);
       if (kinds.length !== 1) errors.push(`${here}: needs exactly one of recipe, node, terrain, parts, use (has ${kinds.join(', ') || 'none'})`);
+      if (p.edges !== undefined && p.edges !== false && !(typeof p.edges === 'number' && p.edges > 0 && p.recipe !== undefined)) errors.push(`${here}.edges: on a recipe part, a radius above 0, or false`);
       for (const k of ['at', 'spin'] as const) if (p[k] !== undefined && !vec(p[k])) errors.push(`${here}.${k}: must be [x, y, z]`);
       if (p.center !== undefined && (typeof p.center !== 'string' || p.copies !== undefined || p.on !== undefined)) errors.push(`${here}.center: the name of a part beside it ("group.part" goes inside one); not with copies or on`);
       if (p.turn !== undefined && typeof p.turn !== 'number' && !vec(p.turn)) errors.push(`${here}.turn: degrees about the upright, or [x, y, z]`);

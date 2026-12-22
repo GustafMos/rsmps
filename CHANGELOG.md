@@ -24,8 +24,14 @@ A Layers panel with effect layers, groups and copies for 3D models, a cloud sky 
 - Terrain to Mesh: Material input, crisp detail and Edge slope. Terrain Stamp: Land width.
 - AI assistant: it can build whole 3D scenes in one go (rooms, land, sea, groups, copies, lamps, camera moves), in any unit, and says when parts cut into each other or float.
 - Liquid 3D, Start Rain: new settings **Slant** and **Slant direction**.
+- 3D Modeler: a **Crease** tool for chosen edges, and crease settings for Smooth. New recipes: subd, crease, soft joins and flowing pipes.
+- Image to 3D: new advanced setting **Edge depth**. Loose strips no longer hang behind arms and legs of a cut-out, and its rim is clean (0 = the old behaviour).
+- Live Depth: new advanced setting **Hold picture**, on by default. The picture waits for its depth, so Relight, rain and relief line up on fast movement.
 
 ### Changed
+- **Subdivision** (was Smooth 3D) now makes a true Catmull-Clark surface: separate levels for work and export, a crease angle that keeps edges crisp, and crease sharpness. Old projects keep the old method.
+- AI assistant: its 3D scenes get enough sides for their size and slightly rounded edges.
+- 3D Scene: Contact shading has a second, wider shade.
 - Rain and other loose drops in Liquid 3D show as small clear lenses of mixed sizes, half sunk into what they sit on. Pools keep their smooth surface.
 - Liquid 3D: Rain on it adds a Sky when it makes a new 3D Scene, and rains wider than the model. The built-in camera of a 3D Scene frames the models, not the shower.
 - **Depth Smoke**: light passes through the smoke, so a lamp behind it glows at the edges and the face stays readable. The smoke is soft instead of grainy, has a back and an inside when you turn it, and takes Light nodes. New advanced settings Glow through, Shadows and Back.
@@ -34,7 +40,11 @@ A Layers panel with effect layers, groups and copies for 3D models, a cloud sky 
 - Phone: the note that the preview is scaled down no longer covers the picture.
 
 ### Fixed
+- Depth Smoke: Orbit view works, a wired Camera is always used, and the lights stay in place while the camera moves.
 - Raindrops no longer stop in empty air beside a model.
+- **The picture stays big enough on a phone.** With a 3D node, Clouds or another node with a tool row open in the Inspector, the picture shrank to a thumbnail. The tool row now gets its own room.
+- **Easier to tap on a phone.** The arrow that folds a node, the export tick boxes, the "?" in the Inspector and the links on the start screen are now thumb size. A node's title shows Bypass and View only when they are on: both are in the bar at the bottom when you tap a node.
+- Running from source with `npm run dev:lan`: the phone QR code now points to the https address phones can open. It pointed to the plain address of the computer's own page.
 - Smoke keeps the colors of strong lights instead of going white. Playback goes on by itself when you let go of a light on the picture.
 - Live masks and trackers sit exactly on the picture they were found in, also with Mirror off, the back camera, screen and browser sources. Before, many frames were one picture off.
 - Stack Layers failed when two layers came from identical nodes, such as a duplicated Gradient with a Blur on one of them.

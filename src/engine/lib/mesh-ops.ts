@@ -72,7 +72,7 @@ function boundsOf(p: Float32Array): ParsedModel['bounds'] {
 }
 
 /** A new model with the geometry given; materials stay shared, the rig / animation extras are dropped (the shape no longer matches them). */
-function rebuilt(src: ParsedModel, g: { positions: Float32Array; normals: Float32Array; uvs: Float32Array; colors: Uint8Array; indices: Uint32Array; groups: ModelGroup[] }, notes: string[]): ParsedModel {
+export function rebuilt(src: ParsedModel, g: { positions: Float32Array; normals: Float32Array; uvs: Float32Array; colors: Uint8Array; indices: Uint32Array; groups: ModelGroup[] }, notes: string[]): ParsedModel {
   return {
     positions: g.positions, normals: g.normals, uvs: g.uvs, colors: g.colors, indices: g.indices, groups: g.groups,
     materials: src.materials,
@@ -239,7 +239,7 @@ export function subdivideModel(m: ParsedModel, steps: number, maxTriangles = MAX
   return { model, steps: done, capped: done < steps };
 }
 
-function packed(lists: { material: number; idx: Uint32Array }[]): { indices: Uint32Array; groups: ModelGroup[] } {
+export function packed(lists: { material: number; idx: Uint32Array }[]): { indices: Uint32Array; groups: ModelGroup[] } {
   let total = 0;
   for (const l of lists) total += l.idx.length;
   const indices = new Uint32Array(total);

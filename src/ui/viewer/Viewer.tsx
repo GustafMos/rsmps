@@ -78,6 +78,23 @@ export function Viewer() {
   const box = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const [dockEl, setDockEl] = useState<HTMLDivElement | null>(null); // the bar under the picture on a phone (toolDock.tsx)
+  // The docked phone strip grows by the tool row's height (responsive.css): publish it as --tools on that strip.
+  useEffect(() => {
+    const strip = dockEl?.closest<HTMLElement>('.rs-pshell__viewer');
+    if (!dockEl || !strip) return;
+    let last = -1;
+    const ro = new ResizeObserver(() => {
+      const h = dockEl.offsetHeight;
+      if (h === last) return;
+      last = h;
+      strip.style.setProperty('--tools', `${h}px`);
+    });
+    ro.observe(dockEl, { box: 'border-box' });
+    return () => {
+      ro.disconnect();
+      strip.style.removeProperty('--tools');
+    };
+  }, [dockEl]);
   const backing = useRef<HTMLDivElement>(null); // transparency checker: screen-space, so its squares keep one on-screen size at any zoom
   const canvas = useRef<HTMLCanvasElement>(null);
   const view = useRef({ zoom: 1, x: 0, y: 0, fit: true });
@@ -165,7 +182,7 @@ export function Viewer() {
     if (!b || !s) return;
     if (v.fit) {
       // playing a game: the picture uses the whole window (no frame around it), whole or cropped to cover it
-      const margin = gamePlayRef.current ? 0 : 32;
+      const margin = gamePlayRef.current ? 0 : document.documentElement.dataset.vp === 'phone' ? 12 : 32;
       let z = gamePlayRef.current && fillRef.current ? Math.max(b.clientWidth / iw, b.clientHeight / ih) : Math.min((b.clientWidth - margin) / iw, (b.clientHeight - margin) / ih);
       if (snapRef.current && z >= 1 && !gamePlayRef.current) z = Math.floor(z); // whole-pixel zoom keeps pixels even squares
       v.zoom = Math.max(0.02, Math.min(z, 32));
@@ -400,8 +417,9 @@ export function Viewer() {
     }
   };
 
+  const phone = useViewportClass() === 'phone';
   const hintCount = (() => { try { return Number(localStorage.getItem('rsmps.ui.zoomHint') ?? '0'); } catch { return 0; } })();
-  const showHint = !!imageSize && zoomPct < 100 && !hintOff && hintCount < 3;
+  const showHint = !phone && !!imageSize && zoomPct < 100 && !hintOff && hintCount < 3;
   useEffect(() => {
     if (showHint && !hintCounted.current) {
       hintCounted.current = true;
@@ -506,7 +524,6 @@ export function Viewer() {
    * lose their labels; 5 = those two fold too. On a phone (6) the bar keeps only the name and preview scale: the header's "…" holds the rest.
    */
   const bar = useRef<HTMLDivElement>(null);
-  const phone = useViewportClass() === 'phone';
   const cmp = useCompareMenus();
   const measured = useFoldLevel(bar, 5, `${nodeTitle}|${count > 1}|${cmp.mode}|${fullRes}|${hasNodes}`);
   const level = phone ? 6 : measured;

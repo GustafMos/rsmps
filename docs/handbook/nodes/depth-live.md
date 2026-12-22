@@ -24,6 +24,7 @@ A depth map of your live camera or a playing video (white = near) that keeps up 
 - **Speed**: Fast follows movement most closely. Detailed finds finer shapes but updates less often. Choices: Fast; Medium; Detailed. Starts as Medium.
 - **Steadiness**: Calms flicker where nothing moves. Higher is calmer; slow, small changes then settle a little later. Starts at 0.5. Goes from 0 to 1.
 - **Edge snap**: Moves the soft edges of the depth onto the edges of the picture. 0 is off, and a little faster. Starts at 0.5. Goes from 0 to 1.
+- **Hold picture** _(advanced)_: On a live source the picture waits a few frames for this tracker, so its result fits the movement. Off: the picture is never late and the result trails a little. A switch, on to start with.
 - **Near level** _(advanced)_: Output value of the nearest depth. Move both levels toward each other for a shallower scene. Starts at 1. Goes from 0 to 1.
 - **Far level** _(advanced)_: Output value of the farthest depth. Starts at 0. Goes from 0 to 1.
 - **Invert** _(advanced)_: Black = near. A switch, off to start with.

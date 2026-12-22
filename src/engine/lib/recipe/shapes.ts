@@ -121,11 +121,11 @@ export function slab(outline: P2[], depth: number): EditMesh {
 
 export const rect = (w: number, h: number): P2[] => [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]];
 
-export function rrect(w: number, h: number, r: number): P2[] {
+export function rrect(w: number, h: number, r: number, steps = 6): P2[] {
   const rr = Math.min(r, w / 2, h / 2);
   if (rr <= 0) return rect(w, h);
   const out: P2[] = [];
-  const STEPS = 6;
+  const STEPS = steps;
   const corners: [number, number, number][] = [[w / 2 - rr, -h / 2 + rr, -90], [w / 2 - rr, h / 2 - rr, 0], [-w / 2 + rr, h / 2 - rr, 90], [-w / 2 + rr, -h / 2 + rr, 180]];
   for (const [cx, cy, a0] of corners) {
     for (let i = 0; i <= STEPS; i++) {
@@ -171,7 +171,7 @@ export function selfCrossing(pts: P2[]): [number, number] | null {
 // ---- pipe ------------------------------------------------------------------------------------------------------------------
 
 /** Replace each corner of a path by a short curve reaching at most `round` (and half of each leg) back along it. */
-export function roundPath(pts: V3[], round: number, closed: boolean): V3[] {
+export function roundPath(pts: V3[], round: number, closed: boolean, steps = 6): V3[] {
   const out: V3[] = [];
   const n = pts.length;
   for (let i = 0; i < n; i++) {
@@ -190,7 +190,7 @@ export function roundPath(pts: V3[], round: number, closed: boolean): V3[] {
     }
     const s = add(p, mul(unit(sub(a, p)), t));
     const e = add(p, mul(unit(sub(b, p)), t));
-    const STEPS = 6;
+    const STEPS = steps;
     for (let k = 0; k <= STEPS; k++) {
       const u = k / STEPS;
       out.push(add(add(mul(s, (1 - u) * (1 - u)), mul(p, 2 * u * (1 - u))), mul(e, u * u)));
@@ -200,6 +200,27 @@ export function roundPath(pts: V3[], round: number, closed: boolean): V3[] {
   const clean = out.filter((p, i) => i === 0 || len(sub(p, out[i - 1])) > 1e-6);
   if (closed && clean.length > 1 && len(sub(clean[0], clean[clean.length - 1])) <= 1e-6) clean.pop();
   return clean;
+}
+
+/** One flowing curve through every point (centripetal Catmull-Rom, so it never loops or overshoots badly), `steps` pieces per leg. */
+export function splinePath(pts: V3[], steps: number, closed: boolean): V3[] {
+  const n = pts.length;
+  if (n < 3) return pts;
+  const at = (i: number): V3 => (closed ? pts[(i + n) % n] : i < 0 ? sub(mul(pts[0], 2), pts[1]) : i >= n ? sub(mul(pts[n - 1], 2), pts[n - 2]) : pts[i]);
+  const out: V3[] = [];
+  for (let i = 0; i < (closed ? n : n - 1); i++) {
+    const [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+    const gap = (p: V3, q: V3) => Math.max(1e-9, Math.sqrt(len(sub(q, p))));
+    const t1 = gap(a, b), t2 = t1 + gap(b, c), t3 = t2 + gap(c, d);
+    const mixAt = (p: V3, q: V3, u: number, v: number, t: number): V3 => add(mul(p, (v - t) / (v - u)), mul(q, (t - u) / (v - u)));
+    for (let k = 0; k < steps; k++) {
+      const t = t1 + ((t2 - t1) * k) / steps;
+      const ab = mixAt(a, b, 0, t1, t), bc = mixAt(b, c, t1, t2, t), cd = mixAt(c, d, t2, t3, t);
+      out.push(mixAt(mixAt(ab, bc, 0, t2, t), mixAt(bc, cd, t1, t3, t), t1, t2, t));
+    }
+  }
+  if (!closed) out.push(pts[n - 1]);
+  return out;
 }
 
 /** One "right" and "up" per point of a path, carried along it without sudden turns. `seam` is the twist that closes a loop. Null when the path doubles back. */
