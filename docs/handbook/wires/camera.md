@@ -28,7 +28,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Marker Camera](../nodes/marker-camera.md)
 - [Camera Tracker](../nodes/track-camera.md)
 
-## Nodes that take camera (67)
+## Nodes that take camera (71)
 
 - [Copies Along Path](../nodes/copies-path.md)
 - [3D Path](../nodes/path-3d.md)
@@ -55,9 +55,11 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Cloth](../nodes/cloth.md)
 - [Coating](../nodes/coating.md)
 - [Flag](../nodes/flag.md)
+- [Hypercube](../nodes/hypercube.md)
 - [Image to 3D](../nodes/image-to-3d.md)
 - [Image to Splats](../nodes/image-to-splats.md)
 - [Light](../nodes/light-3d.md)
+- [Mandelbulb](../nodes/mandelbulb.md)
 - [3D Modeler](../nodes/modeler-3d.md)
 - [3D Object](../nodes/object-3d.md)
 - [Physics](../nodes/physics.md)
@@ -96,4 +98,6 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Transform 3D](../nodes/transform-3d.md)
 - [Twist 3D](../nodes/twist-3d.md)
 - [Terrain 3D](../nodes/terrain-3d.md)
+- [Frame Array](../nodes/frame-array.md)
+- [Fake 360](../nodes/fake-360.md)
 - [Mesh Warp 3D](../nodes/mesh-warp-3d.md)
