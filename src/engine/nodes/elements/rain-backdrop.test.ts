@@ -26,6 +26,20 @@ interface Scene {
   other?: boolean;
   /** Depth noise of +-2/255, a new one per seed. */
   noise?: number;
+  /** A person at a webcam instead of the block: head in the upper middle, shoulders 58% wide, cut off by the bottom edge. */
+  person?: boolean;
+  /** Depth edges as soft as an AI depth map's. */
+  soft?: boolean;
+  /** The wall without its pattern. */
+  plain?: boolean;
+}
+
+/** The person's outline in the picture. */
+function inPerson(u: number, v: number): boolean {
+  const x = u - 0.5;
+  const t = (v - 0.55) / 0.45;
+  if (t > 0 && Math.abs(x) < 0.075 + 0.215 * Math.sin((Math.min(1, t) * Math.PI) / 2) ** 0.6) return true;
+  return Math.hypot(x / 0.11, (v - 0.36) / 0.25) < 1;
 }
 
 const inBlock = (s: Scene, u: number, v: number) => u > s.left && u < s.left + 0.2 && v > 0.3 && v < 0.75;
@@ -59,13 +73,19 @@ async function rig(live: boolean, first: Scene) {
         for (let x = 0; x < W; x++) {
           const u = (x + 0.5) / W;
           const v = (y + 0.5) / H;
-          const near = inBlock(scene, u, v);
+          const isNear = (a: number, b: number) => (scene.person ? inPerson(a, b) : inBlock(scene, a, b));
+          const near = isNear(u, v);
           let c: Rgb;
           if (port === 'depth') {
             seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
-            const d = Math.round((near ? 0.8 : WALL) * 255) + (scene.noise === undefined ? 0 : ((seed >>> 16) % 5) - 2);
+            let share = near ? 1 : 0;
+            if (scene.soft) {
+              share = 0;
+              for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) share += isNear(u + i / W, v + j / H) ? 1 / 25 : 0;
+            }
+            const d = Math.round((WALL + (0.8 - WALL) * share) * 255) + (scene.noise === undefined ? 0 : ((seed >>> 16) % 5) - 2);
             c = [d, d, d];
-          } else c = near ? [230, 120, 20] : wallAt(scene, u, v);
+          } else c = near ? [230, 120, 20] : scene.plain ? [20, 100, 150] : wallAt(scene, u, v);
           data.set([c[0], c[1], c[2], 255], (y * W + x) * 4);
         }
       t.gpu.device.queue.writeTexture({ texture: img.texture }, data, { bytesPerRow: W * 4 }, [W, H]);
@@ -124,6 +144,81 @@ function hole(cam: CameraValue, p: Pixels, s: Scene): { u: number; v: number; x:
 
 const off = (a: ArrayLike<number>, b: ArrayLike<number>) => (Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2])) / 3;
 const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
+
+/** Where a point of the picture at nearness z is in a turned view. */
+function at3d(cam: CameraValue, u: number, v: number, z: number): [number, number] {
+  const Z = (0.5 - z) * 0.6 * RAIN_HEIGHT;
+  const k = (RAIN_HEIGHT * (4.5 + Z)) / 4.5;
+  const at = cameraProjector(cam, W, H)([(u - 0.5) * (W / H) * k, (0.5 - v) * k, Z]);
+  return [Math.round(W / 2 + at.x * H - 0.5), Math.round(H / 2 + at.y * H - 0.5)];
+}
+
+/** Wall places the person hid from the front and the turned view shows (found from the shapes, not from the colours drawn). */
+function behindPerson(cam: CameraValue): [number, number][] {
+  const covered = new Uint8Array(W * H);
+  for (let v = 0; v < 1; v += 0.4 / H)
+    for (let u = 0; u < 1; u += 0.4 / W) {
+      if (!inPerson(u, v)) continue;
+      const [x, y] = at3d(cam, u, v, 0.8);
+      for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) if (x + i >= 0 && x + i < W && y + j >= 0 && y + j < H) covered[(y + j) * W + x + i] = 1;
+    }
+  const out: [number, number][] = [];
+  for (let v = 0.15; v < 0.97; v += 0.01)
+    for (let u = 0.2; u < 0.8; u += 0.005) {
+      if (!inPerson(u, v)) continue;
+      const [x, y] = seenAt(cam, u, v);
+      if (x >= 0 && y >= 0 && x < W && y < H && !covered[y * W + x]) out.push([x, y]);
+    }
+  return out;
+}
+
+describe('Rain through a camera: a person at a webcam', () => {
+  it('turned, the wall behind a wide person is wall coloured, also when they sat still from the start of a live picture', T, async () => {
+    for (const live of [false, true]) {
+      const scene: Scene = { left: 0, person: true };
+      const s = await rig(live, scene);
+      let p = await s.show(scene);
+      if (live) for (let i = 0; i < 20; i++) p = await s.show(scene);
+      for (const deg of [25, 45]) {
+        const cam = orbitBy(s.start, deg, 0);
+        const view = deg === 25 ? p : await s.render(cam);
+        const spots = behindPerson(cam);
+        const colour = [0, 1, 2].map((c) => mean(spots.map(([x, y]) => view.at(x, y)[c])));
+        const smeared = spots.filter(([x, y]) => view.at(x, y)[0] > 110).length / spots.length;
+        console.log(`live=${live}, ${deg} degrees: ${spots.length} places behind the person, colour ${colour.map(Math.round)}, person coloured ${(smeared * 100).toFixed(1)}%`);
+        expect(spots.length).toBeGreaterThan(200);
+        expect(off(colour, [20, 100, 150])).toBeLessThan(25);
+        expect(smeared).toBeLessThan(0.03);
+      }
+    }
+  });
+
+  it('a soft, noisy depth map does not leave specks in the air when turned, and the front view does not change', T, async () => {
+    const clean: Scene = { left: 0, person: true, plain: true };
+    const soft: Scene = { ...clean, soft: true, noise: 1 };
+    const sharp = await rig(false, clean);
+    await sharp.show(clean);
+    const blurred = await rig(false, soft);
+    await blurred.show(soft);
+    for (const deg of [25, 45]) {
+      // (one rig at a time: the second one took over the live view, so the camera is the same for both)
+      const cam = orbitBy(blurred.start, deg, 0);
+      const b = await blurred.render(cam);
+      const a = await (await rig(false, clean)).render(cam);
+      const person = (x: number, y: number) => a.at(x, y)[0] > 110;
+      let specks = 0;
+      for (let y = 4; y < H - 4; y++)
+        for (let x = 4; x < W - 4; x++) {
+          if (off(b.at(x, y), a.at(x, y)) < 30) continue;
+          let edge = false;
+          for (let j = -3; j <= 3 && !edge; j++) for (let i = -3; i <= 3 && !edge; i++) edge = person(x + i, y + j);
+          if (!edge) specks++;
+        }
+      console.log(`soft depth, ${deg} degrees: ${specks} stray pixels away from the person`);
+      expect(specks).toBeLessThan(30);
+    }
+  });
+});
 
 describe('Rain through a camera: behind near things and past the frame', () => {
   it('turned, the hole is wall coloured and nothing is black', T, async () => {

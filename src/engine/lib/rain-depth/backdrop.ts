@@ -2,8 +2,9 @@
  * What lies BEHIND the near things of a rain scene, for the wired-camera drawing (draw3d.ts): a small estimate (long side 256) of colour (rgb)
  * and nearness (a), from the current picture and depth.
  *
- * DEPTH: a grey opening of the depth map (farthest over a window, then nearest over the same window; at half size). It takes away everything
- * narrower than the window and leaves flat walls and sloping floors exactly as they are, so under a thing it IS the wall or floor around it.
+ * DEPTH: a grey opening of the depth map (farthest over a window, then nearest over the same window; at quarter size). It takes away
+ * everything narrower than the window and leaves flat walls and sloping floors exactly as they are, so under a thing it IS the wall or floor
+ * around it. The window's sides are soft (see HOLDS), so a thing that grows past it comes back bit by bit, not all at once.
  * COLOUR: pixels that stand at that depth (soft weight, with a margin round near things) count, farther ones much more; a push-pull pyramid
  * spreads them into the rest.
  *
@@ -14,8 +15,12 @@ import type { NodeGpu, ImageValue } from '../../types';
 
 /** Long side of the estimate. */
 const LONG = 256;
-/** Half window of the opening, as a share of the long side: things narrower than twice this are seen past. */
-const REACH = 0.18;
+/**
+ * Half window of the opening, as a share of the long side. Up to HOLDS it counts fully: things narrower than twice that (a person sitting in
+ * front of a webcam) are seen past. From there to FADES a place costs more and more nearness, up to all of it.
+ */
+const HOLDS = 0.31;
+const FADES = 0.45;
 /** Share of a new picture taken into the kept estimate. */
 const BLEND = 0.15;
 /** Seconds after which a remembered pixel that stays covered has mostly faded. */
@@ -77,32 +82,39 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 }`;
 
 /**
- * The depth at half size with a border of `pad` round it for the opening's window. Past an edge the slope goes on as it is there, so a floor
+ * The depth at quarter size with a border of `pad` round it for the opening's window. Past an edge the slope goes on as it is there, so a floor
  * that reaches the edge stays a floor (never much farther than the edge itself).
  */
 const PAD = (pad: number) => `${COMMON}
 fn at(p: vec2i) -> f32 {
-  let q = clamp(p, vec2i(0), vec2i(textureDimensions(src)) / 2 - 1) * 2;
-  return min(min(load(src, q).a, load(src, q + vec2i(1, 0)).a), min(load(src, q + vec2i(0, 1)).a, load(src, q + vec2i(1, 1)).a));
+  let q = clamp(p, vec2i(0), vec2i(textureDimensions(src)) / 4 - 1) * 4;
+  var s = 0.0;
+  for (var j = 0; j < 4; j++) {
+    for (var i = 0; i < 4; i++) { s += load(src, q + vec2i(i, j)).a; }
+  }
+  return s / 16.0;
 }
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
-  let n = vec2i(textureDimensions(src)) / 2;
+  let n = vec2i(textureDimensions(src)) / 4;
   let p = vec2i(px) - ${pad};
   let edge = clamp(p, vec2i(0), n - 1);
   let e = at(edge);
   let past = p - edge;
   let back = -sign(past);
   var v = e;
-  if (past.x != 0) { v += (e - at(edge + vec2i(back.x * 8, 0))) * f32(abs(past.x)) / 8.0; }
-  if (past.y != 0) { v += (e - at(edge + vec2i(0, back.y * 8))) * f32(abs(past.y)) / 8.0; }
+  if (past.x != 0) { v += (e - at(edge + vec2i(back.x * 4, 0))) * f32(abs(past.x)) / 4.0; }
+  if (past.y != 0) { v += (e - at(edge + vec2i(0, back.y * 4))) * f32(abs(past.y)) / 4.0; }
   return vec4f(clamp(v, e - 0.03, 1.5), 0.0, 0.0, 1.0);
 }`;
 
-/** One direction of the opening (farthest over the window, later nearest over it). */
-const OPEN = (op: 'min' | 'max', axis: 'x' | 'y', reach: number) => `${COMMON}
+/** One direction of the opening (farthest over the window, later nearest over it); past `holds` a place counts less the farther it is. */
+const OPEN = (op: 'min' | 'max', axis: 'x' | 'y', holds: number, fades: number) => `${COMMON}
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   var best = load(src, vec2i(px)).r;
-  for (var i = -${reach}; i <= ${reach}; i++) { best = ${op}(best, load(src, vec2i(px) + vec2i(${axis === 'x' ? 'i, 0' : '0, i'})).r); }
+  for (var i = -${fades}; i <= ${fades}; i++) {
+    let cost = smoothstep(${holds}.0, ${fades}.0, f32(abs(i)));
+    best = ${op}(best, load(src, vec2i(px) + vec2i(${axis === 'x' ? 'i, 0' : '0, i'})).r ${op === 'min' ? '+' : '-'} cost);
+  }
   return vec4f(best, 0.0, 0.0, 1.0);
 }`;
 
@@ -307,16 +319,17 @@ export function backdrop(gpu: NodeGpu, depth: ImageValue, pic: ImageValue | null
 
   const fresh = !memory || memory.key !== key;
   if (fresh) {
-    const hw = Math.max(1, w >> 1);
-    const hh = Math.max(1, h >> 1);
-    const reach = Math.max(1, Math.round(REACH * Math.max(hw, hh)));
+    const hw = Math.max(1, w >> 2);
+    const hh = Math.max(1, h >> 2);
+    const holds = Math.max(1, Math.round(HOLDS * Math.max(hw, hh)));
+    const reach = Math.max(holds + 1, Math.round(FADES * Math.max(hw, hh)));
     const pw = hw + 2 * reach;
     const ph = hh + 2 * reach;
     let opened = run('rain-open-pad', pw, ph, { src: small }, PAD(reach));
-    opened = run('rain-open-1', pw, ph, { src: opened }, OPEN('min', 'x', reach));
-    opened = run('rain-open-2', pw, ph, { src: opened }, OPEN('min', 'y', reach));
-    opened = run('rain-open-3', pw, ph, { src: opened }, OPEN('max', 'x', reach));
-    opened = run('rain-open-4', pw, ph, { src: opened }, OPEN('max', 'y', reach));
+    opened = run('rain-open-1', pw, ph, { src: opened }, OPEN('min', 'x', holds, reach));
+    opened = run('rain-open-2', pw, ph, { src: opened }, OPEN('min', 'y', holds, reach));
+    opened = run('rain-open-3', pw, ph, { src: opened }, OPEN('max', 'x', holds, reach));
+    opened = run('rain-open-4', pw, ph, { src: opened }, OPEN('max', 'y', holds, reach));
     opened = run('rain-open-5', hw, hh, { src: opened }, SMOOTH(reach));
     const trust = run('rain-behind-trust', w, h, { small, opened }, TRUST);
     const first = !memory || memory.key === null;
