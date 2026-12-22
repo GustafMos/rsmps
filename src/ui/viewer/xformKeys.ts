@@ -107,5 +107,5 @@ export function hintText(i: OpInfo, twoD = false): string {
   return `${head}  —  ${i.note ? i.note + ' · ' : ''}${keys}`;
 }
 
-export const wiredNote = (physics: boolean): string => (physics ? 'Driven by Physics: go to the start (time 0) to change where it starts.' : 'This setting is driven by another node. Disconnect the wire in the inspector to set it by hand.');
+export const wiredNote = (physics: boolean): string => (physics ? 'Driven by Physics: go to the start (time 0) to change where it starts.' : 'This wire can\'t take a drag. Take it out in the inspector to set this by hand.');
 export const selectNote = (kind: OpKind): string => `Select an object to ${kind === 'move' ? 'move' : kind === 'turn' ? 'turn' : 'resize'} first`;
