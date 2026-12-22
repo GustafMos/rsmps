@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import { EDGE_WGSL } from '../../lib/util-wgsl';
+import { rateClock, rateTurns } from '../../lib/rate-clock';
 
 export default defineNode({
   id: 'scroll',
@@ -22,8 +23,8 @@ export default defineNode({
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {
-    cyclesX: { type: 'number', default: 1, min: -32, max: 32, step: 1, integer: true, unit: 'cycles', label: 'Scroll X', hint: 'Whole image widths traveled each loop. Positive moves right, negative left, 0 = still.' },
-    cyclesY: { type: 'number', default: 0, min: -32, max: 32, step: 1, integer: true, unit: 'cycles', label: 'Scroll Y', hint: 'Whole image heights traveled each loop. Positive moves down, negative up.' },
+    cyclesX: { type: 'number', default: 1, min: -32, max: 32, step: 1, integer: true, unit: 'cycles', label: 'Scroll X', hint: 'Image widths traveled per loop (whole) or per second. Positive moves right, negative left, 0 = still.' },
+    cyclesY: { type: 'number', default: 0, min: -32, max: 32, step: 1, integer: true, unit: 'cycles', label: 'Scroll Y', hint: 'Image heights traveled per loop (whole) or per second. Positive moves down, negative up.' },
     offset: { type: 'vec2', default: [0, 0], unit: 'norm', min: -1, max: 1, step: 0.005, label: 'Static offset', hint: 'Starting position as a fraction of the image size.' },
     filter: {
       type: 'enum',
@@ -46,8 +47,9 @@ export default defineNode({
     const p = ctx.params;
     const moving = p.cyclesX !== 0 || p.cyclesY !== 0;
     if (!moving && p.offset[0] === 0 && p.offset[1] === 0) return { image: src };
-    const phase = moving ? ctx.time.phase : 0; // only touch the clock when actually moving
-    const shift = [p.offset[0] + p.cyclesX * phase, p.offset[1] + p.cyclesY * phase];
+    // only touch the clock when actually moving
+    const turns = (key: 'cyclesX' | 'cyclesY') => (moving ? rateTurns(rateClock(ctx.time, p, key)) : 0);
+    const shift = [p.offset[0] + turns('cyclesX'), p.offset[1] + turns('cyclesY')];
     const image = ctx.gpu.pass({
       label: 'scroll',
       size: src,

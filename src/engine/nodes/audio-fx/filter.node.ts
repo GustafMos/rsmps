@@ -2,6 +2,7 @@ import { defineNode } from '../../define';
 import { defineAudio } from '../../audio/types';
 import { soundLoopSeconds } from '../../lib/clock';
 import { TAU, biquadBlock, makeBiquad, setBiquad } from '../../audio/dsp';
+import { isPerSecond } from '../../lib/rate-clock';
 
 const SUB = 32;
 
@@ -64,9 +65,10 @@ export default defineNode({
         let cut = p.cutoff as number;
         if (p.sweepDepth > 0 && p.sweepCycles > 0) {
           let phase: number;
-          if (dur > 0 && io.time.playing) phase = (((io.time.sample + s0) / sr) / dur) * p.sweepCycles;
+          const perSecond = isPerSecond(p, 'sweepCycles');
+          if (io.time.playing && (perSecond || dur > 0)) phase = (((io.time.sample + s0) / sr) / (perSecond ? 1 : dur)) * p.sweepCycles;
           else {
-            st.free += m / sr / 4; // paused: free-run one sweep per 4 s so the effect stays audible
+            st.free += perSecond ? m / sr : m / sr / 4; // paused: free-run (per loop: one sweep per 4 s) so the effect stays audible
             phase = st.free * p.sweepCycles;
           }
           cut *= Math.pow(2, p.sweepDepth * Math.sin(TAU * phase));

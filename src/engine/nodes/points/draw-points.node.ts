@@ -1,7 +1,8 @@
 import { defineNode } from '../../define';
 import { publishView } from '../../lib/live-view';
 import { pointsBounds } from '../../lib/points';
-import { drawPoints, drawPointsCamera, type DotLook } from '../../lib/points-draw';
+import { drawPoints, type DotLook } from '../../lib/points-draw';
+import type { CameraValue } from '../../types';
 
 /**
  * Draw Points: points to a picture. One instanced quad per point in a single GPU pass (lib/points-draw.ts); the point data is uploaded
@@ -69,6 +70,7 @@ export default defineNode({
   },
   async render(ctx) {
     const p = ctx.params;
+    let drawnThrough: CameraValue | null = null;
     const image = await drawPoints(ctx.gpu, ctx.in.points, {
       look: p.look as DotLook,
       sizeScale: p.size,
@@ -80,13 +82,14 @@ export default defineNode({
       width: ctx.canvas.width,
       height: ctx.canvas.height,
       unit: ctx.canvas.unit,
+      onView: (cam) => { drawnThrough = cam; },
     });
     // for Orbit view only (lib/live-view.ts)
     const points = ctx.in.points;
     const wired = ctx.in.camera ?? null;
     const measured = points.count > 0 && points.P.length >= points.count * 3;
     if (measured || !wired) {
-      const own = wired ? null : drawPointsCamera(points, null, ctx.canvas.width, ctx.canvas.height).cam;
+      const own = wired ? null : (drawnThrough as CameraValue | null);
       publishView(ctx.path, own, measured ? pointsBounds(points).center : own!.target);
     }
     return { image };

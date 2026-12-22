@@ -1,11 +1,11 @@
 import { cameraBasis, PROJECTION_ID, simpleCamera } from './gen-camera';
-import { spunRotation, rgba, rotationZYX } from './gen-common';
+import { spunRotation, rgba, rotationZYX, spinPhase } from './gen-common';
 import { ModelError, type ParsedModel } from './gen-model';
 import { parseModelBytes } from './gen-model-load';
 import { PRELUDE } from '../gpu/prelude';
-import { deformUniforms, type DeformFeat, type DeformP, deformFeatures } from './gen-deform';
+import { deformPhase, deformUniforms, type DeformFeat, type DeformP, deformFeatures } from './gen-deform';
 import { materialKey, materialRasterData, materialRasterGroup, materialRasterLayout, materialRasterWgsl, MATERIAL_RASTER_BYTES } from './gen-material';
-import { cameraUniforms, FRAME_WGSL, groundUniforms, pivotedPos, RAY_WGSL, type GroundP } from './gen-3d';
+import { cameraUniforms, FRAME_WGSL, groundUniforms, pivotedPos, RAY_WGSL, stretchOf, type GroundP, type StretchP } from './gen-3d';
 import { skyToDisplay } from './sky';
 import { renderRaytraced, rtTracedGases } from './raytrace/rt-render';
 import { rtRole } from './raytrace/rt-scene';
@@ -186,7 +186,7 @@ struct Frame {
   dfA: vec4f,       // noise amount, noise scale, noise angle, picture amount
   dfB: vec4f,       // inflate, twist (rad per unit), bend, taper
   dfC: vec4f,       // morph, melt, explode, low-fi grid (cells across the screen, 0 = off)
-  dfFlags: vec4f,   // bit set of the compiled-in features (0 = no deform at all)
+  dfFlags: vec4f,   // x: bit set of the compiled-in features (0 = no deform at all); yzw: Scale X / Y / Z (0 = none)
   objc: vec4f,      // object centre in the world (xyz) and object scale (w): the object-space frame of materials
 };
 // One entry per drawn copy of a mesh (GPU instancing): the part's own matrices, tint and shading. A single model is a list of one.
@@ -405,6 +405,16 @@ fn dfLocal(p0: vec3f, n: vec3f) -> vec3f {
   }
   return q;
 }
+fn stretch() -> vec3f { return select(vec3f(1.0), fr.dfFlags.yzw, fr.dfFlags.y > 0.0); }
+// A part's normals. A matrix with the same scale on all three axes uses its turn; a stretched one needs the inverse transpose (the cofactors).
+fn worldNormal(ins: Inst, nrm: vec3f) -> vec3f {
+  let a = ins.model[0].xyz; let b = ins.model[1].xyz; let c = ins.model[2].xyz;
+  let l = vec3f(dot(a, a), dot(b, b), dot(c, c));
+  let hi = max(l.x, max(l.y, l.z));
+  if (hi - min(l.x, min(l.y, l.z)) <= hi * 0.001) { return (ins.rot * vec4f(nrm, 0.0)).xyz; }
+  let bc = cross(b, c);
+  return mat3x3f(bc, cross(c, a), cross(a, b)) * nrm * sign(dot(a, bc));
+}
 fn deformVertex(pos: vec3f, nrm: vec3f, rot: mat4x4f, wp: ptr<function, vec3f>, wn: ptr<function, vec3f>) {
   let p0 = (pos - fr.dfFit.xyz) * fr.dfFit.w;
   let n = normalize(nrm);
@@ -417,15 +427,16 @@ fn deformVertex(pos: vec3f, nrm: vec3f, rot: mat4x4f, wp: ptr<function, vec3f>, 
   let e = 0.02;
   var nn = normalize(cross(dfLocal(p0 + t1 * e, n) - q, dfLocal(p0 + t2 * e, n) - q));
   if (dot(nn, n) < 0.0) { nn = -nn; }
-  *wp = fr.dfOrg.xyz + (rot * vec4f(q * fr.dfOrg.w, 0.0)).xyz;
-  *wn = normalize((rot * vec4f(nn, 0.0)).xyz);
+  let k = stretch();
+  *wp = fr.dfOrg.xyz + (rot * vec4f(q * fr.dfOrg.w * k, 0.0)).xyz;
+  *wn = normalize((rot * vec4f(nn / k, 0.0)).xyz);
 }
 
 fn transform(i: VIn, ii: u32) -> VOut {
   var o: VOut;
   let ins = insts[ii];
   var wp = (ins.model * vec4f(i.pos, 1.0)).xyz;
-  var wn = normalize((ins.rot * vec4f(i.nrm, 0.0)).xyz);
+  var wn = normalize(worldNormal(ins, i.nrm));
   if (fr.dfFlags.x > 0.5) { deformVertex(i.pos, i.nrm, ins.rot, &wp, &wn); }
   o.inst = ii;
   o.wpos = wp;
@@ -690,7 +701,7 @@ const FS_MATERIAL = /* wgsl */ `
   }
   let t0 = ins.rot[0].xyz; let t1 = ins.rot[1].xyz; let t2 = ins.rot[2].xyz;
   let wl = (i.wpos - fr.objc.xyz) / max(fr.objc.w, 1e-4);
-  let pl = vec3f(dot(t0, wl), dot(t1, wl), dot(t2, wl));
+  let pl = vec3f(dot(t0, wl), dot(t1, wl), dot(t2, wl)) / stretch();
   let nl = vec3f(dot(t0, n), dot(t1, n), dot(t2, n));
   gMeshUv = vec3f(i.uv.x * 2.0 - 1.0, 1.0 - i.uv.y * 2.0, mt.info.w);
   let dp1 = dpx; let dp2 = dpy; let du1 = dpdx(i.uv); let du2 = dpdy(i.uv);
@@ -903,7 +914,7 @@ function mat4(m: number[][]): number[] {
 }
 
 /** The params that place a model (see `modelPlacement`). */
-export interface ModelPlaceParams {
+export interface ModelPlaceParams extends StretchP {
   autoFit: boolean;
   posX: number;
   posY: number;
@@ -945,13 +956,13 @@ export interface ModelPlacement {
 }
 
 /**
- * The ONE place that decides how a model file is placed in the scene: world = T(pos) * R * S(s) * T(-c) (Fit to view scales the
- * model's half diagonal to 0.95 and centres it; Move X/Y/Z, Object scale, rotation, spin and pivot as in the node). `renderModel`
+ * The ONE place that decides how a model file is placed in the scene: world = T(pos) * R * S(s * stretch) * T(-c) (Fit to view scales the
+ * model's half diagonal to 0.95 and centres it; Move X/Y/Z, Object scale, Scale X/Y/Z, rotation, spin and pivot as in the node). `renderModel`
  * draws with it and the 3D Model wire (lib/model-value.ts) carries it, so a wired model lines up with the node's own picture.
  */
 export function modelPlacement(bounds: ParsedModel['bounds'], p: ModelPlaceParams, time: Pick<TimeInfo, 'phase'>): ModelPlacement {
   const spinning = p.spinX !== 0 || p.spinY !== 0 || p.spinZ !== 0;
-  const phase = spinning ? time.phase : 0;
+  const phase = spinning ? spinPhase(time, p) : 0;
   const R = spunRotation(p, phase);
   const pe = pivotedPos(p, R);
   const { min, max } = bounds;
@@ -960,12 +971,13 @@ export function modelPlacement(bounds: ParsedModel['bounds'], p: ModelPlaceParam
   const fit = p.autoFit ? 0.95 / radius : 1;
   const s = fit * p.objectScale;
   const c = p.autoFit ? bc : [0, 0, 0];
-  const rows = [0, 1, 2].map((r) => [R[r * 3] * s, R[r * 3 + 1] * s, R[r * 3 + 2] * s]);
+  const k = stretchOf(p);
+  const rows = [0, 1, 2].map((r) => [R[r * 3] * (s * k[0]), R[r * 3 + 1] * (s * k[1]), R[r * 3 + 2] * (s * k[2])]);
   const t = [0, 1, 2].map((r) => pe[r] - (rows[r][0] * c[0] + rows[r][1] * c[1] + rows[r][2] * c[2]));
   const modelM = mat4([[...rows[0], t[0]], [...rows[1], t[1]], [...rows[2], t[2]], [0, 0, 0, 1]]);
   const rotM = mat4([[R[0], R[1], R[2], 0], [R[3], R[4], R[5], 0], [R[6], R[7], R[8], 0], [0, 0, 0, 1]]);
   const centerW = [0, 1, 2].map((r) => pe[r] + rows[r][0] * (bc[0] - c[0]) + rows[r][1] * (bc[1] - c[1]) + rows[r][2] * (bc[2] - c[2]));
-  return { R, pe: [...pe], bc, radius, fit, c, rows, t, modelM, rotM, centerW, radiusW: radius * s };
+  return { R, pe: [...pe], bc, radius, fit, c, rows, t, modelM, rotM, centerW, radiusW: radius * s * Math.max(...k) };
 }
 
 /** The params both `object-3d` (shape "Custom model…") and the legacy `model-3d` node feed to `renderModel`. */
@@ -1154,17 +1166,18 @@ export const modelInstanceDebug = { maxPerBuffer: Infinity };
 
 /** The 24 floats appended to the frame uniform: deform state (all zero = no deform, the vertex shader takes its original path). */
 function deformFrame(deform: { p: DeformP; map: ImageValue | null } | null, p: ModelRenderParams, fit: number, c: number[], ctx: ModelRenderCtx): number[] {
-  if (!deform) return new Array(24).fill(0);
+  const k = stretchOf(p);
+  if (!deform) return [...new Array(21).fill(0), ...k];
   const f = deformFeatures(deform.p, !!deform.map);
   let flags = 0;
   for (const k of Object.keys(f) as (keyof DeformFeat)[]) if (f[k]) flags |= FLAG[k];
   if (flags === 0 || (flags & ~(FLAG.lowfi | FLAG.cyl)) === 0) flags &= FLAG.lowfi; // low-fi alone only snaps the screen grid
   const animated = (deform.p.dNoise !== 0 && deform.p.dNoiseCycles > 0) || (deform.p.dExplode !== 0 && deform.p.dExplodeCycles > 0);
-  const du = deformUniforms(deform.p, animated ? ctx.time.phase : 0) as Record<string, number[]>;
+  const du = deformUniforms(deform.p, animated ? deformPhase(ctx.time, deform.p) : 0) as Record<string, number[]>;
   const geo = flags & ~FLAG.lowfi & ~FLAG.cyl ? flags : 0;
   const dfC = [...du.dfC];
   dfC[3] = f.lowfi ? Math.round(deform.p.dLowFi) * 4 : 0;
-  return [p.posX, p.posY, p.posZ, p.objectScale, c[0], c[1], c[2], fit, ...du.dfA, ...du.dfB, ...dfC, geo, 0, 0, 0];
+  return [p.posX, p.posY, p.posZ, p.objectScale, c[0], c[1], c[2], fit, ...du.dfA, ...du.dfB, ...dfC, geo, ...k];
 }
 
 /** First 7 characters of the first chosen model's file name without extension ("spaceship.glb" -> "Spacesh"); null when none or unknown. */

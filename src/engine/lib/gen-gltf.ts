@@ -32,6 +32,8 @@ export const MSG_COMPRESSED = 'This model uses Draco or meshopt compression, whi
 type Json = any;
 type Mat4 = number[]; // column-major, like glTF
 
+const nameOf = (x: unknown): string | undefined => (typeof x === 'string' && x.trim() ? x.trim() : undefined);
+
 const IDENTITY: Mat4 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 
 function mul(a: Mat4, b: Mat4): Mat4 {
@@ -198,6 +200,8 @@ interface RawPrim {
   indices: Uint32Array; // triangles
   material: number;
   world: Mat4;
+  /** Which piece (mesh node) this primitive belongs to, for "Split into parts". */
+  part: number;
   /** Index into json.skins when this primitive follows bones (JOINTS_0 + WEIGHTS_0 present), else -1. */
   skin: number;
   joints: Uint32Array | null;
@@ -317,6 +321,7 @@ export function parseGltf(buf: ArrayBuffer): ParsedModel {
   // --- geometry ----------------------------------------------------------
   const prims: RawPrim[] = [];
   let usedSkin = -1;
+  const partLabels: (string | undefined)[] = [];
   const walk = (nodeIndex: number, parent: Mat4, depth: number) => {
     if (depth > 64) throw new ModelError('Broken glTF: the node hierarchy is too deep (or loops).');
     const node = json.nodes?.[nodeIndex];
@@ -324,6 +329,7 @@ export function parseGltf(buf: ArrayBuffer): ParsedModel {
     const world = mul(parent, nodeMatrix(node));
     if (node.mesh !== undefined) {
       const mesh = json.meshes?.[node.mesh];
+      const primsBefore = prims.length;
       for (const p of mesh?.primitives ?? []) {
         if (p.extensions?.KHR_draco_mesh_compression) throw new ModelError(MSG_COMPRESSED);
         const mode = p.mode ?? 4;
@@ -385,6 +391,7 @@ export function parseGltf(buf: ArrayBuffer): ParsedModel {
           indices: tris,
           material,
           world,
+          part: partLabels.length,
           skin: skinOf,
           joints: skinOf >= 0 ? (jn!.data as Uint32Array) : null,
           weights: skinOf >= 0 ? (wt!.data as Float32Array) : null,
@@ -393,6 +400,8 @@ export function parseGltf(buf: ArrayBuffer): ParsedModel {
           targetNames,
         });
       }
+      // one piece per mesh node that has triangles, in the order the file lists them
+      if (prims.length > primsBefore) partLabels.push(nameOf(node.name) ?? nameOf(mesh?.name));
       const skinNote = 'Skinned meshes are shown in their rest pose (the 3D Character node poses them).';
       if (node.skin !== undefined && !notes.includes(skinNote)) notes.push(skinNote);
     }
@@ -423,7 +432,7 @@ export function parseGltf(buf: ArrayBuffer): ParsedModel {
   const colors = new Uint8Array(vertexCount * 4).fill(255);
   let hasUVs = false;
   let hasColors = false;
-  const lists: { material: number; indices: Uint32Array }[] = [];
+  const lists: { material: number; indices: Uint32Array; part: number }[] = [];
   let vo = 0;
   const skinJson: Json = usedSkin >= 0 ? json.skins[usedSkin] : null;
   const jointNodes: number[] = skinJson ? (skinJson.joints ?? []).map(Number) : [];
@@ -518,10 +527,14 @@ export function parseGltf(buf: ArrayBuffer): ParsedModel {
       idx[t + 1] = flip ? c : b;
       idx[t + 2] = flip ? b : c;
     }
-    lists.push({ material: p.material, indices: idx });
+    lists.push({ material: p.material, indices: idx, part: p.part });
     vo += n;
   }
   const packed = packGroups(lists);
+  // the piece of each triangle, in the order packGroups lays the triangles out (by material, stable)
+  const triPart = new Uint32Array(packed.indices.length / 3);
+  let at = 0;
+  for (const l of [...lists].sort((a, b) => a.material - b.material)) triPart.fill(l.part, at, (at += l.indices.length / 3));
   let rig: ModelRig | undefined;
   let skin: ModelSkin | undefined;
   let clips: ModelClip[] | undefined;
@@ -565,6 +578,7 @@ export function parseGltf(buf: ArrayBuffer): ParsedModel {
     hasUVs,
     hasColors,
     notes,
+    split: { names: partLabels, triPart },
     ...(rig ? { rig, skin, clips } : {}),
     ...(morph ? { morph } : {}),
   };

@@ -18,10 +18,11 @@ const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
  *  - open path, 'bounce': there and back `laps` times per loop (an eased turn-around at each end); closes exactly.
  *  - open path, 'once': from `start` to the end over the loop (it jumps back when the loop restarts).
  */
-export function pathProgress(phase: number, o: { closed: boolean; laps: number; start: number; mode: OpenMode }): number {
-  const laps = Math.max(0, Math.round(o.laps));
+export function pathProgress(phase: number, o: { closed: boolean; laps: number; start: number; mode: OpenMode; runOn?: boolean }): number {
+  const laps = Math.max(0, o.laps);
   if (o.closed) return fract(o.start + laps * phase);
-  if (o.mode === 'once') return clamp01(o.start + (1 - o.start) * phase);
+  // `runOn`: laps counted per second also set how fast a one-way trip goes
+  if (o.mode === 'once') return clamp01(o.start + (1 - o.start) * phase * (o.runOn ? laps : 1));
   const u = fract(laps * phase + o.start / 2); // 0..1 around one there-and-back
   const tri = u < 0.5 ? 2 * u : 2 - 2 * u;
   return tri * tri * (3 - 2 * tri); // eased ends
@@ -30,7 +31,7 @@ export function pathProgress(phase: number, o: { closed: boolean; laps: number; 
 /** +1 while moving towards the end of the path, -1 on the way back of a there-and-back trip (always +1 on a closed path or 'once'). */
 export function pathDirection(phase: number, o: { closed: boolean; laps: number; start: number; mode: OpenMode }): 1 | -1 {
   if (o.closed || o.mode === 'once') return 1;
-  return fract(Math.max(0, Math.round(o.laps)) * phase + o.start / 2) < 0.5 ? 1 : -1;
+  return fract(Math.max(0, o.laps) * phase + o.start / 2) < 0.5 ? 1 : -1;
 }
 
 const wrapDeg = (d: number) => d - 360 * Math.round(d / 360);

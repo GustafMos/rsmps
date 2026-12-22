@@ -3,7 +3,7 @@ import { clothSettings } from '../presets';
 import type { ClothCollider } from '../types';
 import { Cloth } from '../solver';
 import { TERM_NAMES, colliderPlanes, contactPotential, evaluateEnergy, frictionWork, stretching, type TermName } from './energy';
-import { buildNeuralModel, NEURAL_MEMBRANE_SCALE, neuralMaterialFor, neuralSubsteps } from './model';
+import { buildNeuralModel, NEURAL_BEND_SCALE, NEURAL_MEMBRANE_SCALE, neuralMaterialFor, neuralSubsteps } from './model';
 
 /** Small deterministic generator (no Math.random). */
 function rng(seed: number) {
@@ -90,13 +90,14 @@ describe('NeDO rest model', () => {
     const silk = neuralMaterialFor(0.1), heavy = neuralMaterialFor(5);
     expect(silk.triKe).toBe(5 * NEURAL_MEMBRANE_SCALE); // B1: membrane x10 for every fabric
     expect(silk.strainK).toBeGreaterThan(0);
-    // B2: network runs a frame = iterations x small steps; Phone 3 x 3, Normal 5 x 5 at 30 fps
-    expect(neuralSubsteps(30, 'phone').substeps).toBe(3);
+    // B2: network runs a frame = iterations x small steps; Phone 3 x 7, Normal 5 x 5 at 30 fps
+    expect(neuralSubsteps(30, 'phone').substeps).toBe(7);
     expect(neuralSubsteps(30, 'normal').substeps).toBe(5);
     expect(neuralSubsteps(30, 'high').substeps).toBe(10);
-    expect(neuralSubsteps(60, 'phone').substeps).toBe(2);
+    expect(neuralSubsteps(60, 'phone').substeps).toBe(4);
     expect(heavy.density).toBe(0.9);
-    expect(heavy.edgeKe).toBe(5e-3);
+    expect(heavy.edgeKe).toBeCloseTo(5e-3 * NEURAL_BEND_SCALE.heavy, 12);
+    expect(silk.edgeKe).toBeCloseTo(1e-5 * NEURAL_BEND_SCALE.silk, 12); // B2: bend stiffened per fabric
     const mid = neuralMaterialFor(0.29);
     expect(mid.triKe).toBeGreaterThan(10 * NEURAL_MEMBRANE_SCALE);
     expect(mid.triKe).toBeLessThan(20 * NEURAL_MEMBRANE_SCALE);

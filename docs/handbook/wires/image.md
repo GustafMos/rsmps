@@ -14,7 +14,7 @@ Most nodes in RSMPS pass pictures along. A mask also fits where a picture is wan
 
 A wire joins an output to an input of the same type. Sockets are colored by type, and the app refuses a wire that does not fit.
 
-## Nodes that make picture (314)
+## Nodes that make picture (317)
 
 - [MIDI to Points](../nodes/notes-to-points.md)
 - [Oscilloscope](../nodes/oscilloscope.md)
@@ -172,6 +172,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [AI Depth](../nodes/depth-ai.md)
 - [Depth Remap](../nodes/depth-convert.md)
 - [Depth from Image](../nodes/depth-estimate.md)
+- [Live Depth](../nodes/depth-live.md)
 - [Depth Slice](../nodes/depth-slice.md)
 - [Inpaint](../nodes/inpaint.md)
 - [Parallax](../nodes/parallax.md)
@@ -297,6 +298,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Object Detection](../nodes/find-objects.md)
 - [Marker Camera](../nodes/marker-camera.md)
 - [Optical Flow](../nodes/optical-flow.md)
+- [Planar Track](../nodes/planar-track.md)
 - [Crop To Region](../nodes/region-crop.md)
 - [Effects On Regions](../nodes/region-fx.md)
 - [Region Overlay](../nodes/region-overlay.md)
@@ -316,6 +318,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Infinite Zoom](../nodes/infinite-zoom.md)
 - [Kaleidoscope Regions](../nodes/kaleido-regions.md)
 - [Kaleidoscope](../nodes/kaleidoscope.md)
+- [Match Move](../nodes/match-move.md)
 - [Mesh Warp 3D](../nodes/mesh-warp-3d.md)
 - [Mesh Warp](../nodes/mesh-warp.md)
 - [Pad Canvas](../nodes/pad.md)
@@ -331,7 +334,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Camera Tracker](../nodes/track-camera.md)
 - [Transform](../nodes/transform.md)
 
-## Nodes that take picture (284)
+## Nodes that take picture (287)
 
 - [Oscilloscope](../nodes/oscilloscope.md)
 - [Outlines to Audio](../nodes/outlines-to-sound.md)
@@ -473,6 +476,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [AI Depth](../nodes/depth-ai.md)
 - [Depth Remap](../nodes/depth-convert.md)
 - [Depth from Image](../nodes/depth-estimate.md)
+- [Live Depth](../nodes/depth-live.md)
 - [Depth Slice](../nodes/depth-slice.md)
 - [Inpaint](../nodes/inpaint.md)
 - [Parallax](../nodes/parallax.md)
@@ -583,6 +587,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Object Detection](../nodes/find-objects.md)
 - [Marker Camera](../nodes/marker-camera.md)
 - [Optical Flow](../nodes/optical-flow.md)
+- [Planar Track](../nodes/planar-track.md)
 - [Crop To Region](../nodes/region-crop.md)
 - [Effects On Regions](../nodes/region-fx.md)
 - [Region Overlay](../nodes/region-overlay.md)
@@ -603,6 +608,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Infinite Zoom](../nodes/infinite-zoom.md)
 - [Kaleidoscope Regions](../nodes/kaleido-regions.md)
 - [Kaleidoscope](../nodes/kaleidoscope.md)
+- [Match Move](../nodes/match-move.md)
 - [Mesh Warp 3D](../nodes/mesh-warp-3d.md)
 - [Mesh Warp](../nodes/mesh-warp.md)
 - [Pad Canvas](../nodes/pad.md)

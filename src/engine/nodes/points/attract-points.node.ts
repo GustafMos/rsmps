@@ -1,6 +1,6 @@
 import { defineNode } from '../../define';
 import { attractPoints } from '../../lib/points-ops';
-import { attractOnGpu, pointsForGpuOp } from '../../lib/points-gpu-ops';
+import { attractOnGpu, pickName, pickOnCard, pointsForGpuOp } from '../../lib/points-gpu-ops';
 import { limitToPicked, onlySelectedNote, onlySelectedParams } from '../../lib/points-select';
 import type { PathValue, PointsValue } from '../../types';
 import { pointsOnCpu } from '../../lib/points-gpu';
@@ -42,8 +42,9 @@ export default defineNode({
   async render(ctx) {
     const raw = ctx.in.points as PointsValue | null;
     if (!raw) return {};
-    const on = ctx.params.onlySelected ? null : pointsForGpuOp(ctx.gpu, raw);
-    if (on) return { points: attractOnGpu(ctx.gpu, on, [ctx.params.positionX, ctx.params.positionY, ctx.params.positionZ], ctx.params.strength, ctx.params.radius, ctx.in.path as PathValue | null) };
+    const only = pickName(ctx.params);
+    const on = pickOnCard(only) ? pointsForGpuOp(ctx.gpu, raw) : null;
+    if (on) return { points: attractOnGpu(ctx.gpu, on, [ctx.params.positionX, ctx.params.positionY, ctx.params.positionZ], ctx.params.strength, ctx.params.radius, ctx.in.path as PathValue | null, only) };
     const pv = await pointsOnCpu(ctx.gpu, raw);
     const p = ctx.params;
     const out = attractPoints(pv, [p.positionX, p.positionY, p.positionZ], p.strength, p.radius, ctx.in.path as PathValue | null);

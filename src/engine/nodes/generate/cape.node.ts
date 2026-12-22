@@ -227,7 +227,7 @@ export default defineNode({
       texture: null,
     };
     const mesh = clothGridMesh(layout.settings.nx, layout.settings.ny, positions, { liveKey: ctx.path, material });
-    const cape: ModelPart = { mesh, matrix: IDENTITY, shading: 'smooth', tint: { mode: 'model', color: [1, 1, 1, 1] }, material: withPictureColor(null, pic) };
+    const cape: ModelPart = { name: 'Cape', mesh, matrix: IDENTITY, shading: 'smooth', tint: { mode: 'model', color: [1, 1, 1, 1] }, material: withPictureColor(null, pic) };
     const parts = [...wired.parts, cape];
     const image = ctx.wants('image') ? await renderModelParts(ctx, p, size, ctx.in.camera, parts) : null;
     return { image, model: ctx.wants('model') ? modelValue(parts) : null };

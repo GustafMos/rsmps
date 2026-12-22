@@ -334,17 +334,21 @@ export interface MoveOptions {
  * Move, turn and scale every point: p' = pivot + R * S * (p - pivot) + move. The turn goes x, then y, then z. `N` (if present) turns with the
  * points (and is corrected for uneven scaling), staying length 1. Everything else is shared.
  */
-export function movePoints(pv: PointsValue, o: MoveOptions): PointsValue {
-  const n = pv.count, src = pv.P, P = new Float32Array(n * 3);
-  const sx = o.scale * o.scaleAxes[0], sy = o.scale * o.scaleAxes[1], sz = o.scale * o.scaleAxes[2];
-  const [ax, ay, az] = o.turn.map((d) => (d * Math.PI) / 180);
+/** The turn (degrees around x, then y, then z) as a row-major 3x3 matrix: Rz * Ry * Rx. */
+export function turnMatrix(turn: [number, number, number]): number[] {
+  const [ax, ay, az] = turn.map((d) => (d * Math.PI) / 180);
   const cx = Math.cos(ax), sxn = Math.sin(ax), cy = Math.cos(ay), syn = Math.sin(ay), cz = Math.cos(az), szn = Math.sin(az);
-  // R = Rz * Ry * Rx
-  const m = [
+  return [
     cz * cy, cz * syn * sxn - szn * cx, cz * syn * cx + szn * sxn,
     szn * cy, szn * syn * sxn + cz * cx, szn * syn * cx - cz * sxn,
     -syn, cy * sxn, cy * cx,
   ];
+}
+
+export function movePoints(pv: PointsValue, o: MoveOptions): PointsValue {
+  const n = pv.count, src = pv.P, P = new Float32Array(n * 3);
+  const sx = o.scale * o.scaleAxes[0], sy = o.scale * o.scaleAxes[1], sz = o.scale * o.scaleAxes[2];
+  const m = turnMatrix(o.turn);
   let px = 0, py = 0, pz = 0;
   if (o.aroundMiddle && n > 0) {
     let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;

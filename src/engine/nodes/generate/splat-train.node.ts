@@ -5,6 +5,7 @@ import { clearSplatFrame, SPLAT_LOOK_PARAMS, SPLAT_XFORM, type SplatSceneParams 
 import { renderSplatResult, runSplatJob } from '../../lib/splat-train-job';
 import { stableStringify } from '../../lib/stable-json';
 import type { ImageValue } from '../../types';
+import { spinPhase } from '../../lib/gen-common';
 
 // kept here so existing imports of the node module keep working; the code lives in lib/splat-train-job.ts (shared with 3D Scan)
 export { frameName, roomStartCamera, toolFrameResult, type SolveRecord } from '../../lib/splat-train-job';
@@ -124,6 +125,6 @@ export default defineNode({
       const s = await ps!.standIn();
       return { image: (s.image as ImageValue | null) ?? clearSplatFrame(ctx.gpu, size, p.background, false).image, depth: null, camera: null };
     }
-    return renderSplatResult({ gpu: ctx.gpu, size, ps, p: p as unknown as SplatSceneParams & { spinX: number; spinY: number; spinZ: number }, seconds: ctx.time.seconds, phase: ctx.time.phase, camera: ctx.in.camera, wantDepth, wantCamera: ctx.wants('camera'), final: ctx.quality === 'final', proxy: ctx.proxy, missingText: 'The trained splats are missing from this project (cleared storage or another computer). Press Reconstruct again.' });
+    return renderSplatResult({ gpu: ctx.gpu, size, ps, p: p as unknown as SplatSceneParams & { spinX: number; spinY: number; spinZ: number }, seconds: ctx.time.seconds, phase: spinPhase(ctx.time, p), camera: ctx.in.camera, wantDepth, wantCamera: ctx.wants('camera'), final: ctx.quality === 'final', proxy: ctx.proxy, missingText: 'The trained splats are missing from this project (cleared storage or another computer). Press Reconstruct again.' });
   },
 });

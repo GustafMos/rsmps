@@ -64,7 +64,7 @@ export default defineNode({
       label: 'Clip length',
       hint: 'How long the clip or animation lasts on its own. A node only knows what is wired to it, so type it here, or use "Fit to the loop" on the video, which fills it in.',
     },
-    times: { type: 'number', default: 1, min: 1, max: 64, step: 1, unit: 'cycles', label: 'Cycles', aka: ['Plays per loop'], hint: 'How many times it plays in each project loop. Whole numbers only.' },
+    times: { type: 'number', default: 1, min: 1, max: 64, step: 1, unit: 'cycles', rate: false, label: 'Cycles', aka: ['Plays per loop'], hint: 'How many times it plays in each project loop. Whole numbers only.' },
     fit: {
       type: 'enum',
       default: 'stretch',

@@ -7,6 +7,7 @@ import { cameraThroughXform, clearSplatFrame, renderSplatScene, sceneXform, type
 import type { SplatCloud } from './splat-cloud';
 import type { V3 } from './gen-camera';
 import type { CameraValue, ImageValue, ProcessCtx, ProcessView, SplatTrainOutput, NodeGpu } from '../types';
+import type { SpinPhase } from './gen-common';
 
 /**
  * The job and the picture shared by every node that turns frames into a trained 3D splat scene: Splat from Video (a clip or photos or an old
@@ -157,7 +158,7 @@ export async function renderSplatResult(a: {
   ps: ProcessView;
   p: SplatSceneParams & { spinX: number; spinY: number; spinZ: number };
   seconds: number;
-  phase: number;
+  phase: SpinPhase;
   camera: CameraValue | null | undefined;
   wantDepth: boolean;
   wantCamera: boolean;

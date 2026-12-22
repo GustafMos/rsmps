@@ -1,4 +1,5 @@
 import { defineNode } from '../../define';
+import { rateClock, rateTurns } from '../../lib/rate-clock';
 
 /**
  * Wave Lines: the picture redrawn as wavy lines. Brighter picture = the wiggle runs FASTER (frequency modulation) and taller.
@@ -68,7 +69,7 @@ export default defineNode({
     lineColor: { type: 'color', default: [0.96, 0.95, 0.9, 1], label: 'Line color' },
     background: { type: 'color', default: [0, 0, 0, 1], label: 'Background', hint: 'Set alpha to 0 for a transparent background.' },
     glow: { type: 'number', default: 0.3, min: 0, max: 3, step: 0.01, label: 'Glow' },
-    speed: { advanced: true, type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Drift', hint: 'Whole waves the ripples travel along the lines in one loop. 0 = still.' },
+    speed: { advanced: true, type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Drift', hint: 'Waves the ripples travel along the lines, per loop (whole) or per second. 0 = still.' },
   },
   summary: (p) => `${p.lines} lines · ${p.shape}${p.speed ? ' · drifting' : ''}`,
   render(ctx) {
@@ -145,7 +146,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     gpu.recycle(bright);
 
     // 3. draw
-    const drift = p.speed !== 0 ? Math.round(p.speed) * ctx.time.phase : 0;
+    const drift = p.speed !== 0 ? rateTurns(rateClock(ctx.time, p, 'speed')) : 0;
     const image = gpu.pass({
       label: 'wave-lines-draw',
       size,

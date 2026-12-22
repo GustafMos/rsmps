@@ -6,15 +6,15 @@ import { OffscreenPresenter, imageToBlob } from '../../io/encode';
 import { Icon } from '../components/Icon';
 import { Inspector } from '../inspector/Inspector';
 import { trackPointer } from '../lib/drag';
-import { drivenParams, OBJECT_KEYS, OBJECT_RADIUS, transformOf } from '../lib/xform3d';
+import { drivenParams, OBJECT_KEYS, OBJECT_RADIUS, transformOf, hasStretch } from '../lib/xform3d';
 import { useViewportClass } from '../responsive/viewport';
 import { useApp, useEd } from '../store/context';
 import { angleStep, axisLook, depthFactorForWheel, depthSign, FORESHORTENED, gimbalNormals, lensOf, moveAxes, projectPoint, ringAngle, screenAngle, screenRadius, type Euler, type V3 } from '../viewer/gizmoMath';
 import { isCoarse, MoveShape, PivotShape, RotateShape, ScaleShape, type ArrowGeom, type ShapeBase } from '../viewer/GizmoShapes';
 import { orbitBy, panBy, zoomBy } from '../viewer/orbitView';
-import { axisDepth, axisMoveDrag, axisTurnDrag, depthDrag, moveDrag, pivotAt, pivotDrag, pivotIsMiddle, ringTurnDrag, rollDrag, sizePatch, turnDrag, type Axis, type Tool } from './gizmo';
-import { AXES, axisScreenDir, toggleLock } from '../viewer/xformKeys';
-import { PIVOT_KEYS, pivotOffset } from '../../engine/lib/gen-3d';
+import { axisDepth, axisMoveDrag, axisTurnDrag, depthDrag, moveDrag, pivotAt, pivotDrag, pivotIsMiddle, ringTurnDrag, rollDrag, scaleAxes, sizePatch, stretchPatch, turnDrag, type Axis, type Tool } from './gizmo';
+import { AXES, AXIS_INDEX, axisScreenDir, toggleLock } from '../viewer/xformKeys';
+import { PIVOT_KEYS, pivotOffset, stretchOf } from '../../engine/lib/gen-3d';
 import { rotationZYX } from '../../engine/lib/gen-common';
 import { bottomPivotY, hasKnownBottom } from '../lib/pivotBounds';
 import { modelCentre } from '../../engine/lib/model-value';
@@ -27,7 +27,7 @@ import './workspace3d.css';
 const TOOLS: { id: Tool; label: string; title: string }[] = [
   { id: 'move', label: 'Move', title: 'Drag an arrow to move along one axis, the small ring (or the object) to move freely. A dot beside the ring pushes it away or pulls it closer.' },
   { id: 'turn', label: 'Rotate', title: 'Drag a coloured ring to rotate about one axis, the white ring to roll, or the object itself to turn it freely.' },
-  { id: 'size', label: 'Scale', title: 'Drag a square (or the circle) away from the object to make it larger.' },
+  { id: 'size', label: 'Scale', title: 'Drag a square (or the circle) away from the object to make it larger. A coloured handle makes it longer along that one direction only.' },
   { id: 'pivot', label: 'Pivot', title: 'Choose the point the object turns and sizes around. The object stays where it is.' },
 ];
 
@@ -313,7 +313,10 @@ function Workspace3D({ rootId }: { rootId: string }) {
   const hasPivot = !!pickedDef && !!transformOf(pickedDef)?.pivot;
   const tool: Tool = toolWanted === 'pivot' && !hasPivot ? 'move' : toolWanted;
   const wired = useMemo(() => (pickedDef && picked ? drivenParams(pickedDef, level.edges.filter((e) => e.to.node === picked).map((e) => e.to.port)) : new Set<string>()), [pickedDef, picked, level.edges]);
-  const off = { move: OBJECT_KEYS.pos.some((k) => wired.has(k)), turn: OBJECT_KEYS.rot.some((k) => wired.has(k)), size: wired.has(OBJECT_KEYS.scale), pivot: [...OBJECT_KEYS.pos, ...PIVOT_KEYS].some((k) => wired.has(k)) };
+  const canStretch = hasStretch(pickedDef);
+  // Size stays on when a wire sets only Size: the single directions can still be stretched
+  const wiredAxes = new Set(AXES.filter((_, i) => wired.has(OBJECT_KEYS.stretch[i])));
+  const off = { move: OBJECT_KEYS.pos.some((k) => wired.has(k)), turn: OBJECT_KEYS.rot.some((k) => wired.has(k)), size: wired.has(OBJECT_KEYS.scale) && (!canStretch || wiredAxes.size === 3), pivot: [...OBJECT_KEYS.pos, ...PIVOT_KEYS].some((k) => wired.has(k)) };
   const num = (k: string): number => Number(p?.[k]) || 0;
   const base = picked ? baseOf(picked) : ([0, 0, 0] as V3);
   const pos: V3 = [num('posX') + base[0], num('posY') + base[1], num('posZ') + base[2]];
@@ -457,12 +460,25 @@ function Workspace3D({ rootId }: { rootId: string }) {
       write(r.patch, `ws:${picked}:turn`);
     });
   };
+  /** A coloured Scale handle: the distance along that axis on screen, so only that Scale X / Y / Z changes. */
+  const startStretch = (e: React.PointerEvent, a: Axis) => {
+    const g = scaled.find((x) => x.axis === a);
+    if (!pickedDef || !g || wiredAxes.has(a)) return;
+    const o = view.current!.getBoundingClientRect();
+    const along = (ev: { clientX: number; clientY: number }) => (ev.clientX - o.left - cx) * g.dir[0] + (ev.clientY - o.top - cy) * g.dir[1];
+    const d0 = Math.max(8, along(e));
+    const v0 = stretchOf(p ?? {})[AXIS_INDEX[a]];
+    drag(e, (ev) => write(stretchPatch(pickedDef, a, v0, d0, Math.max(0, along(ev))), `ws:${picked}:size`));
+  };
   const startSize = (e: React.PointerEvent) => {
     if (!pickedDef || off.size) return;
+    const only = canStretch ? axisRef.current : null; // X / Y / Z locked: that one direction only
+    if (only ? wiredAxes.has(only) : wired.has(OBJECT_KEYS.scale)) return;
+    const v0 = only ? stretchOf(p ?? {})[AXIS_INDEX[only]] : 1;
     const o = view.current!.getBoundingClientRect();
     const dist = (ev: { clientX: number; clientY: number }) => Math.hypot(ev.clientX - o.left - cx, ev.clientY - o.top - cy);
     const d0 = Math.max(8, dist(e));
-    drag(e, (ev) => write(sizePatch(pickedDef, size, d0, dist(ev)), `ws:${picked}:size`));
+    drag(e, (ev) => write(only ? stretchPatch(pickedDef, only, v0, d0, dist(ev)) : sizePatch(pickedDef, size, d0, dist(ev)), `ws:${picked}:size`));
   };
 
   // the arrows: where each axis the Move values slide along points on screen; an axis that points at you gets a dot instead
@@ -472,6 +488,7 @@ function Workspace3D({ rootId }: { rootId: string }) {
         return { axis: 'xyz'[i] as ArrowGeom['axis'], dir: look.dir, frac: look.frac, usable: look.frac >= FORESHORTENED };
       })
     : [];
+  const scaled = lens && canStretch ? scaleAxes(lens, pos, rot, box.w, box.h) : [];
   const depthAxis = arrows.filter((a) => !a.usable).sort((x, y) => x.frac - y.frac)[0];
   /** One handle was pressed: which drag it starts. */
   const down = (id: string, e: React.PointerEvent) => {
@@ -483,6 +500,7 @@ function Workspace3D({ rootId }: { rootId: string }) {
     if (id === 'roll') return startRoll(e);
     if (id.startsWith('turn-')) return startRing(e, 'xyz'.indexOf(id[5]));
     if (id === 'pivot') return startPivot(e);
+    if (id.startsWith('stretch-')) return startStretch(e, id[8] as Axis);
     if (id.startsWith('size')) return startSize(e);
   };
   const shape: ShapeBase = { cx, cy, attr: 'data-h', active: activeId, coarse: isCoarse(), onDown: down, onDouble: (e) => e.stopPropagation() };
@@ -494,8 +512,10 @@ function Workspace3D({ rootId }: { rootId: string }) {
       ? `A wire sets this ${tool === 'move' ? 'position' : tool === 'turn' ? 'turn' : tool === 'size' ? 'size' : 'pivot'}, so the handle is off. Change it where the wire comes from.`
       : tool === 'pivot'
         ? pivotNote || (pivotIsMiddle(p ?? {}) ? 'It rotates and scales around its middle. Drag the ring to choose another point.' : 'It rotates and scales around the ring. Drag it to change.')
-        : axis && (tool === 'move' || tool === 'turn')
-          ? `Locked to ${axis.toUpperCase()}: only ${axis.toUpperCase()} changes. Tap ${axis.toUpperCase()} again to unlock.`
+        : axis && (tool === 'move' || tool === 'turn' || (tool === 'size' && canStretch))
+          ? tool === 'size'
+            ? `Locked to ${axis.toUpperCase()}: only Scale ${axis.toUpperCase()} changes. Tap ${axis.toUpperCase()} again to unlock.`
+            : `Locked to ${axis.toUpperCase()}: only ${axis.toUpperCase()} changes. Tap ${axis.toUpperCase()} again to unlock.`
           : '';
   const name = members.find((m) => m.id === picked)?.name;
 
@@ -571,10 +591,10 @@ function Workspace3D({ rootId }: { rootId: string }) {
                 {t.label}
               </button>
             ))}
-            {placeable && (tool === 'move' || tool === 'turn') && (
+            {placeable && (tool === 'move' || tool === 'turn' || (tool === 'size' && canStretch)) && (
               <span className="rs-ws3__axes" role="group" aria-label="Only change one direction">
                 {AXES.map((a) => (
-                  <button key={a} className="rs-btn rs-ws3__axis" aria-pressed={axis === a} title={axis === a ? `Locked to ${a.toUpperCase()}. Tap to unlock.` : `Only ${tool === 'move' ? 'slide' : 'turn'} along ${a.toUpperCase()}. Tap again to unlock.`} onClick={() => setAxis(toggleLock(axis, a))}>
+                  <button key={a} className="rs-btn rs-ws3__axis" aria-pressed={axis === a} title={axis === a ? `Locked to ${a.toUpperCase()}. Tap to unlock.` : `Only ${tool === 'move' ? 'slide' : tool === 'turn' ? 'turn' : 'scale'} along ${a.toUpperCase()}. Tap again to unlock.`} onClick={() => setAxis(toggleLock(axis, a))}>
                     {a.toUpperCase()}
                   </button>
                 ))}
@@ -592,7 +612,7 @@ function Workspace3D({ rootId }: { rootId: string }) {
             <button className="rs-btn rs-btn--icon" style={{ minWidth: 40 }} aria-label="How to use the handles" aria-expanded={showHelp} onClick={() => setShowHelp((s) => !s)}>
               <Icon name="help" size={16} />
             </button>
-            <span className="rs-ws3__note">{showHelp ? 'Drag the picture to look around, pinch or scroll to zoom, tap an object to pick it. Shift + drag slides. Drag a red, green or blue arrow to move along one direction, or a ring to rotate about one. X, Y, Z (or the buttons) lock Move and Rotate to one direction. Alt + scroll pushes the object away or pulls it closer.' : note}</span>
+            <span className="rs-ws3__note">{showHelp ? 'Drag the picture to look around, pinch or scroll to zoom, tap an object to pick it. Shift + drag slides. Drag a red, green or blue arrow to move along one direction, or a ring to rotate about one. X, Y, Z (or the buttons) lock Move, Rotate and Scale to one direction. In Scale, a coloured handle makes the object longer along its own direction. Alt + scroll pushes the object away or pulls it closer.' : note}</span>
           </div>
           <div className="rs-ws3__view" ref={view} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} data-testid="ws3-view">
             {url && <img className="rs-ws3__img" src={url} alt="The 3D scene, seen from your own view" draggable={false} />}
@@ -600,8 +620,9 @@ function Workspace3D({ rootId }: { rootId: string }) {
             {failed && !url && <div className="rs-ws3__msg">Nothing to draw yet. Wire a 3D Model into the scene.</div>}
             {placeable && pr && pr.visible && !!p && (
               <svg className={`rs-ws3__svg${activeId ? ' is-busy' : ''}`} aria-label={name ? `Handles on ${name}` : 'Handles'}>
-                {axis && (tool === 'move' || tool === 'turn') && lens && (() => {
-                  const d = axisScreenDir(lens, pos, axis, box.w, box.h);
+                {axis && (tool === 'move' || tool === 'turn' || (tool === 'size' && canStretch)) && lens && (() => {
+                  // Move and Rotate lock to the scene's axes; Scale stretches the object's own
+                  const d = tool === 'size' ? (scaled[AXIS_INDEX[axis]]?.usable ? scaled[AXIS_INDEX[axis]].dir : null) : axisScreenDir(lens, pos, axis, box.w, box.h);
                   const reach = Math.hypot(box.w, box.h);
                   return d ? (
                     <g className="rs-ws3__axisline" data-axis={axis}>
@@ -614,13 +635,13 @@ function Workspace3D({ rootId }: { rootId: string }) {
                   );
                 })()}
                 {tool === 'pivot' && p && !!lens && (() => {
-                  const o = pivotOffset({ objectScale: size, pivotX: num('pivotX'), pivotY: num('pivotY'), pivotZ: num('pivotZ') }, rotationZYX(rot[0], rot[1], rot[2]));
+                  const o = pivotOffset({ ...p, objectScale: size, pivotX: num('pivotX'), pivotY: num('pivotY'), pivotZ: num('pivotZ') }, rotationZYX(rot[0], rot[1], rot[2]));
                   const pm = o.some((v) => Math.abs(v) > 1e-4) ? projectPoint(lens, [pos[0] - o[0], pos[1] - o[1], pos[2] - o[2]]) : null;
                   return <PivotShape b={shape} mid={pm?.visible ? { x: pm.x * box.w, y: pm.y * box.h } : null} wired={off.pivot} />;
                 })()}
                 {tool === 'move' && !off.move && lens && <MoveShape b={shape} R={R} arrows={arrows} />}
                 {tool === 'turn' && !off.turn && lens && <RotateShape b={shape} R={R} lens={lens} normals={gimbalNormals(rot)} lockLabel={axis ? axis.toUpperCase() : null} />}
-                {tool === 'size' && !off.size && <ScaleShape b={shape} R={R} bounds={{ w: box.w, h: box.h }} />}
+                {tool === 'size' && !off.size && <ScaleShape b={shape} R={R} bounds={{ w: box.w, h: box.h }} axes={scaled} only={canStretch ? axis : null} wiredAxes={wiredAxes} />}
               </svg>
             )}
           </div>

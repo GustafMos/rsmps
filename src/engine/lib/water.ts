@@ -41,10 +41,12 @@ export interface WaveParams {
   windDeg: number;
   /** Whole cycles per loop of the biggest wave; 0 = still water. */
   speed: number;
+  /** The speed is per second: `phase` is the time in seconds and no wave is rounded to a whole number of cycles. */
+  free?: boolean;
 }
 
 /** Whole cycles per loop of wave i. */
-export const waveCycles = (speed: number, i: number): number => (speed <= 0 ? 0 : Math.max(1, Math.round(speed * WAVE_SPEED[i])));
+export const waveCycles = (speed: number, i: number, free = false): number => (speed <= 0 ? 0 : free ? speed * WAVE_SPEED[i] : Math.max(1, Math.round(speed * WAVE_SPEED[i])));
 const profilePower = (choppy: number) => 1 + 2.5 * Math.min(1, Math.max(0, choppy));
 /** Mean of cos^(2p)(th/2), so the profile is centred (Gamma-function ratio, accurate to 0.5%). */
 const profileMean = (p: number) => 1 / Math.sqrt(Math.PI * (p + 0.25));
@@ -65,7 +67,7 @@ export function waveAt(x: number, z: number, phase: number, w: WaveParams, footp
     const dX = Math.sin(a);
     const dZ = -Math.cos(a);
     const k = (2 * Math.PI) / L;
-    const th = k * (dX * x + dZ * z) + WAVE_PHASE[i] - 2 * Math.PI * fract(phase * waveCycles(w.speed, i));
+    const th = k * (dX * x + dZ * z) + WAVE_PHASE[i] - 2 * Math.PI * fract(phase * waveCycles(w.speed, i, w.free));
     const u = Math.max(1e-4, 0.5 + 0.5 * Math.cos(th));
     const up = Math.pow(u, p);
     const amp = w.height * WAVE_AMP[i] * fade;
@@ -132,7 +134,7 @@ fn waveAt(xz: vec2f, footprint: f32) -> vec3f {
     let a = u.wWind + W_TURN[i];
     let d = vec2f(sin(a), -cos(a));
     let k = TAU / L;
-    let n = select(0.0, max(1.0, round(u.wSpeed * W_SPD[i])), u.wSpeed > 0.0);
+    let n = select(0.0, select(max(1.0, round(u.wSpeed * W_SPD[i])), u.wSpeed * W_SPD[i], u.wFree > 0.5), u.wSpeed > 0.0);
     let th = k * dot(d, xz) + W_PHASE[i] - TAU * fract(u.phase * n);
     let c = max(1e-4, 0.5 + 0.5 * cos(th));
     let amp = u.wHeight * W_AMP[i] * fade / (1.0 - m);
@@ -151,6 +153,7 @@ export function waveUniforms(w: WaveParams): Record<string, number> {
     wChoppy: profilePower(w.choppy),
     wWind: (w.windDeg * Math.PI) / 180,
     wSpeed: Math.max(0, w.speed),
+    wFree: w.free ? 1 : 0,
     wSlope: waveSlopeBound(w),
   };
 }

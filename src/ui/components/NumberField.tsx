@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { clamp } from '../lib/drag';
 import { NumberConfirm, isQuiet } from './NumberConfirm';
 import { isWideRange, scrubIntent, scrubRate, stepValue } from '../responsive/touchNumber';
@@ -30,6 +30,8 @@ export interface NumberFieldProps {
   large?: boolean;
   /** How the value is shown when not being edited (default: the plain number). Loop sync uses it for "x2". */
   display?: (v: number) => string;
+  /** A small control inside the field, after the value (the unit button of a speed). It must stop its own pointer events. */
+  inValue?: ReactNode;
   /** Quiet secondary text after the value ("every 2 s"). */
   note?: string;
   /** Extra class on the field. */
@@ -250,6 +252,7 @@ export function NumberField(p: NumberFieldProps) {
       ) : (
         <span className="rs-nf__value rs-num">
           {p.display ? p.display(value) : formatNumber(value, integer)}
+          {p.inValue}
           {p.note && <span className="rs-nf__note">{p.note}</span>}
           {unit && <span className="rs-nf__unit">{unit}</span>}
         </span>
