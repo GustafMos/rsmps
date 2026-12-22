@@ -339,3 +339,8 @@
 .rs-link__dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); flex: none; }
 .rs-link__dot.is-slow { background: var(--yellow); }
 .rs-link__dot.is-bad { background: var(--text-dim); outline: 1px solid var(--text); outline-offset: 1px; }
+
+/* "Loops inside line up every ..." (LoopFitLine): a quiet line, with a button when there is something to set. */
+.rs-insp__loopfit { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); padding: var(--s-2) var(--s-3); border-bottom: 1px solid var(--line); }
+.rs-insp__sec > .rs-insp__loopfit { padding: 0; border-bottom: 0; }
+@media (pointer: coarse) { .rs-insp__loopfit .rs-btn { min-height: var(--touch, 44px); } }

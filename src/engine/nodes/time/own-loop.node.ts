@@ -25,6 +25,6 @@ export default defineNode({
     steps: ['Select some nodes and choose Loop Group.', 'Set Loop length and Speed on the group.'],
   },
   async render(ctx) {
-    return { value: await ctx.pull('value', loopPull(ctx.time.seconds, ctx.params)) };
+    return { value: await ctx.pull('value', loopPull(ctx.time.seconds, ctx.params, ctx.time.fps)) };
   },
 });

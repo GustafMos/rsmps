@@ -56,7 +56,9 @@ import {
   updateNode,
   createGraph,
   withEffectiveDuration,
+  effectiveDuration,
 } from '../../engine/graph';
+import { patchLoop } from '../transport/clockFields';
 import { canConnect, paramBundle, type Registry } from '../../engine/define';
 import { abilitiesOf } from '../../engine/lib/project-abilities';
 import { addPickLayer } from '../../engine/lib/layer-setup';
@@ -1035,6 +1037,17 @@ export class Editor {
     if (project.loopLength === undefined) delete project.loopLength; // absent = the same as the length (never store an empty key)
     const next = { ...g, project };
     this.commit(project.fps === g.project.fps ? next : this.retimed(next, g.project.fps), 'project:' + Object.keys(patch).join(','));
+  }
+  /** "Set to 12 s" (LoopFitLine): the Loop length of the project (null) or of a Repeat / Loop Group of the open level. One undo step. */
+  setOuterLoop(id: string | null, seconds: number): void {
+    this.lastKey = ''; // a step of its own, even right after the Loop field was typed in
+    if (id === null) {
+      const lengthSet = effectiveDuration(this.state.graph, this.registry) !== null;
+      this.setProject(patchLoop(this.state.graph.project, seconds, lengthSet));
+      return;
+    }
+    const node = this.level.nodes.find((n) => n.id === id);
+    if (node) this.editLevel((g) => setParam(g, id, node.type === GROUP_TYPE ? 'loopSeconds' : 'length', seconds));
   }
   /** The High precision switch: on stores precision 'high', off removes the field. One undo step. */
   setHighPrecision(on: boolean): void {
