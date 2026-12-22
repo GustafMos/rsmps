@@ -328,6 +328,7 @@ export default defineNode({
     // Stand-in: the quick estimate from Depth from Image, with this node's levels.
     const est = await quickDepth({ gpu, nodeId: ctx.nodeId, item: ctx.item, inputSignature: (i) => ctx.inputSignature(i as 'image'), inputVaries: (i) => ctx.inputVaries(i as 'image'), pull: (i, at) => ctx.pull(i as 'image', at) }, src);
     const depth = remap(gpu, est, p);
+    depth.quickGuess = true;
     return { depth, preview: ctx.wants('preview') ? depthPreviewPass(gpu, src, depth) : null, mask: ctx.wants('mask') ? depthMaskPass(gpu, depth) : null };
   },
 });

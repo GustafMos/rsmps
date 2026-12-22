@@ -1646,7 +1646,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         const sizedIn = def.inputs[edge.to.port] as { multi?: boolean; sizedByFirst?: boolean } | undefined;
         let evalScope = scope;
         if (sizedIn?.multi && sizedIn.sizedByFirst) {
-          const first = (inputs[edge.to.port] as Value[])[0] as { width?: number; height?: number; unit?: number } | undefined;
+          const first = (inputs[edge.to.port] as Value[]).find((x) => x !== null) as { width?: number; height?: number; unit?: number } | undefined;
           if (first && typeof first.width === 'number' && typeof first.height === 'number') evalScope = this.scopeSized(scope, first.width, first.height, first.unit ?? scope.canvas.unit);
         }
         // A wire out of a delayed output carries the source's value from frame - 1 (nothing at frame 0). A preview that is already
@@ -1683,7 +1683,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
           // flat picture (made once the GPU scope is open).
           if (v && fromType !== idef.type) v = (await this.convertWired(fromType, idef.type, edge.convert, v, `${up?.key}:${edge.from.port}`, scope.canvas)) as never;
           if (idef.multi) {
-            if (v !== null) (inputs[port] as Value[]).push(v);
+            if (v !== null || (idef as { keepGaps?: true }).keepGaps) (inputs[port] as Value[]).push(v as Value);
           } else inputs[port] = v;
           sigs.push(`${port}=${valueSig(v, `${up?.key}:${edge.from.port}`)}${fromType !== idef.type ? `>${conversionWay(fromType, idef.type, edge.convert)?.id}` : ''}`);
           // A tracker's picture while its source is held back: the newest one too (`ctx.newest`), and part of the key, so it is looked at every frame.
@@ -1771,7 +1771,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         for (const [name, idef] of Object.entries(def.inputs as Record<string, { type: string; multi?: boolean }>)) {
           const out = outNames.find((o) => def.outputs[o].type === idef.type && !(o in outputs));
           const v = inputs[name];
-          if (out) outputs[out] = Array.isArray(v) ? (v[0] ?? null) : v;
+          if (out) outputs[out] = Array.isArray(v) ? (v.find((x) => x !== null) ?? null) : v;
         }
         const bypassKey = hash(`bypass|${sortByPort(sigs).join('|')}|c${scope.canvas.width}x${scope.canvas.height}`) + (part ? '|slot' : '');
         if (!Object.values(outputs).some(isPendingColor)) return { key: bypassKey, outputs, tv: tvIn };
@@ -1815,7 +1815,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       let ref: { unit: number } = scope.canvas;
       for (const name of Object.keys(def.inputs)) {
         const v = inputs[name];
-        const first = Array.isArray(v) ? v[0] : v;
+        const first = Array.isArray(v) ? v.find((x) => x !== null) : v;
         if (isTextured(first)) {
           ref = first;
           break;
