@@ -12,7 +12,7 @@
  * (sampled, filterable), 19 the linear clamp sampler they are read with.
  * That is 8 storage buffers, 2 storage textures, 2 uniform buffers and 7 sampled textures: inside the default limits (8, 4, 12, 16).
  */
-import { LAMP_WGSL, LIGHT_VEC4 } from '../lights';
+import { LAMP_WGSL, LIGHT_VEC4, SUN_TAN } from '../lights';
 import { RT_MAX_SPARKS, RT_WGSL_CONSTS, RT_WGSL_STRUCTS, RT_WGSL_VOL_STRUCTS, RT_WGSL_UNPACK, RT_GUIDE_ALBEDO_FORMAT, RT_GUIDE_NORMAL_DEPTH_FORMAT, type RtBackend } from './rt-layout';
 
 /** Floats of the `U` uniform (14 vec4). Field order is written by rt-trace.ts `frameUniform`. */
@@ -67,7 +67,8 @@ fn rtTrace(o: vec3<f32>, d: vec3<f32>, tmax: f32, anyHit: bool, cull: bool) -> H
       let ii = u32(nd.a + k);
       let I = insts[ii];
       // camera rays do not see hidden parts; every other ray does not see catchers
-      if ((I.flags & select(RT_INST_CATCHER, RT_INST_HIDDEN, cull)) != 0u) { continue; }
+      // nor a shown lamp's body
+      if ((I.flags & select(RT_INST_CATCHER | RT_INST_LAMP, RT_INST_HIDDEN, cull)) != 0u) { continue; }
       let om = vec3<f32>(dot(I.m0.xyz, o) + I.m0.w, dot(I.m1.xyz, o) + I.m1.w, dot(I.m2.xyz, o) + I.m2.w);
       let dm = vec3<f32>(dot(I.m0.xyz, d), dot(I.m1.xyz, d), dot(I.m2.xyz, d));
       let invM = safeInv(dm);
@@ -567,6 +568,8 @@ fn lampWeight(k: u32, p: vec3<f32>) -> f32 {
     return lum(lights[b + 1u].rgb) * cut * cut / (d2 + lp.w * lp.w * 0.0036);
   }
   let l = lampAt(k);
+  // a sun arrives alike everywhere
+  if (l.kind == 4u) { return lum(l.col); }
   let to = l.pos - p;
   let d2 = dot(to, to);
   if (d2 > (l.reach + l.size * 1.5) * (l.reach + l.size * 1.5)) { return 0.0; }
@@ -603,6 +606,18 @@ fn lightPoint(k: u32, p: vec3<f32>) -> FireS {
     return f;
   }
   let l = lampAt(k);
+  if (l.kind == 4u) {
+    // a disc of the sun's softness, as sunSample
+    let m = onb(-l.dir);
+    let r = sqrt(rand()) * (l.size * ${SUN_TAN});
+    let a = TAU * rand();
+    f.c = l.col;
+    f.at = 1.0;
+    f.dir = normalize(-l.dir + (m[0] * cos(a) + m[1] * sin(a)) * r);
+    f.dist = 1e30;
+    f.ok = true;
+    return f;
+  }
   var q = l.pos;
   var s = max(l.size, 0.02);
   var pad = l.size * 1.2;

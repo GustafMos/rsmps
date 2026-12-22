@@ -11,7 +11,8 @@ import { renderRaytraced, rtTracedGases } from './raytrace/rt-render';
 import { rtRole } from './raytrace/rt-scene';
 import { renderLiquid } from './liquid/render';
 import { encodeFireLights, renderGas } from './gas/render';
-import { LAMP_WGSL, lampsKey, lampsOf, LIGHT_FLOATS, LIGHT_VEC4, MAX_FIRE_LIGHTS, MAX_LIGHTS, packLamps, shadowLamps } from './lights';
+import { addLampAir } from './lamp-air';
+import { fitSunShadow, LAMP_WGSL, lampsKey, lampsOf, LIGHT_FLOATS, LIGHT_VEC4, MAX_FIRE_LIGHTS, MAX_LIGHTS, packLamps, packSunShadow, shadowLamps, shadowLayerCount, SUN_TAN, type SunShadow } from './lights';
 import { drawFog } from './fog';
 import type { CameraValue, Host, ImageValue, MaterialValue, ModelPart, NodeGpu, SkyValue, TimeInfo } from '../types';
 
@@ -161,6 +162,13 @@ ${FIRE_FACE_WGSL}
   let at = 1u + u32(fu.y) * ${LIGHT_VEC4}u;
   let lp = lights[at];
   let kind = u32(lights[at + 1u].w);
+  if (kind == 4u) {
+    // a sun: one orthographic layer (eye and half width, direction, depth range, right axis: lib/lights.ts packSunShadow)
+    let dir = lights[at + 2u].xyz;
+    let right = lights[at + 4u].xyz;
+    let s = wp - lp.xyz;
+    return vec4f(dot(s, right) / lp.w, dot(s, cross(dir, right)) / lp.w, dot(s, dir) / lights[at + 3u].x, 1.0);
+  }
   let b = fireFaceBasis(u32(fu.x));
   let d = wp - lp.xyz;
   let v = vec3f(dot(d, b[0]), dot(d, b[1]), dot(d, b[2]));
@@ -318,8 +326,47 @@ fn cubeAt(d0: vec3f, n: vec3f, plane: f32, vz0: f32, near: f32, far: f32) -> Cub
   let inv = 1.0 / max(v.z, 1e-5);
   return CubeAt(face, vec2f(v.x * inv * 0.5 + 0.5, 0.5 - v.y * inv * 0.5), far * (vz - near) / ((far - near) * vz));
 }
+// A sun's shadow: its one orthographic layer; sharp where the thing touches, softer with the distance to what is in the way.
+fn sunVis(l: Lamp, wp: vec3f, n: vec3f) -> f32 {
+  let side = max(lights[0].z, 1.0);
+  let half = l.reach; let range = l.cone.x; let layer = i32(l.cube);
+  let up = cross(l.dir, l.right);
+  let texel = 2.0 * half / side;
+  var nf = n;
+  if (dot(nf, l.dir) > 0.0) { nf = -nf; }
+  let d = wp + nf * texel * 1.5 - l.pos;
+  let uv = vec2f(dot(d, l.right) / half * 0.5 + 0.5, 0.5 - dot(d, up) / half * 0.5);
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) { return 1.0; }
+  let ndl = clamp(dot(nf, -l.dir), 0.0, 1.0);
+  let slope = min(sqrt(max(1.0 - ndl * ndl, 0.0)) / max(ndl, 0.15), 3.0);
+  let spread = l.size * ${SUN_TAN};
+  let z = dot(d, l.dir) / range;
+  let turn = fract(52.9829189 * fract(dot(wp.xy + wp.zz, vec2f(67.11056, 58.3715)))) * 6.2831853;
+  // what is in the way, on average
+  var zsum = 0.0; var zn = 0.0;
+  let look = max(spread * range * 0.5 / (2.0 * half), 2.0 / side);
+  for (var k = 0; k < 8; k++) {
+    let fk = f32(k) + 0.5;
+    let th = fk * 2.399963 + turn;
+    let px = vec2i(clamp((uv + vec2f(cos(th), sin(th)) * sqrt(fk / 8.0) * look) * side, vec2f(0.0), vec2f(side - 1.0)));
+    let s = textureLoad(fireCube, px, layer, 0);
+    if (s < z - texel * (1.0 + slope * (1.0 + length(vec2f(px) / side - uv) * side)) / range) { zsum += s; zn += 1.0; }
+  }
+  var wide = 1.2 / side;
+  if (zn > 0.0) { wide = clamp((z - zsum / zn) * range * spread / (2.0 * half), 1.2 / side, 0.08); }
+  let rt = wide * side;
+  let zz = z - texel * (1.0 + rt * slope) / range;
+  var sum = 0.0;
+  for (var k = 0; k < 16; k++) {
+    let fk = f32(k) + 0.5;
+    let th = fk * 2.399963 + turn;
+    sum += textureSampleCompareLevel(fireCube, smpCmp, uv + vec2f(cos(th), sin(th)) * sqrt(fk / 16.0) * wide, layer, zz);
+  }
+  return sum / 16.0;
+}
 fn lampVis(l: Lamp, wp: vec3f, n: vec3f) -> f32 {
   if (l.cube < 0.0) { return 1.0; }
+  if (l.kind == 4u) { return sunVis(l, wp, n); }
   let far = max(l.reach, 1e-3);
   var near = max(l.size * 1.2, 0.02);
   if (l.kind == 3u) { near = 0.05; }
@@ -366,36 +413,14 @@ fn lampVis(l: Lamp, wp: vec3f, n: vec3f) -> f32 {
 // One lamp on a surface: matte light (times the surface colour) and highlight.
 fn lampLight(k: u32, wp: vec3f, n: vec3f, V: vec3f, r: ptr<function, FireLit>) {
   let l = lampAt(k);
-  var target_ = l.pos;
-  var s = max(l.size, 0.02);
-  var wrap = 0.0;
-  var emit = 1.0;
-  if (l.kind == 3u) {
-    // an area light lights its front side only; it is taken as a point between its middle and the nearest spot on it
-    let rel = wp - l.pos;
-    if (dot(rel, l.dir) <= 0.0) { return; }
-    let up = cross(l.dir, l.right);
-    let near = l.pos + l.right * clamp(dot(rel, l.right), -l.half.x, l.half.x) + up * clamp(dot(rel, up), -l.half.y, l.half.y);
-    target_ = mix(l.pos, near, 0.5);
-    s = sqrt(max(l.half.x * l.half.y, 1e-6));
-  }
-  let to = target_ - wp;
-  let d2 = dot(to, to);
-  let L = to * inverseSqrt(max(d2, 1e-6));
-  if (l.kind == 3u) {
-    emit = max(dot(-L, l.dir), 0.0);
-    wrap = clamp(s * s / max(d2 + s * s, 1e-6), 0.0, 0.5);
-  } else {
-    emit = lampCone(l, -L);
-  }
-  let at = lampFall(d2, l.reach, s) * emit;
-  let face = dot(n, L);
-  let ndl = max((face + wrap) / (1.0 + wrap), 0.0);
-  if (at * ndl <= 1e-5) { return; }
+  let a = lampIn(l, wp);
+  let face = dot(n, a.L);
+  let ndl = max((face + a.wrap) / (1.0 + a.wrap), 0.0);
+  if (a.at * ndl <= 1e-5) { return; }
   let vis = lampVis(l, wp, n);
-  (*r).ld += l.col * (at * ndl * vis);
-  let Hf = normalize(L + V);
-  (*r).ls += l.col * (at * vis * pow(max(dot(n, Hf), 0.0), fr.shade.y) * select(1.0, 0.0, face <= 0.0));
+  (*r).ld += l.col * (a.at * ndl * vis);
+  let Hf = normalize(a.L + V);
+  (*r).ls += l.col * (a.at * vis * pow(max(dot(n, Hf), 0.0), fr.shade.y) * select(1.0, 0.0, face <= 0.0));
 }
 fn fireLight(wp: vec3f, n: vec3f, V: vec3f) -> FireLit {
   var r = FireLit(vec3f(0.0), vec3f(0.0), vec3f(0.0), vec3f(0.0));
@@ -1655,6 +1680,8 @@ export interface PartsOptions {
   raytraced?: boolean;
   /** Passes of a raytraced picture (16 / 64 / 256). */
   rtPasses?: number;
+  /** "Light in the air", 0..1: the glow of the lamps is added along the view ray (lib/lamp-air.ts). 0 or left out = not one more pass. */
+  air?: number;
 }
 
 const DEPTH_FS = /* wgsl */ `
@@ -1835,9 +1862,22 @@ export async function renderModelPartsFull(
   allParts: readonly ModelPart[],
   opts: PartsOptions = {},
 ): Promise<{ image: ImageValue; depth: ImageValue | null; normal: ImageValue | null; cam: CameraValue | null }> {
-  if (opts.wantNormal !== true) return { ...(await renderModelPartsBase(ctx, p, size, camera, allParts, opts)), normal: null, cam: null };
+  const glowing = opts.lightView !== true && (opts.air ?? 0) > 0 ? lampsOf(allParts).filter((l) => l.kind !== 'sun') : [];
   const seen: { cam: CameraValue | null } = { cam: null };
-  const r = await renderModelPartsBase(ctx, p, size, camera, allParts, { ...opts, wantDepth: true, onCamera: (c) => { seen.cam = c; } });
+  // the picture with the lamps' glow in the air over it (needs the depth and the camera)
+  const withAir = async (wantDepth: boolean): Promise<{ image: ImageValue; depth: ImageValue | null }> => {
+    if (!glowing.length) return renderModelPartsBase(ctx, p, size, camera, allParts, wantDepth ? { ...opts, wantDepth, onCamera: (c) => { seen.cam = c; } } : opts);
+    const b = await renderModelPartsBase(ctx, p, size, camera, allParts, { ...opts, wantDepth: true, onCamera: (c) => { seen.cam = c; } });
+    let image = b.image;
+    if (seen.cam) {
+      image = addLampAir(ctx.gpu, b.image, b.depth!, seen.cam, glowing, opts.air!);
+      ctx.gpu.recycle(b.image);
+    }
+    if (!wantDepth) ctx.gpu.recycle(b.depth!);
+    return { image, depth: wantDepth ? b.depth : null };
+  };
+  if (opts.wantNormal !== true) return { ...(await withAir(opts.wantDepth === true)), normal: null, cam: null };
+  const r = await withAir(true);
   const cam = seen.cam;
   const depth = r.depth!;
   // nothing drawn (no camera was needed): empty normals
@@ -1912,6 +1952,9 @@ async function renderModelPartsBase(
   const W = out.width;
   const H = out.height;
   const parts = allParts.filter((q) => q.mesh.triangleCount > 0 && q.matrix.length === 16 && !q.liquid);
+  // the bodies of shown lamps are drawn like any part, but they neither frame the view nor cast or catch a shadow
+  const solids = parts.filter((q) => !q.lampBody);
+  const airAsked = (opts.air ?? 0) > 0 && !lightView && lampsOf(allParts).some((l) => l.kind !== 'sun');
   // liquids (a Liquid 3D's part) are drawn after the models, over them, by the liquid renderer (not in the light's view of a ground shadow)
   const liquids = lightView ? [] : allParts.filter((q) => q.liquid && q.matrix.length === 16);
   // gases and fogs (a Smoke & Fire 3D, Explosion 3D or Fog 3D part) are drawn after the liquids, over the picture so far, hidden behind nearer models
@@ -1924,7 +1967,7 @@ async function renderModelPartsBase(
     device.queue.submit([enc.finish()]);
     return img;
   };
-  if (!parts.length && !liquids.length && !gases.length && !fogs.length) {
+  if (!parts.length && !liquids.length && !gases.length && !fogs.length && !airAsked) {
     return { image: clearImage(out), depth: wantDepth ? clearImage(gpu.alloc(W, H, size.unit ?? 1, 'rgba16float')) : null };
   }
   if (W > device.limits.maxTextureDimension2D || H > device.limits.maxTextureDimension2D || W * H * 4 * 8 > MAX_MSAA_BYTES) {
@@ -1935,13 +1978,16 @@ async function renderModelPartsBase(
   const lo = [Infinity, Infinity, Infinity];
   const hi = [-Infinity, -Infinity, -Infinity];
   // a fog fills no box: with nothing else in the scene a plain box around the default floor and objects is framed
-  const framed: ModelPart[] = [...parts, ...liquids, ...gases];
-  if (!framed.length) framed.push({ ...fogs[0], mesh: { ...fogs[0].mesh, bounds: { min: [-1.5, -1.5, -1.5], max: [1.5, 1.5, 1.5] } } });
+  const framed: ModelPart[] = [...solids, ...liquids, ...gases];
+  if (!framed.length) {
+    const any: ModelPart = fogs[0] ?? allParts.find((q) => q.light) ?? parts[0];
+    framed.push({ ...any, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], mesh: { ...any.mesh, bounds: { min: [-1.5, -1.5, -1.5], max: [1.5, 1.5, 1.5] } } });
+  }
   // the ground shadow lands under solid parts and liquids only, never under a gas or fog box
   let solidBottom = Infinity;
   for (const q of framed) {
     const b = q.liquid ? partBox({ ...q, mesh: { ...q.mesh, bounds: q.liquid.box } }) : partBox(q);
-    if (parts.includes(q) || liquids.includes(q)) solidBottom = Math.min(solidBottom, b.min[1]);
+    if (solids.includes(q) || liquids.includes(q)) solidBottom = Math.min(solidBottom, b.min[1]);
     for (let r = 0; r < 3; r++) {
       lo[r] = Math.min(lo[r], b.min[r]);
       hi[r] = Math.max(hi[r], b.max[r]);
@@ -2139,7 +2185,7 @@ async function renderModelPartsBase(
         const mk = q.material ?? null;
         let byShade = byMat.get(mk);
         if (!byShade) byMat.set(mk, (byShade = new Map()));
-        const gk = q.catcher ? `${shading}#catch` : shading;
+        const gk = q.catcher ? `${shading}#catch` : q.lampBody ? `${shading}#lamp` : shading;
         grp = byShade.get(gk);
         if (!grp) byShade.set(gk, (grp = { q, shading, members: [] }));
       } else {
@@ -2300,15 +2346,20 @@ async function renderModelPartsBase(
     let tris = 0;
     for (const grp of sceneGroups) tris += grp.members.length * grp.q.mesh.triangleCount;
     if (tris > 0 && tris <= FIRE_SHADOW_MAX_TRIANGLES) {
-      fireCube = gpu.scratchTexture({ width: fireSide, height: fireSide, format: 'depth32float', layers: 6 * ((fireShadowed ? 1 : 0) + shadowed.length), usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING, label: 'model-3d fire depth cube' });
+      const layers = (fireShadowed ? 6 : 0) + shadowed.reduce((n, i) => n + shadowLayerCount(lamps[i]), 0);
+      // at least two layers: one alone would be viewed as a plain texture, not as an array
+      fireCube = gpu.scratchTexture({ width: fireSide, height: fireSide, format: 'depth32float', layers: Math.max(2, layers), usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING, label: 'model-3d fire depth cube' });
     }
   }
   if (!fireCube) {
     fireShadowed = false;
     shadowed = [];
   }
-  // the cubes in layer order: which light each one is seen from (the fire's first), and whether clear glass blocks it
-  const cubes = [...(fireShadowed ? [{ light: 0, lamp: -1 }] : []), ...shadowed.map((i) => ({ light: fireSources.length + i, lamp: i }))];
+  // the shadow layers in order: which light each is seen from (the fire's first), which face, and whether clear glass blocks it
+  const cubes = [...(fireShadowed ? [{ light: 0, lamp: -1, faces: 6 }] : []), ...shadowed.map((i) => ({ light: fireSources.length + i, lamp: i, faces: shadowLayerCount(lamps[i]) }))];
+  const faces = cubes.flatMap((c) => Array.from({ length: c.faces }, (_, face) => ({ light: c.light, lamp: c.lamp, face })));
+  // a sun's layer is fitted to the box of the solid parts
+  const suns: { slot: number; fit: SunShadow }[] = shadowed.filter((i) => lamps[i].kind === 'sun').map((i) => ({ slot: fireSources.length + i, fit: fitSunShadow(lamps[i].dir, lo, hi) }));
   // the light sits inside the fire's box and only lights what is within its reach (twice the box): a part farther off than that is not drawn into the cube
   const fireBox = fireSources[0];
   const fireReach = fireBox ? Math.max(fireBox.hi[0] - fireBox.lo[0], fireBox.hi[1] - fireBox.lo[1], fireBox.hi[2] - fireBox.lo[2]) * 2 : 0;
@@ -2342,6 +2393,7 @@ async function renderModelPartsBase(
     packLamps(head, lamps, fireSources.length, fireCube ? (fireShadowed ? 6 : 0) : null);
     head[1] = fireShadowed ? 1 : 0;
     head[2] = fireSide;
+    for (const sun of suns) packSunShadow(head, sun.slot, sun.fit);
     device.queue.writeBuffer(lightsBuf, 0, head);
     temp.push(lightsBuf);
   }
@@ -2401,13 +2453,11 @@ async function renderModelPartsBase(
   const chunks: Chunk[] = [];
   // one tiny uniform per cube face (its number)
   const cubeFaceBufs: GPUBuffer[] = [];
-  for (const cube of cubes) {
-    for (let f = 0; f < 6; f++) {
-      const fb = gpu.scratch(16, GPUBufferUsage.UNIFORM, 'model-3d fire cube face');
-      device.queue.writeBuffer(fb, 0, new Float32Array([f, cube.light, 0, 0]));
-      cubeFaceBufs.push(fb);
-      temp.push(fb);
-    }
+  for (const face of faces) {
+    const fb = gpu.scratch(16, GPUBufferUsage.UNIFORM, 'model-3d fire cube face');
+    device.queue.writeBuffer(fb, 0, new Float32Array([face.face, face.light, 0, 0]));
+    cubeFaceBufs.push(fb);
+    temp.push(fb);
   }
   {
     type Open = { list: ModelPart[]; draws: { gi: number; first: number; count: number }[] };
@@ -2450,8 +2500,8 @@ async function renderModelPartsBase(
   if (fireSources.length) temp.push(...encodeFireLights(gpu, enc, lightsBuf, fireSources));
   if (fireCube) {
     // the depth cubes: six passes each, the solid parts seen from the light position (read from the lights on the card) along one axis
-    for (let f = 0; f < 6 * cubes.length; f++) {
-      const lamp = cubes[Math.floor(f / 6)].lamp;
+    for (let f = 0; f < faces.length; f++) {
+      const lamp = faces[f].lamp;
       const cp = enc.beginRenderPass({
         colorAttachments: [],
         depthStencilAttachment: { view: fireCube.createView({ dimension: '2d', baseArrayLayer: f, arrayLayerCount: 1 }), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' },
@@ -2460,8 +2510,8 @@ async function renderModelPartsBase(
       for (const c of chunks) {
         cp.setBindGroup(0, c.cubeBinds[f]);
         for (const d of c.draws) {
-          // a lamp's light goes through clear glass
-          if (lamp >= 0 && clear[d.gi]) continue;
+          // a lamp's light goes through clear glass; a shown lamp never blocks a light
+          if ((lamp >= 0 && clear[d.gi]) || sceneGroups[d.gi].q.lampBody) continue;
           const list = c.list.slice(d.first, d.first + d.count);
           if (lamp < 0 ? list.every(beyondFire) : list.every((q) => beyondLamp(q, lamps[lamp]))) continue;
           const r = groupRes[d.gi];
@@ -2482,6 +2532,7 @@ async function renderModelPartsBase(
     for (const c of chunks) {
       sp.setBindGroup(0, c.shadowBind!);
       for (const d of c.draws) {
+        if (sceneGroups[d.gi].q.lampBody) continue;
         const r = groupRes[d.gi];
         sp.setVertexBuffer(0, r.g.vertex);
         sp.setIndexBuffer(r.g.index, 'uint32');
@@ -2622,7 +2673,7 @@ async function renderModelPartsBase(
   for (const b of late) gpu.releaseScratch(b);
   if (p.groundShadow === true && !lightView) {
     const bottom = Number.isFinite(solidBottom) ? solidBottom : lo[1];
-    image = await addGroundShadow(ctx, p, { width: W, height: H, unit: size.unit }, image, cam, { bottom, center: centerW, radius: radiusW, light }, async (lightCam, side) => (await renderModelPartsFull(ctx, { ...p, groundShadow: false }, { width: side, height: side, unit: 1 }, lightCam, parts, { lightView: true })).image, null);
+    image = await addGroundShadow(ctx, p, { width: W, height: H, unit: size.unit }, image, cam, { bottom, center: centerW, radius: radiusW, light }, async (lightCam, side) => (await renderModelPartsFull(ctx, { ...p, groundShadow: false }, { width: side, height: side, unit: 1 }, lightCam, solids, { lightView: true })).image, null);
   }
   if (sky && opts.skyBehind) {
     const src = image;

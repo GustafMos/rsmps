@@ -40,6 +40,7 @@ import { canRainOnPicture } from '../../engine/lib/rain-setup';
 import { canMakeCoverKit } from '../../engine/lib/cover-kit-setup';
 import { canRainInScene } from '../../engine/lib/rain-depth-setup';
 import { canTurnIntoSmoke } from '../../engine/lib/smoke-depth-setup';
+import { canRelight } from '../../engine/lib/relight-setup';
 import { canFlowThroughPicture } from '../../engine/lib/flow-setup';
 import { settingItems } from './settingMenu';
 import { liveParamItems } from '../live/LiveHost';
@@ -132,6 +133,7 @@ export function NodeContextMenu() {
     ...(node && !multi && !boundary && canFlowThroughPicture(node, ed.registry) ? [{ label: 'Flow through this picture', onClick: () => { if (ed.flowThroughPicture(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && !multi && !boundary && canRainInScene(node, ed.registry) ? [{ label: 'Rain in this scene', onClick: () => { if (ed.rainInScene(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && !multi && !boundary && canTurnIntoSmoke(node, ed.registry) ? [{ label: 'Turn into smoke', onClick: () => { if (ed.turnIntoSmoke(node.id)) frameGraph(app); } } as MenuItem] : []),
+    ...(node && !multi && !boundary && canRelight(node, ed.registry) ? [{ label: 'Relight this', onClick: () => { if (ed.relightThis(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && !multi && !boundary && canRainOnPicture(node, ed.registry) ? [{ label: 'Rain onto this picture', onClick: () => { if (ed.rainOnPicture(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && !multi && !boundary && canMakeCoverKit(node, ed.registry) ? [{ label: 'Make a cover kit', onClick: () => { if (ed.makeCoverKit(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && canMoveAlongPath(node) && !multi && ed.registry.get('follow-path') ? [{ label: 'Move along a path', onClick: () => { if (ed.moveAlongPath(node.id)) frameGraph(app); } } as MenuItem] : []),

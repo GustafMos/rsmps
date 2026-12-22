@@ -234,6 +234,7 @@ export default defineNode({
       up = await quickDepth({ gpu, nodeId: ctx.nodeId, item: ctx.item, inputSignature: (i) => ctx.inputSignature(i as 'image'), inputVaries: (i) => ctx.inputVaries(i as 'image'), pull: (i, at) => ctx.pull(i as 'image', at) }, img);
     }
     const depth = remap(gpu, up, p);
+    if (!found) depth.quickGuess = true;
     return { depth, preview: ctx.wants('preview') ? depthPreviewPass(gpu, img, depth) : null, mask: ctx.wants('mask') ? depthMaskPass(gpu, depth) : null };
   },
 });

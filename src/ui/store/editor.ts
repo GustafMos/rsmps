@@ -17,6 +17,7 @@ import { rainOnPicture } from '../../engine/lib/rain-setup';
 import { makeCoverKit } from '../../engine/lib/cover-kit-setup';
 import { rainInScene } from '../../engine/lib/rain-depth-setup';
 import { turnIntoSmoke } from '../../engine/lib/smoke-depth-setup';
+import { relightThis } from '../../engine/lib/relight-setup';
 import { freezeIntoSpace } from '../../engine/lib/freeze-setup';
 import { freezeOneObject, giveEachThingItsOwnLook, nameTagsOnThings, type FindObjectsSetup } from '../../engine/lib/find-objects-setup';
 import { flowThroughPicture } from '../../engine/lib/flow-setup';
@@ -2615,6 +2616,29 @@ export class Editor {
   }
 
   /**
+   * "Relight this": Live Depth fed by the source, Relight with Image and Depth wired, and a Light wired into it, ONE undo step. Shows the
+   * Relight and selects the Light (so it can be moved at once). Returns the Relight's id (null on an error, which is a toast).
+   */
+  relightThis(picId: string): string | null {
+    let out: { relightId: string; lightId: string | null } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = relightThis(g, this.registry, picId);
+        out = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    const r = out as { relightId: string; lightId: string | null } | null;
+    if (!r) return null;
+    this.select([r.lightId ?? r.relightId]);
+    this.setViewed(this.fullId(r.relightId));
+    return r.relightId;
+  }
+
+  /**
    * "Rain onto this picture": To Points (Top edges) > Simulate Points (bumping into the same picture) > Draw Points, plus the dotted portrait
    * and a Stack Layers over it, all wired, ONE undo step. Shows the Stack Layers in the viewer. Returns its id (null on an error, which is a toast).
    */
@@ -2990,7 +3014,7 @@ export class Editor {
     return m.sceneId;
   }
 
-  /** "Add a light" on a 3D Scene, ONE undo step: a 3D Light wired into its 3D Models. Returns the light's id (null on an error, which is a toast). */
+  /** "Add a light" on a 3D Scene, ONE undo step: a Light wired into its 3D Models. Returns the light's id (null on an error, which is a toast). */
   addLight(sceneId: string): string | null {
     let made: string | null = null;
     try {

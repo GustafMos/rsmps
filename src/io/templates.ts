@@ -12,6 +12,7 @@ import { gradeThis, GRADE_CHAIN } from '../engine/lib/grade-setup';
 import { addTransition } from '../engine/lib/transition-setup';
 import { COVER_LABELS, COVER_LOOP, COVER_STILL } from '../engine/lib/cover-kit-setup';
 import { madeNodeTemplates } from './templates-made';
+import { VIDEO_LAMP } from '../engine/lib/relight';
 import { beadBallGraph, crumblingStatueGraph, meltingSunGraph, oscilloscopePortraitGraph, tapeDecayGraph } from './templates-looks';
 import { pluginHost, typesUsed, type PluginEditor } from './plugin-host';
 import type { Edge, GraphDoc, NodeInstance, ProjectSettings } from '../engine/types';
@@ -1617,6 +1618,25 @@ export const TEMPLATES: Template[] = [
         OUT,
       ],
       ['cam>depth.image', 'cam>smoke.image', 'depth.depth>smoke.depth', 'smoke>out'],
+    ),
+  }),
+
+  make({
+    id: 'relight-video',
+    title: 'Relight a video',
+    group: 'Video art',
+    description: 'New light on your camera or your own video, with shadows and glow from depth. Allow the camera and press play, then select the Light and move it around.',
+    needs: 'camera',
+    graph: build(
+      'Relight a video',
+      [
+        { id: 'cam', type: 'camera-in', label: 'Your camera (or swap for a video)', at: [0, 0] },
+        { id: 'depth', type: 'depth-live', at: [320, 0] },
+        { id: 'lamp', type: 'light-3d', params: { ...VIDEO_LAMP, color: [...VIDEO_LAMP.color] }, at: [320, 380] },
+        { id: 'relight', type: 'relight', at: [640, 0] },
+        { ...OUT, at: [960, 0] },
+      ],
+      ['cam>depth.image', 'cam>relight.image', 'depth.depth>relight.depth', 'lamp.model>relight.lights', 'relight>out'],
     ),
   }),
 

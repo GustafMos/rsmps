@@ -64,7 +64,7 @@ describe('3D Light: the list', () => {
     const at = (k: number) => 4 * (1 + LIGHT_VEC4 * k);
     expect(buf[at(0)]).toBe(0); // a fire's slot is left for the graphics card
     expect(buf[at(2) + 7]).toBe(1);
-    expect([2, 3, 4, 5, 6].map((k) => buf[at(k) + 19])).toEqual([6, 12, 18, 24, -1]);
+    expect([2, 3, 4, 5, 6].map((k) => buf[at(k) + 19])).toEqual([6, 12, 18, 24, -2]);
     expect(lampsKey(lamps)).not.toBe(lampsKey(lampsOf([lightModel(params(), null, 1)])));
   });
 

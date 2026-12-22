@@ -1,5 +1,5 @@
 /**
- * "Add a light" on a 3D Scene: a 3D Light left of the scene, its 3D Model wired into the scene's 3D Models. Real wires only; the editor runs
+ * "Add a light" on a 3D Scene: a Light left of the scene, its 3D Model wired into the scene's 3D Models. Real wires only; the editor runs
  * it as one undo step.
  */
 import type { Registry } from '../define';

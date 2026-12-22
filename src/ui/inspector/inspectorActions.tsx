@@ -519,7 +519,7 @@ function AddLight({ id, ed, app }: ActionCtx) {
       <button className="rs-btn" data-add-light onClick={() => { if (ed.addLight(id)) frameGraph(app); }}>
         Add a light
       </button>
-      <p className="rs-insp__hint">Adds a 3D Light (a lamp, a spot or a window) and wires it into 3D Models.</p>
+      <p className="rs-insp__hint">Adds a Light (a lamp, a spot, a window or a sun) and wires it into 3D Models.</p>
     </div>
   );
 }
