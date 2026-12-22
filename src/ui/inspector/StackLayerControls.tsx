@@ -1,4 +1,4 @@
-import { BLEND_MODES, type BlendMode } from '../../engine/lib/blend-modes';
+import { STACK_BLEND_MODES, type StackBlendMode } from '../../engine/lib/blend-modes';
 import { readLayers, setLayer, type LayerSettings } from '../../engine/lib/stack-layers';
 import type { NodeInstance } from '../../engine/types';
 import { SelectField } from '../components/fields';
@@ -19,7 +19,7 @@ function StackLayerControls({ node, k }: { node: NodeInstance; k: number }) {
       <button className="rs-btn rs-layercard__eye" aria-pressed={!s?.hidden} aria-label={s?.hidden ? 'Show layer' : 'Hide layer'} title={s?.hidden ? 'Show layer' : 'Hide layer'} onClick={() => set({ hidden: !s?.hidden })}>
         <Icon name={s?.hidden ? 'eyeOff' : 'eye'} size={16} />
       </button>
-      {k > 0 && <SelectField large label="Blend" value={s?.blend ?? 'normal'} options={BLEND_MODES} onChange={(v) => set({ blend: v as BlendMode })} />}
+      {k > 0 && <SelectField large label="Blend" value={s?.blend ?? 'normal'} options={STACK_BLEND_MODES} onChange={(v) => set({ blend: v as StackBlendMode })} />}
       <NumberField large label="Opacity" name="Layer opacity" value={s?.opacity ?? usual} min={0} max={1} step={0.01} defaultValue={usual} onChange={(v) => set({ opacity: v })} />
     </div>
   );
