@@ -19,7 +19,7 @@
  */
 import type { ModelPart, ModelValue } from '../../types';
 import { matrixFromQuat, quatFromEuler, type Quat, type Vec3 } from '../physics/rotation';
-import { MAX_SHAPES, TRACE_STEPS, shapeFieldOf, type ShapeField } from './shapes';
+import { MAX_SHAPES, TRACE_STEPS, shapeFieldOf, shapeRes, stretchedMesh, type ShapeField } from './shapes';
 
 export { MAX_SHAPES };
 
@@ -139,31 +139,37 @@ function boxOfPart(part: ModelPart): BoxCollider | null {
   return [...c, ...half].every(Number.isFinite) ? out : null;
 }
 
-/** A part with triangles whose real shape the liquid meets (null: it keeps its box). Posed meshes, stretched parts and box shapes keep the box. */
-function shapeOfPart(part: ModelPart): ShapeCollider | null {
+/** A part with triangles whose real shape the liquid meets (null: it keeps its box). `res`: voxels across its field. */
+function shapeOfPart(part: ModelPart, res: number): ShapeCollider | null {
   const m = part.matrix;
-  const mesh = part.mesh;
-  if (!m || m.length < 16 || !mesh?.indices || mesh.indices.length < 3 || mesh.liveKey) return null;
+  let mesh = part.mesh;
+  if (!m || m.length < 16 || !mesh?.indices || mesh.indices.length < 3) return null;
   const col = (i: number): Vec3 => [m[i * 4], m[i * 4 + 1], m[i * 4 + 2]];
   const axes = [col(0), col(1), col(2)];
   const s = axes.map((v) => Math.hypot(v[0], v[1], v[2]));
-  const size = Math.cbrt(s[0] * s[1] * s[2]);
-  if (!(size > 1e-9) || !Number.isFinite(size) || s.some((v) => Math.abs(v / size - 1) > 0.02)) return null;
-  const field = shapeFieldOf(mesh);
+  let size = Math.cbrt(s[0] * s[1] * s[2]);
+  if (!(size > 1e-9) || !Number.isFinite(size)) return null;
+  // stretched unevenly: the stretch goes into the mesh (steps of about 1%, so a slow squash does not measure it anew every frame)
+  if (s.some((v) => Math.abs(v / size - 1) > 0.02)) {
+    const step = (v: number) => (v > 1e-9 ? Number(v.toPrecision(3)) : 1e-9);
+    mesh = stretchedMesh(mesh, [step(s[0]), step(s[1]), step(s[2])]) as ModelPart['mesh'];
+    size = 1;
+  }
+  const field = shapeFieldOf(mesh, res);
   if (!field) return null;
   const [ax, ay, az] = axes.map((v, i) => [v[0] / s[i], v[1] / s[i], v[2] / s[i]] as Vec3);
   return { c: [m[12], m[13], m[14]], ax, ay, az, size, field };
 }
 
 /**
- * The colliders of the models wired in: the real shape of a part where it has one (at most MAX_SHAPES), else a box per part (a posed 3D Character's parts give their body capsules instead). At most
- * MAX_BOXES boxes and MAX_CAPS capsules are used; `ignored` says how many parts did not fit.
- * `realShapes` off: every part is its box.
+ * The colliders of the models wired in: the real shape of a part where it has one (the MAX_SHAPES largest), else a box per part (a posed
+ * 3D Character's parts give their body capsules instead). At most MAX_BOXES boxes and MAX_CAPS capsules are used; `ignored` says how
+ * many parts did not fit. `realShapes` off: every part is its box.
  */
 export function collidersFromModels(models: readonly (ModelValue | null | undefined)[], realShapes = true): ColliderSet {
   const boxes: BoxCollider[] = [];
   const caps: CapsuleCollider[] = [];
-  const shapes: ShapeCollider[] = [];
+  const solid: { part: ModelPart; box: BoxCollider | null }[] = [];
   let ignored = 0;
   for (const model of models) {
     if (!model || model.kind !== 'model') continue;
@@ -175,17 +181,27 @@ export function collidersFromModels(models: readonly (ModelValue | null | undefi
         }
         continue;
       }
-      const shape = realShapes && shapes.length < MAX_SHAPES ? shapeOfPart(part) : null;
-      if (shape) {
-        shapes.push(shape);
-        continue;
-      }
-      const b = boxOfPart(part);
-      if (!b) continue;
-      if (boxes.length >= MAX_BOXES) ignored++;
-      else boxes.push(b);
+      solid.push({ part, box: boxOfPart(part) });
     }
   }
+  const real = new Map<number, ShapeCollider>();
+  if (realShapes) {
+    const size = (i: number) => (solid[i].box ? Math.hypot(...solid[i].box!.half) : 0);
+    const res = shapeRes(solid.length);
+    for (const i of solid.map((_, i) => i).sort((a, b) => size(b) - size(a) || a - b)) {
+      if (real.size >= MAX_SHAPES) break;
+      const shape = shapeOfPart(solid[i].part, res);
+      if (shape) real.set(i, shape);
+    }
+  }
+  const shapes: ShapeCollider[] = [];
+  solid.forEach(({ box }, i) => {
+    const shape = real.get(i);
+    if (shape) shapes.push(shape);
+    else if (!box) return;
+    else if (boxes.length >= MAX_BOXES) ignored++;
+    else boxes.push(box);
+  });
   return { boxes, caps, ...(shapes.length ? { shapes } : {}), sig: boxes.length || caps.length || shapes.length ? sigOf(boxes, caps, shapes) : '', ignored };
 }
 
@@ -258,7 +274,7 @@ export function packColliders(prev: ColliderSet | null, cur: ColliderSet, t: num
     const { ax, ay, az, w } = blendAxes(s0, s1, t, !!matched, inv);
     const v = velOf(s0.c, s1.c, !!matched, inv);
     const f = s1.field;
-    out.set([...lerp3(s0.c, s1.c, t), s1.size, ...ax, f.open ? 1 : 0, ...ay, 0, ...az, 0, ...v, 0, ...w, 0, ...f.lo, f.voxel, ...f.dims, 0], (SHAPE0 + i * SHAPE_V4) * 4);
+    out.set([...lerp3(s0.c, s1.c, t), s1.size, ...ax, f.open ? 1 + (f.shell ?? 0) * s1.size : 0, ...ay, 0, ...az, 0, ...v, 0, ...w, 0, ...f.lo, f.voxel, ...f.dims, 0], (SHAPE0 + i * SHAPE_V4) * 4);
   }
   return [cur.boxes.length, cur.caps.length, shapes.length];
 }
@@ -611,7 +627,8 @@ function shapeHit(col: Float32Array, o: number, field: ShapeField, shell: number
   const cx = Math.min(nx - 1, Math.max(0, gx));
   const cy = Math.min(ny - 1, Math.max(0, gy));
   const cz = Math.min(nz - 1, Math.max(0, gz));
-  const half = col[o + 7] > 0.5 ? shell : 0;
+  // an open mesh has a thickness: the margin, or more for a coarse field (col[o + 7] - 1)
+  const half = col[o + 7] > 0.5 ? Math.max(shell, col[o + 7] - 1) : 0;
   // outside the field: the value at its edge plus the way there
   const out = Math.hypot(gx - cx, gy - cy, gz - cz) * voxel;
   h.vx = col[o + 16] + col[o + 21] * qz - col[o + 22] * qy;

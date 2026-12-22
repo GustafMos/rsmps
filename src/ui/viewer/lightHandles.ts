@@ -161,3 +161,47 @@ export function partPlace(matrix: readonly number[], light: Pick<LampSpec, 'pos'
   const n = Math.hypot(...turned) || 1;
   return { pos, dir: [turned[0] / n, turned[1] / n, turned[2] / n], scale: Math.hypot(m[0], m[1], m[2]) || 1 };
 }
+
+/* ------------------------------------------------ while playing ------------------------------------------------ */
+
+/** What can change over time, worked out once per graph and host: only these are asked for again while playing. */
+export interface Moves {
+  camera: boolean;
+  /** Lamps with keyed settings. */
+  keyed: string[];
+  /** Lamps with a wired value that changes. */
+  vals: string[];
+  /** Lamps carried somewhere by a node that moves them. */
+  carried: string[];
+}
+
+export function whatMoves(s: {
+  /** A camera is wired into the host and used. */
+  wiredCamera: boolean;
+  cameraVaries: boolean;
+  /** The host has keyed settings: without a wired camera they may move its own. */
+  hostKeyed: boolean;
+  lamps: readonly { id: string; keyed: boolean; valueVaries: boolean; carriedVaries: boolean }[];
+}): Moves {
+  const ids = (f: (l: (typeof s.lamps)[number]) => boolean) => s.lamps.filter(f).map((l) => l.id);
+  return {
+    camera: s.wiredCamera ? s.cameraVaries : s.hostKeyed,
+    keyed: ids((l) => l.keyed),
+    vals: ids((l) => l.valueVaries),
+    carried: ids((l) => l.carriedVaries),
+  };
+}
+
+/** Does anything this lamp's handles depend on move? */
+export const lampMoves = (m: Moves, id: string): boolean => m.camera || m.keyed.includes(id) || m.vals.includes(id) || m.carried.includes(id);
+export const anythingMoves = (m: Moves): boolean => m.camera || m.keyed.length + m.vals.length + m.carried.length > 0;
+
+/** Answers slower than this on average would put the handles visibly behind the picture. */
+export const SLOW_ANSWER_MS = 150;
+export const SLOW_ANSWER_COUNT = 4;
+
+/** Rolling mean of the last answers (ms). One slow first answer alone does not count. */
+export function answersTooSlow(times: readonly number[]): boolean {
+  const last = times.slice(-SLOW_ANSWER_COUNT);
+  return last.length >= 2 && last.reduce((a, b) => a + b, 0) / last.length > SLOW_ANSWER_MS;
+}

@@ -24,11 +24,14 @@ Turns a terrain into a real 3D model made of triangles, so other 3D nodes can us
 - **Look**: How the land is coloured: by height (valleys, hills, peaks) and by steepness (steep = rock). A wired Colors picture replaces it. Choices: Natural; Desert; Snowy; Volcanic; Clay. Starts as Natural.
 - **Detail**: How many triangles the land has. Rough is fast on a phone; Very fine keeps every small gully. Choices: Rough; Medium; Fine; Very fine. Starts as Medium.
 - **Colors**: Wire a picture (a Terrain Heightmap, a painted map) to drape it over the land seen from above. Without one the land is coloured by height and steepness. A color, starting at #66702e.
+- **Crisp detail**: Lights the land from the full height field, so crags and gullies stay sharp even with few triangles. A switch, on to start with.
 - **Width**: How wide the square of land is. Keep it equal to Terrain 3D (default 6) so the two line up. Starts at 6. Goes from 0.5 to 100.
 - **Height**: How tall the mountains are, from the lowest ground to the highest peak. Keep it equal to Terrain 3D (default 1.5). Starts at 1.5. Goes from 0 to 20.
 - **Move X** _(advanced)_: Starts at 0. Goes from -50 to 50.
 - **Move Y** _(advanced)_: Up is positive. At 0 the lowest ground is at -1.5, as in Terrain 3D. Starts at 0. Goes from -20 to 20.
 - **Move Z** _(advanced)_: Starts at 0. Goes from -50 to 50.
+- **Edge slope** _(advanced)_: Slopes the land down to Edge height within this share of its four edges, so it does not end in mid air over a sea. 0 = off. Starts at 0. Goes from 0 to 0.5.
+- **Edge height** _(advanced)_: The terrain height the edges go down to: a little under the Sea level. Starts at 0. Goes from -0.3 to 1.6.
 - **Turn**: Walk around the land in the picture. Used only when no Camera is wired. Starts at 30 degrees. Goes from -180 to 180.
 - **Tilt**: How high you look from. 89 is straight down. Used only when no Camera is wired. Starts at 35 degrees. Goes from 3 to 89.
 - **Size in picture**: How big the land is in the picture. Used only when no Camera is wired. Starts at 1. Goes from 0.3 to 6.
@@ -45,6 +48,7 @@ Turns a terrain into a real 3D model made of triangles, so other 3D nodes can us
 
 - [Terrain](../wires/terrain.md) _(needed)_: A landscape height map.
 - [Camera](../wires/camera.md) _(optional)_: A 3D camera: the point of view, field of view and what it carries with it.
+- [Material](../wires/material.md) _(optional)_: What the surface of a 3D object looks like (color, shine, texture).
 - [Size from](../wires/image.md) _(optional)_: A picture (one frame of a picture or video).
 
 ## Wires out

@@ -12,7 +12,7 @@ A real 3D model made of meshes.
 
 A wire joins an output to an input of the same type. Sockets are colored by type, and the app refuses a wire that does not fit.
 
-## Nodes that make 3d model (36)
+## Nodes that make 3d model (39)
 
 - [Copies Along Path](../nodes/copies-path.md)
 - [Tube Along Path](../nodes/tube-path.md)
@@ -20,6 +20,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Fog](../nodes/fog-3d.md)
 - [Liquid 3D](../nodes/liquid-3d.md)
 - [Smoke & Fire 3D](../nodes/smoke-fire-3d.md)
+- [Water Surface](../nodes/water-surface.md)
 - [Flowers](../nodes/flowers.md)
 - [Grass](../nodes/grass.md)
 - [Rock](../nodes/rock.md)
@@ -39,8 +40,10 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [3D Object](../nodes/object-3d.md)
 - [Decal](../nodes/picture-on-surface.md)
 - [Scatter on Surface](../nodes/scatter-surface.md)
+- [Group 3D](../nodes/group-3d.md)
 - [Jelly 3D](../nodes/jelly-3d.md)
 - [Noise Deform 3D](../nodes/lumpy-3d.md)
+- [Model Array](../nodes/model-array.md)
 - [Sculpt 3D](../nodes/sculpt-3d.md)
 - [Smooth 3D](../nodes/smooth-3d.md)
 - [Copy to Points](../nodes/copies-on-points.md)
@@ -51,7 +54,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Surface from Points](../nodes/surface-from-points.md)
 - [Mesh Warp 3D](../nodes/mesh-warp-3d.md)
 
-## Nodes that take 3d model (27)
+## Nodes that take 3d model (29)
 
 - [Copies Along Path](../nodes/copies-path.md)
 - [Explosion 3D](../nodes/explosion-3d.md)
@@ -69,8 +72,10 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Scatter on Surface](../nodes/scatter-surface.md)
 - [3D Scene](../nodes/scene-3d.md)
 - [Relight](../nodes/relight.md)
+- [Group 3D](../nodes/group-3d.md)
 - [Jelly 3D](../nodes/jelly-3d.md)
 - [Noise Deform 3D](../nodes/lumpy-3d.md)
+- [Model Array](../nodes/model-array.md)
 - [Sculpt 3D](../nodes/sculpt-3d.md)
 - [Smooth 3D](../nodes/smooth-3d.md)
 - [Copy to Points](../nodes/copies-on-points.md)

@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { harness } from '../../lib/mask-test';
 import { pathFromFrame } from '../../lib/path';
-import type { PathValue } from '../../types';
+import type { PathValue, Vec3 } from '../../types';
+import { rotationZYX } from '../../lib/gen-common';
+import { parsePathPoints, pointsPath, smoothThrough } from '../../lib/path-shapes';
+import { poseOnPath } from '../../lib/path-follow';
 
 const lit = (px: { at(x: number, y: number): number[] }, w: number, h: number) => {
   let n = 0;
@@ -74,5 +77,53 @@ describe('path-3d', () => {
     const row = (y: number) => { for (let x = 0; x < 64; x++) if (top.at(x, y)[3] > 128) return true; return false; };
     expect(row(32)).toBe(true);
     expect(lit(top, 64, 64)).toBeGreaterThan(100);
+  });
+});
+
+describe('3D Path from points', () => {
+  const arc = (steps: number): Vec3[] => [...Array.from({ length: steps + 1 }, (_, i): Vec3 => {
+    const a = (i / steps) * (Math.PI / 2);
+    return [2 - 2 * Math.cos(a), 2 - 2 * Math.sin(a), 0];
+  }), [3, 0, 0]];
+  const up = (rot: readonly number[]) => {
+    const m = rotationZYX(rot[0], rot[1], rot[2]);
+    return [m[1], m[4], m[7]];
+  };
+
+  it('reads rows and JSON', () => {
+    expect(parsePathPoints('0,1,2; 3 4 5\n\nbad\n3 4 5')).toEqual([[0, 1, 2], [3, 4, 5]]);
+    expect(parsePathPoints('[[0,0,0],[1,0,0]]')).toHaveLength(2);
+    expect(parsePathPoints(Array.from({ length: 600 }, (_, i) => `${i},0,0`).join('\n'))).toHaveLength(512);
+  });
+
+  it('does not overshoot a quarter pipe, with or without a straight wall above it', () => {
+    for (const pts of [arc(3), arc(6), [[0, 3, 0] as Vec3, [0, 2.5, 0] as Vec3, ...arc(4)]]) {
+      for (const p of smoothThrough(pts, false, 1)) {
+        expect(p[0]).toBeGreaterThan(-1e-3);
+        expect(p[1]).toBeGreaterThan(-1e-3);
+        const r = Math.hypot(p[0] - 2, p[1] - 2);
+        if (p[0] <= 2 && p[1] <= 2) expect(Math.abs(r - 2)).toBeLessThan(0.05);
+      }
+    }
+  });
+
+  it('Up: Path keeps the wheels on the ramp from a vertical top to the flat', () => {
+    for (const pts of [arc(3), [[0, 3, 0] as Vec3, [0, 2.5, 0] as Vec3, ...arc(4)]]) {
+      const path = pointsPath(pts, false, 1);
+      let prev: number[] | null = null;
+      for (let i = 0; i <= 100; i++) {
+        const pose = poseOnPath(path, i / 100, true, 0, 1, 'path');
+        const u = up(pose.rot);
+        // up points into the pipe (towards its axis) on the bend, straight up on the floor
+        const [x, y] = [pose.pos[0], pose.pos[1]];
+        const want = x < 2 && y < 2 ? [2 - x, 2 - y] : x >= 2 ? [0, 1] : [1, 0];
+        const l = Math.hypot(want[0], want[1]);
+        expect((u[0] * want[0] + u[1] * want[1]) / l).toBeGreaterThan(0.98);
+        if (prev) expect(u[0] * prev[0] + u[1] * prev[1] + u[2] * prev[2]).toBeGreaterThan(0.95);
+        prev = u;
+      }
+      // the way back up faces the other way, wheels still on the ramp
+      expect(up(poseOnPath(path, 0.3, true, 0, -1, 'path').rot)[0]).toBeGreaterThan(0.2);
+    }
   });
 });
