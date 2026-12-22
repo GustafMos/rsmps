@@ -4,6 +4,30 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+## [0.90.0-beta.53] - 2026-12-22
+
+Materials that behave like real ones, 42 ready to use, and bricks you can feel. Big 3D scenes open and play much faster.
+
+### Added
+- **Material: new kind Physical.** Color, Metallic, Roughness and Transmission are enough for plastic, metal, glass, wood or stone. Advanced settings has IOR, Coat, Sheen, Subsurface, Anisotropy and Thin film. It looks the same in the normal view and Raytraced, and a picture or mask can be wired into the main sliders.
+- **42 ready materials**: wood, leather, fabrics, stone, brick, metals, glass, grip tape and more. Every one is made of nodes: **Place on node graph** opens it as a group you can edit.
+- **Height does** on a Material: Bump only shades, Displacement moves the surface in a 3D Scene so the outline and shadows follow, Both does both. Height level and Steepest slope shape it. Displacement needs a 3D Scene and a model that keeps its shape.
+- **Mix Material** (new node): two materials in one, by a slider or place by place with a mask. With Blend by height the higher one breaks through at the edges: moss on brick, rust on steel.
+- Five new seamless textures: Texture Noise, Texture Tiles, Texture Wave, Texture Weave and Texture Scratches.
+- 3D Scene: Reflections also work on flat Physical floors.
+- Model Array: **Height variety**, and **Color choices**: list colors per part (walls, roof, door) and each copy takes one, never the same as its neighbor. 3D Modeler has a Part name so Color choices can find it.
+- A notice, "Graphics memory is full, so playback is slow", with a Memory settings button, when the limit is too small for the project.
+- AI assistant: it can list the ready materials and use them by name in a scene, and copies can differ in color, size, turn and height.
+
+### Changed
+- **3D scenes with many modeled shapes open and play much faster.** Shapes are built once and kept, a 3D Modeler that only feeds a scene no longer draws a picture nobody sees, and the big 3D shaders are prepared side by side.
+- **Graphics memory**: a strong graphics card now gets 2048 MB by default. It could land on 384 MB when the browser hid the real amount of memory, and heavy 3D scenes then played at a few pictures a second. Playing also borrows memory nothing else is using.
+- Material textures keep their real size on every object and stay on it when it moves. With Wrapped box, bricks and grain run around the corners of a box. Saved projects keep their look.
+- **Rain looks like rain.** New Rain nodes have thin, see-through drops that pick up the light around them, and fine spray where they land instead of white beads. Splash detail (Advanced settings) sets the spray. Saved projects keep their look.
+
+### Fixed
+- The preview no longer starts playback at 25% after the viewer was small for a moment (page load, or enlarging a small viewer): it follows the viewer's size back up at once.
+
 ## [0.90.0-beta.52] - 2026-12-22
 
 Hide parts of any layer with a mask, pack layers into groups, and walk around the rain. 3D scenes get reflections and smoother edges.

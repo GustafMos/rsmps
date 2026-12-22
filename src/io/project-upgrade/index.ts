@@ -25,13 +25,19 @@ export interface UpgradeStep {
   run(doc: GraphDoc): GraphDoc;
 }
 
+/** The demo step is only for trying the "older version" dialog: a QA build (VITE_RSMPS_QA=1) AND `?upgrade-demo` in the page address. */
+export function wantsDemoStep(qa: unknown, search: string): boolean {
+  return !!qa && /[?&]upgrade-demo\b/.test(search);
+}
+
 /**
  * The chain, oldest first. Empty until a release really changes behaviour.
- * QA only: a build made with VITE_RSMPS_QA=1 adds one harmless demo step so the "older version" dialog can be screenshotted.
+ * QA only: a build made with VITE_RSMPS_QA=1 and opened with `?upgrade-demo` adds one harmless demo step, so the "older version"
+ * dialog can be tried and screenshotted. Without the flag a QA build has none; a normal build never has it.
  */
 export const UPGRADE_STEPS: UpgradeStep[] = [];
 
-if (import.meta.env?.VITE_RSMPS_QA) {
+if (wantsDemoStep(import.meta.env?.VITE_RSMPS_QA, typeof location === 'undefined' ? '' : location.search)) {
   UPGRADE_STEPS.push({
     from: 1,
     to: 2,

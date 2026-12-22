@@ -3,7 +3,7 @@ import { GROUP_TYPE } from '../../engine/group';
 import { createGraph } from '../../engine/graph';
 import type { GraphDoc, NodeInstance } from '../../engine/types';
 import { parseGraph } from '../projects';
-import { UPGRADE_STEPS, currentEdition, editionLabel, editionOf, isNewer, isOlder, mapNodesDeep, planUpgrade, runUpgrade, stampSave, APP_VERSION, type UpgradeStep } from './index';
+import { UPGRADE_STEPS, currentEdition, editionLabel, editionOf, isNewer, isOlder, mapNodesDeep, planUpgrade, runUpgrade, stampSave, wantsDemoStep, APP_VERSION, type UpgradeStep } from './index';
 
 const node = (id: string, type = 'blur', params: Record<string, unknown> = {}): NodeInstance => ({ id, type, x: 0, y: 0, params });
 const doc = (nodes: NodeInstance[] = [node('a')], extra: Partial<GraphDoc> = {}): GraphDoc => ({ ...createGraph('T'), nodes, ...extra });
@@ -24,6 +24,15 @@ describe('project upgrade steps', () => {
     expect(UPGRADE_STEPS).toEqual([]);
     expect(currentEdition()).toBe(1);
     expect(isOlder(doc())).toBe(false);
+  });
+
+  it('adds the demo step only in a QA build opened with ?upgrade-demo', () => {
+    expect(wantsDemoStep('1', '')).toBe(false);
+    expect(wantsDemoStep('1', '?safe')).toBe(false);
+    expect(wantsDemoStep('1', '?upgrade-demo')).toBe(true);
+    expect(wantsDemoStep('1', '?safe&upgrade-demo')).toBe(true);
+    expect(wantsDemoStep(undefined, '?upgrade-demo')).toBe(false);
+    expect(wantsDemoStep('', '?upgrade-demo')).toBe(false);
   });
 
   it('chains steps in order and reports their changes', () => {
