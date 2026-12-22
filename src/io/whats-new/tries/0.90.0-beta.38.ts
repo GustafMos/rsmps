@@ -14,9 +14,9 @@ export const TRIES: Try[] = [
     steps: [
       'Open the Speed panel from the viewer’s "..." menu.',
       'Drag it by its title row to another place.',
-      'Fold it to one line, then pop it out into its own window.',
+      'Fold and unfold it, drag its bottom-right corner to resize it, and on a computer pop it out into its own window.',
     ],
-    expect: 'The panel goes where you drag it, folds to one line, and opens in its own window.',
+    expect: 'On a phone it starts as one small line. It goes where you drag it, takes the size you give it, folds to one line, and on a computer opens in its own window.',
     nodes: [
       { id: 'noise', type: 'noise', at: [0, 0], label: 'Noise', params: { evolution: 2 } },
       { id: 'glow', type: 'bloom', at: [320, 0], label: 'Bloom' },
@@ -83,7 +83,7 @@ export const TRIES: Try[] = [
     version: '0.90.0-beta.38',
     title: 'Mesh Warp: pull past a fold',
     steps: ['Proportional Edit is on. Drag a middle point far across the points beside it.', 'Drag it back.'],
-    expect: 'The point follows your finger all the way, the points in its way move ahead of it and nothing overlaps. Dragging back puts them where they were.',
+    expect: 'The point follows your finger all the way, only the points in its way move ahead of it, the rest of the picture stays, and nothing overlaps. Dragging back puts them where they were.',
     nodes: [
       { id: 'pic', type: 'test-pattern', at: [0, 0], label: 'Test Pattern' },
       { id: 'warp', type: 'mesh-warp', at: [320, 0], label: 'Mesh Warp', params: { soft: true, softRadius: 0.25 } },
@@ -97,7 +97,7 @@ export const TRIES: Try[] = [
     version: '0.90.0-beta.38',
     title: 'Fragment Grid glass tiles',
     steps: ['Look at the word through the tiles.', 'In Fragment Grid, change Refraction and Bevel.', 'Set Tile material back to Flat.'],
-    expect: 'Each tile bends the word a little like cut glass, with a bright top-left edge and a faint shine. Flat looks as before.',
+    expect: 'Every tile is a pane of beveled glass: sharp ground edges that bend the word, bright at the top left and dark at the bottom right, with a reflection across the middle. Flat has none of it.',
     nodes: [
       { id: 'word', type: 'text', at: [0, 0], label: 'Your word', params: { text: 'GLASS', fontSize: 320, weight: 900 } },
       { id: 'grid', type: 'fragment-grid', at: [320, 0], label: 'Fragment Grid', params: { material: 'glass' } },
@@ -111,7 +111,7 @@ export const TRIES: Try[] = [
     version: '0.90.0-beta.38',
     title: 'Fluid 2D smoke in colour',
     steps: ['Press Play.', 'In Fluid 2D’s Advanced settings try other Color ramp choices.'],
-    expect: 'Green smoke that still curls and swirls like smoke, not shaped like a flame. Other ramps dye it in their colours.',
+    expect: 'Green smoke that still curls and swirls like smoke, not shaped like a flame. Other ramps dye it in their colours. The Color setting is hidden while a ramp is on, because the ramp replaces it.',
     nodes: [
       { id: 'fluid', type: 'fluid-2d', at: [0, 0], label: 'Fluid 2D', params: { look: 'smoke', dyeRamp: 'green' } },
       { id: 'out', type: 'image-out', at: [320, 0], label: 'Output', params: { enabled: false } },

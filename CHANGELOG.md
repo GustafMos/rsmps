@@ -31,8 +31,11 @@ Big point clouds keep their selections and formulas on the graphics card.
 - AI assistant: new check_model tool measures recipe parts (size, closed, volume, gaps between parts) and returns a small preview picture, with no GPU. Also `rsmps model check` on the command line.
 - New dependency manifold-3d (Apache-2.0) for cut / join / common, loaded only when a recipe uses them.
 - **Live Depth** (new node): a depth map of your camera or a playing video that keeps up live, with no button to press. White is near. The picture and the depth stay on the graphics card. Needs the AI depth model from Plugins, AI models; until then it shows a quick guess. For a video file you will export, AI Depth is still the steadier choice.
+- **Auto level on the Oscilloscope.** A quiet phone microphone draws as big a wave as a song. On for new Oscilloscopes and in the Scope Waterfall template; saved projects keep their look.
 
 ### Changed
+- Fragment Grid's Glass tiles are panes of beveled glass: sharp ground edges that bend the picture and split its colors a little, light at the top left, shade at the bottom right, a reflection across the middle. The glass also shows over see-through parts. It looked like soft gradients before.
+- Infinite Zoom with a Delay per level does far less work for the same picture (about 4 times faster in a browser drawing in software), which is what held back the Scope Waterfall.
 - Speed on a new Repeat or Loop Group no longer shortens its loop: it starts over every Loop length seconds, and a faster speed just plays more inside that time. Repeats and Loop Groups in older projects keep their timing (the new "Hold loop length" switch, under Advanced settings, is off on them). The line on the node now says how often it really starts over.
 - Tear Apart's view now stands still while the pieces come apart. Strands and pieces can leave the picture.
 - Without a Shot camera, frozen points stand in the middle of the room facing the camera, so a normal 3D Camera sees them. The Camera input is now called Shot camera.
@@ -52,6 +55,9 @@ Big point clouds keep their selections and formulas on the graphics card.
 - Image to 3D: on a live picture the automatic outline grid stops at 256 cells (about 4 times cheaper). Type a number under Silhouette grid for more precise outlines.
 
 ### Fixed
+- The Speed panel on a phone starts as one small line at the bottom of the view, opens to a small panel, and can be moved and resized (it covered the whole view). On a computer it can be resized too.
+- Mesh Warp with Proportional Edit: a long pull pushes only the points in its way. The rest of the picture stays in place instead of sliding off the viewer.
+- Fluid 2D hides Color while a Color ramp or flame colors replace it (changing it did nothing).
 - Icing from Coating and sprinkles from Scatter on Surface now turn with the model instead of sliding round to face up. They also no longer rebuild while the model spins, turns, moves or grows evenly, so it is lighter. For snow that should always lie on top, set "Top is: Straight up" (the old way; on Scatter on Surface it is under advanced). Existing projects with a turned model will look different until you switch.
 - A new Decal stays on its spot when the model turns, instead of sliding over it. Decals in projects you already saved keep their old behavior, so no sticker moves; to switch one, set "Moves with" to "The model" under Advanced settings.
 - Orbit view turns around frozen points instead of catching them again from the new side, and starts from the view you already see on Draw Points, Freeze into Points and Tear Apart.
