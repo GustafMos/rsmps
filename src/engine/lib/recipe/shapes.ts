@@ -25,7 +25,7 @@ export function signedVolume(m: EditMesh): number {
   return v;
 }
 
-const orient = (m: EditMesh): EditMesh => (signedVolume(m) < 0 ? { v: m.v, f: m.f.map((f) => f.slice().reverse()) } : m);
+export const orient = (m: EditMesh): EditMesh => (signedVolume(m) < 0 ? { v: m.v, f: m.f.map((f) => f.slice().reverse()) } : m);
 
 export function box(w: number, h: number, d: number): EditMesh {
   const v: number[] = [];
@@ -201,8 +201,8 @@ export function roundPath(pts: V3[], round: number, closed: boolean): V3[] {
   return clean;
 }
 
-/** A round tube along the points. Closed paths make a loop with no ends; open ones get flat caps. Returns null when the path doubles back. */
-export function pipe(r: number, pts: V3[], sides: number, closed: boolean): EditMesh | null {
+/** One "right" and "up" per point of a path, carried along it without sudden turns. `seam` is the twist that closes a loop. Null when the path doubles back. */
+function frames(pts: V3[], closed: boolean): { u: V3[]; w: V3[]; seam: number } | null {
   const n = pts.length;
   if (n < 2 || (closed && n < 3)) return null;
   const legs: V3[] = [];
@@ -223,21 +223,16 @@ export function pipe(r: number, pts: V3[], sides: number, closed: boolean): Edit
     const prev = normals[i - 1];
     normals.push(unit(sub(prev, mul(tangent[i], dot(prev, tangent[i])))));
   }
-  let twist = 0;
+  let seam = 0;
   if (closed) {
     const back = unit(sub(normals[n - 1], mul(tangent[0], dot(normals[n - 1], tangent[0]))));
-    twist = Math.atan2(dot(cross(back, first), tangent[0]), dot(back, first));
+    seam = Math.atan2(dot(cross(back, first), tangent[0]), dot(back, first));
   }
-  const v: number[] = [];
-  for (let i = 0; i < n; i++) {
-    const u = normals[i];
-    const w = cross(tangent[i], u);
-    for (let s = 0; s < sides; s++) {
-      const a = (s / sides) * Math.PI * 2 + (twist * i) / n;
-      const p = add(pts[i], add(mul(u, r * Math.cos(a)), mul(w, r * Math.sin(a))));
-      v.push(p[0], p[1], p[2]);
-    }
-  }
+  return { u: normals, w: normals.map((u, i) => cross(tangent[i], u)), seam };
+}
+
+/** Rings of points joined up, with flat ends when the path is open. */
+function skin(v: number[], n: number, sides: number, closed: boolean): EditMesh {
   const f: number[][] = [];
   for (let i = 0; i < (closed ? n : n - 1); i++) {
     const a = i * sides;
@@ -252,4 +247,53 @@ export function pipe(r: number, pts: V3[], sides: number, closed: boolean): Edit
     f.push(Array.from({ length: sides }, (_, s) => (n - 1) * sides + s));
   }
   return orient(compact({ v, f }).mesh);
+}
+
+/** A round tube along the points. Closed paths make a loop with no ends; open ones get flat caps. Returns null when the path doubles back. */
+export function pipe(r: number, pts: V3[], sides: number, closed: boolean): EditMesh | null {
+  const frame = frames(pts, closed);
+  if (!frame) return null;
+  const n = pts.length;
+  const v: number[] = [];
+  for (let i = 0; i < n; i++) {
+    for (let s = 0; s < sides; s++) {
+      const a = (s / sides) * Math.PI * 2 + (frame.seam * i) / n;
+      const p = add(pts[i], add(mul(frame.u[i], r * Math.cos(a)), mul(frame.w[i], r * Math.sin(a))));
+      v.push(p[0], p[1], p[2]);
+    }
+  }
+  return skin(v, n, sides, closed);
+}
+
+/** Extra points on long legs, so a twist or a change of size runs smoothly along them. */
+export function divide(pts: V3[], pieces: number): V3[] {
+  const total = pts.reduce((s, p, i) => (i ? s + len(sub(p, pts[i - 1])) : 0), 0);
+  const out: V3[] = [pts[0]];
+  for (let i = 1; i < pts.length; i++) {
+    const n = Math.max(1, Math.round((len(sub(pts[i], pts[i - 1])) / total) * pieces));
+    for (let k = 1; k <= n; k++) out.push(add(pts[i - 1], mul(sub(pts[i], pts[i - 1]), k / n)));
+  }
+  return out;
+}
+
+/** Any outline pushed along a path: outline x is to the side, y is up on a level path. `end` = size at the end, `twist` degrees over the whole length. */
+export function sweep(outline: P2[], pts: V3[], closed: boolean, twist: number, end: number): EditMesh | null {
+  const frame = frames(pts, closed);
+  if (!frame) return null;
+  const n = pts.length;
+  const along = [0];
+  for (let i = 1; i < n; i++) along.push(along[i - 1] + len(sub(pts[i], pts[i - 1])));
+  const total = along[n - 1] + (closed ? len(sub(pts[0], pts[n - 1])) : 0);
+  const v: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const t = along[i] / total;
+    const a = (frame.seam * i) / n + ((twist * Math.PI) / 180) * t;
+    const k = 1 + (end - 1) * t;
+    for (const [x, y] of outline) {
+      const [rx, ry] = [(x * Math.cos(a) - y * Math.sin(a)) * k, (x * Math.sin(a) + y * Math.cos(a)) * k];
+      const p = add(pts[i], add(mul(frame.u[i], rx), mul(frame.w[i], ry)));
+      v.push(p[0], p[1], p[2]);
+    }
+  }
+  return skin(v, n, outline.length, closed);
 }

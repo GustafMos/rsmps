@@ -7,6 +7,7 @@ import type { Registry } from '../engine/define';
 import { Engine } from '../engine/engine';
 import { Gpu, createHeadlessDevice } from '../engine/gpu/gpu';
 import { loadBooleans } from '../engine/lib/recipe';
+import { modelerShape } from '../engine/lib/recipe/node';
 import type { GraphDoc, ImageValue, MaskValue } from '../engine/types';
 import { errorMessage } from '../io/util';
 import { NodeHost } from './host';
@@ -83,6 +84,16 @@ export function createPictureRenderer(registry: Registry, o: { device?: () => Pr
       for (const n of graph.nodes) {
         const assets = n.params.assets;
         if (!n.bypass && Array.isArray(assets)) for (const id of assets) if (typeof id === 'string') await host.register(id);
+      }
+      // a 3D Modeler draws a plain cube when its recipe is bad, so say which and why
+      for (const n of graph.nodes) {
+        if (n.bypass || n.type !== 'modeler-3d') continue;
+        let shape = modelerShape(n.params);
+        if (shape.pending) {
+          await loadBooleans();
+          shape = modelerShape(n.params);
+        }
+        if (shape.error) warnings.add(`${n.label ?? n.id}: recipe error, a plain cube is drawn instead: ${shape.error}`);
       }
       const frames: Buffer[] = [];
       for (const t of times) {

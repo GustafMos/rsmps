@@ -26,6 +26,32 @@ export function loadBooleans(): Promise<void> {
   return loading;
 }
 
+/** manifold's triangles as a polygon mesh of ours. */
+function fromManifold(g: ReturnType<InstanceType<ManifoldToplevel['Manifold']>['getMesh']>): EditMesh {
+  const to = Array.from({ length: g.vertProperties.length / g.numProp }, (_, i) => i);
+  for (let i = 0; i < (g.mergeFromVert?.length ?? 0); i++) to[g.mergeFromVert[i]] = g.mergeToVert[i];
+  const v: number[] = [];
+  for (let i = 0; i < to.length; i++) v.push(g.vertProperties[i * g.numProp], g.vertProperties[i * g.numProp + 1], g.vertProperties[i * g.numProp + 2]);
+  const f: number[][] = [];
+  for (let i = 0; i < g.triVerts.length; i += 3) f.push([to[g.triVerts[i]], to[g.triVerts[i + 2]], to[g.triVerts[i + 1]]]);
+  return mergeFlat(compact({ v, f }).mesh);
+}
+
+/** The union of flat outlines (counter-clockwise, in XY) pushed out along Z, centred. Null when there is nothing. */
+export function extrudeUnion(outlines: [number, number][][], depth: number): EditMesh | null {
+  const { CrossSection } = wasm!;
+  const flat = new CrossSection(outlines) // counter-clockwise outlines, united;
+  const solid = flat.extrude(depth);
+  try {
+    if (solid.isEmpty()) return null;
+    const m = fromManifold(solid.getMesh());
+    return { v: m.v.map((x, i) => (i % 3 === 2 ? x - depth / 2 : x)), f: m.f };
+  } finally {
+    flat.delete();
+    solid.delete();
+  }
+}
+
 /** Null when a solid is not closed (manifold-3d refuses it) or nothing is left. */
 export function booleanMesh(op: BooleanOp, a: EditMesh, b: EditMesh): EditMesh | 'open' | 'empty' {
   const { Manifold, Mesh } = wasm!;
@@ -45,14 +71,7 @@ export function booleanMesh(op: BooleanOp, a: EditMesh, b: EditMesh): EditMesh |
     const r = op === 'cut' ? x.subtract(y) : op === 'join' ? x.add(y) : x.intersect(y);
     made.push(r);
     if (r.isEmpty()) return 'empty';
-    const g = r.getMesh();
-    const to = Array.from({ length: g.vertProperties.length / g.numProp }, (_, i) => i);
-    for (let i = 0; i < (g.mergeFromVert?.length ?? 0); i++) to[g.mergeFromVert[i]] = g.mergeToVert[i];
-    const v: number[] = [];
-    for (let i = 0; i < to.length; i++) v.push(g.vertProperties[i * g.numProp], g.vertProperties[i * g.numProp + 1], g.vertProperties[i * g.numProp + 2]);
-    const f: number[][] = [];
-    for (let i = 0; i < g.triVerts.length; i += 3) f.push([to[g.triVerts[i]], to[g.triVerts[i + 2]], to[g.triVerts[i + 1]]]);
-    return mergeFlat(compact({ v, f }).mesh);
+    return fromManifold(r.getMesh());
   } catch (e) {
     if (e instanceof Error && (e.message === 'open' || e.name === 'ManifoldError')) return 'open';
     throw e;
