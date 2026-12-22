@@ -98,6 +98,15 @@ const phase = async <T>(name: string, fn: () => T | Promise<T>): Promise<T> => {
 const LIGHT_CLAMP = 32;
 /** One tile slower than this at the smallest tile size: the card is too slow for this scene. */
 const TOO_SLOW_TILE_MS = 200;
+/**
+ * For a headless caller that takes pictures (src/cli/picture.ts). `keep`: a name for "this graph at this moment": the sum of an export
+ * picture stays on the card under it, and the next ask for the same picture goes on from there. `last`: how many samples the last
+ * export picture has and how many it asked for (null: it was not traced).
+ */
+export const rtExport: { keep: string | null; last: { done: number; asked: number } | null } = { keep: null, last: null };
+/** So many export pictures are kept at most. */
+const MAX_KEPT = 2;
+
 /** The limit in force (a box so a test on a software card, whose speed varies from run to run, can switch the slow-card refusal off; nothing else changes it). */
 export const rtLimits: { tooSlowTileMs: number; askBudgetMs: number; /** A fixed tile edge for a test (unset: tiles follow the card's speed). */ tile?: number } = { tooSlowTileMs: TOO_SLOW_TILE_MS, askBudgetMs: ASK_BUDGET_MS };
 const IDLE_MS = 20_000;
@@ -143,6 +152,8 @@ interface DeviceState {
   scenes: RtScene[];
   /** Pictures in progress, least recently used first. */
   entries: Entry[];
+  /** Export pictures that can go on (rtExport.keep), newest last. */
+  kept: { key: string; accum: RtAccum; passes: number; cut: { y: number; x: number; band: number; ms: number; tiles: number } | null }[];
   /** Keys that cannot be traced here, with the note to show. */
   refused: Map<string, string>;
   /** The key and time of the last preview ask, and when the picture last changed under a quick succession of asks (the view is moving). */
@@ -316,7 +327,7 @@ function requestHash(r: RtRequest, parts: readonly ModelPart[]): { key: string; 
 function stateOf(gpu: NodeGpu): DeviceState {
   let st = states.get(gpu.device);
   if (!st) {
-    st = { gpu, asked: [], scenes: [], entries: [], refused: new Map(), lastKey: null, lastAt: 0, movedAt: 0, byScene: new Map(), low: null };
+    st = { gpu, asked: [], scenes: [], entries: [], kept: [], refused: new Map(), lastKey: null, lastAt: 0, movedAt: 0, byScene: new Map(), low: null };
     states.set(gpu.device, st);
     live.set(gpu.device, st);
   }
@@ -345,6 +356,8 @@ function refuse(st: DeviceState, key: string, why: string): void {
 
 function freeState(st: DeviceState): void {
   for (const e of st.entries) destroyAccum(st.gpu, e.accum);
+  for (const k of st.kept) destroyAccum(st.gpu, k.accum);
+  st.kept = [];
   for (const s of st.scenes) destroyScene(st.gpu, s);
   if (st.low) destroyAccum(st.gpu, st.low.accum);
   st.entries = [];
@@ -615,15 +628,23 @@ async function traceNow(ctx: ModelRenderCtx, r: RtRequest): Promise<RtAnswer> {
   if (ctx.quality === 'final') {
     const scene = await sceneOf();
     if (!scene) return raster;
-    const accum = await G(() => createAccum(gpu, r.width, r.height));
+    // the same picture as one that was kept: it goes on where it stopped
+    const name = rtExport.keep === null ? null : `${rtExport.keep} ${seed} ${r.width}x${r.height}`;
+    let kept = name === null ? undefined : st.kept.find((k) => k.key === name);
+    if (kept) st.kept = st.kept.filter((k) => k !== kept);
+    const accum = kept?.accum ?? (await G(() => createAccum(gpu, r.width, r.height)));
+    let done = kept?.passes ?? 0;
+    let cut = kept?.cut ?? null;
+    let stays = false;
     try {
       rtStats.traceCalls++;
-      let done = r.passes;
-      let cut: { y: number; x: number; band: number; ms: number; tiles: number } | null = null;
-      if (ctx.deadline === undefined) await phase('trace', () => tracePasses(gpu, scene, frame, accum, 0, r.passes, 0));
-      else {
+      const before = done;
+      if (ctx.deadline === undefined) {
+        if (done < r.passes) await phase('trace', () => tracePasses(gpu, scene, frame, accum, done, r.passes - done, 0, { resume: cut ?? undefined }));
+        done = r.passes;
+        cut = null;
+      } else {
         // a caller with a time limit: passes in slices, leaving room to denoise and hand the picture back
-        done = 0;
         const reserve = Math.min(1000 + (r.width * r.height) / 500, 0.4 * Math.max(0, ctx.deadline - performance.now()));
         while (done < r.passes) {
           // the first pass may use the reserve too: without it there is no picture
@@ -633,17 +654,23 @@ async function traceNow(ctx: ModelRenderCtx, r: RtRequest): Promise<RtAnswer> {
           done += await phase('trace', () => tracePasses(gpu, scene, frame, accum, done, r.passes - done, Math.min(left, 1000), { resume: cut ?? undefined, stop, tile: rtLimits.tile }));
           cut = stop.band > 0 ? stop : null;
         }
-        if (done < 1) {
-          note(NOTE_NO_TIME);
-          return raster;
-        }
-        if (done < r.passes) note(`Raytraced · stopped at ${done} of ${r.passes} samples`);
       }
-      rtStats.passes += done;
+      rtExport.last = { done, asked: r.passes };
+      if (name !== null) {
+        stays = true;
+        st.kept.push({ key: name, accum, passes: done, cut });
+        while (st.kept.length > MAX_KEPT) destroyAccum(gpu, st.kept.shift()!.accum);
+      }
+      if (done < 1) {
+        note(NOTE_NO_TIME);
+        return raster;
+      }
+      if (done < r.passes) note(`Raytraced · stopped at ${done} of ${r.passes} samples`);
+      rtStats.passes += done - before;
       const out = await phase('resolve', () => G(() => resolve(r, gpu, accum, done, cut)));
       return { kind: 'picture', image: out.image, depth: out.depth };
     } finally {
-      destroyAccum(gpu, accum);
+      if (!stays) destroyAccum(gpu, accum);
     }
   }
 

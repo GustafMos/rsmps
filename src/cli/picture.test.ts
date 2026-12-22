@@ -42,4 +42,14 @@ describe('headless pictures', () => {
     expect(r.png.length).toBeGreaterThan(1000);
     expect(r.warnings.join('\n')).toMatch(/stopped at \d+ of 64 samples|no time for|were drawn in time/);
   }, 60000);
+
+  it('a best picture asked for again goes on with the samples it has', async () => {
+    const render = createPictureRenderer(registry);
+    const ask = { size: 96, quality: 'best' as const, byMs: 8000, limitMs: 60000 };
+    const first = await render(scene({ raytraced: true }), ask);
+    const second = await render(scene({ raytraced: true }), ask);
+    expect(first.samples?.asked).toBe(256);
+    expect(first.samples!.done).toBeGreaterThan(0);
+    expect(second.samples!.done).toBeGreaterThan(Math.min(255, first.samples!.done));
+  }, 120000);
 });
