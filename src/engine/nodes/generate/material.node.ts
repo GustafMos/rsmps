@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import type { MaterialValue } from '../../types';
+import { rateClock, rateTurns } from '../../lib/rate-clock';
 
 const TAU = Math.PI * 2;
 
@@ -59,7 +60,7 @@ export default defineNode({
     toonBands: { type: 'number', default: 3, min: 2, max: 8, step: 1, integer: true, label: 'Toon bands', group: 'Toon', visibleIf: (p) => p.model === 'toon' },
     outline: { advanced: true, type: 'number', default: 0.25, min: 0, max: 0.7, step: 0.01, label: 'Outline width', group: 'Toon', hint: 'Dark edge where the surface turns away from the viewer.', visibleIf: (p) => p.model === 'toon' },
     scanLines: { advanced: true, type: 'number', default: 10, min: 2, max: 200, step: 1, softMax: 60, label: 'Scanlines per unit', group: 'Hologram', visibleIf: (p) => p.model === 'hologram' },
-    holoCycles: { advanced: true, type: 'number', default: 0, min: 0, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Scan motion', group: 'Hologram', hint: '0 = still. Whole cycles per loop, so it loops exactly.', visibleIf: (p) => p.model === 'hologram' },
+    holoCycles: { advanced: true, type: 'number', default: 0, min: 0, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Scan motion', group: 'Hologram', hint: '0 = still. Per loop it is whole cycles, so it loops exactly; or per second.', visibleIf: (p) => p.model === 'hologram' },
     wireScale: { advanced: true, type: 'number', default: 5, min: 1, max: 40, step: 0.5, softMax: 30, label: 'Cells per unit', group: 'Wire', visibleIf: (p) => p.model === 'wire' },
     wireWidth: { advanced: true, type: 'number', default: 0.08, min: 0.005, max: 0.3, step: 0.005, label: 'Line width', group: 'Wire', visibleIf: (p) => p.model === 'wire' },
     refraction: { type: 'number', default: 0.12, min: 0, max: 0.6, step: 0.005, label: 'Refraction', group: 'Glass', visibleIf: (p) => p.model === 'glass' },
@@ -93,7 +94,7 @@ export default defineNode({
     const metal = m === 'metal' ? p.metalMetallic : m === 'plastic' ? p.plasticMetallic : p.metallic;
     const rough = m === 'metal' ? Math.max(0.05, p.roughness) : p.roughness;
     const spec = m === 'matte' || m === 'clay' ? 0 : p.specular;
-    const phase = m === 'hologram' && p.holoCycles > 0 ? ctx.time.phase : 0;
+    const turns = m === 'hologram' && p.holoCycles > 0 ? rateTurns(rateClock(ctx.time, p, 'holoCycles')) : 0;
     const emit = m === 'emissive' ? 0.4 + p.emissionStrength : p.emissionStrength;
     const alphaBase = m === 'glass' ? Math.max(0.02, p.opacity * 0.3) : p.opacity;
     const rgb = (c: readonly number[]): [number, number, number] => [c[0], c[1], c[2]];
@@ -112,7 +113,7 @@ export default defineNode({
       a: [rough, metal, spec, alphaBase],
       b: [p.emissionColor[0], p.emissionColor[1], p.emissionColor[2], emit],
       c: m === 'soft' ? [p.softGlow[0], p.softGlow[1], p.softGlow[2], 0] : [p.rimColor[0], p.rimColor[1], p.rimColor[2], m === 'hologram' ? Math.max(0.3, p.rimStrength) : p.rimStrength],
-      d: [p.mapScale, p.mapOffsetX, p.mapOffsetY, TAU * p.holoCycles * phase],
+      d: [p.mapScale, p.mapOffsetX, p.mapOffsetY, TAU * turns],
       e: m === 'soft' ? [p.softness, p.softShine, 0, p.envAmbient] : [p.toonBands, p.outline, m === 'wire' ? p.wireScale : p.scanLines, p.envAmbient],
       f: [p.rimPower, m === 'wire' ? p.wireWidth : p.refraction, p.normalStrength, 0],
       skyTop: rgb(p.skyTop),

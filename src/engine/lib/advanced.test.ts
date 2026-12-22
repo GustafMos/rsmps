@@ -56,7 +56,7 @@ describe('every big node has a short main list', () => {
   const registry = new Registry();
   registerBuiltins(registry);
   // the same settings the inspector never lists
-  const listed = (d: AnyNodeDef) => Object.entries(d.params as Record<string, ParamDef>).filter(([k, p]) => p.type !== 'json' && k !== 'liveTick' && !(k === 'session' && p.type === 'string'));
+  const listed = (d: AnyNodeDef) => Object.entries(d.params as Record<string, ParamDef>).filter(([k, p]) => p.type !== 'json' && p.rateOf === undefined && k !== 'liveTick' && !(k === 'session' && p.type === 'string'));
 
   for (const id of BIG_NODES) {
     it(id, () => {

@@ -97,7 +97,7 @@ Exemplars to copy from (read the one closest to your node first):
    scale it: `unit: src.unit * (newWidth / src.width)`. A node that defines a new pixel grid
    (Pixelate) sets `unit: 1`, so downstream lengths become art pixels.
 5. **Animation must loop by construction.** Drive motion only from `ctx.time.phase` (0..1 over the
-   project duration) with whole-number `cycles` params: `sin(phase * TAU * cycles)`,
+   project duration) with whole-number `cycles` params read through `rateClock` (they can also be per second, see "Speeds"): `sin(c.phase * TAU * c.cycles)`,
    `fract(phase * cycles)`, `loopNoise(p, phase, speed)`. Never animate from `ctx.time.seconds`
    or `frame` (only source/time nodes that read footage may use seconds). Read `ctx.time` only when
    actually animating: reading it makes the node re-render every frame. With Loop on the user must never have to "do the math":
@@ -588,6 +588,16 @@ Terrain keeps its black wire and strip as the single exception. A node's strip c
   it, `retimeForFps` rewrites those settings in the same undo step (also inside groups and in exposed group values) and one message says how many. Nothing in rendering reads the
   mark, so there is no upgrade step and saved projects stay pixel identical. A memo kept by the editor makes 25 -> 30 -> 25 give the same numbers back. A node with a stored bake
   is left as it is. Mark every new setting that counts project frames; not quality settings, a source's own frame rate, or print and export settings.
+
+- **Speeds: per loop or per second** (`lib/rate-clock.ts`). Every number param with `unit: 'cycles'` can be counted **per loop** (the default: whole repetitions of the master loop, so it
+  closes by construction) or **per second** (any fraction, independent of the Loop; runs on without a jump while time runs on, and jumps where the project starts over unless rate x project
+  length is whole, which the control says: "jumps at the loop point"). `defineNode` adds a hidden enum param `<key>Rate` ('loop' | 'second') after each such param; it is never a row, socket or
+  advanced setting, and while it says 'loop' the engine leaves it out of the resolved params, so saved files render, key and hash exactly as before. In per second mode `coerceParam` does not
+  round the value and lowers a positive `min`. A group that shows a speed carries its choice. `rate: false` opts a param out (loop-sync's plays per loop).
+  **Rule for new nodes:** never write `value * ctx.time.phase`. Ask `rateClock(ctx.time, ctx.params, key)` and use `c.cycles * c.phase`; round or close things only when `c.loop` is true
+  (`wholeCycles(c.cycles, c.loop)`); call it only when the value is not 0, so a still node stays cached. Spin and the 3D deform have `spinPhase` / `deformPhase` (one position per axis).
+  Do not let anything else the speed drives depend on the loop length in per second mode. `__tests__/rate-shard-*.test.ts` renders every node with speeds per second at Loop 4 s and 7 s and
+  requires the same picture; `__tests__/rate-clock.test.ts` pins the per loop bytes. A new param with a unit in its name ("per loop") is a mistake: the unit is the button.
 
 - **Loop snapping** (`lib/loop-snap.ts`; pure, unit-tested; every node uses it instead of ad-hoc rounding). One-click looping: with the project's Loop switch on, an animated node repeats
   exactly over the project length whatever numbers the user typed. With Loop off every function returns its input and nothing changes (there is a checksum test). The rules:

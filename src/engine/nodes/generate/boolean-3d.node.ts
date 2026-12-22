@@ -3,6 +3,7 @@ import { isSpinning } from '../../lib/gen-3d';
 import { renderSdf, sceneMove, type SdfRenderParams } from '../../lib/sdf-render';
 import { SDF_SCENE_EXTRA_INPUTS, SDF_SCENE_PARAMS } from '../../lib/sdf-scene-params';
 import { sdfCombine, sdfJoin, sdfValue } from '../../lib/sdf-scene';
+import { spinPhase } from '../../lib/gen-common';
 
 /**
  * 3D Boolean: cuts one 3D object out of another, joins them, or keeps only where they overlap. It takes two `sdf` shapes (the Solid
@@ -79,7 +80,7 @@ export default defineNode({
     if (aRoot && bRoot) root = sdfCombine(ctx.path, OPS[p.op] ?? 'subtract', [aRoot, bRoot], p.smoothness);
     else if (!aRoot && bRoot && p.op !== 'cut') root = bRoot; // joining with nothing: the other shape stays
     const value = sdfValue(root, sdfJoin([ctx.in.a, ctx.in.b]).picture); // keep an extruded picture from an SDF Scene
-    const phase = isSpinning(p) ? ctx.time.phase : 0;
+    const phase = isSpinning(p) ? spinPhase(ctx.time, p) : 0;
     const out = renderSdf(ctx.gpu, { value, p, size, camera: ctx.in.camera, material: ctx.in.material, phase, wantDepth: ctx.wants('depth'), fullQuality: ctx.quality === 'final' && ctx.proxy >= 1 });
     return { image: out.image, depth: out.depth, sdf: ctx.wants('sdf') ? sceneMove(ctx.path, value, p, phase) : null };
   },

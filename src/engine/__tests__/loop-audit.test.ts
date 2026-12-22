@@ -168,6 +168,7 @@ export const ROWS: Row[] = [
   { id: 'scanlines', note: 'cycles 3', params: { spacing: 7, strength: 0.8, cycles: 3 }, input: 'img', exact: true },
   { id: 'displace-map', note: 'map scroll 3 / -2', params: { amountX: 8, amountY: 8, scrollX: 3, scrollY: -2 }, input: 'img', exact: true, extra: (t) => ({ map: t.fromFn(SIZE, SIZE, (x, y) => [(x * 29) & 255, (y * 41) & 255, 128, 255]) }) },
   { id: 'material-2d', note: 'light sweep 3', params: { sweep: 3 }, input: 'img', exact: true },
+  { id: 'paint-out', note: 'borrows 0.37 s each way round the loop', params: { reach: 0.37, samples: 5 }, input: 'mov', exact: true, extra: (t) => ({ mask: t.maskFn(SIZE, SIZE, (x) => (x > 12 && x < 18 ? 1 : 0)) }) },
   { id: 'scroll', note: 'X 3 alone', params: { cyclesX: 3, cyclesY: 0, filter: 'linear' }, input: 'img', exact: true },
   { id: 'scroll', note: 'Y -1 alone', params: { cyclesX: 0, cyclesY: -1, filter: 'linear' }, input: 'img', exact: true },
   { id: 'pixel-reveal', note: 'in, 2.3 repeats (cuts back to empty by design)', params: { play: 'in', repeats: 2.3, pixelSize: 2, block: 4, direction: 'left' }, input: 'img', exact: true, seam: 'skip' },

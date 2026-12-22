@@ -1,5 +1,6 @@
 import type { ParamDef, TimeInfo } from '../types';
 import { loopFrame } from './fx-util';
+import { rateClock, rateTurns } from './rate-clock';
 
 /**
  * Specks: tape dropouts, dust, film scratches, drawn as editable particles by one shared shader function.
@@ -84,8 +85,8 @@ export const SPECK_PARAMS = {
     group: G,
   },
   speckChroma: { advanced: true, type: 'number', default: 0.7, min: 0, max: 1, step: 0.01, label: 'Color loss', group: G, hint: 'How much of the picture color under a speck is lost.' },
-  speckFlicker: { advanced: true, type: 'number', perFrame: 'count', perFrameKeep: [1], default: 2, min: 0, max: 24, step: 1, integer: true, unit: 'cycles', label: 'Change every N', group: G, hint: 'Needs Animate. 0 = one fixed pattern.' },
-  speckDriftX: { advanced: true, type: 'number', default: 0, min: -8, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Drift X', group: G, hint: 'Whole picture widths per loop. Combine with 0 flicker for specks that travel.' },
+  speckFlicker: { advanced: true, type: 'number', perFrame: 'count', perFrameKeep: [1], default: 2, min: 0, max: 24, step: 1, integer: true, label: 'Change every N', group: G, hint: 'Needs Animate. 0 = one fixed pattern.' },
+  speckDriftX: { advanced: true, type: 'number', default: 0, min: -8, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Drift X', group: G, hint: 'Picture widths per loop (whole) or per second. Combine with 0 flicker for specks that travel.' },
   speckDriftY: { advanced: true, type: 'number', default: 0, min: -8, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Drift Y', group: G },
   speckSeed: { advanced: true, type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Specks seed', group: G },
 } satisfies Record<string, ParamDef>;
@@ -134,7 +135,8 @@ export function speckUniforms(
   const flick = Math.max(0, Math.round(p.speckFlicker));
   let epoch = 0;
   if (o.time && flick > 0) epoch = Math.floor(loopFrame(o.time, flick) / flick);
-  const phase = o.time ? o.time.phase : 0;
+  // each speed has its own clock: per loop (the loop phase) or per second
+  const turns = (key: keyof SpeckParamValues): number => (o.time ? rateTurns(rateClock(o.time, p, key)) : 0);
   const burst = p.speckBurst;
   // some frames are much worse than others (a bad stretch of tape), averaging out to 1
   const frameGain = 1 + burst * 0.7 * (3 * hash01(p.speckSeed * 7 + 3, epoch) ** 2 - 1);
@@ -150,7 +152,7 @@ export function speckUniforms(
     spAmt: Math.max(0, o.amount) * frameGain,
     spBurst: burst,
     spBandMode: bandMode,
-    spBandC: (((p.speckBandPos + phase * Math.round(p.speckBandCycles)) % 1) + 1) % 1,
+    spBandC: (((p.speckBandPos + turns('speckBandCycles')) % 1) + 1) % 1,
     spBandW: bw,
     spBandNorm: 1 / meanW,
     spLineH: lineH,
@@ -171,8 +173,8 @@ export function speckUniforms(
     spSoft: p.speckSoft,
     spEpoch: epoch,
     spSeed: Math.round(p.speckSeed),
-    spDriftX: (Math.round(p.speckDriftX) * phase) % 1, // fraction of the width; the shader scales it
-    spDriftY: (Math.round(p.speckDriftY) * phase) % 1,
+    spDriftX: turns('speckDriftX') % 1, // fraction of the width; the shader scales it
+    spDriftY: turns('speckDriftY') % 1,
     spUnit: o.unit,
   };
 }

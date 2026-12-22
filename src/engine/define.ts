@@ -1,4 +1,5 @@
 import { conversionFor } from './conversions';
+import { withRateParams } from './lib/rate-clock';
 import { onlyAffectChip, onlyAffectMaskInput, onlyAffectParams, takesOnlyAffect } from './lib/only-affect';
 import type { AnyNodeDef, InputSchema, NodeDef, OutputSchema, ParamSchema, SocketType } from './types';
 
@@ -9,7 +10,9 @@ import type { AnyNodeDef, InputSchema, NodeDef, OutputSchema, ParamSchema, Socke
 export function defineNode<const P extends ParamSchema, const I extends InputSchema, const O extends OutputSchema>(
   def: NodeDef<P, I, O>,
 ): NodeDef<P, I, O> {
-  return def;
+  // every speed setting can be counted per loop or per second (lib/rate-clock.ts)
+  const params = withRateParams(def.params);
+  return params === def.params ? def : { ...def, params: params as P };
 }
 
 const ID_RE = /^[a-z0-9]+(-[a-z0-9]+)*(\/[a-z0-9]+(-[a-z0-9]+)*)?$/;

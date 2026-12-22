@@ -7,6 +7,7 @@ import { renderSplatResult, runSplatJob } from '../../lib/splat-train-job';
 import { stableStringify } from '../../lib/stable-json';
 import { PROCESS_PARAM } from '../../process';
 import type { ImageValue } from '../../types';
+import { spinPhase } from '../../lib/gen-common';
 
 /**
  * 3D Scan: holds the photos of a scan taken with the phone's AR view (the hidden `scan` param, see lib/scan-data.ts) and shows them.
@@ -151,7 +152,7 @@ export default defineNode({
         ps,
         p: ctx.params as unknown as SplatSceneParams & { spinX: number; spinY: number; spinZ: number },
         seconds: ctx.time.seconds,
-        phase: ctx.time.phase,
+        phase: spinPhase(ctx.time, ctx.params),
         camera: ctx.in.camera,
         wantDepth: ctx.wants('depth'),
         wantCamera: ctx.wants('camera'),

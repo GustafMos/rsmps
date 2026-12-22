@@ -5,6 +5,7 @@ import { materialKey, materialTextures, materialUniforms } from '../../lib/gen-m
 import { defaultMaterial2d, lightDir2d, material2dWgsl } from '../../lib/gen-material2d';
 import { FIELD_CAP, PROFILE_HEIGHT, PROFILE_ID, SHAPE_ID, silhouetteField } from '../../lib/gen-surface2d';
 import type { ImageValue, MaterialValue } from '../../types';
+import { rateClock, rateTurns } from '../../lib/rate-clock';
 
 
 export default defineNode({
@@ -93,7 +94,7 @@ export default defineNode({
     fillColor: { advanced: true, type: 'color', default: [0.55, 0.7, 1, 1], label: 'Fill color', group: 'Light', perPixel: true },
     cel: { advanced: true, type: 'bool', default: false, label: 'Posterize light', group: 'Light', hint: 'Flat bands instead of smooth shading. On pixel art this gives crisp pixel bevels.' },
     celSteps: { advanced: true, type: 'number', default: 3, min: 2, max: 8, step: 1, integer: true, label: 'Light steps', group: 'Light', visibleIf: (p) => p.cel === true },
-    sweep: { advanced: true, type: 'number', default: 0, min: -8, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Light sweep', group: 'Light', hint: 'The light circles the picture this many whole times per loop. 0 = still.' },
+    sweep: { advanced: true, type: 'number', default: 0, min: -8, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Light sweep', group: 'Light', hint: 'How many times the light circles the picture: per loop (whole) or per second. 0 = still.' },
     shadow: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Shadow', group: 'Shadow', hint: 'A soft shadow under the shape, away from the light. 0 = none.' },
     shadowOffset: { advanced: true, type: 'number', default: 8, min: 0, max: 200, softMax: 60, step: 0.5, unit: 'px', label: 'Shadow distance', group: 'Shadow', hint: 'Small = contact shadow, large = drop shadow.' },
     shadowBlur: { advanced: true, type: 'number', default: 6, min: 0, max: 100, softMax: 40, step: 0.5, unit: 'px', label: 'Shadow blur', group: 'Shadow' },
@@ -129,10 +130,10 @@ export default defineNode({
       maps: { ...mat0.maps, normalMap: null, environment: ctx.in.environment ?? mat0.maps.environment, background: ctx.in.background ?? mat0.maps.background },
     };
     const useImg = colorFrom === 'picture' || colorFrom === 'tint' ? 1 : colorFrom === 'material' ? 0 : wired ? 0 : 1;
-    const phase = p.sweep !== 0 ? ctx.time.phase : 0;
-    const angle = p.lightAngle + 360 * p.sweep * phase;
+    const turns = p.sweep !== 0 ? rateTurns(rateClock(ctx.time, p, 'sweep')) : 0;
+    const angle = p.lightAngle + 360 * turns;
     const key = lightDir2d(angle, p.lightHeight);
-    const fill = lightDir2d(p.fillAngle + 360 * p.sweep * phase, p.lightHeight);
+    const fill = lightDir2d(p.fillAngle + 360 * turns, p.lightHeight);
     const keyCol = [p.lightColor[0] * p.lightIntensity, p.lightColor[1] * p.lightIntensity, p.lightColor[2] * p.lightIntensity, 1];
     const extra = p.lightIntensity !== 1 || p.lightColor[0] !== 1 || p.lightColor[1] !== 1 || p.lightColor[2] !== 1 || p.fillIntensity > 0 || wiredColor(ctx, 'lightColor') || wiredColor(ctx, 'fillColor');
     const cs = colorSources(ctx, ['lightColor', 'fillColor', 'shadowColor']);

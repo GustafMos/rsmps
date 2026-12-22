@@ -5,6 +5,7 @@ import { TERRAIN_BASE_Y, TERRAIN_LOOKS, terrainCamera, terrainShader } from '../
 import { waveUniforms } from '../../lib/water';
 import { drawModelsInLand } from '../../lib/environment/terrain-models';
 import { readTerrainGridCached } from '../../lib/environment/terrain-mesh';
+import { rateClock, rateTurns } from '../../lib/rate-clock';
 
 /**
  * Terrain 3D: draws a terrain (the black Terrain nodes) as land in the 3D scene. It reads only its inputs and its settings.
@@ -102,9 +103,9 @@ export default defineNode({
     const hs = Math.max(0.001, put.height);
     const baseY = BASE_Y + p.moveY;
     const thick = Math.max(0.05, 0.06 * width);
-    const phase = p.spin !== 0 && !ctx.in.camera ? ctx.time.phase : 0;
+    const spin = p.spin !== 0 && !ctx.in.camera ? rateTurns(rateClock(ctx.time, p, 'spin')) : 0;
     const cam =
-      ctx.in.camera ?? terrainCamera({ cx: p.moveX, cz: p.moveZ, baseY, heightScale: hs, width, turn: p.turn + 360 * p.spin * phase, tilt: p.tilt, zoom: p.zoom, aspect: size.width / Math.max(1, size.height), shift: [p.pictureX * 0.5, p.pictureY * 0.5] });
+      ctx.in.camera ?? terrainCamera({ cx: p.moveX, cz: p.moveZ, baseY, heightScale: hs, width, turn: p.turn + 360 * spin, tilt: p.tilt, zoom: p.zoom, aspect: size.width / Math.max(1, size.height), shift: [p.pictureX * 0.5, p.pictureY * 0.5] });
     const az = (p.lightAzimuth * Math.PI) / 180;
     const el = (p.lightElevation * Math.PI) / 180;
     const water = ctx.in.water && ctx.in.water.kind === 'water' ? ctx.in.water : null;
