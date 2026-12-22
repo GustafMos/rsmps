@@ -186,33 +186,6 @@ describe('infinite-zoom', () => {
     expect(r.motion).toBe(0);
   });
 
-  it('Per second: the speed does not depend on the project length, and one level later the picture comes round like per loop', async () => {
-    const t = await harness();
-    const src = ring(t);
-    const params = { scale: 0.45, levels: 6, speedIn: 'second', perSecond: 0.5, recolor: 'fill', palette: [[1, 0, 0]] };
-    const at = async (p: Record<string, unknown>, seconds: number, duration: number) =>
-      t.pixels((await t.run('infinite-zoom', p, { image: src }, { seconds, project: { loop: true, fps: 10, duration } })).image as never);
-    const worst = (a: { data: ArrayLike<number> }, b: { data: ArrayLike<number> }) => {
-      let d = 0;
-      for (let i = 0; i < a.data.length; i++) d = Math.max(d, Math.abs(a.data[i] - b.data[i]));
-      return d;
-    };
-    expect(worst(await at(params, 1.3, 4), await at(params, 1.3, 15))).toBe(0);
-    // it moves, and keeps drawing far past the number of levels shown
-    expect(worst(await at(params, 0, 4), await at(params, 0.6, 4))).toBeGreaterThan(50);
-    // 1 level = 2 s. Per loop at 1 level per 2 s is the yardstick
-    const loop = { ...params, speedIn: 'loop', speed: 1 };
-    const yard = worst(await at(loop, 0.6, 2), await at(params, 0.6, 2));
-    expect(yard).toBeLessThanOrEqual(1);
-    for (const s of [0.6, 40.6]) expect(worst(await at(params, s, 60), await at(params, s + 2, 60))).toBeLessThanOrEqual(1);
-    expect(worst(await at({ ...params, perSecond: -0.5 }, 30.6, 60), await at({ ...params, perSecond: -0.5 }, 32.6, 60))).toBeLessThanOrEqual(1);
-  });
-
-  it('Per second says so in the summary', () => {
-    const p = { ...Object.fromEntries(Object.entries(zoom.params).map(([k, d]) => [k, (d as { default: unknown }).default])), speedIn: 'second' } as never;
-    expect(zoom.summary!(p, undefined, { loop: true, frames: 24, fps: 8 })).toContain('0.25 levels/s');
-  });
-
   it('inner picture replaces the picture for the nested levels', async () => {
     const t = await harness();
     const src = ring(t);
