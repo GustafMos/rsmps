@@ -108,10 +108,21 @@ fn mirrorRead(uv: vec2f, rough: f32) -> vec4f {
 fn mirrorOver(colour: vec3f, base: vec3f, n: vec3f, V: vec3f, scr: vec2f, rough: f32, metal: f32) -> vec3f {
   let tilt = n - vec3f(0.0, 1.0, 0.0);
   let off = vec2f(dot(tilt, fr.camRight.xyz) * 0.35, dot(tilt, fr.camFwd.xyz) * 0.7);
-  let r = mirrorRead(vec2f(scr.x, 1.0 - scr.y) + clamp(off, vec2f(-0.2), vec2f(0.2)), rough);
+  let at = vec2f(scr.x, 1.0 - scr.y) + clamp(off, vec2f(-0.2), vec2f(0.2));
+  // the rougher (the less wet) a floor, the more its reflections are drawn out up and down and soften, without an edge
+  let sigma = 0.002 + clamp(rough - 0.03, 0.0, 0.5) * 0.2;
+  var sum = vec4f(0.0);
+  var total = 0.0;
+  for (var j = 0; j < 9; j++) {
+    let t = (f32(j) - 4.0) / 2.0;
+    let w = exp(-0.5 * t * t);
+    sum += mirrorRead(at + vec2f(0.0, t * sigma), rough) * w;
+    total += w;
+  }
+  let r = sum / total;
   if (r.a <= 0.002) { return colour; }
   let ndv = clamp(dot(n, V), 0.0, 1.0);
-  let k = mix(clamp(0.07 + 1.5 * pow(1.0 - ndv, 3.0), 0.0, 0.95), 1.0, metal) * (1.0 - smoothstep(0.2, 0.5, rough));
+  let k = mix(clamp(0.07 + 1.5 * pow(1.0 - ndv, 3.0), 0.0, 0.95), 1.0, metal) * (1.0 - smoothstep(0.08, 0.55, rough));
   return mix(colour, r.rgb / r.a * mix(vec3f(1.0), base, metal), k * r.a);
 }
 `;
