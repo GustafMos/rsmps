@@ -33,6 +33,7 @@ export default defineNode({
       'Wire a picture or video into Media 1.',
       'Change the heading and text in the Page panel. On a phone, tap Edit page.',
       'Add more blocks there: text, a picture or a button with a link.',
+      'Press Export website to get a .zip you can unzip and put online.',
     ],
   },
   inputs: {

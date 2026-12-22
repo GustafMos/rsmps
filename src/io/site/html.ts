@@ -24,7 +24,7 @@ export function escapeHtml(s: string): string {
 
 const lines = (s: string) => escapeHtml(s).replace(/\r?\n/g, '<br>');
 
-const slug = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+export const slug = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
 
 /** index.html for the root, then a slug per title, never clashing. */
 export function pageFileNames(site: Site): string[] {

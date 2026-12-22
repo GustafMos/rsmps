@@ -88,7 +88,9 @@ export function SendToPanel({ node }: { node: NodeInstance }) {
         <MenuPopup
           x={menu.x}
           y={menu.y}
-          items={DESTINATION_KINDS.filter((k) => (k.kind === 'stream' ? io.stream.supported : k.kind === 'camera' ? io.virtualOut.supported : true) && !(isLiveKind(k.kind) && rows.some((r) => r.kind === k.kind))).map((k) => ({ label: `${k.label} · ${k.hint}`, onClick: () => save([...rows, newDestination(k.kind, rows)]) }))}
+          items={DESTINATION_KINDS.filter((k) => (k.kind === 'stream' ? io.stream.supported : k.kind === 'camera' ? io.virtualOut.supported : true) && !(isLiveKind(k.kind) && rows.some((r) => r.kind === k.kind))).map((k) => ({ label: `${k.label} · ${k.hint}`, onClick: () => save([...rows, newDestination(k.kind, rows)]) }))
+            // not a row on the Output: a Page node, wired from what the Output shows
+            .concat({ label: 'Web page · A Page node with this picture, to put online', onClick: () => void ed.addWebPageFrom(node.id) })}
           onClose={() => setMenu(null)}
         />
       )}

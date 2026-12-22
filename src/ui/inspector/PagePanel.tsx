@@ -25,14 +25,26 @@ const ADD: { type: BlockType; label: string }[] = [
 /** The Page section of the inspector. On a phone it is one button that opens the full-screen editor. */
 export function PagePanel({ node }: { node: NodeInstance }) {
   const phone = useIsPhone();
-  if (!phone) return <div className="rs-insp__sec"><div className="rs-caps">Page</div><PageEditor nodeId={node.id} /></div>;
+  if (!phone) return <div className="rs-insp__sec"><div className="rs-caps">Page</div><ExportWebsiteButton nodeId={node.id} /><PageEditor nodeId={node.id} /></div>;
   const n = parseBlocks(node.params.blocks).length;
   return (
     <div className="rs-insp__sec">
       <div className="rs-caps">Page</div>
       <button className="rs-btn rs-btn--primary rs-page__open" onClick={() => openPageSheet(node.id)}>Edit page</button>
+      <ExportWebsiteButton nodeId={node.id} quiet />
       <p className="rs-insp__hint">{n} {n === 1 ? 'block' : 'blocks'} on this page.</p>
     </div>
+  );
+}
+
+/** Saves the page (and its sub pages) as a website .zip. Its own button: the top bar's Export is for the Outputs. */
+export function ExportWebsiteButton({ nodeId, quiet, className }: { nodeId: string; quiet?: boolean; className?: string }) {
+  const { ed } = useApp();
+  const busy = useEd((s) => !!s.exportJob);
+  return (
+    <button className={`rs-btn${quiet ? '' : ' rs-btn--primary'} rs-page__open${className ? ` ${className}` : ''}`} data-export-website disabled={busy} title="Save this page as a website: a .zip with index.html and its pictures and videos" onClick={() => void ed.exportWebsite(nodeId)}>
+      Export website
+    </button>
   );
 }
 

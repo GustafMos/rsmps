@@ -5,6 +5,7 @@ import { PAGE_TYPE } from '../../engine/lib/page-blocks';
 import type { ImageValue } from '../../engine/types';
 import { InDock, useIsPhone } from './toolDock';
 import { openPageSheet } from '../inspector/pageSheet';
+import { ExportWebsiteButton } from '../inspector/PagePanel';
 import { useApp, useEd } from '../store/context';
 import './page-view.css';
 
@@ -120,11 +121,17 @@ export function PageView({ nodeId }: { nodeId: string }) {
 
   if (!site) return null;
   return (
-    <div className="rs-pageview" data-pageview data-nodrag data-nomenu onDoubleClick={(e) => e.stopPropagation()}>
-      <div ref={host} className="rs-pageview__host" />
-      {phone && graph.nodes.some((n) => n.id === nodeId && n.type === PAGE_TYPE) && (
+    <div className="rs-pageview" data-pageview data-nodrag data-nomenu onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+      <div className="rs-pageview__scroll">
+        <div ref={host} className="rs-pageview__host" />
+      </div>
+      {graph.nodes.some((n) => n.id === nodeId && n.type === PAGE_TYPE) && (
+        // under the page, never on it (in the bar under the picture on a phone)
         <InDock>
-          <button className="rs-btn rs-pageview__edit" onClick={() => openPageSheet(nodeId)}>Edit page</button>
+          <div className="rs-pageview__bar">
+            {phone && <button className="rs-btn rs-pageview__edit" onClick={() => openPageSheet(nodeId)}>Edit page</button>}
+            <ExportWebsiteButton nodeId={nodeId} />
+          </div>
         </InDock>
       )}
     </div>
