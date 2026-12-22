@@ -13,6 +13,7 @@
  * That is 8 storage buffers, 2 storage textures, 2 uniform buffers and 7 sampled textures: inside the default limits (8, 4, 12, 16).
  */
 import { physWgsl } from '../gen-physical';
+import { PH_WRAP_WGSL } from '../gen-phys-maps';
 import { LAMP_WGSL, LIGHT_VEC4, SUN_TAN } from '../lights';
 import { SMOKE_LIGHT_WGSL } from '../smoke-light';
 import { RT_MAX_SPARKS, RT_WGSL_CONSTS, RT_WGSL_STRUCTS, RT_WGSL_VOL_STRUCTS, RT_WGSL_UNPACK, RT_GUIDE_ALBEDO_FORMAT, RT_GUIDE_NORMAL_DEPTH_FORMAT, type RtBackend } from './rt-layout';
@@ -172,6 +173,7 @@ ${RT_WGSL_UNPACK}
 const PI: f32 = 3.14159265358979;
 const TAU: f32 = 6.28318530717959;
 ${physWgsl()}
+${PH_WRAP_WGSL}
 
 struct U {
   camPos: vec4<f32>,    // xyz, w = 1 perspective / 0 orthographic
@@ -280,6 +282,7 @@ fn mapPos(I: RtInst, m: RtMat, wp: vec3<f32>) -> vec3<f32> {
 }
 /** Up to three projections: where to read, the weight, and the picture's right and up (part frame). uvs = the model's own layout instead. */
 struct PhFaces { a: vec2<f32>, b: vec2<f32>, c: vec2<f32>, w: vec3<f32>, U: mat3x3<f32>, V: mat3x3<f32>, uvs: bool }
+fn physWraps(m: RtMat) -> bool { return (u32(m.ph6.w + 0.5) / 2u) % 4u == 3u && m.wrapB.z > 0.5; }
 fn physFaces(I: RtInst, m: RtMat, uv: vec2<f32>, pl: vec3<f32>, nl: vec3<f32>) -> PhFaces {
   let code = u32(m.ph6.w + 0.5);
   let place = (code / 2u) % 4u;
@@ -317,6 +320,31 @@ fn physFaces(I: RtInst, m: RtMat, uv: vec2<f32>, pl: vec3<f32>, nl: vec3<f32>) -
   w = w / (w.x + w.y + w.z);
   w = select(w, vec3<f32>(0.0), w < vec3<f32>(0.004));
   F.w = w / (w.x + w.y + w.z);
+  // Wrapped box: the same weights, each side's picture shifted and turned (lib/gen-phys-maps.ts phWrapTap)
+  if (physWraps(m)) {
+    var size = vec3<f32>(1.0);
+    if ((code & 1u) == 0u) { size = vec3<f32>(length(vec3<f32>(I.w0.x, I.w1.x, I.w2.x)), length(vec3<f32>(I.w0.y, I.w1.y, I.w2.y)), length(vec3<f32>(I.w0.z, I.w1.z, I.w2.z))); }
+    let A = m.wrapA * size.xzxz;
+    let y = m.wrapB.xy * size.y;
+    let f = phWrapStretch(A, m.uv.x, m.ph6.z);
+    for (var i = 0u; i < 3u; i++) {
+      let W = phWrapFace(i, nl, A, y);
+      var U0 = W.P * f; var a = W.s.x * f;
+      var V0 = W.Q; var b = W.s.y;
+      if (grain == 1u) {
+        U0 = W.Q; a = W.s.y;
+        V0 = -W.P * f; b = -W.s.x * f;
+      }
+      let U = U0 * cs + V0 * sn;
+      let V = V0 * cs - U0 * sn;
+      let q = matUV(m, vec2<f32>(dot(pl, U) + a * cs + b * sn, -(dot(pl, V) + b * cs - a * sn)));
+      if (i == 0u) { F.a = q; }
+      if (i == 1u) { F.b = q; }
+      if (i == 2u) { F.c = q; }
+      F.U[i] = normalize(U);
+      F.V[i] = normalize(V);
+    }
+  }
   return F;
 }
 fn physAt(layer: u32, raw: bool, F: PhFaces) -> vec4<f32> {
@@ -615,6 +643,7 @@ fn rtSurface(h: Hit, o: vec3<f32>, d: vec3<f32>) -> Surf {
     let code = u32(m.ph6.w + 0.5);
     var T = partAxis(I, code / 8u);
     if ((I.flags & RT_INST_HAS_UV) != 0u && (code / 2u) % 4u == 1u && dot(meshT, meshT) > 0.5) { T = meshT; }
+    if (physWraps(m) && code / 8u != 1u) { T = fromLocal(I, vec3<f32>(nl.y * nl.y - nl.z, 0.0, nl.x)); }
     S.ph.aniso = S.ph.aniso * phHold(nW, T);
     S.tan = T;
   }

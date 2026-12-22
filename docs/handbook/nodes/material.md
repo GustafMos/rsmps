@@ -71,7 +71,7 @@ A surface look for 3D nodes: a physical surface (color, metallic, roughness, gla
 - **Triplanar mapping** _(advanced)_: Project the pictures from three sides: right for shapes without UV coordinates (SDF, extrusions). Off = projected from the front only. A switch, on to start with.
 - **Texture runs along**: Which of the object's axes the picture's left-to-right runs along, on the faces that hold that axis. Wood grain, brush marks, planks. Choices: X; Y; Z. Starts as X.
 - **Texture size from** _(advanced)_: Scene: the picture keeps its real size (1 copy every 1 / Texture scale units) however big the object is. Object: it grows with the object. Choices: Scene; Object. Starts as Scene.
-- **Texture placed by** _(advanced)_: Box: projected from three sides. Model UVs: the model's own layout (Box where it has none). Front: projected from the front only. Choices: Box; Model UVs; Front. Starts as Box.
+- **Texture placed by** _(advanced)_: Wrapped box: the pictures run round the corners of the upright sides. Box: each side on its own. Model UVs: the model's own layout (Box where it has none). Front: from the front only. Choices: Wrapped box; Box; Model UVs; Front. Starts as Wrapped box.
 - **Texture turn** _(advanced)_: Starts at 0 degrees. Goes from 0 to 360.
 - **Bump height**: How far the white parts of the Height map stand above the black ones, in scene units. Height does says whether this only shades or moves the surface. Starts at 0.01. Goes from 0 to 0.2.
 - **Height does**: Bump only shades. Displacement moves the surface in a 3D Scene, so the outline and shadows follow. Both adds fine bump on top. Choices: Bump; Displacement; Both. Starts as Bump.

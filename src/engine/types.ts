@@ -562,7 +562,7 @@ export interface MaterialPhys {
   wired?: string[];
   /** Where the pictures sit on the surface. Absent: Scene size, Box, grain X, not turned. */
   mapFrame?: 'scene' | 'object';
-  mapPlace?: 'box' | 'uv' | 'front';
+  mapPlace?: 'box' | 'uv' | 'front' | 'wrap';
   mapGrain?: 'x' | 'y' | 'z';
   /** Degrees. */
   mapTurn?: number;

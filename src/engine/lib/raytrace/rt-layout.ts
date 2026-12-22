@@ -53,7 +53,7 @@ export const RT_NODE_BYTES = 32;
 export const RT_TRI_BYTES = 48;
 export const RT_ATTR_BYTES = 48;
 export const RT_INST_BYTES = 128;
-export const RT_MAT_BYTES = 256;
+export const RT_MAT_BYTES = 288;
 /** accum: one record per pixel, row-major, row 0 = top: rgb sum (f32 x3), brightness-squared sum (f32). */
 export const RT_ACCUM_BYTES = 16;
 /** cover: one f32 per pixel, row-major: how many passes ended the first segment on a surface (or on the Sky when Sky behind is on). */
@@ -97,7 +97,7 @@ export const RT_INST = {
   tint: 112, // vec4 f32: rgb multiplier, a = opacity
 } as const;
 
-/** mats (256 B). The part from `phys` on is read for RT_MAT_PHYSICAL only. */
+/** mats (288 B). The part from `phys` on is read for RT_MAT_PHYSICAL only. */
 export const RT_MAT = {
   color: 0, // vec4 f32: base rgb (linear), a = opacity
   emission: 16, // vec4 f32: rgb colour, w = strength; emits rgb * w
@@ -118,6 +118,7 @@ export const RT_MAT = {
   packB: 244,
   packC: 248,
   spare2: 252,
+  wrap: 256, // 2 x vec4 f32: lib/gen-phys-maps.ts wrapBounds (Physical, Wrapped box)
 } as const;
 
 // ---------------------------------------------------------------- flag bits
@@ -336,6 +337,7 @@ struct RtMat {
   mapRough: u32, mapEmission: u32, spare0: u32, spare1: u32,
   ph0: vec4<f32>, ph1: vec4<f32>, ph2: vec4<f32>, ph3: vec4<f32>, ph4: vec4<f32>, ph5: vec4<f32>, ph6: vec4<f32>,
   packA: u32, packB: u32, packC: u32, spare2: u32,
+  wrapA: vec4<f32>, wrapB: vec4<f32>,
 }
 `;
 

@@ -3,6 +3,8 @@
  * lib/raytrace/rt-wgsl.ts). Positions are in the PART's own frame, from the part's own origin, so a picture stays on an object that moves.
  *
  *  - Box: from three sides (weights = normal^12, little ghosting). Grain says which axis the picture's left-to-right runs along.
+ *  - Wrapped box: Box, but the pictures run round the four upright sides like paper round a parcel (around y), and on to the top and
+ *    bottom from the front's edges. Needs the bounds of the part's own mesh; without them (SDF, flat pictures) it is Box.
  *  - Model UVs (a model that has them; else Box). Front: from the front only.
  *
  * Filtering: the pictures have mips. Rasterised callers set `gPlDx/y`, the change of the position from one screen pixel to the next, and
@@ -10,6 +12,52 @@
  * part's units, and pick a mip level from it.
  * Needs `u.mD` (scale, offset), `u.ph6` (z = turn, w = place code), `u.t0..t2` (the part's axes in the world) and `unpremul`.
  */
+
+/** The Wrapped box's geometry, shared with the raytraced picture (lib/mesh-displace.ts `placement` does the same on the processor). */
+export const PH_WRAP_WGSL = /* wgsl */ `
+/** One face of the wrapped box: P = the picture's way round (part frame), Q = its way up, s = what is added to each. */
+struct PhWrap { P: vec3f, Q: vec3f, s: vec2f }
+/** axis = the faces seen along x, y or z (nl says which of the two). A = (half x, half z, middle x, middle z), y = (bottom, top). */
+fn phWrapFace(axis: u32, nl: vec3f, A: vec4f, y: vec2f) -> PhWrap {
+  let a = A.x;
+  let c = A.y;
+  if (axis == 0u) {
+    if (nl.x >= 0.0) { return PhWrap(vec3f(0.0, 0.0, 1.0), vec3f(0.0, 1.0, 0.0), vec2f(a + c - A.w, 0.0)); }
+    return PhWrap(vec3f(0.0, 0.0, -1.0), vec3f(0.0, 1.0, 0.0), vec2f(A.w - a - c, 0.0));
+  }
+  if (axis == 2u) {
+    if (nl.z <= 0.0) { return PhWrap(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), vec2f(-A.z, 0.0)); }
+    return PhWrap(vec3f(-1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), vec2f(A.z + 2.0 * a + 2.0 * c, 0.0));
+  }
+  if (nl.y >= 0.0) { return PhWrap(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 0.0, 1.0), vec2f(-A.z, y.y + c - A.w)); }
+  return PhWrap(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 0.0, -1.0), vec2f(-A.z, y.x - c + A.w));
+}
+/** How much the way round is stretched so that a whole number of copies closes it (at most 13 %, quarter turns only; else 1). */
+fn phWrapStretch(A: vec4f, k: f32, turn: f32) -> f32 {
+  let n = 4.0 * (A.x + A.y) * abs(k);
+  let whole = floor(n + 0.5);
+  if (abs(sin(2.0 * turn)) > 1e-3 || whole < 1.0 || abs(whole / n - 1.0) > 0.13) { return 1.0; }
+  return whole / n;
+}
+`;
+
+/** What Wrapped box needs of a mesh, as two vec4: (half x, half z, middle x, middle z), (bottom, top, 1, 0), in mesh units. A
+ *  displaced mesh keeps the bounds it had before (`placeBounds`). A mesh whose vertices move every frame has none (all 0: Box), or the
+ *  pictures would jump as its bounds change. */
+export function wrapBounds(mesh: { bounds: Bounds; placeBounds?: Bounds; liveKey?: string }): number[] {
+  if (mesh.liveKey !== undefined) return [0, 0, 0, 0, 0, 0, 0, 0];
+  const { min, max } = mesh.placeBounds ?? mesh.bounds;
+  return [(max[0] - min[0]) / 2, (max[2] - min[2]) / 2, (min[0] + max[0]) / 2, (min[2] + max[2]) / 2, min[1], max[1], 1, 0];
+}
+type Bounds = { min: readonly number[]; max: readonly number[] };
+
+/** The mesh's bounds for Wrapped box (zero = none: Box) and the part's size where the pictures are sized by the scene; set by the caller. */
+export const PH_WRAP_VARS = /* wgsl */ `
+var<private> gWrapA: vec4f;
+var<private> gWrapB: vec4f;
+var<private> gWrapSize: vec3f;
+fn phWrapOn() -> bool { return (u32(u.ph6.w + 0.5) / 2u) % 4u == 3u && gWrapB.z > 0.5; }
+`;
 
 /** `mesh`: the model's own UVs and tangents are at hand (`gMeshUv`, `gMeshT`, `gMeshB`). `raster`: the repeating sampler `smpMap` is bound. */
 export function physMapsWgsl(mesh: boolean, raster: boolean): string {
@@ -47,6 +95,33 @@ fn phTap(pl: vec3f, U0: vec3f, V0: vec3f, w: f32) -> PhTap {
   return T;
 }
 fn phGrain() -> u32 { return u32(u.ph6.w + 0.5) / 8u; }
+/** phTap for a face of the wrapped box. Grain y turns the paper a quarter: the picture's left-to-right then runs up. */
+fn phWrapTap(axis: u32, pl: vec3f, nl: vec3f, A: vec4f, y: vec2f, f: f32, w: f32) -> PhTap {
+  let F = phWrapFace(axis, nl, A, y);
+  let c = cos(u.ph6.z);
+  let s = sin(u.ph6.z);
+  var U0 = F.P * f; var a = F.s.x * f;
+  var V0 = F.Q; var b = F.s.y;
+  if (phGrain() == 1u) {
+    U0 = F.Q; a = F.s.y;
+    V0 = -F.P * f; b = -F.s.x * f;
+  }
+  let U = U0 * c + V0 * s;
+  let V = V0 * c - U0 * s;
+  let k = u.mD.x;
+  var T: PhTap;
+  T.uv = vec2f(dot(pl, U) + a * c + b * s, -(dot(pl, V) + b * c - a * s)) * k + vec2f(0.5) + u.mD.yz;
+  T.dx = vec2f(dot(gPlDx, U), -dot(gPlDx, V)) * k;
+  T.dy = vec2f(dot(gPlDy, U), -dot(gPlDy, V)) * k;
+  if (!(dot(gPlDx, gPlDx) + dot(gPlDy, gPlDy) > 0.0)) {
+    T.dx = vec2f(gFoot * k, 0.0);
+    T.dy = vec2f(0.0, gFoot * k);
+  }
+  T.w = w;
+  T.u = phWorldDir(normalize(U));
+  T.v = phWorldDir(normalize(V));
+  return T;
+}
 fn phPlace(pl: vec3f, nl: vec3f) {
   let code = u32(u.ph6.w + 0.5);
   let place = (code / 2u) % 4u;
@@ -84,6 +159,13 @@ fn phPlace(pl: vec3f, nl: vec3f) {
   // a face that hardly shows is not read
   w = select(w, vec3f(0.0), w < vec3f(0.004));
   w = w / (w.x + w.y + w.z);
+  if (phWrapOn()) {
+    let A = gWrapA * gWrapSize.xzxz;
+    let y = gWrapB.xy * gWrapSize.y;
+    let f = phWrapStretch(A, u.mD.x, u.ph6.z);
+    gTap = array<PhTap, 3>(phWrapTap(0u, pl, nl, A, y, f, w.x), phWrapTap(1u, pl, nl, A, y, f, w.y), phWrapTap(2u, pl, nl, A, y, f, w.z));
+    return;
+  }
   gTap = array<PhTap, 3>(phTap(pl, Ux, Vx, w.x), phTap(pl, Uy, Vy, w.y), phTap(pl, Uz, Vz, w.z));
 }
 fn phTapRead(t: texture_2d<f32>, T: PhTap) -> vec4f { return unpremul(${read}); }

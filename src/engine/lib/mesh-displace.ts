@@ -14,6 +14,7 @@
  */
 import type { ImageValue, MaterialValue, ModelPart, NodeGpu } from '../types';
 import type { ModelGroup, ParsedModel } from './gen-model';
+import { wrapBounds } from './gen-phys-maps';
 
 /** Triangles over all displaced parts: in the viewer (less on a phone), in an export, and in the viewer while the height changes with time or a setting is still being changed (the draft). */
 export const DISPLACE_BUDGET = { view: 300_000, phone: 100_000, final: 1_500_000, moving: 40_000, movingFinal: 300_000 };
@@ -39,7 +40,7 @@ export interface DisplaceSettings {
   scale: number;
   offset: [number, number];
   turn: number;
-  place: 'box' | 'uv' | 'front';
+  place: 'box' | 'uv' | 'front' | 'wrap';
   grain: 'x' | 'y' | 'z';
   frame: 'scene' | 'object';
   /** The part's size along its own axes. */
@@ -144,7 +145,7 @@ function read(h: HeightData, u: number, v: number): number {
  * Where the Material's pictures are read on the part, as phPlace does: up to three projections (from x, y, z; by UVs only one) with
  * their weights. Positions are in the part's own frame and units.
  */
-export function placement(s: DisplaceSettings, hasUVs: boolean) {
+export function placement(s: DisplaceSettings, hasUVs: boolean, bounds?: readonly number[]) {
   const c = Math.cos(s.turn), sn = Math.sin(s.turn);
   const k = s.scale, ox = 0.5 + s.offset[0], oy = 0.5 + s.offset[1];
   const size = s.frame === 'object' ? [1, 1, 1] : s.size;
@@ -161,6 +162,37 @@ export function placement(s: DisplaceSettings, hasUVs: boolean) {
     }
   });
   const byUv = s.place === 'uv' && hasUVs;
+  // Wrapped box: as Box, with a shift and a sign for each side (phWrapFace): the rows change with the way the surface faces
+  const wrap = s.place === 'wrap' && !!bounds && bounds[6] > 0;
+  const add = new Float64Array(6);
+  let side: (nx: number, ny: number, nz: number) => void = () => {};
+  if (wrap) {
+    const [a, hc, mx, mz] = [bounds[0] * size[0], bounds[1] * size[2], bounds[2] * size[0], bounds[3] * size[2]];
+    const bottom = bounds[4] * size[1], top = bounds[5] * size[1];
+    // (in f32 as the shaders have it, so that both take the same side of the limit)
+    const copies = 4 * (a + hc) * Math.abs(k), whole = Math.floor(copies + 0.5);
+    const f = Math.abs(Math.sin(2 * s.turn)) > 1e-3 || whole < 1 || Math.abs(whole / copies - 1) > 0.13 ? 1 : whole / copies;
+    const face = (i: number, px: number, pz: number, qy: number, qz: number, sp: number, sq: number): void => {
+      const P = [px * f, 0, pz * f], Q = [0, qy, qz];
+      const turned = s.grain === 'y';
+      const U = turned ? Q : P, V = turned ? P.map((v) => -v) : Q;
+      const ua = turned ? sq : sp * f, va = turned ? -sp * f : sq;
+      for (let r = 0; r < 3; r++) {
+        rows[i * 6 + r] = (U[r] * c + V[r] * sn) * size[r] * k;
+        rows[i * 6 + 3 + r] = -(V[r] * c - U[r] * sn) * size[r] * k;
+      }
+      add[i * 2] = (ua * c + va * sn) * k;
+      add[i * 2 + 1] = -(va * c - ua * sn) * k;
+    };
+    side = (nx, ny, nz) => {
+      if (nx >= 0) face(0, 0, 1, 1, 0, a + hc - mz, 0);
+      else face(0, 0, -1, 1, 0, mz - a - hc, 0);
+      if (ny >= 0) face(1, 1, 0, 0, 1, -mx, top + hc - mz);
+      else face(1, 1, 0, 0, -1, -mx, bottom - hc + mz);
+      if (nz <= 0) face(2, 1, 0, 1, 0, -mx, 0);
+      else face(2, -1, 0, 1, 0, mx + 2 * a + 2 * hc, 0);
+    };
+  }
   const weight = new Float64Array(3);
   let fx = NaN, fy = NaN, fz = NaN;
   return {
@@ -191,12 +223,15 @@ export function placement(s: DisplaceSettings, hasUVs: boolean) {
       if (d < 0.004 * sum) d = 0;
       sum = a + b + d;
       weight[0] = a / sum; weight[1] = b / sum; weight[2] = d / sum;
+      side(nx, ny, nz);
     },
+    /** What is added to u and v of each projection after the rows (changes with `facing`). */
+    add,
     /** The picture coordinates of projection `i` at a position (by UVs: at the mesh's UV). */
     u: (i: number, x: number, y: number, z: number, mu: number, mv: number): number =>
-      byUv ? ((mu * 2 - 1) * c + (1 - mv * 2) * sn) * k + ox : x * rows[i * 6] + y * rows[i * 6 + 1] + z * rows[i * 6 + 2] + ox,
+      byUv ? ((mu * 2 - 1) * c + (1 - mv * 2) * sn) * k + ox : x * rows[i * 6] + y * rows[i * 6 + 1] + z * rows[i * 6 + 2] + ox + add[i * 2],
     v: (i: number, x: number, y: number, z: number, mu: number, mv: number): number =>
-      byUv ? -((1 - mv * 2) * c - (mu * 2 - 1) * sn) * k + oy : x * rows[i * 6 + 3] + y * rows[i * 6 + 4] + z * rows[i * 6 + 5] + oy,
+      byUv ? -((1 - mv * 2) * c - (mu * 2 - 1) * sn) * k + oy : x * rows[i * 6 + 3] + y * rows[i * 6 + 4] + z * rows[i * 6 + 5] + oy + add[i * 2 + 1],
   };
 }
 
@@ -393,8 +428,8 @@ export function displaceMesh(mesh: ParsedModel, relief: HeightData, s: DisplaceS
   const size = s.size.map((v) => Math.max(v, 1e-9)) as [number, number, number];
   const h = shouldered(mesh, relief, s, size);
   const [sx, sy, sz] = size;
-  const at = placement({ ...s, size }, mesh.hasUVs);
-  const { byUv, rows, ox, oy } = at;
+  const at = placement({ ...s, size }, mesh.hasUVs, wrapBounds(mesh));
+  const { byUv, rows, ox, oy, add } = at;
   const w = at.weight;
   /** The moved distance at a point. */
   const sample = (x: number, y: number, z: number, nx: number, ny: number, nz: number, mu: number, mv: number): number => {
@@ -527,7 +562,7 @@ export function displaceMesh(mesh: ParsedModel, relief: HeightData, s: DisplaceS
         u1 = at.u(p, ax, ay, az, au + du, av + dv); v1 = at.v(p, ax, ay, az, au + du, av + dv);
       } else {
         const r = p * 6;
-        u0 = ax * rows[r] + ay * rows[r + 1] + az * rows[r + 2] + ox; v0 = ax * rows[r + 3] + ay * rows[r + 4] + az * rows[r + 5] + oy;
+        u0 = ax * rows[r] + ay * rows[r + 1] + az * rows[r + 2] + ox + add[p * 2]; v0 = ax * rows[r + 3] + ay * rows[r + 4] + az * rows[r + 5] + oy + add[p * 2 + 1];
         u1 = u0 + dx * rows[r] + dy * rows[r + 1] + dz * rows[r + 2]; v1 = v0 + dx * rows[r + 3] + dy * rows[r + 4] + dz * rows[r + 5];
       }
       const su = (u1 - u0) / (n + 1), sv = (v1 - v0) / (n + 1);
@@ -873,6 +908,7 @@ export function displaceMesh(mesh: ParsedModel, relief: HeightData, s: DisplaceS
     groups,
     materials: mesh.materials,
     bounds: nt ? { min: lo, max: hi } : mesh.bounds,
+    placeBounds: mesh.placeBounds ?? mesh.bounds,
     vertexCount: count,
     triangleCount: nt,
     hasUVs: mesh.hasUVs,

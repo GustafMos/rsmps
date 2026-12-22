@@ -65,6 +65,8 @@ export interface ParsedModel {
   groups: ModelGroup[];
   materials: ModelMaterial[];
   bounds: { min: [number, number, number]; max: [number, number, number] };
+  /** A displaced mesh: the bounds it had before (the Material's Wrapped box is placed by these). */
+  placeBounds?: { min: [number, number, number]; max: [number, number, number] };
   vertexCount: number;
   triangleCount: number;
   hasUVs: boolean;

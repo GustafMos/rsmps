@@ -11,7 +11,7 @@
  * rest of the family.
  */
 import type { ImageValue, MaterialValue, UniformValue } from '../types';
-import { physMapsWgsl } from './gen-phys-maps';
+import { PH_WRAP_VARS, PH_WRAP_WGSL, physMapsWgsl } from './gen-phys-maps';
 import { PHYS_DEFAULTS, PHYS_VEC4, physLobes, PHYS_LIGHT_WGSL, physEnvWgsl, physVectors, physWgsl } from './gen-physical';
 
 export type MatModel = MaterialValue['model'];
@@ -52,7 +52,8 @@ function physicalWgsl(m: MaterialValue, mesh: boolean, raster: boolean, lightArg
   const lobes = physLobes(m.phys ?? PHYS_DEFAULTS);
   const anyMap = (['colorMap', 'normalMap', 'roughnessMap', 'emissionMap', 'packA', 'packB', 'packC'] as const).some(has);
   return `${physWgsl({ coat: lobes.includes('c'), sheen: lobes.includes('s'), film: lobes.includes('f'), aniso: lobes.includes('a') })}
-${anyMap ? physMapsWgsl(mesh, raster) : ''}
+${PH_WRAP_VARS}
+${anyMap ? PH_WRAP_WGSL + physMapsWgsl(mesh, raster) : ''}
 fn phMatRad(d: vec3f, omega: f32) -> vec3f { return srgbToLinear(clamp(matEnvAt(d), vec3f(0.0), vec3f(1.0))); }
 /** The soft light of the Material's own surroundings on a face: 16 directions of its half of them, weighted by the cosine. */
 fn phMatIrr(n: vec3f) -> vec3f {
@@ -96,6 +97,8 @@ fn phSurf(base: vec3f, n0: vec3f, pl: vec3f, nl: vec3f, tanW: vec3f) -> PhSurf {
   if (grain == 1u) { hint = u.t1; }
   if (grain == 2u) { hint = u.t2; }
   ${mesh ? 'if (gMeshUv.z > 0.5 && (code / 2u) % 4u == 1u) { hint = gMeshT; }' : ''}
+  // Wrapped box: the brush runs round the parcel with the picture
+  if (phWrapOn() && grain != 1u) { hint = u.t0 * (nl.y * nl.y - nl.z) + u.t2 * nl.x; }
   S.P.aniso = S.P.aniso * phHold(n, hint);
   S.F = phFrame(n, hint, S.P.angle);
   S.emis = vec3f(0.0);
@@ -346,6 +349,7 @@ fn ${lightArgs ? 'matShadeL' : 'matShade'}(base: vec3f, n0: vec3f, rd: vec3f, ao
 export const MAT_BINDING = { buffer: 0, colorMap: 1, normalMap: 2, roughnessMap: 3, emissionMap: 4, matcap: 5, environment: 6, background: 7, sampler: 8, packA: 9, packB: 10, packC: 11, mapSampler: 12 } as const;
 const MAT_MAP_KEYS = ['colorMap', 'normalMap', 'roughnessMap', 'emissionMap', 'matcap', 'environment', 'background', 'packA', 'packB', 'packC'] as const;
 const MAT_BUF_VEC4 = 12;
+const WRAP_VEC4 = 2;
 
 /**
  * WGSL of a material for a rasteriser: the declarations of its group, the private `u` that `matShade` reads (filled by `matSetup`
@@ -365,7 +369,7 @@ struct MatU {
   mBase: vec4f, mA: vec4f, mB: vec4f, mC: vec4f, mD: vec4f, mE: vec4f, mF: vec4f, skyT: vec4f, skyH: vec4f, skyB: vec4f,${phys ? `\n  ${phNames.map((n) => `${n}: vec4f,`).join(' ')}` : ''}
 };
 var<private> u: MatU;
-struct MatBuf { v: array<vec4f, ${MAT_BUF_VEC4 + (phys ? PHYS_VEC4 : 0)}> };
+struct MatBuf { v: array<vec4f, ${MAT_BUF_VEC4 + (phys ? PHYS_VEC4 + WRAP_VEC4 : 0)}> };
 @group(${group}) @binding(${MAT_BINDING.buffer}) var<uniform> mb: MatBuf;
 @group(${group}) @binding(${MAT_BINDING.sampler}) var smp: sampler;${phys ? `\n@group(${group}) @binding(${MAT_BINDING.mapSampler}) var smpMap: sampler;` : ''}
 ${decl}
@@ -373,21 +377,24 @@ fn matSetup(cr: vec3f, cu: vec3f, cf: vec3f, t0: vec3f, t1: vec3f, t2: vec3f) {
   u.mBase = mb.v[0]; u.mA = mb.v[1]; u.mB = mb.v[2]; u.mC = mb.v[3]; u.mD = mb.v[4]; u.mE = mb.v[5]; u.mF = mb.v[6];
   u.skyT = mb.v[7]; u.skyH = mb.v[8]; u.skyB = mb.v[9];
   u.light = mb.v[10].xyz; u.ambient = mb.v[10].w; u.cel = mb.v[11].x; u.steps = mb.v[11].y;
-  u.camRight = cr; u.camUp = cu; u.camFwd = cf; u.t0 = t0; u.t1 = t1; u.t2 = t2;${phys ? `\n  ${phNames.map((n, k) => `u.${n} = mb.v[${MAT_BUF_VEC4 + k}];`).join(' ')}` : ''}
+  u.camRight = cr; u.camUp = cu; u.camFwd = cf; u.t0 = t0; u.t1 = t1; u.t2 = t2;${phys ? `\n  ${phNames.map((n, k) => `u.${n} = mb.v[${MAT_BUF_VEC4 + k}];`).join(' ')}\n  gWrapA = mb.v[${MAT_BUF_VEC4 + PHYS_VEC4}]; gWrapB = mb.v[${MAT_BUF_VEC4 + PHYS_VEC4 + 1}];` : ''}
 }
 ${materialWgsl(m, { mesh, through, raster: true })}`;
 }
 
-/** The uniform buffer contents (48 floats, 80 for a physical material) for `materialRasterWgsl`. `viewSize` = (width, height) of the render target (glass reads the background by screen position). */
-export function materialRasterData(m: MaterialValue, o: { light: readonly number[]; ambient: number; cel: boolean; steps: number; width: number; height: number }): Float32Array<ArrayBuffer> {
-  const d = new Float32Array((MAT_BUF_VEC4 + (m.model === 'physical' ? PHYS_VEC4 : 0)) * 4);
-  if (m.model === 'physical') d.set(physVectors(m.phys ?? PHYS_DEFAULTS), MAT_BUF_VEC4 * 4);
+/** The uniform buffer contents (48 floats, 88 for a physical material) for `materialRasterWgsl`. `wrap` = `wrapBounds` of the mesh drawn. `viewSize` = (width, height) of the render target (glass reads the background by screen position). */
+export function materialRasterData(m: MaterialValue, o: { light: readonly number[]; ambient: number; cel: boolean; steps: number; width: number; height: number; wrap?: readonly number[] }): Float32Array<ArrayBuffer> {
+  const d = new Float32Array((MAT_BUF_VEC4 + (m.model === 'physical' ? PHYS_VEC4 + WRAP_VEC4 : 0)) * 4);
+  if (m.model === 'physical') {
+    d.set(physVectors(m.phys ?? PHYS_DEFAULTS), MAT_BUF_VEC4 * 4);
+    if (o.wrap) d.set(o.wrap, (MAT_BUF_VEC4 + PHYS_VEC4) * 4);
+  }
   d.set([...m.base, 1, ...m.a, ...m.b, ...m.c, ...m.d, ...m.e, ...m.f, ...m.skyTop, 1, ...m.skyHorizon, 1, ...m.skyBottom, 1, o.light[0], o.light[1], o.light[2], o.ambient, o.cel ? 1 : 0, Math.max(2, Math.round(o.steps)), o.width, o.height]);
   return d;
 }
 
 /** Room for the biggest material (a shader reads only as much as its own kind has). */
-export const MATERIAL_RASTER_BYTES = (MAT_BUF_VEC4 + PHYS_VEC4) * 16;
+export const MATERIAL_RASTER_BYTES = (MAT_BUF_VEC4 + PHYS_VEC4 + WRAP_VEC4) * 16;
 
 /** Bind group layout for one material structure (create it once per pipeline). */
 export function materialRasterLayout(device: GPUDevice, m: MaterialValue): GPUBindGroupLayout {

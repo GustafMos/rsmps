@@ -7,6 +7,7 @@ import { PRELUDE } from '../gpu/prelude';
 import { deformPhase, deformUniforms, type DeformFeat, type DeformP, deformFeatures } from './gen-deform';
 import { physEnvWgsl } from './gen-physical';
 import { materialKey, materialRasterData, materialRasterGroup, materialRasterLayout, materialRasterWgsl, MATERIAL_RASTER_BYTES } from './gen-material';
+import { wrapBounds } from './gen-phys-maps';
 import { cameraUniforms, FRAME_WGSL, groundUniforms, pivotedPos, RAY_WGSL, stretchOf, type GroundP, type StretchP } from './gen-3d';
 import { skyToDisplay } from './sky';
 import { renderRaytraced, rtTracedGases } from './raytrace/rt-render';
@@ -1078,6 +1079,7 @@ fn physPixel(i: VOut, front: bool) -> PhPixel {
   let plP = vec3f(dot(a0, rel), dot(a1, rel), dot(a2, rel)) * k;
   let nlP = vec3f(dot(a0, n), dot(a1, n), dot(a2, n));
   u.t0 = a0; u.t1 = a1; u.t2 = a2;
+  gWrapSize = size * k;
   __GRADS__
   let S = phSurf(base.rgb, n, plP, nlP, a0);
   let v = phView(S.F, V);
@@ -1713,7 +1715,7 @@ export async function renderModel(
   let materialBind: GPUBindGroup | null = null;
   if (material && mp) {
     const mbuf = gpu.scratch(MATERIAL_RASTER_BYTES, GPUBufferUsage.UNIFORM, 'model-3d material frame');
-    device.queue.writeBuffer(mbuf, 0, materialRasterData(material, { light, ambient: p.ambient, cel: p.cel, steps: p.celSteps, width: W, height: H }));
+    device.queue.writeBuffer(mbuf, 0, materialRasterData(material, { light, ambient: p.ambient, cel: p.cel, steps: p.celSteps, width: W, height: H, wrap: wrapBounds(model) }));
     temp.push(mbuf);
     materialBind = materialRasterGroup(device, mp.layout, material, mbuf, pl.linear, (t) => gpu.view(t));
   }
@@ -2805,7 +2807,7 @@ async function renderModelPartsBase(
     let materialBind: GPUBindGroup | null = null;
     if (q.material && !q.material.pictureOnly && mp) {
       const mbuf = gpu.scratch(MATERIAL_RASTER_BYTES, GPUBufferUsage.UNIFORM, 'model-3d scene material frame');
-      device.queue.writeBuffer(mbuf, 0, materialRasterData(q.material, { light, ambient: skyAmbient, cel: p.cel, steps: p.celSteps, width: W, height: H }));
+      device.queue.writeBuffer(mbuf, 0, materialRasterData(q.material, { light, ambient: skyAmbient, cel: p.cel, steps: p.celSteps, width: W, height: H, wrap: wrapBounds(q.mesh) }));
       temp.push(mbuf);
       materialBind = materialRasterGroup(device, mp.layout, q.material, mbuf, pl.linear, (t) => gpu.view(t));
     }

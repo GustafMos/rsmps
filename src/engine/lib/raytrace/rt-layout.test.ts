@@ -45,7 +45,7 @@ describe('rt-layout', () => {
     const m = layout(s, 'RtMat').off;
     expect([m.color, m.emission, m.params, m.kind, m.map, m.flags, m.mapNormal, m.uv, m.second, m.rim, m.mapRough, m.mapEmission]).toEqual([L.RT_MAT.color, L.RT_MAT.emission, L.RT_MAT.params, L.RT_MAT.kind, L.RT_MAT.map, L.RT_MAT.flags, L.RT_MAT.mapNormal, L.RT_MAT.uv, L.RT_MAT.second, L.RT_MAT.rim, L.RT_MAT.mapRough, L.RT_MAT.mapEmission]);
     expect(m.ph0).toBe(L.RT_MAT.phys);
-    expect(L.RT_MAT_BYTES).toBe(256);
+    expect(L.RT_MAT_BYTES).toBe(288);
   });
   it('step 2 F: eight storage buffers, instance bits are distinct, the WGSL knows them', () => {
     expect(L.RT_STORAGE_BUFFERS).toBe(8);

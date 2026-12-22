@@ -19,7 +19,7 @@ export const PHYS_DEFAULTS: MaterialPhys = {
 
 /** The placement of the pictures as one number: frame + 2 x place + 8 x grain. */
 export function physPlaceCode(p: MaterialPhys): number {
-  return (p.mapFrame === 'object' ? 1 : 0) + 2 * Math.max(0, ['box', 'uv', 'front'].indexOf(p.mapPlace ?? 'box')) + 8 * Math.max(0, ['x', 'y', 'z'].indexOf(p.mapGrain ?? 'x'));
+  return (p.mapFrame === 'object' ? 1 : 0) + 2 * Math.max(0, ['box', 'uv', 'front', 'wrap'].indexOf(p.mapPlace ?? 'box')) + 8 * Math.max(0, ['x', 'y', 'z'].indexOf(p.mapGrain ?? 'x'));
 }
 
 const clamp = (v: number, lo: number, hi: number): number => (v > lo ? (v < hi ? v : hi) : lo);
