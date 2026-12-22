@@ -21,6 +21,10 @@ concurrency:
   group: pages
   cancel-in-progress: true
 
+# The production build (vite) outgrew Node's default heap in 0.90.0-beta.45: it ran out of memory on the mac runner.
+env:
+  NODE_OPTIONS: --max-old-space-size=6144
+
 jobs:
   build:
     runs-on: ubuntu-latest
