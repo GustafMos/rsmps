@@ -87,6 +87,9 @@ interface Pipelines {
   wire: GPURenderPipeline;
   frameLayout: GPUBindGroupLayout;
   matLayout: GPUBindGroupLayout;
+  /** Group 3 of the clear-glass draw: the picture behind the glass (with mips) and its sampler. */
+  behindLayout: GPUBindGroupLayout;
+  behindSampler: GPUSampler;
   white: GPUTexture;
   /** The Sky uniform of "no sky" (everything zero, `q.x` = 0). */
   noSky: GPUBuffer;
@@ -566,6 +569,12 @@ function getPipelines(device: GPUDevice, gpu: NodeGpu): Promise<Pipelines> {
           { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
         ],
       });
+      const behindLayout = device.createBindGroupLayout({
+        entries: [
+          { binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+          { binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
+        ],
+      });
       const layout = device.createPipelineLayout({ bindGroupLayouts: [frameLayout, matLayout] });
       const buffers: GPUVertexBufferLayout[] = [
         {
@@ -650,6 +659,8 @@ function getPipelines(device: GPUDevice, gpu: NodeGpu): Promise<Pipelines> {
         wire: make('none', true),
         frameLayout,
         matLayout,
+        behindLayout,
+        behindSampler: device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' }),
         white,
         nearest: device.createSampler({ magFilter: 'nearest', minFilter: 'nearest', addressModeU: 'repeat', addressModeV: 'repeat' }),
         linear: device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat' }),
@@ -707,6 +718,38 @@ const FS_MATERIAL = /* wgsl */ `
 }
 `;
 
+/**
+ * Clear glass in the 3D Scene: the same pixel as `fsMat` (premultiplied colour and alpha), then what is behind it shows through, shifted by the
+ * refraction and blurred by the roughness. The glass's stand-in for "behind" (the environment) gives way to the real picture where there is one;
+ * with nothing behind, the pixel is exactly `fsMat`'s.
+ */
+const FS_GLASS = `${FS_MATERIAL.replace('@fragment fn fsMat(i: VOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {', 'fn matPixel(i: VOut, front: bool) -> vec4f {')}
+@group(3) @binding(0) var behindTex: texture_2d<f32>;
+@group(3) @binding(1) var behindSmp: sampler;
+fn behindAt(uv: vec2f, rough: f32) -> vec4f {
+  if (rough <= 0.031) { return textureSampleLevel(behindTex, behindSmp, uv, 0.0); }
+  let size = vec2f(textureDimensions(behindTex));
+  let radius = pow(rough, 1.5) * 0.08 * size.y;
+  let lod = max(log2(radius * 0.5), 0.0);
+  var sum = vec4f(0.0);
+  for (var k = 0; k < 8; k++) {
+    let fk = f32(k) + 0.5;
+    let th = fk * 2.399963;
+    sum += textureSampleLevel(behindTex, behindSmp, uv + vec2f(cos(th), sin(th)) * sqrt(fk / 8.0) * radius / size, lod);
+  }
+  return sum / 8.0;
+}
+@fragment fn fsGlass(i: VOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
+  let s = matPixel(i, front);
+  let uv = i.clip.xy / vec2f(textureDimensions(behindTex));
+  let b = behindAt(clamp(uv + gThOff, vec2f(0.0), vec2f(1.0)), gThRough);
+  let seen = b.rgb * gThAlb;
+  let rgb = s.rgb + seen * (1.0 - s.a) + (seen - b.a * gThRefr) * (s.a * (1.0 - gThF));
+  let a = s.a + b.a * (1.0 - s.a);
+  return vec4f(clamp(rgb, vec3f(0.0), vec3f(a)), a);
+}
+`;
+
 /** The Material shader with its environment replaced by the wired Sky (so shiny materials reflect it, rough ones show it blurred). */
 function skyMaterialWgsl(wgsl: string): string {
   // the soft light of the sky replaces the flat ambient of lambert, plastic / metal and toon
@@ -724,10 +767,10 @@ const MAX_MATERIAL_PIPES = 12;
 export const modelMaterialDebug = { pipelines: 0 };
 
 /** One pipeline pair per material STRUCTURE (model + wired pictures + flags): every slider is a uniform, so moving one compiles nothing. */
-function getMaterialPipelines(device: GPUDevice, m: MaterialValue, base: Pipelines, sky = false): Promise<MaterialPipes> {
+function getMaterialPipelines(device: GPUDevice, m: MaterialValue, base: Pipelines, sky = false, through = false): Promise<MaterialPipes> {
   let byKey = materialPipes.get(device);
   if (!byKey) materialPipes.set(device, (byKey = new Map()));
-  const key = materialKey(m) + (sky ? '|sky' : '');
+  const key = materialKey(m) + (sky ? '|sky' : '') + (through ? '|through' : '');
   let p = byKey.get(key);
   if (p) {
     byKey.delete(key); // refresh LRU position
@@ -736,12 +779,12 @@ function getMaterialPipelines(device: GPUDevice, m: MaterialValue, base: Pipelin
   }
   p = (async () => {
     modelMaterialDebug.pipelines++;
-    const module = device.createShaderModule({ label: 'model-3d material ' + key, code: SHADER + (sky ? skyMaterialWgsl(materialRasterWgsl(m, 2, true)) : materialRasterWgsl(m, 2, true)) + FS_MATERIAL });
+    const module = device.createShaderModule({ label: 'model-3d material ' + key, code: SHADER + (sky ? skyMaterialWgsl(materialRasterWgsl(m, 2, true, through)) : materialRasterWgsl(m, 2, true, through)) + (through ? FS_GLASS : FS_MATERIAL) });
     const info = await module.getCompilationInfo();
     const errors = info.messages.filter((e) => e.type === 'error');
     if (errors.length) throw new Error('model-3d material shader failed to compile: ' + errors.map((e) => 'line ' + e.lineNum + ': ' + e.message).join('; '));
     const layout = materialRasterLayout(device, m);
-    const pipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [base.frameLayout, base.matLayout, layout] });
+    const pipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [base.frameLayout, base.matLayout, layout, ...(through ? [base.behindLayout] : [])] });
     const buffers: GPUVertexBufferLayout[] = [
       {
         arrayStride: 36,
@@ -758,7 +801,7 @@ function getMaterialPipelines(device: GPUDevice, m: MaterialValue, base: Pipelin
         label: 'model-3d material ' + cull,
         layout: pipelineLayout,
         vertex: { module, entryPoint: 'vs', buffers },
-        fragment: { module, entryPoint: 'fsMat', targets: [{ format: 'rgba8unorm' }] },
+        fragment: { module, entryPoint: through ? 'fsGlass' : 'fsMat', targets: [{ format: 'rgba8unorm' }] },
         primitive: { topology: 'triangle-list', frontFace: 'ccw', cullMode: cull },
         depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less-equal' },
         multisample: { count: 4 },
@@ -1149,6 +1192,8 @@ interface SceneGroup {
   shading: 'smooth' | 'flat' | 'unlit';
   members: ModelPart[];
 }
+/** How many layers of clear glass are told apart (see the draw): more share the farthest one. */
+const CLEAR_LAYERS = 4;
 /** Tests: `maxPerBuffer` caps instances per storage buffer (to exercise the chunking without 800k copies). */
 export const modelInstanceDebug = { maxPerBuffer: Infinity };
 
@@ -1978,8 +2023,12 @@ async function renderModelPartsBase(
   }
   const pl = await getPipelines(device, gpu);
   const dp = wantDepth || liquids.length || gases.length || fogs.length ? await getDepthPipelines(device, pl) : null;
+  // clear glass (no Background picture of its own) is drawn after everything else, over it, so what is behind shows through
+  const clear = sceneGroups.map(({ q }) => !lightView && q.material?.model === 'glass' && !q.material.pictureOnly && !q.catcher && !q.material.maps.background);
+  const hasClear = clear.includes(true);
   // pipelines of every group's Material (one per material structure)
-  const matPipes = await Promise.all(sceneGroups.map((g) => (g.q.material && !g.q.material.pictureOnly && !g.q.catcher ? getMaterialPipelines(device, g.q.material, pl, !!sky) : null)));
+  const matPipes = await Promise.all(sceneGroups.map((g, i) => (g.q.material && !g.q.material.pictureOnly && !g.q.catcher ? getMaterialPipelines(device, g.q.material, pl, !!sky, clear[i]) : null)));
+  const downsample = 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return textureSampleLevel(src, smp, uv, 0.0); }';
   // textures of every material of every group's mesh (decoded once per file by the host)
   const textures: (GPUTexture | null)[][] = [];
   for (const { q } of sceneGroups) {
@@ -2249,7 +2298,7 @@ async function renderModelPartsBase(
 
   const msaa = gpu.scratchTexture({ width: W, height: H, format: 'rgba8unorm', sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT, label: 'model-3d msaa' });
   const depth = gpu.scratchTexture({ width: W, height: H, format: 'depth24plus', sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT, label: 'model-3d depth' });
-  const enc = device.createCommandEncoder({ label: 'model-3d scene' });
+  let enc = device.createCommandEncoder({ label: 'model-3d scene' });
   if (fireSources.length) temp.push(...encodeFireLights(gpu, enc, lightsBuf, fireSources));
   if (fireCube) {
     // the fire's depth cube: six passes, each the solid parts seen from the light position (read from the lights on the card) along one axis
@@ -2289,26 +2338,87 @@ async function renderModelPartsBase(
     }
     sp.end();
   }
+  // one part's draw (or `count` copies of it), with its own shader and binds
+  const drawPart = (pass: GPURenderPassEncoder, gi: number, first: number, count: number) => {
+    const r = groupRes[gi];
+    pass.setVertexBuffer(0, r.g.vertex);
+    pass.setIndexBuffer(r.g.index, 'uint32');
+    for (const grp of r.q.mesh.groups) {
+      const dbl = r.q.mesh.materials[grp.material].doubleSided || r.q.catcher === true;
+      pass.setPipeline(r.mp ? (dbl ? r.mp.both : r.mp.cull) : dbl ? pl.both : pl.cull);
+      pass.setBindGroup(1, r.matBinds[grp.material]);
+      if (r.materialBind) pass.setBindGroup(2, r.materialBind);
+      pass.drawIndexed(grp.count, count, grp.start, 0, first);
+    }
+  };
+  const keep: GPUStoreOp = hasClear ? 'store' : 'discard';
   const rp = enc.beginRenderPass({
-    colorAttachments: [{ view: gpu.view(msaa), resolveTarget: gpu.view(out.texture), loadOp: 'clear', storeOp: 'discard', clearValue: [0, 0, 0, 0] }],
-    depthStencilAttachment: { view: gpu.view(depth), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' },
+    colorAttachments: [{ view: gpu.view(msaa), resolveTarget: gpu.view(out.texture), loadOp: 'clear', storeOp: keep, clearValue: [0, 0, 0, 0] }],
+    depthStencilAttachment: { view: gpu.view(depth), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: keep },
   });
   for (const c of chunks) {
     rp.setBindGroup(0, c.frameBind);
-    for (const d of c.draws) {
-      const r = groupRes[d.gi];
-      rp.setVertexBuffer(0, r.g.vertex);
-      rp.setIndexBuffer(r.g.index, 'uint32');
-      for (const grp of r.q.mesh.groups) {
-        const dbl = r.q.mesh.materials[grp.material].doubleSided || r.q.catcher === true;
-        rp.setPipeline(r.mp ? (dbl ? r.mp.both : r.mp.cull) : dbl ? pl.both : pl.cull);
-        rp.setBindGroup(1, r.matBinds[grp.material]);
-        if (r.materialBind) rp.setBindGroup(2, r.materialBind);
-        rp.drawIndexed(grp.count, d.count, grp.start, 0, d.first);
-      }
-    }
+    for (const d of c.draws) if (!clear[d.gi]) drawPart(rp, d.gi, d.first, d.count);
   }
   rp.end();
+  if (hasClear) {
+    // ---- clear glass, in layers from far to near: each sees the picture so far (and the sky behind it) through itself
+    device.queue.submit([enc.finish()]);
+    const eye = basis.position;
+    const items = chunks.flatMap((c) => c.draws.filter((d) => clear[d.gi]).flatMap((d) => c.list.slice(d.first, d.first + d.count).map((q, k) => {
+      const b = partBox(q);
+      const to = [0, 1, 2].map((r) => (b.min[r] + b.max[r]) / 2 - eye[r]);
+      const dist = cam!.projection === 'orthographic' ? to[0] * basis.forward[0] + to[1] * basis.forward[1] + to[2] * basis.forward[2] : Math.hypot(to[0], to[1], to[2]);
+      return { c, gi: d.gi, at: d.first + k, dist };
+    }))).sort((x, y) => y.dist - x.dist);
+    // the nearest three get a layer of their own, all farther ones share the first
+    const shared = Math.max(1, items.length - (CLEAR_LAYERS - 1));
+    const layers = [items.slice(0, shared), ...items.slice(shared).map((it) => [it])];
+    const mips = Math.floor(Math.log2(Math.max(W, H))) + 1;
+    const behind = gpu.scratchTexture({ width: W, height: H, format: 'rgba8unorm', mips, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST, label: 'model-3d behind glass' });
+    const behindBind = device.createBindGroup({ layout: pl.behindLayout, entries: [{ binding: 0, resource: gpu.view(behind) }, { binding: 1, resource: pl.behindSampler }] });
+    const copy = (from: ImageValue, level: number) => {
+      const e = device.createCommandEncoder({ label: 'model-3d behind glass' });
+      e.copyTextureToTexture({ texture: from.texture }, { texture: behind, mipLevel: level }, [from.width, from.height]);
+      device.queue.submit([e.finish()]);
+    };
+    for (const [li, layer] of layers.entries()) {
+      let prev = out;
+      if (sky && opts.skyBehind) {
+        prev = gpu.pass({
+          label: 'model-3d sky behind glass',
+          size: { width: W, height: H, unit: size.unit ?? 1 },
+          format: 'rgba8unorm',
+          uniforms: { ...cameraUniforms(cam!, W, H), sStr: sky.strength, sCos: Math.cos(sky.turn), sSin: Math.sin(sky.turn) },
+          textures: { src: out, sky: { texture: sky.texture } },
+          wgsl: SKY_BACKGROUND_WGSL,
+        });
+      }
+      copy(prev, 0);
+      for (let level = 1; level < mips; level++) {
+        const next = gpu.pass({ label: 'model-3d behind glass mip', size: { width: Math.max(1, W >> level), height: Math.max(1, H >> level), unit: 1 }, format: 'rgba8unorm', textures: { src: prev }, wgsl: downsample });
+        if (prev !== out) gpu.recycle(prev);
+        prev = next;
+        copy(prev, level);
+      }
+      if (prev !== out) gpu.recycle(prev);
+      const e = device.createCommandEncoder({ label: 'model-3d clear glass' });
+      const last: GPUStoreOp = li === layers.length - 1 ? 'discard' : 'store';
+      const gp = e.beginRenderPass({
+        colorAttachments: [{ view: gpu.view(msaa), resolveTarget: gpu.view(out.texture), loadOp: 'load', storeOp: last }],
+        depthStencilAttachment: { view: gpu.view(depth), depthLoadOp: 'load', depthStoreOp: last },
+      });
+      gp.setBindGroup(3, behindBind);
+      for (const it of layer) {
+        gp.setBindGroup(0, it.c.frameBind);
+        drawPart(gp, it.gi, it.at, 1);
+      }
+      gp.end();
+      device.queue.submit([e.finish()]);
+    }
+    gpu.releaseScratchTexture(behind);
+    enc = device.createCommandEncoder({ label: 'model-3d scene depth' });
+  }
   let depthOut: ImageValue | null = null;
   let depthTex: GPUTexture | null = null;
   if (dp) {

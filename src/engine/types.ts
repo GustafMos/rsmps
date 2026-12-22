@@ -1326,7 +1326,7 @@ export interface NodeGpu {
   scratch(size: number, usage: number, label?: string, opts?: { clear?: boolean }): GPUBuffer;
   releaseScratch(buffer: GPUBuffer): void;
   /** Pooled, tracked texture for attachments (multisampled colour, depth). Give it back with `releaseScratchTexture`. */
-  scratchTexture(desc: { width: number; height: number; format: GPUTextureFormat; usage: number; sampleCount?: number; layers?: number; label?: string }): GPUTexture;
+  scratchTexture(desc: { width: number; height: number; format: GPUTextureFormat; usage: number; sampleCount?: number; layers?: number; mips?: number; label?: string }): GPUTexture;
   /**
    * Resample any number of pictures into the layers of one texture array of `width` x `height` (layer k = images[k]); pass it in `textures` and the
    * pass declares it as `texture_2d_array<f32>`: `textureSampleLevel(name, smp, uv, layer, 0.0)`. One binding however many pictures. Give it back with
