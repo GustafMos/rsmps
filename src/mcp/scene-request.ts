@@ -1,0 +1,256 @@
+/**
+ * The `make_scene` request: its shape, its checks (every problem at once, each with its place) and "change": a new request merged into a
+ * saved one. PURE. What a part turns into is scene-build.ts, the stage around the parts is scene-stage.ts.
+ */
+import type { Look } from './looks';
+
+export type V3 = [number, number, number];
+export type View = 'front' | 'threeQuarter' | 'side' | 'top';
+
+export interface Copies {
+  list?: number[][];
+  scatter?: number;
+  area?: [number, number];
+  gap?: number;
+  seed?: number;
+  vary?: number;
+  row?: number;
+  step?: number[];
+  grid?: [number, number];
+  ring?: number;
+  radius?: number;
+  steepest?: number;
+  lowest?: number;
+  highest?: number;
+  lean?: number;
+  sink?: number;
+}
+
+export interface PathDef {
+  points: number[][];
+  ease?: 'linear' | 'in' | 'out' | 'inout' | 'gravity';
+  smooth?: number;
+  closed?: boolean;
+  mode?: 'once' | 'bounce';
+  laps?: number;
+  wheelbase?: number;
+  friction?: number;
+  up?: 'world' | 'path';
+}
+
+export interface TerrainDef {
+  start: string;
+  steps?: [string, Record<string, unknown>?][];
+  [setting: string]: unknown;
+}
+
+export interface PartDef {
+  recipe?: string;
+  look?: Look;
+  shading?: 'smooth' | 'flat' | 'auto';
+  node?: string;
+  params?: Record<string, unknown>;
+  terrain?: TerrainDef;
+  width?: number;
+  height?: number;
+  colors?: string;
+  parts?: Record<string, PartDef>;
+  use?: string | string[];
+  at?: number[];
+  turn?: number | number[];
+  size?: number;
+  spin?: number[];
+  copies?: Copies;
+  path?: PathDef;
+  roll?: number;
+  rollAxis?: 'x' | 'y' | 'z';
+  on?: string;
+  floats?: boolean;
+  hide?: boolean;
+}
+
+export interface LampDef {
+  kind?: 'point' | 'spot' | 'area';
+  at: number[];
+  aim?: number[];
+  color?: string;
+  brightness?: number;
+  reach?: number;
+  cone?: number;
+  size?: number;
+  width?: number;
+  height?: number;
+  flicker?: number;
+  shadows?: boolean;
+  in?: string;
+}
+
+export interface CameraDef {
+  from?: number[];
+  to?: number[] | string;
+  lens?: number;
+  move?: number[][];
+  follow?: string;
+  focus?: number[] | string;
+  blur?: number;
+}
+
+export interface SceneInput {
+  name?: string;
+  parts: Record<string, PartDef>;
+  water?: 'rain' | 'pour';
+  jelly?: boolean;
+  view?: View;
+  light?: string;
+  raytraced?: boolean;
+  picture?: 'none' | 'quick' | 'good';
+  picture_size?: number;
+  times?: number[];
+  seconds?: number;
+  fps?: number;
+  size?: string;
+  lights?: Record<string, LampDef>;
+  sun?: { from?: [number, number]; strength?: number; color?: string };
+  ambient?: number;
+  sky?: string | { sky?: string; brightness?: number; turn?: number };
+  backdrop?: string | [string, string];
+  sea?: { y?: number; waves?: number; color?: string };
+  haze?: number | { amount?: number; color?: string; from?: number };
+  weather?: 'rain' | { type?: 'rain'; amount?: number };
+  camera?: CameraDef;
+  finish?: { bloom?: number; grain?: number; exposure?: number };
+  nodes?: { id: string; type: string; params?: Record<string, unknown> }[];
+  wires?: string[];
+  save_to?: string;
+  change?: string;
+}
+
+export const MAX_PARTS_IN_ALL = 200;
+export const MAX_LAMPS = 24;
+export const MAX_REQUEST = 512 * 1024;
+
+export const TOP_KEYS = ['name', 'parts', 'water', 'jelly', 'view', 'light', 'raytraced', 'picture', 'picture_size', 'times', 'seconds', 'fps', 'size', 'lights', 'sun', 'ambient', 'sky', 'backdrop', 'sea', 'haze', 'weather', 'camera', 'finish', 'nodes', 'wires', 'save_to', 'change'] as const;
+export const PART_KEYS = ['recipe', 'look', 'shading', 'node', 'params', 'terrain', 'width', 'height', 'colors', 'parts', 'use', 'at', 'turn', 'size', 'spin', 'copies', 'path', 'roll', 'rollAxis', 'on', 'floats', 'hide'] as const;
+export const COPY_KEYS = ['list', 'scatter', 'area', 'gap', 'seed', 'vary', 'row', 'step', 'grid', 'ring', 'radius', 'steepest', 'lowest', 'highest', 'lean', 'sink'] as const;
+export const PATH_KEYS = ['points', 'ease', 'smooth', 'closed', 'mode', 'laps', 'wheelbase', 'friction', 'up'] as const;
+export const LAMP_KEYS = ['kind', 'at', 'aim', 'color', 'brightness', 'reach', 'cone', 'size', 'width', 'height', 'flicker', 'shadows', 'in'] as const;
+export const CAMERA_KEYS = ['from', 'to', 'lens', 'move', 'follow', 'focus', 'blur'] as const;
+
+/** Old requests (name, parts of recipe + look, and the handful of options there were) are built the old way. */
+export function isPlain(input: SceneInput): boolean {
+  const old = ['name', 'parts', 'water', 'jelly', 'view', 'light', 'raytraced', 'picture', 'save_to'];
+  if (Object.keys(input).some((k) => !old.includes(k))) return false;
+  const parts = Object.values(input.parts ?? {});
+  return parts.length <= 16 && parts.every((p) => !!p && typeof p === 'object' && Object.keys(p).every((k) => k === 'recipe' || k === 'look'));
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/** Deep merge for "change": objects merge, null removes, anything else (lists too) replaces. */
+export function mergeChange(base: unknown, patch: unknown): unknown {
+  if (!isObj(patch)) return patch;
+  const out: Record<string, unknown> = isObj(base) ? { ...base } : {};
+  for (const [k, v] of Object.entries(patch)) {
+    if (v === null) delete out[k];
+    else out[k] = mergeChange(out[k], v);
+  }
+  return out;
+}
+
+export const vec = (v: unknown, n = 3): v is number[] => Array.isArray(v) && v.length === n && v.every((x) => typeof x === 'number' && Number.isFinite(x));
+
+/** How far two words are apart, for "did you mean". */
+function distance(a: string, b: string): number {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array<number>(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++)
+    for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+}
+
+export function didYouMean(word: string, known: readonly string[]): string {
+  const w = word.toLowerCase();
+  const best = known.map((k) => ({ k, d: distance(w, k.toLowerCase()) })).sort((a, b) => a.d - b.d)[0];
+  return best && best.d <= Math.max(2, w.length / 3) ? ` Did you mean "${best.k}"?` : ` Known: ${known.join(', ')}.`;
+}
+
+/** Every problem of the request that can be seen without building it. */
+export function checkRequest(input: SceneInput): string[] {
+  const errors: string[] = [];
+  const unknown = (o: unknown, known: readonly string[], at: string) => {
+    if (!isObj(o)) return;
+    for (const k of Object.keys(o)) if (!known.includes(k)) errors.push(`${at}: unknown word "${k}".${didYouMean(k, known)}`);
+  };
+  const size = JSON.stringify(input).length;
+  if (size > MAX_REQUEST) return [`request: ${Math.round(size / 1024)} KB is over the 512 KB limit`];
+  unknown(input, TOP_KEYS, 'request');
+  if (!isObj(input.parts) || !Object.keys(input.parts).length) errors.push('parts: give at least one part as { name: { recipe, look } }');
+  let count = 0;
+  const lamps = Object.entries(input.lights ?? {});
+  const walk = (parts: Record<string, PartDef>, at: string) => {
+    const names = Object.keys(parts);
+    for (const [name, part] of Object.entries(parts)) {
+      const here = `${at}.${name}`;
+      count++;
+      if (!/^[A-Za-z0-9_-]{1,30}$/.test(name)) errors.push(`${here}: a part name is letters, digits, "_" or "-" (30 at most)`);
+      if (!isObj(part)) {
+        errors.push(`${here}: must be an object`);
+        continue;
+      }
+      const p = part as PartDef;
+      unknown(p, PART_KEYS, here);
+      const kinds = (['recipe', 'node', 'terrain', 'parts', 'use'] as const).filter((k) => p[k] !== undefined);
+      if (kinds.length !== 1) errors.push(`${here}: needs exactly one of recipe, node, terrain, parts, use (has ${kinds.join(', ') || 'none'})`);
+      for (const k of ['at', 'spin'] as const) if (p[k] !== undefined && !vec(p[k])) errors.push(`${here}.${k}: must be [x, y, z]`);
+      if (p.turn !== undefined && typeof p.turn !== 'number' && !vec(p.turn)) errors.push(`${here}.turn: degrees about the upright, or [x, y, z]`);
+      if (p.size !== undefined && !(typeof p.size === 'number' && p.size > 0)) errors.push(`${here}.size: must be a number above 0`);
+      if (p.node !== undefined && p.size === undefined) errors.push(`${here}: a node part needs "size" (its longest side in your unit)`);
+      if (p.roll !== undefined && !(typeof p.roll === 'number' && p.roll > 0)) errors.push(`${here}.roll: the wheel's radius, above 0`);
+      if (p.terrain !== undefined) {
+        if (!isObj(p.terrain) || typeof p.terrain.start !== 'string') errors.push(`${here}.terrain: needs {"start": "island"|"mountains"|"hills"|..., "steps": [...]}`);
+        if (!(typeof p.width === 'number' && p.width > 0)) errors.push(`${here}: terrain needs "width" (its side in your unit)`);
+        if (!(typeof p.height === 'number' && p.height > 0)) errors.push(`${here}: terrain needs "height" (lowest to highest point in your unit)`);
+      }
+      if (p.copies !== undefined) {
+        unknown(p.copies, COPY_KEYS, `${here}.copies`);
+        const c = p.copies;
+        const forms = (['list', 'scatter', 'row', 'grid', 'ring'] as const).filter((k) => c?.[k] !== undefined);
+        if (forms.length !== 1) errors.push(`${here}.copies: give one of list, scatter, row, grid, ring`);
+        if (c?.list !== undefined && !(Array.isArray(c.list) && c.list.length && c.list.every((r) => Array.isArray(r) && r.length >= 3 && r.length <= 5 && r.every((x) => Number.isFinite(x))))) errors.push(`${here}.copies.list: rows of [x, y, z] (turn and size may follow)`);
+        if (c?.grid !== undefined && !vec(c.grid, 2)) errors.push(`${here}.copies.grid: must be [count across, count away]`);
+        if (c?.area !== undefined && !vec(c.area, 2)) errors.push(`${here}.copies.area: must be [width, depth]`);
+        if ((c?.row !== undefined || c?.grid !== undefined) && !(Array.isArray(c.step) && c.step.length >= 2)) errors.push(`${here}.copies.step: the distance between copies ([x, y, z] for row, [x, z] for grid)`);
+        if (c?.ring !== undefined && !(typeof c.radius === 'number')) errors.push(`${here}.copies.radius: a ring needs its radius`);
+      }
+      if (p.path !== undefined) {
+        unknown(p.path, PATH_KEYS, `${here}.path`);
+        if (!(Array.isArray(p.path?.points) && p.path.points.length >= 2 && p.path.points.every((r) => vec(r)))) errors.push(`${here}.path.points: two or more [x, y, z]`);
+      }
+      if (p.on !== undefined && (typeof p.on !== 'string' || !(p.on in parts) || p.on === name)) errors.push(`${here}.on: "${String(p.on)}" is not another part beside this one.${didYouMean(String(p.on), names.filter((n) => n !== name))}`);
+      for (const u of [p.use ?? []].flat()) if (!(u in parts) && !(u in (input.parts ?? {}))) errors.push(`${here}.use: there is no part "${u}".${didYouMean(u, [...names, ...Object.keys(input.parts ?? {})])}`);
+      if (p.floats && at !== 'parts') errors.push(`${here}.floats: only a top-level part can float`);
+      if (p.floats && !input.sea) errors.push(`${here}.floats: needs "sea"`);
+      if (isObj(p.parts)) walk(p.parts as Record<string, PartDef>, `${here}.parts`);
+    }
+  };
+  if (isObj(input.parts)) walk(input.parts, 'parts');
+  if (count > MAX_PARTS_IN_ALL) errors.push(`parts: ${count} parts, at most ${MAX_PARTS_IN_ALL} in all (use copies)`);
+  if (lamps.length > MAX_LAMPS) errors.push(`lights: ${lamps.length} lamps, at most ${MAX_LAMPS}`);
+  for (const [name, l] of lamps) {
+    unknown(l, LAMP_KEYS, `lights.${name}`);
+    if (!vec(l?.at)) errors.push(`lights.${name}.at: must be [x, y, z]`);
+    if (l?.aim !== undefined && !vec(l.aim)) errors.push(`lights.${name}.aim: must be [x, y, z]`);
+    if (l?.kind !== undefined && !['point', 'spot', 'area'].includes(l.kind)) errors.push(`lights.${name}.kind: point, spot or area`);
+  }
+  const c = input.camera;
+  if (c) {
+    unknown(c, CAMERA_KEYS, 'camera');
+    if (c.from !== undefined && !vec(c.from)) errors.push('camera.from: must be [x, y, z]');
+    if (c.to !== undefined && typeof c.to !== 'string' && !vec(c.to)) errors.push('camera.to: [x, y, z] or a part name');
+    if (c.move !== undefined && !(Array.isArray(c.move) && c.move.length && c.move.every((r) => vec(r)))) errors.push('camera.move: a list of [x, y, z]');
+    for (const [k, v] of [['to', c.to], ['follow', c.follow], ['focus', c.focus]] as const) if (typeof v === 'string' && !(v in (input.parts ?? {}))) errors.push(`camera.${k}: there is no top-level part "${v}".${didYouMean(v, Object.keys(input.parts ?? {}))}`);
+  }
+  if (input.size !== undefined && !/^\d{2,4}x\d{2,4}$/.test(String(input.size))) errors.push('size: the picture size as "1280x800"');
+  if (input.backdrop !== undefined && ![input.backdrop].flat().every((x) => typeof x === 'string' && /^#[0-9a-fA-F]{6}$/.test(x))) errors.push('backdrop: "#rrggbb" or ["#top", "#bottom"]');
+  return errors;
+}

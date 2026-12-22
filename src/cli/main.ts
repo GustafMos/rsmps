@@ -270,17 +270,21 @@ async function cmdScene(argv: string[]): Promise<number> {
   const { fileTextOf, DEFAULT_APP_URL } = await import('../mcp/tools');
   const registry = createRegistry();
   const input = JSON.parse(readFileSync(p.positionals[0], 'utf8')) as Parameters<typeof makeScene>[1];
-  const r = await makeScene({ registry, appUrl: one(p, 'app-url') ?? DEFAULT_APP_URL }, input);
+  // land and model nodes are measured on the graphics card; without one their sizes are estimated
+  const { createPictureRenderer } = await import('./picture');
+  const renderer = createPictureRenderer(registry);
+  const r = await makeScene({ registry, appUrl: one(p, 'app-url') ?? DEFAULT_APP_URL }, input, { measure: renderer.measure, read: async (path) => readFileSync(path, 'utf8') });
   if (!r.ok) {
     console.error(r.errors.join('\n'));
     return 1;
   }
   writeFileSync(out, fileTextOf(r.build, registry));
-  console.log(r.text);
+  // beside the graph, so that {"change": "<that file>"} can start from it
+  writeFileSync(`${out.replace(/(\.rsmps)?\.json$/i, '')}.scene.json`, JSON.stringify(r.request));
+  console.log(r.linkText ? `${r.linkText}\n${r.text}` : r.text);
   const png = one(p, 'picture');
   if (png) {
-    const { createPictureRenderer } = await import('./picture');
-    const pic = await createPictureRenderer(registry)(r.build.graph, { times: [r.time], quality: input.picture === 'good' ? 'good' : 'quick' });
+    const pic = await renderer(r.build.graph, { times: r.times ?? [r.time], quality: input.picture === 'good' ? 'good' : 'quick', size: input.picture_size ?? 768 });
     writeFileSync(png, pic.png);
     for (const w of pic.warnings) console.error(`warning: ${w}`);
   }

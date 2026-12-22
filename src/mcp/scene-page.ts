@@ -1,0 +1,163 @@
+/**
+ * The handbook page "scene": the whole `make_scene` request language, compact, with two full examples. The word lists come from the
+ * tables the code checks against, so the page cannot name a word the tool does not take.
+ */
+import { lookWords } from './looks';
+import { CAMERA_KEYS, COPY_KEYS, LAMP_KEYS, MAX_LAMPS, MAX_PARTS_IN_ALL, PART_KEYS, PATH_KEYS, TOP_KEYS, type SceneInput } from './scene-request';
+
+/** A lit room corner with a toy car rolling down a ramp. Unit: cm. */
+export const ROOM_EXAMPLE: SceneInput = {
+  name: 'Toy car in a room',
+  seconds: 4,
+  parts: {
+    floor: { recipe: 'box 220 4 170 | at 0 -2 0', look: { base: 'matte', color: '#7d5a3c' } },
+    backWall: { recipe: 'box 220 130 4 | at 0 65 87', look: { base: 'matte', color: '#c9bfae' } },
+    sideWall: { recipe: 'box 4 130 170 | at -112 65 0', look: { base: 'matte', color: '#8fa3a8' } },
+    rug: { recipe: 'slab (rrect 120 52 8) 0.6 | rot 90 0 0 | at 0 0.3 0', look: { base: 'matte', color: '#8c2f2a' } },
+    ramp: {
+      recipe: 'slab (poly -74,0 -74,26 -68.2,19.7 -64.6,12.8 -57.2,5.4 -50.3,1.8 -40,0) 26 | bevel sharp 0.4 1',
+      look: { base: 'matte', color: '#d9a866' },
+    },
+    car: {
+      parts: {
+        body: { recipe: 'box 9 3.4 18 | at 0 4.2 0 | bevel sharp 1.1 3', look: { base: 'plastic', color: '#d4241c', roughness: 0.18 } },
+        cabin: { recipe: 'box 7.6 3.4 8 | taper 0.72 | at 0 7.4 -1.2 | bevel sharp 0.6 2', look: { base: 'glass', color: '#27333d', roughness: 0.05 } },
+        roof: { recipe: 'box 6 0.7 5.4 | at 0 9.2 -1.2 | bevel sharp 0.3 2', look: { base: 'plastic', color: '#d4241c', roughness: 0.18 } },
+        lamps: { recipe: 'sphere 0.9 12 | at 2.8 4.4 9 | mirror x', look: 'warm light' },
+        wheel: { recipe: 'cyl 2.6 1.8 28 | bevel sharp 0.45 2 | rot 0 0 90', look: 'rubber', roll: 2.6, copies: { list: [[5.2, 2.6, 5.6], [-5.2, 2.6, 5.6], [5.2, 2.6, -5.6], [-5.2, 2.6, -5.6]] } },
+        hub: { recipe: 'cyl 1.2 2.1 16 | rot 0 0 90 | add (box 2.3 0.35 1.9)', look: 'chrome', roll: 2.6, copies: { list: [[5.2, 2.6, 5.6], [-5.2, 2.6, 5.6], [5.2, 2.6, -5.6], [-5.2, 2.6, -5.6]] } },
+      },
+      path: {
+        points: [[-68.2, 19.7, 0], [-64.6, 12.8, 0], [-57.2, 5.4, 0], [-50.3, 1.8, 0], [-40, 0.3, 0], [0, 0.6, 0], [34, 0.6, 0]],
+        ease: 'gravity',
+        wheelbase: 11.2,
+        up: 'path',
+      },
+    },
+    table: {
+      parts: {
+        top: { recipe: 'cyl 17 2 40 | at 0 34 0 | bevel sharp 0.5 2', look: { base: 'plastic', color: '#3b2a20', roughness: 0.3 } },
+        leg: { recipe: 'cyl 1.3 33 12 | at 0 16.5 0', look: { base: 'metal', color: '#b99b5a' }, copies: { ring: 3, radius: 11 } },
+      },
+      at: [62, 0, 48],
+    },
+    deskLamp: {
+      parts: {
+        base: { recipe: 'cyl 6 1.6 32 | at 0 0.8 0 | bevel sharp 0.4 2', look: 'brushed metal' },
+        stem: { recipe: 'pipe 0.6 (path 0,1,0 0,18,0 -5,25,0 round=4)', look: 'brushed metal' },
+        shade: { recipe: 'cone 8 4 9 32 | cut (cone 7.3 3.3 9 32 | at 0 -0.6 0) | at -7 23 0', look: { base: 'plastic', color: '#1f6f63', roughness: 0.3 } },
+        bulb: { recipe: 'sphere 2.2 16 | at -7 21 0', look: 'warm light' },
+      },
+      at: [62, 35, 48],
+    },
+    books: { recipe: 'box 16 3 11 | bevel sharp 0.4 1', look: { base: 'matte', color: '#2d5f8a' }, at: [30, 1.5, 58], copies: { list: [[0, 0, 0, 8], [0, 3, 0, -6], [0, 6, 0, 3]] } },
+    frame: { recipe: 'box 44 32 1.5 | cut (box 38 26 4) | at 0 62 84', look: { base: 'matte', color: '#2a1d14' } },
+    art: { recipe: 'box 38 26 0.6 | at 0 62 84.4', look: { base: 'matte', color: '#e3b566' } },
+  },
+  lights: {
+    lampLight: { kind: 'spot', in: 'deskLamp', at: [-7, 20, 0], aim: [-24, -30, -18], cone: 115, color: '#ffb866', brightness: 0.8, reach: 170 },
+    windowLight: { kind: 'area', at: [20, 110, -110], aim: [-30, 0, 20], color: '#a9c6ff', brightness: 0.3, reach: 380, width: 60, height: 50 },
+  },
+  sun: { from: [-40, 40], strength: 0.08 },
+  ambient: 0.2,
+  sky: { sky: 'studio', brightness: 0.18 },
+  camera: { from: [34, 72, -150], to: [-2, 27, 14], lens: 39, blur: 0.15, focus: [-20, 8, 0] },
+  finish: { bloom: 0.25, grain: 0.04 },
+};
+
+/** A window of a house: frame with bars, and dark glass set back in the wall. */
+const windowParts = {
+  frame: { recipe: 'box 1.5 1.5 0.24 | cut (box 1.2 1.2 1) | add (box 0.1 1.3 0.14) | add (box 1.3 0.1 0.14) | add (box 1.8 0.16 0.45 | at 0 -0.83 -0.06)', look: { base: 'matte', color: '#f4efe4' } },
+  glass: { recipe: 'box 1.25 1.25 0.06 | at 0 0 0.04', look: { base: 'glass', color: '#35506a', roughness: 0.03 } },
+};
+
+/** One house: walls with gables, a pitched roof with overhang, chimney, door and windows. Front faces -z. */
+const house = (plaster: string, roof: string, door: string): SceneInput['parts'][string] => ({
+  hide: true,
+  parts: {
+    walls: { recipe: 'slab (poly -4,0 4,0 4,4.6 0,7.1 -4,4.6) 6', look: { base: 'matte', color: plaster } },
+    roof: { recipe: 'slab (poly -4.9,4.25 0,7.3 4.9,4.25 4.9,4.6 0,7.75 -4.9,4.6) 7', look: { base: 'matte', color: roof } },
+    plinth: { recipe: 'box 8.2 0.7 6.2 | at 0 0.15 0', look: { base: 'matte', color: '#6f6a63' } },
+    chimney: { recipe: 'box 0.9 2.2 0.9 | add (box 1.1 0.25 1.1 | at 0 1.2 0) | at 2.3 6.6 1', look: { base: 'matte', color: '#8a4b38' } },
+    door: { recipe: 'box 1.3 2.4 0.2 | add (sphere 0.09 8 | at 0.4 0 -0.14) | at 0 1.55 -3.04', look: { base: 'plastic', color: door, roughness: 0.4 } },
+    step: { recipe: 'box 1.9 0.3 0.8 | at 0 0.25 -3.4', look: { base: 'matte', color: '#9a948a' } },
+    win: { use: 'window', copies: { list: [[-2.4, 2.2, -3.02], [2.4, 2.2, -3.02], [0, 4.5, -3.02]] } },
+    winSide: { use: 'window', turn: 90, copies: { list: [[-4.02, 2.4, -1], [4.02, 2.4, 1]] } },
+  },
+});
+
+/** A village on a hill by the sea, with boats and a lighthouse. Unit: metres. */
+export const VILLAGE_EXAMPLE: SceneInput = {
+  name: 'Village by the sea',
+  seconds: 6,
+  parts: {
+    window: { hide: true, parts: windowParts },
+    houseA: house('#f1e6d0', '#a4472f', '#2f5d7c'),
+    houseB: house('#e8c0a0', '#5b4a50', '#6b3a2a'),
+    houseC: house('#f4f1ea', '#c2673c', '#3f6b4f'),
+    coast: { terrain: { start: 'island', shapeSize: 1.1, softness: 0.6, steps: [['erosion', { time: 0.7, strength: 0.65 }], ['cliffs', { from: 34, roughness: 0.6 }], ['coastline', { sea: 0.12, beach: 0.4 }]] }, width: 300, height: 85, colors: 'hills' },
+    village: { use: ['houseA', 'houseB', 'houseC'], copies: { scatter: 26, area: [150, 110], gap: 13, seed: 4, vary: 0.12, steepest: 30, highest: 45, sink: 0.7 }, on: 'coast', at: [0, 0, -35] },
+    trees: { node: 'tree', params: { kind: 'oak', variants: 3, leafColor: '#3c6b24' }, size: 8, copies: { scatter: 90, area: [190, 170], gap: 6, seed: 9, vary: 0.35, sink: 0.4 }, on: 'coast' },
+    lighthouse: {
+      parts: {
+        rock: { recipe: 'cyl 5.5 3 14 | bump 0.6 2.5 | at 0 1 0', look: { base: 'matte', color: '#77706a' } },
+        tower: { recipe: 'cone 3.6 2.5 18 24 | at 0 11.5 0', look: { base: 'plastic', color: '#f3f0e8', roughness: 0.5 } },
+        band: { recipe: 'cone 3.25 2.95 3.5 24 | at 0 10 0', look: { base: 'plastic', color: '#b9372c', roughness: 0.5 } },
+        gallery: { recipe: 'cyl 3.4 0.5 24 | at 0 20.7 0', look: 'black plastic' },
+        lantern: { recipe: 'cyl 1.8 2.4 16 | at 0 22.2 0', look: 'warm light' },
+        cap: { recipe: 'cone 2.5 0.2 2 24 | at 0 24.4 0', look: { base: 'metal', color: '#7a3128' } },
+      },
+      on: 'coast',
+      at: [72, 0, -62],
+    },
+    pier: { recipe: 'box 4 0.6 30 | at 0 1.2 0 | add (cyl 0.35 4 8 | at 1.6 -0.6 0 | array 5 0 0 3.2) | add (cyl 0.35 4 8 | at -1.6 -0.6 0 | array 5 0 0 3.2) | add (cyl 0.35 4 8 | at 1.6 -0.6 -12.8 | array 4 0 0 3.2) | add (cyl 0.35 4 8 | at -1.6 -0.6 -12.8 | array 4 0 0 3.2)', look: { base: 'matte', color: '#7a5a3e' }, at: [-26, 0, -133] },
+    boat: {
+      parts: {
+        hull: { recipe: 'loft (ellipse 1.6 6.4) -0.4 (ellipse 3.2 8.6) 0.4 (ellipse 3.4 9) 1.1', look: { base: 'plastic', color: '#2e5f8c', roughness: 0.35 } },
+        deck: { recipe: 'slab (ellipse 3 8.4) 0.15 | rot 90 0 0 | at 0 1.12 0', look: { base: 'matte', color: '#b98e5f' } },
+        mast: { recipe: 'cyl 0.12 9 8 | at 0 5.5 0.5', look: { base: 'matte', color: '#e9e4d8' } },
+        sail: { recipe: 'slab (poly 0,2 0,9.6 4.2,2) 0.08 | rot 0 90 0 | at 0 0 0.3', look: { base: 'matte', color: '#f7f2e6' } },
+      },
+      hide: true,
+    },
+    boats: { use: 'boat', floats: true, copies: { list: [[-44, 0, -146, 25], [6, 0, -158, -40], [48, 0, -130, 110]] } },
+  },
+  sea: { y: 0, waves: 0.35, color: '#12405a' },
+  sun: { from: [-55, 24], strength: 0.85 },
+  ambient: 0.3,
+  sky: { sky: 'beach', brightness: 0.65, turn: 0 },
+  haze: { amount: 0.1, color: '#c9a69a', from: 300 },
+  camera: { from: [82, 66, -300], to: [0, 6, -46], lens: 46, move: [[20, 56, -286]] },
+  finish: { bloom: 0.08 },
+};
+
+export function sceneReference(): string {
+  return `MAKE_SCENE: one request for a whole scene. Write everything (positions, paths, lamps, camera) in ONE unit of your choice; x right, y up, z away from the camera (front = -z).
+Request words: ${TOP_KEYS.join(', ')}.
+parts: { name: part } (1 to ${MAX_PARTS_IN_ALL} in all). A part is ONE of:
+  "recipe" (shape text, handbook page "recipe") + "look", "shading": smooth|flat|auto
+  "parts": { ... } a group, any depth; move it as one
+  "use": "name" or ["a","b"] another part again (copies pick among several)
+  "node": "tree", "params": {..}, "size": longest side   any RSMPS node with a 3D Model output
+  "terrain": {"start": island|mountain|volcano|plateau|mountains|hills|dunes, "steps": [["erosion",{..}],["cliffs",{}],["coastline",{"sea":0.3}],["terraces",{}],["smooth",{}]]}, "width", "height" (lowest to highest), "colors": hills|alpine|desert|autumn|snowy|volcanic. With a coastline the sea level is y = 0 of the part (give "sea": {"y": its at y}).
+Part words: ${PART_KEYS.join(', ')}.
+  at [x,y,z]; turn degrees or [x,y,z] (about the part's own 0 0 0); size factor; spin [turns per clip]
+  copies (${COPY_KEYS.join(', ')}): {"list": [[x,y,z,turn,size]]} | {"row": n, "step": [x,y,z]} | {"grid": [nx,nz], "step": [dx,dz]} | {"ring": n, "radius": r} | {"scatter": n, "area": [w,d], "gap": least distance, "seed", "vary": 0..1, "steepest" degrees, "lowest"/"highest" y, "sink"}. Positions are where each copy's own 0 0 0 goes (model the part around 0 0 0).
+  "on": "name" stands the part (or each copy) on top of a part beside it; give at [x,0,z]. Copies on land with a sea stay dry.
+  path (${PATH_KEYS.join(', ')}): {"points": [[x,y,z],...], "ease": "gravity", "wheelbase": axle distance, "up": "path" on ramps, "mode": once|bounce}. The part rides it, facing its +z along the way; model vehicles with their length along z and wheels touching y = 0.
+  "roll": wheel radius (in a part inside something with a path; axle along x).
+  "floats": true (top level, needs sea; model the waterline at y 0). "hide": true for a part only used through "use".
+Looks: ${lookWords()}; or {"base": word, "color": "#rrggbb", ...Material settings, "colorMap": "node.output" from "nodes"/"wires"}.
+lights: { name: { ${LAMP_KEYS.join(', ')} } } (${MAX_LAMPS} at most). kind point|spot|area. brightness 1 = a white surface at a third of reach is lit like by the sun. "in": "part" makes the lamp part of that part (at/aim then in the part's own coordinates; it moves with it).
+sun {from: [azimuth, height], strength 0..1}; ambient 0..1; sky studio|sunset|quarry|sunrise|beach|night|city|none or {sky, brightness, turn}; backdrop "#101622" or ["#top","#bottom"].
+sea {y, waves (height in your unit), color}; haze 0..1 or {amount, color, from}; weather "rain" or {type:"rain", amount}; water "rain"|"pour" (real liquid); jelly true.
+camera (${CAMERA_KEYS.join(', ')}): from [x,y,z]; to [x,y,z] or a part name (a moving part is watched); lens mm (35 wide, 80 close); move [[x,y,z],..] travels on from "from"; follow "part" keeps its distance to a moving part; focus + blur 0..1 = depth of field. No camera = everything except ground and sea is framed.
+finish {bloom, grain 0..1, exposure stops}; raytraced true; picture quick|good|none; times [0,1.5,3]; size "1280x800"; seconds; fps; save_to path.
+Change a scene: make_scene {"change": "last" or the saved .rsmps.json / .scene.json path, ...only what differs}. Objects merge, lists are replaced, null removes: {"change":"last","lights":{"lamp":{"brightness":2}}}
+
+EXAMPLE 1, a lit room corner with a toy car on a ramp (cm):
+${JSON.stringify(ROOM_EXAMPLE)}
+
+EXAMPLE 2, a village on a hill by the sea (m). Note how a house is built: walls with gables, roof with overhang, chimney, door, framed windows.
+${JSON.stringify(VILLAGE_EXAMPLE)}`;
+}

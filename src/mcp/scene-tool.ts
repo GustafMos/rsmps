@@ -1,35 +1,31 @@
 /**
- * `make_scene`: parts written as 3D Modeler recipes (in any unit) with a look each become an ordinary graph: one 3D Modeler per part, one
- * Material per look, a 3D Scene with a Sky and a Camera fitted to the model, and if asked rain or a pour (the same set-up as "Rain on it")
- * or a Jelly 3D. The recipes are measured, one Object scale makes the whole about 1.5 scene units and Move centres it. No files, no GPU.
+ * `make_scene`: a scene written as one request (in any unit) becomes an ordinary graph. An old, simple request (parts of recipe + look)
+ * gives exactly the graph it always did: one 3D Modeler per part, one Material per look, a 3D Scene with a Sky and a fitted Camera. Anything
+ * more (scene-request.ts) is built by scene-build.ts (the parts) and scene-stage.ts (lamps, sky, sea, camera, finish). No files, no GPU:
+ * land and model nodes are measured through `measure` when the caller has graphics.
  */
 import { createGraph } from '../engine/graph';
 import { rainOn, rainParams, type Bounds } from '../engine/lib/liquid-setup';
 import { buildRecipe } from '../engine/lib/recipe';
 import { MAX_PARTS } from '../engine/lib/recipe/check';
+import type { ModelPart, GraphDoc } from '../engine/types';
+import { addNode, buildParts, newBuild, type Measure } from './scene-build';
+import { checkRequest, isPlain, mergeChange, type SceneInput, type View } from './scene-request';
+import { buildStage, framed, report, toScene, FIT as WORLD_FIT } from './scene-stage';
 import { between, measurePart, short, type PartMeasure } from '../engine/lib/recipe/measure';
-import { faceNormal, type EditMesh, type V3 } from '../engine/lib/mesh-edit';
-import { edgeFaces } from '../engine/lib/mesh-tools-util';
+import type { EditMesh, V3 } from '../engine/lib/mesh-edit';
+import { shadingOf } from './scene-shading';
 import { lookParams, type Look } from './looks';
 import { buildGraph, compile, graphToSpec, type BuildSuccess, type Spec, type SpecNode, type ToolCtx } from './tools';
 
 export const MAKE_SCENE_DESCRIPTION =
-  'The quickest way to a 3D object with materials: give each part a recipe (handbook page "recipe", any unit, y up, front faces -z) and a look; get an editable graph link, measured sizes and a picture. Looks: frosted glass, clear glass, tinted glass, brushed metal, metal, chrome, gold, black plastic, rubber, matte white, clay, wax, "<colour> plastic|metal|matte|glass", or {base, color:"#rrggbb", roughness, ...Material settings}. Scale, centring, camera and light are done for you.';
+  'Makes a whole 3D scene from one request and returns an editable graph, measured sizes and a picture. parts: { name: { recipe (handbook page "recipe", any unit, y up, front -z), look } }; a part can instead be node, terrain, a group (parts) or use, and have at/turn/size, copies, path (moving), on, floats. Also lights, sun, sky, sea, camera, haze, finish. Read handbook page "scene" for every word. Looks: frosted/clear glass, chrome, gold, brushed metal, rubber, matte white, clay, wax, "<colour> plastic|metal|matte|glass", "glowing <colour>", or {base, color:"#rrggbb", ...}. Scale, camera and light are done for you; write everything in one unit.';
 
-export type View = 'front' | 'threeQuarter' | 'side' | 'top';
+export type { SceneInput, View } from './scene-request';
 
-export interface SceneInput {
-  name?: string;
-  parts: Record<string, { recipe: string; look?: Look }>;
-  water?: 'rain' | 'pour';
-  jelly?: boolean;
-  view?: View;
-  light?: string;
-  raytraced?: boolean;
-  picture?: 'none' | 'quick' | 'good';
-}
-
-export type SceneResult = { ok: false; errors: string[] } | { ok: true; build: BuildSuccess; text: string; time: number };
+export type SceneResult =
+  | { ok: false; errors: string[] }
+  | { ok: true; build: BuildSuccess; text: string; time: number; times?: number[]; request: SceneInput; /** the link and its sentence, to leave out when the graph is saved */ linkText?: string };
 
 /** Longest side of the whole model, in scene units. */
 const FIT = 1.5;
@@ -51,21 +47,6 @@ const idFrom = (name: string, taken: Set<string>): string => {
   taken.add(id);
   return id;
 };
-
-/** Smooth shading for round shapes; a shape with many sharp edges (a box, a plate) keeps the Modeler's Auto, which draws it flat. */
-function shadingOf(m: EditMesh): 'smooth' | 'auto' {
-  let edges = 0;
-  let sharp = 0;
-  const uses = edgeFaces(m);
-  for (const faces of uses.values()) {
-    if (faces.length !== 2) continue;
-    edges++;
-    const a = faceNormal(m, faces[0]);
-    const b = faceNormal(m, faces[1]);
-    if (a[0] * b[0] + a[1] * b[1] + a[2] * b[2] < 0.6) sharp++;
-  }
-  return edges && sharp / edges < 0.12 ? 'smooth' : 'auto';
-}
 
 /** Camera distance that keeps every corner of the box in the picture, seen from these angles. */
 function distanceFor(half: V3, azimuth: number, elevation: number): number {
@@ -112,7 +93,7 @@ function floating(parts: Part[], extent: number): string[] {
   return out;
 }
 
-export async function makeScene(ctx: ToolCtx, input: SceneInput): Promise<SceneResult> {
+async function makePlain(ctx: ToolCtx, input: SceneInput): Promise<SceneResult> {
   const names = Object.keys(input.parts ?? {});
   if (!names.length || names.length > MAX_PARTS) return { ok: false, errors: [`give 1 to ${MAX_PARTS} parts as { name: { recipe, look } }`] };
   const errors: string[] = [];
@@ -128,7 +109,7 @@ export async function makeScene(ctx: ToolCtx, input: SceneInput): Promise<SceneR
     try {
       const { mesh } = await buildRecipe(typeof given?.recipe === 'string' ? given.recipe : '');
       if (!mesh.f.length) errors.push(`${name}: the recipe makes no faces`);
-      else if (!('error' in look)) built.push({ name, recipe: given.recipe, mesh, key: JSON.stringify(look.params), look });
+      else if (!('error' in look)) built.push({ name, recipe: given.recipe!, mesh, key: JSON.stringify(look.params), look });
     } catch (e) {
       errors.push(`${name}: recipe error ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -210,8 +191,7 @@ export async function makeScene(ctx: ToolCtx, input: SceneInput): Promise<SceneR
   if (!build.ok) return { ok: false, errors: build.errors };
 
   const lines = [
-    `OK: "${build.name}" is ready. This link opens the editable graph in the RSMPS app:`,
-    build.link,
+    `OK: "${build.name}" is ready.`,
     '',
     `Sizes in your recipe units (1 scene unit = ${short(1 / scale)}; whole ${[0, 1, 2].map((a) => short(max[a] - min[a])).join(' x ')}):`,
     ...parts.map((p) => `- ${p.name}: ${p.measure.size.map(short).join(' x ')}, ${p.measure.closed ? 'closed' : 'OPEN'}${p.measure.problems.length ? `, ${p.measure.problems.join(', ')}` : ''}`),
@@ -220,5 +200,101 @@ export async function makeScene(ctx: ToolCtx, input: SceneInput): Promise<SceneR
     `To change it: edit_graph with the link. Nodes: parts ${parts.map((p) => p.id).join(', ')}; materials ${[...materials.keys()].join(', ')}; ${[input.water ? 'water' : '', input.jelly ? 'jelly' : '', 'scene', 'sky', 'cam'].filter(Boolean).join(', ')}.`,
     ...(build.warnings.length ? ['', ...build.warnings.map((w) => `- ${w}`)] : []),
   ];
-  return { ok: true, build, text: lines.join('\n'), time: input.water || input.jelly ? 1.5 : 0 };
+  return { ok: true, build, text: lines.join('\n'), time: input.water || input.jelly ? 1.5 : 0, request: input, linkText: `This link opens the editable graph in the RSMPS app:\n${build.link}\n` };
+}
+
+export interface SceneOptions {
+  /** Evaluates model nodes of a graph on the graphics card (src/cli/picture.ts); absent: their sizes are estimated. */
+  measure?: (graph: GraphDoc, nodes: readonly string[]) => Promise<Map<string, ModelPart[]>>;
+  /** Reads a saved .scene.json for "change" (absent: this server does not read files). */
+  read?: (path: string) => Promise<string>;
+}
+
+/** The last request made in this process, for "change": "last". */
+let last: SceneInput | null = null;
+
+async function withChange(input: SceneInput, opts: SceneOptions): Promise<SceneInput | { error: string }> {
+  if (input.change === undefined) return input;
+  const { change, ...patch } = input;
+  let base: unknown = last;
+  if (change !== 'last') {
+    if (!opts.read) return { error: 'change: this server does not read files; send the whole request (or "last" on a local server)' };
+    const path = change.replace(/(\.rsmps)?(\.scene)?\.json$/i, '') + '.scene.json';
+    try {
+      base = JSON.parse(await opts.read(path));
+    } catch {
+      return { error: `change: cannot read ${path} (a scene saved with save_to leaves it beside the graph)` };
+    }
+  }
+  if (!base) return { error: 'change: nothing was made yet in this session; send the whole request' };
+  return mergeChange(base, { ...patch, parts: patch.parts ?? {} }) as SceneInput;
+}
+
+export async function makeScene(ctx: ToolCtx, given: SceneInput, opts: SceneOptions = {}): Promise<SceneResult> {
+  const input = await withChange(given, opts);
+  if ('error' in input) return { ok: false, errors: [input.error] };
+  const made = isPlain(input) && Object.keys(input.parts ?? {}).length ? await makePlain(ctx, input) : await makeFull(ctx, input, opts);
+  if (made.ok) {
+    const { save_to: _, picture: __, ...request } = input;
+    last = request;
+    made.request = request;
+  }
+  return made;
+}
+
+/** Only the nodes that feed `ends` (hidden parts and unused looks are left out). */
+function feeding(nodes: SpecNode[], wires: string[], ends: string[]): { nodes: SpecNode[]; wires: string[] } {
+  const from = (w: string) => w.split('->')[0].trim().split('.')[0];
+  const to = (w: string) => (w.split('->')[1] ?? '').trim().split('.')[0];
+  const keep = new Set(ends);
+  for (const id of keep) for (const w of wires) if (to(w) === id) keep.add(from(w));
+  return { nodes: nodes.filter((n) => keep.has(n.id)), wires: wires.filter((w) => keep.has(to(w))) };
+}
+
+async function makeFull(ctx: ToolCtx, input: SceneInput, opts: SceneOptions): Promise<SceneResult> {
+  const problems = checkRequest(input);
+  if (problems.length) return { ok: false, errors: problems };
+  const [width, height] = (input.size ?? `${PROJECT.width}x${PROJECT.height}`).split('x').map(Number);
+  const project = { ...PROJECT, width, height, fps: input.fps ?? PROJECT.fps, duration: input.seconds ?? PROJECT.duration };
+  const measure: Measure = async (nodes, wires, ids) => {
+    if (!opts.measure) return null;
+    const some = feeding(nodes, wires, ids);
+    const spec = buildGraph(ctx, { project, nodes: [...some.nodes, { id: 'zz_out', type: 'image-out' }], wires: [...some.wires, `${ids[0]}.image -> zz_out.image`] });
+    if (!spec.ok) return null;
+    try {
+      return await opts.measure(spec.graph, ids);
+    } catch {
+      return null;
+    }
+  };
+  const extra = input.nodes ?? [];
+  const b = newBuild(ctx, input, measure, ['out', ...extra.map((n) => n.id)]);
+  b.nodes.push(...extra.map((n) => ({ ...n, params: { ...n.params } })));
+  b.wires.push(...(input.wires ?? []));
+  const tops = await buildParts(b, input.parts);
+  if (b.errors.length) return { ok: false, errors: b.errors };
+  const stage = buildStage(b, tops, project);
+  if (b.errors.length) return { ok: false, errors: b.errors };
+  addNode(b, 'out', 'image-out');
+  // 'out' was reserved: the Output keeps that name
+  b.nodes[b.nodes.length - 1].id = 'out';
+  b.wires.push(`${stage.image} -> out.image`);
+  const used = feeding(b.nodes, b.wires, ['out']);
+  const name = input.name?.trim() || 'Scene';
+  let build = buildGraph(ctx, { name, project, ...used });
+  if (build.ok && input.water === 'rain') {
+    const box = framed(tops, input);
+    const a = toScene(stage.world, box.min);
+    const c = toScene(stage.world, box.max);
+    const rained = rainOn(build.graph, ctx.registry, stage.sceneNode, { min: a, max: c } as Bounds);
+    const dry = new Set(build.graph.nodes.filter((n) => n.type === 'light-3d' || n.type === 'water-surface' || /_unit$/.test(n.id)).map((n) => n.id));
+    build = compile(ctx, graphToSpec({ ...rained.graph, edges: rained.graph.edges.filter((e) => !(e.to.port === 'things' && dry.has(e.from.node))) }, ctx.registry));
+  }
+  if (!build.ok) return { ok: false, errors: build.errors };
+  const moving = b.rides.size > 0 || !!input.camera?.move;
+  const times = input.times?.length ? input.times.slice(0, 4) : moving ? [0, project.duration * 0.5, project.duration * 0.9] : [input.water || input.jelly ? 1.5 : 0];
+  const lines = report(b, tops, stage, width / height);
+  const scale = `1 scene unit = ${short(1 / stage.world.k)} of yours (longest framed side ${short(WORLD_FIT / stage.world.k)}).`;
+  const text = [`OK: "${build.name}" is ready.`, ...lines, scale, `${build.graph.nodes.length} nodes. To change it: make_scene {"change":"last" or the saved path, ...only what differs}; null removes.`, ...build.warnings.filter((w) => !/is very (high|low) \(normal use/.test(w)).slice(0, 6).map((w) => `- ${w}`)];
+  return { ok: true, build, text: text.join('\n'), time: times[0], times, request: input, linkText: `This link opens the editable graph in the RSMPS app:\n${build.link}\n` };
 }

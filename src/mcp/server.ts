@@ -43,7 +43,7 @@ import {
 export const SERVER_INSTRUCTIONS = `You build RSMPS node graphs for an artist who is not a programmer. RSMPS is a node-graph app for images, video and sound: media goes in through a Media In node, passes through effect nodes joined by wires, and leaves through an Output node. You describe the graph; the server checks it and returns a LINK that opens the finished, wired-up graph in the RSMPS web app, ready to edit.
 
 How to work
-For a 3D object or scene of your own (shapes with materials, water, jelly), use make_scene first: one call does the graph, the sizes and a picture.
+For a 3D object or scene of your own, use make_scene first: one call does the graph, the sizes and a picture. It takes parts (shapes, terrain, groups, copies, moving things), lamps, sky, sea and camera; read handbook page "scene" before the first big one, and change a made scene with make_scene {"change":"last", ...}.
 1. If a ready-made look is close to what was asked (list_looks), start from it: get_look gives its spec, change it with edit_graph (or send a changed spec to build_graph).
 2. Never invent node types or setting names. Search with find_nodes, then read describe_node for the sockets and settings of every node you use. Settings have limits; stay inside them.
 3. Keep graphs small and readable: usually 3 to 10 nodes in one left-to-right chain. Give nodes short, meaningful ids ("vhs_look", "glow", "out"); they become the names the person sees. Wire as "from_id.output -> to_id.input", for example "src.image -> vhs.image".
@@ -174,8 +174,8 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
     'handbook',
     {
       description:
-        'The node handbook: one page per node (what it does, how to use it, every setting in plain words with default and range, wires in and out, what to connect next, a template that shows it) and per wire type (picture, mask, number, sound...). Give a node type such as "blur" or a wire type such as "image" as page, or "recipe" for the 3D shape language. With only a query it lists matching pages; with nothing it returns the index.',
-      inputSchema: { page: z.string().optional().describe('Node type ("blur"), wire type ("image"), "wires" or "index"'), query: z.string().optional().describe('Words to search the handbook for') },
+        'The node handbook: one page per node (what it does, how to use it, every setting in plain words with default and range, wires in and out, what to connect next, a template that shows it) and per wire type (picture, mask, number, sound...). Give a node type such as "blur" or a wire type such as "image" as page, or "recipe" for the 3D shape language, or "scene" for the make_scene request. With only a query it lists matching pages; with nothing it returns the index.',
+      inputSchema: { page: z.string().optional().describe('Node type ("blur"), wire type ("image"), "recipe", "scene", "wires" or "index"'), query: z.string().optional().describe('Words to search the handbook for') },
     },
     async (a) => {
       const r = handbookTool(ctx, a);
@@ -199,35 +199,71 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
       return r.png ? { ...out, content: [...out.content, { type: 'image' as const, data: Buffer.from(r.png).toString('base64'), mimeType: 'image/png' }] } : out;
     },
   );
+  /** The picture of a graph as content after `out`; a failure is said in words. */
+  const shown = async (out: string, graph: GraphDoc, o: { times?: number[]; quality: 'quick' | 'good'; size?: number }) => {
+    try {
+      const p = await picture!(graph, { times: o.times, quality: o.quality, size: Math.min(1600, Math.max(64, o.size ?? 768)) });
+      if (p.warnings.length) out += `\n\nRender notes: ${p.warnings.join('; ')}`;
+      return { content: [{ type: 'text' as const, text: out }, image(p.png)] };
+    } catch (err) {
+      return text(`${out}\n\n${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+  const any = z.record(z.string(), z.unknown());
+  const triple = z.array(z.number()).optional();
   server.registerTool(
     'make_scene',
     {
       description: MAKE_SCENE_DESCRIPTION,
       inputSchema: {
         name: z.string().optional(),
-        parts: z.record(z.string(), z.object({ recipe: z.string(), look: z.union([z.string(), z.record(z.string(), z.unknown())]).optional() })).describe('{ part_name: { recipe, look } }'),
-        water: z.enum(['rain', 'pour']).optional().describe('Water falling on it'),
+        parts: z.record(z.string(), any).optional().describe('{ part_name: { recipe|node|terrain|parts|use, look, at, turn, size, copies, path, on, floats, hide } }; 200 parts at most'),
+        lights: z.record(z.string(), any).optional().describe('{ name: { kind, at, aim, color, brightness, reach, cone, in } }; 24 at most'),
+        camera: any.optional().describe('{ from, to, lens, move, follow, focus, blur }'),
+        sun: any.optional(),
+        ambient: z.number().optional(),
+        sky: z.union([z.string(), any]).optional().describe('studio, sunset, night, ..., none, or { sky, brightness, turn }'),
+        backdrop: z.union([z.string(), z.array(z.string())]).optional(),
+        sea: any.optional(),
+        haze: z.union([z.number(), any]).optional(),
+        weather: z.union([z.literal('rain'), any]).optional(),
+        finish: any.optional(),
+        water: z.enum(['rain', 'pour']).optional().describe('Liquid falling on it'),
         jelly: z.boolean().optional().describe('Soft body: drops and wobbles'),
         view: z.enum(['front', 'threeQuarter', 'side', 'top']).optional(),
-        light: z.string().optional().describe('Sky: studio (default), sunset, quarry, sunrise, beach, night, city'),
+        light: z.string().optional().describe('Sky name (old word for sky)'),
         raytraced: z.boolean().optional(),
-        ...(picture ? { picture: z.enum(['none', 'quick', 'good']).optional().describe('default quick') } : {}),
+        seconds: z.number().optional(),
+        fps: z.number().optional(),
+        size: z.string().optional().describe('Canvas "1280x800"'),
+        nodes: z.array(any).optional().describe('Extra RSMPS nodes, to wire maps into looks'),
+        wires: z.array(z.string()).optional(),
+        change: z.string().optional().describe('"last" or a saved scene path: send only what differs (request up to 512 KB)'),
+        times: triple.describe('Seconds to draw, up to 4'),
+        ...(picture ? { picture: z.enum(['none', 'quick', 'good']).optional().describe('default quick'), picture_size: z.number().optional().describe('Longest side, default 768, up to 1600') } : {}),
         ...saveTo,
       },
     },
     async (a: Record<string, unknown>) => {
-      const r = await makeScene(ctx, a as unknown as SceneInput);
+      const r = await makeScene(ctx, a as unknown as SceneInput, { measure: picture?.measure, ...(opts.allowFiles ? { read: (path: string) => readFile(resolve(path), 'utf8') } : {}) });
       if (!r.ok) return text(`NOT MADE:\n${r.errors.join('\n')}`, true);
       let out = r.text;
-      if (typeof a.save_to === 'string') out += `\n\n${(await save(r.build, a.save_to)).note}`;
-      if (!picture || a.picture === 'none') return text(out);
-      try {
-        const p = await picture(r.build.graph, { times: [r.time], quality: a.picture === 'good' ? 'good' : 'quick' });
-        if (p.warnings.length) out += `\n\nRender notes: ${p.warnings.join('; ')}`;
-        return { content: [{ type: 'text' as const, text: out }, image(p.png)] };
-      } catch (err) {
-        return text(`${out}\n\n${err instanceof Error ? err.message : String(err)}`);
+      let saved = false;
+      if (typeof a.save_to === 'string') {
+        const s = await save(r.build, a.save_to);
+        saved = s.saved;
+        out += `\n\n${s.note}`;
+        if (s.saved) {
+          const path = `${resolve(a.save_to).replace(/(\.rsmps)?\.json$/i, '')}.scene.json`;
+          await writeFile(path, JSON.stringify(r.request), 'utf8').then(
+            () => (out += `\nThe request is beside it: ${path}`),
+            () => undefined,
+          );
+        }
       }
+      if (!saved && r.linkText) out = `${r.linkText}\n${out}`;
+      if (!picture || a.picture === 'none') return text(out);
+      return shown(out, r.build.graph, { times: r.times ?? [r.time], quality: a.picture === 'good' ? 'good' : 'quick', size: a.picture_size as number | undefined });
     },
   );
   if (picture) {
@@ -292,6 +328,7 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
           kind: kindShape,
           project: projectShape,
         }),
+        ...(picture ? { picture: z.enum(['none', 'quick', 'good']).optional().describe('Also draw it, default none'), times: z.array(z.number()).optional().describe('Seconds, up to 4') } : {}),
         ...saveTo,
       },
     },
@@ -302,7 +339,13 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
         if ('error' in f) return text(f.error, true);
         graph = f.text;
       }
-      return finish(editGraph(ctx, { graph, changes: a.changes as never }), (a as { save_to?: string }).save_to);
+      const res = editGraph(ctx, { graph, changes: a.changes as never });
+      const said = await finish(res, (a as { save_to?: string }).save_to);
+      const draw = a as { picture?: string; times?: number[] };
+      if (!picture || !res.ok || !draw.picture || draw.picture === 'none') return said;
+      // as for render_picture: nothing in the graph is loaded from the internet
+      const { graph: safe } = holdRemoteNodes(res.graph, ctx.registry);
+      return shown(said.content[0].text, safe, { times: draw.times, quality: draw.picture === 'good' ? 'good' : 'quick' });
     },
   );
   server.registerTool(
