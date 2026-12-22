@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import liquid3d from '../../nodes/elements/liquid-3d.node';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { testGpu } from '../../testing';
@@ -220,11 +221,12 @@ describe('small fast drops', () => {
     for (let f = 0; f < 20; f++) w.step();
     expect(w.na).toBe(Math.min(w.cap, rainBorn(RAIN, w.cap, 20)));
     const cur = Float32Array.from([0, 1, 0, 1, 0, 0]);
-    const args = { cur, prev: Float32Array.from([0, 1.1, 0, 1, 0, 0]), spacing: 0.016, frameSeconds: 1 / 30, bornBefore: 2, born: 2, cap: 100, birthSpeed: 3, lowest: -1 };
+    const args = { cur, prev: Float32Array.from([0, 1.1, 0, 1, 0, 0]), spacing: 0.016, frameSeconds: 1 / 30, bornBefore: 2, born: 2, cap: 100, birth: [0, -3, 0] as const, lowest: -1 };
     const out = rainStreaks(args);
-    // the first falls at 3 units a second (4 more positions above it), the second rests
-    expect(out.length).toBe(6 * 3);
-    expect(out[4]).toBeGreaterThan(1);
+    // the first falls at 3 units a second: a streak from it upwards (1/40 s long), not part of the surface; the second rests
+    expect(Array.from(out.drops)).toEqual([1, 0, 0]);
+    expect(out.streaks.length).toBe(6);
+    expect(out.streaks[4] - out.streaks[1]).toBeCloseTo(3 / 40, 6);
   });
 
   it('do not pass through a thin plate', () => {
@@ -249,5 +251,19 @@ describe('small fast drops', () => {
         expect(Math.hypot(p[0] - 0.45, p[1])).toBeGreaterThan(0.014);
         if (off === 0) expect(p[1]).toBeGreaterThan(0);
       }
+  });
+});
+
+describe('the other Starts', () => {
+  // rain has its own rules (streaks, wind, running down): none of them may change a pour, a blob or a dam break
+  it('give the same particles as before, to the byte', () => {
+    const sha = (p: Float32Array) => createHash('sha1').update(Buffer.from(p.buffer, p.byteOffset, p.byteLength)).digest('hex').slice(0, 12);
+    const spec: LiquidSpec = { count: 600, start: 'pour', volume: 1, pour: [0, 0], height: 1.6, container: 'box', boxW: 2, boxD: 2, floor: -1, gravity: 9.81, viscosity: 0.02, cohesion: 0.1, fps: 30 };
+    const got = (['pour', 'drop', 'dam'] as const).map((start) => {
+      const w = new LiquidWorld({ ...spec, start });
+      for (let f = 0; f < 30; f++) w.step();
+      return sha(w.snapshot());
+    });
+    expect(got).toEqual(['a49d92b637fb', 'cd11ca15b6b4', '6e09893744cf']);
   });
 });

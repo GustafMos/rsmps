@@ -282,6 +282,8 @@ export interface ModelPart {
     /** Particle spacing at rest. */
     spacing: number;
     look: import('./lib/liquid/render').LiquidLook;
+    /** Rain's falling drops, drawn as thin lines and not as part of the surface: head x y z, tail x y z for each; `width` in scene units. */
+    streaks?: { data: Float32Array; width: number };
     /** Box the liquid lives in (model space), for framing a built-in camera. */
     box: { min: [number, number, number]; max: [number, number, number] };
   };

@@ -7,7 +7,7 @@ import { getLiquidRun, rainBorn, RAIN_SPEED, type LiquidContainer, type LiquidRu
 import { liquidPart, modelValue } from '../../lib/model-value';
 import { collidersFromModels, shiftColliders, MAX_FLOATERS, normalizeFloaters, BODY_V4 } from '../../lib/liquid/colliders';
 import { prepareFeed } from '../../lib/liquid/feed';
-import { rainStreaks } from '../../lib/liquid/streaks';
+import { rainStreaks, STREAK_WIDTH, type RainPicture } from '../../lib/liquid/streaks';
 import { eulerFromQuat } from '../../lib/physics/rotation';
 import type { CameraValue, ModelValue, MotionValue, OutputDef } from '../../types';
 
@@ -39,16 +39,16 @@ const isBox = (p: Record<string, unknown>) => p.container === 'box';
 const hasArea = (p: Record<string, unknown>) => isBox(p) || p.start === 'rain';
 /** Rain that has fallen this far under the floor height is not drawn (it would only stretch the surface's grid). */
 const RAIN_GONE = 1;
-/** Rain is drawn a little thinner than its particle spacing, so the drops and streaks stay fine. */
-const RAIN_THIN = 0.7;
+/** Rain's beads are drawn smaller than its particle spacing, so they stay fine. */
+const RAIN_THIN = 0.62;
 /** What is drawn of a frame of rain, kept so that the same frame is the same array (the 3D Scene caches by it). */
-const rainSeen = new WeakMap<Float32Array, { key: string; out: Float32Array }>();
-function rainInSight(run: LiquidRunLike, cur: Float32Array, prev: Float32Array, frame: number): Float32Array {
+const rainSeen = new WeakMap<Float32Array, { key: string; out: RainPicture }>();
+function rainInSight(run: LiquidRunLike, cur: Float32Array, prev: Float32Array, frame: number): RainPicture {
   const s = run.spec;
   const key = `${frame} ${s.floor}`;
   const hit = rainSeen.get(cur);
   if (hit && hit.key === key) return hit.out;
-  const out = rainStreaks({ cur, prev, spacing: run.spacing, frameSeconds: 1 / Math.max(1, s.fps), bornBefore: rainBorn(s, s.count, Math.max(0, frame - 1)), born: rainBorn(s, s.count, frame), cap: s.count, birthSpeed: RAIN_SPEED, lowest: s.floor - RAIN_GONE });
+  const out = rainStreaks({ cur, prev, spacing: run.spacing, frameSeconds: 1 / Math.max(1, s.fps), bornBefore: rainBorn(s, s.count, Math.max(0, frame - 1)), born: rainBorn(s, s.count, frame), cap: s.count, birth: [0, -RAIN_SPEED, 0], lowest: s.floor - RAIN_GONE });
   rainSeen.set(cur, { key, out });
   return out;
 }
@@ -316,7 +316,12 @@ export default defineNode({
       run = getLiquidRun(spec);
       positions = await fetch(run);
     }
-    if (before) positions = rainInSight(run, positions, before, k);
+    let streaks: { data: Float32Array; width: number } | undefined;
+    if (before) {
+      const seen = rainInSight(run, positions, before, k);
+      positions = seen.drops;
+      streaks = { data: seen.streaks, width: run.spacing * STREAK_WIDTH };
+    }
     // where each floating thing is now: the Motion wire of the object it belongs to
     const out: Record<string, unknown> = {};
     const bodies = floaters.length ? run.bodies(k) : null;
@@ -345,6 +350,7 @@ export default defineNode({
       skyTop: [0.16, 0.4, 0.88],
       skyHorizon: [0.92, 0.96, 1],
       wantDepth: ctx.wants('depth'),
+      streaks,
     });
     let model = null;
     if (ctx.wants('model')) {
@@ -352,7 +358,7 @@ export default defineNode({
       const w = spec.container === 'box' || rain ? spec.boxW / 2 : 2;
       const d = spec.container === 'box' || rain ? spec.boxD / 2 : 2;
       const top = spec.floor + (rain ? Math.max(1.5, spec.height + 0.2) : 1.5);
-      model = modelValue([liquidPart({ positions, spacing: drawn, look, box: { min: [-w, spec.floor, -d], max: [w, top, d] } }, place)]);
+      model = modelValue([liquidPart({ positions, spacing: drawn, look, ...(streaks ? { streaks } : {}), box: { min: [-w, spec.floor, -d], max: [w, top, d] } }, place)]);
     }
     return { image, depth, model, ...out } as never;
   },
