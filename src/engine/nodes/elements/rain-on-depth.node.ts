@@ -109,7 +109,9 @@ export default defineNode({
       () => {
         const look = { widthPx: p.size, shutter: SHUTTER * p.streak * (0.25 + 0.75 * p.speed), color: p.color as number[], opacity: p.opacity, gravity: p.gravity };
         if (!wired) return drawRain(gpu, run, depth.texture, rain, look);
-        if (drawRain3d(gpu, run, depth, relief!, rain, look, { camera: wired, relief: p.relief, pic: pic ?? null })) ctx.note(LENS_NOTE);
+        // a live picture can be remembered behind things that move; anything else is decided by its frame alone, so export and scrubbing agree
+        const live = ctx.inputIsLive('image') || ctx.inputIsLive('depth') ? { key: `${t.frame}|${ctx.inputSignature('image')}|${ctx.inputSignature('depth')}`, fps: t.fps } : undefined;
+        if (drawRain3d(gpu, run, depth, relief!, rain, look, { camera: wired, relief: p.relief, pic: pic ?? null, live })) ctx.note(LENS_NOTE);
       },
     );
     gpu.recycle(depth);

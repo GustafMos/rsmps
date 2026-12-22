@@ -335,6 +335,8 @@ export class RainRun {
   private queue: Promise<unknown> = Promise.resolve();
   private gone = false;
   lastUse = 0;
+  /** What the wired-camera drawing keeps of a live picture (backdrop.ts), let go with the run. */
+  backdrop: { dispose(): void } | null = null;
   /** Steps taken since the last rebuild from empty (tests). */
   stepped = 0;
 
@@ -455,6 +457,8 @@ export class RainRun {
   dispose(): void {
     if (this.gone) return;
     this.gone = true;
+    this.backdrop?.dispose();
+    this.backdrop = null;
     this.gpu.destroyBuffer(this.buffer);
     this.gpu.destroyBuffer(this.uni);
   }
