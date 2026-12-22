@@ -742,7 +742,7 @@ describe('Depth Smoke: Quality on Automatic', () => {
     expect(old.count).toBe(SMOKE_DETAIL.normal);
     const normal = await draw('normal', true);
     expect(normal.count).toBe(SMOKE_DETAIL.normal);
-    expect(normal.note).toBe('Heavy for a phone: set Quality to Automatic');
+    expect(normal.note).toBe('Heavy for a phone');
     expect((await draw('normal', false)).note).toBeUndefined();
     expect((await draw('phone', true)).note).toBeUndefined();
   });
