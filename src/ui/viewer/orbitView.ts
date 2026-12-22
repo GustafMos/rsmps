@@ -262,9 +262,12 @@ export function overriddenNodes(graph: GraphDoc, viewed: string | null, registry
   return found;
 }
 
+/** The orbit bar's line when nothing 3D is selected: Orbit view moves everything. */
+export const ORBIT_ALL = 'Orbiting: all 3D';
+
 /** The plain-words line for the orbit bar: what the work camera is moving. */
 export function orbitLine(graph: GraphDoc, viewed: string | null, scope: OrbitScope | null, registry: Reg): string {
-  if (!scope) return 'Orbiting: all 3D';
+  if (!scope) return ORBIT_ALL;
   const names = scope.picked.map((n) => nodeDisplayName(n, defOf(registry, n)));
   const shown = names.length > 3 ? `${names.slice(0, 3).join(', ')} +${names.length - 3}` : names.join(', ');
   if (!overriddenNodes(graph, viewed, registry, scope).length) return `Not in this picture: ${shown}. Select a 3D object that is, or nothing, to orbit`;

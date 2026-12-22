@@ -54,7 +54,7 @@ import { useGamePlaying } from '../store/game';
 import { useWalkingId } from '../store/walk';
 import { gizmoTarget } from './gizmoTarget';
 import { orbitStore, setOrbitCam, turnOrbit } from './orbitStore';
-import { isOrbitable, looksAround, orbitLine, orbitScope, viewControls } from './orbitView';
+import { ORBIT_ALL, isOrbitable, looksAround, orbitLine, orbitScope, viewControls } from './orbitView';
 import { beginOrbitView, keepOrbitView } from './orbitSetup';
 import { orbitBlockedReason, useGoingOut } from './goingOut';
 import { FrameControl, useFrameMenuItems } from './FrameControl';
@@ -723,7 +723,7 @@ export function Viewer() {
               <span className="rs-orbit__label" title="You are looking around the 3D scene. The final picture and the export still use the scene's own camera.">
                 <Icon name="orbit" size={14} /> <b>Orbit view</b><span className="rs-orbit__long"> – the final picture still uses the scene camera</span>
               </span>
-              <span className="rs-orbit__who" title="Select 3D objects in the graph to orbit only those. Select nothing to orbit every 3D object in this picture.">{orbitText}</span>
+              <span className="rs-orbit__who" data-all={orbitText === ORBIT_ALL || undefined} title="Select 3D objects in the graph to orbit only those. Select nothing to orbit every 3D object in this picture.">{orbitText}</span>
               <button className="rs-btn rs-btn--ghost" onClick={() => turnOrbit(false)} title="Leave Orbit view and go back to the scene's own camera">
                 <span className="rs-orbit__long">Back to scene camera</span><span className="rs-orbit__short">Scene camera</span>
               </button>
