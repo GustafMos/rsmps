@@ -159,6 +159,12 @@ interface Scope {
   inbound: Map<string, Edge[]>;
   seconds: number;
   frame: number;
+  /**
+   * Frames this scope's clock is ahead of the project's, from pulls that gave their own clock (Repeat, Loop Group, Loop Sync): a live source
+   * is asked for `frame - clockShift`. Absent = 0. A plain time-shifted pull keeps it, so a held moment stays a held moment. In frames so
+   * that one held moment is exactly the same number on every frame.
+   */
+  clockShift?: number;
   item: number;
   itemCount: number;
   proxy: number;
@@ -527,7 +533,7 @@ export class Engine {
   /** Cache entries (and live-history entries) that hold each layer texture; its bytes are in cacheBytes while this is above 0. */
   private layerRefs = new Map<GPUTexture, number>();
   /** What a node read last time under a given static signature: decides whether time/item enter its key. */
-  private reads = new Map<string, { time: boolean; item: boolean; path?: boolean; delay?: boolean }>();
+  private reads = new Map<string, { time: boolean; item: boolean; path?: boolean; delay?: boolean; live?: boolean }>();
   private lite = new Map<string, LiteEntry>();
   /** `usesPrevious` nodes: "<structure>@<frame>" -> cache key of that frame's result (see RenderCtx.previous). Bounded. */
   private selfIndex = new Map<string, string>();
@@ -1424,7 +1430,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
    * result and the node's inputs need not be evaluated at all.
    */
   private evalNode(id: string, scope: Scope, lite = false, part?: 'slot'): Promise<NodeResult | null> {
-    const memoKey = `${id}@${scope.frame}${lite ? '~' : ''}${part ? '|slot' : ''}`;
+    const memoKey = `${id}@${scope.frame}${lite ? '~' : ''}${part ? '|slot' : ''}${this.shiftTag(id, scope, part)}`;
     const existing = scope.memo.get(memoKey);
     if (existing) return existing;
     const known = this.staticNodes.get(scope.graph);
@@ -1467,6 +1473,16 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
     );
     scope.memo.set(memoKey, promise);
     return promise;
+  }
+
+  /** Memo key part: one frame of a shared clock scope can stand for different live moments. Only for what depends on a live source. */
+  private shiftTag(id: string, scope: Scope, part?: 'slot'): string {
+    return scope.clockShift && this.dependsOnLive(id, scope, part) ? `^${scope.clockShift}` : '';
+  }
+
+  /** True when the scope is at the present of its own clock (not a time-shifted look): only then is live history read and written. */
+  private atPresent(scope: Scope): boolean {
+    return Math.round(scope.frame - (scope.clockShift ?? 0)) === this.rootFrame;
   }
 
   /** Nodes with optional outputs (and process nodes) are never taken by the per-node fast path: what they produce depends on the evaluation's target / their process state. */
@@ -1752,8 +1768,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       ) + (part ? '|slot' : '');
       const readsKey = `${id}|${staticSig}`;
       const known = this.reads.get(readsKey);
-      const fullKey = (r: { time: boolean; item: boolean; path?: boolean; delay?: boolean }) =>
-        staticSig + (r.path ? `^${id}` : '') + (r.delay ? `~${scope.delay ?? 0}` : '') + (r.time ? `@${scope.frame}/${scope.graph.project.fps}/${scope.graph.project.duration}/${scope.graph.project.loop}${scope.graph.project.loopLength !== undefined ? `/${scope.graph.project.loopLength}` : ''}` : '') + (r.item ? `#${scope.item}/${scope.itemCount}` : '');
+      const fullKey = (r: { time: boolean; item: boolean; path?: boolean; delay?: boolean; live?: boolean }) =>
+        (r.live && scope.clockShift ? `%${scope.clockShift}` : '') + staticSig + (r.path ? `^${id}` : '') + (r.delay ? `~${scope.delay ?? 0}` : '') + (r.time ? `@${scope.frame}/${scope.graph.project.fps}/${scope.graph.project.duration}/${scope.graph.project.loop}${scope.graph.project.loopLength !== undefined ? `/${scope.graph.project.loopLength}` : ''}` : '') + (r.item ? `#${scope.item}/${scope.itemCount}` : '');
       const stateful = !part && statefulNow(def, this.projectNow(scope.graph.project));
       const ringSig = `${staticSig}#${scope.item}/${scope.itemCount}`;
       if (stateful) {
@@ -1775,12 +1791,18 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       }
 
       // 6. Render.
-      const used: { time: boolean; item: boolean; path: boolean; delay: boolean } = { time: false, item: false, path: false, delay: false };
+      const used = { time: false, item: false, path: false, delay: false, live: false };
       const project = scope.graph.project;
       const clock = clockOf(project);
       const totalFrames = clock.loopFrames;
       const time: TimeInfo = {
         get seconds() { used.time = true; return scope.seconds; },
+        get liveSeconds() {
+          used.time = true;
+          if (!scope.clockShift) return scope.seconds;
+          used.live = true;
+          return (scope.frame - scope.clockShift) / project.fps;
+        },
         get frame() { used.time = true; return Math.round(scope.frame); },
         get fps() { return project.fps; },
         get duration() { used.time = true; return project.duration; },
@@ -1899,11 +1921,14 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
           const exact = (timed ? at!.seconds! : scope.seconds) * project.fps;
           const frame = Math.max(0, at?.fractional ? Math.round(exact * 1000) / 1000 : Math.round(exact));
           let base = at?.proxy === undefined ? scope : this.scopeAt(scope, at.proxy);
-          if (at?.duration !== undefined || at?.loop !== undefined) {
-            base = this.scopeClock(base, at.duration ?? base.graph.project.duration, at.loop ?? base.graph.project.loop);
+          const ownClock = at?.duration !== undefined || at?.loop !== undefined;
+          if (ownClock) {
+            base = this.scopeClock(base, at!.duration ?? base.graph.project.duration, at!.loop ?? base.graph.project.loop);
             used.time = true;
           }
-          const sub: Scope = { ...base, frame, seconds: frame / project.fps };
+          // `base` may be a cached proxy / clock scope made for another pull, so the shift is always set from `scope`
+          const clockShift = (scope.clockShift ?? 0) + (ownClock && timed ? frame - scope.frame : 0);
+          const sub: Scope = { ...base, frame, seconds: frame / project.fps, clockShift };
           const pulledType = defOf(this.registry, scope.nodes.get(edge.from.node))?.outputs[edge.from.port]?.type;
           const lite = !!pulledType && !isTextureSocket(pulledType);
           // Live history (see `liveRings`): a time-shifted pull of something that depends on a live source is answered from that node's own
@@ -1914,25 +1939,26 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
             timed &&
             this.liveHistory &&
             !at?.fractional &&
-            Math.round(scope.frame) === this.rootFrame &&
+            this.atPresent(scope) &&
             !!upDef &&
             !statefulNow(upDef, this.projectNow(base.graph.project)) &&
             !def.holdsLiveMoments;
           // a live source, or (while playing a preview) anything: what it drew a moment ago stands in for a past frame nobody drew
           const fromLive = liveBase && this.dependsOnLive(edge.from.node, scope, upPart);
-          const liveCapable = liveBase && (fromLive || this.playingNow);
+          // A live source inside a clock of its own is the present, not "a moment ago": no history stands in for it
+          const liveCapable = liveBase && (fromLive ? !ownClock : this.playingNow);
           const backNow = -this.frameOffset(scope.frame, frame, base.graph.project);
-          const rkNow = liveCapable ? this.liveKeyOf(edge.from.node, base === scope ? scope : { ...base, frame: scope.frame, seconds: scope.seconds }, lite, upPart) : '';
+          const rkNow = liveCapable ? this.liveKeyOf(edge.from.node, base === scope ? scope : { ...base, frame: scope.frame, seconds: scope.seconds, clockShift: scope.clockShift }, lite, upPart) : '';
           // Not a live source: the kept picture nearest at or before the wanted frame, if the history has one (else this pull draws it exactly, as before)
           const keptFrame = liveCapable && !fromLive && backNow > 0 ? this.liveNearest(rkNow, frame, base.graph.project) : null;
           // further back than a history reaches (a held moment of a node that is not flagged): the plain way, as before
           const live = liveCapable && frame !== scope.frame && backNow < Engine.LIVE_HISTORY_MAX && (fromLive || keptFrame !== null);
-          if (frame !== scope.frame && !live) this.widenAllowance(edge.from.node, Math.abs(scope.frame - frame) + 1);
+          if (frame !== scope.frame && !live && !(ownClock && fromLive)) this.widenAllowance(edge.from.node, Math.abs(scope.frame - frame) + 1);
           // A pull at ANOTHER frame is this node's own cost (it asked for the extra frames): evaluate it with throwaway timings so the
           // upstream nodes are not blamed for it in the Speed panel, and leave it in this node's own time. Same-frame pulls are upstream's.
           // (A history pull evaluates the node at the CURRENT frame, which is upstream's cost like any plain pull.)
           const otherFrame = timed && frame !== scope.frame && !live;
-          const nowScope: Scope = base === scope ? scope : { ...base, frame: scope.frame, seconds: scope.seconds };
+          const nowScope: Scope = base === scope ? scope : { ...base, frame: scope.frame, seconds: scope.seconds, clockShift: scope.clockShift };
           const subScope: Scope = live ? nowScope : otherFrame ? { ...sub, timings: new Map() } : sub;
           if (!otherFrame && pullActive++ === 0) pullFrom = performance.now();
           let up: NodeResult | null;
@@ -1941,7 +1967,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
             // (found in the evaluation's memo: no extra drawing), so later pictures can be answered from it.
             if (liveCapable && !fromLive && !live && backNow > 0) {
               this.liveWant(rkNow, backNow);
-              const given = nowScope.memo.get(`${edge.from.node}@${nowScope.frame}${lite ? '~' : ''}${upPart ? '|slot' : ''}`);
+              const given = nowScope.memo.get(`${edge.from.node}@${nowScope.frame}${lite ? '~' : ''}${upPart ? '|slot' : ''}${this.shiftTag(edge.from.node, nowScope, upPart)}`);
               const cur = given ? await given : null;
               if (cur) this.liveRecord(rkNow, nowScope, cur);
             }
@@ -2455,7 +2481,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
 
   /** Add this evaluation's result to the node's history (only for histories somebody looks into, and only at the frame being evaluated). */
   private liveRecord(rk: string, scope: Scope, r: NodeResult): void {
-    if (!this.liveWanted.has(rk) || Math.round(scope.frame) !== this.rootFrame) return;
+    if (!this.liveWanted.has(rk) || !this.atPresent(scope)) return;
     const ring = this.liveRings.get(rk) ?? [];
     // the same frame again (a thumbnail, a second viewer in one tick): not a new moment
     if (ring.length && ring[ring.length - 1].key === r.key) return;

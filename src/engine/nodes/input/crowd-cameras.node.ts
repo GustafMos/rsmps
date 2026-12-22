@@ -84,7 +84,7 @@ export default defineNode({
     // No room yet: the picture says what is missing (the relay, or a new room), by itself, from this node's own params.
     const l = lookOf(p);
     const maxSide = ctx.proxy < 1 ? Math.ceil(Math.max(ctx.canvas.width, ctx.canvas.height)) : 0;
-    const frame = await host.liveFrame({ kind: 'crowd', room, relay: String(p.relay ?? ''), show: l.show, pick: l.pick, every: l.every, fit: l.fit, max: l.max }, maxSide, ctx.time.seconds);
+    const frame = await host.liveFrame({ kind: 'crowd', room, relay: String(p.relay ?? ''), show: l.show, pick: l.pick, every: l.every, fit: l.fit, max: l.max }, maxSide, ctx.time.liveSeconds);
     if (!frame) throw new Error('Waiting for the first picture…');
     return { image: { kind: 'image', texture: frame.texture, width: frame.width, height: frame.height, unit: ctx.unitFor(frame.width, frame.height) } };
   },

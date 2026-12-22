@@ -87,6 +87,16 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   var best = 1e9;
   var bestD = vec2f(0.0);
   let n = i32(u.half);
+  // the block's own samples are the same for every shift: read them once
+  var own: array<f32, 16>;
+  for (var k = 0; k < 16; k++) {
+    own[k] = lum(cur, origin + (vec2f(f32(k & 3), f32(k >> 2)) + 0.5) * u.blk * 0.25);
+  }
+  // Not moving is one of the shifts, so a shift whose sum passes its sum can never win; nor can one that reaches the best so far.
+  var still = 0.0;
+  for (var k = 0; k < 16; k++) {
+    still += abs(own[k] - lum(prev, origin + (vec2f(f32(k & 3), f32(k >> 2)) + 0.5) * u.blk * 0.25));
+  }
   for (var j = -n; j <= n; j++) {
     for (var i = -n; i <= n; i++) {
       let d = vec2f(f32(i), f32(j)) * u.stepPx;
@@ -94,9 +104,11 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       for (var b = 0; b < 4; b++) {
         for (var a = 0; a < 4; a++) {
           let q = origin + (vec2f(f32(a), f32(b)) + 0.5) * u.blk * 0.25;
-          sad += abs(lum(cur, q) - lum(prev, q + d));
+          sad += abs(own[b * 4 + a] - lum(prev, q + d));
         }
+        if (sad >= best || sad > still) { break; }   // the sum only grows
       }
+      if (sad > still) { continue; }
       sad += length(d) * 0.0004;   // prefer the smaller motion when it is a tie
       if (sad < best) { best = sad; bestD = d; }
     }

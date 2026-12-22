@@ -52,19 +52,29 @@ fn sdBox(p: vec3f, b: vec3f) -> f32 {
 }
 // one strip: a shallow wedge (thicker at one edge), so its faces are not parallel and it throws the picture aside like a
 // thin prism instead of only nudging it like a window pane. An exact distance (a convex shape cut from planes).
-fn strip(p: vec3f, half: f32) -> f32 {
-  let c = cos(u.detail);
-  let s = sin(u.detail);
-  let q = vec2f(p.x * c - p.z * s, p.x * s + p.z * c);
+// the same for every strip and every step: worked out once per pixel (see stripSetup)
+var<private> sCos: f32;
+var<private> sSin: f32;
+var<private> sHalf: f32;
+var<private> sSlope: f32;
+var<private> sInv: f32;
+fn stripSetup() {
+  let pitch = 2.0 / max(1.0, u.count);
+  sCos = cos(u.detail);
+  sSin = sin(u.detail);
+  sHalf = pitch * 0.52 / max(cos(u.detail), 0.35);
+  sSlope = min(u.wedge, 0.8 * u.thick / sHalf);
+  sInv = 1.0 / sqrt(1.0 + sSlope * sSlope);
+}
+fn strip(p: vec3f) -> f32 {
+  let q = vec2f(p.x * sCos - p.z * sSin, p.x * sSin + p.z * sCos);
   // the two faces lean toward each other: normals (-+slope, +-1) normalised
   // The lean is an angle of its own (the Wedge setting), not a share of the thickness: tied to the thickness it grew
   // with the number of strips until almost every ray was trapped inside and came out as coloured noise.
   // The strip is never thinner than a fifth of its thickness at the thin edge.
-  let slope = min(u.wedge, 0.8 * u.thick / half);
-  let inv = 1.0 / sqrt(1.0 + slope * slope);
-  let front = (q.y - u.thick - slope * q.x) * inv;
-  let back = (-q.y - u.thick - slope * q.x) * inv;
-  let m = max(max(abs(q.x) - half, abs(p.y) - 1.0), max(front, back));
+  let front = (q.y - u.thick - sSlope * q.x) * sInv;
+  let back = (-q.y - u.thick - sSlope * q.x) * sInv;
+  let m = max(max(abs(q.x) - sHalf, abs(p.y) - 1.0), max(front, back));
   return m;
 }
 fn rot2(p: vec2f, a: f32) -> vec2f { let c = cos(a); let s = sin(a); return vec2f(p.x * c - p.y * s, p.x * s + p.y * c); }
@@ -84,7 +94,7 @@ fn shape(p: vec3f) -> f32 {
       if (idx < 0.0 || idx > n - 1.0) { continue; }
       // wide enough to reach into its neighbours whatever its angle: the strips fuse into ONE piece of glass with a
       // stepped face, so light never has to cross a thin air gap between two strips (that was the sparkle at the joints)
-      d = min(d, strip(vec3f(p.x + 1.0 - (idx + 0.5) * pitch, p.y, p.z), pitch * 0.52 / max(cos(u.detail), 0.35)));
+      d = min(d, strip(vec3f(p.x + 1.0 - (idx + 0.5) * pitch, p.y, p.z)));
     }
     return d;
   }
@@ -224,6 +234,7 @@ fn shade(px: vec2f) -> vec4f {
 // Several rays per pixel, spread over the pixel. At an edge of the glass neighbouring rays take very different paths;
 // one ray per pixel shows that as a jagged, sparkling line, the average of several as a clean one.
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  stripSetup();
   let n = i32(u.rays);
   if (n <= 1) { return shade(px); }
   var acc = vec4f(0.0);
