@@ -18,6 +18,10 @@ import {
   type EditMesh,
   type Sel,
 } from './mesh-edit';
+import { bevelEdges } from './mesh-bevel';
+import { edgesPicked, fail } from './mesh-tools-util';
+
+export { MeshOpError, fail } from './mesh-tools-util';
 
 export interface MeshOpResult {
   mesh: EditMesh;
@@ -51,17 +55,6 @@ export interface MeshOp {
   args: MeshOpArg[];
   run(mesh: EditMesh, sel: Sel, args: MeshOpArgs): MeshOpResult;
 }
-
-export class MeshOpError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'MeshOpError';
-  }
-}
-
-export const fail = (message: string): never => {
-  throw new MeshOpError(message);
-};
 
 /** What to say when nothing suitable is picked. */
 export const NEEDS_TEXT: Record<MeshOp['needs'], string> = {
@@ -171,6 +164,24 @@ const remove = defineOp({
   },
 });
 
-export const MESH_OPS: MeshOp[] = [extrude, inset, subdivide, remove];
+// ---- bevel ---------------------------------------------------------------------------------------------------------------
+
+const bevel = defineOp({
+  id: 'bevel',
+  label: 'Bevel',
+  aka: ['round the edges', 'chamfer', 'soften corners'],
+  summary: 'Cut the picked edges off flat, or round them with more segments.',
+  needs: 'any',
+  args: [
+    { id: 'width', label: 'Width', kind: 'number', default: 0.1, min: 0.001, max: 0.5, step: 0.005, unit: 'length' },
+    { id: 'segments', label: 'Segments', kind: 'int', default: 1, min: 1, max: 8, step: 1, unit: 'count' },
+  ],
+  run(mesh, sel, args) {
+    const r = bevelEdges(mesh, edgesPicked(mesh, sel), num(args, 'width'), num(args, 'segments'));
+    return { mesh: r.mesh, sel: faceSel(r.faces), note: r.note };
+  },
+});
+
+export const MESH_OPS: MeshOp[] = [extrude, inset, bevel, subdivide, remove];
 
 export const meshOp = (id: string): MeshOp | undefined => MESH_OPS.find((o) => o.id === id);
