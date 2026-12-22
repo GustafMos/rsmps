@@ -3,15 +3,15 @@ import { NumberField } from '../components/NumberField';
 import { CheckField, SelectField } from '../components/fields';
 import './scan.css';
 
-/** "1 Photos / 2 Clean up & export" switch shown under the tab strip of a scan tab. */
+/** "1 Scan / 2 Clean up in nodes" switch shown under the tab strip of a scan tab. */
 export function ScanStepper() {
   const { ed } = useApp();
   const stage = useEd((s) => s.scanStage);
   return (
     <div className="rs-stepper" role="tablist" aria-label="Scan stage">
-      <button role="tab" aria-selected={stage === 1} className={stage === 1 ? 'is-on' : ''} onClick={() => ed.setScanStage(1)}><b>1</b> Photos</button>
+      <button role="tab" aria-selected={stage === 1} className={stage === 1 ? 'is-on' : ''} onClick={() => ed.setScanStage(1)}><b>1</b> Scan</button>
       <span className="rs-stepper__arrow">→</span>
-      <button role="tab" aria-selected={stage === 2} className={stage === 2 ? 'is-on' : ''} onClick={() => ed.setScanStage(2)}><b>2</b> Clean up &amp; export</button>
+      <button role="tab" aria-selected={stage === 2} className={stage === 2 ? 'is-on' : ''} onClick={() => ed.setScanStage(2)}><b>2</b> Clean up in nodes</button>
     </div>
   );
 }
@@ -59,7 +59,7 @@ export function ScanQuickSettings() {
       {out && (
         <>
           <div className="rs-quick__f rs-quick__sel"><SelectField value={String(out.params.kind ?? 'video')} options={KINDS} onChange={(v) => ed.setParam(out.id, 'kind', v)} label="Export type" /></div>
-          <button className="rs-btn rs-btn--primary" onClick={() => void ed.runExport([out.id], 'current')}>Export</button>
+          <button className="rs-btn rs-btn--primary" onClick={() => void ed.runExport([out.id], 'current')} title="Export through the clean-up nodes: the processed result">Export cleaned-up</button>
         </>
       )}
     </div>
