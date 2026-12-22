@@ -287,37 +287,91 @@ export function limitMove(current: Mesh, wanted: Mesh, smooth = false): Mesh {
   return at(lo);
 }
 
+/** Where a pull may push: the falloff radius and the picture's height / width, so distances are the ones seen on screen (both in picture widths). */
+export interface PushReach {
+  radius: number;
+  aspect: number;
+}
+
+/** How far a pull may reach ahead of the point, in lengths of the pull, from the least to the most. */
+const PUSH_MIN = 1;
+const PUSH_MAX = 6;
+
+/**
+ * How much each point (row-major) of `from` is pushed when point `index` is pulled by `d`: a wake that reaches only AHEAD of the pull.
+ * `k` 0..1 = how strong. Points behind or level with the pulled point get 0. Ahead, the push falls evenly to 0 over a few lengths of the
+ * pull (all points move the same way, so the picture does not fold as long as that slope is gentle), and the wake opens sideways with
+ * the distance, more so for a larger `k`.
+ */
+function wakeWeights(from: Mesh, index: number, d: Pt, k: number, reach: PushReach): number[] {
+  const flat = from.flat();
+  const c = flat[index];
+  const len = Math.hypot(d[0], d[1] * reach.aspect);
+  if (!(len > 0)) return flat.map(() => 0);
+  const ex = d[0] / len;
+  const ey = (d[1] * reach.aspect) / len;
+  const far = len * (PUSH_MIN + k * (PUSH_MAX - PUSH_MIN));
+  const side = Math.max(reach.radius, 1e-3);
+  const open = 0.25 + 3 * k;
+  return flat.map((p) => {
+    const x = p[0] - c[0];
+    const y = (p[1] - c[1]) * reach.aspect;
+    const ahead = x * ex + y * ey;
+    if (ahead <= 1e-6 || ahead >= far) return 0;
+    const l = Math.max(0, Math.abs(y * ex - x * ey) - ahead * open) / side;
+    if (l >= 1) return 0;
+    return (1 - ahead / far) * (1 - l * l * (3 - 2 * l));
+  });
+}
+
 /**
  * Force pull for Proportional Edit: the mesh after dragging point `index` of `from` (the mesh when the drag began) by `d`, with `weights`
  * (one per point, row-major, 0..1; the grabbed point always moves fully) saying how much each point follows. When that would fold, the
- * reach widens only as much as needed: weights go to `w + k * (1 - w)` and the smallest k that does not fold wins, so neighbours are
- * pushed along instead of the pull stopping. At k = 1 every point moves by `d` (a plain translation, which cannot fold). Points stay
- * within WARP_MIN..WARP_MAX. When `from` is already folded (an old project) nothing is limited.
+ * points AHEAD of the pull are pushed along, as little as needed (see `wakeWeights`); points behind and beside it stay where the falloff
+ * leaves them, so the picture stretches there instead of sliding away as a whole. When even the widest push folds (the pushed points have reached
+ * the limit WARP_MIN..WARP_MAX, or the mesh is very uneven) the pull stops there. When `from` is already folded (an old project)
+ * nothing is limited.
  */
-export function pushMove(from: Mesh, index: number, d: Pt, weights: readonly number[] | null, smooth = false): Mesh {
+export function pushMove(from: Mesh, index: number, d: Pt, weights: readonly number[] | null, smooth = false, reach: PushReach = { radius: 0.25, aspect: 1 }): Mesh {
   const cols = from[0].length;
   const clamp = (v: number) => Math.min(WARP_MAX, Math.max(WARP_MIN, v));
-  const at = (k: number): Mesh =>
-    from.map((row, r) =>
+  const base = from.flat().map((_, i) => (i === index ? 1 : weights ? weights[i] ?? 0 : 0));
+  /** The mesh for a pull by `by` with a wake of strength `k` (null = the falloff alone). */
+  const make = (by: Pt, k: number | null): Mesh => {
+    const wake = k === null ? null : wakeWeights(from, index, by, k, reach);
+    return from.map((row, r) =>
       row.map((p, c) => {
         const i = r * cols + c;
-        const w0 = i === index ? 1 : weights ? weights[i] ?? 0 : 0;
-        const w = w0 + k * (1 - w0);
-        return w ? ([clamp(p[0] + d[0] * w), clamp(p[1] + d[1] * w)] as Pt) : p;
+        const w = wake ? Math.max(base[i], wake[i]) : base[i];
+        return w ? ([clamp(p[0] + by[0] * w), clamp(p[1] + by[1] * w)] as Pt) : p;
       }),
     );
-  const first = at(0);
-  if (!meshFolds(first, smooth) || meshFolds(from, smooth)) return first;
-  const last = at(1);
-  if (meshFolds(last, smooth)) return limitMove(from, first, smooth); // only when clamping broke the translation
+  };
+  const folds = (m: Mesh) => meshFolds(m, smooth);
+  const first = make(d, null);
+  if (!folds(first) || folds(from)) return first;
+  const part = (t: number): Pt => [d[0] * t, d[1] * t];
+  let by = d;
+  if (folds(make(d, 1))) {
+    let lo = 0;
+    let hi = 1;
+    for (let i = 0; i < 9; i++) {
+      const mid = (lo + hi) / 2;
+      if (folds(make(part(mid), 1))) hi = mid;
+      else lo = mid;
+    }
+    by = part(lo);
+  }
+  let best = make(by, 1);
   let lo = 0;
   let hi = 1;
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 9; i++) {
     const mid = (lo + hi) / 2;
-    if (meshFolds(at(mid), smooth)) lo = mid;
-    else hi = mid;
+    const m = make(by, mid);
+    if (folds(m)) lo = mid;
+    else (hi = mid), (best = m);
   }
-  return at(hi);
+  return best;
 }
 
 /** The same surface on a new grid of control points: the new points sit on the old surface, so the shape is kept. */

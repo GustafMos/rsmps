@@ -2,7 +2,7 @@
  * Which nodes place an object in 3D, and what "neutral" means for each: used by the inspector's Reset buttons and by the on-picture
  * handles in the viewer (viewer/XformGizmo.tsx). Pure.
  */
-import { PIVOT_KEYS, resolveCamera, type XformP } from '../../engine/lib/gen-3d';
+import { PIVOT_KEYS, resolveCamera, STRETCH_KEYS, type XformP } from '../../engine/lib/gen-3d';
 import { paramBundle, paramMotion } from '../../engine/define';
 import type { AnyNodeDef, CameraValue } from '../../engine/types';
 
@@ -29,11 +29,16 @@ export const PIVOT_RESET = { pivotX: 0, pivotY: 0, pivotZ: 0 } as const;
 const isNum = (def: AnyNodeDef, key: string): boolean => (def.params as Record<string, { type: string } | undefined>)[key]?.type === 'number';
 const dflt = (def: AnyNodeDef, key: string): unknown => (def.params as Record<string, { default: unknown } | undefined>)[key]?.default;
 
-export const OBJECT_KEYS = { pos: ['posX', 'posY', 'posZ'], rot: ['rotX', 'rotY', 'rotZ'], scale: 'objectScale' } as const;
+export const OBJECT_KEYS = { pos: ['posX', 'posY', 'posZ'], rot: ['rotX', 'rotY', 'rotZ'], scale: 'objectScale', stretch: STRETCH_KEYS } as const;
+
+/** Can this node be scaled along one axis (Scale X / Y / Z)? */
+export const hasStretch = (def: AnyNodeDef | undefined | null): boolean => !!def && STRETCH_KEYS.every((k) => isNum(def, k));
 
 /** The transform a node type offers, or null. The 3D family is recognised by its params, so a new member needs nothing here. */
 export function transformOf(def: AnyNodeDef | undefined | null): Transform3d | null {
-  const t = baseTransformOf(def);
+  let t = baseTransformOf(def);
+  // "Reset size" also undoes Scale X / Y / Z, on the nodes that have it
+  if (t && def && hasStretch(def)) t = { ...t, size: { ...t.size, stretchX: 1, stretchY: 1, stretchZ: 1 } };
   return t && def && PIVOT_KEYS.every((k) => isNum(def, k)) ? { ...t, pivot: { ...PIVOT_RESET } } : t;
 }
 

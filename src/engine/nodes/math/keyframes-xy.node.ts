@@ -2,6 +2,7 @@ import { defineNode } from '../../define';
 import { evalCurve, presetLinear } from '../../lib/util-curve';
 import { LOOP_MODES } from './keyframes.node';
 import { splineAt } from '../../lib/path';
+import { isPerSecond, rateClock } from '../../lib/rate-clock';
 
 type Pt = [number, number];
 
@@ -60,7 +61,7 @@ export default defineNode({
     closed: { type: 'bool', default: true, label: 'Close the path', hint: 'The last point flows back to the first.', visibleIf: (p) => p.mode === 'path' },
     xCurve: { type: 'curve', default: presetLinear(), label: 'X over the loop', visibleIf: (p) => p.mode === 'curves' },
     yCurve: { type: 'curve', default: presetLinear(), label: 'Y over the loop', visibleIf: (p) => p.mode === 'curves' },
-    repeat: { type: 'number', default: 1, min: 1, max: 256, softMax: 32, step: 1, integer: true, unit: 'cycles', label: 'Laps per loop' },
+    repeat: { type: 'number', default: 1, min: 1, max: 256, softMax: 32, step: 1, integer: true, unit: 'cycles', label: 'Laps', aka: ['Laps per loop'] },
     loop: { type: 'enum', default: 'project', options: LOOP_MODES, label: 'At the end', visibleIf: (p) => p.mode === 'curves' },
   },
   summary: (p) => (p.mode === 'path' ? `${validPoints(p.points).length} points${p.closed ? ' · closed' : ''}` : 'x / y curves'),
@@ -74,10 +75,11 @@ export default defineNode({
       t = wired;
       loopCurves = p.loop === 'always';
     } else {
-      const u = ctx.time.phase * p.repeat;
-      t = p.repeat > 1 || p.mode === 'path' ? u - Math.floor(u) : u;
+      const c = rateClock(ctx.time, p, 'repeat');
+      const u = c.phase * c.cycles;
+      t = p.repeat > 1 || p.mode === 'path' || isPerSecond(p, 'repeat') ? u - Math.floor(u) : u;
       loopCurves = p.loop === 'always' || (p.loop === 'project' && ctx.time.loop);
-      perSecond = p.repeat / Math.max(1e-9, ctx.time.loopSeconds);
+      perSecond = isPerSecond(p, 'repeat') ? p.repeat : p.repeat / Math.max(1e-9, ctx.time.loopSeconds);
     }
     const pts = validPoints(p.points);
     const pos = (tt: number): Pt => (p.mode === 'path' ? pathAt(pts, tt, p.closed) : [evalCurve(p.xCurve, tt, { loop: loopCurves }), evalCurve(p.yCurve, tt, { loop: loopCurves })]);

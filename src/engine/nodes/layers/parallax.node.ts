@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import type { ImageValue } from '../../types';
+import { rateClock, rateTurns } from '../../lib/rate-clock';
 
 const MOTIONS = [
   { value: 'sway-h', label: 'Sway horizontal' },
@@ -46,7 +47,7 @@ export default defineNode({
   params: {
     motion: { type: 'enum', default: 'sway-h', options: MOTIONS, label: 'Motion' },
     amount: { type: 'number', default: 24, min: 0, max: 500, step: 0.5, unit: 'px', label: 'Amount', hint: 'Camera travel; the nearest layer moves by this much.', visibleIf: (p) => p.motion !== 'manual' },
-    cycles: { type: 'number', default: 1, min: 1, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Cycles per loop', visibleIf: (p) => p.motion !== 'manual' },
+    cycles: { type: 'number', default: 1, min: 1, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Speed', aka: ['Cycles per loop'], visibleIf: (p) => p.motion !== 'manual' },
     cameraX: { type: 'number', default: 0, min: -500, max: 500, step: 0.5, unit: 'px', label: 'Camera X', visibleIf: (p) => p.motion === 'manual' },
     cameraY: { type: 'number', default: 0, min: -500, max: 500, step: 0.5, unit: 'px', label: 'Camera Y', visibleIf: (p) => p.motion === 'manual' },
     cameraZoom: { type: 'number', default: 0, min: -0.5, max: 0.5, step: 0.005, label: 'Camera zoom', hint: 'Push in (+) or out (-). Nearer layers scale more.', visibleIf: (p) => p.motion === 'manual' },
@@ -71,7 +72,7 @@ export default defineNode({
       cy = p.cameraY;
       zoom = p.cameraZoom;
     } else {
-      const a = Math.PI * 2 * p.cycles * ctx.time.phase;
+      const a = Math.PI * 2 * rateTurns(rateClock(ctx.time, p, 'cycles'));
       const side = Math.min(bg.width, bg.height);
       switch (p.motion) {
         case 'sway-h':

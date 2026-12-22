@@ -664,6 +664,8 @@ export interface SdfCombineNode {
 }
 export interface SdfMoveNode {
   t: 'move';
+  /** Scale along the node's own X / Y / Z on top of `scale` (absent = 1). Not distance preserving, so distances are multiplied by the smallest. */
+  stretch?: Vec3;
   id: string;
   pos: Vec3;
   rot: Vec3;
@@ -831,7 +833,18 @@ export interface PointsValue {
    * When `gpu` is set, `P` and `attrs` may be EMPTY (length 0; `count` is still right) until a node that needs the numbers on the
    * processor calls `pointsOnCpu(ctx.gpu, value)` from lib/points-gpu.ts, which reads them back once and returns a full value.
    */
-  gpu?: { width: number; pos: GPUTexture; col: GPUTexture; vel?: GPUTexture };
+  gpu?: {
+    width: number;
+    pos: GPUTexture;
+    col: GPUTexture;
+    vel?: GPUTexture;
+    /** Every other value per point (N, uv, id, a pick...), 4 floats a texture: `offset` counts floats over `tex`; a value never crosses two textures. */
+    extra?: { layout: { name: string; size: 1 | 2 | 3 | 4; offset: number }[]; tex: GPUTexture[] };
+    /** Values the textures hold only as filler (white colour, default size, zero velocity / age): the points never carried them. */
+    made?: string[];
+    /** A node whose result the processor path used to make: it is framed by its box, and filler values stay absent when read back. */
+    cpuLike?: boolean;
+  };
 }
 
 export interface SocketValueMap {
@@ -950,7 +963,7 @@ export interface OutputDef {
  *            of the node's reference image. Never scale them yourself.
  *  - 'norm'  0..1 fraction of the image (positions, sizes).
  *  - 'deg', '%', 's', 'hz', 'db', 'st' (semitones)  display only.
- *  - 'cycles' whole repetitions per loop. Use with `ctx.time.phase` so animations loop by construction.
+ *  - 'cycles' whole repetitions per loop, or (the user's choice) repetitions per second. Read it through `rateClock` (lib/rate-clock.ts).
  */
 export type ParamUnit = 'px' | 'norm' | 'deg' | '%' | 's' | 'hz' | 'db' | 'st' | 'cycles';
 
@@ -964,6 +977,10 @@ interface ParamBase {
    * with the tick on still shows the settings that tick would hide, because the phone draws the normal picture). Presentation only: the value is kept.
    */
   desktopOnly?: boolean;
+  /** `unit: 'cycles'` only: false = this setting cannot be counted per second (see lib/rate-clock.ts). */
+  rate?: false;
+  /** Set on the hidden per loop / per second companion of a speed setting: the id of that setting. */
+  rateOf?: string;
   /** Shown only when the node's Advanced settings box is ticked. Presentation only. */
   advanced?: boolean;
   /**

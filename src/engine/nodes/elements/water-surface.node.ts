@@ -3,6 +3,7 @@ import { simpleCamera } from '../../lib/gen-camera';
 import { applyCameraLight, cameraUniforms, FRAME_WGSL, LIGHT_FROM_CAMERA_PARAM, RAY_WGSL } from '../../lib/gen-3d';
 import { WATER_PRESETS, WATER_WAVES_WGSL, waveUniforms, type WaterLook } from '../../lib/water';
 import type { CameraValue, WaterValue } from '../../types';
+import { isPerSecond } from '../../lib/rate-clock';
 
 /**
  * Water Surface: a lake / ocean / pool in the 3D scene, seen through the same camera as 3D Object.
@@ -60,7 +61,7 @@ export default defineNode({
     depth: { advanced: true, type: 'number', default: 2, min: 0.1, max: 30, step: 0.05, scrubSpan: 6, label: 'Water depth', group: 'Place', hint: 'How far down the bottom is. You see it when you wire a picture into “Seen through the water”, in a pool, and in the lagoon look.' },
     waveHeight: { type: 'number', default: 1, min: 0, max: 4, step: 0.01, scrubSpan: 2, label: 'Wave height', group: 'Waves', hint: 'How tall the waves are compared with the chosen look (1 = as the look is). 0 is flat water.' },
     windDeg: { type: 'number', default: 20, min: -180, max: 180, step: 1, scrubSpan: 360, unit: 'deg', label: 'Wind direction', group: 'Waves', hint: 'Which way the waves travel. 0 = rolling toward the camera, 90 = toward the right.' },
-    speed: { type: 'number', default: 1, min: 0, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Wave speed', group: 'Waves', hint: 'How many big waves pass by per loop (smaller waves go faster). A whole number, so it loops exactly. 0 = frozen.' },
+    speed: { type: 'number', default: 1, min: 0, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Wave speed', group: 'Waves', hint: 'How many big waves pass by (smaller waves go faster). Counted per loop it is a whole number, so it loops exactly. 0 = frozen.' },
     waveSize: { type: 'number', default: OCEAN.size, min: 0.3, max: 40, step: 0.05, scrubSpan: 20, label: 'Wave size', group: 'Waves', hint: 'Distance from one big wave to the next, in scene units.', visibleIf: custom },
     choppy: { type: 'number', default: OCEAN.choppy, min: 0, max: 1, step: 0.01, label: 'Choppiness', group: 'Waves', hint: '0 = soft rolling waves, 1 = sharp, pointed crests.', visibleIf: custom },
     deep: { type: 'color', default: [...OCEAN.deep, 1], label: 'Deep color', group: 'Water color', hint: 'The color of the water where you cannot see the bottom.', visibleIf: custom },
@@ -92,10 +93,13 @@ export default defineNode({
     const env = ctx.in.environment;
     const under = ctx.in.under;
     const animated = p.speed > 0 && p.waveHeight > 0;
+    // per second the waves run on the time in seconds instead of the loop phase
+    const free = isPerSecond(p, 'speed');
+    const phase = !animated ? 0 : free ? ctx.time.seconds : ctx.time.phase;
     const uniforms = {
       ...cameraUniforms(cam, size.width, size.height),
-      ...waveUniforms({ height: look.height * p.waveHeight, size: look.size, choppy: look.choppy, windDeg: p.windDeg, speed: p.speed }),
-      phase: animated ? ctx.time.phase : 0,
+      ...waveUniforms({ height: look.height * p.waveHeight, size: look.size, choppy: look.choppy, windDeg: p.windDeg, speed: p.speed, free }),
+      phase,
       lvl: p.level,
       finite: p.endless ? 0 : 1,
       half: p.halfSize,
@@ -339,8 +343,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     const water: WaterValue = {
       kind: 'water',
       level: p.level,
-      waves: { height: look.height * p.waveHeight, size: look.size, choppy: look.choppy, windDeg: p.windDeg, speed: p.speed },
-      phase: animated ? ctx.time.phase : 0,
+      waves: { height: look.height * p.waveHeight, size: look.size, choppy: look.choppy, windDeg: p.windDeg, speed: p.speed, ...(free ? { free } : {}) },
+      phase,
       depth: p.depth,
       endless: p.endless,
       half: p.halfSize,

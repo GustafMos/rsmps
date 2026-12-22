@@ -12,12 +12,15 @@ import { setThings } from '../../engine/lib/materials-things';
 import { bestQualityGraph } from '../../engine/lib/work-mode';
 import { drawOnScope } from '../../engine/lib/scope-setup';
 import { rainOnPicture } from '../../engine/lib/rain-setup';
+import { rainInScene } from '../../engine/lib/rain-depth-setup';
+import { turnIntoSmoke } from '../../engine/lib/smoke-depth-setup';
 import { freezeIntoSpace } from '../../engine/lib/freeze-setup';
 import { freezeOneObject, giveEachThingItsOwnLook, nameTagsOnThings, type FindObjectsSetup } from '../../engine/lib/find-objects-setup';
 import { flowThroughPicture } from '../../engine/lib/flow-setup';
 import { cutWithShape, fitToLoop, giveOwnLoop, moveResult3d } from '../../engine/lib/boolean-setup';
 import { gradeThis } from '../../engine/lib/grade-setup';
 import { followSurface, footageFor, putPictureOn, trackSurface } from '../../engine/lib/planar-setup';
+import { paintOutArea, paintPersonOut } from '../../engine/lib/paint-out-setup';
 import { addTransitionWires, canAddTransition, placeTransition, withTransitionLength, withoutTransition } from '../../engine/lib/transition-setup';
 import { putInScene } from '../../engine/lib/scene-setup';
 import { plantTrees } from '../../engine/lib/environment/plant-setup';
@@ -2488,6 +2491,52 @@ export class Editor {
   }
 
   /**
+   * "Rain in this scene": Live Depth fed by the source, and Rain with Picture and Depth wired, ONE undo step. Shows the Rain node.
+   * Returns its id (null on an error, which is a toast).
+   */
+  rainInScene(picId: string): string | null {
+    let out: { rainId: string } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = rainInScene(g, this.registry, picId);
+        out = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    const r = out as { rainId: string } | null;
+    if (!r) return null;
+    this.select([r.rainId]);
+    this.setViewed(this.fullId(r.rainId));
+    return r.rainId;
+  }
+
+  /**
+   * "Turn into smoke": Live Depth fed by the source, and Depth Smoke with Picture and Depth wired, ONE undo step. Shows the smoke node.
+   * Returns its id (null on an error, which is a toast).
+   */
+  turnIntoSmoke(picId: string): string | null {
+    let out: { smokeId: string } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = turnIntoSmoke(g, this.registry, picId);
+        out = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    const r = out as { smokeId: string } | null;
+    if (!r) return null;
+    this.select([r.smokeId]);
+    this.setViewed(this.fullId(r.smokeId));
+    return r.smokeId;
+  }
+
+  /**
    * "Rain onto this picture": To Points (Top edges) > Simulate Points (bumping into the same picture) > Draw Points, plus the dotted portrait
    * and a Stack Layers over it, all wired, ONE undo step. Shows the Stack Layers in the viewer. Returns its id (null on an error, which is a toast).
    */
@@ -2660,6 +2709,52 @@ export class Editor {
     this.patch({ selection: [made], selectedFrame: null });
     this.setViewed(this.fullId(made));
     this.toast('Drag the four corners onto the surface under the mask, then press Track.', 'ok');
+    return made;
+  }
+
+  /** "Paint out this area" on a mask: Paint Out on the video with the mask, ONE undo step. */
+  paintOutArea(maskId: string): string | null {
+    const footage = footageFor(this.level, this.registry, maskId, this.state.selection, (n) => this.isVideoNode(n));
+    if (!footage) {
+      this.toast('Which video is it in? Select the mask and the video together, then choose Paint out this area again.', 'error');
+      return null;
+    }
+    let made: string | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = paintOutArea(g, this.registry, maskId, footage);
+        made = r.paintId;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    this.patch({ selection: [made], selectedFrame: null });
+    this.setViewed(this.fullId(made));
+    const still = ['shape-mask', 'paint-mask'].includes(this.level.nodes.find((n) => n.id === maskId)?.type ?? '');
+    this.toast(still ? 'Added Paint Out. Key the mask so it moves with the thing: under a mask that stays still there is nothing to borrow, only a smudge.' : 'Added Paint Out. Moving camera? Track what is behind with Planar Track and wire its Plane into Surface behind.', 'ok');
+    return made;
+  }
+
+  /** "Paint a person out" on a Planar Track: Person Mask and Paint Out wired in, the result viewed, ONE undo step. Returns the Paint Out's id. */
+  paintPersonOut(trackId: string): string | null {
+    let made: string | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = paintPersonOut(g, this.registry, trackId);
+        made = r.paintId;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    this.patch({ selection: [made], selectedFrame: null });
+    this.setViewed(this.fullId(made));
+    this.toast('Added Paint Out for a person in front of the surface. Something else? Wire another mask that moves with it into Area to remove.', 'ok');
     return made;
   }
 

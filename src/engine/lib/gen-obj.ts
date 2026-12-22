@@ -1,6 +1,7 @@
 /**
  * Wavefront .obj loader: v / vt / vn / f (triangles, quads and larger polygons are fan-triangulated, negative
- * indices work). Materials (.mtl), groups, smoothing groups and object names are ignored: one default material.
+ * indices work). Materials (.mtl) and smoothing groups are ignored: one default material. Object names (`o`, or `g` when
+ * the file has no `o`) are only recorded, for "Split into parts" (lib/model-split.ts).
  */
 import {
   DEFAULT_MATERIAL,
@@ -23,7 +24,12 @@ export function parseObj(buf: ArrayBuffer): ParsedModel {
   const faceNrmIndex: number[] = [];
   const indices: number[] = [];
   let hasUVs = false;
-  let faces = 0;
+  // the `o` and `g` name in force at each triangle
+  const triO: string[] = [];
+  const triG: string[] = [];
+  let o = '';
+  let g = '';
+  let hasO = false;
 
   const resolve = (token: string, vCount: number, tCount: number, nCount: number): number => {
     const parts = token.split('/');
@@ -76,12 +82,22 @@ export function parseObj(buf: ArrayBuffer): ParsedModel {
         if (t.length < 4) break;
         const ids: number[] = [];
         for (let i = 1; i < t.length; i++) ids.push(resolve(t[i], v.length / 3, vt.length / 2, vn.length / 3));
-        for (let i = 1; i < ids.length - 1; i++) indices.push(ids[0], ids[i], ids[i + 1]);
-        faces++;
+        for (let i = 1; i < ids.length - 1; i++) {
+          indices.push(ids[0], ids[i], ids[i + 1]);
+          triO.push(o);
+          triG.push(g);
+        }
         break;
       }
+      case 'o':
+        o = line.slice(1).trim();
+        hasO = true;
+        break;
+      case 'g':
+        g = line.slice(1).trim();
+        break;
       default:
-        break; // o, g, s, usemtl, mtllib, l, p ...
+        break; // s, usemtl, mtllib, l, p ...
     }
   }
   if (!indices.length) throw new ModelError('This .obj file contains no faces to draw.');
@@ -108,7 +124,17 @@ export function parseObj(buf: ArrayBuffer): ParsedModel {
     positions[i * 3 + 2] = -positions[i * 3 + 2];
     normals[i * 3 + 2] = -normals[i * 3 + 2];
   }
-  void faces;
+  // pieces in the order their first face appears; the same name again continues the same piece
+  const names: (string | undefined)[] = [];
+  const pieceOf = new Map<string, number>();
+  const triPart = Uint32Array.from(hasO ? triO : triG, (name) => {
+    let p = pieceOf.get(name);
+    if (p === undefined) {
+      pieceOf.set(name, (p = names.length));
+      names.push(name || undefined);
+    }
+    return p;
+  });
   return {
     positions,
     normals,
@@ -123,5 +149,6 @@ export function parseObj(buf: ArrayBuffer): ParsedModel {
     hasUVs,
     hasColors: false,
     notes: ['Materials (.mtl) are ignored: the model uses one gray material.'],
+    split: { names, triPart },
   };
 }

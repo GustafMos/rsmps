@@ -3,6 +3,7 @@ import { defineNode } from '../../define';
 import { drawPoints } from '../../lib/points-draw';
 import { pointsOnCpu } from '../../lib/points-gpu';
 import { DEFAULT_PICK, previewOfPick, selectPoints, SELECTED, type PickHow, type PickRule } from '../../lib/points-select';
+import { selectPointsOnGpu } from '../../lib/points-select-gpu';
 import type { MaskValue, PointsValue } from '../../types';
 
 const RULE_TEXT: Record<string, string> = {
@@ -111,19 +112,22 @@ export default defineNode({
     const raw = ctx.in.points as PointsValue | null;
     if (!raw) return {};
     const p = ctx.params;
-    const pv = await pointsOnCpu(ctx.gpu, raw);
     const mask = ctx.in.mask as MaskValue | null | undefined;
+    const name = p.name.trim() || SELECTED;
+    const rule = {
+      ...DEFAULT_PICK,
+      rule: p.rule as PickRule, how: p.how as PickHow, flip: p.flip, soft: p.soft, centre: [p.centreX, p.centreY, p.centreZ] as [number, number, number], radius: p.radius,
+      box: [p.boxX, p.boxY, p.boxZ] as [number, number, number], share: p.share, seed: p.seed, attr: p.attr.trim(), above: p.above === 'above', number: p.number,
+      direction: [p.dirX, p.dirY, p.dirZ] as [number, number, number], spread: p.spread, every: p.every, top: p.top === 'top', name,
+    };
+    const draw = (pts: PointsValue) => drawPoints(ctx.gpu, pts, { look: 'round', sizeScale: 1, glow: 0, fade: 0, camera: null, width: ctx.canvas.width, height: ctx.canvas.height, unit: ctx.canvas.unit });
+    const card = await selectPointsOnGpu(ctx.gpu, raw, { ...rule, mask: p.rule === 'mask' ? mask : null }, ctx.wants('image'));
+    if (card) return { points: card.points, image: card.preview ? await draw(card.preview) : null };
+    const pv = await pointsOnCpu(ctx.gpu, raw);
     // a mask that does not change is read once; a moving one is read every frame
     const maskPixels = p.rule === 'mask' && mask ? { data: await maskMemo.get(inputReadKey(ctx, 'mask', mask.width, mask.height), () => ctx.gpu.read(mask as never, false)), width: mask.width, height: mask.height } : null;
-    const r = selectPoints(pv, {
-      ...DEFAULT_PICK,
-      rule: p.rule as PickRule, how: p.how as PickHow, flip: p.flip, soft: p.soft, centre: [p.centreX, p.centreY, p.centreZ], radius: p.radius,
-      box: [p.boxX, p.boxY, p.boxZ], share: p.share, seed: p.seed, attr: p.attr.trim(), above: p.above === 'above', number: p.number,
-      direction: [p.dirX, p.dirY, p.dirZ], spread: p.spread, every: p.every, top: p.top === 'top', mask: maskPixels, name: p.name.trim() || SELECTED,
-    });
-    const image = ctx.wants('image')
-      ? await drawPoints(ctx.gpu, previewOfPick(r.points, r.points.attrs[p.name.trim() || SELECTED].data), { look: 'round', sizeScale: 1, glow: 0, fade: 0, camera: null, width: ctx.canvas.width, height: ctx.canvas.height, unit: ctx.canvas.unit })
-      : null;
+    const r = selectPoints(pv, { ...rule, mask: maskPixels });
+    const image = ctx.wants('image') ? await draw(previewOfPick(r.points, r.points.attrs[name].data)) : null;
     return { points: r.points, image };
   },
 });

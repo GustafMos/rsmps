@@ -22,6 +22,16 @@ function build(t: H, params: Record<string, unknown>, project: Partial<GraphDoc[
 const bytes = async (t: H, v: unknown) => new Uint8ClampedArray(await t.gpu.read(v as ImageValue, false));
 
 describe('fluid-2d', () => {
+  it('offers Color only when the fluid uses it (or a wire drives it)', async () => {
+    const t = await harness();
+    const color = t.registry.get('fluid-2d')!.params.color as { visibleIf: (p: Record<string, unknown>) => boolean };
+    expect(color.visibleIf({ look: 'smoke', dyeRamp: 'off' })).toBe(true);
+    expect(color.visibleIf({ look: 'smoke', dyeRamp: 'green' })).toBe(false);
+    expect(color.visibleIf({ look: 'fire', dyeRamp: 'off' })).toBe(false);
+    expect(color.visibleIf({ look: 'custom', flame: true })).toBe(false);
+    expect(color.visibleIf({ look: 'fire', __wired: ['color'] })).toBe(true);
+  });
+
   it('shows smoke at the bottom middle with nothing wired, and nothing far above it', async () => {
     const t = await harness();
     const { graph, node } = build(t, { seamless: false }, { loop: false, duration: 6 });

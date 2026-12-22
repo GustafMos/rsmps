@@ -655,6 +655,26 @@ export const TEMPLATES: Template[] = [
     ),
   }),
   make({
+    id: 'paint-out-a-passer-by',
+    title: 'Paint out a passer-by',
+    group: 'Video art',
+    description: 'Something crosses a wall and Paint Out removes it, using what other frames show there. Click the Before node to see it with the ball. Swap in your video and a mask that moves with the thing.',
+    graph: build(
+      'Paint out a passer-by',
+      [
+        { id: 'wall', at: [0, 0], type: 'voronoi', label: 'Stand-in wall', params: { mode: 'cells', scale: 90, motion: 0 } },
+        { id: 'ball', at: [0, 380], type: 'solid', label: 'Passer-by colour', params: { color: [0.95, 0.2, 0.15, 1] } },
+        { id: 'shape', at: [0, 560], type: 'shape-mask', params: { shape: 'ellipse', center: [0.5, 0.55], size: [0.14, 0.25] } },
+        { id: 'move', at: [300, 560], type: 'scroll', label: 'Passer-by moves', params: { cyclesX: 1, cyclesY: 0 } },
+        { id: 'clip', at: [600, 0], type: 'merge', label: 'Before: your video' },
+        { id: 'paint', at: [900, 0], type: 'paint-out', label: 'After: painted out' },
+        { ...OUT, at: [1200, 0] },
+      ],
+      ['wall>clip.background', 'ball>clip.foreground', 'shape.mask>move.image', 'move.image>clip.mask', 'clip>paint', 'move.image>paint.mask', 'paint>out'],
+      { width: 1280, height: 720, duration: 4 },
+    ),
+  }),
+  make({
     id: 'projection-map-three',
     title: 'Projection Map: three surfaces',
     group: 'Video art',
@@ -1466,6 +1486,42 @@ export const TEMPLATES: Template[] = [
   }),
 
   make({
+    id: 'camera-rain',
+    title: 'Rain on your camera',
+    group: 'Video art',
+    description: 'It rains in your room: drops splash on you and the floor and pass behind you, using live depth. Allow the camera and press play.',
+    needs: 'camera',
+    graph: build(
+      'Rain on your camera',
+      [
+        { id: 'cam', type: 'camera-in', label: 'Your camera (or swap for a video)' },
+        { id: 'depth', type: 'depth-live' },
+        { id: 'rain', type: 'rain-on-depth' },
+        OUT,
+      ],
+      ['cam>depth.image', 'cam>rain.image', 'depth.depth>rain.depth', 'rain>out'],
+    ),
+  }),
+
+  make({
+    id: 'camera-smoke',
+    title: 'Smoke portrait',
+    group: 'Video art',
+    description: 'You, made of smoke in 3D, live: drag Turn to look around yourself and set the light and the wind. Move Farthest until only you are left. Allow the camera and press play.',
+    needs: 'camera',
+    graph: build(
+      'Smoke portrait',
+      [
+        { id: 'cam', type: 'camera-in', label: 'Your camera (or swap for a video)' },
+        { id: 'depth', type: 'depth-live' },
+        { id: 'smoke', type: 'smoke-from-depth' },
+        OUT,
+      ],
+      ['cam>depth.image', 'cam>smoke.image', 'depth.depth>smoke.depth', 'smoke>out'],
+    ),
+  }),
+
+  make({
     id: 'camera-mocap',
     title: 'Camera motion capture',
     group: '3D',
@@ -1820,7 +1876,7 @@ export const TEMPLATES: Template[] = [
       'Scope Waterfall',
       [
         { id: 'tone', type: 'oscillator', params: { wave: 'triangle', frequency: 180 }, label: 'Replace with your sound' },
-        { id: 'scope', type: 'oscilloscope', params: { background: [0, 0, 0, 0], gain: -10, window: 30, thickness: 3, glow: 0.8 } },
+        { id: 'scope', type: 'oscilloscope', params: { background: [0, 0, 0, 0], gain: -10, auto: true, window: 30, thickness: 3, glow: 0.8 } },
         { id: 'stack', type: 'infinite-zoom', params: { scale: 0.92, centre: [0.5, 0.465], levels: 16, delay: 2, fade: 0.05, hueStep: 4, dissolve: 0.05 } },
         { id: 'bg', type: 'color', params: { color: [0.01, 0.01, 0.03, 1] } },
         { id: 'comp', type: 'merge', params: { mode: 'normal' } },

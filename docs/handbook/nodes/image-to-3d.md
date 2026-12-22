@@ -24,7 +24,7 @@ Turns a picture into a solid object: the picture is its front (and back) face, t
 - **Mode**: Choices: Extrude; Lathe. Starts as Extrude.
 - **Thickness**: Scene units. The picture’s longer side is 2 units. Starts at 0.3. Goes from 0.01 to 4.
 - **Alpha threshold** _(advanced)_: Pixels with less alpha than this are holes. Starts at 0.5. Goes from 0 to 1.
-- **Silhouette grid** _(advanced)_: 0 = automatic: follows the art grid of a pixelated picture, otherwise up to 1024 cells on the long side (about 2 picture pixels per cell on a 1920 wide canvas), so thin lettering keeps its shape. Starts at 0. Goes from 0 to 1024, whole numbers only.
+- **Silhouette grid** _(advanced)_: 0 = automatic: follows the art grid of a pixelated picture; on a live picture up to 256 cells so it keeps up; otherwise up to 1024. Type a number for more precise outlines. Starts at 0. Goes from 0 to 1024, whole numbers only.
 - **Edge style** _(advanced)_: Choices: Automatic; Blocky; Smooth. Starts as Automatic.
 - **Bevel** _(advanced)_: 0 = sharp edges. Starts at 0. Goes from 0 to 0.5.
 - **Side walls** _(advanced)_: Choices: Edge pixels; One color; Side image; Edge pixels, darkened. Starts as Edge pixels.

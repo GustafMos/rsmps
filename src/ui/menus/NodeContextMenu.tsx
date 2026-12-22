@@ -1,5 +1,6 @@
 import { canGrade } from '../../engine/lib/grade-setup';
 import { canFollowSurface, canPutPictureOn, offerTrackSurface } from '../../engine/lib/planar-setup';
+import { canPaintOutArea, canPaintPersonOut } from '../../engine/lib/paint-out-setup';
 import { gradeThisAndShow } from '../inspector/gradeThis';
 import { EXPORT_LUT_LABEL, exportLut, lutChainFor } from '../store/gradeLut';
 import { cacheThisShot, cacheShotLabel, canCacheShot } from '../store/cacheShot';
@@ -36,6 +37,8 @@ import { saveTrackFile, trackBlocker, TRACK_CAMERA_TYPE } from '../store/cameraT
 import { openHelp } from '../help/openHelp';
 import { setupRow } from './menuModel';
 import { canRainOnPicture } from '../../engine/lib/rain-setup';
+import { canRainInScene } from '../../engine/lib/rain-depth-setup';
+import { canTurnIntoSmoke } from '../../engine/lib/smoke-depth-setup';
 import { canFlowThroughPicture } from '../../engine/lib/flow-setup';
 import { settingItems } from './settingMenu';
 import { liveParamItems } from '../live/LiveHost';
@@ -125,6 +128,8 @@ export function NodeContextMenu() {
   // node-specific one-step setups: they all go under ONE row, "Set up in one step…" (a submenu on desktop, a second sheet page on a phone)
   const setups: MenuItem[] = [
     ...(node && !multi && !boundary && canFlowThroughPicture(node, ed.registry) ? [{ label: 'Flow through this picture', onClick: () => { if (ed.flowThroughPicture(node.id)) frameGraph(app); } } as MenuItem] : []),
+    ...(node && !multi && !boundary && canRainInScene(node, ed.registry) ? [{ label: 'Rain in this scene', onClick: () => { if (ed.rainInScene(node.id)) frameGraph(app); } } as MenuItem] : []),
+    ...(node && !multi && !boundary && canTurnIntoSmoke(node, ed.registry) ? [{ label: 'Turn into smoke', onClick: () => { if (ed.turnIntoSmoke(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && !multi && !boundary && canRainOnPicture(node, ed.registry) ? [{ label: 'Rain onto this picture', onClick: () => { if (ed.rainOnPicture(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && canMoveAlongPath(node) && !multi && ed.registry.get('follow-path') ? [{ label: 'Move along a path', onClick: () => { if (ed.moveAlongPath(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && node.type === 'object-3d' && !multi && ed.registry.get('camera') ? [{ label: 'Point the camera at this', onClick: () => { if (ed.pointCameraAt(node.id)) frameGraph(app); } } as MenuItem] : []),
@@ -141,6 +146,8 @@ export function NodeContextMenu() {
     ...(node && canAddCape(node) && !multi && ed.registry.get('cape') ? [{ label: 'Add a cape', onClick: () => { if (ed.addCape(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node?.type === 'object-3d' && !multi && canBePhysical(node, ed.registry) && ed.registry.get('water-surface') ? [{ label: waterOf(ed.level, node.id) ? 'Take out of water' : 'Put in water', onClick: () => { if (waterOf(ed.level, node.id)) ed.setObjectWater(node.id, null); else if (ed.putObjectInWater(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && !multi && !boundary && canPutPictureOn(ed.registry, ed.level, node) ? [{ label: 'Put a picture on it', onClick: () => { if (ed.putPictureOnSurface(node.id)) frameGraph(app); } } as MenuItem] : []),
+    ...(node && !multi && !boundary && canPaintPersonOut(ed.registry, ed.level, node) ? [{ label: 'Paint a person out', onClick: () => { if (ed.paintPersonOut(node.id)) frameGraph(app); } } as MenuItem] : []),
+    ...(node && !boundary && sel.length <= 2 && canPaintOutArea(ed.registry, node) ? [{ label: 'Paint out this area', onClick: () => { if (ed.paintOutArea(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && !boundary && sel.length <= 2 && canFollowSurface(ed.registry, node) ? [{ label: 'Follow a surface', onClick: () => { if (ed.followSurface(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && !multi && !boundary && offerTrackSurface(ed.registry, ed.level, node, (n) => ed.isVideoNode(n)) ? [{ label: 'Track a surface', onClick: () => { if (ed.trackSurface(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && !multi && !boundary && canGrade(ed.registry, node, ed.level) ? [{ label: 'Add grade', onClick: () => gradeThisAndShow(ed, app, node.id) } as MenuItem] : []),

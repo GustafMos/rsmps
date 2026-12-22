@@ -2,6 +2,7 @@ import { defineNode } from '../../define';
 import { wholeCycles } from '../../lib/loop-snap';
 import { sdfMod, sdfValue } from '../../lib/sdf-scene';
 import type { SdfNode } from '../../types';
+import { rateClock } from '../../lib/rate-clock';
 
 /**
  * SDF Modify: one change applied to everything that comes in. Each is a DOMAIN change (space is folded, repeated or bent before the
@@ -70,7 +71,7 @@ export default defineNode({
     bendAmount: { type: 'number', default: 30, min: -360, max: 360, step: 1, unit: 'deg', label: 'Bend per unit', hint: 'Degrees of bend for every scene unit along the axis. Inexact distance: the tracer takes smaller steps.', visibleIf: is('bend') },
     displaceAmount: { type: 'number', default: 0.1, min: -1, max: 1, step: 0.005, label: 'Amount', hint: 'How far the surface moves in and out. Inexact distance: the tracer takes smaller steps.', visibleIf: is('displace') },
     noiseScale: { type: 'number', default: 2, min: 0.1, max: 20, step: 0.05, label: 'Noise size', hint: 'Bumps per scene unit.', visibleIf: is('displace') },
-    loops: { type: 'number', default: 0, min: -8, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Animate', hint: 'Whole times the noise cycles back to where it started per loop. 0 = still.', visibleIf: is('displace') },
+    loops: { type: 'number', default: 0, min: -8, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Animate', hint: 'Times the noise comes back to where it started, per loop (whole) or per second. 0 = still.', visibleIf: is('displace') },
   },
   titleSuffix: (p) => String(p.modifier).replace(/^./, (c) => c.toUpperCase()),
   summary: (p) => String(p.modifier),
@@ -101,7 +102,10 @@ export default defineNode({
       case 'displace': {
         // the clock is read only when the noise is animated, so a still displacement stays cached
         let theta = 0;
-        if (p.loops !== 0) theta = Math.PI * 2 * ctx.time.phase * wholeCycles(p.loops, ctx.time.loop);
+        if (p.loops !== 0) {
+          const c = rateClock(ctx.time, p, 'loops');
+          theta = Math.PI * 2 * c.phase * wholeCycles(c.cycles, c.loop);
+        }
         node = sdfMod(id, 'displace', v.root, { v: [p.displaceAmount, p.noiseScale, theta] });
         break;
       }

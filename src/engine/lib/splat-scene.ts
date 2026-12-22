@@ -6,7 +6,7 @@
 import type { CameraValue, CanvasInfo, ImageValue, NodeGpu, ParamSchema } from '../types';
 import { PIVOT_PARAMS, XFORM_PARAMS, pivotedPos, resolveCamera, type XformP } from './gen-3d';
 import { cameraBasis, type V3 } from './gen-camera';
-import { spunRotation, rotationZYX } from './gen-common';
+import { spunRotation, rotationZYX, type SpinPhase } from './gen-common';
 import { decimateCloud, estimateUp, IDENTITY3, ORIENT_Y_DOWN, ORIENT_Z_UP, type Mat3, type SplatCloud } from './splat-cloud';
 import { maxSplatsFor, renderSplats, type SplatLook, type SplatXform } from './splat-render';
 import { mul3, viewSetup, type ViewSetup } from './splat-math';
@@ -151,7 +151,7 @@ export interface SplatSceneParams extends XformP {
 }
 
 /** world = A (p - centre) + t: orientation (preset, or the file's up hint / the estimate when 'auto' or absent), rotation + spin, fit, move. */
-export function sceneXform(full: SplatCloud, p: SplatSceneParams, phase: number): SplatXform & { R: Mat3 } {
+export function sceneXform(full: SplatCloud, p: SplatSceneParams, phase: SpinPhase): SplatXform & { R: Mat3 } {
   const spinning = p.spinX !== 0 || p.spinY !== 0 || p.spinZ !== 0;
   const ph = spinning ? phase : 0;
   const R = spunRotation(p, ph) as Mat3;
@@ -186,7 +186,7 @@ export async function renderSplatScene(a: {
   p: SplatSceneParams;
   size: { width: number; height: number; unit?: number };
   camera: CameraValue | null;
-  phase: number;
+  phase: SpinPhase;
   final: boolean;
   proxy: number;
   wantDepth: boolean;
@@ -236,7 +236,7 @@ export type { CanvasInfo };
  * and the VIEW is carried through the inverse of the object's transform (a similarity: moving, turning and scaling the object by M looks exactly like
  * moving the camera by M^-1). Depth distances come out in cloud units; the caller multiplies them by `scale` to give scene units again.
  */
-export function viewIntoObject(v: ViewSetup, p: Pick<SplatSceneParams, 'posX' | 'posY' | 'posZ' | 'objectScale' | 'rotX' | 'rotY' | 'rotZ' | 'spinX' | 'spinY' | 'spinZ' | 'spinAround' | 'pivotX' | 'pivotY' | 'pivotZ'>, phase: number): { view: ViewSetup; scale: number } {
+export function viewIntoObject(v: ViewSetup, p: Pick<SplatSceneParams, 'posX' | 'posY' | 'posZ' | 'objectScale' | 'rotX' | 'rotY' | 'rotZ' | 'spinX' | 'spinY' | 'spinZ' | 'spinAround' | 'pivotX' | 'pivotY' | 'pivotZ'>, phase: SpinPhase): { view: ViewSetup; scale: number } {
   const spinning = p.spinX !== 0 || p.spinY !== 0 || p.spinZ !== 0;
   const R = spunRotation(p, spinning ? phase : 0) as Mat3;
   const s = Math.max(0.001, p.objectScale);

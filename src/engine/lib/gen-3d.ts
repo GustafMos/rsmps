@@ -221,11 +221,34 @@ export const XFORM_PARAMS = {
   rotX: { type: 'number', default: 25, min: -360, max: 360, step: 1, scrubSpan: 360, unit: 'deg', label: 'Rotate X', hint: 'Tilt.', group: 'Rotation' },
   rotY: { type: 'number', default: 35, min: -360, max: 360, step: 1, scrubSpan: 360, unit: 'deg', label: 'Rotate Y', hint: 'Turn.', group: 'Rotation' },
   rotZ: { type: 'number', default: 0, min: -360, max: 360, step: 1, scrubSpan: 360, unit: 'deg', label: 'Rotate Z', hint: 'Roll.', group: 'Rotation' },
-  spinX: { advanced: true, type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Spin X', group: 'Rotation', hint: 'Whole turns per loop, so it loops exactly.' },
-  spinY: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Spin Y', group: 'Rotation', hint: 'Whole turns per loop, so it loops exactly.' },
-  spinZ: { advanced: true, type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Spin Z', group: 'Rotation', hint: 'Whole turns per loop, so it loops exactly.' },
+  spinX: { advanced: true, type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Spin X', group: 'Rotation', hint: 'Turns per loop (whole, so it loops exactly) or per second.' },
+  spinY: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Spin Y', group: 'Rotation', hint: 'Turns per loop (whole, so it loops exactly) or per second.' },
+  spinZ: { advanced: true, type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Spin Z', group: 'Rotation', hint: 'Turns per loop (whole, so it loops exactly) or per second.' },
   spinAround: SPIN_AROUND_PARAM,
 } satisfies ParamSchema;
+
+/**
+ * SCALE X / Y / Z: how much longer the object is along each of its OWN axes (before it is turned), on top of Size. Absent = 1.
+ * World = T(pos) * R * S(Size * stretch) * T(-pivot).
+ */
+const stretchParam = (axis: 'X' | 'Y' | 'Z', hint: string) => ({ advanced: true, type: 'number', default: 1, min: 0.01, max: 100, softMax: 4, step: 0.01, scrubSpan: 2, label: `Scale ${axis}`, group: 'Object', hint }) as const;
+export const STRETCH_PARAMS = {
+  stretchX: stretchParam('X', 'Makes the object longer or shorter along its own X axis (width). Size still scales all of it.'),
+  stretchY: stretchParam('Y', 'Makes the object taller or flatter along its own Y axis (height).'),
+  stretchZ: stretchParam('Z', 'Makes the object deeper or thinner along its own Z axis (depth).'),
+} satisfies ParamSchema;
+export const STRETCH_KEYS = ['stretchX', 'stretchY', 'stretchZ'] as const;
+export interface StretchP {
+  stretchX?: number;
+  stretchY?: number;
+  stretchZ?: number;
+}
+const stretch1 = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0.01, v) : 1);
+/** The three Scale X / Y / Z values (1 where absent). */
+export const stretchOf = (p: StretchP | Record<string, unknown>): [number, number, number] => {
+  const q = p as StretchP;
+  return [stretch1(q.stretchX), stretch1(q.stretchY), stretch1(q.stretchZ)];
+};
 
 /** Group of the pivot numbers in the inspector (shut until a pivot is set). */
 export const PIVOT_GROUP = 'Pivot numbers';
@@ -245,7 +268,7 @@ export const PIVOT_PARAMS = {
 
 export const PIVOT_KEYS = ['pivotX', 'pivotY', 'pivotZ'] as const;
 
-export interface PivotP {
+export interface PivotP extends StretchP {
   posX: number;
   posY: number;
   posZ: number;
@@ -258,10 +281,11 @@ export interface PivotP {
 type V3n = [number, number, number];
 const finite = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 
-/** R * (objectScale * pivot): how far the pivot sits from the object's middle in the world. `R` is the row-major 3x3 the node renders with. */
-export function pivotOffset(p: Pick<PivotP, 'objectScale' | 'pivotX' | 'pivotY' | 'pivotZ'>, R: ArrayLike<number>): V3n {
+/** R * (objectScale * stretch * pivot): how far the pivot sits from the object's middle in the world. `R` is the row-major 3x3 the node renders with. */
+export function pivotOffset(p: Pick<PivotP, 'objectScale' | 'pivotX' | 'pivotY' | 'pivotZ'> & StretchP, R: ArrayLike<number>): V3n {
   const s = Math.max(0.001, finite(p.objectScale));
-  const q = [finite(p.pivotX) * s, finite(p.pivotY) * s, finite(p.pivotZ) * s];
+  const k = stretchOf(p);
+  const q = [finite(p.pivotX) * s * k[0], finite(p.pivotY) * s * k[1], finite(p.pivotZ) * s * k[2]];
   return [R[0] * q[0] + R[1] * q[1] + R[2] * q[2], R[3] * q[0] + R[4] * q[1] + R[5] * q[2], R[6] * q[0] + R[7] * q[1] + R[8] * q[2]];
 }
 
@@ -292,7 +316,9 @@ export function pivotChangePatch(params: Record<string, unknown>, pivot: readonl
   const R = rotationZYX(numOf(params, 'rotX', 0), numOf(params, 'rotY', 0), numOf(params, 'rotZ', 0));
   const s = Math.max(0.001, numOf(params, 'objectScale', 1));
   const d = [pivot[0] - numOf(params, 'pivotX', 0), pivot[1] - numOf(params, 'pivotY', 0), pivot[2] - numOf(params, 'pivotZ', 0)];
-  const w = [R[0] * d[0] + R[1] * d[1] + R[2] * d[2], R[3] * d[0] + R[4] * d[1] + R[5] * d[2], R[6] * d[0] + R[7] * d[1] + R[8] * d[2]];
+  const k = stretchOf(params);
+  const e = [d[0] * k[0], d[1] * k[1], d[2] * k[2]];
+  const w = [R[0] * e[0] + R[1] * e[1] + R[2] * e[2], R[3] * e[0] + R[4] * e[1] + R[5] * e[2], R[6] * e[0] + R[7] * e[1] + R[8] * e[2]];
   return {
     pivotX: pivot[0],
     pivotY: pivot[1],
@@ -314,10 +340,11 @@ export function pivotToWorldPoint(params: Record<string, unknown>, w: readonly n
   const pv = [numOf(params, 'pivotX', 0), numOf(params, 'pivotY', 0), numOf(params, 'pivotZ', 0)];
   const mul = (v: number[]): number[] => [R[0] * v[0] + R[1] * v[1] + R[2] * v[2], R[3] * v[0] + R[4] * v[1] + R[5] * v[2], R[6] * v[0] + R[7] * v[1] + R[8] * v[2]];
   const mulT = (v: number[]): number[] => [R[0] * v[0] + R[3] * v[1] + R[6] * v[2], R[1] * v[0] + R[4] * v[1] + R[7] * v[2], R[2] * v[0] + R[5] * v[1] + R[8] * v[2]];
-  const rp = mul(pv);
+  const k = stretchOf(params);
+  const rp = mul(pv.map((v, i) => v * k[i]));
   const middle = [pos[0] - rp[0] * s, pos[1] - rp[1] * s, pos[2] - rp[2] * s];
-  const next = mulT([w[0] - middle[0], w[1] - middle[1], w[2] - middle[2]]).map((v) => Math.min(limit, Math.max(-limit, v / s)));
-  const rn = mul(next);
+  const next = mulT([w[0] - middle[0], w[1] - middle[1], w[2] - middle[2]]).map((v, i) => Math.min(limit, Math.max(-limit, v / s / k[i])));
+  const rn = mul(next.map((v, i) => v * k[i]));
   return {
     pivotX: next[0], pivotY: next[1], pivotZ: next[2],
     posX: middle[0] + rn[0] * s, posY: middle[1] + rn[1] * s, posZ: middle[2] + rn[2] * s,

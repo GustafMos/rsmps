@@ -4,7 +4,7 @@ import { withPictureColor } from '../../lib/gen-material';
 import { rgba } from '../../lib/gen-common';
 import type { ModelMaterial } from '../../lib/gen-model';
 import { renderModelParts } from '../../lib/model-render';
-import { modelPart, modelValue } from '../../lib/model-value';
+import { modelPart, modelValue, namedPart } from '../../lib/model-value';
 import { primitiveMesh } from '../../lib/primitive-mesh';
 import { clothSignature, getClothRun } from '../../lib/cloth/run';
 import { fabricOf, qualityOf } from '../../lib/cloth/presets';
@@ -41,7 +41,7 @@ function ownContent(shape: string, time: Pick<TimeInfo, 'phase'>) {
       const c = shape === 'ball' ? SHAPES.ball.centre : SHAPES.box.centre;
       // the primitives are 0.95 (sphere) and 0.55 (cube) from the centre: scaled to the size of the shape
       const scale = shape === 'ball' ? SHAPES.ball.radius / 0.95 : SHAPES.box.half[0] / 0.55;
-      own.push(modelPart(mesh, { autoFit: false, posX: c[0], posY: c[1], posZ: c[2], objectScale: scale, rotX: 0, rotY: 0, rotZ: 0, spinX: 0, spinY: 0, spinZ: 0, shading: 'smooth', colorMode: 'override', baseColor: [0.36, 0.55, 0.88, 1] }, time));
+      own.push(namedPart(modelPart(mesh, { autoFit: false, posX: c[0], posY: c[1], posZ: c[2], objectScale: scale, rotX: 0, rotY: 0, rotZ: 0, spinX: 0, spinY: 0, spinZ: 0, shading: 'smooth', colorMode: 'override', baseColor: [0.36, 0.55, 0.88, 1] }, time), shape === 'ball' ? 'Ball' : 'Box'));
       ownColliders = 'radius' in s ? [{ kind: 'sphere', center: [...SHAPES.ball.centre], radius: SHAPES.ball.radius }] : [{ kind: 'box', center: [...SHAPES.box.centre], half: [...SHAPES.box.half] }];
       ownBox = obstaclesOf(own, 0);
     }
@@ -283,7 +283,7 @@ export default defineNode({
     }
     lo[1] = Math.min(lo[1], f0.ground);
     const mesh = clothGridMesh(settings.nx, settings.ny, positions, { liveKey: ctx.path, material, bounds: { min: lo, max: hi } });
-    const cloth: ModelPart = { mesh, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], shading: 'smooth', tint: { mode: 'model', color: [1, 1, 1, 1] }, material: withPictureColor(null, pic) };
+    const cloth: ModelPart = { name: 'Cloth', mesh, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], shading: 'smooth', tint: { mode: 'model', color: [1, 1, 1, 1] }, material: withPictureColor(null, pic) };
     const parts = [...own, ...wires.flatMap((m) => (m && m.kind === 'model' ? m.parts : [])), cloth];
     const image = ctx.wants('image') ? await renderModelParts(ctx, p, size, ctx.in.camera, parts) : null;
     return { image, model: ctx.wants('model') ? modelValue(parts) : null };
