@@ -51,7 +51,7 @@ export function defaultLayout(): PanelLayout {
       inspector: { side: 'right', open: true, popped: false },
       outputs: { side: 'right', open: true, popped: false },
       data: { side: 'right', open: false, popped: false }, // opened from View > Panels or a node's "Show its data"
-      layers: { side: 'right', open: false, popped: false }, // opened from View > Panels or a Stack's "Open layers"
+      layers: { side: 'left', open: false, popped: false }, // opened from View > Panels or a Stack's "Open layers"
     },
     split: { media: 1, inspector: 0.7, outputs: 0.3, data: 1, layers: 1 },
     viewerPopped: false,

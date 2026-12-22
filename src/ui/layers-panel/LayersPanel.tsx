@@ -338,7 +338,7 @@ function RowView({ stack, rows, row, open, dragged, onGrab, arrange, onSettings,
         {renaming === null ? (
           <button className="rs-lp__name" aria-expanded={open}>
             <span>{name}</span>
-            {row.kind === 'effect' && <small>Changes everything below</small>}
+            {row.kind === 'effect' && <small>Changes all below</small>}
           </button>
         ) : (
           <input

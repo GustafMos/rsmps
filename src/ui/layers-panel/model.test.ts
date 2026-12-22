@@ -71,6 +71,13 @@ describe('new nodes', () => {
     const made = startLayers(a.graph, registry, a.node.id);
     expect(readRows(made.graph, registry, made.stack).map((r) => r.node)).toEqual([a.node.id]);
   });
+  it('Start layers feeds the only Output while that is empty, and leaves a wired one alone', () => {
+    const o = addNode(createGraph('t'), registry, 'image-out', { x: 0, y: 0 });
+    const made = startLayers(o.graph, registry, null);
+    expect(made.graph.edges.map((e) => [e.from.node, e.to.node])).toEqual([[made.stack, o.node.id]]);
+    const again = startLayers(made.graph, registry, null);
+    expect(again.graph.edges).toEqual(made.graph.edges);
+  });
   it('the menu names real nodes, and "All effects" takes picture in and picture out', () => {
     for (const s of SOURCES) expect(registry.get(s.type), s.type).toBeTruthy();
     for (const e of EFFECTS) expect(isEffectDef(registry.get(e.type)!), e.type).toBe(true);

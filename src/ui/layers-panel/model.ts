@@ -97,14 +97,19 @@ export function pictureOutput(registry: Registry, node: NodeInstance | undefined
   return Object.entries(defOf(registry, node)?.outputs ?? {}).find(([, o]) => (o as { type: string }).type === 'image')?.[0];
 }
 
-/** A new Stack, with `source` wired in as its bottom layer when it gives a picture. */
+/** A new Stack, with `source` wired in as its bottom layer when it gives a picture. The level's only Output, when still empty, gets the Stack. */
 export function startLayers(g: GraphDoc, registry: Registry, source: string | null): { graph: GraphDoc; stack: string } {
   const node = g.nodes.find((n) => n.id === source);
   const port = pictureOutput(registry, node);
+  const outs = g.nodes.filter((n) => n.type === 'image-out');
+  const out = outs.length === 1 && !wiresInto(g, outs[0].id, 'image').length ? outs[0] : undefined;
   const right = g.nodes.length ? Math.max(...g.nodes.map((n) => n.x)) + 300 : 0;
-  const added = addNode(g, registry, STACK_ID, port ? { x: node!.x + 300, y: node!.y } : { x: right, y: g.nodes[0]?.y ?? 0 });
+  const at = port ? { x: node!.x + 300, y: node!.y } : out ? { x: out.x - 340, y: out.y } : { x: right, y: g.nodes[0]?.y ?? 0 };
+  const added = addNode(g, registry, STACK_ID, at);
   const stack = added.node.id;
-  const graph = port ? connect(added.graph, registry, { node: node!.id, port }, { node: stack, port: 'images' }) : added.graph;
+  let graph = added.graph;
+  if (port) graph = connect(graph, registry, { node: node!.id, port }, { node: stack, port: 'images' });
+  if (out) graph = connect(graph, registry, { node: stack, port: 'image' }, { node: out.id, port: 'image' });
   return { graph, stack };
 }
 

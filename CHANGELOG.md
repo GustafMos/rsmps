@@ -4,6 +4,22 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+## [0.90.0-beta.50] - 2026-12-22
+
+A Layers panel with effect layers.
+
+### Added
+- **Layers panel.** Every Stack Layers opens as a list of layers with a thumbnail, an eye, Blend and Opacity: drag a layer by its dots to change the order. Open layers on a Stack (panel or menu), or View > Panels > Layers; on a phone More > Layers, full screen with the picture on top. The panel only shows and changes the wires on the graph, every step can be undone.
+- **+ Layer** adds a picture or video, Text, Shape, Solid color or Gradient as a new layer, already wired. **Start layers** on an empty graph or a selected picture sets it all up, Output included.
+- **Effect layers.** + Layer > Effect layer puts an effect (Blur, Glow, Color Wheels, Glass, Film Grain or any other) over everything below it. Drag it up or down to choose what it changes; its Opacity fades it. On the graph it is an ordinary effect node between two Stacks.
+- Stack Layers: new blend mode **Replace**, which swaps what is below for the layer, see-through parts included.
+
+### Changed
+- Phone: the note that the preview is scaled down no longer covers the picture.
+
+### Fixed
+- Image to 3D: with Depth jumps on Join, steep relief no longer shows dark rings and smeared bands on the walls. With Cut, the cut lines flicker less on a noisy live depth map.
+
 ## [0.90.0-beta.49] - 2026-12-22
 
 Lamps for 3D scenes and for video, a new Scan back screen, and live sound that keeps moving in a loop.
