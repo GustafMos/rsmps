@@ -162,7 +162,7 @@ export interface SceneInput {
   change?: string;
 }
 
-export const MAX_PARTS_IN_ALL = 200;
+export const MAX_PARTS_IN_ALL = 400;
 export const MAX_LAMPS = 24;
 export const MAX_REQUEST = 512 * 1024;
 

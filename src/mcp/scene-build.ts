@@ -554,7 +554,10 @@ async function contentOf(b: Build, level: Level, name: string, def: PartDef, at:
     try {
       mesh = (await buildRecipe(String(def.recipe))).mesh;
     } catch (e) {
-      b.errors.push(`${at}.recipe: ${e instanceof Error ? e.message : String(e)}`);
+      const said = e instanceof Error ? e.message : String(e);
+      // too long for one recipe (20,000 characters, 200 lines): what to do instead
+      const hint = /longer than|more than \d+ lines/.test(said) ? ` Part "${name}" holds too much for one recipe: write the repeated piece once as its own part and repeat it with "copies" or "use", or split it into "parts".` : '';
+      b.errors.push(`${at}.recipe: ${said}.${hint}`);
       return null;
     }
     if (!mesh.f.length) {
