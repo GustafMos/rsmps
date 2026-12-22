@@ -13,7 +13,9 @@ import { NumberField } from '../components/NumberField';
 import { parseHex } from '../lib/colorMath';
 import { hexOf, isTypingTarget, trackPointer } from '../lib/drag';
 import { getRecentColors } from '../lib/recentColors';
+import { drivenParams } from '../lib/xform3d';
 import { useApp, useEd } from '../store/context';
+import { isDriven } from './box2d';
 import { drawMatrix, draws, gestureItem, invert, layerFrame, storedItem, type Brush, type DrawTool, type Point } from './drawLogic';
 import { drawStore, setDraw, useDraw } from './drawStore';
 import { Handles2D } from './Handles2D';
@@ -29,9 +31,6 @@ const TOOLS: { id: DrawTool; label: string; icon: IconName; key: string }[] = [
   { id: 'ellipse', label: 'Ellipse', icon: 'ellipse', key: 'o' },
   { id: 'move', label: 'Move', icon: 'move', key: 'v' },
 ];
-
-/** The settings that place the drawing: a wire into one of them moves it where the tools cannot see. */
-const MOVED_BY = ['x', 'y', 'scale', 'rotation'];
 
 /** A pen has been used: from then on one finger moves the picture. */
 let penSeen = false;
@@ -349,10 +348,12 @@ function Strokes({ nodeId, stage, frame, cancel }: { nodeId: string; stage: RefO
     const node = ed.state.level.nodes.find((n) => n.id === nodeId);
     if (!node) return;
     const def = io.registry.get('draw')!;
-    const params = paramsWithKeys(ed.level, nodeId, def, keyedSettings(ed.level, nodeId, def), ed.keyClock());
+    const keyed = keyedSettings(ed.level, nodeId, def);
+    const params = paramsWithKeys(ed.level, nodeId, def, keyed, ed.keyClock());
     const back = invert(drawMatrix(params, at.current.fw, at.current.fh));
     if (!back) return ed.toast('Size is 0: nothing can be drawn. Set Size back to 1.', 'info');
-    if (ed.level.edges.some((e) => e.to.node === nodeId && MOVED_BY.includes(e.to.port.replace('param:', '')))) ed.toast('Position, Size or Rotation is wired, so new strokes can land beside your pen. Unwire it while you draw.', 'info');
+    const wires = ed.level.edges.filter((e) => e.to.node === nodeId && !keyed.has(e.to.port)).map((e) => e.to.port);
+    if (isDriven(['x', 'y', 'scale', 'rotation'], drivenParams(def, wires))) ed.toast('Position, Size or Rotation is wired, so strokes can land beside your pen. Unwire it while you draw.', 'info');
     const raw = node.params.items;
     const base = Array.isArray(raw) ? raw : [];
     if (base.length >= MAX_ITEMS) return ed.toast('This drawing is full. Add another Draw node.', 'info');

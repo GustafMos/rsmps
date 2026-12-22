@@ -4,6 +4,16 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+## [0.90.0-beta.51] - 2026-12-22
+
+Draw on the picture: a new Draw node with a pen, shapes and an eraser.
+
+### Added
+- **Draw** (new node): draw on the picture with a finger, pen or mouse. Pen, Eraser, Line, Rectangle and Ellipse, with color, width and Fill; a pen's pressure sets the thickness. Lines stay sharp at any size, and every stroke is one undo.
+- Move drags, sizes and turns the whole drawing on the picture.
+- **Drawn** goes from 0 to 1: animate it and the drawing draws itself. The Path output gives the lines to Follow Path and other path nodes.
+- Layers: **+ Layer, Drawing** adds an empty drawing with the Pen ready, so you can draw over your picture.
+
 ## [0.90.0-beta.50] - 2026-12-22
 
 A Layers panel with effect layers, groups and copies for 3D models, a cloud sky around the camera, and rain that lands on the model.
