@@ -48,6 +48,8 @@ export const CONVERSIONS: Conversion[] = [
     to: 'mask',
     ways: [
       { id: 'picture-brightness', chip: 'luma → mask', describe: 'Bright parts of the picture become the mask.', insertNode: 'image-to-mask' },
+      // the editor writes this one on wires a person makes; an absent `convert` stays ways[0], so older projects keep their masks
+      { id: 'picture-auto', chip: 'auto → mask', describe: 'Uses the see-through parts when the picture has any, otherwise its brightness.' },
       { id: 'picture-alpha', chip: 'alpha → mask', describe: 'The see-through parts are left out: opaque parts become the mask.' },
       { id: 'picture-red', chip: 'red → mask', describe: 'The red of the picture becomes the mask.' },
       { id: 'picture-green', chip: 'green → mask', describe: 'The green of the picture becomes the mask.' },

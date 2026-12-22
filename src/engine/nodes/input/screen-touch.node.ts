@@ -7,7 +7,8 @@ import type { ImageValue, PointsValue } from '../../types';
  * A device input like Phone Motion: it changes no other node and reads one wall room, live (hidden `liveTick`, see io/live-stamp.ts).
  *
  * Contract with the app (src/io/wall-touch.ts, answered through `Host.signal('wall.<room>', name)`): `live` 1 while the room is open here,
- * `count`, `touching`, `x` / `y` (the first finger, or where it last was), `tap` (1 for a moment), `x.i` `y.i` `id.i` `screen.i` `age.i` for
+ * `count`, `touching`, `x` / `y` (the finger that went down last; when it lifts the newest of those still down takes over; with none down,
+ * where it last was), `tap` (1 for a moment), `x.i` `y.i` `id.i` `screen.i` `age.i` for
  * finger i (oldest first), and `fit`, `pw`, `ph` (how the picture lies on the wall: 0 fill / 1 stretch, the wall picture's pixels). x / y are
  * WALL space (0..1 of the wall picture, y down). The step from wall space to the picture wired into the Screen Wall (`wallFrame`: Fill cuts it
  * to the wall's shape, Stretch squeezes it) needs that picture's size, which the node has on its Picture wire; without one, wall space is
@@ -45,7 +46,7 @@ export default defineNode({
     picture: { type: 'image', label: 'Picture', hint: 'The picture you wire into the Screen Wall. Wire the same one here so positions line up with it exactly. Only its size is used.' },
   },
   outputs: {
-    position: { type: 'vector', label: 'Position', hint: 'Where the first finger is (or last was), as x, y on the picture: 0 to 1 from the left and from the top. Wire it into a Shape\'s Position and the shape sits under the finger.' },
+    position: { type: 'vector', label: 'Position', hint: 'Where the newest finger is (or last was), as x, y on the picture: 0 to 1 from the left and from the top. Wire it into a Shape\'s Position and the shape sits under the finger.' },
     touching: { type: 'number', label: 'Touching', hint: '1 while a finger is down on any screen, else 0.' },
     tap: { type: 'number', label: 'Tap (1 for a moment)', hint: '1 for a moment after a quick tap that did not drag.' },
     touches: { type: 'points', label: 'Touches', hint: 'Every finger as a point, with its number (id), the screen it is on (screen) and how long it has been down (age, seconds). Wire it into Draw Points or Copies on Points.', visibleIf: advOut },
