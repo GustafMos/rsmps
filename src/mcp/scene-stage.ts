@@ -10,6 +10,7 @@ import { pointsPath } from '../engine/lib/path-shapes';
 import { partsBox } from '../engine/lib/place-parts';
 import type { ModelPart, Vec3 } from '../engine/types';
 import { addNode, pathText, r4, rideNodeParams, ridePose, type Build, type Built, type Ride } from './scene-build';
+import type { Keys } from './scene-keys';
 import { styleOf, UNITS, type CameraDef, type Ease, type MoveDef, type SceneInput, type V3, type View } from './scene-request';
 import { realRun, RIDE_DEFAULTS, type RideParams } from '../engine/lib/ride';
 import type { SpecNode } from './tools';
@@ -179,7 +180,7 @@ type Followed = { id: string; first: V3; pos: (phase: number) => Vec3 };
 /**
  * Values over the clip as one Keyframes node (keys of [seconds, value]), wired into the settings, so they can be edited by hand.
  */
-function animate(b: Build, id: string, seconds: number, channels: { to: string; keys: [number, number][] }[], interp: 'smooth' | 'linear'): void {
+function animate(b: Build, id: string, seconds: number, channels: { to: string | string[]; keys: [number, number][] }[], interp: 'smooth' | 'linear'): void {
   const params: Record<string, unknown> = { loop: 'never', channels: channels.length };
   channels.forEach((c, i) => {
     const keys: { t: number; v: number; interp: string }[] = [];
@@ -191,7 +192,39 @@ function animate(b: Build, id: string, seconds: number, channels: { to: string; 
     params[i ? `curve${i + 1}` : 'curve'] = { keys };
   });
   const node = addNode(b, id, 'keyframes', params);
-  channels.forEach((c, i) => b.wires.push(`${node.id}.value${i ? i + 1 : ''} -> ${c.to}`));
+  channels.forEach((c, i) => {
+    for (const to of [c.to].flat()) b.wires.push(`${node.id}.value${i ? i + 1 : ''} -> ${to}`);
+  });
+}
+
+/** A colour that changes over the clip: a Keyframes Color node wired into the setting. */
+function animateColor(b: Build, id: string, seconds: number, keys: Keys<string>, to: string[]): void {
+  const pace = keys.map(([at], i) => ({ t: r4(clamp(at / seconds, 0, 1)), v: r4(i / Math.max(1, keys.length - 1)), interp: 'linear' }));
+  const node = addNode(b, id, 'keyframes-color', { palette: keys.map(([, c]) => hexRgb(c)), pace: { keys: pace }, loop: 'never' });
+  for (const t of to) b.wires.push(`${node.id}.color -> ${t}`);
+}
+
+/** One setting (or several that share it) over the clip, if it was given as keys. */
+function animateOne(b: Build, id: string, seconds: number, keys: Keys<number> | undefined, to: string[], value: (v: number) => number = (v) => v): void {
+  if (keys) animate(b, id, seconds, [{ to, keys: keys.map(([at, v]) => [at, value(v)]) }], 'smooth');
+}
+
+/** A gradient whose colours change over the clip: one Gradient per key, each faded in over the one before. Returns the image port. */
+function gradients(b: Build, id: string, seconds: number, keys: Keys<string | string[]> | undefined, first: Record<string, unknown>, stops: (colours: string[]) => unknown, size: string | null): string {
+  let image = '';
+  for (const [i, [at, colours]] of (keys ?? [[0, '']]).entries()) {
+    const g = addNode(b, i ? `${id}_${i + 1}` : id, 'gradient', i ? { colors: stops([colours].flat()) } : first).id;
+    if (size) b.wires.push(`${size} -> ${g}.size`);
+    if (!i) {
+      image = `${g}.image`;
+      continue;
+    }
+    const m = addNode(b, `${id}_fade_${i + 1}`, 'merge', { opacity: 0 }).id;
+    b.wires.push(`${image} -> ${m}.background`, `${g}.image -> ${m}.foreground`);
+    animate(b, `${id}_in_${i + 1}`, seconds, [{ to: [`${m}.opacity`], keys: [[keys![i - 1][0], 0], [at, 1]] }], 'smooth');
+    image = `${m}.image`;
+  }
+  return image;
 }
 
 const EASED: Record<Ease, (u: number) => number> = { smooth: (u) => u * u * (3 - 2 * u), linear: (u) => u, in: (u) => u * u, out: (u) => u * (2 - u) };
@@ -218,12 +251,19 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
 
   // lamps
   const inside = new Set(b.lamps.map((s) => s.name));
+  const keys = b.keyed;
+  const lampKeys = (name: string, id: string, brightness: (v: number) => number) => {
+    const own = keys?.lamps[name];
+    animateOne(b, `${name}_brightness`, project.duration, own?.brightness, [`${id}.brightness`], brightness);
+    if (own?.color) animateColor(b, `${name}_color`, project.duration, own.color, [`${id}.color`]);
+  };
   for (const slot of b.lamps) {
     const def = b.lights[slot.name];
     const f = world.k * slot.size;
     const made = lampParams(def, (p) => [p[0] * f, p[1] * f, p[2] * f] as V3, f, extent / slot.size);
     slot.node.params = made.params;
     slot.group.params = { objectScale: r4(1 / f) };
+    lampKeys(slot.name, slot.node.id, (v) => lampParams({ ...def, brightness: v }, (p) => [p[0] * f, p[1] * f, p[2] * f] as V3, f, extent / slot.size).params.brightness as number);
     if (made.clipped) b.warnings.push(`lights.${slot.name}: too far or too bright for a lamp; clipped`);
   }
   const loose: string[] = [];
@@ -234,7 +274,9 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
       continue;
     }
     const made = lampParams(def, (p) => toScene(world, p), world.k, extent);
-    loose.push(addNode(b, name, 'light-3d', made.params).id);
+    const id = addNode(b, name, 'light-3d', made.params).id;
+    loose.push(id);
+    lampKeys(name, id, (v) => lampParams({ ...def, brightness: v }, (p) => toScene(world, p), world.k, extent).params.brightness as number);
     if (made.clipped) b.warnings.push(`lights.${name}: too far or too bright for a lamp; clipped`);
   }
 
@@ -399,10 +441,7 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
     wire(`${camId}.camera -> ${clouds}.camera`);
     wire(`${clouds}.panorama -> ${sky}.picture`);
   }
-  if (painted) {
-    const g = addNode(b, 'sky_colours', 'gradient', { colors: skyStops(backdrop!) }).id;
-    wire(`${g}.image -> ${sky}.picture`);
-  }
+  if (painted) wire(`${gradients(b, 'sky_colours', clipSeconds, keys?.backdrop, { colors: skyStops(backdrop!) }, skyStops, null)} -> ${sky}.picture`);
   const sun = input.sun;
   if (sun?.color) b.warnings.push('sun.color: the sun has no colour of its own (use an area light with a colour); it is left out');
   let water: string | null = null;
@@ -446,6 +485,9 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
     for (const m of models) wire(`${m}.model -> ${jelly}.model`);
     things = [jelly];
   }
+  const sunKeys = keys?.sunFrom;
+  // the drawn sun belongs to a sky of backdrop colours, which has none of its own
+  const disc = painted ? (sun?.disc ?? (sunKeys ? 3 : 0)) : 0;
   const style = styleOf(input);
   if (style && input.raytraced) b.warnings.push('style: the psx look is not drawn raytraced (only its size and colors are)');
   const scene = addNode(b, 'scene', 'scene-3d', {
@@ -459,7 +501,17 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
     ...(sun?.strength !== undefined ? { sun: clamp(sun.strength, 0, 1) } : {}),
     ...(sun?.from ? { lightAzimuth: clamp(sun.from[0], -180, 180), lightElevation: clamp(sun.from[1], -90, 90) } : {}),
     ...((backdrop && sky && !painted) || clouds ? { skyBehind: false } : {}),
+    ...(disc ? { sunDisc: r4(disc) } : {}),
   }).id;
+  if (sunKeys) {
+    const to = (az: string, el: string) => [az, el] as const;
+    const turns = [to(`${scene}.lightAzimuth`, `${scene}.lightElevation`), ...(water ? [to(`${water}.lightAzimuth`, `${water}.lightElevation`)] : []), ...(clouds ? [to(`${clouds}.sunAzimuth`, `${clouds}.sunHeight`)] : [])];
+    animate(b, 'sun_path', clipSeconds, [0, 1].map((axis) => ({ to: turns.map((t) => t[axis]), keys: sunKeys.map(([at, v]) => [at, clamp(v[axis], axis ? -10 : -180, axis ? 90 : 180)] as [number, number]) })), 'smooth');
+  }
+  animateOne(b, 'sun_strength', clipSeconds, keys?.sunStrength, [`${scene}.sun`], (v) => clamp(v, 0, 1));
+  animateOne(b, 'ambient_light', clipSeconds, keys?.ambient, [`${scene}.ambient`], (v) => clamp(v, 0, 1));
+  const skyNode = clouds ?? sky;
+  if (skyNode) animateOne(b, 'sky_brightness', clipSeconds, keys?.skyBrightness, [`${skyNode}.brightness`], (v) => clamp(v, 0, clouds ? 3 : 8));
   for (const id of [...things, ...(water ? [water] : []), ...loose]) wire(`${id}.model -> ${scene}.models`);
   if (sky) wire(`${sky}.sky -> ${scene}.sky`);
   wire(`${camId}.camera -> ${scene}.camera`);
@@ -474,16 +526,19 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
   let image = `${scene}.image`;
   if (clouds || (backdrop && !painted)) {
     const colors = (backdrop ?? []).map(hexRgb);
-    const g = clouds ?? addNode(b, 'backdrop', 'gradient', { colors: colors.length > 1 ? colors : [colors[0], colors[0]] }).id;
+    const two = (c: number[][]) => (c.length > 1 ? c : [c[0], c[0]]);
     const m = addNode(b, 'behind', 'merge').id;
-    let behind = `${g}.image`;
-    if (style) {
-      // the background as small as the scene's picture, so the chain after it stays small
-      if (clouds) {
+    let behind: string;
+    // with the psx style the background is as small as the scene's picture, so the chain after it stays small
+    if (!clouds) behind = gradients(b, 'backdrop', clipSeconds, keys?.backdrop, { colors: two(colors) }, (c) => two(c.map(hexRgb)), style ? image : null);
+    else {
+      behind = `${clouds}.image`;
+      if (keys?.backdrop) b.warnings.push('backdrop: with clouds its colours do not change over time (the first key is used)');
+      if (style) {
         const small = addNode(b, 'clouds_small', 'resize', { mode: 'height', height: style.lines }).id;
         wire(`${behind} -> ${small}.image`);
         behind = `${small}.image`;
-      } else wire(`${image} -> ${g}.size`);
+      }
     }
     wire(`${behind} -> ${m}.background`);
     wire(`${image} -> ${m}.foreground`);
@@ -495,6 +550,8 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
     wire(`${image} -> ${fog}.picture`);
     wire(`${scene}.depth -> ${fog}.depth`);
     wire(`${camId}.camera -> ${fog}.camera`);
+    animateOne(b, 'haze_amount', clipSeconds, keys?.hazeAmount, [`${fog}.density`], (v) => clamp(v * 0.8, 0, 3));
+    if (keys?.hazeColor) animateColor(b, 'haze_color', clipSeconds, keys.hazeColor, [`${fog}.color`]);
     image = `${fog}.image`;
   }
   const rain = input.weather === undefined ? null : typeof input.weather === 'string' ? {} : input.weather;
@@ -563,7 +620,10 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
   // the shutter: the whole chain above is drawn at several moments inside it (stills stay as sharp as they are)
   if (finish.motionBlur) step('motion_blur', 'motion-blur', { method: 'exact', shutter: Math.round(clamp(finish.motionBlur, 0, 1) * 360), samples: Math.round(8 + clamp(finish.motionBlur, 0, 1) * 16) });
   if (finish.bloom) step('bloom', 'bloom', { intensity: r4(clamp(finish.bloom * 2.5, 0, 4)) });
-  if (finish.exposure) step('exposure', 'exposure', { stops: clamp(finish.exposure, -8, 8) });
+  if (finish.exposure || b.keyed?.exposure) {
+    step('exposure', 'exposure', { stops: clamp(finish.exposure ?? 0, -8, 8) });
+    animateOne(b, 'exposure_keys', project.duration, b.keyed?.exposure, [`${image.split('.')[0]}.stops`], (v) => clamp(v, -8, 8));
+  }
   if (finish.grain) step('grain', 'grain', { amount: clamp(finish.grain, 0, 1) });
   if (style) {
     // the colors last, on the small picture (so the pattern is one per pixel), then up to the asked size with hard edges

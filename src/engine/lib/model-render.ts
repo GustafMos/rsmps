@@ -1938,6 +1938,8 @@ export interface PartsOptions {
   skyBehind?: boolean;
   /** With `skyBehind`: a sun is warm white with a glow, and the sky is read smoothly. */
   sunGlow?: boolean;
+  /** With `skyBehind`: draw a sun of this many degrees across where the light comes from (0 = none). */
+  sunDisc?: number;
   /** Also make the depth picture (see `depth` in the result). */
   wantDepth?: boolean;
   /** Also make a normals picture (see `normal` in the result): made from the finished depth by one extra pass, so it needs and forces the depth, for the normal and the traced picture alike. Left out = nothing extra is drawn. */
@@ -2098,6 +2100,13 @@ fn sunSky(at: vec2f) -> vec3f {
 }
 `;
 
+/** The drawn sun: the light's direction and the disc's radius in radians (0 = none). */
+function discUniforms(p: { lightAzimuth: number; lightElevation: number }, diameter?: number): Record<string, number> {
+  const az = (p.lightAzimuth * Math.PI) / 180;
+  const el = (p.lightElevation * Math.PI) / 180;
+  return { dX: Math.sin(az) * Math.cos(el), dY: Math.sin(el), dZ: -Math.cos(az) * Math.cos(el), dR: ((diameter ?? 0) * Math.PI) / 360 };
+}
+
 const SKY_BACKGROUND_WGSL = /* wgsl */ `
 ${RAY_WGSL}
 ${FRAME_WGSL}
@@ -2113,6 +2122,13 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let suv = vec2f(atan2(r.x, r.z) / TAU + 0.5, 0.5 - asin(clamp(r.y, -1.0, 1.0)) / PI);
   var c = skyToDisplay(textureSampleLevel(sky, smp, suv, 0.0).rgb * u.sStr);
   if (u.sGlow > 0.5) { c = sunSky(suv); }
+  if (u.dR > 0.0) {
+    // the drawn sun, where the light comes from: warmer the lower it stands, with a glow round it. The models are in front of it.
+    let a = acos(clamp(dot(normalize(rd), vec3f(u.dX, u.dY, u.dZ)), -1.0, 1.0));
+    let warm = mix(vec3f(1.0, 0.56, 0.24), vec3f(1.0, 0.94, 0.78), smoothstep(0.0, 0.35, u.dY));
+    c += (vec3f(1.0) - min(c, vec3f(1.0))) * warm * 0.65 * exp(-max(a - u.dR, 0.0) / (u.dR * 3.0));
+    c = mix(mix(warm, vec3f(1.0), 0.45), c, smoothstep(u.dR * 0.9, u.dR * 1.1, a));
+  }
   return base + vec4f(c, 1.0) * (1.0 - base.a);
 }
 `;
@@ -3129,7 +3145,7 @@ async function renderModelPartsBase(
           label: 'model-3d sky behind glass',
           size: { width: W, height: H, unit: size.unit ?? 1 },
           format: 'rgba8unorm',
-          uniforms: { ...cameraUniforms(cam!, W, H), sStr: sky.strength, sCos: Math.cos(sky.turn), sSin: Math.sin(sky.turn), sGlow: opts.sunGlow ? 1 : 0 },
+          uniforms: { ...cameraUniforms(cam!, W, H), sStr: sky.strength, sCos: Math.cos(sky.turn), sSin: Math.sin(sky.turn), sGlow: opts.sunGlow ? 1 : 0, ...discUniforms(p, opts.sunDisc) },
           textures: { src: out, sky: { texture: sky.texture } },
           wgsl: SKY_BACKGROUND_WGSL,
         });
@@ -3255,7 +3271,7 @@ async function renderModelPartsBase(
     image = gpu.pass({
       label: 'model-3d sky background',
       size: { width: W, height: H, unit: size.unit },
-      uniforms: { ...cameraUniforms(cam, W, H), sStr: sky.strength, sCos: Math.cos(sky.turn), sSin: Math.sin(sky.turn), sGlow: opts.sunGlow ? 1 : 0 },
+      uniforms: { ...cameraUniforms(cam, W, H), sStr: sky.strength, sCos: Math.cos(sky.turn), sSin: Math.sin(sky.turn), sGlow: opts.sunGlow ? 1 : 0, ...discUniforms(p, opts.sunDisc) },
       textures: { src, sky: { texture: sky.texture } },
       wgsl: SKY_BACKGROUND_WGSL,
     });

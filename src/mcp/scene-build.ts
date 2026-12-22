@@ -4,6 +4,7 @@
  * CPU (the engine's own matrices and Model Array's own placing), so sizes, framing and warnings are exact without a GPU. Land and model
  * nodes cannot be made on the CPU: `measure` evaluates them, and without graphics their size is taken as asked and said so.
  */
+import type { Keyed } from './scene-keys';
 import { defaultParams } from '../engine/engine';
 import { toParsedModel, type EditMesh } from '../engine/lib/mesh-edit';
 import { RIDE_DEFAULTS, ridePoseAt, type RideParams } from '../engine/lib/ride';
@@ -85,6 +86,8 @@ export interface LampSlot {
 export interface Build {
   ctx: ToolCtx;
   input: SceneInput;
+  /** Settings that change over time (the input holds their first values). */
+  keyed?: Keyed | null;
   nodes: SpecNode[];
   wires: string[];
   ids: Set<string>;

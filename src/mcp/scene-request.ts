@@ -215,7 +215,8 @@ export interface SceneInput {
   fps?: number;
   size?: string;
   lights?: Record<string, LampDef>;
-  sun?: { from?: [number, number]; strength?: number; color?: string };
+  /** `disc` = degrees across of the drawn sun (sky "backdrop"). Light settings also take {keys} (scene-keys.ts). */
+  sun?: { from?: [number, number]; strength?: number; color?: string; disc?: number };
   ambient?: number;
   sky?: string | { sky?: string; brightness?: number; turn?: number; clouds?: CloudLook; cover?: number; wind?: number };
   backdrop?: string | [string, string];
@@ -463,6 +464,7 @@ export function checkRequest(input: SceneInput): string[] {
     if (!ok) errors.push('cuts: [[seconds, camera name], ...]');
     else for (const [, name] of input.cuts) if (!(name in (input.cameras ?? {}))) errors.push(`cuts: there is no camera "${name}".${didYouMean(name, Object.keys(input.cameras ?? {}))}`);
   }
+  if (input.sun?.disc !== undefined && !(typeof input.sun.disc === 'number' && input.sun.disc >= 0 && input.sun.disc <= 30)) errors.push('sun.disc: degrees across, 0 to 30 (0 = none)');
   if (isObj(input.sky)) {
     unknown(input.sky, ['sky', 'brightness', 'turn', 'clouds', 'cover', 'wind'], 'sky');
     if (input.sky.clouds !== undefined && !CLOUD_LOOKS.includes(input.sky.clouds)) errors.push(`sky.clouds: ${CLOUD_LOOKS.join(', ')}`);

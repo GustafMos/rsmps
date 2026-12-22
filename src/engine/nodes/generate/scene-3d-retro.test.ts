@@ -63,3 +63,22 @@ it('with Vertex snap a small camera move leaves corners where they were', async 
   const at = async (lines: number) => differs(await draw({ vertexSnap: lines, hardPixels: true, shadows: false }), await draw({ vertexSnap: lines, hardPixels: true, shadows: false }, 'image', 20.15));
   expect(await at(60)).toBeLessThan(await at(0) + 1);
 }, T.timeout);
+
+it('Sun disc draws the sun where the light comes from, behind the models', async () => {
+  const sky = (params: Record<string, unknown>, azimuth: number) => {
+    const g = doc({ ...params, lightElevation: 8, lightAzimuth: azimuth }, 0);
+    g.nodes.push(node('o', 'solid', { color: [0.02, 0.03, 0.08, 1] }), node('y', 'sky', { sky: 'own' }));
+    g.edges.push(wire(7, 'o', 'image', 'y', 'picture'), wire(8, 'y', 'sky', 's', 'sky'));
+    return g;
+  };
+  const t = await H();
+  const at = async (params: Record<string, unknown>, azimuth = 190) => {
+    const r = await t.engine.evaluate({ graph: sky(params, azimuth), node: 's', port: 'image', seconds: 0, item: 0, itemCount: 1, proxy: 1, quality: 'final' });
+    expect([...r.errors]).toEqual([]);
+    return t.pixels(r.value as ImageValue);
+  };
+  const plain = await at({});
+  expect(differs(plain, await at({ sunDisc: 0 }))).toBe(0);
+  // ahead of a camera that looks the other way from azimuth 0
+  expect(differs(plain, await at({ sunDisc: 6 }))).toBeGreaterThan(20);
+}, T.timeout);
