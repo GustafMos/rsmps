@@ -37,6 +37,7 @@ Puts several 3D models in one picture so they hide behind each other correctly. 
 - **Cel shading** _(advanced)_: Posterises the light into a few flat bands. Great for pixel art. A switch, off to start with.
 - **Shading bands** _(advanced)_: Starts at 3. Goes from 2 to 8, whole numbers only.
 - **Sunlight** _(advanced)_: How strongly the sun (the light set by azimuth and height) shines. Turn down to 0 for a night scene lit by 3D Lights; Ambient light sets how dark the shadows are. Starts at 1. Goes from 0 to 1.
+- **Sun color** _(advanced)_: The colour of the sun: orange for a sunrise, pale blue for moonlight. It tints what the sun lights, the sun disc and its glow. Shadows keep the colour of the ambient light. A color, starting at #ffffff.
 - **Light from camera** _(advanced)_: When the wired camera knows the light of the room (the World AR Camera with "Match the room's light"), use it instead of the light below. No effect with other cameras. A switch, on to start with.
 - **Light in the air** _(advanced)_: Haze that shows the light of the Light nodes: a glow around each lamp and the beam of a spot. Things in front of a lamp hide it. A Sun makes none. Starts at 0. Goes from 0 to 1.
 - **Raytraced**: Real light: soft shadows, light bouncing between things, true reflections. Slower: the picture sharpens while you wait. Smoke and fire take part in the real light: they cast shadows and are lit by the Sky and the fire. Toon, Hologram, Matcap and Wire looks and fog are drawn on top the normal way. A switch, off to start with.

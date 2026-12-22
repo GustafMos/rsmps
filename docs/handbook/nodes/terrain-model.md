@@ -21,7 +21,7 @@ Turns a terrain into a real 3D model made of triangles, so other 3D nodes can us
 
 ## Settings
 
-- **Look**: How the land is coloured: by height (valleys, hills, peaks) and by steepness (steep = rock). A wired Colors picture replaces it. Choices: Natural; Desert; Snowy; Volcanic; Clay. Starts as Natural.
+- **Look**: How the land is coloured: by height (valleys, hills, peaks) and by steepness (steep = rock). Plain is white, so a wired Material gives the colour. A wired Colors picture replaces it. Choices: Natural; Desert; Snowy; Volcanic; Clay; Plain. Starts as Natural.
 - **Detail**: How many triangles the land has. Rough is fast on a phone; Very fine keeps every small gully. Choices: Rough; Medium; Fine; Very fine. Starts as Medium.
 - **Colors**: Wire a picture (a Terrain Heightmap, a painted map) to drape it over the land seen from above. Without one the land is coloured by height and steepness. A color, starting at #66702e.
 - **Crisp detail**: Lights the land from the full height field, so crags and gullies stay sharp even with few triangles. A switch, on to start with.
