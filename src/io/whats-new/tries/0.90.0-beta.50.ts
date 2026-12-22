@@ -114,4 +114,19 @@ export const TRIES: Try[] = [
     wires: ['pic>crt'],
     focus: 'crt',
   },
+  {
+    id: 'b90-50-rain-on-model',
+    version: '0.90.0-beta.50',
+    title: 'Rain on the model itself',
+    steps: ['Press Play and wait for the drops to reach the ring.', 'Select Rain and move Slant.', 'For the big one: File > New from template > Goggles in the rain.'],
+    expect: 'Thin streaks fall through the hole of the ring. Drops bead on the ring and run down; nothing floats in the air beside it.',
+    nodes: [
+      { id: 'ring', type: 'object-3d', label: 'Ring', params: { shape: 'torus', rotX: 0, rotY: 0, rotZ: 0, colorMode: 'override', baseColor: [0.35, 0.37, 0.42, 1] } },
+      { id: 'rain', type: 'liquid-3d', label: 'Rain', params: { start: 'rain', thingsShape: 'real', container: 'none' } },
+      { id: 'cam', type: 'camera', label: 'Camera', params: { rig: 'orbit', azimuth: -28, elevation: 28, distance: 4, fov: 34 } },
+      { id: 'scene', type: 'scene-3d', label: '3D Scene' },
+    ],
+    wires: ['ring.model>rain.things', 'ring.model>scene.models', 'rain.model>scene.models', 'cam.camera>scene.camera'],
+    focus: 'scene',
+  },
 ];

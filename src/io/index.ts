@@ -431,7 +431,11 @@ export const createIo: CreateIo = async () => {
         quality: opts.quality ?? 'preview',
         canvas: opts.canvas,
       };
-      if (!opts.use) return (await gate.evaluate(req)).value;
+      if (!opts.use) {
+        const r = await gate.evaluate(req);
+        opts.onVaries?.(!!r.varies);
+        return r.value;
+      }
       const res = await gate.evaluateHeld(req);
       try {
         await opts.use(res.value);
