@@ -1,0 +1,91 @@
+import type { Try } from '../types';
+
+export const TRIES: Try[] = [
+  {
+    id: 'b90-47-cover-kit',
+    version: '0.90.0-beta.47',
+    title: 'Make an album cover kit in one step',
+    steps: [
+      'Right-click Cover (on a phone, long-press), Set up in one step, Make a cover kit.',
+      'Press Export (2) and save the zip.',
+      'Select Web page and press Export website.',
+    ],
+    expect: 'The first zip holds a 3000 x 3000 cover picture and a square 6 second loop video. The second zip is a web page with the moving cover on it.',
+    nodes: [{ id: 'cover', type: 'noise', label: 'Cover', params: { evolution: 1.5 } }],
+    wires: [],
+    focus: 'cover',
+  },
+  {
+    id: 'b90-47-loop-seam-fire',
+    version: '0.90.0-beta.47',
+    title: 'Fire loops without a jump',
+    steps: [
+      'Press play and watch the flame when the loop starts over, every 3 seconds.',
+      'Select Smoke & Fire 3D, turn on Advanced settings and open Quality.',
+      'Set Loop seam to Start over and watch the same moment again.',
+    ],
+    expect: 'With Blend the fire just keeps burning. With Start over it jumps every 3 seconds. The loop no longer stops for a moment before it starts again.',
+    nodes: [{ id: 'f', type: 'smoke-fire-3d', label: 'Smoke & Fire 3D' }],
+    wires: [],
+    focus: 'f',
+    project: { duration: 3, loop: true },
+  },
+  {
+    id: 'b90-47-loop-seam-points',
+    version: '0.90.0-beta.47',
+    title: 'A fountain that never restarts',
+    steps: [
+      'Press play and watch the fountain when the loop starts over, every 4 seconds.',
+      'Select Simulate Points and set Born to All at the start, with Lifespan 10.',
+      'Watch the end of the loop again.',
+    ],
+    expect: 'The fountain flows on with no jump. The burst melts away dot by dot while the new one appears.',
+    nodes: [
+      { id: 's', type: 'simulate-points', label: 'Simulate Points', params: { swirl: 2 } },
+      { id: 'd', type: 'draw-points', label: 'Draw Points' },
+    ],
+    wires: ['s.points>d.points'],
+    focus: 'd',
+    project: { duration: 4, loop: true },
+  },
+  {
+    id: 'b90-47-depth-cut',
+    version: '0.90.0-beta.47',
+    title: 'Image to 3D cuts at depth jumps',
+    steps: [
+      'Look at the object: the ball floats in front of the wall, and you can see through the gap.',
+      'Select Image to 3D and set Depth jumps to Join.',
+      'Set it back to Cut and drag Rotation Y.',
+    ],
+    expect: 'Cut makes two separate pieces. Join makes one block with a stretched slope between the ball and the wall.',
+    nodes: [
+      { id: 'w', type: 'gradient', label: 'Wall' },
+      { id: 'b', type: 'shape', label: 'Ball', params: { kind: 'ellipse', width: 0.4, height: 0.4 } },
+      { id: 'p', type: 'merge', label: 'Picture' },
+      { id: 'dw', type: 'shape', label: 'Far', params: { kind: 'rectangle', width: 1.5, height: 1.5, fill: [0.2, 0.2, 0.2, 1] } },
+      { id: 'db', type: 'shape', label: 'Near', params: { kind: 'ellipse', width: 0.4, height: 0.4, fill: [0.9, 0.9, 0.9, 1] } },
+      { id: 'd', type: 'merge', label: 'Depth map' },
+      { id: 'o', type: 'image-to-3d', label: 'Image to 3D', params: { relief: 0.8, depth: 0.15, rotY: 40, jumps: 'cut' } },
+    ],
+    wires: ['w>p.background', 'b>p.foreground', 'dw>d.background', 'db>d.foreground', 'p>o.image', 'd>o.depthMap'],
+    focus: 'o',
+  },
+  {
+    id: 'b90-47-known-height',
+    version: '0.90.0-beta.47',
+    title: 'Type how tall the frozen thing is',
+    steps: [
+      'Select Freeze into Points. Place by is set to Known height, Real height 1.7.',
+      'Drag Real height to 0.8, then to 3.',
+      'Set Place by to Automatic to see the guess.',
+    ],
+    expect: 'Seen from the side camera, the frozen shape gets smaller and moves nearer the filming camera at 0.8, and bigger and farther away at 3.',
+    nodes: [
+      { id: 's', type: 'shape', label: 'Thing', params: { kind: 'ellipse', width: 0.3, height: 0.7 } },
+      { id: 'c', type: 'camera', label: 'Side camera', params: { rig: 'orbit', azimuth: 35, elevation: 15, distance: 7 } },
+      { id: 'f', type: 'freeze-to-points', label: 'Freeze into Points', params: { moments: [0], placeBy: 'size', knownHeight: 1.7, behind: 'nothing' } },
+    ],
+    wires: ['s>f.image', 's>f.mask', 'c.camera>f.view'],
+    focus: 'f',
+  },
+];

@@ -52,3 +52,4 @@ These templates use it. Open one and press play.
 
 - **One-page site** (template): A website with a moving cover, a heading, a few words and a button. Change the words, then press Export website.
 - **Album page** (template): A website for a record: square cover loop, music player, track list and link buttons. Export website saves it.
+- **Album cover kit** (template): One cover, three results: a 3000 px still picture, a square looping video and the record web page. Change the title, press Export.

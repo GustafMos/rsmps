@@ -58,6 +58,7 @@ Particles that move on their own: a fountain, sparks, dust, a swarm. Add it and 
 - **Simulation**: Live calculates the points as you play. Use cache plays back a stored calculation (pressing Cache simulation in the panel switches to it for you): smooth even for millions of points, and the camera can still move. If anything changed since, it shows live again until you cache again. Choices: Live; Use cache. Starts as Live.
 - **Flowing at start** _(advanced)_: On: the fountain has been running for one lifespan when the project starts, so the first picture is already full. Off: it starts empty. A switch, on to start with.
 - **Fountain width** _(advanced)_: How wide the built-in fountain is. Only used when nothing is wired into Born from. Starts at 0.25. Goes from 0 to 5.
+- **Loop seam** _(advanced)_: What happens when Loop brings you back to the start. Blend: a flowing fountain carries on with no jump; a burst, a shape or a moving input dissolves into how it looks at the start. Start over: the points jump back to the start. No effect with Loop off or a live source. Choices: Blend; Start over. Starts as Blend.
 - **Substeps** _(advanced)_: Calculation steps per frame. More is more exact for fast points and floor bounces but slower. Starts at 1. Goes from 1 to 8, whole numbers only.
 - **Seed** _(advanced)_: A different number gives a different random fountain. Starts at 1. Goes from 0 to 9999, whole numbers only.
 
