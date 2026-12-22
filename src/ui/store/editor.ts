@@ -35,6 +35,7 @@ import { drivenParams } from '../lib/xform3d';
 import { cutWater, dropIntoWater, putInWater, setSinks, takeOutOfWater } from '../../engine/lib/water-setup';
 import { boundsOfModels, putInLiquid, rainOn, rainTargets, takeOutOfLiquid, type LiquidMode } from '../../engine/lib/liquid-setup';
 import { turnInto, type TurnInto } from '../../engine/lib/materials-setup';
+import { softModel } from '../../engine/lib/jelly-setup';
 import { addObjectTo, physicsOf, makePhysical, matchArFloor, wireArCamera, removeBodyAt, removeBodyOf, startHere, tidyWiring, updateBody } from '../../engine/lib/physics/objects';
 import type { BodySpec } from '../../engine/lib/physics/types';
 import { createStore, type Store } from './createStore';
@@ -2350,6 +2351,29 @@ export class Editor {
     if (!r) return null;
     if (r.created) this.setViewed(this.fullId(r.drawId));
     return r.drawId;
+  }
+
+  /**
+   * "Soft model" on a 3D Object, 3D Modeler or Sculpt 3D, ONE undo step: a Jelly 3D that takes over the object's 3D Model wires (or its
+   * picture). Pressed again it selects the Jelly already there. Returns its id (null on an error, which is a toast).
+   */
+  softModel(objId: string): string | null {
+    let out: { jellyId: string; created: boolean; shown: boolean } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = softModel(g, this.registry, objId);
+        out = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    const r = out as { jellyId: string; created: boolean; shown: boolean } | null;
+    if (!r) return null;
+    this.select([r.jellyId]);
+    if (r.shown) this.setViewed(this.fullId(r.jellyId));
+    return r.jellyId;
   }
 
   /**

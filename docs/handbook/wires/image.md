@@ -14,7 +14,7 @@ Most nodes in RSMPS pass pictures along. A mask also fits where a picture is wan
 
 A wire joins an output to an input of the same type. Sockets are colored by type, and the app refuses a wire that does not fit.
 
-## Nodes that make picture (314)
+## Nodes that make picture (315)
 
 - [MIDI to Points](../nodes/notes-to-points.md)
 - [Oscilloscope](../nodes/oscilloscope.md)
@@ -181,6 +181,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Despill](../nodes/despill.md)
 - [Person Mask](../nodes/person-mask.md)
 - [Color](../nodes/color.md)
+- [Jelly 3D](../nodes/jelly-3d.md)
 - [Noise Deform 3D](../nodes/lumpy-3d.md)
 - [Sculpt 3D](../nodes/sculpt-3d.md)
 - [Smooth 3D](../nodes/smooth-3d.md)
@@ -331,7 +332,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Camera Tracker](../nodes/track-camera.md)
 - [Transform](../nodes/transform.md)
 
-## Nodes that take picture (284)
+## Nodes that take picture (285)
 
 - [Oscilloscope](../nodes/oscilloscope.md)
 - [Outlines to Audio](../nodes/outlines-to-sound.md)
@@ -491,6 +492,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Shape Mask](../nodes/shape-mask.md)
 - [Subject Mask](../nodes/subject-mask.md)
 - [Color](../nodes/color.md)
+- [Jelly 3D](../nodes/jelly-3d.md)
 - [Output](../nodes/image-out.md)
 - [Autotile](../nodes/autotile.md)
 - [Batch Palette](../nodes/batch-palette.md)
