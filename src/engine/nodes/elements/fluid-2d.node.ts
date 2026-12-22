@@ -47,6 +47,9 @@ const showsFlame = (p: Record<string, unknown>) => p.look === 'fire' || (p.look 
 /** A fluid (smoke, ink, paint, custom without flame) that is dyed with a color ramp instead of its single Color. */
 const showsDyeRamp = (p: Record<string, unknown>) => !showsFlame(p) && p.dyeRamp !== undefined && p.dyeRamp !== 'off';
 
+/** A setting with a wire on it stays reachable even when it would be hidden. */
+const isWired = (p: Record<string, unknown>, key: string) => Array.isArray(p.__wired) && (p.__wired as string[]).includes(key);
+
 type Look = 'smoke' | 'ink' | 'fire' | 'paint' | 'custom';
 interface LookDef {
   /** Lift in screen heights per second squared (before the Rise control). */
@@ -168,7 +171,7 @@ export default defineNode({
     speed: { type: 'number', default: 1, min: 0.1, max: 3, step: 0.01, label: 'Speed', hint: 'How fast time runs. 1 is natural, below 1 is slow motion.' },
     windDeg: { type: 'number', default: 90, min: -180, max: 180, step: 1, scrubSpan: 360, unit: 'deg', label: 'Wind direction', group: 'Wind', hint: '0 = blowing up, 90 = blowing right, 180 = blowing down, -90 = blowing left.' },
     wind: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Wind strength', group: 'Wind', hint: '0 = no wind.' },
-    color: { type: 'color', default: [1, 1, 1, 1], label: 'Color', group: 'Color', hint: 'The color of smoke and ink. Leave it white and Ink and Paint swirl use their own colors. Fire is colored by Flame color instead. A picture in Paint with brings its own colors.' },
+    color: { type: 'color', default: [1, 1, 1, 1], label: 'Color', group: 'Color', hint: 'The color of smoke and ink. Leave it white and Ink and Paint swirl use their own colors. Fire is colored by Flame color instead. A picture in Paint with brings its own colors.', visibleIf: (p) => isWired(p, 'color') || (!showsFlame(p) && !showsDyeRamp(p)) },
     background: { type: 'color', perPixel: 'new', default: [0, 0, 0, 0], label: 'Background', group: 'Color', hint: 'Transparent by default, so it lays over whatever is behind it. Pick a color to fill the picture.' },
     emitX: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.005, unit: 'norm', label: 'Source X', group: 'Source', hint: 'Where the fluid comes from when no picture is wired into Paint with. 0 = left edge, 1 = right edge.' },
     emitY: { type: 'number', default: 0.92, min: 0, max: 1, step: 0.005, unit: 'norm', label: 'Source Y', group: 'Source', hint: '0 = top edge, 1 = bottom edge.' },
@@ -215,7 +218,7 @@ export default defineNode({
       default: 'off',
       label: 'Color ramp',
       group: 'Color',
-      hint: 'Dye the fluid in a range of colors, thin wisps in the edge color and thick fluid in the core color, and it still swirls like smoke or ink. Off uses the Color setting. Fire has its own Flame color. A picture in Paint with brings its own colors.',
+      hint: 'Dye the fluid in a range of colors, thin wisps in the edge color and thick fluid in the core color, and it still swirls like smoke or ink. While on, it replaces the Color setting. Fire has its own Flame color. A picture in Paint with brings its own colors.',
       visibleIf: (p) => !showsFlame(p),
       options: [
         { value: 'off', label: 'Off' },

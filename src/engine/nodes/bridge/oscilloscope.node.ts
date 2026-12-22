@@ -20,6 +20,11 @@ const NAMES_S = Array.from({ length: SPECTRUM_BARS }, (_, i) => `s${i}`);
 const MAX_HISTORY = 48;
 const MAX_TUNNEL = 24;
 
+/** Auto level: the peak every sound is brought to before Input boost, the most it may be turned up, and how slowly it lets go (seconds). */
+const AUTO_PEAK = 0.25;
+const AUTO_MAX = 32;
+const AUTO_HOLD = 3;
+
 /** Styles that need each extra set of numbers from the sound side. */
 const isXY = (style: unknown) => style === 'xy' || style === 'xyDepth';
 const isSpectrum = (style: unknown) => style === 'bars' || style === 'spectrumRing';
@@ -65,7 +70,7 @@ export default defineNode({
     steps: [
       'Wire a sound (a clip, the microphone or a synth) into Sound. The picture starts moving at once.',
       'Pick a Style: a line, a ring, pitch bars, a stereo trace, or a 3D landscape of the last moments.',
-      'Raise Input boost if the picture is small, and Glow for a brighter light.',
+      'Raise Input boost for a taller wave, and Glow for a brighter light. Auto level keeps quiet and loud sounds the same size.',
       'To let another node follow the sound (for example the spiral\'s Edge wobble), wire Wave into it.',
     ],
     needs: [{ input: 'audio', hint: 'Wire the sound you want to see into Sound.' }],
@@ -77,6 +82,7 @@ export default defineNode({
   usesPrevious: true,
   params: {
     gain: { type: 'number', default: 6, min: -24, max: 48, step: 0.5, unit: 'db', label: 'Input boost', hint: 'How big the picture is drawn.' },
+    auto: { type: 'bool', default: true, absent: false, label: 'Auto level', hint: 'Turns a quiet sound up and a loud one down before Input boost, so a phone microphone draws as big a wave as a song. Off: a quiet sound draws a small wave.', visibleIf: (p) => !isXY(p.style) },
     style: {
       type: 'enum',
       default: 'line',
@@ -139,6 +145,8 @@ export default defineNode({
         ringL: new Float32Array(RING),
         ringR: new Float32Array(RING),
         n: 0,
+        peak: 0,
+        level: 1,
         since: 0,
         every: Math.max(64, Math.round(ctx.sampleRate / 100)),
         sinceS: 0,
@@ -158,9 +166,20 @@ export default defineNode({
       const p = io.params;
       const src = io.in.audio;
       const frames = io.frames;
-      const g = dbToLin(p.gain);
+      const boost = dbToLin(p.gain);
       const xy = isXY(p.style);
+      // Auto level: follow the loudest recent moment (up at once, down slowly) and scale it to AUTO_PEAK; near-silence is not blown up
+      let to = 1;
+      if (p.auto && !xy) {
+        let top = 0;
+        if (src) for (let i = 0; i < frames; i++) top = Math.max(top, Math.abs(src[0][i] + src[1][i]) * 0.5);
+        st.peak = Math.max(top, st.peak * Math.exp(-frames / (AUTO_HOLD * io.sampleRate)));
+        to = Math.min(AUTO_MAX, AUTO_PEAK / Math.max(st.peak, 1e-6));
+      }
+      const from = p.auto && !xy ? Math.min(st.level, to * 4) : to;
+      st.level = to;
       for (let i = 0; i < frames; i++) {
+        const g = boost * (from + ((to - from) * (i + 1)) / frames);
         const l = src ? src[0][i] * g : 0;
         const r = src ? src[1][i] * g : 0;
         const at = (st.n + i) & MASK;
