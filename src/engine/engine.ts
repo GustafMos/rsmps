@@ -549,7 +549,11 @@ const soundMemos = new WeakMap<object, Map<string, boolean>>();
 /** Per graph index: which nodes depend on a live source (see `Engine.dependsOnLive`). The graph does not change during one evaluation. */
 const liveMemos = new WeakMap<object, Map<string, boolean>>();
 
+/** Tells engines on one graphics device apart: what one has already drawn never counts for another. */
+let engines = 0;
+
 export class Engine {
+  private readonly id = engines++;
   /** Measure mode (the Speed panel's "Include graphics card time"): each node waits for the graphics card after rendering so its timing includes its GPU work. Slows frames a little. */
   measureGpu = false;
   readonly gpu: Gpu;
@@ -1999,7 +2003,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
           const edge = edges.find((e) => e.to.port === input);
           return !!edge && this.dependsOnLive(edge.from.node, scope, gidx.slot.has(edge) ? 'slot' : undefined);
         },
-        inputsKey: () => (this.provisionalNotes.size ? null : `${sortByPort(sigs).join('|')}|f${scope.frame}#${scope.item}`),
+        inputsKey: () => (this.provisionalNotes.size ? null : `e${this.id}|${sortByPort(sigs).join('|')}|f${scope.frame}#${scope.item}`),
         inputSignature: (input: string, opts?: { ignoreLiveTick?: boolean }) => {
           const edge = edges.find((e) => e.to.port === input);
           const skipLive = !!opts?.ignoreLiveTick;
