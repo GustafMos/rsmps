@@ -10,6 +10,7 @@ import { booleanMesh, booleansReady, extrudeUnion, type BooleanOp } from './bool
 import { HEAD_WORDS, LATER_WORDS, MAX_DEPTH, RecipeError, isCall, parse, type Call, type Expr, type Pipe, type Pos, type Statement } from './parse';
 import { SELECTOR_WORDS, SIDE_NORMALS, edgesAround, near, rimEdges, sharpEdges, sideFaces } from './select';
 import * as S from './shapes';
+import { creaseByAngle, meshOfPoly, polyOf, supportLoops } from '../subdivide';
 import type { P2 } from './shapes';
 import * as F from './surfaces';
 import { MAX_TEXT_CHARS, TEXT_CHARS, textOutlines } from './text';
@@ -40,7 +41,7 @@ type Value =
   | { kind: 'number'; n: number }
   | { kind: 'outline'; pts: P2[] }
   | { kind: 'path'; pts: V3[]; round: number | null }
-  | { kind: 'solid'; mesh: EditMesh; shading: 'flat' | 'soft'; last: number[] | null };
+  | { kind: 'solid'; mesh: EditMesh; shading: 'flat' | 'soft'; last: number[] | null; cut?: boolean };
 
 const WHAT: Record<Value['kind'], string> = { number: 'a number', outline: 'a 2D outline', path: 'a path', solid: 'a solid' };
 
@@ -119,6 +120,8 @@ export const SOLID_OPS: SolidOp[] = [
   { word: 'cut', params: '(solid)', note: 'subtract' },
   { word: 'join', params: '(solid)', note: 'union' },
   { word: 'common', params: '(solid)', note: 'intersection' },
+  { word: 'subd', params: 'levels [crease=40] [sharp=0]', note: 'subdivision surface 1-4 for clean cages (before cut/join): edges over crease deg get support loops, so rims round tightly; sharp 0-5 keeps them crisper' },
+  { word: 'crease', params: '[sel] amount [angle=]', note: 'keep edges crisp in subd / smooth (amount 0-1): picked edges, or those over angle deg' },
   { word: 'smooth', params: 'levels', note: 'Catmull-Clark 1-3, soft shading' },
   { word: 'flat', params: '', note: 'crisp shading' },
   { word: 'soft', params: '', note: 'rounded shading' },
@@ -495,8 +498,10 @@ function solidStep(env: Env, v: Solid, c: Call): Solid {
     const r = booleanMesh(c.word as BooleanOp, m, other.mesh);
     if (r === 'open') return fail(`${c.word} needs closed solids; one of these has open borders or faces meeting badly`, c);
     if (r === 'empty') return fail(`${c.word} leaves nothing`, c);
-    return done(r, { last: null });
+    return done(r, { last: null, cut: true });
   }
+  if (c.word === 'subd') return subd(env, v, c);
+  if (c.word === 'crease') return creaseStep(env, v, c);
   if (c.word === 'smooth') {
     noNamed();
     if (c.args.length !== 1) fail('smooth takes the number of levels', c);
@@ -515,6 +520,54 @@ function solidStep(env: Env, v: Solid, c: Call): Solid {
     return unknown('word', c.word, opWords(), c);
   }
   return meshStep(env, v, op, c);
+}
+
+/** The edges where the faces turn by more than `angle` degrees. */
+const edgesOver = (m: EditMesh, angle: number): string[] => {
+  const p = creaseByAngle(polyOf(m), angle, 1);
+  return Object.keys(meshOfPoly(p).c ?? {});
+};
+
+/** `subd levels [crease=deg] [sharp=0..5]`: support loops beside the creased rims, then Catmull-Clark. */
+function subd(env: Env, v: Solid, c: Call): Solid {
+  const named: Record<string, number> = { crease: 40, sharp: 0 };
+  for (const n of c.named) {
+    const p: Param = n.key === 'crease' ? { name: 'crease', type: 'num', min: 0, max: 180 } : { name: 'sharp', type: 'num', min: 0, max: 5 };
+    if (n.key !== p.name) fail(`subd has no "${n.key}="; use: subd levels [crease=40] [sharp=0]`, n);
+    named[n.key] = checked(env, p, n.value);
+  }
+  if (c.args.length !== 1) fail('subd takes the number of levels', c);
+  const levels = checked(env, int('levels', 2, 1, 4), c.args[0]);
+  if (v.cut) fail('subd needs a clean cage, and cut / join / common leave triangles: subdivide each solid before joining them (and use join ... soft=r for a soft seam)', c);
+  const m = v.mesh;
+  const creased = new Set([...edgesOver(m, named.crease), ...Object.keys(m.c ?? {})]);
+  const span = [0, 1, 2].map((a) => m.v.reduce(([lo, hi], x, i) => (i % 3 === a ? [Math.min(lo, x), Math.max(hi, x)] : [lo, hi]), [Infinity, -Infinity])).map(([lo, hi]) => hi - lo);
+  // fully sharp edges need no help: only edges that are allowed to round get loops
+  const looped = named.sharp >= levels ? m : supportLoops(m, creased, Math.max(...span) * 0.025);
+  spend(env, looped.f.reduce((s, f) => s + f.length, 0) * 4 ** (levels - 1), c);
+  return { ...v, mesh: smoothMesh(looped, levels, named.sharp > 0 ? { angle: named.crease, sharp: named.sharp } : undefined), shading: 'soft', last: null };
+}
+
+/** `crease [selector] amount [angle=deg]`. */
+function creaseStep(env: Env, v: Solid, c: Call): Solid {
+  const op = MESH_OPS.find((o) => o.id === 'crease')!;
+  let angle: number | undefined;
+  for (const n of c.named) {
+    if (n.key !== 'angle') fail(`crease has no "${n.key}="; use: crease [sel] amount [angle=]`, n);
+    angle = checked(env, { name: 'angle', type: 'num', min: 0, max: 180 }, n.value);
+  }
+  let sel: Sel | null = null;
+  let rest = c.args;
+  if (isSelector(c.args[0])) {
+    const r = select(env, v, op, c.args[0], c.args.slice(1));
+    sel = r.sel;
+    rest = c.args.slice(1 + r.used);
+  }
+  if (rest.length !== 1) fail('crease takes: crease [sel] amount [angle=]', c);
+  const amount = checked(env, { name: 'amount', type: 'num', min: 0, max: 1 }, rest[0]);
+  sel ??= { mode: 'edge', ids: edgesOver(v.mesh, angle ?? 40) };
+  if (!sel.ids.length) return v;
+  return { ...v, mesh: tool(c, () => op.run(v.mesh, sel!, { amount })).mesh };
 }
 
 const AXES = ['x', 'y', 'z'];

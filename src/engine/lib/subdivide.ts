@@ -371,9 +371,9 @@ export function supportLoops(m: EditMesh, creased: Set<string>, d: number): Edit
       const a = face[k], b = face[(k + 1) % n];
       const i = rest.indexOf(a);
       const rot = [...rest.slice(i), ...rest.slice(0, i)];
-      // rot = a b q ... p
-      if (rot.length < 6 || rot[1] !== b) continue;
+      // rot = a b q ... p, where q and p must be split points and not the face's own corners
       const q = rot[2], p = rot[rot.length - 1];
+      if (rot.length < 5 || rot[1] !== b || face.includes(q) || face.includes(p)) continue;
       faces.push([a, b, q, p]);
       rest = rot.slice(2);
     }

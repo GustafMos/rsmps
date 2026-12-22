@@ -228,3 +228,27 @@ it('the reference names every shape, step and tool, is small, and its examples r
   expect(ref.length / 4).toBeLessThan(1100);
   for (const e of EXAMPLES) expect(isClosed((await buildRecipe(e.text)).mesh)).toBe(true);
 });
+
+describe('subd and crease', () => {
+  const size = (m: { v: number[] }, a: number) => Math.max(...m.v.filter((_, i) => i % 3 === a)) - Math.min(...m.v.filter((_, i) => i % 3 === a));
+  it('keeps a box its size with tightly rounded edges, thanks to the support loops', () => {
+    const r = runRecipe('box 100 100 100 | subd 3');
+    expect(r.shading).toBe('soft');
+    for (const a of [0, 1, 2]) expect(size(r.mesh, a)).toBeGreaterThan(98);
+    expect(Math.max(...Array.from({ length: r.mesh.v.length / 3 }, (_, i) => Math.hypot(r.mesh.v[i * 3], r.mesh.v[i * 3 + 1], r.mesh.v[i * 3 + 2])))).toBeLessThan(86);
+  });
+  it('rounds everything with crease=180', () => {
+    expect(size(runRecipe('box 100 100 100 | subd 3 crease=180').mesh, 0)).toBeLessThan(90);
+  });
+  it('leaves a tube closed and full height', () => {
+    const r = runRecipe('tube 40 4 90 16 | subd 2');
+    expect(size(r.mesh, 1)).toBeGreaterThan(89);
+    const use = new Map<string, number>();
+    for (const f of r.mesh.f) f.forEach((a, k) => { const b = f[(k + 1) % f.length]; const key = a < b ? `${a}-${b}` : `${b}-${a}`; use.set(key, (use.get(key) ?? 0) + 1); });
+    expect([...use.values()].every((n) => n === 2)).toBe(true);
+  });
+  it('creases edges, and says why it cannot subdivide a cut shape', async () => {
+    expect(Object.keys(runRecipe('box 1 1 1 | crease 1').mesh.c ?? {})).toHaveLength(12);
+    await expect(buildRecipe('box 2 2 2 | cut (cyl 0.5 3) | subd 2')).rejects.toThrow(/clean cage/);
+  });
+});
