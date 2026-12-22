@@ -1,3 +1,4 @@
+import { defOf } from '../../engine/group';
 import { OlderChip } from '../upgrade/UpgradeDialog';
 import { isOlder } from '../../io/project-upgrade';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
@@ -200,7 +201,7 @@ function InspectorCrumb() {
   const title = useEd((s) => {
     if (s.selection.length !== 1) return s.selection.length > 1 ? `${s.selection.length} nodes` : 'Project';
     const n = s.level.nodes.find((x) => x.id === s.selection[0]);
-    return n ? nodeDisplayName(n, io.registry.get(n.type)) : 'Node';
+    return n ? nodeDisplayName(n, defOf(io.registry, n)) : 'Node';
   });
   return (
     <div className="rs-pshell__crumb">

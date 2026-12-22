@@ -97,6 +97,11 @@ export function presetMark(node: Pick<NodeInstance, 'type' | 'params'> | undefin
   return m && typeof m.kind === 'string' && typeof m.id === 'string' ? { kind: m.kind, id: m.id } : null;
 }
 
+/** The kind of preset a node offers ("Presets" on it): a placed preset, or the node the kind belongs to. */
+export function presetKindOf(node: Pick<NodeInstance, 'type' | 'params'> | undefined | null): string | null {
+  return presetMark(node)?.kind ?? Object.keys(PRESET_KINDS).find((k) => PRESET_KINDS[k].nodeType === node?.type) ?? null;
+}
+
 const COL = 260;
 const ROW = 300;
 
@@ -164,7 +169,7 @@ export function presetGroup(def: NodePresetDef, registry: Pick<Registry, 'get'>)
           outputs: [{ id: 'out1', name: kind.menu === 'Material presets' ? 'Material' : 'Output', type: kind.output }],
           exposed: [],
           preset: { kind: def.kind, id: def.id },
-          ui: { out: { x: right, y: 0 } },
+          ui: { in: { x: 0, y: -140 }, out: { x: right, y: 0 } },
         },
       },
     ],
@@ -175,6 +180,8 @@ export function presetGroup(def: NodePresetDef, registry: Pick<Registry, 'get'>)
     const s = def.show[i];
     const d = { ...x.def } as ParamDef & { min?: number; max?: number; softMin?: number; softMax?: number; hint?: string; advanced?: boolean };
     delete d.advanced;
+    // the preset's value is this setting's usual one: nothing reads as changed, and reset goes back to it
+    (d as { default?: unknown }).default = structuredClone(graph.nodes[0].params[x.id]);
     if (s.min !== undefined) (d.min = s.min), delete d.softMin;
     if (s.max !== undefined) (d.max = s.max), delete d.softMax;
     if (s.hint) d.hint = s.hint;

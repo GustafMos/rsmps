@@ -1,0 +1,8 @@
+.rs-npre__search { flex: none; width: 100%; min-height: 40px; }
+.rs-npre__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: var(--s-2); }
+.rs-npre__item { display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; padding: var(--s-1); background: var(--bg-1); border: 1px solid var(--line); border-radius: var(--r); color: var(--text); font: inherit; cursor: pointer; }
+.rs-npre__item:hover { border-color: var(--line-strong); background: var(--bg-3); }
+.rs-npre__item:focus-visible { outline: 2px solid var(--accent-hi); }
+.rs-npre__pic { display: grid; place-items: center; width: 100%; aspect-ratio: 1; object-fit: cover; color: var(--text-faint); background: var(--bg-3); }
+.rs-npre__name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--fs-sm); text-align: center; }
+html[data-vp='phone'] .rs-npre__grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }

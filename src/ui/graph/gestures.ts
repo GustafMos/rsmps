@@ -965,5 +965,5 @@ export function frameGraph(app: AppCtx, selectionOnly = false): void {
     graphCtl.applyView();
     return;
   }
-  graphCtl.fit(b);
+  graphCtl.fit(b, 1.2, ed.takeWholeFit());
 }

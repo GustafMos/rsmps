@@ -1,4 +1,6 @@
 import { Fragment, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { presetMark } from '../../engine/presets';
+import { PresetActions } from './PresetActions';
 import { conversionWay, readsPerPixel } from '../../engine/conversions';
 import { libraryAssetName, nodeDisplayName } from '../lib/nodeTitle';
 import { menuSection, nodeColor } from '../lib/family';
@@ -269,6 +271,7 @@ function NodePanel({ id }: { id: string }) {
         <FamilySelect node={node} large />
         <TextField large value={node.label ?? ''} placeholder={nodeDisplayName({ ...node, label: undefined }, def, libraryAssetName(io.library))} onChange={(v) => ed.setNode(id, { label: v || undefined }, `label:${id}`)} />
         {def.guide ? <GuidePanel key={`g${id}`} nodeId={id} description={def.description} /> : <Description key={id} text={def.description} />}
+        <PresetActions node={node} />
         <div className="rs-insp__actions">
           <button className={`rs-btn${viewed ? ' is-on' : ''}`} onClick={() => ed.setViewed(fullId)} title="Show this node in the viewer">
             <Icon name={viewed ? 'eye' : 'eyeOff'} /> View
@@ -334,7 +337,7 @@ function NodePanel({ id }: { id: string }) {
       )}
       {(node.type === 'splat-3d' || node.type === 'scan-3d') && <WalkAroundButton node={node} />}
       {(node.type === 'repeat' || (node.type === GROUP_TYPE && node.params.kind === 'loop')) && <LoopFitLine id={id} />}
-      {node.type === GROUP_TYPE ? <GroupPanel node={node} /> : node.type === 'cache' ? <BakePanel node={node} /> : node.type === 'depth-ai' ? <DepthAiPanel node={node} /> : node.type === 'ai-mask' ? <AiMaskPanel node={node} /> : node.type === 'find-objects' ? <FindObjectsPanel node={node} /> : node.type === 'splat-train' ? <SplatTrainPanel node={node} /> : node.type === 'datamosh-real' ? <DatamoshPanel node={node} /> : node.type === 'stabilize' ? <StabilizePanel node={node} /> : node.type === 'planar-track' ? <PlanarTrackPanel node={node} /> : node.type === 'track-camera' ? <TrackCameraPanel node={node} /> : node.type === 'style-transfer-ai' ? <StyleAiPanel node={node} /> : def.process && node.type !== 'scan-3d' && !CLOTH_SOLVER_NODES.includes(node.type) ? <ProcessPanel node={node} /> : null}
+      {node.type === GROUP_TYPE ? (presetMark(node) ? null : <GroupPanel node={node} />) : node.type === 'cache' ? <BakePanel node={node} /> : node.type === 'depth-ai' ? <DepthAiPanel node={node} /> : node.type === 'ai-mask' ? <AiMaskPanel node={node} /> : node.type === 'find-objects' ? <FindObjectsPanel node={node} /> : node.type === 'splat-train' ? <SplatTrainPanel node={node} /> : node.type === 'datamosh-real' ? <DatamoshPanel node={node} /> : node.type === 'stabilize' ? <StabilizePanel node={node} /> : node.type === 'planar-track' ? <PlanarTrackPanel node={node} /> : node.type === 'track-camera' ? <TrackCameraPanel node={node} /> : node.type === 'style-transfer-ai' ? <StyleAiPanel node={node} /> : def.process && node.type !== 'scan-3d' && !CLOTH_SOLVER_NODES.includes(node.type) ? <ProcessPanel node={node} /> : null}
       {showsClothSolverDownload(node) && <ClothSolverPanel node={node} />}
       {node.type === 'shape-dither' && <ShapeDitherPanel node={node} wired={new Set(wired.keys())} />}
       {isSplatExportNode(node.type) && <SplatExportPanel node={node} />}

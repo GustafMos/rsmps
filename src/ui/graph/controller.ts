@@ -166,7 +166,7 @@ export class GraphController {
   }
 
   /** Fit a world rectangle into the view. While the graph is hidden this is only remembered: fitting into nothing would shrink it into a corner. */
-  fit(bounds: Rect, maxZoom = 1.2): void {
+  fit(bounds: Rect, maxZoom = 1.2, everything = false): void {
     const r = this.rect();
     if (r.width < 50 || r.height < 50) {
       this.needsFit = true;
@@ -175,7 +175,7 @@ export class GraphController {
     }
     this.fitLater = null;
     const whole = { x: 0, y: 0, w: r.width, h: r.height };
-    const v = fitView(bounds, this.freeRect?.() ?? whole, whole, maxZoom, 56, this.readableFloor() ? FIT_MIN_ZOOM : undefined);
+    const v = fitView(bounds, this.freeRect?.() ?? whole, whole, maxZoom, 56, everything ? 0.15 : this.readableFloor() ? FIT_MIN_ZOOM : undefined);
     this.view.zoom = v.zoom;
     this.view.x = v.x;
     this.view.y = v.y;

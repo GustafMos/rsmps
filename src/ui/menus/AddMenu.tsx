@@ -9,6 +9,7 @@ import { inputsAccepting, outputsFeeding } from '../lib/sockets';
 import { getRecent, isGameProject } from '../store/editor';
 import { NODE_PREFIX, bindingsOf, eventToBinding, owners, setBindings, useKeymapVersion } from '../keymap';
 import { allCommandIds, commandLabel, nodeCommandId } from '../shortcuts';
+import { findPreset, listPresets, PRESET_KINDS, presetGroup } from '../../engine/presets';
 import { useApp, useDefs, useEd } from '../store/context';
 import { groupDefOf, retypeVariants } from '../../engine/group';
 import { setRemoteHold } from '../store/features';
@@ -41,7 +42,7 @@ function AddMenuInner() {
   const regDefs = useDefs();
   // saved group nodes (Save group as node…) sit in their category, marked with the stack glyph; adding one makes an editable copy
   const presets = useSyncExternalStore(io.nodePresets.subscribe.bind(io.nodePresets), () => io.nodePresets.list(), () => io.nodePresets.list());
-  const defs = useMemo(() => [...regDefs, ...presets.map(presetDef)], [regDefs, presets]);
+  const defs = useMemo(() => [...regDefs, ...presets.map(presetDef), ...builtinDefs(regDefs)], [regDefs, presets]);
   const [query, setQuery] = useState('');
   const [cat, setCat] = useState(0);
   const [item, setItem] = useState(0);
@@ -73,6 +74,9 @@ function AddMenuInner() {
 
   const groups: Group[] = useMemo(() => {
     const out: Group[] = [];
+    // a wire pulled out of a Material input: the ready-made materials come first
+    const browse = link?.side === 'in' ? allowed.filter(isBrowse) : [];
+    if (browse.length) out.push({ key: '_presets', title: browse[0].title, color: nodeColor(browse[0]), defs: [...browse, ...allowed.filter((d) => browse.some((b) => d.id === PRESET_KINDS[kindOf(b)].nodeType))] });
     const recent = getRecent()
       .map((id) => allowed.find((d) => d.id === id))
       .filter((d): d is AnyNodeDef => !!d);
@@ -87,11 +91,11 @@ function AddMenuInner() {
       if (key === 'input') order.push('project');
     }
     for (const key of order) {
-      const list = allowed.filter((d) => menuSection(d).key === key).sort((a, b) => a.title.localeCompare(b.title));
+      const list = allowed.filter((d) => menuSection(d).key === key && !isBuiltinPreset(d)).sort((a, b) => a.title.localeCompare(b.title));
       if (list.length) out.push({ key, title: menuSection(list[0]!).title, color: sectionColor(list), defs: list });
     }
     return out;
-  }, [allowed]);
+  }, [allowed, link]);
 
   const results = useMemo(() => {
     const tokens = fold(query).split(/\s+/).filter(Boolean);
@@ -155,7 +159,7 @@ function AddMenuInner() {
       ))}
     </div>
   );
-  const canDrive = (def: AnyNodeDef) => !isPreset(def) && !!selNode && (Object.values(def.outputs as Record<string, { type: string }>)[0]?.type === 'number');
+  const canDrive = (def: AnyNodeDef) => !isPreset(def) && !isBrowse(def) && !isBuiltinPreset(def) && !!selNode && (Object.values(def.outputs as Record<string, { type: string }>)[0]?.type === 'number');
   /** Add a number-producing node and open the socket picker on the selected node to choose which parameter it drives. */
   const drive = (def: AnyNodeDef) => {
     if (!selId) return;
@@ -169,6 +173,13 @@ function AddMenuInner() {
   const choose = (def: AnyNodeDef) => {
     const at = link?.side === 'in' ? { x: req.world.x - NODE_W, y: req.world.y - 20 } : { x: req.world.x, y: req.world.y - 14 };
     ed.openAddMenu(null);
+    if (isBrowse(def)) return ed.openPresets({ kind: kindOf(def), at: { x: Math.round(at.x), y: Math.round(at.y) }, link });
+    if (isBuiltinPreset(def)) {
+      const [, kind, presetId] = def.id.split(':');
+      const found = findPreset(kind, presetId);
+      if (found) ed.addGroupNode(presetGroup(found, ed.registry), at, link);
+      return;
+    }
     const preset = isPreset(def) ? presets.find((p) => PRESET_PREFIX + p.id === def.id) : undefined;
     if (preset) {
       const made = io.nodePresets.instantiateHeld(preset);
@@ -239,6 +250,7 @@ function AddMenuInner() {
     }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && items[item]) {
       e.preventDefault();
+      if (isBrowse(items[item]) || isBuiltinPreset(items[item])) return;
       return setAssign({ type: items[item].id });
     }
     if (e.key === 'Escape') {
@@ -356,10 +368,10 @@ function AddMenuInner() {
               </span>
               {bindingsOf(nodeCommandId(d.id))[0] && <span className="rs-kbd rs-add__key">{bindingsOf(nodeCommandId(d.id))[0]}</span>}
               {missingCapabilities(io, d)[0] && <span className="rs-add__req" title={missingCapabilities(io, d)[0].explanation}>{missingCapabilities(io, d)[0].label}</span>}
-              {searching && <span className="rs-add__item-cat">{menuSection(d).title}</span>}
+              {searching && <span className="rs-add__item-cat">{isBuiltinPreset(d) ? 'Preset' : menuSection(d).title}</span>}
               {canDrive(d) && <span className="rs-add__drive" role="button" title={`Drive a parameter of ${selTitle}… (Shift+Enter)`} onClick={(ev) => { ev.stopPropagation(); drive(d); }}>Drive {selTitle}…</span>}
               {isPreset(d) && <span className="rs-add__more" role="button" aria-label={`Rename, share or delete ${d.title}`} title="Rename, share or delete" onClick={(ev) => { ev.stopPropagation(); const r = (ev.currentTarget as HTMLElement).getBoundingClientRect(); entryMenu(d, { x: r.left, y: r.bottom }); }}><Icon name="more" size={16} /></span>}
-              {!isPreset(d) && <span className="rs-add__assign" role="button" title="Assign a hotkey that adds this node (Ctrl+K)" onClick={(ev) => { ev.stopPropagation(); setAssign({ type: d.id }); input.current?.focus(); }}><Icon name="keyboard" size={14} /></span>}
+              {!isPreset(d) && !isBrowse(d) && !isBuiltinPreset(d) && <span className="rs-add__assign" role="button" title="Assign a hotkey that adds this node (Ctrl+K)" onClick={(ev) => { ev.stopPropagation(); setAssign({ type: d.id }); input.current?.focus(); }}><Icon name="keyboard" size={14} /></span>}
             </button>
             )}
             </Fragment>
@@ -386,6 +398,27 @@ function AddMenuInner() {
       </div>
     </div>
   );
+}
+
+/**
+ * The built-in node presets: one "... presets" row per kind (opens the browser), and one row per preset that only search shows.
+ * Their ids have their own prefixes: "preset:" is the user's saved nodes.
+ */
+const BROWSE_PREFIX = 'browse-presets:';
+const BUILTIN_PREFIX = 'builtin-preset:';
+const isBrowse = (d: AnyNodeDef) => d.id.startsWith(BROWSE_PREFIX);
+const isBuiltinPreset = (d: AnyNodeDef) => d.id.startsWith(BUILTIN_PREFIX);
+const kindOf = (d: AnyNodeDef) => d.id.split(':')[1];
+function builtinDefs(regDefs: readonly AnyNodeDef[]): AnyNodeDef[] {
+  return Object.entries(PRESET_KINDS).flatMap(([kind, k]) => {
+    const host = regDefs.find((d) => d.id === k.nodeType);
+    if (!host) return [];
+    const base: AnyNodeDef = { ...host, inputs: {}, params: {}, guide: undefined, hidden: false };
+    return [
+      { ...base, id: BROWSE_PREFIX + kind, title: k.menu, description: 'Ready-made ones with pictures to pick from.', keywords: ['preset', 'library', 'ready made', kind] },
+      ...listPresets(kind).map((p) => ({ ...base, id: `${BUILTIN_PREFIX}${kind}:${p.id}`, title: p.title, description: p.description, keywords: [...p.keywords, 'preset', kind] })),
+    ];
+  });
 }
 
 /** Saved group nodes appear in the add menu as definitions with this id prefix. */

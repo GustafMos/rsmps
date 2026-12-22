@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { presetKindOf, presetMark } from '../../engine/presets';
 import { paramHintText } from '../lib/paramHint';
 import { clockOf } from '../../engine/lib/clock';
 import { libraryAssetName, nodeDisplayName } from '../lib/nodeTitle';
@@ -69,6 +70,7 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
   // groups and the boundary of an open group get their ports and params from their own params
   const def = useMemo(() => defOf({ get: () => regDef }, node) ?? regDef, [regDef, node]);
   const isGroup = node.type === GROUP_TYPE;
+  const presetKind = presetKindOf(node);
   const boundary = isBoundaryNode(node);
   const { io } = useApp();
   // ONE subscription for everything this node reads from the editor (plain values, compared one by one): a change elsewhere in the
@@ -196,7 +198,12 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
         >
           <Icon name={node.collapsed ? 'chevronRight' : 'chevronDown'} size={16} />
         </button>
-        {isGroup && (
+        {presetKind && (
+          <button className="rs-node__hbtn rs-node__presets" data-nodrag title="Presets" aria-label="Presets" onClick={() => ed.openPresets({ kind: presetKind, nodeId: node.id })}>
+            <Icon name="palette" size={16} />
+          </button>
+        )}
+        {isGroup && !presetMark(node) && (
           <button className="rs-node__hbtn rs-node__stack" data-nodrag title="A group: double-click (or Tab) to open it" aria-label="Open group" onClick={() => ed.enterGroup(node.id)}>
             <Icon name={(groupData(node).icon ?? (groupData(node).kind === 'loop' ? 'loop' : 'stack')) as IconName} size={16} />
           </button>
