@@ -114,7 +114,7 @@ export default defineNode({
     if (!path || path.pts.length === 0) return { motion: still, body: still, position: [0, 0, 0], progress: 0, distance: 0 };
     const p = ctx.params as unknown as RideParams;
     const pose = ridePoseAt(path, p, ctx.time);
-    const motion: MotionValue = { kind: 'motion', pos: pose.pos, rot: pose.rot };
+    const motion: MotionValue = { kind: 'motion', pos: pose.pos, rot: pose.rot, dist: pose.travel * path.length };
     const soft = ctx.wants('body') ? bodyPoseAt(path, p, ctx.time) : null;
     const body: MotionValue = soft ? { kind: 'motion', pos: soft.pos, rot: soft.rot } : motion;
     return { motion, body, position: pose.pos, progress: pose.t, distance: pose.travel * path.length };
