@@ -27,7 +27,7 @@ const TEMP_NAME = /^_[A-Za-z0-9][A-Za-z0-9_]{0,30}$/;
 const fail = (line: number, message: string): ParseError => ({ ok: false, line, message });
 
 /** A number as a float literal the shader accepts. */
-function lit(v: number): string {
+export function lit(v: number): string {
   if (!Number.isFinite(v)) return '0.0';
   const c = Math.max(-3e38, Math.min(3e38, v));
   const s = String(c);
@@ -37,7 +37,7 @@ function lit(v: number): string {
 const IMG: Record<Picture, string> = { A: 'img', B: 'imgB', C: 'imgC', D: 'imgD' };
 
 /** Shader helper functions (fixed text). `fin` makes a number finite: anything not a number or too big becomes 0. */
-export const HELPERS = /* wgsl */ `
+export const MATH_HELPERS = /* wgsl */ `
 fn pf_fin(v: f32) -> f32 {
   if ((bitcast<u32>(v) & 0x7f800000u) == 0x7f800000u) { return 0.0; }
   return clamp(v, -1.0e30, 1.0e30);
@@ -67,7 +67,10 @@ fn pf_smooth(e0: f32, e1: f32, v: f32) -> f32 {
   t = clamp(t, 0.0, 1.0);
   return t * t * (3.0 - 2.0 * t);
 }
-fn pf_pcg(v: u32) -> u32 {
+`;
+
+/** MATH_HELPERS plus the picture language's own random and noise. */
+export const HELPERS = /* wgsl */ `${MATH_HELPERS}fn pf_pcg(v: u32) -> u32 {
   let s = v * 747796405u + 2891336453u;
   let w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;
   return (w >> 22u) ^ w;

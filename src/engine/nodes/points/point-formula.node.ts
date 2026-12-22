@@ -1,6 +1,7 @@
 import { defineNode } from '../../define';
 import { describeError } from '../../lib/point-formula/parse';
 import { compileCached, formulaProblem, FORMULA_MAX_POINTS, runFormula } from '../../lib/point-formula';
+import { runFormulaOnGpu } from '../../lib/point-formula/wgsl';
 import { pointsOnCpu } from '../../lib/points-gpu';
 import { limitToPicked, onlySelectedNote, onlySelectedParams } from '../../lib/points-select';
 import type { PointsValue } from '../../types';
@@ -71,9 +72,13 @@ export default defineNode({
     const c = compileCached(String(ctx.params.formula ?? ''));
     // A formula that cannot be read, or too many points: the points go through as they are (the node face says why).
     if (!c.ok || !c.program.steps.length || raw.count > FORMULA_MAX_POINTS) return { points: raw };
-    const pv = await pointsOnCpu(ctx.gpu, raw);
     // Reading the clock makes the node follow time; a formula without time words stays cached across frames.
     const clock = c.program.usesTime ? { time: ctx.time.seconds, frame: ctx.time.frame, phase: ctx.time.phase } : { time: 0, frame: 0, phase: 0 };
+    // On the graphics card when it can be (big clouds and clouds already there), else on the processor.
+    const pick = ctx.params.onlySelected ? String(ctx.params.selectName).trim() : '';
+    const onCard = await runFormulaOnGpu(ctx.gpu, raw, String(ctx.params.formula ?? ''), c.program, clock, pick || null);
+    if (onCard) return { points: onCard };
+    const pv = await pointsOnCpu(ctx.gpu, raw);
     const out = runFormula(pv, c.program, clock);
     return { points: ctx.params.onlySelected ? limitToPicked(pv, out, String(ctx.params.selectName).trim()) : out };
   },

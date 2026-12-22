@@ -1,6 +1,7 @@
 import { defineNode } from '../../define';
 import { paletteTexture } from '../../lib/fx-util';
 import { BLEND_THROUGH_MODES, BLEND_THROUGH_PARAM, PICTURE_FIT_PARAM, STOP_PICTURE_MAX, STOP_SOCKETS, stopPictureInputs, stopPlan, stopSummaryNote } from '../../lib/stop-pictures';
+import { rateClock, rateTurns } from '../../lib/rate-clock';
 
 export default defineNode({
   id: 'chroma-smear',
@@ -52,7 +53,7 @@ export default defineNode({
     pictureFit: { ...PICTURE_FIT_PARAM, group: 'Color', visibleIf: (p) => (p.paletteMix as number) > 0 },
     paletteMix: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Palette mix', group: 'Color', hint: '0 = keep the picture colors, 1 = fully banded through the palette.' },
     bands: { advanced: true, type: 'number', default: 6, min: 2, max: 24, softMax: 16, step: 1, integer: true, label: 'Brightness bands', group: 'Color', visibleIf: (p) => (p.paletteMix as number) > 0 },
-    hueCycles: { advanced: true, type: 'number', default: 0, min: 0, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Color cycling', group: 'Color', hint: 'Whole cycles of the palette per loop. 0 = still.', visibleIf: (p) => (p.paletteMix as number) > 0 },
+    hueCycles: { advanced: true, type: 'number', default: 0, min: 0, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Color cycling', group: 'Color', hint: 'Cycles of the palette: per loop (whole) or per second. 0 = still.', visibleIf: (p) => (p.paletteMix as number) > 0 },
     hueOffset: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Palette offset', group: 'Color', visibleIf: (p) => (p.paletteMix as number) > 0 },
     ripple: { type: 'number', default: 0, min: 0, max: 60, softMax: 30, step: 0.5, unit: 'px', label: 'Contour ripple', group: 'Ripple', hint: 'Each pass pushes the picture along its own brightness gradient.' },
     ripplePasses: { advanced: true, type: 'number', default: 3, min: 1, max: 8, softMax: 6, step: 1, integer: true, label: 'Ripple passes', group: 'Ripple', visibleIf: (p) => (p.ripple as number) > 0 },
@@ -68,7 +69,7 @@ export default defineNode({
     const src = ctx.in.image;
     const gpu = ctx.gpu;
     const hasPalette = p.paletteMix > 0 && p.palette.length > 0;
-    const phase = hasPalette && p.hueCycles > 0 ? ctx.time.phase * Math.round(p.hueCycles) : 0;
+    const phase = hasPalette && p.hueCycles > 0 ? rateTurns(rateClock(ctx.time, p, 'hueCycles')) : 0;
     let img = src;
 
     // 1. contour ripple: push the picture along its own gradient, a few times

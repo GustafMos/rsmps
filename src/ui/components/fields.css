@@ -13,7 +13,18 @@
 .rs-nf__label { position: relative; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .rs-nf__value { position: relative; margin-left: auto; color: var(--text); white-space: nowrap; }
 .rs-nf--loopsync .rs-nf__label { flex-shrink: 0; max-width: 55%; }
-.rs-nf--loopsync .rs-nf__value { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.rs-nf--loopsync .rs-nf__value { display: flex; align-items: center; min-width: 0; }
+.rs-nf--loopsync .rs-nf__note { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.rs-loopsync { flex: 1; min-width: 0; }
+.rs-loopsync__note { color: var(--text-faint); font-size: var(--fs-xs); text-align: right; padding-top: 2px; }
+/* "/ loop" or "/ s": a quiet switch inside the field; on touch its hit area reaches 40 px */
+.rs-nf__rate { position: relative; flex-shrink: 0; margin-left: var(--s-1); padding: 0 var(--s-1); height: calc(100% - 2px); min-height: 18px; background: var(--bg-4); border: 1px solid var(--line-strong); border-radius: var(--r-1, 3px); color: var(--text-dim); font: inherit; font-size: var(--fs-xs); line-height: 16px; white-space: nowrap; cursor: pointer; }
+.rs-nf__rate:hover { color: var(--text); background: var(--bg-5); }
+.rs-nf__rate:focus-visible { box-shadow: var(--focus); }
+@media (pointer: coarse) {
+  .rs-nf__rate { min-width: var(--touch, 40px); }
+  .rs-nf__rate::after { content: ''; position: absolute; inset: -11px 0; }
+}
 .rs-nf__note { color: var(--text-faint); margin-left: var(--s-1); font-size: var(--fs-xs); }
 .rs-nf__unit { color: var(--text-faint); margin-left: 2px; }
 .rs-nf__input {

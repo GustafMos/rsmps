@@ -118,7 +118,7 @@ function writeCollider(f: Float32Array, base: number, c: ClothCollider): void {
 }
 
 export interface NeuralGpuOptions {
-  /** Network iterations per small step (shipped: 3 / 5 / 8 for Phone / Normal / High, see `NEURAL_ITERATIONS`). Default 10. */
+  /** Network iterations per small step (shipped: 3 / 5 / 8 for Phone / Normal / High, see `NEURAL_ITERATIONS`; small steps: `neuralSubsteps`). Default 10. */
   iterations?: number;
   /** Override the fabric-derived material (look-gate tuning). */
   material?: NeuralMaterial;

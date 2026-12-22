@@ -4,7 +4,7 @@ import { renderModel, type LiveModel, type ModelRenderParams } from '../../lib/m
 import { animalMannequin, type AnimalKind, type AnimalRest } from '../../lib/animal-mannequin';
 import { animalAngles, idleAngles, poseAnimal, restAngles, walkSteps } from '../../lib/animal-retarget';
 import { applyPose, newSkeleton, type Skeleton } from '../../lib/character-skin';
-import { modelPart, modelValue } from '../../lib/model-value';
+import { modelPart, modelValue, namedPart } from '../../lib/model-value';
 import type { ParsedModel } from '../../lib/gen-model';
 
 /** Reusable posing arrays, made once per built animal (a pure cache of the model: nothing is remembered between frames). */
@@ -156,7 +156,7 @@ export default defineNode({
       applyPose(sk);
       const { rig: _r, skin: _s, clips: _c, morph: _m, ...restOfModel } = sk.posed;
       const mesh: ParsedModel = { ...restOfModel, positions: sk.posed.positions.slice(), normals: sk.posed.normals.slice(), liveKey: ctx.path };
-      modelOut = modelValue([modelPart(mesh, base, ctx.time)]);
+      modelOut = modelValue([namedPart(modelPart(mesh, base, ctx.time), NAME[p.kind] ?? 'Animal')]);
     }
     return { image, model: modelOut };
   },

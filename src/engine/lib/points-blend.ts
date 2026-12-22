@@ -5,6 +5,7 @@
  */
 import type { NodeGpu, PointsValue } from '../types';
 import { gpuPointsTextures, pointsToGpu } from './points-gpu';
+import { pickSlot } from './points-gpu-ops';
 
 export type BlendOrder = 'neat' | 'scattered';
 
@@ -97,7 +98,7 @@ export function blendOnCpu(from: PointsValue, to: PointsValue, idx: Uint32Array,
 }
 
 const WGSL = /* wgsl */ `
-struct U { count: u32, wFrom: u32, wTo: u32, wOut: u32, t: f32, flags: u32, a: u32, b: u32 }
+struct U { count: u32, wFrom: u32, wTo: u32, wOut: u32, t: f32, flags: u32, lane: u32, b: u32 }
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var posA: texture_2d<f32>;
 @group(0) @binding(2) var colA: texture_2d<f32>;
@@ -106,6 +107,7 @@ struct U { count: u32, wFrom: u32, wTo: u32, wOut: u32, t: f32, flags: u32, a: u
 @group(0) @binding(5) var<storage, read> idx: array<u32>;
 @group(0) @binding(6) var posOut: texture_storage_2d<rgba32float, write>;
 @group(0) @binding(7) var colOut: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(8) var pickIn: texture_2d<f32>;
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) g: vec3u) {
   if (g.x >= u.wOut) { return; }
   let i = g.y * u.wOut + g.x;
@@ -117,6 +119,13 @@ struct U { count: u32, wFrom: u32, wTo: u32, wOut: u32, t: f32, flags: u32, a: u
   if ((u.flags & 2u) != 0u) { p.w = mix(pa.w, pb.w, u.t); }
   var c = textureLoad(colA, vec2u(i % u.wFrom, i / u.wFrom), 0);
   if ((u.flags & 1u) != 0u) { c = mix(c, textureLoad(colB, vec2u(j % u.wTo, j / u.wTo), 0), u.t); }
+  if ((u.flags & 4u) != 0u) {
+    let at = vec2u(i % u.wFrom, i / u.wFrom);
+    let w = textureLoad(pickIn, at, 0)[u.lane];
+    let c0 = textureLoad(colA, at, 0);
+    if (w <= 0.0) { p = pa; c = c0; }
+    else if (w < 1.0) { p = pa + (p - pa) * w; c = c0 + (c - c0) * w; }
+  }
   textureStore(posOut, g.xy, p);
   textureStore(colOut, g.xy, c);
 }`;
@@ -128,7 +137,7 @@ function pipe(device: GPUDevice) {
     const C = GPUShaderStage.COMPUTE;
     const tex = (binding: number): GPUBindGroupLayoutEntry => ({ binding, visibility: C, texture: { sampleType: 'unfilterable-float' } });
     const store = (binding: number): GPUBindGroupLayoutEntry => ({ binding, visibility: C, storageTexture: { access: 'write-only', format: 'rgba32float' } });
-    const layout = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: C, buffer: { type: 'uniform' } }, tex(1), tex(2), tex(3), tex(4), { binding: 5, visibility: C, buffer: { type: 'read-only-storage' } }, store(6), store(7)] });
+    const layout = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: C, buffer: { type: 'uniform' } }, tex(1), tex(2), tex(3), tex(4), { binding: 5, visibility: C, buffer: { type: 'read-only-storage' } }, store(6), store(7), tex(8)] });
     const module = device.createShaderModule({ label: 'blend points', code: WGSL });
     pl = { layout, pipeline: device.createComputePipeline({ label: 'blend points', layout: device.createPipelineLayout({ bindGroupLayouts: [layout] }), compute: { module, entryPoint: 'main' } }) };
     pipes.set(device, pl);
@@ -138,21 +147,24 @@ function pipe(device: GPUDevice) {
 
 /**
  * The blend on the card. `from` / `to` may be CPU or card values (CPU ones are uploaded here, pooled in the caller's render scope).
- * `blendCd` / `blendSize`: both sides carry the value. Returns a GPU-only value in new textures.
+ * `blendCd` / `blendSize`: both sides carry the value. `only` limits the blend to From's pick of that name. Returns a GPU-only value in new
+ * textures; From's velocity and other values go along as they are.
  */
-export function blendOnGpu(gpu: NodeGpu, fromIn: PointsValue, toIn: PointsValue, idx: Uint32Array, t: number, blendCd: boolean, blendSize: boolean): PointsValue {
+export function blendOnGpu(gpu: NodeGpu, fromIn: PointsValue, toIn: PointsValue, idx: Uint32Array, t: number, blendCd: boolean, blendSize: boolean, only: string | null = null): PointsValue {
   const from = pointsToGpu(gpu, fromIn), to = pointsToGpu(gpu, toIn);
   const a = from.gpu!, b = to.gpu!;
   const device = gpu.device;
   const pl = pipe(device);
   const out = gpuPointsTextures(gpu, from.count, false);
+  const pick = pickSlot(from, only);
   const idxBuf = gpu.scratch(Math.max(16, idx.byteLength), GPUBufferUsage.STORAGE, 'blend points pairs');
   const ubo = gpu.scratch(32, GPUBufferUsage.UNIFORM, 'blend points frame');
   try {
     const buf = new ArrayBuffer(32);
     new Uint32Array(buf, 0, 4).set([from.count, a.width, b.width, out.width]);
     new Float32Array(buf, 16, 1)[0] = t;
-    new Uint32Array(buf, 20, 1)[0] = (blendCd ? 1 : 0) | (blendSize ? 2 : 0);
+    new Uint32Array(buf, 20, 1)[0] = (blendCd ? 1 : 0) | (blendSize ? 2 : 0) | (pick ? 4 : 0);
+    new Uint32Array(buf, 24, 1)[0] = pick?.lane ?? 0;
     device.queue.writeBuffer(ubo, 0, buf);
     device.queue.writeBuffer(idxBuf, 0, idx.buffer as ArrayBuffer, idx.byteOffset, idx.byteLength);
     const bg = device.createBindGroup({
@@ -166,6 +178,7 @@ export function blendOnGpu(gpu: NodeGpu, fromIn: PointsValue, toIn: PointsValue,
         { binding: 5, resource: { buffer: idxBuf, size: Math.max(16, idx.byteLength) } },
         { binding: 6, resource: gpu.view(out.pos) },
         { binding: 7, resource: gpu.view(out.col) },
+        { binding: 8, resource: gpu.view(pick?.tex ?? a.pos) },
       ],
     });
     const rows = Math.max(1, Math.ceil(from.count / out.width));
@@ -180,5 +193,7 @@ export function blendOnGpu(gpu: NodeGpu, fromIn: PointsValue, toIn: PointsValue,
     gpu.releaseScratch(idxBuf);
     gpu.releaseScratch(ubo);
   }
-  return { kind: 'points', count: from.count, P: new Float32Array(0), attrs: {}, gpu: out };
+  const made = a.made?.filter((k) => !(k === 'Cd' && blendCd) && !(k === 'size' && blendSize));
+  const carried = { ...(a.vel ? { vel: a.vel } : {}), ...(a.extra ? { extra: a.extra } : {}), ...(made?.length ? { made } : {}), ...(only !== null ? { cpuLike: true } : {}) };
+  return { kind: 'points', count: from.count, P: new Float32Array(0), attrs: {}, gpu: { ...out, ...carried } };
 }

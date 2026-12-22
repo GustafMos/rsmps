@@ -32,6 +32,7 @@ describe('node labels', () => {
     const bad: string[] = [];
     for (const d of defs()) {
       for (const [key, p] of Object.entries(d.params as Record<string, { label?: string; group?: string }>)) {
+        if ((p as { rateOf?: string }).rateOf) continue; // hidden per loop / per second companions
         const label = p.label ?? '';
         if (label.length > MAX_PARAM_LABEL) bad.push(`${d.id}.${key}: "${label}" is ${label.length} characters`);
         if (/[()]/.test(label)) bad.push(`${d.id}.${key}: "${label}" has parentheses (use hint)`);
@@ -62,6 +63,7 @@ describe('node labels', () => {
     for (const d of defs()) {
       const seen = new Map<string, string>();
       for (const [key, p] of Object.entries(d.params as Record<string, { label?: string; group?: string; type: string; options?: { label: string }[] }>)) {
+        if ((p as { rateOf?: string }).rateOf) continue;
         if (p.label) {
           const id = `${p.group ?? ''}|${p.label}`;
           const other = seen.get(id);

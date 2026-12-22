@@ -38,6 +38,7 @@ A physically motivated cathode-ray-tube emulation in linear light, built for pix
 - **Glow**: Starts at 0.5. Goes from 0 to 2.
 - **Glow size** _(advanced)_: Starts at 5 pixels. Goes from 0.5 to 80.
 - **Halation** _(advanced)_: A faint wide reddish haze from glass scatter. Starts at 0.25. Goes from 0 to 1.
+- **Glow quality** _(advanced)_: Fast blurs the glow at half size: much quicker, almost the same look. Precise blurs at full size. Choices: Fast; Precise. Starts as Fast.
 - **Curved screen**: Off: a flat picture that fills the whole frame, with no curvature, rounded corners or dark edge cut out. Works with every preset; the rest of the look stays. A switch, on to start with.
 - **Curvature X** _(advanced)_: Starts at 0.12. Goes from 0 to 1.
 - **Curvature Y** _(advanced)_: Starts at 0.12. Goes from 0 to 1.

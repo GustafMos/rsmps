@@ -3,9 +3,11 @@
  * is now, and returns the params to write (or null for "no change"). Pure, so the param edits are tested without a screen.
  */
 import { pivotChangePatch, pivotToWorldPoint } from '../../engine/lib/gen-3d';
+import { rotationZYX } from '../../engine/lib/gen-common';
+import type { ArrowGeom } from '../viewer/GizmoShapes';
 import type { AnyNodeDef } from '../../engine/types';
 import { OBJECT_KEYS } from '../lib/xform3d';
-import { clampTo, dragDepth, dragMove, dragScale, roundTo, turnRoll, turnTrackball, type Euler, type Lens, type V3 } from '../viewer/gizmoMath';
+import { axisLook, clampTo, dragDepth, FORESHORTENED, dragMove, dragScale, roundTo, turnRoll, turnTrackball, type Euler, type Lens, type V3 } from '../viewer/gizmoMath';
 import { AXIS_INDEX, AXIS_VEC, moveAlongAxis, radToDeg, turnOneAxis, turnSign, type Axis } from '../viewer/xformKeys';
 
 export type Tool = 'move' | 'turn' | 'size' | 'pivot';
@@ -23,6 +25,24 @@ export const rotPatch = (def: AnyNodeDef, r: Euler): Record<string, number> =>
 export const sizePatch = (def: AnyNodeDef, size0: number, d0: number, d1: number): Record<string, number> => ({
   [OBJECT_KEYS.scale]: roundTo(dragScale(size0, d0, d1, ...rangeOf(def, OBJECT_KEYS.scale)), 3),
 });
+
+/**
+ * Scale along ONE of the object's own axes: the same "farther from the middle = larger" drag as Size, but only that Scale X / Y / Z value is
+ * written and Size stays as it is.
+ */
+export const stretchPatch = (def: AnyNodeDef, axis: Axis, v0: number, d0: number, d1: number): Record<string, number> => {
+  const k = OBJECT_KEYS.stretch[AXIS_INDEX[axis]];
+  return { [k]: roundTo(dragScale(v0, d0, d1, ...rangeOf(def, k)), 3) };
+};
+
+/** The object's OWN X / Y / Z (turned with it) as they look on screen: where the per-axis Scale handles point. */
+export function scaleAxes(lens: Lens, pos: V3, rot: Euler, frameW: number, frameH: number): ArrowGeom[] {
+  const R = rotationZYX(rot[0], rot[1], rot[2]);
+  return (['x', 'y', 'z'] as const).map((axis, i) => {
+    const look = axisLook(lens, pos, [R[i], R[3 + i], R[6 + i]], frameW, frameH);
+    return { axis, dir: look.dir, frac: look.frac, usable: look.frac >= FORESHORTENED };
+  });
+}
 
 /** Free move in the plane of the picture. Frame coordinates (0..1) for the grab point and the pointer. */
 export function moveDrag(def: AnyNodeDef, lens: Lens, p0: V3, grab: { x: number; y: number }, now: { x: number; y: number }): Record<string, number> | null {

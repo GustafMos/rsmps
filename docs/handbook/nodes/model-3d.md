@@ -22,6 +22,9 @@ Renders an imported 3D model (.glb, self-contained .gltf, or .obj) with the same
 - **Move Y**: Up is positive. Starts at 0. Goes from -20 to 20.
 - **Move Z**: Away from the camera is positive. Starts at 0. Goes from -20 to 20.
 - **Model scale**: Starts at 1. Goes from 0.01 to 20.
+- **Scale X** _(advanced)_: Makes the object longer or shorter along its own X axis (width). Size still scales all of it. Starts at 1. Goes from 0.01 to 100.
+- **Scale Y** _(advanced)_: Makes the object taller or flatter along its own Y axis (height). Starts at 1. Goes from 0.01 to 100.
+- **Scale Z** _(advanced)_: Makes the object deeper or thinner along its own Z axis (depth). Starts at 1. Goes from 0.01 to 100.
 - **Rotate X**: Tilt. Starts at 0 degrees. Goes from -360 to 360.
 - **Rotate Y**: Turn. Starts at 0 degrees. Goes from -360 to 360.
 - **Rotate Z**: Roll. Starts at 0 degrees. Goes from -360 to 360.

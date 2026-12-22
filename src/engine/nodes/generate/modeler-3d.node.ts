@@ -1,13 +1,13 @@
 import { defineNode } from '../../define';
 import { simpleCamera } from '../../lib/gen-camera';
 import { SPIN_AROUND_PARAM, spunRotation } from '../../lib/gen-common';
-import { applyCameraLight, GROUND_PARAMS, LIGHT_FROM_CAMERA_PARAM, PIVOT_PARAMS, pivotedPos } from '../../lib/gen-3d';
+import { applyCameraLight, GROUND_PARAMS, LIGHT_FROM_CAMERA_PARAM, PIVOT_PARAMS, STRETCH_PARAMS, stretchOf, pivotedPos } from '../../lib/gen-3d';
 import { withPictureColor } from '../../lib/gen-material';
 import type { ParsedModel } from '../../lib/gen-model';
 import { EXAMPLES, loadBooleans, recipeState } from '../../lib/recipe';
 import { modelerShape } from '../../lib/recipe/node';
 import { startMesh, toParsedModel, type EditMesh } from '../../lib/mesh-edit';
-import { modelPart, modelValue } from '../../lib/model-value';
+import { modelPart, modelValue, namedPart } from '../../lib/model-value';
 import { renderModelData, type ModelDrawParams } from '../../lib/model-render';
 import type { CameraValue } from '../../types';
 
@@ -43,16 +43,20 @@ export interface ModelerParams extends ModelDrawParams {
   pivotX: number;
   pivotY: number;
   pivotZ: number;
+  stretchX?: number;
+  stretchY?: number;
+  stretchZ?: number;
 }
 
-/** The 16 numbers (column-major 4x4) that place a mesh point in the world: world = pos + R * objectScale * point, with the pivot applied. Same matrix the renderer uses. `phase` = the project's loop phase 0..1 (only matters when a Spin is on). */
+/** The 16 numbers (column-major 4x4) that place a mesh point in the world: world = pos + R * (objectScale * Scale XYZ) * point, with the pivot applied. Same matrix the renderer uses. `phase` = the project's loop phase 0..1 (only matters when a Spin is on). */
 export function modelerWorldMatrix(p: ModelerParams, phase: number): number[] {
   const spinning = p.spinX !== 0 || p.spinY !== 0 || p.spinZ !== 0;
   const R = spunRotation(p, spinning ? phase : 0);
   const pe = pivotedPos(p, R);
   const s = p.objectScale;
+  const k = stretchOf(p);
   // rows of [R * s | t], returned column by column
-  const rows = [0, 1, 2].map((r) => [R[r * 3] * s, R[r * 3 + 1] * s, R[r * 3 + 2] * s, pe[r]]);
+  const rows = [0, 1, 2].map((r) => [R[r * 3] * (s * k[0]), R[r * 3 + 1] * (s * k[1]), R[r * 3 + 2] * (s * k[2]), pe[r]]);
   const out: number[] = [];
   for (let c = 0; c < 4; c++) {
     for (let r = 0; r < 3; r++) out.push(rows[r][c]);
@@ -155,6 +159,7 @@ export default defineNode({
     posY: { type: 'number', default: 0, min: -20, max: 20, step: 0.01, scrubSpan: 8, label: 'Move Y', hint: 'Up is positive.', group: 'Object' },
     posZ: { type: 'number', default: 0, min: -20, max: 20, step: 0.01, scrubSpan: 8, label: 'Move Z', hint: 'Away from the camera is positive.', group: 'Object' },
     objectScale: { type: 'number', default: 1.1, min: 0.01, max: 20, step: 0.01, scrubSpan: 4, label: 'Object scale', group: 'Object', hint: 'The starting cube is 1 wide; 1.1 makes it the same size as the 3D Object cube.' },
+    ...STRETCH_PARAMS,
     x: { type: 'number', default: 0.5, min: -0.5, max: 1.5, step: 0.005, unit: 'norm', label: 'Frame X', group: 'Built-in camera', hint: 'Ignored when a Camera is wired in.' },
     y: { type: 'number', default: 0.5, min: -0.5, max: 1.5, step: 0.005, unit: 'norm', label: 'Frame Y', hint: 'Position in the frame (built-in camera only).', group: 'Built-in camera' },
     scale: { type: 'number', default: 0.6, min: 0.02, max: 3, step: 0.005, unit: 'norm', label: 'Frame size', group: 'Built-in camera', hint: 'Fraction of the frame’s shorter side. Ignored when a Camera is wired in.' },
@@ -172,9 +177,9 @@ export default defineNode({
     rotX: { type: 'number', default: 25, min: -360, max: 360, step: 1, scrubSpan: 360, unit: 'deg', label: 'Rotate X', hint: 'Tilt.', group: 'Rotation' },
     rotY: { type: 'number', default: 35, min: -360, max: 360, step: 1, scrubSpan: 360, unit: 'deg', label: 'Rotate Y', hint: 'Turn.', group: 'Rotation' },
     rotZ: { type: 'number', default: 0, min: -360, max: 360, step: 1, scrubSpan: 360, unit: 'deg', label: 'Rotate Z', hint: 'Roll.', group: 'Rotation' },
-    spinX: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Spin X', group: 'Rotation', hint: 'Whole turns per loop, so it loops exactly.' },
-    spinY: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Spin Y', group: 'Rotation', hint: 'Whole turns per loop, so it loops exactly.' },
-    spinZ: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Spin Z', group: 'Rotation', hint: 'Whole turns per loop, so it loops exactly.' },
+    spinX: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Spin X', group: 'Rotation', hint: 'Turns per loop (whole, so it loops exactly) or per second.' },
+    spinY: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Spin Y', group: 'Rotation', hint: 'Turns per loop (whole, so it loops exactly) or per second.' },
+    spinZ: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Spin Z', group: 'Rotation', hint: 'Turns per loop (whole, so it loops exactly) or per second.' },
     spinAround: SPIN_AROUND_PARAM,
     ...PIVOT_PARAMS,
     lightAzimuth: { type: 'number', default: -35, min: -180, max: 180, step: 1, unit: 'deg', label: 'Light azimuth', hint: 'Left to right.', group: 'Lighting' },
@@ -213,7 +218,7 @@ export default defineNode({
     const draw: ModelDrawParams = { ...p, autoFit: false, shading: 'smooth', colorMode: 'override', nearestTexture: false, backFaces: false, baseColor: pic ? [1, 1, 1, p.baseColor[3] ?? 1] : p.baseColor };
     const image = await renderModelData(ctx, draw, size, ctx.in.camera, src, null, null, mat);
     // 3D Model: the same mesh (Smooth applied), placed as the picture places it (literal coordinates, no fitting)
-    const model = ctx.wants('model') ? modelValue(src.model.triangleCount ? [modelPart(src.model, draw, ctx.time, mat)] : []) : null;
+    const model = ctx.wants('model') ? modelValue(src.model.triangleCount ? [namedPart(modelPart(src.model, draw, ctx.time, mat), 'Model')] : []) : null;
     return { image, model };
   },
 });

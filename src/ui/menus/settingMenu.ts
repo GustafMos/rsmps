@@ -13,6 +13,7 @@ import { getLive, reactItems } from '../store/live';
 import { reactionOf } from '../store/react';
 import { openHelp } from '../help/openHelp';
 import { canGiveOwnLoop } from '../../engine/lib/boolean-setup';
+import { rateSwitch } from '../lib/rateSwitch';
 
 /** Settings whose default is a plain setting, so "back to the default" is safe to offer (files, drawn data and code are work, not a setting). */
 export function canResetSetting(p: ParamDef): boolean {
@@ -98,6 +99,21 @@ export function settingItems(app: AppCtx, nodeId: string, key: string, o: Settin
   }
   if (!o.nodeFace) {
     items.push({ label: pinned ? 'Hide from the node' : 'Show on the node', icon: 'pin', onClick: () => setPin(ed, nodeId, key, !pinned, pins) });
+  }
+  const rate = rateSwitch(def, node, key, () => ed.level.project);
+  if (rate) {
+    const meaning = wire || keying ? 'Only changes what the driving number means' : undefined;
+    for (const second of [false, true]) {
+      items.push({
+        label: second ? 'Per second' : 'Per loop',
+        checked: rate.perSecond === second,
+        reason: meaning,
+        onClick: () => {
+          const patch = rate.patch(second);
+          if (patch) ed.setParams(nodeId, patch, `rate:${nodeId}:${key}:${second}`);
+        },
+      });
+    }
   }
   if (p.type === 'number' && p.unit === 'cycles' && canGiveOwnLoop(ed.registry, node)) {
     items.push({ label: 'Give it its own loop', icon: 'loop', onClick: () => ed.giveOwnLoop(nodeId) });

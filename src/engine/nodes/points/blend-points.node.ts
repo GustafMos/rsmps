@@ -1,7 +1,7 @@
 import { defineNode } from '../../define';
-import { GPU_OPS_MIN_POINTS } from '../../lib/points-gpu-ops';
+import { GPU_OPS_MIN_POINTS, pickName, pickOnCard, withoutStaleGpu } from '../../lib/points-gpu-ops';
 import { blendOnCpu, blendOnGpu, ease, pairingFor, type BlendOrder } from '../../lib/points-blend';
-import { gpuPointsMax, pointsOnCpu } from '../../lib/points-gpu';
+import { fitsOnCard, gpuPointsMax, pointsOnCpu } from '../../lib/points-gpu';
 import { limitToPicked, onlySelectedNote, onlySelectedParams } from '../../lib/points-select';
 import type { PointsValue } from '../../types';
 
@@ -57,21 +57,21 @@ export default defineNode({
     const t = ctx.params.ease ? ease(amount) : amount;
     const order = (ctx.params.order === 'scattered' ? 'scattered' : 'neat') as BlendOrder;
     const big = raw.count >= GPU_OPS_MIN_POINTS && raw.count <= gpuPointsMax(ctx.gpu) && tgt.count <= gpuPointsMax(ctx.gpu);
-    const only = !!ctx.params.onlySelected; // the pick lives on the processor, so the card's fast path is skipped for this case
-    const onCard = !only && (!!raw.gpu || !!tgt.gpu || big) && raw.count <= gpuPointsMax(ctx.gpu) && tgt.count <= gpuPointsMax(ctx.gpu);
+    const only = pickName(ctx.params);
+    // From's other values go along on the card, so they must fit there
+    const holds = (!!raw.gpu && raw.P.length < raw.count * 3) || fitsOnCard(raw);
+    const onCard = holds && pickOnCard(only) && (!!raw.gpu || !!tgt.gpu || big) && raw.count <= gpuPointsMax(ctx.gpu) && tgt.count <= gpuPointsMax(ctx.gpu);
     // the pairing needs positions on the processor (read back once per value when a simulation or effect left them on the card)
     const from = await pointsOnCpu(ctx.gpu, raw);
     const to = await pointsOnCpu(ctx.gpu, tgt);
     const idx = pairingFor(from, to, order);
     if (onCard) {
       const both = (k: string, sz: number) => (!from.attrs[k] || from.attrs[k].size === sz) && (!to.attrs[k] || to.attrs[k].size === sz);
-      const hasCd = (v: PointsValue, orig: PointsValue) => !!v.attrs.Cd || !!orig.gpu;
-      const hasSize = (v: PointsValue, orig: PointsValue) => !!v.attrs.size || !!orig.gpu;
-      const cd = both('Cd', 4) && hasCd(from, raw) && hasCd(to, tgt);
-      const sz = both('size', 1) && hasSize(from, raw) && hasSize(to, tgt);
-      return { points: blendOnGpu(ctx.gpu, from, to, idx, t, cd, sz) };
+      const cd = both('Cd', 4) && !!from.attrs.Cd && !!to.attrs.Cd;
+      const sz = both('size', 1) && !!from.attrs.size && !!to.attrs.size;
+      return { points: blendOnGpu(ctx.gpu, withoutStaleGpu(from), withoutStaleGpu(to), idx, t, cd, sz, only) };
     }
     const out = blendOnCpu(from, to, idx, t);
-    return { points: only ? limitToPicked(from, out, ctx.params.selectName.trim()) : out };
+    return { points: only !== null ? limitToPicked(from, out, ctx.params.selectName.trim()) : out };
   },
 });

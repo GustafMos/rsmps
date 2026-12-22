@@ -1,7 +1,7 @@
 import { defineNode } from '../../define';
-import { spunRotation, rgba, rotationZYX } from '../../lib/gen-common';
+import { spunRotation, rgba, rotationZYX, spinPhase } from '../../lib/gen-common';
 import { BOX_BOUNDS_WGSL, build3dShader, cameraUniforms, checkFrame, isSpinning, LIGHT_PARAMS, lightVector, marchUniforms, QUALITY_PARAM, resolveCamera, run3d, SHADE_PARAMS, XFORM_PARAMS, type LightP, type XformP } from '../../lib/gen-3d';
-import { DEFORM_PARAMS, deformAnimated, deformFeatures, deformGrow, deformKey, deformStepScale, deformUniforms, deformWgsl, type DeformP } from '../../lib/gen-deform';
+import { DEFORM_PARAMS, deformAnimated, deformFeatures, deformGrow, deformKey, deformStepScale, deformUniforms, deformWgsl, type DeformP, deformPhase } from '../../lib/gen-deform';
 import { occupancy, profileMask, SDF2D_WGSL, signedField, signedFieldOfImage, silhouetteGrid } from '../../lib/gen-sdf2d';
 import { materialKey, materialTextures, materialUniforms, materialWgsl } from '../../lib/gen-material';
 import { buildImageMesh, meshGrid, readCoverage } from '../../lib/image-mesh';
@@ -171,8 +171,8 @@ export default defineNode({
     }
 
     // --- transform / camera / light ----------------------------------------------------------------
-    const phase = isSpinning(p) || deformAnimated(p) ? ctx.time.phase : 0;
-    const R = spunRotation(p, phase);
+    const R = spunRotation(p, isSpinning(p) ? spinPhase(ctx.time, p) : 0);
+    const phase = deformAnimated(p) ? deformPhase(ctx.time, p) : 0;
     const cam = resolveCamera(p, ctx.in.camera, size.width, size.height);
     const long = Math.max(img.width, img.height);
     const hx = img.width / long;

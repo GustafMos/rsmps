@@ -8,7 +8,7 @@ An explosion that really flows: a flash and fireball, then a billowing smoke clo
 
 1. Add it. A fireball goes off half a second in, above the floor (y = -1, where a default 3D Object stands). Pick a Look: Fireball (bright flame and dark smoke), Smoky blast or Dust burst.
 2. Go off at is the second it explodes. Size makes it bigger. Power makes it fiercer and faster. Position X, Y and Z move where it goes off. Flame color changes the fire and sparks; Your own colors lets you pick a Core color and an Edge color.
-3. To put it among 3D Objects: right-click it and choose "Put in a 3D Scene". The blast then goes off inside the scene: objects in front hide it, it hides what is behind it, and the scene's Camera and light are used. It also lights the 3D Objects near it with a warm flickering glow (switch "Lights the scene" off to stop that). To blow objects away, select the explosion and tick them in the "Blows these away" list: they fall under Physics and fly off when it goes off (Push, in the advanced settings, is how hard).
+3. To put it among 3D Objects: right-click it and choose "Put in a 3D Scene". The blast then goes off inside the scene: objects in front hide it, it hides what is behind it, and the scene's Camera and light are used. It also lights the 3D Objects near it with a warm flickering glow (switch "Lights the scene" off to stop that). To blow objects away, select the explosion and tick them in the "Blows these away" list: they fall under Physics and fly off when it goes off (Push, in the advanced settings, is how hard). To make the fire and smoke flow round solid objects, tick them in the "Things in the blast" list.
 4. It is calculated live, one step per frame, and starts again every loop. For a heavy scene press "Cache simulation" in the panel: it calculates every frame once and then plays from it. In a project set to Live this happens by itself: a moment after you stop changing it, it caches in the background while everything else keeps playing, and shows a striped "Caching in the background" card until it is ready. Any result can also be baked into pictures with the Cache / Bake node.
 
 ## In more detail
@@ -49,6 +49,7 @@ A real-time 3D explosion: a fireball bursts out, rises and turns into a rolling 
 
 - [Camera](../wires/camera.md) _(optional)_: A 3D camera: the point of view, field of view and what it carries with it.
 - [Size from](../wires/image.md) _(optional)_: A picture (one frame of a picture or video).
+- [Things in blast](../wires/model.md) _(optional)_: A real 3D model made of meshes. Takes several wires.
 - [Hide behind (Depth)](../wires/image.md) _(optional)_: A picture (one frame of a picture or video).
 
 ## Wires out
