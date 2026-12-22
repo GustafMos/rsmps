@@ -4,7 +4,9 @@ import { SPIN_AROUND_PARAM, spunRotation } from '../../lib/gen-common';
 import { applyCameraLight, GROUND_PARAMS, LIGHT_FROM_CAMERA_PARAM, PIVOT_PARAMS, pivotedPos } from '../../lib/gen-3d';
 import { withPictureColor } from '../../lib/gen-material';
 import type { ParsedModel } from '../../lib/gen-model';
-import { startMesh, toParsedModel, validMesh, type EditMesh } from '../../lib/mesh-edit';
+import { EXAMPLES, loadBooleans, recipeState } from '../../lib/recipe';
+import { modelerShape } from '../../lib/recipe/node';
+import { startMesh, toParsedModel, type EditMesh } from '../../lib/mesh-edit';
 import { modelPart, modelValue } from '../../lib/model-value';
 import { renderModelData, type ModelDrawParams } from '../../lib/model-render';
 import type { CameraValue } from '../../types';
@@ -13,7 +15,8 @@ import type { CameraValue } from '../../types';
  * 3D Modeler: a mesh you build yourself (the hidden `mesh` param, an `EditMesh` of lib/mesh-edit.ts) drawn by the same
  * rasteriser, cameras and lights as the 3D Object node (lib/model-render.ts). The node only DRAWS `mesh`; the editing happens
  * in the viewer, which writes a new `mesh` value (see lib/mesh-edit.ts: every edit returns a new mesh) with one setParams call.
- * "Start from" is only used by the viewer's Start over button, which writes `startMesh(startShape)` into `mesh`.
+ * "Start from" is only used by the viewer's Start over button, which writes `startMesh(startShape)` into `mesh`, except for
+ * Recipe: while the shape has not been edited by hand the node builds it from the `recipe` text (lib/recipe/node.ts).
  *
  * COORDINATES. Mesh coordinates are LITERAL (no automatic fitting): a mesh point p is drawn at world = pos + R * objectScale * p,
  * exactly what `modelerWorldMatrix` returns, so the viewer can put handles on vertices precisely. The default cube is 1 wide,
@@ -100,11 +103,11 @@ export default defineNode({
       'Select the node. The picture shows its edges and points. Tap a face to pick it (tap again to unpick; tap an empty spot to pick nothing). Points, Edges and Faces at the top change what a tap picks.',
       'With faces picked, drag the yellow arrow to pull them out, or press Extrude, Inset (a smaller face inside), Bevel (soften edges) or Loop Cut; More tools has Mirror, Spin, Solidify, Bridge and others. Set the numbers, then Done. Move drags what you picked (X, Y, Z lock the direction); Delete removes it.',
       'On a computer, hover the picture and use G (move), R (turn), S (size), E (extrude), I (inset), Ctrl+B (bevel), Ctrl+R (loop cut), Alt+click an edge (its whole loop), A (all), O (Proportional: nearby points follow), 1 2 3 (points, edges, faces), Delete and Tab. Type a number, Enter keeps it, Esc cancels. Move whole object (or Tab) shows the handles for the whole shape.',
-      'Turn Smooth up to round the shape off; your edits are kept. In the inspector, Save as .glb or Save as .obj (Smooth is saved into the file) lets you use the shape elsewhere. Its 3D Model output (or Put in a 3D Scene) lets it share a picture with other models.',
+      'Turn Smooth up to round the shape off; Save as .glb or .obj in the inspector; 3D Model (or Put in a 3D Scene) shares a picture with other models. Or choose Start from: Recipe and write the shape in a few lines (tick Advanced settings).',
     ],
     seeAlso: ['object-3d', 'camera'],
   },
-  keywords: ['model', 'modeling', 'modelling', 'mesh', 'polygon', 'low poly', 'extrude', 'inset', 'bevel', 'chamfer', 'loop cut', 'mirror', 'spin', 'lathe', 'solidify', 'bridge', 'merge', 'weld', 'subdivide', 'vertex', 'face', 'edge', 'box modeling', '3d', 'sculpt', 'glb', 'obj', 'cube', 'Modeler'],
+  keywords: ['model', 'modeling', 'modelling', 'mesh', 'polygon', 'low poly', 'extrude', 'inset', 'bevel', 'chamfer', 'loop cut', 'mirror', 'spin', 'lathe', 'solidify', 'bridge', 'merge', 'weld', 'subdivide', 'vertex', 'face', 'edge', 'box modeling', '3d', 'sculpt', 'glb', 'obj', 'cube', 'Modeler', 'recipe', 'text to 3d', 'boolean', 'cut a hole', 'parametric'],
   inputs: { size: { type: 'image', label: 'Size from' }, camera: { type: 'camera', label: 'Camera' }, material: { type: 'material', label: 'Material' } },
   outputs: { image: { type: 'image', label: 'Image' }, model: { type: 'model', label: '3D Model' } },
   optionalOutputs: ['model'],
@@ -119,7 +122,19 @@ export default defineNode({
         { value: 'plane', label: 'Plane' },
         { value: 'cylinder', label: 'Cylinder' },
         { value: 'sphere', label: 'Sphere' },
+        { value: 'recipe', label: 'Recipe' },
       ],
+    },
+    recipe: {
+      type: 'string',
+      kind: 'code',
+      default: 'box 1 1 1 | bevel sharp 0.08 2',
+      label: 'Recipe',
+      advanced: true,
+      editorTitle: 'Recipe',
+      examples: EXAMPLES.slice(0, 1).map((e) => ({ label: 'Mug', code: e.text })),
+      hint: 'The shape written as text, for example box 1 1 1 | cut (cyl 0.3 2). Used when Start from is Recipe, until you edit the shape by hand. Start over goes back to it.',
+      problem: (text) => recipeState(text).error ?? null,
     },
     smooth: { type: 'number', default: 0, min: 0, max: 3, step: 1, integer: true, label: 'Smooth', hint: 'Rounds the shape off. Your edits are kept; set it back to 0 to see the blocky shape.' },
     shading: {
@@ -173,16 +188,27 @@ export default defineNode({
     ...GROUND_PARAMS,
   },
   summary: (p) => {
-    const n = facesOf(p.mesh);
+    const shape = p.startShape === 'recipe' ? modelerShape(p) : null;
+    if (shape?.error) return `Recipe: ${shape.error}`;
+    if (shape?.pending) {
+      void loadBooleans();
+      return 'Recipe · loading';
+    }
+    const n = facesOf(shape?.fromRecipe ? shape.mesh : p.mesh);
     return `${n === 0 ? 'no faces' : n === 1 ? '1 face' : `${n} faces`} · smooth ${p.smooth}`;
   },
   async render(ctx) {
     const p = applyCameraLight(ctx.params, ctx.in.camera);
     const size = ctx.in.size ?? ctx.canvas;
-    const mesh = validMesh(p.mesh);
+    let shape = modelerShape(p);
+    if (shape.pending) {
+      await loadBooleans();
+      shape = modelerShape(p);
+    }
+    const mesh = shape.mesh;
     if (!mesh) throw new Error('This node’s shape could not be read (the saved data is damaged). Pick a shape in Start from and press Start over.');
     const smooth = Math.min(3, Math.max(0, Math.round(p.smooth)));
-    const src = modelFor(mesh, smooth, modelerFlat({ shading: p.shading, smooth }));
+    const src = modelFor(mesh, smooth, !(shape.soft && p.shading === 'auto') && modelerFlat({ shading: p.shading, smooth }));
     const pic = ctx.colorMaps?.baseColor;
     const mat = withPictureColor(ctx.in.material, pic);
     // vertex normals do the shading (flat shapes have their own vertices per face); the Color param colours the whole mesh

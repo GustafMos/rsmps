@@ -7,13 +7,14 @@ import {
   selectedVerts,
   startMesh,
   transformVerts,
-  validMesh,
   type EditMesh,
   type Sel,
   type SelMode,
   type V3,
 } from '../../engine/lib/mesh-edit';
 import { FALLOFF_SHAPES, type FalloffShape } from '../../engine/lib/falloff';
+import { loadBooleans } from '../../engine/lib/recipe';
+import { modelerShape } from '../../engine/lib/recipe/node';
 import { MESH_OPS, MeshOpError, NEEDS_TEXT, hasNeeded, meshOp, opArgs, type MeshOp, type MeshOpArg, type MeshOpArgs } from '../../engine/lib/mesh-tools';
 import { orientationBasis, scaleAlong, softWeights, transformVertsWeighted, type Basis, type Orientation } from '../../engine/lib/mesh-soft';
 import { modelerWorldMatrix, type ModelerParams } from '../../engine/nodes/generate/modeler-3d.node';
@@ -193,7 +194,13 @@ export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: 
     for (const [k, p] of Object.entries(def.params as Record<string, { default: unknown }>)) out[k] = node?.params[k] ?? p.default;
     return out;
   }, [def, node?.params]);
-  const mesh = useMemo(() => validMesh(params.mesh), [params.mesh]);
+  // Start from Recipe, not yet edited by hand: the points come from the recipe; the first edit writes them into `mesh`
+  const [loaded, setLoaded] = useState(0);
+  const built = useMemo(() => modelerShape(params), [params.mesh, params.startShape, params.recipe, loaded]); // eslint-disable-line react-hooks/exhaustive-deps
+  const mesh = built.mesh;
+  useEffect(() => {
+    if (built.pending) void loadBooleans().then(() => setLoaded((n) => n + 1));
+  }, [built.pending]);
   const spinning = Number(params.spinX) !== 0 || Number(params.spinY) !== 0 || Number(params.spinZ) !== 0;
 
   // where the picture is on screen right now (the viewer pans and zooms without telling anyone)
@@ -306,7 +313,7 @@ export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: 
 
   // The shape changed from outside this overlay (undo, redo, Start over in the inspector): forget what was being adjusted, keep what can be kept
   useEffect(() => {
-    const j = JSON.stringify(params.mesh);
+    const j = JSON.stringify(built.fromRecipe ? mesh : params.mesh);
     if (j === lastJson.current) return;
     lastJson.current = j;
     if (session.current) {
@@ -314,10 +321,9 @@ export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: 
       ed.endHold(false);
       setSess(null);
     }
-    const m = validMesh(params.mesh);
-    setIds((cur) => (m ? pruneIds(m, live.current.selMode, cur) : []));
+    setIds((cur) => (mesh ? pruneIds(mesh, live.current.selMode, cur) : []));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [params.mesh]);
+  }, [params.mesh, mesh]);
 
   /* ------------------------------ tapping ------------------------------ */
 
@@ -442,7 +448,7 @@ export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: 
   const startOver = () => {
     endSession();
     keyStop.current?.(true);
-    write(startMesh(String(live.current.params.startShape) as 'cube'), opKey());
+    write(startMesh(String(live.current.params.startShape) as 'cube'), opKey()); // Recipe falls back to the untouched cube, so the recipe shows again
     setIds([]);
     setTool('none');
   };
