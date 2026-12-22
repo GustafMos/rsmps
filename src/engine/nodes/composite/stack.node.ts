@@ -1,7 +1,7 @@
 import { defineNode } from '../../define';
 import { BLEND_MODES, BLEND_WGSL } from '../../lib/blend-modes';
-import { readLayers } from '../../lib/stack-layers';
-import type { ImageValue } from '../../types';
+import { readLayers, type LayerSettings } from '../../lib/stack-layers';
+import type { ImageValue, MaskValue } from '../../types';
 
 export default defineNode({
   id: 'stack',
@@ -13,7 +13,7 @@ export default defineNode({
     does: 'Layer many images on top of each other. The top row of the list is drawn on top, the bottom row sets the size. Each layer has a blend mode, opacity and an eye.',
     steps: [
       'Wire pictures into Layers. The first one is the bottom and sets the size; each new one goes on top.',
-      'In the panel, give each layer a Blend mode and Opacity, or tap its eye to hide it. A mask wired into Top mask limits the top layer.',
+      'In the panel, give each layer a Blend mode and Opacity, or tap its eye to hide it. Its Mask button hides parts of it.',
       'Use the Image output: wire it into the next effect, or into Output to see the result.',
       'Playing choppy? Open Do more and press Cache this shot: it stores every frame so the shot plays smoothly.',
     ],
@@ -22,8 +22,10 @@ export default defineNode({
   keywords: ['layers', 'overlay', 'over', 'composite', 'combine', 'sandwich'],
   inputs: {
     images: { type: 'image', multi: true, label: 'Layers', order: 'top-first', firstNote: 'sets size', sizedByFirst: true, keepGaps: true },
-    // (one mask, for the top layer: a multi input cannot carry one per wire)
-    topMask: { type: 'mask', label: 'Top mask' },
+    // (one mask, for the top layer only)
+    topMask: { type: 'mask', label: 'Top mask', visibleIf: () => false },
+    // one per layer that has one: `params.layers[i].mask` says which wire is layer i's (lib/stack-layers.ts)
+    masks: { type: 'mask', multi: true, keepGaps: true, label: 'Layer masks', visibleIf: () => false },
   },
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {
@@ -51,22 +53,31 @@ export default defineNode({
     const { fit, opacity } = ctx.params;
     const set = readLayers(ctx.params.layers);
     const { topMask } = ctx.in;
+    const masks = (ctx.in.masks ?? []) as (MaskValue | null)[];
+    // the layer's own mask (`lm`), sampled over the frame, or where the layer sits when it was made from the layer
+    const maskOf = (s: LayerSettings | null | undefined, at: string): { lm: MaskValue | null; times: string } => {
+      const lm = s?.mask === undefined ? null : (masks[s.mask] ?? null);
+      if (!lm) return { lm, times: '' };
+      const v = `textureSampleLevel(lm, smp, ${s!.maskFit ? at : 'uv'}, 0.0).r`;
+      return { lm, times: s!.maskInvert ? `(1.0 - ${v})` : v };
+    };
     let acc: ImageValue = base;
     {
       // the bottom layer needs a pass of its own only when something was done to it
       const s = set[bottom];
       const mask = bottom === layers.length - 1 ? topMask : null;
       const amount = s?.hidden ? 0 : (s?.opacity ?? 1);
-      if (amount < 1 || mask) {
+      const { lm, times } = maskOf(s, 'uv');
+      if (amount < 1 || mask || lm) {
         acc = ctx.gpu.pass({
           label: 'stack-bottom',
           size: base,
-          textures: { fg: base, m: mask },
+          textures: { fg: base, m: mask, ...(lm ? { lm } : {}) },
           uniforms: { opacity: amount },
           wgsl: /* wgsl */ `
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   var f = textureSampleLevel(fg, smpNearest, uv, 0.0) * u.opacity;
-  ${mask ? 'f *= textureSampleLevel(m, smp, uv, 0.0).r;' : ''}
+  ${mask ? 'f *= textureSampleLevel(m, smp, uv, 0.0).r;' : ''}${lm ? `\n  f *= ${times};` : ''}
   return f;
 }`,
         });
@@ -87,13 +98,14 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       }
       const same = fg.width === base.width && fg.height === base.height;
       const prev: ImageValue = acc;
+      const { lm, times } = maskOf(s, 'fuv');
       const sample = same ? 'textureSampleLevel(fg, smpNearest, fuv, 0.0)' : 'sampleCrisp(fg, fuv, vec2f(textureDimensions(fg)) / (u.fsize * u.size))';
       if (s?.blend === 'replace') {
         // the layer instead of what is below, alpha included; where the layer does not reach it is see-through
         acc = ctx.gpu.pass({
           label: 'stack-replace',
           size: base,
-          textures: { bg: prev, fg, m: mask },
+          textures: { bg: prev, fg, m: mask, ...(lm ? { lm } : {}) },
           uniforms: { fsize: [sx, sy], opacity: s.opacity ?? opacity },
           wgsl: /* wgsl */ `
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
@@ -101,7 +113,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let fuv = (uv - 0.5) / u.fsize + 0.5;
   var f = vec4f(0.0);
   if (fuv.x >= 0.0 && fuv.y >= 0.0 && fuv.x <= 1.0 && fuv.y <= 1.0) { f = ${sample}; }
-  return mix(b, f, u.opacity${mask ? ' * textureSampleLevel(m, smp, uv, 0.0).r' : ''});
+  return mix(b, f, u.opacity${mask ? ' * textureSampleLevel(m, smp, uv, 0.0).r' : ''}${lm ? ` * ${times}` : ''});
 }`,
         });
         continue;
@@ -109,15 +121,15 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       acc = ctx.gpu.pass({
         label: 'stack',
         size: base,
-        textures: { bg: prev, fg, m: mask },
+        textures: { bg: prev, fg, m: mask, ...(lm ? { lm } : {}) },
         uniforms: { fsize: [sx, sy], opacity: s?.opacity ?? opacity, mode },
         wgsl: /* wgsl */ `${mode ? BLEND_WGSL : ''}
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let b = textureSampleLevel(bg, smpNearest, uv, 0.0);
   let fuv = (uv - 0.5) / u.fsize + 0.5;
   if (fuv.x < 0.0 || fuv.y < 0.0 || fuv.x > 1.0 || fuv.y > 1.0) { return b; }
-  ${mask || mode ? 'var' : 'let'} f = ${sample} * u.opacity;
-  ${mask ? 'f *= textureSampleLevel(m, smp, uv, 0.0).r;' : ''}
+  ${mask || lm || mode ? 'var' : 'let'} f = ${sample} * u.opacity;
+  ${mask ? 'f *= textureSampleLevel(m, smp, uv, 0.0).r;' : ''}${lm ? `\n  f *= ${times};` : ''}
   ${
     mode
       ? `let bs = unpremul(b); let fs = unpremul(f);

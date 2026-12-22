@@ -7,7 +7,7 @@ Layer many images on top of each other. The top row of the list is drawn on top,
 ## How to use
 
 1. Wire pictures into Layers. The first one is the bottom and sets the size; each new one goes on top.
-2. In the panel, give each layer a Blend mode and Opacity, or tap its eye to hide it. A mask wired into Top mask limits the top layer.
+2. In the panel, give each layer a Blend mode and Opacity, or tap its eye to hide it. Its Mask button hides parts of it.
 3. Use the Image output: wire it into the next effect, or into Output to see the result.
 4. Playing choppy? Open Do more and press Cache this shot: it stores every frame so the shot plays smoothly.
 
@@ -21,6 +21,7 @@ Layer many images on top of each other. The top row of the list is drawn on top,
 
 - [Layers](../wires/image.md) _(optional)_: A picture (one frame of a picture or video). Takes several wires.
 - [Top mask](../wires/mask.md) _(optional)_: A black and white picture that says where an effect applies (white = yes).
+- [Layer masks](../wires/mask.md) _(optional)_: A black and white picture that says where an effect applies (white = yes). Takes several wires.
 
 ## Wires out
 

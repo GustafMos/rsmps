@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { illegalCycleNodes } from '../cycles';
 import { Registry } from '../define';
-import { addNode, connect, createGraph, validateGraph, wiresInto } from '../graph';
+import { addNode, connect, createGraph, disconnect, validateGraph, wiresInto } from '../graph';
 import { registerBuiltins } from '../nodes';
 import { harness } from '../testing';
 import type { GraphDoc, ImageValue } from '../types';
-import { addEffect, addLayer, arrangeRows, duplicateRow, readRows, removeRow, setRow } from './layer-rows';
+import { addEffect, addLayer, arrangeRows, duplicateRow, readRows, removeRow, removeRowMask, setRow, setRowMask, wireRowMask } from './layer-rows';
 import { reconcileStackLayers, readLayers } from './stack-layers';
 
 const registry = new Registry();
@@ -297,5 +297,107 @@ describe('layer rows on the GPU', () => {
     expect(readRows(fx.graph, t.registry, root).map((r) => r.kind)).toEqual(['layer', 'layer', 'effect']);
     const got = await t.pixels((await t.evalGraph(fx.graph, root)) as never);
     expect(Array.from(got.data)).toEqual(Array.from(want.data));
+  });
+});
+
+/** Per row, bottom first: the mask node's type (or -). */
+const masked = (g: GraphDoc, root: string) => readRows(g, registry, root).map((r) => (r.mask ? node(g, r.mask.node).type : '-'));
+const maskWires = (g: GraphDoc) => g.edges.filter((e) => e.to.port === 'masks').length;
+
+describe('layer masks', () => {
+  it('a mask goes with its row: reorder, into and out of an effect, duplicate, delete', () => {
+    const { g, root, k } = setup(3);
+    let h = setRowMask(g, registry, root, k[1], 'shape-mask').graph;
+    h = setRowMask(h, registry, root, k[2], 'key-luma').graph;
+    sound(h);
+    expect(masked(h, root)).toEqual(['-', 'shape-mask', 'key-luma']);
+    const rows = readRows(h, registry, root);
+    // the picture mask reads its own layer and sits where the layer sits; the shape is over the frame
+    expect(wiresInto(h, rows[2].mask!.node, 'image').map((e) => e.from.node)).toEqual([rows[2].node]);
+    expect(rows.map((r) => r.settings.maskFit)).toEqual([undefined, undefined, true]);
+    const swapped = arrangeRows(h, registry, root, [k[2], k[0], k[1]]);
+    expect(masked(swapped, root)).toEqual(['key-luma', '-', 'shape-mask']);
+    expect(reconcileStackLayers(h, swapped)).toBe(swapped);
+    const fx = addEffect(h, registry, root, 'invert', { above: k[1] });
+    sound(fx.graph);
+    expect(masked(fx.graph, root)).toEqual(['-', 'shape-mask', '-', 'key-luma']);
+    const down = arrangeRows(fx.graph, registry, root, [k[0], k[2], k[1], fx.key]);
+    sound(down);
+    expect(masked(down, root)).toEqual(['-', 'key-luma', 'shape-mask', '-']);
+    const two = duplicateRow(h, registry, root, k[2]);
+    sound(two.graph);
+    const r = readRows(two.graph, registry, root);
+    expect(masked(two.graph, root)).toEqual(['-', 'shape-mask', 'key-luma', 'key-luma']);
+    expect(r[3].mask!.node).not.toBe(r[2].mask!.node);
+    expect(wiresInto(two.graph, r[3].mask!.node, 'image').map((e) => e.from.node)).toEqual([r[3].node]);
+    const gone = removeRow(h, registry, root, k[2], { deleteNodes: true });
+    expect(gone.nodes.length).toBe(h.nodes.length - 2);
+    expect(maskWires(gone)).toBe(1);
+    const kept = removeRow(h, registry, root, k[2], { deleteNodes: false });
+    expect(kept.nodes.length).toBe(h.nodes.length);
+    expect(maskWires(kept)).toBe(1);
+  });
+
+  it('an effect takes a picture mask from what is below it and stays an effect', () => {
+    const { g, root } = setup(1);
+    const fx = addEffect(g, registry, root, 'invert');
+    const made = setRowMask(fx.graph, registry, root, fx.key, 'key-luma');
+    sound(made.graph);
+    const rows = readRows(made.graph, registry, root);
+    expect(rows.map((r) => r.kind)).toEqual(['layer', 'effect']);
+    expect(wiresInto(made.graph, made.nodeId, 'image').map((e) => e.from.node)).toEqual([rows[1].below]);
+    const two = duplicateRow(made.graph, registry, root, fx.key);
+    sound(two.graph);
+    const r = readRows(two.graph, registry, root);
+    expect(r.map((x) => x.kind)).toEqual(['layer', 'effect', 'effect']);
+    expect(wiresInto(two.graph, r[2].mask!.node, 'image').map((e) => e.from.node)).toEqual([r[2].below]);
+    const gone = removeRow(made.graph, registry, root, fx.key, { deleteNodes: true });
+    expect(gone.nodes.map((n) => n.id).sort()).toEqual(g.nodes.map((n) => n.id).sort());
+  });
+
+  it('replace, invert and remove; an old mask node goes only if nothing else uses it', () => {
+    const { g, root, k } = setup(2);
+    const one = setRowMask(g, registry, root, k[1], 'shape-mask');
+    let h = setRow(one.graph, registry, root, k[1], { maskInvert: true });
+    expect(readRows(h, registry, root)[1].mask!.invert).toBe(true);
+    const other = setRowMask(h, registry, root, k[1], 'gradient-mask');
+    expect(masked(other.graph, root)).toEqual(['-', 'gradient-mask']);
+    expect(other.graph.nodes.some((n) => n.id === one.nodeId)).toBe(false);
+    expect(readRows(other.graph, registry, root)[1].mask!.invert).toBe(false);
+    h = wireRowMask(other.graph, registry, root, k[0], { node: other.nodeId, port: 'mask' });
+    const off = removeRowMask(h, registry, root, k[1]);
+    expect(off.nodes.some((n) => n.id === other.nodeId)).toBe(true);
+    expect(masked(off, root)).toEqual(['gradient-mask', '-']);
+    expect(removeRowMask(off, registry, root, k[0]).nodes.some((n) => n.id === other.nodeId)).toBe(false);
+  });
+
+  it('wires changed by hand: a new mask goes to the top layer without one, one layer gone takes its mask wire', () => {
+    const { g, root, k } = setup(3);
+    const made = addNode(g, registry, 'shape-mask');
+    const wire = (h: GraphDoc, from: string) => reconcileStackLayers(h, connect(h, registry, { node: from, port: 'mask' }, { node: root, port: 'masks' }));
+    let h = wire(made.graph, made.node.id);
+    expect(masked(h, root)).toEqual(['-', '-', 'shape-mask']);
+    const second = addNode(h, registry, 'gradient-mask');
+    h = wire(second.graph, second.node.id);
+    expect(masked(h, root)).toEqual(['-', 'gradient-mask', 'shape-mask']);
+    // the first mask wire pulled out: the other keeps its layer
+    const first = wiresInto(h, root, 'masks')[0].id;
+    expect(masked(reconcileStackLayers(h, disconnect(h, first)), root)).toEqual(['-', 'gradient-mask', '-']);
+    // the top layer's wire pulled out: its mask wire goes too
+    const top = readRows(h, registry, root)[2];
+    const cut = reconcileStackLayers(h, disconnect(h, top.edge));
+    expect(masked(cut, root)).toEqual(['-', 'gradient-mask']);
+    expect(maskWires(cut)).toBe(1);
+    expect(k.length).toBe(3);
+    // no layer free: the wire stays, unowned
+    let full = h;
+    for (const type of ['shape-mask', 'shape-mask']) {
+      const n = addNode(full, registry, type);
+      full = wire(n.graph, n.node.id);
+    }
+    expect(maskWires(full)).toBe(4);
+    expect(readRows(full, registry, root).every((r) => r.mask)).toBe(true);
+    const moved = arrangeRows(full, registry, root, keys(full, root).reverse());
+    expect(maskWires(moved)).toBe(4);
   });
 });

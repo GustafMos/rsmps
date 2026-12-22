@@ -17,6 +17,9 @@
 .rs-lp__thumb { flex: none; width: 40px; height: 40px; display: grid; place-items: center; overflow: hidden; border: 1px solid var(--line-strong); border-radius: var(--r); color: var(--text-dim); background: repeating-conic-gradient(#202227 0% 25%, #17181b 0% 50%) 0 0 / 10px 10px; }
 .rs-lp__thumb img { width: 100%; height: 100%; object-fit: contain; }
 .rs-lp__thumb--fx { background: var(--bg-4); font-size: var(--fs-md); font-style: italic; }
+.rs-lp__mask { flex: none; display: flex; padding: 0; border: 0; background: transparent; color: var(--text); cursor: pointer; }
+.rs-lp__mask.is-inverted img { filter: invert(1); }
+.rs-lp__row.is-hidden .rs-lp__mask { opacity: 0.4; }
 .rs-lp__name { flex: 1; min-width: 0; align-self: stretch; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; font: inherit; font-size: var(--fs-md); text-align: left; }
 .rs-lp__name span, .rs-lp__name small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rs-lp__name small { font-size: var(--fs-sm); color: var(--text-dim); }
@@ -39,7 +42,7 @@
   .rs-lp__handle { width: 40px; }
   .rs-lp__eye { width: 44px; height: 44px; }
   .rs-lp__set { padding-left: var(--s-2); }
-  .rs-lp__set > .rs-nf, .rs-lp__blend .rs-select, .rs-lp__more, .rs-lp__dots, .rs-lp__head .rs-btn, .rs-lp__start, .rs-lp__rename, .rs-insp__openlayers { min-height: 40px; height: 40px; }
+  .rs-lp__set > .rs-nf, .rs-lp__blend .rs-select, .rs-lp__more, .rs-lp__maskbtn, .rs-lp__dots, .rs-lp__head .rs-btn, .rs-lp__start, .rs-lp__rename, .rs-insp__openlayers { min-height: 40px; height: 40px; }
   .rs-lp__dots, .rs-lp__head .rs-btn--icon { width: 40px; min-width: 40px; }
   .rs-lp__back { min-width: 40px; }
 }

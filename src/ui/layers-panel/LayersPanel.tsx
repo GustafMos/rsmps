@@ -4,7 +4,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { STACK_BLEND_MODES, type StackBlendMode } from '../../engine/lib/blend-modes';
-import { addEffect, addLayer, arrangeRows, duplicateRow, readRows, removeRow, setRow, type Added, type Row } from '../../engine/lib/layer-rows';
+import { addEffect, addLayer, arrangeRows, duplicateRow, readRows, removeRow, removeRowMask, setRow, setRowMask, type Added, type Row } from '../../engine/lib/layer-rows';
 import { readLayers, setLayer, STACK_ID } from '../../engine/lib/stack-layers';
 import type { GraphDoc } from '../../engine/types';
 import { Icon } from '../components/Icon';
@@ -19,7 +19,7 @@ import { useApp, useEd } from '../store/context';
 import { drawTarget } from '../viewer/drawLogic';
 import { setDraw } from '../viewer/drawStore';
 import { ensureSeen, patchLayersUi, useLayersUi } from './layersStore';
-import { EFFECTS, SOURCES, dropAt, hasLayers, isEffectDef, moveKeys, nodeName, outerStack, pictureOutput, rowHolds, rowName, stackToShow, startLayers } from './model';
+import { EFFECTS, MASKS, SOURCES, dropAt, hasLayers, isEffectDef, moveKeys, nodeName, outerStack, pictureOutput, rowHolds, rowName, stackToShow, startLayers } from './model';
 import { wantThumb } from './thumbs';
 import './layers-panel.css';
 
@@ -262,7 +262,7 @@ function RowList({ stack, rows, open, onSettings, onOpenStack }: { stack: string
   );
 }
 
-function Thumb({ node }: { node: string }) {
+function Thumb({ node, port }: { node: string; port?: string }) {
   const app = useApp();
   const win = useOwnerWin();
   const box = useRef<HTMLSpanElement>(null);
@@ -275,7 +275,7 @@ function Thumb({ node }: { node: string }) {
     io.observe(box.current!);
     return () => io.disconnect();
   }, [win]);
-  useEffect(() => (seen ? wantThumb(app, node, setUrl) : undefined), [app, node, seen]);
+  useEffect(() => (seen ? wantThumb(app, node, setUrl, port) : undefined), [app, node, port, seen]);
   return (
     <span className="rs-lp__thumb" ref={box}>
       {url ? <img src={url} alt="" draggable={false} /> : <Icon name={category === 'input' ? 'image' : category === 'composite' ? 'stack' : 'brush'} size={18} />}
@@ -328,6 +328,41 @@ function RowView({ stack, rows, row, open, dragged, onGrab, arrange, onSettings,
     patchLayersUi({ row: added.key });
     ed.select([added.nodeId]);
   };
+  // the mask's node is selected (its handles or the brush are on the picture), with the stack still in the viewer
+  const toMask = (node: string, type: string | undefined) => {
+    patchLayersUi({ row: row.key });
+    ed.select([node]);
+    if (type === 'paint-mask') ed.setViewed(ed.fullId(stack));
+    else ensureSeen(app, stack);
+  };
+  const addMask = (m: (typeof MASKS)[number]) => {
+    let added: Added | undefined;
+    ed.editLevel((g) => (added = setRowMask(g, ed.registry, stack, row.key, m.type, m.params)).graph);
+    if (added) toMask(added.nodeId, m.type);
+  };
+  const kinds: MenuItem[] = MASKS.filter((m) => app.io.registry.get(m.type)).map((m) => ({ label: m.label, onClick: () => addMask(m) }));
+  const mask = row.mask;
+  const maskItems: MenuItem[] = !mask
+    ? kinds
+    : [
+        {
+          label: 'Edit mask',
+          onClick: () => {
+            const type = graph.nodes.find((n) => n.id === mask.node)?.type;
+            toMask(mask.node, type);
+            if (type !== 'paint-mask') onSettings?.();
+          },
+        },
+        { label: 'Invert', checked: mask.invert, onClick: () => ed.editLevel((g) => setRow(g, ed.registry, stack, row.key, { maskInvert: mask.invert ? undefined : true })) },
+        { label: 'Replace with', page: true, items: kinds },
+        {
+          label: 'Remove mask',
+          onClick: () => {
+            ed.editLevel((g) => removeRowMask(g, ed.registry, stack, row.key));
+            ed.select([row.node]);
+          },
+        },
+      ];
   const up = moveKeys(rows, row.key, 'up');
   const down = moveKeys(rows, row.key, 'down');
   const items: MenuItem[] = [
@@ -346,6 +381,19 @@ function RowView({ stack, rows, row, open, dragged, onGrab, arrange, onSettings,
           <Icon name="drag" size={14} />
         </button>
         {row.kind === 'effect' ? <span className="rs-lp__thumb rs-lp__thumb--fx">fx</span> : <Thumb node={row.node} />}
+        {mask && (
+          <button
+            className={`rs-lp__mask${mask.invert ? ' is-inverted' : ''}`}
+            aria-label={`Mask of ${name}`}
+            title="Mask: tap to change it"
+            onClick={(e) => {
+              e.stopPropagation();
+              toMask(mask.node, graph.nodes.find((n) => n.id === mask.node)?.type);
+            }}
+          >
+            <Thumb node={mask.node} port={mask.port} />
+          </button>
+        )}
         {renaming === null ? (
           <button className="rs-lp__name" aria-expanded={open}>
             <span>{name}</span>
@@ -391,7 +439,21 @@ function RowView({ stack, rows, row, open, dragged, onGrab, arrange, onSettings,
             </label>
           )}
           <NumberField large label="Opacity" name="Layer opacity" value={opacity} min={0} max={1} step={0.01} defaultValue={row.wire === 0 ? 1 : upper} onChange={(v) => ed.setParam(row.stack, 'layers', setLayer(readLayers(host?.params.layers), row.wire, { opacity: v }))} />
-          {onSettings && <button className="rs-btn rs-lp__more" onClick={() => { select(); onSettings(); }}>Settings</button>}
+          <MenuButton className="rs-btn rs-lp__maskbtn" items={maskItems} ariaLabel={`Mask for ${name}`} title={mask ? 'Change or remove the mask' : 'Hide parts of this layer'}>
+            Mask
+          </MenuButton>
+          {onSettings && (
+            <button
+              className="rs-btn rs-lp__more"
+              onClick={() => {
+                // (the mask stays selected if it was: then these are its settings)
+                if (!(ed.state.selection.length === 1 && rowHolds(row, ed.state.selection[0]))) select();
+                onSettings();
+              }}
+            >
+              Settings
+            </button>
+          )}
           <MenuButton className="rs-btn rs-btn--icon rs-lp__dots" items={items} ariaLabel={`More for ${name}`} title="Rename, duplicate, move, remove">
             <Icon name="more" size={16} />
           </MenuButton>

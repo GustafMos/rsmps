@@ -136,3 +136,46 @@ describe('stack: settings for each layer', () => {
     expect(px.at(0, 0)).toEqual(blue);
   });
 });
+
+describe('stack: a mask per layer', () => {
+  /** Left half white, right half black. */
+  const half = async () => {
+    const t = await harness();
+    const m = t.fromFn(8, 8, (x) => [x < 4 ? 255 : 0, x < 4 ? 255 : 0, x < 4 ? 255 : 0, 255]);
+    return { t, mask: { ...m, kind: 'mask' as const } };
+  };
+  const red = [255, 0, 0, 255] as const;
+  const blue = [0, 0, 255, 255] as const;
+
+  it('limits the bottom, a middle, a blended and a replacing layer, inverted when asked', async () => {
+    const { t, mask } = await half();
+    const images = [t.solid(8, 8, [...blue]), t.solid(8, 8, [...red]), t.solid(8, 8, [0, 0, 0, 0])];
+    const px = async (layers: unknown[], masks = [mask]) => {
+      const p = await t.pixels((await t.run('stack', { layers }, { images, masks })).image as never);
+      return [p.at(0, 0), p.at(7, 0)];
+    };
+    expect(await px([{ mask: 0 }])).toEqual([[...red], [...red]]);
+    expect(await px([null, { mask: 0 }])).toEqual([[...red], [...blue]]);
+    expect(await px([null, { mask: 0, maskInvert: true }])).toEqual([[...blue], [...red]]);
+    expect(await px([null, { mask: 0, blend: 'add' }])).toEqual([[255, 0, 255, 255], [...blue]]);
+    // the bottom layer alone
+    expect(await px([{ mask: 0 }, { hidden: true }])).toEqual([[...blue], [0, 0, 0, 0]]);
+    // replace with a see-through layer: clears where the mask is, leaves what is below elsewhere
+    expect(await px([null, null, { mask: 0, blend: 'replace', opacity: 1 }])).toEqual([[0, 0, 0, 0], [...red]]);
+    // no wire at that place: no mask
+    expect(await px([null, { mask: 3 }])).toEqual([[...red], [...red]]);
+  });
+
+  it('multiplies with the Top mask, and can sit where a layer of another shape sits', async () => {
+    const { t, mask } = await half();
+    const bottom = t.solid(8, 8, [...blue]);
+    const top = t.solid(8, 8, [...red]);
+    const both = await t.pixels((await t.run('stack', { layers: [null, { mask: 0, maskInvert: true }] }, { images: [bottom, top], masks: [mask], topMask: mask })).image as never);
+    expect([both.at(0, 0), both.at(7, 0)]).toEqual([[...blue], [...blue]]);
+    // an 8 x 4 layer in the middle of an 8 x 8 frame; its mask keeps its own top half
+    const wide = t.solid(8, 4, [...red]);
+    const own = { ...t.fromFn(8, 4, (_x, y) => (y < 2 ? [255, 255, 255, 255] : [0, 0, 0, 255])), kind: 'mask' as const };
+    const p = await t.pixels((await t.run('stack', { layers: [null, { mask: 0, maskFit: true }] }, { images: [bottom, wide], masks: [own] })).image as never);
+    expect([p.at(0, 2), p.at(0, 3), p.at(0, 4), p.at(0, 5)]).toEqual([[...red], [...red], [...blue], [...blue]]);
+  });
+});
