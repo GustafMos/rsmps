@@ -63,6 +63,7 @@ import { RecorderPanel } from './RecorderPanel';
 import { ViewerFaderPanel } from './ViewerFaderPanel';
 import { StopMotionPanel } from './StopMotionPanel';
 import { SendToPanel } from './SendToPanel';
+import { PagePanel } from './PagePanel';
 import { SurfacesPanel } from './SurfacesPanel';
 import { ProjectorPointsPanel } from './ProjectorPointsPanel';
 import { ScreenWallPanel, WALL_NODE } from './ScreenWallPanel';
@@ -374,6 +375,7 @@ function NodePanel({ id }: { id: string }) {
         </div>
       ))}
       {node.type === 'image-out' && <SendToPanel node={node} />}
+      {node.type === 'page' && <PagePanel node={node} />}
       {node.type === 'projection-map' && <SurfacesPanel node={node} />}
       {node.type === 'projector-camera' && <ProjectorPointsPanel node={node} wired={new Set(wired.keys())} />}
       {node.type === WALL_NODE && <ScreenWallPanel node={node} />}

@@ -33,7 +33,7 @@ export const WIRE_FAMILIES: Record<FamilyId, { title: string; token: string }> =
 
 /** The kinds of each family, in mark order (first = plain dot, second = ring, ...). */
 export const FAMILY_KINDS: Record<FamilyId, readonly SocketType[]> = {
-  picture: ['image', 'mask'],
+  picture: ['image', 'mask', 'page'],
   value: ['number', 'color', 'vector', 'palette', 'curve'],
   motion: ['motion', 'path', 'track', 'blast', 'plane'],
   sound: ['audio', 'midi'],
@@ -46,7 +46,7 @@ export const FAMILY_KINDS: Record<FamilyId, readonly SocketType[]> = {
 
 /** Typed over SocketType: a new SocketType without a family does not compile. */
 export const FAMILY_OF: Record<SocketType, FamilyId> = {
-  image: 'picture', mask: 'picture',
+  image: 'picture', mask: 'picture', page: 'picture',
   number: 'value', color: 'value', vector: 'value', palette: 'value', curve: 'value',
   motion: 'motion', path: 'motion', track: 'motion', blast: 'motion', plane: 'motion',
   audio: 'sound', midi: 'sound',
@@ -87,6 +87,7 @@ export const KIND_INFO: Record<SocketType, { name: string; mark: Mark }> = {
   animal: { name: 'Animal poses', mark: 'square' },
   ragdoll: { name: 'Ragdoll', mark: 'diamond' },
   blocks: { name: 'Block world', mark: 'square' },
+  page: { name: 'Web page', mark: 'target' },
 };
 
 /** "Mask (one channel) · Picture family": the tooltip of a socket. */

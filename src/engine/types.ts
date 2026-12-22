@@ -15,7 +15,7 @@ import type { WaveParams } from './lib/water';
 /* Sockets and values                                                       */
 /* ----------------------------------------------------------------------- */
 
-export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'blast' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain' | 'track' | 'blocks' | 'crowd' | 'ragdoll' | 'path' | 'sky' | 'animal' | 'letters' | 'points' | 'curve' | 'plane';
+export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'blast' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain' | 'track' | 'blocks' | 'crowd' | 'ragdoll' | 'path' | 'sky' | 'animal' | 'letters' | 'points' | 'curve' | 'plane' | 'page';
 
 /**
  * A GPU image. RGBA8, sRGB-encoded, PREMULTIPLIED alpha, row 0 = top.
@@ -847,6 +847,11 @@ export interface PointsValue {
   };
 }
 
+/** What a Page node sends down its wire. It holds nothing: the site is read from the graph itself (io/site/model.ts), following wires. */
+export interface PageValue {
+  kind: 'page';
+}
+
 export interface SocketValueMap {
   image: ImageValue;
   mask: MaskValue;
@@ -878,6 +883,7 @@ export interface SocketValueMap {
   letters: LettersValue;
   points: PointsValue;
   curve: CurveWireValue;
+  page: PageValue;
 }
 export type Value = SocketValueMap[SocketType];
 
@@ -1245,6 +1251,7 @@ export const CATEGORIES = {
   game: { title: 'Game', color: '#c8ff00' },
   environment: { title: 'Environment', color: '#5fae57' },
   points: { title: 'Points', color: '#f5f0a0' },
+  web: { title: 'Web', color: '#8ab4ff' },
 } as const;
 export type Category = keyof typeof CATEGORIES;
 

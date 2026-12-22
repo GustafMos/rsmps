@@ -141,7 +141,7 @@ export const REPEAT_BLENDS = [
   { value: 'difference', label: 'Difference' },
 ] as const;
 
-const SOCKETS: readonly SocketType[] = ['image', 'mask', 'palette', 'number', 'color', 'vector', 'motion', 'regions', 'camera', 'material', 'sdf', 'water', 'blast', 'body', 'face', 'model', 'terrain', 'track', 'blocks', 'crowd', 'ragdoll', 'path', 'sky', 'audio', 'midi', 'animal', 'letters', 'points', 'curve', 'plane'];
+const SOCKETS: readonly SocketType[] = ['image', 'mask', 'palette', 'number', 'color', 'vector', 'motion', 'regions', 'camera', 'material', 'sdf', 'water', 'blast', 'body', 'face', 'model', 'terrain', 'track', 'blocks', 'crowd', 'ragdoll', 'path', 'sky', 'audio', 'midi', 'animal', 'letters', 'points', 'curve', 'plane', 'page'];
 
 export const isGroupNode = (n: { type: string } | undefined | null): boolean => !!n && n.type === GROUP_TYPE;
 export const isBoundaryNode = (n: { type: string } | undefined | null): boolean => !!n && (n.type === GROUP_INPUT_TYPE || n.type === GROUP_OUTPUT_TYPE);
@@ -1015,6 +1015,7 @@ export function groupProblem(graph: GraphDoc, registry: Pick<Registry, 'get'>, i
     if (isBoundaryNode(n)) return 'The group input and output stay where they are: select only the nodes between them.';
     const def = defOf(registry, n);
     if (def?.category === 'output') return 'Output nodes stay outside groups (export looks for them at the top level).';
+    if (def?.id === 'page') return 'Page nodes stay outside groups (the website is built from the top level).';
     if (def?.audio) return `"${n.label || def.title}" works on sound: audio and MIDI nodes cannot go in a group yet.`;
   }
   return null;

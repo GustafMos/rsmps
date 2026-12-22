@@ -2,6 +2,7 @@
  * The editor store: one document, selection, view and UI prefs, with undo/redo as a stack of
  * GraphDoc references (the pure helpers in engine/graph share structure, so this is cheap).
  */
+import { PAGE_TYPE, addBlocksForNewWires } from '../../engine/lib/page-blocks';
 import { persistPatches, withPersisted } from '../../engine/lib/persist-state';
 import { statefulNow } from '../../engine/engine';
 import { storedFloatViewer } from '../graph/floatViewer';
@@ -738,7 +739,8 @@ export class Editor {
 
   /** `edit` for the shown level: `fn` gets the level's graph and returns it edited (errors become a toast). */
   editLevel(fn: (g: GraphDoc) => GraphDoc, key?: string): void {
-    if (!this.state.path.length) return this.edit(fn, key);
+    // a wire onto a Page's media socket brings its Media block in the same undo step
+    if (!this.state.path.length) return this.edit((g) => addBlocksForNewWires(g, fn(g)), key);
     try {
       const g0 = this.level;
       const made = fn(g0);
@@ -1301,7 +1303,8 @@ export class Editor {
       }
       return this.withPalette(next, node.id, false) ?? next;
     });
-    if (id) this.patch({ selection: [id], selectedFrame: null });
+    // a new Page is shown right away: the page is what there is to see
+    if (id) this.patch({ selection: [id], selectedFrame: null, ...(type === PAGE_TYPE && !this.state.path.length ? { viewedNodeId: id } : {}) });
     this.pushRecent(type);
     return id || null;
   }
