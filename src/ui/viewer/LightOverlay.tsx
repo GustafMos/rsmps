@@ -10,8 +10,9 @@ import { useApp, useEd, usePlayer } from '../store/context';
 import { isCoarse } from './GizmoShapes';
 import { clampTo, depthFactorForDrag, depthFactorForWheel, dragDepth, dragMove, lensOf, projectPoint, roundTo, type Lens, type V3 } from './gizmoMath';
 import { startDrag, writeDrag, type Drag } from './handleWrite';
+import { keyClockOf } from '../lib/keying';
 import { keyedSettings, paramsWithKeys } from './keyedHandles';
-import { coneEnds, depthWords, lightHost, partPlace, placeDot, type LampRef, type LightHost } from './lightHandles';
+import { answersTooSlow, anythingMoves, coneEnds, depthWords, lampMoves, lightHost, partPlace, placeDot, SLOW_ANSWER_COUNT, whatMoves, type LampRef, type LightHost, type Moves } from './lightHandles';
 import { effectiveCamera, useOrbitCam } from './orbitStore';
 import { wiredNote } from './xformKeys';
 
@@ -19,6 +20,9 @@ import { wiredNote } from './xformKeys';
  * The lamps on the picture: a small sun in the lamp's colour for every 3D Light that lights the viewed Relight or 3D Scene
  * (lightHandles.ts says which). Tap one to select it; drag it to move it across the picture, drag the short upright handle beside it
  * (or wheel / pinch while dragging) to take it nearer or behind the subject. Spot, Area and Sun also have a ring at their Aim point.
+ *
+ * While playing, only what moves is asked for again (lightHandles.ts `whatMoves`), one question at a time; slow answers hide the handles
+ * until paused. Pressing a handle that something moving decides pauses first.
  */
 
 interface Rect { l: number; t: number; w: number; h: number; bw: number; bh: number }
@@ -39,9 +43,17 @@ interface LampView {
 /** What only the engine can say: the camera, the scene's models and where a carried lamp really is. */
 interface World {
   sig: string;
+  graph: unknown;
+  sources: string;
+  /** The time it was asked for. */
+  seconds: number;
   camera: CameraValue;
   subject: V3;
+  /** The scene's models, kept so that playback does not ask for them again. */
+  parts: ModelPart[];
   carried: Record<string, { pos: V3; dir: V3; scale: number }>;
+  vals: Record<string, Record<string, number>>;
+  moves: Moves;
 }
 
 const num = (p: Record<string, unknown>, k: string) => Number(p[k]) || 0;
@@ -77,7 +89,15 @@ function Lamps({ host, stage, width, height }: { host: LightHost; stage: RefObje
   const root = useRef<HTMLDivElement>(null);
   const [rect, setRect] = useState<Rect | null>(null);
   const [world, setWorld] = useState<World | null>(null);
-  const [wireVals, setWireVals] = useState<Record<string, Record<string, number>>>({});
+  const worldRef = useRef<World | null>(null);
+  const put = (w: World) => {
+    worldRef.current = w;
+    setWorld(w);
+  };
+  /** Questions to the engine still unanswered: the next one during playback waits for them. */
+  const busy = useRef(0);
+  const [slow, setSlow] = useState(false);
+  useEffect(() => { if (!playing) setSlow(false); }, [playing]);
   const [over, setOver] = useState<{ node: string; v: Record<string, number> } | null>(null);
   /** The handle being dragged, as `lamp id` + part. */
   const [dragging, setDragging] = useState<{ id: string; part: Part } | null>(null);
@@ -118,64 +138,148 @@ function Lamps({ host, stage, width, height }: { host: LightHost; stage: RefObje
   // The camera, the models it frames, the values behind wires and where carried lamps are. Not during a drag.
   const sources = base.flatMap((b) => [...b.offsets].map(([k, x]) => `${b.ref.id}.${k}=${x.edge.from.node}:${x.edge.from.port}:${x.index}`)).join('|');
   const sig = `${host.id}|${width}x${height}`;
-  useEffect(() => {
-    if (stopDrag.current) return;
-    let dead = false;
-    const at = { seconds: io.player.getState().seconds, item: ed.state.item };
-    const evaluate = (node: string, port: string) => io.evaluate(graph, path.length ? [...path, node].join('/') : node, { port, ...at }).catch(() => null);
-    void (async () => {
-      const node = ed.level.nodes.find((n) => n.id === host.id);
-      if (!node) return;
-      const def = defOf(io.registry, node)!;
-      const p = paramsWithKeys(ed.level, host.id, def, keyedSettings(ed.level, host.id, def), ed.keyClock());
-      const camEdge = ed.level.edges.find((e) => e.to.node === host.id && e.to.port === 'camera');
-      const camValue = camEdge && (host.kind === 'scene' || p.useCamera === true) ? await evaluate(camEdge.from.node, camEdge.from.port) : null;
-      const wiredCam = camValue && typeof camValue === 'object' && 'kind' in camValue && camValue.kind === 'camera' ? (camValue as CameraValue) : null;
-      let camera: CameraValue;
-      let subject: V3;
+
+  /**
+   * Ask the engine at `seconds`. Without `prev`: everything, noting what changes with time. With it (playback): only what moves, and
+   * the framing stays that of the paused models.
+   */
+  const ask = async (seconds: number, prev: World | null): Promise<World | null> => {
+    const at = { seconds, item: ed.state.item };
+    let varied = false;
+    const evaluate = (node: string, port: string) =>
+      io.evaluate(graph, path.length ? [...path, node].join('/') : node, { port, ...at, onVaries: (v) => { if (v) varied = true; } }).catch(() => null);
+    /** Run `f` and say whether anything it asked for changes with time (one question at a time, so the flag is its own). */
+    const watch = async <T,>(f: () => Promise<T>): Promise<[T, boolean]> => {
+      varied = false;
+      const out = await f();
+      return [out, varied];
+    };
+    const node = ed.level.nodes.find((n) => n.id === host.id);
+    if (!node) return null;
+    const def = defOf(io.registry, node)!;
+    const hostKeys = keyedSettings(ed.level, host.id, def);
+    const p = paramsWithKeys(ed.level, host.id, def, hostKeys, keyClockOf(ed.state.graph.project, seconds));
+    const camEdge = ed.level.edges.find((e) => e.to.node === host.id && e.to.port === 'camera');
+    const usesCam = !!camEdge && (host.kind === 'scene' || p.useCamera === true);
+    let camera = prev?.camera ?? RELIGHT_CAMERA;
+    let subject: V3 = prev?.subject ?? [0, 0, 0];
+    let parts = prev?.parts ?? [];
+    let wiredCam: CameraValue | null = null;
+    let camVaries = false;
+    if (!prev || prev.moves.camera) {
+      if (usesCam) {
+        const [v, varies] = await watch(() => evaluate(camEdge!.from.node, camEdge!.from.port));
+        if (v && typeof v === 'object' && 'kind' in v && v.kind === 'camera') wiredCam = v as CameraValue;
+        camVaries = varies;
+      }
       if (host.kind === 'relight') {
         camera = wiredCam ?? RELIGHT_CAMERA;
         // as the node does: other lenses count as a normal one
         if (camera.projection !== 'orthographic' && camera.projection !== 'perspective') camera = { ...camera, projection: 'perspective' };
         subject = camera.target;
       } else {
-        const parts: ModelPart[] = [];
-        for (const e of ed.level.edges.filter((x) => x.to.node === host.id && x.to.port === 'models')) {
-          const m = (await evaluate(e.from.node, e.from.port)) as ModelValue | null;
-          if (m?.kind === 'model') parts.push(...m.parts);
+        if (!prev) {
+          parts = [];
+          for (const e of ed.level.edges.filter((x) => x.to.node === host.id && x.to.port === 'models')) {
+            const m = (await evaluate(e.from.node, e.from.port)) as ModelValue | null;
+            if (m?.kind === 'model') parts.push(...m.parts);
+          }
         }
         const f = sceneFraming(p as never, parts, width, height);
         camera = wiredCam ?? f.camera;
-        subject = [0, 1, 2].map((i) => (f.min[i] + f.max[i]) / 2) as V3;
+        if (!prev) subject = [0, 1, 2].map((i) => (f.min[i] + f.max[i]) / 2) as V3;
       }
-      const moved: World['carried'] = {};
-      for (const l of carried) {
+    }
+    const moved: World['carried'] = { ...prev?.carried };
+    const carriedVaries = new Set<string>();
+    for (const l of carried) {
+      if (prev && !prev.moves.carried.includes(l.id)) continue;
+      const [both, varies] = await watch(async () => {
         const own = (await evaluate(l.id, 'model')) as ModelValue | null;
-        const fed = l.via ? ((await evaluate(l.feed.from.node, l.feed.from.port)) as ModelValue | null) : own;
-        const mine = own?.parts.find((q) => q.light)?.light;
-        const key = JSON.stringify(mine);
-        const part = fed?.parts.find((q) => q.light && JSON.stringify(q.light) === key);
-        if (part?.light) moved[l.id] = partPlace(part.matrix, part.light);
+        return [own, l.via ? ((await evaluate(l.feed.from.node, l.feed.from.port)) as ModelValue | null) : own] as const;
+      });
+      if (varies) carriedVaries.add(l.id);
+      const [own, fed] = both;
+      const mine = own?.parts.find((q) => q.light)?.light;
+      const key = JSON.stringify(mine);
+      const part = fed?.parts.find((q) => q.light && JSON.stringify(q.light) === key);
+      if (part?.light) moved[l.id] = partPlace(part.matrix, part.light);
+      else delete moved[l.id];
+    }
+    const vals: World['vals'] = { ...prev?.vals };
+    const valueVaries = new Set<string>();
+    for (const b of base) {
+      if (prev && !prev.moves.vals.includes(b.ref.id)) continue;
+      delete vals[b.ref.id];
+      for (const [k, x] of b.offsets) {
+        const [v, varies] = await watch(() => evaluate(x.edge.from.node, x.edge.from.port));
+        if (varies) valueVaries.add(b.ref.id);
+        const n = x.kind === 'vector' ? (Array.isArray(v) ? (v[x.index] as unknown) : null) : v;
+        if (typeof n === 'number' && Number.isFinite(n)) (vals[b.ref.id] ??= {})[k] = n;
       }
-      const vals: Record<string, Record<string, number>> = {};
-      for (const b of base) {
-        for (const [k, x] of b.offsets) {
-          const v = await evaluate(x.edge.from.node, x.edge.from.port);
-          const n = x.kind === 'vector' ? (Array.isArray(v) ? (v[x.index] as unknown) : null) : v;
-          if (typeof n === 'number' && Number.isFinite(n)) (vals[b.ref.id] ??= {})[k] = n;
-        }
-      }
-      if (dead) return;
-      setWorld({ sig, camera, subject, carried: moved });
-      setWireVals(vals);
-    })();
+    }
+    const moves = prev?.moves ?? whatMoves({
+      wiredCamera: usesCam,
+      cameraVaries: camVaries,
+      hostKeyed: hostKeys.size > 0,
+      lamps: base.map((b) => ({ id: b.ref.id, keyed: b.keyed.size > 0, valueVaries: valueVaries.has(b.ref.id), carriedVaries: carriedVaries.has(b.ref.id) })),
+    });
+    return { sig, graph, sources, seconds, camera, subject, parts, carried: moved, vals, moves };
+  };
+  const askRef = useRef(ask);
+  askRef.current = ask;
+  const tracked = async (seconds: number, prev: World | null) => {
+    busy.current++;
+    try {
+      return await askRef.current(seconds, prev);
+    } finally {
+      busy.current--;
+    }
+  };
+
+  useEffect(() => {
+    if (stopDrag.current) return;
+    const w = worldRef.current;
+    // playing with nothing edited: the paused answers stand, and the loop below refreshes what moves
+    if (io.player.getState().playing && w && w.sig === sig && w.graph === graph && w.sources === sources) return;
+    let dead = false;
+    void tracked(io.player.getState().seconds, null).then((next) => { if (next && !dead) put(next); });
     return () => { dead = true; };
-    // the clock stands still while playing on purpose: one evaluation per shown frame would only get in the player's way
+    // the clock stands still while playing on purpose: the loop below asks for what moves
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sig, graph, seconds, playing, sources, dragging === null]);
 
+  const live = playing && !slow && !!world && world.sig === sig && anythingMoves(world.moves);
+  useEffect(() => {
+    if (!live) return;
+    let dead = false;
+    let raf = 0;
+    let asked = NaN;
+    const times: number[] = [];
+    const tick = () => {
+      raf = requestAnimationFrame(tick);
+      const st = io.player.getState();
+      const prev = worldRef.current;
+      if (!st.playing || busy.current || stopDrag.current || st.seconds === asked || !prev) return;
+      asked = st.seconds;
+      const t0 = performance.now();
+      void tracked(asked, prev).then((next) => {
+        if (dead || !next || !io.player.getState().playing) return;
+        times.push(performance.now() - t0);
+        if (times.length > SLOW_ANSWER_COUNT) times.shift();
+        if (answersTooSlow(times)) setSlow(true);
+        else put(next);
+      });
+    };
+    tick();
+    return () => { dead = true; cancelAnimationFrame(raf); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live, sig, graph]);
+
+  const lensFor = (w: World) => lensOf(host.kind === 'scene' ? effectiveCamera(w.camera, orbitCam) : w.camera, width, height);
   const lens: Lens | null = useMemo(
-    () => (world && world.sig === sig ? lensOf(host.kind === 'scene' ? effectiveCamera(world.camera, orbitCam) : world.camera, width, height) : null),
+    () => (world && world.sig === sig ? lensFor(world) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [world, sig, host.kind, orbitCam, width, height],
   );
 
@@ -195,20 +299,20 @@ function Lamps({ host, stage, width, height }: { host: LightHost; stage: RefObje
   }, []);
 
   // a thumbnail-sized picture (a phone with the Inspector up) has no room for handles: they would only cover it
-  if (!lens || !rect || !world || Math.min(rect.w, rect.h) < 90) return <div ref={root} className="rs-giz rs-lights" />;
+  if (!lens || !rect || !world || (slow && playing) || Math.min(rect.w, rect.h) < 90) return <div ref={root} className="rs-giz rs-lights" />;
 
-  const views: LampView[] = base.map((b) => {
+  const viewOf = (b: (typeof base)[number], w: World, at: number | null): LampView => {
     const id = b.ref.id;
-    const shown = paramsWithKeys(ed.level, id, b.def, b.keyed, ed.keyClock());
-    const params = { ...shown, ...(wireVals[id] ?? {}), ...(over?.node === id ? over.v : {}) };
-    const real = world.carried[id];
+    const shown = paramsWithKeys(ed.level, id, b.def, b.keyed, at === null ? ed.keyClock() : keyClockOf(ed.state.graph.project, at));
+    const params = { ...shown, ...(w.vals[id] ?? {}), ...(over?.node === id ? over.v : {}) };
+    const real = w.carried[id];
     const pos: V3 = real ? real.pos : [num(params, 'posX'), num(params, 'posY'), num(params, 'posZ')];
     let aim: V3 = [num(params, 'aimX'), num(params, 'aimY'), num(params, 'aimZ')];
     if (real) {
       const reach = Math.hypot(aim[0] - num(params, 'posX'), aim[1] - num(params, 'posY'), aim[2] - num(params, 'posZ')) * real.scale;
       aim = [0, 1, 2].map((i) => pos[i] + real.dir[i] * reach) as V3;
     }
-    const stuck = (keys: string[]) => keys.some((k) => b.wired.has(k) && !b.keyed.has(k) && !(b.offsets.has(k) && k in (wireVals[id] ?? {})));
+    const stuck = (keys: string[]) => keys.some((k) => b.wired.has(k) && !b.keyed.has(k) && !(b.offsets.has(k) && k in (w.vals[id] ?? {})));
     const node = nodes.find((n) => n.id === id)!;
     const via = b.ref.via ? nodes.find((n) => n.id === b.ref.via) : null;
     const name = node.label || 'Light';
@@ -218,7 +322,9 @@ function Lamps({ host, stage, width, height }: { host: LightHost; stage: RefObje
         ? 'Moved by its Motion wire: take that wire off to drag it.'
         : stuck(['posX', 'posY', 'posZ']) ? wiredNote(false) : null;
     return { ref: b.ref, def: b.def, params, keyed: b.keyed, offsets: b.offsets, locked, lockedAim: !!b.ref.via || b.ref.motion || stuck(['aimX', 'aimY', 'aimZ']), pos, aim, name };
-  });
+  };
+  // keyed settings at the time the shown camera was asked for, so the two agree while playing
+  const views: LampView[] = base.map((b) => viewOf(b, world, playing ? world.seconds : null));
 
   const coarse = isCoarse();
   const hitR = coarse ? 22 : 13;
@@ -233,6 +339,8 @@ function Lamps({ host, stage, width, height }: { host: LightHost; stage: RefObje
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     e.stopPropagation();
     e.preventDefault();
+    // a press let go of while its paused moment is still being asked for
+    if (stopDrag.current) return;
     const id = v.ref.id;
     if (selected !== id) ed.select([id]);
     setTouched(part);
@@ -242,7 +350,12 @@ function Lamps({ host, stage, width, height }: { host: LightHost; stage: RefObje
       return;
     }
     const keys = part === 'aim' ? ['aimX', 'aimY', 'aimZ'] : ['posX', 'posY', 'posZ'];
-    const start = part === 'aim' ? v.aim : v.pos;
+    let start = part === 'aim' ? v.aim : v.pos;
+    let lns = lens;
+    let params = v.params;
+    // something moving decides where this handle is: stop there first, and drag with that moment's camera
+    const hold = io.player.getState().playing && lampMoves(world.moves, id);
+    let ready = !hold;
     const box = root.current!.parentElement!;
     const win = box.ownerDocument.defaultView ?? window;
     const [x0, y0] = [e.clientX, e.clientY];
@@ -250,10 +363,13 @@ function Lamps({ host, stage, width, height }: { host: LightHost; stage: RefObje
     let cur: V3 = start;
     // where the move in the picture plane counts from
     let from: V3 = start;
-    const offEdge = placeDot(lens, start, { l: rect.l, t: rect.t, w: rect.w, h: rect.h }, rect.bw, rect.bh).off;
     // a dot waiting at the edge comes to the finger; else it keeps its offset from it
-    const shown = projectPoint(lens, start);
-    let grab = offEdge && shown.visible ? { x: shown.x, y: shown.y } : frameOf(e);
+    const grabAt = () => {
+      const shown = projectPoint(lns, start);
+      const offEdge = placeDot(lns, start, { l: rect.l, t: rect.t, w: rect.w, h: rect.h }, rect.bw, rect.bh).off;
+      return offEdge && shown.visible ? { x: shown.x, y: shown.y } : frameOf({ clientX: x0, clientY: y0 });
+    };
+    let grab = grabAt();
     let dy0 = y0;
     let last = { x: x0, y: y0 };
     const write = (p: V3) => {
@@ -268,9 +384,8 @@ function Lamps({ host, stage, width, height }: { host: LightHost; stage: RefObje
     };
     const startMoving = () => {
       if (drag) return;
-      if (v.keyed.size && playing) io.player.pause();
       ed.beginHold();
-      drag = startDrag(ed, id, v.params, v.keyed, new Set(v.offsets.keys()));
+      drag = startDrag(ed, id, params, v.keyed, new Set(v.offsets.keys()));
       setDragging({ id, part });
     };
     const rebase = () => {
@@ -279,8 +394,9 @@ function Lamps({ host, stage, width, height }: { host: LightHost; stage: RefObje
       dy0 = last.y;
     };
     const deeper = (factor: number) => {
+      if (!ready) return;
       startMoving();
-      write(dragDepth(lens, cur, factor));
+      write(dragDepth(lns, cur, factor));
       rebase();
     };
     wheelRef.current = deeper;
@@ -318,33 +434,66 @@ function Lamps({ host, stage, width, height }: { host: LightHost; stage: RefObje
     win.addEventListener('pointermove', move2, true);
     win.addEventListener('pointerup', up2, true);
     win.addEventListener('pointercancel', up2, true);
+    /** Move to where the finger is (`last`). */
+    let past = false;
+    const follow = () => {
+      startMoving();
+      if (how === 'depth') write(dragDepth(lns, from, depthFactorForDrag(last.y - dy0)));
+      else {
+        const p = dragMove(lns, from, grab, frameOf({ clientX: last.x, clientY: last.y }));
+        if (p) write(p);
+      }
+    };
+    let gone = false;
+    const settle = (cancelled: boolean) => {
+      if (gone) return;
+      gone = true;
+      stopDrag.current = null;
+      if (drag) ed.endHold(cancelled);
+      setOver(null);
+      setDragging(null);
+    };
+    /** Let go before the paused moment was known: the move still happens once it is. */
+    let released = false;
     const finish = (cancelled: boolean) => {
       win.removeEventListener('pointerdown', down2, true);
       win.removeEventListener('pointermove', move2, true);
       win.removeEventListener('pointerup', up2, true);
       win.removeEventListener('pointercancel', up2, true);
       wheelRef.current = null;
-      stopDrag.current = null;
-      if (drag) ed.endHold(cancelled);
-      setOver(null);
-      setDragging(null);
+      if (!ready && !cancelled && past) released = true;
+      else settle(cancelled);
     };
     const cancel = trackPointer(
       e.nativeEvent,
       (ev) => {
         last = { x: ev.clientX, y: ev.clientY };
         if (pinch !== null) return;
-        if (!drag && Math.hypot(ev.clientX - x0, ev.clientY - y0) < (ev.pointerType === 'mouse' ? 3 : 8)) return;
-        startMoving();
-        if (how === 'depth') write(dragDepth(lens, from, depthFactorForDrag(ev.clientY - dy0)));
-        else {
-          const p = dragMove(lens, from, grab, frameOf(ev));
-          if (p) write(p);
-        }
+        if (!past && Math.hypot(ev.clientX - x0, ev.clientY - y0) < (ev.pointerType === 'mouse' ? 3 : 8)) return;
+        past = true;
+        if (ready) follow();
       },
       (_ev, cancelled) => finish(cancelled),
     );
-    stopDrag.current = () => { cancel(); finish(true); };
+    stopDrag.current = () => { cancel(); finish(true); settle(true); };
+
+    if (hold) {
+      io.player.pause();
+      void tracked(io.player.getState().seconds, null).then((w) => {
+        if (gone) return;
+        if (!w) return settle(true);
+        put(w);
+        const b = base.find((x) => x.ref.id === id)!;
+        const now = viewOf(b, w, w.seconds);
+        lns = lensFor(w);
+        params = now.params;
+        start = cur = from = part === 'aim' ? now.aim : now.pos;
+        grab = grabAt();
+        ready = true;
+        if (past) follow();
+        if (released) settle(false);
+      });
+    }
   };
 
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();

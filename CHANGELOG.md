@@ -19,6 +19,7 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 - Exporting a scan gives the raw render by default: the frames as scanned, straightened, at the full detail of the photos, lossless, with nothing else applied. Choose Full scan or Printed size, and Even out lighting (removes room shadows, not your drawing) is a checkbox, ticked by default. Phone: the top bar on the scan screen shows the scan's name and no longer has a second Export button. Drawing only moved to Advanced. Cleaning up (paper, contrast, upscale) is the second step, Clean up in nodes, whose button is now called Export cleaned-up.
 
 ### Fixed
+- Lights: the handles on the picture follow a moving camera while it plays; in Relight a light far behind draws a soft rim round the subject, and strong colored lights keep their color instead of going white.
 - Smoke in a 3D Scene follows Sunlight (0 = no sun on the smoke), and glows when the sun is behind it. Smoke lit from the front or the side looks as before.
 - A Light no longer turns dark Materials nearly white: it lights the Material's own color and color map, as Raytraced does.
 - **Live sound no longer freezes in a loop.** With Loop on, a microphone drawn through Infinite Zoom, Echo or any other effect that looks back in time moved once per loop and then stood still, up to the whole length of the loop. It now follows the sound on every frame, and the older lines carry on over the loop point instead of being drawn again.
