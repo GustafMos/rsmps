@@ -190,10 +190,8 @@ export default defineNode({
   summary: (p) => {
     const shape = p.startShape === 'recipe' ? modelerShape(p) : null;
     if (shape?.error) return `Recipe: ${shape.error}`;
-    if (shape?.pending) {
-      void loadBooleans();
-      return 'Recipe · loading';
-    }
+    // nothing redraws the node's face when the boolean engine arrives, so no "loading" that would stay there
+    if (shape?.pending) return `from recipe · smooth ${p.smooth}`;
     const n = facesOf(shape?.fromRecipe ? shape.mesh : p.mesh);
     return `${n === 0 ? 'no faces' : n === 1 ? '1 face' : `${n} faces`} · smooth ${p.smooth}`;
   },
