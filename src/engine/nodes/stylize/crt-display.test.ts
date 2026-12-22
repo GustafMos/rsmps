@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { LOOP_SEAM_OK, harness } from '../../testing';
 import { movingBarSource, timeChain } from '../../lib/fx-testutil';
+import { tubeFrame } from '../../lib/tube-testutil';
+import { tubeMotion } from '../../lib/tube-motion';
+import type { TimeInfo } from '../../types';
 
-const OFF = { glow: 0, halation: 0, vignette: 0, convergence: 0, curveX: 0, curveY: 0, cornerRadius: 0, maskType: 'none', blackLevel: 0, saturation: 1 };
+const OFF = { glow: 0, halation: 0, vignette: 0, convergence: 0, curveX: 0, curveY: 0, cornerRadius: 0, maskType: 'none', blackLevel: 0, saturation: 1, motion: 0 };
 
 describe('crt-display', () => {
   it('Auto output size enlarges small pixel art by a whole number', async () => {
@@ -98,11 +101,11 @@ describe('crt-display', () => {
     expect(a.at(32 + 14, 32)[0]).toBeGreaterThan(b.at(32 + 14, 32)[0] + 5);
     const outs = new Set<string>();
     for (const preset of ['arcade', 'consumer', 'trinitron', 'portable', 'terminal', 'lcd']) {
-      const px = await t.pixels((await t.run('crt-display', { preset }, { image: src })).image as never);
+      const px = await t.pixels((await t.run('crt-display', { preset, motion: 0 }, { image: src })).image as never);
       outs.add(Array.from(px.at(30, 20)).join());
     }
     expect(outs.size).toBeGreaterThan(3);
-    const term = await t.pixels((await t.run('crt-display', { preset: 'terminal' }, { image: t.solid(16, 16, [200, 100, 200, 255]) })).image as never);
+    const term = await t.pixels((await t.run('crt-display', { preset: 'terminal', motion: 0 }, { image: t.solid(16, 16, [200, 100, 200, 255]) })).image as never);
     const c = term.at(60, 60);
     expect(c[1]).toBeGreaterThan(c[0]);
     expect(c[1]).toBeGreaterThan(c[2]);
@@ -137,13 +140,29 @@ describe('crt-display', () => {
   });
 });
 
+describe('crt-display refresh roll', () => {
+  it('at 0 there is no band and the rest still moves; raised, the band moves down', async () => {
+    const t = await harness();
+    const src = t.solid(32, 32, [140, 140, 140, 255]);
+    const base = { ...OFF, motion: 1, flicker: 0, jitter: 0, grain: 0, scanStrength: 0, outputScale: 'same' };
+    expect((await t.loopCheck('crt-display', { ...base, roll: 0 }, { image: src })).motion).toBe(0);
+    expect((await t.loopCheck('crt-display', { ...base, roll: 0, grain: 1 }, { image: src })).motion).toBeGreaterThan(0.5);
+    const brightest = async (seconds: number) => {
+      const px = await t.pixels((await t.run('crt-display', { ...base, roll: 1, rollCycles: 1 }, { image: src }, { seconds, project: { duration: 4 } })).image as never);
+      const col = Array.from({ length: 32 }, (_, y) => px.at(16, y)[1]);
+      return col.indexOf(Math.max(...col));
+    };
+    expect(await brightest(3)).toBeGreaterThan((await brightest(1.5)) + 6);
+  });
+});
+
 describe('crt-display flat screen', () => {
   it('Curved screen off fills the frame to the corners with any preset; on, the corners are cut out', async () => {
     const t = await harness();
     const src = t.solid(160, 120, [200, 200, 200, 255]);
     for (const preset of ['arcade', 'portable', 'consumer']) {
-      const curved = await t.pixels((await t.run('crt-display', { preset, outputScale: 'same' }, { image: src })).image as never);
-      const flat = await t.pixels((await t.run('crt-display', { preset, outputScale: 'same', curved: false }, { image: src })).image as never);
+      const curved = await t.pixels((await t.run('crt-display', { preset, outputScale: 'same', motion: 0 }, { image: src })).image as never);
+      const flat = await t.pixels((await t.run('crt-display', { preset, outputScale: 'same', curved: false, motion: 0 }, { image: src })).image as never);
       const lum = (c: number[]) => c[0] + c[1] + c[2];
       expect(lum(flat.at(1, 1)) + lum(flat.at(158, 118))).toBeGreaterThan(lum(curved.at(1, 1)) + lum(curved.at(158, 118)) + 60);
       expect(flat.at(0, 0)[3]).toBe(255);
@@ -166,8 +185,8 @@ describe('crt-display glow quality', () => {
     ];
     for (const [name, params, [w, h], bound] of cases) {
       const src = picture(w, h)(t);
-      const fast = await t.pixels((await t.run('crt-display', params, { image: src })).image as never);
-      const precise = await t.pixels((await t.run('crt-display', { ...params, glowQuality: 'precise' }, { image: src })).image as never);
+      const fast = await t.pixels((await t.run('crt-display', { ...params, motion: 0 }, { image: src })).image as never);
+      const precise = await t.pixels((await t.run('crt-display', { ...params, motion: 0, glowQuality: 'precise' }, { image: src })).image as never);
       let sum = 0;
       for (let i = 0; i < fast.data.length; i++) sum += Math.abs(fast.data[i] - precise.data[i]);
       const mean = sum / fast.data.length;
@@ -187,5 +206,112 @@ describe('crt-display glow quality', () => {
       expect(Math.abs(fast.at(64 + d, 64)[0] - fast.at(64, 64 + d)[0]), `even +${d}`).toBeLessThan(6);
     }
     expect(precise.at(64 + 14, 64)[0]).toBeGreaterThan(20);
+  });
+});
+
+describe('crt-display movement', () => {
+  const means = async (t: Awaited<ReturnType<typeof harness>>, type: string, params: Record<string, unknown>) => {
+    const src = t.solid(32, 32, [150, 150, 150, 255]);
+    const project = { fps: 10, duration: 2, loop: true };
+    const out: number[] = [];
+    for (let f = 0; f < 20; f++) {
+      const px = await t.pixels((await t.run(type, params, { image: src }, { seconds: f / 10, project })).image as never);
+      let sum = 0;
+      for (let i = 0; i < px.data.length; i += 4) sum += px.data[i] + px.data[i + 1] + px.data[i + 2];
+      out.push(sum / (px.data.length / 4));
+    }
+    return out;
+  };
+
+  it('moves over a solid picture, loops, and never changes the mean brightness by more than 10%', async () => {
+    const t = await harness();
+    const src = t.solid(32, 32, [150, 150, 150, 255]);
+    const r = await t.loopCheck('crt-display', { outputScale: '2', motion: 0.5 }, { image: src });
+    expect(r.seam).toBeLessThan(LOOP_SEAM_OK);
+    expect(r.motion).toBeGreaterThan(0.5);
+    // Line jitter 0.6: the most shake without glitches (a roll shows its black bar, which is not a flash of the whole screen)
+    for (const motion of [0.5, 1]) {
+      const m = await means(t, 'crt-display', { outputScale: '2', motion, roll: 1, flicker: 1, jitter: 0.6, grain: 1 });
+      expect(Math.max(...m) / Math.min(...m), `movement ${motion}`).toBeLessThan(1.1);
+    }
+  });
+
+  it('a node saved before Movement stays still, and so does the Clean LCD look', async () => {
+    const t = await harness();
+    const src = t.fromFn(16, 16, (x, y) => [x * 16, y * 16, 128, 255]);
+    const old = await tubeFrame(t, 'crt-display', src, { outputScale: 'same' });
+    expect(old).toEqual(await tubeFrame(t, 'crt-display', src, { outputScale: 'same' }, 0));
+    expect(old).not.toEqual(await tubeFrame(t, 'crt-display', src, { outputScale: 'same' }, 0.5));
+    const lcd = await t.loopCheck('crt-display', { preset: 'lcd', outputScale: 'same', motion: 1 }, { image: src });
+    expect(lcd.motion).toBe(0);
+  });
+});
+
+describe('crt-display glitches', () => {
+  const project = { fps: 10, duration: 4, loop: true };
+  const GLITCHES = ['tear', 'flagging', 'hold', 'colorSlip', 'dropout'] as const;
+  const BASE = { outputScale: 'same', motion: 0.5, jitter: 0.5 };
+  const stripes = (t: Awaited<ReturnType<typeof harness>>) => t.fromFn(64, 64, (x, y) => ((x >> 3) % 2 ? [220, 210, 200, 255] : [60, 70, 80 + y, 255]));
+  const frames = async (t: Awaited<ReturnType<typeof harness>>, params: Record<string, unknown>) => {
+    const src = stripes(t);
+    const out: Uint8ClampedArray[] = [];
+    for (let f = 0; f < 40; f++) out.push((await t.pixels((await t.run('crt-display', params, { image: src }, { seconds: f / 10, project })).image as never)).data);
+    return out;
+  };
+
+  it('each glitch changes some frames of the loop; all together they still loop', async () => {
+    const t = await harness();
+    const calm = await frames(t, BASE);
+    for (const key of GLITCHES) {
+      const on = await frames(t, { ...BASE, [key]: 1 });
+      const changed = on.filter((d, f) => d.some((v, i) => Math.abs(v - calm[f][i]) > 8)).length;
+      expect(changed, key).toBeGreaterThan(2);
+    }
+    const all = Object.fromEntries(GLITCHES.map((k) => [k, 1]));
+    const r = await t.loopCheck('crt-display', { ...BASE, ...all }, { image: stripes(t) }, { frames: 40, fps: 10 });
+    expect(r.seam, r.text).toBeLessThan(LOOP_SEAM_OK);
+  });
+
+  it('Vertical hold rolls one way through whole turns, catches with a small swing, and is locked at the loop seam', () => {
+    for (const L of [1, 2, 4, 10]) {
+      const settings = { motion: 0.5, roll: 0, flicker: 0, jitter: 0.5, grain: 0, rollCycles: 3, hold: 1 };
+      const n = L * 60;
+      const shift = Array.from({ length: n + 1 }, (_, f) => {
+        const seconds = Math.min(L - 1e-6, f / 60);
+        return tubeMotion({ seconds, phase: seconds / L, loopSeconds: L, fps: 60, loopFrames: n } as TimeInfo, settings)!.glitch!.holdShift;
+      });
+      expect(Math.abs(shift[0])).toBeLessThan(0.001);
+      expect(Math.abs(shift[n])).toBeLessThan(0.001);
+      expect(Math.max(...shift), `loop of ${L} s`).toBeGreaterThan(0.9);
+      for (let f = 1; f <= n; f++) {
+        // on the circle: whole turns are the same place. Backwards only in the small swing of the lock.
+        const step = shift[f] - shift[f - 1] - Math.round(shift[f] - shift[f - 1]);
+        expect(step, `loop of ${L} s, frame ${f}`).toBeGreaterThan(-0.01);
+        expect(step).toBeLessThan(0.08);
+      }
+    }
+  });
+
+  it('high Line jitter brings glitches by itself and no frame jumps in brightness', async () => {
+    const at = (seconds: number) => ({ seconds, phase: seconds / 4, loopSeconds: 4, fps: 10, frame: Math.round(seconds * 10) }) as TimeInfo;
+    const settings = { motion: 0.5, roll: 0.2, flicker: 0.5, jitter: 0.5, grain: 0.5, rollCycles: 3, tear: 0, flagging: 0, hold: 0, colorSlip: 0, dropout: 0 };
+    const seen = new Set<string>();
+    for (let f = 0; f < 40; f++) {
+      expect(tubeMotion(at(f / 10), settings)!.glitch).toBeNull();
+      const g = tubeMotion(at(f / 10), { ...settings, jitter: 1 })!.glitch!;
+      for (const k of ['tear', 'flagging', 'holdShift', 'colorSlip', 'dropout'] as const) if (g[k] !== 0) seen.add(k);
+    }
+    expect(seen.size).toBe(5);
+    // every event is over at the edges of its half-second slot
+    for (let s = 0; s < 8; s++) {
+      for (const edge of [s / 2, s / 2 + 0.49999]) {
+        const g = tubeMotion(at(edge), { ...settings, jitter: 1 })!.glitch!;
+        for (const k of ['tear', 'colorSlip', 'dropout'] as const) expect(Math.abs(g[k]), `${k} at ${edge}`).toBeLessThan(0.001);
+      }
+    }
+    const t = await harness();
+    const all = { outputScale: 'same', motion: 1, roll: 1, flicker: 1, jitter: 1, grain: 1, ...Object.fromEntries(GLITCHES.map((k) => [k, 1])) };
+    const means = (await frames(t, all)).map((d) => d.reduce((a, b) => a + b, 0) / d.length);
+    expect(Math.max(...means) / Math.min(...means)).toBeLessThan(1.12);
   });
 });
