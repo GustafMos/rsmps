@@ -15,6 +15,8 @@ const GRID_LONG = 512;
 /** Seconds of motion a streak shows at Streak 1. */
 const SHUTTER = 1 / 40;
 
+/** How faint Catch light may make a drop in the dark, at Catch light 1. */
+const DARK_GAIN = 0.6;
 /** Where the ground starts when no depth is wired: far at this height, nearest at the bottom edge. */
 const HORIZON = 0.62;
 
@@ -65,13 +67,14 @@ export default defineNode({
     amount: { type: 'number', default: 3500, min: 0, max: 400000, softMax: 120000, step: 100, integer: true, label: 'Amount', hint: 'Drops per second. A few thousand is a shower, 100000 and more is a downpour.' },
     speed: { type: 'number', default: 1, min: 0.05, max: 1, step: 0.01, label: 'Slow motion', hint: 'How fast the rain runs. 1 is natural, lower is slow motion.' },
     wind: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Wind', hint: 'Blows the rain left (below 0) or right (above 0).' },
-    size: { type: 'number', default: 2.4, min: 0.5, max: 16, step: 0.1, unit: 'px', label: 'Drop size', hint: 'How thick the drops are. Near drops look bigger than far ones.' },
-    streak: { advanced: true, type: 'number', default: 1, min: 0, max: 4, step: 0.05, label: 'Streak', group: 'Look', hint: 'How long the streaks are. 0 is round drops.' },
+    size: { type: 'number', default: 1.4, absent: 2.4, min: 0.5, max: 16, step: 0.1, unit: 'px', label: 'Drop size', hint: 'How thick the drops are. Near drops look bigger than far ones.' },
+    streak: { advanced: true, type: 'number', default: 1.6, absent: 1, min: 0, max: 4, step: 0.05, label: 'Streak', group: 'Look', hint: 'How long the streaks are. 0 is round drops.' },
     color: { advanced: true, type: 'color', default: [0.86, 0.91, 1, 1], label: 'Color', group: 'Look' },
-    opacity: { advanced: true, type: 'number', default: 0.85, min: 0, max: 1, step: 0.01, label: 'Opacity', group: 'Look' },
+    opacity: { advanced: true, type: 'number', default: 0.6, absent: 0.85, min: 0, max: 1, step: 0.01, label: 'Opacity', group: 'Look' },
     lit: { advanced: true, type: 'number', default: 0.7, absent: 0, min: 0, max: 1, step: 0.01, label: 'Catch light', group: 'Look', hint: 'Drops take the light of the picture around them: bright and coloured near lamps, faint in the dark.', aka: ['lamp light', 'glow', 'night rain'] },
     rings: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Rings', group: 'Landing', hint: 'Rings spreading where drops hit ground that faces up. For wet streets and puddles.', aka: ['ripples', 'puddle rings'] },
     splash: { advanced: true, type: 'number', default: 0.6, min: 0, max: 1, step: 0.01, label: 'Splash', group: 'Landing', hint: 'How many drops burst when they hit. The others run along the surface and drip off.' },
+    splashDetail: { advanced: true, type: 'number', default: 1, absent: 0, min: 0, max: 1, step: 0.01, label: 'Splash detail', group: 'Landing', hint: 'Splashes and run-off break into fine, thin spray. 0 gives round beads.', aka: ['fine spray', 'droplets', 'splash crown', 'mist'] },
     grip: { advanced: true, type: 'number', default: 0.15, min: 0, max: 1, step: 0.01, label: 'Grip', group: 'Landing', hint: 'How much water clings. Higher runs off more slowly.' },
     thickness: { advanced: true, type: 'number', default: 0.35, min: 0.02, max: 1, step: 0.01, label: 'Surface depth', group: 'Landing', hint: 'How far behind a surface, in depth, rain still hits it. Rain farther back passes behind the thing.' },
     zFar: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Farthest rain', group: 'Depth spread', hint: 'Rain only falls from this depth (0 = far, black in the depth map)...' },
@@ -109,7 +112,7 @@ export default defineNode({
       aspect,
       ctx.inputSignature('depth', { ignoreLiveTick: true }),
       () => {
-        const look = { widthPx: p.size, shutter: SHUTTER * p.streak * (0.25 + 0.75 * p.speed), color: p.color as number[], opacity: p.opacity, gravity: p.gravity, rings: p.rings };
+        const look = { widthPx: p.size, shutter: SHUTTER * p.streak * (0.25 + 0.75 * p.speed), color: p.color as number[], opacity: p.opacity, gravity: p.gravity, rings: p.rings, detail: p.splashDetail };
         if (!wired) return drawRain(gpu, run, depth.texture, rain, look);
         // a live picture can be remembered behind things that move; anything else is decided by its frame alone, so export and scrubbing agree
         const live = ctx.inputIsLive('image') || ctx.inputIsLive('depth') ? { key: `${t.frame}|${ctx.inputSignature('image')}|${ctx.inputSignature('depth')}`, fps: t.fps } : undefined;
@@ -118,7 +121,7 @@ export default defineNode({
     );
     gpu.recycle(depth);
     const under = relief ?? pic;
-    // the light the drops catch: what is behind them (the turned picture through a wired camera), small and soft
+    // the light the drops catch: what is under the rain (through a camera: the relief), small and soft
     const lit = pic && p.lit > 0 ? p.lit : 0;
     const k = 72 / Math.max(out.width, out.height);
     const glow = lit
@@ -163,9 +166,10 @@ export default defineNode({
   }
   let l = near / 9.0 * 0.5 + halo / 16.0 * 0.9;
   let lum = dot(l, vec3f(0.2126, 0.7152, 0.0722));
-  // faint in the dark, strong and tinted where a lamp is
-  let gain = mix(1.0, min(0.25 + 4.5 * lum * lum + 2.0 * lum, 2.6), u.lit);
-  let tint = mix(vec3f(1.0), l / max(lum, 0.001) * 0.6 + 0.4, u.lit * 0.8);
+  // fainter in the dark (never below DARK_GAIN, or night rain without a lamp is gone), strong and tinted where a lamp is
+  let gain = mix(1.0, clamp(0.25 + 4.5 * lum * lum + 2.0 * lum, ${DARK_GAIN}, 2.6), u.lit);
+  // (too dark to have a colour: no tint, which would only darken the drops further)
+  let tint = mix(vec3f(1.0), l / max(lum, 0.001) * 0.6 + 0.4, u.lit * 0.8 * smoothstep(0.015, 0.12, lum));
   let a = min(r.a * gain, 1.0);
   return vec4f(r.rgb * (a / max(r.a, 0.0001)) * tint + b.rgb * (1.0 - a), a + b.a * (1.0 - a));`
       : 'return r + b * (1.0 - r.a);'

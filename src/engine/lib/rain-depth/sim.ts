@@ -22,6 +22,8 @@ const MAX_WARM = 4000;
 /** Loop-off cycle of the birth schedule, in steps. */
 const FREE_CYCLE = 65536;
 const SLICES = 32;
+/** The least a thin drop's alpha falls to with its width, in the fine look (detail above 0). */
+const MIN_ALPHA = 0.4;
 const STRIDE = 256;
 const MAX_RUNS = 4;
 
@@ -233,7 +235,12 @@ fn main(@builtin(global_invocation_id) id: vec3u, @builtin(num_workgroups) nw: v
 
 /**
  * Where one drop (or splash bead) is in the picture: head, dir, len, rad, alpha in picture pixels. Both draws (flat, and draw3d.ts) use this
- * text inside their vertex shader, with `d`, `kind`, `part`, `ii` and `u.size / widthPx / shutter / grav` in scope.
+ * text inside their vertex shader, with `d`, `kind`, `part`, `ii` and `u.size / widthPx / shutter / grav / detail` in scope.
+ * `detail` 0 = a splash is three round beads and run-off is round, as before the setting; 1 = fine thin spray.
+ *
+ * A scaled-down preview makes drops narrower than a pixel: they are drawn about a pixel wide (the floor on `rad`), and their alpha follows the
+ * width only down to MIN_ALPHA, so thin rain does not vanish. (With detail 0 the alpha follows the width all the way, so projects saved
+ * before these settings are drawn exactly as they were at every size.)
  */
 export const DROP_SHAPE = /* wgsl */ `  let z = d.pos.z;
   let s = 0.35 + 1.25 * z;
@@ -242,7 +249,7 @@ export const DROP_SHAPE = /* wgsl */ `  let z = d.pos.z;
   var dir = vec2f(0.0, 1.0);
   var len = 0.0;
   var rad = max(w * 0.5, 0.6);
-  var alpha = min(1.0, w / 1.2);
+  var alpha = clamp(w / 1.2, select(0.0, ${MIN_ALPHA}, u.detail > 0.0), 1.0);
   if (kind < 1.5) {
     let vp = d.vel.xy * u.size.y;
     let sp = length(vp);
@@ -257,7 +264,12 @@ export const DROP_SHAPE = /* wgsl */ `  let z = d.pos.z;
     len = min(sp * u.shutter, w * 3.0);
     rad = max(w * 0.85, 1.0);
     alpha = min(1.0, alpha * 1.3) * clamp((d.vel.w - d.pos.w) * 5.0, 0.0, 1.0);
-  } else {
+    if (u.detail > 0.0) {
+      // water running over a thing: a thin trickle, not a row of beads
+      rad = mix(rad, max(w * 0.34, 0.5), u.detail);
+      alpha *= 1.0 - 0.5 * u.detail;
+    }
+  } else if (u.detail <= 0.0) {
     // a splash: three beads thrown up and out from where the drop hit
     let t = d.pos.w;
     let r = hashU(ii * 13u + part);
@@ -269,13 +281,58 @@ export const DROP_SHAPE = /* wgsl */ `  let z = d.pos.z;
     len = min(sp * u.shutter * 0.6, w * 4.0);
     rad = max(w * 0.6, 0.8);
     alpha *= clamp(1.0 - t / d.vel.w, 0.0, 1.0);
+  } else {
+    // a splash: a small crown of five thin droplets, each a streak along its own flight (part 3 is the ring's place)
+    let k = u.detail;
+    let n = select(part, part - 1u, part > 3u);
+    let t = d.pos.w;
+    let r = hashU(ii * 13u + part);
+    // every landing another crown, not the same one again for this slot
+    let q = hashU(r ^ bitcast<u32>(d.vel.w));
+    let side = (f32(n) + rnd(q, 1u)) / 5.0 - 0.5;                    // one in each fifth of the fan
+    let lift = rnd(q, 2u);
+    // most are slow and stay by the landing point, a few fly out
+    let v0 = mix(
+      vec2f((rnd(r, 1u) - 0.5) * 0.9 + d.vel.x, -(0.25 + 0.55 * rnd(r, 2u))),
+      vec2f(side * (0.25 + 0.65 * rnd(q, 3u)) + d.vel.x * 0.6, -(0.16 + 0.55 * lift * lift)),
+      k,
+    ) * s;
+    head += (v0 * t + vec2f(0.0, 0.5 * 4.0 * u.grav * s * t * t)) * u.size.y;
+    let vp = (v0 + vec2f(0.0, 4.0 * u.grav * s * t)) * u.size.y;
+    let sp = length(vp);
+    if (sp > 0.001) { dir = vp / sp; }
+    len = mix(min(sp * u.shutter * 0.6, w * 4.0), min(sp * u.shutter * (0.35 + 0.4 * rnd(q, 4u)), w * 5.0), k);
+    rad = mix(max(w * 0.6, 0.8), max(w * (0.2 + 0.2 * rnd(q, 5u)), 0.5), k);
+    let life = d.vel.w * mix(1.0, 0.45 + 0.55 * rnd(q, 6u), k);
+    let fade = clamp(1.0 - t / life, 0.0, 1.0);
+    alpha *= fade * mix(1.0, mix(0.55, 1.0, z) * (0.65 + 0.35 * rnd(q, 7u)), k);
+    if (part >= 3u) { alpha *= k; }
   }
 `;
 
 export const DRAW_COMMON = COMMON;
 
+/**
+ * A ring spreading where a drop hit water or ground, only where the surface faces up (it keeps coming nearer below). Shared by both draws,
+ * with `d`, `o` (returned when there is no ring here), `u.size / widthPx / rings` and `depthTex` in scope. Gives head, grow (radius in
+ * pixels), ringAlpha, and the depth texel `at` of the landing point.
+ */
+export const RING_SHAPE = /* wgsl */ `    let w = max(u.widthPx * (0.35 + 1.25 * d.pos.z), 0.05);
+    let head = d.pos.xy * u.size;
+    let t = d.pos.w;
+    let dims = vec2f(textureDimensions(depthTex));
+    let at = vec2i(clamp(d.pos.xy * dims, vec2f(0.0), dims - 1.0));
+    let below = min(at.y + 12, i32(dims.y) - 1);
+    if (textureLoad(depthTex, vec2i(at.x, below), 0).r - textureLoad(depthTex, at, 0).r < 0.008) { return o; }
+    let grow = (2.0 + 9.0 * t / d.vel.w) * w;
+    let ringAlpha = u.rings * clamp(w / 1.2, ${MIN_ALPHA}, 1.0) * clamp(1.0 - t / d.vel.w, 0.0, 1.0);
+`;
+
+/** Vertices per drop: three quads; a fourth for the ring; six (the ring's place and two more droplets) for fine splashes. */
+export const rainVertices = (look: RainLook) => ((look.detail ?? 0) > 0 ? 36 : (look.rings ?? 0) > 0 ? 24 : 18);
+
 const DRAW = /* wgsl */ `${COMMON}
-struct V { size: vec2f, widthPx: f32, shutter: f32, color: vec4f, opacity: f32, grav: f32, rings: f32, pad1: f32 }
+struct V { size: vec2f, widthPx: f32, shutter: f32, color: vec4f, opacity: f32, grav: f32, rings: f32, detail: f32 }
 @group(0) @binding(0) var<uniform> u: V;
 @group(0) @binding(1) var<storage, read> drops: array<Drop>;
 @group(0) @binding(2) var depthTex: texture_2d<f32>;
@@ -295,22 +352,13 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Out {
   let d = drops[ii];
   let kind = d.vel.z;
   let part = vi / 6u;
-  if (kind < 0.5 || (part > 0u && kind < 2.5) || (part == 3u && u.rings <= 0.0)) { return o; }
+  if (kind < 0.5 || (part > 0u && kind < 2.5) || (part == 3u && u.rings <= 0.0) || (part > 3u && u.detail <= 0.0)) { return o; }
   let corner = array<vec2f, 6>(vec2f(0, -1), vec2f(1, -1), vec2f(0, 1), vec2f(0, 1), vec2f(1, -1), vec2f(1, 1))[vi % 6u];
   if (part == 3u) {
-    // a ring spreading where the drop hit water or ground: only where the surface faces up (it keeps coming nearer below)
-    let t = d.pos.w;
-    let rw = max(u.widthPx * (0.35 + 1.25 * d.pos.z), 0.05);
-    let at0 = d.pos.xy * u.size;
-    let dims = vec2f(textureDimensions(depthTex));
-    let at = vec2i(clamp(d.pos.xy * dims, vec2f(0.0), dims - 1.0));
-    let below = min(at.y + 12, i32(dims.y) - 1);
-    if (textureLoad(depthTex, vec2i(at.x, below), 0).r - textureLoad(depthTex, at, 0).r < 0.008) { return o; }
-    let grow = (2.0 + 9.0 * t / d.vel.w) * rw;
-    let q = at0 + vec2f(corner.x * 2.0 - 1.0, corner.y * 0.34) * (grow + 2.0);
+${RING_SHAPE}    let q = head + vec2f(corner.x * 2.0 - 1.0, corner.y * 0.34) * (grow + 2.0);
     o.clip = vec4f(q.x / u.size.x * 2.0 - 1.0, 1.0 - q.y / u.size.y * 2.0, 0.0, 1.0);
-    o.local = vec2f(q.x - at0.x, (q.y - at0.y) / 0.34);
-    o.shape = vec3f(-1.0, grow, u.rings * min(1.0, rw / 1.2) * clamp(1.0 - t / d.vel.w, 0.0, 1.0));
+    o.local = vec2f(q.x - head.x, (q.y - head.y) / 0.34);
+    o.shape = vec3f(-1.0, grow, ringAlpha);
     o.z = d.pos.z + 0.02;
     return o;
   }
@@ -528,6 +576,8 @@ export interface RainLook {
   gravity: number;
   /** Rings where drops land on upward surfaces, 0..1. */
   rings?: number;
+  /** Fine splashes and run-off, 0..1 (0 = round beads). */
+  detail?: number;
 }
 
 /** Draw the drops into `target` (cleared first), premultiplied, in one instanced pass. */
@@ -547,7 +597,7 @@ export function drawRain(gpu: NodeGpu, run: RainRun, depth: GPUTexture, target: 
   }
   let smp = samplers.get(device);
   if (!smp) samplers.set(device, (smp = device.createSampler({ magFilter: 'linear', minFilter: 'linear' })));
-  const data = new Float32Array([target.width, target.height, look.widthPx, look.shutter, look.color[0], look.color[1], look.color[2], look.color[3] ?? 1, look.opacity, look.gravity, look.rings ?? 0, 0]);
+  const data = new Float32Array([target.width, target.height, look.widthPx, look.shutter, look.color[0], look.color[1], look.color[2], look.color[3] ?? 1, look.opacity, look.gravity, look.rings ?? 0, look.detail ?? 0]);
   const ubo = gpu.scratch(data.byteLength, GPUBufferUsage.UNIFORM, 'rain draw');
   device.queue.writeBuffer(ubo, 0, data);
   const group = device.createBindGroup({
@@ -564,7 +614,7 @@ export function drawRain(gpu: NodeGpu, run: RainRun, depth: GPUTexture, target: 
   if (run.count > 0) {
     rp.setPipeline(pipe);
     rp.setBindGroup(0, group);
-    rp.draw(24, run.count);
+    rp.draw(rainVertices(look), run.count);
   }
   rp.end();
   device.queue.submit([enc.finish()]);
