@@ -14,6 +14,13 @@ Draw on the picture: a new Draw node with a pen, shapes and an eraser.
 - **Drawn** goes from 0 to 1: animate it and the drawing draws itself. The Path output gives the lines to Follow Path and other path nodes.
 - Layers: **+ Layer, Drawing** adds an empty drawing with the Pen ready, so you can draw over your picture.
 
+### Changed
+- Rain and other loose drops in Liquid 3D show as small clear lenses of mixed sizes, half sunk into what they sit on. Pools keep their smooth surface.
+- Liquid 3D: Rain on it adds a Sky when it makes a new 3D Scene, and rains wider than the model. The built-in camera of a 3D Scene frames the models, not the shower.
+
+### Fixed
+- Raindrops no longer stop in empty air beside a model.
+
 ## [0.90.0-beta.50] - 2026-12-22
 
 A Layers panel with effect layers, groups and copies for 3D models, a cloud sky around the camera, and rain that lands on the model.
