@@ -19,6 +19,17 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 ### Fixed
 - **Live sound no longer freezes in a loop.** With Loop on, a microphone drawn through Infinite Zoom, Echo or any other effect that looks back in time moved once per loop and then stood still, up to the whole length of the loop. It now follows the sound on every frame, and the older lines carry on over the loop point instead of being drawn again.
 
+## [0.90.0-beta.48] - 2026-12-22
+
+Blend, opacity and hide for each layer of Stack Layers.
+
+### Added
+- **Blend, Opacity and Hide for each layer in Stack Layers.** Every row of the Layers list in the panel now has an eye, a Blend mode (Normal, Add, Multiply, Screen, Overlay, Darken, Lighten, Difference) and an Opacity slider. The bottom row has the eye and Opacity. The settings stay with their layer when you reorder or remove layers.
+- **Top mask on Stack Layers.** Wire a mask (or a picture) into Top mask to limit where the top layer shows.
+
+### Changed
+- Stack Layers' old Opacity setting is now called **Upper opacity**: it applies to every layer above the bottom one that has no opacity of its own. Projects saved before look the same.
+
 ## [0.90.0-beta.47] - 2026-12-22
 
 One cover, three results for a record; simulations that loop without a jump; Image to 3D cuts at depth jumps.
