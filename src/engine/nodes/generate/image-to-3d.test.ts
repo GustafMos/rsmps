@@ -2,6 +2,9 @@ import { expect, it } from 'vitest';
 import { harness } from '../../testing';
 import { sheet, writePng, type Img } from '../../lib/gen-3d-testutil';
 import { bakeSheets } from '../../lib/depth-cut';
+import { cameraUniforms, resolveCamera } from '../../lib/gen-3d';
+import { rotationZYX } from '../../lib/gen-common';
+import imageTo3d from './image-to-3d.node';
 import { addNode, connect, createGraph } from '../../graph';
 import { gridFor, occupancy, signedField, signedFieldOfImage, silhouetteGrid } from '../../lib/gen-sdf2d';
 import { defineNode } from '../../define';
@@ -11,6 +14,7 @@ let shared: ReturnType<typeof harness> | null = null;
 const H = () => (shared ??= harness());
 const proj = { width: 128, height: 128 };
 const front = { rotX: 0, rotY: 0, rotZ: 0, cameraType: 'orthographic', scale: 0.5, ambient: 1, specular: 0, ao: 0 };
+const defaults = Object.fromEntries(Object.entries(imageTo3d.params ?? {}).map(([k, v]) => [k, (v as { default: unknown }).default]));
 const at = (px: Img, x: number, y: number) => {
   const i = (y * px.width + x) * 4;
   return [px.data[i], px.data[i + 1], px.data[i + 2], px.data[i + 3]];
@@ -203,8 +207,9 @@ it('the limited-reach field equals the full field near the edge and never oversh
   expect(worstOne).toBeLessThan(0.01); // folding the occupancy pass in changes nothing
 });
 
-// Sample points (x, y, r, g, b, a) of pictures rendered before the field was made cheaper.
-const GOLDEN: Record<string, number[][]> = {"default-logo":[[242,100,191,159,159,8],[253,104,108,212,199,255],[243,107,255,209,55,255],[258,109,175,214,107,255],[264,111,242,216,147,255],[262,113,227,216,177,255],[252,115,129,213,200,255],[233,117,176,208,216,255],[210,119,155,204,229,255],[249,120,111,212,29,255],[216,122,241,205,37,255],[250,123,129,213,78,255],[209,125,166,204,84,255],[241,126,54,70,75,255],[270,127,17,70,42,255],[223,129,19,70,43,255],[259,130,239,217,193,255],[216,132,26,205,208,255],[258,133,236,217,239,255],[214,135,13,205,224,255],[256,136,224,216,33,255],[212,138,251,205,57,255],[252,139,192,215,77,255],[205,141,177,204,107,255],[236,142,35,211,122,255],[264,143,8,70,33,255],[216,145,73,206,171,255],[245,146,138,214,182,255],[275,147,13,70,14,255],[233,149,23,210,229,255],[267,150,3,70,47,255],[232,152,21,210,24,255],[270,153,3,70,48,255],[244,155,151,214,64,255],[226,157,222,209,101,255],[218,159,141,207,137,255],[220,161,51,70,47,255],[234,163,7,70,47,255],[225,166,32,64,32,8],[242,170,60,53,53,34]],"bevel":[[238,103,146,170,182,21],[253,106,96,199,31,255],[230,109,114,207,73,255],[231,111,132,207,109,255],[223,113,44,206,135,255],[261,114,225,222,197,255],[239,116,159,145,128,255],[272,117,114,96,63,255],[242,119,116,95,95,255],[270,120,17,144,156,255],[231,122,44,76,91,255],[255,123,180,215,82,255],[209,125,156,194,76,255],[231,126,32,70,6,255],[259,127,231,216,147,255],[216,129,58,243,196,255],[259,130,238,217,193,255],[218,132,73,222,217,255],[265,133,49,201,214,255],[224,135,22,82,83,255],[271,136,17,70,76,255],[227,138,23,81,88,255],[271,139,16,70,88,255],[227,141,35,93,11,255],[265,142,13,117,42,255],[220,144,113,208,153,255],[241,145,95,213,167,255],[262,146,2,113,74,255],[214,148,59,206,219,255],[237,149,64,212,228,255],[262,150,88,70,60,255],[223,152,174,208,27,255],[251,153,129,141,107,255],[221,155,143,189,61,255],[255,156,69,70,2,255],[237,158,48,151,65,255],[228,160,156,137,80,255],[231,162,119,95,61,255],[247,164,35,70,34,255],[242,168,9,68,43,30]],"relief":[[226,91,131,143,168,255],[234,96,114,91,116,255],[243,99,54,94,37,255],[228,102,69,90,17,255],[250,104,125,130,124,255],[206,107,73,64,56,255],[212,109,3,86,73,255],[210,111,112,90,94,255],[202,113,55,54,5,255],[262,114,45,127,160,255],[245,116,55,211,210,255],[223,118,35,123,135,255],[197,120,43,45,35,255],[247,121,114,105,105,255],[212,123,138,111,56,255],[260,124,7,120,93,255],[222,126,77,138,98,255],[267,127,23,112,81,255],[227,129,22,70,30,255],[270,130,17,70,55,255],[228,132,20,70,39,255],[274,133,17,70,51,255],[233,135,21,70,35,255],[279,136,17,70,42,255],[240,138,57,66,55,255],[202,140,21,141,149,255],[249,141,82,75,60,255],[216,143,57,144,118,255],[265,144,8,70,34,255],[236,146,36,53,1,255],[211,148,120,117,64,255],[264,149,2,70,52,255],[245,151,64,70,8,255],[233,153,36,70,30,255],[229,155,24,70,40,255],[234,157,29,70,37,255],[251,159,56,70,16,255],[229,162,85,70,49,255],[235,165,0,70,48,255],[242,170,70,62,54,33]]};
+// Sample points (x, y, r, g, b, a) of pictures rendered before the field was made cheaper. `relief` was taken again when the Join march
+// stopped running into steep walls: the old points held dark rings on the bump.
+const GOLDEN: Record<string, number[][]> = {"default-logo":[[242,100,191,159,159,8],[253,104,108,212,199,255],[243,107,255,209,55,255],[258,109,175,214,107,255],[264,111,242,216,147,255],[262,113,227,216,177,255],[252,115,129,213,200,255],[233,117,176,208,216,255],[210,119,155,204,229,255],[249,120,111,212,29,255],[216,122,241,205,37,255],[250,123,129,213,78,255],[209,125,166,204,84,255],[241,126,54,70,75,255],[270,127,17,70,42,255],[223,129,19,70,43,255],[259,130,239,217,193,255],[216,132,26,205,208,255],[258,133,236,217,239,255],[214,135,13,205,224,255],[256,136,224,216,33,255],[212,138,251,205,57,255],[252,139,192,215,77,255],[205,141,177,204,107,255],[236,142,35,211,122,255],[264,143,8,70,33,255],[216,145,73,206,171,255],[245,146,138,214,182,255],[275,147,13,70,14,255],[233,149,23,210,229,255],[267,150,3,70,47,255],[232,152,21,210,24,255],[270,153,3,70,48,255],[244,155,151,214,64,255],[226,157,222,209,101,255],[218,159,141,207,137,255],[220,161,51,70,47,255],[234,163,7,70,47,255],[225,166,32,64,32,8],[242,170,60,53,53,34]],"bevel":[[238,103,146,170,182,21],[253,106,96,199,31,255],[230,109,114,207,73,255],[231,111,132,207,109,255],[223,113,44,206,135,255],[261,114,225,222,197,255],[239,116,159,145,128,255],[272,117,114,96,63,255],[242,119,116,95,95,255],[270,120,17,144,156,255],[231,122,44,76,91,255],[255,123,180,215,82,255],[209,125,156,194,76,255],[231,126,32,70,6,255],[259,127,231,216,147,255],[216,129,58,243,196,255],[259,130,238,217,193,255],[218,132,73,222,217,255],[265,133,49,201,214,255],[224,135,22,82,83,255],[271,136,17,70,76,255],[227,138,23,81,88,255],[271,139,16,70,88,255],[227,141,35,93,11,255],[265,142,13,117,42,255],[220,144,113,208,153,255],[241,145,95,213,167,255],[262,146,2,113,74,255],[214,148,59,206,219,255],[237,149,64,212,228,255],[262,150,88,70,60,255],[223,152,174,208,27,255],[251,153,129,141,107,255],[221,155,143,189,61,255],[255,156,69,70,2,255],[237,158,48,151,65,255],[228,160,156,137,80,255],[231,162,119,95,61,255],[247,164,35,70,34,255],[242,168,9,68,43,30]],"relief":[[226,91,148,150,154,255],[234,96,112,89,114,255],[243,99,53,94,36,255],[228,102,69,89,17,255],[250,104,127,133,125,255],[206,107,118,99,92,255],[212,109,6,101,88,255],[210,111,127,101,106,255],[202,113,116,111,18,255],[262,114,65,131,165,255],[245,116,55,211,209,255],[223,118,34,122,134,255],[197,120,94,98,79,255],[247,121,120,109,111,255],[212,123,144,115,59,255],[260,124,7,120,93,255],[222,126,51,156,79,255],[267,127,23,111,80,255],[227,129,22,70,29,255],[270,130,17,70,55,255],[228,132,20,70,39,255],[274,133,17,70,51,255],[233,135,21,70,35,255],[279,136,17,70,42,255],[240,138,87,97,83,255],[202,140,21,142,150,255],[249,141,118,107,86,255],[216,143,56,144,116,255],[265,144,8,70,33,255],[236,146,70,97,5,255],[211,148,97,94,50,255],[264,149,1,70,51,255],[245,151,54,61,6,255],[233,153,36,70,30,255],[229,155,24,70,40,255],[234,157,29,70,37,255],[251,159,56,70,16,255],[229,162,85,70,49,255],[235,165,9,70,48,255],[242,170,138,138,138,255]]};
 
 it('pictures are unchanged by the faster field (sample points from before the change)', { timeout: 120_000 }, async () => {
   const t = await H();
@@ -390,4 +395,109 @@ it('a smooth depth gradient (dome, tilted plane) is not cut at the default jump 
   expect(await cells(map((x, y) => 0.2 + 0.3 * Math.sqrt(Math.max(0, 1 - Math.hypot(x - 127.5, y - 127.5) ** 2 / 100 ** 2))))).toBe(0);
   expect(await cells(map((x, y) => (x + y) / (2 * N)))).toBe(0);
   expect(await cells(map((x) => (x < 128 ? 0.8 : 0.3)))).toBeGreaterThan(N);
+});
+
+// --- a live depth map: steep walls (Join) and noise -----------------------------------------------------------------------------
+/** A near disc (0.9) on a far floor (0.2) with a soft edge of 4 % of the width, as a depth model gives it; `noise` is new per `seed`. */
+const stepDepth = (N: number, x: number, y: number) => {
+  const t = Math.min(1, Math.max(0, (Math.hypot(x + 0.5 - N / 2, y + 0.5 - N / 2) - N * 0.22) / (N * 0.04) + 0.5));
+  return 0.9 - 0.7 * t * t * (3 - 2 * t);
+};
+const hash = (x: number, y: number, s: number) => {
+  const v = Math.sin(x * 12.9898 + y * 78.233 + s * 37.719) * 43758.5453;
+  return v - Math.floor(v);
+};
+const steps = async (N: number, noise: number, seed: number) => {
+  const t = await H();
+  const pic = t.fromFn(N, N, (x, y) => (Math.hypot(x + 0.5 - N / 2, y + 0.5 - N / 2) < N * 0.22 ? [220, 60, 40, 255] : [40, 90, 200, 255]));
+  const depth = t.fromFn(N, N, (x, y) => {
+    const v = Math.round(255 * Math.min(1, Math.max(0, stepDepth(N, x, y) + 2 * noise * (hash(x >> 1, y >> 1, seed) - 0.5))));
+    return [v, v, v, 255];
+  });
+  return { image: pic as never, depthMap: depth as never };
+};
+const steep = { ...front, rotY: 35, relief: 0.5, depth: 0.2, silhouette: 'smooth' };
+
+it('Join: a steep wall is marched without running into it (no dark rings)', { timeout: 120_000 }, async () => {
+  const t = await H();
+  const N = 192;
+  const inputs = await steps(N, 0, 0);
+  const params = { ...steep, jumps: 'join' };
+  const out = await t.run('image-to-3d', params, inputs, { project: { width: N, height: N } });
+  const d = await t.gpu.readFloat(out.depth as never);
+  // the truth, marched on the CPU in tiny steps: the solid is behind the front relief and before the flat back
+  const cam = cameraUniforms(resolveCamera({ ...defaults, ...params } as never, null, N, N), N, N) as unknown as Record<string, number[]> & { orthoHalf: number };
+  const R = rotationZYX(0, 35, 0);
+  const local = (v: number[]) => [R[0] * v[0] + R[3] * v[1] + R[6] * v[2], R[1] * v[0] + R[4] * v[1] + R[7] * v[2], R[2] * v[0] + R[5] * v[1] + R[8] * v[2]];
+  const map = Float64Array.from({ length: N * N }, (_, i) => Math.round(255 * stepDepth(N, i % N, Math.floor(i / N))) / 255);
+  const lum = (u: number, v: number) => {
+    const x = Math.min(N - 1, Math.max(0, u * N - 0.5));
+    const y = Math.min(N - 1, Math.max(0, v * N - 0.5));
+    const [x0, y0] = [Math.floor(x), Math.floor(y)];
+    const [x1, y1] = [Math.min(N - 1, x0 + 1), Math.min(N - 1, y0 + 1)];
+    const top = map[y0 * N + x0] * (1 - x + x0) + map[y0 * N + x1] * (x - x0);
+    const bottom = map[y1 * N + x0] * (1 - x + x0) + map[y1 * N + x1] * (x - x0);
+    return top * (1 - y + y0) + bottom * (y - y0);
+  };
+  const truth = new Float64Array(N * N);
+  for (let py = 0; py < N; py++) {
+    for (let px = 0; px < N; px++) {
+      const uf = [(px + 0.5 - N / 2) / (N / 2), -(py + 0.5 - N / 2) / (N / 2)];
+      const ro = local([0, 1, 2].map((i) => cam.camPos[i] + (cam.camRight[i] * uf[0] + cam.camUp[i] * uf[1]) * cam.orthoHalf));
+      const rd = local(cam.camFwd);
+      const reach = Math.hypot(...ro);
+      for (let s = reach - 2; s < reach + 2; s += 0.002) {
+        const [x, y, z] = [0, 1, 2].map((i) => ro[i] + rd[i] * s);
+        if (Math.abs(x) <= 1 && Math.abs(y) <= 1 && z <= 0.1 && -z <= 0.1 + 0.5 * lum(x / 2 + 0.5, 0.5 - y / 2)) {
+          truth[py * N + px] = s;
+          break;
+        }
+      }
+    }
+  }
+  // pixels away from the outlines and overlaps, where one pixel more or less is no fault
+  let seen = 0;
+  let wrong = 0;
+  for (let y = 1; y < N - 1; y++) {
+    for (let x = 1; x < N - 1; x++) {
+      const at = y * N + x;
+      if (![-N - 1, -N, -N + 1, -1, 0, 1, N - 1, N, N + 1].every((o) => truth[at + o] > 0 && Math.abs(truth[at + o] - truth[at]) < 0.06)) continue;
+      seen++;
+      if (half(d[at * 4 + 3]) < 0.5 || Math.abs(half(d[at * 4]) - truth[at]) > 0.02) wrong++;
+    }
+  }
+  expect(seen).toBeGreaterThan(3000);
+  console.info(`[join wall] ${wrong} of ${seen} pixels off`);
+  expect(wrong / seen).toBeLessThan(0.002);
+});
+
+/** Mean difference and the number of strongly different pixels between two seeds of a noisy depth map. */
+const seedsDiffer = async (jumps: 'cut' | 'join') => {
+  const N = 192;
+  const project = { width: N, height: N };
+  const a = await run({ ...steep, scale: 0.9, rotY: 55, jumps }, await steps(N, 0.012, 1), project);
+  const b = await run({ ...steep, scale: 0.9, rotY: 55, jumps }, await steps(N, 0.012, 2), project);
+  let sum = 0;
+  let strong = 0;
+  for (let i = 0; i < a.data.length; i += 4) {
+    let m = 0;
+    for (let c = 0; c < 4; c++) m = Math.max(m, Math.abs(a.data[i + c] - b.data[i + c]));
+    sum += m;
+    const x = (i / 4) % N;
+    const y = Math.floor(i / 4 / N);
+    // the box holds the cut lines around the disc; the outline of the whole picture moves with the noise by itself
+    if (m > 48 && x >= 34 && x <= 140 && y >= 40 && y <= 152) strong++;
+  }
+  console.info(`[noisy ${jumps}] mean ${(sum / (N * N)).toFixed(3)}, strong ${strong}`);
+  return { mean: sum / (N * N), strong };
+};
+
+it('Join: noise in the depth moves the picture only as far as it moves the surface (no stripes)', { timeout: 120_000 }, async () => {
+  const r = await seedsDiffer('join');
+  expect(r.mean).toBeLessThan(0.6); // 0.32 measured
+});
+
+it('Cut: noise in the depth leaves the cut lines steady', { timeout: 120_000 }, async () => {
+  const r = await seedsDiffer('cut');
+  expect(r.strong).toBeLessThan(125); // 105 measured, 159 with the side and the plateau values read from single cells
 });

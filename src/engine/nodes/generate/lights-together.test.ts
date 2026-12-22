@@ -175,3 +175,23 @@ describe('lights: a 3D Scene and Relight', () => {
     }
   }, T);
 });
+
+describe('lights on a Material', () => {
+  const lamp = { posX: 0, posY: 1.5, posZ: 0, brightness: 2.5, reach: 6, color: white };
+  const withMat = (p: Record<string, unknown>, scene: Record<string, unknown> = {}): GraphDoc => {
+    const g = doc([lamp], { scene });
+    g.nodes.push(node('m', 'material', p));
+    g.edges.push({ id: 'em', from: { node: 'm', port: 'material' }, to: { node: 'fl', port: 'material' } });
+    return g;
+  };
+
+  it("light the Material's own colour, not the mesh's: near black stays dark, as Raytraced has it", async () => {
+    const dark = { model: 'matte', baseColor: [0.12, 0.12, 0.12, 1] };
+    const n = at(await pic(withMat(dark)), 0.5, 0.5);
+    const r = at(await pic(withMat(dark, rt), 'final'), 0.5, 0.5);
+    const light = at(await pic(withMat({ model: 'matte', baseColor: [0.8, 0.8, 0.8, 1] })), 0.5, 0.5);
+    expect(n).toBeGreaterThan(3);
+    expect(n).toBeLessThan(light * 0.4);
+    expect(Math.abs(n - r)).toBeLessThan(20);
+  }, T);
+});
