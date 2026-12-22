@@ -222,7 +222,8 @@ html[data-vp='tablet'] .rs-tp__scrub { flex: 1 1 240px; }
 
 .rs-pshell__viewer { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--bg-1); }
 .rs-pshell__viewer[data-mode='full'] { flex: 1 1 0; }
-.rs-pshell__viewer[data-mode='dock'] { flex: 0 0 clamp(200px, 32%, 300px); border-bottom: 1px solid var(--line-strong); }
+/* the tool row under the picture adds to the strip instead of eating the picture, and the picture keeps a minimum height, up to 62% so the panel below stays usable (keyboard open) */
+.rs-pshell__viewer[data-mode='dock'] { --pic-min: min(168px, 22vh); flex: 0 0 max(var(--dock-size, 32%), min(62%, calc(max(var(--dock-size, 32%), calc(106px + var(--pic-min))) + var(--tools, 0px)))); border-bottom: 1px solid var(--line-strong); }
 .rs-pshell__viewer[data-mode='dock-folded'] { flex: none; border-bottom: 1px solid var(--line-strong); }
 .rs-pshell__viewer[data-mode='dock-folded'] .rs-pshell__vbody, .rs-pshell__viewer[data-mode='dock-folded'] .rs-ptp { display: none; }
 .rs-pshell__viewer[data-mode='hidden'] { display: none; }

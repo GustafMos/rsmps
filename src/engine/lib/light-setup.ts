@@ -11,10 +11,11 @@ import { putInScene, sceneOf } from './scene-setup';
 type V3 = [number, number, number];
 
 /** The socket that takes lamps on a node that can be lit, or null. */
-export const lampPort = (node: NodeInstance | undefined): 'models' | 'lights' | null => (node?.type === 'scene-3d' ? 'models' : node?.type === 'relight' ? 'lights' : null);
+export const lampPort = (node: NodeInstance | undefined): 'models' | 'lights' | null =>
+  node?.type === 'scene-3d' ? 'models' : node?.type === 'relight' || node?.type === 'smoke-from-depth' ? 'lights' : null;
 
-/** A free spot left of the host for a new Light. */
-function freeSpot(g: GraphDoc, host: NodeInstance): { x: number; y: number } {
+/** A free spot left of the host for a new node. */
+export function freeSpot(g: GraphDoc, host: NodeInstance): { x: number; y: number } {
   const x = host.x - 320;
   let y = host.y;
   while (g.nodes.some((n) => Math.abs(n.x - x) < 240 && Math.abs(n.y - y) < 160)) y += 180;
@@ -24,7 +25,7 @@ function freeSpot(g: GraphDoc, host: NodeInstance): { x: number; y: number } {
 export function addLight(g: GraphDoc, registry: Registry, hostId: string, params: Record<string, unknown> = {}): { graph: GraphDoc; lightId: string } {
   const host = g.nodes.find((n) => n.id === hostId);
   const port = lampPort(host);
-  if (!host || !port) throw new Error('Select a 3D Scene or a Relight to add a light to.');
+  if (!host || !port) throw new Error('Select a 3D Scene, a Relight or a Depth Smoke to add a light to.');
   const added = addNode(g, registry, 'light-3d', freeSpot(g, host), params);
   return { graph: connect(added.graph, registry, { node: added.node.id, port: 'model' }, { node: hostId, port }), lightId: added.node.id };
 }
@@ -122,7 +123,7 @@ const untouched = (n: NodeInstance): boolean =>
 export function threePointLight(g: GraphDoc, registry: Registry, hostId: string, stage: Stage = RELIGHT_STAGE): { graph: GraphDoc; keyId: string; created: boolean } {
   const host = g.nodes.find((n) => n.id === hostId);
   const port = lampPort(host);
-  if (!host || !port) throw new Error('Select a 3D Scene or a Relight for a three-point light.');
+  if (!host || !port) throw new Error('Select a 3D Scene, a Relight or a Depth Smoke for a three-point light.');
   const feeding = g.edges.filter((e) => e.to.node === hostId && e.to.port === port).map((e) => g.nodes.find((n) => n.id === e.from.node)).filter((n): n is NodeInstance => n?.type === 'light-3d');
   const lamps = threePointLamps(stage, port === 'lights');
   const have = lamps.map((l) => feeding.find((n) => n.label === l.label));

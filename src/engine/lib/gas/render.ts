@@ -305,7 +305,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
           lit = u.ambient + (1.0 - u.ambient) * shadow * (u.sunK * smokePhase(dot(rd, L)));
         }
         let glow = flameColor(clamp(temp / 1.5, 0.0, 1.0)) * (smoothstep(0.25, 0.8, temp) * 0.5);
-        let smokeC = srgbLin(u.smoke) * (lit * 1.25${lamps ? ' + lampAir(wp)' : ''}) + glow * 0.5 * clamp(dens, 0.0, 1.0);
+        let smokeC = srgbLin(u.smoke) * (lit * 1.25)${lamps ? ' + keepHue(srgbLin(u.smoke) * lampAir(wp))' : ''} + glow * 0.5 * clamp(dens, 0.0, 1.0);
         let src = smokeC * sigS + emit;
         let a = 1.0 - exp(-sig * ds);
         let fac = select(ds, a / sig, sig > 1e-5);

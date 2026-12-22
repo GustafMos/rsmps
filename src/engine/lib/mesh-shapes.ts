@@ -1,5 +1,5 @@
 /** The tools that make new shape from what is there: Bridge, Mirror, Solidify and Spin. */
-import { MAX_FACES, compact, edgeKey, faceArea, faceNormal, selectedFaces, type EditMesh, type Sel, type V3 } from './mesh-edit';
+import { MAX_FACES, compact, edgeKey, faceArea, faceNormal, selectedFaces, type EditMesh, type Sel, type V3, mapCreases } from './mesh-edit';
 import { add, dot, edgeFaces, edgesPicked, endsOf, fail, len, mul, pt, pushPoint, sub, unit } from './mesh-tools-util';
 
 // ---- bridge --------------------------------------------------------------------------------------------------------------
@@ -109,7 +109,7 @@ function cutAway(m: EditMesh, axis: number): EditMesh {
 export function mirror(m: EditMesh, axis: number, merge: boolean, cut: boolean): { mesh: EditMesh; faces: number[] } {
   const half = cut ? cutAway(m, axis) : m;
   if (!half.f.length) fail('Nothing is on the plus side of that axis to mirror');
-  const src = compact({ v: half.v, f: half.f }).mesh;
+  const src = compact(half).mesh;
   const n = src.v.length / 3;
   const v = src.v.slice();
   const twin: number[] = [];
@@ -126,7 +126,7 @@ export function mirror(m: EditMesh, axis: number, merge: boolean, cut: boolean):
   // a face lying flat in the mirror plane would end up inside the shape
   const kept = src.f.filter((face) => !(merge && face.every((i) => Math.abs(src.v[i * 3 + axis]) < EPS)));
   const f = [...kept, ...kept.map((face) => face.map((i) => twin[i]).reverse())];
-  const mesh = compact({ v, f }).mesh;
+  const mesh = compact({ v, f, c: mapCreases(src.c, (i) => twin[i], src.c && { ...src.c }) }).mesh;
   const OVERLAP = 'The copy would overlap the shape: turn Cut on, or move the shape to one side first';
   const spots = new Set<string>();
   for (const face of mesh.f) {

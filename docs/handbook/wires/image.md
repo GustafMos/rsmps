@@ -197,7 +197,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Noise Deform 3D](../nodes/lumpy-3d.md)
 - [Model Array](../nodes/model-array.md)
 - [Sculpt 3D](../nodes/sculpt-3d.md)
-- [Smooth 3D](../nodes/smooth-3d.md)
+- [Subdivision](../nodes/smooth-3d.md)
 - [Autotile](../nodes/autotile.md)
 - [Pixel Cleanup](../nodes/clean-pixels.md)
 - [Dither](../nodes/dither.md)

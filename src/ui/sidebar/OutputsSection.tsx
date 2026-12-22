@@ -68,7 +68,7 @@ export function OutputsSection({ stacked = false }: { stacked?: boolean } = {}) 
             return (
               <Fragment key={id}>
               <div className={`rs-side__outrow${on ? '' : ' is-off'}`}>
-                <input type="checkbox" className="rs-side__chk" checked={on} aria-label={`Include ${n.label || def.title} in export`} title="Include in export" onChange={(e) => ed.setParam(id, 'enabled', e.target.checked)} />
+                <label className="rs-side__chkhit"><input type="checkbox" className="rs-side__chk" checked={on} aria-label={`Include ${n.label || def.title} in export`} title="Include in export" onChange={(e) => ed.setParam(id, 'enabled', e.target.checked)} /></label>
               <button
                 className={`rs-side__out${sel.includes(id) ? ' is-sel' : ''}`}
                 onClick={() => {
@@ -90,13 +90,13 @@ export function OutputsSection({ stacked = false }: { stacked?: boolean } = {}) 
               </div>
               {n.type === 'image-out' && readDestinations(n.params).map((d) => d.kind === 'display' ? (
                 <div key={`${id}:${d.id}`} className={`rs-side__outrow rs-side__outrow--dest rs-side__outrow--disp${d.on ? '' : ' is-off'}`}>
-                  <input type="checkbox" className="rs-side__chk" checked={d.on} aria-label={`Display of ${n.label || def.title}`} title="Switch this plan on or off. Nothing opens until you press Start." onChange={(e) => ed.setParam(id, 'sendTo', readDestinations(n.params).map((x) => (x.id === d.id ? { ...x, on: e.target.checked } : x)))} />
+                  <label className="rs-side__chkhit"><input type="checkbox" className="rs-side__chk" checked={d.on} aria-label={`Display of ${n.label || def.title}`} title="Switch this plan on or off. Nothing opens until you press Start." onChange={(e) => ed.setParam(id, 'sendTo', readDestinations(n.params).map((x) => (x.id === d.id ? { ...x, on: e.target.checked } : x)))} /></label>
                   <span className="rs-side__name" title="A full-screen window on a projector or second screen (Send to list).">Display</span>
                   <DisplayControls nodeId={id} rowOn={d.on} name={n.label || def.title} />
                 </div>
               ) : (
                 <div key={`${id}:${d.id}`} className={`rs-side__outrow rs-side__outrow--dest${d.on ? '' : ' is-off'}`}>
-                  <input type="checkbox" className="rs-side__chk" checked={d.on} aria-label={isLiveKind(d.kind) ? `${kindLabel(d.kind)} of ${n.label || def.title}` : `Include ${kindLabel(d.kind)} of ${n.label || def.title} in export`} title={isLiveKind(d.kind) ? 'Switch this plan on or off. Nothing goes out until you start it.' : 'Include in export'} onChange={(e) => ed.setParam(id, 'sendTo', readDestinations(n.params).map((x) => (x.id === d.id ? { ...x, on: e.target.checked } : x)))} />
+                  <label className="rs-side__chkhit"><input type="checkbox" className="rs-side__chk" checked={d.on} aria-label={isLiveKind(d.kind) ? `${kindLabel(d.kind)} of ${n.label || def.title}` : `Include ${kindLabel(d.kind)} of ${n.label || def.title} in export`} title={isLiveKind(d.kind) ? 'Switch this plan on or off. Nothing goes out until you start it.' : 'Include in export'} onChange={(e) => ed.setParam(id, 'sendTo', readDestinations(n.params).map((x) => (x.id === d.id ? { ...x, on: e.target.checked } : x)))} /></label>
                   <span className="rs-side__name" title={isLiveKind(d.kind) ? 'Where this output is meant to go (Send to list). Not part of Export.' : 'One more file made from this output (Send to list)'}>Also: {kindLabel(d.kind)}</span>
                 </div>
               ))}

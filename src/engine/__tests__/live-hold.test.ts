@@ -200,10 +200,9 @@ describe('held live pictures', () => {
     expect(looked.filter((l) => l.n !== l.at)).toEqual([]); // the finder looks at the newest picture
   });
 
-  it('with 2 evaluations: fits every other picture exactly and is one off between (2 and 3 behind without holding)', async () => {
+  it('with 2 evaluations: every picture has a result of its own (2 and 3 behind without holding)', async () => {
     const held = await play(simple(2, true), 40);
-    expect(gaps(held.out).every((d) => d === 0 || d === 1)).toBe(true);
-    expect(gaps(held.out).filter((d) => d === 0).length).toBe(14);
+    expect(gaps(held.out)).toEqual(held.out.slice(12).map(() => 0));
     expect(held.out[39][0]).toBe(37);
     expect(looked.filter((l) => l.n !== l.at)).toEqual([]);
     const plain = await play(simple(2, false), 40);
@@ -211,7 +210,7 @@ describe('held live pictures', () => {
     expect(plain.out[39][0]).toBe(39);
   });
 
-  it('two finders of different speed on one camera both use the result nearest the shown picture', async () => {
+  it('two finders of different speed on one camera: both have the result of the shown picture', async () => {
     const g = graph(
       [node('cam', 'hold-camera'), node('fast', 'hold-finder', { k: 1 }), node('slow', 'hold-finder', { k: 3 }), node('out', 'hold-join')],
       [edge('cam', 'fast'), edge('cam', 'slow'), edge('cam', 'out', 'a'), edge('fast', 'out', 'b'), edge('slow', 'out', 'c')],
@@ -219,8 +218,7 @@ describe('held live pictures', () => {
     const { out } = await play(g, 48);
     const steady = out.slice(18);
     expect(steady.every((p) => p[1] === p[0])).toBe(true); // the fast one fits every picture
-    expect(steady.every((p) => Math.abs(p[2] - p[0]) <= 2)).toBe(true);
-    expect(steady.filter((p) => p[2] === p[0]).length).toBe(10); // the slow one every third
+    expect(steady.every((p) => p[2] === p[0])).toBe(true); // and so does the slow one
     expect(out[47][0]).toBe(44);
   });
 
@@ -262,6 +260,13 @@ describe('held live pictures', () => {
     const today = await run('hold-finder-today');
     expect(now.out).toEqual(today.out);
     expect(now.rings).toBe(0);
+  });
+
+  it('a project saved without the setting holds (Hold picture is on by default)', async () => {
+    const g = simple(2, true);
+    const { out } = await play({ ...g, nodes: g.nodes.map((n) => (n.id === 'find' ? node('find', 'hold-finder', { k: 2 }) : n)) }, 30);
+    expect(gaps(out)).toEqual(out.slice(12).map(() => 0));
+    expect(out[29][0]).toBeLessThan(29);
   });
 
   it('a final render is never held', async () => {

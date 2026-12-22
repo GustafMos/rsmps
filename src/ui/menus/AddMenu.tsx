@@ -66,10 +66,11 @@ function AddMenuInner() {
         if (d.hidden) return false;
         if (!inScene && isSdfOnlyDef(d)) return false;
         if (!addableHere(d, onGame, gameProject)) return false;
+        if (req.pick) return !isPreset(d) && !isBrowse(d) && !isBuiltinPreset(d) && req.pick.accepts(d);
         if (!link) return true;
         return retypeVariants(d).some((v) => (link.side === 'out' ? inputsAccepting(v.def, link.type).length > 0 : outputsFeeding(v.def, link.type).length > 0));
       }),
-    [defs, link, inScene, onGame, gameProject],
+    [defs, link, inScene, onGame, gameProject, req.pick],
   );
 
   const groups: Group[] = useMemo(() => {
@@ -140,7 +141,7 @@ function AddMenuInner() {
     root.current?.querySelector('[data-active="1"]')?.scrollIntoView({ block: 'nearest' });
   }, [cat, item, focus, query]);
 
-  const selId = !link && ed.state.selection.length === 1 ? ed.state.selection[0] : null;
+  const selId = !link && !req.pick && ed.state.selection.length === 1 ? ed.state.selection[0] : null;
   const selNode = selId ? ed.state.level.nodes.find((n) => n.id === selId) : undefined;
   const selTitle = selNode ? selNode.label || ed.registry.get(selNode.type)?.title || selNode.type : '';
   // "Regions: do it for me": ready-made chains after the selected picture node
@@ -173,6 +174,7 @@ function AddMenuInner() {
   const choose = (def: AnyNodeDef) => {
     const at = link?.side === 'in' ? { x: req.world.x - NODE_W, y: req.world.y - 20 } : { x: req.world.x, y: req.world.y - 14 };
     ed.openAddMenu(null);
+    if (req.pick) return req.pick.onPick(def.id);
     if (isBrowse(def)) return ed.openPresets({ kind: kindOf(def), at: { x: Math.round(at.x), y: Math.round(at.y) }, link });
     if (isBuiltinPreset(def)) {
       const [, kind, presetId] = def.id.split(':');
@@ -285,7 +287,7 @@ function AddMenuInner() {
     }
   };
 
-  const label = link ? (link.side === 'out' ? `Nodes that accept ${link.type}` : `Nodes that output ${link.type}`) : null;
+  const label = req.pick ? req.pick.title : link ? (link.side === 'out' ? `Nodes that accept ${link.type}` : `Nodes that output ${link.type}`) : null;
 
   return (
     <div ref={root} className="rs-add" style={{ left: pos.x, top: pos.y }} onKeyDown={onKey} role="dialog" aria-label="Add node">

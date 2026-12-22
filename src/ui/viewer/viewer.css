@@ -231,6 +231,7 @@
 .rs-mdl__svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
 .rs-mdl__edge { stroke: rgba(255, 255, 255, 0.6); stroke-width: 1; stroke-linecap: round; pointer-events: none; }
 .rs-mdl__edge--under { stroke: #000; stroke-width: 3.2; opacity: 0.45; }
+.rs-mdl__edge.is-crease { stroke: #ff5fb4; stroke-width: 2; }
 .rs-mdl__edge.is-sel { stroke: var(--giz); stroke-width: 2.5; }
 .rs-mdl__face { fill: rgba(255, 255, 255, 0.22); stroke: none; pointer-events: none; }
 .rs-mdl__dot { fill: #1b1b1b; stroke: var(--giz); stroke-width: 1; pointer-events: none; }

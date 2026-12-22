@@ -2,6 +2,7 @@ import { Inspector } from '../inspector/Inspector';
 import { MediaContent } from '../sidebar/Sidebar';
 import { OutputsSection } from '../sidebar/OutputsSection';
 import { DataPanel } from '../data-view/DataView';
+import { LayersPanel } from '../layers-panel/LayersPanel';
 import { PanelHeader } from './PanelHeader';
 import { PANEL_TITLES, type PanelId } from '../store/panels';
 
@@ -21,6 +22,12 @@ export function PanelFrame({ id }: { id: PanelId }) {
         <>
           <PanelHeader id="data" />
           <DataPanel />
+        </>
+      )}
+      {id === 'layers' && (
+        <>
+          <PanelHeader id="layers" />
+          <LayersPanel />
         </>
       )}
     </section>

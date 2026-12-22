@@ -142,3 +142,57 @@ describe('live tracker', () => {
     expect(jobs).toBe(1);
   });
 });
+
+describe('live tracker, a job per picture (held sources)', () => {
+  /** Plays `n` pictures; `done(i, picture)` says at which picture job i finishes. Returns the jobs in flight at each picture. */
+  async function play(n: number, done: (i: number, picture: number) => number) {
+    let wall = 0;
+    let picture = 0;
+    const tracker = createLiveTracker<number>({ now: () => wall });
+    let open: { due: number; resolve: () => void }[] = [];
+    let jobs = 0;
+    const flying: number[] = [];
+    let started = 0;
+    for (picture = 0; picture < n; picture++) {
+      wall += 33;
+      await tracker.run('n', {
+        timeMs: picture * 33,
+        exact: false,
+        stamp: String(picture + 1),
+        pipeline: true,
+        job: () => {
+          const i = jobs++;
+          const due = i === 0 ? picture : done(i, picture);
+          started++;
+          const p = new Promise<number>((r) => open.push({ due, resolve: () => r(picture) }));
+          if (i === 0) open.shift()!.resolve(), void 0;
+          return p;
+        },
+      });
+      for (const o of open.filter((x) => x.due <= picture)) o.resolve();
+      open = open.filter((x) => x.due > picture);
+      await new Promise((r) => setTimeout(r, 0));
+      flying.push(open.length);
+    }
+    return { flying, started, lag: tracker.lag('n') };
+  }
+
+  it('a finder that takes a while but keeps up gets every picture', async () => {
+    const r = await play(100, (_i, picture) => picture + 2);
+    expect(r.started).toBeGreaterThan(95);
+    expect(r.lag).toBe(3);
+  });
+
+  it('a finder that cannot keep up is not piled up with jobs', async () => {
+    let free = 0;
+    // one job after the other, 2.5 pictures each
+    const r = await play(200, (_i, picture) => Math.floor((free = Math.max(free, picture) + 2.5)));
+    expect(Math.max(...r.flying)).toBeLessThanOrEqual(8);
+    expect(Math.max(...r.flying.slice(60, 140))).toBeLessThanOrEqual(1);
+  });
+
+  it('a very slow finder never has more than one job', async () => {
+    const r = await play(60, (_i, picture) => picture + 20);
+    expect(Math.max(...r.flying)).toBe(1);
+  });
+});

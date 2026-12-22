@@ -3,15 +3,17 @@
  * builds the mesh. PURE and deterministic; booleans need `loadBooleans()` first. A recipe is data: it can only name these words,
  * and its cost is bounded (faces per solid, total work, text size, nesting).
  */
-import { compact, smoothMesh, subdivideFaces, transformVerts, validMesh, type EditMesh, type Sel, type SelMode, type V3 } from '../mesh-edit';
+import { compact, mapCreases, withCreases, smoothMesh, subdivideFaces, transformVerts, validMesh, type EditMesh, type Sel, type SelMode, type V3 } from '../mesh-edit';
 import { MESH_OPS, MeshOpError, type MeshOp, type MeshOpArg } from '../mesh-tools';
 import { mirror } from '../mesh-shapes';
 import { booleanMesh, booleansReady, extrudeUnion, type BooleanOp } from './booleans';
 import { HEAD_WORDS, LATER_WORDS, MAX_DEPTH, RecipeError, isCall, parse, type Call, type Expr, type Pipe, type Pos, type Statement } from './parse';
 import { SELECTOR_WORDS, SIDE_NORMALS, edgesAround, near, rimEdges, sharpEdges, sideFaces } from './select';
 import * as S from './shapes';
+import { creaseByAngle, meshOfPoly, polyOf, supportLoops } from '../subdivide';
 import type { P2 } from './shapes';
 import * as F from './surfaces';
+import { softenSeam } from './soft';
 import { MAX_TEXT_CHARS, TEXT_CHARS, textOutlines } from './text';
 import { closest } from './words';
 
@@ -39,8 +41,8 @@ export class NeedsBooleans extends Error {
 type Value =
   | { kind: 'number'; n: number }
   | { kind: 'outline'; pts: P2[] }
-  | { kind: 'path'; pts: V3[]; round: number | null }
-  | { kind: 'solid'; mesh: EditMesh; shading: 'flat' | 'soft'; last: number[] | null };
+  | { kind: 'path'; pts: V3[]; round: number | null; steps?: number }
+  | { kind: 'solid'; mesh: EditMesh; shading: 'flat' | 'soft'; last: number[] | null; cut?: boolean };
 
 const WHAT: Record<Value['kind'], string> = { number: 'a number', outline: 'a 2D outline', path: 'a path', solid: 'a solid' };
 
@@ -76,7 +78,7 @@ export const SHAPES: Shape[] = [
   { word: 'tube', group: 'solid', params: [size('r'), size('wall'), size('h'), int('sides', 32, 3, 256)], note: 'hollow, r outer' },
   { word: 'slab', group: 'solid', params: [{ name: 'outline', type: 'outline' }, size('depth')], note: 'outline pushed along Z' },
   { word: 'lathe', group: 'solid', params: [{ name: 'outline', type: 'outline' }, int('steps', 32, 3, 256)], note: 'turned round Y, x>=0' },
-  { word: 'pipe', group: 'solid', params: [size('r'), { name: 'path', type: 'path' }, int('sides', 12, 3, 64)], note: 'round tube; path ending at its start = loop' },
+  { word: 'pipe', group: 'solid', params: [size('r'), { name: 'path', type: 'path' }, int('sides', 12, 3, 64)], named: [{ name: 'smooth', type: 'int', default: 0, min: 0, max: 1 }, { name: 'bends', type: 'int', default: 6, min: 1, max: 32 }], note: 'round tube; path ending at its start = loop; smooth=1 = one flowing curve through the points' },
   { word: 'sheet', group: 'solid', params: [{ name: 'outline', type: 'outline' }, size('thickness'), int('detail', 24, 4, 128)], note: 'flat in XZ, finely divided so it can bend' },
   { word: 'sweep', group: 'solid', params: [{ name: 'outline', type: 'outline' }, { name: 'path', type: 'path' }, { name: 'twist', type: 'num', default: 0 }, { name: 'end', type: 'num', default: 1, min: 0.01, max: 100 }], note: 'outline along path, y up; end = size at the end' },
   { word: 'loft', group: 'solid', params: [{ name: 'outline y outline y ...', type: 'rest' }], note: 'through outlines lying in XZ at rising heights' },
@@ -89,11 +91,11 @@ export const SHAPES: Shape[] = [
   },
   { word: 'text', group: 'solid', params: [{ name: '"words"', type: 'text' }, size('size'), size('depth')], named: [{ name: 'bold', type: 'num', default: 0.16, min: 0.02, max: 0.4 }], note: 'round letters standing in XY, size = capital height' },
   { word: 'rect', group: 'outline', params: [size('w'), size('h')], note: '' },
-  { word: 'rrect', group: 'outline', params: [size('w'), size('h'), { name: 'r', type: 'num', min: 0 }], note: '' },
+  { word: 'rrect', group: 'outline', params: [size('w'), size('h'), { name: 'r', type: 'num', min: 0 }], named: [{ name: 'steps', type: 'int', default: 6, min: 1, max: 48 }], note: 'steps = pieces per corner' },
   { word: 'ellipse', group: 'outline', params: [size('w'), size('h'), int('n', 32, 3, 256)], note: '' },
   { word: 'poly', group: 'outline', params: [{ name: 'x,y x,y x,y...', type: 'points' }], note: '' },
   { word: 'arc', group: 'outline', params: [size('r'), num('a0'), num('a1'), int('n', 16, 2, 256)], note: 'degrees, closed by its chord' },
-  { word: 'path', group: 'path', params: [{ name: 'x,y,z x,y,z...', type: 'points' }], named: [{ name: 'round', type: 'num', min: 0 }], note: 'round = bend radius' },
+  { word: 'path', group: 'path', params: [{ name: 'x,y,z x,y,z...', type: 'points' }], named: [{ name: 'round', type: 'num', min: 0 }, { name: 'steps', type: 'int', default: 6, min: 1, max: 32 }], note: 'round = bend radius, steps = pieces per bend' },
 ];
 
 export interface SolidOp {
@@ -116,9 +118,11 @@ export const SOLID_OPS: SolidOp[] = [
   { word: 'twist', params: 'deg', note: 'turn the top against the bottom' },
   { word: 'bump', params: 'amount scale [seed=1] [ridge=0]', note: 'noise lumps, ridge=1 sharp rock; subdivide all first' },
   { word: 'array', params: 'n dx dy dz', note: 'n copies, each moved on' },
-  { word: 'cut', params: '(solid)', note: 'subtract' },
-  { word: 'join', params: '(solid)', note: 'union' },
-  { word: 'common', params: '(solid)', note: 'intersection' },
+  { word: 'cut', params: '(solid) [soft=r]', note: 'subtract; soft=r rounds the seam with radius r' },
+  { word: 'join', params: '(solid) [soft=r]', note: 'union; soft=r fills the seam with a rounded joint' },
+  { word: 'common', params: '(solid) [soft=r]', note: 'intersection' },
+  { word: 'subd', params: 'levels [crease=40] [sharp=0]', note: 'subdivision surface 1-4 for clean cages (before cut/join): edges over crease deg get support loops, so rims round tightly; sharp 0-5 keeps them crisper' },
+  { word: 'crease', params: '[sel] amount [angle=]', note: 'keep edges crisp in subd / smooth (amount 0-1): picked edges, or those over angle deg' },
   { word: 'smooth', params: 'levels', note: 'Catmull-Clark 1-3, soft shading' },
   { word: 'flat', params: '', note: 'crisp shading' },
   { word: 'soft', params: '', note: 'rounded shading' },
@@ -142,7 +146,20 @@ const unknown = (what: string, name: string, choices: string[], p: Pos): never =
   return fail(`unknown ${what} "${name}"${c.length ? `; did you mean ${c.map((x) => `"${x}"`).join(' or ')}?` : ''}`, p);
 };
 
+/** A round shape written without its count: which word and setting, how big its round part is, and where the word stands. */
+export interface Round {
+  line: number;
+  column: number;
+  word: string;
+  name: string;
+  radius: number;
+  /** The language's own number, and the most it takes. */
+  normal: number;
+  max: number;
+}
+
 interface Env {
+  auto?: (r: Round) => void;
   vars: Map<string, Value>;
   work: number;
   depth: number;
@@ -222,7 +239,10 @@ function makeShape(env: Env, c: Call): Value {
     });
     if (pts.length < (dims === 3 ? 2 : 3)) fail(`${s.word} needs at least ${dims === 3 ? 2 : 3} points`, c);
     if (pts.length > MAX_POINTS) fail(`${s.word} can have at most ${MAX_POINTS} points`, c);
-    return dims === 3 ? { kind: 'path', pts: pts as V3[], round: named.round ?? null } : outline(pts as P2[], c);
+    if (dims !== 3) return outline(pts as P2[], c);
+    const path = pts as V3[];
+    if ((named.round ?? 0) > 0 && named.steps === undefined) env.auto?.({ line: c.line, column: c.column, word: c.word, name: 'steps', radius: named.round, normal: 6, max: 32 });
+    return { kind: 'path', pts: path, round: named.round ?? null, steps: named.steps };
   }
   const made = (mesh: EditMesh, shading: 'flat' | 'soft' = 'flat'): Value => {
     spend(env, mesh.f.length, c);
@@ -246,6 +266,23 @@ function makeShape(env: Env, c: Call): Value {
     return v.kind === p.type ? v : fail(`${s.word} needs ${WHAT[p.type]} here, not ${WHAT[v.kind]}`, c.args[i]);
   });
   const n = got as number[];
+  /** Tell the caller about a count left out, with the radius it goes round. */
+  const ask = (name: string, radius: number) => {
+    const i = s.params.findIndex((p) => p.name === name);
+    const p = [...s.params, ...(s.named ?? [])].find((x) => x.name === name)!;
+    if ((i < 0 || i >= c.args.length) && named[name] === undefined && radius > 0) env.auto?.({ line: c.line, column: c.column, word: c.word, name, radius, normal: p.default!, max: p.max! });
+  };
+  if (s.word === 'cyl' || s.word === 'tube') ask('sides', n[0]);
+  if (s.word === 'cone') ask('sides', Math.max(n[0], n[1]));
+  if (s.word === 'sphere') ask('segs', n[0]);
+  if (s.word === 'torus') {
+    ask('segs', n[0] + n[1]);
+    ask('sides', n[1]);
+  }
+  if (s.word === 'lathe') ask('steps', Math.max(0, ...(got[0] as { pts: P2[] }).pts.map((q) => q[0])));
+  if (s.word === 'pipe') ask('sides', n[0]);
+  if (s.word === 'ellipse') ask('n', Math.max(n[0], n[1]) / 2);
+  if (s.word === 'rrect') ask('steps', Math.min(n[2], n[0] / 2, n[1] / 2));
   const solid = (mesh: EditMesh): Value => {
     spend(env, mesh.f.length, c);
     return { kind: 'solid', mesh, shading: 'flat', last: null };
@@ -304,16 +341,19 @@ function makeShape(env: Env, c: Call): Value {
       return solid(S.lathe(pts, n[1]));
     }
     case 'pipe': {
-      const path = got[1] as { pts: V3[]; round: number | null };
+      const path = got[1] as { pts: V3[]; round: number | null; steps?: number };
       const { pts, closed } = pathPoints(path.pts, c);
-      const bent = S.roundPath(pts, path.round ?? n[0] * 2, closed);
+      const flow = (named.smooth ?? 0) === 1;
+      const bend = path.round ?? n[0] * 2;
+      if (!flow && path.steps === undefined && path.round === null && named.bends === undefined) env.auto?.({ line: c.line, column: c.column, word: c.word, name: 'bends', radius: bend, normal: 6, max: 32 });
+      const bent = flow ? S.splinePath(pts, (path.steps ?? named.bends ?? 6) * 2, closed) : S.roundPath(pts, bend, closed, path.steps ?? named.bends);
       faces(bent.length * n[2]);
       return solid(S.pipe(n[0], bent, n[2], closed) ?? fail('the path doubles back on itself', c));
     }
     case 'rect':
       return { kind: 'outline', pts: S.rect(n[0], n[1]) };
     case 'rrect':
-      return { kind: 'outline', pts: S.rrect(n[0], n[1], n[2]) };
+      return { kind: 'outline', pts: S.rrect(n[0], n[1], n[2], named.steps) };
     case 'ellipse':
       return { kind: 'outline', pts: S.ellipse(n[0], n[1], n[2]) };
     default:
@@ -444,7 +484,7 @@ function solidStep(env: Env, v: Solid, c: Call): Solid {
     const move = placement(env, c, false);
     let out = transformVerts(m, Array.from({ length: m.v.length / 3 }, (_, i) => i), move);
     // a negative size mirrors the shape, which turns it inside out
-    if (c.word === 'scale' && c.args.map((a) => number(env, a)).reduce((s, x, _, all) => (all.length === 1 ? Math.sign(x) : s * Math.sign(x)), 1) < 0) out = { v: out.v, f: out.f.map((f) => f.slice().reverse()) };
+    if (c.word === 'scale' && c.args.map((a) => number(env, a)).reduce((s, x, _, all) => (all.length === 1 ? Math.sign(x) : s * Math.sign(x)), 1) < 0) out = { ...out, f: out.f.map((f) => f.slice().reverse()) };
     return done(out);
   }
   if (c.word === 'mirror') {
@@ -467,7 +507,7 @@ function solidStep(env: Env, v: Solid, c: Call): Solid {
     const other = value(env, c.args[0]);
     if (other.kind !== 'solid') return fail(`add needs a solid, not ${WHAT[other.kind]}`, c.args[0]);
     const points = m.v.length / 3;
-    return done({ v: [...m.v, ...other.mesh.v], f: [...m.f, ...other.mesh.f.map((f) => f.map((i) => i + points))] }, { last: null });
+    return done(withCreases({ v: [...m.v, ...other.mesh.v], f: [...m.f, ...other.mesh.f.map((f) => f.map((i) => i + points))] }, mapCreases(other.mesh.c, (i) => i + points, m.c && { ...m.c })), { last: null });
   }
   if (c.word === 'bend' || c.word === 'curl' || c.word === 'taper' || c.word === 'twist' || c.word === 'bump') return done(deform(env, m, c), c.word === 'bump' ? { last: null } : {});
   if (c.word === 'array') {
@@ -481,11 +521,16 @@ function solidStep(env: Env, v: Solid, c: Call): Solid {
     for (let k = 0; k < n; k++) {
       for (let i = 0; i < m.v.length; i++) out.v.push(m.v[i] + d[i % 3] * k);
       for (const f of m.f) out.f.push(f.map((i) => i + k * points));
+      out.c = mapCreases(m.c, (i) => i + k * points, out.c);
     }
-    return { ...v, mesh: out, last: null };
+    return { ...v, mesh: withCreases(out, out.c), last: null };
   }
   if (BOOLEAN_WORDS.includes(c.word)) {
-    noNamed();
+    let soft = 0;
+    for (const n of c.named) {
+      if (n.key !== 'soft') fail(`${c.word} has no "${n.key}="; use: ${c.word} (solid) [soft=r]`, n);
+      soft = checked(env, { name: 'soft', type: 'num', min: 0 }, n.value);
+    }
     if (c.args.length !== 1) fail(`${c.word} takes one solid in brackets`, c);
     const other = value(env, c.args[0]);
     if (other.kind !== 'solid') return fail(`${c.word} needs a solid, not ${WHAT[other.kind]}`, c.args[0]);
@@ -494,8 +539,10 @@ function solidStep(env: Env, v: Solid, c: Call): Solid {
     const r = booleanMesh(c.word as BooleanOp, m, other.mesh);
     if (r === 'open') return fail(`${c.word} needs closed solids; one of these has open borders or faces meeting badly`, c);
     if (r === 'empty') return fail(`${c.word} leaves nothing`, c);
-    return done(r, { last: null });
+    return done(soft > 0 ? softenSeam(c.word as BooleanOp, r, m, other.mesh, soft) : r, { last: null, cut: true });
   }
+  if (c.word === 'subd') return subd(env, v, c);
+  if (c.word === 'crease') return creaseStep(env, v, c);
   if (c.word === 'smooth') {
     noNamed();
     if (c.args.length !== 1) fail('smooth takes the number of levels', c);
@@ -514,6 +561,54 @@ function solidStep(env: Env, v: Solid, c: Call): Solid {
     return unknown('word', c.word, opWords(), c);
   }
   return meshStep(env, v, op, c);
+}
+
+/** The edges where the faces turn by more than `angle` degrees. */
+const edgesOver = (m: EditMesh, angle: number): string[] => {
+  const p = creaseByAngle(polyOf(m), angle, 1);
+  return Object.keys(meshOfPoly(p).c ?? {});
+};
+
+/** `subd levels [crease=deg] [sharp=0..5]`: support loops beside the creased rims, then Catmull-Clark. */
+function subd(env: Env, v: Solid, c: Call): Solid {
+  const named: Record<string, number> = { crease: 40, sharp: 0 };
+  for (const n of c.named) {
+    const p: Param = n.key === 'crease' ? { name: 'crease', type: 'num', min: 0, max: 180 } : { name: 'sharp', type: 'num', min: 0, max: 5 };
+    if (n.key !== p.name) fail(`subd has no "${n.key}="; use: subd levels [crease=40] [sharp=0]`, n);
+    named[n.key] = checked(env, p, n.value);
+  }
+  if (c.args.length !== 1) fail('subd takes the number of levels', c);
+  const levels = checked(env, int('levels', 2, 1, 4), c.args[0]);
+  if (v.cut) fail('subd needs a clean cage, and cut / join / common leave triangles: subdivide each solid before joining them (and use join ... soft=r for a soft seam)', c);
+  const m = v.mesh;
+  const creased = new Set([...edgesOver(m, named.crease), ...Object.keys(m.c ?? {})]);
+  const span = [0, 1, 2].map((a) => m.v.reduce(([lo, hi], x, i) => (i % 3 === a ? [Math.min(lo, x), Math.max(hi, x)] : [lo, hi]), [Infinity, -Infinity])).map(([lo, hi]) => hi - lo);
+  // fully sharp edges need no help: only edges that are allowed to round get loops
+  const looped = named.sharp >= levels ? m : supportLoops(m, creased, Math.max(...span) * 0.025);
+  spend(env, looped.f.reduce((s, f) => s + f.length, 0) * 4 ** (levels - 1), c);
+  return { ...v, mesh: smoothMesh(looped, levels, named.sharp > 0 ? { angle: named.crease, sharp: named.sharp } : undefined), shading: 'soft', last: null };
+}
+
+/** `crease [selector] amount [angle=deg]`. */
+function creaseStep(env: Env, v: Solid, c: Call): Solid {
+  const op = MESH_OPS.find((o) => o.id === 'crease')!;
+  let angle: number | undefined;
+  for (const n of c.named) {
+    if (n.key !== 'angle') fail(`crease has no "${n.key}="; use: crease [sel] amount [angle=]`, n);
+    angle = checked(env, { name: 'angle', type: 'num', min: 0, max: 180 }, n.value);
+  }
+  let sel: Sel | null = null;
+  let rest = c.args;
+  if (isSelector(c.args[0])) {
+    const r = select(env, v, op, c.args[0], c.args.slice(1));
+    sel = r.sel;
+    rest = c.args.slice(1 + r.used);
+  }
+  if (rest.length !== 1) fail('crease takes: crease [sel] amount [angle=]', c);
+  const amount = checked(env, { name: 'amount', type: 'num', min: 0, max: 1 }, rest[0]);
+  sel ??= { mode: 'edge', ids: edgesOver(v.mesh, angle ?? 40) };
+  if (!sel.ids.length) return v;
+  return { ...v, mesh: tool(c, () => op.run(v.mesh, sel!, { amount })).mesh };
 }
 
 const AXES = ['x', 'y', 'z'];
@@ -552,8 +647,9 @@ function ring(env: Env, v: Solid, c: Call): Solid {
     const turn = rotation(deg);
     for (let i = 0; i < points; i++) out.v.push(...turn([m.v[i * 3], m.v[i * 3 + 1], m.v[i * 3 + 2]]));
     for (const f of m.f) out.f.push(f.map((i) => i + k * points));
+    out.c = mapCreases(m.c, (i) => i + k * points, out.c);
   }
-  return { ...v, mesh: out, last: null };
+  return { ...v, mesh: withCreases(out, out.c), last: null };
 }
 
 function deform(env: Env, m: EditMesh, c: Call): EditMesh {
@@ -679,8 +775,8 @@ function meshStep(env: Env, v: Solid, op: MeshOp, c: Call): Solid {
 
 const round5 = (x: number): number => Math.round(x * 1e5) / 1e5 || 0;
 
-export function runStatements(statements: Statement[]): RecipeResult {
-  const env: Env = { vars: new Map(), work: 0, depth: 0 };
+export function runStatements(statements: Statement[], auto?: (r: Round) => void): RecipeResult {
+  const env: Env = { vars: new Map(), work: 0, depth: 0, auto };
   let main: Solid | null = null;
   for (const s of statements) {
     if (s.name !== undefined) {
@@ -698,7 +794,7 @@ export function runStatements(statements: Statement[]): RecipeResult {
     main = v as Solid;
   }
   if (!main) throw new RecipeError('there is no shape line (a line without "=" that makes a solid)', statements.length ? statements[statements.length - 1].line : 1, 1);
-  const rounded = compact({ v: main.mesh.v.map(round5), f: main.mesh.f }).mesh;
+  const rounded = compact({ ...main.mesh, v: main.mesh.v.map(round5) }).mesh;
   return { mesh: validMesh(rounded)!, shading: main.shading };
 }
 

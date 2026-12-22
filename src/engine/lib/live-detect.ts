@@ -1,18 +1,20 @@
 /**
  * Keeps a slow finder (Body Pose, Face Capture) from holding up live frames.
  *
- * Live playback (a camera, a video that is playing): at most one job per node runs at a time. A frame that finds the finder idle starts a
- * job on ITS picture and carries on at once with the newest finished result; the node's smoother then moves that result on to the frame's
- * own time. A frame that finds the finder busy does no work for it at all (not even the picture read-back).
- * So the result a live frame shows is one job old: the picture it was found in is the one the previous idle frame had, i.e. about the
- * time the finder takes (a few frames) behind.
+ * Live playback (a camera, a video that is playing): a frame starts a job on ITS picture and carries on at once with a finished result.
+ * Without holding (`lib/live-hold.ts`) at most one job per node runs at a time, and the result a live frame shows is one job old: the picture
+ * it was found in is the one the previous idle frame had, i.e. about the time the finder takes (a few frames) behind. A frame that finds
+ * the finder busy does no work for it at all (not even the picture read-back).
  *
  * Everything else stays exact: an export or 'final' frame, a jump in time (scrubbing, a loop, the first frame), or a frame that is shown
  * again (same time) waits for a result found in THIS frame's own picture.
  *
- * With the source held back (`lib/live-hold.ts`) the frame takes, of the last finished results, the one found nearest to the picture that
- * is shown, and `lag` says how many pictures the source has to be held for the newest result to fit.
+ * With the source held back (`lib/live-hold.ts`) every picture gets a job of its own, several in flight, as long as the finder keeps up
+ * with the pictures. Pictures are named by the live source's stamp: the frame takes the result found in exactly the picture that is shown
+ * (the nearest one when there is none), and `lag` says how many pictures the source has to be held for that result to be finished.
+ * Pictures and lags are counted per `view` (a size the graph is drawn at: the viewer, an output feed), since each keeps its own held pictures.
  */
+import { liveDebug } from './live-debug';
 
 export interface LiveTrackerOptions {
   /** Wall clock in ms (tests pass a fake). Default `performance.now`. */
@@ -32,12 +34,23 @@ export interface LiveRun<T> {
   held?: number;
   /** Which picture this is (`ctx.pictureNumber`): asking twice for one counts once. Absent: every call is a new picture. */
   picture?: number;
+  /** The live stamp of the picture `job` looks in, and of the picture that is shown (`ctx.liveStamps`). Absent: not a live source. */
+  stamp?: string;
+  shownStamp?: string;
+  /** Which drawing of the graph this is (size, quality): pictures are counted per view. */
+  view?: string;
+  /** The source is to be held: start a job for every picture, several in flight. */
+  pipeline?: boolean;
 }
 
-/** Results kept to choose from, lags kept to take the largest of, and the longest hold asked for (pictures). */
-const KEPT = 8;
-const LAGS = 30;
-export const MAX_HOLD = 6;
+/** Results kept to choose from, lags kept to take the largest of (long, so the hold changes rarely), and the longest hold asked for (pictures). */
+const KEPT = 32;
+const LAGS = 90;
+export const MAX_HOLD = 8;
+/** A finder whose queue of jobs keeps growing is not keeping up: pictures per half of the window looked at, the growth that says so, and how long one job at a time then lasts (pictures, twice as long after each time). */
+const PACE = 16;
+const GROWTH = 2;
+const RETRY = 150;
 
 export interface LiveTracker<T> {
   /** Result to use for this frame (the newest one when live, this frame's own when exact). */
@@ -46,26 +59,57 @@ export interface LiveTracker<T> {
   lag(key: string): number;
   /** Forget everything (or one key). */
   reset(key?: string): void;
+  /** Frames whose shown (held) picture had a result of its own, and frames that had to take a neighbour's. */
+  stats(key: string): { fits: number; misses: number };
 }
 
-interface State<T> {
-  pending: Promise<void> | null;
-  pendingTime: number;
-  last: { value: T; time: number; sig: string } | null;
-  error: unknown;
-  hasError: boolean;
+interface View {
   /** Previous request, to tell playback from scrubbing. */
   prevTime: number;
   prevWall: number;
   /** Wall ms the previous exact call spent waiting for the finder: that time is ours, not the project's frame interval. */
   prevBlocked: number;
-  /** Pictures counted so far, the last one's number, finished results (oldest first) with the count their job started at, and lags. */
+  /** Pictures counted so far and the last one's name. */
   count: number;
-  picture: number | undefined;
-  history: { value: T; start: number; sig: string }[];
-  /** Start count of a live result no frame has used yet. */
-  unused: number | null;
+  picture: string | number | undefined;
+  /** Start counts of jobs in flight, and of live results no frame has seen yet. */
+  flying: number[];
+  unseen: number[];
   lags: number[];
+  /** First lag seen (0 = no job finished yet: one at a time until then). */
+  firstLag: number;
+  /** Jobs in flight at the last pictures; while `slow` is ahead of `count`, one job at a time. */
+  depths: number[];
+  slow: number;
+  wait: number;
+  /** When it was last drawn (runs of this key): a view no longer drawn does not set the hold. */
+  seen: number;
+}
+
+interface Result<T> {
+  value: T;
+  /** Order the jobs started in (all views). */
+  order: number;
+  /** Start count in its view. */
+  start: number;
+  view: string;
+  stamp: string | undefined;
+  sig: string;
+}
+
+interface State<T> {
+  pending: Set<Promise<void>>;
+  /** The newest job started (for an exact frame at the same time). */
+  pendingTime: number;
+  last: { value: T; time: number; sig: string; order: number } | null;
+  error: unknown;
+  hasError: boolean;
+  started: number;
+  history: Result<T>[];
+  views: Map<string, View>;
+  fits: number;
+  misses: number;
+  runs: number;
 }
 
 /**
@@ -85,6 +129,11 @@ export function setLiveDetectClock(clock: (() => number) | null): void {
   clockOverride = clock;
 }
 
+const keep = <T,>(a: T[], v: T, n: number) => {
+  a.push(v);
+  if (a.length > n) a.shift();
+};
+
 export function createLiveTracker<T>(opts: LiveTrackerOptions = {}): LiveTracker<T> {
   const real = opts.now ?? (() => (typeof performance !== 'undefined' ? performance.now() : Date.now()));
   const now = () => (clockOverride ? clockOverride() : real());
@@ -93,49 +142,87 @@ export function createLiveTracker<T>(opts: LiveTrackerOptions = {}): LiveTracker
     let s = states.get(key);
     if (!s) {
       if (states.size > 64) states.delete(states.keys().next().value as string);
-      s = { pending: null, pendingTime: NaN, last: null, error: undefined, hasError: false, prevTime: NaN, prevWall: 0, prevBlocked: 0, count: 0, picture: undefined, history: [], unused: null, lags: [] };
+      s = { pending: new Set(), pendingTime: NaN, last: null, error: undefined, hasError: false, started: 0, history: [], views: new Map(), fits: 0, misses: 0, runs: 0 };
       states.set(key, s);
     }
     return s;
   };
+  const viewFor = (s: State<T>, name: string): View => {
+    let v = s.views.get(name);
+    if (!v) {
+      if (s.views.size > 8) s.views.delete(s.views.keys().next().value as string);
+      v = { prevTime: NaN, prevWall: 0, prevBlocked: 0, count: 0, picture: undefined, flying: [], unseen: [], lags: [], firstLag: 0, depths: [], slow: 0, wait: RETRY, seen: 0 };
+      s.views.set(name, v);
+    }
+    return v;
+  };
 
-  const start = (s: State<T>, r: LiveRun<T>, live: boolean): Promise<T> => {
+  const start = (s: State<T>, v: View, r: LiveRun<T>, live: boolean): Promise<T> => {
     const sig = r.signature ?? '';
-    const startCount = s.count;
+    const startCount = v.count;
+    const order = ++s.started;
     const p = r.job(live);
     s.pendingTime = r.timeMs;
+    v.flying.push(startCount);
+    const landed = () => void v.flying.splice(v.flying.indexOf(startCount), 1);
     const done = p.then(
       (value) => {
-        // A result is only kept when nothing newer was kept in the meantime (a rewind starts over).
-        s.last = { value, time: r.timeMs, sig };
-        s.history.push({ value, start: startCount, sig });
-        if (s.history.length > KEPT) s.history.shift();
-        s.unused = live ? startCount : null;
+        landed();
+        if (!s.last || order > s.last.order) s.last = { value, time: r.timeMs, sig, order };
+        keep(s.history, { value, order, start: startCount, view: r.view ?? '', stamp: r.stamp, sig }, KEPT);
+        if (live) v.unseen.push(startCount);
         s.hasError = false;
       },
       (e) => {
+        landed();
         s.error = e;
         s.hasError = true;
       },
     );
-    const mine = done.then(() => {
-      if (s.pending === mine) s.pending = null;
+    const mine: Promise<void> = done.then(() => {
+      s.pending.delete(mine);
     });
-    s.pending = mine;
+    s.pending.add(mine);
     return p;
+  };
+
+  /** Whether this live frame starts a job. Held: one for every new picture, unless the finder cannot keep up. */
+  const due = (s: State<T>, v: View, r: LiveRun<T>, again: boolean): boolean => {
+    if (!r.pipeline || r.stamp === undefined) return !s.pending.size;
+    if (again && (v.flying.length > 0 || s.history.some((e) => e.stamp === r.stamp))) return false;
+    if (!v.flying.length) return true;
+    if (!v.firstLag || v.firstLag > MAX_HOLD || v.count < v.slow) return false;
+    const d = v.depths;
+    // far more in flight than its latency needs, or a queue that keeps growing
+    if (v.flying.length > Math.min(MAX_HOLD + 1, Math.max(2 * v.firstLag, v.firstLag + 4)) || (d.length >= 2 * PACE && Math.min(...d.slice(PACE)) - Math.min(...d.slice(0, PACE)) >= GROWTH)) {
+      liveDebug.oneAtATime++;
+      v.slow = v.count + v.wait;
+      v.wait *= 2;
+      v.depths = [];
+      return false;
+    }
+    return true;
   };
 
   return {
     async run(key, r) {
       const s = stateFor(key);
+      const name = r.view ?? '';
+      const v = viewFor(s, name);
+      v.seen = ++s.runs;
       const wall = now();
-      const again = r.picture !== undefined && r.picture === s.picture;
-      if (!again) s.count++;
-      s.picture = r.picture;
-      const playing = !r.exact && (s.last?.sig ?? '') === (r.signature ?? '') && (again || isPlaying(r.timeMs - s.prevTime, wall - s.prevWall - s.prevBlocked));
-      s.prevBlocked = 0;
-      s.prevTime = r.timeMs;
-      s.prevWall = wall;
+      const picture = r.stamp ?? r.picture;
+      const again = picture !== undefined && picture === v.picture;
+      if (!again) {
+        v.count++;
+        // (not while the queue is first filling up)
+        if (v.firstLag && v.count > v.slow + 2 * MAX_HOLD) keep(v.depths, v.flying.length, 2 * PACE);
+      }
+      v.picture = picture;
+      const playing = !r.exact && (s.last?.sig ?? '') === (r.signature ?? '') && (again || isPlaying(r.timeMs - v.prevTime, wall - v.prevWall - v.prevBlocked));
+      v.prevBlocked = 0;
+      v.prevTime = r.timeMs;
+      v.prevWall = wall;
 
       if (s.hasError) {
         // The background job failed: show the reason on the node once, then try again.
@@ -147,51 +234,71 @@ export function createLiveTracker<T>(opts: LiveTrackerOptions = {}): LiveTracker
         throw e;
       }
       if (playing && s.last) {
-        if (s.unused !== null) {
-          s.lags.push(Math.min(MAX_HOLD, s.count - s.unused));
-          if (s.lags.length > LAGS) s.lags.shift();
-          s.unused = null;
+        for (const at of v.unseen) {
+          const lag = v.count - at;
+          v.firstLag ||= lag;
+          keep(v.lags, Math.min(MAX_HOLD, lag), LAGS);
         }
+        v.unseen = [];
         // (A paused live camera re-renders the same project time, so a repeated time is not a reason to stop looking.)
-        if (!s.pending) void start(s, r, true).catch(() => undefined); // errors are kept for the next frame
-        return nearest(s, r.signature ?? '', r.held ?? 0) ?? s.last.value;
+        if (due(s, v, r, again)) void start(s, v, r, true).catch(() => undefined); // errors are kept for the next frame
+        return pick(s, v, name, r) ?? s.last.value;
       }
       // What was found before a jump belongs to other pictures.
-      s.history = [];
-      // Exact: wait for any job in flight (the finder follows one video in order), then look at this frame's own picture.
+      s.history = s.history.filter((e) => e.view !== name);
+      v.unseen = [];
+      // Exact: wait for the jobs in flight (the finder follows one video in order), then look at this frame's own picture.
       // The time spent waiting is taken off the next frame's interval check, or a slow finder (frames more than 250 ms apart) would keep playback exact for good.
       const waitStart = now();
       try {
-        return await exact(s, r);
+        return await exact(s, v, r);
       } finally {
-        s.prevBlocked = now() - waitStart;
+        v.prevBlocked = now() - waitStart;
       }
     },
     lag(key) {
-      return Math.max(0, ...(states.get(key)?.lags ?? []));
+      const s = states.get(key);
+      let max = 0;
+      for (const v of s?.views.values() ?? []) if (s!.runs - v.seen < LAGS) max = Math.max(max, ...v.lags);
+      return max;
     },
     reset(key) {
       if (key === undefined) states.clear();
       else states.delete(key);
     },
+    stats(key) {
+      const s = states.get(key);
+      return { fits: s?.fits ?? 0, misses: s?.misses ?? 0 };
+    },
   };
-  /** The kept result found nearest to the picture `held` behind this one (the newer of two as near). */
-  function nearest(s: State<T>, sig: string, held: number): T | undefined {
+  /** The result for the shown picture: its own, else the kept one found nearest to it (the newer of two as near). */
+  function pick(s: State<T>, v: View, view: string, r: LiveRun<T>): T | undefined {
+    const held = r.held ?? 0;
     if (held <= 0) return undefined;
+    const sig = r.signature ?? '';
+    const shown = r.shownStamp === undefined ? NaN : Number(r.shownStamp);
     let best: T | undefined;
     let gap = Infinity;
+    let order = 0;
     for (const e of s.history) {
-      const d = Math.abs(e.start - (s.count - held));
-      if (e.sig === sig && d <= gap) (best = e.value), (gap = d);
+      if (e.sig !== sig) continue;
+      if (r.shownStamp !== undefined && e.stamp === r.shownStamp) {
+        s.fits++;
+        liveDebug.fits++;
+        return e.value;
+      }
+      // stamps are a rising counter; without them the pictures of this view are counted
+      const d = Number.isFinite(shown) && e.stamp !== undefined ? Math.abs(Number(e.stamp) - shown) : e.view === view ? Math.abs(e.start - (v.count - held)) : Infinity;
+      if (d < gap || (d === gap && e.order > order)) (best = e.value), (gap = d), (order = e.order);
     }
+    if (r.shownStamp !== undefined) s.misses++, liveDebug.misses++;
     return best;
   }
-  async function exact(s: State<T>, r: LiveRun<T>): Promise<T> {
-    if (s.pending) {
-      if (r.timeMs === s.pendingTime) {
-        await s.pending;
-        if (s.last && s.last.time === r.timeMs) return s.last.value;
-      } else await s.pending;
+  async function exact(s: State<T>, v: View, r: LiveRun<T>): Promise<T> {
+    if (s.pending.size) {
+      const same = r.timeMs === s.pendingTime;
+      await Promise.all(s.pending);
+      if (same && s.last && s.last.time === r.timeMs) return s.last.value;
       if (s.hasError) {
         const e = s.error;
         s.hasError = false;
@@ -200,7 +307,7 @@ export function createLiveTracker<T>(opts: LiveTrackerOptions = {}): LiveTracker
       }
     }
     try {
-      return await start(s, r, false);
+      return await start(s, v, r, false);
     } catch (e) {
       s.hasError = false; // thrown to this caller already
       s.error = undefined;

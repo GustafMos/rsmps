@@ -259,7 +259,7 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
           </button>
         )}
         {!boundary && <button
-          className={`rs-node__hbtn${node.bypass ? ' is-on' : ''}`}
+          className={`rs-node__hbtn rs-node__byp${node.bypass ? ' is-on' : ''}`}
           data-nodrag
           title={node.bypass ? `Bypassed: ${touchy ? 'tap' : 'click'} to enable${keyHint('B')}` : `Bypass${keyHint('B')}`}
           aria-label="Bypass"

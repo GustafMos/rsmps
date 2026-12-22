@@ -42,7 +42,7 @@ import { CurveField } from '../components/CurveField';
 import { paletteInputPort } from '../lib/sockets';
 import { visibleParams } from '../lib/layout';
 import { visibleParamsFor } from '../lib/phone-params';
-import { useViewport } from '../responsive/viewport';
+import { useViewport, viewportStore } from '../responsive/viewport';
 import { findKeying, keyClockOf, keyKindOf, keyState, valueAt as keyedValueAt } from '../lib/keying';
 import { changedAdvanced, hasAdvanced, isAdvancedParam } from '../../engine/lib/advanced';
 import { useApp, useDef, useEd, usePlayer } from '../store/context';
@@ -69,6 +69,7 @@ import { SendToPanel } from './SendToPanel';
 import { PagePanel } from './PagePanel';
 import { STACK_ID } from '../../engine/lib/stack-layers';
 import { stackRowControls } from './StackLayerControls';
+import { openLayers } from '../layers-panel/layersStore';
 import { SurfacesPanel } from './SurfacesPanel';
 import { ProjectorPointsPanel } from './ProjectorPointsPanel';
 import { ScreenWallPanel, WALL_NODE } from './ScreenWallPanel';
@@ -380,6 +381,7 @@ function NodePanel({ id }: { id: string }) {
         <div key={port} className="rs-insp__sec">
           <div className="rs-caps">{/^layers/i.test(d.label ?? '') ? d.label : `${isLayerType(d.type) ? 'Layers' : 'Inputs'}: ${d.label ?? port}`}</div>
           <p className="rs-insp__hint">{d.order === 'top-first' ? 'The top row is drawn on top, the bottom row sits underneath. Drag rows or use the arrows to reorder.' : 'Drag rows or use the arrows to reorder.'}</p>
+          {node.type === STACK_ID && <button className="rs-btn rs-insp__openlayers" onClick={() => openLayers(app, id, viewportStore.snapshot().cls)}><Icon name="stack" /> Open layers</button>}
           <LayerList nodeId={id} port={port} type={d.type} variant="inspector" topFirst={d.order === 'top-first'} firstNote={d.firstNote} addLabel={d.addLabel} controls={node.type === STACK_ID ? stackRowControls(node) : undefined} />
         </div>
       ))}

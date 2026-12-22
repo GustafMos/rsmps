@@ -8,6 +8,7 @@ import { createGraph } from '../engine/graph';
 import { rainOn, rainParams, type Bounds } from '../engine/lib/liquid-setup';
 import { buildRecipe } from '../engine/lib/recipe';
 import { MAX_PARTS } from '../engine/lib/recipe/check';
+import { detailed, roundedEdges } from '../engine/lib/recipe/detail';
 import type { ModelPart, GraphDoc } from '../engine/types';
 import { addNode, buildParts, newBuild, type Measure } from './scene-build';
 import { checkRequest, isPlain, mergeChange, type SceneInput, type View } from './scene-request';
@@ -47,6 +48,20 @@ const idFrom = (name: string, taken: Set<string>): string => {
   taken.add(id);
   return id;
 };
+
+/** About how much of the picture's height the framed scene takes. */
+const FRAME_FILL = 0.65;
+
+/** The recipe with its left-out counts filled in for a picture with `pixels` per recipe unit; as it was when that cannot be built. */
+async function roundEnough(recipe: string, pixels: number, copies = false): Promise<string> {
+  try {
+    const text = await detailed(recipe, pixels, copies);
+    if (text !== recipe) await buildRecipe(text);
+    return text;
+  } catch {
+    return recipe;
+  }
+}
 
 /** Camera distance that keeps every corner of the box in the picture, seen from these angles. */
 function distanceFor(half: V3, azimuth: number, elevation: number): number {
@@ -131,6 +146,18 @@ async function makePlain(ctx: ToolCtx, input: SceneInput): Promise<SceneResult> 
     }
     parts[i].material = mat;
   });
+  // round parts written without a count get one that is round enough at the picture's size
+  const longest = Math.max(...[0, 1, 2].map((a) => Math.max(...parts.map((p) => p.measure.max[a])) - Math.min(...parts.map((p) => p.measure.min[a]))), 1e-9);
+  for (const p of parts) {
+    const edges = input.parts[p.name]?.edges;
+    let text = await roundEnough(p.recipe, (PROJECT.height * FRAME_FILL) / longest);
+    if (edges !== false) text = await roundedEdges(text, edges);
+    if (text !== p.recipe) {
+      p.recipe = text;
+      p.mesh = (await buildRecipe(text)).mesh;
+      p.measure = measurePart(p.mesh);
+    }
+  }
 
   // one scale and one Move for every part: the whole is FIT units long and centred
   const min = [0, 1, 2].map((a) => Math.min(...parts.map((p) => p.measure.min[a])));
@@ -275,6 +302,13 @@ async function makeFull(ctx: ToolCtx, input: SceneInput, opts: SceneOptions): Pr
   b.wires.push(...(input.wires ?? []));
   const tops = await buildParts(b, input.parts);
   if (b.errors.length) return { ok: false, errors: [...new Set(b.errors)] };
+  const box = framed(tops, input);
+  const pixels = (project.height * FRAME_FILL) / Math.max(...[0, 1, 2].map((a) => box.max[a] - box.min[a]), 1e-9);
+  for (const r of b.recipes) {
+    let text = await roundEnough(String(r.node.params!.recipe), pixels * r.size, r.copies);
+    if (r.edges !== false && r.node.params!.shading !== 'flat') text = await roundedEdges(text, r.edges, r.copies);
+    r.node.params!.recipe = text;
+  }
   const stage = buildStage(b, tops, project);
   if (b.errors.length) return { ok: false, errors: b.errors };
   addNode(b, 'out', 'image-out');
@@ -285,7 +319,6 @@ async function makeFull(ctx: ToolCtx, input: SceneInput, opts: SceneOptions): Pr
   const name = input.name?.trim() || 'Scene';
   let build = buildGraph(ctx, { name, project, ...used });
   if (build.ok && input.water === 'rain') {
-    const box = framed(tops, input);
     const a = toScene(stage.world, box.min);
     const c = toScene(stage.world, box.max);
     const rained = rainOn(build.graph, ctx.registry, stage.sceneNode, { min: a, max: c } as Bounds);

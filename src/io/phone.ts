@@ -29,18 +29,21 @@ export function newToken(): string {
   return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 }
 
+/** One address of this computer as the dev server reports it (`url`: the address phones can open). */
+type LanCandidate = { address: string; label: string; kind: 'lan' | 'tailscale' | 'other'; url?: string };
+
 /** Pick the origin to put in the QR code: the page's own LAN origin if it is one, else the first address of the server. */
 /**
- * The addresses to offer for the QR code. They use the protocol and PORT of the page the user is looking at (so the code always
- * points at the server that serves this very page), the host names/IPs the dev server reported, and the page's own host when it
- * is not localhost.
+ * The addresses to offer for the QR code: the url the dev server reports for each of its addresses (in LAN mode phones get an https
+ * front on a port of its own, while this page is on plain http), else that address with the page's own protocol and port; and the
+ * page's own host when it is not localhost.
  */
 export function buildAddresses(
-  candidates: { address: string; label: string; kind: 'lan' | 'tailscale' | 'other' }[],
+  candidates: LanCandidate[],
   page: { protocol: string; hostname: string; port: string; origin: string },
 ): PhoneAddress[] {
   const port = page.port ? `:${page.port}` : '';
-  const out: PhoneAddress[] = candidates.map((c) => ({ url: `${page.protocol}//${c.address}${port}`, label: c.label, kind: c.kind }));
+  const out: PhoneAddress[] = candidates.map((c) => ({ url: c.url || `${page.protocol}//${c.address}${port}`, label: c.label, kind: c.kind }));
   const local = ['localhost', '127.0.0.1', '[::1]', '::1'];
   if (!local.includes(page.hostname) && !out.some((a) => a.url === page.origin)) {
     out.unshift({ url: page.origin, label: `This page's own address ${page.hostname}`, kind: /\.ts\.net$/.test(page.hostname) || /^100\./.test(page.hostname) ? 'tailscale' : 'other' });
@@ -127,7 +130,7 @@ export class PhoneLink implements PhoneApi, PhoneProvider {
   private desktopInfo: LanInfo | null = null;
   private stopTimer: ReturnType<typeof setTimeout> | null = null;
   private origins: string[] = [];
-  private candidates: { address: string; label: string; kind: 'lan' | 'tailscale' | 'other' }[] = [];
+  private candidates: LanCandidate[] = [];
   private sessions = new Map<string, Session>();
   private listeners = new Set<(token: string, state: PhoneState, detail: string, progress: PhoneProgress) => void>();
 
@@ -147,7 +150,7 @@ export class PhoneLink implements PhoneApi, PhoneProvider {
     }
     try {
       const res = await Promise.race([fetch('/__rsmps/lan-info', { cache: 'no-store' }), new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timeout')), 1500))]);
-      const info = (await res.json()) as { lan?: boolean; origins?: string[]; candidates?: { address: string; label: string; kind: 'lan' | 'tailscale' | 'other' }[] };
+      const info = (await res.json()) as { lan?: boolean; origins?: string[]; candidates?: LanCandidate[] };
       this.available = info.lan === true;
       this.origins = Array.isArray(info.origins) ? info.origins : [];
       this.candidates = Array.isArray(info.candidates) ? info.candidates : [];
