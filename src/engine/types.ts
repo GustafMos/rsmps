@@ -286,6 +286,8 @@ export interface ModelPart {
     look: import('./lib/liquid/render').LiquidLook;
     /** Rain's falling drops, drawn as thin lines and not as part of the surface: head x y z, tail x y z for each; `width` in scene units. */
     streaks?: { data: Float32Array; width: number };
+    /** `positions` split for the normal picture: rain's lone drops (x y z size, drawn one by one) and pools (x y z, the surface). Raytraced takes `positions`. */
+    split?: { beads: Float32Array; pool: Float32Array };
     /** Box the liquid lives in (model space), for framing a built-in camera. */
     box: { min: [number, number, number]; max: [number, number, number] };
   };
