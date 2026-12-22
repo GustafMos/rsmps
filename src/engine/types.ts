@@ -950,7 +950,7 @@ export interface OutputDef {
  *            of the node's reference image. Never scale them yourself.
  *  - 'norm'  0..1 fraction of the image (positions, sizes).
  *  - 'deg', '%', 's', 'hz', 'db', 'st' (semitones)  display only.
- *  - 'cycles' whole repetitions per loop. Use with `ctx.time.phase` so animations loop by construction.
+ *  - 'cycles' whole repetitions per loop, or (the user's choice) repetitions per second. Read it through `rateClock` (lib/rate-clock.ts).
  */
 export type ParamUnit = 'px' | 'norm' | 'deg' | '%' | 's' | 'hz' | 'db' | 'st' | 'cycles';
 
@@ -964,6 +964,10 @@ interface ParamBase {
    * with the tick on still shows the settings that tick would hide, because the phone draws the normal picture). Presentation only: the value is kept.
    */
   desktopOnly?: boolean;
+  /** `unit: 'cycles'` only: false = this setting cannot be counted per second (see lib/rate-clock.ts). */
+  rate?: false;
+  /** Set on the hidden per loop / per second companion of a speed setting: the id of that setting. */
+  rateOf?: string;
   /** Shown only when the node's Advanced settings box is ticked. Presentation only. */
   advanced?: boolean;
   /**
