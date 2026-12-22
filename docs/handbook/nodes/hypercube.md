@@ -9,6 +9,7 @@ A cube of 3, 4, 5 or 6 dimensions (cube, tesseract, penteract, hexeract) as a gl
 1. It already works on its own. To feed it, wire a picture into Picture.
 2. Change Dimensions, Motion and Speed in the panel until it looks right. Dimensions: Each extra dimension doubles the corners: a 5D cube has 32 corners and 80 edges.
 3. Use the Image output: wire it into the next effect, or into Output to see the result.
+4. To turn around it, drag on the picture with the middle mouse button. On a phone, press Orbit view, then drag.
 
 ## In more detail
 
@@ -53,6 +54,7 @@ A cube of 3, 4, 5 or 6 dimensions (cube, tesseract, penteract, hexeract) as a gl
 
 - [Picture](../wires/image.md) _(optional)_: A picture (one frame of a picture or video).
 - [Size from](../wires/image.md) _(optional)_: A picture (one frame of a picture or video).
+- [Camera](../wires/camera.md) _(optional)_: A 3D camera: the point of view, field of view and what it carries with it.
 
 ## Wires out
 

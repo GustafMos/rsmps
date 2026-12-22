@@ -9,6 +9,7 @@ A fractal in three dimensions: a knobbly, endlessly detailed bulb that the camer
 1. It already works on its own. To feed it, wire a picture into Texture.
 2. Change Power, Morph and Camera distance in the panel until it looks right. Power: 8 is the classic bulb. Lower is rounder, higher has more knobs.
 3. Use the Image output: wire it into the next effect, or into Output to see the result.
+4. To turn around it, drag on the picture with the middle mouse button. On a phone, press Orbit view, then drag.
 
 ## Settings
 
@@ -34,6 +35,7 @@ A fractal in three dimensions: a knobbly, endlessly detailed bulb that the camer
 
 - [Texture](../wires/image.md) _(optional)_: A picture (one frame of a picture or video).
 - [Size from](../wires/image.md) _(optional)_: A picture (one frame of a picture or video).
+- [Camera](../wires/camera.md) _(optional)_: A 3D camera: the point of view, field of view and what it carries with it.
 
 ## Wires out
 

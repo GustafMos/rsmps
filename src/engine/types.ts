@@ -1004,6 +1004,11 @@ export interface InputDef {
    */
   lazy?: boolean;
   /**
+   * For a node with `usesPrevious` and `previousKey`: a wire here only changes how the kept picture is shown; it is left out of the chain of
+   * previous frames. Wiring, changing or removing it then keeps the history (Sweep 360's camera). It stays part of the cache key.
+   */
+  notInHistory?: true;
+  /**
    * A tracker's picture input. While its live source is held back (`ctx.holdLive`), `ctx.in` holds the held picture (what is shown: draw
    * the outputs from it) and `ctx.newest(input)` the newest one (look for things in it). The same picture while nothing is held.
    */
@@ -2253,6 +2258,7 @@ export interface NodeDef<
    * With `usesPrevious`: the only params that identify the chain of previous frames. Changing any OTHER param keeps the history (the node
    * still gets `ctx.previous()`), instead of starting over. For a node whose history is live state that no later evaluation can rebuild
    * (Sweep 360: toggling Paint to Paused must not wipe the canvas). Absent: every param belongs to the chain, as for Feedback.
+   * Input wires belong to the chain too, except those marked `InputDef.notInHistory`.
    */
   previousKey?: string[];
   /**

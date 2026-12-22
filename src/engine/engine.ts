@@ -32,7 +32,7 @@ import type {
   GraphDoc,
   ColdStore,
   Host,
-  ImageValue,
+  InputDef, ImageValue,
   MaskValue,
   MaterialValue,
   SkyValue,
@@ -2272,8 +2272,11 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
     // a wire out of a slot output takes the EARLY-part signature of its source (so the loop through an afterSlot input ends there)
     const sidx = graphIndex(scope.graph, this.registry);
     const delayedEdges = sidx.delayed;
+    const def = defOf(this.registry, node);
     const ins = (scope.inbound.get(id) ?? [])
       .filter((e) => !part || !sidx.afterIn.has(e))
+      // `onlyParams` = the key of the chain of previous frames: a wire that only changes how the kept picture is shown is not part of it
+      .filter((e) => !onlyParams || !(def?.inputs as Record<string, InputDef> | undefined)?.[e.to.port]?.notInHistory)
       .map((e) => [e.to.port, `${e.to.port}<${e.from.port}${e.convert ? '>' + e.convert : ''}:${delayedEdges.has(e) ? `delayed:${scope.nodes.get(e.from.node)?.type}` : this.structSig(e.from.node, scope, seen, full, memo, undefined, skipLive, loose, sidx.slot.has(e) ? 'slot' : undefined)}`] as const)
       .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
       .map((x) => x[1])
@@ -2281,7 +2284,6 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
     const p = scope.graph.project;
     // Media a node reads: a replaced file under the same id (different size or length) changes the signature too.
     let media = '';
-    const def = defOf(this.registry, node);
     if (def && !loose) {
       for (const [key, pd] of Object.entries(def.params as Record<string, ParamDef>)) {
         const v = node.params[key];

@@ -1,9 +1,12 @@
 import { defineNode } from '../../define';
 import { MAX_PANES, backToFront, dot, fitDistance, layoutCounts, layoutPanes, layoutRadius, len, mul, orbitCamera, paneFrame, sub, timing, type FrameFlow, type FrameLayout, type LayoutOptions } from '../../lib/frame-array';
 import { colorSources } from '../../lib/color-source';
+import { publishView } from '../../lib/live-view';
+import { LENS_NOTE, cameraRays, spinCamera } from '../../lib/node-camera';
+import { cameraBasis, orbitPosition, type V3 } from '../../lib/gen-camera';
 import { pullFrames } from '../../lib/fx-video';
 import { wander } from '../../lib/shake';
-import type { ImageValue, UniformValue } from '../../types';
+import type { CameraValue, ImageValue, UniformValue } from '../../types';
 import { liveDelayParam } from '../../lib/live-delay';
 
 /**
@@ -99,6 +102,34 @@ const FLOWS: { value: FrameFlow; label: string }[] = [
   { value: 'custom', label: 'Custom travel' },
 ];
 
+/** The panes' space has the camera on +z (right-handed); the camera world (lib/gen-camera.ts) looks along +z: flip z, and scale. */
+const toPanes = (v: V3, s: number): V3 => [v[0] / s, v[1] / s, -v[2] / s];
+/** A flat lens is drawn as a perspective one this many times farther away, and as narrow. */
+const FLAT_PULL = 200;
+
+/** A wired camera as the shader wants it: eye, the ray through the middle, and the rays' reach to the right and top edge. */
+function wiredView(cam: CameraValue, s: number, width: number, height: number): { pos: V3; forward: V3; right: V3; up: V3; camFwd: V3; camRight: V3; camUp: V3; other: boolean } {
+  const b = cameraBasis(cam);
+  let rays = cameraRays(cam, width, height);
+  if (rays.ortho) {
+    const at = Math.hypot(cam.target[0] - cam.position[0], cam.target[1] - cam.position[1], cam.target[2] - cam.position[2]);
+    const far = FLAT_PULL * Math.max(cam.orthoSize, at);
+    // the same size at the target's distance
+    const tan = Math.max(0.001, cam.orthoSize) / 2 / far;
+    const position = [0, 1, 2].map((i) => b.position[i] - b.forward[i] * (far - at)) as V3;
+    const half = Math.max(0.001, cam.orthoSize) / 2;
+    rays = {
+      ...rays,
+      origin: position,
+      forward: [0, 1, 2].map((i) => b.forward[i] - 2 * tan * (b.right[i] * cam.shift[0] + b.up[i] * cam.shift[1])) as V3,
+      right: rays.right.map((v) => (v * tan) / half) as V3,
+      up: rays.up.map((v) => (v * tan) / half) as V3,
+    };
+  }
+  const dir = (v: V3): V3 => toPanes(v, 1);
+  return { pos: toPanes(rays.origin, s), forward: dir(b.forward), right: dir(b.right), up: dir(b.up), camFwd: dir(rays.forward), camRight: dir(rays.right), camUp: dir(rays.up), other: rays.other };
+}
+
 const isGrid = (p: Record<string, unknown>) => p.layout === 'grid';
 const curved = (p: Record<string, unknown>) => p.layout === 'ring' || p.layout === 'helix';
 
@@ -114,6 +145,7 @@ export default defineNode({
       'Wire a picture into Image.',
       'Change Layout, Panes and Spacing in the panel until it looks right. Layout: Stack: one behind the other, time runs into the screen. Grid 3D: a block of panes. Tunnel: the four walls of a corridor.',
       'Use the Image output: wire it into the next effect, or into Output to see the result.',
+      'To turn around it, drag on the picture with the middle mouse button. On a phone, press Orbit view, then drag.',
     ],
     needs: [
       { input: 'image', hint: 'Wire a picture here.' },
@@ -121,7 +153,7 @@ export default defineNode({
     seeAlso: ['echo', 'feedback', 'frame-blend'],
   },
   keywords: ['4d', 'time', 'frames', '3d', 'stack', 'deck', 'cards', 'filmstrip', 'contact sheet', 'space-time', 'spacetime', 'volume', 'video cube', 'helix', 'tunnel', 'carousel', 'orbit', 'camera', 'panes', 'slices', 'timeline'],
-  inputs: { image: { type: 'image', required: true, label: 'Image' } },
+  inputs: { image: { type: 'image', required: true, label: 'Image' }, camera: { type: 'camera', label: 'Camera', visibleIf: (p) => p.__advanced === true } },
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {
     layout: { type: 'enum', default: 'stack', options: LAYOUTS, label: 'Layout', hint: 'Stack: one behind the other, time runs into the screen. Grid 3D: a block of panes. Tunnel: the four walls of a corridor.' },
@@ -136,10 +168,10 @@ export default defineNode({
     span: { type: 'number', default: 1, min: -1, max: 1, step: 0.01, label: 'Time span', hint: 'Share of the loop the panes cover between them. Negative = earlier moments instead of later ones. With "Frames flow past" it is rounded so the loop joins up.', group: 'Time' },
     now: { advanced: true, type: 'enum', default: 'first', options: [{ value: 'first', label: 'First pane' }, { value: 'middle', label: 'Middle pane' }], label: 'Present moment at', hint: 'Which place shows the frame that is playing right now.', group: 'Time', visibleIf: (p) => p.flow !== 'sheet' },
     travel: { advanced: true, type: 'number', default: 1, min: -16, max: 16, step: 1, integer: true, label: 'Travel', hint: 'Whole steps the panes move along the layout per loop.', group: 'Time', visibleIf: (p) => p.flow === 'custom' },
-    yaw: { type: 'number', default: -34, min: -180, max: 180, step: 0.5, unit: 'deg', label: 'View from side', hint: '0 = straight from the front.', group: 'Camera' },
-    tilt: { type: 'number', default: 14, min: -89, max: 89, step: 0.5, unit: 'deg', label: 'View from above', group: 'Camera' },
-    distance: { type: 'number', default: 0.85, min: 0.05, max: 4, step: 0.01, label: 'Distance', hint: '1 = far enough to see the whole layout from any side. Small values go inside it.', group: 'Camera' },
-    fov: { type: 'number', default: 30, min: 10, max: 120, step: 1, unit: 'deg', label: 'Field of view', hint: 'Wide = strong perspective.', group: 'Camera' },
+    yaw: { type: 'number', default: -34, min: -180, max: 180, step: 0.5, unit: 'deg', label: 'View from side', hint: '0 = straight from the front.', group: 'Camera', hideWhenWired: 'camera' },
+    tilt: { type: 'number', default: 14, min: -89, max: 89, step: 0.5, unit: 'deg', label: 'View from above', group: 'Camera', hideWhenWired: 'camera' },
+    distance: { type: 'number', default: 0.85, min: 0.05, max: 4, step: 0.01, label: 'Distance', hint: '1 = far enough to see the whole layout from any side. Small values go inside it.', group: 'Camera', hideWhenWired: 'camera' },
+    fov: { type: 'number', default: 30, min: 10, max: 120, step: 1, unit: 'deg', label: 'Field of view', hint: 'Wide = strong perspective.', group: 'Camera', hideWhenWired: 'camera' },
     orbit: { advanced: true, type: 'number', default: 0, min: -8, max: 8, step: 1, integer: true, label: 'Orbit', hint: 'Whole trips of the camera around the layout per loop.', group: 'Camera' },
     swing: { advanced: true, type: 'number', default: 18, min: 0, max: 180, step: 0.5, unit: 'deg', label: 'Swing', hint: 'The camera swings this far to each side and back.', group: 'Camera' },
     swingCycles: { advanced: true, type: 'number', default: 1, min: 0, max: 8, step: 1, integer: true, label: 'Swings per loop', group: 'Camera', visibleIf: (p) => (p.swing as number) > 0 },
@@ -183,8 +215,36 @@ export default defineNode({
     // camera: whole orbits and whole swings per loop, so the last frame joins the first
     const loop = time.loop ? time.loopSeconds : 0;
     const sway = (k: number) => (p.sway > 0 ? p.sway * wander(time.seconds, 0.25, 0.45, 23 + k, loop) : 0);
-    const yaw = p.yaw + 360 * (((Math.round(p.orbit) * ph) % 1) + 1) + p.swing * Math.sin(TAU * Math.round(p.swingCycles) * ph) + sway(0);
-    const cam = orbitCamera(yaw, p.tilt + sway(1), p.distance * fitDistance(layoutRadius(layout), p.fov), p.fov);
+    const turned = 360 * (((Math.round(p.orbit) * ph) % 1) + 1) + p.swing * Math.sin(TAU * Math.round(p.swingCycles) * ph) + sway(0);
+    const radius = layoutRadius(layout);
+    const away = p.distance * fitDistance(radius, p.fov);
+    let cam: { pos: V3; forward: V3; right: V3; up: V3 } = orbitCamera(p.yaw + turned, p.tilt + sway(1), away, p.fov);
+
+    // In the camera world the layout is about 1.5 across the middle, so a default 3D Camera frames any layout (less only when the own
+    // camera would then be farther than a 3D Camera's Position goes)
+    const s = Math.min(1.5 / radius, 55 / away);
+    const short = Math.min(src.width, src.height);
+    const tanShort = (Math.tan((Math.max(1, Math.min(170, p.fov)) * Math.PI) / 360) * short) / src.height;
+    // the own camera, without orbit, swing and sway (those go on top of whichever camera is used)
+    const own: CameraValue = {
+      kind: 'camera',
+      projection: 'perspective',
+      fov: (2 * Math.atan(tanShort) * 180) / Math.PI,
+      orthoSize: 2 * s * away * tanShort,
+      position: orbitPosition([0, 0, 0], s * away, p.yaw, p.tilt),
+      target: [0, 0, 0],
+      roll: 0,
+      shift: [0, 0],
+    };
+    const wired = ctx.in.camera as CameraValue | null;
+    // for the viewer's Orbit view only: where to start from
+    publishView(ctx.path, wired ? null : own, own.target);
+    let view: ReturnType<typeof wiredView> | null = null;
+    if (wired) {
+      view = wiredView(spinCamera(wired, turned, sway(1)), s, src.width, src.height);
+      if (view.other) ctx.note(LENS_NOTE);
+      cam = view;
+    }
 
     // the frames: one pull per different moment; a still input is the same at every moment
     const moving = ctx.inputVaries('image');
@@ -193,7 +253,7 @@ export default defineNode({
     const shown: { pane: (typeof panes)[number]; tex: ImageValue; now: number; dist: number }[] = [];
     let near = Infinity;
     let far = 0;
-    for (const pane of backToFront(panes, cam)) {
+    for (const pane of backToFront(panes, cam as Parameters<typeof backToFront>[1])) {
       const f = paneFrame(pane, tm, topts, frame, time.loop);
       const key = moving ? (time.loop ? ((f.offset % total) + total) % total : f.offset) : 0;
       let tex = pulled.get(key);
@@ -211,9 +271,9 @@ export default defineNode({
     const cs = colorSources(ctx, ['borderColor', 'nowColor', 'background']);
     const common: Record<string, UniformValue> = {
       camPos: cam.pos,
-      camFwd: cam.forward,
-      camRight: mul(cam.right, cam.tanHalf * outAspect),
-      camUp: mul(cam.up, cam.tanHalf),
+      camFwd: view ? view.camFwd : cam.forward,
+      camRight: view ? view.camRight : mul(cam.right, (cam as ReturnType<typeof orbitCamera>).tanHalf * outAspect),
+      camUp: view ? view.camUp : mul(cam.up, (cam as ReturnType<typeof orbitCamera>).tanHalf),
       // the border in pane coordinates, which run -1..1 across the width and across the height
       border: [(2 * p.border) / layout.aspect, 2 * p.border],
       additive: p.blend === 'add',

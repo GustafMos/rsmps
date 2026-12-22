@@ -1,5 +1,9 @@
 import { defineNode } from '../../define';
 import { colorSources } from '../../lib/color-source';
+import { publishView } from '../../lib/live-view';
+import { LENS_NOTE, cameraRays, spinCamera } from '../../lib/node-camera';
+import { cameraBasis, orbitPosition, type V3 } from '../../lib/gen-camera';
+import type { CameraValue } from '../../types';
 import { FRACTAL_PALETTES } from './fractal.node';
 
 /**
@@ -11,8 +15,14 @@ import { FRACTAL_PALETTES } from './fractal.node';
  * The camera circles and the power swings in whole cycles per loop. It is the most expensive node of the fractal family:
  * the cost is pixels x steps x rounds, so it is rendered at half size by default and enlarged.
  */
-/** tex = the variant with a picture wrapped round the bulb (its colour, and optionally its relief). */
-const marchWgsl = (tex: boolean): string => /* wgsl */ `
+/** The vertical tangent of the own lens: 1 / this. */
+const LENS = 1.8;
+
+/** The bulb's own space is z-up and right-handed; the camera world (lib/gen-camera.ts) is y-up and left-handed: swap y and z. */
+const toBulb = (v: V3): V3 => [v[0], v[2], v[1]];
+
+/** tex = the variant with a picture wrapped round the bulb (its colour, and optionally its relief). wired = seen through a camera. */
+const marchWgsl = (tex: boolean, wired: boolean): string => /* wgsl */ `
 fn pal(t: f32) -> vec3f { return clamp(u.pa + u.pb * cos(TAU * (u.pc * t + u.pd)), vec3f(0.0), vec3f(1.0)); }
 // distance to the surface (never more than the truth), and how near the travelling point came to the middle
 ${
@@ -58,12 +68,25 @@ fn bulb(p: vec3f) -> vec2f {
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let aspect = u.size.x / u.size.y;
   let s = (uv - 0.5) * vec2f(aspect, -1.0) * 2.0;
-  // camera on a circle round the bulb, looking at its middle
+${
+    wired
+      ? `  // the wired camera, already in the bulb's space
+  let flat = u.camOrtho > 0.5;
+  let side = u.camR * s.x / aspect + u.camU * s.y;
+  let ro = u.camO + select(vec3f(0.0), side, flat);
+  let rd = normalize(u.camF + select(side, vec3f(0.0), flat));
+  // the ray stops where it is within a pixel of the surface: by the size of a pixel there, not just the distance, and never beyond that of
+  // the farthest own view (a camera far away or flat would otherwise stop at a coarse ball)
+  let half = length(u.camU) * ${LENS};
+  let narrow = select(min(half, 1.0), 0.0, flat);
+  let lit = u.camLight;`
+      : `  // camera on a circle round the bulb, looking at its middle
   let ro = u.dist * vec3f(cos(u.yaw) * cos(u.pitch), sin(u.yaw) * cos(u.pitch), sin(u.pitch));
   let fw = normalize(-ro);
   let rt = normalize(cross(fw, vec3f(0.0, 0.0, 1.0)));
   let up = cross(rt, fw);
-  let rd = normalize(fw * u.lens + rt * s.x + up * s.y);
+  let rd = normalize(fw * u.lens + rt * s.x + up * s.y);`
+  }
   var t = max(0.0, length(ro) - 2.2);
   var hit = false;
   var steps = 0.0;
@@ -72,10 +95,10 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   for (var i = 0; i < n; i++) {
     let d = bulb(ro + rd * t);
     trap = d.y;
-    if (d.x < 0.0006 * t * u.fine) { hit = true; break; }
+    if (d.x < 0.0006 * ${wired ? 'select(min(t * narrow, 9.0), half, flat)' : 't'} * u.fine) { hit = true; break; }
     t += d.x;
     steps += 1.0;
-    if (t > u.dist + 3.0) { break; }
+    if (t > ${wired ? 'length(ro)' : 'u.dist'} + 3.0) { break; }
   }
   if (!hit) {
     let bgc = background_at(uv);
@@ -84,12 +107,12 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     return vec4f(mix(bgc.rgb * 0.35, bgc.rgb, g), 1.0);
   }
   let pos = ro + rd * t;
-  let e = 0.0012 * t;
+  let e = 0.0012 * ${wired ? 'max(select(min(t * narrow, 9.0), half, flat), 0.05)' : 't'};
   let nor = normalize(vec3f(
     bulb(pos + vec3f(e, 0.0, 0.0)).x - bulb(pos - vec3f(e, 0.0, 0.0)).x,
     bulb(pos + vec3f(0.0, e, 0.0)).x - bulb(pos - vec3f(0.0, e, 0.0)).x,
     bulb(pos + vec3f(0.0, 0.0, e)).x - bulb(pos - vec3f(0.0, 0.0, e)).x));
-  let light = normalize(rt * 0.6 + up * 0.7 - fw * 0.5);
+  let light = ${wired ? 'lit' : 'normalize(rt * 0.6 + up * 0.7 - fw * 0.5)'};
   let diff = max(dot(nor, light), 0.0);
   let spec = pow(max(dot(reflect(-light, nor), -rd), 0.0), 24.0);
   let ao = pow(clamp(1.0 - steps / u.steps, 0.0, 1.0), 1.6);
@@ -110,19 +133,20 @@ export default defineNode({
       'It already works on its own. To feed it, wire a picture into Texture.',
       'Change Power, Morph and Camera distance in the panel until it looks right. Power: 8 is the classic bulb. Lower is rounder, higher has more knobs.',
       'Use the Image output: wire it into the next effect, or into Output to see the result.',
+      'To turn around it, drag on the picture with the middle mouse button. On a phone, press Orbit view, then drag.',
     ],
     seeAlso: ['fractal', 'reaction-diffusion', 'hypercube'],
   },
   keywords: ['mandelbulb', 'fractal', '3d', 'texture', 'video on 3d', 'displace', 'mandelbrot', 'trippy', 'psychedelic', 'raymarch', 'alien', 'bulb', 'visuals', 'vj', 'math'],
-  inputs: { image: { type: 'image', label: 'Texture' }, size: { type: 'image', label: 'Size from' } },
+  inputs: { image: { type: 'image', label: 'Texture' }, size: { type: 'image', label: 'Size from' }, camera: { type: 'camera', label: 'Camera', visibleIf: (p) => p.__advanced === true } },
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {
     power: { type: 'number', default: 8, min: 2, max: 16, step: 0.05, label: 'Power', hint: '8 is the classic bulb. Lower is rounder, higher has more knobs.' },
     morph: { type: 'number', default: 1, min: 0, max: 6, step: 0.05, label: 'Morph', hint: 'The power swings up and down by this much, once per loop, so the shape breathes.' },
-    distance: { type: 'number', default: 2.2, min: 1.2, max: 8, step: 0.01, label: 'Camera distance' },
+    distance: { type: 'number', default: 2.2, min: 1.2, max: 8, step: 0.01, label: 'Camera distance', hideWhenWired: 'camera' },
     orbit: { type: 'number', default: 1, min: -8, max: 8, step: 1, integer: true, label: 'Orbit', hint: 'Whole trips of the camera round the bulb per loop. 0 = still.' },
-    yaw: { type: 'number', default: 30, min: -180, max: 180, step: 1, unit: 'deg', label: 'Turn' },
-    pitch: { type: 'number', default: 20, min: -85, max: 85, step: 1, unit: 'deg', label: 'Height' },
+    yaw: { type: 'number', default: 30, min: -180, max: 180, step: 1, unit: 'deg', label: 'Turn', hideWhenWired: 'camera' },
+    pitch: { type: 'number', default: 20, min: -85, max: 85, step: 1, unit: 'deg', label: 'Height', hideWhenWired: 'camera' },
     palette: { type: 'enum', default: 'sunset', options: Object.entries(FRACTAL_PALETTES).map(([value, v]) => ({ value, label: v.label })), label: 'Colors' },
     density: { type: 'number', default: 0.5, min: 0.1, max: 8, step: 0.01, label: 'Color bands' },
     cycle: { type: 'number', default: 0, min: -8, max: 8, step: 1, integer: true, label: 'Color cycles', hint: 'Times the colours run through per loop.' },
@@ -156,6 +180,31 @@ export default defineNode({
     const TAU = Math.PI * 2;
     const pic = ctx.in.image;
     const cs = colorSources(ctx, ['background']);
+    // the own camera, without the circling of Orbit (that goes on top of whichever camera is used)
+    const short = Math.min(size.width, size.height);
+    const own: CameraValue = {
+      kind: 'camera',
+      projection: 'perspective',
+      fov: (2 * Math.atan(short / (LENS * size.height)) * 180) / Math.PI,
+      orthoSize: (2 * p.distance * short) / (LENS * size.height),
+      position: orbitPosition([0, 0, 0], p.distance, p.yaw + 90, p.pitch),
+      target: [0, 0, 0],
+      roll: 0,
+      shift: [0, 0],
+    };
+    const wired = ctx.in.camera as CameraValue | null;
+    // for the viewer's Orbit view only: where to start from
+    publishView(ctx.path, wired ? null : own, own.target);
+    let camUniforms: Record<string, number | number[]> = {};
+    if (wired) {
+      const cam = spinCamera(wired, ph * 360 * Math.round(p.orbit), 0);
+      const rays = cameraRays(cam, size.width, size.height);
+      if (rays.other) ctx.note(LENS_NOTE);
+      const b = cameraBasis(cam);
+      const light: V3 = [0, 1, 2].map((i) => b.right[i] * 0.6 + b.up[i] * 0.7 - b.forward[i] * 0.5) as V3;
+      const n = Math.hypot(...light);
+      camUniforms = { camO: toBulb(rays.origin), camF: toBulb(rays.forward), camR: toBulb(rays.right), camU: toBulb(rays.up), camOrtho: rays.ortho ? 1 : 0, camLight: toBulb([light[0] / n, light[1] / n, light[2] / n]) };
+    }
     const small = ctx.gpu.pass({
       label: 'mandelbulb',
       size,
@@ -172,13 +221,14 @@ export default defineNode({
         dist: p.distance,
         yaw: (p.yaw * Math.PI) / 180 + ph * TAU * Math.round(p.orbit),
         pitch: (p.pitch * Math.PI) / 180,
-        lens: 1.8,
+        lens: LENS,
+        ...camUniforms,
         fine: k, // at a reduced size a pixel covers more of the surface: stop the ray a little earlier
         pa: pal.a, pb: pal.b, pc: pal.c, pd: pal.d,
         density: p.density,
         cycle: ph * Math.round(p.cycle),
       },
-      wgsl: cs.wgsl + marchWgsl(!!pic),
+      wgsl: cs.wgsl + marchWgsl(!!pic, !!wired),
     });
     if (k === 1) return { image: small };
     const image = ctx.gpu.pass({ label: 'mandelbulb-up', size: out, textures: { src: small }, wgsl: 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return textureSampleLevel(src, smp, uv, 0.0); }' });
