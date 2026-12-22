@@ -43,12 +43,13 @@ describe('SignalRouter', () => {
 });
 
 describe('needsInvalidate', () => {
-  it('flushes caches on every non-sequential visit, only with live signals', () => {
-    for (const ev of ['play', 'seek', 'step', 'wrap'] as const) {
+  it('flushes caches on every jump, only with live signals', () => {
+    for (const ev of ['play', 'seek', 'step'] as const) {
       expect(needsInvalidate(true, ev)).toBe(true);
       expect(needsInvalidate(false, ev)).toBe(false);
     }
     expect(needsInvalidate(true, 'tick')).toBe(false);
+    expect(needsInvalidate(true, 'wrap')).toBe(false); // the loop goes on: new moments, nothing to flush
   });
 });
 
@@ -116,5 +117,81 @@ describe('SignalRouter live history', () => {
     r.beginExport({ fps: 10, value: (_n, _s, f) => Math.min(Math.max(f, 0), 5) });
     expect(r.signal('n', 'v', -3)).toBe(0);
     expect(r.signal('n', 'v', 100)).toBe(5);
+  });
+});
+
+describe('SignalRouter over the loop end (moments)', () => {
+  const BACK = Array.from({ length: 15 }, (_, i) => 2 * (i + 1));
+  /** 3 loops; at each played frame the wrapped past frames are asked first, then the present. The live value is the running moment. */
+  function play(loop: number, step: number, oldestFirst: boolean): void {
+    const r = new SignalRouter();
+    r.fps = 10;
+    let level = 0;
+    r.live = () => level;
+    r.flushHistory(0, loop);
+    const seen: number[] = []; // moments recorded
+    for (let m = 0; m < 3 * loop; m += step) {
+      const frame = m % loop;
+      level = m;
+      r.recordFrame(frame, loop);
+      r.signalMoments();
+      for (const k of oldestFirst ? [...BACK].reverse() : BACK) {
+        const got = r.signal('n', 'v', (((frame - k) % loop) + loop) % loop / 10);
+        const want = [...seen].reverse().find((x) => x <= m - k);
+        if (want !== undefined) expect([m, k, got]).toEqual([m, k, want]);
+      }
+      expect([m, r.signal('n', 'v', frame / 10)]).toEqual([m, m]);
+      seen.push(m);
+    }
+  }
+
+  it('the present is live and the past is what was live then, over the wrap', () => {
+    for (const oldestFirst of [true, false]) play(96, 1, oldestFirst);
+  });
+  it('with skipped frames, and a loop that is no multiple of the step', () => {
+    for (const step of [3, 5]) for (const loop of [96, 77]) for (const oldestFirst of [true, false]) play(loop, step, oldestFirst);
+  });
+  it('a look ahead without a loop does not stick', () => {
+    const r = new SignalRouter();
+    r.fps = 10;
+    let level = 1;
+    r.live = () => level;
+    r.flushHistory(0);
+    expect(r.signal('n', 'v', 2)).toBe(1);
+    level = 2;
+    expect(r.signal('n', 'v', 2)).toBe(2);
+    r.recordFrame(20);
+    level = 3;
+    expect(r.signal('n', 'v', 2)).toBe(2);
+  });
+  it('names moments: the past of one pass is not the frame of the next, one moment keeps its name', () => {
+    const r = new SignalRouter();
+    r.fps = 10;
+    expect(r.signalMoments()).toBeNull(); // no play position yet
+    r.flushHistory(0, 96);
+    const past = r.signalMoments()!(9.4);
+    r.recordFrame(94, 96);
+    const reached = r.signalMoments()!(9.4);
+    expect(reached).not.toBe(past);
+    r.recordFrame(95, 96);
+    expect(r.signalMoments()!(9.4)).toBe(reached);
+    r.recordFrame(0, 96); // the wrap
+    expect(r.signalMoments()!(9.4)).toBe(reached);
+    r.beginExport(SILENT_TRACKS(10));
+    expect(r.signalMoments()).toBeNull();
+  });
+  it('an evaluation keeps its play position while the clock goes on', () => {
+    const r = new SignalRouter();
+    r.fps = 10;
+    let level = 1;
+    r.live = () => level;
+    r.flushHistory(5, 96);
+    expect(r.signal('n', 'v', 0.5)).toBe(1);
+    const names = r.signalMoments()!;
+    const before = names(0.5);
+    level = 2;
+    r.recordFrame(6, 96);
+    expect(names(0.5)).toBe(before);
+    expect(r.signal('n', 'v', 0.6)).toBe(1); // ahead of the snapshot: the loop before, not frame 6 just recorded
   });
 });
