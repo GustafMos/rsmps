@@ -8,11 +8,12 @@
  * DRAWING: (1) the picture as a relief, a grid pushed out by the depth map; where the depth jumps inside a cell the cell is drawn twice (near and
  * far), each keeping its own side's pixels, so turning opens a gap instead of stretching the skin. Every grid point has one near and one far
  * depth (CORNERS below), so cells that share an edge meet there: the near edge is smooth, not a saw of flat tiles. It also writes how far each pixel's surface
- * is from the camera. (2) the drops, shaped as in the flat picture, their head and tail then carried into the world and hidden behind that surface.
+ * is from the camera. Behind it, what the camera never saw (backdrop.ts): a second, coarse relief kept just behind the real one, reaching past the picture's frame into a dim backdrop colour, with its own distances, so drops hide behind it too. (2) the drops, shaped as in the flat picture, their head and tail then carried into the world and hidden behind that surface.
  */
 import type { NodeGpu, CameraValue, ImageValue } from '../../types';
 import { cameraBasis, type V3 } from '../gen-camera';
 import { cameraRays } from '../node-camera';
+import { backdrop, backdropSize, BackdropMemory, type Backdrop } from './backdrop';
 import { RELIGHT_CAMERA } from '../relight';
 import { DRAW_COMMON, DROP_SHAPE, type RainLook, type RainRun } from './sim';
 
@@ -26,6 +27,10 @@ const GRID = 256;
 const JUMP = 0.05;
 /** A flat relief would leave nothing to hide behind: never flatter than this. */
 const MIN_RELIEF = 0.02;
+/** How far past the picture the backdrop reaches, on each side, as a share of the picture. */
+const REACH = 0.4;
+/** Cells of the backdrop on the long side, the reach included. */
+const BACK_GRID = 170;
 const NEAR = 0.02;
 const FAR = 500;
 
@@ -94,7 +99,8 @@ ${WORLD}
 @group(0) @binding(1) var depthTex: texture_2d<f32>;
 @group(0) @binding(2) var smp: sampler;
 @group(0) @binding(3) var corners: texture_2d<f32>;
-${hasPic ? '@group(0) @binding(4) var pic: texture_2d<f32>;' : ''}
+${hasPic ? `@group(0) @binding(4) var pic: texture_2d<f32>;
+@group(0) @binding(5) var behindTex: texture_2d<f32>;` : ''}
 
 struct Out {
   @builtin(position) clip: vec4f,
@@ -141,10 +147,100 @@ struct Surface { @location(0) color: vec4f, @location(1) dist: f32 }
 fn fs(in: Out) -> Surface {
   let q = in.q.xy / in.q.z;
   let r = dp(q);
-  ${hasPic ? 'let color = textureSampleLevel(pic, smp, q, 0.0);' : 'let color = vec4f(vec3f(mix(0.035, 0.09, clamp(r, 0.0, 1.0))), 1.0);'}
+  ${hasPic ? 'var color = textureSampleLevel(pic, smp, q, 0.0);' : 'let color = vec4f(vec3f(mix(0.035, 0.09, clamp(r, 0.0, 1.0))), 1.0);'}
+  ${hasPic ? `// The last pixels before a near thing carry some of its colour: left on the far side they would draw its outline a second time. Turned
+  // away from the own camera they take the colour behind instead (from the front nothing changes).
+  let step2 = 2.0 / vec2f(textureDimensions(depthTex));
+  let turned = smoothstep(0.0, 0.12, length(c.pos - vec3f(0.0, 0.0, -c.dist)) / c.dist);
+  var around = r;
+  if (turned > 0.0 && in.side.x < 0.5) {
+    for (var j = -1; j <= 1; j++) {
+      for (var i = -1; i <= 1; i++) { around = max(around, textureSampleLevel(depthTex, smp, q + vec2f(f32(i), f32(j)) * step2, 0.0).r); }
+    }
+  }
+  let rim = smoothstep(${JUMP}, ${2 * JUMP}, around - r) * turned;
+  color = vec4f(mix(color.rgb, textureSampleLevel(behindTex, smp, q, 0.0).rgb, rim), color.a);` : ''}
   if ((in.side.x > 0.5 && r < in.side.y) || (in.side.x < -0.5 && r >= in.side.y)) { discard; }
   // the distance of this very pixel's depth (not the grid's), so from the front rain is hidden exactly as in the flat picture
   return Surface(color, view(world(q, r).xyz).z);
+}
+`;
+
+/** The dim colour round everything: the picture's average, darkened. */
+const DIM = (hasPic: boolean) => (hasPic ? 'textureLoad(meanTex, vec2i(0), 0).rgb * 0.3' : 'vec3f(0.028)');
+
+const SKY = (hasPic: boolean) => /* wgsl */ `
+${hasPic ? '@group(0) @binding(0) var meanTex: texture_2d<f32>;' : ''}
+struct Surface { @location(0) color: vec4f, @location(1) dist: f32 }
+@vertex
+fn vs(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4f {
+  return vec4f(array<vec2f, 3>(vec2f(-1, -1), vec2f(3, -1), vec2f(-1, 3))[vi], 1.0, 1.0);
+}
+@fragment
+fn fs() -> Surface { return Surface(vec4f(${DIM(hasPic)}, 1.0), 1e9); }
+`;
+
+const BEHIND = (hasPic: boolean) => /* wgsl */ `
+${WORLD}
+@group(0) @binding(0) var<uniform> c: C;
+@group(0) @binding(1) var depthTex: texture_2d<f32>;
+@group(0) @binding(2) var smp: sampler;
+@group(0) @binding(3) var estTex: texture_2d<f32>;
+@group(0) @binding(4) var softTex: texture_2d<f32>;
+@group(0) @binding(5) var softerTex: texture_2d<f32>;
+${hasPic ? '@group(0) @binding(6) var meanTex: texture_2d<f32>;' : ''}
+
+struct Out {
+  @builtin(position) clip: vec4f,
+  @location(0) q: vec3f,                              // (u d, v d, d), as the surface
+  @location(1) z: f32,
+}
+
+fn dp(q: vec2f) -> f32 { return textureSampleLevel(depthTex, smp, q, 0.0).r; }
+/** How far outside the picture, in shares of it. */
+fn outside(q: vec2f) -> f32 { let o = max(abs(q - 0.5) - 0.5, vec2f(0.0)); return length(o); }
+/** One cell, in shares of the picture. */
+fn cellSize() -> vec2f { return vec2f(${1 + 2 * REACH}) / vec2f(c.cols, c.rows); }
+
+@vertex
+fn vs(@builtin(vertex_index) vi: u32) -> Out {
+  var o: Out;
+  let cols = u32(c.cols);
+  let cell = vec2f(f32((vi / 6u) % cols), f32((vi / 6u) / cols));
+  let corner = array<vec2f, 6>(vec2f(0, 0), vec2f(1, 0), vec2f(0, 1), vec2f(0, 1), vec2f(1, 0), vec2f(1, 1))[vi % 6u];
+  let q = (cell + corner) * cellSize() - ${REACH};
+  let qc = clamp(q, vec2f(0.0), vec2f(1.0));
+  let out = outside(q);
+  var z = mix(textureSampleLevel(estTex, smp, qc, 0.0).a, textureSampleLevel(softerTex, smp, qc, 0.0).a, smoothstep(0.0, 0.2, out));
+  // never nearer than what is really there: so the real surface covers this one everywhere, and it shows only through what turning opens
+  if (out <= 0.0) {
+    for (var j = -2; j <= 2; j++) {
+      for (var i = -2; i <= 2; i++) { z = min(z, dp(qc + vec2f(f32(i), f32(j)) * 0.5 * cellSize())); }
+    }
+    z -= 0.004;
+  }
+  let p = world(q, z);
+  o.clip = project(view(p.xyz));
+  o.q = vec3f(q * p.w, p.w);
+  o.z = z;
+  return o;
+}
+
+struct Surface { @location(0) color: vec4f, @location(1) dist: f32 }
+
+@fragment
+fn fs(in: Out) -> Surface {
+  let q = in.q.xy / in.q.z;
+  let qc = clamp(q, vec2f(0.0), vec2f(1.0));
+  let out = outside(q);
+  // (the very edge row of a picture is often odd: take the colour just inside it)
+  let qe = select(qc, clamp(q, vec2f(0.012), vec2f(0.988)), out > 0.0);
+  var color = textureSampleLevel(estTex, smp, qe, 0.0).rgb;
+  color = mix(color, textureSampleLevel(softTex, smp, qc, 0.0).rgb, smoothstep(0.0, 0.025, out));
+  color = mix(color, textureSampleLevel(softerTex, smp, qc, 0.0).rgb, smoothstep(0.01, 0.11, out));
+  ${hasPic ? '' : 'color = vec3f(mix(0.035, 0.09, clamp(in.z, 0.0, 1.0)));'}
+  color = mix(color, ${DIM(hasPic)}, smoothstep(0.0, ${REACH - 0.02}, out));
+  return Surface(vec4f(color, 1.0), view(world(q, in.z).xyz).z);
 }
 `;
 
@@ -226,6 +322,8 @@ fn fs(in: Out) -> @location(0) vec4f {
 
 interface Pipes {
   surface: Map<boolean, GPURenderPipeline>;
+  sky: Map<boolean, GPURenderPipeline>;
+  behind: Map<boolean, GPURenderPipeline>;
   drops: GPURenderPipeline | null;
   smp: GPUSampler;
 }
@@ -233,7 +331,7 @@ const pipes = new WeakMap<GPUDevice, Pipes>();
 
 function pipesOf(device: GPUDevice): Pipes {
   let p = pipes.get(device);
-  if (!p) pipes.set(device, (p = { surface: new Map(), drops: null, smp: device.createSampler({ magFilter: 'linear', minFilter: 'linear' }) }));
+  if (!p) pipes.set(device, (p = { surface: new Map(), sky: new Map(), behind: new Map(), drops: null, smp: device.createSampler({ magFilter: 'linear', minFilter: 'linear' }) }));
   return p;
 }
 
@@ -242,6 +340,8 @@ export interface Rain3d {
   relief: number;
   /** The picture, or null. */
   pic: ImageValue | null;
+  /** Set for live pictures: `key` names the one shown now, so the same one is taken in once. Absent = no memory, the frame alone decides. */
+  live?: { key: string; fps: number };
 }
 
 /** The camera and the mapping as the shaders take them (struct C). `other` = a lens drawn as a perspective one. */
@@ -261,7 +361,7 @@ function uniforms(o: Rain3d, width: number, height: number, cols: number, rows: 
 }
 
 /**
- * Draw the relief into `surface` (cleared to black) and the drops into `target` (cleared to nothing, premultiplied). Returns true when the
+ * Draw the backdrop and the relief into `surface` and the drops into `target` (cleared to nothing, premultiplied). Returns true when the
  * lens is drawn as a perspective one though it is not.
  */
 export function drawRain3d(gpu: NodeGpu, run: RainRun, depth: ImageValue, surface: ImageValue, target: ImageValue, look: RainLook, o: Rain3d): boolean {
@@ -283,6 +383,32 @@ export function drawRain3d(gpu: NodeGpu, run: RainRun, depth: ImageValue, surfac
     });
     p.surface.set(!!o.pic, surf);
   }
+  const hasPic = !!o.pic;
+  const colorTargets: GPUColorTargetState[] = [{ format: surface.texture.format }, { format: 'r32float' }];
+  let sky = p.sky.get(hasPic);
+  if (!sky) {
+    const module = device.createShaderModule({ label: 'rain-sky', code: SKY(hasPic) });
+    sky = device.createRenderPipeline({
+      label: 'rain-sky',
+      layout: 'auto',
+      vertex: { module, entryPoint: 'vs' },
+      fragment: { module, entryPoint: 'fs', targets: colorTargets },
+      depthStencil: { format: 'depth32float', depthWriteEnabled: false, depthCompare: 'always' },
+    });
+    p.sky.set(hasPic, sky);
+  }
+  let back = p.behind.get(hasPic);
+  if (!back) {
+    const module = device.createShaderModule({ label: 'rain-behind', code: BEHIND(hasPic) });
+    back = device.createRenderPipeline({
+      label: 'rain-behind',
+      layout: 'auto',
+      vertex: { module, entryPoint: 'vs' },
+      fragment: { module, entryPoint: 'fs', targets: colorTargets },
+      depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'less' },
+    });
+    p.behind.set(hasPic, back);
+  }
   if (!p.drops) {
     const module = device.createShaderModule({ label: 'rain-draw-3d', code: DROPS });
     const over: GPUBlendComponent = { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' };
@@ -293,6 +419,26 @@ export function drawRain3d(gpu: NodeGpu, run: RainRun, depth: ImageValue, surfac
       fragment: { module, entryPoint: 'fs', targets: [{ format: target.texture.format, blend: { color: over, alpha: over } }] },
     });
   }
+
+  // what lies behind: with a memory for live pictures only
+  const size = backdropSize(width, height);
+  let memory: BackdropMemory | null = null;
+  if (o.live) {
+    memory = run.backdrop as BackdropMemory | null;
+    if (!memory || memory.width !== size.width || memory.height !== size.height) {
+      memory?.dispose();
+      run.backdrop = memory = new BackdropMemory(gpu, size.width, size.height);
+    }
+  } else if (run.backdrop) {
+    run.backdrop.dispose();
+    run.backdrop = null;
+  }
+  const behind: Backdrop = backdrop(gpu, depth, o.pic, size, memory, o.live?.key ?? '', o.live?.fps ?? 30);
+  const backCols = long ? BACK_GRID : Math.max(1, Math.round((BACK_GRID * width) / height));
+  const backRows = long ? Math.max(1, Math.round((BACK_GRID * height) / width)) : BACK_GRID;
+  const backCam = uniforms(o, width, height, backCols, backRows);
+  const backBuf = gpu.scratch(backCam.data.byteLength, GPUBufferUsage.UNIFORM, 'rain camera');
+  device.queue.writeBuffer(backBuf, 0, backCam.data as Float32Array<ArrayBuffer>);
 
   const corners = gpu.pass({ label: 'rain-relief-points', size: { width: cols + 1, height: rows + 1, unit: 1 }, format: 'rgba16float', textures: { depthMap: depth }, wgsl: CORNERS(cols, rows) });
   const cam = uniforms(o, width, height, cols, rows);
@@ -312,6 +458,9 @@ export function drawRain3d(gpu: NodeGpu, run: RainRun, depth: ImageValue, surfac
     ],
     depthStencilAttachment: { view: gpu.view(z), depthLoadOp: 'clear', depthStoreOp: 'discard', depthClearValue: 1 },
   });
+  sp.setPipeline(sky);
+  if (hasPic) sp.setBindGroup(0, device.createBindGroup({ layout: sky.getBindGroupLayout(0), entries: [{ binding: 0, resource: gpu.view(behind.mean.texture) }] }));
+  sp.draw(3);
   sp.setPipeline(surf);
   sp.setBindGroup(
     0,
@@ -322,11 +471,28 @@ export function drawRain3d(gpu: NodeGpu, run: RainRun, depth: ImageValue, surfac
         { binding: 1, resource: gpu.view(depth.texture) },
         { binding: 2, resource: p.smp },
         { binding: 3, resource: gpu.view(corners.texture) },
-        ...(o.pic ? [{ binding: 4, resource: gpu.view(o.pic.texture) }] : []),
+        ...(o.pic ? [{ binding: 4, resource: gpu.view(o.pic.texture) }, { binding: 5, resource: gpu.view(behind.est.texture) }] : []),
       ],
     }),
   );
   sp.draw(cols * rows * 6, 2);
+  sp.setPipeline(back);
+  sp.setBindGroup(
+    0,
+    device.createBindGroup({
+      layout: back.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: { buffer: backBuf, size: backCam.data.byteLength } },
+        { binding: 1, resource: gpu.view(depth.texture) },
+        { binding: 2, resource: p.smp },
+        { binding: 3, resource: gpu.view(behind.est.texture) },
+        { binding: 4, resource: gpu.view(behind.soft.texture) },
+        { binding: 5, resource: gpu.view(behind.softer.texture) },
+        ...(hasPic ? [{ binding: 6, resource: gpu.view(behind.mean.texture) }] : []),
+      ],
+    }),
+  );
+  sp.draw(backCols * backRows * 6);
   sp.end();
 
   const dp = enc.beginRenderPass({ colorAttachments: [{ view: gpu.view(target.texture), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }] });
@@ -349,6 +515,8 @@ export function drawRain3d(gpu: NodeGpu, run: RainRun, depth: ImageValue, surfac
   dp.end();
   device.queue.submit([enc.finish()]);
   gpu.recycle(corners);
+  behind.release();
+  gpu.releaseScratch(backBuf);
   gpu.releaseScratch(camBuf);
   gpu.releaseScratch(lookBuf);
   gpu.releaseScratchTexture(dist);
