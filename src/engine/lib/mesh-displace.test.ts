@@ -1,8 +1,9 @@
 /** Real displacement (lib/mesh-displace.ts): no cracks, true scene units, detail where the height changes, within the budget. */
 import { expect, it } from 'vitest';
 import { harness } from '../testing';
-import { displaceMesh, displaceParts, readRelief, type DisplaceSettings, type HeightData } from './mesh-displace';
+import { DISPLACE_BUDGET, displaceMesh, displaceParts, readRelief, type DisplaceSettings, type HeightData } from './mesh-displace';
 import type { ParsedModel } from './gen-model';
+import { addNode, connect, createGraph } from '../graph';
 import { primitiveMesh } from './primitive-mesh';
 import { packMesh } from './raytrace/rt-scene';
 import type { ImageValue, MaterialValue, ModelPart } from '../types';
@@ -140,4 +141,76 @@ it('gives a mesh the raytracer can hold', () => {
     expect(rt.triCount).toBe(m.triangleCount);
     expect(rt.depth).toBeLessThan(48);
   }
+}, 120_000);
+
+/** A Material with a relief, and a part of it at a given size. */
+async function moved(reliefLevel = 0.01) {
+  const h = await harness();
+  // (rough everywhere, so that every budget is used)
+  const grey = h.fromFn(512, 512, (x, y) => { const v = ((x >> 2) + (y >> 2)) % 2 ? 230 : 25; return [v, v, v, 255]; });
+  const material = (await h.run('material', { model: 'physical', heightMode: 'displace', bumpHeight: 0.05, heightLevel: reliefLevel }, { heightMap: grey })).material as MaterialValue;
+  const mesh = primitiveMesh('cube')!;
+  const part = (s: number): ModelPart => ({ mesh, matrix: [s, 0, 0, 0, 0, s, 0, 0, 0, 0, s, 0, 0, 0, 0, 1], material });
+  return { h, part };
+}
+
+it('draws a draft while a setting changes and the full mesh when the same is asked again', async () => {
+  const { h, part } = await moved();
+  const gpu = h.gpu.facade();
+  let asks = 0;
+  const host = { canRaytrace: () => true };
+  // a new ctx for every render, as the engine makes
+  const draw = async (s: number, quality: 'preview' | 'final' = 'preview', on = host) => {
+    const before = asks;
+    const [q] = await displaceParts({ gpu, quality, nodeId: 'scene', canvas: { width: 8, height: 8 }, host: on, provisional: () => { asks++; } }, [part(s)]);
+    return { n: q!.mesh.triangleCount, provisional: asks > before };
+  };
+  const full = DISPLACE_BUDGET.view * 0.6, small = DISPLACE_BUDGET.moving;
+  // a drag
+  for (const s of [1, 1.1, 1.2, 1.1, 1.3]) {
+    const r = await draw(s);
+    expect(r.n).toBeLessThanOrEqual(small);
+    expect(r.provisional).toBe(true);
+  }
+  // it stops: the same settings again give the full mesh, which then stays
+  const rest = await draw(1.3);
+  expect(rest.n).toBeGreaterThan(full);
+  expect(rest.provisional).toBe(false);
+  expect((await draw(1.3)).n).toBe(rest.n);
+  // playing over time with an animated part size: only drafts
+  for (let f = 0; f < 12; f++) expect((await draw(2 + Math.sin(f / 2) * 0.3)).n).toBeLessThanOrEqual(small);
+  // a phone's viewer takes less
+  const phone = { canRaytrace: () => false };
+  await draw(1.7, 'preview', phone);
+  const p = await draw(1.7, 'preview', phone);
+  expect(p.n).toBeGreaterThan(small);
+  expect(p.n).toBeLessThanOrEqual(DISPLACE_BUDGET.phone);
+  // an export: the full mesh in one call
+  const out = await draw(0.9, 'final');
+  expect(out.n).toBeGreaterThan(DISPLACE_BUDGET.view);
+  expect(out.provisional).toBe(false);
+}, 120_000);
+
+it('makes the full mesh on the follow-up evaluation the player asks for', async () => {
+  const h = await harness();
+  let graph = createGraph('test');
+  const add = (type: string, params: Record<string, unknown> = {}) => {
+    const a = addNode(graph, h.registry, type, { x: 0, y: 0 }, params);
+    graph = a.graph;
+    return a.node.id;
+  };
+  const wire = (a: string, out: string, b: string, port: string) => (graph = connect(graph, h.registry, { node: a, port: out }, { node: b, port }));
+  const noise = add('noise'), material = add('material', { heightMode: 'displace', bumpHeight: 0.05 }), shape = add('object-3d'), scene = add('scene-3d');
+  wire(noise, 'image', material, 'heightMap');
+  wire(material, 'material', shape, 'material');
+  wire(shape, 'model', scene, 'models');
+  const ask = async (quality: 'preview' | 'final') => {
+    const r = await h.engine.evaluate({ graph, node: scene, port: 'image', quality, proxy: 0.25 });
+    expect([...r.errors.values()]).toEqual([]);
+    return r.provisional?.get(scene);
+  };
+  expect(await ask('preview')).toBe('Refining the surface…');
+  expect(await ask('preview')).toBeUndefined();
+  expect(await ask('preview')).toBeUndefined();
+  expect(await ask('final')).toBeUndefined();
 }, 120_000);

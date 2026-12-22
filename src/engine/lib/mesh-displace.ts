@@ -11,8 +11,8 @@
 import type { ImageValue, MaterialValue, ModelPart, NodeGpu } from '../types';
 import type { ModelGroup, ParsedModel } from './gen-model';
 
-/** Triangles over all displaced parts: in the viewer, in an export, and in the viewer while the height changes with time. */
-export const DISPLACE_BUDGET = { view: 300_000, final: 1_500_000, moving: 40_000, movingFinal: 300_000 };
+/** Triangles over all displaced parts: in the viewer (less on a phone), in an export, and in the viewer while the height changes with time or a setting is still being changed (the draft). */
+export const DISPLACE_BUDGET = { view: 300_000, phone: 100_000, final: 1_500_000, moving: 40_000, movingFinal: 300_000 };
 /** The height is read back at most this wide and high. */
 const MAX_SIZE = 1024;
 const PASSES = 10;
@@ -705,6 +705,18 @@ export async function readRelief(gpu: NodeGpu, relief: ImageValue): Promise<Heig
 
 /** Displaced meshes, by the mesh, then the relief picture, then the settings. */
 const cache = new WeakMap<ParsedModel, WeakMap<ImageValue, Map<string, ParsedModel>>>();
+/**
+ * What each viewer picture asked for last (by node, picture size and part) and in which render: the full mesh is only made when the next
+ * render asks for the same again, so dragging a setting or an animated size stays quick.
+ */
+const asked = new WeakMap<object, Map<string, { sig: string; by: WeakRef<object> }>>();
+const ids = new WeakMap<object, number>();
+let nextId = 0;
+const idOf = (o: object): number => {
+  let id = ids.get(o);
+  if (id === undefined) ids.set(o, (id = ++nextId));
+  return id;
+};
 /** The meshes made here: a picture drawn from already displaced parts must not move them again. */
 const made = new WeakSet<ParsedModel>();
 
@@ -728,7 +740,12 @@ function settingsOf(m: MaterialValue, matrix: number[]): DisplaceSettings {
 export interface DisplaceCtx {
   readonly gpu: NodeGpu;
   readonly quality?: 'preview' | 'final';
+  readonly nodeId?: string;
+  readonly canvas?: { width: number; height: number };
+  readonly host?: { canRaytrace?(): boolean };
   note?(text: string): void;
+  /** Absent (plain callers): the full mesh is made at once. */
+  provisional?(note: string): void;
 }
 
 /** `parts` with every displaced one's mesh replaced; the same array when no Material moves a surface. */
@@ -742,7 +759,13 @@ export async function displaceParts(ctx: DisplaceCtx, parts: readonly ModelPart[
   // no more than the graphics card can hold in one buffer (about 64 bytes a triangle)
   const limits = ctx.gpu.device.limits;
   const holds = Math.floor(Math.min(limits.maxBufferSize, limits.maxStorageBufferBindingSize) / 64);
+  // (the host's phone check: the one that keeps Raytraced off phones)
+  const view = ctx.host?.canRaytrace?.() === false ? DISPLACE_BUDGET.phone : DISPLACE_BUDGET.view;
+  let last = asked.get(ctx.gpu.device);
+  if (!last) asked.set(ctx.gpu.device, (last = new Map()));
+  let drafted = false;
   const out: ModelPart[] = [];
+  let index = 0;
   for (const q of parts) {
     if (!moves(q)) {
       out.push(q);
@@ -750,7 +773,7 @@ export async function displaceParts(ctx: DisplaceCtx, parts: readonly ModelPart[
     }
     const relief = q.material!.maps.relief!;
     const moving = q.material!.phys!.reliefMoves === true;
-    let total = final ? (moving ? DISPLACE_BUDGET.movingFinal : DISPLACE_BUDGET.final) : moving ? DISPLACE_BUDGET.moving : DISPLACE_BUDGET.view;
+    let total = final ? (moving ? DISPLACE_BUDGET.movingFinal : DISPLACE_BUDGET.final) : moving ? DISPLACE_BUDGET.moving : view;
     if (total > holds) {
       total = holds;
       ctx.note?.(`This graphics card holds less: displacement is limited to ${holds.toLocaleString('en-US')} triangles.`);
@@ -758,20 +781,40 @@ export async function displaceParts(ctx: DisplaceCtx, parts: readonly ModelPart[
     const settings = settingsOf(q.material!, q.matrix);
     const budget = Math.floor(total / count);
     const tolerance = final ? 1 / 600 : 1 / 250;
-    const key = [settings.mode, settings.scale, ...settings.offset, settings.turn, settings.place, settings.grain, settings.frame, ...settings.size, budget, tolerance].join();
+    const keyFor = (triangles: number) => [settings.mode, settings.scale, ...settings.offset, settings.turn, settings.place, settings.grain, settings.frame, ...settings.size, triangles, tolerance].join();
+    const key = keyFor(budget);
     let byRelief = cache.get(q.mesh);
     if (!byRelief) cache.set(q.mesh, (byRelief = new WeakMap()));
     let bySettings = byRelief.get(relief);
     if (!bySettings) byRelief.set(relief, (bySettings = new Map()));
-    let mesh = bySettings.get(key);
-    if (!mesh) {
-      mesh = displaceMesh(q.mesh, await readRelief(ctx.gpu, relief), settings, { budget, tolerance });
-      made.add(mesh);
-      if (bySettings.size >= 4) bySettings.delete(bySettings.keys().next().value!);
-      bySettings.set(key, mesh);
+    const build = async (k: string, triangles: number): Promise<ParsedModel> => {
+      const had = bySettings.get(k);
+      if (had) return had;
+      const built = displaceMesh(q.mesh, await readRelief(ctx.gpu, relief), settings, { budget: triangles, tolerance });
+      made.add(built);
+      if (bySettings.size >= 8) bySettings.delete(bySettings.keys().next().value!);
+      bySettings.set(k, built);
+      return built;
+    };
+    // In the viewer: a draft while things change, the full mesh once a later render asks for exactly the same
+    let later = false;
+    const draft = Math.floor(DISPLACE_BUDGET.moving / count);
+    if (!final && ctx.provisional && draft < budget && !bySettings.has(key)) {
+      const slot = `${ctx.nodeId ?? ''}|${ctx.canvas?.width}x${ctx.canvas?.height}|${index}`;
+      const sig = `${idOf(q.mesh)}:${idOf(relief)}:${key}`;
+      const was = last.get(slot);
+      // (one render that draws its parts twice has not asked again)
+      later = !(was && was.sig === sig && was.by.deref() !== ctx);
+      last.delete(slot);
+      last.set(slot, { sig, by: new WeakRef(ctx) });
+      if (last.size > 256) last.delete(last.keys().next().value!);
     }
+    index++;
+    drafted ||= later;
+    const mesh = later ? await build(keyFor(draft), draft) : await build(key, budget);
     const { lod: _lod, ...rest } = q;
     out.push({ ...rest, mesh });
   }
+  if (drafted) ctx.provisional!('Refining the surface…');
   return out;
 }
