@@ -28,6 +28,8 @@ export function recipeReference(): string {
     'Axes: x right, y up, z away from the camera (front = -z). Use absolute positions so parts fit. Units are free (a Modeler cube is 1).',
     'Solids (optional args also by name, cliff=1):',
     ...shapes('solid').map((s) => `  ${s}`),
+    // one line each; names without their defaults, to stay short
+    `Building kit (front -z, window and door centred, the rest on y=0 except awning; name=number, 1=yes): ${SHAPES.filter((s) => s.group === 'kit').map((s) => `${s.word} ${s.params[0].name}${s.named ? ` [${s.named.map((p) => `${p.name}=`).join(' ')}]` : ''}${s.note ? ` (${s.note})` : ''}`).join('; ')}`,
     `Outlines (2D): ${shapes('outline').join('; ')}. Steps: at x y, rot deg, scale s|sx sy`,
     `Paths: ${shapes('path').join('; ')}`,
     'Steps (cut, join, common merge flat faces, so bend before them):',

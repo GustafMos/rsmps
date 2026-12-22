@@ -64,9 +64,21 @@ export default defineNode({
     moveZ: { advanced: true, type: 'number', default: 0, min: -50, max: 50, step: 0.01, scrubSpan: 10, label: 'Move Z', group: 'Place', hint: 'Away from the camera is positive.', visibleIf: (p) => p.endless === false },
     depth: { advanced: true, type: 'number', default: 2, min: 0.1, max: 30, step: 0.05, scrubSpan: 6, label: 'Water depth', group: 'Place', hint: 'How far down the bottom is. You see it when you wire a picture into “Seen through the water”, in a pool, and in the lagoon look.' },
     waveHeight: { type: 'number', default: 1, min: 0, max: 4, step: 0.01, scrubSpan: 2, label: 'Wave height', group: 'Waves', hint: 'How tall the waves are compared with the chosen look (1 = as the look is). 0 is flat water.' },
+    ripples: {
+      type: 'number',
+      default: 0.35,
+      absent: 0, // seas saved before this setting stay as smooth between their waves
+      min: 0,
+      max: 1,
+      step: 0.01,
+      label: 'Ripples',
+      group: 'Waves',
+      aka: ['chop', 'small waves', 'detail', 'calm', 'choppy', 'broken reflection'],
+      hint: 'Fine ripples on top of the waves, for the 3D Model in a 3D Scene: they break up what the water mirrors and fade with distance. 0 = smooth between the waves. Things floating ride the waves only.',
+    },
     windDeg: { type: 'number', default: 20, min: -180, max: 180, step: 1, scrubSpan: 360, unit: 'deg', label: 'Wind direction', group: 'Waves', hint: 'Which way the waves travel. 0 = rolling toward the camera, 90 = toward the right.' },
     speed: { type: 'number', default: 1, min: 0, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Wave speed', group: 'Waves', hint: 'How many big waves pass by (smaller waves go faster). Counted per loop it is a whole number, so it loops exactly. 0 = frozen.' },
-    waveSize: { type: 'number', default: OCEAN.size, min: 0.3, max: 40, step: 0.05, scrubSpan: 20, label: 'Wave size', group: 'Waves', hint: 'Distance from one big wave to the next, in scene units.', visibleIf: custom },
+    waveSize: { type: 'number', default: OCEAN.size, min: 0.02, max: 40, step: 0.05, scrubSpan: 20, label: 'Wave size', group: 'Waves', hint: 'Distance from one big wave to the next, in scene units.', visibleIf: custom },
     choppy: { type: 'number', default: OCEAN.choppy, min: 0, max: 1, step: 0.01, label: 'Choppiness', group: 'Waves', hint: '0 = soft rolling waves, 1 = sharp, pointed crests.', visibleIf: custom },
     deep: { type: 'color', perPixel: 'new', default: [...OCEAN.deep, 1], label: 'Deep color', group: 'Water color', hint: 'The color of the water where you cannot see the bottom.', visibleIf: custom },
     shallow: { type: 'color', perPixel: 'new', default: [...OCEAN.shallow, 1], label: 'Shallow color', group: 'Water color', hint: 'The color of thin or well-lit water, such as wave tops.', visibleIf: custom },
@@ -372,7 +384,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       const half = p.endless ? p.seaSize / 2 : p.halfSize;
       const center: [number, number] = p.endless ? [0, 0] : [p.moveX, p.moveZ];
       const focus: [number, number] = at ? [Math.max(center[0] - half * 0.8, Math.min(center[0] + half * 0.8, at[0])), Math.max(center[1] - half * 0.8, Math.min(center[1] + half * 0.8, at[2]))] : center;
-      model = modelValue([seaPart({ level: p.level, waves: water.waves, phase, center, half, focus, ...(ctx.in.camera ? { eye: ctx.in.camera.position } : {}), deep: water.deep, shallow: water.shallow, sky: { top: rgb3(look.skyTop), horizon: rgb3(look.skyHorizon) }, clarity: water.clarity, foam: water.foam, liveKey: `water|${ctx.path}` })]);
+      model = modelValue([seaPart({ ripples: p.ripples, speed: p.speed, free, level: p.level, waves: water.waves, phase, center, half, focus, ...(ctx.in.camera ? { eye: ctx.in.camera.position } : {}), deep: water.deep, shallow: water.shallow, sky: { top: rgb3(look.skyTop), horizon: rgb3(look.skyHorizon) }, clarity: water.clarity, foam: water.foam, liveKey: `water|${ctx.path}` })]);
     }
     return { image, water, depth, model };
   },

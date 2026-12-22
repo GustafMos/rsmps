@@ -1,5 +1,5 @@
 /**
- * What make_scene says about parts that cut into each other, and about wheels that do not touch the ground. It walks the graph it just
+ * What make_scene says about parts that cut into each other, and about wheels that do not touch the ground (or hover or sink for a stretch of the clip). It walks the graph it just
  * built (Group 3D, Model Array, Follow Path: the engine's own matrices) at a dozen moments of the clip, on the CPU. Parts of one group are
  * meant to overlap (a handle in a mug) and are left alone, except a turning part (roll, spin) against what does not turn with it.
  * Overlap depth: points of one surface found inside the other, the farthest from its surface.
@@ -9,7 +9,7 @@ import { applyPoint, middleOf, movePart } from '../engine/lib/place-parts';
 import { bodyPoseAt, ridePoseAt } from '../engine/lib/ride';
 import { groupMatrix, type GroupParams } from '../engine/nodes/mesh3d/group-3d.node';
 import type { ModelPart, MotionValue, Vec3 } from '../engine/types';
-import { clockAt, GROUP_BASE, type Build, type Built } from './scene-build';
+import { clockAt, GROUP_BASE, type Build, type Built, type Ride } from './scene-build';
 
 const SAMPLES = 12;
 const BUDGET_MS = 1500;
@@ -151,12 +151,16 @@ function pointTri(p: number[], t: Tri): number {
 
 const boxDist = (n: Node, p: number[]) => Math.hypot(...[0, 1, 2].map((i) => Math.max(0, n.lo[i] - p[i], p[i] - n.hi[i])));
 
-function distance(n: Node, p: number[], best: number): number {
-  if (boxDist(n, p) >= best) return best;
-  if (n.tris) return n.tris.reduce((b, t) => Math.min(b, pointTri(p, t)), best);
+/** The nearest distance under `best`; once one at or under `enough` is found that is the answer (the caller only asks "farther?"). */
+function distance(n: Node, p: number[], best: number, enough = 0): number {
+  if (best <= enough || boxDist(n, p) >= best) return best;
+  if (n.tris) {
+    for (const t of n.tris) if ((best = Math.min(best, pointTri(p, t))) <= enough) break;
+    return best;
+  }
   const [a, b] = n.kids!;
   const first = boxDist(a, p) < boxDist(b, p) ? [a, b] : [b, a];
-  return distance(first[1], p, distance(first[0], p, best));
+  return distance(first[1], p, distance(first[0], p, best, enough), enough);
 }
 
 // ---- where everything is -----------------------------------------------------------------------------------------------------
@@ -243,18 +247,33 @@ function placedLeaf(l: Leaf): Placed {
 }
 
 /** How deep `a`'s surface goes into the closed `b` (0: not at all). */
-function into(a: Placed, b: Placed, atLeast: number, late: () => boolean): number {
-  if (!b.solid.closed) return 0;
+function into(a: Placed, b: Placed, atLeast: number, late: () => boolean): { d: number; at: Vec3 } {
+  let at: Vec3 = [0, 0, 0];
+  if (!b.solid.closed) return { d: 0, at };
   let worst = atLeast;
   for (let i = 0; i < a.solid.points.length; i++) {
     if (!(i % 64) && late()) break;
     const world = applyPoint(a.part.matrix, a.solid.points[i]);
     if (world.some((v, k) => v < b.lo[k] + worst || v > b.hi[k] - worst)) continue;
     const q = b.inverse(world);
-    const d = distance(b.solid.tree, q, Infinity) * b.scale;
-    if (d > worst && inside(b.solid, q)) worst = d;
+    // one ray says whether it is inside at all; only then how deep, and only past the deepest so far
+    if (!inside(b.solid, q)) continue;
+    const d = distance(b.solid.tree, q, Infinity, worst / b.scale) * b.scale;
+    if (d > worst) (worst = d), (at = world as Vec3);
   }
-  return worst > atLeast ? worst : 0;
+  return { d: worst > atLeast ? worst : 0, at };
+}
+
+const meshIds = new WeakMap<object, number>();
+const meshId = (m: object): number => meshIds.get(m) ?? (meshIds.set(m, ++meshCount), meshCount);
+let meshCount = 0;
+
+/** What the depth of two placed parts depends on: the two shapes, where one stands seen from the other, and the sizes. */
+function pairKey(p: Placed, q: Placed): string {
+  const m = p.part.matrix;
+  const columns = [0, 1, 2].map((c) => q.inverse(applyPoint(m, [c === 0 ? 1 : 0, c === 1 ? 1 : 0, c === 2 ? 1 : 0])));
+  const at = q.inverse(applyPoint(m, [0, 0, 0]));
+  return `${meshId(p.part.mesh)} ${meshId(q.part.mesh)} ${q.scale.toPrecision(4)} ${[...columns.flat(), ...at].map((v) => Math.round(v * 2000)).join()}`;
 }
 
 /** A turning part's sibling that holds its axle (it goes through the middle) is meant to be there. */
@@ -284,66 +303,138 @@ export function overlapReport(b: Build, tops: Built[]): string[] {
   const keep = (key: string, score: number, text: string) => {
     if (score > (found.get(key)?.score ?? 0)) found.set(key, { score, text });
   };
-  for (let s = 0; s < (moving ? SAMPLES : 1) && !late(); s++) {
+  const depths = new Map<string, { d: number; at: Vec3 }>();
+  const rest = new Map<string, Rest[]>();
+  const samples = moving ? SAMPLES : 1;
+  for (let s = 0; s < samples; s++) {
+    // the moving things are still followed to the end when time is short: the cuts between parts are what is left out
     const phase = s / (SAMPLES - 1);
     const w: Walk = { b, phase, from };
     const leaves = tops.filter((t) => !t.hidden && !t.floats).flatMap((t) => walk(w, t.out, [], t.name, false)).slice(0, 600).map(placedLeaf);
     const travels = (l: Placed) => l.turns || [...b.rides.keys()].some((n) => l.assembly === n || l.assembly.endsWith(`.${n}`));
-    const at = (l: Placed) => (travels(l) ? ` at ${fmt(Math.min(phase, 0.9999) * seconds)} s` : '');
-    for (let i = 0; i < leaves.length && !late(); i++) {
-      for (let j = i + 1; j < leaves.length; j++) {
-        let [p, q] = [leaves[i], leaves[j]];
-        if (p.label === q.label && p.assembly === q.assembly) continue;
-        // still things do not change: once is enough
-        if (s && !travels(p) && !travels(q)) continue;
-        const tol = Math.max(Math.min(p.size, q.size) * RESTING, 1e-9);
-        if ([0, 1, 2].some((k) => Math.min(p.hi[k], q.hi[k]) - Math.max(p.lo[k], q.lo[k]) <= tol)) continue;
-        const [tp, tq] = [p.assembly.split('.')[0], q.assembly.split('.')[0]];
-        if (p.assembly === q.assembly) {
-          if (p.turns === q.turns) continue;
-          if (axle(p.turns ? p : q, p.turns ? q : p)) continue;
-        } else if (tp !== tq) {
-          // things stood on land or sunk into it are meant to be there
-          if ((terrain(tp) || terrain(tq)) && !travels(p) && !travels(q)) continue;
-          const [x, y] = [top.get(tp)!, top.get(tq)!];
-          if ((x.on === tq && (terrain(tq) || b.input.parts[tp].copies)) || (y.on === tp && (terrain(tp) || b.input.parts[tq].copies))) continue;
-        }
-        // the turning one, else the smaller, is the one that "cuts"
-        if ((!p.turns && q.turns) || (p.turns === q.turns && q.size < p.size)) [p, q] = [q, p];
-        const d = Math.max(into(p, q, tol, late), into(q, p, tol, late));
-        if (d) keep(`${p.label}|${q.label}`, d / Math.min(p.size, q.size), `${p.label} cuts ${fmt(d)} into ${q.label}${at(travels(p) ? p : q)}`);
-      }
-    }
-    // wheels (or two axles) that do not reach what is under them
+    const goes = new Map(leaves.map((l) => [l, travels(l)]));
+    const at = (l: Placed) => (goes.get(l) ? ` at ${fmt(Math.min(phase, 0.9999) * seconds)} s` : '');
+
+    // wheels (or two axles) that do not reach what is under them, or go into it
     for (const [name, ride] of b.rides) {
-      if (late() || /[1-9]/.test(ride.params.poses.split('\n').map((l) => l.split(' ')[4] ?? '').join())) continue;
       const mine = leaves.filter((l) => l.assembly === name || l.assembly.endsWith(`.${name}`));
       const wheels = mine.filter((l) => l.turns);
       if (!mine.length || (!wheels.length && !ride.params.wheelbase)) continue;
       const others = leaves.filter((l) => !mine.includes(l));
       const feet = (wheels.length ? wheels : mine).flatMap((l) => l.solid.points.filter((_, i) => i % 3 === 0).map((v) => applyPoint(l.part.matrix, v)));
       if (!feet.length) continue;
-      const low = Math.min(...feet.map((v) => v[1]));
       const size = Math.max(...mine.map((l) => l.size));
+      const reach = wheels.length ? Math.max(...wheels.map((l) => l.size)) : size * 0.25;
       let gap = Infinity;
       let on = '';
-      for (const foot of feet.filter((v) => v[1] < low + size * 0.25)) {
-        if (late()) break;
+      // every point is asked: on a slope the one that touches is not the lowest one
+      for (const foot of feet) {
         for (const o of others) {
-          if (foot[0] < o.lo[0] || foot[0] > o.hi[0] || foot[2] < o.lo[2] || foot[2] > o.hi[2] || o.lo[1] > foot[1]) continue;
-          const a = o.inverse(foot);
-          const d = o.inverse([foot[0], foot[1] - 1, foot[2]]).map((v, i) => v - a[i]);
+          if (foot[0] < o.lo[0] || foot[0] > o.hi[0] || foot[2] < o.lo[2] || foot[2] > o.hi[2] || o.lo[1] > foot[1] + reach * 0.5) continue;
+          // from a little above the foot, so ground it has sunk into is found too
+          const a = o.inverse([foot[0], foot[1] + reach * 0.5, foot[2]]);
+          const d = o.inverse([foot[0], foot[1] + reach * 0.5 - 1, foot[2]]).map((v, i) => v - a[i]);
           // a distance along d, whose length is one unit of the world's
           cast(o.solid.tree, a, d, (t) => {
-            if (t < gap) (gap = t), (on = o.label);
+            if (t - reach * 0.5 < gap) (gap = t - reach * 0.5), (on = o.label);
           });
         }
-        if (others.some((o) => o.solid.closed && foot.every((v, k) => v >= o.lo[k] && v <= o.hi[k]) && inside(o.solid, o.inverse(foot)))) gap = 0;
-        if (gap <= size * 0.01) break;
       }
-      if (on && Number.isFinite(gap) && gap > size * 0.01) keep(`float|${name}`, gap / size, `${name} floats ${fmt(gap)} above ${on} at ${fmt(Math.min(phase, 0.9999) * seconds)} s`);
+      const list = rest.get(name) ?? [];
+      list.push({ s, gap: Number.isFinite(gap) ? gap : 0, on, enough: Math.max(1e-9, Math.min(size * 0.01, reach * 0.1)), wheels: wheels.length > 0 });
+      rest.set(name, list);
+    }
+
+    if (late()) continue;
+    // pairs whose boxes meet, found by sweeping along x; the moving ones first
+    const order = leaves.slice().sort((x, y) => x.lo[0] - y.lo[0]);
+    const pairs: [Placed, Placed][] = [];
+    for (let i = 0; i < order.length; i++) {
+      for (let j = i + 1; j < order.length && order[j].lo[0] < order[i].hi[0]; j++) {
+        const [p, q] = [order[i], order[j]];
+        if (p.label === q.label && p.assembly === q.assembly) continue;
+        // still things do not change: once is enough
+        if (s && !goes.get(p) && !goes.get(q)) continue;
+        if (p.lo[1] >= q.hi[1] || q.lo[1] >= p.hi[1] || p.lo[2] >= q.hi[2] || q.lo[2] >= p.hi[2]) continue;
+        pairs.push([p, q]);
+      }
+    }
+    pairs.sort((x, y) => Number(!!(goes.get(y[0]) || goes.get(y[1]))) - Number(!!(goes.get(x[0]) || goes.get(x[1]))));
+    for (let n = 0; n < pairs.length && !late(); n++) {
+      let [p, q] = pairs[n];
+      const tol = Math.max(Math.min(p.size, q.size) * RESTING, 1e-9);
+      if ([0, 1, 2].some((k) => Math.min(p.hi[k], q.hi[k]) - Math.max(p.lo[k], q.lo[k]) <= tol)) continue;
+      const [tp, tq] = [p.assembly.split('.')[0], q.assembly.split('.')[0]];
+      if (p.assembly === q.assembly) {
+        if (p.turns === q.turns) continue;
+        if (axle(p.turns ? p : q, p.turns ? q : p)) continue;
+      } else if (tp !== tq) {
+        // things stood on land or sunk into it are meant to be there
+        if ((terrain(tp) || terrain(tq)) && !goes.get(p) && !goes.get(q)) continue;
+        const [x, y] = [top.get(tp)!, top.get(tq)!];
+        if ((x.on === tq && (terrain(tq) || b.input.parts[tp].copies)) || (y.on === tp && (terrain(tp) || b.input.parts[tq].copies))) continue;
+      }
+      // the turning one, else the smaller, is the one that "cuts"
+      if ((!p.turns && q.turns) || (p.turns === q.turns && q.size < p.size)) [p, q] = [q, p];
+      // the same two shapes standing the same way to each other (copies, a rigid thing as it travels) are asked once;
+      // where it was is kept as seen from q, so each copy says its own place
+      const key = pairKey(p, q);
+      let hit = depths.get(key);
+      if (hit === undefined) {
+        const [x, y] = [into(p, q, tol, late), into(q, p, tol, late)];
+        const best = x.d >= y.d ? x : y;
+        hit = { d: best.d, at: q.inverse(best.at) as Vec3 };
+        depths.set(key, hit);
+      }
+      const d = hit.d;
+      if (d) keep(`${p.label}|${q.label}`, d / Math.min(p.size, q.size), `${p.label} cuts ${fmt(d)} into ${q.label} near [${applyPoint(q.part.matrix, hit.at).map(fmt).join(', ')}]${at(goes.get(p) ? p : q)}`);
     }
   }
-  const worst = [...found.values()].sort((a, c) => c.score - a.score).slice(0, LINES);
-  return [...worst.map((f) => `! ${f.text}${/ at [\d.]+ s$/.test(f.text) ? ' (deepest)' : ''}`.replace(/( floats .*) \(deepest\)$/, '$1')), ...(cut ? ['(the overlap check ran out of time: it may have missed some)'] : [])];
+
+  const resting = [...rest].flatMap(([name, list]) => restingLines(name, list, b.rides.get(name)!, seconds));
+  const worst = [...found.values()].sort((a, c) => c.score - a.score).slice(0, Math.max(0, LINES - resting.length));
+  return [...resting.map((t) => `! ${t}`), ...worst.map((f) => `! ${f.text}${/ at [\d.]+ s$/.test(f.text) ? ' (deepest)' : ''}`), ...(cut ? ['(the overlap check ran out of time: it may have missed some)'] : [])];
+}
+
+/** One moment of a thing on a path: how far its lowest points are above (or, below 0, inside) what is under them. */
+interface Rest {
+  s: number;
+  gap: number;
+  on: string;
+  enough: number;
+  wheels: boolean;
+}
+
+/**
+ * The stretches where it hovers or sinks. With "lift" moves a hop is meant: only a hover to the end of the clip, or one over
+ * 1.5 seconds, is said.
+ */
+function restingLines(name: string, list: Rest[], ride: Ride, seconds: number): string[] {
+  const hops = /[1-9]/.test(ride.params.poses.split('\n').map((l) => l.split(' ')[4] ?? '').join());
+  const when = (s: number) => fmt(Math.min(s / (SAMPLES - 1), 0.9999) * seconds);
+  const lines: string[] = [];
+  for (const side of [1, -1]) {
+    const off = (r: Rest) => r.gap * side > r.enough;
+    let best: { from: number; to: number; worst: Rest } | null = null;
+    for (let i = 0; i < list.length; i++) {
+      if (!off(list[i])) continue;
+      let j = i;
+      let worst = list[i];
+      while (j + 1 < list.length && off(list[j + 1])) {
+        j++;
+        if (list[j].gap * side > worst.gap * side) worst = list[j];
+      }
+      const run = { from: list[i].s, to: list[j].s, worst };
+      const toEnd = run.to === list[list.length - 1].s && run.to > run.from;
+      const long = ((run.to - run.from) / (SAMPLES - 1)) * seconds > 1.5;
+      if ((!hops || side < 0 || toEnd || long) && (!best || run.to - run.from > best.to - best.from || (run.to - run.from === best.to - best.from && worst.gap * side > best.worst.gap * side))) best = run;
+      i = j;
+    }
+    // sinking while a move lifts or tips it is the move's own business
+    if (!best || !best.worst.on || (side < 0 && hops && best.from === best.to)) continue;
+    const end = list[list.length - 1].s;
+    const span = best.from === best.to ? `at ${when(best.from)} s` : best.to === end && end > 0 ? `from ${when(best.from)} s to the end` : `from ${when(best.from)} s to ${when(best.to)} s`;
+    lines.push(`${name}: ${best.worst.wheels ? 'wheels ' : ''}${fmt(best.worst.gap * side)} ${side > 0 ? 'above' : 'below the top of'} ${best.worst.on} ${span}`);
+  }
+  return lines;
 }

@@ -179,7 +179,7 @@ struct U {
   skyEven: vec4<f32>,   // rgb even surrounding, w = sky strength
   skyP: vec4<f32>,      // cos(turn), sin(turn), 1 = Sky picture, 1 = sky behind
   sunMir: vec4<f32>,    // x = tan(radius of the sun disc as seen in mirrors: never smaller than a quarter of a degree), yzw = middle of the scene
-  ext: vec4<u32>,       // x = Sky table width, y = its height (rows + 1), 0 = no table; z = 1 when fire lights are bound; w spare
+  ext: vec4<u32>,       // x = Sky table width, y = its height (rows + 1), 0 = no table; z = 1 when fire lights are bound; w = 1 antialiasing (filtered jitter, edge guides)
   tile: vec4<u32>,      // x0, y0, tile width, tile height
   size: vec4<u32>,      // W, H, 0, 0
   pas: vec4<u32>,      // pass number, seed, tlas root, max bounces
@@ -958,6 +958,18 @@ fn cameraRay(pixel: vec2<f32>) -> Ray {
   return r;
 }
 
+/** Where the fraction x (0..1) of a Blackman-Harris window of width 1 lies, -0.5..0.5 (lib/scene-aa.ts has the same). */
+fn blackmanHarrisAt(x: f32) -> f32 {
+  var lo = 0.0;
+  var hi = 1.0;
+  for (var i = 0; i < 12; i++) {
+    let m = (lo + hi) * 0.5;
+    let c = m - (0.48829 * sin(TAU * m) / TAU - 0.14128 * sin(2.0 * TAU * m) / (2.0 * TAU) + 0.01168 * sin(3.0 * TAU * m) / (3.0 * TAU)) / 0.35875;
+    if (c < x) { lo = m; } else { hi = m; }
+  }
+  return (lo + hi) * 0.5 - 0.5;
+}
+
 // ------------------------------------------------------------------ one path
 /** A shadow ray waiting to be answered: where from, how far, which way, where its light goes (0 first segment, 1 later, 2 a catcher's lit share, 3 a fire on a catcher), and what it carries without the shadow. */
 struct ShQ { o: vec3<f32>, tmax: f32, d: vec3<f32>, kind: u32, w: vec3<f32>, pad: f32 }
@@ -1292,16 +1304,40 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     var nd = vec4<f32>(0.0);
     var al = vec4<f32>(0.0);
     if (h0.tri >= 0) {
-      let S0 = rtSurface(h0, r0.o, r0.d);
+      var S0 = rtSurface(h0, r0.o, r0.d);
+      // the denoiser is steered by what is SEEN: behind smooth glass (a watch crystal, a window) that is the surface seen through it,
+      // or its details are smeared into each other; the depth stays the first hit's (the depth picture has the glass in it)
+      var tint = vec3<f32>(1.0);
+      for (var k = 0u; k < 4u && S0.kind == RT_MAT_GLASS && S0.rough <= 0.15; k = k + 1u) {
+        let on = S0.p + r0.d * (2.0 * u.sunDir.w);
+        let next = rtNearest(on, r0.d, 1e30, false);
+        if (next.tri < 0) { break; }
+        if (S0.front) { tint = tint * S0.base; }
+        S0 = rtSurface(next, on, r0.d);
+      }
       nd = vec4<f32>(S0.n, h0.t);
-      al = vec4<f32>(select(S0.base, vec3<f32>(1.0), (S0.flags & RT_INST_CATCHER) != 0u), 1.0);
+      al = vec4<f32>(select(S0.base, vec3<f32>(1.0), (S0.flags & RT_INST_CATCHER) != 0u) * tint, 1.0);
+    }
+    // antialiasing: the depth picture takes the nearest of five places, so a pixel a thing only partly covers has that thing's depth
+    // (kept beside the guides, which stay at the centre: al.a = 1 + depth where the centre is hit, -depth where only a corner is)
+    if (u.ext.w == 1u) {
+      var near = select(1e30, h0.t, h0.tri >= 0);
+      for (var k = 0u; k < 4u; k = k + 1u) {
+        let off = vec2<f32>(select(-0.35, 0.35, (k & 1u) == 1u), select(-0.35, 0.35, k > 1u));
+        let rk = cameraRay(vec2<f32>(px) + vec2<f32>(0.5) + off);
+        let hk = rtNearest(rk.o, rk.d, 1e30, true);
+        if (hk.tri >= 0) { near = min(near, hk.t); }
+      }
+      if (near < 1e30) { al.w = select(-near, 1.0 + near, h0.tri >= 0); }
     }
     textureStore(guideND, vec2<i32>(px), nd);
     textureStore(guideAlb, vec2<i32>(px), al);
   }
   rngState = pcg(px.x + pcg(px.y + pcg(passNo + pcg(u.pas.y))));
-  let jx = rand();
-  let jy = rand();
+  var jx = rand();
+  var jy = rand();
+  // antialiasing: places taken from the 1.5 px filter the normal picture uses, not evenly from the pixel's square
+  if (u.ext.w == 1u) { jx = 0.5 + 1.5 * blackmanHarrisAt(jx); jy = 0.5 + 1.5 * blackmanHarrisAt(jy); }
   let r = cameraRay(vec2<f32>(px) + vec2<f32>(jx, jy));
   let po = pathTrace(r.o, r.d);
   var s = po.L;

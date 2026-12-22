@@ -6,6 +6,7 @@ import type { PathValue, Vec3 } from '../types';
 import { pathPointAt, pathTangentAt } from './path';
 import { objectRotation, quatFromLook, quatFromMat } from './motion-math';
 import { fract } from './num';
+import { rotationZYX } from './gen-common';
 
 export type OpenMode = 'bounce' | 'once';
 
@@ -145,12 +146,17 @@ export interface FollowPose {
 /**
  * Position and rotation of something riding `path` at `t`. `face`: its front (+z) points where it is going (yaw and pitch from the
  * tangent). `bank` 0..1 leans it into turns (at 1 a circle of radius 2 leans about 30 degrees). `dir` -1 = travelling back along the path.
+ * With `wheelRadius` the path is the ground the wheels touch: each axle stands that far from it, straight out of the surface.
  */
-export function poseOnPath(path: PathValue, t: number, face: boolean, bank = 0, dir: 1 | -1 = 1, up: 'world' | 'path' = 'world', wheelbase = 0): FollowPose {
+export function poseOnPath(path: PathValue, t: number, face: boolean, bank = 0, dir: 1 | -1 = 1, up: 'world' | 'path' = 'world', wheelbase = 0, wheelRadius = 0): FollowPose {
   let pos = pathPointAt(path, t);
   if (!face || path.length <= 0) return { pos, rot: [0, 0, 0] };
   let tan = pathTangentAt(path, t);
-  if (wheelbase > 0) {
+  let axles: Axles | null = null;
+  if (wheelbase > 0 && wheelRadius > 0) {
+    axles = axlesOnSurface(path, t, up, wheelbase, wheelRadius);
+    tan = axles.forward;
+  } else if (wheelbase > 0) {
     // two axles, each on the path: the body sits midway between them and aims from one to the other
     const half = wheelbase / 2 / path.length;
     const a = axleAt(path, t - half);
@@ -163,9 +169,57 @@ export function poseOnPath(path: PathValue, t: number, face: boolean, bank = 0, 
   }
   const { yaw, pitch } = headingOf([tan[0] * dir, tan[1] * dir, tan[2] * dir]);
   const roll = bank > 0 ? Math.max(-60, Math.min(60, bank * 60 * ((dir * turnRate(path, t) * Math.PI) / 180))) : 0;
+  if (axles) {
+    // the body hangs under its axles by the wheel's radius, along its own up
+    const quat = quatAlong(scaled(tan, dir), axles.up, roll);
+    const rot = objectRotation(quat);
+    const R = rotationZYX(rot[0], rot[1], rot[2]);
+    return { pos: [axles.mid[0] - R[1] * wheelRadius, axles.mid[1] - R[4] * wheelRadius, axles.mid[2] - R[7] * wheelRadius], rot };
+  }
   if (up === 'path') return { pos, rot: objectRotation(quatAlong(scaled(tan, dir), upOnPath(path, t), roll)) };
   if (Math.abs(pitch) < 1e-4 && roll === 0) return { pos, rot: [0, wrapDeg(yaw), 0] };
   return { pos, rot: objectRotation(quatFromLook(yaw, pitch, roll)) };
+}
+
+interface Axles {
+  mid: Vec3;
+  forward: Vec3;
+  up: Vec3;
+}
+
+/** The ground's outward direction at `t`: the path's own up, or upright taken square to the way it goes. */
+function normalAt(path: PathValue, t: number, up: 'world' | 'path'): Vec3 {
+  const at = path.closed ? fract(t) : clamp01(t);
+  if (up === 'path') return upOnPath(path, at);
+  return across([0, 1, 0], unit(pathTangentAt(path, at))) ?? upOnPath(path, at);
+}
+
+/**
+ * Two axles `wheelRadius` out from the path, `wheelbase` apart in a straight line (on a concave curve the points they touch are
+ * further apart than that, on a hump closer: the spacing along the path is searched).
+ */
+function axlesOnSurface(path: PathValue, t: number, up: 'world' | 'path', wheelbase: number, wheelRadius: number): Axles {
+  const axle = (s: number): { at: Vec3; n: Vec3 } => {
+    const p = axleAt(path, s);
+    const n = normalAt(path, s, up);
+    return { at: [p[0] + n[0] * wheelRadius, p[1] + n[1] * wheelRadius, p[2] + n[2] * wheelRadius], n };
+  };
+  let half = wheelbase / 2 / path.length;
+  let a = axle(t - half);
+  let b = axle(t + half);
+  for (let i = 0; i < 6; i++) {
+    const apart = Math.hypot(b.at[0] - a.at[0], b.at[1] - a.at[1], b.at[2] - a.at[2]);
+    if (!(apart > 1e-9) || Math.abs(apart - wheelbase) < wheelbase * 1e-4) break;
+    half *= Math.min(1.5, Math.max(0.67, wheelbase / apart));
+    a = axle(t - half);
+    b = axle(t + half);
+  }
+  const forward = unit([b.at[0] - a.at[0], b.at[1] - a.at[1], b.at[2] - a.at[2]]);
+  return {
+    mid: [(a.at[0] + b.at[0]) / 2, (a.at[1] + b.at[1]) / 2, (a.at[2] + b.at[2]) / 2],
+    forward,
+    up: across([a.n[0] + b.n[0], a.n[1] + b.n[1], a.n[2] + b.n[2]], forward) ?? [0, 1, 0],
+  };
 }
 
 /** The path at `t`, carried straight on past an open path's ends (an axle hanging over the start). */

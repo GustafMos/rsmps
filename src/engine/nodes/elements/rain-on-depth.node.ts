@@ -69,6 +69,8 @@ export default defineNode({
     streak: { advanced: true, type: 'number', default: 1, min: 0, max: 4, step: 0.05, label: 'Streak', group: 'Look', hint: 'How long the streaks are. 0 is round drops.' },
     color: { advanced: true, type: 'color', default: [0.86, 0.91, 1, 1], label: 'Color', group: 'Look' },
     opacity: { advanced: true, type: 'number', default: 0.85, min: 0, max: 1, step: 0.01, label: 'Opacity', group: 'Look' },
+    lit: { advanced: true, type: 'number', default: 0.7, absent: 0, min: 0, max: 1, step: 0.01, label: 'Catch light', group: 'Look', hint: 'Drops take the light of the picture around them: bright and coloured near lamps, faint in the dark.', aka: ['lamp light', 'glow', 'night rain'] },
+    rings: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Rings', group: 'Landing', hint: 'Rings spreading where drops hit ground that faces up. For wet streets and puddles.', aka: ['ripples', 'puddle rings'] },
     splash: { advanced: true, type: 'number', default: 0.6, min: 0, max: 1, step: 0.01, label: 'Splash', group: 'Landing', hint: 'How many drops burst when they hit. The others run along the surface and drip off.' },
     grip: { advanced: true, type: 'number', default: 0.15, min: 0, max: 1, step: 0.01, label: 'Grip', group: 'Landing', hint: 'How much water clings. Higher runs off more slowly.' },
     thickness: { advanced: true, type: 'number', default: 0.35, min: 0.02, max: 1, step: 0.01, label: 'Surface depth', group: 'Landing', hint: 'How far behind a surface, in depth, rain still hits it. Rain farther back passes behind the thing.' },
@@ -107,7 +109,7 @@ export default defineNode({
       aspect,
       ctx.inputSignature('depth', { ignoreLiveTick: true }),
       () => {
-        const look = { widthPx: p.size, shutter: SHUTTER * p.streak * (0.25 + 0.75 * p.speed), color: p.color as number[], opacity: p.opacity, gravity: p.gravity };
+        const look = { widthPx: p.size, shutter: SHUTTER * p.streak * (0.25 + 0.75 * p.speed), color: p.color as number[], opacity: p.opacity, gravity: p.gravity, rings: p.rings };
         if (!wired) return drawRain(gpu, run, depth.texture, rain, look);
         // a live picture can be remembered behind things that move; anything else is decided by its frame alone, so export and scrubbing agree
         const live = ctx.inputIsLive('image') || ctx.inputIsLive('depth') ? { key: `${t.frame}|${ctx.inputSignature('image')}|${ctx.inputSignature('depth')}`, fps: t.fps } : undefined;
@@ -116,16 +118,59 @@ export default defineNode({
     );
     gpu.recycle(depth);
     const under = relief ?? pic;
+    // the light the drops catch: what is under the rain (through a camera: the relief), small and soft
+    const lit = pic && p.lit > 0 ? p.lit : 0;
+    const k = 72 / Math.max(out.width, out.height);
+    const glow = lit
+      ? gpu.pass({
+          label: 'rain-light',
+          size: { width: Math.max(4, Math.round(out.width * k)), height: Math.max(4, Math.round(out.height * k)), unit: 1 },
+          format: 'rgba16float',
+          textures: { pic: under! },
+          wgsl: /* wgsl */ `fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  var c = vec3f(0.0);
+  for (var j = 0; j < 6; j++) {
+    for (var i = 0; i < 6; i++) {
+      let s = textureSampleLevel(pic, smp, uv + (vec2f(f32(i), f32(j)) - 2.5) / (6.0 * u.size), 0.0).rgb;
+      // lamps and lit windows count for far more than their size
+      c += s * (1.0 + 7.0 * pow(min(dot(s, vec3f(0.2126, 0.7152, 0.0722)), 1.0), 6.0));
+    }
+  }
+  return vec4f(c / 36.0, 1.0);
+}`,
+        })
+      : null;
     const image = gpu.pass({
       label: under ? 'rain-over' : 'rain-on-black',
       size: out,
-      textures: under ? { rainTex: rain, pic: under } : { rainTex: rain },
+      textures: glow ? { rainTex: rain, pic: under!, glow } : under ? { rainTex: rain, pic: under } : { rainTex: rain },
       wgsl: /* wgsl */ `fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let r = textureSampleLevel(rainTex, smpNearest, uv, 0.0);
   let b = ${under ? 'textureSampleLevel(pic, smp, uv, 0.0)' : 'vec4f(0.0, 0.0, 0.0, 1.0)'};
-  return r + b * (1.0 - r.a);
+  ${
+    glow
+      ? `var near = vec3f(0.0);
+  var halo = vec3f(0.0);
+  let t = 1.0 / vec2f(textureDimensions(glow));
+  for (var j = -1; j <= 1; j++) {
+    for (var i = -1; i <= 1; i++) { near += textureSampleLevel(glow, smp, uv + t * 2.6 * vec2f(f32(i), f32(j)), 0.0).rgb; }
+  }
+  for (var k = 0; k < 16; k++) {
+    let a = f32(k) * 2.39996;
+    halo += textureSampleLevel(glow, smp, uv + t * (4.0 + 0.6 * f32(k)) * vec2f(cos(a), sin(a)), 0.0).rgb;
+  }
+  let l = near / 9.0 * 0.5 + halo / 16.0 * 0.9;
+  let lum = dot(l, vec3f(0.2126, 0.7152, 0.0722));
+  // faint in the dark, strong and tinted where a lamp is
+  let gain = mix(1.0, min(0.25 + 4.5 * lum * lum + 2.0 * lum, 2.6), ${lit.toFixed(3)});
+  let tint = mix(vec3f(1.0), l / max(lum, 0.001) * 0.6 + 0.4, ${lit.toFixed(3)} * 0.8);
+  let a = min(r.a * gain, 1.0);
+  return vec4f(r.rgb * (a / max(r.a, 0.0001)) * tint + b.rgb * (1.0 - a), a + b.a * (1.0 - a));`
+      : 'return r + b * (1.0 - r.a);'
+  }
 }`,
     });
+    if (glow) gpu.recycle(glow);
     if (relief) gpu.recycle(relief);
     if (ctx.wants('rain')) return { image, rain };
     gpu.recycle(rain);

@@ -318,7 +318,7 @@ fn fs(in: Out) -> Surface {
 
 const DROPS = /* wgsl */ `${DRAW_COMMON}
 ${WORLD}
-struct V { size: vec2f, widthPx: f32, shutter: f32, color: vec4f, opacity: f32, grav: f32, pad0: f32, pad1: f32 }
+struct V { size: vec2f, widthPx: f32, shutter: f32, color: vec4f, opacity: f32, grav: f32, rings: f32, pad1: f32 }
 @group(0) @binding(0) var<uniform> u: V;
 @group(0) @binding(1) var<storage, read> drops: array<Drop>;
 @group(0) @binding(2) var distTex: texture_2d<f32>;

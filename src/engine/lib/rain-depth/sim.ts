@@ -275,7 +275,7 @@ export const DROP_SHAPE = /* wgsl */ `  let z = d.pos.z;
 export const DRAW_COMMON = COMMON;
 
 const DRAW = /* wgsl */ `${COMMON}
-struct V { size: vec2f, widthPx: f32, shutter: f32, color: vec4f, opacity: f32, grav: f32, pad0: f32, pad1: f32 }
+struct V { size: vec2f, widthPx: f32, shutter: f32, color: vec4f, opacity: f32, grav: f32, rings: f32, pad1: f32 }
 @group(0) @binding(0) var<uniform> u: V;
 @group(0) @binding(1) var<storage, read> drops: array<Drop>;
 @group(0) @binding(2) var depthTex: texture_2d<f32>;
@@ -295,8 +295,27 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Out {
   let d = drops[ii];
   let kind = d.vel.z;
   let part = vi / 6u;
-  if (kind < 0.5 || (part > 0u && kind < 2.5)) { return o; }
+  if (kind < 0.5 || (part > 0u && kind < 2.5) || (part == 3u && u.rings <= 0.0)) { return o; }
   let corner = array<vec2f, 6>(vec2f(0, -1), vec2f(1, -1), vec2f(0, 1), vec2f(0, 1), vec2f(1, -1), vec2f(1, 1))[vi % 6u];
+  if (part == 3u) {
+    // a ring spreading where the drop hit water or ground: only where the surface faces up (it keeps coming nearer below)
+    let z = d.pos.z;
+    let w = max(u.widthPx * (0.35 + 1.25 * z), 0.05);
+    let head = d.pos.xy * u.size;
+    let alpha = min(1.0, w / 1.2);
+    let t = d.pos.w;
+    let dims = vec2f(textureDimensions(depthTex));
+    let at = vec2i(clamp(d.pos.xy * dims, vec2f(0.0), dims - 1.0));
+    let below = min(at.y + 12, i32(dims.y) - 1);
+    if (textureLoad(depthTex, vec2i(at.x, below), 0).r - textureLoad(depthTex, at, 0).r < 0.008) { return o; }
+    let grow = (2.0 + 9.0 * t / d.vel.w) * w;
+    let q = head + vec2f(corner.x * 2.0 - 1.0, corner.y * 0.34) * (grow + 2.0);
+    o.clip = vec4f(q.x / u.size.x * 2.0 - 1.0, 1.0 - q.y / u.size.y * 2.0, 0.0, 1.0);
+    o.local = vec2f(q.x - head.x, (q.y - head.y) / 0.34);
+    o.shape = vec3f(-1.0, grow, u.rings * alpha * clamp(1.0 - t / d.vel.w, 0.0, 1.0));
+    o.z = z + 0.02;
+    return o;
+  }
 ${DROP_SHAPE}  let along = select(-len - rad - 1.0, rad + 1.0, corner.x > 0.5);
   let across = corner.y * (rad + 1.0);
   let pos = head + dir * along + vec2f(-dir.y, dir.x) * across;
@@ -311,9 +330,10 @@ ${DROP_SHAPE}  let along = select(-len - rad - 1.0, rad + 1.0, corner.x > 0.5);
 fn fs(in: Out) -> @location(0) vec4f {
   let len = in.shape.x;
   let rad = in.shape.y;
-  let cx = clamp(in.local.x, 0.0, len);
+  let cx = clamp(in.local.x, 0.0, max(len, 0.0));
   let dist = length(vec2f(in.local.x - cx, in.local.y));
   var a = clamp(rad - dist + 0.5, 0.0, 1.0) * in.shape.z;
+  if (len < 0.0) { a = clamp(1.4 - abs(dist - rad), 0.0, 1.0) * in.shape.z; }
   if (len > 1.0) { a *= mix(0.2, 1.0, cx / len); }
   // hidden behind whatever in the depth map is nearer than the drop
   let D = textureSampleLevel(depthTex, smp, in.clip.xy / u.size, 0.0).r;
@@ -508,6 +528,8 @@ export interface RainLook {
   color: readonly number[];
   opacity: number;
   gravity: number;
+  /** Rings where drops land on upward surfaces, 0..1. */
+  rings?: number;
 }
 
 /** Draw the drops into `target` (cleared first), premultiplied, in one instanced pass. */
@@ -527,7 +549,7 @@ export function drawRain(gpu: NodeGpu, run: RainRun, depth: GPUTexture, target: 
   }
   let smp = samplers.get(device);
   if (!smp) samplers.set(device, (smp = device.createSampler({ magFilter: 'linear', minFilter: 'linear' })));
-  const data = new Float32Array([target.width, target.height, look.widthPx, look.shutter, look.color[0], look.color[1], look.color[2], look.color[3] ?? 1, look.opacity, look.gravity, 0, 0]);
+  const data = new Float32Array([target.width, target.height, look.widthPx, look.shutter, look.color[0], look.color[1], look.color[2], look.color[3] ?? 1, look.opacity, look.gravity, look.rings ?? 0, 0]);
   const ubo = gpu.scratch(data.byteLength, GPUBufferUsage.UNIFORM, 'rain draw');
   device.queue.writeBuffer(ubo, 0, data);
   const group = device.createBindGroup({
@@ -544,7 +566,7 @@ export function drawRain(gpu: NodeGpu, run: RainRun, depth: GPUTexture, target: 
   if (run.count > 0) {
     rp.setPipeline(pipe);
     rp.setBindGroup(0, group);
-    rp.draw(18, run.count);
+    rp.draw(24, run.count);
   }
   rp.end();
   device.queue.submit([enc.finish()]);
