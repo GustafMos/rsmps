@@ -5,7 +5,7 @@
  */
 import type { TimeInfo } from '../types';
 import { loopFrame } from './fx-util';
-import { rateClock, rateTurns } from './rate-clock';
+import { isPerSecond, rateClock, rateTurns } from './rate-clock';
 
 export interface TubeMotionSettings {
   motion: number;
@@ -37,11 +37,12 @@ const fract = (v: number) => v - Math.floor(v);
 /** The values of this moment, or null for a still tube (the clock is then not read). */
 export function tubeMotion(time: TimeInfo, p: TubeMotionSettings): TubeMotion | null {
   if (!(p.motion > 0)) return null;
-  const frame = loopFrame(time);
+  // Roll speed per second: nothing may depend on the Loop setting, so the random frames count seconds too.
+  const frame = isPerSecond(p, 'rollCycles') ? Math.floor(time.seconds * time.fps + 1e-6) : loopFrame(time);
   const turns = rateTurns(rateClock(time, p, 'rollCycles'));
   const flicker = p.motion * p.flicker;
   const random = fract(Math.sin((frame + 1) * 12.9898) * 43758.5453) * 2 - 1;
-  const slow = Math.sin(2 * Math.PI * 2 * time.phase);
+  const slow = Math.sin(2 * Math.PI * turns + 1);
   return {
     frame,
     turns,
