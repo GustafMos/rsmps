@@ -52,6 +52,17 @@ describe('make_scene style psx', () => {
     expect((bad as { errors: string[] }).errors.join()).toContain('weather');
   });
 
+  it('grain on land is the group\'s Speckle, square on the slopes, and the land keeps its colors', async () => {
+    const r = await makeScene(ctx, { ...YARD, parts: { land: { terrain: { start: 'hills' }, width: 60, height: 9, colors: 'snowy' } } });
+    if (!r.ok) throw new Error(r.errors.join('\n'));
+    const { nodes, edges } = r.build.graph;
+    const group = nodes.find((n) => n.id === 'land')!;
+    expect(group.params.speckle).toBeGreaterThan(0);
+    expect(group.params.speckleSize).toBeGreaterThan(0);
+    // no speckle picture over the land's own colors
+    expect(edges.filter((e) => e.to.port === 'colorMap')).toHaveLength(0);
+  });
+
   it('says what is wrong in a style', async () => {
     const bad = await makeScene(ctx, { ...YARD, style: { look: 'psx', bits: 20, wobble: 3, woble: 1 } as never });
     const said = (bad as { errors: string[] }).errors.join('\n');

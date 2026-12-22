@@ -212,7 +212,7 @@ struct Frame {
 // info: colour mode (0 model, 1 tint, 2 override), shading (0 smooth, 1 flat, 2 unlit), catcher (1 = draws only shadow and fire light), 0
 struct Inst { model: mat4x4f, rot: mat4x4f, tint: vec4f, info: vec4f };
 @group(0) @binding(9) var<storage, read> insts: array<Inst>;
-struct Mat { color: vec4f, info: vec4f };  // info: alphaMode (0 opaque, 1 cutout), cutoff, hasTexture, has UV coordinates
+struct Mat { color: vec4f, info: vec4f, speck: vec4f };  // info: alphaMode (0 opaque, 1 cutout), cutoff, hasTexture, has UV coordinates; speck: amount, cell size (scene units)
 @group(0) @binding(0) var<uniform> fr: Frame;
 @group(0) @binding(1) var smpNearest: sampler;
 @group(0) @binding(2) var smpLinear: sampler;
@@ -576,6 +576,27 @@ struct VOut {
 };
 fn warpUv(i: VOut) -> vec2f { return mix(i.uv, i.uvA, fr.psx.y); }
 fn warpPos(i: VOut) -> vec3f { return mix(i.wpos, i.wposA, fr.psx.y); }
+// A part's speckle: cells fixed in the scene, projected along the axis the face looks down most, so they stay square on any size of
+// ground and never repeat. Each cell has its own tone, over slightly lighter and darker patches of 8 x 8 cells.
+fn speckHash(c: vec2i, k: i32) -> f32 {
+  var h = bitcast<u32>(c.x) * 0x8da6b343u + bitcast<u32>(c.y) * 0xd8163841u + bitcast<u32>(k) * 0xcb1ab31fu;
+  h = (h ^ (h >> 13u)) * 0x5bd1e995u;
+  return f32((h ^ (h >> 15u)) & 1023u) / 1023.0;
+}
+fn speckTone(p: vec3f, dx: vec3f, dy: vec3f) -> f32 {
+  if (mt.speck.x <= 0.0) { return 1.0; }
+  let size = max(mt.speck.y, 1e-6);
+  let g = abs(cross(dx, dy));
+  let q = p / size;
+  var at = q.xz;
+  var axis = 0;
+  if (g.x > g.y && g.x > g.z) { at = q.zy; axis = 1; } else if (g.z > g.y) { at = q.xy; axis = 2; }
+  let cell = vec2i(floor(at));
+  var v = 0.75 * speckHash(cell, axis) + 0.25 * speckHash(vec2i(floor(at / 8.0)), axis + 3);
+  // cells smaller than a pixel would shimmer: they go over into their average
+  v = mix(v, 0.5, clamp(max(length(dx), length(dy)) / size - 0.7, 0.0, 1.0));
+  return 1.0 - 0.7 * mt.speck.x * (1.0 - v);
+}
 // "Vertex light": the sun, the lamps (no shadows of their own) and a fire on one corner; the pixels between blend the three corners.
 fn cornerLight(wp: vec3f, wn: vec3f, o: ptr<function, VOut>) {
   var V = normalize(fr.camPos.xyz - wp);
@@ -790,7 +811,7 @@ fn toonLit(diff: f32) -> f32 {
   if (mt.info.x > 0.5 && base.a < mt.info.y) { discard; }
   // opaque and cut-out materials are fully opaque; a tint / override colour may add transparency
   base.a = select(1.0, ins.tint.a, mode != 0);
-  var col = base.rgb;
+  var col = base.rgb * speckTone(i.wpos, dpx, dpy);
   let shading = i32(ins.info.y);
   if (ins.info.z > 0.5) {
     // a catcher: not drawn itself; it only darkens (the sun's shadow, as much as the sun lights things) and brightens (fire light)
@@ -1038,6 +1059,7 @@ fn seaUnderSky(colour: vec3f, n: vec3f, V: vec3f) -> vec3f {
     n = -n;
   }
   let smoothN = n;
+  base = vec4f(base.rgb * speckTone(i.wpos, dpx, dpy), base.a);
   gRippleRough = 0.0;
   gRippleSlope = vec2f(0.0);
   if ((u32(ins.info.w) & 2u) != 0u) { n = rippled(n, i.wpos, max(length(dpx.xz), length(dpy.xz))); }
@@ -1909,14 +1931,14 @@ export async function renderModel(
       // the host caches decoded textures per ArrayBuffer object (stable slice kept in the parsed model)
       tex = (await ctx.host.decodeImageBytes(mat.texture.data, mat.texture.mime))?.texture ?? null;
     }
-    const ub = gpu.scratch(32, GPUBufferUsage.UNIFORM, 'model-3d material');
-    device.queue.writeBuffer(ub, 0, new Float32Array([...mat.baseColor, mat.alphaMode === 'opaque' ? 0 : 1, mat.alphaCutoff, tex ? 1 : 0, model.hasUVs ? 1 : 0]));
+    const ub = gpu.scratch(48, GPUBufferUsage.UNIFORM, 'model-3d material');
+    device.queue.writeBuffer(ub, 0, new Float32Array([...mat.baseColor, mat.alphaMode === 'opaque' ? 0 : 1, mat.alphaCutoff, tex ? 1 : 0, model.hasUVs ? 1 : 0, 0, 0, 0, 0]));
     temp.push(ub);
     matBinds.push(
       device.createBindGroup({
         layout: pl.matLayout,
         entries: [
-          { binding: 0, resource: { buffer: ub, size: 32 } },
+          { binding: 0, resource: { buffer: ub, size: 48 } },
           { binding: 1, resource: gpu.view(tex ?? pl.white) },
         ],
       }),
@@ -2814,7 +2836,7 @@ async function renderModelPartsBase(
         const mk = q.material ?? null;
         let byShade = byMat.get(mk);
         if (!byShade) byMat.set(mk, (byShade = new Map()));
-        const gk = q.catcher ? `${shading}#catch` : q.lampBody ? `${shading}#lamp` : shading;
+        const gk = (q.catcher ? `${shading}#catch` : q.lampBody ? `${shading}#lamp` : shading) + (q.speckle ? `#${q.speckle.amount},${q.speckle.size}` : '');
         grp = byShade.get(gk);
         if (!grp) byShade.set(gk, (grp = { q, shading, members: [] }));
       } else {
@@ -3127,13 +3149,13 @@ async function renderModelPartsBase(
     if (q.mesh.liveKey && g.written !== q.mesh) writeLiveVertices(device, g, q.mesh);
     const matBinds = q.mesh.materials.map((mat, mi) => {
       const tex = textures[i][mi];
-      const ub = gpu.scratch(32, GPUBufferUsage.UNIFORM, 'model-3d scene material');
-      device.queue.writeBuffer(ub, 0, new Float32Array([...mat.baseColor, mat.alphaMode === 'opaque' ? 0 : 1, mat.alphaCutoff, tex ? 1 : 0, q.mesh.hasUVs ? 1 : 0]));
+      const ub = gpu.scratch(48, GPUBufferUsage.UNIFORM, 'model-3d scene material');
+      device.queue.writeBuffer(ub, 0, new Float32Array([...mat.baseColor, mat.alphaMode === 'opaque' ? 0 : 1, mat.alphaCutoff, tex ? 1 : 0, q.mesh.hasUVs ? 1 : 0, q.speckle?.amount ?? 0, q.speckle?.size ?? 0, 0, 0]));
       temp.push(ub);
       return device.createBindGroup({
         layout: pl.matLayout,
         entries: [
-          { binding: 0, resource: { buffer: ub, size: 32 } },
+          { binding: 0, resource: { buffer: ub, size: 48 } },
           { binding: 1, resource: gpu.view(tex ? filtered(tex) : pl.white) },
         ],
       });

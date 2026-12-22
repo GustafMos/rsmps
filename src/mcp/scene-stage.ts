@@ -285,7 +285,8 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
   const extent = longest(frame);
   // grain: one speck is 10 cm, or a 200th of what is framed where that is less (and with no unit given)
   const speck = Math.min(extent / 200, input.unit ? 0.1 * UNITS[input.unit] : Infinity) * world.k;
-  for (const params of b.grained) params.mapScale = r4(clamp(1 / (64 * speck), 0.02, 8));
+  for (const params of b.grained) params.mapScale = r4(clamp(1 / (256 * speck), 0.02, 8));
+  for (const params of b.speckled) params.speckleSize = r4(Math.max(speck, 0.0001));
   const wire = (w: string) => b.wires.push(w);
 
   // parts: one World group for everything that stands, one of its own for each thing that floats

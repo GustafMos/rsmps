@@ -266,6 +266,11 @@ export interface ModelPart {
    * falling on it, as a darkening / brightening layer over what is behind the picture. Other nodes treat it as a normal part.
    */
   catcher?: boolean;
+  /**
+   * A speckle on this part's surface (Group 3D's Speckle): cells `size` scene units wide, fixed in the scene, each a little darker or
+   * lighter. Drawn by the 3D Scene's rasteriser only (and not for a lamp's shine or the raytraced picture).
+   */
+  speckle?: { amount: number; size: number };
   /** A sea (Water Surface's 3D Model): the 3D Scene mirrors in it about its calm level and adds its fine ripples. */
   sea?: SeaDetail;
   /**

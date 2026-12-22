@@ -9,7 +9,7 @@ import { buildRecipe } from '../engine/lib/recipe';
 import { TERRAIN_H_MAX } from '../engine/lib/terrain-render';
 import type { AnyNodeDef } from '../engine/types';
 import { addNode, boxParts, groupMoved, material, r4, type Build, type Content } from './scene-build';
-import { didYouMean, type PartDef, type TerrainStamp, type V3 } from './scene-request';
+import { didYouMean, styleOf, type PartDef, type TerrainStamp, type V3 } from './scene-request';
 
 /** The square Terrain to Mesh makes, before it is scaled to the caller's width. */
 const LAND = 6;
@@ -138,6 +138,7 @@ export async function landContent(b: Build, name: string, def: PartDef, at: stri
     if (!looks.includes(def.colors)) b.errors.push(`${at}.colors: unknown "${def.colors}".${didYouMean(def.colors, looks)}`);
   }
   if (b.errors.length > problems) return null;
+  let speckle = 0;
   // sea level (with a coastline) or the lowest ground is at y = 0 of the part
   const moveY = r4(1.5 - (sea ?? 0) * high);
   // by a sea the land goes under water before its square ends (an open sheet over water looks like a floating slab)
@@ -151,14 +152,23 @@ export async function landContent(b: Build, name: string, def: PartDef, at: stri
   }
   {
     // land is dull: without a Material of its own it would be shaded as a shiny model
-    const mat = material(b, def.look ?? { base: 'matte', color: def.colors !== undefined ? '#ffffff' : '#8a7f6a', roughness: 0.9 }, at);
+    let look: typeof def.look = def.look ?? { base: 'matte', color: def.colors !== undefined ? '#ffffff' : '#8a7f6a', roughness: 0.9 };
+    // grain on land is the group's Speckle: a picture would run through the land's own coordinates and stretch on the slopes
+    const own = look && typeof look === 'object' ? (look as { grain?: unknown }).grain : undefined;
+    const asked = own ?? styleOf(b.input)?.grain ?? 0;
+    if (typeof asked === 'number' && asked > 0 && asked <= 1) {
+      speckle = r4(asked);
+      look = typeof look === 'object' ? ({ ...look, grain: 0 } as typeof def.look) : ({ base: look, grain: 0 } as typeof def.look);
+    }
+    const mat = material(b, look, at);
     if (mat) b.wires.push(`${mat}.material -> ${mesh.id}.material`);
   }
   const got = await b.measure(b.nodes, b.wires, [mesh.id]);
   let parts = got?.get(mesh.id);
   const estimated = !parts || !partsBox(parts);
   if (estimated) parts = await boxParts(LAND, high, LAND, -(sea ?? 0) * high);
-  const g = addNode(b, name, 'group-3d', { objectScale: r4(unit) });
+  const g = addNode(b, name, 'group-3d', { objectScale: r4(unit), ...(speckle ? { speckle } : {}) });
+  if (speckle) b.speckled.push((g.params ??= {}));
   b.wires.push(`${mesh.id}.model -> ${g.id}.models`);
   return { out: g.id, parts: groupMoved(parts!, { objectScale: unit }), estimated, shore: sea === null ? null : def.height! * 0.015, asked: 1, placed: 1 };
 }

@@ -115,6 +115,8 @@ export interface Build {
   materials: Map<string, string>;
   /** Settings of the Materials that carry the grain picture: their Texture scale is set once the size of the world is known. */
   grained: Record<string, unknown>[];
+  /** Settings of the groups that carry a Speckle (grain on land): its size is set at the same time. */
+  speckled: Record<string, unknown>[];
   /** Every recipe shape node: how much its part is resized, and whether many of it are drawn (for `roundEnough`). */
   recipes: { node: SpecNode; size: number; copies: boolean; edges?: number | false }[];
 }
@@ -135,7 +137,7 @@ export interface PersonMade {
 }
 
 export function newBuild(ctx: ToolCtx, input: SceneInput, measure: Measure, reserved: string[]): Build {
-  return { ctx, input, nodes: [], wires: [], ids: new Set(reserved), errors: [], warnings: [], measure, lamps: [], spirits: [], people: new Map(), lights: { ...(input.lights ?? {}) }, circles: new Set(), rides: new Map(), keep: new Set(), followers: new Map(), local: new Map(), copies: new Map(), names: new Map(), outs: new Map(), materials: new Map(), grained: [], recipes: [] };
+  return { ctx, input, nodes: [], wires: [], ids: new Set(reserved), errors: [], warnings: [], measure, lamps: [], spirits: [], people: new Map(), lights: { ...(input.lights ?? {}) }, circles: new Set(), rides: new Map(), keep: new Set(), followers: new Map(), local: new Map(), copies: new Map(), names: new Map(), outs: new Map(), materials: new Map(), grained: [], speckled: [], recipes: [] };
 }
 
 export function newId(b: Build, want: string): string {
@@ -209,14 +211,14 @@ export function material(b: Build, look: Look | undefined, at: string, base?: Lo
   return id;
 }
 
-/** A 64 x 64 speckle, one picture per strength, shared by every look that asks for it. */
+/** A 256 x 256 speckle, one picture per strength, shared by every look that asks for it. */
 function grainPicture(b: Build, grain: number): string {
   const key = `grain ${grain}`;
   let id = b.materials.get(key);
   if (!id) {
     const dark = r4(1 - 0.7 * grain);
     const noise = addNode(b, 'grain_noise', 'noise', { scale: 1, octaves: 1, seed: 7, colorA: [dark, dark, dark, 1], colorB: [1, 1, 1, 1] }).id;
-    id = addNode(b, 'grain_tile', 'resize', { mode: 'exact', width: 64, height: 64, filter: 'nearest' }).id;
+    id = addNode(b, 'grain_tile', 'resize', { mode: 'exact', width: 256, height: 256, filter: 'nearest' }).id;
     b.wires.push(`${noise}.image -> ${id}.image`);
     b.materials.set(key, id);
   }
