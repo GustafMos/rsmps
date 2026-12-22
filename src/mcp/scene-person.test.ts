@@ -44,6 +44,21 @@ describe('make_scene person', () => {
     expect(line).toMatch(/- man: [\d.]+ x 1(7|8)\d(\.\d+)? x/);
   });
 
+  it('wires drips from the belly and footprints from the feet, on the ground, and keeps the lamp on the chest', async () => {
+    const man = WALKER.parts.man;
+    const r = await makeScene(ctx, { ...WALKER, parts: { ...WALKER.parts, man: { ...man, person: { ...man.person, drips: { color: '#800000', every: 0.4 }, footprints: true } } } });
+    if (!r.ok) throw new Error(r.errors.join('\n'));
+    const { nodes, edges } = r.build.graph;
+    const one = (type: string) => nodes.find((n) => n.type === type)!;
+    const into = (id: string) => edges.filter((e) => e.to.node === id).map((e) => `${e.from.port}>${e.to.port}`);
+    expect(into(one('drips').id).sort()).toEqual(['bone>motion', 'model>surface']);
+    expect(into(one('footprints').id).sort()).toEqual(['leftFoot>leftFoot', 'model>surface', 'rightFoot>rightFoot']);
+    // the lamp keeps the chest, so the drips follow a second copy of the body at the belly
+    expect(nodes.filter((n) => n.type === 'character-3d').map((n) => n.params.bone).sort()).toEqual(['chest', 'spine']);
+    const bad = await makeScene(ctx, { parts: { man: { person: { drips: { from: 'ear' } as never } } } });
+    expect((bad as { errors: string[] }).errors.join()).toContain('drips.from');
+  });
+
   it('says what is wrong in a person', async () => {
     const bad = await makeScene(ctx, { parts: { man: { person: { hurt: 3, actions: [[0, 'swagger']] }, copies: { row: 2, step: [1, 0, 0] } } } });
     expect(bad.ok).toBe(false);

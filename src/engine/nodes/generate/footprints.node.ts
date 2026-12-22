@@ -1,6 +1,6 @@
 import { defineNode } from '../../define';
 import { bootPrint, dragMesh, footMarks, STEP } from '../../lib/footprints';
-import { onSurface } from '../../lib/flat-mesh';
+import { DULL, onSurface } from '../../lib/flat-mesh';
 import { applyCameraLight } from '../../lib/gen-3d';
 import { groundOf, type Ground } from '../../lib/ground-of';
 import { renderModelParts } from '../../lib/model-render';
@@ -46,7 +46,7 @@ export default defineNode({
   defaultPins: ['printSize', 'color'],
   params: {
     printSize: { type: 'number', default: 1, min: 0.05, max: 20, softMax: 3, step: 0.01, label: 'Size', hint: 'Size of the person: 1 = 1.75 m tall.' },
-    color: { type: 'color', default: [0.19, 0.23, 0.34, 1], label: 'Color', hint: 'The shade inside a print. A dark blue-grey reads as a dent in snow.' },
+    color: { type: 'color', default: [0.14, 0.18, 0.28, 1], label: 'Color', hint: 'The shade inside a print. A dark blue-grey reads as a dent in snow.' },
     drag: { type: 'bool', default: true, label: 'Drag marks', hint: 'Marks where a foot slides along the ground, as a limping one does.' },
     floor: { type: 'number', default: 0, min: -100, max: 100, softMin: -5, softMax: 5, step: 0.01, label: 'Floor height', advanced: true, hint: 'The ground where no Surface is wired.' },
     ...VIEW_PARAMS,
@@ -78,11 +78,11 @@ export default defineNode({
         const hit = under(mark.at);
         const spot = [mark.at[0], hit.y, mark.at[2]];
         const lift = 0.005 * p.printSize + (n++ % 8) * 0.0002;
-        if (mark.kind === 'drag') parts.push({ name: 'Drag', mesh: DRAG, matrix: onSurface(spot, hit.normal, 0.06 * p.printSize, mark.long * 1.15, mark.yaw, lift), shading: 'flat', tint });
+        if (mark.kind === 'drag') parts.push({ name: 'Drag', mesh: DRAG, matrix: onSurface(spot, hit.normal, 0.06 * p.printSize, mark.long * 1.15, mark.yaw, lift), shading: 'flat', material: DULL, tint });
         else {
           const m = onSurface(spot, hit.normal, p.printSize, p.printSize, mark.yaw, lift, p.printSize);
           if (own) for (const q of own) parts.push({ ...q, matrix: times(m, q.matrix) });
-          else parts.push({ name: 'Print', mesh: BOOT, matrix: m, shading: 'flat', tint });
+          else parts.push({ name: 'Print', mesh: BOOT, matrix: m, shading: 'flat', material: DULL, tint });
         }
       }
     }

@@ -52,7 +52,7 @@ export default defineNode({
     spread: { type: 'number', default: 0.4, min: 0, max: 1, step: 0.01, label: 'Spread', hint: 'Little splashes round each mark.' },
     soak: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Soak', hint: 'The mark grows and darkens a little after it lands.' },
     pool: { type: 'number', default: 0.7, min: 0.02, max: 10, softMax: 2, step: 0.01, label: 'Pool limit', hint: 'Widest a pool gets when the point stands still.' },
-    color: { type: 'color', default: [0.4, 0.015, 0.015, 1], label: 'Color' },
+    color: { type: 'color', default: [0.3, 0.01, 0.01, 1], label: 'Color' },
     start: { type: 'number', default: 0, min: 0, max: 36000, softMax: 60, step: 0.1, unit: 's', label: 'Start', hint: 'When the first drop lets go.' },
     stop: { type: 'number', default: 0, min: 0, max: 36000, softMax: 60, step: 0.1, unit: 's', label: 'Stop', hint: 'No new drops after this. 0 = never stops.' },
     seed: { type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Seed', advanced: true },

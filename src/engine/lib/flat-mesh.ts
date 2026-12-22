@@ -1,11 +1,13 @@
 /** Small white meshes made in code, for marks and drops (their colour is the part's tint). */
+import type { MaterialValue } from '../types';
 import { DEFAULT_MATERIAL, type ModelMaterial, type ParsedModel } from './gen-model';
 import { computeBounds, computeNormals } from './gen-model';
 
 export function flatMesh(positions: number[], indices: number[]): ParsedModel {
   const pos = new Float32Array(positions);
   const n = pos.length / 3;
-  const material: ModelMaterial = { ...DEFAULT_MATERIAL, baseColor: [1, 1, 1, 1] };
+  // both sides: a mark is one sheet, seen from whichever side it happens to be wound
+  const material: ModelMaterial = { ...DEFAULT_MATERIAL, baseColor: [1, 1, 1, 1], doubleSided: true };
   return {
     positions: pos,
     normals: computeNormals(pos, indices),
@@ -54,3 +56,21 @@ export function onSurface(at: readonly number[], normal: readonly number[], sx: 
   const r = [n[1] * f[2] - n[2] * f[1], n[2] * f[0] - n[0] * f[2], n[0] * f[1] - n[1] * f[0]];
   return [r[0] * sx, r[1] * sx, r[2] * sx, 0, n[0] * sy, n[1] * sy, n[2] * sy, 0, f[0] * sz, f[1] * sz, f[2] * sz, 0, at[0] + n[0] * lift, at[1] + n[1] * lift, at[2] + n[2] * lift, 1];
 }
+
+/** A dull surface with no shine: without it a flat mark seen at a low angle flashes white in the light. */
+export const DULL: MaterialValue = {
+  kind: 'material',
+  model: 'lambert',
+  flags: { clay: false, triplanar: false, emission: false, rim: false, sky: false, envAmbient: false },
+  base: [1, 1, 1],
+  a: [0, 0, 0, 1],
+  b: [0, 0, 0, 0],
+  c: [0, 0, 0, 0],
+  d: [0.5, 0, 0, 0],
+  e: [3, 0.25, 10, 0],
+  f: [3, 0.12, 1, 0],
+  skyTop: [0.55, 0.7, 0.95],
+  skyHorizon: [0.85, 0.88, 0.92],
+  skyBottom: [0.25, 0.22, 0.2],
+  maps: { colorMap: null, normalMap: null, roughnessMap: null, emissionMap: null, matcap: null, environment: null, background: null },
+};

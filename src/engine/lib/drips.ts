@@ -3,7 +3,7 @@
  * out from the start, the place each one starts at is where the point was then, and a stain is as old as now minus its landing.
  */
 import type { ModelPart, Vec3 } from '../types';
-import { blotMesh, chance, flatMesh, onSurface } from './flat-mesh';
+import { blotMesh, chance, DULL, flatMesh, onSurface } from './flat-mesh';
 import type { Ground } from './ground-of';
 import type { ParsedModel } from './gen-model';
 
@@ -74,6 +74,7 @@ const part = (mesh: ParsedModel, matrix: number[], color: number[], dark = 1): M
   mesh,
   matrix,
   shading: 'flat',
+  material: DULL,
   tint: { mode: 'override', color: [color[0], color[1], color[2], 1] },
   ...(dark < 1 ? { vary: [dark, dark, dark] as [number, number, number] } : {}),
 });
@@ -138,7 +139,7 @@ export function dripParts(s: DripSettings, falls: readonly Fall[], ground: Groun
     const soaked = soakOf(m.age);
     const dark = 1 - s.soak * 0.4 * soaked;
     // each mark a hair higher than the last few, so two never fight for the same place
-    const lift = 0.004 + (m.k % 16) * 0.0003;
+    const lift = 0.006 + (m.k % 16) * 0.0003;
     const grow = 1 + s.soak * 0.35 * soaked;
     if (m.drops >= 3) {
       const r = Math.min(s.pool / 2, Math.sqrt(m.area) * grow);

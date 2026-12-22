@@ -21,7 +21,7 @@ Prints left where feet have stood, and drag marks where a foot scrapes along: fo
 ## Settings
 
 - **Size**: Size of the person: 1 = 1.75 m tall. Starts at 1. Goes from 0.05 to 20.
-- **Color**: The shade inside a print. A dark blue-grey reads as a dent in snow. A color, starting at #303b57.
+- **Color**: The shade inside a print. A dark blue-grey reads as a dent in snow. A color, starting at #242e47.
 - **Drag marks**: Marks where a foot slides along the ground, as a limping one does. A switch, on to start with.
 - **Floor height** _(advanced)_: The ground where no Surface is wired. Starts at 0. Goes from -100 to 100.
 - **View: turn** _(advanced)_: Which side it is seen from. Ignored when a Camera is wired in. Starts at 30 degrees. Goes from -180 to 180.

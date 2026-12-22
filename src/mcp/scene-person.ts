@@ -4,6 +4,7 @@
  */
 import { parseActions, sequencePose, type SequenceSettings } from '../engine/lib/action-sequence';
 import { CLIP_LIST, loadClip, type AnimClip } from '../engine/lib/anim-library';
+import { hexRgb } from '../engine/lib/array-palette';
 import { dressBody, figurePlace } from '../engine/lib/body-parts';
 import { groundOf as groundHits } from '../engine/lib/ground-of';
 import { mannequin } from '../engine/lib/character-mannequin';
@@ -163,6 +164,7 @@ export async function personPart(b: Build, name: string, def: PartDef, at: strin
 
   // lamps that are part of the person ride its chest; "at" is from there
   const lamps = Object.entries(b.lights).filter(([, l]) => l.in === name);
+  out = marksOf(b, name, d, { body: body.id, acting: acting.id, motion: ride?.id ?? null, figure, surface, move: ride ? null : spot, unit, k, floor: ride ? spot[1] / unit : 0, lamps: lamps.length > 0, parts: out });
   if (lamps.length) {
     body.params = { ...body.params, bone: 'chest' };
     const all = addNode(b, `${name}_lit`, 'group-3d');
@@ -225,6 +227,83 @@ const centreOfParts = (parts: readonly ModelPart[]): V3 => {
   for (const q of parts) for (let r = 0; r < 3; r++) sum[r] += q.matrix[r] * ((q.mesh.bounds.min[0] + q.mesh.bounds.max[0]) / 2) + q.matrix[4 + r] * ((q.mesh.bounds.min[1] + q.mesh.bounds.max[1]) / 2) + q.matrix[8 + r] * ((q.mesh.bounds.min[2] + q.mesh.bounds.max[2]) / 2) + q.matrix[12 + r];
   return sum.map((v) => v / Math.max(1, parts.length)) as V3;
 };
+
+/** A colour word as a node's colour. */
+const rgba = (hex: string): number[] => [...hexRgb(hex)!.map((v) => r4(v)), 1];
+
+interface MarkWiring {
+  body: string;
+  acting: string;
+  motion: string | null;
+  figure: Record<string, unknown>;
+  surface: Built | null;
+  move: V3 | null;
+  unit: number;
+  /** The person's size, 1 = 1.75 m. */
+  k: number;
+  floor: number;
+  lamps: boolean;
+  parts: string;
+}
+
+/** The person's drips and footprints, wired to its body and to the ground (both in metres, like the person itself). */
+function marksOf(b: Build, name: string, d: PersonDef, w: MarkWiring): string {
+  const drips = d.drips;
+  const prints = d.footprints === true ? {} : d.footprints || null;
+  if (!drips && !prints) return w.parts;
+  let ground: string | null = null;
+  if (w.surface) {
+    ground = w.surface.out;
+    if (w.unit !== 1 || w.move?.some((v) => v)) {
+      const g = addNode(b, `${name}_ground`, 'group-3d', { objectScale: r4(1 / w.unit), ...(w.move ? { moveX: r4(-w.move[0] / w.unit), moveY: r4(-w.move[1] / w.unit), moveZ: r4(-w.move[2] / w.unit) } : {}) });
+      b.wires.push(`${ground}.model -> ${g.id}.models`);
+      ground = g.id;
+    }
+  }
+  const all = addNode(b, `${name}_marked`, 'group-3d');
+  b.wires.push(`${w.parts}.model -> ${all.id}.models`);
+  if (drips) {
+    const from = drips.from ?? 'belly';
+    const bone = from === 'belly' ? 'spine' : from;
+    let point = w.body;
+    // the body's one Bone motion belongs to its lamps: the drips follow a second, unseen copy of it
+    if (w.lamps && bone !== 'chest') {
+      const twin = addNode(b, `${name}_wound`, 'character-3d', { ...w.figure, bone });
+      b.wires.push(`${w.acting}.body -> ${twin.id}.pose`);
+      if (w.motion) b.wires.push(`${w.motion}.motion -> ${twin.id}.motion`);
+      point = twin.id;
+    } else {
+      const body = b.nodes.find((n) => n.id === w.body)!;
+      body.params = { ...body.params, bone };
+    }
+    const node = addNode(b, `${name}_drips`, 'drips', {
+      drop: r4(0.035 * w.k),
+      stain: r4(0.11 * w.k),
+      pool: r4((drips.pool ?? 0.8) * w.k),
+      floor: r4(w.floor),
+      ...(from === 'belly' ? { forward: r4(0.13 * w.k) } : {}),
+      ...(drips.color ? { color: rgba(drips.color) } : {}),
+      ...(drips.every !== undefined ? { every: r4(Math.max(0.03, drips.every)) } : {}),
+      ...(drips.grow !== undefined ? { rateEnd: drips.grow } : {}),
+      ...(drips.drop !== undefined ? { drop: r4(0.035 * w.k * drips.drop) } : {}),
+      ...(drips.stain !== undefined ? { stain: r4(0.11 * w.k * drips.stain) } : {}),
+      ...Object.fromEntries((['start', 'stop', 'spread', 'soak', 'seed'] as const).filter((k) => drips[k] !== undefined).map((k) => [k, drips[k]])),
+    });
+    b.wires.push(`${point}.bone -> ${node.id}.motion`, `${node.id}.model -> ${all.id}.models`);
+    if (ground) b.wires.push(`${ground}.model -> ${node.id}.surface`);
+  }
+  if (prints) {
+    const node = addNode(b, `${name}_prints`, 'footprints', {
+      printSize: r4(w.k * (prints.size ?? 1)),
+      floor: r4(w.floor),
+      ...(prints.color ? { color: rgba(prints.color) } : {}),
+      ...(prints.drag === false ? { drag: false } : {}),
+    });
+    b.wires.push(`${w.body}.leftFoot -> ${node.id}.leftFoot`, `${w.body}.rightFoot -> ${node.id}.rightFoot`, `${node.id}.model -> ${all.id}.models`);
+    if (ground) b.wires.push(`${ground}.model -> ${node.id}.surface`);
+  }
+  return all.id;
+}
 
 /** The 3D Modelers whose shapes reach a node's 3D Model output. */
 function modelersIn(b: Build, out: string): string[] {

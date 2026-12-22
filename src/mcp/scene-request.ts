@@ -131,8 +131,29 @@ export interface PersonDef {
   hand?: 'none' | 'belly' | 'side' | 'chest';
   handSide?: 'left' | 'right';
   seed?: number;
+  /** Drops that fall from a part of the body and stain the ground (Drip Trail). */
+  drips?: DripsDef;
+  /** Prints where the feet stood (Footprints). */
+  footprints?: boolean | { color?: string; size?: number; drag?: boolean };
 }
-export const PERSON_KEYS = ['parts', 'clothes', 'height', 'actions', 'hurt', 'hand', 'handSide', 'seed'] as const;
+export interface DripsDef {
+  from?: (typeof DRIP_FROM)[number];
+  color?: string;
+  every?: number;
+  start?: number;
+  stop?: number;
+  /** How many times as often at the end. */
+  grow?: number;
+  drop?: number;
+  stain?: number;
+  spread?: number;
+  soak?: number;
+  pool?: number;
+  seed?: number;
+}
+export const DRIP_FROM = ['belly', 'chest', 'hips', 'head', 'leftHand', 'rightHand', 'leftFoot', 'rightFoot'] as const;
+export const DRIP_KEYS = ['from', 'color', 'every', 'start', 'stop', 'grow', 'drop', 'stain', 'spread', 'soak', 'pool', 'seed'] as const;
+export const PERSON_KEYS = ['parts', 'clothes', 'height', 'actions', 'hurt', 'hand', 'handSide', 'seed', 'drips', 'footprints'] as const;
 export const CLOTHES_KEYS = ['coat', 'trousers', 'boots', 'skin', 'hair', 'hat', 'scarf'] as const;
 
 /** The actions as Action Sequence's text. */
@@ -294,6 +315,19 @@ function checkPerson(p: PartDef, here: string, top: boolean, unknown: (o: unknow
   const at = `${here}.person`;
   if (!isObj(d)) return void errors.push(`${at}: must be an object ({} is a ready person)`);
   unknown(d, PERSON_KEYS, at);
+  if (d.drips !== undefined) {
+    if (!isObj(d.drips)) errors.push(`${at}.drips: must be an object ({} drips from the belly)`);
+    else {
+      unknown(d.drips, DRIP_KEYS, `${at}.drips`);
+      if (d.drips.from !== undefined && !(DRIP_FROM as readonly string[]).includes(String(d.drips.from))) errors.push(`${at}.drips.from: one of ${DRIP_FROM.join(', ')}`);
+      for (const k of DRIP_KEYS) if (k !== 'from' && k !== 'color' && d.drips[k] !== undefined && !(typeof d.drips[k] === 'number' && (d.drips[k] as number) >= 0)) errors.push(`${at}.drips.${k}: a number of 0 or more`);
+      if (d.drips.color !== undefined && !/^#[0-9a-f]{6}$/i.test(String(d.drips.color))) errors.push(`${at}.drips.color: "#rrggbb"`);
+    }
+  }
+  if (d.footprints !== undefined && typeof d.footprints !== 'boolean') {
+    if (!isObj(d.footprints)) errors.push(`${at}.footprints: true or {"color", "size", "drag"}`);
+    else unknown(d.footprints, ['color', 'size', 'drag'], `${at}.footprints`);
+  }
   if (!top) errors.push(`${at}: only a top-level part can be a person`);
   if (p.copies !== undefined || p.spin !== undefined || p.size !== undefined || p.center !== undefined || p.roll !== undefined) errors.push(`${at}: a person takes at, turn, path and on, not copies, spin, size, center or roll (size is "height")`);
   if (p.path !== undefined && p.at !== undefined) errors.push(`${at}: with a path, leave "at" out (the path says where)`);

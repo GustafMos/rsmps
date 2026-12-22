@@ -25,7 +25,7 @@ Drops that fall from a point now and then and leave marks where they land: a tra
 - **Spread**: Little splashes round each mark. Starts at 0.4. Goes from 0 to 1.
 - **Soak**: The mark grows and darkens a little after it lands. Starts at 0.5. Goes from 0 to 1.
 - **Pool limit**: Widest a pool gets when the point stands still. Starts at 0.7. Goes from 0.02 to 10.
-- **Color**: A color, starting at #660404.
+- **Color**: A color, starting at #4d0303.
 - **Start**: When the first drop lets go. Starts at 0 seconds. Goes from 0 to 36000.
 - **Stop**: No new drops after this. 0 = never stops. Starts at 0 seconds. Goes from 0 to 36000.
 - **Seed** _(advanced)_: Starts at 1. Goes from 0 to 9999, whole numbers only.
