@@ -203,6 +203,7 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
   const shown = async (out: string, graph: GraphDoc, o: { times?: number[]; quality: 'quick' | 'good'; size?: number }) => {
     try {
       const p = await picture!(graph, { times: o.times, quality: o.quality, size: Math.min(1600, Math.max(64, o.size ?? 768)) });
+      if (p.tone) out += `\n\n${p.tone}`;
       if (p.warnings.length) out += `\n\nRender notes: ${p.warnings.join('; ')}`;
       return { content: [{ type: 'text' as const, text: out }, image(p.png)] };
     } catch (err) {
@@ -289,7 +290,8 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
           const { graph: safe, held } = holdRemoteNodes(graph, ctx.registry);
           const p = await picture(safe, { times: a.time === undefined ? undefined : [a.time].flat(), size: a.size, quality: a.quality });
           const notes = [...p.warnings, ...(held.length ? [`switched off for this picture because they load from the internet: ${describeHeld(held)}`] : [])];
-          return { content: [...(notes.length ? [{ type: 'text' as const, text: `Render notes: ${notes.join('; ')}` }] : []), image(p.png)] };
+          const said = [p.tone, notes.length ? `Render notes: ${notes.join('; ')}` : ''].filter(Boolean).join('\n');
+          return { content: [...(said ? [{ type: 'text' as const, text: said }] : []), image(p.png)] };
         } catch (err) {
           return text(err instanceof Error ? err.message : String(err), true);
         }

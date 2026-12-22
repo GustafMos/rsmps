@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GraphDoc } from '../engine/types';
 import { createRegistry } from './nodes';
-import { createPictureRenderer } from './picture';
+import { createPictureRenderer, toneLine, toneShares } from './picture';
 
 const graph = (nodes: [string, string, Record<string, unknown>?][], wires: string[]): GraphDoc =>
   ({
@@ -22,6 +22,13 @@ const scene = (params: Record<string, unknown>) =>
 
 describe('headless pictures', () => {
   const registry = createRegistry();
+
+  it('says so when much of a picture is blown out or nearly black, and nothing when it is fine', () => {
+    const rgb = (white: number, black: number) => Uint8Array.from({ length: 300 }, (_, i) => (i < white * 3 ? 255 : i < (white + black) * 3 ? 3 : 128));
+    expect(toneLine([toneShares(rgb(2, 30))])).toBeUndefined();
+    expect(toneLine([toneShares(rgb(0, 0)), toneShares(rgb(14, 0))])).toContain('! 14% of the picture is blown out to white');
+    expect(toneLine([toneShares(rgb(0, 55))])).toContain('! 55% of the picture is nearly black');
+  });
 
   it('reads the built-in skies from disk', async () => {
     const r = await createPictureRenderer(registry)(scene({}), { size: 128 });

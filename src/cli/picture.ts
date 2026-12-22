@@ -31,6 +31,28 @@ export interface Picture {
   width: number;
   height: number;
   warnings: string[];
+  /** One line when the finished picture is largely pure white or nearly black (the worst of the times). */
+  tone?: string;
+}
+
+/** How much of an RGB picture is blown to white (every channel over 250) and nearly black (every channel under 8), 0..1. */
+export function toneShares(rgb: Uint8Array): { white: number; black: number } {
+  let white = 0;
+  let black = 0;
+  for (let i = 0; i < rgb.length; i += 3) {
+    if (rgb[i] > 250 && rgb[i + 1] > 250 && rgb[i + 2] > 250) white++;
+    else if (rgb[i] < 8 && rgb[i + 1] < 8 && rgb[i + 2] < 8) black++;
+  }
+  const n = rgb.length / 3 || 1;
+  return { white: white / n, black: black / n };
+}
+
+export function toneLine(shares: { white: number; black: number }[]): string | undefined {
+  const white = Math.max(0, ...shares.map((s) => s.white));
+  const black = Math.max(0, ...shares.map((s) => s.black));
+  if (white > 0.03) return `! ${Math.round(white * 100)}% of the picture is blown out to white: lower sky.brightness, sun.strength or finish.exposure`;
+  if (black > 0.4) return `! ${Math.round(black * 100)}% of the picture is nearly black: raise sky.brightness, ambient, sun.strength or finish.exposure`;
+  return undefined;
 }
 
 export type PictureRenderer = ((graph: GraphDoc, opts: PictureOptions) => Promise<Picture>) & {
@@ -74,6 +96,7 @@ export function createPictureRenderer(registry: Registry, o: { device?: () => Pr
 
   /** The frames drawn so far side by side (one frame as it is). */
   const join = async (frames: Buffer[], width: number, height: number, warnings: Set<string>): Promise<Picture> => {
+    const tone = toneLine(await Promise.all(frames.map(async (f) => toneShares(await sharp(f).removeAlpha().raw().toBuffer()))));
     const total = width * frames.length + 4 * (frames.length - 1);
     const png =
       frames.length === 1
@@ -82,7 +105,7 @@ export function createPictureRenderer(registry: Registry, o: { device?: () => Pr
             .composite(frames.map((input, i) => ({ input, left: i * (width + 4), top: 0 })))
             .png()
             .toBuffer();
-    return { png, width: total, height, warnings: [...warnings] };
+    return { png, width: total, height, warnings: [...warnings], ...(tone ? { tone } : {}) };
   };
 
   /** `by`: when the pictures should be done. `soFar` keeps what is drawn, for when the hard limit comes first. */
