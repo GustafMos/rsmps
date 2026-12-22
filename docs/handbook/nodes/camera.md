@@ -8,7 +8,7 @@ A virtual camera for 3D Objects. Pick a lens and a viewpoint, wire its Camera ou
 
 1. Wire the Camera output into the Camera socket of each 3D Object you want to see through it.
 2. Pick a Lens and a Viewpoint (Orbit lets you set the angle and distance).
-3. To keep the camera on a moving object, wire the same Motion that moves it into Look at, or press "Point the camera at this" on the object.
+3. To keep the camera on a moving object, wire the same Motion that moves it into Look at, or press "Point the camera at this" on the object. For depth of field that follows it, wire a Motion into Focus on (Advanced) and Focus distance into the blur's Focal distance through a Remap.
 
 ## In more detail
 
@@ -44,10 +44,12 @@ A virtual 3D camera for 3D Object nodes (not the live webcam; see Webcam). Pick 
 ## Wires in
 
 - [Look at](../wires/motion.md) _(optional)_: Where a 3D object is and how it is turned (position, rotation, size).
+- [Focus on](../wires/motion.md) _(optional)_: Where a 3D object is and how it is turned (position, rotation, size).
 
 ## Wires out
 
 - [Camera](../wires/camera.md): A 3D camera: the point of view, field of view and what it carries with it.
+- [Focus distance](../wires/number.md): A single number.
 
 ## Connect next
 

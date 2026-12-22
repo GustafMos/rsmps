@@ -58,7 +58,7 @@ async function render(t: Harness, def: AnyNodeDef, rate: number, seconds: number
   graph = added.graph;
   const picture = () => t.source(t.fromFn(W, W, (x, y) => (Math.min(x, y, W - 1 - x, W - 1 - y) < 8 || (x ^ y) % 7 === 0 ? [(x * 6) & 255, (y * 6) & 255, 90 + ((x ^ y) & 1) * 80, 255] : [20, 200, 20, x < W / 2 ? 255 : 0])));
   for (const [name, input] of Object.entries(def.inputs as Record<string, { type: string; required?: boolean }>)) {
-    const from: [string, string] | undefined = input.type === 'image' ? (input.required || name === 'image' ? [picture(), 'out'] : undefined) : input.required || input.type === 'path' ? SOURCES[input.type] : undefined;
+    const from: [string, string] | undefined = input.type === 'image' ? (input.required || name === 'image' ? [picture(), 'out'] : undefined) : input.required || input.type === 'path' || (def.id === 'group-3d' && name === 'models') ? SOURCES[input.type] : undefined;
     if (!from) continue;
     const s = addNode(graph, t.registry, from[0], { x: 0, y: 0 });
     graph = connect(s.graph, t.registry, { node: s.node.id, port: from[1] }, { node: added.node.id, port: name });

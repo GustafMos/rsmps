@@ -61,6 +61,7 @@ export const RT_MOVE_WINDOW_MS = 400;
 /** The picture must stay the same this long before the full size picture starts to sharpen. */
 export const RT_STILL_MS = 200;
 const NOTE_MOVING = 'Raytraced · moving';
+const NOTE_NO_TIME = 'Raytraced · no time for even one sample: this is the normal view';
 /** The clock of the moving test (a box so a test can drive it). */
 export const rtClock = { now: (): number => performance.now() };
 
@@ -300,6 +301,7 @@ function requestHash(r: RtRequest, parts: readonly ModelPart[]): { key: string; 
     hh.id(q.mesh); hh.num(q.mesh.triangleCount); hh.nums(q.mesh.bounds.min); hh.nums(q.mesh.bounds.max);
     hh.nums(q.matrix); hh.str(q.shading ?? 'smooth'); hh.num(q.catcher ? 1 : 0);
     if (q.tint) { hh.str(q.tint.mode); hh.nums(q.tint.color); }
+    if (q.vary) hh.nums(q.vary);
     const m = q.material;
     if (m) {
       hh.str(m.model); hh.nums(m.base); hh.nums(m.a); hh.nums(m.b); hh.num(m.flags.emission ? 1 : 0); hh.num(m.flags.triplanar ? 1 : 0); hh.num(m.pictureOnly ? 1 : 0);
@@ -616,9 +618,29 @@ async function traceNow(ctx: ModelRenderCtx, r: RtRequest): Promise<RtAnswer> {
     const accum = await G(() => createAccum(gpu, r.width, r.height));
     try {
       rtStats.traceCalls++;
-      await phase('trace', () => tracePasses(gpu, scene, frame, accum, 0, r.passes, 0));
-      rtStats.passes += r.passes;
-      const out = await phase('resolve', () => G(() => resolve(r, gpu, accum, r.passes)));
+      let done = r.passes;
+      let cut: { y: number; x: number; band: number; ms: number; tiles: number } | null = null;
+      if (ctx.deadline === undefined) await phase('trace', () => tracePasses(gpu, scene, frame, accum, 0, r.passes, 0));
+      else {
+        // a caller with a time limit: passes in slices, leaving room to denoise and hand the picture back
+        done = 0;
+        const reserve = Math.min(1000 + (r.width * r.height) / 500, 0.4 * Math.max(0, ctx.deadline - performance.now()));
+        while (done < r.passes) {
+          // the first pass may use the reserve too: without it there is no picture
+          const left = ctx.deadline - performance.now() - (done ? reserve : 0);
+          if (left <= 0) break;
+          const stop = { y: 0, x: 0, band: 0, ms: 0, tiles: 0 };
+          done += await phase('trace', () => tracePasses(gpu, scene, frame, accum, done, r.passes - done, Math.min(left, 1000), { resume: cut ?? undefined, stop, tile: rtLimits.tile }));
+          cut = stop.band > 0 ? stop : null;
+        }
+        if (done < 1) {
+          note(NOTE_NO_TIME);
+          return raster;
+        }
+        if (done < r.passes) note(`Raytraced · stopped at ${done} of ${r.passes} samples`);
+      }
+      rtStats.passes += done;
+      const out = await phase('resolve', () => G(() => resolve(r, gpu, accum, done, cut)));
       return { kind: 'picture', image: out.image, depth: out.depth };
     } finally {
       destroyAccum(gpu, accum);

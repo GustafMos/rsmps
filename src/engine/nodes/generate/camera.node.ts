@@ -1,5 +1,5 @@
 import { defineNode } from '../../define';
-import { orbitPosition, type V3 } from '../../lib/gen-camera';
+import { FOCUS_INPUT, FOCUS_OUTPUT, focusDistance, orbitPosition, type V3 } from '../../lib/gen-camera';
 import type { CameraValue, MotionValue } from '../../types';
 import { rateClock, rateTurns, rateText } from '../../lib/rate-clock';
 
@@ -17,12 +17,12 @@ export default defineNode({
     steps: [
       'Wire the Camera output into the Camera socket of each 3D Object you want to see through it.',
       'Pick a Lens and a Viewpoint (Orbit lets you set the angle and distance).',
-      'To keep the camera on a moving object, wire the same Motion that moves it into Look at, or press "Point the camera at this" on the object.',
+      'To keep the camera on a moving object, wire the same Motion that moves it into Look at, or press "Point the camera at this" on the object. For depth of field that follows it, wire a Motion into Focus on (Advanced) and Focus distance into the blur\'s Focal distance through a Remap.',
     ],
     seeAlso: ['object-3d', 'physics', 'path-camera'],
   },
-  inputs: { lookAt: { type: 'motion', label: 'Look at' } },
-  outputs: { camera: { type: 'camera', label: 'Camera' } },
+  inputs: { lookAt: { type: 'motion', label: 'Look at' }, focusOn: FOCUS_INPUT },
+  outputs: { camera: { type: 'camera', label: 'Camera' }, focusDistance: FOCUS_OUTPUT },
   params: {
     projection: {
       type: 'enum',
@@ -193,6 +193,7 @@ export default defineNode({
       shift: [p.shiftX, p.shiftY],
       ...(p.lightOn === true ? { light: { azimuth: p.lightAzimuth, elevation: p.lightElevation, ambient: p.lightAmbient, strength: 1 } } : {}),
     };
-    return { camera };
+    const focus = ctx.in.focusOn as MotionValue | null | undefined;
+    return { camera, focusDistance: focusDistance(camera, focus ? focus.pos : target) };
   },
 });

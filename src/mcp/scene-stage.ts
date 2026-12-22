@@ -1,0 +1,507 @@
+/**
+ * make_scene's stage around the parts: the World group that takes the caller's unit to scene units and centres it, lamps, sea, sky,
+ * 3D Scene, camera (still, moving, following), and the picture chain after it (backdrop, haze, depth of field, rain, finish).
+ */
+import { LOOKS, type CloudLook } from '../engine/lib/environment/clouds';
+import { orbitPosition } from '../engine/lib/gen-camera';
+import { rainParams } from '../engine/lib/liquid-setup';
+import { pathPointAt } from '../engine/lib/path';
+import { pointsPath } from '../engine/lib/path-shapes';
+import { partsBox } from '../engine/lib/place-parts';
+import type { ModelPart, Vec3 } from '../engine/types';
+import { addNode, pathText, r4, rideNodeParams, ridePose, type Build, type Built, type Ride } from './scene-build';
+import type { SceneInput, V3, View } from './scene-request';
+import { realRun, RIDE_DEFAULTS, type RideParams } from '../engine/lib/ride';
+import type { SpecNode } from './tools';
+
+/** Longest side of what the camera frames, in scene units. */
+export const FIT = 3;
+const ANGLES: Record<View, { azimuth: number; elevation: number }> = {
+  front: { azimuth: 0, elevation: 6 },
+  threeQuarter: { azimuth: -28, elevation: 18 },
+  side: { azimuth: -90, elevation: 6 },
+  top: { azimuth: 0, elevation: 85 },
+};
+
+export interface Box {
+  min: V3;
+  max: V3;
+}
+export const mid = (b: Box): V3 => [0, 1, 2].map((i) => (b.min[i] + b.max[i]) / 2) as V3;
+const longest = (b: Box): number => Math.max(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]);
+const union = (boxes: Box[]): Box => ({
+  min: [0, 1, 2].map((i) => Math.min(...boxes.map((b) => b.min[i]))) as V3,
+  max: [0, 1, 2].map((i) => Math.max(...boxes.map((b) => b.max[i]))) as V3,
+});
+const boxOf = (parts: ModelPart[]): Box | null => partsBox(parts) as Box | null;
+
+/** What the camera frames by itself: not hidden parts, and not ground (rooms, floors, landscapes) unless there is nothing else. */
+export function framed(tops: Built[], input: SceneInput): Box {
+  const seen = tops.filter((t) => !t.hidden).map((t) => ({ t, box: boxOf(t.sweep) })).filter((x): x is { t: Built; box: Box } => !!x.box);
+  if (!seen.length) return { min: [-1, -1, -1], max: [1, 1, 1] };
+  const sizes = seen.map((x) => longest(x.box)).sort((a, b) => a - b);
+  const usual = sizes[Math.floor((sizes.length - 1) / 2)];
+  const rest = seen.filter((x) => !(input.parts[x.t.name]?.terrain || longest(x.box) > usual * 4));
+  return union((rest.length ? rest : seen).map((x) => x.box));
+}
+
+export interface World {
+  k: number;
+  c: V3;
+}
+export const toScene = (w: World, p: readonly number[]): V3 => [0, 1, 2].map((i) => r4((p[i] - w.c[i]) * w.k)) as V3;
+
+export function worldOf(frame: Box): World {
+  return { k: r4(FIT / Math.max(longest(frame), 1e-9)), c: mid(frame).map(r4) as V3 };
+}
+
+const worldParams = (w: World) => ({ objectScale: w.k, moveX: r4(-w.c[0] * w.k), moveY: r4(-w.c[1] * w.k), moveZ: r4(-w.c[2] * w.k) });
+
+const hexRgb = (hex: string): [number, number, number] => [1, 3, 5].map((i) => r4(parseInt(hex.slice(i, i + 2), 16) / 255)) as [number, number, number];
+const lighten = (hex: string, t: number): string => `#${hexRgb(hex).map((v) => Math.round((v + (1 - v) * t) * 255).toString(16).padStart(2, '0')).join('')}`;
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/** The sRGB value a Sky picture needs so that, after the 3D Scene's filmic tone map, the sky shows `shown`. */
+function skyInput(shown: number): number {
+  const t = shown <= 0.04045 ? shown / 12.92 : ((shown + 0.055) / 1.055) ** 2.4;
+  const [a, b, c] = [2.51 - 2.43 * t, 0.03 - 0.59 * t, -0.14 * t];
+  const x = clamp((-b + Math.sqrt(b * b - 4 * a * c)) / (2 * a), 0, 1);
+  return r4(x <= 0.0031308 ? x * 12.92 : 1.055 * x ** (1 / 2.4) - 0.055);
+}
+
+/** The cloud colours of a look with the sky's top and low colour taken from the backdrop. */
+function cloudInks(look: CloudLook, backdrop: string[]): Record<string, number[]> {
+  const l = LOOKS[look];
+  return { cloudColor: [...l.cloud, 1], shadowColor: [...l.shadow, 1], skyTop: [...hexRgb(backdrop[0]), 1], skyHorizon: [...hexRgb(backdrop[backdrop.length - 1]), 1] };
+}
+
+/** Colour stops of a 360 sky picture, zenith to nadir: the top colour overhead, the bottom colour at the horizon, darker below. */
+export function skyStops(backdrop: string[]): [number, number, number][] {
+  const top = hexRgb(backdrop[0]);
+  const low = hexRgb(backdrop[backdrop.length - 1]);
+  return Array.from({ length: 17 }, (_, i) => {
+    // height above the horizon, 1 = straight up, -1 = straight down; most of the blend happens low, where a camera looks
+    const h = 1 - i / 8;
+    const c = h >= 0 ? low.map((v, k) => v + (top[k] - v) * h ** 0.5) : low.map((v) => v * (1 - 0.65 * Math.min(1, -h * 3)));
+    return c.map(skyInput) as [number, number, number];
+  });
+}
+
+/** Camera distance that keeps every corner of the box in the picture, seen from these angles. */
+export function distanceFor(half: V3, azimuth: number, elevation: number, fov: number, aspect: number): number {
+  const az = (azimuth * Math.PI) / 180;
+  const el = (elevation * Math.PI) / 180;
+  const f = [-Math.cos(el) * Math.sin(az), -Math.sin(el), Math.cos(el) * Math.cos(az)];
+  const right = [Math.cos(az), 0, Math.sin(az)];
+  const up = [-Math.sin(el) * Math.sin(az), Math.cos(el), Math.sin(el) * Math.cos(az)];
+  const tanV = Math.tan((fov * Math.PI) / 360);
+  const dot = (a: number[], b: number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  let d = 0.5;
+  for (let c = 0; c < 8; c++) {
+    const p = [c & 1 ? half[0] : -half[0], c & 2 ? half[1] : -half[1], c & 4 ? half[2] : -half[2]];
+    d = Math.max(d, (Math.abs(dot(p, right)) / (tanV * aspect)) * 1.1 - dot(p, f), (Math.abs(dot(p, up)) / tanV) * 1.15 - dot(p, f));
+  }
+  return d;
+}
+
+export interface Stage {
+  /** Node whose image the Output takes. */
+  image: string;
+  camera: { position: V3; target: V3; fov: number };
+  world: World;
+  sceneNode: string;
+}
+
+/** Lamps: settings in scene units; `brightness` 1 lights a white surface at a third of `reach` like the default sun. */
+export function lampParams(l: { kind?: string; at: number[]; aim?: number[]; color?: string; brightness?: number; reach?: number; cone?: number; size?: number; width?: number; height?: number; flicker?: number; shadows?: boolean }, toLamp: (p: number[]) => V3, f: number, extent: number): { params: Record<string, unknown>; clipped: boolean } {
+  const kind = l.kind ?? 'point';
+  const reach = clamp((l.reach ?? extent * 3) * f, 0.1, 100);
+  const size = l.size !== undefined ? l.size * f : reach / 100;
+  const width = (l.width ?? extent * 0.3) * f;
+  const height = (l.height ?? extent * 0.2) * f;
+  const soft = kind === 'area' ? Math.sqrt((width * height) / 4) : Math.max(size, 0.02);
+  const want = (l.brightness ?? 1) * 0.65 * (((reach / 3) ** 2 + soft ** 2) / 0.9756);
+  const pos = toLamp(l.at);
+  const aim = toLamp(l.aim ?? [l.at[0], l.at[1] - 1 / Math.max(f, 1e-9), l.at[2]]);
+  const clipped = pos.some((v) => Math.abs(v) > 20) || want > 50;
+  return {
+    clipped,
+    params: {
+      ...(kind === 'point' ? {} : { kind }),
+      ...(l.color ? { color: l.color } : {}),
+      brightness: r4(Math.min(50, want)),
+      reach: r4(reach),
+      posX: r4(clamp(pos[0], -20, 20)),
+      posY: r4(clamp(pos[1], -20, 20)),
+      posZ: r4(clamp(pos[2], -20, 20)),
+      ...(kind === 'point' ? {} : { aimX: r4(clamp(aim[0], -20, 20)), aimY: r4(clamp(aim[1], -20, 20)), aimZ: r4(clamp(aim[2], -20, 20)) }),
+      ...(kind === 'spot' ? { cone: l.cone ?? 50 } : {}),
+      ...(kind === 'area' ? { width: r4(clamp(width, 0.01, 20)), height: r4(clamp(height, 0.01, 20)) } : { size: r4(clamp(size, 0, 2)) }),
+      ...(l.flicker ? { flicker: l.flicker } : {}),
+      ...(l.shadows === false ? { shadows: false } : {}),
+    },
+  };
+}
+
+/** A fleet floats each copy on its own: the Model Array places in scene units, its shapes scaled there by a Group 3D each. */
+function floatCopies(b: Build, world: World, array: SpecNode): void {
+  const into = `-> ${array.id}.model`;
+  b.wires = b.wires.flatMap((w) => {
+    if (!w.endsWith(into)) return [w];
+    const from = w.slice(0, -into.length).trim();
+    const g = addNode(b, `${from.split('.')[0]}_scaled`, 'group-3d', { objectScale: world.k });
+    return [`${from} -> ${g.id}.models`, `${g.id}.model ${into}`];
+  });
+  const rows = JSON.parse(array.params!.list as string) as number[][];
+  // x and z are centred like everything else; height 0 stays the waterline
+  array.params = { ...array.params, list: JSON.stringify(rows.map(([x, y, z, ...rest]) => [r4((x - world.c[0]) * world.k), r4(y * world.k), r4((z - world.c[2]) * world.k), ...rest])) };
+}
+
+/** A ride's own timing along other points, `k` times as big: where it is, not how it turns. */
+function retimed(like: RideParams, k: number): RideParams {
+  return { ...RIDE_DEFAULTS, mode: like.mode, ease: like.ease, laps: like.laps, friction: like.friction, face: false, timing: like.timing, speed: like.speed, perMetre: r4(like.perMetre * k), push: r4(like.push * k), wait: like.wait, stopAt: like.stopAt };
+}
+
+/** A Motion along these scene points (a path and a Follow Path that does not turn anything). */
+function followNodes(b: Build, id: string, points: V3[], smooth: number, closed: boolean, params: RideParams): { id: string; first: V3 } {
+  const path = addNode(b, `${id}_path`, 'path-3d', { shape: 'points', points: pathText(points), smooth, closed });
+  const follow = addNode(b, `${id}_target`, 'follow-path', { ...rideNodeParams(params), face: false });
+  b.wires.push(`${path.id}.path -> ${follow.id}.path`);
+  return { id: follow.id, first: points[0] };
+}
+type Followed = { id: string; first: V3; pos: (phase: number) => Vec3 };
+
+export function buildStage(b: Build, tops: Built[], project: { width: number; height: number }): Stage {
+  const input = b.input;
+  const frame = framed(tops, input);
+  const world = worldOf(frame);
+  const extent = longest(frame);
+  const wire = (w: string) => b.wires.push(w);
+
+  // parts: one World group for everything that stands, one of its own for each thing that floats
+  const shown = tops.filter((t) => !t.hidden);
+  const standing = shown.filter((t) => !t.floats);
+  const models: string[] = [];
+  if (standing.length) {
+    const g = addNode(b, 'world', 'group-3d', worldParams(world));
+    for (const t of standing) wire(`${t.out}.model -> ${g.id}.models`);
+    models.push(g.id);
+  }
+
+  // lamps
+  const inside = new Set(b.lamps.map((s) => s.name));
+  for (const slot of b.lamps) {
+    const def = b.lights[slot.name];
+    const f = world.k * slot.size;
+    const made = lampParams(def, (p) => [p[0] * f, p[1] * f, p[2] * f] as V3, f, extent / slot.size);
+    slot.node.params = made.params;
+    slot.group.params = { objectScale: r4(1 / f) };
+    if (made.clipped) b.warnings.push(`lights.${slot.name}: too far or too bright for a lamp; clipped`);
+  }
+  const loose: string[] = [];
+  for (const [name, def] of Object.entries(b.lights)) {
+    if (inside.has(name)) continue;
+    if (def.in) {
+      b.errors.push(`lights.${name}.in: there is no part "${def.in}"`);
+      continue;
+    }
+    const made = lampParams(def, (p) => toScene(world, p), world.k, extent);
+    loose.push(addNode(b, name, 'light-3d', made.params).id);
+    if (made.clipped) b.warnings.push(`lights.${name}: too far or too bright for a lamp; clipped`);
+  }
+
+  // the camera
+  const cam = input.camera ?? {};
+  const lens = cam.lens ? clamp(cam.lens, 8, 300) : 0;
+  const fov = lens ? r4((2 * Math.atan(12 / lens) * 180) / Math.PI) : 30;
+  const aspect = project.width / project.height;
+  const view = input.view && input.view in ANGLES ? input.view : 'threeQuarter';
+  const half = [0, 1, 2].map((i) => ((frame.max[i] - frame.min[i]) / 2) * world.k) as V3;
+  const startBox = (name: string): Box | null => boxOf(tops.find((t) => t.name === name)?.parts ?? []);
+  const look = typeof cam.to === 'string' ? cam.to : cam.follow;
+  let target: V3 = [0, 0, 0];
+  if (Array.isArray(cam.to)) target = toScene(world, cam.to);
+  else if (look) target = toScene(world, mid(startBox(look) ?? frame));
+  const angle = ANGLES[view];
+  const position = cam.from ? toScene(world, cam.from) : (orbitPosition(target, Math.min(55, distanceFor(half, angle.azimuth, angle.elevation, fov, aspect)), angle.azimuth, angle.elevation).map(r4) as V3);
+  if (position.some((v) => Math.abs(v) > 60)) b.warnings.push('camera.from: too far from the parts; it is brought closer');
+
+  // a moving thing to look at or focus on: the same ride once more in scene units
+  const rideOfPart = (name: string, id: string): Followed | null => {
+    const r = b.rides.get(name);
+    if (!r) return null;
+    const top = tops.find((t) => t.name === name)!;
+    const at = (b.input.parts[name].at ?? [0, 0, 0]) as V3;
+    const start = ridePose(r, 0).pos;
+    const centre = mid(boxOf(top.parts) ?? frame);
+    const lift = [0, 1, 2].map((i) => centre[i] - (start[i] + at[i]));
+    const points = r.path.points.map((p) => toScene(world, [p[0] + at[0] + lift[0], p[1] + at[1] + lift[1], p[2] + at[2] + lift[2]]));
+    const params = retimed(r.params, world.k);
+    const moved: Ride = { ...r, params, value: pointsPath(points as Vec3[], r.value.closed, r.path.smooth ?? 1) };
+    return { ...followNodes(b, id, points, r.path.smooth ?? 1, r.value.closed, params), pos: (t) => ridePose(moved, t).pos };
+  };
+  const ride = look ? rideOfPart(look, 'cam') : null;
+  if (look && !ride && cam.follow) b.warnings.push(`camera.follow: "${cam.follow}" has no path, so the camera stands still`);
+  const watched = ride?.id ?? null;
+  if (ride) target = ride.first;
+
+  const clampV = (p: V3): V3 => p.map((v) => clamp(v, -60, 60)) as V3;
+  let camId: string;
+  if (cam.move) {
+    const pts = [cam.from ? toScene(world, cam.from) : position, ...cam.move.map((p) => toScene(world, p))];
+    const path = addNode(b, 'cam_move', 'path-3d', { shape: 'points', points: pathText(pts), smooth: 1 });
+    const t = clampV(target);
+    camId = addNode(b, 'cam', 'path-camera', { mode: 'once', fov, look: 'point', lookX: t[0], lookY: t[1], lookZ: t[2] }).id;
+    wire(`${path.id}.path -> ${camId}.path`);
+  } else {
+    const rel = !!cam.follow && !!watched;
+    const p = clampV(rel ? ([0, 1, 2].map((i) => r4(position[i] - target[i])) as V3) : position);
+    const t = clampV(target);
+    camId = addNode(b, 'cam', 'camera', { rig: 'free', fov, posX: p[0], posY: p[1], posZ: p[2], targetX: t[0], targetY: t[1], targetZ: t[2], ...(rel ? { follow: true } : {}) }).id;
+  }
+  if (watched) wire(`${watched}.motion -> ${camId}.lookAt`);
+
+  // sky, sea, the 3D Scene
+  const backdrop = input.backdrop === undefined ? null : [input.backdrop].flat();
+  const given = typeof input.sky === 'string' ? { sky: input.sky } : (input.sky ?? {});
+  // a sea mirrors the sky: with backdrop colours and no sky of its own, those colours are the sky all round
+  const skyDef = { ...given, sky: given.sky ?? (backdrop && input.sea ? 'backdrop' : (input.light ?? 'studio')) };
+  // a cloud sky: what the camera sees of it behind, the same sky all round for the light and the mirrors
+  const clouds = skyDef.clouds
+    ? addNode(b, 'clouds', 'clouds', {
+        look: skyDef.clouds,
+        ...(skyDef.cover !== undefined ? { cover: clamp(skyDef.cover, 0, 1) } : {}),
+        ...(skyDef.wind !== undefined ? { wind: clamp(skyDef.wind, 0, 10) } : {}),
+        ...(skyDef.brightness !== undefined ? { brightness: clamp(skyDef.brightness, 0, 3) } : {}),
+        ...(skyDef.turn !== undefined ? { turn: clamp(skyDef.turn, -180, 180) } : {}),
+        ...(input.sun?.from ? { sunAzimuth: clamp(input.sun.from[0], -180, 180), sunHeight: clamp(input.sun.from[1], -10, 90) } : {}),
+        ...(backdrop ? { ownColors: true, ...cloudInks(skyDef.clouds, backdrop) } : {}),
+      }).id
+    : null;
+  const painted = !clouds && skyDef.sky === 'backdrop' && !!backdrop;
+  const sky = clouds
+    ? addNode(b, 'sky', 'sky', { sky: 'own' }).id
+    : skyDef.sky === 'none' ? null : addNode(b, 'sky', 'sky', { sky: painted ? 'own' : skyDef.sky === 'backdrop' ? 'studio' : skyDef.sky, ...(skyDef.brightness !== undefined ? { brightness: skyDef.brightness } : {}), ...(skyDef.turn !== undefined ? { turn: skyDef.turn } : {}) }).id;
+  if (clouds) {
+    wire(`${camId}.camera -> ${clouds}.camera`);
+    wire(`${clouds}.panorama -> ${sky}.picture`);
+  }
+  if (painted) {
+    const g = addNode(b, 'sky_colours', 'gradient', { colors: skyStops(backdrop!) }).id;
+    wire(`${g}.image -> ${sky}.picture`);
+  }
+  const sun = input.sun;
+  if (sun?.color) b.warnings.push('sun.color: the sun has no colour of its own (use an area light with a colour); it is left out');
+  let water: string | null = null;
+  if (input.sea) {
+    const s = input.sea;
+    const waves = (s.waves ?? extent * 0.008) * world.k;
+    const color = s.color ?? '#10324a';
+    water = addNode(b, 'sea', 'water-surface', {
+      preset: 'custom',
+      level: r4(clamp(((s.y ?? 0) - world.c[1]) * world.k, -20, 20)),
+      waveHeight: r4(clamp(waves / 0.3, 0, 4)),
+      waveSize: r4(clamp(waves * 25, 0.3, 40)),
+      deep: color,
+      shallow: lighten(color, 0.25),
+      foam: 0.15,
+      seaSize: r4(clamp(extent * world.k * 40, 20, 400)),
+      skyBehind: false,
+      ...(sun?.from ? { lightAzimuth: clamp(sun.from[0], -180, 180), lightElevation: clamp(sun.from[1], -10, 90) } : {}),
+    }).id;
+    wire(`${camId}.camera -> ${water}.camera`);
+  }
+  for (const t of shown.filter((x) => x.floats)) {
+    if (t.array && !t.on) {
+      floatCopies(b, world, t.array);
+      wire(`${water}.water -> ${t.array.id}.water`);
+      models.push(t.array.id);
+      continue;
+    }
+    // Water adds its own level: the thing's height 0 is its waterline
+    const g = addNode(b, `${t.name}_float`, 'group-3d', { ...worldParams(world), moveY: 0 });
+    wire(`${t.out}.model -> ${g.id}.models`);
+    wire(`${water}.water -> ${g.id}.water`);
+    models.push(g.id);
+  }
+  let things = models;
+  if (input.jelly) {
+    const jelly = addNode(b, 'jelly', 'jelly-3d').id;
+    for (const m of models) wire(`${m}.model -> ${jelly}.model`);
+    things = [jelly];
+  }
+  const scene = addNode(b, 'scene', 'scene-3d', {
+    shadows: true,
+    shadowDetail: 'sharp',
+    ...(input.raytraced ? { raytraced: true } : { contactShading: 0.5 }),
+    ...(input.ambient !== undefined ? { ambient: clamp(input.ambient, 0, 1) } : {}),
+    ...(sun?.strength !== undefined ? { sun: clamp(sun.strength, 0, 1) } : {}),
+    ...(sun?.from ? { lightAzimuth: clamp(sun.from[0], -180, 180), lightElevation: clamp(sun.from[1], -90, 90) } : {}),
+    ...((backdrop && sky && !painted) || clouds ? { skyBehind: false } : {}),
+  }).id;
+  for (const id of [...things, ...(water ? [water] : []), ...loose]) wire(`${id}.model -> ${scene}.models`);
+  if (sky) wire(`${sky}.sky -> ${scene}.sky`);
+  wire(`${camId}.camera -> ${scene}.camera`);
+  if (input.water === 'pour') {
+    const box = boxOf(standing.flatMap((t) => t.parts)) ?? frame;
+    const water = addNode(b, 'water', 'liquid-3d', { ...rainParams({ min: toScene(world, box.min), max: toScene(world, box.max) }), start: 'pour', look: 'water', quality: 'phone', amount: 0.6 }).id;
+    for (const m of things) wire(`${m}.model -> ${water}.things`);
+    wire(`${water}.model -> ${scene}.models`);
+  }
+
+  // the picture chain
+  let image = `${scene}.image`;
+  if (clouds || (backdrop && !painted)) {
+    const colors = (backdrop ?? []).map(hexRgb);
+    const g = clouds ?? addNode(b, 'backdrop', 'gradient', { colors: colors.length > 1 ? colors : [colors[0], colors[0]] }).id;
+    const m = addNode(b, 'behind', 'merge').id;
+    wire(`${g}.image -> ${m}.background`);
+    wire(`${image} -> ${m}.foreground`);
+    image = `${m}.image`;
+  }
+  if (input.haze !== undefined) {
+    const h = typeof input.haze === 'number' ? { amount: input.haze } : input.haze;
+    const fog = addNode(b, 'haze', 'fog-3d', { look: 'custom', density: r4(clamp((h.amount ?? 0.4) * 0.8, 0, 3)), height: 6, patchiness: 0.2, shafts: 0, ...(h.color ? { color: h.color } : {}), ...(h.from !== undefined ? { startDistance: r4(clamp(h.from * world.k, 0, 50)) } : {}) }).id;
+    wire(`${image} -> ${fog}.picture`);
+    wire(`${scene}.depth -> ${fog}.depth`);
+    wire(`${camId}.camera -> ${fog}.camera`);
+    image = `${fog}.image`;
+  }
+  const rain = input.weather === undefined ? null : typeof input.weather === 'string' ? { amount: 0.5 } : { amount: input.weather.amount ?? 0.5 };
+  const blur = cam.blur ?? (cam.focus !== undefined ? 0.4 : 0);
+  if (blur > 0 || rain) {
+    const focus = typeof cam.focus === 'string' ? toScene(world, mid(startBox(cam.focus) ?? frame)) : cam.focus ? toScene(world, cam.focus) : target;
+    // when the camera or the thing in focus moves, the focus follows: measure the distances over the clip
+    const travels = !!cam.move || (!!cam.follow && !!watched);
+    const named = typeof cam.focus === 'string' ? cam.focus : null;
+    const moving = named && named !== look ? rideOfPart(named, 'focus') : named && ride ? ride : null;
+    const follows = blur > 0 && (travels || !!moving);
+    const apart = !!cam.focus && !(named && named === look);
+    const focusAt = moving ? moving.pos : apart ? () => focus : null;
+    const flight = cam.move ? pointsPath([position, ...cam.move.map((p) => toScene(world, p))] as Vec3[], false, 1) : null;
+    const distances = (follows ? Array.from({ length: 17 }, (_, i) => i / 16) : [0]).map((t) => {
+      const aim = ride ? ride.pos(t) : target;
+      const eye = flight ? pathPointAt(flight, t) : cam.follow && ride ? ([0, 1, 2].map((i) => position[i] + aim[i] - ride.first[i]) as V3) : position;
+      const to = focusAt ? focusAt(t) : aim;
+      return Math.max(0.1, Math.hypot(...[0, 1, 2].map((i) => eye[i] - to[i])));
+    });
+    const d = distances[0];
+    const near = r4(clamp(Math.min(...distances) * 0.4, 0.05, 99));
+    const far = r4(clamp(Math.max(...distances) * 2.2, near + 0.1, 200));
+    const depth = addNode(b, 'depth', 'depth-convert', { near, far }).id;
+    wire(`${scene}.depth -> ${depth}.depth`);
+    if (blur > 0) {
+      const lb = addNode(b, 'defocus', 'lens-blur', { radius: r4(clamp(blur * 30, 0, 300)), focus: r4(clamp((far - d) / (far - near), 0, 1)), range: 0.08 }).id;
+      wire(`${image} -> ${lb}.image`);
+      wire(`${depth}.depth -> ${lb}.depth`);
+      image = `${lb}.image`;
+      if (follows) {
+        // Focus distance, near..far -> 1..0 (Depth Convert's white is near), into Focal distance
+        const on = moving?.id ?? (apart ? followNodes(b, 'focus', [focus, [focus[0], focus[1], r4(focus[2] + 0.001)]], 1, false, { ...RIDE_DEFAULTS, mode: 'once' }).id : null);
+        if (on) wire(`${on}.motion -> ${camId}.focusOn`);
+        const map = addNode(b, 'focus_map', 'remap', { fromMin: near, fromMax: far, toMin: 1, toMax: 0 }).id;
+        wire(`${camId}.focusDistance -> ${map}.value`);
+        wire(`${map}.value -> ${lb}.focus`);
+      }
+    }
+    if (rain) {
+      const r = addNode(b, 'rain', 'rain-on-depth', { amount: Math.round(clamp(rain.amount, 0, 1) * 8000) }).id;
+      wire(`${image} -> ${r}.image`);
+      wire(`${depth}.depth -> ${r}.depth`);
+      image = `${r}.image`;
+    }
+  }
+  const finish = input.finish ?? {};
+  const step = (id: string, type: string, params: Record<string, unknown>) => {
+    const n = addNode(b, id, type, params).id;
+    wire(`${image} -> ${n}.image`);
+    image = `${n}.image`;
+  };
+  // the shutter: the whole chain above is drawn at several moments inside it (stills stay as sharp as they are)
+  if (finish.motionBlur) step('motion_blur', 'motion-blur', { method: 'exact', shutter: Math.round(clamp(finish.motionBlur, 0, 1) * 360), samples: Math.round(8 + clamp(finish.motionBlur, 0, 1) * 16) });
+  if (finish.bloom) step('bloom', 'bloom', { intensity: r4(clamp(finish.bloom * 2.5, 0, 4)) });
+  if (finish.exposure) step('exposure', 'exposure', { stops: clamp(finish.exposure, -8, 8) });
+  if (finish.grain) step('grain', 'grain', { amount: clamp(finish.grain, 0, 1) });
+
+  return { image, camera: { position, target, fov }, world, sceneNode: scene };
+}
+
+const fmt = (v: number) => String(Number(v.toFixed(Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 1 ? 1 : 3)) || 0);
+const triple = (v: Vec3 | V3) => v.map(fmt).join(' ');
+
+/** Is any of the box in front of the camera and inside the picture? (Corners and middle: enough for a warning.) */
+function inView(box: Box, stage: Stage, aspect: number): boolean {
+  const { position, target, fov } = stage.camera;
+  const lo = toScene(stage.world, box.min);
+  const hi = toScene(stage.world, box.max);
+  const norm = (v: number[]) => v.map((x) => x / (Math.hypot(...v) || 1));
+  const f = norm([0, 1, 2].map((i) => target[i] - position[i]));
+  const right = norm([f[2], 0, -f[0]]);
+  const up = [f[1] * right[2] - f[2] * right[1], f[2] * right[0] - f[0] * right[2], f[0] * right[1] - f[1] * right[0]];
+  const tan = Math.tan((fov * Math.PI) / 360);
+  let left = true, rightOf = true, below = true, above = true;
+  for (let c = 0; c < 8; c++) {
+    const p = [c & 1 ? hi[0] : lo[0], c & 2 ? hi[1] : lo[1], c & 4 ? hi[2] : lo[2]].map((v, i) => v - position[i]);
+    const z = p[0] * f[0] + p[1] * f[1] + p[2] * f[2];
+    if (z <= 0) continue;
+    const x = (p[0] * right[0] + p[1] * right[1] + p[2] * right[2]) / (z * tan * aspect);
+    const y = (p[0] * up[0] + p[1] * up[1] + p[2] * up[2]) / (z * tan);
+    left &&= x < -1;
+    rightOf &&= x > 1;
+    below &&= y < -1;
+    above &&= y > 1;
+  }
+  return !(left || rightOf || below || above);
+}
+
+/** Sizes and places in the caller's unit, and what looks wrong. */
+export function report(b: Build, tops: Built[], stage: Stage, aspect: number): string[] {
+  const lines: string[] = ['Parts in your unit (size; min .. max after placing, at the start):'];
+  const warn: string[] = [];
+  for (const t of tops) {
+    if (t.hidden) continue;
+    const box = boxOf(t.parts);
+    if (!box) {
+      lines.push(`- ${t.name}: nothing placed`);
+      warn.push(`${t.name}: nothing under any of its ${t.asked} copies`);
+      continue;
+    }
+    const size = [0, 1, 2].map((i) => box.max[i] - box.min[i]) as V3;
+    const count = t.asked > 1 || t.placed !== t.asked ? `${t.placed} of ${t.asked} placed; ` : '';
+    const terrain = b.input.parts[t.name]?.terrain;
+    const sea = terrain?.steps?.some((s) => s[0] === 'coastline') ? `; sea level at y ${fmt(((b.input.parts[t.name].at ?? [0, 0, 0]) as V3)[1])}` : '';
+    lines.push(`- ${t.name}: ${size.map(fmt).join(' x ')}; ${count}${triple(box.min)} .. ${triple(box.max)}${t.estimated ? ' (estimated: not measured here)' : ''}${sea}`);
+    if (t.placed < t.asked) warn.push(`${t.name}: nothing under ${t.asked - t.placed} of ${t.asked} copies (off "${t.on}", too steep, or too low)`);
+    if (t.raised) warn.push(`${t.name}: ${t.raised > 0 ? `floats ${fmt(t.raised)} above` : `sinks ${fmt(-t.raised)} into`} "${t.on}"`);
+    if (!b.input.camera?.move && !b.input.camera?.follow && !inView(box, stage, aspect)) warn.push(`${t.name}: outside the camera's view`);
+  }
+  for (const [name, l] of Object.entries(b.lights)) {
+    if (l.in || !l.aim || (l.kind ?? 'point') === 'point') continue;
+    const dir = [0, 1, 2].map((i) => l.aim![i] - l.at[i]);
+    const len = Math.hypot(...dir) || 1;
+    const half = ((l.kind === 'spot' ? (l.cone ?? 50) / 2 : 80) * Math.PI) / 180;
+    const hits = tops.some((t) => {
+      const box = !t.hidden && boxOf(t.parts);
+      if (!box) return false;
+      const to = [0, 1, 2].map((i) => clamp(l.at[i] + (dir[i] / len) * Math.hypot(...[0, 1, 2].map((k) => mid(box)[k] - l.at[k])), box.min[i], box.max[i]) - l.at[i]);
+      const d = Math.hypot(...to);
+      return d < 1e-9 || (to[0] * dir[0] + to[1] * dir[1] + to[2] * dir[2]) / (d * len) >= Math.cos(half);
+    });
+    if (!hits) warn.push(`lights.${name}: aimed away from every part`);
+  }
+  // how fast it really is
+  if (b.input.unit) {
+    for (const [name, r] of b.rides) {
+      if (r.params.ease !== 'gravity' || (r.params.mode !== 'once' && !r.value.closed)) continue;
+      const run = realRun(r.value, r.params);
+      const go = Math.max(1e-3, (r.params.stopAt > 0 ? r.params.stopAt : r.seconds) - r.params.wait);
+      const what = `${name}: ${fmt(run.seconds)} s ${r.value.closed ? 'a lap' : 'down the path'} at real speed`;
+      if (r.params.timing !== 'real') lines.push(`- ${what}, the clip shows it at ${fmt((run.seconds * (r.value.closed ? r.params.laps : 1)) / go)}x (give path.speed "real" or a number for true gravity)`);
+      else {
+        const shown = (go * r.params.speed) / Math.max(run.seconds, 1e-9);
+        lines.push(`- ${what}, shown at ${fmt(r.params.speed)}x: ${r.value.closed ? `${fmt(shown)} laps in the clip` : shown < 1 ? `the clip shows the first ${Math.round(shown * 100)}% of that time (make "seconds" longer or "speed" higher)` : `there after ${fmt(run.seconds / r.params.speed + r.params.wait)} s`}`);
+      }
+    }
+  }
+  return [...lines, ...[...b.warnings, ...warn].map((w) => `! ${w}`)];
+}

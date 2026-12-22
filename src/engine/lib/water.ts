@@ -14,6 +14,7 @@ import { fract } from './num';
  *     mean removed). It is a height field (no sideways Gerstner displacement) so rays can be traced against it and objects can float on it.
  * `footprint` (world size of one pixel on the water) fades out the waves that are too short to resolve, so the far water goes
  * calm and the horizon is clean.
+ * It may also be a function of the direction a wave travels (a floating hull is long one way and narrow the other: lib/water-float.ts).
  */
 
 export const WATER_WAVE_COUNT = 8;
@@ -52,7 +53,7 @@ const profilePower = (choppy: number) => 1 + 2.5 * Math.min(1, Math.max(0, chopp
 const profileMean = (p: number) => 1 / Math.sqrt(Math.PI * (p + 0.25));
 
 /** (height, d height / dx, d height / dz) of the water at (x, z) relative to the level. `footprint` = world size of a pixel there (0 = full detail). */
-export function waveAt(x: number, z: number, phase: number, w: WaveParams, footprint = 0): [number, number, number] {
+export function waveAt(x: number, z: number, phase: number, w: WaveParams, footprint: number | ((dirX: number, dirZ: number) => number) = 0): [number, number, number] {
   const p = profilePower(w.choppy);
   const m = profileMean(p);
   const wind = (w.windDeg * Math.PI) / 180;
@@ -61,11 +62,11 @@ export function waveAt(x: number, z: number, phase: number, w: WaveParams, footp
   let dz = 0;
   for (let i = 0; i < WATER_WAVE_COUNT; i++) {
     const L = Math.max(1e-4, w.size * WAVE_LEN[i]);
-    const fade = 1 - smooth(0.08, 0.35, footprint / L);
-    if (fade <= 0) continue;
     const a = wind + (WAVE_TURN[i] * Math.PI) / 180;
     const dX = Math.sin(a);
     const dZ = -Math.cos(a);
+    const fade = 1 - smooth(0.08, 0.35, (typeof footprint === 'number' ? footprint : footprint(dX, dZ)) / L);
+    if (fade <= 0) continue;
     const k = (2 * Math.PI) / L;
     const th = k * (dX * x + dZ * z) + WAVE_PHASE[i] - 2 * Math.PI * fract(phase * waveCycles(w.speed, i, w.free));
     const u = Math.max(1e-4, 0.5 + 0.5 * Math.cos(th));
