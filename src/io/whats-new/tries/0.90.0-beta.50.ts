@@ -208,4 +208,25 @@ export const TRIES: Try[] = [
     wires: ['clouds.panorama>sky.picture', 'chrome.material>ball.material', 'ball.model>scene.models', 'sky.sky>scene.sky', 'cam.camera>scene.camera'],
     focus: 'scene',
   },
+  {
+    id: 'b90-50-live-mask-fit',
+    version: '0.90.0-beta.50',
+    title: 'Live mask sits on the hand',
+    steps: [
+      'Switch the Camera on (Bypass on its header) and allow the camera.',
+      'Wave a hand fast.',
+      'On Person Mask, open Advanced settings and set Steady and Fill holes to 0, then wave again.',
+    ],
+    expect: 'The green line stays on the hand and no holes blink in your body. With both settings at 0 the edge flickers more.',
+    nodes: [
+      { id: 'cam', type: 'camera-in', label: 'Camera', at: [0, 0], off: true },
+      { id: 'pm', type: 'person-mask', label: 'Person Mask', at: [300, 0] },
+      { id: 'grow', type: 'mask-grow', label: 'A little bigger', at: [600, 0], params: { amount: 4 } },
+      { id: 'edge', type: 'mask-combine', label: 'Only the edge', at: [900, 0], params: { op: 'subtract' } },
+      { id: 'green', type: 'solid', label: 'Green', at: [900, 400], params: { color: [0, 1, 0.3, 1] } },
+      { id: 'line', type: 'merge', label: 'Outline', at: [1200, 0] },
+    ],
+    wires: ['cam>pm', 'pm.mask>grow.mask', 'grow.mask>edge.a', 'pm.mask>edge.b', 'cam>green.size', 'cam>line.background', 'green>line.foreground', 'edge.mask>line.mask'],
+    focus: 'line',
+  },
 ];

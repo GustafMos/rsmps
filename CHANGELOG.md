@@ -26,10 +26,12 @@ A Layers panel with effect layers, groups and copies for 3D models, a cloud sky 
 - Liquid 3D, Start Rain: new settings **Slant** and **Slant direction**.
 
 ### Changed
+- Person Mask is steadier: edges no longer flicker, short dropouts in the middle of a person do not show, and small holes are filled. New advanced settings Steady and Fill holes (set both to 0 for the old behaviour).
 - Rain in Liquid 3D looks like rain: falling drops are thin streaks, they bead on things and run down upright sides. In the template Goggles in the rain it falls at a slant and hits the lenses.
 - Phone: the note that the preview is scaled down no longer covers the picture.
 
 ### Fixed
+- Live masks and trackers sit exactly on the picture they were found in, also with Mirror off, the back camera, screen and browser sources. Before, many frames were one picture off.
 - Stack Layers failed when two layers came from identical nodes, such as a duplicated Gradient with a Blur on one of them.
 - Live Depth no longer leaves ghost copies behind moving things. Steadiness now calms flicker only where nothing moves, so Relight, rain and smoke on live depth lose the rings around fast movement.
 - Rain lands on the model itself, never on an invisible box around it. Also in older projects, for up to 32 parts, and for stretched or moving models.
