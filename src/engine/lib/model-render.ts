@@ -1294,7 +1294,7 @@ function materialDrawWgsl(m: MaterialValue, sky: boolean, through: boolean): str
   if (m.model === 'physical') {
     // the prologue (colour, normal, object frame, maps, `matSetup`) is the one of the other materials
     const from = FS_MATERIAL.indexOf('  let ins = insts[i.inst];');
-    const to = FS_MATERIAL.indexOf('  let s = matShade(');
+    const to = FS_MATERIAL.indexOf('  var s = matShade(');
     return SHADER + materialRasterWgsl(m, 2, true) + FS_PHYSICAL.replace('__PROLOGUE__', () => FS_MATERIAL.slice(from, to).trim()).replace('__GRADS__', () => (['colorMap', 'normalMap', 'roughnessMap', 'emissionMap', 'packA', 'packB', 'packC'] as const).some((k) => m.maps[k]) ? 'gPlDx = vec3f(dot(a0, dpx), dot(a1, dpx), dot(a2, dpx)) * k;\n  gPlDy = vec3f(dot(a0, dpy), dot(a1, dpy), dot(a2, dpy)) * k;\n  gUvDx = du1; gUvDy = du2;' : '') + (through ? BEHIND_WGSL + FS_PHYSICAL_GLASS : '');
   }
   return SHADER + withSpecularAA(sky ? skyMaterialWgsl(materialRasterWgsl(m, 2, true, through, true)) : materialRasterWgsl(m, 2, true, through, true)) + mirrorSurfaceWgsl(m) + (through ? FS_GLASS : FS_MATERIAL);
