@@ -54,7 +54,7 @@ import { useGamePlaying } from '../store/game';
 import { useWalkingId } from '../store/walk';
 import { gizmoTarget } from './gizmoTarget';
 import { orbitStore, setOrbitCam, turnOrbit } from './orbitStore';
-import { isOrbitable, orbitBy, orbitLine, orbitScope, panBy, zoomBy } from './orbitView';
+import { isOrbitable, looksAround, orbitLine, orbitScope, viewControls } from './orbitView';
 import { beginOrbitView, keepOrbitView } from './orbitSetup';
 import { orbitBlockedReason, useGoingOut } from './goingOut';
 import { FrameControl, useFrameMenuItems } from './FrameControl';
@@ -121,6 +121,11 @@ export function Viewer() {
   const goingOut = useGoingOut(live);
   const orbitRef = useRef({ on: false, orbitable: false });
   orbitRef.current = { on: orbitOn && !goingOut, orbitable: orbitable && !goingOut };
+  // drag and wheel: round the 3D thing, or (only look-around views) turning the head from inside
+  const controls = () => {
+    const s = ed.state;
+    return viewControls(looksAround(s.graph, sdfViewFallback(s.graph, s.viewedNodeId, io.registry) ?? s.viewedNodeId, io.registry, orbitScope(s.graph, s.path, s.selection, io.registry)));
+  };
   // the viewed node may be inside a group (its id is then a path: group/inner)
   const viewedNode = useEd((s) => (s.viewedNodeId ? (nodeAtPath(s.graph, s.viewedNodeId) ?? undefined) : undefined));
   const canFull = !!viewedNode && viewedNode.type !== 'page' && !renderPaused;
@@ -240,7 +245,7 @@ export function Viewer() {
       e.preventDefault();
       // Orbit view: the wheel (and a pinch) moves the camera closer or away; Ctrl + wheel still zooms the picture itself
       if (orbitRef.current.on && orbitRef.current.orbitable && !e.ctrlKey) {
-        setOrbitCam(zoomBy(orbitStore.get().cam, Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015))));
+        setOrbitCam(controls().zoom(orbitStore.get().cam, Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015))));
         return;
       }
       zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015)));
@@ -317,11 +322,12 @@ export function Viewer() {
     const y0 = e.clientY;
     let base: CameraValue | null = orbitStore.get().on ? orbitStore.get().cam : null;
     let at = { x: x0, y: y0 };
+    const how = controls();
     const put = () => {
       if (!base) return;
       const dx = at.x - x0;
       const dy = at.y - y0;
-      setOrbitCam(mode === 'orbit' ? orbitBy(base, -dx * 0.35, dy * 0.35) : panBy(base, dx, dy, Math.max(1, Math.min(iw, ih) * view.current.zoom)));
+      setOrbitCam(how.drag(base, dx, dy, mode === 'pan', Math.max(1, Math.min(iw, ih) * view.current.zoom)));
     };
     if (!base) void beginOrbitView(io, ed, iw, ih).then(() => { base = orbitStore.get().cam; put(); });
     box.current?.classList.add('is-panning');

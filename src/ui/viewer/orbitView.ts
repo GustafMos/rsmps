@@ -40,12 +40,17 @@ export function cameraPortOf(def: { inputs: unknown } | null | undefined): 'view
   return inputs?.camera?.type === 'camera' ? 'camera' : null;
 }
 
+/** Nodes whose only view is a camera INSIDE a sphere, and only with Output: Look around. */
+const PANO_NODES: ReadonlySet<string> = new Set(['fake-360', 'sweep-360']);
+
 /** Can this node type take a camera? (a 3D node: an input that carries a camera, and it does not pass a camera on itself) */
 function takesCamera(registry: Reg, node: NodeInstance): boolean {
   const def = defOf(registry, node);
   if (!def) return false;
   // Relight's camera is the one the picture was made with: moving it would slide the lights off the picture.
   if (node.type === 'relight') return false;
+  // the panorama views are flat maps (and Follow phone is steered by the phone): only Look around has a view to turn
+  if (PANO_NODES.has(node.type) && node.params.output !== 'look') return false;
   if (!cameraPortOf(def)) return false;
   return !Object.values(def.outputs as Record<string, { type: string }>).some((o) => o.type === 'camera');
 }
@@ -311,6 +316,79 @@ export function zoomBy(cam: CameraValue, factor: number): CameraValue {
   if (cam.projection === 'orthographic') return { ...cam, orthoSize: Math.max(0.01, Math.min(400, cam.orthoSize / f)) };
   const o = orbitOf(cam);
   return { ...cam, position: orbitPosition(cam.target, Math.max(MIN_DISTANCE, o.distance / f), o.azimuth, o.elevation) };
+}
+
+/** Widest and narrowest field of view looking around gives (degrees). */
+const LOOK_FOV: [number, number] = [5, 150];
+
+/**
+ * Turn the camera about its own position (looking around from inside): `dAz` degrees to the right, `dEl` degrees up. The height angle stays
+ * within +-87 degrees (past that the picture would roll: see cameraBasis).
+ */
+export function lookBy(cam: CameraValue, dAz: number, dEl: number): CameraValue {
+  const off = sub(cam.target, cam.position);
+  const distance = len(off) || 1;
+  let az = (Math.atan2(off[0], off[2]) * 180) / Math.PI;
+  let el = (Math.asin(Math.max(-1, Math.min(1, off[1] / distance))) * 180) / Math.PI;
+  let { roll } = cam;
+  const at = (azDeg: number, elDeg: number, rollDeg: number): CameraValue => {
+    const a = (azDeg * Math.PI) / 180;
+    const e = (elDeg * Math.PI) / 180;
+    const p = cam.position;
+    return { ...cam, roll: rollDeg, target: [p[0] + distance * Math.cos(e) * Math.sin(a), p[1] + distance * Math.sin(e), p[2] + distance * Math.cos(e) * Math.cos(a)] };
+  };
+  // looking (almost) straight up or down the camera basis keeps one way up, so turning is a roll, and the way forward is read off the picture
+  if (Math.abs(off[1] / distance) > 0.999) {
+    const s = Math.sign(off[1]);
+    if (dEl * s >= 0) return at(az + dAz, el, roll + s * dAz);
+    const { up } = cameraBasis(cam);
+    az = (Math.atan2(-s * up[0], -s * up[2]) * 180) / Math.PI;
+    el = s * 87;
+    roll = 0;
+  }
+  return at(az + dAz, Math.max(-87, Math.min(87, el + dEl)), roll);
+}
+
+/** Zoom without moving: factor above 1 narrows the field of view (things get larger). */
+export function zoomLens(cam: CameraValue, factor: number): CameraValue {
+  const f = Math.max(0.05, Math.min(20, factor));
+  const t = Math.tan((Math.min(LOOK_FOV[1], Math.max(LOOK_FOV[0], cam.fov)) * Math.PI) / 360) / f;
+  return { ...cam, fov: Math.max(LOOK_FOV[0], Math.min(LOOK_FOV[1], (2 * Math.atan(t) * 180) / Math.PI)) };
+}
+
+/** True when everything Orbit view moves here is a look-around view: then it turns the head instead of walking round. */
+export function looksAround(graph: GraphDoc, viewed: string | null, registry: Reg, scope: OrbitScope | null = null): boolean {
+  const found = overriddenNodes(graph, viewed, registry, scope);
+  return found.length > 0 && found.every((o) => {
+    let nodes = graph.nodes;
+    for (const id of o.path) {
+      const g = nodes.find((n) => n.id === id);
+      nodes = g ? groupData(g).nodes : [];
+    }
+    return PANO_NODES.has(nodes.find((n) => n.id === o.id)?.type ?? '');
+  });
+}
+
+export interface ViewControls {
+  /** A mouse or finger drag by dx / dy screen pixels (right / down); `pan` = Shift or two fingers. `shortSidePx` = the picture on screen. */
+  drag(cam: CameraValue, dx: number, dy: number, pan: boolean, shortSidePx: number): CameraValue;
+  /** The wheel or a pinch: factor above 1 = closer. */
+  zoom(cam: CameraValue, factor: number): CameraValue;
+}
+
+/** How drags and the wheel move the work camera: round the thing, or (looking around from inside) turning the head and the lens. */
+export function viewControls(inside: boolean): ViewControls {
+  if (!inside) {
+    return { drag: (cam, dx, dy, pan, short) => (pan ? panBy(cam, dx, dy, short) : orbitBy(cam, -dx * 0.35, dy * 0.35)), zoom: zoomBy };
+  }
+  return {
+    // the picture follows the pointer: what is under it moves about as far as it does
+    drag: (cam, dx, dy, _pan, short) => {
+      const perPixel = (Math.atan(Math.tan((Math.min(LOOK_FOV[1], Math.max(1, cam.fov)) * Math.PI) / 360) / Math.max(1, short / 2))) * (180 / Math.PI);
+      return lookBy(cam, -dx * perPixel, dy * perPixel);
+    },
+    zoom: zoomLens,
+  };
 }
 
 /* ------------------------------------------------ keeping the view ------------------------------------------------ */
