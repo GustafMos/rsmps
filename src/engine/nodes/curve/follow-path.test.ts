@@ -105,3 +105,31 @@ describe('follow-path: Once, Ease and Distance', () => {
     expect((await run({ mode: 'once', ease: 'gravity' }, rail, 2)).progress).toBeCloseTo((await run({ mode: 'once' }, rail, 2)).progress, 5);
   });
 });
+
+describe('follow-path real speed, springs and extra moves', () => {
+  const ramp = buildPath([[-2, 1, 0], [0, 0, 0], [3, 0, 0]], false, 'sharp');
+  it('real gravity takes real time, then stands at the end; slow motion takes longer', async () => {
+    const t = await harness();
+    const real = { mode: 'once', ease: 'gravity', timing: 'real' };
+    const half = await at(t, real, ramp, 0.5);
+    const slow = await at(t, { ...real, speed: 0.5 }, ramp, 1);
+    expect(slow.pos[0]).toBeCloseTo(half.pos[0], 6);
+    expect((await at(t, real, ramp, 3.5)).pos[0]).toBeCloseTo(3, 2);
+    // waits first
+    expect((await at(t, { ...real, wait: 1 }, ramp, 1)).pos[0]).toBeCloseTo(-2, 4);
+  });
+
+  it('the body moves on springs, the same in any order, and a manual keeps the low wheels down', async () => {
+    const t = await harness();
+    const body = async (seconds: number, params: Record<string, unknown>) =>
+      (await t.run('follow-path', params, { path: ramp as never }, { seconds, project })) as unknown as Record<'motion' | 'body', MotionValue>;
+    const p = { mode: 'once', ease: 'gravity', timing: 'real', suspension: 1, wheelbase: 0.3 };
+    const late = await body(1.1, p);
+    await body(0.2, p);
+    const again = await body(1.1, p);
+    expect(again.body).toEqual(late.body);
+    expect(Math.hypot(...[0, 1, 2].map((i) => late.body.pos[i] - late.motion.pos[i]), ...[0, 2].map((i) => late.body.rot[i] - late.motion.rot[i]))).toBeGreaterThan(0.001);
+    const manual = await body(3.5, { ...p, poses: '0 20' });
+    expect(manual.motion.pos[1]).toBeCloseTo(Math.sin((20 * Math.PI) / 180) * 0.15, 3);
+  });
+});

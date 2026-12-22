@@ -36,6 +36,15 @@ export interface PathDef {
   wheelbase?: number;
   friction?: number;
   up?: 'world' | 'path';
+  /** With "unit" and gravity: "real" speed, or a part of it (0.4 = slow motion). */
+  speed?: 'real' | number;
+  /** Start speed, in the caller's unit per second. */
+  push?: number;
+  /** Seconds: it waits until `start`, and has coasted to a stop by `end`. */
+  start?: number;
+  end?: number;
+  /** Turns added on the way: [fraction of the clip or "1.5s", {pitch, roll, yaw, lift}]. */
+  poses?: [number | string, { pitch?: number; roll?: number; yaw?: number; lift?: number }][];
 }
 
 /** A shape pressed into land, in the caller's unit: it stands where its recipe says, its origin at `at`, its y = 0 at the sea level. */
@@ -75,6 +84,8 @@ export interface PartDef {
   spin?: number[];
   copies?: Copies;
   path?: PathDef;
+  /** 0..1: inside a group that has a path, this part hangs on springs (dips, pitches, leans). */
+  springs?: number;
   roll?: number;
   rollAxis?: 'x' | 'y' | 'z';
   on?: string;
@@ -110,8 +121,12 @@ export interface CameraDef {
   blur?: number;
 }
 
+export const UNITS: Record<string, number> = { mm: 1000, cm: 100, m: 1, in: 39.3701, ft: 3.28084 };
+
 export interface SceneInput {
   name?: string;
+  /** What the caller's numbers are, so that paths can run at real speed. */
+  unit?: keyof typeof UNITS;
   parts: Record<string, PartDef>;
   water?: 'rain' | 'pour';
   jelly?: boolean;
@@ -144,11 +159,11 @@ export const MAX_PARTS_IN_ALL = 200;
 export const MAX_LAMPS = 24;
 export const MAX_REQUEST = 512 * 1024;
 
-export const TOP_KEYS = ['name', 'parts', 'water', 'jelly', 'view', 'light', 'raytraced', 'picture', 'picture_size', 'times', 'seconds', 'fps', 'size', 'lights', 'sun', 'ambient', 'sky', 'backdrop', 'sea', 'haze', 'weather', 'camera', 'finish', 'nodes', 'wires', 'save_to', 'change'] as const;
-export const PART_KEYS = ['recipe', 'look', 'shading', 'node', 'params', 'terrain', 'width', 'height', 'colors', 'parts', 'use', 'at', 'center', 'turn', 'size', 'spin', 'copies', 'path', 'roll', 'rollAxis', 'on', 'floats', 'hide'] as const;
+export const TOP_KEYS = ['name', 'unit', 'parts', 'water', 'jelly', 'view', 'light', 'raytraced', 'picture', 'picture_size', 'times', 'seconds', 'fps', 'size', 'lights', 'sun', 'ambient', 'sky', 'backdrop', 'sea', 'haze', 'weather', 'camera', 'finish', 'nodes', 'wires', 'save_to', 'change'] as const;
+export const PART_KEYS = ['recipe', 'look', 'shading', 'node', 'params', 'terrain', 'width', 'height', 'colors', 'parts', 'use', 'at', 'center', 'turn', 'size', 'spin', 'copies', 'path', 'springs', 'roll', 'rollAxis', 'on', 'floats', 'hide'] as const;
 export const COPY_KEYS = ['list', 'scatter', 'area', 'gap', 'seed', 'vary', 'row', 'step', 'grid', 'ring', 'radius', 'steepest', 'lowest', 'highest', 'lean', 'sink'] as const;
 export const STAMP_KEYS = ['recipe', 'at', 'turn', 'use', 'blend'] as const;
-export const PATH_KEYS = ['points', 'ease', 'smooth', 'closed', 'mode', 'laps', 'wheelbase', 'friction', 'up'] as const;
+export const PATH_KEYS = ['points', 'ease', 'smooth', 'closed', 'mode', 'laps', 'wheelbase', 'friction', 'up', 'speed', 'push', 'start', 'end', 'poses'] as const;
 export const LAMP_KEYS = ['kind', 'at', 'center', 'aim', 'color', 'brightness', 'reach', 'cone', 'size', 'width', 'height', 'flicker', 'shadows', 'in'] as const;
 export const CAMERA_KEYS = ['from', 'to', 'lens', 'move', 'follow', 'focus', 'blur'] as const;
 
@@ -200,6 +215,7 @@ export function checkRequest(input: SceneInput): string[] {
   const size = JSON.stringify(input).length;
   if (size > MAX_REQUEST) return [`request: ${Math.round(size / 1024)} KB is over the 512 KB limit`];
   unknown(input, TOP_KEYS, 'request');
+  if (input.unit !== undefined && !(input.unit in UNITS)) errors.push(`unit: ${Object.keys(UNITS).join(', ')}`);
   if (!isObj(input.parts) || !Object.keys(input.parts).length) errors.push('parts: give at least one part as { name: { recipe, look } }');
   let count = 0;
   const lamps = Object.entries(input.lights ?? {});
@@ -257,7 +273,15 @@ export function checkRequest(input: SceneInput): string[] {
       if (p.path !== undefined) {
         unknown(p.path, PATH_KEYS, `${here}.path`);
         if (!(Array.isArray(p.path?.points) && p.path.points.length >= 2 && p.path.points.every((r) => vec(r)))) errors.push(`${here}.path.points: two or more [x, y, z]`);
+        const d = p.path ?? ({} as PathDef);
+        if (d.speed !== undefined) {
+          if (d.speed !== 'real' && !(typeof d.speed === 'number' && d.speed > 0)) errors.push(`${here}.path.speed: "real" or a number above 0 (0.4 = slow motion)`);
+          if (input.unit === undefined || d.ease !== 'gravity' || (d.mode === 'bounce' && !d.closed)) errors.push(`${here}.path.speed: real speed needs "unit" at the top, "ease": "gravity", and a one-way or closed path`);
+        }
+        for (const k of ['push', 'start', 'end'] as const) if (d[k] !== undefined && !(typeof d[k] === 'number' && d[k]! >= 0)) errors.push(`${here}.path.${k}: a number, 0 or more`);
+        if (d.poses !== undefined && !(Array.isArray(d.poses) && d.poses.every((r) => Array.isArray(r) && r.length === 2 && (typeof r[0] === 'number' || /^[0-9.]+s$/.test(String(r[0]))) && isObj(r[1]) && Object.entries(r[1]).every(([k, v]) => ['pitch', 'roll', 'yaw', 'lift'].includes(k) && Number.isFinite(v))))) errors.push(`${here}.path.poses: [[0.5 or "2s", {"pitch": 20, "roll": 0, "yaw": 0, "lift": 0}], ...]`);
       }
+      if (p.springs !== undefined && !(typeof p.springs === 'number' && p.springs >= 0 && p.springs <= 1)) errors.push(`${here}.springs: 0 to 1`);
       if (p.on !== undefined && (typeof p.on !== 'string' || !(p.on in parts) || p.on === name)) errors.push(`${here}.on: "${String(p.on)}" is not another part beside this one.${didYouMean(String(p.on), names.filter((n) => n !== name))}`);
       for (const u of [p.use ?? []].flat()) if (!(u in parts) && !(u in (input.parts ?? {}))) errors.push(`${here}.use: there is no part "${u}".${didYouMean(u, [...names, ...Object.keys(input.parts ?? {})])}`);
       if (p.floats && at !== 'parts') errors.push(`${here}.floats: only a top-level part can float`);

@@ -8,8 +8,9 @@ import { pathPointAt } from '../engine/lib/path';
 import { pointsPath } from '../engine/lib/path-shapes';
 import { partsBox } from '../engine/lib/place-parts';
 import type { ModelPart, Vec3 } from '../engine/types';
-import { addNode, pathText, r4, ridePose, type Build, type Built } from './scene-build';
-import type { PathDef, SceneInput, V3, View } from './scene-request';
+import { addNode, pathText, r4, rideNodeParams, ridePose, type Build, type Built, type Ride } from './scene-build';
+import type { SceneInput, V3, View } from './scene-request';
+import { realRun, RIDE_DEFAULTS, type RideParams } from '../engine/lib/ride';
 import type { SpecNode } from './tools';
 
 /** Longest side of what the camera frames, in scene units. */
@@ -149,10 +150,15 @@ function floatCopies(b: Build, world: World, array: SpecNode): void {
   array.params = { ...array.params, list: JSON.stringify(rows.map(([x, y, z, ...rest]) => [r4((x - world.c[0]) * world.k), r4(y * world.k), r4((z - world.c[2]) * world.k), ...rest])) };
 }
 
+/** A ride's own timing along other points, `k` times as big: where it is, not how it turns. */
+function retimed(like: RideParams, k: number): RideParams {
+  return { ...RIDE_DEFAULTS, mode: like.mode, ease: like.ease, laps: like.laps, friction: like.friction, face: false, timing: like.timing, speed: like.speed, perMetre: r4(like.perMetre * k), push: r4(like.push * k), wait: like.wait, stopAt: like.stopAt };
+}
+
 /** A Motion along these scene points (a path and a Follow Path that does not turn anything). */
-function followNodes(b: Build, id: string, points: V3[], like: PathDef): { id: string; first: V3 } {
-  const path = addNode(b, `${id}_path`, 'path-3d', { shape: 'points', points: pathText(points), smooth: like.smooth ?? 1, closed: like.closed === true });
-  const follow = addNode(b, `${id}_target`, 'follow-path', { mode: like.mode ?? 'once', ease: like.ease ?? 'linear', laps: like.laps ?? 1, face: false, ...(like.friction ? { friction: like.friction } : {}) });
+function followNodes(b: Build, id: string, points: V3[], smooth: number, closed: boolean, params: RideParams): { id: string; first: V3 } {
+  const path = addNode(b, `${id}_path`, 'path-3d', { shape: 'points', points: pathText(points), smooth, closed });
+  const follow = addNode(b, `${id}_target`, 'follow-path', { ...rideNodeParams(params), face: false });
   b.wires.push(`${path.id}.path -> ${follow.id}.path`);
   return { id: follow.id, first: points[0] };
 }
@@ -223,7 +229,9 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
     const centre = mid(boxOf(top.parts) ?? frame);
     const lift = [0, 1, 2].map((i) => centre[i] - (start[i] + at[i]));
     const points = r.path.points.map((p) => toScene(world, [p[0] + at[0] + lift[0], p[1] + at[1] + lift[1], p[2] + at[2] + lift[2]]));
-    return { ...followNodes(b, id, points, r.path), pos: (t) => ridePose({ ...r, path: { ...r.path, points } }, t).pos };
+    const params = retimed(r.params, world.k);
+    const moved: Ride = { ...r, params, value: pointsPath(points as Vec3[], r.value.closed, r.path.smooth ?? 1) };
+    return { ...followNodes(b, id, points, r.path.smooth ?? 1, r.value.closed, params), pos: (t) => ridePose(moved, t).pos };
   };
   const ride = look ? rideOfPart(look, 'cam') : null;
   if (look && !ride && cam.follow) b.warnings.push(`camera.follow: "${cam.follow}" has no path, so the camera stands still`);
@@ -363,7 +371,7 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
       image = `${lb}.image`;
       if (follows) {
         // Focus distance, near..far -> 1..0 (Depth Convert's white is near), into Focal distance
-        const on = moving?.id ?? (apart ? followNodes(b, 'focus', [focus, [focus[0], focus[1], r4(focus[2] + 0.001)]], { points: [] }).id : null);
+        const on = moving?.id ?? (apart ? followNodes(b, 'focus', [focus, [focus[0], focus[1], r4(focus[2] + 0.001)]], 1, false, { ...RIDE_DEFAULTS, mode: 'once' }).id : null);
         if (on) wire(`${on}.motion -> ${camId}.focusOn`);
         const map = addNode(b, 'focus_map', 'remap', { fromMin: near, fromMax: far, toMin: 1, toMax: 0 }).id;
         wire(`${camId}.focusDistance -> ${map}.value`);
@@ -452,6 +460,20 @@ export function report(b: Build, tops: Built[], stage: Stage, aspect: number): s
       return d < 1e-9 || (to[0] * dir[0] + to[1] * dir[1] + to[2] * dir[2]) / (d * len) >= Math.cos(half);
     });
     if (!hits) warn.push(`lights.${name}: aimed away from every part`);
+  }
+  // how fast it really is
+  if (b.input.unit) {
+    for (const [name, r] of b.rides) {
+      if (r.params.ease !== 'gravity' || (r.params.mode !== 'once' && !r.value.closed)) continue;
+      const run = realRun(r.value, r.params);
+      const go = Math.max(1e-3, (r.params.stopAt > 0 ? r.params.stopAt : r.seconds) - r.params.wait);
+      const what = `${name}: ${fmt(run.seconds)} s ${r.value.closed ? 'a lap' : 'down the path'} at real speed`;
+      if (r.params.timing !== 'real') lines.push(`- ${what}, the clip shows it at ${fmt((run.seconds * (r.value.closed ? r.params.laps : 1)) / go)}x (give path.speed "real" or a number for true gravity)`);
+      else {
+        const shown = (go * r.params.speed) / Math.max(run.seconds, 1e-9);
+        lines.push(`- ${what}, shown at ${fmt(r.params.speed)}x: ${r.value.closed ? `${fmt(shown)} laps in the clip` : shown < 1 ? `the clip shows the first ${Math.round(shown * 100)}% of that time (make "seconds" longer or "speed" higher)` : `there after ${fmt(run.seconds / r.params.speed + r.params.wait)} s`}`);
+      }
+    }
   }
   return [...lines, ...[...b.warnings, ...warn].map((w) => `! ${w}`)];
 }

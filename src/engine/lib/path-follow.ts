@@ -44,6 +44,17 @@ const GRAVITY_STEPS = 400;
  * takes to still get over the highest point, with a little to spare (15% of the height range). A flat stretch is run at an even speed.
  */
 export function gravityCurve(path: PathValue, a: number, b: number, friction = 0): (u: number) => number {
+  let mine = curves.get(path);
+  if (!mine) curves.set(path, (mine = new Map()));
+  const key = `${a}|${b}|${friction}`;
+  let curve = mine.get(key);
+  if (!curve) mine.set(key, (curve = makeGravityCurve(path, a, b, friction)));
+  return curve;
+}
+
+const curves = new WeakMap<PathValue, Map<string, (u: number) => number>>();
+
+function makeGravityCurve(path: PathValue, a: number, b: number, friction: number): (u: number) => number {
   const ys = Array.from({ length: GRAVITY_STEPS + 1 }, (_, i) => pathPointAt(path, a + ((b - a) * i) / GRAVITY_STEPS)[1]);
   const top = Math.max(...ys);
   const range = top - Math.min(...ys);

@@ -231,3 +231,21 @@ describe('make_scene center', () => {
     expect(bulb.params.moveY ?? 0).toBeCloseTo(0, 3);
   });
 });
+
+describe('make_scene real speed and springs', () => {
+  it('a car in cm rolls at real speed with its body on springs', async () => {
+    const r = await made({
+      unit: 'cm',
+      parts: {
+        car: {
+          parts: { body: { recipe: 'box 8 3 16 | at 0 4 0', springs: 0.7 }, axle: { recipe: 'box 9 1 1 | at 0 1 0' } },
+          path: { points: [[-60, 20, 0], [-30, 0, 0], [40, 0, 0]], ease: 'gravity', speed: 'real', wheelbase: 11, poses: [[0.5, { pitch: 10 }]] },
+        },
+      },
+    });
+    const types = r.build.graph.nodes.map((n) => n.type);
+    expect(types.filter((t) => t === 'follow-path')).toHaveLength(2);
+    expect(r.build.graph.edges.some((e) => e.from.port === 'body')).toBe(true);
+    expect(r.text).toMatch(/car: [\d.]+ s down the path at real speed, shown at 1x/);
+  });
+});

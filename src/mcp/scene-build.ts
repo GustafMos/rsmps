@@ -6,17 +6,17 @@
  */
 import { defaultParams } from '../engine/engine';
 import { toParsedModel, type EditMesh } from '../engine/lib/mesh-edit';
-import { poseOnPath, pathRide, type Ease } from '../engine/lib/path-follow';
+import { RIDE_DEFAULTS, ridePoseAt, type RideParams } from '../engine/lib/ride';
 import { pointsPath } from '../engine/lib/path-shapes';
 import { applyPoint, movePart, partsBox } from '../engine/lib/place-parts';
 import { buildRecipe } from '../engine/lib/recipe';
 import { spinPhase } from '../engine/lib/gen-common';
 import { groupMatrix, type GroupParams } from '../engine/nodes/mesh3d/group-3d.node';
-import type { ModelPart, MotionValue, Vec3 } from '../engine/types';
+import type { ModelPart, MotionValue, PathValue, Vec3 } from '../engine/types';
 import { arrayNode } from './scene-copies';
 import { landContent, nodeContent } from './scene-nature';
 import { lookParams, type Look } from './looks';
-import { didYouMean, vec, type LampDef, type PartDef, type PathDef, type SceneInput, type V3 } from './scene-request';
+import { didYouMean, UNITS, vec, type LampDef, type PartDef, type PathDef, type SceneInput, type V3 } from './scene-request';
 import type { SpecNode, ToolCtx } from './tools';
 
 export type Measure = (nodes: SpecNode[], wires: string[], ids: string[]) => Promise<Map<string, ModelPart[]> | null>;
@@ -28,7 +28,13 @@ const MAP_KEYS = ['colorMap', 'normalMap', 'roughnessMap', 'emissionMap'] as con
 export interface Ride {
   /** Follow Path node id. */
   id: string;
+  /** 3D Path node id. */
+  pathId: string;
   path: PathDef;
+  value: PathValue;
+  /** The Follow Path's settings. */
+  params: RideParams;
+  seconds: number;
   /** Parts of the group frame -> top frame: the matrix that places the path holder's parent frame. */
   frame: number[];
 }
@@ -332,6 +338,19 @@ async function place(b: Build, level: Level, name: string, def: PartDef, at: str
     }
   }
 
+  // parts on springs ride the body's motion, the rest of the group the wheels'
+  const sprung = new Map<number, Built[]>();
+  for (const [k, kid] of c.kids ?? []) {
+    const s = def.parts?.[k]?.springs;
+    if (!s || kid.hidden) continue;
+    if (!ownRide || arrayed || hidden) {
+      b.warnings.push(`${at}.parts.${k}.springs: works on a part directly inside a group that has a path`);
+      continue;
+    }
+    sprung.set(s, [...(sprung.get(s) ?? []), kid]);
+    b.wires = b.wires.filter((w) => !(w.startsWith(`${kid.out}.model -> `) && w.endsWith(`-> ${name}.models`)));
+  }
+
   const spin = (def.spin ?? [0, 0, 0]) as V3;
   const move: V3 = arrayed ? [0, 0, 0] : [ax, ay, az];
   const rot: V3 = arrayed ? [0, 0, 0] : turn;
@@ -341,12 +360,25 @@ async function place(b: Build, level: Level, name: string, def: PartDef, at: str
   let matrix = [...IDENTITY];
   if (needs) {
     const p: Partial<GroupParams> = { moveX: r4(move[0]), moveY: r4(move[1]), moveZ: r4(move[2]), rotX: rot[0], rotY: rot[1], rotZ: rot[2], objectScale: r4(grow), spinX: spin[0], spinY: spin[1], spinZ: spin[2] };
-    const g = addNode(b, `${name}_place`, 'group-3d', Object.fromEntries(Object.entries(p).filter(([k, v]) => v !== (GROUP_BASE as unknown as Record<string, unknown>)[k])));
+    const placing = Object.fromEntries(Object.entries(p).filter(([k, v]) => v !== (GROUP_BASE as unknown as Record<string, unknown>)[k]));
+    const g = addNode(b, `${name}_place`, 'group-3d', placing);
     b.wires.push(`${out}.model -> ${g.id}.models`);
     out = g.id;
     const local = parts;
     if (ownRide) {
       b.wires.push(`${ownRide.id}.motion -> ${g.id}.motion`);
+      if (sprung.size) {
+        const all = addNode(b, `${name}_sprung`, 'group-3d');
+        b.wires.push(`${g.id}.model -> ${all.id}.models`);
+        for (const [springs, kids] of sprung) {
+          const body = addNode(b, `${name}_body`, 'group-3d');
+          for (const k of kids) b.wires.push(`${k.out}.model -> ${body.id}.models`);
+          const soft = addNode(b, `${name}_springs`, 'follow-path', { ...rideNodeParams(ownRide.params), suspension: springs });
+          const onIt = addNode(b, `${name}_body_place`, 'group-3d', placing);
+          b.wires.push(`${ownRide.pathId}.path -> ${soft.id}.path`, `${soft.id}.body -> ${onIt.id}.motion`, `${body.id}.model -> ${onIt.id}.models`, `${onIt.id}.model -> ${all.id}.models`);
+        }
+        out = all.id;
+      }
       const at0 = ridePose(ownRide, 0);
       parts = groupMoved(local, p, at0);
       matrix = groupMatrix({ ...GROUP_BASE, ...p }, [0, 0, 0], PHASE0, at0);
@@ -362,34 +394,54 @@ async function place(b: Build, level: Level, name: string, def: PartDef, at: str
   return built;
 }
 
-/** Where a ride is at this point of the loop (0..1), the way Follow Path works it out. */
+/** The clock of the scene at this point of the clip (0..1). */
+export const clockAt = (phase: number, seconds: number) => ({ phase, seconds: phase * seconds, loopSeconds: seconds, loop: false, loopFrames: Math.round(seconds * 24) });
+
+/** Where a ride is at this point of the clip (0..1), the way Follow Path works it out. */
 export function ridePose(ride: Ride, phase: number): MotionValue {
-  const d = ride.path;
-  const path = pointsPath(d.points as Vec3[], d.closed === true, d.smooth ?? 1);
-  const mode = d.mode ?? 'once';
-  const o = { closed: path.closed, laps: d.laps ?? 1, start: 0, mode };
-  const { t } = pathRide(path, Math.min(0.9999, phase), o, (d.ease ?? 'linear') as Ease, false, d.friction ?? 0);
-  const pose = poseOnPath(path, t, true, 0, 1, d.up ?? 'world', d.wheelbase ?? 0);
+  const pose = ridePoseAt(ride.value, ride.params, clockAt(Math.min(0.9999, phase), ride.seconds));
   return { kind: 'motion', pos: pose.pos, rot: pose.rot };
 }
 
 export const pathText = (points: number[][]): string => points.map((p) => p.map(r4).join(', ')).join('\n');
 
-function makeRide(b: Build, name: string, d: PathDef): Ride {
-  const path = addNode(b, `${name}_path`, 'path-3d', { shape: 'points', points: pathText(d.points), smooth: d.smooth ?? 1, closed: d.closed === true });
+/** The Follow Path settings of a path of the request (in the path's own unit). */
+export function rideParams(d: PathDef, unit: string | undefined): RideParams {
   const mode = d.mode ?? 'once';
   const ease = d.ease ?? 'linear';
-  const full: PathDef = { ...d, mode, ease, friction: d.friction ?? (ease === 'gravity' && mode === 'once' ? 0.35 : 0) };
-  const ride = addNode(b, `${name}_ride`, 'follow-path', {
+  const perMetre = unit ? UNITS[unit] : 1;
+  return {
+    ...RIDE_DEFAULTS,
     mode,
     ease,
     laps: d.laps ?? 1,
-    ...(full.friction ? { friction: full.friction } : {}),
-    ...(d.wheelbase ? { wheelbase: d.wheelbase } : {}),
-    ...(d.up === 'path' ? { up: 'path' } : {}),
-  });
+    friction: d.friction ?? (ease === 'gravity' && mode === 'once' ? 0.35 : 0),
+    wheelbase: d.wheelbase ?? 0,
+    up: d.up === 'path' ? 'path' : 'world',
+    ...(d.speed !== undefined ? { timing: 'real', speed: d.speed === 'real' ? 1 : d.speed } : {}),
+    perMetre: r4(perMetre),
+    push: d.push ?? 0,
+    wait: d.start ?? 0,
+    stopAt: d.end ?? 0,
+    poses: (d.poses ?? []).map(([when, e]) => `${when} ${e.pitch ?? 0} ${e.roll ?? 0} ${e.yaw ?? 0} ${e.lift ?? 0}`).join('\n'),
+  };
+}
+
+/** Only what differs from a new Follow Path (ease and mode are always written). */
+export const rideNodeParams = (p: RideParams): Record<string, unknown> => ({
+  mode: p.mode,
+  ease: p.ease,
+  laps: p.laps,
+  ...Object.fromEntries(Object.entries(p).filter(([k, v]) => !['mode', 'ease', 'laps', 'start', 'arrive', 'face', 'bank', 'suspension'].includes(k) && v !== RIDE_DEFAULTS[k as keyof RideParams])),
+});
+
+function makeRide(b: Build, name: string, d: PathDef): Ride {
+  const path = addNode(b, `${name}_path`, 'path-3d', { shape: 'points', points: pathText(d.points), smooth: d.smooth ?? 1, closed: d.closed === true });
+  const params = rideParams(d, b.input.unit);
+  const ride = addNode(b, `${name}_ride`, 'follow-path', rideNodeParams(params));
   b.wires.push(`${path.id}.path -> ${ride.id}.path`);
-  const r: Ride = { id: ride.id, path: full, frame: [...IDENTITY] };
+  const value = pointsPath(d.points as Vec3[], d.closed === true, d.smooth ?? 1);
+  const r: Ride = { id: ride.id, pathId: path.id, path: d, value, params, seconds: b.input.seconds ?? 4, frame: [...IDENTITY] };
   b.rides.set(name, r);
   return r;
 }

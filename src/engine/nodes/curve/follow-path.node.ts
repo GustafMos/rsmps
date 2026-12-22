@@ -1,7 +1,7 @@
 import { defineNode } from '../../define';
-import { pathDirection, pathRide, poseOnPath, type Ease, type OpenMode } from '../../lib/path-follow';
+import { bodyPoseAt, parseMoves, ridePoseAt, type RideParams } from '../../lib/ride';
 import type { MotionValue, PathValue } from '../../types';
-import { isPerSecond, rateClock, rateText } from '../../lib/rate-clock';
+import { rateText } from '../../lib/rate-clock';
 
 /** Rides a Path: gives where something is on it (and which way it faces) as one Motion wire for a 3D Object or 3D Character. */
 export default defineNode({
@@ -15,7 +15,7 @@ export default defineNode({
     steps: [
       'Wire a Path into Path (from Draw Path or 3D Path).',
       'Wire the Motion output into the Motion socket of a 3D Object or 3D Character. It now rides the path.',
-      'Laps is how many times it goes round per loop. Turn off Face forward to keep it upright and not turning.',
+      'Laps is how many times it goes round per loop. Turn off Face forward to keep it upright and not turning. For a car or a board on springs, wire Body motion into the body and Motion into the wheels.',
       'On a path with two ends it goes there and back (or choose "Once"). "Starts at" slides where on the path it begins. Ease changes the speed: Gravity speeds up downhill. For wheels, wire Distance into a Group 3D. On a ramp that goes vertical, set Up to Path.',
     ],
     seeAlso: ['path-3d', 'draw-path', 'path-camera', 'group-3d'],
@@ -23,6 +23,7 @@ export default defineNode({
   inputs: { path: { type: 'path', label: 'Path', required: true } },
   outputs: {
     motion: { type: 'motion', label: 'Motion' },
+    body: { type: 'motion', label: 'Body motion' },
     position: { type: 'vector', label: 'Position', visibleIf: () => false },
     progress: { type: 'number', label: 'How far along (0 to 1)', visibleIf: () => false },
     distance: { type: 'number', label: 'Distance', visibleIf: () => false },
@@ -57,6 +58,36 @@ export default defineNode({
       hint: 'How the speed changes over a trip. Gravity speeds up going down and slows going up, by the height of the path.',
     },
     friction: { type: 'number', default: 0, min: 0, max: 0.95, step: 0.01, label: 'Friction', advanced: true, hint: 'With Gravity and Once: it loses speed the further it has rolled.', visibleIf: (p) => p.ease === 'gravity' && p.mode === 'once' },
+    timing: {
+      type: 'enum',
+      default: 'fit',
+      label: 'Timing',
+      options: [
+        { value: 'fit', label: 'Fit the loop' },
+        { value: 'real', label: 'Real gravity' },
+      ],
+      hint: 'Fit the loop: the whole trip takes the loop. Real gravity: it rolls as fast as a real thing would (set Units per metre), with Once or a closed path.',
+      visibleIf: (p) => p.ease === 'gravity',
+    },
+    speed: { type: 'number', default: 1, min: 0, max: 100, softMax: 2, step: 0.01, label: 'Speed', hint: '1 = real speed, 0.4 = slow motion.', visibleIf: (p) => p.ease === 'gravity' && p.timing === 'real' },
+    perMetre: { type: 'number', default: 1, min: 1e-4, max: 1e5, softMax: 100, step: 0.01, label: 'Units per metre', hint: 'How long a metre is in the path\'s numbers: 1 for scene units as metres, 100 when you work in centimetres.', visibleIf: (p) => (p.ease === 'gravity' && p.timing === 'real') || (p.suspension as number) > 0 && p.__advanced === true },
+    push: { type: 'number', default: 0, min: 0, max: 1e6, softMax: 10, step: 0.01, label: 'Start speed', hint: 'Path units per second it sets off with. 0 = a small push.', visibleIf: (p) => p.ease === 'gravity' && p.timing === 'real' },
+    wait: { type: 'number', default: 0, min: 0, max: 3600, softMax: 10, step: 0.01, unit: 's', label: 'Wait', advanced: true, hint: 'Seconds it stands still before it goes.' },
+    stopAt: { type: 'number', default: 0, min: 0, max: 3600, softMax: 10, step: 0.01, unit: 's', label: 'Stop by', advanced: true, hint: 'It coasts to a stop and stands from this second on. 0 = off.' },
+    suspension: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Suspension', hint: 'For the Body motion output: how softly the body hangs on its springs. It dips, pitches and leans as the path tips and the speed changes.' },
+    poses: {
+      type: 'string',
+      kind: 'code',
+      default: '',
+      label: 'Extra moves',
+      advanced: true,
+      editorTitle: 'Extra moves',
+      hint: 'Turns added on the way, one per line: when pitch roll yaw lift. "when" is 0 to 1 of the loop, or seconds like 1.5s. A manual: 0.3 0, 0.45 18, 0.7 18, 0.85 0.',
+      problem: (text) => {
+        const keys = parseMoves(text);
+        return typeof keys === 'string' ? keys : null;
+      },
+    },
     face: { type: 'bool', default: true, label: 'Face forward', hint: 'Turns the object to point along the path (also up and down on climbs).' },
     up: {
       type: 'enum',
@@ -78,19 +109,13 @@ export default defineNode({
   },
   render(ctx) {
     const path = ctx.in.path as PathValue | null;
-    if (!path || path.pts.length === 0) return { motion: { kind: 'motion', pos: [0, 0, 0], rot: [0, 0, 0] } satisfies MotionValue, position: [0, 0, 0], progress: 0, distance: 0 };
-    const p = ctx.params;
-    const c = rateClock(ctx.time, p, 'laps');
-    let phase = c.phase;
-    // Once, per loop: the last frame (not the frame after it) is the end
-    if (p.arrive && p.mode === 'once' && !path.closed && !isPerSecond(p, 'laps')) {
-      const frames = ctx.time.loopFrames;
-      if (frames > 1) phase = Math.min(1, (phase * frames) / (frames - 1));
-    }
-    const o = { closed: path.closed, laps: c.cycles, start: p.start, mode: p.mode as OpenMode, runOn: isPerSecond(p, 'laps') };
-    const { t, travel } = pathRide(path, phase, o, p.ease as Ease, !p.face, p.friction);
-    const pose = poseOnPath(path, t, p.face, p.bank, pathDirection(phase, o), p.up as 'world' | 'path', p.wheelbase);
+    const still = { kind: 'motion', pos: [0, 0, 0], rot: [0, 0, 0] } satisfies MotionValue;
+    if (!path || path.pts.length === 0) return { motion: still, body: still, position: [0, 0, 0], progress: 0, distance: 0 };
+    const p = ctx.params as unknown as RideParams;
+    const pose = ridePoseAt(path, p, ctx.time);
     const motion: MotionValue = { kind: 'motion', pos: pose.pos, rot: pose.rot };
-    return { motion, position: pose.pos, progress: t, distance: travel * path.length };
+    const soft = ctx.wants('body') ? bodyPoseAt(path, p, ctx.time) : null;
+    const body: MotionValue = soft ? { kind: 'motion', pos: soft.pos, rot: soft.rot } : motion;
+    return { motion, body, position: pose.pos, progress: pose.t, distance: pose.travel * path.length };
   },
 });
