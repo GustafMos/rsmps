@@ -289,7 +289,7 @@ export const TRIES: Try[] = [
     id: 'b90-50-depth-smoke-orbit',
     version: '0.90.0-beta.50',
     title: 'Orbit round the smoke',
-    steps: ['Select Depth Smoke and press Orbit view on the picture.', 'Drag on the picture.', 'Press Reset or leave Orbit view.'],
+    steps: ['Select Depth Smoke and press Orbit view on the picture.', 'Drag on the picture.', 'Press Back to scene camera (Scene camera on a phone).'],
     expect: 'The view starts where it was, without a jump, and turns round the smoke head. The light stays in its place.',
     nodes: [{ id: 'smoke', type: 'smoke-from-depth', label: 'Depth Smoke' }],
     wires: [],
