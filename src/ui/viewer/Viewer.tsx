@@ -788,7 +788,7 @@ export function Viewer() {
         </div>
       )}
       <Loupe active={loupe > 0 || zHeld} scale={loupe === 1 ? 1 : 2} box={box} stage={stage} />
-      {showHint && !phone && !pageId && !drawOn && !gamePlaying && !modelerEdit && !orbitOn && !walkingId && (
+      {showHint && !phone && !pageId && !drawOn && !paint && !gamePlaying && !modelerEdit && !orbitOn && !walkingId && (
         <div className="rs-viewer__scaled rs-viewer__chip" role="status" data-nodrag>
           Zoomed out to {zoomPct}%: press <span className="rs-kbd">1</span> for 100% zoom
           <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={() => { setHintOff(true); try { localStorage.setItem('rsmps.ui.zoomHint', '9'); } catch { /* ignore */ } }} title="Do not show again"><Icon name="close" size={12} /></button>

@@ -4,6 +4,7 @@ import { Icon } from '../components/Icon';
 import { NumberField } from '../components/NumberField';
 import { trackPointer } from '../lib/drag';
 import { useApp } from '../store/context';
+import { InDock } from './toolDock';
 
 /**
  * Brush for the paint-mask node (the one permitted node-specific UI). Strokes are stored as
@@ -126,23 +127,25 @@ export function PaintOverlay({ nodeId, stage }: { nodeId: string; stage: RefObje
     >
       <canvas ref={preview} className="rs-paint__preview" />
       <div ref={cursor} className={`rs-paint__cursor${add ? '' : ' is-erase'}`} />
-      <div className="rs-paint__bar rs-viewer__chip" data-nodrag onPointerDown={(e) => e.stopPropagation()}>
-        <Icon name="brush" />
-        <button className={`rs-btn${add ? ' is-on' : ''}`} onClick={() => setAdd(true)} title="Paint (X toggles)">Paint</button>
-        <button className={`rs-btn${!add ? ' is-on' : ''}`} onClick={() => setAdd(false)} title="Erase (X toggles, or hold Alt)">Erase</button>
-        <div style={{ width: 150 }}>
-          <NumberField label="Size" value={radius} min={0.004} max={0.5} step={0.001} defaultValue={0.03} onChange={setRadius} title="[ and ] change the size" />
+      <InDock>
+        <div className="rs-paint__bar rs-viewer__chip" data-nodrag onPointerDown={(e) => e.stopPropagation()} onPointerMove={(e) => e.stopPropagation()}>
+          <Icon name="brush" />
+          <button className={`rs-btn${add ? ' is-on' : ''}`} onClick={() => setAdd(true)} title="Paint (X toggles)">Paint</button>
+          <button className={`rs-btn${!add ? ' is-on' : ''}`} onClick={() => setAdd(false)} title="Erase (X toggles, or hold Alt)">Erase</button>
+          <div className="rs-paint__size">
+            <NumberField label="Size" value={radius} min={0.004} max={0.5} step={0.001} defaultValue={0.03} onChange={setRadius} title="[ and ] change the size" />
+          </div>
+          <button
+            className="rs-btn rs-btn--ghost rs-btn--danger"
+            onClick={() => {
+              const { wrap } = readStrokes();
+              write([], wrap);
+            }}
+          >
+            Clear
+          </button>
         </div>
-        <button
-          className="rs-btn rs-btn--ghost rs-btn--danger"
-          onClick={() => {
-            const { wrap } = readStrokes();
-            write([], wrap);
-          }}
-        >
-          Clear
-        </button>
-      </div>
+      </InDock>
     </div>
   );
 }
