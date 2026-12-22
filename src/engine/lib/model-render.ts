@@ -938,6 +938,20 @@ function getPipelines(device: GPUDevice, gpu: NodeGpu): Promise<Pipelines> {
 
 /** Fragment stage of a model with a Material: the base colour / texture logic of `fs`, then the family's `matShade` (lib/gen-material.ts). */
 const FS_MATERIAL = /* wgsl */ `
+// Open water takes its colour from the sky (with Reflections on): the body colour is greyed a little, dimmed and tinted by the
+// sky's horizon, and the sky seen in the waves lies over it, more the lower the eye looks. So near and far water agree.
+fn seaUnderSky(colour: vec3f, n: vec3f, V: vec3f) -> vec3f {
+  let flatV = normalize(vec3f(-V.x, 0.05, -V.z));
+  let hz = skyToDisplay(skyAt(flatV, sk.p.w * 0.6));
+  let lum = vec3f(0.2126, 0.7152, 0.0722);
+  let body = mix(vec3f(dot(colour, lum)), colour, 0.6) * mix(vec3f(dot(hz, lum)), hz, 0.8);
+  // the waves are flattened for the look up: seen from above, full slopes read as busy stripes
+  let soft = normalize(mix(vec3f(0.0, 1.0, 0.0), n, 0.5));
+  var R = reflect(-V, soft);
+  R.y = abs(R.y);
+  let seen = skyToDisplay(skyAt(R, sk.p.w * 0.35));
+  return mix(body, seen * 0.88, clamp(0.2 + 0.7 * pow(1.0 - clamp(dot(soft, V), 0.0, 1.0), 3.0), 0.0, 0.8));
+}
 @fragment fn fsMat(i: VOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
   let ins = insts[i.inst];
   let dpx = dpdx(i.wpos); let dpy = dpdy(i.wpos); // before any branch on the instance: derivatives need uniform control flow
@@ -995,6 +1009,7 @@ const FS_MATERIAL = /* wgsl */ `
   var rgb = addLamps(clamp(s.rgb + base.rgb * (vec3f(1.0) - exp(-fl.d)) + fl.s * (0.5 * fr.shade.x), vec3f(0.0), vec3f(1.0)), gLamp.rgb, fl);
   if ((u32(ins.info.w) & 1u) != 0u && fr.mirror.x > 0.5 && abs(i.wpos.y - fr.mirror.y) <= fr.mirror.z && n.y > 0.5) {
     if ((u32(ins.info.w) & 4u) != 0u) {
+      if (sk.p.x > 0.0) { rgb = seaUnderSky(rgb, n, V); }
       rgb = mirrorSea(rgb, smoothN, V, i.clip.xy / mb.v[11].zw, mirrorRough(pl, nl) + gRippleRough);
     } else {
       rgb = mirrorOver(rgb, gLamp.rgb, mirrorNormal(n, pl, nl), V, i.clip.xy / mb.v[11].zw, mirrorRough(pl, nl), clamp(u.mA.y, 0.0, 1.0));
