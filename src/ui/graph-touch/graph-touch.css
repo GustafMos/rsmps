@@ -32,3 +32,27 @@ html[data-vp='phone'] .rs-pshell__graph:has(.rs-seltb__page) .rs-pshell__eye { b
   .rs-node.is-collapsed .rs-node__head { height: 32px; margin-bottom: -2px; min-height: 32px; }
   .rs-node.is-collapsed .rs-node__title { line-height: 30px; font-size: var(--fs-md, 13px); }
 }
+
+/* phone title bar: Bypass, View and Export show only when they say something (the bottom selection toolbar has them full size) */
+html[data-vp='phone'] .rs-node__byp:not(.is-on), html[data-vp='phone'] .rs-node__eye:not(.is-on), html[data-vp='phone'] .rs-node__exp.is-on { display: none; }
+html[data-vp='phone'] .rs-node__eye { pointer-events: none; } /* "viewed" is only a mark here */
+/* the arrow's hit area stays 40 screen px at any zoom. Open node: it ends at the bottom of the 30 px title bar and grows upward,
+   so it never covers the first row's sockets (the general -10 px area from responsive.css is dropped for it) */
+html[data-vp='phone'] .rs-node__chev { position: relative; }
+html[data-vp='phone'] .rs-node__chev::after { content: none; }
+html[data-vp='phone'] .rs-node__chev::before {
+  content: ''; position: absolute; inset: auto; left: 50%; bottom: calc((100% - 30px) / 2); transform: translateX(-50%);
+  width: max(100%, calc(40px / var(--zoom, 1))); height: max(100%, calc(40px / var(--zoom, 1)));
+}
+/* collapsed node: the arrow comes last, clear of the output dot, and its area grows to the left; the dot's area grows outward, not over the arrow */
+html[data-vp='phone'] .rs-node.is-collapsed .rs-node__head { padding-right: 10px; }
+html[data-vp='phone'] .rs-node.is-collapsed .rs-node__head > .rs-node__chev { order: 3; }
+html[data-vp='phone'] .rs-node.is-collapsed .rs-node__chev::before { inset: auto; right: 0; top: 50%; transform: translateY(-50%); }
+html[data-vp='phone'] .rs-node.is-collapsed .rs-node__byp.is-on::after { inset: -10px 0 -10px -16px; } /* left of the arrow: grows away from it */
+html[data-vp='phone'] .rs-graph:not(.is-tapwire) .rs-node.is-collapsed > .rs-sock--out::after { inset: -11px -27px -11px -3px; }
+/* title buttons that are still shown stay above the arrow's area; an open bypassed node's Bypass grows up and to the right, away from it */
+html[data-vp='phone'] .rs-node__byp.is-on, html[data-vp='phone'] .rs-node__exp:not(.is-on) { z-index: 1; }
+html[data-vp='phone'] .rs-node:not(.is-collapsed) .rs-node__byp.is-on::after {
+  inset: auto; left: 0; bottom: calc((100% - 30px) / 2);
+  width: max(100%, calc(40px / var(--zoom, 1))); height: max(100%, calc(40px / var(--zoom, 1)));
+}

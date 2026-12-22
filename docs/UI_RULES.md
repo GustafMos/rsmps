@@ -51,6 +51,7 @@ capped, stepped, and stopped when idle, hidden, off screen, switched off, or und
 - Every tap target on a phone is at least 40x40 CSS px (44 preferred), at any graph zoom. If the drawn element must be
   smaller, give it a bigger invisible hit area. `scripts/screenshots/responsive.mjs` prints targets under 40 px: a new
   feature adds zero of them on phone.
+  Setting rows on a node are smaller when the graph is zoomed out: the Inspector is the full-size place to change them.
 - Nothing depends on hover, right-click, a keyboard or a double-click on a phone. Each has a visible tap equivalent;
   long-press is a shortcut, never the only way.
 - One thing at a time: editors (timeline, keyframes, modeler / 3D workspace, curve, piano roll, Data view, layers)
@@ -59,6 +60,7 @@ capped, stepped, and stopped when idle, hidden, off screen, switched off, or und
 - Nothing floats over the picture on a phone. Tool rows (Move / Turn / Size, Orbit view, viewer toolbars) dock in a
   bar under the picture. The docked strip grows by that row's height. The picture never shrinks below about a third of the screen height while it is the thing
   being edited.
+- The one exception is the Graph tab, where the nodes lie over the picture on purpose (the owner's choice); the eye button hides them.
 - Sheets fit the screen: a bottom sheet holds the common actions without scrolling (about 7 rows); the rest go into
   "More...".
 - The phone never changes the user's project behind their back (for example collapsing every node on first open).

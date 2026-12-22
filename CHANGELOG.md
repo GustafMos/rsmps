@@ -6,6 +6,7 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ### Fixed
 - **The picture stays big enough on a phone.** With a 3D node, Clouds or another node with a tool row open in the Inspector, the picture shrank to a thumbnail. The tool row now gets its own room.
+- **Easier to tap on a phone.** The arrow that folds a node, the export tick boxes, the "?" in the Inspector and the links on the start screen are now thumb size. A node's title shows Bypass and View only when they are on: both are in the bar at the bottom when you tap a node.
 
 ## [0.90.0-beta.49] - 2026-12-22
 
