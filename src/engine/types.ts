@@ -1060,8 +1060,12 @@ export interface ColorParam extends ParamBase {
    * each pixel of the result takes the color of the picture under it. Without it a picture wired into this color gives its AVERAGE color
    * (the kernel does that for you, `ctx.params[key]` is then an ordinary color). With it and a wire carrying a picture,
    * `ctx.params[key]` stays the node's own stored color and the picture arrives in `ctx.colorMaps[key]`.
+   *
+   * `true`: per pixel for every picture wire that uses the default or the per-pixel way. `'new'`: the setting learned to read per pixel
+   * after projects were already saved with it: only a wire that says so (`Edge.convert` 'picture-pixels' / 'mask-pixels') is per pixel,
+   * a wire with no `convert` still gives the average (`readsPerPixel` in conversions.ts). Use `'new'` for any setting you convert later.
    */
-  perPixel?: boolean;
+  perPixel?: boolean | 'new';
 }
 export interface StringParam extends ParamBase {
   type: 'string';

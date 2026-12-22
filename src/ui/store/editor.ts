@@ -69,6 +69,8 @@ import type { Io, OpenProject } from '../../io/api';
 import { autoLayout, needsLayout } from '../lib/autolayout';
 import { pushBelow, separateMoved } from '../lib/separate';
 import { inputType, outputType, upstream, setWireConversion } from '../../engine/graph';
+import { PIXEL_WAYS } from '../../engine/conversions';
+import { AVERAGE_COLOR, slotPerPixel } from '../lib/colorSlot';
 import { hasLiveRowOn, pickProgramOutput, withLiveRow, type LiveKind, type ProgramKind } from '../../engine/lib/output-destinations';
 import { createScanProject } from '../scan/session';
 import { starterGameGraph } from '../../io/templates';
@@ -1097,9 +1099,14 @@ export class Editor {
     return this.maskWay(g, next, from, to, moved);
   }
   /**
-   * The wire just made from `from` to `to` (in `after`, not in `before`) by the person. A picture into a mask is saved as
-   * 'picture-auto' (see-through parts first), written out because an absent `convert` must keep meaning brightness for saved
-   * projects. A wire that was only moved (`moved`, or the same two ends as before) onto the same kind of socket keeps what it had.
+   * The wire just made from `from` to `to` (in `after`, not in `before`) by the person. The new meaning is written on the wire, because an
+   * absent `convert` must keep meaning what it did in saved projects:
+   *  - a picture into a mask: 'picture-auto' (see-through parts first; absent = brightness);
+   *  - a picture or mask into a color setting that can read it pixel by pixel: 'picture-pixels' / 'mask-pixels' (absent = average on the
+   *    settings that learned it later);
+   *  - a picture or mask into a color that takes ONE color: an Average Color node goes between them, with real wires.
+   * A wire that was only moved (`moved`, or the same two ends as before) onto the same kind of socket keeps what it had, unless it now
+   * ends on a color that takes one color: then it gets the node too.
    */
   private maskWay(before: GraphDoc, after: GraphDoc, from: Edge['from'], to: Edge['to'], moved?: Edge): GraphDoc {
     const same = (e: Edge) => e.from.node === from.node && e.from.port === from.port && e.to.node === to.node && e.to.port === to.port;
@@ -1109,9 +1116,40 @@ export class Editor {
     if (!made || !kind) return after;
     const old = moved ?? before.edges.find(same);
     // `before` may already lack the moved wire, but its end node is still there
-    if (old && inputType(before, this.registry, old.to.node, old.to.port)?.type === kind) return setWireConversion(after, made.id, old.convert);
-    if (kind !== 'mask' || outputType(after, this.registry, from.node, from.port) !== 'image') return after;
+    const kept = !!old && inputType(before, this.registry, old.to.node, old.to.port)?.type === kind;
+    const source = outputType(after, this.registry, from.node, from.port);
+    if (kind === 'color' && (source === 'image' || source === 'mask')) {
+      if (old && same(old)) return setWireConversion(after, made.id, old.convert);
+      if (!slotPerPixel(after, this.registry, to)) return this.averageBetween(after, made, from, to);
+      return setWireConversion(after, made.id, kept ? old.convert : PIXEL_WAYS[source]);
+    }
+    if (kept) return setWireConversion(after, made.id, old.convert);
+    if (kind !== 'mask' || source !== 'image') return after;
     return setWireConversion(after, made.id, 'picture-auto');
+  }
+  /** Replace the wire `made` by from -> Average Color -> to (an Average Color already fed by this picture is reused). Part of the same undo step. */
+  private averageBetween(g: GraphDoc, made: Edge, from: Edge['from'], to: Edge['to']): GraphDoc {
+    const def = this.registry.get(AVERAGE_COLOR);
+    if (!def) return g;
+    const cut = disconnect(g, made.id);
+    const have = cut.nodes.find(
+      (n) => n.type === AVERAGE_COLOR && !n.bypass && cut.edges.some((e) => e.to.node === n.id && e.from.node === from.node && e.from.port === from.port) && !connectError(cut, this.registry, { node: n.id, port: 'color' }, to),
+    );
+    let next = cut;
+    let mid = have?.id;
+    if (!mid) {
+      const a = cut.nodes.find((n) => n.id === from.node);
+      const b = cut.nodes.find((n) => n.id === to.node);
+      if (!a || !b) return g;
+      const added = addNode(cut, this.registry, AVERAGE_COLOR, { x: Math.round((a.x + b.x) / 2), y: Math.round((a.y + b.y) / 2 + 60) });
+      mid = added.node.id;
+      // (the new node's id and the loop check: a picture cannot go round)
+      if (connectError(added.graph, this.registry, from, { node: mid, port: 'image' })) return g;
+      next = connect(added.graph, this.registry, from, { node: mid, port: 'image' });
+    }
+    if (connectError(next, this.registry, { node: mid, port: 'color' }, to)) return g;
+    this.toast(have ? 'Wired from your Average Color: this setting takes one color.' : 'Average Color added: this setting takes one color.', 'info');
+    return connect(next, this.registry, { node: mid, port: 'color' }, to);
   }
   moveLayerPure(g: GraphDoc, edgeId: string, delta: number): GraphDoc {
     return moveWire(g, edgeId, delta);

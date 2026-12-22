@@ -70,7 +70,17 @@ export function cloudMotion(wind: number, clock: { seconds: number; phase: numbe
 }
 
 /** The shader. `u.mode`: 0 = picture, 1 = cloud coverage as a mask. Colour inputs are straight sRGB. */
-export const CLOUDS_WGSL = /* wgsl */ `
+export interface CloudInks {
+  cloud: string;
+  shadow: string;
+  skyTop: string;
+  skyHor: string;
+  plain: string;
+}
+const OWN_INKS: CloudInks = { cloud: 'u.cloudC.rgb', shadow: 'u.shadowC.rgb', skyTop: 'u.skyTop.rgb', skyHor: 'u.skyHor.rgb', plain: 'u.plain.rgb' };
+
+/** The shader with the five colours given as WGSL expressions (inside `fx`, so they may read `uv`). */
+export const cloudsWgsl = (ink: CloudInks = OWN_INKS): string => /* wgsl */ `
 const PERIOD: i32 = ${PERIOD};
 fn pcell(i: vec3i, per: i32) -> f32 {
   let w = vec3i(((i.x % per) + per) % per, ((i.y % per) + per) % per, i.z);
@@ -123,11 +133,13 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     dens = floor(dens * u.bands + 0.5) / u.bands;
   }
   if (u.mode > 0.5) { return vec4f(dens, dens, dens, 1.0); }
-  let cloudCol = mix(u.shadowC.rgb, u.cloudC.rgb, lit);
+  let cloudCol = mix(${ink.shadow}, ${ink.cloud}, lit);
   var skyT = smoothstep(0.0, 1.0, uv.y);
   if (u.bands > 0.5) { skyT = floor(skyT * (u.bands + 1.0)) / (u.bands + 1.0); }
-  let sky = mix(u.skyTop.rgb, u.skyHor.rgb, skyT);
+  let sky = mix(${ink.skyTop}, ${ink.skyHor}, skyT);
   if (u.bg < 0.5) { return vec4f(mix(sky, cloudCol, dens), 1.0); }
   if (u.bg < 1.5) { return premul(vec4f(cloudCol, dens)); }
-  return vec4f(mix(u.plain.rgb, cloudCol, dens), 1.0);
+  return vec4f(mix(${ink.plain}, cloudCol, dens), 1.0);
 }`;
+
+export const CLOUDS_WGSL = cloudsWgsl();

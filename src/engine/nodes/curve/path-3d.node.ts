@@ -5,6 +5,7 @@ import { MAX_GPU_POINTS, pointsTexture, thin } from '../../lib/path-gpu';
 import { frameCamera, projectPoints } from '../../lib/path-preview';
 import { liftPath, pathOf, shapePoints, tiltAndLift, type PathShape } from '../../lib/path-shapes';
 import type { CameraValue, PathValue, Vec3 } from '../../types';
+import { wiredColors } from '../../lib/color-source';
 
 const SHAPES: { value: PathShape; label: string }[] = [
   { value: 'circle', label: 'Circle' },
@@ -51,7 +52,7 @@ export default defineNode({
     turns: { type: 'number', default: 3, min: 0.25, max: 20, step: 0.25, label: 'Turns', hint: 'Spiral: how many turns. Wave: how many waves.', visibleIf: (p) => p.shape === 'spiral' || p.shape === 'wave' },
     tilt: { type: 'number', default: 0, min: -90, max: 90, step: 1, unit: 'deg', label: 'Tilt', hint: 'Leans the whole curve forward or back.' },
     lift: { type: 'number', default: 0, min: -20, max: 20, softMin: -6, softMax: 6, step: 0.05, label: 'Raise', hint: 'Lifts the whole curve up (also lifts a drawn path off the ground).' },
-    color: { type: 'color', default: [0.62, 0.56, 1, 1], label: 'Line color' },
+    color: { type: 'color', perPixel: 'new', default: [0.62, 0.56, 1, 1], label: 'Line color' },
     width: { type: 'number', default: 8, min: 0.5, max: 100, softMax: 30, step: 0.5, unit: 'px', label: 'Line width' },
   },
   summary: (p, wired) => (wired?.has('path') ? `Lifted drawn path · ${p.size} wide` : `${SHAPES.find((s) => s.value === p.shape)?.label ?? p.shape} · ${p.size} wide`),
@@ -86,12 +87,16 @@ export default defineNode({
       }
     }
     const start = path.pts.length ? projectPoints([path.pts[0]], cam, ref.width, ref.height).uv[0] : [0.5, 0.5];
+    const cs = wiredColors(ctx, ['color']);
+    const ink = cs.at('color', 'u.c');
     const image = ctx.gpu.pass({
       label: 'path-3d',
       size: { width: ref.width, height: ref.height, unit: ref.unit },
-      textures: { pathPts: pointsTexture(ctx.gpu, uv), arrowPos: pointsTexture(ctx.gpu, arrows), arrowDir: pointsTexture(ctx.gpu, dirs) },
+      textures: { pathPts: pointsTexture(ctx.gpu, uv), arrowPos: pointsTexture(ctx.gpu, arrows), arrowDir: pointsTexture(ctx.gpu, dirs), ...cs.textures },
       uniforms: { n: uv.length, closed: path.closed, na: arrows.length, c: rgba(p.color), half: Math.max(p.width, 0.5) * 0.5, unit: ref.unit, start: [start[0], start[1]] },
-      wgsl: /* wgsl */ `
+      wgsl:
+        cs.wgsl +
+        /* wgsl */ `
 fn pathPt(i: i32) -> vec2f {
   let t = textureLoad(pathPts, vec2i(i, 0), 0);
   return (t.xy + t.zw) * u.size;
@@ -115,8 +120,9 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   var a = 0.0;
   if (u.n >= 2.0) {
     let cov = clamp(0.5 + u.half - dist2line(px), 0.0, 1.0);
-    col = u.c.rgb;
-    a = cov * u.c.a;
+    let lc = ${ink};
+    col = lc.rgb;
+    a = cov * lc.a;
   }
   // arrow heads: a small triangle pointing the way the path goes
   let s = 9.0 * u.unit + u.half * 3.0;

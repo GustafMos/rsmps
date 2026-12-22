@@ -8,7 +8,7 @@ import { sameGeometry } from './lib/layers';
 import { isCurve, normalizeCurve } from './lib/util-curve';
 import { onlyAffectIsOff, onlyAffectUniforms, onlyAffectWgsl, readOnlyAffect } from './lib/only-affect';
 import { drawDots } from './lib/points-rebuild';
-import { conversionFor, conversionWay, type ConvertEnv } from './conversions';
+import { conversionFor, conversionWay, type ConvertEnv, readsPerPixel } from './conversions';
 import { conversionStats, isPendingColor, runConversion } from './convert-run';
 import { Registry, canConnect, paramBundles, paramMotion, paramSocketType } from './define';
 import { DeviceReplacedError, Gpu } from './gpu/gpu';
@@ -20,7 +20,7 @@ import { activeProcess, deriveProcessStatus, isBackgroundCaching, isServable, pl
 import { effectiveWorkMode } from './lib/project-abilities';
 import { illegalCycleNodes } from './cycles';
 import { defOf, flattenGraph, groupData, groupDefOf, GROUP_TYPE, hasGroups, localId, nodeAtPath, PATH_SEP, resolveFlatTarget, storedCount, type FlatView } from './group';
-import type {
+import type { ColorParam,
   SocketType,
   AnyNodeDef,
   CanvasInfo,
@@ -1622,8 +1622,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         } else if (paramSocketType(def, port) && value !== null && fromType && fromType !== paramSocketType(def, port) && conversionFor(fromType, paramSocketType(def, port)!)) {
           const ptype = paramSocketType(def, port)!;
           const way = conversionWay(fromType, ptype, edge.convert)!;
-          // A per-pixel color param takes the picture itself (its default "picture → colors" way); every other way, and every other param, takes the converted value.
-          if (ptype === 'color' && (def.params[port] as { perPixel?: boolean }).perPixel && (way.id === 'picture-colors' || way.id === 'mask-colors')) {
+          // A per-pixel color param takes the picture itself (`readsPerPixel`); every other way, and every other param, takes the converted value.
+          if (ptype === 'color' && readsPerPixel((def.params[port] as ColorParam).perPixel, way.id)) {
             colorMaps[port] = fromType === 'mask' ? ({ ...(value as MaskValue), kind: 'image' } as ImageValue) : (value as ImageValue);
             sigs.push(`${port}=map:${up?.key}:${edge.from.port}`);
           } else {

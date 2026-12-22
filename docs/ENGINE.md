@@ -415,7 +415,7 @@ A wire may carry `Edge.convert` (a way id, `/^[a-z0-9-]{1,40}$/`) to pick anothe
 - `canConnect(from, to)` is `from === to || conversionFor(from, to) !== null`. Nothing else decides what can be joined.
 - The evaluator converts every wire whose two ends differ (inputs, params and `ctx.pull`) through `conversionWay(...)` and `runConversion(wayId, value, env)` in `src/engine/convert-run.ts`.
   Results that hold no texture are kept per (upstream result key + port, way id), so a still picture is converted once. The one special case kept in the engine: a `perPixel` color param
-  fed by the default picture/mask-to-color way takes the picture itself (`ctx.colorMaps`) instead of a converted value.
+  fed by a way for which `readsPerPixel` is true takes the picture itself (`ctx.colorMaps`) instead of a converted value.
 - To add a new pair or way: add the row in `conversions.ts` (Points rows in `lib/points-rules.ts`) and a runner under the same way id (`convert-run.ts`, Points runners in `lib/points-convert.ts`). No engine change.
   Never rename a shipped way id: it is saved in projects. `conversions.test.ts` checks the table.
 - **Picture → mask** (`image -> mask`, runners in `convert-run.ts`, pixels from `lib/image-to-mask.ts`, shared with the Image to Mask node). A channel is a mask: any picture wire may go into any Mask input (also the Mask socket the kernel adds for Only affect).
@@ -501,15 +501,23 @@ Terrain keeps its black wire and strip as the single exception. A node's strip c
 
 - **`crowd` socket (Swarm Night, the top-down survive-the-horde template).** A `CrowdValue` is parallel lists (`x`, `y`, `v`, `k`, `id`, `n`, plus a cheap `key` the engine uses as its signature, like `blocks`): Horde's enemies (`v` = health share 0..1), Auto Attack's `hits` (`v` = damage, `id` = enemy id) and `shots` (what to draw), Gem Drops' gems. All the steps are pure functions in `lib/horde.ts` (Walker, Horde, Auto Attack, Health, Gem Drops); the nodes are thin `keepsState` wrappers. The loops (the weapon hurts the horde it reads, Health's Dead stops the hero that moves the horde) are closed by Previous Value, which has a `Crowd` kind for this. Draw Arena sorts enemies and gems into a coarse grid on the CPU and uploads one small float texture, so a pixel only looks at nine cells. Walker's Position carries the arena size as its third number so the edge is drawn without a second wire. Test: `__tests__/horde-game.test.ts`.
 
-- **Pictures and colors are interchangeable.** The wiring rulebook (`CONVERSIONS`, see "Wiring rulebook") lists `image -> color`, `image -> mask`, `mask -> color`, `mask -> image` and `color -> image`; the runners are in `convert-run.ts`. (1) A color PARAM declared `perPixel: true`
+- **Pictures and colors are interchangeable.** The wiring rulebook (`CONVERSIONS`, see "Wiring rulebook") lists `image -> color`, `image -> mask`, `mask -> color`, `mask -> image` and `color -> image`; the runners are in `convert-run.ts`. **The rule (owner): a picture wired into a color is pixel by pixel unless there is an Average Color node in between.** (1) A color PARAM declared `perPixel`
   reads a wired picture pixel by pixel: the engine puts it in `ctx.colorMaps[key]` (a mask arrives as an image) and `ctx.params[key]` stays the node's own swatch. Use `colorSources(ctx, keys)`
-  from `lib/color-source.ts`: spread its `uniforms`/`textures` into `ctx.gpu.pass` and prepend its `wgsl`; the shader then calls `<key>_at(uv)` (straight sRGB rgba) where it used `u.<key>`. The picture is stretched
-  over the node's output frame and sampled with `sampleCrisp`. The WGSL differs only by which keys are wired. (2) Every other color slot (a color param without `perPixel`, a real `color` input such as
-  Separate Color) gets the picture's AVERAGE color (straight RGBA, alpha averaged, premultiplied average then un-premultiplied) from one 16x16 GPU reduction, kept per upstream result key + port in a
-  256-entry LRU on the Engine (`Engine.colorReductions` counts reductions), so a still picture is reduced once. The picture's identity is part of the node's key. (3) A `color` wire into an `image` input
+  from `lib/color-source.ts`: spread its `uniforms`/`textures` into `ctx.gpu.pass` and prepend its `wgsl`; the shader then calls `<key>_at(uv)` (straight sRGB rgba) where it used `u.<key>`
+  (`wiredColors` is the variant that leaves the shader and uniforms untouched while nothing is wired). The picture is stretched over the node's output frame and sampled with `sampleCrisp`.
+  The WGSL differs only by which keys are wired.
+  `perPixel: true` = it always did: an absent `convert` and the old default ways ('picture-colors' / 'mask-colors') are per pixel too. `perPixel: 'new'` = it learned it after projects were
+  saved with it: only 'picture-pixels' / 'mask-pixels' is per pixel, an absent `convert` still gives the average (`readsPerPixel` in `conversions.ts`). Give any setting you convert later `'new'`.
+  The editor writes the pixel way on a wire a person makes (`Editor.maskWay`); the chip menu offers "per pixel" and "average color".
+  (2) Every other color slot (a color param without `perPixel`, a real `color` input such as Separate Color) takes ONE color. A picture or mask a person wires there gets an **Average Color**
+  node (`math/average-color`) in between, with real wires in the same undo step (an Average Color already fed by that picture is reused; `lib/colorSlot.ts` decides). Old projects, and wires made
+  by code with no `convert`, still get the picture's AVERAGE color in the wire (straight RGBA, alpha averaged, premultiplied average then un-premultiplied) from one 16x16 GPU reduction, kept per
+  upstream result key + port in a 256-entry LRU on the Engine (`Engine.colorReductions` counts reductions), so a still picture is reduced once. The picture's identity is part of the node's key.
+  A wire with a pixel way keeps it through groups (`group.ts` flattening).
+  (3) A `color` wire into an `image` input
   (normal, multi or lazy / `ctx.pull`) arrives as a flat canvas-size picture, exactly Solid Color's output with nothing wired into Size from; it is made inside the consumer's GPU scope, so nothing is created when
   the color goes into a color slot. Solid Color is hidden (folded into the Color node, `math/color`, category Generate); old projects are unchanged. (4) New nodes with color params should use `colorSources`
-  and set `perPixel: true`. 3D nodes: a wired picture is not read per pixel on screen; it wraps the object like the Material's Color map: `withPictureColor(material, picture)` in `lib/gen-material.ts` (a Material that has its own Color map wins).
+  and set `perPixel: true` (`'new'` for a setting that already shipped). 3D nodes: a wired picture is not read per pixel on screen; it wraps the object like the Material's Color map: `withPictureColor(material, picture)` in `lib/gen-material.ts` (a Material that has its own Color map wins).
 
 - **`InputDef.sizedByFirst` (multi input): the first wire decides the frame for the others.** The engine evaluates the wires after the first with a sub-scope whose canvas is the first picture's size (`scopeSized`), so a Color or a generator with nothing in Size from, upstream of those wires only, is made that big (Stack Layers: Color -> Transform on a portrait picture covers the portrait). Nothing outside that input's wires sees it. Known limit: a `pull` at another proxy from inside that sub-scope falls back to the project frame.
 
