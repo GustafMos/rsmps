@@ -253,7 +253,9 @@ rsmps model check frame.recipe lens.recipe --gap lens,frame --view iso --size 25
 Each file is one part, named after the file. No GPU and no browser are needed. Exit status 1 when a recipe has an error.
 
 `model scene` is the `make_scene` tool of the [MCP server](MCP.md) without an assistant connection: a JSON file with
-`{ "parts": { name: { "recipe", "look" } }, "water": "rain" }` becomes a finished 3D project, offline.
+`{ "parts": { name: { "recipe", "look" } }, "water": "rain" }` becomes a finished 3D project, offline. It takes the whole request
+language (terrain, groups, copies, moving things, lamps, sky, sea, camera: handbook page `scene`) and writes the request beside the
+graph as `<name>.scene.json`; `{ "change": "goggles.scene.json", ... }` starts from it.
 
 ```
 rsmps model scene goggles.json --out goggles.rsmps.json --picture goggles.png

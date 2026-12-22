@@ -1,5 +1,8 @@
 /** NodeHost: the engine's Host for headless runs. Images through sharp, video and audio through ffmpeg. */
 import { statSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { dirname, join, normalize } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import type { Gpu } from '../engine/gpu/gpu';
 import type { AssetInfo, Host, ImageValue } from '../engine/types';
@@ -27,6 +30,9 @@ export interface NodeHostOptions {
   imageBudget?: number;
 }
 
+/** Where the app's own files (public/) can be: copied next to the bundle, beside dist-cli, or beside this source file. */
+const APP_FILES = ['.', '../public', '../../public'];
+
 export class NodeHost implements Host {
   private assets = new Map<string, AssetRecord>();
   private images = new Map<string, CachedFrame>();
@@ -45,6 +51,21 @@ export class NodeHost implements Host {
     private opts: NodeHostOptions,
   ) {
     this.budget = opts.imageBudget ?? 384 * 1024 * 1024;
+  }
+
+  /** A file the app ships (the built-in skies), read from disk. */
+  async appFile(path: string): Promise<Uint8Array | null> {
+    const rel = normalize(path);
+    if (rel.startsWith('..') || rel.startsWith('/')) return null;
+    const here = dirname(fileURLToPath(import.meta.url));
+    for (const root of APP_FILES) {
+      try {
+        return await readFile(join(here, root, rel));
+      } catch {
+        /* not here */
+      }
+    }
+    return null;
   }
 
   /** ffmpeg decoder processes spawned in total (tests assert that sequential playback uses one). */

@@ -7,14 +7,16 @@ import type { Registry } from '../engine/define';
 import { Engine } from '../engine/engine';
 import { Gpu, createHeadlessDevice } from '../engine/gpu/gpu';
 import { loadBooleans } from '../engine/lib/recipe';
-import type { GraphDoc, ImageValue, MaskValue } from '../engine/types';
+import { modelerShape } from '../engine/lib/recipe/node';
+import type { GraphDoc, ImageValue, MaskValue, ModelPart, ModelValue } from '../engine/types';
 import { errorMessage } from '../io/util';
 import { NodeHost } from './host';
 import { selectOutputs } from './render';
 
 export const MAX_TIMES = 4;
 export const MAX_SIZE = 2048;
-export const TIME_LIMIT_MS = 60000;
+/** MCP clients give up at 60 s. */
+export const TIME_LIMIT_MS = 55000;
 
 export interface PictureOptions {
   /** Seconds into the clip; several are joined side by side. */
@@ -29,9 +31,34 @@ export interface Picture {
   width: number;
   height: number;
   warnings: string[];
+  /** One line when the finished picture is largely pure white or nearly black (the worst of the times). */
+  tone?: string;
 }
 
-export type PictureRenderer = (graph: GraphDoc, opts: PictureOptions) => Promise<Picture>;
+/** How much of an RGB picture is blown to white (every channel over 250) and nearly black (every channel under 8), 0..1. */
+export function toneShares(rgb: Uint8Array): { white: number; black: number } {
+  let white = 0;
+  let black = 0;
+  for (let i = 0; i < rgb.length; i += 3) {
+    if (rgb[i] > 250 && rgb[i + 1] > 250 && rgb[i + 2] > 250) white++;
+    else if (rgb[i] < 8 && rgb[i + 1] < 8 && rgb[i + 2] < 8) black++;
+  }
+  const n = rgb.length / 3 || 1;
+  return { white: white / n, black: black / n };
+}
+
+export function toneLine(shares: { white: number; black: number }[]): string | undefined {
+  const white = Math.max(0, ...shares.map((s) => s.white));
+  const black = Math.max(0, ...shares.map((s) => s.black));
+  if (white > 0.03) return `! ${Math.round(white * 100)}% of the picture is blown out to white: lower sky.brightness, sun.strength or finish.exposure`;
+  if (black > 0.4) return `! ${Math.round(black * 100)}% of the picture is nearly black: raise sky.brightness, ambient, sun.strength or finish.exposure`;
+  return undefined;
+}
+
+export type PictureRenderer = ((graph: GraphDoc, opts: PictureOptions) => Promise<Picture>) & {
+  /** The 3D parts on the 3D Model output of these nodes at the start of the clip (make_scene measures what it cannot work out itself). */
+  measure?: (graph: GraphDoc, nodes: readonly string[]) => Promise<Map<string, ModelPart[]>>;
+};
 
 const NO_GPU = 'No picture: this computer has no usable graphics (WebGPU). Everything else works; open the link to see it.';
 
@@ -67,7 +94,22 @@ export function createPictureRenderer(registry: Registry, o: { device?: () => Pr
     return gpu;
   };
 
-  const render = async (input: GraphDoc, opts: PictureOptions, over: () => boolean): Promise<Picture> => {
+  /** The frames drawn so far side by side (one frame as it is). */
+  const join = async (frames: Buffer[], width: number, height: number, warnings: Set<string>): Promise<Picture> => {
+    const tone = toneLine(await Promise.all(frames.map(async (f) => toneShares(await sharp(f).removeAlpha().raw().toBuffer()))));
+    const total = width * frames.length + 4 * (frames.length - 1);
+    const png =
+      frames.length === 1
+        ? frames[0]
+        : await sharp({ create: { width: total, height, channels: 3, background: '#808080' } })
+            .composite(frames.map((input, i) => ({ input, left: i * (width + 4), top: 0 })))
+            .png()
+            .toBuffer();
+    return { png, width: total, height, warnings: [...warnings], ...(tone ? { tone } : {}) };
+  };
+
+  /** `by`: when the pictures should be done. `soFar` keeps what is drawn, for when the hard limit comes first. */
+  const render = async (input: GraphDoc, opts: PictureOptions, by: number, over: () => boolean, soFar: (make: () => Promise<Picture> | null) => void): Promise<Picture> => {
     const good = opts.quality === 'good';
     const size = Math.min(MAX_SIZE, Math.max(64, Math.round(opts.size ?? 512)));
     const times = (opts.times?.length ? opts.times : [0]).slice(0, MAX_TIMES);
@@ -84,11 +126,30 @@ export function createPictureRenderer(registry: Registry, o: { device?: () => Pr
         const assets = n.params.assets;
         if (!n.bypass && Array.isArray(assets)) for (const id of assets) if (typeof id === 'string') await host.register(id);
       }
+      // a 3D Modeler draws a plain cube when its recipe is bad, so say which and why
+      for (const n of graph.nodes) {
+        if (n.bypass || n.type !== 'modeler-3d') continue;
+        let shape = modelerShape(n.params);
+        if (shape.pending) {
+          await loadBooleans();
+          shape = modelerShape(n.params);
+        }
+        if (shape.error) warnings.add(`${n.label ?? n.id}: recipe error, a plain cube is drawn instead: ${shape.error}`);
+      }
       const frames: Buffer[] = [];
-      for (const t of times) {
+      soFar(() => (frames.length ? join([...frames], width, height, new Set([...warnings, `only ${frames.length} of ${times.length} times were drawn in time`])) : null));
+      let slowest = 0;
+      for (const [i, t] of times.entries()) {
         if (over()) break;
+        const started = performance.now();
+        // not another one when the ones so far took longer than what is left
+        if (frames.length && started + slowest * 0.8 > by) {
+          warnings.add(`only ${frames.length} of ${times.length} times were drawn in time`);
+          break;
+        }
         const seconds = Math.min(Math.max(0, t), graph.project.duration);
-        const res = await engine.evaluate({ graph, node: out.id, seconds, item: 0, itemCount: 1, proxy: 1, quality: 'final' });
+        const res = await engine.evaluate({ graph, node: out.id, seconds, item: 0, itemCount: 1, proxy: 1, quality: 'final', deadline: started + Math.max(0, by - started) / (times.length - i) });
+        for (const note of res.notes?.values() ?? []) if (/stopped at|no time for/.test(note)) warnings.add(note);
         for (const [id, msg] of res.errors) {
           const n = graph.nodes.find((x) => x.id === id);
           // the built-in skies are files the app downloads; only the studio is made in code
@@ -112,16 +173,9 @@ export function createPictureRenderer(registry: Registry, o: { device?: () => Pr
           dev.end();
           dev.release(v.texture);
         }
+        slowest = Math.max(slowest, performance.now() - started);
       }
-      const total = width * frames.length + 4 * (frames.length - 1);
-      const png =
-        frames.length === 1
-          ? frames[0]
-          : await sharp({ create: { width: total, height, channels: 3, background: '#808080' } })
-              .composite(frames.map((input, i) => ({ input, left: i * (width + 4), top: 0 })))
-              .png()
-              .toBuffer();
-      return { png, width: total, height, warnings: [...warnings] };
+      return await join(frames, width, height, warnings);
     } finally {
       engine.clear();
       host.dropCaches();
@@ -129,24 +183,57 @@ export function createPictureRenderer(registry: Registry, o: { device?: () => Pr
     }
   };
 
-  return (graph, opts) =>
+  const measure = async (graph: GraphDoc, ids: readonly string[]): Promise<Map<string, ModelPart[]>> => {
+    const run = async () => {
+      const dev = await open();
+      await loadBooleans();
+      const host = new NodeHost(dev, { sequenceFps: graph.project.fps });
+      const engine = new Engine(dev, registry, host);
+      try {
+        const out = new Map<string, ModelPart[]>();
+        for (const id of ids) {
+          const res = await engine.evaluate({ graph, node: id, port: 'model', seconds: 0, item: 0, itemCount: 1, proxy: 1, quality: 'preview' });
+          const v = res.value as ModelValue | null;
+          if (v?.kind === 'model') out.set(id, v.parts);
+        }
+        return out;
+      } finally {
+        engine.clear();
+        host.dropCaches();
+        host.close();
+      }
+    };
+    const done = tail.then(run);
+    tail = done.catch(() => undefined);
+    return done;
+  };
+
+  const draw: PictureRenderer = (graph, opts) =>
     new Promise<Picture>((resolve, reject) => {
+      const limit = o.limitMs ?? TIME_LIMIT_MS;
+      // counted from the ask (a picture may wait for the one before it); raytracing stops early enough to finish inside it
+      const end = performance.now() + limit;
+      const by = end - Math.max(limit * 0.15, Math.min(8000, limit * 0.4));
       let late = false;
-      const job = tail.then(async () => {
+      let partial: () => Promise<Picture> | null = () => null;
+      const timer = setTimeout(() => {
+        late = true;
+        const have = partial();
+        const nothing = new Error(`No picture: rendering took longer than ${Math.round(limit / 1000)} s. Ask for a smaller size, an earlier time or quality "quick".`);
+        if (have) have.then(resolve, () => reject(nothing));
+        else reject(nothing);
+      }, limit);
+      tail = tail.then(async () => {
         if (late) return;
-        const limit = o.limitMs ?? TIME_LIMIT_MS;
-        const timer = setTimeout(() => {
-          late = true;
-          reject(new Error(`No picture: rendering took longer than ${Math.round(limit / 1000)} s. Ask for a smaller size, an earlier time or quality "quick".`));
-        }, limit);
         try {
-          resolve(await render(graph, opts, () => late));
+          resolve(await render(graph, opts, by, () => late, (make) => (partial = make)));
         } catch (err) {
           reject(new Error(errorMessage(err)));
         } finally {
           clearTimeout(timer);
         }
       });
-      tail = job;
     });
+  draw.measure = measure;
+  return draw;
 }

@@ -3,6 +3,8 @@ import { simpleCamera } from '../../lib/gen-camera';
 import { applyCameraLight, cameraUniforms, FRAME_WGSL, LIGHT_FROM_CAMERA_PARAM, RAY_WGSL } from '../../lib/gen-3d';
 import { WATER_PRESETS, WATER_WAVES_WGSL, waveUniforms, type WaterLook } from '../../lib/water';
 import type { CameraValue, WaterValue } from '../../types';
+import { modelValue } from '../../lib/model-value';
+import { seaPart } from '../../lib/water-mesh';
 import { wiredColors } from '../../lib/color-source';
 import { isPerSecond } from '../../lib/rate-clock';
 
@@ -27,25 +29,26 @@ export default defineNode({
   title: 'Water Surface',
   category: 'elements',
   description:
-    'An ocean, lake or swimming pool with moving waves, foam, sky reflections and sun glints, placed in the 3D scene (y = -1 is where a default 3D Object sits). Add it and you see an animated ocean to the horizon. Pick a look in Look, or choose Custom to set the colors yourself. To drop 3D objects into it, tick them under Things in the water: they splash in and float.',
+    'An ocean, lake or swimming pool with moving waves, foam, sky reflections and sun glints, placed in the 3D scene (y = -1 is where a default 3D Object sits). Add it and you see an animated ocean to the horizon. Pick a look in Look, or choose Custom to set the colors yourself. To drop 3D objects into it, tick them under Things in the water: they splash in and float. Its 3D Model output is the same waves as a real surface inside a 3D Scene.',
   guide: {
     does: 'A moving water surface in your 3D scene: an endless ocean or a finite pool, with waves that loop exactly. It shows an ocean as soon as you add it, with nothing wired.',
     steps: [
       'Add it. You already see an animated ocean under a sky.',
-      'Pick a Look: Ocean, Calm lake, Stormy sea, Swimming pool or Tropical lagoon. Choose Custom to set the colors and wave shape yourself.',
-      'Use Wave height, Wind direction and Wave speed to taste. Turn off Sky behind to lay the water over other pictures.',
+      'Pick a Look: Ocean, Calm lake, Stormy sea, Swimming pool, Tropical lagoon or Custom. Wave height, Wind direction and Wave speed change the waves.',
+      'Inside a 3D Scene: wire 3D Model into the scene, so it mirrors the Sky and the models; wire Water into a Group 3D to make a boat ride it.',
       'To drop things in: select a 3D Object and press Put in water in its Water section (or tick it under Things in the water here). It falls, splashes, sinks a little and floats, rocking with the waves. This wires Physics and a Stack for you.',
     ],
     seeAlso: ['object-3d', 'physics', 'camera'],
   },
-  keywords: ['water', 'ocean', 'sea', 'lake', 'pool', 'waves', 'river', 'surface', 'liquid', 'swimming', 'lagoon', 'tropical', 'storm', 'foam', 'ripple', 'wave', 'reflection', 'sun glint', 'horizon', 'sky', '3d', 'plane', 'infinite', 'fake water'],
+  keywords: ['water', 'ocean', 'sea', 'lake', 'pool', 'waves', 'river', 'surface', 'liquid', 'swimming', 'lagoon', 'tropical', 'storm', 'foam', 'ripple', 'wave', 'reflection', 'sun glint', 'horizon', 'sky', '3d', 'plane', 'infinite', 'fake water', 'sea mesh', 'boat', 'float', 'reflective water'],
   inputs: {
     camera: { type: 'camera', label: 'Camera' },
     environment: { type: 'image', label: 'Sky picture (360°)' },
     under: { type: 'image', label: 'Seen through the water' },
   },
-  outputs: { image: { type: 'image', label: 'Image' }, water: { type: 'water', label: 'Water' }, depth: { type: 'image', label: 'Depth' } },
-  optionalOutputs: ['depth'],
+  outputs: { image: { type: 'image', label: 'Image' }, water: { type: 'water', label: 'Water' }, depth: { type: 'image', label: 'Depth' }, model: { type: 'model', label: '3D Model' } },
+  optionalOutputs: ['depth', 'model'],
+  skippableOutputs: ['image'],
   params: {
     preset: {
       type: 'enum',
@@ -77,6 +80,7 @@ export default defineNode({
     lightAzimuth: { type: 'number', default: 165, min: -180, max: 180, step: 1, unit: 'deg', label: 'Sun direction', group: 'Sun', hint: 'Left to right around you. 180 is straight ahead, so the sun glitters on the water in front of you.' },
     lightElevation: { type: 'number', default: 18, min: -10, max: 90, step: 1, unit: 'deg', label: 'Sun height', group: 'Sun', hint: 'Low sun = a long sparkling path on the water.' },
     ...LIGHT_FROM_CAMERA_PARAM,
+    seaSize: { advanced: true, type: 'number', default: 60, min: 2, max: 1000, softMax: 200, step: 1, scrubSpan: 100, label: 'Sea size', group: '3D Model', hint: 'For the 3D Model output: how wide the sea is, in scene units. Its triangles are smallest where the wired camera looks. A pool uses Pool half-size instead.', visibleIf: (p) => p.endless !== false },
   },
   summary: (p) => {
     const look = PRESET_NAMES[p.preset as string] ?? 'Custom';
@@ -341,7 +345,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   return vec4f(t, t, t, 1.0);
 }`;
     const cut = src.indexOf('fn fx(uv: vec2f, px: vec2f)');
-    const image = ctx.gpu.pass({ label: 'water-surface', size, uniforms, textures: { ...textures, ...cs.textures }, wgsl: src });
+    // only the 3D Model or the Water wired (a 3D Scene draws it): the picture is not made
+    const image = ctx.wants('image') ? ctx.gpu.pass({ label: 'water-surface', size, uniforms, textures: { ...textures, ...cs.textures }, wgsl: src }) : null;
     // depth: rgba16float, r = g = b = distance from the camera along the ray (scene units), a = 1 on water: same as 3D Object's depth output
     const depth = ctx.wants('depth') ? ctx.gpu.pass({ label: 'water-surface depth', size, uniforms, textures: { ...textures, ...cs.textures }, wgsl: src.slice(0, cut) + depthFx, format: 'rgba16float' }) : null;
     // The water as data (the Physics node floats things on it, the 3D nodes it drives draw themselves in it)
@@ -360,6 +365,15 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       foam: look.foam,
       foamColor: [0.93, 0.96, 0.98],
     };
-    return { image, water, depth };
+    let model = null;
+    if (ctx.wants('model')) {
+      // the finest triangles are where the camera looks (the middle without one)
+      const at = ctx.in.camera?.target;
+      const half = p.endless ? p.seaSize / 2 : p.halfSize;
+      const center: [number, number] = p.endless ? [0, 0] : [p.moveX, p.moveZ];
+      const focus: [number, number] = at ? [Math.max(center[0] - half * 0.8, Math.min(center[0] + half * 0.8, at[0])), Math.max(center[1] - half * 0.8, Math.min(center[1] + half * 0.8, at[2]))] : center;
+      model = modelValue([seaPart({ level: p.level, waves: water.waves, phase, center, half, focus, ...(ctx.in.camera ? { eye: ctx.in.camera.position } : {}), deep: water.deep, shallow: water.shallow, sky: { top: rgb3(look.skyTop), horizon: rgb3(look.skyHorizon) }, clarity: water.clarity, foam: water.foam, liveKey: `water|${ctx.path}` })]);
+    }
+    return { image, water, depth, model };
   },
 });

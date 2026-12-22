@@ -150,7 +150,7 @@
 
 .rs-sock[data-merge] { transform: scale(1.5); box-shadow: 0 0 0 2px var(--accent-hi); opacity: 1; filter: none; }
 .rs-sock[data-merge]::before {
-  content: 'stack'; position: absolute; right: 18px; top: -7px; padding: 1px 5px; background: var(--accent); color: #fff;
+  content: 'stack'; position: absolute; right: 18px; top: -7px; padding: 1px 5px; background: var(--accent); color: var(--accent-text);
   font: 600 11px var(--font-ui); border: 1px solid #000; white-space: nowrap; pointer-events: none;
 }
 .rs-sock[data-merge='mix']::before { content: 'mix'; }
@@ -159,7 +159,7 @@
 .rs-node[data-add-to] { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
 .rs-node[data-add-to]::before {
   content: '+ ' attr(data-add-to); position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 5; padding: 2px 8px;
-  background: var(--accent); color: #fff; font: 600 12px var(--font-ui); border: 1px solid #000; white-space: nowrap; pointer-events: none;
+  background: var(--accent); color: var(--accent-text); font: 600 12px var(--font-ui); border: 1px solid #000; white-space: nowrap; pointer-events: none;
 }
 .rs-node__kbd { position: absolute; left: 0; top: -22px; padding: 1px 6px; background: #2a2208; border: 1px solid var(--yellow); color: var(--yellow); font-size: var(--fs-xs); white-space: nowrap; pointer-events: none; }
 

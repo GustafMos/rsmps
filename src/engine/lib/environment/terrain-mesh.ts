@@ -156,6 +156,11 @@ export interface TerrainMeshOptions {
   floor?: number;
   /** Lower the whole surface by this much (a hidden stand-in must not poke through the land). */
   sink?: number;
+  /**
+   * Land higher than `level` (a terrain height) slopes down to it within `width` (a share of the land) of the four edges, so the open
+   * sheet does not end in mid air above a sea (where its dark underside shows like a floating slab).
+   */
+  edge?: { width: number; level: number };
 }
 
 const smooth = (a: number, b: number, x: number): number => {
@@ -187,7 +192,7 @@ const MESH_CACHE = new Map<string, ParsedModel>();
  */
 export function buildTerrainMesh(grid: HeightGrid, land: Land, o: TerrainMeshOptions): ParsedModel {
   const D = Math.max(1, Math.round(o.detail));
-  const key = [grid.key, land.width, land.height, land.cx, land.cz, land.baseY, D, o.look, o.picture, o.floor ?? 'x', o.sink ?? 0].join('|');
+  const key = [grid.key, land.width, land.height, land.cx, land.cz, land.baseY, D, o.look, o.picture, o.floor ?? 'x', o.sink ?? 0, o.edge ? `${o.edge.width},${o.edge.level}` : ''].join('|');
   const hit = MESH_CACHE.get(key);
   if (hit) {
     MESH_CACHE.delete(key);
@@ -206,7 +211,12 @@ export function buildTerrainMesh(grid: HeightGrid, land: Land, o: TerrainMeshOpt
     for (let i = 0; i < V; i++) {
       const u = i / D;
       const v = j / D;
-      y[j * V + i] = Math.max(floor, land.baseY + gridHeight(grid, u, v) * land.height) - sink;
+      let high = land.baseY + gridHeight(grid, u, v) * land.height;
+      if (o.edge && o.edge.width > 0) {
+        const low = land.baseY + o.edge.level * land.height;
+        if (high > low) high = low + (high - low) * smooth(0, o.edge.width, Math.min(u, 1 - u, v, 1 - v));
+      }
+      y[j * V + i] = Math.max(floor, high) - sink;
     }
   }
   const step = land.width / D;

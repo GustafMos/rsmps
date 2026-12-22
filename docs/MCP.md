@@ -98,7 +98,7 @@ one of them, it ticks that box for you, so you can see exactly what was changed.
 | `edit_graph` | Change a graph or a link: add or remove nodes, set settings, add or remove wires |
 | `check_graph` | Check a graph or link and describe it, without changing anything |
 | `check_model` | Build 3D shapes written as recipes and report their sizes, volumes and the gaps between them, with an optional small picture |
-| `make_scene` | Parts (a recipe and a look each) to a finished 3D graph in one call, with sizes and a picture; rain, pour or jelly if asked |
+| `make_scene` | A whole 3D scene from one request (shapes, terrain, groups, copies, moving things, lamps, sea, camera), with sizes and a picture |
 | `render_picture` | A PNG of any graph at one or a few times. Only when the server runs on your computer |
 
 A graph is described as nodes with short names and wires like `"clip.image -> tape.image"`. The server only creates
@@ -116,10 +116,20 @@ the wires that are written down: nothing is connected for you behind the scenes.
 Recipes may be in any unit (millimetres, say): the server measures the parts, scales the whole to fit, centres it, sets up
 materials, light and camera, and returns an editable link, the sizes in your units and a picture. Also: `jelly`, `view`
 (`front`, `threeQuarter`, `side`, `top`), `light`, `raytraced`, `picture` (`none`, `quick`, `good`), `save_to`.
-Looks are words ("frosted glass", "chrome", "red plastic"...) or `{ "base": "metal", "color": "#336699", "roughness": 0.4 }`.
+Looks are words ("frosted glass", "chrome", "red plastic", "glowing blue"...) or `{ "base": "metal", "color": "#336699", "roughness": 0.4 }`.
 
-Pictures need WebGPU on the computer the server runs on (over stdio). Without it everything else still works. One
-picture is drawn at a time, with a 60 second limit. Of the skies, only the studio can be drawn this way.
+### Whole scenes
+
+The same tool takes a scene, all in one unit of your choice: parts that are groups, other parts again, any 3D model node or
+terrain; copies (list, row, grid, ring, scatter) that can stand on another part; paths that vehicles ride with their wheels on
+the ramp; floating things; lamps (also inside a part), sun, sky, sea, haze, rain, camera moves, depth of field and finish. The
+answer says how big each part is and where it ended up, and warns about what looks wrong. It is all ordinary nodes. Ask for
+`handbook` page `scene` for every word and two full examples. To change a scene send only the difference:
+`{ "change": "last", "lights": { "lamp": { "brightness": 2 } } }` (or the path of the saved `.scene.json`). Limits: 200 parts,
+24 lamps, 512 KB. `edit_graph` can also draw the result (`picture`, `times`).
+
+Pictures need WebGPU on the computer the server runs on (over stdio). Without it everything else still works (sizes of
+terrain and model nodes are then estimated). One picture is drawn at a time, with a 60 second limit.
 
 ## 3D shapes from text
 

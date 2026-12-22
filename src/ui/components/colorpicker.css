@@ -15,7 +15,7 @@
 .rs-cp__modes { display: flex; flex: 1; border: 1px solid var(--line-strong); }
 .rs-cp__modes button { flex: 1; height: 24px; background: var(--bg-1); border: 0; border-right: 1px solid var(--line); color: var(--text-dim); font-size: var(--fs-xs); font-family: var(--font-mono); }
 .rs-cp__modes button:last-child { border-right: 0; }
-.rs-cp__modes button.is-on { background: var(--accent); color: #fff; }
+.rs-cp__modes button.is-on { background: var(--accent); color: var(--accent-text); }
 .rs-cp__row .rs-btn--icon { width: 24px; min-width: 24px; height: 24px; }
 .rs-cp__hex { width: 100%; text-transform: uppercase; }
 .rs-cp__nums { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; }
