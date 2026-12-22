@@ -1615,9 +1615,10 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
    * `wire` picks one wire of a `multi` input (0 = the first, in wire order; default 0): a lazy multi input is how an editing
    * node evaluates only the sources it actually shows. The result is only valid during this render call.
    * `duration` / `loop`: what everything upstream sees as the project length and loop setting (`time.duration`, `time.phase`, `time.loop`), for a node that gives its input a loop of its own (Repeat). Default: the project's own.
+   * `liveBy`: on a live source, how far back is measured: 'pictures' (default) counts the pictures drawn, 'clock' the seconds between them (lib/live-delay.ts).
    * `fractional`: keep sub-frame time (for motion blur); default rounds to the nearest frame. Upstream nodes still see a whole `time.frame`, but `time.seconds` and `time.phase` are fractional, so animation moves smoothly between frames.
    */
-  pull<K extends keyof I>(input: K, at?: { seconds?: number; wire?: number; proxy?: number; fractional?: boolean; duration?: number; loop?: boolean }): Promise<SocketValueMap[I[K]['type']] | null>;
+  pull<K extends keyof I>(input: K, at?: { seconds?: number; wire?: number; proxy?: number; fractional?: boolean; duration?: number; loop?: boolean; liveBy?: string }): Promise<SocketValueMap[I[K]['type']] | null>;
   /**
    * The project canvas (width, height, unit) as it is at an absolute proxy factor (1 = full resolution), using the engine's own rounding.
    * With `pull(input, { proxy })`: `proxy` evaluates the input as if the whole evaluation ran at that factor (sources decode that small, lengths

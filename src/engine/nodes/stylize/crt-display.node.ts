@@ -4,6 +4,7 @@ import { loopFrame } from '../../lib/fx-util';
 import { assertTextureSize } from '../../lib/pixel-gpu';
 import type { ImageValue } from '../../types';
 import { gaussianBlur } from '../filter/blur.node';
+import { liveDelayParam } from '../../lib/live-delay';
 
 /**
  * Parameter bundles for the look presets. A preset wins over the matching params below;
@@ -178,6 +179,7 @@ export default defineNode({
     noise: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Static noise', group: 'Screen', hint: 'Changes every frame; off by default.' },
     hum: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Hum bar', group: 'Screen', hint: 'A dark band rolling up the screen.' },
     humCycles: { advanced: true, type: 'number', default: 1, min: 1, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Hum bar speed', group: 'Screen', visibleIf: (p) => (p.hum as number) > 0 },
+    liveDelay: { ...liveDelayParam, visibleIf: (p) => (p.persistence as number) > 0 },
   },
   summary: (p) => (p.preset !== 'custom' ? `${p.preset} preset` : `${p.maskType} mask · ${Math.round(p.scanStrength * 100)}% lines`),
   async render(ctx) {
@@ -205,7 +207,7 @@ export default defineNode({
     if (ghosts > 0 && p.persistDecay > 0) {
       const frames: ImageValue[] = [];
       for (let k = 1; k <= ghosts; k++) {
-        const f = await pullFrames(ctx as never, 'image', -k);
+        const f = await pullFrames(ctx as never, 'image', -k, p.liveDelay);
         if (f && f.width === src.width && f.height === src.height) frames.push(f);
       }
       if (frames.length) {

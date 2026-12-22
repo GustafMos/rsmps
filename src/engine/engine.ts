@@ -552,9 +552,11 @@ export class Engine {
    * it "at frame - 3" only draws the camera's current picture again, after re-running everything between. So a time-shifted pull of such a
    * node is answered from this ring of its own recent results instead. Keyed by `liveKeyOf` (node + the evaluation's size / quality / item).
    */
-  private liveRings = new Map<string, { key: string; frame: number; outputs: Record<string, Value | null>; tv: boolean; bytes: number; layerBytes: number; textures: GPUTexture[]; sk?: string }[]>();
+  private liveRings = new Map<string, { key: string; frame: number; outputs: Record<string, Value | null>; tv: boolean; bytes: number; layerBytes: number; textures: GPUTexture[]; sk?: string; time: number }[]>();
   /** Rings someone asked to look back into: how far (this evaluation and the one before) and when last. Forgotten after 60 ticks unasked. */
-  private liveWanted = new Map<string, { depth: number; prevDepth: number; tick: number }>();
+  private liveWanted = new Map<string, { depth: number; prevDepth: number; tick: number; span: number; prevSpan: number; loop: number }>();
+  /** Project time (seconds) of the running evaluation: what a history entry records, for 'clock' look-backs. */
+  private rootSeconds = 0;
   private liveBytes = 0;
   /** Most entries one live history keeps. */
   static readonly LIVE_HISTORY_MAX = 120;
@@ -719,6 +721,7 @@ export class Engine {
     const { width: cw, height: ch } = proxySize(frame0, proxy);
     const fullCanvas = { width: Math.max(1, Math.round(frame0.width)), height: Math.max(1, Math.round(frame0.height)) };
     this.rootFrame = frame;
+    this.rootSeconds = req.seconds ?? 0;
     this.playingNow = !!req.playing && (req.quality ?? 'preview') === 'preview';
     // The picture format of this evaluation (see Scope.format). Only a High precision project asks the device anything.
     const pictureFormat: Scope['format'] = project.precision === 'high' && (await this.gpu.floatTargets()) ? 'rgba16float' : undefined;
@@ -1915,7 +1918,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
           for (const e of edges.filter((e) => e.to.port === input)) walk(e.from.node);
           return parts.sort().join(';');
         },
-        pull: async (input: string, at?: { seconds?: number; wire?: number; proxy?: number; fractional?: boolean; duration?: number; loop?: boolean }) => {
+        pull: async (input: string, at?: { seconds?: number; wire?: number; proxy?: number; fractional?: boolean; duration?: number; loop?: boolean; liveBy?: string }) => {
           if (part && (def.inputs as Record<string, { afterSlot?: true }>)[input]?.afterSlot) throw new Error(`${def.id}: the early part (slot outputs) may not read the afterSlot input "${input}"`);
           const edge = edges.filter((e) => e.to.port === input)[at?.wire ?? 0];
           if (!edge) return null;
@@ -1989,11 +1992,15 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
               // back <= 0: a pull into the future has no history to ask: it gets the current result, like a plain pull
               if (back > 0) {
                 const rk = this.liveKeyOf(edge.from.node, nowScope, lite, upPart);
-                this.liveWant(rk, back);
+                const clockBy = fromLive && at?.liveBy === 'clock';
+                const project = base.graph.project;
+                const total = project.loop ? clockOf(project).loopSeconds : 0;
+                const delay = back / project.fps;
+                this.liveWant(rk, back, clockBy ? delay : 0, total);
                 this.liveRecord(rk, nowScope, up, edge.from.node, lite, upPart); // it may have run before anybody asked for history
                 const ring = this.liveRings.get(rk);
                 // the oldest there is when the history is not that long yet: every echo shows the current picture and they part as it fills
-                const e = fromLive ? ring?.[Math.max(0, ring.length - 1 - back)] : ring?.find((x) => x.frame === keptFrame);
+                const e = !fromLive ? ring?.find((x) => x.frame === keptFrame) : clockBy && ring ? this.liveAtClock(ring, back, delay, total) : ring?.[Math.max(0, ring.length - 1 - back)];
                 if (e) up = { key: e.key, outputs: e.outputs, tv: e.tv };
               }
             }
@@ -2480,15 +2487,47 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
   }
 
   /** Someone pulls `back` frames into the past of this history: keep that many (this evaluation and the one before decide). */
-  private liveWant(rk: string, back: number): void {
+  private liveWant(rk: string, back: number, span = 0, loop = 0): void {
     const depth = Math.min(Engine.LIVE_HISTORY_MAX - 1, back);
     const w = this.liveWanted.get(rk);
-    if (!w) this.liveWanted.set(rk, { depth, prevDepth: 0, tick: this.tick });
+    if (!w) this.liveWanted.set(rk, { depth, prevDepth: 0, tick: this.tick, span, prevSpan: 0, loop });
     else if (w.tick !== this.tick) {
       w.prevDepth = w.depth;
       w.depth = depth;
+      w.prevSpan = w.span;
+      w.span = span;
+      w.loop = loop;
       w.tick = this.tick;
-    } else w.depth = Math.max(w.depth, depth);
+    } else {
+      w.depth = Math.max(w.depth, depth);
+      w.span = Math.max(w.span, span);
+      if (span) w.loop = loop;
+    }
+  }
+
+  /** Seconds from `then` to `now` of project time (the short way round: round the loop of `loop` seconds, 0 = no loop). */
+  private static liveAge(now: number, then: number, loop: number): number {
+    return loop ? (((now - then) % loop) + loop) % loop : now - then;
+  }
+
+  /**
+   * The 'clock' way back: the newest kept picture recorded at least `delay` seconds ago, else the oldest there is. While the project clock stands
+   * still (a paused player with a running camera) there are no seconds to measure, so pictures are counted instead.
+   */
+  private liveAtClock<T extends { time: number }>(ring: T[], back: number, delay: number, loop: number): T | undefined {
+    if (ring.length > 1 && ring[ring.length - 1].time === ring[ring.length - 2].time) return ring[Math.max(0, ring.length - 1 - back)];
+    for (let i = ring.length - 1; i >= 0; i--) if (Engine.liveAge(this.rootSeconds, ring[i].time, loop) >= delay - 1e-6) return ring[i];
+    return ring[0];
+  }
+
+  /** Entries (counted from the newest) a 'clock' look-back of `span` seconds needs kept: every younger one, and the one at or before it. */
+  private liveClockKeep(ring: { time: number }[], span: number, loop: number): number {
+    const n = ring.length;
+    if (!span || n < 2 || ring[n - 1].time === ring[n - 2].time) return 0;
+    const now = ring[n - 1].time;
+    let keep = 1;
+    while (keep < n && Engine.liveAge(now, ring[n - keep].time, loop) < span) keep++;
+    return keep;
   }
 
   /**
@@ -2572,7 +2611,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
     this.liveBytes += bytes + layerBytes;
     this.cacheBytes += bytes;
     this.holdLayers(r.outputs);
-    return { key: r.key, frame, outputs: r.outputs, tv: !!r.tv, bytes, layerBytes, textures: [...textures], sk };
+    return { key: r.key, frame, outputs: r.outputs, tv: !!r.tv, bytes, layerBytes, textures: [...textures], sk, time: this.rootSeconds };
   }
 
   private dropLiveEntry(e: { bytes: number; layerBytes?: number; textures: GPUTexture[]; outputs?: Record<string, Value | null> }, release: boolean): void {
@@ -2601,7 +2640,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         this.liveWanted.delete(rk);
         continue;
       }
-      const keep = Math.min(Engine.LIVE_HISTORY_MAX, Math.max(w.depth, w.prevDepth) + 1);
+      const keep = Math.min(Engine.LIVE_HISTORY_MAX, Math.max(Math.max(w.depth, w.prevDepth) + 1, ring ? this.liveClockKeep(ring, Math.max(w.span, w.prevSpan), w.loop) : 0));
       while (ring && ring.length > keep) this.dropLiveEntry(ring.shift()!, true);
     }
     const limit = this.cacheBudget * Engine.LIVE_HISTORY_SHARE;

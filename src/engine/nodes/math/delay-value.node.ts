@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import { pastFrame } from '../../lib/util-history';
+import { liveDelayParam } from '../../lib/live-delay';
 
 export default defineNode({
   id: 'delay-value',
@@ -30,6 +31,7 @@ export default defineNode({
       label: 'Delay in',
     },
     loopAware: { type: 'bool', default: true, label: 'Loop with project', hint: 'In a looping project the start borrows from the end. Turn off for live signals.' },
+    liveDelay: liveDelayParam,
   },
   summary: (p) => `${p.amount} ${p.units}`,
   async render(ctx) {
@@ -41,8 +43,8 @@ export default defineNode({
     const frame = pastFrame(clock, back, p.loopAware);
     const seconds = frame / fps;
     return {
-      value: ctx.in.value === null ? null : ((await ctx.pull('value', { seconds })) ?? ctx.in.value),
-      vector: ctx.in.vector === null ? null : ((await ctx.pull('vector', { seconds })) ?? ctx.in.vector),
+      value: ctx.in.value === null ? null : ((await ctx.pull('value', { seconds, liveBy: p.liveDelay })) ?? ctx.in.value),
+      vector: ctx.in.vector === null ? null : ((await ctx.pull('vector', { seconds, liveBy: p.liveDelay })) ?? ctx.in.vector),
     };
   },
 });

@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import { blendSlices, pullSliceFrames } from '../../lib/time-slices';
+import { liveDelayParam } from '../../lib/live-delay';
 
 export default defineNode({
   id: 'slit-scan',
@@ -44,6 +45,7 @@ export default defineNode({
     smooth: { type: 'number', default: 0.8, min: 0, max: 1, step: 0.01, label: 'Smooth slices', hint: '0 = hard bands, 1 = blended.' },
     offset: { type: 'number', perFrame: 'count', default: 0, min: -300, max: 300, softMax: 60, step: 1, integer: true, label: 'Start offset', hint: 'Shifts every delay. Negative = the near end already looks into the past.' },
     reverse: { type: 'bool', default: false, label: 'Reverse' },
+    liveDelay: liveDelayParam,
   },
   summary: (p) => `${p.slices} slices over ${p.range} frames`,
   async render(ctx) {
@@ -51,7 +53,7 @@ export default defineNode({
     const n = Math.max(2, Math.round(p.slices));
     const step = p.range / (n - 1);
     const offsets = Array.from({ length: n }, (_, k) => -Math.round(k * step) + Math.round(p.offset));
-    const slices = await pullSliceFrames(ctx as never, 'image', offsets);
+    const slices = await pullSliceFrames(ctx as never, 'image', offsets, p.liveDelay);
     // Every slice is the same picture (a still): the blend weights sum to 1, so the result is the input itself.
     if (slices.every((s) => s === slices[0])) return { image: ctx.in.image };
     const dir = ['rows', 'columns', 'radial'].indexOf(p.direction);

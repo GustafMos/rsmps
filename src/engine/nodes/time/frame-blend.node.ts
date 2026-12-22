@@ -1,6 +1,7 @@
 import { defineNode } from '../../define';
 import { blendImages, wrapSeconds } from '../../lib/util-time';
 import type { ImageValue } from '../../types';
+import { liveDelayParam } from '../../lib/live-delay';
 
 export default defineNode({
   id: 'frame-blend',
@@ -33,6 +34,7 @@ export default defineNode({
       ],
       label: 'Weighting',
     },
+    liveDelay: liveDelayParam,
   },
   summary: (p) => `±${p.radius} frames`,
   async render(ctx) {
@@ -47,7 +49,7 @@ export default defineNode({
       if (k === 0) continue;
       const target = now + k / fps;
       const seconds = loop ? wrapSeconds(target, duration, fps) : Math.max(0, target);
-      const frame = await ctx.pull('image', { seconds });
+      const frame = await ctx.pull('image', { seconds, liveBy: p.liveDelay });
       if (!frame) continue;
       images.push(frame);
       weights.push(p.shape === 'box' ? 1 : p.radius + 1 - Math.abs(k));

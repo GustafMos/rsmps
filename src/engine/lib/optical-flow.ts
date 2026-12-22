@@ -216,14 +216,15 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 
 /** The input at absolute project frame `frame` (wrapped around the loop when the project loops, clamped at 0 otherwise). Null when it is missing or another size. */
 export async function pullFrameAbs(
-  ctx: { time: { fps: number; duration: number; loopSeconds?: number; loop: boolean }; pull(input: never, at: { seconds: number }): Promise<unknown> },
+  ctx: { time: { fps: number; duration: number; loopSeconds?: number; loop: boolean }; pull(input: never, at: { seconds: number; liveBy?: string }): Promise<unknown> },
   input: string,
   frame: number,
   like: { width: number; height: number },
+  liveBy?: string,
 ): Promise<ImageValue | null> {
   const t = ctx.time;
   const total = Math.max(1, Math.round((t.loopSeconds ?? t.duration) * t.fps));
   const f = t.loop ? ((frame % total) + total) % total : Math.max(0, frame);
-  const v = (await ctx.pull(input as never, { seconds: f / t.fps })) as ImageValue | null;
+  const v = (await ctx.pull(input as never, { seconds: f / t.fps, liveBy })) as ImageValue | null;
   return v && typeof v === 'object' && 'texture' in v && v.width === like.width && v.height === like.height ? v : null;
 }

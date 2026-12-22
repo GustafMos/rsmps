@@ -183,7 +183,9 @@ also proves the WGSL is valid.
   While a preview PLAYS, such a pull of something that is not a live source is answered from the pictures that node was already drawn at
   (its history) when it holds exactly that frame for the graph as it is now (`Engine.exactKey`: everything upstream, frame, item); a frame it
   does not hold is drawn once and kept, so playback shows what the export will. `Engine.playbackHistory = 'nearest'` (tests, benchmarks) shows
-  the kept picture at or before the frame instead. A live source has no past to draw: its history is read by `liveBy` (below).
+  the kept picture at or before the frame instead. A live source has no past to draw: its history is read by `ctx.pull(input, { seconds, liveBy })`:
+  'pictures' (default) counts the pictures drawn, 'clock' takes the newest one drawn at least that long (project time) ago. A node that looks back
+  in time and does not hold moments adds the `liveDelay` setting (`lib/live-delay.ts`) and passes it as `liveBy`.
 - Batch: the graph runs once per item. `media-in` picks its asset by `ctx.item.index`. Nodes never
   see lists of images.
 - Proxy: during playback the engine may run at reduced resolution. Nodes need do nothing: sources
