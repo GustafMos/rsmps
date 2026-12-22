@@ -3,7 +3,7 @@ import { isDesktop } from '../../../io/desktop';
 import { isBetaEnabled, setBetaEnabled } from '../../../io/updates';
 import { resetAll as resetShortcuts } from '../../keymap';
 import { saveWireStyle } from '../../graph/controller';
-import { PREVIEW_KEY } from '../../responsive/deviceDefaults';
+import { PREVIEW_KEY, resetPreviewScale } from '../../responsive/deviceDefaults';
 import { readStartScreenPref, saveStartScreenPref } from '../../start/startOpen';
 import { useApp } from '../../store/context';
 import { getLive } from '../../store/live';
@@ -44,7 +44,7 @@ export function GeneralSection() {
     resetAppSettings();
     audioOutputStore.set('');
     void io.devices.setAudioOutput('');
-    io.player.setProxy('auto');
+    resetPreviewScale(io);
     io.memoryBudget.auto();
     io.memoryBudget.ramBudget.auto();
     io.memoryBudget.cacheQuality.set('compressed');

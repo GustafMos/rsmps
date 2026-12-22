@@ -231,6 +231,49 @@ fn main(@builtin(global_invocation_id) id: vec3u, @builtin(num_workgroups) nw: v
 }
 `;
 
+/**
+ * Where one drop (or splash bead) is in the picture: head, dir, len, rad, alpha in picture pixels. Both draws (flat, and draw3d.ts) use this
+ * text inside their vertex shader, with `d`, `kind`, `part`, `ii` and `u.size / widthPx / shutter / grav` in scope.
+ */
+export const DROP_SHAPE = /* wgsl */ `  let z = d.pos.z;
+  let s = 0.35 + 1.25 * z;
+  let w = max(u.widthPx * s, 0.05);
+  var head = d.pos.xy * u.size;
+  var dir = vec2f(0.0, 1.0);
+  var len = 0.0;
+  var rad = max(w * 0.5, 0.6);
+  var alpha = min(1.0, w / 1.2);
+  if (kind < 1.5) {
+    let vp = d.vel.xy * u.size.y;
+    let sp = length(vp);
+    if (sp > 0.001) { dir = vp / sp; }
+    len = sp * u.shutter;
+    alpha *= mix(0.3, 0.8, z);
+    if (d.vel.w < 0.0) { rad = max(w * 0.65, 0.8); len *= 1.5; alpha = min(1.0, alpha * 1.8); }
+  } else if (kind < 2.5) {
+    let vp = d.vel.xy * u.size.y;
+    let sp = length(vp);
+    if (sp > 0.001) { dir = vp / sp; }
+    len = min(sp * u.shutter, w * 3.0);
+    rad = max(w * 0.85, 1.0);
+    alpha = min(1.0, alpha * 1.3) * clamp((d.vel.w - d.pos.w) * 5.0, 0.0, 1.0);
+  } else {
+    // a splash: three beads thrown up and out from where the drop hit
+    let t = d.pos.w;
+    let r = hashU(ii * 13u + part);
+    let v0 = vec2f((rnd(r, 1u) - 0.5) * 0.9 + d.vel.x, -(0.25 + 0.55 * rnd(r, 2u))) * s;
+    head += (v0 * t + vec2f(0.0, 0.5 * 4.0 * u.grav * s * t * t)) * u.size.y;
+    let vp = (v0 + vec2f(0.0, 4.0 * u.grav * s * t)) * u.size.y;
+    let sp = length(vp);
+    if (sp > 0.001) { dir = vp / sp; }
+    len = min(sp * u.shutter * 0.6, w * 4.0);
+    rad = max(w * 0.6, 0.8);
+    alpha *= clamp(1.0 - t / d.vel.w, 0.0, 1.0);
+  }
+`;
+
+export const DRAW_COMMON = COMMON;
+
 const DRAW = /* wgsl */ `${COMMON}
 struct V { size: vec2f, widthPx: f32, shutter: f32, color: vec4f, opacity: f32, grav: f32, rings: f32, pad1: f32 }
 @group(0) @binding(0) var<uniform> u: V;
@@ -254,56 +297,24 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Out {
   let part = vi / 6u;
   if (kind < 0.5 || (part > 0u && kind < 2.5) || (part == 3u && u.rings <= 0.0)) { return o; }
   let corner = array<vec2f, 6>(vec2f(0, -1), vec2f(1, -1), vec2f(0, 1), vec2f(0, 1), vec2f(1, -1), vec2f(1, 1))[vi % 6u];
-  let z = d.pos.z;
-  let s = 0.35 + 1.25 * z;
-  let w = max(u.widthPx * s, 0.05);
-  var head = d.pos.xy * u.size;
-  var dir = vec2f(0.0, 1.0);
-  var len = 0.0;
-  var rad = max(w * 0.5, 0.6);
-  var alpha = min(1.0, w / 1.2);
-  if (kind < 1.5) {
-    let vp = d.vel.xy * u.size.y;
-    let sp = length(vp);
-    if (sp > 0.001) { dir = vp / sp; }
-    len = sp * u.shutter;
-    alpha *= mix(0.3, 0.8, z);
-    if (d.vel.w < 0.0) { rad = max(w * 0.65, 0.8); len *= 1.5; alpha = min(1.0, alpha * 1.8); }
-  } else if (kind < 2.5) {
-    let vp = d.vel.xy * u.size.y;
-    let sp = length(vp);
-    if (sp > 0.001) { dir = vp / sp; }
-    len = min(sp * u.shutter, w * 3.0);
-    rad = max(w * 0.85, 1.0);
-    alpha = min(1.0, alpha * 1.3) * clamp((d.vel.w - d.pos.w) * 5.0, 0.0, 1.0);
-  } else if (part == 3u) {
+  if (part == 3u) {
     // a ring spreading where the drop hit water or ground: only where the surface faces up (it keeps coming nearer below)
     let t = d.pos.w;
+    let rw = max(u.widthPx * (0.35 + 1.25 * d.pos.z), 0.05);
+    let at0 = d.pos.xy * u.size;
     let dims = vec2f(textureDimensions(depthTex));
     let at = vec2i(clamp(d.pos.xy * dims, vec2f(0.0), dims - 1.0));
     let below = min(at.y + 12, i32(dims.y) - 1);
     if (textureLoad(depthTex, vec2i(at.x, below), 0).r - textureLoad(depthTex, at, 0).r < 0.008) { return o; }
-    let grow = (2.0 + 9.0 * t / d.vel.w) * w;
-    let q = head + vec2f(corner.x * 2.0 - 1.0, corner.y * 0.34) * (grow + 2.0);
+    let grow = (2.0 + 9.0 * t / d.vel.w) * rw;
+    let q = at0 + vec2f(corner.x * 2.0 - 1.0, corner.y * 0.34) * (grow + 2.0);
     o.clip = vec4f(q.x / u.size.x * 2.0 - 1.0, 1.0 - q.y / u.size.y * 2.0, 0.0, 1.0);
-    o.local = vec2f(q.x - head.x, (q.y - head.y) / 0.34);
-    o.shape = vec3f(-1.0, grow, u.rings * alpha * clamp(1.0 - t / d.vel.w, 0.0, 1.0));
-    o.z = z + 0.02;
+    o.local = vec2f(q.x - at0.x, (q.y - at0.y) / 0.34);
+    o.shape = vec3f(-1.0, grow, u.rings * min(1.0, rw / 1.2) * clamp(1.0 - t / d.vel.w, 0.0, 1.0));
+    o.z = d.pos.z + 0.02;
     return o;
-  } else {
-    // a splash: three beads thrown up and out from where the drop hit
-    let t = d.pos.w;
-    let r = hashU(ii * 13u + part);
-    let v0 = vec2f((rnd(r, 1u) - 0.5) * 0.9 + d.vel.x, -(0.25 + 0.55 * rnd(r, 2u))) * s;
-    head += (v0 * t + vec2f(0.0, 0.5 * 4.0 * u.grav * s * t * t)) * u.size.y;
-    let vp = (v0 + vec2f(0.0, 4.0 * u.grav * s * t)) * u.size.y;
-    let sp = length(vp);
-    if (sp > 0.001) { dir = vp / sp; }
-    len = min(sp * u.shutter * 0.6, w * 4.0);
-    rad = max(w * 0.6, 0.8);
-    alpha *= clamp(1.0 - t / d.vel.w, 0.0, 1.0);
   }
-  let along = select(-len - rad - 1.0, rad + 1.0, corner.x > 0.5);
+${DROP_SHAPE}  let along = select(-len - rad - 1.0, rad + 1.0, corner.x > 0.5);
   let across = corner.y * (rad + 1.0);
   let pos = head + dir * along + vec2f(-dir.y, dir.x) * across;
   o.clip = vec4f(pos.x / u.size.x * 2.0 - 1.0, 1.0 - pos.y / u.size.y * 2.0, 0.0, 1.0);
@@ -342,6 +353,8 @@ export class RainRun {
   private queue: Promise<unknown> = Promise.resolve();
   private gone = false;
   lastUse = 0;
+  /** What the wired-camera drawing keeps of a live picture (backdrop.ts), let go with the run. */
+  backdrop: { dispose(): void } | null = null;
   /** Steps taken since the last rebuild from empty (tests). */
   stepped = 0;
 
@@ -462,6 +475,8 @@ export class RainRun {
   dispose(): void {
     if (this.gone) return;
     this.gone = true;
+    this.backdrop?.dispose();
+    this.backdrop = null;
     this.gpu.destroyBuffer(this.buffer);
     this.gpu.destroyBuffer(this.uni);
   }

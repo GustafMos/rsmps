@@ -13,7 +13,7 @@ import { RenderPause } from '../transport/RenderPause';
 import { Readout, Scrubber } from '../transport/Transport';
 import { RecordButton } from '../timeline/RecordButton';
 import { useApp, useEd, usePlayer } from '../store/context';
-import { PREVIEW_SCALES, loadPreviewScale, savePreviewScale, type PreviewScale } from './deviceDefaults';
+import { PREVIEW_SCALES, currentPreviewScale, savePreviewScale, type PreviewScale } from './deviceDefaults';
 import { Sheet } from './Sheet';
 
 const hasAudioSockets = (def: { outputs: unknown; inputs: unknown } | undefined): boolean =>
@@ -73,7 +73,7 @@ function TransportSheet({ onClose }: { onClose: () => void }) {
   const hasAudio = useEd((s) => s.graph.nodes.some((n) => hasAudioSockets(io.registry.get(n.type))));
   const audio = usePlayer((s) => s.audio);
   const fc = usePlayer((s) => s.fillCache);
-  const [scale, setScale] = useState<PreviewScale>(() => loadPreviewScale(typeof localStorage === 'undefined' ? null : localStorage) ?? 'auto');
+  const [scale, setScale] = useState<PreviewScale>(() => currentPreviewScale());
   return (
     <Sheet title="Playback" onClose={onClose}>
       <div className="rs-sheet__grid">

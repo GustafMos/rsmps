@@ -73,6 +73,20 @@ export function getDepthAiService(): DepthAiService | null {
   return service;
 }
 
+let readyHint: boolean | null = null;
+
+/**
+ * Is the model on this computer, as last heard from the model store? Null = not known. Set by the app when the model arrives or is removed
+ * (src/io/depth-ai.ts), for what cannot wait for `modelReady()`: a node's summary line, and Live Depth's "ask again now".
+ */
+export function setDepthAiReadyHint(v: boolean | null): void {
+  readyHint = v;
+}
+
+export function depthAiReadyHint(): boolean | null {
+  return readyHint;
+}
+
 /** Sentences shown when the job cannot start (the panel and the command line print them as they are). */
 export const DEPTH_AI_MESSAGES = {
   noRuntime:

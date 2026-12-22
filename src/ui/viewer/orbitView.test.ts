@@ -199,6 +199,40 @@ describe('withWorkCamera: content nodes keep what is wired into them', () => {
   });
 });
 
+describe('withWorkCamera: Rain', () => {
+  const turned = (g: GraphDoc, view: string, selection: string[] = []) => overriddenNodes(g, view, registry, orbitScope(g, [], selection, registry)).map((o) => [...o.path, o.id].join('/')).sort();
+  const rain = () => node('r', 'rain-on-depth');
+
+  it('over a flat picture, or nothing, Rain is turned', () => {
+    expect(turned(doc([rain()], []), 'r')).toEqual(['r']);
+    const g = doc([node('b', 'blur'), rain()], [edge('e1', 'b', 'image', 'r', 'image')]);
+    expect(turned(g, 'r')).toEqual(['r']);
+    expect(turned(g, 'r', ['r'])).toEqual(['r']);
+  });
+
+  it('over a 3D picture or depth, the scene is turned and Rain is not, selected or not', () => {
+    for (const port of ['image', 'depth']) {
+      const g = doc([node('s', 'scene-3d'), node('b', 'blur'), rain()], [edge('e1', 's', 'image', 'b', 'image'), edge('e2', 'b', 'image', 'r', port)]);
+      for (const selection of [[], ['r'], ['s']]) expect(turned(g, 'r', selection)).toEqual(['s']);
+    }
+    // a 3D object's own picture, too
+    expect(turned(doc([node('o', 'object-3d'), rain()], [edge('e1', 'o', 'image', 'r', 'image')]), 'r')).toEqual(['o']);
+  });
+
+  it('across a group border, both ways', () => {
+    const inPort = [{ id: 'in', name: 'In', type: 'image' }];
+    const outPort = [{ id: 'out', name: 'Out', type: 'image' }];
+    const inner = node('g', GROUP_TYPE, { kind: 'group', nodes: [rain()], edges: [edge('i1', GROUP_IN, 'in', 'r', 'image'), edge('i2', 'r', 'image', GROUP_OUT, 'out')], inputs: inPort, outputs: outPort, exposed: [] });
+    const fed = doc([node('s', 'scene-3d'), inner], [edge('e1', 's', 'image', 'g', 'in')]);
+    expect(turned(fed, 'g')).toEqual(['s']);
+    expect(turned({ ...fed, nodes: [...fed.nodes, node('b', 'blur')], edges: [...fed.edges, edge('e2', 'g', 'out', 'b', 'image')] }, 'b')).toEqual(['s']);
+    expect(turned(fed, 'g/r')).toEqual([]);
+    expect(turned(doc([inner], []), 'g')).toEqual(['g/r']);
+    const scene = node('g', GROUP_TYPE, { kind: 'group', nodes: [node('s', 'scene-3d')], edges: [edge('i1', 's', 'image', GROUP_OUT, 'out')], inputs: [], outputs: outPort, exposed: [] });
+    expect(turned(doc([scene, rain()], [edge('e1', 'g', 'out', 'r', 'image')]), 'r')).toEqual(['g/s']);
+  });
+});
+
 describe('the Viewport Camera node', () => {
   it('replaces the view fields and keeps what else the incoming camera carries', () => {
     const base = { ...(camera.render!({ params: { ...Object.fromEntries(Object.entries(camera.params).map(([k, p]) => [k, (p as { default: unknown }).default])), lightOn: true }, in: {}, time: { phase: 0 } } as never) as { camera: CameraValue }).camera };

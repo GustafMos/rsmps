@@ -112,9 +112,11 @@ export const inScope = (scope: OrbitScope | null | undefined, path: readonly str
 export function orbitScope(graph: GraphDoc, path: readonly string[], selection: readonly string[], registry: Reg): OrbitScope | null {
   if (!selection.length) return null;
   let level: Level = { nodes: graph.nodes, edges: graph.edges };
+  let outside = nothingOutside;
   for (const id of path) {
     const g = level.nodes.find((n) => n.id === id && n.type === GROUP_TYPE);
     if (!g) return null;
+    outside = outsideOf(registry, level, g, outside);
     const d = groupData(g);
     level = { nodes: d.nodes, edges: d.edges };
   }
@@ -131,6 +133,8 @@ export function orbitScope(graph: GraphDoc, path: readonly string[], selection: 
       continue;
     }
     if (!takesCamera(registry, n) && !makesScene(registry, n)) continue;
+    // Rain over a 3D picture is not the 3D thing: selecting it moves what it rains on
+    if (leftToUpstream(registry, level, n, outside)) continue;
     picked.push(n);
     // follow the chain downstream: scene parts are passed through, a node that takes a camera is where it ends
     const seen = new Set<string>();
@@ -165,6 +169,44 @@ interface Level {
 
 /** Output types that are not a picture: a part that reaches the view only through these draws nothing the view shows (a 3D Scene draws its parts with its own camera). */
 const NOT_PICTURE = new Set([...SCENE_TYPES, 'points']);
+
+/**
+ * Rain stands its picture up as a relief in its own 3D, but only when that picture and its depth are flat. When either is drawn by a node that
+ * is itself turned (a 3D Scene), that node gets the camera and Rain does not, or the scene would turn twice.
+ */
+const RELIEF_NODES: ReadonlySet<string> = new Set(['rain-on-depth']);
+
+/** Is the group input `port` (of the level a node lives on) drawn by a 3D node outside? */
+type Outside = (port: string) => boolean;
+const nothingOutside: Outside = () => false;
+
+/** Is any of these wires drawn, however far up, by a node that takes a camera? */
+function drawnIn3d(registry: Reg, level: Level, wires: readonly Edge[], outside: Outside, seen = new Set<string>()): boolean {
+  return wires.some((e) => {
+    if (e.from.node === GROUP_IN) return outside(e.from.port);
+    const src = level.nodes.find((n) => n.id === e.from.node);
+    if (!src) return false;
+    const out = (defOf(registry, src)?.outputs as Record<string, { type: string }> | undefined)?.[e.from.port];
+    if (out && NOT_PICTURE.has(out.type)) return false;
+    if (takesCamera(registry, src)) return true;
+    const key = `${src.id}:${e.from.port}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    const into = level.edges.filter((x) => x.to.node === src.id);
+    if (src.type !== GROUP_TYPE) return drawnIn3d(registry, level, into, outside, seen);
+    const d = groupData(src);
+    const inner = d.edges.filter((x) => x.to.node === GROUP_OUT && x.to.port === e.from.port);
+    return drawnIn3d(registry, { nodes: d.nodes, edges: d.edges }, inner, outsideOf(registry, level, src, outside));
+  });
+}
+
+/** `Outside` for the inside of `group`, which lives on `level`. */
+const outsideOf = (registry: Reg, level: Level, group: NodeInstance, outside: Outside): Outside => (port) =>
+  drawnIn3d(registry, level, level.edges.filter((e) => e.to.node === group.id && e.to.port === port), outside);
+
+/** A relief node whose picture is already 3D: Orbit view leaves it alone. */
+const leftToUpstream = (registry: Reg, level: Level, node: NodeInstance, outside: Outside): boolean =>
+  RELIEF_NODES.has(node.type) && drawnIn3d(registry, level, level.edges.filter((e) => e.to.node === node.id), outside);
 
 /** How the upstream walk treats content nodes: where it is (for the scope) and whether to stop at them at all. */
 interface Walk {
@@ -227,7 +269,7 @@ function upstreamOf(edges: readonly Edge[], seeds: readonly string[], nodes: rea
 }
 
 /** Rewrite one level: the nodes in `up` get the work camera. Returns the same objects when nothing changed. */
-function rewriteLevel(level: Level, up: ReadonlySet<string>, cam: Partial<CameraValue>, registry: Reg, path: string[], found: Overridden[], idOf: (n: NodeInstance) => string, scope: OrbitScope | null = null): Level {
+function rewriteLevel(level: Level, up: ReadonlySet<string>, cam: Partial<CameraValue>, registry: Reg, path: string[], found: Overridden[], idOf: (n: NodeInstance) => string, scope: OrbitScope | null = null, outside: Outside = nothingOutside): Level {
   let nodes = level.nodes;
   let edges = level.edges;
   const taken = new Set(nodes.map((n) => n.id));
@@ -248,14 +290,14 @@ function rewriteLevel(level: Level, up: ReadonlySet<string>, cam: Partial<Camera
       const d = groupData(n);
       const inner = { nodes: d.nodes, edges: d.edges };
       const feeding = pictureFeed(n).map((e) => e.from.node);
-      const next = rewriteLevel(inner, upstreamOf(d.edges, feeding, d.nodes, { registry, path: [...path, n.id], scope, stop: true }), cam, registry, [...path, n.id], found, idOf, scope);
+      const next = rewriteLevel(inner, upstreamOf(d.edges, feeding, d.nodes, { registry, path: [...path, n.id], scope, stop: true }), cam, registry, [...path, n.id], found, idOf, scope, outsideOf(registry, level, n, outside));
       if (next.nodes !== inner.nodes || next.edges !== inner.edges) {
         if (nodes === level.nodes) nodes = [...nodes];
         nodes[nodes.indexOf(n)] = { ...n, params: { ...n.params, nodes: next.nodes, edges: next.edges } };
       }
       continue;
     }
-    if (!takesCamera(registry, n) || !inScope(scope, path, n.id)) continue;
+    if (!takesCamera(registry, n) || !inScope(scope, path, n.id) || leftToUpstream(registry, level, n, outside)) continue;
     found.push({ path, id: n.id });
     const port = cameraPortOf(defOf(registry, n))!;
     const wired = edges.find((e) => e.to.node === n.id && e.to.port === port);
@@ -289,19 +331,19 @@ export function withWorkCamera(graph: GraphDoc, viewed: string | null, cam: Came
   const parts = segs(viewed);
   const view = viewFields(cam);
   const seq = (n: NodeInstance): string => n.id.replace(/[^\w]/g, '_');
-  const go = (level: Level, depth: number, path: string[]): Level => {
+  const go = (level: Level, depth: number, path: string[], outside: Outside): Level => {
     if (depth === parts.length - 1) {
       if (!level.nodes.some((n) => n.id === parts[depth])) return level;
-      return rewriteLevel(level, upstreamOf(level.edges, [parts[depth]], level.nodes, { registry, path, scope, stop: true }), view, registry, path, found, seq, scope);
+      return rewriteLevel(level, upstreamOf(level.edges, [parts[depth]], level.nodes, { registry, path, scope, stop: true }), view, registry, path, found, seq, scope, outside);
     }
     const g = level.nodes.find((n) => n.id === parts[depth] && n.type === GROUP_TYPE);
     if (!g) return level;
     const d = groupData(g);
-    const inner = go({ nodes: d.nodes, edges: d.edges }, depth + 1, [...path, g.id]);
+    const inner = go({ nodes: d.nodes, edges: d.edges }, depth + 1, [...path, g.id], outsideOf(registry, level, g, outside));
     if (inner.nodes === d.nodes && inner.edges === d.edges) return level;
     return { nodes: level.nodes.map((n) => (n === g ? { ...g, params: { ...g.params, nodes: inner.nodes, edges: inner.edges } } : n)), edges: level.edges };
   };
-  const out = go({ nodes: graph.nodes, edges: graph.edges }, 0, []);
+  const out = go({ nodes: graph.nodes, edges: graph.edges }, 0, [], nothingOutside);
   return out.nodes === graph.nodes && out.edges === graph.edges ? graph : { ...graph, nodes: out.nodes, edges: out.edges };
 }
 

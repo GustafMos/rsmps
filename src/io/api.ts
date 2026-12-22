@@ -74,6 +74,8 @@ export interface PlayerState {
   measuredFps: number;
   /** Current proxy scale chosen by the player (1 = full resolution). */
   proxy: number;
+  /** Why `proxy` is below full size (see preview-reason.ts); null or absent when there is nothing to explain. */
+  proxyReason?: import('./preview-reason').PreviewReason | null;
   /** "Full-resolution frame" (see Player.renderFullFrame): 'rendering' while it is being made, 'shown' while that picture is on screen. */
   fullRes: 'off' | 'rendering' | 'shown';
   /** Frame indices that are RAM-cached and will play back instantly. */
@@ -176,7 +178,7 @@ export interface Player {
   /** Step by whole frames (pauses). */
   step(frames: number): void;
   /** Proxy policy: 'auto' lowers resolution while playing to hold the project fps; a number forces it. */
-  setProxy(mode: 'auto' | number): void;
+  setProxy(mode: 'auto' | number, deviceDefault?: boolean): void;
   /** A live edit (walking) is going on: render the preview smaller and cheaper; off = one full-quality render follows. A manual proxy is kept. */
   setInteractive(on: boolean): void;
   /**
