@@ -274,7 +274,7 @@ async function makeFull(ctx: ToolCtx, input: SceneInput, opts: SceneOptions): Pr
   b.nodes.push(...extra.map((n) => ({ ...n, params: { ...n.params } })));
   b.wires.push(...(input.wires ?? []));
   const tops = await buildParts(b, input.parts);
-  if (b.errors.length) return { ok: false, errors: b.errors };
+  if (b.errors.length) return { ok: false, errors: [...new Set(b.errors)] };
   const stage = buildStage(b, tops, project);
   if (b.errors.length) return { ok: false, errors: b.errors };
   addNode(b, 'out', 'image-out');

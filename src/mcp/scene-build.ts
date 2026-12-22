@@ -77,12 +77,14 @@ export interface Build {
   warnings: string[];
   measure: Measure;
   lamps: LampSlot[];
+  /** Circles of parts already told about. */
+  circles: Set<string>;
   rides: Map<string, Ride>;
   materials: Map<string, string>;
 }
 
 export function newBuild(ctx: ToolCtx, input: SceneInput, measure: Measure, reserved: string[]): Build {
-  return { ctx, input, nodes: [], wires: [], ids: new Set(reserved), errors: [], warnings: [], measure, lamps: [], rides: new Map(), materials: new Map() };
+  return { ctx, input, nodes: [], wires: [], ids: new Set(reserved), errors: [], warnings: [], measure, lamps: [], circles: new Set(), rides: new Map(), materials: new Map() };
 }
 
 export function newId(b: Build, want: string): string {
@@ -157,8 +159,8 @@ interface Level {
   path: string;
   done: Map<string, Built>;
   contents: Map<string, Content>;
-  /** Names being built (to catch a part that uses itself). */
-  busy: Set<string>;
+  /** The parts being built, outermost first, shared by all levels (to catch a part that uses itself). */
+  busy: Map<PartDef, string>;
   /** Size from this level's frame to the top frame. */
   size: number;
   /** Size from this level's frame to the nearest path holder's parent frame (roll distance). */
@@ -167,7 +169,7 @@ interface Level {
 }
 
 export async function buildParts(b: Build, defs: Record<string, PartDef>): Promise<Built[]> {
-  const top: Level = { defs, path: 'parts', done: new Map(), contents: new Map(), busy: new Set(), size: 1, pathScale: 1, ride: null };
+  const top: Level = { defs, path: 'parts', done: new Map(), contents: new Map(), busy: new Map(), size: 1, pathScale: 1, ride: null };
   const out: Built[] = [];
   for (const name of Object.keys(defs)) {
     const built = await placed(b, top, name);
@@ -183,11 +185,29 @@ async function placed(b: Build, level: Level, name: string): Promise<Built | nul
   if (have) return have;
   const def = level.defs[name];
   const at = `${level.path}.${name}`;
-  if (level.busy.has(name)) {
-    b.errors.push(`${at}: parts point at each other in a circle (use / on)`);
+  return inChain(b, level, name, def, at, () => place(b, level, name, def, at));
+}
+
+/** Runs `make` with the part on the chain; a part that is already on it closes a circle. */
+async function inChain<T>(b: Build, level: Level, name: string, def: PartDef, at: string, make: () => Promise<T>): Promise<T | null> {
+  if (level.busy.has(def)) {
+    const names = [...level.busy.values()].slice([...level.busy.keys()].indexOf(def));
+    // said once, however many ways lead into it
+    const said = [...names].sort().join();
+    if (!b.circles.has(said)) b.errors.push(`${at}: parts point at each other in a circle (use / on): ${[...names, name].join(' -> ')}`);
+    b.circles.add(said);
     return null;
   }
-  level.busy.add(name);
+  level.busy.set(def, name);
+  try {
+    return await make();
+  } finally {
+    // also when it failed: a part that could not be built is not a circle for the next one that names it
+    level.busy.delete(def);
+  }
+}
+
+async function place(b: Build, level: Level, name: string, def: PartDef, at: string): Promise<Built | null> {
   let surface: Built | null = null;
   if (def.on) surface = await placed(b, level, def.on);
 
@@ -281,7 +301,6 @@ async function placed(b: Build, level: Level, name: string): Promise<Built | nul
 
   const built: Built = { name, out, parts, sweep, asked, placed: placedCount, hidden, floats: def.floats === true, estimated: c.estimated, shore: c.shore, raised: def.on ? ay : 0, on: def.on, ...(array && array.id === out ? { array } : {}) };
   level.done.set(name, built);
-  level.busy.delete(name);
   return built;
 }
 
@@ -353,7 +372,7 @@ async function contentOf(b: Build, level: Level, name: string, def: PartDef, at:
   }
   if (def.use !== undefined) return useContent(b, level, name, def, at);
   if (def.parts) {
-    const inner: Level = { ...level, defs: def.parts, path: `${at}.parts`, done: new Map(), contents: new Map(), busy: new Set() };
+    const inner: Level = { ...level, defs: def.parts, path: `${at}.parts`, done: new Map(), contents: new Map() };
     const kids: Built[] = [];
     for (const n of Object.keys(def.parts)) {
       const k = await placed(b, inner, n);
@@ -380,17 +399,13 @@ async function useContent(b: Build, level: Level, name: string, def: PartDef, at
     const source = defs[n];
     if (def.look !== undefined) {
       // another look: the shape is made again with it
-      const c = await content(b, level, `${name}_${n}`, { ...source, look: def.look }, at);
+      const c = await inChain(b, level, n, source, `${at}.use`, () => content(b, level, `${name}_${n}`, { ...source, look: def.look }, at));
       if (c) found.push(c);
       continue;
     }
     let c = own ? level.contents.get(n) : undefined;
     if (!c) {
-      if (level.busy.has(n) && !level.contents.has(n)) {
-        b.errors.push(`${at}.use: parts point at each other in a circle`);
-        return null;
-      }
-      c = (await content(b, level, n, source, `parts.${n}`)) ?? undefined;
+      c = (await inChain(b, level, n, source, `${at}.use`, () => content(b, level, n, source, `parts.${n}`))) ?? undefined;
       if (!c) return null;
     }
     level.contents.set(n, c);

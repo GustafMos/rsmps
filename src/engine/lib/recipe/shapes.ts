@@ -154,17 +154,18 @@ export function arc(r: number, a0: number, a1: number, n: number): P2[] {
 export const area2 = (pts: P2[]): number => pts.reduce((s, [x, y], i) => s + x * pts[(i + 1) % pts.length][1] - pts[(i + 1) % pts.length][0] * y, 0) / 2;
 
 /** Does a closed outline cross or touch itself? */
-export function selfCrossing(pts: P2[]): boolean {
+/** The first two edges that cross (edge i runs from point i to the next), or null. */
+export function selfCrossing(pts: P2[]): [number, number] | null {
   const side = (a: P2, b: P2, c: P2) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
   const n = pts.length;
   for (let i = 0; i < n; i++) {
     for (let j = i + 2; j < n; j++) {
       if (i === 0 && j === n - 1) continue;
       const [a, b, c, d] = [pts[i], pts[(i + 1) % n], pts[j], pts[(j + 1) % n]];
-      if (side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0) return true;
+      if (side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0) return [i, j];
     }
   }
-  return false;
+  return null;
 }
 
 // ---- pipe ------------------------------------------------------------------------------------------------------------------

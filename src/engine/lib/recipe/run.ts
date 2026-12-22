@@ -367,7 +367,12 @@ function outline(pts: P2[], p: Pos): Value {
   const clean = pts.filter((q, i) => Math.hypot(q[0] - pts[(i + pts.length - 1) % pts.length][0], q[1] - pts[(i + pts.length - 1) % pts.length][1]) > 1e-7);
   const a = clean.length >= 3 ? S.area2(clean) : 0;
   if (Math.abs(a) < 1e-9) fail('this outline has no area', p);
-  if (S.selfCrossing(clean)) fail('this outline crosses itself', p);
+  const cross = S.selfCrossing(clean);
+  if (cross) {
+    const at = (q: P2) => `${Number(q[0].toFixed(3))},${Number(q[1].toFixed(3))}`;
+    const edge = (i: number) => `edge ${i + 1} (${at(clean[i])} to ${at(clean[(i + 1) % clean.length])})`;
+    fail(`this outline crosses itself: ${edge(cross[0])} crosses ${edge(cross[1])}`, p);
+  }
   return { kind: 'outline', pts: a < 0 ? clean.reverse() : clean };
 }
 
