@@ -44,11 +44,11 @@ export default defineNode({
     steps: [
       'On a 3D Object, Image to 3D, 3D Character, 3D Modeler, Flag, Cape or Cloth, press Put in a 3D Scene. It adds this node and wires the model in for you. (By hand: turn on the 3D Model output of that node and wire it into 3D Models.)',
       'Add more models with + add model, or press Put in a 3D Scene on another node. Each keeps its own place, size and turn: move it on its own node. Wire a Camera into Camera to look from somewhere else, and a Sky into Sky to light the models from all around and give shiny ones something to reflect.',
-      'Set the light here (turn on Shadows for real shadows between the models; with a Smoke & Fire 3D in the scene the smoke then shades the floor and models behind it). It lights every model in the scene the same. For depth of field, wire the Depth output into Depth Convert and that into the Depth input of Lens Blur.',
+      'Set the light here (for lamps, add a 3D Light: Add a light on this node does it. Turn on Shadows for real shadows between the models; with a Smoke & Fire 3D in the scene the smoke then shades the floor and models behind it). It lights every model in the scene the same. For depth of field, wire the Depth output into Depth Convert and that into the Depth input of Lens Blur.',
       'For real light, tick Raytraced under Lighting (on a computer). Orbiting shows a small quick picture; when you stop it sharpens to the Viewport samples. A High quality render uses the Render samples.',
     ],
     needs: [{ input: 'models', hint: 'Wire the 3D Model output of a 3D Object, 3D Character or 3D Modeler in.' }],
-    seeAlso: ['sky', 'object-3d', 'character-3d', 'modeler-3d', 'camera', 'depth-convert', 'lens-blur'],
+    seeAlso: ['light-3d', 'sky', 'object-3d', 'character-3d', 'modeler-3d', 'camera', 'depth-convert', 'lens-blur'],
   },
   inputs: {
     models: { type: 'model', multi: true, label: '3D Models', addLabel: '+ add model' },
@@ -75,6 +75,7 @@ export default defineNode({
     fov: { type: 'number', default: 30, min: 5, max: 90, step: 1, unit: 'deg', label: 'Perspective', group: 'Built-in camera', hint: 'Higher = camera closer, stronger perspective.', visibleIf: (p) => p.cameraType === 'perspective' },
     skyBehind: { type: 'bool', default: true, label: 'Sky behind', hint: 'Only used when a Sky is wired in: shows it as the background. Turn off to keep the background see-through.', group: 'Sky' },
     ...LIGHT_PARAMS,
+    sun: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Sunlight', advanced: true, group: 'Lighting', hint: 'How strongly the sun (the light set by azimuth and height) shines. Turn down to 0 for a night scene lit by 3D Lights; Ambient light sets how dark the shadows are.' },
     // what Raytraced replaces (the traced picture has its own shininess and shadows) is hidden while it is ticked
     specular: { ...LIGHT_PARAMS.specular, visibleIf: (p) => !raytraced(p) },
     gloss: { ...LIGHT_PARAMS.gloss, visibleIf: (p) => !raytraced(p) },

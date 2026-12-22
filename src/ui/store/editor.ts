@@ -26,6 +26,7 @@ import { followSurface, footageFor, putPictureOn, trackSurface } from '../../eng
 import { paintOutArea, paintPersonOut } from '../../engine/lib/paint-out-setup';
 import { addTransitionWires, canAddTransition, placeTransition, withTransitionLength, withoutTransition } from '../../engine/lib/transition-setup';
 import { putInScene } from '../../engine/lib/scene-setup';
+import { addLight } from '../../engine/lib/light-setup';
 import { plantTrees } from '../../engine/lib/environment/plant-setup';
 import { setOnFire as setNodeOnFire } from '../../engine/lib/fire-setup';
 import { addTouchInput as addNodeTouchInput, autoWireTouch, TOUCH, WALL, wireTouches } from '../../engine/lib/touch-setup';
@@ -2987,6 +2988,23 @@ export class Editor {
     this.setViewed(this.fullId(m.sceneId));
     this.toast(m.created ? 'Added a 3D Scene and wired this model into it. Put more models in it to draw them together.' : 'Wired this model into the 3D Scene.', 'ok');
     return m.sceneId;
+  }
+
+  /** "Add a light" on a 3D Scene, ONE undo step: a 3D Light wired into its 3D Models. Returns the light's id (null on an error, which is a toast). */
+  addLight(sceneId: string): string | null {
+    let made: string | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = addLight(g, this.registry, sceneId);
+        made = r.lightId;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not add a light.', 'error');
+      return null;
+    }
+    if (made) this.patch({ selection: [made], selectedFrame: null });
+    return made;
   }
 
   /**

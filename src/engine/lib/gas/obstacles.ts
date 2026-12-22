@@ -23,7 +23,7 @@ const memo = new WeakMap<ModelValue, Map<string, Float32Array | null>>();
 const boxKey = (g: Box): string => `${g.nx}x${g.ny}x${g.nz}|${g.cell}|${g.lo.join(',')}`;
 
 /** Parts that have real triangles and take part in the air's flow. */
-const usable = (p: ModelPart): boolean => !p.volume && !p.liquid && !p.catcher && !!p.mesh;
+const usable = (p: ModelPart): boolean => !p.volume && !p.liquid && !p.light && !p.catcher && !!p.mesh;
 
 function markPart(part: ModelPart, g: Box, marks: Uint8Array): boolean {
   const mesh = part.lod && part.lod.length ? part.lod[part.lod.length - 1] : part.mesh;

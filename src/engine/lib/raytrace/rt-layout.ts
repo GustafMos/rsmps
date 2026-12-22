@@ -257,7 +257,7 @@ export interface RtFrame {
   maxBounces?: number;
   /** Brightest light (luminance) the later part of one sample may carry, after the first bounce; 0 / left out = no limit. */
   lightClamp?: number;
-  /** Fire lights in raster's layout (FIRE_LIGHT_FLOATS floats: header vec4 with the count in x, then position + reach and colour per light); null / absent = none. */
+  /** Fire lights and lamps in raster's layout (lib/lights.ts, LIGHT_FLOATS floats); null / absent = none. */
   lights?: GPUBuffer | null;
   /** Gas boxes to trace (at most RT_MAX_VOLUMES are read); null / absent / empty = none, and the picture is bit-identical to a scene without any. */
   volumes?: RtVolume[] | null;

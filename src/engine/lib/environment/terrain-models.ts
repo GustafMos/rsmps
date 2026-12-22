@@ -55,8 +55,8 @@ export interface ModelsInLandOptions {
 
 /** Lays `parts` over a Terrain 3D picture, hidden where the land is in front. Returns the new picture (the land picture is not changed). */
 export async function drawModelsInLand(ctx: ModelRenderCtx, o: ModelsInLandOptions): Promise<ImageValue> {
-  const parts = o.parts.filter((q) => q.mesh.triangleCount > 0);
-  if (!parts.length) return o.land;
+  const parts = o.parts.filter((q) => q.mesh.triangleCount > 0 || q.light); // lamps light what stands on the land
+  if (!parts.some((q) => q.mesh.triangleCount > 0)) return o.land;
   const gpu: NodeGpu = ctx.gpu;
   const land: Land = landOf(o.place);
   const detail = Math.max(16, Math.min(o.detail, o.terrain.size - 1));

@@ -8,7 +8,7 @@ Draws several 3D models together, in one picture, as real 3D: a model in front h
 
 1. On a 3D Object, Image to 3D, 3D Character, 3D Modeler, Flag, Cape or Cloth, press Put in a 3D Scene. It adds this node and wires the model in for you. (By hand: turn on the 3D Model output of that node and wire it into 3D Models.)
 2. Add more models with + add model, or press Put in a 3D Scene on another node. Each keeps its own place, size and turn: move it on its own node. Wire a Camera into Camera to look from somewhere else, and a Sky into Sky to light the models from all around and give shiny ones something to reflect.
-3. Set the light here (turn on Shadows for real shadows between the models; with a Smoke & Fire 3D in the scene the smoke then shades the floor and models behind it). It lights every model in the scene the same. For depth of field, wire the Depth output into Depth Convert and that into the Depth input of Lens Blur.
+3. Set the light here (for lamps, add a 3D Light: Add a light on this node does it. Turn on Shadows for real shadows between the models; with a Smoke & Fire 3D in the scene the smoke then shades the floor and models behind it). It lights every model in the scene the same. For depth of field, wire the Depth output into Depth Convert and that into the Depth input of Lens Blur.
 4. For real light, tick Raytraced under Lighting (on a computer). Orbiting shows a small quick picture; when you stop it sharpens to the Viewport samples. A High quality render uses the Render samples.
 
 ## Needs to be wired
@@ -34,6 +34,7 @@ Puts several 3D models in one picture so they hide behind each other correctly. 
 - **Highlight focus** _(advanced)_: Starts at 32. Goes from 2 to 256.
 - **Cel shading** _(advanced)_: Posterises the light into a few flat bands. Great for pixel art. A switch, off to start with.
 - **Shading bands** _(advanced)_: Starts at 3. Goes from 2 to 8, whole numbers only.
+- **Sunlight** _(advanced)_: How strongly the sun (the light set by azimuth and height) shines. Turn down to 0 for a night scene lit by 3D Lights; Ambient light sets how dark the shadows are. Starts at 1. Goes from 0 to 1.
 - **Light from camera** _(advanced)_: When the wired camera knows the light of the room (the World AR Camera with "Match the room's light"), use it instead of the light below. No effect with other cameras. A switch, on to start with.
 - **Raytraced**: Real light: soft shadows, light bouncing between things, true reflections. Slower: the picture sharpens while you wait. Smoke and fire take part in the real light: they cast shadows and are lit by the Sky and the fire. Toon, Hologram, Matcap and Wire looks and fog are drawn on top the normal way. A switch, off to start with.
 - **Viewport samples**: How many samples the picture takes while you work. More is cleaner and slower: it sharpens for longer after you stop moving. While you orbit or drag, a small quick picture shows instead. Starts at 16. Goes from 1 to 4096, whole numbers only.
@@ -62,6 +63,7 @@ Puts several 3D models in one picture so they hide behind each other correctly. 
 
 ## Connect next
 
+- [3D Light](light-3d.md)
 - [Sky](sky.md)
 - [3D Object](object-3d.md)
 - [3D Character](character-3d.md)

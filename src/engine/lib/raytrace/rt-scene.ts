@@ -32,7 +32,8 @@ const MAX_TEXTURE_BYTES_NOTE = 'too many pictures';
  *   liquid   a Liquid 3D: the tracer holds its surface as a mesh (rt-liquid.ts), water as glass and thick looks as a glossy surface.
  */
 export type RtRole = 'traced' | 'standIn' | 'over' | 'volume' | 'liquid';
-export function rtRole(q: Pick<ModelPart, 'material' | 'volume' | 'liquid'>): RtRole {
+export function rtRole(q: Pick<ModelPart, 'material' | 'volume' | 'liquid' | 'light'>): RtRole {
+  if (q.light) return 'over'; // a lamp has nothing to trace: it is in the lights list
   if (q.liquid) return 'liquid';
   if (q.volume) return 'volume';
   const model = q.material && !q.material.pictureOnly ? q.material.model : '';
