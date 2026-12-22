@@ -8,7 +8,7 @@ Draws several 3D models together, in one picture, as real 3D: a model in front h
 
 1. On a 3D Object, Image to 3D, 3D Character, 3D Modeler, Flag, Cape or Cloth, press Put in a 3D Scene. It adds this node and wires the model in for you. (By hand: turn on the 3D Model output of that node and wire it into 3D Models.)
 2. Add more models with + add model, or press Put in a 3D Scene on another node. Each keeps its own place, size and turn: move it on its own node. Wire a Camera into Camera to look from somewhere else, and a Sky into Sky to light the models from all around and give shiny ones something to reflect.
-3. Set the light here (for lamps, add a Light: Add a light on this node does it. Turn on Shadows for real shadows between the models; with a Smoke & Fire 3D in the scene the smoke then shades the floor and models behind it). It lights every model in the scene the same. For depth of field, wire the Depth output into Depth Convert and that into the Depth input of Lens Blur.
+3. Set the light here (for lamps, add a Light: Add a light on this node does it. Turn on Shadows for real shadows between the models; with a Smoke & Fire 3D in the scene the smoke then shades the floor and models behind it). It lights every model in the scene the same. For depth of field, wire the Depth output into Depth Remap and that into the Depth input of Defocus.
 4. For real light, tick Raytraced under Lighting (on a computer). Orbiting shows a small quick picture; when you stop it sharpens to the Viewport samples. A High quality render uses the Render samples.
 
 ## Needs to be wired
@@ -53,7 +53,7 @@ Puts several 3D models in one picture so they hide behind each other correctly. 
 - **Shadow strength** _(advanced)_: 0 = no shadow, 1 = fully black. Starts at 0.6. Goes from 0 to 1.
 - **Shadow softness** _(advanced)_: Sharp to very soft edge. With Raytraced: Shadow softness under Lighting sets it. Starts at 0.35. Goes from 0 to 1.
 - **Ground height** _(advanced)_: 0 puts the floor at the lowest point of the object (in AR: on the surface you placed it on). Positive raises it, negative lowers it. Starts at 0. Goes from -10 to 10.
-- **Output AOVs** _(advanced)_: Adds the scene's depth and normals to the picture so Lens Blur, Depth Slice and Pick Layer can use them. A switch, off to start with.
+- **Output AOVs** _(advanced)_: Adds the scene's depth and normals to the picture so Defocus, Depth Slice and Pick Layer can use them. A switch, off to start with.
 
 ## Wires in
 
