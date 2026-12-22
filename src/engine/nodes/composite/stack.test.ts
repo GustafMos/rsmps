@@ -179,3 +179,41 @@ describe('stack: a mask per layer', () => {
     expect([p.at(0, 2), p.at(0, 3), p.at(0, 4), p.at(0, 5)]).toEqual([[...red], [...red], [...blue], [...blue]]);
   });
 });
+
+describe('stack: groups', () => {
+  it('a group of layers of different sizes looks as before, and again when ungrouped', async () => {
+    const { addNode, connect, createGraph } = await import('../../graph');
+    const { groupRows, readRows, ungroup } = await import('../../lib/layer-rows');
+    const t = await harness();
+    let g = createGraph('t');
+    g.project = { ...g.project, width: 24, height: 16 };
+    const add = (type: string, params: Record<string, unknown> = {}) => {
+      const n = addNode(g, t.registry, type, { x: 0, y: 0 }, params);
+      g = n.graph;
+      return n.node.id;
+    };
+    const root = add('stack', { opacity: 0.5 });
+    const layer = (node: string, port = 'out') => (g = connect(g, t.registry, { node, port }, { node: root, port: 'images' }));
+    layer(add(t.source(t.solid(8, 16, [0, 0, 255, 255]))));
+    // smaller than the frame, then a color that has no size of its own
+    layer(add(t.source(t.solid(8, 4, [0, 255, 0, 255]))));
+    const color = add('color', { color: [1, 0, 0, 1] });
+    const tr = add('transform', { scale: 0.5 });
+    g = connect(g, t.registry, { node: color, port: 'color' }, { node: tr, port: 'image' });
+    layer(tr, 'image');
+    const shot = async () => {
+      const img = (await t.evalGraph(g, root)) as { width: number; height: number };
+      return { size: [img.width, img.height], data: Array.from((await t.pixels(img as never)).data) };
+    };
+    const before = await shot();
+    const keys = readRows(g, t.registry, root).map((r) => r.key);
+    const made = groupRows(g, t.registry, root, [keys[1], keys[2]]);
+    g = made.graph;
+    const grouped = await shot();
+    expect(grouped.size).toEqual(before.size);
+    // (8-bit rounding: two half layers put together first, then over the bottom)
+    expect(Math.max(...grouped.data.map((v, i) => Math.abs(v - before.data[i])))).toBeLessThanOrEqual(1);
+    g = ungroup(g, t.registry, root, made.key);
+    expect(await shot()).toEqual(before);
+  });
+});

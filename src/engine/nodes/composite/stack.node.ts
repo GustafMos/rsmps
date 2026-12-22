@@ -13,7 +13,7 @@ export default defineNode({
     does: 'Layer many images on top of each other. The top row of the list is drawn on top, the bottom row sets the size. Each layer has a blend mode, opacity and an eye.',
     steps: [
       'Wire pictures into Layers. The first one is the bottom and sets the size; each new one goes on top.',
-      'In the panel, give each layer a Blend mode and Opacity, or tap its eye to hide it. Its Mask button hides parts of it.',
+      'In the panel, give each layer a Blend mode and Opacity, or tap its eye to hide it. Its Mask button hides parts of it; Group with layer below packs layers into one row.',
       'Use the Image output: wire it into the next effect, or into Output to see the result.',
       'Playing choppy? Open Do more and press Cache this shot: it stores every frame so the shot plays smoothly.',
     ],
@@ -21,11 +21,13 @@ export default defineNode({
   },
   keywords: ['layers', 'overlay', 'over', 'composite', 'combine', 'sandwich'],
   inputs: {
-    images: { type: 'image', multi: true, label: 'Layers', order: 'top-first', firstNote: 'sets size', sizedByFirst: true, keepGaps: true },
+    images: { type: 'image', multi: true, label: 'Layers', order: 'top-first', firstNote: 'sets size', sizedByFirst: true, sizedBy: 'sizeFrom', keepGaps: true },
     // (one mask, for the top layer only)
     topMask: { type: 'mask', label: 'Top mask', visibleIf: () => false },
     // one per layer that has one: `params.layers[i].mask` says which wire is layer i's (lib/stack-layers.ts)
     masks: { type: 'mask', multi: true, keepGaps: true, label: 'Layer masks', visibleIf: () => false },
+    // wired (a group): this picture's size is the frame, and the bottom layer is placed in it like the others
+    sizeFrom: { type: 'image', label: 'Size from', visibleIf: () => false },
   },
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {
@@ -48,8 +50,10 @@ export default defineNode({
     const layers = ctx.in.images as (ImageValue | null)[];
     // entry i is wire i; the first one that carries a picture is the bottom and sets the size
     const bottom = layers.findIndex((x) => x !== null);
-    const base = layers[bottom];
-    if (!base) return { image: null };
+    const first = layers[bottom];
+    if (!first) return { image: null };
+    const sized = (ctx.in.sizeFrom ?? null) as ImageValue | null;
+    const base = sized ?? first;
     const { fit, opacity } = ctx.params;
     const set = readLayers(ctx.params.layers);
     const { topMask } = ctx.in;
@@ -61,8 +65,9 @@ export default defineNode({
       const v = `textureSampleLevel(lm, smp, ${s!.maskFit ? at : 'uv'}, 0.0).r`;
       return { lm, times: s!.maskInvert ? `(1.0 - ${v})` : v };
     };
-    let acc: ImageValue = base;
-    {
+    // with a size of its own the stack starts see-through, and the bottom layer goes through the same steps as the others
+    let acc: ImageValue = sized ? ctx.gpu.pass({ label: 'stack-frame', size: base, wgsl: 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return vec4f(0.0); }' }) : base;
+    if (!sized) {
       // the bottom layer needs a pass of its own only when something was done to it
       const s = set[bottom];
       const mask = bottom === layers.length - 1 ? topMask : null;
@@ -83,9 +88,11 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
         });
       }
     }
-    for (let i = bottom + 1; i < layers.length; i++) {
+    for (let i = sized ? bottom : bottom + 1; i < layers.length; i++) {
       const fg = layers[i];
       const s = set[i];
+      // (the bottom layer is full unless it says otherwise; Upper opacity is for those above it)
+      const upper = i === bottom ? 1 : opacity;
       if (!fg || s?.hidden) continue;
       const mode = BLEND_MODES.findIndex((m) => m.value === (s?.blend ?? 'normal'));
       const mask = i === layers.length - 1 ? topMask : null;
@@ -106,7 +113,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
           label: 'stack-replace',
           size: base,
           textures: { bg: prev, fg, m: mask, ...(lm ? { lm } : {}) },
-          uniforms: { fsize: [sx, sy], opacity: s.opacity ?? opacity },
+          uniforms: { fsize: [sx, sy], opacity: s.opacity ?? upper },
           wgsl: /* wgsl */ `
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let b = textureSampleLevel(bg, smpNearest, uv, 0.0);
@@ -122,7 +129,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
         label: 'stack',
         size: base,
         textures: { bg: prev, fg, m: mask, ...(lm ? { lm } : {}) },
-        uniforms: { fsize: [sx, sy], opacity: s?.opacity ?? opacity, mode },
+        uniforms: { fsize: [sx, sy], opacity: s?.opacity ?? upper, mode },
         wgsl: /* wgsl */ `${mode ? BLEND_WGSL : ''}
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let b = textureSampleLevel(bg, smpNearest, uv, 0.0);

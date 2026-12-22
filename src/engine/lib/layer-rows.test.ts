@@ -5,7 +5,7 @@ import { addNode, connect, createGraph, disconnect, validateGraph, wiresInto } f
 import { registerBuiltins } from '../nodes';
 import { harness } from '../testing';
 import type { GraphDoc, ImageValue } from '../types';
-import { addEffect, addLayer, arrangeRows, duplicateRow, readRows, removeRow, removeRowMask, setRow, setRowMask, wireRowMask } from './layer-rows';
+import { addEffect, addLayer, addToGroup, arrangeRows, duplicateRow, readRows, removeRow, removeRowMask, setRow, setRowMask, ungroup, ungroupError, groupRows, wireRowMask } from './layer-rows';
 import { reconcileStackLayers, readLayers } from './stack-layers';
 
 const registry = new Registry();
@@ -399,5 +399,96 @@ describe('layer masks', () => {
     expect(readRows(full, registry, root).every((r) => r.mask)).toBe(true);
     const moved = arrangeRows(full, registry, root, keys(full, root).reverse());
     expect(maskWires(moved)).toBe(4);
+  });
+});
+
+/** What a list looks like, its groups too: kind, source (a group as its own list), settings and mask. */
+type Seen = [string, unknown, unknown, string | null];
+const picture = (g: GraphDoc, root: string): Seen[] =>
+  readRows(g, registry, root).map((r) => {
+    const { mask: _at, ...set } = r.settings;
+    return [r.kind, node(g, r.node).type === 'stack' ? picture(g, r.node) : r.node, set, r.mask?.node ?? null];
+  });
+const sizedFrom = (g: GraphDoc, id: string) => wiresInto(g, id, 'sizeFrom').map((e) => e.from.node);
+
+describe('groups', () => {
+  it('group and ungroup give the same rows back, masks and settings with them', () => {
+    for (const opacity of [1, 0.5]) {
+      let { g, root, k } = setup(4, { opacity });
+      g = setRow(g, registry, root, k[2], { blend: 'multiply' });
+      g = setRowMask(g, registry, root, k[1], 'shape-mask').graph;
+      const made = groupRows(g, registry, root, [k[2], k[1]]);
+      sound(made.graph);
+      const rows = readRows(made.graph, registry, root);
+      expect(rows.map((r) => r.node)).toEqual([rows[0].node, made.nodeId, rows[2].node]);
+      // Upper opacity is not applied a second time to the group itself
+      expect(rows[1].settings.opacity).toBe(1);
+      expect(node(made.graph, made.nodeId).label).toBe('Group');
+      expect(readRows(made.graph, registry, made.nodeId).map((r) => r.settings.opacity)).toEqual([opacity, opacity]);
+      expect(masked(made.graph, made.nodeId)).toEqual(['shape-mask', '-']);
+      expect(sizedFrom(made.graph, made.nodeId)).toEqual([rows[0].node]);
+      const back = ungroup(made.graph, registry, root, made.key);
+      sound(back);
+      expect(picture(back, root)).toEqual(picture(g, root));
+      expect(back.nodes.length).toBe(g.nodes.length);
+    }
+  });
+
+  it('a group with the bottom layer is sized by its own; an effect can be in a group but not lowest', () => {
+    const { g, root, k } = setup(3);
+    const low = groupRows(g, registry, root, [k[0], k[1]]);
+    expect(sizedFrom(low.graph, low.nodeId)).toEqual([]);
+    const fx = addEffect(g, registry, root, 'invert', { above: k[1] });
+    expect(() => groupRows(fx.graph, registry, root, [fx.key, k[2]])).toThrow(/lowest/);
+    expect(() => groupRows(fx.graph, registry, root, [k[0], k[2]])).toThrow(/next to/);
+    const made = groupRows(fx.graph, registry, root, [k[1], fx.key]);
+    sound(made.graph);
+    expect(kinds(made.graph, made.nodeId)).toBe('le');
+    expect(kinds(made.graph, root)).toBe('lll');
+    const back = ungroup(made.graph, registry, root, made.key);
+    sound(back);
+    expect(picture(back, root).map((r) => [r[0], r[2]])).toEqual(picture(fx.graph, root).map((r) => [r[0], r[2]]));
+  });
+
+  it('adds the row above into a group; the Top mask goes with the top layer', () => {
+    const { g, root, k } = setup(3);
+    const m = addNode(g, registry, 'shape-mask');
+    const h = connect(m.graph, registry, { node: m.node.id, port: 'mask' }, { node: root, port: 'topMask' });
+    const made = groupRows(h, registry, root, [k[0], k[1]]);
+    expect(wiresInto(made.graph, root, 'topMask').length).toBe(1);
+    const more = addToGroup(made.graph, registry, root, made.key, k[2]);
+    sound(more.graph);
+    expect(keys(more.graph, root)).toEqual([made.key]);
+    expect(keys(more.graph, made.nodeId)).toEqual(k);
+    expect(wiresInto(more.graph, made.nodeId, 'topMask').length).toBe(1);
+    const back = ungroup(more.graph, registry, root, made.key);
+    expect(keys(back, root)).toEqual(k);
+    expect(wiresInto(back, root, 'topMask').length).toBe(1);
+  });
+
+  it('ungroup passes opacity and the eye on, and refuses a blend or a mask', () => {
+    const { g, root, k } = setup(3);
+    const made = groupRows(g, registry, root, [k[1], k[2]]);
+    const dim = setRow(made.graph, registry, root, made.key, { opacity: 0.5, hidden: true });
+    const back = ungroup(dim, registry, root, made.key);
+    expect(readRows(back, registry, root).map((r) => [r.settings.opacity, !!r.settings.hidden])).toEqual([[1, false], [0.5, true], [0.5, true]]);
+    const blended = setRow(made.graph, registry, root, made.key, { blend: 'screen' });
+    expect(ungroupError(blended, registry, root, made.key)).toMatch(/Normal/);
+    expect(() => ungroup(blended, registry, root, made.key)).toThrow();
+    expect(ungroupError(setRowMask(made.graph, registry, root, made.key, 'shape-mask').graph, registry, root, made.key)).toMatch(/mask/);
+  });
+
+  it('the groups follow the bottom layer when it is removed or moved', () => {
+    const { g, root, k } = setup(4);
+    const made = groupRows(g, registry, root, [k[2], k[3]]);
+    const src = readRows(made.graph, registry, root).map((r) => r.node);
+    const cut = removeRow(made.graph, registry, root, k[0], { deleteNodes: true });
+    sound(cut);
+    expect(cut.nodes.some((n) => n.id === src[0])).toBe(false);
+    expect(sizedFrom(cut, made.nodeId)).toEqual([src[1]]);
+    const last = removeRow(cut, registry, root, k[1], { deleteNodes: true });
+    expect(sizedFrom(last, made.nodeId)).toEqual([]);
+    expect(last.nodes.some((n) => n.id === src[1])).toBe(false);
+    expect(sizedFrom(arrangeRows(made.graph, registry, root, [k[1], k[0], made.key]), made.nodeId)).toEqual([src[1]]);
   });
 });

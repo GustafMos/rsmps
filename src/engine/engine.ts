@@ -1631,7 +1631,9 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       for (const [name, idef] of Object.entries(def.inputs as Record<string, { type: string; multi?: boolean }>)) {
         inputs[name] = idef.multi && !(part && (idef as { afterSlot?: true }).afterSlot) ? [] : null;
       }
-      for (const edge of edges) {
+      // `sizedBy`: the wire that gives the frame is read before the wires it sizes.
+      const sizer = Object.values(def.inputs as Record<string, { sizedBy?: string }>).find((i) => i.sizedBy)?.sizedBy;
+      for (const edge of sizer ? [...edges].sort((a, b) => Number(b.to.port === sizer) - Number(a.to.port === sizer)) : edges) {
         const lazyDef = def.inputs[edge.to.port] as { lazy?: boolean; freezeLive?: boolean | ((params: Record<string, unknown>) => boolean) } | undefined;
         if (lazyDef?.lazy) {
           // Not evaluated here. Identity = structure of everything upstream, so edits invalidate but frames do not.
@@ -1653,10 +1655,10 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
           continue;
         }
         // `sizedByFirst`: the wires after the first one see the first picture's size as the frame.
-        const sizedIn = def.inputs[edge.to.port] as { multi?: boolean; sizedByFirst?: boolean } | undefined;
+        const sizedIn = def.inputs[edge.to.port] as { multi?: boolean; sizedByFirst?: boolean; sizedBy?: string } | undefined;
         let evalScope = scope;
         if (sizedIn?.multi && sizedIn.sizedByFirst) {
-          const first = (inputs[edge.to.port] as Value[]).find((x) => x !== null) as { width?: number; height?: number; unit?: number } | undefined;
+          const first = ((sizedIn.sizedBy ? inputs[sizedIn.sizedBy] : null) ?? (inputs[edge.to.port] as Value[]).find((x) => x !== null)) as { width?: number; height?: number; unit?: number } | undefined;
           if (first && typeof first.width === 'number' && typeof first.height === 'number') evalScope = this.scopeSized(scope, first.width, first.height, first.unit ?? scope.canvas.unit);
         }
         // A wire out of a delayed output carries the source's value from frame - 1 (nothing at frame 0). A preview that is already

@@ -30,7 +30,8 @@
 .rs-lp__set { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); padding: 0 var(--s-2) var(--s-2) 36px; }
 .rs-lp__blend { flex: 1 1 100%; display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--text-dim); }
 .rs-lp__blend .rs-select { flex: 1; min-width: 0; }
-.rs-lp__set > .rs-nf { flex: 1 1 130px; min-width: 0; }
+.rs-lp__set > .rs-nf { flex: 1 1 80px; min-width: 0; }
+.rs-lp__set.is-group > .rs-nf { flex-basis: 100%; }
 .rs-lp__dots { flex: none; margin-left: auto; }
 .rs-lp__foot { flex: none; display: flex; padding: var(--s-2); border-top: 1px solid var(--line-strong); background: var(--bg-2); }
 .rs-lp__foot .rs-lp__add { flex: 1; height: 44px; font-size: var(--fs-md); }
@@ -42,7 +43,7 @@
   .rs-lp__handle { width: 40px; }
   .rs-lp__eye { width: 44px; height: 44px; }
   .rs-lp__set { padding-left: var(--s-2); }
-  .rs-lp__set > .rs-nf, .rs-lp__blend .rs-select, .rs-lp__more, .rs-lp__maskbtn, .rs-lp__dots, .rs-lp__head .rs-btn, .rs-lp__start, .rs-lp__rename, .rs-insp__openlayers { min-height: 40px; height: 40px; }
+  .rs-lp__set > .rs-nf, .rs-lp__blend .rs-select, .rs-lp__more, .rs-lp__maskbtn, .rs-lp__openbtn, .rs-lp__dots, .rs-lp__head .rs-btn, .rs-lp__start, .rs-lp__rename, .rs-insp__openlayers { min-height: 40px; height: 40px; }
   .rs-lp__dots, .rs-lp__head .rs-btn--icon { width: 40px; min-width: 40px; }
   .rs-lp__back { min-width: 40px; }
 }
