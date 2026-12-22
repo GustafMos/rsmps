@@ -17,6 +17,7 @@ import { createRegistry } from '../cli/nodes';
 import type { PictureRenderer } from '../cli/picture';
 import type { GraphDoc } from '../engine/types';
 import { parseShareText, decodeShareLink, readShareHash } from '../io/share';
+import { describeHeld, holdRemoteNodes } from '../io/remote-hold';
 import { handbookTool } from './handbook-tool';
 import { CHECK_MODEL_DESCRIPTION, checkModelTool } from './model-tool';
 import { MAKE_SCENE_DESCRIPTION, makeScene, type SceneInput } from './scene-tool';
@@ -248,8 +249,11 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
           // a file from this computer is read as the CLI reads it (with its media)
           const graph = f.path ? (await import('../cli/prepare')).parseGraph(JSON.parse(String(f.text))) : graphToDraw(ctx, f.text);
           if ('error' in graph) return text(graph.error, true);
-          const p = await picture(graph, { times: a.time === undefined ? undefined : [a.time].flat(), size: a.size, quality: a.quality });
-          return { content: [...(p.warnings.length ? [{ type: 'text' as const, text: `Render notes: ${p.warnings.join('; ')}` }] : []), image(p.png)] };
+          // nobody confirmed the addresses in this graph: nodes that would load from the internet stay off, as when a file is opened in the app
+          const { graph: safe, held } = holdRemoteNodes(graph, ctx.registry);
+          const p = await picture(safe, { times: a.time === undefined ? undefined : [a.time].flat(), size: a.size, quality: a.quality });
+          const notes = [...p.warnings, ...(held.length ? [`switched off for this picture because they load from the internet: ${describeHeld(held)}`] : [])];
+          return { content: [...(notes.length ? [{ type: 'text' as const, text: `Render notes: ${notes.join('; ')}` }] : []), image(p.png)] };
         } catch (err) {
           return text(err instanceof Error ? err.message : String(err), true);
         }

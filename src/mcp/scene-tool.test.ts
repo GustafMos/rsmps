@@ -121,6 +121,15 @@ describe('the server', () => {
     expect(png.subarray(1, 4).toString()).toBe('PNG');
     expect(png.readUInt32BE(16)).toBe(260);
   }, 60000);
+  it('render_picture never loads from an address in the graph', async () => {
+    let drawn: { type: string; bypass?: boolean }[] = [];
+    const c = await client({ allowFiles: true, picture: async (g) => ((drawn = g.nodes), { png: new Uint8Array([1]), width: 1, height: 1, warnings: [] }) });
+    const graph = { nodes: [{ id: 'web', type: 'url-in', params: { url: 'https://example.com/a.png' } }, { id: 'out', type: 'image-out' }], wires: ['web.image -> out.image'] };
+    const res = await c.callTool({ name: 'render_picture', arguments: { graph } });
+    expect(res.isError, JSON.stringify(res.content)).toBeFalsy();
+    expect(drawn.find((n) => n.type === 'url-in')!.bypass).toBe(true);
+    expect((res.content as Content[])[0].text).toContain('example.com');
+  });
   it('says so plainly without a GPU', async () => {
     const c = await client({ allowFiles: true, picture: createPictureRenderer(registry, { device: () => Promise.reject(new Error('none')) }) });
     const res = await c.callTool({ name: 'make_scene', arguments: { parts: { a: { recipe: 'sphere 1' } } } });
