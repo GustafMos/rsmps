@@ -689,6 +689,7 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
       box: r4(clamp(far * 2.2, 0.5, 200)),
       ...(styleOf(input) ? { shape: 'square' } : {}),
     }).id;
+    animateOne(b, 'snow_amount', clipSeconds, keys?.weather, [`${snow}.amount`], (v) => clamp(v, 0, 1) * 24000);
     wire(`${image} -> ${snow}.picture`);
     wire(`${scene}.depth -> ${snow}.depth`);
     wire(`${camId}.camera -> ${snow}.camera`);
@@ -747,6 +748,7 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
         lit: 0.85,
         ...(wet ? { rings: 0.8 } : {}),
       }).id;
+      animateOne(b, 'rain_amount', clipSeconds, keys?.weather, [`${r}.amount`], (v) => clamp(v, 0, 1) * 8000);
       wire(`${image} -> ${r}.image`);
       wire(`${depth}.depth -> ${r}.depth`);
       image = `${r}.image`;

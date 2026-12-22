@@ -15,6 +15,7 @@ export interface Keyed {
   hazeColor?: Keys<string>;
   skyBrightness?: Keys<number>;
   exposure?: Keys<number>;
+  weather?: Keys<number>;
   lamps: Record<string, { brightness?: Keys<number>; color?: Keys<string> }>;
 }
 
@@ -67,6 +68,11 @@ export function stripKeys(input: SceneInput): { input: SceneInput; keyed: Keyed 
     const sky: Record<string, unknown> = { ...input.sky };
     put(sky, 'brightness', take<number>(sky.brightness, num, 'brightness', 'sky.brightness', (k) => (keyed.skyBrightness = k)));
     out.sky = sky;
+  }
+  if (isObj(input.weather)) {
+    const weather: Record<string, unknown> = { ...input.weather };
+    put(weather, 'amount', take<number>(weather.amount, num, '0..1', 'weather.amount', (k) => (keyed.weather = k)));
+    out.weather = weather;
   }
   if (isObj(input.finish)) {
     const finish: Record<string, unknown> = { ...input.finish };

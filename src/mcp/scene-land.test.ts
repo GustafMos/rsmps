@@ -52,3 +52,17 @@ describe('make_scene sun colour', () => {
     expect(bad.errors.join()).toContain('sun.color');
   });
 });
+
+describe('make_scene weather over time', () => {
+  it('wires keys into the snow or the rain amount', async () => {
+    for (const [type, node, most] of [['snow', 'snow-3d', 24000], ['rain', 'rain-on-depth', 8000]] as const) {
+      const r = await makeScene(ctx, { seconds: 10, parts: { floor: { recipe: 'box 10 0.2 10', look: 'matte white' } }, weather: { type, amount: { keys: [[0, 0], [10, 1]] } as unknown as number } });
+      if (!r.ok) throw new Error(r.errors.join('\n'));
+      const { nodes, edges } = r.build.graph;
+      const falls = nodes.find((n) => n.type === node)!;
+      const kf = nodes.find((n) => n.id === edges.find((e) => e.to.node === falls.id && e.to.port === 'amount')!.from.node)!;
+      const curve = kf.params.curve as { keys: { v: number }[] };
+      expect(curve.keys.map((k) => k.v)).toEqual([0, most]);
+    }
+  });
+});

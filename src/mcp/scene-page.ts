@@ -173,7 +173,7 @@ camera (${CAMERA_KEYS.join(', ')}): from [x,y,z]; to [x,y,z] or a part name (a m
 finish {bloom, grain 0..1, exposure stops, motionBlur 0..1 (0.5 = a film camera; many times slower to render)}; raytraced true; picture quick|good|none (with the server on your computer also best = raytraced in the background, and clip true = an mp4: both return a job for render_picture); times [0,1.5,3]; size "1280x800"; seconds; fps; save_to path.
 camera.push metres toward "to" over the clip; "move" can be {points, from, to (seconds), ease smooth|linear|in|out}.
 cameras {name: {from, to, lens, move, push, follow}} + cuts [[0,"wide"],[7,"feet"]] = shots (none = equal shots); each camera moves over its own shot; no focus/blur.
-Light over time: sun.from, sun.strength, sun.color, ambient, backdrop, haze (amount, color), sky.brightness, finish.exposure, lamp brightness/color take {"keys": [[seconds, value], ...]}.
+Light over time: sun.from, sun.strength, sun.color, ambient, backdrop, haze (amount, color), sky.brightness, finish.exposure, weather.amount, lamp brightness/color take {"keys": [[seconds, value], ...]}.
 With sky "backdrop" a keyed sun.from is drawn as a disc behind the mountains (sun.disc degrees across, 0 = none). Sunrise: keys from [180,-4] to [180,12], camera looking +z.
 style "psx" or {look:"psx", lines 240, bits 5, dither, wobble, warp, grain (0..1)}: retro 3D console look. A look's own "grain" 0..1 adds speckle.
 Change a scene: make_scene {"change": "last" or the saved .rsmps.json / .scene.json path, ...only what differs}. Objects merge, lists are replaced, null removes: {"change":"last","lights":{"lamp":{"brightness":2}}}
