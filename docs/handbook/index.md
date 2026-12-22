@@ -246,7 +246,7 @@ Add a node, drag a wire from the output of one node to the input of the next, an
 - [Stabilize](nodes/stabilize.md): Steadies shaky handheld video by moving the picture against the shake.
 - [Transform](nodes/transform.md): Move, rotate and scale an image around a pivot point. The image keeps its size.
 
-## Composite (20)
+## Composite (21)
 
 - [AI Depth](nodes/depth-ai.md): Real depth from a neural model (Depth Anything V2 Small) that runs on your own GPU, nothing is uploaded.
 - [Alpha to Mask](nodes/alpha-to-mask.md): Turn an image's transparency into a mask: opaque areas become white, see-through areas black.
@@ -262,6 +262,7 @@ Add a node, drag a wire from the output of one node to the input of the next, an
 - [Live Depth](nodes/depth-live.md): Shows how near everything in your camera or playing video is, live: white is near, black is far.
 - [Merge](nodes/merge.md): Put a foreground over a background with a blend mode. The background sets the output size.
 - [Mix Images](nodes/mix.md): Cross-fade between two images. If they differ in size, image B is stretched to the size of A.
+- [Paint Out](nodes/paint-out.md): Removes a masked thing from a video, using what other moments of it show there.
 - [Parallax](nodes/parallax.md): Animates a virtual camera over a background and cutout layers (back to front) so nearer layers move more: a…
 - [Pick Layer](nodes/pick-layer.md): Takes one extra layer (depth, normals, matte or motion) off a picture and gives it as a normal picture.
 - [Set Alpha](nodes/set-alpha.md): Use a mask as the image transparency: white keeps the image, black makes it see-through.
@@ -466,12 +467,14 @@ Add a node, drag a wire from the output of one node to the input of the next, an
 - [Text on Path](nodes/text-path.md): Writes your text along a curve: each letter turns to follow the line. It draws on a transparent picture,…
 - [Tube Along Path](nodes/tube-path.md): Gives a path real thickness: a 3D tube, flat ribbon or square bar that follows the curve. It shows as a…
 
-## Fire, Smoke & Water (6)
+## Fire, Smoke & Water (8)
 
+- [Depth Smoke](nodes/smoke-from-depth.md): Whatever is in front of the camera turns to smoke that rises and drifts, lit so its shape shows. It smokes as…
 - [Explosion 3D](nodes/explosion-3d.md): An explosion that really flows: a flash and fireball, then a billowing smoke cloud that rolls up and fades,…
 - [Fluid 2D](nodes/fluid-2d.md): Animated smoke, ink, fire or paint that flows and curls like the real thing, on a transparent background. It…
 - [Fog](nodes/fog-3d.md): Fog and mist in your 3D scene. Alone it shows soft mist drifting over the floor; with a picture and its Depth…
 - [Liquid 3D](nodes/liquid-3d.md): A real 3D liquid that pours, splashes and settles into a pool, drawn as glossy water (or honey, slime, lava,…
+- [Rain](nodes/rain-on-depth.md): Rain over your picture or live camera that hits what is there: it splashes, slides off and hides behind…
 - [Smoke & Fire 3D](nodes/smoke-fire-3d.md): Fire and smoke that really flows: flames flicker and lick upward, smoke billows, rises and drifts in the…
 - [Water Surface](nodes/water-surface.md): A moving water surface in your 3D scene: an endless ocean or a finite pool, with waves that loop exactly. It…
 
@@ -539,3 +542,7 @@ Add a node, drag a wire from the output of one node to the input of the next, an
 - [To Points](nodes/to-points.md): Makes points from something you already have: a 3D model, a solid shape, a path, a landscape or a picture.
 - [Transform Points](nodes/move-points.md): Moves, turns and scales the points as one group. Pair it with Group Points to move only a part.
 - [Volume from Points](nodes/fog-from-points.md): Makes a soft cloud of smoke out of points. Add it with points wired in and a picture of the cloud shows at…
+
+## Web (1)
+
+- [Page](nodes/page.md): Builds a web page out of your pictures and words. The viewer shows it as you edit.

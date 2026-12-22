@@ -36,7 +36,7 @@ A surface look for 3D nodes: matte, clay, soft (food, skin, wax), plastic, metal
 - **Toon bands**: Starts at 3. Goes from 2 to 8, whole numbers only.
 - **Outline width** _(advanced)_: Dark edge where the surface turns away from the viewer. Starts at 0.25. Goes from 0 to 0.7.
 - **Scanlines per unit** _(advanced)_: Starts at 10. Goes from 2 to 200.
-- **Scan motion** _(advanced)_: 0 = still. Whole cycles per loop, so it loops exactly. Starts at 0 cycles per loop. Goes from 0 to 8, whole numbers only.
+- **Scan motion** _(advanced)_: 0 = still. Per loop it is whole cycles, so it loops exactly; or per second. Starts at 0 cycles per loop, or per second (the unit button). Goes from 0 to 8, whole numbers only.
 - **Cells per unit** _(advanced)_: Starts at 5. Goes from 1 to 40.
 - **Line width** _(advanced)_: Starts at 0.08. Goes from 0.005 to 0.3.
 - **Refraction**: Starts at 0.12. Goes from 0 to 0.6.

@@ -26,11 +26,11 @@ Folds a picture into mirrored wedges (kaleidoscope), mirrored tiles, a polar war
 - **Read from**: The part of the picture the wedges / tiles show. Two numbers, starting at 0.5 and 0.5 of the picture size (0 to 1). Each goes from -1 to 2.
 - **Zoom**: Starts at 1. Goes from 0.05 to 20.
 - **Rotate**: Starts at 0 degrees. Goes from -360 to 360.
-- **Spin**: Whole turns per loop; 0 = still. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
+- **Spin**: Turns per loop (whole) or per second; 0 = still. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
 - **Scroll**: Mirror tiles: whole mirror periods (two pictures) per loop. 0 = still. Two numbers, starting at 0 and 0. Each goes from -16 to 16.
 - **Shrink per repeat**: Log-polar: each ring inwards is this much smaller. Starts at 0.35. Goes from 0.02 to 0.95.
 - **Spiral twist**: Log-polar: turns per repeat (use a whole number for no seam). Starts at 0. Goes from -4 to 4.
-- **Fall**: Log-polar: whole repeats traveled per loop. Positive falls inwards. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
+- **Fall**: Log-polar: repeats traveled per loop (whole) or per second. Positive falls inwards. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
 - **Red**: A switch, on to start with.
 - **Green**: A switch, on to start with.
 - **Blue**: A switch, on to start with.

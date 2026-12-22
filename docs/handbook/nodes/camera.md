@@ -19,7 +19,7 @@ A virtual 3D camera for 3D Object nodes (not the live webcam; see Webcam). Pick 
 - **Lens**: Choices: Perspective; Orthographic; Isometric; Dimetric; Fisheye; Panorama 360°; Cylindrical 360°. Starts as Perspective.
 - **Viewpoint**: Choices: Orbit; Three-quarter; Front; Side; Top; Free. Starts as Orbit.
 - **Motion**: Choices: None; Orbit around; Dolly in and out; Sway side to side; Roll. Starts as None.
-- **Motion cycles**: Whole repeats per loop so the motion loops exactly. Starts at 1 cycles per loop. Goes from 1 to 16, whole numbers only.
+- **Motion cycles**: Whole repeats per loop so the motion loops exactly. Starts at 1 cycles per loop, or per second (the unit button). Goes from 1 to 16, whole numbers only.
 - **Motion amount**: Dolly: fraction of the distance. Sway: fraction of 60°. Orbit and roll always do whole turns. Starts at 0.35. Goes from 0 to 1.
 - **Field of view**: Across the frame’s shorter side. Fisheye accepts up to 360°; for cylindrical it is the vertical view. Starts at 40 degrees. Goes from 5 to 360.
 - **View size** _(advanced)_: How many scene units fit across the shorter side. Smaller = zoomed in. Starts at 2.8. Goes from 0.1 to 40.

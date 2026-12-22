@@ -16,8 +16,8 @@ Slide the image sideways or up and down and wrap it around: the classic seamless
 
 ## Settings
 
-- **Scroll X**: Whole image widths traveled each loop. Positive moves right, negative left, 0 = still. Starts at 1 cycles per loop. Goes from -32 to 32, whole numbers only.
-- **Scroll Y**: Whole image heights traveled each loop. Positive moves down, negative up. Starts at 0 cycles per loop. Goes from -32 to 32, whole numbers only.
+- **Scroll X**: Image widths traveled per loop (whole) or per second. Positive moves right, negative left, 0 = still. Starts at 1 cycles per loop, or per second (the unit button). Goes from -32 to 32, whole numbers only.
+- **Scroll Y**: Image heights traveled per loop (whole) or per second. Positive moves down, negative up. Starts at 0 cycles per loop, or per second (the unit button). Goes from -32 to 32, whole numbers only.
 - **Static offset**: Starting position as a fraction of the image size. Two numbers, starting at 0 and 0 of the picture size (0 to 1). Each goes from -1 to 1.
 - **Filter**: Choices: Smooth; Sharp. Starts as Smooth.
 - **Red**: A switch, on to start with.
@@ -49,5 +49,5 @@ Slide the image sideways or up and down and wrap it around: the classic seamless
 These templates use it. Open one and press play.
 
 - **Retro green plasma** (template): Scrolling noise in the four greens of a handheld, with scanlines. Loops exactly.
+- **Paint out a passer-by** (template): Something crosses a wall and Paint Out removes it, using what other frames show there. Click the Before node to see it with the ball. Swap in your video and a mask that moves with the thing.
 - **Every thing its own look** (template): Colorful shapes drift across a dark picture and every one gets its own effect and a name tag, even as it moves. Swap the shapes for a camera or video to do it to real things.
-- **Tape Decay Loop** (template): A moving picture copied again and again, then played on a worn analog tape with wrong colors. Loops exactly. Swap in your own video.

@@ -17,7 +17,7 @@ Move a point along a path over the loop: either two keyframe curves (x and y) or
 - **Close the path**: The last point flows back to the first. A switch, on to start with.
 - **X over the loop**: A curve you draw over the length of the loop.
 - **Y over the loop**: A curve you draw over the length of the loop.
-- **Laps per loop**: Starts at 1 cycles per loop. Goes from 1 to 256, whole numbers only.
+- **Laps**: Starts at 1 cycles per loop, or per second (the unit button). Goes from 1 to 256, whole numbers only.
 - **At the end**: Choices: Follow project; Always loop; Never. Starts as Follow project.
 
 ## Wires in

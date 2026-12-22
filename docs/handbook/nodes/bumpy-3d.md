@@ -23,7 +23,7 @@ Makes the surface of a 3D shape bumpy, like rock or a lumpy potato. Wire the Sol
 
 - **Amount**: How far the surface moves in and out. Starts at 0.1. Goes from -1 to 1.
 - **Bump size**: Bumps per unit: higher = smaller, finer bumps. Starts at 2. Goes from 0.1 to 20.
-- **Animate**: Whole times the bumps cycle back to where they started per loop. 0 = still. Starts at 0 cycles per loop. Goes from -8 to 8, whole numbers only.
+- **Animate**: Times the bumps come back to where they started, per loop (whole) or per second. 0 = still. Starts at 0 cycles per loop, or per second (the unit button). Goes from -8 to 8, whole numbers only.
 
 ## Wires in
 

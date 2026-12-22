@@ -27,7 +27,7 @@ Places copies of a 3D model along a Path, each turned to face along it. Slide th
 - **End size**: 1 = all the same size. 0.2 = the last copy is a fifth the size of the first. 2 = twice as big. Starts at 1. Goes from 0.05 to 10.
 - **Face along it**: Turns every copy to point the way the path goes. Off: all copies stay as they were. A switch, on to start with.
 - **Slide**: Moves all the copies along the path (1 = once round, so 0 and 1 look the same). Wire a number to animate it. Starts at 0. Goes from 0 to 1.
-- **Laps per loop**: How many times the copies travel the whole path during the loop. Whole numbers, so the loop closes exactly. 0 = they stand still. Starts at 0 cycles per loop. Goes from 0 to 16, whole numbers only.
+- **Laps**: How many times the copies travel the whole path: per loop (whole, so it closes exactly) or per second. 0 = they stand still. Starts at 0 cycles per loop, or per second (the unit button). Goes from 0 to 16, whole numbers only.
 - **View: turn** _(advanced)_: Which side it is seen from. Ignored when a Camera is wired in. Starts at 30 degrees. Goes from -180 to 180.
 - **View: height** _(advanced)_: How high the built-in camera looks down from. Ignored when a Camera is wired in. Starts at 28 degrees. Goes from -80 to 89.
 - **Frame X** _(advanced)_: Starts at 0.5 of the picture size (0 to 1). Goes from -0.5 to 1.5.

@@ -14,7 +14,7 @@ Animate a curve (the Master or a color curve of Curves) through a list of curves
 
 - **Curve keys**: Set it in the panel and watch what changes.
 - **Blend**: How one key turns into the next: eased, at an even speed, or a jump at the next key. Choices: Smooth; Linear; Hold. Starts as Smooth.
-- **Repeats per loop**: Starts at 1 cycles per loop. Goes from 1 to 256, whole numbers only.
+- **Repeats**: Starts at 1 cycles per loop, or per second (the unit button). Goes from 1 to 256, whole numbers only.
 - **At the end**: When looping, the last curve blends back into the first. Choices: Follow project; Always loop; Never. Starts as Follow project.
 - **Hue curves**: A switch, off to start with.
 

@@ -23,7 +23,7 @@ Cellular texture: colored cells, crackle lines or a distance field. Cell centers
 - **Line color**: A color, starting at #141424.
 - **Line width**: Starts at 3 pixels. Goes from 0 to 200.
 - **Motion**: How far each cell center wanders. 0 = still. Starts at 0.4. Goes from 0 to 1.
-- **Cycles per loop**: Whole laps per loop so it repeats exactly. Starts at 0 cycles per loop. Goes from 0 to 16, whole numbers only.
+- **Speed**: Laps per loop (whole, so it repeats exactly) or per second. Starts at 0 cycles per loop, or per second (the unit button). Goes from 0 to 16, whole numbers only.
 - **Seed**: Starts at 1. Goes from 0 to 9999, whole numbers only.
 
 ## Wires in
@@ -46,5 +46,5 @@ Cellular texture: colored cells, crackle lines or a distance field. Cell centers
 These templates use it. Open one and press play.
 
 - **Replace a screen** (template): A picture sticks to a surface in a handheld clip. Swap the clip for your video, put the Planar Track corners on the screen and press Track.
+- **Paint out a passer-by** (template): Something crosses a wall and Paint Out removes it, using what other frames show there. Click the Before node to see it with the ball. Swap in your video and a mask that moves with the thing.
 - **Logo fall with Infinite Zoom** (template): A letter that keeps falling into its own hole. Type another letter, or put a logo with a hole in it in place of the text.
-- **Scanned drawing cleanup** (template): Photos or scans of pencil drawings: remove the paper, keep the line.

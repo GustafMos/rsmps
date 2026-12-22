@@ -24,7 +24,7 @@ Redraws the picture as wavy lines. Where the picture is bright the waves get fas
 - **Line color**: A color, starting at #f5f2e6.
 - **Background**: Set alpha to 0 for a transparent background. A color, starting at #000000.
 - **Glow**: Starts at 0.3. Goes from 0 to 3.
-- **Drift** _(advanced)_: Whole waves the ripples travel along the lines in one loop. 0 = still. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
+- **Drift** _(advanced)_: Waves the ripples travel along the lines, per loop (whole) or per second. 0 = still. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
 - **Red**: A switch, on to start with.
 - **Green**: A switch, on to start with.
 - **Blue**: A switch, on to start with.

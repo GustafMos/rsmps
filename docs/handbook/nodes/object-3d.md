@@ -20,7 +20,7 @@ A lit 3D object that can spin in a perfect loop: a primitive (cube, sphere, cyli
 - **Shape**: Choices: Cube; Sphere; Cylinder; Cone; Torus; Pyramid; Capsule; Octahedron; Plane; Custom model…. Starts as Cube.
 - **3D model**: A .glb, .gltf or .obj file (up to 2 million triangles; not Draco/meshopt-compressed, not multi-file .gltf). With several files, each batch item uses its own. Your own files: drop them on the node or choose them here.
 - **Color**: Wire a picture to wrap it around the object like a Material color map (the object's own UVs, otherwise projected from three sides). A Material that has its own Color map wins. A color, starting at #5999f2.
-- **Split into parts**: Keeps the named objects of the file as separate parts, so a 3D Scene lists them and you can pop one out. Off: the whole file is one part. A switch, on to start with.
+- **Split into parts** _(advanced)_: Keeps the named objects of the file as separate parts, so a 3D Scene lists them and you can pop one out. Off: the whole file is one part. A switch, on to start with.
 - **Model color** _(advanced)_: Choices: As in the file; Tint file colors; One flat color. Starts as As in the file.
 - **Fit to view** _(advanced)_: Center the model and scale it to fill the same space as the primitives. A switch, on to start with.
 - **Model shading** _(advanced)_: Choices: Smooth; Flat; Unlit. Starts as Smooth.
@@ -43,9 +43,9 @@ A lit 3D object that can spin in a perfect loop: a primitive (cube, sphere, cyli
 - **Scale X** _(advanced)_: Makes the object longer or shorter along its own X axis (width). Size still scales all of it. Starts at 1. Goes from 0.01 to 100.
 - **Scale Y** _(advanced)_: Makes the object taller or flatter along its own Y axis (height). Starts at 1. Goes from 0.01 to 100.
 - **Scale Z** _(advanced)_: Makes the object deeper or thinner along its own Z axis (depth). Starts at 1. Goes from 0.01 to 100.
-- **Spin X** _(advanced)_: Whole turns per loop, so it loops exactly. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
-- **Spin Y** _(advanced)_: Whole turns per loop, so it loops exactly. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
-- **Spin Z** _(advanced)_: Whole turns per loop, so it loops exactly. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
+- **Spin X** _(advanced)_: Turns per loop (whole, so it loops exactly) or per second. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
+- **Spin Y** _(advanced)_: Turns per loop (whole, so it loops exactly) or per second. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
+- **Spin Z** _(advanced)_: Turns per loop (whole, so it loops exactly) or per second. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
 - **Spin around** _(advanced)_: Own axes: the object spins about itself however it is tilted, like a tilted record turning on its spindle. Scene's axes: it spins about the upright and level directions of the scene, so a tilted object wobbles round. Choices: The object's own axes; The scene's axes. Starts as The object's own axes.
 - **Pivot X** _(advanced)_: The point the object turns and resizes around, measured from its middle (before scale). 0, 0, 0 = the middle. Changing it here moves Move X / Y / Z too, so the object stays where it is. Starts at 0. Goes from -20 to 20.
 - **Pivot Y** _(advanced)_: Up is positive. A standing object turns on its feet with the pivot at its lowest point. Starts at 0. Goes from -20 to 20.
@@ -66,7 +66,7 @@ A lit 3D object that can spin in a perfect loop: a primitive (cube, sphere, cyli
 - **Ground height** _(advanced)_: 0 puts the floor at the lowest point of the object (in AR: on the surface you placed it on). Positive raises it, negative lowers it. Starts at 0. Goes from -10 to 10.
 - **Noise displace** _(advanced)_: Pushes the surface in and out with 3D noise. Deform amounts are in scene units. Starts at 0. Goes from -1 to 1.
 - **Noise scale** _(advanced)_: Starts at 1.5. Goes from 0.1 to 10.
-- **Noise cycles** _(advanced)_: 0 = still. Whole cycles per loop, so it loops exactly. Starts at 0 cycles per loop. Goes from 0 to 8, whole numbers only.
+- **Noise cycles** _(advanced)_: 0 = still. Per loop it is whole cycles, so it loops exactly; or per second. Starts at 0 cycles per loop, or per second (the unit button). Goes from 0 to 8, whole numbers only.
 - **Displace map** _(advanced)_: Wire a picture into Displace map: bright pushes out, dark pulls in. Starts at 0. Goes from -1 to 1.
 - **Picture mapping** _(advanced)_: Choices: Triplanar; Cylindrical. Starts as Triplanar.
 - **Inflate** _(advanced)_: Grows or shrinks the whole surface. Starts at 0. Goes from -1 to 1.
@@ -76,7 +76,7 @@ A lit 3D object that can spin in a perfect loop: a primitive (cube, sphere, cyli
 - **Morph to sphere** _(advanced)_: Starts at 0. Goes from 0 to 1.
 - **Melt** _(advanced)_: Sags downward. Starts at 0. Goes from 0 to 1.
 - **Explode** _(advanced)_: Splits the object into blocks that move apart. Starts at 0. Goes from 0 to 1.
-- **Explode cycles** _(advanced)_: 0 = the amount above stays. 1 or more = it swells from 0 to the amount and back each cycle. Starts at 0 cycles per loop. Goes from 0 to 8, whole numbers only.
+- **Explode cycles** _(advanced)_: 0 = the amount above stays. 1 or more = it swells from 0 to the amount and back each cycle. Starts at 0 cycles per loop, or per second (the unit button). Goes from 0 to 8, whole numbers only.
 - **Low-fi snap** _(advanced)_: Snaps the geometry to a coarse grid, like early 3D consoles. 0 = off. Models also get the classic screen-space wobble. Starts at 0. Goes from 0 to 64.
 
 ## Wires in

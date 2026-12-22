@@ -43,3 +43,10 @@ A depth map of your live camera or a playing video (white = near) that keeps up 
 - [AI Depth](depth-ai.md)
 - [Depth Slice](depth-slice.md)
 - [Person Mask](person-mask.md)
+
+## See it working
+
+These templates use it. Open one and press play.
+
+- **Rain on your camera** (template): It rains in your room: drops splash on you and the floor and pass behind you, using live depth. Allow the camera and press play.
+- **Smoke portrait** (template): You, made of smoke in 3D, live: drag Turn to look around yourself and set the light and the wind. Move Farthest until only you are left. Allow the camera and press play.

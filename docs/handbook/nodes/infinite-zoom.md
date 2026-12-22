@@ -26,7 +26,7 @@ The picture contains a smaller copy of itself, which contains a smaller copy, fo
 - **Turn per level**: Each nested copy is turned by this much (clockwise). Starts at 0 degrees. Goes from -180 to 180.
 - **Levels shown**: How many nested copies are visible. More only costs time where the copies are still large and see-through. Starts at 8. Goes from 0 to 64, whole numbers only.
 - **Delay per level**: Each copy shows the picture from this many frames earlier than the one in front, so a moving picture leaves a receding trail of its past. 0 = all copies show the same moment. At most 64 frames back in total, so a tall stack with a big delay is cut down. Starts at 0. Goes from 0 to 30, whole numbers only.
-- **Levels per loop**: Whole levels traveled each loop; 0 = still. Positive falls in. Starts at 0 cycles per loop. Goes from -8 to 8, whole numbers only.
+- **Zoom speed**: Levels traveled per loop (whole) or per second; 0 = still. Positive falls in. Starts at 0 cycles per loop, or per second (the unit button). Goes from -8 to 8, whole numbers only.
 - **Spiral twist**: Twists the picture continuously with depth (log-polar). 1 = a full extra turn per level. Starts at 0. Goes from -4 to 4.
 - **Outer dissolve**: How much of a level’s travel the outermost copy takes to dissolve as it leaves the frame (keeps the loop clean for any picture). Starts at 0.25. Goes from 0.02 to 1.
 - **Fade per level**: Share of opacity lost at each level of depth. Starts at 0. Goes from 0 to 0.9.

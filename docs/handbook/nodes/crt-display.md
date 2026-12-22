@@ -60,7 +60,7 @@ A physically motivated cathode-ray-tube emulation in linear light, built for pix
 - **Convergence error** _(advanced)_: Red and blue drift apart toward the edges. Starts at 0.6 pixels. Goes from 0 to 8.
 - **Static noise** _(advanced)_: Changes every frame; off by default. Starts at 0. Goes from 0 to 1.
 - **Hum bar** _(advanced)_: A dark band rolling up the screen. Starts at 0. Goes from 0 to 1.
-- **Hum bar speed** _(advanced)_: Starts at 1 cycles per loop. Goes from 1 to 8, whole numbers only.
+- **Hum bar speed** _(advanced)_: Starts at 1 cycles per loop, or per second (the unit button). Goes from 1 to 8, whole numbers only.
 - **Red**: A switch, on to start with.
 - **Green**: A switch, on to start with.
 - **Blue**: A switch, on to start with.

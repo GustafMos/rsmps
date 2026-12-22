@@ -22,7 +22,7 @@ Makes a clip or animation fit the project loop: it plays a whole number of times
 ## Settings
 
 - **Clip length**: How long the clip or animation lasts on its own. A node only knows what is wired to it, so type it here, or use "Fit to the loop" on the video, which fills it in. Starts at 4 seconds. Goes from 0.1 to 3600.
-- **Cycles**: How many times it plays in each project loop. Whole numbers only. Starts at 1 cycles per loop. Goes from 1 to 64.
+- **Cycles**: How many times it plays in each project loop. Whole numbers only. Starts at 1 cycles per loop, or per second (the unit button). Goes from 1 to 64.
 - **Fit**: Stretch: changes its speed so the whole clip always fits the loop. Crossfade: it keeps its speed, and the start of each round fades in from the footage after the end. Ping-pong: it plays forward, then backwards. Choices: Stretch; Crossfade; Ping-pong. Starts as Stretch.
 - **Crossfade**: Seconds at the start of each round that fade in from the footage after its end. Shortened when the clip is not long enough. Starts at 0.5 seconds. Goes from 0 to 30.
 

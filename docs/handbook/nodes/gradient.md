@@ -26,7 +26,7 @@ Linear, radial, angular or diamond gradient through any number of color stops. C
 - **Scale**: 1 = the gradient spans the whole frame. Starts at 1 of the picture size (0 to 1). Goes from 0.05 to 8.
 - **Beyond the ends**: Choices: Hold end colors; Repeat; Mirror. Starts as Hold end colors.
 - **Animation**: Choices: Still; Scroll; Rotate. Starts as Still.
-- **Cycles per loop**: Whole turns / repeats per loop, so it loops exactly. Negative runs backwards. Starts at 1 cycles per loop. Goes from -16 to 16, whole numbers only.
+- **Cycles per loop**: Whole turns / repeats per loop, so it loops exactly. Negative runs backwards. Starts at 1 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
 
 ## Wires in
 
