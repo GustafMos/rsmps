@@ -90,6 +90,8 @@ import { clipMap } from '../../engine/lib/media-time';
 import { DEFAULT_CLIP_SECONDS, MEDIA_TIMELINE_ID as MEDIA_TIMELINE, formatTime, moveClip, normalizeEdit as normalizeMediaEdit, updateClip as updateMediaClip, type EditKind, type MediaEdit } from '../../engine/lib/media-edit';
 import { applyTake, normalizeTimeline, type LoopRecordMode } from '../../engine/audio/timeline';
 import { rateForFirstVideo } from '../lib/firstVideoRate';
+import { buildEditListImport, chooseTimeline, importSummary, prepareEditList, type EditListBuild } from '../lib/edit-list-import';
+import type { EditList } from '../../io/edit-lists';
 import { retimeForFps, retimeMessage, type RetimeMemo } from '../../engine/lib/fps-retime';
 import { soundToWire } from '../lib/exportSound';
 import { dropError, idleFollower, isSoundToNumber, makeWire } from '../lib/wireConvert';
@@ -160,7 +162,7 @@ function portName(def: AnyNodeDef | undefined, port: string, dir: 'in' | 'out'):
   return d?.label ?? port;
 }
 
-export type DialogId = 'export' | 'blankSheets' | 'backups' | 'about' | 'plugins' | 'presets' | 'savePreset' | 'saveNode' | 'makeNode' | 'shortcuts' | 'keymap' | 'palette' | 'thanks' | 'settings' | 'upgrade' | null;
+export type DialogId = 'export' | 'blankSheets' | 'backups' | 'about' | 'plugins' | 'presets' | 'savePreset' | 'saveNode' | 'makeNode' | 'shortcuts' | 'keymap' | 'palette' | 'thanks' | 'settings' | 'upgrade' | 'editList' | null;
 
 /** A question shown in the app's own dialog (`Editor.ask`), never a browser `confirm`. */
 export interface ConfirmRequest {
@@ -258,6 +260,8 @@ export interface EditorState {
   activeProject: string | null;
   /** Name of the project being loaded (editing is blocked meanwhile). */
   switching: string | null;
+  /** The edit list the "Import edit list" dialog is showing (its file, read as text). */
+  editList: { name: string; text: string; target?: string } | null;
   /** After a conversion: what changed, shown once in the "older version" dialog. Null = the dialog asks. */
   upgradeResult: { title: string; changes: string[] }[] | null;
   /** Id of a just-created project that is offering its name field (skippable; cleared on rename, skip or tab switch). */
@@ -391,6 +395,7 @@ export class Editor {
       switching: null,
       namePrompt: null,
       upgradeResult: null,
+      editList: null,
       exportJob: null,
       scanStage: 1,
       timelineNode: null,
@@ -522,20 +527,24 @@ export class Editor {
   private describeSource: DescribeSource = ({ node, port }, to) => {
     const def = defOf(this.registry, node);
     const name = node.label || def?.title || node.type;
+    const ids = node.params.assets;
+    const id = Array.isArray(ids) && typeof ids[0] === 'string' ? ids[0] : null;
+    const info = id ? this.io.library.list().find((a) => a.id === id) : null;
+    const file = info && id ? { id, hasAudio: info.hasAudio === true && node.params.mute !== true } : undefined;
     if (node.type === 'media-in' && (port === 'image' || port === 'audio')) {
-      const ids = node.params.assets;
-      const id = Array.isArray(ids) && typeof ids[0] === 'string' ? ids[0] : null;
-      const info = id ? this.io.library.list().find((a) => a.id === id) : null;
       if (info && id) {
-        if (info.kind !== 'video') return { name: info.name || name, duration: DEFAULT_CLIP_SECONDS };
+        if (info.kind !== 'video') return { name: info.name || name, duration: DEFAULT_CLIP_SECONDS, file };
         const p = { trim: Array.isArray(node.params.trim) ? (node.params.trim as number[]) : [0, 1], fps: Number(node.params.fps) || 0, offset: 0, loopVideo: true };
         const m = clipMap({ duration: info.duration, fps: info.fps }, p);
         const hasAudio = info.hasAudio && node.params.mute !== true;
-        return { name: info.name || name, duration: m.span / m.rate, asset: hasAudio || to === 'sounds' ? id : undefined, assetIn: m.a, hasAudio };
+        return { name: info.name || name, duration: m.span / m.rate, asset: hasAudio || to === 'sounds' ? id : undefined, assetIn: m.a, hasAudio, file };
       }
     }
-    return { name, duration: 0 };
+    return { name, duration: 0, file };
   };
+
+  /** Set while an edit list is being imported: that timeline's edit is written as a whole, and the list decides the frame rate. */
+  private listImport: { timeline?: string } | null = null;
 
   /** What a change of FPS wrote into frame-counted settings (lib/fps-retime.ts); never saved. */
   private retimeMemo: RetimeMemo = new Map();
@@ -552,14 +561,14 @@ export class Editor {
     const s = this.state;
     if (next === s.graph) return;
     // The first video in a project that still has the default frame rate: the project takes the clip's rate (same undo step).
-    const clipRate = rateForFirstVideo(s.graph, next, (id) => this.io.library.assetInfo(id) ?? undefined);
+    const clipRate = this.listImport ? null : rateForFirstVideo(s.graph, next, (id) => this.io.library.assetInfo(id) ?? undefined);
     if (clipRate) {
       next = { ...next, project: { ...next.project, fps: clipRate } };
       this.toast(`Project frame rate set to ${clipRate} fps to match the clip.`, 'info');
       next = this.retimed(next, s.graph.project.fps);
     }
     // Media Timeline bookkeeping: new / removed / reordered wires update its edit, and a node that sets the project length sets it.
-    next = withEffectiveDuration(reconcileMediaEdits(s.graph, next, this.describeSource), this.registry);
+    next = withEffectiveDuration(reconcileMediaEdits(s.graph, next, this.describeSource, this.listImport?.timeline), this.registry);
     if (next === s.graph) return;
     const now = performance.now();
     const coalesce = key && key === this.lastKey && (this.holds > 0 ? this.holdPushed : now - this.lastTime < 900) && this.past.length > 0;
@@ -740,7 +749,7 @@ export class Editor {
     if (!path.length) return this.commit(next, key);
     const level = this.level;
     if (next === level) return;
-    next = reconcileMediaEdits(level, next, this.describeSource);
+    next = reconcileMediaEdits(level, next, this.describeSource, this.listImport?.timeline);
     this.commit(withLevel(this.state.graph, path, next), key);
   }
 
@@ -3355,6 +3364,51 @@ export class Editor {
     ].filter(Boolean).join(' ');
     if (said) this.toast(said, added.length ? 'ok' : 'info');
     return made;
+  }
+
+  /** Show the "Import edit list" dialog for a file that was read (ui/dialogs/openEditList.ts). `target`: the timeline it was dropped on. */
+  openEditList(list: { name: string; text: string; target?: string }): void {
+    this.patch({ editList: list, dialog: 'editList', addMenu: null, contextMenu: null });
+  }
+
+  /**
+   * Put an edit list from another editor on a Media Timeline, in ONE undo step (lib/edit-list-import.ts): its files are matched with the
+   * media by name, each gets a source node wired in (empty and named when the file is missing), and the list's cuts become the clips.
+   * `fps` also sets the project frame rate. Returns the timeline's id, or null (a toast says why).
+   */
+  importEditList(list: EditList, opts: { target?: string; fps?: number } = {}): string | null {
+    const prepared = prepareEditList(list, this.io.library.list());
+    if (!prepared.clips.length) {
+      this.toast('Nothing in this edit list can go on a timeline.', 'error');
+      return null;
+    }
+    const problem = sdfPlacementProblem(this.state.graph, this.state.path, [{ type: MEDIA_TIMELINE, params: {} }], this.registry);
+    if (problem) {
+      this.toast(problem, 'info');
+      return null;
+    }
+    let made: EditListBuild | null = null;
+    try {
+      this.asOneStep(() => {
+        this.listImport = {};
+        if (opts.fps && opts.fps !== this.state.graph.project.fps) this.setProject({ fps: opts.fps });
+        const target = chooseTimeline(this.level, this.state.selection, opts.target);
+        made = buildEditListImport(this.level, this.registry, prepared, target);
+        this.listImport = { timeline: made.timelineId };
+        this.commitLevel(made.graph);
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : String(err), 'error');
+      return null;
+    } finally {
+      this.listImport = null;
+    }
+    const built = made as EditListBuild | null;
+    if (!built) return null;
+    this.patch({ dialog: null, editList: null, selection: [built.timelineId], selectedFrame: null });
+    this.openTimeline(built.timelineId);
+    this.toast(importSummary(prepared, built), 'ok');
+    return built.timelineId;
   }
 
   /** Commit a finished node drag: positions, frame membership and optional insertion on a wire, as ONE undo step. */

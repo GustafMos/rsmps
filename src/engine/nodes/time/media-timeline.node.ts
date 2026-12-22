@@ -92,7 +92,7 @@ export default defineNode({
   title: 'Media Timeline',
   category: 'time',
   description: 'A small video editor: arrange the clips wired into it on tracks (trim, move, fade, cross-dissolve) and get one picture and one sound out. Can set the length of the whole project.',
-  keywords: ['edit', 'editor', 'sequence', 'cut', 'trim', 'clips', 'video editor', 'montage', 'concatenate', 'join', 'cross dissolve', 'timeline', 'nle'],
+  keywords: ['edit', 'editor', 'sequence', 'cut', 'trim', 'clips', 'video editor', 'montage', 'concatenate', 'join', 'cross dissolve', 'timeline', 'nle', 'edit list', 'edl', 'xml', 'otio', 'conform'],
   guide: {
     does: 'A small video editor: arranges the clips you wire into it on tracks and gives you one picture and one sound.',
     steps: [

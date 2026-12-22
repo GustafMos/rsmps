@@ -121,6 +121,7 @@ import { GradePrecisionHint } from './HighPrecision';
 import { InspectorPages } from './inspectorTabs';
 import './inspector.css';
 import { rateSwitch } from '../lib/rateSwitch';
+import { IMPORT_EDIT_LIST_LABEL, pickEditList } from '../dialogs/openEditList';
 
 /** Messages that only say what to set up first (nothing is broken): shown as a note, not as an error. */
 const isSetupNotice = (msg: string) => /^(Not linked|Link a phone|No (phone|camera|microphone|device|file|image|clip|take))/i.test(msg);
@@ -307,6 +308,7 @@ function NodePanel({ id }: { id: string }) {
           <div className="rs-caps">Edit</div>
           <div className="rs-insp__actions">
             <button className="rs-btn rs-btn--primary" onClick={() => ed.openTimeline(id)}>Open editor</button>
+            <button className="rs-btn" onClick={() => pickEditList(app, id)} title="Bring an edit from another editor (EDL, Final Cut XML or OTIO) onto this timeline">{IMPORT_EDIT_LIST_LABEL}</button>
             {edges.some((e) => e.to.node === id && e.to.port === 'clips' && nodes.find((n) => n.id === e.from.node)?.type === 'stop-motion') && (
               <button className="rs-btn" title="Add a cut for every Stop Motion shot that has none yet and remove the cuts of deleted shots. Cuts you trimmed or moved stay as they are." onClick={() => ed.editLevel((g) => updateStopMotionCuts(g, id))}>
                 Update cuts from Stop Motion
