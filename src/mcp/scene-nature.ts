@@ -145,7 +145,8 @@ export async function landContent(b: Build, name: string, def: PartDef, at: stri
   const mesh = addNode(b, `${name}_mesh`, 'terrain-model', { width: LAND, height: r4(Math.min(20, high)), detail: '256', moveY, lightFromCamera: false, ...edges });
   b.wires.push(`${last}.terrain -> ${mesh.id}.terrain`);
   if (def.colors !== undefined) {
-    const colors = addNode(b, `${name}_colors`, 'land-colors', { look: def.colors });
+    const cliffs = def.terrain!.steps?.some((s) => s[0] === 'cliffs');
+    const colors = addNode(b, `${name}_colors`, 'land-colors', { look: def.colors, ...(cliffs ? { steep: 0.9 } : {}) });
     b.wires.push(`${last}.terrain -> ${colors.id}.terrain`, `${colors.id}.image -> ${mesh.id}.color`);
   }
   if (def.look !== undefined) {
