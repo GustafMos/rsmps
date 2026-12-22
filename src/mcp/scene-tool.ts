@@ -329,7 +329,7 @@ async function makeFull(ctx: ToolCtx, input: SceneInput, opts: SceneOptions): Pr
   // the measures and the overlap check are taken from the shapes as written, before those of one look are joined
   const about = [...report(b, tops, stage, width / height), ...overlapReport(b, tops)];
   const fed = feeding(b.nodes, b.wires, ['out']);
-  const pointed = new Set([...extra.map((n) => n.id), ...(input.wires ?? []).flatMap((w) => w.split('->').map((end) => end.trim().split('.')[0])), ...b.followers.keys()]);
+  const pointed = new Set([...extra.map((n) => n.id), ...(input.wires ?? []).flatMap((w) => w.split('->').map((end) => end.trim().split('.')[0])), ...b.followers.keys(), ...b.keep]);
   const used = await mergeShapes(fed.nodes, fed.wires, pointed);
   const tokens = Math.round(JSON.stringify(input).length / 4);
   if (used.nodes.length > MAX_SCENE_NODES) return { ok: false, errors: [tooBig(used.nodes, Object.keys(input.parts), tokens)] };

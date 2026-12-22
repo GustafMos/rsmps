@@ -5,12 +5,46 @@
  * WHERE A PART IS MODELED. Where it sits on the standing 1.75 m figure: floor at y = 0, facing +z, its left at +x, arms hanging
  * straight down. Numbers are metres.
  */
-import type { ModelPart } from '../types';
+import type { BodyPerson, ModelPart, MotionValue } from '../types';
+import { rotationZYX } from './gen-common';
+import { HIPS_LIFT_REF_HEIGHT } from './character-retarget';
 import type { HumanoidSlot } from './character-rig';
 import { mannequin } from './character-mannequin';
 import { nameTokens } from './humanoid-bones';
 import { qAxisAngle, qMul } from './character-retarget';
 import { newPose, resetPose, worldMatrices, type Pose, type Quat } from './character-skin';
+
+/**
+ * Where a character stands: a Motion replaces Move and Turn (its feet on the motion's spot, facing its heading), and the body pose's
+ * hips lift and shift move the whole body, scaled to its own size. 3D Character and make_scene use the same numbers.
+ */
+export function figurePlace(
+  bounds: { min: readonly number[]; max: readonly number[] },
+  /** `ahead`: a Motion's heading is the way the character faces (off: the old half turn, as projects saved before had it). */
+  p: { objectScale: number; posX: number; posY: number; posZ: number; rotY: number; mirror: boolean; ahead?: boolean },
+  motion: MotionValue | null,
+  person: Pick<BodyPerson, 'hipsLift' | 'hipsShift'> | null,
+): { x: number; y: number; z: number; turn: number; scale: number } {
+  const { min, max } = bounds;
+  const radius = 0.5 * Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) || 1;
+  const scale = motion && typeof motion.scale === 'number' && Number.isFinite(motion.scale) ? motion.scale : p.objectScale;
+  const num = (n: unknown): number => (typeof n === 'number' && Number.isFinite(n) ? n : 0);
+  const fit = Math.max(0.001, (0.95 / radius) * scale); // the same scale the picture is drawn with
+  const place = motion
+    ? { x: num(motion.pos?.[0]), y: num(motion.pos?.[1]) + fit * ((min[1] + max[1]) / 2 - min[1]), z: num(motion.pos?.[2]), turn: num(motion.rot?.[1]) + (p.ahead ? 0 : 180) }
+    : { x: p.posX, y: p.posY, z: p.posZ, turn: p.rotY };
+  const k = ((max[1] - min[1]) / HIPS_LIFT_REF_HEIGHT) * (0.95 / radius) * scale;
+  const lift = num(person?.hipsLift);
+  if (lift !== 0) place.y += lift * k;
+  // hips that moved over the ground (a kneel, a fall) move the body too, in the character's own directions
+  if (person?.hipsShift) {
+    const R = rotationZYX(0, place.turn, 0);
+    const x = (p.mirror ? -person.hipsShift[0] : person.hipsShift[0]) * k, z = person.hipsShift[1] * k;
+    place.x += R[0] * x + R[2] * z;
+    place.z += R[6] * x + R[8] * z;
+  }
+  return { ...place, scale };
+}
 
 export const BODY_BONES: HumanoidSlot[] = [
   'hips', 'spine', 'chest', 'neck', 'head',

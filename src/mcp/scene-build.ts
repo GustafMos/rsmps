@@ -18,6 +18,7 @@ import { spinPhase } from '../engine/lib/gen-common';
 import { groupMatrix, type GroupParams } from '../engine/nodes/mesh3d/group-3d.node';
 import type { ModelPart, MotionValue, PathValue, Vec3 } from '../engine/types';
 import { arrayNode } from './scene-copies';
+import { personPart } from './scene-person';
 import { landContent, nodeContent } from './scene-nature';
 import { lookParams, type Look } from './looks';
 import { didYouMean, UNITS, vec, type LampDef, type PartDef, type PathDef, type SceneInput, type V3 } from './scene-request';
@@ -96,6 +97,8 @@ export interface Build {
   /** Circles of parts already told about. */
   circles: Set<string>;
   rides: Map<string, Ride>;
+  /** Node ids that must stay as they are (a person's body parts keep their bone names). */
+  keep: Set<string>;
   /** For the overlap check: every Follow Path by node id, each shape node's own parts, each Model Array's places, each part's out node. */
   followers: Map<string, { value: PathValue; params: RideParams }>;
   local: Map<string, ModelPart[]>;
@@ -109,7 +112,7 @@ export interface Build {
 }
 
 export function newBuild(ctx: ToolCtx, input: SceneInput, measure: Measure, reserved: string[]): Build {
-  return { ctx, input, nodes: [], wires: [], ids: new Set(reserved), errors: [], warnings: [], measure, lamps: [], lights: { ...(input.lights ?? {}) }, circles: new Set(), rides: new Map(), followers: new Map(), local: new Map(), copies: new Map(), names: new Map(), outs: new Map(), materials: new Map(), recipes: [] };
+  return { ctx, input, nodes: [], wires: [], ids: new Set(reserved), errors: [], warnings: [], measure, lamps: [], lights: { ...(input.lights ?? {}) }, circles: new Set(), rides: new Map(), keep: new Set(), followers: new Map(), local: new Map(), copies: new Map(), names: new Map(), outs: new Map(), materials: new Map(), recipes: [] };
 }
 
 export function newId(b: Build, want: string): string {
@@ -236,6 +239,17 @@ interface Level {
   ride: Ride | null;
 }
 
+/** Parts beside each other on their own level (a person's body parts): no lamps, `size` = how much they are resized. */
+export async function buildLevel(b: Build, defs: Record<string, PartDef>, path: string, size: number): Promise<Built[]> {
+  const level: Level = { defs, path, done: new Map(), contents: new Map(), busy: new Map(), size, pathScale: size, ride: null };
+  const out: Built[] = [];
+  for (const name of Object.keys(defs)) {
+    const built = await placed(b, level, name);
+    if (built && !built.hidden) out.push(built);
+  }
+  return out;
+}
+
 export async function buildParts(b: Build, defs: Record<string, PartDef>): Promise<Built[]> {
   const top: Level = { defs, path: 'parts', done: new Map(), contents: new Map(), busy: new Map(), size: 1, pathScale: 1, ride: null };
   const out: Built[] = [];
@@ -321,6 +335,11 @@ async function inChain<T>(b: Build, level: Level, name: string, def: PartDef, at
 async function place(b: Build, level: Level, name: string, def: PartDef, at: string): Promise<Built | null> {
   let surface: Built | null = null;
   if (def.on) surface = await placed(b, level, def.on);
+  if (def.person) {
+    const person = await personPart(b, name, def, at, surface);
+    if (person) level.done.set(name, person);
+    return person;
+  }
 
   let [ax, ay, az] = (def.at ?? [0, 0, 0]) as V3;
   const centred = def.center === undefined ? null : await centreOf(b, def.center, `${at}.center`, async (first) => (first !== name && first in level.defs ? placed(b, level, first) : null), Object.keys(level.defs).filter((n) => n !== name));

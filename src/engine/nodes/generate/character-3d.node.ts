@@ -3,16 +3,16 @@ import { applyCameraLight } from '../../lib/gen-3d';
 import { loadParsedModel, modelNameSuffix, modelPlacement, renderModel, renderModelParts, type LiveModel, type ModelRenderParams } from '../../lib/model-render';
 import { mannequin, mannequinRadii } from '../../lib/character-mannequin';
 import { findHumanoid, type HumanoidFind } from '../../lib/humanoid-bones';
-import { HIPS_LIFT_REF_HEIGHT, qConj, qMul, restFacing, restRotation, retarget } from '../../lib/character-retarget';
+import { qConj, qMul, restFacing, restRotation, retarget } from '../../lib/character-retarget';
 import { driveFace } from '../../lib/character-face';
 import { applyPose, newSkeleton, resetPose, sampleClip, worldMatrices, type Skeleton } from '../../lib/character-skin';
 import { characterBody, characterSolid, solidRigOf } from '../../lib/character-solid';
 import { sdfValue } from '../../lib/sdf-scene';
 import { assetBaseName, modelPart, modelValue, namedPart } from '../../lib/model-value';
 import { pivotedPos } from '../../lib/gen-3d';
-import { rgba, rotationZYX, spunRotation } from '../../lib/gen-common';
+import { rgba, spunRotation } from '../../lib/gen-common';
 import type { ParsedModel } from '../../lib/gen-model';
-import { dressBody } from '../../lib/body-parts';
+import { dressBody, figurePlace } from '../../lib/body-parts';
 import { objectRotation, quatFromMat } from '../../lib/motion-math';
 import type { HumanoidSlot } from '../../lib/character-rig';
 import type { ModelPart, MotionValue } from '../../types';
@@ -95,6 +95,8 @@ export default defineNode({
     faceNumber: { type: 'number', default: 1, min: 1, max: 4, step: 1, integer: true, label: 'Which face', group: 'Face', hint: 'Which of the faces found in the picture the character copies.' },
     playAnimation: { type: 'bool', default: true, label: 'Play animation', group: 'Animation', visibleIf: (p) => (p.character as string[]).length > 0, hint: 'When no Body Pose is wired and the file has animations, play one of them over and over. A wired Body Pose always wins.' },
     clip: { type: 'number', default: 1, min: 1, max: 64, step: 1, integer: true, label: 'Animation number', group: 'Animation', visibleIf: (p) => (p.character as string[]).length > 0 && p.playAnimation === true, hint: 'Which animation of the file to play (1 = the first).' },
+    // absent = off: a saved character with a Motion keeps the half turn it had
+    ahead: { type: 'bool', default: true, absent: false, label: 'Face the way ahead', group: 'Place', advanced: true, hint: 'With a Motion wired: the character faces where it is going. Off: turned the other way round.' },
     posX: { type: 'number', default: 0, min: -20, max: 20, step: 0.01, scrubSpan: 8, label: 'Move X', group: 'Place', hint: 'Scene units.' },
     posY: { type: 'number', default: 0, min: -20, max: 20, step: 0.01, scrubSpan: 8, label: 'Move Y', group: 'Place', hint: 'Up is positive.' },
     posZ: { type: 'number', default: 0, min: -20, max: 20, step: 0.01, scrubSpan: 8, label: 'Move Z', group: 'Place', hint: 'Away from the camera is positive.' },
@@ -175,36 +177,13 @@ export default defineNode({
     if (pose && (!sk || !r.humanoid)) throw new Error(NO_BONES);
 
     // A wired Motion replaces Move and Turn (like a 3D Object's Motion): the feet stand on its position and the character faces its heading
-    // (heading 0 walks away from the default camera, so the character, who faces the camera at rest, turns round).
+    // (with "Face the way ahead": a posed character looks toward +z, which is heading 0, walking away from the scene's camera). The body pose's hips
+    // lift and shift (a crouch, a roll, a fall) move the whole character; all of it is part of the placement, so the picture, the Solid,
+    // the 3D Model and the Ragdoll agree on it.
     const mo = ctx.in.motion ?? null;
-    const moScale = mo && typeof mo.scale === 'number' && Number.isFinite(mo.scale) ? mo.scale : p.objectScale;
-    let place = { x: p.posX, y: p.posY, z: p.posZ, turn: p.rotY };
-    if (mo) {
-      const { min, max } = model.bounds;
-      const radius = 0.5 * Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) || 1;
-      const fit = Math.max(0.001, (0.95 / radius) * moScale); // the same scale the picture is drawn with
-      const num = (n: unknown): number => (typeof n === 'number' && Number.isFinite(n) ? n : 0);
-      place = { x: num(mo.pos?.[0]), y: num(mo.pos?.[1]) + fit * ((min[1] + max[1]) / 2 - min[1]), z: num(mo.pos?.[2]), turn: num(mo.rot?.[1]) + 180 };
-    }
-    // The body pose's hips lift (a crouch, a roll, the dip before a jump) moves the whole character down or up, scaled to its own size.
-    // It is part of the placement, so the picture, the Solid, the 3D Model and the Ragdoll all agree on it.
-    const lifted = pose ? (pose.people[Math.min(4, Math.max(1, Math.round(p.person))) - 1]?.hipsLift ?? 0) : 0;
-    if (Number.isFinite(lifted) && lifted !== 0) {
-      const { min, max } = model.bounds;
-      const radius = 0.5 * Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) || 1;
-      place.y += lifted * ((max[1] - min[1]) / HIPS_LIFT_REF_HEIGHT) * (0.95 / radius) * moScale;
-    }
-    // Hips that moved over the ground (a kneel, a fall) move the body too, in the character's own directions.
-    const shift = pose?.people[Math.min(4, Math.max(1, Math.round(p.person))) - 1]?.hipsShift;
-    if (shift) {
-      const { min, max } = model.bounds;
-      const radius = 0.5 * Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) || 1;
-      const k = ((max[1] - min[1]) / HIPS_LIFT_REF_HEIGHT) * (0.95 / radius) * moScale;
-      const R = rotationZYX(0, place.turn, 0);
-      const x = (p.mirror ? -shift[0] : shift[0]) * k, z = shift[1] * k;
-      place.x += R[0] * x + R[2] * z;
-      place.z += R[6] * x + R[8] * z;
-    }
+    const body = pose ? (pose.people[Math.min(4, Math.max(1, Math.round(p.person))) - 1] ?? null) : null;
+    const place = figurePlace(model.bounds, p, mo, body);
+    const moScale = place.scale;
     const base: ModelRenderParams = {
       model: p.character,
       autoFit: true,
