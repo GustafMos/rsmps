@@ -933,6 +933,11 @@ export interface InputDef {
    */
   lazy?: boolean;
   /**
+   * A tracker's picture input. While its live source is held back (`ctx.holdLive`), `ctx.in` holds the held picture (what is shown: draw
+   * the outputs from it) and `ctx.newest(input)` the newest one (look for things in it). The same picture while nothing is held.
+   */
+  freshLive?: true;
+  /**
    * With `lazy`: a live source upstream (webcam, screen...) is stamped with a new tick on every frame so its picture is never served from
    * the cache. That makes a lazy input's identity change every frame and the node re-render. `freezeLive` leaves the tick out of the identity: the
    * node renders again only when something is edited (Palette: extract once, not 30 times a second). The pull still returns the live picture of that moment.
@@ -1654,9 +1659,10 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
    * `wire` picks one wire of a `multi` input (0 = the first, in wire order; default 0): a lazy multi input is how an editing
    * node evaluates only the sources it actually shows. The result is only valid during this render call.
    * `duration` / `loop`: what everything upstream sees as the project length and loop setting (`time.duration`, `time.phase`, `time.loop`), for a node that gives its input a loop of its own (Repeat). Default: the project's own.
+   * `liveBy`: on a live source, how far back is measured: 'pictures' (default) counts the pictures drawn, 'clock' the seconds between them (lib/live-delay.ts).
    * `fractional`: keep sub-frame time (for motion blur); default rounds to the nearest frame. Upstream nodes still see a whole `time.frame`, but `time.seconds` and `time.phase` are fractional, so animation moves smoothly between frames.
    */
-  pull<K extends keyof I>(input: K, at?: { seconds?: number; wire?: number; proxy?: number; fractional?: boolean; duration?: number; loop?: boolean }): Promise<SocketValueMap[I[K]['type']] | null>;
+  pull<K extends keyof I>(input: K, at?: { seconds?: number; wire?: number; proxy?: number; fractional?: boolean; duration?: number; loop?: boolean; liveBy?: string }): Promise<SocketValueMap[I[K]['type']] | null>;
   /**
    * The project canvas (width, height, unit) as it is at an absolute proxy factor (1 = full resolution), using the engine's own rounding.
    * With `pull(input, { proxy })`: `proxy` evaluates the input as if the whole evaluation ran at that factor (sources decode that small, lengths
@@ -1676,6 +1682,14 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
    * address). False when the input is not wired. Only about the node's own inputs.
    */
   inputIsLive(input: keyof I): boolean;
+  /** The newest picture of a `freshLive` input (`ctx.in` holds the held one). A lazy one is pulled by this call. */
+  newest(input: keyof I): Promise<unknown>;
+  /** Ask that the live sources wired into this input are answered `pictures` behind, from the next evaluation on. Ask on every render; an ask not repeated is forgotten. */
+  holdLive(input: keyof I, pictures: number): void;
+  /** How many pictures behind the live sources of this input really are in this evaluation (0 when none is held). */
+  liveHeld(input: keyof I): number;
+  /** Counts evaluations: the same number twice is the same picture. */
+  readonly pictureNumber: number;
   /**
    * The process state of every process node (AI Depth, Camera Tracker, ...) upstream of an input: state plus identity of the stored result
    * (`ProcessStatus.key`, never raw progress). `inputSignature` carries no process state, so a node that keeps something it pulled (Freeze into
