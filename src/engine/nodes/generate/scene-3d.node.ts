@@ -75,6 +75,7 @@ export default defineNode({
     },
     fov: { type: 'number', default: 30, min: 5, max: 90, step: 1, unit: 'deg', label: 'Perspective', group: 'Built-in camera', hint: 'Higher = camera closer, stronger perspective.', visibleIf: (p) => p.cameraType === 'perspective' },
     skyBehind: { type: 'bool', default: true, label: 'Sky behind', hint: 'Only used when a Sky is wired in: shows it as the background. Turn off to keep the background see-through.', group: 'Sky' },
+    sunGlow: { type: 'bool', default: true, absent: false, label: 'Sun glow', group: 'Sky', aka: ['bloom', 'sun disc'], hint: 'The sun in the background is bright white with a soft glow instead of a flat spot.', visibleIf: (p) => p.skyBehind !== false },
     ...LIGHT_PARAMS,
     sun: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Sunlight', advanced: true, group: 'Lighting', hint: 'How strongly the sun (the light set by azimuth and height) shines. Turn down to 0 for a night scene lit by 3D Lights; Ambient light sets how dark the shadows are.' },
     // what Raytraced replaces (the traced picture has its own shininess and shadows) is hidden while it is ticked
@@ -231,6 +232,7 @@ export default defineNode({
     const r = await renderModelPartsFull(ctx, p, size, ctx.in.camera, parts, {
       sky,
       skyBehind: !!sky && p.skyBehind !== false,
+      sunGlow: p.sunGlow !== false,
       wantDepth: ctx.wants('depth') || layers,
       wantNormal: layers,
       shadows: p.shadows === true,

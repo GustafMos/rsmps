@@ -27,6 +27,7 @@ Puts several 3D models in one picture so they hide behind each other correctly. 
 - **Built-in camera**: Choices: Perspective; Orthographic. Starts as Perspective.
 - **Perspective**: Higher = camera closer, stronger perspective. Starts at 30 degrees. Goes from 5 to 90.
 - **Sky behind**: Only used when a Sky is wired in: shows it as the background. Turn off to keep the background see-through. A switch, on to start with.
+- **Sun glow**: The sun in the background is bright white with a soft glow instead of a flat spot. A switch, on to start with.
 - **Light azimuth** _(advanced)_: Left to right. Starts at -35 degrees. Goes from -180 to 180.
 - **Light height** _(advanced)_: Starts at 40 degrees. Goes from -90 to 90.
 - **Ambient light** _(advanced)_: Starts at 0.35. Goes from 0 to 1.

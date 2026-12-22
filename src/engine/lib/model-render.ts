@@ -1839,6 +1839,8 @@ export interface PartsOptions {
   sky?: SkyValue | null;
   /** Draw the sky as the background (only with `sky`). */
   skyBehind?: boolean;
+  /** With `skyBehind`: a sun is warm white with a glow, and the sky is read smoothly. */
+  sunGlow?: boolean;
   /** Also make the depth picture (see `depth` in the result). */
   wantDepth?: boolean;
   /** Also make a normals picture (see `normal` in the result): made from the finished depth by one extra pass, so it needs and forces the depth, for the normal and the traced picture alike. Left out = nothing extra is drawn. */
@@ -1957,10 +1959,53 @@ function getDepthPipelines(device: GPUDevice, base: Pipelines): Promise<DepthPip
 }
 
 /** The sky drawn behind the picture (premultiplied), through the same camera. Consumes `image`. */
+/**
+ * "Sun glow" of the sky behind. The sky is magnified many times there, so it is read smoothly (cubic, four reads). A sun is thousands
+ * of times brighter than the sky and, one channel at a time, tone maps to a flat yellow blob: what is that bright goes to warm white
+ * instead, and spills a soft glow (from a small mip) around itself.
+ */
+const SUN_SKY_WGSL = /* wgsl */ `
+fn skySmooth(at: vec2f) -> vec3f {
+  let size = vec2f(textureDimensions(sky));
+  let p = at * size - 0.5;
+  let i = floor(p);
+  let f = p - i;
+  let f2 = f * f;
+  let f3 = f2 * f;
+  let w0 = (1.0 - f) * (1.0 - f) * (1.0 - f) / 6.0;
+  let w1 = (3.0 * f3 - 6.0 * f2 + 4.0) / 6.0;
+  let w3 = f3 / 6.0;
+  let g0 = w0 + w1;
+  let g1 = 1.0 - g0;
+  let a = (i - 0.5 + w1 / g0) / size;
+  let b = (i + 1.5 + w3 / g1) / size;
+  return textureSampleLevel(sky, smp, vec2f(a.x, a.y), 0.0).rgb * g0.x * g0.y + textureSampleLevel(sky, smp, vec2f(b.x, a.y), 0.0).rgb * g1.x * g0.y
+    + textureSampleLevel(sky, smp, vec2f(a.x, b.y), 0.0).rgb * g0.x * g1.y + textureSampleLevel(sky, smp, vec2f(b.x, b.y), 0.0).rgb * g1.x * g1.y;
+}
+fn sunSky(at: vec2f) -> vec3f {
+  let c = skySmooth(at) * u.sStr;
+  // the glow: what is far above 1 near this direction (a ring of reads of a small mip, so no texel squares show)
+  var spill = vec3f(0.0);
+  for (var k = 0; k < 13; k++) {
+    let a = f32(k) * 2.39996;
+    let r = sqrt(f32(k) / 13.0) * 0.012;
+    let s = textureSampleLevel(sky, smp, at + vec2f(cos(a) * 0.5, sin(a)) * r, 2.5).rgb * u.sStr;
+    let top = max(s.r, max(s.g, s.b));
+    spill += s * (max(top - 6.0, 0.0) / max(top, 1e-4));
+  }
+  spill /= 13.0;
+  let glow = 1.0 - exp(-max(spill.r, max(spill.g, spill.b)) * 0.012);
+  let around = mix(skyToDisplay(c), vec3f(1.0, 0.86, 0.6), glow * 0.85);
+  let hot = smoothstep(60.0, 500.0, max(c.r, max(c.g, c.b)));
+  return mix(around, vec3f(1.0, 0.985, 0.9), hot);
+}
+`;
+
 const SKY_BACKGROUND_WGSL = /* wgsl */ `
 ${RAY_WGSL}
 ${FRAME_WGSL}
 ${TONE_WGSL}
+${SUN_SKY_WGSL}
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let base = textureSampleLevel(src, smp, uv, 0.0);
   if (base.a >= 0.999) { return base; }
@@ -1969,7 +2014,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   if (!rayAt(px, &ro, &rd)) { return base; }
   let r = vec3f(rd.x * u.sCos - rd.z * u.sSin, rd.y, rd.z * u.sCos + rd.x * u.sSin);
   let suv = vec2f(atan2(r.x, r.z) / TAU + 0.5, 0.5 - asin(clamp(r.y, -1.0, 1.0)) / PI);
-  let c = skyToDisplay(textureSampleLevel(sky, smp, suv, 0.0).rgb * u.sStr);
+  var c = skyToDisplay(textureSampleLevel(sky, smp, suv, 0.0).rgb * u.sStr);
+  if (u.sGlow > 0.5) { c = sunSky(suv); }
   return base + vec4f(c, 1.0) * (1.0 - base.a);
 }
 `;
@@ -2980,7 +3026,7 @@ async function renderModelPartsBase(
           label: 'model-3d sky behind glass',
           size: { width: W, height: H, unit: size.unit ?? 1 },
           format: 'rgba8unorm',
-          uniforms: { ...cameraUniforms(cam!, W, H), sStr: sky.strength, sCos: Math.cos(sky.turn), sSin: Math.sin(sky.turn) },
+          uniforms: { ...cameraUniforms(cam!, W, H), sStr: sky.strength, sCos: Math.cos(sky.turn), sSin: Math.sin(sky.turn), sGlow: opts.sunGlow ? 1 : 0 },
           textures: { src: out, sky: { texture: sky.texture } },
           wgsl: SKY_BACKGROUND_WGSL,
         });
@@ -3105,7 +3151,7 @@ async function renderModelPartsBase(
     image = gpu.pass({
       label: 'model-3d sky background',
       size: { width: W, height: H, unit: size.unit },
-      uniforms: { ...cameraUniforms(cam, W, H), sStr: sky.strength, sCos: Math.cos(sky.turn), sSin: Math.sin(sky.turn) },
+      uniforms: { ...cameraUniforms(cam, W, H), sStr: sky.strength, sCos: Math.cos(sky.turn), sSin: Math.sin(sky.turn), sGlow: opts.sunGlow ? 1 : 0 },
       textures: { src, sky: { texture: sky.texture } },
       wgsl: SKY_BACKGROUND_WGSL,
     });
