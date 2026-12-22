@@ -110,7 +110,7 @@ export default defineNode({
     },
     baseColor: { type: 'color', default: [0.35, 0.6, 0.95, 1], label: 'Color', perPixel: true, hint: 'Wire a picture to wrap it around the object like a Material color map (the object\'s own UVs, otherwise projected from three sides). A Material that has its own Color map wins.', visibleIf: (p) => p.shape !== 'custom' || p.colorMode !== 'model' },
     // absent = off: a project saved before this setting keeps its one part, so its Part numbers stay as they were
-    splitParts: { type: 'bool', default: true, absent: false, label: 'Split into parts', group: 'Custom model', hint: 'Keeps the named objects of the file as separate parts, so a 3D Scene lists them and you can pop one out. Off: the whole file is one part.', visibleIf: (p) => p.shape === 'custom' },
+    splitParts: { advanced: true, type: 'bool', default: true, absent: false, label: 'Split into parts', group: 'Custom model', hint: 'Keeps the named objects of the file as separate parts, so a 3D Scene lists them and you can pop one out. Off: the whole file is one part.', visibleIf: (p) => p.shape === 'custom' },
     colorMode: { advanced: true,
       type: 'enum',
       default: 'model',
