@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { neuralClothEnabled } from '../../engine/lib/cloth/neural/flag';
 import { NEDO_MODEL } from '../../engine/lib/cloth/neural/weights-bridge';
 import { MODEL_CATALOGUE, type ModelEntry } from '../../io/model-catalogue';
@@ -20,7 +20,23 @@ export function modelStatusText(s: ModelStatus, e: Pick<ModelEntry, 'sizeLabel'>
   }
 }
 
+let wanted: string | null = null;
+/** Ask for one model's card to be scrolled into view when the Plugins dialog opens next (it is at the bottom of it). */
+export function showModel(id: string): void {
+  wanted = id;
+}
+
 function ModelCard({ m }: { m: ModelEntry }) {
+  const card = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (wanted !== m.id) return;
+    // after the dialog has laid out and taken the focus
+    const t = setTimeout(() => {
+      wanted = null;
+      card.current?.scrollIntoView({ block: 'center' });
+    }, 60);
+    return () => clearTimeout(t);
+  }, [m.id]);
   const store = modelStore();
   useSyncExternalStore((fn) => store.subscribe(fn), () => store.version);
   useEffect(() => {
@@ -29,7 +45,7 @@ function ModelCard({ m }: { m: ModelEntry }) {
   const s = store.status(m.id);
   const busy = s.state === 'downloading';
   return (
-    <div className={`rs-addon${s.state === 'failed' ? ' has-error' : ''}`}>
+    <div ref={card} className={`rs-addon${s.state === 'failed' ? ' has-error' : ''}`} data-model={m.id}>
       <div className="rs-addon__head">
         <span className="rs-addon__title">{m.title}</span>
         <span className={`rs-addon__state${s.state === 'ready' ? ' is-ok' : ''}`}>{s.state === 'ready' ? 'Downloaded' : busy ? 'Downloading' : 'Optional'}</span>

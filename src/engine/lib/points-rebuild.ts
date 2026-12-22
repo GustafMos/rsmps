@@ -28,7 +28,7 @@ export function pixelsFromPoints(points: PointsValue): Pixels | null {
   const from = points.from;
   if (!from || (from.kind !== 'picture' && from.kind !== 'mask') || !(from.width > 0) || !(from.height > 0)) return null;
   const { width, height } = from;
-  const st = Math.max(1, Math.round(from.step));
+  const st = Math.max(1, Math.ceil(from.step));
   const unit = PICTURE_WIDTH / width;
   const data = new Uint8ClampedArray(width * height * 4);
   const Cd = points.attrs.Cd;

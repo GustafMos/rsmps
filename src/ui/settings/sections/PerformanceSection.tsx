@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { PREVIEW_KEY, PREVIEW_SCALES, loadPreviewScale, savePreviewScale, type PreviewScale } from '../../responsive/deviceDefaults';
-import { useApp } from '../../store/context';
+import { PREVIEW_SCALES, currentPreviewScale, resetPreviewScale, savePreviewScale, type PreviewScale } from '../../responsive/deviceDefaults';
+import { useApp, usePlayer } from '../../store/context';
+import { previewSentence } from '../../viewer/previewText';
 import { useSelector } from '../../store/createStore';
 import { perfStore, setPerfPanel } from '../../viewer/PerfOverlay';
 import { resetAppSettings, setAppSettings, useAppSettings } from '../prefs';
@@ -44,7 +45,9 @@ export function PerformanceSection() {
   const { io } = useApp();
   const s = useAppSettings();
   const perfOn = useSelector(perfStore, (st) => st.on);
-  const [scale, setScale] = useState<PreviewScale>(() => loadPreviewScale(typeof localStorage === 'undefined' ? null : localStorage) ?? 'auto');
+  const pct = usePlayer((p) => p.proxyPct);
+  const why = usePlayer((p) => p.proxyReason);
+  const [scale, setScale] = useState<PreviewScale>(() => currentPreviewScale());
   const [, bump] = useState(0);
   const [quality, setQuality] = useState(io.memoryBudget.cacheQuality.get());
   const [startPower] = useState(s.gpuPower);
@@ -52,12 +55,7 @@ export function PerformanceSection() {
   const ramAuto = !chosen(RAM_KEY);
 
   const resetAll = () => {
-    try {
-      localStorage.removeItem(PREVIEW_KEY);
-    } catch {
-      /* no storage */
-    }
-    io.player.setProxy('auto');
+    resetPreviewScale(io);
     setScale('auto');
     io.memoryBudget.auto();
     io.memoryBudget.ramBudget.auto();
@@ -84,6 +82,7 @@ export function PerformanceSection() {
           {PREVIEW_SCALES.map((p) => <option key={String(p)} value={String(p)}>{SCALE_LABEL(p)}</option>)}
         </select>
       </Row>
+      {why && pct < 100 && <Note>{previewSentence(pct, why)}</Note>}
       <Row label="Graphics memory limit" hint="How much of the graphics card the app may fill before it frees things." id="rs-set-gpu">
         <LimitSelect id="rs-set-gpu" bytes={io.memoryBudget.get()} isAuto={gpuAuto} choices={GPU_CHOICES} onPick={(b) => { io.memoryBudget.set(b); bump((n) => n + 1); }} onAuto={() => { io.memoryBudget.auto(); bump((n) => n + 1); }} />
       </Row>
