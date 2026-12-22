@@ -231,30 +231,11 @@ fn main(@builtin(global_invocation_id) id: vec3u, @builtin(num_workgroups) nw: v
 }
 `;
 
-const DRAW = /* wgsl */ `${COMMON}
-struct V { size: vec2f, widthPx: f32, shutter: f32, color: vec4f, opacity: f32, grav: f32, pad0: f32, pad1: f32 }
-@group(0) @binding(0) var<uniform> u: V;
-@group(0) @binding(1) var<storage, read> drops: array<Drop>;
-@group(0) @binding(2) var depthTex: texture_2d<f32>;
-@group(0) @binding(3) var smp: sampler;
-
-struct Out {
-  @builtin(position) clip: vec4f,
-  @location(0) local: vec2f,                          // along the streak (0 = tail, len = head), across
-  @location(1) @interpolate(flat) shape: vec3f,       // len, radius, alpha
-  @location(2) @interpolate(flat) z: f32,
-}
-
-@vertex
-fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Out {
-  var o: Out;
-  o.clip = vec4f(2.0, 2.0, 2.0, 1.0);
-  let d = drops[ii];
-  let kind = d.vel.z;
-  let part = vi / 6u;
-  if (kind < 0.5 || (part > 0u && kind < 2.5)) { return o; }
-  let corner = array<vec2f, 6>(vec2f(0, -1), vec2f(1, -1), vec2f(0, 1), vec2f(0, 1), vec2f(1, -1), vec2f(1, 1))[vi % 6u];
-  let z = d.pos.z;
+/**
+ * Where one drop (or splash bead) is in the picture: head, dir, len, rad, alpha in picture pixels. Both draws (flat, and draw3d.ts) use this
+ * text inside their vertex shader, with `d`, `kind`, `part`, `ii` and `u.size / widthPx / shutter / grav` in scope.
+ */
+export const DROP_SHAPE = /* wgsl */ `  let z = d.pos.z;
   let s = 0.35 + 1.25 * z;
   let w = max(u.widthPx * s, 0.05);
   var head = d.pos.xy * u.size;
@@ -289,7 +270,34 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Out {
     rad = max(w * 0.6, 0.8);
     alpha *= clamp(1.0 - t / d.vel.w, 0.0, 1.0);
   }
-  let along = select(-len - rad - 1.0, rad + 1.0, corner.x > 0.5);
+`;
+
+export const DRAW_COMMON = COMMON;
+
+const DRAW = /* wgsl */ `${COMMON}
+struct V { size: vec2f, widthPx: f32, shutter: f32, color: vec4f, opacity: f32, grav: f32, pad0: f32, pad1: f32 }
+@group(0) @binding(0) var<uniform> u: V;
+@group(0) @binding(1) var<storage, read> drops: array<Drop>;
+@group(0) @binding(2) var depthTex: texture_2d<f32>;
+@group(0) @binding(3) var smp: sampler;
+
+struct Out {
+  @builtin(position) clip: vec4f,
+  @location(0) local: vec2f,                          // along the streak (0 = tail, len = head), across
+  @location(1) @interpolate(flat) shape: vec3f,       // len, radius, alpha
+  @location(2) @interpolate(flat) z: f32,
+}
+
+@vertex
+fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Out {
+  var o: Out;
+  o.clip = vec4f(2.0, 2.0, 2.0, 1.0);
+  let d = drops[ii];
+  let kind = d.vel.z;
+  let part = vi / 6u;
+  if (kind < 0.5 || (part > 0u && kind < 2.5)) { return o; }
+  let corner = array<vec2f, 6>(vec2f(0, -1), vec2f(1, -1), vec2f(0, 1), vec2f(0, 1), vec2f(1, -1), vec2f(1, 1))[vi % 6u];
+${DROP_SHAPE}  let along = select(-len - rad - 1.0, rad + 1.0, corner.x > 0.5);
   let across = corner.y * (rad + 1.0);
   let pos = head + dir * along + vec2f(-dir.y, dir.x) * across;
   o.clip = vec4f(pos.x / u.size.x * 2.0 - 1.0, 1.0 - pos.y / u.size.y * 2.0, 0.0, 1.0);
