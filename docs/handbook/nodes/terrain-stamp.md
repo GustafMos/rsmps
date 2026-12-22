@@ -25,6 +25,9 @@ Presses a 3D model into a landscape, like a stamp: a rock becomes a mountain, a 
 - **Use**: Raise up copies the top of the model into the land. Press down copies its underside, like a mould. Choices: Raise up; Press down. Starts as Raise up.
 - **Join**: Raise: the stamp only adds. Carve: it only digs. Replace: the land inside it becomes the stamp. Choices: Raise; Carve; Replace inside. Starts as Raise.
 - **Edge blend**: 0 = a hard edge, 1 = it melts softly into the land. Starts at 0.3. Goes from 0 to 1.
+- **Land width** _(advanced)_: For a model drawn to scale: how many of its units the land is wide. It then stands where the model itself is (Size and Height offset are not used). 0 = off. Starts at 0. At least 0.
+- **Land height** _(advanced)_: With Land width: how many of the model's units go from the lowest ground to the highest peak. Starts at 1. At least 0.
+- **Zero level** _(advanced)_: With Land width: the land height where the model's height 0 sits, such as the sea level. Starts at 0. Goes from -0.3 to 1.6.
 
 ## Wires in
 

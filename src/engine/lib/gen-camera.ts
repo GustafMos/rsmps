@@ -69,3 +69,15 @@ export function simpleCamera(o: { ortho: boolean; fovDeg: number; frameSize: num
     shift: [((o.x - 0.5) * o.width) / short, (-(o.y - 0.5) * o.height) / short],
   };
 }
+
+/** Inputs and outputs of a camera node for focusing: a Motion to focus on, and how far away that is. */
+export const FOCUS_INPUT = { type: 'motion', label: 'Focus on', visibleIf: (p: Record<string, unknown>) => p.__advanced === true } as const;
+export const FOCUS_OUTPUT = { type: 'number', label: 'Focus distance', visibleIf: (p: Record<string, unknown>) => p.__advanced === true } as const;
+
+/** How far the camera has to focus to see `point` sharp, as the Depth outputs measure it (along the ray; straight ahead for a flat lens). */
+export function focusDistance(cam: { projection: string; position: readonly number[]; target: readonly number[] }, point: readonly number[]): number {
+  const to = [0, 1, 2].map((i) => point[i] - cam.position[i]);
+  if (cam.projection !== 'orthographic') return Math.hypot(to[0], to[1], to[2]);
+  const f = [0, 1, 2].map((i) => cam.target[i] - cam.position[i]);
+  return Math.abs(to[0] * f[0] + to[1] * f[1] + to[2] * f[2]) / (Math.hypot(f[0], f[1], f[2]) || 1);
+}

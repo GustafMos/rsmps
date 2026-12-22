@@ -297,7 +297,7 @@ describe('RAM tier', () => {
     e.liveWanted.set('test-ring', { depth: 4, prevDepth: 0, tick: 0 });
     e.rootFrame = 0;
     engine.playbackHistory = 'nearest'; // the stand-in scope below has no graph tables for the exact-frame stamp
-    e.liveRecord('test-ring', { frame: 0, graph: c.graph }, { key: 'k-live', outputs: { out: v }, tv: true });
+    e.liveRecord('test-ring', { frame: 0, graph: c.graph, nodes: new Map() }, { key: 'k-live', outputs: { out: v }, tv: true });
     const picture = SIDE * SIDE * 4;
     const depth = SIDE * SIDE * 8;
     expect(e.liveBytes - before.live).toBe(picture + depth); // the share sees the layer

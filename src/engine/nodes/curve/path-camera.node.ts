@@ -1,6 +1,7 @@
 import { defineNode } from '../../define';
 import { pathPointAt, pathTangentAt } from '../../lib/path';
 import { pathDirection, pathProgress, type OpenMode } from '../../lib/path-follow';
+import { FOCUS_INPUT, FOCUS_OUTPUT, focusDistance } from '../../lib/gen-camera';
 import type { CameraValue, MotionValue, PathValue, Vec3 } from '../../types';
 import { isPerSecond, rateClock, rateText } from '../../lib/rate-clock';
 
@@ -33,8 +34,8 @@ export default defineNode({
     ],
     seeAlso: ['path-3d', 'follow-path', 'camera'],
   },
-  inputs: { path: { type: 'path', label: 'Path', required: true }, lookAt: { type: 'motion', label: 'Look at' } },
-  outputs: { camera: { type: 'camera', label: 'Camera' } },
+  inputs: { path: { type: 'path', label: 'Path', required: true }, lookAt: { type: 'motion', label: 'Look at' }, focusOn: FOCUS_INPUT },
+  outputs: { camera: { type: 'camera', label: 'Camera' }, focusDistance: FOCUS_OUTPUT },
   params: {
     look: {
       type: 'enum',
@@ -89,6 +90,7 @@ export default defineNode({
       }
     }
     const camera: CameraValue = { kind: 'camera', projection: 'perspective', fov: p.fov, orthoSize: 2.8, position, target, roll: p.roll, shift: [0, 0] };
-    return { camera };
+    const focus = ctx.in.focusOn as MotionValue | null | undefined;
+    return { camera, focusDistance: focusDistance(camera, focus ? focus.pos : target) };
   },
 });

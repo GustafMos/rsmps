@@ -659,6 +659,11 @@ export class Gpu {
     this.fresh[0].set.delete(tex); // an owner exists now: the root scope no longer needs to track it
   }
 
+  /** True when more than one owner retains this pooled texture: its picture may not be overwritten in place. */
+  sharedByOthers(tex: GPUTexture): boolean {
+    return (this.refs.get(tex) ?? 0) > 1;
+  }
+
   release(tex: GPUTexture): void {
     if (!this.pooled.has(tex)) return;
     const n = (this.refs.get(tex) ?? 0) - 1;

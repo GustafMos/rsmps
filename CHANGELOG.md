@@ -6,23 +6,38 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [0.90.0-beta.50] - 2026-12-22
 
-A Layers panel with effect layers, and rain that lands on the model.
+A Layers panel with effect layers, groups and copies for 3D models, a cloud sky around the camera, and rain that lands on the model.
 
 ### Added
 - **Layers panel.** Every Stack Layers opens as a list of layers with a thumbnail, an eye, Blend and Opacity: drag a layer by its dots to change the order. Open layers on a Stack (panel or menu), or View > Panels > Layers; on a phone More > Layers, full screen with the picture on top. The panel only shows and changes the wires on the graph, every step can be undone.
 - **+ Layer** adds a picture or video, Text, Shape, Solid color or Gradient as a new layer, already wired. **Start layers** on an empty graph or a selected picture sets it all up, Output included.
 - **Effect layers.** + Layer > Effect layer puts an effect (Blur, Glow, Color Wheels, Glass, Film Grain or any other) over everything below it. Drag it up or down to choose what it changes; its Opacity fades it. On the graph it is an ordinary effect node between two Stacks.
 - Stack Layers: new blend mode **Replace**, which swaps what is below for the layer, see-through parts included.
+- **Group 3D** (new node): several 3D models become one thing to move, turn, size, roll like a wheel, ride a path or float on water. Groups can go inside groups.
+- **Model Array** (new node): copies of a model in a row, a grid, a ring or scattered, also standing on another model or floating one by one.
+- **Follow Path** learned to drive: Ease with Gravity, Wheelbase for ramps, Friction, wait and stop times, extra tilts and hops, and a Body motion output that dips and leans on springs. 3D Path can be made from exact points.
+- **Clouds**: wire a Camera to see a real cloud sky around it, and use Sky picture 360 to light a scene.
+- Water Surface: 3D Model output, so the sea is part of a 3D Scene with reflections.
+- 3D Scene: **Shadow detail** Sharp keeps shadows under small things in a big scene (saved projects keep Classic), and **Contact shading** softly darkens where things touch.
+- Camera and Path Camera: **Focus on** follows a moving thing, and Focus distance goes to Defocus.
+- 3D Modeler: **Auto smooth**, soft shading that keeps real edges sharp, and more recipes, such as text, ring, sweep, loft, bend and twist.
+- Terrain to Mesh: Material input, crisp detail and Edge slope. Terrain Stamp: Land width.
+- AI assistant: it can build whole 3D scenes in one go (rooms, land, sea, groups, copies, lamps, camera moves), in any unit, and says when parts cut into each other or float.
 - Liquid 3D, Start Rain: new settings **Slant** and **Slant direction**.
 
 ### Changed
+- Person Mask is steadier: edges no longer flicker, short dropouts in the middle of a person do not show, and small holes are filled. New advanced settings Steady and Fill holes (set both to 0 for the old behaviour).
 - Rain in Liquid 3D looks like rain: falling drops are thin streaks, they bead on things and run down upright sides. In the template Goggles in the rain it falls at a slant and hits the lenses.
 - Phone: the note that the preview is scaled down no longer covers the picture.
 
 ### Fixed
+- Live masks and trackers sit exactly on the picture they were found in, also with Mirror off, the back camera, screen and browser sources. Before, many frames were one picture off.
+- Stack Layers failed when two layers came from identical nodes, such as a duplicated Gradient with a Blur on one of them.
+- Live Depth no longer leaves ghost copies behind moving things. Steadiness now calms flicker only where nothing moves, so Relight, rain and smoke on live depth lose the rings around fast movement.
 - Rain lands on the model itself, never on an invisible box around it. Also in older projects, for up to 32 parts, and for stretched or moving models.
 - Shared links lost some settings, such as See-through on a Material and Shape of things on Liquid 3D, so a project looked older on the other side.
 - Image to 3D: with Depth jumps on Join, steep relief no longer shows dark rings and smeared bands on the walls. With Cut, the cut lines flicker less on a noisy live depth map.
+- rsmps render: a render that stops early now says so.
 
 ## [0.90.0-beta.49] - 2026-12-22
 

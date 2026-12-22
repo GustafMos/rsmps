@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { normaliseDepth, robustRange } from './depth-ai-math';
-import { depthLine, fitLive, steadyDepth, type LiveDepthState } from './depth-live-math';
+import { depthLine, fitLive, settle, steadyDepth, type LiveDepthState } from './depth-live-math';
 
 const W = 32;
 const H = 16;
@@ -21,6 +21,12 @@ describe('steadyDepth', () => {
     const first = s.depth;
     for (let i = 1; i < 500; i++) s = steadyDepth(s, ramp(1 + 0.6 * Math.sin(i), Math.cos(i * 1.3)), opts(i * 33));
     expect(gap(s.depth, first)).toBeLessThan(0.01);
+  });
+
+  it('leaves no ghost where a thing moved away, and still calms small flicker', () => {
+    expect(settle(0.2, 0.8, 0.85)).toBeCloseTo(0.2, 6);
+    expect(settle(0.8, 0.2, 0.85)).toBeCloseTo(0.8, 6);
+    expect(settle(0.5, 0.53, 0.5)).toBeCloseTo(0.515, 6);
   });
 
   it('trails a real change more with more Steadiness, and settles on it', () => {
@@ -55,7 +61,7 @@ describe('fitLive', () => {
     const want = steadyDepth(past, next, opts(33));
     const line = next.data.map((v, i) => {
       const d = Math.min(1, Math.max(0, v * gain + offset));
-      return d + (past.depth[i] - d) * fit.keep;
+      return settle(d, past.depth[i], fit.keep);
     });
     expect(gap(line, want.depth)).toBeLessThan(1e-5);
     expect(gap(fit.ref, want.ref)).toBe(0);

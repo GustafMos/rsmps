@@ -20,6 +20,7 @@ import { activeProcess, deriveProcessStatus, isBackgroundCaching, isServable, pl
 import { effectiveWorkMode } from './lib/project-abilities';
 import { illegalCycleNodes } from './cycles';
 import { isPerSecond } from './lib/rate-clock';
+import { upstream } from './graph';
 import { defOf, flattenGraph, groupData, groupDefOf, GROUP_TYPE, hasGroups, localId, nodeAtPath, PATH_SEP, resolveFlatTarget, storedCount, type FlatView } from './group';
 import type {
   ColorParam,
@@ -61,6 +62,11 @@ export interface EvalRequest {
   /** 1 = full resolution; 0.5 = half-resolution proxy for smooth playback. Effects scale automatically. */
   proxy?: number;
   quality?: 'preview' | 'final';
+  /**
+   * When the caller wants the picture back (`performance.now()` milliseconds). Only a render that could take very long reads it (the
+   * raytraced 3D Scene stops adding samples and hands back what it has). Never set for app exports, so they are unchanged.
+   */
+  deadline?: number;
   /**
    * Render with this frame size instead of the project canvas (full-resolution texels). Lets one graph be
    * rendered as landscape, portrait, square… without editing it: generators lay out for the new frame and
@@ -175,6 +181,7 @@ interface Scope {
   itemCount: number;
   proxy: number;
   quality: 'preview' | 'final';
+  deadline?: number;
   canvas: CanvasInfo;
   memo: Map<string, Promise<NodeResult | null>>;
   stack: Set<string>;
@@ -572,7 +579,7 @@ export class Engine {
    * it "at frame - 3" only draws the camera's current picture again, after re-running everything between. So a time-shifted pull of such a
    * node is answered from this ring of its own recent results instead. Keyed by `liveKeyOf` (node + the evaluation's size / quality / item).
    */
-  private liveRings = new Map<string, { key: string; frame: number; outputs: Record<string, Value | null>; tv: boolean; bytes: number; layerBytes: number; textures: GPUTexture[]; sk?: string; time: number }[]>();
+  private liveRings = new Map<string, { key: string; frame: number; outputs: Record<string, Value | null>; tv: boolean; bytes: number; layerBytes: number; textures: GPUTexture[]; sk?: string; time: number; stamp?: string }[]>();
   /** Rings someone asked to look back into: how far (this evaluation and the one before) and when last. Forgotten after 60 ticks unasked. */
   private liveWanted = new Map<string, { depth: number; prevDepth: number; tick: number; span: number; prevSpan: number; loop: number }>();
   /** Project time (seconds) of the running evaluation: what a history entry records, for 'clock' look-backs. */
@@ -703,7 +710,7 @@ export class Engine {
     this.tick++;
     this.gpu.advance();
     this.evictTimed();
-    this.dueHolds(req.quality ?? 'preview');
+    this.dueHolds(req.quality ?? 'preview', req.graph, req.node);
     this.trimLive();
     this.evict();
     this.frontier = new Set();
@@ -759,6 +766,7 @@ export class Engine {
         itemCount: req.itemCount ?? 1,
         proxy,
         quality: req.quality ?? 'preview',
+        ...(req.deadline !== undefined ? { deadline: req.deadline } : {}),
         canvas: { width: cw, height: ch, unit: this.unitFor(graph, cw, ch, proxy) },
         memo: new Map(),
         stack: new Set(),
@@ -1464,10 +1472,12 @@ export class Engine {
     } finally {
       this.gpu.end();
     }
-    const old = this.cache.get(key);
-    if (old) {
-      this.releaseEntry(old);
-      this.cacheBytes -= old.bytes;
+    const same = this.cache.get(key);
+    if (same) {
+      // brought back or rendered by someone else while this one waited: that entry may be in use, so it stays (see "7. Store")
+      for (const t of retained) this.gpu.release(t);
+      same.lastUsed = this.tick;
+      return { key, outputs: same.outputs, tv: same.tv };
     }
     this.cache.set(key, { key, node: meta.node || node, tv: false, outputs, bytes: meta.bytes, lastUsed: this.tick, renderMs: meta.renderMs });
     this.cacheBytes += meta.bytes;
@@ -1953,6 +1963,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         item: itemInfo,
         host: this.host,
         quality: scope.quality,
+        deadline: scope.deadline,
         // Seed base: the id the node has in its own level, so grouping a node never changes its look (docs/ENGINE.md, "Group nodes").
         nodeId: localId(id),
         get delayDepth() {
@@ -1993,6 +2004,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
           if (scope.fresh || !this.heldBy.size) return 0;
           return Math.max(0, ...this.liveSourcesUp(scope, edges.filter((e) => e.to.port === input)).map((s) => this.heldBy.get(s) ?? 0));
         },
+        liveStamps: (input: string) => this.liveStamps(scope, edges.filter((e) => e.to.port === input)),
         inputProcessKey: (input: string) => {
           const parts: string[] = [];
           const seen = new Set<string>();
@@ -2206,15 +2218,19 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       let bytes = 0;
       const layerTex = layerTexturesOf(outputs); // counted once across entries (holdLayers), not in the entry's own bytes
       for (const tex of retained) if (!layerTex.has(tex)) bytes += tex.width * tex.height * texelBytes(tex.format);
-      const old = this.cache.get(key);
-      if (old) {
-        this.releaseEntry(old);
-        this.cacheBytes -= old.bytes;
-      }
       const tv = used.time || tvIn;
-      this.cache.set(key, { key, node: id, tv, outputs, bytes, lastUsed: this.tick, renderMs });
-      this.cacheBytes += bytes;
-      this.holdLayers(outputs);
+      // Another node with the same settings and inputs (a duplicated layer) may have stored this key first. Its textures can already be
+      // an input of a node further down, so they stay, and the copy just rendered goes back to the pool.
+      const same = this.cache.get(key);
+      if (same) {
+        for (const tex of retained) this.gpu.release(tex);
+        same.lastUsed = this.tick;
+        outputs = same.outputs;
+      } else {
+        this.cache.set(key, { key, node: id, tv, outputs, bytes, lastUsed: this.tick, renderMs });
+        this.cacheBytes += bytes;
+        this.holdLayers(outputs);
+      }
       if (def.usesPrevious && used.time && !part) {
         const idx = `${selfBaseOf()}@${scope.frame}`;
         this.selfIndex.delete(idx);
@@ -2573,18 +2589,27 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
   private holdNow = new Map<string, number>();
   /** Per live source: how far behind its answer really is in this evaluation (less than asked while the ring fills). */
   private heldBy = new Map<string, number>();
+  /** Per held live source: the stamp of the picture it answered with in this evaluation. */
+  private heldStamp = new Map<string, string>();
   /** Hold rings that took their picture of an evaluation already. */
   private holdSeen = new Map<string, number>();
   /** An ask not repeated for this many evaluations is forgotten. */
   static readonly HOLD_FORGET = 30;
 
-  private dueHolds(quality: 'preview' | 'final'): void {
+  private dueHolds(quality: 'preview' | 'final', graph: GraphDoc, node: string): void {
     this.holdNow.clear();
     this.heldBy.clear();
+    this.heldStamp.clear();
+    // Only a drawing that runs one of the askers is held: a thumbnail of the camera alone shows the newest, and takes no place among the kept pictures.
+    let drawn: Set<string> | undefined;
+    const runs = (asker: string) => {
+      drawn ??= upstream(graph, node.split(PATH_SEP)[0]).add(node.split(PATH_SEP)[0]);
+      return drawn.has(asker.split(PATH_SEP)[0]);
+    };
     for (const [source, asks] of this.holdAsks) {
       for (const [asker, a] of asks) {
         if (this.tick - a.tick > Engine.HOLD_FORGET) asks.delete(asker);
-        else if (quality !== 'final') this.holdNow.set(source, Math.max(a.n, this.holdNow.get(source) ?? 0));
+        else if (quality !== 'final' && runs(asker)) this.holdNow.set(source, Math.max(a.n, this.holdNow.get(source) ?? 0));
       }
       if (!asks.size) this.holdAsks.delete(source);
     }
@@ -2618,6 +2643,15 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
     }
   }
 
+  private liveStamps(scope: Scope, wires: Edge[]): { newest: string; shown: string; view: string } | undefined {
+    // the source held furthest back says which picture is shown (all live sources of one evaluation carry the same stamp)
+    const sources = this.liveSourcesUp(scope, wires).sort((a, b) => (this.heldBy.get(b) ?? 0) - (this.heldBy.get(a) ?? 0));
+    const newest = sources.length ? String(scope.nodes.get(sources[0])!.params.liveTick ?? '') : '';
+    if (!newest) return undefined;
+    const shown = scope.fresh ? newest : (this.heldStamp.get(sources[0]) ?? newest);
+    return { newest, shown, view: `${scope.quality}|${scope.proxy}|${scope.canvas.width}x${scope.canvas.height}|${scope.item}` };
+  }
+
   /**
    * What a node answers with: a held live source hands out the picture of `holdNow` pictures ago (the oldest kept while the ring fills), the
    * newest one in a `fresh` scope. Everything else (and every source while nothing is asked) is answered as it is.
@@ -2632,6 +2666,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       return r;
     }
     if (scope.quality === 'final' || !this.atPresent(scope)) return r;
+    // (an unstamped drawing, e.g. a one-off look from a panel, is not a picture of the live playback)
+    if (scope.nodes.get(id)?.params.liveTick === '') return r;
     const rk = `hold:${this.liveKeyOf(id, scope.fresh ? { ...scope, fresh: false } : scope, lite, part)}`;
     this.liveWant(rk, hold);
     if (this.holdSeen.get(rk) !== this.tick) {
@@ -2644,6 +2680,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
     if (!ring?.length) return r;
     const at = Math.max(0, ring.length - 1 - hold);
     this.heldBy.set(id, ring.length - 1 - at);
+    this.heldStamp.set(id, ring[at].stamp ?? '');
     return { key: ring[at].key, outputs: ring[at].outputs, tv: true };
   }
 
@@ -2751,7 +2788,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
     const sk = this.playbackHistory === 'exact' && !this.provisionalNotes.size && !scope.errors.size && !this.dependsOnLive(id, scope, part) ? this.exactKey(id, scope, part) : undefined;
     // the same frame drawn again after an edit: the old picture would only take a place in the history
     if (sk && ring.length && ring[ring.length - 1].frame === frame) this.dropLiveEntry(ring.pop()!, true);
-    ring.push(this.holdLive(r, frame, sk));
+    ring.push(this.holdLive(r, frame, sk, scope.nodes.get(id)?.params.liveTick));
     this.liveRings.set(rk, ring);
   }
 
@@ -2770,7 +2807,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
   }
 
   /** A history entry for this result: its textures retained and its bytes counted (`dropLiveEntry` undoes both). */
-  private holdLive(r: NodeResult, frame: number, sk?: string) {
+  private holdLive(r: NodeResult, frame: number, sk?: string, tick?: unknown) {
     const textures = new Set<GPUTexture>();
     for (const v of Object.values(r.outputs)) for (const tex of texturesOf(v)) textures.add(tex);
     let bytes = 0;
@@ -2785,7 +2822,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
     this.liveBytes += bytes + layerBytes;
     this.cacheBytes += bytes;
     this.holdLayers(r.outputs);
-    return { key: r.key, frame, outputs: r.outputs, tv: !!r.tv, bytes, layerBytes, textures: [...textures], sk, time: this.rootSeconds };
+    return { key: r.key, frame, outputs: r.outputs, tv: !!r.tv, bytes, layerBytes, textures: [...textures], sk, time: this.rootSeconds, stamp: tick === undefined ? undefined : String(tick) };
   }
 
   private dropLiveEntry(e: { bytes: number; layerBytes?: number; textures: GPUTexture[]; outputs?: Record<string, Value | null> }, release: boolean): void {
