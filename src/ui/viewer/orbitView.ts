@@ -44,6 +44,8 @@ export function cameraPortOf(def: { inputs: unknown } | null | undefined): 'view
 function takesCamera(registry: Reg, node: NodeInstance): boolean {
   const def = defOf(registry, node);
   if (!def) return false;
+  // Relight's camera is the one the picture was made with: moving it would slide the lights off the picture.
+  if (node.type === 'relight') return false;
   if (!cameraPortOf(def)) return false;
   return !Object.values(def.outputs as Record<string, { type: string }>).some((o) => o.type === 'camera');
 }
