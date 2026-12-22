@@ -15,6 +15,7 @@ import { z } from 'zod';
 import type { Registry } from '../engine/define';
 import { createRegistry } from '../cli/nodes';
 import { handbookTool } from './handbook-tool';
+import { CHECK_MODEL_DESCRIPTION, checkModelTool } from './model-tool';
 import pkg from '../../package.json';
 import {
   DEFAULT_APP_URL,
@@ -40,7 +41,8 @@ How to work
 4. Every graph needs a Media In node (type "media-in") unless it makes its own picture, and an Output node (type "image-out") that the last effect is wired into. Wires are the only connections: nothing is connected unless you wire it.
 5. Wires only join the same type: an output goes into an input of the same wire type. describe_node says in plain words what each wire carries ("means"). Settings marked advanced are fine to set; the server ticks the node's Advanced settings box so the person can see them.
 6. Besides pictures and video there are 3D, sound and game graphs. A sound graph ends in an audio output node instead of an image one. For a game pass kind "game": it opens with a Play button (list_looks shows the game looks).
-7. Call build_graph. If it returns problems, fix ALL of them and call it again. Use edit_graph for later changes and check_graph to test a graph without changing it.
+7. For a 3D shape of your own (not a ready-made one), read handbook page "recipe", try the parts with check_model, then give each part a modeler-3d node.
+8. Call build_graph. If it returns problems, fix ALL of them and call it again. Use edit_graph for later changes and check_graph to test a graph without changing it.
 
 What to tell the person afterwards (plain words, no jargon: say "effect" not "node type", "setting" not "parameter")
 - Give them the link and say it opens in the RSMPS app in a new tab after one confirmation.
@@ -123,12 +125,29 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
     'handbook',
     {
       description:
-        'The node handbook: one page per node (what it does, how to use it, every setting in plain words with default and range, wires in and out, what to connect next, a template that shows it) and per wire type (picture, mask, number, sound...). Give a node type such as "blur" or a wire type such as "image" as page. With only a query it lists matching pages; with nothing it returns the index.',
+        'The node handbook: one page per node (what it does, how to use it, every setting in plain words with default and range, wires in and out, what to connect next, a template that shows it) and per wire type (picture, mask, number, sound...). Give a node type such as "blur" or a wire type such as "image" as page, or "recipe" for the 3D shape language. With only a query it lists matching pages; with nothing it returns the index.',
       inputSchema: { page: z.string().optional().describe('Node type ("blur"), wire type ("image"), "wires" or "index"'), query: z.string().optional().describe('Words to search the handbook for') },
     },
     async (a) => {
       const r = handbookTool(ctx, a);
       return 'error' in r ? text(r.error, true) : text(r.text);
+    },
+  );
+  server.registerTool(
+    'check_model',
+    {
+      description: CHECK_MODEL_DESCRIPTION,
+      inputSchema: {
+        parts: z.record(z.string(), z.string()).describe('{ name: recipe text }'),
+        gaps: z.array(z.array(z.string())).optional().describe('[["a","b"], ...]'),
+        preview: z.enum(['none', 'iso', 'four']).optional(),
+        size: z.number().optional().describe('Pixels per view, default 256'),
+      },
+    },
+    async (a) => {
+      const r = await checkModelTool(a);
+      const out = text(r.text, !r.ok);
+      return r.png ? { ...out, content: [...out.content, { type: 'image' as const, data: Buffer.from(r.png).toString('base64'), mimeType: 'image/png' }] } : out;
     },
   );
   server.registerTool('list_looks', { description: 'The ready-made looks (templates): id, title, group, what media each needs, and a description.', inputSchema: {} }, async () => json(listLooks(ctx)));
