@@ -478,3 +478,46 @@ describe('Depth Smoke lit by Light nodes', () => {
     expect(s.toward[0]).toBeGreaterThan(0.8);
   });
 });
+
+describe('Depth Smoke on an upright picture (a phone held upright)', () => {
+  // a round disc on a 90 x 160 depth map: its silhouette at Turn 0 must be as wide as it is tall, not stretched to the canvas
+  for (const [name, cw, ch] of [['an upright canvas', 90, 160], ['a wide canvas', 160, 90]] as const) {
+    it(`stays round in ${name}`, async () => {
+      await fresh();
+      const w = 90;
+      const tall = 160;
+      const src = h.source(
+        h.fromFn(w, tall, (x, y) => {
+          const d = Math.hypot(x + 0.5 - w / 2, y + 0.5 - tall / 2) < 28 ? 204 : 26;
+          return [d, d, d, 255];
+        }),
+      );
+      let g = createGraph('t');
+      g.project = { ...g.project, width: cw, height: ch, referenceSide: Math.min(cw, ch), fps: 30, duration: 20, loop: false };
+      const smoke = addNode(g, h.registry, 'smoke-from-depth', { x: 0, y: 0 }, { detail: 'phone', background: 'none', ...still });
+      const depth = addNode(smoke.graph, h.registry, src, { x: 0, y: 0 });
+      g = connect(depth.graph, h.registry, { node: depth.node.id, port: 'out' }, { node: smoke.node.id, port: 'depth' });
+      const image = (await h.evalGraph(g, smoke.node.id, { seconds: 1, port: 'image' })) as ImageValue;
+      // the output takes the shape of what is wired, not of the canvas
+      expect([image.width, image.height]).toEqual([w, tall]);
+      const p = await h.pixels(image);
+      let x0 = w, x1 = 0, y0 = tall, y1 = 0;
+      for (let y = 0; y < tall; y++)
+        for (let x = 0; x < w; x++)
+          if (p.at(x, y)[3] > 128) {
+            x0 = Math.min(x0, x);
+            x1 = Math.max(x1, x);
+            y0 = Math.min(y0, y);
+            y1 = Math.max(y1, y);
+          }
+      const across = x1 - x0 + 1;
+      const down = y1 - y0 + 1;
+      expect(across).toBeGreaterThan(44);
+      expect(across).toBeLessThan(70);
+      expect(down / across).toBeGreaterThan(0.88);
+      expect(down / across).toBeLessThan(1.12);
+      expect((x0 + x1) / 2).toBeCloseTo(w / 2, -1);
+      expect((y0 + y1) / 2).toBeCloseTo(tall / 2, -1);
+    });
+  }
+});

@@ -161,7 +161,7 @@ function Lamps({ host, stage, width, height }: { host: LightHost; stage: RefObje
     const hostKeys = keyedSettings(ed.level, host.id, def);
     const p = paramsWithKeys(ed.level, host.id, def, hostKeys, keyClockOf(ed.state.graph.project, seconds));
     const camEdge = ed.level.edges.find((e) => e.to.node === host.id && e.to.port === 'camera');
-    const usesCam = !!camEdge && (host.kind === 'scene' || p.useCamera === true);
+    const usesCam = !!camEdge && (host.kind !== 'relight' || p.useCamera === true);
     let camera = prev?.camera ?? RELIGHT_CAMERA;
     let subject: V3 = prev?.subject ?? [0, 0, 0];
     let parts = prev?.parts ?? [];
@@ -283,7 +283,7 @@ function Lamps({ host, stage, width, height }: { host: LightHost; stage: RefObje
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [live, sig, graph]);
 
-  const lensFor = (w: World) => lensOf(host.kind === 'scene' ? effectiveCamera(w.camera, orbitCam) : w.camera, width, height);
+  const lensFor = (w: World) => lensOf(host.kind !== 'relight' ? effectiveCamera(w.camera, orbitCam) : w.camera, width, height);
   const lens: Lens | null = useMemo(
     () => (world && world.sig === sig ? lensFor(world) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps

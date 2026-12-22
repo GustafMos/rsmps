@@ -392,7 +392,7 @@ struct V {
   shift: vec2f, radius: f32, fromPic: f32,
   light: vec3f, sigma: f32,
   lightColor: vec3f, glow: f32,
-  smoke: vec3f, pad2: f32,
+  smoke: vec3f, midZ: f32,
   center: vec3f, halfX: f32,
   lRight: vec3f, halfY: f32,
   lUp: vec3f, halfZ: f32,
@@ -436,7 +436,7 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Out {
   if (d.life <= 0.0) { return o; }
   let age = d.pos.w;
   let s = clamp(age / d.life, 0.0, 1.0);
-  let world = d.pos.xyz * u.unit;
+  let world = d.pos.xyz * u.unit + vec3f(0.0, 0.0, u.midZ);
   let rel = world - u.camPos;
   let vz = dot(rel, u.camFwd);
   let short = min(u.size.x, u.size.y);
@@ -494,7 +494,7 @@ ${lamps ? '' : `  // the light that comes straight through, and a little that fi
   }
   let base = select(u.smoke, unpack4x8unorm(d.col).rgb * 1.15, u.fromPic > 0.5);
   o.color = vec4f(base * lit, a);
-  let mid = dot(-u.camPos, u.camFwd);
+  let mid = dot(vec3f(0.0, 0.0, u.midZ) - u.camPos, u.camFwd);
   o.weight = exp(clamp((mid - vz) / (0.055 * u.unit), -7.0, 7.0));
   let corner = vec2f(f32(vi & 1u), f32(vi >> 1u)) * 2.0 - 1.0;
   let pos = center + corner * size;
@@ -763,8 +763,9 @@ export interface SmokeView {
   fovTan: number;
   orthoHalf: number;
   shift: readonly number[];
-  /** Scene units per picture height. */
+  /** Scene units per picture height, and the world depth of the middle of the depth range: where the camera sees the smoke. */
   unit: number;
+  midZ: number;
   /** Toward the light (scene space). */
   light: readonly number[];
   lightColor: readonly number[];
@@ -886,7 +887,7 @@ export function drawSmoke(gpu: NodeGpu, run: SmokeRun, width: number, height: nu
     v.shift[0], v.shift[1], RADIUS, v.fromPic ? 1 : 0,
     L[0], L[1], L[2], v.shadows,
     v.lightColor[0], v.lightColor[1], v.lightColor[2], v.glow / GLOW_DEFAULT,
-    v.smoke[0], v.smoke[1], v.smoke[2], 0,
+    v.smoke[0], v.smoke[1], v.smoke[2], v.midZ,
     c[0], c[1], c[2], halfX,
     right[0], right[1], right[2], halfY,
     up[0], up[1], up[2], halfZ,

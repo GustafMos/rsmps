@@ -1,19 +1,21 @@
 import { defineNode } from '../../define';
 import { DeviceReplacedError } from '../../gpu/gpu';
-import { DEPTH_AI_INPUT, getDepthAiService, type DepthAiService, type DepthEngine } from '../../lib/depth-ai-bridge';
+import { DEPTH_AI_INPUT, getDepthAiService, type DepthAiService, type DepthEngine, type DepthGpuOutput } from '../../lib/depth-ai-bridge';
 import { modelDims } from '../../lib/depth-ai-math';
 import { depthMaskPass, depthPreviewPass } from '../../lib/depth-heuristic';
-import { LiveDepthSurface } from '../../lib/depth-live-gpu';
+import { LiveDepthSurface, onLiveDepthClear } from '../../lib/depth-live-gpu';
 import { depthLine, fitLive, steadyDepth, type LiveDepthState, type LivePast, type SteadyOptions } from '../../lib/depth-live-math';
 import { enlargeDepth, quickDepth, remap } from '../../lib/depth-show';
 import { createLiveTracker, type LiveTracker } from '../../lib/live-detect';
+import { HOLD_PARAM, runHeld } from '../../lib/live-hold';
 import { fitTo } from '../../lib/mask-util';
 import type { ImageValue, NodeGpu } from '../../types';
 
 /**
  * Live Depth: the AI Depth model run the way Person Mask runs its model, for a camera or a playing video. Nothing to press.
- * One model job per node at a time; live frames show the newest finished depth, exports and scrubbing wait for their own
- * (lib/live-detect.ts). Without the model (or the runtime) the quick Depth from Image guess is shown. Steadying over time:
+ * Live frames do not wait for the model, exports and scrubbing wait for their own depth (lib/live-detect.ts). With Hold picture on
+ * (lib/live-hold.ts) the live source is shown as late as the model is, every picture gets a job of its own (they queue on the one model)
+ * and each frame takes the depth of exactly the picture shown; off, one job at a time and the newest depth. Without the model (or the runtime) the quick Depth from Image guess is shown. Steadying over time:
  * lib/depth-live-math.ts.
  *
  * Where the model runs on the app's graphics device, the picture and the depth never leave it (lib/depth-live-gpu.ts): only a 32 x 32
@@ -30,17 +32,30 @@ const SNAP_LONG = 960;
 /** Nodes per device that keep their textures; the least recently used beyond this is freed. */
 const MAX_NODES = 32;
 
-/** One finished depth: a texture of the node's surface. */
+/** Most depth textures a node keeps (a long hold, drawn at two sizes). */
+const MAX_KEPT = 24;
+
+/** One finished depth: a texture of the node's surface, still holding it while `serial` matches. */
 interface Found {
   texture: GPUTexture;
   width: number;
   height: number;
+  serial: number;
 }
 
 interface NodeState {
   surface: LiveDepthSurface;
   /** Steadying state: from the zero-copy path (a grid of samples) or from the other (the whole output and depth). */
-  past: (LivePast & { depth?: Float32Array }) | null;
+  past: (LivePast & { depth?: Float32Array; seq: number }) | null;
+  /** Jobs started, and the order their results are worked in (the steadying carries on from the one before). */
+  seq: number;
+  chain: Promise<unknown>;
+  /** The newest finished depth, and the jobs of the latest pictures (a second drawing of a picture does not run the model again). */
+  latest: Found | null;
+  jobs: Map<string, Promise<Found>>;
+  /** Sizes the node is being drawn at (-> picture number), and how many textures its results may take. */
+  views: Map<string, number>;
+  need: number;
 }
 
 /** Everything belongs to one service on one graphics device: a replaced device starts from nothing. */
@@ -65,12 +80,23 @@ function runtimeFor(service: DepthAiService, device: GPUDevice): Runtime {
   let byDevice = runtimes.get(service);
   if (!byDevice) runtimes.set(service, (byDevice = new WeakMap()));
   let r = byDevice.get(device);
-  if (!r) byDevice.set(device, (r = { tracker: createLiveTracker<Found>(), nodes: new Map(), ready: false, checkedAt: -Infinity, onCpu: false }));
+  if (!r) {
+    const made: Runtime = { tracker: createLiveTracker<Found>(), nodes: new Map(), ready: false, checkedAt: -Infinity, onCpu: false };
+    byDevice.set(device, (r = made));
+    onLiveDepthClear(device, (gpu) => {
+      for (const [path, n] of made.nodes) {
+        made.tracker.reset(path);
+        n.surface.release(gpu);
+        n.past = n.latest = null;
+        n.jobs.clear();
+      }
+    });
+  }
   return r;
 }
 
 function nodeFor(gpu: NodeGpu, r: Runtime, path: string): NodeState {
-  const n = r.nodes.get(path) ?? { surface: new LiveDepthSurface(), past: null };
+  const n: NodeState = r.nodes.get(path) ?? { surface: new LiveDepthSurface(), past: null, seq: 0, chain: Promise.resolve(), latest: null, jobs: new Map(), views: new Map(), need: 2 };
   r.nodes.delete(path);
   r.nodes.set(path, n);
   for (const [key, old] of r.nodes) {
@@ -91,11 +117,13 @@ async function modelReady(service: DepthAiService, r: Runtime): Promise<boolean>
   return r.ready;
 }
 
+type Raw = { data: Float32Array; width: number; height: number };
+
 /**
  * One run of the model for one node. Everything that reads the picture is started before anything is awaited: the frame may end while the
- * model works.
+ * model works. Runs may queue on the model; their results are worked into the depth one after the other, in the order of the pictures.
  */
-async function findDepth(gpu: NodeGpu, r: Runtime, node: NodeState, service: DepthAiService, img: ImageValue, long: number, o: SteadyOptions): Promise<Found> {
+function findDepth(gpu: NodeGpu, r: Runtime, node: NodeState, service: DepthAiService, img: ImageValue, long: number, o: SteadyOptions): Promise<Found> {
   const small = fitTo(gpu, img, long);
   const dims = modelDims(small.width, small.height, long, DEPTH_AI_INPUT.multiple);
   let input: GPUBuffer | null = null;
@@ -108,43 +136,65 @@ async function findDepth(gpu: NodeGpu, r: Runtime, node: NodeState, service: Dep
     }
   }
   // until the zero-copy path has worked once, the read-back is started too
-  const readback = r.zeroCopy === true ? null : gpu.read(small, true);
-  const [rgba, engine] = await Promise.all([readback, service.open()]); // a readable error here shows on the node
-  r.onCpu = modelOnCpu = engine.provider === 'wasm';
+  const readback = r.zeroCopy === true && input ? null : gpu.read(small, true);
+  const seq = ++node.seq;
 
-  if (input && engine.inferGpu) {
-    try {
-      const found = await onCard(gpu, node, engine, input, dims, o);
-      if (found) {
+  const onProcessor = async (engine: DepthEngine, rgba: Uint8ClampedArray | null): Promise<Raw> =>
+    rgba ? engine.infer(rgba, small.width, small.height, long) : engine.infer(await node.surface.inputPixels(gpu, input!, dims), dims.width, dims.height, long);
+  const seen = (async () => {
+    const [rgba, engine] = await Promise.all([readback, service.open()]); // a readable error here shows on the node
+    r.onCpu = modelOnCpu = engine.provider === 'wasm';
+    if (input && engine.inferGpu) {
+      try {
+        const out = await engine.inferGpu(gpu.device, input, dims.width, dims.height);
+        if (out) return { engine, rgba, out };
+      } catch (e) {
+        if (e instanceof DeviceReplacedError) throw e;
+        console.warn('Live Depth: the zero-copy path failed, reading back instead', e);
+      }
+    }
+    return { engine, rgba, raw: await onProcessor(engine, rgba) };
+  })();
+  seen.catch(() => undefined); // reported through `made`
+
+  const work = async (): Promise<Found> => {
+    const job = await seen;
+    // the steadying carries on from the picture before only: after a job that gave nothing it starts over
+    const before = node.past?.seq === seq - 1 ? node.past : null;
+    let raw = job.raw;
+    if (job.out) {
+      try {
+        const found = await onCard(gpu, node, job.out, before, seq, o);
         r.zeroCopy = modelOnCard = true;
         return found;
+      } catch (e) {
+        if (e instanceof DeviceReplacedError) throw e;
+        console.warn('Live Depth: the zero-copy path failed, reading back instead', e);
       }
-    } catch (e) {
-      if (e instanceof DeviceReplacedError) throw e;
-      console.warn('Live Depth: the zero-copy path failed, reading back instead', e);
+      raw = await onProcessor(job.engine, job.rgba);
     }
-  }
-  r.zeroCopy = modelOnCard = false;
-  const raw = rgba
-    ? await engine.infer(rgba, small.width, small.height, long)
-    : await engine.infer(await node.surface.inputPixels(gpu, dims), dims.width, dims.height, long);
-  const prev = node.past?.depth ? (node.past as LiveDepthState) : null;
-  const next = steadyDepth(prev, raw, o);
-  node.past = next;
-  return { texture: node.surface.upload(gpu, next.depth, next.width, next.height), width: next.width, height: next.height };
+    r.zeroCopy = modelOnCard = false;
+    const next = steadyDepth(before?.depth ? (before as LiveDepthState) : null, raw!, o);
+    node.past = { ...next, seq };
+    return found(node, node.surface.upload(gpu, next.depth, next.width, next.height, node.need), next);
+  };
+  const made = node.chain.then(work);
+  node.chain = made.catch(() => undefined);
+  return made.finally(() => input && node.surface.done(gpu, input));
 }
 
-/** The run that stays on the graphics card. Null when the engine says it cannot. */
-async function onCard(gpu: NodeGpu, node: NodeState, engine: DepthEngine, input: GPUBuffer, dims: { width: number; height: number }, o: SteadyOptions): Promise<Found | null> {
-  const out = await engine.inferGpu!(gpu.device, input, dims.width, dims.height);
-  if (!out) return null;
+function found(node: NodeState, texture: GPUTexture, size: { width: number; height: number }): Found {
+  return (node.latest = { texture, width: size.width, height: size.height, serial: node.surface.serialOf(texture) });
+}
+
+/** The rest of a run that stayed on the graphics card. */
+async function onCard(gpu: NodeGpu, node: NodeState, out: DepthGpuOutput, before: NodeState['past'], seq: number, o: SteadyOptions): Promise<Found> {
   try {
     const samples = await node.surface.sample(gpu, out);
-    const past = node.past && !node.past.depth ? node.past : null;
-    const fit = fitLive(past, samples, out, o);
-    const texture = node.surface.apply(gpu, out, { ...depthLine(fit), keep: fit.keep });
-    node.past = { ref: fit.ref, width: out.width, height: out.height, signature: o.signature, timeMs: o.timeMs };
-    return { texture, width: out.width, height: out.height };
+    const fit = fitLive(before && !before.depth ? before : null, samples, out, o);
+    const texture = node.surface.apply(gpu, out, { ...depthLine(fit), keep: fit.keep }, node.need);
+    node.past = { ref: fit.ref, width: out.width, height: out.height, signature: o.signature, timeMs: o.timeMs, seq };
+    return found(node, texture, out);
   } finally {
     out.dispose();
   }
@@ -173,7 +223,7 @@ export default defineNode({
     needs: [{ input: 'image', hint: 'The video or live camera to measure.' }],
     seeAlso: ['depth-ai', 'depth-slice', 'person-mask'],
   },
-  inputs: { image: { type: 'image', required: true, label: 'Video or camera' } },
+  inputs: { image: { type: 'image', required: true, freshLive: true, label: 'Video or camera' } },
   outputs: { depth: { type: 'image', label: 'Depth' }, preview: { type: 'image', label: 'Preview' }, mask: { type: 'mask', label: 'Mask (near = white)' } },
   optionalOutputs: ['preview', 'mask'],
   params: {
@@ -190,6 +240,7 @@ export default defineNode({
     },
     steady: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Steadiness', hint: 'Calms flicker where nothing moves. Higher is calmer; slow, small changes then settle a little later.' },
     edge: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.05, label: 'Edge snap', hint: 'Moves the soft edges of the depth onto the edges of the picture. 0 is off, and a little faster.' },
+    holdPicture: HOLD_PARAM,
     nearLevel: { advanced: true, type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Near level', group: 'Output', hint: 'Output value of the nearest depth. Move both levels toward each other for a shallower scene.' },
     farLevel: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Far level', group: 'Output', hint: 'Output value of the farthest depth.' },
     invert: { advanced: true, type: 'bool', default: false, label: 'Invert', group: 'Output', hint: 'Black = near.' },
@@ -217,12 +268,35 @@ export default defineNode({
       const timeMs = ctx.time.seconds * 1000;
       const signature = `${ctx.inputSignature('image', { ignoreLiveTick: true })}|${long}`;
       const node = nodeFor(gpu, run, ctx.path);
-      found = await run.tracker.run(ctx.path, {
-        timeMs,
-        exact: ctx.quality === 'final',
-        signature,
-        job: (live) => findDepth(gpu, run, node, service, img, long, { timeMs, signature, fresh: !live, steady: p.steady }),
+      const now = ctx.pictureNumber;
+      node.views.set(`${ctx.quality}|${ctx.proxy}|${ctx.canvas.width}x${ctx.canvas.height}|${ctx.item.index}`, now);
+      for (const [view, at] of node.views) if (now - at > 30) node.views.delete(view);
+      found = await runHeld(ctx, p.holdPicture, run.tracker, ctx.path, img, (pic) => {
+        const stamp = ctx.liveStamps('image')?.newest;
+        return {
+          timeMs,
+          exact: ctx.quality === 'final',
+          signature,
+          job: (live) => {
+            const o = { timeMs, signature, fresh: !live, steady: p.steady };
+            if (!live || !stamp) return findDepth(gpu, run, node, service, pic, long, o);
+            const key = `${stamp}|${signature}|${p.steady}`;
+            let job = node.jobs.get(key);
+            if (!job) {
+              node.jobs.set(key, (job = findDepth(gpu, run, node, service, pic, long, o)));
+              job.catch(() => node.jobs.delete(key));
+              if (node.jobs.size > 16) node.jobs.delete(node.jobs.keys().next().value as string);
+            }
+            return job;
+          },
+        };
       });
+      const held = ctx.liveHeld('image');
+      // the shown picture's result, those newer than it, the one being written and the one it blends with
+      node.need = p.holdPicture || held > 0 ? Math.min(MAX_KEPT, (Math.max(held, run.tracker.lag(ctx.path)) + 3) * Math.max(1, node.views.size)) : 2;
+      // written over since (should not happen): the newest one instead
+      if (node.surface.serialOf(found.texture) !== found.serial) found = node.latest;
+      if (found) node.surface.touch(found.texture);
     }
 
     let up;
