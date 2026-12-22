@@ -145,7 +145,7 @@ export default defineNode({
     },
     smooth: { type: 'number', default: 0, min: 0, max: 3, step: 1, integer: true, label: 'Smooth', hint: 'Rounds the shape off. Your edits are kept; set it back to 0 to see the blocky shape.' },
     smoothCrease: { type: 'number', default: 180, min: 0, max: 180, step: 1, unit: 'deg', label: 'Smooth crease', hint: 'With Smooth up: edges sharper than this stay crisp. 180 rounds everything.', visibleIf: (p) => Number(p.smooth) > 0 },
-    smoothSharp: { type: 'number', default: 5, min: 0, max: 5, step: 0.1, label: 'Crease sharpness', hint: 'How many Smooth steps those edges stay sharp for. Lower gives a softer, rounder rim.', visibleIf: (p) => Number(p.smooth) > 0 },
+    smoothSharp: { type: 'number', default: 5, min: 0, max: 5, step: 0.1, label: 'Crease sharpness', hint: 'How many Smooth steps those edges stay sharp for. Lower gives a softer, rounder rim.', visibleIf: (p) => Number(p.smooth) > 0 && Number(p.smoothCrease) < 180 },
     shading: {
       type: 'enum',
       default: 'auto',

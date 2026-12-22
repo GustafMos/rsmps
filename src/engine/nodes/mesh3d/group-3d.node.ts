@@ -60,7 +60,7 @@ export default defineNode({
     steps: [
       'Wire two or more 3D Models into Models (from a 3D Modeler, 3D Object or another Group 3D). They now move together.',
       'Set Move, Rotate and Size; Pivot chooses the point they turn around. A boat: model its waterline at height 0 and wire a Water Surface\'s Water into Water.',
-      'To drive it, wire Follow Path\'s Motion into Motion. For wheels: group each wheel on its own, set Pivot to Middle of the group, set Roll radius to the wheel\'s radius and wire Follow Path\'s Distance into Distance.',
+      'To drive it, wire Follow Path\'s Motion into Motion. For wheels: group each wheel on its own, set Pivot to Middle, set Roll radius to the wheel\'s radius and wire Follow Path\'s Distance into Distance.',
       'Wire the 3D Model output into a 3D Scene.',
     ],
     needs: [{ input: 'models', hint: 'Wire 3D Models into Models.' }],
@@ -93,10 +93,10 @@ export default defineNode({
       group: 'Object',
       options: [
         { value: 'origin', label: 'Origin' },
-        { value: 'middle', label: 'Middle of the group' },
+        { value: 'middle', label: 'Middle' },
         { value: 'custom', label: 'Custom' },
       ],
-      hint: 'The point everything turns and grows around. Origin is the scene\'s 0, 0, 0; Middle is the middle of what is wired in (a wheel\'s axle).',
+      hint: 'The point everything turns and grows around. Origin is the scene\'s 0, 0, 0; Middle is the middle of the group, of everything wired in (a wheel\'s axle).',
     },
     atX: { ...axis('Pivot X'), group: 'Object', visibleIf: (p) => p.pivot === 'custom' },
     atY: { ...axis('Pivot Y'), group: 'Object', visibleIf: (p) => p.pivot === 'custom' },

@@ -54,6 +54,8 @@
 .rs-row--param > .rs-nf, .rs-row--param > .rs-check, .rs-row--param > .rs-color { height: 24px; }
 .rs-row__pair { display: grid; grid-template-columns: minmax(40px, 44%) 1fr; align-items: center; gap: var(--s-1); width: 100%; min-width: 0; }
 .rs-row__pair .rs-select, .rs-row__pair .rs-text { height: 24px; }
+/* a choice gets the room its short label does not use, so long option names are not cut off */
+.rs-row__pair:has(> .rs-select) { grid-template-columns: fit-content(50%) minmax(0, 1fr); }
 .rs-row__palette { display: flex; height: 18px; border: 1px solid #000; overflow: hidden; min-width: 0; }
 .rs-row__palette > span { flex: 1; min-width: 2px; }
 .rs-row__count { color: var(--text); font-size: var(--fs-sm); text-align: right; }

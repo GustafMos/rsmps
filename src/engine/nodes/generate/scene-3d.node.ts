@@ -174,7 +174,7 @@ export default defineNode({
   heavy: { best: (p) => (p.raytraced === true ? { rtViewSamples: Math.max(rtViewSamples(p), rtRenderSamples(p)) } : {}) },
   summary: (p, wired) =>
     wired?.has('models')
-      ? `Drawing the wired models together${wired.has('sky') ? ' · lit by the Sky' : ''}${p.raytraced ? ` · raytraced (${rtViewSamples(p)} samples)` : `${p.shadows ? ' · shadows' : ''}${p.fireShadows !== false ? ' · fire shadows' : ''}`}${p.groundShadow ? ' · ground shadow' : ''}`
+      ? `The wired models${wired.has('sky') ? ' · lit by the Sky' : ''}${p.raytraced ? ` · raytraced (${rtViewSamples(p)} samples)` : `${p.shadows ? ' · shadows' : p.fireShadows !== false ? ' · fire shadows' : ''}`}${p.groundShadow ? ' · ground shadow' : ''}`
       : 'Wire 3D Models in',
   async render(ctx) {
     const p = applyCameraLight(ctx.params, ctx.in.camera);

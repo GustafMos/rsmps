@@ -8,7 +8,7 @@ Makes several 3D Models behave as one: one Move, Rotate and Size for all of them
 
 1. Wire two or more 3D Models into Models (from a 3D Modeler, 3D Object or another Group 3D). They now move together.
 2. Set Move, Rotate and Size; Pivot chooses the point they turn around. A boat: model its waterline at height 0 and wire a Water Surface's Water into Water.
-3. To drive it, wire Follow Path's Motion into Motion. For wheels: group each wheel on its own, set Pivot to Middle of the group, set Roll radius to the wheel's radius and wire Follow Path's Distance into Distance.
+3. To drive it, wire Follow Path's Motion into Motion. For wheels: group each wheel on its own, set Pivot to Middle, set Roll radius to the wheel's radius and wire Follow Path's Distance into Distance.
 4. Wire the 3D Model output into a 3D Scene.
 
 ## Needs to be wired
@@ -31,7 +31,7 @@ Joins 3D Models into one thing: move, turn, size or spin them together, ride the
 - **Spin X** _(advanced)_: Turns per loop (whole, so it loops exactly) or per second. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
 - **Spin Y** _(advanced)_: Turns per loop (whole, so it loops exactly) or per second. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
 - **Spin Z** _(advanced)_: Turns per loop (whole, so it loops exactly) or per second. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
-- **Pivot**: The point everything turns and grows around. Origin is the scene's 0, 0, 0; Middle is the middle of what is wired in (a wheel's axle). Choices: Origin; Middle of the group; Custom. Starts as Origin.
+- **Pivot**: The point everything turns and grows around. Origin is the scene's 0, 0, 0; Middle is the middle of the group, of everything wired in (a wheel's axle). Choices: Origin; Middle; Custom. Starts as Origin.
 - **Pivot X**: Starts at 0. At least -10000000.
 - **Pivot Y**: Starts at 0. At least -10000000.
 - **Pivot Z**: Starts at 0. At least -10000000.
