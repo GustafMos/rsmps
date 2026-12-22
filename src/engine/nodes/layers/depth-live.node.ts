@@ -1,6 +1,6 @@
 import { defineNode } from '../../define';
 import { DeviceReplacedError } from '../../gpu/gpu';
-import { DEPTH_AI_INPUT, getDepthAiService, type DepthAiService, type DepthEngine, type DepthGpuOutput } from '../../lib/depth-ai-bridge';
+import { DEPTH_AI_INPUT, depthAiReadyHint, getDepthAiService, type DepthAiService, type DepthEngine, type DepthGpuOutput } from '../../lib/depth-ai-bridge';
 import { modelDims } from '../../lib/depth-ai-math';
 import { depthMaskPass, depthPreviewPass } from '../../lib/depth-heuristic';
 import { LiveDepthSurface, onLiveDepthClear } from '../../lib/depth-live-gpu';
@@ -109,6 +109,12 @@ function nodeFor(gpu: NodeGpu, r: Runtime, path: string): NodeState {
 }
 
 async function modelReady(service: DepthAiService, r: Runtime): Promise<boolean> {
+  // the app heard that the model arrived or went: ask now
+  const hint = depthAiReadyHint();
+  if (hint !== null && hint !== r.ready) {
+    r.ready = false;
+    r.checkedAt = -Infinity;
+  }
   if (!r.ready && Date.now() - r.checkedAt >= RECHECK_MS) {
     r.ready = await service.modelReady();
     r.checkedAt = Date.now();
@@ -249,7 +255,7 @@ export default defineNode({
     if (wired && !wired.has('image')) return 'Wire a video or camera into Video or camera';
     // the node face is narrow: short words here, the whole sentence is the note
     if (!getDepthAiService()) return 'Quick guess · app only';
-    if (modelMissing) return 'Quick guess · no model yet';
+    if (depthAiReadyHint() === null ? modelMissing : !depthAiReadyHint()) return 'Quick guess · no model yet';
     if (modelOnCpu) return 'On the CPU, slow';
     const speed = SPEEDS[p.size] ?? 'Medium';
     if (modelOnCard === undefined) return `Live depth · ${speed}`;
