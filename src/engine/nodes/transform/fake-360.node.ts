@@ -1,8 +1,8 @@
 import { defineNode } from '../../define';
 import { PANO_WGSL } from '../../lib/pano';
 import { publishView } from '../../lib/live-view';
-import { LENS_NOTE, cameraRays } from '../../lib/node-camera';
-import { cameraBasis, type V3 } from '../../lib/gen-camera';
+import { LENS_NOTE, lookCamera, lookRays } from '../../lib/node-camera';
+import type { V3 } from '../../lib/gen-camera';
 import type { CameraValue } from '../../types';
 
 /**
@@ -22,37 +22,6 @@ export const FAKE360_OUTPUTS = { panorama: 0, planet: 1, look: 2 } as const;
 
 /** Height of the panorama: the front picture's height, capped so that 2:1 stays a sensible texture. */
 export const fake360Height = (frontHeight: number): number => Math.max(2, Math.min(4096, Math.round(frontHeight)));
-
-/** Widest look-around view (degrees) a wired camera gives. */
-const LOOK_FOV_MAX = 150;
-
-/**
- * The look-around view as a camera in the middle of the sphere: it looks where Look turn and Look tilt point (yaw right, pitch up), and
- * its field of view is Look view angle (left to right) turned into the shorter side's.
- */
-function lookCamera(turnDeg: number, tiltDeg: number, viewDeg: number, width: number, height: number): CameraValue {
-  const turn = rad(turnDeg);
-  const tilt = rad(tiltDeg);
-  const t = (Math.tan(rad(viewDeg) / 2) * Math.min(width, height)) / width;
-  const camera: CameraValue = {
-    kind: 'camera',
-    projection: 'perspective',
-    fov: (2 * Math.atan(t) * 180) / Math.PI,
-    orthoSize: 2,
-    position: [0, 0, 0],
-    target: [Math.cos(tilt) * Math.sin(turn), Math.sin(tilt), Math.cos(tilt) * Math.cos(turn)],
-    roll: 0,
-    shift: [0, 0],
-  };
-  // straight up or down the camera basis no longer knows which way was forward: roll it there
-  if (Math.abs(camera.target[1]) > 0.999) {
-    const b = cameraBasis(camera);
-    const want: V3 = [Math.cos(turn), 0, -Math.sin(turn)];
-    const d = (a: V3): number => a[0] * want[0] + a[1] * want[1] + a[2] * want[2];
-    camera.roll = (Math.atan2(d(b.up), d(b.right)) * 180) / Math.PI;
-  }
-  return camera;
-}
 
 function fake360Wgsl(hasBack: boolean, wired: boolean): string {
   return /* wgsl */ `
@@ -266,10 +235,8 @@ export default defineNode({
       // for the viewer's Orbit view only: where to start from
       publishView(ctx.path, wired ? null : own, own.target);
       if (wired) {
-        // a flat lens has no meaning from the middle of a sphere: every lens is a perspective one here
-        const lens = wired.projection === 'orthographic' ? { ...wired, projection: 'perspective' as const } : wired;
-        const rays = cameraRays(lens, width, height, LOOK_FOV_MAX);
-        if (rays.other || lens !== wired) ctx.note(LENS_NOTE);
+        const rays = lookRays(wired, width, height);
+        if (rays.other) ctx.note(LENS_NOTE);
         camUniforms = { camF: rays.forward, camR: rays.right, camU: rays.up };
       }
     }

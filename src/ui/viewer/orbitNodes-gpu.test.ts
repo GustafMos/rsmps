@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { addNode, connect, createGraph } from '../../engine/graph';
+import { addNode, connect, createGraph, setParam } from '../../engine/graph';
 import { liveViews, reaim } from '../../engine/lib/live-view';
+import { hasCameraInput } from '../../engine/lib/ar-setup';
 import { harness } from '../../engine/testing';
 import type { CameraValue, GraphDoc, ImageValue } from '../../engine/types';
 import { isOrbitable, looksAround, overriddenNodes, viewAsSceneCamera, viewControls, withWorkCamera } from './orbitView';
@@ -114,6 +115,17 @@ const CASES: { name: string; type: string; inputs?: Inputs; settings: Record<str
     inputs: { front: 'picture' },
     settings: [{ output: 'look' }, { output: 'look', lookTurn: 130, lookTilt: -35, lookView: 140, turn: 20 }, { output: 'look', lookTilt: 90, lookTurn: 40, lookView: 60 }],
   },
+  {
+    name: 'Sweep 360',
+    type: 'sweep-360',
+    inputs: { image: 'picture' },
+    settings: [
+      { output: 'look', height: '512' },
+      { output: 'look', height: '512', lookTurn: 25, lookTilt: -15, lookView: 140, empty: 'blur', yaw: 20 },
+      // straight up, at what the camera painted there
+      { output: 'look', height: '512', lookTilt: 90, lookTurn: 40, lookView: 60, pitch: 90 },
+    ],
+  },
 ];
 
 describe('Orbit view on nodes that draw their own 3D', () => {
@@ -130,7 +142,7 @@ describe('Orbit view on nodes that draw their own 3D', () => {
           for (const seconds of [0.3, 1.45]) jumps.push(differing(await s.px(work, seconds), await s.px(s.g, seconds)));
           const controls = viewControls(looksAround(s.g, s.id, s.t.registry));
           // (up, for the look-around views: one of them already looks straight up)
-          const turned = controls.drag(cam, 90, c.type === 'fake-360' ? -40 : 30, false, Math.min(width, height));
+          const turned = controls.drag(cam, 90, c.type.endsWith('-360') ? -40 : 30, false, Math.min(width, height));
           const seen = await s.px(s.through(turned), 1.45);
           const changed = differing(seen, await s.px(s.g, 1.45));
           const kept = viewAsSceneCamera(s.g, s.t.registry, [s.id], turned);
@@ -154,6 +166,7 @@ describe('Orbit view on nodes that draw their own 3D', () => {
     { name: 'Hypercube', type: 'hypercube', params: { dimensions: '3', motion: 'custom', turnCycles: 0, picture: 'outer', turn: 8, tilt: 8, faces: 0, glow: 0, dots: 0, thickness: 0.001, pictureOpacity: 1, scale: 1.2 }, inputs: { image: 'picture' } },
     { name: 'Frame Array', type: 'frame-array', params: { layout: 'stack', count: 2, spacing: 2.5, fan: [0, 0], yaw: 0, tilt: 0, swing: 0, distance: 0.7, dim: 0, fade: 0, border: 0, span: 0 }, inputs: { image: 'picture' } },
     { name: 'Fake 360', type: 'fake-360', params: { output: 'look', lookView: 70 }, inputs: { front: 'picture' } },
+    { name: 'Sweep 360', type: 'sweep-360', params: { output: 'look', height: '512', view: 110, lookView: 70, soft: 0 }, inputs: { image: 'picture' } },
   ];
   for (const d of DRAG) {
     it(`${d.name}: a drag to the right carries what is in front to the right, a drag down carries it down`, async () => {
@@ -164,7 +177,7 @@ describe('Orbit view on nodes that draw their own 3D', () => {
         cam = { ...DEFAULT_WORK_CAMERA, position: [0, 0, -4.5] };
       } else cam = await s.start();
       const inside = looksAround(s.g, s.id, s.t.registry);
-      expect(inside).toBe(d.type === 'fake-360');
+      expect(inside).toBe(d.type.endsWith('-360'));
       const controls = viewControls(inside);
       const before = await s.px(s.through(cam));
       const right = moved(before, await s.px(s.through(controls.drag(cam, 14, 0, false, 128))));
@@ -215,10 +228,16 @@ describe('Orbit view on nodes that draw their own 3D', () => {
       const wired = connect(cam.graph, s.t.registry, { node: cam.node.id, port: 'camera' }, { node: s.id, port: 'camera' });
       expect(differing(await s.px(wired), await s.px(s.g))).toBe(0);
     }
-    for (const output of ['panorama', 'planet', 'look', 'follow']) {
+    for (const output of ['panorama', 'planet', 'follow']) {
       const s = await scene('sweep-360', { output, height: '512' }, { image: 'picture' });
       expect(isOrbitable(s.g, s.id, s.t.registry)).toBe(false);
+      expect(hasCameraInput(s.g.nodes.find((n) => n.id === s.id), s.t.registry)).toBe(false);
+      const cam = addNode(s.g, s.t.registry, 'camera', { x: 0, y: 0 }, { azimuth: 90 });
+      const wired = connect(cam.graph, s.t.registry, { node: cam.node.id, port: 'camera' }, { node: s.id, port: 'camera' });
+      expect(differing(await s.px(wired), await s.px(s.g))).toBe(0);
     }
+    const look = await scene('sweep-360', { output: 'look', height: '512' }, { image: 'picture' });
+    expect(hasCameraInput(look.g.nodes.find((n) => n.id === look.id), look.t.registry)).toBe(true);
   }, T.timeout);
 
   it('flat and unusual lenses and a camera inside the shape still draw', async () => {
@@ -233,6 +252,26 @@ describe('Orbit view on nodes that draw their own 3D', () => {
         expect([type, JSON.stringify(params), seen.data.some((v, i) => i % 4 !== 3 && v > 40)]).toEqual([type, JSON.stringify(params), true]);
       }
     }
+  }, T.timeout);
+
+  it('Sweep 360 keeps its canvas when Orbit view goes on, turns and goes off', async () => {
+    const s = await scene('sweep-360', { output: 'look', height: '512' }, { image: 'picture' });
+    // the phone turns: 40 degrees a frame
+    let g = s.g;
+    const at = (graph: GraphDoc, frame: number) => setParam(graph, s.id, 'yaw', frame * 40);
+    const panorama = async (graph: GraphDoc, frame: number) => s.px(setParam(at(graph, frame), s.id, 'output', 'panorama'), frame / 30);
+    await s.px(at(g, 0), 0);
+    const cam = reaim(liveViews.get(s.id)!.camera!, liveViews.get(s.id)!.centre);
+    const controls = viewControls(looksAround(s.g, s.id, s.t.registry));
+    const orbit = (c: CameraValue) => withWorkCamera(g, s.id, c, s.t.registry);
+    await s.px(at(orbit(cam), 1), 1 / 30);
+    await s.px(at(orbit(controls.drag(cam, 60, 20, false, 128)), 2), 2 / 30);
+    await s.px(at(g, 3), 3 / 30);
+    const seen = await panorama(g, 4);
+    // the patch of frame 0 (straight ahead) and of frame 2 (80 degrees right) are both still there
+    const lit = (lon: number) => seen.at(Math.round((lon / 360 + 0.5) * seen.width), seen.height / 2)[1];
+    for (const lon of [-30, 0, 80, 160]) expect(lit(lon)).toBeGreaterThan(20);
+    expect(lit(-120)).toBeLessThan(6);
   }, T.timeout);
 
   it('a wired camera looks from another side while the node keeps its own circling', async () => {

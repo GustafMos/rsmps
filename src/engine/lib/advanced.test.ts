@@ -68,7 +68,8 @@ describe('every big node has a short main list', () => {
       expect(main.length, `${id} main settings: ${main.map(([k]) => k).join(', ')}`).toBeLessThanOrEqual(MAX_MAIN[id] ?? 12);
       // what a node pins on its face, and what its guide tells the user to set, must not hide behind the box
       for (const pin of d.defaultPins ?? []) expect(isAdvancedParam(d.params[pin as keyof typeof d.params] as ParamDef), `${id}: pinned ${pin}`).toBe(false);
-      const steps = (d.guide?.steps ?? []).join(' ').toLowerCase();
+      // "Orbit view" is the viewer's button, not a setting of that name
+      const steps = (d.guide?.steps ?? []).join(' ').toLowerCase().replaceAll('orbit view', '');
       for (const [k, p] of listed(d)) if (isAdvancedParam(p) && p.label && p.label.length > 4) expect(steps.includes(p.label.toLowerCase()), `${id}: the guide names "${p.label}" (${k}) but it is advanced`).toBe(false);
     });
   }

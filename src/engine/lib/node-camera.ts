@@ -1,5 +1,5 @@
 /**
- * A wired camera for nodes that draw their own 3D (Mandelbulb, Hypercube, Frame Array, Fake 360): the camera as rays or as a projector,
+ * A wired camera for nodes that draw their own 3D (Mandelbulb, Hypercube, Frame Array, Fake 360, Sweep 360): the camera as rays or as a projector,
  * and the node's own camera motion put on top of whichever camera is used. World as in lib/gen-camera.ts (x right, y up, z into the screen).
  */
 import type { CameraValue } from '../types';
@@ -84,4 +84,44 @@ export function spinCamera(cam: CameraValue, azDeg: number, elDeg: number): Came
     target = turn(target);
   }
   return { ...cam, position, target };
+}
+
+/** Widest look-around view (degrees) a wired camera gives. */
+const LOOK_FOV_MAX = 150;
+
+/**
+ * A panorama's look-around view (lib/pano.ts) as a camera in the middle of the sphere: it looks where Look turn and Look tilt point (yaw
+ * right, pitch up), and its field of view is Look view angle (left to right) turned into the shorter side's.
+ */
+export function lookCamera(turnDeg: number, tiltDeg: number, viewDeg: number, width: number, height: number): CameraValue {
+  const turn = (turnDeg * Math.PI) / 180;
+  const tilt = (tiltDeg * Math.PI) / 180;
+  const t = (Math.tan((viewDeg * Math.PI) / 360) * Math.min(width, height)) / width;
+  const camera: CameraValue = {
+    kind: 'camera',
+    projection: 'perspective',
+    fov: (2 * Math.atan(t) * 180) / Math.PI,
+    orthoSize: 2,
+    position: [0, 0, 0],
+    target: [Math.cos(tilt) * Math.sin(turn), Math.sin(tilt), Math.cos(tilt) * Math.cos(turn)],
+    roll: 0,
+    shift: [0, 0],
+  };
+  // straight up or down the camera basis no longer knows which way was forward: roll it there
+  if (Math.abs(camera.target[1]) > 0.999) {
+    const b = cameraBasis(camera);
+    const want: V3 = [Math.cos(turn), 0, -Math.sin(turn)];
+    camera.roll = (Math.atan2(dot(b.up, want), dot(b.right, want)) * 180) / Math.PI;
+  }
+  return camera;
+}
+
+/**
+ * The rays of a wired camera looking out from the middle of a sphere (its position does not count). A flat lens has no meaning there, so
+ * every lens is a perspective one; `other` says the wired one was not.
+ */
+export function lookRays(cam: CameraValue, width: number, height: number): CameraRays {
+  const flat = cam.projection === 'orthographic';
+  const rays = cameraRays(flat ? { ...cam, projection: 'perspective' } : cam, width, height, LOOK_FOV_MAX);
+  return flat ? { ...rays, other: true } : rays;
 }

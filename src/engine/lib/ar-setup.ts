@@ -21,8 +21,8 @@ const inputsOf = (node: NodeInstance, registry: Registry) => defOf(registry, nod
 /** Does this node look through a Camera input (3D Object, SDF 3D, SDF Scene, splats, models, Physics...)? */
 export function hasCameraInput(node: NodeInstance | undefined, registry: Registry): boolean {
   if (!node || NOT_OBJECTS.has(node.type)) return false;
-  // Fake 360 has a camera only in its look-around view
-  if (node.type === 'fake-360' && node.params.output !== 'look') return false;
+  // the panoramas have a camera only in their look-around view
+  if ((node.type === 'fake-360' || node.type === 'sweep-360') && node.params.output !== 'look') return false;
   const cam = inputsOf(node, registry)?.camera;
   return !!cam && cam.type === 'camera' && !cam.multi;
 }
