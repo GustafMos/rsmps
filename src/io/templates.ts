@@ -10,6 +10,7 @@ import { build, PROJECT, type Spec } from './templates-build';
 import { gogglesGraph } from './templates-goggles';
 import { gradeThis, GRADE_CHAIN } from '../engine/lib/grade-setup';
 import { addTransition } from '../engine/lib/transition-setup';
+import { COVER_LABELS, COVER_LOOP, COVER_STILL } from '../engine/lib/cover-kit-setup';
 import { madeNodeTemplates } from './templates-made';
 import { beadBallGraph, crumblingStatueGraph, meltingSunGraph, oscilloscopePortraitGraph, tapeDecayGraph } from './templates-looks';
 import { pluginHost, typesUsed, type PluginEditor } from './plugin-host';
@@ -203,6 +204,39 @@ function albumPageGraph(): GraphDoc {
     ['clouds>paint', 'paint>out', 'paint>page.media1', 'beat.audio>page.music'],
     { width: 1080, height: 1080 },
   );
+}
+
+/**
+ * "Album cover kit": one made-up cover (moving colors, a title and a name) wired into a 3000 px still Output, a 1080 px loop Output and the
+ * album web page. The Output settings are the ones "Make a cover kit" uses.
+ */
+function albumCoverKitGraph(): GraphDoc {
+  const page = albumPageGraph().nodes.find((n) => n.id === 'page')!;
+  const g = build(
+    'Album cover kit',
+    [
+      ...cover(21, 300, [[0.02, 0.04, 0.1], [0.04, 0.22, 0.34], [0.55, 0.22, 0.3], [0.95, 0.6, 0.35]]),
+      { id: 'title', type: 'text', label: 'Title', params: { text: 'NIGHT TIDE', fontSize: 132, weight: 800, letterSpacing: 0.06, y: 0.46 } },
+      { id: 'artist', type: 'text', label: 'Artist name', params: { text: 'YOUR NAME', fontSize: 40, weight: 500, letterSpacing: 0.4, y: 0.57 } },
+      { id: 'withTitle', type: 'merge', label: 'Add the title' },
+      { id: 'art', type: 'merge', label: 'Finished cover' },
+      { id: 'beat', type: 'drum-machine', label: 'Song (swap for yours)' },
+      { id: 'still', type: 'image-out', label: COVER_LABELS.still, params: { ...COVER_STILL } },
+      { id: 'loop', type: 'image-out', label: COVER_LABELS.loop, params: { ...COVER_LOOP } },
+      { id: 'page', type: 'page', label: COVER_LABELS.page, params: page.params },
+    ],
+    ['clouds>paint', 'paint>withTitle.background', 'title>withTitle.foreground', 'withTitle>art.background', 'artist>art.foreground', 'art>still', 'art>loop', 'art>page.media1', 'beat.audio>page.music'],
+    { width: 1080, height: 1080, fps: 30, duration: 6 },
+  );
+  const laid = placed(g, {
+    clouds: [0, 0], paint: [300, 0], title: [300, 280], withTitle: [600, 0], artist: [600, 280], art: [900, 0],
+    still: [1220, 0], loop: [1220, 260], page: [1220, 520], beat: [900, 520],
+  });
+  return {
+    ...laid,
+    nodes: laid.nodes.map((n) => ({ ...n, frame: 'steps' })),
+    frames: [{ id: 'steps', label: '1 Change the words on Title and Artist name, and Cover colors.  2 Press Export: cover picture and loop video.  3 Click Web page, then Export website.', color: '#7aa2ff' }],
+  };
 }
 
 /**
@@ -2206,6 +2240,14 @@ export const TEMPLATES: Template[] = [
     view: 'page',
     requires: ['noise', 'gradient-map', 'drum-machine', 'page'],
     graph: albumPageGraph(),
+  },
+  {
+    id: 'album-cover-kit',
+    title: 'Album cover kit',
+    group: 'Web pages',
+    description: 'One cover, three results: a 3000 px still picture, a square looping video and the record web page. Change the title, press Export.',
+    requires: ['noise', 'gradient-map', 'text', 'merge', 'drum-machine', 'image-out', 'page'],
+    graph: albumCoverKitGraph(),
   },
   /* ------------------------------------------ Build your own ------------------------------------------ */
   ...madeNodeTemplates(),
