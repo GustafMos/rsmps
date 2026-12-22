@@ -118,12 +118,16 @@ struct U {
 @group(0) @binding(2) var depthTex: texture_2d<f32>;   // r = depth, g = smoothed depth, b = mask, a = depth of the neighbourhood
 @group(0) @binding(3) var picTex: texture_2d<f32>;
 @group(0) @binding(4) var shapeTex: texture_2d<f32>;   // r = half thickness (picture heights), g = the front, heavily smoothed, ba = way out at the outline
+                                                      // (the corner texel's b is instead the most that half thickness may be)
 @group(0) @binding(5) var shapeSmp: sampler;
 
 /** Depth of the guessed back at a picture point, in scene units (without the floor that keeps it behind the front). */
-fn backZ(uv: vec2f) -> vec2f {
+fn backZ(uv: vec2f, most: f32) -> vec2f {
   let sh = textureSampleLevel(shapeTex, shapeSmp, uv, 0.0);
-  let deep = min(sh.r * u.thick * 4.2, 0.5);
+  // wide hips and shoulders are not as deep as they are wide: a soft limit, so no crease where it sets in
+  let k = 0.3 * most;
+  let near = max(k - abs(sh.r - most), 0.0) / max(k, 1e-5);
+  let deep = min((min(sh.r, most) - near * near * k * 0.25) * u.thick * 4.2, 0.5);
   return vec2f(((u.near + u.far) * 0.5 - sh.g) * u.relief + deep, deep);
 }
 
@@ -201,7 +205,8 @@ fn main(@builtin(global_invocation_id) id: vec3u, @builtin(num_workgroups) nw: v
           face = normalize(mix(nrm, out3, smoothstep(0.45, 1.0, edge)));
           cav *= 1.0 - smoothstep(0.45, 1.0, edge);
         } else {
-          let b = backZ(uv);
+          let most = textureLoad(shapeTex, vec2i(0), 0).b;
+          let b = backZ(uv, most);
           let back = max(b.x, z + b.y * 0.45);
           if (rnd(r, 5u) < smoothstep(0.35, 0.75, edge)) {
             // the side wall: the whole way from the front's edge to the back's, turning as it goes
@@ -211,8 +216,8 @@ fn main(@builtin(global_invocation_id) id: vec3u, @builtin(num_workgroups) nw: v
             soft = 0.55;
           } else if (part < 0.85) {
             let e2 = vec2f(0.02 / u.aspect, 0.02);
-            let bx = (backZ(uv + vec2f(e2.x, 0.0)).x - backZ(uv - vec2f(e2.x, 0.0)).x) / (2.0 * e2.x * u.aspect);
-            let by = -(backZ(uv + vec2f(0.0, e2.y)).x - backZ(uv - vec2f(0.0, e2.y)).x) / (2.0 * e2.y);
+            let bx = (backZ(uv + vec2f(e2.x, 0.0), most).x - backZ(uv - vec2f(e2.x, 0.0), most).x) / (2.0 * e2.x * u.aspect);
+            let by = -(backZ(uv + vec2f(0.0, e2.y), most).x - backZ(uv - vec2f(0.0, e2.y), most).x) / (2.0 * e2.y);
             // a soft shell, a little deep inward
             let inward = rnd(r, 4u);
             z = back - inward * inward * b.y * 0.3;
@@ -545,8 +550,13 @@ fn smokeResolve(uv: vec2f) -> vec4f {
   d *= 0.25;
   let a = 1.0 - exp(-2.6 * d);
   var rgb = c.rgb / max(c.a, 1e-6);
-  // a soft shoulder, so the glow does not clip flat
-  rgb = select(rgb, 0.75 + 0.25 * (1.0 - exp(-(rgb - 0.75) * 2.5)), rgb > vec3f(0.75));
+  // a soft shoulder, so the glow does not clip flat. It goes by the strongest channel and brings all three down together, so a
+  // strong coloured lamp keeps its hue (channel by channel, blue turns cyan and red yellow); the very brightest pales a little
+  let top = max(rgb.r, max(rgb.g, rgb.b));
+  if (top > 0.75) {
+    let to = 0.75 + 0.25 * (1.0 - exp(-(top - 0.75) * 2.5));
+    rgb = mix(rgb * (to / top), vec3f(to), 0.15 * (1.0 - exp(-max(top - 1.0, 0.0) * 0.3)));
+  }
   return vec4f(rgb * a, a);
 }`;
 
@@ -768,7 +778,7 @@ export interface SmokeView {
   shadows: number;
   /** A box round the smoke (scene units per picture height), for the light map. */
   box: { center: readonly number[]; half: readonly number[] };
-  /** Lamps of Light nodes, which then replace `light` and `lightColor`, and where the smoke stands among them. */
+  /** Lamps of Light nodes, which then replace `light` and `lightColor` (an empty list: all are off), and where the smoke stands among them. */
   lamps?: { list: readonly LightSpec[]; space: LampSpace };
 }
 
@@ -841,8 +851,8 @@ export function drawSmoke(gpu: NodeGpu, run: SmokeRun, width: number, height: nu
   const shadeB = tex(shadeSize, shadeSize);
 
   // the light's own frame: it looks along fwd = away from the light. With lamps: the strongest one at the smoke's middle.
-  const lamps = v.lamps?.list.length ? v.lamps : null;
-  const shadow = lamps ? strongestLamp(lamps.list, lampPoint(lamps.space, v.box.center, EYE)) : null;
+  const lamps = v.lamps ?? null;
+  const shadow = lamps?.list.length ? strongestLamp(lamps.list, lampPoint(lamps.space, v.box.center, EYE)) : null;
   const L = shadow ? shadow.toward : v.light;
   const fwd = [-L[0], -L[1], -L[2]];
   const flat = Math.hypot(fwd[0], fwd[2]);

@@ -330,6 +330,45 @@ describe('Depth Smoke', () => {
   });
 });
 
+describe('Depth Smoke: the guessed back', () => {
+  afterAll(() => h && clearSmokeRuns(h.gpu.device));
+
+  it('a body three times as wide as the head is not three times as deep', async () => {
+    await fresh();
+    // a flat head (disc) over a flat block: side on, all of the width is the guessed back
+    const src = h.source(
+      h.fromFn(W, H, (x, y) => {
+        const u = (x + 0.5) / W;
+        const v = (y + 0.5) / H;
+        const d = Math.hypot(u - 0.5, v - 0.3) < 0.11 || (Math.abs(u - 0.5) < 0.33 && v > 0.4) ? 204 : 25;
+        return [d, d, d, 255];
+      }),
+    );
+    let g = createGraph('t');
+    g.project = { ...g.project, width: W, height: H, referenceSide: H, fps: 30, duration: 20, loop: false };
+    const smoke = addNode(g, h.registry, 'smoke-from-depth', { x: 0, y: 0 }, { ...still, detail: 'phone', background: 'none', turn: 90, amount: 0.6 });
+    const s = addNode(smoke.graph, h.registry, src, { x: 0, y: 0 });
+    g = connect(s.graph, h.registry, { node: s.node.id, port: 'out' }, { node: smoke.node.id, port: 'depth' });
+    const p = await h.pixels((await h.evalGraph(g, smoke.node.id, { seconds: 8 / 30, port: 'image' })) as ImageValue);
+    // the middle row of each band that has the most smoke across it
+    const across = (y0: number, y1: number) => {
+      const rows: number[] = [];
+      for (let y = Math.round(y0 * H); y < y1 * H; y++) {
+        let n = 0;
+        for (let x = 0; x < W; x++) if (p.at(x, y)[3] > 40) n++;
+        rows.push(n);
+      }
+      return rows.sort((a, b) => a - b)[rows.length >> 1];
+    };
+    const head = across(0.26, 0.34);
+    const body = across(0.62, 0.82);
+    console.log('side on: head', head, 'body', body, 'ratio', (body / head).toFixed(2));
+    expect(head).toBeGreaterThan(10);
+    // without the limit: 2.05 times; with it, about 1.5
+    expect(body).toBeLessThan(head * 1.6);
+  });
+});
+
 describe('Depth Smoke lit by Light nodes', () => {
   afterAll(() => h && clearSmokeRuns(h.gpu.device));
 
@@ -363,13 +402,53 @@ describe('Depth Smoke lit by Light nodes', () => {
     expect(both).toBeGreaterThan(Math.max(a, b) * 1.3);
   });
 
-  it('the node\u2019s own light does nothing then; with no lamp arriving it is used as if nothing was wired', async () => {
+  it('the node\u2019s own light does nothing then; a lamp turned down to 0 is dark, not the node\u2019s light again', async () => {
     const bytes = (p: Pix) => Buffer.from(p.data);
     const with_ = await lit([left], { lightDir: -55 });
     expect(bytes(await lit([left], { lightDir: 120, lightColor: [0, 1, 0, 1] })).equals(bytes(with_))).toBe(true);
     const none = await lit([]);
-    expect(bytes(await lit([{ ...left, brightness: 0 }])).equals(bytes(none))).toBe(true);
-    expect(bytes(with_).equals(bytes(none))).toBe(false);
+    const off = await lit([{ ...left, brightness: 0 }]);
+    expect(bytes(off).equals(bytes(none))).toBe(false);
+    expect(bytes(await lit([{ ...left, brightness: 0 }], { lightDir: 120, lightColor: [0, 1, 0, 1] })).equals(bytes(off))).toBe(true);
+    // Ambient alone: none of that either, and there is no light at all
+    const black = await lit([{ ...left, brightness: 0 }], { ambient: 0 });
+    expect(sum(black, 0, 1, 0, 1, 0) + sum(black, 0, 1, 0, 1, 1) + sum(black, 0, 1, 0, 1, 2)).toBe(0);
+    expect(sum(black, 0, 1, 0, 1, 3)).toBeGreaterThan(0);
+  });
+
+  /** Mean colour of the brightest tenth of the lit smoke (where a clipped channel shows), and its hue in degrees. */
+  const colour = (p: Pix) => {
+    const lit: number[][] = [];
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        const [r, g, b, a] = p.at(x, y);
+        if (a > 40) lit.push([r, g, b]);
+      }
+    lit.sort((u, v) => Math.max(...v) - Math.max(...u));
+    const top = lit.slice(0, Math.ceil(lit.length / 10));
+    const c = [0, 1, 2].map((ch) => top.reduce((t, v) => t + v[ch], 0) / top.length);
+    const [r, g, b] = c;
+    const hue = (Math.atan2(Math.sqrt(3) * (g - b), 2 * r - g - b) * 180) / Math.PI;
+    return { r, g, b, hue };
+  };
+  const strong = async (color: number[], brightness: number) =>
+    colour(await lit([{ ...white, color, brightness, posX: -1.2, posY: 0.4, posZ: -0.9 }], { ambient: 0.05 }));
+
+  it.each([
+    ['blue', [0.1, 0.35, 1, 1]],
+    ['pure blue', [0, 0, 1, 1]],
+    ['red', [1, 0.25, 0.1, 1]],
+    ['pure red', [1, 0, 0, 1]],
+  ])('a strong %s lamp keeps its hue', async (name, color) => {
+    // 0.4 is soft enough that nothing is near the limit; then 8 times that, and far past it
+    const soft = await strong(color, 0.4);
+    for (const brightness of [3.2, 20]) {
+      const hard = await strong(color, brightness);
+      console.log(name, 'hue', soft.hue.toFixed(1), [soft.r, soft.g, soft.b].map((v) => v.toFixed(0)).join(' '), '| at', brightness, hard.hue.toFixed(1), [hard.r, hard.g, hard.b].map((v) => v.toFixed(0)).join(' '));
+      expect(Math.abs(((hard.hue - soft.hue + 540) % 360) - 180)).toBeLessThan(6);
+      if (name.includes('blue')) expect(hard.b).toBeGreaterThan(hard.g * 1.5);
+      else expect(hard.r).toBeGreaterThan(hard.g * 1.5);
+    }
   });
 
   it('shows its own light settings only while Lights is unwired, and says what lights it', () => {

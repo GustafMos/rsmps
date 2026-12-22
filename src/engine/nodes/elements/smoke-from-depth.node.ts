@@ -11,7 +11,7 @@ import type { CameraValue, ImageValue, MaskValue, ModelValue } from '../../types
  * pass for the light's opacity map, one for the picture and a resolve.
  */
 
-/** With Light nodes wired into Lights, the node's own light has nothing to do. */
+/** With Light nodes wired into Lights (on or off), the node's own light has nothing to do. */
 const ownLight = (p: Record<string, unknown>) => !(Array.isArray(p.__wired) && (p.__wired as string[]).includes('lights'));
 
 /** Long side of the depth grid the particles are born on, per Detail. */
@@ -124,8 +124,34 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 /**
  * Smooth the thickness a little; g = where the back starts: the front's far rim, smoothed a lot (so the back repeats no nose). ba = the way out
  * of the thing near its outline (x right, y down), 1 long at the outline and fading to nothing inside: where the front turns into the back.
+ *
+ * The corner texel's b instead holds the most the half thickness may be (`deepest`, worked out by that one fragment), so a body much wider than
+ * the head does not get a much deeper back. It goes by the thickest point of each row the thing is in: the head (the top quarter of those rows)
+ * or the narrower rows, whichever is more, and a third over that.
  */
 const SMOOTH = /* wgsl */ `
+fn deepest() -> f32 {
+  var rows: array<f32, 64>;
+  var n = 0;
+  for (var j = 0; j < 64; j++) {
+    var most = 0.0;
+    for (var i = 0; i < 64; i++) { most = max(most, textureSampleLevel(runs, smpNearest, (vec2f(f32(i), f32(j)) + 0.5) / 64.0, 0.0).r); }
+    if (most * u.size.y > 1.5) { rows[n] = most; n++; }
+  }
+  if (n == 0) { return 1.0; }
+  var head = 0.0;
+  for (var i = 0; i < (n + 3) / 4; i++) { head = max(head, rows[i]); }
+  // the row value a quarter of the rows are under
+  var lo = 0.0;
+  var hi = 0.22;
+  for (var k = 0; k < 12; k++) {
+    let mid = (lo + hi) * 0.5;
+    var under = 0;
+    for (var i = 0; i < n; i++) { if (rows[i] < mid) { under++; } }
+    if (under * 4 < n) { lo = mid; } else { hi = mid; }
+  }
+  return 1.3 * max(head, hi);
+}
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let k = vec2f(u.size.y / u.size.x, 1.0);
   var h = 0.0;
@@ -152,6 +178,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let c = textureSampleLevel(runs, smpNearest, uv, 0.0);
   var o = out2 / all * 4.5;
   o /= max(1.0, length(o));
+  if (px.x < 1.0 && px.y < 1.0) { o = vec2f(deepest(), 0.0); }
   return vec4f(h / hw, select(c.g, n / nw, nw > 0.0), o);
 }`;
 
@@ -317,10 +344,11 @@ export default defineNode({
       shift: [0, 0],
     };
     const basis = cameraBasis(cam);
-    // lamps of Light nodes replace the node's own light
+    // lamps of Light nodes replace the node's own light, also when all of them are turned down to nothing
     const models = ((ctx.in.lights as (ModelValue | null)[] | null) ?? []).filter((m): m is ModelValue => !!m);
     const lamps = lampsOf(models.flatMap((m) => m.parts));
-    if (models.length) ctx.note(lamps.length ? `Lit by ${lamps.length} ${lamps.length === 1 ? 'light' : 'lights'}` : 'No light in what is wired to Lights');
+    const hasLamp = models.some((m) => m.parts.some((q) => q.light));
+    if (models.length) ctx.note(lamps.length ? `Lit by ${lamps.length} ${lamps.length === 1 ? 'light' : 'lights'}` : hasLamp ? 'Lights are off: only Ambient light' : 'No light in Lights: unwire it to set one here');
     // the light is set as seen from the picture, so it stays on the smoke while the camera walks around
     const az = (p.lightDir * Math.PI) / 180;
     const el = (p.lightHeight * Math.PI) / 180;
@@ -364,7 +392,7 @@ export default defineNode({
           glow: p.glow,
           shadows: p.shadows,
           box,
-          lamps: lamps.length ? { list: lamps, space: lampSpace(near, far, p.relief, wired ? WIRED_UNIT : null) } : undefined,
+          lamps: hasLamp ? { list: lamps, space: lampSpace(near, far, p.relief, wired ? WIRED_UNIT : null) } : undefined,
         });
       },
     );
