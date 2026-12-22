@@ -18,6 +18,7 @@ import { flowThroughPicture } from '../../engine/lib/flow-setup';
 import { cutWithShape, fitToLoop, giveOwnLoop, moveResult3d } from '../../engine/lib/boolean-setup';
 import { gradeThis } from '../../engine/lib/grade-setup';
 import { followSurface, footageFor, putPictureOn, trackSurface } from '../../engine/lib/planar-setup';
+import { paintOutArea, paintSomethingOut } from '../../engine/lib/paint-out-setup';
 import { addTransitionWires, canAddTransition, placeTransition, withTransitionLength, withoutTransition } from '../../engine/lib/transition-setup';
 import { putInScene } from '../../engine/lib/scene-setup';
 import { plantTrees } from '../../engine/lib/environment/plant-setup';
@@ -2607,6 +2608,52 @@ export class Editor {
     this.setViewed(this.fullId(made));
     this.toast('Drag the four corners onto the surface under the mask, then press Track.', 'ok');
     return made;
+  }
+
+  /** "Paint out this area" on a mask: Paint Out on the video with the mask, ONE undo step. */
+  paintOutArea(maskId: string): string | null {
+    const footage = footageFor(this.level, this.registry, maskId, this.state.selection, (n) => this.isVideoNode(n));
+    if (!footage) {
+      this.toast('Which video is it in? Select the mask and the video together, then choose Paint out this area again.', 'error');
+      return null;
+    }
+    let made: string | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = paintOutArea(g, this.registry, maskId, footage);
+        made = r.paintId;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    this.patch({ selection: [made], selectedFrame: null });
+    this.setViewed(this.fullId(made));
+    this.toast('Added Paint Out. Moving camera? Track what is behind with Planar Track and wire its Plane into Surface behind.', 'ok');
+    return made;
+  }
+
+  /** "Paint something out" on a Planar Track: Shape Mask, Match Move and Paint Out wired in, the result viewed, ONE undo step. Returns the Shape Mask's id. */
+  paintOutOfSurface(trackId: string): string | null {
+    let made: { maskId: string; paintId: string } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = paintSomethingOut(g, this.registry, trackId);
+        made = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    const m = made as { maskId: string; paintId: string };
+    this.patch({ selection: [m.maskId], selectedFrame: null });
+    this.setViewed(this.fullId(m.paintId));
+    this.toast('Put the shape on the thing, on the corners frame. It sticks to the surface: key its position if the thing moves across it.', 'ok');
+    return m.maskId;
   }
 
   /** "Track a surface" on a picture: a Planar Track wired after it, selected and viewed, ONE undo step. */

@@ -93,9 +93,9 @@ export default defineNode({
   guide: {
     does: 'Removes a masked thing from a video, using what other moments of it show there.',
     steps: [
-      'Wire the video into Video and a mask of the thing into Area to remove.',
+      'Wire the video into Video, and into Area to remove a mask that moves with the thing (AI Mask, or a keyed shape).',
       'Camera moving? Wire the Plane of a Planar Track of what is behind it into Surface behind.',
-      'Play it. If some of the thing is left as a smudge, raise Reach.',
+      'Play it. A smudge means no frame within Reach shows that spot: raise Reach.',
     ],
     needs: [
       { input: 'image', hint: 'The video.' },
@@ -124,7 +124,7 @@ export default defineNode({
         { value: 'clear', label: 'Transparent' },
       ],
       label: 'Not shown',
-      hint: 'What to do where no frame shows what is behind.',
+      hint: 'What to do where no frame shows what is behind, for example under a mask that never moves off that spot.',
     },
     grow: { type: 'number', default: 4, min: 0, max: 200, softMax: 50, step: 0.5, unit: 'px', label: 'Grow mask', advanced: true, hint: 'Expands the mask first, so halos and soft edges of the thing are not left or copied.' },
     feather: { type: 'number', default: 2, min: 0, max: 100, step: 0.5, unit: 'px', label: 'Seam feather', advanced: true },

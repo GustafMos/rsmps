@@ -79,6 +79,43 @@ describe('Planar Track one-step setups', () => {
     expect(JSON.stringify(ed.level)).toBe(before);
   });
 
+  it('Paint out this area puts Paint Out on the video and hands it the Outputs, one undo step', () => {
+    const ed = setup([node('v', 'media-in', 0, { assets: ['vid'] }), node('m', 'shape-mask', 300), node('out', 'image-out', 600)], [['v', 'image', 'out', 'image']]);
+    const before = JSON.stringify(ed.level);
+    expect(ed.paintOutArea('m')).toBeTruthy();
+    expect(wired(ed)).toEqual(['media-in.image>paint-out.image', 'media-in.image>shape-mask.reference', 'paint-out.image>image-out.image', 'shape-mask.mask>paint-out.mask']);
+    expect(validateGraph(ed.level as GraphDoc, registry)).toEqual([]);
+    ed.undo();
+    expect(JSON.stringify(ed.level)).toBe(before);
+  });
+
+  it('Paint out this area leaves the size input alone when the video is made from the mask', () => {
+    const ed = setup([node('m', 'shape-mask'), node('mix', 'merge', 300), node('b', 'solid')], [['b', 'image', 'mix', 'background'], ['m', 'mask', 'mix', 'mask']]);
+    ed.select(['m', 'mix']);
+    expect(ed.paintOutArea('m')).toBeTruthy();
+    expect(wired(ed)).toEqual(['merge.image>paint-out.image', 'shape-mask.mask>merge.mask', 'shape-mask.mask>paint-out.mask', 'solid.image>merge.background']);
+  });
+
+  it('Paint something out wires Shape Mask, Match Move and Paint Out to the surface, one undo step', () => {
+    const ed = setup([node('v', 'media-in'), node('t', 'planar-track', 300), node('out', 'image-out', 600)], [['v', 'image', 't', 'image'], ['v', 'image', 'out', 'image']]);
+    const before = JSON.stringify(ed.level);
+    expect(ed.paintOutOfSurface('t')).toBeTruthy();
+    expect(wired(ed)).toEqual([
+      'match-move.mask>paint-out.mask',
+      'media-in.image>match-move.reference',
+      'media-in.image>paint-out.image',
+      'media-in.image>planar-track.image',
+      'media-in.image>shape-mask.reference',
+      'paint-out.image>image-out.image',
+      'planar-track.plane>match-move.plane',
+      'planar-track.plane>paint-out.plane',
+      'shape-mask.mask>match-move.mask',
+    ]);
+    expect(validateGraph(ed.level as GraphDoc, registry)).toEqual([]);
+    ed.undo();
+    expect(JSON.stringify(ed.level)).toBe(before);
+  });
+
   it('Follow a surface says what to do when there is no video to follow', () => {
     const ed = setup([node('m', 'paint-mask')], []);
     expect(ed.followSurface('m')).toBeNull();

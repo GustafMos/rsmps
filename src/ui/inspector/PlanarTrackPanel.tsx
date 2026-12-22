@@ -42,6 +42,9 @@ export function PlanarTrackPanel({ node }: { node: NodeInstance }) {
             <button className="rs-btn rs-btn--primary" data-put-picture title="Adds a test picture that sticks to the surface, wired for you." onClick={() => { if (ed.putPictureOnSurface(node.id)) frameGraph(app); }}>
               Put a picture on it
             </button>
+            <button className="rs-btn" data-paint-something-out title="Adds a mask that moves with the surface and Paint Out, wired for you." onClick={() => { if (ed.paintOutOfSurface(node.id)) frameGraph(app); }}>
+              Paint something out
+            </button>
           </div>
         ) : null
       }

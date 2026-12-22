@@ -1,5 +1,6 @@
 import { canGrade, inGradeFrame } from '../../engine/lib/grade-setup';
 import { canFollowSurface, offerTrackSurface } from '../../engine/lib/planar-setup';
+import { canPaintOutArea } from '../../engine/lib/paint-out-setup';
 import { EXPORT_LUT_LABEL, exportLut, lutChainFor } from '../store/gradeLut';
 import { gradeThisAndShow } from './gradeThis';
 import { useState, type ComponentType } from 'react';
@@ -268,6 +269,18 @@ function FollowSurface({ id, ed, app }: ActionCtx) {
         Follow a surface
       </button>
       <p className="rs-insp__hint">Makes the mask stick to a screen, wall or sign in a video. Select the video together with the mask if there is more than one.</p>
+    </div>
+  );
+}
+
+function PaintOutArea({ id, ed, app }: ActionCtx) {
+  return (
+    <div className="rs-insp__sec" data-paint-out-panel>
+      <div className="rs-caps">Remove</div>
+      <button className="rs-btn" data-paint-out-area title="Adds Paint Out on the video, with this mask." onClick={() => { if (ed.paintOutArea(id)) frameGraph(app); }}>
+        Paint out this area
+      </button>
+      <p className="rs-insp__hint">Removes what is under the mask from a video, using what other frames show there. Select the video together with the mask if there is more than one.</p>
     </div>
   );
 }
@@ -687,6 +700,7 @@ function CropBefore({ id, ed, app }: ActionCtx) {
 /** Every one-step setup of the inspector. To add one, add an entry here: the tab bar, the count and the page follow. */
 export const INSPECTOR_ACTIONS: InspectorAction[] = [
   { id: 'follow-surface', page: 'add', section: 'Movement', applies: ({ ed, node }) => canFollowSurface(ed.registry, node), Panel: FollowSurface },
+  { id: 'paint-out-area', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canPaintOutArea(ed.registry, node), Panel: PaintOutArea },
   { id: 'track-surface', page: 'add', section: 'Use it for', applies: ({ ed, node }) => offerTrackSurface(ed.registry, ed.level, node, (n) => ed.isVideoNode(n)), Panel: TrackSurface },
   { id: 'grade-this', page: 'add', section: 'Color', applies: ({ ed, node }) => canGrade(ed.registry, node, ed.level), Panel: GradeThis },
   { id: 'export-lut', page: 'add', section: 'Color', applies: ({ ed, node }) => inGradeFrame(ed.level, node), Panel: ExportLut },
