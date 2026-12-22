@@ -130,7 +130,7 @@ export interface GroupData {
 }
 
 /** Params of a group node that are not exposed values. Exposed ids must not use these. */
-export const GROUP_KEYS: readonly string[] = ['kind', 'title', 'color', 'icon', 'description', 'guide', 'nodes', 'edges', 'inputs', 'outputs', 'exposed', 'sdfScene', 'count', 'mode', 'blend', 'opacity', ...Object.keys(LOOP_GROUP_KEYS), 'ui', PROCESS_PARAM];
+export const GROUP_KEYS: readonly string[] = ['kind', 'title', 'color', 'icon', 'description', 'guide', 'nodes', 'edges', 'inputs', 'outputs', 'exposed', 'sdfScene', 'count', 'mode', 'blend', 'opacity', ...Object.keys(LOOP_GROUP_KEYS), 'preset', 'ui', PROCESS_PARAM];
 
 export const REPEAT_BLENDS = [
   { value: 'normal', label: 'Normal' },
@@ -213,6 +213,9 @@ export function cleanGroupParams(params: Record<string, unknown>): Record<string
   if (icon) out.icon = icon;
   else delete out.icon;
   cleanLoopParams(out);
+  const preset = out.preset as { kind?: unknown; id?: unknown } | undefined;
+  if (preset && typeof preset.kind === 'string' && typeof preset.id === 'string') out.preset = { kind: preset.kind.slice(0, 32), id: preset.id.slice(0, 64) };
+  else delete out.preset;
   const guide = cleanGuide(out.guide);
   if (guide) out.guide = guide;
   else delete out.guide;

@@ -102,7 +102,7 @@ export default defineNode({
     sheenTint: { advanced: true, type: 'color', default: WHITE, label: 'Sheen tint', group: 'Sheen', visibleIf: physical },
     filmThickness: { advanced: true, type: 'number', default: 0, min: 0, max: 1500, step: 1, softMax: 900, label: 'Film thickness', aka: ['iridescence'], group: 'Thin film', hint: 'In nanometres; 0 = none. Soap bubble and oil colors: 200 to 800.', visibleIf: physical },
     filmIor: { advanced: true, type: 'number', default: 1.33, min: 1, max: 3, step: 0.01, label: 'Film IOR', group: 'Thin film', visibleIf: physical },
-    mapScale: { advanced: true, type: 'number', default: 0.5, min: 0.02, max: 8, step: 0.01, label: 'Texture scale', group: 'Maps' },
+    mapScale: { advanced: true, type: 'number', default: 0.5, min: 0.02, max: 100, softMax: 8, step: 0.01, label: 'Texture scale', group: 'Maps' },
     mapOffsetX: { advanced: true, type: 'number', default: 0, min: -2, max: 2, step: 0.01, label: 'Texture offset X', group: 'Maps' },
     mapOffsetY: { advanced: true, type: 'number', default: 0, min: -2, max: 2, step: 0.01, label: 'Texture offset Y', group: 'Maps' },
     triplanar: { advanced: true, type: 'bool', default: true, label: 'Triplanar mapping', group: 'Maps', hint: 'Project the pictures from three sides: right for shapes without UV coordinates (SDF, extrusions). Off = projected from the front only.', visibleIf: notPhysical },
