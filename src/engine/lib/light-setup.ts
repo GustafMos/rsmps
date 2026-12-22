@@ -14,8 +14,8 @@ type V3 = [number, number, number];
 export const lampPort = (node: NodeInstance | undefined): 'models' | 'lights' | null =>
   node?.type === 'scene-3d' ? 'models' : node?.type === 'relight' || node?.type === 'smoke-from-depth' ? 'lights' : null;
 
-/** A free spot left of the host for a new Light. */
-function freeSpot(g: GraphDoc, host: NodeInstance): { x: number; y: number } {
+/** A free spot left of the host for a new node. */
+export function freeSpot(g: GraphDoc, host: NodeInstance): { x: number; y: number } {
   const x = host.x - 320;
   let y = host.y;
   while (g.nodes.some((n) => Math.abs(n.x - x) < 240 && Math.abs(n.y - y) < 160)) y += 180;

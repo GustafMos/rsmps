@@ -9,10 +9,10 @@
 import { createStore, useSelector } from './createStore';
 import { openNormalWindow, openWindow, type OpenedWindow, type WindowRequest } from '../panels/popupWindow';
 
-export type PanelId = 'media' | 'inspector' | 'outputs' | 'data';
+export type PanelId = 'media' | 'inspector' | 'outputs' | 'data' | 'layers';
 export type PanelSide = 'left' | 'right';
-export const PANEL_IDS: readonly PanelId[] = ['media', 'inspector', 'outputs', 'data'];
-export const PANEL_TITLES: Record<PanelId, string> = { media: 'Media', inspector: 'Inspector', outputs: 'Outputs', data: 'Data' };
+export const PANEL_IDS: readonly PanelId[] = ['media', 'inspector', 'outputs', 'data', 'layers'];
+export const PANEL_TITLES: Record<PanelId, string> = { media: 'Media', inspector: 'Inspector', outputs: 'Outputs', data: 'Data', layers: 'Layers' };
 /** Everything that can be shown in a window of its own: the four side panels and the Viewer (which never sits in a column or the rail). */
 export type PopId = PanelId | 'viewer';
 export const POP_TITLES: Record<PopId, string> = { ...PANEL_TITLES, viewer: 'Viewer' };
@@ -51,8 +51,9 @@ export function defaultLayout(): PanelLayout {
       inspector: { side: 'right', open: true, popped: false },
       outputs: { side: 'right', open: true, popped: false },
       data: { side: 'right', open: false, popped: false }, // opened from View > Panels or a node's "Show its data"
+      layers: { side: 'left', open: false, popped: false }, // opened from View > Panels or a Stack's "Open layers"
     },
-    split: { media: 1, inspector: 0.7, outputs: 0.3, data: 1 },
+    split: { media: 1, inspector: 0.7, outputs: 0.3, data: 1, layers: 1 },
     viewerPopped: false,
     bounds: {},
   };
@@ -129,10 +130,10 @@ export function showsRail(l: PanelLayout): boolean {
 
 /**
  * The panels that were closed (not popped out) on a side and have no other way back on screen: they get a visible "show again" button
- * there. Data is left out too (it is opened on purpose). Media folded on the left is left out, its rail already is that button.
+ * there. Data and Layers are left out too (they are opened on purpose). Media folded on the left is left out, its rail already is that button.
  */
 export function closedPanels(l: PanelLayout, side: PanelSide): PanelId[] {
-  return PANEL_IDS.filter((id) => l.panels[id].side === side && !l.panels[id].open && id !== 'data' && !(id === 'media' && side === 'left'));
+  return PANEL_IDS.filter((id) => l.panels[id].side === side && !l.panels[id].open && id !== 'data' && id !== 'layers' && !(id === 'media' && side === 'left'));
 }
 
 /** Move the divider between two stacked panels: `frac` is the share (0..1) of their joint height the upper one gets. */
@@ -221,7 +222,7 @@ const popupInfo = new Map<PopId, { onTop: boolean; note: string | null }>();
 let unloading = false;
 /** True once the main window started closing: a pop-out that goes away then keeps its place for the next start. */
 export const isUnloading = (): boolean => unloading;
-const DEFAULT_SIZE: Record<PopId, { w: number; h: number }> = { media: { w: 360, h: 720 }, inspector: { w: 380, h: 720 }, outputs: { w: 380, h: 420 }, data: { w: 520, h: 520 }, viewer: { w: 960, h: 600 } };
+const DEFAULT_SIZE: Record<PopId, { w: number; h: number }> = { media: { w: 360, h: 720 }, inspector: { w: 380, h: 720 }, outputs: { w: 380, h: 420 }, data: { w: 520, h: 520 }, layers: { w: 360, h: 640 }, viewer: { w: 960, h: 600 } };
 
 export const popupName = (id: PopId) => `rsmps-panel-${id}`;
 

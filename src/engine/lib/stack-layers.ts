@@ -4,12 +4,12 @@
  */
 import { wiresInto } from '../graph';
 import type { GraphDoc } from '../types';
-import { BLEND_MODES, type BlendMode } from './blend-modes';
+import { STACK_BLEND_MODES, type StackBlendMode } from './blend-modes';
 
 export const STACK_ID = 'stack';
 
 export interface LayerSettings {
-  blend?: BlendMode;
+  blend?: StackBlendMode;
   /** Absent = the node's Upper opacity (the bottom layer: full). */
   opacity?: number;
   hidden?: boolean;
@@ -22,7 +22,7 @@ export function readLayers(raw: unknown): (LayerSettings | null)[] {
     if (!x || typeof x !== 'object') return null;
     const { blend, opacity, hidden } = x as Record<string, unknown>;
     const out: LayerSettings = {};
-    if (blend !== 'normal' && BLEND_MODES.some((m) => m.value === blend)) out.blend = blend as BlendMode;
+    if (blend !== 'normal' && STACK_BLEND_MODES.some((m) => m.value === blend)) out.blend = blend as StackBlendMode;
     if (typeof opacity === 'number' && Number.isFinite(opacity)) out.opacity = Math.min(1, Math.max(0, opacity));
     if (hidden === true) out.hidden = true;
     return Object.keys(out).length ? out : null;

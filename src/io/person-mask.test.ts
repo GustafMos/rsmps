@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { PERSON_MASK_MODEL } from '../engine/lib/person-mask-bridge';
+import { PERSON_MASK_BETTER_MODEL, PERSON_MASK_MODEL } from '../engine/lib/person-mask-bridge';
 import { createPersonMaskRuntime, type MaskLike, type SegmenterLike } from './person-mask';
 import { sha256Hex } from './face-detect';
 
@@ -57,5 +57,70 @@ describe('person mask runtime', () => {
     expect(log.filter((l) => l === 'res-close')).toHaveLength(2);
     await rt.dispose();
     expect(log).toContain('close');
+  });
+});
+
+const better = new URL(`../../public/models/${PERSON_MASK_BETTER_MODEL.file}`, import.meta.url);
+const files = async (file: string) => new Uint8Array(readFileSync(new URL(`../../public/models/${file}`, import.meta.url)));
+
+/** A fake package: Fast answers background + person, Better six class maps (background = `bg`, the rest share what is left). */
+const fakeSegmenters = (log: string[], bg = [1, 0.25, 0, 0.6]) => async (a: { model: Uint8Array }): Promise<SegmenterLike> => {
+  const big = a.model.length === PERSON_MASK_BETTER_MODEL.bytes;
+  log.push(`create:${big ? 'better' : 'fast'}`);
+  const map = (values: number[]): MaskLike => ({ width: 2, height: 2, getAsFloat32Array: () => new Float32Array(values) });
+  return {
+    segmentForVideo: (_i, t) => {
+      log.push(`${big ? 'better' : 'fast'}:${t}`);
+      return { confidenceMasks: big ? [map(bg), ...[0, 1, 2, 3, 4].map(() => map(bg.map((v) => (1 - v) / 5)))] : [map([0, 0, 0, 0]), map([0.9, 0.9, 0.9, 0.9])] };
+    },
+    close: () => { log.push(`close:${big ? 'better' : 'fast'}`); },
+  };
+};
+
+describe('person mask quality', () => {
+  it('the shipped Better model file is the pinned one', async () => {
+    const b = new Uint8Array(readFileSync(better));
+    expect(b.length).toBe(PERSON_MASK_BETTER_MODEL.bytes);
+    expect(await sha256Hex(b)).toBe(PERSON_MASK_BETTER_MODEL.sha256);
+  });
+
+  it('fetches the file of the chosen quality only', async () => {
+    const asked: string[] = [];
+    const rt = createPersonMaskRuntime({ loadModel: (f) => (asked.push(f), files(f)), idleMs: 0, create: fakeSegmenters([]) });
+    await rt.open();
+    await rt.open('fast');
+    expect(asked).toEqual([PERSON_MASK_MODEL.file]);
+    expect(rt.status!('better')).toEqual({ state: 'new' });
+    const loading = rt.open('better');
+    expect(rt.status!('better')).toEqual({ state: 'loading' });
+    await loading;
+    expect(rt.status!('better')).toEqual({ state: 'ready' });
+    expect(asked).toEqual([PERSON_MASK_MODEL.file, PERSON_MASK_BETTER_MODEL.file]);
+    await rt.dispose();
+  });
+
+  it('Better is 1 minus the background of six class maps, and the two live side by side', async () => {
+    const log: string[] = [];
+    const rt = createPersonMaskRuntime({ loadModel: files, idleMs: 0, create: fakeSegmenters(log) });
+    const [fast, best] = [await rt.open('fast'), await rt.open('better')];
+    const rgba = new Uint8ClampedArray(4 * 4 * 4);
+    expect(Array.from((await best.segment(rgba, 4, 4, 0, 'a')).data).map((v) => Math.round(v * 100) / 100)).toEqual([0, 0.75, 1, 0.4]);
+    expect((await fast.segment(rgba, 4, 4, 0, 'b')).data[0]).toBeCloseTo(0.9);
+    expect(log.filter((l) => l.startsWith('create'))).toEqual(['create:fast', 'create:better']);
+    await rt.dispose();
+    expect(log).toContain('close:fast');
+    expect(log).toContain('close:better');
+  });
+
+  it('a failed load is reported, then tried again when asked', async () => {
+    let fail = true;
+    const rt = createPersonMaskRuntime({ loadModel: async (f) => { if (fail) throw new Error('offline'); return files(f); }, idleMs: 0, create: fakeSegmenters([]) });
+    await expect(rt.open('better')).rejects.toThrow('offline');
+    expect(rt.status!('better')).toEqual({ state: 'failed', error: 'offline' });
+    expect(rt.status!('fast')).toEqual({ state: 'new' });
+    fail = false;
+    await rt.open('better');
+    expect(rt.status!('better')).toEqual({ state: 'ready' });
+    await rt.dispose();
   });
 });

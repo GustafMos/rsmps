@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import { liveInputKernel } from '../../audio/live-input';
+import { liveDebug } from '../../lib/live-debug';
 import { cameraRequest, liveOrientOfNode } from '../../lib/live-source';
 
 /**
@@ -162,13 +163,13 @@ export default defineNode({
     const mirror = liveOrientOfNode('camera-in', ctx.params).mirror;
     // a camera without a zoom of its own: crop and enlarge about the centre (never below 1x)
     const zoom = frame.nativeZoom ? 1 : Math.max(1, Number(ctx.params.zoom ?? 1) || 1);
-    if (!mirror && zoom <= 1) return { image: { kind: 'image', texture: frame.texture, width: frame.width, height: frame.height, unit } };
+    if (!mirror && zoom <= 1 && !liveDebug.copy) return { image: { kind: 'image', texture: frame.texture, width: frame.width, height: frame.height, unit } };
     const image = ctx.gpu.pass({
       label: 'camera-mirror',
       size: { width: frame.width, height: frame.height, unit },
       textures: { src: { texture: frame.texture } },
       uniforms: { zoom },
-      wgsl: zoom > 1
+      wgsl: zoom > 1 || !mirror
         ? 'fn fx(uv: vec2f, px: vec2f) -> vec4f { var o = (uv - vec2f(0.5)) / u.zoom + vec2f(0.5); ' + (mirror ? 'o.x = 1.0 - o.x; ' : '') + 'return textureSampleLevel(src, smp, o, 0.0); }'
         : 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return textureSampleLevel(src, smpNearest, vec2f(1.0 - uv.x, uv.y), 0.0); }',
     });
