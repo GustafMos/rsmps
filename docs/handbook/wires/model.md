@@ -51,12 +51,13 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Surface from Points](../nodes/surface-from-points.md)
 - [Mesh Warp 3D](../nodes/mesh-warp-3d.md)
 
-## Nodes that take 3d model (26)
+## Nodes that take 3d model (27)
 
 - [Copies Along Path](../nodes/copies-path.md)
 - [Explosion 3D](../nodes/explosion-3d.md)
 - [Liquid 3D](../nodes/liquid-3d.md)
 - [Smoke & Fire 3D](../nodes/smoke-fire-3d.md)
+- [Depth Smoke](../nodes/smoke-from-depth.md)
 - [Scatter on Terrain](../nodes/scatter-terrain.md)
 - [3D Array](../nodes/array-3d.md)
 - [Cape](../nodes/cape.md)

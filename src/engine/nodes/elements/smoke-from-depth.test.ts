@@ -2,7 +2,12 @@
  * Depth Smoke on a made-up depth map: a near disc (0.8) on a far background (0.1) with a small raised bump (a "nose") in the middle of the disc.
  */
 import { afterAll, describe, expect, it } from 'vitest';
-import { clearSmokeRuns, smokePlan, smokeRunsOf } from '../../lib/smoke-depth/sim';
+import { lampPoint, lampSpace, strongestLamp } from '../../lib/smoke-depth/lamps';
+import { clearSmokeRuns, EYE, smokePlan, smokeRunsOf } from '../../lib/smoke-depth/sim';
+import { addLight } from '../../lib/light-setup';
+import { lampsOf } from '../../lib/lights';
+import def from './smoke-from-depth.node';
+import { lightModel, type LightParams } from '../generate/light-3d.node';
 import { addNode, connect, createGraph } from '../../graph';
 import { harness, type Harness } from '../../testing';
 import type { ImageValue } from '../../types';
@@ -20,7 +25,7 @@ const depthAt = (x: number, y: number, cx: number, bump = 0.19) => {
 
 let h: Harness;
 
-async function rig(params: Record<string, unknown>, opts: { mask?: boolean } = {}) {
+async function rig(params: Record<string, unknown>, opts: { mask?: boolean; lamps?: Record<string, unknown>[] } = {}) {
   h ??= await harness();
   const grey = (cx: number, bump?: number) =>
     h.fromFn(W, H, (x, y) => {
@@ -41,6 +46,10 @@ async function rig(params: Record<string, unknown>, opts: { mask?: boolean } = {
   const graphs = [srcA.node.id, srcB.node.id, srcF.node.id].map((src) => {
     let out = connect(srcF.graph, h.registry, { node: src, port: 'out' }, { node: smoke.node.id, port: 'depth' });
     if (opts.mask) out = connect(out, h.registry, { node: srcM.node.id, port: 'out' }, { node: smoke.node.id, port: 'mask' });
+    for (const lamp of opts.lamps ?? []) {
+      const added = addNode(out, h.registry, 'light-3d', { x: 0, y: 0 }, lamp);
+      out = connect(added.graph, h.registry, { node: added.node.id, port: 'model' }, { node: smoke.node.id, port: 'lights' });
+    }
     return out;
   });
   return async (frame: number, which: 0 | 1 | 2 = 0) => {
@@ -268,5 +277,75 @@ describe('Depth Smoke', () => {
     expect(sum(wired, 0, 1, 0, 1, 0)).toBeGreaterThan(10000);
     expect(sum(wired, 0, 1, 0, 1, 1)).toBeLessThan(sum(wired, 0, 1, 0, 1, 0) * 0.05);
     expect(Buffer.from(wired.data).equals(Buffer.from(own.data))).toBe(false);
+  });
+});
+
+describe('Depth Smoke lit by Light nodes', () => {
+  afterAll(() => h && clearSmokeRuns(h.gpu.device));
+
+  const white = { color: [1, 1, 1, 1], brightness: 2.5, reach: 20 };
+  const left = { ...white, posX: -2, posY: 0, posZ: -1.5 };
+  const right = { ...white, posX: 2, posY: 0, posZ: -1.5 };
+  const lit = async (lamps: Record<string, unknown>[], params: Record<string, unknown> = {}) => {
+    await fresh();
+    return (await rig({ ...still, amount: 2, ...params }, { lamps }))(8);
+  };
+  const sides = (p: Pix) => ({ l: mean(p, 0.32, 0.45, 0.45, 0.65, 0), r: mean(p, 0.55, 0.68, 0.45, 0.65, 0) });
+
+  it('a lamp on the left lights the left of the bump more, one on the right the right', async () => {
+    const a = sides(await lit([left]));
+    const b = sides(await lit([right]));
+    expect(a.l).toBeGreaterThan(a.r * 1.3);
+    expect(b.r).toBeGreaterThan(b.l * 1.3);
+  });
+
+  it('a lamp behind rims the outline', async () => {
+    const p = await lit([{ ...white, brightness: 8, posX: 0, posY: 0, posZ: 1.2 }], { background: 'black', amount: 1, ambient: 0.05 });
+    expect(ring(p, 0.2, 0.245)).toBeGreaterThan(ring(p, 0, 0.11) * 1.2);
+  });
+
+  it('two lamps add', async () => {
+    const dim = { brightness: 1.2 };
+    const whole = (p: Pix) => sum(p, 0.3, 0.7, 0.35, 0.75, 0);
+    const a = whole(await lit([{ ...left, ...dim }]));
+    const b = whole(await lit([{ ...right, ...dim }]));
+    const both = whole(await lit([{ ...left, ...dim }, { ...right, ...dim }]));
+    expect(both).toBeGreaterThan(Math.max(a, b) * 1.3);
+  });
+
+  it('the node\u2019s own light does nothing then; with no lamp arriving it is used as if nothing was wired', async () => {
+    const bytes = (p: Pix) => Buffer.from(p.data);
+    const with_ = await lit([left], { lightDir: -55 });
+    expect(bytes(await lit([left], { lightDir: 120, lightColor: [0, 1, 0, 1] })).equals(bytes(with_))).toBe(true);
+    const none = await lit([]);
+    expect(bytes(await lit([{ ...left, brightness: 0 }])).equals(bytes(none))).toBe(true);
+    expect(bytes(with_).equals(bytes(none))).toBe(false);
+  });
+
+  it('shows its own light settings only while Lights is unwired, and says what lights it', () => {
+    for (const k of ['lightDir', 'lightHeight', 'lightColor'] as const) {
+      expect(def.params[k].visibleIf!({})).toBe(true);
+      expect(def.params[k].visibleIf!({ __wired: ['lights'] })).toBe(false);
+    }
+    expect(def.summary!({ near: 1, far: 0.35 } as never, new Set(['depth', 'lights']))).toContain('Lit by your lights');
+  });
+
+  it('Add a light wires a Light into Lights', async () => {
+    h ??= await harness();
+    const node = addNode(createGraph('t'), h.registry, 'smoke-from-depth', { x: 0, y: 0 });
+    const r = addLight(node.graph, h.registry, node.node.id);
+    expect(r.graph.edges).toContainEqual(expect.objectContaining({ from: { node: r.lightId, port: 'model' }, to: { node: node.node.id, port: 'lights' } }));
+  });
+
+  it('puts the smoke where Relight puts the depth map, and shadows for the strongest lamp', () => {
+    const space = lampSpace(1, 0.35, 0.6, null);
+    // depth 0.5 in the middle of the picture is the built-in camera's target
+    const mid = (1 + 0.35) / 2;
+    expect(lampPoint(space, [0, 0, (mid - 0.5) * 0.6], EYE)[2]).toBeCloseTo(0, 6);
+    const defaults = Object.fromEntries(Object.entries(h.registry.get('light-3d')!.params as Record<string, { default: unknown }>).map(([k, v]) => [k, v.default]));
+    const lamp = (p: Record<string, unknown>) => lightModel({ ...defaults, ...p } as unknown as LightParams, null, 1);
+    const lamps = lampsOf([lamp({ brightness: 1, posX: -3 }), lamp({ brightness: 8, posX: 3 })]);
+    const s = strongestLamp(lamps, [0, 0, 0]);
+    expect(s.toward[0]).toBeGreaterThan(0.8);
   });
 });

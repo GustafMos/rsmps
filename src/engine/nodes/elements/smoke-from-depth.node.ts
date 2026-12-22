@@ -1,13 +1,18 @@
 import { defineNode } from '../../define';
 import { cameraBasis, orbitPosition } from '../../lib/gen-camera';
+import { lampsOf } from '../../lib/lights';
+import { lampSpace } from '../../lib/smoke-depth/lamps';
 import { drawSmoke, EYE, GLOW_DEFAULT, SMOKE_DETAIL, SMOKE_RESOLVE, smokeRun, type SmokeSums } from '../../lib/smoke-depth/sim';
-import type { CameraValue, ImageValue, MaskValue } from '../../types';
+import type { CameraValue, ImageValue, MaskValue, ModelValue } from '../../types';
 
 /**
  * Depth Smoke: whatever a depth map sees, made of smoke in 3D (lib/smoke-depth/sim.ts). Particles are born on the depth surface and drift away;
  * the depth map is read again every step, so a live camera's smoke follows what is there now. One compute pass per step; to draw, one instanced
  * pass for the light's opacity map, one for the picture and a resolve.
  */
+
+/** With Light nodes wired into Lights, the node's own light has nothing to do. */
+const ownLight = (p: Record<string, unknown>) => !(Array.isArray(p.__wired) && (p.__wired as string[]).includes('lights'));
 
 /** Long side of the depth grid the particles are born on. */
 const GRID_LONG = 960;
@@ -136,7 +141,7 @@ export default defineNode({
   title: 'Depth Smoke',
   category: 'elements',
   description:
-    'Turns what a depth map sees into 3D smoke, live. A person looks as if made of smoke, with their face and expressions lit by your light, and you can turn the camera around them. Add it and a smoking bust shows at once. Wire Depth from Live Depth or AI Depth to smoke your own picture, move Farthest until only you are left, and set the wind and the light.',
+    'Turns what a depth map sees into 3D smoke, live. A person looks as if made of smoke, with their face and expressions lit by your light, and you can turn the camera around them. Add it and a smoking bust shows at once. Wire Depth from Live Depth or AI Depth to smoke your own picture, move Farthest until only you are left, and set the wind and the light. Wire Light nodes into Lights to light the smoke with lamps you drag on the picture.',
   guide: {
     does: 'Whatever is in front of the camera turns to smoke that rises and drifts, lit so its shape shows. It smokes as soon as you add it.',
     steps: [
@@ -144,14 +149,16 @@ export default defineNode({
       'Right-click your camera or video and pick "Turn into smoke". Or wire Live Depth into Depth.',
       'Move Farthest up until only you are left. Wire Person Mask into Only here to be exact.',
       'Set Light direction so the face has shadows (180 puts the light behind, so the smoke glows), then Wind.',
+      'For real lamps press Add a light and drag it on the picture. Put it behind you and your outline glows.',
     ],
-    seeAlso: ['depth-live', 'person-mask', 'smoke-fire-3d', 'rain-on-depth'],
+    seeAlso: ['depth-live', 'person-mask', 'light-3d', 'smoke-fire-3d', 'rain-on-depth'],
   },
   keywords: ['smoke', 'vapor', 'mist', 'ghost', 'depth', '3d', 'particles', 'volumetric', 'portrait', 'live', 'orbit', 'point cloud', 'dissolve'],
   inputs: {
     depth: { type: 'image', label: 'Depth' },
     image: { type: 'image', label: 'Picture' },
     mask: { type: 'mask', label: 'Only here' },
+    lights: { type: 'model', multi: true, label: 'Lights', addLabel: '+ add light' },
     camera: { type: 'camera', label: 'Camera', visibleIf: (p) => p.useCamera === true },
   },
   outputs: { image: { type: 'image', label: 'Image' } },
@@ -163,9 +170,9 @@ export default defineNode({
     turn: { type: 'number', default: 0, min: -180, max: 180, step: 1, unit: 'deg', label: 'Turn', hint: 'Walk the camera around the smoke. 0 is the view of the picture.' },
     wind: { type: 'number', default: 0, min: 0, max: 2, step: 0.01, label: 'Wind', hint: 'How hard the wind carries the smoke. 0 is still air.' },
     windDir: { type: 'number', default: 0, min: -180, max: 180, step: 1, unit: 'deg', label: 'Wind direction', hint: '0 blows to the right, 90 away from the camera, 180 to the left, -90 toward the camera.' },
-    lightDir: { type: 'number', default: -55, min: -180, max: 180, step: 1, unit: 'deg', label: 'Light direction', group: 'Light', hint: 'Where the light comes from: 0 from the camera, -90 from the left, 90 from the right, 180 from behind (the smoke glows).' },
-    lightHeight: { type: 'number', default: 30, min: -90, max: 90, step: 1, unit: 'deg', label: 'Light height', group: 'Light', hint: 'Above 0 lights from above, below 0 from underneath.' },
-    lightColor: { type: 'color', default: [1, 0.95, 0.88, 1], label: 'Light color', group: 'Light' },
+    lightDir: { type: 'number', default: -55, min: -180, max: 180, step: 1, unit: 'deg', label: 'Light direction', group: 'Light', visibleIf: ownLight, hint: 'Where the light comes from: 0 from the camera, -90 from the left, 90 from the right, 180 from behind (the smoke glows).' },
+    lightHeight: { type: 'number', default: 30, min: -90, max: 90, step: 1, unit: 'deg', label: 'Light height', group: 'Light', visibleIf: ownLight, hint: 'Above 0 lights from above, below 0 from underneath.' },
+    lightColor: { type: 'color', default: [1, 0.95, 0.88, 1], label: 'Light color', group: 'Light', visibleIf: ownLight },
     ambient: { type: 'number', default: 0.16, min: 0, max: 1, step: 0.01, label: 'Ambient light', group: 'Light', hint: 'Light from everywhere. Lower gives deeper shadows.' },
     glow: { advanced: true, type: 'number', default: GLOW_DEFAULT, min: 0, max: 1, step: 0.01, label: 'Glow through', group: 'Light', hint: 'How much light comes through the smoke when the light is behind it.' },
     shadows: { advanced: true, type: 'number', default: 1, min: 0, max: 3, softMax: 2, step: 0.01, label: 'Shadows', group: 'Light', hint: 'How much the smoke shades itself. 0 lets the light go everywhere.' },
@@ -229,8 +236,12 @@ export default defineNode({
       ],
     },
   },
-  summary: (p, wired) =>
-    wired && !wired.has('depth') ? 'Wire Depth to smoke your picture' : `Depth ${(p.far as number).toFixed(2)} to ${(p.near as number).toFixed(2)}`,
+  summary: (p, wired) => {
+    if (wired && !wired.has('depth')) return 'Wire Depth to smoke your picture';
+    // how many lamps arrive is only known when rendering: the node's note says it
+    const range = `Depth ${(p.far as number).toFixed(2)} to ${(p.near as number).toFixed(2)}`;
+    return wired?.has('lights') ? `Lit by your lights · ${range}` : range;
+  },
   async render(ctx) {
     const { gpu } = ctx;
     const p = ctx.params;
@@ -279,6 +290,10 @@ export default defineNode({
       shift: [0, 0],
     };
     const basis = cameraBasis(cam);
+    // lamps of Light nodes replace the node's own light
+    const models = ((ctx.in.lights as (ModelValue | null)[] | null) ?? []).filter((m): m is ModelValue => !!m);
+    const lamps = lampsOf(models.flatMap((m) => m.parts));
+    if (models.length) ctx.note(lamps.length ? `Lit by ${lamps.length} ${lamps.length === 1 ? 'light' : 'lights'}` : 'No light in what is wired to Lights');
     // the light is set as seen from the picture, so it stays on the smoke while the camera walks around
     const az = (p.lightDir * Math.PI) / 180;
     const el = (p.lightHeight * Math.PI) / 180;
@@ -322,6 +337,7 @@ export default defineNode({
           glow: p.glow,
           shadows: p.shadows,
           box,
+          lamps: lamps.length ? { list: lamps, space: lampSpace(near, far, p.relief, wired ? WIRED_UNIT : null) } : undefined,
         });
       },
     );

@@ -22,8 +22,10 @@
  * any step depends only on the last `warm` steps. Scrubbing rebuilds what playing made (with a still depth map); with Loop on M is the loop.
  */
 import { settleGpu } from '../../gpu/gpu';
+import { LAMP_WGSL, LIGHT_FLOATS, packLamps, type LightSpec } from '../lights';
 import { SMOKE_LIGHT_WGSL } from '../smoke-light';
 import type { NodeGpu } from '../../types';
+import { displayHue, lampPoint, strongestLamp, type LampSpace } from './lamps';
 
 export const PARTICLE_BYTES = 32;
 export const SMOKE_DETAIL = { phone: 150_000, normal: 400_000, high: 1_000_000 } as const;
@@ -303,7 +305,44 @@ fn fs(in: Out) -> Slices {
 }
 `;
 
-const DRAW = /* wgsl */ `${COMMON}${LOOK}${SMOKE_LIGHT_WGSL}
+/**
+ * The light of Light nodes on a particle (in place of the node's own one light). The opacity map is built for ONE lamp, the strongest at the
+ * smoke's middle (`u.shadowLamp`): that one is shadowed by the smoke, the others are not.
+ */
+const LAMPS = /* wgsl */ `
+@group(0) @binding(5) var<storage, read> lights: array<vec4f>;
+${LAMP_WGSL}
+/** The same as \`lampPoint\` in lamps.ts. */
+fn lampPoint(p: vec3f) -> vec3f {
+  if (u.lampScale > 0.0) { return p * u.lampScale; }
+  let z = p.z * u.lampHeight + u.lampZ;
+  let k = ${EYE.toFixed(1)} / max(${EYE.toFixed(1)} + p.z, 0.2) * u.lampHeight * max(u.lampDist + z, 0.05) / u.lampDist;
+  return vec3f(p.xy * k, z);
+}
+/** \`tau\` = smoke between the point and the shadowed lamp, \`n\` = the surface's own side (zero inside the smoke). */
+fn fromLamps(p: vec3f, n: vec3f, cav: f32, old: f32, tau: f32, toEye: vec3f) -> vec3f {
+  let wp = lampPoint(p);
+  var sum = vec3f(0.0);
+  for (var i = 0u; i < u32(lights[0].x); i++) {
+    let l = lampAt(i);
+    let got = lampIn(l, wp);
+    // a lamp inside the smoke must not burn it out
+    let at = min(got.at, 2.5 / max(max(l.col.r, max(l.col.g, l.col.b)), 1e-6));
+    if (at <= 1e-5) { continue; }
+    var surface = 0.45;
+    if (dot(n, n) > 0.25) {
+      let wrap = clamp((dot(normalize(n), got.L) + got.wrap + 0.25) / (1.25 + got.wrap), 0.0, 1.0);
+      surface = mix(0.3, wrap * wrap * 1.55, 0.82);
+    }
+    let t = select(0.0, tau, i == u.shadowLamp);
+    let direct = exp(-t) * through(dot(-got.L, toEye));
+    sum += l.col * (at * (min(direct * mix(surface * (1.0 + cav), 0.5, old), 1.7) + 0.1 * exp(-0.2 * t)));
+  }
+  return sum;
+}
+`;
+
+const drawCode = (lamps: boolean) => /* wgsl */ `${COMMON}${LOOK}${SMOKE_LIGHT_WGSL}
 struct V {
   size: vec2f, alpha: f32, ortho: f32,
   camPos: vec3f, fovTan: f32,
@@ -317,6 +356,8 @@ struct V {
   center: vec3f, halfX: f32,
   lRight: vec3f, halfY: f32,
   lUp: vec3f, halfZ: f32,
+  lampHeight: f32, lampZ: f32, lampDist: f32, lampScale: f32,
+  shadowLamp: u32, pad3: u32, pad4: u32, pad5: u32,
 }
 @group(0) @binding(0) var<uniform> u: V;
 @group(0) @binding(1) var<storage, read> parts: array<Part>;
@@ -345,7 +386,7 @@ fn toLight(p: vec3f) -> f32 {
 
 /** The shared phase rule, with "Glow through" scaling only what it adds over evenly lit smoke (u.glow = setting / its default). */
 fn through(c: f32) -> f32 { return 1.0 + u.glow * (smokePhase(c) - 1.0); }
-
+${lamps ? LAMPS : ''}
 @vertex
 fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Out {
   var o: Out;
@@ -383,15 +424,19 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Out {
   }
   let old = smoothstep(0.2, 1.2, age);
   let tau = toLight(d.pos.xyz) * u.sigma;
-  // the light that comes straight through, and a little that finds its way round
+${lamps ? '' : `  // the light that comes straight through, and a little that finds its way round
   let direct = exp(-tau) * through(dot(-u.light, toEye));
   let round = 0.1 * exp(-0.2 * tau);
-  // ambient comes mostly from above, so eye sockets, nose and lips still read with the light behind
+`}  // ambient comes mostly from above, so eye sockets, nose and lips still read with the light behind
   var sky = 1.0;
   if (dot(n, n) > 0.25) { sky = 1.0 + 0.9 * clamp(normalize(n).y, -0.7, 0.7); }
   let amb = u.ambient * mix((1.0 + 1.8 * d.cav) * sky, 1.0, old);
   // the glow is capped: a surface turned to a light behind it would otherwise outshine everything from the far side
-  let lit = u.lightColor * (min(direct * mix(surface * (1.0 + d.cav), 0.5, old), 1.7) + round) + vec3f(max(amb, 0.0));
+  ${
+    lamps
+      ? 'let lit = fromLamps(d.pos.xyz, n, d.cav, old, tau, toEye) + vec3f(max(amb, 0.0));'
+      : 'let lit = u.lightColor * (min(direct * mix(surface * (1.0 + d.cav), 0.5, old), 1.7) + round) + vec3f(max(amb, 0.0));'
+  }
   let base = select(u.smoke, unpack4x8unorm(d.col).rgb * 1.15, u.fromPic > 0.5);
   o.color = vec4f(base * lit, a);
   let mid = dot(-u.camPos, u.camFwd);
@@ -624,6 +669,8 @@ export interface SmokeView {
   shadows: number;
   /** A box round the smoke (scene units per picture height), for the light map. */
   box: { center: readonly number[]; half: readonly number[] };
+  /** Lamps of Light nodes, which then replace `light` and `lightColor`, and where the smoke stands among them. */
+  lamps?: { list: readonly LightSpec[]; space: LampSpace };
 }
 
 /** The "Glow through" setting that gives the shared phase rule as it is. */
@@ -640,7 +687,7 @@ export interface SmokeSums {
   cover: GPUTexture;
 }
 
-const drawPipes = new WeakMap<GPUDevice, { shade: GPURenderPipeline; draw: GPURenderPipeline }>();
+const drawPipes = new WeakMap<GPUDevice, { shade: GPURenderPipeline; draw: GPURenderPipeline; lamps: GPURenderPipeline }>();
 
 function pipes(device: GPUDevice) {
   let p = drawPipes.get(device);
@@ -657,7 +704,7 @@ function pipes(device: GPUDevice) {
       primitive: { topology: 'triangle-strip' },
     });
   };
-  p = { shade: make('depth-smoke-shade', SHADE), draw: make('depth-smoke-draw', DRAW) };
+  p = { shade: make('depth-smoke-shade', SHADE), draw: make('depth-smoke-draw', drawCode(false)), lamps: make('depth-smoke-draw-lamps', drawCode(true)) };
   drawPipes.set(device, p);
   return p;
 }
@@ -675,8 +722,10 @@ export function drawSmoke(gpu: NodeGpu, run: SmokeRun, width: number, height: nu
   const shadeA = tex(SHADE_SIZE, SHADE_SIZE);
   const shadeB = tex(SHADE_SIZE, SHADE_SIZE);
 
-  // the light's own frame: it looks along fwd = away from the light
-  const L = v.light;
+  // the light's own frame: it looks along fwd = away from the light. With lamps: the strongest one at the smoke's middle.
+  const lamps = v.lamps?.list.length ? v.lamps : null;
+  const shadow = lamps ? strongestLamp(lamps.list, lampPoint(lamps.space, v.box.center, EYE)) : null;
+  const L = shadow ? shadow.toward : v.light;
   const fwd = [-L[0], -L[1], -L[2]];
   const flat = Math.hypot(fwd[0], fwd[2]);
   const right = flat > 1e-4 ? [-fwd[2] / flat, 0, fwd[0] / flat] : [1, 0, 0];
@@ -713,7 +762,17 @@ export function drawSmoke(gpu: NodeGpu, run: SmokeRun, width: number, height: nu
     c[0], c[1], c[2], halfX,
     right[0], right[1], right[2], halfY,
     up[0], up[1], up[2], halfZ,
+    lamps?.space.height ?? 0, lamps?.space.z ?? 0, lamps?.space.dist ?? 0, lamps?.space.scale ?? 0,
+    0, 0, 0, 0,
   ]);
+  new Uint32Array(data.buffer)[data.length - 4] = shadow?.index ?? 0;
+  let lampBuf: GPUBuffer | null = null;
+  if (lamps) {
+    const packed = new Float32Array(LIGHT_FLOATS);
+    packLamps(packed, lamps.list.map(displayHue), 0, null);
+    lampBuf = gpu.scratch(packed.byteLength, GPUBufferUsage.STORAGE, 'depth smoke lamps');
+    device.queue.writeBuffer(lampBuf, 0, packed);
+  }
   const shadeUbo = gpu.scratch(shade.byteLength, GPUBufferUsage.UNIFORM, 'depth smoke shade');
   const ubo = gpu.scratch(data.byteLength, GPUBufferUsage.UNIFORM, 'depth smoke draw');
   device.queue.writeBuffer(shadeUbo, 0, shade);
@@ -734,19 +793,21 @@ export function drawSmoke(gpu: NodeGpu, run: SmokeRun, width: number, height: nu
     'depth smoke sums',
     out.sums,
     out.cover,
-    pipe.draw,
+    lamps ? pipe.lamps : pipe.draw,
     [
       { binding: 0, resource: { buffer: ubo, size: data.byteLength } },
       particles,
       { binding: 2, resource: gpu.view(shadeA) },
       { binding: 3, resource: gpu.view(shadeB) },
       { binding: 4, resource: device.createSampler({ magFilter: 'linear', minFilter: 'linear' }) },
+      ...(lampBuf ? [{ binding: 5, resource: { buffer: lampBuf } }] : []),
     ],
     run.count,
   );
   device.queue.submit([enc.finish()]);
   gpu.releaseScratch(shadeUbo);
   gpu.releaseScratch(ubo);
+  if (lampBuf) gpu.releaseScratch(lampBuf);
   gpu.releaseScratchTexture(shadeA);
   gpu.releaseScratchTexture(shadeB);
   return out;

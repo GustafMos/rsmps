@@ -10,10 +10,11 @@ Whatever is in front of the camera turns to smoke that rises and drifts, lit so 
 2. Right-click your camera or video and pick "Turn into smoke". Or wire Live Depth into Depth.
 3. Move Farthest up until only you are left. Wire Person Mask into Only here to be exact.
 4. Set Light direction so the face has shadows (180 puts the light behind, so the smoke glows), then Wind.
+5. For real lamps press Add a light and drag it on the picture. Put it behind you and your outline glows.
 
 ## In more detail
 
-Turns what a depth map sees into 3D smoke, live. A person looks as if made of smoke, with their face and expressions lit by your light, and you can turn the camera around them. Add it and a smoking bust shows at once. Wire Depth from Live Depth or AI Depth to smoke your own picture, move Farthest until only you are left, and set the wind and the light.
+Turns what a depth map sees into 3D smoke, live. A person looks as if made of smoke, with their face and expressions lit by your light, and you can turn the camera around them. Add it and a smoking bust shows at once. Wire Depth from Live Depth or AI Depth to smoke your own picture, move Farthest until only you are left, and set the wind and the light. Wire Light nodes into Lights to light the smoke with lamps you drag on the picture.
 
 ## Settings
 
@@ -50,6 +51,7 @@ Turns what a depth map sees into 3D smoke, live. A person looks as if made of sm
 - [Depth](../wires/image.md) _(optional)_: A picture (one frame of a picture or video).
 - [Picture](../wires/image.md) _(optional)_: A picture (one frame of a picture or video).
 - [Only here](../wires/mask.md) _(optional)_: A black and white picture that says where an effect applies (white = yes).
+- [Lights](../wires/model.md) _(optional)_: A real 3D model made of meshes. Takes several wires.
 - [Camera](../wires/camera.md) _(optional)_: A 3D camera: the point of view, field of view and what it carries with it.
 
 ## Wires out
@@ -60,6 +62,7 @@ Turns what a depth map sees into 3D smoke, live. A person looks as if made of sm
 
 - [Live Depth](depth-live.md)
 - [Person Mask](person-mask.md)
+- [Light](light-3d.md)
 - [Smoke & Fire 3D](smoke-fire-3d.md)
 - [Rain](rain-on-depth.md)
 
