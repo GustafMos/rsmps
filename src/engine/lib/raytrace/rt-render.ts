@@ -306,6 +306,7 @@ function requestHash(r: RtRequest, parts: readonly ModelPart[]): { key: string; 
       hh.str(m.model); hh.nums(m.base); hh.nums(m.a); hh.nums(m.b); hh.num(m.flags.emission ? 1 : 0); hh.num(m.flags.triplanar ? 1 : 0); hh.num(m.pictureOnly ? 1 : 0);
       hh.nums(m.c); hh.nums(m.d); hh.nums(m.e); hh.nums(m.f); hh.num(m.flags.rim ? 1 : 0);
       hh.id(m.maps.colorMap); hh.id(m.maps.normalMap); hh.id(m.maps.roughnessMap); hh.id(m.maps.emissionMap);
+      if (m.phys) { hh.id(m.maps.packA ?? null); hh.id(m.maps.packB ?? null); hh.id(m.maps.packC ?? null); }
       if (m.phys) hh.nums(physVectors(m.phys));
     } else hh.str('file');
   }

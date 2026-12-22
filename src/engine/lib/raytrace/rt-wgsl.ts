@@ -269,7 +269,7 @@ fn fromLocal(I: RtInst, v: vec3<f32>) -> vec3<f32> { return partAxis(I, 0u) * v.
 /** The position a picture is placed by: a Physical material measures from the part's own origin, the others from the scene's middle. */
 fn mapPos(I: RtInst, m: RtMat, wp: vec3<f32>) -> vec3<f32> {
   if (m.kind != RT_MAT_PHYSICAL) { return toLocal(I, wp - u.sunMir.yzw); }
-  var p = toLocal(I, wp - vec3<f32>(I.m0.w, I.m1.w, I.m2.w));
+  var p = toLocal(I, wp - vec3<f32>(I.w0.w, I.w1.w, I.w2.w));
   if ((u32(m.ph6.w + 0.5) & 1u) == 1u) {
     p = p / max(vec3<f32>(length(vec3<f32>(I.w0.x, I.w1.x, I.w2.x)), length(vec3<f32>(I.w0.y, I.w1.y, I.w2.y)), length(vec3<f32>(I.w0.z, I.w1.z, I.w2.z))), vec3<f32>(1e-6));
   }

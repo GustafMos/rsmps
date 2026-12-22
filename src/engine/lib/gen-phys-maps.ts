@@ -5,8 +5,9 @@
  *  - Box: from three sides (weights = normal^12, little ghosting). Grain says which axis the picture's left-to-right runs along.
  *  - Model UVs (a model that has them; else Box). Front: from the front only.
  *
- * Filtering: the pictures have mips and are read with `textureSampleGrad`, the gradients being the projection applied to the change of
- * the position from one screen pixel to the next (`gPlDx/y`, set by rasterised callers; else `gFoot`, a size in the part's units).
+ * Filtering: the pictures have mips. Rasterised callers set `gPlDx/y`, the change of the position from one screen pixel to the next, and
+ * the pictures are read with `textureSampleGrad` (the same projection applied to those). The others have only `gFoot`, a size in the
+ * part's units, and pick a mip level from it.
  * Needs `u.mD` (scale, offset), `u.ph6` (z = turn, w = place code), `u.t0..t2` (the part's axes in the world) and `unpremul`.
  */
 
@@ -14,7 +15,8 @@
 export function physMapsWgsl(mesh: boolean, raster: boolean): string {
   const read = raster
     ? 'textureSampleGrad(t, smpMap, T.uv, T.dx, T.dy)'
-    : 'textureSampleGrad(t, smp, fract(T.uv), T.dx, T.dy)';
+    // without screen gradients the footprint is one size: a mip level is all there is to pick (and compiles far quicker)
+    : 'textureSampleLevel(t, smp, fract(T.uv), log2(max(length(T.dx * vec2f(textureDimensions(t))), 1.0)))';
   return /* wgsl */ `
 var<private> gPlDx: vec3f;
 var<private> gPlDy: vec3f;
