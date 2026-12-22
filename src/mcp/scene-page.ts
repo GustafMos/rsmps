@@ -8,28 +8,33 @@ import { CAMERA_KEYS, COPY_KEYS, LAMP_KEYS, MAX_LAMPS, MAX_PARTS_IN_ALL, PART_KE
 /** A lit room corner with a toy car rolling down a ramp. Unit: cm. */
 export const ROOM_EXAMPLE: SceneInput = {
   name: 'Toy car in a room',
+  unit: 'cm',
   seconds: 4,
   parts: {
     floor: { recipe: 'box 220 4 170 | at 0 -2 0', look: { base: 'matte', color: '#7d5a3c' } },
     backWall: { recipe: 'box 220 130 4 | at 0 65 87', look: { base: 'matte', color: '#c9bfae' } },
     sideWall: { recipe: 'box 4 130 170 | at -112 65 0', look: { base: 'matte', color: '#8fa3a8' } },
-    rug: { recipe: 'slab (rrect 120 52 8) 0.6 | rot 90 0 0 | at 0 0.3 0', look: { base: 'matte', color: '#8c2f2a' } },
+    rug: { recipe: 'slab (rrect 78 52 8) 0.6 | rot 90 0 0 | at 0 0.3 0', look: { base: 'matte', color: '#8c2f2a' } },
     ramp: {
       recipe: 'slab (poly -74,0 -74,26 -68.2,19.7 -64.6,12.8 -57.2,5.4 -50.3,1.8 -40,0) 26 | bevel sharp 0.4 1',
       look: { base: 'matte', color: '#d9a866' },
     },
     car: {
       parts: {
-        body: { recipe: 'box 9 3.4 18 | at 0 4.2 0 | bevel sharp 1.1 3', look: { base: 'plastic', color: '#d4241c', roughness: 0.18 } },
-        cabin: { recipe: 'box 7.6 3.4 8 | taper 0.72 | at 0 7.4 -1.2 | bevel sharp 0.6 2', look: { base: 'glass', color: '#27333d', roughness: 0.05 } },
-        roof: { recipe: 'box 6 0.7 5.4 | at 0 9.2 -1.2 | bevel sharp 0.3 2', look: { base: 'plastic', color: '#d4241c', roughness: 0.18 } },
-        lamps: { recipe: 'sphere 0.9 12 | at 2.8 4.4 9 | mirror x', look: 'warm light' },
-        wheel: { recipe: 'cyl 2.6 1.8 28 | bevel sharp 0.45 2 | rot 0 0 90', look: 'rubber', roll: 2.6, copies: { list: [[5.2, 2.6, 5.6], [-5.2, 2.6, 5.6], [5.2, 2.6, -5.6], [-5.2, 2.6, -5.6]] } },
-        hub: { recipe: 'cyl 1.2 2.1 16 | rot 0 0 90 | add (box 2.3 0.35 1.9)', look: 'chrome', roll: 2.6, copies: { list: [[5.2, 2.6, 5.6], [-5.2, 2.6, 5.6], [5.2, 2.6, -5.6], [-5.2, 2.6, -5.6]] } },
+        body: { recipe: 'box 9 3.4 18 | at 0 4.2 0 | bevel sharp 1.1 3', look: { base: 'plastic', color: '#d4241c', roughness: 0.18 }, springs: 0.5 },
+        cabin: { recipe: 'box 7.6 3.4 8 | taper 0.72 | at 0 7.4 -1.2 | bevel sharp 0.6 2', look: { base: 'glass', color: '#27333d', roughness: 0.05 }, springs: 0.5 },
+        roof: { recipe: 'box 6 0.7 5.4 | at 0 9.2 -1.2 | bevel sharp 0.3 2', look: { base: 'plastic', color: '#d4241c', roughness: 0.18 }, springs: 0.5 },
+        lamps: { recipe: 'sphere 0.9 12 | at 2.8 4.4 9 | mirror x', look: 'warm light', springs: 0.5 },
+        wheel: { recipe: 'cyl 2.6 1.8 28 | bevel sharp 0.45 2 | rot 0 0 90', look: 'rubber', roll: 2.6, copies: { list: [[5.8, 2.6, 5.6], [-5.8, 2.6, 5.6], [5.8, 2.6, -5.6], [-5.8, 2.6, -5.6]] } },
+        hub: { recipe: 'cyl 1.2 2.1 16 | rot 0 0 90 | add (box 2.3 0.35 1.9)', look: 'chrome', roll: 2.6, copies: { list: [[5.8, 2.6, 5.6], [-5.8, 2.6, 5.6], [5.8, 2.6, -5.6], [-5.8, 2.6, -5.6]] } },
       },
       path: {
-        points: [[-68.2, 19.7, 0], [-64.6, 12.8, 0], [-57.2, 5.4, 0], [-50.3, 1.8, 0], [-40, 0.3, 0], [0, 0.6, 0], [34, 0.6, 0]],
+        points: [[-68.2, 20.09, 0], [-64.6, 13.21, 0], [-57.2, 5.81, 0], [-50.3, 2.21, 0], [-40, 0.65, 0], [0, 0.65, 0], [34, 0.65, 0]],
         ease: 'gravity',
+        smooth: 0.5,
+        speed: 0.35,
+        start: 0.4,
+        end: 3.8,
         wheelbase: 11.2,
         up: 'path',
       },
@@ -46,7 +51,7 @@ export const ROOM_EXAMPLE: SceneInput = {
         base: { recipe: 'cyl 6 1.6 32 | at 0 0.8 0 | bevel sharp 0.4 2', look: 'brushed metal' },
         stem: { recipe: 'pipe 0.6 (path 0,1,0 0,18,0 -5,25,0 round=4)', look: 'brushed metal' },
         shade: { recipe: 'cone 8 4 9 32 | cut (cone 7.3 3.3 9 32 | at 0 -0.6 0) | at -7 23 0', look: { base: 'plastic', color: '#1f6f63', roughness: 0.3 } },
-        bulb: { recipe: 'sphere 2.2 16 | at -7 21 0', look: 'warm light' },
+        bulb: { recipe: 'sphere 2.2 16', center: 'shade', at: [0, -2, 0], look: 'warm light' },
       },
       at: [62, 35, 48],
     },
@@ -55,7 +60,7 @@ export const ROOM_EXAMPLE: SceneInput = {
     art: { recipe: 'box 38 26 0.6 | at 0 62 84.4', look: { base: 'matte', color: '#e3b566' } },
   },
   lights: {
-    lampLight: { kind: 'spot', in: 'deskLamp', at: [-7, 20, 0], aim: [-24, -30, -18], cone: 115, color: '#ffb866', brightness: 0.8, reach: 170 },
+    lampLight: { kind: 'spot', in: 'deskLamp', center: 'shade', at: [0, -3, 0], aim: [-24, -30, -18], cone: 115, color: '#ffb866', brightness: 0.8, reach: 170 },
     windowLight: { kind: 'area', at: [20, 110, -110], aim: [-30, 0, 20], color: '#a9c6ff', brightness: 0.3, reach: 380, width: 60, height: 50 },
   },
   sun: { from: [-40, 40], strength: 0.08 },
@@ -96,13 +101,13 @@ export const VILLAGE_EXAMPLE: SceneInput = {
     houseB: house('#e8c0a0', '#5b4a50', '#6b3a2a'),
     houseC: house('#f4f1ea', '#c2673c', '#3f6b4f'),
     coast: { terrain: { start: 'island', shapeSize: 1.1, softness: 0.6, steps: [['erosion', { time: 0.7, strength: 0.65 }], ['cliffs', { from: 34, roughness: 0.6 }], ['coastline', { sea: 0.12, beach: 0.4 }]] }, width: 300, height: 85, colors: 'hills' },
-    village: { use: ['houseA', 'houseB', 'houseC'], copies: { scatter: 26, area: [150, 110], gap: 13, seed: 4, vary: 0.12, steepest: 30, highest: 45, sink: 0.7 }, on: 'coast', at: [0, 0, -35] },
+    village: { use: ['houseA', 'houseB', 'houseC'], copies: { scatter: 26, area: [125, 100], gap: 13, seed: 4, vary: 0.12, steepest: 30, highest: 45, sink: 0.7 }, on: 'coast', at: [-10, 0, -30] },
     trees: { node: 'tree', params: { kind: 'oak', variants: 3, leafColor: '#3c6b24' }, size: 8, copies: { scatter: 90, area: [190, 170], gap: 6, seed: 9, vary: 0.35, sink: 0.4 }, on: 'coast' },
     lighthouse: {
       parts: {
         rock: { recipe: 'cyl 5.5 3 14 | bump 0.6 2.5 | at 0 1 0', look: { base: 'matte', color: '#77706a' } },
         tower: { recipe: 'cone 3.6 2.5 18 24 | at 0 11.5 0', look: { base: 'plastic', color: '#f3f0e8', roughness: 0.5 } },
-        band: { recipe: 'cone 3.25 2.95 3.5 24 | at 0 10 0', look: { base: 'plastic', color: '#b9372c', roughness: 0.5 } },
+        band: { recipe: 'cone 3.34 3.12 3.5 24 | at 0 10 0', look: { base: 'plastic', color: '#b9372c', roughness: 0.5 } },
         gallery: { recipe: 'cyl 3.4 0.5 24 | at 0 20.7 0', look: 'black plastic' },
         lantern: { recipe: 'cyl 1.8 2.4 16 | at 0 22.2 0', look: 'warm light' },
         cap: { recipe: 'cone 2.5 0.2 2 24 | at 0 24.4 0', look: { base: 'metal', color: '#7a3128' } },
@@ -125,9 +130,9 @@ export const VILLAGE_EXAMPLE: SceneInput = {
   sea: { y: 0, waves: 0.35, color: '#12405a' },
   sun: { from: [-55, 24], strength: 0.85 },
   ambient: 0.3,
-  sky: { sky: 'beach', brightness: 0.65, turn: 0 },
+  sky: { clouds: 'puffy', cover: 0.45, wind: 3 },
   haze: { amount: 0.1, color: '#c9a69a', from: 300 },
-  camera: { from: [82, 66, -300], to: [0, 6, -46], lens: 46, move: [[20, 56, -286]] },
+  camera: { from: [82, 42, -300], to: [0, 14, -46], lens: 46, move: [[20, 36, -286]] },
   finish: { bloom: 0.08 },
 };
 
@@ -148,6 +153,9 @@ Part words: ${PART_KEYS.join(', ')}.
   copies (${COPY_KEYS.join(', ')}): {"list": [[x,y,z,turn,size]]} | {"row": n, "step": [x,y,z]} | {"grid": [nx,nz], "step": [dx,dz]} | {"ring": n, "radius": r} | {"scatter": n, "area": [w,d], "gap": least distance, "seed", "vary": 0..1, "steepest" degrees, "lowest"/"highest" y, "sink"}. A scatter "area" is centred on the part's "at" (without "at": on the middle of the "on" part). Positions are where each copy's own 0 0 0 goes (model the part around 0 0 0).
   "center": "shade" (or "group.shade") puts the part's middle on that part's middle ("at" is then an offset); for a turned part it is the middle in its own axes, so it stays on a tilted shade's axis. Lamps take "center" too. Build symmetrical things (lampshade + bulb) upright around one axis in a group, then turn the group.
   "on": "name" stands the part (or each copy) on top of a part beside it; give at [x,0,z]. Copies on land with a sea stay dry.
+  "unit": "mm"|"cm"|"m"|"in"|"ft" at the top says what your numbers are. Then a gravity path can run for real: "speed": "real" or 0.35 (slow motion), "push" start speed per second, "start"/"end" seconds (waits, goes, coasts to a stop). The report says how long it really takes.
+  "springs": 0..1 on a part inside a group with a path: it hangs on springs (dips, pitches, leans) while its wheels stay down. Use it for car bodies and boards. "poses": [[0.5 or "2s", {"pitch", "roll", "yaw", "lift"}]] adds turns on the way (a manual, a kickturn, a hop).
+  The report lists what cuts into what and wheels that float: fix every one.
   path (${PATH_KEYS.join(', ')}): {"points": [[x,y,z],...], "ease": "gravity", "wheelbase": axle distance, "up": "path" on ramps, "mode": once|bounce}. The part rides it, facing its +z along the way; model vehicles with their length along z and wheels touching y = 0.
   "roll": wheel radius (in a part inside something with a path; axle along x).
   "floats": true (top level, needs sea; model the waterline at y 0). "hide": true for a part only used through "use".
