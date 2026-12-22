@@ -42,7 +42,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     let l = length(v);
     if (l < 1e-6) { continue; }
     // the allowance covers the rounding of the stored distance
-    sum += max((dot(n, v) - g.a * 0.0015) / l - 0.05, 0.0) * max(1.0 - l * l / (u.reach * u.reach), 0.0);
+    // (the last number keeps the flat facets of a round side, seen by its smooth normal, from shading each other in stripes)
+    sum += max((dot(n, v) - g.a * 0.0015) / l - 0.09, 0.0) * max(1.0 - l * l / (u.reach * u.reach), 0.0);
   }
   return vec4f(clamp(sum / 20.0 * 5.0, 0.0, 1.0), g.a, 0.0, 1.0);
 }
