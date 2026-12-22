@@ -472,6 +472,12 @@ export interface Shader3dParts {
   ground?: boolean;
   /** Replaces the default lighting: defines `fn shadeSurf(base, n, rd, ao, sh, p in world space) -> vec4f` (rgb + alpha). `gScr` = screen uv of the ray. */
   shade?: string;
+  /**
+   * For a `map` that is only a good guess of the distance on the march: declares `gMarch` (true while the camera ray is marched, so `map`
+   * may answer differently there), and a march that went more than half a pixel inside the object is bisected back to
+   * the surface.
+   */
+  refine?: boolean;
 }
 
 /** Uniforms every march shader reads. */
@@ -530,6 +536,7 @@ export function build3dShader(parts: Shader3dParts): string {
   return /* wgsl */ `
 ${RAY_WGSL}
 ${FRAME_WGSL}
+${parts.refine ? 'var<private> gMarch: bool = false;' : ''}
 ${parts.map}
 ${parts.bounds}
 ${parts.surf}
@@ -578,20 +585,35 @@ fn march(ro: vec3f, rd: vec3f, t0: f32, t1: f32) -> Mr {
   var minC = 1e9;
   var tc = t0;
   var hit = 0.0;
-  let nmax = i32(u.maxSteps);
+  let nmax = i32(u.maxSteps);${parts.refine ? '\n  var out = t0; // the last point outside\n  gMarch = true;' : ''}
   for (var i = 0; i < 160; i++) {
     if (i >= nmax) { break; }
     let h = map(ro + rd * t);
     let pw = pixAt(t);
     let c = h / pw;
     if (c < minC) { minC = c; tc = t; }
-    if (c < 0.25) { hit = 1.0; break; }
+    if (c < 0.25) {
+      hit = 1.0;${
+        parts.refine
+          ? `
+      if (h < -0.5 * pw && t > out) {
+        var inside = t;
+        for (var k = 0; k < 5; k++) {
+          let mid = 0.5 * (out + inside);
+          if (map(ro + rd * mid) < 0.0) { inside = mid; } else { out = mid; }
+        }
+        t = out;
+      }`
+          : ''
+      }
+      break;
+    }${parts.refine ? '\n    out = t;' : ''}
     t += h * u.stepScale;
     if (t > t1) { break; }
   }
   // a ray that skimmed the surface and ran out of steps counts as a hit
   if (hit < 0.5 && t <= t1 && minC < 0.5) { hit = 1.0; t = tc; }
-  return Mr(t, hit, minC, tc);
+${parts.refine ? '  gMarch = false;\n' : ''}  return Mr(t, hit, minC, tc);
 }
 
 var<private> gScr: vec2f;

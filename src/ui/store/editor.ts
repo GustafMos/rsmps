@@ -17,6 +17,7 @@ import { rainOnPicture } from '../../engine/lib/rain-setup';
 import { makeCoverKit } from '../../engine/lib/cover-kit-setup';
 import { rainInScene } from '../../engine/lib/rain-depth-setup';
 import { turnIntoSmoke } from '../../engine/lib/smoke-depth-setup';
+import { relightThis } from '../../engine/lib/relight-setup';
 import { freezeIntoSpace } from '../../engine/lib/freeze-setup';
 import { freezeOneObject, giveEachThingItsOwnLook, nameTagsOnThings, type FindObjectsSetup } from '../../engine/lib/find-objects-setup';
 import { flowThroughPicture } from '../../engine/lib/flow-setup';
@@ -26,6 +27,7 @@ import { followSurface, footageFor, putPictureOn, trackSurface } from '../../eng
 import { paintOutArea, paintPersonOut } from '../../engine/lib/paint-out-setup';
 import { addTransitionWires, canAddTransition, placeTransition, withTransitionLength, withoutTransition } from '../../engine/lib/transition-setup';
 import { putInScene } from '../../engine/lib/scene-setup';
+import { addLight, lightWithLamps, stageOf, threePointLight, type Stage } from '../../engine/lib/light-setup';
 import { plantTrees } from '../../engine/lib/environment/plant-setup';
 import { setOnFire as setNodeOnFire } from '../../engine/lib/fire-setup';
 import { addTouchInput as addNodeTouchInput, autoWireTouch, TOUCH, WALL, wireTouches } from '../../engine/lib/touch-setup';
@@ -71,7 +73,7 @@ import { abilitiesOf } from '../../engine/lib/project-abilities';
 import { addPickLayer } from '../../engine/lib/layer-setup';
 import { imageOutOf } from '../../engine/lib/facing-setup';
 import { projectorSlices } from '../../engine/lib/projector-slices';
-import type { AssetInfo, Edge, FrameBox, GraphDoc, InputSchema, LayerName, ModelValue, NodeInstance, OutputSchema, ParamDef, ProjectSettings, SocketType } from '../../engine/types';
+import type { AssetInfo, CameraValue, Edge, FrameBox, GraphDoc, InputSchema, LayerName, ModelPart, ModelValue, NodeInstance, OutputSchema, ParamDef, ProjectSettings, SocketType } from '../../engine/types';
 import type { Io, OpenProject } from '../../io/api';
 import { autoLayout, needsLayout } from '../lib/autolayout';
 import { pushBelow, separateMoved } from '../lib/separate';
@@ -2614,6 +2616,29 @@ export class Editor {
   }
 
   /**
+   * "Relight this": Live Depth fed by the source, Relight with Image and Depth wired, and a Light wired into it, ONE undo step. Shows the
+   * Relight and selects the Light (so it can be moved at once). Returns the Relight's id (null on an error, which is a toast).
+   */
+  relightThis(picId: string): string | null {
+    let out: { relightId: string; lightId: string | null } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = relightThis(g, this.registry, picId);
+        out = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    const r = out as { relightId: string; lightId: string | null } | null;
+    if (!r) return null;
+    this.select([r.lightId ?? r.relightId]);
+    this.setViewed(this.fullId(r.relightId));
+    return r.relightId;
+  }
+
+  /**
    * "Rain onto this picture": To Points (Top edges) > Simulate Points (bumping into the same picture) > Draw Points, plus the dotted portrait
    * and a Stack Layers over it, all wired, ONE undo step. Shows the Stack Layers in the viewer. Returns its id (null on an error, which is a toast).
    */
@@ -2989,6 +3014,93 @@ export class Editor {
     return m.sceneId;
   }
 
+  /** "Add a light" on a 3D Scene or a Relight, ONE undo step: a Light wired into it, selected, so its handle is up on the picture. */
+  addLight(hostId: string): string | null {
+    let made: string | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = addLight(g, this.registry, hostId);
+        made = r.lightId;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not add a light.', 'error');
+      return null;
+    }
+    if (made) this.showLamp(hostId, made);
+    return made;
+  }
+  /** Select a new Light and make sure the viewer shows a picture it lights. */
+  private showLamp(hostId: string, lightId: string): void {
+    this.patch({ selection: [lightId], selectedFrame: null });
+    // already looking at the host, or at something it feeds: stay
+    const viewed = this.state.viewedNodeId;
+    const seen = new Set<string>();
+    const todo = this.level.nodes.filter((n) => this.fullId(n.id) === viewed).map((n) => n.id);
+    while (todo.length) {
+      const id = todo.pop()!;
+      if (id === hostId) return;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      for (const e of this.level.edges) if (e.to.node === id) todo.push(e.from.node);
+    }
+    this.setViewed(this.fullId(hostId));
+  }
+  /**
+   * "Three-point light" on a 3D Scene or a Relight, ONE undo step: Key, Fill and Rim lights wired in, sized and aimed from the models in the
+   * scene (asked from the engine first). Returns the Key light's id (null on an error, which is a toast).
+   */
+  async threePointLight(hostId: string): Promise<string | null> {
+    let stage: Stage | undefined;
+    const host = this.level.nodes.find((n) => n.id === hostId);
+    if (host?.type === 'scene-3d') {
+      const parts: ModelPart[] = [];
+      let forward: [number, number, number] = [0, 0, 1];
+      const at = { seconds: this.io.player.getState().seconds, item: this.state.item, proxy: 0.1 };
+      for (const e of this.level.edges.filter((x) => x.to.node === hostId && (x.to.port === 'models' || x.to.port === 'camera'))) {
+        const v = (await this.io.evaluate(this.state.graph, this.fullId(e.from.node), { port: e.from.port, ...at }).catch(() => null)) as ModelValue | CameraValue | null;
+        if (v?.kind === 'model') parts.push(...v.parts);
+        else if (v?.kind === 'camera') forward = [v.target[0] - v.position[0], v.target[1] - v.position[1], v.target[2] - v.position[2]];
+      }
+      stage = stageOf(parts, forward);
+    }
+    let made: { keyId: string; created: boolean } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = threePointLight(g, this.registry, hostId, stage);
+        made = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    const m = made as { keyId: string; created: boolean };
+    this.showLamp(hostId, m.keyId);
+    this.toast(m.created ? 'Added Key, Fill and Rim light. Drag the lamps on the picture.' : 'The three lights are already here.', 'ok');
+    return m.keyId;
+  }
+  /** "Light with lamps" on a model node, ONE undo step: it goes into a 3D Scene with one Light. Returns the light's id. */
+  lightWithLamps(id: string): string | null {
+    let made: { sceneId: string; lightId: string } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = lightWithLamps(g, this.registry, id);
+        made = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    const m = made as { sceneId: string; lightId: string };
+    this.patch({ selection: [m.lightId], selectedFrame: null });
+    this.setViewed(this.fullId(m.sceneId));
+    this.toast('Added a 3D Scene and a Light. Drag the lamp on the picture.', 'ok');
+    return m.lightId;
+  }
   /**
    * "Plant trees" on a Terrain 3D, ONE undo step: a Tree (5 variants) and a Scatter on Terrain are added and wired into the land's 3D Models.
    * Returns the Scatter's id (null on an error, which is a toast).

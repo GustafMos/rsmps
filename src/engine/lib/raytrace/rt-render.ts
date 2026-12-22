@@ -273,6 +273,7 @@ function requestHash(r: RtRequest, parts: readonly ModelPart[]): { key: string; 
   const c = r.camera;
   h.str(c.projection); h.num(c.fov); h.num(c.orthoSize); h.nums(c.position); h.nums(c.target); h.num(c.roll); h.nums(c.shift);
   h.nums(r.light); h.num(r.p.ambient); h.num(r.p.shadowSoftness ?? 0.5);
+  if ((r.p.sun ?? 1) !== 1) h.num(r.p.sun!);
   if (r.sky) { h.id(r.sky); h.id(r.sky.texture); h.num(r.sky.strength); h.num(r.sky.turn); } else h.num(-1);
   h.num(r.skyBehind ? 1 : 0); h.num(r.passes);
   if (r.ground) { h.num(r.ground.y); h.nums(r.ground.center); h.num(r.ground.radius); h.num(r.ground.strength); hs.num(r.ground.y); hs.nums(r.ground.center); hs.num(r.ground.radius); hs.num(r.ground.strength); } else { h.num(-2); hs.num(-2); }
@@ -408,7 +409,7 @@ function frameOf(r: RtRequest, seed: number, cdf: GPUTexture | null): RtFrame {
   const soft = Math.min(1, Math.max(0, r.p.shadowSoftness ?? 0.5));
   // A matte face square to the sun reads its base colour as in the normal picture: ambient + (1 - ambient) of the sun (without a Sky).
   // With a Sky the normal picture adds the node's own light as an extra sun of 0.7 x (1 - ambient) on top of the Sky's light.
-  const sun = r.sky ? RASTER_SKY_SUN * (1 - amb) : 1 - amb;
+  const sun = (r.sky ? RASTER_SKY_SUN * (1 - amb) : 1 - amb) * Math.min(1, Math.max(0, r.p.sun ?? 1));
   return {
     width: r.width,
     height: r.height,

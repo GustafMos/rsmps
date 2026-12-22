@@ -4,12 +4,31 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+### Added
+- **Light** (new node): a lamp you wire into a 3D Scene or a Relight. Point, Spot, Area or Sun, with color, brightness, soft shadows and flicker. Use as many as you like (up to 24 count in one scene, 4 of them with shadows in the normal picture, all of them in Raytraced). Show lamp draws a glowing bulb or panel.
+- **Relight** (new node): new light on a video, photo or live camera, from its depth. Lamps shade the picture, cast shadows, and can stand behind a person for a rim of light. Original light turns the picture's own light down; Light in the air adds glow. An extra Light pass output gives the added light alone.
+- **Drag lamps on the picture.** Every Light that lights the viewed picture shows as a small sun. Drag it to move it, drag the arrow beside it (or pinch, or the wheel) to take it nearer or behind the subject. Spot, Area and Sun have a ring for where they aim.
+- One-step setups: **Relight this** on a camera, video or picture, **Add a light** and **Three-point light** on 3D Scene and Relight, **Light with lamps** on a 3D model.
+- Templates: **Relight a video** and **Three-point light**.
+- 3D Scene: **Sunlight** (0 = night, only your lamps) and **Light in the air** (the beam of a spot, glow around lamps).
+
 ### Changed
 - Scan back is redesigned. First use is one calm card (Choose photos, Use my phone's camera, and quiet links for blank sheets, paper texture and how to print). After a scan the picture comes first: a large flip-book with a row of frames (tap one to see it, set how long a drawing is held under the row), and a settings column: Status, Timing, Export, Use it. Pages open by themselves only when one needs a fix. On a phone it is one column with the Export button docked at the bottom. Print next round opens in a dialog (a full-screen sheet on a phone), and Print settings, Replace all photos and Start over moved into the ... menu.
 - Exporting a scan gives the raw render by default: the frames as scanned, straightened, at the full detail of the photos, lossless, with nothing else applied. Choose Full scan or Printed size, and Even out lighting (removes room shadows, not your drawing) is a checkbox, ticked by default. Phone: the top bar on the scan screen shows the scan's name and no longer has a second Export button. Drawing only moved to Advanced. Cleaning up (paper, contrast, upscale) is the second step, Clean up in nodes, whose button is now called Export cleaned-up.
 
 ### Fixed
 - **Live sound no longer freezes in a loop.** With Loop on, a microphone drawn through Infinite Zoom, Echo or any other effect that looks back in time moved once per loop and then stood still, up to the whole length of the loop. It now follows the sound on every frame, and the older lines carry on over the loop point instead of being drawn again.
+
+## [0.90.0-beta.48] - 2026-12-22
+
+Blend, opacity and hide for each layer of Stack Layers.
+
+### Added
+- **Blend, Opacity and Hide for each layer in Stack Layers.** Every row of the Layers list in the panel now has an eye, a Blend mode (Normal, Add, Multiply, Screen, Overlay, Darken, Lighten, Difference) and an Opacity slider. The bottom row has the eye and Opacity. The settings stay with their layer when you reorder or remove layers.
+- **Top mask on Stack Layers.** Wire a mask (or a picture) into Top mask to limit where the top layer shows.
+
+### Changed
+- Stack Layers' old Opacity setting is now called **Upper opacity**: it applies to every layer above the bottom one that has no opacity of its own. Projects saved before look the same.
 
 ## [0.90.0-beta.47] - 2026-12-22
 
