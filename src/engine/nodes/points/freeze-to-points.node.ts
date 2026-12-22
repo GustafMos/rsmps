@@ -38,6 +38,8 @@ export const FRONT_CAMERA: CameraValue = { kind: 'camera', projection: 'perspect
  */
 export const frontCamera = (distance: number): CameraValue => ({ ...FRONT_CAMERA, position: [0, 0, -distance], target: [0, 0, 0] });
 
+const isWired = (p: Record<string, unknown>, key: string) => Array.isArray(p.__wired) && (p.__wired as string[]).includes(key);
+
 /** Room positions of spots the camera really saw (Camera Tracker's `known`). Empty when the camera carries none. */
 const KNOWN_NONE = new Float32Array(0);
 const knownSpotsOf = (camera: CameraValue): Float32Array => (camera.known && camera.known.length >= 3 ? Float32Array.from(camera.known) : KNOWN_NONE);
@@ -190,6 +192,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return vec4f(textureSampleLevel(msk, smp,
 interface Settings {
   detail: number;
   placeBy: PlaceBy;
+  knownHeight: number;
   distance: number;
   depthAmount: number;
   depthIs: string;
@@ -303,6 +306,7 @@ async function capture(gpu: NodeGpu, pic: Pic, mask: Pic | null, depth: Pic | nu
     depthKind: room ? 'room' : 'relative',
     nearIsHigh: s.depthIs !== 'black-near',
     placeBy: s.placeBy,
+    knownHeight: s.knownHeight,
     distance: s.distance,
     depthAmount: s.depthAmount,
     trim: s.trim,
@@ -358,7 +362,7 @@ export default defineNode({
       'Wire your video into Picture and a mask of the thing into What to freeze.',
       'Move to the moment you want and press Freeze now; press again for more. On a live camera it keeps what the camera sees right now.',
       'Wire the camera of the shot (Camera Tracker or World AR Camera) into Shot camera so the cubes stay put in the room.',
-      'Wire a Depth picture for real 3D shape. To look from another side, use Orbit view or wire a 3D Camera into View from.',
+      'Wire a Depth picture for real 3D shape. Know how tall the thing is? Set Place by to Known height. To look from another side, use Orbit view.',
     ],
     needs: [{ input: 'image', hint: 'Wire a video or camera here.' }],
     seeAlso: ['draw-points', 'to-points', 'person-mask'],
@@ -397,16 +401,17 @@ export default defineNode({
       type: 'enum',
       default: 'auto',
       label: 'Place by',
-      advanced: true,
       options: [
         { value: 'auto', label: 'Automatic' },
         { value: 'known', label: 'Camera\'s known spots' },
         { value: 'floor', label: 'The floor' },
-        { value: 'distance', label: 'Distance below' },
+        { value: 'distance', label: 'Set distance' },
+        { value: 'size', label: 'Known height' },
       ],
-      hint: 'How far away the thing is. Automatic uses the best thing it knows: a real depth from 3D nodes, spots the camera saw, the floor, or the Distance below.',
+      hint: 'How far away the thing is. Automatic guesses from the best clue it has (spots the camera saw, the floor, or the Distance in the advanced settings). Known height works it out from how tall the thing really is. A depth from 3D nodes is already exact.',
     },
-    distance: { type: 'number', default: 4.5, min: 0.1, max: 100, softMax: 20, step: 0.05, label: 'Distance', advanced: true, hint: 'How far away the thing sits when nothing else says so.' },
+    knownHeight: { type: 'number', default: 1.7, min: 0.01, max: 100, softMax: 3, step: 0.01, label: 'Real height', hint: 'How tall the thing is in the room when you freeze it, in scene units. If 1 unit is 1 metre, a standing person is about 1.7. Not used with depth from 3D nodes or a camera without perspective.', visibleIf: (p) => isWired(p, 'knownHeight') || p.placeBy === 'size' },
+    distance: { type: 'number', default: 4.5, min: 0.1, max: 100, softMax: 20, step: 0.05, label: 'Distance', advanced: true, hint: 'How far away the thing sits when nothing else says so.', visibleIf: (p) => isWired(p, 'distance') || p.placeBy !== 'size' },
     depthAmount: { type: 'number', default: 1, min: 0, max: 4, softMax: 2, step: 0.01, label: 'Depth amount', advanced: true, hint: 'How deep the shape is when the Depth picture has no real size. 1 = as deep as the thing is wide.', visibleIf: (p) => p.depthIs !== 'scene' },
     depthIs: {
       type: 'enum',
@@ -469,8 +474,8 @@ export default defineNode({
 
     const long = Math.max(1, ctx.canvasAt(1).width, ctx.canvasAt(1).height);
     const proxy = Math.min(1, CAPTURE_LONG_SIDE / long);
-    const sigs = `${ctx.path}|${proxy.toFixed(4)}|${ctx.inputSignature('image')}|${ctx.inputSignature('mask')}|${ctx.inputSignature('depth')}|${ctx.inputSignature('camera')}|${p.detail}|${p.placeBy}|${p.distance}|${p.depthAmount}|${p.depthIs}|${p.trim}|${ctx.item.index}|${ctx.inputProcessKey('image')}|${ctx.inputProcessKey('mask')}|${ctx.inputProcessKey('depth')}|${ctx.inputProcessKey('camera')}|${front.position[2]}`;
-    const settings: Settings = { detail: p.detail, placeBy: p.placeBy as PlaceBy, distance: p.distance, depthAmount: p.depthAmount, depthIs: p.depthIs, trim: p.trim };
+    const sigs = `${ctx.path}|${proxy.toFixed(4)}|${ctx.inputSignature('image')}|${ctx.inputSignature('mask')}|${ctx.inputSignature('depth')}|${ctx.inputSignature('camera')}|${p.detail}|${p.placeBy}|${p.distance}|${p.depthAmount}|${p.depthIs}|${p.trim}|${p.placeBy === 'size' ? `h${p.knownHeight}|` : ''}${ctx.item.index}|${ctx.inputProcessKey('image')}|${ctx.inputProcessKey('mask')}|${ctx.inputProcessKey('depth')}|${ctx.inputProcessKey('camera')}|${front.position[2]}`;
+    const settings: Settings = { detail: p.detail, placeBy: p.placeBy as PlaceBy, knownHeight: p.knownHeight, distance: p.distance, depthAmount: p.depthAmount, depthIs: p.depthIs, trim: p.trim };
     const wantsMask = !!ctx.inputSignature('mask');
     const wantsDepth = !!ctx.inputSignature('depth');
     const wantsCamera = !!ctx.inputSignature('camera');

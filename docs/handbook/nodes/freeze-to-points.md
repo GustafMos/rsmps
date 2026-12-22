@@ -9,7 +9,7 @@ Catches a thing at the moments you choose and keeps it as points standing in the
 1. Wire your video into Picture and a mask of the thing into What to freeze.
 2. Move to the moment you want and press Freeze now; press again for more. On a live camera it keeps what the camera sees right now.
 3. Wire the camera of the shot (Camera Tracker or World AR Camera) into Shot camera so the cubes stay put in the room.
-4. Wire a Depth picture for real 3D shape. To look from another side, use Orbit view or wire a 3D Camera into View from.
+4. Wire a Depth picture for real 3D shape. Know how tall the thing is? Set Place by to Known height. To look from another side, use Orbit view.
 
 ## Needs to be wired
 
@@ -25,7 +25,8 @@ Catches a thing at the moments you choose and keeps it as points standing in the
 - **Cube size**: 1 = cubes just touch. Smaller leaves gaps, bigger makes them overlap. Starts at 1. Goes from 0.1 to 4.
 - **Show each freeze** _(advanced)_: Each freeze can appear when its moment comes (the statues stand up one by one) or be there all the time (a loop then has no pop). Choices: From its moment on; All the time. Starts as From its moment on.
 - **Keep newest** _(advanced)_: Only show this many of the latest freezes; older ones disappear. 0 = all of them. Starts at 0. Goes from 0 to 24, whole numbers only.
-- **Place by** _(advanced)_: How far away the thing is. Automatic uses the best thing it knows: a real depth from 3D nodes, spots the camera saw, the floor, or the Distance below. Choices: Automatic; Camera's known spots; The floor; Distance below. Starts as Automatic.
+- **Place by**: How far away the thing is. Automatic guesses from the best clue it has (spots the camera saw, the floor, or the Distance in the advanced settings). Known height works it out from how tall the thing really is. A depth from 3D nodes is already exact. Choices: Automatic; Camera's known spots; The floor; Set distance; Known height. Starts as Automatic.
+- **Real height**: How tall the thing is in the room when you freeze it, in scene units. If 1 unit is 1 metre, a standing person is about 1.7. Not used with depth from 3D nodes or a camera without perspective. Starts at 1.7. Goes from 0.01 to 100.
 - **Distance** _(advanced)_: How far away the thing sits when nothing else says so. Starts at 4.5. Goes from 0.1 to 100.
 - **Depth amount** _(advanced)_: How deep the shape is when the Depth picture has no real size. 1 = as deep as the thing is wide. Starts at 1. Goes from 0 to 4.
 - **Depth picture is** _(advanced)_: How the wired Depth picture is read. Automatic takes a picture with real distances (from 3D nodes) as it is and anything else as white = near. Choices: Automatic; White = near; Black = near; From 3D nodes. Starts as Automatic.
