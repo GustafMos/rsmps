@@ -1764,8 +1764,10 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       const optional = def.skippableOutputs?.length ? [...(def.optionalOutputs ?? []), ...def.skippableOutputs] : (def.optionalOutputs ?? []);
       const wantedSet = new Set(optional.filter((o) => (scope.rootNode === id && scope.rootPort === o) || scope.graph.edges.some((e) => e.from.node === id && e.from.port === o)));
       const wantedSig = optional.length ? `|w${[...wantedSet].sort().join(',')}` : '';
+      // `liveSlot`: the live tick belongs to the early part only (it is not a declared param, so `raw` and the main part's key never have it)
+      const slotTick = part && def.liveSlot ? `|t${String(node.params.liveTick ?? '')}` : '';
       const staticSig = hash(
-        `${def.id}|${Object.keys(wiredParams).length ? stableStringify(def.keyParams ? def.keyParams(raw) : raw) : settingsText(node.params, undefined, false, () => stableStringify(def.keyParams ? def.keyParams(raw) : raw))}|${sortByPort(sigs).join('|')}|u${ref.unit}|c${scope.canvas.width}x${scope.canvas.height}${formatKey(scope.format)}|${scope.quality}${wantedSig}${psig}`,
+        `${def.id}${slotTick}|${Object.keys(wiredParams).length ? stableStringify(def.keyParams ? def.keyParams(raw) : raw) : settingsText(node.params, undefined, false, () => stableStringify(def.keyParams ? def.keyParams(raw) : raw))}|${sortByPort(sigs).join('|')}|u${ref.unit}|c${scope.canvas.width}x${scope.canvas.height}${formatKey(scope.format)}|${scope.quality}${wantedSig}${psig}`,
       ) + (part ? '|slot' : '');
       const readsKey = `${id}|${staticSig}`;
       const known = this.reads.get(readsKey);
@@ -2165,7 +2167,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
     }
     // `full`: independent of the playback proxy, so a signature taken while playing equals one taken while paused.
     const c = full ? scope.fullCanvas : scope.canvas;
-    const sig = hash(`${node.type}|${loose ? '' : settingsText(node.params, onlyParams, skipLive)}${media}|${loose ? 'loose|' : ''}${node.bypass ? 1 : 0}|${ins}|${c.width}x${c.height}|${p.fps}|${p.duration}${p.loopLength !== undefined ? `~${p.loopLength}` : ''}|${p.loop}|${p.lengthMode}|${p.referenceSide}${formatKey(scope.format)}${part ? '|slot' : ''}`);
+    const sig = hash(`${node.type}|${loose ? '' : settingsText(node.params, onlyParams, skipLive || (!part && !!def?.liveSlot))}${media}|${loose ? 'loose|' : ''}${node.bypass ? 1 : 0}|${ins}|${c.width}x${c.height}|${p.fps}|${p.duration}${p.loopLength !== undefined ? `~${p.loopLength}` : ''}|${p.loop}|${p.lengthMode}|${p.referenceSide}${formatKey(scope.format)}${part ? '|slot' : ''}`);
     seen.delete(mk);
     if (!onlyParams) memo.set(mk, sig);
     return sig;
@@ -2437,7 +2439,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       const n = scope.nodes.get(nid);
       if (!n) return false;
       visiting.add(mk);
-      let r: boolean = 'liveTick' in n.params;
+      let r: boolean = 'liveTick' in n.params && !(!pt && defOf(this.registry, n)?.liveSlot);
       if (!r) for (const e of scope.inbound.get(nid) ?? []) if (!delayed.has(e) && !(pt && gi.afterIn.has(e)) && walk(e.from.node, gi.slot.has(e) ? 'slot' : undefined)) { r = true; break; }
       visiting.delete(mk);
       memo!.set(mk, r);

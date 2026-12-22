@@ -832,6 +832,24 @@ export interface PointsValue {
    * processor calls `pointsOnCpu(ctx.gpu, value)` from lib/points-gpu.ts, which reads them back once and returns a full value.
    */
   gpu?: { width: number; pos: GPUTexture; col: GPUTexture; vel?: GPUTexture };
+  /** Optional: set on a Screen Wall's Touches output only. What Screen Touch needs beyond the points (see engine/lib/wall-touches.ts). */
+  touch?: WallTouches;
+}
+
+/** One reading of a Screen Wall room's fingers, all in WALL space (0..1 of the wall picture, y down). */
+export interface WallTouches {
+  /** 'none': no room; 'export': an export or headless run; 'closed': the room is not open here; 'live': fingers are being read. */
+  state: 'none' | 'export' | 'closed' | 'live';
+  /** The wall picture's pixels and how the picture lies on it. */
+  pw: number;
+  ph: number;
+  fit: 'fill' | 'stretch';
+  /** Fingers down, oldest first; `age` in seconds. */
+  fingers: { x: number; y: number; id: number; screen: number; age: number }[];
+  /** The newest finger (or where the last one was), and 1 for a moment after a tap. */
+  x: number;
+  y: number;
+  tap: number;
 }
 
 export interface SocketValueMap {
@@ -1962,6 +1980,11 @@ export interface NodeDef<
   I extends InputSchema = InputSchema,
   O extends OutputSchema = OutputSchema,
 > {
+  /**
+   * The node is live only through its slot outputs (Screen Wall's Touches): the player stamps `liveTick` on it while one is wired
+   * (io/live-stamp.ts, the param is not declared), and the engine leaves that tick out of the main part, so its picture stays cached.
+   */
+  liveSlot?: true;
   /** Unique, stable, kebab-case, namespaced for plugins: 'blur', 'myplugin/glitch'. Saved in graph files. */
   id: string;
   title: string;

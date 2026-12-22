@@ -3,6 +3,7 @@ import { drawSurfaces } from '../../lib/warp-gpu';
 import { conformRect } from '../../../io/frame';
 import { DEFAULT_ASPECT, readAspect, readScreens, wallFrame, wallGuideLines } from '../../lib/wall-layout';
 import { wallPictureSize } from '../../lib/wall-picture';
+import { placeTouches, readWallTouches, touchPoints } from '../../lib/wall-touches';
 import type { ImageValue } from '../../types';
 
 /** The whole picture as two triangles (x, y, u, v, s, t, opacity, brightness, softS, softT per vertex), for the draw that adds the guides. */
@@ -33,29 +34,34 @@ export const wallLiveSummary = (list: readonly { found?: boolean; on: boolean }[
  * (Show Screens), so the viewer shows the layout. It is a Transform node (beside Projection Map, which also lays a picture out over
  * several places), not an Output: it passes a picture on. Screens join by QR through the crowd relay (io/wall.ts, a room per node made by store/wallRooms.ts); the picture sent to
  * them is the hidden \`wall\` output (the wired picture cut to the wall's shape), sent as ONE video.
+ *
+ * Touches is a SLOT output (docs/ENGINE.md, "Slot outputs"): the fingers need no picture, so it is made without one, in the same frame, and
+ * what follows a finger may be wired back into Image. The node is live only while Touches is wired (\`liveSlot\`, io/live-stamp.ts).
  */
 export default defineNode({
   id: 'screen-wall',
   limitable: false, // no Only affect: see ONLY_AFFECT_OPTED_OUT in only-affect.test.ts
+  liveSlot: true,
   title: 'Screen Wall',
   category: 'transform',
   description: 'Run one picture across many separate screens (phones, tablets, old monitors). Each screen shows a code; one photo of them all gives every screen\'s place. Outlines and numbers are drawn on the picture.',
-  keywords: ['pass along', 'forward', 'mesh', 'tree', 'relay screens', 'phones', 'tablets', 'multi screen', 'video wall', 'mosaic', 'displays', 'tabletop', 'second screen', 'map the screens', 'device wall', 'screens', 'wall', 'calibrate', 'layout', 'monitors'],
+  keywords: ['pass along', 'forward', 'mesh', 'tree', 'relay screens', 'phones', 'tablets', 'multi screen', 'video wall', 'mosaic', 'displays', 'tabletop', 'second screen', 'map the screens', 'device wall', 'touch', 'touches', 'fingers', 'screens', 'wall', 'calibrate', 'layout', 'monitors'],
   guide: {
     does: 'Lays one picture across many separate screens. Every screen shows a square code; you take one photo of all of them and the node learns where each one is.',
     steps: [
       'Wire the picture you want on the wall into Image. It shows every screen\'s outline and number once they are placed.',
       'Scan the QR code on each phone, or press Add a wired display for a monitor plugged into this computer. Each screen shows its code. In the desktop app phones join over your Wi-Fi with no account; wired displays need no network at all.',
       'Take one photo of all the screens, or drop a photo into the node panel. The screens appear on the picture.',
-      'Moved a phone? Take the photo again. To tidy one by hand, drag its corners on the picture.',
+      'Moved a phone? Take the photo again, or drag its corners on the picture. To react to fingers, press Add touch input (or wire Touches into a Screen Touch).',
     ],
     needs: [{ input: 'image', hint: 'Wire the picture to run across the screens.' }],
-    seeAlso: ['projection-map', 'marker-camera', 'crowd-cameras'],
+    seeAlso: ['screen-touch', 'projection-map', 'marker-camera', 'crowd-cameras'],
   },
-  inputs: { image: { type: 'image', required: true, label: 'Image' } },
+  inputs: { image: { type: 'image', required: true, label: 'Image', afterSlot: true } },
   optionalOutputs: ['wall'],
   outputs: {
     image: { type: 'image', label: 'Image', hint: 'The picture with every screen outlined and numbered (when Show Screens is on).' },
+    touches: { type: 'points', label: 'Touches', slot: true, hint: 'Every finger on the screens as a point, with its number (id), the screen it is on (screen) and how long it has been down (age, seconds). Wire it into a Screen Touch, Draw Points or Copies on Points. The result may go back into this wall\'s picture.' },
     wall: { type: 'image', label: 'Wall picture', hint: 'The wired picture cut to the wall\'s shape: this is what is sent to the screens.', visibleIf: () => false },
   },
   params: {
@@ -119,6 +125,11 @@ export default defineNode({
   },
   summary: (p) => wallSummary(p),
   render(ctx) {
+    if (ctx.part === 'slot') {
+      // no picture here: positions are on the wall's own shape (Screen Touch maps them onto the picture with its Picture wire)
+      const reading = readWallTouches(ctx.host, String(ctx.params.session ?? ''), () => ctx.time.seconds);
+      return { touches: { ...touchPoints(placeTouches(reading)), touch: reading } };
+    }
     const src = ctx.in.image as ImageValue;
     // the whole list, so a screen keeps its number when another is switched off
     const list = readScreens(ctx.params.screens);

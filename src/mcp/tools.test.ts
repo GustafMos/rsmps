@@ -163,6 +163,26 @@ describe('build_graph', () => {
   });
 });
 
+describe('Screen Wall touches go round', () => {
+  const nodes = [
+    { id: 'pic', type: 'noise' },
+    { id: 'touch', type: 'screen-touch' },
+    { id: 'ring', type: 'shape' },
+    { id: 'over', type: 'stack' },
+    { id: 'wall', type: 'screen-wall' },
+    { id: 'out', type: 'image-out' },
+  ];
+  const wires = ['pic.image -> over.images', 'ring.image -> over.images', 'touch.position -> ring.@xyz', 'over.image -> wall.image', 'wall.image -> out.image', 'wall.touches -> touch.touches'];
+  it('accepts the loop through Touches', () => {
+    expect(ok(buildGraph(ctx, { name: 'Touch', nodes, wires })).graph.edges).toHaveLength(wires.length);
+  });
+  it('still refuses the loop through the picture', () => {
+    const r = buildGraph(ctx, { name: 'Touch', nodes, wires: [...wires, 'wall.image -> touch.picture'] });
+    expect(r.ok).toBe(false);
+    expect(r.ok ? '' : r.errors.join()).toMatch(/loop/);
+  });
+});
+
 describe('edit_graph / check_graph', () => {
   it('edits a graph given as a link', () => {
     const first = ok(buildGraph(ctx, VHS));

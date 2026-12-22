@@ -736,7 +736,7 @@ export const TEMPLATES: Template[] = [
         },
         OUT,
       ],
-      ['moving>over.images', 'ring>over.images', 'moving>ring.size', 'moving>touch.picture', 'touch.position>ring.@xyz', 'touch.touching>over.opacity', 'over>wall', 'wall>out'],
+      ['moving>over.images', 'ring>over.images', 'moving>ring.size', 'moving>touch.picture', 'wall.touches>touch.touches', 'touch.position>ring.@xyz', 'touch.touching>over.opacity', 'over>wall', 'wall>out'],
       { width: 1280, height: 720 },
     ),
   }),

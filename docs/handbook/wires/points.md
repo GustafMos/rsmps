@@ -12,7 +12,7 @@ A list of points in 3D, each carrying named values (color, size and any value yo
 
 A wire joins an output to an input of the same type. Sockets are colored by type, and the app refuses a wire that does not fit.
 
-## Nodes that make points (34)
+## Nodes that make points (35)
 
 - [MIDI to Points](../nodes/notes-to-points.md)
 - [Audio to Points](../nodes/sound-to-points.md)
@@ -47,12 +47,14 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Tear Apart](../nodes/tear-apart.md)
 - [To Points](../nodes/to-points.md)
 - [Rearrange Pixels](../nodes/rearrange-pixels.md)
+- [Screen Wall](../nodes/screen-wall.md)
 - [Camera Tracker](../nodes/track-camera.md)
 
-## Nodes that take points (32)
+## Nodes that take points (33)
 
 - [Points to Audio](../nodes/points-to-sound.md)
 - [Smoke & Fire 3D](../nodes/smoke-fire-3d.md)
+- [Screen Touch](../nodes/screen-touch.md)
 - [Attractor](../nodes/attract-points.md)
 - [Blend Points](../nodes/blend-points.md)
 - [Metaballs](../nodes/blobs-from-points.md)

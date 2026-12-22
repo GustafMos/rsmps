@@ -434,7 +434,7 @@ function SetOnFire({ id, ed, app }: ActionCtx) {
 }
 
 function AddTouchInput({ id, ed, app }: ActionCtx) {
-  const done = touchOf(ed.level, id);
+  const done = touchOf(ed.level, ed.registry, id);
   return (
     <div className="rs-insp__sec" data-touch-input-setup>
       <div className="rs-caps">Touch</div>

@@ -279,6 +279,14 @@ progress of the transition at this frame, a transition made of ordinary nodes mi
   The unit rules live in `cycles.ts` (shared by `connectError`, the engine and the file loaders). A slot loop wholly inside a group is legal;
   a loop that would cross the group boundary is refused (a group is one unit from outside). A document that holds an illegal loop anyway
   (a hand-made file) is not evaluated on that loop: the nodes on it report "Cycle in graph", and opening a project or share file removes the wire that closes it.
+- **Screen Wall's Touches** (`screen-wall.node.ts`, `lib/wall-touches.ts`) is the second user: fingers need no picture, so `touches` is a slot
+  output and Image is `afterSlot`. A picture that follows a finger (Screen Touch, a shape, a Stack) goes back into the same wall in the same
+  frame, and asking only for Touches renders nothing upstream of the picture. The value is plain points (on the wall's own shape: the early part
+  may not know the picture's size) plus `PointsValue.touch`, the raw reading in wall space, which Screen Touch places on the picture with its
+  Picture wire. A Screen Touch that is not wired still reads the `room` an older project stored.
+- **`NodeDef.liveSlot`**: live only through its slot outputs. `io/live-stamp.ts` stamps `liveTick` on such a node only while a slot output is
+  wired (the param is not declared, so stored documents never hold it); the engine puts the tick into the early part's key and keeps it out of
+  the main part's, so the wall's picture stays cached while its fingers are read every frame.
 - Speed panel: the early part's time is added to the node's own (`timings` are per node id). Auto layout treats the wire into the afterSlot input as the one that returns.
 
 ## GPU memory (rules added by the memory pass)

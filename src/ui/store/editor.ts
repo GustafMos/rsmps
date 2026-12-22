@@ -22,7 +22,7 @@ import { addTransitionWires, canAddTransition, placeTransition, withTransitionLe
 import { putInScene } from '../../engine/lib/scene-setup';
 import { plantTrees } from '../../engine/lib/environment/plant-setup';
 import { setOnFire as setNodeOnFire } from '../../engine/lib/fire-setup';
-import { addTouchInput as addNodeTouchInput } from '../../engine/lib/touch-setup';
+import { addTouchInput as addNodeTouchInput, autoWireTouch, TOUCH, WALL, wireTouches } from '../../engine/lib/touch-setup';
 import { colorLand } from '../../engine/lib/terrain-land-colors-setup';
 import { addCape } from '../../engine/lib/cape-setup';
 import { moveAlongPath, pointCameraAt, addFromPath, type PathUse } from '../../engine/lib/path-setup';
@@ -1333,8 +1333,10 @@ export class Editor {
       } else if (this.state.selection.length === 1) {
         const src = next.nodes.find((n) => n.id === this.state.selection[0]);
         const sdef = src && defOf(this.registry, src);
-        if (src && sdef) next = this.insertInChain(next, src.id, node.id);
+        // a Screen Touch never takes a Screen Wall's picture: it is wired to the wall's Touches below, which goes round
+        if (src && sdef && !(type === TOUCH && src.type === WALL)) next = this.insertInChain(next, src.id, node.id);
       }
+      if (type === TOUCH) next = autoWireTouch(next, this.registry, node.id);
       return this.withPalette(next, node.id, false) ?? next;
     });
     if (id) this.patch({ selection: [id], selectedFrame: null });
@@ -2842,6 +2844,18 @@ export class Editor {
     this.patch({ selection: [m.touchId], selectedFrame: null });
     this.toast(m.created ? 'Added touch input. Touch any screen of the wall: a ring follows your finger.' : 'This wall already has touch input.', 'ok');
     return m.touchId;
+  }
+
+  /** Screen Touch panel: wire a Screen Wall's Touches into this Screen Touch (and drop its old room), ONE undo step. */
+  wireScreenTouch(touchId: string, wallId: string): void {
+    this.editLevel((g) => {
+      try {
+        return wireTouches(g, this.registry, wallId, touchId);
+      } catch (err) {
+        this.toast(err instanceof Error ? err.message : 'Could not wire that wall.', 'error');
+        return g;
+      }
+    });
   }
 
   /** "Color the land" on a Terrain 3D, ONE undo step: a Terrain Colors fed by the same terrain is wired into Colors from above. Returns its id (null on an error, which is a toast). */

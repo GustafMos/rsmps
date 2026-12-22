@@ -63,6 +63,23 @@ describe('share: crowd cameras', () => {
 });
 
 describe('share: screen touch', () => {
+  it('keeps the round Touches wire (the room of the wall still stays behind)', () => {
+    const g = graph({
+      nodes: [
+        { id: 'w', type: 'screen-wall', x: 0, y: 0, params: { session: 'abcdefghjk' } },
+        { id: 't', type: 'screen-touch', x: 0, y: 0, params: {} },
+        { id: 's', type: 'shape', x: 0, y: 0, params: {} },
+      ],
+      edges: [
+        { id: 'a', from: { node: 'w', port: 'touches' }, to: { node: 't', port: 'touches' } },
+        { id: 'b', from: { node: 't', port: 'position' }, to: { node: 's', port: '@xyz' } },
+        { id: 'c', from: { node: 's', port: 'image' }, to: { node: 'w', port: 'image' } },
+      ],
+    });
+    const { text } = shareFileText(g, registry);
+    expect(text).not.toContain('abcdefghjk');
+    expect(parseShareText(text, registry).graph.edges).toHaveLength(3);
+  });
   it('never carries the room it listens to (it belongs to the sender)', () => {
     const g = graph({ nodes: [{ id: 't', type: 'screen-touch', x: 0, y: 0, params: { room: 'abcdefghjk', advOut: true } }], edges: [] });
     const { text } = shareFileText(g, registry);
