@@ -3,14 +3,18 @@ import type { MaterialValue } from '../../types';
 import { rateClock, rateTurns } from '../../lib/rate-clock';
 
 const TAU = Math.PI * 2;
+/** A setting of the Physical material only. */
+const physical = (p: Record<string, unknown>) => p.model === 'physical';
+const notPhysical = (p: Record<string, unknown>) => p.model !== 'physical';
+const WHITE: [number, number, number, number] = [1, 1, 1, 1];
 
 export default defineNode({
   id: 'material',
   title: 'Material',
   category: 'generate',
   description:
-    'A surface look for 3D nodes: matte, clay, soft (food, skin, wax), plastic, metal, glass, toon, emissive, hologram, matcap or wireframe grid, with optional color, normal, roughness and emission pictures and an environment. Wire it into the Material input of 3D Object (shapes and imported models), 3D Array, Image to 3D, SDF 3D or Material 2D (the same look on a flat picture); one Material can feed several nodes. Without it they keep their plain look.',
-  keywords: ['shader', 'surface', 'pbr', 'metal', 'glass', 'toon', 'matcap', 'texture', 'look', 'plastic', 'clay', 'soft', 'subsurface', 'skin', 'wax', 'food', 'candle', 'soap', 'jelly', 'dough', 'hologram', 'wireframe', 'emissive', 'glow', 'reflection', '3d'],
+    'A surface look for 3D nodes: a physical surface (color, metallic, roughness, glass-like transmission, glow, and behind Advanced settings coat, sheen, thin film, subsurface and more), or a ready style: matte, clay, soft (food, skin, wax), plastic, metal, glass, toon, emissive, hologram, matcap or wireframe grid, with optional color, normal, roughness and emission pictures and an environment. Wire it into the Material input of 3D Object (shapes and imported models), 3D Array, Image to 3D, SDF 3D or Material 2D (the same look on a flat picture); one Material can feed several nodes. Without it they keep their plain look.',
+  keywords: ['shader', 'surface', 'physical', 'principled', 'uber shader', 'car paint', 'clear coat', 'velvet', 'fabric', 'iridescence', 'anisotropic', 'brushed', 'transmission', 'refraction', 'ior', 'pbr', 'metal', 'glass', 'toon', 'matcap', 'texture', 'look', 'plastic', 'clay', 'soft', 'subsurface', 'skin', 'wax', 'food', 'candle', 'soap', 'jelly', 'dough', 'hologram', 'wireframe', 'emissive', 'glow', 'reflection', '3d'],
   inputs: {
     colorMap: { type: 'image', label: 'Color map' },
     normalMap: { type: 'image', label: 'Normal map' },
@@ -24,9 +28,12 @@ export default defineNode({
   params: {
     model: {
       type: 'enum',
-      default: 'plastic',
+      default: 'physical',
+      // a node saved without a choice is from when Plastic was the first pick
+      absent: 'plastic',
       label: 'Material',
       options: [
+        { value: 'physical', label: 'Physical' },
         { value: 'matte', label: 'Matte' },
         { value: 'clay', label: 'Clay' },
         { value: 'soft', label: 'Soft' },
@@ -45,18 +52,19 @@ export default defineNode({
     softGlow: { type: 'color', default: [1, 0.55, 0.25, 1], label: 'Glow-through color', group: 'Soft', hint: 'The warm color light takes on as it soaks into the surface: orange for dough, red for skin, yellow for wax.', visibleIf: (p) => p.model === 'soft' },
     softness: { type: 'number', default: 0.6, min: 0, max: 1, step: 0.01, label: 'Softness', group: 'Soft', hint: 'How far light spreads round the shape and soaks in. 0 = hard like matte; 1 = glowing like wax.', visibleIf: (p) => p.model === 'soft' },
     softShine: { advanced: true, type: 'number', default: 0.3, min: 0, max: 1, step: 0.01, label: 'Shine', group: 'Soft', hint: 'A soft, broad highlight. 0 = none.', visibleIf: (p) => p.model === 'soft' },
-    roughness: { type: 'number', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Roughness', group: 'Surface', visibleIf: (p) => ['plastic', 'metal', 'pbr', 'glass'].includes(p.model as string) },
-    metallic: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Metallic', group: 'Surface', hint: '0 = plastic or paint, 1 = bare metal that mirrors its surroundings in its own color.', visibleIf: (p) => p.model === 'pbr' },
+    roughness: { type: 'number', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Roughness', group: 'Surface', visibleIf: (p) => ['physical', 'plastic', 'metal', 'pbr', 'glass'].includes(p.model as string) },
+    metallic: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Metallic', group: 'Surface', hint: '0 = plastic or paint, 1 = bare metal that mirrors its surroundings in its own color.', visibleIf: (p) => p.model === 'pbr' || p.model === 'physical' },
     // Plastic and Metal keep their own Metallic so that switching between them still gives a plastic (0) or a metal (1) look.
     plasticMetallic: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Metal look', group: 'Surface', hint: '0 = plastic. Drag up to make it more and more like metal.', visibleIf: (p) => p.model === 'plastic' },
     metalMetallic: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Metalness', group: 'Surface', hint: '1 = bare metal. Drag down for painted or coated metal.', visibleIf: (p) => p.model === 'metal' },
     specular: { advanced: true, type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Specular', group: 'Surface', visibleIf: (p) => ['plastic', 'metal', 'pbr', 'glass', 'toon'].includes(p.model as string) },
-    opacity: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Opacity', group: 'Surface', hint: 'Glass: 1 = the most opaque glass; the edges are always more opaque.' },
+    opacity: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Opacity', group: 'Surface', hint: 'Glass: 1 = the most opaque glass; the edges are always more opaque.', visibleIf: (p) => p.model !== 'physical' || p.advanced === true },
+    transmission: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Transmission', group: 'Transmission', hint: '0 = solid, 1 = clear like glass or water: what is behind shows through, bent by the IOR and blurred by Roughness. Color tints it.', visibleIf: physical },
     emissionColor: { advanced: true, type: 'color', default: [1, 0.8, 0.4, 1], label: 'Emission color', group: 'Glow' },
     emissionStrength: { type: 'number', default: 0, min: 0, max: 4, step: 0.01, softMax: 3, label: 'Emission', group: 'Glow', hint: 'Light the surface gives off. Emissive material: 0.4 plus this.' },
-    rimColor: { advanced: true, type: 'color', default: [0.7, 0.9, 1, 1], label: 'Rim color', group: 'Glow' },
-    rimStrength: { advanced: true, type: 'number', default: 0, min: 0, max: 2, step: 0.01, label: 'Rim / fresnel', group: 'Glow', hint: 'Light on the edges facing away from the viewer. Hologram: the glow.' },
-    rimPower: { advanced: true, type: 'number', default: 3, min: 0.5, max: 8, step: 0.1, label: 'Rim width', group: 'Glow', hint: 'Higher = thinner rim.' },
+    rimColor: { advanced: true, type: 'color', default: [0.7, 0.9, 1, 1], label: 'Rim color', group: 'Glow', visibleIf: notPhysical },
+    rimStrength: { advanced: true, type: 'number', default: 0, min: 0, max: 2, step: 0.01, label: 'Rim / fresnel', group: 'Glow', hint: 'Light on the edges facing away from the viewer. Hologram: the glow.', visibleIf: notPhysical },
+    rimPower: { advanced: true, type: 'number', default: 3, min: 0.5, max: 8, step: 0.1, label: 'Rim width', group: 'Glow', hint: 'Higher = thinner rim.', visibleIf: notPhysical },
     toonBands: { type: 'number', default: 3, min: 2, max: 8, step: 1, integer: true, label: 'Toon bands', group: 'Toon', visibleIf: (p) => p.model === 'toon' },
     outline: { advanced: true, type: 'number', default: 0.25, min: 0, max: 0.7, step: 0.01, label: 'Outline width', group: 'Toon', hint: 'Dark edge where the surface turns away from the viewer.', visibleIf: (p) => p.model === 'toon' },
     scanLines: { advanced: true, type: 'number', default: 10, min: 2, max: 200, step: 1, softMax: 60, label: 'Scanlines per unit', group: 'Hologram', visibleIf: (p) => p.model === 'hologram' },
@@ -68,7 +76,26 @@ export default defineNode({
     skyTop: { advanced: true, type: 'color', default: [0.55, 0.7, 0.95, 1], label: 'Sky top', group: 'Environment', hint: 'Used for reflections and ambient light when no Environment picture is wired.' },
     skyHorizon: { advanced: true, type: 'color', default: [0.85, 0.88, 0.92, 1], label: 'Sky horizon', group: 'Environment' },
     skyBottom: { advanced: true, type: 'color', default: [0.25, 0.22, 0.2, 1], label: 'Sky ground', group: 'Environment' },
-    envAmbient: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Env ambient', group: 'Environment', hint: 'Tints the ambient light with the sky or environment picture.' },
+    envAmbient: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Env ambient', group: 'Environment', hint: 'Tints the ambient light with the sky or environment picture.', visibleIf: notPhysical },
+    ior: { advanced: true, type: 'number', default: 1.5, min: 1, max: 3, step: 0.01, label: 'IOR', aka: ['index of refraction'], group: 'Specular', hint: 'How strongly the surface bends and mirrors light. Water 1.33, plastic 1.46, glass 1.5, gem 2.4.', visibleIf: physical },
+    specularLevel: { advanced: true, type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Specular level', group: 'Specular', hint: '0.5 = what the IOR says, 0 = no highlight, 1 = twice as much.', visibleIf: physical },
+    specularTint: { advanced: true, type: 'color', default: WHITE, label: 'Specular tint', group: 'Specular', hint: 'Colors the highlight. On metal: the color toward the edges.', visibleIf: physical },
+    anisotropy: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Anisotropy', aka: ['brushed'], group: 'Specular', hint: 'Stretches the highlight as on brushed metal. Needs some Roughness.', visibleIf: physical },
+    anisotropyAngle: { advanced: true, type: 'number', default: 0, min: 0, max: 360, step: 1, unit: 'deg', label: 'Anisotropy angle', group: 'Specular', hint: 'Turns the brush direction.', visibleIf: physical },
+    absorbColor: { advanced: true, type: 'color', default: WHITE, label: 'Absorption color', group: 'Transmission', hint: 'The color white light has turned into after crossing Absorption depth of this material: thick parts are deeper in color.', visibleIf: physical },
+    absorbDepth: { advanced: true, type: 'number', default: 1, min: 0.001, max: 10, step: 0.001, softMax: 4, label: 'Absorption depth', group: 'Transmission', hint: 'In scene units. Smaller = color builds up sooner.', visibleIf: physical },
+    subsurface: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Subsurface', aka: ['subsurface scattering'], group: 'Subsurface', hint: 'Light soaks into the surface and comes out nearby: skin, wax, marble, leaves.', visibleIf: physical },
+    subsurfaceRadius: { advanced: true, type: 'color', default: [1, 0.35, 0.2, 1], label: 'Scatter radius', group: 'Subsurface', hint: 'How far each of red, green and blue travels inside (brighter = farther).', visibleIf: physical },
+    subsurfaceScale: { advanced: true, type: 'number', default: 0.1, min: 0, max: 2, step: 0.005, softMax: 0.5, label: 'Subsurface scale', group: 'Subsurface', hint: 'The scatter radius in scene units.', visibleIf: physical },
+    coat: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Coat', aka: ['clear coat', 'varnish'], group: 'Coat', hint: 'A clear glossy layer on top: car paint, lacquered wood.', visibleIf: physical },
+    coatRoughness: { advanced: true, type: 'number', default: 0.05, min: 0, max: 1, step: 0.01, label: 'Coat roughness', group: 'Coat', visibleIf: physical },
+    coatIor: { advanced: true, type: 'number', default: 1.5, min: 1, max: 3, step: 0.01, label: 'Coat IOR', group: 'Coat', visibleIf: physical },
+    coatTint: { advanced: true, type: 'color', default: WHITE, label: 'Coat tint', group: 'Coat', visibleIf: physical },
+    sheen: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Sheen', aka: ['velvet', 'fuzz'], group: 'Sheen', hint: 'A soft glow toward the edges, as on velvet and other fabric.', visibleIf: physical },
+    sheenRoughness: { advanced: true, type: 'number', default: 0.3, min: 0, max: 1, step: 0.01, label: 'Sheen roughness', group: 'Sheen', visibleIf: physical },
+    sheenTint: { advanced: true, type: 'color', default: WHITE, label: 'Sheen tint', group: 'Sheen', visibleIf: physical },
+    filmThickness: { advanced: true, type: 'number', default: 0, min: 0, max: 1500, step: 1, softMax: 900, label: 'Film thickness', aka: ['iridescence'], group: 'Thin film', hint: 'In nanometres; 0 = none. Soap bubble and oil colors: 200 to 800.', visibleIf: physical },
+    filmIor: { advanced: true, type: 'number', default: 1.33, min: 1, max: 3, step: 0.01, label: 'Film IOR', group: 'Thin film', visibleIf: physical },
     mapScale: { advanced: true, type: 'number', default: 0.5, min: 0.02, max: 8, step: 0.01, label: 'Texture scale', group: 'Maps' },
     mapOffsetX: { advanced: true, type: 'number', default: 0, min: -2, max: 2, step: 0.01, label: 'Texture offset X', group: 'Maps' },
     mapOffsetY: { advanced: true, type: 'number', default: 0, min: -2, max: 2, step: 0.01, label: 'Texture offset Y', group: 'Maps' },
@@ -76,12 +103,12 @@ export default defineNode({
     normalStrength: { advanced: true, type: 'number', default: 1, min: 0, max: 3, step: 0.01, label: 'Normal strength', group: 'Maps' },
   },
   guide: {
-    does: 'Gives a 3D object a surface look: matte, plastic, metal, glass and more. "Soft" is for food, skin, wax, candles, soap and jelly: light seems to soak in and glow through the thin parts.',
+    does: 'Gives a 3D object a surface look. Physical covers plastic, metal, glass, paint, fabric and skin with a few sliders; the other kinds are ready styles such as Toon, Hologram or Soft (food, wax, jelly).',
     steps: [
       'Wire the Material output into the Material input of a 3D Object (or 3D Array, SDF 3D, Image to 3D).',
-      'Pick a look in Material. For food, skin, wax or candles pick Soft.',
-      'Set Color to the surface color, and Glow-through color to the warmer color the light turns inside (orange for dough, red for skin).',
-      'Drag Softness up for a waxier glow. Wire a Sky into the 3D Scene to light it from all round.',
+      'Set Color, then Metallic (bare metal or not) and Roughness (mirror to matte). Transmission turns it into glass.',
+      'Tick Advanced settings for coat (car paint), sheen (velvet), thin film (soap bubble), subsurface (skin) and the IOR.',
+      'Wire a Sky into the 3D Scene to light it from all round and give it something to reflect.',
     ],
     needs: [],
     seeAlso: ['object-3d', 'scene-3d'],
@@ -90,11 +117,12 @@ export default defineNode({
   render(ctx) {
     const p = ctx.params;
     const m = p.model;
+    const phys = m === 'physical';
     const lighting = m === 'soft' || m === 'matte' || m === 'clay' || m === 'plastic' || m === 'metal' || m === 'pbr' || m === 'glass' || m === 'toon';
     const model: MaterialValue['model'] = m === 'soft' ? 'soft' : m === 'matte' || m === 'clay' ? 'lambert' : m === 'plastic' || m === 'metal' || m === 'pbr' ? 'pbr' : (m as MaterialValue['model']);
-    const metal = m === 'metal' ? p.metalMetallic : m === 'plastic' ? p.plasticMetallic : p.metallic;
+    const metal = phys ? p.metallic : m === 'metal' ? p.metalMetallic : m === 'plastic' ? p.plasticMetallic : p.metallic;
     const rough = m === 'metal' ? Math.max(0.05, p.roughness) : p.roughness;
-    const spec = m === 'matte' || m === 'clay' ? 0 : p.specular;
+    const spec = phys ? p.specularLevel : m === 'matte' || m === 'clay' ? 0 : p.specular;
     const turns = m === 'hologram' && p.holoCycles > 0 ? rateTurns(rateClock(ctx.time, p, 'holoCycles')) : 0;
     const emit = m === 'emissive' ? 0.4 + p.emissionStrength : p.emissionStrength;
     const alphaBase = m === 'glass' ? Math.max(0.02, p.opacity * 0.3) : p.opacity;
@@ -102,13 +130,25 @@ export default defineNode({
     const material: MaterialValue = {
       kind: 'material',
       model,
+      ...(phys
+        ? {
+            phys: {
+              ior: p.ior, specularLevel: p.specularLevel, specularTint: rgb(p.specularTint), anisotropy: p.anisotropy, anisotropyAngle: p.anisotropyAngle,
+              transmission: p.transmission, absorbColor: rgb(p.absorbColor), absorbDepth: p.absorbDepth,
+              subsurface: p.subsurface, subsurfaceRadius: rgb(p.subsurfaceRadius), subsurfaceScale: p.subsurfaceScale,
+              coat: p.coat, coatRoughness: p.coatRoughness, coatIor: p.coatIor, coatTint: rgb(p.coatTint),
+              sheen: p.sheen, sheenRoughness: p.sheenRoughness, sheenTint: rgb(p.sheenTint),
+              filmThickness: p.filmThickness, filmIor: p.filmIor,
+            },
+          }
+        : {}),
       ...(model === 'glass' && !p.seeThrough ? { solidGlass: true as const } : {}),
       flags: {
         clay: m === 'clay',
         triplanar: p.triplanar,
         emission: emit > 0 || !!ctx.in.emissionMap,
-        rim: (p.rimStrength > 0 && m !== 'soft') || m === 'hologram',
-        sky: model === 'pbr' || model === 'glass',
+        rim: (p.rimStrength > 0 && m !== 'soft' && !phys) || m === 'hologram',
+        sky: model === 'pbr' || model === 'glass' || phys,
         envAmbient: lighting && p.envAmbient > 0,
       },
       base: ctx.colorMaps?.baseColor && !ctx.in.colorMap ? [1, 1, 1] : rgb(p.baseColor),

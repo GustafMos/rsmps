@@ -519,10 +519,37 @@ export interface CameraValue {
  * Image to 3D and SDF 3D (docs/ENGINE.md, pending rules). `a`..`f` are packed uniform vectors, see lib/gen-material.ts.
  * Its pictures are the Material node's own inputs; the kernel keeps them alive as long as the material's cache entry lives.
  */
+/** The numbers of the physical material (lib/gen-physical.ts). Colours are sRGB 0..1, angles degrees, lengths scene units. */
+export interface MaterialPhys {
+  ior: number;
+  specularLevel: number;
+  specularTint: [number, number, number];
+  anisotropy: number;
+  anisotropyAngle: number;
+  transmission: number;
+  absorbColor: [number, number, number];
+  absorbDepth: number;
+  subsurface: number;
+  subsurfaceRadius: [number, number, number];
+  subsurfaceScale: number;
+  coat: number;
+  coatRoughness: number;
+  coatIor: number;
+  coatTint: [number, number, number];
+  sheen: number;
+  sheenRoughness: number;
+  sheenTint: [number, number, number];
+  /** Thin film thickness in nanometres, 0 = none. */
+  filmThickness: number;
+  filmIor: number;
+}
+
 export interface MaterialValue {
   kind: 'material';
-  /** Shading model: lambert (matte, clay), soft (food, skin, wax), pbr (plastic, metal), glass, toon, emissive, hologram, matcap, wire. */
-  model: 'lambert' | 'soft' | 'pbr' | 'glass' | 'toon' | 'emissive' | 'hologram' | 'matcap' | 'wire';
+  /** Shading model: physical, lambert (matte, clay), soft (food, skin, wax), pbr (plastic, metal), glass, toon, emissive, hologram, matcap, wire. */
+  model: 'physical' | 'lambert' | 'soft' | 'pbr' | 'glass' | 'toon' | 'emissive' | 'hologram' | 'matcap' | 'wire';
+  /** The physical model's numbers; base, `a` = [roughness, metallic, specular level, opacity], emission and maps are shared with the others. */
+  phys?: MaterialPhys;
   /** Set only by withPictureColor(null, picture): no Material was wired, the part just carries a picture. 3D Scene draws it with its plain shading and the picture as texture. */
   pictureOnly?: true;
   /** Glass that hides what stands behind it in the 3D Scene's normal picture (the Material's See-through is off: projects from before it). */

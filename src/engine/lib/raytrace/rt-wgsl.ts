@@ -12,6 +12,7 @@
  * (sampled, filterable), 19 the linear clamp sampler they are read with.
  * That is 8 storage buffers, 2 storage textures, 2 uniform buffers and 7 sampled textures: inside the default limits (8, 4, 12, 16).
  */
+import { physWgsl } from '../gen-physical';
 import { LAMP_WGSL, LIGHT_VEC4 } from '../lights';
 import { RT_MAX_SPARKS, RT_WGSL_CONSTS, RT_WGSL_STRUCTS, RT_WGSL_VOL_STRUCTS, RT_WGSL_UNPACK, RT_GUIDE_ALBEDO_FORMAT, RT_GUIDE_NORMAL_DEPTH_FORMAT, type RtBackend } from './rt-layout';
 
@@ -110,9 +111,12 @@ fn rtTrace(o: vec3<f32>, d: vec3<f32>, tmax: f32, anyHit: bool, cull: bool) -> H
           let m = mats[I.matBase + tr.mat];
           if (cull && !front && (m.flags & RT_MATF_DOUBLE_SIDED) == 0u) { continue; }
           // glass lets a shadow ray on, a little dimmer, tinted when the ray meets its front; it does not block
-          if (anyHit && m.kind == RT_MAT_GLASS) {
+          // (a physical material lets through its transmission's share)
+          var clear = select(0.0, 1.0, m.kind == RT_MAT_GLASS);
+          if (m.kind == RT_MAT_PHYSICAL) { clear = m.ph1.w * (1.0 - clamp(m.params.y, 0.0, 1.0)); }
+          if (anyHit && clear > 0.0) {
             if ((I.flags & RT_INST_CUTOUT) != 0u && m.params.w > 0.0 && hitAlpha(I, m, attrs[gt], tr, bu, bv, o + d * t) < m.params.w) { continue; }
-            gVis = gVis * 0.96;
+            gVis = gVis * (0.96 * clear);
             if (front) { gVis = gVis * m.color.rgb * I.tint.rgb; }
             if ((m.flags & RT_MATF_ABSORB) != 0u) {
               gThick = gThick + select(t, -t, front);
@@ -165,6 +169,7 @@ ${RT_WGSL_UNPACK}
 
 const PI: f32 = 3.14159265358979;
 const TAU: f32 = 6.28318530717959;
+${physWgsl()}
 
 struct U {
   camPos: vec4<f32>,    // xyz, w = 1 perspective / 0 orthographic
@@ -385,6 +390,7 @@ struct Surf {
   p: vec3<f32>, n: vec3<f32>, ng: vec3<f32>, base: vec3<f32>, alpha: f32,
   emis: vec3<f32>, rough: f32, metal: f32, f0: vec3<f32>, kind: u32, flags: u32,
   second: vec4<f32>, rim: vec4<f32>, front: bool, cs: f32, mflags: u32,
+  ph: Phys, tan: vec3<f32>,
 }
 
 fn safeUnit(v: vec3<f32>, fallback: vec3<f32>) -> vec3<f32> {
@@ -472,6 +478,22 @@ fn rtSurface(h: Hit, o: vec3<f32>, d: vec3<f32>) -> Surf {
     nn = safeUnit(nn, nW);
     if (dot(nn, d) < 0.0) { nW = nn; }
   }
+  if (m.kind == RT_MAT_PHYSICAL) {
+    S.ph = phUnpack(col, m.params.y, rough, m.ph0, m.ph1, m.ph2, m.ph3, m.ph4, m.ph5, m.ph6);
+    // the tangent the normal picture takes: the mesh's own where it has UVs, else the part's X axis (laid into the surface by phFrame)
+    var T = partAxis(I, 0u);
+    if ((I.flags & RT_INST_HAS_UV) != 0u) {
+      let e1 = tr.p1 - tr.p0;
+      let e2 = tr.p2 - tr.p0;
+      let E1 = vec3<f32>(dot(I.w0.xyz, e1), dot(I.w1.xyz, e1), dot(I.w2.xyz, e1));
+      let E2 = vec3<f32>(dot(I.w0.xyz, e2), dot(I.w1.xyz, e2), dot(I.w2.xyz, e2));
+      let du1 = at.c1.uv - at.c0.uv;
+      let du2 = at.c2.uv - at.c0.uv;
+      let tt = (cross(E2, nW) * du1.x + cross(nW, E1) * du2.x) * select(-1.0, 1.0, dot(cross(E1, E2), nW) > 0.0);
+      if (dot(tt, tt) > 1e-20) { T = normalize(tt); }
+    }
+    S.tan = T;
+  }
   S.n = nW;
   S.ng = gW;
   S.base = col;
@@ -521,8 +543,14 @@ fn ggxD(noh: f32, a: f32) -> f32 {
   return a * a / (PI * d * d);
 }
 
-/** BRDF times pi at the sun: a matte face square to the sun then reads base * sunCol. */
+fn physFrame(S: Surf) -> PhF { return phFrame(S.n, S.tan, S.ph.angle); }
+
+/** BRDF times pi at the sun: a matte face square to the sun then reads base * sunCol. A physical surface decides per lobe itself. */
 fn brdfPi(S: Surf, V: vec3<f32>, L: vec3<f32>, specular: bool) -> vec3<f32> {
+  if (S.kind == RT_MAT_PHYSICAL) {
+    let F = physFrame(S);
+    return phEval(S.ph, phView(F, V), phLocal(F, L), false) * PI;
+  }
   if (S.kind != RT_MAT_PBR) { return S.base; }
   let nov = max(dot(S.n, V), 1e-4);
   let nol = max(dot(S.n, L), 1e-4);
@@ -537,6 +565,10 @@ fn brdfPi(S: Surf, V: vec3<f32>, L: vec3<f32>, specular: bool) -> vec3<f32> {
 
 /** How likely the way the path leaves a surface picks direction L (matte / soft reflection, or the mix of GGX and cosine of a pbr surface). */
 fn bsdfPdf(S: Surf, V: vec3<f32>, L: vec3<f32>, softT: f32) -> f32 {
+  if (S.kind == RT_MAT_PHYSICAL) {
+    let F = physFrame(S);
+    return (1.0 - softT) * phPdf(S.ph, phView(F, V), phLocal(F, L));
+  }
   let pd = max(dot(S.n, L), 0.0) / PI;
   if (S.kind != RT_MAT_PBR) { return (1.0 - softT) * pd; }
   let nov = max(dot(S.n, V), 1e-4);
@@ -1073,7 +1105,7 @@ fn pathTrace(o0: vec3<f32>, d0: vec3<f32>) -> PathOut {
       }
       fin = true; continue;
     }
-    let S = rtSurface(h, o, d);
+    var S = rtSurface(h, o, d);
     if ((S.flags & RT_INST_CATCHER) != 0u) {
       // a catcher is not drawn itself: it shows the shadow on it (the sun and the Sky's light it blocks) and the light of the fires; the ray goes on
       var lit0 = 0.0;
@@ -1120,10 +1152,33 @@ fn pathTrace(o0: vec3<f32>, d0: vec3<f32>) -> PathOut {
     }
     if (S.kind == RT_MAT_EMISSIVE) { fin = true; continue; }
     let V = -d;
+    // a transmissive physical surface is, with the chance of its transmission, a pane of glass for this path (with its coat on top),
+    // else a solid surface whose metal share is scaled so that the two together are the material
+    var coatOn = 0.0;
+    var coatTint = vec3<f32>(1.0);
+    if (S.kind == RT_MAT_PHYSICAL && S.ph.trans > 0.0) {
+      let pg = S.ph.trans * (1.0 - S.ph.metal);
+      if (!S.front || rand() < pg) {
+        S.kind = RT_MAT_GLASS;
+        if (S.ph.coat > 0.0) {
+          coatOn = S.ph.coat * phFc(S.ph, abs(dot(S.n, V)));
+          coatTint = mix(vec3<f32>(1.0), S.ph.coatTint, S.ph.coat);
+        }
+      } else {
+        S.ph.metal = clamp(S.ph.metal / max(1.0 - pg, 1e-4), 0.0, 1.0);
+        S.ph.trans = 0.0;
+      }
+    }
     // rim light: only on the first thing the camera sees, and it lights nothing else
     if (first && lum(S.rim.rgb) > 0.0) { Lf = Lf + S.rim.rgb * pow(1.0 - clamp(dot(S.n, V), 0.0, 1.0), S.rim.w); }
-    // soft: this share of the light goes through (0 = plain matte, no random number used)
-    let softT = select(0.0, 0.5 * clamp(S.second.w, 0.0, 1.0), S.kind == RT_MAT_SOFT);
+    // soft: this share of the light goes through (0 = plain matte, no random number used). A physical surface with subsurface does
+    // the same for now (a random walk inside comes later: only this share and the through branch below need replacing)
+    var softT = select(0.0, 0.5 * clamp(S.second.w, 0.0, 1.0), S.kind == RT_MAT_SOFT);
+    var shine = S.second.rgb;
+    if (S.kind == RT_MAT_PHYSICAL && S.ph.sss > 0.0) {
+      softT = 0.5 * S.ph.sss * (1.0 - S.ph.metal);
+      shine = S.base * S.ph.sssRadius;
+    }
     // the sun, sampled as a disc (its real size: this is the shadow)
     if (sunOn && S.kind != RT_MAT_GLASS) {
       let Ls = sunSample();
@@ -1134,7 +1189,7 @@ fn pathTrace(o0: vec3<f32>, d0: vec3<f32>) -> PathOut {
         qn = qn + 1u;
       } else if (softT > 0.0 && nol < 0.0 && dot(S.ng, Ls) < 0.0) {
         // the sun behind a soft thing: its light shines through, tinted
-        sq[qn] = ShQ(S.p - S.ng * eps, 1e30, Ls, select(1u, 0u, first), tp * softT * S.second.rgb * u.sunCol.rgb * (-nol), 0.0);
+        sq[qn] = ShQ(S.p - S.ng * eps, 1e30, Ls, select(1u, 0u, first), tp * softT * shine * u.sunCol.rgb * (-nol), 0.0);
         qn = qn + 1u;
       }
     }
@@ -1188,16 +1243,45 @@ fn pathTrace(o0: vec3<f32>, d0: vec3<f32>) -> PathOut {
         }
       }
       var nd_mirror = false;
-      if (rand() < F) {
+      if (coatOn > 0.0 && entering && rand() < coatOn) {
+        nd = reflect(d, S.n);
+        nd_mirror = true;
+      } else if (rand() < F) {
         nd = reflect(d, Nh);
         nd_mirror = true;
       } else {
         nd = select(d, refract(d, Nh, eta), ior > 1.0001);
-        if (entering) { tp = tp * S.base; }
+        if (entering) { tp = tp * S.base * coatTint; }
         if ((S.mflags & RT_MATF_ABSORB) != 0u) { inAbs = select(vec3<f32>(0.0), S.second.rgb, entering); }
         // light through glass is counted once: lastSpec and lastPdf stay as the last matte / mirror thing set them
       }
       if (nd_mirror) { lastSpec = true; lastPdf = 0.0; }
+    } else if (S.kind == RT_MAT_PHYSICAL) {
+      var through = false;
+      if (softT > 0.0) { through = rand() < softT; }
+      if (through) {
+        let m = onb(-S.n);
+        let r = sqrt(rand());
+        let a2 = TAU * rand();
+        nd = m * vec3<f32>(r * cos(a2), r * sin(a2), sqrt(max(1.0 - r * r, 0.0)));
+        tp = tp * shine;
+        lastSpec = false;
+        lastPdf = 0.0;
+      } else {
+        let F = physFrame(S);
+        let v = phView(F, V);
+        let r1 = rand();
+        let r2 = rand();
+        let r3 = rand();
+        let s = phSample(S.ph, v, r1, r2, r3);
+        let pdf = phPdf(S.ph, v, s.l);
+        if (!(s.l.z > 0.0) || !(pdf > 0.0)) { fin = true; continue; }
+        tp = tp * phEval(S.ph, v, s.l, true) * (s.l.z / pdf);
+        nd = phWorld(F, s.l);
+        // as for pbr: what a sharp lobe sends on finds the sun and the Sky itself, what a rough one does was sampled toward them above
+        lastSpec = s.sharp;
+        lastPdf = select((1.0 - softT) * pdf, 0.0, s.sharp);
+      }
     } else if (S.kind == RT_MAT_PBR) {
       let nov = max(dot(S.n, V), 1e-4);
       let Fv = schlick(S.f0, nov);

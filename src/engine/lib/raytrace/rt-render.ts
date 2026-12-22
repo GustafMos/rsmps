@@ -17,6 +17,7 @@
  *
  * Nothing here is global behaviour of the app: one small LRU of scenes and pictures per graphics device, freed after 20 s without an ask.
  */
+import { physVectors } from '../gen-physical';
 import type { CameraValue, ImageValue, ModelPart, NodeGpu, SkyValue } from '../../types';
 import type { ModelRenderCtx, PartsDrawParams } from '../model-render';
 import { resolveAndDenoise } from './rt-denoise';
@@ -305,6 +306,7 @@ function requestHash(r: RtRequest, parts: readonly ModelPart[]): { key: string; 
       hh.str(m.model); hh.nums(m.base); hh.nums(m.a); hh.nums(m.b); hh.num(m.flags.emission ? 1 : 0); hh.num(m.flags.triplanar ? 1 : 0); hh.num(m.pictureOnly ? 1 : 0);
       hh.nums(m.c); hh.nums(m.d); hh.nums(m.e); hh.nums(m.f); hh.num(m.flags.rim ? 1 : 0);
       hh.id(m.maps.colorMap); hh.id(m.maps.normalMap); hh.id(m.maps.roughnessMap); hh.id(m.maps.emissionMap);
+      if (m.phys) hh.nums(physVectors(m.phys));
     } else hh.str('file');
   }
   return { key: h.key, seed: h.seed, sceneKey: hs.key };
