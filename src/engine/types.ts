@@ -1468,6 +1468,12 @@ export interface Host {
    */
   signal?(nodeId: string, name: string, seconds: number): number;
   /**
+   * Called once at the start of an evaluation: fixes the moment `signal` answers from for that evaluation, and returns a function
+   * naming the live moment behind `seconds` (part of the cache keys of what depends on sound). Null when there is no play position
+   * (nothing playing live, or an export).
+   */
+  signalMoments?(): ((seconds: number) => string) | null;
+  /**
    * The other way across the bridge: a picture-domain node hands the sound side a drawing made from the picture of this frame
    * (Outlines to Audio). Live it goes to the audio engine; during an export the exporter keeps one drawing per frame (`seconds` says which)
    * and the sound is rendered from them. Optional: a host without sound (tests, the command line) ignores it.
