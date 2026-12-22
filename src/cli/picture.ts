@@ -7,6 +7,7 @@ import type { Registry } from '../engine/define';
 import { Engine } from '../engine/engine';
 import { Gpu, createHeadlessDevice } from '../engine/gpu/gpu';
 import { loadBooleans } from '../engine/lib/recipe';
+import { rtExport } from '../engine/lib/raytrace/rt-render';
 import { modelerShape } from '../engine/lib/recipe/node';
 import type { GraphDoc, ImageValue, MaskValue, ModelPart, ModelValue } from '../engine/types';
 import { errorMessage } from '../io/util';
@@ -15,6 +16,8 @@ import { selectOutputs } from './render';
 
 export const MAX_TIMES = 4;
 export const MAX_SIZE = 2048;
+/** Samples of a "best" raytraced picture. */
+export const BEST_SAMPLES = 256;
 /** MCP clients give up at 60 s. */
 export const TIME_LIMIT_MS = 55000;
 
@@ -23,7 +26,10 @@ export interface PictureOptions {
   times?: number[];
   /** Longest side of one picture in pixels. */
   size?: number;
-  quality?: 'quick' | 'good';
+  quality?: 'quick' | 'good' | 'best';
+  /** For a picture that takes its time (src/mcp/jobs.ts): stop tracing this many ms after it starts, and give up after `limitMs`. */
+  byMs?: number;
+  limitMs?: number;
 }
 
 export interface Picture {
@@ -33,6 +39,8 @@ export interface Picture {
   warnings: string[];
   /** One line when the finished picture is largely pure white or nearly black (the worst of the times). */
   tone?: string;
+  /** Raytraced graphs: the samples in the picture (the fewest of the times; 0 = it is the normal view) and how many were asked for. */
+  samples?: { done: number; asked: number };
 }
 
 /** How much of an RGB picture is blown to white (every channel over 250) and nearly black (every channel under 8), 0..1. */
@@ -63,20 +71,24 @@ export type PictureRenderer = ((graph: GraphDoc, opts: PictureOptions) => Promis
 const NO_GPU = 'No picture: this computer has no usable graphics (WebGPU). Everything else works; open the link to see it.';
 
 /** Settings changed for the picture only: fewer raytracing samples when quick, finer water when good. */
-function forPicture(graph: GraphDoc, good: boolean, size: number): { graph: GraphDoc; width: number; height: number } {
+function forPicture(graph: GraphDoc, quality: 'quick' | 'good' | 'best', size: number): { graph: GraphDoc; width: number; height: number; raytraced: number } {
+  const good = quality !== 'quick';
+  const samples = quality === 'best' ? BEST_SAMPLES : quality === 'good' ? 64 : 16;
   const { width, height } = graph.project;
   const k = size / Math.max(width, height);
   const W = Math.max(1, Math.round(width * k));
   const H = Math.max(1, Math.round(height * k));
   const relative = graph.project.lengthMode !== 'absolute';
-  const ss = good ? 2 : 1;
+  const raytraced = graph.nodes.some((n) => !n.bypass && n.type === 'scene-3d' && n.params.raytraced === true) ? samples : 0;
+  // many samples smooth the edges by themselves
+  const ss = !good || (quality === 'best' && raytraced) ? 1 : 2;
   const nodes = graph.nodes.map((n) => {
-    if (n.type === 'scene-3d' && n.params.raytraced === true) return { ...n, params: { ...n.params, rtRenderSamples: good ? 64 : 16 } };
+    if (n.type === 'scene-3d' && n.params.raytraced === true) return { ...n, params: { ...n.params, rtRenderSamples: samples } };
     if (n.type === 'liquid-3d' && good && (n.params.quality ?? 'phone') === 'phone') return { ...n, params: { ...n.params, quality: 'normal' } };
     return n;
   });
   const project = relative ? { ...graph.project, width: W * ss, height: H * ss } : graph.project;
-  return { graph: { ...graph, nodes, project }, width: W, height: H };
+  return { graph: { ...graph, nodes, project }, width: W, height: H, raytraced };
 }
 
 export function createPictureRenderer(registry: Registry, o: { device?: () => Promise<GPUDevice>; limitMs?: number } = {}): PictureRenderer {
@@ -95,7 +107,7 @@ export function createPictureRenderer(registry: Registry, o: { device?: () => Pr
   };
 
   /** The frames drawn so far side by side (one frame as it is). */
-  const join = async (frames: Buffer[], width: number, height: number, warnings: Set<string>): Promise<Picture> => {
+  const join = async (frames: Buffer[], width: number, height: number, warnings: Set<string>, samples?: Picture['samples']): Promise<Picture> => {
     const tone = toneLine(await Promise.all(frames.map(async (f) => toneShares(await sharp(f).removeAlpha().raw().toBuffer()))));
     const total = width * frames.length + 4 * (frames.length - 1);
     const png =
@@ -105,15 +117,18 @@ export function createPictureRenderer(registry: Registry, o: { device?: () => Pr
             .composite(frames.map((input, i) => ({ input, left: i * (width + 4), top: 0 })))
             .png()
             .toBuffer();
-    return { png, width: total, height, warnings: [...warnings], ...(tone ? { tone } : {}) };
+    return { png, width: total, height, warnings: [...warnings], ...(tone ? { tone } : {}), ...(samples ? { samples } : {}) };
   };
 
   /** `by`: when the pictures should be done. `soFar` keeps what is drawn, for when the hard limit comes first. */
   const render = async (input: GraphDoc, opts: PictureOptions, by: number, over: () => boolean, soFar: (make: () => Promise<Picture> | null) => void): Promise<Picture> => {
-    const good = opts.quality === 'good';
+    const quality = opts.quality ?? 'quick';
     const size = Math.min(MAX_SIZE, Math.max(64, Math.round(opts.size ?? 512)));
     const times = (opts.times?.length ? opts.times : [0]).slice(0, MAX_TIMES);
-    const { graph, width, height } = forPicture(input, good, size);
+    const { graph, width, height, raytraced } = forPicture(input, quality, size);
+    let samples: Picture['samples'];
+    // the same graph, moment and size asked again goes on with the samples it has
+    const same = JSON.stringify([graph.nodes.map((n) => [n.id, n.type, n.bypass, n.params]), graph.edges, graph.project]);
     const out = selectOutputs(graph, registry).nodes[0];
     if (!out) throw new Error('This graph has no Output node (image-out) with a picture.');
     const dev = await open();
@@ -137,7 +152,7 @@ export function createPictureRenderer(registry: Registry, o: { device?: () => Pr
         if (shape.error) warnings.add(`${n.label ?? n.id}: recipe error, a plain cube is drawn instead: ${shape.error}`);
       }
       const frames: Buffer[] = [];
-      soFar(() => (frames.length ? join([...frames], width, height, new Set([...warnings, `only ${frames.length} of ${times.length} times were drawn in time`])) : null));
+      soFar(() => (frames.length ? join([...frames], width, height, new Set([...warnings, `only ${frames.length} of ${times.length} times were drawn in time`]), samples) : null));
       let slowest = 0;
       for (const [i, t] of times.entries()) {
         if (over()) break;
@@ -148,8 +163,17 @@ export function createPictureRenderer(registry: Registry, o: { device?: () => Pr
           break;
         }
         const seconds = Math.min(Math.max(0, t), graph.project.duration);
+        rtExport.last = null;
+        rtExport.keep = raytraced ? `${seconds} ${same}` : null;
         const res = await engine.evaluate({ graph, node: out.id, seconds, item: 0, itemCount: 1, proxy: 1, quality: 'final', deadline: started + Math.max(0, by - started) / (times.length - i) });
-        for (const note of res.notes?.values() ?? []) if (/stopped at|no time for/.test(note)) warnings.add(note);
+        for (const note of res.notes?.values() ?? []) if (/stopped at|no time for|Raytrac.*normal (picture|view)|[Rr]aytrac.*(switched off|too)/.test(note)) warnings.add(note);
+        rtExport.keep = null;
+        if (raytraced) {
+          // nothing was traced: whatever the reason, this is the normal view, and that has to be said
+          const got = (rtExport.last as { done: number; asked: number } | null) ?? { done: 0, asked: raytraced };
+          if (!samples || got.done < samples.done) samples = got;
+          if (!got.done) warnings.add('no raytraced sample was made in the time: this is the normal view, not a raytraced one');
+        }
         for (const [id, msg] of res.errors) {
           const n = graph.nodes.find((x) => x.id === id);
           // the built-in skies are files the app downloads; only the studio is made in code
@@ -175,7 +199,7 @@ export function createPictureRenderer(registry: Registry, o: { device?: () => Pr
         }
         slowest = Math.max(slowest, performance.now() - started);
       }
-      return await join(frames, width, height, warnings);
+      return await join(frames, width, height, warnings, samples);
     } finally {
       engine.clear();
       host.dropCaches();
@@ -210,10 +234,10 @@ export function createPictureRenderer(registry: Registry, o: { device?: () => Pr
 
   const draw: PictureRenderer = (graph, opts) =>
     new Promise<Picture>((resolve, reject) => {
-      const limit = o.limitMs ?? TIME_LIMIT_MS;
+      const limit = opts.limitMs ?? o.limitMs ?? TIME_LIMIT_MS;
       // counted from the ask (a picture may wait for the one before it); raytracing stops early enough to finish inside it
       const end = performance.now() + limit;
-      const by = end - Math.max(limit * 0.15, Math.min(8000, limit * 0.4));
+      let by = end - Math.max(limit * 0.15, Math.min(8000, limit * 0.4));
       let late = false;
       let partial: () => Promise<Picture> | null = () => null;
       const timer = setTimeout(() => {
@@ -225,6 +249,7 @@ export function createPictureRenderer(registry: Registry, o: { device?: () => Pr
       }, limit);
       tail = tail.then(async () => {
         if (late) return;
+        if (opts.byMs !== undefined) by = performance.now() + opts.byMs;
         try {
           resolve(await render(graph, opts, by, () => late, (make) => (partial = make)));
         } catch (err) {

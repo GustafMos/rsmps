@@ -24,6 +24,7 @@ export interface RideParams {
   face: boolean;
   up: string;
   wheelbase: number;
+  wheelRadius: number;
   bank: number;
   timing: string;
   speed: number;
@@ -35,7 +36,7 @@ export interface RideParams {
   poses: string;
 }
 
-export const RIDE_DEFAULTS: RideParams = { laps: 1, mode: 'bounce', start: 0, arrive: true, ease: 'linear', friction: 0, face: true, up: 'world', wheelbase: 0, bank: 0, timing: 'fit', speed: 1, perMetre: 1, push: 0, wait: 0, stopAt: 0, suspension: 0.5, poses: '' };
+export const RIDE_DEFAULTS: RideParams = { laps: 1, mode: 'bounce', start: 0, arrive: true, ease: 'linear', friction: 0, face: true, up: 'world', wheelbase: 0, wheelRadius: 0, bank: 0, timing: 'fit', speed: 1, perMetre: 1, push: 0, wait: 0, stopAt: 0, suspension: 0.5, poses: '' };
 
 export type RideTime = Pick<TimeInfo, 'phase' | 'seconds' | 'loopSeconds' | 'loop' | 'loopFrames'>;
 
@@ -145,7 +146,7 @@ export function rideAt(path: PathValue, p: RideParams, time: RideTime): RideAt {
   return { t, travel, dir: pathDirection(phase, o) };
 }
 
-const poseOf = (path: PathValue, p: RideParams, at: RideAt): FollowPose => poseOnPath(path, at.t, p.face, p.bank, at.dir, p.up as 'world' | 'path', p.wheelbase);
+const poseOf = (path: PathValue, p: RideParams, at: RideAt): FollowPose => poseOnPath(path, at.t, p.face, p.bank, at.dir, p.up as 'world' | 'path', p.wheelbase, p.wheelRadius);
 
 // ---- extra moves ------------------------------------------------------------------------------------------------------------
 
@@ -215,8 +216,11 @@ export function ridePoseAt(path: PathValue, p: RideParams, time: RideTime): Foll
   const at = rideAt(path, p, time);
   let pose = poseOf(path, p, at);
   const e = p.poses ? movesAt(p.poses, time.seconds, time.loopSeconds) : null;
-  // nose up or down on two axles: the lower axle stays on the ground (a manual)
-  if (e) pose = tilted(pose, { ...e, lift: e.lift + (Math.abs(Math.sin((e.pitch * Math.PI) / 180)) * p.wheelbase) / 2 });
+  // nose up or down on two axles: the lower axle stays on the ground (a manual); with wheels it turns about that axle
+  if (e) {
+    const a = (e.pitch * Math.PI) / 180;
+    pose = tilted(pose, { ...e, lift: e.lift + (Math.abs(Math.sin(a)) * p.wheelbase) / 2 + (p.wheelbase > 0 ? (1 - Math.cos(a)) * p.wheelRadius : 0) });
+  }
   return { ...pose, ...at };
 }
 

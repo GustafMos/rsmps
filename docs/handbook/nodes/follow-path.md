@@ -8,7 +8,7 @@ Moves something along a Path, over and over, and turns it to face where it is he
 
 1. Wire a Path into Path (from Draw Path or 3D Path).
 2. Wire the Motion output into the Motion socket of a 3D Object or 3D Character. It now rides the path.
-3. Laps is how many times it goes round per loop. Turn off Face forward to keep it upright and not turning. For a car or a board on springs, wire Body motion into the body and Motion into the wheels.
+3. Laps is how many times it goes round per loop. Turn off Face forward to keep it upright and not turning. For a car or a board on springs, wire Body motion into the body and Motion into the wheels (Suspension, under Advanced settings, sets how soft).
 4. On a path with two ends it goes there and back (or choose "Once"). "Starts at" slides where on the path it begins. Ease changes the speed: Gravity speeds up downhill. For wheels, wire Distance into a Group 3D. On a ramp that goes vertical, set Up to Path.
 
 ## In more detail
@@ -29,11 +29,12 @@ Makes a 3D object travel along a Path and turn to face the way it is going. Wire
 - **Start speed**: Path units per second it sets off with. 0 = a small push. Starts at 0. At least 0.
 - **Wait** _(advanced)_: Seconds it stands still before it goes. Starts at 0 seconds. Goes from 0 to 3600.
 - **Stop by** _(advanced)_: It coasts to a stop and stands from this second on. 0 = off. Starts at 0 seconds. Goes from 0 to 3600.
-- **Suspension**: For the Body motion output: how softly the body hangs on its springs. It dips, pitches and leans as the path tips and the speed changes. Starts at 0.5. Goes from 0 to 1.
+- **Suspension** _(advanced)_: For the Body motion output: how softly the body hangs on its springs. It dips, pitches and leans as the path tips and the speed changes. Starts at 0.5. Goes from 0 to 1.
 - **Extra moves** _(advanced)_: Turns added on the way, one per line: when pitch roll yaw lift. "when" is 0 to 1 of the loop, or seconds like 1.5s. A manual: 0.3 0, 0.45 18, 0.7 18, 0.85 0. Text.
 - **Face forward**: Turns the object to point along the path (also up and down on climbs). A switch, on to start with.
 - **Up**: Which way is up for the thing riding. World keeps it upright. Path carries its up along the curve: a board stays on a ramp, also where it goes straight up or down. Choices: World; Path. Starts as World.
 - **Wheelbase**: For vehicles: the distance between the two axles. Each follows the path on its own, so the body pitches smoothly over bumps and ramps. 0 = off. Starts at 0. At least 0.
+- **Wheel radius**: With a wheelbase: the path is then the ground the wheels touch, on curves and ramps too. Build the thing with the bottom of its wheels at height 0. 0 = off. Starts at 0. At least 0.
 - **Lean into turns** _(advanced)_: 0 = stays level, 1 = leans like a bike on a bend. Starts at 0. Goes from 0 to 1.
 
 ## Wires in

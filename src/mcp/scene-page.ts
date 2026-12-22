@@ -29,7 +29,7 @@ export const ROOM_EXAMPLE: SceneInput = {
         hub: { recipe: 'cyl 1.2 2.1 16 | rot 0 0 90 | add (box 2.3 0.35 1.9)', look: 'chrome', roll: 2.6, copies: { list: [[5.8, 2.6, 5.6], [-5.8, 2.6, 5.6], [5.8, 2.6, -5.6], [-5.8, 2.6, -5.6]] } },
       },
       path: {
-        points: [[-68.2, 20.09, 0], [-64.6, 13.21, 0], [-57.2, 5.81, 0], [-50.3, 2.21, 0], [-40, 0.65, 0], [0, 0.65, 0], [34, 0.65, 0]],
+        points: [[-68.2, 19.7, 0], [-64.6, 12.8, 0], [-57.2, 5.4, 0], [-50.3, 1.8, 0], [-40, 0.6, 0], [0, 0.6, 0], [34, 0.6, 0]],
         ease: 'gravity',
         smooth: 0.5,
         speed: 0.35,
@@ -139,7 +139,7 @@ export const VILLAGE_EXAMPLE: SceneInput = {
 export function sceneReference(): string {
   return `MAKE_SCENE: one request for a whole scene. Write everything (positions, paths, lamps, camera) in ONE unit of your choice; x right, y up, z away from the camera (front = -z).
 Request words: ${TOP_KEYS.join(', ')}.
-parts: { name: part } (1 to ${MAX_PARTS_IN_ALL} in all). A part is ONE of:
+parts: { name: part } (1 to ${MAX_PARTS_IN_ALL} in all). A group of many shapes of one look becomes one 3D Modeler, so give repeats the same look words. A part is ONE of:
   "recipe" (shape text, handbook page "recipe"; in "bump", ridge= is a whole number, 0 or 1) + "look", "shading": angle (default: round sides smooth, edges over 35 degrees crisp)|smooth|flat|auto
   "parts": { ... } a group, any depth; move it as one
   "use": "name" or ["a","b"] another part again (copies pick among several)
@@ -149,22 +149,24 @@ parts: { name: part } (1 to ${MAX_PARTS_IN_ALL} in all). A part is ONE of:
     "stamps": [{"recipe": shape, "at": [x,z], "turn": degrees, "use": "raise"|"press", "blend": 0..1}] press shapes into the land before the steps (so erosion weathers them): raise builds up to the shape's top, press digs to its underside. The shape stands as its recipe says, in your unit, y = 0 at sea level, at [x,z] from the middle of the land. Lay an outline flat with "slab (poly ...) 8 | rot 90 0 0 | at 0 2 0": its points are then [x, z] and its thickness is centred on y 0 before "at" (here the top is at y 6). "blend" 0 gives a sheer side, 0.3 a slope.
     "level": [same words, no "use"] applied after the steps: the land inside the outline becomes exactly the shape's top (a dry pad at y 3 for a quay or houses).
 Part words: ${PART_KEYS.join(', ')}.
-  at [x,y,z]; turn degrees or [x,y,z] (about the part's own 0 0 0); size factor; spin [turns per clip]
-  copies (${COPY_KEYS.join(', ')}): {"list": [[x,y,z,turn,size]]} | {"row": n, "step": [x,y,z]} | {"grid": [nx,nz], "step": [dx,dz]} | {"ring": n, "radius": r} | {"scatter": n, "area": [w,d], "gap": least distance, "seed", "vary": 0..1, "steepest" degrees, "lowest"/"highest" y, "sink"}. A scatter "area" is centred on the part's "at" (without "at": on the middle of the "on" part). Positions are where each copy's own 0 0 0 goes (model the part around 0 0 0).
+  at [x,y,z]; turn degrees or [x,y,z] (about the part's own 0 0 0); size factor; spin [turns per clip] or {"turns": t, "axis": "x"|"y"|"z", "steps": jumps a turn, "overshoot": 0..1} (a clock's second hand: {"turns": 0.066, "steps": 60}, part turns allowed)
+  Turn signs: +x tips the front (-z) up, +y swings the front to the left as the camera sees it, +z turns counter-clockwise as the camera sees it.
+  copies (${COPY_KEYS.join(', ')}): {"list": [[x,y,z,turn,size]]} (turn: degrees about the upright, or [x,y,z]) | {"row": n, "step": [x,y,z]} | {"grid": [nx,nz], "step": [dx,dz]} | {"ring": n, "radius": r} | {"scatter": n, "area": [w,d], "gap": least distance, "seed", "vary": 0..1, "steepest" degrees, "lowest"/"highest" y, "sink"}. A scatter "area" is centred on the part's "at" (without "at": on the middle of the "on" part). Positions are where each copy's own 0 0 0 goes (model the part around 0 0 0).
   "center": "shade" (or "group.shade") puts the part's middle on that part's middle ("at" is then an offset); for a turned part it is the middle in its own axes, so it stays on a tilted shade's axis. Lamps take "center" too. Build symmetrical things (lampshade + bulb) upright around one axis in a group, then turn the group.
   "on": "name" stands the part (or each copy) on top of a part beside it; give at [x,0,z]. Copies on land with a sea stay dry.
   "unit": "mm"|"cm"|"m"|"in"|"ft" at the top says what your numbers are. Then a gravity path can run for real: "speed": "real" or 0.35 (slow motion), "push" start speed per second, "start"/"end" seconds (waits, goes, coasts to a stop). The report says how long it really takes.
-  "springs": 0..1 on a part inside a group with a path: it hangs on springs (dips, pitches, leans) while its wheels stay down. Use it for car bodies and boards. "poses": [[0.5 or "2s", {"pitch", "roll", "yaw", "lift"}]] adds turns on the way (a manual, a kickturn, a hop).
-  The report lists what cuts into what and wheels that float: fix every one.
-  path (${PATH_KEYS.join(', ')}): {"points": [[x,y,z],...], "ease": "gravity", "wheelbase": axle distance, "up": "path" on ramps, "mode": once|bounce}. The part rides it, facing its +z along the way; model vehicles with their length along z and wheels touching y = 0.
+  "springs": 0..1 on a part inside a group with a path: it hangs on springs (dips, pitches, leans) while its wheels stay down. Use it for car bodies and boards. "poses": [[0.5 or "2s", {"pitch", "roll", "yaw", "lift"}]] adds turns on the way (a manual, a kickturn, a hop); after the last one they come back to zero in 0.3 s unless "hold": true.
+  Pose signs: +pitch = nose up (the nose is the +z it travels with), +yaw swings the nose to its right, +roll lifts its right side. Pitch turns about the thing's own 0 0 0; with "wheelbase" it is lifted so the lower axle stays on the ground.
+  The report lists what cuts into what and wheels that hover or sink: fix every one.
+  path (${PATH_KEYS.join(', ')}): {"points": [[x,y,z],...], "ease": "gravity", "wheelbase": axle distance, "up": "path" on ramps, "mode": once|bounce}. The part rides it, facing its +z along the way; model vehicles with their length along z and wheels touching y = 0. With "wheelbase" and "roll" wheels the path is the ground itself (also on ramps): do not raise it by the wheel's radius.
   "roll": wheel radius (in a part inside something with a path; axle along x).
   "floats": true (top level, needs sea; model the waterline at y 0). "hide": true for a part only used through "use".
 Looks: ${lookWords()}; or {"base": word, "color": "#rrggbb", ...Material settings, "colorMap": "node.output" from "nodes"/"wires"}.
 lights: { name: { ${LAMP_KEYS.join(', ')} } } (${MAX_LAMPS} at most). kind point|spot|area. brightness 1 = a white surface at a third of reach is lit like by the sun. "in": "part" makes the lamp part of that part (at/aim then in the part's own coordinates; it moves with it).
 sun {from: [azimuth, height], strength 0..1}: the sun has no colour of its own ("sun.color" is left out; for coloured light use an "area" lamp, or a warm sky); ambient 0..1; sky studio|sunset|quarry|sunrise|beach|night|city|backdrop|none or {sky, brightness, turn}, or a cloud sky {clouds: puffy|wispy|overcast|storm|sunset, cover 0..1, wind 0..10, brightness, turn} (seen by the camera, lights the scene and mirrors in the sea; the sun in it is at sun.from; backdrop colours become its top and low sky); backdrop "#101622" or ["#top","#bottom"] behind everything. sky "backdrop" makes those colours the sky all round (top overhead, bottom at the horizon), so the sea and glossy things mirror it; with a sea that is the default when "sky" is not given.
-sea {y, waves (height in your unit), color}; haze 0..1 or {amount, color, from}; weather "rain" or {type:"rain", amount}; water "rain"|"pour" (real liquid); jelly true.
-camera (${CAMERA_KEYS.join(', ')}): from [x,y,z]; to [x,y,z] or a part name (a moving part is watched); lens mm (35 wide, 80 close); move [[x,y,z],..] travels on from "from"; follow "part" keeps its distance to a moving part; focus [x,y,z] or a part name + blur 0..1 = depth of field (the focus follows a moving part). No camera = everything except ground and sea is framed.
-finish {bloom, grain 0..1, exposure stops, motionBlur 0..1 (0.5 = a film camera; many times slower to render)}; raytraced true; picture quick|good|none; times [0,1.5,3]; size "1280x800"; seconds; fps; save_to path.
+wet: on a ground or street part, 0..1 or {amount, puddles 0..1, seed}: darker, glossier, with mirror puddles (noise maps on its Material).\nsea {y, waves (height in your unit), color, ripples 0..1 (fine detail), wind (degrees), calm|choppy: true}; haze 0..1 or {amount, color, from}; weather "rain" or {type:"rain", amount 0..1, size (drop px), angle (degrees), splashes 0..1|false; rings on wet parts}; water "rain"|"pour" (real liquid); jelly true.
+camera (${CAMERA_KEYS.join(', ')}): from [x,y,z]; to [x,y,z] or a part name (a moving part is watched); lens mm (35 wide, 80 close); move [[x,y,z],..] travels on from "from"; follow "part" keeps its distance to a moving part (a "to" [x,y,z] beside it then aims that far off the part); focus [x,y,z] or a part name + blur 0..1 = depth of field (the focus follows a moving part). No camera = everything except ground and sea is framed.
+finish {bloom, grain 0..1, exposure stops, motionBlur 0..1 (0.5 = a film camera; many times slower to render)}; raytraced true; picture quick|good|none (with the server on your computer also best = raytraced in the background, and clip true = an mp4: both return a job for render_picture); times [0,1.5,3]; size "1280x800"; seconds; fps; save_to path.
 Change a scene: make_scene {"change": "last" or the saved .rsmps.json / .scene.json path, ...only what differs}. Objects merge, lists are replaced, null removes: {"change":"last","lights":{"lamp":{"brightness":2}}}
 
 EXAMPLE 1, a lit room corner with a toy car on a ramp (cm):

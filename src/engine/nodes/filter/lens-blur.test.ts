@@ -109,3 +109,16 @@ it('radius 0 returns the input', async () => {
   const src = t.solid(8, 8, [1, 2, 3, 255]);
   expect((await t.run('lens-blur', { radius: 0 }, { image: src })).image).toBe(src);
 });
+
+it('Clean edges keeps what is sharp out of the blur behind it', async () => {
+  const t = await harness();
+  const inside = (x: number, y: number) => x >= 40 && x < 56 && y >= 20 && y < 76;
+  const src = t.fromFn(96, 96, (x, y) => (inside(x, y) ? [240, 220, 180, 255] : [20, 20, 20, 255]));
+  const depth = t.fromFn(96, 96, (x, y) => (inside(x, y) ? [255, 255, 255, 255] : [0, 0, 0, 255]));
+  const at = async (cleanEdges: boolean) => (await t.pixels((await t.run('lens-blur', { radius: 12, focus: 1, range: 0.1, highlightGain: 0, cleanEdges }, { image: src, depth })).image as never));
+  const old = await at(false);
+  const clean = await at(true);
+  expect(old.at(37, 48)[0]).toBeGreaterThan(30); // the rim
+  for (const x of [37, 39, 57, 60]) expect(Math.abs(clean.at(x, 48)[0] - 20)).toBeLessThan(4);
+  expect(Math.abs(clean.at(48, 48)[0] - 240)).toBeLessThan(2);
+});

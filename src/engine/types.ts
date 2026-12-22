@@ -261,6 +261,8 @@ export interface ModelPart {
    * falling on it, as a darkening / brightening layer over what is behind the picture. Other nodes treat it as a normal part.
    */
   catcher?: boolean;
+  /** A sea (Water Surface's 3D Model): the 3D Scene mirrors in it about its calm level and adds its fine ripples. */
+  sea?: SeaDetail;
   /**
    * Optional colour multiply of this one copy (rgb, on top of the file's colours, the tint and a Material), so instanced copies of one mesh
    * can differ (Model Array's Color variety). Absent = 1, 1, 1. The 3D Scene applies it, normal and raytraced.
@@ -560,6 +562,21 @@ export interface MaterialValue {
 
 /** Straight (non-premultiplied) sRGB colour, 0..1. */
 export type ColorValue = [number, number, number, number];
+
+/** Ripples too small for a sea's mesh, drawn as normals (lib/model-render.ts). */
+export interface SeaDetail {
+  /** 0..1 how rough the surface is with them. */
+  ripples: number;
+  /** Length of the longest ripple, scene units. */
+  size: number;
+  /** Direction they travel, degrees, as the waves'. */
+  windDeg: number;
+  /** Loop phase 0..1 (or seconds when the waves run per second) and whole cycles of the longest ripple in it. */
+  phase: number;
+  cycles: number;
+  /** The speed is per second: `phase` counts seconds and `cycles` need not be whole. */
+  free?: boolean;
+}
 
 /**
  * Three numbers on one wire: [x, y, z]. A plain bundle of numbers with no unit of its own (a position, a rotation in degrees, a
@@ -1816,6 +1833,11 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
    * short rest. Do not call it for 'final' quality (an export always gets the real frame).
    */
   provisional(note: string): void;
+  /**
+   * Call it when this render is what playback can afford, not the whole picture (the 3D Scene's smoothing waits for a standing view).
+   * It is cached and shown as usual while playing; the first ask after playback draws it again.
+   */
+  playbackOnly?(): void;
   /**
    * A steady line for the node's face about what this render did ("Raytraced pictures are made on a computer. Showing the normal picture.",
    * "Raytraced · done"). Unlike `provisional` it changes nothing about caching or asking again. The engine keeps one note per node (per path

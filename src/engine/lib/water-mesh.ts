@@ -5,7 +5,7 @@
  */
 import type { ModelMaterial, ParsedModel } from './gen-model';
 import { waveAt, type Rgb, type WaveParams } from './water';
-import type { MaterialValue, ModelPart } from '../types';
+import type { MaterialValue, ModelPart, SeaDetail } from '../types';
 
 /** Cells along one side: 240 x 240 x 2 = 115200 triangles. */
 export const SEA_CELLS = 240;
@@ -29,6 +29,17 @@ export interface SeaOptions {
   clarity: number;
   foam: number;
   liveKey: string;
+  /** Fine ripples drawn as normals, 0..1 (left out = none). */
+  ripples?: number;
+  speed?: number;
+  free?: boolean;
+}
+
+/** The ripples of a sea with these waves: a sixth of the wave length (kept between 4 cm and half a unit), moving faster as shorter waves do. */
+export function seaDetail(o: Pick<SeaOptions, 'ripples' | 'speed' | 'free' | 'waves' | 'phase'>): SeaDetail {
+  const size = Math.min(0.5, Math.max(0.04, o.waves.size * 0.16));
+  const cycles = (o.speed ?? 0) * Math.sqrt(o.waves.size / size);
+  return { ripples: o.ripples ?? 0, size, windDeg: o.waves.windDeg, phase: o.phase, cycles: o.free || !cycles ? cycles : Math.max(1, Math.round(cycles)), ...(o.free ? { free: true } : {}) };
 }
 
 /** The places of the grid lines along one axis: from `lo` to `hi`, closest together at `focus`. */
@@ -159,5 +170,5 @@ function seaMaterial(sky: { top: Rgb; horizon: Rgb }): MaterialValue {
 
 /** The sea as one part of a 3D Model wire. */
 export function seaPart(o: SeaOptions): ModelPart {
-  return { name: 'Water', mesh: seaMesh(o), matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], material: seaMaterial(o.sky), shading: 'smooth' };
+  return { name: 'Water', sea: seaDetail(o), mesh: seaMesh(o), matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], material: seaMaterial(o.sky), shading: 'smooth' };
 }

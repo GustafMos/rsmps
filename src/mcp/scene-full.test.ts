@@ -275,7 +275,7 @@ describe('make_scene overlap report', () => {
       },
     });
     expect(r.text).toMatch(/! car\.wheel cuts [\d.]+ into car\.deck/);
-    expect(r.text).toMatch(/! car floats 3 above floor/);
+    expect(r.text).toMatch(/! car: wheels 3 above floor/);
   });
 });
 

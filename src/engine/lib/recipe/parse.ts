@@ -21,7 +21,7 @@ export interface Pos {
 }
 
 /** Shape words added later: a recipe that already used one of them as a name of its own keeps working. */
-export const LATER_WORDS = ['text', 'sweep', 'loft', 'blob', 'ground', 'sheet'];
+export const LATER_WORDS = ['text', 'sweep', 'loft', 'blob', 'ground', 'sheet', 'window', 'door', 'wall', 'roof', 'stairs', 'awning', 'railing', 'bricks'];
 /** Words that start a pipeline. */
 export const HEAD_WORDS = ['box', 'cyl', 'cone', 'sphere', 'torus', 'tube', 'slab', 'lathe', 'pipe', 'rect', 'rrect', 'ellipse', 'poly', 'arc', 'path', ...LATER_WORDS];
 

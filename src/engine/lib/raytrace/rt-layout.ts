@@ -265,6 +265,8 @@ export interface RtFrame {
   /** March steps of rays after the camera ray (default 24) and of shadow rays (default 16). */
   volLaterSteps?: number;
   volShadowSteps?: number;
+  /** Antialiasing: samples spread by a filter, guides taken from the nearest of five places. Absent = as before. */
+  aa?: boolean;
 }
 
 // ---------------------------------------------------------------- helpers

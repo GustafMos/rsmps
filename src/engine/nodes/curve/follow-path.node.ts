@@ -15,7 +15,7 @@ export default defineNode({
     steps: [
       'Wire a Path into Path (from Draw Path or 3D Path).',
       'Wire the Motion output into the Motion socket of a 3D Object or 3D Character. It now rides the path.',
-      'Laps is how many times it goes round per loop. Turn off Face forward to keep it upright and not turning. For a car or a board on springs, wire Body motion into the body and Motion into the wheels.',
+      'Laps is how many times it goes round per loop. Turn off Face forward to keep it upright and not turning. For a car or a board on springs, wire Body motion into the body and Motion into the wheels (Suspension, under Advanced settings, sets how soft).',
       'On a path with two ends it goes there and back (or choose "Once"). "Starts at" slides where on the path it begins. Ease changes the speed: Gravity speeds up downhill. For wheels, wire Distance into a Group 3D. On a ramp that goes vertical, set Up to Path.',
     ],
     seeAlso: ['path-3d', 'draw-path', 'path-camera', 'group-3d'],
@@ -74,7 +74,7 @@ export default defineNode({
     push: { type: 'number', default: 0, min: 0, max: 1e6, softMax: 10, step: 0.01, label: 'Start speed', hint: 'Path units per second it sets off with. 0 = a small push.', visibleIf: (p) => p.ease === 'gravity' && p.timing === 'real' },
     wait: { type: 'number', default: 0, min: 0, max: 3600, softMax: 10, step: 0.01, unit: 's', label: 'Wait', advanced: true, hint: 'Seconds it stands still before it goes.' },
     stopAt: { type: 'number', default: 0, min: 0, max: 3600, softMax: 10, step: 0.01, unit: 's', label: 'Stop by', advanced: true, hint: 'It coasts to a stop and stands from this second on. 0 = off.' },
-    suspension: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Suspension', hint: 'For the Body motion output: how softly the body hangs on its springs. It dips, pitches and leans as the path tips and the speed changes.' },
+    suspension: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Suspension', advanced: true, hint: 'For the Body motion output: how softly the body hangs on its springs. It dips, pitches and leans as the path tips and the speed changes.' },
     poses: {
       type: 'string',
       kind: 'code',
@@ -101,6 +101,7 @@ export default defineNode({
       visibleIf: (p) => p.face === true,
     },
     wheelbase: { type: 'number', default: 0, min: 0, max: 1e6, softMax: 3, step: 0.01, label: 'Wheelbase', hint: 'For vehicles: the distance between the two axles. Each follows the path on its own, so the body pitches smoothly over bumps and ramps. 0 = off.', visibleIf: (p) => p.face === true },
+    wheelRadius: { type: 'number', default: 0, min: 0, max: 1e6, softMax: 1, step: 0.001, label: 'Wheel radius', aka: ['wheels', 'axle height'], hint: 'With a wheelbase: the path is then the ground the wheels touch, on curves and ramps too. Build the thing with the bottom of its wheels at height 0. 0 = off.', visibleIf: (p) => p.face === true && (p.wheelbase as number) > 0 },
     bank: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Lean into turns', hint: '0 = stays level, 1 = leans like a bike on a bend.', advanced: true, visibleIf: (p) => p.face === true },
   },
   summary: (p, wired) => {
