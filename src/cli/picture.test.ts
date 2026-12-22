@@ -38,7 +38,8 @@ describe('headless pictures', () => {
   it('a raytraced picture past its time comes back with the samples it has', async () => {
     const render = createPictureRenderer(registry, { limitMs: 20000 });
     await render(scene({}), { size: 64 }); // the device
-    const r = await render(scene({ raytraced: true }), { size: 1024, quality: 'good', times: [0, 1] });
+    // far too much for the time given, yet one sample (which cannot be cut short) is quick even on a busy build machine
+    const r = await render(scene({ raytraced: true }), { size: 512, quality: 'good', times: [0, 1] });
     expect(r.png.length).toBeGreaterThan(1000);
     expect(r.warnings.join('\n')).toMatch(/stopped at \d+ of 64 samples|no time for|were drawn in time/);
   }, 60000);

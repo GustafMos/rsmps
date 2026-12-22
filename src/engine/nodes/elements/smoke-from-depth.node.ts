@@ -2,7 +2,8 @@ import { defineNode } from '../../define';
 import { cameraBasis, orbitPosition } from '../../lib/gen-camera';
 import { lampsOf } from '../../lib/lights';
 import { lampSpace } from '../../lib/smoke-depth/lamps';
-import { drawSmoke, EYE, GLOW_DEFAULT, SMOKE_DETAIL, SMOKE_RESOLVE, smokeRun, type SmokeSums } from '../../lib/smoke-depth/sim';
+import { publishView } from '../../lib/live-view';
+import { DETAIL_MOST, drawSmoke, EYE, GLOW_DEFAULT, SMOKE_DETAIL, SMOKE_RESOLVE, smokeRun, type SmokeSums } from '../../lib/smoke-depth/sim';
 import type { CameraValue, ImageValue, MaskValue, ModelValue } from '../../types';
 
 /**
@@ -18,8 +19,15 @@ const ownLight = (p: Record<string, unknown>) => !(Array.isArray(p.__wired) && (
 const GRID_LONG = { phone: 480, normal: 720, high: 960 } as const;
 /** Long side of the grid the guessed back is worked out on. */
 const SHAPE_LONG = 128;
-/** Scene units per picture height when a camera is wired (the picture is 2 units tall, like other 3D things). */
-const WIRED_UNIT = 2;
+/**
+ * Scene units per picture height for a project saved with the old "Use a camera" switch on (`useCamera`, no longer offered). Every other camera
+ * sees the smoke in the lamps' world (`lampSpace`): a default 3D Camera then frames it about like Turn 0, and lamps stay where they are.
+ */
+const OLD_UNIT = 2;
+/** "Detail" of a new node: how many times the fine relief is added again. */
+const DETAIL_DEFAULT = 2;
+/** Share of the last frame's fine relief kept where it has hardly changed: depth models flicker, and "Detail" would show it. */
+const DETAIL_HOLD = 0.75;
 
 /**
  * r = depth, g = depth smoothed without crossing edges (the surface and its slope), b = the mask, a = the depth around (hollows are darker,
@@ -73,6 +81,66 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     if (abs(v - c) < 0.18) { around += v; aw += 1.0; }
   }
   return vec4f(c, sum / w, ${hasMask ? 'textureSampleLevel(onlyHere, smp, uv, 0.0).r' : '1.0'}, around / aw);
+}`;
+
+/**
+ * "Detail": the fine relief, kept apart so it can be added again (sim.ts `lift`). Two passes at half the depth grid: a blur along x, then along
+ * y, that only takes in points that smoke and are about as deep, so nothing leaks over the outline. r of the second = depth minus that smooth
+ * base, faded out near the outline (there the blur sees one side only), and blended with the last frame's where it has hardly changed.
+ */
+const SMOKING = /* wgsl */ `
+fn smoking(uv: vec2f) -> vec2f {
+  let s = textureSampleLevel(prepTex, smp, uv, 0.0);
+  return vec2f(s.g, select(0.0, 1.0, s.g >= u.far && s.g <= u.near && s.b >= 0.5));
+}
+/** Texels between two of the 17 taps: they reach 6 % of the picture height to each side, a nose on a head that fills half of it. */
+fn gap() -> f32 { return max(1.0, f32(textureDimensions(prepTex).y) * 0.004); }`;
+const BASE_X = /* wgsl */ `${SMOKING}
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let c = smoking(uv);
+  let range = max(u.near - u.far, 0.01) * 0.18;
+  var sum = 0.0;
+  var w = 0.0;
+  var there = 0.0;
+  var all = 0.0;
+  for (var i = -8; i <= 8; i++) {
+    let v = smoking(uv + vec2f(f32(i) * gap() / f32(textureDimensions(prepTex).x), 0.0));
+    let near = exp(-f32(i * i) / 24.0);
+    let dv = (v.x - c.x) / range;
+    let k = near * exp(-dv * dv) * v.y;
+    sum += v.x * k;
+    w += k;
+    there += near * v.y;
+    all += near;
+  }
+  return vec4f(select(c.x, sum / w, w > 0.0), there / all, c.y, 1.0);
+}`;
+const DETAIL = /* wgsl */ `${SMOKING}
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let c = smoking(uv);
+  if (c.y < 0.5) { return vec4f(0.0, 0.0, 0.0, 1.0); }
+  let range = max(u.near - u.far, 0.01) * 0.18;
+  var sum = 0.0;
+  var w = 0.0;
+  var there = 0.0;
+  var all = 0.0;
+  for (var i = -8; i <= 8; i++) {
+    let v = textureSampleLevel(across, smp, uv + vec2f(0.0, f32(i) * gap() / f32(textureDimensions(prepTex).y)), 0.0);
+    let near = exp(-f32(i * i) / 24.0);
+    let dv = (v.r - c.x) / range;
+    let k = near * exp(-dv * dv) * v.g * v.b;
+    sum += v.r * k;
+    w += k;
+    there += near * v.g * v.b;
+    all += near;
+  }
+  var d = select(0.0, c.x - sum / w, w > 0.0) * smoothstep(0.5, 0.92, there / all);
+  if (u.hold > 0.0) {
+    let was = textureLoad(before, vec2i(floor(uv * u.size)), 0).r;
+    let moved = (d - was) / 0.05;
+    d = mix(d, was, u.hold * exp(-moved * moved));
+  }
+  return vec4f(d, 0.0, 0.0, 1.0);
 }`;
 
 /**
@@ -191,9 +259,9 @@ export default defineNode({
   guide: {
     does: 'Whatever is in front of the camera turns to smoke that rises and drifts, lit so its shape shows. It smokes as soon as you add it.',
     steps: [
-      'Add it. A head made of smoke already rises; drag Turn to walk all the way round it.',
+      'Add it: a smoking head rises. Press Orbit view on the picture and drag to walk around the smoke; Turn does the same with a slider.',
       'Right-click your camera or video and pick "Turn into smoke". Or wire Live Depth into Depth.',
-      'Move Farthest up until only you are left. Wire Person Mask into Only here to be exact.',
+      'Move Farthest up until only you are left. Wire Person Mask into Only here to be exact. Detail makes nose and lips stand out more.',
       'Set Wind and Light direction (180 lights from behind). Or press Add a light and drag a real lamp on the picture: behind you it rims you.',
     ],
     seeAlso: ['depth-live', 'person-mask', 'light-3d', 'smoke-fire-3d', 'rain-on-depth'],
@@ -204,15 +272,17 @@ export default defineNode({
     image: { type: 'image', label: 'Picture' },
     mask: { type: 'mask', label: 'Only here' },
     lights: { type: 'model', multi: true, label: 'Lights', addLabel: '+ add light' },
-    camera: { type: 'camera', label: 'Camera', visibleIf: (p) => p.useCamera === true },
+    camera: { type: 'camera', label: 'Camera', visibleIf: (p) => p.__advanced === true || p.useCamera === true },
   },
   outputs: { image: { type: 'image', label: 'Image' } },
-  defaultPins: ['near', 'far', 'amount', 'turn', 'wind', 'windDir'],
+  defaultPins: ['near', 'far', 'amount', 'detailBoost', 'turn', 'wind', 'windDir'],
   params: {
     near: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Nearest', hint: 'The nearest depth that smokes (1 = right at the camera, white in the depth map).' },
     far: { type: 'number', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Farthest', hint: 'The farthest depth that smokes. Move it up until only you are left.' },
     amount: { type: 'number', default: 1, min: 0.05, max: 4, softMax: 2.5, step: 0.01, label: 'Amount', hint: 'How thick the smoke is.' },
-    turn: { type: 'number', default: 0, min: -180, max: 180, step: 1, unit: 'deg', label: 'Turn', hint: 'Walk the camera around the smoke. 0 is the view of the picture.' },
+    // a node saved before this setting keeps the depth as it was
+    detailBoost: { type: 'number', default: DETAIL_DEFAULT, absent: 0, min: 0, max: 4, softMax: 3, step: 0.01, label: 'Detail', hint: 'Makes small features like a nose and lips stand out more. 0 leaves the depth as it is.' },
+    turn: { type: 'number', default: 0, min: -180, max: 180, step: 1, unit: 'deg', label: 'Turn', hideWhenWired: 'camera', hint: 'Walk the camera around the smoke. 0 is the view of the picture.' },
     wind: { type: 'number', default: 0, min: 0, max: 2, step: 0.01, label: 'Wind', hint: 'How hard the wind carries the smoke. 0 is still air.' },
     windDir: { type: 'number', default: 0, min: -180, max: 180, step: 1, unit: 'deg', label: 'Wind direction', hint: '0 blows to the right, 90 away from the camera, 180 to the left, -90 toward the camera.' },
     lightDir: { type: 'number', default: -55, min: -180, max: 180, step: 1, unit: 'deg', label: 'Light direction', group: 'Light', visibleIf: ownLight, hint: 'Where the light comes from: 0 from the camera, -90 from the left, 90 from the right, 180 from behind (the smoke glows).' },
@@ -221,9 +291,10 @@ export default defineNode({
     ambient: { type: 'number', default: 0.16, min: 0, max: 1, step: 0.01, label: 'Ambient light', group: 'Light', hint: 'Light from everywhere. Lower gives deeper shadows.' },
     glow: { advanced: true, type: 'number', default: GLOW_DEFAULT, min: 0, max: 1, step: 0.01, label: 'Glow through', group: 'Light', hint: 'How much light comes through the smoke when the light is behind it.' },
     shadows: { advanced: true, type: 'number', default: 1, min: 0, max: 3, softMax: 2, step: 0.01, label: 'Shadows', group: 'Light', hint: 'How much the smoke shades itself. 0 lets the light go everywhere.' },
-    tilt: { advanced: true, type: 'number', default: 0, min: -80, max: 80, step: 1, unit: 'deg', label: 'Tilt', group: 'View', hint: 'Look from above (over 0) or below.' },
-    zoom: { advanced: true, type: 'number', default: 1, min: 0.3, max: 3, step: 0.01, label: 'Zoom', group: 'View' },
-    useCamera: { advanced: true, type: 'bool', default: false, label: 'Use a camera', group: 'View', hint: 'Show a socket where you wire a 3D Camera. It then replaces Turn, Tilt and Zoom.' },
+    tilt: { advanced: true, type: 'number', default: 0, min: -80, max: 80, step: 1, unit: 'deg', label: 'Tilt', group: 'View', hideWhenWired: 'camera', hint: 'Look from above (over 0) or below.' },
+    zoom: { advanced: true, type: 'number', default: 1, min: 0.3, max: 3, step: 0.01, label: 'Zoom', group: 'View', hideWhenWired: 'camera' },
+    // only old projects have it on (a wired camera needs no switch); kept so they load and look as before
+    useCamera: { type: 'bool', default: false, label: 'Use a camera', visibleIf: () => false, hint: 'Only in older projects. A wired 3D Camera is used without it.' },
     relief: { advanced: true, type: 'number', default: 0.6, min: 0, max: 2, step: 0.01, label: 'Relief', group: 'Shape', hint: 'How deep the depth map is in 3D.' },
     thickness: { advanced: true, type: 'number', default: 0.3, min: 0, max: 1, step: 0.01, label: 'Thickness', group: 'Shape', hint: 'How deep the smoke is behind the surface. 0.3 is about as deep as a head.' },
     back: {
@@ -247,7 +318,7 @@ export default defineNode({
       advanced: true,
       type: 'enum',
       default: 'normal',
-      label: 'Detail',
+      label: 'Quality',
       group: 'Quality',
       hint: 'How many particles: Phone 100 thousand, Normal 400 thousand, High 1 million. Phone also draws at a lower resolution.',
       options: [
@@ -285,7 +356,8 @@ export default defineNode({
     if (wired && !wired.has('depth')) return 'Wire Depth to smoke your picture';
     // how many lamps arrive is only known when rendering: the node's note says it
     const range = `Depth ${(p.far as number).toFixed(2)} to ${(p.near as number).toFixed(2)}`;
-    return wired?.has('lights') ? `Lit by your lights · ${range}` : range;
+    const lit = wired?.has('lights') ? `Lit by your lights · ${range}` : range;
+    return wired?.has('camera') ? `View from camera · ${lit}` : lit;
   },
   async render(ctx) {
     const { gpu } = ctx;
@@ -314,6 +386,24 @@ export default defineNode({
     if (depthIn) textures.depthMap = depthIn;
     if (maskIn) textures.onlyHere = maskIn;
     const depth = run.keep('grid', source, still ? 0 : 1, () => gpu.pass({ label: 'depth-smoke-prep', size: grid, format: 'rgba16float', textures, wgsl: prep(!!depthIn, !!maskIn) }), recycle);
+    // "Detail": worked out like the grid; over moving depth it follows on from the frame before (not after a jump, a scrub or a new size)
+    const boost = p.detailBoost;
+    let fine: GPUTexture | null = null;
+    if (boost > 0) {
+      const half = { width: Math.max(16, grid.width >> 1), height: Math.max(16, grid.height >> 1), unit: 1 };
+      const frame = Math.round(t.frame);
+      // a video is worked out once per frame, so drawing the same frame again gives the same picture
+      const key = `${source}|${near}|${far}|${still || live ? '' : frame}`;
+      fine = run.keep('detail', key, live ? 1 : 0, (had) => {
+        const step = frame - run.detailFrame;
+        const follows = !still && !!had && had.width === half.width && had.height === half.height && (step === 1 || (live && step === 0));
+        run.detailFrame = frame;
+        const across = gpu.pass({ label: 'depth-smoke-base', size: half, format: 'rgba16float', textures: { prepTex: { texture: depth } }, uniforms: { near, far }, wgsl: BASE_X });
+        const made = gpu.pass({ label: 'depth-smoke-detail', size: half, format: 'rgba16float', textures: { prepTex: { texture: depth }, across, before: { texture: follows ? had : across.texture } }, uniforms: { near, far, hold: follows ? DETAIL_HOLD : 0 }, wgsl: DETAIL });
+        gpu.recycle(across);
+        return made;
+      }, recycle);
+    }
     let shape: GPUTexture | null = null;
     if (rounded) {
       const small = { width: Math.max(16, Math.round(aspect >= 1 ? SHAPE_LONG : SHAPE_LONG * aspect)), height: Math.max(16, Math.round(aspect >= 1 ? SHAPE_LONG / aspect : SHAPE_LONG)), unit: 1 };
@@ -329,20 +419,28 @@ export default defineNode({
     const scale = Math.min(out.width, out.height) > 480 ? (detail === 'phone' ? 0.375 : 0.5) : 1;
     let sums: SmokeSums | null = null;
 
-    // the camera: its own orbit around the middle of the depth range, or the wired one
-    const wired = p.useCamera ? (ctx.in.camera as CameraValue | null) : null;
+    // the camera: the wired one, or its own orbit around the middle of the depth range
+    const wired = ctx.in.camera as CameraValue | null;
+    // where the smoke stands for a camera: scene units per picture height, and the world depth of the middle of the depth range
+    const old = p.useCamera === true;
+    const space = lampSpace(near, far, p.relief, null);
+    const unit = old ? OLD_UNIT : space.height;
+    const midZ = old ? 0 : space.z;
     const short = Math.min(out.width, out.height);
-    const cam: CameraValue = wired ?? {
+    const own: CameraValue = {
       kind: 'camera',
       projection: 'perspective',
       // Turn 0 puts every point back on the pixel it came from
       fov: (2 * Math.atan(short / (2 * out.height * EYE * p.zoom)) * 180) / Math.PI,
-      orthoSize: 1,
-      position: orbitPosition([0, 0, 0], EYE, p.turn, p.tilt),
-      target: [0, 0, 0],
+      orthoSize: unit,
+      position: orbitPosition([0, 0, midZ], EYE * unit, p.turn, p.tilt),
+      target: [0, 0, midZ],
       roll: 0,
       shift: [0, 0],
     };
+    const cam = wired ?? own;
+    // for the viewer's Orbit view only: start from this view and turn about the same point as Turn
+    publishView(ctx.path, wired ? null : own, own.target);
     const basis = cameraBasis(cam);
     // lamps of Light nodes replace the node's own light, also when all of them are turned down to nothing
     const models = ((ctx.in.lights as (ModelValue | null)[] | null) ?? []).filter((m): m is ModelValue => !!m);
@@ -358,16 +456,17 @@ export default defineNode({
     const drift = 0.45 * p.wind * p.life * 0.7;
     const blow = (p.windDir * Math.PI) / 180;
     const up = 0.15 * p.rise * p.life * 0.7;
-    const front = ((near - far) * p.relief) / 2 + 0.05;
+    const front = ((near - far) * p.relief) / 2 + 0.05 + (boost > 0 ? DETAIL_MOST * (near - far) * p.relief : 0);
     const behind = front + (rounded ? Math.min(0.5, p.thickness) : p.thickness * 0.22);
     const box = {
       center: [(Math.cos(blow) * drift) / 2, up / 2, (behind - front) / 2 + (Math.sin(blow) * drift) / 2],
       half: [aspect * 0.55 + (Math.abs(Math.cos(blow)) * drift) / 2, 0.57 + up / 2, (front + behind) / 2 + (Math.abs(Math.sin(blow)) * drift) / 2],
     };
     await run.ensure(
-      { count: run.count, near, far, relief: p.relief, thickness: p.thickness, rise: p.rise, swirl: p.swirl, life: p.life, wind: p.wind, windDir: p.windDir, seed: p.seed, rounded },
+      { count: run.count, near, far, relief: p.relief, thickness: p.thickness, rise: p.rise, swirl: p.swirl, life: p.life, wind: p.wind, windDir: p.windDir, seed: p.seed, rounded, boost },
       { frame: t.frame, fps: t.fps, speed: p.speed, loopFrames },
       depth,
+      fine,
       shape,
       fromPic ? pic!.texture : null,
       aspect,
@@ -382,7 +481,8 @@ export default defineNode({
           fovTan: Math.tan((Math.min(170, Math.max(1, cam.fov)) * Math.PI) / 360),
           orthoHalf: Math.max(0.001, cam.orthoSize) / 2,
           shift: cam.shift,
-          unit: wired ? WIRED_UNIT : 1,
+          unit,
+          midZ,
           light: [Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)],
           lightColor: p.lightColor as number[],
           ambient: p.ambient,
@@ -392,7 +492,7 @@ export default defineNode({
           glow: p.glow,
           shadows: p.shadows,
           box,
-          lamps: hasLamp ? { list: lamps, space: lampSpace(near, far, p.relief, wired ? WIRED_UNIT : null) } : undefined,
+          lamps: hasLamp ? { list: lamps, space: old && wired ? lampSpace(near, far, p.relief, OLD_UNIT) : space } : undefined,
         });
       },
     );

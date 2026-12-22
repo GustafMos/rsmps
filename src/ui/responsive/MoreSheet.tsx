@@ -11,6 +11,7 @@ import { checkNow, openSupportPage } from '../updateNotice';
 import { newBlankTab, openFeature } from '../store/features';
 import { openHandbook } from '../help/helpStore';
 import { showTab } from './shellStore';
+import { openLayers } from '../layers-panel/layersStore';
 import { pickAndImportFiles } from '../sidebar/pickImport';
 import { hasWhatsNew, openWhatsNew, whatsNewLabel } from '../whats-new/open';
 import { copyText, perfStore, performanceReport, setPerfPanel } from '../viewer/PerfOverlay';
@@ -134,6 +135,7 @@ export function MoreSheet() {
         <Row icon="export" label="Export…" hint="formats and options" onClick={() => ed.openDialog('export')} />
       </Group>
       <Group title="Project">
+        <Row icon="stack" label="Layers" hint="stack pictures" onClick={() => openLayers(app, null, 'phone')} />
         <Row icon="menu" label="Project settings" onClick={() => { ed.select([]); showTab('inspector'); }} />
         <Row icon="stack" label="Presets…" onClick={() => ed.openDialog('presets')} />
         <Row icon="save" label="Save as preset…" onClick={() => ed.openDialog('savePreset')} />

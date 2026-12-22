@@ -48,6 +48,10 @@ const STEP_BYTES = 80;
 const MAX_RUNS = 4;
 /** Radians a second the curl field drifts. */
 const CHURN = 0.7;
+/** The most "Detail" moves the surface, as a share of the depth range that smokes. */
+export const DETAIL_MOST = 0.14;
+/** Fine relief smaller than about this (depth units) is not boosted: one and a half 8-bit levels. */
+export const DETAIL_CORE = 1.5 / 255;
 
 export interface SmokeSim {
   count: number;
@@ -64,6 +68,8 @@ export interface SmokeSim {
   seed: number;
   /** A guessed, closed back (needs the shape texture). */
   rounded: boolean;
+  /** "Detail": how much the fine relief (the detail texture) is added again. 0 = the depth as it is. */
+  boost: number;
 }
 
 export interface SmokeClock {
@@ -111,7 +117,7 @@ struct U {
   dt: f32, windX: f32, windZ: f32, rise: f32,
   swirl: f32, life: f32, thick: f32, relief: f32,
   near: f32, far: f32, eye: f32, aspect: f32,
-  phase: f32, fromPic: f32, rounded: f32, pad1: f32,
+  phase: f32, fromPic: f32, rounded: f32, boost: f32,
 }
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var<storage, read_write> parts: array<Part>;
@@ -120,6 +126,22 @@ struct U {
 @group(0) @binding(4) var shapeTex: texture_2d<f32>;   // r = half thickness (picture heights), g = the front, heavily smoothed, ba = way out at the outline
                                                       // (the corner texel's b is instead the most that half thickness may be)
 @group(0) @binding(5) var shapeSmp: sampler;
+@group(0) @binding(6) var detailTex: texture_2d<f32>;  // r = fine relief: depth minus its surroundings (nose +, eye sockets -), 0 at the outline
+
+/**
+ * What "Detail" adds to the depth at a picture point, in depth units: a soft limit, so nothing spikes. Which points smoke does not change.
+ * Relief of less than about one 8-bit level is cored away first (d³ / (d² + k²), a soft knee): it is the steps of an 8-bit depth picture or
+ * video, which boosted show as rings on anything round. The steps are the same size whatever Nearest and Farthest are, so the knee is too.
+ */
+fn lift(uv: vec2f) -> f32 {
+  if (u.boost <= 0.0) { return 0.0; }
+  let most = ${DETAIL_MOST.toFixed(2)} * max(u.near - u.far, 0.01);
+  let d = textureSampleLevel(detailTex, shapeSmp, uv, 0.0).r;
+  let k = ${DETAIL_CORE.toFixed(6)};
+  return most * tanh(u.boost * d * d * d / (d * d + k * k) / most);
+}
+/** The smoothed depth with "Detail" in it: what particles are born on and lit by. */
+fn surf(uv: vec2f) -> f32 { return at(uv).g + lift(uv); }
 
 /** Depth of the guessed back at a picture point, in scene units (without the floor that keeps it behind the front). */
 fn backZ(uv: vec2f, most: f32) -> vec2f {
@@ -184,14 +206,15 @@ fn main(@builtin(global_invocation_id) id: vec3u, @builtin(num_workgroups) nw: v
       // outside the range, masked away, or a half-way value on the edge of a thing
       if (near < u.far || near > u.near || s.b < 0.5 || abs(s.r - s.g) > 0.06) { continue; }
       let e = max(vec2f(1.0) / vec2f(textureDimensions(depthTex)), vec2f(0.004 / u.aspect, 0.004));
-      let dx = slope(near, at(uv - vec2f(e.x, 0.0)).g, at(uv + vec2f(e.x, 0.0)).g, e.x) / u.aspect;
-      let dy = -slope(near, at(uv - vec2f(0.0, e.y)).g, at(uv + vec2f(0.0, e.y)).g, e.y);
+      let front = near + lift(uv);
+      let dx = slope(front, surf(uv - vec2f(e.x, 0.0)), surf(uv + vec2f(e.x, 0.0)), e.x) / u.aspect;
+      let dy = -slope(front, surf(uv - vec2f(0.0, e.y)), surf(uv + vec2f(0.0, e.y)), e.y);
       // the shading relief is a little deeper than the true one, so small features (a nose, lips) read
       let nrm = normalize(vec3f(-dx * u.relief * 1.7, -dy * u.relief * 1.7, -1.0));
       let mid = (u.near + u.far) * 0.5;
-      var z = (mid - near) * u.relief;
+      var z = (mid - front) * u.relief;
       var face = nrm;
-      var cav = clamp((near - s.a) * 9.0, -0.6, 0.5);
+      var cav = clamp((front - s.a) * 9.0, -0.6, 0.5);
       // how much wider than the face's puffs: what is behind is made of fewer, wider soft ones (small ones would speckle)
       var soft = 0.0;
       if (u.rounded > 0.5) {
@@ -392,7 +415,7 @@ struct V {
   shift: vec2f, radius: f32, fromPic: f32,
   light: vec3f, sigma: f32,
   lightColor: vec3f, glow: f32,
-  smoke: vec3f, pad2: f32,
+  smoke: vec3f, midZ: f32,
   center: vec3f, halfX: f32,
   lRight: vec3f, halfY: f32,
   lUp: vec3f, halfZ: f32,
@@ -436,7 +459,7 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Out {
   if (d.life <= 0.0) { return o; }
   let age = d.pos.w;
   let s = clamp(age / d.life, 0.0, 1.0);
-  let world = d.pos.xyz * u.unit;
+  let world = d.pos.xyz * u.unit + vec3f(0.0, 0.0, u.midZ);
   let rel = world - u.camPos;
   let vz = dot(rel, u.camFwd);
   let short = min(u.size.x, u.size.y);
@@ -494,7 +517,7 @@ ${lamps ? '' : `  // the light that comes straight through, and a little that fi
   }
   let base = select(u.smoke, unpack4x8unorm(d.col).rgb * 1.15, u.fromPic > 0.5);
   o.color = vec4f(base * lit, a);
-  let mid = dot(-u.camPos, u.camFwd);
+  let mid = dot(vec3f(0.0, 0.0, u.midZ) - u.camPos, u.camFwd);
   o.weight = exp(clamp((mid - vz) / (0.055 * u.unit), -7.0, 7.0));
   let corner = vec2f(f32(vi & 1u), f32(vi >> 1u)) * 2.0 - 1.0;
   let pos = center + corner * size;
@@ -572,6 +595,8 @@ export class SmokeRun {
   private gone = false;
   /** Pictures worked out from the depth map, kept while they cannot have changed (`keep`). */
   private readonly kept = new Map<string, { texture: GPUTexture; key: string; age: number }>();
+  /** The frame the kept detail was worked out for (its smoothing over time only follows on). */
+  detailFrame = -2;
   /** How many times each was worked out (tests). */
   readonly made: Record<string, number> = {};
   lastUse = 0;
@@ -590,15 +615,15 @@ export class SmokeRun {
    * The picture `make` gives, worked out only when it can differ from the kept one: `key` names everything it depends on, and `every` says how
    * often it is made anyway (1 = every render, 3 = every third one, 0 = never: the inputs are still).
    */
-  keep(slot: string, key: string, every: number, make: () => { texture: GPUTexture; width: number; height: number }, recycle: (made: { texture: GPUTexture }) => void): GPUTexture {
+  keep(slot: string, key: string, every: number, make: (had: GPUTexture | null) => { texture: GPUTexture; width: number; height: number }, recycle: (made: { texture: GPUTexture }) => void): GPUTexture {
     const had = this.kept.get(slot);
     if (had && had.key === key && (every === 0 || ++had.age < every)) return had.texture;
-    const made = make();
+    const made = make(had?.texture ?? null);
     const { width, height } = made;
     let texture = had?.texture;
     if (!texture || texture.width !== width || texture.height !== height) {
       if (texture) this.gpu.destroyTexture(texture);
-      texture = this.gpu.createTexture({ label: `depth smoke ${slot}`, size: [width, height], format: made.texture.format, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST }, 'smoke');
+      texture = this.gpu.createTexture({ label: `depth smoke ${slot}`, size: [width, height], format: made.texture.format, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC }, 'smoke');
     }
     const enc = this.gpu.device.createCommandEncoder({ label: 'depth smoke keep' });
     enc.copyTextureToTexture({ texture: made.texture }, { texture }, [width, height]);
@@ -609,20 +634,25 @@ export class SmokeRun {
     return texture;
   }
 
+  /** A kept picture as it is now (tests). */
+  peek(slot: string): GPUTexture | null {
+    return this.kept.get(slot)?.texture ?? null;
+  }
+
   /** Bring the smoke to the asked frame against this depth texture, then run `then` before anyone else touches the particles. */
-  ensure<T>(s: SmokeSim, c: SmokeClock, depth: GPUTexture, shape: GPUTexture | null, pic: GPUTexture | null, aspect: number, depthSig: string, then: () => T): Promise<T> {
+  ensure<T>(s: SmokeSim, c: SmokeClock, depth: GPUTexture, detail: GPUTexture | null, shape: GPUTexture | null, pic: GPUTexture | null, aspect: number, depthSig: string, then: () => T): Promise<T> {
     const job = this.queue.then(async () => {
-      await this.advance(s, c, depth, shape, pic, aspect, depthSig);
+      await this.advance(s, c, depth, detail, shape, pic, aspect, depthSig);
       return then();
     });
     this.queue = job.catch(() => undefined);
     return job;
   }
 
-  private async advance(s: SmokeSim, c: SmokeClock, depth: GPUTexture, shape: GPUTexture | null, pic: GPUTexture | null, aspect: number, depthSig: string): Promise<void> {
+  private async advance(s: SmokeSim, c: SmokeClock, depth: GPUTexture, detail: GPUTexture | null, shape: GPUTexture | null, pic: GPUTexture | null, aspect: number, depthSig: string): Promise<void> {
     const plan = smokePlan(s, c);
     const built = `${plan.M}|${plan.dt}|${plan.sub}|${aspect.toFixed(1)}|${s.seed}`;
-    const soft = JSON.stringify([s.near, s.far, s.relief, s.thickness, s.rise, s.swirl, s.life, s.wind, s.windDir, s.rounded, !!pic]);
+    const soft = JSON.stringify([s.near, s.far, s.relief, s.thickness, s.rise, s.swirl, s.life, s.wind, s.windDir, s.rounded, s.boost, !!pic]);
     let delta = this.cur === null || built !== this.built ? null : plan.step - this.cur;
     if (delta !== null && c.loopFrames > 0) delta = ((delta % plan.M) + plan.M) % plan.M;
     // the same frame again with other settings or another depth map: start over. Playing on keeps the particles and uses the new ones.
@@ -648,6 +678,7 @@ export class SmokeRun {
     const picView = this.gpu.view(pic ?? depth);
     const shapeView = this.gpu.view(shape ?? depth);
     const sampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
+    const detailView = this.gpu.view(detail ?? depth);
     const groups: GPUBindGroup[] = [];
     const wg = Math.ceil(this.count / 64);
     const gx = Math.min(wg, 65535);
@@ -664,7 +695,7 @@ export class SmokeRun {
         const o = (j * STRIDE) / 4;
         const t = (((at + j) % plan.M) + plan.M) % plan.M;
         u.set([t, this.count, plan.M, s.seed >>> 0], o);
-        f.set([plan.dt, Math.cos(rad) * s.wind, Math.sin(rad) * s.wind, s.rise, s.swirl, s.life, s.thickness, s.relief, s.near, s.far, EYE, aspect, (2 * Math.PI * cycles * t) / plan.M, pic ? 1 : 0, s.rounded && shape ? 1 : 0, 0], o + 4);
+        f.set([plan.dt, Math.cos(rad) * s.wind, Math.sin(rad) * s.wind, s.rise, s.swirl, s.life, s.thickness, s.relief, s.near, s.far, EYE, aspect, (2 * Math.PI * cycles * t) / plan.M, pic ? 1 : 0, s.rounded && shape ? 1 : 0, detail ? s.boost : 0], o + 4);
         groups[j] ??= device.createBindGroup({
           layout: pipeline.getBindGroupLayout(0),
           entries: [
@@ -674,6 +705,7 @@ export class SmokeRun {
             { binding: 3, resource: picView },
             { binding: 4, resource: shapeView },
             { binding: 5, resource: sampler },
+            { binding: 6, resource: detailView },
           ],
         });
       }
@@ -763,8 +795,9 @@ export interface SmokeView {
   fovTan: number;
   orthoHalf: number;
   shift: readonly number[];
-  /** Scene units per picture height. */
+  /** Scene units per picture height, and the world depth of the middle of the depth range: where the camera sees the smoke. */
   unit: number;
+  midZ: number;
   /** Toward the light (scene space). */
   light: readonly number[];
   lightColor: readonly number[];
@@ -886,7 +919,7 @@ export function drawSmoke(gpu: NodeGpu, run: SmokeRun, width: number, height: nu
     v.shift[0], v.shift[1], RADIUS, v.fromPic ? 1 : 0,
     L[0], L[1], L[2], v.shadows,
     v.lightColor[0], v.lightColor[1], v.lightColor[2], v.glow / GLOW_DEFAULT,
-    v.smoke[0], v.smoke[1], v.smoke[2], 0,
+    v.smoke[0], v.smoke[1], v.smoke[2], v.midZ,
     c[0], c[1], c[2], halfX,
     right[0], right[1], right[2], halfY,
     up[0], up[1], up[2], halfZ,

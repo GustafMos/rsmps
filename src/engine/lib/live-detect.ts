@@ -14,6 +14,7 @@
  * (the nearest one when there is none), and `lag` says how many pictures the source has to be held for that result to be finished.
  * Pictures and lags are counted per `view` (a size the graph is drawn at: the viewer, an output feed), since each keeps its own held pictures.
  */
+import { liveDebug } from './live-debug';
 
 export interface LiveTrackerOptions {
   /** Wall clock in ms (tests pass a fake). Default `performance.now`. */
@@ -194,6 +195,7 @@ export function createLiveTracker<T>(opts: LiveTrackerOptions = {}): LiveTracker
     const d = v.depths;
     // far more in flight than its latency needs, or a queue that keeps growing
     if (v.flying.length > Math.min(MAX_HOLD + 1, Math.max(2 * v.firstLag, v.firstLag + 4)) || (d.length >= 2 * PACE && Math.min(...d.slice(PACE)) - Math.min(...d.slice(0, PACE)) >= GROWTH)) {
+      liveDebug.oneAtATime++;
       v.slow = v.count + v.wait;
       v.wait *= 2;
       v.depths = [];
@@ -282,13 +284,14 @@ export function createLiveTracker<T>(opts: LiveTrackerOptions = {}): LiveTracker
       if (e.sig !== sig) continue;
       if (r.shownStamp !== undefined && e.stamp === r.shownStamp) {
         s.fits++;
+        liveDebug.fits++;
         return e.value;
       }
       // stamps are a rising counter; without them the pictures of this view are counted
       const d = Number.isFinite(shown) && e.stamp !== undefined ? Math.abs(Number(e.stamp) - shown) : e.view === view ? Math.abs(e.start - (v.count - held)) : Infinity;
       if (d < gap || (d === gap && e.order > order)) (best = e.value), (gap = d), (order = e.order);
     }
-    if (r.shownStamp !== undefined) s.misses++;
+    if (r.shownStamp !== undefined) s.misses++, liveDebug.misses++;
     return best;
   }
   async function exact(s: State<T>, v: View, r: LiveRun<T>): Promise<T> {

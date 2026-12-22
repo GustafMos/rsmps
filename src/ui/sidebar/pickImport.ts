@@ -11,7 +11,7 @@ import { takeEditLists } from '../dialogs/openEditList';
 export const IMPORT_ACCEPT = `image/*,video/*,audio/*,.mid,.midi,.glb,.gltf,.vrm,.obj,.cube,.ply,.splat,.srt,.vtt,${EDIT_LIST_EXT.join(',')}`;
 
 /** Add files to the library and say so in a toast. Returns how many were added (0 on failure). */
-export async function importFilesInto(app: AppCtx, files: File[], bin: string | null = null): Promise<number> {
+export async function importFilesInto(app: AppCtx, files: File[], bin: string | null = null, added?: (ids: string[]) => void): Promise<number> {
   if (!files.length) return 0;
   const { io, ed } = app;
   // an edit list among them opens its own dialog; the other files go to the media first, so the list finds them
@@ -19,6 +19,7 @@ export async function importFilesInto(app: AppCtx, files: File[], bin: string | 
   try {
     const infos = await io.library.add(files);
     if (bin) editOrg(app, (o) => moveToBin(o, infos.map((i) => i.id), bin));
+    added?.(infos.map((i) => i.id));
     ed.toast(`Imported ${infos.length} file${infos.length === 1 ? '' : 's'}`, 'ok');
     return infos.length;
   } catch (err) {

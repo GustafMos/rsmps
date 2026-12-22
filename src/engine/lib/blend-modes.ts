@@ -12,6 +12,11 @@ export const BLEND_MODES = [
 
 export type BlendMode = (typeof BLEND_MODES)[number]['value'];
 
+/** Stack Layers only (not Merge): 'replace' is the layer instead of what is below, alpha included (what an effect layer uses). */
+export const STACK_BLEND_MODES = [...BLEND_MODES, { value: 'replace', label: 'Replace' }] as const;
+
+export type StackBlendMode = (typeof STACK_BLEND_MODES)[number]['value'];
+
 /** `blend(mode, below, above)` on straight (not premultiplied) colour. */
 export const BLEND_WGSL = /* wgsl */ `
 fn blend(mode: i32, b: vec3f, f: vec3f) -> vec3f {
