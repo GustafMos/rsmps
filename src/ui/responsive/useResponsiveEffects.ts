@@ -7,7 +7,6 @@ import { applyDeviceDefaults } from './deviceDefaults';
 import { installFocusReveal, installVisualViewportVars } from './keyboardAvoid';
 import { installPageZoomGuard } from './pageZoomGuard';
 import { installLongPress } from './longPress';
-import { installViewerTouch } from './viewerTouch';
 import { dispatchShell, shellStore, showTab, useShell } from './shellStore';
 import { useViewport } from './viewport';
 
@@ -83,24 +82,6 @@ export function useResponsiveEffects(): void {
       stop?.();
     };
   }, [touchy, vp.cls, app, ed, ctl, mode, scanStage]);
-
-  // the viewer: pinch, two-finger pan, double-tap (the viewer may mount after App: wait for it)
-  useEffect(() => {
-    if (!touchy) return;
-    let stop: (() => void) | undefined;
-    let tries = 0;
-    let raf = 0;
-    const attempt = () => {
-      const box = document.querySelector<HTMLElement>('.rs-viewer');
-      if (box) stop = installViewerTouch(box);
-      else if (tries++ < 40) raf = requestAnimationFrame(attempt);
-    };
-    attempt();
-    return () => {
-      cancelAnimationFrame(raf);
-      stop?.();
-    };
-  }, [touchy, mode, scanStage]);
 
   // phone: a readable frame (the project itself is never changed) whenever a different document is shown
   const framed = useRef('');

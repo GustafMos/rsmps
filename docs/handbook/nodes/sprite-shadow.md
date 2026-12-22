@@ -57,3 +57,9 @@ Adds a shadow behind a sprite: a flat drop shadow (the silhouette moved by an of
 - [Autotile](autotile.md)
 - [Pixel Cleanup](clean-pixels.md)
 - [Dither](dither.md)
+
+## See it working
+
+These templates use it. Open one and press play.
+
+- **Sticker sheet** (template): Six drawn stickers with a white rim and a soft shadow on a plain page. Select Six stickers and draw another: it gets the same rim and shadow.

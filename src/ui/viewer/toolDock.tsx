@@ -38,7 +38,7 @@ export function InDock({ children }: { children: ReactNode }) {
 }
 
 /** A "?" button that shows `text` once as a small popover; tap again or anywhere else to close it */
-export function HelpButton({ text }: { text: string }) {
+export function HelpButton({ text, label = 'How to use these handles' }: { text: string; label?: string }) {
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState<CSSProperties>({});
   const btn = useRef<HTMLButtonElement>(null);
@@ -49,7 +49,7 @@ export function HelpButton({ text }: { text: string }) {
   }, [open]);
   return (
     <span className="rs-giz__help" data-nodrag>
-      <button ref={btn} className={`rs-btn rs-btn--ghost rs-giz__helpbtn${open ? ' is-on' : ''}`} aria-label="How to use these handles" aria-expanded={open} title="How to use these handles" onClick={() => {
+      <button ref={btn} className={`rs-btn rs-btn--ghost rs-giz__helpbtn${open ? ' is-on' : ''}`} aria-label={label} aria-expanded={open} title={label} onClick={() => {
         const r = btn.current?.getBoundingClientRect();
         if (r) {
           // above the button when it sits low on the screen (the bar under the picture), else below it
