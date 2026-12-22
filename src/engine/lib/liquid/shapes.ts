@@ -7,8 +7,8 @@ import { buildSdf, isWatertight, meshKey, voxelFor, type ThingMesh } from '../mp
 
 /** Most parts with their own shape; further parts get their box. */
 export const MAX_SHAPES = 8;
-/** Points tried along a fast particle's step (at most). */
-export const PATH_SAMPLES = 8;
+/** Places looked at along a fast particle's step (at most). */
+export const TRACE_STEPS = 16;
 /** Floats of fields the graphics card buffer holds at most (64 MB). */
 export const MAX_FIELD_FLOATS = 16e6;
 /** Voxels across the long side of a field. */

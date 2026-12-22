@@ -19,7 +19,7 @@
  */
 import type { ModelPart, ModelValue } from '../../types';
 import { matrixFromQuat, quatFromEuler, type Quat, type Vec3 } from '../physics/rotation';
-import { MAX_SHAPES, PATH_SAMPLES, shapeFieldOf, type ShapeField } from './shapes';
+import { MAX_SHAPES, TRACE_STEPS, shapeFieldOf, type ShapeField } from './shapes';
 
 export { MAX_SHAPES };
 
@@ -617,7 +617,8 @@ function shapeHit(col: Float32Array, o: number, field: ShapeField, shell: number
   h.vy = col[o + 17] + col[o + 22] * qx - col[o + 20] * qz;
   h.vz = col[o + 18] + col[o + 20] * qy - col[o + 21] * qx;
   if (out * size > 2 * shell + half) {
-    h.sd = 1e9;
+    // at least this far (the tracing of a fast particle steps by it)
+    h.sd = out * size - half;
     h.nx = 0;
     h.ny = 1;
     h.nz = 0;
@@ -705,74 +706,113 @@ export function pushOut(col: Float32Array, n: PackCounts, margin: number, x: num
   return moved;
 }
 
-/** The velocity of the collider a particle at (x, y, z) touches (within 1.5 margins of its surface; the nearest one), or null. */
-export function contactVelocity(col: Float32Array, n: PackCounts, margin: number, x: number, y: number, z: number, out: Float64Array): boolean {
-  let best = margin * 1.5;
+/**
+ * The velocity of the collider a particle at (x, y, z) touches (within `reach` margins of its surface; the nearest one), written to
+ * `out` 0..2; 3..5 the way out of it and 6 the distance, when `out` has room for them.
+ */
+export function contactVelocity(col: Float32Array, n: PackCounts, margin: number, x: number, y: number, z: number, out: Float64Array, reach = 1.5): boolean {
+  let best = margin * reach;
   let found = false;
-  const go = (f: (col: Float32Array, o: number, x: number, y: number, z: number, h: Hit) => void, o: number) => {
-    f(col, o, x, y, z, hit);
-    if (hit.sd < best) {
-      best = hit.sd;
-      out[0] = hit.vx;
-      out[1] = hit.vy;
-      out[2] = hit.vz;
-      found = true;
-    }
+  const take = () => {
+    if (!(hit.sd < best)) return;
+    best = hit.sd;
+    out[0] = hit.vx;
+    out[1] = hit.vy;
+    out[2] = hit.vz;
+    out[3] = hit.nx;
+    out[4] = hit.ny;
+    out[5] = hit.nz;
+    out[6] = hit.sd;
+    found = true;
   };
-  for (let i = 0; i < n.boxes; i++) go(boxHit, i * BOX_V4 * 4);
-  for (let i = 0; i < n.caps; i++) go(capHit, (CAP0 + i * CAP_V4) * 4);
+  for (let i = 0; i < n.boxes; i++) {
+    boxHit(col, i * BOX_V4 * 4, x, y, z, hit);
+    take();
+  }
+  for (let i = 0; i < n.caps; i++) {
+    capHit(col, (CAP0 + i * CAP_V4) * 4, x, y, z, hit);
+    take();
+  }
   for (let i = 0; i < (n.shapes ?? 0); i++) {
     shapeHit(col, (SHAPE0 + i * SHAPE_V4) * 4, n.fields![i], margin, x, y, z, hit);
-    if (hit.sd < best) {
-      best = hit.sd;
-      out[0] = hit.vx;
-      out[1] = hit.vy;
-      out[2] = hit.vz;
-      found = true;
-    }
+    take();
   }
-  for (let i = 0; i < n.bodies; i++) go(bodyHit, (BODY0 + i * BODY_V4) * 4);
+  for (let i = 0; i < n.bodies; i++) {
+    bodyHit(col, (BODY0 + i * BODY_V4) * 4, x, y, z, hit);
+    take();
+  }
   return found;
 }
 
+const near: Hit = { sd: 0, nx: 0, ny: 0, nz: 0, vx: 0, vy: 0, vz: 0 };
+
+/** The closest thing to a point, for tracing: the shapes, and with `solid` the boxes and capsules too. */
+function nearest(col: Float32Array, n: PackCounts, margin: number, x: number, y: number, z: number, solid: boolean): Hit {
+  near.sd = 1e9;
+  const take = () => {
+    if (hit.sd < near.sd) Object.assign(near, hit);
+  };
+  for (let i = 0; solid && i < n.boxes; i++) {
+    boxHit(col, i * BOX_V4 * 4, x, y, z, hit);
+    take();
+  }
+  for (let i = 0; solid && i < n.caps; i++) {
+    capHit(col, (CAP0 + i * CAP_V4) * 4, x, y, z, hit);
+    take();
+  }
+  for (let i = 0; i < (n.shapes ?? 0); i++) {
+    shapeHit(col, (SHAPE0 + i * SHAPE_V4) * 4, n.fields![i], margin, x, y, z, hit);
+    take();
+  }
+  return near;
+}
+
 /**
- * A fast particle must not jump through a thin part: when its step from `x, y, z` to the guess in `p` is longer than half the margin,
- * points along the way are tried; at the first one inside a shape it is put back out and keeps only the part of the rest that runs along
- * the surface. The result is written to `p`. (The card's `sweep` is the same.)
+ * A fast particle must not jump through a thin part: when its step from `x, y, z` to the guess in `p` is longer than half the margin, it
+ * is walked along by the distance to the nearest thing (at least half a margin, TRACE_STEPS places at most). At the first contact it is put
+ * back out and keeps only the part of the rest that runs along the surface; out of places, it stops where it got to. The result is written
+ * to `p`. `solid`: boxes and capsules count too (rain). (The card's `sweep` is the same.)
  */
-export function sweepShapes(col: Float32Array, n: PackCounts, margin: number, x: number, y: number, z: number, p: Float64Array): void {
+export function sweepShapes(col: Float32Array, n: PackCounts, margin: number, x: number, y: number, z: number, p: Float64Array, solid = false): void {
   const dx = p[0] - x;
   const dy = p[1] - y;
   const dz = p[2] - z;
   const len = Math.hypot(dx, dy, dz);
   if (!(len > 0.5 * margin)) return;
-  const steps = Math.min(PATH_SAMPLES, Math.ceil(len / (0.5 * margin)));
-  for (let s = 1; s < steps; s++) {
-    const t = s / steps;
+  let t = 0;
+  let h = nearest(col, n, margin, x, y, z, solid);
+  for (let s = 1; s < TRACE_STEPS; s++) {
+    t += Math.max(h.sd - margin, 0.5 * margin) / len;
+    if (t >= 1) return;
     const qx = x + dx * t;
     const qy = y + dy * t;
     const qz = z + dz * t;
-    for (let i = 0; i < (n.shapes ?? 0); i++) {
-      shapeHit(col, (SHAPE0 + i * SHAPE_V4) * 4, n.fields![i], margin, qx, qy, qz, hit);
-      if (hit.sd >= margin) continue;
-      const k = margin - hit.sd;
-      let rx = p[0] - qx;
-      let ry = p[1] - qy;
-      let rz = p[2] - qz;
-      const into = Math.min(0, rx * hit.nx + ry * hit.ny + rz * hit.nz);
-      rx -= hit.nx * into;
-      ry -= hit.ny * into;
-      rz -= hit.nz * into;
-      p[0] = qx + hit.nx * k + rx;
-      p[1] = qy + hit.ny * k + ry;
-      p[2] = qz + hit.nz * k + rz;
-      return;
-    }
+    h = nearest(col, n, margin, qx, qy, qz, solid);
+    if (h.sd >= margin) continue;
+    const k = margin - h.sd;
+    let rx = p[0] - qx;
+    let ry = p[1] - qy;
+    let rz = p[2] - qz;
+    const into = Math.min(0, rx * h.nx + ry * h.ny + rz * h.nz);
+    rx -= h.nx * into;
+    ry -= h.ny * into;
+    rz -= h.nz * into;
+    p[0] = qx + h.nx * k + rx;
+    p[1] = qy + h.ny * k + ry;
+    p[2] = qz + h.nz * k + rz;
+    return;
   }
+  p[0] = x + dx * t;
+  p[1] = y + dy * t;
+  p[2] = z + dz * t;
 }
 
 /** Share of a contact particle's velocity that becomes the collider's (per substep). */
 export const CONTACT_PULL = 0.3;
+/** Rain sticks: more friction, a wider contact (margins), and drops leaving slower than this (units per second) are held. */
+export const RAIN_PULL = 0.8;
+export const RAIN_REACH = 2.2;
+export const RAIN_HOLD = 0.6;
 
 /** Add what a settled particle at (x, y, z) tells each body near it: the surface level and the flow (fixed-point sums). */
 export function accumulateLevel(bod: Float32Array, nb: number, acc: Int32Array, h: number, x: number, y: number, z: number, vx: number, vy: number, vz: number): void {

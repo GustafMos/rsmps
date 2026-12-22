@@ -2,9 +2,10 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { testGpu } from '../../testing';
 import type { Gpu } from '../../gpu/gpu';
 import type { ModelPart, ModelValue } from '../../types';
-import { collidersFromModels, type ColliderSet } from './colliders';
+import { rainStreaks } from './streaks';
+import { PACK_FLOATS, collidersFromModels, packColliders, sweepShapes, type ColliderSet } from './colliders';
 import { LiquidGpuRun } from './gpu-sim';
-import { LiquidRun, LiquidWorld, type ColliderFeed, type LiquidSpec } from './sim';
+import { LiquidRun, LiquidWorld, RAIN_DROP, rainBorn, type ColliderFeed, type LiquidSpec } from './sim';
 
 const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 let gpu: Gpu;
@@ -155,4 +156,45 @@ describe('rain', () => {
     run.dispose();
     fresh.dispose();
   }, 60_000);
+});
+
+describe('small fast drops', () => {
+  const RAIN: LiquidSpec = { ...SPEC, count: 1500, start: 'rain', volume: 0, height: 2, boxW: 1.45, boxD: 1.45, pour: [-0.1, -0.1] };
+
+  it('keep one small size whatever the amount and quality, and the streaks come after the drops', () => {
+    for (const [count, flow] of [[1500, 0.2], [30000, 3]]) expect(new LiquidWorld({ ...RAIN, count, flow }).d).toBeCloseTo(RAIN_DROP * 1.45, 6);
+    const w = new LiquidWorld(RAIN);
+    for (let f = 0; f < 20; f++) w.step();
+    expect(w.na).toBe(Math.min(w.cap, rainBorn(RAIN, w.cap, 20)));
+    const cur = Float32Array.from([0, 1, 0, 1, 0, 0]);
+    const args = { cur, prev: Float32Array.from([0, 1.1, 0, 1, 0, 0]), spacing: 0.016, frameSeconds: 1 / 30, bornBefore: 2, born: 2, cap: 100, birthSpeed: 3, lowest: -1 };
+    const out = rainStreaks(args);
+    // the first falls at 3 units a second (4 more positions above it), the second rests
+    expect(out.length).toBe(6 * 3);
+    expect(out[4]).toBeGreaterThan(1);
+  });
+
+  it('do not pass through a thin plate', () => {
+    const set = collidersFromModels([lPlate(0.03)]);
+    const w = new LiquidWorld(RAIN);
+    for (let f = 0; f < 45; f++) {
+      w.step(set, set);
+      for (let i = 0; i < w.na; i++) if (w.x[i] < -0.1 && w.x[i] > -0.7 && w.z[i] < -0.1 && w.z[i] > -0.7) expect(w.y[i]).toBeGreaterThan(-0.015);
+    }
+  });
+
+  it('are stopped by a 0.028 thick pipe in one long step', () => {
+    const set = collidersFromModels([torus(0.45, 0.014)]);
+    const col = new Float32Array(PACK_FLOATS);
+    packColliders(set, set, 1, 1 / 30, col);
+    const margin = 0.75 * RAIN_DROP * 1.45;
+    const counts = { boxes: 0, caps: 0, bodies: 0, shapes: 1, fields: set.shapes!.map((x) => x.field) };
+    for (const off of [-0.01, 0, 0.01])
+      for (const from of [0.05, 0.3]) {
+        const p = Float64Array.from([0.45 + off, from - 0.4, 0]);
+        sweepShapes(col, counts, margin, 0.45 + off, from, 0, p);
+        expect(Math.hypot(p[0] - 0.45, p[1])).toBeGreaterThan(0.014);
+        if (off === 0) expect(p[1]).toBeGreaterThan(0);
+      }
+  });
 });

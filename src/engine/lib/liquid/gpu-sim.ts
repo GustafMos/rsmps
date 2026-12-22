@@ -19,9 +19,9 @@
  * checkpoint by simulating forward again (deterministic, so the same numbers), instead of storing every frame like the CPU run.
  */
 import { settleGpu } from '../../gpu/gpu';
-import { MAX_FRAMES, MAXN, RAIN_LIFE, RAIN_SPEED, VMAX, hash, rainDrop, rainSize, type ColliderFeed, type LiquidRunLike, type LiquidSpec } from './sim';
-import { ACC, BODY0, BODY_V4, BODY_FLOATS, BOX_V4, CAP0, CAP_V4, CONTACT_PULL, EMPTY_SET, FIELD0, MAX_FLOATERS, PACK_FLOATS, SETTLED, SHAPE0, SHAPE_V4, Y_FIX, Y_OFF, V_FIX, initBodies, packColliders, type BodyWorld, type ColliderSet } from './colliders';
-import { MAX_FIELD_FLOATS, PATH_SAMPLES, type ShapeField } from './shapes';
+import { MAX_FRAMES, MAXN, RAIN_SPEED, VMAX, hash, rainDrop, rainRate, rainSize, spacingOf, substepsOf, type ColliderFeed, type LiquidRunLike, type LiquidSpec } from './sim';
+import { ACC, BODY0, BODY_V4, BODY_FLOATS, BOX_V4, CAP0, CAP_V4, CONTACT_PULL, RAIN_HOLD, RAIN_PULL, RAIN_REACH, EMPTY_SET, FIELD0, MAX_FLOATERS, PACK_FLOATS, SETTLED, SHAPE0, SHAPE_V4, Y_FIX, Y_OFF, V_FIX, initBodies, packColliders, type BodyWorld, type ColliderSet } from './colliders';
+import { MAX_FIELD_FLOATS, TRACE_STEPS, type ShapeField } from './shapes';
 
 /** What the solver needs of the app's GPU class (the node's `ctx.gpu` has all of it). */
 export interface LiquidGpu {
@@ -65,7 +65,7 @@ const DECL: Record<string, string> = {
   u: `struct U { n: f32, mask: f32, h: f32, h2: f32, c6: f32, cs: f32, rho0: f32, coh: f32,
   eps: f32, dt: f32, damp: f32, g: f32, cap: f32, xc: f32, invh: f32, vmax: f32,
   lox: f32, loy: f32, loz: f32, invdt: f32, hix: f32, hiy: f32, hiz: f32, grid: f32,
-  nbox: f32, ncap: f32, nbod: f32, cm: f32, bfloor: f32, bx0: f32, bx1: f32, bz0: f32, bz1: f32, d: f32, nshp: f32, pad2: f32 };
+  nbox: f32, ncap: f32, nbod: f32, cm: f32, bfloor: f32, bx0: f32, bx1: f32, bz0: f32, bz1: f32, d: f32, nshp: f32, rain: f32 };
 @group(0) @binding(0) var<uniform> u: U;`,
   pos: '@group(0) @binding(1) var<storage, read_write> pos: array<vec4f>;',
   pp: '@group(0) @binding(2) var<storage, read_write> pp: array<vec4f>;',
@@ -197,7 +197,7 @@ fn shapeHit(o: u32, p: vec3f) -> Hit {
   var h: Hit;
   h.v = col[o + 4u].xyz + cross(col[o + 5u].xyz, q);
   h.n = vec3f(0.0, 1.0, 0.0);
-  h.sd = 1e9;
+  h.sd = out * size - half;
   if (out * size > 2.0 * u.cm + half) { return h; }
   let cell = min(vec3u(floor(gc)), vec3u(dims) - 2u);
   let f = gc - vec3f(cell);
@@ -223,23 +223,35 @@ fn shapeHit(o: u32, p: vec3f) -> Hit {
   if (wl > 1e-9) { h.n = w / wl; }
   return h;
 }
-// a fast particle must not jump through a thin shape (colliders.ts sweepShapes)
+// the closest thing to a point, for tracing: the shapes, and for rain the boxes and capsules too
+fn nearest(p: vec3f) -> Hit {
+  var r: Hit;
+  r.sd = 1e9;
+  if (u.rain > 0.5) {
+    for (var i = 0u; i < u32(u.nbox); i++) { let h = boxHit(i * ${BOX_V4}u, p); if (h.sd < r.sd) { r = h; } }
+    for (var i = 0u; i < u32(u.ncap); i++) { let h = capHit(CAP0 + i * ${CAP_V4}u, p); if (h.sd < r.sd) { r = h; } }
+  }
+  for (var i = 0u; i < u32(u.nshp); i++) { let h = shapeHit(SHAPE0 + i * ${SHAPE_V4}u, p); if (h.sd < r.sd) { r = h; } }
+  return r;
+}
+// a fast particle must not jump through a thin part (colliders.ts sweepShapes)
 fn sweep(x: vec3f, p: vec3f) -> vec3f {
   let d = p - x;
   let len = length(d);
   if (!(len > 0.5 * u.cm)) { return p; }
-  let steps = min(${PATH_SAMPLES}u, u32(ceil(len / (0.5 * u.cm))));
-  for (var s = 1u; s < steps; s++) {
-    let q = x + d * (f32(s) / f32(steps));
-    for (var i = 0u; i < u32(u.nshp); i++) {
-      let h = shapeHit(SHAPE0 + i * ${SHAPE_V4}u, q);
-      if (h.sd >= u.cm) { continue; }
-      var r = p - q;
-      r -= h.n * min(0.0, dot(r, h.n));
-      return q + h.n * (u.cm - h.sd) + r;
-    }
+  var t = 0.0;
+  var h = nearest(x);
+  for (var s = 1u; s < ${TRACE_STEPS}u; s++) {
+    t += max(h.sd - u.cm, 0.5 * u.cm) / len;
+    if (t >= 1.0) { return p; }
+    let q = x + d * t;
+    h = nearest(q);
+    if (h.sd >= u.cm) { continue; }
+    var r = p - q;
+    r -= h.n * min(0.0, dot(r, h.n));
+    return q + h.n * (u.cm - h.sd) + r;
   }
-  return p;
+  return x + d * t;
 }
 fn pushOut(p0: vec3f) -> vec3f {
   var p = p0;
@@ -249,14 +261,14 @@ fn pushOut(p0: vec3f) -> vec3f {
   for (var i = 0u; i < u32(u.nbod); i++) { let h = bodyHit(BODY0 + i * ${BODY_V4}u, p); if (h.sd < u.cm) { p += h.n * (u.cm - h.sd); } }
   return p;
 }
-// velocity of the nearest collider within 1.5 margins of p (w = 1 when there is one)
-fn contactVel(p: vec3f) -> vec4f {
-  var best = u.cm * 1.5;
-  var r = vec4f(0.0);
-  for (var i = 0u; i < u32(u.nbox); i++) { let h = boxHit(i * ${BOX_V4}u, p); if (h.sd < best) { best = h.sd; r = vec4f(h.v, 1.0); } }
-  for (var i = 0u; i < u32(u.ncap); i++) { let h = capHit(CAP0 + i * ${CAP_V4}u, p); if (h.sd < best) { best = h.sd; r = vec4f(h.v, 1.0); } }
-  for (var i = 0u; i < u32(u.nshp); i++) { let h = shapeHit(SHAPE0 + i * ${SHAPE_V4}u, p); if (h.sd < best) { best = h.sd; r = vec4f(h.v, 1.0); } }
-  for (var i = 0u; i < u32(u.nbod); i++) { let h = bodyHit(BODY0 + i * ${BODY_V4}u, p); if (h.sd < best) { best = h.sd; r = vec4f(h.v, 1.0); } }
+// the nearest collider within \`reach\` of p (sd stays at reach when there is none)
+fn contact(p: vec3f, reach: f32) -> Hit {
+  var r: Hit;
+  r.sd = reach;
+  for (var i = 0u; i < u32(u.nbox); i++) { let h = boxHit(i * ${BOX_V4}u, p); if (h.sd < r.sd) { r = h; } }
+  for (var i = 0u; i < u32(u.ncap); i++) { let h = capHit(CAP0 + i * ${CAP_V4}u, p); if (h.sd < r.sd) { r = h; } }
+  for (var i = 0u; i < u32(u.nshp); i++) { let h = shapeHit(SHAPE0 + i * ${SHAPE_V4}u, p); if (h.sd < r.sd) { r = h; } }
+  for (var i = 0u; i < u32(u.nbod); i++) { let h = bodyHit(BODY0 + i * ${BODY_V4}u, p); if (h.sd < r.sd) { r = h; } }
   return r;
 }
 fn anyCol() -> bool { return u.nbox + u.ncap + u.nshp + u.nbod > 0.0; }
@@ -279,7 +291,7 @@ const KERNELS: Record<string, KernelDef> = {
   v *= u.damp;
   vel[i] = vec4f(v, 0.0);
   var g1 = pos[i].xyz + v * u.dt;
-  if (u.nshp > 0.0) { g1 = sweep(pos[i].xyz, g1); }
+  if (u.nshp > 0.0 || (u.rain > 0.5 && u.nbox + u.ncap > 0.0)) { g1 = sweep(pos[i].xyz, g1); }
   var p = clampP(g1);
   if (anyCol()) { p = clampP(pushOut(p)); }
   pp[i] = vec4f(p, 0.0);
@@ -480,11 +492,17 @@ var<workgroup> ws: array<u32, ${WG}>;
   let i = g.x;
   if (i >= u32(u.n)) { return; }
   var v = (pp[i].xyz - pos[i].xyz) * u.invdt;
+  let rainy = u.rain > 0.5;
   let sp2 = dot(v, v);
   if (sp2 > u.vmax * u.vmax) { v *= u.vmax / sqrt(sp2); }
   if (anyCol()) {
-    let cv = contactVel(pp[i].xyz);
-    if (cv.w > 0.5) { v += (cv.xyz - v) * ${CONTACT_PULL}; }
+    let reach = u.cm * select(1.5, ${RAIN_REACH}, rainy);
+    let c = contact(pp[i].xyz, reach);
+    if (c.sd < reach) {
+      v += (c.v - v) * select(${CONTACT_PULL}, ${RAIN_PULL}, rainy);
+      let away = dot(v - c.v, c.n);
+      if (rainy && away > 0.0 && away < ${RAIN_HOLD}) { v -= c.n * (away + max(0.0, c.sd - u.cm) * u.invdt); }
+    }
   }
   vel[i] = vec4f(v, 0.0);
 }`,
@@ -746,7 +764,7 @@ export class LiquidGpuWorld {
     this.device = gpu.device;
     const n = Math.max(64, Math.round(spec.count));
     this.cap = n;
-    this.d = Math.cbrt(Math.max(1e-6, spec.volume) / n);
+    this.d = spacingOf(spec, n);
     this.h = this.d * 1.9;
     this.grid = gridFor(n);
     this.c6 = 315 / (64 * Math.PI * Math.pow(this.h, 9));
@@ -755,7 +773,7 @@ export class LiquidGpuWorld {
     const m = Math.ceil(this.h / this.d) + 1;
     for (let i = -m; i <= m; i++) for (let j = -m; j <= m; j++) for (let k = -m; k <= m; k++) rho += this.W((i * i + j * j + k * k) * this.d * this.d);
     this.rho0 = rho;
-    this.substeps = Math.max(1, Math.min(3, Math.round(60 / Math.max(1, spec.fps))));
+    this.substeps = substepsOf(spec.fps);
     this.dt = 1 / Math.max(1, spec.fps) / this.substeps;
     this.batch = Math.max(1, Math.min(16, Math.floor(24e6 / (n * 16))));
     const f = spec.floor;
@@ -883,7 +901,7 @@ export class LiquidGpuWorld {
 
   /** The CPU's `rain`: drops into the ring. */
   private rain(dt: number): void {
-    this.emitAcc += (this.cap / RAIN_LIFE) * dt;
+    this.emitAcc += rainRate(this.spec, this.cap) * dt;
     while (this.emitAcc >= rainSize(this.emitted)) {
       const drop = rainDrop(this.emitted++, this.spec, this.d, dt);
       this.emitAcc -= drop.length;
@@ -973,7 +991,7 @@ export class LiquidGpuWorld {
     uni.set([0.08 / (h * h), this.dt, Math.exp(-(0.05 + 3 * visc * visc) * this.dt), spec.gravity, 0.4 * this.d, 0.015 + 0.85 * visc, 1 / h, VMAX], 8);
     uni.set([this.lo[0], this.lo[1], this.lo[2], 1 / this.dt, this.hi[0], this.hi[1], this.hi[2], this.grid], 16);
     const bw = this.bodyWorld;
-    uni.set([this.nbox, this.ncap, this.nFloaters, this.d * 0.75, bw.floor, bw.x0, bw.x1, bw.z0, bw.z1, this.d, this.nshp, 0], 24);
+    uni.set([this.nbox, this.ncap, this.nFloaters, this.d * 0.75, bw.floor, bw.x0, bw.x1, bw.z0, bw.z1, this.d, this.nshp, spec.start === 'rain' ? 1 : 0], 24);
     this.device.queue.writeBuffer(this.bufs.u, 0, uni);
   }
 

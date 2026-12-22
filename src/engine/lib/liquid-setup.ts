@@ -309,6 +309,12 @@ export function rainParams(b: Bounds): Record<string, unknown> {
   const floor = clip(b.min[1] - 0.3, -50, 50);
   return {
     start: 'rain',
+    // clear water: the plain Water look is too blue and solid for small drops
+    look: 'custom',
+    color: [0.76, 0.86, 0.96, 1],
+    clarity: 1,
+    glossiness: 1,
+    thickness: 0,
     container: 'none',
     floorHeight: floor,
     pourHeight: clip(b.max[1] - floor + 0.7, 0.3, 10),
