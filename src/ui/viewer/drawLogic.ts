@@ -11,7 +11,8 @@ import { wiresInto } from '../../engine/graph';
 import { readRows } from '../../engine/lib/layer-rows';
 import { STACK_ID } from '../../engine/lib/stack-layers';
 import type { GraphDoc } from '../../engine/types';
-import { makeEllipse, makeLine, makeRect, simplify, transform, type Item, type Matrix, type RGBA } from '../../engine/lib/drawing/model';
+import { bounds, makeEllipse, makeLine, makeRect, MAX_ITEMS, MAX_POINTS, readItems, sampleItems, simplify, transform, type Box, type Item, type Matrix, type RGBA } from '../../engine/lib/drawing/model';
+import { flatten, type Line } from '../../engine/lib/drawing/outline';
 import { rowHolds } from '../layers-panel/model';
 
 export const DRAW_TYPE = 'draw';
@@ -125,3 +126,133 @@ export function storedItem(item: Item, brush: Brush, toDrawing: Matrix, toleranc
 
 /** Which pointers draw: once a pen has been seen a finger only moves the picture (a resting palm draws nothing). */
 export const draws = (pointerType: string, penSeen: boolean): boolean => pointerType !== 'touch' || !penSeen;
+
+/* ---- picking single strokes (the Move tool) ---- */
+
+const read = new WeakMap<object, Item[]>();
+let sample: Item[] | undefined;
+/** What the node's `items` setting holds, as items (null = the sample). Kept per list, so an item stays the same object between reads. */
+export function readDrawing(raw: unknown): Item[] {
+  if (raw === null || raw === undefined) return (sample ??= sampleItems());
+  let items = read.get(raw as object);
+  if (!items) read.set(raw as object, (items = readItems(raw)));
+  return items;
+}
+
+/** Curves are cut into pieces at this many steps per drawing unit (flatten works to a fifth of a step). */
+const FINE = 2000;
+const shaped = new WeakMap<Item, { box: Box; lines?: Line[] }>();
+
+/** Is (x, y) on this item? `tol`: how far from a line still counts. All in drawing units. */
+function onItem(item: Item, x: number, y: number, tol: number): boolean {
+  let s = shaped.get(item);
+  if (!s) {
+    const b = bounds([item])!;
+    // (a smooth curve can swing a little past its points)
+    const pad = item.smooth ? 0.1 * Math.max(b.x1 - b.x0, b.y1 - b.y0) : 0;
+    shaped.set(item, (s = { box: { x0: b.x0 - pad, y0: b.y0 - pad, x1: b.x1 + pad, y1: b.y1 + pad } }));
+  }
+  const { box } = s;
+  if (x < box.x0 - tol || x > box.x1 + tol || y < box.y0 - tol || y > box.y1 + tol) return false;
+  const half = (item.width ?? 0) / 2;
+  s.lines ??= item.subs.map((sub) => flatten(sub, !!item.smooth, [FINE, 0, 0, FINE, 0, 0], half * FINE));
+  const px = x * FINE;
+  const py = y * FINE;
+  let winding = 0;
+  let crossings = 0;
+  for (const { p, r, closed } of s.lines) {
+    const n = r.length;
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      const ax = p[i * 2];
+      const ay = p[i * 2 + 1];
+      const dx = p[j * 2] - ax;
+      const dy = p[j * 2 + 1] - ay;
+      // the fill closes every part of it; the line only closes a closed one
+      if (item.fill && ay > py !== p[j * 2 + 1] > py && px < ax + ((py - ay) / dy) * dx) {
+        crossings++;
+        winding += dy > 0 ? 1 : -1;
+      }
+      if (!item.stroke || (i === n - 1 && !closed && n > 1)) continue;
+      const len2 = dx * dx + dy * dy;
+      const t = len2 ? Math.min(1, Math.max(0, ((px - ax) * dx + (py - ay) * dy) / len2)) : 0;
+      if (Math.hypot(px - ax - dx * t, py - ay - dy * t) <= Math.max(r[i] + (r[j] - r[i]) * t, tol * FINE)) return true;
+    }
+  }
+  return !!item.fill && (item.rule === 'evenodd' ? crossings % 2 === 1 : winding !== 0);
+}
+
+/** The topmost stroke or shape at (x, y), in drawing units; erasers cannot be picked. */
+export function hitItem(items: readonly Item[], x: number, y: number, tol: number): string | null {
+  for (let i = items.length - 1; i >= 0; i--) if (!items[i].erase && onItem(items[i], x, y, tol)) return items[i].id;
+  return null;
+}
+
+/** `a` after `b`. */
+export const compose = (a: Matrix, b: Matrix): Matrix => [
+  a[0] * b[0] + a[2] * b[1],
+  a[1] * b[0] + a[3] * b[1],
+  a[0] * b[2] + a[2] * b[3],
+  a[1] * b[2] + a[3] * b[3],
+  a[0] * b[4] + a[2] * b[5] + a[4],
+  a[1] * b[4] + a[3] * b[5] + a[5],
+];
+
+/** Size by `k` and turn `deg` clockwise about (cx, cy), then move by (dx, dy). */
+export function around(cx: number, cy: number, k: number, deg: number, dx = 0, dy = 0): Matrix {
+  const a = (deg * Math.PI) / 180;
+  const cos = Math.cos(a) * k;
+  const sin = Math.sin(a) * k;
+  return [cos, sin, -sin, cos, cx + dx - cos * cx + sin * cy, cy + dy - sin * cx - cos * cy];
+}
+
+/** The picked ones changed by `m` (drawing units, widths follow); every other item is the same object. */
+export const transformPicked = (items: readonly Item[], ids: ReadonlySet<string>, m: Matrix): Item[] => items.map((i) => (ids.has(i.id) ? transform([i], m)[0] : i));
+
+export interface Restyle {
+  color?: RGBA;
+  /** Line width in drawing units. */
+  width?: number;
+  fill?: boolean;
+}
+
+/**
+ * Colour, width and Fill on the picked ones. A new colour goes on the line; the inside follows only when it had the line's colour
+ * (or there is no line), so a two-colour shape stays two-colour. `pen` is used when a shape gets a line it did not have.
+ */
+export function restyle(items: readonly Item[], ids: ReadonlySet<string>, how: Restyle, pen: { color: RGBA; width: number }): Item[] {
+  return items.map((item) => {
+    if (!ids.has(item.id) || item.erase) return item;
+    const next: Item = { ...item };
+    const { color, width, fill } = how;
+    if (color) {
+      if (next.fill && (!next.stroke || next.fill.join() === next.stroke.join())) next.fill = color;
+      if (next.stroke) next.stroke = color;
+    }
+    if (width !== undefined && next.stroke) next.width = width;
+    if (fill === true && !next.fill) {
+      next.fill = next.stroke ?? pen.color;
+      next.subs = next.subs.map((s) => (s.p.length > 4 ? { ...s, closed: true as const } : s));
+    } else if (fill === false && next.fill) {
+      if (!next.stroke) Object.assign(next, { stroke: next.fill, width: pen.width });
+      delete next.fill;
+    }
+    return next;
+  });
+}
+
+/** The picked ones drawn last (on top) or first, keeping their order among themselves. */
+export function reorder(items: readonly Item[], ids: ReadonlySet<string>, to: 'front' | 'back'): Item[] {
+  const a = items.filter((i) => ids.has(i.id));
+  const b = items.filter((i) => !ids.has(i.id));
+  return to === 'front' ? [...b, ...a] : [...a, ...b];
+}
+
+/** Copies of the picked ones, on top and a little down and right; null when the drawing has no room for them. */
+export function duplicate(items: readonly Item[], ids: ReadonlySet<string>, by: number, newId: (i: number) => string): { items: Item[]; ids: string[] } | null {
+  const points = (list: readonly Item[]) => list.reduce((n, i) => n + i.subs.reduce((m, s) => m + s.p.length / 2, 0), 0);
+  const chosen = items.filter((i) => ids.has(i.id));
+  if (items.length + chosen.length > MAX_ITEMS || points(items) + points(chosen) > MAX_POINTS) return null;
+  const copies = transform(chosen, [1, 0, 0, 1, by, by]).map((item, i) => ({ ...item, id: newId(i) }));
+  return { items: [...items, ...copies], ids: copies.map((c) => c.id) };
+}

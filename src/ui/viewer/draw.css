@@ -27,3 +27,5 @@ html:not([data-orient='landscape']) .rs-pshell[data-editing='layers'] .rs-pshell
 html:not([data-orient='landscape']) .rs-pshell:not([data-editing]) .rs-pshell__viewer[data-mode='dock']:has(.rs-draw__tool) { min-height: 340px !important; }
 /* (the "13 px" says what it is; the word would be cut off) */
 .rs-viewer__dock .rs-draw__width .rs-nf__label { display: none; }
+/* the Move tool: takes taps on the whole picture; a drag beside the box still slides it */
+.rs-draw__pick { position: absolute; inset: 0; z-index: 3; touch-action: none; }

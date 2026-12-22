@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { Registry } from '../../engine/define';
 import { addNode, connect, createGraph } from '../../engine/graph';
-import type { Matrix } from '../../engine/lib/drawing/model';
+import { makeEllipse, makeLine, makeRect, sampleItems, type Item, type Matrix } from '../../engine/lib/drawing/model';
 import { registerBuiltins } from '../../engine/nodes';
 import { boxOf, sizePatch, turnPatch } from './box2d';
-import { constrain, draws, drawMatrix, drawTarget, gestureItem, invert, layerFrame, storedItem, type Brush } from './drawLogic';
+import { around, compose, constrain, draws, duplicate, hitItem, readDrawing, reorder, restyle, transformPicked, drawMatrix, drawTarget, gestureItem, invert, layerFrame, storedItem, type Brush } from './drawLogic';
 
 const registry = new Registry();
 registerBuiltins(registry);
@@ -104,5 +104,77 @@ describe('drawing on the picture', () => {
     const bigger = sizePatch('draw', start, box, 2, { x: 900, y: 900 }, true, dims);
     expect(bigger.scale).toBe(2);
     expect(boxOf('draw', { ...start, ...bigger }, dims).centre.y).toBeCloseTo(700);
+  });
+});
+
+describe('picking single strokes', () => {
+  const red: [number, number, number, number] = [1, 0, 0, 1];
+  const blue: [number, number, number, number] = [0, 0, 1, 1];
+  const line = makeLine({ x0: -0.4, y0: 0, x1: 0.4, y1: 0 }, { id: 'line', stroke: red, width: 0.02 });
+  const box = makeRect({ x0: -0.1, y0: -0.1, x1: 0.1, y1: 0.1 }, { id: 'box', fill: blue });
+  const rim = makeRect({ x0: 0.2, y0: 0.2, x1: 0.4, y1: 0.4 }, { id: 'rim', stroke: red, width: 0.01 });
+  const rubber: Item = { id: 'rubber', erase: true, width: 0.5, subs: [{ p: [0, 0] }] };
+  const items = [line, box, rim, rubber];
+  const ids = (...x: string[]) => new Set(x);
+
+  it('takes the topmost, a line within its width or the reach, a filled shape inside, never an eraser', () => {
+    expect(hitItem(items, 0, 0, 0.001)).toBe('box');
+    expect(hitItem(items, 0.3, 0.009, 0.001)).toBe('line');
+    expect(hitItem(items, 0.3, 0.02, 0.001)).toBeNull();
+    expect(hitItem(items, 0.3, 0.02, 0.025)).toBe('line');
+    expect(hitItem(items, 0.3, 0.3, 0.005)).toBeNull(); // the middle of an outline
+    expect(hitItem(items, 0.2, 0.3, 0.005)).toBe('rim');
+  });
+
+  it('follows the fill rule and the curve of a smooth shape', () => {
+    const two = [box.subs[0], makeRect({ x0: -0.05, y0: -0.05, x1: 0.05, y1: 0.05 }, { id: 'x' }).subs[0]];
+    expect(hitItem([{ ...box, subs: two }], 0, 0, 0)).toBe('box');
+    expect(hitItem([{ ...box, subs: two, rule: 'evenodd' }], 0, 0, 0)).toBeNull();
+    const round = makeEllipse({ x0: -0.2, y0: -0.2, x1: 0.2, y1: 0.2 }, { id: 'o', fill: red });
+    expect(hitItem([round], 0.13, 0.13, 0)).toBe('o');
+    expect(hitItem([round], 0.18, 0.18, 0)).toBeNull();
+  });
+
+  it('is quick with a full drawing', () => {
+    const many = Array.from({ length: 5000 }, (_, i) => ({ ...line, id: `n${i}`, subs: [{ p: [i, 5, i + 0.5, 5] }] }));
+    hitItem(many, 0, 5, 0.01);
+    const t = performance.now();
+    for (let i = 0; i < 100; i++) hitItem(many, -3, -3, 0.01);
+    expect(performance.now() - t).toBeLessThan(500);
+  });
+
+  it('changes only the picked ones, and widths follow an even size', () => {
+    const out = transformPicked(items, ids('line'), around(0, 0, 2, 90));
+    expect(out[0].width).toBeCloseTo(0.04);
+    expect(out[0].subs[0].p.map((v) => Math.round(v * 10) / 10)).toEqual([0, -0.8, 0, 0.8]);
+    expect(out[1]).toBe(box);
+    const moved = transformPicked(items, ids('box'), compose(around(0, 0, 1, 0, 0.1, 0), around(0, 0, 1, 0, 0.1, 0)));
+    expect(moved[1].subs[0].p[0]).toBeCloseTo(0.1);
+  });
+
+  it('colour, width and Fill act on the picked ones; a two-colour shape keeps its inside', () => {
+    const pen = { color: blue, width: 0.03 };
+    const both = { ...rim, id: 'both', fill: blue };
+    const [a, b, c] = restyle([line, box, both], ids('line', 'box', 'both'), { color: [0, 1, 0, 1], width: 0.05 }, pen);
+    expect([a.stroke, a.width]).toEqual([[0, 1, 0, 1], 0.05]);
+    expect([b.fill, b.stroke, b.width]).toEqual([[0, 1, 0, 1], undefined, undefined]);
+    expect([c.stroke, c.fill]).toEqual([[0, 1, 0, 1], blue]);
+    expect(restyle([rim], ids('rim'), { fill: true }, pen)[0].fill).toEqual(red);
+    const outline = restyle([box], ids('box'), { fill: false }, pen)[0];
+    expect([outline.fill, outline.stroke, outline.width]).toEqual([undefined, blue, 0.03]);
+  });
+
+  it('reorders and duplicates', () => {
+    expect(reorder(items, ids('line'), 'front').map((i) => i.id)).toEqual(['box', 'rim', 'rubber', 'line']);
+    expect(reorder(items, ids('rim'), 'back').map((i) => i.id)).toEqual(['rim', 'line', 'box', 'rubber']);
+    const d = duplicate(items, ids('box'), 0.05, () => 'copy')!;
+    expect(d.ids).toEqual(['copy']);
+    expect(d.items.at(-1)!.subs[0].p[0]).toBeCloseTo(-0.05);
+    expect(d.items.slice(0, 4)).toEqual(items);
+  });
+
+  it('reads the sample as items with the same ids every time', () => {
+    expect(readDrawing(null)).toBe(readDrawing(undefined));
+    expect(readDrawing(null).map((i) => i.id)).toEqual(sampleItems().map((i) => i.id));
   });
 });

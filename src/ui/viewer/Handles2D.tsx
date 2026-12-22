@@ -38,7 +38,7 @@ function measureText(p: Params): V2 | null {
  * and a drag inside the box to move it. A mouse or one finger. Every drag writes the node's normal settings and is ONE undo step.
  * A setting driven by a wire is shown greyed and does not drag (wires are the only connections).
  */
-export function Handles2D({ nodeId, def, stage, width, height, frame }: { nodeId: string; def: AnyNodeDef; stage: RefObject<HTMLDivElement | null>; width: number; height: number; frame?: { x: number; y: number; w: number; h: number } }) {
+export function Handles2D({ nodeId, def, stage, width, height, frame, slop = 0 }: { nodeId: string; def: AnyNodeDef; stage: RefObject<HTMLDivElement | null>; width: number; height: number; frame?: { x: number; y: number; w: number; h: number }; /** A drag of the box starts only after this many screen px (a shorter one is left to the caller as a tap). */ slop?: number }) {
   const { ed, io } = useApp();
   const node = useEd((s) => s.level.nodes.find((n) => n.id === nodeId));
   const edges = useEd((s) => s.level.edges);
@@ -147,7 +147,9 @@ export function Handles2D({ nodeId, def, stage, width, height, frame }: { nodeId
     e.preventDefault();
     ed.beginHold();
     setBusy(what);
+    let going = what !== 'move' || !slop;
     trackPointer(e.nativeEvent, (ev) => {
+      if (!(going ||= Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) >= slop)) return;
       const r = stageRect();
       if (r) onMove(ev, r);
     }, (_ev, cancelled) => {

@@ -16,9 +16,9 @@ import { getRecentColors } from '../lib/recentColors';
 import { drivenParams } from '../lib/xform3d';
 import { useApp, useEd } from '../store/context';
 import { isDriven } from './box2d';
-import { drawMatrix, draws, gestureItem, invert, layerFrame, storedItem, type Brush, type DrawTool, type Point } from './drawLogic';
+import { drawMatrix, draws, duplicate, gestureItem, invert, layerFrame, readDrawing, reorder, restyle, storedItem, type Brush, type DrawTool, type Point, type Restyle } from './drawLogic';
 import { drawStore, setDraw, useDraw } from './drawStore';
-import { Handles2D } from './Handles2D';
+import { MoveTool } from './PickTool';
 import { keyedSettings, paramsWithKeys } from './keyedHandles';
 import { HelpButton, InDock, useIsPhone } from './toolDock';
 import './draw.css';
@@ -94,7 +94,10 @@ export function DrawTools({ nodeId, fullId, stack, stage, box, width, height, re
   const { tool } = useDraw();
   const def = io.registry.get('draw')!;
   const frame = useDrawFrame(nodeId, fullId, stack, width, height);
-  const cancel = useRef<(() => boolean) | null>(null); // ends the running stroke; true when there was one
+  const cancel = useRef<(() => boolean) | null>(null); // ends the running stroke or drag; true when there was one
+  const pick = usePicked(nodeId, tool);
+  const picking = useRef(pick);
+  picking.current = pick;
 
   // the keys, while the mouse is over the picture: they win over the app's own shortcuts
   useEffect(() => {
@@ -104,15 +107,28 @@ export function DrawTools({ nodeId, fullId, stack, stage, box, width, height, re
     const enter = () => (over = true);
     const leave = () => (over = false);
     const key = (e: KeyboardEvent) => {
-      if (isTypingTarget(e.target) || e.ctrlKey || e.metaKey || document.querySelector('.rs-dlg')) return;
+      if (isTypingTarget(e.target) || document.querySelector('.rs-dlg')) return;
       const k = e.key.toLowerCase();
+      const p = picking.current;
+      // while strokes are picked these are theirs (with the mouse over the picture), never the node's
+      const onPicked =
+        over && p.ids.length && !e.altKey && !document.querySelector('.rs-menu') && !(e.target as Element).closest?.('.rs-cp, [role="dialog"]')
+          ? e.ctrlKey || e.metaKey
+            ? k === 'd' && p.duplicate
+            : k === 'delete' || k === 'backspace'
+              ? p.remove
+              : k === 'escape' && p.none
+          : false;
+      if (onPicked) {
+        if (!cancel.current?.() && !(e.repeat && k !== 'escape')) onPicked();
+      } else if (e.ctrlKey || e.metaKey) return;
       // Escape drops the running stroke; everything else only with the mouse over the picture
-      if (!(k === 'escape' && cancel.current?.())) {
+      else if (!(k === 'escape' && cancel.current?.())) {
         const t = TOOLS.find((x) => x.key === k);
         if (!over) return;
         else if (k === 'alt') return e.preventDefault(); // held to erase: not the browser's menu
         else if (e.altKey) return;
-        else if (k === '[' || k === ']') setDraw({ width: Math.min(0.3, Math.max(0.001, drawStore.get().width * (k === '[' ? 0.8 : 1.25))) });
+        else if (k === '[' || k === ']') p.width(Math.min(0.3, Math.max(0.001, p.shownWidth() * (k === '[' ? 0.8 : 1.25))));
         else if (t) setDraw({ tool: t.id });
         else return;
       }
@@ -132,18 +148,84 @@ export function DrawTools({ nodeId, fullId, stack, stage, box, width, height, re
   return (
     <>
       {tool === 'move' ? (
-        <Handles2D nodeId={nodeId} def={def} stage={stage} width={frame.fw} height={frame.fh} frame={frame} />
+        <MoveTool nodeId={nodeId} def={def} stage={stage} frame={frame} picked={pick.ids} setPicked={pick.set} cancel={cancel} />
       ) : (
         <Strokes nodeId={nodeId} stage={stage} frame={frame} cancel={cancel} />
       )}
       <InDock>
-        <ToolRow nodeId={nodeId} box={box} refit={refit} />
+        <ToolRow nodeId={nodeId} box={box} refit={refit} pick={pick} />
       </InDock>
     </>
   );
 }
 
-type Frame = { fw: number; fh: number; x: number; y: number; w: number; h: number };
+export type Frame = { fw: number; fh: number; x: number; y: number; w: number; h: number };
+
+const newId = (i = 0) => `d${Date.now().toString(36)}${i.toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
+
+/**
+ * The strokes picked with the Move tool (UI state, by item id), and what the tool row and the keys do to them. Dropped with the node
+ * (DrawTools is keyed by it) and with the tool; ids that the drawing no longer has are dropped.
+ */
+function usePicked(nodeId: string, tool: DrawTool) {
+  const { ed } = useApp();
+  const [all, set] = useState<string[]>([]);
+  const raw = useEd((s) => s.level.nodes.find((n) => n.id === nodeId)?.params.items);
+  const scale = useEd((s) => Number(s.level.nodes.find((n) => n.id === nodeId)?.params.scale ?? 1)) || 1;
+  const items = useMemo(() => readDrawing(raw), [raw]);
+  const chosen = useMemo(() => (all.length ? items.filter((i) => all.includes(i.id)) : []), [items, all]);
+  useEffect(() => {
+    if (chosen.length !== all.length) set(chosen.map((i) => i.id));
+  }, [chosen, all]);
+  useEffect(() => set([]), [tool]);
+  const ids = tool === 'move' ? chosen.map((i) => i.id) : [];
+
+  const write = (next: (list: Item[], ids: Set<string>) => Item[], key?: string) => {
+    const node = ed.state.level.nodes.find((n) => n.id === nodeId);
+    if (node) ed.commitLevel(setParam(ed.level, nodeId, 'items', next(readDrawing(node.params.items), new Set(ids))), key);
+  };
+  const style = (how: Restyle, key?: string) => {
+    if (!ids.length) return;
+    const s = drawStore.get();
+    write((list, sel) => restyle(list, sel, how, { color: s.color, width: s.width / scale }), key && `draw-pick:${key}:${ids.join()}`);
+  };
+  /** Short-side units, as the tool row shows it: the first picked line's width, else the pen's. */
+  const shownWidth = () => {
+    const w = chosen.find((i) => i.stroke)?.width;
+    return ids.length && w !== undefined ? w * scale : drawStore.get().width;
+  };
+  return {
+    ids,
+    set,
+    items: ids.length ? chosen : [],
+    shownWidth,
+    color: (color: RGBA) => {
+      setDraw({ color });
+      style({ color }, 'color');
+    },
+    width: (width: number) => {
+      setDraw({ width });
+      style({ width: width / scale }, 'width');
+    },
+    fill: (fill: boolean) => {
+      setDraw({ fill });
+      style({ fill });
+    },
+    duplicate: () => {
+      const made = duplicate(readDrawing(ed.state.level.nodes.find((n) => n.id === nodeId)?.params.items), new Set(ids), 0.03 / scale, newId);
+      if (!made) return ed.toast('This drawing is full. Add another Draw node.', 'info');
+      write(() => made.items);
+      set(made.ids);
+    },
+    order: (to: 'front' | 'back') => write((list, sel) => reorder(list, sel, to)),
+    remove: () => {
+      write((list, sel) => list.filter((i) => !sel.has(i.id)));
+      set([]);
+    },
+    none: () => set([]),
+  };
+}
+type Picked = ReturnType<typeof usePicked>;
 
 /** Draws an item given in frame pixels, opaque (its see-through amount is applied to the whole of it afterwards). */
 function paintItem(ctx: CanvasRenderingContext2D, item: Item, scale: number): void {
@@ -294,7 +376,7 @@ function Strokes({ nodeId, stage, frame, cancel }: { nodeId: string; stage: RefO
     const brush: Brush = { tool, color: s.color, width: s.width * Math.min(fw, fh), fill: s.fill, smooth: s.smooth };
     const pen = e.pointerType === 'pen';
     const points: Point[] = [];
-    const id = `d${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
+    const id = newId();
     const t0 = e.timeStamp;
     let shift = e.shiftKey;
     let item: Item | null = null;
@@ -380,10 +462,10 @@ function Strokes({ nodeId, stage, frame, cancel }: { nodeId: string; stage: RefO
   );
 }
 
-const HELP = 'Draw on the picture. Two fingers zoom and slide it. Once you use a pen, one finger slides too. Fill closes and fills what you draw. Move drags, sizes and turns the whole drawing.';
-const KEYS = ' Keys over the picture: P E L R O V pick a tool, [ and ] change the width, hold Shift for 45° lines, squares and circles, hold Alt to erase.';
+const HELP = 'Draw on the picture. Two fingers zoom and slide it. Once you use a pen, one finger slides too. Fill closes and fills what you draw. Move drags, sizes and turns the whole drawing. With Move, tap one stroke to move only that one; tap empty picture to let go. Color, Width and Fill then change it, and ⋯ duplicates, reorders or deletes it.';
+const KEYS = ' Keys over the picture: P E L R O V pick a tool, [ and ] change the width, hold Shift for 45° lines, squares and circles, hold Alt to erase. With Move: Shift + tap picks more than one, Delete removes, Ctrl/Cmd + D duplicates, Escape lets go.';
 
-function ToolRow({ nodeId, box, refit }: { nodeId: string; box: RefObject<HTMLDivElement | null>; refit: () => void }) {
+function ToolRow({ nodeId, box, refit, pick }: { nodeId: string; box: RefObject<HTMLDivElement | null>; refit: () => void; pick: Picked }) {
   const { ed } = useApp();
   const phone = useIsPhone();
   const bar = useRef<HTMLDivElement>(null);
@@ -405,7 +487,13 @@ function ToolRow({ nodeId, box, refit }: { nodeId: string; box: RefObject<HTMLDi
       fit.current();
     };
   }, [box, phone]);
-  const { tool, color, width, fill, smooth } = useDraw();
+  const pen = useDraw();
+  const { tool, smooth } = pen;
+  // with strokes picked the row shows theirs, and changes them
+  const some = pick.items.length > 0;
+  const color = (some && (pick.items[0].stroke ?? pick.items[0].fill)) || pen.color;
+  const width = pick.shownWidth();
+  const fill = some ? pick.items.every((i) => i.fill) : pen.fill;
   const short = useEd((s) => Math.min(s.graph.project.width, s.graph.project.height));
   const blank = useEd((s) => {
     const items = s.level.nodes.find((n) => n.id === nodeId)?.params.items;
@@ -417,7 +505,7 @@ function ToolRow({ nodeId, box, refit }: { nodeId: string; box: RefObject<HTMLDi
     .slice(0, 3);
   const css = (c: readonly number[]) => ({ ['--c' as string]: hexOf(c) });
   const button = (t: (typeof TOOLS)[number]) => (
-    <button key={t.id} className={`rs-btn rs-btn--ghost rs-draw__tool${tool === t.id ? ' is-on' : ''}`} aria-pressed={tool === t.id} aria-label={t.label} title={`${t.label} (${t.key.toUpperCase()})`} onClick={() => setDraw({ tool: t.id })}>
+    <button key={t.id} className={`rs-btn rs-btn--ghost rs-draw__tool${tool === t.id ? ' is-on' : ''}`} aria-pressed={tool === t.id} aria-label={t.label} title={t.id === 'move' ? 'Move (V): the whole drawing, or tap one stroke' : `${t.label} (${t.key.toUpperCase()})`} onClick={() => setDraw({ tool: t.id })}>
       <Icon name={t.icon} size={18} />
     </button>
   );
@@ -426,14 +514,23 @@ function ToolRow({ nodeId, box, refit }: { nodeId: string; box: RefObject<HTMLDi
   );
   const widthField = (
     <div className="rs-draw__width">
-      <NumberField label="Width" unit="px" integer value={Math.max(1, Math.round(width * short))} min={1} max={Math.round(short * 0.3)} softMax={Math.round(short * 0.1)} step={1} defaultValue={Math.round(0.012 * short)} onChange={(v) => setDraw({ width: v / short })} title="Line width in pixels of the project ([ and ])" />
+      <NumberField label="Width" unit="px" integer value={Math.max(1, Math.round(width * short))} min={1} max={Math.round(short * 0.3)} softMax={Math.round(short * 0.1)} step={1} defaultValue={Math.round(0.012 * short)} onChange={(v) => pick.width(v / short)} title="Line width in pixels of the project ([ and ])" />
     </div>
   );
   const shape = TOOLS.slice(2).find((t) => t.id === tool);
   const fillButton = (
-    <button className={`rs-btn rs-btn--ghost${fill ? ' is-on' : ''}`} aria-pressed={fill} title="Fill: close and fill what you draw; rectangles and ellipses are filled instead of outlined" onClick={() => setDraw({ fill: !fill })}>Fill</button>
+    <button className={`rs-btn rs-btn--ghost${fill ? ' is-on' : ''}`} aria-pressed={fill} title="Fill: close and fill what you draw; rectangles and ellipses are filled instead of outlined" onClick={() => pick.fill(!fill)}>Fill</button>
   );
   const more: MenuItem[] = [
+    ...(some
+      ? [
+          { label: 'Duplicate', icon: 'copy' as const, onClick: () => pick.duplicate() },
+          { label: 'Bring to front', onClick: () => pick.order('front') },
+          { label: 'Send to back', onClick: () => pick.order('back') },
+          { label: 'Delete', icon: 'trash' as const, onClick: pick.remove },
+          { label: 'Select none', onClick: pick.none },
+        ]
+      : []),
     { label: 'Smooth lines', checked: smooth, hint: 'Rounds off what you draw with the Pen and Eraser', onClick: () => setDraw({ smooth: !smooth }) },
     { label: 'Clear drawing', icon: 'trash', disabled: blank, reason: 'Nothing is drawn', onClick: () => ed.commitLevel(setParam(ed.level, nodeId, 'items', [])) },
     ...(phone ? [{ label: 'How to draw', icon: 'help' as const, hint: HELP }] : []),
@@ -458,13 +555,13 @@ function ToolRow({ nodeId, box, refit }: { nodeId: string; box: RefObject<HTMLDi
       {fillButton}
       {!phone &&
         recent.map((c) => (
-          <button key={hexOf(c)} className="rs-draw__swatch rs-draw__swatch--recent" aria-label={`Color ${hexOf(c)}`} title="Used before" style={css(c)} onClick={() => setDraw({ color: [...parseHex(hexOf(c))!.rgb, color[3]] as RGBA })} />
+          <button key={hexOf(c)} className="rs-draw__swatch rs-draw__swatch--recent" aria-label={`Color ${hexOf(c)}`} title="Used before" style={css(c)} onClick={() => pick.color([...parseHex(hexOf(c))!.rgb, color[3]] as RGBA)} />
         ))}
       {!phone && <HelpButton label="How to draw" text={HELP + KEYS} />}
       <MenuButton className="rs-btn rs-btn--ghost rs-btn--icon" ariaLabel="More drawing actions" title="Clear drawing, smooth lines" items={more}>
         <Icon name="more" size={18} />
       </MenuButton>
-      {picker && <ColorPopover anchor={picker} value={color} onChange={(v) => setDraw({ color: [v[0], v[1], v[2], v[3]] })} onClose={() => setPicker(null)} />}
+      {picker && <ColorPopover anchor={picker} value={color} onChange={(v) => pick.color([v[0], v[1], v[2], v[3]])} onClose={() => setPicker(null)} />}
     </div>
   );
 }
