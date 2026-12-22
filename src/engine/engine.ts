@@ -86,6 +86,8 @@ export interface EvalResult {
   errors: Map<string, string>;
   /** Milliseconds spent rendering per node in this call (cache hits absent). */
   timings: Map<string, number>;
+  /** What was asked for changes with time (`ctx.inputVaries`, told to a process job by `ProcessPull.varies`). Absent when it is still. */
+  varies?: boolean;
   /**
    * Node id → note, for nodes that returned a finished but not final picture this time (`RenderCtx.provisional`: a live simulation still
    * catching up). Absent when every node returned what was asked. The player shows the picture, does not store it, and asks again soon.
@@ -808,6 +810,7 @@ export class Engine {
     if (view) target = resolveFlatTarget(view, req.node, req.port, () => undefined);
     const node = target && target.node ? scope.nodes.get(target.node) : undefined;
     let made: { result: NodeResult; port: string } | null = null;
+    let varies = false;
     scope.rootNode = node?.id;
     scope.rootPort = target?.port ?? (node ? (defOf(this.registry, node)?.previewOutput ?? Object.keys(defOf(this.registry, node)?.outputs ?? {})[0]) : undefined);
     let value: Value | null = null;
@@ -830,6 +833,7 @@ export class Engine {
         result = back < 0 ? null : await this.evalNode(node.id, { ...scope, frame: back, seconds: back / project.fps });
       } else result = await this.evalNode(node.id, scope, false, viewPort ? this.partOfPort(scope, node.id, viewPort) : undefined);
       await this.captureFeedback(scope);
+      varies = viewDelayed || !!result?.tv;
       if (def && result) {
         const port = target?.port ?? def.previewOutput ?? Object.keys(def.outputs)[0];
         value = port ? (result.outputs[port] ?? null) : null;
@@ -872,7 +876,7 @@ export class Engine {
     }
     if (view) this.liftGroupErrors(view, scope.errors);
     this.gpu.fence();
-    return { value, errors: scope.errors, timings: scope.timings, ...(this.staticRoot ? { still: true } : {}), ...(this.provisionalNotes.size ? { provisional: this.provisionalNotes } : {}), ...(this.steadyNotes.size ? { notes: new Map(this.steadyNotes) } : {}) };
+    return { value, errors: scope.errors, timings: scope.timings, ...(varies ? { varies } : {}), ...(this.staticRoot ? { still: true } : {}), ...(this.provisionalNotes.size ? { provisional: this.provisionalNotes } : {}), ...(this.steadyNotes.size ? { notes: new Map(this.steadyNotes) } : {}) };
   }
 
   /** Steady notes (`RenderCtx.note`) by node path: set by the render that called it, removed by the next render that did not. */

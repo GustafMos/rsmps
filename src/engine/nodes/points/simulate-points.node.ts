@@ -5,8 +5,9 @@ import { colliderFrom, type ColliderData } from '../../lib/points-sim/collider';
 import { emitterFrom, giveEmitter } from '../../lib/points-sim/emitter';
 import { NO_SLOW, slowFrom } from '../../lib/points-sim/slow';
 import { NO_SHAPE, shapeFrom } from '../../lib/points-sim/spec';
-import { getPointsRun, hasPointsRun, PointsSimRun } from '../../lib/points-sim/run';
-import { MAX_POINTS_LIMIT, expectedAlive, simFrame, type PointsSimSpec } from '../../lib/points-sim/spec';
+import { getPointsRun, hasPointsRun, peekPointsRun, PointsSimRun } from '../../lib/points-sim/run';
+import { MAX_POINTS_LIMIT, dissolveAt, expectedAlive, simFrame, type PointsSimSpec } from '../../lib/points-sim/spec';
+import { seamLoopFrames } from '../../lib/loop-seam';
 import type { ImageValue, PointsValue } from '../../types';
 
 /**
@@ -14,8 +15,11 @@ import type { ImageValue, PointsValue } from '../../types';
  * wired in), pushed by gravity, wind, swirls, a vortex and an attractor, and bounce on the floor. The output is a GPU-only Points wire
  * (PointsValue.gpu): Draw Points shows it with no copy back. Dead or unborn points have size 0, which Draw Points skips.
  *
- * Time: fixed steps (lib/points-sim), frame k = the state after the same number of steps however it is reached (play, scrub, export),
- * the simulation starts again at the start of every loop. Only what is wired in reaches the simulation.
+ * Time: fixed steps (lib/points-sim), frame k = the state after the same number of steps however it is reached (play, scrub, export).
+ * With Loop on the frames repeat every loop. Loop seam = Blend (the default): a fountain that keeps flowing, with no changing input, is
+ * exactly periodic, so there is no seam; other set-ups dissolve into frame 0 over the last moments of the loop (not with a live source:
+ * there the simulation starts again). Start over (and projects from before the setting): the simulation simply starts again. Only what is
+ * wired in reaches the simulation.
  *
  * A wired input that changes (Born from, Bump into picture, Slow down on picture, Pull into shape) does not start the simulation over: the
  * steps that lead into frame f use it as it is at frame f's time (a live source: the newest one). Points alive carry on; new ones are born
@@ -29,7 +33,8 @@ type P = Record<string, unknown>;
 const isRate = (p: P) => p.born !== 'start';
 const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 
-export function specOf(p: P, fps: number, collide = false, collideShape = false, slow = false): PointsSimSpec {
+/** `loopFrames` > 0 (see `seamLoopFrames`): a flowing fountain is made periodic over that many frames. */
+export function specOf(p: P, fps: number, collide = false, collideShape = false, slow = false, loopFrames = 0): PointsSimSpec {
   const wind = [num(p.windX, 1), num(p.windY, 0), num(p.windZ, 0)];
   const wl = Math.hypot(wind[0], wind[1], wind[2]) || 1;
   const ws = num(p.windStrength, 0);
@@ -74,11 +79,14 @@ export function specOf(p: P, fps: number, collide = false, collideShape = false,
     shape: collideShape,
     shapeSnap: Math.max(0, Math.min(1, num(p.shapeSnap, 0.5))),
     fps: Math.max(1, fps),
+    ...(loopFrames > 0 && p.born !== 'start' && p.flowing !== false ? { loopSteps: loopFrames * Math.max(1, Math.min(8, Math.round(num(p.substeps, 1)))) } : {}),
   };
 }
 
 /** What a stored cache depends on: every setting that changes the numbers, plus what feeds the emitter and the frame rate. */
-const processSig = (p: P, inputSig: string, fps: number, collideSig = '', slowSig = '') => JSON.stringify({ spec: { ...specOf(p, 0, !!collideSig, false, !!slowSig), fps }, emitter: inputSig, collide: collideSig, slow: slowSig });
+const processSig = (p: P, inputSig: string, fps: number, collideSig = '', slowSig = '') => JSON.stringify({ spec: { ...specOf(p, 0, !!collideSig, false, !!slowSig), fps }, emitter: inputSig, collide: collideSig, slow: slowSig, ...(p.loopSeam === 'blend' ? { seam: 'blend' } : {}) });
+/** What the stored frames must carry: the process signature and frame rate, and the loop length when they were made to blend over it. */
+const cacheSig = (sig: string, fps: number, loopFrames: number) => `${sig}|${fps}${loopFrames > 0 ? `|loop:${loopFrames}` : ''}`;
 
 const short = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : n >= 1e4 ? `${Math.round(n / 1e3)}k` : Math.round(n).toLocaleString('en-US'));
 
@@ -168,6 +176,19 @@ export default defineNode({
     },
     flowing: { advanced: true, type: 'bool', default: true, label: 'Flowing at start', group: 'Quality', hint: 'On: the fountain has been running for one lifespan when the project starts, so the first picture is already full. Off: it starts empty.', visibleIf: isRate },
     sourceSize: { advanced: true, type: 'number', default: 0.25, min: 0, max: 5, softMax: 2, step: 0.01, label: 'Fountain width', group: 'Quality', hint: 'How wide the built-in fountain is. Only used when nothing is wired into Born from.' },
+    loopSeam: {
+      advanced: true,
+      type: 'enum',
+      default: 'blend',
+      absent: 'restart', // projects saved before this setting start over at every loop, as before
+      label: 'Loop seam',
+      group: 'Quality',
+      hint: 'What happens when Loop brings you back to the start. Blend: a flowing fountain carries on with no jump; a burst, a shape or a moving input dissolves into how it looks at the start. Start over: the points jump back to the start. No effect with Loop off or a live source.',
+      options: [
+        { value: 'blend', label: 'Blend' },
+        { value: 'restart', label: 'Start over' },
+      ],
+    },
     substeps: { advanced: true, type: 'number', default: 1, min: 1, max: 8, step: 1, integer: true, label: 'Substeps', group: 'Quality', hint: 'Calculation steps per frame. More is more exact for fast points and floor bounces but slower.' },
     seed: { advanced: true, type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Seed', group: 'Quality', hint: 'A different number gives a different random fountain.' },
   },
@@ -181,7 +202,8 @@ export default defineNode({
     signature: (p, inputs) => processSig(p as P, inputs.points ?? '', 30, inputs.collide ?? '', inputs.slow ?? ''),
     estimate: (p, project) => cacheEstimate(specOf(p as P, project.fps, false), Math.max(1, Math.round(project.duration * project.fps))),
     async run(job) {
-      return runPointsCache(job, specOf(job.params as P, job.fps), `${job.signature}|${job.fps}`);
+      const loopFrames = seamLoopFrames((job.params as P).loopSeam, job.loop, job.loopSeconds ?? job.duration, job.fps);
+      return runPointsCache(job, specOf(job.params as P, job.fps, false, false, false, loopFrames), cacheSig(job.signature, job.fps, loopFrames), loopFrames);
     },
   },
   heavy: {
@@ -212,22 +234,23 @@ export default defineNode({
     const shapeSig = ctx.inputSignature('shape', { ignoreLiveTick: true });
     const slowSig = ctx.inputSignature('slow', { ignoreLiveTick: true });
     const emitterSig = ctx.inputSignature('points', { ignoreLiveTick: true });
-    const spec = specOf(p, fps, !!collideSig, !!shapeSig, !!slowSig);
+    const loopFrames = p.loopSeam === 'blend' && ctx.time.loop ? seamLoopFrames(p.loopSeam, true, ctx.time.loopSeconds, fps) : 0;
+    const periodic = specOf(p, fps, !!collideSig, !!shapeSig, !!slowSig, loopFrames);
     const frame = simFrame(ctx.time);
     const runSig = `${emitterSig}${collideSig ? `|solid:${collideSig}` : ''}${shapeSig ? `|shape:${shapeSig}` : ''}${slowSig ? `|slow:${slowSig}` : ''}`;
     const ps = ctx.process;
     const background = ps?.background === true;
-    const value = (gpu: NonNullable<PointsValue['gpu']>): PointsValue => ({ kind: 'points', count: spec.maxPoints, P: new Float32Array(0), attrs: {}, gpu });
+    const value = (gpu: NonNullable<PointsValue['gpu']>): PointsValue => ({ kind: 'points', count: periodic.maxPoints, P: new Float32Array(0), attrs: {}, gpu });
     // the stored frames know nothing of a shape (it can be animated), so with a shape wired the points are always calculated live
     if (ps && !shapeSig && (p.simulation === 'cache' || background)) {
       // the stored frames have no velocity: this path never allocates the velocity texture
-      const stored = gpuPointsTextures(ctx.gpu, spec.maxPoints, false);
+      const stored = gpuPointsTextures(ctx.gpu, periodic.maxPoints, false);
       // (the job's signature is made of the inputs' full ones)
-      const sig = `${processSig(p, ctx.inputSignature('points'), 30, collideSig, ctx.inputSignature('slow'))}|${fps}`;
-      if (await showCachedFrame(ctx.gpu, ps, spec, sig, frame, stored, background)) return { points: value(stored) };
+      const sig = cacheSig(processSig(p, ctx.inputSignature('points'), 30, collideSig, ctx.inputSignature('slow')), fps, loopFrames);
+      if (await showCachedFrame(ctx.gpu, ps, periodic, sig, frame, stored, background)) return { points: value(stored) };
       if (background) return { points: { kind: 'points', count: 0, P: new Float32Array(0), attrs: {} } as PointsValue };
     }
-    const tex = gpuPointsTextures(ctx.gpu, spec.maxPoints, true);
+    const tex = gpuPointsTextures(ctx.gpu, periodic.maxPoints, true);
     const alloc = { create: (d: GPUBufferDescriptor) => ctx.gpu.createBuffer(d, 'points-sim'), destroy: (b: GPUBuffer) => ctx.gpu.destroyBuffer(b), createTexture: (d: GPUTextureDescriptor) => ctx.gpu.createTexture(d, 'points-sim'), destroyTexture: (t: GPUTexture) => ctx.gpu.destroyTexture(t) };
     type Source = 'points' | 'collide' | 'shape' | 'slow';
     type Seconds = { seconds: number };
@@ -239,12 +262,27 @@ export default defineNode({
       return ctx.inputVaries(name) ? { mode: 'timed', value: null } : { mode: null, value: got };
     };
     const isPicture = (v: unknown): v is ImageValue => !!v && (v as { kind?: string }).kind === 'image';
+    const lookAll = async () => ({
+      born: await look('points', emitterSig),
+      wall: await look('collide', collideSig),
+      shaping: await look('shape', shapeSig),
+      slowing: await look('slow', slowSig),
+    });
+    // The fountain is periodic only while no wired input changes. That is found by looking at the inputs when a run is made; after that the
+    // kept run remembers it (`follows`), so a frame costs no extra pull.
+    let spec = periodic;
+    let looked: Awaited<ReturnType<typeof lookAll>> | null = null;
+    if (!hasPointsRun(ctx.gpu.device, ctx.path, periodic, runSig)) {
+      const plain = periodic.loopSteps ? specOf(p, fps, !!collideSig, !!shapeSig, !!slowSig) : periodic;
+      if (peekPointsRun(ctx.gpu.device, ctx.path, plain, runSig)?.follows) spec = plain;
+      else {
+        looked = await lookAll();
+        if (Object.values(looked).some((l) => l.mode)) spec = plain;
+      }
+    }
     let made: PointsSimRun | null = null;
-    if (!hasPointsRun(ctx.gpu.device, ctx.path, spec, runSig)) {
-      const born = await look('points', emitterSig);
-      const wall = await look('collide', collideSig);
-      const shaping = await look('shape', shapeSig);
-      const slowing = await look('slow', slowSig);
+    if (looked) {
+      const { born, wall, shaping, slowing } = looked;
       // points that already live on the card are handed over there, after the run is made
       const onCard = born.value as PointsValue | null;
       const emitter = born.mode ? 'moving' : onCard?.gpu ? null : await emitterFrom(ctx.gpu, onCard);
@@ -285,7 +323,9 @@ export default defineNode({
       : undefined;
     await run.ensure(frame, follow, ctx.quality === 'final' ? Infinity : PICTURES_PER_RENDER);
     if (run.frame < frame) ctx.provisional(`Catching up · frame ${run.frame} of ${frame}`);
-    run.solver.copyToTextures(tex);
+    // a fountain that is exactly periodic has no seam to blend (unless a shape pulls it, whose strength the warm-up cannot know)
+    const u = (spec.loopSteps && !shapeSig) || run.frame !== frame ? 0 : dissolveAt(spec, loopFrames, frame);
+    run.solver.copyToTextures(tex, u > 0 && run.dissolve(u));
     return { points: value(tex) };
   },
 });

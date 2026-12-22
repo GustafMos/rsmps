@@ -29,6 +29,7 @@ Puts a cape on a 3D Character. It hangs from the shoulders, follows the body and
 - **Wind direction**: Which way the wind comes from, around the character. 0 = from the front (the cape streams out behind), 80 = from its left side (the cape shows beside it from the front), 180 = from behind, -90 = from its right. Starts at 15 degrees. Goes from -180 to 180.
 - **Gusts**: 0 = steady wind. Higher = the wind swells and drops and the cape ripples more. Starts at 0.3. Goes from 0 to 1.
 - **Quality**: Phone is fastest; High looks smoothest. Choices: Phone; Normal; High. Starts as Normal.
+- **Loop seam** _(advanced)_: What happens when Loop brings you back to the start. Blend: the last moments ease into how the loop begins, so the cape never jumps. Start over: it jumps back to the start. No effect with Loop off. Choices: Blend; Start over. Starts as Blend.
 - **Light azimuth** _(advanced)_: Left to right. Starts at -35 degrees. Goes from -180 to 180.
 - **Light height** _(advanced)_: Starts at 40 degrees. Goes from -90 to 90.
 - **Ambient light** _(advanced)_: Starts at 0.35. Goes from 0 to 1.

@@ -24,11 +24,11 @@ struct U {
   h: vec4f,  // own colour
   i: vec4f,  // fountain centre x, y, z, radius
   q: vec4u,  // max slots, emitter points, birth from, birth to
-  r: vec4u,  // seed, mode (0 start, 1 rate), flags (1 colour from emitter, 2 size from emitter, 4 normals), 0
+  r: vec4u,  // seed, mode (0 start, 1 rate), flags (1 colour from emitter, 2 size from emitter, 4 normals), periodic: slot offset
   s: vec4f,  // picture solid: cell size (scene units), thickness, grip, leave at the frame edge (1/0)
   t: vec4f,  // picture solid: grid width, height (cells), half width, half height (scene units)
-  v: vec4f,  // pull into shape: strength 0..1, spring stiffness (per second), 0, 0
-  w: vec4u,  // pull into shape: points in the shape, texture width, 0, 0
+  v: vec4f,  // pull into shape: strength 0..1, spring stiffness (per second); periodic fountain: where the swirls are on their circle (x, y)
+  w: vec4u,  // pull into shape: points in the shape, texture width; periodic fountain: slots per point (0 = ring), this loop's one
   x: vec4f,  // slow down on picture: grid width, height (cells), half width, half height (scene units)
   y: vec4f,  // slow down on picture: cell size (scene units), hold 0..1, how far below to look for a bright contour, 0
 };
@@ -48,7 +48,7 @@ fn rnd(h: u32, salt: u32) -> f32 { return f32(pcg(h + salt * 0x9e3779b9u) >> 8u)
 fn slotIndex(gid: vec3u, nwg: vec3u) -> u32 { return gid.y * (nwg.x * 64u) + gid.x; }
 `;
 
-export const BIRTH = HEAD + /* wgsl */ `
+const BIRTH_BASE = HEAD + /* wgsl */ `
 @group(0) @binding(5) var<storage, read> emP: array<vec4f>;
 @group(0) @binding(6) var<storage, read> emN: array<vec4f>;
 @group(0) @binding(7) var<storage, read> emC: array<vec4f>;
@@ -104,6 +104,42 @@ fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(num_workgroups) nwg:
   col[s] = c;
   mt[s] = vec4f(life, max(sz, 1e-6), c.a, 0.0);
 }
+`;
+export const BIRTH = BIRTH_BASE;
+/**
+ * Births of a periodic fountain: [a, b) number the points within the loop (their random numbers repeat each loop). Which slot such a point
+ * takes: with w.z > 0 (there are slots enough) point k has w.z slots of its own, one per loop it can stay alive for, and takes number w.w
+ * of them this loop, so it keeps its place in the drawing order; with w.z = 0 the slots are the usual ring, r.w further on. The point's
+ * number is kept in mt.w (the picture wall's rest distance must not depend on which slot it landed in).
+ * Separate text so the plain birth shader, and every old project, stays exactly as it was.
+ */
+export const BIRTH_LOOP = BIRTH_BASE
+  .replace(
+    /let d = [^\n]*\n\s*if \(d >= b - a\) \{ return; \}\n\s*let k = b - 1u - d;/,
+    `var k: u32;
+  if (P.w.z > 0u) {
+    if (s % P.w.z != P.w.w) { return; }
+    k = s / P.w.z;
+    if (k < a || k >= b) { return; }
+  } else {
+    let d = (((b - 1u + P.r.w) % M) + M - s) % M;
+    if (d >= b - a) { return; }
+    k = b - 1u - d;
+  }`,
+  )
+  .replace('mt[s] = vec4f(life, max(sz, 1e-6), c.a, 0.0);', 'mt[s] = vec4f(life, max(sz, 1e-6), c.a, f32(k + 1u));');
+
+const SWIRL = /* wgsl */ `  if (P.c.w != 0.0) {
+    let q = p * P.d.x + vec3f(0.0, -t * P.d.y, t * P.d.y * 0.6);
+    acc += curlNoise(q) * (P.c.w * P.d.x);
+  }
+`;
+// periodic fountain: the swirls change by moving once round a circle per loop, at the same pace, instead of drifting off for ever. The place
+// on the circle is worked out per step on the processor, so this costs the graphics card nothing extra.
+const SWIRL_LOOP = /* wgsl */ `  if (P.c.w != 0.0) {
+    let q = p * P.d.x + vec3f(P.v.z, P.v.w, -0.6 * P.v.w);
+    acc += curlNoise(q) * (P.c.w * P.d.x);
+  }
 `;
 
 const STEP_BODY = HEAD + /* wgsl */ `
@@ -168,10 +204,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(num_workgroups) nwg:
   var v = vv.xyz;
   let t = P.a.y;
   var acc = vec3f(0.0, -P.b.z, 0.0) + P.c.xyz;
-  if (P.c.w != 0.0) {
-    let q = p * P.d.x + vec3f(0.0, -t * P.d.y, t * P.d.y * 0.6);
-    acc += curlNoise(q) * (P.c.w * P.d.x);
-  }
+//@SWIRL
   if (P.d.z != 0.0) {
     let r = vec2f(p.x - P.d.w, p.z - P.e.x);
     let dist = length(r);
@@ -307,9 +340,12 @@ const SHAPE_FORCE = /* wgsl */ `
 const SHAPE_DAMP = /* wgsl */ `
   if (pull > 0.0) { v *= exp(-2.0 * P.v.y * pull * dt); }`;
 /** The integrate step for this combination of a picture wall, a shape to be pulled into and a picture to slow down on. */
-export function stepCode(solid: boolean, shape: boolean, slow: boolean): string {
-  let b = STEP_BODY.replace('//@DECL', solid ? SOLID_DECL : '').replace('//@FLAT', solid ? SOLID_FLAT : '').replace('//@SOLID', solid ? SOLID_STEP : '');
+export function stepCode(solid: boolean, shape: boolean, slow: boolean, loop = false): string {
+  let b = STEP_BODY.replace('//@SWIRL\n', loop ? SWIRL_LOOP : SWIRL);
+  b = b.replace('//@DECL', solid ? SOLID_DECL : '').replace('//@FLAT', solid ? SOLID_FLAT : '').replace('//@SOLID', solid ? SOLID_STEP : '');
   b = b.replace('//@SLOWDECL', slow ? SLOW_DECL : '').replace('//@SLOW', slow ? SLOW_STEP : '');
+  // periodic: the rest distance on the wall goes with the point's number in the loop, not with the slot it happens to use
+  if (loop) b = b.replace('rnd(pcg(s + 12345u), 9u)', 'rnd(pcg(select(s, u32(m.w) - 1u, m.w > 0.5) + 12345u), 9u)');
   return shape ? b.replace('//@SHAPEDECL', SHAPE_DECL).replace('//@SHAPEDAMP', SHAPE_DAMP).replace('//@SHAPE', SHAPE_FORCE) : b.replace('//@SHAPEDECL', '').replace('//@SHAPEDAMP', '').replace('//@SHAPE', '');
 }
 export const STEP = stepCode(false, false, false);

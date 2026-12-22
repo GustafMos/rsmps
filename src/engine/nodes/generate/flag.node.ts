@@ -5,7 +5,8 @@ import { rgba } from '../../lib/gen-common';
 import type { ModelMaterial } from '../../lib/gen-model';
 import { renderModelParts } from '../../lib/model-render';
 import { modelPart, modelValue, type ModelPartParams } from '../../lib/model-value';
-import { clothSignature, getClothRun } from '../../lib/cloth/run';
+import { blendedPositions, clothSignature, getClothRun } from '../../lib/cloth/run';
+import { seamFrames } from '../../lib/loop-seam';
 import { fabricOf, qualityOf } from '../../lib/cloth/presets';
 import { flagFrame, flagLayout, flagMesh, poleMesh, type FlagSpec } from '../../lib/cloth/flag';
 import type { ModelPart } from '../../types';
@@ -16,7 +17,8 @@ import { neuralClothFrame, neuralClothSignature, neuralEstimate, NEURAL_PROCESS,
  * no wires needed. A picture or video wired into "Flag picture" is printed on the cloth (the picture's shape sets the flag's shape).
  *
  * It is one pure function of its settings and the frame: the cloth is simulated from frame 0 and every frame is kept (lib/cloth/run.ts,
- * like the Physics node), so playing, scrubbing and exporting give the same flag. With Loop on the flag starts over at every loop.
+ * like the Physics node), so playing, scrubbing and exporting give the same flag. With Loop on the frames repeat every loop; Loop seam =
+ * Blend (the default) eases the end of the loop into its start, Start over (and projects from before the setting) jumps back.
  * The 3D Model output is the flag (and the pole) in a FIXED frame, so a 3D Scene frames it without shaking. A wired picture travels
  * with the model as a Material's Color map on the cloth part (ModelPart.material), which the 3D Scene draws.
  */
@@ -92,6 +94,19 @@ export default defineNode({
       ],
     },
     width: { type: 'number', default: 1.5, min: 0.3, max: 6, step: 0.05, label: 'Width', hint: 'How wide the flag is, in metres. The height follows the picture\'s shape.' },
+    loopSeam: {
+      advanced: true,
+      type: 'enum',
+      default: 'blend',
+      absent: 'restart', // projects saved before this setting start over at every loop, as before
+      label: 'Loop seam',
+      group: 'Quality',
+      hint: 'What happens when Loop brings you back to the start. Blend: the last moments ease into how the loop begins, so the flag never jumps. Start over: it jumps back to the start. No effect with Loop off.',
+      options: [
+        { value: 'blend', label: 'Blend' },
+        { value: 'restart', label: 'Start over' },
+      ],
+    },
     pole: { type: 'bool', default: true, label: 'Pole', hint: 'Show the flagpole. Off: just the cloth.' },
     quality: {
       type: 'enum',
@@ -159,14 +174,16 @@ export default defineNode({
     const c = flagCloth(p, fps, pic && pic.height > 0 ? pic.width / pic.height : 1.5);
     const { spec, layout } = c;
 
-    // the cloth: from frame 0, one step per frame, every frame kept; a looping project starts over each loop
+    // the cloth: from frame 0, one step per frame, every frame kept; a looping project shows the same frames each loop
     const total = Math.max(1, Math.round(ctx.time.loopSeconds * fps));
     const frame = ctx.time.loop ? ((ctx.time.frame % total) + total) % total : ctx.time.frame;
     // Neural cloth plays what its Cache simulation stored; it is never worked out here. Until then (and when out of date) the XPBD cloth shows.
     let positions = await neuralClothFrame(ctx, p.solver, neuralClothSignature(layout.settings, spec.quality, c.key(c.layout.warmup)), c.count, spec.quality, frame, total);
     if (!positions) {
       const run = getClothRun(clothSignature(layout.settings, c.key(layout.warmup)), { settings: layout.settings, start: layout.start, warmup: layout.warmup });
-      positions = run.positions(await run.ensure(frame, () => flagFrame(layout)));
+      // the wind does not depend on the frame, so the run is the same run blended or not: only which of its frames show differs
+      const X = ctx.params.loopSeam === 'blend' && ctx.time.loop ? seamFrames(fps, total) : 0;
+      positions = await blendedPositions(run, frame, total, X, () => flagFrame(layout));
     }
     if (!positions) throw new Error('The flag could not be simulated.');
 

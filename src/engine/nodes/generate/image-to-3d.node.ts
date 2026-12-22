@@ -2,8 +2,9 @@ import { defineNode } from '../../define';
 import { spunRotation, rgba, rotationZYX, spinPhase } from '../../lib/gen-common';
 import { BOX_BOUNDS_WGSL, build3dShader, cameraUniforms, checkFrame, isSpinning, LIGHT_PARAMS, lightVector, marchUniforms, QUALITY_PARAM, resolveCamera, run3d, SHADE_PARAMS, XFORM_PARAMS, type LightP, type XformP } from '../../lib/gen-3d';
 import { DEFORM_PARAMS, deformAnimated, deformFeatures, deformGrow, deformKey, deformStepScale, deformUniforms, deformWgsl, type DeformP, deformPhase } from '../../lib/gen-deform';
-import { occupancy, profileMask, SDF2D_WGSL, signedField, signedFieldOfImage, silhouetteGrid } from '../../lib/gen-sdf2d';
+import { gridFor, occupancy, profileMask, SDF2D_WGSL, signedField, signedFieldOfImage, silhouetteGrid } from '../../lib/gen-sdf2d';
 import { materialKey, materialTextures, materialUniforms, materialWgsl } from '../../lib/gen-material';
+import { bakeCutDistance, bakeSheets, readCoverageAndSheets } from '../../lib/depth-cut';
 import { buildImageMesh, meshGrid, readCoverage } from '../../lib/image-mesh';
 import { modelPart, modelValue } from '../../lib/model-value';
 import type { ParsedModel } from '../../lib/gen-model';
@@ -14,8 +15,11 @@ import type { ColorValue, ImageValue, ModelValue } from '../../types';
  * coverage grid (one readback) and the mesh across frames that only turn the object (Rotate / Spin / Move), so a spinning object in a
  * 3D Scene is not rebuilt every frame. A video picture changes every frame, so its key includes the frame.
  */
-const MESH_CACHE = new Map<string, { coverage: Float32Array; gw: number; gh: number; mesh: ParsedModel; tex: unknown[] }>();
+const MESH_CACHE = new Map<string, { coverage: Float32Array; sheets?: { depth: Float32Array; raw: Float32Array }; gw: number; gh: number; mesh: ParsedModel; tex: unknown[] }>();
 const MESH_CACHE_MAX = 12;
+
+/** Depth jumps: Cut bakes its sheets on at most this many cells on the long side (a typed Silhouette grid is followed). */
+const CUT_GRID_CAP = 512;
 
 interface P extends XformP, LightP, DeformP {
   mode: 'extrude' | 'lathe';
@@ -31,24 +35,125 @@ interface P extends XformP, LightP, DeformP {
   backColor: ColorValue;
   relief: number;
   reliefBothSides: boolean;
+  jumps: 'cut' | 'join';
+  jumpSize: number;
   rim: number;
   ao: number;
   shadows: boolean;
   quality: string;
 }
 
+/**
+ * The march of "Depth jumps: Cut". The object is one sheet per side of every cut line: its front follows the depth of that side
+ * (`sheet`), its back follows the front (or stays solid with Relief both sides). The depth steps at a cut line, so near one the distance
+ * is also bounded by the distance to the OTHER sheet: sideways to the line (`near`, cells) and along z to that sheet's slab.
+ * Points ON the current ray (the march) get a careful lower bound of `e`, and also use the ray's sideways speed: a ray cannot cross the
+ * line before going `e / speed`, so one running almost along a cut (seen from the front) does not creep. Points beside the ray (normals)
+ * and everything after surf() (ambient occlusion, shadows) get the plain distance, which changes evenly through the line, so cut walls
+ * shade smoothly.
+ */
+const CUT_WGSL = (blocky: boolean, deformed: boolean) => /* wgsl */ `
+var<private> cutRo: vec3f;
+var<private> cutRd: vec3f;
+var<private> cutOnRay: bool = false;
+fn cutRay(ro: vec3f, rd: vec3f) {
+  cutRo = ro;
+  cutRd = normalize(rd);
+  cutOnRay = ${deformed ? 'false' : 'true'};
+}
+struct Sheet { own: f32, raw: f32 };
+${
+  blocky
+    ? `// square cells: the side is the cell's own, and the depth blends only with cells on the same sheet
+fn cutOwn(c: vec2i) -> f32 {
+  let s = textureLoad(dsheet, clamp(c, vec2i(0), vec2i(textureDimensions(dsheet)) - 1), 0);
+  if (s.b == 0.0) { return s.a; }
+  return select(s.g, s.r, s.b > 0.0);
+}
+fn cutSheet(uv: vec2f) -> Sheet {
+  let dims = vec2f(textureDimensions(dsheet));
+  let at = uv * dims - 0.5;
+  let c = vec2i(floor(at));
+  let f = at - floor(at);
+  let here = cutOwn(vec2i(uv * dims));
+  var sum = 0.0;
+  var wsum = 0.0;
+  for (var j = 0; j < 2; j++) {
+    for (var i = 0; i < 2; i++) {
+      let v = cutOwn(c + vec2i(i, j));
+      let w = select(1.0 - f.x, f.x, i == 1) * select(1.0 - f.y, f.y, j == 1);
+      if (abs(v - here) <= u.jump) { sum += v * w; wsum += w; }
+    }
+  }
+  return Sheet(select(here, sum / wsum, wsum > 1e-4), textureSampleLevel(dsheet, smp, uv, 0.0).a);
+}
+// the cut line runs along cell borders: next to it the distance is exact (as sd2in does for the outline)
+fn cutLine(uv: vec2f, baked: f32) -> f32 {
+  if (baked > 1.5) { return baked - 0.75; }
+  let dims = vec2i(textureDimensions(dsheet));
+  let pc = uv * vec2f(dims);
+  let ci = clamp(vec2i(pc), vec2i(0), dims - 1);
+  let me = textureLoad(dsheet, ci, 0).b;
+  var best = 1.0;
+  if (me == 0.0) { return best; }
+  for (var j = -1; j <= 1; j++) {
+    for (var i = -1; i <= 1; i++) {
+      let k = ci + vec2i(i, j);
+      if (k.x < 0 || k.y < 0 || k.x >= dims.x || k.y >= dims.y) { continue; }
+      let o = textureLoad(dsheet, k, 0).b;
+      if (o == 0.0 || (o > 0.0) == (me > 0.0)) { continue; }
+      let lo = vec2f(k);
+      best = min(best, length(max(max(lo - pc, pc - (lo + 1.0)), vec2f(0.0))));
+    }
+  }
+  return best;
+}`
+    : `fn cutSheet(uv: vec2f) -> Sheet {
+  let s = textureSampleLevel(dsheet, smp, uv, 0.0);
+  return Sheet(select(s.g, s.r, s.b > 0.0), s.a);
+}`
+}
+fn cutDz(p0: vec3f, p1: vec3f, uv: vec2f, sh: Sheet, own: f32) -> f32 {
+  let c = textureSampleLevel(dcut, smp, uv, 0.0);
+  var onRay = false;
+  if (cutOnRay) {
+    let rel = p0 - cutRo;
+    onRay = length(cross(rel, cutRd)) < 5e-5 * (1.0 + 0.2 * length(rel));
+  }
+  // on the ray a lower bound of the distance to the line, never quite zero (the line itself is where the side changes)
+  ${blocky ? 'let e = max(cutLine(uv, c.r), 0.02) * u.cutCell;' : 'let e = select(c.r, max(c.r - 0.75, 0.4), onRay) * u.cutCell;'}
+  let both = u.reliefBoth > 0.5;
+  var dzo: f32;
+  // beside the ray always the nearest line's own depths: the wide bound below would darken as ambient occlusion
+  if (c.r < 3.0 || !onRay) {
+    let other = select(c.g, c.b, sh.own > 0.5 * (c.g + c.b));
+    dzo = max(-p1.z - (u.halfD + u.relief * other), p1.z - (u.halfD + u.relief * select(-other, sh.raw, both)));
+  } else {
+    // farther out the sheet behind the nearest line is not the only one: use the whole range of depths
+    dzo = max(-p1.z - (u.halfD + max(u.relief, 0.0)), p1.z - (u.halfD + select(max(-u.relief, 0.0), u.relief * sh.raw, both)));
+    if (dzo <= 0.0) { dzo = 0.0; }
+  }
+  if (own <= 0.0) {
+    if (dzo > 0.0) { return max(own, -e); }
+    return own;
+  }
+  var other = length(vec2f(e, max(dzo, 0.0)));
+  if (onRay) { other = max(other, e / max(length(cutRd.xy), 1e-3)); }
+  return min(own, other);
+}`;
+
 export default defineNode({
   id: 'image-to-3d',
   title: 'Image to 3D',
   category: 'generate',
   description:
-    'Turns a picture into a solid object: the picture is its front (and back) face, transparent pixels are holes and it has thickness. Pixel-art sprites become chunky voxel-like objects, logos get colored walls. Mix in a depth map for relief, or spin the silhouette around a vertical axis (Lathe) for a vase or bottle from a drawing. Works on animated and video input every frame; use the Camera node and the depth output for compositing. The 3D Model output puts the object in a 3D Scene together with other 3D models.',
+    'Turns a picture into a solid object: the picture is its front (and back) face, transparent pixels are holes and it has thickness. Pixel-art sprites become chunky voxel-like objects, logos get colored walls. Mix in a depth map for relief (a near thing and what is behind it can be cut into separate sheets, or joined into one block), or spin the silhouette around a vertical axis (Lathe) for a vase or bottle from a drawing. Works on animated and video input every frame; use the Camera node and the depth output for compositing. The 3D Model output puts the object in a 3D Scene together with other 3D models.',
   guide: {
     does: 'Turns a picture into a solid object: the picture is its front (and back) face, transparent pixels are holes and it has thickness.',
     steps: [
       'Wire a picture into Picture (a Side image and a Back image are optional).',
-      'Change Mode, Thickness and Relief in the panel until it looks right. Thickness: Scene units. The picture’s longer side is 2 units.',
-      'To stand it in a 3D Scene with other 3D objects, press Put in a 3D Scene (one tap), or wire its 3D Model output into a 3D Scene. Relief shows only in the Image output.',
+      'Change Mode and Thickness until it looks right. For relief, wire a Depth map and raise Relief. Depth jumps: Cut leaves gaps, Join makes one solid block.',
+      'To stand it in a 3D Scene with other 3D objects, press Put in a 3D Scene (one tap), or wire its 3D Model output into a 3D Scene. The 3D Model has the relief when Depth jumps is Cut; with Join it is flat.',
       'Depth is a second output for compositing: wire it into the nodes that use it.',
     ],
     needs: [
@@ -124,6 +229,21 @@ export default defineNode({
     backColor: { advanced: true, type: 'color', default: [0.5, 0.5, 0.55, 1], label: 'Back color', perPixel: true, hint: 'Wire a picture to put it on the back (the Back picture wins if both are wired).', group: 'Walls and back', visibleIf: (p) => p.backFace === 'colour' && p.mode === 'extrude' },
     relief: { type: 'number', default: 0, min: -1, max: 1, step: 0.005, label: 'Relief', group: 'Depth map', hint: 'Wire a Depth map: bright parts stand out by this many units (negative = sink in). The walls follow.', visibleIf: (p) => p.mode === 'extrude' },
     reliefBothSides: { advanced: true, type: 'bool', default: false, label: 'Relief both sides', group: 'Depth map', visibleIf: (p) => p.mode === 'extrude' },
+    jumps: {
+      type: 'enum',
+      default: 'cut',
+      absent: 'join',
+      label: 'Depth jumps',
+      group: 'Depth map',
+      hint: 'Cut makes separate sheets with a gap between a near thing and what is behind it, each as thick as Thickness (to fill the gap, put a picture behind it). Join is one solid block with a slope, right for coins and logos.',
+      showWhenWired: 'depthMap',
+      visibleIf: (p) => p.mode === 'extrude',
+      options: [
+        { value: 'cut', label: 'Cut' },
+        { value: 'join', label: 'Join' },
+      ],
+    },
+    jumpSize: { advanced: true, type: 'number', default: 0.15, min: 0.02, max: 1, step: 0.01, label: 'Jump size', group: 'Depth map', hint: 'How big a step in the Depth map counts as a jump, as a share of its whole range. Lower cuts more.', showWhenWired: 'depthMap', visibleIf: (p) => p.mode === 'extrude' && p.jumps === 'cut' },
     ...XFORM_PARAMS,
     ...LIGHT_PARAMS,
     ...SHADE_PARAMS,
@@ -147,6 +267,9 @@ export default defineNode({
     const mat = ctx.in.material;
     const reliefOn = !!dep && p.relief !== 0;
     const feat = deformFeatures(p, !!dmap);
+    // Depth jumps: Cut. Only then does anything below differ from the joined object.
+    const cut = reliefOn && p.jumps === 'cut';
+    const deformed = !!feat && Object.values(feat).some((v) => v);
     const blocky = p.silhouette === 'blocky' || (p.silhouette === 'auto' && (img.cell ?? 1) > 1.001);
 
     // --- silhouette field (cached by the engine with the node result) ---------------------------------
@@ -168,6 +291,18 @@ export default defineNode({
         occ = prof;
       }
       fld = signedField(ctx.gpu, occ, !blocky, lathe ? undefined : fieldReach);
+    }
+
+    // --- depth sheets (Depth jumps: Cut) --------------------------------------------------------------------------------
+    let dsheet: ImageValue | null = null;
+    let dcut: ImageValue | null = null;
+    let cutCell = 0;
+    if (cut) {
+      // The silhouette grid, but an automatic one stops at CUT_GRID_CAP: the lines are smooth between cells, and the bake runs every frame.
+      const cg = p.resolution >= 1 || ctx.inputIsLive('image') || ctx.inputIsLive('depthMap') ? silhouetteGrid(img, p.resolution, ctx.inputIsLive('image') || ctx.inputIsLive('depthMap')) : gridFor(img, 0, CUT_GRID_CAP);
+      dsheet = bakeSheets(ctx.gpu, dep!, cg, p.jumpSize);
+      dcut = bakeCutDistance(ctx.gpu, dsheet, blocky);
+      cutCell = (2 * (img.width / Math.max(img.width, img.height))) / cg.gw;
     }
 
     // --- transform / camera / light ----------------------------------------------------------------
@@ -196,7 +331,7 @@ fn shadeSurf(base: vec3f, n: vec3f, rd: vec3f, ao: f32, sh: f32, p: vec3f) -> ve
         : undefined,
       map: /* wgsl */ `
 ${SDF2D_WGSL(blocky)}
-${feat && Object.values(feat).some((v) => v) ? deformWgsl(feat) : 'fn dfPoint(p: vec3f) -> vec3f { return p; }\nfn dfDist(p0: vec3f, p1: vec3f, d: f32) -> f32 { return d; }'}
+${feat && Object.values(feat).some((v) => v) ? deformWgsl(feat) : 'fn dfPoint(p: vec3f) -> vec3f { return p; }\nfn dfDist(p0: vec3f, p1: vec3f, d: f32) -> f32 { return d; }'}${cut ? CUT_WGSL(blocky, deformed) : ''}
 fn toLocal(pw: vec3f) -> vec3f {
   let q = pw - u.objPos;
   return vec3f(dot(u.t0, q), dot(u.t1, q), dot(u.t2, q)) / u.objScale;
@@ -213,14 +348,19 @@ fn mapL(p0: vec3f) -> f32 {
   var zf = u.halfD;
   var zbk = u.halfD;
   ${
-    reliefOn
+    cut
+      ? `let ruv = clamp(pc / u.grid, vec2f(0.0), vec2f(1.0));
+  let sh = cutSheet(ruv);
+  zf += u.relief * sh.own;
+  zbk += u.relief * select(-sh.own, sh.raw, u.reliefBoth > 0.5);`
+      : reliefOn
       ? `let ruv = clamp(pc / u.grid, vec2f(0.0), vec2f(1.0));
   let lum = luma(textureSampleLevel(dep, smp, ruv, 0.0).rgb);
   zf += u.relief * lum;
   zbk += u.relief * lum * u.reliefBoth;`
       : ''
   }
-  let dz = max(-p1.z - zf, p1.z - zbk);
+  ${cut ? 'let dz = cutDz(p0, p1, ruv, sh, max(-p1.z - zf, p1.z - zbk));' : 'let dz = max(-p1.z - zf, p1.z - zbk);'}
   let w = vec2f(d2 + u.bevel, dz + u.bevel);
   var d = min(max(w.x, w.y), 0.0) + length(max(w, vec2f(0.0))) - u.bevel;`
   }
@@ -233,7 +373,7 @@ ${BOX_BOUNDS_WGSL}
 fn bounds(ro: vec3f, rd: vec3f) -> vec2f {
   let q = ro - u.objPos;
   let rl = vec3f(dot(u.t0, q), dot(u.t1, q), dot(u.t2, q)) / u.objScale;
-  let dl = vec3f(dot(u.t0, rd), dot(u.t1, rd), dot(u.t2, rd));
+  let dl = vec3f(dot(u.t0, rd), dot(u.t1, rd), dot(u.t2, rd));${cut ? '\n  cutRay(rl, dl);' : ''}
   return boxSpan(rl, dl, u.bbox) * u.objScale;
 }`,
       surf: /* wgsl */ `
@@ -246,7 +386,7 @@ fn picOr(uv: vec2f, fallback: vec3f) -> vec3f {
   return select(fallback, c.rgb, c.a > 0.02);
 }
 fn surf(pw: vec3f, nw: vec3f, rd: vec3f) -> vec3f {
-  let pl = dfPoint(toLocal(pw));
+  let pl = dfPoint(toLocal(pw));${cut ? '\n  cutOnRay = false; // normals are done: ambient occlusion and shadows follow' : ''}
   let nl = vec3f(dot(u.t0, nw), dot(u.t1, nw), dot(u.t2, nw));
   ${
     lathe
@@ -281,7 +421,13 @@ fn surf(pw: vec3f, nw: vec3f, rd: vec3f) -> vec3f {
             : ''
     }
   }
-  let inset = max(u.cellW * ${blocky ? '0.5' : '0.75'}, u.minInset);
+  ${
+    cut
+      ? `var inset = max(u.cellW * ${blocky ? '0.5' : '0.75'}, u.minInset);
+  // the wall of a cut sheet takes its own piece's pixels: go past the soft edge, away from the other piece
+  if (textureSampleLevel(dcut, smp, clamp(uv, vec2f(0.0), vec2f(1.0)), 0.0).r < 2.5) { inset = max(inset, u.cutCell * 1.75); }`
+      : `let inset = max(u.cellW * ${blocky ? '0.5' : '0.75'}, u.minInset);`
+  }
   let dirW = normalize(nl.xy + vec2f(1e-6));
   let pin = pl.xy - dirW * inset;
   let uvw = vec2f(pin.x / (2.0 * u.half.x) + 0.5, 0.5 - pin.y / (2.0 * u.half.y));
@@ -322,19 +468,22 @@ fn surf(pw: vec3f, nw: vec3f, rd: vec3f) -> vec3f {
       darken: p.darken,
       sideCol: rgba(p.sideColor),
       backCol: rgba(p.backColor),
+      ...(cut ? { cutCell, ...(blocky ? { jump: p.jumpSize } : {}) } : {}),
       ...(mat ? materialUniforms(mat) : {}),
     };
     const out = run3d(ctx.gpu, {
-      label: `image-to-3d ${lathe ? 'lathe' : 'extrude'} ${blocky ? 'blocky' : 'smooth'} ${reliefOn ? 'relief' : ''} ${deformKey(feat)} ${materialKey(mat)}`,
+      label: `image-to-3d ${lathe ? 'lathe' : 'extrude'} ${blocky ? 'blocky' : 'smooth'} ${reliefOn ? (cut ? 'relief cut' : 'relief') : ''} ${deformKey(feat)} ${materialKey(mat)}`,
       wgsl: code,
       uniforms,
-      textures: { img, fld, occ: blocky ? occ : null, dep: reliefOn ? dep : null, side: sideImg, back: backImg, dmap: feat.map ? dmap : null, ...(mat ? materialTextures(mat) : {}) },
+      textures: { img, fld, occ: blocky ? occ : null, dep: reliefOn && !cut ? dep : null, dsheet, dcut, side: sideImg, back: backImg, dmap: feat.map ? dmap : null, ...(mat ? materialTextures(mat) : {}) },
       size,
       quality: p.quality,
       wantDepth: ctx.wants('depth'),
     });
     ctx.gpu.recycle(fld);
     if (occ) ctx.gpu.recycle(occ);
+    if (dsheet) ctx.gpu.recycle(dsheet);
+    if (dcut) ctx.gpu.recycle(dcut);
 
     // --- 3D Model output: the same object as a real mesh, placed exactly as the picture above places it --------------
     let model: ModelValue | null = null;
@@ -344,17 +493,26 @@ fn surf(pw: vec3f, nw: vec3f, rd: vec3f) -> vec3f {
         ctx.nodeId, ctx.inputSignature('image'), ctx.inputVaries('image') ? ctx.time.frame : 0, mg.gw, mg.gh, threshold, blocky ? 1 : 0, p.mode,
         p.depth, p.sides, p.darken, p.backFace, ctx.inputSignature('side'), ctx.inputSignature('back'), JSON.stringify([p.sideColor, p.backColor]),
         ctx.item.index,
+        ...(cut ? [ctx.inputSignature('depthMap'), ctx.inputVaries('depthMap') ? ctx.time.frame : 0, p.relief, p.reliefBothSides ? 1 : 0, p.jumpSize] : []),
       ].join('|');
-      const live = [img, sideImg, backImg].map((i) => i?.texture ?? null);
+      const live = [img, sideImg, backImg, ...(cut ? [dep!] : [])].map((i) => i?.texture ?? null);
       let hit = MESH_CACHE.get(key);
       if (!hit || hit.tex.some((t, i) => t !== live[i])) {
-        const coverage = hit?.coverage ?? (await readCoverage(ctx.gpu, img, mg, blocky));
+        let coverage = hit?.coverage;
+        let sheets = hit?.sheets;
+        if (cut && !sheets) {
+          const read = await readCoverageAndSheets(ctx.gpu, img, dep!, mg, blocky, p.jumpSize);
+          coverage = read.coverage;
+          sheets = read;
+        }
+        coverage ??= await readCoverage(ctx.gpu, img, mg, blocky);
         const mesh = buildImageMesh({
           coverage, gw: mg.gw, gh: mg.gh, hx, hy, threshold, mode: p.mode, blocky, depth: p.depth,
           sides: p.sides, sideColor: p.sideColor, darken: p.darken, backFace: p.backFace, backColor: p.backColor,
           picture: img, side: p.sides === 'image' ? ctx.in.side ?? null : null, back: lathe ? null : ctx.in.back ?? null,
+          sheets: sheets ? { depth: sheets.depth, raw: sheets.raw, relief: p.relief, reliefBoth: p.reliefBothSides, jump: p.jumpSize } : undefined,
         });
-        hit = { coverage, gw: mg.gw, gh: mg.gh, mesh, tex: live };
+        hit = { coverage, sheets, gw: mg.gw, gh: mg.gh, mesh, tex: live };
         MESH_CACHE.delete(key);
         MESH_CACHE.set(key, hit);
         while (MESH_CACHE.size > MESH_CACHE_MAX) MESH_CACHE.delete(MESH_CACHE.keys().next().value as string);

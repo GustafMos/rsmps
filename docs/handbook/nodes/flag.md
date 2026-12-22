@@ -23,6 +23,7 @@ A flag on a pole that waves in the wind, as real cloth. It waves the moment you 
 - **Gusts**: 0 = steady wind. Higher = the wind swells and drops and the flag ripples more. Starts at 0.4. Goes from 0 to 1.
 - **Fabric**: How light and floppy the cloth is. Choices: Silk; Cotton; Canvas; Heavy. Starts as Cotton.
 - **Width**: How wide the flag is, in metres. The height follows the picture's shape. Starts at 1.5. Goes from 0.3 to 6.
+- **Loop seam** _(advanced)_: What happens when Loop brings you back to the start. Blend: the last moments ease into how the loop begins, so the flag never jumps. Start over: it jumps back to the start. No effect with Loop off. Choices: Blend; Start over. Starts as Blend.
 - **Pole**: Show the flagpole. Off: just the cloth. A switch, on to start with.
 - **Quality**: Phone is fastest; High looks smoothest. Choices: Phone; Normal; High. Starts as Normal.
 - **Move X**: Scene units. Starts at 0. Goes from -20 to 20.
