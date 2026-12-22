@@ -164,6 +164,10 @@ fn variation(rgb0: vec3f, cardIdx: f32, zn: f32, count: f32) -> vec3f {
 }
 `;
 
+/** A Physical material with pictures filters them by how fast the position runs over the screen (lib/gen-phys-maps.ts). */
+const mapGrads = (m: MaterialValue, code: string): string =>
+  m.model === 'physical' && (['colorMap', 'normalMap', 'roughnessMap', 'emissionMap', 'packA', 'packB', 'packC'] as const).some((k) => m.maps[k]) ? code : '';
+
 const shader = (m: MaterialValue | null): string => /* wgsl */ `
 ${COMMON_HEAD}
 @group(0) @binding(1) var tex: texture_2d<f32>;
@@ -256,6 +260,7 @@ ${m ? `
     var nn = normalize(cross(i.rgt, i.upv));
     if (dot(nn, V) < 0.0) { nn = -nn; }
     matSetup(fr.camRight.xyz, fr.camUp.xyz, fr.camFwd.xyz, i.rgt, i.upv, nn);
+    ${mapGrads(m, 'gPlDx = vec3f(dpdx(i.uv.x), -dpdx(i.uv.y), 0.0) * 2.0; gPlDy = vec3f(dpdy(i.uv.x), -dpdy(i.uv.y), 0.0) * 2.0;')}
     let ms = matShade(rgb, nn, -V, 1.0, 1.0, vec3f(i.uv.x * 2.0 - 1.0, 1.0 - i.uv.y * 2.0, 0.0), vec3f(0.0, 0.0, 1.0), i.clip.xy / mb.v[11].zw);
     rgb = ms.rgb;
     a = a * ms.a;
@@ -359,6 +364,7 @@ ${m ? `
     gMeshT = select(vec3f(0.0), tt / length(tt), length(tt) > 1e-12);
     gMeshB = select(vec3f(0.0), bb / length(bb), length(bb) > 1e-12);
     let nl = vec3f(dot(i.rgt, n), dot(i.upv, n), dot(fw, n));
+    ${mapGrads(m, 'gPlDx = dpdx(i.lpos); gPlDy = dpdy(i.lpos); gUvDx = du1; gUvDy = du2;')}
     let ms = matShade(rgb, n, -V, 1.0, 1.0, i.lpos, nl, i.clip.xy / mb.v[11].zw);
     rgb = ms.rgb;
     a = a * ms.a;

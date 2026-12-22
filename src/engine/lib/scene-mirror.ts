@@ -28,7 +28,8 @@ export interface Mirror {
 
 const glossy = (q: ModelPart): boolean => {
   const m = q.material;
-  return !!m && m.model === 'pbr' && !q.catcher && !q.lampBody && !m.pictureOnly && (m.a[0] < MIRROR_ROUGHNESS || !!m.maps.roughnessMap);
+  if (m?.model === 'physical' && ((m.phys?.transmission ?? 0) > 0 || m.maps.relief)) return false; // glass, or a surface that is not flat
+  return !!m && (m.model === 'pbr' || m.model === 'physical') && !q.catcher && !q.lampBody && !m.pictureOnly && (m.a[0] < MIRROR_ROUGHNESS || !!m.maps.roughnessMap);
 };
 
 /** The surface that mirrors, or null: nothing flat and glossy. `boxOf` = a part's box in the scene. */

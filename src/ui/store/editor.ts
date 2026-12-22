@@ -68,7 +68,7 @@ import {
   effectiveDuration,
 } from '../../engine/graph';
 import { patchLoop } from '../transport/clockFields';
-import { canConnect, paramBundle, type Registry } from '../../engine/define';
+import { canConnect, canConnectPort, paramBundle, type Registry } from '../../engine/define';
 import { abilitiesOf } from '../../engine/lib/project-abilities';
 import { addPickLayer } from '../../engine/lib/layer-setup';
 import { imageOutOf } from '../../engine/lib/facing-setup';
@@ -139,6 +139,7 @@ import {
   withoutProcessResults,
   type GroupKind,
 } from '../../engine/group';
+import { findPreset, presetGroup, presetMark } from '../../engine/presets';
 import { makeNode, makeNodeProblem, type MakeNodeSpec } from '../../engine/make-node';
 import { catchesOf, MAX_CATCHES, type CatchEntry } from '../../engine/lib/freeze-catch-list';
 import { applySdfConversion, SDF_CONVERT_HINT } from '../../engine/lib/sdf-convert';
@@ -166,7 +167,14 @@ function portName(def: AnyNodeDef | undefined, port: string, dir: 'in' | 'out'):
   return d?.label ?? port;
 }
 
-export type DialogId = 'export' | 'blankSheets' | 'backups' | 'about' | 'plugins' | 'presets' | 'savePreset' | 'saveNode' | 'makeNode' | 'shortcuts' | 'keymap' | 'palette' | 'thanks' | 'settings' | 'upgrade' | 'editList' | null;
+export interface PresetBrowse {
+  kind: string;
+  nodeId?: string;
+  at?: { x: number; y: number };
+  link?: AddMenuRequest['link'];
+}
+
+export type DialogId = 'export' | 'blankSheets' | 'backups' | 'about' | 'plugins' | 'presets' | 'savePreset' | 'saveNode' | 'makeNode' | 'shortcuts' | 'keymap' | 'palette' | 'thanks' | 'settings' | 'upgrade' | 'editList' | 'nodePresets' | null;
 
 /** A question shown in the app's own dialog (`Editor.ask`), never a browser `confirm`. */
 export interface ConfirmRequest {
@@ -292,6 +300,8 @@ export interface EditorState {
   saveNodeTarget: string | null;
   /** The nodes the "Make it a node" sheet is about (ids of the shown level when it was opened). */
   makeNodeIds: string[] | null;
+  /** What the Presets browser is for: swap `nodeId`, or add a node at `at` (wired to the dragged `link`). */
+  presetBrowse: PresetBrowse | null;
 }
 
 interface Clip {
@@ -411,6 +421,7 @@ export class Editor {
       confirm: null,
       saveNodeTarget: null,
       makeNodeIds: null,
+      presetBrowse: null,
     });
     // live catches of Freeze into Points come back from storage as one entry each: one undo step
     if (io.freezeCatches) io.freezeCatches.onCatch = (path, entry) => this.addFreezeCatch(path, entry);
@@ -776,7 +787,10 @@ export class Editor {
 
   private applyGraph(g: GraphDoc) {
     const s = this.state;
-    const path = validPath(g, s.path);
+    // undoing "Place on node graph" turns the group back into a preset: step out of it
+    const valid = validPath(g, s.path);
+    const shut = valid.findIndex((_, i) => presetMark(nodeAtPath(g, valid.slice(0, i + 1).join('/'))));
+    const path = shut < 0 ? valid : valid.slice(0, shut);
     const ids = new Set(levelGraph(g, path).nodes.map((n) => n.id));
     const selection = path.length === s.path.length ? s.selection.filter((id) => ids.has(id)) : [];
     const viewed = s.viewedNodeId && (g.nodes.some((n) => n.id === s.viewedNodeId) || (isPathId(s.viewedNodeId) && nodeAtPath(g, s.viewedNodeId))) ? s.viewedNodeId : this.defaultView(g);
@@ -1226,7 +1240,7 @@ export class Editor {
     if (!ft || !tt) return null;
     const err = connectError(this.level, this.registry, from, to);
     if (!err) return null;
-    if (canConnect(ft, tt.type)) return { text: err };
+    if (canConnectPort(ft, tt.type, defOf(this.registry, this.level.nodes.find((n) => n.id === to.node)), to.port)) return { text: err };
     // a sound onto a number connects through a follower; when even that is refused (a loop) there is nothing to offer
     const refused = isSoundToNumber(this.level, this.registry, from, to) ? dropError(this.level, this.registry, from, to) : null;
     if (refused) return { text: refused };
@@ -3865,9 +3879,20 @@ export class Editor {
   }
 
   /** Open a group node of the shown level (double-click, Tab): the graph view shows its inside. */
+  private wholeFitUntil = 0;
+  /** True just after a preset was opened: the framing then shows all of its nodes, however small. */
+  takeWholeFit(): boolean {
+    return performance.now() < this.wholeFitUntil;
+  }
+
   enterGroup(id: string): void {
     const n = this.level.nodes.find((x) => x.id === id);
     if (n?.type !== GROUP_TYPE) return;
+    // opening a preset makes it an ordinary group (its title stays)
+    if (presetMark(n)) {
+      this.wholeFitUntil = performance.now() + 1500;
+      this.editLevel((g) => ({ ...g, nodes: g.nodes.map((x) => (x.id === id ? { ...x, params: Object.fromEntries(Object.entries(x.params).filter(([k]) => k !== 'preset')) } : x)) }));
+    }
     this.patch({ path: [...this.state.path, id], selection: [], selectedFrame: null, addMenu: null, contextMenu: null, socketPicker: null });
     this.syncHeights();
   }
@@ -3967,6 +3992,52 @@ export class Editor {
     });
     this.patch({ selection: [id], selectedFrame: null });
     return id;
+  }
+
+  /* -------------------------------- node presets -------------------------------- */
+
+  openPresets(browse: PresetBrowse): void {
+    this.patch({ presetBrowse: browse, dialog: 'nodePresets', addMenu: null, contextMenu: null });
+  }
+
+  /** The picked preset: swap the node the browser was opened on, or add it. */
+  pickPreset(id: string): void {
+    const b = this.state.presetBrowse;
+    this.patch({ dialog: null, presetBrowse: null });
+    const def = b && findPreset(b.kind, id);
+    if (!b || !def) return;
+    if (b.nodeId) return this.applyPreset(b.nodeId, b.kind, id);
+    this.addGroupNode(presetGroup(def, this.registry), b.at ?? { x: 0, y: 0 }, b.link);
+  }
+
+  /**
+   * Replace a node by a preset in one undo step: same place, same outgoing wires. A wire into a setting moves to the setting of the same
+   * name; wires with no place are dropped and said.
+   */
+  applyPreset(nodeId: string, kind: string, id: string): void {
+    const def = findPreset(kind, id);
+    const old = this.level.nodes.find((n) => n.id === nodeId);
+    if (!def || !old) return;
+    const oldDef = defOf(this.registry, old);
+    const group = presetGroup(def, this.registry);
+    const settings = groupData(group).exposed;
+    let dropped = 0;
+    this.editLevel((g) => {
+      const edges: Edge[] = [];
+      for (const e of g.edges) {
+        if (e.from.node === nodeId) edges.push({ ...e, from: { node: nodeId, port: 'out1' } });
+        else if (e.to.node === nodeId) {
+          const label = (oldDef?.params as Record<string, { label?: string }> | undefined)?.[e.to.port]?.label;
+          const to = settings.find((x) => x.label === label);
+          if (to) edges.push({ ...e, to: { node: nodeId, port: to.id } });
+          else dropped++;
+        } else edges.push(e);
+      }
+      const node: NodeInstance = { ...old, type: GROUP_TYPE, params: group.params };
+      return { ...g, nodes: g.nodes.map((n) => (n.id === nodeId ? node : n)), edges };
+    });
+    this.patch({ selection: [nodeId], selectedFrame: null });
+    if (dropped) this.toast(`${def.title} has no place for ${dropped} incoming wire${dropped === 1 ? '' : 's'}: removed.`, 'info', [{ label: 'Undo', run: () => this.undo() }]);
   }
 
   /* -------------------------------- frames -------------------------------- */

@@ -116,6 +116,8 @@ export const ROWS: Row[] = [
   { id: 'random-bursts', note: 'bursts hashed from seed + frame; one that starts near the end carries on into frame 0', params: { rate: 8, length: 3 }, input: 'none', port: 'value', exact: true, motion: 0.1, seam: 'skip' },
   { id: 'noise', note: 'evolution 0.37', params: { evolution: 0.37, scale: 20 }, input: 'size', exact: true },
   { id: 'noise', note: 'evolution 1.3', params: { evolution: 1.3, scale: 20 }, input: 'size', exact: true },
+  { id: 'texture-noise', note: 'evolution 3, cracks', params: { kind: 'cracks', evolution: 3, scale: 4, size: '512' }, input: 'none', exact: true },
+  { id: 'texture-wave', note: 'evolution 2, marble', params: { kind: 'marble', evolution: 2, count: 3, size: '512' }, input: 'none', exact: true },
   { id: 'clouds', note: 'wind 2', params: { wind: 2 }, input: 'size', exact: true },
   { id: 'clouds', note: 'wind 0.3 wispy sunset', params: { wind: 0.3, look: 'sunset', windDir: 40, perspective: 0.5 }, input: 'size', exact: true },
   { id: 'gradient', note: 'scroll 1 conical', params: { animate: 'scroll', kind: 'conical', cycles: 1, repeat: 'clamp' }, input: 'size', exact: true },

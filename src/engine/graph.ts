@@ -4,7 +4,7 @@
  */
 import { destinationCount, hasExtraOn } from './lib/output-destinations';
 import { wouldCloseLoop } from './cycles';
-import { Registry, canConnect, paramSocketType } from './define';
+import { Registry, canConnectPort, paramSocketType } from './define';
 import { defaultParams } from './engine';
 import { resolveParams } from './audio/params';
 import { defOf, groupData, GROUP_MAX_DEPTH, GROUP_TYPE } from './group';
@@ -62,7 +62,7 @@ export function connectError(graph: GraphDoc, registry: Registry, from: Edge['fr
   const tt = inputType(graph, registry, to.node, to.port);
   if (!ft) return 'No such output';
   if (!tt) return 'No such input';
-  if (!canConnect(ft, tt.type)) return `Cannot connect ${ft} to ${tt.type}`;
+  if (!canConnectPort(ft, tt.type, defOf(registry, graph.nodes.find((n) => n.id === to.node)), to.port)) return `Cannot connect ${ft} to ${tt.type}`;
   const toFeedback = !!defOf(registry, graph.nodes.find((n) => n.id === to.node))?.feedback;
   const fromDelayed = !!defOf(registry, graph.nodes.find((n) => n.id === from.node))?.outputs[from.port]?.delayed;
   if (!toFeedback && !fromDelayed && wouldCloseLoop(graph, registry, from, to)) return 'That would create a loop';
@@ -175,7 +175,7 @@ export function validateGraph(graph: GraphDoc, registry: Registry): { nodeId?: s
     }
     const ft = outputType(graph, registry, e.from.node, e.from.port);
     const tt = inputType(graph, registry, e.to.node, e.to.port);
-    if (ft && tt && !canConnect(ft, tt.type)) problems.push({ nodeId: e.to.node, message: `Wire type mismatch: ${ft} → ${tt.type}` });
+    if (ft && tt && !canConnectPort(ft, tt.type, defOf(registry, graph.nodes.find((n) => n.id === e.to.node)), e.to.port)) problems.push({ nodeId: e.to.node, message: `Wire type mismatch: ${ft} → ${tt.type}` });
   }
   return problems;
 }

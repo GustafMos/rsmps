@@ -11,7 +11,7 @@ import { onlyAffectIsOff, onlyAffectUniforms, onlyAffectWgsl, readOnlyAffect } f
 import { drawDots } from './lib/points-rebuild';
 import { conversionFor, conversionWay, type ConvertEnv, readsPerPixel } from './conversions';
 import { conversionStats, isPendingColor, runConversion } from './convert-run';
-import { Registry, canConnect, paramBundles, paramMotion, paramSocketType } from './define';
+import { Registry, canConnect, paramBundles, paramMotion, paramSocketType, numberMapPort } from './define';
 import { DeviceReplacedError, Gpu } from './gpu/gpu';
 import { clockOf, frameDistance, phaseAt } from './lib/clock';
 import { clampProxy, proxySize } from './lib/proxy-size';
@@ -1628,6 +1628,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       const sigs: string[] = [];
       const wiredParams: Record<string, Value> = {};
       const colorMaps: Record<string, ImageValue> = {};
+      const numberMaps: Record<string, ImageValue> = {};
       let tvIn = false;
       let playbackIn = false;
       const tvPorts = new Set<string>();
@@ -1714,6 +1715,10 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
               sigs.push(`${port}~new=${valueSig(nv, `${nu.key}:${edge.from.port}`)}`);
             }
           }
+        } else if (value !== null && (fromType === 'image' || fromType === 'mask') && numberMapPort(def, port)) {
+          // a per-pixel number setting takes the picture itself; `ctx.params[port]` stays the node's own value
+          numberMaps[port] = fromType === 'mask' ? ({ ...(value as MaskValue), kind: 'image' } as ImageValue) : (value as ImageValue);
+          sigs.push(`${port}=num:${up?.key}:${edge.from.port}`);
         } else if (paramSocketType(def, port) && value !== null && fromType === paramSocketType(def, port)) {
           wiredParams[port] = value;
         } else if (paramSocketType(def, port) && value !== null && fromType && fromType !== paramSocketType(def, port) && conversionFor(fromType, paramSocketType(def, port)!)) {
@@ -1929,6 +1934,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         (selfBase ??= `${this.structSig(id, scope, new Set(), false, variantMemo(scope, false, false, !!def.previousLoose?.(scope.nodes.get(id)?.params ?? {})), def.previousKey, false, !!def.previousLoose?.(scope.nodes.get(id)?.params ?? {}))}|u${ref.unit}|${scope.canvas.width}x${scope.canvas.height}${formatKey(scope.format)}|${scope.quality}|${scope.item}/${scope.itemCount}`);
       const self = this;
       const ctx = {
+        doc: scope.root,
         inputVaries: (input: string) => tvPorts.has(input),
         part,
         previous: (opts?: { wrap?: boolean; carry?: boolean; back?: number }) => {
@@ -1963,6 +1969,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         params,
         in: inputs,
         colorMaps,
+        numberMaps,
         // A node with no picture output (masks, numbers, points...) keeps drawing in 8-bit: a mask must not silently become 16-bit and cost double.
         gpu: this.gpu.facade(scope.format && Object.values(def.outputs as Record<string, { type: string }>).some((o) => o.type === 'image') ? scope.format : undefined),
         time,
