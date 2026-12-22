@@ -9,7 +9,7 @@ Covers the surface of a 3D model with many small copies of a thing, like sprinkl
 1. Wire the 3D Model output of your model (for example a 3D Object) into Surface.
 2. Optional: wire your own small 3D object into Things to scatter. Without one you get colorful sprinkles. Wire a Palette into Colors to pick the colors.
 3. Wire several things to mix them (for example trees and rocks): each copy picks one at random. A Tree with Variants gives a different tree on each copy.
-4. Change How many, Size, Lie flat / Stand up, and Only on top (1 = only the upward facing parts). Seed gives a different random layout. Wire this node's 3D Model output into the same 3D Scene as the surface, so both are drawn together.
+4. Change How many, Size, Lie flat / Stand up, and Only on top (1 = only the upward facing parts). Seed gives a different random layout. The copies turn with the surface; Top is, under advanced, can keep the top facing straight up. Wire this node's 3D Model output into the same 3D Scene as the surface, so both are drawn together.
 
 ## Needs to be wired
 
@@ -30,6 +30,7 @@ Puts many copies of a small 3D object onto the surface of a 3D model: sprinkles 
 - **Seed**: Starts at 1. Goes from 0 to 9999, whole numbers only.
 - **Sink in** _(advanced)_: Pushes copies into the surface (positive) or lifts them off it (negative). Starts at 0. Goes from -1 to 1.
 - **Turn variety** _(advanced)_: How much each copy tilts away from sitting neatly. Starts at 0.2. Goes from 0 to 1.
+- **Top is** _(advanced)_: The model’s top turns with the model (icing on a donut). Straight up always faces up in the scene (snow on a rock). Choices: The model’s top; Straight up. Starts as The model’s top.
 
 ## Wires in
 
