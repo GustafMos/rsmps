@@ -228,6 +228,8 @@ export interface Player {
   /** Background jobs say they are working; Fill cache waits while this returns true (their result changes the picture anyway). */
   setBackgroundBusy(fn: (() => boolean) | null): void;
   getState(): PlayerState;
+  /** Counts the up-to-date pictures put on the viewer's canvas (an edit's preview knows from it when to step aside). */
+  presented(): number;
   /** Fires at most once per animation frame while something changes. */
   subscribe(listener: (state: PlayerState) => void): () => void;
   /** Copy the currently shown image to a PNG blob (for thumbnails / "save frame"). */

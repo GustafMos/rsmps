@@ -250,6 +250,7 @@ export class PlayerImpl implements Player {
   readonly cacheStats = { captured: 0, skipped: 0, restored: 0, restoreMs: 0, captureMs: 0, rawBytes: 0 };
   private shown: Shown | null = null;
   private shownKey = '';
+  private presents = 0;
   private shownFrame = -1;
   private shownProxy = 1;
   /** Key/frame of the last job that finished without an image (null result, error, no canvas): do not retry it until something changes. */
@@ -771,6 +772,10 @@ export class PlayerImpl implements Player {
       };
       poll();
     });
+  }
+
+  presented(): number {
+    return this.presents;
   }
 
   subscribe(listener: (state: PlayerState) => void): () => void {
@@ -1904,6 +1909,7 @@ export class PlayerImpl implements Player {
     }
     this.setShown(image);
     this.shownKey = job.key;
+    if (job.key === this.key && !this.keyDirty) this.presents++;
     this.shownFrame = job.frame;
     this.shownProxy = proxy;
     this.fpsRing[this.fpsHead] = performance.now();

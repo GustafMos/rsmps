@@ -19,7 +19,7 @@ export default defineNode({
     does: 'Draws your lines and shapes on a see-through background, sharp at any size. A new node shows a sample drawing.',
     steps: [
       'Wire your picture into Size from, so the drawing has the same size.',
-      'Draw on the picture with a finger, pen or mouse. Your first stroke replaces the sample.',
+      'Press Draw on the picture and draw with a finger, pen or mouse: Pen, Eraser, Line, Rectangle, Ellipse; Move drags, sizes and turns it all. Your first stroke replaces the sample.',
       'Wire Image over your picture with Merge. Animate Drawn from 0 to 1 and the drawing draws itself.',
     ],
     seeAlso: ['draw-path', 'shape', 'merge'],

@@ -128,6 +128,7 @@ export const SOURCES: { type: string; label: string; params?: (w: number, h: num
   { type: 'shape', label: 'Shape' },
   { type: 'solid', label: 'Solid color' },
   { type: 'gradient', label: 'Gradient' },
+  { type: 'draw', label: 'Drawing', params: () => ({ items: [] }) },
 ];
 
 /** The usual effects of "+ Layer"; Blur and Color Wheels hardly show at their defaults. */

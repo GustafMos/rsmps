@@ -1,0 +1,29 @@
+/* ---- drawing on the picture (DrawTools.tsx) ---- */
+.rs-draw { position: absolute; inset: 0; z-index: 3; touch-action: none; cursor: crosshair; }
+.rs-draw canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.rs-draw__cursor { position: absolute; left: 0; top: 0; display: none; border-radius: 50%; border: 1px solid #fff; box-shadow: 0 0 0 1px #000; pointer-events: none; }
+.rs-draw__bar.rs-viewer__chip { position: absolute; left: var(--s-2); top: var(--s-2); z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; height: auto; max-width: calc(100% - 2 * var(--s-2)); padding: 2px; white-space: nowrap; }
+.rs-draw__tool { min-width: 30px; }
+.rs-draw__width { width: 118px; flex: none; }
+.rs-draw__bar .rs-btn { height: 30px; }
+.rs-draw__swatch { flex: none; width: 30px; height: 30px; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.rs-draw__swatch::after { content: ''; display: block; width: 22px; height: 22px; margin: auto; border-radius: 50%; background: var(--c); border: 1px solid var(--line-strong); box-shadow: inset 0 0 0 1px #0006; }
+.rs-draw__swatch.rs-draw__swatch--recent { width: 24px; }
+.rs-draw__swatch--recent::after { width: 16px; height: 16px; }
+.rs-viewer__dock .rs-draw__swatch.rs-draw__swatch { width: 40px; height: 44px; }
+.rs-viewer__dock .rs-draw__bar .rs-btn { height: 44px; }
+.rs-viewer__dock .rs-draw__bar.rs-viewer__chip { position: static; max-width: none; flex-wrap: nowrap; height: 48px; }
+.rs-viewer__dock .rs-draw__width .rs-nf { height: 44px; }
+.rs-viewer__dock .rs-draw__width { flex: 1; min-width: 76px; max-width: 120px; width: auto; }
+.rs-viewer__dock > .rs-draw__bar.rs-viewer__chip { flex: 1 1 100%; min-width: 0; justify-content: space-between; }
+.rs-viewer__dock:has(> .rs-draw__bar) { padding-left: 4px; padding-right: 4px; }
+.rs-viewer__dock .rs-draw__bar .rs-btn { min-width: 40px; width: 40px; padding: 0; }
+.rs-viewer__dock .rs-draw__bar > button:only-child { width: auto; padding: 0 var(--s-3); }
+/* in the Layers sheet the drawing tools stay with the picture */
+.rs-pshell[data-editing] .rs-viewer__dock:has(.rs-draw__bar) { display: flex; }
+/* (and the picture above them stays big enough to draw on) */
+html:not([data-orient='landscape']) .rs-pshell[data-editing='layers'] .rs-pshell__viewer:has(.rs-draw__bar) { flex-basis: 42% !important; }
+/* the small picture above the graph or the Inspector: room for the tools and still something to draw on */
+html:not([data-orient='landscape']) .rs-pshell:not([data-editing]) .rs-pshell__viewer[data-mode='dock']:has(.rs-draw__tool) { min-height: 340px !important; }
+/* (the "13 px" says what it is; the word would be cut off) */
+.rs-viewer__dock .rs-draw__width .rs-nf__label { display: none; }
