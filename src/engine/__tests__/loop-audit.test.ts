@@ -428,6 +428,7 @@ export const OUT_OF_SCOPE: Record<string, string> = {
   'detect-faces': 'live face finder with no clock of its own beyond the picture it is given: like Body Pose it reads results back a frame late while playing (the clock only paces the readback), the footage decides',
   'face-capture': 'live face finder with no clock of its own beyond the picture it is given: its model tracks frame to frame, the footage decides (like Person Mask)',
   'freeze-to-points': 'reads the footage at the moments you froze (fixed seconds, not the clock) and keeps those freezes as points: the statues stay where they were caught, the clock only decides which are shown yet (like Freeze Frame)',
+  relight: 'adds no motion of its own: the light and its grain depend only on the picture, depth and lamps (ctx.pull is only the once-per-picture look at the footage for its depth guess, as Depth from Image does)',
   'track-camera': 'serves a stored analysis of the footage (a process) and reads the clock only to pick the frame of that track: the footage decides, nothing to loop',
   'sweep-360': 'live sensor input: paints the camera into a canvas that keeps its history from frame to frame (live phone sweep; with Loop on the first frame continues from the last, so it never resets by itself)',
 };

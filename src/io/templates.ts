@@ -10,7 +10,10 @@ import { build, PROJECT, type Spec } from './templates-build';
 import { gogglesGraph } from './templates-goggles';
 import { gradeThis, GRADE_CHAIN } from '../engine/lib/grade-setup';
 import { addTransition } from '../engine/lib/transition-setup';
+import { COVER_LABELS, COVER_LOOP, COVER_STILL } from '../engine/lib/cover-kit-setup';
 import { madeNodeTemplates } from './templates-made';
+import { VIDEO_LAMP } from '../engine/lib/relight';
+import { threePointLamps } from '../engine/lib/light-setup';
 import { beadBallGraph, crumblingStatueGraph, meltingSunGraph, oscilloscopePortraitGraph, tapeDecayGraph } from './templates-looks';
 import { pluginHost, typesUsed, type PluginEditor } from './plugin-host';
 import type { Edge, GraphDoc, NodeInstance, ProjectSettings } from '../engine/types';
@@ -203,6 +206,39 @@ function albumPageGraph(): GraphDoc {
     ['clouds>paint', 'paint>out', 'paint>page.media1', 'beat.audio>page.music'],
     { width: 1080, height: 1080 },
   );
+}
+
+/**
+ * "Album cover kit": one made-up cover (moving colors, a title and a name) wired into a 3000 px still Output, a 1080 px loop Output and the
+ * album web page. The Output settings are the ones "Make a cover kit" uses.
+ */
+function albumCoverKitGraph(): GraphDoc {
+  const page = albumPageGraph().nodes.find((n) => n.id === 'page')!;
+  const g = build(
+    'Album cover kit',
+    [
+      ...cover(21, 300, [[0.02, 0.04, 0.1], [0.04, 0.22, 0.34], [0.55, 0.22, 0.3], [0.95, 0.6, 0.35]]),
+      { id: 'title', type: 'text', label: 'Title', params: { text: 'NIGHT TIDE', fontSize: 132, weight: 800, letterSpacing: 0.06, y: 0.46 } },
+      { id: 'artist', type: 'text', label: 'Artist name', params: { text: 'YOUR NAME', fontSize: 40, weight: 500, letterSpacing: 0.4, y: 0.57 } },
+      { id: 'withTitle', type: 'merge', label: 'Add the title' },
+      { id: 'art', type: 'merge', label: 'Finished cover' },
+      { id: 'beat', type: 'drum-machine', label: 'Song (swap for yours)' },
+      { id: 'still', type: 'image-out', label: COVER_LABELS.still, params: { ...COVER_STILL } },
+      { id: 'loop', type: 'image-out', label: COVER_LABELS.loop, params: { ...COVER_LOOP } },
+      { id: 'page', type: 'page', label: COVER_LABELS.page, params: page.params },
+    ],
+    ['clouds>paint', 'paint>withTitle.background', 'title>withTitle.foreground', 'withTitle>art.background', 'artist>art.foreground', 'art>still', 'art>loop', 'art>page.media1', 'beat.audio>page.music'],
+    { width: 1080, height: 1080, fps: 30, duration: 6 },
+  );
+  const laid = placed(g, {
+    clouds: [0, 0], paint: [300, 0], title: [300, 280], withTitle: [600, 0], artist: [600, 280], art: [900, 0],
+    still: [1220, 0], loop: [1220, 260], page: [1220, 520], beat: [900, 520],
+  });
+  return {
+    ...laid,
+    nodes: laid.nodes.map((n) => ({ ...n, frame: 'steps' })),
+    frames: [{ id: 'steps', label: '1 Change the words on Title and Artist name, and Cover colors.  2 Press Export: cover picture and loop video.  3 Click Web page, then Export website.', color: '#7aa2ff' }],
+  };
 }
 
 /**
@@ -537,6 +573,25 @@ function builtin(stem: string): GraphDoc {
   return structuredClone(g);
 }
 const typesOf = (g: GraphDoc): string[] => [...new Set(g.nodes.map((n) => n.type))];
+
+/** "Three-point light": the lamps of the one-step setup (lib/light-setup.ts), around a standing character. */
+function threePointTemplate(): GraphDoc {
+  const lamps = threePointLamps({ center: [0, 0, 0], size: 0.85, forward: [0, 0, 1] }, false);
+  const flat = { shape: 'plane', objectScale: 5.5, rotY: 0, rotZ: 0, colorMode: 'override' };
+  return build(
+    'Three-point light',
+    [
+      { id: 'who', type: 'character-3d', label: 'Your subject (swap me)', at: [0, 0] },
+      { id: 'floor', type: 'object-3d', label: 'Floor', params: { ...flat, rotX: 0, posY: -0.85, baseColor: [0.55, 0.55, 0.55, 1] }, at: [0, 260] },
+      { id: 'wall', type: 'object-3d', label: 'Back wall', params: { ...flat, rotX: -90, posY: 4.3, posZ: 2.1, baseColor: [0.5, 0.5, 0.52, 1] }, at: [0, 560] },
+      { id: 'cam', type: 'camera', params: { rig: 'free', posX: 0, posY: 0.45, posZ: -4.6, targetY: -0.05, fov: 34 }, at: [0, 860] },
+      ...lamps.map((l, i): Spec => ({ id: ['key', 'fill', 'rim'][i], type: 'light-3d', label: l.label, params: l.params, at: [320, 320 + i * 300] })),
+      { id: 'scene', type: 'scene-3d', params: { sun: 0, ambient: 0.1, shadows: true }, at: [640, 200] },
+      { ...OUT, at: [960, 200] },
+    ],
+    ['who.model>scene.models', 'floor.model>scene.models', 'wall.model>scene.models', 'key.model>scene.models', 'fill.model>scene.models', 'rim.model>scene.models', 'cam.camera>scene.camera', 'scene>out'],
+  );
+}
 
 function make(t: Omit<Template, 'requires'> & { requires?: string[] }): Template {
   return { ...t, graph: { ...t.graph, name: t.title }, requires: t.requires ?? typesOf(t.graph) };
@@ -1587,6 +1642,33 @@ export const TEMPLATES: Template[] = [
   }),
 
   make({
+    id: 'relight-video',
+    title: 'Relight a video',
+    group: 'Video art',
+    description: 'New light on your camera or your own video, with shadows and glow from depth. Allow the camera and press play, then select the Light and move it around.',
+    needs: 'camera',
+    graph: build(
+      'Relight a video',
+      [
+        { id: 'cam', type: 'camera-in', label: 'Your camera (or swap for a video)', at: [0, 0] },
+        { id: 'depth', type: 'depth-live', at: [320, 0] },
+        { id: 'lamp', type: 'light-3d', params: { ...VIDEO_LAMP, color: [...VIDEO_LAMP.color] }, at: [320, 380] },
+        { id: 'relight', type: 'relight', at: [640, 0] },
+        { ...OUT, at: [960, 0] },
+      ],
+      ['cam>depth.image', 'cam>relight.image', 'depth.depth>relight.depth', 'lamp.model>relight.lights', 'relight>out'],
+    ),
+  }),
+
+  make({
+    id: 'three-point-light',
+    title: 'Three-point light',
+    group: '3D',
+    description: 'A character on a floor lit by a warm Key, a cool Fill and a Rim light from behind. Tap a lamp on the picture and drag it, also behind the figure.',
+    graph: threePointTemplate(),
+  }),
+
+  make({
     id: 'camera-mocap',
     title: 'Camera motion capture',
     group: '3D',
@@ -2206,6 +2288,14 @@ export const TEMPLATES: Template[] = [
     view: 'page',
     requires: ['noise', 'gradient-map', 'drum-machine', 'page'],
     graph: albumPageGraph(),
+  },
+  {
+    id: 'album-cover-kit',
+    title: 'Album cover kit',
+    group: 'Web pages',
+    description: 'One cover, three results: a 3000 px still picture, a square looping video and the record web page. Change the title, press Export.',
+    requires: ['noise', 'gradient-map', 'text', 'merge', 'drum-machine', 'image-out', 'page'],
+    graph: albumCoverKitGraph(),
   },
   /* ------------------------------------------ Build your own ------------------------------------------ */
   ...madeNodeTemplates(),

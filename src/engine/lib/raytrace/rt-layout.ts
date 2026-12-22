@@ -130,6 +130,7 @@ export const RT_INST_HAS_VERTEX_COLOR = 32;
 export const RT_INST_FLIP = 64; // the part's matrix mirrors (determinant < 0): flip the face normal
 export const RT_INST_HIDDEN = 128; // not seen by camera rays; seen by bounce and shadow rays (used by brief G)
 export const RT_INST_CATCHER = 256; // seen by camera rays only; shows shadow and fire light, not itself; tint.a = strength
+export const RT_INST_LAMP = 512; // a shown lamp's body: seen by camera rays only, so it blocks and lights nothing
 
 /** Material kinds, step 1. */
 export const RT_MAT_MATTE = 0; // lambert, clay, picture-only, file material, soft
@@ -364,6 +365,7 @@ const RT_INST_HAS_VERTEX_COLOR: u32 = ${RT_INST_HAS_VERTEX_COLOR}u;
 const RT_INST_FLIP: u32 = ${RT_INST_FLIP}u;
 const RT_INST_HIDDEN: u32 = ${RT_INST_HIDDEN}u;
 const RT_INST_CATCHER: u32 = ${RT_INST_CATCHER}u;
+const RT_INST_LAMP: u32 = ${RT_INST_LAMP}u;
 const RT_MAT_MATTE: u32 = ${RT_MAT_MATTE}u;
 const RT_MAT_PBR: u32 = ${RT_MAT_PBR}u;
 const RT_MAT_EMISSIVE: u32 = ${RT_MAT_EMISSIVE}u;

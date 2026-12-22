@@ -57,6 +57,9 @@ describe('3D Light: the list', () => {
     expect(lamps[0].color[0]).toBeCloseTo(39);
     expect(lampsOf(many, 3).length).toBe(3);
     expect(lampsOf([lightModel(params({ brightness: 0 }), null, 1)])).toEqual([]);
+    // one Brightness default suits every kind: a Sun has no falloff, so 2.5 is a white face fully lit
+    expect(lightModel(params({ kind: 'sun', brightness: 2.5 }), null, 1).light!.color).toEqual([1, 1, 1]);
+    expect(lightModel(params({ kind: 'point', brightness: 2.5 }), null, 1).light!.color).toEqual([2.5, 2.5, 2.5]);
     expect(shadowLamps(lamps)).toEqual([0, 1, 2, 3]);
     const buf = new Float32Array(LIGHT_FLOATS);
     packLamps(buf, lamps.slice(0, 5), 2, 6);
@@ -64,7 +67,7 @@ describe('3D Light: the list', () => {
     const at = (k: number) => 4 * (1 + LIGHT_VEC4 * k);
     expect(buf[at(0)]).toBe(0); // a fire's slot is left for the graphics card
     expect(buf[at(2) + 7]).toBe(1);
-    expect([2, 3, 4, 5, 6].map((k) => buf[at(k) + 19])).toEqual([6, 12, 18, 24, -1]);
+    expect([2, 3, 4, 5, 6].map((k) => buf[at(k) + 19])).toEqual([6, 12, 18, 24, -2]);
     expect(lampsKey(lamps)).not.toBe(lampsKey(lampsOf([lightModel(params(), null, 1)])));
   });
 

@@ -13,6 +13,7 @@ import { animationOf } from '../../engine/lib/anim-setup';
 import { MenuPopup, type MenuItem } from '../components/Menu';
 import { canShowInAr } from '../../engine/lib/ar-setup';
 import { canCutWithShape, canFitToLoop, canMoveResult } from '../../engine/lib/boolean-setup';
+import { inNoScene } from '../../engine/lib/light-setup';
 import { canPutInScene } from '../../engine/lib/scene-setup';
 import { canSetOnFire, fireOf } from '../../engine/lib/fire-setup';
 import { canPlantTrees } from '../../engine/lib/environment/plant-setup';
@@ -37,8 +38,10 @@ import { saveTrackFile, trackBlocker, TRACK_CAMERA_TYPE } from '../store/cameraT
 import { openHelp } from '../help/openHelp';
 import { setupRow } from './menuModel';
 import { canRainOnPicture } from '../../engine/lib/rain-setup';
+import { canMakeCoverKit } from '../../engine/lib/cover-kit-setup';
 import { canRainInScene } from '../../engine/lib/rain-depth-setup';
 import { canTurnIntoSmoke } from '../../engine/lib/smoke-depth-setup';
+import { canRelight } from '../../engine/lib/relight-setup';
 import { canFlowThroughPicture } from '../../engine/lib/flow-setup';
 import { settingItems } from './settingMenu';
 import { liveParamItems } from '../live/LiveHost';
@@ -131,7 +134,9 @@ export function NodeContextMenu() {
     ...(node && !multi && !boundary && canFlowThroughPicture(node, ed.registry) ? [{ label: 'Flow through this picture', onClick: () => { if (ed.flowThroughPicture(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && !multi && !boundary && canRainInScene(node, ed.registry) ? [{ label: 'Rain in this scene', onClick: () => { if (ed.rainInScene(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && !multi && !boundary && canTurnIntoSmoke(node, ed.registry) ? [{ label: 'Turn into smoke', onClick: () => { if (ed.turnIntoSmoke(node.id)) frameGraph(app); } } as MenuItem] : []),
+    ...(node && !multi && !boundary && canRelight(node, ed.registry) ? [{ label: 'Relight this', onClick: () => { if (ed.relightThis(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && !multi && !boundary && canRainOnPicture(node, ed.registry) ? [{ label: 'Rain onto this picture', onClick: () => { if (ed.rainOnPicture(node.id)) frameGraph(app); } } as MenuItem] : []),
+    ...(node && !multi && !boundary && canMakeCoverKit(node, ed.registry) ? [{ label: 'Make a cover kit', onClick: () => { if (ed.makeCoverKit(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && canMoveAlongPath(node) && !multi && ed.registry.get('follow-path') ? [{ label: 'Move along a path', onClick: () => { if (ed.moveAlongPath(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && node.type === 'object-3d' && !multi && ed.registry.get('camera') ? [{ label: 'Point the camera at this', onClick: () => { if (ed.pointCameraAt(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && canAddFromPath(node) && !multi && ed.registry.get('polygon-mask')
@@ -156,6 +161,7 @@ export function NodeContextMenu() {
     ...(node && !multi && !boundary && canFitToLoop(ed.registry, node, (a) => ed.io.library.assetInfo(a)) ? [{ label: 'Fit to the loop', onClick: () => { if (ed.fitToLoop(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && canMoveResult(node) && !multi ? [{ label: 'Move / spin the result as one', onClick: () => ed.moveResultAsOne(node.id) } as MenuItem] : []),
     ...(node && canPutInScene(node) && !multi && ed.registry.get('scene-3d') ? [{ label: 'Put in a 3D Scene', onClick: () => { if (ed.putInScene(node.id)) frameGraph(app); } } as MenuItem] : []),
+    ...(node && canPutInScene(node) && !multi && inNoScene(ed.level, node.id) && ed.registry.get('light-3d') ? [{ label: 'Light with lamps', onClick: () => { if (ed.lightWithLamps(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node?.type === 'character-3d' && !multi && ed.registry.get('animation') ? [{ label: animationOf(ed.level, node.id) ? 'Show its Animation' : 'Add an animation', onClick: () => { if (ed.addAnimation(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node?.type === 'character-3d' && !multi && ed.registry.get('ragdoll') ? [{ label: ragdollOf(ed.level, node.id) ? 'Show its Ragdoll' : 'Make it a ragdoll', onClick: () => { if (ed.makeRagdoll(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && canCutWithShape(node) && !multi ? [{ label: 'Cut with another shape', onClick: () => ed.cutWithShape(node.id) } as MenuItem] : []),

@@ -7,6 +7,7 @@
 import { wiresInto } from '../graph';
 import type { GraphDoc, NodeInstance } from '../types';
 import { reconcileInterleave } from './interleave-graph';
+import { reconcileStackLayers } from './stack-layers';
 import { MEDIA_TIMELINE_ID, appendSource, normalizeEdit, remapSources, syncParts, type EditClip, type MediaEdit, type SourceInfo } from './media-edit';
 import { STOP_MOTION_ID, clampFps, normalizeShots, shotSpans, totalSeconds } from './stop-motion';
 
@@ -91,7 +92,8 @@ export function reconcileMediaEdits(prev: GraphDoc, next: GraphDoc, describe: De
     if (changed) out = { ...out, nodes: out.nodes.map((n) => (n.id === node.id ? { ...n, params: { ...n.params, edit } } : n)) };
   }
   // Frame Interleave keeps its source count, base length and project frames in step the same way.
-  return reconcileInterleave(prev, out, (from) => describe(from, 'clips').duration);
+  // Stack Layers moves its per-layer settings with their wires.
+  return reconcileStackLayers(prev, reconcileInterleave(prev, out, (from) => describe(from, 'clips').duration));
 }
 
 /**

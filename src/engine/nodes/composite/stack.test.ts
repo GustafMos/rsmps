@@ -62,3 +62,77 @@ describe('stack: the bottom picture sets the frame for the layers on top', () =>
     for (const [x, y] of [[0, 0], [7, 0], [0, 15], [7, 15], [4, 8], [4, 1], [4, 14]]) expect(px.at(x, y)).toEqual([255, 0, 0, 255]);
   });
 });
+
+describe('stack: settings for each layer', () => {
+  const blue: [number, number, number, number] = [0, 0, 255, 255];
+  const solids = async () => {
+    const t = await harness();
+    return { t, bottom: t.solid(4, 4, [200, 100, 50, 255]), top: t.solid(4, 4, [128, 255, 0, 255]) };
+  };
+  const run = async (t: Awaited<ReturnType<typeof harness>>, params: Record<string, unknown>, inputs: Record<string, unknown>) =>
+    t.pixels((await t.run('stack', params, inputs as never)).image as never);
+
+  it('a project without layer settings is unchanged, the single Opacity still on the upper layers', async () => {
+    const t = await harness();
+    const images = [t.solid(8, 8, blue), t.solid(8, 8, [255, 0, 0, 255])];
+    for (const layers of [undefined, null, [], [null, null]]) {
+      const px = await run(t, { opacity: 0.5, ...(layers === undefined ? {} : { layers }) }, { images });
+      expect(Math.abs(px.at(0, 0)[0] - 128)).toBeLessThanOrEqual(1);
+      expect(Math.abs(px.at(0, 0)[2] - 127)).toBeLessThanOrEqual(1);
+      expect(px.at(0, 0)[3]).toBe(255);
+    }
+  });
+
+  it('multiplies a layer', async () => {
+    const { t, bottom, top } = await solids();
+    const px = (await run(t, { layers: [null, { blend: 'multiply' }] }, { images: [bottom, top] })).at(1, 1);
+    [100, 100, 0, 255].forEach((v, i) => expect(Math.abs(px[i] - v)).toBeLessThanOrEqual(2));
+  });
+
+  it('a layer opacity wins over Upper opacity, also on the bottom', async () => {
+    const t = await harness();
+    const images = [t.solid(4, 4, blue), t.solid(4, 4, [255, 0, 0, 255])];
+    expect((await run(t, { opacity: 0.2, layers: [null, { opacity: 1 }] }, { images })).at(0, 0)).toEqual([255, 0, 0, 255]);
+    const half = await run(t, { layers: [{ opacity: 0.5 }] }, { images: [images[0]] });
+    expect(Math.abs(half.at(0, 0)[3] - 128)).toBeLessThanOrEqual(1);
+  });
+
+  it('a hidden layer is skipped; a hidden bottom still sets the size', async () => {
+    const t = await harness();
+    const images = [t.solid(8, 8, blue), t.solid(4, 4, [255, 0, 0, 255])];
+    expect((await run(t, { layers: [null, { hidden: true }] }, { images })).at(4, 4)).toEqual(blue);
+    const px = await run(t, { layers: [{ hidden: true }] }, { images: [images[1], images[0]] });
+    expect(px.at(0, 0)).toEqual(blue);
+    const none = await run(t, { layers: [{ hidden: true }, { hidden: true }] }, { images });
+    expect(none.at(4, 4)).toEqual([0, 0, 0, 0]);
+  });
+
+  it('Top mask limits the top layer only', async () => {
+    const t = await harness();
+    const images = [t.solid(4, 4, blue), t.solid(4, 4, [0, 255, 0, 255]), t.solid(4, 4, [255, 0, 0, 255])];
+    const topMask = { ...t.fromFn(4, 4, (x) => [x < 2 ? 255 : 0, 0, 0, 255]), kind: 'mask' };
+    for (const blend of ['normal', 'lighten']) {
+      const px = await run(t, { layers: [null, null, { blend }] }, { images, topMask });
+      expect(px.at(0, 0)).toEqual(blend === 'normal' ? [255, 0, 0, 255] : [255, 255, 0, 255]);
+      expect(px.at(3, 0)).toEqual([0, 255, 0, 255]);
+    }
+  });
+
+  it('a wire that carries nothing keeps its place, so settings stay with their layer', async () => {
+    const { addNode, connect, createGraph } = await import('../../graph');
+    const t = await harness();
+    let g = createGraph('t');
+    const add = (type: string, params = {}) => {
+      const n = addNode(g, t.registry, type, { x: 0, y: 0 }, params);
+      g = n.graph;
+      return n.node.id;
+    };
+    const a = add(t.source(t.solid(4, 4, blue)));
+    const empty = add('media-in');
+    const c = add(t.source(t.solid(4, 4, [255, 0, 0, 255])));
+    const st = add('stack', { layers: [null, null, { opacity: 0 }] });
+    for (const [node, port] of [[a, 'out'], [empty, 'image'], [c, 'out']]) g = connect(g, t.registry, { node, port }, { node: st, port: 'images' });
+    const px = await t.pixels((await t.evalGraph(g, st)) as never);
+    expect(px.at(0, 0)).toEqual(blue);
+  });
+});

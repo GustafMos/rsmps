@@ -259,6 +259,10 @@ export class PlayerImpl implements Player {
   private sigScope: { graph: GraphDoc; node: string | null; prog: string | null; value: boolean } | null = null;
   private micNodes = 0;
   private clearPending = false;
+  /** The loop came round with live sound: `Engine.newPass` before the next picture. */
+  private newPassPending = false;
+  /** Live sound was sampled on the last tick. */
+  private soundHeard = false;
   private liveIds = new Set<string>();
   private liveGraph: GraphDoc | null = null;
   private hasLive = false;
@@ -579,6 +583,7 @@ export class PlayerImpl implements Player {
     this.runOnSrc = null;
     this.runOnGraph = null;
     if (!on) this.frame = this.frame % Math.max(1, this.totalFrames);
+    this.signalEvent('seek'); // the loop appears or goes, and the frame may jump back
     this.keyDirty = true;
     this.dirty = true;
     if (this.playing) this.anchorClock();
@@ -1506,12 +1511,18 @@ export class PlayerImpl implements Player {
     return value;
   }
 
-  /** See needsInvalidate(): live bridge values must not be served from a cache. */
+  /** See needsInvalidate(): live bridge values must not be served from a cache. Call with `frame` already at its new place. */
   private signalEvent(ev: FrameEvent): void {
     if (needsInvalidate(this.liveSignals(), ev)) {
       this.clearPending = true;
-      this.deps.router.flushHistory(); // a new pass: history is write-once per frame within a pass
-    }
+      this.deps.router.flushHistory(this.frame, this.soundLoop()); // a new pass from here
+    } else if (ev === 'wrap' && this.liveSignals()) this.newPassPending = true;
+  }
+
+  /** The loop length in frames that live sound history goes round, 0 = none (Loop off, or time runs on: then nothing wraps). */
+  private soundLoop(): number {
+    const p = this.view?.graph.project;
+    return p?.loop && !this.runsOn() ? clockOf(p).loopFrames : 0;
   }
 
   private updateAudioInfo(graph: GraphDoc): void {
@@ -1615,7 +1626,14 @@ export class PlayerImpl implements Player {
         this.markChanged();
         return;
       }
-      if (this.liveSignals()) this.deps.router.recordFrame(r.frame);
+      if (this.liveSignals()) {
+        this.soundHeard = true;
+        this.deps.router.recordFrame(r.frame, this.soundLoop(), this.totalFrames);
+      } else if (this.soundHeard) {
+        this.soundHeard = false; // the sound stopped while playing (a phone call): its last loop must not play again as a ghost
+        this.deps.router.flushHistory();
+        this.clearPending = true;
+      }
       if (r.frame !== this.frame) {
         this.frame = r.frame;
         this.kick();
@@ -1642,8 +1660,13 @@ export class PlayerImpl implements Player {
     try {
       for (;;) {
         if (this.clearPending) {
-          this.clearPending = false;
+          this.clearPending = this.newPassPending = false;
           await this.deps.gate.clearEngine();
+          this.cache.clear();
+          this.dirty = true;
+        } else if (this.newPassPending) {
+          this.newPassPending = false;
+          await this.deps.gate.newPass();
           this.cache.clear();
           this.dirty = true;
         }
@@ -2095,7 +2118,7 @@ export class PlayerImpl implements Player {
     if (this.hidden) return false;
     if (this.disposed || this.holds > 0 || this.deps.router.exporting || this.lostMessage || !this.view) return false;
     if (this.dragging()) return false;
-    if (this.running || this.kickQueued || this.dirty || this.keyDirty || this.fullReq || this.clearPending) return false;
+    if (this.running || this.kickQueued || this.dirty || this.keyDirty || this.fullReq || this.clearPending || this.newPassPending) return false;
     if (this.gpu.queuedFrames > 0 || (this.capturing && !(this.fillStoring && !this.playing))) return false;
     const now = performance.now();
     if (!this.playing) return this.pendingCaptures.length === 0 && now - this.lastActivity >= QUIET_MS;

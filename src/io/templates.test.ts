@@ -156,6 +156,23 @@ describe('web page templates', () => {
   });
 });
 
+describe('Album cover kit template', () => {
+  it('one cover feeds a 3000 px still, a 1080 px loop and the web page; both outputs are in Export', () => {
+    const t = TEMPLATES.find((x) => x.id === 'album-cover-kit')!;
+    const g = templateGraph(t);
+    const from = (id: string) => g.edges.filter((e) => e.from.node === id).map((e) => `${e.to.node}.${e.to.port}`).sort();
+    expect(from('art')).toEqual(['loop.image', 'page.media1', 'still.image']);
+    const p = (id: string) => g.nodes.find((n) => n.id === id)!.params;
+    expect(p('still')).toMatchObject({ kind: 'image', imageFormat: 'png', frame: 'custom', frameWidth: 3000, frameHeight: 3000 });
+    expect(p('loop')).toMatchObject({ kind: 'video', codec: 'avc', frame: 'custom', frameWidth: 1080, frameHeight: 1080 });
+    expect(p('still').enabled).not.toBe(false);
+    expect(p('loop').enabled).not.toBe(false);
+    expect(p('still').name).not.toBe(p('loop').name);
+    expect(g.project).toMatchObject({ width: 1080, height: 1080, loop: true });
+    expect(Number(p('clouds').evolution)).toBeGreaterThan(0);
+  });
+});
+
 describe('first use: a template shows something right away', () => {
   /** These need real footage to find faces, animals or motion, or a sound, so a stand-in picture would show nothing meaningful. */
   const NEEDS_REAL_FILE = new Set(['regions-different-effects', 'regions-boxes-moving', 'face-filter', 'explosion-in-footage', 'cat-copies-a-cat']);

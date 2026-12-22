@@ -533,6 +533,9 @@ export function statefulNow(def: AnyNodeDef, project: GraphDoc['project']): bool
   return def.keepsState === true && (def.keepsStateIf ? def.keepsStateIf(project) : true);
 }
 
+/** Per graph index: which nodes depend on sound (see `Engine.soundTag`). */
+const soundMemos = new WeakMap<object, Map<string, boolean>>();
+
 /** Per graph index: which nodes depend on a live source (see `Engine.dependsOnLive`). The graph does not change during one evaluation. */
 const liveMemos = new WeakMap<object, Map<string, boolean>>();
 
@@ -740,6 +743,7 @@ export class Engine {
     const fullCanvas = { width: Math.max(1, Math.round(frame0.width)), height: Math.max(1, Math.round(frame0.height)) };
     this.rootFrame = frame;
     this.rootSeconds = req.seconds ?? 0;
+    this.moments = this.host.signalMoments?.() ?? null;
     this.playingNow = !!req.playing && (req.quality ?? 'preview') === 'preview';
     // The picture format of this evaluation (see Scope.format). Only a High precision project asks the device anything.
     const pictureFormat: Scope['format'] = project.precision === 'high' && (await this.gpu.floatTargets()) ? 'rgba16float' : undefined;
@@ -1284,6 +1288,40 @@ export class Engine {
     return out;
   }
 
+  /** Names the live moment behind a time, for the running evaluation (`Host.signalMoments`). */
+  private moments: ((seconds: number) => string) | null = null;
+
+  /**
+   * The part of a time-keyed cache key that tells live moments apart: the same frame hears other sound on the next loop. Only for a node
+   * that has a sound side (it may read `Host.signal`) or is fed by one; empty with no play position.
+   */
+  private soundTag(id: string, scope: Scope): string {
+    if (!this.moments) return '';
+    let memo = soundMemos.get(scope.nodes);
+    if (!memo) soundMemos.set(scope.nodes, (memo = new Map()));
+    const delayed = graphIndex(scope.graph, this.registry).delayed;
+    const walk = (nid: string): boolean => {
+      let r = memo!.get(nid);
+      if (r !== undefined) return r;
+      memo!.set(nid, false); // a loop through a slot wire ends here
+      r = !!defOf(this.registry, scope.nodes.get(nid))?.audio || (scope.inbound.get(nid) ?? []).some((e) => !delayed.has(e) && walk(e.from.node));
+      memo!.set(nid, r);
+      return r;
+    };
+    return walk(id) ? `$${this.moments(scope.seconds)}` : '';
+  }
+
+  /**
+   * The loop came round while live sound plays: what is remembered by frame alone starts over (simulations, feedback, the previous
+   * picture), as with `clear`. Pictures, analysis results and live histories stay: their sound-dependent keys name the moment, so the
+   * older levels of an echo are not all drawn again.
+   */
+  newPass(): void {
+    this.nodeStates.clear();
+    this.selfIndex.clear();
+    clearPointsRuns(this.gpu.device);
+  }
+
   /** Drop every cached result (e.g. after assets changed on disk). */
   clear(opts: { demote?: boolean } = {}): void {
     this.staticRoot = null;
@@ -1521,9 +1559,9 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
     return !def || !!def.optionalOutputs?.length || !!def.skippableOutputs?.length || !!activeProcess(def, scope.nodes.get(id)?.params) || hasSlotOutputs(def);
   }
 
-  /** Key of a node's CPU-only results: everything that decides them (structure upstream, frame, item, quality), no evaluation needed. */
+  /** Key of a node's CPU-only results: everything that decides them (structure upstream, frame and live moment, item, quality), no evaluation needed. */
   private liteKeyOf(id: string, scope: Scope): string {
-    return `${this.structSig(id, scope, new Set(), false, scope.sigMemo)}|${scope.frame}|${scope.item}/${scope.itemCount}|${scope.quality}`;
+    return `${this.structSig(id, scope, new Set(), false, scope.sigMemo)}|${scope.frame}|${scope.item}/${scope.itemCount}|${scope.quality}${this.soundTag(id, scope)}`;
   }
 
   private liteCapable(def: AnyNodeDef): boolean {
@@ -1609,7 +1647,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         const sizedIn = def.inputs[edge.to.port] as { multi?: boolean; sizedByFirst?: boolean } | undefined;
         let evalScope = scope;
         if (sizedIn?.multi && sizedIn.sizedByFirst) {
-          const first = (inputs[edge.to.port] as Value[])[0] as { width?: number; height?: number; unit?: number } | undefined;
+          const first = (inputs[edge.to.port] as Value[]).find((x) => x !== null) as { width?: number; height?: number; unit?: number } | undefined;
           if (first && typeof first.width === 'number' && typeof first.height === 'number') evalScope = this.scopeSized(scope, first.width, first.height, first.unit ?? scope.canvas.unit);
         }
         // A wire out of a delayed output carries the source's value from frame - 1 (nothing at frame 0). A preview that is already
@@ -1646,7 +1684,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
           // flat picture (made once the GPU scope is open).
           if (v && fromType !== idef.type) v = (await this.convertWired(fromType, idef.type, edge.convert, v, `${up?.key}:${edge.from.port}`, scope.canvas)) as never;
           if (idef.multi) {
-            if (v !== null) (inputs[port] as Value[]).push(v);
+            if (v !== null || (idef as { keepGaps?: true }).keepGaps) (inputs[port] as Value[]).push(v as Value);
           } else inputs[port] = v;
           sigs.push(`${port}=${valueSig(v, `${up?.key}:${edge.from.port}`)}${fromType !== idef.type ? `>${conversionWay(fromType, idef.type, edge.convert)?.id}` : ''}`);
           // A tracker's picture while its source is held back: the newest one too (`ctx.newest`), and part of the key, so it is looked at every frame.
@@ -1738,7 +1776,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         for (const [name, idef] of Object.entries(def.inputs as Record<string, { type: string; multi?: boolean }>)) {
           const out = outNames.find((o) => def.outputs[o].type === idef.type && !(o in outputs));
           const v = inputs[name];
-          if (out) outputs[out] = Array.isArray(v) ? (v[0] ?? null) : v;
+          if (out) outputs[out] = Array.isArray(v) ? (v.find((x) => x !== null) ?? null) : v;
         }
         const bypassKey = hash(`bypass|${sortByPort(sigs).join('|')}|c${scope.canvas.width}x${scope.canvas.height}`) + (part ? '|slot' : '');
         if (!Object.values(outputs).some(isPendingColor)) return { key: bypassKey, outputs, tv: tvIn };
@@ -1782,7 +1820,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       let ref: { unit: number } = scope.canvas;
       for (const name of Object.keys(def.inputs)) {
         const v = inputs[name];
-        const first = Array.isArray(v) ? v[0] : v;
+        const first = Array.isArray(v) ? v.find((x) => x !== null) : v;
         if (isTextured(first)) {
           ref = first;
           break;
@@ -1819,7 +1857,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       const readsKey = `${id}|${staticSig}`;
       const known = this.reads.get(readsKey);
       const fullKey = (r: { time: boolean; item: boolean; path?: boolean; delay?: boolean; live?: boolean }) =>
-        (r.live && scope.clockShift ? `%${scope.clockShift}` : '') + staticSig + (r.path ? `^${id}` : '') + (r.delay ? `~${scope.delay ?? 0}` : '') + (r.time ? `@${scope.frame}/${scope.graph.project.fps}/${scope.graph.project.duration}/${scope.graph.project.loop}${scope.graph.project.loopLength !== undefined ? `/${scope.graph.project.loopLength}` : ''}` : '') + (r.item ? `#${scope.item}/${scope.itemCount}` : '');
+        (r.live && scope.clockShift ? `%${scope.clockShift}` : '') + staticSig + (r.path ? `^${id}` : '') + (r.delay ? `~${scope.delay ?? 0}` : '') + (r.time ? `@${scope.frame}/${scope.graph.project.fps}/${scope.graph.project.duration}/${scope.graph.project.loop}${scope.graph.project.loopLength !== undefined ? `/${scope.graph.project.loopLength}` : ''}${this.soundTag(id, scope)}` : '') + (r.item ? `#${scope.item}/${scope.itemCount}` : '');
       const stateful = !part && statefulNow(def, this.projectNow(scope.graph.project));
       const ringSig = `${staticSig}#${scope.item}/${scope.itemCount}`;
       if (stateful) {
@@ -2694,7 +2732,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       };
       walk(id);
     }
-    return `${this.structSig(id, scope, new Set(), false, scope.sigMemo, undefined, false, false, part)}@${Math.round(scope.frame)}|${wanted}${processes}`;
+    return `${this.structSig(id, scope, new Set(), false, scope.sigMemo, undefined, false, false, part)}@${Math.round(scope.frame)}${this.soundTag(id, scope)}|${wanted}${processes}`;
   }
 
   private liveExact(rk: string, sk: string): NodeResult | null {
