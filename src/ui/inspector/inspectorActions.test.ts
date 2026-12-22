@@ -127,6 +127,20 @@ describe('inspector actions', () => {
     expect(ed.level.edges.length).toBe(1);
   });
 
+  it('Soft model: offered with Turn into (Sculpt 3D only that), one undo step, pressed again selects the Jelly', () => {
+    for (const type of ['object-3d', 'modeler-3d', 'sculpt-3d']) {
+      const node: NodeInstance = { id: 'o', type, x: 0, y: 0, params: {} };
+      const ed = setup([node]);
+      expect(actionsFor(ctxFor(ed, node)).map((a) => a.id)).toContain('turn-into');
+      const id = ed.softModel('o')!;
+      expect(ed.level.nodes.find((n) => n.id === id)!.type).toBe('jelly-3d');
+      expect(ed.softModel('o')).toBe(id);
+      expect(ed.level.nodes.length).toBe(2);
+      ed.undo();
+      expect(ed.level.nodes.length).toBe(1);
+    }
+  });
+
   it('Turn into: a 3D Object becomes sand with real nodes and wires in one undo step, and the picture it fed now comes from Draw Points', () => {
     const node: NodeInstance = { id: 'o', type: 'object-3d', x: 0, y: 0, params: {} };
     const out: NodeInstance = { id: 'out', type: 'image-out', x: 300, y: 0, params: {} };

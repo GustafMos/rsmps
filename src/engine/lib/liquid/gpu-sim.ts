@@ -19,8 +19,9 @@
  * checkpoint by simulating forward again (deterministic, so the same numbers), instead of storing every frame like the CPU run.
  */
 import { settleGpu } from '../../gpu/gpu';
-import { MAX_FRAMES, MAXN, VMAX, hash, type ColliderFeed, type LiquidRunLike, type LiquidSpec } from './sim';
-import { ACC, BODY0, BODY_V4, BODY_FLOATS, BOX_V4, CAP0, CAP_V4, CONTACT_PULL, EMPTY_SET, MAX_FLOATERS, PACK_V4, SETTLED, Y_FIX, Y_OFF, V_FIX, initBodies, packColliders, type BodyWorld, type ColliderSet } from './colliders';
+import { MAX_FRAMES, MAXN, RAIN_SPEED, VMAX, hash, rainDrop, rainRate, rainSize, spacingOf, substepsOf, type ColliderFeed, type LiquidRunLike, type LiquidSpec } from './sim';
+import { ACC, BODY0, BODY_V4, BODY_FLOATS, BOX_V4, CAP0, CAP_V4, CONTACT_PULL, RAIN_HOLD, RAIN_PULL, RAIN_REACH, EMPTY_SET, FIELD0, MAX_FLOATERS, PACK_FLOATS, SETTLED, SHAPE0, SHAPE_V4, Y_FIX, Y_OFF, V_FIX, initBodies, packColliders, type BodyWorld, type ColliderSet } from './colliders';
+import { MAX_FIELD_FLOATS, TRACE_STEPS, type ShapeField } from './shapes';
 
 /** What the solver needs of the app's GPU class (the node's `ctx.gpu` has all of it). */
 export interface LiquidGpu {
@@ -64,7 +65,7 @@ const DECL: Record<string, string> = {
   u: `struct U { n: f32, mask: f32, h: f32, h2: f32, c6: f32, cs: f32, rho0: f32, coh: f32,
   eps: f32, dt: f32, damp: f32, g: f32, cap: f32, xc: f32, invh: f32, vmax: f32,
   lox: f32, loy: f32, loz: f32, invdt: f32, hix: f32, hiy: f32, hiz: f32, grid: f32,
-  nbox: f32, ncap: f32, nbod: f32, cm: f32, bfloor: f32, bx0: f32, bx1: f32, bz0: f32, bz1: f32, d: f32, pad1: f32, pad2: f32 };
+  nbox: f32, ncap: f32, nbod: f32, cm: f32, bfloor: f32, bx0: f32, bx1: f32, bz0: f32, bz1: f32, d: f32, nshp: f32, rain: f32 };
 @group(0) @binding(0) var<uniform> u: U;`,
   pos: '@group(0) @binding(1) var<storage, read_write> pos: array<vec4f>;',
   pp: '@group(0) @binding(2) var<storage, read_write> pp: array<vec4f>;',
@@ -176,23 +177,101 @@ fn bodyHit(o: u32, p: vec3f) -> Hit {
   h.n = vec3f(m0 * r.x + m1 * r.y + m2 * r.z, m3 * r.x + m4 * r.y + m5 * r.z, m6 * r.x + m7 * r.y + m8 * r.z);
   return h;
 }
+const SHAPE0: u32 = ${SHAPE0}u;
+const FIELD0: u32 = ${FIELD0}u;
+fn fld(i: u32) -> f32 { return col[FIELD0 + (i >> 2u)][i & 3u]; }
+fn shapeHit(o: u32, p: vec3f) -> Hit {
+  let c = col[o];
+  let ax = col[o + 1u];
+  let ay = col[o + 2u];
+  let az = col[o + 3u];
+  let lv = col[o + 6u];
+  let dims = col[o + 7u].xyz;
+  let q = p - c.xyz;
+  let size = c.w;
+  let l = vec3f(dot(q, ax.xyz), dot(q, ay.xyz), dot(q, az.xyz)) / size;
+  let g = (l - lv.xyz) / lv.w - 0.5;
+  let gc = clamp(g, vec3f(0.0), dims - 1.0);
+  let half = select(0.0, u.cm, ax.w > 0.5);
+  let out = length(g - gc) * lv.w;
+  var h: Hit;
+  h.v = col[o + 4u].xyz + cross(col[o + 5u].xyz, q);
+  h.n = vec3f(0.0, 1.0, 0.0);
+  h.sd = out * size - half;
+  if (out * size > 2.0 * u.cm + half) { return h; }
+  let cell = min(vec3u(floor(gc)), vec3u(dims) - 2u);
+  let f = gc - vec3f(cell);
+  let nx = u32(dims.x);
+  let a = u32(ay.w) + cell.x + nx * (cell.y + u32(dims.y) * cell.z);
+  let b = a + nx;
+  let cc = a + nx * u32(dims.y);
+  let e = cc + nx;
+  let da = fld(a); let da1 = fld(a + 1u); let db = fld(b); let db1 = fld(b + 1u);
+  let dc = fld(cc); let dc1 = fld(cc + 1u); let de = fld(e); let de1 = fld(e + 1u);
+  let v00 = da + (da1 - da) * f.x;
+  let v10 = db + (db1 - db) * f.x;
+  let v01 = dc + (dc1 - dc) * f.x;
+  let v11 = de + (de1 - de) * f.x;
+  let v0 = v00 + (v10 - v00) * f.y;
+  let v1 = v01 + (v11 - v01) * f.y;
+  h.sd = (v0 + (v1 - v0) * f.z + out) * size - half;
+  let sx0 = da1 - da + (db1 - db - da1 + da) * f.y;
+  let sx1 = dc1 - dc + (de1 - de - dc1 + dc) * f.y;
+  let s = vec3f(sx0 + (sx1 - sx0) * f.z, v10 - v00 + (v11 - v01 - v10 + v00) * f.z, v1 - v0);
+  let w = ax.xyz * s.x + ay.xyz * s.y + az.xyz * s.z;
+  let wl = length(w);
+  if (wl > 1e-9) { h.n = w / wl; }
+  return h;
+}
+// the closest thing to a point, for tracing: the shapes, and for rain the boxes and capsules too
+fn nearest(p: vec3f) -> Hit {
+  var r: Hit;
+  r.sd = 1e9;
+  if (u.rain > 0.5) {
+    for (var i = 0u; i < u32(u.nbox); i++) { let h = boxHit(i * ${BOX_V4}u, p); if (h.sd < r.sd) { r = h; } }
+    for (var i = 0u; i < u32(u.ncap); i++) { let h = capHit(CAP0 + i * ${CAP_V4}u, p); if (h.sd < r.sd) { r = h; } }
+  }
+  for (var i = 0u; i < u32(u.nshp); i++) { let h = shapeHit(SHAPE0 + i * ${SHAPE_V4}u, p); if (h.sd < r.sd) { r = h; } }
+  return r;
+}
+// a fast particle must not jump through a thin part (colliders.ts sweepShapes)
+fn sweep(x: vec3f, p: vec3f) -> vec3f {
+  let d = p - x;
+  let len = length(d);
+  if (!(len > 0.5 * u.cm)) { return p; }
+  var t = 0.0;
+  var h = nearest(x);
+  for (var s = 1u; s < ${TRACE_STEPS}u; s++) {
+    t += max(h.sd - u.cm, 0.5 * u.cm) / len;
+    if (t >= 1.0) { return p; }
+    let q = x + d * t;
+    h = nearest(q);
+    if (h.sd >= u.cm) { continue; }
+    var r = p - q;
+    r -= h.n * min(0.0, dot(r, h.n));
+    return q + h.n * (u.cm - h.sd) + r;
+  }
+  return x + d * t;
+}
 fn pushOut(p0: vec3f) -> vec3f {
   var p = p0;
   for (var i = 0u; i < u32(u.nbox); i++) { let h = boxHit(i * ${BOX_V4}u, p); if (h.sd < u.cm) { p += h.n * (u.cm - h.sd); } }
   for (var i = 0u; i < u32(u.ncap); i++) { let h = capHit(CAP0 + i * ${CAP_V4}u, p); if (h.sd < u.cm) { p += h.n * (u.cm - h.sd); } }
+  for (var i = 0u; i < u32(u.nshp); i++) { let h = shapeHit(SHAPE0 + i * ${SHAPE_V4}u, p); if (h.sd < u.cm) { p += h.n * (u.cm - h.sd); } }
   for (var i = 0u; i < u32(u.nbod); i++) { let h = bodyHit(BODY0 + i * ${BODY_V4}u, p); if (h.sd < u.cm) { p += h.n * (u.cm - h.sd); } }
   return p;
 }
-// velocity of the nearest collider within 1.5 margins of p (w = 1 when there is one)
-fn contactVel(p: vec3f) -> vec4f {
-  var best = u.cm * 1.5;
-  var r = vec4f(0.0);
-  for (var i = 0u; i < u32(u.nbox); i++) { let h = boxHit(i * ${BOX_V4}u, p); if (h.sd < best) { best = h.sd; r = vec4f(h.v, 1.0); } }
-  for (var i = 0u; i < u32(u.ncap); i++) { let h = capHit(CAP0 + i * ${CAP_V4}u, p); if (h.sd < best) { best = h.sd; r = vec4f(h.v, 1.0); } }
-  for (var i = 0u; i < u32(u.nbod); i++) { let h = bodyHit(BODY0 + i * ${BODY_V4}u, p); if (h.sd < best) { best = h.sd; r = vec4f(h.v, 1.0); } }
+// the nearest collider within \`reach\` of p (sd stays at reach when there is none)
+fn contact(p: vec3f, reach: f32) -> Hit {
+  var r: Hit;
+  r.sd = reach;
+  for (var i = 0u; i < u32(u.nbox); i++) { let h = boxHit(i * ${BOX_V4}u, p); if (h.sd < r.sd) { r = h; } }
+  for (var i = 0u; i < u32(u.ncap); i++) { let h = capHit(CAP0 + i * ${CAP_V4}u, p); if (h.sd < r.sd) { r = h; } }
+  for (var i = 0u; i < u32(u.nshp); i++) { let h = shapeHit(SHAPE0 + i * ${SHAPE_V4}u, p); if (h.sd < r.sd) { r = h; } }
+  for (var i = 0u; i < u32(u.nbod); i++) { let h = bodyHit(BODY0 + i * ${BODY_V4}u, p); if (h.sd < r.sd) { r = h; } }
   return r;
 }
-fn anyCol() -> bool { return u.nbox + u.ncap + u.nbod > 0.0; }
+fn anyCol() -> bool { return u.nbox + u.ncap + u.nshp + u.nbod > 0.0; }
 `;
 
 interface KernelDef {
@@ -211,7 +290,9 @@ const KERNELS: Record<string, KernelDef> = {
   v.y -= u.g * u.dt;
   v *= u.damp;
   vel[i] = vec4f(v, 0.0);
-  var p = clampP(pos[i].xyz + v * u.dt);
+  var g1 = pos[i].xyz + v * u.dt;
+  if (u.nshp > 0.0 || (u.rain > 0.5 && u.nbox + u.ncap > 0.0)) { g1 = sweep(pos[i].xyz, g1); }
+  var p = clampP(g1);
   if (anyCol()) { p = clampP(pushOut(p)); }
   pp[i] = vec4f(p, 0.0);
   let c = cellHash(cellOf(p));
@@ -411,11 +492,17 @@ var<workgroup> ws: array<u32, ${WG}>;
   let i = g.x;
   if (i >= u32(u.n)) { return; }
   var v = (pp[i].xyz - pos[i].xyz) * u.invdt;
+  let rainy = u.rain > 0.5;
   let sp2 = dot(v, v);
   if (sp2 > u.vmax * u.vmax) { v *= u.vmax / sqrt(sp2); }
   if (anyCol()) {
-    let cv = contactVel(pp[i].xyz);
-    if (cv.w > 0.5) { v += (cv.xyz - v) * ${CONTACT_PULL}; }
+    let reach = u.cm * select(1.5, ${RAIN_REACH}, rainy);
+    let c = contact(pp[i].xyz, reach);
+    if (c.sd < reach) {
+      v += (c.v - v) * select(${CONTACT_PULL}, ${RAIN_PULL}, rainy);
+      let away = dot(v - c.v, c.n);
+      if (rainy && away > 0.0 && away < ${RAIN_HOLD}) { v -= c.n * (away + max(0.0, c.sd - u.cm) * u.invdt); }
+    }
   }
   vel[i] = vec4f(v, 0.0);
 }`,
@@ -615,6 +702,8 @@ export interface LiquidGpuState {
   steps: number;
   /** pos x y z, vel x y z for each particle */
   data: Float32Array;
+  /** rain: particles born so far (the ring) */
+  born?: number;
   /** the floaters (8 vec4 each), when there are any */
   bodies?: Float32Array<ArrayBuffer>;
 }
@@ -637,6 +726,7 @@ export class LiquidGpuWorld {
   private hi: [number, number, number] = [1e4, 1e4, 1e4];
   private emitAcc = 0;
   private emitted = 0;
+  private born = 0;
   private stream: [number, number][] = [];
   private readonly streamSpeed = 2.6;
   private readonly bufs: Record<string, GPUBuffer> = {};
@@ -648,9 +738,14 @@ export class LiquidGpuWorld {
   /** floaters' state after each frame of the last `stepFrames` (8 vec4 per body) */
   lastBodies: Float32Array[] = [];
   readonly nFloaters: number;
-  private readonly colHost = new Float32Array(PACK_V4 * 4);
+  private readonly colHost = new Float32Array(PACK_FLOATS);
   private nbox = 0;
   private ncap = 0;
+  private nshp = 0;
+  /** where each field lies in the card's buffer (floats after FIELD0); fields are uploaded once a run */
+  private readonly fieldAt = new Map<string, number>();
+  private fieldUsed = 0;
+  private fieldRoom = 0;
   private readonly bodyWorld: BodyWorld;
   private readonly uni = new Float32Array(U_FLOATS);
   private readonly device: GPUDevice;
@@ -669,7 +764,7 @@ export class LiquidGpuWorld {
     this.device = gpu.device;
     const n = Math.max(64, Math.round(spec.count));
     this.cap = n;
-    this.d = Math.cbrt(Math.max(1e-6, spec.volume) / n);
+    this.d = spacingOf(spec, n);
     this.h = this.d * 1.9;
     this.grid = gridFor(n);
     this.c6 = 315 / (64 * Math.PI * Math.pow(this.h, 9));
@@ -678,7 +773,7 @@ export class LiquidGpuWorld {
     const m = Math.ceil(this.h / this.d) + 1;
     for (let i = -m; i <= m; i++) for (let j = -m; j <= m; j++) for (let k = -m; k <= m; k++) rho += this.W((i * i + j * j + k * k) * this.d * this.d);
     this.rho0 = rho;
-    this.substeps = Math.max(1, Math.min(3, Math.round(60 / Math.max(1, spec.fps))));
+    this.substeps = substepsOf(spec.fps);
     this.dt = 1 / Math.max(1, spec.fps) / this.substeps;
     this.batch = Math.max(1, Math.min(16, Math.floor(24e6 / (n * 16))));
     const f = spec.floor;
@@ -706,7 +801,7 @@ export class LiquidGpuWorld {
     mk('nl', n * MAXN * 4);
     mk('nc', n * 4);
     mk('blk', (this.grid / BLOCK) * 4);
-    mk('col', PACK_V4 * 16);
+    mk('col', PACK_FLOATS * 4);
     mk('bacc', MAX_FLOATERS * ACC * 4);
     this.nFloaters = Math.min(MAX_FLOATERS, spec.floaters?.length ?? 0);
     if (this.nFloaters) this.device.queue.writeBuffer(this.bufs.col, BODY0 * 16, initBodies(spec.floaters!));
@@ -758,6 +853,7 @@ export class LiquidGpuWorld {
     const s = this.spec;
     const d = this.d;
     const fl = s.container === 'none' ? s.floor : this.lo[1];
+    if (s.start === 'rain') return;
     if (s.start === 'pour') {
       const rs = 0.28;
       const m = Math.ceil(rs / d);
@@ -790,6 +886,7 @@ export class LiquidGpuWorld {
 
   /** New layers of the stream arrive as the nozzle's flow requires (the CPU's `emit`). */
   private emit(dt: number): void {
+    if (this.spec.start === 'rain') return this.rain(dt);
     if (this.spec.start !== 'pour' || this.na >= this.cap) return;
     const sp = this.streamSpeed;
     this.emitAcc += sp * dt;
@@ -802,17 +899,69 @@ export class LiquidGpuWorld {
     }
   }
 
-  /** Write the particles added since the last flush into the card's buffers (one contiguous range). */
+  /** The CPU's `rain`: drops into the ring. */
+  private rain(dt: number): void {
+    this.emitAcc += rainRate(this.spec, this.cap) * dt;
+    while (this.emitAcc >= rainSize(this.emitted)) {
+      const drop = rainDrop(this.emitted++, this.spec, this.d, dt);
+      this.emitAcc -= drop.length;
+      for (const [x, y, z] of drop) {
+        const i = this.born++ % this.cap;
+        this.pendPos.push(x, y, z, 0);
+        this.pendVel.push(0, -RAIN_SPEED, 0, 0);
+        if (i >= this.na) this.na = i + 1;
+      }
+    }
+  }
+
+  /** Write the particles added since the last flush into the card's buffers (one range, or two when the rain's ring wraps). */
   private flush(): void {
     const k = this.pendPos.length / 4;
     if (k > 0) {
-      this.device.queue.writeBuffer(this.bufs.pos, this.pendFrom * 16, new Float32Array(this.pendPos));
-      this.device.queue.writeBuffer(this.bufs.vel, this.pendFrom * 16, new Float32Array(this.pendVel));
+      const pos = new Float32Array(this.pendPos);
+      const vel = new Float32Array(this.pendVel);
+      const first = Math.min(k, this.cap - this.pendFrom);
+      this.device.queue.writeBuffer(this.bufs.pos, this.pendFrom * 16, pos, 0, first * 4);
+      this.device.queue.writeBuffer(this.bufs.vel, this.pendFrom * 16, vel, 0, first * 4);
+      if (k > first) {
+        this.device.queue.writeBuffer(this.bufs.pos, 0, pos, first * 4, (k - first) * 4);
+        this.device.queue.writeBuffer(this.bufs.vel, 0, vel, first * 4, (k - first) * 4);
+      }
     }
     this.pendPos = [];
     this.pendVel = [];
-    this.pendFrom = this.na;
+    this.pendFrom = this.spec.start === 'rain' ? this.born % this.cap : this.na;
     this.seeding = false;
+  }
+
+  /** Where a field lies in the card's buffer, uploading it the first time (the buffer grows when it has to; its contents move with it). */
+  private fieldOffset(f: ShapeField): number {
+    const had = this.fieldAt.get(f.key);
+    if (had !== undefined) return had;
+    const n = Math.ceil(f.data.length / 4) * 4;
+    // meshes that change every frame must not grow the buffer for ever: start over (the fields in use are uploaded again)
+    if (this.fieldUsed + n > MAX_FIELD_FLOATS) {
+      this.fieldAt.clear();
+      this.fieldUsed = 0;
+    }
+    if (this.fieldUsed + n > this.fieldRoom) {
+      const room = Math.max(this.fieldUsed + n, Math.min(MAX_FIELD_FLOATS, this.fieldRoom * 2));
+      const old = this.bufs.col;
+      const buf = this.gpu.createBuffer({ label: 'liquid-gpu col', size: (PACK_FLOATS + room) * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC }, 'liquid-buffer');
+      const enc = this.device.createCommandEncoder();
+      enc.copyBufferToBuffer(old, 0, buf, 0, (PACK_FLOATS + this.fieldUsed) * 4);
+      this.device.queue.submit([enc.finish()]);
+      this.all.splice(this.all.indexOf(old), 1, buf);
+      this.gpu.destroyBuffer(old);
+      this.bufs.col = buf;
+      this.fieldRoom = room;
+      this.groups.clear();
+    }
+    const at = this.fieldUsed;
+    this.device.queue.writeBuffer(this.bufs.col, (PACK_FLOATS + at) * 4, f.data as Float32Array<ArrayBuffer>);
+    this.fieldAt.set(f.key, at);
+    this.fieldUsed += n;
+    return at;
   }
 
   private pipe(k: KernelName): GPUComputePipeline {
@@ -842,17 +991,29 @@ export class LiquidGpuWorld {
     uni.set([0.08 / (h * h), this.dt, Math.exp(-(0.05 + 3 * visc * visc) * this.dt), spec.gravity, 0.4 * this.d, 0.015 + 0.85 * visc, 1 / h, VMAX], 8);
     uni.set([this.lo[0], this.lo[1], this.lo[2], 1 / this.dt, this.hi[0], this.hi[1], this.hi[2], this.grid], 16);
     const bw = this.bodyWorld;
-    uni.set([this.nbox, this.ncap, this.nFloaters, this.d * 0.75, bw.floor, bw.x0, bw.x1, bw.z0, bw.z1, this.d, 0, 0], 24);
+    uni.set([this.nbox, this.ncap, this.nFloaters, this.d * 0.75, bw.floor, bw.x0, bw.x1, bw.z0, bw.z1, this.d, this.nshp, spec.start === 'rain' ? 1 : 0], 24);
     this.device.queue.writeBuffer(this.bufs.u, 0, uni);
   }
 
   private substep(s: number, prev: ColliderSet | null, cur: ColliderSet): void {
-    const [nb, nc] = packColliders(prev, cur, (s + 1) / this.substeps, this.dt * this.substeps, this.colHost);
+    const [nb, nc, ns] = packColliders(prev, cur, (s + 1) / this.substeps, this.dt * this.substeps, this.colHost);
     const had = this.nbox + this.ncap > 0;
     this.nbox = nb;
     this.ncap = nc;
+    this.nshp = ns;
     // (only the boxes and capsules are written from here; the floaters' block belongs to the card)
     if (nb + nc > 0 || had) this.device.queue.writeBuffer(this.bufs.col, 0, this.colHost.buffer, 0, BODY0 * 16);
+    if (ns > 0) {
+      // the fields first: a full buffer forgets all of them, and then every one of this substep is uploaded again
+      let at: number[];
+      let used: number;
+      do {
+        used = this.fieldUsed;
+        at = cur.shapes!.map((x) => this.fieldOffset(x.field));
+      } while (this.fieldUsed < used);
+      at.forEach((o, i) => (this.colHost[(SHAPE0 + i * SHAPE_V4) * 4 + 11] = o));
+      this.device.queue.writeBuffer(this.bufs.col, SHAPE0 * 16, this.colHost.buffer, SHAPE0 * 16, ns * SHAPE_V4 * 16);
+    }
     this.emit(this.dt);
     this.flush();
     const n = this.na;
@@ -998,7 +1159,7 @@ export class LiquidGpuWorld {
       bodies = new Float32Array(bs.getMappedRange(0, BODY_FLOATS * 4)).slice();
       bs.unmap();
     }
-    return { na, emitAcc: this.emitAcc, emitted: this.emitted, steps: this.steps, data, ...(bodies ? { bodies } : {}) };
+    return { na, emitAcc: this.emitAcc, emitted: this.emitted, steps: this.steps, born: this.born, data, ...(bodies ? { bodies } : {}) };
   }
 
   /** Go back to a checkpoint: the next `step` continues exactly as it did the first time. */
@@ -1020,9 +1181,10 @@ export class LiquidGpuWorld {
     this.emitAcc = s.emitAcc;
     this.emitted = s.emitted;
     this.steps = s.steps;
+    this.born = s.born ?? 0;
     this.pendPos = [];
     this.pendVel = [];
-    this.pendFrom = s.na;
+    this.pendFrom = this.spec.start === 'rain' ? this.born % this.cap : s.na;
   }
 
   bounds(): { lo: [number, number, number]; hi: [number, number, number] } {

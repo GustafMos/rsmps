@@ -500,6 +500,8 @@ export interface MaterialValue {
   model: 'lambert' | 'soft' | 'pbr' | 'glass' | 'toon' | 'emissive' | 'hologram' | 'matcap' | 'wire';
   /** Set only by withPictureColor(null, picture): no Material was wired, the part just carries a picture. 3D Scene draws it with its plain shading and the picture as texture. */
   pictureOnly?: true;
+  /** Glass that hides what stands behind it in the 3D Scene's normal picture (the Material's See-through is off: projects from before it). */
+  solidGlass?: true;
   /** Structure flags that select the generated shader. */
   flags: { clay: boolean; triplanar: boolean; emission: boolean; rim: boolean; sky: boolean; envAmbient: boolean };
   base: [number, number, number];
@@ -1375,7 +1377,7 @@ export interface NodeGpu {
   scratch(size: number, usage: number, label?: string, opts?: { clear?: boolean }): GPUBuffer;
   releaseScratch(buffer: GPUBuffer): void;
   /** Pooled, tracked texture for attachments (multisampled colour, depth). Give it back with `releaseScratchTexture`. */
-  scratchTexture(desc: { width: number; height: number; format: GPUTextureFormat; usage: number; sampleCount?: number; layers?: number; label?: string }): GPUTexture;
+  scratchTexture(desc: { width: number; height: number; format: GPUTextureFormat; usage: number; sampleCount?: number; layers?: number; mips?: number; label?: string }): GPUTexture;
   /**
    * Resample any number of pictures into the layers of one texture array of `width` x `height` (layer k = images[k]); pass it in `textures` and the
    * pass declares it as `texture_2d_array<f32>`: `textureSampleLevel(name, smp, uv, layer, 0.0)`. One binding however many pictures. Give it back with

@@ -9,7 +9,7 @@ export const NEEDS_MODEL = 'Wire a 3D Model in';
 /** The default look (like a fresh 3D Scene), so a node of this kind shows its result as soon as it is added. */
 const LOOK: PartsDrawParams = { lightAzimuth: -35, lightElevation: 40, ambient: 0.35, specular: 0.35, gloss: 32, cel: false, celSteps: 3, cameraType: 'perspective', fov: 30, x: 0.5, y: 0.5, scale: 0.8 };
 
-export const drawModelParts = (ctx: ModelRenderCtx & { canvas: { width: number; height: number; unit?: number } }, parts: ModelPart[], camera: CameraValue | null = null): Promise<ImageValue> =>
-  renderModelParts(ctx, LOOK, ctx.canvas, camera, parts);
+export const drawModelParts = (ctx: ModelRenderCtx & { canvas: { width: number; height: number; unit?: number } }, parts: ModelPart[], camera: CameraValue | null = null, size: { width: number; height: number; unit?: number } = ctx.canvas): Promise<ImageValue> =>
+  renderModelParts(ctx, LOOK, size, camera, parts);
 
 export const partsOf = (v: ModelValue | null | undefined): ModelPart[] => (v && v.kind === 'model' ? v.parts : []);

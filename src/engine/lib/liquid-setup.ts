@@ -5,12 +5,15 @@
  *   - Liquid flows around it: the object's 3D Model output is wired into the Liquid's Things in the liquid, so the liquid goes around it.
  * With one Liquid 3D in the project it is used, with several the caller picks one, with none one is added next to the object.
  * The object's picture is layered under the liquid's (a Stack Layers node, made when there is none) and both look through one camera.
+ *   - Rain on it (3D Object, 3D Modeler, 3D Scene; `rainOn`): a Liquid 3D that rains over the models, which are wired into its Things in the
+ *     liquid, and into a 3D Scene together with it.
  * All pure functions on one graph level; the editor runs one as one undo step.
  */
 import { MOTION_PORT, type Registry } from '../define';
 import { addNode, connect, reconnect, disconnect, setParam } from '../graph';
 import { defOf } from '../group';
-import type { Edge, GraphDoc, NodeInstance } from '../types';
+import type { Edge, GraphDoc, ModelValue, NodeInstance } from '../types';
+import { putInScene, sceneOf } from './scene-setup';
 import { MAX_FLOATERS, normalizeFloaters, type FloaterSpec } from './liquid/colliders';
 import { canBePhysical, colliderFor, halfHeight, physicsOf, removeBodyOf, startPoseOf } from './physics/objects';
 
@@ -233,5 +236,125 @@ export function putInLiquid(g: GraphDoc, registry: Registry, objId: string, mode
   const obj = next.nodes.find((n) => n.id === objId)!;
   next = shareCamera(next, registry, liq, obj);
   next = layerUnder(next, registry, next.nodes.find((n) => n.id === L)!, next.nodes.find((n) => n.id === objId)!);
+  return { graph: next, liquidId: L, notes };
+}
+
+/* ---- Rain on it ------------------------------------------------------------------------------------------------------------ */
+
+const RAIN_NODES: readonly string[] = ['object-3d', 'modeler-3d', 'scene-3d'];
+/** What feeds a 3D Scene without being a thing rain can land on. */
+const NOT_THINGS: readonly string[] = [LIQUID_TYPE, 'smoke-fire-3d', 'explosion-3d', 'fog-3d', 'fog-from-points'];
+
+export const canRainOn = (node: NodeInstance | undefined): boolean => !!node && RAIN_NODES.includes(node.type);
+
+type Source = { node: string; port: string };
+
+/** The model wires rain would land on: a scene's models, those of the scene this object is already in, else the object's own. */
+export function rainTargets(g: GraphDoc, id: string): { sources: Source[]; sceneId: string | null } {
+  const node = g.nodes.find((n) => n.id === id);
+  if (!node || !canRainOn(node)) return { sources: [], sceneId: null };
+  const sceneId = node.type === 'scene-3d' ? id : sceneOf(g, id);
+  if (!sceneId) return { sources: [{ node: id, port: 'model' }], sceneId: null };
+  const sources = g.edges.filter((e) => e.to.node === sceneId && e.to.port === 'models' && !NOT_THINGS.includes(g.nodes.find((n) => n.id === e.from.node)?.type ?? '')).map((e) => ({ node: e.from.node, port: e.from.port }));
+  return { sources, sceneId };
+}
+
+export interface Bounds {
+  min: [number, number, number];
+  max: [number, number, number];
+}
+
+/** The box around every part of these models, in scene units (null: nothing to measure). */
+export function boundsOfModels(models: readonly (ModelValue | null | undefined)[]): Bounds | null {
+  const min: Bounds['min'] = [Infinity, Infinity, Infinity];
+  const max: Bounds['max'] = [-Infinity, -Infinity, -Infinity];
+  for (const model of models) {
+    for (const part of model?.parts ?? []) {
+      const m = part.matrix;
+      if (!part.mesh.triangleCount || m.length < 16) continue;
+      const bb = part.mesh.bounds;
+      for (let c = 0; c < 8; c++) {
+        const p = [c & 1 ? bb.max[0] : bb.min[0], c & 2 ? bb.max[1] : bb.min[1], c & 4 ? bb.max[2] : bb.min[2]];
+        for (let a = 0; a < 3; a++) {
+          const v = m[a] * p[0] + m[4 + a] * p[1] + m[8 + a] * p[2] + m[12 + a];
+          min[a] = Math.min(min[a], v);
+          max[a] = Math.max(max[a], v);
+        }
+      }
+    }
+  }
+  return min.every(Number.isFinite) && max.every(Number.isFinite) ? { min, max } : null;
+}
+
+/** When the models could not be measured: guessed from the objects' settings. */
+function guessBounds(g: GraphDoc, sources: readonly Source[]): Bounds {
+  const min: Bounds['min'] = [Infinity, Infinity, Infinity];
+  const max: Bounds['max'] = [-Infinity, -Infinity, -Infinity];
+  for (const s of sources) {
+    const n = g.nodes.find((x) => x.id === s.node)!;
+    const pos = startPoseOf(n).pos;
+    const half = n.type === 'object-3d' ? Math.max(...colliderFor(n).spec.size.slice(0, colliderFor(n).spec.shape === 'box' ? 3 : 1)) / (colliderFor(n).spec.shape === 'box' ? 2 : 1) : 1;
+    for (let a = 0; a < 3; a++) {
+      min[a] = Math.min(min[a], pos[a] - half);
+      max[a] = Math.max(max[a], pos[a] + half);
+    }
+  }
+  return { min, max };
+}
+
+const clip = (v: number, lo: number, hi: number) => Math.round(Math.min(hi, Math.max(lo, v)) * 100) / 100;
+
+/** The Liquid 3D settings that rain over a box of models: a little wider than them, starting above their top. */
+export function rainParams(b: Bounds): Record<string, unknown> {
+  const floor = clip(b.min[1] - 0.3, -50, 50);
+  return {
+    start: 'rain',
+    // clear water: the plain Water look is too blue and solid for small drops
+    look: 'custom',
+    color: [0.76, 0.86, 0.96, 1],
+    clarity: 1,
+    glossiness: 1,
+    thickness: 0,
+    container: 'none',
+    floorHeight: floor,
+    pourHeight: clip(b.max[1] - floor + 0.7, 0.3, 10),
+    pourX: clip((b.min[0] + b.max[0]) / 2, -10, 10),
+    pourZ: clip((b.min[2] + b.max[2]) / 2, -10, 10),
+    boxWidth: clip(b.max[0] - b.min[0] + 0.3, 0.5, 8),
+    boxDepth: clip(b.max[2] - b.min[2] + 0.3, 0.5, 8),
+  };
+}
+
+/**
+ * "Rain on it": rain over the model(s), wired into the liquid and, with the liquid, into their 3D Scene (made when there is none).
+ * What is wired already is left alone, so pressing it again adds nothing. `bounds` is what the models measure (null: guessed).
+ */
+export function rainOn(g: GraphDoc, registry: Registry, id: string, bounds: Bounds | null = null): { graph: GraphDoc; liquidId: string; notes: string[] } {
+  const found = rainTargets(g, id);
+  if (!found.sources.length) throw new Error('Wire a 3D model into this 3D Scene first.');
+  let next = g;
+  let sceneId = found.sceneId;
+  let sources = found.sources;
+  if (!sceneId) {
+    // an object sized from a scene's picture would make a loop once it is in that scene: it takes its size from the canvas instead
+    for (const e of next.edges.filter((x) => x.to.node === id && x.to.port === 'size' && next.nodes.find((n) => n.id === x.from.node)?.type === 'scene-3d')) next = disconnect(next, e.id);
+    const r = putInScene(next, registry, id);
+    next = r.graph;
+    sceneId = r.sceneId;
+    sources = rainTargets(next, sceneId).sources;
+  }
+  const into = (src: Source, to: string) => next.edges.some((e) => e.from.node === src.node && e.from.port === src.port && e.to.node === to && e.to.port === 'things');
+  let liquid = liquidNodes(next).find((l) => l.params.start === 'rain' && (sources.some((s) => into(s, l.id)) || next.edges.some((e) => e.from.node === l.id && e.from.port === 'model' && e.to.node === sceneId)));
+  const notes: string[] = [];
+  if (!liquid) {
+    const at = next.nodes.find((n) => n.id === sources[0].node)!;
+    const made = addNode(next, registry, LIQUID_TYPE, { x: at.x, y: at.y + 260 }, rainParams(bounds ?? guessBounds(next, sources)));
+    next = made.graph;
+    liquid = made.node;
+    notes.push('Added rain over your model. Press play.');
+  }
+  const L = liquid.id;
+  for (const s of sources) if (!into(s, L)) next = connect(next, registry, s, { node: L, port: 'things' });
+  if (!next.edges.some((e) => e.from.node === L && e.from.port === 'model' && e.to.node === sceneId)) next = connect(next, registry, { node: L, port: 'model' }, { node: sceneId, port: 'models' });
   return { graph: next, liquidId: L, notes };
 }

@@ -1019,7 +1019,7 @@ export function fileTextOf(result: BuildSuccess, registry: Registry): string {
 }
 
 /** Text the AI reads after a build/edit/check. */
-export function formatResult(r: BuildResult): string {
+export function formatResult(r: BuildResult, opts: { spec?: boolean } = {}): string {
   const lines: string[] = [];
   if (!r.ok) {
     lines.push(`NOT BUILT. ${r.errors.length} problem${r.errors.length === 1 ? '' : 's'} to fix (no link was made):`);
@@ -1036,7 +1036,7 @@ export function formatResult(r: BuildResult): string {
     for (const m of r.media_to_drop) lines.push(`- ${m.what}`);
   } else lines.push('No media is needed: the graph makes its own picture.');
   if (r.warnings.length) lines.push('', 'Warnings:', ...r.warnings.map((w) => `- ${w}`));
-  lines.push('', 'Spec (send it back to edit_graph, with changes, to adjust):', JSON.stringify(r.spec));
+  if (opts.spec !== false) lines.push('', 'Spec (send it back to edit_graph, with changes, to adjust):', JSON.stringify(r.spec));
   return lines.join('\n');
 }
 

@@ -39,7 +39,7 @@ export function materialUniforms(m: MaterialValue): Record<string, UniformValue>
 }
 
 /** The `alpha` multiplier a material contributes (opacity lives in `a.w`; per-pixel opacity is inside the generated shader). */
-export function materialWgsl(m: MaterialValue, opts: { mesh?: boolean; lightArgs?: boolean } = {}): string {
+export function materialWgsl(m: MaterialValue, opts: { mesh?: boolean; lightArgs?: boolean; through?: boolean } = {}): string {
   const mesh = !!opts.mesh;
   const lightArgs = !!opts.lightArgs;
   const has = (k: keyof MaterialValue['maps']) => !!m.maps[k];
@@ -59,6 +59,9 @@ fn matUV(q: vec2f) -> vec2f { return q * u.mD.x + vec2f(0.5) + u.mD.yz; }`);
   // gFoot = size of one pixel on the surface in the object's own units (0 = no filtering: rasterised users). Maps that are shown smaller than
   // their pixels are averaged over that footprint (3x3 taps) instead of read at one point, which would shimmer.
   lines.push('var<private> gFoot: f32;');
+  // The clear-glass draw of the 3D Scene: glass hands these to the fragment stage, which mixes in what is behind (lib/model-render.ts).
+  const through = !!opts.through && m.model === 'glass';
+  if (through) lines.push('var<private> gThAlb: vec3f;\nvar<private> gThRefr: vec3f;\nvar<private> gThOff: vec2f;\nvar<private> gThF: f32;\nvar<private> gThRough: f32;');
   const lookup = (key: keyof MaterialValue['maps']): string => {
     const tex = TEX_NAMES[key];
     const s = (uv: string) => `tap_${tex}(matUV(${uv}))`;
@@ -171,7 +174,7 @@ fn matUV(q: vec2f) -> vec2f { return q * u.mD.x + vec2f(0.5) + u.mD.yz; }`);
   }
   let gl = pow(max(dot(n, H), 0.0), mix(300.0, 40.0, rough)) * diff;
   col = mix(refr, matEnvAt(reflect(rd, n)), F) + vec3f(gl * (0.4 + u.mA.z));
-  alpha = clamp(alpha + F * (1.0 - alpha) + gl, 0.0, 1.0);`;
+  alpha = clamp(alpha + F * (1.0 - alpha) + gl, 0.0, 1.0);${through ? '\n  gThAlb = alb; gThRefr = refr; gThOff = off; gThF = F; gThRough = rough;' : ''}`;
       break;
     case 'toon':
       model = `let st = max(u.mE.x, 2.0);
@@ -259,7 +262,7 @@ const MAT_BUF_VEC4 = 12;
  * from the buffer plus the camera and surface frame the caller knows) and `matShade` itself (`materialWgsl`). Needs PRELUDE.
  * `mesh` adds the model-UV path (`gMeshUv`, `gMeshT`, `gMeshB`).
  */
-export function materialRasterWgsl(m: MaterialValue, group: number, mesh: boolean): string {
+export function materialRasterWgsl(m: MaterialValue, group: number, mesh: boolean, through = false): string {
   const decl = MAT_MAP_KEYS.filter((k) => m.maps[k])
     .map((k) => `@group(${group}) @binding(${MAT_BINDING[k]}) var ${TEX_NAMES[k]}: texture_2d<f32>;`)
     .join('\n');
@@ -280,7 +283,7 @@ fn matSetup(cr: vec3f, cu: vec3f, cf: vec3f, t0: vec3f, t1: vec3f, t2: vec3f) {
   u.light = mb.v[10].xyz; u.ambient = mb.v[10].w; u.cel = mb.v[11].x; u.steps = mb.v[11].y;
   u.camRight = cr; u.camUp = cu; u.camFwd = cf; u.t0 = t0; u.t1 = t1; u.t2 = t2;
 }
-${materialWgsl(m, { mesh })}`;
+${materialWgsl(m, { mesh, through })}`;
 }
 
 /** The uniform buffer contents (48 floats) for `materialRasterWgsl`. `viewSize` = (width, height) of the render target (glass reads the background by screen position). */
