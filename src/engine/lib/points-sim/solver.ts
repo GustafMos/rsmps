@@ -6,6 +6,8 @@
 import { uncountedAlloc, settleGpu } from '../../gpu/gpu';
 import { BIRTH, PACK, UNPACK, UNIFORM_BYTES, UNIFORM_STRIDE, stepCode } from './wgsl';
 import { colliderTexture, type ColliderData } from './collider';
+import { GpuField, type FieldGeometry } from './field-gpu';
+import type { ImageValue } from '../../types';
 import { slowTexture, type SlowData } from './slow';
 import { birthWindow, shapeOmega, stepDt, type EmitterData, type PointsSimSpec, type ShapeData } from './spec';
 
@@ -90,6 +92,14 @@ export class PointsSolver {
   private readonly uU = new Uint32Array(this.uBytes);
   private readonly alloc: SimAlloc;
   private fieldTex: GPUTexture | null = null;
+  /** How the step reads the field: cell size and grid of `fieldTex`. */
+  private fieldGeom: FieldGeometry | null = null;
+  /** A wall from a picture that changes (`setPicture`): the field is made on the card and owned by `builder`. */
+  private builder: GpuField | null = null;
+  private lastPicture: object | null = null;
+  readonly collider: ColliderData | null;
+  readonly movingWall: boolean;
+  private readonly baseEntries: GPUBindGroupEntry[][] = [];
   private shapeTex: GPUTexture | null = null;
   private slowTex: GPUTexture | null = null;
   /** How hard the shape pulls during step `i` (0..1). Set by the run, which owns the animated value; null = no pull. */
@@ -105,11 +115,13 @@ export class PointsSolver {
     readonly spec: PointsSimSpec,
     readonly emitter: EmitterData | null,
     alloc?: SimAlloc,
-    readonly collider: ColliderData | null = null,
+    collider: ColliderData | 'moving' | null = null,
     readonly shape: ShapeData | null = null,
     readonly slow: SlowData | null = null,
   ) {
     this.alloc = alloc ?? uncountedAlloc(device);
+    this.movingWall = collider === 'moving';
+    this.collider = collider === 'moving' ? null : collider;
     const l = slotLayout(spec.maxPoints);
     this.cap = l.cap;
     this.width = l.width;
@@ -131,8 +143,10 @@ export class PointsSolver {
     }
     this.uni = mk('uniforms', UNIFORM_STRIDE * SLICES, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
     const bp = pipeline(device, 'birth', BIRTH);
-    const sp = this.stepPipeline();
-    if (collider && spec.collide) this.fieldTex = colliderTexture(device, collider, this.alloc);
+    if (this.collider && spec.collide) {
+      this.fieldTex = colliderTexture(device, this.collider, this.alloc);
+      this.fieldGeom = this.collider;
+    }
     if (shape && spec.shape) {
       if (!this.alloc.createTexture) throw new Error('points-sim: the shape texture needs the app GPU allocator');
       this.shapeTex = this.alloc.createTexture({ label: 'points-sim shape', size: [shape.width, shape.rows], format: 'rgba32float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
@@ -148,13 +162,45 @@ export class PointsSolver {
           entries: [...st, { binding: 5, resource: { buffer: this.emP } }, { binding: 6, resource: { buffer: this.emN } }, { binding: 7, resource: { buffer: this.emC } }],
         }),
       );
-      this.stepGroups.push(device.createBindGroup({ layout: sp.getBindGroupLayout(0), entries: [...st, ...(this.fieldTex ? [{ binding: 8, resource: this.fieldTex.createView() }] : []), ...(this.shapeTex ? [{ binding: 9, resource: this.shapeTex.createView() }] : []), ...(this.slowTex ? [{ binding: 10, resource: this.slowTex.createView() }] : [])] }));
+      this.baseEntries.push(st);
     }
+    // a moving wall has no field until the first `setPicture`
+    if (!(this.movingWall && spec.collide)) this.buildStepGroups();
     this.reset();
   }
 
+  private buildStepGroups(): void {
+    const sp = this.stepPipeline();
+    this.stepGroups.length = 0;
+    for (const st of this.baseEntries) {
+      this.stepGroups.push(this.device.createBindGroup({ layout: sp.getBindGroupLayout(0), entries: [...st, ...(this.fieldTex ? [{ binding: 8, resource: this.fieldTex.createView() }] : []), ...(this.shapeTex ? [{ binding: 9, resource: this.shapeTex.createView() }] : []), ...(this.slowTex ? [{ binding: 10, resource: this.slowTex.createView() }] : [])] }));
+    }
+  }
+
+  /**
+   * A moving wall only: take the shape of this picture for the steps that follow. The field is built on the card, and only when the picture
+   * is another one than last time (`force` for a live source). No picture: the last shape stays (none yet: no wall).
+   */
+  setPicture(image: ImageValue | null, force = false): void {
+    if (this.gone || !this.movingWall || !this.spec.collide) return;
+    if (image && image === this.lastPicture && !force) return;
+    if (!image && this.fieldTex) return;
+    this.builder ??= new GpuField(this.device, this.alloc);
+    // nothing there yet: a small empty picture, which gives a field that is far from any wall everywhere
+    let empty: GPUTexture | null = null;
+    if (!image) empty = this.alloc.createTexture!({ label: 'points-sim no picture', size: [4, 4], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING });
+    const made = this.builder.build(image ?? { texture: empty!, width: 4, height: 4 });
+    if (empty) this.alloc.destroyTexture!(empty);
+    this.lastPicture = image;
+    this.fieldGeom = made.geom;
+    if (made.texture !== this.fieldTex) {
+      this.fieldTex = made.texture;
+      this.buildStepGroups();
+    }
+  }
+
   private stepPipeline(): GPUComputePipeline {
-    const solid = !!this.collider && this.spec.collide;
+    const solid = (!!this.collider || this.movingWall) && this.spec.collide;
     const shape = !!this.shape && this.spec.shape;
     const slow = !!this.slow && this.spec.slow;
     const name = `step${solid ? '-solid' : ''}${shape ? '-shape' : ''}${slow ? '-slow' : ''}`;
@@ -209,7 +255,7 @@ export class PointsSolver {
     u[r + 1] = s.born === 'rate' ? 1 : 0;
     u[r + 2] = flags;
     u[r + 3] = 0;
-    const c = this.fieldTex ? this.collider : null;
+    const c = this.fieldTex ? this.fieldGeom : null;
     set(11, c ? c.cell : 1, Math.max(0, s.thickness), Math.max(0, Math.min(1, s.grip)), s.leave ? 1 : 0);
     set(12, c ? c.gw : 1, c ? c.gh : 1, c ? c.halfW : 1, c ? c.halfH : 1);
     const pull = this.shapeTex && this.pullAt ? Math.max(0, Math.min(1, this.pullAt(i))) : 0;
@@ -333,6 +379,10 @@ export class PointsSolver {
   dispose(): void {
     if (this.gone) return;
     this.gone = true;
+    if (this.builder) {
+      this.builder.dispose();
+      this.fieldTex = null;
+    }
     if (this.fieldTex) {
       if (this.alloc.destroyTexture) this.alloc.destroyTexture(this.fieldTex);
       else this.fieldTex.destroy();

@@ -3,7 +3,8 @@
  * (position and size as half floats, colour as 8 bit), in pieces of about 24 MB. Playing from it needs no simulation and the
  * camera stays free. Half floats keep about 3 digits: fine for dots, but a cached frame is not bit for bit the live one.
  */
-import type { NodeGpu, ProcessCtx, ProcessView } from '../../types';
+import { uncountedAlloc } from '../../gpu/gpu';
+import type { ImageValue, NodeGpu, ProcessCtx, ProcessView } from '../../types';
 import { colliderFrom, type ColliderData } from './collider';
 import { emitterFrom } from './emitter';
 import { slowFrom, type SlowData } from './slow';
@@ -53,11 +54,21 @@ export async function runPointsCache(job: ProcessCtx, spec0: PointsSimSpec, sig:
   } finally {
     pulled.release();
   }
-  let collider: ColliderData | null = null;
+  const pictureOf = (v: unknown) => (v && (v as { kind?: string }).kind === 'image' ? (v as ImageValue) : null);
+  let collider: ColliderData | 'moving' | null = null;
   {
     const pic = await job.pull('collide', { frame: 0, quality: 'final' });
     try {
-      if (pic.value && (pic.value as { kind?: string }).kind === 'image') collider = await colliderFrom(job.gpu, pic.value as never);
+      const first = pictureOf(pic.value);
+      // A picture that changes is another result on the next frame (the engine keeps one per frame); a still one is the same result.
+      let moves = false;
+      if (first && frames > 1) {
+        const next = await job.pull('collide', { frame: 1, quality: 'final' });
+        moves = next.value !== pic.value;
+        next.release();
+      }
+      if (moves) collider = 'moving';
+      else if (first) collider = await colliderFrom(job.gpu, first);
     } finally {
       pic.release();
     }
@@ -73,15 +84,28 @@ export async function runPointsCache(job: ProcessCtx, spec0: PointsSimSpec, sig:
   }
   if (collider) spec = { ...spec, collide: true };
   spec = { ...spec, slow: !!slow };
-  const solver = new PointsSolver(job.gpu.device, spec, emitter, slow || collider ? countedAlloc(job.gpu as unknown as NodeGpu) : undefined, collider, null, slow);
+  // a job's `gpu` may only offer the device and reading back: then the textures are not counted
+  const counted = typeof (job.gpu as Partial<NodeGpu>).createTexture === 'function';
+  const solver = new PointsSolver(job.gpu.device, spec, emitter, counted ? countedAlloc(job.gpu as unknown as NodeGpu) : uncountedAlloc(job.gpu.device), collider, null, slow);
+  /** A moving wall: hand the solver the picture of frame `f`, step, give the picture back. */
+  const advanceAt = async (f: number, steps: number) => {
+    if (collider !== 'moving') return solver.advance(steps);
+    const pic = await job.pull('collide', { frame: f, quality: 'final' });
+    try {
+      solver.setPicture(pictureOf(pic.value));
+      await solver.advance(steps);
+    } finally {
+      pic.release();
+    }
+  };
   try {
-    await solver.advance(warmSteps(spec));
+    await advanceAt(0, warmSteps(spec));
     let chunk = new Uint32Array(Math.min(l.perChunk, frames) * cap * 3);
     let inChunk = 0;
     let ci = 0;
     for (let f = 0; f < frames; f++) {
       await job.yield();
-      if (f > 0) await solver.advance(Math.max(1, spec.substeps));
+      if (f > 0) await advanceAt(f, Math.max(1, spec.substeps));
       chunk.set(await solver.readPacked(), inChunk * cap * 3);
       inChunk++;
       if (inChunk === l.perChunk || f === frames - 1) {

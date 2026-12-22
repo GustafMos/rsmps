@@ -8,7 +8,7 @@ import { shapeFrom, type ShapeData } from '../../lib/points-sim/spec';
 import { getPointsRun, hasPointsRun, PointsSimRun } from '../../lib/points-sim/run';
 import { MAX_POINTS_LIMIT, expectedAlive, simFrame, type PointsSimSpec } from '../../lib/points-sim/spec';
 import type { EmitterData } from '../../lib/points-sim/spec';
-import type { PointsValue } from '../../types';
+import type { ImageValue, PointsValue } from '../../types';
 
 /**
  * Simulate Points: a particle simulation on the graphics card. Points are born (from a small fountain on the floor, or from the points
@@ -18,7 +18,13 @@ import type { PointsValue } from '../../types';
  * Time: fixed steps (lib/points-sim), frame k = the state after the same number of steps however it is reached (play, scrub, export),
  * the simulation starts again at the start of every loop. Only what is wired in reaches the simulation: the emitter is the wired points
  * as they are at the start of the project.
+ *
+ * "Bump into picture" is the one input read again while it changes: the steps that lead into frame f use the picture at frame f's time (a
+ * live source: the newest one). A picture that stays still is read once, as before.
  */
+
+/** A changing wall asks for one picture per frame stepped: a preview does at most this many per render and then asks again. */
+const PICTURES_PER_RENDER = 48;
 
 type P = Record<string, unknown>;
 const isRate = (p: P) => p.born !== 'start';
@@ -89,14 +95,14 @@ export default defineNode({
     steps: [
       'Add it and wire its Points output into Draw Points. A fountain sprays up from the floor.',
       'Change how it looks: Born (Per second or All at the start), Lifespan, Start speed, Max points. Gravity, Wind, Swirl, Vortex and Attract push the points around; Floor lets them bounce.',
-      'To spray from a shape, wire points (a 3D model works too) into Born from: new points are born on them and leave along their surface direction. To land on a picture, wire it into Bump into picture. To let points flow through a picture and gather on its bright parts, wire it into Slow down on picture.',
+      'To spray from a shape, wire points (a 3D model works too) into Born from: new points are born on them and leave along their surface direction. To land on a picture, wire it into Bump into picture: a moving shape, video or camera is followed as it changes. To let points flow through a picture and gather on its bright parts, wire it into Slow down on picture.',
       'To pull the points into a shape, wire points into Pull into shape and raise Pull into shape (0 = free, 1 = settled in it). Key it 0, 1, 0 to form the shape and fall apart again. Cache simulation is not used while a shape is wired.',
     ],
     seeAlso: ['draw-points', 'set-point-value', 'noise-move-points', 'to-points'],
   },
   inputs: {
     points: { type: 'points', label: 'Born from', lazy: true, freezeLive: true },
-    collide: { type: 'image', label: 'Bump into picture', lazy: true, freezeLive: true },
+    collide: { type: 'image', label: 'Bump into picture', lazy: true },
     shape: { type: 'points', label: 'Pull into shape', lazy: true, freezeLive: true },
     slow: { type: 'image', label: 'Slow down on picture', lazy: true, freezeLive: true },
   },
@@ -196,13 +202,14 @@ export default defineNode({
     const from = wired?.has('points') ? 'born from the points wired in' : 'fountain';
     const pulled = wired?.has('shape') ? ` · pulled into the wired shape (${Math.round(num(p.shapePull, 0.5) * 100)}%)` : '';
     const slowed = wired?.has('slow') ? ' · held back on the bright parts of the wired picture' : '';
-    const bump = wired?.has('collide') ? ' · lands on the wired picture (shape = its transparency, or its brightness if it has none)' : '';
+    const bump = wired?.has('collide') ? ' · lands on the wired picture (shape = its transparency, or its brightness if it has none; followed as it changes)' : '';
     return `${from}: ${alive}${bump}${slowed}${pulled}${p.simulation === 'cache' ? ' · cached (live if out of date)' : ''}`;
   },
   async render(ctx) {
     const p = ctx.params as unknown as P;
     const fps = ctx.time.fps;
-    const collideSig = ctx.inputSignature('collide');
+    // a live picture changes all the time without the simulation starting over
+    const collideSig = ctx.inputSignature('collide', { ignoreLiveTick: true });
     const shapeSig = ctx.inputSignature('shape');
     const slowSig = ctx.inputSignature('slow');
     const spec = specOf(p, fps, !!collideSig, !!shapeSig, !!slowSig);
@@ -222,14 +229,20 @@ export default defineNode({
     const tex = gpuPointsTextures(ctx.gpu, spec.maxPoints, true);
     const alloc = { create: (d: GPUBufferDescriptor) => ctx.gpu.createBuffer(d, 'points-sim'), destroy: (b: GPUBuffer) => ctx.gpu.destroyBuffer(b), createTexture: (d: GPUTextureDescriptor) => ctx.gpu.createTexture(d, 'points-sim'), destroyTexture: (t: GPUTexture) => ctx.gpu.destroyTexture(t) };
     let emitter: EmitterData | null = null;
-    let collider: ColliderData | null = null;
+    let collider: ColliderData | 'moving' | null = null;
+    let wall: 'timed' | 'live' | null = null;
     let shape: ShapeData | null = null;
     let slow: SlowData | null = null;
     if (!hasPointsRun(ctx.gpu.device, ctx.path, spec, runSig)) {
       emitter = await emitterFrom(ctx.gpu, emitterSig ? ((await ctx.pull('points', { seconds: 0 })) as PointsValue | null) : null);
-      // the picture as it is at the start of the project: its shape is a wall for the whole run
-      const pic = collideSig ? ((await ctx.pull('collide', { seconds: 0 })) as { kind?: string } | null) : null;
-      if (pic && pic.kind === 'image') collider = await colliderFrom(ctx.gpu, pic as never);
+      // the picture whose shape is a wall: a still one is read here, once, for the whole run; a changing one is followed on the card
+      if (collideSig && ctx.inputIsLive('collide')) wall = 'live';
+      else if (collideSig) {
+        const pic = (await ctx.pull('collide', { seconds: 0 })) as { kind?: string } | null;
+        if (ctx.inputVaries('collide')) wall = 'timed';
+        else if (pic && pic.kind === 'image') collider = await colliderFrom(ctx.gpu, pic as never);
+      }
+      if (wall) collider = 'moving';
       // the shape as it is at the start of the project (like the emitter)
       if (shapeSig) shape = shapeFrom(await emitterFrom(ctx.gpu, (await ctx.pull('shape', { seconds: 0 })) as PointsValue | null));
       // the picture as it is at the start of the project (like the wall): its brightness holds points back for the whole run
@@ -238,9 +251,16 @@ export default defineNode({
         if (pic && pic.kind === 'image') slow = await slowFrom(ctx.gpu, pic as never);
       }
     }
-    const run = getPointsRun(ctx.gpu.device, ctx.path, spec, runSig, () => new PointsSimRun(ctx.gpu.device, spec, emitter, alloc, ctx.gpu.device, collider, shape, slow));
+    const run = getPointsRun(ctx.gpu.device, ctx.path, spec, runSig, () => {
+      const made = new PointsSimRun(ctx.gpu.device, spec, emitter, alloc, ctx.gpu.device, collider, shape, slow);
+      made.wall = wall;
+      return made;
+    });
     if (shapeSig) run.setPull(frame, num(p.shapePull, 0.5));
-    await run.ensure(frame);
+    if (run.wall === 'live') run.solver.setPicture((await ctx.pull('collide')) as ImageValue | null, true);
+    const follow = run.wall === 'timed' ? async (f: number) => run.solver.setPicture((await ctx.pull('collide', { seconds: f / fps })) as ImageValue | null) : undefined;
+    await run.ensure(frame, follow, ctx.quality === 'final' ? Infinity : PICTURES_PER_RENDER);
+    if (run.frame < frame) ctx.provisional(`Catching up · frame ${run.frame} of ${frame}`);
     run.solver.copyToTextures(tex);
     return { points: value(tex) };
   },
