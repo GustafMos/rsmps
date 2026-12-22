@@ -1457,6 +1457,42 @@ export const TEMPLATES: Template[] = [
   }),
 
   make({
+    id: 'camera-rain',
+    title: 'Rain on your camera',
+    group: 'Video art',
+    description: 'It rains in your room: drops splash on you and the floor and pass behind you, using live depth. Allow the camera and press play.',
+    needs: 'camera',
+    graph: build(
+      'Rain on your camera',
+      [
+        { id: 'cam', type: 'camera-in', label: 'Your camera (or swap for a video)' },
+        { id: 'depth', type: 'depth-live' },
+        { id: 'rain', type: 'rain-on-depth' },
+        OUT,
+      ],
+      ['cam>depth.image', 'cam>rain.image', 'depth.depth>rain.depth', 'rain>out'],
+    ),
+  }),
+
+  make({
+    id: 'camera-smoke',
+    title: 'Smoke portrait',
+    group: 'Video art',
+    description: 'You, made of smoke in 3D, live: drag Turn to look around yourself and set the light and the wind. Move Farthest until only you are left. Allow the camera and press play.',
+    needs: 'camera',
+    graph: build(
+      'Smoke portrait',
+      [
+        { id: 'cam', type: 'camera-in', label: 'Your camera (or swap for a video)' },
+        { id: 'depth', type: 'depth-live' },
+        { id: 'smoke', type: 'smoke-from-depth' },
+        OUT,
+      ],
+      ['cam>depth.image', 'cam>smoke.image', 'depth.depth>smoke.depth', 'smoke>out'],
+    ),
+  }),
+
+  make({
     id: 'camera-mocap',
     title: 'Camera motion capture',
     group: '3D',
