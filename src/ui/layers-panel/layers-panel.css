@@ -1,0 +1,47 @@
+/* ---- the Layers panel: header, rows (top layer first), the open row's second line ---- */
+.rs-lp { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; background: var(--bg-1); color: var(--text); font-family: var(--font-ui); }
+.rs-lp__head { flex: none; display: flex; align-items: center; gap: var(--s-2); padding: var(--s-1) var(--s-2) var(--s-1) var(--s-3); min-height: 40px; border-bottom: 1px solid var(--line); }
+.rs-lp__title { flex: 1; min-width: 0; font-size: var(--fs-md); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-lp__empty { display: flex; flex-direction: column; align-items: center; gap: var(--s-3); padding: var(--s-6) var(--s-4); text-align: center; }
+.rs-lp__empty p, .rs-lp__hint { margin: 0; color: var(--text-dim); font-size: var(--fs-md); }
+.rs-lp__hint { padding: var(--s-4); text-align: center; }
+.rs-lp__start { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.rs-lp__list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.rs-lp__row { border-bottom: 1px solid var(--line); }
+.rs-lp__row.is-open { background: var(--bg-3); box-shadow: inset 2px 0 0 var(--select); }
+.rs-lp__row.is-dragged { opacity: 0.5; }
+.rs-lp__drop { height: 2px; margin: -1px 0; position: relative; z-index: 1; background: var(--accent-hi); }
+.rs-lp__line { display: flex; align-items: center; gap: var(--s-2); height: 48px; padding-right: var(--s-1); cursor: pointer; }
+.rs-lp__handle, .rs-lp__eye, .rs-lp__name { border: 0; background: transparent; color: var(--text); padding: 0; cursor: pointer; }
+.rs-lp__handle { flex: none; align-self: stretch; width: 28px; display: grid; place-items: center; color: var(--text-dim); cursor: grab; touch-action: none; }
+.rs-lp__thumb { flex: none; width: 40px; height: 40px; display: grid; place-items: center; overflow: hidden; border: 1px solid var(--line-strong); border-radius: var(--r); color: var(--text-dim); background: repeating-conic-gradient(#202227 0% 25%, #17181b 0% 50%) 0 0 / 10px 10px; }
+.rs-lp__thumb img { width: 100%; height: 100%; object-fit: contain; }
+.rs-lp__thumb--fx { background: var(--bg-4); font-size: var(--fs-md); font-style: italic; }
+.rs-lp__name { flex: 1; min-width: 0; align-self: stretch; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; font: inherit; font-size: var(--fs-md); text-align: left; }
+.rs-lp__name span, .rs-lp__name small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-lp__name small { font-size: var(--fs-sm); color: var(--text-dim); }
+.rs-lp__rename { flex: 1; min-width: 0; height: 32px; }
+.rs-lp__pct { flex: none; font-size: var(--fs-sm); color: var(--text-dim); }
+.rs-lp__eye { flex: none; width: 36px; height: 40px; display: grid; place-items: center; }
+.rs-lp__row.is-hidden .rs-lp__thumb, .rs-lp__row.is-hidden .rs-lp__name, .rs-lp__row.is-hidden .rs-lp__pct { opacity: 0.4; }
+.rs-lp__set { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); padding: 0 var(--s-2) var(--s-2) 36px; }
+.rs-lp__blend { flex: 1 1 100%; display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--text-dim); }
+.rs-lp__blend .rs-select { flex: 1; min-width: 0; }
+.rs-lp__set > .rs-nf { flex: 1 1 130px; min-width: 0; }
+.rs-lp__dots { flex: none; margin-left: auto; }
+.rs-lp__foot { flex: none; display: flex; padding: var(--s-2); border-top: 1px solid var(--line-strong); background: var(--bg-2); }
+.rs-lp__foot .rs-lp__add { flex: 1; height: 44px; font-size: var(--fs-md); }
+.rs-lp__settings { flex: 1; min-height: 0; overflow-y: auto; }
+.rs-insp__openlayers { width: 100%; margin-bottom: var(--s-2); }
+
+@media (pointer: coarse) {
+  .rs-lp__line { height: 56px; }
+  .rs-lp__handle { width: 40px; }
+  .rs-lp__eye { width: 44px; height: 44px; }
+  .rs-lp__set { padding-left: var(--s-2); }
+  .rs-lp__set > .rs-nf, .rs-lp__blend .rs-select, .rs-lp__more, .rs-lp__dots, .rs-lp__head .rs-btn, .rs-lp__start, .rs-lp__rename, .rs-insp__openlayers { min-height: 40px; height: 40px; }
+  .rs-lp__dots, .rs-lp__head .rs-btn--icon { width: 40px; min-width: 40px; }
+  .rs-lp__back { min-width: 40px; }
+}
+/* the phone sheet: the picture is about a third of the screen while the layers are open */
+html:not([data-orient='landscape']) .rs-pshell[data-editing='layers'] .rs-pshell__viewer { flex: 0 0 33% !important; }

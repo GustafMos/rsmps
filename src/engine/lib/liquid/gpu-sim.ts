@@ -20,7 +20,7 @@
  */
 import { settleGpu } from '../../gpu/gpu';
 import { MAX_FRAMES, MAXN, RAIN_AIRBORNE, RAIN_FLAT, RAIN_HEAVY, RAIN_SIDE, RAIN_SLIDE, RAIN_SPEED, VMAX, hash, rainAir, rainDrop, rainRate, rainSize, spacingOf, substepsOf, type ColliderFeed, type LiquidRunLike, type LiquidSpec } from './sim';
-import { ACC, BODY0, BODY_V4, BODY_FLOATS, BOX_V4, CAP0, CAP_V4, CONTACT_PULL, RAIN_HOLD, RAIN_PULL, RAIN_REACH, EMPTY_SET, FIELD0, MAX_FLOATERS, PACK_FLOATS, SETTLED, SHAPE0, SHAPE_V4, Y_FIX, Y_OFF, V_FIX, initBodies, packColliders, type BodyWorld, type ColliderSet } from './colliders';
+import { ACC, BODY0, BODY_V4, BODY_FLOATS, BOX_V4, CAP0, CAP_V4, CONTACT_PULL, RAIN_HOLD, RAIN_PULL, RAIN_REACH, EMPTY_SET, FIELD0, FIELD_NEAR, MAX_FLOATERS, PACK_FLOATS, SETTLED, SHAPE0, SHAPE_V4, Y_FIX, Y_OFF, V_FIX, initBodies, packColliders, type BodyWorld, type ColliderSet } from './colliders';
 import { MAX_FIELD_FLOATS, TRACE_STEPS, type ShapeField } from './shapes';
 
 /** What the solver needs of the app's GPU class (the node's `ctx.gpu` has all of it). */
@@ -205,7 +205,7 @@ fn shapeHit(o: u32, p: vec3f) -> Hit {
   h.v = col[o + 4u].xyz + cross(col[o + 5u].xyz, q);
   h.n = vec3f(0.0, 1.0, 0.0);
   h.sd = out * size - half;
-  if (out * size > 2.0 * u.cm + half) { return h; }
+  if (out * size > ${FIELD_NEAR} * u.cm + half) { return h; }
   let cell = min(vec3u(floor(gc)), vec3u(dims) - 2u);
   let f = gc - vec3f(cell);
   let nx = u32(dims.x);

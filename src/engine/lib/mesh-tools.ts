@@ -18,8 +18,7 @@ import {
   subdivideFaces,
   transformVerts,
   type EditMesh,
-  type Sel,
-} from './mesh-edit';
+  type Sel, withCreases } from './mesh-edit';
 import { bevelEdges } from './mesh-bevel';
 import { dissolve, fill, flip, mergePoints, toTriangles, weld } from './mesh-clean';
 import { bridge, mirror, solidify, spin } from './mesh-shapes';
@@ -186,6 +185,24 @@ const bevel = defineOp({
   run(mesh, sel, args) {
     const r = bevelEdges(mesh, edgesPicked(mesh, sel), num(args, 'width'), num(args, 'segments'));
     return { mesh: r.mesh, sel: faceSel(r.faces), note: r.note };
+  },
+});
+
+const crease = defineOp({
+  id: 'crease',
+  label: 'Crease',
+  aka: ['sharp edge', 'keep the edge crisp', 'subdivision crease'],
+  summary: 'Keep the picked edges crisp when the shape is smoothed. 0 takes the crease off again.',
+  needs: 'edges',
+  args: [{ id: 'amount', label: 'Crease', kind: 'number', default: 1, min: 0, max: 1, step: 0.05, unit: 'ratio' }],
+  run(mesh, sel, args) {
+    const c = { ...mesh.c };
+    for (const key of edgesPicked(mesh, sel)) {
+      const s = num(args, 'amount') * MAX_SHARP;
+      if (s > 0) c[key] = s;
+      else delete c[key];
+    }
+    return { mesh: withCreases(mesh, c), sel };
   },
 });
 
@@ -398,6 +415,9 @@ const dissolveOp = defineOp({
   },
 });
 
-export const MESH_OPS: MeshOp[] = [extrude, inset, bevel, loopCutOp, subdivide, remove, bridgeOp, mirrorOp, solidifyOp, spinOp, merge, weldOp, fillOp, flipOp, triangulateOp, dissolveOp, selectLoop, selectRing, grow, shrink];
+/** The sharpness a Crease of 1 stands for: sharp through every smoothing level. */
+export const MAX_SHARP = 5;
+
+export const MESH_OPS: MeshOp[] = [extrude, inset, bevel, crease, loopCutOp, subdivide, remove, bridgeOp, mirrorOp, solidifyOp, spinOp, merge, weldOp, fillOp, flipOp, triangulateOp, dissolveOp, selectLoop, selectRing, grow, shrink];
 
 export const meshOp = (id: string): MeshOp | undefined => MESH_OPS.find((o) => o.id === id);

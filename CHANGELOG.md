@@ -4,8 +4,55 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+## [0.90.0-beta.50] - 2026-12-22
+
+A Layers panel with effect layers, groups and copies for 3D models, a cloud sky around the camera, and rain that lands on the model.
+
+### Added
+- **Layers panel.** Every Stack Layers opens as a list of layers with a thumbnail, an eye, Blend and Opacity: drag a layer by its dots to change the order. Open layers on a Stack (panel or menu), or View > Panels > Layers; on a phone More > Layers, full screen with the picture on top. The panel only shows and changes the wires on the graph, every step can be undone.
+- **+ Layer** adds a picture or video, Text, Shape, Solid color or Gradient as a new layer, already wired. **Start layers** on an empty graph or a selected picture sets it all up, Output included.
+- **Effect layers.** + Layer > Effect layer puts an effect (Blur, Glow, Color Wheels, Glass, Film Grain or any other) over everything below it. Drag it up or down to choose what it changes; its Opacity fades it. On the graph it is an ordinary effect node between two Stacks.
+- Stack Layers: new blend mode **Replace**, which swaps what is below for the layer, see-through parts included.
+- **Group 3D** (new node): several 3D models become one thing to move, turn, size, roll like a wheel, ride a path or float on water. Groups can go inside groups.
+- **Model Array** (new node): copies of a model in a row, a grid, a ring or scattered, also standing on another model or floating one by one.
+- **Follow Path** learned to drive: Ease with Gravity, Wheelbase for ramps, Friction, wait and stop times, extra tilts and hops, and a Body motion output that dips and leans on springs. 3D Path can be made from exact points.
+- **Clouds**: wire a Camera to see a real cloud sky around it, and use Sky picture 360 to light a scene.
+- Water Surface: 3D Model output, so the sea is part of a 3D Scene with reflections.
+- 3D Scene: **Shadow detail** Sharp keeps shadows under small things in a big scene (saved projects keep Classic), and **Contact shading** softly darkens where things touch.
+- Camera and Path Camera: **Focus on** follows a moving thing, and Focus distance goes to Defocus.
+- 3D Modeler: **Auto smooth**, soft shading that keeps real edges sharp, and more recipes, such as text, ring, sweep, loft, bend and twist.
+- Terrain to Mesh: Material input, crisp detail and Edge slope. Terrain Stamp: Land width.
+- AI assistant: it can build whole 3D scenes in one go (rooms, land, sea, groups, copies, lamps, camera moves), in any unit, and says when parts cut into each other or float.
+- Liquid 3D, Start Rain: new settings **Slant** and **Slant direction**.
+- 3D Modeler: a **Crease** tool for chosen edges, and crease settings for Smooth. New recipes: subd, crease, soft joins and flowing pipes.
+- Image to 3D: new advanced setting **Edge depth**. Loose strips no longer hang behind arms and legs of a cut-out, and its rim is clean (0 = the old behaviour).
+- Live Depth: new advanced setting **Hold picture**, on by default. The picture waits for its depth, so Relight, rain and relief line up on fast movement.
+
 ### Changed
-- **One menu bar in the desktop app.** On Windows and Linux the second bar (File, Edit, View, Phone, Window, Help) above the app's own menus is gone. What only it had is now in the app's menus: zoom, full screen, reload and developer tools in View; Phone link and Quit in File; Documentation and Source code in File > Help. The keys are the same. On a Mac it is the other way round: the bar at the top of the screen now holds the app's full File, Edit and View, and the window has no second set.
+- **Subdivision** (was Smooth 3D) now makes a true Catmull-Clark surface: separate levels for work and export, a crease angle that keeps edges crisp, and crease sharpness. Old projects keep the old method.
+- AI assistant: its 3D scenes get enough sides for their size and slightly rounded edges.
+- 3D Scene: Contact shading has a second, wider shade.
+- Rain and other loose drops in Liquid 3D show as small clear lenses of mixed sizes, half sunk into what they sit on. Pools keep their smooth surface.
+- Liquid 3D: Rain on it adds a Sky when it makes a new 3D Scene, and rains wider than the model. The built-in camera of a 3D Scene frames the models, not the shower.
+- **Depth Smoke**: light passes through the smoke, so a lamp behind it glows at the edges and the face stays readable. The smoke is soft instead of grainy, has a back and an inside when you turn it, and takes Light nodes. New advanced settings Glow through, Shadows and Back.
+- Person Mask is steadier: edges no longer flicker, short dropouts in the middle of a person do not show, and small holes are filled. New advanced settings Steady and Fill holes (set both to 0 for the old behaviour).
+- Rain in Liquid 3D looks like rain: falling drops are thin streaks, they bead on things and run down upright sides. In the template Goggles in the rain it falls at a slant and hits the lenses.
+- Phone: the note that the preview is scaled down no longer covers the picture.
+
+### Fixed
+- Depth Smoke: Orbit view works, a wired Camera is always used, and the lights stay in place while the camera moves.
+- Raindrops no longer stop in empty air beside a model.
+- **The picture stays big enough on a phone.** With a 3D node, Clouds or another node with a tool row open in the Inspector, the picture shrank to a thumbnail. The tool row now gets its own room.
+- **Easier to tap on a phone.** The arrow that folds a node, the export tick boxes, the "?" in the Inspector and the links on the start screen are now thumb size. A node's title shows Bypass and View only when they are on: both are in the bar at the bottom when you tap a node.
+- Running from source with `npm run dev:lan`: the phone QR code now points to the https address phones can open. It pointed to the plain address of the computer's own page.
+- Smoke keeps the colors of strong lights instead of going white. Playback goes on by itself when you let go of a light on the picture.
+- Live masks and trackers sit exactly on the picture they were found in, also with Mirror off, the back camera, screen and browser sources. Before, many frames were one picture off.
+- Stack Layers failed when two layers came from identical nodes, such as a duplicated Gradient with a Blur on one of them.
+- Live Depth no longer leaves ghost copies behind moving things. Steadiness now calms flicker only where nothing moves, so Relight, rain and smoke on live depth lose the rings around fast movement.
+- Rain lands on the model itself, never on an invisible box around it. Also in older projects, for up to 32 parts, and for stretched or moving models.
+- Shared links lost some settings, such as See-through on a Material and Shape of things on Liquid 3D, so a project looked older on the other side.
+- Image to 3D: with Depth jumps on Join, steep relief no longer shows dark rings and smeared bands on the walls. With Cut, the cut lines flicker less on a noisy live depth map.
+- rsmps render: a render that stops early now says so.
 
 ## [0.90.0-beta.49] - 2026-12-22
 
@@ -27,7 +74,6 @@ Lamps for 3D scenes and for video, a new Scan back screen, and live sound that k
 - Exporting a scan gives the raw render by default: the frames as scanned, straightened, at the full detail of the photos, lossless, with nothing else applied. Choose Full scan or Printed size, and Even out lighting (removes room shadows, not your drawing) is a checkbox, ticked by default. Phone: the top bar on the scan screen shows the scan's name and no longer has a second Export button. Drawing only moved to Advanced. Cleaning up (paper, contrast, upscale) is the second step, Clean up in nodes, whose button is now called Export cleaned-up.
 
 ### Fixed
-- Live Depth no longer leaves ghost copies behind moving things. Steadiness now calms flicker only where nothing moves, so Relight, rain and smoke on live depth lose the rings around fast movement.
 - Lights: the handles on the picture follow a moving camera while it plays; in Relight a light far behind draws a soft rim round the subject, and strong colored lights keep their color instead of going white.
 - Smoke in a 3D Scene follows Sunlight (0 = no sun on the smoke), and glows when the sun is behind it. Smoke lit from the front or the side looks as before.
 - A Light no longer turns dark Materials nearly white: it lights the Material's own color and color map, as Raytraced does.

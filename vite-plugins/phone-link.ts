@@ -99,7 +99,7 @@ export function phoneLink(opts: { lan: boolean; https?: boolean; /** A real cert
       const candidates = () => {
         const list = lanCandidates().map((c) => ({ ...c, url: `${proto}://${c.address}:${phonePort()}` }));
         // The Tailscale HTTPS name (browser-trusted certificate, no warning on the phone) is the preferred address when there is one.
-        if (opts.tailnetName) list.unshift({ address: opts.tailnetName, adapter: 'Tailscale', kind: 'tailscale' as const, label: `Tailscale name ${opts.tailnetName} (trusted https)`, url: `${proto}://${opts.tailnetName}:${port()}` });
+        if (opts.tailnetName) list.unshift({ address: opts.tailnetName, adapter: 'Tailscale', kind: 'tailscale' as const, label: `Tailscale name ${opts.tailnetName} (trusted https)`, url: `${proto}://${opts.tailnetName}:${phonePort()}` });
         return list;
       };
       const origins = (): string[] => candidates().map((c) => c.url);

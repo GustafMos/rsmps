@@ -36,6 +36,7 @@ Turns a picture into a solid object: the picture is its front (and back) face, t
 - **Relief both sides** _(advanced)_: A switch, off to start with.
 - **Depth jumps**: Cut makes separate sheets with a gap between a near thing and what is behind it, each as thick as Thickness (to fill the gap, put a picture behind it). Join is one solid block with a slope, right for coins and logos. Choices: Cut; Join. Starts as Cut.
 - **Jump size** _(advanced)_: How big a step in the Depth map counts as a jump, as a share of its whole range. Lower cuts more. Starts at 0.15. Goes from 0.02 to 1.
+- **Edge depth** _(advanced)_: Near the outline the depth is taken from further inside, so the rim does not fall back to the background’s depth. 0 = off. Starts at 0.03. Goes from 0 to 0.1.
 - **Move X**: Scene units (the object is about 2 wide). Wire a number here to move it. Starts at 0. Goes from -20 to 20.
 - **Move Y**: Up is positive. Starts at 0. Goes from -20 to 20.
 - **Move Z**: Away from the camera is positive. Starts at 0. Goes from -20 to 20.

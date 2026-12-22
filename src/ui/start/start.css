@@ -93,3 +93,6 @@
 .rs-start__make .rs-start__hero { margin-bottom: 0; }
 .rs-start--phone .rs-start__maketitle { font-size: var(--fs-md); margin-bottom: var(--s-2); }
 .rs-start--phone .rs-start__make { margin-bottom: var(--s-2); }
+/* phone: 40 px targets; the negative margin keeps the beta text's line height */
+html[data-vp='phone'] .rs-start__beta a { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; min-width: 40px; margin: -11px 0; }
+html[data-vp='phone'] .rs-start__pref { min-height: 40px; }

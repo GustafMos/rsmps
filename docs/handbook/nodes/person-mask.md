@@ -24,6 +24,8 @@ Finds the people in a video or live camera and gives you a mask of them (1 = per
 - **Edge softness**: Blurs the edge of the cut-out a little. Starts at 1 pixels. Goes from 0 to 100.
 - **Invert**: Everything except the person. A switch, off to start with.
 - **Hold picture** _(advanced)_: On a live source the picture waits a few frames for this tracker, so its result fits the movement. Off: the picture is never late and the result trails a little. A switch, on to start with.
+- **Steady** _(advanced)_: Calms flickering edges and bridges brief holes in the person. Movement is followed at once. 0 is the model as it is. Starts at 0.6. Goes from 0 to 1.
+- **Fill holes** _(advanced)_: Fills gaps inside the person up to this share of their size. Keep it small so a real gap, like an arm on a hip, stays open. 0 is off. Starts at 0.03. Goes from 0 to 1.
 
 ## Wires in
 

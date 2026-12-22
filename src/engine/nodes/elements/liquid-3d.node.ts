@@ -5,9 +5,9 @@ import { renderLiquid, LIQUID_LOOKS, type LiquidLook, type Rgb } from '../../lib
 import { CPU_MAX_PARTICLES, canRunLiquidOnGpu, liquidGpuStatus, makeLiquidGpuRun } from '../../lib/liquid/gpu-sim';
 import { getLiquidRun, rainAir, rainBorn, type LiquidContainer, type LiquidRunLike, type LiquidSpec, type LiquidStart } from '../../lib/liquid/sim';
 import { liquidPart, modelValue } from '../../lib/model-value';
-import { collidersFromModels, shiftColliders, MAX_FLOATERS, normalizeFloaters, BODY_V4 } from '../../lib/liquid/colliders';
+import { collidersFromModels, shiftColliders, MAX_FLOATERS, normalizeFloaters, BODY_V4, type ColliderSet } from '../../lib/liquid/colliders';
 import { prepareFeed } from '../../lib/liquid/feed';
-import { rainStreaks, STREAK_WIDTH, type RainPicture } from '../../lib/liquid/streaks';
+import { rainStreaks, sitOn, splitBeads, STREAK_WIDTH, type RainPicture } from '../../lib/liquid/streaks';
 import { eulerFromQuat } from '../../lib/physics/rotation';
 import type { CameraValue, ModelValue, MotionValue, OutputDef } from '../../types';
 
@@ -42,13 +42,16 @@ const RAIN_GONE = 1;
 /** Rain's beads are drawn smaller than its particle spacing, so they stay fine. */
 const RAIN_THIN = 0.62;
 /** What is drawn of a frame of rain, kept so that the same frame is the same array (the 3D Scene caches by it). */
-const rainSeen = new WeakMap<Float32Array, { key: string; out: RainPicture }>();
-function rainInSight(run: LiquidRunLike, cur: Float32Array, prev: Float32Array, frame: number): RainPicture {
+type RainSeen = RainPicture & { split: ReturnType<typeof splitBeads> };
+const rainSeen = new WeakMap<Float32Array, { key: string; out: RainSeen }>();
+function rainInSight(run: LiquidRunLike, cur: Float32Array, prev: Float32Array, frame: number, things: ColliderSet): RainSeen {
   const s = run.spec;
-  const key = `${frame} ${s.floor}`;
+  const key = `${frame} ${s.floor} ${things.sig}`;
   const hit = rainSeen.get(cur);
   if (hit && hit.key === key) return hit.out;
-  const out = rainStreaks({ cur, prev, spacing: run.spacing, frameSeconds: 1 / Math.max(1, s.fps), bornBefore: rainBorn(s, s.count, Math.max(0, frame - 1)), born: rainBorn(s, s.count, frame), cap: s.count, birth: rainAir(s).birth, lowest: s.floor - RAIN_GONE });
+  const seen = rainStreaks({ cur, prev, spacing: run.spacing, frameSeconds: 1 / Math.max(1, s.fps), bornBefore: rainBorn(s, s.count, Math.max(0, frame - 1)), born: rainBorn(s, s.count, frame), cap: s.count, birth: rainAir(s).birth, lowest: s.floor - RAIN_GONE });
+  const drops = sitOn(seen.drops, things, run.spacing);
+  const out = { ...seen, drops, split: splitBeads(drops, seen.ids, run.spacing) };
   rainSeen.set(cur, { key, out });
   return out;
 }
@@ -320,9 +323,12 @@ export default defineNode({
       positions = await fetch(run);
     }
     let streaks: { data: Float32Array; width: number } | undefined;
+    // the normal view draws lone rain drops one by one; Raytraced takes them all from `positions`
+    let split: ReturnType<typeof splitBeads> | undefined;
     if (before) {
-      const seen = rainInSight(run, positions, before, k);
+      const seen = rainInSight(run, positions, before, k, currentSet);
       positions = seen.drops;
+      split = seen.split;
       streaks = { data: seen.streaks, width: run.spacing * STREAK_WIDTH };
     }
     // where each floating thing is now: the Motion wire of the object it belongs to
@@ -341,7 +347,8 @@ export default defineNode({
     const az = ((p.lightAzimuth as number) * Math.PI) / 180;
     const el = ((p.lightElevation as number) * Math.PI) / 180;
     const { image, depth } = renderLiquid(ctx.gpu, {
-      positions,
+      positions: split?.pool ?? positions,
+      beads: split?.beads,
       spacing: drawn,
       center: [0, spec.floor + 0.6, 0],
       offset: place,
@@ -361,7 +368,7 @@ export default defineNode({
       const w = spec.container === 'box' || rain ? spec.boxW / 2 : 2;
       const d = spec.container === 'box' || rain ? spec.boxD / 2 : 2;
       const top = spec.floor + (rain ? Math.max(1.5, spec.height + 0.2) : 1.5);
-      model = modelValue([liquidPart({ positions, spacing: drawn, look, ...(streaks ? { streaks } : {}), box: { min: [-w, spec.floor, -d], max: [w, top, d] } }, place)]);
+      model = modelValue([liquidPart({ positions, spacing: drawn, look, ...(streaks ? { streaks } : {}), ...(split ? { split } : {}), box: { min: [-w, spec.floor, -d], max: [w, top, d] } }, place)]);
     }
     return { image, depth, model, ...out } as never;
   },

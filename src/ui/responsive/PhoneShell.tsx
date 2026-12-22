@@ -21,6 +21,8 @@ import { NodeList } from './NodeList';
 import { PhoneEditorSheet } from './PhoneEditorSheet';
 import { DataView } from '../data-view/DataView';
 import { openDataSheet, useDataSheet } from '../data-view/dataStore';
+import { LayersPanel } from '../layers-panel/LayersPanel';
+import { closeLayersSheet, useLayersUi } from '../layers-panel/layersStore';
 import { openPageSheet, usePageSheet } from '../inspector/pageSheet';
 import { PageEditor } from '../inspector/PagePanel';
 import { PhoneTransport } from './PhoneTransport';
@@ -28,7 +30,7 @@ import { isGameProject } from '../store/editor';
 import { GameBar } from '../transport/GameBar';
 import { dispatchShell, showTab, useShell } from './shellStore';
 import { PHONE_TABS, viewerMode, type PhoneTab } from './shellState';
-import type { PointerEvent as ReactPointerEvent } from 'react';
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import { useViewport } from './viewport';
 import '../graph-touch/graph-touch.css';
 import './responsive.css'; // last on purpose: same-specificity rules here must win over the components' own css
@@ -60,11 +62,12 @@ export function PhoneShell() {
   const pageNode = usePageSheet((s) => s.node);
   const pageExists = useEd((s) => s.level.nodes.some((n) => n.id === pageNode));
   const pageSheet = pageExists ? pageNode : null;
+  const layers = useLayersUi((s) => s.sheet) && mode !== 'scan';
   const landscape = vp.landscape;
   // landscape: the viewer is always at the left, so "View" has nothing more to show on the right: the graph takes its place
   const pane: PhoneTab = landscape && shell.tab === 'view' ? 'graph' : shell.tab;
   // an editor (Media Timeline, sound Timeline) open on the phone: it fills the screen as a sheet, the viewer stays above it as the small live picture
-  const editing = (!!timelineNode && mode !== 'scan') || !!dataNode || !!pageSheet;
+  const editing = (!!timelineNode && mode !== 'scan') || !!dataNode || !!pageSheet || layers;
   const vmode = landscape ? 'side' : editing ? 'dock' : viewerMode(shell);
   // leaving for another tab closes the editor (a sheet that stays over every tab would trap the user)
   const lastTab = useRef(shell.tab);
@@ -73,6 +76,7 @@ export function PhoneShell() {
       ed.openTimeline(null);
       openDataSheet(null);
       openPageSheet(null);
+      closeLayersSheet();
     }
     lastTab.current = shell.tab;
   }, [shell.tab, editing, ed]);
@@ -83,7 +87,7 @@ export function PhoneShell() {
 
   const scanBody = mode === 'scan' && scanStage === 1;
   return (
-    <div className="rs-pshell" data-tab={shell.tab} data-pane={pane} data-vmode={vmode} data-nodes={nodesHidden ? 'off' : 'on'} data-editing={editing ? '' : undefined}>
+    <div className="rs-pshell" data-tab={shell.tab} data-pane={pane} data-vmode={vmode} data-nodes={nodesHidden ? 'off' : 'on'} data-editing={editing ? (layers ? 'layers' : '') : undefined}>
       <PhoneBar />
       <SafetyBar />
       {mode === 'scan' && <ScanStepper />}
@@ -92,7 +96,7 @@ export function PhoneShell() {
         <div className="rs-pshell__scan"><ScanView /></div>
       ) : (
         <div className="rs-pshell__body">
-          <div className="rs-pshell__viewer" data-mode={vmode} style={vmode === 'dock' ? { flexBasis: `${shell.dockSize * 100}%` } : undefined}>
+          <div className="rs-pshell__viewer" data-mode={vmode} style={vmode === 'dock' ? ({ '--dock-size': `${shell.dockSize * 100}%` } as CSSProperties) : undefined}>
             <div className="rs-pshell__vhead">
               <span className="rs-caps">Viewer</span>
               <span className="rs-pshell__spacer" />
@@ -122,7 +126,12 @@ export function PhoneShell() {
               <div className="rs-page--sheet"><PageEditor nodeId={pageSheet} settings /></div>
             </PhoneEditorSheet>
           )}
-          {!dataNode && !pageSheet && editing && timelineNode && (
+          {layers && !dataNode && !pageSheet && (
+            <PhoneEditorSheet title="Layers" onDone={closeLayersSheet}>
+              <LayersPanel />
+            </PhoneEditorSheet>
+          )}
+          {!dataNode && !pageSheet && !layers && editing && timelineNode && (
             <PhoneEditorSheet title={timelineIsMedia ? 'Edit video' : 'Edit sound'} onDone={() => ed.openTimeline(null)}>
               {timelineIsMedia
                 ? <MediaEditor nodeId={timelineNode} onClose={() => ed.openTimeline(null)} sheet />
@@ -177,7 +186,10 @@ function DockGrip() {
     const grip = e.currentTarget;
     grip.setPointerCapture(e.pointerId);
     const r = body.getBoundingClientRect();
-    const move = (ev: PointerEvent) => dispatchShell({ type: 'dockSize', size: (ev.clientY - r.top) / Math.max(1, r.height) });
+    const strip = grip.closest<HTMLElement>('.rs-pshell__viewer');
+    // the stored size leaves out the tool row, which CSS adds on top
+    const tools = () => parseFloat(strip?.style.getPropertyValue('--tools') ?? '') || 0;
+    const move = (ev: PointerEvent) => dispatchShell({ type: 'dockSize', size: (ev.clientY - tools() - r.top) / Math.max(1, r.height) });
     const up = () => {
       grip.removeEventListener('pointermove', move);
       grip.removeEventListener('pointerup', up);

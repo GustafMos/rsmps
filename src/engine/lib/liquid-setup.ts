@@ -304,7 +304,7 @@ function guessBounds(g: GraphDoc, sources: readonly Source[]): Bounds {
 
 const clip = (v: number, lo: number, hi: number) => Math.round(Math.min(hi, Math.max(lo, v)) * 100) / 100;
 
-/** The Liquid 3D settings that rain over a box of models: a little wider than them, starting above their top. */
+/** The Liquid 3D settings that rain over a box of models: wider than them all round, so it is not a column, starting above their top. */
 export function rainParams(b: Bounds): Record<string, unknown> {
   const floor = clip(b.min[1] - 0.3, -50, 50);
   return {
@@ -323,13 +323,13 @@ export function rainParams(b: Bounds): Record<string, unknown> {
     pourHeight: clip(b.max[1] - floor + 0.7, 0.3, 10),
     pourX: clip((b.min[0] + b.max[0]) / 2, -10, 10),
     pourZ: clip((b.min[2] + b.max[2]) / 2, -10, 10),
-    boxWidth: clip(b.max[0] - b.min[0] + 0.3, 0.5, 8),
-    boxDepth: clip(b.max[2] - b.min[2] + 0.3, 0.5, 8),
+    boxWidth: clip((b.max[0] - b.min[0]) * 1.3 + 0.3, 0.5, 8),
+    boxDepth: clip((b.max[2] - b.min[2]) * 1.3 + 0.3, 0.5, 8),
   };
 }
 
 /**
- * "Rain on it": rain over the model(s), wired into the liquid and, with the liquid, into their 3D Scene (made when there is none).
+ * "Rain on it": rain over the model(s), wired into the liquid and, with the liquid, into their 3D Scene (made, with a Sky, when there is none).
  * What is wired already is left alone, so pressing it again adds nothing. `bounds` is what the models measure (null: guessed).
  */
 export function rainOn(g: GraphDoc, registry: Registry, id: string, bounds: Bounds | null = null): { graph: GraphDoc; liquidId: string; notes: string[] } {
@@ -338,6 +338,7 @@ export function rainOn(g: GraphDoc, registry: Registry, id: string, bounds: Boun
   let next = g;
   let sceneId = found.sceneId;
   let sources = found.sources;
+  const notes: string[] = [];
   if (!sceneId) {
     // an object sized from a scene's picture would make a loop once it is in that scene: it takes its size from the canvas instead
     for (const e of next.edges.filter((x) => x.to.node === id && x.to.port === 'size' && next.nodes.find((n) => n.id === x.from.node)?.type === 'scene-3d')) next = disconnect(next, e.id);
@@ -345,10 +346,16 @@ export function rainOn(g: GraphDoc, registry: Registry, id: string, bounds: Boun
     next = r.graph;
     sceneId = r.sceneId;
     sources = rainTargets(next, sceneId).sources;
+    // clear water is seen by what it mirrors: a new scene gets a Sky (a scene the person made keeps its own light)
+    const scene = next.nodes.find((n) => n.id === sceneId)!;
+    if (registry.get('sky') && !next.edges.some((e) => e.to.node === sceneId && e.to.port === 'sky')) {
+      const sky = addNode(next, registry, 'sky', { x: scene.x - 320, y: scene.y - 260 }, { sky: 'studio' });
+      next = connect(sky.graph, registry, { node: sky.node.id, port: 'sky' }, { node: sceneId, port: 'sky' });
+      notes.push('Added a Sky, so the drops have something to mirror.');
+    }
   }
   const into = (src: Source, to: string) => next.edges.some((e) => e.from.node === src.node && e.from.port === src.port && e.to.node === to && e.to.port === 'things');
   let liquid = liquidNodes(next).find((l) => l.params.start === 'rain' && (sources.some((s) => into(s, l.id)) || next.edges.some((e) => e.from.node === l.id && e.from.port === 'model' && e.to.node === sceneId)));
-  const notes: string[] = [];
   if (!liquid) {
     const at = next.nodes.find((n) => n.id === sources[0].node)!;
     const made = addNode(next, registry, LIQUID_TYPE, { x: at.x, y: at.y + 260 }, rainParams(bounds ?? guessBounds(next, sources)));
