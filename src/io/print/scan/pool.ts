@@ -286,6 +286,13 @@ const MB = 1024 * 1024;
  * canvas copy (8 more, transient, gone before the scan allocates its working set), which is the same order, so 14 covers both.
  */
 export const JOB_BYTES_PER_PIXEL = 14;
+/**
+ * Native-size frames (see `nativeFrameSize`) together hold at most the photo's own pixels (12 cells of 2048 x 1536 RGBA = 151 MB
+ * is the worst case, and a photo that large has far more than 12 MP): 4 bytes per photo pixel, added on top of the 14
+ * above (the reply's copy is made after the rectified page and working buffers are released). Capped at twice that worst case.
+ */
+export const NATIVE_FRAME_BYTES_PER_PIXEL = 4;
+export const NATIVE_FRAMES_MAX_BYTES = 12 * 2048 * 1536 * 4 * 2;
 /** Fixed cost of a job: the worker's own JS heap, code and the encoded file. */
 export const JOB_FIXED_BYTES = 48 * MB;
 /** Used when a photo's size cannot be read from its header (HEIC, TIFF...): the biggest photo the scanner accepts. */
@@ -296,7 +303,8 @@ export const FALLBACK_BUDGET_BYTES = 1536 * MB;
 export const MAX_PARALLEL_SCANS = 4;
 
 export function estimateJobBytes(pixels: number): number {
-  return Math.round(Math.max(1, pixels) * JOB_BYTES_PER_PIXEL + JOB_FIXED_BYTES);
+  const px = Math.max(1, pixels);
+  return Math.round(px * JOB_BYTES_PER_PIXEL + Math.min(px * NATIVE_FRAME_BYTES_PER_PIXEL, NATIVE_FRAMES_MAX_BYTES) + JOB_FIXED_BYTES);
 }
 
 /** N = clamp(cores - 1, 1, 4): one core stays free for the UI. */

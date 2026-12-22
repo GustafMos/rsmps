@@ -368,6 +368,10 @@ export class Library implements MediaLibrary {
     return this.signals?.signal(nodeId, name, seconds) ?? 0;
   }
 
+  signalMoments(): ((seconds: number) => string) | null {
+    return this.signals?.signalMoments() ?? null;
+  }
+
   publishPath(nodeId: string, path: OutlinePathData, seconds: number): void {
     this.paths?.publish(nodeId, path, seconds);
   }

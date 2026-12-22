@@ -25,7 +25,7 @@ import { beatFrames, detectBeats } from './print/beats';
 import { resolveHolds } from './print/holds';
 import { cropTexture, defaultQuad, makeSeamless } from './print/texture';
 import { encodePng } from './print/png';
-import { createRaster, type RasterImage } from './print/raster';
+import { createRaster, resizeRaster, type RasterImage } from './print/raster';
 import { extractDrawing, keepOnlyDrawing } from './print/scan/clean';
 import { scanBatch } from './print/scan/batch';
 import { decodeToRaster, estimateDecodedPixels } from './print/scan/decode';
@@ -237,6 +237,7 @@ export class ScanImpl implements ScanApi {
         outputWidth: session.options.outputWidth,
         outputHeight: session.options.outputHeight,
         flatten: session.options.flatten,
+        size: session.options.size,
       },
     };
   }
@@ -356,8 +357,36 @@ export class ScanImpl implements ScanApi {
     const known = rasters.find((r) => r !== null);
     if (!known) throw new Error('No frames were recovered, so there is nothing to add.');
     let last: RasterImage | null = null;
-    const emit = (img: RasterImage, times: number) => {
-      const blob = pngBlob(img, !o.drawingOnly);
+    const fit = (img: RasterImage): RasterImage => {
+      const t = o.resizeTo;
+      if (!t || !(t.width >= 1) || !(t.height >= 1)) return img;
+      const w = Math.round(t.width);
+      const h = Math.round(t.height);
+      if (img.width === w && img.height === h) return img;
+      const mode = w <= img.width && h <= img.height ? 'area' : 'bilinear';
+      if (!o.drawingOnly) return resizeRaster(img, w, h, mode);
+      // transparent drawings: resize premultiplied colour and alpha separately (resizeRaster flattens onto white)
+      const pm = createRaster(img.width, img.height);
+      const am = createRaster(img.width, img.height);
+      for (let i = 0; i < img.data.length; i += 4) {
+        const a = img.data[i + 3] / 255;
+        for (let c = 0; c < 3; c++) {
+          pm.data[i + c] = img.data[i + c] * a;
+          am.data[i + c] = img.data[i + 3];
+        }
+      }
+      const rc = resizeRaster(pm, w, h, mode);
+      const ra = resizeRaster(am, w, h, mode);
+      const out = createRaster(w, h, [0, 0, 0, 0]);
+      for (let i = 0; i < out.data.length; i += 4) {
+        const a = ra.data[i];
+        out.data[i + 3] = a;
+        for (let c = 0; c < 3; c++) out.data[i + c] = a > 0 ? Math.min(255, (rc.data[i + c] * 255) / a) : 0;
+      }
+      return out;
+    };
+    const emit = (img0: RasterImage, times: number) => {
+      const blob = pngBlob(fit(img0), !o.drawingOnly);
       for (let k = 0; k < times; k++) blobsOut.push(blob);
     };
     for (let i = 0; i < rasters.length; i++) {
