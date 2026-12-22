@@ -78,13 +78,16 @@ fn height(uv: vec2f, px: vec2f) -> f32 {
     let big = joint(p);
     let small = joint(p * 2.7 + 17.0);
     // thick and thin layers, and every block sits a little higher or lower than its neighbours
-    x += u.breaks * (0.35 * sin(x * 2.3 + u.seed) + 0.2 * sin(x * 5.1) + 0.7 * (big.y - 0.5) + 0.3 * (small.y - 0.5));
-    crack = max(1.0 - smoothstep(0.02, 0.1, big.x), 0.6 * (1.0 - smoothstep(0.02, 0.12, small.x)));
+    // very thick and very thin layers (the slow waves), and every block sits higher or lower than its neighbours
+    x += u.breaks * (1.1 * sin(x * 0.83 + u.seed) + 0.55 * sin(x * 1.91 + u.seed * 1.7) + 1.3 * (big.y - 0.5) + 0.5 * (small.y - 0.5));
+    crack = max(1.0 - smoothstep(0.02, 0.16, big.x), 0.6 * (1.0 - smoothstep(0.02, 0.14, small.x)));
+    // whole columns stand out or step back, so the wall is not one smooth round
+    crack += 0.7 * (small.y - 0.5) + 0.9 * (big.y - 0.5);
   }
   let f = fract(x);
   let wall = 1.0 - u.flat * 0.94;
   let t = smoothstep(1.0 - wall, 1.0, f);
-  let strata = (floor(x) + t - (x - h * u.layers)) / u.layers - crack * u.breaks * 0.022;
+  let strata = (floor(x) + t - (x - h * u.layers)) / u.layers - crack * u.breaks * 0.04;
   // ragged walls and a slight tilt of each ledge back into the rock
   let rag = u.rough * 0.012 * tnoise(tworld(uv) * 90.0 + vec2f(u.seed, 3.0)) * (1.0 - u.flat * 0.5);
   return mix(h, strata + rag * c, c);

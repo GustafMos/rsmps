@@ -149,8 +149,9 @@ export async function landContent(b: Build, name: string, def: PartDef, at: stri
     const colors = addNode(b, `${name}_colors`, 'land-colors', { look: def.colors, ...(cliffs ? { steep: 0.9 } : {}) });
     b.wires.push(`${last}.terrain -> ${colors.id}.terrain`, `${colors.id}.image -> ${mesh.id}.color`);
   }
-  if (def.look !== undefined) {
-    const mat = material(b, def.look, at);
+  {
+    // land is dull: without a Material of its own it would be shaded as a shiny model
+    const mat = material(b, def.look ?? { base: 'matte', color: def.colors !== undefined ? '#ffffff' : '#8a7f6a', roughness: 0.9 }, at);
     if (mat) b.wires.push(`${mat}.material -> ${mesh.id}.material`);
   }
   const got = await b.measure(b.nodes, b.wires, [mesh.id]);
