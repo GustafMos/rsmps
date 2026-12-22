@@ -1464,10 +1464,12 @@ export class Engine {
     } finally {
       this.gpu.end();
     }
-    const old = this.cache.get(key);
-    if (old) {
-      this.releaseEntry(old);
-      this.cacheBytes -= old.bytes;
+    const same = this.cache.get(key);
+    if (same) {
+      // brought back or rendered by someone else while this one waited: that entry may be in use, so it stays (see "7. Store")
+      for (const t of retained) this.gpu.release(t);
+      same.lastUsed = this.tick;
+      return { key, outputs: same.outputs, tv: same.tv };
     }
     this.cache.set(key, { key, node: meta.node || node, tv: false, outputs, bytes: meta.bytes, lastUsed: this.tick, renderMs: meta.renderMs });
     this.cacheBytes += meta.bytes;
@@ -2206,15 +2208,19 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       let bytes = 0;
       const layerTex = layerTexturesOf(outputs); // counted once across entries (holdLayers), not in the entry's own bytes
       for (const tex of retained) if (!layerTex.has(tex)) bytes += tex.width * tex.height * texelBytes(tex.format);
-      const old = this.cache.get(key);
-      if (old) {
-        this.releaseEntry(old);
-        this.cacheBytes -= old.bytes;
-      }
       const tv = used.time || tvIn;
-      this.cache.set(key, { key, node: id, tv, outputs, bytes, lastUsed: this.tick, renderMs });
-      this.cacheBytes += bytes;
-      this.holdLayers(outputs);
+      // Another node with the same settings and inputs (a duplicated layer) may have stored this key first. Its textures can already be
+      // an input of a node further down, so they stay, and the copy just rendered goes back to the pool.
+      const same = this.cache.get(key);
+      if (same) {
+        for (const tex of retained) this.gpu.release(tex);
+        same.lastUsed = this.tick;
+        outputs = same.outputs;
+      } else {
+        this.cache.set(key, { key, node: id, tv, outputs, bytes, lastUsed: this.tick, renderMs });
+        this.cacheBytes += bytes;
+        this.holdLayers(outputs);
+      }
       if (def.usesPrevious && used.time && !part) {
         const idx = `${selfBaseOf()}@${scope.frame}`;
         this.selfIndex.delete(idx);
