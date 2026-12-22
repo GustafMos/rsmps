@@ -1,13 +1,14 @@
 /**
- * Person finder runtime for the Person Mask node: Google's selfie segmenter through `@mediapipe/tasks-vision`, used through
+ * Person finder runtime for the Person Mask node: Google's selfie segmenters (Fast and Better) through `@mediapipe/tasks-vision`, used through
  * `PersonMaskService` (src/engine/lib/person-mask-bridge.ts). Same shape as src/io/body-pose.ts.
  *
- *  - The model file SHIPS with the app (public/models/); it is fetched on first use and its SHA-256 is checked. The package's WebAssembly
- *    ships as `mediapipe/`. Nothing loads until a node asks, and nothing is downloaded from the internet.
+ *  - The model files SHIP with the app (public/models/); one is fetched on first use of its quality and its SHA-256 is checked. The package's
+ *    WebAssembly ships as `mediapipe/`. Nothing loads until a node asks, and nothing is downloaded from the internet.
+ *  - Each quality has a segmenter of its own, so Fast and Better nodes live side by side.
  *  - Runs in video mode with rising timestamps (a documented exception to the engine's rule 9, like Body Pose).
  *  - Tries the graphics card first, then the processor. Released after 30 s without a job.
  */
-import { PERSON_MASK_MODEL, setPersonMaskService, type PersonMaskEngine, type PersonMaskService } from '../engine/lib/person-mask-bridge';
+import { PERSON_MASK_MODELS, setPersonMaskService, type PersonMaskEngine, type PersonMaskQuality, type PersonMaskService, type PersonMaskStatus } from '../engine/lib/person-mask-bridge';
 import { sha256Hex } from './face-detect';
 
 /** One mask as the segmenter hands it out. */
@@ -31,7 +32,7 @@ export interface CreateArgs {
 
 export interface PersonMaskRuntimeOptions {
   /** The model file's bytes. Default: fetch `models/<file>` next to the page. */
-  loadModel?: () => Promise<Uint8Array>;
+  loadModel?: (file: string) => Promise<Uint8Array>;
   /** Make a segmenter. Default: the real package, WebAssembly from `mediapipe/` next to the page. */
   create?: (a: CreateArgs) => Promise<SegmenterLike>;
   /** Release the segmenter after this many ms without a job (0 = never). Default 30 s. */
@@ -44,8 +45,8 @@ export interface PersonMaskRuntime extends PersonMaskService {
 
 const base = () => (typeof document !== 'undefined' ? document.baseURI : self.location.href);
 
-async function defaultLoadModel(): Promise<Uint8Array> {
-  const res = await fetch(new URL(`models/${PERSON_MASK_MODEL.file}`, base()).href);
+async function defaultLoadModel(file: string): Promise<Uint8Array> {
+  const res = await fetch(new URL(`models/${file}`, base()).href);
   if (!res.ok) throw new Error(`The person finder model could not be loaded (${res.status}).`);
   return new Uint8Array(await res.arrayBuffer());
 }
@@ -63,16 +64,41 @@ async function defaultCreate(a: CreateArgs): Promise<SegmenterLike> {
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e)).split('\n')[0].slice(0, 300);
 
+/** A failed load is remembered this long before the next node asking tries again. */
+const RETRY_MS = 15_000;
+
 export function createPersonMaskRuntime(opts: PersonMaskRuntimeOptions = {}): PersonMaskRuntime {
   const loadModel = opts.loadModel ?? defaultLoadModel;
   const create = opts.create ?? defaultCreate;
   const idleMs = opts.idleMs ?? 30000;
+  // The package loads its WebAssembly through one global, so two segmenters are never built at the same time.
+  let building: Promise<unknown> = Promise.resolve();
+  const build = (a: CreateArgs) => {
+    const made = building.then(() => create(a));
+    building = made.catch(() => undefined);
+    return made;
+  };
+  const slots = { fast: createSlot('fast', loadModel, build, idleMs), better: createSlot('better', loadModel, build, idleMs) };
+  return {
+    open: (quality = 'fast') => slots[quality].open(),
+    status: (quality) => slots[quality].status(),
+    async dispose() {
+      await Promise.all([slots.fast.release(), slots.better.release()]);
+    },
+  };
+}
+
+/** One model's segmenter: loaded on first use, its jobs one after the other, released when idle. */
+function createSlot(quality: PersonMaskQuality, loadModel: (file: string) => Promise<Uint8Array>, create: (a: CreateArgs) => Promise<SegmenterLike>, idleMs: number) {
+  const info = PERSON_MASK_MODELS[quality];
   type Live = { seg: SegmenterLike; provider: string; model: Uint8Array };
   let loading: Promise<Live> | null = null;
   let chain: Promise<unknown> = Promise.resolve();
   let idle: ReturnType<typeof setTimeout> | null = null;
   let stamp = 0;
   let provider = 'none';
+  let loaded = false;
+  let failed: { error: string; at: number } | null = null;
 
   const release = async () => {
     if (idle) clearTimeout(idle);
@@ -87,15 +113,29 @@ export function createPersonMaskRuntime(opts: PersonMaskRuntimeOptions = {}): Pe
   };
   const ensure = () => {
     loading ??= (async () => {
-      const model = await loadModel();
-      if ((await sha256Hex(model)) !== PERSON_MASK_MODEL.sha256) throw new Error('The person finder model file is not the expected one.');
+      failed = null;
+      const model = await loadModel(info.file);
+      if ((await sha256Hex(model)) !== info.sha256) throw new Error('The person finder model file is not the expected one.');
+      let live: Live;
       try {
-        return { seg: await create({ model, delegate: 'GPU' }), provider: 'gpu', model };
+        live = { seg: await create({ model, delegate: 'GPU' }), provider: 'gpu', model };
       } catch {
-        return { seg: await create({ model, delegate: 'CPU' }), provider: 'cpu', model };
+        live = { seg: await create({ model, delegate: 'CPU' }), provider: 'cpu', model };
       }
+      // The big model's first run prepares the graphics card for a while: done here, on a blank picture, not on a frame that is playing.
+      if (quality === 'better') {
+        try {
+          take(live.seg.segmentForVideo(frameOf(new Uint8ClampedArray(info.long * info.long * 4), info.long, info.long), (stamp += 33)));
+        } catch {
+          /* the first real picture reports it (and falls back to the processor) */
+        }
+      }
+      loaded = true;
+      return live;
     })().catch((e) => {
       loading = null;
+      loaded = false;
+      failed = { error: errText(e), at: Date.now() };
       throw new Error(errText(e));
     });
     return loading;
@@ -106,13 +146,19 @@ export function createPersonMaskRuntime(opts: PersonMaskRuntimeOptions = {}): Pe
     if (idleMs > 0) idle = setTimeout(() => { chain = chain.then(release, release); }, idleMs);
   };
 
-  /** Copy the person mask out (the segmenter owns its masks) and free them. One mask = person; two = background, person. */
+  const frameOf = (data: Uint8ClampedArray<ArrayBuffer>, width: number, height: number): ImageData =>
+    typeof ImageData !== 'undefined' ? new ImageData(data, width, height) : ({ data, width, height } as ImageData);
+
+  /** Copy the person mask out (the segmenter owns its masks) and free them. */
   const take = (res: { confidenceMasks?: MaskLike[]; close?(): void }) => {
     try {
       const ms = res.confidenceMasks ?? [];
-      const m = ms[ms.length - 1];
+      // Fast: one mask = person, two = background, person. Better: six, the first is the background.
+      const m = info.person === 'last-mask' ? ms[ms.length - 1] : ms.length === info.classes ? ms[0] : undefined;
       if (!m) throw new Error('The person finder gave no mask.');
-      return { data: new Float32Array(m.getAsFloat32Array()), width: m.width, height: m.height };
+      const data = new Float32Array(m.getAsFloat32Array());
+      if (info.person === 'not-background') for (let i = 0; i < data.length; i++) data[i] = 1 - data[i];
+      return { data, width: m.width, height: m.height };
     } finally {
       for (const m of res.confidenceMasks ?? []) m.close?.();
       res.close?.();
@@ -128,8 +174,7 @@ export function createPersonMaskRuntime(opts: PersonMaskRuntimeOptions = {}): Pe
         let live = await ensure();
         provider = live.provider;
         stamp += 33; // rising timestamps whatever the picture's own time does
-        const data = new Uint8ClampedArray(rgba.buffer as ArrayBuffer, rgba.byteOffset, width * height * 4);
-        const frame = typeof ImageData !== 'undefined' ? new ImageData(data, width, height) : ({ data, width, height } as ImageData);
+        const frame = frameOf(new Uint8ClampedArray(rgba.buffer as ArrayBuffer, rgba.byteOffset, width * height * 4), width, height);
         let out;
         try {
           out = take(live.seg.segmentForVideo(frame, stamp));
@@ -161,7 +206,12 @@ export function createPersonMaskRuntime(opts: PersonMaskRuntimeOptions = {}): Pe
       touch();
       return engine;
     },
-    dispose: release,
+    status(): PersonMaskStatus {
+      if (loaded) return { state: 'ready' };
+      if (failed && Date.now() - failed.at < RETRY_MS) return { state: 'failed', error: failed.error };
+      return { state: loading ? 'loading' : 'new' };
+    },
+    release,
   };
 }
 
