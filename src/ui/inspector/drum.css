@@ -11,4 +11,4 @@
 .rs-drum__bar { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
 .rs-seg2 { display: flex; border: 1px solid var(--line-strong); }
 .rs-seg2 button { height: 24px; padding: 0 var(--s-2); background: var(--bg-3); border: 0; color: var(--text-dim); font-size: var(--fs-xs); }
-.rs-seg2 button.is-on { background: var(--accent); color: #fff; }
+.rs-seg2 button.is-on { background: var(--accent); color: var(--accent-text); }

@@ -4,12 +4,17 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+## [0.90.0-beta.49] - 2026-12-22
+
+Lamps for 3D scenes and for video, a new Scan back screen, and live sound that keeps moving in a loop.
+
 ### Added
 - **Light** (new node): a lamp you wire into a 3D Scene or a Relight. Point, Spot, Area or Sun, with color, brightness, soft shadows and flicker. Use as many as you like (up to 24 count in one scene, 4 of them with shadows in the normal picture, all of them in Raytraced). Show lamp draws a glowing bulb or panel.
 - **Relight** (new node): new light on a video, photo or live camera, from its depth. Lamps shade the picture, cast shadows, and can stand behind a person for a rim of light. Original light turns the picture's own light down; Light in the air adds glow. An extra Light pass output gives the added light alone.
 - **Drag lamps on the picture.** Every Light that lights the viewed picture shows as a small sun. Drag it to move it, drag the arrow beside it (or pinch, or the wheel) to take it nearer or behind the subject. Spot, Area and Sun have a ring for where they aim.
 - One-step setups: **Relight this** on a camera, video or picture, **Add a light** and **Three-point light** on 3D Scene and Relight, **Light with lamps** on a 3D model.
 - Templates: **Relight a video** and **Three-point light**.
+- Scan back: **Try sample sheets** opens a ready photographed sheet, so you can try the screen without printing.
 - 3D Scene: **Sunlight** (0 = night, only your lamps) and **Light in the air** (the beam of a spot, glow around lamps).
 
 ### Changed
@@ -18,6 +23,7 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ### Fixed
 - **Live sound no longer freezes in a loop.** With Loop on, a microphone drawn through Infinite Zoom, Echo or any other effect that looks back in time moved once per loop and then stood still, up to the whole length of the loop. It now follows the sound on every frame, and the older lines carry on over the loop point instead of being drawn again.
+- Text on highlighted buttons (the scan steps, timeline and inspector switches) is readable again: it was white on white.
 
 ## [0.90.0-beta.48] - 2026-12-22
 

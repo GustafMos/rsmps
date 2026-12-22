@@ -6,7 +6,7 @@
 .rs-mkn__icons { display: flex; flex-wrap: wrap; gap: var(--s-1); }
 .rs-mkn__icon { display: grid; place-items: center; width: 32px; height: 32px; background: var(--bg-1); border: 1px solid var(--line); color: var(--text-dim); cursor: pointer; }
 .rs-mkn__icon:hover { border-color: var(--bg-5); color: var(--text); }
-.rs-mkn__icon.is-on { background: var(--accent); border-color: var(--accent-hi); color: #fff; }
+.rs-mkn__icon.is-on { background: var(--accent); border-color: var(--accent-hi); color: var(--accent-text); }
 .rs-mkn__step { display: flex; gap: var(--s-1); align-items: center; }
 .rs-mkn__step .rs-input { flex: 1; }
 .rs-mkn__add { align-self: flex-start; }
