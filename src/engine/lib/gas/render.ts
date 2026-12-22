@@ -123,12 +123,6 @@ fn field(g: vec3f) -> vec2f {
 
 /** The march's side of the lamp light volume (`lampVolumeWgsl`): one trilinear sample. */
 const LAMP_SAMPLE_WGSL = `@group(0) @binding(9) var lampTex: texture_2d_array<f32>;
-/** Strong lamps: smoke gets as bright as the picture can show, in the lamps' own colour, not white. Straight up to 0.6. */
-fn keepHue(c: vec3f) -> vec3f {
-  let m = max(c.r, max(c.g, c.b));
-  if (m <= 0.6) { return c; }
-  return c * ((0.6 + 0.9 * (1.0 - exp(-(m - 0.6) / 0.9))) / m);
-}
 fn lampAir(wp: vec3f) -> vec3f {
   let q = (wp - u.lo) / (u.hi - u.lo);
   let n = f32(textureNumLayers(lampTex));
