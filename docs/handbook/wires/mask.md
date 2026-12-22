@@ -14,7 +14,7 @@ White means "yes, apply here", black means "no". A mask can go anywhere a pictur
 
 A wire joins an output to an input of the same type. Sockets are colored by type, and the app refuses a wire that does not fit.
 
-## Nodes that make mask (one channel) (49)
+## Nodes that make mask (one channel) (51)
 
 - [HSL Qualifier](../nodes/hsl-qualifier.md)
 - [Threshold](../nodes/threshold.md)
@@ -25,6 +25,8 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Edge Detect](../nodes/edge-detect.md)
 - [Cells](../nodes/cells.md)
 - [Subtitles](../nodes/subtitles.md)
+- [Texture Tiles](../nodes/texture-tiles.md)
+- [Texture Weave](../nodes/texture-weave.md)
 - [AI Depth](../nodes/depth-ai.md)
 - [Depth Remap](../nodes/depth-convert.md)
 - [Depth from Image](../nodes/depth-estimate.md)
