@@ -4,6 +4,14 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+## [0.90.0-beta.47] - 2026-12-22
+
+One cover, three results for a record.
+
+### Added
+- **Album cover kit.** New template (Motion & graphics > Web pages): one moving cover with a title gives a 3000 x 3000 still picture, a square 6 second looping video and the record's web page. Change the words and colours, press Export, then Export website.
+- One step on any picture: **Make a cover kit** (right-click, Set up in one step) adds the still and loop Outputs and a Web page, all wired from that picture.
+
 ## [0.90.0-beta.46] - 2026-12-22
 
 Turn a project into a web page, every speed per loop or per second, Paint Out, and live rain and smoke on depth.

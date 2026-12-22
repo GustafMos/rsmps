@@ -21,7 +21,7 @@ export const COVER_LOOP_SIZE = 1080;
 
 export const COVER_STILL = { kind: 'image', imageFormat: 'png', frame: 'custom', frameWidth: COVER_STILL_SIZE, frameHeight: COVER_STILL_SIZE, name: '{name} cover' } as const;
 export const COVER_LOOP = { kind: 'video', codec: 'avc', frame: 'custom', frameWidth: COVER_LOOP_SIZE, frameHeight: COVER_LOOP_SIZE, name: '{name} loop' } as const;
-export const COVER_LABELS = { still: 'Cover picture 3000', loop: 'Cover loop video', page: 'Web page' } as const;
+export const COVER_LABELS = { still: 'Cover picture', loop: 'Cover loop', page: 'Web page' } as const;
 
 export const canMakeCoverKit = (node: NodeInstance | undefined, registry: Registry): boolean =>
   !!node && !!defOf(registry, node)?.outputs.image && !!registry.get('image-out') && !!registry.get('page');
