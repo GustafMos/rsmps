@@ -337,6 +337,7 @@ export const OUT_OF_SCOPE: Record<string, string> = {
   walker: 'a game mover: follows live Gamepad input and keeps its position between frames (keepsState), like Drive; nodes/input/walker.test.ts',
   'phone-motion': 'live sensor input (and a recorded take with its own loop blend)',
   'screen-touch': 'live touch input from Screen Wall screens (no loop: fingers are now, never replayed)',
+  'screen-wall': 'only its Touches read the clock: the same live fingers (no loop: fingers are now, never replayed)',
   'phone-camera': 'live phone camera',
   'phone-link': 'live phone link: camera picture, movement and microphone from one linked phone (a recorded movement take has its own loop blend)',
   'ar-camera': 'live sensor input: a camera that follows the phone (and a recorded take with its own loop blend)',

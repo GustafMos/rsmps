@@ -24,6 +24,7 @@ Format everywhere: stereo float32 at the context sample rate, 128-sample blocks.
 | `index.ts` | Exports `createAudioEngine` and `renderAudioOffline`. |
 | `types.ts` | The kernel contract (`AudioKernel`, `AudioIO`, `MidiEvent`, ...). **Read this first.** |
 | `runner.ts` | `AudioGraphRunner`: compile, summing of wires, bypass, state keeping, fades, meters, NaN containment. |
+| `loop-doc.ts` | Sound through groups: `soundDoc` resolves the wires, clones what a Loop Group loops (docs/ENGINE.md, "Sound through groups"). A kernel that is live sets `liveInput` or `liveMidi`; one that makes sound from the transport whatever is wired in sets `followsTransport`. |
 | `engine.ts` | Main-thread host: AudioContext, microphone, Web MIDI, assets, transport, meters. Not testable headlessly. |
 | `worklet.ts` | AudioWorklet entry. Bundled by Vite through `import ... from './worklet.ts?worker&url'`. |
 | `nodes.ts` | Imports every audio node (only audio folders) for the worklet and tests. |

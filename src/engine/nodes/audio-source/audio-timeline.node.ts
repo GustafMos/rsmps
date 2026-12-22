@@ -599,6 +599,7 @@ export default defineNode({
   },
   audio: defineAudio({
     runWhenFed: true,
+    followsTransport: true,
     create: (ctx) => ({
       sr: ctx.sampleRate,
       nodeId: ctx.nodeId,

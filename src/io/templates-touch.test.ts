@@ -19,7 +19,7 @@ describe('template: Touch the wall', () => {
     const g = t.graph;
     expect(validateGraph(g, registry)).toEqual([]);
     const w = g.edges.map((e) => `${e.from.node}.${e.from.port}>${e.to.node}.${e.to.port}`);
-    for (const wire of ['touch.position>ring.@xyz', 'touch.touching>over.opacity', 'moving.image>touch.picture', 'moving.image>ring.size', 'over.image>wall.image']) expect(w).toContain(wire);
+    for (const wire of ['touch.position>ring.@xyz', 'touch.touching>over.opacity', 'moving.image>touch.picture', 'wall.touches>touch.touches', 'moving.image>ring.size', 'over.image>wall.image']) expect(w).toContain(wire);
     expect(w).not.toContain('moving.image>wall.image');
     expect(g.edges.filter((e) => e.to.node === 'over' && e.to.port === 'images').map((e) => e.from.node)).toEqual(['moving', 'ring']);
   });

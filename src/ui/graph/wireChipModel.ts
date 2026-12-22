@@ -1,5 +1,5 @@
 /** Pure helpers for the chip on a converting wire (0.9 wiring rulebook): which wires get one, where it sits, what its menu lists. */
-import { conversionFor, conversionWay, type ConversionWay } from '../../engine/conversions';
+import { conversionFor, conversionWay, isPixelWay, readsPerPixel, type ConversionWay } from '../../engine/conversions';
 import type { SocketType } from '../../engine/types';
 import type { MenuItem } from '../components/Menu';
 import type { Pt } from './wireRoute';
@@ -8,15 +8,28 @@ export interface ChipInfo {
   chip: string;
   way: ConversionWay;
   ways: ConversionWay[];
+  /** The way an absent `convert` means, when `ways` may leave it out. */
+  base?: string;
 }
 
-/** The chip for a wire whose ends are different kinds and that has a conversion; null for plain wires. */
-export function chipFor(from: SocketType, to: SocketType, convert?: string): ChipInfo | null {
+/**
+ * The chip for a wire whose ends are different kinds and that has a conversion; null for plain wires.
+ * `perPixel` (picture or mask into a color): the slot's flag, false when it takes one color (`slotPerPixel`). The menu then offers "per
+ * pixel" only where it means something, and the old default way only on wires that use it.
+ */
+export function chipFor(from: SocketType, to: SocketType, convert?: string, perPixel?: boolean | 'new'): ChipInfo | null {
   if (from === to) return null;
   const c = conversionFor(from, to);
   const way = conversionWay(from, to, convert);
   if (!c || !way) return null;
-  return { chip: way.chip, way, ways: c.ways };
+  if (to !== 'color') return { chip: way.chip, way, ways: c.ways };
+  const old = c.ways[0];
+  const oldPixels = perPixel === undefined || readsPerPixel(perPixel, old.id);
+  const ways = c.ways
+    .filter((w) => w.id === way.id || (isPixelWay(w.id) ? !!perPixel : w !== old || perPixel === undefined))
+    .map((w) => (w === old && !oldPixels ? { ...w, chip: 'average color', describe: 'As saved: the one average color of the whole picture.' } : w));
+  const shown = ways.find((w) => w.id === way.id)!;
+  return { chip: shown.chip, way: shown, ways, base: old.id };
 }
 
 /** The point halfway along a polyline (by length). */
@@ -44,10 +57,10 @@ export interface WireMenuActions {
 
 /** Menu rows: one per way (the current one ticked) and, for ways that have a tuning node, "Insert <title> here to tune it". */
 export function wayMenuItems(info: ChipInfo, edgeId: string, at: Pt, act: WireMenuActions): MenuItem[] {
-  const items: MenuItem[] = info.ways.map((w, i) => ({
+  const items: MenuItem[] = info.ways.map((w) => ({
     label: `${w.chip}: ${w.describe}`,
     checked: w.id === info.way.id,
-    onClick: () => act.setWay(edgeId, i === 0 ? undefined : w.id),
+    onClick: () => act.setWay(edgeId, w.id === (info.base ?? info.ways[0].id) ? undefined : w.id),
   }));
   const tune = info.way.insertNode;
   const title = tune ? act.titleOf(tune) : undefined;

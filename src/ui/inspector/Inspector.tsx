@@ -1,4 +1,5 @@
 import { Fragment, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { conversionWay, readsPerPixel } from '../../engine/conversions';
 import { libraryAssetName, nodeDisplayName } from '../lib/nodeTitle';
 import { menuSection, nodeColor } from '../lib/family';
 import { type AnyNodeDef, type InputSchema, type NodeInstance, type ParamDef } from '../../engine/types';
@@ -808,7 +809,7 @@ function ParamControl({ node, def, keyName, p, isWired, via, wiredFrom, pinned, 
     const srcEdge = p.type === 'color' ? level.edges.find((e) => e.to.node === node.id && e.to.port === keyName) : undefined;
     const srcType = srcEdge ? outputType(level, ed.registry, srcEdge.from.node, srcEdge.from.port) : null;
     const fromPicture = srcType === 'image' || srcType === 'mask';
-    const perPixel = p.type === 'color' && !!p.perPixel;
+    const perPixel = p.type === 'color' && fromPicture && readsPerPixel(p.perPixel, conversionWay(srcType!, 'color', srcEdge!.convert)?.id);
     const chipText = fromPicture ? (perPixel ? `painted by ${wiredFrom || 'a picture'}` : `average color of ${wiredFrom || 'a picture'}`) : `driven by ${wiredFrom || 'a node'}`;
     const chipTip = fromPicture ? (perPixel ? 'Each pixel takes the color of the picture under it. Select the picture node.' : 'This setting uses the average color of the whole picture. Select the picture node.') : 'Select the driving node';
     control = (
