@@ -180,6 +180,10 @@ also proves the WGSL is valid.
   dropped for that scope), so Repeat is unchanged.
 - Cache keys carry `loopLength` next to `duration` only when it is set (`fullKey`, `structSig`), so old keys are unchanged.
 - `ctx.pull(input, { seconds })` re-evaluates an input at another time (echo, retime, loop cross-fade).
+  While a preview PLAYS, such a pull of something that is not a live source is answered from the pictures that node was already drawn at
+  (its history) when it holds exactly that frame for the graph as it is now (`Engine.exactKey`: everything upstream, frame, item); a frame it
+  does not hold is drawn once and kept, so playback shows what the export will. `Engine.playbackHistory = 'nearest'` (tests, benchmarks) shows
+  the kept picture at or before the frame instead. A live source has no past to draw: its history is read by `liveBy` (below).
 - Batch: the graph runs once per item. `media-in` picks its asset by `ctx.item.index`. Nodes never
   see lists of images.
 - Proxy: during playback the engine may run at reduced resolution. Nodes need do nothing: sources

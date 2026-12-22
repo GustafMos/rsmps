@@ -1,7 +1,8 @@
 /**
  * Playing history: while the player PLAYS a preview, a time-shifted pull of something that is not a live source is answered from what that
- * node really drew a moment ago (the kept picture nearest at or before the wanted frame), so frames playback skipped are never drawn just
- * to be looked at. Paused, final and export renders stay exact. Also: a Sound wire does not make the node upstream draw its picture.
+ * node really drew a moment ago. With `playbackHistory = 'nearest'` that is the kept picture nearest at or before the wanted frame, so frames
+ * playback skipped are never drawn just to be looked at (the default, 'exact', is in playing-exact.test.ts). Paused, final and export renders
+ * stay exact. Also: a Sound wire does not make the node upstream draw its picture.
  */
 import { describe, expect, it } from 'vitest';
 import { defineNode } from '../define';
@@ -76,10 +77,11 @@ const graph = (nodes: NodeInstance[], edges: Edge[]): GraphDoc => ({
 });
 
 describe('playing history', () => {
-  async function run(frames: number[], opts: { playing: boolean; quality?: 'preview' | 'final' }) {
+  async function run(frames: number[], opts: { playing: boolean; quality?: 'preview' | 'final'; nearest?: boolean }) {
     const seen: ImageValue[][] = [];
     draws.clear();
     const t = await harness([anim, probe(seen)]);
+    if (opts.nearest) t.engine.playbackHistory = 'nearest';
     const g = graph([node('src', 'ph-anim'), node('fx', 'blur', { radius: 1 }), node('p', 'ph-probe')], [edge('src', 'fx'), edge('fx', 'p')]);
     const levels: number[][] = [];
     for (let i = 0; i < frames.length; i++) {
@@ -94,9 +96,9 @@ describe('playing history', () => {
     expect(r.levels[3]).toEqual([18, 17, 16, 15]);
   });
 
-  it('playing at a third of the speed: each earlier picture is the nearest one really drawn at or before it, and nothing extra is drawn', async () => {
+  it('\'nearest\', playing at a third of the speed: each earlier picture is the nearest one really drawn at or before it, and nothing extra is drawn', async () => {
     const frames = Array.from({ length: 12 }, (_, i) => 10 + i * 3);
-    const r = await run(frames, { playing: true });
+    const r = await run(frames, { playing: true, nearest: true });
     // frame 40 (kept: 40, 37, 34 ...): wanted 39, 38, 37, 36 -> 37, 37, 37, 34 (39 and 38 were never drawn: the nearest one before them)
     expect(r.levels[10]).toEqual([37, 37, 37, 34]);
     expect(r.drawn).toBeLessThanOrEqual(frames.length + 4 * 3); // one picture per frame, plus the first frames before any history exists
