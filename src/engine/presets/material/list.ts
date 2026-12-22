@@ -43,17 +43,17 @@ const WOODS = [
 const PLY = material({
   id: 'ply-edge', title: 'Ply edge', keywords: ['plywood', 'layers', 'laminate', 'edge', 'wood', 'veneer', 'birch', 'deck', 'skateboard'], description: 'The cut edge of plywood: thin layers with dark glue lines.', size: 0.06,
   nodes: [
-    wave('layers', { kind: 'bands', count: 7, distortion: 0.02, detail: 3, sharpness: 0.92, colorA: WHITE, colorB: rgb(0.62, 0.48, 0.34), size: '512' }),
-    wave('glue', { kind: 'bands', count: 14, distortion: 0.02, detail: 3, sharpness: 1, colorA: WHITE, colorB: rgb(0.55, 0.45, 0.36), size: '512' }),
+    wave('layers', { kind: 'bands', count: 20, distortion: 0.02, detail: 3, sharpness: 0.85, colorA: WHITE, colorB: rgb(0.83, 0.75, 0.65), size: '1024' }),
+    wave('glue', { kind: 'bands', count: 40, distortion: 0.02, detail: 3, sharpness: 0.9, colorA: WHITE, colorB: rgb(0.66, 0.57, 0.48), size: '1024' }),
     math('both', 'multiply'),
     noise('fibre', rgb(0.72, 0.68, 0.62), WHITE, { scale: 3, stretchX: 24, contrast: 2.2, seed: 5 }),
     math('color', 'multiply'),
     vary(0.15, 6, { stretchX: 6 }),
-    mat('m', { baseColor: lin(0.56, 0.36, 0.18), roughness: 0.55, bumpHeight: 0.0004, grain: 'x' }),
+    mat('m', { baseColor: lin(0.54, 0.35, 0.18), roughness: 0.55, bumpHeight: 0.0001, grain: 'x' }),
   ],
   wires: ['layers.image -> both.image', 'glue.image -> both.b', 'both.image -> color.image', 'fibre.image -> color.b', 'color.image -> m.colorMap', 'rmap.image -> m.roughnessMap', 'both.image -> m.heightMap'],
-  show: [colorShow('m'), roughShow('m'), { node: 'layers', param: 'count', label: 'Layers', min: 1, max: 24 }, bumpShow('m', 'Groove depth', 0.002, true)],
-  thumb: 0.12,
+  show: [colorShow('m'), roughShow('m'), { node: 'layers', param: 'count', label: 'Layers', min: 1, max: 64 }, bumpShow('m', 'Groove depth', 0.002, true)],
+  thumb: 0.045,
 });
 
 const PAINTED = material({
@@ -95,23 +95,25 @@ const LEATHER = material({
 const SUEDE = material({
   id: 'suede', title: 'Suede', keywords: ['nubuck', 'leather', 'nap', 'fuzzy', 'shoe', 'fabric'], description: 'Suede: a short matte nap that shows brushed light and dark patches.', size: 0.25,
   nodes: [
-    ...mottle(rgb(0.62, 0.6, 0.58), rgb(0.82, 0.8, 0.78), 4, { distortion: 0.6 }),
+    noise('big', grey(0.76), WHITE, { scale: 3, detail: 4, distortion: 0.6, contrast: 1.5, seed: 3 }),
+    noise('small', grey(0.9), WHITE, { scale: 18, detail: 4, contrast: 1.4, seed: 8, size: '1024' }),
+    math('color', 'multiply'),
     noise('nap', grey(0), grey(1), { kind: 'grain', size: '1024', contrast: 1 }),
     vary(0.08, 6),
-    mat('m', { baseColor: lin(0.26, 0.13, 0.06), roughness: 0.95, specularLevel: 0.12, sheen: 0.55, sheenRoughness: 0.55, sheenTint: rgb(0.82, 0.62, 0.48), bumpHeight: 0.0004 }),
+    mat('m', { baseColor: lin(0.15, 0.066, 0.028), roughness: 0.95, specularLevel: 0.1, sheen: 0.4, sheenRoughness: 0.55, sheenTint: rgb(0.82, 0.62, 0.48), bumpHeight: 0.0004 }),
   ],
   wires: [...MOTTLE, 'color.image -> m.colorMap', 'nap.image -> m.heightMap', 'rmap.image -> m.roughnessMap'],
   show: [colorShow('m'), { node: 'm', param: 'sheen', label: 'Nap sheen' }, bumpShow('m', 'Nap depth', 0.002), roughShow('m', 'Roughness', true)],
 });
 
-interface Cloth { id: string; title: string; words: string[]; desc: string; weave: 'plain' | 'twill'; threads: number; warp: [number, number, number]; weft: [number, number, number]; size: number; bump: number; wear: RGBA }
+interface Cloth { id: string; title: string; words: string[]; desc: string; weave: 'plain' | 'twill'; threads: number; warp: [number, number, number]; weft: [number, number, number]; size: number; bump: number; wear: RGBA; thickness?: number; shade?: number; thumb?: number }
 const cloth = (c: Cloth) =>
   material({
     id: c.id, title: c.title, keywords: ['fabric', 'cloth', 'textile', 'woven', ...c.words], description: c.desc, size: c.size,
     nodes: [
-      weave('threads', { weave: c.weave, threadsX: c.threads, threadsY: c.threads, thickness: 0.92, fuzz: 0.4 }),
+      weave('threads', { weave: c.weave, threadsX: c.threads, threadsY: c.threads, thickness: c.thickness ?? 0.92, fuzz: 0.4 }),
       // lower threads sit in shadow
-      levels('shade', { inWhite: 0.8, outBlack: 0.35 }),
+      levels('shade', { inWhite: 0.8, outBlack: c.shade ?? 0.35 }),
       noise('fade', c.wear, WHITE, { scale: 3, stretchY: 3, contrast: 2, seed: 11 }),
       noise('slub', grey(0.8), WHITE, { scale: 3, stretchX: 32, contrast: 2.2, seed: 13 }),
       math('tone', 'multiply'),
@@ -123,11 +125,11 @@ const cloth = (c: Cloth) =>
     ],
     wires: ['threads.image -> shade.image', 'fade.image -> tone.image', 'slub.image -> tone.b', 'shade.image -> warpc.image', 'tone.image -> warpc.b', 'shade.image -> weftc.image', 'slub.image -> weftc.b', 'warpc.image -> warp.colorMap', 'weftc.image -> weft.colorMap', 'threads.image -> warp.heightMap', 'threads.image -> weft.heightMap', 'weft.material -> m.a', 'warp.material -> m.b', 'threads.mask -> m.mask'],
     show: [colorShow('warp', 'Color'), colorShow('weft', 'Second color'), { node: 'threads', param: 'threadsX', label: 'Threads across', min: 8, max: 160, advanced: true }, { node: 'threads', param: 'threadsY', label: 'Threads down', min: 8, max: 160, advanced: true }, bumpShow('warp', 'Thread depth', 0.004, true)],
-    thumb: 0.14,
+    thumb: c.thumb ?? 0.14,
   });
 const CLOTHS = [
   cloth({ id: 'denim', title: 'Denim', words: ['jeans', 'twill', 'indigo', 'blue'], desc: 'Denim: indigo twill with a pale cross thread and faded streaks.', weave: 'twill', threads: 64, warp: [0.012, 0.035, 0.11], weft: [0.12, 0.17, 0.26], size: 0.08, bump: 0.001, wear: rgb(0.6, 0.62, 0.66) }),
-  cloth({ id: 'canvas', title: 'Cotton canvas', words: ['canvas', 'linen', 'cotton', 'tote', 'beige', 'sail'], desc: 'Cotton canvas: a coarse plain weave of natural thread.', weave: 'plain', threads: 36, warp: [0.44, 0.34, 0.2], weft: [0.37, 0.28, 0.16], size: 0.07, bump: 0.0012, wear: rgb(0.86, 0.84, 0.8) }),
+  cloth({ id: 'canvas', title: 'Cotton canvas', words: ['canvas', 'linen', 'cotton', 'tote', 'beige', 'sail'], desc: 'Cotton canvas: a coarse plain weave of natural thread.', weave: 'plain', threads: 24, warp: [0.46, 0.35, 0.19], weft: [0.3, 0.22, 0.12], size: 0.05, bump: 0.0018, wear: rgb(0.86, 0.84, 0.8), thickness: 0.82, shade: 0.18, thumb: 0.05 }),
 ];
 
 const VELVET = material({
@@ -154,41 +156,97 @@ const BRICK = material({
     math('color', 'multiply'),
     noise('sandc', grey(0.55), WHITE, { kind: 'grain', size: '512' }),
     noise('sandh', grey(0), grey(0.25), { scale: 48, detail: 5, contrast: 1.5, seed: 4 }),
-    mat('mortar', { baseColor: lin(0.36, 0.33, 0.28), roughness: 0.95, specularLevel: 0.25, bumpHeight: 0.012 }, 'Mortar'),
-    mat('brick', { baseColor: lin(0.32, 0.09, 0.045), roughness: 0.82, specularLevel: 0.3, bumpHeight: 0.016 }, 'Bricks'),
+    mat('mortar', { baseColor: lin(0.36, 0.33, 0.28), roughness: 0.95, specularLevel: 0.25, bumpHeight: 0.006, heightMode: 'both', heightLevel: -0.012 }, 'Mortar'),
+    mat('brick', { baseColor: lin(0.32, 0.09, 0.045), roughness: 0.82, specularLevel: 0.3, bumpHeight: 0.016, heightMode: 'both', heightLevel: -0.006 }, 'Bricks'),
     mix('m', { heightBlend: 0 }),
   ],
   wires: ['wall.random -> each.image', 'each.image -> color.image', 'grit.image -> color.b', 'color.image -> brick.colorMap', 'wall.image -> brick.heightMap', 'sandc.image -> mortar.colorMap', 'sandh.image -> mortar.heightMap', 'mortar.material -> m.a', 'brick.material -> m.b', 'wall.mask -> m.mask'],
   show: [colorShow('brick', 'Brick color'), colorShow('mortar', 'Mortar color'), { node: 'wall', param: 'gap', label: 'Mortar width', min: 0.02, max: 0.35 }, { node: 'wall', param: 'chips', label: 'Chipped edges' }, bumpShow('brick', 'Depth', 0.04, true), { node: 'wall', param: 'rows', label: 'Rows', min: 2, max: 32, advanced: true }],
 });
 
-const PLASTER = material({
-  id: 'plaster', title: 'Plaster', keywords: ['stucco', 'wall', 'render', 'paint', 'white', 'interior'], description: 'Trowelled wall plaster: broad strokes, small pits and a chalky face.', size: 1,
+const MOSSY = material({
+  id: 'mossy-brick', title: 'Mossy brick', keywords: ['moss', 'wall', 'masonry', 'mortar', 'overgrown', 'old', 'ruin', 'garden', 'damp', 'displacement'], description: 'An old brick wall with real depth: sunken mortar, chipped bricks and cushions of moss.', size: 1,
   nodes: [
-    ...mottle(rgb(0.9, 0.89, 0.87), rgb(0.94, 0.93, 0.92), 3),
-    noise('trowel', grey(0.2), grey(0.8), { scale: 5, stretchX: 2, distortion: 0.8, contrast: 1.6, seed: 2, size: '1024' }),
-    noise('pits', WHITE, grey(0.6), { kind: 'billow', scale: 40, detail: 3, contrast: 1.5, seed: 14, size: '1024' }),
-    math('height', 'multiply'),
-    vary(0.08, 4),
-    mat('m', { baseColor: lin(0.55, 0.43, 0.28), roughness: 0.9, specularLevel: 0.25, bumpHeight: 0.014 }),
+    tiles('wall', { layout: 'brick', columns: 4, rows: 12, gap: 0.13, bevel: 0.14, rounded: 0.12, chips: 0.6, uneven: 0.55, size: '1024' }),
+    gradient('each', [rgb(0.45, 0.36, 0.38), rgb(1, 0.92, 0.86), rgb(0.62, 0.45, 0.42), rgb(0.9, 0.78, 0.62), rgb(0.55, 0.5, 0.5)]),
+    noise('grit', rgb(0.5, 0.48, 0.46), WHITE, { scale: 20, contrast: 2.2, detail: 7, size: '1024' }),
+    math('color', 'multiply'),
+    noise('face', grey(0.62), WHITE, { scale: 24, detail: 6, roughness: 0.65, contrast: 2, seed: 6, size: '1024' }),
+    math('brickh', 'multiply'),
+    noise('sandc', grey(0.55), WHITE, { kind: 'grain', size: '512' }),
+    noise('sandh', grey(0.2), grey(0.8), { scale: 48, detail: 5, contrast: 1.8, seed: 4, size: '1024' }),
+    mat('mortar', { baseColor: lin(0.3, 0.27, 0.22), roughness: 0.95, specularLevel: 0.2, bumpHeight: 0.008, heightMode: 'both', heightLevel: -0.02 }, 'Mortar'),
+    mat('brick', { baseColor: lin(0.32, 0.09, 0.045), roughness: 0.82, specularLevel: 0.3, bumpHeight: 0.022, heightMode: 'both', heightLevel: -0.008 }, 'Bricks'),
+    mix('laid', { heightBlend: 0 }),
+    // where the moss grows: in the joints and over the top edge of the bricks under them, in uneven patches
+    tiles('joints', { layout: 'brick', columns: 4, rows: 12, gap: 0.1, bevel: 0.75, rounded: 0.3, chips: 0.5, uneven: 0, size: '512' }),
+    { id: 'near', type: 'invert', params: {} },
+    { id: 'ledge', type: 'transform', params: { translate: [0, 0.018], edge: 'wrap' } },
+    math('seat', 'larger'),
+    noise('patch', grey(0), grey(1), { scale: 3, detail: 8, roughness: 0.68, contrast: 3.6, seed: 8, size: '1024' }),
+    math('grow', 'average'),
+    noise('ragged', grey(0.2), grey(0.8), { scale: 24, detail: 4, roughness: 0.6, contrast: 1.8, seed: 12, size: '1024' }),
+    math('frayed', 'add', { amount: -0.5 }),
+    math('rough', 'add'),
+    math('more', 'add', { amount: 0 }),
+    levels('cover', { inBlack: 0.5, inWhite: 0.94 }),
+    noise('tufts', grey(1), grey(0), { kind: 'cells', scale: 64, detail: 2, contrast: 2, seed: 3, size: '1024' }),
+    noise('cushion', grey(0), grey(1), { scale: 16, detail: 4, contrast: 2.8, seed: 17, size: '1024' }),
+    math('mossh', 'average'),
+    gradient('greens', [rgb(0.08, 0.14, 0.09), rgb(0.2, 0.31, 0.18), rgb(0.5, 0.66, 0.32), rgb(0.8, 0.86, 0.46), rgb(0.95, 0.93, 0.54)]),
+    noise('age', rgb(0.5, 0.56, 0.55), rgb(1, 1, 0.8), { scale: 6, detail: 6, contrast: 3, seed: 29 }),
+    math('mossc', 'multiply'),
+    mat('moss', { baseColor: lin(0.14, 0.18, 0.026), roughness: 1, specularLevel: 0.05, sheen: 0.22, sheenRoughness: 0.45, sheenTint: rgb(0.6, 0.75, 0.2), bumpHeight: 0.012, heightMode: 'both', heightLevel: 0.014 }, 'Moss'),
+    mix('m', { heightBlend: 0 }),
   ],
-  wires: [...MOTTLE, 'color.image -> m.colorMap', 'trowel.image -> height.image', 'pits.image -> height.b', 'height.image -> m.heightMap', 'rmap.image -> m.roughnessMap'],
+  wires: [
+    'wall.random -> each.image', 'each.image -> color.image', 'grit.image -> color.b', 'color.image -> brick.colorMap', 'wall.image -> brickh.image', 'face.image -> brickh.b', 'brickh.image -> brick.heightMap',
+    'sandc.image -> mortar.colorMap', 'sandh.image -> mortar.heightMap', 'mortar.material -> laid.a', 'brick.material -> laid.b', 'wall.mask -> laid.mask',
+    'joints.image -> near.image', 'near.image -> ledge.image', 'near.image -> seat.image', 'ledge.image -> seat.b', 'seat.image -> grow.image', 'patch.image -> grow.b',
+    'ragged.image -> frayed.image', 'grow.image -> rough.image', 'frayed.image -> rough.b', 'rough.image -> more.image', 'more.image -> cover.image',
+    'tufts.image -> mossh.image', 'cushion.image -> mossh.b', 'mossh.image -> greens.image', 'greens.image -> mossc.image', 'age.image -> mossc.b', 'mossc.image -> moss.colorMap', 'mossh.image -> moss.heightMap',
+    'laid.material -> m.a', 'moss.material -> m.b', 'cover.image -> m.mask',
+  ],
+  show: [colorShow('brick', 'Brick color'), colorShow('mortar', 'Mortar color'), colorShow('moss', 'Moss color'), amountShow('more', 'Moss'), { node: 'wall', param: 'chips', label: 'Chipped edges', advanced: true }, bumpShow('brick', 'Depth', 0.04, true), { node: 'patch', param: 'seed', label: 'Moss shape', min: 0, max: 99, advanced: true }],
+});
+
+const PLASTER = material({
+  id: 'plaster', title: 'Plaster', keywords: ['stucco', 'wall', 'render', 'paint', 'white', 'interior'], description: 'Trowelled wall plaster: broad overlapping strokes, small pits and a chalky face.', size: 1,
+  nodes: [
+    noise('trowel', grey(0), grey(1), { scale: 6, stretchX: 2, detail: 3, distortion: 1, contrast: 1.6, seed: 2, size: '1024' }),
+    levels('stroke', { inBlack: 0.43, inWhite: 0.6 }),
+    noise('trowel2', grey(0), grey(1), { scale: 7, stretchY: 2, detail: 3, distortion: 1, contrast: 1.6, seed: 41, size: '1024' }),
+    levels('stroke2', { inBlack: 0.45, inWhite: 0.62 }),
+    math('both', 'average'),
+    noise('pits', WHITE, grey(0.75), { kind: 'billow', scale: 48, detail: 3, contrast: 1.8, seed: 14, size: '1024' }),
+    math('height', 'multiply'),
+    levels('tone', { outBlack: 0.87 }),
+    noise('cloud', rgb(0.9, 0.89, 0.87), WHITE, { scale: 4, detail: 6, contrast: 2, seed: 3 }),
+    math('color', 'multiply'),
+    vary(0.08, 4),
+    mat('m', { baseColor: lin(0.34, 0.28, 0.2), roughness: 0.92, specularLevel: 0.2, bumpHeight: 0.012 }),
+  ],
+  wires: ['trowel.image -> stroke.image', 'trowel2.image -> stroke2.image', 'stroke.image -> both.image', 'stroke2.image -> both.b', 'both.image -> height.image', 'pits.image -> height.b', 'height.image -> m.heightMap', 'both.image -> tone.image', 'tone.image -> color.image', 'cloud.image -> color.b', 'color.image -> m.colorMap', 'rmap.image -> m.roughnessMap'],
   show: [colorShow('m'), bumpShow('m', 'Texture depth', 0.03), roughShow('m'), { node: 'trowel', param: 'scale', label: 'Stroke count', min: 2, max: 24, advanced: true }],
 });
 
 const CONCRETE = material({
   id: 'concrete', title: 'Concrete', keywords: ['cement', 'wall', 'floor', 'grey', 'industrial', 'urban'], description: 'Cast concrete: cloudy grey with air holes and stains.', size: 1.2,
   nodes: [
-    ...mottle(rgb(0.66, 0.65, 0.63), rgb(0.82, 0.82, 0.81), 3, { detail: 7, distortion: 0.3 }),
+    ...mottle(rgb(0.82, 0.815, 0.8), rgb(0.91, 0.91, 0.905), 3, { detail: 7, distortion: 0.3 }),
     noise('holes', grey(0), grey(1), { kind: 'cells', scale: 24, detail: 2, seed: 31, size: '1024' }),
-    levels('dents', { inBlack: 0.07, inWhite: 0.14, outBlack: 0.4 }),
+    levels('dents', { inBlack: 0.07, inWhite: 0.14, outBlack: 0.5 }),
+    // only a few of the holes are left open
+    noise('where', grey(0), grey(1), { scale: 9, detail: 2, contrast: 2, seed: 5 }),
+    levels('few', { inBlack: 0.2, inWhite: 0.24 }),
+    math('open', 'larger'),
     math('spots', 'multiply'),
     noise('sandh', grey(0.75), WHITE, { scale: 64, detail: 4, contrast: 1.5, seed: 4, size: '1024' }),
     math('height', 'multiply'),
     vary(0.15, 4),
-    mat('m', { baseColor: lin(0.4, 0.39, 0.36), roughness: 0.8, specularLevel: 0.35, bumpHeight: 0.006 }),
+    mat('m', { baseColor: lin(0.12, 0.117, 0.11), roughness: 0.82, specularLevel: 0.35, bumpHeight: 0.006 }),
   ],
-  wires: [...MOTTLE, 'holes.image -> dents.image', 'color.image -> spots.image', 'dents.image -> spots.b', 'spots.image -> m.colorMap', 'dents.image -> height.image', 'sandh.image -> height.b', 'height.image -> m.heightMap', 'rmap.image -> m.roughnessMap'],
+  wires: [...MOTTLE, 'holes.image -> dents.image', 'where.image -> few.image', 'dents.image -> open.image', 'few.image -> open.b', 'color.image -> spots.image', 'open.image -> spots.b', 'spots.image -> m.colorMap', 'open.image -> height.image', 'sandh.image -> height.b', 'height.image -> m.heightMap', 'rmap.image -> m.roughnessMap'],
   show: [colorShow('m'), roughShow('m'), { node: 'dents', param: 'inBlack', label: 'Hole size', min: 0, max: 0.13 }, bumpShow('m', 'Depth', 0.02, true)],
 });
 
@@ -235,9 +293,9 @@ const COBBLES = material({
     noise('grain', rgb(0.6, 0.6, 0.6), WHITE, { scale: 20, detail: 7, contrast: 2.2, size: '1024' }),
     math('color', 'multiply'),
     noise('soil', rgb(0.45, 0.4, 0.35), WHITE, { scale: 40, contrast: 2, seed: 7 }),
-    mat('dirt', { baseColor: lin(0.13, 0.095, 0.06), roughness: 0.95, specularLevel: 0.2, bumpHeight: 0.02 }, 'Dirt'),
+    mat('dirt', { baseColor: lin(0.13, 0.095, 0.06), roughness: 0.95, specularLevel: 0.2, bumpHeight: 0.014, heightMode: 'both', heightLevel: -0.012 }, 'Dirt'),
     vary(0.18, 7),
-    mat('stone', { baseColor: lin(0.25, 0.235, 0.215), roughness: 0.62, specularLevel: 0.4, bumpHeight: 0.045 }, 'Stones'),
+    mat('stone', { baseColor: lin(0.25, 0.235, 0.215), roughness: 0.62, specularLevel: 0.4, bumpHeight: 0.045, heightMode: 'both', heightLevel: -0.006 }, 'Stones'),
     mix('m', { heightBlend: 0 }),
   ],
   wires: ['set.random -> each.image', 'each.image -> color.image', 'grain.image -> color.b', 'color.image -> stone.colorMap', 'set.image -> stone.heightMap', 'rmap.image -> stone.roughnessMap', 'soil.image -> dirt.colorMap', 'set.image -> dirt.heightMap', 'dirt.material -> m.a', 'stone.material -> m.b', 'set.mask -> m.mask'],
@@ -270,7 +328,7 @@ const ROCK = material({
     levels('tint', { outBlack: 0.35 }),
     math('shaded', 'multiply'),
     vary(0.12, 5),
-    mat('m', { baseColor: lin(0.18, 0.155, 0.13), roughness: 0.82, specularLevel: 0.35, bumpHeight: 0.12 }),
+    mat('m', { baseColor: lin(0.18, 0.155, 0.13), roughness: 0.82, specularLevel: 0.35, bumpHeight: 0.05, heightMode: 'both' }),
   ],
   wires: ['ridges.image -> height.image', 'cracks.image -> split.image', 'split.image -> height.b', 'height.image -> m.heightMap', 'ridges.image -> strata.image', 'strata.image -> color.image', 'speck.image -> color.b', 'split.image -> tint.image', 'color.image -> shaded.image', 'tint.image -> shaded.b', 'shaded.image -> m.colorMap', 'rmap.image -> m.roughnessMap'],
   show: [colorShow('m'), bumpShow('m', 'Depth', 0.2), roughShow('m'), { node: 'ridges', param: 'seed', label: 'Shape', min: 0, max: 99, advanced: true }],
@@ -301,7 +359,7 @@ const GRASS = material({
     gradient('greens', [rgb(0.14, 0.24, 0.1), rgb(0.5, 0.68, 0.34), rgb(0.85, 1, 0.55), rgb(1, 1, 0.8)]),
     noise('clumps', rgb(0.3, 0.4, 0.3), rgb(1, 0.98, 0.8), { scale: 5, detail: 6, contrast: 3, seed: 19 }),
     math('color', 'multiply'),
-    mat('m', { baseColor: lin(0.19, 0.33, 0.055), roughness: 0.75, specularLevel: 0.2, sheen: 0.1, sheenTint: rgb(0.8, 1, 0.5), bumpHeight: 0.035 }),
+    mat('m', { baseColor: lin(0.19, 0.33, 0.055), roughness: 0.75, specularLevel: 0.2, sheen: 0.1, sheenTint: rgb(0.8, 1, 0.5), bumpHeight: 0.022, heightMode: 'both' }),
   ],
   wires: ['bladesa.image -> height.image', 'bladesb.image -> height.b', 'height.image -> m.heightMap', 'height.image -> greens.image', 'greens.image -> color.image', 'clumps.image -> color.b', 'color.image -> m.colorMap'],
   show: [colorShow('m'), bumpShow('m', 'Blade depth', 0.05), roughShow('m'), { node: 'clumps', param: 'scale', label: 'Clump count', min: 1, max: 24, advanced: true }],
@@ -318,7 +376,7 @@ const ROOF = material({
     levels('shade', { inWhite: 0.6, outBlack: 0.3 }),
     math('color', 'multiply'),
     vary(0.14, 9),
-    mat('m', { baseColor: lin(0.4, 0.13, 0.055), roughness: 0.68, specularLevel: 0.35, bumpHeight: 0.07 }),
+    mat('m', { baseColor: lin(0.4, 0.13, 0.055), roughness: 0.68, specularLevel: 0.35, bumpHeight: 0.06, heightMode: 'both', heightLevel: -0.015 }),
   ],
   wires: ['set.random -> each.image', 'each.image -> tone.image', 'lichen.image -> tone.b', 'set.image -> shade.image', 'tone.image -> color.image', 'shade.image -> color.b', 'color.image -> m.colorMap', 'set.image -> m.heightMap', 'rmap.image -> m.roughnessMap'],
   show: [colorShow('m'), roughShow('m'), { node: 'set', param: 'rows', label: 'Rows', min: 2, max: 16 }, { node: 'set', param: 'columns', label: 'Columns', min: 2, max: 16 }, bumpShow('m', 'Depth', 0.15, true)],
@@ -334,7 +392,7 @@ const polished = (m: Metal) =>
       noise('smudge', grey(0.42), grey(0.58), { scale: 4, detail: 6, distortion: 0.6, contrast: 1.5, seed: 2 }),
       scratches('marks', { count: 180, length: 0.1, width: 0.8 }),
       math('rmap', 'add', { amount: m.marks }),
-      noise('tarnish', rgb(0.96, 0.95, 0.93), WHITE, { scale: 5, detail: 7, contrast: 1.8, seed: 9 }),
+      noise('tarnish', rgb(0.96, 0.95, 0.95), WHITE, { scale: 5, detail: 7, contrast: 1.8, seed: 9 }),
       mat('m', { baseColor: lin(...m.color), metallic: 1, roughness: m.rough }),
     ],
     wires: ['smudge.image -> rmap.image', 'marks.image -> rmap.b', 'rmap.image -> m.roughnessMap', 'tarnish.image -> m.colorMap'],
@@ -343,9 +401,9 @@ const polished = (m: Metal) =>
   });
 const METALS = [
   polished({ id: 'polished-steel', title: 'Polished steel', words: ['steel', 'chrome', 'stainless', 'mirror', 'silver'], desc: 'Polished steel: a near mirror with faint smudges and hairline scratches.', color: [0.56, 0.57, 0.58], rough: 0.14, marks: 0.6 }),
-  polished({ id: 'brass', title: 'Brass', words: ['yellow', 'gold', 'vintage', 'hardware'], desc: 'Brass: warm yellow metal, a little tarnished.', color: [0.89, 0.79, 0.43], rough: 0.24, marks: 0.45 }),
-  polished({ id: 'copper', title: 'Copper', words: ['orange', 'pipe', 'pan', 'bronze'], desc: 'Copper: pink orange metal with smudges and fine scratches.', color: [0.96, 0.64, 0.54], rough: 0.22, marks: 0.45 }),
-  polished({ id: 'gold', title: 'Gold', words: ['yellow', 'jewelry', 'luxury'], desc: 'Gold: rich yellow metal with a soft polish.', color: [1, 0.77, 0.34], rough: 0.14, marks: 0.3 }),
+  polished({ id: 'brass', title: 'Brass', words: ['yellow', 'gold', 'vintage', 'hardware'], desc: 'Brass: warm yellow metal, a little tarnished.', color: [0.91, 0.69, 0.35], rough: 0.3, marks: 0.45 }),
+  polished({ id: 'copper', title: 'Copper', words: ['orange', 'pipe', 'pan', 'bronze'], desc: 'Copper: pink orange metal with smudges and fine scratches.', color: [0.93, 0.5, 0.35], rough: 0.22, marks: 0.45 }),
+  polished({ id: 'gold', title: 'Gold', words: ['yellow', 'jewelry', 'luxury'], desc: 'Gold: rich yellow metal with a soft polish.', color: [1, 0.69, 0.26], rough: 0.24, marks: 0.3 }),
 ];
 
 const BRUSHED = material({
@@ -367,18 +425,20 @@ const RUST = material({
   nodes: [
     noise('smudge', grey(0.25), grey(0.75), { scale: 5, detail: 6, contrast: 2 }),
     noise('dull', rgb(0.6, 0.55, 0.5), WHITE, { scale: 4, detail: 7, contrast: 2, seed: 9 }),
-    mat('steel', { baseColor: lin(0.32, 0.3, 0.28), metallic: 1, roughness: 0.42 }, 'Steel'),
-    gradient('oxide', [rgb(0.25, 0.16, 0.12), rgb(0.6, 0.35, 0.22), rgb(1, 0.72, 0.42), rgb(1, 0.9, 0.7)]),
+    mat('steel', { baseColor: lin(0.22, 0.2, 0.185), metallic: 1, roughness: 0.42 }, 'Steel'),
+    gradient('oxide', [rgb(0.3, 0.27, 0.26), rgb(0.55, 0.45, 0.38), rgb(0.95, 0.74, 0.55), rgb(0.55, 0.47, 0.42), rgb(0.95, 0.82, 0.6)]),
     noise('crust', grey(0), grey(1), { scale: 9, detail: 8, roughness: 0.68, contrast: 2.2, seed: 5, size: '1024' }),
     noise('pits', grey(0.5), WHITE, { kind: 'grain', size: '1024' }),
     math('crusth', 'multiply'),
-    mat('rust', { baseColor: lin(0.3, 0.085, 0.022), roughness: 0.85, specularLevel: 0.3, bumpHeight: 0.008 }, 'Rust'),
+    noise('blooms', rgb(0.52, 0.5, 0.5), rgb(1, 0.96, 0.9), { scale: 4, detail: 7, roughness: 0.62, contrast: 3, seed: 33, size: '1024' }),
+    math('stain', 'multiply'),
+    mat('rust', { baseColor: lin(0.16, 0.072, 0.036), roughness: 0.85, specularLevel: 0.3, bumpHeight: 0.008 }, 'Rust'),
     noise('where', grey(0), grey(1), { scale: 3, detail: 8, roughness: 0.68, contrast: 1.5, seed: 27, size: '1024' }),
     math('more', 'add', { amount: 0 }),
     levels('edge', { inBlack: 0.44, inWhite: 0.6 }),
     mix('m', { heightBlend: 0 }),
   ],
-  wires: ['smudge.image -> steel.roughnessMap', 'dull.image -> steel.colorMap', 'crust.image -> oxide.image', 'oxide.image -> rust.colorMap', 'crust.image -> crusth.image', 'pits.image -> crusth.b', 'crusth.image -> rust.heightMap', 'where.image -> more.image', 'more.image -> edge.image', 'edge.image -> m.mask', 'steel.material -> m.a', 'rust.material -> m.b'],
+  wires: ['smudge.image -> steel.roughnessMap', 'dull.image -> steel.colorMap', 'crust.image -> oxide.image', 'oxide.image -> stain.image', 'blooms.image -> stain.b', 'stain.image -> rust.colorMap', 'crust.image -> crusth.image', 'pits.image -> crusth.b', 'crusth.image -> rust.heightMap', 'where.image -> more.image', 'more.image -> edge.image', 'edge.image -> m.mask', 'steel.material -> m.a', 'rust.material -> m.b'],
   show: [amountShow('more', 'Wear'), colorShow('steel', 'Metal color'), colorShow('rust', 'Rust color'), roughShow('steel', 'Metal roughness', true), { node: 'where', param: 'seed', label: 'Patch shape', min: 0, max: 99, advanced: true }],
 });
 
@@ -489,16 +549,16 @@ const CERAMIC = material({
 const SKIN = material({
   id: 'skin', title: 'Skin', keywords: ['human', 'face', 'flesh', 'pores', 'character', 'body'], description: 'Skin: pores, creases, blotches and light soaking in.', size: 0.12,
   nodes: [
-    noise('blotch', rgb(0.95, 0.83, 0.81), WHITE, { scale: 4, detail: 6, contrast: 2 }),
-    noise('freckle', rgb(0.8, 0.68, 0.6), WHITE, { scale: 22, detail: 3, contrast: 3.5, brightness: 0.7, seed: 8, size: '1024' }),
+    noise('blotch', rgb(0.95, 0.89, 0.88), WHITE, { scale: 4, detail: 6, contrast: 1.6 }),
+    noise('mottle', rgb(0.95, 0.93, 0.92), WHITE, { scale: 14, detail: 4, contrast: 1.6, seed: 8, size: '1024' }),
     math('color', 'multiply'),
     noise('pores', grey(0.1), WHITE, { kind: 'cells', scale: 44, detail: 2, contrast: 2.5, brightness: 0.25, size: '1024' }),
     noise('lines', WHITE, grey(0.5), { kind: 'cracks', scale: 14, detail: 3, contrast: 1, seed: 6, size: '1024' }),
     math('height', 'average'),
     vary(0.14, 7),
-    mat('m', { baseColor: lin(0.45, 0.22, 0.14), roughness: 0.48, ior: 1.4, subsurface: 0.7, subsurfaceRadius: rgb(1, 0.4, 0.2), subsurfaceScale: 0.012, bumpHeight: 0.0006 }),
+    mat('m', { baseColor: lin(0.36, 0.165, 0.1), roughness: 0.46, ior: 1.4, subsurface: 0.85, subsurfaceRadius: rgb(1, 0.4, 0.2), subsurfaceScale: 0.012, bumpHeight: 0.0004 }),
   ],
-  wires: ['blotch.image -> color.image', 'freckle.image -> color.b', 'color.image -> m.colorMap', 'pores.image -> height.image', 'lines.image -> height.b', 'height.image -> m.heightMap', 'rmap.image -> m.roughnessMap'],
+  wires: ['blotch.image -> color.image', 'mottle.image -> color.b', 'color.image -> m.colorMap', 'pores.image -> height.image', 'lines.image -> height.b', 'height.image -> m.heightMap', 'rmap.image -> m.roughnessMap'],
   show: [colorShow('m', 'Skin tone'), roughShow('m'), bumpShow('m', 'Pore depth', 0.002), { node: 'm', param: 'subsurface', label: 'Soft light' }],
   thumb: 0.12,
 });
@@ -517,23 +577,24 @@ const WAX = material({
 });
 
 const PAPER = material({
-  id: 'paper', title: 'Paper', keywords: ['cardboard', 'sheet', 'page', 'card', 'white', 'fibre'], description: 'Uncoated paper: visible fibres and a slight tooth.', size: 0.15,
+  id: 'paper', title: 'Paper', keywords: ['cardboard', 'sheet', 'page', 'card', 'white', 'fibre'], description: 'Smooth uncoated paper with faint fibres.', size: 0.12,
   nodes: [
-    noise('fibres', rgb(0.84, 0.83, 0.8), WHITE, { kind: 'ridged', scale: 24, stretchX: 4, distortion: 1, detail: 4, contrast: 1.4, size: '1024' }),
-    noise('cloud', rgb(0.93, 0.92, 0.9), WHITE, { scale: 6, detail: 7, contrast: 2.5, seed: 4 }),
+    scratches('hairs', { count: 900, length: 0.07, width: 2.4, curve: 0.8, seed: 5 }),
+    levels('fibres', { outBlack: 1, outWhite: 0.45 }),
+    noise('cloud', rgb(0.93, 0.92, 0.9), WHITE, { scale: 5, detail: 7, contrast: 2.2, seed: 4 }),
     math('color', 'multiply'),
-    noise('tooth', grey(0.2), grey(0.8), { scale: 96, detail: 3, contrast: 1.8, seed: 5, size: '1024' }),
-    mat('m', { baseColor: lin(0.66, 0.62, 0.54), roughness: 0.9, specularLevel: 0.2, bumpHeight: 0.0004 }),
+    noise('tooth', grey(0.3), grey(0.7), { scale: 128, detail: 2, contrast: 1.5, seed: 5, size: '1024' }),
+    mat('m', { baseColor: lin(0.6, 0.57, 0.49), roughness: 0.62, specularLevel: 0.3, bumpHeight: 0.00008 }),
   ],
-  wires: ['fibres.image -> color.image', 'cloud.image -> color.b', 'color.image -> m.colorMap', 'tooth.image -> m.heightMap'],
+  wires: ['hairs.image -> fibres.image', 'fibres.image -> color.image', 'cloud.image -> color.b', 'color.image -> m.colorMap', 'tooth.image -> m.heightMap'],
   show: [colorShow('m'), bumpShow('m', 'Tooth', 0.002), roughShow('m')],
-  thumb: 0.1,
+  thumb: 0.09,
 });
 
 export const MATERIAL_PRESETS = [
   ...WOODS, PLY, PAINTED,
   LEATHER, SUEDE, ...CLOTHS, VELVET,
-  BRICK, PLASTER, CONCRETE, ASPHALT, WET, COBBLES, MARBLE, ROCK, SAND, GRASS, ROOF,
+  BRICK, MOSSY, PLASTER, CONCRETE, ASPHALT, WET, COBBLES, MARBLE, ROCK, SAND, GRASS, ROOF,
   BRUSHED, ...METALS, RUST, CARPAINT,
   ...CLEAR,
   GRIP, RUBBER, ...PLASTICS, CERAMIC, SKIN, WAX, PAPER,
