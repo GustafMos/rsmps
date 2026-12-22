@@ -84,7 +84,7 @@ it('evolution: the frame after the last is frame 0, and it moves in between', T,
 it('every slider is a number to the shader: changing one compiles nothing', T, async () => {
   const t = await H();
   await render('texture-tiles', { layout: 'brick' });
-  const before = t.gpu.counters.shaderModulesCreated;
+  const before = t.gpu.stats().objects.shaderModulesCreated;
   await render('texture-tiles', { layout: 'cobbles', columns: 9, gap: 0.2, chips: 0.7 });
-  expect(t.gpu.counters.shaderModulesCreated).toBe(before);
+  expect(t.gpu.stats().objects.shaderModulesCreated).toBe(before);
 });

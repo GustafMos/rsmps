@@ -84,7 +84,7 @@ fn tcells(p: vec2f, per: vec2i, s: i32, turns: f32) -> TCell {
       let cx = tw(i.x + x, per.x);
       let cy = tw(i.y + y, per.y);
       let a = (th(cx, cy, s + 3) + turns) * TAU;
-      let j = vec2f(th(cx, cy, s), th(cx, cy, s + 1)) * 0.8 + 0.1 + vec2f(cos(a), sin(a)) * 0.1;
+      let j = vec2f(th(cx, cy, s), th(cx, cy, s + 1)) * 0.66 + 0.17 + vec2f(cos(a), sin(a)) * 0.07;
       let d = length(vec2f(f32(x), f32(y)) + j - f);
       if (d < r.f1) { r.f2 = r.f1; r.f1 = d; r.id = th(cx, cy, s + 2); } else if (d < r.f2) { r.f2 = d; }
     }
