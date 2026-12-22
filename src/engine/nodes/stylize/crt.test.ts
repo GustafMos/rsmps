@@ -49,3 +49,19 @@ it('Movement animates a solid picture and loops; a node saved without it stays s
   }
   expect(Math.max(...means) / Math.min(...means)).toBeLessThan(1.1);
 });
+
+it('high Line jitter brings glitches: the picture slips and shows its black bar', async () => {
+  const t = await harness();
+  // a solid picture: shaking cannot change it, a blanking bar can
+  const src = t.solid(96, 96, [180, 180, 180, 255]);
+  const darkest = async (jitter: number) => {
+    let low = 255;
+    for (let f = 0; f < 40; f++) {
+      const px = await t.pixels((await t.run('crt', { motion: 0.5, jitter, roll: 0, curvature: 0, scanlines: 0, mask: 0, glow: 0 }, { image: src }, { seconds: f / 10, project: { fps: 10, duration: 4, loop: true } })).image as never);
+      for (let y = 2; y < 94; y++) low = Math.min(low, px.at(48, y)[0]);
+    }
+    return low;
+  };
+  expect(await darkest(0.5)).toBeGreaterThan(120);
+  expect(await darkest(1)).toBeLessThan(60);
+});

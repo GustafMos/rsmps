@@ -35,7 +35,12 @@ A physically motivated cathode-ray-tube emulation in linear light, built for pix
 - **Refresh roll**: A soft bright band running down the screen. 0 = off; the shake, flicker and grain stay. Starts at 0.2. Goes from 0 to 1.
 - **Roll speed** _(advanced)_: How often the band crosses the screen. Starts at 3 cycles per loop, or per second (the unit button). Goes from 1 to 24, whole numbers only.
 - **Flicker** _(advanced)_: Small changes of brightness from frame to frame. Starts at 0.5. Goes from 0 to 1.
-- **Line jitter** _(advanced)_: Scan lines shake and wave sideways. Starts at 0.5. Goes from 0 to 1.
+- **Line jitter**: How much the lines shake. Above about 0.6 the set starts to misbehave: glitches come and go. Starts at 0.5. Goes from 0 to 1.
+- **Horizontal tear** _(advanced)_: Bands of lines jump sideways now and then. 0 = only what Line jitter brings. Starts at 0. Goes from 0 to 1.
+- **Flagging** _(advanced)_: The top of the picture bends and wobbles. 0 = only what Line jitter brings. Starts at 0. Goes from 0 to 1.
+- **Vertical hold** _(advanced)_: The picture slips up or down with a black bar. 0 = only what Line jitter brings. Starts at 0. Goes from 0 to 1.
+- **Color slip** _(advanced)_: Red and blue jump apart now and then. 0 = only what Line jitter brings. Starts at 0. Goes from 0 to 1.
+- **Dropouts** _(advanced)_: Streaks of static on some lines. 0 = only what Line jitter brings. Starts at 0. Goes from 0 to 1.
 - **Signal grain** _(advanced)_: Fine noise running along the lines. Starts at 0.5. Goes from 0 to 1.
 - **Phosphor mask**: Choices: None; Aperture grille; Slot mask; Shadow mask; Fine. Starts as Aperture grille.
 - **Mask pitch** _(advanced)_: Width of one red-green-blue triad, in source pixels (never narrower than 3 output pixels). 1 = one triad per art pixel. Starts at 0.5 pixels. Goes from 0.25 to 16.
@@ -55,8 +60,8 @@ A physically motivated cathode-ray-tube emulation in linear light, built for pix
 - **Black outside** _(advanced)_: Off = transparent outside the screen. A switch, on to start with.
 - **Tube gamma** _(advanced)_: Starts at 2.4. Goes from 1.6 to 3.2.
 - **Brightness**: Starts at 1.05. Goes from 0.25 to 3.
-- **Contrast**: Starts at 1. Goes from 0.5 to 1.6.
-- **Saturation**: Starts at 1.05. Goes from 0 to 2.
+- **Contrast** _(advanced)_: Starts at 1. Goes from 0.5 to 1.6.
+- **Saturation** _(advanced)_: Starts at 1.05. Goes from 0 to 2.
 - **Color temp** _(advanced)_: 9300 is the bluish look of many consumer sets. Starts at 6500. Goes from 3000 to 12000.
 - **Black level** _(advanced)_: A tube is never perfectly black. Starts at 0.01. Goes from 0 to 0.2.
 - **Persistence**: Ghost of the previous frames. Each one costs a re-render of the input. Starts at 0. Goes from 0 to 3, whole numbers only.

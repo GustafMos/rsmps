@@ -24,6 +24,7 @@ Old tube-television look in one node: curved screen, scanlines, RGB phosphor mas
 - **Line size**: Height of one scanline; the phosphor stripes use the same size. Starts at 3 pixels. Goes from 1.5 to 24.
 - **Movement**: Life in the tube: a rolling refresh, flicker and unsteady lines. 0 = a still screen. Starts at 0.5. Goes from 0 to 1.
 - **Refresh roll**: A soft bright band running down the screen. 0 = off; the shake and flicker stay. Starts at 0.2. Goes from 0 to 1.
+- **Line jitter**: How much the lines shake. Above about 0.6 the set starts to misbehave: glitches come and go. Starts at 0.5. Goes from 0 to 1.
 - **Black outside**: A switch, on to start with.
 - **Red**: A switch, on to start with.
 - **Green**: A switch, on to start with.

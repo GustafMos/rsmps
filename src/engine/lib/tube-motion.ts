@@ -2,6 +2,10 @@
  * Movement inside a cathode-ray tube, shared by CRT Display and CRT Basic: a refresh roll, flicker, unsteady lines and signal grain.
  * Every strength is `motion * its own setting`. Everything repeats over the loop. Gains are meant for linear light.
  * Callers add the shader code only when motion > 0, so a still tube draws exactly as without it.
+ *
+ * Glitches (tear, flagging, vertical hold, color slip, dropouts) come from their own settings and from Line jitter above 0.6.
+ * They are short events in slots of about half a second, each exactly 0 at both slot edges (flagging also has a small constant part),
+ * so the loop has no jump. Callers add `TUBE_GLITCH_WGSL` only when `glitch` is not null.
  */
 import type { TimeInfo } from '../types';
 import { loopFrame } from './fx-util';
@@ -14,9 +18,30 @@ export interface TubeMotionSettings {
   jitter: number;
   grain: number;
   rollCycles: number;
+  /** Own glitch strengths, 0..1. Line jitter above 0.6 adds to tear, flagging and hold, and to color slip and dropouts when those are given. */
+  tear?: number;
+  flagging?: number;
+  hold?: number;
+  colorSlip?: number;
+  dropout?: number;
+}
+
+/** Glitch strengths of this moment (all 0..1, the signed ones -1..1 before their scale). */
+export interface TubeGlitch {
+  tear: number;
+  tearSeed: number;
+  flagging: number;
+  /** Signed shift of the picture, in picture heights (at most 0.35). */
+  holdShift: number;
+  /** Signed. */
+  colorSlip: number;
+  dropout: number;
+  dropSeed: number;
 }
 
 export interface TubeMotion {
+  /** Null when no glitch can happen with these settings. */
+  glitch: TubeGlitch | null;
   /** Looping frame index, for per-frame randomness. */
   frame: number;
   /** Turns of the slow sideways sway of the lines. */
@@ -34,6 +59,66 @@ export interface TubeMotion {
 
 const fract = (v: number) => v - Math.floor(v);
 
+/** Integer hash to 0..1. */
+function hash(slot: number, kind: number, salt: number): number {
+  let h = Math.imul(slot + 1, 0x27d4eb2d) ^ Math.imul(kind + 1, 0x165667b1) ^ Math.imul(salt + 1, 0x9e3779b1);
+  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+const smoothstep = (a: number, b: number, x: number) => {
+  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+function tubeGlitch(time: TimeInfo, p: TubeMotionSettings, perSecond: boolean, turns: number): TubeGlitch | null {
+  const auto = smoothstep(0.6, 1, p.jitter) * 0.8;
+  const scale = Math.min(1, p.motion * 2);
+  const amount = (own: number, share = 1) => Math.min(1, own + auto * share) * scale;
+  const amounts = [
+    amount(p.tear ?? 0),
+    amount(p.flagging ?? 0),
+    // the slip is the loudest one: Line jitter alone brings it less often and less far
+    amount(p.hold ?? 0, 0.5),
+    p.colorSlip === undefined ? 0 : amount(p.colorSlip),
+    p.dropout === undefined ? 0 : amount(p.dropout),
+  ];
+  if (!amounts.some((a) => a > 0)) return null;
+  const slots = perSecond ? 0 : Math.max(1, Math.round(time.loopSeconds * 2));
+  const pos = perSecond ? time.seconds * 2 : time.phase * slots;
+  const slot = perSecond ? Math.floor(pos) : Math.floor(pos) % slots;
+  const local = fract(pos);
+  const slotSeconds = perSecond ? 0.5 : time.loopSeconds / slots;
+  const attack = Math.min(0.15, 1 / Math.max(1, time.fps * slotSeconds));
+  const events = amounts.map((a, kind) => {
+    const none = { strength: 0, travel: 0, sign: 1, seed: 0 };
+    if (!(a > 0) || hash(slot, kind, 0) >= (kind === 2 ? 0.05 + 0.4 * a : 0.15 + 0.6 * a)) return none;
+    const start = 0.4 * hash(slot, kind, 1);
+    const t = local - start;
+    if (t <= 0) return none;
+    const size = a * (0.6 + 0.4 * hash(slot, kind, 2));
+    const decay = Math.max(0, 1 - (t - attack) / (1 - start - attack));
+    return {
+      strength: size * (t < attack ? t / attack : decay ** 1.5),
+      // eased out and back, for the picture slip
+      travel: size * Math.sin(Math.PI * Math.min(1, t / (1 - start))) ** 2,
+      sign: hash(slot, kind, 3) < 0.5 ? -1 : 1,
+      seed: 1 + Math.floor(hash(slot, kind, 4) * 9973),
+    };
+  });
+  const [tear, flag, hold, color, drop] = events;
+  return {
+    tear: tear.strength,
+    tearSeed: tear.seed,
+    flagging: Math.min(1, 0.35 * amounts[1] * (1 + 0.3 * Math.sin(2 * Math.PI * turns)) + flag.strength),
+    holdShift: hold.travel > 1e-6 ? 0.35 * hold.sign * hold.travel : 0,
+    colorSlip: color.sign * color.strength,
+    dropout: drop.strength,
+    dropSeed: drop.seed,
+  };
+}
+
 /** The values of this moment, or null for a still tube (the clock is then not read). */
 export function tubeMotion(time: TimeInfo, p: TubeMotionSettings): TubeMotion | null {
   if (!(p.motion > 0)) return null;
@@ -50,6 +135,7 @@ export function tubeMotion(time: TimeInfo, p: TubeMotionSettings): TubeMotion | 
     frame,
     turns,
     head,
+    glitch: tubeGlitch(time, p, perSecond, turns),
     roll: p.motion * p.roll,
     jitter: p.motion * p.jitter,
     grain: p.motion * p.grain,
@@ -88,5 +174,48 @@ fn tubeRoll(y: f32, head: f32, k: f32) -> f32 {
   let age = fract(head - y);
   let band = mix(exp(-5.0), exp(-5.0 * age), smoothstep(0.0, 0.03, age));
   return 1.0 + 1.6 * k * (band - 0.2);
+}
+`;
+
+/** Needs `TUBE_MOTION_WGSL`. */
+export const TUBE_GLITCH_WGSL = /* wgsl */ `
+// Sideways shift (uv.x) of bands of lines. v = 0 top .. 1 bottom, lh = one line height in uv.x.
+fn tubeTear(v: f32, lh: f32, k: f32, seed: f32) -> f32 {
+  var shift = 0.0;
+  for (var i = 0; i < 3; i++) {
+    let b = f32(i);
+    let half = 0.02 + 0.1 * hash31(vec3f(seed, b, 2.0));
+    let d = (v - (hash31(vec3f(seed, b, 1.0)) - half)) / (2.0 * half);
+    if (d >= 0.0 && d <= 1.0) {
+      let side = select(-1.0, 1.0, hash31(vec3f(seed, b, 3.0)) > 0.5);
+      shift += side * k * lh * (10.0 + 18.0 * hash31(vec3f(seed, b, 4.0))) * (1.0 - d);
+    }
+  }
+  return shift;
+}
+// The top of the picture bends sideways and wobbles.
+fn tubeFlag(v: f32, lh: f32, k: f32, turns: f32) -> f32 {
+  return lh * 22.0 * k * exp(-v * 9.0) * (0.6 + 0.4 * sin(TAU * (turns * 2.0 + v * 2.0)));
+}
+// Picture height to sample while the vertical hold slips.
+fn tubeHold(v: f32, shift: f32) -> f32 {
+  return select(v, fract(v + shift), shift != 0.0);
+}
+// The black blanking bar where the slipped picture wraps. 1 = untouched.
+fn tubeBlank(v: f32, shift: f32) -> f32 {
+  let d = min(v, 1.0 - v);
+  return 1.0 - (1.0 - smoothstep(0.015, 0.035, d)) * smoothstep(0.0, 0.02, abs(shift));
+}
+// Bright grey streaks of static on a few lines, in linear light.
+fn tubeDrop(rgb: vec3f, x: f32, row: f32, lh: f32, frame: f32, k: f32, seed: f32) -> vec3f {
+  if (hash31(vec3f(row, seed, 5.0)) >= k * 0.12) { return rgb; }
+  let r = i32(row);
+  let t = i32(frame);
+  let start = hash31(vec3f(row, seed, 6.0)) * 0.8 - 0.1;
+  let end = start + 0.15 + 0.5 * hash31(vec3f(row, seed, 7.0));
+  let xr = x + 0.03 * tubeNoise(x * 40.0, r, t, 4001);
+  let cover = smoothstep(start, start + 0.04, xr) * (1.0 - smoothstep(end - 0.04, end, xr));
+  let grey = 0.55 + 0.35 * tubeNoise(x / max(lh, 0.002), r, t, 5003);
+  return mix(rgb, vec3f(grey), 0.7 * cover);
 }
 `;

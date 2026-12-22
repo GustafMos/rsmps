@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { LOOP_SEAM_OK, harness } from '../../testing';
 import { movingBarSource, timeChain } from '../../lib/fx-testutil';
 import { tubeFrame } from '../../lib/tube-testutil';
+import { tubeMotion } from '../../lib/tube-motion';
+import type { TimeInfo } from '../../types';
 
 const OFF = { glow: 0, halation: 0, vignette: 0, convergence: 0, curveX: 0, curveY: 0, cornerRadius: 0, maskType: 'none', blackLevel: 0, saturation: 1, motion: 0 };
 
@@ -241,5 +243,54 @@ describe('crt-display movement', () => {
     expect(old).not.toEqual(await tubeFrame(t, 'crt-display', src, { outputScale: 'same' }, 0.5));
     const lcd = await t.loopCheck('crt-display', { preset: 'lcd', outputScale: 'same', motion: 1 }, { image: src });
     expect(lcd.motion).toBe(0);
+  });
+});
+
+describe('crt-display glitches', () => {
+  const project = { fps: 10, duration: 4, loop: true };
+  const GLITCHES = ['tear', 'flagging', 'hold', 'colorSlip', 'dropout'] as const;
+  const BASE = { outputScale: 'same', motion: 0.5, jitter: 0.5 };
+  const stripes = (t: Awaited<ReturnType<typeof harness>>) => t.fromFn(64, 64, (x, y) => ((x >> 3) % 2 ? [220, 210, 200, 255] : [60, 70, 80 + y, 255]));
+  const frames = async (t: Awaited<ReturnType<typeof harness>>, params: Record<string, unknown>) => {
+    const src = stripes(t);
+    const out: Uint8ClampedArray[] = [];
+    for (let f = 0; f < 40; f++) out.push((await t.pixels((await t.run('crt-display', params, { image: src }, { seconds: f / 10, project })).image as never)).data);
+    return out;
+  };
+
+  it('each glitch changes some frames of the loop; all together they still loop', async () => {
+    const t = await harness();
+    const calm = await frames(t, BASE);
+    for (const key of GLITCHES) {
+      const on = await frames(t, { ...BASE, [key]: 1 });
+      const changed = on.filter((d, f) => d.some((v, i) => Math.abs(v - calm[f][i]) > 8)).length;
+      expect(changed, key).toBeGreaterThan(2);
+    }
+    const all = Object.fromEntries(GLITCHES.map((k) => [k, 1]));
+    const r = await t.loopCheck('crt-display', { ...BASE, ...all }, { image: stripes(t) }, { frames: 40, fps: 10 });
+    expect(r.seam, r.text).toBeLessThan(LOOP_SEAM_OK);
+  });
+
+  it('high Line jitter brings glitches by itself and no frame jumps in brightness', async () => {
+    const at = (seconds: number) => ({ seconds, phase: seconds / 4, loopSeconds: 4, fps: 10, frame: Math.round(seconds * 10) }) as TimeInfo;
+    const settings = { motion: 0.5, roll: 0.2, flicker: 0.5, jitter: 0.5, grain: 0.5, rollCycles: 3, tear: 0, flagging: 0, hold: 0, colorSlip: 0, dropout: 0 };
+    const seen = new Set<string>();
+    for (let f = 0; f < 40; f++) {
+      expect(tubeMotion(at(f / 10), settings)!.glitch).toBeNull();
+      const g = tubeMotion(at(f / 10), { ...settings, jitter: 1 })!.glitch!;
+      for (const k of ['tear', 'flagging', 'holdShift', 'colorSlip', 'dropout'] as const) if (g[k] !== 0) seen.add(k);
+    }
+    expect(seen.size).toBe(5);
+    // every event is over at the edges of its half-second slot
+    for (let s = 0; s < 8; s++) {
+      for (const edge of [s / 2, s / 2 + 0.49999]) {
+        const g = tubeMotion(at(edge), { ...settings, jitter: 1 })!.glitch!;
+        for (const k of ['tear', 'holdShift', 'colorSlip', 'dropout'] as const) expect(Math.abs(g[k]), `${k} at ${edge}`).toBeLessThan(0.001);
+      }
+    }
+    const t = await harness();
+    const all = { outputScale: 'same', motion: 1, roll: 1, flicker: 1, jitter: 1, grain: 1, ...Object.fromEntries(GLITCHES.map((k) => [k, 1])) };
+    const means = (await frames(t, all)).map((d) => d.reduce((a, b) => a + b, 0) / d.length);
+    expect(Math.max(...means) / Math.min(...means)).toBeLessThan(1.12);
   });
 });
