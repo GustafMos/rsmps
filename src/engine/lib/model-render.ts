@@ -1000,6 +1000,11 @@ const FS_MATERIAL = /* wgsl */ `
       rgb = mirrorOver(rgb, gLamp.rgb, mirrorNormal(n, pl, nl), V, i.clip.xy / mb.v[11].zw, mirrorRough(pl, nl), clamp(u.mA.y, 0.0, 1.0));
     }
   }
+  // a sea (with ripples: older seas keep their look) goes over into the sky over the last degrees before the horizon, so no line is left
+  if ((u32(ins.info.w) & 2u) != 0u && sk.p.x > 0.0) {
+    let level = normalize(vec3f(-V.x, 0.004, -V.z));
+    rgb = mix(rgb, skyToDisplay(skyAt(level, 0.0)), 1.0 - smoothstep(0.002, 0.035, V.y));
+  }
   return vec4f(rgb * a, a);
 }
 `;
