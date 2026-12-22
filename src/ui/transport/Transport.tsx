@@ -7,6 +7,7 @@ import { Icon } from '../components/Icon';
 import { NumberField } from '../components/NumberField';
 import { FPS_HINT, LOOP_HINT, clockFieldView, lengthHint, patchLoop, patchLoops } from './clockFields';
 import { formatTime } from '../lib/drag';
+import { scrubPosition } from '../lib/keying';
 import { soundToWire } from '../lib/exportSound';
 import { useApp, useEd, usePlayer } from '../store/context';
 import { useKeyboardTarget } from '../playKeys';
@@ -257,8 +258,9 @@ export function Scrubber() {
       const t = track.current;
       if (!t) return;
       const total = Math.max(1, s.totalFrames);
-      if (head.current) head.current.style.left = `${((s.frame + 0.5) / total) * 100}%`;
-      if (fill.current) fill.current.style.transform = `scaleX(${(s.frame + 0.5) / total})`; // a transform: no layout per frame
+      const pos = scrubPosition(s.frame, total);
+      if (head.current) head.current.style.left = `${pos * 100}%`;
+      if (fill.current) fill.current.style.transform = `scaleX(${pos})`; // a transform: no layout per frame
       const cv = cache.current;
       const l = last.current;
       const w = t.clientWidth;
