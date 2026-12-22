@@ -28,6 +28,74 @@ export function pathProgress(phase: number, o: { closed: boolean; laps: number; 
   return tri * tri * (3 - 2 * tri); // eased ends
 }
 
+export type Ease = 'linear' | 'in' | 'out' | 'inout' | 'gravity';
+
+const EASES: Record<'in' | 'out' | 'inout', (u: number) => number> = {
+  in: (u) => u * u,
+  out: (u) => u * (2 - u),
+  inout: (u) => u * u * (3 - 2 * u),
+};
+
+const GRAVITY_STEPS = 400;
+
+/**
+ * Time (0..1) to distance (0..1) over the stretch of `path` from `a` to `b` (fractions of its length; past 1 wraps on a closed path), rolled by
+ * gravity: v² = v0² + 2 g drop, so it speeds up going down and slows going up. g drops out once the trip is fitted to its time; v0 is what it
+ * takes to still get over the highest point, with a little to spare (15% of the height range). A flat stretch is run at an even speed.
+ */
+export function gravityCurve(path: PathValue, a: number, b: number): (u: number) => number {
+  const ys = Array.from({ length: GRAVITY_STEPS + 1 }, (_, i) => pathPointAt(path, a + ((b - a) * i) / GRAVITY_STEPS)[1]);
+  const top = Math.max(...ys);
+  const range = top - Math.min(...ys);
+  if (!(range > 1e-9)) return (u) => u;
+  const times = [0];
+  for (let i = 0; i < GRAVITY_STEPS; i++) times.push(times[i] + 1 / Math.sqrt(top + 0.15 * range - (ys[i] + ys[i + 1]) / 2));
+  const total = times[GRAVITY_STEPS];
+  return (u) => {
+    const t = clamp01(u) * total;
+    let lo = 0, hi = GRAVITY_STEPS;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (times[mid] <= t) lo = mid;
+      else hi = mid;
+    }
+    return (lo + clamp01((t - times[lo]) / (times[hi] - times[lo] || 1))) / GRAVITY_STEPS;
+  };
+}
+
+/**
+ * Where on the path (`t`) and how far it has come since the start of the loop (`travel`, in path lengths) at `phase`, with an ease.
+ * `linear` is exactly `pathProgress`. `signed`: travel is the difference in place (negative on the way back), else every metre counts up
+ * (a thing that turns to face where it goes keeps rolling forwards).
+ */
+export function pathRide(path: PathValue, phase: number, o: { closed: boolean; laps: number; start: number; mode: OpenMode; runOn?: boolean }, ease: Ease, signed: boolean): { t: number; travel: number } {
+  const laps = Math.max(0, o.laps);
+  const start = clamp01(o.start);
+  if (o.closed) {
+    const curve = ease === 'linear' ? null : ease === 'gravity' ? gravityCurve(path, o.start, o.start + 1) : EASES[ease];
+    const x = laps * phase;
+    const done = curve ? Math.floor(x) + curve(fract(x)) : x;
+    return { t: curve ? fract(o.start + done) : pathProgress(phase, o), travel: done };
+  }
+  if (o.mode === 'once') {
+    const curve = ease === 'linear' ? null : ease === 'gravity' ? gravityCurve(path, start, 1) : EASES[ease];
+    const u = clamp01(phase * (o.runOn ? laps : 1));
+    const t = curve ? clamp01(start + (1 - start) * curve(u)) : pathProgress(phase, o);
+    return { t, travel: t - start };
+  }
+  // there and back: half trips, odd ones coming back. Linear (as always) eases both ends; gravity runs the way back as the way there in reverse
+  const curve = ease === 'linear' ? EASES.inout : ease === 'gravity' ? gravityCurve(path, 0, 1) : EASES[ease];
+  const at = (ph: number) => {
+    const h = 2 * (laps * ph + o.start / 2);
+    const k = Math.floor(h), w = h - k;
+    const back = Math.abs(k % 2) === 1;
+    const s = !back ? curve(w) : ease === 'gravity' ? curve(1 - w) : 1 - curve(w);
+    return { s, total: k + (back ? 1 - s : s) };
+  };
+  const now = at(phase), from = at(0);
+  return { t: ease === 'linear' ? pathProgress(phase, o) : now.s, travel: signed ? now.s - from.s : now.total - from.total };
+}
+
 /** +1 while moving towards the end of the path, -1 on the way back of a there-and-back trip (always +1 on a closed path or 'once'). */
 export function pathDirection(phase: number, o: { closed: boolean; laps: number; start: number; mode: OpenMode }): 1 | -1 {
   if (o.closed || o.mode === 'once') return 1;

@@ -300,6 +300,7 @@ function requestHash(r: RtRequest, parts: readonly ModelPart[]): { key: string; 
     hh.id(q.mesh); hh.num(q.mesh.triangleCount); hh.nums(q.mesh.bounds.min); hh.nums(q.mesh.bounds.max);
     hh.nums(q.matrix); hh.str(q.shading ?? 'smooth'); hh.num(q.catcher ? 1 : 0);
     if (q.tint) { hh.str(q.tint.mode); hh.nums(q.tint.color); }
+    if (q.vary) hh.nums(q.vary);
     const m = q.material;
     if (m) {
       hh.str(m.model); hh.nums(m.base); hh.nums(m.a); hh.nums(m.b); hh.num(m.flags.emission ? 1 : 0); hh.num(m.flags.triplanar ? 1 : 0); hh.num(m.pictureOnly ? 1 : 0);

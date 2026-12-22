@@ -2429,7 +2429,15 @@ async function renderModelPartsBase(
       const data = new Float32Array(c.list.length * INST_FLOATS);
       c.list.forEach((q, k) => {
         const tint = q.tint ?? { mode: 'model' as const, color: [1, 1, 1, 1] as [number, number, number, number] };
-        writeInstance(data, k * INST_FLOATS, q.matrix, rotationOf(q.matrix), rgba(tint.color), { model: 0, tint: 1, override: 2 }[tint.mode], { smooth: 0, flat: 1, unlit: 2 }[q.shading ?? 'smooth'], q.catcher ? 1 : 0);
+        let color = rgba(tint.color);
+        let mode = { model: 0, tint: 1, override: 2 }[tint.mode];
+        const v = q.vary;
+        if (v) {
+          // a copy's own shade: "as the file" becomes a tint of white, a tint or flat colour is multiplied
+          color = mode === 0 ? [v[0], v[1], v[2], 1] : [color[0] * v[0], color[1] * v[1], color[2] * v[2], color[3]];
+          mode = mode || 1;
+        }
+        writeInstance(data, k * INST_FLOATS, q.matrix, rotationOf(q.matrix), color, mode, { smooth: 0, flat: 1, unlit: 2 }[q.shading ?? 'smooth'], q.catcher ? 1 : 0);
       });
       const ibuf = gpu.scratch(bytes, GPUBufferUsage.STORAGE, 'model-3d instances');
       device.queue.writeBuffer(ibuf, 0, data);

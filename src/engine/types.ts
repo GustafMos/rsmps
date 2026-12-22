@@ -260,6 +260,11 @@ export interface ModelPart {
    */
   catcher?: boolean;
   /**
+   * Optional colour multiply of this one copy (rgb, on top of the file's colours, the tint and a Material), so instanced copies of one mesh
+   * can differ (Model Array's Color variety). Absent = 1, 1, 1. The 3D Scene applies it, normal and raytraced.
+   */
+  vary?: [number, number, number];
+  /**
    * Optional variant number. A model that carries several versions of one thing (a Tree with Variants: 5 holds five trees grown from
    * different seeds) numbers its parts: parts with the same number form one whole object. A node that places copies (Scatter on
    * Surface) gives each copy ONE variant, picked at random. No number on any part = the whole model is one object.

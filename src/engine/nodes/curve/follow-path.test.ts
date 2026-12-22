@@ -37,7 +37,7 @@ describe('follow-path', () => {
     expect((await at(t, {}, rail, 0)).pos[0]).toBeCloseTo(-2, 2);
     expect((await at(t, {}, rail, 2)).pos[0]).toBeCloseTo(2, 2);
     expect((await at(t, {}, rail, 4 - 1e-9)).pos[0]).toBeCloseTo(-2, 1);
-    expect((await at(t, { mode: 'once' }, rail, 2)).pos[0]).toBeCloseTo(0, 2);
+    expect((await at(t, { mode: 'once' }, rail, 2)).pos[0]).toBeCloseTo(0, 1); // a hair past half way: the last frame is the end
   });
 
   it('start offsets where it begins; position and progress outputs agree', async () => {
@@ -73,5 +73,35 @@ describe('follow-path', () => {
     const b = await centre(1);
     expect(a).toBeGreaterThan(0);
     expect(Math.abs(a - b)).toBeGreaterThan(3); // it moved across the picture
+  });
+});
+
+describe('follow-path: Once, Ease and Distance', () => {
+  const hill = buildPath([[0, 2, 0], [0, 0, 2], [0, 0, 6]], false, 'sharp');
+  const run = async (params: Record<string, unknown>, path: PathValue, seconds: number) => (await (await harness()).run('follow-path', params, { path: path as never }, { seconds, project })) as unknown as { motion: MotionValue; progress: number; distance: number };
+  const last = 4 - 1 / 24;
+
+  it('Once ends exactly on the end at the last frame; a saved graph keeps the old stop', async () => {
+    expect((await run({ mode: 'once' }, rail, last)).motion.pos[0]).toBeCloseTo(2, 5);
+    expect((await run({ mode: 'once', arrive: false }, rail, last)).motion.pos[0]).toBeLessThan(1.97);
+    expect((await run({ mode: 'once' }, rail, last)).distance).toBeCloseTo(4, 5);
+  });
+
+  it('Distance is signed, and counts on through laps; facing forward it only grows', async () => {
+    expect((await run({ laps: 2 }, ring, 3)).distance).toBeCloseTo(1.5 * ring.length, 4);
+    expect((await run({ face: false }, rail, 3)).distance).toBeCloseTo(2, 4); // back half way
+    expect((await run({}, rail, 3)).distance).toBeCloseTo(6, 4); // 4 out and 2 back
+    expect((await run({ start: 0.5, mode: 'once' }, rail, 0)).distance).toBeCloseTo(0, 6);
+  });
+
+  it('Ease in starts slow; Gravity speeds up downhill, slows uphill and takes the same time', async () => {
+    expect((await run({ mode: 'once', ease: 'in' }, rail, 1)).progress).toBeLessThan(0.1);
+    expect((await run({ mode: 'once', ease: 'out' }, rail, 1)).progress).toBeGreaterThan(0.4);
+    const step = async (path: PathValue, s: number) => (await run({ mode: 'once', ease: 'gravity' }, path, s + 0.1)).distance - (await run({ mode: 'once', ease: 'gravity' }, path, s)).distance;
+    expect(await step(hill, 3)).toBeGreaterThan((await step(hill, 0)) * 1.8);
+    const up = buildPath([[0, 0, 0], [0, 0, 4], [0, 2, 6]], false, 'sharp');
+    expect(await step(up, 3.7)).toBeLessThan(await step(up, 0));
+    expect((await run({ mode: 'once', ease: 'gravity' }, hill, last)).progress).toBeCloseTo(1, 5);
+    expect((await run({ mode: 'once', ease: 'gravity' }, rail, 2)).progress).toBeCloseTo((await run({ mode: 'once' }, rail, 2)).progress, 5);
   });
 });
