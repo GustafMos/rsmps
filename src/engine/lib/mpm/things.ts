@@ -105,6 +105,8 @@ export interface ThingSdf {
 
 type V3 = [number, number, number];
 
+const sq = (x: number, y: number, z: number) => x * x + y * y + z * z;
+
 /** Squared distance from p to the triangle abc (Ericson, Real-Time Collision Detection). */
 function dist2Tri(px: number, py: number, pz: number, a: V3, b: V3, c: V3): number {
   const abx = b[0] - a[0], aby = b[1] - a[1], abz = b[2] - a[2];
@@ -112,7 +114,6 @@ function dist2Tri(px: number, py: number, pz: number, a: V3, b: V3, c: V3): numb
   const apx = px - a[0], apy = py - a[1], apz = pz - a[2];
   const d1 = abx * apx + aby * apy + abz * apz;
   const d2 = acx * apx + acy * apy + acz * apz;
-  const sq = (x: number, y: number, z: number) => x * x + y * y + z * z;
   if (d1 <= 0 && d2 <= 0) return sq(apx, apy, apz);
   const bpx = px - b[0], bpy = py - b[1], bpz = pz - b[2];
   const d3 = abx * bpx + aby * bpy + abz * bpz;
@@ -182,8 +183,11 @@ export function voxelFor(longest: number, cell: number, maxRes = MAX_RES): numbe
   return Math.min(l / MIN_RES, Math.max(l / maxRes, 0.5 * cell));
 }
 
-/** The distance field of a mesh. Pure; a few milliseconds for a few thousand triangles. */
-export function buildSdf(mesh: ThingMesh, voxel: number): ThingSdf {
+/**
+ * The distance field of a mesh. Pure; a few milliseconds for a few thousand triangles. `bandVoxels` narrows the exact part (much
+ * faster for a mesh measured every frame); `open` saves the watertight test when it is known.
+ */
+export function buildSdf(mesh: ThingMesh, voxel: number, bandVoxels = BAND, knownOpen?: boolean): ThingSdf {
   const { min, max } = mesh.bounds;
   const pad = BAND + 1;
   const dims: V3 = [0, 0, 0];
@@ -194,13 +198,13 @@ export function buildSdf(mesh: ThingMesh, voxel: number): ThingSdf {
   }
   const [nx, ny, nz] = dims;
   const n = nx * ny * nz;
-  const far = (BAND + 1) * voxel;
+  const far = (bandVoxels + 1) * voxel;
   const d2 = new Float32Array(n).fill(far * far);
   const p = mesh.positions;
   const ix = mesh.indices;
   const tris = Math.floor(ix.length / 3);
   const a: V3 = [0, 0, 0], b: V3 = [0, 0, 0], c: V3 = [0, 0, 0];
-  const band = BAND * voxel;
+  const band = bandVoxels * voxel;
   for (let t = 0; t < tris; t++) {
     for (let k = 0; k < 3; k++) {
       a[k] = p[ix[t * 3] * 3 + k];
@@ -212,8 +216,9 @@ export function buildSdf(mesh: ThingMesh, voxel: number): ThingSdf {
     for (let k = 0; k < 3; k++) {
       const l = Math.min(a[k], b[k], c[k]) - band;
       const h = Math.max(a[k], b[k], c[k]) + band;
-      i0[k] = Math.max(0, Math.floor((l - lo[k]) / voxel - 0.5));
-      i1[k] = Math.min(dims[k] - 1, Math.ceil((h - lo[k]) / voxel - 0.5));
+      // a narrowed band takes only the voxels inside it
+      i0[k] = Math.max(0, (bandVoxels < BAND ? Math.ceil : Math.floor)((l - lo[k]) / voxel - 0.5));
+      i1[k] = Math.min(dims[k] - 1, (bandVoxels < BAND ? Math.floor : Math.ceil)((h - lo[k]) / voxel - 0.5));
       if (!(i0[k] <= i1[k])) skip = true;
     }
     if (skip) continue;
@@ -229,7 +234,7 @@ export function buildSdf(mesh: ThingMesh, voxel: number): ThingSdf {
       }
     }
   }
-  const open = !isWatertight(mesh);
+  const open = knownOpen ?? !isWatertight(mesh);
   const data = new Float32Array(n);
   for (let i = 0; i < n; i++) data[i] = Math.sqrt(d2[i]);
   if (!open) {

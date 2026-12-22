@@ -6,10 +6,10 @@ A real 3D liquid that pours, splashes and settles into a pool, drawn as glossy w
 
 ## How to use
 
-1. Add it. Water already pours from above into an invisible box on the floor (y = -1, where a default 3D Object stands). Pick a Look (Water, Honey, Slime, Lava, Milk) and a Start (Pour from above, Drop a blob, Dam break, Rain). Rain falls over the whole box the entire time, as small drops that streak while they fall and bead on things; Amount sets how much falls.
+1. Add it. Water already pours from above into an invisible box on the floor (y = -1, where a default 3D Object stands). Pick a Look (Water, Honey, Slime, Lava, Milk) and a Start (Pour from above, Drop a blob, Dam break, Rain). Rain falls over the whole box the entire time, as thin streaks that bead on things and run down upright sides; Amount sets how much falls and Slant makes wind drive it.
 2. Amount is how much liquid. Container sets what holds it: a box, just the open floor, or nothing. Quality sets how many particles it uses: Phone-friendly is light enough for real time. Calculate on chooses the graphics card (fast) or the processor (slower, works everywhere).
 3. To see it from another angle, wire a Camera into Camera; to layer it with 3D Objects or a Water Surface, put them in a Stack with the same Camera. Or press Put in a 3D Scene: the scene draws it with its own Camera, Sky and light, and Position X, Y and Z move the liquid's box. A 360 sky picture in Sky picture changes what it reflects.
-4. To make a 3D Object float or sink in it, select the object and choose Floats or Sinks under Put in liquid. Liquid flows around it wires the object's 3D Model into Things in the liquid: the liquid meets the real shape of up to 8 parts, further parts and plain boxes count as boxes (up to 32), posed characters as capsules. Rain on it (on a 3D Object, 3D Modeler or 3D Scene) sets up rain over your models in one press. A liquid cannot loop: it starts again every loop, like Physics. Start at delays the pour.
+4. To make a 3D Object float or sink in it, select the object and choose Floats or Sinks under Put in liquid. Liquid flows around it wires the object's 3D Model into Things in the liquid: the liquid meets the real shape of up to 32 parts (the largest), further parts and plain boxes count as boxes (up to 32), posed characters as capsules. Rain on it (on a 3D Object, 3D Modeler or 3D Scene) sets up rain over your models in one press. A liquid cannot loop: it starts again every loop, like Physics. Start at delays the pour.
 
 ## In more detail
 
@@ -20,6 +20,8 @@ A small 3D liquid that pours, splashes and settles: water, honey, slime, lava or
 - **Look**: What the liquid is. Water is thin and clear and splashes, Honey and Slime are thick and slow, Lava glows, Milk is white and creamy. Custom lets you choose the color and feel. Choices: Water; Honey; Slime; Lava; Milk; Custom. Starts as Water.
 - **Start**: How the liquid begins. Pour from above: a stream falls in. Drop a blob: one big drop falls and splashes. Dam break: a block of liquid at one side is let go and sloshes across. Rain: drops fall from the Height all over Box width x Box depth, for the whole clip. Choices: Pour from above; Drop a blob; Dam break; Rain. Starts as Pour from above.
 - **Amount**: How much liquid there is. 1 fills the default box about a quarter full. The same number of particles is spread over more or less liquid, so it stays smooth. For Rain it is how much falls at once; the drops stay small. Starts at 1. Goes from 0.2 to 3.
+- **Slant**: How far the rain leans, as in wind. 0 falls straight down. Slanted rain hits upright things, like the lenses of glasses. Starts at 0 degrees. Goes from 0 to 60.
+- **Slant direction** _(advanced)_: Which way the wind blows the rain. 0 is away from you, 90 to the right, -90 to the left, 180 toward you. Starts at 0 degrees. Goes from -180 to 180.
 - **Pour X** _(advanced)_: Where the stream or blob is: left and right. 0 is the middle of the box. Starts at 0. Goes from -10 to 10.
 - **Pour Z** _(advanced)_: Where the stream or blob is: toward or away from the camera (away is positive). Starts at 0. Goes from -10 to 10.
 - **Height** _(advanced)_: How high above the floor the stream starts, or the blob hangs. Starts at 2. Goes from 0.3 to 10.
@@ -38,7 +40,7 @@ A small 3D liquid that pours, splashes and settles: water, honey, slime, lava or
 - **Thickness** _(advanced)_: How thick and syrupy it is. 0 is thin like water, 1 is thick like honey. Starts at 0.2. Goes from 0 to 1.
 - **Glossiness** _(advanced)_: How shiny it is: the sky reflection and the little sun glints. Starts at 0.8. Goes from 0 to 1.
 - **Clarity** _(advanced)_: 1 is clear like water, 0 is solid color like paint. Starts at 0.5. Goes from 0 to 1.
-- **Shape of things** _(advanced)_: What the liquid meets of the things wired in. Real shape: it flows through holes and round curves (up to 8 parts). Boxes: a simple box round each part. Choices: Real shape; Boxes. Starts as Real shape.
+- **Shape of things** _(advanced)_: What the liquid meets of the things wired in. Real shape: it flows through holes and round curves (up to 32 parts). Boxes: a simple box round each part. Choices: Real shape; Boxes. Starts as Real shape.
 - **Floating things**: Set it in the panel and watch what changes.
 - **Light azimuth** _(advanced)_: Left to right. Starts at -35 degrees. Goes from -180 to 180.
 - **Light height** _(advanced)_: Starts at 40 degrees. Goes from -90 to 90.
