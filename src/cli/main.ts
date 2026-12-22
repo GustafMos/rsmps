@@ -518,6 +518,12 @@ if (/[\\/](main\.ts|rsmps\.mjs)$/.test(entry)) {
   // Exit only once stdout and stderr are flushed: when they are pipes (a script, a test, a CI job) a long listing such as
   // `nodes --json` is written in pieces, and process.exit() right after it cuts the output off.
   const exitAfterFlush = (code: number) => process.stdout.write('', () => process.stderr.write('', () => process.exit(code)));
+  // a render that runs out of things to wait for (a graphics job that never answers) would end silently, with no file: say so
+  const stalled = () => {
+    console.error('error: the render stopped before it finished and wrote no more files (the graphics driver stopped answering). Try --render-quality proxy or a smaller --size.');
+    process.exitCode = 2;
+  };
+  if (process.argv[2] === 'render') process.once('beforeExit', stalled);
   main(process.argv.slice(2)).then(exitAfterFlush, (err) => {
     console.error(err);
     exitAfterFlush(2);
