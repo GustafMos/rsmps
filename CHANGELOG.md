@@ -4,6 +4,9 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+### Fixed
+- Smoke keeps the colors of strong lights instead of going white. Playback goes on by itself when you let go of a light on the picture.
+
 ## [0.90.0-beta.49] - 2026-12-22
 
 Lamps for 3D scenes and for video, a new Scan back screen, and live sound that keeps moving in a loop.
