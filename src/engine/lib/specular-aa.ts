@@ -2,6 +2,7 @@
  * Specular antialiasing (Kaplanyan / Tokuyoshi) for the rasterised 3D Scene: where the normal turns a lot inside one pixel, the surface
  * is made rougher, so a thin highlight is a steady soft line instead of one that flickers on and off. One WGSL helper for every shading path.
  */
+import { patchWgsl } from './scene-aa';
 
 /** `gSpecVar` = the normal's variance over this pixel, set by the fragment stage (0 = off). Include once per shader module. */
 export const SPEC_AA_WGSL = /* wgsl */ `
@@ -14,5 +15,5 @@ fn specAAGloss(gloss: f32) -> f32 { return gloss / (1.0 + gloss * min(0.25 * gSp
 
 /** A Material's raster shader with its roughness passed through `specAARough` (the Material code itself stays as it is). */
 export function withSpecularAA(wgsl: string): string {
-  return wgsl.replace('let L = normalize(u.light);', 'rough = specAARough(rough);\n  let L = normalize(u.light);');
+  return patchWgsl(wgsl, 'let L = normalize(u.light);', 'rough = specAARough(rough);\n  let L = normalize(u.light);');
 }

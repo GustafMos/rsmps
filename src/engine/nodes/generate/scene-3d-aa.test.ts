@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 import { createGraph } from '../../graph';
 import { harness } from '../../testing';
-import { AA_WIDTH, aaOffsets, aaPlan } from '../../lib/scene-aa';
+import { AA_WIDTH, aaOffsets, aaPlan, mipDebug, patchWgsl, withFilteredMaps } from '../../lib/scene-aa';
+import { withSpecularAA } from '../../lib/specular-aa';
 import type { Edge, GraphDoc, ImageValue, NodeInstance } from '../../types';
 import scene from './scene-3d.node';
 
@@ -90,4 +91,49 @@ it('a view that stands still sharpens over a few asks, to the same picture a Bes
   expect(r.provisional).toBeUndefined();
   const settled = await t.pixels(r.value as ImageValue);
   expect(edges(settled).levels).toBeGreaterThan(20);
+}, T.timeout);
+
+it('a shader line that is not there stops loudly, and every Material look takes the patches', () => {
+  expect(() => patchWgsl('fn a() {}', 'let L', 'x')).toThrow(/not found/);
+  expect(() => withSpecularAA('fn a() {}')).toThrow(/not found/);
+  expect(() => withFilteredMaps('textureSampleLevel(t, s, uv, 0.0)')).toThrow(/not found/);
+});
+
+it('a picture that did not change keeps its mipmaps between frames', async () => {
+  const t = await H();
+  const g = doc({ antialiasing: 'high' });
+  g.nodes.push(node('n', 'noise', {}), node('m', 'material', {}));
+  g.edges.push(wire(3, 'n', 'image', 'm', 'colorMap'), wire(4, 'm', 'material', 'c', 'material'));
+  g.project.loop = false;
+  const ask = (seconds: number) => t.engine.evaluate({ graph: g, node: 's', port: 'image', seconds, item: 0, itemCount: 1, proxy: 1, quality: 'preview' });
+  // a camera on the move: the scene is drawn again, the picture on the cube is the same
+  g.nodes.find((n) => n.id === 'k')!.params.azimuth = 1;
+  await ask(0);
+  const built = mipDebug.built;
+  expect(built).toBeGreaterThan(0);
+  g.nodes.find((n) => n.id === 'k')!.params.azimuth = 5;
+  await t.engine.evaluate({ graph: { ...g }, node: 's', port: 'image', seconds: 0, item: 0, itemCount: 1, proxy: 1, quality: 'preview' });
+  expect(mipDebug.built).toBe(built);
+}, T.timeout);
+
+it('a still scene drawn during playback is drawn again, and sharpens, once playback stops', async () => {
+  const t = await H();
+  const g = doc({ antialiasing: 'auto' });
+  g.nodes[0].params.posY = 0.021;
+  const host = t.engine['host'] as { refineNow?: () => boolean };
+  const ask = (playing: boolean) => t.engine.evaluate({ graph: g, node: 's', port: 'image', seconds: 0, item: 0, itemCount: 1, proxy: 1, quality: 'preview', playing });
+  let playing = true;
+  host.refineNow = () => !playing;
+  try {
+    const during = await ask(true);
+    expect(during.playbackOnly).toBe(true);
+    expect(during.provisional).toBeUndefined();
+    playing = false;
+    let r = await ask(false);
+    expect(r.playbackOnly).toBeUndefined();
+    for (let i = 0; i < 12 && r.provisional?.size; i++) r = await ask(false);
+    expect(edges(await t.pixels(r.value as ImageValue)).levels).toBeGreaterThan(20);
+  } finally {
+    delete host.refineNow;
+  }
 }, T.timeout);

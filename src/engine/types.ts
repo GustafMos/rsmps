@@ -1812,6 +1812,11 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
    */
   provisional(note: string): void;
   /**
+   * Call it when this render is what playback can afford, not the whole picture (the 3D Scene's smoothing waits for a standing view).
+   * It is cached and shown as usual while playing; the first ask after playback draws it again.
+   */
+  playbackOnly?(): void;
+  /**
    * A steady line for the node's face about what this render did ("Raytraced pictures are made on a computer. Showing the normal picture.",
    * "Raytraced · done"). Unlike `provisional` it changes nothing about caching or asking again. The engine keeps one note per node (per path
    * inside a group) until that node renders again: a render that does not call `note` clears it, a cache hit keeps it. `EvalResult.notes`

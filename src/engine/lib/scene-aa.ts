@@ -295,16 +295,38 @@ fn toSrgb(c: vec3f) -> vec3f { return select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 
 `;
 const downs = new WeakMap<GPUDevice, Map<string, GPURenderPipeline>>();
 
-/** Mipped copies of pictures, made once per render and given back with `release` after the draw is submitted. */
+/** Mipped copies kept between renders per device: at most this many bytes and pictures, the longest unused go first. */
+const MIP_BYTES = 192 * 1024 * 1024;
+const MIP_COUNT = 64;
+interface Mipped { texture: GPUTexture; bytes: number }
+type Picture = { texture: GPUTexture };
+// keyed by the picture's VALUE: a picture that changed comes as a new value (every pass, upload and decode makes one), a picture that
+// did not change is the same object, frame after frame
+const mipped = new WeakMap<GPUDevice, Map<Picture, Mipped[]>>();
+export const mipDebug = { built: 0 };
+
+/** Mipped copies of pictures, made when the picture changes and kept; call `release` after the draw is submitted (it trims the store). */
 export class Mips {
-  private readonly made = new Map<GPUTexture, GPUTexture>();
   constructor(private readonly gpu: NodeGpu) {}
 
+  private store(): Map<Picture, Mipped[]> {
+    let m = mipped.get(this.gpu.device);
+    if (!m) mipped.set(this.gpu.device, (m = new Map()));
+    return m;
+  }
+
   /** `colour`: the picture is a colour (not a normal or roughness map). */
-  of(src: GPUTexture, colour = true): GPUTexture {
+  of(image: Picture, colour = true): GPUTexture {
+    const src = image.texture;
     if (src.mipLevelCount > 1 || Math.max(src.width, src.height) < 4 || (src.format !== 'rgba8unorm' && src.format !== 'rgba16float')) return src;
-    const known = this.made.get(src);
-    if (known) return known;
+    const store = this.store();
+    const kept = store.get(image) ?? [];
+    const at = colour ? 0 : 1;
+    // most recently used last
+    store.delete(image);
+    store.set(image, kept);
+    if (kept[at]) return kept[at].texture;
+    mipDebug.built++;
     const gpu = this.gpu;
     const device = gpu.device;
     let cache = downs.get(device);
@@ -320,7 +342,7 @@ export class Mips {
       return p;
     };
     const mips = Math.floor(Math.log2(Math.max(src.width, src.height))) + 1;
-    const tex = gpu.scratchTexture({ width: src.width, height: src.height, format: src.format, mips, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT, label: 'scene aa mipped picture' });
+    const tex = gpu.createTexture({ label: 'scene aa mipped picture', size: [src.width, src.height], format: src.format, mipLevelCount: mips, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT });
     const enc = device.createCommandEncoder({ label: 'scene aa mips' });
     for (let level = 0; level < mips; level++) {
       const pipeline = pipelineFor(level === 0);
@@ -332,13 +354,25 @@ export class Mips {
       pass.end();
     }
     device.queue.submit([enc.finish()]);
-    this.made.set(src, tex);
+    kept[at] = { texture: tex, bytes: Math.ceil(src.width * src.height * (src.format === 'rgba16float' ? 8 : 4) * 4 / 3) };
     return tex;
   }
 
   release(): void {
-    for (const t of this.made.values()) this.gpu.releaseScratchTexture(t);
-    this.made.clear();
+    const store = this.store();
+    let bytes = 0;
+    let count = 0;
+    for (const list of store.values()) for (const m of list) if (m) (bytes += m.bytes), count++;
+    for (const [image, list] of store) {
+      if (bytes <= MIP_BYTES && count <= MIP_COUNT) break;
+      for (const m of list) {
+        if (!m) continue;
+        bytes -= m.bytes;
+        count--;
+        this.gpu.destroyTexture(m.texture);
+      }
+      store.delete(image);
+    }
   }
 }
 
@@ -349,9 +383,22 @@ var<private> gAaMapDx: vec2f;
 var<private> gAaMapDy: vec2f;
 `;
 
+/**
+ * A shader changed by replacing one of its lines: throws when the line is not there, so a reworded shader cannot silently lose what
+ * the change added.
+ */
+export function patchWgsl(wgsl: string, find: string | RegExp, replace: string | ((match: string, ...groups: string[]) => string)): string {
+  const found = typeof find === 'string' ? wgsl.includes(find) : wgsl.search(find) >= 0;
+  if (!found) throw new Error(`shader line to change was not found: ${String(find).slice(0, 80)}`);
+  return wgsl.replace(find, replace as string);
+}
+
 /** A Material's raster shader reading its pictures through their mip chains when `gAaOn` is set (the Material code stays as it is). */
 export function withFilteredMaps(wgsl: string): string {
-  return wgsl.replace(
+  // a Material without pictures has no picture reads to change
+  if (!wgsl.includes('textureSampleLevel(')) return wgsl;
+  return patchWgsl(
+    wgsl,
     /if \(fp \* max\(dims\.x, dims\.y\) <= 1\.0\) \{ return unpremul\(textureSampleLevel\((\w+), smp, uv, 0\.0\)\); \}/g,
     (line, tex) => `if (gAaOn > 0.5) {
     if (gMeshUv.z > 0.5) { return unpremul(textureSampleGrad(${tex}, smp, uv, gAaMapDx, gAaMapDy)); }

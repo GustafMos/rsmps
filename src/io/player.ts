@@ -263,6 +263,8 @@ export class PlayerImpl implements Player {
   private newPassPending = false;
   /** Live sound was sampled on the last tick. */
   private soundHeard = false;
+  /** Frames drawn during playback without their finishing touches (`EvalResult.playbackOnly`): drawn again when the view stands on one. */
+  private plainFrames = new Set<number>();
   private liveIds = new Set<string>();
   private liveGraph: GraphDoc | null = null;
   private hasLive = false;
@@ -511,7 +513,8 @@ export class PlayerImpl implements Player {
     this.playing = false;
     this.deps.library.playing = false;
     if (this.view) this.updateLive(this.view);
-    if (this.hasShoot) this.dirty = true;
+    // a picture playback could not finish (the 3D Scene's smoothing) is asked again now that it stands
+    if (this.hasShoot || this.plainFrames.has(this.frame)) this.dirty = true;
     cancelAnimationFrame(this.raf);
     this.syncTransport();
     // Refine the frame on screen to full resolution.
@@ -1762,7 +1765,8 @@ export class PlayerImpl implements Player {
     // frame never replaces a sharper cached one (see the capture below).
     const capped = this.proxyCap < 0.999; // the graphics card ran out of memory: sharper frames are not restored then
     const fillSize = this.playing && !capped && !live && !job.final && !job.frameSpec.pixelSize ? this.fillProxy(job.frameSpec) : 0;
-    const cached = live || job.final ? undefined : this.playing ? ((fillSize && this.cache.get(job.frame, fillSize)) || this.cache.get(job.frame, job.proxy, capped && this.playing ? job.proxy : Infinity)) : this.cache.get(job.frame, job.proxy);
+    // paused on a frame playback drew short of its best: not from the cache, or it would never sharpen
+    const cached = live || job.final || (!this.playing && this.plainFrames.has(job.frame)) ? undefined : this.playing ? ((fillSize && this.cache.get(job.frame, fillSize)) || this.cache.get(job.frame, job.proxy, capped && this.playing ? job.proxy : Infinity)) : this.cache.get(job.frame, job.proxy);
     if (cached) {
       const img = await this.restore(cached.image);
       if (img) {
@@ -1810,6 +1814,7 @@ export class PlayerImpl implements Player {
     this.errors = res.errors;
     this.timings = res.timings;
     if (!this.keyDirty && job.key === this.key) this.noteStill(job.key, res);
+    if (res.playbackOnly) this.plainFrames.add(job.frame);
     // A node returned a finished frame short of the one asked (a live simulation catching up): show it, never store it, ask again soon.
     const provisional = res.provisional?.size ? res.provisional : null;
     // what the node faces say: provisional notes first (a picture still being worked on), else the steady notes (`RenderCtx.note`)

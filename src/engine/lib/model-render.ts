@@ -13,7 +13,7 @@ import { drawStreaks, renderLiquid } from './liquid/render';
 import { encodeFireLights, renderGas } from './gas/render';
 import { addLampAir } from './lamp-air';
 import { contactShade } from './contact-shade';
-import { AA_FAST, averaged, encodeLinearResolve, MAP_GRAD_WGSL, Mips, sharpen, shiftedCamera, signature, withFilteredMaps, type AaPlan } from './scene-aa';
+import { AA_FAST, averaged, encodeLinearResolve, MAP_GRAD_WGSL, Mips, patchWgsl, sharpen, shiftedCamera, signature, withFilteredMaps, type AaPlan } from './scene-aa';
 import { SPEC_AA_WGSL, withSpecularAA } from './specular-aa';
 import { shadowRegion, snapToTexel } from './shadow-region';
 import { FIRE_FACE_WGSL, fitSunShadow, LAMP_WGSL, lampsKey, lampsOf, LIGHT_FLOATS, LIGHT_VEC4, MAX_FIRE_LIGHTS, MAX_LIGHTS, packLamps, packSunShadow, shadowLamps, shadowLayerCount, SUN_TAN, type SunShadow } from './lights';
@@ -275,7 +275,8 @@ fn sunTap(map: texture_depth_2d, eye: vec4f, wp: vec3f, n: vec3f, extra: f32) ->
   for (var k = 0; k < 16; k++) {
     let fk = f32(k) + 0.5;
     let th = fk * 2.399963 + gTurn;
-    let off = vec2f(cos(th), sin(th)) * sqrt(fk / 16.0) * widest / (2.0 * half);
+    // closer together toward the middle, the first straight at the sun (as in lampVis)
+    let off = vec2f(cos(th), sin(th)) * (f32(k) / 15.0) * widest / (2.0 * half);
     let s = textureLoad(map, vec2i(clamp((uv + off) * size, vec2f(0.0), vec2f(size - 1.0))), 0);
     let tilt = dot(grad, off);
     if (s < z + tilt - bias) { zsum += s - tilt; zn += 1.0; }
@@ -484,7 +485,11 @@ fn lampVis(l: Lamp, wp: vec3f, n: vec3f) -> f32 {
   for (var k = 0; k < looks; k++) {
     let fk = f32(k) + 0.5;
     let th = fk * 2.399963 + select(0.0, gTurn, sharp);
-    let cz = cubeAt(q + (t1 * cos(th) + t2 * sin(th)) * sqrt(fk / f32(looks)) * wide, nf, plane, vz, near, far);
+    // sharp: closer together toward the middle, the first straight at the lamp (a thin thing near the surface is otherwise missed by some
+    // pixels and not by others, which left a grid of lit dots inside its shadow)
+    var out = sqrt(fk / f32(looks));
+    if (sharp) { out = f32(k) / f32(looks - 1); }
+    let cz = cubeAt(q + (t1 * cos(th) + t2 * sin(th)) * out * wide, nf, plane, vz, near, far);
     let px = vec2i(clamp(cz.uv * side, vec2f(0.0), vec2f(side - 1.0)));
     let z = textureLoad(fireCube, px, base + i32(cz.face), 0);
     if (z < cz.z) { zsum += near * far / (far - z * (far - near)); zn += 1.0; }
@@ -985,7 +990,7 @@ const FS_MATERIAL = /* wgsl */ `
  * refraction and blurred by the roughness. The glass's stand-in for "behind" (the environment) gives way to the real picture where there is one;
  * with nothing behind, the pixel is exactly `fsMat`'s.
  */
-const FS_GLASS = `${FS_MATERIAL.replace('@fragment fn fsMat(i: VOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {', 'fn matPixel(i: VOut, front: bool) -> vec4f {')}
+const FS_GLASS = `${patchWgsl(FS_MATERIAL, '@fragment fn fsMat(i: VOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {', 'fn matPixel(i: VOut, front: bool) -> vec4f {')}
 @group(3) @binding(0) var behindTex: texture_2d<f32>;
 @group(3) @binding(1) var behindSmp: sampler;
 fn behindAt(uv: vec2f, rough: f32) -> vec4f {
@@ -1015,7 +1020,8 @@ fn behindAt(uv: vec2f, rough: f32) -> vec4f {
 /** The Material shader with its environment replaced by the wired Sky (so shiny materials reflect it, rough ones show it blurred). */
 function skyMaterialWgsl(wgsl: string): string {
   // the soft light of the sky replaces the flat ambient of lambert, plastic / metal and toon
-  return wgsl.replace(/fn matEnvAt\(dir: vec3f\) -> vec3f \{[\s\S]*?\n\}/, '').replaceAll('amb * ao * vec3f(1.0)', 'ao * skyFill(alb, n)').replaceAll('matEnvAt(', 'skyEnvM(rough, ');
+  const own = wgsl.includes('matEnvAt(') ? patchWgsl(wgsl, /fn matEnvAt\(dir: vec3f\) -> vec3f \{[\s\S]*?\n\}/, '') : wgsl;
+  return own.replaceAll('amb * ao * vec3f(1.0)', 'ao * skyFill(alb, n)').replaceAll('matEnvAt(', 'skyEnvM(rough, ');
 }
 
 interface MaterialPipes {
@@ -1323,6 +1329,8 @@ export interface ModelRenderCtx {
   provisional?(note: string): void;
   /** The node's `RenderCtx.note`: a steady line on the node's face ("Raytraced pictures are made on a computer..."). */
   note?(text: string): void;
+  /** The node's `RenderCtx.playbackOnly` (smoothing left out while playing). */
+  playbackOnly?: () => void;
 }
 
 const FLAG: Record<keyof DeformFeat, number> = { noise: 1, map: 2, cyl: 4, inflate: 8, twist: 16, bend: 32, taper: 64, morph: 128, melt: 256, explode: 512, lowfi: 1024 };
@@ -2390,7 +2398,8 @@ async function renderModelPartsBase(
     try {
       if (aa.samples > 1) return { ...(await averaged(gpu, aa.samples, wantDepth, ctx.deadline, view)), laid: true };
       // the view: the plain picture at once, and while it stands still (not playing) a few more places on every ask
-      if (ctx.provisional && ctx.host.refineNow?.() !== false) {
+      if (ctx.provisional && ctx.host.refineNow?.() === false) ctx.playbackOnly?.();
+      else if (ctx.provisional) {
         const key = signature([p, W, H, cam, allParts, { ...opts, aa: undefined, eachView: undefined, onCamera: undefined }]);
         const s = await sharpen(gpu, key, aa.refineTo, wantDepth, view);
         if (!s.picture || s.count < aa.refineTo) ctx.provisional(`Smoothing edges · ${s.count} of ${aa.refineTo}`);
@@ -2405,7 +2414,7 @@ async function renderModelPartsBase(
   const improved = aa.improved && !lightView;
   const specular = improved && (opts.aaView ? opts.aaView.specular : true);
   const mips = opts.mips ?? new Mips(gpu);
-  const filtered = (t: GPUTexture, colour = true) => (improved ? mips.of(t, colour) : t);
+  const filtered = (t: { texture: GPUTexture }, colour = true) => (improved ? mips.of(t, colour) : t.texture);
 
   // GPU instancing: parts that share one mesh object, one Material and one shading are ONE group, drawn with one drawIndexed per
   // triangle group of the mesh; each copy's matrices and tint ride in a storage buffer entry (see `Inst` in the shader). A part of a
@@ -2444,14 +2453,14 @@ async function renderModelPartsBase(
   const matPipes = await Promise.all(sceneGroups.map((g, i) => (g.q.material && !g.q.material.pictureOnly && !g.q.catcher ? getMaterialPipelines(device, g.q.material, pl, !!sky, clear[i]) : null)));
   const downsample = 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return textureSampleLevel(src, smp, uv, 0.0); }';
   // textures of every material of every group's mesh (decoded once per file by the host)
-  const textures: (GPUTexture | null)[][] = [];
+  const textures: ({ texture: GPUTexture } | null)[][] = [];
   for (const { q } of sceneGroups) {
-    const row: (GPUTexture | null)[] = [];
+    const row: ({ texture: GPUTexture } | null)[] = [];
     // a part that carries a Material with a Color map (the Flag with a wired picture or video) is drawn with that picture on every material of its mesh
-    const picture = q.material?.pictureOnly ? (q.material.maps.colorMap?.texture ?? null) : null;
+    const picture = q.material?.pictureOnly ? (q.material.maps.colorMap ?? null) : null;
     for (const mat of q.mesh.materials) {
       if (picture) row.push(picture);
-      else row.push(mat.texture?.image ? mat.texture.image.texture : mat.texture && ctx.host.decodeImageBytes ? ((await ctx.host.decodeImageBytes(mat.texture.data, mat.texture.mime))?.texture ?? null) : null);
+      else row.push(mat.texture?.image ? mat.texture.image : mat.texture && ctx.host.decodeImageBytes ? ((await ctx.host.decodeImageBytes(mat.texture.data, mat.texture.mime)) ?? null) : null);
     }
     textures.push(row);
   }
@@ -2734,7 +2743,11 @@ async function renderModelPartsBase(
       const mbuf = gpu.scratch(MATERIAL_RASTER_BYTES, GPUBufferUsage.UNIFORM, 'model-3d scene material frame');
       device.queue.writeBuffer(mbuf, 0, materialRasterData(q.material, { light, ambient: skyAmbient, cel: p.cel, steps: p.celSteps, width: W, height: H }));
       temp.push(mbuf);
-      materialBind = materialRasterGroup(device, mp.layout, q.material, mbuf, improved ? pl.aniso : pl.linear, (t) => gpu.view(filtered(t, t !== q.material!.maps.normalMap?.texture && t !== q.material!.maps.roughnessMap?.texture)));
+      materialBind = materialRasterGroup(device, mp.layout, q.material, mbuf, improved ? pl.aniso : pl.linear, (t) => {
+        const maps = q.material!.maps;
+        const image = Object.values(maps).find((m) => m?.texture === t);
+        return gpu.view(image ? filtered(image, image !== maps.normalMap && image !== maps.roughnessMap) : t);
+      });
     }
     return { q, g, matBinds, mp, materialBind };
   });
