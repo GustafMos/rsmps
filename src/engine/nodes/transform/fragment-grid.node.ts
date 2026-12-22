@@ -16,7 +16,7 @@ export default defineNode({
   title: 'Fragment Grid',
   category: 'transform',
   description:
-    'Cuts a picture (or lettering from a Text node) into a grid of tiles. Each tile shows a shifted, squeezed or rotated copy of the picture, so the subject repeats in steps across the tiles, with straight, sawtooth or triangle edges. Wobbles in a perfect loop. Tile material Glass makes every tile bend the picture a little like a pane of cut glass, with a bright top-left edge and a faint shine.',
+    'Cuts a picture (or lettering from a Text node) into a grid of tiles. Each tile shows a shifted, squeezed or rotated copy of the picture, so the subject repeats in steps across the tiles, with straight, sawtooth or triangle edges. Wobbles in a perfect loop. Tile material Glass turns every tile into a pane of beveled glass: the ground edges bend the picture sharply, catch the light at the top left and fall into shade at the bottom right.',
   guide: {
     does: 'Cuts a picture or a word into a grid of tiles. Each tile shows its own shifted, squeezed or rotated copy, so the subject repeats in steps, like fragmented lettering on a poster.',
     steps: [
@@ -56,14 +56,14 @@ export default defineNode({
       type: 'enum',
       default: 'flat',
       label: 'Tile material',
-      hint: 'Flat: plain tiles. Glass: every tile bends the picture a little, like a pane of cut or reeded glass, with a bright top-left edge, a soft dark bottom-right edge and a faint shine.',
+      hint: 'Flat: plain tiles. Glass: every tile is a pane of beveled glass. Its ground edges bend the picture sharply, bright at the top left and dark at the bottom right, with a reflection across the middle. The glass also shows over see-through parts.',
       options: [
         { value: 'flat', label: 'Flat' },
         { value: 'glass', label: 'Glass' },
       ],
     },
-    refraction: { type: 'number', default: 0.4, min: 0, max: 1, step: 0.01, label: 'Refraction', hint: 'How much each glass tile bends the picture behind it. Edges bend more than the middle. 0 = clear.', visibleIf: (p) => p.material === 'glass' },
-    bevel: { type: 'number', default: 0.12, min: 0.02, max: 0.5, step: 0.01, label: 'Bevel', hint: 'How wide the lit and shaded rim of each glass tile is, as a share of the tile.', visibleIf: (p) => p.material === 'glass' },
+    refraction: { type: 'number', default: 0.4, min: 0, max: 1, step: 0.01, label: 'Refraction', hint: 'How much the glass bends the picture behind it, most of all in the beveled edges. 0 = no bending.', visibleIf: (p) => p.material === 'glass' },
+    bevel: { type: 'number', default: 0.12, min: 0.02, max: 0.5, step: 0.01, label: 'Bevel', hint: 'How wide the ground edge of each glass tile is, as a share of the tile.', visibleIf: (p) => p.material === 'glass' },
     centre: { advanced: true, type: 'vec2', default: [0.5, 0.5], unit: 'norm', min: -1, max: 2, step: 0.005, label: 'Center', hint: 'The tile grid and the Squeeze are centered here.' },
     seed: { advanced: true, type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Seed', hint: 'Another number gives another random pattern.' },
     outside: {
@@ -147,20 +147,45 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   var rd = base + q + wob + hs;
   let om = i32(u.outside + 0.5);
   if (u.glass < 0.5) { return edgeSample(src, rd, om, true); }
-  // glass: a smooth lens across the tile (cubic, so the rim bends more than the middle), a lit top-left rim,
-  // a soft dark bottom-right rim and a faint diagonal sheen
+  // Glass: every piece (a tile, or each half of a cut tile) is a pane with a flat middle and a ground bevel round it. A bevel is a flat
+  // facet: it bends the picture by one steady amount, so the picture jumps at the ridge. That jump is what reads as glass.
   let hw = 0.5 * tw;
-  let n = clamp(l / hw, vec2f(-1.0), vec2f(1.0));
-  rd = rd - u.refr * 0.35 * tw * n * (0.25 + 0.75 * n * n);
-  var col = edgeSample(src, rd, om, true);
-  let bw = max(u.bevelW * tw, 1.0);
-  let dTL = min(hw + l.x, hw + l.y);
-  let dBR = min(hw - l.x, hw - l.y);
-  let lit = (1.0 - smoothstep(0.0, bw * 0.45, dTL)) * 0.55 + (1.0 - smoothstep(0.0, bw, dTL)) * 0.12;
-  let shade = (1.0 - smoothstep(0.0, bw, dBR)) * 0.28;
-  let sheen = 0.07 * smoothstep(0.35, -0.2, abs(n.x + n.y - 0.35)) ;
-  let rgb = col.rgb * (1.0 - shade) + vec3f(lit + sheen) * col.a;
-  return vec4f(rgb, col.a);
+  var de = hw + l.x; var nrm = vec2f(-1.0, 0.0);                  // the nearest edge of the piece: distance and direction outward
+  if (hw - l.x < de) { de = hw - l.x; nrm = vec2f(1.0, 0.0); }
+  if (hw + l.y < de) { de = hw + l.y; nrm = vec2f(0.0, -1.0); }
+  if (hw - l.y < de) { de = hw - l.y; nrm = vec2f(0.0, 1.0); }
+  if (u.edges > 0.5) {
+    let dir = select(1.0, select(-1.0, 1.0, ((ij.x + ij.y) & 1) == 0), u.edges > 1.5);
+    let k = (dir * l.x + l.y) * 0.70710678;                      // signed distance to the cut
+    if (abs(k) < de) { de = abs(k); nrm = vec2f(dir, 1.0) * 0.70710678 * select(1.0, -1.0, k > 0.0); }
+  }
+  let bw = max(u.bevelW * tw, 2.0);
+  let facet = 1.0 - smoothstep(bw - 0.6, bw + 0.6, de);
+  // the pane itself is never perfectly level: each one shifts what is behind it a little its own way
+  let tilt = (vec2f(hsh(ij, 5u), hsh(ij, 6u)) - 0.5) * u.refr * 0.16 * tw;
+  let bend = -nrm * u.refr * 0.55 * tw;
+  let flatc = edgeSample(src, rd + tilt, om, true);
+  let fg = edgeSample(src, rd + tilt + bend, om, true);
+  let fr = edgeSample(src, rd + tilt + bend * 0.93, om, true);   // glass splits colors where it bends most
+  let fb = edgeSample(src, rd + tilt + bend * 1.07, om, true);
+  var col = mix(flatc, vec4f(fr.r, fg.g, fb.b, max(fg.a, max(fr.a, fb.a))), facet);
+  // light from the top left: each facet is evenly lit or shaded by the way it faces
+  let face = dot(nrm, vec2f(-0.6, -0.8));
+  var lit = facet * max(face, 0.0) * 0.30;
+  var dark = facet * max(-face, 0.0) * 0.42;
+  // the ridge catches a thin line of light, the joint between panes is a thin dark line
+  let lw = max(tw * 0.008, 0.75);
+  lit += (1.0 - smoothstep(lw * 0.5, lw * 0.5 + 1.0, abs(de - bw))) * (0.22 + 0.45 * max(face, 0.0));
+  dark = max(dark, (1.0 - smoothstep(lw * 0.5, lw * 0.5 + 1.0, de)) * 0.6);
+  // a window's reflection: a wide and a narrow slanted band with clear edges, on the flat middle only, a little different on each pane
+  let sx = (l.x + l.y * 0.55) / tw + (hsh(ij, 7u) - 0.5) * 0.5;
+  let aa = 1.5 / tw;
+  let band = smoothstep(-0.20 - aa, -0.20 + aa, sx) * (1.0 - smoothstep(0.04 - aa, 0.04 + aa, sx)) + smoothstep(0.10 - aa, 0.10 + aa, sx) * (1.0 - smoothstep(0.15 - aa, 0.15 + aa, sx));
+  lit += (1.0 - facet) * (0.03 + band * mix(0.13, 0.03, clamp(l.y / tw + 0.5, 0.0, 1.0)));
+  // the light and the shade belong to the glass, so they show over see-through parts of the picture too
+  lit = min(lit, 1.0);
+  let shaded = vec4f(col.rgb * (1.0 - dark), dark + col.a * (1.0 - dark));
+  return vec4f(vec3f(lit) + shaded.rgb * (1.0 - lit), lit + shaded.a * (1.0 - lit));
 }`,
     });
     return { image };

@@ -8,7 +8,7 @@ Draws the sound you wire in as a glowing picture that moves with it, and gives t
 
 1. Wire a sound (a clip, the microphone or a synth) into Sound. The picture starts moving at once.
 2. Pick a Style: a line, a ring, pitch bars, a stereo trace, or a 3D landscape of the last moments.
-3. Raise Input boost if the picture is small, and Glow for a brighter light.
+3. Raise Input boost for a taller wave, and Glow for a brighter light. Auto level keeps quiet and loud sounds the same size.
 4. To let another node follow the sound (for example the spiral's Edge wobble), wire Wave into it.
 
 ## Needs to be wired
@@ -22,6 +22,7 @@ Draws a sound as a glowing picture: its wave, a ring, a stereo trace, pitch bars
 ## Settings
 
 - **Input boost**: How big the picture is drawn. Starts at 6 dB. Goes from -24 to 48.
+- **Auto level**: Turns a quiet sound up and a loud one down before Input boost, so a phone microphone draws as big a wave as a song. Off: a quiet sound draws a small wave. A switch, on to start with.
 - **Style**: Stereo XY: left sound goes across, right sound goes up and down (a mono sound is a diagonal line). Bars: low pitches on the left, high on the right. Choices: Line; Filled; Mirrored; Dots; Ring; Stereo XY; Bars; Pitch ring; 3D waterfall; 3D stereo tunnel. Starts as Line.
 - **Time shown ms**: How much sound fits across the screen. Short: single waves. Long: the outline of the sound. Starts at 25. Goes from 2 to 250.
 - **Steady** _(advanced)_: Starts the picture where the wave crosses zero going up, so a held note stands still. A switch, on to start with.
