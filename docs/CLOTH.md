@@ -10,7 +10,7 @@ Real-time cloth that behaves the same every time you play, scrub or export. Thre
 4. Press **Put in a 3D Scene** (in the Flag's settings, or its right-click menu) to stand the flag next to other 3D models. The picture travels with the 3D Model wire and shows in the scene too.
 5. On a phone set **Quality** to Phone (about 20 x 20 points of cloth). High looks smoothest (about 60 x 40).
 
-The flag is simulated from frame 0 and every frame is kept, so playing, scrubbing and exporting always show the same flag. With Loop on it starts over at every loop.
+The flag is simulated from frame 0 and every frame is kept, so playing, scrubbing and exporting always show the same flag. With Loop on it repeats every loop; Loop seam (Advanced, under Quality) is Blend by default, which eases the last moments into the first so there is no jump.
 
 ## Cape: how to use it
 

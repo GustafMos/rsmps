@@ -7,8 +7,8 @@ import type { NodeGpu, ProcessCtx, ProcessView } from '../../types';
 import { colliderFrom, type ColliderData } from './collider';
 import { emitterFrom } from './emitter';
 import { slowFrom, type SlowData } from './slow';
-import { PackedPlayer, PointsSolver, slotLayout, type PointsGpuTextures, type SimAlloc } from './solver';
-import { specSignature, warmSteps, type PointsSimSpec } from './spec';
+import { PackedPlayer, PointsSolver, slotLayout, type PointsGpuTextures, type PointsSnapshot, type SimAlloc } from './solver';
+import { dissolveAt, specSignature, warmSteps, type PointsSimSpec } from './spec';
 
 export const POINTS_CACHE_MAX_BYTES = 640 * 1024 * 1024;
 const CHUNK_BYTES = 24 * 1024 * 1024;
@@ -36,7 +36,8 @@ export function cacheEstimate(spec: PointsSimSpec, frames: number): { frames: nu
 
 const countedAlloc = (gpu: NodeGpu): SimAlloc => ({ create: (d) => gpu.createBuffer(d, 'points-sim'), destroy: (b) => gpu.destroyBuffer(b), createTexture: (d) => gpu.createTexture(d, 'points-sim'), destroyTexture: (t) => gpu.destroyTexture(t) });
 
-export async function runPointsCache(job: ProcessCtx, spec0: PointsSimSpec, sig: string): Promise<{ meta: Record<string, unknown> }> {
+/** `loopFrames` > 0: the loop seam is blended, as the live node does it (`spec` then already carries `loopSteps` for a flowing fountain). */
+export async function runPointsCache(job: ProcessCtx, spec0: PointsSimSpec, sig: string, loopFrames = 0): Promise<{ meta: Record<string, unknown> }> {
   let spec = spec0;
   const frames = Math.max(1, job.frames);
   const cap = slotLayout(spec.maxPoints).cap;
@@ -74,6 +75,9 @@ export async function runPointsCache(job: ProcessCtx, spec0: PointsSimSpec, sig:
   if (collider) spec = { ...spec, collide: true };
   spec = { ...spec, slow: !!slow };
   const solver = new PointsSolver(job.gpu.device, spec, emitter, slow || collider ? countedAlloc(job.gpu as unknown as NodeGpu) : undefined, collider, null, slow);
+  // a set-up that is not periodic dissolves into frame 0 at the end of the loop: keep a copy of it
+  const dissolves = loopFrames > 0 && !spec.loopSteps;
+  let zero: PointsSnapshot | null = null;
   try {
     await solver.advance(warmSteps(spec));
     let chunk = new Uint32Array(Math.min(l.perChunk, frames) * cap * 3);
@@ -82,7 +86,10 @@ export async function runPointsCache(job: ProcessCtx, spec0: PointsSimSpec, sig:
     for (let f = 0; f < frames; f++) {
       await job.yield();
       if (f > 0) await solver.advance(Math.max(1, spec.substeps));
-      chunk.set(await solver.readPacked(), inChunk * cap * 3);
+      if (f === 0 && dissolves) zero = solver.snapshot(true);
+      const u = zero ? dissolveAt(spec, loopFrames, f) : 0;
+      if (u > 0) solver.dissolve(zero!, u);
+      chunk.set(await solver.readPacked(u > 0), inChunk * cap * 3);
       inChunk++;
       if (inChunk === l.perChunk || f === frames - 1) {
         job.store.array(`c${ci++}`, chunk.slice(0, inChunk * cap * 3));
@@ -92,6 +99,7 @@ export async function runPointsCache(job: ProcessCtx, spec0: PointsSimSpec, sig:
       job.progress((f + 1) / frames, `Frame ${f + 1} of ${frames}`, { frame: f + 1, frames, bytes: (f + 1) * l.frameBytes });
     }
   } finally {
+    if (zero) solver.freeSnapshot(zero);
     solver.dispose();
   }
   const meta: PointsCacheMeta = { sig, frames, perChunk: l.perChunk, chunks: l.chunks, cap };

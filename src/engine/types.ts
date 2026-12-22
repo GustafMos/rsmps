@@ -1868,6 +1868,8 @@ export interface ProcessCtx<P extends ParamSchema = ParamSchema> {
   readonly frames: number;
   readonly duration: number;
   readonly loop: boolean;
+  /** Master loop length in seconds (absent = `duration`). */
+  readonly loopSeconds?: number;
   /** Frame size at full resolution. */
   readonly canvas: { width: number; height: number };
   /** Batch item this run is for. */

@@ -176,6 +176,7 @@ also proves the WGSL is valid.
 - **Rule: animate from `phase`, which is the master loop.** A node that needs a count of frames or seconds per loop (a seeded sequence, a wrap, a
   simulation that starts over at the seam) reads `time.loopFrames` / `time.loopSeconds`, never `time.duration`. Read `duration` only for "how long the
   project runs" (a clip that spans the project, cue times, an estimate of frames to cache, a bake).
+- **Loop seam** (param `loopSeam` of Simulate Points, Smoke & Fire 3D, Explosion 3D, Flag, Cape; `blend` for new nodes, `absent: 'restart'` so older projects are unchanged; numbers in `lib/loop-seam.ts`, tests `lib/loop-seam.test.ts`). A simulation cannot run round a loop, so: a flowing Simulate Points fountain is made periodic (`loopSteps` in the spec: births, random numbers, slots and the swirl drift are counted within the loop); its other set-ups dissolve into frame 0 at the output; the gases mix their last frames with packed states kept from the warm-up; the cloths show run frame X + f and ease the last X frames into run frames 0..X-1. Stored caches add the loop length to their signature only when blending. A new simulation node that loops should offer the same setting.
 - `ctx.pull(input, { duration, loop })` (Repeat) gives its input another clock: inside it the overridden `duration` IS the loop (the master loop is
   dropped for that scope), so Repeat is unchanged.
 - **Repeat / Loop Group timing** (`lib/own-loop.ts`). Hold loop length on (`holdLength`, the default for new nodes): it starts over every `length`

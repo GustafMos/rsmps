@@ -1,4 +1,5 @@
 import { uncountedAlloc, settleGpu } from '../../gpu/gpu';
+import { seamAt, seamFrames, smooth01 } from '../loop-seam';
 /**
  * Gas: a 3D grid fluid on the GPU (compute shaders) for fire, smoke, steam and explosions.
  *
@@ -6,6 +7,9 @@ import { uncountedAlloc, settleGpu } from '../../gpu/gpu';
  *   S = (smoke density, temperature, fuel, burn rate of this step)      V = (velocity xyz in CELLS per second, 0)
  * Everything is simulated in cell units (one cell = 1), so the look does not depend on the grid size or on the node's Size:
  * the node converts world units (wind in units per second) with the cell size.
+ *
+ * Loop seam: a gas cannot run round a loop, so with Loop seam = Blend the last frames of the loop are mixed with states of the warm-up
+ * (see `gasSeam`), which costs one small pass per frame there and no extra steps. The stored state is never touched by it.
  *
  * One step (`dt = 1 / fps`, always the same, so frame k is a pure function of the settings and k):
  *   react    sources (a soft ellipsoid at the source, a burst for explosions), burning (fuel -> heat + smoke), cooling, buoyancy,
@@ -408,8 +412,64 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
 }
 `;
 
-type Kernel = 'react' | 'curl' | 'confine' | 'diverge' | 'jacobi' | 'project' | 'advV' | 'advS1' | 'advS2' | 'pack';
-const CODE: Record<Kernel, string> = { react: K_REACT, curl: K_CURL, confine: K_CONFINE, diverge: K_DIVERGE, jacobi: K_JACOBI, project: K_PROJECT, advV: K_ADVV, advS1: K_ADVS1, advS2: K_ADVS2, pack: K_PACK };
+// The loop seam (see GasRun): states of the warm-up are kept packed (density + heat as two half floats, velocity as three signed bytes
+// of the 90 cells per second limit), and a frame near the end of the loop is mixed with one of them. misc2.z = how far (k), misc2.w =
+// whether there is a state to mix with (0 = it is the empty box).
+const K_KEEP_S = /* wgsl */ `
+@group(0) @binding(1) var<storage, read> S: array<vec4f>;
+@group(0) @binding(2) var<storage, read_write> Out: array<u32>;
+${WG}
+fn main(@builtin(global_invocation_id) gid: vec3u) {
+  ${GUARD}
+  Out[id] = pack2x16float(S[id].xy);
+}
+`;
+
+const K_KEEP_V = /* wgsl */ `
+@group(0) @binding(1) var<storage, read> V: array<vec4f>;
+@group(0) @binding(2) var<storage, read_write> Out: array<u32>;
+${WG}
+fn main(@builtin(global_invocation_id) gid: vec3u) {
+  ${GUARD}
+  Out[id] = pack4x8snorm(vec4f(V[id].xyz / 90.0, 0.0));
+}
+`;
+
+const K_MIX_S = /* wgsl */ `
+@group(0) @binding(1) var<storage, read> S: array<vec4f>;
+@group(0) @binding(2) var<storage, read> H: array<u32>;
+@group(0) @binding(3) var<storage, read_write> Out: array<vec4f>;
+${WG}
+fn main(@builtin(global_invocation_id) gid: vec3u) {
+  ${GUARD}
+  let s = S[id];
+  var h = vec2f(0.0);
+  if (P.misc2.w > 0.5) { h = unpack2x16float(H[id]); }
+  Out[id] = vec4f(mix(s.xy, h, P.misc2.z), s.zw * (1.0 - P.misc2.z));
+}
+`;
+
+const K_MIX_V = /* wgsl */ `
+@group(0) @binding(1) var<storage, read> V: array<vec4f>;
+@group(0) @binding(2) var<storage, read> H: array<u32>;
+@group(0) @binding(3) var<storage, read_write> Out: array<vec4f>;
+${WG}
+fn main(@builtin(global_invocation_id) gid: vec3u) {
+  ${GUARD}
+  let v = V[id].xyz;
+  var h = vec3f(0.0);
+  if (P.misc2.w > 0.5) { h = unpack4x8snorm(H[id]).xyz * 90.0; }
+  Out[id] = vec4f(mix(v, h, P.misc2.z), 0.0);
+}
+`;
+
+type Kernel = 'react' | 'curl' | 'confine' | 'diverge' | 'jacobi' | 'project' | 'advV' | 'advS1' | 'advS2' | 'pack' | 'keepS' | 'keepV' | 'mixS' | 'mixV';
+const CODE: Record<Kernel, string> = { react: K_REACT, curl: K_CURL, confine: K_CONFINE, diverge: K_DIVERGE, jacobi: K_JACOBI, project: K_PROJECT, advV: K_ADVV, advS1: K_ADVS1, advS2: K_ADVS2, pack: K_PACK, keepS: K_KEEP_S, keepV: K_KEEP_V, mixS: K_MIX_S, mixV: K_MIX_V };
+
+/** Most bytes of kept warm-up states one run may hold for the loop seam. */
+export const SEAM_BYTES = 64 * 1024 * 1024;
+/** A copy of the state at the start of the loop is kept when it is not larger than this (High quality with a tall box can be). */
+export const SNAPSHOT_BYTES = 96 * 1024 * 1024;
 
 const UNIFORM_FLOATS = 44;
 /** Steps recorded into one submit: each gets its own 256-byte slot of the uniform buffer (the offset binding alignment). */
@@ -455,6 +515,12 @@ export class GasSolver {
   private si = 0;
   private groups = new Map<string, GPUBindGroup>();
   private gone = false;
+  /** The state at one step (all that one step hands to the next: velocity, field, the pressure guess), see `keepSnapshot`. */
+  private snap: { V: GPUBuffer; S: GPUBuffer; P: GPUBuffer; steps: number; key: string } | null = null;
+  /** Packed states of the warm-up by step number, for the loop seam. */
+  private kept = new Map<number, { S: GPUBuffer; V: GPUBuffer | null }>();
+  private seamUni: GPUBuffer | null = null;
+  private seamNone: GPUBuffer | null = null;
 
   constructor(device: GPUDevice, spec: GasSpec, alloc?: GasAlloc) {
     this.device = device;
@@ -594,13 +660,105 @@ export class GasSolver {
     }
   }
 
+  private buffer(bytes: number, label: string): GPUBuffer {
+    return this.alloc.create({ size: Math.max(16, bytes), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST, label });
+  }
+
+  private dispatch(enc: GPUCommandEncoder, kernel: Kernel, uni: GPUBuffer, bufs: GPUBuffer[]): void {
+    const pipe = pipelineFor(this.device, kernel);
+    const pass = enc.beginComputePass({ label: `gas ${kernel}` });
+    pass.setPipeline(pipe);
+    pass.setBindGroup(0, this.device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: uni } }, ...bufs.map((buffer, i) => ({ binding: i + 1, resource: { buffer } }))] }));
+    pass.dispatchWorkgroups(Math.ceil(this.spec.nx / 4), Math.ceil(this.spec.ny / 4), Math.ceil(this.spec.nz / 4));
+    pass.end();
+  }
+
+  /** Bytes a copy of the state takes. */
+  get snapshotBytes(): number {
+    return this.cells * 36;
+  }
+
+  /** Keep a copy of the state as it is now (`key`: what fed it), replacing the last one. Nothing when it would be larger than `SNAPSHOT_BYTES`. */
+  keepSnapshot(key: string): void {
+    if (this.snapshotBytes > SNAPSHOT_BYTES) return;
+    this.snap ??= { V: this.buffer(this.cells * 16, 'gas snapshot V'), S: this.buffer(this.cells * 16, 'gas snapshot S'), P: this.buffer(this.cells * 4, 'gas snapshot P'), steps: 0, key: '' };
+    this.snap.steps = this.steps;
+    this.snap.key = key;
+    const enc = this.device.createCommandEncoder({ label: 'gas snapshot' });
+    enc.copyBufferToBuffer(this.V[this.vi], 0, this.snap.V, 0, this.cells * 16);
+    enc.copyBufferToBuffer(this.S[this.si], 0, this.snap.S, 0, this.cells * 16);
+    enc.copyBufferToBuffer(this.Pr[0], 0, this.snap.P, 0, this.cells * 4);
+    this.device.queue.submit([enc.finish()]);
+  }
+
+  /** Go back to the kept copy when it was made from the same things. The same numbers as stepping there again from empty. */
+  restoreSnapshot(key: string, upTo: number): boolean {
+    const s = this.snap;
+    if (!s || s.key !== key || s.steps > upTo) return false;
+    const enc = this.device.createCommandEncoder({ label: 'gas restore' });
+    enc.copyBufferToBuffer(s.V, 0, this.V[this.vi], 0, this.cells * 16);
+    enc.copyBufferToBuffer(s.S, 0, this.S[this.si], 0, this.cells * 16);
+    enc.copyBufferToBuffer(s.P, 0, this.Pr[0], 0, this.cells * 4);
+    this.device.queue.submit([enc.finish()]);
+    this.steps = s.steps;
+    return true;
+  }
+
+  /** Is the state of step `step` kept (with its velocity, when asked)? */
+  hasKept(step: number, velocity: boolean): boolean {
+    const k = this.kept.get(step);
+    return !!k && (!velocity || !!k.V);
+  }
+
+  /** Keep the state as it is now, packed, under its step number. */
+  keepState(velocity: boolean): void {
+    let k = this.kept.get(this.steps);
+    if (!k) this.kept.set(this.steps, (k = { S: this.buffer(this.cells * 4, 'gas seam S'), V: null }));
+    if (velocity && !k.V) k.V = this.buffer(this.cells * 4, 'gas seam V');
+    const enc = this.device.createCommandEncoder({ label: 'gas keep' });
+    this.dispatch(enc, 'keepS', this.uni, [this.S[this.si], k.S]);
+    if (k.V) this.dispatch(enc, 'keepV', this.uni, [this.V[this.vi], k.V]);
+    this.device.queue.submit([enc.finish()]);
+  }
+
+  /**
+   * The current state mixed `k` of the way to the kept state of step `step` (nothing kept under it, as for a step at or before 0: toward
+   * the empty box). Written into buffers the next step overwrites anyway, so it costs no memory and the state itself is untouched.
+   */
+  mix(step: number, k: number, velocity: boolean): { field: GPUBuffer; velocity: GPUBuffer } {
+    const from = this.kept.get(step);
+    this.seamUni ??= this.alloc.create({ size: UNIFORM_FLOATS * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST, label: 'gas seam uniforms' });
+    this.seamNone ??= this.buffer(16, 'gas seam none');
+    const enc = this.device.createCommandEncoder({ label: 'gas mix' });
+    const u = this.uniforms(this.steps);
+    u[42] = k;
+    const write = (has: boolean) => {
+      u[43] = has ? 1 : 0;
+      this.device.queue.writeBuffer(this.seamUni!, 0, u as BufferSource);
+    };
+    const field = this.S[(this.si + 1) % 3];
+    write(!!from);
+    this.dispatch(enc, 'mixS', this.seamUni, [this.S[this.si], from?.S ?? this.seamNone, field]);
+    this.device.queue.submit([enc.finish()]);
+    let vel = this.V[this.vi];
+    if (velocity) {
+      vel = this.V[1 - this.vi];
+      const enc2 = this.device.createCommandEncoder({ label: 'gas mix velocity' });
+      // a state kept without its velocity (no room): only the current velocity, dying away
+      if (from && !from.V) write(false);
+      this.dispatch(enc2, 'mixV', this.seamUni, [this.V[this.vi], from?.V ?? this.seamNone, vel]);
+      this.device.queue.submit([enc2.finish()]);
+    }
+    return { field, velocity: vel };
+  }
+
   /** Wait until the queued steps are done (call now and then during a long run so work does not pile up). */
   async idle(): Promise<void> {
     await this.device.queue.onSubmittedWorkDone();
   }
 
-  /** The current field packed to 8 bits (density, temperature) per cell: 2 bytes per cell. */
-  async readPacked(): Promise<Uint8Array> {
+  /** The current field (or `from`, a mixed one) packed to 8 bits (density, temperature) per cell: 2 bytes per cell. */
+  async readPacked(from: GPUBuffer = this.field): Promise<Uint8Array> {
     const bytes = this.cells * 4;
     const out = this.alloc.create({ size: Math.max(16, bytes), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC, label: 'gas pack' });
     const stage = this.alloc.create({ size: Math.max(16, bytes), usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST, label: 'gas pack read' });
@@ -610,7 +768,7 @@ export class GasSolver {
       pass.setPipeline(pipelineFor(this.device, 'pack'));
       pass.setBindGroup(0, this.device.createBindGroup({
         layout: pipelineFor(this.device, 'pack').getBindGroupLayout(0),
-        entries: [{ binding: 0, resource: { buffer: this.uni } }, { binding: 1, resource: { buffer: this.field } }, { binding: 2, resource: { buffer: out } }],
+        entries: [{ binding: 0, resource: { buffer: this.uni } }, { binding: 1, resource: { buffer: from } }, { binding: 2, resource: { buffer: out } }],
       }));
       pass.dispatchWorkgroups(Math.ceil(this.spec.nx / 4), Math.ceil(this.spec.ny / 4), Math.ceil(this.spec.nz / 4));
       pass.end();
@@ -652,6 +810,10 @@ export class GasSolver {
     if (this.gone) return;
     this.gone = true;
     for (const b of [...this.V, ...this.S, ...this.Pr, this.D, this.C, this.E, this.Sol, this.uni]) this.alloc.destroy(b);
+    for (const b of [this.snap?.V, this.snap?.S, this.snap?.P, this.seamUni, this.seamNone]) if (b) this.alloc.destroy(b);
+    for (const k of this.kept.values()) for (const b of [k.S, k.V]) if (b) this.alloc.destroy(b);
+    this.kept.clear();
+    this.snap = null;
     this.groups.clear();
   }
 }
@@ -663,6 +825,31 @@ export function hashFloats(a: Float32Array | null): string {
   let h = 2166136261;
   for (let i = 0; i < u.length; i++) h = Math.imul(h ^ u[i], 16777619);
   return `${a.length}:${h >>> 0}`;
+}
+
+/** How a run blends over the seam of a loop of `loop` frames: the last `frames` frames are mixed with warm-up states `first`..warmup-1. */
+export interface GasSeam {
+  loop: number;
+  frames: number;
+  first: number;
+  /** The velocity of those states is kept too (something reads the velocity and there is room). */
+  velocity: boolean;
+}
+
+/**
+ * Frame f of a loop is state(warmup + f). Over the last frames it is mixed with state(warmup + f - loop), which the warm-up passes
+ * through (or the empty box, before step 0: a fire from nothing and an explosion fade out). When the states would take more than
+ * `SEAM_BYTES` the blend is made shorter.
+ */
+export function gasSeam(spec: GasSpec, loopFrames: number, velocity = false): GasSeam | null {
+  if (loopFrames <= 0) return null;
+  const cells = spec.nx * spec.ny * spec.nz;
+  const W = spec.warmup;
+  let frames = seamFrames(spec.fps, loopFrames);
+  const room = Math.floor(SEAM_BYTES / (cells * 4));
+  if (Math.min(frames, Math.max(0, W - 1)) > room) frames = Math.max(1, room);
+  const first = Math.max(1, W - frames);
+  return { loop: loopFrames, frames, first, velocity: velocity && (W - first) * cells * 8 <= SEAM_BYTES };
 }
 
 /**
@@ -678,10 +865,14 @@ export class GasRun {
   get frame(): number {
     return this.solver.steps - this.solver.spec.warmup;
   }
+  private seam: GasSeam | null = null;
+  private emission: Float32Array | null | undefined;
   private queue: Promise<void> = Promise.resolve();
   /** Bring the run to `frame`. Calls are served one after another, so two renders never step the same solver at once. */
-  ensure(frame: number, emission?: Float32Array | null, solid?: Float32Array | null): Promise<void> {
+  ensure(frame: number, emission?: Float32Array | null, solid?: Float32Array | null, seam: GasSeam | null = null): Promise<void> {
     const job = this.queue.then(() => {
+      this.seam = seam;
+      this.emission = emission;
       if (solid !== undefined && solid !== this.lastSolid) {
         // the solid things of THIS frame wall the air for every step it takes; the same frame again with other things: build again from empty
         const key = hashFloats(solid);
@@ -708,13 +899,44 @@ export class GasRun {
   /** Fingerprint of the points' emission used for the last step taken. */
   private emissionKey = '';
   private async advance(frame: number): Promise<void> {
-    const need = this.solver.spec.warmup + Math.max(0, frame);
-    if (this.solver.steps > need) this.solver.reset();
-    while (this.solver.steps < need) {
-      const chunk = Math.min(16, need - this.solver.steps);
-      this.solver.step(chunk);
-      await this.solver.idle();
+    const s = this.solver;
+    const W = s.spec.warmup;
+    const need = W + Math.max(0, frame);
+    const seam = this.seam;
+    let missing = false;
+    if (seam) for (let n = seam.first; n < W; n++) if (!s.hasKept(n, seam.velocity)) missing = true;
+    // The copy of the start of the loop. Points feeding a project from before the Loop seam setting keep the old rebuild (which steps
+    // without them after a reset), so those pictures do not change.
+    const copy = W > 0 && (!s.spec.pts || !!seam);
+    const key = `${this.emissionKey}|${this.solidKey}`;
+    if (s.steps > need || (missing && s.steps > 0)) {
+      if (!(copy && !missing && s.restoreSnapshot(key, need))) {
+        s.reset();
+        // reset empties the points' emission: put this frame's back
+        if (seam && this.emission !== undefined) s.setEmission(this.emission);
+      }
     }
+    while (s.steps < need) {
+      let chunk = Math.min(16, need - s.steps);
+      // stop on the way at the states to keep and at the start of the loop
+      if (s.steps < W) {
+        const stop = seam && s.steps + 1 >= seam.first ? s.steps + 1 : Math.min(W, seam ? seam.first : W);
+        chunk = Math.min(chunk, stop - s.steps);
+      }
+      s.step(chunk);
+      if (seam && s.steps >= seam.first && s.steps < W) s.keepState(seam.velocity);
+      if (copy && s.steps === W) s.keepSnapshot(key);
+      await s.idle();
+    }
+  }
+
+  /** What to draw for loop frame `frame` (after `ensure`): the state itself, or near the end of a blended loop the mix. */
+  output(frame: number, velocity: boolean): { field: GPUBuffer; velocity: GPUBuffer } {
+    const s = this.solver;
+    const seam = this.seam;
+    const u = seam ? seamAt(seam.loop, Math.max(0, frame), seam.frames) : 0;
+    if (u <= 0) return { field: s.field, velocity: s.velocity };
+    return s.mix(s.spec.warmup + frame - seam!.loop, smooth01(u), velocity);
   }
 }
 

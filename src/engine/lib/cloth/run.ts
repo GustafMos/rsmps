@@ -4,9 +4,12 @@
  * project frame 0, steps once per frame with a fixed step, and keeps every simulated frame. Scrubbing back only looks a frame up;
  * jumping ahead steps through the frames in between (their inputs are fetched with `inputsAt`, in order). Anything the cloth depends
  * on is part of the signature, so a change starts a new run from frame 0; a project that loops simply asks for frame 0 again.
+ * With Loop seam = Blend (`blendedPositions`) loop frame f shows run frame X + f, and the last X frames of the loop are eased toward run
+ * frames 0..X-1, so the loop runs on into its start with no jump and no second simulation.
  * Memory: positions of every frame are kept as Float32 (3 numbers per particle) up to a byte budget per run; past the budget the
  * run holds its last frame. Runs are shared by signature and the least recently used are dropped.
  */
+import { seamAt, smooth01 } from '../loop-seam';
 import { QUALITY } from './presets';
 import { DeviceReplacedError } from '../../gpu/gpu';
 import { Cloth } from './solver';
@@ -245,6 +248,27 @@ export class ClothRun {
     return this.frames[Math.max(0, Math.min(this.frontier, Math.floor(k)))] ?? (this.initial ? Float32Array.from(this.initial) : null);
   }
 }
+
+/**
+ * The cloth of loop frame `frame` of a loop of `loop` frames, blended over the seam across `X` frames (0 = not blended: run frame `frame`).
+ * Blended, `inputsAt(k)` must give the inputs of loop frame `seamInputFrame(k, loop, X)`. A run too short to hold X more frames than the
+ * loop (`maxFrames`) is shown unblended.
+ */
+export async function blendedPositions(run: ClothRun, frame: number, loop: number, X: number, inputsAt: (k: number) => Promise<ClothFrame> | ClothFrame): Promise<Float32Array | null> {
+  if (X <= 0 || loop + X > run.maxFrames) return run.positions(await run.ensure(frame, inputsAt));
+  const got = await run.ensure(frame + X, inputsAt);
+  const a = run.positions(got);
+  const u = seamAt(loop, frame, X);
+  if (!a || u <= 0) return a;
+  const b = run.positions(frame + X - loop)!;
+  const k = smooth01(u);
+  const out = new Float32Array(a.length);
+  for (let i = 0; i < a.length; i++) out[i] = a[i] + (b[i] - a[i]) * k;
+  return out;
+}
+
+/** The loop frame whose inputs feed run frame `k` when blending: run frame X is loop frame 0. */
+export const seamInputFrame = (k: number, loop: number, X: number): number => (((k - X) % loop) + loop) % loop;
 
 export const clothSignature = (settings: ClothSettings, setupKey: string, wires = ''): string => JSON.stringify([settings, setupKey, wires]);
 

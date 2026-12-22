@@ -20,7 +20,7 @@ is wired into it.
 
 ### Explosion 3D (`explosion-3d`)
 1. Add it. Half a second in, a fireball goes off above the floor, rises and turns into a rolling smoke cloud that fades. Before that it is empty.
-2. **Look**: Fireball, Smoky blast, Dust burst, Custom. **Go off at** is the second it explodes (with Loop on it goes off again every loop).
+2. **Look**: Fireball, Smoky blast, Dust burst, Custom. **Go off at** is the second it explodes (with Loop on it goes off again every loop). With Loop on, **Loop seam** (Advanced, under Quality) is Blend by default: a fire flows back into how the loop began, and leftover smoke of an explosion fades out. Start over jumps straight back.
    **Size**, **Power**, **Position X/Y/Z**.
 3. Advanced settings: Smoke linger, Rise, Swirl, Flash brightness, Sparks (hot specks that fly out and fall; drawn into the same image), and the
    Depth switch as above.
