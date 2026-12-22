@@ -393,17 +393,16 @@ export function patchWgsl(wgsl: string, find: string | RegExp, replace: string |
   return wgsl.replace(find, replace as string);
 }
 
-/** A Material's raster shader reading its pictures through their mip chains when `gAaOn` is set (the Material code stays as it is). */
-export function withFilteredMaps(wgsl: string): string {
-  // a Material without pictures has no picture reads to change
-  if (!wgsl.includes('textureSampleLevel(')) return wgsl;
-  return patchWgsl(
-    wgsl,
-    /if \(fp \* max\(dims\.x, dims\.y\) <= 1\.0\) \{ return unpremul\(textureSampleLevel\((\w+), smp, uv, 0\.0\)\); \}/g,
-    (line, tex) => `if (gAaOn > 0.5) {
+/** The lines a Material's picture read gets (lib/gen-material.ts, `filtered`): through the picture's mip chain when `gAaOn` is set. */
+export const filteredTap = (tex: string): string => `if (gAaOn > 0.5) {
     if (gMeshUv.z > 0.5) { return unpremul(textureSampleGrad(${tex}, smp, uv, gAaMapDx, gAaMapDy)); }
     return unpremul(textureSampleLevel(${tex}, smp, uv, log2(max(fp * max(dims.x, dims.y), 1.0))));
   }
-  ${line}`,
-  );
+  `;
+
+/** The same change made to finished shader text; the 3D Scene asks the generator for it instead, this only guards old text. */
+export function withFilteredMaps(wgsl: string): string {
+  // a Material without pictures has no picture reads to change
+  if (!wgsl.includes('textureSampleLevel(')) return wgsl;
+  return patchWgsl(wgsl, /if \(fp \* max\(dims\.x, dims\.y\) <= 1\.0\) \{ return unpremul\(textureSampleLevel\((\w+), smp, uv, 0\.0\)\); \}/g, (line, tex) => filteredTap(tex) + line);
 }

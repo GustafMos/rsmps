@@ -34,7 +34,7 @@ export default defineNode({
     does: 'A moving water surface in your 3D scene: an endless ocean or a finite pool, with waves that loop exactly. It shows an ocean as soon as you add it, with nothing wired.',
     steps: [
       'Add it. You already see an animated ocean under a sky.',
-      'Pick a Look: Ocean, Calm lake, Stormy sea, Swimming pool, Tropical lagoon or Custom. Wave height, Wind direction and Wave speed change the waves.',
+      'Pick a Look: Ocean, Calm lake, Stormy sea, Swimming pool, Tropical lagoon or Custom. Wave height and Wave speed change the waves; the wind is in Advanced settings.',
       'Inside a 3D Scene: wire 3D Model into the scene, so it mirrors the Sky and the models; wire Water into a Group 3D to make a boat ride it.',
       'To drop things in: select a 3D Object and press Put in water in its Water section (or tick it under Things in the water here). It falls, splashes, sinks a little and floats, rocking with the waves. This wires Physics and a Stack for you.',
     ],
@@ -76,7 +76,7 @@ export default defineNode({
       aka: ['chop', 'small waves', 'detail', 'calm', 'choppy', 'broken reflection'],
       hint: 'Fine ripples on top of the waves, for the 3D Model in a 3D Scene: they break up what the water mirrors and fade with distance. 0 = smooth between the waves. Things floating ride the waves only.',
     },
-    windDeg: { type: 'number', default: 20, min: -180, max: 180, step: 1, scrubSpan: 360, unit: 'deg', label: 'Wind direction', group: 'Waves', hint: 'Which way the waves travel. 0 = rolling toward the camera, 90 = toward the right.' },
+    windDeg: { advanced: true, type: 'number', default: 20, min: -180, max: 180, step: 1, scrubSpan: 360, unit: 'deg', label: 'Wind direction', group: 'Waves', hint: 'Which way the waves travel. 0 = rolling toward the camera, 90 = toward the right.' },
     speed: { type: 'number', default: 1, min: 0, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Wave speed', group: 'Waves', hint: 'How many big waves pass by (smaller waves go faster). Counted per loop it is a whole number, so it loops exactly. 0 = frozen.' },
     waveSize: { type: 'number', default: OCEAN.size, min: 0.02, max: 40, step: 0.05, scrubSpan: 20, label: 'Wave size', group: 'Waves', hint: 'Distance from one big wave to the next, in scene units.', visibleIf: custom },
     choppy: { type: 'number', default: OCEAN.choppy, min: 0, max: 1, step: 0.01, label: 'Choppiness', group: 'Waves', hint: '0 = soft rolling waves, 1 = sharp, pointed crests.', visibleIf: custom },

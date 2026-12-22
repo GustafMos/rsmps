@@ -7,7 +7,7 @@ A moving water surface in your 3D scene: an endless ocean or a finite pool, with
 ## How to use
 
 1. Add it. You already see an animated ocean under a sky.
-2. Pick a Look: Ocean, Calm lake, Stormy sea, Swimming pool, Tropical lagoon or Custom. Wave height, Wind direction and Wave speed change the waves.
+2. Pick a Look: Ocean, Calm lake, Stormy sea, Swimming pool, Tropical lagoon or Custom. Wave height and Wave speed change the waves; the wind is in Advanced settings.
 3. Inside a 3D Scene: wire 3D Model into the scene, so it mirrors the Sky and the models; wire Water into a Group 3D to make a boat ride it.
 4. To drop things in: select a 3D Object and press Put in water in its Water section (or tick it under Things in the water here). It falls, splashes, sinks a little and floats, rocking with the waves. This wires Physics and a Stack for you.
 
@@ -26,7 +26,7 @@ An ocean, lake or swimming pool with moving waves, foam, sky reflections and sun
 - **Water depth** _(advanced)_: How far down the bottom is. You see it when you wire a picture into “Seen through the water”, in a pool, and in the lagoon look. Starts at 2. Goes from 0.1 to 30.
 - **Wave height**: How tall the waves are compared with the chosen look (1 = as the look is). 0 is flat water. Starts at 1. Goes from 0 to 4.
 - **Ripples**: Fine ripples on top of the waves, for the 3D Model in a 3D Scene: they break up what the water mirrors and fade with distance. 0 = smooth between the waves. Things floating ride the waves only. Starts at 0.35. Goes from 0 to 1.
-- **Wind direction**: Which way the waves travel. 0 = rolling toward the camera, 90 = toward the right. Starts at 20 degrees. Goes from -180 to 180.
+- **Wind direction** _(advanced)_: Which way the waves travel. 0 = rolling toward the camera, 90 = toward the right. Starts at 20 degrees. Goes from -180 to 180.
 - **Wave speed**: How many big waves pass by (smaller waves go faster). Counted per loop it is a whole number, so it loops exactly. 0 = frozen. Starts at 1 cycles per loop, or per second (the unit button). Goes from 0 to 8, whole numbers only.
 - **Wave size**: Distance from one big wave to the next, in scene units. Starts at 7. Goes from 0.02 to 40.
 - **Choppiness**: 0 = soft rolling waves, 1 = sharp, pointed crests. Starts at 0.55. Goes from 0 to 1.
