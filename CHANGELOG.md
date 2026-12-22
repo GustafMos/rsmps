@@ -32,6 +32,9 @@ Turn a project into a web page, every speed per loop or per second, Paint Out, a
 - While playing, effects that look back in time (Echo, Time Offset, Infinite Zoom delay, Frame Blend) show the exact frame, the same as paused and in exports. New "Live delay" under Advanced settings on them: By pictures or By the clock, for live sources.
 - Live masks and trackers now fit fast movement: on a live source the picture waits a few frames for Person Mask, AI Mask, Body Pose, Face Capture, Detect Faces, Animal Pose, Find Objects and Marker Camera, instead of the result trailing behind. New advanced setting "Hold picture" on each of them (on by default; off = the picture is never late and the result trails a little).
 
+- **Simulate Points**: Bump into picture now follows the picture as it changes (a moving shape, a video, a live camera) instead of using it as it was at the start. A still picture behaves and costs exactly as before. Re-run Cache simulation on projects that cached with a moving picture.
+- **Simulate Points**: a camera, video or moving shape wired into Born from, Slow down on picture or Pull into shape now feeds the running simulation. Points that are alive carry on and new ones are born where the source is now. Before, a live source restarted the whole simulation on every frame, which was very slow. Changing a setting, or going back in time, still restarts it. Projects with an animated source in these inputs will look different, because the source used to be taken as it was at the start.
+
 ### Fixed
 - Blur of 16 px and more was narrower sideways than up and down. Big blurs, Bloom and Glow are now even, so they look a little wider sideways.
 - Contour Lines in "subject" mode draws round rings at big Ring reach values.

@@ -1,4 +1,5 @@
 import type { Try, TrySpec } from '../types';
+import { TRIES as BETA2 } from './0.90.0-beta.2';
 
 const moving = (): TrySpec => ({ id: 'n', type: 'noise', label: 'Moving picture', params: { evolution: 1.5 } });
 /** A made-up near thing over a floor: the same shapes serve as picture and depth. */
@@ -305,4 +306,23 @@ export const TRIES: Try[] = [
     nodes: [],
     wires: [],
   },
+  (() => {
+    // The beta-2 "Rain onto a picture" chain, with its star sliding left and right.
+    const rain = BETA2.find((t) => t.id === 'b90-2-rain-onto-picture')!;
+    return {
+      ...rain,
+      id: 'b90-46-rain-follows-shape',
+      version: '0.90.0-beta.46',
+      title: 'Rain follows a moving shape',
+      steps: [
+        'Press play. The star slides left and right.',
+        'Watch where new drops are born and where they land as the star moves.',
+        'Scrub to the middle and back.',
+        'Click Rain and change Grip: the rain starts over.',
+      ],
+      expect: 'Drops are born above the star where it is now, land on it, ride along and fall where it has left. No stutter or restart every frame; scrubbing shows the same picture as playing.',
+      nodes: [...rain.nodes, { id: 'slide', type: 'animate', label: 'Slide left and right', params: { wave: 'sine', from: 0.3, to: 0.7 } }],
+      wires: [...rain.wires, 'slide.value>pic.x'],
+    } as Try;
+  })(),
 ];
