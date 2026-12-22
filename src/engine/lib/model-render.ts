@@ -1299,9 +1299,9 @@ function materialDrawWgsl(m: MaterialValue, sky: boolean, through: boolean): str
     // the prologue (colour, normal, object frame, maps, `matSetup`) is the one of the other materials
     const from = FS_MATERIAL.indexOf('  let ins = insts[i.inst];');
     const to = FS_MATERIAL.indexOf('  gSun = fr.sunCol.rgb;');
-    return SHADER + materialRasterWgsl(m, 2, true) + FS_PHYSICAL.replace('__PROLOGUE__', () => FS_MATERIAL.slice(from, to).trim()).replace('__GRADS__', () => (['colorMap', 'normalMap', 'roughnessMap', 'emissionMap', 'packA', 'packB', 'packC'] as const).some((k) => m.maps[k]) ? 'gPlDx = vec3f(dot(a0, dpx), dot(a1, dpx), dot(a2, dpx)) * k;\n  gPlDy = vec3f(dot(a0, dpy), dot(a1, dpy), dot(a2, dpy)) * k;\n  gUvDx = du1; gUvDy = du2;' : '') + (through ? BEHIND_WGSL + FS_PHYSICAL_GLASS : '');
+    return SHADER + sunMaterialWgsl(materialRasterWgsl(m, 2, true)) + FS_PHYSICAL.replace('__PROLOGUE__', () => FS_MATERIAL.slice(from, to).trim()).replace('__GRADS__', () => (['colorMap', 'normalMap', 'roughnessMap', 'emissionMap', 'packA', 'packB', 'packC'] as const).some((k) => m.maps[k]) ? 'gPlDx = vec3f(dot(a0, dpx), dot(a1, dpx), dot(a2, dpx)) * k;\n  gPlDy = vec3f(dot(a0, dpy), dot(a1, dpy), dot(a2, dpy)) * k;\n  gUvDx = du1; gUvDy = du2;' : '') + (through ? BEHIND_WGSL + FS_PHYSICAL_GLASS : '');
   }
-  return SHADER + withSpecularAA(sky ? skyMaterialWgsl(materialRasterWgsl(m, 2, true, through, true)) : materialRasterWgsl(m, 2, true, through, true)) + mirrorSurfaceWgsl(m) + (through ? FS_GLASS : FS_MATERIAL);
+  return SHADER + sunMaterialWgsl(withSpecularAA(sky ? skyMaterialWgsl(materialRasterWgsl(m, 2, true, through, true)) : materialRasterWgsl(m, 2, true, through, true))) + mirrorSurfaceWgsl(m) + (through ? FS_GLASS : FS_MATERIAL);
 }
 
 /** The Material shader with its environment replaced by the wired Sky (so shiny materials reflect it, rough ones show it blurred). */
@@ -1309,6 +1309,24 @@ function skyMaterialWgsl(wgsl: string): string {
   // the soft light of the sky replaces the flat ambient of lambert, plastic / metal and toon
   const own = wgsl.includes('matEnvAt(') ? patchWgsl(wgsl, /fn matEnvAt\(dir: vec3f\) -> vec3f \{[\s\S]*?\n\}/, '') : wgsl;
   return own.replaceAll('amb * ao * vec3f(1.0)', 'ao * skyFill(alb, n)').replaceAll('matEnvAt(', 'skyEnvM(rough, ');
+}
+
+/**
+ * The sun's colour (3D Scene "Sun color") in a Material's shading: what the sun lights in `matShade` is times `gSun`, which the scene's
+ * fragment sets. Done here so `materialWgsl` stays the same text for everyone else.
+ */
+function sunMaterialWgsl(wgsl: string): string {
+  let out = wgsl;
+  for (const [term, lit] of [
+    ['(1.0 - amb) * lit)', '(1.0 - amb) * lit * gSun)'],
+    ['(1.0 - amb) * wdc)', '(1.0 - amb) * wdc * gSun)'],
+    ['(1.0 - amb) * band)', '(1.0 - amb) * band * gSun)'],
+    ['sp * u.mA.z * 4.0', 'sp * u.mA.z * 4.0 * gSun'],
+    ['u.mC.rgb * tr * 0.9 + vec3f(spw)', '(u.mC.rgb * tr * 0.9 + vec3f(spw)) * gSun'],
+    ['vec3f(gl * (0.4 + u.mA.z))', 'vec3f(gl * (0.4 + u.mA.z)) * gSun'],
+    ['vec3f(hl * u.mA.z)', 'vec3f(hl * u.mA.z) * gSun'],
+  ]) out = out.replaceAll(term, lit);
+  return `var<private> gSun: vec3f = vec3f(1.0);\n${out}`;
 }
 
 interface MaterialPipes {

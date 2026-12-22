@@ -93,3 +93,15 @@ it('Sun color: white changes nothing, orange takes blue out of what the sun ligh
     expect(sum(orange, 0) / sum(plain, 0)).toBeGreaterThan(0.95);
   }
 }, T.timeout);
+
+it('Sun color reaches what a Material shades', async () => {
+  const blue = async (model: string, sunColor?: number[]) => {
+    const t = await H();
+    const g = doc(sunColor ? { sunColor } : {});
+    g.nodes.find((n) => n.id === 'm')!.params = { model };
+    const r = await t.engine.evaluate({ graph: g, node: 's', port: 'image', seconds: 0, item: 0, itemCount: 1, proxy: 1, quality: 'final' });
+    expect([...r.errors]).toEqual([]);
+    return (await t.pixels(r.value as ImageValue)).data.reduce((n, v, i) => (i % 4 === 2 ? n + v : n), 0);
+  };
+  for (const model of ['matte', 'clay', 'soft', 'plastic', 'glass', 'toon', 'physical']) expect(await blue(model, [1, 0.5, 0.2, 1]), model).toBeLessThan(await blue(model));
+}, T.timeout);
