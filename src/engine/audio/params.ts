@@ -15,9 +15,10 @@ export function resolveParams(def: AnyNodeDef, raw: Record<string, unknown> | un
     switch (p.type) {
       case 'number': {
         let n = typeof v === 'number' && Number.isFinite(v) ? v : p.default;
+        const perSecond = p.unit === 'cycles' && raw?.[`${key}Rate`] === 'second';
         if (p.min !== undefined) n = Math.max(p.min, n);
         if (p.max !== undefined) n = Math.min(p.max, n);
-        out[key] = p.integer ? Math.round(n) : n;
+        out[key] = p.integer && !perSecond ? Math.round(n) : n;
         break;
       }
       case 'bool':

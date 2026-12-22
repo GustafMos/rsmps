@@ -1,6 +1,7 @@
 import { defineNode } from '../../define';
 import { paletteTexture } from '../../lib/fx-util';
 import { BLEND_THROUGH_MODES, BLEND_THROUGH_PARAM, PICTURE_FIT_PARAM, STOP_PICTURE_MAX, STOP_SOCKETS, stopPictureInputs, stopPlan, stopSummaryNote } from '../../lib/stop-pictures';
+import { rateClock, rateTurns } from '../../lib/rate-clock';
 
 type Rgb = [number, number, number];
 const hex = (h: string): Rgb => [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255];
@@ -78,7 +79,7 @@ export default defineNode({
     },
     bands: { type: 'number', default: 2, min: 0.1, max: 32, softMax: 10, step: 0.1, label: 'Bands', hint: 'How many times the colours repeat from dark to light.' },
     shift: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Shift', hint: 'Slides the colours along. Animate or wire it to move them.' },
-    speed: { type: 'number', default: 1, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Moves per loop', hint: 'Colours flow on their own; 0 = still. Whole numbers loop seamlessly.' },
+    speed: { type: 'number', default: 1, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Speed', aka: ['Moves per loop'], hint: 'Colours flow on their own; 0 = still. Whole numbers loop seamlessly.' },
     hard: { type: 'bool', default: true, label: 'Hard bands', hint: 'On = flat poster-like bands. Off = smooth blend.' },
     blend: { ...BLEND_THROUGH_PARAM, visibleIf: (p) => p.hard === false },
     pictureFit: { ...PICTURE_FIT_PARAM, visibleIf: (p) => p.look === 'custom' },
@@ -93,7 +94,7 @@ export default defineNode({
     const p = ctx.params;
     const colors = p.look === 'custom' ? p.palette : (CYCLE_LOOKS[p.look] ?? WRAPPED_NEON);
     if (colors.length === 0) return { image: ctx.in.image };
-    const motion = p.speed !== 0 ? ctx.time.phase * p.speed : 0; // only read the clock when moving
+    const motion = p.speed !== 0 ? rateTurns(rateClock(ctx.time, p, 'speed')) : 0; // only read the clock when moving
     const plan = stopPlan(p.look === 'custom' ? colors : [], ctx.in, ctx.gpu, ctx.in.image, p.pictureFit);
     const image = ctx.gpu.pass({
       label: 'color-cycle',

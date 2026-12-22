@@ -32,3 +32,27 @@ export function everyText(value: number, loopSeconds: number): string {
   const t = `every ${plainSeconds(loopSeconds / Math.abs(value))}`;
   return value < 0 ? `${t}, backwards` : t;
 }
+
+/** The number that keeps the speed when the unit changes: per second = per loop / loop length; back = whole, never 0 unless it was 0. */
+export function convertRate(value: number, toSecond: boolean, loopSeconds: number, min?: number, max?: number): number {
+  const L = loopSeconds > 0 ? loopSeconds : 1;
+  let v: number;
+  if (toSecond) v = value / L;
+  else {
+    v = Math.sign(value) * Math.round(Math.abs(value * L));
+    if (v === 0 && value !== 0) v = Math.sign(value);
+  }
+  // per second a positive minimum (one repetition) is lowered, like in the engine
+  const low = min === undefined ? undefined : toSecond && min > 0 ? Math.min(min, 0.01) : min;
+  if (low !== undefined) v = Math.max(low, v);
+  if (max !== undefined) v = Math.min(max, v);
+  return v;
+}
+
+/** With Loop on, a per second speed only closes when a whole number of repetitions fits the project. */
+export function jumpsAtLoop(perSecond: number, projectSeconds: number, loop: boolean): boolean {
+  const turns = perSecond * projectSeconds;
+  return loop && Math.abs(turns - Math.round(turns)) > 1e-6;
+}
+
+export const JUMP_WORDS = 'jumps at the loop point';

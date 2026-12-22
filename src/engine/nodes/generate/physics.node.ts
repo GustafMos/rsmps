@@ -199,12 +199,13 @@ export default defineNode({
       const r3 = (n: number) => Math.round(n * 1000) / 1000;
       world.water = {
         level: r3(wv!.level),
-        waves: { height: r3(wv!.waves.height), size: r3(wv!.waves.size), choppy: r3(wv!.waves.choppy), windDeg: r3(wv!.waves.windDeg), speed: wv!.waves.speed },
+        waves: { height: r3(wv!.waves.height), size: r3(wv!.waves.size), choppy: r3(wv!.waves.choppy), windDeg: r3(wv!.waves.windDeg), speed: wv!.waves.speed, ...(wv!.waves.free ? { free: true } : {}) },
         depth: r3(wv!.depth),
         endless: wv!.endless,
         half: r3(wv!.half),
         center: [r3(wv!.center[0]), r3(wv!.center[1])],
-        loopFrames: frames,
+        // waves counted per second: one "loop" of the wave clock is one second
+        loopFrames: wv!.waves.free ? fps : frames,
         startFrame: Math.round(p.startAt * fps),
       };
     }

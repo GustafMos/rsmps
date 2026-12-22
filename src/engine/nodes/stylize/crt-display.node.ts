@@ -4,6 +4,7 @@ import { loopFrame } from '../../lib/fx-util';
 import { assertTextureSize } from '../../lib/pixel-gpu';
 import type { ImageValue } from '../../types';
 import { gaussianBlur } from '../filter/blur.node';
+import { rateClock, rateTurns } from '../../lib/rate-clock';
 
 /**
  * Parameter bundles for the look presets. A preset wins over the matching params below;
@@ -454,7 +455,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     const hasNoise = p.noise > 0;
     const hasHum = p.hum > 0;
     const frame = hasNoise ? loopFrame(ctx.time) : 0;
-    const phase = hasHum ? ctx.time.phase : 0;
+    const humTurns = hasHum ? rateTurns(rateClock(ctx.time, p, 'humCycles')) : 0;
     const gain = temperatureGain(p.colorTemp as number);
     const image = gpu.pass({
       label: 'crt-display',
@@ -473,7 +474,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
         noise: p.noise,
         frame,
         hum: p.hum,
-        humPos: hasHum ? (phase * Math.round(p.humCycles as number)) % 1 : 0,
+        humPos: humTurns % 1,
         black2: p.blackOutside,
       },
       wgsl: /* wgsl */ `${SOFTCLIP_WGSL}

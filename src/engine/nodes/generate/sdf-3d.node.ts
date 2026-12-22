@@ -1,7 +1,7 @@
 import { defineNode } from '../../define';
-import { spunRotation, rotationZYX } from '../../lib/gen-common';
+import { spunRotation, rotationZYX, spinPhase } from '../../lib/gen-common';
 import { applyCameraLight, aaPlan, AA_PARAM, BOX_BOUNDS_WGSL, build3dShader, cameraUniforms, checkFrame, GROUND_PARAMS, groundOn, groundUniforms, isSpinning, LIGHT_FROM_CAMERA_PARAM, LIGHT_PARAMS, lightVector, marchUniforms, QUALITY_PARAM, resolveCamera, run3d, SHADE_PARAMS, XFORM_PARAMS, type GroundP, type LightP, type XformP } from '../../lib/gen-3d';
-import { DEFORM_PARAMS, deformAnimated, deformFeatures, deformGrow, deformKey, deformStepScale, deformUniforms, deformWgsl, type DeformP } from '../../lib/gen-deform';
+import { DEFORM_PARAMS, deformAnimated, deformFeatures, deformGrow, deformKey, deformStepScale, deformUniforms, deformWgsl, type DeformP, deformPhase } from '../../lib/gen-deform';
 import { SDF2D_WGSL } from '../../lib/gen-sdf2d';
 import { withPictureColor, materialKey, materialShadowFactor, materialTextures, materialUniforms } from '../../lib/gen-material';
 import { materialShadeWgsl, preparePicture, SD_CALL, SD_FUNCS, SD_OPS_WGSL, shapeExtent, TO_LOCAL_WGSL } from '../../lib/sdf-prims';
@@ -289,8 +289,8 @@ fn surf(pw: vec3f, nw: vec3f, rd: vec3f) -> vec3f {
     });
 
     // --- numbers ----------------------------------------------------------------------------------------
-    const phase = isSpinning(p) || deformAnimated(p) ? ctx.time.phase : 0;
-    const R = spunRotation(p, phase);
+    const R = spunRotation(p, isSpinning(p) ? spinPhase(ctx.time, p) : 0);
+    const phase = deformAnimated(p) ? deformPhase(ctx.time, p) : 0;
     const cam = resolveCamera(p, ctx.in.camera, size.width, size.height);
     const objScale = Math.max(0.001, p.objectScale);
     const uniforms: Record<string, number | boolean | number[]> = {

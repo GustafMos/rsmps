@@ -5,6 +5,7 @@ import { renderPictureSplats, type DepthEncoding, type DepthGuess } from '../../
 import { viewSetup } from '../../lib/splat-math';
 import { PIVOT_PARAMS } from '../../lib/gen-3d';
 import { SPLAT_XFORM, viewIntoObject } from '../../lib/splat-scene';
+import { spinPhase } from '../../lib/gen-common';
 
 /**
  * Image to Splats: a picture (and optionally its depth) becomes a cloud of Gaussian splats ON THE GPU, one splat per sampled pixel of
@@ -126,7 +127,7 @@ export default defineNode({
     const captureCam = ctx.in.captureCamera ?? virtual;
     const viewCam = ctx.in.camera ?? captureCam;
     // the object's place (Move, Rotate, Object scale, Pivot) carries the view through its inverse: the picture's splats themselves stay where the capture put them
-    const obj = viewIntoObject(viewSetup(viewCam, W, H), p, p.spinX !== 0 || p.spinY !== 0 || p.spinZ !== 0 ? ctx.time.phase : 0);
+    const obj = viewIntoObject(viewSetup(viewCam, W, H), p, p.spinX !== 0 || p.spinY !== 0 || p.spinZ !== 0 ? spinPhase(ctx.time, p) : 0);
     // a wired picture is laid behind the finished splats in one more pass (the renderer itself only takes one flat color)
     const bgWired = wiredColor(ctx, 'background');
     const r = await renderPictureSplats({

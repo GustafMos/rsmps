@@ -13,6 +13,7 @@
  */
 import { isInputPort, type Registry } from './define';
 import { isAdvancedParam } from './lib/advanced';
+import { rateKey, rateParamDef, takesRate } from './lib/rate-clock';
 import { LOOP_GROUP_KEYS, LOOP_TYPES, OWN_LOOP_PARAMS, cleanLoopParams, cleanLoopValue, loopSettingsOf, loopSummary } from './lib/own-loop';
 import { SDF_RENDER_ID, SDF_SCENE_PARAMS } from './lib/sdf-scene-params';
 import { stableStringify } from './lib/stable-json';
@@ -338,6 +339,8 @@ export function groupDefOf(node: Pick<NodeInstance, 'params' | 'type'>): AnyNode
     const full = data.sdfScene && x.param === x.id ? (SDF_SCENE_PARAMS as Record<string, ParamDef>)[x.id] : undefined;
     params[x.id] = full ? ({ ...full, label: x.label } as ParamDef) : cleanParamDef(x.def, x.label);
     if (x.advanced === true) params[x.id] = { ...params[x.id], advanced: true } as ParamDef;
+    // an exposed speed carries its per loop / per second choice onto the group
+    if (takesRate(params[x.id])) params[rateKey(x.id)] = rateParamDef(x.id, x.label);
   }
   const title = data.title || (data.sdfScene ? 'SDF Scene' : data.kind === 'repeat' ? 'Repeat' : data.kind === 'loop' ? 'Loop Group' : 'Group');
   const guide = data.guide ?? (data.kind === 'loop' ? LOOP_GUIDE : undefined);
@@ -716,6 +719,7 @@ function flattenImpl(graph: GraphDoc, opts: FlatOptions): FlatView {
         if (x.id in g.params) {
           const o = overrides.get(x.node) ?? {};
           o[x.param] = g.params[x.id];
+          if (rateKey(x.id) in g.params) o[rateKey(x.param)] = g.params[rateKey(x.id)];
           overrides.set(x.node, o);
         }
         if (wireInto(x.id)) virtual.push({ id: `@x:${x.id}`, from: { node: GROUP_IN, port: `@x:${x.id}` }, to: { node: x.node, port: x.param } });
@@ -948,7 +952,11 @@ export function withLevel(root: GraphDoc, path: readonly string[], level: GraphD
     exposed,
     ui: { in: inNode ? { x: inNode.x, y: inNode.y } : d.ui?.in, out: outNode ? { x: outNode.x, y: outNode.y } : d.ui?.out, ...(level.frames?.length ? { frames: level.frames } : {}) },
   };
-  for (const x of d.exposed) if (!exposed.includes(x)) delete params[x.id];
+  for (const x of d.exposed) {
+    if (exposed.includes(x)) continue;
+    delete params[x.id];
+    delete params[rateKey(x.id)];
+  }
   const next: NodeInstance = { ...g, params };
   // Wires outside that used a port (or an exposed param) that no longer exists go too.
   const def = groupDefOf(next);
@@ -1133,6 +1141,7 @@ export function ungroupNode(graph: GraphDoc, groupId: string): { graph: GraphDoc
     if (!(x.id in g.params)) continue;
     const o = values.get(x.node) ?? {};
     o[x.param] = structuredClone(g.params[x.id]);
+    if (rateKey(x.id) in g.params) o[rateKey(x.param)] = g.params[rateKey(x.id)];
     values.set(x.node, o);
   }
   const nodes = d.nodes.map((n) => ({ ...n, id: nid(n.id), x: n.x + dx, y: n.y + dy, frame: g.frame, params: values.has(n.id) ? { ...n.params, ...values.get(n.id) } : n.params }));
@@ -1214,7 +1223,8 @@ export function exposeParam(graph: GraphDoc, groupId: string, node: string, para
   const id = `x${k}`;
   const x: GroupExposed = { id, label: (label ?? pdef.label ?? param).slice(0, GROUP_TEXT_MAX.label), node, param, def: snapshotParamDef(pdef) };
   const value = inner.params[param] === undefined ? structuredClone(pdef.absent ?? pdef.default) : structuredClone(inner.params[param]);
-  return { ...graph, nodes: graph.nodes.map((n) => (n.id === groupId ? { ...n, params: { ...n.params, exposed: [...d.exposed, x], [id]: value } } : n)) };
+  const rate = inner.params[rateKey(param)] === 'second' ? { [rateKey(id)]: 'second' } : {};
+  return { ...graph, nodes: graph.nodes.map((n) => (n.id === groupId ? { ...n, params: { ...n.params, exposed: [...d.exposed, x], [id]: value, ...rate } } : n)) };
 }
 
 /** Pure: stop exposing `exposedId`. Its current value is written back into the inner node, and wires into its socket are removed. */
@@ -1227,7 +1237,10 @@ export function unexposeParam(graph: GraphDoc, groupId: string, exposedId: strin
   const params = { ...g.params, exposed: d.exposed.filter((e) => e.id !== exposedId) } as Record<string, unknown>;
   const value = g.params[exposedId];
   delete params[exposedId];
-  if (value !== undefined) params.nodes = d.nodes.map((n) => (n.id === x.node ? { ...n, params: { ...n.params, [x.param]: value } } : n));
+  const rate = g.params[rateKey(exposedId)];
+  delete params[rateKey(exposedId)];
+  const back = { [x.param]: value, ...(rate !== undefined ? { [rateKey(x.param)]: rate } : {}) };
+  if (value !== undefined) params.nodes = d.nodes.map((n) => (n.id === x.node ? { ...n, params: { ...n.params, ...back } } : n));
   return {
     ...graph,
     nodes: graph.nodes.map((n) => (n.id === groupId ? { ...n, params } : n)),

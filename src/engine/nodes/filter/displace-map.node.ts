@@ -1,4 +1,5 @@
 import { defineNode } from '../../define';
+import { rateClock, rateTurns } from '../../lib/rate-clock';
 
 const MODE = { rg: 0, gradient: 1, normal: 2, flow: 3 } as const;
 const EDGE = { clamp: 0, mirror: 1, wrap: 2, transparent: 3 } as const;
@@ -62,7 +63,7 @@ export default defineNode({
     mapScale: { type: 'number', default: 1, min: 0.05, max: 20, softMax: 8, step: 0.01, label: 'Map scale', group: 'Map', hint: 'Zoom of the map. The map repeats when it is smaller than the picture.' },
     mapOffsetX: { advanced: true, type: 'number', default: 0, min: -1, max: 1, step: 0.005, unit: 'norm', label: 'Map offset X', group: 'Map' },
     mapOffsetY: { advanced: true, type: 'number', default: 0, min: -1, max: 1, step: 0.005, unit: 'norm', label: 'Map offset Y', group: 'Map' },
-    scrollX: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Map scroll X', group: 'Map', hint: 'The map slides sideways by this many whole map widths per loop, so it loops exactly. 0 = still.' },
+    scrollX: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Map scroll X', group: 'Map', hint: 'Map widths the map slides sideways: per loop (whole, so it loops exactly) or per second. 0 = still.' },
     scrollY: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Map scroll Y', group: 'Map' },
     snap: { advanced: true, type: 'bool', default: true, label: 'Snap to art pixels', group: 'Pixel art', hint: 'On an art-grid picture (Pixelate) every art pixel moves as a whole by whole art pixels, so pixel art stays crisp. Off = smooth warping of the enlarged picture.' },
   },
@@ -71,7 +72,7 @@ export default defineNode({
     const p = ctx.params;
     const image = ctx.in.image;
     const animated = p.scrollX !== 0 || p.scrollY !== 0;
-    const phase = animated ? ctx.time.phase : 0;
+    const turns = (key: 'scrollX' | 'scrollY') => (animated ? rateTurns(rateClock(ctx.time, p, key)) : 0);
     const cell = p.snap && image.cell && image.cell > 1.01 ? image.cell : 0;
     const out = ctx.gpu.pass({
       label: 'displace-map',
@@ -86,7 +87,7 @@ export default defineNode({
         chroma: p.chroma,
         edge: EDGE[p.edge as keyof typeof EDGE],
         mapScale: p.mapScale,
-        mapOffset: [p.mapOffsetX + p.scrollX * phase, p.mapOffsetY + p.scrollY * phase],
+        mapOffset: [p.mapOffsetX + turns('scrollX'), p.mapOffsetY + turns('scrollY')],
         cell,
       },
       wgsl: /* wgsl */ `

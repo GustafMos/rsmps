@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { clockOf } from '../../engine/lib/clock';
-import { everyText, plainSeconds, timesText } from './loopSync';
+import { convertRate, everyText, jumpsAtLoop, plainSeconds, timesText } from './loopSync';
 
 const loopOf = (p: { fps: number; duration: number; loop: boolean; loopLength?: number }) => clockOf(p).loopSeconds;
 
@@ -30,5 +30,28 @@ describe('loop sync words', () => {
     expect(plainSeconds(12.34)).toBe('12.3 s');
     expect(plainSeconds(0.04)).toBe('0.04 s');
     expect(plainSeconds(120)).toBe('2 min');
+  });
+});
+
+describe('per loop / per second', () => {
+  it('keeps the speed when the unit changes', () => {
+    expect(convertRate(2, true, 4)).toBe(0.5);
+    expect(convertRate(0.5, false, 4)).toBe(2);
+    expect(convertRate(-3, true, 4)).toBe(-0.75);
+    expect(convertRate(0.37, false, 4)).toBe(1);
+  });
+  it('rounds per loop to a whole number that is only 0 when the speed was 0', () => {
+    expect(convertRate(0.01, false, 4)).toBe(1);
+    expect(convertRate(-0.01, false, 4)).toBe(-1);
+    expect(convertRate(0, false, 4)).toBe(0);
+  });
+  it('holds the setting inside its own range, with a positive minimum lowered per second', () => {
+    expect(convertRate(1, true, 4, 1, 16)).toBe(0.25);
+    expect(convertRate(8, false, 4, 1, 16)).toBe(16);
+  });
+  it('says when a per second speed does not come round with the project', () => {
+    expect(jumpsAtLoop(0.5, 4, true)).toBe(false);
+    expect(jumpsAtLoop(0.3, 4, true)).toBe(true);
+    expect(jumpsAtLoop(0.3, 4, false)).toBe(false);
   });
 });
