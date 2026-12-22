@@ -4,6 +4,10 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+### Fixed
+- Live Depth no longer leaves ghost copies behind moving things. Steadiness now calms flicker only where nothing moves, so Relight, rain and smoke on live depth lose the rings around fast movement.
+- Smoke keeps the colors of strong lights instead of going white. Playback goes on by itself when you let go of a light on the picture.
+
 ## [0.90.0-beta.49] - 2026-12-22
 
 Lamps for 3D scenes and for video, a new Scan back screen, and live sound that keeps moving in a loop.
@@ -24,7 +28,6 @@ Lamps for 3D scenes and for video, a new Scan back screen, and live sound that k
 - Exporting a scan gives the raw render by default: the frames as scanned, straightened, at the full detail of the photos, lossless, with nothing else applied. Choose Full scan or Printed size, and Even out lighting (removes room shadows, not your drawing) is a checkbox, ticked by default. Phone: the top bar on the scan screen shows the scan's name and no longer has a second Export button. Drawing only moved to Advanced. Cleaning up (paper, contrast, upscale) is the second step, Clean up in nodes, whose button is now called Export cleaned-up.
 
 ### Fixed
-- Live Depth no longer leaves ghost copies behind moving things. Steadiness now calms flicker only where nothing moves, so Relight, rain and smoke on live depth lose the rings around fast movement.
 - Lights: the handles on the picture follow a moving camera while it plays; in Relight a light far behind draws a soft rim round the subject, and strong colored lights keep their color instead of going white.
 - Smoke in a 3D Scene follows Sunlight (0 = no sun on the smoke), and glows when the sun is behind it. Smoke lit from the front or the side looks as before.
 - A Light no longer turns dark Materials nearly white: it lights the Material's own color and color map, as Raytraced does.

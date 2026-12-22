@@ -23,7 +23,7 @@ import { wiredNote } from './xformKeys';
  * (or wheel / pinch while dragging) to take it nearer or behind the subject. Spot, Area and Sun also have a ring at their Aim point.
  *
  * While playing, only what moves is asked for again (lightHandles.ts `whatMoves`), one question at a time; slow answers hide the handles
- * until paused. Pressing a handle that something moving decides pauses first.
+ * until paused. Pressing a handle that something moving decides pauses until it is let go.
  */
 
 interface Rect { l: number; t: number; w: number; h: number; bw: number; bh: number }
@@ -459,6 +459,8 @@ function Lamps({ host, stage, width, height }: { host: LightHost; stage: RefObje
       if (drag) ed.endHold(cancelled);
       setOver(null);
       setDragging(null);
+      // it was playing until the press: go on
+      if (hold) io.player.play();
     };
     /** Let go before the paused moment was known: the move still happens once it is. */
     let released = false;
