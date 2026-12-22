@@ -2,6 +2,7 @@
  * make_scene's stage around the parts: the World group that takes the caller's unit to scene units and centres it, lamps, sea, sky,
  * 3D Scene, camera (still, moving, following), and the picture chain after it (backdrop, haze, depth of field, rain, finish).
  */
+import { LOOKS, type CloudLook } from '../engine/lib/environment/clouds';
 import { orbitPosition } from '../engine/lib/gen-camera';
 import { rainParams } from '../engine/lib/liquid-setup';
 import { pathPointAt } from '../engine/lib/path';
@@ -66,6 +67,12 @@ function skyInput(shown: number): number {
   const [a, b, c] = [2.51 - 2.43 * t, 0.03 - 0.59 * t, -0.14 * t];
   const x = clamp((-b + Math.sqrt(b * b - 4 * a * c)) / (2 * a), 0, 1);
   return r4(x <= 0.0031308 ? x * 12.92 : 1.055 * x ** (1 / 2.4) - 0.055);
+}
+
+/** The cloud colours of a look with the sky's top and low colour taken from the backdrop. */
+function cloudInks(look: CloudLook, backdrop: string[]): Record<string, number[]> {
+  const l = LOOKS[look];
+  return { cloudColor: [...l.cloud, 1], shadowColor: [...l.shadow, 1], skyTop: [...hexRgb(backdrop[0]), 1], skyHorizon: [...hexRgb(backdrop[backdrop.length - 1]), 1] };
 }
 
 /** Colour stops of a 360 sky picture, zenith to nadir: the top colour overhead, the bottom colour at the horizon, darker below. */
@@ -259,8 +266,26 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
   const given = typeof input.sky === 'string' ? { sky: input.sky } : (input.sky ?? {});
   // a sea mirrors the sky: with backdrop colours and no sky of its own, those colours are the sky all round
   const skyDef = { ...given, sky: given.sky ?? (backdrop && input.sea ? 'backdrop' : (input.light ?? 'studio')) };
-  const painted = skyDef.sky === 'backdrop' && !!backdrop;
-  const sky = skyDef.sky === 'none' ? null : addNode(b, 'sky', 'sky', { sky: painted ? 'own' : skyDef.sky === 'backdrop' ? 'studio' : skyDef.sky, ...(skyDef.brightness !== undefined ? { brightness: skyDef.brightness } : {}), ...(skyDef.turn !== undefined ? { turn: skyDef.turn } : {}) }).id;
+  // a cloud sky: what the camera sees of it behind, the same sky all round for the light and the mirrors
+  const clouds = skyDef.clouds
+    ? addNode(b, 'clouds', 'clouds', {
+        look: skyDef.clouds,
+        ...(skyDef.cover !== undefined ? { cover: clamp(skyDef.cover, 0, 1) } : {}),
+        ...(skyDef.wind !== undefined ? { wind: clamp(skyDef.wind, 0, 10) } : {}),
+        ...(skyDef.brightness !== undefined ? { brightness: clamp(skyDef.brightness, 0, 3) } : {}),
+        ...(skyDef.turn !== undefined ? { turn: clamp(skyDef.turn, -180, 180) } : {}),
+        ...(input.sun?.from ? { sunAzimuth: clamp(input.sun.from[0], -180, 180), sunHeight: clamp(input.sun.from[1], -10, 90) } : {}),
+        ...(backdrop ? { ownColors: true, ...cloudInks(skyDef.clouds, backdrop) } : {}),
+      }).id
+    : null;
+  const painted = !clouds && skyDef.sky === 'backdrop' && !!backdrop;
+  const sky = clouds
+    ? addNode(b, 'sky', 'sky', { sky: 'own' }).id
+    : skyDef.sky === 'none' ? null : addNode(b, 'sky', 'sky', { sky: painted ? 'own' : skyDef.sky === 'backdrop' ? 'studio' : skyDef.sky, ...(skyDef.brightness !== undefined ? { brightness: skyDef.brightness } : {}), ...(skyDef.turn !== undefined ? { turn: skyDef.turn } : {}) }).id;
+  if (clouds) {
+    wire(`${camId}.camera -> ${clouds}.camera`);
+    wire(`${clouds}.panorama -> ${sky}.picture`);
+  }
   if (painted) {
     const g = addNode(b, 'sky_colours', 'gradient', { colors: skyStops(backdrop!) }).id;
     wire(`${g}.image -> ${sky}.picture`);
@@ -311,7 +336,7 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
     ...(input.ambient !== undefined ? { ambient: clamp(input.ambient, 0, 1) } : {}),
     ...(sun?.strength !== undefined ? { sun: clamp(sun.strength, 0, 1) } : {}),
     ...(sun?.from ? { lightAzimuth: clamp(sun.from[0], -180, 180), lightElevation: clamp(sun.from[1], -90, 90) } : {}),
-    ...(backdrop && sky && !painted ? { skyBehind: false } : {}),
+    ...((backdrop && sky && !painted) || clouds ? { skyBehind: false } : {}),
   }).id;
   for (const id of [...things, ...(water ? [water] : []), ...loose]) wire(`${id}.model -> ${scene}.models`);
   if (sky) wire(`${sky}.sky -> ${scene}.sky`);
@@ -325,9 +350,9 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
 
   // the picture chain
   let image = `${scene}.image`;
-  if (backdrop && !painted) {
-    const colors = backdrop.map(hexRgb);
-    const g = addNode(b, 'backdrop', 'gradient', { colors: colors.length > 1 ? colors : [colors[0], colors[0]] }).id;
+  if (clouds || (backdrop && !painted)) {
+    const colors = (backdrop ?? []).map(hexRgb);
+    const g = clouds ?? addNode(b, 'backdrop', 'gradient', { colors: colors.length > 1 ? colors : [colors[0], colors[0]] }).id;
     const m = addNode(b, 'behind', 'merge').id;
     wire(`${g}.image -> ${m}.background`);
     wire(`${image} -> ${m}.foreground`);

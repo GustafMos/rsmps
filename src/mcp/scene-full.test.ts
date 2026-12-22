@@ -285,3 +285,11 @@ describe('make_scene motion blur', () => {
     expect(r.build.graph.nodes.find((n) => n.type === 'motion-blur')!.params).toMatchObject({ method: 'exact', shutter: 180 });
   });
 });
+
+describe('make_scene cloud sky', () => {
+  it('the clouds are seen by the camera and light the scene', async () => {
+    const r = await made({ parts: { a: { recipe: 'box 1 1 1' } }, sky: { clouds: 'sunset', cover: 0.6 }, sun: { from: [40, 8] } });
+    const edges = r.build.graph.edges.map((e) => `${e.from.node}.${e.from.port}>${e.to.node}.${e.to.port}`);
+    expect(edges).toEqual(expect.arrayContaining(['cam.camera>clouds.camera', 'clouds.panorama>sky.picture', 'clouds.image>behind.background']));
+  });
+});

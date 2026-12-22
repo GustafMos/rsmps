@@ -2,6 +2,7 @@
  * The `make_scene` request: its shape, its checks (every problem at once, each with its place) and "change": a new request merged into a
  * saved one. PURE. What a part turns into is scene-build.ts, the stage around the parts is scene-stage.ts.
  */
+import { CLOUD_LOOKS, type CloudLook } from '../engine/lib/environment/clouds';
 import type { Look } from './looks';
 
 export type V3 = [number, number, number];
@@ -142,7 +143,7 @@ export interface SceneInput {
   lights?: Record<string, LampDef>;
   sun?: { from?: [number, number]; strength?: number; color?: string };
   ambient?: number;
-  sky?: string | { sky?: string; brightness?: number; turn?: number };
+  sky?: string | { sky?: string; brightness?: number; turn?: number; clouds?: CloudLook; cover?: number; wind?: number };
   backdrop?: string | [string, string];
   sea?: { y?: number; waves?: number; color?: string };
   haze?: number | { amount?: number; color?: string; from?: number };
@@ -306,6 +307,10 @@ export function checkRequest(input: SceneInput): string[] {
     if (c.to !== undefined && typeof c.to !== 'string' && !vec(c.to)) errors.push('camera.to: [x, y, z] or a part name');
     if (c.move !== undefined && !(Array.isArray(c.move) && c.move.length && c.move.every((r) => vec(r)))) errors.push('camera.move: a list of [x, y, z]');
     for (const [k, v] of [['to', c.to], ['follow', c.follow], ['focus', c.focus]] as const) if (typeof v === 'string' && !(v in (input.parts ?? {}))) errors.push(`camera.${k}: there is no top-level part "${v}".${didYouMean(v, Object.keys(input.parts ?? {}))}`);
+  }
+  if (isObj(input.sky)) {
+    unknown(input.sky, ['sky', 'brightness', 'turn', 'clouds', 'cover', 'wind'], 'sky');
+    if (input.sky.clouds !== undefined && !CLOUD_LOOKS.includes(input.sky.clouds)) errors.push(`sky.clouds: ${CLOUD_LOOKS.join(', ')}`);
   }
   const skyName = typeof input.sky === 'string' ? input.sky : input.sky?.sky;
   if (skyName === 'backdrop' && input.backdrop === undefined) errors.push('sky: "backdrop" needs "backdrop" colours');

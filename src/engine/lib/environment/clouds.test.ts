@@ -81,3 +81,20 @@ describe('clouds node', () => {
     expect(r.motion).toBe(0);
   });
 });
+
+describe('clouds seen by a camera', () => {
+  it('a turned camera sees another part of the same sky, and there is a 360 picture', async () => {
+    const t = await harness();
+    const cam = (x: number) => ({ kind: 'camera', projection: 'perspective', fov: 60, orthoSize: 2, position: [0, 0, 0], target: [x, 0.4, 1], roll: 0, shift: [0, 0] }) as never;
+    const src = t.solid(64, 48, [0, 0, 0, 255]);
+    const run = async (x: number) => {
+      const out = await t.run('clouds', {}, { size: src, camera: cam(x) }, { seconds: 0 });
+      return { image: await t.pixels(out.image as never), panorama: out.panorama as unknown as { width: number; height: number } };
+    };
+    const a = await run(0);
+    const b = await run(1);
+    expect(Array.from(a.image.data)).not.toEqual(Array.from(b.image.data));
+    expect(Array.from((await run(0)).image.data)).toEqual(Array.from(a.image.data));
+    expect([a.panorama.width, a.panorama.height]).toEqual([1024, 512]);
+  });
+});

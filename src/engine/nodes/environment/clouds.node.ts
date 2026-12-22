@@ -2,6 +2,8 @@ import { defineNode } from '../../define';
 import { cloudLookOf, cloudMotion, coverOf, CLOUDS_WGSL, cloudsWgsl, LOOKS } from '../../lib/environment/clouds';
 import type { PassOptions } from '../../types';
 import { wiredColors } from '../../lib/color-source';
+import { cloudSkyWgsl, skyDrift } from '../../lib/environment/cloud-sky';
+import { cameraUniforms, lightVector } from '../../lib/gen-3d';
 
 /**
  * Clouds: a sky picture with clouds (GPU shader, lib/environment/clouds.ts). Blue sky with soft puffy clouds the moment it is added.
@@ -27,12 +29,13 @@ export default defineNode({
       'Cover = how much of the sky is cloud. Softness = hard-edged or fluffy. Change the Seed for a different sky.',
       'Wind moves the clouds (0 = a still picture) and Wind direction sets which way. With Loop on the drift repeats cleanly.',
       'Background: Sky gradient, See-through (clouds only, to put over another picture) or Plain colour. For pixel art, turn on Advanced settings and set Bands to 3 or 4 to make flat steps of light.',
+      'Behind a 3D Scene: wire the Camera into Camera and the sky is the one that camera sees. Wire Sky picture 360 into a Sky (Your own picture) so that sky lights the scene too.',
     ],
     seeAlso: ['noise', 'rock'],
   },
-  inputs: { size: { type: 'image', label: 'Size from' } },
-  outputs: { image: { type: 'image', label: 'Image' }, mask: { type: 'mask', label: 'Cloud mask' } },
-  optionalOutputs: ['mask'],
+  inputs: { size: { type: 'image', label: 'Size from' }, camera: { type: 'camera', label: 'Camera' } },
+  outputs: { image: { type: 'image', label: 'Image' }, mask: { type: 'mask', label: 'Cloud mask' }, panorama: { type: 'image', label: 'Sky picture 360' } },
+  optionalOutputs: ['mask', 'panorama'],
   defaultPins: ['look', 'cover', 'wind'],
   params: {
     look: {
@@ -71,9 +74,13 @@ export default defineNode({
     plainColor: { advanced: true, type: 'color', perPixel: 'new', default: [0.2, 0.45, 0.86, 1], label: 'Plain color', group: 'Colors', visibleIf: (p) => p.background === 'plain' },
     cloudSize: { advanced: true, type: 'number', default: 1, min: 0.25, max: 4, step: 0.05, label: 'Cloud size', group: 'Shape', hint: '1 = the look\'s own. Higher = bigger clouds, fewer of them on screen.' },
     bands: { advanced: true, type: 'number', default: 0, min: 0, max: 8, step: 1, integer: true, label: 'Bands', group: 'Shape', hint: '0 = smooth shading. 3 or 4 = the light on the clouds (and the sky) is cut into that many flat steps, for pixel art.' },
+    sunAzimuth: { advanced: true, type: 'number', default: -35, min: -180, max: 180, step: 1, unit: 'deg', label: 'Sun direction', group: 'Seen by a camera', hint: 'With a Camera wired, and in the 360 picture: where the sun stands, like Light azimuth of a 3D Scene.' },
+    sunHeight: { advanced: true, type: 'number', default: 30, min: -10, max: 90, step: 1, unit: 'deg', label: 'Sun height', group: 'Seen by a camera', hint: 'With a Camera wired, and in the 360 picture: low = the sun near the horizon.' },
+    turn: { advanced: true, type: 'number', default: 0, min: -180, max: 180, step: 1, unit: 'deg', label: 'Turn', group: 'Seen by a camera', hint: 'With a Camera wired, and in the 360 picture: turns the clouds around you.' },
+    brightness: { advanced: true, type: 'number', default: 1, min: 0, max: 3, step: 0.01, label: 'Brightness', group: 'Seen by a camera', hint: 'With a Camera wired, and in the 360 picture.' },
     perspective: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Perspective', group: 'Shape', hint: '0 = looking straight at a flat layer of clouds. 1 = looking up at a sky: the clouds get smaller and fade toward the horizon at the bottom.' },
   },
-  summary: (p) => `${LOOK_NAMES[p.look] ?? 'Clouds'} · ${WIND_WORDS(p.wind)} · ${BG_WORDS[p.background] ?? 'on a sky'}`,
+  summary: (p, wired) => `${LOOK_NAMES[p.look] ?? 'Clouds'} · ${WIND_WORDS(p.wind)} · ${BG_WORDS[p.background] ?? 'on a sky'}${wired?.has('camera') ? ' · seen by the camera' : ''}`,
   render(ctx) {
     const p = ctx.params;
     const size = ctx.in.size ?? ctx.canvas;
@@ -120,8 +127,34 @@ export default defineNode({
             }),
         }
       : pass(0, 'clouds');
-    const out: Record<string, unknown> = { image: ctx.gpu.pass(picture) };
-    if (ctx.wants('mask')) out.mask = ctx.gpu.passMask(pass(1, 'clouds-mask'));
+    // the sky as a camera sees it, and the same sky all round
+    const camera = ctx.in.camera ?? null;
+    const sky = (mode: number, label: string, panorama: boolean, at: { width: number; height: number; unit?: number }) => {
+      const drift = skyDrift(p.wind, p.wind > 0 ? { seconds: ctx.time.seconds, phase: ctx.time.phase, loop: ctx.time.loop, duration: ctx.time.loopSeconds } : null);
+      const cam = panorama || !camera ? {} : cameraUniforms(camera, at.width, at.height);
+      return {
+        label,
+        size: at,
+        uniforms: {
+          ...uniforms,
+          ...cam,
+          mode,
+          driftA: drift.a,
+          driftB: drift.b,
+          driftMix: drift.mix,
+          change: drift.change,
+          sun: lightVector({ lightAzimuth: p.sunAzimuth, lightElevation: p.sunHeight }),
+          turn: (p.turn * Math.PI) / 180,
+          brightness: p.brightness,
+          glow: ({ puffy: 0.7, wispy: 0.8, overcast: 0.05, storm: 0, sunset: 1 } as Record<string, number>)[cloudLookOf(p.look)],
+        },
+        wgsl: cloudSkyWgsl(panorama),
+      };
+    };
+    const frame = { width: size.width, height: size.height, unit: (size as { unit?: number }).unit };
+    const out: Record<string, unknown> = { image: ctx.gpu.pass(camera ? sky(0, 'clouds-camera', false, frame) : picture) };
+    if (ctx.wants('mask')) out.mask = ctx.gpu.passMask(camera ? sky(1, 'clouds-camera-mask', false, frame) : pass(1, 'clouds-mask'));
+    if (ctx.wants('panorama')) out.panorama = ctx.gpu.pass(sky(0, 'clouds-360', true, { width: 1024, height: 512, unit: 1 }));
     return out;
   },
 });
