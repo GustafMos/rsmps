@@ -698,6 +698,12 @@ fn skyLight(n0: vec3f) -> vec3f {
     + sk.sh[4].rgb * (1.092548 * n.x * n.y) + sk.sh[5].rgb * (1.092548 * n.y * n.z) + sk.sh[6].rgb * (0.315392 * (3.0 * n.z * n.z - 1.0))
     + sk.sh[7].rgb * (1.092548 * n.x * n.z) + sk.sh[8].rgb * (0.546274 * (n.x * n.x - n.y * n.y)), vec3f(0.0)) * sk.p.x;
 }
+// The soft light of the sky on a Material of this colour, as a factor the material multiplies its colour by. sh[0].w 0: the sky's
+// light tone mapped by itself (the older look). 1: colour and light meet in linear light and are tone mapped together, as raytraced does.
+fn skyFill(alb: vec3f, n: vec3f) -> vec3f {
+  if (sk.sh[0].w < 0.5) { return skyToDisplay(skyLight(n)); }
+  return skyToDisplay(srgbToLinear(alb) * skyLight(n) * 1.5) / max(alb, vec3f(0.004));
+}
 // What a Material sees of the sky: shown colours (already tone mapped), sharper for a shiny surface, blurrier for a rough one.
 fn skyEnvM(rough: f32, dir: vec3f) -> vec3f { return skyToDisplay(skyAt(dir, sqrt(rough) * sk.p.w * 0.8)); }
 
@@ -993,7 +999,7 @@ fn behindAt(uv: vec2f, rough: f32) -> vec4f {
 /** The Material shader with its environment replaced by the wired Sky (so shiny materials reflect it, rough ones show it blurred). */
 function skyMaterialWgsl(wgsl: string): string {
   // the soft light of the sky replaces the flat ambient of lambert, plastic / metal and toon
-  return wgsl.replace(/fn matEnvAt\(dir: vec3f\) -> vec3f \{[\s\S]*?\n\}/, '').replaceAll('amb * ao * vec3f(1.0)', 'ao * skyToDisplay(skyLight(n))').replaceAll('matEnvAt(', 'skyEnvM(rough, ');
+  return wgsl.replace(/fn matEnvAt\(dir: vec3f\) -> vec3f \{[\s\S]*?\n\}/, '').replaceAll('amb * ao * vec3f(1.0)', 'ao * skyFill(alb, n)').replaceAll('matEnvAt(', 'skyEnvM(rough, ');
 }
 
 interface MaterialPipes {
@@ -1773,6 +1779,8 @@ export interface PartsOptions {
   sharp?: boolean;
   /** "Contact shading", 0..1: a soft darkening where things meet (lib/contact-shade.ts). Left out or 0 = no extra pass. */
   contact?: number;
+  /** "Sky light: Matched": the Sky's light on materials is added in linear light, as raytraced does. Left out = as before. */
+  skyMatched?: boolean;
   /** The biggest fire in the scene casts shadows (6 small depth passes). Left out = off. Smoke shadows follow `shadows` and need no switch. */
   fireShadows?: boolean;
   /** Raytraced: the picture is traced (lib/raytrace/rt-render.ts); what it cannot draw yet stays the normal picture, with a note. Off = nothing changes. */
@@ -2411,6 +2419,7 @@ async function renderModelPartsBase(
     const rough = Math.sqrt(2 / (Math.max(2, p.gloss) + 2));
     f.set([sky.strength, Math.cos(sky.turn), Math.sin(sky.turn), sky.mips - 1], 36);
     f.set([1, 0.04 + 0.12 * Math.min(1, Math.max(0, p.specular)), Math.min(1, rough), 0.7], 40);
+    if (opts.skyMatched) f[3] = 1;
     skyBuf = gpu.scratch(SKY_BYTES, GPUBufferUsage.UNIFORM, 'model-3d sky');
     device.queue.writeBuffer(skyBuf, 0, f);
     temp.push(skyBuf);

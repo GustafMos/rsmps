@@ -45,6 +45,7 @@ Puts several 3D models in one picture so they hide behind each other correctly. 
 - **Shadow softness** _(advanced)_: How blurry the edge of the shadows is. With Raytraced: the size of the sun. Starts at 0.5. Goes from 0 to 1.
 - **Contact shading**: A soft darkening where things meet, so they look like they stand on each other and not float. 0.5 suits most scenes. Starts at 0. Goes from 0 to 1.
 - **Shadow detail** _(advanced)_: Sharp: extra shadow detail where the camera looks, so small things touch their shadow, and edges soften with distance. Classic: the older, single shadow map. Choices: Classic; Sharp. Starts as Sharp.
+- **Sky light** _(advanced)_: How a wired Sky lights materials. Matched: about as bright as the raytraced picture. Classic: the flatter, older look. Choices: Classic; Matched. Starts as Classic.
 - **Fire shadows**: Things near a fire in the scene throw flickering shadows away from it. Has no effect without a fire. A switch, on to start with.
 - **Ground shadow** _(advanced)_: The object casts a shadow on an invisible floor under it. Over a photo or the AR camera it darkens the real floor. A switch, off to start with.
 - **Shadow strength** _(advanced)_: 0 = no shadow, 1 = fully black. Starts at 0.6. Goes from 0 to 1.

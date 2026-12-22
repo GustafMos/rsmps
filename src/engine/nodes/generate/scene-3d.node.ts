@@ -157,6 +157,20 @@ export default defineNode({
       ],
       visibleIf: (p) => !raytraced(p),
     },
+    skyLight: {
+      type: 'enum',
+      default: 'classic', // as every scene drew so far; make_scene picks Matched
+      label: 'Sky light',
+      group: 'Lighting',
+      advanced: true,
+      aka: ['brightness', 'exposure', 'tone', 'match raytraced'],
+      hint: 'How a wired Sky lights materials. Matched: about as bright as the raytraced picture. Classic: the flatter, older look.',
+      options: [
+        { value: 'classic', label: 'Classic' },
+        { value: 'matched', label: 'Matched' },
+      ],
+      visibleIf: (p) => !raytraced(p),
+    },
     fireShadows: { type: 'bool', default: true, label: 'Fire shadows', group: 'Lighting', hint: 'Things near a fire in the scene throw flickering shadows away from it. Has no effect without a fire.', visibleIf: (p) => !raytraced(p) },
     ...GROUND_PARAMS,
     groundSoftness: { ...GROUND_PARAMS.groundSoftness, hint: 'Sharp to very soft edge. With Raytraced: Shadow softness under Lighting sets it.', visibleIf: (p) => p.groundShadow === true && !raytraced(p) },
@@ -194,6 +208,7 @@ export default defineNode({
       fireShadows: p.fireShadows !== false,
       sharp: p.shadowDetail === 'sharp' && !rt,
       contact: !rt && typeof p.contactShading === 'number' ? p.contactShading : 0,
+      skyMatched: p.skyLight === 'matched',
       air: typeof p.air === 'number' ? p.air : 0,
       raytraced: rt,
       rtPasses: ctx.quality === 'final' ? rtRenderSamples(p) : rtViewSamples(p),
