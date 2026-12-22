@@ -65,12 +65,15 @@ export default defineNode({
       hint: 'Raise: the stamp only adds. Carve: it only digs. Replace: the land inside it becomes the stamp.',
     },
     blend: { type: 'number', default: 0.3, min: 0, max: 1, step: 0.01, label: 'Edge blend', hint: '0 = a hard edge, 1 = it melts softly into the land.' },
+    landWidth: { type: 'number', default: 0, min: 0, max: 1e7, softMax: 1000, step: 0.1, label: 'Land width', advanced: true, hint: 'For a model drawn to scale: how many of its units the land is wide. It then stands where the model itself is (Size and Height offset are not used). 0 = off.' },
+    landHeight: { type: 'number', default: 1, min: 1e-6, max: 1e7, softMax: 1000, step: 0.1, label: 'Land height', advanced: true, hint: 'With Land width: how many of the model\'s units go from the lowest ground to the highest peak.', visibleIf: (p) => (p.landWidth as number) > 0 },
+    zeroLevel: { type: 'number', default: 0, min: -0.3, max: 1.6, step: 0.01, label: 'Zero level', advanced: true, hint: 'With Land width: the land height where the model\'s height 0 sits, such as the sea level.', visibleIf: (p) => (p.landWidth as number) > 0 },
   },
   summary: (p, wired) => {
     const what = wired?.has('model') ? 'Your model' : 'A rock';
     const into = wired?.has('terrain') ? 'your land' : 'flat land';
     const how = p.join === 'carve' ? 'carved into' : p.join === 'replace' ? 'set into' : p.from === 'press' ? 'pressed into' : 'raised from';
-    return `${what} ${how} ${into} · size ${p.size}`;
+    return `${what} ${how} ${into} · ${(p.landWidth as number) > 0 ? 'to scale' : `size ${p.size}`}`;
   },
   async render(ctx) {
     const p = ctx.params;
@@ -79,7 +82,8 @@ export default defineNode({
     const model = (ctx.in.model as ModelValue | undefined) ?? defaultModel();
     const side = p.from === 'press' ? 'bottom' : 'top';
     // an empty model has nothing to draw: the stamp stays clear and the land comes out as it came in
-    const place = stampPlacement(model.parts, { x: p.x, z: p.z, turn: p.turn, size: p.size, heightOffset: p.heightOffset, side }) ?? { matrices: [], lo: 0, hi: 1, footprint: { u0: 0, v0: 0, u1: 0, v1: 0 } };
+    const exact = p.landWidth > 0 ? { width: p.landWidth as number, height: p.landHeight as number, zero: p.zeroLevel as number } : undefined;
+    const place = stampPlacement(model.parts, { x: p.x, z: p.z, turn: p.turn, size: p.size, heightOffset: p.heightOffset, side, exact }) ?? { matrices: [], lo: 0, hi: 1, footprint: { u0: 0, v0: 0, u1: 0, v1: 0 } };
     const stamp = renderStamp(ctx.gpu, model, place, side, size);
     const terrain = stampTerrain(ctx.gpu, land, stamp, { size, join: p.join, blend: p.blend, flatHeight: FLAT_LAND });
     ctx.gpu.recycle(stamp);

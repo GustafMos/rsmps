@@ -140,6 +140,9 @@ parts: { name: part } (1 to ${MAX_PARTS_IN_ALL} in all). A part is ONE of:
   "use": "name" or ["a","b"] another part again (copies pick among several)
   "node": "tree", "params": {..}, "size": longest side   any RSMPS node with a 3D Model output
   "terrain": {"start": island|mountain|volcano|plateau|mountains|hills|dunes, "steps": [["erosion",{..}],["cliffs",{}],["coastline",{"sea":0.3}],["terraces",{}],["smooth",{}]]}, "width", "height" (lowest to highest), "colors": hills|alpine|desert|autumn|snowy|volcanic. With a coastline the sea level is y = 0 of the part (give "sea": {"y": its at y}).
+    "start": "flat" is level ground ("level": its y; with a coastline it starts under water, so stamps make the islands).
+    "stamps": [{"recipe": shape, "at": [x,z], "turn": degrees, "use": "raise"|"press", "blend": 0..1}] press shapes into the land before the steps (so erosion weathers them): raise builds up to the shape's top, press digs to its underside. The shape stands as its recipe says, in your unit, y = 0 at sea level, at [x,z] from the middle of the land. Lay an outline flat with "slab (poly ...) 8 | rot 90 0 0 | at 0 2 0": its points are then [x, z] and its thickness is centred on y 0 before "at" (here the top is at y 6). "blend" 0 gives a sheer side, 0.3 a slope.
+    "level": [same words, no "use"] applied after the steps: the land inside the outline becomes exactly the shape's top (a dry pad at y 3 for a quay or houses).
 Part words: ${PART_KEYS.join(', ')}.
   at [x,y,z]; turn degrees or [x,y,z] (about the part's own 0 0 0); size factor; spin [turns per clip]
   copies (${COPY_KEYS.join(', ')}): {"list": [[x,y,z,turn,size]]} | {"row": n, "step": [x,y,z]} | {"grid": [nx,nz], "step": [dx,dz]} | {"ring": n, "radius": r} | {"scatter": n, "area": [w,d], "gap": least distance, "seed", "vary": 0..1, "steepest" degrees, "lowest"/"highest" y, "sink"}. Positions are where each copy's own 0 0 0 goes (model the part around 0 0 0).

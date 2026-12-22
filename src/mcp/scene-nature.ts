@@ -3,10 +3,13 @@
  * and coastline, Terrain to Mesh with Land Colors).
  */
 import { defaultParams } from '../engine/engine';
+import type { EditMesh } from '../engine/lib/mesh-edit';
 import { partsBox } from '../engine/lib/place-parts';
+import { buildRecipe } from '../engine/lib/recipe';
+import { TERRAIN_H_MAX } from '../engine/lib/terrain-render';
 import type { AnyNodeDef } from '../engine/types';
 import { addNode, boxParts, groupMoved, material, r4, type Build, type Content } from './scene-build';
-import { didYouMean, type PartDef, type V3 } from './scene-request';
+import { didYouMean, type PartDef, type TerrainStamp, type V3 } from './scene-request';
 
 /** The square Terrain to Mesh makes, before it is scaled to the caller's width. */
 const LAND = 6;
@@ -47,13 +50,25 @@ export async function nodeContent(b: Build, name: string, def: PartDef, at: stri
 export async function landContent(b: Build, name: string, def: PartDef, at: string): Promise<Content | null> {
   const t = def.terrain!;
   const reg = b.ctx.registry;
-  const { start, steps = [], ...settings } = t;
+  const { start, steps = [], stamps = [], level = [], ...rest } = t;
+  const settings: Record<string, unknown> = { ...rest };
   const problems = b.errors.length;
   const check = (type: string, given: Record<string, unknown>, where: string) => {
     const d = reg.get(type) as AnyNodeDef;
     for (const k of Object.keys(given)) if (!d.params[k]) b.errors.push(`${where}: ${type} has no setting "${k}".${didYouMean(k, Object.keys(d.params))}`);
   };
   const shapes = ((reg.get('terrain-shape') as AnyNodeDef).params.shape as { options: { value: string }[] }).options.map((o) => o.value);
+  // the sea level first: flat ground and stamps are measured from it (y = 0 of the part)
+  const coast = steps.map((s) => (Array.isArray(s) ? s : [String(s), {}])).find(([w]) => w === 'coastline');
+  const coastDef = reg.get('terrain-coastline') as AnyNodeDef;
+  const coastSea = (coast?.[1] as { sea?: unknown } | undefined)?.sea;
+  const sea: number | null = coast ? (typeof coastSea === 'number' ? coastSea : (defaultParams(coastDef).sea as number)) : null;
+  if (start === 'flat') {
+    // "level": the height of the flat ground in the caller's unit; with a sea it starts under water, so stamps make the islands
+    const y = typeof settings.level === 'number' ? settings.level : sea === null ? 0 : -0.15 * def.height!;
+    delete settings.level;
+    settings.ground = r4((sea ?? 0) + y / def.height!);
+  }
   const own = reg.get(`terrain-${start}`) as AnyNodeDef | undefined;
   const first = own && !own.inputs.terrain && own.outputs.terrain ? { type: `terrain-${start}`, params: settings } : shapes.includes(start) ? { type: 'terrain-shape', params: { shape: start, ...settings } } : null;
   if (!first) {
@@ -65,7 +80,38 @@ export async function landContent(b: Build, name: string, def: PartDef, at: stri
   const width = def.width!;
   const unit = width / LAND;
   const high = def.height! / unit;
-  let sea: number | null = null;
+  let top = 0;
+  const stamp = async (s: TerrainStamp, where: string, join: 'raise' | 'press' | 'level') => {
+    let mesh: EditMesh;
+    try {
+      mesh = (await buildRecipe(s.recipe)).mesh;
+    } catch (e) {
+      b.errors.push(`${where}.recipe: ${e instanceof Error ? e.message : String(e)}`);
+      return;
+    }
+    if (!mesh.f.length) {
+      b.errors.push(`${where}.recipe: makes no faces`);
+      return;
+    }
+    for (let v = 1; v < mesh.v.length; v += 3) top = Math.max(top, mesh.v[v]);
+    const shape = addNode(b, `${name}_${join}_shape`, 'modeler-3d', { startShape: 'recipe', recipe: s.recipe, shading: 'flat', objectScale: 1, rotX: 0, rotY: 0, rotZ: 0 });
+    const [x, z] = s.at ?? [0, 0];
+    const node = addNode(b, `${name}_${join}`, 'terrain-stamp', {
+      landWidth: r4(width),
+      landHeight: r4(def.height!),
+      zeroLevel: r4(sea ?? 0),
+      // a stamp's Position Z runs toward the viewer, the scene's z away from it
+      x: r4(x / width),
+      z: r4(-z / width),
+      turn: s.turn ?? 0,
+      from: join === 'press' ? 'press' : 'raise',
+      join: join === 'press' ? 'carve' : join === 'level' ? 'replace' : 'raise',
+      blend: s.blend ?? (join === 'level' ? 0 : 0.1),
+    });
+    b.wires.push(`${last}.terrain -> ${node.id}.terrain`, `${shape.id}.model -> ${node.id}.model`);
+    last = node.id;
+  };
+  for (const [i, s] of stamps.entries()) await stamp(s, `${at}.terrain.stamps.${i}`, s.use === 'press' ? 'press' : 'raise');
   for (const [i, step] of steps.entries()) {
     const where = `${at}.terrain.steps.${i}`;
     const [word, given = {}] = Array.isArray(step) ? step : [String(step), {}];
@@ -78,14 +124,15 @@ export async function landContent(b: Build, name: string, def: PartDef, at: stri
     check(type, given, where);
     const params: Record<string, unknown> = { ...given };
     if (word === 'coastline') {
-      sea = typeof given.sea === 'number' ? given.sea : (defaultParams(d).sea as number);
       params.height3d = r4(high);
-      params.moveY3d = r4(1.5 - sea * high);
+      params.moveY3d = r4(1.5 - sea! * high);
     }
     const node = addNode(b, `${name}_${word}`, type, params);
     b.wires.push(`${last}.terrain -> ${node.id}.terrain`);
     last = node.id;
   }
+  for (const [i, s] of level.entries()) await stamp(s, `${at}.terrain.level.${i}`, 'level');
+  if ((sea ?? 0) + top / def.height! > TERRAIN_H_MAX) b.warnings.push(`${at}.terrain: stamps higher than ${r4((TERRAIN_H_MAX - (sea ?? 0)) * def.height!)} are cut off (raise "height")`);
   if (def.colors !== undefined) {
     const looks = ((reg.get('land-colors') as AnyNodeDef).params.look as { options: { value: string }[] }).options.map((o) => o.value);
     if (!looks.includes(def.colors)) b.errors.push(`${at}.colors: unknown "${def.colors}".${didYouMean(def.colors, looks)}`);

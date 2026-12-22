@@ -38,9 +38,20 @@ export interface PathDef {
   up?: 'world' | 'path';
 }
 
+/** A shape pressed into land, in the caller's unit: it stands where its recipe says, its origin at `at`, its y = 0 at the sea level. */
+export interface TerrainStamp {
+  recipe: string;
+  at?: [number, number];
+  turn?: number;
+  use?: 'raise' | 'press';
+  blend?: number;
+}
+
 export interface TerrainDef {
   start: string;
   steps?: [string, Record<string, unknown>?][];
+  stamps?: TerrainStamp[];
+  level?: TerrainStamp[];
   [setting: string]: unknown;
 }
 
@@ -132,6 +143,7 @@ export const MAX_REQUEST = 512 * 1024;
 export const TOP_KEYS = ['name', 'parts', 'water', 'jelly', 'view', 'light', 'raytraced', 'picture', 'picture_size', 'times', 'seconds', 'fps', 'size', 'lights', 'sun', 'ambient', 'sky', 'backdrop', 'sea', 'haze', 'weather', 'camera', 'finish', 'nodes', 'wires', 'save_to', 'change'] as const;
 export const PART_KEYS = ['recipe', 'look', 'shading', 'node', 'params', 'terrain', 'width', 'height', 'colors', 'parts', 'use', 'at', 'turn', 'size', 'spin', 'copies', 'path', 'roll', 'rollAxis', 'on', 'floats', 'hide'] as const;
 export const COPY_KEYS = ['list', 'scatter', 'area', 'gap', 'seed', 'vary', 'row', 'step', 'grid', 'ring', 'radius', 'steepest', 'lowest', 'highest', 'lean', 'sink'] as const;
+export const STAMP_KEYS = ['recipe', 'at', 'turn', 'use', 'blend'] as const;
 export const PATH_KEYS = ['points', 'ease', 'smooth', 'closed', 'mode', 'laps', 'wheelbase', 'friction', 'up'] as const;
 export const LAMP_KEYS = ['kind', 'at', 'aim', 'color', 'brightness', 'reach', 'cone', 'size', 'width', 'height', 'flicker', 'shadows', 'in'] as const;
 export const CAMERA_KEYS = ['from', 'to', 'lens', 'move', 'follow', 'focus', 'blur'] as const;
@@ -210,6 +222,21 @@ export function checkRequest(input: SceneInput): string[] {
         if (!isObj(p.terrain) || typeof p.terrain.start !== 'string') errors.push(`${here}.terrain: needs {"start": "island"|"mountains"|"hills"|..., "steps": [...]}`);
         if (!(typeof p.width === 'number' && p.width > 0)) errors.push(`${here}: terrain needs "width" (its side in your unit)`);
         if (!(typeof p.height === 'number' && p.height > 0)) errors.push(`${here}: terrain needs "height" (lowest to highest point in your unit)`);
+      }
+      for (const list of ['stamps', 'level'] as const) {
+        const stamps = isObj(p.terrain) ? p.terrain[list] : undefined;
+        if (stamps === undefined) continue;
+        if (!Array.isArray(stamps)) {
+          errors.push(`${here}.terrain.${list}: a list of {recipe, at, turn${list === 'stamps' ? ', use' : ''}, blend}`);
+          continue;
+        }
+        (stamps as TerrainStamp[]).forEach((s, i) => {
+          const where = `${here}.terrain.${list}.${i}`;
+          unknown(s, STAMP_KEYS, where);
+          if (typeof s?.recipe !== 'string') errors.push(`${where}.recipe: the shape to press in, as recipe text`);
+          if (s?.at !== undefined && !vec(s.at, 2)) errors.push(`${where}.at: must be [x, z]`);
+          if (s?.use !== undefined && s.use !== 'raise' && s.use !== 'press') errors.push(`${where}.use: raise or press`);
+        });
       }
       if (p.copies !== undefined) {
         unknown(p.copies, COPY_KEYS, `${here}.copies`);
