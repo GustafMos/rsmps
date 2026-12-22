@@ -291,3 +291,29 @@ describe('handbook tool', () => {
     expect(handbookTool(ctx, { page: 'zzzz-nothing' })).toHaveProperty('error');
   });
 });
+
+describe('check_model tool and recipes', () => {
+  it('measures recipe parts and gives a PNG when asked', async () => {
+    const { checkModelTool, CHECK_MODEL_DESCRIPTION } = await import('./model-tool');
+    const r = await checkModelTool({ parts: { lens: 'slab (ellipse 48 40) 2', ring: 'slab (ellipse 54 46) 4 | cut (slab (ellipse 50 42) 8)' }, gaps: [['lens', 'ring']], preview: 'iso', size: 96 });
+    expect(r.ok).toBe(true);
+    expect(r.text).toMatch(/^lens \(blue\): 48x40x2 .*\nring \(orange\): .*\nlens~ring: gap \d/);
+    expect([...r.png!.slice(1, 4)]).toEqual([80, 78, 71]);
+    expect(CHECK_MODEL_DESCRIPTION.length / 4).toBeLessThan(130);
+  });
+  it('serves the language through the handbook', async () => {
+    const { handbookTool } = await import('./handbook-tool');
+    expect((handbookTool(ctx, { page: 'recipe' }) as { text: string }).text).toMatch(/^MODEL RECIPE/);
+  });
+  it('build_graph takes a recipe on 3D Modeler nodes wired into a 3D Scene', () => {
+    const part = (id: string, recipe: string) => ({ id, type: 'modeler-3d', params: { startShape: 'recipe', recipe, rotX: 0, rotY: 0, objectScale: 1 } });
+    const r = buildGraph(ctx, {
+      name: 'Glasses',
+      nodes: [part('frame', 'slab (rrect 3 1 0.3) 0.1'), part('lens', 'slab (ellipse 1 0.8) 0.05'), { id: 'glass', type: 'material' }, { id: 'scene', type: 'scene-3d' }, { id: 'out', type: 'image-out' }],
+      wires: ['glass.material -> lens.material', 'frame.model -> scene.models', 'lens.model -> scene.models', 'scene.image -> out.image'],
+    });
+    const made = ok(r);
+    const lens = made.graph.nodes.find((n) => n.params.recipe === 'slab (ellipse 1 0.8) 0.05')!;
+    expect(lens.params.startShape).toBe('recipe');
+  });
+});

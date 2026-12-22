@@ -1,5 +1,9 @@
+import { useEffect, useState } from 'react';
+import modeler from '../../engine/nodes/generate/modeler-3d.node';
 import type { NodeInstance } from '../../engine/types';
-import { smoothMesh, startMesh, toGlb, toObj, validMesh, type EditMesh } from '../../engine/lib/mesh-edit';
+import { smoothMesh, startMesh, toGlb, toObj, type EditMesh } from '../../engine/lib/mesh-edit';
+import { loadBooleans } from '../../engine/lib/recipe';
+import { modelerShape } from '../../engine/lib/recipe/node';
 import { download } from '../palette/formats';
 import { useApp } from '../store/context';
 
@@ -14,7 +18,12 @@ const plural = (n: number, one: string, many: string) => `${n.toLocaleString('en
 /** Inspector section of the 3D Modeler: what the shape has, Start over, and saving it as a .glb or .obj file. */
 export function ModelerPanel({ node }: { node: NodeInstance }) {
   const { ed } = useApp();
-  const mesh = validMesh(node.params.mesh);
+  const [, setLoaded] = useState(0);
+  const shape = modelerShape({ recipe: modeler.params.recipe.default, ...node.params });
+  const mesh = shape.mesh;
+  useEffect(() => {
+    if (shape.pending) void loadBooleans().then(() => setLoaded((n) => n + 1));
+  }, [shape.pending]);
   const smooth = Math.min(3, Math.max(0, Math.round(Number(node.params.smooth) || 0)));
   const title = node.label || '3D Modeler';
   const color = (Array.isArray(node.params.baseColor) ? node.params.baseColor : [0.35, 0.6, 0.95, 1]) as number[];
@@ -42,8 +51,9 @@ export function ModelerPanel({ node }: { node: NodeInstance }) {
     <div className="rs-insp__sec" data-modeler-panel>
       <div className="rs-caps">Your shape</div>
       <p className="rs-insp__hint" role="status">
-        {mesh ? `${plural(mesh.f.length, 'face', 'faces')}, ${plural(mesh.v.length / 3, 'point', 'points')}` : 'The saved shape could not be read. Press Start over.'}
+        {shape.pending ? 'Building the recipe…' : mesh ? `${plural(mesh.f.length, 'face', 'faces')}, ${plural(mesh.v.length / 3, 'point', 'points')}${shape.fromRecipe ? ', from the recipe' : ''}` : 'The saved shape could not be read. Press Start over.'}
       </p>
+      {shape.error && <p className="rs-insp__hint" role="alert">{`Recipe: ${shape.error}`}</p>}
       <p className="rs-insp__hint">Select this node and tap the picture to shape it. Pick the shape to begin with under Start from, then press Start over.</p>
       <div className="rs-insp__actions">
         <button className="rs-btn" title="Throw away your changes and begin again from the shape chosen under Start from. You can undo it." onClick={startOver}>Start over</button>
