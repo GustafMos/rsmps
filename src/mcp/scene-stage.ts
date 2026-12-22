@@ -165,7 +165,7 @@ function floatCopies(b: Build, world: World, array: SpecNode): void {
 
 /** A ride's own timing along other points, `k` times as big: where it is, not how it turns. */
 function retimed(like: RideParams, k: number): RideParams {
-  return { ...RIDE_DEFAULTS, mode: like.mode, ease: like.ease, laps: like.laps, friction: like.friction, face: false, timing: like.timing, speed: like.speed, perMetre: r4(like.perMetre * k), push: r4(like.push * k), wait: like.wait, stopAt: like.stopAt };
+  return { ...RIDE_DEFAULTS, mode: like.mode, ease: like.ease, laps: like.laps, friction: like.friction, face: false, timing: like.timing, speed: like.speed, perMetre: r4(like.perMetre * k), push: r4(like.push * k), wait: like.wait, stopAt: like.stopAt, coast: like.coast ?? RIDE_DEFAULTS.coast };
 }
 
 /** A Motion along these scene points (a path and a Follow Path that does not turn anything). */

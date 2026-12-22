@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createRegistry } from '../cli/nodes';
-import { boxParts } from './scene-build';
+import { RIDE_DEFAULTS, ridePoseAt, type RideParams } from '../engine/lib/ride';
+import { pointsPath } from '../engine/lib/path-shapes';
+import type { Vec3 } from '../engine/types';
+import { boxParts, clockAt } from './scene-build';
 import { groundOf, readyBody, stopsAt } from './scene-person';
 import { makeScene } from './scene-tool';
 import type { SceneInput } from './scene-request';
@@ -42,6 +45,37 @@ describe('make_scene person', () => {
     // 1.8 m tall (180 cm), standing on the floor at the start
     const line = r.text.split('\n').find((l) => l.startsWith('- man:'))!;
     expect(line).toMatch(/- man: [\d.]+ x 1(7|8)\d(\.\d+)? x/);
+  });
+
+  it('a follow camera keeps its distance to a person to the end of a long walk', async () => {
+    const man = WALKER.parts.man;
+    const r = await makeScene(ctx, {
+      ...WALKER,
+      unit: 'm',
+      seconds: 20,
+      parts: { floor: { recipe: 'box 40 0.1 40 | at 0 -0.05 0', look: 'matte white' }, man: { person: { actions: [[0, 'walk'], [19.6, 'idle']] }, on: 'floor', path: { points: [[-10, 0], [0, 0], [10, 0]] } } },
+      lights: {},
+      camera: { from: [-10, 2, -6], to: 'man', follow: 'man' },
+    });
+    if (!r.ok) throw new Error(r.errors.join('\n'));
+    const { nodes, edges } = r.build.graph;
+    const fed = (id: string, port: string) => nodes.find((n) => n.id === edges.find((e) => e.to.node === id && e.to.port === port)!.from.node)!;
+    const placeAt = (follow: (typeof nodes)[number], seconds: number) => {
+      const path = fed(follow.id, 'path').params;
+      const points = String(path.points).split('\n').map((l) => l.split(',').map(Number) as Vec3);
+      const params = { ...RIDE_DEFAULTS, ...follow.params } as RideParams;
+      return ridePoseAt(pointsPath(points, false, path.smooth as number), params, clockAt(seconds / 20, 20)).pos;
+    };
+    const cam = nodes.find((n) => n.type === 'camera')!;
+    const world = nodes.find((n) => n.id === 'world')!.params as Record<string, number>;
+    const person = nodes.find((n) => n.id === 'man_ride')!;
+    const watched = fed(cam.id, 'lookAt');
+    const distance = (s: number) => {
+      const who = placeAt(person, s).map((v, i) => v * world.objectScale + [world.moveX, world.moveY, world.moveZ][i]);
+      const rides = placeAt(watched, s);
+      return Math.hypot(...[cam.params.posX, cam.params.posY, cam.params.posZ].map((v, i) => (v as number) + rides[i] - who[i]));
+    };
+    for (const s of [15, 19]) expect(Math.abs(distance(s) / distance(5) - 1)).toBeLessThan(0.02);
   });
 
   it('wires drips from the belly and footprints from the feet, on the ground, and keeps the lamp on the chest', async () => {
