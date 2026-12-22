@@ -1,5 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Gpu } from '../../gpu/gpu';
 import { setDepthAiService, type DepthAiService } from '../../lib/depth-ai-bridge';
+import { setLightDevice } from '../../lib/device-class';
 import { setLiveDetectClock } from '../../lib/live-detect';
 import { addNode, connect, createGraph } from '../../graph';
 import { harness } from '../../testing';
@@ -9,6 +11,7 @@ import depthLive from './depth-live.node';
 afterEach(() => {
   setLiveDetectClock(null);
   setDepthAiService(null);
+  setLightDevice(false);
 });
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -132,5 +135,83 @@ describe('depth-live frames', () => {
     expect([img.width, img.height]).toEqual([80, 40]);
     expect((await s.t.pixels(img)).data[3]).toBe(255);
     expect(f.calls).toBe(0);
+  });
+});
+
+describe('depth-live Speed on Automatic', () => {
+  /** A still picture with a model that answers at once: the size it was run at, the note and the node face. */
+  async function once(size: string | undefined, light: boolean, provider = 'fake') {
+    setLightDevice(light);
+    let ran = 0;
+    setDepthAiService({
+      modelReady: async () => true,
+      open: async () => ({
+        provider,
+        infer: async (_rgba, width, height) => {
+          ran = Math.max(width, height);
+          return { data: new Float32Array(32), width: 8, height: 4 };
+        },
+      }),
+    });
+    const s = await scene();
+    // wider than any model size, so the size the model is asked for shows
+    s.d.graph.project = { ...s.d.graph.project, width: 640, height: 320 };
+    s.t.engine.clear();
+    const node = s.d.node;
+    const graph = { ...s.d.graph };
+    if (size === undefined) delete node.params.size;
+    else node.params.size = size;
+    const wired = connect(graph, s.t.registry, { node: graph.nodes[0].id, port: 'image' }, { node: node.id, port: 'image' });
+    const r = await s.t.engine.evaluate({ graph: wired, node: node.id, port: 'depth' });
+    expect([...r.errors.values()]).toEqual([]);
+    return { ran, note: r.notes?.get(node.id), face: depthLive.summary!(node.params as never, new Set(['image'])) };
+  }
+
+  it('is what a new node has: Fast on a phone, Medium elsewhere; saved without the setting it stays Medium', async () => {
+    expect(depthLive.params.size.default).toBe('auto');
+    const phone = await once('auto', true);
+    const computer = await once('auto', false);
+    const old = await once(undefined, true);
+    expect([phone.ran, computer.ran, old.ran]).toEqual([252, 392, 392]);
+    expect([phone.note, computer.note]).toEqual([undefined, undefined]);
+    expect(phone.face).toContain('Fast');
+    expect(computer.face).toContain('Medium');
+  });
+
+  it('a heavy choice says so on a phone, and the CPU is said too', async () => {
+    expect((await once('392', true)).note).toBe('Heavy for a phone: set Speed to Automatic');
+    expect((await once('518', false)).note).toBeUndefined();
+    expect((await once('252', true)).note).toBeUndefined();
+    const cpu = await once('518', true, 'wasm');
+    expect(cpu.note).toBe('The model is running on the CPU here, so depth updates slowly. Heavy for a phone: set Speed to Automatic');
+    expect(cpu.face).toBe('On the CPU, slow');
+  });
+});
+
+describe('depth-live edge snap on a phone', () => {
+  it('Automatic snaps at most at 480 on the long side and still gives a depth of the picture’s size', async () => {
+    setDepthAiService({
+      modelReady: async () => true,
+      open: async () => ({ provider: 'fake', infer: async () => ({ data: Float32Array.from({ length: 32 }, (_, i) => i % 8), width: 8, height: 4 }) }),
+    });
+    const s = await scene();
+    const graph = { ...s.d.graph, project: { ...s.d.graph.project, width: 640, height: 320 } };
+    s.d.node.params.edge = 0.5;
+    const wired = connect(graph, s.t.registry, { node: graph.nodes[0].id, port: 'image' }, { node: s.d.node.id, port: 'image' });
+    const snappedAt = async (size: string, light: boolean) => {
+      setLightDevice(light);
+      s.t.engine.clear();
+      s.d.node.params.size = size;
+      const sizes: number[] = [];
+      const pass = vi.spyOn(Gpu.prototype, 'pass');
+      const out = (await s.t.evalGraph({ ...wired }, s.d.node.id, { port: 'depth' })) as ImageValue;
+      for (const [o] of pass.mock.calls) if (o.label === 'ai depth edge detail') sizes.push((o.size as { width: number }).width);
+      pass.mockRestore();
+      expect(out.width).toBe(640);
+      return sizes;
+    };
+    expect(await snappedAt('auto', true)).toEqual([480]);
+    expect(await snappedAt('auto', false)).toEqual([640]);
+    expect(await snappedAt('252', true)).toEqual([640]);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { applyDeviceDefaults, deviceDefaults, deviceTier, parsePreviewScale } from './deviceDefaults';
+import { applyDeviceDefaults, deviceDefaults, deviceTier, isLightDevice, parsePreviewScale } from './deviceDefaults';
 
 const MB = 1024 * 1024;
 const mem = (kv: Record<string, string> = {}) => {
@@ -78,5 +78,16 @@ describe('parsePreviewScale', () => {
     expect(parsePreviewScale('7')).toBeNull();
     expect(parsePreviewScale('x')).toBeNull();
     expect(parsePreviewScale(null)).toBeNull();
+  });
+});
+
+describe('isLightDevice', () => {
+  it('any phone, and weak machines; not a desktop, a narrow desktop window or a strong tablet', () => {
+    expect(isLightDevice({ deviceMemory: 8, cores: 8, cls: 'phone', coarse: true })).toBe(true); // a strong phone too
+    expect(isLightDevice({ cls: 'phone', coarse: true })).toBe(true);
+    expect(isLightDevice({ deviceMemory: 4, cores: 8, cls: 'tablet', coarse: true })).toBe(true);
+    expect(isLightDevice({ deviceMemory: 8, cores: 8, cls: 'tablet', coarse: true })).toBe(false);
+    expect(isLightDevice({ deviceMemory: 8, cores: 16, cls: 'desktop', coarse: false })).toBe(false);
+    expect(isLightDevice({ deviceMemory: 8, cores: 16, cls: 'phone', coarse: false })).toBe(false);
   });
 });

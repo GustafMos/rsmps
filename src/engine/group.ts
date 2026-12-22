@@ -313,6 +313,9 @@ const LOOP_GUIDE: GroupGuide = {
 function cleanParamDef(def: ParamDef, label: string): ParamDef {
   const copy = { ...def, label } as ParamDef & { visibleIf?: unknown; group?: unknown };
   delete copy.visibleIf;
+  // these name inputs of the INNER node; the group has other inputs, so the setting would never show (or never hide)
+  delete copy.showWhenWired;
+  delete copy.hideWhenWired;
   delete copy.group;
   return copy as ParamDef;
 }

@@ -4,6 +4,8 @@
  */
 import { Registry } from '../engine/define';
 import { Engine } from '../engine/engine';
+import { setLightDevice } from '../engine/lib/device-class';
+import { lightBrowser } from '../ui/responsive/deviceDefaults';
 import { Gpu, createBrowserDevice } from '../engine/gpu/gpu';
 import { registerBuiltins } from '../engine/nodes';
 import { createAudioBridge } from '../io/audio-bridge';
@@ -51,6 +53,7 @@ export async function startRuntime(canvas: HTMLCanvasElement, base: string): Pro
   const registry = new Registry();
   registerBuiltins(registry);
   const library = new Library(gpu);
+  setLightDevice(lightBrowser());
   const engine = new Engine(gpu, registry, library);
   library.onInvalidate = () => engine.clear();
   const gate = new EvalGate(engine);

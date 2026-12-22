@@ -41,7 +41,7 @@ Turns what a depth map sees into 3D smoke, live. A person looks as if made of sm
 - **Life** _(advanced)_: How long smoke lasts. Short keeps the face sharp, long leaves trails. Starts at 1.2 seconds. Goes from 0.2 to 4.
 - **Slow motion** _(advanced)_: How fast the smoke runs. 1 is natural, lower is slow motion. Starts at 1. Goes from 0.05 to 1.
 - **Seed** _(advanced)_: Another number gives another arrangement. Starts at 1. Goes from 0 to 9999, whole numbers only.
-- **Quality** _(advanced)_: How many particles: Phone 100 thousand, Normal 400 thousand, High 1 million. Phone also draws at a lower resolution. Choices: Phone; Normal; High. Starts as Normal.
+- **Quality** _(advanced)_: Automatic picks Phone on a phone and Normal on a computer. Particles: Phone 100 thousand, Normal 400 thousand, High 1 million. Phone also draws at a lower resolution. Choices: Automatic; Phone; Normal; High. Starts as Automatic.
 - **Smoke color** _(advanced)_: A color, starting at #dbe0eb.
 - **Color from** _(advanced)_: From picture gives each bit of smoke the color of the Picture where it started. Choices: Smoke color; From picture. Starts as Smoke color.
 - **Background** _(advanced)_: Choices: Black; See-through. Starts as Black.

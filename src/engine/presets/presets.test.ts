@@ -7,6 +7,7 @@ import type { ParamDef } from '../types';
 import { lookParams } from '../../mcp/looks';
 import { makeScene } from '../../mcp/scene-tool';
 import { buildGraph, listPresetsText } from '../../mcp/tools';
+import { visibleParams } from '../../ui/lib/layout';
 import { findPreset, listPresets, PRESET_KINDS, presetGroup, searchPresets, splitRef } from '.';
 
 const registry = createRegistry();
@@ -100,4 +101,12 @@ it('is a look in make_scene by name, and the old words keep their settings', asy
   expect(lookParams('gold')).toMatchObject({ params: { model: 'metal' } });
   const r = await makeScene(ctx, { parts: { block: { recipe: 'box 1 1 1', look: 'oak' } }, picture: 'none' });
   expect(r.ok ? [] : r.errors).toEqual([]);
+});
+
+it('every setting a preset offers can be seen on the placed node, also one that needs a wire on the node inside', () => {
+  for (const p of listPresets()) {
+    const g = presetGroup(p, registry);
+    const seen = new Set(visibleParams(defOf(registry, g)!, g.params).map(([, d]) => d.label));
+    expect([...p.show.map((s) => s.label)].filter((l) => l && !seen.has(l)), p.id).toEqual([]);
+  }
 });

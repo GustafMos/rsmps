@@ -7,7 +7,7 @@ Shows how near everything in your camera or playing video is, live: white is nea
 ## How to use
 
 1. Wire a camera or a video into Video or camera. The depth appears right away.
-2. Pick Speed. Fast keeps up best on a phone, Detailed shows finer shapes.
+2. Speed is Automatic: Fast on a phone, Medium on a computer. Detailed shows finer shapes.
 3. Wire Depth or Mask into the effect that should follow distance. Raise Steadiness if it shimmers.
 4. Exporting a finished video file? AI Depth gives steadier depth for that.
 
@@ -21,7 +21,7 @@ A depth map of your live camera or a playing video (white = near) that keeps up 
 
 ## Settings
 
-- **Speed**: Fast follows movement most closely. Detailed finds finer shapes but updates less often. Choices: Fast; Medium; Detailed. Starts as Medium.
+- **Speed**: Automatic picks Fast on a phone and Medium on a computer. Fast follows movement most closely; Detailed finds finer shapes but updates less often. Choices: Automatic; Fast; Medium; Detailed. Starts as Automatic.
 - **Steadiness**: Calms flicker where nothing moves. Higher is calmer; slow, small changes then settle a little later. Starts at 0.5. Goes from 0 to 1.
 - **Edge snap**: Moves the soft edges of the depth onto the edges of the picture. 0 is off, and a little faster. Starts at 0.5. Goes from 0 to 1.
 - **Hold picture** _(advanced)_: On a live source the picture waits a few frames for this tracker, so its result fits the movement. Off: the picture is never late and the result trails a little. A switch, on to start with.

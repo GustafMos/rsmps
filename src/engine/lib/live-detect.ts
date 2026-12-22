@@ -41,6 +41,11 @@ export interface LiveRun<T> {
   view?: string;
   /** The source is to be held: start a job for every picture, several in flight. */
   pipeline?: boolean;
+  /**
+   * A weak device: one live job at a time (whatever `pipeline` says), and the next starts no sooner than this many ms after the last one was
+   * first seen finished, so at least one picture is drawn with the finder idle. Absent: jobs follow each other at once.
+   */
+  rest?: number;
 }
 
 /** Results kept to choose from, lags kept to take the largest of (long, so the hold changes rarely), and the longest hold asked for (pictures). */
@@ -110,6 +115,8 @@ interface State<T> {
   fits: number;
   misses: number;
   runs: number;
+  /** With `rest`: when a live frame first found the finder idle (null: a job has started since). */
+  idleSince: number | null;
 }
 
 /**
@@ -142,7 +149,7 @@ export function createLiveTracker<T>(opts: LiveTrackerOptions = {}): LiveTracker
     let s = states.get(key);
     if (!s) {
       if (states.size > 64) states.delete(states.keys().next().value as string);
-      s = { pending: new Set(), pendingTime: NaN, last: null, error: undefined, hasError: false, started: 0, history: [], views: new Map(), fits: 0, misses: 0, runs: 0 };
+      s = { pending: new Set(), pendingTime: NaN, last: null, error: undefined, hasError: false, started: 0, history: [], views: new Map(), fits: 0, misses: 0, runs: 0, idleSince: null };
       states.set(key, s);
     }
     return s;
@@ -161,6 +168,7 @@ export function createLiveTracker<T>(opts: LiveTrackerOptions = {}): LiveTracker
     const sig = r.signature ?? '';
     const startCount = v.count;
     const order = ++s.started;
+    s.idleSince = null;
     const p = r.job(live);
     s.pendingTime = r.timeMs;
     v.flying.push(startCount);
@@ -188,6 +196,15 @@ export function createLiveTracker<T>(opts: LiveTrackerOptions = {}): LiveTracker
 
   /** Whether this live frame starts a job. Held: one for every new picture, unless the finder cannot keep up. */
   const due = (s: State<T>, v: View, r: LiveRun<T>, again: boolean): boolean => {
+    if (r.rest !== undefined) {
+      if (s.pending.size) return false;
+      const wall = now();
+      if (s.idleSince === null) {
+        s.idleSince = wall;
+        return false;
+      }
+      return wall - s.idleSince >= r.rest;
+    }
     if (!r.pipeline || r.stamp === undefined) return !s.pending.size;
     if (again && (v.flying.length > 0 || s.history.some((e) => e.stamp === r.stamp))) return false;
     if (!v.flying.length) return true;
