@@ -14,7 +14,7 @@ import { lookParams, type Look } from './looks';
 import { buildGraph, compile, graphToSpec, type BuildSuccess, type Spec, type SpecNode, type ToolCtx } from './tools';
 
 export const MAKE_SCENE_DESCRIPTION =
-  'The quickest way to a 3D object with materials: give each part a recipe (handbook page "recipe", any unit, y up, front faces -z) and a look; get an editable graph link, measured sizes and a picture. Looks: frosted glass, clear glass, tinted glass, brushed metal, metal, chrome, gold, black plastic, rubber, matte white, clay, wax, "<colour> plastic|metal|matte|glass", or {base, color:"#rrggbb", roughness, ...Material settings}. Scale, centring, camera and light are done for you.';
+  'The quickest way to a 3D object with materials: give each part a recipe (handbook page "recipe", any unit, y up, front faces -z) and a look; get an editable graph link, measured sizes and a picture. Looks: frosted glass, clear glass, tinted glass, brushed metal, metal, chrome, gold, black plastic, rubber, matte white, clay, wax, any material preset (list_presets: oak, brick, leather...), "<colour> plastic|metal|matte|glass", or {base, color:"#rrggbb", roughness, ...Material settings}. Scale, centring, camera and light are done for you.';
 
 export type View = 'front' | 'threeQuarter' | 'side' | 'top';
 
@@ -120,7 +120,7 @@ export async function makeScene(ctx: ToolCtx, input: SceneInput): Promise<SceneR
   const materials = new Map<string, SpecNode>();
   const parts: Part[] = [];
   const matIdOf = new Map<string, string>();
-  const built: { name: string; recipe: string; mesh: EditMesh; key: string; look: { name: string; params: Record<string, unknown> } }[] = [];
+  const built: { name: string; recipe: string; mesh: EditMesh; key: string; look: { name: string; params: Record<string, unknown>; preset?: string } }[] = [];
   for (const name of names) {
     const given = input.parts[name];
     const look = lookParams(given?.look);
@@ -128,7 +128,7 @@ export async function makeScene(ctx: ToolCtx, input: SceneInput): Promise<SceneR
     try {
       const { mesh } = await buildRecipe(typeof given?.recipe === 'string' ? given.recipe : '');
       if (!mesh.f.length) errors.push(`${name}: the recipe makes no faces`);
-      else if (!('error' in look)) built.push({ name, recipe: given.recipe, mesh, key: JSON.stringify(look.params), look });
+      else if (!('error' in look)) built.push({ name, recipe: given.recipe, mesh, key: JSON.stringify([look.preset, look.params]), look });
     } catch (e) {
       errors.push(`${name}: recipe error ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -146,7 +146,7 @@ export async function makeScene(ctx: ToolCtx, input: SceneInput): Promise<SceneR
     if (!mat) {
       mat = idFrom(b.look.name.toLowerCase(), taken);
       matIdOf.set(b.key, mat);
-      materials.set(mat, { id: mat, type: 'material', params: b.look.params });
+      materials.set(mat, { id: mat, type: b.look.preset ? `preset:${b.look.preset}` : 'material', params: b.look.params });
     }
     parts[i].material = mat;
   });

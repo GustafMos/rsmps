@@ -952,3 +952,23 @@ A 3D shape travels on the `sdf` socket (labelled Solid). One-job nodes in `src/e
 
 Each has outputs `solid` (first) and `image` (drawn with the default look of 3D Boolean, only when wanted: `optionalOutputs`), and inputs `solid`, `camera`, `material`, `size`. Shared parts live in `lib/shape3d-tool.ts`. The chain: 3D Object (Solid) -> 3D Boolean -> Transform 3D, so a boolean result is moved or animated as one piece (the 3D Boolean inspector has a button that adds the Transform 3D: `moveResult3d` in `lib/boolean-setup.ts`). SDF Modify is `hidden` (still loads and renders in old projects).
 - **Picture layers (`ImageValue.layers`): conventions.** `depth` is a depth MAP: white = near, black = far, 0..1, as Depth from Image makes it (lib/depth.ts), never raw distance; `normal` is world-space normals packed 0..1 (`n * 0.5 + 0.5`); every layer has the picture's size. 3D Scene's Output AOVs converts its distance picture with `depthConvertPass` (range = the camera's distance to its target, +-2 units; no hit = black); its Depth output stays distance.
+
+## Presets (node setups)
+
+A preset is plain data that becomes an ordinary closed group: `src/engine/presets/` (mechanism, nothing material-specific) and one
+folder per kind (`material/`). The placed group carries `preset: {kind, id}` in its params: the app then shows it as one node with its
+few settings ("Presets" swaps it, "Place on node graph" opens it and removes the mark). Ids never change. MCP: `list_presets`, node
+type `preset:<id>` with settings by their names, and preset names as `make_scene` looks.
+
+How to add one (or a new kind, such as lights):
+
+1. New kind only: add it to `PRESET_KINDS` in `presets/index.ts` (output socket, menu title, category, the node that offers it).
+2. New kind only: put its list in `presets/<kind>/` and add it to `ALL` in `presets/index.ts`.
+3. Write `NodePresetDef`: `id`, `title` (18 letters at most), `keywords`, one plain sentence of `description`.
+4. `nodes`: `{id, type, params}`; only settings that differ from the defaults. `wires`: `"a.out -> b.in"`.
+5. `output`: the `"node.port"` that leaves the group; its type must be the kind's.
+6. `show`: 3 to 6 settings, the most useful first, `min` / `max` for a narrower slider; the rest `advanced: true`.
+7. Every dependency is a real wire inside (materials: the Size setting is a Value node wired to each Texture scale, by `material()`).
+8. `VK_ICD_FILENAMES=... node scripts/preset-thumbs.mjs <id>` writes `public/presets/<kind>/<id>.webp` (check it in; under 12 KB).
+9. `--png <dir>` or `--sheet <file>` renders big pictures to judge it by; redo it if it is not recognisable without its name.
+10. `npx vitest run src/engine/presets` checks every preset.

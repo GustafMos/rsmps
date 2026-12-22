@@ -4,9 +4,13 @@ import { createRegistry } from '../../cli/nodes';
 import { connectError, createGraph } from '../graph';
 import { defOf, groupData, validateGroupNode } from '../group';
 import type { ParamDef } from '../types';
+import { lookParams } from '../../mcp/looks';
+import { makeScene } from '../../mcp/scene-tool';
+import { buildGraph, listPresetsText } from '../../mcp/tools';
 import { findPreset, listPresets, PRESET_KINDS, presetGroup, searchPresets, splitRef } from '.';
 
 const registry = createRegistry();
+const ctx = { registry, appUrl: 'https://example.test/' };
 
 it('has unique ids and ids that never change', () => {
   const keys = listPresets().map((p) => `${p.kind}:${p.id}`);
@@ -70,4 +74,30 @@ it('finds presets by plain words', () => {
   expect(searchPresets('oak')[0].id).toBe('oak');
   expect(searchPresets('jeans')[0].id).toBe('denim');
   expect(findPreset('material', 'nothing')).toBeUndefined();
+});
+
+it('works as a node of a graph spec, by setting names, and comes back as written', () => {
+  const nodes = [
+    { id: 'm', type: 'preset:oak', params: { Size: 2, color: '#884422' } },
+    { id: 'o', type: 'object-3d' },
+    { id: 'out', type: 'image-out' },
+  ];
+  const r = buildGraph(ctx, { nodes, wires: ['m.material -> o.material', 'o.image -> out.image'] });
+  expect(r.ok ? [] : r.errors).toEqual([]);
+  if (!r.ok) return;
+  expect(r.spec.nodes[0]).toMatchObject({ type: 'preset:oak', params: { Size: 2 } });
+  expect(r.spec.wires).toContain('m.material -> o.material');
+  const again = buildGraph(ctx, { nodes: r.spec.nodes, wires: r.spec.wires });
+  expect(again.ok).toBe(true);
+  const bad = buildGraph(ctx, { nodes: [{ ...nodes[0], params: { Nope: 1 } }, ...nodes.slice(1)], wires: ['m.material -> o.material', 'o.image -> out.image'] });
+  expect(bad.ok).toBe(false);
+  expect(listPresetsText(ctx, { search: 'oak' })).toMatch(/- oak \(material\)/);
+});
+
+it('is a look in make_scene by name, and the old words keep their settings', async () => {
+  expect(lookParams('grip tape')).toMatchObject({ preset: 'grip-tape' });
+  expect(lookParams({ base: 'oak', color: '#aa7744' })).toMatchObject({ preset: 'oak', params: { Color: '#aa7744' } });
+  expect(lookParams('gold')).toMatchObject({ params: { model: 'metal' } });
+  const r = await makeScene(ctx, { parts: { block: { recipe: 'box 1 1 1', look: 'oak' } }, picture: 'none' });
+  expect(r.ok ? [] : r.errors).toEqual([]);
 });

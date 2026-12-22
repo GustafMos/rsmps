@@ -3,6 +3,8 @@
  * Material node. PURE. The settings are checked again by the graph builder, like any other node's.
  */
 
+import { listPresets } from '../engine/presets';
+
 type Params = Record<string, unknown>;
 
 /** Words with a fixed colour of their own. */
@@ -44,7 +46,7 @@ export const COLORS: Record<string, string> = {
 /** "<colour> <kind>" words: the kind takes these settings and the colour. */
 export const COLOR_KINDS = ['plastic', 'metal', 'matte', 'glass'] as const;
 
-export const lookWords = (): string => `${Object.keys(LOOKS).join(', ')}, or "<colour> ${COLOR_KINDS.join('|')}" with colour one of ${Object.keys(COLORS).join(', ')}`;
+export const lookWords = (): string => `a material preset name (list_presets: oak, brick, grip tape...), ${Object.keys(LOOKS).join(', ')}, or "<colour> ${COLOR_KINDS.join('|')}" with colour one of ${Object.keys(COLORS).join(', ')}`;
 
 function fromWord(word: string): Params | null {
   const w = word.toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -56,17 +58,32 @@ function fromWord(word: string): Params | null {
 
 export type Look = string | Record<string, unknown>;
 
-/** The Material settings of a look and a short name for it, or what is wrong. */
-export function lookParams(look: Look | undefined): { name: string; params: Params } | { error: string } {
+/** A material preset by its id or title ("grip tape", "grip-tape"). The words above come first, so old looks stay as they were. */
+const presetWord = (word: string): string | null => {
+  const w = word.toLowerCase().replace(/[_-]+/g, ' ').trim();
+  return listPresets('material').find((p) => p.id.replace(/-/g, ' ') === w || p.title.toLowerCase() === w)?.id ?? null;
+};
+/** Material setting names, as the settings a preset shows. */
+const PRESET_SETTING: Record<string, string> = { color: 'Color', baseColor: 'Color', roughness: 'Roughness', size: 'Size' };
+
+/** The settings of a look and a short name for it (a Material's, or with `preset` that preset's), or what is wrong. */
+export function lookParams(look: Look | undefined): { name: string; params: Params; preset?: string } | { error: string } {
   if (look === undefined) return { name: 'matte white', params: { ...LOOKS['matte white'] } };
   const unknown = (w: unknown) => ({ error: `unknown look ${JSON.stringify(w)}. Known: ${lookWords()}` });
   if (typeof look === 'string') {
     const p = fromWord(look);
-    return p ? { name: look, params: p } : unknown(look);
+    if (p) return { name: look, params: p };
+    const preset = presetWord(look);
+    return preset ? { name: look, params: {}, preset } : unknown(look);
   }
   const { base, color, ...rest } = look;
   const word = typeof base === 'string' ? base : 'matte white';
   const p = fromWord(word);
-  if (!p) return unknown(base);
+  if (!p) {
+    const preset = presetWord(word);
+    if (!preset) return unknown(base);
+    const values = Object.fromEntries(Object.entries({ ...rest, ...(color !== undefined ? { color } : {}) }).map(([k, v]) => [PRESET_SETTING[k] ?? k, v]));
+    return { name: word, params: values, preset };
+  }
   return { name: word, params: { ...p, ...(color !== undefined ? { baseColor: color } : {}), ...rest } };
 }

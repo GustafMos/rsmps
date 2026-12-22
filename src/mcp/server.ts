@@ -37,8 +37,7 @@ import {
   parseGraphInput,
   type BuildResult,
   type BuildSuccess,
-  type ToolCtx,
-} from './tools';
+  type ToolCtx, listPresetsText } from './tools';
 
 export const SERVER_INSTRUCTIONS = `You build RSMPS node graphs for an artist who is not a programmer. RSMPS is a node-graph app for images, video and sound: media goes in through a Media In node, passes through effect nodes joined by wires, and leaves through an Output node. You describe the graph; the server checks it and returns a LINK that opens the finished, wired-up graph in the RSMPS web app, ready to edit.
 
@@ -169,6 +168,14 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
       inputSchema: { type: z.string().describe('Node type, e.g. "blur"') },
     },
     async (a) => asTool(describeNode(ctx, a)),
+  );
+  server.registerTool(
+    'list_presets',
+    {
+      description: 'Ready-made node setups, such as 40 materials (oak, brick, leather, rusted metal, wet asphalt, glass...) with their few settings. Use one as a node of type "preset:<id>".',
+      inputSchema: { kind: z.string().optional().describe('What it makes: "material"'), search: z.string().optional().describe('Words, e.g. "wood", "wet road"') },
+    },
+    async (a) => text(listPresetsText(ctx, a)),
   );
   server.registerTool(
     'handbook',

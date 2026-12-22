@@ -65,7 +65,7 @@ A surface look for 3D nodes: a physical surface (color, metallic, roughness, gla
 - **Sheen tint** _(advanced)_: A color, starting at #ffffff.
 - **Film thickness** _(advanced)_: In nanometres; 0 = none. Soap bubble and oil colors: 200 to 800. Starts at 0. Goes from 0 to 1500.
 - **Film IOR** _(advanced)_: Starts at 1.33. Goes from 1 to 3.
-- **Texture scale** _(advanced)_: Starts at 0.5. Goes from 0.02 to 8.
+- **Texture scale** _(advanced)_: Starts at 0.5. Goes from 0.02 to 100.
 - **Texture offset X** _(advanced)_: Starts at 0. Goes from -2 to 2.
 - **Texture offset Y** _(advanced)_: Starts at 0. Goes from -2 to 2.
 - **Triplanar mapping** _(advanced)_: Project the pictures from three sides: right for shapes without UV coordinates (SDF, extrusions). Off = projected from the front only. A switch, on to start with.
