@@ -8,7 +8,7 @@ Build your own 3D shape: start from a cube, pick faces on the picture and pull t
 
 1. Select the node. The picture shows its edges and points. Tap a face to pick it (tap again to unpick; tap an empty spot to pick nothing). Points, Edges and Faces at the top change what a tap picks.
 2. With faces picked, drag the yellow arrow to pull them out, or press Extrude, Inset (a smaller face inside) or Cut into 4. Move drags what you picked anywhere on the picture (X, Y, Z lock the direction); Delete removes it; Start over begins again.
-3. On a computer, hover the picture and use G (move), R (turn), S (size), E (extrude), I (inset), A (all), 1 2 3 (points, edges, faces), Delete and Tab. Type a number, Enter keeps it, Esc cancels. Move whole object (or Tab) shows the handles for the whole shape.
+3. On a computer, hover the picture and use G (move), R (turn), S (size), E (extrude), I (inset), A (all), O (Proportional: nearby points follow), 1 2 3 (points, edges, faces), Delete and Tab. Type a number, Enter keeps it, Esc cancels. Move whole object (or Tab) shows the handles for the whole shape.
 4. Turn Smooth up to round the shape off; your edits are kept. In the inspector, Save as .glb or Save as .obj (Smooth is saved into the file) lets you use the shape elsewhere. Its 3D Model output (or Put in a 3D Scene) lets it share a picture with other models.
 
 ## In more detail

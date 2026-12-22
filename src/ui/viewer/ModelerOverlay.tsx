@@ -17,6 +17,8 @@ import {
   type SelMode,
   type V3,
 } from '../../engine/lib/mesh-edit';
+import { FALLOFF_SHAPES, type FalloffShape } from '../../engine/lib/falloff';
+import { orientationBasis, scaleAlong, softWeights, transformVertsWeighted, type Basis, type Orientation } from '../../engine/lib/mesh-soft';
 import { modelerWorldMatrix, type ModelerParams } from '../../engine/nodes/generate/modeler-3d.node';
 import { trackPointer } from '../lib/drag';
 import { cameraOf } from '../lib/xform3d';
@@ -25,8 +27,10 @@ import { useApp, useEd } from '../store/context';
 import { modelerLayout } from './modelerLayout';
 import { InDock, useDockElement, useIsPhone } from './toolDock';
 import { onKeyOpRequest, type KeyOpKind } from './gizmoBus';
+import { FalloffCircle } from './FalloffCircle';
+import { trackFalloffRadius, useFalloffKey } from './falloffTool';
 import { angleStep, dragMove, lensOf, projectPoint, screenAngle, type Lens } from './gizmoMath';
-import { lastMouse, runKeyOp, type OpAdapter } from './keyOp';
+import { lastMouse, runKeyOp, type OpAdapter, type OpFrame } from './keyOp';
 import {
   allIds,
   ccwSign,
@@ -36,6 +40,7 @@ import {
   mulDir,
   mulPoint,
   pickElement,
+  pixelsPerUnit,
   projectMesh,
   pruneIds,
   rotateAbout,
@@ -45,7 +50,7 @@ import {
   worldDeltaToMesh,
 } from './modelerPick';
 import { setModelerMode, useModelerMode } from './modelerUi';
-import { AXIS_VEC, hintText, signed, type Axis, type OpInfo } from './xformKeys';
+import { AXIS_INDEX, hintText, signed, type Axis, type OpInfo } from './xformKeys';
 import { clamp } from '../../engine/lib/num';
 
 /** Finger-sized: how far (px) from a point or an edge a tap still counts. A mouse is more exact. */
@@ -55,6 +60,13 @@ const DEFAULT_PULL = 0.25;
 const DEFAULT_INSET = 0.2;
 const PULL_RANGE: [number, number] = [-1, 3];
 const INSET_RANGE: [number, number] = [0, 0.9];
+/** Proportional Edit reach, in the shape's own units (the starting cube is 1 wide). */
+const RADIUS_LIMITS = { min: 0.05, max: 10 };
+const ORIENTATIONS: { value: Orientation; label: string; title: string }[] = [
+  { value: 'global', label: 'Global', title: "Global: the scene's X Y Z" },
+  { value: 'local', label: 'Local', title: "Local: the object's own X Y Z, turned with it" },
+  { value: 'normal', label: 'Normal', title: 'Normal: Z points straight out of what you picked' },
+];
 
 interface Rect {
   l: number;
@@ -234,9 +246,39 @@ export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: 
   const faces = useMemo(() => (mesh ? selectedFaces(mesh, sel) : []), [mesh, sel]);
   const verts = useMemo(() => (mesh ? selectedVerts(mesh, sel) : []), [mesh, sel]);
 
+  // Proportional Edit and Orientation are how the user is working right now: kept here like the selection, not in the project
+  const [soft, setSoft] = useState(false);
+  const [radius, setRadiusState] = useState(0.6);
+  const [shape, setShape] = useState<FalloffShape>('smooth');
+  const [orient, setOrient] = useState<Orientation>('global');
+  const softRef = useRef({ on: soft, radius, shape });
+  softRef.current = { on: soft, radius, shape };
+  const setRadius = (r: number) => {
+    softRef.current.radius = r; // a running drag reads it before React has drawn again
+    setRadiusState(round(r));
+  };
+  useFalloffKey(() => setSoft((v) => !v));
+  const weights = useRef<{ m: EditMesh; key: string; w: number[] } | null>(null);
+  /** Move / turn / size the picked points; with Proportional on, the points near them go part of the way. */
+  const shift = (m: EditMesh, vs: number[], fn: (p: V3) => V3): EditMesh => {
+    const { on, radius: r, shape: sh } = softRef.current;
+    if (!on) return transformVerts(m, vs, fn);
+    const key = `${r}|${sh}|${vs.join(',')}`;
+    if (weights.current?.m !== m || weights.current.key !== key) weights.current = { m, key, w: softWeights(m, vs, r, sh) };
+    return transformVertsWeighted(m, weights.current.w, fn);
+  };
+  /** While dragging with Proportional on: wheel / pinch set the reach, and `again` redraws with it. Returns the undo. */
+  const trackRadius = (again: () => void, first?: PointerEvent): (() => void) =>
+    softRef.current.on ? trackFalloffRadius(() => softRef.current.radius, (r) => { setRadius(r); again(); }, RADIUS_LIMITS, first) : () => {};
+
   // everything callbacks and native listeners need, always the latest
-  const live = useRef({ mesh, lens, rect, M, sel, faces, verts, params, selMode });
-  live.current = { mesh, lens, rect, M, sel, faces, verts, params, selMode };
+  const live = useRef({ mesh, lens, rect, M, sel, faces, verts, params, selMode, orient });
+  live.current = { mesh, lens, rect, M, sel, faces, verts, params, selMode, orient };
+  /** The directions X, Y and Z mean for an edit that starts now. */
+  const axesNow = (): Basis => {
+    const { mesh: m, M: mat, sel: s, orient: o } = live.current;
+    return orientationBasis(o, mat, m!, s);
+  };
 
   const lastJson = useRef('');
   const write = (m: EditMesh, key: string) => {
@@ -411,36 +453,79 @@ export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: 
     e.preventDefault();
     endSession();
     const touch = e.pointerType !== 'mouse';
-    const shift = e.shiftKey;
+    const additive = e.shiftKey;
     const c0 = worldCenter(m, mat, vs);
     const grab = frameOf(e);
     const [x0, y0] = [e.clientX, e.clientY];
     const key = opKey();
     const only = lockRef.current;
+    const axis = only ? axesNow()[AXIS_INDEX[only]] : null;
     let moved = false;
+    let last: PointerEvent | null = null;
+    const apply = () => {
+      const ev = last;
+      if (!ev) return;
+      let dW: V3;
+      if (axis) {
+        const v = dragAlongDir(l, c0, axis, ev.clientX - x0, ev.clientY - y0, r.w, r.h);
+        dW = [axis[0] * v, axis[1] * v, axis[2] * v];
+      } else {
+        const p = dragMove(l, c0, grab, frameOf(ev));
+        if (!p) return;
+        dW = [p[0] - c0[0], p[1] - c0[1], p[2] - c0[2]];
+      }
+      const dm = worldDeltaToMesh(inv, dW);
+      write(shift(m, vs, (p) => [p[0] + dm[0], p[1] + dm[1], p[2] + dm[2]]), key);
+    };
     ed.beginHold();
     setBusy(true);
+    const stopRadius = trackRadius(apply, e.nativeEvent);
     trackPointer(
       e.nativeEvent,
       (ev) => {
         if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 4) return;
         moved = true;
-        let dW: V3;
-        if (only) {
-          const v = dragAlongDir(l, c0, AXIS_VEC[only], ev.clientX - x0, ev.clientY - y0, r.w, r.h);
-          dW = [AXIS_VEC[only][0] * v, AXIS_VEC[only][1] * v, AXIS_VEC[only][2] * v];
-        } else {
-          const p = dragMove(l, c0, grab, frameOf(ev));
-          if (!p) return;
-          dW = [p[0] - c0[0], p[1] - c0[1], p[2] - c0[2]];
-        }
-        const dm = worldDeltaToMesh(inv, dW);
-        write(transformVerts(m, vs, (p) => [p[0] + dm[0], p[1] + dm[1], p[2] + dm[2]]), key);
+        last = ev;
+        apply();
       },
       (ev, cancelled) => {
+        stopRadius();
         setBusy(false);
         ed.endHold(cancelled);
-        if (!moved && !cancelled) tapAt(ev.clientX, ev.clientY, touch || shift, touch);
+        if (!moved && !cancelled) tapAt(ev.clientX, ev.clientY, touch || additive, touch);
+      },
+    );
+  };
+
+  /** With Proportional on the arrow adds nothing new: it pulls the picked faces, and what is near them, along the way they face. */
+  const startSoftPull = (e: React.PointerEvent, origin: V3, dirW: V3) => {
+    const { mesh: m, lens: l, rect: r, M: mat, verts: vs, faces: fs } = live.current;
+    if (!m || !l || !r) return;
+    endSession();
+    const n = averageNormal(m, fs);
+    const perMesh = Math.hypot(...mulDir(mat, n)) || 1;
+    const [x0, y0] = [e.clientX, e.clientY];
+    const key = opKey();
+    let amount = 0;
+    let moved = false;
+    const apply = () => {
+      if (moved) write(shift(m, vs, (p) => [p[0] + n[0] * amount, p[1] + n[1] * amount, p[2] + n[2] * amount]), key);
+    };
+    ed.beginHold();
+    setBusy(true);
+    const stopRadius = trackRadius(apply, e.nativeEvent);
+    trackPointer(
+      e.nativeEvent,
+      (ev) => {
+        if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 4) return;
+        moved = true;
+        amount = dragAlongDir(l, origin, dirW, ev.clientX - x0, ev.clientY - y0, r.w, r.h) / perMesh;
+        apply();
+      },
+      (_ev, cancelled) => {
+        stopRadius();
+        setBusy(false);
+        ed.endHold(cancelled);
       },
     );
   };
@@ -452,6 +537,7 @@ export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: 
     e.stopPropagation();
     e.preventDefault();
     const fresh = !session.current || session.current.kind !== 'extrude';
+    if (fresh && softRef.current.on) return startSoftPull(e, origin, dirW);
     const s = fresh ? beginExtrude(0) : session.current;
     if (!s) return;
     const a0 = s.amount;
@@ -509,6 +595,9 @@ export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: 
     };
     let last = ang(start);
     let total = 0;
+    const axes = axesNow();
+    const soften = kind === 'move' || kind === 'turn' || kind === 'size';
+    let frame: OpFrame | null = null;
     let base = m;
     let extruded: { verts: number[]; normal: V3 } | null = null;
     if (kind === 'extrude') {
@@ -517,37 +606,40 @@ export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: 
       extruded = { verts: x.verts, normal: averageNormal(x.mesh, x.faces) };
     }
     const adapter: OpAdapter = {
-      axis: () => (kind === 'move' || kind === 'turn' ? { ok: true } : { ok: false, note: kind === 'size' ? 'Size is the same on every axis' : 'This goes one way only' }),
-      apply: ({ mouse, axis, typed }) => {
+      axis: () => (soften ? { ok: true } : { ok: false, note: 'This goes one way only' }),
+      apply: (f) => {
+        const { mouse, axis, typed } = f;
+        frame = f;
+        const along = axis ? axes[AXIS_INDEX[axis]] : null;
         if (kind === 'move') {
           let dW: V3;
           let value: string;
-          if (axis) {
-            const v = typed ?? dragAlongDir(l, c0, AXIS_VEC[axis], mouse.x - start.x, mouse.y - start.y, r.w, r.h);
-            dW = [AXIS_VEC[axis][0] * v, AXIS_VEC[axis][1] * v, AXIS_VEC[axis][2] * v];
+          if (along) {
+            const v = typed ?? dragAlongDir(l, c0, along, mouse.x - start.x, mouse.y - start.y, r.w, r.h);
+            dW = [along[0] * v, along[1] * v, along[2] * v];
             value = `${signed(v)} units`;
           } else {
             const p = dragMove(l, c0, fr(start), fr(mouse)) ?? c0;
             dW = [p[0] - c0[0], p[1] - c0[1], p[2] - c0[2]];
             value = `moved ${dW.map((c) => signed(c, 1)).join(', ')}`;
           }
-          write(transformVerts(m, vs, asWorld((w) => [w[0] + dW[0], w[1] + dW[1], w[2] + dW[2]])), key);
+          write(shift(m, vs, asWorld((w) => [w[0] + dW[0], w[1] + dW[1], w[2] + dW[2]])), key);
           return { value };
         }
         if (kind === 'turn') {
           const a = ang(mouse);
           total += angleStep(last, a);
           last = a;
-          const axisVec: V3 = axis ? AXIS_VEC[axis] : [-l.fwd[0], -l.fwd[1], -l.fwd[2]];
+          const axisVec: V3 = along ?? [-l.fwd[0], -l.fwd[1], -l.fwd[2]];
           const rad = typed !== null ? (typed * Math.PI) / 180 : total;
           const turn = rad * ccwSign(l, c0, axisVec);
-          write(transformVerts(m, vs, asWorld((w) => rotateAbout(w, c0, axisVec, turn))), key);
+          write(shift(m, vs, asWorld((w) => rotateAbout(w, c0, axisVec, turn))), key);
           return { value: `${signed((rad * 180) / Math.PI, 1)}°` };
         }
         if (kind === 'size') {
           const f = typed !== null ? typed : dist(mouse) / Math.max(8, dist(start));
-          write(transformVerts(m, vs, asWorld((w) => [c0[0] + (w[0] - c0[0]) * f, c0[1] + (w[1] - c0[1]) * f, c0[2] + (w[2] - c0[2]) * f])), key);
-          return { value: `x${Number(f.toFixed(2))}`, axis: null };
+          write(shift(m, vs, asWorld((w) => (along ? scaleAlong(w, c0, along, f) : [c0[0] + (w[0] - c0[0]) * f, c0[1] + (w[1] - c0[1]) * f, c0[2] + (w[2] - c0[2]) * f]))), key);
+          return { value: `x${Number(f.toFixed(2))}` };
         }
         if (kind === 'extrude' && extruded) {
           const dirW = mulDir(mat, extruded.normal);
@@ -566,6 +658,7 @@ export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: 
       },
     };
     if (needFaces) toFaceSel(fs);
+    const stopRadius = soften ? trackRadius(() => { if (frame) adapter.apply(frame); }) : () => {};
     keyStop.current = runKeyOp({
       ed,
       kind: kind === 'extrude' || kind === 'inset' ? 'move' : kind,
@@ -574,6 +667,7 @@ export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: 
       lock: { get: () => lockRef.current, set: setLock },
       onInfo: (i) => setKeyInfo(i ? { kind, info: i } : null),
       onEnd: () => {
+        stopRadius();
         keyStop.current = null;
       },
     });
@@ -672,7 +766,7 @@ export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: 
     <div className="rs-giz__keys rs-mdl__keys rs-viewer__chip" role="status" data-nodrag>
       {keyInfo.kind === 'extrude' || keyInfo.kind === 'inset'
         ? `${keyInfo.kind === 'extrude' ? 'Pull out' : 'Inset'} · ${keyInfo.info.typed ? keyInfo.info.typed + ' ' : ''}${keyInfo.info.value}  —  move the mouse or type a number · Enter or click: done · Esc: cancel`
-        : hintText(keyInfo.info)}
+        : hintText(keyInfo.info, false, true)}
     </div>
   ) : (
     <div className="rs-mdl__hint rs-viewer__chip" role="status" data-nodrag>{hint}</div>
@@ -709,13 +803,36 @@ export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: 
           ))}
         </div>
       )}
-      <button className="rs-btn rs-btn--ghost" disabled={!hasFaces} title="Pull the picked faces out into a new part (E on a keyboard)" onClick={() => beginExtrude(DEFAULT_PULL)}>Extrude</button>
+<button className="rs-btn rs-btn--ghost" disabled={!hasFaces} title="Pull the picked faces out into a new part (E on a keyboard)" onClick={() => beginExtrude(DEFAULT_PULL)}>Extrude</button>
       <button className="rs-btn rs-btn--ghost" disabled={!hasFaces} title="Make a smaller face inside each picked face (I on a keyboard)" onClick={() => beginInset(DEFAULT_INSET)}>Inset</button>
       <button className="rs-btn rs-btn--ghost" disabled={!hasFaces} title="Cut each picked face into 4 smaller ones" onClick={cut}>Cut into 4</button>
       <button className="rs-btn rs-btn--ghost" disabled={!anySel} title="Remove what you picked (Delete or X on a keyboard)" onClick={remove}>Delete</button>
       <span className="rs-giz__sep" />
       <button className="rs-btn rs-btn--ghost" disabled={!faceCount} title="Pick everything, or nothing when everything is picked (A on a keyboard)" onClick={toggleAll}>{allSelected ? 'Select none' : 'Select all'}</button>
       <button className="rs-btn rs-btn--ghost" title="Throw away your changes and begin again from the shape chosen under Start from" onClick={startOver}>Start over</button>
+    </div>
+  );
+
+  const options = (
+    <div className="rs-mdl__bar rs-mdl__actions rs-mdl__opts rs-viewer__chip" data-nodrag {...stop}>
+      <label className="rs-mdl__pick" title={ORIENTATIONS.find((o) => o.value === orient)!.title}>
+        <span>Orientation</span>
+        <select aria-label="Orientation" value={orient} onChange={(e) => setOrient(e.target.value as Orientation)}>
+          {ORIENTATIONS.map((o) => <option key={o.value} value={o.value} title={o.title}>{o.label}</option>)}
+        </select>
+      </label>
+      <button className={`rs-btn rs-btn--ghost${soft ? ' is-on' : ''}`} aria-pressed={soft} title="Nearby points follow what you move, fading with distance (O on a keyboard)" onClick={() => setSoft(!soft)}>Proportional</button>
+      {soft && (
+        <div className="rs-mdl__grp" role="group" aria-label="Proportional editing">
+          <label className="rs-mdl__pick" title="How far it reaches. While dragging: mouse wheel or two-finger pinch.">
+            <span>Radius</span>
+            <input type="number" aria-label="Radius" min={RADIUS_LIMITS.min} max={RADIUS_LIMITS.max} step={0.05} value={Number(radius.toFixed(2))} onChange={(e) => { const v = Number(e.target.value); if (v > 0) setRadius(clamp(v, RADIUS_LIMITS.min, RADIUS_LIMITS.max)); }} />
+          </label>
+          <select aria-label="Falloff" title="How the pull fades towards the edge of the circle" value={shape} onChange={(e) => setShape(e.target.value as FalloffShape)}>
+            {FALLOFF_SHAPES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+        </div>
+      )}
     </div>
   );
 
@@ -729,6 +846,7 @@ export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: 
         </div>
         <div className="rs-mdl__foot">
           {slider}
+          {options}
           {actions}
         </div>
       </>
@@ -740,6 +858,7 @@ export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: 
           <div className="rs-mdl__rows" onWheel={(e) => { if (layout === 'row') e.currentTarget.scrollLeft += e.deltaY; }}>
             {topBar}
             {actions}
+            {options}
           </div>
         </div>,
         dock,
@@ -781,18 +900,30 @@ export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: 
     }
   }
 
+  // Proportional: the circle round what is picked that shows how far the pull reaches
+  let ring: { x: number; y: number; r: number } | null = null;
+  if (soft && verts.length) {
+    const c = worldCenter(mesh, M, verts);
+    const p = projectPoint(lens, c);
+    const spread = Math.max(...verts.map((i) => Math.hypot(scr.world[i][0] - c[0], scr.world[i][1] - c[1], scr.world[i][2] - c[2])));
+    const world = spread + radius * Math.hypot(M[0], M[1], M[2]);
+    if (p.visible) ring = { x: rect.l + p.x * rect.w, y: rect.t + p.y * rect.h, r: world * pixelsPerUnit(lens, c, rect.w, rect.h) };
+  }
+
   return (
     <div ref={root} className={`rs-mdl${busy ? ' is-busy' : ''}${keyInfo ? ' is-modal' : ''}`} data-tool={tool}>
       <svg className="rs-mdl__svg" width={rect.bw} height={rect.bh} viewBox={`0 0 ${rect.bw} ${rect.bh}`} pointerEvents="none">
         {mesh.f.map((f, fi) => (selFaces.has(fi) && front[fi] ? <polygon key={`f${fi}`} className="rs-mdl__face" points={f.map((i) => `${px(i)},${py(i)}`).join(' ')} /> : null))}
         {vis.edges.map((e) => (scr.ok[e.a] && scr.ok[e.b] ? <line key={`u${e.key}`} className="rs-mdl__edge rs-mdl__edge--under" x1={px(e.a)} y1={py(e.a)} x2={px(e.b)} y2={py(e.b)} /> : null))}
         {vis.edges.map((e) => (scr.ok[e.a] && scr.ok[e.b] ? <line key={`e${e.key}`} className={`rs-mdl__edge${selEdges.has(e.key) || (selMode === 'face' && selVerts.has(e.a) && selVerts.has(e.b) && faceHasEdge(mesh, selFaces, e.a, e.b)) ? ' is-sel' : ''}`} x1={px(e.a)} y1={py(e.a)} x2={px(e.b)} y2={py(e.b)} /> : null))}
+        {ring && <circle cx={ring.x} cy={ring.y} r={ring.r} fill="none" stroke="var(--giz-shadow)" strokeWidth={3} />}
+        {ring && <FalloffCircle cx={ring.x} cy={ring.y} r={ring.r} />}
         {!manyDots && vis.verts.map((v, i) => (v && scr.ok[i] ? <circle key={`p${i}`} className={`rs-mdl__dot${selVerts.has(i) && (pointMode ? ids.includes(i) : true) ? ' is-sel' : ''}${pointMode ? ' is-big' : ''}`} cx={px(i)} cy={py(i)} r={selVerts.has(i) ? (pointMode ? 6 : 4.5) : pointMode ? 5 : 3.2} /> : null))}
       </svg>
       {arrow && (
         <svg className="rs-mdl__svg" width={rect.bw} height={rect.bh} viewBox={`0 0 ${rect.bw} ${rect.bh}`}>
           <g className="rs-mdl__pull" data-nodrag onPointerDown={(e) => startPull(e, arrow!.origin, arrow!.dir)} onDoubleClick={(e) => e.stopPropagation()}>
-            <title>Drag to pull the picked faces out (or push them in)</title>
+            <title>{soft && !sess ? 'Drag to pull the picked faces and what is near them' : 'Drag to pull the picked faces out (or push them in)'}</title>
             <line className="rs-mdl__arrowunder" x1={arrow.x0} y1={arrow.y0} x2={arrow.x1} y2={arrow.y1} />
             <line className="rs-mdl__arrow" x1={arrow.x0} y1={arrow.y0} x2={arrow.x1} y2={arrow.y1} />
             <circle className="rs-mdl__tip" cx={arrow.x1} cy={arrow.y1} r={11} />

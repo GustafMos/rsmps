@@ -256,6 +256,9 @@
 .rs-mdl__bar .rs-btn { height: 28px; padding: 0 var(--s-2); flex: none; }
 .rs-mdl__grp { display: flex; gap: 2px; flex: 0 1 auto; }
 .rs-mdl__top .rs-giz__sep { display: none; }
+.rs-mdl__pick { display: flex; align-items: center; gap: var(--s-1); padding: 0 var(--s-1); flex: none; color: var(--text-dim); font-size: var(--fs-xs); }
+.rs-mdl__actions select, .rs-mdl__actions input[type='number'] { height: 28px; background: var(--bg-2); color: var(--text); border: 1px solid var(--line-strong); border-radius: var(--r); padding: 0 var(--s-1); font-size: var(--fs-sm); flex: none; }
+.rs-mdl__actions input[type='number'] { width: 62px; }
 .rs-mdl__hint, .rs-mdl__keys { height: auto; min-height: 28px; padding: 4px var(--s-3); white-space: normal; line-height: 1.35; pointer-events: none; color: var(--text); max-width: 100%; }
 .rs-mdl__slider { pointer-events: auto; padding: 0 var(--s-2); gap: var(--s-3); max-width: 100%; }
 .rs-mdl__slider label { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
@@ -274,9 +277,9 @@
 .rs-viewer__dock .rs-mdl__dock .rs-btn { height: 28px; min-width: 28px; padding: 0 var(--s-2); }
 .rs-viewer__dock .rs-mdl__dock .rs-mdl__bar { flex-wrap: wrap; }
 .rs-mdl__rows { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.rs-mdl__dock[data-layout='dock'] .rs-mdl__rows { max-height: 132px; overflow-y: auto; }
+.rs-mdl__dock[data-layout='dock'] .rs-mdl__rows { max-height: 150px; overflow-y: auto; scrollbar-width: thin; }
 /* one row, scrolling sideways: a very short viewer, and a phone */
-.rs-mdl__dock[data-layout='row'] .rs-mdl__rows { flex-direction: row; overflow-x: auto; scrollbar-width: thin; }
+.rs-mdl__dock[data-layout='row'] .rs-mdl__rows { flex-direction: row; max-height: none; overflow-x: auto; scrollbar-width: thin; }
 .rs-viewer__dock .rs-mdl__dock[data-layout='row'] .rs-mdl__bar, .rs-viewer__dock .rs-mdl__dock[data-layout='row'] .rs-mdl__grp { flex: none; flex-wrap: nowrap; max-width: none; }
 .rs-viewer__dock .rs-mdl__dock[data-layout='phone'] .rs-mdl__grp { flex: none; flex-wrap: nowrap; }
 .rs-viewer__dock .rs-mdl__dock[data-layout='phone'] .rs-mdl__bar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
@@ -291,6 +294,7 @@
   .rs-mdl__back { height: calc(var(--touch, 44px) + 4px); }
   .rs-mdl__slider { min-height: calc(var(--touch, 44px) + 4px); }
   .rs-mdl__slider input[type='range'] { height: 32px; }
+  .rs-mdl__actions select, .rs-mdl__actions input[type='number'] { height: var(--touch, 44px); }
 }
 
 /* Sculpt 3D: dragging on the picture shapes the clay (SculptOverlay.tsx). The pad catches one-finger drags; the bars sit above it. */

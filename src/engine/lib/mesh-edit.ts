@@ -229,12 +229,17 @@ export function selectedFaces(m: EditMesh, sel: Sel): number[] {
 
 /** Unit normal of several faces together (area-weighted average); [0,1,0] when they cancel out. */
 export function averageNormal(m: EditMesh, faces: number[]): V3 {
+  return unit(normalSum(m, faces));
+}
+
+/** The faces' outward normals added up, each by its area: zero length when they cancel out (or there are none). */
+export function normalSum(m: EditMesh, faces: number[]): V3 {
   let s: V3 = [0, 0, 0];
   for (const fi of faces) {
     if (!m.f[fi]) continue;
     s = add(s, mul(faceNormal(m, fi), faceArea(m, fi)));
   }
-  return unit(s);
+  return s;
 }
 
 function faceArea(m: EditMesh, fi: number): number {
