@@ -97,6 +97,8 @@ export interface PartDef {
   rollAxis?: 'x' | 'y' | 'z';
   on?: string;
   floats?: boolean;
+  /** A wet ground or street: how wet 0..1, or with how much of it is puddles and which pattern. */
+  wet?: number | { amount?: number; puddles?: number; seed?: number };
   hide?: boolean;
 }
 
@@ -167,7 +169,7 @@ export const MAX_LAMPS = 24;
 export const MAX_REQUEST = 512 * 1024;
 
 export const TOP_KEYS = ['name', 'unit', 'parts', 'water', 'jelly', 'view', 'light', 'raytraced', 'picture', 'picture_size', 'times', 'seconds', 'fps', 'size', 'lights', 'sun', 'ambient', 'sky', 'backdrop', 'sea', 'haze', 'weather', 'camera', 'finish', 'nodes', 'wires', 'save_to', 'change'] as const;
-export const PART_KEYS = ['recipe', 'look', 'shading', 'edges', 'node', 'params', 'terrain', 'width', 'height', 'colors', 'parts', 'use', 'at', 'center', 'turn', 'size', 'spin', 'copies', 'path', 'springs', 'roll', 'rollAxis', 'on', 'floats', 'hide'] as const;
+export const PART_KEYS = ['recipe', 'look', 'shading', 'edges', 'node', 'params', 'terrain', 'width', 'height', 'colors', 'parts', 'use', 'at', 'center', 'turn', 'size', 'spin', 'copies', 'path', 'springs', 'roll', 'rollAxis', 'on', 'floats', 'hide', 'wet'] as const;
 export const COPY_KEYS = ['list', 'scatter', 'area', 'gap', 'seed', 'vary', 'row', 'step', 'grid', 'ring', 'radius', 'steepest', 'lowest', 'highest', 'lean', 'sink'] as const;
 export const STAMP_KEYS = ['recipe', 'at', 'turn', 'use', 'blend'] as const;
 export const PATH_KEYS = ['points', 'ease', 'smooth', 'closed', 'mode', 'laps', 'wheelbase', 'friction', 'up', 'speed', 'push', 'start', 'end', 'poses', 'hold'] as const;
@@ -304,6 +306,10 @@ export function checkRequest(input: SceneInput): string[] {
       if (p.on !== undefined && (typeof p.on !== 'string' || !(p.on in parts) || p.on === name)) errors.push(`${here}.on: "${String(p.on)}" is not another part beside this one.${didYouMean(String(p.on), names.filter((n) => n !== name))}`);
       for (const u of [p.use ?? []].flat()) if (!(u in parts) && !(u in (input.parts ?? {}))) errors.push(`${here}.use: there is no part "${u}".${didYouMean(u, [...names, ...Object.keys(input.parts ?? {})])}`);
       if (p.floats && at !== 'parts') errors.push(`${here}.floats: only a top-level part can float`);
+      if (p.wet !== undefined) {
+        const w = typeof p.wet === 'number' ? { amount: p.wet } : p.wet;
+        if (p.recipe === undefined || !w || typeof w !== 'object' || Object.entries(w).some(([k, v]) => !['amount', 'puddles', 'seed'].includes(k) || typeof v !== 'number')) errors.push(`${here}.wet: on a recipe part (a ground or street), 0..1 or {"amount", "puddles", "seed"}`);
+      }
       if (p.floats && !input.sea) errors.push(`${here}.floats: needs "sea"`);
       if (isObj(p.parts)) walk(p.parts as Record<string, PartDef>, `${here}.parts`);
     }

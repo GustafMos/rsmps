@@ -139,7 +139,7 @@ export async function boxParts(w: number, h: number, d: number, y = 0): Promise<
 const meshPart = (mesh: EditMesh): ModelPart => ({ mesh: toParsedModel(mesh, { smooth: 0, flat: true }), matrix: [...IDENTITY] });
 
 /** The Material node of a look (shared between parts with the same settings), with picture maps wired from extra nodes. */
-export function material(b: Build, look: Look | undefined, at: string, base?: Look): string | null {
+export function material(b: Build, look: Look | undefined, at: string, base?: Look, wet?: PartDef['wet']): string | null {
   let wanted: Look | undefined = look ?? base;
   const maps: [string, string][] = [];
   if (wanted && typeof wanted === 'object') {
@@ -157,12 +157,54 @@ export function material(b: Build, look: Look | undefined, at: string, base?: Lo
     b.errors.push(`${at}.look: ${got.error}`);
     return null;
   }
+  if (wet !== undefined) return wetMaterial(b, got, maps, typeof wet === 'number' ? { amount: wet } : wet);
   const key = JSON.stringify([got.params, maps]);
   let id = b.materials.get(key);
   if (!id) {
     id = addNode(b, got.name.toLowerCase().replace(/ /g, '_'), 'material', got.params).id;
     b.materials.set(key, id);
     for (const [k, from] of maps) b.wires.push(`${from.includes('.') ? from : `${from}.image`} -> ${id}.${k}`);
+  }
+  return id;
+}
+
+const hexDark = (color: unknown, by: number): unknown => (typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color) ? `#${[1, 3, 5].map((i) => Math.round(parseInt(color.slice(i, i + 2), 16) * by).toString(16).padStart(2, '0')).join('')}` : color);
+
+/**
+ * A wet ground, out of nodes to be seen on the graph: a Noise makes the low places; one Levels turns it into the Roughness map (puddles
+ * are smooth as a mirror, the rest as wet stone is), another darkens the colour in the puddles. The ground's own look is darker and
+ * glossier, and a matte look becomes plastic so it can shine. The 3D Scene's Reflections then mirrors in it.
+ */
+function wetMaterial(b: Build, got: { name: string; params: Record<string, unknown> }, maps: [string, string][], wet: { amount?: number; puddles?: number; seed?: number }): string {
+  const amount = Math.min(1, Math.max(0, wet.amount ?? 0.8));
+  const puddles = Math.min(1, Math.max(0, wet.puddles ?? 0.5));
+  const seed = Math.round(wet.seed ?? 3);
+  const key = JSON.stringify([got.params, maps, amount, puddles, seed]);
+  const have = b.materials.get(key);
+  if (have) return have;
+  const dull = got.params.model === 'matte' || got.params.model === 'clay' || got.params.model === 'soft';
+  const rough = typeof got.params.roughness === 'number' && !dull ? got.params.roughness : 0.8;
+  const params = {
+    ...got.params,
+    model: dull ? 'plastic' : got.params.model,
+    baseColor: hexDark(got.params.baseColor, 1 - 0.45 * amount),
+    roughness: r4(rough + (0.3 - rough) * amount),
+    mapScale: 0.22,
+  };
+  const id = addNode(b, `wet_${got.name.toLowerCase().replace(/ /g, '_')}`, 'material', params).id;
+  b.materials.set(key, id);
+  for (const [k, from] of maps) b.wires.push(`${from.includes('.') ? from : `${from}.image`} -> ${id}.${k}`);
+  const places = addNode(b, `${id}_places`, 'noise', { scale: 230, octaves: 3, seed }).id;
+  // the noise lies around the middle grey: below the edge is water
+  const edge = r4(0.32 + 0.24 * puddles);
+  const map = (name: string, outBlack: number) => {
+    const n = addNode(b, `${id}_${name}`, 'levels', { inBlack: edge, inWhite: r4(edge + 0.07), outBlack, outWhite: name === 'gloss' ? 0.5 : 1 }).id;
+    b.wires.push(`${places}.image -> ${n}.image`);
+    return n;
+  };
+  if (puddles > 0) {
+    b.wires.push(`${map('gloss', 0.02)}.image -> ${id}.roughnessMap`);
+    if (!maps.some(([k]) => k === 'colorMap')) b.wires.push(`${map('dark', r4(1 - 0.4 * amount))}.image -> ${id}.colorMap`);
   }
   return id;
 }
@@ -566,7 +608,7 @@ async function contentOf(b: Build, level: Level, name: string, def: PartDef, at:
     }
     const shading = def.shading ?? (/(^|[\n|;(]\s*)ground\b/.test(def.recipe) ? 'flat' : 'angle');
     const node = addNode(b, name, 'modeler-3d', { startShape: 'recipe', recipe: def.recipe, shading, objectScale: 1, rotX: 0, rotY: 0, rotZ: 0 });
-    const mat = material(b, def.look, at);
+    const mat = material(b, def.look, at, undefined, def.wet);
     if (mat) b.wires.push(`${mat}.material -> ${node.id}.material`);
     b.recipes.push({ node, size: level.size, copies: !!def.copies || !!def.on, edges: def.edges });
     return { ...one, out: node.id, parts: [meshPart(mesh)] };
