@@ -9,6 +9,7 @@ import {
   MAX_FACES,
   averageNormal,
   deleteSel,
+  edgeKey,
   extrudeFaces,
   faceArea,
   insetFaces,
@@ -19,6 +20,7 @@ import {
   type Sel,
 } from './mesh-edit';
 import { bevelEdges } from './mesh-bevel';
+import { edgeLoop, edgeRing, growSelection, loopCut, shrinkSelection } from './mesh-loops';
 import { edgesPicked, fail } from './mesh-tools-util';
 
 export { MeshOpError, fail } from './mesh-tools-util';
@@ -182,6 +184,42 @@ const bevel = defineOp({
   },
 });
 
-export const MESH_OPS: MeshOp[] = [extrude, inset, bevel, subdivide, remove];
+// ---- loops and selecting -------------------------------------------------------------------------------------------------
+
+const loopCutOp = defineOp({
+  id: 'loop-cut',
+  label: 'Loop Cut',
+  aka: ['cut around', 'add a ring of edges', 'edge loop'],
+  summary: 'Cut new edges all the way round, across the four-sided faces the picked edge leads through.',
+  needs: 'edges',
+  args: [
+    { id: 'cuts', label: 'Cuts', kind: 'int', default: 1, min: 1, max: 16, step: 1, unit: 'count' },
+    { id: 'slide', label: 'Slide', kind: 'number', default: 0, min: -1, max: 1, step: 0.01, unit: 'ratio' },
+  ],
+  run(mesh, sel, args) {
+    const key = edgesPicked(mesh, sel)[0] ?? fail(NEEDS_TEXT.edges);
+    const r = loopCut(mesh, key, num(args, 'cuts'), num(args, 'slide'));
+    return { mesh: r.mesh, sel: { mode: 'edge', ids: r.edges } };
+  },
+});
+
+/** A tool that only changes what is picked. */
+const picker = (id: string, label: string, aka: string[], summary: string, needs: MeshOp['needs'], pick: (mesh: EditMesh, sel: Sel) => Sel): MeshOp =>
+  defineOp({ id, label, aka, summary, needs, args: [], run: (mesh, sel) => ({ mesh, sel: pick(mesh, sel) }) });
+
+const edgesFrom = (mesh: EditMesh, sel: Sel, of: (key: string) => string[]): Sel => {
+  const keys = edgesPicked(mesh, sel);
+  if (!keys.length) fail(NEEDS_TEXT.edges);
+  return { mode: 'edge', ids: [...new Set(keys.flatMap(of))] };
+};
+
+const selectLoop = picker('select-loop', 'Select Loop', ['pick the whole line', 'edge loop'], 'Pick the whole line of edges that carries on from the picked one.', 'edges', (mesh, sel) => edgesFrom(mesh, sel, (k) => edgeLoop(mesh, k)));
+const selectRing = picker('select-ring', 'Select Ring', ['pick the rungs', 'edge ring'], 'Pick the edges that sit side by side across the faces, like the rungs of a ladder.', 'edges', (mesh, sel) =>
+  edgesFrom(mesh, sel, (k) => edgeRing(mesh, k).edges.map(([a, b]) => edgeKey(a, b))),
+);
+const grow = picker('grow', 'Grow Selection', ['pick more', 'select more'], 'Add the neighbours to what is picked.', 'any', growSelection);
+const shrink = picker('shrink', 'Shrink Selection', ['pick less', 'select less'], 'Drop the outer ring of what is picked.', 'any', shrinkSelection);
+
+export const MESH_OPS: MeshOp[] = [extrude, inset, bevel, loopCutOp, subdivide, remove, selectLoop, selectRing, grow, shrink];
 
 export const meshOp = (id: string): MeshOp | undefined => MESH_OPS.find((o) => o.id === id);
