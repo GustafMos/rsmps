@@ -7,7 +7,7 @@
 import { wiresInto } from '../graph';
 import type { GraphDoc, NodeInstance } from '../types';
 import { reconcileInterleave } from './interleave-graph';
-import { MEDIA_TIMELINE_ID, appendSource, normalizeEdit, remapSources, syncParts, type SourceInfo } from './media-edit';
+import { MEDIA_TIMELINE_ID, appendSource, normalizeEdit, remapSources, syncParts, type EditClip, type MediaEdit, type SourceInfo } from './media-edit';
 import { STOP_MOTION_ID, clampFps, normalizeShots, shotSpans, totalSeconds } from './stop-motion';
 
 /** What a Stop Motion node is to a Media Timeline: one part (cut) per shot, in the node's own animation time. */
@@ -22,11 +22,42 @@ const sameSequence = (a: NodeInstance | undefined, b: NodeInstance): boolean => 
 /** What a source is: its label and natural length. The caller knows the host (asset info); this module stays pure. */
 export type DescribeSource = (from: { node: NodeInstance; port: string }, to: 'clips' | 'sounds') => SourceInfo;
 
-export function reconcileMediaEdits(prev: GraphDoc, next: GraphDoc, describe: DescribeSource): GraphDoc {
+/**
+ * Sound clips that wait for their source node's file (an imported edit list with a missing file): once the node holds one, the clip plays
+ * its sound; a file without sound takes the clip with it. The same edit when nothing changes.
+ */
+function resolveWaiting(graph: GraphDoc, timelineId: string, edit: MediaEdit, describe: DescribeSource): MediaEdit {
+  if (!edit.clips.some((c) => c.waits)) return edit;
+  const sounds = wiresInto(graph, timelineId, 'sounds');
+  const pictures = wiresInto(graph, timelineId, 'clips');
+  const linked = new Map(edit.clips.filter((c) => c.kind === 'video' && c.link).map((c) => [c.link!, c.source]));
+  const nodes = new Map(graph.nodes.map((n) => [n.id, n]));
+  const files = new Map<string, SourceInfo['file']>();
+  let changed = false;
+  const clips: EditClip[] = [];
+  for (const c of edit.clips) {
+    const wire = !c.waits ? undefined : c.source >= 0 ? sounds[c.source] : pictures[linked.get(c.link ?? '') ?? -1];
+    const node = wire && nodes.get(wire.from.node);
+    if (node && !files.has(node.id)) files.set(node.id, describe({ node, port: wire!.from.port }, 'sounds').file);
+    const file = node && files.get(node.id);
+    if (!file) {
+      clips.push(c);
+      continue;
+    }
+    changed = true;
+    if (!file.hasAudio) continue;
+    const { waits: _w, ...rest } = c;
+    clips.push({ ...rest, asset: file.id });
+  }
+  return changed ? { ...edit, clips } : edit;
+}
+
+/** `leave` names a Media Timeline whose edit this change wrote itself (an edit list import): its new wires append nothing. */
+export function reconcileMediaEdits(prev: GraphDoc, next: GraphDoc, describe: DescribeSource, leave?: string): GraphDoc {
   if (prev === next) return next;
   let out = next;
   for (const node of next.nodes) {
-    if (node.type !== MEDIA_TIMELINE_ID || !prev.nodes.some((n) => n.id === node.id)) continue;
+    if (node.type !== MEDIA_TIMELINE_ID || node.id === leave || !prev.nodes.some((n) => n.id === node.id)) continue;
     let edit = normalizeEdit(node.params.edit);
     let changed = false;
     for (const port of ['clips', 'sounds', 'transitions'] as const) {
@@ -52,6 +83,11 @@ export function reconcileMediaEdits(prev: GraphDoc, next: GraphDoc, describe: De
       edit = syncParts(edit, wire, stopMotionSource(src));
       changed = true;
     });
+    const filled = resolveWaiting(next, node.id, edit, describe);
+    if (filled !== edit) {
+      edit = filled;
+      changed = true;
+    }
     if (changed) out = { ...out, nodes: out.nodes.map((n) => (n.id === node.id ? { ...n, params: { ...n.params, edit } } : n)) };
   }
   // Frame Interleave keeps its source count, base length and project frames in step the same way.

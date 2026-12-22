@@ -18,6 +18,7 @@ import { getLive } from './store/live';
 import { requestKeyOp, type KeyOpKind } from './viewer/gizmoBus';
 import { selectNote } from './viewer/xformKeys';
 import { newBlankTab } from './store/features';
+import { IMPORT_EDIT_LIST_LABEL, pickEditList } from './dialogs/openEditList';
 
 export interface KeyCtx {
   app: AppCtx;
@@ -224,6 +225,7 @@ export const COMMANDS: Command[] = [
     run: ({ app }) => void app.ed.openFileTab(),
   },
   { id: 'file.import', label: 'Import files into Media…', group: 'File', defaults: ['Ctrl+I'], run: ({ app }) => pickAndImportFiles(app) },
+  { id: 'file.importEditList', label: IMPORT_EDIT_LIST_LABEL, group: 'File', defaults: [], run: ({ app }) => pickEditList(app) },
 ];
 
 function stepTab(app: AppCtx, d: 1 | -1) {

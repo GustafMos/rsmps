@@ -4,14 +4,18 @@ import { dispatchShell, showTab } from '../responsive/shellStore';
 import { viewportStore } from '../responsive/viewport';
 import { moveToBin } from '../lib/mediaOrg';
 import { editOrg } from '../store/media';
+import { EDIT_LIST_EXT } from '../../io/edit-lists';
+import { takeEditLists } from '../dialogs/openEditList';
 
 /** The kinds of file the library takes. */
-export const IMPORT_ACCEPT = 'image/*,video/*,audio/*,.mid,.midi,.glb,.gltf,.vrm,.obj,.cube,.ply,.splat,.srt,.vtt';
+export const IMPORT_ACCEPT = `image/*,video/*,audio/*,.mid,.midi,.glb,.gltf,.vrm,.obj,.cube,.ply,.splat,.srt,.vtt,${EDIT_LIST_EXT.join(',')}`;
 
 /** Add files to the library and say so in a toast. Returns how many were added (0 on failure). */
 export async function importFilesInto(app: AppCtx, files: File[], bin: string | null = null): Promise<number> {
   if (!files.length) return 0;
   const { io, ed } = app;
+  // an edit list among them opens its own dialog; the other files go to the media first, so the list finds them
+  if (await takeEditLists(app, files, undefined, (ids) => { if (bin) editOrg(app, (o) => moveToBin(o, ids, bin)); })) return 0;
   try {
     const infos = await io.library.add(files);
     if (bin) editOrg(app, (o) => moveToBin(o, infos.map((i) => i.id), bin));

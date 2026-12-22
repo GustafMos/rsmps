@@ -16,12 +16,14 @@ export const PICTURE_GROUPS: readonly TypeGroup[] = ['video', 'image', 'sequence
  * On a phone (`anchor` missing) it fills the editor sheet as a second page; on desktop it is a small popover above / below the button.
  * Tapping a row calls `onPick` and closes. It only chooses: the caller adds the clip with the same store action as drag and drop.
  */
-export function AddPicker({ title, groups, accept, emptyText, anchor, onPick, onClose }: {
+export function AddPicker({ title, groups, accept, emptyText, anchor, extra, onPick, onClose }: {
   title: string;
   groups: readonly TypeGroup[];
   accept: string;
   emptyText: string;
   anchor?: DOMRect | null;
+  /** One more way in, as the last row. */
+  extra?: { label: string; onClick: () => void };
   onPick: (item: MediaItem) => void;
   onClose: () => void;
 }) {
@@ -58,6 +60,12 @@ export function AddPicker({ title, groups, accept, emptyText, anchor, onPick, on
           <span className="rs-addpick__plus"><Icon name="plus" size={16} /></span>
           <span className="rs-addpick__name">Import from device...</span>
         </button>
+        {extra && (
+          <button className="rs-addpick__row rs-addpick__import" onClick={extra.onClick}>
+            <span className="rs-addpick__plus"><Icon name="open" size={16} /></span>
+            <span className="rs-addpick__name">{extra.label}</span>
+          </button>
+        )}
       </div>
       <input ref={file} type="file" multiple accept={accept} hidden onChange={(e) => {
         const files = Array.from(e.target.files ?? []);

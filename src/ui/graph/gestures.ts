@@ -25,6 +25,7 @@ import { squarePath } from './wireRoute';
 import { inputsAccepting } from '../lib/sockets';
 import { compatibleSockets } from '../lib/compat';
 import { setRemoteHold } from '../store/features';
+import { takeEditLists } from '../dialogs/openEditList';
 import { MEDIA_TIMELINE_ID } from '../../engine/lib/media-edit';
 import { dropError, isSoundToNumber } from '../lib/wireConvert';
 import { applyWireStates, changeChip, clearWireStates } from './wireStates';
@@ -65,6 +66,7 @@ export async function dropOnTimeline(app: Pick<AppCtx, 'ed' | 'io'>, timelineId:
     ed.addClipsToTimeline(timelineId, payload.ids, opts);
     return;
   }
+  if (await takeEditLists(app, payload.files, timelineId)) return;
   const media = payload.files.filter((f) => !f.name.toLowerCase().endsWith(NODE_FILE_EXT));
   if (!media.length) return ed.toast('Drop saved nodes on an empty part of the graph.', 'info');
   const where = () => `${ed.state.activeProject} ${ed.state.path.join('/')}`;
@@ -870,6 +872,7 @@ export function createGestures(app: AppCtx) {
       if (e.dataTransfer.files.length) {
         e.preventDefault();
         const all = Array.from(e.dataTransfer.files);
+        if (await takeEditLists(app, all)) return;
         // saved group nodes (.rsmps-node.json): validated (data only) and added as an editable copy
         const nodeFiles = all.filter((f) => f.name.toLowerCase().endsWith(NODE_FILE_EXT));
         let y = at.y;
