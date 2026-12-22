@@ -207,9 +207,13 @@ export interface MoveDef {
   to?: number;
   ease?: Ease;
 }
+/** Where a camera looks over time: [seconds, a point or a part's name]. */
+export interface AimKeys {
+  keys: [number, number[] | string][];
+}
 export interface CameraDef {
   from?: number[];
-  to?: number[] | string;
+  to?: number[] | string | AimKeys;
   lens?: number;
   move?: number[][] | MoveDef;
   /** Toward the target over the move's time, in your units. */
@@ -503,7 +507,17 @@ export function checkRequest(input: SceneInput): string[] {
   const checkCamera = (c: CameraDef, here: string) => {
     unknown(c, CAMERA_KEYS, here);
     if (c.from !== undefined && !vec(c.from)) errors.push(`${here}.from: must be [x, y, z]`);
-    if (c.to !== undefined && typeof c.to !== 'string' && !vec(c.to)) errors.push(`${here}.to: [x, y, z] or a part name`);
+    if (isObj(c.to)) {
+      const keys = (c.to as AimKeys).keys;
+      unknown(c.to, ['keys'], `${here}.to`);
+      if (!Array.isArray(keys) || !keys.length) errors.push(`${here}.to: {"keys": [[seconds, [x, y, z] or a part name], ...]}`);
+      else
+        keys.forEach((k, i) => {
+          if (!Array.isArray(k) || k.length !== 2 || !(typeof k[0] === 'number' && k[0] >= 0) || !(typeof k[1] === 'string' || vec(k[1]))) errors.push(`${here}.to.keys.${i}: [seconds, [x, y, z] or a part name]`);
+          else if (typeof k[1] === 'string' && !(k[1] in (input.parts ?? {}))) errors.push(`${here}.to.keys.${i}: there is no top-level part "${k[1]}".${didYouMean(k[1], Object.keys(input.parts ?? {}))}`);
+        });
+      if (c.follow !== undefined) errors.push(`${here}: "to" with keys does not go with "follow" (name the part in a key to watch it)`);
+    } else if (c.to !== undefined && typeof c.to !== 'string' && !vec(c.to)) errors.push(`${here}.to: [x, y, z], a part name or {"keys": [[seconds, either], ...]}`);
     const points = (m: unknown) => Array.isArray(m) && m.length > 0 && m.every((r) => vec(r));
     if (isObj(c.move)) {
       const m = c.move as MoveDef;

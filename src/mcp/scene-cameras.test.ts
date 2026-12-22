@@ -74,3 +74,36 @@ describe('make_scene cameras and cuts', () => {
     expect(said).toContain('there is no camera "wid"');
   });
 });
+
+describe('make_scene camera aim over time', () => {
+  const aimY = (m: Awaited<ReturnType<typeof made>>, camera: NodeInstance, seconds: number) => evalCurve(m.into(camera.id, 'targetY')[0].params.curve2 as CurveValue, seconds / 10);
+  const single = { ...YARD, cameras: undefined, cuts: undefined };
+
+  it('turns from a point to a part and up again, with a push and a move', async () => {
+    const m = await made({ ...single, camera: { from: [0, 2, 8], to: { keys: [[2, [0, 0, 0]], [4, 'post'], [8, [0, 4, 0]]] }, push: 1, move: [[2, 2, 8]] } });
+    const cam = m.nodes.find((n) => n.type === 'camera')!;
+    expect(aimY(m, cam, 0)).toBeCloseTo(aimY(m, cam, 2), 3);
+    expect(aimY(m, cam, 4)).toBeGreaterThan(aimY(m, cam, 2));
+    expect(aimY(m, cam, 8)).toBeGreaterThan(aimY(m, cam, 6));
+    expect(aimY(m, cam, 6)).toBeGreaterThan(aimY(m, cam, 4));
+    expect(m.into(cam.id, 'posX')).toHaveLength(1);
+  });
+
+  it('follows a spirit upwards, per camera', async () => {
+    const m = await made({
+      ...single,
+      parts: { ...single.parts, man: { person: { actions: [[0, 'lie-side']] } }, soul: { spirit: { of: 'man', start: 4, seconds: 4, rise: 3 } } },
+      cameras: { up: { from: [0, 2, 8], to: { keys: [[0, 'soul']] } } },
+    });
+    const cam = m.nodes.find((n) => n.type === 'camera')!;
+    expect(aimY(m, cam, 8)).toBeGreaterThan(aimY(m, cam, 4) + 0.1);
+  });
+
+  it('says what is wrong with a key', async () => {
+    const r = await makeScene(ctx, { ...single, camera: { to: { keys: [[0, 'pots'], [1, [1, 2]]] }, follow: 'post' } });
+    const said = (r as { errors: string[] }).errors.join('\n');
+    expect(said).toContain('Did you mean "post"');
+    expect(said).toContain('to.keys.1');
+    expect(said).toContain('does not go with "follow"');
+  });
+});
