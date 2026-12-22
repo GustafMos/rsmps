@@ -1,0 +1,189 @@
+/**
+ * Depth Smoke on a made-up depth map: a near disc (0.8) on a far background (0.1) with a small raised bump (a "nose") in the middle of the disc.
+ */
+import { afterAll, describe, expect, it } from 'vitest';
+import { clearSmokeRuns, smokePlan, smokeRunsOf } from '../../lib/smoke-depth/sim';
+import { addNode, connect, createGraph } from '../../graph';
+import { harness, type Harness } from '../../testing';
+import type { ImageValue } from '../../types';
+
+const W = 128;
+const H = 128;
+
+const depthAt = (x: number, y: number, cx: number) => {
+  const u = (x + 0.5) / W;
+  const v = (y + 0.5) / H;
+  if (Math.hypot(u - cx, v - 0.55) >= 0.25) return 0.1;
+  const b = Math.hypot(u - cx, v - 0.55) / 0.11;
+  return 0.8 + (b < 1 ? 0.19 * Math.sqrt(1 - b * b) : 0);
+};
+
+let h: Harness;
+
+async function rig(params: Record<string, unknown>, opts: { mask?: boolean } = {}) {
+  h ??= await harness();
+  const grey = (cx: number) =>
+    h.fromFn(W, H, (x, y) => {
+      const d = Math.round(depthAt(x, y, cx) * 255);
+      return [d, d, d, 255];
+    });
+  const a = h.source(grey(0.5));
+  const b = h.source(grey(0.68));
+  const m = h.source(h.fromFn(W, H, (x) => (x < W / 2 ? [255, 255, 255, 255] : [0, 0, 0, 255])));
+  let g = createGraph('t');
+  g.project = { ...g.project, width: W, height: H, referenceSide: H, fps: 30, duration: 20, loop: false };
+  const smoke = addNode(g, h.registry, 'smoke-from-depth', { x: 0, y: 0 }, { detail: 'phone', background: 'none', ...params });
+  const srcA = addNode(smoke.graph, h.registry, a, { x: 0, y: 0 });
+  const srcB = addNode(srcA.graph, h.registry, b, { x: 0, y: 0 });
+  const srcM = addNode(srcB.graph, h.registry, m, { x: 0, y: 0 });
+  const graphs = [srcA.node.id, srcB.node.id].map((src) => {
+    let out = connect(srcM.graph, h.registry, { node: src, port: 'out' }, { node: smoke.node.id, port: 'depth' });
+    if (opts.mask) out = connect(out, h.registry, { node: srcM.node.id, port: 'out' }, { node: smoke.node.id, port: 'mask' });
+    return out;
+  });
+  return async (frame: number, which: 0 | 1 = 0) => {
+    const out = (await h.evalGraph(graphs[which], smoke.node.id, { seconds: frame / 30, port: 'image' })) as ImageValue;
+    return h.pixels(out);
+  };
+}
+
+type Pix = Awaited<ReturnType<Harness['pixels']>>;
+const sum = (p: Pix, x0: number, x1: number, y0: number, y1: number, ch = 3) => {
+  let s = 0;
+  for (let y = Math.round(y0 * H); y < y1 * H; y++) for (let x = Math.round(x0 * W); x < x1 * W; x++) s += p.at(x, y)[ch];
+  return s;
+};
+const mean = (p: Pix, x0: number, x1: number, y0: number, y1: number, ch = 3) => sum(p, x0, x1, y0, y1, ch) / (Math.round((x1 - x0) * W) * Math.round((y1 - y0) * H));
+/** Alpha-weighted centre and spread of the smoke, 0..1 of the picture. */
+const shape = (p: Pix) => {
+  let s = 0;
+  let sx = 0;
+  let sxx = 0;
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const a = p.at(x, y)[3];
+      s += a;
+      sx += a * x;
+      sxx += a * x * x;
+    }
+  const c = sx / s;
+  return { x: c / W, spread: Math.sqrt(sxx / s - c * c) / W };
+};
+const fresh = async () => {
+  h ??= await harness();
+  clearSmokeRuns(h.gpu.device);
+};
+const still = { wind: 0, rise: 0, swirl: 0, life: 0.5 };
+
+describe('smoke plan', () => {
+  it('fixed steps of at most a 30th of a second; a loop is the cycle of the births', () => {
+    expect(smokePlan({ life: 1 }, { frame: 5, fps: 30, speed: 1, loopFrames: 0 })).toMatchObject({ sub: 1, dt: 1 / 30, step: 5, M: 65536 });
+    const a = smokePlan({ life: 1 }, { frame: 5, fps: 24, speed: 1, loopFrames: 90 });
+    expect(a).toMatchObject({ sub: 2, M: 180 });
+    expect(smokePlan({ life: 1 }, { frame: 95, fps: 24, speed: 1, loopFrames: 90 }).step).toBe(a.step);
+  });
+});
+
+describe('Depth Smoke', () => {
+  afterAll(() => h && clearSmokeRuns(h.gpu.device));
+
+  it('alone, it already smokes: a bust in the middle, black round it', async () => {
+    await fresh();
+    const g = createGraph('t');
+    g.project = { ...g.project, width: 160, height: 90, referenceSide: 720 };
+    const node = addNode(g, h.registry, 'smoke-from-depth', { x: 0, y: 0 }, { detail: 'phone' });
+    const p = await h.pixels((await h.evalGraph(node.graph, node.node.id, { port: 'image' })) as ImageValue);
+    for (let i = 3; i < p.data.length; i += 4) expect(p.data[i]).toBe(255);
+    expect(p.at(80, 40)[0]).toBeGreaterThan(40);
+    expect(p.at(5, 5)[0]).toBeLessThan(8);
+  });
+
+  it('smoke over the near disc and none over the far background; Farthest above the disc removes all', async () => {
+    await fresh();
+    let at = await rig(still);
+    const p = await at(3);
+    expect(mean(p, 0.4, 0.6, 0.45, 0.65)).toBeGreaterThan(90);
+    expect(mean(p, 0, 0.18, 0, 1)).toBeLessThan(1);
+    expect(mean(p, 0.82, 1, 0, 1)).toBeLessThan(1);
+    await fresh();
+    // the bump reaches 0.99, so the range goes above it
+    at = await rig({ ...still, far: 0.995 });
+    expect(sum(await at(3), 0, 1, 0, 1)).toBe(0);
+  });
+
+  it('Only here: a mask over the left half leaves the right half empty', async () => {
+    await fresh();
+    const p = await (await rig(still, { mask: true }))(3);
+    expect(mean(p, 0.3, 0.48, 0.45, 0.65)).toBeGreaterThan(90);
+    expect(mean(p, 0.55, 1, 0, 1)).toBeLessThan(1);
+  });
+
+  it('the light shows the relief: the lit side of the nose is brighter', async () => {
+    const side = async (lightDir: number) => {
+      await fresh();
+      const p = await (await rig({ ...still, lightDir, lightHeight: 0, amount: 2 }))(3);
+      // red on premultiplied see-through = brightness times coverage
+      return mean(p, 0.42, 0.48, 0.5, 0.6, 0) - mean(p, 0.52, 0.58, 0.5, 0.6, 0);
+    };
+    expect(await side(-75)).toBeGreaterThan(20);
+    expect(await side(75)).toBeLessThan(-20);
+  });
+
+  it('Turn walks round it: the disc narrows and its front moves', async () => {
+    await fresh();
+    const a = shape(await (await rig(still))(3));
+    await fresh();
+    const b = shape(await (await rig({ ...still, turn: 60, relief: 1.2 }))(3));
+    expect(a.x).toBeCloseTo(0.5, 1);
+    expect(b.spread).toBeLessThan(a.spread * 0.85);
+  });
+
+  it('wind to the right carries the smoke right over time', async () => {
+    await fresh();
+    const at = await rig({ wind: 1, windDir: 0, rise: 0, swirl: 0 });
+    const early = shape(await at(0));
+    await fresh();
+    const calm = shape(await (await rig({ wind: 0, rise: 0, swirl: 0 }))(30));
+    expect(early.x).toBeGreaterThan(calm.x + 0.03);
+  });
+
+  it('the same frames give the same pictures, played or jumped to', async () => {
+    await fresh();
+    let at = await rig({ wind: 0.3 });
+    let played = await at(0);
+    for (let f = 1; f <= 8; f++) played = await at(f);
+    await fresh();
+    at = await rig({ wind: 0.3 });
+    const jumped = await at(8);
+    expect(smokeRunsOf(h.gpu.device)[0].stepped).toBeGreaterThan(20);
+    expect(Buffer.from(jumped.data).equals(Buffer.from(played.data))).toBe(true);
+  });
+
+  it('reads the depth map again while playing: move the disc and the smoke follows', async () => {
+    await fresh();
+    const at = await rig({ ...still, life: 0.3 });
+    const before = shape(await at(0));
+    let p = await at(1, 1);
+    for (let f = 2; f <= 24; f++) p = await at(f, 1);
+    expect(shape(p).x).toBeGreaterThan(before.x + 0.12);
+    // never started again: the first build plus the frames played
+    expect(smokeRunsOf(h.gpu.device)[0].stepped).toBe(smokePlan({ life: 0.3 }, { frame: 0, fps: 30, speed: 1, loopFrames: 0 }).warm + 24);
+  });
+
+  it('a wired camera replaces Turn, and Color from picture takes the picture’s colors', async () => {
+    await fresh();
+    const g = createGraph('t');
+    g.project = { ...g.project, width: W, height: H, referenceSide: H };
+    const red = h.source(h.fromFn(W, H, () => [255, 0, 0, 255]));
+    const cam = addNode(g, h.registry, 'camera', { x: 0, y: 0 }, {});
+    const smoke = addNode(cam.graph, h.registry, 'smoke-from-depth', { x: 0, y: 0 }, { detail: 'phone', useCamera: true, colorFrom: 'picture', background: 'none' });
+    const src = addNode(smoke.graph, h.registry, red, { x: 0, y: 0 });
+    let graph = connect(src.graph, h.registry, { node: src.node.id, port: 'out' }, { node: smoke.node.id, port: 'image' });
+    const own = await h.pixels((await h.evalGraph(graph, smoke.node.id, { port: 'image' })) as ImageValue);
+    graph = connect(graph, h.registry, { node: cam.node.id, port: 'camera' }, { node: smoke.node.id, port: 'camera' });
+    const wired = await h.pixels((await h.evalGraph(graph, smoke.node.id, { port: 'image' })) as ImageValue);
+    expect(sum(wired, 0, 1, 0, 1, 0)).toBeGreaterThan(10000);
+    expect(sum(wired, 0, 1, 0, 1, 1)).toBeLessThan(sum(wired, 0, 1, 0, 1, 0) * 0.05);
+    expect(Buffer.from(wired.data).equals(Buffer.from(own.data))).toBe(false);
+  });
+});

@@ -1475,6 +1475,24 @@ export const TEMPLATES: Template[] = [
   }),
 
   make({
+    id: 'camera-smoke',
+    title: 'Smoke portrait',
+    group: 'Video art',
+    description: 'You, made of smoke in 3D, live: drag Turn to look around yourself and set the light and the wind. Move Farthest until only you are left. Allow the camera and press play.',
+    needs: 'camera',
+    graph: build(
+      'Smoke portrait',
+      [
+        { id: 'cam', type: 'camera-in', label: 'Your camera (or swap for a video)' },
+        { id: 'depth', type: 'depth-live' },
+        { id: 'smoke', type: 'smoke-from-depth' },
+        OUT,
+      ],
+      ['cam>depth.image', 'cam>smoke.image', 'depth.depth>smoke.depth', 'smoke>out'],
+    ),
+  }),
+
+  make({
     id: 'camera-mocap',
     title: 'Camera motion capture',
     group: '3D',

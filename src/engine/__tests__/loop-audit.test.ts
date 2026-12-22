@@ -215,6 +215,7 @@ export const ROWS: Row[] = [
   { id: 'explosion-3d', note: 'goes off at 0.5 s, restarts every loop', params: { quality: 'phone' }, input: 'none', exact: true, seam: 'skip' },
   { id: 'fluid-2d', note: 'smoke, seamless loop (warm-up and crossfade)', params: { quality: 'phone' }, input: 'size', exact: true, lengths: [24, 37] },
   { id: 'rain-on-depth', note: 'wind 0.37, slow motion 0.73: the births repeat with the loop', params: { amount: 3000, wind: 0.37, speed: 0.73, size: 3 }, input: 'none', exact: true },
+  { id: 'smoke-from-depth', note: 'wind and slow motion 0.73: births and curl repeat with the loop', params: { wind: 0.4, speed: 0.73, detail: 'phone', turn: 20 }, input: 'none', exact: true },
   { id: 'fractal', note: 'mandelbrot colours 1, spin 1, breathing', params: { cycle: 1, spin: 1, breathe: 1 }, input: 'size', exact: true },
   { id: 'fractal', note: 'julia morphing', params: { kind: 'julia', orbit: 0.1, cycle: 2 }, input: 'size', exact: true },
   { id: 'fractal-mirror', note: 'spin 1 and breathing', params: { spin: 1, breathe: 0.1 }, input: 'img', exact: true },
