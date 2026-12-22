@@ -25,7 +25,7 @@ The subdivision surface modifier: makes a 3D Model round and dense, so low poly 
 - **Render levels**: Levels used for the exported picture or video. Choices: Same as Levels; 0; 1; 2; 3; 4; 5. Starts as Same as Levels.
 - **Method**: Catmull-Clark is the usual choice and can keep edges crisp. Loop works on the triangles as they are. Choices: Catmull-Clark; Loop. Starts as Catmull-Clark.
 - **Crease angle**: Edges sharper than this stay crisp. 180 rounds everything. Starts at 40 degrees. Goes from 0 to 180.
-- **Crease sharpness**: How many levels the creased edges stay sharp for. Lower gives a softer, rounder rim. Starts at 2. Goes from 0 to 5.
+- **Crease sharpness**: How many levels the creased edges stay sharp for. Lower gives a softer, rounder rim. Starts at 5. Goes from 0 to 5.
 - **Shading**: Smooth hides the facets; Flat shows each little face. Choices: Smooth; Flat. Starts as Smooth.
 
 ## Wires in

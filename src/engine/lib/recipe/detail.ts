@@ -45,7 +45,7 @@ export const EDGE_ROUND = 0.004;
 /** Words whose shapes are soft already, or whose edges are not there to be rounded. */
 const SOFT_WORDS = /\b(subd|smooth|soft|flat|bevel|ground|blob|text|sheet)\b|\bsoft=/;
 /** More faces than this are left alone, and more for a part drawn many times. */
-const MAX_PLAIN_FACES = 1500;
+const MAX_PLAIN_FACES = 4000;
 
 /**
  * A small rounding of the hard edges, written onto the recipe's shape line, so they catch the light like a made thing. `radius`: as

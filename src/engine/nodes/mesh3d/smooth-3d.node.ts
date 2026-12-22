@@ -57,7 +57,7 @@ export default defineNode({
       hint: 'Catmull-Clark is the usual choice and can keep edges crisp. Loop works on the triangles as they are.',
     },
     creaseAngle: { type: 'number', default: 40, absent: 180, min: 0, max: 180, step: 1, unit: 'deg', label: 'Crease angle', hint: 'Edges sharper than this stay crisp. 180 rounds everything.', visibleIf: (p) => p.method !== 'loop' },
-    sharpness: { type: 'number', default: 2, min: 0, max: 5, step: 0.1, label: 'Crease sharpness', hint: 'How many levels the creased edges stay sharp for. Lower gives a softer, rounder rim.', visibleIf: (p) => p.method !== 'loop' },
+    sharpness: { type: 'number', default: 5, min: 0, max: 5, step: 0.1, label: 'Crease sharpness', hint: 'How many levels the creased edges stay sharp for. Lower gives a softer, rounder rim.', visibleIf: (p) => p.method !== 'loop' },
     shading: {
       type: 'enum',
       default: 'smooth',
