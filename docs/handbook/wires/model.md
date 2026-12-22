@@ -12,7 +12,7 @@ A real 3D model made of meshes.
 
 A wire joins an output to an input of the same type. Sockets are colored by type, and the app refuses a wire that does not fit.
 
-## Nodes that make 3d model (38)
+## Nodes that make 3d model (39)
 
 - [Copies Along Path](../nodes/copies-path.md)
 - [Tube Along Path](../nodes/tube-path.md)
@@ -20,6 +20,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Fog](../nodes/fog-3d.md)
 - [Liquid 3D](../nodes/liquid-3d.md)
 - [Smoke & Fire 3D](../nodes/smoke-fire-3d.md)
+- [Water Surface](../nodes/water-surface.md)
 - [Flowers](../nodes/flowers.md)
 - [Grass](../nodes/grass.md)
 - [Rock](../nodes/rock.md)

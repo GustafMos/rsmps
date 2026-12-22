@@ -5,7 +5,8 @@ import { renderModelParts } from '../../lib/model-render';
 import { modelValue } from '../../lib/model-value';
 import { mul4 } from '../../lib/path-copies';
 import { VIEW_PARAMS } from '../../lib/path-model-draw';
-import { fromMat3, IDENTITY4, middleOf, movePart, scaling, translation, turn4 } from '../../lib/place-parts';
+import { fromMat3, IDENTITY4, middleOf, movePart, partsBox, scaling, translation, turn4 } from '../../lib/place-parts';
+import { floatMatrix } from '../../lib/water-float';
 import type { ModelPart, MotionValue } from '../../types';
 
 export interface GroupParams {
@@ -52,13 +53,13 @@ export default defineNode({
   id: 'group-3d',
   title: 'Group 3D',
   category: 'generate',
-  description: 'Joins 3D Models into one thing: move, turn, size or spin them together, ride them along a path, or roll them like a wheel. Groups can go inside groups.',
-  keywords: ['3d', 'group', 'parent', 'combine models', 'join', 'assembly', 'move together', 'pivot', 'wheel', 'roll', 'car', 'rig', 'hierarchy', 'transform', 'null'],
+  description: 'Joins 3D Models into one thing: move, turn, size or spin them together, ride them along a path, float them on water, or roll them like a wheel. Groups can go inside groups.',
+  keywords: ['3d', 'group', 'parent', 'combine models', 'join', 'assembly', 'move together', 'pivot', 'wheel', 'roll', 'car', 'rig', 'hierarchy', 'transform', 'null', 'float', 'boat', 'bob', 'buoy', 'water'],
   guide: {
     does: 'Makes several 3D Models behave as one: one Move, Rotate and Size for all of them. A group can go into another group.',
     steps: [
       'Wire two or more 3D Models into Models (from a 3D Modeler, 3D Object or another Group 3D). They now move together.',
-      'Set Move, Rotate and Size. Pivot chooses the point they turn and grow around.',
+      'Set Move, Rotate and Size; Pivot chooses the point they turn around. A boat: model its waterline at height 0 and wire a Water Surface\'s Water into Water.',
       'To drive it, wire Follow Path\'s Motion into Motion. For wheels: group each wheel on its own, set Pivot to Middle of the group, set Roll radius to the wheel\'s radius and wire Follow Path\'s Distance into Distance.',
       'Wire the 3D Model output into a 3D Scene.',
     ],
@@ -69,6 +70,7 @@ export default defineNode({
     models: { type: 'model', label: 'Models', multi: true, addLabel: '+ add model' },
     motion: { type: 'motion', label: 'Motion' },
     camera: { type: 'camera', label: 'Camera' },
+    water: { type: 'water', label: 'Water' },
     size: { type: 'image', label: 'Size from' },
   },
   outputs: { image: { type: 'image', label: 'Image' }, model: { type: 'model', label: '3D Model' } },
@@ -114,11 +116,12 @@ export default defineNode({
       hint: 'The axle. X rolls forward toward +Z (the way Follow Path faces), Z rolls forward toward +X.',
       visibleIf: (p) => (p.rollRadius as number) > 0,
     },
+    rocking: { type: 'number', default: 1, min: 0, max: 2, step: 0.01, label: 'Rocking', group: 'Water', advanced: true, hint: 'With Water wired: how much it tips with the slope of the waves. 0 = only goes up and down.' },
     ...VIEW_PARAMS,
   },
   summary: (p, wired) => {
     if (!wired?.has('models')) return 'Wire 3D Models into Models';
-    const bits = [p.objectScale !== 1 ? `size ${p.objectScale}` : '', p.rollRadius > 0 ? (wired.has('distance') ? 'rolls' : 'wire Distance to roll') : '', wired.has('motion') ? 'follows a motion' : ''].filter(Boolean);
+    const bits = [p.objectScale !== 1 ? `size ${p.objectScale}` : '', p.rollRadius > 0 ? (wired.has('distance') ? 'rolls' : 'wire Distance to roll') : '', wired.has('motion') ? 'follows a motion' : '', wired.has('water') ? 'floats' : ''].filter(Boolean);
     return bits.length ? `one thing · ${bits.join(' · ')}` : 'one thing';
   },
   async render(ctx) {
@@ -128,7 +131,13 @@ export default defineNode({
     const spinning = p.spinX !== 0 || p.spinY !== 0 || p.spinZ !== 0;
     const motion = ctx.in.motion && ctx.in.motion.kind === 'motion' ? ctx.in.motion : null;
     const matrix = groupMatrix(p, pivot, spinning ? spinPhase(ctx.time, p) : 0, motion);
-    const moved = parts.map((q) => movePart(q, matrix));
+    let moved = parts.map((q) => movePart(q, matrix));
+    const water = ctx.in.water && ctx.in.water.kind === 'water' ? ctx.in.water : null;
+    const box = water ? partsBox(moved) : null;
+    if (water && box) {
+      const ride = floatMatrix(water, box, p.rocking);
+      moved = moved.map((q) => movePart(q, ride));
+    }
     const image = ctx.wants('image') ? await renderModelParts(ctx, p, ctx.in.size ?? ctx.canvas, ctx.in.camera, moved) : null;
     return { image, model: modelValue(moved) };
   },

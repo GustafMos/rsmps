@@ -1,4 +1,6 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { floatMatrix } from '../../lib/water-float';
+import { seaAxis, seaPart } from '../../lib/water-mesh';
 import { LOOP_SEAM_OK, harness } from '../../testing';
 import { waterHeight, waterNormal, waveAt } from '../../lib/water';
 
@@ -78,4 +80,42 @@ it('the TypeScript height and normal agree with each other', () => {
   expect(Math.abs(dx - waveAt(3.1, -2.2, 0.3, w)[1])).toBeLessThan(1e-3);
   expect(waterNormal(3.1, -2.2, 0.3, w)[1]).toBeGreaterThan(0.5);
   expect(waterHeight(3.1, -2.2, 0, w)).toBeCloseTo(waterHeight(3.1, -2.2, 1, w), 9);
+});
+
+describe('Water Surface 3D Model', () => {
+  const waves = { height: 0.3, size: 7, choppy: 0.5, windDeg: 20, speed: 1 };
+  const water = { kind: 'water' as const, level: -1, waves, phase: 0.3, depth: 2, endless: true, half: 6, center: [0, 0] as [number, number], deep: [0, 0.1, 0.2] as [number, number, number], shallow: [0.1, 0.5, 0.5] as [number, number, number], clarity: 0.5, foam: 0.5, foamColor: [1, 1, 1] as [number, number, number] };
+
+  it('is the same waves as a mesh, fine near the focus, facing up, under the triangle limit', () => {
+    const part = seaPart({ level: -1, waves, phase: 0.3, center: [0, 0], half: 30, focus: [3, -2], deep: water.deep, shallow: water.shallow, sky: { top: [0, 0, 1], horizon: [1, 1, 1] }, clarity: 0.5, foam: 0.7, liveKey: 'w' });
+    const m = part.mesh;
+    expect(m.triangleCount).toBeLessThanOrEqual(120000);
+    expect(m.positions.length).toBe(m.normals.length);
+    const v = (i: number) => [m.positions[i * 3], m.positions[i * 3 + 1], m.positions[i * 3 + 2]];
+    for (const i of [0, 1000, 30000]) {
+      const [x, y, z] = v(i);
+      expect(y - -1 - waveAt(x, z, 0.3, waves, 0)[0]).toBeLessThan(0.3);
+      expect(m.normals[i * 3 + 1]).toBeGreaterThan(0.5);
+    }
+    // front faces look up (the same order as lib/cloth/mesh.ts: (c - a) x (b - a) points down, front = u x v)
+    const [a, c, b] = [v(m.indices[0]), v(m.indices[1]), v(m.indices[2])];
+    expect((b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2])).toBeGreaterThan(0);
+    const xs = seaAxis(-30, 30, 3);
+    expect(xs[0]).toBeCloseTo(-30);
+    expect(xs[xs.length - 1]).toBeCloseTo(30);
+    const gaps = Array.from({ length: xs.length - 1 }, (_, i) => xs[i + 1] - xs[i]);
+    expect(Math.min(...gaps)).toBeGreaterThan(0);
+    expect(xs[gaps.indexOf(Math.min(...gaps))]).toBeCloseTo(3, 0);
+  });
+
+  it('floats a box on it', () => {
+    const box = { min: [-0.5, -0.2, -1] as [number, number, number], max: [0.5, 0.4, 1] as [number, number, number] };
+    const m = floatMatrix(water, box, 1);
+    expect(m[13]).toBeGreaterThan(-1.4);
+    expect(m[13]).toBeLessThan(-0.6);
+    expect(m[5]).toBeGreaterThan(0.8);
+    // a rotation: its columns stay unit length and square to each other
+    expect(Math.hypot(m[0], m[1], m[2])).toBeCloseTo(1);
+    expect(m[0] * m[4] + m[1] * m[5] + m[2] * m[6]).toBeCloseTo(0);
+  });
 });

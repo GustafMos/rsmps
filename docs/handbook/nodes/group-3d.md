@@ -7,7 +7,7 @@ Makes several 3D Models behave as one: one Move, Rotate and Size for all of them
 ## How to use
 
 1. Wire two or more 3D Models into Models (from a 3D Modeler, 3D Object or another Group 3D). They now move together.
-2. Set Move, Rotate and Size. Pivot chooses the point they turn and grow around.
+2. Set Move, Rotate and Size; Pivot chooses the point they turn around. A boat: model its waterline at height 0 and wire a Water Surface's Water into Water.
 3. To drive it, wire Follow Path's Motion into Motion. For wheels: group each wheel on its own, set Pivot to Middle of the group, set Roll radius to the wheel's radius and wire Follow Path's Distance into Distance.
 4. Wire the 3D Model output into a 3D Scene.
 
@@ -17,7 +17,7 @@ Makes several 3D Models behave as one: one Move, Rotate and Size for all of them
 
 ## In more detail
 
-Joins 3D Models into one thing: move, turn, size or spin them together, ride them along a path, or roll them like a wheel. Groups can go inside groups.
+Joins 3D Models into one thing: move, turn, size or spin them together, ride them along a path, float them on water, or roll them like a wheel. Groups can go inside groups.
 
 ## Settings
 
@@ -38,6 +38,7 @@ Joins 3D Models into one thing: move, turn, size or spin them together, ride the
 - **Roll radius**: For wheels: the wheel's radius. The group turns by Distance / radius. 0 = off. Starts at 0. Goes from 0 to 100.
 - **Distance**: How far it has rolled, in scene units. Wire Follow Path's Distance here. Starts at 0. Goes from -10000 to 10000.
 - **Roll axis**: The axle. X rolls forward toward +Z (the way Follow Path faces), Z rolls forward toward +X. Choices: X; Y; Z. Starts as X.
+- **Rocking** _(advanced)_: With Water wired: how much it tips with the slope of the waves. 0 = only goes up and down. Starts at 1. Goes from 0 to 2.
 - **View: turn** _(advanced)_: Which side it is seen from. Ignored when a Camera is wired in. Starts at 30 degrees. Goes from -180 to 180.
 - **View: height** _(advanced)_: How high the built-in camera looks down from. Ignored when a Camera is wired in. Starts at 28 degrees. Goes from -80 to 89.
 - **Frame X** _(advanced)_: Starts at 0.5 of the picture size (0 to 1). Goes from -0.5 to 1.5.
@@ -59,6 +60,7 @@ Joins 3D Models into one thing: move, turn, size or spin them together, ride the
 - [Models](../wires/model.md) _(optional)_: A real 3D model made of meshes. Takes several wires.
 - [Motion](../wires/motion.md) _(optional)_: Where a 3D object is and how it is turned (position, rotation, size).
 - [Camera](../wires/camera.md) _(optional)_: A 3D camera: the point of view, field of view and what it carries with it.
+- [Water](../wires/water.md) _(optional)_: A water surface: its level, waves and tint.
 - [Size from](../wires/image.md) _(optional)_: A picture (one frame of a picture or video).
 
 ## Wires out

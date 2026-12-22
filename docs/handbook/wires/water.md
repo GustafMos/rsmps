@@ -17,8 +17,9 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Water Surface](../nodes/water-surface.md)
 - [Coastline](../nodes/terrain-coastline.md)
 
-## Nodes that take water (3)
+## Nodes that take water (4)
 
 - [3D Object](../nodes/object-3d.md)
 - [Physics](../nodes/physics.md)
+- [Group 3D](../nodes/group-3d.md)
 - [Terrain 3D](../nodes/terrain-3d.md)
