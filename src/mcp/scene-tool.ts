@@ -244,7 +244,8 @@ export interface SceneOptions {
 let last: SceneInput | null = null;
 
 async function withChange(input: SceneInput, opts: SceneOptions): Promise<SceneInput | { error: string }> {
-  if (input.change === undefined) return input;
+  // without a "change" there is nothing to remove: a null is as if left out
+  if (input.change === undefined) return Object.values(input).includes(null) || Object.values(input.parts ?? {}).includes(null as never) ? (mergeChange({}, input) as SceneInput) : input;
   const { change, ...patch } = input;
   let base: unknown = opts.remember === false ? null : last;
   if (change !== 'last') {

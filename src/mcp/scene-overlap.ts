@@ -247,8 +247,9 @@ function placedLeaf(l: Leaf): Placed {
 }
 
 /** How deep `a`'s surface goes into the closed `b` (0: not at all). */
-function into(a: Placed, b: Placed, atLeast: number, late: () => boolean): number {
-  if (!b.solid.closed) return 0;
+function into(a: Placed, b: Placed, atLeast: number, late: () => boolean): { d: number; at: Vec3 } {
+  let at: Vec3 = [0, 0, 0];
+  if (!b.solid.closed) return { d: 0, at };
   let worst = atLeast;
   for (let i = 0; i < a.solid.points.length; i++) {
     if (!(i % 64) && late()) break;
@@ -258,9 +259,9 @@ function into(a: Placed, b: Placed, atLeast: number, late: () => boolean): numbe
     // one ray says whether it is inside at all; only then how deep, and only past the deepest so far
     if (!inside(b.solid, q)) continue;
     const d = distance(b.solid.tree, q, Infinity, worst / b.scale) * b.scale;
-    if (d > worst) worst = d;
+    if (d > worst) (worst = d), (at = world as Vec3);
   }
-  return worst > atLeast ? worst : 0;
+  return { d: worst > atLeast ? worst : 0, at };
 }
 
 const meshIds = new WeakMap<object, number>();
@@ -302,7 +303,7 @@ export function overlapReport(b: Build, tops: Built[]): string[] {
   const keep = (key: string, score: number, text: string) => {
     if (score > (found.get(key)?.score ?? 0)) found.set(key, { score, text });
   };
-  const depths = new Map<string, number>();
+  const depths = new Map<string, { d: number; at: Vec3 }>();
   const rest = new Map<string, Rest[]>();
   const samples = moving ? SAMPLES : 1;
   for (let s = 0; s < samples; s++) {
@@ -375,14 +376,18 @@ export function overlapReport(b: Build, tops: Built[]): string[] {
       }
       // the turning one, else the smaller, is the one that "cuts"
       if ((!p.turns && q.turns) || (p.turns === q.turns && q.size < p.size)) [p, q] = [q, p];
-      // the same two shapes standing the same way to each other (copies, a rigid thing as it travels) are asked once
+      // the same two shapes standing the same way to each other (copies, a rigid thing as it travels) are asked once;
+      // where it was is kept as seen from q, so each copy says its own place
       const key = pairKey(p, q);
-      let d = depths.get(key);
-      if (d === undefined) {
-        d = Math.max(into(p, q, tol, late), into(q, p, tol, late));
-        depths.set(key, d);
+      let hit = depths.get(key);
+      if (hit === undefined) {
+        const [x, y] = [into(p, q, tol, late), into(q, p, tol, late)];
+        const best = x.d >= y.d ? x : y;
+        hit = { d: best.d, at: q.inverse(best.at) as Vec3 };
+        depths.set(key, hit);
       }
-      if (d) keep(`${p.label}|${q.label}`, d / Math.min(p.size, q.size), `${p.label} cuts ${fmt(d)} into ${q.label}${at(goes.get(p) ? p : q)}`);
+      const d = hit.d;
+      if (d) keep(`${p.label}|${q.label}`, d / Math.min(p.size, q.size), `${p.label} cuts ${fmt(d)} into ${q.label} near [${applyPoint(q.part.matrix, hit.at).map(fmt).join(', ')}]${at(goes.get(p) ? p : q)}`);
     }
   }
 

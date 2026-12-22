@@ -24,7 +24,10 @@ export const LOOKS: Record<string, Params> = {
   matte: { model: 'matte', baseColor: '#e8e8e8' },
   clay: { model: 'clay', baseColor: '#b8734f' },
   wax: { model: 'soft', baseColor: '#ecd7a4', softGlow: '#ffb45a', softness: 0.7 },
-  'warm light': { model: 'emissive', baseColor: '#ffd9a0', emissionColor: '#ffd9a0', emissionStrength: 1.6 },
+  // the shader adds the surface's own lit colour to the light (0.4 + strength of it): a dim surface keeps the sum under 1, so no
+  // channel clips and a lit thing keeps its hue instead of burning to yellow or white
+  'warm light': { model: 'emissive', baseColor: '#332718', emissionColor: '#ffc978', emissionStrength: 0.55 },
+  'lit window': { model: 'emissive', baseColor: '#302312', emissionColor: '#f5b060', emissionStrength: 0.55 },
 };
 
 export const COLORS: Record<string, string> = {
@@ -46,7 +49,10 @@ export const COLORS: Record<string, string> = {
 export const COLOR_KINDS = ['plastic', 'metal', 'matte', 'glass'] as const;
 
 /** "glowing <colour>" and "neon <colour>": the colour is also its own light. */
-const GLOWS: Record<string, number> = { glowing: 1.2, neon: 2.6 };
+const GLOWS: Record<string, number> = { glowing: 0.55, neon: 2.6 };
+
+/** A fifth of a hex colour (anything else is passed on). */
+const dim = (c: string): string => (/^#[0-9a-f]{6}$/i.test(c) ? `#${[1, 3, 5].map((i) => Math.round(parseInt(c.slice(i, i + 2), 16) / 5).toString(16).padStart(2, '0')).join('')}` : c);
 
 /** Words a caller reaches for when it wants light from a surface. */
 const GLOW_WORDS = ['glow', 'glowing', 'glowstrength', 'emissive', 'emission', 'emit', 'brightness', 'light', 'shine', 'strength'];
@@ -58,7 +64,7 @@ function fromWord(word: string): Params | null {
   const w = word.toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
   if (Object.prototype.hasOwnProperty.call(LOOKS, w)) return { ...LOOKS[w] };
   const [colour, kind, ...rest] = w.split(' ');
-  if (!rest.length && Object.prototype.hasOwnProperty.call(GLOWS, colour) && Object.prototype.hasOwnProperty.call(COLORS, kind)) return { model: 'emissive', baseColor: COLORS[kind], emissionColor: COLORS[kind], emissionStrength: GLOWS[colour] };
+  if (!rest.length && Object.prototype.hasOwnProperty.call(GLOWS, colour) && Object.prototype.hasOwnProperty.call(COLORS, kind)) return { model: 'emissive', baseColor: COLORS[kind], emissionColor: COLORS[kind], emissionStrength: GLOWS[colour], ...(colour === 'glowing' ? { baseColor: dim(COLORS[kind]) } : {}) };
   if (!rest.length && Object.prototype.hasOwnProperty.call(COLORS, colour) && (COLOR_KINDS as readonly string[]).includes(kind)) return { ...LOOKS[kind], baseColor: COLORS[colour] };
   return null;
 }
@@ -79,5 +85,6 @@ export function lookParams(look: Look | undefined): { name: string; params: Para
   const word = typeof base === 'string' ? base : 'matte white';
   const p = fromWord(word);
   if (!p) return unknown(base);
-  return { name: word, params: { ...p, ...(color !== undefined ? { baseColor: color } : {}), ...rest } };
+  // a colour on something that shines is the colour of its light
+  return { name: word, params: { ...p, ...(color !== undefined ? (p.model === 'emissive' ? { baseColor: typeof color === 'string' ? dim(color) : color, emissionColor: color } : { baseColor: color }) : {}), ...rest } };
 }
