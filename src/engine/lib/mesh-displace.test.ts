@@ -263,3 +263,73 @@ it('gives up asking when every render brings a new relief picture', async () => 
   for (let i = 0; i < 8; i++) asked.push(await draw());
   expect(asked).toEqual([true, true, true, true, true, true, false, false]);
 }, 120_000);
+
+/** Triangles of a `both` mesh (its normals are the shape's own) that are turned against the face they were. */
+function folded(m: ParsedModel, shape: ParsedModel): number {
+  // the primitives wind against their normals
+  const P = m.positions, N = m.normals, I = m.indices;
+  let bad = 0;
+  for (let t = 0; t < I.length; t += 3) {
+    const [a, b, c] = [I[t]! * 3, I[t + 1]! * 3, I[t + 2]! * 3];
+    const u = [0, 1, 2].map((r) => P[b + r]! - P[a + r]!), v = [0, 1, 2].map((r) => P[c + r]! - P[a + r]!);
+    const n = [u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!];
+    if (-(n[0]! * N[a]! + n[1]! * N[a + 1]! + n[2]! * N[a + 2]!) < -1e-12) bad++;
+  }
+  expect(shape.triangleCount).toBeGreaterThan(0);
+  return bad;
+}
+
+/** A block with a notch: an L drawn in x, y and pulled along z, with one inner corner. */
+function ell(): ParsedModel {
+  const outline: [number, number][] = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0], [0, 0], [0, 0.5], [-0.5, 0.5]];
+  const pos: number[] = [], nrm: number[] = [], idx: number[] = [];
+  const face = (points: number[][], n: number[]) => {
+    const at = pos.length / 3;
+    for (const p of points) { pos.push(...p); nrm.push(...n); }
+    for (let i = 1; i < points.length - 1; i++) {
+      const [a, b, c] = [points[0]!, points[i]!, points[i + 1]!];
+      const u = [0, 1, 2].map((r) => b[r]! - a[r]!), v = [0, 1, 2].map((r) => c[r]! - a[r]!);
+      const along = (u[1]! * v[2]! - u[2]! * v[1]!) * n[0]! + (u[2]! * v[0]! - u[0]! * v[2]!) * n[1]! + (u[0]! * v[1]! - u[1]! * v[0]!) * n[2]!;
+      // (wound as the primitives are: against the normal)
+      if (along > 0) idx.push(at, at + i + 1, at + i);
+      else idx.push(at, at + i, at + i + 1);
+    }
+  };
+  for (const z of [-0.5, 0.5]) {
+    // the cap as two rectangles that share the notch's corner
+    face([[-0.5, -0.5, z], [0.5, -0.5, z], [0.5, 0, z], [0, 0, z], [-0.5, 0, z]], [0, 0, Math.sign(z)]);
+    face([[-0.5, 0, z], [0, 0, z], [0, 0.5, z], [-0.5, 0.5, z]], [0, 0, Math.sign(z)]);
+  }
+  outline.forEach(([x, y], i) => {
+    const [x1, y1] = outline[(i + 1) % outline.length]!;
+    const l = Math.hypot(x1 - x, y1 - y);
+    const mid = i === 5 ? [[-0.5, 0, -0.5], [-0.5, 0, 0.5]] : null;
+    const n = [(y1 - y) / l, -(x1 - x) / l, 0];
+    if (mid) face([[x, y, -0.5], [x, 0, -0.5], [x, 0, 0.5], [x, y, 0.5]], n), face([[x, 0, -0.5], [x1, y1, -0.5], [x1, y1, 0.5], [x, 0, 0.5]], n);
+    else face([[x, y, -0.5], [x1, y1, -0.5], [x1, y1, 0.5], [x, y, 0.5]], n);
+  });
+  return { ...primitiveMesh('cube')!, positions: new Float32Array(pos), normals: new Float32Array(nrm), uvs: new Float32Array((pos.length / 3) * 2), colors: new Uint8Array((pos.length / 3) * 4).fill(255), indices: Uint32Array.from(idx), groups: [{ start: 0, count: idx.length, material: 0 }], bounds: { min: [-0.5, -0.5, -0.5], max: [0.5, 0.5, 0.5] }, vertexCount: pos.length / 3, triangleCount: idx.length / 3 };
+}
+
+it('folds no face over at a hard edge, convex or concave', () => {
+  const sunk = height((u, v) => ((v * 4) % 1 < 0.1 || (u * 3 + (Math.floor(v * 4) % 2) / 2) % 1 < 0.06 ? -0.03 : 0));
+  const raised = height((u, v) => 0.03 + sunk.data[Math.round(v * SIZE) * SIZE + Math.round(u * SIZE)]!);
+  for (const [shape, h] of [[primitiveMesh('cube')!, sunk], [primitiveMesh('cylinder')!, sunk], [ell(), sunk], [ell(), raised], [ell(), height(() => 0.05)], [ell(), height(() => -0.05)]] as const) {
+    const m = displaceMesh(shape, h, set({ mode: 'both' }), view);
+    expect(folded(m, shape)).toBe(0);
+    expect(edgeUses(m).every((n) => n === 2)).toBe(true);
+  }
+  // the edges of a box stay where they are when the surface only sinks, and a face's middle still sinks all the way
+  const m = displaceMesh(primitiveMesh('cube')!, height(() => -0.03), set(), view);
+  const half = primitiveMesh('cube')!.bounds.max[0];
+  expect(m.bounds.max[0]).toBeCloseTo(half, 6);
+  let deepest = half;
+  for (let v = 0; v < m.vertexCount; v++) if (Math.abs(m.positions[v * 3 + 1]!) < 0.2 && Math.abs(m.positions[v * 3 + 2]!) < 0.2 && m.positions[v * 3]! > 0) deepest = Math.min(deepest, m.positions[v * 3]!);
+  expect(deepest).toBeCloseTo(half - 0.03, 5);
+});
+
+it('leaves a sphere as it was, and finds hard edges quickly', () => {
+  const sphere = primitiveMesh('sphere')!;
+  const m = displaceMesh(sphere, height(() => -0.03), set(), view);
+  for (let v = 0; v < sphere.vertexCount; v += 37) expect(radius(m, v) - radius(sphere, v)).toBeCloseTo(-0.03, 3);
+});

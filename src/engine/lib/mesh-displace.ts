@@ -8,6 +8,8 @@
  *    straight line between their ends. When the triangle budget runs out the edges with the largest error go first.
  *  - The height that moves the surface is nowhere steeper than `SLOPE` (limitSlope): a step becomes a shoulder, a thin spike goes, and
  *    the pictures on a moved face are stretched at most about 1.8 times. The normal picture is not touched.
+ *  - Next to a hard edge of the mesh the surface does not move to the side that would fold the faces over each other
+ *    (holdAtEdges): a relief sinking at the edge of a box runs out flat there.
  *  - The height is read where lib/gen-phys-maps.ts `phPlace` puts the Material's pictures (keep the two in step).
  */
 import type { ImageValue, MaterialValue, ModelPart, NodeGpu } from '../types';
@@ -251,6 +253,129 @@ const bucket = (p: number): number => {
   return asInt[0] >> 16;
 };
 
+// ---------------------------------------------------------------- hard edges
+
+/** Faces (or their vertex normals) turned further than this from each other make a hard edge. */
+const HARD = Math.cos((30 * Math.PI) / 180);
+/** How far the surface may move toward the folding side, per distance to the hard edge. */
+export const EDGE_SLOPE = 0.7;
+
+/**
+ * The hard edges of a welded mesh, as triples: two points, then 1 (convex: sinking folds) or -1 (concave: raising folds).
+ * `te` numbers the edge of every corner; `flip` = 1 where a triangle's winding disagrees with its normals.
+ */
+function hardEdges(nt: number, edges: number, tri: Int32Array, te: Int32Array, tg: Int32Array, weld: Int32Array, wp: Float64Array, vn: Float32Array, size: [number, number, number]): number[] {
+  const [sx, sy, sz] = size;
+  const face = new Float32Array(nt * 3);
+  for (let t = 0; t < nt; t++) {
+    const i = weld[tri[t * 3]] * 3, j = weld[tri[t * 3 + 1]] * 3, k = weld[tri[t * 3 + 2]] * 3;
+    const ux = (wp[j] - wp[i]) * sx, uy = (wp[j + 1] - wp[i + 1]) * sy, uz = (wp[j + 2] - wp[i + 2]) * sz;
+    const vx = (wp[k] - wp[i]) * sx, vy = (wp[k + 1] - wp[i + 1]) * sy, vz = (wp[k + 2] - wp[i + 2]) * sz;
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+    const l = Math.sqrt(x * x + y * y + z * z);
+    const f = l > 1e-20 ? (tg[t] & 1 ? -1 : 1) / l : 0; // (no area: no direction, never a hard edge)
+    face[t * 3] = x * f; face[t * 3 + 1] = y * f; face[t * 3 + 2] = z * f;
+  }
+  const turned = (a: number, b: number) => vn[a * 3] * vn[b * 3] + vn[a * 3 + 1] * vn[b * 3 + 1] + vn[a * 3 + 2] * vn[b * 3 + 2] < HARD;
+  const first = new Int32Array(edges).fill(-1);
+  const out: number[] = [];
+  for (let k = 0; k < nt * 3; k++) {
+    const e = te[k], k0 = first[e];
+    if (k0 < 0) {
+      first[e] = k;
+      continue;
+    }
+    const t = (k / 3) | 0, t0 = (k0 / 3) | 0;
+    const nx = face[t0 * 3], ny = face[t0 * 3 + 1], nz = face[t0 * 3 + 2];
+    const dot = nx * face[t * 3] + ny * face[t * 3 + 1] + nz * face[t * 3 + 2];
+    const a = tri[k], b = tri[t * 3 + ((k + 1) % 3)], a0 = tri[k0], b0 = tri[t0 * 3 + ((k0 + 1) % 3)];
+    const same = weld[a] === weld[a0];
+    if (!((dot < HARD && (nx || ny || nz) && (face[t * 3] || face[t * 3 + 1] || face[t * 3 + 2])) || turned(a, same ? a0 : b0) || turned(b, same ? b0 : a0))) continue;
+    // convex where the other face's third corner lies below this face
+    const p = weld[a] * 3, q = weld[b] * 3, r = weld[tri[t * 3 + ((k + 2) % 3)]] * 3;
+    const cx = (wp[r] - wp[p]) * sx, cy = (wp[r + 1] - wp[p + 1]) * sy, cz = (wp[r + 2] - wp[p + 2]) * sz;
+    const below = nx * cx + ny * cy + nz * cz;
+    const flat = 1e-3 * Math.sqrt(cx * cx + cy * cy + cz * cz);
+    if (below < -flat) out.push(weld[a], weld[b], 1);
+    else if (below > flat) out.push(weld[a], weld[b], -1);
+  }
+  return out;
+}
+
+/**
+ * `height` held back near the hard edges: h >= -EDGE_SLOPE * distance to a convex one, h <= EDGE_SLOPE * distance to a concave one.
+ * Only points closer than the largest move / EDGE_SLOPE can be concerned: the edges are put in a grid of that reach, and each
+ * point looks in its own cell.
+ */
+function holdAtEdges(height: Float64Array, nw: number, wp: Float64Array, size: [number, number, number], edges: number[]): void {
+  let least = 0, most = 0;
+  for (let i = 0; i < nw; i++) {
+    if (height[i] < least) least = height[i];
+    else if (height[i] > most) most = height[i];
+  }
+  const reachOf = (kind: number) => (kind > 0 ? -least : most) / EDGE_SLOPE;
+  const reach = Math.max(reachOf(1), reachOf(-1));
+  if (!edges.length || !(reach > 1e-9)) return;
+  const [sx, sy, sz] = size;
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < nw * 3; i++) {
+    const v = wp[i] * size[i % 3];
+    if (v < lo[i % 3]) lo[i % 3] = v;
+    if (v > hi[i % 3]) hi[i % 3] = v;
+  }
+  // (at least twice the reach: then an edge within reach is at most one cell from the cell of a sample along it)
+  const cell = Math.max(2 * reach, Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 64);
+  const dim = [0, 1, 2].map((r) => Math.floor((hi[r] - lo[r]) / cell) + 1);
+  const head = new Int32Array(dim[0] * dim[1] * dim[2]).fill(-1);
+  const item: number[] = [], next: number[] = [];
+  for (let e = 0; e < edges.length; e += 3) {
+    if (!(reachOf(edges[e + 2]) > 1e-9)) continue;
+    const a = edges[e] * 3, b = edges[e + 1] * 3;
+    const ax = wp[a] * sx - lo[0], ay = wp[a + 1] * sy - lo[1], az = wp[a + 2] * sz - lo[2];
+    const dx = wp[b] * sx - lo[0] - ax, dy = wp[b + 1] * sy - lo[1] - ay, dz = wp[b + 2] * sz - lo[2] - az;
+    const steps = Math.ceil(Math.sqrt(dx * dx + dy * dy + dz * dz) / cell) || 1;
+    for (let s = 0; s <= steps; s++) {
+      const cx = Math.floor((ax + (dx * s) / steps) / cell), cy = Math.floor((ay + (dy * s) / steps) / cell), cz = Math.floor((az + (dz * s) / steps) / cell);
+      for (let z = Math.max(cz - 1, 0); z <= Math.min(cz + 1, dim[2] - 1); z++) {
+        for (let y = Math.max(cy - 1, 0); y <= Math.min(cy + 1, dim[1] - 1); y++) {
+          for (let x = Math.max(cx - 1, 0); x <= Math.min(cx + 1, dim[0] - 1); x++) {
+            const c = (z * dim[1] + y) * dim[0] + x;
+            if (head[c] >= 0 && item[head[c]] === e) continue;
+            item.push(e);
+            next.push(head[c]);
+            head[c] = item.length - 1;
+          }
+        }
+      }
+    }
+  }
+  for (let i = 0; i < nw; i++) {
+    const h = height[i];
+    if (h === 0) continue;
+    const px = wp[i * 3] * sx, py = wp[i * 3 + 1] * sy, pz = wp[i * 3 + 2] * sz;
+    const c = (Math.floor((pz - lo[2]) / cell) * dim[1] + Math.floor((py - lo[1]) / cell)) * dim[0] + Math.floor((px - lo[0]) / cell);
+    const kind = h < 0 ? 1 : -1;
+    // the nearest edge of the kind that this point moves toward, no further than matters
+    let best = (h / EDGE_SLOPE) * (h / EDGE_SLOPE), near = false;
+    for (let j = head[c]; j >= 0; j = next[j]) {
+      const e = item[j];
+      if (edges[e + 2] !== kind) continue;
+      const a = edges[e] * 3, b = edges[e + 1] * 3;
+      const ax = wp[a] * sx, ay = wp[a + 1] * sy, az = wp[a + 2] * sz;
+      const dx = wp[b] * sx - ax, dy = wp[b + 1] * sy - ay, dz = wp[b + 2] * sz - az;
+      let t = ((px - ax) * dx + (py - ay) * dy + (pz - az) * dz) / (dx * dx + dy * dy + dz * dz || 1);
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const x = px - ax - dx * t, y = py - ay - dy * t, z = pz - az - dz * t;
+      const d = x * x + y * y + z * z;
+      if (d < best) {
+        best = d;
+        near = true;
+      }
+    }
+    if (near) height[i] = -kind * EDGE_SLOPE * Math.sqrt(best);
+  }
+}
+
 // ---------------------------------------------------------------- the displaced mesh
 
 export interface DisplaceOptions {
@@ -374,6 +499,8 @@ export function displaceMesh(mesh: ParsedModel, relief: HeightData, s: DisplaceS
       te[k] = e;
     }
   }
+  // (found on the mesh as it came: splitting adds no edge between turned faces)
+  const hard = hardEdges(nt, ne, tri, te, tg, weld, wp, vn, size);
 
   // the height along one edge
   const line = new Float64Array(34);
@@ -620,6 +747,7 @@ export function displaceMesh(mesh: ParsedModel, relief: HeightData, s: DisplaceS
   } else {
     for (let i = 0; i < nw; i++) height[i] = sample(wp[i * 3], wp[i * 3 + 1], wp[i * 3 + 2], sum[i * 3], sum[i * 3 + 1], sum[i * 3 + 2], 0, 0);
   }
+  holdAtEdges(height, nw, wp, size, hard);
   // a plate thinner than its relief (the Plane): its underside follows the top instead of going the other way and through it
   const reach = Math.max(Math.abs(h.min), Math.abs(h.max));
   const plate = [0, 1, 2].map((r) => (max[r] - min[r]) * size[r] < 2 * reach);
