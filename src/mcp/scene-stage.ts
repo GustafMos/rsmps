@@ -421,6 +421,7 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
         size: r4(clamp(rain.size ?? 1.4, 0.5, 16)),
         wind: r4(clamp(Math.tan((angle * Math.PI) / 180) * 1.89, -1, 1)),
         splash: r4(splash),
+        splashDetail: 1,
         streak: 1.6,
         opacity: 0.6,
         lit: 0.85,
