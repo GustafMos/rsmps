@@ -16,6 +16,8 @@ import { useOwnerWin } from '../lib/ownerDoc';
 import { useViewportClass } from '../responsive/viewport';
 import { importFilesInto } from '../sidebar/pickImport';
 import { useApp, useEd } from '../store/context';
+import { drawTarget } from '../viewer/drawLogic';
+import { setDraw } from '../viewer/drawStore';
 import { ensureSeen, patchLayersUi, useLayersUi } from './layersStore';
 import { EFFECTS, SOURCES, dropAt, hasLayers, isEffectDef, moveKeys, nodeName, outerStack, pictureOutput, rowHolds, rowName, stackToShow, startLayers } from './model';
 import { wantThumb } from './thumbs';
@@ -110,6 +112,12 @@ function Empty({ close }: { close: React.ReactNode }) {
   );
 }
 
+/** A new Drawing is drawn on at once: the Pen, on a picture that shows it. */
+function penOn({ ed }: ReturnType<typeof useApp>, stack: string): void {
+  setDraw({ tool: 'pen' });
+  if (!drawTarget(ed.level, ed.registry, ed.state.path, ed.state.selection, ed.state.viewedNodeId)?.on) ed.setViewed(ed.fullId(stack));
+}
+
 /** A new row, selected, and on screen in the viewer. */
 function useAddRow(stack: string) {
   const app = useApp();
@@ -155,7 +163,10 @@ function AddLayer({ stack, above }: { stack: string; above?: string }) {
     ...SOURCES.filter((s) => io.registry.get(s.type)).map((s): MenuItem => ({
       label: s.label,
       icon: 'plus',
-      onClick: () => add((g) => addLayer(g, ed.registry, stack, s.type, { above, params: s.params?.(size().width, size().height) })),
+      onClick: () => {
+        add((g) => addLayer(g, ed.registry, stack, s.type, { above, params: s.params?.(size().width, size().height) }));
+        if (s.type === 'draw') penOn(app, stack);
+      },
     })),
     { sep: true },
     {
