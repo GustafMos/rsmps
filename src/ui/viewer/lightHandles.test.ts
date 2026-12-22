@@ -7,7 +7,7 @@ import { registerBuiltins } from '../../engine/nodes';
 import { DEFAULT_PROJECT, type GraphDoc } from '../../engine/types';
 import { depthFactorForDrag, dragDepth, dragMove, lensOf, projectPoint, rayAt, type V3 } from './gizmoMath';
 import { gizmoTarget } from './gizmoTarget';
-import { behind, coneEnds, depthWords, lampsFeeding, lightHost, partPlace, placeDot } from './lightHandles';
+import { answersTooSlow, anythingMoves, behind, coneEnds, depthWords, lampMoves, lampsFeeding, lightHost, partPlace, placeDot, whatMoves } from './lightHandles';
 
 const reg = new Registry();
 registerBuiltins(reg);
@@ -137,5 +137,41 @@ describe('which lamps get handles', () => {
     const g = wire(obj.graph, obj.node.id, 'model', a.scene, 'models');
     expect(gizmoTarget(g, [], a.scene, [], reg)).toBe(obj.node.id);
     expect(gizmoTarget(g, [a.lamp], a.scene, [], reg)).toBeNull();
+  });
+});
+
+describe('the handles while playing', () => {
+  const lamp = (id: string, o: Partial<{ keyed: boolean; valueVaries: boolean; carriedVaries: boolean }> = {}) => ({ id, keyed: false, valueVaries: false, carriedVaries: false, ...o });
+  const still = { wiredCamera: true, cameraVaries: false, hostKeyed: false, lamps: [lamp('a'), lamp('b')] };
+
+  it('nothing moves under a still camera and still lamps', () => {
+    const m = whatMoves(still);
+    expect(anythingMoves(m)).toBe(false);
+    expect(lampMoves(m, 'a')).toBe(false);
+  });
+
+  it('a moving camera moves every handle; a moving lamp only its own', () => {
+    const cam = whatMoves({ ...still, cameraVaries: true });
+    expect(lampMoves(cam, 'a') && lampMoves(cam, 'b')).toBe(true);
+    for (const how of ['keyed', 'valueVaries', 'carriedVaries'] as const) {
+      const m = whatMoves({ ...still, lamps: [lamp('a', { [how]: true }), lamp('b')] });
+      expect(anythingMoves(m)).toBe(true);
+      expect([lampMoves(m, 'a'), lampMoves(m, 'b')]).toEqual([true, false]);
+    }
+  });
+
+  it('keyed settings of the host move the camera only when none is wired', () => {
+    expect(whatMoves({ ...still, hostKeyed: true }).camera).toBe(false);
+    expect(whatMoves({ ...still, wiredCamera: false, hostKeyed: true }).camera).toBe(true);
+    expect(whatMoves({ ...still, wiredCamera: false }).camera).toBe(false);
+  });
+
+  it('hides only when the answers are slow on average, not for one slow first one', () => {
+    expect(answersTooSlow([400])).toBe(false);
+    expect(answersTooSlow([20, 30, 25])).toBe(false);
+    expect(answersTooSlow([200, 220])).toBe(true);
+    expect(answersTooSlow([20, 20, 20, 300])).toBe(false);
+    // only the last four count
+    expect(answersTooSlow([900, 900, 20, 20, 20, 20])).toBe(false);
   });
 });
