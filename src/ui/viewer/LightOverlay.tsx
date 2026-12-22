@@ -3,6 +3,7 @@ import { defOf } from '../../engine/group';
 import { offsetSourceOf, type OffsetSource } from '../../engine/lib/offset-setup';
 import { sceneFraming } from '../../engine/lib/model-render';
 import { RELIGHT_CAMERA } from '../../engine/lib/relight';
+import { lampSpace, smokeLampCamera } from '../../engine/lib/smoke-depth/lamps';
 import type { AnyNodeDef, CameraValue, ModelPart, ModelValue } from '../../engine/types';
 import { trackPointer } from '../lib/drag';
 import { drivenParams } from '../lib/xform3d';
@@ -22,7 +23,7 @@ import { wiredNote } from './xformKeys';
  * (or wheel / pinch while dragging) to take it nearer or behind the subject. Spot, Area and Sun also have a ring at their Aim point.
  *
  * While playing, only what moves is asked for again (lightHandles.ts `whatMoves`), one question at a time; slow answers hide the handles
- * until paused. Pressing a handle that something moving decides pauses first.
+ * until paused. Pressing a handle that something moving decides pauses until it is let go.
  */
 
 interface Rect { l: number; t: number; w: number; h: number; bw: number; bh: number }
@@ -175,6 +176,12 @@ function Lamps({ host, stage, width, height }: { host: LightHost; stage: RefObje
       if (host.kind === 'relight') {
         camera = wiredCam ?? RELIGHT_CAMERA;
         // as the node does: other lenses count as a normal one
+        if (camera.projection !== 'orthographic' && camera.projection !== 'perspective') camera = { ...camera, projection: 'perspective' };
+        subject = camera.target;
+      } else if (host.kind === 'smoke') {
+        // Depth Smoke: Relight's camera, walked round with Turn, Tilt and Zoom like the smoke's own
+        const n = (k: string) => p[k] as number;
+        camera = wiredCam ?? smokeLampCamera(lampSpace(Math.min(n('near'), n('far')), Math.max(n('near'), n('far')), n('relief'), null), n('turn'), n('tilt'), n('zoom'));
         if (camera.projection !== 'orthographic' && camera.projection !== 'perspective') camera = { ...camera, projection: 'perspective' };
         subject = camera.target;
       } else {
@@ -452,6 +459,8 @@ function Lamps({ host, stage, width, height }: { host: LightHost; stage: RefObje
       if (drag) ed.endHold(cancelled);
       setOver(null);
       setDragging(null);
+      // it was playing until the press: go on
+      if (hold) io.player.play();
     };
     /** Let go before the paused moment was known: the move still happens once it is. */
     let released = false;
