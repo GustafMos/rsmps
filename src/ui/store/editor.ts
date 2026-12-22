@@ -79,6 +79,7 @@ import { clipMap } from '../../engine/lib/media-time';
 import { DEFAULT_CLIP_SECONDS, MEDIA_TIMELINE_ID as MEDIA_TIMELINE, formatTime, moveClip, normalizeEdit as normalizeMediaEdit, updateClip as updateMediaClip, type EditKind, type MediaEdit } from '../../engine/lib/media-edit';
 import { applyTake, normalizeTimeline, type LoopRecordMode } from '../../engine/audio/timeline';
 import { rateForFirstVideo } from '../lib/firstVideoRate';
+import { retimeForFps, retimeMessage, type RetimeMemo } from '../../engine/lib/fps-retime';
 import { soundToWire } from '../lib/exportSound';
 import { makeWire, wireError } from '../lib/wireConvert';
 import { wireWhy } from '../lib/wireWhy';
@@ -453,6 +454,7 @@ export class Editor {
     else this.past = [];
     this.future = [];
     this.lastKey = '';
+    this.retimeMemo.clear();
     this.patch({
       graph: g,
       path: [],
@@ -516,6 +518,16 @@ export class Editor {
     return { name, duration: 0 };
   };
 
+  /** What a change of FPS wrote into frame-counted settings (lib/fps-retime.ts); never saved. */
+  private retimeMemo: RetimeMemo = new Map();
+  /** `next` with its frame-counted settings rewritten for its frame rate (they were made for `fromFps`), and one message about it. */
+  private retimed(next: GraphDoc, fromFps: number): GraphDoc {
+    const r = retimeForFps(next, this.registry, fromFps, next.project.fps, this.retimeMemo);
+    const said = retimeMessage(r);
+    if (said) this.toast(said, 'info');
+    return r.doc;
+  }
+
   /** Replace the document. `key` coalesces rapid edits (slider drags) into one undo step. */
   commit(next: GraphDoc, key?: string): void {
     const s = this.state;
@@ -525,6 +537,7 @@ export class Editor {
     if (clipRate) {
       next = { ...next, project: { ...next.project, fps: clipRate } };
       this.toast(`Project frame rate set to ${clipRate} fps to match the clip.`, 'info');
+      next = this.retimed(next, s.graph.project.fps);
     }
     // Media Timeline bookkeeping: new / removed / reordered wires update its edit, and a node that sets the project length sets it.
     next = withEffectiveDuration(reconcileMediaEdits(s.graph, next, this.describeSource), this.registry);
@@ -1013,7 +1026,8 @@ export class Editor {
     const g = this.state.graph;
     const project = { ...g.project, ...patch };
     if (project.loopLength === undefined) delete project.loopLength; // absent = the same as the length (never store an empty key)
-    this.commit({ ...g, project }, 'project:' + Object.keys(patch).join(','));
+    const next = { ...g, project };
+    this.commit(project.fps === g.project.fps ? next : this.retimed(next, g.project.fps), 'project:' + Object.keys(patch).join(','));
   }
   /** The High precision switch: on stores precision 'high', off removes the field. One undo step. */
   setHighPrecision(on: boolean): void {

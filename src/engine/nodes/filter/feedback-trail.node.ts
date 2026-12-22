@@ -38,7 +38,7 @@ export default defineNode({
       ],
     },
     echoes: { type: 'number', default: 8, min: 1, max: 48, softMax: 16, step: 1, integer: true, label: 'Echoes', group: 'Trail', hint: 'In "earlier frames" mode every echo re-renders the input once.' },
-    spacing: { type: 'number', default: 2, min: 1, max: 48, softMax: 12, step: 1, integer: true, label: 'Echo spacing', hint: 'In frames.', group: 'Trail', visibleIf: (p) => p.mode === 'time' },
+    spacing: { type: 'number', perFrame: 'count', default: 2, min: 1, max: 48, softMax: 12, step: 1, integer: true, label: 'Echo spacing', hint: 'In frames.', group: 'Trail', visibleIf: (p) => p.mode === 'time' },
     decay: { type: 'number', default: 0.75, min: 0, max: 1, step: 0.01, label: 'Fade per echo', group: 'Trail', hint: 'Each echo keeps this fraction of the previous one.' },
     blend: {
       type: 'enum',

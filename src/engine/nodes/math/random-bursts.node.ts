@@ -37,7 +37,7 @@ export default defineNode({
   outputs: { value: { type: 'number', label: 'Number' } },
   params: {
     rate: { type: 'number', default: 4, min: 0, max: 60, softMax: 20, step: 0.1, label: 'Bursts per second' },
-    length: { type: 'number', default: 3, min: 1, max: 30, step: 1, integer: true, label: 'Length', hint: 'How many frames each burst lasts (25 frames is about one second).' },
+    length: { type: 'number', perFrame: 'count', default: 3, min: 1, max: 30, step: 1, integer: true, label: 'Length', hint: 'How many frames each burst lasts (25 frames is about one second).' },
     burst: { type: 'number', default: 0.65, min: 0, max: 1, step: 0.01, label: 'Clustering', hint: '0 = bursts spread evenly. 1 = a few bunches with long quiet gaps.' },
     seed: { type: 'number', default: 1, min: 0, max: 99999, integer: true, label: 'Seed', hint: 'Change it for another pattern.' },
   },

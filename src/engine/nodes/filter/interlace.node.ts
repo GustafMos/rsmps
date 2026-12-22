@@ -25,7 +25,7 @@ export default defineNode({
   maskable: true,
   params: {
     thickness: { type: 'number', default: 2, min: 1, max: 16, softMax: 8, step: 1, integer: true, unit: 'px', label: 'Line thickness', hint: 'Height of each band of lines. 1 is true to real video; bigger is easier to see on a phone.' },
-    gap: { type: 'number', default: 1, min: 1, max: 30, softMax: 6, step: 1, integer: true, label: 'Field offset', aka: ['Time between lines'], hint: 'How much earlier the in-between lines are. Bigger means wider tearing on movement.' },
+    gap: { type: 'number', perFrame: 'count', default: 1, min: 1, max: 30, softMax: 6, step: 1, integer: true, label: 'Field offset', aka: ['Time between lines'], hint: 'How much earlier the in-between lines are. Bigger means wider tearing on movement.' },
     darken: { type: 'number', default: 0.15, min: 0, max: 1, step: 0.01, label: 'Darken old lines' },
     order: {
       aka: ['Top lines newest', 'Bottom lines newest'],

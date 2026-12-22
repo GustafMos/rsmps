@@ -22,6 +22,7 @@ import type { Registry } from '../engine/define';
 import { withoutIllegalCycles } from '../engine/cycles';
 import { catchesOf } from '../engine/lib/freeze-catch-list';
 import { GROUP_KEYS, GROUP_MAX_DEPTH, GROUP_TYPE, validateGroupNode } from '../engine/group';
+import { cleanLoopParams } from '../engine/lib/own-loop';
 import { DEFAULT_PROJECT, type Edge, type FrameBox, type GraphDoc, type NodeInstance, type ParamDef, type ProjectSettings } from '../engine/types';
 
 export const SHARE_VERSION = 1;
@@ -222,6 +223,7 @@ class Cleaner {
       }
       if (!Array.isArray(params.nodes)) params.nodes = [];
       if (!Array.isArray(params.edges)) params.edges = [];
+      cleanLoopParams(params);
       const kept = new Set((params.nodes as NodeInstance[]).map((n) => n.id));
       params.edges = (params.edges as unknown[]).filter((e) => isObj(e) && isObj(e.from) && isObj(e.to));
       void kept;

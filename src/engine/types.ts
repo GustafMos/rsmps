@@ -986,6 +986,20 @@ export interface NumberParam extends ParamBase {
   unit?: ParamUnit;
   /** Round to an integer. */
   integer?: boolean;
+  /**
+   * The number is counted in PROJECT frames, so a change of the project FPS rewrites it to keep the look's speed (lib/fps-retime.ts).
+   * With r = new fps / old fps: 'count' = a number of frames (v * r; 0 stays, -1 stays where `min` is -1, signed counts keep their sign);
+   * 'add' = an amount added every frame (v / r); 'multiply' = a factor applied every frame (v^(1/r)); 'lose' = a share lost every
+   * frame (1 - (1 - v)^(1/r)); 'spread' = a blur radius added every frame (v / sqrt(r)). Always clamped to `min` / `max`.
+   * Never for quality settings, a source's own frame rate, or print and export settings. Presentation and editing only: no render reads it.
+   */
+  perFrame?: 'count' | 'add' | 'multiply' | 'lose' | 'spread';
+  /** With `perFrame`: the setting only counts frames while this is true (a unit choice, a look preset that overrides it). */
+  perFrameWhen?: (params: Record<string, unknown>) => boolean;
+  /** With `perFrame: 'count'`: values that mean "every frame" and stay as they are. */
+  perFrameKeep?: readonly number[];
+  /** With `perFrame: 'count'`: the number counts SAMPLES, spaced by this other setting's frames, so samples x spacing is what is kept. */
+  perFrameStride?: string;
   /** 0 means Auto and values from 1 up to `autoUnder - 1` mean nothing: they snap to the nearer of 0 and `autoUnder` (so the field only shows 0 or `autoUnder` and up). */
   autoUnder?: number;
   /**

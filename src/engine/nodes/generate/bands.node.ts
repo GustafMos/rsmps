@@ -36,7 +36,7 @@ export default defineNode({
     },
     count: { type: 'number', default: 40, min: 1, max: 400, step: 1, integer: true, label: 'Count', hint: 'How many stripes.' },
     variety: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Thick and thin', hint: '0 = all stripes the same size. 1 = a mix of thin and thick ones.' },
-    reroll: { type: 'number', default: 3, min: 0, max: 240, step: 1, integer: true, label: 'Change every', hint: 'Frames between new random grays. 0 = never change.' },
+    reroll: { type: 'number', perFrame: 'count', perFrameKeep: [1], default: 3, min: 0, max: 240, step: 1, integer: true, label: 'Change every', hint: 'Frames between new random grays. 0 = never change.' },
     lit: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Stripes lit', hint: 'The share of stripes that get a random gray. The rest stay mid gray (no move in a Shift).' },
     seed: { type: 'number', default: 1, min: 0, max: 99999, integer: true, label: 'Seed', hint: 'Change it for another pattern.' },
   },

@@ -68,8 +68,8 @@ export default defineNode({
   inputs: { regions: { type: 'regions', required: true, lazy: true, label: 'Regions to follow' } },
   outputs: { regions: { type: 'regions', label: 'Tracked regions' } },
   params: {
-    memory: { type: 'number', default: 8, min: 1, max: 60, step: 1, integer: true, label: 'Look-back', hint: 'Extra frames looked at before the start of the id window, so matching and smoothing are warmed up.' },
-    history: { type: 'number', default: 120, min: 0, max: 2000, step: 10, integer: true, label: 'Keep ids', hint: 'How long an object keeps the same id. Longer is steadier but evaluates more frames per render.' },
+    memory: { type: 'number', perFrame: 'count', default: 8, min: 1, max: 60, step: 1, integer: true, label: 'Look-back', hint: 'Extra frames looked at before the start of the id window, so matching and smoothing are warmed up.' },
+    history: { type: 'number', perFrame: 'count', default: 120, min: 0, max: 2000, step: 10, integer: true, label: 'Keep ids', hint: 'How long an object keeps the same id. Longer is steadier but evaluates more frames per render.' },
     maxMove: { type: 'number', default: 0.12, min: 0.005, max: 1, step: 0.005, unit: 'norm', label: 'Max move', hint: 'Fraction of the frame an object may travel between frames and still be the same object.' },
     smooth: { type: 'number', default: 0.35, min: 0, max: 0.95, step: 0.05, label: 'Smoothing', hint: '0 follows the detections exactly; higher values calm jitter but lag a little.' },
     hold: { type: 'number', default: 4, min: 0, max: 60, step: 1, integer: true, label: 'Hold', hint: 'Keep showing a region this long after its detection disappears, fading its score.' },
