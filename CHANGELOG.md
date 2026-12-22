@@ -22,6 +22,10 @@ Turn a project into a web page, every speed per loop or per second, Paint Out, a
 - **Screen Wall has a Touches output.** Wire it into a Screen Touch (or Draw Points, or Copies on Points): what follows a finger can go straight back into the wall's picture. A Screen Touch added next to your only Screen Wall is wired for you, and picking a wall in its panel makes the wire. "Add touch input" and the Touch the wall template use it too. Older projects keep working as before, with a "Use a wire" button. Shared looks made earlier get the wire when they are opened.
 - **Average Color node.** Turns a whole picture (or mask) into its one average color, for any color setting.
 
+- **Import edit list**: open an edit from another editor on the Media Timeline. Reads EDL, Final Cut Pro 7 XML, FCPXML and OpenTimelineIO (.otio). Cuts, tracks, dissolves, fades, volume, opacity, constant speed and freeze frames come across; the dialog names what was changed or left out (effects, titles, nested sequences).
+- It shows which media files the edit needs and which are missing. A missing file gets an empty node with its name: choose the file there later and the edit completes itself, sound included.
+- Where: File > Import edit list, the Media Timeline (inspector, Add clip on desktop, "..." on the phone), or drop the file on the graph.
+
 ### Changed
 - Shorter names, since the unit is now the button: Levels per loop is "Zoom speed", Moves per loop is "Speed", Laps per loop is "Laps", Cycles per loop is "Speed", Repeats per loop is "Repeats".
 - A picture wired into a color by hand now paints it pixel by pixel on many more settings: Wave Lines, Clouds, Water Surface (Custom look), Fluid 2D (background and flame colors), Test Pattern, Draw Arena, Draw Blocks (character), the Animal Pose and Face Capture lines, Text on Path and 3D Path. Where a setting can only take one color (Color Mix, for example), an Average Color node is added between them, so you can see it. One Undo takes both back. Older projects keep their look.

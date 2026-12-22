@@ -291,4 +291,18 @@ export const TRIES: Try[] = [
     wires: ['cam>pm', 'pm.cutout>out'],
     focus: 'pm',
   },
+  {
+    id: 'b90-46-import-edit-list',
+    version: '0.90.0-beta.46',
+    title: 'Import an edit from another editor',
+    steps: [
+      'In your other editor, export the timeline as XML, EDL or OTIO.',
+      'In RSMPS choose File > Import edit list and pick it.',
+      'Press Add media files and pick them, then Import.',
+      'Press Undo once.',
+    ],
+    expect: 'First the list of files the edit needs, then your cuts in the editor with each file as one node wired into the Media Timeline. Undo removes everything the import added.',
+    nodes: [],
+    wires: [],
+  },
 ];
