@@ -608,11 +608,11 @@ fn rtSurface(h: Hit, o: vec3<f32>, d: vec3<f32>) -> Surf {
     S.ph.trans = trans;
     if (m.packB != RT_NO_MAP) { S.ph.coat = kb.r; S.ph.coatRough = kb.g; S.ph.sss = kb.b; }
     if (m.packC != RT_NO_MAP) { S.ph.sheen = kc.r; S.ph.aniso = kc.g; S.ph.spec = kc.b; }
-    // the tangent the normal picture takes: the mesh's own where it has UVs, else the axis the grain runs along
+    // the tangent the normal picture takes: the axis the grain runs along, or the mesh's own where the pictures go by its UVs
     let code = u32(m.ph6.w + 0.5);
-    let anyMap = (m.map != RT_NO_MAP && (m.flags & RT_MATF_FILE_COLOR) == 0u) || m.mapNormal != RT_NO_MAP || m.mapRough != RT_NO_MAP || m.mapEmission != RT_NO_MAP || m.packA != RT_NO_MAP || m.packB != RT_NO_MAP || m.packC != RT_NO_MAP;
-    var T = partAxis(I, select(0u, code / 8u, anyMap));
-    if ((I.flags & RT_INST_HAS_UV) != 0u && (!anyMap || (code / 2u) % 4u == 1u) && dot(meshT, meshT) > 0.5) { T = meshT; }
+    var T = partAxis(I, code / 8u);
+    if ((I.flags & RT_INST_HAS_UV) != 0u && (code / 2u) % 4u == 1u && dot(meshT, meshT) > 0.5) { T = meshT; }
+    S.ph.aniso = S.ph.aniso * phHold(nW, T);
     S.tan = T;
   }
   S.n = nW;

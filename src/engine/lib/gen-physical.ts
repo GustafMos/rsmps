@@ -161,6 +161,11 @@ fn phFrame(n: vec3<f32>, hint: vec3<f32>, angle: f32) -> PhF {
   t = t * cos(angle) + cross(n, t) * sin(angle);
   return PhF(t, cross(n, t), n);
 }
+/**
+ * How much of the brushing holds here (1 = all). A direction laid over a closed shape must run together somewhere (as hair does at a crown):
+ * towards the two spots that face the hint, the highlight goes over to a round one instead of pinching to a point.
+ */
+fn phHold(n: vec3<f32>, hint: vec3<f32>) -> f32 { return smoothstep(0.1, 0.8, length(hint - n * dot(n, hint))); }
 /** World direction -> local; a view from just under the shading normal (a bent normal) is lifted to the horizon. */
 fn phLocal(F: PhF, d: vec3<f32>) -> vec3<f32> { return vec3<f32>(dot(d, F.t), dot(d, F.b), dot(d, F.n)); }
 fn phView(F: PhF, d: vec3<f32>) -> vec3<f32> {
@@ -335,6 +340,13 @@ fn phVndf(v: vec3<f32>, a: vec2<f32>, u1: f32, u2: f32) -> vec3<f32> {
   let n = t1 * p1 + t2 * p2 + vh * sqrt(max(1.0 - p1 * p1 - p2 * p2, 0.0));
   return normalize(vec3<f32>(a.x * n.x, a.y * n.y, max(n.z, 1e-6)));
 }
+/** The turn (0..1) that makes phVndf's u2 start at the direction \`across\` (in the surface plane) instead of at the view's own side. */
+fn phTurn(v: vec3<f32>, a: vec2<f32>, across: vec2<f32>) -> f32 {
+  let h = vec2<f32>(a.x * v.x, a.y * v.y);
+  let l = length(h);
+  if (!(l > 1e-6) || !(dot(across, across) > 1e-8)) { return 0.0; }
+  return atan2(-dot(across, h), dot(across, vec2<f32>(-h.y, h.x))) / TAU;
+}
 /** Density of the direction l = v mirrored in a phVndf facet. */
 fn phVndfPdf(v: vec3<f32>, l: vec3<f32>, a: vec2<f32>) -> f32 {
   let h = normalize(v + l);
@@ -413,13 +425,16 @@ export function physEnvWgsl(name: string, rad: string, irr: string): string {
 /** The surroundings, by sampling the same lobes the raytracer samples (a fixed set of PH_SAMPLES directions, so no noise and no flicker). */
 fn ${name}(P: Phys, F: PhF, v: vec3f) -> vec3f {
   let nov = max(v.z, 1e-3);
+  // the pattern of directions is laid against the screen: against the surface's own frame it would turn (and show) where that frame turns
+  let across = phLocal(F, u.camRight).xy;
   let a = phAlpha(P.rough, P.aniso);
   let lv = phLambda(v, a);
+  let turn = phTurn(v, a, across);
   var acc = vec3f(0.0);
   var accD = vec3f(0.0);
   var accW = 0.0;
   for (var i = 0; i < PH_SAMPLES; i = i + 1) {
-    let h = phVndf(v, a, (f32(i) + 0.5) / f32(PH_SAMPLES), fract(f32(i) * 0.6180339887 + 0.5));
+    let h = phVndf(v, a, (f32(i) + 0.5) / f32(PH_SAMPLES), fract(f32(i) * 0.6180339887 + 0.5) + turn);
     let vh = max(dot(v, h), 0.0);
     let l = 2.0 * vh * h - v;
     if (!(l.z > 0.0)) { continue; }
@@ -440,9 +455,10 @@ fn ${name}(P: Phys, F: PhF, v: vec3f) -> vec3f {
   if (PH_COAT && P.coat > 0.0) {
     let ac = phAlpha(P.coatRough, 0.0);
     let lvc = phLambda(v, ac);
+    let turnC = phTurn(v, ac, across);
     var cw = 0.0;
     for (var i = 0; i < 8; i = i + 1) {
-      let h = phVndf(v, ac, (f32(i) + 0.5) / 8.0, fract(f32(i) * 0.6180339887 + 0.5));
+      let h = phVndf(v, ac, (f32(i) + 0.5) / 8.0, fract(f32(i) * 0.6180339887 + 0.5) + turnC);
       let vh = max(dot(v, h), 0.0);
       let l = 2.0 * vh * h - v;
       if (!(l.z > 0.0)) { continue; }

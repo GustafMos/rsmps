@@ -88,11 +88,14 @@ fn phSurf(base: vec3f, n0: vec3f, pl: vec3f, nl: vec3f, tanW: vec3f) -> PhSurf {
   var S: PhSurf;
   S.P = phUnpack(srgbToLinear(clamp(alb, vec3f(0.0), vec3f(1.0))), metal, ${has('normalMap') ? 'phWiden(rough, spread)' : 'rough'}, p0, p1, p2, u.ph3, p4, p5, u.ph6);
   ${has('normalMap') ? 'if (PH_COAT) { S.P.coatRough = phWiden(S.P.coatRough, spread); }' : ''}
-  // the tangent: the model's own where it has UVs, else the axis the grain runs along (pictures placed by Box or Front follow the grain too)
+  // the tangent: the axis the grain runs along, or the model's own where the pictures go by its UVs
+  let code = u32(u.ph6.w + 0.5);
+  let grain = code / 8u;
   var hint = tanW;
-  ${anyMap ? 'let code = u32(u.ph6.w + 0.5);' : ''}
-  ${anyMap ? 'let grain = code / 8u;\n  if (grain == 1u) { hint = u.t1; }\n  if (grain == 2u) { hint = u.t2; }' : ''}
-  ${mesh ? `if (gMeshUv.z > 0.5${anyMap ? ' && (code / 2u) % 4u == 1u' : ''}) { hint = gMeshT; }` : ''}
+  if (grain == 1u) { hint = u.t1; }
+  if (grain == 2u) { hint = u.t2; }
+  ${mesh ? 'if (gMeshUv.z > 0.5 && (code / 2u) % 4u == 1u) { hint = gMeshT; }' : ''}
+  S.P.aniso = S.P.aniso * phHold(n, hint);
   S.F = phFrame(n, hint, S.P.angle);
   S.emis = vec3f(0.0);
   ${m.flags.emission ? `S.emis = srgbToLinear(clamp(u.mB.rgb, vec3f(0.0), vec3f(1.0))) * u.mB.w${has('emissionMap') ? ' * srgbToLinear(clamp(phRead(matEmit).rgb, vec3f(0.0), vec3f(1.0)))' : ''};` : ''}
