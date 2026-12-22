@@ -424,8 +424,8 @@ export function Viewer() {
     const ps = d?.params as Record<string, { type: string }> | undefined;
     return n && ps?.points?.type === 'json' && (ps?.closed?.type === 'bool' || ps?.corners?.type === 'enum') && n.params.mode !== 'curves' ? n : undefined;
   });
-  // Corner Pin and Mesh Warp get their handles on the picture (WarpOverlay.tsx)
-  const warpNode = useEd((s) => (s.selection.length === 1 ? s.level.nodes.find((n) => n.id === s.selection[0] && (n.type === 'corner-pin' || n.type === 'mesh-warp') && !n.bypass) : undefined));
+  // Corner Pin, Mesh Warp and Planar Track get their handles on the picture (WarpOverlay.tsx)
+  const warpNode = useEd((s) => (s.selection.length === 1 ? s.level.nodes.find((n) => n.id === s.selection[0] && (n.type === 'corner-pin' || n.type === 'mesh-warp' || n.type === 'planar-track') && !n.bypass) : undefined));
   const warp3dNode = useEd((s) => (s.selection.length === 1 ? s.level.nodes.find((n) => n.id === s.selection[0] && n.type === 'mesh-warp-3d' && !n.bypass) : undefined));
   const blendNode = useEd((s) => (s.selection.length === 1 ? s.level.nodes.find((n) => n.id === s.selection[0] && n.type === 'edge-blend' && !n.bypass) : undefined));
   const pmapNode = useEd((s) => (s.selection.length === 1 ? s.level.nodes.find((n) => n.id === s.selection[0] && n.type === 'projection-map' && !n.bypass) : undefined));
@@ -756,7 +756,7 @@ export function Viewer() {
       )}
       <CompareStrip />
       {pointsNode && <PointsOverlay key={pointsNode.id} nodeId={pointsNode.id} stage={stage} />}
-      {warpNode && !pointsNode && !paint && !aiMask && imageSize && <WarpOverlay key={warpNode.id} nodeId={warpNode.id} kind={warpNode.type as 'corner-pin' | 'mesh-warp'} stage={stage} width={iw} height={ih} />}
+      {warpNode && !pointsNode && !paint && !aiMask && imageSize && <WarpOverlay key={warpNode.id} nodeId={warpNode.id} kind={warpNode.type as 'corner-pin' | 'mesh-warp' | 'planar-track'} stage={stage} width={iw} height={ih} />}
       {warp3dNode && !pointsNode && !paint && !aiMask && imageSize && <MeshWarp3dOverlay key={warp3dNode.id} nodeId={warp3dNode.id} stage={stage} />}
       {blendNode && !pointsNode && !paint && !aiMask && imageSize && <EdgeBlendOverlay key={blendNode.id} nodeId={blendNode.id} stage={stage} />}
       {pmapNode && !pointsNode && !paint && !aiMask && imageSize && <ProjectionMapOverlay key={pmapNode.id} nodeId={pmapNode.id} stage={stage} width={iw} height={ih} />}
