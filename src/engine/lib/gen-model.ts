@@ -59,6 +59,9 @@ export interface ParsedModel {
   /** rgba8 per vertex, sRGB, straight alpha (255 when the file has no vertex colours). */
   colors: Uint8Array;
   indices: Uint32Array;
+  /** The polygons the triangles came from, when the model was built from polygons (3D Modeler): faces over `positions` in the order
+   *  of the triangles, and the crease sharpness of each side. The Subdivision node uses it; everything else draws `indices`. */
+  polys?: { start: Int32Array; corners: Int32Array; sharp: Float32Array };
   groups: ModelGroup[];
   materials: ModelMaterial[];
   bounds: { min: [number, number, number]; max: [number, number, number] };

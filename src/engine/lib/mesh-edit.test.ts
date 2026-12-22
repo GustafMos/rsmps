@@ -264,3 +264,102 @@ describe('triangles and files', () => {
     expect(() => parseModelBytes(toGlb({ v: [], f: [] }, [1, 1, 1, 1]).buffer as ArrayBuffer)).not.toThrow(/crash/);
   });
 });
+
+/** The smoothing as it was before creases and typed arrays: what an uncreased mesh must still give, bit for bit. */
+function oldCatmullClark(m: EditMesh): EditMesh {
+  type V = [number, number, number];
+  const add = (a: V, b: V): V => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+  const mul = (a: V, k: number): V => [a[0] * k, a[1] * k, a[2] * k];
+  const lerp = (a: V, b: V, t: number): V => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  const avg = (ps: V[]): V => mul(ps.reduce(add, [0, 0, 0] as V), 1 / ps.length);
+  const n = m.v.length / 3;
+  const P = Array.from({ length: n }, (_, i): V => [m.v[i * 3], m.v[i * 3 + 1], m.v[i * 3 + 2]]);
+  const FP = m.f.map((f) => avg(f.map((i) => P[i])));
+  const edges = new Map<string, number[]>();
+  m.f.forEach((f, fi) => f.forEach((a, k) => {
+    const key = edgeKey(a, f[(k + 1) % f.length]);
+    (edges.get(key) ?? edges.set(key, []).get(key)!).push(fi);
+  }));
+  const v: number[] = [];
+  const push = (p: V) => (v.push(p[0], p[1], p[2]), v.length / 3 - 1);
+  const faceIdx = FP.map(push);
+  const edgeIdx = new Map<string, number>();
+  const at: string[][] = P.map(() => []);
+  const ends = (k: string) => k.split('-').map(Number);
+  for (const [key, fl] of edges) {
+    const [a, b] = ends(key);
+    at[a].push(key);
+    at[b].push(key);
+    edgeIdx.set(key, push(fl.length === 2 ? avg([P[a], P[b], FP[fl[0]], FP[fl[1]]]) : lerp(P[a], P[b], 0.5)));
+  }
+  const around: number[][] = P.map(() => []);
+  m.f.forEach((f, fi) => f.forEach((i) => around[i].push(fi)));
+  const vertIdx = P.map((p, i) => {
+    const es = at[i];
+    const other = (k: string) => ends(k)[ends(k)[0] === i ? 1 : 0];
+    const open = es.filter((k) => edges.get(k)!.length !== 2);
+    if (es.length && !open.length) {
+      const k = es.length;
+      return push(mul(add(add(avg(around[i].map((fi) => FP[fi])), mul(avg(es.map((e) => lerp(p, P[other(e)], 0.5))), 2)), mul(p, k - 3)), 1 / k));
+    }
+    if (open.length === 2) return push(mul(add(add(P[other(open[0])], P[other(open[1])]), mul(p, 6)), 1 / 8));
+    return push(p);
+  });
+  const f: number[][] = [];
+  m.f.forEach((face, fi) => face.forEach((i, j) => {
+    const k = face.length;
+    f.push([vertIdx[i], edgeIdx.get(edgeKey(i, face[(j + 1) % k]))!, faceIdx[fi], edgeIdx.get(edgeKey(face[(j + k - 1) % k], i))!]);
+  }));
+  return { v, f };
+}
+
+describe('creases', () => {
+  const box = () => startMesh('cube');
+  const all = (m: EditMesh, s: number): EditMesh => ({ ...m, c: Object.fromEntries(edgesOf(m).map(([a, b]) => [edgeKey(a, b), s])) });
+  const radius = (m: EditMesh) => Math.max(...Array.from({ length: m.v.length / 3 }, (_, i) => Math.hypot(m.v[i * 3], m.v[i * 3 + 1], m.v[i * 3 + 2])));
+
+  it('gives the same numbers as before for a mesh with no creases, open borders included', () => {
+    for (const kind of ['cube', 'plane', 'cylinder', 'sphere'] as const) {
+      const m = startMesh(kind);
+      expect(smoothMesh(m, 2)).toEqual(oldCatmullClark(oldCatmullClark(m)));
+    }
+  });
+  it('keeps a cube a cube when every edge is fully creased', () => {
+    const s = smoothMesh(all(box(), 10), 3);
+    for (let i = 0; i < s.v.length / 3; i++) expect(Math.max(...[0, 1, 2].map((k) => Math.abs(s.v[i * 3 + k])))).toBeCloseTo(0.5, 6);
+    expect(radius(s)).toBeCloseTo(Math.sqrt(0.75), 6);
+  });
+  it('rounds the corners a little with a sharpness of 2, between sharp and smooth', () => {
+    const sharp = radius(smoothMesh(all(box(), 10), 4));
+    const semi = radius(smoothMesh(all(box(), 2), 4));
+    const soft = radius(smoothMesh(box(), 4));
+    expect(semi).toBeLessThan(sharp - 0.005);
+    expect(semi).toBeGreaterThan(soft + 0.15);
+  });
+  it('keeps the caps of a creased cylinder flat and the body round', () => {
+    const s = smoothMesh(startMesh('cylinder'), 3, { angle: 40, sharp: 10 });
+    const ys = Array.from({ length: s.v.length / 3 }, (_, i) => s.v[i * 3 + 1]);
+    expect(Math.max(...ys)).toBeCloseTo(0.5, 6);
+    expect(Math.min(...ys)).toBeCloseTo(-0.5, 6);
+    // every rim point sits on one circle (up to the small ripple 12 sides leave)
+    const rim = Array.from({ length: s.v.length / 3 }, (_, i) => i).filter((i) => Math.abs(s.v[i * 3 + 1] - 0.5) < 1e-9).map((i) => Math.hypot(s.v[i * 3], s.v[i * 3 + 2])).filter((r) => r > 0.45);
+    expect(rim.length).toBeGreaterThan(40);
+    expect(Math.max(...rim) - Math.min(...rim)).toBeLessThan(0.01);
+  });
+  it('keeps creases through moving, subdividing faces and reading back', () => {
+    const m = all(box(), 3);
+    expect(Object.keys(transformVerts(m, [0], (p) => p).c!)).toHaveLength(12);
+    expect(Object.keys(subdivideFaces(m, [0]).mesh.c!)).toHaveLength(16);
+    expect(validMesh(JSON.parse(JSON.stringify(m)))!.c).toEqual(m.c);
+  });
+  it('makes 200,000 faces quickly', () => {
+    const m: EditMesh = { v: [], f: [] };
+    for (let z = 0; z <= 25; z++) for (let x = 0; x <= 125; x++) m.v.push(x, Math.sin(x) * Math.cos(z), z);
+    for (let z = 0; z < 25; z++) for (let x = 0; x < 125; x++) m.f.push([z * 126 + x, (z + 1) * 126 + x, (z + 1) * 126 + x + 1, z * 126 + x + 1]);
+    const t = performance.now();
+    const out = smoothMesh(m, 3, { angle: 40, sharp: 2 });
+    const ms = performance.now() - t;
+    console.log(`subdivision: ${out.f.length} faces in ${ms.toFixed(0)} ms`);
+    expect(ms).toBeLessThan(2000);
+  });
+});
