@@ -6,7 +6,7 @@ import { modelValue } from '../../lib/model-value';
 import { mul4 } from '../../lib/path-copies';
 import { VIEW_PARAMS } from '../../lib/path-model-draw';
 import { fromMat3, IDENTITY4, middleOf, movePart, partsBox, scaling, translation, turn4 } from '../../lib/place-parts';
-import { floatMatrix } from '../../lib/water-float';
+import { floatMatrix, hullOf } from '../../lib/water-float';
 import type { ModelPart, MotionValue } from '../../types';
 
 export interface GroupParams {
@@ -116,7 +116,7 @@ export default defineNode({
       hint: 'The axle. X rolls forward toward +Z (the way Follow Path faces), Z rolls forward toward +X.',
       visibleIf: (p) => (p.rollRadius as number) > 0,
     },
-    rocking: { type: 'number', default: 1, min: 0, max: 2, step: 0.01, label: 'Rocking', group: 'Water', advanced: true, hint: 'With Water wired: how much it tips with the slope of the waves. 0 = only goes up and down.' },
+    rocking: { type: 'number', default: 1, min: 0, max: 2, step: 0.01, label: 'Rocking', group: 'Water', advanced: true, hint: 'With Water wired: how much it tips with the slope of the waves. 0 = only goes up and down. Big hulls already tip less than small things.' },
     ...VIEW_PARAMS,
   },
   summary: (p, wired) => {
@@ -135,7 +135,7 @@ export default defineNode({
     const water = ctx.in.water && ctx.in.water.kind === 'water' ? ctx.in.water : null;
     const box = water ? partsBox(moved) : null;
     if (water && box) {
-      const ride = floatMatrix(water, box, p.rocking);
+      const ride = floatMatrix(water, hullOf(box), p.rocking);
       moved = moved.map((q) => movePart(q, ride));
     }
     const image = ctx.wants('image') ? await renderModelParts(ctx, p, ctx.in.size ?? ctx.canvas, ctx.in.camera, moved) : null;

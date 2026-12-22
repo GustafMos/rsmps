@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { floatMatrix } from '../../lib/water-float';
+import { floatMatrix, hullOf } from '../../lib/water-float';
 import { seaAxis, seaPart } from '../../lib/water-mesh';
 import { LOOP_SEAM_OK, harness } from '../../testing';
 import { waterHeight, waterNormal, waveAt } from '../../lib/water';
@@ -110,7 +110,7 @@ describe('Water Surface 3D Model', () => {
 
   it('floats a box on it', () => {
     const box = { min: [-0.5, -0.2, -1] as [number, number, number], max: [0.5, 0.4, 1] as [number, number, number] };
-    const m = floatMatrix(water, box, 1);
+    const m = floatMatrix(water, hullOf(box), 1);
     expect(m[13]).toBeGreaterThan(-1.4);
     expect(m[13]).toBeLessThan(-0.6);
     expect(m[5]).toBeGreaterThan(0.8);
