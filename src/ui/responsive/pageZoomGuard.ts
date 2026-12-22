@@ -3,7 +3,7 @@
  * `overflow: hidden`) and the viewport meta stop it in Chrome; this adds what they cannot:
  *  - iOS Safari ignores `user-scalable=no`: its `gesture*` events are cancelled
  *  - browser zoom by Ctrl + wheel (a trackpad pinch) is cancelled, in the bubble phase so the graph and viewer have already used it
- *    (the desktop app has its own View > Zoom menu, so the zoom keys are left alone)
+ *    (the desktop app has its own zoom items in View, so the zoom keys are left alone)
  *  - if the page was scrolled anyway (focus, scrollIntoView) it goes back to 0. Only on iOS, while the keyboard is up on a text field,
  *    Safari pans the layout on purpose (keyboardAvoid follows it with --vv-top), so the window scroll is left alone there. Android and
  *    desktop always reset (Chrome scrolls the document to reveal a focused field, which would push the whole app aside)

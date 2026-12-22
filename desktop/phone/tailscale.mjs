@@ -1,5 +1,5 @@
 // Optional: a browser-trusted certificate for this machine's Tailscale name (`tailscale cert`). Only used when the user
-// turns it on in the Phone menu. Every failure returns { ok: false, reason } and the self-signed certificate is used.
+// turns it on (Settings > Phone & network; on macOS also the Phone menu). Every failure returns { ok: false, reason } and the self-signed certificate is used.
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';

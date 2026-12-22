@@ -4,7 +4,7 @@
 // `base: './'` build, ES module workers, AudioWorklets and `import.meta` URLs behave exactly as on the web.
 // Everything runs offline; there is no server. Security: sandboxed renderer, context isolation, no Node in the page,
 // no preload script, strict navigation and permission policies.
-import { app, BrowserWindow, Menu, net, protocol, screen, session, shell, dialog, clipboard, desktopCapturer } from 'electron';
+import { app, BrowserWindow, Menu, net, protocol, screen, session, shell, dialog, clipboard, desktopCapturer, webContents } from 'electron';
 import { readFileSync, writeFileSync, mkdirSync, statSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, extname, join, resolve, sep } from 'node:path';
@@ -13,6 +13,7 @@ import { createBackupMirror, MAX_BODY as BACKUP_MAX_BODY } from './backups.mjs';
 import { createPending, loopbackFor, requestFromApp, toSourceList, validChoice } from './capture.mjs';
 import { UNRESPONSIVE_DIALOG, onChildGone, onRendererGone, withSafeParam } from './crash.mjs';
 import { identifyHtml, identifyOptions, isOutputFrame, isPanelFrame, listDisplays, outputWindowOptions as outputOptions } from './displays.mjs';
+import { MAX_MENU_BODY, WINDOW_ACTIONS, macTemplate, nextZoom, validModel } from './menu.mjs';
 import { createWebPages, validId, validOpen } from './webpage.mjs';
 import { canSelfUpdate, initialState } from './updater-support.mjs';
 
@@ -34,6 +35,9 @@ const smoke = flag('smoke-test') || smokePhone || smokeAddons;
 // A dev server URL is honoured only when running unpackaged (npm run desktop:dev).
 const devUrl = !app.isPackaged ? (option('dev-url') ?? process.env.RSMPS_DEV_URL) : undefined;
 const appOrigin = devUrl ? new URL(devUrl).origin : ORIGIN;
+// One menu bar per platform: macOS mirrors the app's menus into the system bar; Windows and Linux hide the system bar (the app has
+// its own). RSMPS_MAC_MENU=1 tries the macOS path elsewhere, unpackaged only.
+const macMenu = process.platform === 'darwin' || (!app.isPackaged && process.env.RSMPS_MAC_MENU === '1');
 /**
  * The origin of an address as "scheme://host". Node's URL gives "null" as the origin of a non-web scheme like app://rsmps, which made
  * every check against appOrigin fail: microphone and camera requests from the app's own page were refused before Windows was asked.
@@ -192,6 +196,8 @@ async function handleInternal(request, rel, url) {
     buildMenu();
     return json({ tailscale: phone.settings.tailscale, consent: phone.settings.consent });
   }
+  if (rel === '/__rsmps/window') return handleWindow(request);
+  if (rel === '/__rsmps/menu') return handleMenu(request);
   if (rel === '/__rsmps/mcp' || rel.startsWith('/__rsmps/mcp/')) return handleMcp(request, rel);
   if (rel === '/__rsmps/update' || rel.startsWith('/__rsmps/update/')) return handleUpdate(request, rel, url);
   if (rel === '/__rsmps/backups' || rel.startsWith('/__rsmps/backups/')) return handleBackups(request, rel, url);
@@ -206,6 +212,87 @@ async function handleInternal(request, rel, url) {
   if (rel === '/__rsmps/webpage/open' || rel === '/__rsmps/webpage/reload' || rel === '/__rsmps/webpage/close' || rel === '/__rsmps/webpage/frame' || rel === '/__rsmps/webpage/state') return handleWebPage(request, rel, url);
   if (rel === '/__rsmps/hap-convert' || rel.startsWith('/__rsmps/hap-convert/')) return handleHapConvert(request, rel, url);
   return new Response('Not found', { status: 404 });
+}
+
+// ---- the in-app menus (desktop/menu.mjs) ------------------------------------------------------------------------------------
+
+/** POST window {action}: what the system menu bar offered and the app's own menus now do (Windows and Linux hide that bar). */
+async function handleWindow(request) {
+  if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+  let body = null;
+  try {
+    body = await request.json();
+  } catch {
+    /* refused below */
+  }
+  const action = body?.action;
+  if (!WINDOW_ACTIONS.includes(action)) return json({ error: 'Unknown window action.' }, 400);
+  if (!win || win.isDestroyed()) return json({ ok: false });
+  const wc = win.webContents;
+  if (action.startsWith('zoom')) wc.setZoomLevel(nextZoom(wc.getZoomLevel(), action));
+  else if (action === 'fullscreen') win.setFullScreen(!win.isFullScreen());
+  else if (action === 'devtools') wc.toggleDevTools();
+  // after the answer has gone out: both take the asking page with them
+  else if (action === 'reload') setImmediate(() => wc.reload());
+  else setImmediate(() => app.quit());
+  return json({ ok: true });
+}
+
+/** The page's File / Edit / View, mirrored into the macOS menu bar; null until it posts (and again after a reload or crash). */
+let menuModel = null;
+
+/** POST menu {menus}: answers {native: true} when the system bar now shows them, so the page can hide its own buttons. */
+async function handleMenu(request) {
+  if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+  if (!macMenu) return json({ native: false });
+  if (Number(request.headers.get('content-length') ?? 0) > MAX_MENU_BODY) return new Response('Too large', { status: 413 });
+  let model = null;
+  try {
+    const text = await request.text();
+    if (text.length > MAX_MENU_BODY) return new Response('Too large', { status: 413 });
+    model = validModel(JSON.parse(text));
+  } catch {
+    /* refused below */
+  }
+  if (!model) return json({ error: 'Not a menu.' }, 400);
+  menuModel = model;
+  buildMenu();
+  return json({ native: true });
+}
+
+function forgetMenuModel() {
+  if (!menuModel) return;
+  menuModel = null;
+  buildMenu();
+}
+
+/** Run one mirrored item in the page. True when the page handled it. `userGesture`: file pickers need it. */
+function runPageItem(id) {
+  if (!win || win.isDestroyed()) return Promise.resolve(false);
+  return win.webContents.executeJavaScript(`window.__rsmpsMenu?.(${JSON.stringify(id)})`, true).then(
+    (v) => v === true,
+    () => false,
+  );
+}
+
+/** Undo, Copy and friends: the page first; a text field (or another window, or the developer tools) gets the system's own command. */
+async function editCommand(id, method) {
+  const main = win && !win.isDestroyed() ? win.webContents : null;
+  const focused = webContents.getFocusedWebContents();
+  if (focused && focused !== main) return focused[method]();
+  if (main && !(await runPageItem(id))) main[method]();
+}
+
+/** Windows and Linux: no system bar on this window, not even with Alt. The menu stays set, so its keys keep working. */
+function hideMenuBar(w) {
+  if (macMenu) return;
+  const hide = () => {
+    if (w.isDestroyed()) return;
+    w.setAutoHideMenuBar(false);
+    w.setMenuBarVisibility(false);
+  };
+  hide();
+  for (const ev of ['leave-full-screen', 'leave-html-full-screen']) w.on(ev, () => setImmediate(hide)); // leaving full screen can bring it back
 }
 
 // ---- Screen Capture (desktop/capture.mjs) -----------------------------------------------------------------------------------
@@ -882,6 +969,7 @@ app.on('web-contents-created', (_e, contents) => {
     return { action: 'deny' };
   });
   contents.on('did-create-window', (child, details) => {
+    hideMenuBar(child);
     if (isOutputFrame(details.frameName)) {
       // Esc leaves full screen (an output window opened with fs=1 is borderless; it stays where it is, as a window)
       child.webContents.on('before-input-event', (e, input) => {
@@ -1045,6 +1133,7 @@ function createWindow() {
       spellcheck: false,
     },
   });
+  hideMenuBar(win);
   win.once('ready-to-show', () => {
     if (smoke) return;
     if (maximized) win.maximize();
@@ -1053,12 +1142,19 @@ function createWindow() {
   win.on('closed', () => {
     webpages.closeAll(); // the hidden page windows must not keep the app alive
     win = null;
+    forgetMenuModel(); // its items would have nothing to run in
     for (const w of [...panelWindows]) if (!w.isDestroyed()) w.close();
   });
   // A reload or a crashed page cannot switch the camera helper or the Linux microphone off any more: do it here.
-  win.webContents.on('render-process-gone', () => addons?.vcam?.dispose());
+  win.webContents.on('render-process-gone', () => {
+    addons?.vcam?.dispose();
+    forgetMenuModel();
+  });
   win.webContents.on('did-start-navigation', (e, _url, inPlace, isMainFrame) => {
-    if ((e?.isMainFrame ?? isMainFrame) && !(e?.isSameDocument ?? inPlace)) addons?.vcam?.dispose();
+    if ((e?.isMainFrame ?? isMainFrame) && !(e?.isSameDocument ?? inPlace)) {
+      addons?.vcam?.dispose();
+      forgetMenuModel();
+    }
   });
   if (!smoke) trackState(win);
   void win.loadURL(devUrl ?? `${ORIGIN}/index.html`);
@@ -1161,11 +1257,24 @@ function phoneMenu() {
 }
 
 function buildMenu() {
-  const mac = process.platform === 'darwin';
   const link = (label, url) => ({ label, click: () => openExternalSafe(url) });
+  const help = [
+    link('Documentation', `${HOMEPAGE}#readme`),
+    link('Report an issue', `${HOMEPAGE}/issues`),
+    link('Source code (MIT)', HOMEPAGE),
+    link('Support on Ko-fi', KOFI),
+  ];
+  if (macMenu) {
+    const run = (id) => {
+      void runPageItem(id);
+      buildMenu(); // a tick flips by itself when clicked; show the page's state until it posts the new one
+    };
+    Menu.setApplicationMenu(Menu.buildFromTemplate(macTemplate({ model: menuModel, appName: app.name, about: showAbout, phone: phoneMenu(), reloadSafe: () => reloadSafe(win), help, run, edit: editCommand })));
+    return;
+  }
+  // Windows and Linux: hidden (hideMenuBar); it is here for its keys (reload, zoom, full screen, developer tools, close, the text field edits).
   const template = [
-    ...(mac ? [{ label: app.name, submenu: [{ label: 'About RSMPS', click: showAbout }, { type: 'separator' }, { role: 'services' }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] }] : []),
-    { label: 'File', submenu: [mac ? { role: 'close' } : { role: 'quit' }] },
+    { label: 'File', submenu: [{ role: 'quit' }] },
     { label: 'Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
     {
       label: 'View',
@@ -1184,19 +1293,11 @@ function buildMenu() {
       ],
     },
     phoneMenu(),
-    { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'zoom' }, ...(mac ? [{ type: 'separator' }, { role: 'front' }] : [{ role: 'close' }])] },
-    {
-      role: 'help',
-      submenu: [
-        link('Documentation', `${HOMEPAGE}#readme`),
-        link('Report an issue', `${HOMEPAGE}/issues`),
-        link('Source code (MIT)', HOMEPAGE),
-        link('Support on Ko-fi', KOFI),
-        ...(mac ? [] : [{ type: 'separator' }, { label: 'About RSMPS', click: showAbout }]),
-      ],
-    },
+    { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'zoom' }, { role: 'close' }] },
+    { role: 'help', submenu: [...help, { type: 'separator' }, { label: 'About RSMPS', click: showAbout }] },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+  for (const w of BrowserWindow.getAllWindows()) w.setMenuBarVisibility(false);
 }
 
 // ---- smoke test ----------------------------------------------------------------------------------------------------

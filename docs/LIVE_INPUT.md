@@ -358,7 +358,7 @@ inside the app, only for as long as you use it.
   port (47831 unless that is taken), uses a self-signed certificate made on first use in the app's data folder (the phone shows the
   usual warning once: Advanced, Proceed), and stops by itself when the last Phone Camera link is closed or after 10 minutes
   without use, and when you quit.
-- Tailscale: in **Phone > Use Tailscale certificate when available**, RSMPS runs `tailscale cert` and phones that open the
+- Tailscale: with **Settings > Phone & network > Use the Tailscale certificate** on (also in the **Phone** menu on macOS), RSMPS runs `tailscale cert` and phones that open the
   Tailscale name get a trusted certificate (no warning). It needs the `tailscale` command and HTTPS enabled for your tailnet.
 - Everything else (QR code, camera, microphone, troubleshooting) works as described above.
 

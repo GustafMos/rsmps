@@ -460,6 +460,9 @@ export function baseName(path: string): string {
 
 /* ----------------------------------------------- client ---------------------------------------------- */
 
+/** What `POST window` does (desktop/menu.mjs holds the same list). */
+export type WindowAction = 'zoomIn' | 'zoomOut' | 'zoomReset' | 'fullscreen' | 'reload' | 'devtools' | 'quit';
+
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
 /** All endpoints, over an injectable `fetch` (tests pass a fake). */
@@ -497,6 +500,15 @@ export class DesktopClient implements FfmpegExportClient {
   }
   async lanStop(): Promise<LanInfo> {
     return parseLanInfo(await this.ok('lan-stop', { method: 'POST' }));
+  }
+
+  /* the in-app menus (desktop/menu.mjs) */
+  async windowAction(action: WindowAction): Promise<void> {
+    await this.ok('window', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action }) });
+  }
+  /** Hand the menus to the system menu bar. True only when it shows them (macOS). `body` = the model as JSON. */
+  async setMenu(body: string): Promise<boolean> {
+    return obj(await this.ok('menu', { method: 'POST', headers: { 'content-type': 'application/json' }, body })).native === true;
   }
 
   /* phone link options (Settings page) */
