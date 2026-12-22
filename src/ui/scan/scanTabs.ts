@@ -111,5 +111,5 @@ export function scanBarState(busy: string | null, progress: ScanProgress | null)
   if (!busy) return null;
   if (!progress) return { percent: null, text: busy };
   if (progress.completed >= progress.total) return { percent: null, text: `All ${progress.total} photo${progress.total === 1 ? '' : 's'} read. Putting the frames together…` };
-  return { percent: Math.round((100 * progress.completed) / Math.max(1, progress.total)), text: `Scanning ${progress.completed} of ${progress.total} (${progress.concurrency} at a time)` };
+  return { percent: Math.round((100 * progress.completed) / Math.max(1, progress.total)), text: `Reading ${progress.completed} of ${progress.total} photo${progress.total === 1 ? '' : 's'}…` };
 }

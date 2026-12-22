@@ -1,23 +1,21 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { setPanelOpen } from '../store/panels';
-import type { AssetInfo } from '../../engine/types';
 import type { ScanPageState, ScanProgressHooks, ScanResult } from '../../io/api';
 import { Icon } from '../components/Icon';
-import { NumberField } from '../components/NumberField';
-import { CheckField, SelectField, TextField } from '../components/fields';
-import { useApp } from '../store/context';
-import { PageCard } from './PageCard';
-import { useEd } from '../store/context';
+import { MenuButton, type MenuItem } from '../components/Menu';
+import { useApp, useEd } from '../store/context';
 import { emptySession, loadSession, photoFiles, saveSession } from './session';
 import { pruneScanTabs, scanBarState, scanTab } from './scanTabs';
-import { MenuButton } from '../components/Menu';
-import { QUICK_KINDS, buildQuickGraph, type QuickKind } from './quickExport';
 import { TextureScan } from './TextureScan';
 import { PhoneScanLine, PhoneScanPanel } from './PhoneScanPanel';
 import { encodeSpriteJpeg, type PhoneScanController } from '../../io/phone-scan';
+import { analyzeOptionsOf } from './exportOptions';
+import { ScanEmpty } from './ScanEmpty';
+import { ScanProgressBar } from './ScanProgress';
+import { ScanResultView } from './ScanResult';
+import { ScanHelp } from './ScanHelp';
+import { NextRoundDialog } from './NextRoundDialog';
 import './scan.css';
-
-const STATE_TEXT: Record<ScanPageState, string> = { queued: 'Queued', scanning: 'Scanning…', done: 'Done', failed: 'Failed', cancelled: 'Canceled' };
 
 export function ScanView() {
   const { io, ed } = useApp();
@@ -59,6 +57,10 @@ export function ScanView() {
   const [over, setOver] = useState(false);
   const [textureMode, setTextureMode] = useState(false);
   const [phoneOpen, setPhoneOpen] = useState(false);
+  const [help, setHelp] = useState(false);
+  const [nextRound, setNextRound] = useState(false);
+  const [dockEl, setDockEl] = useState<HTMLElement | null>(null);
+  const [lightBusy, setLightBusy] = useState(false);
   const [phoneToken, setPhoneToken] = useState('');
   const phoneController = useRef<PhoneScanController | null>(null);
   /** Timing chosen in the Frames section: baked into the hidden working sequence, so the "Scanned frames" source plays with the right holds. */
@@ -121,7 +123,7 @@ export function ScanView() {
       if (!s.photos.length) return;
       setBusy('Restoring your scan…');
       try {
-        tab.setResult(await io.scan.restore(s, track()));
+        tab.setResult(await io.scan.restore({ ...s, options: { ...s.options, analyze: analyzeOptionsOf(s) } }, track()));
       } catch (err) {
         if (!(err instanceof Error && err.name === 'AbortError')) ed.toast(`Could not restore the scan: ${err instanceof Error ? err.message : String(err)}`, 'error');
       } finally {
@@ -141,7 +143,7 @@ export function ScanView() {
     const files = append ? [...photoFiles(session.current), ...added] : added;
     setBusy(`Looking for the page markers in ${files.length} photo${files.length === 1 ? '' : 's'}…`);
     try {
-      const r = await io.scan.analyze(files, session.current.options.analyze, track());
+      const r = await io.scan.analyze(files, analyzeOptionsOf(session.current), track());
       replace(r);
       session.current = { ...session.current, photos: files.map((f) => ({ name: f.name, blob: f })), manual: append ? session.current.manual : {} };
       persist();
@@ -154,6 +156,26 @@ export function ScanView() {
       finishTracking();
       // finished while another tab was open: say so, the result is waiting in the scan project
       if (ed.state.activeProject !== tabId && tab.result) ed.toast(`The scan in "${tabName}" is ready.`, 'ok');
+    }
+  };
+
+  /** "Even out lighting" changed: keep the choice with the scan and read the same photos again (manual corrections are re-applied). */
+  const setFlatten = async (on: boolean) => {
+    if (!session.current.photos.length || busy) return;
+    session.current.options = { ...session.current.options, analyze: { ...session.current.options.analyze, flatten: on } };
+    persist();
+    setLightBusy(true);
+    setBusy('Reading your photos again…');
+    try {
+      const r = await io.scan.restore({ ...session.current, options: { ...session.current.options, analyze: analyzeOptionsOf(session.current) } }, track());
+      replace(r);
+      await attach(r);
+    } catch (err) {
+      if (!(err instanceof Error && err.name === 'AbortError')) ed.toast(`Could not read the photos again: ${err instanceof Error ? err.message : String(err)}`, 'error');
+    } finally {
+      setBusy(null);
+      finishTracking();
+      setLightBusy(false);
     }
   };
 
@@ -183,7 +205,7 @@ export function ScanView() {
           finishTracking();
         }
       },
-      analyzeOptions: () => session.current.options.analyze,
+      analyzeOptions: () => analyzeOptionsOf(session.current),
       encodeSprite: encodeSpriteJpeg,
     });
     phoneController.current = controller;
@@ -207,6 +229,19 @@ export function ScanView() {
   };
 
   const bar = scanBarState(busy, progress);
+  const pickPhone = () => setPhoneOpen((o) => !o);
+  const startOver = () => { replace(null); session.current = emptySession(); persist(); };
+  const choose = () => fileIn.current?.click();
+  const first: MenuItem[] = [
+    ...(result ? [{ label: 'Replace all photos…', onClick: choose, disabled: !!busy }] : []),
+    { label: 'Use my phone\'s camera…', onClick: () => setPhoneOpen(true) },
+    ...(result ? [{ label: 'Print next round…', onClick: () => setNextRound(true) }] : []),
+    { label: 'Print blank sheets…', onClick: () => ed.openDialog('blankSheets') },
+    { label: 'Make a paper texture…', onClick: () => setTextureMode(true) },
+    { label: 'Print settings…', onClick: openPrint },
+    { label: 'How to print and photograph', onClick: () => setHelp(true) },
+    ...(result ? [{ sep: true }, { label: 'Start over', onClick: startOver }] : []),
+  ];
 
   return (
     <div
@@ -217,279 +252,42 @@ export function ScanView() {
     >
       <div className="rs-sc__main">
         <header className="rs-sc__bar">
-          <div>
-            <h2>Scan back</h2>
-            <p>Photograph the printed sheets, and get your frames back as an animation.</p>
-          </div>
+          {result && <h2 className="rs-sc__name" title={tabName}>{tabName}</h2>}
           <span className="rs-sc__spacer" />
-          <button className="rs-btn" onClick={() => ed.openDialog('blankSheets')} title="Blank frame boxes for animation drawn on paper"><Icon name="export" /> Blank sheets…</button>
-          <button className="rs-btn" onClick={() => setTextureMode((m) => !m)} title="Crop a photo into a texture for the Textures shelf"><Icon name="image" /> Texture…</button>
-          <button className="rs-btn" onClick={openPrint} title="Go to the Output node's Print settings"><Icon name="export" /> Print settings…</button>
-          <button className="rs-btn rs-btn--primary" onClick={() => fileIn.current?.click()} disabled={!!busy}><Icon name="plus" /> {result ? 'Replace photos…' : 'Choose photos…'}</button>
-          <button className={`rs-btn${phoneOpen ? ' is-on' : ''}`} onClick={() => setPhoneOpen((o) => !o)} title="Photograph the sheets with your phone: the photos come straight in, no uploading"><Icon name="plug" /> Scan with phone…</button>
-          {result && <button className="rs-btn" onClick={() => addIn.current?.click()} disabled={!!busy} title="Photos of a next-round sheet join this scan project"><Icon name="plus" /> Add photos…</button>}
-          <input ref={addIn} type="file" hidden multiple accept="image/*" onChange={(e) => { if (e.target.files) void analyze(e.target.files, true); e.target.value = ''; }} />
-          <input ref={fileIn} type="file" hidden multiple accept="image/*" onChange={(e) => { if (e.target.files) void analyze(e.target.files); e.target.value = ''; }} />
+          {result && <button className="rs-btn" onClick={() => addIn.current?.click()} disabled={!!busy} title="Photos of another sheet or round join this scan"><Icon name="plus" /> Add photos…</button>}
+          <MenuButton items={first} className="rs-btn rs-btn--icon rs-sc__more" ariaLabel="More" title="More"><Icon name="more" size={16} /></MenuButton>
         </header>
+        <input ref={addIn} type="file" hidden multiple accept="image/*" onChange={(e) => { if (e.target.files) void analyze(e.target.files, true); e.target.value = ''; }} />
+        <input ref={fileIn} type="file" hidden multiple accept="image/*" onChange={(e) => { if (e.target.files) void analyze(e.target.files); e.target.value = ''; }} />
 
         {phoneOpen && <PhoneScanPanel token={phoneToken} onToken={setPhoneToken} onClose={() => setPhoneOpen(false)} />}
         {phoneToken && <PhoneScanLine token={phoneToken} hasResult={!!result} onPreview={() => phoneController.current?.requestPreview()} />}
-
-        {bar && (
-          <div className="rs-sc__busy" role="status">
-            <div className="rs-dlg__bar">
-              <div style={bar.percent !== null ? { width: `${bar.percent}%` } : { width: '100%', animation: 'rs-sc-pulse 1.2s steps(8) infinite' }} />
-            </div>
-            <span>{bar.text}</span>
-            {progress && progress.completed < progress.total && <button className="rs-btn" onClick={() => abortRef.current?.abort()}>Cancel</button>}
-          </div>
-        )}
-        {progress && (
-          <ul className="rs-sc__queue" aria-label="Photos being scanned">
-            {progress.states.map((st, i) => (
-              <li key={i} className={`is-${st}`}>
-                <span className="rs-sc__queuename" title={progress.names[i]}>{progress.names[i]}</span>
-                <span className="rs-sc__chip">{STATE_TEXT[st]}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-
         {textureMode && <TextureScan onClose={() => setTextureMode(false)} />}
+        {bar && <ScanProgressBar bar={bar} progress={progress} onCancel={() => abortRef.current?.abort()} />}
 
         {!result && !busy && !textureMode && (
-          <div className="rs-empty rs-sc__empty">
-            <Icon name="image" size={28} />
-            <strong>Drop photos or scans of your printed pages here</strong>
-            <span>Pages can be in any order. Each page needs its four corner markers in the picture.</span>
-            <span>No sheets yet? Use Blank sheets… above to print some, or Scan with phone… to photograph them. Texture… crops a photo of paper into a texture.</span>
-          </div>
+          <ScanEmpty over={over} phoneOpen={phoneOpen} onChoose={choose} onPhone={pickPhone} onBlank={() => ed.openDialog('blankSheets')} onTexture={() => setTextureMode(true)} onHelp={() => setHelp(true)} />
         )}
 
         {result && (
-          <>
-            <Summary result={result} />
-            <section className="rs-sc__pages">
-              {result.report.pages.map((p) => (
-                <PageCard key={`${p.index}:${p.fileName}`} page={p} result={result} onResult={(r) => { replace(r); void attach(r); }} onManual={(pageIndex, input) => { session.current.manual = { ...session.current.manual, [pageIndex]: input }; persist(); }} />
-              ))}
-            </section>
-            <Frames result={result} defaultName={tabName} initial={restoredOptions} onOptions={onOptions} onTiming={onTiming} onDone={() => { replace(null); session.current = emptySession(); persist(); }} />
-          </>
+          <ScanResultView
+            result={result}
+            defaultName={tabName}
+            initial={restoredOptions}
+            onOptions={onOptions}
+            onTiming={onTiming}
+            onResult={(r) => { replace(r); void attach(r); }}
+            onManual={(pageIndex, input) => { session.current.manual = { ...session.current.manual, [pageIndex]: input }; persist(); }}
+            flatten={analyzeOptionsOf(session.current).flatten !== false}
+            onFlatten={(on) => void setFlatten(on)}
+            lightBusy={lightBusy || !!busy}
+            dockEl={dockEl}
+          />
         )}
       </div>
-      <aside className="rs-sc__help">
-        <Help />
-      </aside>
-    </div>
-  );
-}
-
-function Summary({ result }: { result: ScanResult }) {
-  const r = result.report;
-  return (
-    <section className={`rs-sc__summary${r.complete ? ' is-ok' : ''}`}>
-      <strong className="rs-num">{r.recoveredFrames} of {r.totalFrames || '?'} frames recovered</strong>
-      <span className="rs-num">{r.pageCount} page{r.pageCount === 1 ? '' : 's'} · {r.fps} fps · {r.frameWidthPx}×{r.frameHeightPx}px</span>
-      {r.missingPages.length > 0 && <span className="rs-sc__bad">Missing page{r.missingPages.length > 1 ? 's' : ''}: {r.missingPages.map((n) => n + 1).join(', ')}</span>}
-      {r.warnings.map((w, i) => <span key={i} className="rs-sc__bad">{w}</span>)}
-    </section>
-  );
-}
-
-function Frames({ result, defaultName, initial, onOptions, onTiming, onDone }: { result: ScanResult; defaultName: string; initial: Record<string, unknown>; onOptions: (o: Record<string, unknown>) => void; onTiming: (t: { shootOn: number; holds: (number | null)[] }) => void; onDone: () => void }) {
-  const { io, ed } = useApp();
-  const r = result.report;
-  const total = Math.max(r.totalFrames, result.frames.length);
-  const num = (k: string, d: number) => (typeof initial[k] === 'number' ? (initial[k] as number) : d);
-  const [name, setName] = useState(defaultName);
-  useEffect(() => setName(defaultName), [defaultName]);
-  const [fps, setFps] = useState(num('fps', r.fps || 12));
-  const [drawingOnly, setDrawingOnly] = useState(initial.drawingOnly === true);
-  const [threshold, setThreshold] = useState(num('threshold', 0.12));
-  const [softness, setSoftness] = useState(num('softness', 0.1));
-  const [missing, setMissing] = useState<'repeat' | 'blank' | 'skip'>((initial.missing as 'repeat') ?? 'repeat');
-  const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<AssetInfo | null>(null);
-  const [upscale, setUpscale] = useState(num('upscale', 1));
-  const [loops, setLoops] = useState(num('loops', 1));
-  
-  const [exporting, setExporting] = useState(false);
-  const isScan = true;
-  const [shootOn, setShootOn] = useState(num('shootOn', 1));
-  const [holds, setHolds] = useState<(number | null)[]>(Array.isArray(initial.holds) ? (initial.holds as (number | null)[]) : []);
-  useEffect(() => onTiming({ shootOn, holds }), [shootOn, holds, onTiming]);
-  useEffect(() => onOptions({ fps, drawingOnly, threshold, softness, missing, upscale, loops, shootOn, holds }), [fps, drawingOnly, threshold, softness, missing, upscale, loops, shootOn, holds, onOptions]);
-  const setHold = (i: number, v: number | null) => setHolds((h) => { const n = h.slice(); while (n.length <= i) n.push(null); n[i] = v; return n; });
-  const layers = r.layerCount ?? 1;
-  const [round, setRound] = useState<{ open: boolean; frames: number; onion: 'faint' | 'blue'; strength: number; mode: 'append' | 'replace' }>({ open: false, frames: 12, onion: 'faint', strength: 30, mode: 'append' });
-  const printRound = async () => {
-    const layout = r.pages.find((p) => p.used && p.layout)?.layout;
-    if (!layout) return ed.toast('The sheets could not be read, so the next round cannot be laid out the same way.', 'error');
-    try {
-      const files = await io.scan.printNextRound(result, { frames: round.mode === 'replace' ? undefined : round.frames, columns: layout.columns, rows: layout.rows, paper: layout.paper, orientation: layout.landscape ? 'landscape' : 'portrait', gutterMm: layout.gutterMm, fps: r.fps || 12, onion: round.onion, onionStrength: round.strength, mode: round.mode, name: defaultName, aspect: { width: r.frameWidthPx || 4, height: r.frameHeightPx || 3 } });
-      io.exporter.download(files);
-      ed.toast('Next round ready. Draw, photograph, and add the photos here: they join this scan project.', 'ok');
-    } catch (err) {
-      ed.toast(`Could not print the next round: ${err instanceof Error ? err.message : String(err)}`, 'error');
-    }
-  };
-
-  /** Recovered frames straight to a file, without touching the open project. The temporary asset is removed afterwards unless kept. */
-  const quickExport = async (kind: QuickKind) => {
-    setExporting(true);
-    let asset = done;
-    const temp = !asset;
-    try {
-      if (isScan && ed.ensureScanGraph()) {
-        // through the scan project's own graph, so the Quick settings (upscale, contrast…) apply; a copy carries this export's type
-        const g = ed.state.graph;
-        const outNode = g.nodes.find((n) => n.label === 'Export') ?? g.nodes.find((n) => ed.registry.get(n.type)?.category === 'output');
-        if (!outNode) throw new Error('The scan graph has no output.');
-        const fr = g.project.fps || fps;
-        const kp: Record<QuickKind, Record<string, unknown>> = { mp4: { kind: 'video', codec: 'avc' }, webm: { kind: 'video', codec: 'vp9' }, sequence: { kind: 'sequence' }, spritesheet: { kind: 'spritesheet' } };
-        const doc = { ...g, project: { ...g.project, loop: false, duration: g.project.duration * (kind === 'mp4' || kind === 'webm' ? Math.max(1, loops) : 1) }, nodes: g.nodes.map((n) => (n.id === outNode.id ? { ...n, params: { ...n.params, ...kp[kind], scale: upscale > 1 ? upscale : n.params.scale, name: (name.trim() || 'Scan').replace(/[\\/:*?"<>|]+/g, '_') } } : n)) };
-        void fr;
-        await ed.runExportGraph(doc, [outNode.id], 'current', 0, kind === 'sequence');
-        return;
-      }
-      asset ??= await io.scan.commit(result, { name: name.trim() || 'Scan', fps, drawingOnly: drawingOnly && (kind === 'sequence' || kind === 'spritesheet'), threshold, softness, missing, keepOnlyDrawing: true, shootOn, holds: holds.map((h) => h ?? 0) });
-      const { graph, outId } = buildQuickGraph(io, asset, kind, { fps, upscale, loops, name: name.trim() || 'Scan' });
-      const ok = await ed.runExportGraph(graph, [outId], 'current', 0, kind === 'sequence');
-      if (temp && asset) {
-        const id = asset.id;
-        const info = asset;
-        let kept = false;
-        const drop = setTimeout(() => { if (!kept) void io.library.remove(id); }, ok ? 20500 : 0);
-        if (ok) ed.toast('Exported. The scan is not kept in the media library.', 'ok', [{ label: 'Also add to media library', run: () => { kept = true; clearTimeout(drop); setDone(info); } }]);
-      }
-    } catch (err) {
-      ed.toast(`Export failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
-      if (temp && asset) void io.library.remove(asset.id);
-    } finally {
-      setExporting(false);
-    }
-  };
-
-  const commit = async () => {
-    setBusy(true);
-    try {
-      const asset = await io.scan.commit(result, { name: name.trim() || 'Scan', fps, drawingOnly, threshold, softness, missing, keepOnlyDrawing: true, shootOn, holds: holds.map((h) => h ?? 0) });
-      setDone(asset);
-      ed.toast(`Added "${asset.name}" to the media library`, 'ok');
-    } catch (err) {
-      ed.toast(`Could not add to the library: ${err instanceof Error ? err.message : String(err)}`, 'error');
-    } finally {
-      setBusy(false);
-    }
-  };
-  const toEdit = () => {
-    if (!done) return;
-    void ed.openAssetInNewProject(done.id, name.trim() || 'Scan');
-  };
-
-  return (
-    <section className="rs-sc__frames">
-      <div className="rs-caps">Recovered frames</div>
-      <FlipBook result={result} total={total} fps={fps} />
-      <div className="rs-sc__strip">
-        {Array.from({ length: total }, (_, i) => {
-          const url = result.frameUrls[i];
-          const thumb = url ? <img src={url} alt={`Frame ${i + 1}`} title={`Frame ${i + 1}`} draggable={false} /> : <div className="rs-sc__gap" title={`Frame ${i + 1} is missing`}>{i + 1}</div>;
-          return (
-            <div key={i} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
-              {thumb}
-              <input type="number" min={1} max={48} placeholder={String(shootOn)} value={holds[i] ?? ''} aria-label={`Hold for drawing ${i + 1}`} title="Frames to hold this drawing (empty = the shoot-on rate)" style={{ width: 44 }} onChange={(e) => setHold(i, e.target.value === '' ? null : Math.max(1, Math.min(48, Math.round(Number(e.target.value)))))} />
-            </div>
-          );
-        })}
-      </div>
-      <div className="rs-sc__opts">
-        <SelectField large value={String(shootOn)} onChange={(v) => setShootOn(Number(v))} options={[{ value: '1', label: 'Shoot on ones' }, { value: '2', label: 'Shoot on twos' }, { value: '3', label: 'Shoot on threes' }, { value: '4', label: 'Shoot on fours' }]} />
-        <span className="rs-insp__hint">The number under a drawing holds just that drawing for that many frames. {layers > 1 ? `${layers} paper layers found: the clean-up graph stacks them with transparency.` : ''}</span>
-      </div>
-      <div className="rs-sc__opts">
-        <button className="rs-btn" onClick={() => setRound((o) => ({ ...o, open: !o.open }))}>Print next round…</button>
-        {round.open && (
-          <>
-            <SelectField large value={round.mode} onChange={(v) => setRound((o) => ({ ...o, mode: v as 'append' | 'replace' }))} options={[{ value: 'append', label: 'Continue: new frames after the last' }, { value: 'replace', label: 'Redo: same frames again (ink over pencil)' }]} />
-            {round.mode === 'append' && <NumberField large label="New frames" integer min={1} max={500} value={round.frames} defaultValue={12} onChange={(v) => setRound((o) => ({ ...o, frames: v }))} />}
-            <SelectField large value={round.onion} onChange={(v) => setRound((o) => ({ ...o, onion: v as 'faint' | 'blue' }))} options={[{ value: 'faint', label: 'Previous drawing faint gray' }, { value: 'blue', label: 'Previous drawing non-photo blue' }]} />
-            <NumberField large label="Strength %" integer min={5} max={100} value={round.strength} defaultValue={30} onChange={(v) => setRound((o) => ({ ...o, strength: v }))} />
-            <button className="rs-btn rs-btn--primary" onClick={() => void printRound()}>Download sheets</button>
-          </>
-        )}
-      </div>
-      <div className="rs-sc__opts">
-        <TextField large value={name} onChange={setName} placeholder="Name in the media library" />
-        <NumberField large label="Frame rate" integer min={1} max={120} value={fps} defaultValue={r.fps || 12} onChange={setFps} />
-        <SelectField large value={missing} onChange={(v) => setMissing(v as 'repeat')} options={[{ value: 'repeat', label: 'Missing frames: repeat the previous one' }, { value: 'blank', label: 'Missing frames: leave blank' }, { value: 'skip', label: 'Missing frames: skip them' }]} />
-        <CheckField value={drawingOnly} onChange={setDrawingOnly} label="Drawing only: ink on a transparent background" />
-        {drawingOnly && (
-          <>
-            <NumberField large label="Paper threshold" min={0} max={1} step={0.01} value={threshold} defaultValue={0.12} onChange={setThreshold} />
-            <NumberField large label="Edge softness" min={0} max={1} step={0.01} value={softness} defaultValue={0.1} onChange={setSoftness} />
-          </>
-        )}
-      </div>
-      <div className="rs-sc__opts">
-        <NumberField large label="Pixel upscale ×" integer min={1} max={4} value={upscale} defaultValue={1} onChange={setUpscale} />
-        <NumberField large label="Video loops" integer min={1} max={50} value={loops} defaultValue={1} onChange={setLoops} />
-      </div>
-      <div className="rs-sc__exportrow">
-        <div className="rs-top__split">
-          <button className="rs-btn rs-btn--primary" disabled={exporting || r.recoveredFrames === 0} onClick={() => void quickExport('mp4')} title="Straight to an MP4 file; nothing is added to your project">{exporting ? 'Exporting…' : 'Export as video'}</button>
-          <MenuButton className="rs-btn rs-btn--primary rs-top__caret" title="Other formats" items={QUICK_KINDS.map((k) => ({ label: k.label, onClick: () => void quickExport(k.id) }))}><Icon name="chevronDown" size={12} /></MenuButton>
-        </div>
-        <span className="rs-insp__hint">Uses the frame rate, upscale and loop count above. &quot;Drawing only&quot; applies to PNG sequence and sprite sheet.</span>
-      </div>
-      {done ? (
-        <div className="rs-sc__done">
-          <span>Added &quot;{done.name}&quot; ({done.width}×{done.height}).</span>
-          <button className="rs-btn rs-btn--primary" onClick={toEdit}>Open in a new project</button>
-          <button className="rs-btn" onClick={() => setDone(null)}>Stay here</button>
-          <button className="rs-btn rs-btn--ghost" onClick={onDone}>Start over</button>
-        </div>
-      ) : (
-        <button className="rs-btn rs-btn--primary" onClick={commit} disabled={busy || r.recoveredFrames === 0}>{busy ? 'Adding…' : 'Add to media library'}</button>
-      )}
-    </section>
-  );
-}
-
-function FlipBook({ result, total, fps }: { result: ScanResult; total: number; fps: number }) {
-  const [i, setI] = useState(0);
-  const [playing, setPlaying] = useState(false);
-  useEffect(() => {
-    if (!playing || total === 0) return;
-    const id = setInterval(() => setI((n) => (n + 1) % total), 1000 / Math.max(1, fps));
-    return () => clearInterval(id);
-  }, [playing, total, fps]);
-  const url = result.frameUrls[Math.min(i, total - 1)];
-  return (
-    <div className="rs-sc__flip">
-      <div className="rs-sc__screen">{url ? <img src={url} alt={`Frame ${i + 1}`} draggable={false} /> : <span className="rs-sc__bad">Frame {i + 1} is missing</span>}</div>
-      <div className="rs-sc__flipbar">
-        <button className={`rs-btn rs-btn--icon${playing ? ' is-on' : ''}`} onClick={() => setPlaying((p) => !p)} title={playing ? 'Pause' : 'Play as a flip-book'}><Icon name={playing ? 'pause' : 'play'} /></button>
-        <input type="range" min={0} max={Math.max(0, total - 1)} value={Math.min(i, Math.max(0, total - 1))} onChange={(e) => { setPlaying(false); setI(Number(e.target.value)); }} aria-label="Frame" />
-        <span className="rs-num">{Math.min(i, total - 1) + 1} / {total} · {fps} fps</span>
-      </div>
-    </div>
-  );
-}
-
-function Help() {
-  return (
-    <div className="rs-sc__helpbody">
-      <div className="rs-caps">How to print and photograph</div>
-      <ol>
-        <li><b>Print.</b> In an Output node choose <i>Export as: Print sheets</i>. Pick paper, frames across and down, and a frame guide (full, faded, outlines or blank).</li>
-        <li><b>Print at 100% (&quot;Actual size&quot;).</b> Never fit-to-page: the markers are placed for the exact paper size.</li>
-        <li><b>Draw</b> in the frames, in any color. Keep clear of the black <b>+</b> marks, the four square corner markers and the small data strip at the top.</li>
-        <li><b>Photograph</b> each sheet flat, in even light without hard shadows, with all four corner markers in the picture. Rotation and phone perspective are fixed automatically. Do not photograph the back of the paper.</li>
-        <li><b>Add the photos here.</b> Any order. Pages that fail can be fixed by dragging the four corners and entering the paper, columns and rows you printed with.</li>
-        <li><b>Add to media library.</b> The frames become an animation you can use in a Media In node. &quot;Drawing only&quot; keeps just the ink on transparent.</li>
-      </ol>
+      {result && <div className="rs-sc__dock" ref={setDockEl} />}
+      {help && <ScanHelp onClose={() => setHelp(false)} />}
+      {nextRound && result && <NextRoundDialog result={result} name={tabName} onClose={() => setNextRound(false)} />}
     </div>
   );
 }

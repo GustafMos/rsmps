@@ -16,6 +16,8 @@ export interface QuickOptions {
   upscale: number;
   loops: number;
   name: string;
+  /** Extra Output settings (the raw render sets the video quality and switches every resample off). */
+  output?: Record<string, unknown>;
 }
 
 /**
@@ -40,7 +42,7 @@ export function buildQuickGraph(io: Io, asset: AssetInfo, kind: QuickKind, o: Qu
     sequence: { kind: 'sequence' },
     spritesheet: { kind: 'spritesheet' },
   };
-  const b = addNode(a.graph, io.registry, out.id, { x: 300, y: 0 }, { ...kindParam[kind], scale: o.upscale, name: o.name.replace(/[\\/:*?"<>|]+/g, '_') || 'scan' });
+  const b = addNode(a.graph, io.registry, out.id, { x: 300, y: 0 }, { ...kindParam[kind], scale: o.upscale, ...o.output, name: o.name.replace(/[\\/:*?"<>|]+/g, '_') || 'scan' });
   const from = Object.keys(src.def.outputs)[0];
   const to = Object.keys(out.inputs).find((k) => (out.inputs as Record<string, { type: string }>)[k].type === 'image')!;
   return { graph: connect(b.graph, io.registry, { node: a.node.id, port: from }, { node: b.node.id, port: to }), outId: b.node.id };

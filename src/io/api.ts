@@ -1170,9 +1170,12 @@ export interface ScanReport {
   totalFrames: number;
   pageCount: number;
   fps: number;
-  /** Pixel size of the recovered frames. */
+  /** Pixel size of the recovered frames (with `size: 'native'`, the detail the photos really hold, not the printed size). */
   frameWidthPx: number;
   frameHeightPx: number;
+  /** Frame size of the project the sheets were printed from (from the strips), or 0 when unknown. */
+  printedFrameWidthPx?: number;
+  printedFrameHeightPx?: number;
   recoveredFrames: number;
   /** Paper layers found in the photos (1 when the sheets carry no layer number). */
   layerCount?: number;
@@ -1234,6 +1237,11 @@ export interface ScanAnalyzeOptions {
   outputHeight?: number;
   /** Divide out uneven lighting using the blank paper (default true). */
   flatten?: boolean;
+  /**
+   * Frame size when no outputWidth/outputHeight is given: 'native' (default) = as many pixels as the photos hold for one
+   * frame (one size for the whole scan, long side capped), 'printed' = the frame size recorded in the strip.
+   */
+  size?: 'native' | 'printed';
 }
 
 /** Where one photo is in a scan run. 'queued' = waiting for a free worker, 'scanning' = running, 'done' = its page is read (check the page report for the outcome), 'failed' = the job itself broke (the page then carries the error), 'cancelled' = stopped by the caller. */
@@ -1302,6 +1310,8 @@ export interface ScanCommitOptions {
   /** Per-drawing hold counts (frames shot per drawing). With `shootOn` as default. See src/io/print/holds.ts. */
   holds?: number[];
   shootOn?: number;
+  /** Resize every frame to this size (high-quality filter) while building; default keeps the recovered size. */
+  resizeTo?: { width: number; height: number };
 }
 
 /** Scan-back: turn photos of printed sheets into an animation asset. */
