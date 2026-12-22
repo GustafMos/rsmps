@@ -111,3 +111,21 @@ describe('per pixel travels into a group', () => {
     expect(worst(px, flat)).toBe(0);
   });
 });
+
+describe('auto → mask travels into a group', () => {
+  it('a dark cut-out stays a solid mask, inside a group and through its input', async () => {
+    const t = await harness();
+    const cut = t.source(t.fromFn(8, 8, (x) => (x < 4 ? [0, 0, 0, 255] : [0, 0, 0, 0])));
+    let g = createGraph('t');
+    const s = addNode(g, t.registry, cut, { x: 0, y: 0 });
+    const m = addNode(s.graph, t.registry, 'mask-levels', { x: 200, y: 0 });
+    g = connect(m.graph, t.registry, { node: s.node.id, port: 'out' }, { node: m.node.id, port: 'mask' });
+    g = setWireConversion(g, g.edges[0].id, 'picture-auto');
+    const want = Array.from((await t.pixels((await t.evalGraph(g, m.node.id)) as never)).data);
+    expect(want[0]).toBeGreaterThan(250);
+    for (const ids of [[m.node.id], [s.node.id, m.node.id]]) {
+      const made = makeGroup(g, t.registry, ids);
+      expect(Array.from((await t.pixels((await t.evalGraph(made.graph, made.group.id)) as never)).data)).toEqual(want);
+    }
+  });
+});

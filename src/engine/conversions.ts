@@ -90,6 +90,9 @@ export type ConvertRunner = (value: unknown, env: ConvertEnv) => unknown | Promi
 export const PIXEL_WAYS: Readonly<Record<'image' | 'mask', string>> = { image: 'picture-pixels', mask: 'mask-pixels' };
 export const isPixelWay = (id: string | undefined): boolean => id === PIXEL_WAYS.image || id === PIXEL_WAYS.mask;
 
+/** Ways a wire keeps when a group is flattened: the ones the editor writes on hand-made wires. The older ways were never carried into groups, and saved groups must not change. */
+export const carriedIntoGroups = (id: string | undefined): boolean => isPixelWay(id) || id === 'picture-auto';
+
 /**
  * Does a color setting read the wired picture (or mask) pixel by pixel? `perPixel` is the setting's flag (`ColorParam.perPixel`), `wayId`
  * the way the wire uses (`conversionWay(...).id`). `true` settings always did, so the old default way counts too; `'new'` settings became

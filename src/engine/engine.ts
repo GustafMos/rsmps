@@ -20,7 +20,8 @@ import { activeProcess, deriveProcessStatus, isBackgroundCaching, isServable, pl
 import { effectiveWorkMode } from './lib/project-abilities';
 import { illegalCycleNodes } from './cycles';
 import { defOf, flattenGraph, groupData, groupDefOf, GROUP_TYPE, hasGroups, localId, nodeAtPath, PATH_SEP, resolveFlatTarget, storedCount, type FlatView } from './group';
-import type { ColorParam,
+import type {
+  ColorParam,
   SocketType,
   AnyNodeDef,
   CanvasInfo,

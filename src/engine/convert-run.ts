@@ -36,11 +36,11 @@ export async function reduceColor(gpu: Pick<NodeGpu, 'pass' | 'read'>, img: Imag
   const N = 16;
   const sum = [0, 0, 0, 0];
   const small = gpu.pass({
-      label: 'color-average',
-      size: { width: N, height: N },
-      textures: { src: img },
-      uniforms: { nx: Math.min(16, Math.max(1, Math.ceil(img.width / N))), ny: Math.min(16, Math.max(1, Math.ceil(img.height / N))) },
-      wgsl: /* wgsl */ `
+    label: 'color-average',
+    size: { width: N, height: N },
+    textures: { src: img },
+    uniforms: { nx: Math.min(16, Math.max(1, Math.ceil(img.width / N))), ny: Math.min(16, Math.max(1, Math.ceil(img.height / N))) },
+    wgsl: /* wgsl */ `
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let nx = i32(u.nx);
   let ny = i32(u.ny);
@@ -54,7 +54,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   }
   return acc / f32(nx * ny);
 }`,
-    });
+  });
   const data = await gpu.read(small, false);
   for (let i = 0; i < data.length; i += 4) for (let c = 0; c < 4; c++) sum[c] += data[i + c] / 255;
   const a = sum[3];

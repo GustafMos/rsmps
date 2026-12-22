@@ -11,7 +11,7 @@
  *
  * Contract: docs/ENGINE.md, Pending rules ("Group nodes", "Repeat groups", "Bake a group").
  */
-import { isPixelWay } from './conversions';
+import { carriedIntoGroups } from './conversions';
 import { isInputPort, type Registry } from './define';
 import { isAdvancedParam } from './lib/advanced';
 import { LOOP_GROUP_KEYS, LOOP_TYPES, OWN_LOOP_PARAMS, cleanLoopParams, cleanLoopValue, loopSettingsOf, loopSummary } from './lib/own-loop';
@@ -561,7 +561,7 @@ async function renderBakedGroup(ctx: Parameters<NonNullable<AnyNodeDef['render']
 export interface PortRef {
   node: string;
   port: string;
-  /** Set on a ref that came in through a group input over a "per pixel" wire, so the wire made from it keeps that way. */
+  /** Set on a ref that came in through a group input over a wire with a way of its own ("per pixel", "auto → mask"), so the wire made from it keeps that way. */
   convert?: string;
 }
 
@@ -711,8 +711,8 @@ function flattenImpl(graph: GraphDoc, opts: FlatOptions): FlatView {
       const outerInput = (port: string): PortRef | null => {
         const e = wireInto(port);
         const src = e ? resolve(e.from) : null;
-        // "per pixel" travels with the wire into the group. Only these ways: they are new, so no saved group changes its look.
-        return src && isPixelWay(e!.convert) ? { ...src, convert: e!.convert } : src;
+        // the way travels with the wire into the group (see carriedIntoGroups for which ones)
+        return src && carriedIntoGroups(e!.convert) ? { ...src, convert: e!.convert } : src;
       };
       // Exposed params: the group's value overrides the inner one; a wire into the exposed socket drives the inner param.
       const overrides = new Map<string, Record<string, unknown>>();
@@ -825,7 +825,7 @@ function flattenImpl(graph: GraphDoc, opts: FlatOptions): FlatView {
       if (!src) continue;
       const to = { node: prefix + e.to.node, port: e.to.port };
       const { convert, ...from } = src;
-      const way = isPixelWay(e.convert) ? e.convert : convert;
+      const way = carriedIntoGroups(e.convert) ? e.convert : convert;
       edgesOut.push(prefix === '' && src.node === e.from.node && src.port === e.from.port ? e : { id: prefix + e.id, from, to, ...(way ? { convert: way } : {}) });
     }
     return outs;
