@@ -8,6 +8,7 @@
 import { DEPTH_AI_INPUT, type DepthGpuOutput } from './depth-ai-bridge';
 import { settleGpu } from '../gpu/gpu';
 import type { NodeGpu } from '../types';
+import { MOVED } from './depth-live-math';
 
 /** The output is sampled on a SAMPLES x SAMPLES grid. */
 export const SAMPLES = 32;
@@ -80,7 +81,11 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let size = textureDimensions(dst);
   if (id.x >= size.x || id.y >= size.y) { return; }
   var v = clamp(rawAt(id.y * size.x + id.x) * u.gain + u.offset, 0.0, 1.0);
-  if (u.keep > 0.0) { v = mix(v, textureLoad(prev, vec2i(id.xy), 0).r, u.keep); }
+  if (u.keep > 0.0) {
+    // as settle() in depth-live-math.ts: flicker is blended away, a pixel something moved over is not, or a ghost would trail behind it
+    let past = textureLoad(prev, vec2i(id.xy), 0).r;
+    v = mix(v, past, u.keep * (1.0 - smoothstep(${MOVED[0]}, ${MOVED[1]}, abs(v - past))));
+  }
   textureStore(dst, vec2i(id.xy), vec4f(v, v, v, 1.0));
 }`;
 
