@@ -10,10 +10,10 @@ export const TRIES: Try[] = [
       'Press Play and open the Speed panel.',
       'In your result, write which browser you used (Firefox, Edge, Brave ...).',
     ],
-    expect: 'It holds the project’s 24 frames per second, in Firefox too. It should also hold when you wire a video’s Sound in instead of the Oscillator.',
+    expect: 'It holds the project’s 24 frames per second, in Firefox too. It should also hold when you wire a video’s Sound or a Microphone in instead of the Oscillator, and a quiet microphone still draws a clear wave.',
     nodes: [
       { id: 'tone', type: 'oscillator', at: [0, 0], label: 'Oscillator (your sound)', off: true, params: { wave: 'triangle', frequency: 180 } },
-      { id: 'scope', type: 'oscilloscope', at: [320, 0], label: 'Oscilloscope', params: { background: [0, 0, 0, 0], gain: -10, window: 30, thickness: 3, glow: 0.8 } },
+      { id: 'scope', type: 'oscilloscope', at: [320, 0], label: 'Oscilloscope', params: { background: [0, 0, 0, 0], gain: -10, auto: true, window: 30, thickness: 3, glow: 0.8 } },
       { id: 'stack', type: 'infinite-zoom', at: [640, 0], label: 'Infinite Zoom (16 levels, 2 frames older each)', params: { scale: 0.92, centre: [0.5, 0.465], levels: 16, delay: 2, fade: 0.05, hueStep: 4, dissolve: 0.05 } },
       { id: 'bg', type: 'color', at: [640, 320], label: 'Background', params: { color: [0.01, 0.01, 0.03, 1] } },
       { id: 'comp', type: 'merge', at: [960, 0], label: 'Merge', params: { mode: 'normal' } },

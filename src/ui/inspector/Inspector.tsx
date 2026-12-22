@@ -103,6 +103,7 @@ import { AiMaskPanel } from './AiMaskPanel';
 import { FindObjectsPanel } from './FindObjectsPanel';
 import { StyleAiPanel } from './StyleAiPanel';
 import { GroupPanel } from './GroupPanel';
+import { LoopFitLine } from './LoopFitLine';
 import { defOf, GROUP_TYPE } from '../../engine/group';
 import { ONLY_GROUP } from '../../engine/lib/only-affect';
 import { drivenParams, patchIsNoop, resetPatch, transformOf, type ResetKind, type Transform3d } from '../lib/xform3d';
@@ -325,6 +326,7 @@ function NodePanel({ id }: { id: string }) {
         </div>
       )}
       {(node.type === 'splat-3d' || node.type === 'scan-3d') && <WalkAroundButton node={node} />}
+      {(node.type === 'repeat' || (node.type === GROUP_TYPE && node.params.kind === 'loop')) && <LoopFitLine id={id} />}
       {node.type === GROUP_TYPE ? <GroupPanel node={node} /> : node.type === 'cache' ? <BakePanel node={node} /> : node.type === 'depth-ai' ? <DepthAiPanel node={node} /> : node.type === 'ai-mask' ? <AiMaskPanel node={node} /> : node.type === 'find-objects' ? <FindObjectsPanel node={node} /> : node.type === 'splat-train' ? <SplatTrainPanel node={node} /> : node.type === 'datamosh-real' ? <DatamoshPanel node={node} /> : node.type === 'stabilize' ? <StabilizePanel node={node} /> : node.type === 'planar-track' ? <PlanarTrackPanel node={node} /> : node.type === 'track-camera' ? <TrackCameraPanel node={node} /> : node.type === 'style-transfer-ai' ? <StyleAiPanel node={node} /> : def.process && node.type !== 'scan-3d' && !CLOTH_SOLVER_NODES.includes(node.type) ? <ProcessPanel node={node} /> : null}
       {showsClothSolverDownload(node) && <ClothSolverPanel node={node} />}
       {node.type === 'shape-dither' && <ShapeDitherPanel node={node} wired={new Set(wired.keys())} />}

@@ -21,14 +21,14 @@ export default defineNode({
     does: 'Gives the animation wired into it a loop of its own, with its own length and speed, whatever the length of the project.',
     steps: [
       'Wire anything that moves into Image.',
-      'Set Loop length: it starts over every that many seconds. Speed changes how fast it moves without changing the loop length.',
-      'Use one Repeat for each thing you want to loop on its own. Tick Keep running for things that should never start over. To keep running past the project\'s end, turn on Keep going in the bar at the bottom (or go live).',
+      'Set Loop length: it starts over every that many seconds. Speed changes how fast it moves; the loop length stays (Hold loop length, under Advanced settings).',
+      'With loops inside loops, this panel says when they line up and offers that length. Use one Repeat for each thing you want to loop on its own. Tick Keep running for things that should never start over. To keep running past the project\'s end, turn on Keep going in the bar at the bottom (or go live).',
       'Music: set the project Length to the length of the song (or go live, where time keeps running) and put the looping pictures through Repeat.',
     ],
     needs: [{ input: 'image', hint: 'The animation to repeat.' }],
     seeAlso: ['loop', 'loop-sync', 'retime', 'time-offset'],
   },
   async render(ctx) {
-    return { image: await ctx.pull('image', loopPull(ctx.time.seconds, ctx.params)) };
+    return { image: await ctx.pull('image', loopPull(ctx.time.seconds, ctx.params, ctx.time.fps)) };
   },
 });
