@@ -52,7 +52,7 @@ export const TRIES: Try[] = [
     id: 'b90-51-rain-on-it',
     version: '0.90.0-beta.51',
     title: 'Rain on it',
-    steps: ['Select Ball and press Rain on it (Do more, Physics).', 'Press Play and wait for the drops to land.'],
+    steps: ['Select Ball and press Rain on it on the Physics tab.', 'Press Play and wait for the drops to land.'],
     expect: 'A 3D Scene, a Sky and the rain are added and wired for you. Small clear drops of mixed sizes sit on the ball; none hang in the air beside it.',
     nodes: [{ id: 'ball', type: 'object-3d', label: 'Ball', params: { shape: 'sphere', colorMode: 'override', baseColor: [0.35, 0.37, 0.42, 1] } }],
     wires: [],
