@@ -13,6 +13,9 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 - **Simulations blend over the loop seam.** Simulate Points, Smoke & Fire 3D, Flag and Cape no longer jump when the loop starts over, and an Explosion's last smoke fades out. What starts from nothing, or has already faded, simply starts from empty. Loop seam: Start over (Advanced settings) gives the old restart; projects saved before keep it.
 - The short pause when a loop of Simulate Points or Smoke & Fire 3D starts over is gone: the start is remembered instead of calculated again.
 
+### Fixed
+- **Live sound no longer freezes in a loop.** With Loop on, a microphone drawn through Infinite Zoom, Echo or any other effect that looks back in time moved once per loop and then stood still, up to the whole length of the loop. It now follows the sound on every frame, and the older lines carry on over the loop point instead of being drawn again.
+
 ## [0.90.0-beta.46] - 2026-12-22
 
 Turn a project into a web page, every speed per loop or per second, Paint Out, and live rain and smoke on depth.
