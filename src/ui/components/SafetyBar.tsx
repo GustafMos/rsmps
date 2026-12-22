@@ -1,4 +1,6 @@
-import { useApp } from '../store/context';
+import { useState } from 'react';
+import { openSettings } from '../settings/SettingsDialog';
+import { useApp, usePlayer } from '../store/context';
 import { useSelector } from '../store/createStore';
 import { Icon } from './Icon';
 import { dismissBanner, reloadInSafeMode, resumeRendering, safeBannerText, safetyStore, setPaused, undoLastChange } from '../safety';
@@ -15,6 +17,8 @@ export function SafetyBar() {
   const banner = useSelector(safetyStore, (s) => s.banner);
   const safe = useSelector(safetyStore, (s) => s.safe);
   const slow = useSelector(safetyStore, (s) => s.slow);
+  const full = usePlayer((s) => s.memoryFull);
+  const [hideFull, setHideFull] = useState(false);
 
   const undo = async () => {
     const r = await undoLastChange(app);
@@ -56,6 +60,17 @@ export function SafetyBar() {
       <div className="rs-safe rs-safe--bar rs-safe--quiet" role="status">
         <span className="rs-safe__text">Rendering is paused. Edits still apply to the graph.</span>
         <button className="rs-btn rs-btn--primary" onClick={() => resumeRendering(app)}>Resume rendering</button>
+      </div>
+    );
+  }
+  if (full && !hideFull) {
+    return (
+      <div className="rs-safe rs-safe--bar rs-safe--quiet" role="status">
+        <span className="rs-safe__text">Graphics memory is full, so playback is slow.</span>
+        <span className="rs-safe__btns">
+          <button className="rs-btn" onClick={() => openSettings(ed, 'performance', 'rs-set-gpu')}>Memory settings</button>
+          <button className="rs-btn rs-btn--ghost" onClick={() => setHideFull(true)}>Hide</button>
+        </span>
       </div>
     );
   }

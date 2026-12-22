@@ -99,9 +99,10 @@ export interface PlayerState {
   /** Size of the image currently shown, or null. */
   /**
    * GPU memory: bytes allocated, the budget the app keeps itself under, and how close it is (ok below 75 %, high, critical at or
-   * over the budget). Show it as a meter with a "Free memory" button (`Io.freeMemory()`).
+   * over the budget). Show it as a meter with a "Free memory" button (`Io.freeMemory()`). `full`: even the whole budget cannot hold
+   * what a picture needs, so playback draws results again (the safety bar says so).
    */
-  memory: { allocatedBytes: number; budgetBytes: number; pressure: 'ok' | 'high' | 'critical' };
+  memory: { allocatedBytes: number; budgetBytes: number; pressure: 'ok' | 'high' | 'critical'; full?: boolean };
   /**
    * Size of the image at FULL resolution (proxy 1), independent of the playback proxy. Show this to the user and
    * lay the canvas out at exactly this size (the player also sets the canvas CSS width/height to it); the browser

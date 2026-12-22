@@ -4,13 +4,16 @@ import { MemoryGovernor, defaultBudget, pressureOf, splitBudget, type GovernorTa
 const MB = 1024 * 1024;
 
 describe('budget defaults and split', () => {
-  it('chooses 768 MB for a discrete GPU and 384 MB for integrated or unknown', () => {
-    expect(defaultBudget({ vendor: 'nvidia', description: 'NVIDIA GeForce RTX 3060' })).toBe(768 * MB);
-    expect(defaultBudget({ vendor: 'amd', description: 'AMD Radeon RX 6700' })).toBe(768 * MB);
+  it('chooses 2 GB for a discrete GPU and 384 MB for integrated or unknown', () => {
+    expect(defaultBudget({ vendor: 'nvidia', description: 'NVIDIA GeForce RTX 3060' })).toBe(2048 * MB);
+    expect(defaultBudget({ vendor: 'amd', description: 'AMD Radeon RX 6700' })).toBe(2048 * MB);
     expect(defaultBudget({ vendor: 'intel', architecture: 'gen-12lp', description: 'Intel(R) UHD Graphics' })).toBe(384 * MB);
     expect(defaultBudget({ vendor: 'apple' })).toBe(384 * MB);
     expect(defaultBudget({})).toBe(384 * MB);
-    expect(defaultBudget({ vendor: 'nvidia', description: 'GeForce RTX', deviceMemoryGB: 4 })).toBe(384 * MB);
+  });
+  it('ignores the reported RAM (Brave says 4 GB on a 32 GB machine)', () => {
+    expect(defaultBudget({ vendor: 'nvidia', description: 'GeForce RTX', deviceMemoryGB: 4 })).toBe(2048 * MB);
+    expect(defaultBudget({ vendor: 'intel', description: 'Intel(R) Iris', deviceMemoryGB: 8 })).toBe(384 * MB);
   });
   it('never hands out more than the total and shifts memory by mode', () => {
     for (const mode of ['paused', 'playing', 'export'] as const) {
@@ -165,5 +168,78 @@ describe('MemoryGovernor', () => {
     expect(calls).toContain('player:0');
     leave();
     expect(calls.at(-3)).toBe('engine:400');
+  });
+
+  function lender(start = { allocated: 200 * MB, engine: 50 * MB, idle: 0 }) {
+    const state = { ...start, drops: 0, playing: true, budget: 0 };
+    const { t, calls } = fake({ value: 0 }, { value: 0 });
+    Object.assign(t, {
+      gpu: {
+        get allocatedBytes() {
+          return state.allocated;
+        },
+        stats: () => ({ idleBytes: state.idle }),
+        trimIdleTo: () => {
+          state.allocated -= state.idle;
+          state.idle = 0;
+        },
+        trim: () => undefined,
+      },
+      setEngineBudget: (b: number) => (state.budget = Math.round(b / MB)),
+      engineBytes: () => state.engine,
+      workingDrops: () => state.drops,
+      isPlaying: () => state.playing,
+    });
+    const g = new MemoryGovernor(t, 1000 * MB, noStorage);
+    g.enter('playing');
+    return { state, calls, g };
+  }
+
+  it('lends the engine what the others do not hold, less the working reserve', async () => {
+    const { state, g } = lender();
+    expect(state.budget).toBe(700); // 1000 - 150 reserve - 150 held outside the cache
+    state.allocated += 300 * MB; // media grows: the loan shrinks
+    await g.enforce();
+    expect(state.budget).toBe(400);
+    state.allocated += 400 * MB; // the others need nearly everything: down to the share
+    await g.enforce();
+    expect(state.budget).toBe(250);
+    state.allocated = 300 * MB;
+    state.idle = 100 * MB; // idle textures are not held by anyone
+    await g.enforce();
+    expect(state.budget).toBe(700);
+  });
+
+  it('calls the loan in before dropping any cache when the budget is exceeded', async () => {
+    const { state, calls, g } = lender();
+    state.allocated = 1100 * MB;
+    calls.length = 0;
+    await g.enforce();
+    expect(state.budget).toBe(250);
+    expect(calls).not.toContain('dropPlayer');
+    await g.enforce(); // still over: the usual steps
+    expect(calls).toContain('dropPlayer');
+  });
+
+  it('reports a full budget after three seconds of dropping what the picture needs, only while playing', async () => {
+    const { state, g } = lender();
+    for (let i = 0; i < 3; i++) {
+      state.drops += 5;
+      await g.enforce();
+    }
+    expect(g.snapshot().full).toBe(true);
+    state.playing = false;
+    await g.enforce();
+    expect(g.snapshot().full).toBe(true); // paused: nothing is learned
+    g.set(2000 * MB);
+    expect(g.snapshot().full).toBe(false);
+  });
+
+  it('keeps to the share after the card ran out of memory, until a budget is chosen', () => {
+    const { state, g } = lender();
+    g.relieve();
+    expect(state.budget).toBe(250);
+    g.auto();
+    expect(state.budget).toBeGreaterThan(250);
   });
 });
