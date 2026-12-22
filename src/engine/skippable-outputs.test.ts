@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { defineNode } from './define';
 import { createGraph } from './graph';
 import { harness, renderedNodes } from './testing';
@@ -61,5 +61,24 @@ describe('skippable outputs', () => {
     expect(direct?.texture).toBeTruthy(); // viewing the part itself still shows its picture
     const px = await h.pixels(direct!);
     expect(px.data.some((v, i) => i % 4 === 3 && v > 0)).toBe(true);
+  });
+
+  it('a 3D Modeler that only feeds a 3D Scene compiles and draws nothing of its own', { timeout: 120_000 }, async () => {
+    const h = await harness();
+    const params = (type: string) => Object.fromEntries(Object.entries(h.registry.get(type)!.params).map(([k, v]) => [k, (v as { default: unknown }).default]));
+    const g0 = createGraph('t');
+    const g: GraphDoc = {
+      ...g0,
+      project: { ...g0.project, width: 160, height: 90 },
+      nodes: [{ id: 'm', type: 'modeler-3d', x: 0, y: 0, params: params('modeler-3d') }, { id: 's', type: 'scene-3d', x: 0, y: 0, params: params('scene-3d') }],
+      edges: [{ id: 'e', from: { node: 'm', port: 'model' }, to: { node: 's', port: 'models' } }],
+    };
+    const made = vi.spyOn(h.gpu, 'scratchTexture');
+    await h.evalGraph(g, 's', { port: 'image' });
+    // one multisampled picture: the scene's (the modeler's own would be a second)
+    expect(made.mock.calls.filter(([d]) => d.label === 'model-3d msaa')).toHaveLength(1);
+    made.mockRestore();
+    const own = (await h.evalGraph(g, 'm', { port: 'image' })) as ImageValue;
+    expect((await h.pixels(own)).data.some((v, i) => i % 4 === 3 && v > 0)).toBe(true);
   });
 });
