@@ -8,7 +8,7 @@ Gives a 3D object a surface look. Physical covers plastic, metal, glass, paint, 
 
 1. Wire the Material output into the Material input of a 3D Object (or 3D Array, SDF 3D, Image to 3D).
 2. Set Color, then Metallic (bare metal or not) and Roughness (mirror to matte). Transmission turns it into glass.
-3. Physical: wire a picture or mask (Voronoi, Noise) into Roughness, Metallic or Height map to vary the surface from place to place.
+3. Physical: wire a picture or mask (Voronoi, Noise) into Roughness, Metallic or Height map. Height does = Displacement makes the height real in a 3D Scene.
 4. Tick Advanced settings for coat, sheen, thin film, subsurface and the IOR. A Sky in the 3D Scene gives the surface something to reflect.
 
 ## In more detail
@@ -65,7 +65,7 @@ A surface look for 3D nodes: a physical surface (color, metallic, roughness, gla
 - **Sheen tint** _(advanced)_: A color, starting at #ffffff.
 - **Film thickness** _(advanced)_: In nanometres; 0 = none. Soap bubble and oil colors: 200 to 800. Starts at 0. Goes from 0 to 1500.
 - **Film IOR** _(advanced)_: Starts at 1.33. Goes from 1 to 3.
-- **Texture scale** _(advanced)_: Starts at 0.5. Goes from 0.02 to 100.
+- **Texture scale** _(advanced)_: Copies per scene unit: 2 = one copy every 0.5 units. Starts at 0.5. Goes from 0.02 to 100.
 - **Texture offset X** _(advanced)_: Starts at 0. Goes from -2 to 2.
 - **Texture offset Y** _(advanced)_: Starts at 0. Goes from -2 to 2.
 - **Triplanar mapping** _(advanced)_: Project the pictures from three sides: right for shapes without UV coordinates (SDF, extrusions). Off = projected from the front only. A switch, on to start with.
@@ -73,7 +73,9 @@ A surface look for 3D nodes: a physical surface (color, metallic, roughness, gla
 - **Texture size from** _(advanced)_: Scene: the picture keeps its real size (1 copy every 1 / Texture scale units) however big the object is. Object: it grows with the object. Choices: Scene; Object. Starts as Scene.
 - **Texture placed by** _(advanced)_: Box: projected from three sides. Model UVs: the model's own layout (Box where it has none). Front: projected from the front only. Choices: Box; Model UVs; Front. Starts as Box.
 - **Texture turn** _(advanced)_: Starts at 0 degrees. Goes from 0 to 360.
-- **Bump height**: How high the white parts of the Height map stand, in scene units. It only shades: the outline stays. Starts at 0.01. Goes from 0 to 0.2.
+- **Bump height**: How far the white parts of the Height map stand above the black ones, in scene units. Height does says whether this only shades or moves the surface. Starts at 0.01. Goes from 0 to 0.2.
+- **Height does**: Bump only shades. Displacement moves the surface in a 3D Scene, so the outline and shadows follow. Both adds fine bump on top. Choices: Bump; Displacement; Both. Starts as Bump.
+- **Height level** _(advanced)_: Where mid grey sits, in scene units: 0 = on the shape, lower sinks the whole relief into it. Starts at 0. Goes from -0.2 to 0.2.
 - **Normal strength** _(advanced)_: Starts at 1. Goes from 0 to 3.
 
 ## Wires in

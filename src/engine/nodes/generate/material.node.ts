@@ -1,7 +1,7 @@
 import { defineNode } from '../../define';
 import type { MaterialValue } from '../../types';
 import { rateClock, rateTurns } from '../../lib/rate-clock';
-import { bakeNormal, bakeOpacity, bakePack, PHYS_PACKS, type PackName } from '../../lib/mat-bake';
+import { bakeNormal, bakeOpacity, bakePack, bakeRelief, PHYS_PACKS, type PackName } from '../../lib/mat-bake';
 import type { ImageValue } from '../../types';
 
 const TAU = Math.PI * 2;
@@ -102,7 +102,7 @@ export default defineNode({
     sheenTint: { advanced: true, type: 'color', default: WHITE, label: 'Sheen tint', group: 'Sheen', visibleIf: physical },
     filmThickness: { advanced: true, type: 'number', default: 0, min: 0, max: 1500, step: 1, softMax: 900, label: 'Film thickness', aka: ['iridescence'], group: 'Thin film', hint: 'In nanometres; 0 = none. Soap bubble and oil colors: 200 to 800.', visibleIf: physical },
     filmIor: { advanced: true, type: 'number', default: 1.33, min: 1, max: 3, step: 0.01, label: 'Film IOR', group: 'Thin film', visibleIf: physical },
-    mapScale: { advanced: true, type: 'number', default: 0.5, min: 0.02, max: 100, softMax: 8, step: 0.01, label: 'Texture scale', group: 'Maps' },
+    mapScale: { advanced: true, type: 'number', default: 0.5, min: 0.02, max: 100, softMax: 8, step: 0.01, label: 'Texture scale', group: 'Maps', hint: 'Copies per scene unit: 2 = one copy every 0.5 units.' },
     mapOffsetX: { advanced: true, type: 'number', default: 0, min: -2, max: 2, step: 0.01, label: 'Texture offset X', group: 'Maps' },
     mapOffsetY: { advanced: true, type: 'number', default: 0, min: -2, max: 2, step: 0.01, label: 'Texture offset Y', group: 'Maps' },
     triplanar: { advanced: true, type: 'bool', default: true, label: 'Triplanar mapping', group: 'Maps', hint: 'Project the pictures from three sides: right for shapes without UV coordinates (SDF, extrusions). Off = projected from the front only.', visibleIf: notPhysical },
@@ -110,7 +110,9 @@ export default defineNode({
     mapFrame: { advanced: true, type: 'enum', default: 'scene', label: 'Texture size from', group: 'Maps', hint: "Scene: the picture keeps its real size (1 copy every 1 / Texture scale units) however big the object is. Object: it grows with the object.", options: [{ value: 'scene', label: 'Scene' }, { value: 'object', label: 'Object' }], visibleIf: physical },
     mapPlace: { advanced: true, type: 'enum', default: 'box', label: 'Texture placed by', aka: ['triplanar', 'box mapping', 'uv mapping', 'projection'], group: 'Maps', hint: "Box: projected from three sides. Model UVs: the model's own layout (Box where it has none). Front: projected from the front only.", options: [{ value: 'box', label: 'Box' }, { value: 'uv', label: 'Model UVs' }, { value: 'front', label: 'Front' }], visibleIf: physical },
     mapTurn: { advanced: true, type: 'number', default: 0, min: 0, max: 360, step: 1, unit: 'deg', label: 'Texture turn', group: 'Maps', visibleIf: physical },
-    bumpHeight: { type: 'number', default: 0.01, min: 0, max: 0.2, step: 0.001, label: 'Bump height', aka: ['bump strength', 'displacement'], group: 'Maps', hint: 'How high the white parts of the Height map stand, in scene units. It only shades: the outline stays.', visibleIf: physical, showWhenWired: 'heightMap' },
+    bumpHeight: { type: 'number', default: 0.01, min: 0, max: 0.2, step: 0.001, label: 'Bump height', aka: ['bump strength', 'displacement'], group: 'Maps', hint: 'How far the white parts of the Height map stand above the black ones, in scene units. Height does says whether this only shades or moves the surface.', visibleIf: physical, showWhenWired: 'heightMap' },
+    heightMode: { type: 'enum', default: 'bump', label: 'Height does', aka: ['displacement', 'true displacement', 'subdivision', 'relief'], group: 'Maps', hint: 'Bump only shades. Displacement moves the surface in a 3D Scene, so the outline and shadows follow. Both adds fine bump on top.', options: [{ value: 'bump', label: 'Bump' }, { value: 'displace', label: 'Displacement' }, { value: 'both', label: 'Both' }], visibleIf: physical, showWhenWired: 'heightMap' },
+    heightLevel: { advanced: true, type: 'number', default: 0, min: -0.2, max: 0.2, step: 0.001, label: 'Height level', group: 'Maps', hint: 'Where mid grey sits, in scene units: 0 = on the shape, lower sinks the whole relief into it.', visibleIf: (p) => physical(p) && p.heightMode !== 'bump', showWhenWired: 'heightMap' },
     normalStrength: { advanced: true, type: 'number', default: 1, min: 0, max: 3, step: 0.01, label: 'Normal strength', group: 'Maps' },
   },
   guide: {
@@ -118,7 +120,7 @@ export default defineNode({
     steps: [
       'Wire the Material output into the Material input of a 3D Object (or 3D Array, SDF 3D, Image to 3D).',
       'Set Color, then Metallic (bare metal or not) and Roughness (mirror to matte). Transmission turns it into glass.',
-      'Physical: wire a picture or mask (Voronoi, Noise) into Roughness, Metallic or Height map to vary the surface from place to place.',
+      'Physical: wire a picture or mask (Voronoi, Noise) into Roughness, Metallic or Height map. Height does = Displacement makes the height real in a 3D Scene.',
       'Tick Advanced settings for coat, sheen, thin film, subsurface and the IOR. A Sky in the 3D Scene gives the surface something to reflect.',
     ],
     needs: [],
@@ -149,6 +151,8 @@ export default defineNode({
     let emissionMap = ctx.in.emissionMap;
     const packs: Partial<Record<PackName, ImageValue>> = {};
     let height: ImageValue | null = null;
+    let relief: ImageValue | null = null;
+    const mode = phys && ctx.in.heightMap && p.heightMode !== 'bump' ? (p.heightMode as 'displace' | 'both') : null;
     if (phys) {
       const heightMap = ctx.in.heightMap;
       if (heightMap) height = ctx.gpu.mipped(heightMap); // for Mix Material's blend by height
@@ -159,7 +163,10 @@ export default defineNode({
       // (the helpers give back pooled pictures: they live with the node's result)
       if (painted.opacity) colorMap = bakeOpacity(ctx.gpu, colorMap, painted.opacity, range());
       else if (colorMap) colorMap = ctx.gpu.mipped(colorMap);
-      if (normalMap || heightMap) normalMap = bakeNormal(ctx.gpu, normalMap, heightMap, p.bumpHeight, 1 / p.mapScale);
+      // with Displacement alone the height is in the mesh, not in the shading
+      const bumped = mode === 'displace' ? null : heightMap;
+      if (normalMap || bumped) normalMap = bakeNormal(ctx.gpu, normalMap, bumped, p.bumpHeight, 1 / p.mapScale);
+      if (mode) relief = bakeRelief(ctx.gpu, heightMap!, p.bumpHeight, p.heightLevel);
       // a picture on the Roughness pin wins over the Roughness map input
       roughnessMap = roughnessMap && !painted.roughness ? ctx.gpu.mipped(roughnessMap) : null;
       if (emissionMap) emissionMap = ctx.gpu.mipped(emissionMap);
@@ -178,6 +185,7 @@ export default defineNode({
               filmThickness: p.filmThickness, filmIor: p.filmIor,
               wired: Object.keys(painted).filter((k) => k !== 'opacity').sort(),
               mapFrame: p.mapFrame, mapPlace: p.mapPlace, mapGrain: p.grain, mapTurn: p.mapTurn,
+              ...(mode ? { reliefMode: mode, ...(ctx.inputVaries('heightMap') ? { reliefMoves: true } : {}) } : {}),
             },
           }
         : {}),
@@ -207,6 +215,7 @@ export default defineNode({
         emissionMap,
         ...packs,
         ...(height ? { height } : {}),
+        ...(relief ? { relief } : {}),
         matcap: phys ? null : ctx.in.matcap,
         environment: ctx.in.environment,
         background: ctx.in.background,

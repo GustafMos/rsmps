@@ -41,6 +41,6 @@ export default defineNode({
     const b = ctx.in.b as MaterialValue | null;
     // with one side missing the other passes through
     if (!a || !b) return { material: (a ?? b)! };
-    return { material: await mixMaterials(ctx.gpu, a, b, { amount: ctx.params.mask, mask: ctx.numberMaps?.mask ?? null, heightBlend: ctx.params.heightBlend }) };
+    return { material: await mixMaterials(ctx.gpu, a, b, { amount: ctx.params.mask, mask: ctx.numberMaps?.mask ?? null, heightBlend: ctx.params.heightBlend, maskMoves: ctx.inputVaries('mask' as never) }) };
   },
 });

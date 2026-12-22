@@ -54,6 +54,16 @@ export function bakeOpacity(gpu: NodeGpu, color: ImageValue | null, opacity: Ima
   }));
 }
 
+/** How far the surface moves at each place, scene units in r: `level` where the height is mid grey, `bump` from black to white. */
+export function bakeRelief(gpu: NodeGpu, height: ImageValue, bump: number, level: number): ImageValue {
+  return gpu.mipped(gpu.pass({
+    label: 'material relief', size: sizeOf([height]), format: 'rgba16float', textures: { ht: height }, uniforms: { k: [bump, level] },
+    wgsl: `fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  return vec4f(u.k.y + (luma(textureSampleLevel(ht, smp, uv, 0.0).rgb) - 0.5) * u.k.x, 0.0, 0.0, 1.0);
+}`,
+  }));
+}
+
 /**
  * Normal map and height picture as ONE tangent space normal picture (x right, y up). Slope = height difference x `bump` over the real
  * length of a texel: the picture is `tile` scene units wide and high on the surface. The edges wrap. The mip chain averages the

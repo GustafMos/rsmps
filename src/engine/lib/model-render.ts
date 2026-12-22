@@ -1,4 +1,5 @@
 import { cameraBasis, PROJECTION_ID, simpleCamera } from './gen-camera';
+import { displaceParts } from './mesh-displace';
 import { spunRotation, rgba, rotationZYX, spinPhase } from './gen-common';
 import { ModelError, type ParsedModel } from './gen-model';
 import { parseModelBytes } from './gen-model-load';
@@ -2124,6 +2125,8 @@ export async function renderModelPartsFull(
   allParts: readonly ModelPart[],
   opts: PartsOptions = {},
 ): Promise<{ image: ImageValue; depth: ImageValue | null; normal: ImageValue | null; cam: CameraValue | null }> {
+  // surfaces a Material moves get their finer mesh before anything looks at them (framing, shadows, rays, depth)
+  allParts = await displaceParts(ctx, allParts);
   const glowing = opts.lightView !== true && (opts.air ?? 0) > 0 ? lampsOf(allParts).filter((l) => l.kind !== 'sun') : [];
   const seen: { cam: CameraValue | null } = { cam: null };
   // the picture with the lamps' glow in the air over it (needs the depth and the camera)

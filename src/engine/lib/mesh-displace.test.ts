@@ -1,0 +1,143 @@
+/** Real displacement (lib/mesh-displace.ts): no cracks, true scene units, detail where the height changes, within the budget. */
+import { expect, it } from 'vitest';
+import { harness } from '../testing';
+import { displaceMesh, displaceParts, readRelief, type DisplaceSettings, type HeightData } from './mesh-displace';
+import type { ParsedModel } from './gen-model';
+import { primitiveMesh } from './primitive-mesh';
+import { packMesh } from './raytrace/rt-scene';
+import type { ImageValue, MaterialValue, ModelPart } from '../types';
+
+const SIZE = 256;
+function height(at: (x: number, y: number) => number): HeightData {
+  const data = new Float32Array(SIZE * SIZE);
+  let min = Infinity, max = -Infinity;
+  for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
+    const v = (data[y * SIZE + x] = at(x / SIZE, y / SIZE));
+    min = Math.min(min, v);
+    max = Math.max(max, v);
+  }
+  return { data, width: SIZE, height: SIZE, min, max };
+}
+const BRICKS = height((u, v) => ((v * 4) % 1 < 0.1 || (u * 3 + (Math.floor(v * 4) % 2) / 2) % 1 < 0.06 ? -0.03 : 0.03));
+const set = (more: Partial<DisplaceSettings> = {}): DisplaceSettings => ({ mode: 'displace', scale: 0.7, offset: [0, 0], turn: 0, place: 'box', grain: 'x', frame: 'scene', size: [1, 1, 1], ...more });
+const view = { budget: 60_000, tolerance: 1 / 250 };
+
+/** How often each edge between two places is used. */
+function edgeUses(m: ParsedModel): number[] {
+  const ids = new Map<string, number>();
+  const id = (v: number) => {
+    const k = [0, 1, 2].map((r) => Math.round(m.positions[v * 3 + r] * 1e5)).join();
+    if (!ids.has(k)) ids.set(k, ids.size);
+    return ids.get(k)!;
+  };
+  const uses = new Map<string, number>();
+  for (let t = 0; t < m.indices.length; t += 3) {
+    for (let e = 0; e < 3; e++) {
+      const a = id(m.indices[t + e]), b = id(m.indices[t + ((e + 1) % 3)]);
+      const k = a < b ? `${a}_${b}` : `${b}_${a}`;
+      uses.set(k, (uses.get(k) ?? 0) + 1);
+    }
+  }
+  return [...uses.values()];
+}
+const radius = (m: ParsedModel, v: number, s = 1) => Math.hypot(m.positions[v * 3], m.positions[v * 3 + 1], m.positions[v * 3 + 2]) * s;
+
+it('stays watertight on a cube, a sphere and a cube with UV seams', () => {
+  const cases: [string, DisplaceSettings][] = [
+    ['cube', set()], ['cube', set({ mode: 'both' })], ['sphere', set()], ['cube', set({ place: 'uv', scale: 1.3, offset: [0.1, 0.2] })], ['torus', set({ grain: 'y', turn: 0.4 })],
+  ];
+  for (const [shape, s] of cases) {
+    const m = displaceMesh(primitiveMesh(shape)!, BRICKS, s, view);
+    const bad = edgeUses(m).filter((n) => n !== 2).length;
+    expect(bad, `${shape} ${s.place} ${s.mode}`).toBe(0);
+    expect(m.triangleCount).toBeLessThanOrEqual(view.budget);
+    expect(m.normals.every(Number.isFinite) && m.positions.every(Number.isFinite)).toBe(true);
+    expect(m.groups.reduce((n, g) => n + g.count, 0)).toBe(m.indices.length);
+  }
+});
+
+it('moves a sphere by exactly the level, in scene units whatever the size of the part', () => {
+  const sphere = primitiveMesh('sphere')!;
+  const r0 = radius(sphere, 5);
+  const flat = height(() => 0.04);
+  for (const s of [1, 2]) {
+    const m = displaceMesh(sphere, flat, set({ size: [s, s, s] }), view);
+    for (let v = 0; v < sphere.vertexCount; v += 37) expect(radius(m, v, s) - radius(sphere, v, s)).toBeCloseTo(0.04, 3);
+    expect(radius(m, 5, s)).toBeCloseTo(r0 * s + 0.04, 4);
+  }
+});
+
+it('keeps both faces of a hard edge at the height', () => {
+  const m = displaceMesh(primitiveMesh('cube')!, height(() => 0.05), set(), view);
+  const half = primitiveMesh('cube')!.bounds.max[0];
+  expect(m.bounds.max[0]).toBeCloseTo(half + 0.05, 5);
+  expect(m.bounds.min[1]).toBeCloseTo(-half - 0.05, 5);
+});
+
+it('splits where the height changes, and keeps to the budget', () => {
+  // one step across the middle of the picture, seen from the front
+  const step = height((u) => (u > 0.3 && u < 0.7 ? 0.03 : -0.03));
+  const m = displaceMesh(primitiveMesh('cube')!, step, set({ place: 'front', scale: 0.9 }), { budget: 200_000, tolerance: 1 / 250 });
+  let near = 0, far = 0;
+  for (let v = 0; v < m.vertexCount; v++) {
+    if (m.positions[v * 3 + 2] > -0.5) continue; // the front face
+    const u = m.positions[v * 3] * 0.9 + 0.5;
+    const d = Math.min(Math.abs(u - 0.3), Math.abs(u - 0.7));
+    if (d < 0.02) near++;
+    else if (d > 0.08 && d < 0.12) far++;
+  }
+  expect(near).toBeGreaterThan(far * 3);
+  for (const budget of [2000, 20_000]) {
+    const small = displaceMesh(primitiveMesh('cube')!, BRICKS, set(), { budget, tolerance: 1 / 250 });
+    expect(small.triangleCount).toBeLessThanOrEqual(budget);
+    expect(small.triangleCount).toBeGreaterThan(budget * 0.6);
+    expect(edgeUses(small).every((n) => n === 2)).toBe(true);
+  }
+});
+
+it('leaves parts without relief alone, and reads the relief back finely enough', async () => {
+  const h = await harness();
+  const gpu = h.gpu.facade();
+  const same: ModelPart[] = [{ mesh: primitiveMesh('cube')!, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], material: null }];
+  expect(await displaceParts({ gpu }, same)).toBe(same);
+
+  // the Material bakes nothing for Bump, and levels in scene units otherwise
+  const grey = h.fromFn(16, 16, (x) => [x * 16, x * 16, x * 16, 255]);
+  const make = async (params: Record<string, unknown>, map: ImageValue = grey) => (await h.run('material', { model: 'physical', ...params }, { heightMap: map })).material as MaterialValue;
+  expect((await make({})).maps.relief).toBeUndefined();
+  const ramp = (await make({ heightMode: 'displace', bumpHeight: 0.1, heightLevel: 0.01 })).maps.relief!;
+  const data = await readRelief(gpu, ramp);
+  expect(data.data[0]).toBeCloseTo(0.01 - 0.05, 3);
+  expect(data.data[15]).toBeCloseTo(0.01 + (240 / 255 - 0.5) * 0.1, 3);
+
+  // Mix Material: each side's level in scene units, a side without one counts as 0
+  const white = h.solid(8, 8, [255, 255, 255, 255]);
+  const a = await make({ heightMode: 'displace', bumpHeight: 0.1 }, white);
+  const b = await make({ heightMode: 'both', bumpHeight: 0.02, heightLevel: -0.04 }, white);
+  const plain = (await h.run('material', { model: 'physical' })).material as MaterialValue;
+  const mixed = async (x: MaterialValue, y: MaterialValue) => {
+    const { mixMaterials } = await import('./mat-mix');
+    const m = await mixMaterials(gpu, x, y, { amount: 0.25, mask: null, heightBlend: 0 });
+    return { mode: m.phys!.reliefMode, level: (await readRelief(gpu, m.maps.relief!)).data[0] };
+  };
+  const ab = await mixed(a, b);
+  expect(ab.mode).toBe('both');
+  expect(ab.level).toBeCloseTo(0.75 * 0.05 + 0.25 * -0.03, 3);
+  const ap = await mixed(a, plain);
+  expect(ap.mode).toBe('displace');
+  expect(ap.level).toBeCloseTo(0.75 * 0.05, 3);
+}, 120_000);
+
+it('gives a mesh the raytracer can hold', () => {
+  const rough = height((u, v) => Math.sin(u * 300) * Math.sin(v * 330) * 0.02);
+  for (const budget of [300_000, 1_500_000]) {
+    let t = performance.now();
+    const m = displaceMesh(primitiveMesh('cube')!, rough, set({ size: [1.6, 1.6, 1.6] }), { budget, tolerance: 1 / 250 });
+    const split = performance.now() - t;
+    t = performance.now();
+    const rt = packMesh(m)!;
+    console.log(`DISPLACE budget ${budget}: ${m.triangleCount} triangles in ${split.toFixed(0)} ms; acceleration structure ${(performance.now() - t).toFixed(0)} ms, largest buffer ${(Math.max(rt.tris.byteLength, rt.attrs.byteLength, rt.nodes.byteLength) / 1e6).toFixed(0)} MB`);
+    expect(rt.triCount).toBe(m.triangleCount);
+    expect(rt.depth).toBeLessThan(48);
+  }
+}, 120_000);

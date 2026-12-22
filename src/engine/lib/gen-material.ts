@@ -30,7 +30,7 @@ export function materialKey(m: MaterialValue | null): string {
   if (!m) return 'nomat';
   const f = m.flags;
   const maps = Object.entries(m.maps)
-    .filter(([k]) => k !== 'height') // no shader reads it (its slopes are in the normal picture)
+    .filter(([k]) => k !== 'height' && k !== 'relief') // no shader reads them (slopes: in the normal picture; relief: in the mesh)
     .map(([k, v]) => (v ? (k.startsWith('pack') ? k : k[0] + k[1]) : ''))
     .join('');
   return `${m.model}${m.model === 'physical' ? `-${physLobes(m.phys ?? PHYS_DEFAULTS)}` : ''}${f.clay ? '-clay' : ''}${f.triplanar ? '-tri' : ''}${f.emission ? '-em' : ''}${f.rim ? '-rim' : ''}${f.envAmbient ? '-ea' : ''}:${maps}`;

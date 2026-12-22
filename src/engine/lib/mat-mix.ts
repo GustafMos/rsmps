@@ -73,7 +73,7 @@ export function toPhysical(m: MaterialValue): MaterialValue {
   };
 }
 
-const PICTURES = ['colorMap', 'normalMap', 'roughnessMap', 'emissionMap', 'packA', 'packB', 'packC'] as const;
+const PICTURES = ['colorMap', 'normalMap', 'roughnessMap', 'emissionMap', 'packA', 'packB', 'packC', 'relief'] as const;
 const hasPictures = (m: MaterialValue): boolean => PICTURES.some((k) => !!m.maps[k]);
 const emission = (m: MaterialValue): V4 => (m.flags.emission ? m.b : [m.b[0], m.b[1], m.b[2], 0]);
 
@@ -122,6 +122,8 @@ export interface MixOptions {
   mask: ImageValue | null;
   /** 0..1: how much the higher of the two height pictures wins near the edge. */
   heightBlend: number;
+  /** The mask changes with time (so the mixed relief does). */
+  maskMoves?: boolean;
 }
 
 /** The darkest and the brightest value of a mask (0..255), looked for in every texel: 8 x 8 blocks at a time, then read back. */
@@ -328,8 +330,26 @@ ${body}`,
     alpha = 1;
   }
 
+  // ---- how far the surface moves: both sides in scene units (a side that does not move it stays at 0)
+  const reliefMode = A.maps.relief || B.maps.relief ? (pa.reliefMode === 'both' || pb.reliefMode === 'both' ? 'both' : 'displace') : null;
+  const reliefRead = (textures: Record<string, ImageValue>): string =>
+    ([[A, 'a'], [B, 'b']] as const).map(([m, n]) => {
+      if (!m.maps.relief) return `fn rel_${n}(uv: vec2f) -> f32 { return 0.0; }`;
+      textures[`rl_${n}`] = m.maps.relief;
+      return `fn rel_${n}(uv: vec2f) -> f32 { return readWrap(rl_${n}, at_${n}(uv), u.turn_${n}.z).r; }`;
+    }).join('\n');
+  if (reliefMode) {
+    const textures: Record<string, ImageValue> = {};
+    const reads = reliefRead(textures);
+    maps.relief = gpu.mipped(bake('relief', textures, {}, `${reads}
+fn fx(uv: vec2f, px: vec2f) -> vec4f { return vec4f(mix(rel_a(uv), rel_b(uv), mw(uv)), 0.0, 0.0, 1.0); }`, 'rgba16float'));
+  }
+
   // ---- normals: each side's slopes, at its strength, turned with its picture
-  if (A.maps.normalMap || B.maps.normalMap) {
+  // With Both, the shading keeps the shape's own normals, so the normal picture also gets what the sides' pictures do not hold: the
+  // step from one side's level to the other's, and the slopes of a side that only moves the surface.
+  const steps = reliefMode === 'both' && (perPixel || pa.reliefMode === 'displace' || pb.reliefMode === 'displace');
+  if (A.maps.normalMap || B.maps.normalMap || steps) {
     const textures: Record<string, ImageValue> = {};
     const read = (m: MaterialValue, n: 'a' | 'b'): string => {
       let code = `var v_${n} = vec3f(0.0, 0.0, 1.0);\n`;
@@ -347,8 +367,26 @@ ${body}`,
       return code;
     };
     const code = `${read(A, 'a')}  ${read(B, 'b')}`;
-    maps.normalMap = gpu.mipped(bake('normal', textures, { k_a: A.f[2], k_b: B.f[2] }, `fn fx(uv: vec2f, px: vec2f) -> vec4f {
-  ${code}  return vec4f(normalize(mix(v_a, v_b, mw(uv))) * 0.5 + 0.5, 1.0);
+    const uniforms: Record<string, UniformValue> = { k_a: A.f[2], k_b: B.f[2] };
+    let helpers = '';
+    let out = 'return vec4f(normalize(mix(v_a, v_b, mw(uv))) * 0.5 + 0.5, 1.0);';
+    if (steps) {
+      const only = (m: MaterialValue) => (m.phys!.reliefMode === 'displace' ? 1 : 0);
+      uniforms.own = [only(A), only(B)];
+      uniforms.per = scale / 2;
+      // the slopes of a level: how much it rises to the right and upward, per scene unit
+      const slope = (f: string) => `vec2f(${f}(fract(uv + vec2f(d.x, 0.0))) - ${f}(fract(uv - vec2f(d.x, 0.0))), ${f}(fract(uv - vec2f(0.0, d.y))) - ${f}(fract(uv + vec2f(0.0, d.y)))) * u.size * u.per`;
+      helpers = reliefRead(textures);
+      out = `let n = normalize(mix(v_a, v_b, mw(uv)));
+  let d = 1.0 / u.size;
+  let t = mw(uv);
+  var s = -n.xy / max(n.z, 0.1);
+  s += ${slope('mw')} * (rel_b(uv) - rel_a(uv));
+  s += ${slope('rel_a')} * (u.own.x * (1.0 - t)) + ${slope('rel_b')} * (u.own.y * t);
+  return vec4f(normalize(vec3f(-s, 1.0)) * 0.5 + 0.5, 1.0);`;
+    }
+    maps.normalMap = gpu.mipped(bake('normal', textures, uniforms, `${helpers}fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  ${code}  ${out}
 }`, 'rgba16float'));
   }
 
@@ -422,6 +460,7 @@ ${body}`,
     filmIor: lerp(pa.filmIor, pb.filmIor, mean),
     wired: [...wired].sort(),
     mapFrame: h.mapFrame, mapPlace: h.mapPlace, mapGrain: h.mapGrain, mapTurn: h.mapTurn,
+    ...(reliefMode ? { reliefMode, ...(pa.reliefMoves || pb.reliefMoves || opts.maskMoves ? { reliefMoves: true } : {}) } : {}),
   };
   return {
     kind: 'material',
