@@ -1,4 +1,5 @@
 import { defineNode } from '../../define';
+import { wiredColors } from '../../lib/color-source';
 import { rateClock, rateTurns } from '../../lib/rate-clock';
 
 /**
@@ -66,8 +67,8 @@ export default defineNode({
     },
     wiggle: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Wiggle', hint: 'How much brightness speeds the waves up. 0 = every line waves at the same slow pace.' },
     width: { type: 'number', default: 2.5, min: 0.5, max: 40, softMax: 16, step: 0.1, unit: 'px', label: 'Line width' },
-    lineColor: { type: 'color', default: [0.96, 0.95, 0.9, 1], label: 'Line color' },
-    background: { type: 'color', default: [0, 0, 0, 1], label: 'Background', hint: 'Set alpha to 0 for a transparent background.' },
+    lineColor: { type: 'color', perPixel: 'new', default: [0.96, 0.95, 0.9, 1], label: 'Line color' },
+    background: { type: 'color', perPixel: 'new', default: [0, 0, 0, 1], label: 'Background', hint: 'Set alpha to 0 for a transparent background.' },
     glow: { type: 'number', default: 0.3, min: 0, max: 3, step: 0.01, label: 'Glow' },
     speed: { advanced: true, type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Drift', hint: 'Waves the ripples travel along the lines, per loop (whole) or per second. 0 = still.' },
   },
@@ -147,10 +148,11 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 
     // 3. draw
     const drift = p.speed !== 0 ? rateTurns(rateClock(ctx.time, p, 'speed')) : 0;
+    const cs = wiredColors(ctx, ['lineColor', 'background']);
     const image = gpu.pass({
       label: 'wave-lines-draw',
       size,
-      textures: { tab: phase, pic },
+      textures: { tab: phase, pic, ...cs.textures },
       uniforms: {
         ...uCommon,
         amp: 0.42 * sp,
@@ -162,6 +164,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
         bg: p.background,
       },
       wgsl:
+        cs.wgsl +
         COMMON +
         /* wgsl */ `
 // x = sideways offset of line i at s (pixels), y = brightness, z = alpha
@@ -186,7 +189,8 @@ fn tabAt(i: i32, s0: f32) -> vec3f {
   return vec3f(d, l, a);
 }
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
-  let bgp = vec4f(u.bg.rgb * u.bg.a, u.bg.a);
+  let bg = ${cs.at('background', 'u.bg')};
+  let bgp = vec4f(bg.rgb * bg.a, bg.a);
   var acc = bgp;
   let c = u.size * 0.5;
   let rel = px - c;
@@ -223,9 +227,10 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     }
     var light = 1.0 - smoothstep(u.halfW - 0.5, u.halfW + 0.5, dist);
     light = light + u.glow * 0.6 * exp(-(dist * dist) / (2.0 * u.gr * u.gr));
-    let la = clamp(light, 0.0, 1.0) * t.z * u.lc.a;
+    let lc = ${cs.at('lineColor', 'u.lc')};
+    let la = clamp(light, 0.0, 1.0) * t.z * lc.a;
     if (la <= 0.002) { continue; }
-    acc = vec4f(u.lc.rgb * la + acc.rgb * (1.0 - la), la + acc.a * (1.0 - la));
+    acc = vec4f(lc.rgb * la + acc.rgb * (1.0 - la), la + acc.a * (1.0 - la));
   }
   ${pic ? 'acc = acc * textureSampleLevel(pic, smp, uv, 0.0).a;' : ''}
   return clamp(acc, vec4f(0.0), vec4f(1.0));

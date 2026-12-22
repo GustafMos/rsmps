@@ -97,5 +97,5 @@ export function cleanLoopParams(params: Record<string, unknown>): void {
   }
 }
 
-/** Sockets the Loop Group puts on its own loop: everything but sound and MIDI (those follow the transport). */
+/** Sockets the Loop Group puts on its own loop with an internal node. Sound and MIDI are looped by the audio engine instead (audio/loop-doc.ts). */
 export const LOOP_TYPES: readonly SocketType[] = ['number', 'image', 'mask', 'palette', 'color', 'vector', 'motion', 'regions', 'camera', 'material', 'sdf', 'water', 'blast', 'body', 'face', 'model', 'terrain', 'track', 'blocks', 'crowd', 'ragdoll', 'path', 'sky', 'animal', 'letters', 'points', 'curve', 'plane'];

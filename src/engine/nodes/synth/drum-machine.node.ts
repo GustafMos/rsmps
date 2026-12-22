@@ -62,6 +62,7 @@ export default defineNode({
   },
   summary: (p) => (p.sequencer ? `pattern · ${p.sync === 'project' ? 'fit to project' : Math.round(p.bpm as number) + ' bpm'}` : 'MIDI only'),
   audio: defineAudio({
+    followsTransport: true,
     create: () => ({
       kind: new Int8Array(SLOTS).fill(-1),
       t: new Float64Array(SLOTS), // samples since the hit

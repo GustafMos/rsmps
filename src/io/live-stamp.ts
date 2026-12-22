@@ -18,7 +18,10 @@ export function liveNodeIds(graph: GraphDoc, registry: Registry): Set<string> {
   const walk = (nodes: GraphDoc['nodes'], edges: GraphDoc['edges'], prefix: string, depth: number) => {
     for (const n of nodes) {
       // the World AR Camera is live only while its Picture output is wired (its camera output alone does not change by itself)
-      if (registry.get(n.type)?.params[LIVE_TICK_PARAM] && (n.type !== 'world-ar' || edges.some((e) => e.from.node === n.id && e.from.port === 'picture'))) ids.add(prefix + n.id);
+      const def = registry.get(n.type);
+      if (def?.params[LIVE_TICK_PARAM] && (n.type !== 'world-ar' || edges.some((e) => e.from.node === n.id && e.from.port === 'picture'))) ids.add(prefix + n.id);
+      // a Screen Wall (NodeDef.liveSlot) is live only while its Touches are wired; its picture is not (the engine keeps the tick off it)
+      if (def?.liveSlot && edges.some((e) => e.from.node === n.id && def.outputs[e.from.port]?.slot)) ids.add(prefix + n.id);
       if (n.type === GROUP_TYPE && depth < GROUP_MAX_DEPTH) walk(groupData(n).nodes, groupData(n).edges, prefix + n.id + PATH_SEP, depth + 1);
     }
   };

@@ -163,7 +163,8 @@ describe('screen-touch', () => {
 
   it('says what it is missing on the node, in plain words', async () => {
     const def = node as unknown as { summary(p: Record<string, unknown>, w: Set<string>): string; guide: { steps: string[] } };
-    expect(def.summary({ room: '' } as never, new Set())).toMatch(/No Screen Wall/);
+    expect(def.summary({ room: '' } as never, new Set())).toMatch(/Wire a Screen Wall's Touches in/);
+    expect(def.summary({ room: '' } as never, new Set(['touches']))).toMatch(/Touch any screen/);
     expect(def.summary({ room: 'abc' } as never, new Set())).toMatch(/Touch any screen/);
     expect(def.guide.steps.length).toBeLessThanOrEqual(4);
   });

@@ -338,8 +338,9 @@ Add a node, drag a wire from the output of one node to the input of the next, an
 - [Time Offset](nodes/time-offset.md): Shift footage earlier or later in time. With Wrap on, what falls off one end comes back on the other so a…
 - [Time Remap](nodes/retime.md): Change how footage plays: faster, slower, backwards, back-and-forth, or held to a lower frame rate for a…
 
-## Math & Utility (29)
+## Math & Utility (30)
 
+- [Average Color](nodes/average-color.md): Turns a whole picture into its one average color, to drive a color setting.
 - [Batch Item](nodes/item.md): Which file of a batch is being processed: its number, how many there are, and its position from 0 to 1.
 - [Beat Detector](nodes/beat-detect.md): Finds the beat of a sound and gives you numbers that pulse on every hit, ramp through every beat and count…
 - [Clock](nodes/time.md): Gives the project's loop as numbers you can wire into any setting.

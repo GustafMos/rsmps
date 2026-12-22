@@ -26,6 +26,7 @@ export default defineNode({
   },
   summary: (p) => `${p.device ? 'one device' : 'all devices'} · ${p.channel ? 'ch ' + p.channel : 'all channels'}`,
   audio: defineAudio({
+    liveMidi: true,
     create: () => ({ sounding: new Int16Array(128 * 16).fill(-1) }),
     process(st, io) {
       const out = io.midiOut.midi;

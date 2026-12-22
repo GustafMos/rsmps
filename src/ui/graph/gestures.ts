@@ -28,6 +28,7 @@ import { setRemoteHold } from '../store/features';
 import { MEDIA_TIMELINE_ID } from '../../engine/lib/media-edit';
 import { dropError, isSoundToNumber } from '../lib/wireConvert';
 import { applyWireStates, changeChip, clearWireStates } from './wireStates';
+import { slotPerPixel } from '../lib/colorSlot';
 import { canConnect } from '../../engine/define';
 import type { SocketType } from '../../engine/types';
 import { wireStore } from '../graph-touch/graphTouch';
@@ -479,7 +480,10 @@ export function createGestures(app: AppCtx) {
           } else {
             // a pair the rulebook converts: a chip beside the socket under the pointer says what will change
             const ot = found?.el.dataset.type as SocketType | undefined;
-            const chip = found && !found.err && !found.merge && ot ? (fixed.side === 'out' ? changeChip(fixed.type, ot) : changeChip(ot, fixed.type)) : null;
+            // a color slot: say whether the picture will be read per pixel or averaged
+            const slot = found && ot ? (fixed.side === 'out' ? (ot === 'color' ? { node: found.el.dataset.node!, port: found.el.dataset.port! } : null) : fixed.type === 'color' ? { node: fixed.node, port: fixed.port } : null) : null;
+            const pp = slot ? !!slotPerPixel(ed.state.level, reg, slot) : undefined;
+            const chip = found && !found.err && !found.merge && ot ? (fixed.side === 'out' ? changeChip(fixed.type, ot, pp) : changeChip(ot, fixed.type, pp)) : null;
             if (chip && found) {
               const r = found.el.getBoundingClientRect();
               ctl.hint.textContent = chip;

@@ -76,6 +76,14 @@ describe('web game packing', () => {
     expect(webGameLiveNodes(g, registry)).toHaveLength(1);
   });
 
+  it('a Screen Wall counts as live only when its Touches are wired', () => {
+    const g = burrowGraph();
+    g.nodes.push({ id: 'sw', type: 'screen-wall', x: 0, y: 0, params: {} });
+    expect(webGameLiveNodes(g, registry)).toEqual([]);
+    g.edges.push({ id: 'sw-t', from: { node: 'sw', port: 'touches' }, to: { node: 'x', port: 'points' } });
+    expect(webGameLiveNodes(g, registry)).toEqual(['Screen Wall']);
+  });
+
   it('game.json drops the editor-only media bins and MIDI bindings', async () => {
     const g = burrowGraph();
     g.media = { bins: [], assign: {} };
