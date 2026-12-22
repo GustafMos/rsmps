@@ -15,6 +15,7 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 - Without a Shot camera, frozen points stand in the middle of the room facing the camera, so a normal 3D Camera sees them. The Camera input is now called Shot camera.
 
 ### Fixed
+- Icing from Coating and sprinkles from Scatter on Surface now turn with the model instead of sliding round to face up. They also no longer rebuild while the model spins, turns, moves or grows evenly, so it is lighter. For snow that should always lie on top, set "Top is: Straight up" (the old way; on Scatter on Surface it is under advanced). Existing projects with a turned model will look different until you switch.
 - Orbit view turns around frozen points instead of catching them again from the new side, and starts from the view you already see on Draw Points, Freeze into Points and Tear Apart.
 - Color curves, Curve Remap and the Rearrange Pixels speed curve no longer show a playhead or frame numbers: the bottom line is the input value (or the color wheel).
 - The chosen segment type in the curve editor is readable again (it was white on white).
