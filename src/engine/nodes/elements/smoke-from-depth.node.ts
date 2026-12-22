@@ -14,8 +14,8 @@ import type { CameraValue, ImageValue, MaskValue, ModelValue } from '../../types
 /** With Light nodes wired into Lights, the node's own light has nothing to do. */
 const ownLight = (p: Record<string, unknown>) => !(Array.isArray(p.__wired) && (p.__wired as string[]).includes('lights'));
 
-/** Long side of the depth grid the particles are born on. */
-const GRID_LONG = 960;
+/** Long side of the depth grid the particles are born on, per Detail. */
+const GRID_LONG = { phone: 480, normal: 720, high: 960 } as const;
 /** Long side of the grid the guessed back is worked out on. */
 const SHAPE_LONG = 128;
 /** Scene units per picture height when a camera is wired (the picture is 2 units tall, like other 3D things). */
@@ -85,12 +85,22 @@ fn inside(q: vec2i) -> bool {
   let s = textureLoad(prepTex, clamp(vec2i((vec2f(q) + 0.5) / u.size * vec2f(textureDimensions(prepTex))), vec2i(0), vec2i(textureDimensions(prepTex)) - 1), 0);
   return s.g >= u.far && s.g <= u.near && s.b >= 0.5;
 }
-/** Texels to the edge of the thing; -1 when it runs out of the frame. */
+fn outside(p: vec2i) -> bool { return any(p < vec2i(0)) || any(p >= vec2i(u.size)); }
+/** Texels to the edge of the thing; -1 when it runs out of the frame. Far off it looks at every third texel, then steps back for the exact one. */
 fn run(q: vec2i, dir: vec2i) -> f32 {
-  for (var i = 1; i <= 96; i++) {
+  var last = 0;
+  var i = 1;
+  while (i <= 96) {
     let p = q + dir * i;
-    if (any(p < vec2i(0)) || any(p >= vec2i(u.size))) { return -1.0; }
-    if (!inside(p)) { return f32(i) - 0.5; }
+    if (outside(p) || !inside(p)) {
+      for (var j = last + 1; j <= i; j++) {
+        let e = q + dir * j;
+        if (outside(e)) { return -1.0; }
+        if (!inside(e)) { return f32(j) - 0.5; }
+      }
+    }
+    last = i;
+    i += select(1, 3, i >= 8);
   }
   return 96.0;
 }
@@ -148,8 +158,7 @@ export default defineNode({
       'Add it. A head made of smoke already rises; drag Turn to walk all the way round it.',
       'Right-click your camera or video and pick "Turn into smoke". Or wire Live Depth into Depth.',
       'Move Farthest up until only you are left. Wire Person Mask into Only here to be exact.',
-      'Set Light direction so the face has shadows (180 puts the light behind, so the smoke glows), then Wind.',
-      'For real lamps press Add a light and drag it on the picture. Put it behind you and your outline glows.',
+      'Set Wind and Light direction (180 lights from behind). Or press Add a light and drag a real lamp on the picture: behind you it rims you.',
     ],
     seeAlso: ['depth-live', 'person-mask', 'light-3d', 'smoke-fire-3d', 'rain-on-depth'],
   },
@@ -204,7 +213,7 @@ export default defineNode({
       default: 'normal',
       label: 'Detail',
       group: 'Quality',
-      hint: 'How many particles: Phone 150 thousand, Normal 400 thousand, High 1 million.',
+      hint: 'How many particles: Phone 100 thousand, Normal 400 thousand, High 1 million. Phone also draws at a lower resolution.',
       options: [
         { value: 'phone', label: 'Phone' },
         { value: 'normal', label: 'Normal' },
@@ -250,29 +259,38 @@ export default defineNode({
     const maskIn = ctx.in.mask as MaskValue | null;
     const out = pic ?? depthIn ?? ctx.canvas;
     const aspect = out.width / out.height;
-    const long = Math.min(GRID_LONG, depthIn ? Math.max(depthIn.width, depthIn.height) : Math.max(out.width, out.height));
+    const detail = (p.detail in SMOKE_DETAIL ? p.detail : 'normal') as keyof typeof SMOKE_DETAIL;
+    const long = Math.min(GRID_LONG[detail], depthIn ? Math.max(depthIn.width, depthIn.height) : Math.max(out.width, out.height));
     const grid = { width: Math.max(16, Math.round(aspect >= 1 ? long : long * aspect)), height: Math.max(16, Math.round(aspect >= 1 ? long / aspect : long)), unit: 1 };
-    const textures: Record<string, ImageValue | MaskValue> = {};
-    if (depthIn) textures.depthMap = depthIn;
-    if (maskIn) textures.onlyHere = maskIn;
-    const depth = gpu.pass({ label: 'depth-smoke-prep', size: grid, format: 'rgba16float', textures, wgsl: prep(!!depthIn, !!maskIn) });
-
     const t = ctx.time;
     const loopFrames = t.loop ? Math.max(1, Math.round(t.loopSeconds * t.fps)) : 0;
     const fromPic = p.colorFrom === 'picture' && !!pic;
-    const run = smokeRun(gpu, ctx.path, SMOKE_DETAIL[p.detail as keyof typeof SMOKE_DETAIL] ?? SMOKE_DETAIL.normal);
+    const run = smokeRun(gpu, ctx.path, SMOKE_DETAIL[detail]);
     const near = Math.max(p.near, p.far);
     const far = Math.min(p.near, p.far);
     const rounded = p.back === 'rounded';
-    let shape: ImageValue | null = null;
+    // the depth grid and the guessed back are kept while nothing they are made from can have changed
+    const live = ctx.inputIsLive('depth') || ctx.inputIsLive('mask');
+    const still = !live && !ctx.inputVaries('depth') && !ctx.inputVaries('mask');
+    const source = `${grid.width}x${grid.height}|${ctx.inputSignature('depth', { ignoreLiveTick: true })}|${ctx.inputSignature('mask', { ignoreLiveTick: true })}`;
+    const recycle = (made: { texture: GPUTexture }) => gpu.recycle(made);
+    const textures: Record<string, ImageValue | MaskValue> = {};
+    if (depthIn) textures.depthMap = depthIn;
+    if (maskIn) textures.onlyHere = maskIn;
+    const depth = run.keep('grid', source, still ? 0 : 1, () => gpu.pass({ label: 'depth-smoke-prep', size: grid, format: 'rgba16float', textures, wgsl: prep(!!depthIn, !!maskIn) }), recycle);
+    let shape: GPUTexture | null = null;
     if (rounded) {
       const small = { width: Math.max(16, Math.round(aspect >= 1 ? SHAPE_LONG : SHAPE_LONG * aspect)), height: Math.max(16, Math.round(aspect >= 1 ? SHAPE_LONG / aspect : SHAPE_LONG)), unit: 1 };
-      const runs = gpu.pass({ label: 'depth-smoke-runs', size: small, format: 'rgba16float', textures: { prepTex: depth }, uniforms: { near, far }, wgsl: RUNS });
-      shape = gpu.pass({ label: 'depth-smoke-shape', size: small, format: 'rgba16float', textures: { runs }, wgsl: SMOOTH });
-      gpu.recycle(runs);
+      // the back is a blurred guess: a live camera gets a new one every third picture, a video or an animation every picture
+      shape = run.keep('shape', `${source}|${near}|${far}`, live ? 3 : still ? 0 : 1, () => {
+        const runs = gpu.pass({ label: 'depth-smoke-runs', size: small, format: 'rgba16float', textures: { prepTex: { texture: depth } }, uniforms: { near, far }, wgsl: RUNS });
+        const made = gpu.pass({ label: 'depth-smoke-shape', size: small, format: 'rgba16float', textures: { runs }, wgsl: SMOOTH });
+        gpu.recycle(runs);
+        return made;
+      }, recycle);
     }
-    // the smoke is summed at half size on a large picture: softer, and a quarter of the work
-    const scale = Math.min(out.width, out.height) > 480 ? 0.5 : 1;
+    // the smoke is summed at half size on a large picture (the Phone detail: smaller still): softer, and much less work
+    const scale = Math.min(out.width, out.height) > 480 ? (detail === 'phone' ? 0.375 : 0.5) : 1;
     let sums: SmokeSums | null = null;
 
     // the camera: its own orbit around the middle of the depth range, or the wired one
@@ -312,8 +330,8 @@ export default defineNode({
     await run.ensure(
       { count: run.count, near, far, relief: p.relief, thickness: p.thickness, rise: p.rise, swirl: p.swirl, life: p.life, wind: p.wind, windDir: p.windDir, seed: p.seed, rounded },
       { frame: t.frame, fps: t.fps, speed: p.speed, loopFrames },
-      depth.texture,
-      shape?.texture ?? null,
+      depth,
+      shape,
       fromPic ? pic!.texture : null,
       aspect,
       sig,
@@ -341,8 +359,6 @@ export default defineNode({
         });
       },
     );
-    gpu.recycle(depth);
-    if (shape) gpu.recycle(shape);
     const { sums: light, cover } = sums!;
     const image = gpu.pass({
       label: 'depth-smoke-over',

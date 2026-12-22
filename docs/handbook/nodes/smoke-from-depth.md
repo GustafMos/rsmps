@@ -9,8 +9,7 @@ Whatever is in front of the camera turns to smoke that rises and drifts, lit so 
 1. Add it. A head made of smoke already rises; drag Turn to walk all the way round it.
 2. Right-click your camera or video and pick "Turn into smoke". Or wire Live Depth into Depth.
 3. Move Farthest up until only you are left. Wire Person Mask into Only here to be exact.
-4. Set Light direction so the face has shadows (180 puts the light behind, so the smoke glows), then Wind.
-5. For real lamps press Add a light and drag it on the picture. Put it behind you and your outline glows.
+4. Set Wind and Light direction (180 lights from behind). Or press Add a light and drag a real lamp on the picture: behind you it rims you.
 
 ## In more detail
 
@@ -41,7 +40,7 @@ Turns what a depth map sees into 3D smoke, live. A person looks as if made of sm
 - **Life** _(advanced)_: How long smoke lasts. Short keeps the face sharp, long leaves trails. Starts at 1.2 seconds. Goes from 0.2 to 4.
 - **Slow motion** _(advanced)_: How fast the smoke runs. 1 is natural, lower is slow motion. Starts at 1. Goes from 0.05 to 1.
 - **Seed** _(advanced)_: Another number gives another arrangement. Starts at 1. Goes from 0 to 9999, whole numbers only.
-- **Detail** _(advanced)_: How many particles: Phone 150 thousand, Normal 400 thousand, High 1 million. Choices: Phone; Normal; High. Starts as Normal.
+- **Detail** _(advanced)_: How many particles: Phone 100 thousand, Normal 400 thousand, High 1 million. Phone also draws at a lower resolution. Choices: Phone; Normal; High. Starts as Normal.
 - **Smoke color** _(advanced)_: A color, starting at #dbe0eb.
 - **Color from** _(advanced)_: From picture gives each bit of smoke the color of the Picture where it started. Choices: Smoke color; From picture. Starts as Smoke color.
 - **Background** _(advanced)_: Choices: Black; See-through. Starts as Black.

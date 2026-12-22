@@ -251,6 +251,35 @@ describe('Depth Smoke', () => {
     expect(Buffer.from(jumped.data).equals(Buffer.from(played.data))).toBe(true);
   });
 
+  it('a still depth map is prepared once, not every frame', async () => {
+    await fresh();
+    const at = await rig(still);
+    for (let f = 0; f < 6; f++) await at(f);
+    const run = smokeRunsOf(h.gpu.device)[0];
+    expect(run.made).toEqual({ grid: 1, shape: 1 });
+    // another depth map: both again
+    await at(6, 1);
+    expect(run.made).toEqual({ grid: 2, shape: 2 });
+  });
+
+  it('a large picture sums the large sprites at a quarter and adds them on: as much smoke as a small one', async () => {
+    const amount = async (width: number, height: number) => {
+      await fresh();
+      const g = createGraph('t');
+      g.project = { ...g.project, width, height, referenceSide: 720 };
+      const node = addNode(g, h.registry, 'smoke-from-depth', { x: 0, y: 0 }, { detail: 'phone', turn: 30 });
+      const p = await h.pixels((await h.evalGraph(node.graph, node.node.id, { seconds: 1, port: 'image' })) as ImageValue);
+      let s = 0;
+      for (let i = 0; i < p.data.length; i += 4) s += p.data[i];
+      return s / (p.width * p.height);
+    };
+    // 400 x 224 is summed in one target, 1280 x 720 in two
+    const small = await amount(400, 224);
+    const large = await amount(1280, 720);
+    expect(large / small).toBeGreaterThan(0.9);
+    expect(large / small).toBeLessThan(1.1);
+  });
+
   it('reads the depth map again while playing: move the disc and the smoke follows', async () => {
     await fresh();
     const at = await rig({ ...still, life: 0.3 });

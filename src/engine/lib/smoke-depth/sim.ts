@@ -15,6 +15,9 @@
  * is between it and the light. They are then added up without sorting: colour weighted toward the near side, opacity from the total density
  * (`SMOKE_RESOLVE`).
  *
+ * FILL is what sprite smoke costs, so it is bounded: a sprite ends where its falloff does, and the old wide wisps are thinned (fewer, each
+ * denser), capped in size and summed into a quarter-size target that is added onto the half-size one before the resolve.
+ *
  * PARTICLES: one slot per particle (32 bytes), updated in place by one compute dispatch per step. life <= 0 means empty. A slot's picture point is
  * fixed (a low-discrepancy sequence, so the whole surface is covered evenly), with other points tried when it is outside the range or the mask.
  *
@@ -28,7 +31,7 @@ import type { NodeGpu } from '../../types';
 import { displayHue, lampPoint, strongestLamp, type LampSpace } from './lamps';
 
 export const PARTICLE_BYTES = 32;
-export const SMOKE_DETAIL = { phone: 150_000, normal: 400_000, high: 1_000_000 } as const;
+export const SMOKE_DETAIL = { phone: 100_000, normal: 400_000, high: 1_000_000 } as const;
 /** Distance of the camera that saw the depth map, in picture heights. */
 export const EYE = 2;
 /** The longest life of a particle, times the Life setting. */
@@ -230,7 +233,8 @@ fn main(@builtin(global_invocation_id) id: vec3u, @builtin(num_workgroups) nw: v
     var v = vec3f(u.windX, 0.0, u.windZ) * 0.45 * smoothstep(0.0, 0.3, age);
     v.y += u.rise * 0.15 * lift;
     // young smoke hardly swirls toward or away from the camera: that would smear the relief into double outlines seen from the side
-    v += curl(p, u.phase) * vec3f(1.0, 1.0, 0.2 + 0.8 * smoothstep(0.3, 1.1, age)) * u.swirl * (0.014 + 0.16 * smoothstep(0.05, 0.9, age));
+    // (in the first moments it would move a point by under a pixel: not worked out)
+    if (age > 0.08) { v += curl(p, u.phase) * vec3f(1.0, 1.0, 0.2 + 0.8 * smoothstep(0.3, 1.1, age)) * u.swirl * (0.014 + 0.16 * smoothstep(0.05, 0.9, age)); }
     p += v * u.dt;
     d.pos = vec4f(p, age);
   }
@@ -277,6 +281,15 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Out {
   if (d.life <= 0.0) { return o; }
   let age = d.pos.w;
   let s = clamp(age / d.life, 0.0, 1.0);
+  // nearly gone: casts no shadow worth drawing
+  let thick = fade(age, s, unpack4x8snorm(d.nrm).w > 0.5);
+  if (thick < 0.05) { return o; }
+  // the large ones cover most texels: every second one, twice as dense
+  var twice = 1.0;
+  if (growth(age, s) > 2.0) {
+    if ((ii & 1u) != 0u) { return o; }
+    twice = 2.0;
+  }
   let rel = d.pos.xyz - u.center;
   let x = dot(rel, u.right);
   let y = dot(rel, u.up);
@@ -284,7 +297,7 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Out {
   // never smaller than a texel and a half, or the map sparkles
   let texel = vec2f(2.0 * u.halfX, 2.0 * u.halfY) / u.size;
   let rad = max(vec2f(u.radius * growth(age, s)) / texel, vec2f(1.6));
-  let mass = u.mass * f32(u.stride) * fade(age, s, unpack4x8snorm(d.nrm).w > 0.5);
+  let mass = u.mass * f32(u.stride) * twice * thick;
   // the integral of exp(-3 l^2) over the quad is about rad.x * rad.y * pi / 3 texels
   let v = mass / (texel.x * texel.y * rad.x * rad.y * 1.0);
   let near0 = max(vec4f(0.0), 1.0 - abs(vec4f(slice) - vec4f(0.0, 1.0, 2.0, 3.0)));
@@ -358,6 +371,7 @@ struct V {
   lUp: vec3f, halfZ: f32,
   lampHeight: f32, lampZ: f32, lampDist: f32, lampScale: f32,
   shadowLamp: u32, pad3: u32, pad4: u32, pad5: u32,
+  bigAt: f32, cap: f32, part: u32, pad6: u32,
 }
 @group(0) @binding(0) var<uniform> u: V;
 @group(0) @binding(1) var<storage, read> parts: array<Part>;
@@ -415,8 +429,20 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Out {
   let wide = select(select(1.0, 1.5, n.z > 0.15), 2.2, dot(n, n) < 0.25);
   let want = u.radius * u.unit * grow * short * 0.5 / k;
   let rad = max(want, 0.8);
+  // half the side of the sprite, in pixels of the half-size target
+  let full = rad * wide * ${REACH.toFixed(2)};
+  let size = min(full, u.cap);
+  // large sprites go to the quarter-size target, small ones to the half-size one: the other pass leaves them out
+  if ((size >= u.bigAt) != (u.part == 1u)) { return o; }
+  // large sprites lie many deep: draw a share of them, each that much denser (the share fades at its edge, so none pops)
+  let q = clamp(grow * wide / ${THIN_FROM.toFixed(2)}, 1.0, ${THIN_MOST.toFixed(1)});
+  var kept = 1.0;
+  if (q > 1.0) { kept = clamp((1.0 / q - rnd(ii, 977u)) * 10.0 + 0.5, 0.0, 1.0); }
   let shrink = want / rad;
-  let a = u.alpha * shrink * shrink / pow(grow, 1.5) * fade(age, s, packed.w > 0.5) / (wide * wide);
+  // a capped sprite keeps its amount of smoke
+  let squeezed = full / size;
+  let a = u.alpha * shrink * shrink * squeezed * squeezed / pow(grow, 1.5) * fade(age, s, packed.w > 0.5) / (wide * wide) * q * kept;
+  if (a < ${FAINTEST}) { return o; }
   var surface = 0.45;
   if (dot(n, n) > 0.25) {
     let wrap = clamp((dot(normalize(n), u.light) + 0.25) / 1.25, 0.0, 1.0);
@@ -442,9 +468,9 @@ ${lamps ? '' : `  // the light that comes straight through, and a little that fi
   let mid = dot(-u.camPos, u.camFwd);
   o.weight = exp(clamp((mid - vz) / (0.055 * u.unit), -7.0, 7.0));
   let corner = vec2f(f32(vi & 1u), f32(vi >> 1u)) * 2.0 - 1.0;
-  let pos = center + corner * rad * wide * 1.6;
+  let pos = center + corner * size;
   o.clip = vec4f(pos.x / u.size.x * 2.0 - 1.0, 1.0 - pos.y / u.size.y * 2.0, 0.0, 1.0);
-  o.local = corner * 1.6;
+  o.local = corner;
   return o;
 }
 
@@ -452,8 +478,28 @@ struct Sums { @location(0) light: vec4f, @location(1) cover: vec4f }
 @fragment
 fn fs(in: Out) -> Sums {
   let r2 = dot(in.local, in.local);
-  let a = in.color.a * max(0.0, exp(-1.6 * r2) - 0.0166);
+  if (r2 >= 1.0) { discard; }
+  // close to a soft Gaussian with the same amount of smoke, but it ends: nothing is shaded for next to nothing
+  let a = in.color.a * (1.0 - r2) * (1.0 - r2);
   return Sums(vec4f(in.color.rgb, 1.0) * (a * in.weight), vec4f(a, 0.0, 0.0, 0.0));
+}
+`;
+
+/** Adds the quarter-size sums of the large sprites onto the half-size ones. */
+const ADD = /* wgsl */ `
+@group(0) @binding(0) var sumsQ: texture_2d<f32>;
+@group(0) @binding(1) var coverQ: texture_2d<f32>;
+@group(0) @binding(2) var smp: sampler;
+struct Out { @builtin(position) clip: vec4f, @location(0) uv: vec2f }
+@vertex
+fn vs(@builtin(vertex_index) vi: u32) -> Out {
+  let p = vec2f(f32((vi << 1u) & 2u), f32(vi & 2u));
+  return Out(vec4f(p.x * 2.0 - 1.0, 1.0 - p.y * 2.0, 0.0, 1.0), p);
+}
+struct Sums { @location(0) light: vec4f, @location(1) cover: vec4f }
+@fragment
+fn fs(in: Out) -> Sums {
+  return Sums(textureSampleLevel(sumsQ, smp, in.uv, 0.0), textureSampleLevel(coverQ, smp, in.uv, 0.0));
 }
 `;
 
@@ -490,6 +536,10 @@ export class SmokeRun {
   private depthSig = '';
   private queue: Promise<unknown> = Promise.resolve();
   private gone = false;
+  /** Pictures worked out from the depth map, kept while they cannot have changed (`keep`). */
+  private readonly kept = new Map<string, { texture: GPUTexture; key: string; age: number }>();
+  /** How many times each was worked out (tests). */
+  readonly made: Record<string, number> = {};
   lastUse = 0;
   /** Steps taken since the last rebuild from empty (tests). */
   stepped = 0;
@@ -500,6 +550,29 @@ export class SmokeRun {
   ) {
     this.buffer = gpu.createBuffer({ label: 'depth smoke particles', size: count * PARTICLE_BYTES, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC }, 'smoke');
     this.uni = gpu.createBuffer({ label: 'depth smoke step uniforms', size: SLICES * STRIDE, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }, 'smoke');
+  }
+
+  /**
+   * The picture `make` gives, worked out only when it can differ from the kept one: `key` names everything it depends on, and `every` says how
+   * often it is made anyway (1 = every render, 3 = every third one, 0 = never: the inputs are still).
+   */
+  keep(slot: string, key: string, every: number, make: () => { texture: GPUTexture; width: number; height: number }, recycle: (made: { texture: GPUTexture }) => void): GPUTexture {
+    const had = this.kept.get(slot);
+    if (had && had.key === key && (every === 0 || ++had.age < every)) return had.texture;
+    const made = make();
+    const { width, height } = made;
+    let texture = had?.texture;
+    if (!texture || texture.width !== width || texture.height !== height) {
+      if (texture) this.gpu.destroyTexture(texture);
+      texture = this.gpu.createTexture({ label: `depth smoke ${slot}`, size: [width, height], format: made.texture.format, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST }, 'smoke');
+    }
+    const enc = this.gpu.device.createCommandEncoder({ label: 'depth smoke keep' });
+    enc.copyTextureToTexture({ texture: made.texture }, { texture }, [width, height]);
+    this.gpu.device.queue.submit([enc.finish()]);
+    recycle(made);
+    this.kept.set(slot, { texture, key, age: 0 });
+    this.made[slot] = (this.made[slot] ?? 0) + 1;
+    return texture;
   }
 
   /** Bring the smoke to the asked frame against this depth texture, then run `then` before anyone else touches the particles. */
@@ -608,6 +681,8 @@ export class SmokeRun {
     this.gone = true;
     this.gpu.destroyBuffer(this.buffer);
     this.gpu.destroyBuffer(this.uni);
+    for (const k of this.kept.values()) this.gpu.destroyTexture(k.texture);
+    this.kept.clear();
   }
 }
 
@@ -677,8 +752,17 @@ export interface SmokeView {
 export const GLOW_DEFAULT = 0.7;
 /** Radius of a new particle, in picture heights. */
 const RADIUS = 0.0068;
-/** Side of the light's opacity map. */
+/** Half a new sprite's side, in its radii: where the falloff ends. */
+const REACH = 1.31;
+/** Sprites wider than this many young ones are thinned, down to one in THIN_MOST. */
+const THIN_FROM = 1.5;
+const THIN_MOST = 4;
+/** Less density than this is not drawn. */
+const FAINTEST = 0.0006;
+/** Side of the light's opacity map (smaller for the Phone detail). */
 export const SHADE_SIZE = 256;
+/** A target this short or shorter has no quarter-size pass: everything is summed at its size. */
+const SPLIT_FROM = 240;
 /** Optical depth x area of all the smoke at Amount 1, in picture heights squared: what the light has to get through. */
 const SHADE_MASS = 6;
 
@@ -687,40 +771,50 @@ export interface SmokeSums {
   cover: GPUTexture;
 }
 
-const drawPipes = new WeakMap<GPUDevice, { shade: GPURenderPipeline; draw: GPURenderPipeline; lamps: GPURenderPipeline }>();
+const drawPipes = new WeakMap<GPUDevice, { shade: GPURenderPipeline; draw: GPURenderPipeline; lamps: GPURenderPipeline; add: GPURenderPipeline }>();
 
 function pipes(device: GPUDevice) {
   let p = drawPipes.get(device);
   if (p) return p;
   const add: GPUBlendComponent = { srcFactor: 'one', dstFactor: 'one' };
-  const make = (label: string, code: string) => {
+  const make = (label: string, code: string, formats: GPUTextureFormat[], topology: GPUPrimitiveTopology = 'triangle-strip') => {
     const module = device.createShaderModule({ label, code });
-    const target: GPUColorTargetState = { format: 'rgba16float', blend: { color: add, alpha: add } };
     return device.createRenderPipeline({
       label,
       layout: 'auto',
       vertex: { module, entryPoint: 'vs' },
-      fragment: { module, entryPoint: 'fs', targets: [target, target] },
-      primitive: { topology: 'triangle-strip' },
+      fragment: { module, entryPoint: 'fs', targets: formats.map((format) => ({ format, blend: { color: add, alpha: add } })) },
+      primitive: { topology },
     });
   };
-  p = { shade: make('depth-smoke-shade', SHADE), draw: make('depth-smoke-draw', drawCode(false)), lamps: make('depth-smoke-draw-lamps', drawCode(true)) };
+  p = {
+    shade: make('depth-smoke-shade', SHADE, ['rgba16float', 'rgba16float']),
+    draw: make('depth-smoke-draw', drawCode(false), SUM_FORMATS),
+    lamps: make('depth-smoke-draw-lamps', drawCode(true), SUM_FORMATS),
+    add: make('depth-smoke-add', ADD, SUM_FORMATS, 'triangle-list'),
+  };
   drawPipes.set(device, p);
   return p;
 }
+/** Sums of colour and weight, and of density alone (one channel is enough). */
+const SUM_FORMATS: GPUTextureFormat[] = ['rgba16float', 'r16float'];
 
 /**
  * Draw the particles: first their opacity as the light sees it, then the sums the picture is resolved from (see `SMOKE_RESOLVE`), `width` x
- * `height`. Two instanced passes. Give the textures back with `releaseScratchTexture`.
+ * `height`: the small sprites at that size, the large ones at half of it and added on. Give the textures back with `releaseScratchTexture`.
  */
 export function drawSmoke(gpu: NodeGpu, run: SmokeRun, width: number, height: number, v: SmokeView): SmokeSums {
   const device = gpu.device;
   const pipe = pipes(device);
   const usage = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING;
-  const tex = (w: number, h: number) => gpu.scratchTexture({ width: w, height: h, format: 'rgba16float', usage, label: 'depth smoke' });
-  const out: SmokeSums = { sums: tex(width, height), cover: tex(width, height) };
-  const shadeA = tex(SHADE_SIZE, SHADE_SIZE);
-  const shadeB = tex(SHADE_SIZE, SHADE_SIZE);
+  const tex = (w: number, h: number, format: GPUTextureFormat = 'rgba16float') => gpu.scratchTexture({ width: w, height: h, format, usage, label: 'depth smoke' });
+  const out: SmokeSums = { sums: tex(width, height), cover: tex(width, height, 'r16float') };
+  const short = Math.min(width, height);
+  const split = short > SPLIT_FROM;
+  const quarter: SmokeSums | null = split ? { sums: tex(Math.ceil(width / 2), Math.ceil(height / 2)), cover: tex(Math.ceil(width / 2), Math.ceil(height / 2), 'r16float') } : null;
+  const shadeSize = run.count <= SMOKE_DETAIL.phone ? (SHADE_SIZE * 3) / 4 : SHADE_SIZE;
+  const shadeA = tex(shadeSize, shadeSize);
+  const shadeB = tex(shadeSize, shadeSize);
 
   // the light's own frame: it looks along fwd = away from the light. With lamps: the strongest one at the smoke's middle.
   const lamps = v.lamps?.list.length ? v.lamps : null;
@@ -744,7 +838,7 @@ export function drawSmoke(gpu: NodeGpu, run: SmokeRun, width: number, height: nu
   const su = new Uint32Array(shade);
   sf.set([c[0], c[1], c[2], (v.amount * SHADE_MASS) / run.count, right[0], right[1], right[2], halfX, up[0], up[1], up[2], halfY, fwd[0], fwd[1], fwd[2], halfZ, RADIUS]);
   su[17] = stride;
-  sf[18] = SHADE_SIZE;
+  sf[18] = shadeSize;
 
   // as dense on a small picture as on a large one
   const radPx = RADIUS * height;
@@ -764,8 +858,10 @@ export function drawSmoke(gpu: NodeGpu, run: SmokeRun, width: number, height: nu
     up[0], up[1], up[2], halfZ,
     lamps?.space.height ?? 0, lamps?.space.z ?? 0, lamps?.space.dist ?? 0, lamps?.space.scale ?? 0,
     0, 0, 0, 0,
+    split ? Math.max(5, short / 60) : 1e9, short * 0.08, 0, 0,
   ]);
-  new Uint32Array(data.buffer)[data.length - 4] = shadow?.index ?? 0;
+  const words = new Uint32Array(data.buffer);
+  words[data.length - 8] = shadow?.index ?? 0;
   let lampBuf: GPUBuffer | null = null;
   if (lamps) {
     const packed = new Float32Array(LIGHT_FLOATS);
@@ -777,37 +873,55 @@ export function drawSmoke(gpu: NodeGpu, run: SmokeRun, width: number, height: nu
   const ubo = gpu.scratch(data.byteLength, GPUBufferUsage.UNIFORM, 'depth smoke draw');
   device.queue.writeBuffer(shadeUbo, 0, shade);
   device.queue.writeBuffer(ubo, 0, data);
+  // the same again for the pass of the large sprites
+  let uboBig: GPUBuffer | null = null;
+  if (quarter) {
+    words[data.length - 2] = 1;
+    uboBig = gpu.scratch(data.byteLength, GPUBufferUsage.UNIFORM, 'depth smoke draw large');
+    device.queue.writeBuffer(uboBig, 0, data);
+  }
 
   const enc = device.createCommandEncoder({ label: 'depth smoke draw' });
-  const pass = (label: string, a: GPUTexture, b: GPUTexture, pipeline: GPURenderPipeline, entries: GPUBindGroupEntry[], instances: number) => {
-    const attach = (t: GPUTexture): GPURenderPassColorAttachment => ({ view: gpu.view(t), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] });
-    const rp = enc.beginRenderPass({ label, colorAttachments: [attach(a), attach(b)] });
+  const pass = (label: string, into: GPUTexture[], pipeline: GPURenderPipeline, entries: GPUBindGroupEntry[], vertices: number, instances: number, loadOp: GPULoadOp = 'clear') => {
+    const rp = enc.beginRenderPass({ label, colorAttachments: into.map((t) => ({ view: gpu.view(t), loadOp, storeOp: 'store' as const, clearValue: [0, 0, 0, 0] })) });
     rp.setPipeline(pipeline);
     rp.setBindGroup(0, device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries }));
-    rp.draw(4, instances);
+    rp.draw(vertices, instances);
     rp.end();
   };
+  const sampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
   const particles: GPUBindGroupEntry = { binding: 1, resource: { buffer: run.buffer } };
-  pass('depth smoke shade', shadeA, shadeB, pipe.shade, [{ binding: 0, resource: { buffer: shadeUbo, size: shade.byteLength } }, particles], Math.floor(run.count / stride));
-  pass(
-    'depth smoke sums',
-    out.sums,
-    out.cover,
-    lamps ? pipe.lamps : pipe.draw,
-    [
-      { binding: 0, resource: { buffer: ubo, size: data.byteLength } },
-      particles,
-      { binding: 2, resource: gpu.view(shadeA) },
-      { binding: 3, resource: gpu.view(shadeB) },
-      { binding: 4, resource: device.createSampler({ magFilter: 'linear', minFilter: 'linear' }) },
-      ...(lampBuf ? [{ binding: 5, resource: { buffer: lampBuf } }] : []),
-    ],
-    run.count,
-  );
+  pass('depth smoke shade', [shadeA, shadeB], pipe.shade, [{ binding: 0, resource: { buffer: shadeUbo, size: shade.byteLength } }, particles], 4, Math.floor(run.count / stride));
+  const sums = (label: string, into: SmokeSums, uniforms: GPUBuffer) =>
+    pass(
+      label,
+      [into.sums, into.cover],
+      lamps ? pipe.lamps : pipe.draw,
+      [
+        { binding: 0, resource: { buffer: uniforms, size: data.byteLength } },
+        particles,
+        { binding: 2, resource: gpu.view(shadeA) },
+        { binding: 3, resource: gpu.view(shadeB) },
+        { binding: 4, resource: sampler },
+        ...(lampBuf ? [{ binding: 5, resource: { buffer: lampBuf } }] : []),
+      ],
+      4,
+      run.count,
+    );
+  sums('depth smoke sums', out, ubo);
+  if (quarter) {
+    sums('depth smoke large sums', quarter, uboBig!);
+    pass('depth smoke add', [out.sums, out.cover], pipe.add, [{ binding: 0, resource: gpu.view(quarter.sums) }, { binding: 1, resource: gpu.view(quarter.cover) }, { binding: 2, resource: sampler }], 3, 1, 'load');
+  }
   device.queue.submit([enc.finish()]);
   gpu.releaseScratch(shadeUbo);
   gpu.releaseScratch(ubo);
   if (lampBuf) gpu.releaseScratch(lampBuf);
+  if (quarter) {
+    gpu.releaseScratch(uboBig!);
+    gpu.releaseScratchTexture(quarter.sums);
+    gpu.releaseScratchTexture(quarter.cover);
+  }
   gpu.releaseScratchTexture(shadeA);
   gpu.releaseScratchTexture(shadeB);
   return out;
