@@ -1616,7 +1616,7 @@ export const TEMPLATES: Template[] = [
       [
         { id: 'cam', type: 'camera-in', label: 'Your camera (or swap for a video)' },
         { id: 'depth', type: 'depth-live' },
-        { id: 'rain', type: 'rain-on-depth' },
+        { id: 'rain', type: 'rain-on-depth', params: { size: 1.4, streak: 1.6, opacity: 0.6, lit: 0.7, splashDetail: 1 } },
         OUT,
       ],
       ['cam>depth.image', 'cam>rain.image', 'depth.depth>rain.depth', 'rain>out'],
