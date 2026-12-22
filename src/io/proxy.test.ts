@@ -221,4 +221,21 @@ describe('ProxyController with costs that do not follow the size', () => {
     c.reset();
     expect(c.proxy).toBe(0.5);
   });
+
+  it('a level lowered only by the viewer limit follows the limit up again; one lowered for speed does not', () => {
+    const c = new ProxyController();
+    c.setCeiling(0.25);
+    expect(c.proxy).toBe(0.25);
+    c.setCeiling(1);
+    expect(c.proxy).toBe(1);
+    c.setCeiling(0.5);
+    c.setCeiling(0.75);
+    expect(c.proxy).toBe(0.75);
+    // too slow at 75%: goes lower on its own, and then a bigger viewer does not pull it up
+    c.forceLower(0);
+    const low = c.proxy;
+    expect(low).toBeLessThan(0.75);
+    c.setCeiling(1);
+    expect(c.proxy).toBe(low);
+  });
 });

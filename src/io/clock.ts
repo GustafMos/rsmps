@@ -119,6 +119,8 @@ const area = (i: number): number => PROXY_LEVELS[i] * PROXY_LEVELS[i];
  */
 export class ProxyController {
   private idx = 0;
+  /** The level was lowered because pictures were too slow or memory ran out (not only by the viewer's limit). Cleared when it is back at the limit. */
+  private slowed = false;
   /** Index of the finest level allowed (the viewer is small: finer than this would only be thrown away). */
   private ceilIdx = 0;
   private times: number[] = [];
@@ -163,8 +165,11 @@ export class ProxyController {
     let i = PROXY_LEVELS.findIndex((l) => l <= cap + 1e-6);
     if (i < 0) i = PROXY_LEVELS.length - 1;
     if (i === this.ceilIdx) return;
+    // A level that sits at the limit only because of the limit (nothing was measured as too slow) follows the limit up again:
+    // a viewer that was tiny while the page loaded, or one the user enlarged, must not leave playback at a quarter size.
+    const atLimit = this.idx === this.ceilIdx && !this.slowed;
     this.ceilIdx = i;
-    if (this.idx < i) {
+    if (this.idx < i || (atLimit && this.idx > i)) {
       this.trial = null;
       this.move(i);
     }
@@ -173,6 +178,7 @@ export class ProxyController {
   /** Back to the finest allowed level (the user changed the proxy mode, or the frame budget changed). */
   reset(): void {
     this.idx = this.ceilIdx;
+    this.slowed = false;
     this.graphChanged();
   }
 
@@ -369,6 +375,8 @@ export class ProxyController {
   }
 
   private move(i: number): void {
+    if (i > this.idx && i > this.ceilIdx) this.slowed = true;
+    if (i <= this.ceilIdx) this.slowed = false;
     this.idx = i;
     this.anchor = -1;
     this.levelSince = -1;
