@@ -12,6 +12,7 @@ import { rtRole } from './raytrace/rt-scene';
 import { renderLiquid } from './liquid/render';
 import { encodeFireLights, renderGas } from './gas/render';
 import { addLampAir } from './lamp-air';
+import { contactShade } from './contact-shade';
 import { shadowRegion, snapToTexel } from './shadow-region';
 import { fitSunShadow, LAMP_WGSL, lampsKey, lampsOf, LIGHT_FLOATS, LIGHT_VEC4, MAX_FIRE_LIGHTS, MAX_LIGHTS, packLamps, packSunShadow, shadowLamps, shadowLayerCount, SUN_TAN, type SunShadow } from './lights';
 import { drawFog } from './fog';
@@ -1783,6 +1784,8 @@ export interface PartsOptions {
   shadowSoftness?: number;
   /** "Shadow detail: Sharp": a second, tight sun map around what the camera sees, bias and blur in scene units. Left out = as before. */
   sharp?: boolean;
+  /** "Contact shading", 0..1: a soft darkening where things meet (lib/contact-shade.ts). Left out or 0 = no extra pass. */
+  contact?: number;
   /** The biggest fire in the scene casts shadows (6 small depth passes). Left out = off. Smoke shadows follow `shadows` and need no switch. */
   fireShadows?: boolean;
   /** Raytraced: the picture is traced (lib/raytrace/rt-render.ts); what it cannot draw yet stays the normal picture, with a note. Off = nothing changes. */
@@ -1792,6 +1795,25 @@ export interface PartsOptions {
   /** "Light in the air", 0..1: the glow of the lamps is added along the view ray (lib/lamp-air.ts). 0 or left out = not one more pass. */
   air?: number;
 }
+
+/** What "Contact shading" reads: the face's normal toward the camera and the distance from the camera (0 = takes no part). */
+const GEOM_FS = /* wgsl */ `
+@fragment fn fsGeom(i: VOut) -> @location(0) vec4f {
+  let dpx = dpdx(i.wpos); let dpy = dpdy(i.wpos);
+  var a = mt.color.a * i.col.a;
+  if (mt.info.z > 0.5) { a = a * textureSampleLevel(baseTex, smpLinear, i.uv, 0.0).a; }
+  if (mt.info.x > 0.5 && a < mt.info.y) { discard; }
+  // unlit things and catchers hide what is behind them but take no shading
+  if (i32(insts[i.inst].info.y) == 2 || insts[i.inst].info.z > 0.5) { return vec4f(0.0); }
+  var d = length(i.wpos - fr.camPos.xyz);
+  var V = normalize(fr.camPos.xyz - i.wpos);
+  if (i32(fr.camPos.w) == 0) { d = dot(i.wpos - fr.camPos.xyz, fr.camFwd.xyz); V = -fr.camFwd.xyz; }
+  var n = normalize(cross(dpx, dpy));
+  if (dot(n, V) < 0.0) { n = -n; }
+  return vec4f(n, d);
+}
+@fragment fn fsNoGeom() -> @location(0) vec4f { return vec4f(0.0); }
+`;
 
 const DEPTH_FS = /* wgsl */ `
 @fragment fn fsDepth(i: VOut) -> @location(0) vec4f {
@@ -1807,6 +1829,10 @@ const DEPTH_FS = /* wgsl */ `
 interface DepthPipes {
   cull: GPURenderPipeline;
   both: GPURenderPipeline;
+  geomCull: GPURenderPipeline;
+  geomBoth: GPURenderPipeline;
+  /** Glass and lamp bodies: in front of things, but nothing for Contact shading to read. */
+  noGeom: GPURenderPipeline;
 }
 const depthPipes = new WeakMap<GPUDevice, Promise<DepthPipes>>();
 
@@ -1815,7 +1841,7 @@ function getDepthPipelines(device: GPUDevice, base: Pipelines): Promise<DepthPip
   let p = depthPipes.get(device);
   if (!p) {
     p = (async () => {
-      const module = device.createShaderModule({ label: 'model-3d depth', code: SHADER + DEPTH_FS });
+      const module = device.createShaderModule({ label: 'model-3d depth', code: SHADER + DEPTH_FS + GEOM_FS });
       const info = await module.getCompilationInfo();
       const errors = info.messages.filter((m) => m.type === 'error');
       if (errors.length) throw new Error(`model-3d depth shader failed to compile: ${errors.map((e) => `line ${e.lineNum}: ${e.message}`).join('; ')}`);
@@ -1831,16 +1857,16 @@ function getDepthPipelines(device: GPUDevice, base: Pipelines): Promise<DepthPip
           ],
         },
       ];
-      const make = (cull: GPUCullMode) =>
+      const make = (cull: GPUCullMode, entryPoint = 'fsDepth') =>
         device.createRenderPipeline({
           label: 'model-3d depth ' + cull,
           layout,
           vertex: { module, entryPoint: 'vs', buffers },
-          fragment: { module, entryPoint: 'fsDepth', targets: [{ format: 'rgba16float' }] },
+          fragment: { module, entryPoint, targets: [{ format: 'rgba16float' }] },
           primitive: { topology: 'triangle-list', frontFace: 'ccw', cullMode: cull },
           depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less-equal' },
         });
-      return { cull: make('back'), both: make('none') };
+      return { cull: make('back'), both: make('none'), geomCull: make('back', 'fsGeom'), geomBoth: make('none', 'fsGeom'), noGeom: make('none', 'fsNoGeom') };
     })();
     depthPipes.set(device, p);
     p.catch(() => depthPipes.delete(device));
@@ -2329,7 +2355,9 @@ async function renderModelPartsBase(
     }
   }
   const pl = await getPipelines(device, gpu);
-  const dp = wantDepth || liquids.length || gases.length || fogs.length ? await getDepthPipelines(device, pl) : null;
+  const needDepth = wantDepth || liquids.length > 0 || gases.length > 0 || fogs.length > 0;
+  const contact = !lightView && sceneGroups.length > 0 ? Math.min(1, Math.max(0, opts.contact ?? 0)) : 0;
+  const dp = needDepth || contact > 0 ? await getDepthPipelines(device, pl) : null;
   // clear glass (no Background picture of its own) is drawn after everything else, over it, so what is behind shows through
   const clear = sceneGroups.map(({ q }) => !lightView && q.material?.model === 'glass' && !q.material.solidGlass && !q.material.pictureOnly && !q.catcher && !q.material.maps.background);
   const hasClear = clear.includes(true);
@@ -2823,7 +2851,34 @@ async function renderModelPartsBase(
   }
   let depthOut: ImageValue | null = null;
   let depthTex: GPUTexture | null = null;
-  if (dp) {
+  // Contact shading: normals and distances of the surfaces, seen by the same camera
+  let geom: ImageValue | null = null;
+  let geomDepth: GPUTexture | null = null;
+  const reachRegion = contact > 0 ? (region ?? shadowRegion(cam, lo, hi, W, H)) : null;
+  if (dp && reachRegion) {
+    geom = gpu.alloc(W, H, size.unit ?? 1, 'rgba16float');
+    geomDepth = gpu.scratchTexture({ width: W, height: H, format: 'depth24plus', usage: GPUTextureUsage.RENDER_ATTACHMENT, label: 'model-3d contact depth' });
+    const gpass = enc.beginRenderPass({
+      colorAttachments: [{ view: gpu.view(geom.texture), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }],
+      depthStencilAttachment: { view: gpu.view(geomDepth), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' },
+    });
+    for (const c of chunks) {
+      gpass.setBindGroup(0, c.frameBind);
+      for (const d of c.draws) {
+        const r = groupRes[d.gi];
+        const none = clear[d.gi] || r.q.lampBody === true;
+        gpass.setVertexBuffer(0, r.g.vertex);
+        gpass.setIndexBuffer(r.g.index, 'uint32');
+        for (const grp of r.q.mesh.groups) {
+          gpass.setPipeline(none ? dp.noGeom : r.q.mesh.materials[grp.material].doubleSided ? dp.geomBoth : dp.geomCull);
+          gpass.setBindGroup(1, r.matBinds[grp.material]);
+          gpass.drawIndexed(grp.count, d.count, grp.start, 0, d.first);
+        }
+      }
+    }
+    gpass.end();
+  }
+  if (dp && needDepth) {
     depthOut = gpu.alloc(W, H, size.unit ?? 1, 'rgba16float');
     depthTex = gpu.scratchTexture({ width: W, height: H, format: 'depth24plus', usage: GPUTextureUsage.RENDER_ATTACHMENT, label: 'model-3d depth pass' });
     const dpass = enc.beginRenderPass({
@@ -2849,11 +2904,17 @@ async function renderModelPartsBase(
   gpu.releaseScratchTexture(msaa);
   gpu.releaseScratchTexture(depth);
   if (depthTex) gpu.releaseScratchTexture(depthTex);
+  if (geomDepth) gpu.releaseScratchTexture(geomDepth);
   if (fireCube) gpu.releaseScratchTexture(fireCube);
   if (smokeImg) gpu.recycle(smokeImg);
   for (const b of temp) gpu.releaseScratch(b);
 
   let image = out;
+  if (geom) {
+    image = contactShade(gpu, out, geom, cam, contact, reachRegion!.half * 0.09);
+    gpu.recycle(out);
+    gpu.recycle(geom);
+  }
   if (liquids.length || gases.length || fogs.length) {
     const sun = shadowTex && shadowsOn && opts.shadows === true ? { map: shadowTex, uniform: shadowU } : undefined;
     const r = layerVolumes(image, depthOut!, sun);
