@@ -22,8 +22,10 @@ Makes a 3D object travel along a Path and turn to face the way it is going. Wire
 - **Starts at**: Where on the path it begins: 0 = the start, 1 = the end. Starts at 0. Goes from 0 to 1.
 - **Reach the end** _(advanced)_: The last frame of the loop stands exactly on the end of the path. A switch, on to start with.
 - **Ease**: How the speed changes over a trip. Gravity speeds up going down and slows going up, by the height of the path. Choices: Linear; Ease in; Ease out; Ease in out; Gravity. Starts as Linear.
+- **Friction** _(advanced)_: With Gravity and Once: it loses speed the further it has rolled. Starts at 0. Goes from 0 to 0.95.
 - **Face forward**: Turns the object to point along the path (also up and down on climbs). A switch, on to start with.
 - **Up**: Which way is up for the thing riding. World keeps it upright. Path carries its up along the curve: a board stays on a ramp, also where it goes straight up or down. Choices: World; Path. Starts as World.
+- **Wheelbase**: For vehicles: the distance between the two axles. Each follows the path on its own, so the body pitches smoothly over bumps and ramps. 0 = off. Starts at 0. At least 0.
 - **Lean into turns** _(advanced)_: 0 = stays level, 1 = leans like a bike on a bend. Starts at 0. Goes from 0 to 1.
 
 ## Wires in

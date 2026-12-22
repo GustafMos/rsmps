@@ -44,7 +44,7 @@ export function groupMatrix(p: GroupParams, pivot: readonly number[], phase: Spi
   return steps.reduce<number[]>((a, b) => mul4(a, b), [...IDENTITY4]);
 }
 
-const axis = (label: string, hint?: string) => ({ type: 'number' as const, default: 0, min: -1000, max: 1000, step: 0.01, scrubSpan: 8, label, ...(hint ? { hint } : {}) });
+const axis = (label: string, hint?: string) => ({ type: 'number' as const, default: 0, min: -1e7, max: 1e7, softMin: -10, softMax: 10, step: 0.01, scrubSpan: 8, label, ...(hint ? { hint } : {}) });
 const turn = (label: string) => ({ type: 'number' as const, default: 0, min: -360, max: 360, step: 1, scrubSpan: 360, unit: 'deg' as const, label, group: 'Rotation' });
 const spin = (label: string) => ({ type: 'number' as const, default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles' as const, label, group: 'Rotation', advanced: true, hint: 'Turns per loop (whole, so it loops exactly) or per second.' });
 
@@ -79,7 +79,7 @@ export default defineNode({
     moveX: { ...axis('Move X', 'Scene units.'), group: 'Object' },
     moveY: { ...axis('Move Y', 'Up is positive.'), group: 'Object' },
     moveZ: { ...axis('Move Z', 'Away from the camera is positive.'), group: 'Object' },
-    objectScale: { type: 'number', default: 1, min: 0.01, max: 500, softMax: 20, step: 0.01, scrubSpan: 4, label: 'Size', group: 'Object', hint: '1 is the size the models have, 2 is twice as big.' },
+    objectScale: { type: 'number', default: 1, min: 1e-7, max: 1e6, softMin: 0.01, softMax: 20, step: 0.01, scrubSpan: 4, label: 'Size', group: 'Object', hint: '1 is the size the models have, 2 is twice as big.' },
     rotX: turn('Rotate X'),
     rotY: turn('Rotate Y'),
     rotZ: turn('Rotate Z'),
@@ -101,8 +101,8 @@ export default defineNode({
     atX: { ...axis('Pivot X'), group: 'Object', visibleIf: (p) => p.pivot === 'custom' },
     atY: { ...axis('Pivot Y'), group: 'Object', visibleIf: (p) => p.pivot === 'custom' },
     atZ: { ...axis('Pivot Z'), group: 'Object', visibleIf: (p) => p.pivot === 'custom' },
-    rollRadius: { type: 'number', default: 0, min: 0, max: 100, softMax: 5, step: 0.001, scrubSpan: 2, label: 'Roll radius', group: 'Roll', hint: 'For wheels: the wheel\'s radius. The group turns by Distance / radius. 0 = off.' },
-    distance: { type: 'number', default: 0, min: -10000, max: 10000, softMin: -20, softMax: 20, step: 0.01, label: 'Distance', group: 'Roll', hint: 'How far it has rolled, in scene units. Wire Follow Path\'s Distance here.', visibleIf: (p) => (p.rollRadius as number) > 0 },
+    rollRadius: { type: 'number', default: 0, min: 0, max: 1e6, softMax: 5, step: 0.001, scrubSpan: 2, label: 'Roll radius', group: 'Roll', hint: 'For wheels: the wheel\'s radius. The group turns by Distance / radius. 0 = off.' },
+    distance: { type: 'number', default: 0, min: -1e8, max: 1e8, softMin: -20, softMax: 20, step: 0.01, label: 'Distance', group: 'Roll', hint: 'How far it has rolled, in scene units. Wire Follow Path\'s Distance here.', visibleIf: (p) => (p.rollRadius as number) > 0 },
     rollAxis: {
       type: 'enum',
       default: 'x',

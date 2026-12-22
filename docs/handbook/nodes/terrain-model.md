@@ -24,6 +24,7 @@ Turns a terrain into a real 3D model made of triangles, so other 3D nodes can us
 - **Look**: How the land is coloured: by height (valleys, hills, peaks) and by steepness (steep = rock). A wired Colors picture replaces it. Choices: Natural; Desert; Snowy; Volcanic; Clay. Starts as Natural.
 - **Detail**: How many triangles the land has. Rough is fast on a phone; Very fine keeps every small gully. Choices: Rough; Medium; Fine; Very fine. Starts as Medium.
 - **Colors**: Wire a picture (a Terrain Heightmap, a painted map) to drape it over the land seen from above. Without one the land is coloured by height and steepness. A color, starting at #66702e.
+- **Crisp detail**: Lights the land from the full height field, so crags and gullies stay sharp even with few triangles. A switch, on to start with.
 - **Width**: How wide the square of land is. Keep it equal to Terrain 3D (default 6) so the two line up. Starts at 6. Goes from 0.5 to 100.
 - **Height**: How tall the mountains are, from the lowest ground to the highest peak. Keep it equal to Terrain 3D (default 1.5). Starts at 1.5. Goes from 0 to 20.
 - **Move X** _(advanced)_: Starts at 0. Goes from -50 to 50.
@@ -45,6 +46,7 @@ Turns a terrain into a real 3D model made of triangles, so other 3D nodes can us
 
 - [Terrain](../wires/terrain.md) _(needed)_: A landscape height map.
 - [Camera](../wires/camera.md) _(optional)_: A 3D camera: the point of view, field of view and what it carries with it.
+- [Material](../wires/material.md) _(optional)_: What the surface of a 3D object looks like (color, shine, texture).
 - [Size from](../wires/image.md) _(optional)_: A picture (one frame of a picture or video).
 
 ## Wires out

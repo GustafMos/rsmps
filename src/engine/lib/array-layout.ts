@@ -22,6 +22,8 @@ export interface ArrayParams {
   seed: number;
   order: string;
   lean: number; steepest: number; lowest: number; highest: number; sink: number;
+  /** Stop after this many copies (0 / absent = all). */
+  keep?: number;
 }
 
 export interface Spot {
@@ -132,6 +134,7 @@ export function placeCopies(p: ArrayParams, boxes: readonly ShapeBox[], ground: 
   if (!boxes.length) return out;
   const steep = Math.cos((Math.min(90, Math.max(0, p.steepest)) * Math.PI) / 180) - 1e-6;
   layoutSpots(p, max).forEach((spot, i) => {
+    if (p.keep && out.length >= p.keep) return;
     const r = rng(p.seed, i);
     const [pick, turn, size, light, red, green, blue] = [r(), r(), r(), r(), r(), r(), r()];
     const shape = boxes.length === 1 ? 0 : p.order === 'random' ? Math.min(boxes.length - 1, Math.floor(pick * boxes.length)) : i % boxes.length;

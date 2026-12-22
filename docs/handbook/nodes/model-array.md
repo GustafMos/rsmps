@@ -26,9 +26,9 @@ Makes many copies of 3D Models: in a row, a grid, a ring, scattered or at places
 - **Count X**: Starts at 4. Goes from 1 to 200, whole numbers only.
 - **Count Y**: Starts at 1. Goes from 1 to 200, whole numbers only.
 - **Count Z**: Starts at 4. Goes from 1 to 200, whole numbers only.
-- **Spacing X**: Distance between neighbours, scene units. Starts at 1.6. Goes from -1000 to 1000.
-- **Spacing Y**: Height between layers. Starts at 1.6. Goes from -1000 to 1000.
-- **Spacing Z**: Distance between rows, away from the camera. Starts at 1.6. Goes from -1000 to 1000.
+- **Spacing X**: Distance between neighbours, scene units. Starts at 1.6. At least -1000000.
+- **Spacing Y**: Height between layers. Starts at 1.6. At least -1000000.
+- **Spacing Z**: Distance between rows, away from the camera. Starts at 1.6. At least -1000000.
 - **Ring radius**: Starts at 3. Goes from 0 to 1000.
 - **Start angle**: 0 is the far side of the ring. Starts at 0 degrees. Goes from -360 to 360.
 - **End angle**: Starts at 360 degrees. Goes from -360 to 720.
@@ -44,9 +44,10 @@ Makes many copies of 3D Models: in a row, a grid, a ring, scattered or at places
 - **Seed**: Another number gives another arrangement. Starts at 1. Goes from 0 to 9999, whole numbers only.
 - **Lean with it**: 0 = upright, 1 = tilted like the ground under it. Starts at 0. Goes from 0 to 1.
 - **Steepest**: Copies on ground steeper than this are left out. Starts at 90 degrees. Goes from 0 to 90.
-- **Lowest** _(advanced)_: No copies on ground below this height. -1000 = off. Starts at -1000. Goes from -1000 to 1000.
-- **Highest** _(advanced)_: No copies on ground above this height. 1000 = off. Starts at 1000. Goes from -1000 to 1000.
-- **Sink**: Pushes copies into the ground. Starts at 0. Goes from -100 to 100.
+- **Lowest** _(advanced)_: No copies on ground below this height. -1000 = off. Starts at -1000. At least -10000000.
+- **Keep at most** _(advanced)_: Stops after this many copies have found ground. Ask for more in Count than you keep, so the ones left out are replaced. 0 = off. Starts at 0. Goes from 0 to 20000, whole numbers only.
+- **Highest** _(advanced)_: No copies on ground above this height. 1000 = off. Starts at 1000. At least -10000000.
+- **Sink**: Pushes copies into the ground. Starts at 0. At least -1000000.
 - **View: turn** _(advanced)_: Which side it is seen from. Ignored when a Camera is wired in. Starts at 30 degrees. Goes from -180 to 180.
 - **View: height** _(advanced)_: How high the built-in camera looks down from. Ignored when a Camera is wired in. Starts at 28 degrees. Goes from -80 to 89.
 - **Frame X** _(advanced)_: Starts at 0.5 of the picture size (0 to 1). Goes from -0.5 to 1.5.

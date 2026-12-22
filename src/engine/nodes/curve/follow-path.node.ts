@@ -56,6 +56,7 @@ export default defineNode({
       ],
       hint: 'How the speed changes over a trip. Gravity speeds up going down and slows going up, by the height of the path.',
     },
+    friction: { type: 'number', default: 0, min: 0, max: 0.95, step: 0.01, label: 'Friction', advanced: true, hint: 'With Gravity and Once: it loses speed the further it has rolled.', visibleIf: (p) => p.ease === 'gravity' && p.mode === 'once' },
     face: { type: 'bool', default: true, label: 'Face forward', hint: 'Turns the object to point along the path (also up and down on climbs).' },
     up: {
       type: 'enum',
@@ -68,6 +69,7 @@ export default defineNode({
       hint: 'Which way is up for the thing riding. World keeps it upright. Path carries its up along the curve: a board stays on a ramp, also where it goes straight up or down.',
       visibleIf: (p) => p.face === true,
     },
+    wheelbase: { type: 'number', default: 0, min: 0, max: 1e6, softMax: 3, step: 0.01, label: 'Wheelbase', hint: 'For vehicles: the distance between the two axles. Each follows the path on its own, so the body pitches smoothly over bumps and ramps. 0 = off.', visibleIf: (p) => p.face === true },
     bank: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Lean into turns', hint: '0 = stays level, 1 = leans like a bike on a bend.', advanced: true, visibleIf: (p) => p.face === true },
   },
   summary: (p, wired) => {
@@ -86,8 +88,8 @@ export default defineNode({
       if (frames > 1) phase = Math.min(1, (phase * frames) / (frames - 1));
     }
     const o = { closed: path.closed, laps: c.cycles, start: p.start, mode: p.mode as OpenMode, runOn: isPerSecond(p, 'laps') };
-    const { t, travel } = pathRide(path, phase, o, p.ease as Ease, !p.face);
-    const pose = poseOnPath(path, t, p.face, p.bank, pathDirection(phase, o), p.up as 'world' | 'path');
+    const { t, travel } = pathRide(path, phase, o, p.ease as Ease, !p.face, p.friction);
+    const pose = poseOnPath(path, t, p.face, p.bank, pathDirection(phase, o), p.up as 'world' | 'path', p.wheelbase);
     const motion: MotionValue = { kind: 'motion', pos: pose.pos, rot: pose.rot };
     return { motion, position: pose.pos, progress: t, distance: travel * path.length };
   },

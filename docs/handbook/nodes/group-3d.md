@@ -21,10 +21,10 @@ Joins 3D Models into one thing: move, turn, size or spin them together, ride the
 
 ## Settings
 
-- **Move X**: Scene units. Starts at 0. Goes from -1000 to 1000.
-- **Move Y**: Up is positive. Starts at 0. Goes from -1000 to 1000.
-- **Move Z**: Away from the camera is positive. Starts at 0. Goes from -1000 to 1000.
-- **Size**: 1 is the size the models have, 2 is twice as big. Starts at 1. Goes from 0.01 to 500.
+- **Move X**: Scene units. Starts at 0. At least -10000000.
+- **Move Y**: Up is positive. Starts at 0. At least -10000000.
+- **Move Z**: Away from the camera is positive. Starts at 0. At least -10000000.
+- **Size**: 1 is the size the models have, 2 is twice as big. Starts at 1. At least 0.
 - **Rotate X**: Starts at 0 degrees. Goes from -360 to 360.
 - **Rotate Y**: Starts at 0 degrees. Goes from -360 to 360.
 - **Rotate Z**: Starts at 0 degrees. Goes from -360 to 360.
@@ -32,11 +32,11 @@ Joins 3D Models into one thing: move, turn, size or spin them together, ride the
 - **Spin Y** _(advanced)_: Turns per loop (whole, so it loops exactly) or per second. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
 - **Spin Z** _(advanced)_: Turns per loop (whole, so it loops exactly) or per second. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
 - **Pivot**: The point everything turns and grows around. Origin is the scene's 0, 0, 0; Middle is the middle of what is wired in (a wheel's axle). Choices: Origin; Middle of the group; Custom. Starts as Origin.
-- **Pivot X**: Starts at 0. Goes from -1000 to 1000.
-- **Pivot Y**: Starts at 0. Goes from -1000 to 1000.
-- **Pivot Z**: Starts at 0. Goes from -1000 to 1000.
-- **Roll radius**: For wheels: the wheel's radius. The group turns by Distance / radius. 0 = off. Starts at 0. Goes from 0 to 100.
-- **Distance**: How far it has rolled, in scene units. Wire Follow Path's Distance here. Starts at 0. Goes from -10000 to 10000.
+- **Pivot X**: Starts at 0. At least -10000000.
+- **Pivot Y**: Starts at 0. At least -10000000.
+- **Pivot Z**: Starts at 0. At least -10000000.
+- **Roll radius**: For wheels: the wheel's radius. The group turns by Distance / radius. 0 = off. Starts at 0. At least 0.
+- **Distance**: How far it has rolled, in scene units. Wire Follow Path's Distance here. Starts at 0. At least -100000000.
 - **Roll axis**: The axle. X rolls forward toward +Z (the way Follow Path faces), Z rolls forward toward +X. Choices: X; Y; Z. Starts as X.
 - **Rocking** _(advanced)_: With Water wired: how much it tips with the slope of the waves. 0 = only goes up and down. Starts at 1. Goes from 0 to 2.
 - **View: turn** _(advanced)_: Which side it is seen from. Ignored when a Camera is wired in. Starts at 30 degrees. Goes from -180 to 180.

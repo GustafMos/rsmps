@@ -29,7 +29,7 @@ const boxOf = (parts: readonly ModelPart[]): ShapeBox => partsBox(parts) ?? { mi
 
 const layoutIs = (...l: string[]) => (p: Record<string, unknown>) => l.includes(p.layout as string);
 const count = (label: string) => ({ type: 'number' as const, default: 4, min: 1, max: 200, step: 1, integer: true, label, group: 'Layout', visibleIf: layoutIs('grid') });
-const spacing = (label: string, hint: string, show: string[]) => ({ type: 'number' as const, default: 1.6, min: -1000, max: 1000, softMin: 0, softMax: 10, step: 0.01, scrubSpan: 4, label, group: 'Layout', hint, visibleIf: layoutIs(...show) });
+const spacing = (label: string, hint: string, show: string[]) => ({ type: 'number' as const, default: 1.6, min: -1e6, max: 1e6, softMin: 0, softMax: 10, step: 0.01, scrubSpan: 4, label, group: 'Layout', hint, visibleIf: layoutIs(...show) });
 const variety = (label: string, hint: string) => ({ type: 'number' as const, default: 0, min: 0, max: 1, step: 0.01, label, group: 'Variety', hint });
 
 /** Model Array: many instanced copies of the wired 3D Models in a layout, standing on a surface when one is wired. The same mesh objects, own matrix each. */
@@ -114,9 +114,10 @@ export default defineNode({
     seed: { type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Seed', group: 'Variety', hint: 'Another number gives another arrangement.' },
     lean: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Lean with it', group: 'Surface', hint: '0 = upright, 1 = tilted like the ground under it.' },
     steepest: { type: 'number', default: 90, min: 0, max: 90, step: 1, unit: 'deg', label: 'Steepest', group: 'Surface', hint: 'Copies on ground steeper than this are left out.' },
-    lowest: { type: 'number', default: -1000, min: -1000, max: 1000, softMin: -10, softMax: 10, step: 0.01, label: 'Lowest', group: 'Surface', advanced: true, hint: 'No copies on ground below this height. -1000 = off.' },
-    highest: { type: 'number', default: 1000, min: -1000, max: 1000, softMin: -10, softMax: 10, step: 0.01, label: 'Highest', group: 'Surface', advanced: true, hint: 'No copies on ground above this height. 1000 = off.' },
-    sink: { type: 'number', default: 0, min: -100, max: 100, softMin: -1, softMax: 1, step: 0.01, label: 'Sink', group: 'Surface', hint: 'Pushes copies into the ground.' },
+    lowest: { type: 'number', default: -1000, min: -1e7, max: 1e7, softMin: -10, softMax: 10, step: 0.01, label: 'Lowest', group: 'Surface', advanced: true, hint: 'No copies on ground below this height. -1000 = off.' },
+    keep: { type: 'number', default: 0, min: 0, max: MAX_ARRAY_COPIES, softMax: 200, step: 1, integer: true, label: 'Keep at most', group: 'Surface', advanced: true, hint: 'Stops after this many copies have found ground. Ask for more in Count than you keep, so the ones left out are replaced. 0 = off.' },
+    highest: { type: 'number', default: 1000, min: -1e7, max: 1e7, softMin: -10, softMax: 10, step: 0.01, label: 'Highest', group: 'Surface', advanced: true, hint: 'No copies on ground above this height. 1000 = off.' },
+    sink: { type: 'number', default: 0, min: -1e6, max: 1e6, softMin: -1, softMax: 1, step: 0.01, label: 'Sink', group: 'Surface', hint: 'Pushes copies into the ground.' },
     ...VIEW_PARAMS,
   },
   summary: (p, wired) => {

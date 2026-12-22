@@ -8,7 +8,7 @@ import { Engine } from '../engine/engine';
 import { Gpu, createHeadlessDevice } from '../engine/gpu/gpu';
 import { loadBooleans } from '../engine/lib/recipe';
 import { modelerShape } from '../engine/lib/recipe/node';
-import type { GraphDoc, ImageValue, MaskValue } from '../engine/types';
+import type { GraphDoc, ImageValue, MaskValue, ModelPart, ModelValue } from '../engine/types';
 import { errorMessage } from '../io/util';
 import { NodeHost } from './host';
 import { selectOutputs } from './render';
@@ -33,7 +33,10 @@ export interface Picture {
   warnings: string[];
 }
 
-export type PictureRenderer = (graph: GraphDoc, opts: PictureOptions) => Promise<Picture>;
+export type PictureRenderer = ((graph: GraphDoc, opts: PictureOptions) => Promise<Picture>) & {
+  /** The 3D parts on the 3D Model output of these nodes at the start of the clip (make_scene measures what it cannot work out itself). */
+  measure?: (graph: GraphDoc, nodes: readonly string[]) => Promise<Map<string, ModelPart[]>>;
+};
 
 const NO_GPU = 'No picture: this computer has no usable graphics (WebGPU). Everything else works; open the link to see it.';
 
@@ -157,7 +160,32 @@ export function createPictureRenderer(registry: Registry, o: { device?: () => Pr
     }
   };
 
-  return (graph, opts) =>
+  const measure = async (graph: GraphDoc, ids: readonly string[]): Promise<Map<string, ModelPart[]>> => {
+    const run = async () => {
+      const dev = await open();
+      await loadBooleans();
+      const host = new NodeHost(dev, { sequenceFps: graph.project.fps });
+      const engine = new Engine(dev, registry, host);
+      try {
+        const out = new Map<string, ModelPart[]>();
+        for (const id of ids) {
+          const res = await engine.evaluate({ graph, node: id, port: 'model', seconds: 0, item: 0, itemCount: 1, proxy: 1, quality: 'preview' });
+          const v = res.value as ModelValue | null;
+          if (v?.kind === 'model') out.set(id, v.parts);
+        }
+        return out;
+      } finally {
+        engine.clear();
+        host.dropCaches();
+        host.close();
+      }
+    };
+    const done = tail.then(run);
+    tail = done.catch(() => undefined);
+    return done;
+  };
+
+  const draw: PictureRenderer = (graph, opts) =>
     new Promise<Picture>((resolve, reject) => {
       const limit = o.limitMs ?? TIME_LIMIT_MS;
       // counted from the ask (a picture may wait for the one before it); raytracing stops early enough to finish inside it
@@ -183,4 +211,6 @@ export function createPictureRenderer(registry: Registry, o: { device?: () => Pr
         }
       });
     });
+  draw.measure = measure;
+  return draw;
 }

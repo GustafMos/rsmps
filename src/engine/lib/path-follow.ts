@@ -43,13 +43,15 @@ const GRAVITY_STEPS = 400;
  * gravity: v² = v0² + 2 g drop, so it speeds up going down and slows going up. g drops out once the trip is fitted to its time; v0 is what it
  * takes to still get over the highest point, with a little to spare (15% of the height range). A flat stretch is run at an even speed.
  */
-export function gravityCurve(path: PathValue, a: number, b: number): (u: number) => number {
+export function gravityCurve(path: PathValue, a: number, b: number, friction = 0): (u: number) => number {
   const ys = Array.from({ length: GRAVITY_STEPS + 1 }, (_, i) => pathPointAt(path, a + ((b - a) * i) / GRAVITY_STEPS)[1]);
   const top = Math.max(...ys);
   const range = top - Math.min(...ys);
   if (!(range > 1e-9)) return (u) => u;
   const times = [0];
-  for (let i = 0; i < GRAVITY_STEPS; i++) times.push(times[i] + 1 / Math.sqrt(top + 0.15 * range - (ys[i] + ys[i + 1]) / 2));
+  // `friction` takes speed away the further it has come (never all of it)
+  const f = Math.min(0.95, Math.max(0, friction));
+  for (let i = 0; i < GRAVITY_STEPS; i++) times.push(times[i] + 1 / Math.sqrt((top + 0.15 * range - (ys[i] + ys[i + 1]) / 2) * (1 - (f * (i + 0.5)) / GRAVITY_STEPS)));
   const total = times[GRAVITY_STEPS];
   return (u) => {
     const t = clamp01(u) * total;
@@ -68,7 +70,7 @@ export function gravityCurve(path: PathValue, a: number, b: number): (u: number)
  * `linear` is exactly `pathProgress`. `signed`: travel is the difference in place (negative on the way back), else every metre counts up
  * (a thing that turns to face where it goes keeps rolling forwards).
  */
-export function pathRide(path: PathValue, phase: number, o: { closed: boolean; laps: number; start: number; mode: OpenMode; runOn?: boolean }, ease: Ease, signed: boolean): { t: number; travel: number } {
+export function pathRide(path: PathValue, phase: number, o: { closed: boolean; laps: number; start: number; mode: OpenMode; runOn?: boolean }, ease: Ease, signed: boolean, friction = 0): { t: number; travel: number } {
   const laps = Math.max(0, o.laps);
   const start = clamp01(o.start);
   if (o.closed) {
@@ -78,7 +80,7 @@ export function pathRide(path: PathValue, phase: number, o: { closed: boolean; l
     return { t: curve ? fract(o.start + done) : pathProgress(phase, o), travel: done };
   }
   if (o.mode === 'once') {
-    const curve = ease === 'linear' ? null : ease === 'gravity' ? gravityCurve(path, start, 1) : EASES[ease];
+    const curve = ease === 'linear' ? null : ease === 'gravity' ? gravityCurve(path, start, 1, friction) : EASES[ease];
     const u = clamp01(phase * (o.runOn ? laps : 1));
     const t = curve ? clamp01(start + (1 - start) * curve(u)) : pathProgress(phase, o);
     return { t, travel: t - start };
@@ -133,15 +135,35 @@ export interface FollowPose {
  * Position and rotation of something riding `path` at `t`. `face`: its front (+z) points where it is going (yaw and pitch from the
  * tangent). `bank` 0..1 leans it into turns (at 1 a circle of radius 2 leans about 30 degrees). `dir` -1 = travelling back along the path.
  */
-export function poseOnPath(path: PathValue, t: number, face: boolean, bank = 0, dir: 1 | -1 = 1, up: 'world' | 'path' = 'world'): FollowPose {
-  const pos = pathPointAt(path, t);
+export function poseOnPath(path: PathValue, t: number, face: boolean, bank = 0, dir: 1 | -1 = 1, up: 'world' | 'path' = 'world', wheelbase = 0): FollowPose {
+  let pos = pathPointAt(path, t);
   if (!face || path.length <= 0) return { pos, rot: [0, 0, 0] };
-  const tan = pathTangentAt(path, t);
+  let tan = pathTangentAt(path, t);
+  if (wheelbase > 0) {
+    // two axles, each on the path: the body sits midway between them and aims from one to the other
+    const half = wheelbase / 2 / path.length;
+    const a = axleAt(path, t - half);
+    const b = axleAt(path, t + half);
+    const d: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    if (Math.hypot(d[0], d[1], d[2]) > 1e-9) {
+      pos = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+      tan = unit(d);
+    }
+  }
   const { yaw, pitch } = headingOf([tan[0] * dir, tan[1] * dir, tan[2] * dir]);
   const roll = bank > 0 ? Math.max(-60, Math.min(60, bank * 60 * ((dir * turnRate(path, t) * Math.PI) / 180))) : 0;
   if (up === 'path') return { pos, rot: objectRotation(quatAlong(scaled(tan, dir), upOnPath(path, t), roll)) };
   if (Math.abs(pitch) < 1e-4 && roll === 0) return { pos, rot: [0, wrapDeg(yaw), 0] };
   return { pos, rot: objectRotation(quatFromLook(yaw, pitch, roll)) };
+}
+
+/** The path at `t`, carried straight on past an open path's ends (an axle hanging over the start). */
+function axleAt(path: PathValue, t: number): Vec3 {
+  const at = pathPointAt(path, path.closed ? fract(t) : clamp01(t));
+  if (path.closed || (t >= 0 && t <= 1)) return at;
+  const d = pathTangentAt(path, t < 0 ? 0 : 1);
+  const over = (t < 0 ? t : t - 1) * path.length;
+  return [at[0] + d[0] * over, at[1] + d[1] * over, at[2] + d[2] * over];
 }
 
 const dot3 = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
