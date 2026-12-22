@@ -9,7 +9,7 @@ Puts many copies of a 3D model in a row, grid, ring, scatter or list. With a sur
 1. Wire a 3D Model into Model. Cubes show until you do. Wire several and each copy takes one of them.
 2. Pick a Layout and set how many and how far apart.
 3. Wire a ground model (a terrain or a shape) into Surface to stand the copies on it. Use Turn, Size and Color variety so they do not look alike.
-4. Wire the 3D Model output into a 3D Scene. Add the surface there too.
+4. Wire the 3D Model output into a 3D Scene. Add the surface there too. For boats, wire a Water Surface's Water into Water: each copy rides the waves on its own.
 
 ## Needs to be wired
 
@@ -48,6 +48,7 @@ Makes many copies of 3D Models: in a row, a grid, a ring, scattered or at places
 - **Keep at most** _(advanced)_: Stops after this many copies have found ground. Ask for more in Count than you keep, so the ones left out are replaced. 0 = off. Starts at 0. Goes from 0 to 20000, whole numbers only.
 - **Highest** _(advanced)_: No copies on ground above this height. 1000 = off. Starts at 1000. At least -10000000.
 - **Sink**: Pushes copies into the ground. Starts at 0. At least -1000000.
+- **Rocking** _(advanced)_: With Water wired: how much each copy tips with the slope of the waves. 0 = only goes up and down. Starts at 1. Goes from 0 to 2.
 - **View: turn** _(advanced)_: Which side it is seen from. Ignored when a Camera is wired in. Starts at 30 degrees. Goes from -180 to 180.
 - **View: height** _(advanced)_: How high the built-in camera looks down from. Ignored when a Camera is wired in. Starts at 28 degrees. Goes from -80 to 89.
 - **Frame X** _(advanced)_: Starts at 0.5 of the picture size (0 to 1). Goes from -0.5 to 1.5.
@@ -69,6 +70,7 @@ Makes many copies of 3D Models: in a row, a grid, a ring, scattered or at places
 - [Model](../wires/model.md) _(optional)_: A real 3D model made of meshes. Takes several wires.
 - [Surface](../wires/model.md) _(optional)_: A real 3D model made of meshes.
 - [Camera](../wires/camera.md) _(optional)_: A 3D camera: the point of view, field of view and what it carries with it.
+- [Water](../wires/water.md) _(optional)_: A water surface: its level, waves and tint.
 - [Size from](../wires/image.md) _(optional)_: A picture (one frame of a picture or video).
 
 ## Wires out

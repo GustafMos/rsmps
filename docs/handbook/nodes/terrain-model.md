@@ -30,6 +30,8 @@ Turns a terrain into a real 3D model made of triangles, so other 3D nodes can us
 - **Move X** _(advanced)_: Starts at 0. Goes from -50 to 50.
 - **Move Y** _(advanced)_: Up is positive. At 0 the lowest ground is at -1.5, as in Terrain 3D. Starts at 0. Goes from -20 to 20.
 - **Move Z** _(advanced)_: Starts at 0. Goes from -50 to 50.
+- **Edge slope** _(advanced)_: Slopes the land down to Edge height within this share of its four edges, so it does not end in mid air over a sea. 0 = off. Starts at 0. Goes from 0 to 0.5.
+- **Edge height** _(advanced)_: The terrain height the edges go down to: a little under the Sea level. Starts at 0. Goes from -0.3 to 1.6.
 - **Turn**: Walk around the land in the picture. Used only when no Camera is wired. Starts at 30 degrees. Goes from -180 to 180.
 - **Tilt**: How high you look from. 89 is straight down. Used only when no Camera is wired. Starts at 35 degrees. Goes from 3 to 89.
 - **Size in picture**: How big the land is in the picture. Used only when no Camera is wired. Starts at 1. Goes from 0.3 to 6.
