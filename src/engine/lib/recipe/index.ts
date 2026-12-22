@@ -11,7 +11,7 @@ export { recipeReference, EXAMPLES } from './reference';
 /** Run a recipe, loading the boolean engine first when it is needed. */
 export async function buildRecipe(text: string): Promise<RecipeResult> {
   const statements = parseRecipe(text);
-  const inPipe = (p: Pipe): boolean => (isCall(p.head) ? p.head.args.some(inExpr) : inExpr(p.head)) || p.ops.some(inCall);
+  const inPipe = (p: Pipe): boolean => (isCall(p.head) ? p.head.word === 'text' || p.head.args.some(inExpr) : inExpr(p.head)) || p.ops.some(inCall);
   const inCall = (c: Call): boolean => BOOLEAN_WORDS.includes(c.word) || c.args.some(inExpr);
   const inExpr = (e: Expr): boolean => e.t === 'pipe' && inPipe(e.pipe);
   if (statements.some((s) => inPipe(s.pipe))) await loadBooleans();

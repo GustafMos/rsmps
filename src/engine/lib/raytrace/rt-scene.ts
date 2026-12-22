@@ -484,6 +484,8 @@ export function packScene(realParts: readonly ModelPart[], opts: PackOptions = {
     }
     const tc = q.tint && q.tint.mode === 'tint' ? q.tint.color : null;
     const itint: [number, number, number, number] = q.catcher ? [1, 1, 1, q === groundPart ? Math.min(1, Math.max(0, g!.strength)) : 1] : tc ? [srgbToLin(tc[0]), srgbToLin(tc[1]), srgbToLin(tc[2]), tc[3]] : q.tint?.mode === 'override' ? [1, 1, 1, 1] : [1, 1, 1, 1];
+    // a copy's own shade (`ModelPart.vary`) multiplies whatever colour the material record ends up with
+    if (q.vary && !q.catcher) for (let k = 0; k < 3; k++) itint[k] *= srgbToLin(q.vary[k]);
     const M = q.matrix;
     const toScene = [M[0], M[4], M[8], M[12], M[1], M[5], M[9], M[13], M[2], M[6], M[10], M[14]];
     // scene-space box of the mesh box

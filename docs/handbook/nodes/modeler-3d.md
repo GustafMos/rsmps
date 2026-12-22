@@ -21,7 +21,8 @@ Build your own 3D shape: start from a cube, pick faces or edges on the picture a
 - **Start from**: Choices: Cube; Plane; Cylinder; Sphere; Recipe. Starts as Cube.
 - **Recipe** _(advanced)_: The shape written as text, for example box 1 1 1 | cut (cyl 0.3 2). Used when Start from is Recipe, until you edit the shape by hand. Start over goes back to it. Text, starting as "box 1 1 1 | bevel sharp 0.08 2".
 - **Smooth**: Rounds the shape off. Your edits are kept; set it back to 0 to see the blocky shape. Starts at 0. Goes from 0 to 3, whole numbers only.
-- **Shading**: Auto is flat (crisp facets) while Smooth is 0 and soft once Smooth is turned up. Choices: Auto; Flat; Smooth. Starts as Auto.
+- **Shading**: Auto is flat (crisp facets) while Smooth is 0 and soft once Smooth is turned up. Auto smooth rounds curved sides and keeps real edges crisp. Choices: Auto; Flat; Smooth; Auto smooth. Starts as Auto.
+- **Crease angle**: Faces that meet at more than this keep a crisp edge. Starts at 35 degrees. Goes from 0 to 180.
 - **Color**: Wire a picture here to wrap it around the shape, like a Material color map. Not used while a Material is wired in. A color, starting at #5999f2.
 - **Show edges**: Draws the edges of every face on top of the shape. A switch, off to start with.
 - **Edge color**: A color, starting at #000000.

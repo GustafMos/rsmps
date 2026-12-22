@@ -20,8 +20,10 @@ export interface Pos {
   column: number;
 }
 
+/** Shape words added later: a recipe that already used one of them as a name of its own keeps working. */
+export const LATER_WORDS = ['text', 'sweep', 'loft', 'blob', 'ground', 'sheet'];
 /** Words that start a pipeline. */
-export const HEAD_WORDS = ['box', 'cyl', 'cone', 'sphere', 'torus', 'tube', 'slab', 'lathe', 'pipe', 'rect', 'rrect', 'ellipse', 'poly', 'arc', 'path'];
+export const HEAD_WORDS = ['box', 'cyl', 'cone', 'sphere', 'torus', 'tube', 'slab', 'lathe', 'pipe', 'rect', 'rrect', 'ellipse', 'poly', 'arc', 'path', ...LATER_WORDS];
 
 export const MAX_TEXT = 20_000;
 export const MAX_LINES = 200;
@@ -30,6 +32,8 @@ export const MAX_DEPTH = 8;
 export type Expr =
   | (Pos & { t: 'num'; value: number })
   | (Pos & { t: 'ref'; name: string })
+  /** "text in quotes" */
+  | (Pos & { t: 'str'; value: string })
   | (Pos & { t: 'neg'; a: Expr })
   | (Pos & { t: 'bin'; op: '+' | '-' | '*' | '/'; a: Expr; b: Expr })
   /** `edges:top` */
@@ -56,7 +60,7 @@ export interface Statement extends Pos {
 export const isCall = (h: Call | Expr): h is Call => 'word' in h;
 
 interface Token extends Pos {
-  t: 'num' | 'word' | 'sym' | 'nl' | 'eof';
+  t: 'num' | 'word' | 'str' | 'sym' | 'nl' | 'eof';
   text: string;
   /** Whitespace (or a line start) right before / after: `a -b` is two arguments, `a - b` and `a-b` are a subtraction. */
   spaceBefore: boolean;
@@ -89,6 +93,13 @@ export function tokenize(text: string, hyphenWords: ReadonlySet<string>): Token[
       if (num) {
         push('num', num[0], i);
         i += num[0].length;
+        continue;
+      }
+      if (c === '"') {
+        const end = src.indexOf('"', i + 1);
+        if (end < 0) throw new RecipeError('this text has no closing quote', l + 1, i + 1);
+        push('str', src.slice(i, end + 1), i);
+        i = end + 1;
         continue;
       }
       let word = /^[A-Za-z_]\w*/.exec(src.slice(i))?.[0];
@@ -131,6 +142,8 @@ export function parse(text: string, hyphenWords: ReadonlySet<string>): Statement
   }
   let at = 0;
   let depth = 0;
+  const names = new Set<string>();
+  const isHead = (word: string) => HEAD_WORDS.includes(word) && !(LATER_WORDS.includes(word) && names.has(word));
   const peek = (n = 0) => tokens[Math.min(at + n, tokens.length - 1)];
   const next = () => tokens[Math.min(at++, tokens.length - 1)];
   const fail = (message: string, p: Pos): never => {
@@ -145,6 +158,7 @@ export function parse(text: string, hyphenWords: ReadonlySet<string>): Statement
   const primary = (): Expr => {
     const k = next();
     if (k.t === 'num') return { ...pos(k), t: 'num', value: Number(k.text) };
+    if (k.t === 'str') return { ...pos(k), t: 'str', value: k.text.slice(1, -1) };
     if (k.t === 'word') {
       if (peek().text === ':' && k.text === 'edges') {
         next();
@@ -153,7 +167,7 @@ export function parse(text: string, hyphenWords: ReadonlySet<string>): Statement
         depth--;
         return { ...pos(k), t: 'edges', of };
       }
-      if (HEAD_WORDS.includes(k.text)) fail(`"${k.text}" makes a shape; put brackets around it: (${k.text} ...)`, k);
+      if (isHead(k.text)) fail(`"${k.text}" makes a shape; put brackets around it: (${k.text} ...)`, k);
       return { ...pos(k), t: 'ref', name: k.text };
     }
     if (k.text === '-' || k.text === '+') {
@@ -165,7 +179,7 @@ export function parse(text: string, hyphenWords: ReadonlySet<string>): Statement
     if (k.text === '(') {
       deeper(k);
       let inner: Expr;
-      if (peek().t === 'word' && HEAD_WORDS.includes(peek().text)) inner = { ...pos(k), t: 'pipe', pipe: pipeline() };
+      if (peek().t === 'word' && isHead(peek().text)) inner = { ...pos(k), t: 'pipe', pipe: pipeline() };
       else {
         inner = sum();
         if (peek().text === '|') inner = { ...pos(k), t: 'pipe', pipe: pipeline(inner) };
@@ -225,7 +239,7 @@ export function parse(text: string, hyphenWords: ReadonlySet<string>): Statement
 
   const pipeline = (head?: Expr): Pipe => {
     const k = peek();
-    const h: Call | Expr = head ?? (k.t === 'word' && HEAD_WORDS.includes(k.text) ? call() : argument());
+    const h: Call | Expr = head ?? (k.t === 'word' && isHead(k.text) ? call() : argument());
     const p: Pipe = { ...pos(head ?? k), head: h, ops: [] };
     while (peek().text === '|') {
       next();
@@ -255,6 +269,7 @@ export function parse(text: string, hyphenWords: ReadonlySet<string>): Statement
       fail(`unexpected "${end.text}"`, end);
     }
     out.push({ ...pos(start), name, pipe });
+    if (name !== undefined) names.add(name);
   }
   return out;
 }

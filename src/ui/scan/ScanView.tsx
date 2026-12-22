@@ -11,6 +11,7 @@ import { PhoneScanLine, PhoneScanPanel } from './PhoneScanPanel';
 import { encodeSpriteJpeg, type PhoneScanController } from '../../io/phone-scan';
 import { analyzeOptionsOf } from './exportOptions';
 import { ScanEmpty } from './ScanEmpty';
+import { loadScanSamples } from './samples';
 import { ScanProgressBar } from './ScanProgress';
 import { ScanResultView } from './ScanResult';
 import { ScanHelp } from './ScanHelp';
@@ -232,6 +233,18 @@ export function ScanView() {
   const pickPhone = () => setPhoneOpen((o) => !o);
   const startOver = () => { replace(null); session.current = emptySession(); persist(); };
   const choose = () => fileIn.current?.click();
+  /** "Try sample sheets": the bundled photos go the same way as chosen ones. */
+  const trySample = async () => {
+    setBusy('Loading the sample sheets…');
+    let files: File[];
+    try {
+      files = await loadScanSamples();
+    } catch {
+      setBusy(null);
+      return ed.toast('Could not load the sample sheets. Check your connection and try again.', 'error');
+    }
+    await analyze(files);
+  };
   const first: MenuItem[] = [
     ...(result ? [{ label: 'Replace all photos…', onClick: choose, disabled: !!busy }] : []),
     { label: 'Use my phone\'s camera…', onClick: () => setPhoneOpen(true) },
@@ -266,7 +279,7 @@ export function ScanView() {
         {bar && <ScanProgressBar bar={bar} progress={progress} onCancel={() => abortRef.current?.abort()} />}
 
         {!result && !busy && !textureMode && (
-          <ScanEmpty over={over} phoneOpen={phoneOpen} onChoose={choose} onPhone={pickPhone} onBlank={() => ed.openDialog('blankSheets')} onTexture={() => setTextureMode(true)} onHelp={() => setHelp(true)} />
+          <ScanEmpty over={over} phoneOpen={phoneOpen} onChoose={choose} onSample={() => void trySample()} onPhone={pickPhone} onBlank={() => ed.openDialog('blankSheets')} onTexture={() => setTextureMode(true)} onHelp={() => setHelp(true)} />
         )}
 
         {result && (

@@ -32,10 +32,12 @@ A camera that flies along a Path, looking ahead or at a point you choose. Wire i
 
 - [Path](../wires/path.md) _(needed)_: A curve or route through space (drawn on the picture or a 3D path) that things can follow.
 - [Look at](../wires/motion.md) _(optional)_: Where a 3D object is and how it is turned (position, rotation, size).
+- [Focus on](../wires/motion.md) _(optional)_: Where a 3D object is and how it is turned (position, rotation, size).
 
 ## Wires out
 
 - [Camera](../wires/camera.md): A 3D camera: the point of view, field of view and what it carries with it.
+- [Focus distance](../wires/number.md): A single number.
 
 ## Connect next
 

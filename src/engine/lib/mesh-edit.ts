@@ -653,13 +653,15 @@ export function toGlb(m: EditMesh, color: [number, number, number, number]): Uin
  * vertices and its own normal (crisp facets); otherwise vertices are shared and normals averaged (soft). One material, white, so
  * the node's Color colours it. `wireIndices` lists the polygon edges (not triangle diagonals) for the edge overlay.
  */
-export function toParsedModel(m: EditMesh, opts: { smooth: number; flat: boolean }): ParsedModel {
+export function toParsedModel(m: EditMesh, opts: { smooth: number; flat: boolean; crease?: number }): ParsedModel {
   const s = smoothMesh(m, opts.smooth);
   const positions: number[] = [];
   const normals: number[] = [];
   const indices: number[] = [];
   const wire: number[] = [];
-  if (opts.flat) {
+  if (!opts.flat && opts.crease !== undefined) {
+    creased(s, opts.crease, positions, normals, indices, wire);
+  } else if (opts.flat) {
     for (let fi = 0; fi < s.f.length; fi++) {
       const f = s.f[fi];
       const nn = faceNormal(s, fi);
@@ -714,6 +716,84 @@ export function toParsedModel(m: EditMesh, opts: { smooth: number; flat: boolean
     notes: [],
     wireIndices: Uint32Array.from(wire),
   };
+}
+
+/**
+ * Auto smooth: corners share a normal only across faces that meet at less than `crease` degrees. Points at the same place are one point
+ * (booleans leave them unshared). Faces in one flat area count as ONE face, weighted by the area of all of it times the corner angle they
+ * take up together, so it makes no difference how a flat side is cut into slivers.
+ */
+function creased(s: EditMesh, crease: number, positions: number[], normals: number[], indices: number[], wire: number[]): void {
+  const n = s.v.length / 3;
+  const lo = [Infinity, Infinity, Infinity];
+  const hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < s.v.length; i++) {
+    lo[i % 3] = Math.min(lo[i % 3], s.v[i]);
+    hi[i % 3] = Math.max(hi[i % 3], s.v[i]);
+  }
+  const step = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2], 1e-9) * 1e-5;
+  const seen = new Map<string, number>();
+  const weld = Array.from({ length: n }, (_, i) => {
+    const key = `${Math.round(s.v[i * 3] / step)},${Math.round(s.v[i * 3 + 1] / step)},${Math.round(s.v[i * 3 + 2] / step)}`;
+    let at = seen.get(key);
+    if (at === undefined) seen.set(key, (at = i));
+    return at;
+  });
+  const face = s.f.map((_, fi) => faceNormal(s, fi));
+  const areas = s.f.map((_, fi) => faceArea(s, fi));
+  // flat areas: neighbours that look the same way are one
+  const parent = s.f.map((_, i) => i);
+  const root = (i: number): number => (parent[i] === i ? i : (parent[i] = root(parent[i])));
+  const edges = new Map<string, number>();
+  s.f.forEach((f, fi) => {
+    for (let k = 0; k < f.length; k++) {
+      const a = weld[f[k]], b = weld[f[(k + 1) % f.length]];
+      const key = a < b ? `${a}-${b}` : `${b}-${a}`;
+      const other = edges.get(key);
+      if (other === undefined) edges.set(key, fi);
+      else if (face[fi][0] * face[other][0] + face[fi][1] * face[other][1] + face[fi][2] * face[other][2] > 0.99996) parent[root(fi)] = root(other);
+    }
+  });
+  const patch = new Array<number>(s.f.length).fill(0);
+  s.f.forEach((_, fi) => (patch[root(fi)] += areas[fi]));
+  // at every point: the flat areas that meet there, with the angle each takes up
+  const at = new Map<number, Map<number, number>>();
+  s.f.forEach((f, fi) => {
+    f.forEach((v, k) => {
+      const p = [s.v[v * 3], s.v[v * 3 + 1], s.v[v * 3 + 2]];
+      const [u, w] = [f[(k + f.length - 1) % f.length], f[(k + 1) % f.length]].map((j) => unit([s.v[j * 3] - p[0], s.v[j * 3 + 1] - p[1], s.v[j * 3 + 2] - p[2]]));
+      const angle = Math.acos(Math.max(-1, Math.min(1, u[0] * w[0] + u[1] * w[1] + u[2] * w[2])));
+      let here = at.get(weld[v]);
+      if (!here) at.set(weld[v], (here = new Map()));
+      here.set(root(fi), (here.get(root(fi)) ?? 0) + angle);
+    });
+  });
+  const cos = Math.cos((crease * Math.PI) / 180) - 1e-6;
+  const made = new Map<string, number>();
+  s.f.forEach((f, fi) => {
+    const corner = f.map((v) => {
+      const here = [...at.get(weld[v])!];
+      // a sliver with no area of its own has no direction to trust: it takes the biggest neighbour's
+      let own = face[root(fi)];
+      if (areas[fi] < step * step) own = face[here.reduce((a, b) => (patch[b[0]] > patch[a[0]] ? b : a))[0]];
+      const sum: V3 = [0, 0, 0];
+      for (const [r, angle] of here) {
+        if (own[0] * face[r][0] + own[1] * face[r][1] + own[2] * face[r][2] < cos) continue;
+        for (let i = 0; i < 3; i++) sum[i] += face[r][i] * patch[r] * angle;
+      }
+      const nn = Math.hypot(...sum) > 0 ? unit(sum) : own;
+      const key = `${weld[v]},${Math.round(nn[0] * 1e4)},${Math.round(nn[1] * 1e4)},${Math.round(nn[2] * 1e4)}`;
+      let id = made.get(key);
+      if (id === undefined) {
+        made.set(key, (id = positions.length / 3));
+        positions.push(s.v[v * 3], s.v[v * 3 + 1], s.v[v * 3 + 2]);
+        normals.push(nn[0], nn[1], nn[2]);
+      }
+      return id;
+    });
+    for (const [a, b, c] of chunks(triangulateFace(s, fi))) indices.push(corner[f.indexOf(a)], corner[f.indexOf(b)], corner[f.indexOf(c)]);
+    for (let k = 0; k < f.length; k++) wire.push(corner[k], corner[(k + 1) % f.length]);
+  });
 }
 
 function* chunks(a: number[]): Generator<[number, number, number]> {

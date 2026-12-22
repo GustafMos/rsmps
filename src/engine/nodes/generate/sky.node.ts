@@ -66,7 +66,13 @@ export default defineNode({
       });
     } else {
       const choice = SKY_CHOICES.find((c) => c.id === p.sky) ?? SKY_CHOICES[0];
-      data = await skyData(choice.id, () => loadBuiltInSky(choice));
+      const app = ctx.host.appFile?.bind(ctx.host);
+      const read = app && (async (file: string) => {
+        const bytes = await app(`skies/${file}`);
+        if (!bytes) throw new Error(`The sky "${choice.label}" could not be loaded (file not found).`);
+        return bytes;
+      });
+      data = await skyData(choice.id, () => loadBuiltInSky(choice, read));
     }
     const sky = skyValue(ctx.gpu, data, p.brightness, p.turn);
     let image = null;

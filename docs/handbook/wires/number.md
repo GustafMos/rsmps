@@ -14,19 +14,21 @@ Wire a number into the small socket beside a setting to make that setting follow
 
 A wire joins an output to an input of the same type. Sockets are colored by type, and the app refuses a wire that does not fit.
 
-## Nodes that make number (54)
+## Nodes that make number (56)
 
 - [Envelope Follower](../nodes/audio-level.md)
 - [Beat Detector](../nodes/beat-detect.md)
 - [MIDI Trigger](../nodes/midi-trigger.md)
 - [MIDI to Numbers](../nodes/midi-value.md)
 - [Follow Path](../nodes/follow-path.md)
+- [Path Camera](../nodes/path-camera.md)
 - [Arena Walker](../nodes/arena-walker.md)
 - [Game Timer](../nodes/game-timer.md)
 - [Gem Drops](../nodes/gem-drops.md)
 - [Health](../nodes/health.md)
 - [Horde](../nodes/horde.md)
 - [Voxel World](../nodes/block-world.md)
+- [3D Camera](../nodes/camera.md)
 - [Physics](../nodes/physics.md)
 - [Pickups](../nodes/pickups.md)
 - [Subtitles](../nodes/subtitles.md)

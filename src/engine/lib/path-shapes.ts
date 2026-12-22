@@ -2,7 +2,7 @@
 import type { PathValue, Vec3 } from '../types';
 import { PATH_SAMPLES, resampleEven } from './path';
 
-export type PathShape = 'circle' | 'oval' | 'eight' | 'spiral' | 'wave' | 'line' | 'square';
+export type PathShape = 'circle' | 'oval' | 'eight' | 'spiral' | 'wave' | 'line' | 'square' | 'points';
 
 export interface ShapeOptions {
   size: number;
@@ -96,4 +96,108 @@ export function liftPath(src: PathValue, size: number, raise: number): PathValue
   const k = Math.max(0.01, size) / 4;
   const pts = src.pts.map((p): Vec3 => [p[0] * k, p[1] * k + raise, p[2] * k]);
   return { kind: 'path', pts, closed: src.closed, length: src.length * k };
+}
+
+/** The most points the "Points" shape takes. */
+export const MAX_PATH_POINTS = 512;
+const PER_SEGMENT = 24;
+
+/**
+ * Points typed as text: rows of `x, y, z` (new lines or `;`), or a JSON array of [x, y, z]. Rows that are not three numbers are skipped,
+ * a point repeated in a row counts once, at most `MAX_PATH_POINTS`.
+ */
+export function parsePathPoints(text: unknown): Vec3[] {
+  let rows: unknown[] = [];
+  const s = typeof text === 'string' ? text.trim() : '';
+  if (Array.isArray(text)) rows = text;
+  else if (s.startsWith('[')) {
+    try {
+      const v: unknown = JSON.parse(s);
+      if (Array.isArray(v)) rows = v;
+    } catch {
+      rows = [];
+    }
+  }
+  if (!rows.length && s) rows = s.split(/[\n;]+/).map((r) => r.split(/[\s,()[\]]+/).filter(Boolean).map(Number));
+  const out: Vec3[] = [];
+  for (const r of rows) {
+    if (!Array.isArray(r) || r.length < 3 || !r.slice(0, 3).every((v) => typeof v === 'number' && Number.isFinite(v))) continue;
+    const p: Vec3 = [r[0] as number, r[1] as number, r[2] as number];
+    const last = out[out.length - 1];
+    if (last && Math.hypot(p[0] - last[0], p[1] - last[1], p[2] - last[2]) < 1e-6) continue;
+    if (out.push(p) >= MAX_PATH_POINTS) break;
+  }
+  return out;
+}
+
+const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const len = (a: Vec3) => Math.hypot(a[0], a[1], a[2]);
+const scale = (a: Vec3, k: number): Vec3 => [a[0] * k, a[1] * k, a[2] * k];
+const unit = (a: Vec3): Vec3 => scale(a, 1 / (len(a) || 1));
+
+/**
+ * A smooth curve through the points: centripetal Catmull-Rom, with two rules so that a ramp does not overshoot. A straight run (three points in a
+ * line) stays straight and the curve leaves it along the run; an open end carries on the circle its neighbour is on (a quarter pipe's top that
+ * starts at a point stays vertical there). `smooth` 0 = straight lines between the points, 1 = the whole curve.
+ */
+export function smoothThrough(points: Vec3[], closed: boolean, smooth: number): Vec3[] {
+  const n = points.length;
+  const k = Math.min(1, Math.max(0, smooth));
+  if (n < 3 || k === 0) return points;
+  const ring = closed && n > 2;
+  const at = (i: number) => points[((i % n) + n) % n];
+  const dir = (i: number) => unit(sub(at(i + 1), at(i))); // direction of segment i (i -> i + 1)
+  const has = (i: number) => ring || (i >= 0 && i < n - 1); // does segment i exist
+  const same = (a: number, b: number) => has(a) && has(b) && len(sub(dir(a), dir(b))) < 0.01;
+  // a segment that keeps a coordinate (a floor, a wall) keeps it: the curve arrives level / upright. Not across a hump, which stays round.
+  const step = (i: number, c: number) => (has(i) ? at(i + 1)[c] - at(i)[c] : 0);
+  const flat = (i: number, c: number) => has(i) && Math.abs(step(i, c)) <= 1e-4 * len(sub(at(i + 1), at(i))) && step(i - 1, c) * step(i + 1, c) >= 0;
+  const level = (t: Vec3, i: number): Vec3 => {
+    const v = t.map((x, c) => (flat(i - 1, c) || flat(i, c) ? 0 : x)) as Vec3;
+    return len(v) > 1e-6 ? unit(v) : t;
+  };
+  // the direction of the curve at every point (null = the end of an open path, filled below)
+  const tangent: (Vec3 | null)[] = points.map((_, i) => {
+    if (!ring && (i === 0 || i === n - 1)) return null;
+    const before = same(i - 1, i - 2), after = same(i, i + 1);
+    if (before && !after) return dir(i - 1); // leaving a straight run
+    if (after && !before) return dir(i);
+    const a = Math.sqrt(len(sub(at(i), at(i - 1)))), b = Math.sqrt(len(sub(at(i + 1), at(i))));
+    const m = sub(scale(sub(at(i), at(i - 1)), b / (a * (a + b))), scale(sub(at(i), at(i + 1)), a / (b * (a + b))));
+    return level(len(m) > 1e-9 ? unit(m) : dir(i), i);
+  });
+  if (!ring) {
+    // an end: the chord mirrored past the neighbour's direction (the two ends of an arc make the same angle with its chord)
+    const mirror = (chord: Vec3, t: Vec3): Vec3 => sub(scale(chord, 2 * (chord[0] * t[0] + chord[1] * t[1] + chord[2] * t[2])), t);
+    tangent[0] = mirror(dir(0), tangent[1]!);
+    tangent[n - 1] = mirror(dir(n - 2), tangent[n - 2]!);
+  }
+  const out: Vec3[] = [];
+  const segs = ring ? n : n - 1;
+  for (let i = 0; i < segs; i++) {
+    const p0 = at(i), p1 = at(i + 1);
+    const d = len(sub(p1, p0));
+    // a segment inside a straight run stays a straight line
+    const straight = same(i, i - 1) || same(i, i + 1);
+    const m0 = scale(straight ? dir(i) : tangent[i]!, d);
+    const m1 = scale(straight ? dir(i) : tangent[(i + 1) % n]!, d);
+    for (let j = 0; j < PER_SEGMENT; j++) {
+      const u = j / PER_SEGMENT, u2 = u * u, u3 = u2 * u;
+      out.push(p0.map((v, c) => {
+        const h = (2 * u3 - 3 * u2 + 1) * v + (u3 - 2 * u2 + u) * m0[c] + (-2 * u3 + 3 * u2) * p1[c] + (u3 - u2) * m1[c];
+        const line = v + (p1[c] - v) * u;
+        return line + (h - line) * k;
+      }) as Vec3);
+    }
+  }
+  if (!ring) out.push([...points[n - 1]] as Vec3);
+  return out;
+}
+
+/** The path of the "Points" shape. */
+export function pointsPath(points: Vec3[], closed: boolean, smooth: number): PathValue {
+  if (!points.length) return { kind: 'path', pts: [], closed: false, length: 0 };
+  const isClosed = closed && points.length > 2;
+  // enough samples that the given points and sharp corners survive the even spacing
+  return pathOf(smoothThrough(points, isClosed, smooth), isClosed, Math.min(2048, Math.max(PATH_SAMPLES * 2, points.length * 8)));
 }

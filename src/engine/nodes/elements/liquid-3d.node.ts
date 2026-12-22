@@ -3,11 +3,11 @@ import { simpleCamera } from '../../lib/gen-camera';
 import { applyCameraLight } from '../../lib/gen-3d';
 import { renderLiquid, LIQUID_LOOKS, type LiquidLook, type Rgb } from '../../lib/liquid/render';
 import { CPU_MAX_PARTICLES, canRunLiquidOnGpu, liquidGpuStatus, makeLiquidGpuRun } from '../../lib/liquid/gpu-sim';
-import { getLiquidRun, rainBorn, RAIN_SPEED, type LiquidContainer, type LiquidRunLike, type LiquidSpec, type LiquidStart } from '../../lib/liquid/sim';
+import { getLiquidRun, rainAir, rainBorn, type LiquidContainer, type LiquidRunLike, type LiquidSpec, type LiquidStart } from '../../lib/liquid/sim';
 import { liquidPart, modelValue } from '../../lib/model-value';
 import { collidersFromModels, shiftColliders, MAX_FLOATERS, normalizeFloaters, BODY_V4 } from '../../lib/liquid/colliders';
 import { prepareFeed } from '../../lib/liquid/feed';
-import { rainStreaks } from '../../lib/liquid/streaks';
+import { rainStreaks, STREAK_WIDTH, type RainPicture } from '../../lib/liquid/streaks';
 import { eulerFromQuat } from '../../lib/physics/rotation';
 import type { CameraValue, ModelValue, MotionValue, OutputDef } from '../../types';
 
@@ -39,16 +39,16 @@ const isBox = (p: Record<string, unknown>) => p.container === 'box';
 const hasArea = (p: Record<string, unknown>) => isBox(p) || p.start === 'rain';
 /** Rain that has fallen this far under the floor height is not drawn (it would only stretch the surface's grid). */
 const RAIN_GONE = 1;
-/** Rain is drawn a little thinner than its particle spacing, so the drops and streaks stay fine. */
-const RAIN_THIN = 0.7;
+/** Rain's beads are drawn smaller than its particle spacing, so they stay fine. */
+const RAIN_THIN = 0.62;
 /** What is drawn of a frame of rain, kept so that the same frame is the same array (the 3D Scene caches by it). */
-const rainSeen = new WeakMap<Float32Array, { key: string; out: Float32Array }>();
-function rainInSight(run: LiquidRunLike, cur: Float32Array, prev: Float32Array, frame: number): Float32Array {
+const rainSeen = new WeakMap<Float32Array, { key: string; out: RainPicture }>();
+function rainInSight(run: LiquidRunLike, cur: Float32Array, prev: Float32Array, frame: number): RainPicture {
   const s = run.spec;
   const key = `${frame} ${s.floor}`;
   const hit = rainSeen.get(cur);
   if (hit && hit.key === key) return hit.out;
-  const out = rainStreaks({ cur, prev, spacing: run.spacing, frameSeconds: 1 / Math.max(1, s.fps), bornBefore: rainBorn(s, s.count, Math.max(0, frame - 1)), born: rainBorn(s, s.count, frame), cap: s.count, birthSpeed: RAIN_SPEED, lowest: s.floor - RAIN_GONE });
+  const out = rainStreaks({ cur, prev, spacing: run.spacing, frameSeconds: 1 / Math.max(1, s.fps), bornBefore: rainBorn(s, s.count, Math.max(0, frame - 1)), born: rainBorn(s, s.count, frame), cap: s.count, birth: rainAir(s).birth, lowest: s.floor - RAIN_GONE });
   rainSeen.set(cur, { key, out });
   return out;
 }
@@ -69,10 +69,10 @@ export default defineNode({
   guide: {
     does: 'A real 3D liquid that pours, splashes and settles into a pool, drawn as glossy water (or honey, slime, lava, milk). It pours as soon as you add it, with nothing wired.',
     steps: [
-      'Add it. Water already pours from above into an invisible box on the floor (y = -1, where a default 3D Object stands). Pick a Look (Water, Honey, Slime, Lava, Milk) and a Start (Pour from above, Drop a blob, Dam break, Rain). Rain falls over the whole box the entire time, as small drops that streak while they fall and bead on things; Amount sets how much falls.',
+      'Add it. Water already pours from above into an invisible box on the floor (y = -1, where a default 3D Object stands). Pick a Look (Water, Honey, Slime, Lava, Milk) and a Start (Pour from above, Drop a blob, Dam break, Rain). Rain falls over the whole box the entire time, as thin streaks that bead on things and run down upright sides; Amount sets how much falls and Slant makes wind drive it.',
       'Amount is how much liquid. Container sets what holds it: a box, just the open floor, or nothing. Quality sets how many particles it uses: Phone-friendly is light enough for real time. Calculate on chooses the graphics card (fast) or the processor (slower, works everywhere).',
       'To see it from another angle, wire a Camera into Camera; to layer it with 3D Objects or a Water Surface, put them in a Stack with the same Camera. Or press Put in a 3D Scene: the scene draws it with its own Camera, Sky and light, and Position X, Y and Z move the liquid\'s box. A 360 sky picture in Sky picture changes what it reflects.',
-      'To make a 3D Object float or sink in it, select the object and choose Floats or Sinks under Put in liquid. Liquid flows around it wires the object\'s 3D Model into Things in the liquid: the liquid meets the real shape of up to 8 parts, further parts and plain boxes count as boxes (up to 32), posed characters as capsules. Rain on it (on a 3D Object, 3D Modeler or 3D Scene) sets up rain over your models in one press. A liquid cannot loop: it starts again every loop, like Physics. Start at delays the pour.',
+      'To make a 3D Object float or sink in it, select the object and choose Floats or Sinks under Put in liquid. Liquid flows around it wires the object\'s 3D Model into Things in the liquid: the liquid meets the real shape of up to 32 parts (the largest), further parts and plain boxes count as boxes (up to 32), posed characters as capsules. Rain on it (on a 3D Object, 3D Modeler or 3D Scene) sets up rain over your models in one press. A liquid cannot loop: it starts again every loop, like Physics. Start at delays the pour.',
     ],
     seeAlso: ['object-3d', 'water-surface', 'physics', 'fluid-2d'],
   },
@@ -107,6 +107,8 @@ export default defineNode({
       ],
     },
     amount: { type: 'number', default: 1, min: 0.2, max: 3, step: 0.01, label: 'Amount', hint: 'How much liquid there is. 1 fills the default box about a quarter full. The same number of particles is spread over more or less liquid, so it stays smooth. For Rain it is how much falls at once; the drops stay small.' },
+    slant: { type: 'number', default: 0, min: 0, max: 60, step: 1, unit: 'deg', label: 'Slant', group: 'Rain', hint: 'How far the rain leans, as in wind. 0 falls straight down. Slanted rain hits upright things, like the lenses of glasses.', visibleIf: (p) => p.start === 'rain' },
+    slantDir: { advanced: true, type: 'number', default: 0, min: -180, max: 180, step: 1, unit: 'deg', label: 'Slant direction', group: 'Rain', hint: 'Which way the wind blows the rain. 0 is away from you, 90 to the right, -90 to the left, 180 toward you.', visibleIf: (p) => p.start === 'rain' && (p.slant as number) > 0 },
     pourX: { advanced: true, type: 'number', default: 0, min: -10, max: 10, step: 0.01, scrubSpan: 4, label: 'Pour X', group: 'Pour', hint: 'Where the stream or blob is: left and right. 0 is the middle of the box.', visibleIf: isBlobOrPour },
     pourZ: { advanced: true, type: 'number', default: 0, min: -10, max: 10, step: 0.01, scrubSpan: 4, label: 'Pour Z', group: 'Pour', hint: 'Where the stream or blob is: toward or away from the camera (away is positive).', visibleIf: isBlobOrPour },
     pourHeight: { advanced: true, type: 'number', default: 2, min: 0.3, max: 10, softMax: 5, step: 0.01, scrubSpan: 4, label: 'Height', group: 'Pour', hint: 'How high above the floor the stream starts, or the blob hangs.', visibleIf: isBlobOrPour },
@@ -166,8 +168,9 @@ export default defineNode({
       absent: 'box', // a liquid saved before this setting keeps its flow
       label: 'Shape of things',
       group: 'Physics',
-      hint: 'What the liquid meets of the things wired in. Real shape: it flows through holes and round curves (up to 8 parts). Boxes: a simple box round each part.',
+      hint: 'What the liquid meets of the things wired in. Real shape: it flows through holes and round curves (up to 32 parts). Boxes: a simple box round each part.',
       showWhenWired: 'things',
+      visibleIf: (p) => p.start !== 'rain',
       options: [
         { value: 'real', label: 'Real shape' },
         { value: 'box', label: 'Boxes' },
@@ -235,6 +238,7 @@ export default defineNode({
       // rain's drop size comes from the area, its Amount is how much falls (flow)
       volume: p.start === 'rain' ? 0 : r3(2.4 * (p.amount as number)),
       ...(p.start === 'rain' ? { flow: r3(p.amount as number) } : {}),
+      ...(p.start === 'rain' && (p.slant as number) > 0 ? { slant: r3(p.slant as number), slantDir: r3(p.slantDir as number) } : {}),
       pour: [r3(p.pourX as number), r3(p.pourZ as number)],
       height: r3(p.pourHeight as number),
       container: p.container as LiquidContainer,
@@ -258,7 +262,8 @@ export default defineNode({
     const k = Math.max(0, frame - Math.round((p.startAt as number) * fps));
     // the solid things wired in: now, and at another frame of the run (asked for at that time)
     const place: [number, number, number] = [(p.posX as number) || 0, (p.posY as number) || 0, (p.posZ as number) || 0];
-    const realShapes = p.thingsShape !== 'box';
+    // rain always lands on the thing itself: on boxes it would lie on air (and no rain is older than the setting's old meaning)
+    const realShapes = p.start === 'rain' || p.thingsShape !== 'box';
     const currentSet = shiftColliders(collidersFromModels((ctx.in.things as ModelValue[] | undefined) ?? [], realShapes), place);
     const wires = ((ctx.in.things as ModelValue[] | undefined) ?? []).length;
     const startFrame = Math.round((p.startAt as number) * fps);
@@ -314,7 +319,12 @@ export default defineNode({
       run = getLiquidRun(spec);
       positions = await fetch(run);
     }
-    if (before) positions = rainInSight(run, positions, before, k);
+    let streaks: { data: Float32Array; width: number } | undefined;
+    if (before) {
+      const seen = rainInSight(run, positions, before, k);
+      positions = seen.drops;
+      streaks = { data: seen.streaks, width: run.spacing * STREAK_WIDTH };
+    }
     // where each floating thing is now: the Motion wire of the object it belongs to
     const out: Record<string, unknown> = {};
     const bodies = floaters.length ? run.bodies(k) : null;
@@ -343,6 +353,7 @@ export default defineNode({
       skyTop: [0.16, 0.4, 0.88],
       skyHorizon: [0.92, 0.96, 1],
       wantDepth: ctx.wants('depth'),
+      streaks,
     });
     let model = null;
     if (ctx.wants('model')) {
@@ -350,7 +361,7 @@ export default defineNode({
       const w = spec.container === 'box' || rain ? spec.boxW / 2 : 2;
       const d = spec.container === 'box' || rain ? spec.boxD / 2 : 2;
       const top = spec.floor + (rain ? Math.max(1.5, spec.height + 0.2) : 1.5);
-      model = modelValue([liquidPart({ positions, spacing: drawn, look, box: { min: [-w, spec.floor, -d], max: [w, top, d] } }, place)]);
+      model = modelValue([liquidPart({ positions, spacing: drawn, look, ...(streaks ? { streaks } : {}), box: { min: [-w, spec.floor, -d], max: [w, top, d] } }, place)]);
     }
     return { image, depth, model, ...out } as never;
   },
