@@ -1754,6 +1754,8 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
   holdLive(input: keyof I, pictures: number): void;
   /** How many pictures behind the live sources of this input really are in this evaluation (0 when none is held). */
   liveHeld(input: keyof I): number;
+  /** For a live source wired into `input`: the stamp of its newest picture and of the one shown (held), and which drawing of the graph this is. */
+  liveStamps(input: keyof I): { newest: string; shown: string; view: string } | undefined;
   /** Counts evaluations: the same number twice is the same picture. */
   readonly pictureNumber: number;
   /**

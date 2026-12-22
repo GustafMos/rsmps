@@ -196,11 +196,20 @@ also proves the WGSL is valid.
 - **Held live pictures.** A live tracker (`createLiveTracker`) is some pictures behind, so it asks for the live sources wired into it to be shown
   that late: `ctx.holdLive(input, tracker.lag(path))`, on every render (`lib/live-hold.ts` `runHeld`; setting `holdPicture`, on by default). The
   engine keeps the source's results (in the live-history rings) and answers with the one from that many pictures ago, from the next evaluation on,
-  everywhere the source is shown; an ask not repeated for 30 evaluations is forgotten. A tracker's picture input is flagged `freshLive`:
-  `ctx.in` is the held picture (draw outputs from it), `ctx.newest(input)` the newest (look for things in it), evaluated in a `fresh` scope.
-  `ctx.liveHeld(input)` says how far behind the shown picture is, and the tracker takes the finished result found nearest to it. One job runs at
-  a time, so a finder that takes k pictures has a result for every k-th one only: the others are up to k - 1 off (not k to 2k - 1 as without the
-  hold). Never in 'final' quality, and only at the present.
+  in every drawing that runs one of the askers (a thumbnail of the camera alone shows the newest and takes no place in the ring); an ask not
+  repeated for 30 evaluations is forgotten. A tracker's picture input is flagged `freshLive`: `ctx.in` is the held picture (draw outputs from
+  it), `ctx.newest(input)` the newest (look for things in it), evaluated in a `fresh` scope. A picture is named by the source's `liveTick`
+  stamp (`ctx.liveStamps(input)`: newest, shown, and which drawing size): the tracker starts a job for every new picture (several in flight) and
+  takes the result found in exactly the shown one, so the offset is zero; the price is that the picture is as late as the finder is (1 to 4
+  pictures for a fast one, at most `MAX_HOLD` = 8, the largest of the last 90 lags, so it rarely changes). A finder that cannot keep up (its
+  queue grows, or it takes longer than the hold can cover) goes back to one job at a time and the nearest result is used (counted:
+  `tracker.stats(key)`). With the setting off: one job at a time, the newest result, the picture never late. Never in 'final' quality, and only
+  at the present. Delayed wires (`previous`) are not held: they look at the frame before.
+  A live source's own texture is never overwritten while the engine still holds it (`Gpu.sharedByOthers`, `io/live.ts`): otherwise a held
+  picture would silently show the newest.
+- **Person Mask is steadied** (`lib/mask-steady.ts`, CPU, on the 256 px mask, in picture order): flicker blended, one- or two-result dropouts inside
+  the person bridged, small holes filled (settings Steady, Fill holes; 0 = the model as it is). Live playback carries on from the previous
+  picture; an export carries on only from the frame before and starts over after a jump, so the same range exports the same.
 - Batch: the graph runs once per item. `media-in` picks its asset by `ctx.item.index`. Nodes never
   see lists of images.
 - Proxy: during playback the engine may run at reduced resolution. Nodes need do nothing: sources
