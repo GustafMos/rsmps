@@ -21,6 +21,8 @@ export interface SeaOptions {
   half: number;
   /** Where the triangles are smallest (scene x, z). */
   focus: [number, number];
+  /** Where it is seen from (scene units): far water gives up its own colour to what it mirrors. */
+  eye?: readonly [number, number, number];
   deep: Rgb;
   shallow: Rgb;
   sky: { top: Rgb; horizon: Rgb };
@@ -101,9 +103,15 @@ export function seaMesh(o: SeaOptions): ParsedModel {
         foam = smooth(thr, thr + 0.3, h / (H * 0.72) + (nz - 0.5) * 0.7) * 0.8;
       }
       const c = (j * n + i) * 4;
+      // seen at a low angle water mirrors nearly everything: without this the body colour adds to the reflection and the horizon glows
+      let own = 1;
+      if (o.eye) {
+        const up = Math.max(0, o.eye[1] - o.level) / (Math.hypot(o.eye[0] - x, o.eye[1] - o.level, o.eye[2] - z) || 1);
+        own = 1 - (0.02 + 0.98 * (1 - up) ** 5);
+      }
       for (let q = 0; q < 3; q++) {
-        const body = o.deep[q] + (o.shallow[q] - o.deep[q]) * mix;
-        colors[c + q] = Math.round(255 * (body + ([0.93, 0.96, 0.98][q] - body) * foam));
+        const body = (o.deep[q] + (o.shallow[q] - o.deep[q]) * mix) * own;
+        colors[c + q] = Math.round(255 * (body + ([0.93, 0.96, 0.98][q] - body) * foam * own));
       }
       colors[c + 3] = 255;
     }

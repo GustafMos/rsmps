@@ -59,6 +59,26 @@ const hexRgb = (hex: string): [number, number, number] => [1, 3, 5].map((i) => r
 const lighten = (hex: string, t: number): string => `#${hexRgb(hex).map((v) => Math.round((v + (1 - v) * t) * 255).toString(16).padStart(2, '0')).join('')}`;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
+/** The sRGB value a Sky picture needs so that, after the 3D Scene's filmic tone map, the sky shows `shown`. */
+function skyInput(shown: number): number {
+  const t = shown <= 0.04045 ? shown / 12.92 : ((shown + 0.055) / 1.055) ** 2.4;
+  const [a, b, c] = [2.51 - 2.43 * t, 0.03 - 0.59 * t, -0.14 * t];
+  const x = clamp((-b + Math.sqrt(b * b - 4 * a * c)) / (2 * a), 0, 1);
+  return r4(x <= 0.0031308 ? x * 12.92 : 1.055 * x ** (1 / 2.4) - 0.055);
+}
+
+/** Colour stops of a 360 sky picture, zenith to nadir: the top colour overhead, the bottom colour at the horizon, darker below. */
+export function skyStops(backdrop: string[]): [number, number, number][] {
+  const top = hexRgb(backdrop[0]);
+  const low = hexRgb(backdrop[backdrop.length - 1]);
+  return Array.from({ length: 17 }, (_, i) => {
+    // height above the horizon, 1 = straight up, -1 = straight down; most of the blend happens low, where a camera looks
+    const h = 1 - i / 8;
+    const c = h >= 0 ? low.map((v, k) => v + (top[k] - v) * h ** 0.5) : low.map((v) => v * (1 - 0.65 * Math.min(1, -h * 3)));
+    return c.map(skyInput) as [number, number, number];
+  });
+}
+
 /** Camera distance that keeps every corner of the box in the picture, seen from these angles. */
 export function distanceFor(half: V3, azimuth: number, elevation: number, fov: number, aspect: number): number {
   const az = (azimuth * Math.PI) / 180;
@@ -227,8 +247,16 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
   if (watched) wire(`${watched}.motion -> ${camId}.lookAt`);
 
   // sky, sea, the 3D Scene
-  const skyDef = typeof input.sky === 'string' ? { sky: input.sky } : (input.sky ?? { sky: input.light ?? 'studio' });
-  const sky = skyDef.sky === 'none' ? null : addNode(b, 'sky', 'sky', { sky: skyDef.sky ?? 'studio', ...(skyDef.brightness !== undefined ? { brightness: skyDef.brightness } : {}), ...(skyDef.turn !== undefined ? { turn: skyDef.turn } : {}) }).id;
+  const backdrop = input.backdrop === undefined ? null : [input.backdrop].flat();
+  const given = typeof input.sky === 'string' ? { sky: input.sky } : (input.sky ?? {});
+  // a sea mirrors the sky: with backdrop colours and no sky of its own, those colours are the sky all round
+  const skyDef = { ...given, sky: given.sky ?? (backdrop && input.sea ? 'backdrop' : (input.light ?? 'studio')) };
+  const painted = skyDef.sky === 'backdrop' && !!backdrop;
+  const sky = skyDef.sky === 'none' ? null : addNode(b, 'sky', 'sky', { sky: painted ? 'own' : skyDef.sky === 'backdrop' ? 'studio' : skyDef.sky, ...(skyDef.brightness !== undefined ? { brightness: skyDef.brightness } : {}), ...(skyDef.turn !== undefined ? { turn: skyDef.turn } : {}) }).id;
+  if (painted) {
+    const g = addNode(b, 'sky_colours', 'gradient', { colors: skyStops(backdrop!) }).id;
+    wire(`${g}.image -> ${sky}.picture`);
+  }
   const sun = input.sun;
   if (sun?.color) b.warnings.push('sun.color: the sun has no colour of its own (use an area light with a colour); it is left out');
   let water: string | null = null;
@@ -269,14 +297,13 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
     for (const m of models) wire(`${m}.model -> ${jelly}.model`);
     things = [jelly];
   }
-  const backdrop = input.backdrop === undefined ? null : [input.backdrop].flat();
   const scene = addNode(b, 'scene', 'scene-3d', {
     shadows: true,
     ...(input.raytraced ? { raytraced: true } : {}),
     ...(input.ambient !== undefined ? { ambient: clamp(input.ambient, 0, 1) } : {}),
     ...(sun?.strength !== undefined ? { sun: clamp(sun.strength, 0, 1) } : {}),
     ...(sun?.from ? { lightAzimuth: clamp(sun.from[0], -180, 180), lightElevation: clamp(sun.from[1], -90, 90) } : {}),
-    ...(backdrop && sky ? { skyBehind: false } : {}),
+    ...(backdrop && sky && !painted ? { skyBehind: false } : {}),
   }).id;
   for (const id of [...things, ...(water ? [water] : []), ...loose]) wire(`${id}.model -> ${scene}.models`);
   if (sky) wire(`${sky}.sky -> ${scene}.sky`);
@@ -290,7 +317,7 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
 
   // the picture chain
   let image = `${scene}.image`;
-  if (backdrop) {
+  if (backdrop && !painted) {
     const colors = backdrop.map(hexRgb);
     const g = addNode(b, 'backdrop', 'gradient', { colors: colors.length > 1 ? colors : [colors[0], colors[0]] }).id;
     const m = addNode(b, 'behind', 'merge').id;

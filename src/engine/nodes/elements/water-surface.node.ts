@@ -372,7 +372,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       const half = p.endless ? p.seaSize / 2 : p.halfSize;
       const center: [number, number] = p.endless ? [0, 0] : [p.moveX, p.moveZ];
       const focus: [number, number] = at ? [Math.max(center[0] - half * 0.8, Math.min(center[0] + half * 0.8, at[0])), Math.max(center[1] - half * 0.8, Math.min(center[1] + half * 0.8, at[2]))] : center;
-      model = modelValue([seaPart({ level: p.level, waves: water.waves, phase, center, half, focus, deep: water.deep, shallow: water.shallow, sky: { top: rgb3(look.skyTop), horizon: rgb3(look.skyHorizon) }, clarity: water.clarity, foam: water.foam, liveKey: `water|${ctx.path}` })]);
+      model = modelValue([seaPart({ level: p.level, waves: water.waves, phase, center, half, focus, ...(ctx.in.camera ? { eye: ctx.in.camera.position } : {}), deep: water.deep, shallow: water.shallow, sky: { top: rgb3(look.skyTop), horizon: rgb3(look.skyHorizon) }, clarity: water.clarity, foam: water.foam, liveKey: `water|${ctx.path}` })]);
     }
     return { image, water, depth, model };
   },

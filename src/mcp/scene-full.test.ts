@@ -104,6 +104,18 @@ describe('make_scene: the full request', () => {
     expect(p(r, 'cam').fov).toBeCloseTo(27, 0);
   });
 
+  it('backdrop colours over a sea become the sky that is mirrored', async () => {
+    const r = await made({ parts: { a: box }, sea: {}, backdrop: ['#203060', '#f0a070'] });
+    expect(wired(r, 'sky_colours.image', 'sky.picture')).toBe(true);
+    expect(p(r, 'sky')).toMatchObject({ sky: 'own' });
+    expect(r.build.graph.nodes.some((n) => n.id === 'behind')).toBe(false);
+    const dry = await made({ parts: { a: box }, backdrop: '#203060' });
+    expect(p(dry, 'sky')).toMatchObject({ sky: 'studio' });
+    expect(wired(dry, 'behind.image', 'out.image')).toBe(true);
+    const set = await made({ parts: { a: box }, sea: {}, backdrop: '#203060', sky: 'sunset' });
+    expect(p(set, 'sky')).toMatchObject({ sky: 'sunset' });
+  });
+
   it('the focus follows a moving part and a moving camera; a still one keeps its number', async () => {
     const car = { ...box, path: { points: [[0, 0, -60], [0, 0, 60]] } };
     const r = await made({ parts: { car, rock: { ...box, at: [30, 0, 0] } }, camera: { from: [0, 30, -150], to: 'rock', focus: 'car', blur: 0.4 } });

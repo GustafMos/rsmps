@@ -250,6 +250,8 @@ export function checkRequest(input: SceneInput): string[] {
     if (c.move !== undefined && !(Array.isArray(c.move) && c.move.length && c.move.every((r) => vec(r)))) errors.push('camera.move: a list of [x, y, z]');
     for (const [k, v] of [['to', c.to], ['follow', c.follow], ['focus', c.focus]] as const) if (typeof v === 'string' && !(v in (input.parts ?? {}))) errors.push(`camera.${k}: there is no top-level part "${v}".${didYouMean(v, Object.keys(input.parts ?? {}))}`);
   }
+  const skyName = typeof input.sky === 'string' ? input.sky : input.sky?.sky;
+  if (skyName === 'backdrop' && input.backdrop === undefined) errors.push('sky: "backdrop" needs "backdrop" colours');
   if (input.size !== undefined && !/^\d{2,4}x\d{2,4}$/.test(String(input.size))) errors.push('size: the picture size as "1280x800"');
   if (input.backdrop !== undefined && ![input.backdrop].flat().every((x) => typeof x === 'string' && /^#[0-9a-fA-F]{6}$/.test(x))) errors.push('backdrop: "#rrggbb" or ["#top", "#bottom"]');
   return errors;
