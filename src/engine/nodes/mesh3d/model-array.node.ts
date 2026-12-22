@@ -6,6 +6,7 @@ import { renderModelParts } from '../../lib/model-render';
 import { modelValue } from '../../lib/model-value';
 import { VIEW_PARAMS } from '../../lib/path-model-draw';
 import { movePart, partsBox } from '../../lib/place-parts';
+import { floatMatrix, hullOf } from '../../lib/water-float';
 import { defaultCubeMesh, MAX_COPY_PARTS } from '../../lib/points-copies';
 import { surfaceHeight } from '../../lib/surface-height';
 import type { ModelPart, ModelValue } from '../../types';
@@ -38,14 +39,14 @@ export default defineNode({
   title: 'Model Array',
   category: 'generate',
   description: 'Makes many copies of 3D Models: in a row, a grid, a ring, scattered or at places you list. Wire a surface and they stand on it. Copies share the mesh, so thousands stay fast.',
-  keywords: ['3d', 'array', 'copies', 'clone', 'duplicate', 'instances', 'grid', 'row', 'ring', 'circle', 'scatter', 'village', 'forest', 'crowd', 'on hill', 'snap to ground', 'variety', 'repeat'],
+  keywords: ['3d', 'array', 'copies', 'clone', 'duplicate', 'instances', 'grid', 'row', 'ring', 'circle', 'scatter', 'village', 'forest', 'crowd', 'on hill', 'snap to ground', 'variety', 'repeat', 'fleet', 'boats', 'float', 'buoys', 'water'],
   guide: {
     does: 'Puts many copies of a 3D model in a row, grid, ring, scatter or list. With a surface wired, each copy stands on it.',
     steps: [
       'Wire a 3D Model into Model. Cubes show until you do. Wire several and each copy takes one of them.',
       'Pick a Layout and set how many and how far apart.',
       'Wire a ground model (a terrain or a shape) into Surface to stand the copies on it. Use Turn, Size and Color variety so they do not look alike.',
-      'Wire the 3D Model output into a 3D Scene. Add the surface there too.',
+      'Wire the 3D Model output into a 3D Scene. Add the surface there too. For boats, wire a Water Surface\'s Water into Water: each copy rides the waves on its own.',
     ],
     needs: [{ input: 'model', hint: 'Wire a 3D Model into Model (cubes show until you do).' }],
     seeAlso: ['group-3d', 'scene-3d', 'copies-path', 'scatter-surface'],
@@ -54,6 +55,7 @@ export default defineNode({
     model: { type: 'model', label: 'Model', multi: true, addLabel: '+ add model' },
     surface: { type: 'model', label: 'Surface' },
     camera: { type: 'camera', label: 'Camera' },
+    water: { type: 'water', label: 'Water' },
     size: { type: 'image', label: 'Size from' },
   },
   outputs: { image: { type: 'image', label: 'Image' }, model: { type: 'model', label: '3D Model' } },
@@ -118,16 +120,17 @@ export default defineNode({
     keep: { type: 'number', default: 0, min: 0, max: MAX_ARRAY_COPIES, softMax: 200, step: 1, integer: true, label: 'Keep at most', group: 'Surface', advanced: true, hint: 'Stops after this many copies have found ground. Ask for more in Count than you keep, so the ones left out are replaced. 0 = off.' },
     highest: { type: 'number', default: 1000, min: -1e7, max: 1e7, softMin: -10, softMax: 10, step: 0.01, label: 'Highest', group: 'Surface', advanced: true, hint: 'No copies on ground above this height. 1000 = off.' },
     sink: { type: 'number', default: 0, min: -1e6, max: 1e6, softMin: -1, softMax: 1, step: 0.01, label: 'Sink', group: 'Surface', hint: 'Pushes copies into the ground.' },
+    rocking: { type: 'number', default: 1, min: 0, max: 2, step: 0.01, label: 'Rocking', group: 'Water', advanced: true, hint: 'With Water wired: how much each copy tips with the slope of the waves. 0 = only goes up and down.' },
     ...VIEW_PARAMS,
   },
   summary: (p, wired) => {
     const what = wired?.has('model') ? 'copies' : 'cubes · wire a 3D Model';
     if (p.layout === 'list') {
       const rows = parseList(p.list);
-      return rows ? `${rows.length} listed ${what}` : 'The list of places is not readable';
+      return rows ? `${rows.length} listed ${what}${wired?.has('water') ? ' · floating' : ''}` : 'The list of places is not readable';
     }
     const n = p.layout === 'grid' ? Math.round(p.gridX) * Math.round(p.gridY) * Math.round(p.gridZ) : Math.round(p.count);
-    return `${p.layout} of ${n} ${what}${wired?.has('surface') ? ' · on the surface' : ''}`;
+    return `${p.layout} of ${n} ${what}${wired?.has('surface') ? ' · on the surface' : ''}${wired?.has('water') ? ' · floating' : ''}`;
   },
   async render(ctx) {
     const p = applyCameraLight(ctx.params, ctx.in.camera);
@@ -143,9 +146,14 @@ export default defineNode({
     const asked = p.layout === 'grid' ? p.gridX * p.gridY * p.gridZ : p.layout === 'list' ? (parseList(p.list)?.length ?? 0) : p.count;
     if (asked > max) ctx.note(`heavy model: only the first ${max.toLocaleString('en-US')} copies are made`);
     const parts: ModelPart[] = [];
+    const water = ctx.in.water && ctx.in.water.kind === 'water' ? ctx.in.water : null;
+    const boxes = shapes.map(boxOf);
     copies.forEach((c, k) => {
+      // each copy rides the water under its own hull
+      const ride = water ? floatMatrix(water, hullOf(boxes[c.shape], c.matrix), p.rocking) : null;
       for (const q of shapes[c.shape]) {
-        const moved = movePart(q, c.matrix);
+        const placed = movePart(q, c.matrix);
+        const moved = ride ? movePart(placed, ride) : placed;
         const v = c.vary;
         parts.push({
           ...moved,

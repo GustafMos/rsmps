@@ -53,6 +53,8 @@ export interface Built {
   /** How high it stands above its `on` part (the part's own at.y), in the caller's unit. */
   raised: number;
   on?: string;
+  /** The Model Array, when it is what comes out (copies that float each on their own go through it). */
+  array?: SpecNode;
 }
 
 export interface LampSlot {
@@ -222,6 +224,7 @@ async function placed(b: Build, level: Level, name: string): Promise<Built | nul
   let parts = c.parts;
   let asked = c.asked;
   let placedCount = c.placed;
+  let array: SpecNode | undefined;
 
   // wheels and the like roll about their own middle, before they are copied or placed
   if (def.roll) {
@@ -248,6 +251,7 @@ async function placed(b: Build, level: Level, name: string): Promise<Built | nul
         else b.wires.push(`${out}.model -> ${a.node.id}.model`);
         if (surface) b.wires.push(`${surface.out}.model -> ${a.node.id}.surface`);
         out = a.node.id;
+        array = a.node;
         parts = a.parts;
         asked = a.asked;
         placedCount = a.placed;
@@ -275,7 +279,7 @@ async function placed(b: Build, level: Level, name: string): Promise<Built | nul
     } else sweep = parts = groupMoved(local, p);
   }
 
-  const built: Built = { name, out, parts, sweep, asked, placed: placedCount, hidden, floats: def.floats === true, estimated: c.estimated, shore: c.shore, raised: def.on ? ay : 0, on: def.on };
+  const built: Built = { name, out, parts, sweep, asked, placed: placedCount, hidden, floats: def.floats === true, estimated: c.estimated, shore: c.shore, raised: def.on ? ay : 0, on: def.on, ...(array && array.id === out ? { array } : {}) };
   level.done.set(name, built);
   level.busy.delete(name);
   return built;

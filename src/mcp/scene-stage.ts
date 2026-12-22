@@ -8,6 +8,7 @@ import { partsBox } from '../engine/lib/place-parts';
 import type { ModelPart, Vec3 } from '../engine/types';
 import { addNode, pathText, r4, ridePose, type Build, type Built } from './scene-build';
 import type { SceneInput, V3, View } from './scene-request';
+import type { SpecNode } from './tools';
 
 /** Longest side of what the camera frames, in scene units. */
 export const FIT = 3;
@@ -110,6 +111,20 @@ export function lampParams(l: { kind?: string; at: number[]; aim?: number[]; col
       ...(l.shadows === false ? { shadows: false } : {}),
     },
   };
+}
+
+/** A fleet floats each copy on its own: the Model Array places in scene units, its shapes scaled there by a Group 3D each. */
+function floatCopies(b: Build, world: World, array: SpecNode): void {
+  const into = `-> ${array.id}.model`;
+  b.wires = b.wires.flatMap((w) => {
+    if (!w.endsWith(into)) return [w];
+    const from = w.slice(0, -into.length).trim();
+    const g = addNode(b, `${from.split('.')[0]}_scaled`, 'group-3d', { objectScale: world.k });
+    return [`${from} -> ${g.id}.models`, `${g.id}.model ${into}`];
+  });
+  const rows = JSON.parse(array.params!.list as string) as number[][];
+  // x and z are centred like everything else; height 0 stays the waterline
+  array.params = { ...array.params, list: JSON.stringify(rows.map(([x, y, z, ...rest]) => [r4((x - world.c[0]) * world.k), r4(y * world.k), r4((z - world.c[2]) * world.k), ...rest])) };
 }
 
 export function buildStage(b: Build, tops: Built[], project: { width: number; height: number }): Stage {
@@ -226,6 +241,12 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
     wire(`${camId}.camera -> ${water}.camera`);
   }
   for (const t of shown.filter((x) => x.floats)) {
+    if (t.array && !t.on) {
+      floatCopies(b, world, t.array);
+      wire(`${water}.water -> ${t.array.id}.water`);
+      models.push(t.array.id);
+      continue;
+    }
     // Water adds its own level: the thing's height 0 is its waterline
     const g = addNode(b, `${t.name}_float`, 'group-3d', { ...worldParams(world), moveY: 0 });
     wire(`${t.out}.model -> ${g.id}.models`);

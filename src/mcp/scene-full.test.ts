@@ -104,6 +104,16 @@ describe('make_scene: the full request', () => {
     expect(p(r, 'cam').fov).toBeCloseTo(27, 0);
   });
 
+  it('floating copies each ride their own water; copies inside a floating group move as one', { timeout: 60000 }, async () => {
+    const r = await made({ parts: { boats: { recipe: 'box 3 2 9 | at 0 1 0', floats: true, copies: { list: [[-12, 0, 0], [0, 0, 4, 50], [14, 0, -3]] } }, raft: { parts: { log: { recipe: 'box 1 1 6', copies: { row: 3, step: [2, 0, 0] } } }, floats: true } }, sea: { waves: 0.4 } });
+    expect(wired(r, 'sea.water', 'boats_copies.water') && wired(r, 'boats_copies.model', 'scene.models') && wired(r, 'boats_scaled.model', 'boats_copies.model')).toBe(true);
+    expect(wired(r, 'sea.water', 'log_copies.water')).toBe(false);
+    expect(wired(r, 'sea.water', 'raft_float.water')).toBe(true);
+    const got = await createPictureRenderer(registry).measure!(r.build.graph, ['boats_copies']);
+    const ups = got.get('boats_copies')!.map((q) => `${q.matrix[4].toFixed(5)} ${q.matrix[6].toFixed(5)} ${q.matrix[13].toFixed(4)}`);
+    expect(new Set(ups).size).toBe(3);
+  });
+
   it('terrain: the terrain nodes in a chain to Terrain to Mesh, sea level at y 0', async () => {
     const r = await made({ parts: { coast: { terrain: { start: 'island', steps: [['erosion', { time: 0.2 }], ['coastline', { sea: 0.2 }]] }, width: 600, height: 60, colors: 'hills' } } });
     expect(node(r, 'coast_land').type).toBe('terrain-shape');
