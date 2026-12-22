@@ -59,6 +59,21 @@ describe('make_scene person', () => {
     expect((bad as { errors: string[] }).errors.join()).toContain('drips.from');
   });
 
+  it('a spirit is a second copy of the person and the fallen body, wired into a Spirit over the picture', async () => {
+    const r = await makeScene(ctx, { ...WALKER, parts: { ...WALKER.parts, soul: { spirit: { of: 'man', start: 11, ghosts: 3 } } }, style: 'psx' });
+    if (!r.ok) throw new Error(r.errors.join('\n'));
+    const { nodes, edges } = r.build.graph;
+    const spirit = nodes.find((n) => n.type === 'spirit')!;
+    expect(spirit.params).toMatchObject({ start: 11, ghosts: 3 });
+    expect(edges.filter((e) => e.to.node === spirit.id).map((e) => e.to.port).sort()).toEqual(['camera', 'depth', 'from', 'picture', 'shape']);
+    expect(nodes.filter((n) => n.type === 'action-sequence').map((n) => n.params.actions)).toContain('0 float');
+    expect(edges.some((e) => e.from.node === spirit.id && nodes.find((n) => n.id === e.to.node)!.type === 'dither')).toBe(true);
+    const bad = await makeScene(ctx, { parts: { soul: { spirit: { of: 'nobody', pose: 'hover' } } } });
+    const said = (bad as { errors: string[] }).errors.join('\n');
+    expect(said).toContain('spirit.of');
+    expect(said).toContain('spirit.pose');
+  });
+
   it('says what is wrong in a person', async () => {
     const bad = await makeScene(ctx, { parts: { man: { person: { hurt: 3, actions: [[0, 'swagger']] }, copies: { row: 2, step: [1, 0, 0] } } } });
     expect(bad.ok).toBe(false);

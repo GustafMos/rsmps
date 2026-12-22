@@ -117,7 +117,26 @@ export interface PartDef {
   hide?: boolean;
   /** A person who walks a path and acts (scene-person.ts). */
   person?: PersonDef;
+  /** A figure of stars that rises out of a person (the Spirit node). */
+  spirit?: SpiritDef;
 }
+export interface SpiritDef {
+  of: string;
+  /** "float" (standing, arms a little open), another move of Animation, or "same" as the body lies. */
+  pose?: string;
+  start?: number;
+  rise?: number;
+  seconds?: number;
+  color?: string;
+  stars?: number;
+  /** Times the usual star. */
+  size?: number;
+  twinkle?: number;
+  drift?: number;
+  ghosts?: number;
+  fade?: number;
+}
+export const SPIRIT_KEYS = ['of', 'pose', 'start', 'rise', 'seconds', 'color', 'stars', 'size', 'twinkle', 'drift', 'ghosts', 'fade'] as const;
 
 export interface PersonDef {
   /** Bone name -> a recipe part (or group), modeled on a standing 1.75 m figure in metres, arms hanging, facing +z. */
@@ -263,7 +282,7 @@ export const MAX_LAMPS = 24;
 export const MAX_REQUEST = 512 * 1024;
 
 export const TOP_KEYS = ['name', 'unit', 'parts', 'water', 'jelly', 'view', 'light', 'raytraced', 'picture', 'picture_size', 'times', 'seconds', 'fps', 'size', 'lights', 'sun', 'ambient', 'sky', 'backdrop', 'sea', 'haze', 'weather', 'camera', 'cameras', 'cuts', 'finish', 'style', 'nodes', 'wires', 'save_to', 'change'] as const;
-export const PART_KEYS = ['recipe', 'look', 'shading', 'edges', 'node', 'params', 'terrain', 'width', 'height', 'colors', 'parts', 'use', 'at', 'center', 'turn', 'size', 'spin', 'copies', 'path', 'springs', 'roll', 'rollAxis', 'on', 'floats', 'hide', 'wet', 'person'] as const;
+export const PART_KEYS = ['recipe', 'look', 'shading', 'edges', 'node', 'params', 'terrain', 'width', 'height', 'colors', 'parts', 'use', 'at', 'center', 'turn', 'size', 'spin', 'copies', 'path', 'springs', 'roll', 'rollAxis', 'on', 'floats', 'hide', 'wet', 'person', 'spirit'] as const;
 export const COPY_KEYS = ['list', 'scatter', 'area', 'gap', 'seed', 'vary', 'row', 'step', 'grid', 'ring', 'radius', 'steepest', 'lowest', 'highest', 'lean', 'sink'] as const;
 export const STAMP_KEYS = ['recipe', 'at', 'turn', 'use', 'blend'] as const;
 export const PATH_KEYS = ['points', 'ease', 'smooth', 'closed', 'mode', 'laps', 'wheelbase', 'friction', 'up', 'speed', 'push', 'start', 'end', 'poses', 'hold'] as const;
@@ -308,6 +327,18 @@ export function didYouMean(word: string, known: readonly string[]): string {
   const w = word.toLowerCase();
   const best = known.map((k) => ({ k, d: distance(w, k.toLowerCase()) })).sort((a, b) => a.d - b.d)[0];
   return best && best.d <= Math.max(2, w.length / 3) ? ` Did you mean "${best.k}"?` : ` Known: ${known.join(', ')}.`;
+}
+
+function checkSpirit(p: PartDef, here: string, top: boolean, parts: Record<string, PartDef>, unknown: (o: unknown, known: readonly string[], at: string) => void, errors: string[]): void {
+  const d = p.spirit as SpiritDef;
+  const at = `${here}.spirit`;
+  if (!isObj(d)) return void errors.push(`${at}: must be an object ({"of": the person's name})`);
+  unknown(d, SPIRIT_KEYS, at);
+  if (!top || Object.keys(p).length > 1) errors.push(`${at}: a spirit is a top-level part of its own`);
+  if (!parts[d.of]?.person) errors.push(`${at}.of: the name of a top-level person`);
+  if (d.pose !== undefined && d.pose !== 'same' && !CLIP_LIST.some((c) => c.id === d.pose)) errors.push(`${at}.pose: "same" or a move.${didYouMean(String(d.pose), CLIP_LIST.map((c) => c.id))}`);
+  for (const k of ['start', 'rise', 'seconds', 'stars', 'size', 'twinkle', 'drift', 'ghosts', 'fade'] as const) if (d[k] !== undefined && !(typeof d[k] === 'number' && (d[k] as number) >= 0)) errors.push(`${at}.${k}: a number of 0 or more`);
+  if (d.color !== undefined && !/^#[0-9a-f]{6}$/i.test(String(d.color))) errors.push(`${at}.color: "#rrggbb"`);
 }
 
 function checkPerson(p: PartDef, here: string, top: boolean, unknown: (o: unknown, known: readonly string[], at: string) => void, errors: string[]): void {
@@ -372,8 +403,9 @@ export function checkRequest(input: SceneInput): string[] {
       }
       const p = part as PartDef;
       unknown(p, PART_KEYS, here);
-      const kinds = (['recipe', 'node', 'terrain', 'parts', 'use', 'person'] as const).filter((k) => p[k] !== undefined);
-      if (kinds.length !== 1) errors.push(`${here}: needs exactly one of recipe, node, terrain, parts, use, person (has ${kinds.join(', ') || 'none'})`);
+      if (p.spirit !== undefined) checkSpirit(p, here, at === 'parts', (input.parts ?? {}) as Record<string, PartDef>, unknown, errors);
+      const kinds = (['recipe', 'node', 'terrain', 'parts', 'use', 'person', 'spirit'] as const).filter((k) => p[k] !== undefined);
+      if (kinds.length !== 1) errors.push(`${here}: needs exactly one of recipe, node, terrain, parts, use, person, spirit (has ${kinds.join(', ') || 'none'})`);
       if (p.edges !== undefined && p.edges !== false && !(typeof p.edges === 'number' && p.edges > 0 && p.recipe !== undefined)) errors.push(`${here}.edges: on a recipe part, a radius above 0, or false`);
       if (p.at !== undefined && !vec(p.at)) errors.push(`${here}.at: must be [x, y, z]`);
       if (p.spin !== undefined && !vec(p.spin)) {

@@ -14,7 +14,7 @@ Most nodes in RSMPS pass pictures along. A mask also fits where a picture is wan
 
 A wire joins an output to an input of the same type. Sockets are colored by type, and the app refuses a wire that does not fit.
 
-## Nodes that make picture (334)
+## Nodes that make picture (335)
 
 - [MIDI to Points](../nodes/notes-to-points.md)
 - [Oscilloscope](../nodes/oscilloscope.md)
@@ -66,6 +66,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Smoke & Fire 3D](../nodes/smoke-fire-3d.md)
 - [Depth Smoke](../nodes/smoke-from-depth.md)
 - [Snowfall](../nodes/snow-3d.md)
+- [Spirit](../nodes/spirit.md)
 - [Water Surface](../nodes/water-surface.md)
 - [Clouds](../nodes/clouds.md)
 - [Flowers](../nodes/flowers.md)
@@ -351,7 +352,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Camera Tracker](../nodes/track-camera.md)
 - [Transform](../nodes/transform.md)
 
-## Nodes that take picture (300)
+## Nodes that take picture (301)
 
 - [Oscilloscope](../nodes/oscilloscope.md)
 - [Outlines to Audio](../nodes/outlines-to-sound.md)
@@ -405,6 +406,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Smoke & Fire 3D](../nodes/smoke-fire-3d.md)
 - [Depth Smoke](../nodes/smoke-from-depth.md)
 - [Snowfall](../nodes/snow-3d.md)
+- [Spirit](../nodes/spirit.md)
 - [Water Surface](../nodes/water-surface.md)
 - [Clouds](../nodes/clouds.md)
 - [Flowers](../nodes/flowers.md)

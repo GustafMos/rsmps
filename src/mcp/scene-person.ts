@@ -162,6 +162,18 @@ export async function personPart(b: Build, name: string, def: PartDef, at: strin
   if (ride) b.wires.push(`${ride.id}.motion -> ${acting.id}.motion`, `${ride.id}.motion -> ${body.id}.motion`);
   let out = body.id;
 
+  b.people.set(name, {
+    body: body.id,
+    parts: partsGroup.id,
+    motion: ride?.id ?? null,
+    figure,
+    place: { ...(unit !== 1 ? { objectScale: r4(unit) } : {}), ...(ride ? {} : { moveX: r4(spot[0]), moveY: r4(spot[1]), moveZ: r4(spot[2]) }) },
+    unit,
+    k,
+    last: Math.max(0, ...actions.map((a) => a.at)),
+    height: r4(heightM),
+  });
+
   // lamps that are part of the person ride its chest; "at" is from there
   const lamps = Object.entries(b.lights).filter(([, l]) => l.in === name);
   out = marksOf(b, name, d, { body: body.id, acting: acting.id, motion: ride?.id ?? null, figure, surface, move: ride ? null : spot, unit, k, floor: ride ? spot[1] / unit : 0, lamps: lamps.length > 0, parts: out });

@@ -11,7 +11,7 @@ import { partsBox } from '../engine/lib/place-parts';
 import type { ModelPart, Vec3 } from '../engine/types';
 import { addNode, pathText, r4, rideNodeParams, ridePose, type Build, type Built, type Ride } from './scene-build';
 import type { Keys } from './scene-keys';
-import { styleOf, UNITS, type CameraDef, type Ease, type MoveDef, type SceneInput, type V3, type View } from './scene-request';
+import { styleOf, UNITS, type CameraDef, type Ease, type MoveDef, type SceneInput, type SpiritDef, type V3, type View } from './scene-request';
 import { realRun, RIDE_DEFAULTS, type RideParams } from '../engine/lib/ride';
 import type { SpecNode } from './tools';
 
@@ -228,6 +228,55 @@ function gradients(b: Build, id: string, seconds: number, keys: Keys<string | st
 }
 
 const EASED: Record<Ease, (u: number) => number> = { smooth: (u) => u * u * (3 - 2 * u), linear: (u) => u, in: (u) => u * u, out: (u) => u * (2 - u) };
+
+/**
+ * A spirit: an unseen second copy of the person in its own pose (same parts), and the fallen body itself, both put where the scene puts
+ * the person, wired into a Spirit over the picture.
+ */
+function spiritLayer(b: Build, name: string, def: SpiritDef, image: string, to: { scene: string; camera: string; world: World }): string {
+  const who = b.people.get(def.of);
+  if (!who) {
+    b.errors.push(`parts.${name}.spirit.of: "${def.of}" was not built`);
+    return image;
+  }
+  const wire = (w: string) => b.wires.push(w);
+  const inScene = (from: string, id: string) => {
+    const own = addNode(b, `${id}_placed`, 'group-3d', who.place);
+    wire(`${from}.model -> ${own.id}.models`);
+    const g = addNode(b, `${id}_in_scene`, 'group-3d', worldParams(to.world));
+    wire(`${own.id}.model -> ${g.id}.models`);
+    return g.id;
+  };
+  let shape = who.body;
+  if (def.pose !== 'same') {
+    const acting = addNode(b, `${name}_pose`, 'action-sequence', { actions: `0 ${def.pose ?? 'float'}`, height: who.height });
+    const form = addNode(b, `${name}_form`, 'character-3d', who.figure);
+    wire(`${acting.id}.body -> ${form.id}.pose`);
+    wire(`${who.parts}.model -> ${form.id}.parts`);
+    if (who.motion) wire(`${who.motion}.motion -> ${form.id}.motion`);
+    shape = form.id;
+  }
+  const shaped = inScene(shape, `${name}_shape`);
+  const left = inScene(who.body, `${name}_left`);
+  // the caller's metre in scene units
+  const metre = who.unit * to.world.k;
+  const spirit = addNode(b, name, 'spirit', {
+    start: r4(def.start ?? who.last + 1.2),
+    rise: r4(clamp(def.rise !== undefined ? def.rise * to.world.k : 1.3 * metre * who.k, 0, 50)),
+    seconds: def.seconds ?? 4,
+    size: r4(clamp(0.045 * metre * who.k * (def.size ?? 1), 0.002, 2)),
+    through: r4(clamp(0.35 * metre * who.k, 0, 50)),
+    ...(def.color ? { color: [...hexRgb(def.color), 1] } : {}),
+    ...(def.stars !== undefined ? { stars: Math.round(clamp(def.stars, 10, 20000)) } : {}),
+    ...Object.fromEntries((['twinkle', 'drift', 'ghosts', 'fade'] as const).filter((k) => def[k] !== undefined).map((k) => [k, def[k]])),
+  }).id;
+  wire(`${image} -> ${spirit}.picture`);
+  wire(`${to.scene}.depth -> ${spirit}.depth`);
+  wire(`${to.camera}.camera -> ${spirit}.camera`);
+  wire(`${shaped}.model -> ${spirit}.shape`);
+  wire(`${left}.model -> ${spirit}.from`);
+  return `${spirit}.image`;
+}
 
 export function buildStage(b: Build, tops: Built[], project: { width: number; height: number; duration: number }): Stage {
   const input = b.input;
@@ -574,6 +623,7 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
     image = `${snow}.image`;
   }
   const rain = weather && weather.type !== 'snow' ? weather : null;
+  for (const { name, def } of b.spirits) image = spiritLayer(b, name, def, image, { scene, camera: camId, world });
   const blur = cam.blur ?? (cam.focus !== undefined ? 0.4 : 0);
   if (blur > 0 || rain) {
     const focus = typeof cam.focus === 'string' ? toScene(world, mid(startBox(cam.focus) ?? frame)) : cam.focus ? toScene(world, cam.focus) : target;

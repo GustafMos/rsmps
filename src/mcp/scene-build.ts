@@ -22,7 +22,7 @@ import { arrayNode } from './scene-copies';
 import { personPart } from './scene-person';
 import { landContent, nodeContent } from './scene-nature';
 import { lookParams, type Look } from './looks';
-import { didYouMean, styleOf, UNITS, vec, type LampDef, type PartDef, type PathDef, type SceneInput, type V3 } from './scene-request';
+import { didYouMean, styleOf, UNITS, vec, type LampDef, type PartDef, type SpiritDef, type PathDef, type SceneInput, type V3 } from './scene-request';
 import type { SpecNode, ToolCtx } from './tools';
 
 export type Measure = (nodes: SpecNode[], wires: string[], ids: string[]) => Promise<Map<string, ModelPart[]> | null>;
@@ -95,6 +95,9 @@ export interface Build {
   warnings: string[];
   measure: Measure;
   lamps: LampSlot[];
+  spirits: { name: string; def: SpiritDef }[];
+  /** What a spirit needs of each person, by the person's name. */
+  people: Map<string, PersonMade>;
   /** The request's lamps with `center` worked out. */
   lights: Record<string, LampDef>;
   /** Circles of parts already told about. */
@@ -116,8 +119,23 @@ export interface Build {
   recipes: { node: SpecNode; size: number; copies: boolean; edges?: number | false }[];
 }
 
+/** The nodes of a built person, and how they were put in their place. */
+export interface PersonMade {
+  body: string;
+  parts: string;
+  motion: string | null;
+  figure: Record<string, unknown>;
+  /** The Group 3D settings that take the person's metres into the caller's unit and place. */
+  place: Record<string, number>;
+  /** Metres to the caller's unit, the size 1 = 1.75 m, and when the last move starts. */
+  unit: number;
+  k: number;
+  last: number;
+  height: number;
+}
+
 export function newBuild(ctx: ToolCtx, input: SceneInput, measure: Measure, reserved: string[]): Build {
-  return { ctx, input, nodes: [], wires: [], ids: new Set(reserved), errors: [], warnings: [], measure, lamps: [], lights: { ...(input.lights ?? {}) }, circles: new Set(), rides: new Map(), keep: new Set(), followers: new Map(), local: new Map(), copies: new Map(), names: new Map(), outs: new Map(), materials: new Map(), grained: [], recipes: [] };
+  return { ctx, input, nodes: [], wires: [], ids: new Set(reserved), errors: [], warnings: [], measure, lamps: [], spirits: [], people: new Map(), lights: { ...(input.lights ?? {}) }, circles: new Set(), rides: new Map(), keep: new Set(), followers: new Map(), local: new Map(), copies: new Map(), names: new Map(), outs: new Map(), materials: new Map(), grained: [], recipes: [] };
 }
 
 export function newId(b: Build, want: string): string {
@@ -364,6 +382,11 @@ async function inChain<T>(b: Build, level: Level, name: string, def: PartDef, at
 }
 
 async function place(b: Build, level: Level, name: string, def: PartDef, at: string): Promise<Built | null> {
+  // a spirit is no model: the stage lays it over the picture
+  if (def.spirit) {
+    b.spirits.push({ name, def: def.spirit });
+    return null;
+  }
   let surface: Built | null = null;
   if (def.on) surface = await placed(b, level, def.on);
   if (def.person) {

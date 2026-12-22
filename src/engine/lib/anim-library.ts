@@ -382,7 +382,28 @@ const fallShift = (t: number): [number, number] => {
   return [k0[0] - k[0], KNEEL_FORWARD + k0[2] - k[2]];
 };
 
+/** Weightless and upright: arms a little open, legs hanging, toes down, a slow sway. */
+const FLOAT_LOOP = 4;
+const floatPose = (t: number): Figure => {
+  const f = neutral();
+  const w = (2 * Math.PI * t) / FLOAT_LOOP;
+  f.lean = -5 * D;
+  f.headPitch = -12 * D;
+  f.side = 1.5 * Math.sin(w) * D;
+  for (const [s, k] of [[f.L, 0], [f.R, 1.3]] as const) {
+    s.hip = (3 + 2 * Math.sin(w + k)) * D;
+    s.knee = (8 + 5 * k) * D;
+    s.hipOut = 0.12;
+    s.foot = -68 * D;
+    s.arm = (6 + 3 * Math.sin(w + k)) * D;
+    s.armOut = (32 + 3 * Math.sin(w - 0.6 + k)) * D;
+    s.elbow = 14 * D;
+  }
+  return f;
+};
+
 const RECIPES: Record<string, Recipe> = {
+  float: { name: 'Float upright', group: 'Reactions', loop: true, seconds: FLOAT_LOOP, pose: floatPose, grounded: true },
   wave: { name: 'Wave hello', group: 'Fun', loop: true, seconds: 2, pose: wavePose },
   'kneel-down': { name: 'Drop to knees', group: 'Reactions', loop: false, seconds: KNEEL_DOWN, pose: kneelDownPose, grounded: true, shift: kneelDownShift },
   kneel: { name: 'Kneel, breathing', group: 'Reactions', loop: true, seconds: KNEEL_LOOP, pose: kneelPose, grounded: true, shift: () => [0, KNEEL_FORWARD] },
