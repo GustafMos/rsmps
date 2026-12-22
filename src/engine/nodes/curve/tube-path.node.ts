@@ -65,7 +65,7 @@ export default defineNode({
     const size = ctx.in.size ?? ctx.canvas;
     const mesh = tubeMesh(path, { profile: p.profile as TubeProfile, radius: p.radius, sides: p.sides, taper: p.taper, grow: p.grow });
     const c = rgba(p.color);
-    const part: ModelPart = { mesh, matrix: IDENTITY.slice(), shading: p.flat ? 'unlit' : 'smooth', tint: { mode: 'tint', color: [c[0], c[1], c[2], c[3]] } };
+    const part: ModelPart = { name: 'Tube', mesh, matrix: IDENTITY.slice(), shading: p.flat ? 'unlit' : 'smooth', tint: { mode: 'tint', color: [c[0], c[1], c[2], c[3]] } };
     const parts = mesh.triangleCount > 0 ? [part] : [];
     // the built-in camera looks at the WHOLE path (not the part grown so far), so the picture does not zoom while it draws on
     const camera = ctx.in.camera ?? framedCamera(p, path.pts, p.radius * 2 * Math.max(1, p.taper), size.width, size.height);

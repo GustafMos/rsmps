@@ -1,5 +1,5 @@
 /**
- * "Things in the fire": the tick list of a Smoke & Fire 3D. Every 3D object that is wired into the same 3D Scene as the fire is a row;
+ * "Things in the fire" / "Things in the blast": the tick list of a Smoke & Fire 3D or an Explosion 3D. Every 3D object that is wired into the same 3D Scene as the fire is a row;
  * ticking it makes a REAL wire from its 3D Model to the fire's "Things in the fire" input (so the smoke flows round it), unticking removes
  * that wire. Pure functions on one graph level; the editor runs each as one undo step.
  */
@@ -8,7 +8,9 @@ import { connect, disconnect } from '../graph';
 import type { Edge, GraphDoc } from '../types';
 import { sceneOf } from './scene-setup';
 
-export const FIRE_TYPE = 'smoke-fire-3d';
+/** The gas nodes that have a "things" input. */
+export const GAS_THING_TYPES: readonly string[] = ['smoke-fire-3d', 'explosion-3d'];
+const isGas = (n: { type: string }): boolean => GAS_THING_TYPES.includes(n.type);
 export const THINGS_PORT = 'things';
 /** Models that are gas or light, not solid things: never listed. */
 const NOT_THINGS: readonly string[] = ['smoke-fire-3d', 'explosion-3d', 'fog-3d', 'fog-from-points', 'liquid-3d', 'scene-3d'];
@@ -22,7 +24,7 @@ export interface FireThingRow {
 const thingEdges = (g: GraphDoc, fireId: string, objId: string): Edge[] => g.edges.filter((e) => e.to.node === fireId && e.to.port === THINGS_PORT && e.from.node === objId);
 
 /** The 3D Scene the fire is in (null when it is not in one). */
-export const fireSceneOf = (g: GraphDoc, fireId: string): string | null => (g.nodes.find((n) => n.id === fireId && n.type === FIRE_TYPE) ? sceneOf(g, fireId) : null);
+export const fireSceneOf = (g: GraphDoc, fireId: string): string | null => (g.nodes.find((n) => n.id === fireId && isGas(n)) ? sceneOf(g, fireId) : null);
 
 /** The nodes wired into the same 3D Scene `models` as the fire, with whether each is a thing in the fire. Empty when the fire is not in a scene. */
 export function fireThingRows(g: GraphDoc, _registry: Registry, fireId: string): FireThingRow[] {
@@ -42,7 +44,7 @@ export function fireThingRows(g: GraphDoc, _registry: Registry, fireId: string):
 
 /** Tick / untick: wire (or unwire) the object's 3D Model into the fire's "Things in the fire". Other graphs levels and unknown ids are left as they are. */
 export function setFireThing(g: GraphDoc, registry: Registry, fireId: string, objId: string, on: boolean): GraphDoc {
-  const fire = g.nodes.find((n) => n.id === fireId && n.type === FIRE_TYPE);
+  const fire = g.nodes.find((n) => n.id === fireId && isGas(n));
   const obj = g.nodes.find((n) => n.id === objId);
   if (!fire || !obj) return g;
   const have = thingEdges(g, fireId, objId);

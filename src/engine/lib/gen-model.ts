@@ -68,6 +68,9 @@ export interface ParsedModel {
   hasColors: boolean;
   /** Things that were present but ignored (animations, skins ...). */
   notes: string[];
+  /** The named pieces the file is made of (glTF mesh nodes, OBJ objects or groups), for "Split into parts": which piece each
+   *  triangle of `indices` belongs to (see lib/model-split.ts). Absent for meshes that did not come from a file. */
+  split?: { names: (string | undefined)[]; triPart: Uint32Array };
   /** A live model (see LiveModel) that changes its vertex colors every frame too: they are rewritten with the positions. */
   liveColors?: boolean;
   /** Optional line list (vertex index pairs) the edge overlay draws instead of the triangle edges (the 3D Modeler shows polygon edges). */

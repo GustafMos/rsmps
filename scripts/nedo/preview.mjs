@@ -1,23 +1,25 @@
 // Dev script for the Detailed (neural) cloth look gate. Not shipped, not run by CI.
 //
-// Simulates three short scenes with the Fast cloth (`Cloth`, XPBD) and the Detailed cloth (`NeuralClothCpu`, the NeDO weights) on the SAME
+// Simulates short scenes with the Fast cloth (`Cloth`, XPBD) and the Detailed cloth (`NeuralClothCpu`, the NeDO weights) on the SAME
 // grid, settings, pins, wind and colliders, then draws both side by side (left = Fast, right = Detailed) and writes
 //   <out>/<scene>.mp4            the clip
 //   <out>/<scene>-sheet.png      contact sheet: 6 frames, top row Fast, bottom row Detailed
 //   <out>/<scene>-timing.json    CPU ms per frame of each solver, network runs per frame, stretch and sag of each (interior edges, mean sag), stability
 //
-// Scenes: hang (a sheet hanging from a rod that sways), flag (the Flag node's layout at Wind 4), drape (the Cloth node's sheet over its ball).
+// Scenes: hang (a sheet hanging from a rod that sways), flag (the Flag node's layout at Wind 4), limp (the same flag in still air), drape (the Cloth node's sheet over its ball).
 // Drawing: a small software rasteriser in this file (z-buffer, two sided Lambert, picture checker so folds and stretch show). It uses the
 // real cloth layouts and the real cloth mesh normals, but NOT the app's 3D renderer (that needs a graphics device; this runs anywhere).
 //
 // Usage (from the repo root; needs ffmpeg on the PATH):
-//   npx tsx scripts/nedo/preview.mjs <hang|flag|drape|all> [--quality phone|normal] [--frames N] [--iterations N]
-//                                    [--weights file.pt] [--out dir] [--fabric silk|cotton|canvas|heavy]
-// `all` runs the three scenes as three processes at once.
+//   npx tsx scripts/nedo/preview.mjs <hang|flag|limp|drape|all> [--quality phone|normal] [--frames N] [--iterations N]
+//                                    [--weights file.pt] [--out dir] [--fabric silk|cotton|canvas|heavy] [--split] [--bend X]
+// `all` runs every scene as its own process at once. Scenes live in scenes.mjs, numbers in metrics.mjs (table tool: measure.mjs).
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { FPS, makeScene, SCENES, startSolver, warmStart } from './scenes.mjs';
+import { worstStretch, summarize } from './metrics.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const args = process.argv.slice(2);
@@ -26,15 +28,14 @@ const opt = (name, def) => {
   const i = args.indexOf(`--${name}`);
   return i >= 0 && args[i + 1] ? args[i + 1] : def;
 };
-const outDir = resolve(opt('out', '/mnt/project-files/nedo-cloth/gate2'));
+const outDir = resolve(opt('out', '/mnt/project-files/nedo-cloth/gate3'));
 const quality = opt('quality', 'phone');
 const fabric = opt('fabric', 'cotton');
 const weightsFile = resolve(opt('weights', join(root, 'test-assets/nedo/2026-12-05.pt')));
 const tag = opt('tag', quality === 'phone' ? '' : `-${quality}`);
-const FPS = 30;
 
 if (scene === 'all') {
-  const kids = ['hang', 'flag', 'drape'].map((s) => new Promise((done) => {
+  const kids = SCENES.map((s) => new Promise((done) => {
     const c = spawn(process.execPath, [join(root, 'node_modules/tsx/dist/cli.mjs'), fileURLToPath(import.meta.url), s, ...args.slice(1)], { stdio: 'inherit' });
     c.on('exit', (code) => done(code));
   }));
@@ -47,101 +48,32 @@ mkdirSync(outDir, { recursive: true });
 const { readNedoCheckpoint } = await import('../../src/engine/lib/cloth/neural/pt.ts');
 const { NeuralClothCpu } = await import('../../src/engine/lib/cloth/neural/cpu.ts');
 const { Cloth } = await import('../../src/engine/lib/cloth/solver.ts');
-const { clothSettings } = await import('../../src/engine/lib/cloth/presets.ts');
-const { flagLayout, flagFrame } = await import('../../src/engine/lib/cloth/flag.ts');
-const { drapeSettings, drapeStart, drapeColliders, drapeWind, SHAPES } = await import('../../src/engine/lib/cloth/drape.ts');
 const { gridNormals } = await import('../../src/engine/lib/cloth/mesh.ts');
 const { neuralSettings } = await import('../../src/engine/lib/cloth/neural/choose.ts');
-const { buildNeuralModel } = await import('../../src/engine/lib/cloth/neural/model.ts');
+const { buildNeuralModel, neuralMaterialFor } = await import('../../src/engine/lib/cloth/neural/model.ts');
 
 const weights = readNedoCheckpoint(new Uint8Array(readFileSync(weightsFile)));
 // the shipped numbers for this quality (B2): iterations x small steps; `--iterations N` overrides the iterations
 
-// ---------------------------------------------------------------- scenes
-/** Each scene: settings, start pose, frameAt(f), camera, static props to draw, default frame count. */
-function makeScene(name) {
-  if (name === 'hang') {
-    const s = clothSettings({ width: 1.2, height: 1.2, fabric, quality, fps: FPS, pins: [] });
-    const { nx, ny } = s;
-    s.pins = Array.from({ length: nx }, (_, i) => i);
-    const start = new Float64Array(nx * ny * 3);
-    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-      const k = (j * nx + i) * 3;
-      start[k] = (i / (nx - 1) - 0.5) * 1.2;
-      start[k + 1] = 1.5 - (j / (ny - 1)) * 1.2;
-    }
-    const pinsAt = (f) => {
-      // the rod sways sideways for the first 1.5 s, then stops: a hanging sheet that is pushed, then settles
-      const t = f / FPS;
-      const dx = t < 1.5 ? 0.25 * Math.sin((t / 1.5) * Math.PI * 2) : 0;
-      const out = new Float64Array(s.pins.length * 3);
-      s.pins.forEach((p, q) => out.set([start[p * 3] + dx, start[p * 3 + 1], start[p * 3 + 2]], q * 3));
-      return out;
-    };
-    return {
-      settings: s, start, frames: 120, pinsAt0: pinsAt(0),
-      frameAt: (f) => ({ pins: pinsAt(f), colliders: [{ kind: 'plane', normal: [0, 1, 0], offset: 0 }] }),
-      cam: { eye: [0.9, 1.0, -3.4], target: [0, 0.8, 0], fov: 38 },
-      props: { floor: true, rod: { y: 1.5, x: (f) => pinsAt(f)[0] + 0.6, half: 0.65 } },
-    };
-  }
-  if (name === 'flag') {
-    const layout = flagLayout({ aspect: 1.5, width: 1.5, wind: 4, windDir: 0, gusts: 0.4, fabric, pole: true, quality, fps: FPS });
-    const fr = flagFrame(layout);
-    return {
-      settings: layout.settings, start: layout.start, warmup: layout.warmup, frames: 120, pinsAt0: layout.pinTargets,
-      frameAt: () => fr,
-      cam: { eye: [1.0, 1.3, -4.6], target: [0.9, 1.3, 0], fov: 40 },
-      props: { floor: true, pole: { height: layout.poleHeight, radius: layout.poleRadius } },
-    };
-  }
-  if (name === 'drape') {
-    const spec = { size: 2, hold: 'none', drop: 0.4, fabric, quality, fps: FPS };
-    const s = drapeSettings(spec);
-    const ball = [{ kind: 'sphere', center: [...SHAPES.ball.centre], radius: SHAPES.ball.radius }];
-    const f0 = drapeStart(s, spec, { min: [-0.5, 0, -0.5], max: [0.5, 1, 0.5] });
-    const fr = { pins: f0.pinTargets, wind: drapeWind(0, 0), colliders: drapeColliders(ball, f0.ground) };
-    return {
-      settings: s, start: f0.start, frames: 150, pinsAt0: f0.pinTargets,
-      frameAt: () => fr,
-      cam: { eye: [1.9, 1.6, -3.3], target: [0, 0.5, 0], fov: 40 },
-      props: { floor: true, ball: { c: SHAPES.ball.centre, r: SHAPES.ball.radius } },
-    };
-  }
-  throw new Error(`Unknown scene ${name} (hang, flag, drape, all)`);
-}
-
 // ---------------------------------------------------------------- simulate
-const sc = makeScene(scene);
+const sc = makeScene(scene, fabric, quality);
 const nFrames = Number(opt('frames', sc.frames));
 const nset = neuralSettings(sc.settings, quality);
 const iterations = Number(opt('iterations', nset.neural.iterations));
-const nmodel = buildNeuralModel(nset);
-const interior = (p) => { // longest edge over rest length, edges that touch no pinned point
-  let worst = 0;
-  for (let e = 0; e < nmodel.edges.length / 2; e++) {
-    const a = nmodel.edges[e * 2], b = nmodel.edges[e * 2 + 1];
-    if (nmodel.pinned[a] || nmodel.pinned[b]) continue;
-    worst = Math.max(worst, Math.hypot(p[a * 3] - p[b * 3], p[a * 3 + 1] - p[b * 3 + 1], p[a * 3 + 2] - p[b * 3 + 2]) / nmodel.restEdgeLength[e]);
-  }
-  return worst;
-};
+// `--bend X` renders another multiple of NeDO's bend stiffness than the shipped one (tuning)
+const material = neuralMaterialFor(nset.density, nset.friction, args.includes('--bend') ? Number(opt('bend')) : undefined);
+const nmodel = buildNeuralModel(nset, material);
 const sagOf = (p) => { // how far the free (last) column is below where it started, for the flag
-  if (scene !== 'flag') return 0;
+  if (scene !== 'flag' && scene !== 'limp') return 0;
   let s = 0;
   for (let j = 0; j < ny0; j++) s += sc.start[(j * nx0 + nx0 - 1) * 3 + 1] - p[(j * nx0 + nx0 - 1) * 3 + 1];
   return s / ny0;
 };
 const { nx: nx0, ny: ny0 } = sc.settings;
-// the XPBD run-up: both sides start from the same frame 0 (the Neural cloth takes over from its pose and velocity, as the Cache simulation job does)
-const xpWarm = new Cloth(sc.settings);
-xpWarm.reset(sc.start, sc.pinsAt0.length ? sc.pinsAt0 : null);
-for (let w = 0; w < (sc.warmup ?? 0); w++) xpWarm.step(sc.frameAt(0));
-const warmPos = Float64Array.from(xpWarm.pos), warmVel = Float64Array.from(xpWarm.vel);
+// both sides start from the same frame 0
+const warm = warmStart(sc);
 function simulate(label, make) {
-  const c = make();
-  c.reset(warmPos, sc.pinsAt0.length ? sc.pinsAt0 : null, label === 'detailed' ? warmVel : undefined);
-  if (label === 'fast') c.vel.set(warmVel);
+  const c = startSolver(make(), sc, warm, label === 'fast');
   const frames = [];
   const times = [];
   const stretch = [];
@@ -152,20 +84,21 @@ function simulate(label, make) {
     c.step(sc.frameAt(f));
     times.push(performance.now() - t0);
     frames.push(Float32Array.from(c.pos));
-    stretch.push(interior(c.pos));
+    stretch.push(worstStretch(nmodel, c.pos));
     sag.push(sagOf(c.pos));
     if (bad < 0 && (c.unstable || frames[f].some((v) => !Number.isFinite(v)))) bad = f;
     if (f % 10 === 9) process.stderr.write(`[${scene}/${label}] frame ${f + 1}/${nFrames}, ${(times.slice(-10).reduce((a, b) => a + b, 0) / 10).toFixed(0)} ms/frame\n`);
   }
   const avg = (a) => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
-  return { frames, ms: avg(times), unstableAt: bad, maxStretch: Math.max(...stretch), meanStretch: avg(stretch), meanSag: avg(sag), maxSag: Math.max(...sag) };
+  return { frames, ms: avg(times), unstableAt: bad, maxStretch: Math.max(...stretch), meanStretch: avg(stretch), meanSag: avg(sag), maxSag: Math.max(...sag), folds: summarize(nmodel, frames) };
 }
 const fast = simulate('fast', () => new Cloth(sc.settings));
-const det = simulate('detailed', () => new NeuralClothCpu(nset, weights, { iterations }));
+const det = simulate('detailed', () => new NeuralClothCpu(nset, weights, { iterations, material }));
 const r3 = (v) => Math.round(v * 1000) / 1000;
 const timing = { scene, quality, fabric, grid: [sc.settings.nx, sc.settings.ny], frames: nFrames, iterations, smallSteps: nmodel.substeps, networkRunsPerFrame: iterations * nmodel.substeps, fastMsPerFrame: fast.ms, detailedMsPerFrame: det.ms, detailedUnstableAtFrame: det.unstableAt,
   stretch: { fastMax: r3(fast.maxStretch), fastMean: r3(fast.meanStretch), detailedMax: r3(det.maxStretch), detailedMean: r3(det.meanStretch) },
-  sagMetres: { fastMean: r3(fast.meanSag), detailedMean: r3(det.meanSag), fastMax: r3(fast.maxSag), detailedMax: r3(det.maxSag) } };
+  sagMetres: { fastMean: r3(fast.meanSag), detailedMean: r3(det.meanSag), fastMax: r3(fast.maxSag), detailedMax: r3(det.maxSag) },
+  folds: { fast: fast.folds, detailed: det.folds } };
 console.error(JSON.stringify(timing));
 writeFileSync(join(outDir, `${scene}${tag}-timing.json`), JSON.stringify(timing, null, 1));
 
@@ -343,32 +276,48 @@ function sideBySide(a, b) {
   for (let y = 0; y < H; y++) for (let c = 0; c < 3; c++) { out[(y * W * 2 + W) * 3 + c] = 255; }
   return out;
 }
-const mp4 = join(outDir, `${scene}${tag}.mp4`);
-const ff = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${W * 2}x${H}`, '-r', String(FPS), '-i', '-', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '20', mp4],
-  { input: Buffer.concat(left.map((l, i) => Buffer.from(sideBySide(l, right[i])))), maxBuffer: 1 << 30 });
-if (ff.status !== 0) console.error('ffmpeg failed:', String(ff.stderr));
-
-// contact sheet: 6 frames, top row Fast, bottom row Detailed
-const TW = 320, TH = 240, N = 6;
-const sheet = new Uint8Array(TW * N * TH * 2 * 3).fill(255);
-const resize = (src, dst, dx, dy) => {
-  for (let y = 0; y < TH; y++) for (let x = 0; x < TW; x++) for (let c = 0; c < 3; c++) {
-    const sx = ((x + 0.5) * W) / TW - 0.5, sy = ((y + 0.5) * H) / TH - 0.5;
-    const x0 = Math.max(0, Math.min(W - 2, Math.floor(sx))), y0 = Math.max(0, Math.min(H - 2, Math.floor(sy)));
-    const fx = sx - x0, fy = sy - y0;
-    const g = (xx, yy) => src[(yy * W + xx) * 3 + c];
-    const v = g(x0, y0) * (1 - fx) * (1 - fy) + g(x0 + 1, y0) * fx * (1 - fy) + g(x0, y0 + 1) * (1 - fx) * fy + g(x0 + 1, y0 + 1) * fx * fy;
-    dst[((dy + y) * TW * N + dx + x) * 3 + c] = v;
-  }
-};
-for (let k = 0; k < N; k++) {
-  const f = Math.round(((k + 1) / N) * (nFrames - 1));
-  resize(left[f], sheet, k * TW, 0);
-  resize(right[f], sheet, k * TW, TH);
+function writeClip(mp4, frames, width) {
+  const ff = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${width}x${H}`, '-r', String(FPS), '-i', '-', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '20', mp4],
+    { input: Buffer.concat(frames.map((f) => Buffer.from(f))), maxBuffer: 1 << 30 });
+  if (ff.status !== 0) console.error('ffmpeg failed:', String(ff.stderr));
 }
-label(sheet, TW * N, 'FAST', 6, 6, 2);
-label(sheet, TW * N, 'DETAILED', 6, TH + 6, 2);
-const png = join(outDir, `${scene}${tag}-sheet.png`);
-const fp = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${TW * N}x${TH * 2}`, '-i', '-', '-frames:v', '1', png], { input: Buffer.from(sheet), maxBuffer: 1 << 28 });
-if (fp.status !== 0) console.error('ffmpeg failed:', String(fp.stderr));
-console.error(`wrote ${mp4} and ${png}`);
+
+// contact sheet: 6 frames per row, one row per solver; `rows` = [[label, frames], ...]; `cols` wraps a single row
+const TW = 320, TH = 240, N = 6;
+function writeSheet(png, rows, cols = N) {
+  const perRow = N / cols;
+  const sw = TW * cols, sh = TH * rows.length * perRow;
+  const sheet = new Uint8Array(sw * sh * 3).fill(255);
+  const resize = (src, dx, dy) => {
+    for (let y = 0; y < TH; y++) for (let x = 0; x < TW; x++) for (let c = 0; c < 3; c++) {
+      const sx = ((x + 0.5) * W) / TW - 0.5, sy = ((y + 0.5) * H) / TH - 0.5;
+      const x0 = Math.max(0, Math.min(W - 2, Math.floor(sx))), y0 = Math.max(0, Math.min(H - 2, Math.floor(sy)));
+      const fx = sx - x0, fy = sy - y0;
+      const g = (xx, yy) => src[(yy * W + xx) * 3 + c];
+      const v = g(x0, y0) * (1 - fx) * (1 - fy) + g(x0 + 1, y0) * fx * (1 - fy) + g(x0, y0 + 1) * (1 - fx) * fy + g(x0 + 1, y0 + 1) * fx * fy;
+      sheet[((dy + y) * sw + dx + x) * 3 + c] = v;
+    }
+  };
+  rows.forEach(([name, frames], row) => {
+    for (let k = 0; k < N; k++) resize(frames[Math.round(((k + 1) / N) * (nFrames - 1))], (k % cols) * TW, (row * perRow + Math.floor(k / cols)) * TH);
+    label(sheet, sw, name, 6, row * perRow * TH + 6, 2);
+  });
+  const fp = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${sw}x${sh}`, '-i', '-', '-frames:v', '1', png], { input: Buffer.from(sheet), maxBuffer: 1 << 28 });
+  if (fp.status !== 0) console.error('ffmpeg failed:', String(fp.stderr));
+}
+
+const both = left.map((l, i) => sideBySide(l, right[i]));
+if (!args.includes('--split')) {
+  writeClip(join(outDir, `${scene}${tag}.mp4`), both, W * 2);
+  writeSheet(join(outDir, `${scene}${tag}-sheet.png`), [['FAST', left], ['DETAILED', right]]);
+} else {
+  // --split: Detailed as <scene>.mp4, Fast as <scene>-normal.mp4, each with its own sheet and numbers, plus the side by side as -compare
+  writeClip(join(outDir, `${scene}${tag}-compare.mp4`), both, W * 2);
+  writeSheet(join(outDir, `${scene}${tag}-compare-sheet.png`), [['FAST', left], ['DETAILED', right]]);
+  for (const [suffix, name, frames, solver] of [['', 'DETAILED', right, 'detailed'], ['-normal', 'FAST', left, 'fast']]) {
+    writeClip(join(outDir, `${scene}${tag}${suffix}.mp4`), frames, W);
+    writeSheet(join(outDir, `${scene}${tag}${suffix}-sheet.png`), [[name, frames]], 3);
+    writeFileSync(join(outDir, `${scene}${tag}${suffix}-timing.json`), JSON.stringify({ solver, ...timing }, null, 1));
+  }
+}
+console.error(`wrote ${scene}${tag} to ${outDir}`);

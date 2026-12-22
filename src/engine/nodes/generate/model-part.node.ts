@@ -1,3 +1,4 @@
+import { STRETCH_PARAMS } from '../../lib/gen-3d';
 import { defineNode } from '../../define';
 import { partNames, splitModel } from '../../lib/model-value';
 import type { ModelValue } from '../../types';
@@ -35,6 +36,9 @@ export default defineNode({
     rotY: { type: 'number', default: 0, min: -360, max: 360, step: 1, scrubSpan: 360, unit: 'deg', label: 'Turn Y', group: 'Turn this part' },
     rotZ: { type: 'number', default: 0, min: -360, max: 360, step: 1, scrubSpan: 360, unit: 'deg', label: 'Turn Z', group: 'Turn this part' },
     objectScale: { type: 'number', default: 1, min: 0.01, max: 20, softMax: 4, step: 0.01, scrubSpan: 2, label: 'Size', group: 'Size this part', hint: '1 = as it is. 2 = twice as big, about its own middle.' },
+    stretchX: { ...STRETCH_PARAMS.stretchX, group: 'Size this part' },
+    stretchY: { ...STRETCH_PARAMS.stretchY, group: 'Size this part' },
+    stretchZ: { ...STRETCH_PARAMS.stretchZ, group: 'Size this part' },
   },
   summary: (p, wired) => (wired?.has('model') ? `Part ${Math.max(1, Math.round(p.part))} pulled out · the rest comes out of Rest` : 'Wire a 3D Model in'),
   render(ctx) {

@@ -20,6 +20,7 @@ A lit 3D object that can spin in a perfect loop: a primitive (cube, sphere, cyli
 - **Shape**: Choices: Cube; Sphere; Cylinder; Cone; Torus; Pyramid; Capsule; Octahedron; Plane; Custom model…. Starts as Cube.
 - **3D model**: A .glb, .gltf or .obj file (up to 2 million triangles; not Draco/meshopt-compressed, not multi-file .gltf). With several files, each batch item uses its own. Your own files: drop them on the node or choose them here.
 - **Color**: Wire a picture to wrap it around the object like a Material color map (the object's own UVs, otherwise projected from three sides). A Material that has its own Color map wins. A color, starting at #5999f2.
+- **Split into parts**: Keeps the named objects of the file as separate parts, so a 3D Scene lists them and you can pop one out. Off: the whole file is one part. A switch, on to start with.
 - **Model color** _(advanced)_: Choices: As in the file; Tint file colors; One flat color. Starts as As in the file.
 - **Fit to view** _(advanced)_: Center the model and scale it to fill the same space as the primitives. A switch, on to start with.
 - **Model shading** _(advanced)_: Choices: Smooth; Flat; Unlit. Starts as Smooth.
@@ -39,6 +40,9 @@ A lit 3D object that can spin in a perfect loop: a primitive (cube, sphere, cyli
 - **Rotation Y**: Turn. Starts at 35 degrees. Goes from -360 to 360.
 - **Rotation Z**: Roll. Starts at 0 degrees. Goes from -360 to 360.
 - **Size**: How big the object is: 1 is the normal size, 2 is twice as big. Starts at 1. Goes from 0.01 to 500.
+- **Scale X** _(advanced)_: Makes the object longer or shorter along its own X axis (width). Size still scales all of it. Starts at 1. Goes from 0.01 to 100.
+- **Scale Y** _(advanced)_: Makes the object taller or flatter along its own Y axis (height). Starts at 1. Goes from 0.01 to 100.
+- **Scale Z** _(advanced)_: Makes the object deeper or thinner along its own Z axis (depth). Starts at 1. Goes from 0.01 to 100.
 - **Spin X** _(advanced)_: Whole turns per loop, so it loops exactly. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
 - **Spin Y** _(advanced)_: Whole turns per loop, so it loops exactly. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
 - **Spin Z** _(advanced)_: Whole turns per loop, so it loops exactly. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.

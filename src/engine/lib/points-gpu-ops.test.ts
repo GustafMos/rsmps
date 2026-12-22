@@ -114,7 +114,10 @@ describe('point effects on the card match the processor', () => {
     expect(pointsForGpuOp(gpu, src)).toBeNull();
     const up = g.scoped(() => pointsForGpuOp(gpu, src, 100));
     expect(up?.gpu).toBeTruthy();
-    expect(pointsForGpuOp(gpu, makePoints(new Float32Array(300), { mine: { size: 1, data: new Float32Array(100) } }), 10)).toBeNull();
+    // values of their own go to the card too, up to 8 numbers a point
+    expect(g.scoped(() => pointsForGpuOp(gpu, makePoints(new Float32Array(300), { mine: { size: 1, data: new Float32Array(100) } }), 10))?.gpu?.extra).toBeTruthy();
+    const nine = { a: { size: 4 as const, data: new Float32Array(400) }, b: { size: 4 as const, data: new Float32Array(400) }, c: { size: 1 as const, data: new Float32Array(100) } };
+    expect(pointsForGpuOp(gpu, makePoints(new Float32Array(300), nine), 10)).toBeNull();
   });
 
   it('sends clouds the processor would leave alone, or with wrong attribute sizes, to the processor', async () => {
