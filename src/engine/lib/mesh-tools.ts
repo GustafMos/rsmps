@@ -61,6 +61,8 @@ export interface MeshOp {
   /** The first one is what a slider or a mouse drag sets. */
   args: MeshOpArg[];
   run(mesh: EditMesh, sel: Sel, args: MeshOpArgs): MeshOpResult;
+  /** `run` without keeping the numbers inside the editor's slider limits, which suit a shape about 1 wide. The recipe checks its own. */
+  runExact?: (mesh: EditMesh, sel: Sel, args: MeshOpArgs) => MeshOpResult;
 }
 
 /** What to say when nothing suitable is picked. */
@@ -99,15 +101,13 @@ export function opArgs(args: MeshOpArg[], given: MeshOpArgs = {}): MeshOpArgs {
 }
 
 export function defineOp(op: MeshOp): MeshOp {
-  return {
-    ...op,
-    run(mesh, sel, args) {
-      if (!hasNeeded(mesh, sel, op.needs)) fail(NEEDS_TEXT[op.needs]);
-      const r = op.run(mesh, sel, opArgs(op.args, args));
-      if (r.mesh.f.length > MAX_FACES) fail(`This would make ${r.mesh.f.length.toLocaleString('en-US')} faces; the limit is ${MAX_FACES.toLocaleString('en-US')}.`);
-      return r;
-    },
+  const runExact = (mesh: EditMesh, sel: Sel, args: MeshOpArgs): MeshOpResult => {
+    if (!hasNeeded(mesh, sel, op.needs)) fail(NEEDS_TEXT[op.needs]);
+    const r = op.run(mesh, sel, args);
+    if (r.mesh.f.length > MAX_FACES) fail(`This would make ${r.mesh.f.length.toLocaleString('en-US')} faces; the limit is ${MAX_FACES.toLocaleString('en-US')}.`);
+    return r;
   };
+  return { ...op, runExact, run: (mesh, sel, args) => runExact(mesh, sel, opArgs(op.args, args)) };
 }
 
 const faceSel = (ids: number[]): Sel => ({ mode: 'face', ids });
