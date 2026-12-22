@@ -557,6 +557,12 @@ Terrain keeps its black wire and strip as the single exception. A node's strip c
 - **Whole levels / cells / spacings per loop.** Infinite Zoom (levels), Array (cells), 3D Array (spacings) take integer `cycles` params. A per-copy color that travels with the copy
   only loops when its period divides the travel: with Loop on this is now closed for the user (see "Loop snapping"); "color follows the depth on screen" still always loops.
 
+- **Changing FPS keeps the look** (`lib/fps-retime.ts`). The transport promises that FPS changes no speed, but some settings count PROJECT frames. Such a number param says so with
+  `perFrame` (`count`, `add`, `multiply`, `lose`, `spread`; see types.ts, with `perFrameWhen`, `perFrameKeep` and `perFrameStride`). When the user changes FPS, or a first clip sets
+  it, `retimeForFps` rewrites those settings in the same undo step (also inside groups and in exposed group values) and one message says how many. Nothing in rendering reads the
+  mark, so there is no upgrade step and saved projects stay pixel identical. A memo kept by the editor makes 25 -> 30 -> 25 give the same numbers back. A node with a stored bake
+  is left as it is. Mark every new setting that counts project frames; not quality settings, a source's own frame rate, or print and export settings.
+
 - **Loop snapping** (`lib/loop-snap.ts`; pure, unit-tested; every node uses it instead of ad-hoc rounding). One-click looping: with the project's Loop switch on, an animated node repeats
   exactly over the project length whatever numbers the user typed. With Loop off every function returns its input and nothing changes (there is a checksum test). The rules:
   1. **Rates per loop**: rounded to the nearest whole number of cycles (half away from zero), never to 0 unless the user's value is 0 (0 < |v| < 1 goes to +-1): `wholeCycles(rate, loop)`.
@@ -735,6 +741,12 @@ Terrain keeps its black wire and strip as the single exception. A node's strip c
   first, then unrolls that many passes (a wired value above the cap is clamped and reported on the group); an animated count unrolls per frame (the flattening is memoised per count). The plain
   path `repeatId/innerId` resolves to the last pass (viewer, errors). Known limit: a process node downstream of a Repeat whose count is wired compares its signature against the unexpanded
   Repeat node (it is stable, but not the same string as with a fixed count).
+- **Loop Groups** (`kind: 'loop'`) give a whole chain a loop of its own, for any socket type. They flatten like a plain group, then each output
+  with a source gets one internal node `loopId/~loop:<port>` (`own-loop`, hidden, `retypeBy` its `type`) that pulls its input the way the Repeat
+  node does (`pull` with `seconds`, `duration`, `loop`; shared maths in `lib/own-loop.ts`), so the inside AND what is wired into the group run on
+  that loop. Settings: `loopSeconds` (4; made in the UI: half the project's loop), `loopSpeed`, `loopRun`, `loopStart`; wires into them become
+  real wires to that node. `audio` and `midi` outputs are not wrapped (sound follows the transport). An inner node viewed in the open group is
+  on project time. Bypass is the plain group's; a bake stores the project's frames only. An older build reads it as a plain group.
 - **Bake a group (cache region).** A group's process (`groupDefOf(...).process`, title Bake, stand-in `bypass`, `required: 'never'`) renders every frame of its OUTPUTS live
   (`ProcessCtx.pullOutput`, which evaluates the node's own output with its result handle cleared) and stores pictures and masks as sequences (`out:<port>`, lossless) and numbers / colors as one
   JSON array. Its signature is `Engine.groupSignature`: the structure of what feeds each output in the fully expanded document (inner nodes and params, exposed values, outer inputs, project,

@@ -25,7 +25,7 @@ export default defineNode({
     block: { type: 'number', default: 16, min: 2, max: 512, softMax: 128, step: 1, integer: true, unit: 'px', label: 'Block size' },
     lit: { type: 'number', default: 0.1, min: 0, max: 1, step: 0.01, label: 'Lit', hint: 'The share of blocks that are on. 0.1 = one block in ten.' },
     gray: { type: 'bool', default: false, label: 'Random gray', hint: 'Lit blocks get different grays instead of all being white.' },
-    reroll: { type: 'number', default: 3, min: 0, max: 240, step: 1, integer: true, label: 'Change every', hint: 'Frames between new random blocks. 0 = never change.' },
+    reroll: { type: 'number', perFrame: 'count', perFrameKeep: [1], default: 3, min: 0, max: 240, step: 1, integer: true, label: 'Change every', hint: 'Frames between new random blocks. 0 = never change.' },
     seed: { type: 'number', default: 1, min: 0, max: 99999, integer: true, label: 'Seed', hint: 'Change it for another pattern.' },
   },
   summary: (p) => `${Math.round(p.lit * 100)}% lit · ${p.block} px blocks${p.reroll > 0 ? '' : ' · still'}`,

@@ -41,8 +41,8 @@ export default defineNode({
   maskable: false,
   params: {
     style: { type: 'enum', default: 'path', options: STYLES, label: 'Style' },
-    length: { type: 'number', default: 12, min: 1, max: 60, step: 1, integer: true, label: 'Trail length', hint: 'In samples.' },
-    step: { type: 'number', default: 1, min: 1, max: 30, step: 1, integer: true, label: 'Sample spacing', hint: 'In frames.' },
+    length: { type: 'number', perFrame: 'count', perFrameStride: 'step', default: 12, min: 1, max: 60, step: 1, integer: true, label: 'Trail length', hint: 'In samples.' },
+    step: { type: 'number', perFrame: 'count', perFrameKeep: [1], default: 1, min: 1, max: 30, step: 1, integer: true, label: 'Sample spacing', hint: 'In frames.' },
     decay: { type: 'number', default: 0.88, min: 0.1, max: 1, step: 0.01, label: 'Fade per sample', hint: 'Each older sample is this much as strong as the one after it.' },
     lineWidth: { type: 'number', default: 4, min: 0.5, max: 100, step: 0.5, unit: 'px', label: 'Line width' },
     color: { type: 'color', default: [1, 0.85, 0.25, 1], label: 'Color', perPixel: true, hint: 'Wire a picture to paint the trails pixel by pixel (when Color per id is off).' },

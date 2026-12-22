@@ -45,7 +45,7 @@ export default defineNode({
     offset: { type: 'vec2', default: [0, 0], min: -1, max: 1, step: 0.001, label: 'Offset' },
     boil: { type: 'number', default: 0, min: 0, max: 0.2, step: 0.001, label: 'Boil', group: 'Boil', hint: 'How far (as a fraction of the texture) it shifts between poses. 0 = still.' },
     boilPoses: { type: 'number', default: 3, min: 2, max: 12, step: 1, integer: true, label: 'Poses', group: 'Boil', hint: 'Different positions before it repeats. The count is reduced to a divisor of the project length, so the loop is whole cycles.', visibleIf: (p) => (p.boil as number) > 0 },
-    boilHold: { type: 'number', default: 1, min: 1, max: 12, step: 1, integer: true, label: 'Change every N', group: 'Boil', visibleIf: (p) => (p.boil as number) > 0 },
+    boilHold: { type: 'number', perFrame: 'count', perFrameKeep: [1], default: 1, min: 1, max: 12, step: 1, integer: true, label: 'Change every N', group: 'Boil', visibleIf: (p) => (p.boil as number) > 0 },
     seed: { type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Seed', group: 'Boil', visibleIf: (p) => (p.boil as number) > 0 },
   },
   summary: (p, _wired, clock) => {

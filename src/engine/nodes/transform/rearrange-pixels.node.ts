@@ -163,7 +163,7 @@ export default defineNode({
         { value: 'every', label: 'Match every frame' },
       ],
     },
-    matchFrame: { type: 'number', default: 0, min: 0, step: 1, integer: true, label: 'Match at frame', advanced: true, hint: 'Which frame of the video the layout is worked out from.', visibleIf: (p) => (p.videoMatch ?? 'once') === 'once' },
+    matchFrame: { type: 'number', perFrame: 'count', default: 0, min: 0, step: 1, integer: true, label: 'Match at frame', advanced: true, hint: 'Which frame of the video the layout is worked out from.', visibleIf: (p) => (p.videoMatch ?? 'once') === 'once' },
     stagger: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Staggered start', advanced: true, hint: 'Some pixels leave earlier than others. 0 = all together; more = a longer ripple.' },
     staggerBy: {
       type: 'enum',

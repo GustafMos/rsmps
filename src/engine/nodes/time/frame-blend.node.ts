@@ -23,7 +23,7 @@ export default defineNode({
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {
-    radius: { type: 'number', default: 2, min: 0, max: 8, step: 1, integer: true, label: 'Frames each side', hint: 'How many frames before and after are mixed in.' },
+    radius: { type: 'number', perFrame: 'count', default: 2, min: 0, max: 8, step: 1, integer: true, label: 'Frames each side', hint: 'How many frames before and after are mixed in.' },
     shape: {
       type: 'enum',
       default: 'triangle',
