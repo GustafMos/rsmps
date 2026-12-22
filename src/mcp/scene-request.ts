@@ -58,7 +58,7 @@ export interface TerrainDef {
 export interface PartDef {
   recipe?: string;
   look?: Look;
-  shading?: 'smooth' | 'flat' | 'auto';
+  shading?: 'smooth' | 'flat' | 'auto' | 'angle';
   node?: string;
   params?: Record<string, unknown>;
   terrain?: TerrainDef;

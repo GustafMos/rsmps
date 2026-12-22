@@ -14,7 +14,6 @@ import { checkRequest, isPlain, mergeChange, type SceneInput, type View } from '
 import { buildStage, framed, report, toScene, FIT as WORLD_FIT } from './scene-stage';
 import { between, measurePart, short, type PartMeasure } from '../engine/lib/recipe/measure';
 import type { EditMesh, V3 } from '../engine/lib/mesh-edit';
-import { shadingOf } from './scene-shading';
 import { lookParams, type Look } from './looks';
 import { buildGraph, compile, graphToSpec, type BuildSuccess, type Spec, type SpecNode, type ToolCtx } from './tools';
 
@@ -152,7 +151,7 @@ async function makePlain(ctx: ToolCtx, input: SceneInput): Promise<SceneResult> 
     ...parts.map((p) => ({
       id: p.id,
       type: 'modeler-3d',
-      params: { startShape: 'recipe', recipe: p.recipe, shading: shadingOf(p.mesh), objectScale: scale, posX: pos[0], posY: pos[1], posZ: pos[2], rotX: 0, rotY: 0, rotZ: 0 },
+      params: { startShape: 'recipe', recipe: p.recipe, shading: 'angle', objectScale: scale, posX: pos[0], posY: pos[1], posZ: pos[2], rotX: 0, rotY: 0, rotZ: 0 },
     })),
     ...(input.jelly ? [{ id: 'jelly', type: 'jelly-3d' }] : []),
     { id: 'sky', type: 'sky', params: { sky: input.light ?? 'studio' } },

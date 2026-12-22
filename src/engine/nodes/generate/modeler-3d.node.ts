@@ -32,6 +32,7 @@ export interface ModelerParams extends ModelDrawParams {
   mesh: unknown;
   startShape: string;
   smooth: number;
+  crease: number;
   baseColor: readonly number[];
   rotX: number;
   rotY: number;
@@ -71,19 +72,19 @@ export function modelerCamera(p: Pick<ModelerParams, 'cameraType' | 'fov' | 'sca
 }
 
 /** Does the mesh draw flat (one normal per face)? Auto = flat until Smooth is turned up. */
-export const modelerFlat = (p: { shading: string; smooth: number }): boolean => (p.shading === 'flat' ? true : p.shading === 'smooth' ? false : Math.round(p.smooth) <= 0);
+export const modelerFlat = (p: { shading: string; smooth: number }): boolean => (p.shading === 'flat' ? true : p.shading === 'smooth' || p.shading === 'angle' ? false : Math.round(p.smooth) <= 0);
 
 /** Built models by content (derived, immutable data: same mesh + settings, same result). The key object stands for the content in the renderer's GPU cache. */
 const built = new Map<string, { model: ParsedModel; key: object }>();
 const MAX_BUILT = 4;
 
-function modelFor(mesh: EditMesh, smooth: number, flat: boolean): { model: ParsedModel; key: object } {
-  const id = `${smooth}|${flat}|${JSON.stringify(mesh)}`;
+function modelFor(mesh: EditMesh, smooth: number, flat: boolean, crease?: number): { model: ParsedModel; key: object } {
+  const id = `${smooth}|${flat}|${crease}|${JSON.stringify(mesh)}`;
   let hit = built.get(id);
   if (hit) {
     built.delete(id);
   } else {
-    hit = { model: toParsedModel(mesh, { smooth, flat }), key: {} };
+    hit = { model: toParsedModel(mesh, { smooth, flat, ...(crease === undefined ? {} : { crease }) }), key: {} };
   }
   built.set(id, hit);
   while (built.size > MAX_BUILT) built.delete(built.keys().next().value as string);
@@ -149,9 +150,11 @@ export default defineNode({
         { value: 'auto', label: 'Auto' },
         { value: 'flat', label: 'Flat' },
         { value: 'smooth', label: 'Smooth' },
+        { value: 'angle', label: 'Auto smooth' },
       ],
-      hint: 'Auto is flat (crisp facets) while Smooth is 0 and soft once Smooth is turned up.',
+      hint: 'Auto is flat (crisp facets) while Smooth is 0 and soft once Smooth is turned up. Auto smooth rounds curved sides and keeps real edges crisp.',
     },
+    crease: { type: 'number', default: 35, min: 0, max: 180, step: 1, unit: 'deg', label: 'Crease angle', hint: 'Faces that meet at more than this keep a crisp edge.', visibleIf: (p) => p.shading === 'angle' },
     baseColor: { type: 'color', default: [0.35, 0.6, 0.95, 1], label: 'Color', perPixel: true, hint: 'Wire a picture here to wrap it around the shape, like a Material color map. Not used while a Material is wired in.' },
     wireframe: { type: 'bool', default: false, label: 'Show edges', hint: 'Draws the edges of every face on top of the shape.' },
     wireColor: { type: 'color', default: [0, 0, 0, 0.6], label: 'Edge color', visibleIf: (p) => p.wireframe === true },
@@ -211,7 +214,7 @@ export default defineNode({
     const mesh = shape.mesh;
     if (!mesh) throw new Error('This node’s shape could not be read (the saved data is damaged). Pick a shape in Start from and press Start over.');
     const smooth = Math.min(3, Math.max(0, Math.round(p.smooth)));
-    const src = modelFor(mesh, smooth, !(shape.soft && p.shading === 'auto') && modelerFlat({ shading: p.shading, smooth }));
+    const src = modelFor(mesh, smooth, !(shape.soft && p.shading === 'auto') && modelerFlat({ shading: p.shading, smooth }), p.shading === 'angle' ? p.crease : undefined);
     const pic = ctx.colorMaps?.baseColor;
     const mat = withPictureColor(ctx.in.material, pic);
     // vertex normals do the shading (flat shapes have their own vertices per face); the Color param colours the whole mesh

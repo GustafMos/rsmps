@@ -135,7 +135,7 @@ export function sceneReference(): string {
   return `MAKE_SCENE: one request for a whole scene. Write everything (positions, paths, lamps, camera) in ONE unit of your choice; x right, y up, z away from the camera (front = -z).
 Request words: ${TOP_KEYS.join(', ')}.
 parts: { name: part } (1 to ${MAX_PARTS_IN_ALL} in all). A part is ONE of:
-  "recipe" (shape text, handbook page "recipe"; in "bump", ridge= is a whole number, 0 or 1) + "look", "shading": smooth|flat|auto
+  "recipe" (shape text, handbook page "recipe"; in "bump", ridge= is a whole number, 0 or 1) + "look", "shading": angle (default: round sides smooth, edges over 35 degrees crisp)|smooth|flat|auto
   "parts": { ... } a group, any depth; move it as one
   "use": "name" or ["a","b"] another part again (copies pick among several)
   "node": "tree", "params": {..}, "size": longest side   any RSMPS node with a 3D Model output

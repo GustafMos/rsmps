@@ -15,7 +15,6 @@ import { groupMatrix, type GroupParams } from '../engine/nodes/mesh3d/group-3d.n
 import type { ModelPart, MotionValue, Vec3 } from '../engine/types';
 import { arrayNode } from './scene-copies';
 import { landContent, nodeContent } from './scene-nature';
-import { shadingOf } from './scene-shading';
 import { lookParams, type Look } from './looks';
 import { vec, type PartDef, type PathDef, type SceneInput, type V3 } from './scene-request';
 import type { SpecNode, ToolCtx } from './tools';
@@ -364,8 +363,8 @@ async function contentOf(b: Build, level: Level, name: string, def: PartDef, at:
       b.errors.push(`${at}.recipe: makes no faces`);
       return null;
     }
-    const shading = def.shading ?? (/(^|[\n|;(]\s*)ground\b/.test(def.recipe) ? 'flat' : 'auto');
-    const node = addNode(b, name, 'modeler-3d', { startShape: 'recipe', recipe: def.recipe, shading: shading === 'auto' ? shadingOf(mesh) : shading, objectScale: 1, rotX: 0, rotY: 0, rotZ: 0 });
+    const shading = def.shading ?? (/(^|[\n|;(]\s*)ground\b/.test(def.recipe) ? 'flat' : 'angle');
+    const node = addNode(b, name, 'modeler-3d', { startShape: 'recipe', recipe: def.recipe, shading, objectScale: 1, rotX: 0, rotY: 0, rotZ: 0 });
     const mat = material(b, def.look, at);
     if (mat) b.wires.push(`${mat}.material -> ${node.id}.material`);
     return { ...one, out: node.id, parts: [meshPart(mesh)] };
