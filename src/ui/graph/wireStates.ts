@@ -19,6 +19,7 @@ const KINDS = Object.keys(FAMILY_OF) as SocketType[];
 export function changeChip(from: SocketType, to: SocketType): string | null {
   if (from === to) return null;
   if (from === 'image' && to === 'mask') return conversionWay(from, to, 'picture-auto')!.chip; // what a new wire gets (Editor.maskWay)
+  if (from === 'audio' && to === 'number') return 'loudness → number'; // an Envelope Follower is added (Editor.driveFromSound)
   return conversionFor(from, to)?.ways[0].chip ?? kindConverterChip(from, to);
 }
 

@@ -26,7 +26,7 @@ import { inputsAccepting } from '../lib/sockets';
 import { compatibleSockets } from '../lib/compat';
 import { setRemoteHold } from '../store/features';
 import { MEDIA_TIMELINE_ID } from '../../engine/lib/media-edit';
-import { wireError } from '../lib/wireConvert';
+import { dropError, isSoundToNumber } from '../lib/wireConvert';
 import { applyWireStates, changeChip, clearWireStates } from './wireStates';
 import { canConnect } from '../../engine/define';
 import type { SocketType } from '../../engine/types';
@@ -352,10 +352,10 @@ export function createGestures(app: AppCtx) {
       if (p === NEW_PORT) return (fixed.side === 'out' && n === GROUP_OUT && d === 'in') || (fixed.side === 'in' && n === GROUP_IN && d === 'out') ? null : 'Drop on a socket of the right side';
       if (fixed.side === 'out') {
         if (d !== 'in') return 'Drop on an input socket';
-        return wireError(g, reg, { node: fixed.node, port: fixed.port }, { node: n, port: p });
+        return dropError(g, reg, { node: fixed.node, port: fixed.port }, { node: n, port: p });
       }
       if (d !== 'out') return 'Drop on an output socket';
-      return wireError(g, reg, { node: n, port: p }, { node: fixed.node, port: fixed.port });
+      return dropError(g, reg, { node: n, port: p }, { node: fixed.node, port: fixed.port });
     };
     /** Dropping an output on another output always makes a NEW node joining them (image/mask/color -> Stack Layers, audio -> Mixer, sdf -> SDF Boolean, terrain -> Combine Terrains). */
     const mergeTarget = (el: HTMLElement): boolean => {
@@ -522,7 +522,8 @@ export function createGestures(app: AppCtx) {
           const from = fixed.side === 'out' ? { node: fixed.node, port: fixed.port } : to;
           const dst = fixed.side === 'out' ? to : { node: fixed.node, port: fixed.port };
           const slot = target.dataset.slot !== undefined ? Number(target.dataset.slot) : undefined;
-          if (detached) ed.editLevel((gr) => ed.pinPort(ed.connectSlot(disconnect(gr, detached!), from, dst, slot, gr.edges.find((x) => x.id === detached)), dst));
+          if (detached && isSoundToNumber(ed.state.level, reg, from, dst)) ed.driveFromSound(from, dst, detached);
+          else if (detached) ed.editLevel((gr) => ed.pinPort(ed.connectSlot(disconnect(gr, detached!), from, dst, slot, gr.edges.find((x) => x.id === detached)), dst));
           else ed.connect(from, dst, slot);
           return;
         }

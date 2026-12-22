@@ -1,6 +1,7 @@
 import type { Registry } from '../../engine/define';
 import { addNode, connect, connectError, inputType, outputType } from '../../engine/graph';
-import type { Edge, GraphDoc, SocketType } from '../../engine/types';
+import type { Edge, GraphDoc, NodeInstance, ParamDef, SocketType } from '../../engine/types';
+import { bridgeFor, bridgeInput } from '../../engine/bridges';
 
 /**
  * Wires between socket types that do not connect directly but have an obvious converter node. Dropping such a wire adds the
@@ -49,4 +50,40 @@ export function makeWire(graph: GraphDoc, registry: Registry, from: Edge['from']
 export function kindConverterChip(from: SocketType, to: SocketType): string | null {
   const c = CONVERTERS.find((x) => x.from === from && x.to === to);
   return c ? `${from === 'image' ? 'picture' : from} → ${to}` : null;
+}
+
+/**
+ * A sound onto a number. The wire carries a handle to a live stream, so no converter can read it: the editor adds the bridge node
+ * (Envelope Follower) between the two ends with real wires (Editor.driveFromSound). The other mismatches keep their message.
+ */
+export function isSoundToNumber(graph: GraphDoc, registry: Registry, from: Edge['from'], to: Edge['to']): boolean {
+  return outputType(graph, registry, from.node, from.port) === 'audio' && inputType(graph, registry, to.node, to.port)?.type === 'number' && !!bridgeFor(registry, 'audio', 'number');
+}
+
+/** `wireError` for a wire the person is dragging or tapping: a sound onto a number is fine unless the follower would close a loop. */
+export function dropError(graph: GraphDoc, registry: Registry, from: Edge['from'], to: Edge['to']): string | null {
+  if (!isSoundToNumber(graph, registry, from, to)) return wireError(graph, registry, from, to);
+  const def = registry.get(bridgeFor(registry, 'audio', 'number')!)!;
+  const made = addNode(graph, registry, def.id);
+  const first = connect(made.graph, registry, from, { node: made.node.id, port: bridgeInput(def, 'audio')! });
+  return connectError(first, registry, { node: made.node.id, port: Object.keys(def.outputs)[0] }, to);
+}
+
+/** A follower of `type` already fed by this sound, still as it was added (every setting default, nothing else wired in), that can feed `to`. */
+export function idleFollower(graph: GraphDoc, registry: Registry, from: Edge['from'], to: Edge['to'], type: string): string | null {
+  const def = registry.get(type);
+  if (!def) return null;
+  const out = Object.keys(def.outputs)[0];
+  const untouched = (n: NodeInstance) =>
+    !n.bypass &&
+    Object.entries(def.params).every(([k, p]) => !(k in n.params) || JSON.stringify(n.params[k]) === JSON.stringify((p as ParamDef).default)) &&
+    graph.edges.filter((e) => e.to.node === n.id).length === 1;
+  const found = graph.nodes.find(
+    (n) =>
+      n.type === type &&
+      untouched(n) &&
+      graph.edges.some((e) => e.to.node === n.id && e.from.node === from.node && e.from.port === from.port) &&
+      !connectError(graph, registry, { node: n.id, port: out }, to),
+  );
+  return found?.id ?? null;
 }

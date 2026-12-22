@@ -81,7 +81,7 @@ import { applyTake, normalizeTimeline, type LoopRecordMode } from '../../engine/
 import { rateForFirstVideo } from '../lib/firstVideoRate';
 import { retimeForFps, retimeMessage, type RetimeMemo } from '../../engine/lib/fps-retime';
 import { soundToWire } from '../lib/exportSound';
-import { makeWire, wireError } from '../lib/wireConvert';
+import { dropError, idleFollower, isSoundToNumber, makeWire } from '../lib/wireConvert';
 import { wireWhy } from '../lib/wireWhy';
 import { bridgeFor, bridgeInput } from '../../engine/bridges';
 import { cameraNodeFor, isHandheld, motionNodeParams } from '../lib/handheld';
@@ -1123,7 +1123,8 @@ export class Editor {
       });
       return true;
     }
-    const err = wireError(this.level, this.registry, from, to);
+    if (isSoundToNumber(this.level, this.registry, from, to)) return this.driveFromSound(from, to);
+    const err = dropError(this.level, this.registry, from, to);
     if (err) {
       this.toast(err, 'error');
       return false;
@@ -1149,12 +1150,37 @@ export class Editor {
     const err = connectError(this.level, this.registry, from, to);
     if (!err) return null;
     if (canConnect(ft, tt.type)) return { text: err };
+    // a sound onto a number connects through a follower; when even that is refused (a loop) there is nothing to offer
+    const refused = isSoundToNumber(this.level, this.registry, from, to) ? dropError(this.level, this.registry, from, to) : null;
+    if (refused) return { text: refused };
     const id = bridgeFor(this.registry, ft, tt.type);
     const def = id ? this.registry.get(id) : undefined;
     return { text: wireWhy(ft, tt.type), action: def ? { label: `Add ${def.title} between`, run: () => this.addBridgeBetween(from, to, def.id) } : undefined };
   }
-  /** Add `type` between two sockets and wire both ends, ONE undo step. */
-  addBridgeBetween(from: Edge['from'], to: Edge['to'], type: string): void {
+  /**
+   * A sound dropped on a number: an Envelope Follower (one that is already there and untouched, else a new one) is wired between,
+   * with its first output (Loudness) driving the number. ONE undo step; `moved` is the wire being re-dropped, taken out with it.
+   */
+  driveFromSound(from: Edge['from'], to: Edge['to'], moved?: string): boolean {
+    const without = (g: GraphDoc) => (moved ? disconnect(g, moved) : g);
+    const g0 = without(this.level);
+    const err = dropError(g0, this.registry, from, to);
+    const def = this.registry.get(bridgeFor(this.registry, 'audio', 'number') ?? '');
+    const node = g0.nodes.find((n) => n.id === to.node);
+    const tdef = node && defOf(this.registry, node);
+    if (err || !def || !tdef) {
+      if (err) this.toast(err, 'error');
+      return false;
+    }
+    const what = isParamPort(tdef, to.port) ? 'this setting' : 'this input';
+    const have = idleFollower(g0, this.registry, from, to, def.id);
+    if (have) this.editLevel((g) => this.pinPort(this.connectSlot(without(g), { node: have, port: Object.keys(def.outputs)[0] }, to), to));
+    else this.addBridgeBetween(from, to, def.id, moved);
+    this.toast(`${have ? `Wired from your ${def.title}` : `${def.title} added`}: the loudness drives ${what}.`, 'info');
+    return true;
+  }
+  /** Add `type` between two sockets and wire both ends, ONE undo step (`moved`: a wire to take out in the same step). */
+  addBridgeBetween(from: Edge['from'], to: Edge['to'], type: string, moved?: string): void {
     const def = this.registry.get(type);
     const a = this.level.nodes.find((n) => n.id === from.node);
     const b = this.level.nodes.find((n) => n.id === to.node);
@@ -1164,7 +1190,7 @@ export class Editor {
     const outPort = Object.keys(def.outputs)[0];
     if (!inPort || !outPort) return;
     this.editLevel((g) => {
-      const made = addNode(g, this.registry, type, { x: Math.round((a.x + b.x) / 2), y: Math.round((a.y + b.y) / 2 + 60) });
+      const made = addNode(moved ? disconnect(g, moved) : g, this.registry, type, { x: Math.round((a.x + b.x) / 2), y: Math.round((a.y + b.y) / 2 + 60) });
       const mid = made.node.id;
       const first = connect(made.graph, this.registry, from, { node: mid, port: inPort });
       return this.pinPort(this.connectSlot(first, { node: mid, port: outPort }, to), to);
