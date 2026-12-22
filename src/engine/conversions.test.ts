@@ -5,7 +5,7 @@ import { canConnect } from './define';
 import { setWireConversion, createGraph } from './graph';
 import type { Edge, SocketType } from './types';
 
-const KINDS: SocketType[] = ['image', 'mask', 'palette', 'number', 'color', 'vector', 'motion', 'regions', 'camera', 'material', 'sdf', 'water', 'blast', 'audio', 'midi', 'body', 'face', 'model', 'terrain', 'track', 'blocks', 'crowd', 'ragdoll', 'path', 'sky', 'animal', 'letters', 'points', 'curve'];
+const KINDS: SocketType[] = ['image', 'mask', 'palette', 'number', 'color', 'vector', 'motion', 'regions', 'camera', 'material', 'sdf', 'water', 'blast', 'audio', 'midi', 'body', 'face', 'model', 'terrain', 'track', 'blocks', 'crowd', 'ragdoll', 'path', 'sky', 'animal', 'letters', 'points', 'curve', 'plane'];
 
 /** The hard-coded rules canConnect had before the rulebook table (points rows are new and excluded from this comparison). */
 function oldCanConnect(from: SocketType, to: SocketType): boolean {
@@ -46,7 +46,7 @@ describe('the wiring rulebook table', () => {
 
   it('picture → mask has brightness (default), alpha, red, green, blue, in that order', () => {
     const c = conversionFor('image', 'mask')!;
-    expect(c.ways.map((w) => w.id)).toEqual(['picture-brightness', 'picture-alpha', 'picture-red', 'picture-green', 'picture-blue']);
+    expect(c.ways.map((w) => w.id)).toEqual(['picture-brightness', 'picture-auto', 'picture-alpha', 'picture-red', 'picture-green', 'picture-blue']);
     expect(c.ways[0].chip).toBe('luma → mask');
     expect(c.ways[0].insertNode).toBe('image-to-mask');
     expect(canConnect('image', 'mask')).toBe(true);

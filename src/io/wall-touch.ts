@@ -7,7 +7,7 @@
  * that is not in the picture, is dropped. The last step, from wall space to the picture wired into the Screen Wall (`wallFrame`: cut by
  * Fill, squeezed by Stretch), needs that picture's size and is done by the Screen Touch node, which has it on a wire.
  *
- * State per room: the fingers down now (a stable number per finger, which screen, since when), the last place of the first finger and the
+ * State per room: the fingers down now (a stable number per finger, which screen, since when), the last place of the newest finger and the
  * last tap. A finger nobody has heard of for TOUCH_STALE_MS (a screen that went away) is forgotten.
  */
 import { applyH, invert3, type M3 } from '../engine/lib/warp';
@@ -102,13 +102,13 @@ export class WallTouchState {
         this.fingers.set(key, { key, id: this.next++, screen: index + 1, x: at[0], y: at[1], since: now, at: now, startX: at[0], startY: at[1], screenId });
       }
     }
-    this.rememberFirst(now);
+    this.rememberNewest(now);
   }
 
   /** A screen went away (left the room, or its picture was switched off): its fingers lift. */
   release(screenId: string, now: number): void {
     for (const f of [...this.fingers.values()]) if (f.screenId === screenId) this.fingers.delete(f.key);
-    this.rememberFirst(now);
+    this.rememberNewest(now);
   }
 
   /** The fingers down now, oldest first (fingers not heard of for TOUCH_STALE_MS are dropped first). */
@@ -128,11 +128,13 @@ export class WallTouchState {
     }
   }
 
-  private rememberFirst(now: number): void {
-    const first = this.list(now)[0];
-    if (first) {
-      this.lastX = first.x;
-      this.lastY = first.y;
+  /** Where x / y stay once no finger is down. */
+  private rememberNewest(now: number): void {
+    const all = this.list(now);
+    const lead = all[all.length - 1]; // the one that went down last of those still down
+    if (lead) {
+      this.lastX = lead.x;
+      this.lastY = lead.y;
     }
   }
 
@@ -147,9 +149,9 @@ export class WallTouchState {
       case 'touching':
         return fingers.length ? 1 : 0;
       case 'x':
-        return fingers[0]?.x ?? this.lastX;
+        return fingers[fingers.length - 1]?.x ?? this.lastX;
       case 'y':
-        return fingers[0]?.y ?? this.lastY;
+        return fingers[fingers.length - 1]?.y ?? this.lastY;
       case 'tap':
         return now - this.tapAt < TAP_PULSE_MS ? 1 : 0;
       case 'fit':

@@ -11,7 +11,7 @@
  *  - Dragging a node, a wire or a frame toward the edge of the panel pans the view (the drag follows).
  */
 import { libraryAssetName, nodeDisplayName } from '../lib/nodeTitle';
-import { connectError } from '../../engine/graph';
+import { dropError } from '../lib/wireConvert';
 import { canConnect } from '../../engine/define';
 import { clearWireHints, setWireHints, showBundleSockets } from '../store/nodeView';
 import { visibleRects, wireHints } from '../lib/wireNear';
@@ -66,10 +66,10 @@ export function installGraphTouch(app: AppCtx, opts: GraphTouchOptions): () => v
     if (d.port === '+' || !d.node || !d.port) return 'Not a socket you can wire to';
     if (p.side === 'out') {
       if (d.dir !== 'in') return 'Tap an input socket';
-      return connectError(ed.state.level, reg, { node: p.node, port: p.port }, { node: d.node, port: d.port });
+      return dropError(ed.state.level, reg, { node: p.node, port: p.port }, { node: d.node, port: d.port });
     }
     if (d.dir !== 'out') return 'Tap an output socket';
-    return connectError(ed.state.level, reg, { node: d.node, port: d.port }, { node: p.node, port: p.port });
+    return dropError(ed.state.level, reg, { node: d.node, port: d.port }, { node: p.node, port: p.port });
   };
   const mark = (p: PendingWire) => {
     root.classList.add('is-tapwire');

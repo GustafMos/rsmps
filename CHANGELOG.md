@@ -16,11 +16,18 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 - Infinite Zoom with a Delay per level does far less work for the same picture (about 4 times faster in a browser drawing in software), which is what held back the Scope Waterfall.
 - Tear Apart's view now stands still while the pieces come apart. Strands and pieces can leave the picture.
 - Without a Shot camera, frozen points stand in the middle of the room facing the camera, so a normal 3D Camera sees them. The Camera input is now called Shot camera.
+- A picture wired into a mask by hand now uses its see-through parts when it has any, and its brightness otherwise ("auto → mask" on the wire). Projects made before keep their brightness masks.
+- A sound dropped on a number (or a number dragged to a sound) now connects: an Envelope Follower is added between them and its loudness drives the number. One Undo takes it back.
+- Screen Touch's Position follows the finger that went down last. When it lifts, the newest finger still down takes over.
+- A wire keeps how it turns one kind into another (for example "alpha → mask") when you insert a node on it, splice a node into the chain, or delete a node and the chain heals. Before, the mask quietly became brightness.
+- The 3D handles work on animated and wired settings. On keyed settings a drag, a typed G / R / S value or Reset sets a key at the play head. On a setting driven by another node (LFO, Math, a vector wire), dragging adds a visible Add node on top of the wire and your drag changes its number; one Undo takes it back. Motion wires (Physics) stay locked. The 2D handles are unchanged.
 
 ### Fixed
 - The Speed panel on a phone starts as one small line at the bottom of the view, opens to a small panel, and can be moved and resized (it covered the whole view). On a computer it can be resized too.
 - Mesh Warp with Proportional Edit: a long pull pushes only the points in its way. The rest of the picture stays in place instead of sliding off the viewer.
 - Fluid 2D hides Color while a Color ramp or flame colors replace it (changing it did nothing).
+- Icing from Coating and sprinkles from Scatter on Surface now turn with the model instead of sliding round to face up. They also no longer rebuild while the model spins, turns, moves or grows evenly, so it is lighter. For snow that should always lie on top, set "Top is: Straight up" (the old way; on Scatter on Surface it is under advanced). Existing projects with a turned model will look different until you switch.
+- A new Decal stays on its spot when the model turns, instead of sliding over it. Decals in projects you already saved keep their old behavior, so no sticker moves; to switch one, set "Moves with" to "The model" under Advanced settings.
 - Orbit view turns around frozen points instead of catching them again from the new side, and starts from the view you already see on Draw Points, Freeze into Points and Tear Apart.
 - Color curves, Curve Remap and the Rearrange Pixels speed curve no longer show a playhead or frame numbers: the bottom line is the input value (or the color wheel).
 - The chosen segment type in the curve editor is readable again (it was white on white).

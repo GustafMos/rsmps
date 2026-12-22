@@ -2,23 +2,24 @@
 
 _Generate_
 
-Build your own 3D shape: start from a cube, pick faces on the picture and pull them out, inset them or cut them up. Smooth rounds it off.
+Build your own 3D shape: start from a cube, pick faces or edges on the picture and pull them out, bevel them or cut them up. Smooth rounds it off.
 
 ## How to use
 
 1. Select the node. The picture shows its edges and points. Tap a face to pick it (tap again to unpick; tap an empty spot to pick nothing). Points, Edges and Faces at the top change what a tap picks.
-2. With faces picked, drag the yellow arrow to pull them out, or press Extrude, Inset (a smaller face inside) or Cut into 4. Move drags what you picked anywhere on the picture (X, Y, Z lock the direction); Delete removes it; Start over begins again.
-3. On a computer, hover the picture and use G (move), R (turn), S (size), E (extrude), I (inset), A (all), 1 2 3 (points, edges, faces), Delete and Tab. Type a number, Enter keeps it, Esc cancels. Move whole object (or Tab) shows the handles for the whole shape.
-4. Turn Smooth up to round the shape off; your edits are kept. In the inspector, Save as .glb or Save as .obj (Smooth is saved into the file) lets you use the shape elsewhere. Its 3D Model output (or Put in a 3D Scene) lets it share a picture with other models.
+2. With faces picked, drag the yellow arrow to pull them out, or press Extrude, Inset (a smaller face inside), Bevel (soften edges) or Loop Cut; More tools has Mirror, Spin, Solidify, Bridge and others. Set the numbers, then Done. Move drags what you picked (X, Y, Z lock the direction); Delete removes it.
+3. On a computer, hover the picture and use G (move), R (turn), S (size), E (extrude), I (inset), Ctrl+B (bevel), Ctrl+R (loop cut), Alt+click an edge (its whole loop), A (all), O (Proportional: nearby points follow), 1 2 3 (points, edges, faces), Delete and Tab. Type a number, Enter keeps it, Esc cancels. Move whole object (or Tab) shows the handles for the whole shape.
+4. Turn Smooth up to round the shape off; Save as .glb or .obj in the inspector; 3D Model (or Put in a 3D Scene) shares a picture with other models. Or choose Start from: Recipe and write the shape in a few lines (tick Advanced settings).
 
 ## In more detail
 
-Build your own 3D shape: start from a cube, pick faces on the picture and pull them out, inset them or cut them up. Smooth rounds it off. Save it as a .glb or .obj file to use elsewhere. Transparent background.
+Build your own 3D shape: start from a cube, pick faces or edges on the picture and pull them out, bevel them or cut them up. Smooth rounds it off. Save it as a .glb or .obj file to use elsewhere. Transparent background.
 
 ## Settings
 
 - **Shape**: Set it in the panel and watch what changes.
-- **Start from**: Choices: Cube; Plane; Cylinder; Sphere. Starts as Cube.
+- **Start from**: Choices: Cube; Plane; Cylinder; Sphere; Recipe. Starts as Cube.
+- **Recipe** _(advanced)_: The shape written as text, for example box 1 1 1 | cut (cyl 0.3 2). Used when Start from is Recipe, until you edit the shape by hand. Start over goes back to it. Text, starting as "box 1 1 1 | bevel sharp 0.08 2".
 - **Smooth**: Rounds the shape off. Your edits are kept; set it back to 0 to see the blocky shape. Starts at 0. Goes from 0 to 3, whole numbers only.
 - **Shading**: Auto is flat (crisp facets) while Smooth is 0 and soft once Smooth is turned up. Choices: Auto; Flat; Smooth. Starts as Auto.
 - **Color**: Wire a picture here to wrap it around the shape, like a Material color map. A color, starting at #5999f2.

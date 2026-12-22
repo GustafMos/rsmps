@@ -44,6 +44,28 @@ describe('picture-on-surface node', () => {
     expect(blue).toBeGreaterThan(300);
   });
 
+  /** Mean normal of the sticker in the scene, and the mesh it is made of. */
+  const facing = async (t: Awaited<ReturnType<typeof harness>>, params: Record<string, unknown>, rotY: number) => {
+    const m = (await t.evalGraph(mk({ around: 0, height: 0.5, size: 0.4, ...params }, { shape: 'sphere', rotX: 0, rotY, rotZ: 0 }), 'p', { port: 'model' })) as ModelValue;
+    const { mesh, matrix: k } = m.parts[0];
+    const n = [0, 0, 0];
+    for (let i = 0; i < mesh.normals.length; i += 3) for (let r = 0; r < 3; r++) n[r] += k[r] * mesh.normals[i] + k[4 + r] * mesh.normals[i + 1] + k[8 + r] * mesh.normals[i + 2];
+    const l = Math.hypot(...n);
+    return n.map((v) => v / l);
+  };
+
+  it('a new sticker turns with the model; one saved before the setting stays where it was', async () => {
+    const t = await harness();
+    // within about 14 degrees: a sticker sits on the nearest triangle, not on the exact spot
+    const near = (a: number[], b: number[]) => expect(a[0] * b[0] + a[1] * b[1] + a[2] * b[2]).toBeGreaterThan(0.97);
+    const front = await facing(t, { up: 'model' }, 0);
+    near(front, [0, 0, -1]);
+    const turned = await facing(t, { up: 'model' }, 90);
+    expect(Math.abs(turned[0])).toBeGreaterThan(0.95); // a quarter turn: the sticker went to the side
+    near(await facing(t, { up: 'world' }, 90), front);
+    near(await facing(t, {}, 90), front); // no value stored = an old project
+  });
+
   it.runIf(process.env.DECAL_PNG)('writes showcase pictures', { timeout: 240_000 }, async () => {
     const t = await harness();
     const dir = process.env.DECAL_PNG as string;

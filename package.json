@@ -65,6 +65,7 @@
     "electron-updater": "^6.8.11",
     "fflate": "^0.8.2",
     "hls.js": "^1.7.4",
+    "manifold-3d": "^4.0.0",
     "mediabunny": "^1.65.2",
     "onnxruntime-web": "1.31.1",
     "react": "^19.1.0",

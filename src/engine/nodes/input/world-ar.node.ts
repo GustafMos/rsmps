@@ -231,7 +231,7 @@ export default defineNode({
     const maxSide = ctx.proxy < 1 ? Math.ceil(Math.max(ctx.canvas.width, ctx.canvas.height)) : 0;
     let frame: Awaited<ReturnType<NonNullable<typeof host.liveFrame>>> = null;
     try {
-      frame = await host.liveFrame(source, maxSide, ctx.time.seconds);
+      frame = await host.liveFrame(source, maxSide, ctx.time.liveSeconds);
     } catch {
       frame = null; // no camera, refused, in use: a transparent picture, not an error (the graph can still be built)
     }
