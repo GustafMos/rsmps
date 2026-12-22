@@ -968,6 +968,11 @@ export interface InputDef {
    * the portrait). Only what is wired into this input sees it; nothing else changes.
    */
   sizedByFirst?: boolean;
+  /**
+   * With `multi`: a wire that carries nothing keeps its place as `null` in the array, so entry i is always wire i. For a node that stores
+   * settings per wire (Stack Layers). Its `render` must skip the nulls.
+   */
+  keepGaps?: true;
   /** Text of the drop row of a `multi` input, instead of the default ('+ add on top' / '+ drop wire here'). E.g. '+ add shape'. */
   addLabel?: string;
   /**
