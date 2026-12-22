@@ -31,7 +31,7 @@ export default defineNode({
       'Wire a ground model (a terrain or a shape) into Surface so the stains lie on it, then wire 3D Model into a 3D Scene together with the ground.',
       'Every sets how often, Drop size and Stain size how big, Spread the little splashes, Start and Stop when it runs. Rate at end lets it drip faster as time goes.',
     ],
-    seeAlso: ['character-3d', 'follow-path', 'scene-3d'],
+    seeAlso: ['character-3d', 'follow-path', 'scene-3d', 'footprints'],
   },
   inputs: {
     motion: { type: 'motion', label: 'Motion', hint: 'The point the drops fall from.' },

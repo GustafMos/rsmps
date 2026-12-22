@@ -58,6 +58,8 @@ A 3D character with bones that copies the movement of a body found in a camera o
 - [Solid](../wires/sdf.md): A solid 3D shape made from math (it can be combined and carved).
 - [3D Model](../wires/model.md): A real 3D model made of meshes.
 - [Bone motion](../wires/motion.md): Where a 3D object is and how it is turned (position, rotation, size).
+- [Left foot](../wires/motion.md): Where a 3D object is and how it is turned (position, rotation, size).
+- [Right foot](../wires/motion.md): Where a 3D object is and how it is turned (position, rotation, size).
 
 ## Connect next
 

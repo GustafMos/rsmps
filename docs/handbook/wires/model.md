@@ -12,7 +12,7 @@ A real 3D model made of meshes.
 
 A wire joins an output to an input of the same type. Sockets are colored by type, and the app refuses a wire that does not fit.
 
-## Nodes that make 3d model (40)
+## Nodes that make 3d model (41)
 
 - [Copies Along Path](../nodes/copies-path.md)
 - [Tube Along Path](../nodes/tube-path.md)
@@ -34,6 +34,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Coating](../nodes/coating.md)
 - [Drip Trail](../nodes/drips.md)
 - [Flag](../nodes/flag.md)
+- [Footprints](../nodes/footprints.md)
 - [Image to 3D](../nodes/image-to-3d.md)
 - [Light](../nodes/light-3d.md)
 - [Model Part](../nodes/model-part.md)
@@ -55,7 +56,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Surface from Points](../nodes/surface-from-points.md)
 - [Mesh Warp 3D](../nodes/mesh-warp-3d.md)
 
-## Nodes that take 3d model (31)
+## Nodes that take 3d model (32)
 
 - [Copies Along Path](../nodes/copies-path.md)
 - [Explosion 3D](../nodes/explosion-3d.md)
@@ -69,6 +70,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Cloth](../nodes/cloth.md)
 - [Coating](../nodes/coating.md)
 - [Drip Trail](../nodes/drips.md)
+- [Footprints](../nodes/footprints.md)
 - [Model Part](../nodes/model-part.md)
 - [Decal](../nodes/picture-on-surface.md)
 - [Projector Camera](../nodes/projector-camera.md)

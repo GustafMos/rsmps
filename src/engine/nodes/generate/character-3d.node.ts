@@ -84,8 +84,8 @@ export default defineNode({
     motion: { type: 'motion', label: 'Motion', hint: 'Where the character stands and which way it faces, for example from a Walker. Its feet stand on that spot, and it replaces Move and Turn.' },
     parts: { type: 'model', label: 'Body parts', hint: 'Your own body out of 3D Models: name each part after a bone (hips, chest, head, upper arm left, hand right, lower leg left, foot right; "scarf@chest" rides the chest). Model it where it sits on a standing 1.75 m person, arms hanging, facing forward, in metres. It replaces the mannequin.' },
   },
-  outputs: { image: { type: 'image', label: 'Image' }, solid: { type: 'sdf', label: 'Solid' }, model: { type: 'model', label: '3D Model' }, bone: { type: 'motion', label: 'Bone motion', hint: 'Where one bone is (see Bone): wire it into a lamp, a model or a camera to stay with a hand or the head.' } },
-  optionalOutputs: ['solid', 'model', 'bone'],
+  outputs: { image: { type: 'image', label: 'Image' }, solid: { type: 'sdf', label: 'Solid' }, model: { type: 'model', label: '3D Model' }, bone: { type: 'motion', label: 'Bone motion', hint: 'Where one bone is (see Bone): wire it into a lamp, a model or a camera to stay with a hand or the head.' }, leftFoot: { type: 'motion', label: 'Left foot', hint: 'Where the left ankle is: wire both feet into Footprints.' }, rightFoot: { type: 'motion', label: 'Right foot', hint: 'Where the right ankle is.' } },
+  optionalOutputs: ['solid', 'model', 'bone', 'leftFoot', 'rightFoot'],
   skippableOutputs: ['image'],
   defaultPins: [],
   params: {
@@ -240,6 +240,8 @@ export default defineNode({
       // A file without bones is simply drawn where it stands (and has no Solid: there are no bones to build it on).
       return {
         bone: null,
+        leftFoot: null,
+        rightFoot: null,
         image: ctx.wants('image') ? await renderModel(ctx, base, size, ctx.in.camera, null) : null,
         solid: ctx.wants('solid') ? sdfValue(null) : null,
         model: ctx.wants('model') ? modelValue([namedPart(modelPart(model, base, ctx.time), partLabel)]) : null,
@@ -271,7 +273,9 @@ export default defineNode({
     // Body parts and the Bone motion are worked out from the posed bones
     let dressed: ModelPart[] | null = null;
     let bone: MotionValue | null = null;
-    if (dress || ctx.wants('bone')) {
+    const feet: Record<'leftFoot' | 'rightFoot', MotionValue | null> = { leftFoot: null, rightFoot: null };
+    const wantsFeet = ctx.wants('leftFoot') || ctx.wants('rightFoot');
+    if (dress || ctx.wants('bone') || wantsFeet) {
       settle();
       worldMatrices(model.rig!, sk.pose, sk.world);
       const place = modelPlacement(model.bounds, base, ctx.time);
@@ -282,6 +286,11 @@ export default defineNode({
       }
       const slot = r.humanoid?.slots[p.bone as HumanoidSlot];
       if (ctx.wants('bone') && slot !== undefined) bone = boneMotion(sk.world, slot, place.modelM, restRotation(model.rig!, slot));
+      if (wantsFeet)
+        for (const side of ['leftFoot', 'rightFoot'] as const) {
+          const node = r.humanoid?.slots[side];
+          if (node !== undefined) feet[side] = boneMotion(sk.world, node, place.modelM, restRotation(model.rig!, node));
+        }
     }
     const image = !ctx.wants('image')
       ? null
@@ -326,6 +335,6 @@ export default defineNode({
       const body = sr && r.humanoid ? characterBody(r.humanoid.slots, sk.world, sr, part.matrix) : null;
       modelOut = modelValue([body ? { ...part, body } : part]);
     }
-    return { image, solid, model: modelOut, bone };
+    return { image, solid, model: modelOut, bone, ...feet };
   },
 });
