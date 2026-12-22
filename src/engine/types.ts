@@ -173,6 +173,11 @@ export interface BodyPerson {
    * Missing = 0, and the Body Pose (camera) node leaves it missing, so a camera person is placed as before.
    */
   hipsLift?: number;
+  /**
+   * Optional. Metres the hips have moved across the ground from where the person stands, [x, z] in the points' own axes (a kneel
+   * lands ahead of the feet, a fall goes sideways). A 3D Character moves its whole body by it. Missing = none.
+   */
+  hipsShift?: [number, number];
 }
 
 /** Body poses found in one frame (empty when nobody is found). */
@@ -261,6 +266,11 @@ export interface ModelPart {
    * falling on it, as a darkening / brightening layer over what is behind the picture. Other nodes treat it as a normal part.
    */
   catcher?: boolean;
+  /**
+   * A speckle on this part's surface (Group 3D's Speckle): cells `size` scene units wide, fixed in the scene, each a little darker or
+   * lighter. Drawn by the 3D Scene's rasteriser only (and not for a lamp's shine or the raytraced picture).
+   */
+  speckle?: { amount: number; size: number };
   /** A sea (Water Surface's 3D Model): the 3D Scene mirrors in it about its calm level and adds its fine ripples. */
   sea?: SeaDetail;
   /**
@@ -646,6 +656,8 @@ export interface MotionValue {
   splash?: WaterSplash;
   /** How fast it moves, scene units per second (x, up, z). Set by movers that know it (Walker); read by Locomotion to pick idle/walk/run. */
   vel?: [number, number, number];
+  /** How far it has travelled since the start, scene units. Set by movers that know it (Follow Path); read by Action Sequence for the steps. */
+  dist?: number;
   /** false while it is in the air (jumping or falling); undefined = unknown (treated as on the ground). */
   grounded?: boolean;
 }
@@ -1823,6 +1835,12 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
    */
   inputSignature(input: keyof I, opts?: { ignoreLiveTick?: boolean }): string;
   /**
+   * The engine's own identity of what arrived on the inputs this time (the text its cache keys are made of) with the frame: equal text means
+   * equal content, also when the values are new objects because a node upstream was drawn again. Null when that cannot be promised (a node
+   * in this evaluation was provisional). Reading it does not make the node depend on time.
+   */
+  inputsKey?(): string | null;
+  /**
    * True when what is wired into this input comes, directly or through other nodes, from a live source (camera, screen, phone, live
    * address). False when the input is not wired. Only about the node's own inputs.
    */
@@ -1858,6 +1876,8 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
    * frame (a still, a generator without motion). Valid for a normal input after evaluation and for a `lazy` input after its
    * first `pull`. A temporal node uses it to skip work: a static input needs ONE pull, not one per slice.
    */
+  /** Frames at which something wired (directly or further up) into `input` jumps, e.g. camera cuts (`NodeDef.cutFrames`). Empty without one. */
+  cutsUpstream?(input: keyof I): number[];
   inputVaries(input: keyof I): boolean;
   /**
    * This node's own first image output for the previous frame (frame - 1), when the engine still holds it and it was produced
@@ -2195,6 +2215,11 @@ export interface NodeDef<
    * See docs/ENGINE.md, "Picture to sound".
    */
   pictureTap?: boolean;
+  /**
+   * The frames at which this node's result jumps (a camera cut). Downstream nodes that mix frames ask with `ctx.cutsUpstream` and leave
+   * the other shot out. `wires(input)` = how many wires this node has in that input.
+   */
+  cutFrames?: (params: ParamsOf<P>, info: { wires(input: string): number; duration: number; fps: number }) => number[];
   /** One line shown on the node body, e.g. "Bayer 8×8 · 16 colours". */
   /** `wired` = names of this node's inputs and param sockets that currently have a wire (when the caller knows). `clock` = the project's loop switch, length and frame rate (when the caller knows). */
   summary?: (params: ParamsOf<P>, wired?: ReadonlySet<string>, clock?: LoopClockInfo) => string;

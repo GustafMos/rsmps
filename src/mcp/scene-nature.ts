@@ -8,7 +8,7 @@ import { partsBox } from '../engine/lib/place-parts';
 import { buildRecipe } from '../engine/lib/recipe';
 import { TERRAIN_H_MAX } from '../engine/lib/terrain-render';
 import type { AnyNodeDef } from '../engine/types';
-import { addNode, boxParts, groupMoved, material, r4, type Build, type Content } from './scene-build';
+import { addNode, boxParts, groupMoved, grainAsked, material, r4, ungrained, type Build, type Content } from './scene-build';
 import { didYouMean, type PartDef, type TerrainStamp, type V3 } from './scene-request';
 
 /** The square Terrain to Mesh makes, before it is scaled to the caller's width. */
@@ -50,7 +50,9 @@ export async function nodeContent(b: Build, name: string, def: PartDef, at: stri
 export async function landContent(b: Build, name: string, def: PartDef, at: string): Promise<Content | null> {
   const t = def.terrain!;
   const reg = b.ctx.registry;
-  const { start, steps = [], stamps = [], level = [], ...rest } = t;
+  const { start, steps = [], stamps = [], level: given = [], ...rest } = t;
+  // "level" is the flat land's height as a number, or the pads pressed in after the steps as a list
+  const level = typeof given === 'number' ? [] : given;
   const settings: Record<string, unknown> = { ...rest };
   const problems = b.errors.length;
   const check = (type: string, given: Record<string, unknown>, where: string) => {
@@ -65,10 +67,12 @@ export async function landContent(b: Build, name: string, def: PartDef, at: stri
   const sea: number | null = coast ? (typeof coastSea === 'number' ? coastSea : (defaultParams(coastDef).sea as number)) : null;
   if (start === 'flat') {
     // "level": the height of the flat ground in the caller's unit; with a sea it starts under water, so stamps make the islands
-    const y = typeof settings.level === 'number' ? settings.level : sea === null ? 0 : -0.15 * def.height!;
-    delete settings.level;
-    settings.ground = r4((sea ?? 0) + y / def.height!);
-  }
+    const y = typeof given === 'number' ? given : sea === null ? 0 : -0.15 * def.height!;
+    const ground = r4((sea ?? 0) + y / def.height!);
+    const range = (reg.get('terrain-shape') as AnyNodeDef).params.ground as { min: number; max: number };
+    if (ground < range.min || ground > range.max) b.errors.push(`${at}.terrain.level: ${y} is outside this land; it can be ${r4((range.min - (sea ?? 0)) * def.height!)} to ${r4((range.max - (sea ?? 0)) * def.height!)} (y 0 is the part's "at": move the part, or raise "height")`);
+    settings.ground = ground;
+  } else if (typeof given === 'number') b.errors.push(`${at}.terrain.level: a number is the height of "start": "flat"; for pads give a list of {recipe, at, turn, blend}`);
   const own = reg.get(`terrain-${start}`) as AnyNodeDef | undefined;
   const first = own && !own.inputs.terrain && own.outputs.terrain ? { type: `terrain-${start}`, params: settings } : shapes.includes(start) ? { type: 'terrain-shape', params: { shape: start, ...settings } } : null;
   if (!first) {
@@ -138,11 +142,14 @@ export async function landContent(b: Build, name: string, def: PartDef, at: stri
     if (!looks.includes(def.colors)) b.errors.push(`${at}.colors: unknown "${def.colors}".${didYouMean(def.colors, looks)}`);
   }
   if (b.errors.length > problems) return null;
+  let speckle = 0;
   // sea level (with a coastline) or the lowest ground is at y = 0 of the part
   const moveY = r4(1.5 - (sea ?? 0) * high);
   // by a sea the land goes under water before its square ends (an open sheet over water looks like a floating slab)
   const edges = sea === null ? {} : { edgeSlope: 0.08, edgeHeight: r4(sea - 0.06) };
-  const mesh = addNode(b, `${name}_mesh`, 'terrain-model', { width: LAND, height: r4(Math.min(20, high)), detail: '256', moveY, lightFromCamera: false, ...edges });
+  // a look of its own and no "colors": the land is that colour, not the mesh's green-and-brown by height
+  const plain = def.look !== undefined && def.colors === undefined ? { look: 'plain' } : {};
+  const mesh = addNode(b, `${name}_mesh`, 'terrain-model', { width: LAND, height: r4(Math.min(20, high)), detail: '256', moveY, lightFromCamera: false, ...plain, ...edges });
   b.wires.push(`${last}.terrain -> ${mesh.id}.terrain`);
   if (def.colors !== undefined) {
     const cliffs = def.terrain!.steps?.some((s) => s[0] === 'cliffs');
@@ -151,14 +158,19 @@ export async function landContent(b: Build, name: string, def: PartDef, at: stri
   }
   {
     // land is dull: without a Material of its own it would be shaded as a shiny model
-    const mat = material(b, def.look ?? { base: 'matte', color: def.colors !== undefined ? '#ffffff' : '#8a7f6a', roughness: 0.9 }, at);
+    let look: typeof def.look = def.look ?? { base: 'matte', color: def.colors !== undefined ? '#ffffff' : '#8a7f6a', roughness: 0.9 };
+    // grain on land is the group's Speckle: a picture would run through the land's own coordinates and stretch on the slopes
+    speckle = grainAsked(b, look);
+    if (speckle) look = ungrained(look);
+    const mat = material(b, look, at);
     if (mat) b.wires.push(`${mat}.material -> ${mesh.id}.material`);
   }
   const got = await b.measure(b.nodes, b.wires, [mesh.id]);
   let parts = got?.get(mesh.id);
   const estimated = !parts || !partsBox(parts);
   if (estimated) parts = await boxParts(LAND, high, LAND, -(sea ?? 0) * high);
-  const g = addNode(b, name, 'group-3d', { objectScale: r4(unit) });
+  const g = addNode(b, name, 'group-3d', { objectScale: r4(unit), ...(speckle ? { speckle } : {}) });
+  if (speckle) b.speckled.push((g.params ??= {}));
   b.wires.push(`${mesh.id}.model -> ${g.id}.models`);
   return { out: g.id, parts: groupMoved(parts!, { objectScale: unit }), estimated, shore: sea === null ? null : def.height! * 0.015, asked: 1, placed: 1 };
 }

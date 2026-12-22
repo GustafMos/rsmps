@@ -109,3 +109,15 @@ describe('group-3d: the node', () => {
     expect(group.guide!.steps.length).toBeLessThanOrEqual(4);
   });
 });
+
+describe('group-3d: speckle', () => {
+  it('puts its Speckle on every part, and none at 0', async () => {
+    const run = async (speckle: number) => {
+      const t = await harness();
+      const g = doc([cube('a'), node('g', 'group-3d', { speckle, speckleSize: 0.05 })], [wire(1, 'a', 'model', 'g', 'models')]);
+      return (await t.evalGraph(g, 'g', { port: 'model' })) as ModelValue;
+    };
+    expect((await run(0.5)).parts[0].speckle).toEqual({ amount: 0.5, size: 0.05 });
+    expect((await run(0)).parts[0].speckle).toBeUndefined();
+  });
+});

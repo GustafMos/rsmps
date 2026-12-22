@@ -29,6 +29,7 @@ Makes a 3D object travel along a Path and turn to face the way it is going. Wire
 - **Start speed**: Path units per second it sets off with. 0 = a small push. Starts at 0. At least 0.
 - **Wait** _(advanced)_: Seconds it stands still before it goes. Starts at 0 seconds. Goes from 0 to 3600.
 - **Stop by** _(advanced)_: It coasts to a stop and stands from this second on. 0 = off. Starts at 0 seconds. Goes from 0 to 3600.
+- **Slow down over** _(advanced)_: With Stop by: the last part of the trip it slows down over (0.35 = the last third). Starts at 0.35. Goes from 0 to 0.9.
 - **Suspension** _(advanced)_: For the Body motion output: how softly the body hangs on its springs. It dips, pitches and leans as the path tips and the speed changes. Starts at 0.5. Goes from 0 to 1.
 - **Extra moves** _(advanced)_: Turns added on the way, one per line: when pitch roll yaw lift. "when" is 0 to 1 of the loop, or seconds like 1.5s. A manual: 0.3 0, 0.45 18, 0.7 18, 0.85 0. Text.
 - **Face forward**: Turns the object to point along the path (also up and down on climbs). A switch, on to start with.

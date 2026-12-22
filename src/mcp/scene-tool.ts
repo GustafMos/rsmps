@@ -13,6 +13,7 @@ import { detailed, roundedEdges } from '../engine/lib/recipe/detail';
 import type { ModelPart, GraphDoc } from '../engine/types';
 import { addNode, buildParts, newBuild, type Measure } from './scene-build';
 import { checkRequest, isPlain, mergeChange, type SceneInput, type View } from './scene-request';
+import { stripKeys } from './scene-keys';
 import { overlapReport } from './scene-overlap';
 import { buildStage, framed, report, toScene, FIT as WORLD_FIT } from './scene-stage';
 import { between, measurePart, short, type PartMeasure } from '../engine/lib/recipe/measure';
@@ -291,8 +292,9 @@ function feeding(nodes: SpecNode[], wires: string[], ends: string[]): { nodes: S
   return { nodes: nodes.filter((n) => keep.has(n.id)), wires: wires.filter((w) => keep.has(to(w))) };
 }
 
-async function makeFull(ctx: ToolCtx, input: SceneInput, opts: SceneOptions): Promise<SceneResult> {
-  const problems = checkRequest(input);
+async function makeFull(ctx: ToolCtx, given: SceneInput, opts: SceneOptions): Promise<SceneResult> {
+  const { input, keyed, errors: badKeys } = stripKeys(given);
+  const problems = [...badKeys, ...checkRequest(input)];
   if (problems.length) return { ok: false, errors: problems };
   const [width, height] = (input.size ?? `${PROJECT.width}x${PROJECT.height}`).split('x').map(Number);
   const project = { ...PROJECT, width, height, fps: input.fps ?? PROJECT.fps, duration: input.seconds ?? PROJECT.duration };
@@ -309,6 +311,7 @@ async function makeFull(ctx: ToolCtx, input: SceneInput, opts: SceneOptions): Pr
   };
   const extra = input.nodes ?? [];
   const b = newBuild(ctx, input, measure, ['out', ...extra.map((n) => n.id)]);
+  b.keyed = keyed;
   b.nodes.push(...extra.map((n) => ({ ...n, params: { ...n.params } })));
   b.wires.push(...(input.wires ?? []));
   const tops = await buildParts(b, input.parts);
@@ -329,9 +332,9 @@ async function makeFull(ctx: ToolCtx, input: SceneInput, opts: SceneOptions): Pr
   // the measures and the overlap check are taken from the shapes as written, before those of one look are joined
   const about = [...report(b, tops, stage, width / height), ...overlapReport(b, tops)];
   const fed = feeding(b.nodes, b.wires, ['out']);
-  const pointed = new Set([...extra.map((n) => n.id), ...(input.wires ?? []).flatMap((w) => w.split('->').map((end) => end.trim().split('.')[0])), ...b.followers.keys()]);
+  const pointed = new Set([...extra.map((n) => n.id), ...(input.wires ?? []).flatMap((w) => w.split('->').map((end) => end.trim().split('.')[0])), ...b.followers.keys(), ...b.keep]);
   const used = await mergeShapes(fed.nodes, fed.wires, pointed);
-  const tokens = Math.round(JSON.stringify(input).length / 4);
+  const tokens = Math.round(JSON.stringify(given).length / 4);
   if (used.nodes.length > MAX_SCENE_NODES) return { ok: false, errors: [tooBig(used.nodes, Object.keys(input.parts), tokens)] };
   const name = input.name?.trim() || 'Scene';
   let build = buildGraph(ctx, { name, project, nodes: used.nodes, wires: used.wires }, MAX_SCENE_NODES);
@@ -343,11 +346,14 @@ async function makeFull(ctx: ToolCtx, input: SceneInput, opts: SceneOptions): Pr
     build = compile(ctx, graphToSpec({ ...rained.graph, edges: rained.graph.edges.filter((e) => !(e.to.port === 'things' && dry.has(e.from.node))) }, ctx.registry), MAX_SCENE_NODES);
   }
   if (!build.ok) return { ok: false, errors: build.errors };
-  const moving = b.rides.size > 0 || !!input.camera?.move;
-  const times = input.times?.length ? input.times.slice(0, 4) : moving ? [0, project.duration * 0.5, project.duration * 0.9] : [input.water || input.jelly ? 1.5 : 0];
+  const moving = b.rides.size > 0 || !!input.camera?.move || input.camera?.push !== undefined || !!keyed;
+  // with several cameras: the middle of each shot
+  const starts = input.cameras ? (input.cuts?.map((c) => c[0]).sort((x, y) => x - y) ?? Object.keys(input.cameras).map((_, i, all) => (i * project.duration) / all.length)) : [];
+  const middles = starts.slice(0, 4).map((s, i) => short((s + (starts[i + 1] ?? project.duration)) / 2));
+  const times = input.times?.length ? input.times.slice(0, 4) : middles.length ? middles.map(Number) : moving ? [0, project.duration * 0.5, project.duration * 0.9] : [input.water || input.jelly ? 1.5 : 0];
   // (parts that float on the sea are moved by it and left out)
   const lines = about;
   const scale = `1 scene unit = ${short(1 / stage.world.k)} of yours (longest framed side ${short(WORLD_FIT / stage.world.k)}).`;
   const text = [`OK: "${build.name}" is ready.`, ...lines, scale, `${build.graph.nodes.length} nodes of ${MAX_SCENE_NODES}${used.merged ? ` (${used.merged} shapes of one look joined into shared 3D Modelers)` : ''}; this request is about ${tokens} tokens. To change it: make_scene {"change":"last" or the saved path, ...only what differs}; null removes.`, ...build.warnings.filter((w) => !/is very (high|low) \(normal use/.test(w)).slice(0, 6).map((w) => `- ${w}`)];
-  return { ok: true, build, text: text.join('\n'), time: times[0], times, request: input, linkText: `This link opens the editable graph in the RSMPS app:\n${build.link}\n` };
+  return { ok: true, build, text: text.join('\n'), time: times[0], times, request: given, linkText: `This link opens the editable graph in the RSMPS app:\n${build.link}\n` };
 }

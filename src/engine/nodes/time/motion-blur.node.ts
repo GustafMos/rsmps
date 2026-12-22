@@ -3,6 +3,7 @@ import { FLOW_DEFAULTS, flowBetween, pullFrameAbs } from '../../lib/optical-flow
 import { blendImages, mod } from '../../lib/util-time';
 import type { ImageValue, NodeGpu } from '../../types';
 import { liveDelayParam } from '../../lib/live-delay';
+import { sameShot } from '../../lib/shot-cuts';
 
 /**
  * Largest difference (0..1) of `a` against `b` and against `c`, looked for on a 16x16 grid of 4x4 taps. Cheap: one tiny pass and ONE 1 KB read
@@ -171,11 +172,17 @@ export default defineNode({
       }
     }
 
+    // Never across a camera cut: a moment or a frame of another shot is left out.
+    const cuts = ctx.cutsUpstream?.('image') ?? [];
+    const total = Math.max(1, Math.round(duration * fps));
+    const inShot = (s: number) => sameShot(cuts, ctx.time.frame, loop ? mod(Math.round(s * fps), total) : Math.max(0, Math.round(s * fps)));
+
     if (method === 'exact') {
       const n = Math.max(2, Math.round(p.samples));
       const frames: ImageValue[] = [];
       for (let i = 0; i < n; i++) {
-        const f = await pullAt(now - span / 2 + (span * (i + 0.5)) / n);
+        const at = now - span / 2 + (span * (i + 0.5)) / n;
+        const f = inShot(at) ? await pullAt(at) : null;
         if (f) frames.push(f);
       }
       if (frames.length < 2) return { image: src };
@@ -184,6 +191,7 @@ export default defineNode({
 
     // Motion vectors.
     const opts = { scale: FLOW_DEFAULTS.scale, levels: FLOW_DEFAULTS.levels, iterations: FLOW_DEFAULTS.iterations, window: FLOW_DEFAULTS.window, fixedWindow: true };
+    if (!inShot(now - 1 / fps)) return { image: src };
     const before = await pullFrameAbs(ctx as never, 'image', ctx.time.frame - 1, src, p.liveDelay);
     if (!before) return { image: src };
     const flow = flowBetween(gpu, src, before, null, opts);

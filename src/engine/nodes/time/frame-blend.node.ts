@@ -2,6 +2,7 @@ import { defineNode } from '../../define';
 import { blendImages, wrapSeconds } from '../../lib/util-time';
 import type { ImageValue } from '../../types';
 import { liveDelayParam } from '../../lib/live-delay';
+import { sameShot } from '../../lib/shot-cuts';
 
 export default defineNode({
   id: 'frame-blend',
@@ -45,10 +46,12 @@ export default defineNode({
     const now = ctx.time.seconds;
     const images: ImageValue[] = [src];
     const weights = [p.shape === 'box' ? 1 : p.radius + 1];
+    const cuts = ctx.cutsUpstream?.('image') ?? []; // a camera cut is never mixed across
     for (let k = -p.radius; k <= p.radius; k++) {
       if (k === 0) continue;
       const target = now + k / fps;
       const seconds = loop ? wrapSeconds(target, duration, fps) : Math.max(0, target);
+      if (!sameShot(cuts, ctx.time.frame, Math.round(seconds * fps))) continue;
       const frame = await ctx.pull('image', { seconds, liveBy: p.liveDelay });
       if (!frame) continue;
       images.push(frame);

@@ -146,6 +146,8 @@ export default defineNode({
       visibleIf: (p) => (p.rollRadius as number) > 0,
     },
     rocking: { type: 'number', default: 1, min: 0, max: 2, step: 0.01, label: 'Rocking', group: 'Water', advanced: true, hint: 'With Water wired: how much it tips with the slope of the waves. 0 = only goes up and down. Big hulls already tip less than small things.' },
+    speckle: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Speckle', group: 'Surface', aka: ['grain', 'noise', 'dirt', 'pixel texture', 'retro texture'], hint: 'Small square patches of darker and lighter color on the surfaces, the same size on everything in the group. For ground and walls that look too flat.' },
+    speckleSize: { type: 'number', default: 0.02, min: 0.0001, max: 1e4, softMin: 0.005, softMax: 0.2, step: 0.001, label: 'Speckle size', group: 'Surface', hint: 'How wide one patch is, in scene units.', visibleIf: (p) => (p.speckle as number) > 0 },
     ...VIEW_PARAMS,
   },
   summary: (p, wired) => {
@@ -167,6 +169,7 @@ export default defineNode({
       const ride = floatMatrix(water, hullOf(box), p.rocking);
       moved = moved.map((q) => movePart(q, ride));
     }
+    if (p.speckle > 0) moved = moved.map((q) => ({ ...q, speckle: { amount: p.speckle as number, size: p.speckleSize as number } }));
     const image = ctx.wants('image') ? await renderModelParts(ctx, p, ctx.in.size ?? ctx.canvas, ctx.in.camera, moved) : null;
     return { image, model: modelValue(moved) };
   },

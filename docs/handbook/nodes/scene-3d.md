@@ -28,6 +28,7 @@ Puts several 3D models in one picture so they hide behind each other correctly. 
 - **Perspective**: Higher = camera closer, stronger perspective. Starts at 30 degrees. Goes from 5 to 90.
 - **Sky behind**: Only used when a Sky is wired in: shows it as the background. Turn off to keep the background see-through. A switch, on to start with.
 - **Sun glow**: The sun in the background is bright white with a soft glow instead of a flat spot. A switch, on to start with.
+- **Sun disc**: Draws a round sun with a glow in the background, where the light comes from (Light azimuth and elevation), behind everything in the scene. 0 = none. Starts at 0 degrees. Goes from 0 to 30.
 - **Light azimuth** _(advanced)_: Left to right. Starts at -35 degrees. Goes from -180 to 180.
 - **Light height** _(advanced)_: Starts at 40 degrees. Goes from -90 to 90.
 - **Ambient light** _(advanced)_: Starts at 0.35. Goes from 0 to 1.
@@ -36,6 +37,7 @@ Puts several 3D models in one picture so they hide behind each other correctly. 
 - **Cel shading** _(advanced)_: Posterises the light into a few flat bands. Great for pixel art. A switch, off to start with.
 - **Shading bands** _(advanced)_: Starts at 3. Goes from 2 to 8, whole numbers only.
 - **Sunlight** _(advanced)_: How strongly the sun (the light set by azimuth and height) shines. Turn down to 0 for a night scene lit by 3D Lights; Ambient light sets how dark the shadows are. Starts at 1. Goes from 0 to 1.
+- **Sun color** _(advanced)_: The colour of the sun: orange for a sunrise, pale blue for moonlight. It tints what the sun lights, the sun disc and its glow. Shadows keep the colour of the ambient light. A color, starting at #ffffff.
 - **Light from camera** _(advanced)_: When the wired camera knows the light of the room (the World AR Camera with "Match the room's light"), use it instead of the light below. No effect with other cameras. A switch, on to start with.
 - **Light in the air** _(advanced)_: Haze that shows the light of the Light nodes: a glow around each lamp and the beam of a spot. Things in front of a lamp hide it. A Sun makes none. Starts at 0. Goes from 0 to 1.
 - **Raytraced**: Real light: soft shadows, light bouncing between things, true reflections. Slower: the picture sharpens while you wait. Smoke and fire take part in the real light: they cast shadows and are lit by the Sky and the fire. Toon, Hologram, Matcap and Wire looks and fog are drawn on top the normal way. A switch, off to start with.
@@ -50,6 +52,11 @@ Puts several 3D models in one picture so they hide behind each other correctly. 
 - **Sky light** _(advanced)_: How a wired Sky lights materials. Matched: about as bright as the raytraced picture. Classic: the flatter, older look. Choices: Classic; Matched. Starts as Classic.
 - **Reflections**: The largest flat, glossy surface mirrors what stands on it: a polished floor, a wet street, a sea. Its Material decides: plastic or metal with Roughness under 0.45. Choices: Off; Flat floor, water. Starts as Flat floor, water.
 - **Fire shadows**: Things near a fire in the scene throw flickering shadows away from it. Has no effect without a fire. A switch, on to start with.
+- **Vertex snap** _(advanced)_: Corners of the models snap to a grid of this many lines of the picture, so they wobble when things or the camera move. 0 = off, 240 is the classic. Starts at 0. Goes from 0 to 1080, whole numbers only.
+- **Texture warp** _(advanced)_: Textures ignore perspective, so they bend and swim on large faces seen at an angle. Starts at 0. Goes from 0 to 1.
+- **Vertex light** _(advanced)_: Light is worked out at the corners and blended between them, without highlights. Looks chunky on large faces. A switch, off to start with.
+- **Hard pixels** _(advanced)_: Blocky textures and jagged edges: no smoothing at all, whatever Antialiasing says. A switch, off to start with.
+- **Pixel lines** _(advanced)_: Draws the picture this many lines high, so it comes out small (0 = full size). Scale it back up at the end with Resize set to Sharp; the PSX look button does that. Starts at 0. Goes from 0 to 1080, whole numbers only.
 - **Ground shadow** _(advanced)_: The object casts a shadow on an invisible floor under it. Over a photo or the AR camera it darkens the real floor. A switch, off to start with.
 - **Shadow strength** _(advanced)_: 0 = no shadow, 1 = fully black. Starts at 0.6. Goes from 0 to 1.
 - **Shadow softness** _(advanced)_: Sharp to very soft edge. With Raytraced: Shadow softness under Lighting sets it. Starts at 0.35. Goes from 0 to 1.

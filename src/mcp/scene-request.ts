@@ -3,6 +3,8 @@
  * saved one. PURE. What a part turns into is scene-build.ts, the stage around the parts is scene-stage.ts.
  */
 import { hexRgb } from '../engine/lib/array-palette';
+import { parseActions } from '../engine/lib/action-sequence';
+import { CLIP_LIST } from '../engine/lib/anim-library';
 import { CLOUD_LOOKS, type CloudLook } from '../engine/lib/environment/clouds';
 import type { Look } from './looks';
 
@@ -77,7 +79,8 @@ export interface TerrainDef {
   start: string;
   steps?: [string, Record<string, unknown>?][];
   stamps?: TerrainStamp[];
-  level?: TerrainStamp[];
+  /** A number: the y of flat ground. A list: pads pressed in after the steps. */
+  level?: number | TerrainStamp[];
   [setting: string]: unknown;
 }
 
@@ -113,7 +116,69 @@ export interface PartDef {
   /** A wet ground or street: how wet 0..1, or with how much of it is puddles and which pattern. */
   wet?: number | { amount?: number; puddles?: number; seed?: number };
   hide?: boolean;
+  /** A person who walks a path and acts (scene-person.ts). */
+  person?: PersonDef;
+  /** A figure of stars that rises out of a person (the Spirit node). */
+  spirit?: SpiritDef;
 }
+export interface SpiritDef {
+  of: string;
+  /** "float" (standing, arms a little open), another move of Animation, or "same" as the body lies. */
+  pose?: string;
+  start?: number;
+  rise?: number;
+  seconds?: number;
+  color?: string;
+  stars?: number;
+  /** Times the usual star. */
+  size?: number;
+  twinkle?: number;
+  drift?: number;
+  ghosts?: number;
+  fade?: number;
+}
+export const SPIRIT_KEYS = ['of', 'pose', 'start', 'rise', 'seconds', 'color', 'stars', 'size', 'twinkle', 'drift', 'ghosts', 'fade'] as const;
+
+export interface PersonDef {
+  /** Bone name -> a recipe part (or group), modeled on a standing 1.75 m figure in metres, arms hanging, facing +z. */
+  parts?: Record<string, PartDef>;
+  /** Colours of the ready boxy body. */
+  clothes?: { coat?: string; trousers?: string; boots?: string; skin?: string; hair?: string; hat?: string; scarf?: string };
+  height?: number;
+  /** [seconds, move] or [seconds, move, {blend, speed}]. */
+  actions?: (number | string | { blend?: number; speed?: number })[][];
+  hurt?: number;
+  hand?: 'none' | 'belly' | 'side' | 'chest';
+  handSide?: 'left' | 'right';
+  seed?: number;
+  /** Drops that fall from a part of the body and stain the ground (Drip Trail). */
+  drips?: DripsDef;
+  /** Prints where the feet stood (Footprints). */
+  footprints?: boolean | { color?: string; size?: number; drag?: boolean };
+}
+export interface DripsDef {
+  from?: (typeof DRIP_FROM)[number];
+  color?: string;
+  every?: number;
+  start?: number;
+  stop?: number;
+  /** How many times as often at the end. */
+  grow?: number;
+  drop?: number;
+  stain?: number;
+  spread?: number;
+  soak?: number;
+  pool?: number;
+  seed?: number;
+}
+export const DRIP_FROM = ['belly', 'chest', 'hips', 'head', 'leftHand', 'rightHand', 'leftFoot', 'rightFoot'] as const;
+export const DRIP_KEYS = ['from', 'color', 'every', 'start', 'stop', 'grow', 'drop', 'stain', 'spread', 'soak', 'pool', 'seed'] as const;
+export const PERSON_KEYS = ['parts', 'clothes', 'height', 'actions', 'hurt', 'hand', 'handSide', 'seed', 'drips', 'footprints'] as const;
+export const CLOTHES_KEYS = ['coat', 'trousers', 'boots', 'skin', 'hair', 'hat', 'scarf'] as const;
+
+/** The actions as Action Sequence's text. */
+export const actionText = (actions: PersonDef['actions']): string =>
+  (actions ?? [[0, 'walk']]).map(([at, move, more]) => `${at} ${move}${more && typeof more === 'object' ? Object.entries(more).map(([k, v]) => ` ${k}=${v}`).join('') : ''}`).join('\n');
 
 export interface LampDef {
   kind?: 'point' | 'spot' | 'area';
@@ -133,15 +198,48 @@ export interface LampDef {
   in?: string;
 }
 
+export type Ease = 'smooth' | 'linear' | 'in' | 'out';
+export const EASES: Ease[] = ['smooth', 'linear', 'in', 'out'];
+/** A move with its own seconds and pace. */
+export interface MoveDef {
+  points?: number[][];
+  from?: number;
+  to?: number;
+  ease?: Ease;
+}
+/** Where a camera looks over time: [seconds, a point or a part's name]. */
+export interface AimKeys {
+  keys: [number, number[] | string][];
+}
 export interface CameraDef {
   from?: number[];
-  to?: number[] | string;
+  to?: number[] | string | AimKeys;
   lens?: number;
-  move?: number[][];
+  move?: number[][] | MoveDef;
+  /** Toward the target over the move's time, in your units. */
+  push?: number;
   follow?: string;
   focus?: number[] | string;
   blur?: number;
 }
+
+export interface StyleDef {
+  look: 'psx';
+  /** Lines of the picture (240). */
+  lines?: number;
+  /** Bits of red, green and blue (5). */
+  bits?: number;
+  dither?: number;
+  wobble?: number;
+  warp?: number;
+  /** Blocky speckle on every look (0 = none). */
+  grain?: number;
+}
+export const STYLE_KEYS = ['look', 'lines', 'bits', 'dither', 'wobble', 'warp', 'grain'] as const;
+export const styleOf = (input: SceneInput): Required<StyleDef> | null => {
+  const s = typeof input.style === 'string' ? { look: input.style } : input.style;
+  return s ? { lines: 240, bits: 5, dither: 1, wobble: 0.5, warp: 0.4, grain: 0.35, ...s } : null;
+};
 
 export const UNITS: Record<string, number> = { mm: 1000, cm: 100, m: 1, in: 39.3701, ft: 3.28084 };
 
@@ -162,15 +260,22 @@ export interface SceneInput {
   fps?: number;
   size?: string;
   lights?: Record<string, LampDef>;
-  sun?: { from?: [number, number]; strength?: number; color?: string };
+  /** `disc` = degrees across of the drawn sun (sky "backdrop"). Light settings also take {keys} (scene-keys.ts). */
+  sun?: { from?: [number, number]; strength?: number; color?: string; disc?: number };
   ambient?: number;
   sky?: string | { sky?: string; brightness?: number; turn?: number; clouds?: CloudLook; cover?: number; wind?: number };
   backdrop?: string | [string, string];
   sea?: { y?: number; waves?: number; color?: string; ripples?: number; wind?: number; calm?: boolean; choppy?: boolean };
   haze?: number | { amount?: number; color?: string; from?: number };
-  weather?: 'rain' | { type?: 'rain'; amount?: number; size?: number; angle?: number; splashes?: number | boolean };
+  weather?: 'rain' | 'snow' | { type?: 'rain' | 'snow'; amount?: number; size?: number; angle?: number; splashes?: number | boolean; wind?: number; swirl?: number };
   camera?: CameraDef;
+  /** Several cameras, shown one after another. */
+  cameras?: Record<string, CameraDef>;
+  /** [seconds, camera name]; without it the clip is split evenly. */
+  cuts?: [number, string][];
   finish?: { bloom?: number; grain?: number; exposure?: number; motionBlur?: number };
+  /** A whole look: "psx" = an early 3D console. */
+  style?: 'psx' | StyleDef;
   nodes?: { id: string; type: string; params?: Record<string, unknown> }[];
   wires?: string[];
   save_to?: string;
@@ -181,20 +286,22 @@ export const MAX_PARTS_IN_ALL = 400;
 export const MAX_LAMPS = 24;
 export const MAX_REQUEST = 512 * 1024;
 
-export const TOP_KEYS = ['name', 'unit', 'parts', 'water', 'jelly', 'view', 'light', 'raytraced', 'picture', 'picture_size', 'times', 'seconds', 'fps', 'size', 'lights', 'sun', 'ambient', 'sky', 'backdrop', 'sea', 'haze', 'weather', 'camera', 'finish', 'nodes', 'wires', 'save_to', 'change'] as const;
-export const PART_KEYS = ['recipe', 'look', 'shading', 'edges', 'node', 'params', 'terrain', 'width', 'height', 'colors', 'parts', 'use', 'at', 'center', 'turn', 'size', 'spin', 'copies', 'path', 'springs', 'roll', 'rollAxis', 'on', 'floats', 'hide', 'wet'] as const;
+export const TOP_KEYS = ['name', 'unit', 'parts', 'water', 'jelly', 'view', 'light', 'raytraced', 'picture', 'picture_size', 'times', 'seconds', 'fps', 'size', 'lights', 'sun', 'ambient', 'sky', 'backdrop', 'sea', 'haze', 'weather', 'camera', 'cameras', 'cuts', 'finish', 'style', 'nodes', 'wires', 'save_to', 'change'] as const;
+export const PART_KEYS = ['recipe', 'look', 'shading', 'edges', 'node', 'params', 'terrain', 'width', 'height', 'colors', 'parts', 'use', 'at', 'center', 'turn', 'size', 'spin', 'copies', 'path', 'springs', 'roll', 'rollAxis', 'on', 'floats', 'hide', 'wet', 'person', 'spirit'] as const;
 export const COPY_KEYS = ['list', 'scatter', 'area', 'gap', 'seed', 'vary', 'row', 'step', 'grid', 'ring', 'radius', 'steepest', 'lowest', 'highest', 'lean', 'sink'] as const;
 export const STAMP_KEYS = ['recipe', 'at', 'turn', 'use', 'blend'] as const;
 export const PATH_KEYS = ['points', 'ease', 'smooth', 'closed', 'mode', 'laps', 'wheelbase', 'friction', 'up', 'speed', 'push', 'start', 'end', 'poses', 'hold'] as const;
 export const LAMP_KEYS = ['kind', 'at', 'center', 'aim', 'color', 'brightness', 'reach', 'cone', 'size', 'width', 'height', 'flicker', 'shadows', 'in'] as const;
-export const CAMERA_KEYS = ['from', 'to', 'lens', 'move', 'follow', 'focus', 'blur'] as const;
+export const CAMERA_KEYS = ['from', 'to', 'lens', 'move', 'push', 'follow', 'focus', 'blur'] as const;
+export const MOVE_KEYS = ['points', 'from', 'to', 'ease'] as const;
+export const MAX_CAMERAS = 8;
 
 /** Old requests (name, parts of recipe + look, and the handful of options there were) are built the old way. */
 export function isPlain(input: SceneInput): boolean {
   const old = ['name', 'parts', 'water', 'jelly', 'view', 'light', 'raytraced', 'picture', 'save_to'];
   if (Object.keys(input).some((k) => !old.includes(k))) return false;
   const parts = Object.values(input.parts ?? {});
-  return parts.length <= 16 && parts.every((p) => !!p && typeof p === 'object' && Object.keys(p).every((k) => k === 'recipe' || k === 'look' || k === 'edges'));
+  return parts.length <= 16 && parts.every((p) => !!p && typeof p === 'object' && Object.keys(p).every((k) => k === 'recipe' || k === 'look' || k === 'edges') && !(p.look && typeof p.look === 'object' && 'grain' in p.look));
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -227,6 +334,54 @@ export function didYouMean(word: string, known: readonly string[]): string {
   return best && best.d <= Math.max(2, w.length / 3) ? ` Did you mean "${best.k}"?` : ` Known: ${known.join(', ')}.`;
 }
 
+function checkSpirit(p: PartDef, here: string, top: boolean, parts: Record<string, PartDef>, unknown: (o: unknown, known: readonly string[], at: string) => void, errors: string[]): void {
+  const d = p.spirit as SpiritDef;
+  const at = `${here}.spirit`;
+  if (!isObj(d)) return void errors.push(`${at}: must be an object ({"of": the person's name})`);
+  unknown(d, SPIRIT_KEYS, at);
+  if (!top || Object.keys(p).length > 1) errors.push(`${at}: a spirit is a top-level part of its own`);
+  if (!parts[d.of]?.person) errors.push(`${at}.of: the name of a top-level person`);
+  if (d.pose !== undefined && d.pose !== 'same' && !CLIP_LIST.some((c) => c.id === d.pose)) errors.push(`${at}.pose: "same" or a move.${didYouMean(String(d.pose), CLIP_LIST.map((c) => c.id))}`);
+  for (const k of ['start', 'rise', 'seconds', 'stars', 'size', 'twinkle', 'drift', 'ghosts', 'fade'] as const) if (d[k] !== undefined && !(typeof d[k] === 'number' && (d[k] as number) >= 0)) errors.push(`${at}.${k}: a number of 0 or more`);
+  if (d.color !== undefined && !/^#[0-9a-f]{6}$/i.test(String(d.color))) errors.push(`${at}.color: "#rrggbb"`);
+}
+
+function checkPerson(p: PartDef, here: string, top: boolean, unknown: (o: unknown, known: readonly string[], at: string) => void, errors: string[]): void {
+  const d = p.person as PersonDef;
+  const at = `${here}.person`;
+  if (!isObj(d)) return void errors.push(`${at}: must be an object ({} is a ready person)`);
+  unknown(d, PERSON_KEYS, at);
+  if (d.drips !== undefined) {
+    if (!isObj(d.drips)) errors.push(`${at}.drips: must be an object ({} drips from the belly)`);
+    else {
+      unknown(d.drips, DRIP_KEYS, `${at}.drips`);
+      if (d.drips.from !== undefined && !(DRIP_FROM as readonly string[]).includes(String(d.drips.from))) errors.push(`${at}.drips.from: one of ${DRIP_FROM.join(', ')}`);
+      for (const k of DRIP_KEYS) if (k !== 'from' && k !== 'color' && d.drips[k] !== undefined && !(typeof d.drips[k] === 'number' && (d.drips[k] as number) >= 0)) errors.push(`${at}.drips.${k}: a number of 0 or more`);
+      if (d.drips.color !== undefined && !/^#[0-9a-f]{6}$/i.test(String(d.drips.color))) errors.push(`${at}.drips.color: "#rrggbb"`);
+    }
+  }
+  if (d.footprints !== undefined && typeof d.footprints !== 'boolean') {
+    if (!isObj(d.footprints)) errors.push(`${at}.footprints: true or {"color", "size", "drag"}`);
+    else unknown(d.footprints, ['color', 'size', 'drag'], `${at}.footprints`);
+  }
+  if (!top) errors.push(`${at}: only a top-level part can be a person`);
+  if (p.copies !== undefined || p.spin !== undefined || p.size !== undefined || p.center !== undefined || p.roll !== undefined) errors.push(`${at}: a person takes at, turn, path and on, not copies, spin, size, center or roll (size is "height")`);
+  if (p.path !== undefined && p.at !== undefined) errors.push(`${at}: with a path, leave "at" out (the path says where)`);
+  if (d.clothes !== undefined) {
+    unknown(d.clothes, CLOTHES_KEYS, `${at}.clothes`);
+    for (const [k, v] of Object.entries(d.clothes ?? {})) if (typeof v !== 'string' || !hexRgb(v)) errors.push(`${at}.clothes.${k}: a colour like "#3d4a3a"`);
+  }
+  if (d.height !== undefined && !(typeof d.height === 'number' && d.height > 0)) errors.push(`${at}.height: how tall, above 0`);
+  if (d.hurt !== undefined && !(typeof d.hurt === 'number' && d.hurt >= 0 && d.hurt <= 1)) errors.push(`${at}.hurt: 0 to 1`);
+  if (d.hand !== undefined && !['none', 'belly', 'side', 'chest'].includes(d.hand as string)) errors.push(`${at}.hand: none, belly, side or chest`);
+  if (d.handSide !== undefined && d.handSide !== 'left' && d.handSide !== 'right') errors.push(`${at}.handSide: left or right`);
+  if (d.actions !== undefined) {
+    if (!(Array.isArray(d.actions) && d.actions.every((r) => Array.isArray(r) && typeof r[0] === 'number' && typeof r[1] === 'string'))) return void errors.push(`${at}.actions: [[0, "walk"], [9.5, "idle"], [12, "kneel-down", {"blend": 0.3, "speed": 1}], ...]`);
+    const got = parseActions(actionText(d.actions), CLIP_LIST.map((c) => c.id).concat('idle'));
+    if (typeof got === 'string') errors.push(`${at}.actions: ${got}`);
+  }
+}
+
 /** Every problem of the request that can be seen without building it. */
 export function checkRequest(input: SceneInput): string[] {
   const errors: string[] = [];
@@ -241,20 +396,21 @@ export function checkRequest(input: SceneInput): string[] {
   if (!isObj(input.parts) || !Object.keys(input.parts).length) errors.push('parts: give at least one part as { name: { recipe, look } }');
   let count = 0;
   const lamps = Object.entries(input.lights ?? {});
-  const walk = (parts: Record<string, PartDef>, at: string) => {
+  const walk = (parts: Record<string, PartDef>, at: string, ofPerson = false) => {
     const names = Object.keys(parts);
     for (const [name, part] of Object.entries(parts)) {
       const here = `${at}.${name}`;
       count++;
-      if (!/^[A-Za-z0-9_-]{1,30}$/.test(name)) errors.push(`${here}: a part name is letters, digits, "_" or "-" (30 at most)`);
+      if (ofPerson ? !/^[A-Za-z0-9_-]{1,30}(@[A-Za-z_]{1,20})?$/.test(name) : !/^[A-Za-z0-9_-]{1,30}$/.test(name)) errors.push(`${here}: a part name is letters, digits, "_" or "-" (30 at most)${ofPerson ? ', and may end in "@bone"' : ''}`);
       if (!isObj(part)) {
         errors.push(`${here}: must be an object`);
         continue;
       }
       const p = part as PartDef;
       unknown(p, PART_KEYS, here);
-      const kinds = (['recipe', 'node', 'terrain', 'parts', 'use'] as const).filter((k) => p[k] !== undefined);
-      if (kinds.length !== 1) errors.push(`${here}: needs exactly one of recipe, node, terrain, parts, use (has ${kinds.join(', ') || 'none'})`);
+      if (p.spirit !== undefined) checkSpirit(p, here, at === 'parts', (input.parts ?? {}) as Record<string, PartDef>, unknown, errors);
+      const kinds = (['recipe', 'node', 'terrain', 'parts', 'use', 'person', 'spirit'] as const).filter((k) => p[k] !== undefined);
+      if (kinds.length !== 1) errors.push(`${here}: needs exactly one of recipe, node, terrain, parts, use, person, spirit (has ${kinds.join(', ') || 'none'})`);
       if (p.edges !== undefined && p.edges !== false && !(typeof p.edges === 'number' && p.edges > 0 && p.recipe !== undefined)) errors.push(`${here}.edges: on a recipe part, a radius above 0, or false`);
       if (p.at !== undefined && !vec(p.at)) errors.push(`${here}.at: must be [x, y, z]`);
       if (p.spin !== undefined && !vec(p.spin)) {
@@ -279,7 +435,7 @@ export function checkRequest(input: SceneInput): string[] {
       }
       for (const list of ['stamps', 'level'] as const) {
         const stamps = isObj(p.terrain) ? p.terrain[list] : undefined;
-        if (stamps === undefined) continue;
+        if (stamps === undefined || (list === 'level' && typeof stamps === 'number')) continue;
         if (!Array.isArray(stamps)) {
           errors.push(`${here}.terrain.${list}: a list of {recipe, at, turn${list === 'stamps' ? ', use' : ''}, blend}`);
           continue;
@@ -312,9 +468,11 @@ export function checkRequest(input: SceneInput): string[] {
         if ((c?.row !== undefined || c?.grid !== undefined) && !(Array.isArray(c.step) && c.step.length >= 2)) errors.push(`${here}.copies.step: the distance between copies ([x, y, z] for row, [x, z] for grid)`);
         if (c?.ring !== undefined && !(typeof c.radius === 'number')) errors.push(`${here}.copies.radius: a ring needs its radius`);
       }
+      if (p.person !== undefined) checkPerson(p, here, at === 'parts', unknown, errors);
+      if (isObj(p.person) && isObj(p.person.parts)) walk(p.person.parts as Record<string, PartDef>, `${here}.person.parts`, true);
       if (p.path !== undefined) {
         unknown(p.path, PATH_KEYS, `${here}.path`);
-        if (!(Array.isArray(p.path?.points) && p.path.points.length >= 2 && p.path.points.every((r) => vec(r)))) errors.push(`${here}.path.points: two or more [x, y, z]`);
+        if (!(Array.isArray(p.path?.points) && p.path.points.length >= 2 && p.path.points.every((r) => vec(r) || (p.person !== undefined && p.on !== undefined && vec(r, 2))))) errors.push(`${here}.path.points: two or more [x, y, z]${p.person !== undefined ? ' ([x, z] with "on")' : ''}`);
         const d = p.path ?? ({} as PathDef);
         if (d.speed !== undefined) {
           if (d.speed !== 'real' && !(typeof d.speed === 'number' && d.speed > 0)) errors.push(`${here}.path.speed: "real" or a number above 0 (0.4 = slow motion)`);
@@ -333,7 +491,7 @@ export function checkRequest(input: SceneInput): string[] {
         if (p.recipe === undefined || !w || typeof w !== 'object' || Object.entries(w).some(([k, v]) => !['amount', 'puddles', 'seed'].includes(k) || typeof v !== 'number')) errors.push(`${here}.wet: on a recipe part (a ground or street), 0..1 or {"amount", "puddles", "seed"}`);
       }
       if (p.floats && !input.sea) errors.push(`${here}.floats: needs "sea"`);
-      if (isObj(p.parts)) walk(p.parts as Record<string, PartDef>, `${here}.parts`);
+      if (isObj(p.parts)) walk(p.parts as Record<string, PartDef>, `${here}.parts`, ofPerson);
     }
   };
   if (isObj(input.parts)) walk(input.parts, 'parts');
@@ -346,14 +504,49 @@ export function checkRequest(input: SceneInput): string[] {
     if (l?.aim !== undefined && !vec(l.aim)) errors.push(`lights.${name}.aim: must be [x, y, z]`);
     if (l?.kind !== undefined && !['point', 'spot', 'area'].includes(l.kind)) errors.push(`lights.${name}.kind: point, spot or area`);
   }
-  const c = input.camera;
-  if (c) {
-    unknown(c, CAMERA_KEYS, 'camera');
-    if (c.from !== undefined && !vec(c.from)) errors.push('camera.from: must be [x, y, z]');
-    if (c.to !== undefined && typeof c.to !== 'string' && !vec(c.to)) errors.push('camera.to: [x, y, z] or a part name');
-    if (c.move !== undefined && !(Array.isArray(c.move) && c.move.length && c.move.every((r) => vec(r)))) errors.push('camera.move: a list of [x, y, z]');
-    for (const [k, v] of [['to', c.to], ['follow', c.follow], ['focus', c.focus]] as const) if (typeof v === 'string' && !(v in (input.parts ?? {}))) errors.push(`camera.${k}: there is no top-level part "${v}".${didYouMean(v, Object.keys(input.parts ?? {}))}`);
+  const checkCamera = (c: CameraDef, here: string) => {
+    unknown(c, CAMERA_KEYS, here);
+    if (c.from !== undefined && !vec(c.from)) errors.push(`${here}.from: must be [x, y, z]`);
+    if (isObj(c.to)) {
+      const keys = (c.to as AimKeys).keys;
+      unknown(c.to, ['keys'], `${here}.to`);
+      if (!Array.isArray(keys) || !keys.length) errors.push(`${here}.to: {"keys": [[seconds, [x, y, z] or a part name], ...]}`);
+      else
+        keys.forEach((k, i) => {
+          if (!Array.isArray(k) || k.length !== 2 || !(typeof k[0] === 'number' && k[0] >= 0) || !(typeof k[1] === 'string' || vec(k[1]))) errors.push(`${here}.to.keys.${i}: [seconds, [x, y, z] or a part name]`);
+          else if (typeof k[1] === 'string' && !(k[1] in (input.parts ?? {}))) errors.push(`${here}.to.keys.${i}: there is no top-level part "${k[1]}".${didYouMean(k[1], Object.keys(input.parts ?? {}))}`);
+        });
+      if (c.follow !== undefined) errors.push(`${here}: "to" with keys does not go with "follow" (name the part in a key to watch it)`);
+    } else if (c.to !== undefined && typeof c.to !== 'string' && !vec(c.to)) errors.push(`${here}.to: [x, y, z], a part name or {"keys": [[seconds, either], ...]}`);
+    const points = (m: unknown) => Array.isArray(m) && m.length > 0 && m.every((r) => vec(r));
+    if (isObj(c.move)) {
+      const m = c.move as MoveDef;
+      unknown(m, MOVE_KEYS, `${here}.move`);
+      if (m.points !== undefined && !points(m.points)) errors.push(`${here}.move.points: a list of [x, y, z]`);
+      for (const k of ['from', 'to'] as const) if (m[k] !== undefined && !(typeof m[k] === 'number' && m[k]! >= 0)) errors.push(`${here}.move.${k}: seconds, 0 or more`);
+      if (m.ease !== undefined && !EASES.includes(m.ease)) errors.push(`${here}.move.ease: ${EASES.join(', ')}`);
+    } else if (c.move !== undefined && !points(c.move)) errors.push(`${here}.move: a list of [x, y, z] or {points, from, to, ease}`);
+    if (c.push !== undefined && !Number.isFinite(c.push)) errors.push(`${here}.push: a number (toward the target, negative pulls back)`);
+    for (const [k, v] of [['to', c.to], ['follow', c.follow], ['focus', c.focus]] as const) if (typeof v === 'string' && !(v in (input.parts ?? {}))) errors.push(`${here}.${k}: there is no top-level part "${v}".${didYouMean(v, Object.keys(input.parts ?? {}))}`);
+  };
+  if (input.camera) checkCamera(input.camera, 'camera');
+  const shots = Object.entries(input.cameras ?? {});
+  if (input.cameras !== undefined) {
+    if (input.camera) errors.push('camera and cameras: give one of them');
+    if (!isObj(input.cameras) || !shots.length || shots.length > MAX_CAMERAS) errors.push(`cameras: {name: {from, to, lens, move, push, follow}}, 1 to ${MAX_CAMERAS}`);
+    for (const [name, c] of shots) {
+      checkCamera(c ?? {}, `cameras.${name}`);
+      if (c?.blur !== undefined || c?.focus !== undefined) errors.push(`cameras.${name}: focus and blur are for a single "camera"`);
+    }
   }
+  if (input.cuts !== undefined) {
+    if (!input.cameras) errors.push('cuts: needs "cameras"');
+    const ok = Array.isArray(input.cuts) && input.cuts.length > 0 && input.cuts.every((r) => Array.isArray(r) && r.length === 2 && typeof r[0] === 'number' && r[0] >= 0 && typeof r[1] === 'string');
+    if (!ok) errors.push('cuts: [[seconds, camera name], ...]');
+    else for (const [, name] of input.cuts) if (!(name in (input.cameras ?? {}))) errors.push(`cuts: there is no camera "${name}".${didYouMean(name, Object.keys(input.cameras ?? {}))}`);
+  }
+  if (input.sun?.color !== undefined && !/^#[0-9a-f]{6}$/i.test(String(input.sun.color))) errors.push('sun.color: "#rrggbb" or {"keys": [[seconds, "#rrggbb"], ...]}');
+  if (input.sun?.disc !== undefined && !(typeof input.sun.disc === 'number' && input.sun.disc >= 0 && input.sun.disc <= 30)) errors.push('sun.disc: degrees across, 0 to 30 (0 = none)');
   if (isObj(input.sky)) {
     unknown(input.sky, ['sky', 'brightness', 'turn', 'clouds', 'cover', 'wind'], 'sky');
     if (input.sky.clouds !== undefined && !CLOUD_LOOKS.includes(input.sky.clouds)) errors.push(`sky.clouds: ${CLOUD_LOOKS.join(', ')}`);
@@ -362,5 +555,19 @@ export function checkRequest(input: SceneInput): string[] {
   if (skyName === 'backdrop' && input.backdrop === undefined) errors.push('sky: "backdrop" needs "backdrop" colours');
   if (input.size !== undefined && !/^\d{2,4}x\d{2,4}$/.test(String(input.size))) errors.push('size: the picture size as "1280x800"');
   if (input.backdrop !== undefined && ![input.backdrop].flat().every((x) => typeof x === 'string' && /^#[0-9a-fA-F]{6}$/.test(x))) errors.push('backdrop: "#rrggbb" or ["#top", "#bottom"]');
+  if (input.style !== undefined) {
+    const s: unknown = input.style;
+    if (isObj(s)) {
+      unknown(s, STYLE_KEYS, 'style');
+      if (s.lines !== undefined && !(typeof s.lines === 'number' && s.lines >= 60 && s.lines <= 1080)) errors.push('style.lines: 60 to 1080');
+      if (s.bits !== undefined && !(Number.isInteger(s.bits) && (s.bits as number) >= 1 && (s.bits as number) <= 8)) errors.push('style.bits: 1 to 8');
+      for (const k of ['dither', 'wobble', 'warp', 'grain'] as const) if (s[k] !== undefined && !(typeof s[k] === 'number' && (s[k] as number) >= 0 && (s[k] as number) <= 1)) errors.push(`style.${k}: 0 to 1`);
+    }
+    if (isObj(s) ? s.look !== 'psx' : s !== 'psx') errors.push('style: "psx" or {"look": "psx", "lines": 240, "bits": 5, "dither": 0..1, "wobble": 0..1, "warp": 0..1, "grain": 0..1}');
+  }
+  if (input.weather !== undefined) {
+    const w = input.weather as unknown;
+    if (isObj(w) ? w.type !== undefined && w.type !== 'rain' && w.type !== 'snow' : w !== 'rain' && w !== 'snow') errors.push('weather: "rain", "snow" or {"type": "rain"|"snow", "amount": 0..1, ...}');
+  }
   return errors;
 }

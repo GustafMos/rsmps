@@ -12,7 +12,7 @@ import type { ModelPart } from '../../types';
  * same Height, same Move settings and defaults, so the two line up. Give the 3D Model to a 3D Scene, another 3D node, or export it.
  * It draws its own picture (a built-in camera framed like Terrain 3D's) so it shows land the moment a terrain is wired.
  */
-const LOOK_OPTIONS = Object.entries(TERRAIN_LOOKS).map(([value, l]) => ({ value, label: l.label }));
+const LOOK_OPTIONS = [...Object.entries(TERRAIN_LOOKS).map(([value, l]) => ({ value, label: l.label })), { value: 'plain', label: 'Plain' }];
 const SIDES = new Set([64, 128, 256, 512]);
 
 export default defineNode({
@@ -44,7 +44,7 @@ export default defineNode({
   previewOutput: 'image',
   defaultPins: ['look', 'detail'],
   params: {
-    look: { type: 'enum', default: 'natural', label: 'Look', hint: 'How the land is coloured: by height (valleys, hills, peaks) and by steepness (steep = rock). A wired Colors picture replaces it.', options: LOOK_OPTIONS },
+    look: { type: 'enum', default: 'natural', label: 'Look', hint: 'How the land is coloured: by height (valleys, hills, peaks) and by steepness (steep = rock). Plain is white, so a wired Material gives the colour. A wired Colors picture replaces it.', options: LOOK_OPTIONS },
     detail: {
       type: 'enum',
       default: '128',
@@ -78,7 +78,7 @@ export default defineNode({
   summary: (p, wired) => {
     if (wired && !wired.has('terrain')) return 'Wire a terrain in to make the model';
     const d = Number(p.detail);
-    return `${(2 * d * d).toLocaleString('en-US')} triangles · ${wired?.has('color') ? 'your picture' : `${TERRAIN_LOOKS[p.look as string]?.label ?? 'Natural'} colours`}`;
+    return `${(2 * d * d).toLocaleString('en-US')} triangles · ${wired?.has('color') ? 'your picture' : `${LOOK_OPTIONS.find((o) => o.value === p.look)?.label ?? 'Natural'} colours`}`;
   },
   async render(ctx) {
     const p = applyCameraLight(ctx.params, ctx.in.camera);

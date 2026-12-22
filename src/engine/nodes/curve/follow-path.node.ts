@@ -74,6 +74,7 @@ export default defineNode({
     push: { type: 'number', default: 0, min: 0, max: 1e6, softMax: 10, step: 0.01, label: 'Start speed', hint: 'Path units per second it sets off with. 0 = a small push.', visibleIf: (p) => p.ease === 'gravity' && p.timing === 'real' },
     wait: { type: 'number', default: 0, min: 0, max: 3600, softMax: 10, step: 0.01, unit: 's', label: 'Wait', advanced: true, hint: 'Seconds it stands still before it goes.' },
     stopAt: { type: 'number', default: 0, min: 0, max: 3600, softMax: 10, step: 0.01, unit: 's', label: 'Stop by', advanced: true, hint: 'It coasts to a stop and stands from this second on. 0 = off.' },
+    coast: { type: 'number', default: 0.35, min: 0, max: 0.9, step: 0.01, label: 'Slow down over', advanced: true, hint: 'With Stop by: the last part of the trip it slows down over (0.35 = the last third).', visibleIf: (p) => (p.stopAt as number) > 0 && p.ease !== 'gravity' },
     suspension: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Suspension', advanced: true, hint: 'For the Body motion output: how softly the body hangs on its springs. It dips, pitches and leans as the path tips and the speed changes.' },
     poses: {
       type: 'string',
@@ -114,7 +115,7 @@ export default defineNode({
     if (!path || path.pts.length === 0) return { motion: still, body: still, position: [0, 0, 0], progress: 0, distance: 0 };
     const p = ctx.params as unknown as RideParams;
     const pose = ridePoseAt(path, p, ctx.time);
-    const motion: MotionValue = { kind: 'motion', pos: pose.pos, rot: pose.rot };
+    const motion: MotionValue = { kind: 'motion', pos: pose.pos, rot: pose.rot, dist: pose.travel * path.length };
     const soft = ctx.wants('body') ? bodyPoseAt(path, p, ctx.time) : null;
     const body: MotionValue = soft ? { kind: 'motion', pos: soft.pos, rot: soft.rot } : motion;
     return { motion, body, position: pose.pos, progress: pose.t, distance: pose.travel * path.length };

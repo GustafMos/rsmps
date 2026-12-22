@@ -148,7 +148,7 @@ export const onLand = (land: Land, x: number, z: number): boolean => Math.abs(x 
 export interface TerrainMeshOptions {
   /** Squares per side (vertices per side = detail + 1). */
   detail: number;
-  /** A key of TERRAIN_LOOKS: the automatic colours. */
+  /** A key of TERRAIN_LOOKS (the automatic colours), or 'plain': white, so only the Material colours the land. */
   look: string;
   /** True when a picture is draped over the land: vertex colours stay white so the picture shows as it is. */
   picture: boolean;
@@ -240,7 +240,7 @@ export function buildTerrainMesh(grid: HeightGrid, land: Land, o: TerrainMeshOpt
       normals[k * 3 + 2] = nz / l;
       uvs[k * 2] = i / D;
       uvs[k * 2 + 1] = j / D;
-      if (o.picture) colors.fill(255, k * 4, k * 4 + 4);
+      if (o.picture || o.look === 'plain') colors.fill(255, k * 4, k * 4 + 4);
       else {
         const wob = Math.sin(i * 0.9 + j * 0.37) * Math.sin(j * 0.83 - i * 0.29) * 0.5;
         const c = landColor(o.look, gridHeight(grid, i / D, j / D), 1 / l, wob);

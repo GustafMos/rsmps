@@ -76,9 +76,11 @@ export default defineNode({
     fov: { type: 'number', default: 30, min: 5, max: 90, step: 1, unit: 'deg', label: 'Perspective', group: 'Built-in camera', hint: 'Higher = camera closer, stronger perspective.', visibleIf: (p) => p.cameraType === 'perspective' },
     skyBehind: { type: 'bool', default: true, label: 'Sky behind', hint: 'Only used when a Sky is wired in: shows it as the background. Turn off to keep the background see-through.', group: 'Sky' },
     sunGlow: { type: 'bool', default: true, absent: false, label: 'Sun glow', group: 'Sky', aka: ['bloom', 'sun disc'], hint: 'The sun in the background is bright white with a soft glow instead of a flat spot.', visibleIf: (p) => p.skyBehind !== false },
+    sunDisc: { type: 'number', default: 0, min: 0, max: 30, softMax: 10, step: 0.1, unit: 'deg', label: 'Sun disc', group: 'Sky', aka: ['visible sun', 'sunrise', 'sunset'], hint: 'Draws a round sun with a glow in the background, where the light comes from (Light azimuth and elevation), behind everything in the scene. 0 = none.', visibleIf: (p) => p.skyBehind !== false },
     ...LIGHT_PARAMS,
     sun: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Sunlight', advanced: true, group: 'Lighting', hint: 'How strongly the sun (the light set by azimuth and height) shines. Turn down to 0 for a night scene lit by 3D Lights; Ambient light sets how dark the shadows are.' },
     // what Raytraced replaces (the traced picture has its own shininess and shadows) is hidden while it is ticked
+    sunColor: { type: 'color', default: [1, 1, 1, 1], absent: [1, 1, 1, 1], label: 'Sun color', advanced: true, group: 'Lighting', hint: 'The colour of the sun: orange for a sunrise, pale blue for moonlight. It tints what the sun lights, the sun disc and its glow. Shadows keep the colour of the ambient light.' },
     specular: { ...LIGHT_PARAMS.specular, visibleIf: (p) => !raytraced(p) },
     gloss: { ...LIGHT_PARAMS.gloss, visibleIf: (p) => !raytraced(p) },
     ...LIGHT_FROM_CAMERA_PARAM,
@@ -203,6 +205,38 @@ export default defineNode({
       visibleIf: (p) => !raytraced(p),
     },
     fireShadows: { type: 'bool', default: true, label: 'Fire shadows', group: 'Lighting', hint: 'Things near a fire in the scene throw flickering shadows away from it. Has no effect without a fire.', visibleIf: (p) => !raytraced(p) },
+    vertexSnap: {
+      type: 'number',
+      default: 0,
+      min: 0,
+      max: 1080,
+      step: 1,
+      integer: true,
+      autoUnder: 60,
+      label: 'Vertex snap',
+      group: 'Retro 3D',
+      advanced: true,
+      aka: ['PSX', 'PS1', 'wobble', 'jitter', 'retro', 'low poly'],
+      hint: 'Corners of the models snap to a grid of this many lines of the picture, so they wobble when things or the camera move. 0 = off, 240 is the classic.',
+      visibleIf: (p) => !raytraced(p),
+    },
+    textureWarp: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Texture warp', group: 'Retro 3D', advanced: true, aka: ['PSX', 'affine', 'swim'], hint: 'Textures ignore perspective, so they bend and swim on large faces seen at an angle.', visibleIf: (p) => !raytraced(p) },
+    vertexLight: { type: 'bool', default: false, label: 'Vertex light', group: 'Retro 3D', advanced: true, aka: ['PSX', 'gouraud'], hint: 'Light is worked out at the corners and blended between them, without highlights. Looks chunky on large faces.', visibleIf: (p) => !raytraced(p) },
+    hardPixels: { type: 'bool', default: false, label: 'Hard pixels', group: 'Retro 3D', advanced: true, aka: ['PSX', 'nearest', 'aliased', 'jagged'], hint: 'Blocky textures and jagged edges: no smoothing at all, whatever Antialiasing says.', visibleIf: (p) => !raytraced(p) },
+    pictureLines: {
+      type: 'number',
+      default: 0,
+      min: 0,
+      max: 1080,
+      step: 1,
+      integer: true,
+      autoUnder: 60,
+      label: 'Pixel lines',
+      group: 'Retro 3D',
+      advanced: true,
+      aka: ['PSX', 'low resolution', '320x240', 'pixel art', 'render size'],
+      hint: 'Draws the picture this many lines high, so it comes out small (0 = full size). Scale it back up at the end with Resize set to Sharp; the PSX look button does that.',
+    },
     ...GROUND_PARAMS,
     groundSoftness: { ...GROUND_PARAMS.groundSoftness, hint: 'Sharp to very soft edge. With Raytraced: Shadow softness under Lighting sets it.', visibleIf: (p) => p.groundShadow === true && !raytraced(p) },
     sendLayers: {
@@ -223,16 +257,26 @@ export default defineNode({
       : 'Wire 3D Models in',
   async render(ctx) {
     const p = applyCameraLight(ctx.params, ctx.in.camera);
-    const size = ctx.in.size ?? ctx.canvas;
+    const full = ctx.in.size ?? ctx.canvas;
+    // "Pixel lines": the picture itself is made that small (cheaper than drawing it big and reducing it, and truer)
+    const lines = typeof p.pictureLines === 'number' ? Math.min(p.pictureLines, full.height) : 0;
+    const size = lines > 0 ? { width: Math.max(1, Math.round((full.width * lines) / full.height)), height: lines, unit: ((full.unit ?? 1) * lines) / full.height } : full;
     const parts: ModelPart[] = (ctx.in.models ?? []).flatMap((m) => (m && m.kind === 'model' ? m.parts : []));
     const sky = ctx.in.sky ?? null;
     const rt = p.raytraced === true;
     const layers = p.sendLayers === true;
     if (!rt) rtUnblock(); // unticking Raytraced lets the next tick try again after a failure
+    // "Retro 3D": only what is switched on is passed, so a scene without it draws as it always did
+    const num = (v: unknown) => (typeof v === 'number' ? v : 0);
+    const retro = { snap: num(p.vertexSnap), warp: num(p.textureWarp), vertexLight: p.vertexLight === true, hard: p.hardPixels === true };
+    const psx = retro.snap > 0 || retro.warp > 0 || retro.vertexLight || retro.hard;
+    if (psx && rt) ctx.note?.('Retro 3D is not drawn raytraced');
     const r = await renderModelPartsFull(ctx, p, size, ctx.in.camera, parts, {
+      psx: psx && !rt ? retro : undefined,
       sky,
       skyBehind: !!sky && p.skyBehind !== false,
       sunGlow: p.sunGlow !== false,
+      sunDisc: typeof p.sunDisc === 'number' ? p.sunDisc : 0,
       wantDepth: ctx.wants('depth') || layers,
       wantNormal: layers,
       shadows: p.shadows === true,

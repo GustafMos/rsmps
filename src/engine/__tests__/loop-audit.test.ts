@@ -311,6 +311,10 @@ export const ROWS: Row[] = [
 
 /** Nodes that animate or read the clock but cannot or need not auto-loop here. */
 export const OUT_OF_SCOPE: Record<string, string> = {
+  'snow-3d': 'flakes fall in open time, so the loop point shows a jump (a known limit); the same second gives the same picture: nodes/elements/snow-3d.test.ts',
+  spirit: 'a one-off event that starts at Start and leaves: it does not repeat by itself; the same second gives the same picture: nodes/elements/spirit.test.ts',
+  drips: 'drops and stains add up from Start on, so a loop starts clean again (like a simulation); the same second gives the same picture: nodes/generate/drips.test.ts',
+  footprints: 'prints add up as the feet walk, so a loop starts clean again (like a simulation); the same second gives the same picture: nodes/generate/footprints.test.ts',
   'hold-frame': 'it shows an earlier frame of its input while Hold is above 0.5 (found by walking back over the wrapped loop), and adds no motion of its own: nodes/time/hold-frame.test.ts checks freezing and scrubbing',
   'jitter-points': 'its output is a Points wire, not a picture; Every frame shakes each point around a circle between two fixed random offsets, whole turns per loop, so frame 0 equals the loop end: nodes/points/jitter-points.test.ts checks it',
   'keyframes-curve': 'its output is a Curve wire, not a picture; with At the end on the last curve blends back to the first across the loop end, so frame 0 equals the loop end: nodes/math/keyframes-curve.test.ts checks it',
@@ -326,6 +330,7 @@ export const OUT_OF_SCOPE: Record<string, string> = {
   'group-3d': 'its output is a 3D model and a picture of it; Spin X/Y/Z are whole turns per loop (integer settings x phase), the same maths as the 3D Modeler; rolling and travel come in on wires (Distance, Motion): nodes/mesh3d/group-3d.test.ts',
   'copies-path': 'needs a Path and a 3D Model wired in, which this table cannot give it; the copies slide by whole laps x phase (a lap = once round the path), so the loop closes exactly: nodes/curve/copies-path.test.ts compares the end of the loop with its start and with half way',
   'text-path': 'needs a Path wired in and the app\'s font drawing; the text slides by whole laps x phase (on a line it goes there and back), so the loop closes exactly: lib/path-text.test.ts and nodes/curve/text-path.test.ts compare the start and the end of the loop',
+  'camera-cut': 'its output is a Camera wire, not a picture; the shot list is on the project clock and starts over with it (the last shot cuts back to the first at the seam)',
   'path-camera': 'its output is a Camera wire, not a picture; it uses the same progress maths as follow-path (whole laps x phase), nodes/curve/path-camera.test.ts compares the start and the end of the loop',
   'bumpy-3d': 'its output is a Solid (a scene description) and a picture of it drawn with the default look; the bumps turn a whole number of cycles per loop (wholeCycles x phase), the same maths as the old SDF Modify Displace, covered by nodes/sdf/sdf-scene.test.ts and nodes/shape3d/shape3d.test.ts',
   'transform-3d': 'its output is a Solid (a scene description) and a picture of it; Spin X/Y/Z are whole turns per loop (integer settings x phase), nodes/shape3d/shape3d.test.ts checks 90 degrees at a quarter loop and the identity at a full loop',
@@ -339,6 +344,7 @@ export const OUT_OF_SCOPE: Record<string, string> = {
   cloth: 'a cloth simulation (a sheet falling and draping): like Flag it starts again from its start pose at frame 0 of every loop (the frame is wrapped in the node; nodes/generate/cloth.test.ts)',
   physics: 'a stateful simulation: it cannot continue across the loop point and still be the same every time it is played, scrubbed or exported, so it starts again from the start pose at frame 0 of every loop (frame N is exactly frame 0: lib/physics/sim.test.ts and nodes/generate/physics.test.ts); its outputs are vectors and numbers, which loopCheck cannot measure as a picture',
   animation: 'plays a library move by the project clock: a repeating move repeats on its own length (nodes/generate/animation.test.ts), it is not tied to the project loop length',
+  'action-sequence': 'a list of actions at set seconds (walk, kneel, fall ...): a story with a start and an end, not tied to the project loop; every frame is a function of the time alone (lib/action-sequence.test.ts)',
   'walk-run': 'follows the speed of the Motion wired into it (live game input) and keeps its stride between frames; without a Motion it plays the standing move (nodes/generate/walk-run.test.ts)',
   walker: 'a game mover: follows live Gamepad input and keeps its position between frames (keepsState), like Drive; nodes/input/walker.test.ts',
   'phone-motion': 'live sensor input (and a recorded take with its own loop blend)',

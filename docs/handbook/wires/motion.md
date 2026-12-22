@@ -14,19 +14,23 @@ Where a 3D object is and how it is turned. Wire it from a physics or animation n
 
 A wire joins an output to an input of the same type. Sockets are colored by type, and the app refuses a wire that does not fit.
 
-## Nodes that make motion (5)
+## Nodes that make motion (6)
 
 - [Follow Path](../nodes/follow-path.md)
 - [Liquid 3D](../nodes/liquid-3d.md)
+- [3D Character](../nodes/character-3d.md)
 - [Physics](../nodes/physics.md)
 - [Drive](../nodes/drive.md)
 - [Walker](../nodes/walker.md)
 
-## Nodes that take motion (9)
+## Nodes that take motion (12)
 
 - [Path Camera](../nodes/path-camera.md)
+- [Action Sequence](../nodes/action-sequence.md)
 - [3D Camera](../nodes/camera.md)
 - [3D Character](../nodes/character-3d.md)
+- [Drip Trail](../nodes/drips.md)
+- [Footprints](../nodes/footprints.md)
 - [Light](../nodes/light-3d.md)
 - [Physics](../nodes/physics.md)
 - [Pickups](../nodes/pickups.md)

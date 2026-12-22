@@ -17,8 +17,9 @@ import { encodeFireLights, renderGas } from './gas/render';
 import { addLampAir } from './lamp-air';
 import { contactShade } from './contact-shade';
 import { findMirror, MIRROR_WGSL, RIPPLE_WGSL, SEA_MIRROR_WGSL, mirroredCamera, mirroredParts, mirrorSeen, withMips } from './scene-mirror';
-import { AA_FAST, averaged, encodeLinearResolve, MAP_GRAD_WGSL, Mips, patchWgsl, sharpen, shiftedCamera, signature, type AaPlan } from './scene-aa';
+import { AA_FAST, averaged, encodeHardResolve, encodeLinearResolve, MAP_GRAD_WGSL, Mips, patchWgsl, sharpen, shiftedCamera, signature, type AaPlan } from './scene-aa';
 import { SPEC_AA_WGSL, withSpecularAA } from './specular-aa';
+import { sunRgb, sunToLinear } from './sun-color';
 import { shadowRegion, snapToTexel } from './shadow-region';
 import { FIRE_FACE_WGSL, fitSunShadow, LAMP_WGSL, lampsKey, lampsOf, LIGHT_FLOATS, LIGHT_VEC4, MAX_FIRE_LIGHTS, MAX_LIGHTS, packLamps, packSunShadow, shadowLamps, shadowLayerCount, SUN_TAN, type SunShadow } from './lights';
 import { drawFog } from './fog';
@@ -206,12 +207,15 @@ struct Frame {
   mirror: vec4f,    // Reflections (lib/scene-mirror.ts): 0 off / 1 surfaces mirror / 2 the mirrored view, plane height, tolerance, picture levels
   ripple: vec4f,    // a sea's fine ripples (lib/scene-mirror.ts): amount, longest length, wind, phase
   ripple2: vec4f,   // cycles of the longest ripple in the phase, 1 = per second
+  psx: vec4f,       // Retro 3D: lines the corners snap to (0 = off), texture warp 0..1, light per corner (0 / 1), 0
+  sunCol: vec4f,    // the sun's colour (3D Scene "Sun color") as picked
+  sunLin: vec4f,    // and in linear light
 };
 // One entry per drawn copy of a mesh (GPU instancing): the part's own matrices, tint and shading. A single model is a list of one.
 // info: colour mode (0 model, 1 tint, 2 override), shading (0 smooth, 1 flat, 2 unlit), catcher (1 = draws only shadow and fire light), 0
 struct Inst { model: mat4x4f, rot: mat4x4f, tint: vec4f, info: vec4f };
 @group(0) @binding(9) var<storage, read> insts: array<Inst>;
-struct Mat { color: vec4f, info: vec4f };  // info: alphaMode (0 opaque, 1 cutout), cutoff, hasTexture, has UV coordinates
+struct Mat { color: vec4f, info: vec4f, speck: vec4f };  // info: alphaMode (0 opaque, 1 cutout), cutoff, hasTexture, has UV coordinates; speck: amount, cell size (scene units)
 @group(0) @binding(0) var<uniform> fr: Frame;
 @group(0) @binding(1) var smpNearest: sampler;
 @group(0) @binding(2) var smpLinear: sampler;
@@ -566,7 +570,59 @@ struct VOut {
   @location(2) uv: vec2f,
   @location(3) col: vec4f,
   @location(4) @interpolate(flat) inst: u32,
+  // Retro 3D: the same places blended across the screen without perspective, and the light worked out at the corners
+  @location(5) @interpolate(linear) uvA: vec2f,
+  @location(6) @interpolate(linear) wposA: vec3f,
+  @location(7) vSun: f32,
+  @location(8) vLamp: vec3f,
+  @location(9) vFire: vec3f,
 };
+fn warpUv(i: VOut) -> vec2f { return mix(i.uv, i.uvA, fr.psx.y); }
+fn warpPos(i: VOut) -> vec3f { return mix(i.wpos, i.wposA, fr.psx.y); }
+// A part's speckle: cells fixed in the scene, projected along the axis the face looks down most, so they stay square on any size of
+// ground and never repeat. Each cell has its own tone, over slightly lighter and darker patches of 8 x 8 cells.
+fn speckHash(c: vec2i, k: i32) -> f32 {
+  var h = bitcast<u32>(c.x) * 0x8da6b343u + bitcast<u32>(c.y) * 0xd8163841u + bitcast<u32>(k) * 0xcb1ab31fu;
+  h = (h ^ (h >> 13u)) * 0x5bd1e995u;
+  return f32((h ^ (h >> 15u)) & 1023u) / 1023.0;
+}
+fn speckTone(p: vec3f, dx: vec3f, dy: vec3f) -> f32 {
+  if (mt.speck.x <= 0.0) { return 1.0; }
+  let size = max(mt.speck.y, 1e-6);
+  let g = abs(cross(dx, dy));
+  let q = p / size;
+  var at = q.xz;
+  var axis = 0;
+  if (g.x > g.y && g.x > g.z) { at = q.zy; axis = 1; } else if (g.z > g.y) { at = q.xy; axis = 2; }
+  let cell = vec2i(floor(at));
+  var v = 0.75 * speckHash(cell, axis) + 0.25 * speckHash(vec2i(floor(at / 8.0)), axis + 3);
+  // cells smaller than a pixel would shimmer: they go over into their average
+  v = mix(v, 0.5, clamp(max(length(dx), length(dy)) / size - 0.7, 0.0, 1.0));
+  return 1.0 - 0.7 * mt.speck.x * (1.0 - v);
+}
+// "Vertex light": the sun, the lamps (no shadows of their own) and a fire on one corner; the pixels between blend the three corners.
+fn cornerLight(wp: vec3f, wn: vec3f, o: ptr<function, VOut>) {
+  var V = normalize(fr.camPos.xyz - wp);
+  if (i32(fr.camPos.w) == 0) { V = -fr.camFwd.xyz; }
+  var n = wn;
+  if (dot(n, V) < -0.35) { n = -n; }
+  (*o).vSun = max(dot(n, normalize(fr.light.xyz)), 0.0);
+  let count = u32(lights[0].x);
+  for (var k = 0u; k < count; k++) {
+    if (lights[2u + k * ${LIGHT_VEC4}u].w > 0.5) {
+      let l = lampAt(k);
+      let a = lampIn(l, wp);
+      (*o).vLamp += l.col * (a.at * max((dot(n, a.L) + a.wrap) / (1.0 + a.wrap), 0.0));
+    } else {
+      let lp = lights[1u + k * ${LIGHT_VEC4}u];
+      let to = lp.xyz - wp;
+      let d2 = dot(to, to);
+      let soft = lp.w * 0.06;
+      let cut = clamp(1.0 - d2 / (lp.w * lp.w), 0.0, 1.0);
+      (*o).vFire += lights[2u + k * ${LIGHT_VEC4}u].rgb * (cut * cut / (d2 + soft * soft) * max(dot(n, to * inverseSqrt(max(d2, 1e-6))), 0.0));
+    }
+  }
+}
 
 fn project(wp: vec3f) -> vec4f {
   let d = wp - fr.camPos.xyz;
@@ -686,7 +742,15 @@ fn transform(i: VIn, ii: u32) -> VOut {
   o.wnrm = wn;
   o.uv = i.uv;
   o.col = i.col;
+  o.uvA = i.uv;
+  o.wposA = wp;
+  if (fr.psx.z > 0.5) { cornerLight(wp, wn, &o); }
   o.clip = project(wp);
+  if (fr.psx.x > 0.5 && o.clip.w > 0.0) {
+    // "Vertex snap": the corner moves to the nearest crossing of a grid of square cells, psx.x of them up the picture
+    let cell = vec2f(2.0 * fr.view.x / fr.view.y, 2.0) / fr.psx.x;
+    o.clip = vec4f(floor(o.clip.xy / o.clip.w / cell + 0.5) * cell * o.clip.w, o.clip.zw);
+  }
   if (fr.dfC.w > 0.5) {
     // low-fi: snap the projected vertex to a coarse screen grid
     o.clip = vec4f(floor(o.clip.xy / o.clip.w * fr.dfC.w + 0.5) / fr.dfC.w * o.clip.w, o.clip.zw);
@@ -737,9 +801,9 @@ fn toonLit(diff: f32) -> f32 {
   if (mirrorCut(i.wpos)) { discard; }
   var base = mt.color * i.col;
   if (mt.info.z > 0.5) {
-    var t = textureSampleLevel(baseTex, smpLinear, i.uv, 0.0);
-    if (fr.opts.z > 0.0) { t = textureSampleGrad(baseTex, smpLinear, i.uv, du1 * fr.opts.z, du2 * fr.opts.z); }
-    if (fr.opts.y > 0.5) { t = textureSampleLevel(baseTex, smpNearest, i.uv, 0.0); }
+    var t = textureSampleLevel(baseTex, smpLinear, warpUv(i), 0.0);
+    if (fr.opts.z > 0.0) { t = textureSampleGrad(baseTex, smpLinear, warpUv(i), du1 * fr.opts.z, du2 * fr.opts.z); }
+    if (fr.opts.y > 0.5) { t = textureSampleLevel(baseTex, smpNearest, warpUv(i), 0.0); }
     var rgb = vec3f(0.0);
     if (t.a > 0.00001) { rgb = t.rgb / t.a; }
     base = base * vec4f(rgb, t.a);
@@ -750,7 +814,7 @@ fn toonLit(diff: f32) -> f32 {
   if (mt.info.x > 0.5 && base.a < mt.info.y) { discard; }
   // opaque and cut-out materials are fully opaque; a tint / override colour may add transparency
   base.a = select(1.0, ins.tint.a, mode != 0);
-  var col = base.rgb;
+  var col = base.rgb * speckTone(i.wpos, dpx, dpy);
   let shading = i32(ins.info.y);
   if (ins.info.z > 0.5) {
     // a catcher: not drawn itself; it only darkens (the sun's shadow, as much as the sun lights things) and brightens (fire light)
@@ -781,16 +845,24 @@ fn toonLit(diff: f32) -> f32 {
     var s = pow(max(dot(n, H), 0.0), specAAGloss(fr.shade.y)) * select(1.0, 0.0, diff <= 0.0);
     if (fr.shade.z > 1.5) { s = step(0.55, s); }
     let vis = shadowVis(i.wpos, n, L, i.clip.xy) * (1.0 - fr.depth.w);
-    let lit = toonLit(diff) * vis;
+    var lit = toonLit(diff) * vis;
     s = s * vis;
-    let fl = fireLight(i.wpos, n, V);
-    col = base.rgb * (fr.light.w + (1.0 - fr.light.w) * lit) + vec3f(fr.shade.x * s) + base.rgb * (vec3f(1.0) - exp(-fl.d)) + fl.s * (0.5 * fr.shade.x);
+    var fl: FireLit;
+    if (fr.psx.z > 0.5) {
+      // light from the corners (a flat face is lit as one), no highlight
+      if (shading == 0) { lit = toonLit(i.vSun) * vis; }
+      s = 0.0;
+      fl = FireLit(i.vFire, vec3f(0.0), i.vLamp, vec3f(0.0));
+    } else {
+      fl = fireLight(i.wpos, n, V);
+    }
+    col = base.rgb * (fr.light.w + (1.0 - fr.light.w) * lit * fr.sunCol.rgb) + vec3f(fr.shade.x * s) * fr.sunCol.rgb + base.rgb * (vec3f(1.0) - exp(-fl.d)) + fl.s * (0.5 * fr.shade.x);
     if (sk.q.x > 0.5) {
       // lit by the wired Sky: soft light from all round + the node's own light as an extra sun + a reflection of the sky, then a filmic tone map
       let ndv = clamp(dot(n, V), 0.0, 1.0);
-      let F = sk.q.y + (1.0 - sk.q.y) * pow(1.0 - ndv, 5.0);
+      let F = (sk.q.y + (1.0 - sk.q.y) * pow(1.0 - ndv, 5.0)) * (1.0 - fr.psx.z);
       let refl = skyAt(reflect(-V, n), specAARough(sk.q.z) * sk.p.w * 0.8) * F;
-      let lin = srgbToLinear(base.rgb) * (skyLight(n) + vec3f(sk.q.w * (1.0 - fr.light.w) * lit) + fl.d) + refl + fl.s * (0.5 * fr.shade.x);
+      let lin = srgbToLinear(base.rgb) * (skyLight(n) + fr.sunLin.rgb * (sk.q.w * (1.0 - fr.light.w) * lit) + fl.d) + refl + fl.s * (0.5 * fr.shade.x);
       col = skyToDisplay(lin + srgbToLinear(base.rgb) * fl.ld + fl.ls * (0.25 * fr.shade.x));
     } else {
       col = addLamps(col, base.rgb, fl);
@@ -822,7 +894,7 @@ function getPipelines(device: GPUDevice, gpu: NodeGpu): Promise<Pipelines> {
           { binding: 7, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'depth' } },
           { binding: 8, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'comparison' } },
           { binding: 9, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
-          { binding: 10, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
+          { binding: 10, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
           { binding: 11, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
           { binding: 12, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'depth', viewDimension: '2d-array' } },
           { binding: 13, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'depth' } },
@@ -968,9 +1040,9 @@ fn seaUnderSky(colour: vec3f, n: vec3f, V: vec3f) -> vec3f {
   if (mirrorCut(i.wpos)) { discard; }
   var base = mt.color * i.col;
   if (mt.info.z > 0.5) {
-    var t = textureSampleLevel(baseTex, smpLinear, i.uv, 0.0);
-    if (fr.opts.z > 0.0) { t = textureSampleGrad(baseTex, smpLinear, i.uv, du1 * fr.opts.z, du2 * fr.opts.z); }
-    if (fr.opts.y > 0.5) { t = textureSampleLevel(baseTex, smpNearest, i.uv, 0.0); }
+    var t = textureSampleLevel(baseTex, smpLinear, warpUv(i), 0.0);
+    if (fr.opts.z > 0.0) { t = textureSampleGrad(baseTex, smpLinear, warpUv(i), du1 * fr.opts.z, du2 * fr.opts.z); }
+    if (fr.opts.y > 0.5) { t = textureSampleLevel(baseTex, smpNearest, warpUv(i), 0.0); }
     var rgb = vec3f(0.0);
     if (t.a > 0.00001) { rgb = t.rgb / t.a; }
     base = base * vec4f(rgb, t.a);
@@ -990,14 +1062,15 @@ fn seaUnderSky(colour: vec3f, n: vec3f, V: vec3f) -> vec3f {
     n = -n;
   }
   let smoothN = n;
+  base = vec4f(base.rgb * speckTone(i.wpos, dpx, dpy), base.a);
   gRippleRough = 0.0;
   gRippleSlope = vec2f(0.0);
   if ((u32(ins.info.w) & 2u) != 0u) { n = rippled(n, i.wpos, max(length(dpx.xz), length(dpy.xz))); }
   let t0 = ins.rot[0].xyz; let t1 = ins.rot[1].xyz; let t2 = ins.rot[2].xyz;
-  let wl = (i.wpos - fr.objc.xyz) / max(fr.objc.w, 1e-4);
+  let wl = (warpPos(i) - fr.objc.xyz) / max(fr.objc.w, 1e-4);
   let pl = vec3f(dot(t0, wl), dot(t1, wl), dot(t2, wl)) / stretch();
   let nl = vec3f(dot(t0, n), dot(t1, n), dot(t2, n));
-  gMeshUv = vec3f(i.uv.x * 2.0 - 1.0, 1.0 - i.uv.y * 2.0, mt.info.w);
+  gMeshUv = vec3f(warpUv(i).x * 2.0 - 1.0, 1.0 - warpUv(i).y * 2.0, mt.info.w);
   let dp1 = dpx; let dp2 = dpy;
   let r1 = cross(dp2, n); let r2 = cross(n, dp1);
   let tt = r1 * du1.x + r2 * du2.x;
@@ -1009,9 +1082,24 @@ fn seaUnderSky(colour: vec3f, n: vec3f, V: vec3f) -> vec3f {
   gAaOn = select(0.0, 1.0, fr.opts.z > 0.0);
   gAaMapDx = du1 * 2.0 * u.mD.x * fr.opts.z; gAaMapDy = du2 * 2.0 * u.mD.x * fr.opts.z;
   gFoot = max(length(dpx), length(dpy)) * fr.opts.z / max(fr.objc.w, 1e-4);
-  let s = matShade(base.rgb, n, -V, 1.0, shadowVis(i.wpos, n, normalize(fr.light.xyz), i.clip.xy) * (1.0 - fr.depth.w), pl, nl, i.clip.xy / mb.v[11].zw);
-  var fl = fireLight(i.wpos, n, V);
-  fl.ls *= gLamp.a;
+  let sunVisible = shadowVis(i.wpos, n, normalize(fr.light.xyz), i.clip.xy) * (1.0 - fr.depth.w);
+  gSun = fr.sunCol.rgb;
+  var s = matShade(base.rgb, n, -V, 1.0, sunVisible, pl, nl, i.clip.xy / mb.v[11].zw);
+  var fl: FireLit;
+  if (fr.psx.z > 0.5 && gLamp.a > 0.5) {
+    // "Vertex light": the surface's own colour under the light from the corners (looks that glow or are painted stay as they are)
+    var sun = i.vSun;
+    if (i32(ins.info.y) == 1) { sun = max(dot(n, normalize(fr.light.xyz)), 0.0); }
+    sun = sun * sunVisible;
+    if (u.cel > 0.5) { sun = min(floor(sun * u.steps), u.steps - 1.0) / (u.steps - 1.0); }
+    var fill = vec3f(u.ambient);
+    if (sk.q.x > 0.5) { fill = skyFill(gLamp.rgb, n); }
+    s = vec4f(clamp(gLamp.rgb * (fill + (1.0 - u.ambient) * sun * fr.sunCol.rgb) + psxEmit(pl, nl), vec3f(0.0), vec3f(1.0)), s.a);
+    fl = FireLit(i.vFire, vec3f(0.0), i.vLamp, vec3f(0.0));
+  } else {
+    fl = fireLight(i.wpos, n, V);
+    fl.ls *= gLamp.a;
+  }
   let a = clamp(base.a * s.a, 0.0, 1.0);
   var rgb = addLamps(clamp(s.rgb + base.rgb * (vec3f(1.0) - exp(-fl.d)) + fl.s * (0.5 * fr.shade.x), vec3f(0.0), vec3f(1.0)), gLamp.rgb, fl);
   if ((u32(ins.info.w) & 1u) != 0u && fr.mirror.x > 0.5 && abs(i.wpos.y - fr.mirror.y) <= fr.mirror.z && n.y > 0.5) {
@@ -1162,7 +1250,7 @@ fn physPixel(i: VOut, front: bool) -> PhPixel {
   let sunVis = shadowVis(i.wpos, S.F.n, normalize(fr.light.xyz), i.clip.xy);
   // the sun as strong as the raytraced picture has it
   let sun = select(1.0, sk.q.w, sk.q.x > 0.5) * (1.0 - fr.light.w) * (1.0 - fr.depth.w);
-  var lin = phLit(S.P, S.F, v, normalize(fr.light.xyz)) * (PI * sun * sunVis);
+  var lin = phLit(S.P, S.F, v, normalize(fr.light.xyz)) * (PI * sun * sunVis) * fr.sunLin.rgb;
   lin += phLamps(S, v, i.wpos, n);
   lin += phEnvScene(S.P, S.F, v) + S.emis;
   if (S.P.trans > 0.0) {
@@ -1210,10 +1298,10 @@ function materialDrawWgsl(m: MaterialValue, sky: boolean, through: boolean): str
   if (m.model === 'physical') {
     // the prologue (colour, normal, object frame, maps, `matSetup`) is the one of the other materials
     const from = FS_MATERIAL.indexOf('  let ins = insts[i.inst];');
-    const to = FS_MATERIAL.indexOf('  let s = matShade(');
-    return SHADER + materialRasterWgsl(m, 2, true) + FS_PHYSICAL.replace('__PROLOGUE__', () => FS_MATERIAL.slice(from, to).trim()).replace('__GRADS__', () => (['colorMap', 'normalMap', 'roughnessMap', 'emissionMap', 'packA', 'packB', 'packC'] as const).some((k) => m.maps[k]) ? 'gPlDx = vec3f(dot(a0, dpx), dot(a1, dpx), dot(a2, dpx)) * k;\n  gPlDy = vec3f(dot(a0, dpy), dot(a1, dpy), dot(a2, dpy)) * k;\n  gUvDx = du1; gUvDy = du2;' : '') + (through ? BEHIND_WGSL + FS_PHYSICAL_GLASS : '');
+    const to = FS_MATERIAL.indexOf('  gSun = fr.sunCol.rgb;');
+    return SHADER + sunMaterialWgsl(materialRasterWgsl(m, 2, true)) + FS_PHYSICAL.replace('__PROLOGUE__', () => FS_MATERIAL.slice(from, to).trim()).replace('__GRADS__', () => (['colorMap', 'normalMap', 'roughnessMap', 'emissionMap', 'packA', 'packB', 'packC'] as const).some((k) => m.maps[k]) ? 'gPlDx = vec3f(dot(a0, dpx), dot(a1, dpx), dot(a2, dpx)) * k;\n  gPlDy = vec3f(dot(a0, dpy), dot(a1, dpy), dot(a2, dpy)) * k;\n  gUvDx = du1; gUvDy = du2;' : '') + (through ? BEHIND_WGSL + FS_PHYSICAL_GLASS : '');
   }
-  return SHADER + withSpecularAA(sky ? skyMaterialWgsl(materialRasterWgsl(m, 2, true, through, true)) : materialRasterWgsl(m, 2, true, through, true)) + mirrorSurfaceWgsl(m) + (through ? FS_GLASS : FS_MATERIAL);
+  return SHADER + sunMaterialWgsl(withSpecularAA(sky ? skyMaterialWgsl(materialRasterWgsl(m, 2, true, through, true)) : materialRasterWgsl(m, 2, true, through, true))) + mirrorSurfaceWgsl(m) + (through ? FS_GLASS : FS_MATERIAL);
 }
 
 /** The Material shader with its environment replaced by the wired Sky (so shiny materials reflect it, rough ones show it blurred). */
@@ -1221,6 +1309,24 @@ function skyMaterialWgsl(wgsl: string): string {
   // the soft light of the sky replaces the flat ambient of lambert, plastic / metal and toon
   const own = wgsl.includes('matEnvAt(') ? patchWgsl(wgsl, /fn matEnvAt\(dir: vec3f\) -> vec3f \{[\s\S]*?\n\}/, '') : wgsl;
   return own.replaceAll('amb * ao * vec3f(1.0)', 'ao * skyFill(alb, n)').replaceAll('matEnvAt(', 'skyEnvM(rough, ');
+}
+
+/**
+ * The sun's colour (3D Scene "Sun color") in a Material's shading: what the sun lights in `matShade` is times `gSun`, which the scene's
+ * fragment sets. Done here so `materialWgsl` stays the same text for everyone else.
+ */
+function sunMaterialWgsl(wgsl: string): string {
+  let out = wgsl;
+  for (const [term, lit] of [
+    ['(1.0 - amb) * lit)', '(1.0 - amb) * lit * gSun)'],
+    ['(1.0 - amb) * wdc)', '(1.0 - amb) * wdc * gSun)'],
+    ['(1.0 - amb) * band)', '(1.0 - amb) * band * gSun)'],
+    ['sp * u.mA.z * 4.0', 'sp * u.mA.z * 4.0 * gSun'],
+    ['u.mC.rgb * tr * 0.9 + vec3f(spw)', '(u.mC.rgb * tr * 0.9 + vec3f(spw)) * gSun'],
+    ['vec3f(gl * (0.4 + u.mA.z))', 'vec3f(gl * (0.4 + u.mA.z)) * gSun'],
+    ['vec3f(hl * u.mA.z)', 'vec3f(hl * u.mA.z) * gSun'],
+  ]) out = out.replaceAll(term, lit);
+  return `var<private> gSun: vec3f = vec3f(1.0);\n${out}`;
 }
 
 interface MaterialPipes {
@@ -1248,7 +1354,8 @@ function mirrorSurfaceWgsl(m: MaterialValue): string {
   }
   return normalize(n + t * u.mF.z);`
     : 'return n;';
-  return `\nfn mirrorRough(pl: vec3f, nl: vec3f) -> f32 { return ${rough}; }\nfn mirrorNormal(n: vec3f, pl: vec3f, nl: vec3f) -> vec3f {\n  ${bump}\n}\n`;
+  const emit = m.flags.emission ? `u.mB.rgb * u.mB.w${m.maps.emissionMap ? ' * tri_matEmit(pl, nl).rgb' : ''}` : 'vec3f(0.0)';
+  return `\nfn psxEmit(pl: vec3f, nl: vec3f) -> vec3f { return ${emit}; }\nfn mirrorRough(pl: vec3f, nl: vec3f) -> f32 { return ${rough}; }\nfn mirrorNormal(n: vec3f, pl: vec3f, nl: vec3f) -> vec3f {\n  ${bump}\n}\n`;
 }
 
 /** One pipeline pair per material STRUCTURE (model + wired pictures + flags): every slider is a uniform, so moving one compiles nothing. */
@@ -1549,6 +1656,8 @@ export interface ModelRenderCtx {
   note?(text: string): void;
   /** The node's `RenderCtx.playbackOnly` (smoothing left out while playing). */
   playbackOnly?: () => void;
+  /** The node's `RenderCtx.inputsKey`: what arrived on its inputs, the same after upstream nodes were only drawn again. */
+  inputsKey?(): string | null;
 }
 
 const FLAG: Record<keyof DeformFeat, number> = { noise: 1, map: 2, cyl: 4, inflate: 8, twist: 16, bend: 32, taper: 64, morph: 128, melt: 256, explode: 512, lowfi: 1024 };
@@ -1649,8 +1758,13 @@ function frameArray(f: {
   mirror?: [number, number, number, number];
   /** A sea's ripples in this scene (none: left out). */
   sea?: SeaDetail;
+  /** Retro 3D (left out = off). */
+  psx?: PsxLook;
+  /** The sun's colour, sRGB (left out = white). */
+  sunColor?: readonly number[];
 }): Float32Array<ArrayBuffer> {
   const { basis, cam, W, H } = f;
+  const sunCol = sunRgb(f.sunColor);
   const short = Math.min(W, H);
   return new Float32Array([
     ...f.modelM,
@@ -1670,6 +1784,9 @@ function frameArray(f: {
     ...f.objc,
     ...(f.mirror ?? [0, 0, 0, 0]),
     ...(f.sea ? [f.sea.ripples, f.sea.size, (f.sea.windDeg * Math.PI) / 180, f.sea.phase, f.sea.cycles, f.sea.free ? 1 : 0, 0, 0] : [0, 0, 0, 0, 0, 0, 0, 0]),
+    f.psx?.snap ?? 0, f.psx?.warp ?? 0, f.psx?.vertexLight ? 1 : 0, 0,
+    ...sunCol, 0,
+    ...sunCol.map(sunToLinear), 0,
   ]);
 }
 
@@ -1841,14 +1958,14 @@ export async function renderModel(
       // the host caches decoded textures per ArrayBuffer object (stable slice kept in the parsed model)
       tex = (await ctx.host.decodeImageBytes(mat.texture.data, mat.texture.mime))?.texture ?? null;
     }
-    const ub = gpu.scratch(32, GPUBufferUsage.UNIFORM, 'model-3d material');
-    device.queue.writeBuffer(ub, 0, new Float32Array([...mat.baseColor, mat.alphaMode === 'opaque' ? 0 : 1, mat.alphaCutoff, tex ? 1 : 0, model.hasUVs ? 1 : 0]));
+    const ub = gpu.scratch(48, GPUBufferUsage.UNIFORM, 'model-3d material');
+    device.queue.writeBuffer(ub, 0, new Float32Array([...mat.baseColor, mat.alphaMode === 'opaque' ? 0 : 1, mat.alphaCutoff, tex ? 1 : 0, model.hasUVs ? 1 : 0, 0, 0, 0, 0]));
     temp.push(ub);
     matBinds.push(
       device.createBindGroup({
         layout: pl.matLayout,
         entries: [
-          { binding: 0, resource: { buffer: ub, size: 32 } },
+          { binding: 0, resource: { buffer: ub, size: 48 } },
           { binding: 1, resource: gpu.view(tex ?? pl.white) },
         ],
       }),
@@ -1934,6 +2051,8 @@ export interface PartsDrawParams extends GroundP {
   ambient: number;
   /** How strongly the sun shines, 0..1 (left out = 1). */
   sun?: number;
+  /** The sun's colour, sRGB (left out = white). */
+  sunColor?: number[];
   specular: number;
   gloss: number;
   cel: boolean;
@@ -2010,13 +2129,29 @@ function rotationOf(m: number[]): number[] {
 }
 
 /** What the 3D Scene can add to a draw of its parts. */
+/** "Retro 3D": the look of an early 3D console. */
+export interface PsxLook {
+  /** Corners snap to a grid of this many lines of the picture (0 = off). */
+  snap: number;
+  /** Textures mapped without perspective, 0..1. */
+  warp: number;
+  /** Light worked out at the corners, no highlights. */
+  vertexLight: boolean;
+  /** Nearest textures, no antialiasing. */
+  hard: boolean;
+}
+
 export interface PartsOptions {
+  /** "Retro 3D" (left out = the picture as it always was). */
+  psx?: PsxLook;
   /** A wired Sky: models are lit and reflect it. */
   sky?: SkyValue | null;
   /** Draw the sky as the background (only with `sky`). */
   skyBehind?: boolean;
   /** With `skyBehind`: a sun is warm white with a glow, and the sky is read smoothly. */
   sunGlow?: boolean;
+  /** With `skyBehind`: draw a sun of this many degrees across where the light comes from (0 = none). */
+  sunDisc?: number;
   /** Also make the depth picture (see `depth` in the result). */
   wantDepth?: boolean;
   /** Also make a normals picture (see `normal` in the result): made from the finished depth by one extra pass, so it needs and forces the depth, for the normal and the traced picture alike. Left out = nothing extra is drawn. */
@@ -2061,7 +2196,7 @@ const GEOM_FS = /* wgsl */ `
 @fragment fn fsGeom(i: VOut) -> @location(0) vec4f {
   let dpx = dpdx(i.wpos); let dpy = dpdy(i.wpos);
   var a = mt.color.a * i.col.a;
-  if (mt.info.z > 0.5) { a = a * textureSampleLevel(baseTex, smpLinear, i.uv, 0.0).a; }
+  if (mt.info.z > 0.5) { a = a * textureSampleLevel(baseTex, smpLinear, warpUv(i), 0.0).a; }
   if (mt.info.x > 0.5 && a < mt.info.y) { discard; }
   // unlit things and catchers hide what is behind them but take no shading
   if (i32(insts[i.inst].info.y) == 2 || insts[i.inst].info.z > 0.5) { return vec4f(0.0); }
@@ -2078,7 +2213,7 @@ const GEOM_FS = /* wgsl */ `
 const DEPTH_FS = /* wgsl */ `
 @fragment fn fsDepth(i: VOut) -> @location(0) vec4f {
   var a = mt.color.a * i.col.a;
-  if (mt.info.z > 0.5) { a = a * textureSampleLevel(baseTex, smpLinear, i.uv, 0.0).a; }
+  if (mt.info.z > 0.5) { a = a * textureSampleLevel(baseTex, smpLinear, warpUv(i), 0.0).a; }
   if (mt.info.x > 0.5 && a < mt.info.y) { discard; }
   var d = length(i.wpos - fr.camPos.xyz);
   if (i32(fr.camPos.w) == 0) { d = dot(i.wpos - fr.camPos.xyz, fr.camFwd.xyz); }
@@ -2172,11 +2307,18 @@ fn sunSky(at: vec2f) -> vec3f {
   }
   spill /= 13.0;
   let glow = 1.0 - exp(-max(spill.r, max(spill.g, spill.b)) * 0.012);
-  let around = mix(skyToDisplay(c), vec3f(1.0, 0.86, 0.6), glow * 0.85);
+  let around = mix(skyToDisplay(c), vec3f(1.0, 0.86, 0.6) * u.sunT, glow * 0.85);
   let hot = smoothstep(60.0, 500.0, max(c.r, max(c.g, c.b)));
-  return mix(around, vec3f(1.0, 0.985, 0.9), hot);
+  return mix(around, vec3f(1.0, 0.985, 0.9) * u.sunT, hot);
 }
 `;
+
+/** The drawn sun: the light's direction and the disc's radius in radians (0 = none). */
+function discUniforms(p: { lightAzimuth: number; lightElevation: number; sunColor?: number[] }, diameter?: number): Record<string, number | number[]> {
+  const az = (p.lightAzimuth * Math.PI) / 180;
+  const el = (p.lightElevation * Math.PI) / 180;
+  return { dX: Math.sin(az) * Math.cos(el), dY: Math.sin(el), dZ: -Math.cos(az) * Math.cos(el), dR: ((diameter ?? 0) * Math.PI) / 360, sunT: sunRgb(p.sunColor) };
+}
 
 const SKY_BACKGROUND_WGSL = /* wgsl */ `
 ${RAY_WGSL}
@@ -2193,6 +2335,13 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let suv = vec2f(atan2(r.x, r.z) / TAU + 0.5, 0.5 - asin(clamp(r.y, -1.0, 1.0)) / PI);
   var c = skyToDisplay(textureSampleLevel(sky, smp, suv, 0.0).rgb * u.sStr);
   if (u.sGlow > 0.5) { c = sunSky(suv); }
+  if (u.dR > 0.0) {
+    // the drawn sun, where the light comes from: warmer the lower it stands, with a glow round it. The models are in front of it.
+    let a = acos(clamp(dot(normalize(rd), vec3f(u.dX, u.dY, u.dZ)), -1.0, 1.0));
+    let warm = mix(vec3f(1.0, 0.56, 0.24), vec3f(1.0, 0.94, 0.78), smoothstep(0.0, 0.35, u.dY));
+    c += (vec3f(1.0) - min(c, vec3f(1.0))) * warm * u.sunT * 0.65 * exp(-max(a - u.dR, 0.0) / (u.dR * 3.0));
+    c = mix(mix(warm, vec3f(1.0), 0.45) * u.sunT, c, smoothstep(u.dR * 0.9, u.dR * 1.1, a));
+  }
   return base + vec4f(c, 1.0) * (1.0 - base.a);
 }
 `;
@@ -2665,7 +2814,8 @@ async function renderModelPartsBase(
 
   // Antialiasing: the normal picture drawn with the camera at several places inside the pixel and averaged (lib/scene-aa.ts).
   // The raytraced picture jitters its own rays; while it is not ready in the view, the plain normal picture stands in (it asks again itself).
-  const aa = opts.aa ?? AA_FAST;
+  const hard = opts.psx?.hard === true && !lightView;
+  const aa = hard ? AA_FAST : (opts.aa ?? AA_FAST);
   if (aa.improved && !lightView && !opts.aaView && (aa.samples > 1 || (aa.refineTo > 1 && opts.raytraced !== true))) {
     gpu.recycle(out);
     const mips = new Mips(gpu);
@@ -2679,7 +2829,11 @@ async function renderModelPartsBase(
       // the view: the plain picture at once, and while it stands still (not playing) a few more places on every ask
       if (ctx.provisional && ctx.host.refineNow?.() === false) ctx.playbackOnly?.();
       else if (ctx.provisional) {
-        const key = signature([p, W, H, cam, allParts, { ...opts, aa: undefined, eachView: undefined, onCamera: undefined }]);
+        // What the picture is made of: the engine's identity of the node's inputs (parts and sky come from them), which stays the same when
+        // the same things arrive as new objects. Without it (plain callers, something upstream still catching up) the values themselves.
+        const rest = { ...opts, aa: undefined, eachView: undefined, onCamera: undefined };
+        const from = ctx.inputsKey?.();
+        const key = signature(from != null ? [from, p, W, H, cam, { ...rest, sky: undefined }] : [p, W, H, cam, allParts, rest]);
         const s = await sharpen(gpu, key, aa.refineTo, wantDepth, view);
         if (!s.picture || s.count < aa.refineTo) ctx.provisional(`Smoothing edges · ${s.count} of ${aa.refineTo}`);
         if (s.picture) return { ...s.picture, laid: true };
@@ -2711,7 +2865,7 @@ async function renderModelPartsBase(
         const mk = q.material ?? null;
         let byShade = byMat.get(mk);
         if (!byShade) byMat.set(mk, (byShade = new Map()));
-        const gk = q.catcher ? `${shading}#catch` : q.lampBody ? `${shading}#lamp` : shading;
+        const gk = (q.catcher ? `${shading}#catch` : q.lampBody ? `${shading}#lamp` : shading) + (q.speckle ? `#${q.speckle.amount},${q.speckle.size}` : '');
         grp = byShade.get(gk);
         if (!grp) byShade.set(gk, (grp = { q, shading, members: [] }));
       } else {
@@ -2752,7 +2906,7 @@ async function renderModelPartsBase(
     const seen = mirroredParts(allParts, mirror, partBox);
     const half = { width: Math.max(1, Math.ceil(W / 2)), height: Math.max(1, Math.ceil(H / 2)), unit: size.unit ?? 1 };
     const view = await renderModelPartsBase(ctx, p, half, mirroredCamera(cam, mirror.height), seen, {
-      sky, shadows: opts.shadows, shadowSoftness: opts.shadowSoftness, fireShadows: opts.fireShadows, skyMatched: opts.skyMatched,
+      sky, shadows: opts.shadows, shadowSoftness: opts.shadowSoftness, fireShadows: opts.fireShadows, skyMatched: opts.skyMatched, psx: opts.psx,
       mirrorClip: { height: mirror.height, tolerance: mirror.tolerance },
     });
     mirrorTex = withMips(gpu, view.image);
@@ -2881,7 +3035,7 @@ async function renderModelPartsBase(
   const frame = frameArray({
     modelM: IDENTITY16, rotM: IDENTITY16, basis, cam: cam!, W, H, near, far,
     light, ambient: p.ambient, specular: p.specular, gloss: p.gloss, celBands: p.cel ? Math.max(2, Math.round(p.celSteps)) : 0,
-    shading: 0, tint: [1, 1, 1, 1], mode: 0, nearest: false, wireColor: [0, 0, 0, 0],
+    shading: 0, tint: [1, 1, 1, 1], mode: 0, nearest: hard, wireColor: [0, 0, 0, 0],
     deform: new Array(24).fill(0),
     objc: [centerW[0], centerW[1], centerW[2], 1],
     sunOff: 1 - Math.min(1, Math.max(0, p.sun ?? 1)),
@@ -2889,6 +3043,8 @@ async function renderModelPartsBase(
     aa: [improved ? (opts.aaView && !opts.aaView.specular ? 0.5 : 1) : 0, specular ? 1 : 0],
     // one set of ripples per scene: the first sea's
     sea: parts.find((q) => q.sea && q.sea.ripples > 0)?.sea,
+    psx: lightView ? undefined : opts.psx,
+    sunColor: p.sunColor,
     mirror: opts.mirrorClip ? [2, opts.mirrorClip.height, opts.mirrorClip.tolerance, 0] : mirrorTex ? [1, mirror!.height, mirror!.tolerance, mirrorTex.mipLevelCount - 1] : undefined,
   });
   const frameBuf = gpu.scratch(frame.byteLength, GPUBufferUsage.UNIFORM, 'model-3d scene frame');
@@ -3000,7 +3156,7 @@ async function renderModelPartsBase(
       entries: [
         { binding: 0, resource: { buffer: uniform, size: frame.byteLength } },
         { binding: 1, resource: pl.nearest },
-        { binding: 2, resource: improved ? pl.aniso : pl.linear },
+        { binding: 2, resource: hard ? pl.nearest : improved ? pl.aniso : pl.linear },
         { binding: 3, resource: gpu.view(pl.white) },
         { binding: 4, resource: { buffer: shadowPass ? pl.noSky : skyBuf, size: SKY_BYTES } },
         { binding: 5, resource: gpu.view(!shadowPass && sky ? sky.texture : pl.white) },
@@ -3023,13 +3179,13 @@ async function renderModelPartsBase(
     if (q.mesh.liveKey && g.written !== q.mesh) writeLiveVertices(device, g, q.mesh);
     const matBinds = q.mesh.materials.map((mat, mi) => {
       const tex = textures[i][mi];
-      const ub = gpu.scratch(32, GPUBufferUsage.UNIFORM, 'model-3d scene material');
-      device.queue.writeBuffer(ub, 0, new Float32Array([...mat.baseColor, mat.alphaMode === 'opaque' ? 0 : 1, mat.alphaCutoff, tex ? 1 : 0, q.mesh.hasUVs ? 1 : 0]));
+      const ub = gpu.scratch(48, GPUBufferUsage.UNIFORM, 'model-3d scene material');
+      device.queue.writeBuffer(ub, 0, new Float32Array([...mat.baseColor, mat.alphaMode === 'opaque' ? 0 : 1, mat.alphaCutoff, tex ? 1 : 0, q.mesh.hasUVs ? 1 : 0, q.speckle?.amount ?? 0, q.speckle?.size ?? 0, 0, 0]));
       temp.push(ub);
       return device.createBindGroup({
         layout: pl.matLayout,
         entries: [
-          { binding: 0, resource: { buffer: ub, size: 32 } },
+          { binding: 0, resource: { buffer: ub, size: 48 } },
           { binding: 1, resource: gpu.view(tex ? filtered(tex) : pl.white) },
         ],
       });
@@ -3041,7 +3197,7 @@ async function renderModelPartsBase(
       const mbuf = gpu.scratch(MATERIAL_RASTER_BYTES, GPUBufferUsage.UNIFORM, 'model-3d scene material frame');
       device.queue.writeBuffer(mbuf, 0, materialRasterData(q.material, { light, ambient: skyAmbient, cel: p.cel, steps: p.celSteps, width: W, height: H, wrap: wrapBounds(q.mesh) }));
       temp.push(mbuf);
-      materialBind = materialRasterGroup(device, mp.layout, q.material, mbuf, improved ? pl.aniso : pl.linear, (t) => {
+      materialBind = materialRasterGroup(device, mp.layout, q.material, mbuf, hard ? pl.nearest : improved ? pl.aniso : pl.linear, (t) => {
         if (q.material!.model === 'physical') return gpu.view(t); // its pictures have their own mips (lib/mat-bake.ts)
         const maps = q.material!.maps;
         const image = Object.values(maps).find((m) => m?.texture === t);
@@ -3107,7 +3263,7 @@ async function renderModelPartsBase(
     }
   }
 
-  const msaa = gpu.scratchTexture({ width: W, height: H, format: 'rgba8unorm', sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT | (improved ? GPUTextureUsage.TEXTURE_BINDING : 0), label: 'model-3d msaa' });
+  const msaa = gpu.scratchTexture({ width: W, height: H, format: 'rgba8unorm', sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT | (improved || hard ? GPUTextureUsage.TEXTURE_BINDING : 0), label: 'model-3d msaa' });
   const depth = gpu.scratchTexture({ width: W, height: H, format: 'depth24plus', sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT, label: 'model-3d depth' });
   let enc = device.createCommandEncoder({ label: 'model-3d scene' });
   if (fireSources.length) temp.push(...encodeFireLights(gpu, enc, lightsBuf, fireSources));
@@ -3170,7 +3326,7 @@ async function renderModelPartsBase(
   };
   const keep: GPUStoreOp = hasClear ? 'store' : 'discard';
   const rp = enc.beginRenderPass({
-    colorAttachments: [{ view: gpu.view(msaa), resolveTarget: gpu.view(out.texture), loadOp: 'clear', storeOp: improved ? 'store' : keep, clearValue: [0, 0, 0, 0] }],
+    colorAttachments: [{ view: gpu.view(msaa), resolveTarget: gpu.view(out.texture), loadOp: 'clear', storeOp: improved || hard ? 'store' : keep, clearValue: [0, 0, 0, 0] }],
     depthStencilAttachment: { view: gpu.view(depth), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: keep },
   });
   for (const c of chunks) {
@@ -3206,7 +3362,7 @@ async function renderModelPartsBase(
           label: 'model-3d sky behind glass',
           size: { width: W, height: H, unit: size.unit ?? 1 },
           format: 'rgba8unorm',
-          uniforms: { ...cameraUniforms(cam!, W, H), sStr: sky.strength, sCos: Math.cos(sky.turn), sSin: Math.sin(sky.turn), sGlow: opts.sunGlow ? 1 : 0 },
+          uniforms: { ...cameraUniforms(cam!, W, H), sStr: sky.strength, sCos: Math.cos(sky.turn), sSin: Math.sin(sky.turn), sGlow: opts.sunGlow ? 1 : 0, ...discUniforms(p, opts.sunDisc) },
           textures: { src: out, sky: { texture: sky.texture } },
           wgsl: SKY_BACKGROUND_WGSL,
         });
@@ -3222,7 +3378,7 @@ async function renderModelPartsBase(
       const e = device.createCommandEncoder({ label: 'model-3d clear glass' });
       const last: GPUStoreOp = li === layers.length - 1 ? 'discard' : 'store';
       const gp = e.beginRenderPass({
-        colorAttachments: [{ view: gpu.view(msaa), resolveTarget: gpu.view(out.texture), loadOp: 'load', storeOp: improved ? 'store' : last }],
+        colorAttachments: [{ view: gpu.view(msaa), resolveTarget: gpu.view(out.texture), loadOp: 'load', storeOp: improved || hard ? 'store' : last }],
         depthStencilAttachment: { view: gpu.view(depth), depthLoadOp: 'load', depthStoreOp: last },
       });
       gp.setBindGroup(3, behindBind);
@@ -3243,7 +3399,8 @@ async function renderModelPartsBase(
     gpu.releaseScratchTexture(behind);
     enc = device.createCommandEncoder({ label: 'model-3d scene depth' });
   }
-  if (improved) encodeLinearResolve(gpu, enc, msaa, out.texture);
+  if (hard) encodeHardResolve(gpu, enc, msaa, out.texture);
+  else if (improved) encodeLinearResolve(gpu, enc, msaa, out.texture);
   let depthOut: ImageValue | null = null;
   let depthTex: GPUTexture | null = null;
   // Contact shading: normals and distances of the surfaces, seen by the same camera
@@ -3331,7 +3488,7 @@ async function renderModelPartsBase(
     image = gpu.pass({
       label: 'model-3d sky background',
       size: { width: W, height: H, unit: size.unit },
-      uniforms: { ...cameraUniforms(cam, W, H), sStr: sky.strength, sCos: Math.cos(sky.turn), sSin: Math.sin(sky.turn), sGlow: opts.sunGlow ? 1 : 0 },
+      uniforms: { ...cameraUniforms(cam, W, H), sStr: sky.strength, sCos: Math.cos(sky.turn), sSin: Math.sin(sky.turn), sGlow: opts.sunGlow ? 1 : 0, ...discUniforms(p, opts.sunDisc) },
       textures: { src, sky: { texture: sky.texture } },
       wgsl: SKY_BACKGROUND_WGSL,
     });

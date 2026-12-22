@@ -17,7 +17,7 @@ Plays one ready-made human move (stand, walk, jog, sprint, jump, crouch, sit, pu
 
 ## Settings
 
-- **Move**: Which move to play. Choices: Stand still; Stand and talk; Hold a torch; Crouch; Walk; Formal walk; Jog; Sprint; Crouch walk; Swim; Float in water; Jump: take off; Jump: in the air; Jump: landing; Roll; Punch: jab; Punch: cross; Get ready to punch; Hold a sword; Sword attack; Spell: raise hand; Spell: hold; Spell: cast; Spell: lower hand; Hold a pistol; Aim pistol up; Aim pistol ahead; Aim pistol down; Shoot pistol; Reload pistol; Sit down; Sit; Sit and talk; Stand up from sitting; Pick up from a table; Push; Press or open; Fix something, kneeling; Drive; Hit in the chest; Hit in the head; Fall down; Dance; Wave hello. Starts as Walk.
+- **Move**: Which move to play. Choices: Stand still; Stand and talk; Hold a torch; Crouch; Walk; Formal walk; Jog; Sprint; Crouch walk; Swim; Float in water; Jump: take off; Jump: in the air; Jump: landing; Roll; Punch: jab; Punch: cross; Get ready to punch; Hold a sword; Sword attack; Spell: raise hand; Spell: hold; Spell: cast; Spell: lower hand; Hold a pistol; Aim pistol up; Aim pistol ahead; Aim pistol down; Shoot pistol; Reload pistol; Sit down; Sit; Sit and talk; Stand up from sitting; Pick up from a table; Push; Press or open; Fix something, kneeling; Drive; Hit in the chest; Hit in the head; Fall down; Dance; Float upright; Wave hello; Drop to knees; Kneel, breathing; Fall on the side; Lie on the side. Starts as Walk.
 - **Speed**: 1 is the normal speed. 2 is twice as fast. Starts at 1. Goes from 0.1 to 4.
 - **Start at**: Seconds to wait before the move begins. Until then the first pose is held. Starts at 0 seconds. Goes from 0 to 600.
 

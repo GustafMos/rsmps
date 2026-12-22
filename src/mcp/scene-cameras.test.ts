@@ -1,0 +1,109 @@
+import { describe, expect, it } from 'vitest';
+import { createRegistry } from '../cli/nodes';
+import { evalCurve } from '../engine/lib/util-curve';
+import type { CurveValue, NodeInstance } from '../engine/types';
+import { makeScene } from './scene-tool';
+import type { SceneInput } from './scene-request';
+import type { ToolCtx } from './tools';
+
+const ctx: ToolCtx = { registry: createRegistry(), appUrl: 'https://example.test/app/' };
+
+const YARD: SceneInput = {
+  unit: 'm',
+  seconds: 10,
+  parts: {
+    ground: { recipe: 'box 20 0.2 20 | at 0 -0.1 0', look: 'matte white' },
+    post: { recipe: 'box 0.3 2 0.3 | at 0 1 0', look: 'clay' },
+  },
+  cameras: {
+    wide: { from: [0, 2, 10], to: [0, 1, 0] },
+    close: { from: [0, 1.5, 4], to: [0, 1, 0], push: 1 },
+    side: { from: [6, 2, 0], to: [0, 1, 0], move: { points: [[6, 4, 0]], from: 8, to: 9, ease: 'linear' } },
+  },
+  cuts: [[0, 'wide'], [4, 'close'], [7, 'side']],
+};
+
+const made = async (input: SceneInput) => {
+  const r = await makeScene(ctx, input);
+  if (!r.ok) throw new Error(r.errors.join('\n'));
+  const { nodes, edges } = r.build.graph;
+  const into = (id: string, port: string) => edges.filter((e) => e.to.node === id && e.to.port === port).map((e) => nodes.find((n) => n.id === e.from.node)!);
+  return { nodes, into, r };
+};
+/** The value of a camera setting at a second, from the Keyframes wired into it. */
+const at = (m: Awaited<ReturnType<typeof made>>, camera: NodeInstance, port: string, seconds: number) => {
+  const kf = m.into(camera.id, port)[0];
+  if (!kf) return camera.params[port] as number;
+  const channel = { posX: 'curve', posY: 'curve2', posZ: 'curve3' }[port]!;
+  return evalCurve(kf.params[channel] as CurveValue, seconds / 10);
+};
+
+describe('make_scene cameras and cuts', () => {
+  it('builds a camera per shot, cut in the order given, each moving over its own shot', async () => {
+    const m = await made(YARD);
+    const cut = m.nodes.find((n) => n.type === 'camera-cut')!;
+    expect(cut.params.cuts).toBe('0 wide\n4 close\n7 side');
+    const [wide, close, side] = m.into(cut.id, 'cameras');
+    expect(m.into(m.nodes.find((n) => n.type === 'scene-3d')!.id, 'camera')[0].id).toBe(cut.id);
+    expect(m.into(wide.id, 'posZ')).toHaveLength(0);
+    // close: a metre nearer at the end of its shot, still until it starts
+    const far = at(m, close, 'posZ', 4);
+    const near = at(m, close, 'posZ', 7);
+    expect(far - near).toBeGreaterThan(0.1);
+    expect(at(m, close, 'posZ', 0)).toBeCloseTo(far, 3);
+    expect(at(m, close, 'posZ', 9.9)).toBeCloseTo(near, 3);
+    // side: rises only between seconds 8 and 9
+    expect(at(m, side, 'posY', 7.9)).toBeCloseTo(at(m, side, 'posY', 7), 3);
+    expect(at(m, side, 'posY', 9)).toBeGreaterThan(at(m, side, 'posY', 8) + 0.1);
+    expect(m.r.times).toEqual([2, 5.5, 8.5]);
+  });
+
+  it('pushes a single camera in, and leaves a plain move as it was', async () => {
+    const pushed = await made({ ...YARD, cameras: undefined, cuts: undefined, camera: { from: [0, 2, 8], to: [0, 1, 0], push: 2 } });
+    const cam = pushed.nodes.find((n) => n.type === 'camera')!;
+    expect(at(pushed, cam, 'posZ', 0)).toBeGreaterThan(at(pushed, cam, 'posZ', 9.9) + 0.2);
+    const moved = await made({ ...YARD, cameras: undefined, cuts: undefined, camera: { move: [[3, 2, 6]] } });
+    expect(moved.nodes.some((n) => n.type === 'path-camera')).toBe(true);
+    expect(moved.nodes.some((n) => n.type === 'keyframes')).toBe(false);
+  });
+
+  it('says what is wrong', async () => {
+    const r = await makeScene(ctx, { ...YARD, camera: { lens: 50 }, cuts: [[0, 'wid']] });
+    const said = (r as { errors: string[] }).errors.join('\n');
+    expect(said).toContain('give one of them');
+    expect(said).toContain('there is no camera "wid"');
+  });
+});
+
+describe('make_scene camera aim over time', () => {
+  const aimY = (m: Awaited<ReturnType<typeof made>>, camera: NodeInstance, seconds: number) => evalCurve(m.into(camera.id, 'targetY')[0].params.curve2 as CurveValue, seconds / 10);
+  const single = { ...YARD, cameras: undefined, cuts: undefined };
+
+  it('turns from a point to a part and up again, with a push and a move', async () => {
+    const m = await made({ ...single, camera: { from: [0, 2, 8], to: { keys: [[2, [0, 0, 0]], [4, 'post'], [8, [0, 4, 0]]] }, push: 1, move: [[2, 2, 8]] } });
+    const cam = m.nodes.find((n) => n.type === 'camera')!;
+    expect(aimY(m, cam, 0)).toBeCloseTo(aimY(m, cam, 2), 3);
+    expect(aimY(m, cam, 4)).toBeGreaterThan(aimY(m, cam, 2));
+    expect(aimY(m, cam, 8)).toBeGreaterThan(aimY(m, cam, 6));
+    expect(aimY(m, cam, 6)).toBeGreaterThan(aimY(m, cam, 4));
+    expect(m.into(cam.id, 'posX')).toHaveLength(1);
+  });
+
+  it('follows a spirit upwards, per camera', async () => {
+    const m = await made({
+      ...single,
+      parts: { ...single.parts, man: { person: { actions: [[0, 'lie-side']] } }, soul: { spirit: { of: 'man', start: 4, seconds: 4, rise: 3 } } },
+      cameras: { up: { from: [0, 2, 8], to: { keys: [[0, 'soul']] } } },
+    });
+    const cam = m.nodes.find((n) => n.type === 'camera')!;
+    expect(aimY(m, cam, 8)).toBeGreaterThan(aimY(m, cam, 4) + 0.1);
+  });
+
+  it('says what is wrong with a key', async () => {
+    const r = await makeScene(ctx, { ...single, camera: { to: { keys: [[0, 'pots'], [1, [1, 2]]] }, follow: 'post' } });
+    const said = (r as { errors: string[] }).errors.join('\n');
+    expect(said).toContain('Did you mean "post"');
+    expect(said).toContain('to.keys.1');
+    expect(said).toContain('does not go with "follow"');
+  });
+});

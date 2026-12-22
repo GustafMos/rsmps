@@ -14,9 +14,10 @@ A camera carries its point of view and also its light and floor, so the effect f
 
 A wire joins an output to an input of the same type. Sockets are colored by type, and the app refuses a wire that does not fit.
 
-## Nodes that make camera (11)
+## Nodes that make camera (12)
 
 - [Path Camera](../nodes/path-camera.md)
+- [Camera Cut](../nodes/camera-cut.md)
 - [3D Camera](../nodes/camera.md)
 - [Projector Camera](../nodes/projector-camera.md)
 - [Splat from Video](../nodes/splat-train.md)
@@ -28,7 +29,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Marker Camera](../nodes/marker-camera.md)
 - [Camera Tracker](../nodes/track-camera.md)
 
-## Nodes that take camera (73)
+## Nodes that take camera (78)
 
 - [Copies Along Path](../nodes/copies-path.md)
 - [3D Path](../nodes/path-3d.md)
@@ -39,6 +40,8 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Rain](../nodes/rain-on-depth.md)
 - [Smoke & Fire 3D](../nodes/smoke-fire-3d.md)
 - [Depth Smoke](../nodes/smoke-from-depth.md)
+- [Snowfall](../nodes/snow-3d.md)
+- [Spirit](../nodes/spirit.md)
 - [Water Surface](../nodes/water-surface.md)
 - [Clouds](../nodes/clouds.md)
 - [Flowers](../nodes/flowers.md)
@@ -51,11 +54,14 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [3D Animal](../nodes/animal-3d.md)
 - [3D Array](../nodes/array-3d.md)
 - [3D Boolean](../nodes/boolean-3d.md)
+- [Camera Cut](../nodes/camera-cut.md)
 - [Cape](../nodes/cape.md)
 - [3D Character](../nodes/character-3d.md)
 - [Cloth](../nodes/cloth.md)
 - [Coating](../nodes/coating.md)
+- [Drip Trail](../nodes/drips.md)
 - [Flag](../nodes/flag.md)
+- [Footprints](../nodes/footprints.md)
 - [Hypercube](../nodes/hypercube.md)
 - [Image to 3D](../nodes/image-to-3d.md)
 - [Image to Splats](../nodes/image-to-splats.md)

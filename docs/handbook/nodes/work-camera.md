@@ -24,4 +24,5 @@ The viewer's Orbit view: the view you are looking around with. Only ever inside 
 ## Connect next
 
 - [3D Camera](camera.md)
+- [Camera Cut](camera-cut.md)
 - [Projector Camera](projector-camera.md)

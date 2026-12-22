@@ -4,6 +4,7 @@
  * CPU (the engine's own matrices and Model Array's own placing), so sizes, framing and warnings are exact without a GPU. Land and model
  * nodes cannot be made on the CPU: `measure` evaluates them, and without graphics their size is taken as asked and said so.
  */
+import type { Keyed } from './scene-keys';
 import { defaultParams } from '../engine/engine';
 import { toParsedModel, type EditMesh } from '../engine/lib/mesh-edit';
 import { RIDE_DEFAULTS, ridePoseAt, type RideParams } from '../engine/lib/ride';
@@ -18,9 +19,10 @@ import { spinPhase } from '../engine/lib/gen-common';
 import { groupMatrix, type GroupParams } from '../engine/nodes/mesh3d/group-3d.node';
 import type { ModelPart, MotionValue, PathValue, Vec3 } from '../engine/types';
 import { arrayNode } from './scene-copies';
+import { personPart } from './scene-person';
 import { landContent, nodeContent } from './scene-nature';
 import { lookParams, type Look } from './looks';
-import { didYouMean, UNITS, vec, type LampDef, type PartDef, type PathDef, type SceneInput, type V3 } from './scene-request';
+import { didYouMean, styleOf, UNITS, vec, type LampDef, type PartDef, type SpiritDef, type PathDef, type SceneInput, type V3 } from './scene-request';
 import type { SpecNode, ToolCtx } from './tools';
 
 export type Measure = (nodes: SpecNode[], wires: string[], ids: string[]) => Promise<Map<string, ModelPart[]> | null>;
@@ -84,6 +86,8 @@ export interface LampSlot {
 export interface Build {
   ctx: ToolCtx;
   input: SceneInput;
+  /** Settings that change over time (the input holds their first values). */
+  keyed?: Keyed | null;
   nodes: SpecNode[];
   wires: string[];
   ids: Set<string>;
@@ -91,11 +95,16 @@ export interface Build {
   warnings: string[];
   measure: Measure;
   lamps: LampSlot[];
+  spirits: { name: string; def: SpiritDef }[];
+  /** What a spirit needs of each person, by the person's name. */
+  people: Map<string, PersonMade>;
   /** The request's lamps with `center` worked out. */
   lights: Record<string, LampDef>;
   /** Circles of parts already told about. */
   circles: Set<string>;
   rides: Map<string, Ride>;
+  /** Node ids that must stay as they are (a person's body parts keep their bone names). */
+  keep: Set<string>;
   /** For the overlap check: every Follow Path by node id, each shape node's own parts, each Model Array's places, each part's out node. */
   followers: Map<string, { value: PathValue; params: RideParams }>;
   local: Map<string, ModelPart[]>;
@@ -104,12 +113,31 @@ export interface Build {
   names: Map<string, Set<string>>;
   outs: Map<string, { name: string; turns: boolean }>;
   materials: Map<string, string>;
+  /** Settings of the Materials that carry the grain picture: their Texture scale is set once the size of the world is known. */
+  grained: Record<string, unknown>[];
+  /** Settings of the groups that carry a Speckle (grain on land): its size is set at the same time. */
+  speckled: Record<string, unknown>[];
   /** Every recipe shape node: how much its part is resized, and whether many of it are drawn (for `roundEnough`). */
   recipes: { node: SpecNode; size: number; copies: boolean; edges?: number | false }[];
 }
 
+/** The nodes of a built person, and how they were put in their place. */
+export interface PersonMade {
+  body: string;
+  parts: string;
+  motion: string | null;
+  figure: Record<string, unknown>;
+  /** The Group 3D settings that take the person's metres into the caller's unit and place. */
+  place: Record<string, number>;
+  /** Metres to the caller's unit, the size 1 = 1.75 m, and when the last move starts. */
+  unit: number;
+  k: number;
+  last: number;
+  height: number;
+}
+
 export function newBuild(ctx: ToolCtx, input: SceneInput, measure: Measure, reserved: string[]): Build {
-  return { ctx, input, nodes: [], wires: [], ids: new Set(reserved), errors: [], warnings: [], measure, lamps: [], lights: { ...(input.lights ?? {}) }, circles: new Set(), rides: new Map(), followers: new Map(), local: new Map(), copies: new Map(), names: new Map(), outs: new Map(), materials: new Map(), recipes: [] };
+  return { ctx, input, nodes: [], wires: [], ids: new Set(reserved), errors: [], warnings: [], measure, lamps: [], spirits: [], people: new Map(), lights: { ...(input.lights ?? {}) }, circles: new Set(), rides: new Map(), keep: new Set(), followers: new Map(), local: new Map(), copies: new Map(), names: new Map(), outs: new Map(), materials: new Map(), grained: [], speckled: [], recipes: [] };
 }
 
 export function newId(b: Build, want: string): string {
@@ -155,18 +183,64 @@ export function material(b: Build, look: Look | undefined, at: string, base?: Lo
     delete rest.material;
     wanted = rest;
   }
+  let grain = styleOf(b.input)?.grain ?? 0;
+  if (wanted && typeof wanted === 'object' && 'grain' in wanted) {
+    const { grain: asked, ...rest } = wanted as Record<string, unknown>;
+    if (typeof asked !== 'number' || !(asked >= 0 && asked <= 1)) b.errors.push(`${at}.look.grain: 0 to 1`);
+    else grain = asked;
+    wanted = rest;
+  }
   const got = lookParams(wanted);
   if ('error' in got) {
     b.errors.push(`${at}.look: ${got.error}`);
     return null;
   }
   if (wet !== undefined) return wetMaterial(b, got, maps, typeof wet === 'number' ? { amount: wet } : wet);
+  // "grain": a small speckled picture, nearest and box-mapped, unless the look has a colour picture of its own
+  if (grain > 0 && !maps.some(([k]) => k === 'colorMap')) {
+    maps.push(['colorMap', grainPicture(b, r4(grain))]);
+    if (got.params.mapScale === undefined) b.grained.push(got.params = { ...got.params });
+  }
   const key = JSON.stringify([got.params, maps]);
   let id = b.materials.get(key);
   if (!id) {
     id = addNode(b, got.name.toLowerCase().replace(/ /g, '_'), 'material', got.params).id;
     b.materials.set(key, id);
     for (const [k, from] of maps) b.wires.push(`${from.includes('.') ? from : `${from}.image`} -> ${id}.${k}`);
+  }
+  return id;
+}
+
+/** From this long a piece is "big": 6 m, or 10 units where no unit is given. */
+const BIG_M = 6;
+const BIG_UNITS = 10;
+
+function longSide(mesh: EditMesh): number {
+  const box = partsBox([meshPart(mesh)]);
+  return box ? Math.max(...[0, 1, 2].map((i) => box.max[i] - box.min[i])) : 0;
+}
+
+/** The grain a look asks for (its own, else the style's), when it has no colour picture of its own. */
+export function grainAsked(b: Build, look: Look | undefined): number {
+  const own = look && typeof look === 'object' ? (look as Record<string, unknown>) : {};
+  if (typeof own.colorMap === 'string') return 0;
+  const grain = own.grain ?? styleOf(b.input)?.grain ?? 0;
+  return typeof grain === 'number' && grain > 0 && grain <= 1 ? r4(grain) : 0;
+}
+
+/** The same look with no grain picture. */
+export const ungrained = (look: Look | undefined): Look | undefined => (look && typeof look === 'object' ? { ...(look as object), grain: 0 } : { ...(look ? { base: look } : { base: 'matte' }), grain: 0 }) as Look;
+
+/** A 256 x 256 speckle, one picture per strength, shared by every look that asks for it. */
+function grainPicture(b: Build, grain: number): string {
+  const key = `grain ${grain}`;
+  let id = b.materials.get(key);
+  if (!id) {
+    const dark = r4(1 - 0.7 * grain);
+    const noise = addNode(b, 'grain_noise', 'noise', { scale: 1, octaves: 1, seed: 7, colorA: [dark, dark, dark, 1], colorB: [1, 1, 1, 1] }).id;
+    id = addNode(b, 'grain_tile', 'resize', { mode: 'exact', width: 256, height: 256, filter: 'nearest' }).id;
+    b.wires.push(`${noise}.image -> ${id}.image`);
+    b.materials.set(key, id);
   }
   return id;
 }
@@ -220,6 +294,8 @@ export interface Content {
   asked: number;
   placed: number;
   kids?: Map<string, Built>;
+  /** A big piece with grain: it gets a group of its own that carries the Speckle. */
+  speckle?: number;
 }
 
 interface Level {
@@ -234,6 +310,17 @@ interface Level {
   /** Size from this level's frame to the nearest path holder's parent frame (roll distance). */
   pathScale: number;
   ride: Ride | null;
+}
+
+/** Parts beside each other on their own level (a person's body parts): no lamps, `size` = how much they are resized. */
+export async function buildLevel(b: Build, defs: Record<string, PartDef>, path: string, size: number): Promise<Built[]> {
+  const level: Level = { defs, path, done: new Map(), contents: new Map(), busy: new Map(), size, pathScale: size, ride: null };
+  const out: Built[] = [];
+  for (const name of Object.keys(defs)) {
+    const built = await placed(b, level, name);
+    if (built && !built.hidden) out.push(built);
+  }
+  return out;
 }
 
 export async function buildParts(b: Build, defs: Record<string, PartDef>): Promise<Built[]> {
@@ -319,8 +406,18 @@ async function inChain<T>(b: Build, level: Level, name: string, def: PartDef, at
 }
 
 async function place(b: Build, level: Level, name: string, def: PartDef, at: string): Promise<Built | null> {
+  // a spirit is no model: the stage lays it over the picture
+  if (def.spirit) {
+    b.spirits.push({ name, def: def.spirit });
+    return null;
+  }
   let surface: Built | null = null;
   if (def.on) surface = await placed(b, level, def.on);
+  if (def.person) {
+    const person = await personPart(b, name, def, at, surface);
+    if (person) level.done.set(name, person);
+    return person;
+  }
 
   let [ax, ay, az] = (def.at ?? [0, 0, 0]) as V3;
   const centred = def.center === undefined ? null : await centreOf(b, def.center, `${at}.center`, async (first) => (first !== name && first in level.defs ? placed(b, level, first) : null), Object.keys(level.defs).filter((n) => n !== name));
@@ -616,6 +713,13 @@ async function content(b: Build, level: Level, name: string, def: PartDef, at: s
   // a shape, land or model node: its own parts (groups and arrays are walked)
   const node = made && b.nodes.find((n) => n.id === made.out);
   if (node && node.type !== 'group-3d' && node.type !== 'model-array') b.local.set(node.id, made!.parts);
+  if (made?.speckle) {
+    const g = addNode(b, `${name}_grain`, 'group-3d', { speckle: made.speckle });
+    b.speckled.push((g.params ??= {}));
+    b.wires.push(`${made.out}.model -> ${g.id}.models`);
+    made.out = g.id;
+    delete made.speckle;
+  }
   return made;
 }
 
@@ -638,10 +742,14 @@ async function contentOf(b: Build, level: Level, name: string, def: PartDef, at:
     }
     const shading = def.shading ?? (/(^|[\n|;(]\s*)ground\b/.test(def.recipe) ? 'flat' : 'angle');
     const node = addNode(b, name, 'modeler-3d', { startShape: 'recipe', recipe: def.recipe, shading, objectScale: 1, rotX: 0, rotY: 0, rotZ: 0 });
-    const mat = material(b, def.look, at, undefined, def.wet);
+    // a big single piece (ground, a road, a long wall) wears its grain as a Speckle: a picture there shows waves far off and
+    // runs into streaks near the camera with Retro 3D's texture warp
+    const big = !def.copies && !def.on && !def.hide && def.wet === undefined && longSide(mesh) >= (b.input.unit ? BIG_M * UNITS[b.input.unit] : BIG_UNITS);
+    const grain = big ? grainAsked(b, def.look) : 0;
+    const mat = material(b, grain ? ungrained(def.look) : def.look, at, undefined, def.wet);
     if (mat) b.wires.push(`${mat}.material -> ${node.id}.material`);
     b.recipes.push({ node, size: level.size, copies: !!def.copies || !!def.on, edges: def.edges });
-    return { ...one, out: node.id, parts: [meshPart(mesh)] };
+    return { ...one, out: node.id, parts: [meshPart(mesh)], ...(grain ? { speckle: grain } : {}) };
   }
   if (def.use !== undefined) return useContent(b, level, name, def, at);
   if (def.parts) {

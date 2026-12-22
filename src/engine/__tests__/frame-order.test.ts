@@ -52,7 +52,11 @@ function build(t: Awaited<ReturnType<typeof harness>>, spec: Spec): GraphDoc {
 }
 
 async function shot(t: Awaited<ReturnType<typeof harness>>, g: GraphDoc, spec: Spec, f: number): Promise<string> {
-  const r = await t.engine.evaluate({ graph: g, node: spec.out, port: spec.port, seconds: f / FPS });
+  // a 3D Scene first answers with a quick picture (marked provisional) and sharpens it on later asks: compare what it settles on
+  const ask = () => t.engine.evaluate({ graph: g, node: spec.out, port: spec.port, seconds: f / FPS });
+  let r = await ask();
+  for (let n = 0; r.provisional?.size && n < 20; n++) r = await ask();
+  expect(r.provisional?.size ?? 0, 'the picture settles').toBe(0);
   if (r.errors.size) throw new Error([...r.errors.entries()].map(([k, v]) => `${k}: ${v}`).join(';'));
   if (!r.value) return 'null';
   const px = await t.pixels(r.value as never);
@@ -96,8 +100,9 @@ describe('frames do not depend on the order they are asked for', () => {
       // 4. fresh engine, overlapping (player + background fill)
       const D = await harness();
       const gD = build(D, spec);
-      const got = await Promise.all(SHUFFLED.map((f) => shot(D, gD, spec, f)));
-      SHUFFLED.forEach((f, i) => note('overlap', f, got[i]));
+      await Promise.all(SHUFFLED.map((f) => D.engine.evaluate({ graph: gD, node: spec.out, port: spec.port, seconds: f / FPS })));
+      // settling takes turns: more standing pictures at once than the graphics card keeps never finish
+      for (const f of SHUFFLED) note('overlap', f, await shot(D, gD, spec, f));
       const line = `${bad.length ? 'MISMATCH' : 'ok      '} | ${spec.name} | distinct frames ${distinct}/${FRAMES}${process.env.HASHES ? ` [truth ${truth.join(',')}] [inorder ${ref.join(',')}]` : ''}${spec.stateful ? ' | stateful' : ''}${bad.length ? ` | ${bad.join(' ')}` : ''}`;
       report.push(line);
       if (spec.moves) expect(distinct, 'the graph really moves').toBeGreaterThan(1);

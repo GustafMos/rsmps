@@ -22,6 +22,7 @@
  * character (a Walker's Motion).
  */
 import type { BodyPerson } from '../types';
+import { groundLift } from './body-ground';
 
 export interface AnimClip {
   id: string;
@@ -37,6 +38,8 @@ export interface AnimClip {
   visibility?: Float32Array;
   /** Optional frames values: metres the hips are above their rest height (see the file comment). Missing = 0. */
   lift?: Float32Array;
+  /** Optional frames * 2 values: metres the hips have moved sideways and forward (stored mirror-ready, see BodyPerson.hipsShift). */
+  shift?: Float32Array;
 }
 
 export interface ClipInfo {
@@ -54,6 +57,7 @@ const FPS = 30;
 
 // ---- authoring: a small figure with joint angles -> 33 points ------------------------------------------------------
 
+export type FigurePoint = [number, number, number];
 const rotX = (v: V3, a: number): V3 => [v[0], v[1] * Math.cos(a) - v[2] * Math.sin(a), v[1] * Math.sin(a) + v[2] * Math.cos(a)];
 const rotY = (v: V3, a: number): V3 => [v[0] * Math.cos(a) + v[2] * Math.sin(a), v[1], -v[0] * Math.sin(a) + v[2] * Math.cos(a)];
 const rotZ = (v: V3, a: number): V3 => [v[0] * Math.cos(a) - v[1] * Math.sin(a), v[0] * Math.sin(a) + v[1] * Math.cos(a), v[2]];
@@ -108,6 +112,8 @@ interface Figure {
   side: number;
   headYaw: number;
   headPitch: number;
+  /** The head tips to the side (+ = toward its right shoulder). */
+  headRoll: number;
   /** The shoulders rise (+) by this many metres (breathing). */
   shrug: number;
   L: Side;
@@ -116,7 +122,7 @@ interface Figure {
 
 const FRONT: V3 = [0, 0, 1];
 const flatSide = (): Side => ({ hip: 0, hipOut: 0.03, knee: 0.05, foot: -0.2, arm: 0, armOut: 12 * D, elbow: 10 * D, bendTo: FRONT });
-const neutral = (): Figure => ({ pelvisYaw: 0, pelvisRoll: 0, lean: 0, twist: 0, side: 0, headYaw: 0, headPitch: 0, shrug: 0, L: flatSide(), R: flatSide() });
+const neutral = (): Figure => ({ pelvisYaw: 0, pelvisRoll: 0, lean: 0, twist: 0, side: 0, headYaw: 0, headPitch: 0, headRoll: 0, shrug: 0, L: flatSide(), R: flatSide() });
 
 /** Joint angles -> the 33 points in the character's own frame (faces +z, its left at +x). */
 function figurePoints(f: Figure): V3[] {
@@ -129,7 +135,7 @@ function figurePoints(f: Figure): V3[] {
   const neck: V3 = [0, SIZE.neckY, 0];
   const head = (v: V3): V3 => {
     const rel: V3 = [v[0], v[1] - SIZE.neckY, v[2]];
-    return tor(addv(neck, rotX(rotY(rel, f.headYaw), f.headPitch)));
+    return tor(addv(neck, rotX(rotY(rotZ(rel, f.headRoll), f.headYaw), f.headPitch)));
   };
   set(0, head([0, 0.7, 0.095])); // nose
   set(1, head([0.03, 0.725, 0.08])); set(2, head([0.035, 0.725, 0.085])); set(3, head([0.04, 0.725, 0.08])); // left eye
@@ -212,6 +218,10 @@ interface Recipe {
   /** Seconds. A looping move's last frame is NOT stored (it equals the first). */
   seconds: number;
   pose(t: number): Figure;
+  /** Put the lowest point of the body on the ground, frame by frame (kneeling, falling, lying). */
+  grounded?: boolean;
+  /** Where the hips are, [left, forward] in metres from where the person stood, so that knees and feet do not slide. */
+  shift?(t: number): [number, number];
 }
 
 const idlePose = (t: number): Figure => {
@@ -250,8 +260,155 @@ const wavePose = (t: number): Figure => {
 };
 
 
+// ---- kneeling and falling ----------------------------------------------------------------------------------------------
+
+const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
+/** 0 before `a`, 1 after `b`, eased. */
+const ramp = (t: number, a: number, b: number): number => {
+  const u = clamp01((t - a) / (b - a));
+  return u * u * (3 - 2 * u);
+};
+/** A soft bump of height 1 centred on `c`, `w` seconds wide on each side. */
+const bump = (t: number, c: number, w: number): number => (Math.abs(t - c) >= w ? 0 : 0.5 + 0.5 * Math.cos((Math.PI * (t - c)) / w));
+const lerp = (a: number, b: number, k: number): number => a + (b - a) * k;
+
+/** Kneeling on both knees, slumped, the head hanging. `br` is the breath, -1..1. */
+function kneeling(br: number, lag: number): Figure {
+  const f = neutral();
+  f.lean = (17 + 3.5 * br) * D;
+  f.side = -2 * D;
+  f.twist = 3 * D;
+  f.shrug = 0.014 * br;
+  f.headPitch = (30 - 5 * lag) * D;
+  f.headYaw = -5 * D;
+  for (const [s, hip] of [[f.L, 9], [f.R, 13]] as const) {
+    s.hip = hip * D;
+    s.knee = (hip + 91) * D;
+    s.hipOut = 0.07;
+    s.foot = -172 * D;
+    s.arm = (8 + 2 * br) * D;
+    s.armOut = (10 + 2 * br) * D;
+    s.elbow = 24 * D;
+  }
+  return f;
+}
+
+const KNEEL_DOWN = 1.2;
+/** Knees buckle (the right one first), hit the ground, the torso carries on forward, comes back and settles. */
+const kneelDownPose = (t: number): Figure => {
+  const f = idlePose(0);
+  const end = kneeling(0, 0);
+  const k = ramp(t, 0.85, KNEEL_DOWN);
+  for (const [s, e, late] of [[f.L, end.L, 0.09], [f.R, end.R, 0]] as const) {
+    const u = clamp01((t - 0.08 - late) / 0.55);
+    const d = u ** 1.7; // falling: faster and faster
+    s.hip = lerp(s.hip, e.hip, d) + 34 * D * Math.sin(Math.PI * Math.min(1, d * 1.05)) * (1 - ramp(t, 0.62 + late, 0.8 + late));
+    s.knee = lerp(s.knee, e.knee, d) + 12 * D * Math.sin(Math.PI * d);
+    s.hipOut = lerp(s.hipOut, e.hipOut, d);
+    s.foot = lerp(s.foot, e.foot, ramp(d, 0.2, 0.85));
+    s.arm = lerp(s.arm, e.arm, ramp(t, 0.15, 0.9)) - 10 * D * bump(t, 0.4 + late, 0.3) + 22 * D * bump(t, 0.84 + late, 0.28);
+    s.armOut = lerp(s.armOut, e.armOut, k) + 12 * D * bump(t, 0.5, 0.35);
+    s.elbow = lerp(s.elbow, e.elbow, ramp(t, 0.2, 0.9)) + 20 * D * bump(t, 0.82 + late, 0.25);
+  }
+  f.lean = lerp(f.lean, end.lean, ramp(t, 0.15, 0.7)) + 16 * D * bump(t, 0.82, 0.22) - 5 * D * bump(t, 1.04, 0.16);
+  f.side = lerp(f.side, end.side, k) - 4 * D * bump(t, 0.55, 0.3);
+  f.twist = end.twist * ramp(t, 0.2, 0.9);
+  f.pelvisRoll = lerp(f.pelvisRoll, 0, ramp(t, 0, 0.5));
+  f.shrug = lerp(f.shrug, 0, k);
+  f.headPitch = lerp(f.headPitch, end.headPitch, ramp(t, 0.4, 1.0)) - 10 * D * bump(t, 0.6, 0.22) + 13 * D * bump(t, 0.93, 0.2);
+  f.headYaw = lerp(f.headYaw, end.headYaw, k);
+  return f;
+};
+
+const KNEEL_LOOP = 3.2;
+const kneelPose = (t: number): Figure => {
+  // two heavy breaths in the loop, the head following late
+  const w = (TAU * t) / 1.6;
+  const f = kneeling(Math.sin(w), Math.sin(w - 0.9) + Math.sin(0.9));
+  f.side += 1.5 * D * Math.sin(w / 2);
+  return f;
+};
+
+/** Lying on the right side, legs drawn up a little, the right arm out on the ground, the head resting. */
+function lying(br: number): Figure {
+  const f = neutral();
+  f.pelvisRoll = 90 * D;
+  f.side = -13 * D;
+  f.lean = 22 * D;
+  f.shrug = 0.004 * br;
+  f.headRoll = 50 * D;
+  f.headPitch = (27 + 0.6 * br) * D;
+  f.R = { ...f.R, hip: 36 * D, hipOut: 0.04, knee: 74 * D, foot: -35 * D, arm: 100 * D, armOut: 20 * D, elbow: 24 * D, bendTo: FRONT };
+  f.L = { ...f.L, hip: 58 * D, hipOut: -23 * D, knee: 84 * D, foot: -40 * D, arm: 18 * D, armOut: -28 * D, elbow: 24 * D, bendTo: FRONT };
+  return f;
+}
+
+const FALL = 1.7;
+/** From kneeling onto the right side: slowly at first, then fast; the arm slides out and the head settles last. */
+const fallSidePose = (t: number): Figure => {
+  const a = kneeling(0, 0);
+  const b = lying(0);
+  const f = kneeling(0, 0);
+  const u = clamp01((t - 0.08) / 1.0);
+  const roll = u ** 2.4;
+  const mix = (k: number, key: 'lean' | 'side' | 'twist' | 'headYaw' | 'headPitch') => lerp(a[key], b[key], k);
+  f.pelvisRoll = 90 * D * roll - 5 * D * bump(t, 1.19, 0.11);
+  f.lean = mix(ramp(t, 0.5, 1.2), 'lean') - 6 * D * bump(t, 0.45, 0.35);
+  f.side = mix(ramp(t, 0.75, 1.2), 'side') + 8 * D * bump(t, 0.7, 0.35);
+  f.twist = mix(ramp(t, 0.6, 1.3), 'twist');
+  f.headYaw = mix(ramp(t, 0.9, 1.5), 'headYaw');
+  f.headPitch = mix(ramp(t, 0.6, 1.5), 'headPitch');
+  f.headRoll = -22 * D * bump(t, 0.9, 0.42) + b.headRoll * ramp(t, 1.12, 1.55) - 5 * D * bump(t, 1.6, 0.1);
+  for (const [side, from, to, late] of [[f.R, a.R, b.R, 0], [f.L, a.L, b.L, 0.12]] as const) {
+    // the legs stay folded (knees on the ground) until the hip is down, then they ease out
+    const legs = ramp(t, 0.92 + late, 1.5 + late);
+    const arm = ramp(t, 0.7 + 2.2 * late, 1.3 + 2 * late);
+    for (const key of ['hip', 'hipOut', 'knee', 'foot'] as const) side[key] = lerp(from[key], to[key], legs);
+    for (const key of ['arm', 'armOut', 'elbow'] as const) side[key] = lerp(from[key], to[key], arm);
+    side.armOut += 20 * D * bump(t, 0.7 + late, 0.4);
+  }
+  return f;
+};
+
+const LIE_LOOP = 4;
+const liePose = (t: number): Figure => lying(Math.sin((TAU * t) / LIE_LOOP));
+
+/** The knees landing moves the hips forward over them. */
+const KNEEL_FORWARD = 0.26;
+const kneelDownShift = (t: number): [number, number] => [0, KNEEL_FORWARD * ramp(t, 0.1, 0.72)];
+/** Falling, the right knee stays where it is on the ground and the body turns over it. */
+const fallShift = (t: number): [number, number] => {
+  const k0 = figurePoints(kneeling(0, 0))[26], k = figurePoints(fallSidePose(t))[26];
+  return [k0[0] - k[0], KNEEL_FORWARD + k0[2] - k[2]];
+};
+
+/** Weightless and upright: arms a little open, legs hanging, toes down, a slow sway. */
+const FLOAT_LOOP = 4;
+const floatPose = (t: number): Figure => {
+  const f = neutral();
+  const w = (2 * Math.PI * t) / FLOAT_LOOP;
+  f.lean = -5 * D;
+  f.headPitch = -12 * D;
+  f.side = 1.5 * Math.sin(w) * D;
+  for (const [s, k] of [[f.L, 0], [f.R, 1.3]] as const) {
+    s.hip = (3 + 2 * Math.sin(w + k)) * D;
+    s.knee = (8 + 5 * k) * D;
+    s.hipOut = 0.12;
+    s.foot = -68 * D;
+    s.arm = (6 + 3 * Math.sin(w + k)) * D;
+    s.armOut = (32 + 3 * Math.sin(w - 0.6 + k)) * D;
+    s.elbow = 14 * D;
+  }
+  return f;
+};
+
 const RECIPES: Record<string, Recipe> = {
+  float: { name: 'Float upright', group: 'Reactions', loop: true, seconds: FLOAT_LOOP, pose: floatPose, grounded: true },
   wave: { name: 'Wave hello', group: 'Fun', loop: true, seconds: 2, pose: wavePose },
+  'kneel-down': { name: 'Drop to knees', group: 'Reactions', loop: false, seconds: KNEEL_DOWN, pose: kneelDownPose, grounded: true, shift: kneelDownShift },
+  kneel: { name: 'Kneel, breathing', group: 'Reactions', loop: true, seconds: KNEEL_LOOP, pose: kneelPose, grounded: true, shift: () => [0, KNEEL_FORWARD] },
+  'fall-side': { name: 'Fall on the side', group: 'Reactions', loop: false, seconds: FALL, pose: fallSidePose, grounded: true, shift: fallShift },
+  'lie-side': { name: 'Lie on the side', group: 'Reactions', loop: true, seconds: LIE_LOOP, pose: liePose, grounded: true, shift: () => fallShift(FALL) },
 };
 
 // ---- the list of moves --------------------------------------------------------------------------------------------------
@@ -316,7 +473,7 @@ export const CLIP_SOURCES: ClipSource[] = [
   move('hit-head', 'Hit_Head', 'Hit in the head', 'Reactions', false),
   move('death', 'Death01', 'Fall down', 'Reactions', false),
   move('dance', 'Dance_Loop', 'Dance', 'Fun'),
-  move('wave', null, RECIPES.wave.name, RECIPES.wave.group, true),
+  ...Object.entries(RECIPES).map(([id, r]) => move(id, null, r.name, r.group, r.loop)),
 ];
 
 export const CLIP_LIST: ClipInfo[] = CLIP_SOURCES.map((c) => ({ id: c.id, name: c.name, group: c.group, loop: c.loop }));
@@ -357,7 +514,8 @@ async function defaultSource(file: string): Promise<ArrayBuffer> {
     // Node (tests, the command line): read the file from public/. The specifier is built at run time so browser builds never see it.
     const fs = 'node:fs/promises';
     const { readFile } = (await import(/* @vite-ignore */ fs)) as typeof import('node:fs/promises');
-    const buf = await readFile(new URL(`../../../public/${file}`, import.meta.url));
+    // from the source tree this file is three folders down; the built command line tool (dist-cli/rsmps.mjs) is one
+    const buf = await readFile(new URL(`../../../public/${file}`, import.meta.url)).catch(() => readFile(new URL(`../public/${file}`, import.meta.url)));
     return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer;
   }
   throw failure instanceof Error ? failure : new Error('The moves could not be loaded.');
@@ -382,11 +540,18 @@ function loadData(): Promise<DataFile> {
 function bake(id: string, r: Recipe): AnimClip {
   const frames = Math.round(r.seconds * FPS) + (r.loop ? 0 : 1);
   const points = new Float32Array(frames * POINTS * 3);
+  const lift = r.grounded ? new Float32Array(frames) : undefined;
+  const shift = r.shift ? new Float32Array(frames * 2) : undefined;
   for (let fr = 0; fr < frames; fr++) {
     const stored = toStored(figurePoints(r.pose(fr / FPS)));
     for (let i = 0; i < POINTS; i++) points.set(stored[i], (fr * POINTS + i) * 3);
+    if (lift) lift[fr] = groundLift(stored);
+    if (shift) {
+      const [x, z] = r.shift!(fr / FPS);
+      shift.set([-x, z], fr * 2);
+    }
   }
-  return { id, name: r.name, group: r.group, loop: r.loop, fps: FPS, frames, points };
+  return { id, name: r.name, group: r.group, loop: r.loop, fps: FPS, frames, points, ...(lift ? { lift } : {}), ...(shift ? { shift } : {}) };
 }
 
 const cache = new Map<string, Promise<AnimClip>>();
@@ -489,6 +654,7 @@ export function samplePerson(clip: AnimClip, seconds: number, opts: { loop?: boo
   }
   const person: BodyPerson = { world, image, visibility, score: 1 };
   if (clip.lift) person.hipsLift = clip.lift[i0] + (clip.lift[i1] - clip.lift[i0]) * f;
+  if (clip.shift) person.hipsShift = [0, 1].map((k) => clip.shift![i0 * 2 + k] + (clip.shift![i1 * 2 + k] - clip.shift![i0 * 2 + k]) * f) as [number, number];
   return person;
 }
 
@@ -498,8 +664,10 @@ export function mixPeople(a: BodyPerson, b: BodyPerson, t: number): BodyPerson {
   if (k === 0) return a;
   if (k === 1) return b;
   const lift = a.hipsLift === undefined && b.hipsLift === undefined ? undefined : (a.hipsLift ?? 0) + ((b.hipsLift ?? 0) - (a.hipsLift ?? 0)) * k;
+  const shift = a.hipsShift || b.hipsShift ? ([0, 1].map((i) => (a.hipsShift?.[i] ?? 0) + ((b.hipsShift?.[i] ?? 0) - (a.hipsShift?.[i] ?? 0)) * k) as [number, number]) : undefined;
   return {
     ...(lift === undefined ? {} : { hipsLift: lift }),
+    ...(shift ? { hipsShift: shift } : {}),
     world: a.world.map((p, i) => [p[0] + (b.world[i][0] - p[0]) * k, p[1] + (b.world[i][1] - p[1]) * k, p[2] + (b.world[i][2] - p[2]) * k] as [number, number, number]),
     image: a.image.map((p, i) => [p[0] + (b.image[i][0] - p[0]) * k, p[1] + (b.image[i][1] - p[1]) * k] as [number, number]),
     visibility: a.visibility.map((v, i) => v + (b.visibility[i] - v) * k),

@@ -23,6 +23,7 @@ A 3D character with bones that copies the movement of a body found in a camera o
 - **Which face**: Which of the faces found in the picture the character copies. Starts at 1. Goes from 1 to 4, whole numbers only.
 - **Play animation**: When no Body Pose is wired and the file has animations, play one of them over and over. A wired Body Pose always wins. A switch, on to start with.
 - **Animation number**: Which animation of the file to play (1 = the first). Starts at 1. Goes from 1 to 64, whole numbers only.
+- **Face the way ahead** _(advanced)_: With a Motion wired: the character faces where it is going. Off: turned the other way round. A switch, on to start with.
 - **Move X**: Scene units. Starts at 0. Goes from -20 to 20.
 - **Move Y**: Up is positive. Starts at 0. Goes from -20 to 20.
 - **Move Z**: Away from the camera is positive. Starts at 0. Goes from -20 to 20.
@@ -31,6 +32,7 @@ A 3D character with bones that copies the movement of a body found in a camera o
 - **Shading** _(advanced)_: Choices: Smooth; Flat; Unlit. Starts as Smooth.
 - **Color** _(advanced)_: Choices: As in the file; Tint the file’s colors; One flat color. Starts as As in the file.
 - **Tint / color**: A color, starting at #5999f2.
+- **Bone** _(advanced)_: Which bone the Bone motion output follows. Choices: Hips; Belly; Chest; Head; Left hand; Right hand; Left foot; Right foot. Starts as Chest.
 - **Light azimuth** _(advanced)_: Left to right. A wired Camera brings its own light. Starts at -35 degrees. Goes from -180 to 180.
 - **Light height** _(advanced)_: Starts at 40 degrees. Goes from -90 to 90.
 - **Ambient light** _(advanced)_: Starts at 0.35. Goes from 0 to 1.
@@ -48,12 +50,16 @@ A 3D character with bones that copies the movement of a body found in a camera o
 - [Camera](../wires/camera.md) _(optional)_: A 3D camera: the point of view, field of view and what it carries with it.
 - [Size from](../wires/image.md) _(optional)_: A picture (one frame of a picture or video).
 - [Motion](../wires/motion.md) _(optional)_: Where a 3D object is and how it is turned (position, rotation, size).
+- [Body parts](../wires/model.md) _(optional)_: A real 3D model made of meshes.
 
 ## Wires out
 
 - [Image](../wires/image.md): A picture (one frame of a picture or video).
 - [Solid](../wires/sdf.md): A solid 3D shape made from math (it can be combined and carved).
 - [3D Model](../wires/model.md): A real 3D model made of meshes.
+- [Bone motion](../wires/motion.md): Where a 3D object is and how it is turned (position, rotation, size).
+- [Left foot](../wires/motion.md): Where a 3D object is and how it is turned (position, rotation, size).
+- [Right foot](../wires/motion.md): Where a 3D object is and how it is turned (position, rotation, size).
 
 ## Connect next
 

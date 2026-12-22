@@ -32,11 +32,13 @@ export interface RideParams {
   push: number;
   wait: number;
   stopAt: number;
+  /** With Stop by: the last part of the trip (0..1) it slows down over. */
+  coast?: number;
   suspension: number;
   poses: string;
 }
 
-export const RIDE_DEFAULTS: RideParams = { laps: 1, mode: 'bounce', start: 0, arrive: true, ease: 'linear', friction: 0, face: true, up: 'world', wheelbase: 0, wheelRadius: 0, bank: 0, timing: 'fit', speed: 1, perMetre: 1, push: 0, wait: 0, stopAt: 0, suspension: 0.5, poses: '' };
+export const RIDE_DEFAULTS: RideParams = { laps: 1, mode: 'bounce', start: 0, arrive: true, ease: 'linear', friction: 0, face: true, up: 'world', wheelbase: 0, wheelRadius: 0, bank: 0, timing: 'fit', speed: 1, perMetre: 1, push: 0, wait: 0, stopAt: 0, coast: 0.35, suspension: 0.5, poses: '' };
 
 export type RideTime = Pick<TimeInfo, 'phase' | 'seconds' | 'loopSeconds' | 'loop' | 'loopFrames'>;
 
@@ -135,7 +137,8 @@ export function rideAt(path: PathValue, p: RideParams, time: RideTime): RideAt {
     // waits, goes, and coasts to a stop: the whole trip fits between the two
     const span = Math.max(1e-3, (p.stopAt > 0 ? p.stopAt : time.loopSeconds) - p.wait);
     const u = clamp((time.seconds - p.wait) / span, 0, 1);
-    phase = p.stopAt > 0 ? coasting(u, 1, 0.35) / (1 - 0.35 / 2) : u;
+    const coast = p.coast ?? 0.35;
+    phase = p.stopAt > 0 ? coasting(u, 1, coast) / (1 - coast / 2) : u;
     if (p.mode === 'once' && !path.closed) phase = Math.min(1, phase);
   } else if (p.arrive && p.mode === 'once' && !path.closed && !isPerSecond(p, 'laps')) {
     // Once, per loop: the last frame (not the frame after it) is the end

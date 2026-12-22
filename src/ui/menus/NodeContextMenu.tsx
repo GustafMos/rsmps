@@ -164,6 +164,7 @@ export function NodeContextMenu() {
     ...(node && canMoveResult(node) && !multi ? [{ label: 'Move / spin the result as one', onClick: () => ed.moveResultAsOne(node.id) } as MenuItem] : []),
     ...(node && canPutInScene(node) && !multi && ed.registry.get('scene-3d') ? [{ label: 'Put in a 3D Scene', onClick: () => { if (ed.putInScene(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && canPutInScene(node) && !multi && inNoScene(ed.level, node.id) && ed.registry.get('light-3d') ? [{ label: 'Light with lamps', onClick: () => { if (ed.lightWithLamps(node.id)) frameGraph(app); } } as MenuItem] : []),
+    ...(node?.type === 'scene-3d' && !multi && ed.registry.get('dither') ? [{ label: 'PSX look', onClick: () => { if (ed.psxLook(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node?.type === 'character-3d' && !multi && ed.registry.get('animation') ? [{ label: animationOf(ed.level, node.id) ? 'Show its Animation' : 'Add an animation', onClick: () => { if (ed.addAnimation(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node?.type === 'character-3d' && !multi && ed.registry.get('ragdoll') ? [{ label: ragdollOf(ed.level, node.id) ? 'Show its Ragdoll' : 'Make it a ragdoll', onClick: () => { if (ed.makeRagdoll(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && canCutWithShape(node) && !multi ? [{ label: 'Cut with another shape', onClick: () => ed.cutWithShape(node.id) } as MenuItem] : []),
