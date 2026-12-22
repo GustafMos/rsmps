@@ -15,6 +15,8 @@ Draw on the picture: a new Draw node with a pen, shapes and an eraser. Import an
 - Layers: **+ Layer, Drawing** adds an empty drawing with the Pen ready, so you can draw over your picture.
 - **Import SVG** on a Draw node brings in a logo or an illustration as sharp shapes; **Save SVG** saves the drawing as a file other programs can open. Text and filters are left out, and a gradient becomes one color.
 - Templates: **Poster in layers**, **Sticker sheet** and **Hand-drawn title**, a handwritten word that draws itself.
+- **Depth Smoke**: a new **Detail** slider makes small features like a nose, lips and brows stand out, so a face reads when you orbit to the side. Projects saved before keep it at 0.
+- **Person Mask**: a new **Quality** setting. Fast is the small model as before. Better is a larger one (16 MB, loaded only when you pick it), meant to leave fewer gaps in arms and fewer stray blobs. While it loads the node shows Fast and says so.
 
 ## [0.90.0-beta.50] - 2026-12-22
 
