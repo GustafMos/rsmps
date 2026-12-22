@@ -50,6 +50,10 @@ Puts several 3D models in one picture so they hide behind each other correctly. 
 - **Sky light** _(advanced)_: How a wired Sky lights materials. Matched: about as bright as the raytraced picture. Classic: the flatter, older look. Choices: Classic; Matched. Starts as Classic.
 - **Reflections**: The largest flat, glossy surface mirrors what stands on it: a polished floor, a wet street, a sea. Its Material decides: plastic or metal with Roughness under 0.45. Choices: Off; Flat floor, water. Starts as Flat floor, water.
 - **Fire shadows**: Things near a fire in the scene throw flickering shadows away from it. Has no effect without a fire. A switch, on to start with.
+- **Vertex snap** _(advanced)_: Corners of the models snap to a grid of this many lines of the picture, so they wobble when things or the camera move. 0 = off, 240 is the classic. Starts at 0. Goes from 0 to 1080, whole numbers only.
+- **Texture warp** _(advanced)_: Textures ignore perspective, so they bend and swim on large faces seen at an angle. Starts at 0. Goes from 0 to 1.
+- **Vertex light** _(advanced)_: Light is worked out at the corners and blended between them, without highlights. Looks chunky on large faces. A switch, off to start with.
+- **Hard pixels** _(advanced)_: Blocky textures and jagged edges: no smoothing at all, whatever Antialiasing says. A switch, off to start with.
 - **Ground shadow** _(advanced)_: The object casts a shadow on an invisible floor under it. Over a photo or the AR camera it darkens the real floor. A switch, off to start with.
 - **Shadow strength** _(advanced)_: 0 = no shadow, 1 = fully black. Starts at 0.6. Goes from 0 to 1.
 - **Shadow softness** _(advanced)_: Sharp to very soft edge. With Raytraced: Shadow softness under Lighting sets it. Starts at 0.35. Goes from 0 to 1.

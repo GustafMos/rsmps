@@ -203,6 +203,24 @@ export default defineNode({
       visibleIf: (p) => !raytraced(p),
     },
     fireShadows: { type: 'bool', default: true, label: 'Fire shadows', group: 'Lighting', hint: 'Things near a fire in the scene throw flickering shadows away from it. Has no effect without a fire.', visibleIf: (p) => !raytraced(p) },
+    vertexSnap: {
+      type: 'number',
+      default: 0,
+      min: 0,
+      max: 1080,
+      step: 1,
+      integer: true,
+      autoUnder: 60,
+      label: 'Vertex snap',
+      group: 'Retro 3D',
+      advanced: true,
+      aka: ['PSX', 'PS1', 'wobble', 'jitter', 'retro', 'low poly'],
+      hint: 'Corners of the models snap to a grid of this many lines of the picture, so they wobble when things or the camera move. 0 = off, 240 is the classic.',
+      visibleIf: (p) => !raytraced(p),
+    },
+    textureWarp: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Texture warp', group: 'Retro 3D', advanced: true, aka: ['PSX', 'affine', 'swim'], hint: 'Textures ignore perspective, so they bend and swim on large faces seen at an angle.', visibleIf: (p) => !raytraced(p) },
+    vertexLight: { type: 'bool', default: false, label: 'Vertex light', group: 'Retro 3D', advanced: true, aka: ['PSX', 'gouraud'], hint: 'Light is worked out at the corners and blended between them, without highlights. Looks chunky on large faces.', visibleIf: (p) => !raytraced(p) },
+    hardPixels: { type: 'bool', default: false, label: 'Hard pixels', group: 'Retro 3D', advanced: true, aka: ['PSX', 'nearest', 'aliased', 'jagged'], hint: 'Blocky textures and jagged edges: no smoothing at all, whatever Antialiasing says.', visibleIf: (p) => !raytraced(p) },
     ...GROUND_PARAMS,
     groundSoftness: { ...GROUND_PARAMS.groundSoftness, hint: 'Sharp to very soft edge. With Raytraced: Shadow softness under Lighting sets it.', visibleIf: (p) => p.groundShadow === true && !raytraced(p) },
     sendLayers: {
@@ -229,7 +247,13 @@ export default defineNode({
     const rt = p.raytraced === true;
     const layers = p.sendLayers === true;
     if (!rt) rtUnblock(); // unticking Raytraced lets the next tick try again after a failure
+    // "Retro 3D": only what is switched on is passed, so a scene without it draws as it always did
+    const num = (v: unknown) => (typeof v === 'number' ? v : 0);
+    const retro = { snap: num(p.vertexSnap), warp: num(p.textureWarp), vertexLight: p.vertexLight === true, hard: p.hardPixels === true };
+    const psx = retro.snap > 0 || retro.warp > 0 || retro.vertexLight || retro.hard;
+    if (psx && rt) ctx.note?.('Retro 3D is not drawn raytraced');
     const r = await renderModelPartsFull(ctx, p, size, ctx.in.camera, parts, {
+      psx: psx && !rt ? retro : undefined,
       sky,
       skyBehind: !!sky && p.skyBehind !== false,
       sunGlow: p.sunGlow !== false,

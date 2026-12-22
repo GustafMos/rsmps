@@ -269,18 +269,34 @@ const resolvers = new WeakMap<GPUDevice, GPURenderPipeline>();
 
 /** Encode: `msaa` (4 samples, TEXTURE_BINDING, stored) resolved into `out` (rgba8unorm). */
 export function encodeLinearResolve(gpu: NodeGpu, enc: GPUCommandEncoder, msaa: GPUTexture, out: GPUTexture): void {
+  encodeResolve(gpu, enc, msaa, out, resolvers, RESOLVE_WGSL);
+}
+
+function encodeResolve(gpu: NodeGpu, enc: GPUCommandEncoder, msaa: GPUTexture, out: GPUTexture, kept: WeakMap<GPUDevice, GPURenderPipeline>, code: string): void {
   const device = gpu.device;
-  let p = resolvers.get(device);
+  let p = kept.get(device);
   if (!p) {
-    const module = device.createShaderModule({ label: 'scene aa resolve', code: RESOLVE_WGSL });
+    const module = device.createShaderModule({ label: 'scene aa resolve', code });
     p = device.createRenderPipeline({ label: 'scene aa resolve', layout: 'auto', vertex: { module, entryPoint: 'vs' }, fragment: { module, entryPoint: 'fs', targets: [{ format: 'rgba8unorm' }] } });
-    resolvers.set(device, p);
+    kept.set(device, p);
   }
   const pass = enc.beginRenderPass({ colorAttachments: [{ view: gpu.view(out), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }] });
   pass.setPipeline(p);
   pass.setBindGroup(0, device.createBindGroup({ layout: p.getBindGroupLayout(0), entries: [{ binding: 0, resource: gpu.view(msaa) }] }));
   pass.draw(3);
   pass.end();
+}
+
+/** "Hard pixels": the picture without antialiasing, one of the 4 samples per pixel as it is. */
+const HARD_WGSL = /* wgsl */ `
+@group(0) @binding(0) var ms: texture_multisampled_2d<f32>;
+@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return vec4f(f32((i << 1u) & 2u) * 2.0 - 1.0, f32(i & 2u) * 2.0 - 1.0, 0.0, 1.0); }
+@fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f { return textureLoad(ms, vec2<i32>(pos.xy), 0); }
+`;
+const hards = new WeakMap<GPUDevice, GPURenderPipeline>();
+
+export function encodeHardResolve(gpu: NodeGpu, enc: GPUCommandEncoder, msaa: GPUTexture, out: GPUTexture): void {
+  encodeResolve(gpu, enc, msaa, out, hards, HARD_WGSL);
 }
 
 // ---- mip chains for the pictures on models, so a fine texture seen small or at a low angle is averaged, not sampled here and there ----
