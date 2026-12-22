@@ -20,6 +20,7 @@ import {
   type Sel,
 } from './mesh-edit';
 import { bevelEdges } from './mesh-bevel';
+import { bridge, mirror, solidify, spin } from './mesh-shapes';
 import { edgeLoop, edgeRing, growSelection, loopCut, shrinkSelection } from './mesh-loops';
 import { edgesPicked, fail } from './mesh-tools-util';
 
@@ -220,6 +221,72 @@ const selectRing = picker('select-ring', 'Select Ring', ['pick the rungs', 'edge
 const grow = picker('grow', 'Grow Selection', ['pick more', 'select more'], 'Add the neighbours to what is picked.', 'any', growSelection);
 const shrink = picker('shrink', 'Shrink Selection', ['pick less', 'select less'], 'Drop the outer ring of what is picked.', 'any', shrinkSelection);
 
-export const MESH_OPS: MeshOp[] = [extrude, inset, bevel, loopCutOp, subdivide, remove, selectLoop, selectRing, grow, shrink];
+// ---- new shape from what is there ----------------------------------------------------------------------------------------
+
+const AXES = ['x', 'y', 'z'];
+const axisArg = (def: string): MeshOpArg => ({ id: 'axis', label: 'Axis', kind: 'choice', default: def, choices: AXES.map((a) => ({ value: a, label: a.toUpperCase() })) });
+
+const bridgeOp = defineOp({
+  id: 'bridge',
+  label: 'Bridge',
+  aka: ['join', 'connect', 'tube between'],
+  summary: 'Join two faces, or two open rings of edges, with a tube of faces.',
+  needs: 'any',
+  args: [],
+  run(mesh, sel) {
+    const r = bridge(mesh, sel);
+    return { mesh: r.mesh, sel: faceSel(r.faces) };
+  },
+});
+
+const mirrorOp = defineOp({
+  id: 'mirror',
+  label: 'Mirror',
+  aka: ['symmetry', 'flip copy', 'other half'],
+  summary: 'Make the other half: a copy flipped across the middle, joined on.',
+  needs: 'none',
+  args: [
+    axisArg('x'),
+    { id: 'merge', label: 'Merge', kind: 'bool', default: true },
+    { id: 'cut', label: 'Cut first', kind: 'bool', default: true },
+  ],
+  run(mesh, _sel, args) {
+    const r = mirror(mesh, AXES.indexOf(args.axis as string), args.merge as boolean, args.cut as boolean);
+    return { mesh: r.mesh, sel: faceSel([]) };
+  },
+});
+
+const solidifyOp = defineOp({
+  id: 'solidify',
+  label: 'Solidify',
+  aka: ['thickness', 'wall', 'hollow', 'shell'],
+  summary: 'Give the whole surface a wall with thickness.',
+  needs: 'none',
+  args: [{ id: 'thickness', label: 'Thickness', kind: 'number', default: 0.05, min: -0.5, max: 0.5, step: 0.005, unit: 'length' }],
+  run(mesh, _sel, args) {
+    if (!mesh.f.length) fail('There is nothing to make thicker');
+    return { mesh: solidify(mesh, num(args, 'thickness')).mesh, sel: faceSel([]) };
+  },
+});
+
+const spinOp = defineOp({
+  id: 'spin',
+  label: 'Spin',
+  aka: ['lathe', 'revolve', 'turn a profile', 'vase'],
+  summary: 'Turn the picked faces or border edges round an axis to make a round shape.',
+  needs: 'any',
+  args: [
+    { id: 'angle', label: 'Angle', kind: 'number', default: 360, min: -360, max: 360, step: 1, unit: 'degrees' },
+    axisArg('y'),
+    { id: 'steps', label: 'Steps', kind: 'int', default: 16, min: 3, max: 64, step: 1, unit: 'count' },
+    { id: 'removeSheet', label: 'Remove sheet', kind: 'bool', default: true },
+  ],
+  run(mesh, sel, args) {
+    const r = spin(mesh, sel, AXES.indexOf(args.axis as string), num(args, 'angle'), num(args, 'steps'), args.removeSheet as boolean);
+    return { mesh: r.mesh, sel: faceSel(r.faces) };
+  },
+});
+
+export const MESH_OPS: MeshOp[] = [extrude, inset, bevel, loopCutOp, subdivide, remove, bridgeOp, mirrorOp, solidifyOp, spinOp, selectLoop, selectRing, grow, shrink];
 
 export const meshOp = (id: string): MeshOp | undefined => MESH_OPS.find((o) => o.id === id);

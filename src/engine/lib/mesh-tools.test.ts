@@ -3,7 +3,13 @@ import { edgesOf, edgeKey, startMesh, type EditMesh, type Sel } from './mesh-edi
 import { MESH_OPS, MeshOpError, meshOp } from './mesh-tools';
 import { checkMesh, isClosed, volume } from './mesh-tools.testing';
 
-const SHAPES = ['cube', 'plane', 'cylinder', 'sphere'] as const;
+const SHAPES = ['cube', 'plane', 'cylinder', 'sphere', 'pair'] as const;
+/** A start shape, or two cubes side by side (for the tools that need two pieces). */
+const shape = (kind: (typeof SHAPES)[number]): EditMesh => {
+  if (kind !== 'pair') return startMesh(kind);
+  const a = startMesh('cube');
+  return { v: [...a.v, ...a.v.map((x, i) => (i % 3 === 2 ? x + 2 : x))], f: [...a.f, ...a.f.map((f) => f.map((i) => i + 8))] };
+};
 
 /** A few different selections per kind, so each op gets something it can work on. */
 function selections(m: EditMesh, needs: string): Sel[] {
@@ -15,6 +21,7 @@ function selections(m: EditMesh, needs: string): Sel[] {
   }
   const open = edges.filter((k) => use.get(k) === 1);
   const faces: Sel[] = [{ mode: 'face', ids: [0] }, { mode: 'face', ids: [0, 1] }];
+  if (m.f.length === 12) faces.push({ mode: 'face', ids: [1, 6] }); // the two faces that look at each other
   const es: Sel[] = [{ mode: 'edge', ids: [edges[0]] }, { mode: 'edge', ids: m.f[0].map((a, i) => edgeKey(a, m.f[0][(i + 1) % m.f[0].length])) }];
   if (open.length) es.push({ mode: 'edge', ids: open });
   const pts: Sel[] = [{ mode: 'point', ids: m.f[0].slice(0, 2) }, { mode: 'point', ids: m.f[0] }];
@@ -41,7 +48,7 @@ describe('every op in the table', () => {
     it(`${op.id}: keeps every start shape sound, or says why not`, () => {
       let worked = 0;
       for (const kind of SHAPES) {
-        const m = startMesh(kind);
+        const m = shape(kind);
         const before = JSON.stringify(m);
         for (const sel of selections(m, op.needs)) {
           let r;
