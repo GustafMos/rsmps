@@ -485,7 +485,7 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VOut 
   o.across = across;
   o.dist = mix(distOf(tail), distOf(head), c.x);
   o.half = half;
-  o.fade = clamp(wide / s.minPx, 0.45, 1.0);
+  o.fade = clamp(wide / s.minPx, 0.75, 1.0);
   return o;
 }
 @fragment
