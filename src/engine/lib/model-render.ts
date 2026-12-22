@@ -3083,6 +3083,7 @@ async function renderModelPartsBase(
   if (shadowTex) gpu.releaseScratchTexture(shadowTex);
   if (nearTex) gpu.releaseScratchTexture(nearTex);
   if (fireCube) gpu.releaseScratchTexture(fireCube);
+  if (mirrorTex) gpu.releaseScratchTexture(mirrorTex);
   for (const b of late) gpu.releaseScratch(b);
   if (p.groundShadow === true && !lightView) {
     const bottom = Number.isFinite(solidBottom) ? solidBottom : lo[1];
