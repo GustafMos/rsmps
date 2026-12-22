@@ -561,7 +561,7 @@ export class Engine {
   /** Most entries one live history keeps. */
   static readonly LIVE_HISTORY_MAX = 120;
   /** All live histories together may hold at most this share of the cache budget. */
-  static readonly LIVE_HISTORY_SHARE = 0.25;
+  static readonly LIVE_HISTORY_SHARE = 0.5;
   /** Switch for tests and benchmarks: false answers time-shifted pulls the old way (evaluating the earlier frame). */
   liveHistory = true;
   /**
