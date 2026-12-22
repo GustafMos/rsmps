@@ -168,6 +168,7 @@ export default defineNode({
       group: 'Physics',
       hint: 'What the liquid meets of the things wired in. Real shape: it flows through holes and round curves (up to 8 parts). Boxes: a simple box round each part.',
       showWhenWired: 'things',
+      visibleIf: (p) => p.start !== 'rain',
       options: [
         { value: 'real', label: 'Real shape' },
         { value: 'box', label: 'Boxes' },
@@ -258,7 +259,8 @@ export default defineNode({
     const k = Math.max(0, frame - Math.round((p.startAt as number) * fps));
     // the solid things wired in: now, and at another frame of the run (asked for at that time)
     const place: [number, number, number] = [(p.posX as number) || 0, (p.posY as number) || 0, (p.posZ as number) || 0];
-    const realShapes = p.thingsShape !== 'box';
+    // rain always lands on the thing itself: on boxes it would lie on air (and no rain is older than the setting's old meaning)
+    const realShapes = p.start === 'rain' || p.thingsShape !== 'box';
     const currentSet = shiftColliders(collidersFromModels((ctx.in.things as ModelValue[] | undefined) ?? [], realShapes), place);
     const wires = ((ctx.in.things as ModelValue[] | undefined) ?? []).length;
     const startFrame = Math.round((p.startAt as number) * fps);
