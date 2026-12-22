@@ -26,11 +26,16 @@ A Layers panel with effect layers, groups and copies for 3D models, a cloud sky 
 - Liquid 3D, Start Rain: new settings **Slant** and **Slant direction**.
 
 ### Changed
+- Rain and other loose drops in Liquid 3D show as small clear lenses of mixed sizes, half sunk into what they sit on. Pools keep their smooth surface.
+- Liquid 3D: Rain on it adds a Sky when it makes a new 3D Scene, and rains wider than the model. The built-in camera of a 3D Scene frames the models, not the shower.
+- **Depth Smoke**: light passes through the smoke, so a lamp behind it glows at the edges and the face stays readable. The smoke is soft instead of grainy, has a back and an inside when you turn it, and takes Light nodes. New advanced settings Glow through, Shadows and Back.
 - Person Mask is steadier: edges no longer flicker, short dropouts in the middle of a person do not show, and small holes are filled. New advanced settings Steady and Fill holes (set both to 0 for the old behaviour).
 - Rain in Liquid 3D looks like rain: falling drops are thin streaks, they bead on things and run down upright sides. In the template Goggles in the rain it falls at a slant and hits the lenses.
 - Phone: the note that the preview is scaled down no longer covers the picture.
 
 ### Fixed
+- Raindrops no longer stop in empty air beside a model.
+- Smoke keeps the colors of strong lights instead of going white. Playback goes on by itself when you let go of a light on the picture.
 - Live masks and trackers sit exactly on the picture they were found in, also with Mirror off, the back camera, screen and browser sources. Before, many frames were one picture off.
 - Stack Layers failed when two layers came from identical nodes, such as a duplicated Gradient with a Blur on one of them.
 - Live Depth no longer leaves ghost copies behind moving things. Steadiness now calms flicker only where nothing moves, so Relight, rain and smoke on live depth lose the rings around fast movement.

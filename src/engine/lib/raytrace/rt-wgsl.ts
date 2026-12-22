@@ -1064,7 +1064,10 @@ fn pathTrace(o0: vec3<f32>, d0: vec3<f32>) -> PathOut {
         }
         let fv = fireSampleVol(P);
         if (fv.ok) {
-          sq[qn] = ShQ(P, fv.dist, fv.dir, select(1u, 0u, firstSeg), tp * fv.c * (lg * select(1.0, smokePhase(dot(d, fv.dir)), fv.lamp)), 0.0);
+          // the glow of a lamp behind adds less the stronger its colour already arrives: else it would only burn that colour out to white
+          let arrive = (max(fv.c.r, max(fv.c.g, fv.c.b)) - min(fv.c.r, min(fv.c.g, fv.c.b))) / max(fv.many, 1e-6) * lg;
+          let glow = select(1.0, 1.0 + (smokePhase(dot(d, fv.dir)) - 1.0) / (1.0 + arrive), fv.lamp);
+          sq[qn] = ShQ(P, fv.dist, fv.dir, select(1u, 0u, firstSeg), tp * fv.c * (lg * glow), 0.0);
           qn = qn + 1u;
         }
         // on in a random direction, all directions alike
