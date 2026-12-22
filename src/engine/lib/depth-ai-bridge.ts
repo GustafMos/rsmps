@@ -11,6 +11,25 @@ export const DEPTH_AI_MODEL = {
   revision: '4472b7362082ad9968fee890ca0f1e5aca36b93d',
 } as const;
 
+/** How a picture becomes the model's input (the model catalogue in io reads these too). */
+export const DEPTH_AI_INPUT = {
+  /** Both sides of the input are a multiple of this. */
+  multiple: 14,
+  mean: [0.485, 0.456, 0.406],
+  std: [0.229, 0.224, 0.225],
+} as const;
+
+/** The raw model output still on the graphics card (see `DepthEngine.inferGpu`). */
+export interface DepthGpuOutput {
+  /** `width * height` values, row after row: f32, or f16 packed two to a u32. */
+  buffer: GPUBuffer;
+  width: number;
+  height: number;
+  type: 'float32' | 'float16';
+  /** Give the buffer back. Call it once the passes that read it are submitted. */
+  dispose(): void;
+}
+
 export interface DepthInferenceResult {
   /** Raw model output, larger = nearer, `width * height` values (relative, affine-invariant: never compare two frames' numbers directly). */
   data: Float32Array;
@@ -25,6 +44,12 @@ export interface DepthEngine {
    * (long side about `long`, multiples of 14), runs it and returns the raw output at that size.
    */
   infer(rgba: Uint8ClampedArray, width: number, height: number, long: number, signal?: AbortSignal): Promise<DepthInferenceResult>;
+  /**
+   * The same run with nothing leaving the graphics card. `input` is a storage buffer on `device` holding float32 NCHW [1, 3, height, width],
+   * already resized (`modelDims`) and normalised (`DEPTH_AI_INPUT`). Null when the model does not run on `device` (or it failed): use `infer`.
+   * Missing when this engine never can.
+   */
+  inferGpu?(device: GPUDevice, input: GPUBuffer, width: number, height: number): Promise<DepthGpuOutput | null>;
   /** Which execution provider ran ('webgpu' | 'wasm'), for the panel. */
   readonly provider: string;
   /** Said to the user when the model runs on the CPU. */

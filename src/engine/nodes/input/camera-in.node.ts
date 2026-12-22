@@ -152,7 +152,7 @@ export default defineNode({
     // the AR view owns the camera: nothing here, so what is merged over it shows over the phone's own camera picture
     if (host.liveBlocked?.(source)) return nothing('camera-blocked');
     const maxSide = ctx.proxy < 1 ? Math.ceil(Math.max(ctx.canvas.width, ctx.canvas.height)) : 0;
-    const frame = await host.liveFrame(source, maxSide, ctx.time.seconds);
+    const frame = await host.liveFrame(source, maxSide, ctx.time.liveSeconds);
     if (!frame) {
       // two cameras take turns and this one has not had its first visit yet: nothing to show, but not an error
       if (host.liveWaiting?.(source)) return nothing('camera-waiting');

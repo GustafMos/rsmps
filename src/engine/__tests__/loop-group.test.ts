@@ -108,8 +108,8 @@ describe('loop groups', () => {
     for (const at of [0, 0.4, 1.1, 1.9]) await same(t, lg, rp, at);
     // and it is not what the plain group shows
     const plain = pictureGraph(t, 'group');
-    const a = await t.engine.evaluate({ graph: plain.graph, node: plain.out, seconds: 1.1 });
-    const b = await new Engine(t.gpu, t.registry, t.engine.host).evaluate({ graph: lg.graph, node: lg.out, seconds: 1.1 });
+    const a = await t.engine.evaluate({ graph: plain.graph, node: plain.out, seconds: 1.2 });
+    const b = await new Engine(t.gpu, t.registry, t.engine.host).evaluate({ graph: lg.graph, node: lg.out, seconds: 1.2 });
     expect(await t.diff(a.value as ImageValue, b.value as ImageValue)).toBeGreaterThan(0);
   });
 
@@ -126,7 +126,7 @@ describe('loop groups', () => {
 
   it('a number and a vector output follow the own loop', async () => {
     const t = await harness([clock, seconds]);
-    const p = { length: 0.8, speed: 1.5, keepRunning: false, start: 0 };
+    const p = { length: 0.8, speed: 1.5, keepRunning: false, start: 0, holdLength: true };
     const v = valueGraph(t, 'value', { loopSeconds: 0.8, loopSpeed: 1.5 });
     const at = valueGraph(t, 'at', { loopSeconds: 0.8, loopSpeed: 1.5 });
     for (const s of [0.2, 0.9, 1.7]) {

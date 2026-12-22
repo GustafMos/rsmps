@@ -1,7 +1,9 @@
 import { expect, it } from 'vitest';
 import { harness } from '../../testing';
 import { sheet, writePng, type Img } from '../../lib/gen-3d-testutil';
-import { gridFor, occupancy, signedField, signedFieldOfImage } from '../../lib/gen-sdf2d';
+import { gridFor, occupancy, signedField, signedFieldOfImage, silhouetteGrid } from '../../lib/gen-sdf2d';
+import { defineNode } from '../../define';
+import { DEFAULT_PROJECT, type GraphDoc } from '../../types';
 
 let shared: ReturnType<typeof harness> | null = null;
 const H = () => (shared ??= harness());
@@ -229,4 +231,55 @@ it('pictures are unchanged by the faster field (sample points from before the ch
     }
     expect(bad, name).toBeLessThanOrEqual(2); // a couple of edge pixels may differ
   }
+});
+
+// --- live pictures: a coarser automatic outline ---------------------------------------------------------------------------------
+/** A stand-in camera: the `liveTick` param is what marks a source as live. Draws a ring with thin spokes. */
+const liveRing = defineNode({
+  id: 'i3d-live',
+  title: 'live',
+  category: 'input',
+  description: 'a stand-in camera',
+  inputs: {},
+  outputs: { image: { type: 'image' } },
+  params: { liveTick: { type: 'string', default: '', label: 'Live tick', visibleIf: () => false } },
+  render: (ctx) => ({
+    image: ctx.gpu.pass({
+      label: 'i3d-live',
+      size: ctx.canvas,
+      wgsl: `fn fx(uv: vec2f, px: vec2f) -> vec4f { let q = px - u.size * 0.5; let d = length(q); let a = max(step(d, 150.0) * step(90.0, d), step(d, 170.0) * step(fract(atan2(q.y, q.x) * 6.0), 0.12)); return vec4f(0.8 * a, 0.5 * a, 0.2 * a, a); }`,
+    }),
+  }),
+});
+
+it('the automatic grid is capped on a live picture only; art grids and typed numbers are kept', () => {
+  expect(silhouetteGrid({ width: 1920, height: 1080 }, 0, false)).toEqual({ gw: 1024, gh: 576 });
+  expect(silhouetteGrid({ width: 1920, height: 1080 }, 0, true)).toEqual({ gw: 256, gh: 144 });
+  expect(silhouetteGrid({ width: 1080, height: 1920 }, 0, true)).toEqual({ gw: 144, gh: 256 });
+  expect(silhouetteGrid({ width: 64, height: 32 }, 0, true)).toEqual({ gw: 64, gh: 32 });
+  expect(silhouetteGrid({ width: 1920, height: 1080, cell: 4 }, 0, true)).toEqual({ gw: 480, gh: 270 });
+  expect(silhouetteGrid({ width: 1920, height: 1080 }, 1024, true)).toEqual({ gw: 1024, gh: 576 });
+});
+
+it('a live picture uses the coarse outline; typing 1024 gives the still-picture result', { timeout: 120_000 }, async () => {
+  const t = await harness([liveRing]);
+  const shot = async (live: boolean, resolution: number) => {
+    const graph: GraphDoc = {
+      schema: 'rsmps/graph',
+      version: 2,
+      name: 'live',
+      project: { ...DEFAULT_PROJECT, width: 640, height: 360 },
+      nodes: [
+        { id: 'src', type: 'i3d-live', x: 0, y: 0, params: live ? { liveTick: '1' } : {} },
+        { id: 'solid', type: 'image-to-3d', x: 0, y: 0, params: { ...front, scale: 1, resolution } },
+      ],
+      edges: [{ id: 'e', from: { node: 'src', port: 'image' }, to: { node: 'solid', port: 'image' } }],
+    };
+    return (await t.pixels((await t.evalGraph(graph, 'solid')) as never)).data;
+  };
+  const still = await shot(false, 0);
+  const coarse = await shot(true, 0);
+  expect(coarse).toEqual(await shot(false, 256));
+  expect(coarse).not.toEqual(still);
+  expect(await shot(true, 1024)).toEqual(still);
 });

@@ -150,3 +150,42 @@ describe('crt-display flat screen', () => {
     }
   });
 });
+
+describe('crt-display glow quality', () => {
+  const picture = (w: number, h: number) => (t: Awaited<ReturnType<typeof harness>>) =>
+    t.fromFn(w, h, (x, y) => (Math.hypot(x - w / 2, y - h / 2) < h / 4 ? [255, 230, 200, 255] : [(x * 7) % 256, (y * 5) % 256, ((x >> 3) + (y >> 3)) % 2 ? 250 : 10, 255]));
+
+  it('Fast (the default) looks almost the same as Precise', async () => {
+    const t = await harness();
+    // The last case is wide (over 16 px on screen), where the shared blur used by Precise is narrower sideways than up and down
+    // (it takes its sideways steps in full-size pixels on a shrunk picture); Fast is even in both directions, so they differ more.
+    const cases: [string, Record<string, unknown>, [number, number], number][] = [
+      ['default', {}, [160, 120], 3],
+      ['arcade preset', { preset: 'arcade' }, [160, 120], 3],
+      ['odd size, wide glow', { glow: 1.5, halation: 0.8, glowRadius: 12, outputScale: '2' }, [97, 73], 7],
+    ];
+    for (const [name, params, [w, h], bound] of cases) {
+      const src = picture(w, h)(t);
+      const fast = await t.pixels((await t.run('crt-display', params, { image: src })).image as never);
+      const precise = await t.pixels((await t.run('crt-display', { ...params, glowQuality: 'precise' }, { image: src })).image as never);
+      let sum = 0;
+      for (let i = 0; i < fast.data.length; i++) sum += Math.abs(fast.data[i] - precise.data[i]);
+      const mean = sum / fast.data.length;
+      console.log(`glow fast vs precise, ${name}: mean difference ${mean.toFixed(3)} / 255`);
+      expect(mean, name).toBeLessThan(bound);
+    }
+  });
+
+  it('a Fast glow reaches as far on screen as a Precise one, the same in both directions', async () => {
+    const t = await harness();
+    const src = t.fromFn(64, 64, (x, y) => (Math.hypot(x - 32, y - 32) < 6 ? [255, 255, 255, 255] : [0, 0, 0, 255]));
+    const base = { ...OFF, outputScale: '2', scanStrength: 0, blendDither: 0, colorBleed: 0, glow: 1.5, glowRadius: 6 };
+    const fast = await t.pixels((await t.run('crt-display', base, { image: src })).image as never);
+    const precise = await t.pixels((await t.run('crt-display', { ...base, glowQuality: 'precise' }, { image: src })).image as never);
+    for (const d of [14, 18, 24]) {
+      expect(Math.abs(fast.at(64 + d, 64)[0] - precise.at(64 + d, 64)[0]), `x +${d}`).toBeLessThan(10);
+      expect(Math.abs(fast.at(64 + d, 64)[0] - fast.at(64, 64 + d)[0]), `even +${d}`).toBeLessThan(6);
+    }
+    expect(precise.at(64 + 14, 64)[0]).toBeGreaterThan(20);
+  });
+});

@@ -82,12 +82,17 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let here = unpremul(textureSampleLevel(soft, smp, uv, 0.0)).rgb;
   let cell = floor(px / u.cell);
   let R = i32(u.R);
+  let aa = mix(u.hw * 0.7, 0.75, u.sharp);
+  let reach = u.hl + aa + 0.5;
   var bestKey = -1.0; var bestCol = vec3f(0.0); var bestCov = 0.0;
   for (var j = -R; j <= R; j++) {
     for (var i = -R; i <= R; i++) {
       let cc = cell + vec2f(f32(i), f32(j));
       let h = hash22(cc + u.seed + 3.1);
       let sp = (cc + 0.5 + (h - 0.5) * 0.8) * u.cell;
+      // A stroke reaches at most hl + aa from its middle (its distance field is at least |d| - hl): farther cells cannot paint this pixel.
+      let d = px - sp;
+      if (dot(d, d) > reach * reach) { continue; }
       let uvs = clamp(sp, vec2f(0.0), u.size - 1.0) / u.size;
       let t = textureSampleLevel(tensor, smp, uvs, 0.0).rgb;
       let coh = sqrt((t.x - t.y) * (t.x - t.y) + 4.0 * t.z * t.z) / (t.x + t.y + 1e-4);
@@ -101,12 +106,10 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       let ang0 = atan2(mix(base.y, edir.y, cw), mix(base.x, edir.x, cw));
       let ang = ang0 + (1.0 - clamp(coh, 0.0, 1.0)) * (h3 - 0.5) * 1.0;
       let dir = vec2f(cos(ang), sin(ang));
-      let d = px - sp;
       let uu = dot(d, dir);
       let vv = dot(d, vec2f(-dir.y, dir.x));
       let e = max(u.hl - u.hw, 0.0);
       let sdf = length(vec2f(max(abs(uu) - e, 0.0), vv)) - u.hw;
-      let aa = mix(u.hw * 0.7, 0.75, u.sharp);
       var cov = clamp(0.5 - sdf / (2.0 * aa), 0.0, 1.0);
       if (cov <= 0.0) { continue; }
       let seedCol = unpremul(textureSampleLevel(soft, smp, uvs, 0.0)).rgb;

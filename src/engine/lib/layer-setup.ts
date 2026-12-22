@@ -9,7 +9,7 @@ import { addNode, connect } from '../graph';
 import type { GraphDoc, LayerName, NodeInstance } from '../types';
 
 const SHIFT = 320;
-const DEPTH_NODES = new Set(['depth-estimate', 'depth-ai']);
+const DEPTH_NODES = new Set(['depth-estimate', 'depth-ai', 'depth-live']);
 const has = (registry: Registry, t: string) => !!registry.get(t);
 
 export const canAttachAsDepth = (node: NodeInstance, registry: Registry): boolean => DEPTH_NODES.has(node.type) && has(registry, 'attach-layer');

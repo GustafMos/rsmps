@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { coatModel, type CoatingParams } from './coating';
+import { modelFrame } from './model-frame';
 import { primitiveMesh } from './primitive-mesh';
 import type { ModelPart } from '../types';
 
@@ -56,5 +57,25 @@ describe('coating', () => {
     expect(coatModel([part('sphere')], { ...base, drips: 0 }).dripCount).toBe(0);
     expect(coatModel([part('sphere')], { ...base, drips: 0.5 }).dripCount).toBe(6);
     expect(coatModel([], base).mesh).toBeNull();
+  });
+});
+
+describe('coating in the model\u2019s own space', () => {
+  it('a mirrored, unevenly scaled and turned part: finite, and hugging the model', () => {
+    const c = Math.cos(2), s = Math.sin(2);
+    const matrix = [-2, 0, 0, 0, 0, c, s, 0, 0, -s * 0.5, c * 0.5, 0, 3, 1, 0, 1];
+    const src: ModelPart = { mesh: primitiveMesh('torus')!, matrix };
+    const { frame, local } = modelFrame([src]);
+    const mesh = coatModel(local, base).mesh!;
+    const world = coatModel([src], { ...base, howFar: 1, drips: 0 }).mesh!.bounds; // all of it = the model's own box in the scene
+    for (let i = 0; i < mesh.positions.length; i += 3) {
+      const [x, y, z] = [mesh.positions[i], mesh.positions[i + 1], mesh.positions[i + 2]];
+      for (let k = 0; k < 3; k++) {
+        const v = frame[k] * x + frame[4 + k] * y + frame[8 + k] * z + frame[12 + k];
+        expect(Number.isFinite(v)).toBe(true);
+        expect(v).toBeGreaterThan(world.min[k] - 0.3);
+        expect(v).toBeLessThan(world.max[k] + 0.3);
+      }
+    }
   });
 });

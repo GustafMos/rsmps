@@ -1251,6 +1251,11 @@ export interface LoopClockInfo {
 export interface TimeInfo {
   /** Seconds since project start. */
   readonly seconds: number;
+  /**
+   * The project time to ask a live source for (`Host.liveFrame`). Same as `seconds`, except inside a node that runs its input on its own
+   * clock (Repeat, Loop Group): there a live picture is the present. A held moment (Retime, Time Offset) stays held.
+   */
+  readonly liveSeconds: number;
   /** Integer frame index. */
   readonly frame: number;
   readonly fps: number;
@@ -1377,7 +1382,7 @@ export interface Host {
   /**
    * Latest frame of a live picture source (webcam, network stream). Live-only: returns null when the source is
    * not running or in headless/export runs unless the host recorded it. `maxSide` as in assetFrame.
-   * `at`: the project time (seconds) this render is for. Pass `ctx.time.seconds`: when a time node asks for a moment that is
+   * `at`: the project time (seconds) this render is for. Pass `ctx.time.liveSeconds`: when a time node asks for a moment that is
    * not the present, the host keeps the picture it took for that moment, so stop-motion holds work on a live source.
    */
   liveFrame?(source: LiveSource, maxSide: number, at?: number): Promise<{ texture: GPUTexture; width: number; height: number; nativeZoom?: boolean } | null>;

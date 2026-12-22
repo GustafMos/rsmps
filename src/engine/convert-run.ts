@@ -5,7 +5,7 @@
  */
 import type { ConvertEnv, ConvertRunner } from './conversions';
 import type { ImageValue, NodeGpu } from './types';
-import { pictureToMask, type PictureChannel } from './lib/image-to-mask';
+import { pictureToAutoMask, pictureToMask, type PictureChannel } from './lib/image-to-mask';
 import { POINTS_RUNNERS } from './lib/points-convert';
 
 /** A color that must become a flat picture the size of the canvas; the evaluator makes it inside its GPU scope (it knows the canvas). */
@@ -70,6 +70,7 @@ const averageOfMask: ConvertRunner = (v, env) => averageColor(maskAsPicture(v), 
 export const RUNNERS: Record<string, ConvertRunner> = {
   'mask-picture': (v) => maskAsPicture(v),
   'picture-brightness': channelMask('luma'),
+  'picture-auto': (v, env) => pictureToAutoMask(env.gpu.facade() as NodeGpu, v as ImageValue),
   'picture-alpha': channelMask('alpha'),
   'picture-red': channelMask('r'),
   'picture-green': channelMask('g'),
