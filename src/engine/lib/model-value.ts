@@ -66,6 +66,11 @@ export function fogPart(fog: NonNullable<NonNullable<ModelPart['volume']>['fog']
   return { mesh: emptyMesh(), matrix: [...IDENTITY], volume: { fog } };
 }
 
+/** A part that is only a light (see `ModelPart.light`): no triangles, its box is a point. */
+export function lightPart(light: NonNullable<ModelPart['light']>, matrix: number[]): ModelPart {
+  return { name: 'Light', mesh: emptyMesh(), matrix, light };
+}
+
 /* ------------------------------ Model Part: pop one part out of a model ------------------------------ */
 
 const mul4 = (a: readonly number[], b: readonly number[]): number[] => {

@@ -43,6 +43,8 @@ export interface ImageValue {
   projector?: ProjectorPicks;
   /** Only on the Mesh Warp 3D's hidden `handles` output: what a viewer overlay needs to draw and drag the cage points. */
   warp3d?: MeshWarp3dHandles;
+  /** A depth map that is only the quick guess (Live Depth or AI Depth without their model): a node that shades by it smooths it more. */
+  quickGuess?: boolean;
 }
 
 /** The cage in use, the rest cage and the camera the picture was drawn with (scene units; point order: layer, row, column, x y z each). */
@@ -312,6 +314,36 @@ export interface ModelPart {
     };
     fog?: import('./lib/fog').FogParams;
   };
+  /**
+   * A 3D Light's lamp, in the part's OWN space: `matrix` moves, turns and scales it, so every node that transforms parts moves lamps too.
+   * The part's `mesh` has no triangles and never changes how a scene is framed. The 3D Scene lights its models with it (lib/lights.ts);
+   * the lamp itself is not drawn. Every other node ignores such a part.
+   */
+  light?: {
+    kind: 'point' | 'spot' | 'area' | 'sun';
+    pos: [number, number, number];
+    /** Unit vector the lamp shines along (spot and area). */
+    dir: [number, number, number];
+    /** Linear rgb, already times the brightness. */
+    color: [number, number, number];
+    /** No light beyond this distance. */
+    reach: number;
+    /** Spot: cosines of the half angles where the fade starts and ends. */
+    coneCos: [number, number];
+    /** Radius of the glowing disc, or half the longer side of an area light: how soft its shadows are. */
+    size: number;
+    /** Area light: its sides and their unit axes. */
+    width: number;
+    height: number;
+    right: [number, number, number];
+    up: [number, number, number];
+    shadows: boolean;
+  };
+  /**
+   * The visible body of a lamp (the Light node's "Show lamp"): drawn like any part, but it casts no shadow, takes no part in the traced
+   * picture's light and does not change how a scene is framed.
+   */
+  lampBody?: boolean;
 }
 
 /** The shape of a posed character's body (see `ModelPart.body`). "Left" and "right" are the character's own. */

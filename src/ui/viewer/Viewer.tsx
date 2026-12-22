@@ -38,6 +38,7 @@ import { ProjectionMapOverlay } from './ProjectionMapOverlay';
 import { ScreenWallOverlay } from './ScreenWallOverlay';
 import { ProjectorCameraOverlay } from './ProjectorCameraOverlay';
 import { XformGizmo } from './XformGizmo';
+import { LightOverlay } from './LightOverlay';
 import { ModelerObjectChip, ModelerOverlay } from './ModelerOverlay';
 import { useModelerMode } from './modelerUi';
 import { SculptOverlay } from './SculptOverlay';
@@ -776,6 +777,7 @@ export function Viewer() {
       {modelerEdit && modelerId && gizmoDef && <ModelerOverlay key={modelerId} nodeId={modelerId} def={gizmoDef} stage={stage} width={iw} height={ih} />}
       {showGizmo && !!modelerId && modelerMode === 'object' && !paint && !pointsNode && !aiMask && <ModelerObjectChip nodeId={modelerId} />}
       {showGizmo && gizmoId && gizmoDef && !paint && !pointsNode && !aiMask && !modelerEdit && !sculptId && <XformGizmo key={gizmoId} nodeId={gizmoId} def={gizmoDef} stage={stage} width={iw} height={ih} />}
+      {imageSize && !walkingId && !paint && !pointsNode && !aiMask && !sculptId && !modelerEdit && !projNode && !warp3dNode && <LightOverlay viewed={viewedId} stage={stage} width={iw} height={ih} />}
       {box2d && box2dDef && !walkingId && !paint && !pointsNode && !aiMask && !sculptId && !modelerEdit && imageSize && <Handles2D key={`h2d:${box2d.id}`} nodeId={box2d.id} def={box2dDef} stage={stage} width={iw} height={ih} />}
       {moveThis && !showGizmo && !walkingId && !paint && !pointsNode && !aiMask && !sculptId && !modelerEdit && imageSize && <MoveThisButton key={`mv:${moveThis}`} nodeId={moveThis} />}
       {cropId && cropDef && (cropState === 'edit' || cropState === 'off') && !walkingId && !paint && !pointsNode && !aiMask && !sculptId && !modelerEdit && imageSize && <CropHandles key={`crop:${cropFull}`} nodeId={cropId} fullId={cropFull} def={cropDef} editing={cropState === 'edit'} blocked={goingOut} stage={stage} width={iw} height={ih} />}
