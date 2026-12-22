@@ -40,7 +40,7 @@ export class NeedsBooleans extends Error {
 type Value =
   | { kind: 'number'; n: number }
   | { kind: 'outline'; pts: P2[] }
-  | { kind: 'path'; pts: V3[]; round: number | null }
+  | { kind: 'path'; pts: V3[]; round: number | null; steps?: number }
   | { kind: 'solid'; mesh: EditMesh; shading: 'flat' | 'soft'; last: number[] | null; cut?: boolean };
 
 const WHAT: Record<Value['kind'], string> = { number: 'a number', outline: 'a 2D outline', path: 'a path', solid: 'a solid' };
@@ -77,7 +77,7 @@ export const SHAPES: Shape[] = [
   { word: 'tube', group: 'solid', params: [size('r'), size('wall'), size('h'), int('sides', 32, 3, 256)], note: 'hollow, r outer' },
   { word: 'slab', group: 'solid', params: [{ name: 'outline', type: 'outline' }, size('depth')], note: 'outline pushed along Z' },
   { word: 'lathe', group: 'solid', params: [{ name: 'outline', type: 'outline' }, int('steps', 32, 3, 256)], note: 'turned round Y, x>=0' },
-  { word: 'pipe', group: 'solid', params: [size('r'), { name: 'path', type: 'path' }, int('sides', 12, 3, 64)], note: 'round tube; path ending at its start = loop' },
+  { word: 'pipe', group: 'solid', params: [size('r'), { name: 'path', type: 'path' }, int('sides', 12, 3, 64)], named: [{ name: 'smooth', type: 'int', default: 0, min: 0, max: 1 }, { name: 'bends', type: 'int', default: 6, min: 1, max: 32 }], note: 'round tube; path ending at its start = loop; smooth=1 = one flowing curve through the points' },
   { word: 'sheet', group: 'solid', params: [{ name: 'outline', type: 'outline' }, size('thickness'), int('detail', 24, 4, 128)], note: 'flat in XZ, finely divided so it can bend' },
   { word: 'sweep', group: 'solid', params: [{ name: 'outline', type: 'outline' }, { name: 'path', type: 'path' }, { name: 'twist', type: 'num', default: 0 }, { name: 'end', type: 'num', default: 1, min: 0.01, max: 100 }], note: 'outline along path, y up; end = size at the end' },
   { word: 'loft', group: 'solid', params: [{ name: 'outline y outline y ...', type: 'rest' }], note: 'through outlines lying in XZ at rising heights' },
@@ -90,11 +90,11 @@ export const SHAPES: Shape[] = [
   },
   { word: 'text', group: 'solid', params: [{ name: '"words"', type: 'text' }, size('size'), size('depth')], named: [{ name: 'bold', type: 'num', default: 0.16, min: 0.02, max: 0.4 }], note: 'round letters standing in XY, size = capital height' },
   { word: 'rect', group: 'outline', params: [size('w'), size('h')], note: '' },
-  { word: 'rrect', group: 'outline', params: [size('w'), size('h'), { name: 'r', type: 'num', min: 0 }], note: '' },
+  { word: 'rrect', group: 'outline', params: [size('w'), size('h'), { name: 'r', type: 'num', min: 0 }], named: [{ name: 'steps', type: 'int', default: 6, min: 1, max: 48 }], note: 'steps = pieces per corner' },
   { word: 'ellipse', group: 'outline', params: [size('w'), size('h'), int('n', 32, 3, 256)], note: '' },
   { word: 'poly', group: 'outline', params: [{ name: 'x,y x,y x,y...', type: 'points' }], note: '' },
   { word: 'arc', group: 'outline', params: [size('r'), num('a0'), num('a1'), int('n', 16, 2, 256)], note: 'degrees, closed by its chord' },
-  { word: 'path', group: 'path', params: [{ name: 'x,y,z x,y,z...', type: 'points' }], named: [{ name: 'round', type: 'num', min: 0 }], note: 'round = bend radius' },
+  { word: 'path', group: 'path', params: [{ name: 'x,y,z x,y,z...', type: 'points' }], named: [{ name: 'round', type: 'num', min: 0 }, { name: 'steps', type: 'int', default: 6, min: 1, max: 32 }], note: 'round = bend radius, steps = pieces per bend' },
 ];
 
 export interface SolidOp {
@@ -145,7 +145,20 @@ const unknown = (what: string, name: string, choices: string[], p: Pos): never =
   return fail(`unknown ${what} "${name}"${c.length ? `; did you mean ${c.map((x) => `"${x}"`).join(' or ')}?` : ''}`, p);
 };
 
+/** A round shape written without its count: which word and setting, how big its round part is, and where the word stands. */
+export interface Round {
+  line: number;
+  column: number;
+  word: string;
+  name: string;
+  radius: number;
+  /** The language's own number, and the most it takes. */
+  normal: number;
+  max: number;
+}
+
 interface Env {
+  auto?: (r: Round) => void;
   vars: Map<string, Value>;
   work: number;
   depth: number;
@@ -225,7 +238,10 @@ function makeShape(env: Env, c: Call): Value {
     });
     if (pts.length < (dims === 3 ? 2 : 3)) fail(`${s.word} needs at least ${dims === 3 ? 2 : 3} points`, c);
     if (pts.length > MAX_POINTS) fail(`${s.word} can have at most ${MAX_POINTS} points`, c);
-    return dims === 3 ? { kind: 'path', pts: pts as V3[], round: named.round ?? null } : outline(pts as P2[], c);
+    if (dims !== 3) return outline(pts as P2[], c);
+    const path = pts as V3[];
+    if ((named.round ?? 0) > 0 && named.steps === undefined) env.auto?.({ line: c.line, column: c.column, word: c.word, name: 'steps', radius: named.round, normal: 6, max: 32 });
+    return { kind: 'path', pts: path, round: named.round ?? null, steps: named.steps };
   }
   const made = (mesh: EditMesh, shading: 'flat' | 'soft' = 'flat'): Value => {
     spend(env, mesh.f.length, c);
@@ -249,6 +265,23 @@ function makeShape(env: Env, c: Call): Value {
     return v.kind === p.type ? v : fail(`${s.word} needs ${WHAT[p.type]} here, not ${WHAT[v.kind]}`, c.args[i]);
   });
   const n = got as number[];
+  /** Tell the caller about a count left out, with the radius it goes round. */
+  const ask = (name: string, radius: number) => {
+    const i = s.params.findIndex((p) => p.name === name);
+    const p = [...s.params, ...(s.named ?? [])].find((x) => x.name === name)!;
+    if ((i < 0 || i >= c.args.length) && named[name] === undefined && radius > 0) env.auto?.({ line: c.line, column: c.column, word: c.word, name, radius, normal: p.default!, max: p.max! });
+  };
+  if (s.word === 'cyl' || s.word === 'tube') ask('sides', n[0]);
+  if (s.word === 'cone') ask('sides', Math.max(n[0], n[1]));
+  if (s.word === 'sphere') ask('segs', n[0]);
+  if (s.word === 'torus') {
+    ask('segs', n[0] + n[1]);
+    ask('sides', n[1]);
+  }
+  if (s.word === 'lathe') ask('steps', Math.max(0, ...(got[0] as { pts: P2[] }).pts.map((q) => q[0])));
+  if (s.word === 'pipe') ask('sides', n[0]);
+  if (s.word === 'ellipse') ask('n', Math.max(n[0], n[1]) / 2);
+  if (s.word === 'rrect') ask('steps', Math.min(n[2], n[0] / 2, n[1] / 2));
   const solid = (mesh: EditMesh): Value => {
     spend(env, mesh.f.length, c);
     return { kind: 'solid', mesh, shading: 'flat', last: null };
@@ -307,16 +340,19 @@ function makeShape(env: Env, c: Call): Value {
       return solid(S.lathe(pts, n[1]));
     }
     case 'pipe': {
-      const path = got[1] as { pts: V3[]; round: number | null };
+      const path = got[1] as { pts: V3[]; round: number | null; steps?: number };
       const { pts, closed } = pathPoints(path.pts, c);
-      const bent = S.roundPath(pts, path.round ?? n[0] * 2, closed);
+      const flow = (named.smooth ?? 0) === 1;
+      const bend = path.round ?? n[0] * 2;
+      if (!flow && path.steps === undefined && path.round === null && named.bends === undefined) env.auto?.({ line: c.line, column: c.column, word: c.word, name: 'bends', radius: bend, normal: 6, max: 32 });
+      const bent = flow ? S.splinePath(pts, (path.steps ?? named.bends ?? 6) * 2, closed) : S.roundPath(pts, bend, closed, path.steps ?? named.bends);
       faces(bent.length * n[2]);
       return solid(S.pipe(n[0], bent, n[2], closed) ?? fail('the path doubles back on itself', c));
     }
     case 'rect':
       return { kind: 'outline', pts: S.rect(n[0], n[1]) };
     case 'rrect':
-      return { kind: 'outline', pts: S.rrect(n[0], n[1], n[2]) };
+      return { kind: 'outline', pts: S.rrect(n[0], n[1], n[2], named.steps) };
     case 'ellipse':
       return { kind: 'outline', pts: S.ellipse(n[0], n[1], n[2]) };
     default:
@@ -734,8 +770,8 @@ function meshStep(env: Env, v: Solid, op: MeshOp, c: Call): Solid {
 
 const round5 = (x: number): number => Math.round(x * 1e5) / 1e5 || 0;
 
-export function runStatements(statements: Statement[]): RecipeResult {
-  const env: Env = { vars: new Map(), work: 0, depth: 0 };
+export function runStatements(statements: Statement[], auto?: (r: Round) => void): RecipeResult {
+  const env: Env = { vars: new Map(), work: 0, depth: 0, auto };
   let main: Solid | null = null;
   for (const s of statements) {
     if (s.name !== undefined) {

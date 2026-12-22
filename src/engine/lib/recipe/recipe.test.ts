@@ -3,6 +3,7 @@ import { MESH_OPS } from '../mesh-tools';
 import { checkMesh, isClosed, volume } from '../mesh-tools.testing';
 import { faceNormal, type EditMesh } from '../mesh-edit';
 import { EXAMPLES, buildRecipe, loadBooleans, recipeReference, runRecipe } from './index';
+import { detailed } from './detail';
 import { RecipeError } from './parse';
 import { SHAPES, SOLID_OPS, recipeMeshOps } from './run';
 import { rimEdges, sharpEdges, sideFaces } from './select';
@@ -250,5 +251,20 @@ describe('subd and crease', () => {
   it('creases edges, and says why it cannot subdivide a cut shape', async () => {
     expect(Object.keys(runRecipe('box 1 1 1 | crease 1').mesh.c ?? {})).toHaveLength(12);
     await expect(buildRecipe('box 2 2 2 | cut (cyl 0.5 3) | subd 2')).rejects.toThrow(/clean cage/);
+  });
+});
+
+describe('round enough, and flowing pipes', () => {
+  it('writes counts that were left out, from the size in the picture, and leaves given ones alone', async () => {
+    expect(await detailed('tube 41 4 95 | add (cyl 41 5 6)', 5)).toBe('tube sides=52 41 4 95 | add (cyl 41 5 6)');
+    expect(await detailed('cyl 1 2', 2)).toBe('cyl 1 2');
+    expect(await detailed('cyl 100 2', 50)).toContain('sides=192');
+    const many = await detailed('sphere 5', 4, true);
+    expect(runRecipe(many).mesh.f.length).toBeLessThanOrEqual(runRecipe('sphere 5').mesh.f.length);
+  });
+  it('smooth=1 makes one curve through the points', () => {
+    const sharp = runRecipe('pipe 1 (path 0,0,0 10,10,0 20,0,0 round=0)').mesh;
+    const flow = runRecipe('pipe 1 (path 0,0,0 10,10,0 20,0,0) smooth=1').mesh;
+    expect(flow.f.length).toBeGreaterThan(sharp.f.length * 4);
   });
 });
