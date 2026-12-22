@@ -41,6 +41,7 @@ Puts several 3D models in one picture so they hide behind each other correctly. 
 - **Viewport samples**: How many samples the picture takes while you work. More is cleaner and slower: it sharpens for longer after you stop moving. While you orbit or drag, a small quick picture shows instead. Starts at 16. Goes from 1 to 4096, whole numbers only.
 - **Render samples**: How many samples a final render or export takes. Use a high number here (256 is clean, 1024 is very clean); the picture on screen stays quick. Starts at 256. Goes from 1 to 4096, whole numbers only.
 - **Raytrace quality** _(advanced)_: Old setting, replaced by Viewport samples and Render samples. Choices: Quick; Good; Best. Starts as Good.
+- **Antialiasing**: Smooth edges, highlights and fine textures. Automatic: quick while you work, sharpens while the view stands still, High in a render. High draws the picture 4 times, Best 16 times: slower, cleanest. Choices: Automatic; Fast; High; Best. Starts as Automatic.
 - **Shadows**: Real shadows from the light: models shadow each other and themselves, and fall on a model used as the floor. Turn on for a table under a donut. A switch, off to start with.
 - **Shadow softness** _(advanced)_: How blurry the edge of the shadows is. With Raytraced: the size of the sun. Starts at 0.5. Goes from 0 to 1.
 - **Contact shading**: A soft darkening where things meet, so they look like they stand on each other and not float. 0.5 suits most scenes. Starts at 0. Goes from 0 to 1.

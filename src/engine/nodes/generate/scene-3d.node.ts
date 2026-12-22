@@ -2,6 +2,7 @@ import { rtUnblock } from '../../lib/raytrace/rt-guard';
 import { defineNode } from '../../define';
 import { applyCameraLight, GROUND_PARAMS, LIGHT_FROM_CAMERA_PARAM, LIGHT_PARAMS } from '../../lib/gen-3d';
 import { renderModelPartsFull } from '../../lib/model-render';
+import { aaPlan } from '../../lib/scene-aa';
 import { depthConvertPass } from '../../lib/depth-heuristic';
 import { withLayers } from '../../lib/layers';
 import type { ImageLayer, ModelPart } from '../../types';
@@ -128,6 +129,21 @@ export default defineNode({
       ],
       visibleIf: () => false,
     },
+    antialiasing: {
+      type: 'enum',
+      default: 'auto',
+      absent: 'fast', // scenes saved before this setting draw as they did
+      label: 'Antialiasing',
+      group: 'Quality',
+      aka: ['anti aliasing', 'AA', 'jagged', 'pixelated', 'smooth edges', 'stairs', 'shimmer', 'flicker', 'supersampling', 'MSAA'],
+      hint: 'Smooth edges, highlights and fine textures. Automatic: quick while you work, sharpens while the view stands still, High in a render. High draws the picture 4 times, Best 16 times: slower, cleanest.',
+      options: [
+        { value: 'auto', label: 'Automatic' },
+        { value: 'fast', label: 'Fast' },
+        { value: 'high', label: 'High' },
+        { value: 'best', label: 'Best' },
+      ],
+    },
     shadows: { type: 'bool', default: false, label: 'Shadows', group: 'Lighting', hint: 'Real shadows from the light: models shadow each other and themselves, and fall on a model used as the floor. Turn on for a table under a donut.', visibleIf: (p) => !raytraced(p) },
     shadowSoftness: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Shadow softness', group: 'Lighting', advanced: true, hint: 'How blurry the edge of the shadows is. With Raytraced: the size of the sun.', visibleIf: (p) => p.shadows === true || raytraced(p) },
     contactShading: {
@@ -212,6 +228,7 @@ export default defineNode({
       air: typeof p.air === 'number' ? p.air : 0,
       raytraced: rt,
       rtPasses: ctx.quality === 'final' ? rtRenderSamples(p) : rtViewSamples(p),
+      aa: aaPlan(p.antialiasing, ctx.quality),
     });
     const wantsDepth = ctx.wants('depth');
     let image = r.image;
