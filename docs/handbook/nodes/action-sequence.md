@@ -25,7 +25,7 @@ A list of what a person does and when: walk, stand, drop to the knees, fall on t
 - **Which hand**: The hand that holds, and the leg that limps. Choices: Right; Left. Starts as Right.
 - **Body height** _(advanced)_: How tall the person is in metres, for how long the steps are. The Motion is read in metres. Starts at 1.75. Goes from 0.3 to 5.
 - **Stumble pattern** _(advanced)_: Starts at 1. Goes from 0 to 9999, whole numbers only.
-- **Ground rises ahead** _(advanced)_: The slope of the ground where the person lies, so the body rests on it. Starts at 0 degrees. Goes from -45 to 45.
+- **Ground rises ahead** _(advanced)_: The slope of the ground where the person kneels and lies, so the body rests on it. Starts at 0 degrees. Goes from -45 to 45.
 - **Ground rises left** _(advanced)_: The same across, rising toward the person's left. Starts at 0 degrees. Goes from -45 to 45.
 
 ## Wires in

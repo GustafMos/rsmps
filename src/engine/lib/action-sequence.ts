@@ -242,6 +242,8 @@ export function strideLength(clip: AnimClip): number {
 
 /** Moves that travel: their cycle follows the distance walked. */
 export const TRAVEL_MOVES = ['walk-formal', 'run', 'sprint', 'crouch-walk'];
+/** Moves done on one spot of ground: they stand on the slope there (slopeForward, slopeSide). */
+const RESTING = ['kneel-down', 'kneel', 'fall-side', 'lie-side'];
 const DOWN: Record<string, (t: number) => number> = { 'fall-side': (t) => smooth((t - 0.1) / 0.7), 'lie-side': () => 1 };
 
 export interface Walked {
@@ -288,16 +290,18 @@ export function sequencePose(s: SequenceSettings, clips: ReadonlyMap<string, Ani
       down: before.down + (pose.down - before.down) * k,
     };
   } else pose = { ...pose, p: blendBones(pose.p, pose.p, 0) };
+  const rests = (a: Action) => (RESTING.includes(a.move) ? 1 : 0);
+  const rest = k < 1 ? rests(s.actions[i - 1]) + (rests(cur) - rests(s.actions[i - 1])) * k : rests(cur);
 
   if (s.hand !== 'none') pose = { ...pose, p: handOn(pose.p, s.hand, s.handSide, 1 - smooth(pose.down * 1.4)) };
 
-  // lying on a slope: the body leans with the ground
+  // the ground under it: the walk's own slope on the way, the end spot's once it kneels; lying, the body leans with it
   const forward = Math.tan((s.slopeForward ?? 0) * D), across = Math.tan((s.slopeSide ?? 0) * D);
-  let floor: Floor = { side: 0, forward: walked.slope ?? 0 };
+  const walking = walked.slope ?? 0;
+  const floor: Floor = { side: across * rest, forward: walking + (forward - walking) * rest };
   if (pose.down > 0 && (forward || across)) {
     const down = pose.down;
     pose = { ...pose, p: pose.p.map((v) => turn(turn(v, [1, 0, 0], -Math.atan(forward) * down), [0, 0, 1], Math.atan(across) * down)) };
-    floor = { side: across * down, forward: forward * down };
   }
   const stored = toStored(pose.p);
   const lift = pose.lift ?? groundLift(stored, floor, pose.shift);

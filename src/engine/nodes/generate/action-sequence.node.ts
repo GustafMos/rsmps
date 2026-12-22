@@ -65,7 +65,7 @@ export default defineNode({
     },
     height: { type: 'number', default: 1.75, min: 0.3, max: 5, step: 0.01, label: 'Body height', advanced: true, hint: 'How tall the person is in metres, for how long the steps are. The Motion is read in metres.' },
     seed: { type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Stumble pattern', advanced: true },
-    slopeForward: { type: 'number', default: 0, min: -45, max: 45, step: 1, unit: 'deg', label: 'Ground rises ahead', advanced: true, hint: 'The slope of the ground where the person lies, so the body rests on it.' },
+    slopeForward: { type: 'number', default: 0, min: -45, max: 45, step: 1, unit: 'deg', label: 'Ground rises ahead', advanced: true, hint: 'The slope of the ground where the person kneels and lies, so the body rests on it.' },
     slopeSide: { type: 'number', default: 0, min: -45, max: 45, step: 1, unit: 'deg', label: 'Ground rises left', advanced: true, hint: 'The same across, rising toward the person\'s left.' },
   },
   defaultPins: ['hurt', 'hand'],
