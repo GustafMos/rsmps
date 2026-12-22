@@ -4,7 +4,7 @@
  */
 import type { PathValue, Vec3 } from '../types';
 import { pathPointAt, pathTangentAt } from './path';
-import { objectRotation, quatFromLook } from './motion-math';
+import { objectRotation, quatFromLook, quatFromMat } from './motion-math';
 import { fract } from './num';
 
 export type OpenMode = 'bounce' | 'once';
@@ -133,12 +133,81 @@ export interface FollowPose {
  * Position and rotation of something riding `path` at `t`. `face`: its front (+z) points where it is going (yaw and pitch from the
  * tangent). `bank` 0..1 leans it into turns (at 1 a circle of radius 2 leans about 30 degrees). `dir` -1 = travelling back along the path.
  */
-export function poseOnPath(path: PathValue, t: number, face: boolean, bank = 0, dir: 1 | -1 = 1): FollowPose {
+export function poseOnPath(path: PathValue, t: number, face: boolean, bank = 0, dir: 1 | -1 = 1, up: 'world' | 'path' = 'world'): FollowPose {
   const pos = pathPointAt(path, t);
   if (!face || path.length <= 0) return { pos, rot: [0, 0, 0] };
   const tan = pathTangentAt(path, t);
   const { yaw, pitch } = headingOf([tan[0] * dir, tan[1] * dir, tan[2] * dir]);
   const roll = bank > 0 ? Math.max(-60, Math.min(60, bank * 60 * ((dir * turnRate(path, t) * Math.PI) / 180))) : 0;
+  if (up === 'path') return { pos, rot: objectRotation(quatAlong(scaled(tan, dir), upOnPath(path, t), roll)) };
   if (Math.abs(pitch) < 1e-4 && roll === 0) return { pos, rot: [0, wrapDeg(yaw), 0] };
   return { pos, rot: objectRotation(quatFromLook(yaw, pitch, roll)) };
+}
+
+const dot3 = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const scaled = (a: Vec3, k: number): Vec3 => [a[0] * k, a[1] * k, a[2] * k];
+const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit = (a: Vec3): Vec3 => scaled(a, 1 / (Math.hypot(a[0], a[1], a[2]) || 1));
+/** `v` with its part along the unit vector `t` taken out, unit length (null when nothing is left). */
+function across(v: Vec3, t: Vec3): Vec3 | null {
+  const d = dot3(v, t);
+  const r: Vec3 = [v[0] - t[0] * d, v[1] - t[1] * d, v[2] - t[2] * d];
+  return Math.hypot(r[0], r[1], r[2]) > 1e-6 ? unit(r) : null;
+}
+/** `v` turned about the unit axis `k` by `a` radians. */
+function turned(v: Vec3, k: Vec3, a: number): Vec3 {
+  const c = Math.cos(a), s = Math.sin(a), x = cross(k, v), d = dot3(k, v) * (1 - c);
+  return [v[0] * c + x[0] * s + k[0] * d, v[1] * c + x[1] * s + k[1] * d, v[2] * c + x[2] * s + k[2] * d];
+}
+
+const frames = new WeakMap<PathValue, { tangents: Vec3[]; ups: Vec3[] }>();
+
+/**
+ * Parallel transport along the path: the up of the start is carried along, turning only as much as the path bends, so it never flips at a
+ * vertical and stays on the inner side of a ramp. The start takes the world's up; where the path starts steep (a quarter pipe) it takes the
+ * side the path bends towards. On a closed path what is left over after one lap is spread along it, so the lap joins up.
+ */
+function transportFrames(path: PathValue): { tangents: Vec3[]; ups: Vec3[] } {
+  let f = frames.get(path);
+  if (f) return f;
+  const n = path.pts.length;
+  const steps = path.closed ? n : n - 1;
+  const tangents = Array.from({ length: steps + 1 }, (_, i) => unit(pathTangentAt(path, i / steps)));
+  const t0 = tangents[0];
+  let first = Math.abs(t0[1]) < 0.87 ? across([0, 1, 0], t0) : null;
+  for (let i = 1; !first && i <= steps; i++) if (Math.hypot(tangents[i][0] - t0[0], tangents[i][1] - t0[1], tangents[i][2] - t0[2]) > 0.05) first = across(tangents[i], t0);
+  const ups: Vec3[] = [first ?? across([0, 1, 0], t0) ?? across([0, 0, 1], t0)!];
+  for (let i = 1; i <= steps; i++) {
+    const a = tangents[i - 1], b = tangents[i];
+    const axis = cross(a, b);
+    const s = Math.hypot(axis[0], axis[1], axis[2]);
+    const u = s > 1e-9 ? turned(ups[i - 1], scaled(axis, 1 / s), Math.atan2(s, dot3(a, b))) : ups[i - 1];
+    ups.push(across(u, b) ?? ups[i - 1]);
+  }
+  if (path.closed) {
+    const end = ups[steps];
+    const off = Math.atan2(dot3(cross(end, ups[0]), tangents[0]), dot3(end, ups[0]));
+    for (let i = 1; i <= steps; i++) ups[i] = turned(ups[i], tangents[i], (off * i) / steps);
+  }
+  frames.set(path, (f = { tangents, ups }));
+  return f;
+}
+
+/** The transported up at `t` (0..1 by distance). */
+export function upOnPath(path: PathValue, t: number): Vec3 {
+  const { ups } = transportFrames(path);
+  const steps = ups.length - 1;
+  const x = (path.closed ? fract(t) : clamp01(t)) * steps;
+  const i = Math.min(steps - 1, Math.floor(x));
+  const s = x - i;
+  return unit([ups[i][0] + (ups[i + 1][0] - ups[i][0]) * s, ups[i][1] + (ups[i + 1][1] - ups[i][1]) * s, ups[i][2] + (ups[i + 1][2] - ups[i][2]) * s]);
+}
+
+/** The orientation that takes +z to `forward` and +y as near `up` as it can; `roll` tilts it like `quatFromLook`'s. */
+function quatAlong(forward: Vec3, up: Vec3, roll: number) {
+  const f = unit(forward);
+  let u = across(up, f) ?? across([0, 1, 0], f) ?? [1, 0, 0];
+  if (roll) u = turned(u, f, (-roll * Math.PI) / 180);
+  const r = cross(u, f);
+  return quatFromMat([r[0], u[0], f[0], r[1], u[1], f[1], r[2], u[2], f[2]]);
 }

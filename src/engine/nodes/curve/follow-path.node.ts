@@ -9,14 +9,14 @@ export default defineNode({
   title: 'Follow Path',
   category: 'curve',
   description: 'Makes a 3D object travel along a Path and turn to face the way it is going. Wire a Path in, then wire the Motion out into a 3D Object or 3D Character.',
-  keywords: ['path', 'follow', 'along', 'track', 'rail', 'orbit', 'motion path', 'curve', 'spline', 'move along', 'trajectory', 'loop', 'lap', 'patrol', 'fly', 'ride'],
+  keywords: ['path', 'follow', 'along', 'track', 'rail', 'orbit', 'motion path', 'curve', 'spline', 'move along', 'trajectory', 'loop', 'lap', 'patrol', 'fly', 'ride', 'ramp', 'quarter pipe', 'upside down', 'loop the loop'],
   guide: {
     does: 'Moves something along a Path, over and over, and turns it to face where it is heading. The result is a Motion wire.',
     steps: [
       'Wire a Path into Path (from Draw Path or 3D Path).',
       'Wire the Motion output into the Motion socket of a 3D Object or 3D Character. It now rides the path.',
       'Laps is how many times it goes round per loop. Turn off Face forward to keep it upright and not turning.',
-      'On a path with two ends it goes there and back (or choose "Once"). "Starts at" slides where on the path it begins. Ease changes the speed: Gravity speeds up downhill. For wheels, wire Distance into a Group 3D.',
+      'On a path with two ends it goes there and back (or choose "Once"). "Starts at" slides where on the path it begins. Ease changes the speed: Gravity speeds up downhill. For wheels, wire Distance into a Group 3D. On a ramp that goes vertical, set Up to Path.',
     ],
     seeAlso: ['path-3d', 'draw-path', 'path-camera', 'group-3d'],
   },
@@ -57,6 +57,17 @@ export default defineNode({
       hint: 'How the speed changes over a trip. Gravity speeds up going down and slows going up, by the height of the path.',
     },
     face: { type: 'bool', default: true, label: 'Face forward', hint: 'Turns the object to point along the path (also up and down on climbs).' },
+    up: {
+      type: 'enum',
+      default: 'world',
+      label: 'Up',
+      options: [
+        { value: 'world', label: 'World' },
+        { value: 'path', label: 'Path' },
+      ],
+      hint: 'Which way is up for the thing riding. World keeps it upright. Path carries its up along the curve: a board stays on a ramp, also where it goes straight up or down.',
+      visibleIf: (p) => p.face === true,
+    },
     bank: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Lean into turns', hint: '0 = stays level, 1 = leans like a bike on a bend.', advanced: true, visibleIf: (p) => p.face === true },
   },
   summary: (p, wired) => {
@@ -76,7 +87,7 @@ export default defineNode({
     }
     const o = { closed: path.closed, laps: c.cycles, start: p.start, mode: p.mode as OpenMode, runOn: isPerSecond(p, 'laps') };
     const { t, travel } = pathRide(path, phase, o, p.ease as Ease, !p.face);
-    const pose = poseOnPath(path, t, p.face, p.bank, pathDirection(phase, o));
+    const pose = poseOnPath(path, t, p.face, p.bank, pathDirection(phase, o), p.up as 'world' | 'path');
     const motion: MotionValue = { kind: 'motion', pos: pose.pos, rot: pose.rot };
     return { motion, position: pose.pos, progress: t, distance: travel * path.length };
   },

@@ -9,7 +9,7 @@ Moves something along a Path, over and over, and turns it to face where it is he
 1. Wire a Path into Path (from Draw Path or 3D Path).
 2. Wire the Motion output into the Motion socket of a 3D Object or 3D Character. It now rides the path.
 3. Laps is how many times it goes round per loop. Turn off Face forward to keep it upright and not turning.
-4. On a path with two ends it goes there and back (or choose "Once"). "Starts at" slides where on the path it begins. Ease changes the speed: Gravity speeds up downhill. For wheels, wire Distance into a Group 3D.
+4. On a path with two ends it goes there and back (or choose "Once"). "Starts at" slides where on the path it begins. Ease changes the speed: Gravity speeds up downhill. For wheels, wire Distance into a Group 3D. On a ramp that goes vertical, set Up to Path.
 
 ## In more detail
 
@@ -23,6 +23,7 @@ Makes a 3D object travel along a Path and turn to face the way it is going. Wire
 - **Reach the end** _(advanced)_: The last frame of the loop stands exactly on the end of the path. A switch, on to start with.
 - **Ease**: How the speed changes over a trip. Gravity speeds up going down and slows going up, by the height of the path. Choices: Linear; Ease in; Ease out; Ease in out; Gravity. Starts as Linear.
 - **Face forward**: Turns the object to point along the path (also up and down on climbs). A switch, on to start with.
+- **Up**: Which way is up for the thing riding. World keeps it upright. Path carries its up along the curve: a board stays on a ramp, also where it goes straight up or down. Choices: World; Path. Starts as World.
 - **Lean into turns** _(advanced)_: 0 = stays level, 1 = leans like a bike on a bend. Starts at 0. Goes from 0 to 1.
 
 ## Wires in
