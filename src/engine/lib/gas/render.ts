@@ -9,6 +9,7 @@
  * (ambient + sun with a short self-shadow march toward the light). Front-to-back compositing. The output is premultiplied on a clear background.
  * The optional Depth is the distance along the ray to where the gas becomes half opaque (r = g = b = distance, a = 1), like 3D Object.
  */
+import { LIGHT_FLOATS, LIGHT_VEC4, MAX_FIRE_LIGHTS } from '../lights';
 import { cameraBasis } from '../gen-camera';
 import { cameraUniforms, FRAME_WGSL, RAY_WGSL } from '../gen-3d';
 import type { CameraValue, ImageValue, NodeGpu } from '../../types';
@@ -409,10 +410,6 @@ export function gasToAtlas(gpu: NodeGpu, field: GPUBuffer, nx: number, ny: numbe
   return { image, cols };
 }
 
-/** At most this many fires light one 3D Scene (the biggest first). */
-export const MAX_FIRE_LIGHTS = 8;
-/** Floats of the lights buffer: a header vec4 (x = how many lights), then per light two vec4: position + reach, colour * strength. */
-export const FIRE_LIGHT_FLOATS = 4 * (1 + 2 * MAX_FIRE_LIGHTS);
 /** How bright one unit of fire emission is as a light. Chosen so a fire as big as a 1-unit object lights it clearly without blowing it out. */
 const FIRE_LIGHT_GAIN = 3;
 
@@ -463,11 +460,11 @@ fn main(@builtin(local_invocation_index) li: u32) {
     let reach = max(ext.x, max(ext.y, ext.z)) * 2.0;
     let w = sp[0].w;
     if (w < 1e-6) {
-      outL[1u + slot * 2u] = vec4f(mid, reach);
-      outL[2u + slot * 2u] = vec4f(0.0);
+      outL[1u + slot * ${LIGHT_VEC4}u] = vec4f(mid, reach);
+      outL[2u + slot * ${LIGHT_VEC4}u] = vec4f(0.0);
     } else {
-      outL[1u + slot * 2u] = vec4f(sp[0].xyz / w, reach);
-      outL[2u + slot * 2u] = vec4f(sc[0] * (cell.x * cell.y * cell.z) * u.misc.z, 0.0);
+      outL[1u + slot * ${LIGHT_VEC4}u] = vec4f(sp[0].xyz / w, reach);
+      outL[2u + slot * ${LIGHT_VEC4}u] = vec4f(sc[0] * (cell.x * cell.y * cell.z) * u.misc.z, 0.0);
     }
   }
 }
@@ -486,7 +483,7 @@ export interface FireLightSource {
 }
 
 /**
- * Fill `buffer` (a storage buffer of FIRE_LIGHT_FLOATS floats; the caller wrote its header) with one light per fire, from this frame's field,
+ * Fill `buffer` (a storage buffer of LIGHT_FLOATS floats, lib/lights.ts; the caller wrote its header) with one light per fire, from this frame's field,
  * on the graphics card, in `enc` (so it runs before the pass that reads it). Returns scratch buffers to give back after the submit.
  */
 export function encodeFireLights(gpu: NodeGpu, enc: GPUCommandEncoder, buffer: GPUBuffer, sources: FireLightSource[]): GPUBuffer[] {
@@ -512,7 +509,7 @@ export function encodeFireLights(gpu: NodeGpu, enc: GPUCommandEncoder, buffer: G
         entries: [
           { binding: 0, resource: { buffer: ub, size: 128 } },
           { binding: 1, resource: gpu.view(g.atlas.texture) },
-          { binding: 2, resource: { buffer: buffer, size: FIRE_LIGHT_FLOATS * 4 } },
+          { binding: 2, resource: { buffer: buffer, size: LIGHT_FLOATS * 4 } },
         ],
       }),
     );

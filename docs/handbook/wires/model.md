@@ -12,7 +12,7 @@ A real 3D model made of meshes.
 
 A wire joins an output to an input of the same type. Sockets are colored by type, and the app refuses a wire that does not fit.
 
-## Nodes that make 3d model (35)
+## Nodes that make 3d model (36)
 
 - [Copies Along Path](../nodes/copies-path.md)
 - [Tube Along Path](../nodes/tube-path.md)
@@ -33,6 +33,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Coating](../nodes/coating.md)
 - [Flag](../nodes/flag.md)
 - [Image to 3D](../nodes/image-to-3d.md)
+- [Light](../nodes/light-3d.md)
 - [Model Part](../nodes/model-part.md)
 - [3D Modeler](../nodes/modeler-3d.md)
 - [3D Object](../nodes/object-3d.md)
@@ -50,7 +51,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Surface from Points](../nodes/surface-from-points.md)
 - [Mesh Warp 3D](../nodes/mesh-warp-3d.md)
 
-## Nodes that take 3d model (25)
+## Nodes that take 3d model (26)
 
 - [Copies Along Path](../nodes/copies-path.md)
 - [Explosion 3D](../nodes/explosion-3d.md)
@@ -66,6 +67,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Projector Camera](../nodes/projector-camera.md)
 - [Scatter on Surface](../nodes/scatter-surface.md)
 - [3D Scene](../nodes/scene-3d.md)
+- [Relight](../nodes/relight.md)
 - [Jelly 3D](../nodes/jelly-3d.md)
 - [Noise Deform 3D](../nodes/lumpy-3d.md)
 - [Sculpt 3D](../nodes/sculpt-3d.md)

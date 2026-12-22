@@ -469,3 +469,9 @@ html[data-vp='phone'] .rs-speed__head .rs-btn { min-height: 40px; min-width: 40p
 .rs-warp__key { gap: var(--s-1); }
 .rs-warp__key.is-keyed, .rs-warp__key.is-here { color: var(--giz); }
 .rs-warp__key.is-here svg path { fill: currentColor; }
+
+/* Lamps on the picture (LightOverlay.tsx): a small sun in the lamp's own colour */
+.rs-lights__under { fill: var(--giz-shadow); pointer-events: none; }
+.rs-lights__core { pointer-events: none; }
+.rs-lights__depth { cursor: ns-resize; }
+.rs-lights__label { font-size: 12px; }

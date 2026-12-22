@@ -1,0 +1,17 @@
+/* Stack Layers: a layer's row and its eye / blend / opacity under it */
+.rs-layercard { margin-bottom: var(--s-2); border: 1px solid var(--line); }
+.rs-layers--big .rs-layercard .rs-layer { border: 0; margin: 0; }
+.rs-layercard__set { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; padding: var(--s-2); }
+.rs-layercard__set > .rs-select { flex: 1 1 90px; min-width: 0; }
+.rs-layercard__set > .rs-nf { flex: 2 1 130px; min-width: 0; }
+.rs-layercard__eye { flex: none; display: grid; place-items: center; width: 32px; min-width: 32px; padding: 0; align-self: stretch; }
+.rs-layercard.is-hidden .rs-layer__name, .rs-layercard.is-hidden .rs-layer__idx { opacity: 0.45; }
+@media (pointer: coarse) {
+  .rs-layers--big .rs-layercard .rs-layer { height: auto; min-height: 40px; }
+  .rs-layercard .rs-layer__name { align-self: stretch; }
+  .rs-layercard .rs-layer__btns button { width: 40px; height: 40px; }
+  .rs-layercard__eye { width: 40px; min-width: 40px; }
+  .rs-layercard__set > .rs-select, .rs-layercard__set > .rs-nf, .rs-layercard__eye { min-height: 40px; }
+  /* opacity takes its own line: its - and + buttons would squeeze the name away */
+  .rs-layercard__set > .rs-nf { flex-basis: 100%; }
+}
