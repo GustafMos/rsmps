@@ -14,6 +14,11 @@ describe('EDL', () => {
   it('starts at the first event when it is not near a whole hour', () => {
     expect(read('001 AX V C 00:00:00:00 00:00:01:00 10:30:00:00 10:30:01:00').clips[0].start).toBe(0);
   });
+  it('keeps a gap of up to 10 s after a whole hour, not more', () => {
+    const at = (tc: string) => read(`001 AX V C 00:00:00:00 00:00:01:00 ${tc} 10:59:00:00`).clips[0].start;
+    expect(at('01:00:10:00')).toBe(10);
+    expect(at('01:00:30:00')).toBe(0);
+  });
   it('names sources by file, then clip name, then reel', () => {
     const l = read(`001 AX V C 00:00:00:00 00:00:01:00 00:00:00:00 00:00:01:00
 * FROM CLIP NAME: Shot one

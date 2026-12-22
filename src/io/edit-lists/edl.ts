@@ -138,7 +138,7 @@ export function readEdl(text: string, fileName: string, fps?: number): Read {
   if (zeroLine) {
     const tc = zeroLine.tc[2];
     const hour = parseTimecode(`${tc.slice(0, tc.indexOf(':'))}:00:00${/[;.]/.test(tc) ? ';' : ':'}00`, rate, zeroLine.drop)!;
-    if (zero - hour <= 60) zero = hour;
+    if (zero - hour <= 10) zero = hour;
   }
 
   const source = (l: Line): string => {
