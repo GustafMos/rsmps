@@ -11,6 +11,7 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 - **Forget button for your relay.** Screen Wall and Crowd Cameras now show your relay address at the top of their panel with a Forget button (before, it was only in Settings). If phones or screens are connected, it asks first. It replaces the "Use this computer instead" link in the desktop app.
 
 ### Changed
+- Speed on a new Repeat or Loop Group no longer shortens its loop: it starts over every Loop length seconds, and a faster speed just plays more inside that time. Repeats and Loop Groups in older projects keep their timing (the new "Hold loop length" switch, under Advanced settings, is off on them). The line on the node now says how often it really starts over.
 - Tear Apart's view now stands still while the pieces come apart. Strands and pieces can leave the picture.
 - Without a Shot camera, frozen points stand in the middle of the room facing the camera, so a normal 3D Camera sees them. The Camera input is now called Shot camera.
 - A picture wired into a mask by hand now uses its see-through parts when it has any, and its brightness otherwise ("auto → mask" on the wire). Projects made before keep their brightness masks.
