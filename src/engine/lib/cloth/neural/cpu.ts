@@ -64,7 +64,7 @@ export function sampleWind(out: Float64Array, wd: ClothWind | null, t: number, p
 }
 
 export interface NeuralOptions {
-  /** Network iterations per small step (shipped: 3 / 5 / 8 for Phone / Normal / High, see `NEURAL_ITERATIONS`). Default 10. */
+  /** Network iterations per small step (shipped: 3 / 5 / 8 for Phone / Normal / High, see `NEURAL_ITERATIONS`; small steps: `neuralSubsteps`). Default 10. */
   iterations?: number;
   /** Override the fabric-derived material (look-gate tuning). */
   material?: NeuralMaterial;

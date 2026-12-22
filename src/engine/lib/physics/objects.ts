@@ -7,6 +7,7 @@ import { MOTION_PORT, paramMotion, type Registry } from '../../define';
 import { GROUP_IN } from '../../group';
 import { addNode, connect, setParam, uid } from '../../graph';
 import type { Edge, GraphDoc, NodeInstance } from '../../types';
+import { stretchOf } from '../gen-3d';
 import { DEFAULT_BODY, normalizeBodies } from './sim';
 import type { Vec3 } from './rotation';
 import { MAX_BODIES, type BodyKind, type BodySpec } from './types';
@@ -43,6 +44,8 @@ const GUESS = 'The size of your model is not known here, so a box of the default
 export function colliderFor(node: NodeInstance): Collider {
   const p = node.params;
   const s = Math.max(0.001, n(p, 'objectScale', 1));
+  // Scale X / Y / Z (only the 3D family has it; 1 elsewhere). The sizes below are per axis of the object.
+  const [kx, ky, kz] = stretchOf(p);
   const box = (w: number, h: number, d: number, note: string | null = null): Collider => ({ spec: { shape: 'box', size: [clampSize(w), clampSize(h), clampSize(d)] }, note });
   if (node.type === 'sdf-shape') {
     const r = n(p, 'radius', 0.5);
@@ -76,34 +79,40 @@ export function colliderFor(node: NodeInstance): Collider {
   if (node.type === 'object-3d') {
     // the 3D family's primitives fill a ball of radius about 0.95 (OBJECT_RADIUS in ui/lib/xform3d.ts), so 1.9 across
     const k = 1.9 * s;
+    const even = kx === ky && ky === kz;
+    // round bodies can only be one radius across (x and z): the larger of the two is used
+    const round = Math.max(kx, kz);
+    // A stretched ball is an ellipsoid, which the physics has no shape for: it bumps like a box around it (it then does not roll).
+    const ball = (r: number, note: string | null): Collider =>
+      even ? { spec: { shape: 'sphere', size: [clampSize(r * s * kx), 1, 1] }, note } : box(2 * r * s * kx, 2 * r * s * ky, 2 * r * s * kz, 'A stretched ball bumps like a box around it.');
     switch (p.shape ?? 'cube') {
       case 'cube':
-        return box(k, k, k);
+        return box(k * kx, k * ky, k * kz);
       case 'sphere':
-        return { spec: { shape: 'sphere', size: [clampSize(0.95 * s), 1, 1] }, note: null };
+        return ball(0.95, null);
       case 'cylinder':
-        return { spec: { shape: 'cylinder', size: [clampSize(0.7 * s), clampSize(k), 1] }, note: null };
+        return { spec: { shape: 'cylinder', size: [clampSize(0.7 * s * round), clampSize(k * ky), 1] }, note: null };
       case 'capsule':
-        return { spec: { shape: 'capsule', size: [clampSize(0.5 * s), clampSize(0.9 * s), 1] }, note: null };
+        return { spec: { shape: 'capsule', size: [clampSize(0.5 * s * round), clampSize(0.9 * s * ky), 1] }, note: null };
       case 'plane':
-        return box(k, 0.02 * s, k, 'A flat plane bumps like a thin box.');
+        return box(k * kx, 0.02 * s * ky, k * kz, 'A flat plane bumps like a thin box.');
       case 'octahedron':
-        return { spec: { shape: 'sphere', size: [clampSize(0.95 * s), 1, 1] }, note: 'Bumps like a ball of the same size.' };
+        return ball(0.95, 'Bumps like a ball of the same size.');
       case 'cone':
       case 'pyramid':
-        return box(1.4 * s, k, 1.4 * s, 'Bumps like a box around it.');
+        return box(1.4 * s * kx, k * ky, 1.4 * s * kz, 'Bumps like a box around it.');
       case 'torus':
-        return box(k, 0.6 * s, k, 'Bumps like a flat box around the ring.');
+        return box(k * kx, 0.6 * s * ky, k * kz, 'Bumps like a flat box around the ring.');
       default:
-        return box(k, k, k, GUESS);
+        return box(k * kx, k * ky, k * kz, GUESS);
     }
   }
-  if (node.type === 'model-3d') return box(1.9 * s, 1.9 * s, 1.9 * s, GUESS);
+  if (node.type === 'model-3d') return box(1.9 * s * kx, 1.9 * s * ky, 1.9 * s * kz, GUESS);
   // a splat scene: Fit to view puts its solid part inside a ball of radius about 0.95 (like the primitives), so bump like that ball. Without Fit the size of the file is not known.
   if (node.type === 'splat-3d' || node.type === 'splat-train') {
     return p.autoFit === false ? box(1.9 * s, 1.9 * s, 1.9 * s, GUESS) : { spec: { shape: 'sphere', size: [clampSize(0.95 * s), 1, 1] }, note: 'Bumps like a ball around the scan.' };
   }
-  return box(s, s, s, 'Shape not known: a box of the default size is used. Change it below.');
+  return box(s * kx, s * ky, s * kz, 'Shape not known: a box of the default size is used. Change it below.');
 }
 
 /** Where the object is now, as the start pose of its body. */

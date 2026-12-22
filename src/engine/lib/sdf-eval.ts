@@ -229,8 +229,10 @@ function evalNode(n: SdfNode, p: Vec3, picture: ImageValue | null | undefined): 
     }
     case 'move': {
       const s = Math.max(1e-4, n.scale);
-      const r = evalNode(n.child, toLocal(p, n.pos, rotOf(n), s), picture);
-      return { d: r.d * s, id: r.id };
+      const k = n.stretch ?? [1, 1, 1];
+      const q = toLocal(p, n.pos, rotOf(n), s);
+      const r = evalNode(n.child, [q[0] / k[0], q[1] / k[1], q[2] / k[2]], picture);
+      return { d: r.d * s * Math.min(...k), id: r.id };
     }
     case 'mod': {
       const m = modPoint(n, p);
@@ -265,7 +267,9 @@ export function sdfLeafDistances(root: SdfNode | null, p: Vec3, picture?: ImageV
         break;
       case 'move': {
         const s = Math.max(1e-4, n.scale);
-        go(n.child, toLocal(q, n.pos, rotOf(n), s), mult * s);
+        const k = n.stretch ?? [1, 1, 1];
+        const l = toLocal(q, n.pos, rotOf(n), s);
+        go(n.child, [l[0] / k[0], l[1] / k[1], l[2] / k[2]], mult * s * Math.min(...k));
         break;
       }
       case 'mod':

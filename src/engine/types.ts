@@ -664,6 +664,8 @@ export interface SdfCombineNode {
 }
 export interface SdfMoveNode {
   t: 'move';
+  /** Scale along the node's own X / Y / Z on top of `scale` (absent = 1). Not distance preserving, so distances are multiplied by the smallest. */
+  stretch?: Vec3;
   id: string;
   pos: Vec3;
   rot: Vec3;

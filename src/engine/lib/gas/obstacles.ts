@@ -10,7 +10,7 @@
  * Moving things do not drag the air (they only act as walls); thin meshes can leak. The result is kept per model value and box, so a
  * thing that does not move costs nothing after the first frame.
  */
-import type { ModelPart, ModelValue } from '../../types';
+import type { ModelPart, ModelValue, ProcessCtx } from '../../types';
 import type { GasGeo } from './looks';
 
 export const MAX_TRIANGLES = 20000;
@@ -154,3 +154,27 @@ export function solidGridOf(models: (ModelValue | null | undefined)[], geo: Box)
   return out;
 }
 const merged = new WeakMap<Float32Array, { parts: Float32Array[]; out: Float32Array }>();
+
+/** The `things` input of a gas node this frame: undefined when nothing solid is wired (the spec then has no solid cells), else the cells. */
+export function liveSolid(input: unknown, geo: Box): Float32Array | null | undefined {
+  const things = ([] as (ModelValue | null)[]).concat((input as ModelValue | ModelValue[] | null | undefined) ?? []);
+  return things.some((m) => !!m) ? solidGridOf(things, geo) : undefined;
+}
+
+/** The same for a "Cache simulation" job: pulls `things` frame by frame. Undefined when nothing is wired. */
+export async function jobSolid(job: ProcessCtx, geo: Box): Promise<((frame: number) => Promise<Float32Array | null>) | undefined> {
+  const modelsAt = async (frame: number): Promise<(ModelValue | null)[]> => {
+    const models: (ModelValue | null)[] = [];
+    for (let w = 0; w < MAX_THING_WIRES; w++) {
+      const pl = await job.pull('things', { frame, wire: w, quality: 'final' });
+      try {
+        models.push(pl.value as ModelValue | null);
+      } finally {
+        pl.release();
+      }
+    }
+    return models;
+  };
+  if (!(await modelsAt(0)).some((m) => !!m)) return undefined;
+  return async (frame) => solidGridOf(await modelsAt(frame), geo);
+}
