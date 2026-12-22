@@ -4,6 +4,25 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+## [0.90.0-beta.52] - 2026-12-22
+
+Hide parts of any layer with a mask, pack layers into groups, and walk around the rain.
+
+### Added
+- Layers: a **Mask** on any layer, also on an effect layer. Paint it, or use a shape, a gradient, a person, the subject, brightness or a color. A small picture of the mask sits next to the layer; tap it to change the mask, or invert, replace and remove it.
+- Layers: **Group with layer below** packs layers into one row with its own opacity, blend mode, mask and eye. Open shows the layers inside, Ungroup puts them back. Inside a group, blend modes and effect layers only see the layers of that group.
+- **Walk around the rain.** Drag on a Rain picture with the middle mouse button (phone: Orbit view, then one finger) and the picture stands up in 3D from its depth, with the rain falling around it. Best up to about 45 degrees, because a camera never saw the back. Relief (Advanced settings, once a camera is wired) sets how deep it is. A 3D Camera can be wired into Camera.
+- Behind people and things in that rain you see a soft guess of the wall or floor instead of black, and the picture's edge fades out. On a live camera it remembers what it really saw there.
+- The Preview label in the viewer says why the preview is small ("small view", "for speed", "low memory", "your choice") and opens Preview quality when tapped. The zoom hint and the 100% button now say Zoom.
+
+### Changed
+- **One menu bar in the desktop app.** On Windows and Linux the second bar (File, Edit, View, Phone, Window, Help) above the app's own menus is gone. What only it had is now in the app's menus: zoom, full screen, reload and developer tools in View; Phone link and Quit in File; Documentation and Source code in File > Help. The keys are the same. On a Mac it is the other way round: the bar at the top of the screen now holds the app's full File, Edit and View, and the window has no second set.
+- Phone: the brush bar of Roto Paint sits under the picture instead of over it.
+
+### Fixed
+- The automatic preview size no longer gets stuck at 25%: it grows back when there is room in the time budget, and it no longer shrinks when a smaller preview would not be faster (live depth and other model nodes cost the same at any size).
+- To Points: Pixel spacing no longer changes with the preview size.
+
 ## [0.90.0-beta.51] - 2026-12-22
 
 Draw on the picture: a new Draw node with a pen, shapes and an eraser. Import and save SVG files.
