@@ -47,6 +47,7 @@ import { Handles2D, MoveThisButton } from './Handles2D';
 import { CropHandles, ViewCropButton } from './CropHandles';
 import { cropEditStore, cropSelection } from './cropView';
 import { InDock, ToolDockProvider } from './toolDock';
+import { DepthGuessNotice } from './DepthGuessNotice';
 import { isKind2D } from './box2d';
 import { DRAW_TYPE, drawTarget } from './drawLogic';
 import { DrawTools, ShowDrawingButton } from './DrawTools';
@@ -824,6 +825,7 @@ export function Viewer() {
       <GameDriver />
 
     </div>
+    {!pageId && !gamePlaying && !emptyMsg && imageSize && <DepthGuessNotice />}
     <div ref={setDockEl} className="rs-viewer__dock" data-nodrag />
     </div>
     </ToolDockProvider>

@@ -10,6 +10,8 @@ import { useApp, useEd, usePlayer } from '../store/context';
 import { showTab } from './shellStore';
 import { micStatusLine } from '../lib/mic-status';
 import { missingInputs, summaryLine } from '../lib/guide';
+import { fedByLiveDepth } from '../lib/depthGuess';
+import { GUESS_SUMMARY, useDepthGuess } from '../lib/useDepthModel';
 
 /**
  * The graph as a list: nodes in evaluation order with their one-line summaries. For when wiring is not the task: tap selects, the
@@ -26,6 +28,8 @@ export function NodeList() {
   const project = useEd((s) => s.level.project);
   const errors = usePlayer((s) => s.errors);
   const audio = usePlayer((s) => s.audio);
+  const guess = useDepthGuess();
+  const graph = useEd((s) => s.graph);
   const ordered = useMemo(() => evaluationOrder(nodes, edges), [nodes, edges]);
   const wiredOf = useMemo(() => {
     const m = new Map<string, Set<string>>();
@@ -45,6 +49,7 @@ export function NodeList() {
       for (const [k, p] of Object.entries(def.params as Record<string, ParamDef>)) params[k] = n.params[k] ?? p.absent ?? p.default;
       const frames = clockOf(project).loopFrames;
       const line = summaryLine(def, params, wiredSet, { loop: !!project.loop, frames, fps: project.fps });
+      if (guess && !n.bypass && wiredSet.has('depth') && !missingInputs(def, wiredSet).length && fedByLiveDepth(graph, fullId(id), 'depth')) return GUESS_SUMMARY;
       return n.type === 'microphone' && !n.bypass && !missingInputs(def, wiredSet).length ? micStatusLine(line, audio.running, audio.micState) : line;
     } catch {
       return '';
