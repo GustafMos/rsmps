@@ -352,6 +352,7 @@ export class PlayerImpl implements Player {
     if (this.disposed || hidden === this.hidden) return;
     this.hidden = hidden;
     if (!hidden) {
+      if (this.playing) this.ctl.warmup(); // the first frames after a tab switch are slow and say nothing about the project
       this.scheduleFill(0);
       if (this.askedWhileHidden) {
         this.askedWhileHidden = false;
@@ -1713,7 +1714,7 @@ export class PlayerImpl implements Player {
       this.keyDirty = false;
       if (key !== this.key) {
         this.key = key;
-        this.ctl.warmup();
+        this.ctl.graphChanged();
         this.cache.clear();
         this.dirty = true;
       }
@@ -1851,7 +1852,9 @@ export class PlayerImpl implements Player {
         await this.gpu.device.queue.onSubmittedWorkDone().catch(() => undefined);
         if (this.perfOn) gpuWaitMs = performance.now() - waitFrom;
         const budget = 1000 / job.graph.project.fps;
-        this.ctl.report(performance.now() - started, budget, performance.now());
+        // Only a frame drawn at the governor's own size says something about that size (not a live edit's smaller one), and none drawn
+        // for a hidden page.
+        if (!this.hidden && Math.abs(job.proxy - this.ctl.proxy) < 1e-6) this.ctl.report(performance.now() - started, budget, performance.now());
       }
       if (this.perfOn && this.playing && !job.final) this.notePerf(job, { evalMs, decodeMs, gpuWaitMs, readbackMs, nodes: res.timings, cached: false });
     } else if (!stale) {
