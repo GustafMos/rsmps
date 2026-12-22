@@ -11,13 +11,15 @@
  * far), each keeping its own side's pixels, so turning opens a gap instead of stretching the skin. Every grid point has one near and one far
  * depth (CORNERS below), so cells that share an edge meet there: the near edge is smooth, not a saw of flat tiles. It also writes how far each pixel's surface
  * is from the camera. Behind it, what the camera never saw (backdrop.ts): a second, coarse relief kept just behind the real one, reaching past the picture's frame into a dim backdrop colour, with its own distances, so drops hide behind it too. (2) the drops, shaped as in the flat picture, their head and tail then carried into the world and hidden behind that surface.
+ * A ring covers the same patch of the picture as in the flat draw, and each of its corners takes the depth of the surface's slope at the
+ * landing point: from the own camera it looks the same, turned it lies on the relief.
  */
 import type { NodeGpu, CameraValue, ImageValue } from '../../types';
 import { cameraBasis, type V3 } from '../gen-camera';
 import { cameraRays } from '../node-camera';
 import { backdrop, backdropSize, BackdropMemory, type Backdrop } from './backdrop';
 import { RELIGHT_CAMERA } from '../relight';
-import { DRAW_COMMON, DROP_SHAPE, type RainLook, type RainRun } from './sim';
+import { DRAW_COMMON, DROP_SHAPE, RING_SHAPE, rainVertices, type RainLook, type RainRun } from './sim';
 
 const DIST = -RELIGHT_CAMERA.position[2];
 const TAN = Math.tan((RELIGHT_CAMERA.fov * Math.PI) / 360);
@@ -318,11 +320,12 @@ fn fs(in: Out) -> Surface {
 
 const DROPS = /* wgsl */ `${DRAW_COMMON}
 ${WORLD}
-struct V { size: vec2f, widthPx: f32, shutter: f32, color: vec4f, opacity: f32, grav: f32, pad0: f32, pad1: f32 }
+struct V { size: vec2f, widthPx: f32, shutter: f32, color: vec4f, opacity: f32, grav: f32, rings: f32, detail: f32 }
 @group(0) @binding(0) var<uniform> u: V;
 @group(0) @binding(1) var<storage, read> drops: array<Drop>;
 @group(0) @binding(2) var distTex: texture_2d<f32>;
 @group(0) @binding(3) var<uniform> c: C;
+@group(0) @binding(4) var depthTex: texture_2d<f32>;    // the depth the relief is drawn with
 
 struct Out {
   @builtin(position) clip: vec4f,
@@ -343,8 +346,37 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Out {
   let d = drops[ii];
   let kind = d.vel.z;
   let part = vi / 6u;
-  if (kind < 0.5 || (part > 0u && kind < 2.5)) { return o; }
+  if (kind < 0.5 || (part > 0u && kind < 2.5) || (part == 3u && u.rings <= 0.0) || (part > 3u && u.detail <= 0.0)) { return o; }
   let corner = array<vec2f, 6>(vec2f(0, -1), vec2f(1, -1), vec2f(0, 1), vec2f(0, 1), vec2f(1, -1), vec2f(1, 1))[vi % 6u];
+  if (part == 3u) {
+${RING_SHAPE}    // The surface it hit: the drop's own depth. The landing pixel itself may be the last one above the thing (on the top edge of an
+    // umbrella it shows the wall behind), so the slope is read from the first pixel below that is the thing.
+    let z0 = d.pos.z;
+    let bottom = i32(dims.y) - 1;
+    var on = at.y;
+    while (on < min(at.y + 6, bottom) && textureLoad(depthTex, vec2i(at.x, on), 0).r < z0 - 0.02) { on++; }
+    let under = textureLoad(depthTex, vec2i(at.x, on), 0).r;
+    let last = i32(dims.x) - 1;
+    let left = textureLoad(depthTex, vec2i(max(at.x - 6, 0), on), 0).r;
+    let right = textureLoad(depthTex, vec2i(min(at.x + 6, last), on), 0).r;
+    var across = (right - left) / 12.0;                              // per texel; a jump beside it is another thing: flat
+    if (abs(right - under) > ${JUMP} || abs(left - under) > ${JUMP}) { across = 0.0; }
+    let deeper = min(on + 12, bottom);
+    let down = clamp((textureLoad(depthTex, vec2i(at.x, deeper), 0).r - under) / f32(max(deeper - on, 1)), 0.0, 0.012);
+    let off = vec2f(corner.x * 2.0 - 1.0, corner.y * 0.34) * (grow + 2.0);
+    let q = (head + off) / u.size;
+    let step = off / u.size * dims;                                   // from the landing point, in texels
+    let zq = z0 + across * step.x + down * step.y;
+    let vq = view(world(q, zq).xyz);
+    if (vq.z < ${NEAR}) { return o; }
+    o.clip = project(vq);
+    o.local = vec2f(off.x, off.y / 0.34);
+    o.shape = vec3f(-1.0, grow, ringAlpha);
+    // lifted a little off the surface, as far as the flat draw lifts it
+    let lifted = view(world(q, zq + max(d.pos.z + 0.02 - z0, 0.02)).xyz).z;
+    o.far = vec2f(lifted, lifted);
+    return o;
+  }
 ${DROP_SHAPE}
   // into the world at the drop's own depth, and onto the camera's picture
   let at = world(head / u.size, z);
@@ -378,9 +410,10 @@ ${DROP_SHAPE}
 fn fs(in: Out) -> @location(0) vec4f {
   let len = in.shape.x;
   let rad = in.shape.y;
-  let cx = clamp(in.local.x, 0.0, len);
+  let cx = clamp(in.local.x, 0.0, max(len, 0.0));
   let dist = length(vec2f(in.local.x - cx, in.local.y));
   var a = clamp(rad - dist + 0.5, 0.0, 1.0) * in.shape.z;
+  if (len < 0.0) { a = clamp(1.4 - abs(dist - rad), 0.0, 1.0) * in.shape.z; }
   if (len > 1.0) { a *= mix(0.2, 1.0, cx / len); }
   // hidden behind the relief where that is nearer to the camera (the flat picture's soft edge, in world units)
   let unit = c.relief * c.height;
@@ -519,7 +552,7 @@ export function drawRain3d(gpu: NodeGpu, run: RainRun, depth: ImageValue, surfac
   const cam = uniforms(o, width, height, cols, rows);
   const camBuf = gpu.scratch(cam.data.byteLength, GPUBufferUsage.UNIFORM, 'rain camera');
   device.queue.writeBuffer(camBuf, 0, cam.data as Float32Array<ArrayBuffer>);
-  const lookData = new Float32Array([width, height, look.widthPx, look.shutter, look.color[0], look.color[1], look.color[2], look.color[3] ?? 1, look.opacity, look.gravity, 0, 0]);
+  const lookData = new Float32Array([width, height, look.widthPx, look.shutter, look.color[0], look.color[1], look.color[2], look.color[3] ?? 1, look.opacity, look.gravity, look.rings ?? 0, look.detail ?? 0]);
   const lookBuf = gpu.scratch(lookData.byteLength, GPUBufferUsage.UNIFORM, 'rain draw');
   device.queue.writeBuffer(lookBuf, 0, lookData);
   const dist = gpu.scratchTexture({ width, height, format: 'r32float', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING, label: 'rain distance' });
@@ -582,10 +615,11 @@ export function drawRain3d(gpu: NodeGpu, run: RainRun, depth: ImageValue, surfac
           { binding: 1, resource: { buffer: run.buffer } },
           { binding: 2, resource: gpu.view(dist) },
           { binding: 3, resource: { buffer: camBuf, size: cam.data.byteLength } },
+          { binding: 4, resource: gpu.view(relief.texture) },
         ],
       }),
     );
-    dp.draw(18, run.count);
+    dp.draw(rainVertices(look), run.count);
   }
   dp.end();
   device.queue.submit([enc.finish()]);

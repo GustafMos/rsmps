@@ -20,13 +20,14 @@ Live rain that lands on the real surfaces of a scene. Drops fall through the pic
 - **Amount**: Drops per second. A few thousand is a shower, 100000 and more is a downpour. Starts at 3500. At least 0.
 - **Slow motion**: How fast the rain runs. 1 is natural, lower is slow motion. Starts at 1. Goes from 0.05 to 1.
 - **Wind**: Blows the rain left (below 0) or right (above 0). Starts at 0. Goes from -1 to 1.
-- **Drop size**: How thick the drops are. Near drops look bigger than far ones. Starts at 2.4 pixels. Goes from 0.5 to 16.
-- **Streak** _(advanced)_: How long the streaks are. 0 is round drops. Starts at 1. Goes from 0 to 4.
+- **Drop size**: How thick the drops are. Near drops look bigger than far ones. Starts at 1.4 pixels. Goes from 0.5 to 16.
+- **Streak** _(advanced)_: How long the streaks are. 0 is round drops. Starts at 1.6. Goes from 0 to 4.
 - **Color** _(advanced)_: A color, starting at #dbe8ff.
-- **Opacity** _(advanced)_: Starts at 0.85. Goes from 0 to 1.
+- **Opacity** _(advanced)_: Starts at 0.6. Goes from 0 to 1.
 - **Catch light** _(advanced)_: Drops take the light of the picture around them: bright and coloured near lamps, faint in the dark. Starts at 0.7. Goes from 0 to 1.
 - **Rings** _(advanced)_: Rings spreading where drops hit ground that faces up. For wet streets and puddles. Starts at 0. Goes from 0 to 1.
 - **Splash** _(advanced)_: How many drops burst when they hit. The others run along the surface and drip off. Starts at 0.6. Goes from 0 to 1.
+- **Splash detail** _(advanced)_: Splashes and run-off break into fine, thin spray. 0 gives round beads. Starts at 1. Goes from 0 to 1.
 - **Grip** _(advanced)_: How much water clings. Higher runs off more slowly. Starts at 0.15. Goes from 0 to 1.
 - **Surface depth** _(advanced)_: How far behind a surface, in depth, rain still hits it. Rain farther back passes behind the thing. Starts at 0.35. Goes from 0.02 to 1.
 - **Farthest rain** _(advanced)_: Rain only falls from this depth (0 = far, black in the depth map)... Starts at 0. Goes from 0 to 1.
