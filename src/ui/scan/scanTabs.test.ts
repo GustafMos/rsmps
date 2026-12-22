@@ -66,7 +66,7 @@ describe('scan state per project', () => {
 describe('the scan progress bar', () => {
   const progress = (completed: number, total: number) => ({ names: [], states: [], completed, total, concurrency: 4 });
   it('counts photos while they are read', () => {
-    expect(scanBarState('Looking…', progress(3, 12))).toEqual({ percent: 25, text: 'Scanning 3 of 12 (4 at a time)' });
+    expect(scanBarState('Looking…', progress(3, 12))).toEqual({ percent: 25, text: 'Reading 3 of 12 photos…' });
   });
   it('does not stand at 100 % while the frames are still being put together', () => {
     const done = scanBarState('Looking…', progress(12, 12))!;

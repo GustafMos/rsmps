@@ -3,8 +3,8 @@ import sharp from 'sharp';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { planSheet, type SheetLayout } from './layout';
 import { renderPage } from './render';
-import { createRaster, type RasterImage } from './raster';
-import { scanPage } from './scan/page';
+import { createRaster, resizeRaster, type RasterImage } from './raster';
+import { scanPage as scanPageAny, type PageScanOptions } from './scan/page';
 import { assembleScan } from './scan/pipeline';
 import { estimateShift, makeFrames, meanAbsError, photograph, type PhotoOptions } from './testkit.test-util';
 
@@ -14,6 +14,9 @@ const FH = 72;
 const frames = makeFrames(N, FW, FH, 11);
 let sheet: SheetLayout;
 let pages: RasterImage[] = [];
+
+/** The older checks compare frames with the printed frame size, so they ask for it explicitly. */
+const scanPage = (img: RasterImage, name: string, index: number, o: PageScanOptions = {}) => scanPageAny(img, name, index, { size: 'printed', ...o });
 
 const stats: string[] = [];
 
@@ -156,6 +159,29 @@ describe('scan end to end', () => {
     expect(manual.report.layoutSource).toBe('manual');
     const out = assembleScan([manual]);
     evaluate('manual-layout', out, [...Array(12).keys()]);
+  }, 180000);
+
+  it('cuts native-size frames, one size for the whole scan, and reports the printed size', async () => {
+    const photos = [await shoot(0, { rotateDeg: 4, seed: 41 }), await shoot(1, { rotateDeg: -3, seed: 42 })];
+    const scans = photos.map((p, i) => scanPageAny(p, `n${i}.jpg`, i));
+    expect(scans[0].nativeSize).not.toBeNull();
+    expect(scans[0].nativeSize!.width).toBeGreaterThan(FW);
+    expect(Math.max(scans[0].nativeSize!.width, scans[0].nativeSize!.height)).toBeLessThanOrEqual(2048);
+    // pretend the second page's photo held a bit less detail: assembly brings it to the median page's size
+    const w = Math.round(scans[1].frames[0].image.width * 0.96);
+    const h = Math.round(scans[1].frames[0].image.height * 0.96);
+    const odd = { ...scans[1], frames: scans[1].frames.map((f) => ({ ...f, image: resizeRaster(f.image, w, h, 'area') })) };
+    const out = assembleScan([scans[0], odd]);
+    const sizes = new Set(out.frames.map((f) => `${f!.width}x${f!.height}`));
+    expect(sizes.size).toBe(1);
+    expect(out.report.frameWidthPx).toBe(out.frames[0]!.width);
+    expect(out.report.frameWidthPx).toBeGreaterThan(FW);
+    expect(out.report.printedFrameWidthPx).toBe(FW);
+    expect(out.report.printedFrameHeightPx).toBe(FH);
+    // the printed option keeps the strip's size
+    const printed = scanPageAny(photos[0], 'p.jpg', 0, { size: 'printed' });
+    expect(printed.nativeSize).toBeNull();
+    expect(printed.frames[0].image.width).toBe(FW);
   }, 180000);
 
   it('reproduces a lower-resolution photo too (1500x2000)', async () => {

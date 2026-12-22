@@ -304,7 +304,7 @@ describe('concurrency and memory planning', () => {
 
   it('is limited by the largest photos in the set', () => {
     const costs = [estimateJobBytes(4e6), estimateJobBytes(4e6), estimateJobBytes(25e6), estimateJobBytes(25e6)];
-    expect(concurrencyFor(costs, 4, 800 * MB)).toBe(2);
+    expect(concurrencyFor(costs, 4, 1000 * MB)).toBe(2);
   });
 });
 
