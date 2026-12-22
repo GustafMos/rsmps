@@ -31,6 +31,7 @@ import { fittedLength, loopMarks, validLoopLength } from '../../engine/lib/clock
 import { CutHandle, TransitionBlock, TransitionPanel, shadowedIds } from './TransitionParts';
 import { dragWindow, usePanelFrame } from './panel';
 import './timeline.css';
+import { IMPORT_EDIT_LIST_LABEL, pickEditList } from '../dialogs/openEditList';
 
 const TRACK_H_PHONE = 56;
 const HEAD_W = 120;
@@ -345,6 +346,8 @@ export function MediaEditor({ nodeId, onClose, sheet = false }: { nodeId: string
                 { label: 'Set project length to this edit', checked: setsLength, onClick: toggleLength },
                 { label: 'Fit to loop', checked: fitting, disabled: loop === undefined, reason: setsLength ? 'Set a Loop length in the transport first' : 'Turn on Set project length, then set a Loop length in the transport', onClick: toggleFit },
                 { label: 'Reset zoom', onClick: () => setPps(60) },
+                { sep: true },
+                { label: IMPORT_EDIT_LIST_LABEL, onClick: () => pickEditList(app, nodeId) },
               ]}
             />
           )}
@@ -440,14 +443,14 @@ export function MediaEditor({ nodeId, onClose, sheet = false }: { nodeId: string
                 })}
               </div>
             ))}
-            {edit.clips.length === 0 && <div className="rs-tl__empty" style={{ position: 'absolute', left: 0, right: 0, top: RULER + TRACK_H }}>{sheet ? 'Tap Add clip to put a picture or video here. Each one is added at the end.' : 'Drop files here or click Add clip. You can also wire pictures into the Clips input of this node (and sounds into Sounds): each one is added at the end.'}</div>}
+            {edit.clips.length === 0 && <div className="rs-tl__empty" style={{ position: 'absolute', left: 0, right: 0, top: RULER + TRACK_H }}>{sheet ? 'Tap Add clip to put a picture or video here. Each one is added at the end. To bring an edit from another editor: the … menu, Import edit list…' : 'Drop files here or click Add clip. You can also wire pictures into the Clips input of this node (and sounds into Sounds): each one is added at the end. An edit from another editor: Add clip, then Import edit list…'}</div>}
             <div className="rs-tl__end" style={{ left: end * pps }} title="End of the edit" />
             <div ref={head} className="rs-tl__playhead" />
             <div ref={insert} className="rs-tl__insert" />
           </div>
         </div>
       </div>}
-      {adding && <AddPicker title="Add clip" groups={PICTURE_GROUPS} accept="image/*,video/*" emptyText="No pictures or videos in this project yet. Import one from your device." anchor={sheet ? null : adding.anchor} onPick={addClipFrom} onClose={() => setAdding(null)} />}
+      {adding && <AddPicker title="Add clip" groups={PICTURE_GROUPS} accept="image/*,video/*" emptyText="No pictures or videos in this project yet. Import one from your device." anchor={sheet ? null : adding.anchor} onPick={addClipFrom} extra={sheet ? undefined : { label: IMPORT_EDIT_LIST_LABEL, onClick: () => { setAdding(null); pickEditList(app, nodeId); } }} onClose={() => setAdding(null)} />}
       {!collapsed && popClip && (
         <div className="rs-tl__pop" style={sheet ? { left: 8, right: 8, bottom: 8, width: 'auto' } : { right: 12, top: 36 }} onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
           <div className="rs-caps"><span>{popClip.name ?? 'Clip'}</span><button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={() => setPop(null)} aria-label="Close"><Icon name="close" size={12} /></button></div>

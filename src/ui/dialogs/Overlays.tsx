@@ -21,6 +21,7 @@ import { SettingsDialog } from '../settings/SettingsDialog';
 import { ConfirmHost, SaveNodeDialog } from './GroupDialogs';
 import { MakeNodeDialog } from './MakeNodeDialog';
 import { UpgradeDialog } from '../upgrade/UpgradeDialog';
+import { EditListDialog } from './EditListDialog';
 
 export function DialogHost() {
   return (
@@ -62,6 +63,8 @@ function DialogSwitch() {
       return <SettingsDialog />;
     case 'upgrade':
       return <UpgradeDialog />;
+    case 'editList':
+      return <EditListDialog />;
     case 'blankSheets':
       return <BlankSheetsDialog />;
     default:

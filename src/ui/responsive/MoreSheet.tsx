@@ -18,6 +18,7 @@ import { useSelector } from '../store/createStore';
 import { pluginHost } from '../../io/plugin-host';
 import { usePluginHost } from '../plugins/hooks';
 import { pageIcon } from '../plugins/PageHost';
+import { IMPORT_EDIT_LIST_LABEL, pickEditList } from '../dialogs/openEditList';
 
 function Row({ icon, label, hint, onClick, href }: { icon: IconName; label: string; hint?: string; onClick?: () => void; href?: string }) {
   const body = (
@@ -126,6 +127,7 @@ export function MoreSheet() {
         {isDesktop() && <Row icon="camera" label="Camera & mic for other apps…" hint="Zoom, Discord, OBS" onClick={() => openFeature('vcam')} />}
         <Row icon="open" label="Open file in a new tab…" onClick={() => ed.openFileTab()} />
         <Row icon="plus" label="Import files…" hint="photos, video, sound, 3D" onClick={() => pickAndImportFiles(app)} />
+        <Row icon="open" label={IMPORT_EDIT_LIST_LABEL} hint="EDL, XML, OTIO" onClick={() => pickEditList(app)} />
         <Row icon="save" label="Save…" onClick={() => ed.saveFile()} />
       </Group>
       <Group title="Export">

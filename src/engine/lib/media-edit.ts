@@ -39,6 +39,11 @@ export interface EditClip {
   /** Label shown on the block (the source node's title). */
   name?: string;
   mute?: boolean;
+  /**
+   * Audio only: takes the file of its source node once one is chosen (an imported edit list whose file was missing). The source node is the
+   * one wired into `sounds` as `source`, else the one of the linked picture clip. Silent meanwhile.
+   */
+  waits?: true;
 }
 
 /**
@@ -97,6 +102,7 @@ export function normalizeEdit(raw: unknown): MediaEdit {
     if (typeof r.link === 'string' && r.link) c.link = r.link;
     if (typeof r.name === 'string' && r.name) c.name = r.name;
     if (r.mute === true) c.mute = true;
+    if (kind === 'audio' && r.waits === true && !c.asset) c.waits = true;
     clips.push(c);
   }
   const out: MediaEdit = { clips };
@@ -322,7 +328,7 @@ export interface SoundClip {
  */
 export function soundClips(edit: MediaEdit): SoundClip[] {
   const fades = resolveFades(edit);
-  const list: SoundClip[] = edit.clips.filter((c) => c.kind === 'audio' && !c.mute).map((c) => ({ clip: c, fades: fades.get(c.id)! }));
+  const list: SoundClip[] = edit.clips.filter((c) => c.kind === 'audio' && !c.mute && !c.waits).map((c) => ({ clip: c, fades: fades.get(c.id)! }));
   const byId = new Map(edit.clips.map((c) => [c.id, c]));
   for (const { tr, outgoing, incoming, cut, lo } of resolveTransitions(edit)) {
     const half = tr.duration / 2;
@@ -510,6 +516,8 @@ export interface SourceInfo {
   assetIn?: number;
   /** The asset has a sound track. */
   hasAudio?: boolean;
+  /** The file the source node holds, whatever its kind (for clips that wait for one, see `EditClip.waits`). */
+  file?: { id: string; hasAudio: boolean };
   /**
    * The source is a sequence of shots (Stop Motion): one cut per part, in order. `start` and `duration` are seconds of the SOURCE's own
    * time, so each cut shows `in = start` for `duration`.
