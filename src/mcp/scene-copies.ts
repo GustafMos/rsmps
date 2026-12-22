@@ -70,7 +70,9 @@ export function arrayNode(b: Build, name: string, def: PartDef, at: string, shap
   // Model Array stands a copy's middle on the spot: with one shape its own origin goes there instead, as written
   const shift = shapes.length === 1 ? [(boxes[0].min[0] + boxes[0].max[0]) / 2, (boxes[0].min[2] + boxes[0].max[2]) / 2] : [0, 0];
   const rows = spots.rows.map(([x, y, z, t, s]) => [r4((x as number) + shift[0]), r4(y as number), r4((z as number) + shift[1]), Array.isArray(t) ? t.map(r4) : r4(t as number), r4(s as number)]);
-  const vary = c.vary ?? 0;
+  const v = typeof c.vary === 'object' ? c.vary : null;
+  const all = typeof c.vary === 'number' ? c.vary : 0;
+  const palette = Object.entries(v?.colors ?? {}).map(([k, l]) => `${k}: ${l.join(', ')}`).join('\n');
   const params: ArrayParams = {
     layout: 'list',
     count: 1,
@@ -88,9 +90,10 @@ export function arrayNode(b: Build, name: string, def: PartDef, at: string, shap
     areaDepth: 0,
     minDistance: 0,
     list: JSON.stringify(rows),
-    turnVariety: spots.scatter ? 1 : vary,
-    sizeVariety: vary,
-    colorVariety: vary * 0.4,
+    turnVariety: v?.turn !== undefined ? v.turn / 180 : spots.scatter ? 1 : all,
+    sizeVariety: v ? (v.size ?? 0) : all,
+    colorVariety: v ? (v.color ?? 0) : all * 0.4,
+    heightVariety: v?.height ?? 0,
     seed: c.seed ?? 1,
     order: shapes.length > 1 ? 'random' : 'turn',
     lean: c.lean ?? 0,
@@ -105,6 +108,7 @@ export function arrayNode(b: Build, name: string, def: PartDef, at: string, shap
   // the "off" values are not written: the node's own defaults say off
   if (c.lowest === undefined && surface?.shore == null) delete given.lowest;
   if (c.highest === undefined) delete given.highest;
+  if (palette) given.palette = palette;
   const node = addNode(b, `${name}_copies`, 'model-array', given);
   const made = placeCopies(params, boxes, surface && !surface.estimated ? surfaceHeight(surface.parts) : null);
   b.copies.set(node.id, made);

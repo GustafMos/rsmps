@@ -2,11 +2,23 @@
  * The `make_scene` request: its shape, its checks (every problem at once, each with its place) and "change": a new request merged into a
  * saved one. PURE. What a part turns into is scene-build.ts, the stage around the parts is scene-stage.ts.
  */
+import { hexRgb } from '../engine/lib/array-palette';
 import { CLOUD_LOOKS, type CloudLook } from '../engine/lib/environment/clouds';
 import type { Look } from './looks';
 
 export type V3 = [number, number, number];
 export type View = 'front' | 'threeQuarter' | 'side' | 'top';
+
+export interface VaryDef {
+  /** 0..1 shade, size and height; turn in degrees. */
+  color?: number;
+  size?: number;
+  turn?: number;
+  height?: number;
+  /** Part name -> colors, one of which each copy takes. */
+  colors?: Record<string, string[]>;
+}
+export const VARY_KEYS = ['color', 'size', 'turn', 'height', 'colors'] as const;
 
 export interface Copies {
   /** [x, y, z, turn, size]; turn is degrees about the upright or [x, y, z]. */
@@ -15,7 +27,8 @@ export interface Copies {
   area?: [number, number];
   gap?: number;
   seed?: number;
-  vary?: number;
+  /** One number for everything, or each kind of difference on its own. */
+  vary?: number | VaryDef;
   row?: number;
   step?: number[];
   grid?: [number, number];
@@ -282,6 +295,15 @@ export function checkRequest(input: SceneInput): string[] {
       if (p.copies !== undefined) {
         unknown(p.copies, COPY_KEYS, `${here}.copies`);
         const c = p.copies;
+        const v = c?.vary;
+        if (isObj(v)) {
+          const here2 = `${here}.copies.vary`;
+          unknown(v, VARY_KEYS, here2);
+          const o = v as VaryDef;
+          for (const k of ['color', 'size', 'height'] as const) if (o[k] !== undefined && !(typeof o[k] === 'number' && o[k]! >= 0 && o[k]! <= 1)) errors.push(`${here2}.${k}: 0 to 1`);
+          if (o.turn !== undefined && !(typeof o.turn === 'number' && o.turn >= 0 && o.turn <= 180)) errors.push(`${here2}.turn: degrees either way, 0 to 180`);
+          if (o.colors !== undefined && !(isObj(o.colors) && Object.values(o.colors).every((l) => Array.isArray(l) && l.length && l.every((x) => typeof x === 'string' && hexRgb(x))))) errors.push(`${here2}.colors: {"part name": ["#c0392b", "#f3d9b1"], ...}`);
+        } else if (v !== undefined && !(typeof v === 'number' && v >= 0 && v <= 1)) errors.push(`${here}.copies.vary: 0 to 1, or {${VARY_KEYS.join(', ')}}`);
         const forms = (['list', 'scatter', 'row', 'grid', 'ring'] as const).filter((k) => c?.[k] !== undefined);
         if (forms.length !== 1) errors.push(`${here}.copies: give one of list, scatter, row, grid, ring`);
         if (c?.list !== undefined && !(Array.isArray(c.list) && c.list.length && c.list.every((r) => Array.isArray(r) && r.length >= 3 && r.length <= 5 && r.every((x, i) => Number.isFinite(x) || (i === 3 && vec(x)))))) errors.push(`${here}.copies.list: rows of [x, y, z] (turn, as degrees or [x, y, z], and size may follow)`);

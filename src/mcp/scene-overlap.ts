@@ -231,10 +231,11 @@ interface Placed extends Leaf {
 function placedLeaf(l: Leaf): Placed {
   const m = l.part.matrix;
   const solid = solidOf(l.part.mesh);
-  const s2 = m[0] * m[0] + m[1] * m[1] + m[2] * m[2] || 1;
+  // a copy may be stretched along its own up axis (Height variety): each column has its own length
+  const s2 = [0, 4, 8].map((c) => m[c] * m[c] + m[c + 1] * m[c + 1] + m[c + 2] * m[c + 2] || 1);
   const inverse = (p: number[]) => {
     const d = [p[0] - m[12], p[1] - m[13], p[2] - m[14]];
-    return [0, 1, 2].map((c) => (m[c * 4] * d[0] + m[c * 4 + 1] * d[1] + m[c * 4 + 2] * d[2]) / s2);
+    return [0, 1, 2].map((c) => (m[c * 4] * d[0] + m[c * 4 + 1] * d[1] + m[c * 4 + 2] * d[2]) / s2[c]);
   };
   const lo = [Infinity, Infinity, Infinity];
   const hi = [-Infinity, -Infinity, -Infinity];
@@ -242,7 +243,7 @@ function placedLeaf(l: Leaf): Placed {
     const q = applyPoint(m, [0, 1, 2].map((i) => ((k >> i) & 1 ? solid.tree.hi[i] : solid.tree.lo[i])));
     for (let i = 0; i < 3; i++) (lo[i] = Math.min(lo[i], q[i])), (hi[i] = Math.max(hi[i], q[i]));
   }
-  const scale = Math.sqrt(s2);
+  const scale = Math.sqrt(Math.min(...s2));
   return { ...l, solid, scale, inverse, lo, hi, size: Math.max(...[0, 1, 2].map((i) => solid.tree.hi[i] - solid.tree.lo[i])) * scale };
 }
 

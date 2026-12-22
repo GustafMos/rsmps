@@ -12,6 +12,7 @@ import { pathTangentAt } from '../engine/lib/path';
 import { upOnPath } from '../engine/lib/path-follow';
 import { fract } from '../engine/lib/num';
 import { applyPoint, movePart, partsBox } from '../engine/lib/place-parts';
+import { hexRgb } from '../engine/lib/array-palette';
 import { buildRecipe } from '../engine/lib/recipe';
 import { spinPhase } from '../engine/lib/gen-common';
 import { groupMatrix, type GroupParams } from '../engine/nodes/mesh3d/group-3d.node';
@@ -99,6 +100,8 @@ export interface Build {
   followers: Map<string, { value: PathValue; params: RideParams }>;
   local: Map<string, ModelPart[]>;
   copies: Map<string, { shape: number; matrix: number[] }[]>;
+  /** Every 3D Modeler's id -> the part names it is drawn under (its own and its groups'), for copies' Color choices. */
+  names: Map<string, Set<string>>;
   outs: Map<string, { name: string; turns: boolean }>;
   materials: Map<string, string>;
   /** Every recipe shape node: how much its part is resized, and whether many of it are drawn (for `roundEnough`). */
@@ -106,7 +109,7 @@ export interface Build {
 }
 
 export function newBuild(ctx: ToolCtx, input: SceneInput, measure: Measure, reserved: string[]): Build {
-  return { ctx, input, nodes: [], wires: [], ids: new Set(reserved), errors: [], warnings: [], measure, lamps: [], lights: { ...(input.lights ?? {}) }, circles: new Set(), rides: new Map(), followers: new Map(), local: new Map(), copies: new Map(), outs: new Map(), materials: new Map(), recipes: [] };
+  return { ctx, input, nodes: [], wires: [], ids: new Set(reserved), errors: [], warnings: [], measure, lamps: [], lights: { ...(input.lights ?? {}) }, circles: new Set(), rides: new Map(), followers: new Map(), local: new Map(), copies: new Map(), names: new Map(), outs: new Map(), materials: new Map(), recipes: [] };
 }
 
 export function newId(b: Build, want: string): string {
@@ -401,6 +404,8 @@ async function place(b: Build, level: Level, name: string, def: PartDef, at: str
         if (shapes.length > 1) for (const s of shapes) b.wires.push(`${s.out}.model -> ${a.node.id}.model`);
         else b.wires.push(`${out}.model -> ${a.node.id}.model`);
         if (surface) b.wires.push(`${surface.out}.model -> ${a.node.id}.surface`);
+        const colors = typeof def.copies?.vary === 'object' ? def.copies.vary.colors : undefined;
+        if (colors) nameParts(b, a.node.id, Object.keys(colors), `${at}.copies.vary.colors`);
         out = a.node.id;
         array = a.node;
         parts = a.parts;
@@ -572,6 +577,19 @@ function makeRide(b: Build, name: string, d: PathDef, wheels: ReturnType<typeof 
   return r;
 }
 
+/** Color choices go by part name: the 3D Modelers of the named parts get that name, so Model Array can tell them apart. */
+function nameParts(b: Build, array: string, keys: string[], at: string): void {
+  const under = modelersInto(b, array);
+  const known = [...new Set(under.flatMap((id) => [...(b.names.get(id) ?? [])]))];
+  const found = keys.map((key) => ({ key, ids: under.filter((id) => [...(b.names.get(id) ?? [])].some((n) => n.toLowerCase() === key.toLowerCase())) }));
+  const wrong = found.filter((f) => !f.ids.length && f.key !== '*' && !hexRgb(f.key)).map((f) => f.key);
+  if (wrong.length) b.errors.push(`${at}: no part is called ${wrong.join(', ')}. Parts of these copies: ${known.join(', ')} ("*" means every part).`);
+  // the closest name wins: "walls" over the whole house
+  for (const f of found.sort((x, y) => y.ids.length - x.ids.length)) {
+    for (const node of b.nodes) if (f.ids.includes(node.id)) node.params = { ...node.params, partName: f.key };
+  }
+}
+
 /** The shapes copies choose from: each part named by `use` (several), else the part's own content. */
 function shapesOfUse(level: Level, def: PartDef, parts: ModelPart[]): { out: string; parts: ModelPart[] }[] {
   const names = [def.use ?? []].flat();
@@ -579,10 +597,22 @@ function shapesOfUse(level: Level, def: PartDef, parts: ModelPart[]): { out: str
   return names.map((n) => level.contents.get(n)!).filter(Boolean);
 }
 
+/** The 3D Modelers whose shapes reach a node's 3D Model output. */
+export function modelersInto(b: Build, out: string, seen = new Set<string>()): string[] {
+  if (seen.has(out)) return [];
+  seen.add(out);
+  if (b.nodes.find((n) => n.id === out)?.type === 'modeler-3d') return [out];
+  return b.wires.flatMap((w) => {
+    const [from, to] = w.split('->').map((s) => s.trim().split('.'));
+    return to[0] === out && (to[1] === 'model' || to[1] === 'models') ? modelersInto(b, from[0], seen) : [];
+  });
+}
+
 /** The content of a part before it is placed: a shape, land, a model node, a group, or another part's content. */
 async function content(b: Build, level: Level, name: string, def: PartDef, at: string): Promise<Content | null> {
   const made = await contentOf(b, level, name, def, at);
   if (made) level.contents.set(name, made);
+  if (made) for (const id of modelersInto(b, made.out)) b.names.set(id, (b.names.get(id) ?? new Set()).add(name));
   // a shape, land or model node: its own parts (groups and arrays are walked)
   const node = made && b.nodes.find((n) => n.id === made.out);
   if (node && node.type !== 'group-3d' && node.type !== 'model-array') b.local.set(node.id, made!.parts);
@@ -643,7 +673,10 @@ async function useContent(b: Build, level: Level, name: string, def: PartDef, at
     if (def.look !== undefined) {
       // another look: the shape is made again with it
       const c = await inChain(b, level, n, source, `${at}.use`, () => content(b, level, `${name}_${n}`, { ...source, look: def.look }, at));
-      if (c) found.push(c);
+      if (c) {
+        for (const id of modelersInto(b, c.out)) b.names.get(id)?.add(n);
+        found.push(c);
+      }
       continue;
     }
     let c = own ? level.contents.get(n) : undefined;
