@@ -1,6 +1,9 @@
 import { defineNode } from '../../define';
+import { publishView } from '../../lib/live-view';
+import { LENS_NOTE } from '../../lib/node-camera';
+import { drawRain3d, ownRainCamera } from '../../lib/rain-depth/draw3d';
 import { drawRain, rainRun } from '../../lib/rain-depth/sim';
-import type { ImageValue } from '../../types';
+import type { CameraValue, ImageValue } from '../../types';
 
 /**
  * Rain: drops that fall through the picture and land on the real surfaces of a depth map (lib/rain-depth/sim.ts). One compute pass per
@@ -41,15 +44,16 @@ export default defineNode({
     steps: [
       'Add it. Rain already falls and splashes on a floor.',
       'Wire your picture or camera into Picture, and its Live Depth into Depth so the rain lands on things. Or right-click the picture and pick "Rain in this scene".',
-      'Amount is how hard it rains. Wind blows it sideways. Turn Slow motion down to watch the drops.',
-      'Want rain only near or only far? Open Advanced settings and set Farthest rain and Nearest rain.',
+      'Amount is how hard it rains, Wind blows it sideways. Farthest and Nearest rain (Advanced settings) keep it near or far.',
+      'To look around it, drag on the picture with the middle mouse button. On a phone, press Orbit view, then drag.',
     ],
     seeAlso: ['depth-live', 'depth-ai', 'simulate-points'],
   },
-  keywords: ['rain', 'rainfall', 'weather', 'storm', 'drops', 'drizzle', 'downpour', 'umbrella', 'depth', 'splash', 'live', 'particles'],
+  keywords: ['rain', 'rainfall', 'weather', 'storm', 'drops', 'drizzle', 'downpour', 'umbrella', 'depth', 'splash', 'live', 'particles', '3d', 'orbit', 'camera', 'turn around', 'look around', 'relief'],
   inputs: {
     image: { type: 'image', label: 'Picture' },
     depth: { type: 'image', label: 'Depth' },
+    camera: { type: 'camera', label: 'Camera', visibleIf: (p) => p.__advanced === true },
   },
   outputs: {
     image: { type: 'image', label: 'Image' },
@@ -71,6 +75,7 @@ export default defineNode({
     zFar: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Farthest rain', group: 'Depth spread', hint: 'Rain only falls from this depth (0 = far, black in the depth map)...' },
     zNear: { advanced: true, type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Nearest rain', group: 'Depth spread', hint: '...to this one (1 = right at the camera, white).' },
     gravity: { advanced: true, type: 'number', default: 1, min: 0.2, max: 3, step: 0.01, label: 'Gravity', group: 'Motion', hint: 'How heavily the drops fall.' },
+    relief: { advanced: true, type: 'number', default: 0.6, min: 0, max: 2, step: 0.01, label: 'Relief', group: '3D view', hint: 'How far things stand out from each other when you look from the side.', visibleIf: (p) => !!(p.__wired as string[] | undefined)?.includes('camera') },
     seed: { advanced: true, type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Seed', group: 'Motion', hint: 'Another number gives another arrangement of drops.' },
     maxDrops: { advanced: true, type: 'number', default: 400000, min: 1000, max: 1000000, softMax: 500000, step: 1000, integer: true, label: 'Max drops', group: 'Motion', hint: 'The most drops kept at once. Lower it if a slow device stutters.' },
   },
@@ -90,25 +95,36 @@ export default defineNode({
     const loopFrames = t.loop ? Math.max(1, Math.round(t.loopSeconds * t.fps)) : 0;
     const run = rainRun(gpu, ctx.path, Math.round(p.maxDrops));
     const rain = gpu.alloc(out.width, out.height, out.unit, 'rgba8unorm');
+    // through a wired camera: the picture stands as a relief and the drops fall in it (draw3d.ts). The drops themselves are the same.
+    const wired = ctx.in.camera as CameraValue | null;
+    // for the viewer's Orbit view only: where to start from
+    publishView(ctx.path, wired ? null : ownRainCamera(out.width, out.height), [0, 0, 0]);
+    const relief = wired ? gpu.alloc(out.width, out.height, out.unit, 'rgba8unorm') : null;
     await run.ensure(
       { amount: p.amount, wind: p.wind, gravity: p.gravity, splash: p.splash, grip: p.grip, zFar: p.zFar, zNear: p.zNear, thick: p.thickness, seed: p.seed, maxDrops: p.maxDrops },
       { frame: t.frame, fps: t.fps, speed: p.speed, loopFrames },
       depth.texture,
       aspect,
       ctx.inputSignature('depth', { ignoreLiveTick: true }),
-      () => drawRain(gpu, run, depth.texture, rain, { widthPx: p.size, shutter: SHUTTER * p.streak * (0.25 + 0.75 * p.speed), color: p.color as number[], opacity: p.opacity, gravity: p.gravity }),
+      () => {
+        const look = { widthPx: p.size, shutter: SHUTTER * p.streak * (0.25 + 0.75 * p.speed), color: p.color as number[], opacity: p.opacity, gravity: p.gravity };
+        if (!wired) return drawRain(gpu, run, depth.texture, rain, look);
+        if (drawRain3d(gpu, run, depth, relief!, rain, look, { camera: wired, relief: p.relief, pic: pic ?? null })) ctx.note(LENS_NOTE);
+      },
     );
     gpu.recycle(depth);
+    const under = relief ?? pic;
     const image = gpu.pass({
-      label: pic ? 'rain-over' : 'rain-on-black',
+      label: under ? 'rain-over' : 'rain-on-black',
       size: out,
-      textures: pic ? { rainTex: rain, pic } : { rainTex: rain },
+      textures: under ? { rainTex: rain, pic: under } : { rainTex: rain },
       wgsl: /* wgsl */ `fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let r = textureSampleLevel(rainTex, smpNearest, uv, 0.0);
-  let b = ${pic ? 'textureSampleLevel(pic, smp, uv, 0.0)' : 'vec4f(0.0, 0.0, 0.0, 1.0)'};
+  let b = ${under ? 'textureSampleLevel(pic, smp, uv, 0.0)' : 'vec4f(0.0, 0.0, 0.0, 1.0)'};
   return r + b * (1.0 - r.a);
 }`,
     });
+    if (relief) gpu.recycle(relief);
     if (ctx.wants('rain')) return { image, rain };
     gpu.recycle(rain);
     return { image };
