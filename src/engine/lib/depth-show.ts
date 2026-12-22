@@ -2,6 +2,7 @@
  * Showing a small model depth map at picture size, shared by AI Depth and Live Depth: edge-guided enlarging, the level remap,
  * and the quick stand-in both show before their model can run.
  */
+import { fitTo } from './mask-util';
 import { depthHeuristicDefaults, renderDepthHeuristic, type DepthHeuristicCtx } from './depth-heuristic';
 import type { ImageValue, NodeGpu } from '../types';
 
@@ -110,9 +111,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   return out;
 }
 
-/** A stored / fresh 0..1 depth texture at the picture's size: edge snapped to the picture when `edge` is above 0, else plainly enlarged. */
-export function enlargeDepth(gpu: NodeGpu, tex: { texture: GPUTexture }, meta: { w: number; h: number }, src: ImageValue, p: { edge: number; edgeReach: number }): ImageValue {
-  if (p.edge > 0) return refine(gpu, tex, meta, src, p);
+/** A depth texture stretched to the picture's size, smooth. */
+function stretch(gpu: NodeGpu, tex: { texture: GPUTexture }, src: ImageValue): ImageValue {
   return gpu.pass({
     label: 'ai depth enlarge',
     size: src,
@@ -124,6 +124,19 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   return vec4f(v, v, v, 1.0);
 }`,
   });
+}
+
+/**
+ * A stored / fresh 0..1 depth texture at the picture's size: edge snapped to the picture when `edge` is above 0, else plainly enlarged.
+ * With `snapLong` the snapping runs at most at that long side and the rest is a plain stretch (for live use: it costs 81 reads a pixel).
+ */
+export function enlargeDepth(gpu: NodeGpu, tex: { texture: GPUTexture }, meta: { w: number; h: number }, src: ImageValue, p: { edge: number; edgeReach: number; snapLong?: number }): ImageValue {
+  if (!(p.edge > 0)) return stretch(gpu, tex, src);
+  if (!p.snapLong || Math.max(src.width, src.height) <= p.snapLong) return refine(gpu, tex, meta, src, p);
+  const snapped = refine(gpu, tex, meta, fitTo(gpu, src, p.snapLong), p);
+  const out = stretch(gpu, snapped, src);
+  gpu.recycle(snapped);
+  return out;
 }
 
 /** The stand-in: the quick estimate from Depth from Image (shared code, its default cues). The caller applies its own levels. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { normaliseDepth, robustRange } from './depth-ai-math';
-import { steadyDepth, type LiveDepthState } from './depth-live-math';
+import { depthLine, fitLive, steadyDepth, type LiveDepthState } from './depth-live-math';
 
 const W = 32;
 const H = 16;
@@ -43,5 +43,27 @@ describe('steadyDepth', () => {
     }
     const small = { data: Float32Array.from({ length: 16 }, (_, i) => i), width: 4, height: 4 };
     expect(gap(steadyDepth(start, small, opts(1033)).depth, own(small))).toBeLessThan(1e-6);
+  });
+});
+
+describe('fitLive', () => {
+  it('gives the line steadyDepth draws, so a shader can apply it to the raw output', () => {
+    const past = steadyDepth(null, ramp(), opts(0));
+    const next = ramp(2, 1, true);
+    const fit = fitLive(past, next.data, next, opts(33));
+    const { gain, offset } = depthLine(fit);
+    const want = steadyDepth(past, next, opts(33));
+    const line = next.data.map((v, i) => {
+      const d = Math.min(1, Math.max(0, v * gain + offset));
+      return d + (past.depth[i] - d) * fit.keep;
+    });
+    expect(gap(line, want.depth)).toBeLessThan(1e-5);
+    expect(gap(fit.ref, want.ref)).toBe(0);
+  });
+
+  it('uses no past of another size or another number of samples', () => {
+    const past = steadyDepth(null, ramp(), opts(0));
+    expect(fitLive(past, ramp().data, { width: W, height: H + 1 }, opts(33)).keep).toBe(0);
+    expect(fitLive(past, ramp().data.slice(0, 64), { width: W, height: H }, opts(33)).keep).toBe(0);
   });
 });

@@ -11,19 +11,60 @@ afterEach(() => {
 });
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** The model's channel mean as one compute pass: stands for a model that runs on the card. */
+const MEAN = `
+@group(0) @binding(0) var<storage, read> a: array<f32>;
+@group(0) @binding(1) var<storage, read_write> o: array<f32>;
+@compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3u) {
+  let n = arrayLength(&o);
+  if (id.x < n) { o[id.x] = (a[id.x] + a[n + id.x] + a[2u * n + id.x]) / 3.0; }
+}`;
+function meanOnCard(device: GPUDevice, input: GPUBuffer, width: number, height: number) {
+  const out = device.createBuffer({ size: width * height * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+  const pipeline = device.createComputePipeline({ layout: 'auto', compute: { module: device.createShaderModule({ code: MEAN }), entryPoint: 'main' } });
+  const bind = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: input } }, { binding: 1, resource: { buffer: out } }] });
+  const enc = device.createCommandEncoder();
+  const pass = enc.beginComputePass();
+  pass.setPipeline(pipeline);
+  pass.setBindGroup(0, bind);
+  pass.dispatchWorkgroups(Math.ceil((width * height) / 64));
+  pass.end();
+  device.queue.submit([enc.finish()]);
+  return { buffer: out, width, height, type: 'float32' as const, dispose: () => out.destroy() };
+}
+
 /** Call 1: near on the right. Later calls: near on the left, and held back until released. */
-function fake(ready = true) {
-  const f = { calls: 0, release: () => {} };
+function fake(ready = true, card: 'none' | 'works' | 'refuses' = 'none') {
+  const f = { calls: 0, cpuCalls: 0, cardCalls: 0, release: () => {} };
   const gate = new Promise<void>((r) => (f.release = r));
+  const wait = async () => {
+    const call = ++f.calls;
+    if (call > 1) await gate;
+    return call;
+  };
   const service: DepthAiService = {
     modelReady: async () => ready,
     open: async () => ({
       provider: 'fake',
       infer: async () => {
-        const call = ++f.calls;
-        if (call > 1) await gate;
+        f.cpuCalls++;
+        const call = await wait();
         return { data: Float32Array.from({ length: 32 }, (_, i) => (call === 1 ? i % 8 : 7 - (i % 8))), width: 8, height: 4 };
       },
+      ...(card === 'none'
+        ? {}
+        : {
+            inferGpu: async (device: GPUDevice, input: GPUBuffer, width: number, height: number) => {
+              if (card === 'refuses') return null;
+              f.cardCalls++;
+              const call = await wait();
+              // a left-to-right ramp written into the input, flipped after the first call, then "the model"
+              const n = width * height;
+              const ramp = Float32Array.from({ length: 3 * n }, (_, i) => (call === 1 ? i % width : width - (i % width)));
+              device.queue.writeBuffer(input, 0, ramp);
+              return meanOnCard(device, input, width, height);
+            },
+          }),
     }),
   };
   setDepthAiService(service);
@@ -49,28 +90,37 @@ async function scene() {
 }
 
 describe('depth-live frames', () => {
-  it('live frames do not wait for a slow model and show the previous result; final waits for its own frame', async () => {
-    let wall = 0;
-    setLiveDetectClock(() => (wall += 33));
-    const f = fake();
-    const s = await scene();
-    expect(await s.slope(await s.at(0))).toBeGreaterThan(100);
-    expect(await s.slope(await s.at(0.03))).toBeGreaterThan(100); // job 2 starts, the old depth is shown
-    expect(await s.slope(await s.at(0.06))).toBeGreaterThan(100); // busy
-    await sleep(30);
-    expect(f.calls).toBe(2);
-    let done = false;
-    const fin = s.at(0.09, 'final').then((r) => {
-      done = true;
-      return r;
+  for (const card of ['none', 'works', 'refuses'] as const) {
+    const how = { none: 'reading the picture back', works: 'staying on the graphics card', refuses: 'after the card path refuses' }[card];
+    it(`live frames do not wait for a slow model and show the previous result; final waits for its own frame (${how})`, async () => {
+      let wall = 0;
+      setLiveDetectClock(() => (wall += 33));
+      const f = fake(true, card);
+      const s = await scene();
+      const errors: string[] = [];
+      const onError = (e: Event) => errors.push((e as GPUUncapturedErrorEvent).error.message);
+      s.t.gpu.device.addEventListener('uncapturederror', onError);
+      expect(await s.slope(await s.at(0))).toBeGreaterThan(100);
+      expect(await s.slope(await s.at(0.03))).toBeGreaterThan(100); // job 2 starts, the old depth is shown
+      expect(await s.slope(await s.at(0.06))).toBeGreaterThan(100); // busy
+      await sleep(30);
+      expect(f.calls).toBe(2);
+      let done = false;
+      const fin = s.at(0.09, 'final').then((r) => {
+        done = true;
+        return r;
+      });
+      await sleep(60);
+      expect(done).toBe(false);
+      f.release();
+      // its own result, with nothing of the earlier frames blended in
+      expect(await s.slope(await fin)).toBeLessThan(-100);
+      expect(f.calls).toBe(3);
+      expect([f.cpuCalls, f.cardCalls]).toEqual(card === 'works' ? [0, 3] : [3, 0]);
+      s.t.gpu.device.removeEventListener('uncapturederror', onError);
+      expect(errors).toEqual([]);
     });
-    await sleep(60);
-    expect(done).toBe(false);
-    f.release();
-    // its own result, with nothing of the earlier frames blended in
-    expect(await s.slope(await fin)).toBeLessThan(-100);
-    expect(f.calls).toBe(3);
-  });
+  }
 
   it('without the model it shows the quick guess and runs nothing', async () => {
     const f = fake(false);

@@ -6,17 +6,22 @@
  * (`alignAffine`), its robust range is taken in those shared coordinates, the range is eased towards it, and the result is
  * blended with the previous frame. The stored reference is rescaled to the eased range every time, so nothing drifts over hours.
  */
-import { alignAffine, blendFrames, normaliseDepth, robustRange, type DepthRange } from './depth-ai-math';
+import { alignAffine, blendFrames, normaliseDepth, RANGE_HEADROOM, robustRange, type DepthRange } from './depth-ai-math';
 
-export interface LiveDepthState {
-  /** This frame in shared coordinates (the eased range is 0..1), not clipped: what the next frame is fitted onto. */
+/** What the next frame needs of this one. */
+export interface LivePast {
+  /** This frame (or a fixed grid of samples of it) in shared coordinates (the eased range is 0..1), not clipped: what the next is fitted onto. */
   ref: Float32Array;
-  /** The finished depth, 0..1, 1 = near. */
-  depth: Float32Array;
+  /** The model output's size. */
   width: number;
   height: number;
   signature: string;
   timeMs: number;
+}
+
+export interface LiveDepthState extends LivePast {
+  /** The finished depth, 0..1, 1 = near. */
+  depth: Float32Array;
 }
 
 export interface SteadyOptions {
@@ -33,15 +38,34 @@ const MAX_KEEP = 0.85;
 /** Pixels the fit looks at: enough for two numbers, cheap enough for every live result. */
 const FIT_SAMPLES = 1024;
 
-export function steadyDepth(prev: LiveDepthState | null, raw: { data: Float32Array; width: number; height: number }, o: SteadyOptions): LiveDepthState {
-  const { data, width, height } = raw;
-  const keep = Math.min(1, Math.max(0, o.steady)) * MAX_KEEP;
-  const past = prev && !o.fresh && keep > 0 && prev.signature === o.signature && prev.width === width && prev.height === height && o.timeMs >= prev.timeMs ? prev : null;
+export interface LiveFit {
+  /** Raw model output to shared coordinates: `scale * raw + shift`. */
+  scale: number;
+  shift: number;
+  /** The eased range in those coordinates. */
+  range: DepthRange;
+  /** Share of the previous finished depth to keep in this one (0 = none, the past was not used). */
+  keep: number;
+  /** The given values in the eased range's 0..1: `LivePast.ref` of this frame. */
+  ref: Float32Array;
+}
+
+/**
+ * Fit one raw output (all of it, or the same grid of samples of it every time) onto the previous one and ease the range. `size` is the
+ * model output's size: a past of another size, signature or a later time is not used.
+ */
+export function fitLive(prev: LivePast | null, data: Float32Array, size: { width: number; height: number }, o: SteadyOptions): LiveFit {
+  let keep = Math.min(1, Math.max(0, o.steady)) * MAX_KEEP;
+  const past = prev && !o.fresh && keep > 0 && prev.signature === o.signature && prev.width === size.width && prev.height === size.height && prev.ref.length === data.length && o.timeMs >= prev.timeMs ? prev : null;
+  if (!past) keep = 0;
   const aligned = new Float32Array(data.length);
   let range: DepthRange;
+  let scale = 1;
+  let shift = 0;
   if (past) {
     const fit = alignAffine(past.ref, data, FIT_SAMPLES);
-    for (let i = 0; i < data.length; i++) aligned[i] = fit.scale * data[i] + fit.shift;
+    ({ scale, shift } = fit);
+    for (let i = 0; i < data.length; i++) aligned[i] = scale * data[i] + shift;
     const now = robustRange(aligned);
     // the previous range is 0..1 in these coordinates
     range = { lo: now.lo * (1 - keep), hi: 1 + (now.hi - 1) * (1 - keep) };
@@ -50,8 +74,24 @@ export function steadyDepth(prev: LiveDepthState | null, raw: { data: Float32Arr
     range = robustRange(aligned);
   }
   const span = Math.max(1e-6, range.hi - range.lo);
-  let depth = normaliseDepth(aligned, range);
-  if (past) depth = blendFrames(depth, past.depth, keep, new Float32Array(depth.length));
   for (let i = 0; i < aligned.length; i++) aligned[i] = (aligned[i] - range.lo) / span;
-  return { ref: aligned, depth, width, height, signature: o.signature, timeMs: o.timeMs };
+  return { scale, shift, range, keep, ref: aligned };
+}
+
+/** The same mapping `normaliseDepth` does on a fit, as one line for a shader: `clamp(raw * gain + offset, 0, 1)`. */
+export function depthLine(fit: Pick<LiveFit, 'scale' | 'shift' | 'range'>): { gain: number; offset: number } {
+  const span = fit.range.hi - fit.range.lo;
+  const lo = fit.range.lo - span * RANGE_HEADROOM;
+  const k = 1 / (span * (1 + 2 * RANGE_HEADROOM));
+  return { gain: fit.scale * k, offset: (fit.shift - lo) * k };
+}
+
+export function steadyDepth(prev: LiveDepthState | null, raw: { data: Float32Array; width: number; height: number }, o: SteadyOptions): LiveDepthState {
+  const { data, width, height } = raw;
+  const fit = fitLive(prev, data, raw, o);
+  const aligned = new Float32Array(data.length);
+  for (let i = 0; i < data.length; i++) aligned[i] = fit.scale * data[i] + fit.shift;
+  let depth = normaliseDepth(aligned, fit.range);
+  if (fit.keep > 0) depth = blendFrames(depth, prev!.depth, fit.keep, new Float32Array(depth.length));
+  return { ref: fit.ref, depth, width, height, signature: o.signature, timeMs: o.timeMs };
 }

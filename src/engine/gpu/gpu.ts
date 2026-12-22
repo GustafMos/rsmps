@@ -1617,7 +1617,8 @@ function toHalf(value: number): number {
  * `texture-compression-bc`: reading S3TC / BC compressed textures directly (desktop cards do, most phones do not). HAP video
  * frames are such textures, so with it a HAP frame goes to the card as it is (src/io/hap-video.ts).
  */
-export const OPTIONAL_FEATURES: readonly GPUFeatureName[] = ['texture-compression-bc'];
+// shader-f16 and subgroups: the neural runtime that runs on this device (Live Depth) needs them for its 16-bit models and fast paths.
+export const OPTIONAL_FEATURES: readonly GPUFeatureName[] = ['texture-compression-bc', 'shader-f16', 'subgroups'];
 
 /** The optional features this adapter has: only those may be asked for (asking for a missing one fails the whole request). */
 export function optionalFeatures(adapter: { features: { has(name: string): boolean } }): GPUFeatureName[] {
