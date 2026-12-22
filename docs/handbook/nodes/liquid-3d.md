@@ -19,7 +19,7 @@ A small 3D liquid that pours, splashes and settles: water, honey, slime, lava or
 
 - **Look**: What the liquid is. Water is thin and clear and splashes, Honey and Slime are thick and slow, Lava glows, Milk is white and creamy. Custom lets you choose the color and feel. Choices: Water; Honey; Slime; Lava; Milk; Custom. Starts as Water.
 - **Start**: How the liquid begins. Pour from above: a stream falls in. Drop a blob: one big drop falls and splashes. Dam break: a block of liquid at one side is let go and sloshes across. Rain: drops fall from the Height all over Box width x Box depth, for the whole clip. Choices: Pour from above; Drop a blob; Dam break; Rain. Starts as Pour from above.
-- **Amount**: How much liquid there is 1 fills the default box about a quarter full. The same number of particles is spread over more or less liquid, so it stays smooth. For Rain it is how much falls at once; the drops stay small. Starts at 1. Goes from 0.2 to 3.
+- **Amount**: How much liquid there is. 1 fills the default box about a quarter full. The same number of particles is spread over more or less liquid, so it stays smooth. For Rain it is how much falls at once; the drops stay small. Starts at 1. Goes from 0.2 to 3.
 - **Pour X** _(advanced)_: Where the stream or blob is: left and right. 0 is the middle of the box. Starts at 0. Goes from -10 to 10.
 - **Pour Z** _(advanced)_: Where the stream or blob is: toward or away from the camera (away is positive). Starts at 0. Goes from -10 to 10.
 - **Height** _(advanced)_: How high above the floor the stream starts, or the blob hangs. Starts at 2. Goes from 0.3 to 10.
