@@ -50,7 +50,7 @@ export function posterInLayersGraph(): GraphDoc {
     'Poster in layers',
     [
       { id: 'sky', type: 'gradient', label: 'Sky', at: [0, 0], params: { angle: 90, colors: [[0.16, 0.09, 0.32], [0.62, 0.2, 0.46], [0.98, 0.52, 0.36], [1, 0.76, 0.5]], scale: 0.85 } },
-      { id: 'sun', type: 'shape', label: 'Sun', at: [0, 300], params: { kind: 'ellipse', x: 0.5, y: 0.53, width: 0.66, height: 0.66, fill: [1, 0.87, 0.55, 1] } },
+      { id: 'sun', type: 'shape', label: 'Sun', at: [0, 440], params: { kind: 'ellipse', x: 0.5, y: 0.53, width: 0.66, height: 0.66, fill: [1, 0.87, 0.55, 1] } },
       { id: 'land', type: 'draw', label: 'Hills, water and birds', at: [300, 300], params: { items: posterDrawing() } },
       { id: 'title', type: 'text', label: 'Title', at: [300, 620], params: { text: 'LONG\nSUMMER', fontSize: 170, weight: 900, lineHeight: 0.98, letterSpacing: 0.06, y: 0.175, color: [1, 0.94, 0.84, 1] } },
       { id: 'art', type: 'stack', label: 'Poster layers', at: [600, 0] },
