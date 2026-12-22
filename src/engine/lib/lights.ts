@@ -136,6 +136,20 @@ export function packSunShadow(out: Float32Array, slot: number, s: SunShadow, tig
 export const lampsKey = (lamps: readonly LightSpec[]): string =>
   lamps.map((l) => [l.kind, ...l.pos, ...l.dir, ...l.right, ...l.color, l.reach, ...l.coneCos, l.size, l.width, l.height, l.shadows ? 1 : 0].join(',')).join(';');
 
+/** The six faces of the fire's depth cube: right, up and forward axes of face f (0 +x, 1 -x, 2 +y, 3 -y, 4 +z, 5 -z). Shared by the cube pass and the lookup. */
+export const FIRE_FACE_WGSL = /* wgsl */ `
+fn fireFaceBasis(f: u32) -> mat3x3f {
+  switch (f) {
+    case 0u: { return mat3x3f(vec3f(0.0, 0.0, -1.0), vec3f(0.0, 1.0, 0.0), vec3f(1.0, 0.0, 0.0)); }
+    case 1u: { return mat3x3f(vec3f(0.0, 0.0, 1.0), vec3f(0.0, 1.0, 0.0), vec3f(-1.0, 0.0, 0.0)); }
+    case 2u: { return mat3x3f(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 0.0, -1.0), vec3f(0.0, 1.0, 0.0)); }
+    case 3u: { return mat3x3f(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 0.0, 1.0), vec3f(0.0, -1.0, 0.0)); }
+    case 4u: { return mat3x3f(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), vec3f(0.0, 0.0, 1.0)); }
+    default: { return mat3x3f(vec3f(-1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), vec3f(0.0, 0.0, -1.0)); }
+  }
+}
+`;
+
 /** What every shader needs of a lamp: how it falls off, where its cone ends and what arrives at a point. `lights` is each shader's own binding. */
 export const LAMP_WGSL = /* wgsl */ `
 struct Lamp { pos: vec3<f32>, reach: f32, col: vec3<f32>, kind: u32, dir: vec3<f32>, size: f32, cone: vec2<f32>, half: vec2<f32>, right: vec3<f32>, cube: f32 }
