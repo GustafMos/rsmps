@@ -568,6 +568,8 @@ export interface MaterialPhys {
   mapTurn?: number;
   /** Set with `maps.relief`: the surface is moved (lib/mesh-displace.ts); 'both' also keeps the shape's own normals and bumps them. */
   reliefMode?: 'displace' | 'both';
+  /** The steepest the moved surface runs, in degrees. Absent: 56. */
+  reliefSlope?: number;
   /** The relief changes with time: the displaced mesh is made coarser in the viewer. */
   reliefMoves?: boolean;
 }

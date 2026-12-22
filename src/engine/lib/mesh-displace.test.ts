@@ -1,7 +1,7 @@
 /** Real displacement (lib/mesh-displace.ts): no cracks, true scene units, detail where the height changes, within the budget. */
 import { expect, it } from 'vitest';
 import { harness } from '../testing';
-import { DISPLACE_BUDGET, SLOPE, displaceMesh, displaceParts, limitSlope, readRelief, type DisplaceSettings, type HeightData } from './mesh-displace';
+import { DISPLACE_BUDGET, SLOPE, displaceMesh, displaceParts, limitSlope, readRelief, slopeOf, type DisplaceSettings, type HeightData } from './mesh-displace';
 import type { ParsedModel } from './gen-model';
 import { addNode, connect, createGraph } from '../graph';
 import { primitiveMesh } from './primitive-mesh';
@@ -332,4 +332,13 @@ it('leaves a sphere as it was, and finds hard edges quickly', () => {
   const sphere = primitiveMesh('sphere')!;
   const m = displaceMesh(sphere, height(() => -0.03), set(), view);
   for (let v = 0; v < sphere.vertexCount; v += 37) expect(radius(m, v) - radius(sphere, v)).toBeCloseTo(-0.03, 3);
+});
+
+it('takes the Steepest slope: 56 degrees is the old limit, more keeps steps crisper', () => {
+  expect(slopeOf()).toBe(SLOPE);
+  expect(slopeOf(56)).toBe(SLOPE);
+  expect(slopeOf(78)).toBeCloseTo(Math.tan((78 * Math.PI) / 180), 9);
+  const step = height((u) => (u > 0.3 && u < 0.7 ? 0.04 : -0.04));
+  const at = (h: HeightData) => h.data[Math.round(0.31 * SIZE)];
+  expect(at(limitSlope(step, 1 / SIZE, 1 / SIZE, slopeOf(78)))).toBeGreaterThan(at(limitSlope(step, 1 / SIZE, 1 / SIZE)) + 0.01);
 });

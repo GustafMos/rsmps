@@ -460,7 +460,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return vec4f(mix(rel_a(uv), rel_b(uv), mw
     filmIor: lerp(pa.filmIor, pb.filmIor, mean),
     wired: [...wired].sort(),
     mapFrame: h.mapFrame, mapPlace: h.mapPlace, mapGrain: h.mapGrain, mapTurn: h.mapTurn,
-    ...(reliefMode ? { reliefMode, ...(pa.reliefMoves || pb.reliefMoves || opts.maskMoves ? { reliefMoves: true } : {}) } : {}),
+    // Steepest slope: the larger of the two that move the surface
+    ...(reliefMode ? { reliefMode, reliefSlope: Math.max(...[pa, pb].filter((q) => q.reliefMode).map((q) => q.reliefSlope ?? 56)), ...(pa.reliefMoves || pb.reliefMoves || opts.maskMoves ? { reliefMoves: true } : {}) } : {}),
   };
   return {
     kind: 'material',

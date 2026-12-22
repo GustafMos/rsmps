@@ -6,8 +6,9 @@
  *    (by the angle each face takes), lengthened at a hard edge so both faces still arrive at the height (at most twice as far).
  *  - The mesh is split where it needs it: edges longer than 1/12 of a texture copy, and edges along which the height leaves the
  *    straight line between their ends. When the triangle budget runs out the edges with the largest error go first.
- *  - The height that moves the surface is nowhere steeper than `SLOPE` (limitSlope): a step becomes a shoulder, a thin spike goes, and
- *    the pictures on a moved face are stretched at most about 1.8 times. The normal picture is not touched.
+ *  - The height that moves the surface is nowhere steeper than the Material's Steepest slope (limitSlope; `SLOPE` as it comes): a step
+ *    becomes a shoulder, a thin spike goes, and at `SLOPE` the pictures on a moved face are stretched at most about 1.8 times. The normal
+ *    picture is not touched.
  *  - Next to a hard edge of the mesh the surface does not move to the side that would fold the faces over each other
  *    (holdAtEdges): a relief sinking at the edge of a box runs out flat there.
  *  - The height is read where lib/gen-phys-maps.ts `phPlace` puts the Material's pictures (keep the two in step).
@@ -45,21 +46,25 @@ export interface DisplaceSettings {
   frame: 'scene' | 'object';
   /** The part's size along its own axes. */
   size: [number, number, number];
+  /** The steepest the moved surface runs (rise over distance). Absent: `SLOPE`. */
+  slope?: number;
 }
 
 // ---------------------------------------------------------------- no cliffs
 
-/** The steepest the moved surface runs (rise over distance). */
+/** The steepest the moved surface runs (rise over distance) unless the Material says else. */
 export const SLOPE = 1.5;
+/** The Material's Steepest slope, in degrees, as rise over distance. 56 (its default) is `SLOPE` itself. */
+export const slopeOf = (degrees = 56): number => (degrees === 56 ? SLOPE : Math.tan((Math.min(85, Math.max(30, degrees)) * Math.PI) / 180));
 
 /**
- * `h` lowered so that no two places differ by more than `SLOPE` times their distance: h'(x) = min over y of (h(y) + SLOPE |x - y|).
+ * `h` lowered so that no two places differ by more than `slope` times their distance: h'(x) = min over y of (h(y) + slope |x - y|).
  * `dx`, `dy` = one texel in scene units. Wraps. Two-pass chamfer distance transform over 8 neighbours, repeated until the wrap settles.
  */
-export function limitSlope(h: HeightData, dx: number, dy: number): HeightData {
+export function limitSlope(h: HeightData, dx: number, dy: number, slope = SLOPE): HeightData {
   const { width: w, height: ht } = h;
   const data = h.data.slice();
-  const ax = SLOPE * dx, ay = SLOPE * dy, ad = SLOPE * Math.hypot(dx, dy);
+  const ax = slope * dx, ay = slope * dy, ad = slope * Math.hypot(dx, dy);
   for (let changed = h.max - h.min > Math.min(ax, ay); changed; ) {
     changed = false;
     for (let dir = 1; dir >= -1; dir -= 2) {
@@ -116,13 +121,14 @@ function shouldered(mesh: ParsedModel, h: HeightData, s: DisplaceSettings, size:
     across = flat > 1e-12 ? Math.sqrt(area / flat) / 2 : Math.max(...size);
   }
   const copy = across / Math.max(Math.abs(s.scale), 1e-6);
-  const key = `${copy}`;
+  const slope = s.slope ?? SLOPE;
+  const key = `${copy},${slope}`;
   let by = limited.get(h);
   if (!by) limited.set(h, (by = new Map()));
   let out = by.get(key);
   if (!out) {
     if (by.size >= 4) by.clear();
-    by.set(key, (out = limitSlope(h, copy / h.width, copy / h.height)));
+    by.set(key, (out = limitSlope(h, copy / h.width, copy / h.height, slope)));
   }
   return out;
 }
@@ -992,6 +998,7 @@ function settingsOf(m: MaterialValue, matrix: number[]): DisplaceSettings {
     grain: p.mapGrain ?? 'x',
     frame: p.mapFrame ?? 'scene',
     size,
+    slope: slopeOf(p.reliefSlope),
   };
 }
 
@@ -1042,7 +1049,7 @@ export async function displaceParts(ctx: DisplaceCtx, parts: readonly ModelPart[
     const settings = settingsOf(q.material!, q.matrix);
     const budget = Math.floor(total / count);
     const tolerance = final ? 1 / 600 : 1 / 250;
-    const keyFor = (triangles: number) => [settings.mode, settings.scale, ...settings.offset, settings.turn, settings.place, settings.grain, settings.frame, ...settings.size, triangles, tolerance].join();
+    const keyFor = (triangles: number) => [settings.mode, settings.scale, ...settings.offset, settings.turn, settings.place, settings.grain, settings.frame, ...settings.size, settings.slope, triangles, tolerance].join();
     const key = keyFor(budget);
     let byRelief = cache.get(q.mesh);
     if (!byRelief) cache.set(q.mesh, (byRelief = new WeakMap()));
