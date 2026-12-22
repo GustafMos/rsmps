@@ -117,15 +117,16 @@ export default defineNode({
       },
     );
     gpu.recycle(depth);
-    // the light the drops catch: the picture, small and soft (not yet through a wired camera)
-    const lit = pic && !wired && p.lit > 0 ? p.lit : 0;
+    const under = relief ?? pic;
+    // the light the drops catch: what is behind them (the turned picture through a wired camera), small and soft
+    const lit = pic && p.lit > 0 ? p.lit : 0;
     const k = 72 / Math.max(out.width, out.height);
     const glow = lit
       ? gpu.pass({
           label: 'rain-light',
           size: { width: Math.max(4, Math.round(out.width * k)), height: Math.max(4, Math.round(out.height * k)), unit: 1 },
           format: 'rgba16float',
-          textures: { pic: pic! },
+          textures: { pic: under! },
           wgsl: /* wgsl */ `fn fx(uv: vec2f, px: vec2f) -> vec4f {
   var c = vec3f(0.0);
   for (var j = 0; j < 6; j++) {
@@ -140,7 +141,6 @@ export default defineNode({
 }`,
         })
       : null;
-    const under = relief ?? pic;
     const image = gpu.pass({
       label: under ? 'rain-over' : 'rain-on-black',
       size: out,
