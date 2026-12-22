@@ -294,7 +294,8 @@ function marksOf(b: Build, name: string, d: PersonDef, w: MarkWiring): string {
       pool: r4((drips.pool ?? 0.8) * w.k),
       floor: r4(w.floor),
       ...(from === 'belly' ? { forward: r4(0.13 * w.k) } : {}),
-      ...(drips.color ? { color: rgba(drips.color) } : {}),
+      // brighter than the node's own dark red: under a blue night sky only the red is left of it, and that looked black
+      color: rgba(drips.color ?? '#b01418'),
       ...(drips.every !== undefined ? { every: r4(Math.max(0.03, drips.every)) } : {}),
       ...(drips.grow !== undefined ? { rateEnd: drips.grow } : {}),
       ...(drips.drop !== undefined ? { drop: r4(0.035 * w.k * drips.drop) } : {}),
