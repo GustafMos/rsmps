@@ -20,6 +20,9 @@ const unit = (v: readonly number[], fallback: [number, number, number]): [number
 };
 const cross = (a: readonly number[], b: readonly number[]): [number, number, number] => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
+/** A Sun's strength for each step of Brightness. */
+export const SUN_PER_BRIGHTNESS = 0.4;
+
 export interface LightParams {
   kind: string; color: readonly number[]; brightness: number; reach: number;
   posX: number; posY: number; posZ: number; aimX: number; aimY: number; aimZ: number;
@@ -43,7 +46,8 @@ export function lightModel(p: LightParams, motion: MotionValue | null, strength:
   const up = cross(right, dir);
   const c = rgba(p.color);
   const kind = p.kind === 'spot' || p.kind === 'area' || p.kind === 'sun' ? p.kind : 'point';
-  const b = Math.max(0, p.brightness) * strength;
+  // a sun has no falloff: the one Brightness default has to suit it too, so 2.5 = a white face fully lit
+  const b = Math.max(0, p.brightness) * strength * (kind === 'sun' ? SUN_PER_BRIGHTNESS : 1);
   const outer = (Math.min(170, Math.max(1, p.cone)) * Math.PI) / 360;
   const light: LightSpec = {
     kind,
@@ -151,7 +155,7 @@ export default defineNode({
     does: 'A lamp that lights the models of a 3D Scene, or your video through Relight. Its own picture shows a ball on a floor lit by this lamp only.',
     steps: [
       'Wire it into a 3D Scene or a Relight (3D Model output). On a 3D Scene, Add a light does it for you; on a video, right-click and pick Relight this.',
-      'Pick Light (Point, Spot, Area or Sun), Color and Brightness, and place it with Position. Spot, Area and Sun look at the Aim point.',
+      'Drag the lamp on the picture; the upright handle beside it takes it nearer or behind the subject (behind = a rim of light). Pick Light (Point, Spot, Area or Sun), Color and Brightness here.',
       'For a night look, turn Sunlight and Ambient light down on the 3D Scene. Tick Show lamp to see the lamp itself.',
       'Wire a Motion into Motion to swing or carry the lamp; Flicker makes it waver like a candle.',
     ],
@@ -177,7 +181,7 @@ export default defineNode({
       hint: 'Point shines all round (a bulb). Spot shines in a cone (a desk lamp, a torch). Area is a glowing rectangle that lights what is in front of it (a window, a softbox). Sun is parallel light from Position toward Aim: only the direction counts, not the distance. The sun of a 3D Scene stays on: its Sunlight setting turns it to 0.',
     },
     color: { type: 'color', default: [1, 0.9, 0.76, 1], label: 'Color' },
-    brightness: { type: 'number', default: 2.5, min: 0, max: 50, step: 0.05, label: 'Brightness', hint: 'Light falls off with distance: a lamp twice as far away needs about four times as much. A Sun has no falloff: 1 lights a white face fully.' },
+    brightness: { type: 'number', default: 2.5, min: 0, max: 50, step: 0.05, label: 'Brightness', hint: 'Light falls off with distance: a lamp twice as far away needs about four times as much. A Sun has no falloff: 2.5 lights a white face fully.' },
     reach: { type: 'number', default: 8, min: 0.1, max: 100, step: 0.1, label: 'Reach', hint: 'No light beyond this distance. It fades smoothly to nothing there.', visibleIf: notSun },
     posX: { type: 'number', default: -0.7, min: -20, max: 20, step: 0.01, label: 'Position X', group: 'Place' },
     posY: { type: 'number', default: 0.9, min: -20, max: 20, step: 0.01, label: 'Position Y', group: 'Place' },

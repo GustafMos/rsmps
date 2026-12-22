@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LightSpec } from '../../lib/lights';
 import { lightPart, modelValue } from '../../lib/model-value';
+import { RELIGHT_CAMERA } from '../../lib/relight';
 import { harness, type Harness } from '../../testing';
 import type { ImageValue, ModelValue } from '../../types';
 
@@ -153,9 +154,49 @@ describe('relight', () => {
   it('every kind of Light node lights Relight', async () => {
     const t = await harness();
     for (const kind of ['sun', 'point', 'spot', 'area']) {
-      const made = await t.run('light-3d', { kind, posX: -2, posZ: -1.5, brightness: kind === 'sun' ? 1 : 6 }, {});
+      const made = await t.run('light-3d', { kind, posX: -2, posZ: -1.5, brightness: kind === 'sun' ? 2.5 : 6 }, {});
       const { image } = await run(t, sphere(t), {}, made.model as ModelValue);
       expect(image.at(40, 48)[0]).toBeGreaterThan(30);
     }
+  });
+
+  it('a sharp depth step under even light draws no dark outline', async () => {
+    const t = await harness();
+    // near on the left, far on the right, one antialiased column between them
+    const depth = t.fromFn(W, H, (x) => {
+      const d = x < 48 ? 204 : x === 48 ? 128 : 51;
+      return [d, d, d, 255];
+    });
+    const sun = lamp({ kind: 'sun', pos: [0, 0, -3], dir: [0, 0, 1], color: [0.6, 0.6, 0.6] });
+    // every other setting at its default: round edges, surface detail, smoothing
+    const out = await t.run('relight', { keep: 0, haze: 0, shininess: 0 }, { image: t.solid(W, H, [180, 180, 180, 255]), depth, lights: sun as never });
+    const image = await t.pixels(out.image as ImageValue);
+    for (const y of [20, 48, 75]) {
+      const floor = Math.min(image.at(30, y)[0], image.at(66, y)[0]);
+      expect(floor).toBeGreaterThan(80);
+      for (let x = 30; x <= 66; x++) expect(image.at(x, y)[0], `x ${x} y ${y}`).toBeGreaterThanOrEqual(floor - 4);
+    }
+  });
+
+  it('a flat wall sent along by a 3D Scene (Output AOVs) is lit as a flat wall', async () => {
+    const t = await harness();
+    const wall = await t.run('object-3d', { shape: 'plane', objectScale: 8, rotX: -90, rotY: 0, rotZ: 0 }, {});
+    // a wide lens, where reading a ray distance as a forward one would bow the wall clearly
+    const wide = { ...RELIGHT_CAMERA, fov: 75 };
+    const scene = await t.run('scene-3d', { sendLayers: true }, { models: [wall.model as never], camera: wide as never, size: t.solid(W, H, [0, 0, 0, 255]) });
+    const sun = lamp({ kind: 'sun', pos: [0, 0, -3], dir: [0, 0, 1], color: [0.6, 0.6, 0.6] });
+    // a grey picture carrying the scene's depth layer, so only the shape shows
+    const picture = { ...t.solid(W, H, [180, 180, 180, 255]), layers: (scene.image as ImageValue).layers };
+    const out = await t.run('relight', { keep: 0, haze: 0, shininess: 0, useCamera: true }, { image: picture as never, lights: sun as never, camera: wide as never });
+    expect((scene.image as ImageValue).width).toBe(W);
+    const image = await t.pixels(out.image as ImageValue);
+    let lo = 255;
+    let hi = 0;
+    for (let y = 8; y < H - 8; y++) for (let x = 8; x < W - 8; x++) {
+      lo = Math.min(lo, image.at(x, y)[0]);
+      hi = Math.max(hi, image.at(x, y)[0]);
+    }
+    expect(lo).toBeGreaterThan(80);
+    expect(hi - lo).toBeLessThanOrEqual(2);
   });
 });

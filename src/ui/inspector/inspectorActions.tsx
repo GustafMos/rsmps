@@ -12,6 +12,7 @@ import { findMeshKeying, meshNow, meshWiredFromElsewhere } from '../lib/meshKeyi
 import { SdfConvertPanel } from './SdfConvertPanel';
 import { CutPanel, MoveResultPanel } from './CutPanel';
 import { canCutWithShape, canFitToLoop, canGiveOwnLoop, canMoveResult } from '../../engine/lib/boolean-setup';
+import { inNoScene, lampPort } from '../../engine/lib/light-setup';
 import { canPutInScene, sceneOf } from '../../engine/lib/scene-setup';
 import { canPlantTrees, scatterOf } from '../../engine/lib/environment/plant-setup';
 import { canStampIntoLand, stampIntoLandscape, stampOf } from '../../engine/lib/terrain-stamp-setup';
@@ -512,6 +513,28 @@ function InScene({ id, ed, app }: ActionCtx) {
   );
 }
 
+function ThreePoint({ id, ed, app }: ActionCtx) {
+  return (
+    <div className="rs-insp__sec" data-three-point-panel>
+      <button className="rs-btn" data-three-point onClick={() => void ed.threePointLight(id).then((made) => { if (made) frameGraph(app); })}>
+        Three-point light
+      </button>
+      <p className="rs-insp__hint">Adds the classic set around your subject: a warm Key light, a soft cool Fill light and a Rim light from behind.</p>
+    </div>
+  );
+}
+
+function LightWithLamps({ id, ed, app }: ActionCtx) {
+  return (
+    <div className="rs-insp__sec" data-light-with-lamps-panel>
+      <button className="rs-btn" data-light-with-lamps onClick={() => { if (ed.lightWithLamps(id)) frameGraph(app); }}>
+        Light with lamps
+      </button>
+      <p className="rs-insp__hint">Puts this model in a 3D Scene with one Light that you drag on the picture.</p>
+    </div>
+  );
+}
+
 function AddLight({ id, ed, app }: ActionCtx) {
   return (
     <div className="rs-insp__sec" data-light-panel>
@@ -519,7 +542,7 @@ function AddLight({ id, ed, app }: ActionCtx) {
       <button className="rs-btn" data-add-light onClick={() => { if (ed.addLight(id)) frameGraph(app); }}>
         Add a light
       </button>
-      <p className="rs-insp__hint">Adds a Light (a lamp, a spot, a window or a sun) and wires it into 3D Models.</p>
+      <p className="rs-insp__hint">Adds a Light (a lamp, a spot, a window or a sun) and wires it in.</p>
     </div>
   );
 }
@@ -747,7 +770,9 @@ export const INSPECTOR_ACTIONS: InspectorAction[] = [
   { id: 'point-camera', page: 'add', section: 'Camera and scene', applies: ({ ed, node }) => node.type === 'object-3d' && has(ed, 'camera'), Panel: PointCamera },
   { id: 'object-ar', page: 'add', section: 'Camera and scene', applies: ({ ed, node }) => canShowObjectAr(node, ed.registry), Panel: ({ node }) => <ObjectAr node={node} /> },
   { id: 'in-scene', page: 'add', section: 'Camera and scene', applies: ({ ed, node }) => canPutInScene(node) && has(ed, 'scene-3d'), Panel: InScene },
-  { id: 'add-light', page: 'add', section: 'Camera and scene', applies: ({ ed, node }) => node.type === 'scene-3d' && has(ed, 'light-3d'), Panel: AddLight },
+  { id: 'light-with-lamps', page: 'add', section: 'Camera and scene', applies: ({ ed, node }) => canPutInScene(node) && inNoScene(ed.level, node.id) && has(ed, 'scene-3d') && has(ed, 'light-3d'), Panel: LightWithLamps },
+  { id: 'add-light', page: 'add', section: 'Camera and scene', applies: ({ ed, node }) => !!lampPort(node) && has(ed, 'light-3d'), Panel: AddLight },
+  { id: 'three-point', page: 'add', section: 'Camera and scene', applies: ({ ed, node }) => !!lampPort(node) && has(ed, 'light-3d'), Panel: ThreePoint },
   { id: 'scope', page: 'add', section: 'Camera and scene', applies: ({ ed, node }) => canShowObjectScope(node, ed.registry), Panel: ({ node }) => <ObjectScope node={node} /> },
   { id: 'body-character', page: 'add', section: 'Use it for', applies: ({ ed, node }) => node.type === 'body-pose' && has(ed, 'character-3d'), Panel: BodyCharacter },
   { id: 'animal-pose', page: 'add', section: 'Use it for', applies: ({ ed, node }) => node.type === 'animal-pose' && has(ed, 'animal-3d'), Panel: AnimalSetup },

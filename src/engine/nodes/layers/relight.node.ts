@@ -1,6 +1,6 @@
 import { defineNode } from '../../define';
 import { depthHeuristicDefaults, renderDepthHeuristic } from '../../lib/depth-heuristic';
-import { depthFor } from '../../lib/layers';
+import { depthFor, layersOf } from '../../lib/layers';
 import { lampsOf, type LightSpec } from '../../lib/lights';
 import { relight, RELIGHT_CAMERA, VIDEO_LAMP } from '../../lib/relight';
 import type { CameraValue, ImageValue, MaskValue, ModelValue } from '../../types';
@@ -40,7 +40,7 @@ export default defineNode({
     does: 'Puts new light on a video or photo, with shadows, as if lamps stood in the scene.',
     steps: [
       'Right-click your video or picture and pick "Relight this". Or wire it into Image and a depth map into Depth.',
-      'Select the Light and move it with Position X, Y and Z. Add more Light nodes for more lamps.',
+      'Drag the lamp on the picture, and use the handle beside it to take it behind the subject. Three-point light (Do more) adds a classic set.',
       'Turn Original light down for a night look, and Light in the air up to see beams.',
     ],
     needs: [{ input: 'image', hint: 'The video or photo to light.' }],
@@ -61,7 +61,7 @@ export default defineNode({
     haze: { type: 'number', default: 0.05, min: 0, max: 1, step: 0.01, label: 'Light in the air', hint: 'Glow around each lamp, as in haze or smoke. Things in front of a lamp hide it.' },
     shadows: { type: 'bool', default: true, label: 'Shadows' },
     shininess: { type: 'number', default: 0.15, min: 0, max: 1, step: 0.01, label: 'Shininess', hint: 'Highlights on the surfaces, as on skin or wet things.' },
-    relief: { advanced: true, type: 'number', default: 2, min: 0.1, max: 8, softMax: 5, step: 0.05, label: 'Depth amount', group: 'Shape', hint: 'How deep the depth map is in 3D. More gives stronger shading and longer shadows.' },
+    relief: { advanced: true, type: 'number', default: 2, min: 0.1, max: 8, softMax: 5, step: 0.05, label: 'Depth amount', group: 'Shape', hint: 'How deep the depth map is in 3D. More gives stronger shading and longer shadows. Not used with the depth a 3D Scene sends along (Output AOVs): that one is exact.' },
     smooth: { advanced: true, type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Smoothness', group: 'Shape', hint: 'Evens out a grainy or stepped depth map without crossing its edges.' },
     detail: { advanced: true, type: 'number', default: 0.25, min: 0, max: 1, step: 0.01, label: 'Surface detail', group: 'Shape', hint: 'Takes fine relief from the brightness of the picture.' },
     round: { advanced: true, type: 'number', default: 0.8, min: 0, max: 1, step: 0.01, label: 'Round edges', group: 'Shape', hint: 'Rounds off the outlines of near things, so a lamp behind them draws a rim of light.' },
@@ -80,6 +80,8 @@ export default defineNode({
     const picture = ctx.in.image as ImageValue | null;
     const mask = ctx.in.mask as MaskValue | null;
     let depth = depthFor(ctx.in.depth as ImageValue | null, picture);
+    // the picture's own depth layer (3D Scene, Output AOVs) is an exact render: +-2 units about the camera's target, along the ray
+    const exact = !ctx.in.depth && !!picture && !!layersOf(picture).depth;
     let guessed: ImageValue | null = null;
     if (!depth && picture) {
       // the instant guess. A live source would have to be read back for its subject on every frame, so it goes without.
@@ -126,7 +128,8 @@ export default defineNode({
       camera,
       lamps,
       final: ctx.quality === 'final',
-      relief: rough ? p.relief / 2 : p.relief,
+      relief: exact ? 4 : rough ? p.relief / 2 : p.relief,
+      ray: exact,
       smooth: rough ? Math.max(1, p.smooth * 2) : p.smooth,
       detail: p.detail,
       round: p.round,

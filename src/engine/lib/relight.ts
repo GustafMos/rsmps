@@ -5,10 +5,12 @@
  * `focus + relief * (0.5 - depth)` (focus = camera to target, depth white = near). The lights and the camera are in the same world
  * as the 3D nodes, and the lamps are the 3D Scene's own list and WGSL (lib/lights.ts), so one Light lights a 3D Scene and a video alike.
  *
- *   prep    work size: depth, smoothed without crossing edges (r), raw (g)
+ *   snap    the depth's own size: the in-between values along an outline (antialiasing, a linear resize) are a surface that does not
+ *           exist, so each goes to the nearer side. Everything after reads this, the full-size pixel included.
+ *   prep    work size: depth, smoothed without crossing edges (r), snapped only (g)
  *   geo     world normal (rgb) and distance minus focus (a; the offset keeps 16 bit floats fine-grained)
  *   light   compute: diffuse light with screen-space shadows, the highlights and the glow in the air (three textures)
- *   blur    one pass guided by depth and normal, to remove the shadow jitter grain
+ *   blur    two passes (step 1, then 2) guided by depth and normal, to remove the shadow jitter grain
  *   final   full size: upsample guided by depth, then add the light to the picture in linear light
  * Noise depends only on the pixel position, never on time. Nothing is read back.
  */
@@ -52,7 +54,32 @@ export interface RelightSpec {
   haze: number;
   shininess: number;
   wantPass: boolean;
+  /** The depth is an exact render (the picture's own depth layer): it is the distance along the ray, not along the camera's forward axis. */
+  ray: boolean;
 }
+
+/** A 3x3 of depth values further apart than this is an outline: its in-between values are snapped to one side. */
+const SNAP_STEP = 0.08;
+
+/** `from` = the depth map as wired (or the picture's own). Run twice: a resized outline can be two texels wide. */
+const SNAP = /* wgsl */ `
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let p = vec2i(px);
+  let hi = vec2i(textureDimensions(src)) - 1;
+  let c = clamp(textureLoad(src, clamp(p, vec2i(0), hi), 0).r, 0.0, 1.0);
+  var mn = c;
+  var mx = c;
+  for (var j = -1; j <= 1; j++) {
+    for (var i = -1; i <= 1; i++) {
+      let v = clamp(textureLoad(src, clamp(p + vec2i(i, j), vec2i(0), hi), 0).r, 0.0, 1.0);
+      mn = min(mn, v);
+      mx = max(mx, v);
+    }
+  }
+  var d = c;
+  if (mx - mn > ${SNAP_STEP}) { d = select(mn, mx, mx - c < c - mn); }
+  return vec4f(d, d, d, 1.0);
+}`;
 
 /** Depth and picture of the stand-in: a ball in front of a wall. */
 const DEMO = /* wgsl */ `
@@ -85,7 +112,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   var w = 0.0;
   for (var j = -2; j <= 2; j++) {
     for (var i = -2; i <= 2; i++) {
-      let v = textureSampleLevel(src, smp, uv + t * vec2f(f32(i), f32(j)), 0.0).r;
+      let v = textureSampleLevel(src, smpNearest, uv + t * vec2f(f32(i), f32(j)), 0.0).r;
       let dv = (v - c.r) / 0.04;
       let k = exp(-dv * dv - f32(i * i + j * j) * 0.2);
       sum += v * k;
@@ -97,7 +124,12 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 
 const GEO = /* wgsl */ `
 ${GEOM('u')}
-fn zAt(px: vec2f) -> f32 { return u.relief * (0.5 - textureSampleLevel(dp, smpNearest, px / u.size, 0.0).r); }
+/** Distance along the forward axis, minus the focus. */
+fn zAt(px: vec2f) -> f32 {
+  let off = u.relief * (0.5 - textureSampleLevel(dp, smpNearest, px / u.size, 0.0).r);
+  if (u.ray < 0.5 || u.camR.w > 0.5) { return off; }
+  return (u.camF.w + off) / length(vec3f(screenOf(px, u.size) * u.eye.w, 1.0)) - u.camF.w;
+}
 fn pointAt(px: vec2f) -> vec3f { return worldAt(px, u.size, u.camF.w + zAt(px)); }
 fn lum(px: vec2f) -> f32 { return luma(unpremul(textureSampleLevel(pic, smp, px / u.size, 0.0)).rgb); }
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
@@ -138,10 +170,14 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       n = normalize(mix(n, rim, clamp(hits / 10.0, 0.0, 1.0) * u.roundEdge));
     }
   }
-  // the picture's brightness as fine relief
+  // the picture's brightness as fine relief (not across an outline: there the brightness jumps because the thing ends)
+  var step_ = 0.0;
+  for (var j = -1; j <= 1; j++) {
+    for (var i = -1; i <= 1; i++) { step_ = max(step_, abs(zAt(clamp(px + vec2f(f32(i), f32(j)) * st * 2.0, lo, hi)) - z)); }
+  }
   let gx = clamp(lum(px + vec2f(st, 0.0)) - lum(px - vec2f(st, 0.0)), -0.3, 0.3);
   let gy = clamp(lum(px + vec2f(0.0, st)) - lum(px - vec2f(0.0, st)), -0.3, 0.3);
-  n = normalize(n - u.detail * 3.0 * (u.camR.xyz * gx - u.camU.xyz * gy));
+  n = normalize(n - u.detail * 3.0 * (1.0 - smoothstep(0.08, 0.16, step_)) * (u.camR.xyz * gx - u.camU.xyz * gy));
   return vec4f(n, z);
 }`;
 
@@ -150,9 +186,10 @@ struct U { size: vec4f, eye: vec4f, camR: vec4f, camU: vec4f, camF: vec4f, lens:
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var<storage, read> lights: array<vec4f>;
 @group(0) @binding(2) var geo: texture_2d<f32>;
-@group(0) @binding(3) var litTex: texture_storage_2d<rgba16float, write>;
-@group(0) @binding(4) var specTex: texture_storage_2d<rgba16float, write>;
-@group(0) @binding(5) var airTex: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(3) var roundTex: texture_2d<f32>;
+@group(0) @binding(4) var litTex: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(5) var specTex: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(6) var airTex: texture_storage_2d<rgba16float, write>;
 ${LAMP_WGSL}
 ${LAMP_EXTRA_WGSL}
 ${GEOM('u')}
@@ -188,6 +225,7 @@ fn visible(p: vec3f, ray: vec4f, offset: f32, origin: vec2f, originZ: f32) -> f3
   let px = vec2f(id.xy) + 0.5;
   let g = textureLoad(geo, vec2i(id.xy), 0);
   let n = g.rgb;
+  let edge = textureLoad(roundTex, vec2i(id.xy), 0).rgb;
   let p = worldAt(px, sz, u.camF.w + g.a);
   let o = select(u.eye.xyz, p - u.camF.xyz * (u.camF.w + g.a), u.camR.w > 0.5);
   let far = length(p - o);
@@ -204,7 +242,8 @@ fn visible(p: vec3f, ray: vec4f, offset: f32, origin: vec2f, originZ: f32) -> f3
     if (u.lens.z > 0.0) { air += lampGlow(l, o, dir, far); }
     // what arrives, exactly as the 3D Scene counts it
     let a = lampIn(l, p);
-    let face = dot(n, a.L);
+    // rounded outlines only ever catch more light (the rim of a lamp behind): they never shade one, so no dark line round things
+    let face = max(dot(n, a.L), dot(edge, a.L));
     let nl = max((face + a.wrap) / (1.0 + a.wrap), 0.0);
     if (nl <= 0.0 || a.at <= 1e-5) { continue; }
     var vis = 1.0;
@@ -226,6 +265,7 @@ fn visible(p: vec3f, ray: vec4f, offset: f32, origin: vec2f, originZ: f32) -> f3
 }
 `;
 
+/** One a-trous pass: a 5x5 with `gap` texels between the taps. */
 const BLUR = /* wgsl */ `
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let p = vec2i(px);
@@ -235,9 +275,9 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   var w = 0.0;
   for (var j = -2; j <= 2; j++) {
     for (var i = -2; i <= 2; i++) {
-      let q = clamp(p + vec2i(i, j), vec2i(0), hi);
+      let q = clamp(p + vec2i(i, j) * i32(u.gap), vec2i(0), hi);
       let g = textureLoad(geo, q, 0);
-      let dz = (g.a - c.a) / 0.08;
+      let dz = (g.a - c.a) / (0.08 * u.gap);
       let k = exp(-dz * dz - f32(i * i + j * j) * 0.18) * pow(max(dot(g.rgb, c.rgb), 0.0), 16.0) + select(0.0, 1e-4, i == 0 && j == 0);
       sum += textureLoad(lit, q, 0) * k;
       w += k;
@@ -253,7 +293,7 @@ ${DEMO}
 fn shoulder(x: vec3f) -> vec3f { return select(0.8 + 0.2 * (1.0 - exp(-(x - 0.8) / 0.2)), x, x <= vec3f(0.8)); }
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let ld = vec2f(textureDimensions(lit));
-  let d = ${hasDepth ? 'textureSampleLevel(depthMap, smp, uv, 0.0).r' : 'demoDepth(uv, u.size)'};
+  let d = ${hasDepth ? 'textureSampleLevel(depthMap, smpNearest, uv, 0.0).r' : 'demoDepth(uv, u.size)'};
   // joint upsample: the four low-size texels around, each counting by how close its depth is to this pixel's
   let at = uv * ld - 0.5;
   let base = floor(at);
@@ -266,15 +306,31 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     let o = vec2f(f32(k & 1), f32(k >> 1u));
     let q = vec2i(clamp(base + o, vec2f(0.0), ld - 1.0));
     let dd = (d - textureLoad(prep, q, 0).g) / 0.03;
-    let kw = mix(1.0 - f.x, f.x, o.x) * mix(1.0 - f.y, f.y, o.y) * (exp(-dd * dd) + 1e-4);
+    let kw = mix(1.0 - f.x, f.x, o.x) * mix(1.0 - f.y, f.y, o.y) * exp(-dd * dd);
     light += textureLoad(lit, q, 0).rgb * kw;
     shine += textureLoad(gloss, q, 0).rgb * kw;
     air += textureLoad(airMap, q, 0).rgb * kw;
     w += kw;
   }
-  light /= max(w, 1e-8);
-  air /= max(w, 1e-8);
-  shine /= max(w, 1e-8);
+  if (w < 0.02) {
+    // none of them is on this pixel's side of an edge: the closest in depth a little further out, never a mix of both sides
+    var best = vec2i(clamp(base, vec2f(0.0), ld - 1.0));
+    var off = 1e9;
+    for (var j = -1; j <= 2; j++) {
+      for (var i = -1; i <= 2; i++) {
+        let q = vec2i(clamp(base + vec2f(f32(i), f32(j)), vec2f(0.0), ld - 1.0));
+        let far = abs(d - textureLoad(prep, q, 0).g) + 0.002 * length(vec2f(f32(i), f32(j)) - f);
+        if (far < off) { off = far; best = q; }
+      }
+    }
+    light = textureLoad(lit, best, 0).rgb;
+    shine = textureLoad(gloss, best, 0).rgb;
+    air = textureLoad(airMap, best, 0).rgb;
+    w = 1.0;
+  }
+  light /= w;
+  air /= w;
+  shine /= w;
   let c = ${demo ? 'vec4f(vec3f(0.6), 1.0)' : 'unpremul(textureSampleLevel(pic, smp, uv, 0.0))'};
   let lin = srgbToLinear(c.rgb);
   let add = lin * light + shine * u.shine * 0.6 + air;
@@ -298,14 +354,23 @@ export function relight(gpu: NodeGpu, s: RelightSpec): { image: ImageValue; ligh
   const workLong = Math.max(work.width, work.height);
   const demo = !s.depth;
 
+  // the depth with its outlines made sharp: what every pass below reads
+  let snapped: ImageValue | null = null;
+  if (s.depth) {
+    const size = { width: s.depth.width, height: s.depth.height, unit: s.depth.unit };
+    const once = gpu.pass({ label: 'relight snap', size, format: 'rgba16float', textures: { src: s.depth }, wgsl: SNAP });
+    snapped = gpu.pass({ label: 'relight snap again', size, format: 'rgba16float', textures: { src: once }, wgsl: SNAP });
+    gpu.recycle(once);
+  }
+
   let prep = gpu.pass({
     label: 'relight prep',
     size: work,
     format: 'rgba16float',
-    textures: s.depth ? { depthMap: s.depth } : {},
+    textures: snapped ? { depthMap: snapped } : {},
     wgsl: /* wgsl */ `${DEMO}
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
-  let d = ${s.depth ? 'clamp(textureSampleLevel(depthMap, smp, uv, 0.0).r, 0.0, 1.0)' : 'demoDepth(uv, u.size)'};
+  let d = ${snapped ? 'textureSampleLevel(depthMap, smpNearest, uv, 0.0).r' : 'demoDepth(uv, u.size)'};
   return vec4f(d, d, 0.0, 1.0);
 }`,
   });
@@ -330,14 +395,11 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   const lens = [cam.shift[0], cam.shift[1], s.haze, 0];
 
   const pictureGrey = s.picture ?? gpu.pass({ label: 'relight grey', size: work, wgsl: 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return vec4f(0.6, 0.6, 0.6, 1.0); }' });
-  const geo = gpu.pass({
-    label: 'relight normals',
-    size: work,
-    format: 'rgba16float',
-    textures: { dp: prep, pic: pictureGrey },
-    uniforms: { eye, camR, camU, camF, lens, relief: s.relief, detail: s.detail, roundEdge: s.round, step: Math.max(1, Math.round(workLong / 480)) },
-    wgsl: GEO,
-  });
+  const geoUniforms = { eye, camR, camU, camF, lens, relief: s.relief, detail: s.detail, step: Math.max(1, Math.round(workLong / 480)), ray: s.ray ? 1 : 0 };
+  const normals = (label: string, roundEdge: number) =>
+    gpu.pass({ label, size: work, format: 'rgba16float', textures: { dp: prep, pic: pictureGrey }, uniforms: { ...geoUniforms, roundEdge }, wgsl: GEO });
+  const geo = normals('relight normals', 0);
+  const rounded = s.round > 0 ? normals('relight round edges', s.round) : null;
   if (!s.picture) gpu.recycle(pictureGrey);
 
   const data = new Float32Array(LIGHT_FLOATS);
@@ -350,18 +412,27 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     code: LIGHT,
     uniforms: new Float32Array([work.width, work.height, 0, 0, ...eye, ...camR, ...camU, ...camF, ...lens, s.thickness, s.shadows ? 1 : 0, s.final ? 4 : 2, s.relief]),
     lamps: data,
-    textures: [geo],
+    textures: [geo, rounded ?? geo],
     outputs: [lit, gloss, air],
     size: work,
   });
-  const smoothed = gpu.pass({ label: 'relight blur', size: work, format: 'rgba16float', textures: { lit, geo }, wgsl: BLUR });
-  const shine = gpu.pass({ label: 'relight blur shine', size: work, format: 'rgba16float', textures: { lit: gloss, geo }, wgsl: BLUR });
+  // guided by the rounded normals where there are any, or the narrow rim of a lamp behind would be averaged away
+  const guide = rounded ?? geo;
+  const blur = (label: string, from: ImageValue): ImageValue => {
+    const once = gpu.pass({ label, size: work, format: 'rgba16float', textures: { lit: from, geo: guide }, uniforms: { gap: 1 }, wgsl: BLUR });
+    const twice = gpu.pass({ label: `${label} wide`, size: work, format: 'rgba16float', textures: { lit: once, geo: guide }, uniforms: { gap: 2 }, wgsl: BLUR });
+    gpu.recycle(once);
+    return twice;
+  };
+  const smoothed = blur('relight blur', lit);
+  const shine = blur('relight blur shine', gloss);
   gpu.recycle(lit);
   gpu.recycle(gloss);
   gpu.recycle(geo);
+  if (rounded) gpu.recycle(rounded);
 
   const textures: Record<string, ImageValue | MaskValue> = { lit: smoothed, gloss: shine, airMap: air, prep };
-  if (s.depth) textures.depthMap = s.depth;
+  if (snapped) textures.depthMap = snapped;
   if (s.picture) textures.pic = s.picture;
   if (s.mask) textures.onlyHere = s.mask;
   const uniforms = { keep: s.keep, shine: s.shininess };
@@ -371,5 +442,6 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   gpu.recycle(shine);
   gpu.recycle(air);
   gpu.recycle(prep);
+  if (snapped) gpu.recycle(snapped);
   return { image, light };
 }

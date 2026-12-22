@@ -7,7 +7,7 @@ A lamp that lights the models of a 3D Scene, or your video through Relight. Its 
 ## How to use
 
 1. Wire it into a 3D Scene or a Relight (3D Model output). On a 3D Scene, Add a light does it for you; on a video, right-click and pick Relight this.
-2. Pick Light (Point, Spot, Area or Sun), Color and Brightness, and place it with Position. Spot, Area and Sun look at the Aim point.
+2. Drag the lamp on the picture; the upright handle beside it takes it nearer or behind the subject (behind = a rim of light). Pick Light (Point, Spot, Area or Sun), Color and Brightness here.
 3. For a night look, turn Sunlight and Ambient light down on the 3D Scene. Tick Show lamp to see the lamp itself.
 4. Wire a Motion into Motion to swing or carry the lamp; Flicker makes it waver like a candle.
 
@@ -19,7 +19,7 @@ A lamp you place in 3D: a point light (a bulb), a spot (a desk lamp or a torch),
 
 - **Light**: Point shines all round (a bulb). Spot shines in a cone (a desk lamp, a torch). Area is a glowing rectangle that lights what is in front of it (a window, a softbox). Sun is parallel light from Position toward Aim: only the direction counts, not the distance. The sun of a 3D Scene stays on: its Sunlight setting turns it to 0. Choices: Point; Spot; Area; Sun. Starts as Point.
 - **Color**: A color, starting at #ffe6c2.
-- **Brightness**: Light falls off with distance: a lamp twice as far away needs about four times as much. A Sun has no falloff: 1 lights a white face fully. Starts at 2.5. Goes from 0 to 50.
+- **Brightness**: Light falls off with distance: a lamp twice as far away needs about four times as much. A Sun has no falloff: 2.5 lights a white face fully. Starts at 2.5. Goes from 0 to 50.
 - **Reach**: No light beyond this distance. It fades smoothly to nothing there. Starts at 8. Goes from 0.1 to 100.
 - **Position X**: Starts at -0.7. Goes from -20 to 20.
 - **Position Y**: Starts at 0.9. Goes from -20 to 20.
@@ -58,3 +58,4 @@ A lamp you place in 3D: a point light (a bulb), a spot (a desk lamp or a torch),
 These templates use it. Open one and press play.
 
 - **Relight a video** (template): New light on your camera or your own video, with shadows and glow from depth. Allow the camera and press play, then select the Light and move it around.
+- **Three-point light** (template): A character on a floor lit by a warm Key, a cool Fill and a Rim light from behind. Tap a lamp on the picture and drag it, also behind the figure.

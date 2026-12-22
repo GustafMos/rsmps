@@ -7,7 +7,7 @@ Puts new light on a video or photo, with shadows, as if lamps stood in the scene
 ## How to use
 
 1. Right-click your video or picture and pick "Relight this". Or wire it into Image and a depth map into Depth.
-2. Select the Light and move it with Position X, Y and Z. Add more Light nodes for more lamps.
+2. Drag the lamp on the picture, and use the handle beside it to take it behind the subject. Three-point light (Do more) adds a classic set.
 3. Turn Original light down for a night look, and Light in the air up to see beams.
 
 ## Needs to be wired
@@ -24,7 +24,7 @@ Lights a video or photo again, from any direction, using its depth: soft directi
 - **Light in the air**: Glow around each lamp, as in haze or smoke. Things in front of a lamp hide it. Starts at 0.05. Goes from 0 to 1.
 - **Shadows**: A switch, on to start with.
 - **Shininess**: Highlights on the surfaces, as on skin or wet things. Starts at 0.15. Goes from 0 to 1.
-- **Depth amount** _(advanced)_: How deep the depth map is in 3D. More gives stronger shading and longer shadows. Starts at 2. Goes from 0.1 to 8.
+- **Depth amount** _(advanced)_: How deep the depth map is in 3D. More gives stronger shading and longer shadows. Not used with the depth a 3D Scene sends along (Output AOVs): that one is exact. Starts at 2. Goes from 0.1 to 8.
 - **Smoothness** _(advanced)_: Evens out a grainy or stepped depth map without crossing its edges. Starts at 0.5. Goes from 0 to 1.
 - **Surface detail** _(advanced)_: Takes fine relief from the brightness of the picture. Starts at 0.25. Goes from 0 to 1.
 - **Round edges** _(advanced)_: Rounds off the outlines of near things, so a lamp behind them draws a rim of light. Starts at 0.8. Goes from 0 to 1.

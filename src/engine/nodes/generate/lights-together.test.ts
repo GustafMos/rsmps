@@ -43,7 +43,7 @@ const rt = { raytraced: true, rtViewSamples: 64, rtRenderSamples: 64 };
 const white = [1, 1, 1, 1];
 
 describe('lights: the sun', () => {
-  const sun = { kind: 'sun', posX: -2, posY: 2, posZ: 0, aimX: 0, aimY: 0, aimZ: 0, brightness: 1, color: white };
+  const sun = { kind: 'sun', posX: -2, posY: 2, posZ: 0, aimX: 0, aimY: 0, aimZ: 0, brightness: 2.5, color: white };
 
   it('lights the whole floor alike, casts a shadow, and Shadows off removes it (normal and raytraced)', async () => {
     const open = await pic(doc([sun]));
@@ -67,8 +67,8 @@ describe('lights: the sun', () => {
 
   it('keeps its shadow layer apart from the cube shadows of the lamps beside it', async () => {
     const point = { posX: 1, posY: 1.2, posZ: 0, brightness: 1, color: white };
-    const both = await pic(doc([{ ...sun, brightness: 0.5 }, point], { box: true }));
-    const unshadowed = await pic(doc([{ ...sun, brightness: 0.5, shadows: false }, { ...point, shadows: false }], { box: true }));
+    const both = await pic(doc([{ ...sun, brightness: 1.25 }, point], { box: true }));
+    const unshadowed = await pic(doc([{ ...sun, brightness: 1.25, shadows: false }, { ...point, shadows: false }], { box: true }));
     // the sun's shadow to the right of the box, the lamp's to the left: each darkens its own side only partly
     for (const x of [0.4, 0.57]) {
       expect(at(both, x, 0.5)).toBeLessThan(at(unshadowed, x, 0.5) * 0.9);
@@ -145,7 +145,7 @@ describe('lights: a 3D Scene and Relight', () => {
       { kind: 'point', brightness: 3 },
       { kind: 'spot', cone: 80, brightness: 3 },
       { kind: 'area', brightness: 3 },
-      { kind: 'sun', brightness: 0.6 },
+      { kind: 'sun', brightness: 1.5 },
     ]) {
       const l = { ...lamp, posX: -0.8, posY: 0.6, posZ: -1.6, color: white, shadows: false };
       const g: GraphDoc = {

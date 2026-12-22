@@ -1937,6 +1937,65 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 }
 `;
 
+/**
+ * What the built-in camera and the light frame: the box of the solid parts, liquids and gases (`lo`, `hi`, the floor under the solid ones),
+ * and the turn-proof sphere around them (so turning one object does not move the view).
+ */
+function frameParts(parts: readonly ModelPart[], solids: readonly ModelPart[], liquids: readonly ModelPart[], gases: readonly ModelPart[], fogs: readonly ModelPart[], allParts: readonly ModelPart[]) {
+  const lo = [Infinity, Infinity, Infinity];
+  const hi = [-Infinity, -Infinity, -Infinity];
+  // a fog fills no box: with nothing else in the scene a plain box around the default floor and objects is framed
+  const framed: ModelPart[] = [...solids, ...liquids, ...gases];
+  if (!framed.length) {
+    const any: ModelPart = fogs[0] ?? allParts.find((q) => q.light) ?? parts[0];
+    framed.push({ ...any, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], mesh: { ...any.mesh, bounds: { min: [-1.5, -1.5, -1.5], max: [1.5, 1.5, 1.5] } } });
+  }
+  // the ground shadow lands under solid parts and liquids only, never under a gas or fog box
+  let solidBottom = Infinity;
+  for (const q of framed) {
+    const b = q.liquid ? partBox({ ...q, mesh: { ...q.mesh, bounds: q.liquid.box } }) : partBox(q);
+    if (solids.includes(q) || liquids.includes(q)) solidBottom = Math.min(solidBottom, b.min[1]);
+    for (let r = 0; r < 3; r++) {
+      lo[r] = Math.min(lo[r], b.min[r]);
+      hi[r] = Math.max(hi[r], b.max[r]);
+    }
+  }
+  const { centerW, radiusW } = framingSphere(framed);
+  return { lo, hi, solidBottom, centerW, radiusW: Math.max(radiusW, 1e-3) };
+}
+
+/** The built-in camera of a picture of parts: the node's Frame settings around the framing sphere. */
+function builtinView(p: PartsDrawParams, centerW: readonly number[], radiusW: number, width: number, height: number): CameraValue {
+  const unit = simpleCamera({ ortho: p.cameraType === 'orthographic', fovDeg: p.fov, frameSize: p.scale, x: p.x, y: p.y, width, height });
+  const az = ((p.viewAzimuth ?? 0) * Math.PI) / 180;
+  const el = ((p.viewElevation ?? 0) * Math.PI) / 180;
+  const dd = -unit.position[2]; // the camera sits this far in front of the models (-z)
+  const pos: [number, number, number] = [dd * Math.cos(el) * Math.sin(az), dd * Math.sin(el), -dd * Math.cos(el) * Math.cos(az)];
+  return {
+    ...unit,
+    position: [centerW[0] + pos[0] * radiusW, centerW[1] + pos[1] * radiusW, centerW[2] + pos[2] * radiusW],
+    target: [centerW[0], centerW[1], centerW[2]],
+    orthoSize: unit.orthoSize * radiusW,
+  };
+}
+
+/**
+ * The camera a 3D Scene of these parts is drawn with when none is wired (the very code the renderer runs), and the box of what it
+ * frames. The on-picture light handles (ui/viewer/LightOverlay.tsx) place themselves with it.
+ */
+export function sceneFraming(p: PartsDrawParams, allParts: readonly ModelPart[], width: number, height: number): { camera: CameraValue; min: [number, number, number]; max: [number, number, number] } {
+  const parts = allParts.filter((q) => q.mesh.triangleCount > 0 && q.matrix.length === 16 && !q.liquid);
+  const solids = parts.filter((q) => !q.lampBody);
+  const liquids = allParts.filter((q) => q.liquid && q.matrix.length === 16);
+  const gases = allParts.filter((q) => q.volume?.gas);
+  const fogs = allParts.filter((q) => q.volume?.fog);
+  if (!parts.length && !liquids.length && !gases.length && !fogs.length && !allParts.some((q) => q.light)) {
+    return { camera: builtinView(p, [0, 0, 0], 1, width, height), min: [-1, -1, -1], max: [1, 1, 1] };
+  }
+  const f = frameParts(parts, solids, liquids, gases, fogs, allParts);
+  return { camera: builtinView(p, f.centerW, f.radiusW, width, height), min: f.lo as [number, number, number], max: f.hi as [number, number, number] };
+}
+
 async function renderModelPartsBase(
   ctx: ModelRenderCtx,
   p: PartsDrawParams,
@@ -1974,43 +2033,8 @@ async function renderModelPartsBase(
     throw new Error(`The output (${W}x${H}) is too large to render a 3D scene with anti-aliasing. Use a smaller frame.`);
   }
 
-  // joint bounding sphere of all parts
-  const lo = [Infinity, Infinity, Infinity];
-  const hi = [-Infinity, -Infinity, -Infinity];
-  // a fog fills no box: with nothing else in the scene a plain box around the default floor and objects is framed
-  const framed: ModelPart[] = [...solids, ...liquids, ...gases];
-  if (!framed.length) {
-    const any: ModelPart = fogs[0] ?? allParts.find((q) => q.light) ?? parts[0];
-    framed.push({ ...any, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], mesh: { ...any.mesh, bounds: { min: [-1.5, -1.5, -1.5], max: [1.5, 1.5, 1.5] } } });
-  }
-  // the ground shadow lands under solid parts and liquids only, never under a gas or fog box
-  let solidBottom = Infinity;
-  for (const q of framed) {
-    const b = q.liquid ? partBox({ ...q, mesh: { ...q.mesh, bounds: q.liquid.box } }) : partBox(q);
-    if (solids.includes(q) || liquids.includes(q)) solidBottom = Math.min(solidBottom, b.min[1]);
-    for (let r = 0; r < 3; r++) {
-      lo[r] = Math.min(lo[r], b.min[r]);
-      hi[r] = Math.max(hi[r], b.max[r]);
-    }
-  }
-  // the camera and light frame the turn-proof spheres (so turning one object does not move the view); lo / hi stay the true box (shadow floor)
-  const { centerW, radiusW: radiusRaw } = framingSphere(framed);
-  const radiusW = Math.max(radiusRaw, 1e-3);
-
-  let cam = camera;
-  if (!cam) {
-    const unit = simpleCamera({ ortho: p.cameraType === 'orthographic', fovDeg: p.fov, frameSize: p.scale, x: p.x, y: p.y, width: W, height: H });
-    const az = ((p.viewAzimuth ?? 0) * Math.PI) / 180;
-    const el = ((p.viewElevation ?? 0) * Math.PI) / 180;
-    const dd = -unit.position[2]; // the camera sits this far in front of the models (-z)
-    const pos: [number, number, number] = [dd * Math.cos(el) * Math.sin(az), dd * Math.sin(el), -dd * Math.cos(el) * Math.cos(az)];
-    cam = {
-      ...unit,
-      position: [centerW[0] + pos[0] * radiusW, centerW[1] + pos[1] * radiusW, centerW[2] + pos[2] * radiusW],
-      target: [...centerW] as [number, number, number],
-      orthoSize: unit.orthoSize * radiusW,
-    };
-  }
+  const { lo, hi, solidBottom, centerW, radiusW } = frameParts(parts, solids, liquids, gases, fogs, allParts);
+  const cam = camera ?? builtinView(p, centerW, radiusW, W, H);
   opts.onCamera?.(cam);
   const basis = cameraBasis(cam);
   const dist = Math.hypot(basis.position[0] - centerW[0], basis.position[1] - centerW[1], basis.position[2] - centerW[2]);

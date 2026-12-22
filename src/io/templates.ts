@@ -13,6 +13,7 @@ import { addTransition } from '../engine/lib/transition-setup';
 import { COVER_LABELS, COVER_LOOP, COVER_STILL } from '../engine/lib/cover-kit-setup';
 import { madeNodeTemplates } from './templates-made';
 import { VIDEO_LAMP } from '../engine/lib/relight';
+import { threePointLamps } from '../engine/lib/light-setup';
 import { beadBallGraph, crumblingStatueGraph, meltingSunGraph, oscilloscopePortraitGraph, tapeDecayGraph } from './templates-looks';
 import { pluginHost, typesUsed, type PluginEditor } from './plugin-host';
 import type { Edge, GraphDoc, NodeInstance, ProjectSettings } from '../engine/types';
@@ -572,6 +573,25 @@ function builtin(stem: string): GraphDoc {
   return structuredClone(g);
 }
 const typesOf = (g: GraphDoc): string[] => [...new Set(g.nodes.map((n) => n.type))];
+
+/** "Three-point light": the lamps of the one-step setup (lib/light-setup.ts), around a standing character. */
+function threePointTemplate(): GraphDoc {
+  const lamps = threePointLamps({ center: [0, 0, 0], size: 0.85, forward: [0, 0, 1] }, false);
+  const flat = { shape: 'plane', objectScale: 5.5, rotY: 0, rotZ: 0, colorMode: 'override' };
+  return build(
+    'Three-point light',
+    [
+      { id: 'who', type: 'character-3d', label: 'Your subject (swap me)', at: [0, 0] },
+      { id: 'floor', type: 'object-3d', label: 'Floor', params: { ...flat, rotX: 0, posY: -0.85, baseColor: [0.55, 0.55, 0.55, 1] }, at: [0, 260] },
+      { id: 'wall', type: 'object-3d', label: 'Back wall', params: { ...flat, rotX: -90, posY: 4.3, posZ: 2.1, baseColor: [0.5, 0.5, 0.52, 1] }, at: [0, 560] },
+      { id: 'cam', type: 'camera', params: { rig: 'free', posX: 0, posY: 0.45, posZ: -4.6, targetY: -0.05, fov: 34 }, at: [0, 860] },
+      ...lamps.map((l, i): Spec => ({ id: ['key', 'fill', 'rim'][i], type: 'light-3d', label: l.label, params: l.params, at: [320, 320 + i * 300] })),
+      { id: 'scene', type: 'scene-3d', params: { sun: 0, ambient: 0.1, shadows: true }, at: [640, 200] },
+      { ...OUT, at: [960, 200] },
+    ],
+    ['who.model>scene.models', 'floor.model>scene.models', 'wall.model>scene.models', 'key.model>scene.models', 'fill.model>scene.models', 'rim.model>scene.models', 'cam.camera>scene.camera', 'scene>out'],
+  );
+}
 
 function make(t: Omit<Template, 'requires'> & { requires?: string[] }): Template {
   return { ...t, graph: { ...t.graph, name: t.title }, requires: t.requires ?? typesOf(t.graph) };
@@ -1638,6 +1658,14 @@ export const TEMPLATES: Template[] = [
       ],
       ['cam>depth.image', 'cam>relight.image', 'depth.depth>relight.depth', 'lamp.model>relight.lights', 'relight>out'],
     ),
+  }),
+
+  make({
+    id: 'three-point-light',
+    title: 'Three-point light',
+    group: '3D',
+    description: 'A character on a floor lit by a warm Key, a cool Fill and a Rim light from behind. Tap a lamp on the picture and drag it, also behind the figure.',
+    graph: threePointTemplate(),
   }),
 
   make({
