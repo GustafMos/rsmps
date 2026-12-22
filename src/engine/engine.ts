@@ -32,7 +32,7 @@ import type {
   GraphDoc,
   ColdStore,
   Host,
-  ImageValue,
+  InputDef, ImageValue,
   MaskValue,
   MaterialValue,
   SkyValue,
@@ -105,6 +105,8 @@ export interface EvalResult {
    * Kept per node until that node renders again, so a node served from the cache still has its note. Absent when no node has one.
    */
   notes?: Map<string, string>;
+  /** The value is a playback stand-in (`RenderCtx.playbackOnly`): ask again once playback stops, and do not show a stored copy then. */
+  playbackOnly?: boolean;
   /** True when this evaluation found the asked view static (nothing in it depends on time): every frame is the same picture. */
   still?: boolean;
 }
@@ -710,6 +712,8 @@ export class Engine {
 
   private async evaluateNow(req: EvalRequest): Promise<EvalResult> {
     await this.gpu.throttle(); // never more than a couple of frames of GPU work in flight (export would otherwise queue unbounded)
+    // (before anything looks in the cache: a picture that stands still is drawn properly)
+    if (!(req.playing && (req.quality ?? 'preview') === 'preview') && this.playbackKeys.size) this.dropPlaybackResults();
     this.tick++;
     this.gpu.advance();
     this.freeReplaced();
@@ -892,7 +896,7 @@ export class Engine {
     }
     if (view) this.liftGroupErrors(view, scope.errors);
     this.gpu.fence();
-    return { value, errors: scope.errors, timings: scope.timings, ...(varies ? { varies } : {}), ...(this.staticRoot ? { still: true } : {}), ...(this.provisionalNotes.size ? { provisional: this.provisionalNotes } : {}), ...(this.steadyNotes.size ? { notes: new Map(this.steadyNotes) } : {}) };
+    return { value, errors: scope.errors, timings: scope.timings, ...(varies ? { varies } : {}), ...(this.staticRoot ? { still: true } : {}), ...(made && this.playbackKeys.has(made.result.key) ? { playbackOnly: true } : {}), ...(this.provisionalNotes.size ? { provisional: this.provisionalNotes } : {}), ...(this.steadyNotes.size ? { notes: new Map(this.steadyNotes) } : {}) };
   }
 
   /** Steady notes (`RenderCtx.note`) by node path: set by the render that called it, removed by the next render that did not. */
@@ -1391,7 +1395,7 @@ export class Engine {
   private demote(entry: Entry): boolean {
     const store = this.cold;
     const plan = this.coldEligible(entry);
-    if (!store || !plan) return false;
+    if (!store || !plan || this.playbackKeys.has(entry.key)) return false;
     const known = this.coldIndex.get(entry.key);
     if (known && store.has(`${entry.key}#0`)) {
       known.lastUsed = this.tick; // already in the RAM tier from an earlier demotion
@@ -1626,6 +1630,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       const colorMaps: Record<string, ImageValue> = {};
       const numberMaps: Record<string, ImageValue> = {};
       let tvIn = false;
+      let playbackIn = false;
       const tvPorts = new Set<string>();
       const lazyWired = new Set<string>();
       const newest: Record<string, Value | null> = {};
@@ -1684,6 +1689,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
           tvIn = true;
           tvPorts.add(edge.to.port);
         }
+        if (up && this.playbackKeys.has(up.key)) playbackIn = true;
         const value = up?.outputs[edge.from.port] ?? null;
         const port = edge.to.port;
         const idef = def.inputs[port];
@@ -2166,6 +2172,10 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       (ctx as { provisional?: (note: string) => void }).provisional = (note: string) => {
         provisionalNote = note;
       };
+      let playbackOnly = false;
+      (ctx as { playbackOnly?: () => void }).playbackOnly = () => {
+        playbackOnly = true;
+      };
       let steadyNote: string | undefined;
       (ctx as { note?: (text: string) => void }).note = (text: string) => {
         steadyNote = text;
@@ -2228,6 +2238,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       this.replaceEntry(key);
       const tv = used.time || tvIn;
       this.cache.set(key, { key, node: id, tv, outputs, bytes, lastUsed: this.tick, renderMs });
+      if (playbackOnly || playbackIn) this.playbackKeys.add(key);
+      else this.playbackKeys.delete(key);
       this.cacheBytes += bytes;
       this.holdLayers(outputs);
       if (def.usesPrevious && used.time && !part) {
@@ -2267,8 +2279,11 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
     // a wire out of a slot output takes the EARLY-part signature of its source (so the loop through an afterSlot input ends there)
     const sidx = graphIndex(scope.graph, this.registry);
     const delayedEdges = sidx.delayed;
+    const def = defOf(this.registry, node);
     const ins = (scope.inbound.get(id) ?? [])
       .filter((e) => !part || !sidx.afterIn.has(e))
+      // `onlyParams` = the key of the chain of previous frames: a wire that only changes how the kept picture is shown is not part of it
+      .filter((e) => !onlyParams || !(def?.inputs as Record<string, InputDef> | undefined)?.[e.to.port]?.notInHistory)
       .map((e) => [e.to.port, `${e.to.port}<${e.from.port}${e.convert ? '>' + e.convert : ''}:${delayedEdges.has(e) ? `delayed:${scope.nodes.get(e.from.node)?.type}` : this.structSig(e.from.node, scope, seen, full, memo, undefined, skipLive, loose, sidx.slot.has(e) ? 'slot' : undefined)}`] as const)
       .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
       .map((x) => x[1])
@@ -2276,7 +2291,6 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
     const p = scope.graph.project;
     // Media a node reads: a replaced file under the same id (different size or length) changes the signature too.
     let media = '';
-    const def = defOf(this.registry, node);
     if (def && !loose) {
       for (const [key, pd] of Object.entries(def.params as Record<string, ParamDef>)) {
         const v = node.params[key];
@@ -2447,6 +2461,23 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
 
   /** Feedback nodes rendered during the running evaluation, with the scope they ran in. */
   private feedbackRan = new Map<string, Scope>();
+  /** Cache keys of playback stand-ins (`RenderCtx.playbackOnly`) and of everything drawn from one: dropped by the next ask that is not playback. */
+  private playbackKeys = new Set<string>();
+
+  private dropPlaybackResults(): void {
+    for (const key of this.playbackKeys) {
+      const entry = this.cache.get(key);
+      if (!entry) continue;
+      this.releaseEntry(entry);
+      this.cacheBytes -= entry.bytes;
+      this.cache.delete(key);
+    }
+    this.playbackKeys.clear();
+    this.staticRoot = null;
+    this.staticNodes = new WeakMap();
+    this.staticByStruct.clear();
+  }
+
   /** The frame the running evaluation was asked for: feedback nodes rendered at any other frame (Echo, time offset) are not captured. */
   private rootFrame = 0;
   /** This evaluation is a preview picture of playback (`EvalRequest.playing`). */

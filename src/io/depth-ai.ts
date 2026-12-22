@@ -13,7 +13,7 @@
  *  - If WebGPU is missing or the fp16 model fails on it, the exact error is kept (`note`) and the model runs on the WASM CPU provider instead.
  *    That works everywhere but takes seconds per frame; the job says so.
  */
-import { setDepthAiService, type DepthAiService, type DepthEngine, type DepthGpuOutput, type DepthInferenceResult } from '../engine/lib/depth-ai-bridge';
+import { setDepthAiReadyHint, setDepthAiService, type DepthAiService, type DepthEngine, type DepthGpuOutput, type DepthInferenceResult } from '../engine/lib/depth-ai-bridge';
 import { halfToFloat, modelDims, rgbaToInput } from '../engine/lib/depth-ai-math';
 import { DEPTH_ANYTHING_V2_SMALL_ID, modelEntry } from './model-catalogue';
 import { modelStore, type ModelStore } from './models';
@@ -287,10 +287,50 @@ export function createDepthAiRuntime(opts: DepthAiOptions = {}): DepthAiRuntime 
 
 let runtime: DepthAiRuntime | null = null;
 
-/** App start: make the runtime available to AI Depth jobs. Creating it fetches and loads nothing. `device` is the app's graphics device now. */
-export function installDepthAi(device?: () => GPUDevice | null): DepthAiRuntime {
+/**
+ * Follow the depth model in the store: `onChange` is called when it arrives or goes away, so what was drawn without it (Live Depth's and AI
+ * Depth's quick guess, kept in the caches) is drawn again: nothing else about a still picture changes then. A download made elsewhere
+ * (another tab) is looked for again when the page is shown. Returns the way to stop.
+ */
+export function watchDepthModel(store: ModelStore, onChange: () => void, page: Pick<Document, 'visibilityState' | 'addEventListener' | 'removeEventListener'> | null = typeof document === 'undefined' ? null : document): () => void {
+  const id = DEPTH_ANYTHING_V2_SMALL_ID;
+  let was: boolean | null = null;
+  const sync = () => {
+    const now = store.status(id).state === 'ready';
+    setDepthAiReadyHint(now);
+    const changed = was !== null && now !== was;
+    was = now;
+    if (changed) onChange();
+  };
+  let off: (() => void) | null = null;
+  let stopped = false;
+  const shown = () => {
+    if (page?.visibilityState === 'visible' && !was) void store.refresh(id).catch(() => undefined);
+  };
+  void store.refresh(id).then(() => {
+    if (stopped) return;
+    sync(); // what is stored at start: nothing has been drawn differently yet
+    off = store.subscribe(sync);
+    page?.addEventListener('visibilitychange', shown);
+  }, () => undefined);
+  return () => {
+    stopped = true;
+    off?.();
+    page?.removeEventListener('visibilitychange', shown);
+    setDepthAiReadyHint(null);
+  };
+}
+
+let watching = false;
+
+/** App start: make the runtime available to AI Depth jobs. Creating it fetches and loads nothing. `device` is the app's graphics device now, `onModelChange` see `watchDepthModel`. */
+export function installDepthAi(device?: () => GPUDevice | null, onModelChange?: () => void): DepthAiRuntime {
   runtime ??= createDepthAiRuntime({ device });
   setDepthAiService(runtime);
+  if (onModelChange && !watching) {
+    watching = true;
+    watchDepthModel(modelStore(), onModelChange);
+  }
   return runtime;
 }
 

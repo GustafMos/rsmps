@@ -8,8 +8,10 @@
  * Three kinds of node have handles: Transform (Move, Rotate, Scale, Stretch, Pivot), Shape (Position, Width, Height, Rotation) and
  * Text (Position, Size). Every number a handle writes is one of the node's normal settings.
  */
-export type Kind2D = 'transform' | 'shape' | 'text';
-export const KINDS_2D: readonly string[] = ['transform', 'shape', 'text'];
+import { bounds, readItems, sampleItems, type Box as ItemsBox } from '../../engine/lib/drawing/model';
+
+export type Kind2D = 'transform' | 'shape' | 'text' | 'draw';
+export const KINDS_2D: readonly string[] = ['transform', 'shape', 'text', 'draw'];
 export const isKind2D = (t: string): t is Kind2D => KINDS_2D.includes(t);
 
 export interface V2 {
@@ -98,12 +100,22 @@ export interface Caps {
 }
 export function capsOf(kind: Kind2D): Caps {
   if (kind === 'transform') return { move: ['translate'], turn: ['rotate'], size: ['scale', 'stretch'], pivot: ['pivot', 'translate'] };
+  if (kind === 'draw') return { move: ['x', 'y'], turn: ['rotation'], size: ['scale'], pivot: [] };
   if (kind === 'shape') return { move: ['x', 'y'], turn: ['rotation'], size: ['width', 'height'], pivot: [] };
   return { move: ['x', 'y'], turn: [], size: ['fontSize'], pivot: [] };
 }
 
 /** Does this setting set matter to a handle that is greyed? (any of its settings is driven by a wire) */
 export const isDriven = (names: readonly string[], driven: ReadonlySet<string>): boolean => names.some((n) => driven.has(n));
+
+/** The box of a whole drawing in its own units (kept per list: a long drawing is not read again on every move). */
+const drawn = new WeakMap<object, ItemsBox | null>();
+function drawingBounds(raw: unknown): ItemsBox {
+  const key = (raw ?? drawingBounds) as object;
+  let b = drawn.get(key);
+  if (b === undefined) drawn.set(key, (b = bounds(raw === null || raw === undefined ? sampleItems() : readItems(raw))));
+  return b ?? { x0: 0, y0: 0, x1: 0, y1: 0 };
+}
 
 /** The rectangle the handles wrap, from the node's current settings. `text` is the measured size of Text (image px); null when unknown. */
 export function boxOf(kind: Kind2D, p: Params, d: Dims, text: V2 | null = null): Box {
@@ -120,6 +132,14 @@ export function boxOf(kind: Kind2D, p: Params, d: Dims, text: V2 | null = null):
     const off = turnCw({ x: (d.w / 2 - P.x) * sx, y: (d.h / 2 - P.y) * sy }, ang);
     const pivot = { x: P.x + tr[0] * d.w, y: P.y + tr[1] * d.h };
     return { centre: { x: pivot.x + off.x, y: pivot.y + off.y }, hw: (d.w / 2) * sx, hh: (d.h / 2) * sy, ang, pivot };
+  }
+  if (kind === 'draw') {
+    // turned and sized about its own middle (turnPatch / sizePatch move Position to keep it there), so no pivot
+    const g = drawingBounds(p.items);
+    const k = Math.min(d.w, d.h) * num(p, 'scale', 1);
+    const ang = -num(p, 'rotation', 0) * DEG;
+    const off = turnCw({ x: ((g.x0 + g.x1) / 2) * k, y: ((g.y0 + g.y1) / 2) * k }, ang);
+    return { centre: { x: num(p, 'x', 0.5) * d.w + off.x, y: num(p, 'y', 0.5) * d.h + off.y }, hw: Math.max(2, ((g.x1 - g.x0) / 2) * k), hh: Math.max(2, ((g.y1 - g.y0) / 2) * k), ang, pivot: null };
   }
   if (kind === 'shape') {
     const short = Math.min(d.w, d.h);
@@ -167,8 +187,21 @@ export function movePatch(kind: Kind2D, start: Params, d: V2, dims: Dims, r: Ran
   return { x: round(clampIn(r, 'x', num(start, 'x', 0.5) + d.x / dims.w), 4), y: round(clampIn(r, 'y', num(start, 'y', 0.5) + d.y / dims.h), 4) };
 }
 
+/** Position after the drawing's zero point has been moved about the middle of its box by `f`. */
+function aboutMiddle(start: Params, box: Box, dims: Dims, f: (v: V2) => V2, r: Ranges): Patch {
+  const at = { x: num(start, 'x', 0.5) * dims.w - box.centre.x, y: num(start, 'y', 0.5) * dims.h - box.centre.y };
+  const to = f(at);
+  if (Math.hypot(to.x - at.x, to.y - at.y) < 0.5) return {};
+  return { x: round(clampIn(r, 'x', (box.centre.x + to.x) / dims.w), 4), y: round(clampIn(r, 'y', (box.centre.y + to.y) / dims.h), 4) };
+}
+
 /** Turn: the settings after turning the picture by `degCw` degrees clockwise (on screen) from `start`. Nothing for nodes that cannot turn. */
-export function turnPatch(kind: Kind2D, start: Params, degCw: number, r: Ranges = {}): Patch {
+export function turnPatch(kind: Kind2D, start: Params, degCw: number, r: Ranges = {}, box?: Box, dims?: Dims): Patch {
+  if (kind === 'draw') {
+    const rotation = round(clampIn(r, 'rotation', num(start, 'rotation', 0) - degCw), 1);
+    const turned = (num(start, 'rotation', 0) - rotation) * DEG;
+    return { rotation, ...(box && dims ? aboutMiddle(start, box, dims, (v) => turnCw(v, turned), r) : {}) };
+  }
   if (kind === 'transform') return { rotate: round(clampIn(r, 'rotate', num(start, 'rotate', 0) + degCw), 1) };
   if (kind === 'shape') return { rotation: round(clampIn(r, 'rotation', num(start, 'rotation', 0) - degCw), 1) };
   return {};
@@ -181,6 +214,14 @@ export function turnPatch(kind: Kind2D, start: Params, degCw: number, r: Ranges 
  */
 export function sizePatch(kind: Kind2D, start: Params, box: Box, corner: number, mouse: V2, keepShape: boolean, dims: Dims, r: Ranges = {}): Patch {
   const [sx, sy] = CORNER_SIGNS[corner];
+  if (kind === 'draw') {
+    const c = cornersOf(box)[corner];
+    const s0 = num(start, 'scale', 1);
+    const f = Math.hypot(mouse.x - box.centre.x, mouse.y - box.centre.y) / Math.max(1, Math.hypot(c.x - box.centre.x, c.y - box.centre.y));
+    const scale = round(clampIn(r, 'scale', Math.max(0.01, s0 * f)), 3);
+    const by = s0 ? scale / s0 : 1;
+    return { scale, ...aboutMiddle(start, box, dims, (v) => ({ x: v.x * by, y: v.y * by }), r) };
+  }
   if (kind === 'transform') {
     const pv = vec(start, 'pivot', [0.5, 0.5]);
     const tr = vec(start, 'translate', [0, 0]);
@@ -250,7 +291,7 @@ export function sideCaps(kind: Kind2D, side: Side): string[] {
  * passes through the pivot cannot stretch (the pivot stays put, so there is nothing to pull).
  */
 export function sideAllowed(kind: Kind2D, start: Params, side: Side, dims: Dims): boolean {
-  if (kind === 'text') return false;
+  if (kind === 'text' || kind === 'draw') return false;
   if (kind === 'shape') return !(start.kind === 'line' && !horizontal(side));
   const pv = vec(start, 'pivot', [0.5, 0.5]);
   const a = horizontal(side) ? (side === 'r' ? 1 - pv[0] : -pv[0]) * dims.w : (side === 'b' ? 1 - pv[1] : -pv[1]) * dims.h;

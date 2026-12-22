@@ -22,6 +22,8 @@ import { NEEDS_TEXT, TEMPLATES, availableTemplates, templateGraph, type Template
 
 export const DEFAULT_APP_URL = 'https://gustafmos.github.io/rsmps/';
 export const MAX_SPEC_NODES = 200;
+/** make_scene's own graphs may be bigger: they are changed by sending the request again, not node by node. */
+export const MAX_SCENE_NODES = 600;
 
 /* ------------------------------------------------------------------------------------------------------------------------------ */
 /* Types                                                                                                                          */
@@ -711,7 +713,7 @@ function normalizeUrl(appUrl: string): string {
   return base;
 }
 
-export function compile(ctx: ToolCtx, spec: Spec): BuildResult {
+export function compile(ctx: ToolCtx, spec: Spec, maxNodes = MAX_SPEC_NODES): BuildResult {
   const { registry } = ctx;
   const errors: string[] = [];
   const warnings: string[] = [];
@@ -721,7 +723,7 @@ export function compile(ctx: ToolCtx, spec: Spec): BuildResult {
   const wires = spec.wires === undefined ? [] : spec.wires;
   if (!Array.isArray(wires)) return { ok: false, errors: ['"wires" must be a list of texts like "blur.image -> out.image".'], warnings };
   if (spec.nodes.length === 0) return { ok: false, errors: ['The graph has no nodes. Add at least a Media In (or a generator) and an Output node.'], warnings };
-  if (spec.nodes.length > MAX_SPEC_NODES) return { ok: false, errors: [`Too many nodes (${spec.nodes.length}). Keep it under ${MAX_SPEC_NODES}; small graphs are easier to edit.`], warnings };
+  if (spec.nodes.length > maxNodes) return { ok: false, errors: [`Too many nodes (${spec.nodes.length}). Keep it under ${maxNodes}; small graphs are easier to edit.`], warnings };
   const projectPatch = checkProject(spec.project, errors);
 
   const typeNames = allDefs(registry).flatMap((d) => [d.id]);
@@ -777,7 +779,9 @@ export function compile(ctx: ToolCtx, spec: Spec): BuildResult {
           errors.push(`${at} (${def.id}): there is no setting "${k}".${didYouMean(k, names)} Settings of ${def.id}: ${names.join(', ') || 'none'}.`);
           continue;
         }
-        const r = checkParam(p, v, (m) => warnings.push(`${at} setting "${k}" ${m}.`));
+        // a speed counted per second may be a fraction (the engine does not round it either)
+        const perSecond = (raw.params as Record<string, unknown>)[`${k}Rate`] === 'second';
+        const r = checkParam(perSecond && p.type === 'number' ? { ...p, integer: false } : p, v, (m) => warnings.push(`${at} setting "${k}" ${m}.`));
         if ('error' in r) errors.push(`${at} setting "${k}": ${r.error}.`);
         else {
           params[k] = r.value;
@@ -978,8 +982,8 @@ export function listPresetsText(ctx: ToolCtx, args: { kind?: string; search?: st
 /* build_graph / edit_graph / check_graph                                                                                         */
 /* ------------------------------------------------------------------------------------------------------------------------------ */
 
-export function buildGraph(ctx: ToolCtx, args: { name?: string; kind?: ShareKind; project?: SpecProject; nodes: SpecNode[]; wires?: string[] }): BuildResult {
-  return compile(ctx, { name: args.name, ...(args.kind ? { kind: args.kind } : {}), project: args.project, nodes: args.nodes, wires: args.wires ?? [] });
+export function buildGraph(ctx: ToolCtx, args: { name?: string; kind?: ShareKind; project?: SpecProject; nodes: SpecNode[]; wires?: string[] }, maxNodes?: number): BuildResult {
+  return compile(ctx, { name: args.name, ...(args.kind ? { kind: args.kind } : {}), project: args.project, nodes: args.nodes, wires: args.wires ?? [] }, maxNodes);
 }
 
 export interface Changes {

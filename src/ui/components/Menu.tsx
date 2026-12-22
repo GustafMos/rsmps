@@ -25,6 +25,8 @@ export interface MenuItem {
   items?: MenuItem[];
   /** On a phone the group opens as a second page of the sheet (with a back button) instead of being listed inline. Desktop: still a submenu. */
   page?: boolean;
+  /** False: left out of the macOS system menu (desktopMenu.ts): the system has its own, or the row changes all the time. */
+  systemMenu?: boolean;
 }
 
 /** On a phone or tablet the menu is a bottom sheet with finger-sized rows. */

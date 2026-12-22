@@ -1,3 +1,4 @@
+import type { PreviewReason } from '../../io/preview-reason';
 import { createStore, type Store } from './createStore';
 import type { Io, PlayerState } from '../../io/api';
 import type { FillCacheInfo } from '../../io/fill-cache';
@@ -15,6 +16,7 @@ export interface PlayerSlice {
   timings: ReadonlyMap<string, number>;
   fps: number;
   proxyPct: number;
+  proxyReason: PreviewReason | null;
   /** The last reduced preview scale (percent) seen while the preview was below 100 %, or null if none yet. "Keep this look" uses it when the preview is at 100 % because playback stopped. */
   lastProxyPct: number | null;
   fullRes: 'off' | 'rendering' | 'shown';
@@ -62,6 +64,7 @@ export function createPlayerStore(io: Io): Store<PlayerSlice> {
     timings: EMPTY,
     fps: 0,
     proxyPct: 100,
+    proxyReason: null,
     lastProxyPct: null,
     fullRes: 'off',
     pixelSize: 1,
@@ -108,6 +111,7 @@ export function createPlayerStore(io: Io): Store<PlayerSlice> {
       timings,
       fps: Math.round(s.measuredFps),
       proxyPct: Math.round(s.proxy * 100),
+      proxyReason: s.proxyReason ?? null,
       lastProxyPct: s.proxy < 0.995 && s.pixelSize <= 1 ? Math.round(s.proxy * 1000) / 10 : cur.lastProxyPct,
       fullRes: s.fullRes ?? 'off',
       pixelSize: s.pixelSize,
@@ -132,6 +136,7 @@ export function createPlayerStore(io: Io): Store<PlayerSlice> {
       next.timings !== cur.timings ||
       next.fps !== cur.fps ||
       next.proxyPct !== cur.proxyPct ||
+      next.proxyReason !== cur.proxyReason ||
       next.lastProxyPct !== cur.lastProxyPct ||
       next.fullRes !== cur.fullRes ||
       next.pixelSize !== cur.pixelSize ||

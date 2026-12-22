@@ -46,6 +46,7 @@ import { isActiveJob, processBadge } from '../lib/process';
 import { jobOf, processStore } from '../store/processes';
 import { micStatusLine } from '../lib/mic-status';
 import { colorSocketHint, missingInputs, socketHint, summaryLine } from '../lib/guide';
+import { useGuessSummary } from '../lib/useDepthModel';
 import './node.css';
 import './bake.css';
 import '../layers.css';
@@ -141,6 +142,8 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
   }, [graphCtl, node.id]);
 
   const audioInfo = usePlayer((st) => st.audio, (a, b) => a === b);
+  // fed by a Live Depth that is only guessing: the node says so instead of its usual line
+  const guessLine = useGuessSummary(fullId, wired);
   const baseSummary = useMemo(() => {
     if (!def?.summary && !missingInputs(def, wired).length) return '';
     try {
@@ -151,9 +154,10 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
     } catch {
       return '';
     }
-  }, [def, node.params, wired, clockKey]);
+  }, [def, node.params, wired, clockKey, guessLine]);
   // a Microphone says whether sound is really coming in, not just what it is set to
-  const shownSummary = node.type === 'microphone' && !node.bypass && !missingInputs(def, wired).length ? micStatusLine(baseSummary, audioInfo.running, audioInfo.micState) : baseSummary;
+  const usualSummary = node.type === 'microphone' && !node.bypass && !missingInputs(def, wired).length ? micStatusLine(baseSummary, audioInfo.running, audioInfo.micState) : baseSummary;
+  const shownSummary = guessLine && !node.bypass && !missingInputs(def, wired).length ? guessLine : usualSummary;
   // a live simulation still stepping toward the frame asked for says so ("Catching up · frame 12 of 90") in front of its usual line
   const catchUp = usePlayer((st) => st.notes.get(fullId));
   const summary = catchUp && shownSummary ? `${catchUp} · ${shownSummary}` : shownSummary;

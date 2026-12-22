@@ -8,6 +8,7 @@ import { withCurrentEdition } from './project-upgrade';
 import { fallingShapesScene } from './templates-physics';
 import { build, PROJECT, type Spec } from './templates-build';
 import { gogglesGraph } from './templates-goggles';
+import { handDrawnTitleGraph, posterInLayersGraph, stickerSheetGraph } from './templates-draw';
 import { gradeThis, GRADE_CHAIN } from '../engine/lib/grade-setup';
 import { addTransition } from '../engine/lib/transition-setup';
 import { COVER_LABELS, COVER_LOOP, COVER_STILL } from '../engine/lib/cover-kit-setup';
@@ -18,7 +19,7 @@ import { beadBallGraph, crumblingStatueGraph, meltingSunGraph, oscilloscopePortr
 import { pluginHost, typesUsed, type PluginEditor } from './plugin-host';
 import type { Edge, GraphDoc, NodeInstance, ProjectSettings } from '../engine/types';
 
-export const TEMPLATE_GROUPS = ['Pixel art', 'Video art', '3D', 'Paper & scan', 'Audio-reactive', 'Color', 'Film', 'Captions', 'Games', 'Web pages', 'Build your own'] as const;
+export const TEMPLATE_GROUPS = ['Pixel art', 'Video art', '3D', 'Paper & scan', 'Design', 'Audio-reactive', 'Color', 'Film', 'Captions', 'Games', 'Web pages', 'Build your own'] as const;
 export type TemplateGroup = (typeof TEMPLATE_GROUPS)[number];
 
 export type TemplateNeeds = 'clip' | 'image' | 'sound' | 'photos' | 'camera' | 'screen';
@@ -1616,7 +1617,7 @@ export const TEMPLATES: Template[] = [
       [
         { id: 'cam', type: 'camera-in', label: 'Your camera (or swap for a video)' },
         { id: 'depth', type: 'depth-live' },
-        { id: 'rain', type: 'rain-on-depth' },
+        { id: 'rain', type: 'rain-on-depth', params: { size: 1.4, streak: 1.6, opacity: 0.6, lit: 0.7, splashDetail: 1 } },
         OUT,
       ],
       ['cam>depth.image', 'cam>rain.image', 'depth.depth>rain.depth', 'rain>out'],
@@ -1992,6 +1993,22 @@ export const TEMPLATES: Template[] = [
   make({ id: 'scan-cleanup', title: 'Scanned drawing cleanup', group: 'Paper & scan', description: 'Photos or scans of pencil drawings: remove the paper, keep the line.', needs: 'photos', graph: builtin('scanned-drawing-cleanup') }),
   make({ id: 'scan-relief', title: 'Scan line relief', group: 'Paper & scan', description: 'Turns scanned lines into lit, raised relief.', needs: 'photos', graph: builtin('scan-line-relief') }),
 
+  /* ------------------------------------------ Design ------------------------------------------ */
+  make({
+    id: 'poster-in-layers',
+    title: 'Poster in layers',
+    group: 'Design',
+    description: 'A sunset poster in one layer stack: sky gradient, sun shape, drawn hills and birds, a title and grain on top. Open layers on Poster to hide, move or swap them.',
+    graph: posterInLayersGraph(),
+  }),
+  make({
+    id: 'sticker-sheet',
+    title: 'Sticker sheet',
+    group: 'Design',
+    description: 'Six drawn stickers with a white rim and a soft shadow on a plain page. Select Six stickers and draw another: it gets the same rim and shadow.',
+    graph: stickerSheetGraph(),
+  }),
+
   /* ------------------------------------------ Audio-reactive ------------------------------------------ */
   make({
     id: 'pulse-circle',
@@ -2218,6 +2235,13 @@ export const TEMPLATES: Template[] = [
     ),
   }),
   make({
+    id: 'hand-drawn-title',
+    title: 'Hand-drawn title',
+    group: 'Captions',
+    description: 'A handwritten word that draws itself over a soft background, then holds. Draw your own on The word; Writing speed sets the timing.',
+    graph: handDrawnTitleGraph(),
+  }),
+  make({
     id: 'karaoke-captions',
     title: 'Karaoke captions',
     group: 'Captions',
@@ -2319,6 +2343,7 @@ const GROUP_TAB: Record<TemplateGroup, TemplateTab> = {
   'Build your own': 'Video',
   'Pixel art': 'Motion & graphics',
   'Paper & scan': 'Motion & graphics',
+  Design: 'Motion & graphics',
   Captions: 'Motion & graphics',
   '3D': '3D',
   Games: 'Games',

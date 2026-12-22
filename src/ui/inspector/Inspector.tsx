@@ -97,6 +97,7 @@ import { ShapeDitherPanel } from './ShapeDitherPanel';
 import { StabilizePanel } from './StabilizePanel';
 import { PlanarTrackPanel } from './PlanarTrackPanel';
 import { FreezeMoments } from './FreezeMoments';
+import { DrawPanel } from './DrawPanel';
 import { CurveKeys } from './CurveKeys';
 import { ProcessPanel } from './ProcessPanel';
 import { SplatTrainPanel } from './SplatTrainPanel';
@@ -353,6 +354,7 @@ function NodePanel({ id }: { id: string }) {
       {node.type === 'explosion-3d' && <BlastObjects node={node} />}
       {(node.type === 'smoke-fire-3d' || node.type === 'explosion-3d') && <FireThings node={node} />}
       {node.type === 'simulate-materials' && <SimThings node={node} />}
+      {node.type === 'draw' && <DrawPanel node={node} fullId={fullId} />}
       {node.type === 'world-ar' && <WorldArPanel node={node} fullId={fullId} />}
       {node.type === 'scan-3d' && <ScanPanel node={node} />}
       {node.type === 'marker-camera' && <MarkerCameraPanel node={node} />}
@@ -399,7 +401,7 @@ function NodePanel({ id }: { id: string }) {
         def={def}
         wired={wired}
         pinned={pinned}
-        omit={showWheels ? new Set([...WHEEL_PARAM_KEYS, 'sendTo'].filter((k) => !wired.has(k))) : node.type === 'image-out' ? new Set(['sendTo']) : node.type === 'projection-map' ? new Set(['surfaces', 'selected']) : node.type === WALL_NODE ? new Set(['screens']) : node.type === STACK_ID ? new Set(['layers']) : undefined}
+        omit={showWheels ? new Set([...WHEEL_PARAM_KEYS, 'sendTo'].filter((k) => !wired.has(k))) : node.type === 'image-out' ? new Set(['sendTo']) : node.type === 'projection-map' ? new Set(['surfaces', 'selected']) : node.type === WALL_NODE ? new Set(['screens']) : node.type === STACK_ID ? new Set(['layers']) : node.type === 'draw' ? new Set(['items']) : undefined}
         onSelectSource={(port) => { const e = wired.get(port); if (e) ed.select([e.from.node]); }}
         label={(port) => {
           const e = wired.get(port);

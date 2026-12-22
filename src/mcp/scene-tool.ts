@@ -4,6 +4,7 @@
  * more (scene-request.ts) is built by scene-build.ts (the parts) and scene-stage.ts (lamps, sky, sea, camera, finish). No files, no GPU:
  * land and model nodes are measured through `measure` when the caller has graphics.
  */
+import { mergeShapes } from './scene-merge';
 import { createGraph } from '../engine/graph';
 import { rainOn, rainParams, type Bounds } from '../engine/lib/liquid-setup';
 import { buildRecipe } from '../engine/lib/recipe';
@@ -17,7 +18,7 @@ import { buildStage, framed, report, toScene, FIT as WORLD_FIT } from './scene-s
 import { between, measurePart, short, type PartMeasure } from '../engine/lib/recipe/measure';
 import type { EditMesh, V3 } from '../engine/lib/mesh-edit';
 import { lookParams, type Look } from './looks';
-import { buildGraph, compile, graphToSpec, type BuildSuccess, type Spec, type SpecNode, type ToolCtx } from './tools';
+import { buildGraph, compile, graphToSpec, MAX_SCENE_NODES, type BuildSuccess, type Spec, type SpecNode, type ToolCtx } from './tools';
 
 export const MAKE_SCENE_DESCRIPTION =
   'Makes a whole 3D scene from one request and returns an editable graph, measured sizes and a picture. parts: { name: { recipe (handbook page "recipe", any unit, y up, front -z), look } }; a part can instead be node, terrain, a group (parts) or use, and have at/turn/size, copies, path (moving), on, floats. Also lights, sun, sky, sea, camera, haze, finish. Read handbook page "scene" for every word. Looks: frosted/clear glass, chrome, gold, brushed metal, rubber, matte white, clay, wax, "<colour> plastic|metal|matte|glass", "glowing <colour>", any material preset (list_presets: oak, brick, grip tape...), or {base, color:"#rrggbb", ...}. Scale, camera and light are done for you; write everything in one unit.';
@@ -243,7 +244,8 @@ export interface SceneOptions {
 let last: SceneInput | null = null;
 
 async function withChange(input: SceneInput, opts: SceneOptions): Promise<SceneInput | { error: string }> {
-  if (input.change === undefined) return input;
+  // without a "change" there is nothing to remove: a null is as if left out
+  if (input.change === undefined) return Object.values(input).includes(null) || Object.values(input.parts ?? {}).includes(null as never) ? (mergeChange({}, input) as SceneInput) : input;
   const { change, ...patch } = input;
   let base: unknown = opts.remember === false ? null : last;
   if (change !== 'last') {
@@ -269,6 +271,15 @@ export async function makeScene(ctx: ToolCtx, given: SceneInput, opts: SceneOpti
     made.request = request;
   }
   return made;
+}
+
+/** What to say when the graph would be too big: how big, which parts make it so, what to share. */
+function tooBig(nodes: SpecNode[], parts: string[], tokens: number): string {
+  const counts = parts
+    .map((name) => ({ name, n: nodes.filter((x) => x.id === name || x.id.startsWith(`${name}_`) || new RegExp(`^${name.replace(/[^A-Za-z0-9_-]/g, '_')}\\d*$`).test(x.id)).length }))
+    .sort((a, b) => b.n - a.n)
+    .slice(0, 4);
+  return `this request (about ${tokens} tokens) makes ${nodes.length} nodes and a scene holds ${MAX_SCENE_NODES}. Biggest parts: ${counts.map((c) => `${c.name} (${c.n})`).join(', ')}. Share what repeats: write a thing once and place it with {"use": "name", "copies": ...} or "hide": true plus "use"; keep the same look words so shapes of one look join into one node.`;
 }
 
 /** Only the nodes that feed `ends` (hidden parts and unused looks are left out). */
@@ -315,22 +326,28 @@ async function makeFull(ctx: ToolCtx, input: SceneInput, opts: SceneOptions): Pr
   // 'out' was reserved: the Output keeps that name
   b.nodes[b.nodes.length - 1].id = 'out';
   b.wires.push(`${stage.image} -> out.image`);
-  const used = feeding(b.nodes, b.wires, ['out']);
+  // the measures and the overlap check are taken from the shapes as written, before those of one look are joined
+  const about = [...report(b, tops, stage, width / height), ...overlapReport(b, tops)];
+  const fed = feeding(b.nodes, b.wires, ['out']);
+  const pointed = new Set([...extra.map((n) => n.id), ...(input.wires ?? []).flatMap((w) => w.split('->').map((end) => end.trim().split('.')[0])), ...b.followers.keys()]);
+  const used = await mergeShapes(fed.nodes, fed.wires, pointed);
+  const tokens = Math.round(JSON.stringify(input).length / 4);
+  if (used.nodes.length > MAX_SCENE_NODES) return { ok: false, errors: [tooBig(used.nodes, Object.keys(input.parts), tokens)] };
   const name = input.name?.trim() || 'Scene';
-  let build = buildGraph(ctx, { name, project, ...used });
+  let build = buildGraph(ctx, { name, project, nodes: used.nodes, wires: used.wires }, MAX_SCENE_NODES);
   if (build.ok && input.water === 'rain') {
     const a = toScene(stage.world, box.min);
     const c = toScene(stage.world, box.max);
     const rained = rainOn(build.graph, ctx.registry, stage.sceneNode, { min: a, max: c } as Bounds);
     const dry = new Set(build.graph.nodes.filter((n) => n.type === 'light-3d' || n.type === 'water-surface' || /_unit$/.test(n.id)).map((n) => n.id));
-    build = compile(ctx, graphToSpec({ ...rained.graph, edges: rained.graph.edges.filter((e) => !(e.to.port === 'things' && dry.has(e.from.node))) }, ctx.registry));
+    build = compile(ctx, graphToSpec({ ...rained.graph, edges: rained.graph.edges.filter((e) => !(e.to.port === 'things' && dry.has(e.from.node))) }, ctx.registry), MAX_SCENE_NODES);
   }
   if (!build.ok) return { ok: false, errors: build.errors };
   const moving = b.rides.size > 0 || !!input.camera?.move;
   const times = input.times?.length ? input.times.slice(0, 4) : moving ? [0, project.duration * 0.5, project.duration * 0.9] : [input.water || input.jelly ? 1.5 : 0];
   // (parts that float on the sea are moved by it and left out)
-  const lines = [...report(b, tops, stage, width / height), ...overlapReport(b, tops)];
+  const lines = about;
   const scale = `1 scene unit = ${short(1 / stage.world.k)} of yours (longest framed side ${short(WORLD_FIT / stage.world.k)}).`;
-  const text = [`OK: "${build.name}" is ready.`, ...lines, scale, `${build.graph.nodes.length} nodes. To change it: make_scene {"change":"last" or the saved path, ...only what differs}; null removes.`, ...build.warnings.filter((w) => !/is very (high|low) \(normal use/.test(w)).slice(0, 6).map((w) => `- ${w}`)];
+  const text = [`OK: "${build.name}" is ready.`, ...lines, scale, `${build.graph.nodes.length} nodes of ${MAX_SCENE_NODES}${used.merged ? ` (${used.merged} shapes of one look joined into shared 3D Modelers)` : ''}; this request is about ${tokens} tokens. To change it: make_scene {"change":"last" or the saved path, ...only what differs}; null removes.`, ...build.warnings.filter((w) => !/is very (high|low) \(normal use/.test(w)).slice(0, 6).map((w) => `- ${w}`)];
   return { ok: true, build, text: text.join('\n'), time: times[0], times, request: input, linkText: `This link opens the editable graph in the RSMPS app:\n${build.link}\n` };
 }

@@ -1,6 +1,10 @@
 import { defineNode } from '../../define';
 import { colorSources } from '../../lib/color-source';
-import { HYPERCUBE_MOTIONS, hypercubeEdges, hypercubeFaces, hypercubePoints, loopExtent, planeCycles, quadToUnit, type HypercubePose, type Projected } from '../../lib/hypercube';
+import { HYPERCUBE_MOTIONS, eyeFactor, hypercubeEdges, hypercubeFaces, hypercubePoints, hypercubeSolid, loopExtent, planeCycles, quadToUnit, type HypercubePose, type Projected } from '../../lib/hypercube';
+import { publishView } from '../../lib/live-view';
+import { DEFAULT_VIEW_HEIGHT, LENS_NOTE, cameraProjector } from '../../lib/node-camera';
+import type { V3 } from '../../lib/gen-camera';
+import type { CameraValue } from '../../types';
 import { wander } from '../../lib/shake';
 
 /**
@@ -150,6 +154,36 @@ function extentFor(pose: Omit<HypercubePose, 'phase'>): number {
   return e;
 }
 
+/** A corner as it is drawn: place in the picture (shares of its height from the middle), how much it is enlarged, and its nearness. */
+type Corner = Projected;
+
+/** The narrowest lens the own view is published with (degrees): the narrowest a 3D Camera takes. */
+const MIN_FOV = 5;
+/** Farthest the own camera is published at: a 3D Camera's Position goes to 60. */
+const MAX_DISTANCE = 55;
+
+/**
+ * The own view as a camera in the world, and `k`, the world size of one unit of the flattened shape. The shape stands at the origin,
+ * about as large as a default 3D Camera frames it, and the eye is in front of it (-z), where the last flattening step put it.
+ */
+function ownCamera(o: { q: number; radius: number; fit: number; center: number[]; width: number; height: number }): { camera: CameraValue; k: number } {
+  const { q, radius, fit, width, height } = o;
+  const short = Math.min(width, height);
+  const base = { kind: 'camera' as const, target: [0, 0, 0] as V3, roll: 0, shift: [(o.center[0] * height) / short, (-o.center[1] * height) / short] as [number, number] };
+  let k = fit * DEFAULT_VIEW_HEIGHT;
+  const across = (DEFAULT_VIEW_HEIGHT * short) / height;
+  if (!Number.isFinite(q)) return { camera: { ...base, projection: 'orthographic', fov: 40, orthoSize: across, position: [0, 0, -4.5] }, k };
+  // half the height of the view, as a tangent; never narrower than a 3D Camera goes (hardly any perspective there anyway)
+  const least = (Math.tan((MIN_FOV * Math.PI) / 360) * height) / short;
+  const tanV = Math.max(least, 1 / (2 * q * radius * fit));
+  let distance = k / (2 * fit * tanV);
+  if (distance > MAX_DISTANCE) {
+    k *= MAX_DISTANCE / distance;
+    distance = MAX_DISTANCE;
+  }
+  return { camera: { ...base, projection: 'perspective', fov: (2 * Math.atan((tanV * short) / height) * 180) / Math.PI, orthoSize: across, position: [0, 0, -distance] }, k };
+}
+
 const isCustom = (p: Record<string, unknown>) => p.motion === 'custom';
 const dimOf = (p: Record<string, unknown>) => DIMS[p.dimensions as string]?.n ?? 5;
 
@@ -164,11 +198,12 @@ export default defineNode({
       'It already works on its own. To feed it, wire a picture into Picture.',
       'Change Dimensions, Motion and Speed in the panel until it looks right. Dimensions: Each extra dimension doubles the corners: a 5D cube has 32 corners and 80 edges.',
       'Use the Image output: wire it into the next effect, or into Output to see the result.',
+      'To turn around it, drag on the picture with the middle mouse button. On a phone, press Orbit view, then drag.',
     ],
     seeAlso: ['fractal', 'mandelbulb', 'pattern'],
   },
   keywords: ['tesseract', 'hypercube', '4d', '5d', '6d', 'penteract', 'hexeract', 'cube', 'wireframe', 'dimension', 'geometry', 'math', 'neon', 'glow', 'lines', 'polytope', 'visuals', 'vj', 'sci-fi'],
-  inputs: { image: { type: 'image', label: 'Picture' }, size: { type: 'image', label: 'Size from' } },
+  inputs: { image: { type: 'image', label: 'Picture' }, size: { type: 'image', label: 'Size from' }, camera: { type: 'camera', label: 'Camera', visibleIf: (p) => p.__advanced === true } },
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {
     dimensions: { type: 'enum', default: '4', options: Object.entries(DIMS).map(([value, v]) => ({ value, label: v.label })), label: 'Dimensions', hint: 'Each extra dimension doubles the corners: a 5D cube has 32 corners and 80 edges.' },
@@ -186,7 +221,7 @@ export default defineNode({
     swaySpeed: { advanced: true, type: 'number', default: 0.3, min: 0.02, max: 4, step: 0.01, label: 'Sway speed', group: 'Pose', visibleIf: (p) => (p.sway as number) > 0 },
     depth: { advanced: true, type: 'number', default: 0.4, min: 0, max: 1, step: 0.01, label: 'Depth', hint: 'How strong the perspective is each time a dimension is flattened. 0 = none (the cubes overlap exactly), 1 = extreme.' },
     scale: { type: 'number', default: 0.92, min: 0.05, max: 3, step: 0.01, label: 'Size', hint: 'Share of the picture height the shape fills at its largest moment in the loop.' },
-    center: { advanced: true, type: 'vec2', default: [0, 0], min: -1, max: 1, step: 0.005, label: 'Position', hint: 'From the middle, in shares of the picture height.' },
+    center: { advanced: true, type: 'vec2', default: [0, 0], min: -1, max: 1, step: 0.005, label: 'Position', hint: 'From the middle, in shares of the picture height.', hideWhenWired: 'camera' },
     thickness: { type: 'number', default: 0.005, min: 0.0005, max: 0.05, step: 0.0005, label: 'Line thickness', hint: 'Share of the picture height.', group: 'Lines' },
     nearFat: { advanced: true, type: 'number', default: 0.6, min: 0, max: 1.5, step: 0.01, label: 'Near lines fatter', hint: 'Lines near the eye are drawn thicker and brighter, far ones thinner. 0 = all the same.', group: 'Lines' },
     dots: { advanced: true, type: 'number', default: 2, min: 0, max: 8, step: 0.1, label: 'Corner dots', hint: 'Size of the dot on every corner, in line thicknesses. 0 = none.', group: 'Lines' },
@@ -237,9 +272,52 @@ export default defineNode({
     const fit = (p.scale * 0.5) / Math.max(1e-6, extentFor(base));
     const loop = time.loop ? time.loopSeconds : 0;
     const sway = (k: number) => (p.sway > 0 ? deg(p.sway) * wander(time.seconds, p.swaySpeed, 0.45, 11 + k, loop) : 0);
-    const pts = hypercubePoints({ ...base, phase: time.phase, tilt: base.tilt + sway(0), turn: base.turn + sway(1) });
+    const pose = { ...base, phase: time.phase, tilt: base.tilt + sway(0), turn: base.turn + sway(1) };
+    const src = ctx.in.image;
+    const size = ctx.in.size ?? src ?? ctx.canvas;
     const pos = p.center as number[];
-    const xy = (q: Projected): [number, number] => [pos[0] + q.x * fit, pos[1] + q.y * fit];
+    // the own view, as a camera: turn and tilt pose the shape itself, so the camera always looks from the front
+    const solid = hypercubeSolid(pose);
+    const own = ownCamera({ q: eyeFactor(base.cameraDepth), radius: solid.radius, fit, center: pos, width: size.width, height: size.height });
+    const wired = ctx.in.camera as CameraValue | null;
+    // for the viewer's Orbit view only: where to start from
+    publishView(ctx.path, wired ? null : own.camera, own.camera.target);
+    if (wired && wired.projection !== 'perspective' && wired.projection !== 'orthographic') ctx.note(LENS_NOTE);
+    // corners in the picture: the own flattening, or the shape standing in the world seen by the wired camera
+    let pts: Corner[];
+    let xy: (q: Corner) => [number, number];
+    /** An edge as drawn (cut at the near plane), or null when all of it is behind the camera. */
+    let seg: (a: number, b: number) => [Corner, Corner] | null;
+    let ahead: (v: number) => boolean;
+    if (!wired) {
+      pts = hypercubePoints(pose);
+      xy = (q) => [pos[0] + q.x * fit, pos[1] + q.y * fit];
+      seg = (a, b) => [pts[a], pts[b]];
+      ahead = () => true;
+    } else {
+      const project = cameraProjector(wired, size.width, size.height);
+      const k = own.k;
+      const world = solid.points.map((v): V3 => [k * v.x, -k * v.y, -k * v.z]);
+      const flat = wired.projection === 'orthographic';
+      const far = Math.hypot(...wired.position);
+      const near = 0.1 * k;
+      const corner = (w: V3, higher: number): Corner => {
+        const s = project(w);
+        // `z`: farthest first when sorted ascending, as in the own view
+        return { x: s.x, y: s.y, z: -s.depth, scale: higher * (flat ? 1 : far / Math.max(near, s.depth)) };
+      };
+      const depth = world.map((w) => project(w).depth);
+      pts = world.map((w, i) => corner(w, solid.points[i].scale));
+      xy = (q) => [q.x, q.y];
+      ahead = (v) => flat || depth[v] >= near;
+      seg = (a, b) => {
+        if (ahead(a) && ahead(b)) return [pts[a], pts[b]];
+        if (!ahead(a) && !ahead(b)) return null;
+        const t = (near - depth[a]) / (depth[b] - depth[a]);
+        const cut = corner([0, 1, 2].map((i) => world[a][i] + (world[b][i] - world[a][i]) * t) as V3, solid.points[a].scale + (solid.points[b].scale - solid.points[a].scale) * t);
+        return ahead(a) ? [pts[a], cut] : [cut, pts[b]];
+      };
+    }
 
     const palette = [p.color, p.color, p.color, p.color4, p.color5, p.color6] as number[][];
     // 0 far .. 1 near, from how much the flattening enlarged the point (one flattening step spans the whole range)
@@ -255,13 +333,14 @@ export default defineNode({
     const half = p.thickness * 0.5;
     const widthAt = (pt: Projected) => half * Math.min(2.5, Math.max(0.35, Math.pow(pt.scale, p.nearFat)));
 
-    const edges = hypercubeEdges(n);
-    const faces = p.faces > 0 ? hypercubeFaces(n) : [];
-    const dots = p.dots > 0 ? pts.length : 0;
-    const src = ctx.in.image;
-    const size = ctx.in.size ?? src ?? ctx.canvas;
+    const edges = hypercubeEdges(n).flatMap(([a, b, axis]) => {
+      const e = seg(a, b);
+      return e ? [{ e, axis }] : [];
+    });
+    const faces = p.faces > 0 ? hypercubeFaces(n).filter(([c]) => c.every(ahead)) : [];
+    const dots = p.dots > 0 ? pts.map((_, v) => v).filter(ahead) : [];
     const pic = !src || p.pictureOpacity <= 0 ? 0 : p.picture === 'behind' ? 1 : 2;
-    const width = Math.max(edges.length + dots, faces.length, 6);
+    const width = Math.max(edges.length + dots.length, faces.length, 6);
     const data = new Float32Array(width * ROWS * 2 * 4);
     const put = (r: number, i: number, v: number[]) => data.set(v, (r * width + i) * 4);
     const putPos = (r: number, i: number, v: number[]) => {
@@ -270,19 +349,19 @@ export default defineNode({
       put(r + ROWS, i, v.map((x, k) => x - coarse[k]));
     };
 
-    edges.forEach(([a, b, axis], i) => {
-      putPos(0, i, [...xy(pts[a]), ...xy(pts[b])]);
-      put(1, i, [...colorAt(pts[a], axis), widthAt(pts[a])]);
-      put(2, i, [...colorAt(pts[b], axis), widthAt(pts[b])]);
+    edges.forEach(({ e: [a, b], axis }, i) => {
+      putPos(0, i, [...xy(a), ...xy(b)]);
+      put(1, i, [...colorAt(a, axis), widthAt(a)]);
+      put(2, i, [...colorAt(b, axis), widthAt(b)]);
     });
     // a dot is a line with no length; it takes the colour of the highest direction that meets there
-    for (let v = 0; v < dots; v++) {
-      const i = edges.length + v;
+    dots.forEach((v, j) => {
+      const i = edges.length + j;
       const c = [...colorAt(pts[v], n - 1), widthAt(pts[v]) * p.dots];
       putPos(0, i, [...xy(pts[v]), ...xy(pts[v])]);
       put(1, i, c);
       put(2, i, c);
-    }
+    });
 
     const aa = 1 / size.height;
     faces.forEach(([c, a, b], i) => {
@@ -316,6 +395,7 @@ export default defineNode({
         for (let side = 0; side < 2; side++) {
           const at = (sb: number, sc: number) => high | (side << a) | (sb << b) | (sc << c);
           const idx = [at(0, 0), at(1, 0), at(1, 1), at(0, 1)];
+          if (!idx.every(ahead)) continue;
           quads.push({ z: idx.reduce((s, v) => s + pts[v].z, 0), c: idx.map((v) => xy(pts[v])) });
         }
       }
@@ -340,7 +420,7 @@ export default defineNode({
       textures: { ...(pic && src ? { data: ctx.gpu.dataTexture(data, width, ROWS * 2), image: src } : { data: ctx.gpu.dataTexture(data, width, ROWS * 2) }), ...cs.textures },
       uniforms: {
         ...cs.uniforms,
-        nSeg: edges.length + dots,
+        nSeg: edges.length + dots.length,
         nFace: faces.length,
         nPic,
         thick: half,

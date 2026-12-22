@@ -31,6 +31,10 @@
   background: var(--bg-2); border: 1px solid var(--line-strong); box-shadow: var(--shadow-hard-sm); font-size: var(--fs-sm); cursor: default;
 }
 .rs-viewer__info > .rs-num { color: var(--text-dim); font-size: var(--fs-xs); }
+/* the Preview label is a button (it opens Preview quality) but reads as a readout */
+.rs-viewer__info > .rs-viewer__preview { padding: 0 var(--s-2); height: 100%; border: 1px solid var(--line); border-radius: var(--r-ctl); background: none; font-family: var(--font-ui); white-space: pre; cursor: pointer; }
+.rs-viewer__info > .rs-viewer__preview[data-low] { color: var(--yellow); }
+.rs-viewer__preview:hover { background: var(--bg-2); }
 .rs-viewer__layers { flex: none; background: none; border: 0; padding: 0 2px; color: var(--text-dim); font: inherit; font-size: var(--fs-xs); cursor: pointer; white-space: nowrap; }
 .rs-viewer__layers:hover { color: var(--text); }
 @media (pointer: coarse) { .rs-viewer__layers { min-height: var(--touch, 44px); padding: 0 var(--s-2); } }
@@ -197,7 +201,20 @@
 .rs-viewer__dock .rs-orbit__long { display: none; }
 .rs-viewer__dock .rs-orbit__short { display: inline; }
 .rs-viewer__dock .rs-orbit__who { flex: none; order: 0; text-align: left; white-space: nowrap; }
+/* "all 3D" says nothing new on a phone, and without it the whole bar fits: Keep this view is on screen */
+.rs-viewer__dock .rs-orbit__who[data-all] { display: none; }
 .rs-viewer__dock .rs-b2d__movethis { min-height: 44px; }
+/* "Live Depth is only guessing" (DepthGuessNotice.tsx): a row of its own in the bar under the picture, its words wrapping */
+.rs-viewer__dock:has(> .rs-viewer__guess) { flex-wrap: wrap; justify-content: center; }
+.rs-viewer__guess { order: -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--s-1) var(--s-3); max-width: 100%; min-width: 0; padding: 2px var(--s-1); background: var(--bg-1); font-size: var(--fs-sm); line-height: 1.35; }
+.rs-viewer__dock > .rs-viewer__guess { flex: 1 1 100%; }
+.rs-viewer__guesstext { display: flex; align-items: center; gap: var(--s-2); flex: 1 1 200px; min-width: 0; }
+.rs-viewer__guesstext > svg { flex: none; color: var(--yellow); }
+/* nodes lie over the picture (phone Graph tab, desktop "nodes over the picture"): the notice and its button stay on top and can be pressed;
+   the picture's own overlays stay where they were, under the graph */
+.rs-pshell__viewer[data-mode='behind']:has(.rs-viewer__guess) { z-index: auto; }
+.rs-pshell__viewer[data-mode='behind']:has(.rs-viewer__guess) .rs-viewer { position: relative; z-index: 0; }
+.rs-pshell__viewer[data-mode='behind'] .rs-viewer__guess, .rs-center[data-over] .rs-viewer__guess { position: relative; z-index: 3; }
 
 /* Stop Motion: Take picture and Auto shoot at the bottom of the viewer */
 .rs-viewer__sm { position: absolute; left: var(--s-2); bottom: var(--s-2); z-index: 7; display: flex; gap: var(--s-2); }

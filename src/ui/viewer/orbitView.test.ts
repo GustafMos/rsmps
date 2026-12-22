@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createRegistry } from '../../cli/nodes';
 import { createGraph } from '../../engine/graph';
-import { GROUP_OUT, GROUP_TYPE, groupData } from '../../engine/group';
+import { GROUP_IN, GROUP_OUT, GROUP_TYPE, groupData } from '../../engine/group';
 import camera from '../../engine/nodes/generate/camera.node';
 import workCamera from '../../engine/nodes/generate/work-camera.node';
 import type { CameraValue, Edge, GraphDoc, NodeInstance } from '../../engine/types';
@@ -128,6 +128,108 @@ describe('withWorkCamera: only nodes whose picture is shown get the work camera'
     const scope = orbitScope(g, [], ['scene'], registry);
     const w = withWorkCamera(g, 'out', cam, registry, [], scope);
     expect(w.nodes.filter((n) => n.type === 'work-camera')).toHaveLength(1);
+  });
+});
+
+describe('withWorkCamera: content nodes keep what is wired into them', () => {
+  const turned = (g: GraphDoc, view: string, selection: string[] = []) => overriddenNodes(g, view, registry, orbitScope(g, [], selection, registry)).map((o) => [...o.path, o.id].join('/')).sort();
+  /** a 3D Scene's picture wired into `type`'s `port` */
+  const chain = (type: string, port = 'image', params: Record<string, unknown> = {}): GraphDoc => doc([node('s', 'scene-3d'), node('c', type, params)], [edge('e1', 's', 'image', 'c', port)]);
+
+  for (const [type, port, params] of [
+    ['mandelbulb', 'image', {}],
+    ['hypercube', 'image', {}],
+    ['hypercube', 'image', { picture: 'faces' }],
+    ['frame-array', 'image', {}],
+    ['fake-360', 'front', { output: 'look' }],
+    ['sweep-360', 'image', { output: 'look' }],
+    ['smoke-from-depth', 'depth', {}],
+    ['smoke-from-depth', 'image', {}],
+  ] as const)
+    it(`${type} ${port} ${JSON.stringify(params)}: only it is turned`, () => expect(turned(chain(type, port, params), 'c')).toEqual(['c']));
+
+  it('a panorama output and a Hypercube backdrop pass through', () => {
+    expect(turned(chain('fake-360', 'front', { output: 'panorama' }), 'c')).toEqual(['s']);
+    expect(turned(chain('hypercube', 'image', { picture: 'behind' }), 'c')).toEqual(['c', 's']);
+  });
+
+  it('the stop holds further down the chain, and a picture that also reaches the view directly is still turned', () => {
+    const g = chain('frame-array');
+    g.nodes.push(node('b', 'blur'), node('m', 'merge'));
+    g.edges.push(edge('e2', 'c', 'image', 'b', 'image'), edge('e3', 'b', 'image', 'm', 'a'));
+    expect(turned(g, 'm')).toEqual(['c']);
+    g.edges.push(edge('e4', 's', 'image', 'm', 'b'));
+    expect(turned(g, 'm')).toEqual(['c', 's']);
+  });
+
+  it('a selection that only names something upstream still turns it', () => {
+    expect(turned(chain('frame-array'), 'c', ['s'])).toEqual(['s']);
+    expect(turned(chain('frame-array'), 'c', ['c'])).toEqual(['c']);
+    const g = doc([node('o', 'object-3d'), node('c', 'mandelbulb')], [edge('e1', 'o', 'image', 'c', 'image')]);
+    expect(turned(g, 'c', ['o'])).toEqual(['o']);
+    expect(turned(g, 'c')).toEqual(['c']);
+  });
+
+  const group = (nodes: NodeInstance[], edges: Edge[], inputs: { id: string; name: string; type: string }[] = []) =>
+    node('g', GROUP_TYPE, { kind: 'group', nodes, edges, inputs, outputs: [{ id: 'out', name: 'Out', type: 'image' }], exposed: [] });
+
+  it('inside groups: both in the group, content inside and the scene outside, the scene inside and content outside', () => {
+    const both = group([node('s', 'scene-3d'), node('c', 'frame-array')], [edge('i1', 's', 'image', 'c', 'image'), edge('i2', 'c', 'image', GROUP_OUT, 'out')]);
+    expect(turned(doc([both, node('b', 'blur')], [edge('e1', 'g', 'out', 'b', 'image')]), 'b')).toEqual(['g/c']);
+
+    const inPort = [{ id: 'in', name: 'In', type: 'image' }];
+    const content = group([node('c', 'frame-array')], [edge('i1', GROUP_IN, 'in', 'c', 'image'), edge('i2', 'c', 'image', GROUP_OUT, 'out')], inPort);
+    const outer = doc([node('s', 'scene-3d'), content], [edge('e1', 's', 'image', 'g', 'in')]);
+    expect(turned(outer, 'g')).toEqual(['g/c']);
+    // nested one deeper
+    const nested = node('h', GROUP_TYPE, { kind: 'group', nodes: [content], edges: [edge('n1', GROUP_IN, 'in', 'g', 'in'), edge('n2', 'g', 'out', GROUP_OUT, 'out')], inputs: inPort, outputs: [{ id: 'out', name: 'Out', type: 'image' }], exposed: [] });
+    expect(turned(doc([node('s', 'scene-3d'), nested], [edge('e1', 's', 'image', 'h', 'in')]), 'h')).toEqual(['h/g/c']);
+
+    const scene = group([node('s', 'scene-3d')], [edge('i1', 's', 'image', GROUP_OUT, 'out')]);
+    expect(turned(doc([scene, node('c', 'frame-array')], [edge('e1', 'g', 'out', 'c', 'image')]), 'c')).toEqual(['c']);
+
+    // an input that also goes straight through the group is still walked
+    const through = group([node('c', 'frame-array'), node('m', 'merge')], [edge('i1', GROUP_IN, 'in', 'c', 'image'), edge('i2', 'c', 'image', 'm', 'a'), edge('i3', GROUP_IN, 'in', 'm', 'b'), edge('i4', 'm', 'image', GROUP_OUT, 'out')], inPort);
+    expect(turned(doc([node('s', 'scene-3d'), through], [edge('e1', 's', 'image', 'g', 'in')]), 'g')).toEqual(['g/c', 's']);
+  });
+
+  it('3D object chains behave as before', () => {
+    const g = doc([node('a', 'object-3d'), node('b', 'object-3d'), node('m', 'merge')], [edge('e1', 'a', 'image', 'm', 'a'), edge('e2', 'b', 'image', 'm', 'b')]);
+    expect(turned(g, 'm')).toEqual(['a', 'b']);
+  });
+});
+
+describe('withWorkCamera: Rain', () => {
+  const turned = (g: GraphDoc, view: string, selection: string[] = []) => overriddenNodes(g, view, registry, orbitScope(g, [], selection, registry)).map((o) => [...o.path, o.id].join('/')).sort();
+  const rain = () => node('r', 'rain-on-depth');
+
+  it('over a flat picture, or nothing, Rain is turned', () => {
+    expect(turned(doc([rain()], []), 'r')).toEqual(['r']);
+    const g = doc([node('b', 'blur'), rain()], [edge('e1', 'b', 'image', 'r', 'image')]);
+    expect(turned(g, 'r')).toEqual(['r']);
+    expect(turned(g, 'r', ['r'])).toEqual(['r']);
+  });
+
+  it('over a 3D picture or depth, the scene is turned and Rain is not, selected or not', () => {
+    for (const port of ['image', 'depth']) {
+      const g = doc([node('s', 'scene-3d'), node('b', 'blur'), rain()], [edge('e1', 's', 'image', 'b', 'image'), edge('e2', 'b', 'image', 'r', port)]);
+      for (const selection of [[], ['r'], ['s']]) expect(turned(g, 'r', selection)).toEqual(['s']);
+    }
+    // a 3D object's own picture, too
+    expect(turned(doc([node('o', 'object-3d'), rain()], [edge('e1', 'o', 'image', 'r', 'image')]), 'r')).toEqual(['o']);
+  });
+
+  it('across a group border, both ways', () => {
+    const inPort = [{ id: 'in', name: 'In', type: 'image' }];
+    const outPort = [{ id: 'out', name: 'Out', type: 'image' }];
+    const inner = node('g', GROUP_TYPE, { kind: 'group', nodes: [rain()], edges: [edge('i1', GROUP_IN, 'in', 'r', 'image'), edge('i2', 'r', 'image', GROUP_OUT, 'out')], inputs: inPort, outputs: outPort, exposed: [] });
+    const fed = doc([node('s', 'scene-3d'), inner], [edge('e1', 's', 'image', 'g', 'in')]);
+    expect(turned(fed, 'g')).toEqual(['s']);
+    expect(turned({ ...fed, nodes: [...fed.nodes, node('b', 'blur')], edges: [...fed.edges, edge('e2', 'g', 'out', 'b', 'image')] }, 'b')).toEqual(['s']);
+    expect(turned(fed, 'g/r')).toEqual([]);
+    expect(turned(doc([inner], []), 'g')).toEqual(['g/r']);
+    const scene = node('g', GROUP_TYPE, { kind: 'group', nodes: [node('s', 'scene-3d')], edges: [edge('i1', 's', 'image', GROUP_OUT, 'out')], inputs: [], outputs: outPort, exposed: [] });
+    expect(turned(doc([scene, rain()], [edge('e1', 'g', 'out', 'r', 'image')]), 'r')).toEqual(['g/s']);
   });
 });
 

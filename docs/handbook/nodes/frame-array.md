@@ -9,6 +9,7 @@ Shows many frames of a clip at once as panes standing in 3D space, so time becom
 1. Wire a picture into Image.
 2. Change Layout, Panes and Spacing in the panel until it looks right. Layout: Stack: one behind the other, time runs into the screen. Grid 3D: a block of panes. Tunnel: the four walls of a corridor.
 3. Use the Image output: wire it into the next effect, or into Output to see the result.
+4. To turn around it, drag on the picture with the middle mouse button. On a phone, press Orbit view, then drag.
 
 ## Needs to be wired
 
@@ -53,6 +54,7 @@ Shows many frames of a clip at once as panes standing in 3D space, so time becom
 ## Wires in
 
 - [Image](../wires/image.md) _(needed)_: A picture (one frame of a picture or video).
+- [Camera](../wires/camera.md) _(optional)_: A 3D camera: the point of view, field of view and what it carries with it.
 
 ## Wires out
 

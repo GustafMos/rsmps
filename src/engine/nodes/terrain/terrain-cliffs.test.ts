@@ -51,12 +51,21 @@ it('cliffs: a gentle slope turns into walls and flat ledges; a steeper limit lea
   const t = await H();
   const ramp = (await t.run('terrain-shape', { detail: '256', shape: 'ramp', shapeSize: 1, softness: 0 })).terrain as TerrainValue;
   const before = await readHeights(t, ramp);
-  const out = await readHeights(t, (await cliffs(ramp, { from: 5, layers: 8, ledge: 1, roughness: 0 })).terrain);
+  const out = await readHeights(t, (await cliffs(ramp, { from: 5, layers: 8, ledge: 1, roughness: 0, breaks: 0 })).terrain);
   expect(steepest(out), 'walls').toBeGreaterThan(steepest(before) * 5);
   let flatTexels = 0;
   let total = 0;
   for (let y = 100; y < 156; y += 4) for (let x = 2; x < 254; x++) { total++; if (Math.abs(out.at(x + 1, y) - out.at(x, y)) < 1e-4) flatTexels++; }
   expect(flatTexels / total, 'ledges are flat').toBeGreaterThan(0.6);
+  // Breaks cracks the walls into blocks: other heights, and the same ones every time
+  const broken = async () => readHeights(t, (await cliffs(ramp, { from: 5, layers: 8, ledge: 1, roughness: 0, breaks: 0.8 })).terrain);
+  const a = await broken();
+  const b = await broken();
+  let moved = 0;
+  let twice = 0;
+  for (let y = 100; y < 156; y += 4) for (let x = 2; x < 254; x++) { moved += Math.abs(a.at(x, y) - out.at(x, y)) > 0.005 ? 1 : 0; twice += Math.abs(a.at(x, y) - b.at(x, y)); }
+  expect(moved / total).toBeGreaterThan(0.2);
+  expect(twice).toBe(0);
   const same = await readHeights(t, (await cliffs(ramp, { from: 70 })).terrain);
   for (let x = 10; x < 250; x += 17) expect(same.at(x, 128)).toBeCloseTo(before.at(x, 128), 3);
 });

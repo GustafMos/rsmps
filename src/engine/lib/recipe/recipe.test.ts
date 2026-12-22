@@ -226,7 +226,7 @@ it('the reference names every shape, step and tool, is small, and its examples r
   for (const o of SOLID_OPS) expect(ref).toContain(`${o.word} ${o.params}`.trim());
   for (const o of MESH_OPS.filter((o) => o.group !== 'select')) expect(ref).toContain(`${o.id} `);
   expect(recipeMeshOps().length).toBeGreaterThan(10);
-  expect(ref.length / 4).toBeLessThan(1100);
+  expect(ref.length / 4).toBeLessThan(1250); // (the building kit is about 200 of it)
   for (const e of EXAMPLES) expect(isClosed((await buildRecipe(e.text)).mesh)).toBe(true);
 });
 

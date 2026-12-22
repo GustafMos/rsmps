@@ -50,7 +50,7 @@ describe('project fps switch', () => {
     player.setView(view(25));
     player.setView(view(120));
     let t = 0;
-    for (let i = 0; i < 400; i++) ctl.report(30, 1000 / 120, (t += 8)); // too slow for 120 fps: steps down
+    for (let i = 0; i < 400; i++) ctl.report(30 * ctl.proxy * ctl.proxy, 1000 / 120, (t += 8)); // too slow for 120 fps, and a smaller picture is faster: steps down
     expect(ctl.proxy).toBeLessThan(PROXY_LEVELS[0]);
     player.setView(view(25));
     expect(ctl.proxy).toBe(PROXY_LEVELS[0]);

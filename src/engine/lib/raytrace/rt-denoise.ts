@@ -51,6 +51,8 @@ export interface RtDenoiseOptions {
   /** Kept for callers that pass it: the coverage now comes from `accum.cover`, which is 1 everywhere when Sky behind is on. */
   skyBehind?: boolean;
   unit?: number;
+  /** Antialiasing: a pixel at an outline or a colour border keeps more of what was sampled (the filter would turn its blend into a step). */
+  keepEdges?: boolean;
 }
 
 /** How much of the filtered picture is used: 1 at 16 passes or fewer, falling like 1/sqrt(passes), 0 from 256 passes. */
@@ -238,12 +240,34 @@ fn skyToDisplay(c: vec3f) -> vec3f {
 const toneWgsl = (curve: string): string => /* wgsl */ `
 ${GUIDE_WGSL}
 ${curve}
+// 1 = something else starts next to this pixel: nothing there, another depth, another side or another colour
+fn edgeAt(p: vec2<i32>) -> f32 {
+  let g0 = textureLoad(nd, p, 0);
+  let a0 = textureLoad(alb, p, 0);
+  var e = 0.0;
+  for (var j = -1; j <= 1; j++) {
+    for (var i = -1; i <= 1; i++) {
+      let q = gAt(p + vec2<i32>(i, j));
+      let g = textureLoad(nd, q, 0);
+      let a = textureLoad(alb, q, 0);
+      if ((a.a > 0.5) != (a0.a > 0.5)) { return 1.0; }
+      if (a0.a <= 0.5) { continue; }
+      let c = abs(a.rgb - a0.rgb);
+      e = max(e, smoothstep(0.08, 0.2, max(c.r, max(c.g, c.b))));
+      e = max(e, smoothstep(0.1, 0.3, 1.0 - dot(g.rgb, g0.rgb)));
+      e = max(e, smoothstep(0.02, 0.06, abs(g.a - g0.a) / max(g0.a, 1.0e-4)));
+    }
+  }
+  return e;
+}
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let p = vec2<i32>(floor(px));
   let o = textureLoad(orig, p, 0).rgb;
   let f = textureLoad(filt, p, 0).rgb;
-  let col = clamp(mix(o, f, u.amount) * albedoAt(p), vec3<f32>(0.0), vec3<f32>(1.0e4));
-  let cov = clamp(mix(textureLoad(cvg, p, 0).r, textureLoad(cvgF, p, 0).r, u.amount), 0.0, 1.0);
+  var amount = u.amount;
+  if (u.keepEdges > 0.5 && amount > 0.0) { amount = amount * (1.0 - 0.6 * edgeAt(p)); }
+  let col = clamp(mix(o, f, amount) * albedoAt(p), vec3<f32>(0.0), vec3<f32>(1.0e4));
+  let cov = clamp(mix(textureLoad(cvg, p, 0).r, textureLoad(cvgF, p, 0).r, amount), 0.0, 1.0);
   return vec4<f32>(skyToDisplay(col) * cov, cov);
 }
 `;
@@ -252,8 +276,13 @@ const DEPTH_WGSL = /* wgsl */ `
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let p = vec2<i32>(floor(px));
   let g = textureLoad(nd, p, 0);
-  let hit = g.a > 0.0 && textureLoad(alb, p, 0).a > 0.5;
-  return select(vec4<f32>(0.0), vec4<f32>(g.a, g.a, g.a, 1.0), hit);
+  let a = textureLoad(alb, p, 0).a;
+  var d = g.a;
+  // antialiasing keeps the nearest depth of the pixel beside the hit flag (1 = none kept)
+  if (a > 1.0) { d = a - 1.0; }
+  if (a < 0.0) { d = -a; }
+  let hit = d > 0.0 && (a > 0.5 || a < 0.0);
+  return select(vec4<f32>(0.0), vec4<f32>(d, d, d, 1.0), hit);
 }
 `;
 
@@ -335,7 +364,7 @@ export function resolveAndDenoise(
     label: 'rt tone',
     size,
     textures: { orig: resolved, filt: filtered, cvg: coverage, cvgF: coverFiltered, ...guideTex },
-    uniforms: { amount: filtered === resolved ? 0 : amount },
+    uniforms: { amount: filtered === resolved ? 0 : amount, keepEdges: opts.keepEdges ? 1 : 0 },
     wgsl: toneWgsl(curve),
   });
   if (filtered !== resolved) gpu.recycle(filtered);

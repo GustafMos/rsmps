@@ -200,7 +200,9 @@ it('makes the full mesh on the follow-up evaluation the player asks for', async 
     return a.node.id;
   };
   const wire = (a: string, out: string, b: string, port: string) => (graph = connect(graph, h.registry, { node: a, port: out }, { node: b, port }));
-  const noise = add('noise'), material = add('material', { heightMode: 'displace', bumpHeight: 0.05 }), shape = add('object-3d'), scene = add('scene-3d');
+  const noise = add('noise'), material = add('material', { heightMode: 'displace', bumpHeight: 0.05 }), shape = add('object-3d');
+  // (without the antialiasing that also asks again while the view stands)
+  const scene = add('scene-3d', { antialiasing: 'fast' });
   wire(noise, 'image', material, 'heightMap');
   wire(material, 'material', shape, 'material');
   wire(shape, 'model', scene, 'models');

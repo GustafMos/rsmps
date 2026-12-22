@@ -20,6 +20,7 @@ import { parseShareText, decodeShareLink, readShareHash } from '../io/share';
 import { describeHeld, holdRemoteNodes } from '../io/remote-hold';
 import { handbookTool } from './handbook-tool';
 import { CHECK_MODEL_DESCRIPTION, checkModelTool } from './model-tool';
+import { createJobs, withRaytraced, type ClipOptions, type JobReply, type Jobs } from './jobs';
 import { MAKE_SCENE_DESCRIPTION, makeScene, type SceneInput } from './scene-tool';
 import pkg from '../../package.json';
 import {
@@ -85,6 +86,8 @@ export interface ServerOptions {
   allowFiles: boolean;
   /** Headless renderer (src/cli/picture.ts). With allowFiles it adds `render_picture` and pictures from `make_scene`. */
   picture?: PictureRenderer;
+  /** Pictures that take their time (./jobs.ts): only for a server that lives as long as its one client (stdio). */
+  jobs?: Jobs;
 }
 
 const MAX_GRAPH_FILE = 4 * 1024 * 1024;
@@ -206,12 +209,38 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
       return r.png ? { ...out, content: [...out.content, { type: 'image' as const, data: Buffer.from(r.png).toString('base64'), mimeType: 'image/png' }] } : out;
     },
   );
+  const jobs = picture ? opts.jobs : undefined;
+  /** A raytraced picture with hardly any samples is named as such, and the way to a clean one. */
+  const few = (s: { done: number } | undefined) =>
+    s && s.done < 8 ? `! ${s.done ? `only ${s.done} raytraced samples: grainy and soft` : 'not raytraced: this is the normal view'}.${jobs ? ' For a finished one ask with "picture": "best" (it takes its time).' : ''}` : '';
+  const jobSaid = (r: JobReply, before = '') => ({
+    content: [{ type: 'text' as const, text: [before, r.text].filter(Boolean).join('\n\n') }, ...(r.png ? [image(r.png)] : [])],
+    ...(r.error ? { isError: true } : {}),
+  });
+  const clipShape = z
+    .union([z.boolean(), z.object({ seconds: z.number().optional(), fps: z.number().optional(), size: z.number().optional().describe('Longest side, default 640'), raytraced: z.boolean().optional() })])
+    .optional()
+    .describe('Render the clip to an mp4 (beside save_to) in the background, with a sheet of 8 stills');
+  /** Starts a "best" picture or a clip and answers at once, with the normal view so far. */
+  const background = async (out: string, graph: GraphDoc, ask: { clip?: boolean | ClipOptions; time?: number; size?: number; file?: string }) => {
+    const clip = ask.clip ? (ask.clip === true ? {} : ask.clip) : undefined;
+    const started = jobs!.start({ graph, clip, time: ask.time, size: ask.size, file: ask.file });
+    let first: Uint8Array | undefined;
+    try {
+      if ('id' in started) first = (await picture!(withRaytraced(graph, false), { times: [ask.time ?? 0], quality: 'quick', size: Math.min(1600, ask.size ?? 768), byMs: 20_000 })).png;
+    } catch {
+      /* the job says what is wrong */
+    }
+    const said = 'error' in started ? started.error : `Job ${started.id} is rendering ${clip ? 'the clip' : 'the best picture (raytraced, up to 256 samples or 10 minutes)'} in the background. Below is the normal view. Ask render_picture {"job": ${started.id}} for the result; it waits up to 50 s.`;
+    return { content: [{ type: 'text' as const, text: [out, said].filter(Boolean).join('\n\n') }, ...(first ? [image(first)] : [])], ...('error' in started ? { isError: true } : {}) };
+  };
   /** The picture of a graph as content after `out`; a failure is said in words. */
   const shown = async (out: string, graph: GraphDoc, o: { times?: number[]; quality: 'quick' | 'good'; size?: number }) => {
     try {
       const p = await picture!(graph, { times: o.times, quality: o.quality, size: Math.min(1600, Math.max(64, o.size ?? 768)) });
       if (p.tone) out += `\n\n${p.tone}`;
       if (p.warnings.length) out += `\n\nRender notes: ${p.warnings.join('; ')}`;
+      if (few(p.samples)) out += `\n\n${few(p.samples)}`;
       return { content: [{ type: 'text' as const, text: out }, image(p.png)] };
     } catch (err) {
       return text(`${out}\n\n${err instanceof Error ? err.message : String(err)}`);
@@ -226,19 +255,19 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
       inputSchema: {
         name: z.string().optional(),
         unit: z.enum(['mm', 'cm', 'm', 'in', 'ft']).optional().describe('What your numbers are, for real-speed paths'),
-        parts: z.record(z.string(), any).optional().describe('{ part_name: { recipe|node|terrain|parts|use, look, at, turn, size, copies, path, on, floats, springs, center, hide } }; 200 parts at most'),
-        lights: z.record(z.string(), any).optional().describe('{ name: { kind, at, center, aim, color, brightness, reach, cone, in } }; 24 at most'),
-        camera: any.optional().describe('{ from, to, lens, move, follow, focus, blur }'),
-        sun: any.optional(),
-        ambient: z.number().optional(),
-        sky: z.union([z.string(), any]).optional().describe('studio, sunset, night, ..., none, or { sky, brightness, turn } or { clouds, cover, wind }'),
-        backdrop: z.union([z.string(), z.array(z.string())]).optional(),
-        sea: any.optional(),
-        haze: z.union([z.number(), any]).optional(),
-        weather: z.union([z.literal('rain'), any]).optional(),
-        finish: any.optional(),
-        water: z.enum(['rain', 'pour']).optional().describe('Liquid falling on it'),
-        jelly: z.boolean().optional().describe('Soft body: drops and wobbles'),
+        parts: z.record(z.string(), any.nullable()).optional().describe('{ part_name: { recipe|node|terrain|parts|use, look, at, turn, size, copies, path, on, floats, springs, center, hide } }; 400 parts at most'),
+        lights: z.record(z.string(), any.nullable()).nullable().optional().describe('{ name: { kind, at, center, aim, color, brightness, reach, cone, in } }; 24 at most'),
+        camera: any.nullable().optional().describe('{ from, to, lens, move, follow, focus, blur }'),
+        sun: any.nullable().optional(),
+        ambient: z.number().nullable().optional(),
+        sky: z.union([z.string(), any]).nullable().optional().describe('studio, sunset, night, ..., none, or { sky, brightness, turn } or { clouds, cover, wind }'),
+        backdrop: z.union([z.string(), z.array(z.string())]).nullable().optional(),
+        sea: any.nullable().optional(),
+        haze: z.union([z.number(), any]).nullable().optional(),
+        weather: z.union([z.literal('rain'), any]).nullable().optional(),
+        finish: any.nullable().optional(),
+        water: z.enum(['rain', 'pour']).nullable().optional().describe('Liquid falling on it'),
+        jelly: z.boolean().nullable().optional().describe('Soft body: drops and wobbles'),
         view: z.enum(['front', 'threeQuarter', 'side', 'top']).optional(),
         light: z.string().optional().describe('Sky name (old word for sky)'),
         raytraced: z.boolean().optional(),
@@ -249,11 +278,14 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
         wires: z.array(z.string()).optional(),
         change: z.string().optional().describe('"last" or a saved scene path: send only what differs (request up to 512 KB)'),
         times: triple.describe('Seconds to draw, up to 4'),
-        ...(picture ? { picture: z.enum(['none', 'quick', 'good']).optional().describe('default quick'), picture_size: z.number().optional().describe('Longest side, default 768, up to 1600') } : {}),
+        ...(picture ? { picture: z.enum(jobs ? ['none', 'quick', 'good', 'best'] : ['none', 'quick', 'good']).optional().describe(`default quick${jobs ? '; best = raytraced in the background, returns a job' : ''}`), picture_size: z.number().optional().describe('Longest side, default 768, up to 1600') } : {}),
+        ...(jobs ? { clip: clipShape } : {}),
         ...saveTo,
       },
     },
-    async (a: Record<string, unknown>) => {
+    async ({ clip, ...a }: Record<string, unknown>) => {
+      const best = a.picture === 'best';
+      if (best) delete a.picture;
       const r = await makeScene(ctx, a as unknown as SceneInput, { measure: picture?.measure, remember: opts.allowFiles, ...(opts.allowFiles ? { read: (path: string) => readFile(resolve(path), 'utf8') } : {}) });
       if (!r.ok) return text(`NOT MADE:\n${r.errors.join('\n')}`, true);
       let out = r.text;
@@ -271,6 +303,10 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
         }
       }
       if (!saved && r.linkText) out = `${r.linkText}\n${out}`;
+      if (jobs && (best || clip)) {
+        const file = saved ? `${resolve(a.save_to as string).replace(/(\.rsmps)?\.json$/i, '')}.mp4` : undefined;
+        return background(out, r.build.graph, { clip: clip as boolean | ClipOptions | undefined, time: r.time, size: a.picture_size as number | undefined, file });
+      }
       if (!picture || a.picture === 'none') return text(out);
       return shown(out, r.build.graph, { times: r.times ?? [r.time], quality: a.picture === 'good' ? 'good' : 'quick', size: a.picture_size as number | undefined });
     },
@@ -281,13 +317,25 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
       {
         description: 'Render a graph on this computer and see it: returns a PNG. Give a link, file text, spec or a path to a .rsmps.json file.',
         inputSchema: {
-          graph: graphInput,
+          graph: jobs ? graphInput.optional() : graphInput,
           time: z.union([z.number(), z.array(z.number()).max(4)]).optional().describe('Seconds; up to 4 are joined side by side'),
           size: z.number().optional().describe('Longest side in pixels, default 512'),
           quality: z.enum(['quick', 'good']).optional(),
+          ...(jobs
+            ? {
+                picture: z.enum(['best']).optional().describe('Raytraced to the end (256 samples, 10 minutes at most) in the background: returns a job id at once'),
+                clip: clipShape,
+                save_to: z.string().optional().describe('With clip: the mp4 to write'),
+                job: z.number().optional().describe('The id of a background picture or clip: waits up to 50 s, returns what there is'),
+                stop: z.boolean().optional().describe('With job: end it'),
+              }
+            : {}),
         },
       },
       async (a) => {
+        const more = a as { picture?: string; clip?: boolean | ClipOptions; save_to?: string; job?: number; stop?: boolean };
+        if (jobs && more.job !== undefined) return jobSaid(more.stop ? await jobs.stop(more.job) : await jobs.status(more.job));
+        if (a.graph === undefined) return text('Give "graph" (or "job").', true);
         const f = await fileInput(a.graph);
         if ('error' in f) return text(f.error, true);
         try {
@@ -296,9 +344,14 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
           if ('error' in graph) return text(graph.error, true);
           // nobody confirmed the addresses in this graph: nodes that would load from the internet stay off, as when a file is opened in the app
           const { graph: safe, held } = holdRemoteNodes(graph, ctx.registry);
+          if (jobs && (more.picture === 'best' || more.clip)) {
+            const beside = more.save_to ?? f.path;
+            const file = beside ? `${resolve(beside).replace(/(\.rsmps)?\.json$|\.mp4$/i, '')}.mp4` : undefined;
+            return background('', safe, { clip: more.clip, time: [a.time ?? 0].flat()[0], size: a.size, file });
+          }
           const p = await picture(safe, { times: a.time === undefined ? undefined : [a.time].flat(), size: a.size, quality: a.quality });
           const notes = [...p.warnings, ...(held.length ? [`switched off for this picture because they load from the internet: ${describeHeld(held)}`] : [])];
-          const said = [p.tone, notes.length ? `Render notes: ${notes.join('; ')}` : ''].filter(Boolean).join('\n');
+          const said = [p.tone, notes.length ? `Render notes: ${notes.join('; ')}` : '', few(p.samples)].filter(Boolean).join('\n');
           return { content: [...(said ? [{ type: 'text' as const, text: said }] : []), image(p.png)] };
         } catch (err) {
           return text(err instanceof Error ? err.message : String(err), true);
@@ -370,7 +423,10 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
 }
 
 export async function startStdio(opts: ServerOptions): Promise<void> {
-  const server = createMcpServer(createRegistry(), opts);
+  const jobs = opts.picture && opts.allowFiles ? createJobs(opts.picture) : undefined;
+  // a job ends with the server: nothing is left rendering when the client has gone
+  if (jobs) process.stdin.once('end', () => void jobs.close().then(() => process.exit(0)));
+  const server = createMcpServer(createRegistry(), { ...opts, jobs });
   await server.connect(new StdioServerTransport());
   console.error(`rsmps MCP server running on stdio (links open ${opts.appUrl})`);
 }

@@ -42,8 +42,8 @@ export default defineNode({
       type: 'enum',
       default: 'same',
       label: 'Render levels',
-      options: [{ value: 'same', label: 'Same as Levels' }, ...['0', '1', '2', '3', '4', '5'].map((v) => ({ value: v, label: v }))],
-      hint: 'Levels used for the exported picture or video.',
+      options: [{ value: 'same', label: 'Same' }, ...['0', '1', '2', '3', '4', '5'].map((v) => ({ value: v, label: v }))],
+      hint: 'Levels used for the exported picture or video. Same = as Levels.',
     },
     method: {
       type: 'enum',

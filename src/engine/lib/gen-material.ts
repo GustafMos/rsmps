@@ -10,6 +10,7 @@
  * front when the Material says so) in OBJECT space, so they stay on the object when it spins. Colours are blended in sRGB like the
  * rest of the family.
  */
+import { filteredTap } from './scene-aa';
 import type { ImageValue, MaterialValue, UniformValue } from '../types';
 import { PH_WRAP_VARS, PH_WRAP_WGSL, physMapsWgsl } from './gen-phys-maps';
 import { PHYS_DEFAULTS, PHYS_VEC4, physLobes, PHYS_LIGHT_WGSL, physEnvWgsl, physVectors, physWgsl } from './gen-physical';
@@ -128,7 +129,7 @@ const LAMP_SHARE: Partial<Record<MaterialValue['model'], string>> = {
 };
 
 /** The `alpha` multiplier a material contributes (opacity lives in `a.w`; per-pixel opacity is inside the generated shader). */
-export function materialWgsl(m: MaterialValue, opts: { mesh?: boolean; lightArgs?: boolean; through?: boolean; raster?: boolean } = {}): string {
+export function materialWgsl(m: MaterialValue, opts: { mesh?: boolean; lightArgs?: boolean; through?: boolean; raster?: boolean; filtered?: boolean } = {}): string {
   const mesh = !!opts.mesh;
   const lightArgs = !!opts.lightArgs;
   const has = (k: keyof MaterialValue['maps']) => !!m.maps[k];
@@ -167,7 +168,7 @@ fn matUV(q: vec2f) -> vec2f { return q * u.mD.x + vec2f(0.5) + u.mD.yz; }`);
     lines.push(`fn tap_${tex}(uv: vec2f) -> vec4f {
   let fp = gFoot * u.mD.x;
   let dims = vec2f(textureDimensions(${tex}));
-  if (fp * max(dims.x, dims.y) <= 1.0) { return unpremul(textureSampleLevel(${tex}, smp, uv, 0.0)); }
+  ${opts.filtered ? filteredTap(tex) : ''}if (fp * max(dims.x, dims.y) <= 1.0) { return unpremul(textureSampleLevel(${tex}, smp, uv, 0.0)); }
   var acc = vec4f(0.0);
   for (var j = -1; j <= 1; j++) {
     for (var i = -1; i <= 1; i++) { acc += unpremul(textureSampleLevel(${tex}, smp, uv + vec2f(f32(i), f32(j)) * (fp * 0.33), 0.0)); }
@@ -356,7 +357,7 @@ const WRAP_VEC4 = 2;
  * from the buffer plus the camera and surface frame the caller knows) and `matShade` itself (`materialWgsl`). Needs PRELUDE.
  * `mesh` adds the model-UV path (`gMeshUv`, `gMeshT`, `gMeshB`).
  */
-export function materialRasterWgsl(m: MaterialValue, group: number, mesh: boolean, through = false): string {
+export function materialRasterWgsl(m: MaterialValue, group: number, mesh: boolean, through = false, filtered = false): string {
   const decl = MAT_MAP_KEYS.filter((k) => m.maps[k])
     .map((k) => `@group(${group}) @binding(${MAT_BINDING[k]}) var ${TEX_NAMES[k]}: texture_2d<f32>;`)
     .join('\n');
@@ -379,7 +380,7 @@ fn matSetup(cr: vec3f, cu: vec3f, cf: vec3f, t0: vec3f, t1: vec3f, t2: vec3f) {
   u.light = mb.v[10].xyz; u.ambient = mb.v[10].w; u.cel = mb.v[11].x; u.steps = mb.v[11].y;
   u.camRight = cr; u.camUp = cu; u.camFwd = cf; u.t0 = t0; u.t1 = t1; u.t2 = t2;${phys ? `\n  ${phNames.map((n, k) => `u.${n} = mb.v[${MAT_BUF_VEC4 + k}];`).join(' ')}\n  gWrapA = mb.v[${MAT_BUF_VEC4 + PHYS_VEC4}]; gWrapB = mb.v[${MAT_BUF_VEC4 + PHYS_VEC4 + 1}];` : ''}
 }
-${materialWgsl(m, { mesh, through, raster: true })}`;
+${materialWgsl(m, { mesh, through, raster: true, filtered })}`;
 }
 
 /** The uniform buffer contents (48 floats, 88 for a physical material) for `materialRasterWgsl`. `wrap` = `wrapBounds` of the mesh drawn. `viewSize` = (width, height) of the render target (glass reads the background by screen position). */
