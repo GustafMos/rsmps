@@ -33,6 +33,7 @@ Paints a colour picture of the land seen from above: sand on the beaches, grass 
 - **Snow color** _(advanced)_: The colour of the snow, painted on the high ground, but not on the steepest slopes. Wire a picture (a photo of grass, rock...) to use it as a repeating texture instead. Each Look picks its own colours until you set one. A color, starting at #f2f7ff.
 - **Water color** _(advanced)_: The colour of the water, painted where the River mask is white. Wire a picture (a photo of grass, rock...) to use it as a repeating texture instead. Each Look picks its own colours until you set one. A color, starting at #336b99.
 - **Forest floor** _(advanced)_: 0 = no forest floor, 1 = as the Look says, 2 = more of it. Starts at 1. Goes from 0 to 2.
+- **Steep rock**: Rock colour in bands on every steep wall, also thin ones such as cliff layers, over grass and snow. 0 = off. Starts at 0. Goes from 0 to 1.
 - **Snow clings up to** _(advanced)_: The steepest slope that still holds snow. Steeper rock faces stay bare. Starts at 56 degrees. Goes from 10 to 90.
 - **Tile size** _(advanced)_: How big one repeat of a wired texture picture is, as a part of the land (0.125 = it repeats 8 times across). Starts at 0.125. Goes from 0.02 to 1.
 - **Seed** _(advanced)_: Another number moves the ragged edges and forest patches. Starts at 1. Goes from 0 to 9999, whole numbers only.

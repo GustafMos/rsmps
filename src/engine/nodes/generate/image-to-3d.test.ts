@@ -114,7 +114,8 @@ it('the depth output exists only when asked for and holds the camera distance', 
   expect(d[3]).toBe(0); // corner: nothing
 });
 
-it('draws a pixel sprite and a relief logo to PNGs', { timeout: 120_000 }, async () => {
+// (two tests, not one: each draws three high-quality pictures, close to the time limit together on a slow machine)
+it('draws a pixel sprite to PNGs', { timeout: 120_000 }, async () => {
   const t = await H();
   const pj = { width: 256, height: 256 };
   const palette = [[230, 80, 70], [250, 200, 60], [90, 200, 120], [80, 140, 240]];
@@ -127,6 +128,11 @@ it('draws a pixel sprite and a relief logo to PNGs', { timeout: 120_000 }, async
   const shots: Img[] = [];
   for (const rotY of [20, 50, 80]) shots.push(await run({ rotY, rotX: 20, depth: 0.5, silhouette: 'blocky', scale: 0.7, quality: 'high', shadows: true }, { image: sprite as never }, pj));
   writePng('image-to-3d-sprite', sheet(shots));
+});
+
+it('draws a relief logo to PNGs', { timeout: 120_000 }, async () => {
+  const t = await H();
+  const pj = { width: 256, height: 256 };
   const logo = t.fromFn(64, 64, (x, y) => {
     const r = Math.hypot(x - 31.5, y - 31.5);
     return r < 28 && r > 14 ? [240, 200, 60, 255] : [0, 0, 0, 0];

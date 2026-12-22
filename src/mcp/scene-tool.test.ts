@@ -50,7 +50,7 @@ describe('looks', () => {
     expect(lookParams({ base: 'metal', color: '#112233', roughness: 0.6 })).toMatchObject({ params: { model: 'metal', baseColor: '#112233', roughness: 0.6 } });
     const bad = lookParams('wood');
     expect('error' in bad && bad.error).toContain('frosted glass');
-    expect(lookParams({ base: 'velvet' })).toHaveProperty('error');
+    expect(lookParams({ base: 'lava' })).toHaveProperty('error'); // velvet is a material preset now
   });
 });
 
@@ -138,5 +138,30 @@ describe('the server', () => {
     const res = await c.callTool({ name: 'make_scene', arguments: { parts: { a: { recipe: 'sphere 1' } } } });
     expect((res.content as Content[])[0].text).toContain('no usable graphics');
     expect(res.isError).toBeFalsy();
+  });
+});
+
+describe('make_scene: copies that differ', () => {
+  const house = { parts: { walls: { recipe: 'box 4 4 4 | at 0 2 0', look: 'matte white' }, roof: { recipe: 'box 5 1 5 | at 0 4.5 0', look: 'matte white' } }, hide: true };
+  const street = (vary: unknown) => ({ parts: { house, row: { use: 'house', copies: { row: 4, step: [8, 0, 0], vary } } } }) as never;
+
+  it('vary as an object: height, turn and named colors reach the Model Array and the named shapes', async () => {
+    const r = await makeScene(ctx, street({ height: 0.3, turn: 9, colors: { Walls: ['#c0392b', '#f3d9b1'] } }));
+    if (!r.ok) throw new Error(r.errors.join('\n'));
+    const nodes = r.build.graph.nodes;
+    expect(nodes.find((n) => n.type === 'model-array')!.params).toMatchObject({ heightVariety: 0.3, turnVariety: 0.05, palette: 'Walls: #c0392b, #f3d9b1' });
+    expect(nodes.filter((n) => n.type === 'modeler-3d').map((n) => n.params.partName).filter(Boolean)).toEqual(['Walls']);
+    expect(validateGraph(r.build.graph, registry)).toEqual([]);
+  });
+
+  it('wrong names are refused with the right ones listed', async () => {
+    const errors = async (vary: unknown) => {
+      const r = await makeScene(ctx, street(vary));
+      return r.ok ? '' : r.errors.join('\n');
+    };
+    expect(await errors({ colors: { wals: ['#ffffff'] } })).toMatch(/no part is called wals.*walls.*roof|no part is called wals.*roof.*walls/);
+    expect(await errors({ zebra: 1 })).toMatch(/zebra.*color/s);
+    expect(await errors({ colors: { walls: ['red'] } })).toMatch(/colors:/);
+    expect(await errors({ height: 3 })).toMatch(/height: 0 to 1/);
   });
 });

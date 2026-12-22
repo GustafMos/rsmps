@@ -23,6 +23,7 @@ import { clockOf } from '../engine/lib/clock';
 import { ProxyController, frameAtTime } from './clock';
 import { PerfAggregator, perf, resetPerf, setPerfEnabled, type PerfSnapshot } from './perf';
 import { lowerProxyCap } from './proxy-cap';
+import { previewReason } from './preview-reason';
 import { playbackProxyCap, type ViewerTarget } from './proxy-target';
 import { OffscreenPresenter, presentToBlob } from './encode';
 import { RenderedFrameCache } from './frame-cache';
@@ -183,6 +184,8 @@ export class PlayerImpl implements Player {
    */
   private lean = false;
   private proxyMode: 'auto' | number = 'auto';
+  /** The fixed quality is the small device's default, not something the user picked. */
+  private proxyFromDevice = false;
   /** A live edit is going on (walking through a scene): preview at reduced resolution, then one full-quality render when it ends. */
   private interactiveOn = false;
   private ctl = new ProxyController();
@@ -251,6 +254,7 @@ export class PlayerImpl implements Player {
   readonly cacheStats = { captured: 0, skipped: 0, restored: 0, restoreMs: 0, captureMs: 0, rawBytes: 0 };
   private shown: Shown | null = null;
   private shownKey = '';
+  private presents = 0;
   private shownFrame = -1;
   private shownProxy = 1;
   /** Key/frame of the last job that finished without an image (null result, error, no canvas): do not retry it until something changes. */
@@ -264,6 +268,8 @@ export class PlayerImpl implements Player {
   private newPassPending = false;
   /** Live sound was sampled on the last tick. */
   private soundHeard = false;
+  /** Frames drawn during playback without their finishing touches (`EvalResult.playbackOnly`): drawn again when the view stands on one. */
+  private plainFrames = new Set<number>();
   private liveIds = new Set<string>();
   private liveGraph: GraphDoc | null = null;
   private hasLive = false;
@@ -353,6 +359,7 @@ export class PlayerImpl implements Player {
     if (this.disposed || hidden === this.hidden) return;
     this.hidden = hidden;
     if (!hidden) {
+      if (this.playing) this.ctl.warmup(); // the first frames after a tab switch are slow and say nothing about the project
       this.scheduleFill(0);
       if (this.askedWhileHidden) {
         this.askedWhileHidden = false;
@@ -521,7 +528,8 @@ export class PlayerImpl implements Player {
     this.playing = false;
     this.deps.library.playing = false;
     if (this.view) this.updateLive(this.view);
-    if (this.hasShoot) this.dirty = true;
+    // a picture playback could not finish (the 3D Scene's smoothing) is asked again now that it stands
+    if (this.hasShoot || this.plainFrames.has(this.frame)) this.dirty = true;
     cancelAnimationFrame(this.raf);
     this.syncTransport();
     // Refine the frame on screen to full resolution.
@@ -637,7 +645,8 @@ export class PlayerImpl implements Player {
     this.markChanged();
   }
 
-  setProxy(mode: 'auto' | number): void {
+  setProxy(mode: 'auto' | number, deviceDefault = false): void {
+    this.proxyFromDevice = deviceDefault;
     this.proxyMode = mode === 'auto' ? 'auto' : Math.min(1, Math.max(0.05, mode));
     this.resetMemoryCap(); // choosing a quality again clears an out-of-memory lowering
     this.ctl.reset();
@@ -781,6 +790,10 @@ export class PlayerImpl implements Player {
       };
       poll();
     });
+  }
+
+  presented(): number {
+    return this.presents;
   }
 
   subscribe(listener: (state: PlayerState) => void): () => void {
@@ -1426,7 +1439,10 @@ export class PlayerImpl implements Player {
       this.oomStreak++;
       this.deps.memory?.relieve();
       if (this.oomStreak >= 2) {
-        if (this.playing && this.proxyMode === 'auto') this.ctl.forceLower();
+        if (this.playing && this.proxyMode === 'auto') {
+          this.ctl.forceLower();
+          this.memoryLevel = this.ctl.proxy;
+        }
         else this.proxyCap = lowerProxyCap(this.proxyCap, this.currentProxy());
       }
       this.dirty = true;
@@ -1444,9 +1460,12 @@ export class PlayerImpl implements Player {
   private resetMemoryCap(): void {
     this.oomStreak = 0;
     this.proxyCap = 1;
+    this.memoryLevel = null;
   }
   /** Upper bound for the render resolution after repeated out-of-memory errors. */
   private proxyCap = 1;
+  /** The level an out-of-memory error pushed automatic playback down to (the label says "low memory"). */
+  private memoryLevel: number | null = null;
 
   get isPlaying(): boolean {
     return this.playing;
@@ -1485,6 +1504,7 @@ export class PlayerImpl implements Player {
     this.snapshotPresenter = null;
     this.oomStreak = 0;
     this.proxyCap = 1;
+    this.memoryLevel = null;
     const canvas = this.canvas;
     if (canvas) this.setCanvas(canvas); // configure the context with the new device
     this.keyDirty = true;
@@ -1734,7 +1754,7 @@ export class PlayerImpl implements Player {
       this.keyDirty = false;
       if (key !== this.key) {
         this.key = key;
-        this.ctl.warmup();
+        this.ctl.graphChanged();
         this.cache.clear();
         this.dirty = true;
       }
@@ -1783,7 +1803,8 @@ export class PlayerImpl implements Player {
     // frame never replaces a sharper cached one (see the capture below).
     const capped = this.proxyCap < 0.999; // the graphics card ran out of memory: sharper frames are not restored then
     const fillSize = this.playing && !capped && !live && !job.final && !job.frameSpec.pixelSize ? this.fillProxy(job.frameSpec) : 0;
-    const cached = live || job.final ? undefined : this.playing ? ((fillSize && this.cache.get(job.frame, fillSize)) || this.cache.get(job.frame, job.proxy, capped && this.playing ? job.proxy : Infinity)) : this.cache.get(job.frame, job.proxy);
+    // paused on a frame playback drew short of its best: not from the cache, or it would never sharpen
+    const cached = live || job.final || (!this.playing && this.plainFrames.has(job.frame)) ? undefined : this.playing ? ((fillSize && this.cache.get(job.frame, fillSize)) || this.cache.get(job.frame, job.proxy, capped && this.playing ? job.proxy : Infinity)) : this.cache.get(job.frame, job.proxy);
     if (cached) {
       const img = await this.restore(cached.image);
       if (img) {
@@ -1831,6 +1852,7 @@ export class PlayerImpl implements Player {
     this.errors = res.errors;
     this.timings = res.timings;
     if (!this.keyDirty && job.key === this.key) this.noteStill(job.key, res);
+    if (res.playbackOnly) this.plainFrames.add(job.frame);
     // A node returned a finished frame short of the one asked (a live simulation catching up): show it, never store it, ask again soon.
     const provisional = res.provisional?.size ? res.provisional : null;
     // what the node faces say: provisional notes first (a picture still being worked on), else the steady notes (`RenderCtx.note`)
@@ -1872,7 +1894,10 @@ export class PlayerImpl implements Player {
         await this.gpu.device.queue.onSubmittedWorkDone().catch(() => undefined);
         if (this.perfOn) gpuWaitMs = performance.now() - waitFrom;
         const budget = 1000 / job.graph.project.fps;
-        this.ctl.report(performance.now() - started, budget, performance.now());
+        // Only a frame drawn at the governor's own size says something about that size (not a live edit's smaller one), and none drawn
+        // for a hidden page.
+        if (!this.hidden && Math.abs(job.proxy - this.ctl.proxy) < 1e-6) this.ctl.report(performance.now() - started, budget, performance.now());
+        if (this.memoryLevel !== null && this.ctl.proxy > this.memoryLevel + 1e-6) this.memoryLevel = null; // it climbed back
       }
       if (this.perfOn && this.playing && !job.final) this.notePerf(job, { evalMs, decodeMs, gpuWaitMs, readbackMs, nodes: res.timings, cached: false });
     } else if (!stale) {
@@ -1925,6 +1950,7 @@ export class PlayerImpl implements Player {
     }
     this.setShown(image);
     this.shownKey = job.key;
+    if (job.key === this.key && !this.keyDirty) this.presents++;
     this.shownFrame = job.frame;
     this.shownProxy = proxy;
     this.fpsRing[this.fpsHead] = performance.now();
@@ -2332,6 +2358,18 @@ export class PlayerImpl implements Player {
       totalFrames: this.totalFrames,
       measuredFps: this.measuredFps(),
       proxy: this.shown ? this.shownProxy : this.currentProxy(),
+      proxyReason: previewReason({
+        shown: this.shown ? this.shownProxy : this.currentProxy(),
+        mode: this.proxyMode,
+        deviceDefault: this.proxyFromDevice,
+        ceiling: this.ctl.ceiling,
+        memoryCap: this.proxyCap,
+        memoryLevel: this.memoryLevel,
+        playing: this.playing,
+        live: this.interactiveOn,
+        lean: this.lean,
+        pixelSize: this.curPixel,
+      }),
       fullRes: this.fullReq ? (this.fullReq.done ? 'shown' : 'rendering') : 'off',
       cachedFrames: this.fillStill() ? this.stillFrames() : this.cache.frames,
       fillCache: this.fillInfo(),

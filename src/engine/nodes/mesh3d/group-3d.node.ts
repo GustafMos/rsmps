@@ -13,12 +13,39 @@ export interface GroupParams {
   moveX: number; moveY: number; moveZ: number;
   rotX: number; rotY: number; rotZ: number;
   spinX: number; spinY: number; spinZ: number;
+  /** Ticks per turn of the spin (0 = smooth), and how far each tick swings past. */
+  spinSteps?: number;
+  spinOvershoot?: number;
   objectScale: number;
   pivot: string;
   atX: number; atY: number; atZ: number;
   rollRadius: number;
   rollAxis: string;
   distance: number;
+}
+
+/** The part of a step, at its end, the jump to the next one takes. */
+const TICK = 0.25;
+
+/**
+ * A spin that ticks: the phase of each axis so that the turning advances in `steps` jumps a turn, each done in the last quarter of its time,
+ * swinging past by `overshoot` before it settles. Whole steps a loop still loop.
+ */
+export function steppedPhase(p: Pick<GroupParams, 'spinX' | 'spinY' | 'spinZ' | 'spinSteps' | 'spinOvershoot'>, phase: SpinPhase): SpinPhase {
+  const steps = p.spinSteps ?? 0;
+  if (!(steps > 0)) return phase;
+  const one = (turns: number, at: number): number => {
+    if (!turns) return at;
+    const x = Math.abs(turns * at) * steps;
+    // a hair forward, so a whole step is never one short of itself by rounding
+    const i = Math.floor(x + 1e-6);
+    const w = Math.min(1, Math.max(0, (x - i - (1 - TICK)) / TICK));
+    const back = 6 * (p.spinOvershoot ?? 0);
+    const eased = w > 0 ? 1 + (back + 1) * (w - 1) ** 3 + back * (w - 1) ** 2 : 0;
+    return (Math.sign(at) * (i + eased)) / (steps * Math.abs(turns));
+  };
+  const at = typeof phase === 'number' ? [phase, phase, phase] : phase;
+  return [one(p.spinX, at[0]), one(p.spinY, at[1]), one(p.spinZ, at[2])];
 }
 
 /**
@@ -29,7 +56,7 @@ export interface GroupParams {
  * faces things), about Z forward = +x.
  */
 export function groupMatrix(p: GroupParams, pivot: readonly number[], phase: SpinPhase, motion: MotionValue | null): number[] {
-  const R = spunRotation({ ...p, spinAround: 'own' }, phase);
+  const R = spunRotation({ ...p, spinAround: 'own' }, steppedPhase(p, phase));
   const deg = p.rollRadius > 0 ? ((p.distance / p.rollRadius) * 180) / Math.PI : 0;
   const roll = p.rollAxis === 'y' ? turn4(0, deg, 0) : p.rollAxis === 'z' ? turn4(0, 0, -deg) : turn4(deg, 0, 0);
   const move = [p.moveX, p.moveY, p.moveZ].map((v, i) => pivot[i] + v + (motion?.pos[i] ?? 0));
@@ -60,7 +87,7 @@ export default defineNode({
     steps: [
       'Wire two or more 3D Models into Models (from a 3D Modeler, 3D Object or another Group 3D). They now move together.',
       'Set Move, Rotate and Size; Pivot chooses the point they turn around. A boat: model its waterline at height 0 and wire a Water Surface\'s Water into Water.',
-      'To drive it, wire Follow Path\'s Motion into Motion. For wheels: group each wheel on its own, set Pivot to Middle of the group, set Roll radius to the wheel\'s radius and wire Follow Path\'s Distance into Distance.',
+      'To drive it, wire Follow Path\'s Motion into Motion. For wheels: group each wheel on its own, set Pivot to Middle, set Roll radius to the wheel\'s radius and wire Follow Path\'s Distance into Distance.',
       'Wire the 3D Model output into a 3D Scene.',
     ],
     needs: [{ input: 'models', hint: 'Wire 3D Models into Models.' }],
@@ -86,6 +113,8 @@ export default defineNode({
     spinX: spin('Spin X'),
     spinY: spin('Spin Y'),
     spinZ: spin('Spin Z'),
+    spinSteps: { type: 'number', default: 0, min: 0, max: 3600, softMax: 60, step: 1, integer: true, label: 'Steps', group: 'Rotation', advanced: true, aka: ['tick', 'clock hand', 'jumps'], hint: 'The spin moves in jumps, this many a turn (60 for a clock hand). 0 = smooth.', visibleIf: (p) => !!(p.spinX || p.spinY || p.spinZ) },
+    spinOvershoot: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Step overshoot', group: 'Rotation', advanced: true, aka: ['bounce', 'springy tick'], hint: 'Each jump swings a little past its mark and settles.', visibleIf: (p) => (p.spinSteps as number) > 0 && !!(p.spinX || p.spinY || p.spinZ) },
     pivot: {
       type: 'enum',
       default: 'origin',
@@ -93,10 +122,10 @@ export default defineNode({
       group: 'Object',
       options: [
         { value: 'origin', label: 'Origin' },
-        { value: 'middle', label: 'Middle of the group' },
+        { value: 'middle', label: 'Middle' },
         { value: 'custom', label: 'Custom' },
       ],
-      hint: 'The point everything turns and grows around. Origin is the scene\'s 0, 0, 0; Middle is the middle of what is wired in (a wheel\'s axle).',
+      hint: 'The point everything turns and grows around. Origin is the scene\'s 0, 0, 0; Middle is the middle of the group, of everything wired in (a wheel\'s axle).',
     },
     atX: { ...axis('Pivot X'), group: 'Object', visibleIf: (p) => p.pivot === 'custom' },
     atY: { ...axis('Pivot Y'), group: 'Object', visibleIf: (p) => p.pivot === 'custom' },

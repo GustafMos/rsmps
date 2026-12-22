@@ -261,6 +261,8 @@ export interface ModelPart {
    * falling on it, as a darkening / brightening layer over what is behind the picture. Other nodes treat it as a normal part.
    */
   catcher?: boolean;
+  /** A sea (Water Surface's 3D Model): the 3D Scene mirrors in it about its calm level and adds its fine ripples. */
+  sea?: SeaDetail;
   /**
    * Optional colour multiply of this one copy (rgb, on top of the file's colours, the tint and a Material), so instanced copies of one mesh
    * can differ (Model Array's Color variety). Absent = 1, 1, 1. The 3D Scene applies it, normal and raytraced.
@@ -535,10 +537,51 @@ export interface CameraValue {
  * Image to 3D and SDF 3D (docs/ENGINE.md, pending rules). `a`..`f` are packed uniform vectors, see lib/gen-material.ts.
  * Its pictures are the Material node's own inputs; the kernel keeps them alive as long as the material's cache entry lives.
  */
+/** The numbers of the physical material (lib/gen-physical.ts). Colours are sRGB 0..1, angles degrees, lengths scene units. */
+export interface MaterialPhys {
+  ior: number;
+  specularLevel: number;
+  specularTint: [number, number, number];
+  anisotropy: number;
+  anisotropyAngle: number;
+  transmission: number;
+  absorbColor: [number, number, number];
+  absorbDepth: number;
+  subsurface: number;
+  subsurfaceRadius: [number, number, number];
+  subsurfaceScale: number;
+  coat: number;
+  coatRoughness: number;
+  coatIor: number;
+  coatTint: [number, number, number];
+  sheen: number;
+  sheenRoughness: number;
+  sheenTint: [number, number, number];
+  /** Thin film thickness in nanometres, 0 = none. */
+  filmThickness: number;
+  filmIor: number;
+  /** The number settings a picture is wired into (their numbers above are replaced per pixel). */
+  wired?: string[];
+  /** Where the pictures sit on the surface. Absent: Scene size, Box, grain X, not turned. */
+  mapFrame?: 'scene' | 'object';
+  mapPlace?: 'box' | 'uv' | 'front' | 'wrap';
+  mapGrain?: 'x' | 'y' | 'z';
+  /** Degrees. */
+  mapTurn?: number;
+  /** Set with `maps.relief`: the surface is moved (lib/mesh-displace.ts); 'both' also keeps the shape's own normals and bumps them. */
+  reliefMode?: 'displace' | 'both';
+  /** The steepest the moved surface runs, in degrees. Absent: 56. */
+  reliefSlope?: number;
+  /** The relief changes with time: the displaced mesh is made coarser in the viewer. */
+  reliefMoves?: boolean;
+}
+
 export interface MaterialValue {
   kind: 'material';
-  /** Shading model: lambert (matte, clay), soft (food, skin, wax), pbr (plastic, metal), glass, toon, emissive, hologram, matcap, wire. */
-  model: 'lambert' | 'soft' | 'pbr' | 'glass' | 'toon' | 'emissive' | 'hologram' | 'matcap' | 'wire';
+  /** Shading model: physical, lambert (matte, clay), soft (food, skin, wax), pbr (plastic, metal), glass, toon, emissive, hologram, matcap, wire. */
+  model: 'physical' | 'lambert' | 'soft' | 'pbr' | 'glass' | 'toon' | 'emissive' | 'hologram' | 'matcap' | 'wire';
+  /** The physical model's numbers; base, `a` = [roughness, metallic, specular level, opacity], emission and maps are shared with the others. */
+  phys?: MaterialPhys;
   /** Set only by withPictureColor(null, picture): no Material was wired, the part just carries a picture. 3D Scene draws it with its plain shading and the picture as texture. */
   pictureOnly?: true;
   /** Glass that hides what stands behind it in the 3D Scene's normal picture (the Material's See-through is off: projects from before it). */
@@ -555,11 +598,27 @@ export interface MaterialValue {
   skyTop: [number, number, number];
   skyHorizon: [number, number, number];
   skyBottom: [number, number, number];
-  maps: { colorMap: ImageValue | null; normalMap: ImageValue | null; roughnessMap: ImageValue | null; emissionMap: ImageValue | null; matcap: ImageValue | null; environment: ImageValue | null; background: ImageValue | null };
+  /** `packA/B/C`: the Physical material's painted number settings (lib/mat-bake.ts); only present where something is wired. `height`: its Height map, read only by Mix Material. `relief`: how far the surface moves (r, scene units), only when Height does says so. */
+  maps: { colorMap: ImageValue | null; normalMap: ImageValue | null; roughnessMap: ImageValue | null; emissionMap: ImageValue | null; matcap: ImageValue | null; environment: ImageValue | null; background: ImageValue | null; packA?: ImageValue | null; packB?: ImageValue | null; packC?: ImageValue | null; height?: ImageValue | null; relief?: ImageValue | null };
 }
 
 /** Straight (non-premultiplied) sRGB colour, 0..1. */
 export type ColorValue = [number, number, number, number];
+
+/** Ripples too small for a sea's mesh, drawn as normals (lib/model-render.ts). */
+export interface SeaDetail {
+  /** 0..1 how rough the surface is with them. */
+  ripples: number;
+  /** Length of the longest ripple, scene units. */
+  size: number;
+  /** Direction they travel, degrees, as the waves'. */
+  windDeg: number;
+  /** Loop phase 0..1 (or seconds when the waves run per second) and whole cycles of the longest ripple in it. */
+  phase: number;
+  cycles: number;
+  /** The speed is per second: `phase` counts seconds and `cycles` need not be whole. */
+  free?: boolean;
+}
 
 /**
  * Three numbers on one wire: [x, y, z]. A plain bundle of numbers with no unit of its own (a position, a rotation in degrees, a
@@ -972,6 +1031,8 @@ export interface InputDef {
    * the portrait). Only what is wired into this input sees it; nothing else changes.
    */
   sizedByFirst?: boolean;
+  /** With `sizedByFirst`: while this input is wired, ITS picture decides the frame instead, for every wire, the first one too. */
+  sizedBy?: string;
   /**
    * With `multi`: a wire that carries nothing keeps its place as `null` in the array, so entry i is always wire i. For a node that stores
    * settings per wire (Stack Layers). Its `render` must skip the nulls.
@@ -1077,8 +1138,8 @@ interface ParamBase {
   visibleIf?: (params: Record<string, unknown>) => boolean;
   /** Hide the control while this input has a wire (a setting that stands in for what the wire would bring, e.g. the Cloth's "Shape underneath"). Presentation only. */
   hideWhenWired?: string;
-  /** Show the control only while this input has a wire (a setting that only matters once the wire is there, e.g. Simulate Points' Grip). Presentation only. */
-  showWhenWired?: string;
+  /** Show the control only while this input has a wire (a setting that only matters once the wire is there, e.g. Simulate Points' Grip); several = any of them. Presentation only. */
+  showWhenWired?: string | readonly string[];
   hint?: string;
   /**
    * The value for a node that has NO value stored for this param, where that must differ from `default`. A new node gets every
@@ -1103,6 +1164,11 @@ export interface NumberParam extends ParamBase {
   max?: number;
   step?: number;
   unit?: ParamUnit;
+  /**
+   * A picture or mask may be wired into this setting: the node reads it pixel by pixel from `ctx.numberMaps[key]`, brightness 0..1
+   * running from `min` to `softMax` (or `max`). `ctx.params[key]` stays the node's own value; the node decides what to do with the picture.
+   */
+  perPixel?: true;
   /** Round to an integer. */
   integer?: boolean;
   /**
@@ -1442,6 +1508,8 @@ export interface NodeGpu {
    * `releaseScratchTexture` right after the pass that reads it.
    */
   stack(images: readonly { texture: GPUTexture }[], width: number, height: number, fit?: 'stretch' | 'fit' | 'fill'): GPUTexture;
+  /** A copy of a picture with a full mip chain, kept and recycled like any picture. */
+  mipped(image: ImageValue): ImageValue;
   releaseScratchTexture(texture: GPUTexture): void;
   /** Cached default view of a texture (never call `texture.createView()` per frame). */
   view(texture: GPUTexture): GPUTextureView;
@@ -1704,8 +1772,12 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
    * Keys without a wire are absent. Use `colorSources(ctx, keys)` from `lib/color-source.ts` instead of reading this directly.
    */
   readonly colorMaps: Record<string, ImageValue>;
+  /** The pictures wired into number settings declared `perPixel` (`NumberParam.perPixel`). Keys without a wire are absent. */
+  readonly numberMaps?: Record<string, ImageValue>;
   readonly gpu: NodeGpu;
   readonly time: TimeInfo;
+  /** The document being rendered: the same object while nothing was edited. Absent in plain callers. */
+  readonly doc?: object;
   /** The project's work mode (`ProjectSettings.workMode`): 'live' for stream / show / VJ, 'render' for making a file, undefined when not set. */
   readonly workMode?: 'live' | 'render';
   readonly canvas: CanvasInfo;
@@ -1816,6 +1888,11 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
    * short rest. Do not call it for 'final' quality (an export always gets the real frame).
    */
   provisional(note: string): void;
+  /**
+   * Call it when this render is what playback can afford, not the whole picture (the 3D Scene's smoothing waits for a standing view).
+   * It is cached and shown as usual while playing; the first ask after playback draws it again.
+   */
+  playbackOnly?(): void;
   /**
    * A steady line for the node's face about what this render did ("Raytraced pictures are made on a computer. Showing the normal picture.",
    * "Raytraced · done"). Unlike `provisional` it changes nothing about caching or asking again. The engine keeps one note per node (per path

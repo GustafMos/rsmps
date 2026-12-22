@@ -9,7 +9,7 @@ Draws a sky full of clouds, as a picture. The clouds drift in the wind and slowl
 1. Add Clouds: a blue sky with puffy clouds shows straight away. There is nothing to wire. Pick a Look (Puffy, Wispy streaks, Overcast, Storm, Sunset): it sets the colours and how thick the clouds are.
 2. Cover = how much of the sky is cloud. Softness = hard-edged or fluffy. Change the Seed for a different sky.
 3. Wind moves the clouds (0 = a still picture) and Wind direction sets which way. With Loop on the drift repeats cleanly.
-4. Background: Sky gradient, See-through or Plain colour. Behind a 3D Scene: wire the Camera into Camera to see the sky that camera sees, and wire Sky picture 360 into a Sky (Your own picture) so it lights the scene too.
+4. Background: Sky gradient, See-through or Plain colour. Behind a 3D Scene: wire the Camera into Camera to see the sky that camera sees, and wire Sky picture 360 into a Sky (Your own picture) so it lights the scene too. For more sky, lower the Camera's Height angle to 0 or below.
 
 ## In more detail
 

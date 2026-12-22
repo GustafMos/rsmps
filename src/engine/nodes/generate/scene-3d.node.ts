@@ -2,6 +2,7 @@ import { rtUnblock } from '../../lib/raytrace/rt-guard';
 import { defineNode } from '../../define';
 import { applyCameraLight, GROUND_PARAMS, LIGHT_FROM_CAMERA_PARAM, LIGHT_PARAMS } from '../../lib/gen-3d';
 import { renderModelPartsFull } from '../../lib/model-render';
+import { aaPlan } from '../../lib/scene-aa';
 import { depthConvertPass } from '../../lib/depth-heuristic';
 import { withLayers } from '../../lib/layers';
 import type { ImageLayer, ModelPart } from '../../types';
@@ -44,7 +45,7 @@ export default defineNode({
     steps: [
       'On a 3D Object, Image to 3D, 3D Character, 3D Modeler, Flag, Cape or Cloth, press Put in a 3D Scene. It adds this node and wires the model in for you. (By hand: turn on the 3D Model output of that node and wire it into 3D Models.)',
       'Add more models with + add model, or press Put in a 3D Scene on another node. Each keeps its own place, size and turn: move it on its own node. Wire a Camera into Camera to look from somewhere else, and a Sky into Sky to light the models from all around and give shiny ones something to reflect.',
-      'Set the light here (for lamps, add a Light: Add a light on this node does it. Turn on Shadows for real shadows between the models; with a Smoke & Fire 3D in the scene the smoke then shades the floor and models behind it). It lights every model in the scene the same. For depth of field, wire the Depth output into Depth Convert and that into the Depth input of Lens Blur.',
+      'Set the light here (for lamps, add a Light: Add a light on this node does it. Turn on Shadows for real shadows between the models; with a Smoke & Fire 3D in the scene the smoke then shades the floor and models behind it). It lights every model in the scene the same. For depth of field, wire the Depth output into Depth Remap and that into the Depth input of Defocus.',
       'For real light, tick Raytraced under Lighting (on a computer). Orbiting shows a small quick picture; when you stop it sharpens to the Viewport samples. A High quality render uses the Render samples.',
     ],
     needs: [{ input: 'models', hint: 'Wire the 3D Model output of a 3D Object, 3D Character or 3D Modeler in.' }],
@@ -74,6 +75,7 @@ export default defineNode({
     },
     fov: { type: 'number', default: 30, min: 5, max: 90, step: 1, unit: 'deg', label: 'Perspective', group: 'Built-in camera', hint: 'Higher = camera closer, stronger perspective.', visibleIf: (p) => p.cameraType === 'perspective' },
     skyBehind: { type: 'bool', default: true, label: 'Sky behind', hint: 'Only used when a Sky is wired in: shows it as the background. Turn off to keep the background see-through.', group: 'Sky' },
+    sunGlow: { type: 'bool', default: true, absent: false, label: 'Sun glow', group: 'Sky', aka: ['bloom', 'sun disc'], hint: 'The sun in the background is bright white with a soft glow instead of a flat spot.', visibleIf: (p) => p.skyBehind !== false },
     ...LIGHT_PARAMS,
     sun: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Sunlight', advanced: true, group: 'Lighting', hint: 'How strongly the sun (the light set by azimuth and height) shines. Turn down to 0 for a night scene lit by 3D Lights; Ambient light sets how dark the shadows are.' },
     // what Raytraced replaces (the traced picture has its own shininess and shadows) is hidden while it is ticked
@@ -128,6 +130,21 @@ export default defineNode({
       ],
       visibleIf: () => false,
     },
+    antialiasing: {
+      type: 'enum',
+      default: 'auto',
+      absent: 'fast', // scenes saved before this setting draw as they did
+      label: 'Antialiasing',
+      group: 'Quality',
+      aka: ['anti aliasing', 'AA', 'jagged', 'pixelated', 'smooth edges', 'stairs', 'shimmer', 'flicker', 'supersampling', 'MSAA'],
+      hint: 'Smooth edges, highlights and fine textures. Automatic: quick while you work, sharpens while the view stands still, High in a render. High draws the picture 4 times, Best 16 times: slower, cleanest.',
+      options: [
+        { value: 'auto', label: 'Automatic' },
+        { value: 'fast', label: 'Fast' },
+        { value: 'high', label: 'High' },
+        { value: 'best', label: 'Best' },
+      ],
+    },
     shadows: { type: 'bool', default: false, label: 'Shadows', group: 'Lighting', hint: 'Real shadows from the light: models shadow each other and themselves, and fall on a model used as the floor. Turn on for a table under a donut.', visibleIf: (p) => !raytraced(p) },
     shadowSoftness: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Shadow softness', group: 'Lighting', advanced: true, hint: 'How blurry the edge of the shadows is. With Raytraced: the size of the sun.', visibleIf: (p) => p.shadows === true || raytraced(p) },
     contactShading: {
@@ -157,6 +174,34 @@ export default defineNode({
       ],
       visibleIf: (p) => !raytraced(p),
     },
+    skyLight: {
+      type: 'enum',
+      default: 'classic', // as every scene drew so far; make_scene picks Matched
+      label: 'Sky light',
+      group: 'Lighting',
+      advanced: true,
+      aka: ['brightness', 'exposure', 'tone', 'match raytraced'],
+      hint: 'How a wired Sky lights materials. Matched: about as bright as the raytraced picture. Classic: the flatter, older look.',
+      options: [
+        { value: 'classic', label: 'Classic' },
+        { value: 'matched', label: 'Matched' },
+      ],
+      visibleIf: (p) => !raytraced(p),
+    },
+    reflections: {
+      type: 'enum',
+      default: 'floor',
+      absent: 'off', // scenes saved before this setting keep their floors as they were
+      label: 'Reflections',
+      group: 'Lighting',
+      options: [
+        { value: 'off', label: 'Off' },
+        { value: 'floor', label: 'Flat floor, water' },
+      ],
+      aka: ['mirror', 'wet', 'puddle', 'glossy floor', 'water reflection', 'planar', 'shiny ground'],
+      hint: 'The largest flat, glossy surface mirrors what stands on it: a polished floor, a wet street, a sea. Its Material decides: plastic or metal with Roughness under 0.45.',
+      visibleIf: (p) => !raytraced(p),
+    },
     fireShadows: { type: 'bool', default: true, label: 'Fire shadows', group: 'Lighting', hint: 'Things near a fire in the scene throw flickering shadows away from it. Has no effect without a fire.', visibleIf: (p) => !raytraced(p) },
     ...GROUND_PARAMS,
     groundSoftness: { ...GROUND_PARAMS.groundSoftness, hint: 'Sharp to very soft edge. With Raytraced: Shadow softness under Lighting sets it.', visibleIf: (p) => p.groundShadow === true && !raytraced(p) },
@@ -167,14 +212,14 @@ export default defineNode({
       group: 'Layers',
       advanced: true,
       aka: ['send layers', 'send depth', 'send normals', 'layers', 'AOV', 'render passes'],
-      hint: "Adds the scene's depth and normals to the picture so Lens Blur, Depth Slice and Pick Layer can use them.",
+      hint: "Adds the scene's depth and normals to the picture so Defocus, Depth Slice and Pick Layer can use them.",
     },
   },
   // a High quality render takes the Render samples (never fewer than the viewport shows)
   heavy: { best: (p) => (p.raytraced === true ? { rtViewSamples: Math.max(rtViewSamples(p), rtRenderSamples(p)) } : {}) },
   summary: (p, wired) =>
     wired?.has('models')
-      ? `Drawing the wired models together${wired.has('sky') ? ' · lit by the Sky' : ''}${p.raytraced ? ` · raytraced (${rtViewSamples(p)} samples)` : `${p.shadows ? ' · shadows' : ''}${p.fireShadows !== false ? ' · fire shadows' : ''}`}${p.groundShadow ? ' · ground shadow' : ''}`
+      ? `The wired models${wired.has('sky') ? ' · lit by the Sky' : ''}${p.raytraced ? ` · raytraced (${rtViewSamples(p)} samples)` : `${p.shadows ? ' · shadows' : p.fireShadows !== false ? ' · fire shadows' : ''}`}${p.groundShadow ? ' · ground shadow' : ''}`
       : 'Wire 3D Models in',
   async render(ctx) {
     const p = applyCameraLight(ctx.params, ctx.in.camera);
@@ -187,6 +232,7 @@ export default defineNode({
     const r = await renderModelPartsFull(ctx, p, size, ctx.in.camera, parts, {
       sky,
       skyBehind: !!sky && p.skyBehind !== false,
+      sunGlow: p.sunGlow !== false,
       wantDepth: ctx.wants('depth') || layers,
       wantNormal: layers,
       shadows: p.shadows === true,
@@ -194,9 +240,12 @@ export default defineNode({
       fireShadows: p.fireShadows !== false,
       sharp: p.shadowDetail === 'sharp' && !rt,
       contact: !rt && typeof p.contactShading === 'number' ? p.contactShading : 0,
+      skyMatched: p.skyLight === 'matched',
       air: typeof p.air === 'number' ? p.air : 0,
       raytraced: rt,
       rtPasses: ctx.quality === 'final' ? rtRenderSamples(p) : rtViewSamples(p),
+      aa: aaPlan(p.antialiasing, ctx.quality),
+      reflections: !rt && p.reflections === 'floor',
     });
     const wantsDepth = ctx.wants('depth');
     let image = r.image;

@@ -46,7 +46,9 @@ let sheet: HTMLStyleElement | null = null;
 function ensureSheet(): void {
   if (sheet || typeof document === 'undefined') return;
   const rule = (attr: 'fit' | 'chg', sock: string, side: string) => KINDS.map((k) => `.rs-graph[data-wf="${side}"][data-wf-${attr}~="${k}"] .rs-sock${sock}[data-type="${k}"]:not([data-dim])`).join(',\n');
-  const lit = [rule('fit', '--in', 'out'), rule('chg', '--in', 'out'), rule('fit', '--out', 'in'), rule('chg', '--out', 'in')].join(',\n');
+  // number settings that take a picture pixel by pixel light up for a picture or mask wire too
+  const pix = (['image', 'mask'] as const).map((k) => `.rs-graph[data-wf="out"][data-wf-fit~="${k}"] .rs-sock--in[data-pix]:not([data-dim])`);
+  const lit = [rule('fit', '--in', 'out'), rule('chg', '--in', 'out'), rule('fit', '--out', 'in'), rule('chg', '--out', 'in'), ...pix].join(',\n');
   sheet = document.createElement('style');
   sheet.dataset.wireStates = '1';
   sheet.textContent = `${lit} { box-shadow: 0 0 0 2px var(--select), 0 0 8px 1px var(--select); }`;
@@ -54,12 +56,12 @@ function ensureSheet(): void {
 }
 
 /** Mark the graph root for a wire being dragged. `side` is the end that stays put. */
-export function applyWireStates(root: HTMLElement, side: 'out' | 'in', type: SocketType): void {
+export function applyWireStates(root: HTMLElement, side: 'out' | 'in', type: SocketType, pix = false): void {
   ensureSheet();
   const s = kindStates(side, type);
   root.dataset.wf = side;
   root.dataset.wfFit = s.fit.join(' ');
-  root.dataset.wfChg = s.change.join(' ');
+  root.dataset.wfChg = [...s.change, ...(pix ? ['image', 'mask'] : [])].join(' ');
 }
 
 export function clearWireStates(root: HTMLElement): void {

@@ -540,7 +540,7 @@ export const TOP_EDGE_UP = 0.5;
  * with `N` = the outward direction (z = 0); 'top' keeps only the border that faces up.
  */
 export function pointsFromPixels(data: Uint8ClampedArray, width: number, height: number, step: number, places: PicturePlaces = 'all'): PointsValue {
-  const st = Math.max(1, Math.round(step));
+  const st = Math.max(1, step); // may be a fraction (a preview of the picture): the grid stays where it is at full size
   const unit = PICTURE_WIDTH / width;
   const from = { kind: 'picture' as const, width, height, step: st };
   if (places !== 'all') return edgePoints(data, width, height, st, places === 'top', unit, from);
@@ -552,9 +552,9 @@ export function pointsFromPixels(data: Uint8ClampedArray, width: number, height:
   const uv = new Float32Array(maxN * 2);
   let n = 0;
   for (let r = 0; r < rows; r++) {
-    const py = Math.min(height - 1, r * st + (st >> 1));
+    const py = Math.min(height - 1, Math.floor(r * st + st / 2));
     for (let c = 0; c < cols; c++) {
-      const px = Math.min(width - 1, c * st + (st >> 1));
+      const px = Math.min(width - 1, Math.floor(c * st + st / 2));
       const s = (py * width + px) * 4;
       if (data[s + 3] === 0) continue;
       P[n * 3] = (px + 0.5 - width / 2) * unit;
@@ -617,7 +617,7 @@ function edgePoints(data: Uint8ClampedArray, width: number, height: number, st: 
 
 /** A picture as points: one per `step` pixels (0 = as small a step as keeps it under about 250 000). Reads the picture back from the GPU. */
 export async function pointsFromPicture(gpu: { read(image: { texture: GPUTexture; width: number; height: number }, straight?: boolean): Promise<Uint8ClampedArray> }, image: ImageValue, step = 0, places: PicturePlaces = 'all'): Promise<PointsValue> {
-  const st = step >= 1 ? Math.round(step) : pictureStep(image.width, image.height);
+  const st = step >= 1 ? step : pictureStep(image.width, image.height);
   const data = await gpu.read(image, true);
   return pointsFromPixels(data, image.width, image.height, st, places);
 }

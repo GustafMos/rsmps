@@ -25,6 +25,9 @@ import { newBlankTab, openFeature } from '../store/features';
 import { openHandbook } from '../help/helpStore';
 import { hasWhatsNew, openWhatsNew, whatsNewLabel } from '../whats-new/open';
 import { OlderChip } from '../upgrade/UpgradeDialog';
+import { withDesktopItems } from './desktopMenu';
+import { useSystemMenu } from './useSystemMenu';
+import { openSettings } from '../settings/SettingsDialog';
 import './topbar.css';
 import '../scan/scan.css';
 import { IMPORT_EDIT_LIST_LABEL, pickEditList } from '../dialogs/openEditList';
@@ -62,7 +65,7 @@ export function TopBar() {
   const panels = usePanels((s) => s.panels);
   const viewerPopped = usePanels((s) => s.viewerPopped);
   const panelAct = usePanelActions();
-  const viewItems = panelMenuItems(panels, panelAct, viewerPopped);
+  const panelItems = panelMenuItems(panels, panelAct, viewerPopped);
   const save = () => ed.saveFile();
   const mem = io.memory();
   const mb = Math.round((mem.engineCacheBytes + mem.gpuPoolBytes + mem.frameCacheBytes + mem.decodedMediaBytes) / 1048576);
@@ -102,8 +105,8 @@ export function TopBar() {
           () => ed.toast('Clipboard is not available here.', 'error'),
         ),
     },
-    { label: `Memory in use: ${mb} MB (this tab only)`, disabled: true },
-    ...(cls === 'desktop' ? [{ label: 'Panels', icon: 'panels' as const, items: viewItems }] : []),
+    { label: `Memory in use: ${mb} MB (this tab only)`, disabled: true, systemMenu: false },
+    ...(cls === 'desktop' ? [{ label: 'Panels', icon: 'panels' as const, items: panelItems }] : []),
     { label: 'Help', icon: 'help', items: [...(hasWhatsNew() ? [{ label: whatsNewLabel(), onClick: () => void openWhatsNew(app) }] : []), { label: 'Node handbook', onClick: openHandbook }, { label: 'Keyboard shortcuts', onClick: () => ed.openDialog('shortcuts'), shortcut: '?' }] },
     { label: 'Customize shortcuts…', onClick: () => ed.openDialog('keymap') },
     { label: 'About RSMPS…', onClick: () => ed.openDialog('about') },
@@ -134,6 +137,15 @@ export function TopBar() {
     { label: 'Tidy up', icon: 'layout', onClick: () => ed.autoLayout(true), shortcut: 'L' },
   ];
 
+  // the packaged app adds what the system menu bar had (Windows and Linux hide it; macOS mirrors these menus into it)
+  const menus = withDesktopItems(fileItems, cls === 'desktop' ? panelItems : [], { openPhoneLink: () => openSettings(ed, 'phone') });
+  const viewItems = menus.view;
+  const systemMenu = useSystemMenu([
+    { label: 'File', items: menus.file },
+    { label: 'Edit', items: editItems },
+    { label: 'View', items: viewItems },
+  ]);
+
   return (
     <header className="rs-top">
       <div className="rs-top__brand">
@@ -141,10 +153,14 @@ export function TopBar() {
         <span className="rs-top__word">RSMPS</span>
         <button className="rs-top__beta" onClick={() => ed.openDialog('about')} title={`${BETA.short} ${BETA.ask} Click for details.`}>{BETA.badge}</button>
       </div>
-      <MenuButton items={fileItems} className="rs-btn rs-btn--ghost">File <Icon name="chevronDown" size={12} /></MenuButton>
-      <MenuButton items={editItems} className="rs-btn rs-btn--ghost">Edit <Icon name="chevronDown" size={12} /></MenuButton>
-      {cls === 'desktop' && <MenuButton items={viewItems} className="rs-btn rs-btn--ghost">View <Icon name="chevronDown" size={12} /></MenuButton>}
-      <div className="rs-top__sep" />
+      {!systemMenu && (
+        <>
+          <MenuButton items={menus.file} className="rs-btn rs-btn--ghost">File <Icon name="chevronDown" size={12} /></MenuButton>
+          <MenuButton items={editItems} className="rs-btn rs-btn--ghost">Edit <Icon name="chevronDown" size={12} /></MenuButton>
+          {viewItems.length > 0 && <MenuButton items={viewItems} className="rs-btn rs-btn--ghost">View <Icon name="chevronDown" size={12} /></MenuButton>}
+          <div className="rs-top__sep" />
+        </>
+      )}
       <button className="rs-btn rs-btn--icon rs-btn--ghost" disabled={!canUndo} onClick={() => ed.undo()} title="Undo (Ctrl+Z)" aria-label="Undo"><Icon name="undo" /></button>
       <button className="rs-btn rs-btn--icon rs-btn--ghost" disabled={!canRedo} onClick={() => ed.redo()} title="Redo (Ctrl+Y)" aria-label="Redo"><Icon name="redo" /></button>
       <div className="rs-top__sep" />

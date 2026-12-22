@@ -28,7 +28,7 @@ export default defineNode({
       'Add Clouds: a blue sky with puffy clouds shows straight away. There is nothing to wire. Pick a Look (Puffy, Wispy streaks, Overcast, Storm, Sunset): it sets the colours and how thick the clouds are.',
       'Cover = how much of the sky is cloud. Softness = hard-edged or fluffy. Change the Seed for a different sky.',
       'Wind moves the clouds (0 = a still picture) and Wind direction sets which way. With Loop on the drift repeats cleanly.',
-      'Background: Sky gradient, See-through or Plain colour. Behind a 3D Scene: wire the Camera into Camera to see the sky that camera sees, and wire Sky picture 360 into a Sky (Your own picture) so it lights the scene too.',
+      'Background: Sky gradient, See-through or Plain colour. Behind a 3D Scene: wire the Camera into Camera to see the sky that camera sees, and wire Sky picture 360 into a Sky (Your own picture) so it lights the scene too. For more sky, lower the Camera\'s Height angle to 0 or below.',
     ],
     seeAlso: ['noise', 'rock'],
   },
@@ -79,7 +79,7 @@ export default defineNode({
     brightness: { advanced: true, type: 'number', default: 1, min: 0, max: 3, step: 0.01, label: 'Brightness', group: 'Seen by a camera', hint: 'With a Camera wired, and in the 360 picture.' },
     perspective: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Perspective', group: 'Shape', hint: '0 = looking straight at a flat layer of clouds. 1 = looking up at a sky: the clouds get smaller and fade toward the horizon at the bottom.' },
   },
-  summary: (p, wired) => `${LOOK_NAMES[p.look] ?? 'Clouds'} · ${WIND_WORDS(p.wind)} · ${BG_WORDS[p.background] ?? 'on a sky'}${wired?.has('camera') ? ' · seen by the camera' : ''}`,
+  summary: (p, wired) => wired?.has('camera') ? `${LOOK_NAMES[p.look] ?? 'Clouds'} · seen by camera` : `${LOOK_NAMES[p.look] ?? 'Clouds'} · ${WIND_WORDS(p.wind)} · ${BG_WORDS[p.background] ?? 'on a sky'}`,
   render(ctx) {
     const p = ctx.params;
     const size = ctx.in.size ?? ctx.canvas;

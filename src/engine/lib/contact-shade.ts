@@ -24,11 +24,13 @@ fn posAt(q: vec2f, full: vec2f, d: f32) -> vec3f {
 fn closedIn(q: vec2f, full: vec2f, p: vec3f, n: vec3f, d: f32, reach: f32, most: f32, turn: f32, sky: f32) -> f32 {
   let r = min(reach / max(pixAt(d), 1e-9), most * min(full.x, full.y));
   if (r < 2.0) { return 0.0; }
+  // what stands out less than this from the face (sills, bars, trim on a wall, the steps of a rounded distance) shades nothing
+  let low = max(d * 0.0015, reach * 0.2);
   var sum = 0.0;
-  for (var k = 0; k < 20; k++) {
+  for (var k = 0; k < 32; k++) {
     let fk = f32(k) + 0.5;
     let th = fk * 2.399963 + turn;
-    let s = floor(q + vec2f(cos(th), sin(th)) * max(pow(fk / 20.0, 0.8) * r, 1.5));
+    let s = floor(q + vec2f(cos(th), sin(th)) * max(pow(fk / 32.0, 0.8) * r, 1.5));
     // what is outside the frame is unknown, not a wall
     if (s.x < 0.0 || s.y < 0.0 || s.x >= full.x || s.y >= full.y) { continue; }
     let gs = geomAt(s, full);
@@ -36,13 +38,13 @@ fn closedIn(q: vec2f, full: vec2f, p: vec3f, n: vec3f, d: f32, reach: f32, most:
     let v = posAt(s, full, gs.a) - p;
     let l = length(v);
     if (l < 1e-6) { continue; }
-    // the allowance covers the rounding of the stored distance
+    let h = dot(n, v);
     // (the last number keeps the flat facets of a round side, seen by its smooth normal, from shading each other in stripes)
-    sum += max((dot(n, v) - d * 0.0015) / l - 0.09, 0.0) * max(1.0 - l * l / (reach * reach), 0.0)
-      // the broad shade is mostly the sky being hidden, so what hangs overhead counts and the floor below hardly does
-      * mix(1.0, 0.25 + 2.5 * max(v.y / l, 0.0), sky);
+    sum += max(h / l - 0.09, 0.0) * smoothstep(low, low * 2.0, h) * max(1.0 - l * l / (reach * reach), 0.0)
+      // the broad shade is mostly the sky being hidden, so what hangs overhead or stands on the floor counts and what is below does not
+      * mix(1.0, 0.05 + 2.7 * max(v.y / l, 0.0), sky);
   }
-  return clamp(sum / 20.0 * 5.0, 0.0, 1.0);
+  return clamp(sum / 32.0 * 5.0, 0.0, 1.0);
 }
 // r = the tight darkening where things touch, b = the broad soft one (under and between things), g = distance
 fn fx(uv: vec2f, px: vec2f) -> vec4f {

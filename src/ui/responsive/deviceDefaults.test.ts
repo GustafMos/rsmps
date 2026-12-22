@@ -43,13 +43,13 @@ describe('applyDeviceDefaults', () => {
     const st = mem();
     const r = applyDeviceDefaults(io, { deviceMemory: 4, cls: 'phone', coarse: true }, st);
     expect(r).toEqual({ scale: 0.5, budgets: true });
-    expect(io.player.setProxy).toHaveBeenCalledWith(0.5);
+    expect(io.player.setProxy).toHaveBeenCalledWith(0.5, true); // a default, not the user's own choice
     expect(io.memoryBudget.set).toHaveBeenCalledWith(256 * MB);
     expect(io.memoryBudget.ramBudget.set).toHaveBeenCalledWith(384 * MB);
     const io2 = fakeIo();
     applyDeviceDefaults(io2, { deviceMemory: 4, cls: 'phone', coarse: true }, st);
     expect(io2.memoryBudget.set).not.toHaveBeenCalled(); // once only
-    expect(io2.player.setProxy).toHaveBeenCalledWith(0.5); // the preview scale is applied every start
+    expect(io2.player.setProxy).toHaveBeenCalledWith(0.5, true); // the preview scale is applied every start
   });
   it('never overrides a budget or preview scale the user chose', () => {
     const io = fakeIo();

@@ -10,7 +10,7 @@ import { STACK_ID } from '../../engine/lib/stack-layers';
 import type { AnyNodeDef, GraphDoc, NodeInstance } from '../../engine/types';
 import { menuSection } from '../lib/family';
 
-export const rowHolds = (row: Row, node: string): boolean => row.node === node || !!row.chain?.includes(node);
+export const rowHolds = (row: Row, node: string): boolean => row.node === node || row.mask?.node === node || !!row.chain?.includes(node);
 
 /** Every stack that is a list of its own (not the below stack of an effect), with its rows. */
 function lists(g: GraphDoc, registry: Registry): Map<string, Row[]> {
@@ -128,6 +128,18 @@ export const SOURCES: { type: string; label: string; params?: (w: number, h: num
   { type: 'shape', label: 'Shape' },
   { type: 'solid', label: 'Solid color' },
   { type: 'gradient', label: 'Gradient' },
+  { type: 'draw', label: 'Drawing', params: () => ({ items: [] }) },
+];
+
+/** The kinds of "Mask"; paint and color start inverted: painting hides, and so does picking a color. */
+export const MASKS: { type: string; label: string; params?: Record<string, unknown> }[] = [
+  { type: 'paint-mask', label: 'Paint it', params: { invert: true } },
+  { type: 'shape-mask', label: 'Shape' },
+  { type: 'gradient-mask', label: 'Gradient' },
+  { type: 'person-mask', label: 'Person' },
+  { type: 'subject-mask', label: 'Subject' },
+  { type: 'key-luma', label: 'By brightness' },
+  { type: 'color-range', label: 'By color', params: { invert: true } },
 ];
 
 /** The usual effects of "+ Layer"; Blur and Color Wheels hardly show at their defaults. */

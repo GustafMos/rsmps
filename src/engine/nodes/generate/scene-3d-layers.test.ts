@@ -31,7 +31,7 @@ it('has an Advanced "Output AOVs" tick, off by default, with the plain-words hin
   const p = scene.params.sendLayers;
   expect(p).toMatchObject({ type: 'bool', default: false, label: 'Output AOVs', advanced: true });
   expect(p.label!.length).toBeLessThanOrEqual(18);
-  expect(p.hint).toBe("Adds the scene's depth and normals to the picture so Lens Blur, Depth Slice and Pick Layer can use them.");
+  expect(p.hint).toBe("Adds the scene's depth and normals to the picture so Defocus, Depth Slice and Pick Layer can use them.");
   expect(scene.keywords).toEqual(expect.arrayContaining(['send depth', 'send normals', 'layers']));
 });
 

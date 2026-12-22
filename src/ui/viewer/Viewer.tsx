@@ -49,6 +49,8 @@ import { cropEditStore, cropSelection } from './cropView';
 import { InDock, ToolDockProvider } from './toolDock';
 import { DepthGuessNotice } from './DepthGuessNotice';
 import { isKind2D } from './box2d';
+import { DRAW_TYPE, drawTarget } from './drawLogic';
+import { DrawTools, ShowDrawingButton } from './DrawTools';
 import { WalkDriver } from './WalkDriver';
 import { GameDriver } from './GameDriver';
 import { useGamePlaying } from '../store/game';
@@ -63,7 +65,9 @@ import { Loupe } from './Loupe';
 import { CompareBar, CompareOverlay, CompareStrip, useCompareMenus } from './CompareUi'; // snapshots + A/B compare
 import { useFoldLevel } from './useFoldLevel';
 import { viewerMore } from './viewerMore';
+import { PreviewLabel, openPreviewQuality } from './PreviewLabel';
 import { useViewportClass } from '../responsive/viewport';
+import { installViewerTouch } from '../responsive/viewerTouch';
 import { PageView } from './PageView';
 import './viewer.css';
 
@@ -120,7 +124,7 @@ export function Viewer() {
   const fps = usePlayer((s) => s.fps);
   const proxy = usePlayer((s) => s.proxyPct);
   const pixelSize = usePlayer((s) => s.pixelSize);
-  const memoryCapPct = usePlayer((s) => s.memoryCapPct);
+  const proxyReason = usePlayer((s) => s.proxyReason);
   const lastProxy = usePlayer((s) => s.lastProxyPct);
   const fullRes = usePlayer((s) => s.fullRes);
   const renderPaused = useSelector(safetyStore, (s) => s.paused);
@@ -178,6 +182,8 @@ export function Viewer() {
   enlargeRef.current = viewerEnlarge;
   useEffect(() => applyRef.current(), [viewerEnlarge]);
   const applyRef = useRef<() => void>(() => undefined);
+  // two fingers and double-tap (here, not once for the app: the phone's viewer mounts after the start screen)
+  useEffect(() => installViewerTouch(box.current!), []);
 
   const overRef = useRef(false); // the mouse is over the picture (kept across renders: this effect re-subscribes on every one)
 
@@ -189,11 +195,13 @@ export function Viewer() {
     if (v.fit) {
       // playing a game: the picture uses the whole window (no frame around it), whole or cropped to cover it
       const margin = gamePlayRef.current ? 0 : document.documentElement.dataset.vp === 'phone' ? 12 : 32;
-      let z = gamePlayRef.current && fillRef.current ? Math.max(b.clientWidth / iw, b.clientHeight / ih) : Math.min((b.clientWidth - margin) / iw, (b.clientHeight - margin) / ih);
+      const top = Number(b.dataset.inset ?? 0); // a tool row across the top (desktop drawing) keeps the picture out from under it
+      const height = b.clientHeight - top;
+      let z = gamePlayRef.current && fillRef.current ? Math.max(b.clientWidth / iw, b.clientHeight / ih) : Math.min((b.clientWidth - margin) / iw, (height - margin) / ih);
       if (snapRef.current && z >= 1 && !gamePlayRef.current) z = Math.floor(z); // whole-pixel zoom keeps pixels even squares
       v.zoom = Math.max(0.02, Math.min(z, 32));
       v.x = (b.clientWidth - iw * v.zoom) / 2;
-      v.y = (b.clientHeight - ih * v.zoom) / 2;
+      v.y = top + (height - ih * v.zoom) / 2;
     }
     s.style.transform = `translate(${v.x}px, ${v.y}px) scale(${v.zoom})`;
     const k = backing.current;
@@ -475,8 +483,14 @@ export function Viewer() {
   const keys2d = useEd((s) => (s.selection.length === 1 ? s.level.nodes.find((n) => n.id === s.selection[0] && n.type === 'transform' && !n.bypass) : undefined));
   const keys2dDef = keys2d ? io.registry.get(keys2d.type) : undefined;
   // a Transform, Shape or Text node gets a box with move / turn / size handles on the picture (Handles2D.tsx)
-  const box2d = useEd((s) => (s.selection.length === 1 ? s.level.nodes.find((n) => n.id === s.selection[0] && isKind2D(n.type) && !n.bypass) : undefined));
+  const box2d = useEd((s) => (s.selection.length === 1 ? s.level.nodes.find((n) => n.id === s.selection[0] && isKind2D(n.type) && n.type !== DRAW_TYPE && !n.bypass) : undefined));
   const box2dDef = box2d ? io.registry.get(box2d.type) : undefined;
+  // a selected Draw node is drawn on, on the picture (DrawTools.tsx); selected but not shown, a button to show it
+  const drawSel = useEd((s) => {
+    const t = drawTarget(s.level, io.registry, s.path, s.selection, s.viewedNodeId);
+    return t ? `${t.id}|${t.fullId}|${t.on ? 'on' : ''}|${t.stack ?? ''}` : '';
+  });
+  const [drawId, drawFull, drawOn, drawStack] = drawSel ? drawSel.split('|') : ['', '', '', ''];
   // a selected Crop node gets a frame on the picture while it is the one shown (CropHandles.tsx); selected but not shown, a button to show it
   const cropOff = useSelector(cropEditStore, (c) => c.off);
   const cropSel = useEd((s) => {
@@ -491,7 +505,7 @@ export function Viewer() {
     const n = s.level.nodes.find((x) => x.id === s.selection[0]);
     const d = n && !n.bypass && !isKind2D(n.type) ? io.registry.get(n.type) : undefined;
     if (n && (n.type === 'crop' || n.type === 'corner-pin' || n.type === 'mesh-warp' || n.type === 'mesh-warp-3d' || n.type === 'projection-map' || n.type === 'screen-wall' || n.type === 'edge-blend')) return null;
-    if (!n || !d || d.category === 'output' || Object.values(d.outputs as Record<string, { type: string }>)[0]?.type !== 'image') return null;
+    if (!n || !d || n.type === DRAW_TYPE || d.category === 'output' || Object.values(d.outputs as Record<string, { type: string }>)[0]?.type !== 'image') return null;
     if (s.level.edges.some((e) => e.from.node === n.id && s.level.nodes.find((x) => x.id === e.to.node)?.type === 'transform')) return null;
     return n.id;
   });
@@ -532,7 +546,7 @@ export function Viewer() {
    */
   const bar = useRef<HTMLDivElement>(null);
   const cmp = useCompareMenus();
-  const measured = useFoldLevel(bar, 5, `${nodeTitle}|${count > 1}|${cmp.mode}|${fullRes}|${hasNodes}`);
+  const measured = useFoldLevel(bar, 5, `${nodeTitle}|${count > 1}|${cmp.mode}|${fullRes}|${hasNodes}|${proxyReason}`);
   const level = phone ? 6 : measured;
   const [more, setMore] = useState<{ x: number; y: number } | null>(null);
   const frameItems = useFrameMenuItems({ frame: level >= 2, pix: level >= 1 });
@@ -540,7 +554,7 @@ export function Viewer() {
   const perfOn = useSelector(perfStore, (st) => st.on);
   const viewerMenu: MenuItem[] = [
     { label: 'Fit to window', icon: 'fit', shortcut: 'F', onClick: () => setFitMode(true) },
-    { label: 'Actual size (100%)', shortcut: '1', onClick: oneToOne },
+    { label: 'Zoom to 100%', shortcut: '1', onClick: oneToOne },
     { sep: true },
     orbitOn
       ? { label: 'Back to the scene camera', icon: 'orbit', onClick: () => turnOrbit(false) }
@@ -569,7 +583,7 @@ export function Viewer() {
   if (level >= 1) {
     moreItems.push(
       { head: 'View' },
-      ...(phone ? [{ label: 'Fit to window', onClick: () => setFitMode(true) }, { label: 'Actual pixels (100%)', onClick: oneToOne }] : []),
+      ...(phone ? [{ label: 'Fit to window', onClick: () => setFitMode(true) }, { label: 'Zoom to 100%', onClick: oneToOne }] : []),
       { label: `${snap ? '✓ ' : ''}Snap Fit to whole pixels (1:n)`, onClick: () => { snapRef.current = !snap; setSnap(!snap); apply(); } },
       { label: `Magnifier: ${loupe === 2 ? '2×' : loupe === 1 ? '1×' : 'off'} (click for next)`, onClick: () => setLoupe((l) => ((l + 1) % 3) as 0 | 1 | 2) },
       { label: `Background: ${bg} (click for next)`, onClick: () => setBg((b) => (b === 'checker' ? 'dark' : b === 'dark' ? 'light' : 'checker')) },
@@ -612,13 +626,7 @@ export function Viewer() {
             )}
             {!pageId && <>
             <span className="rs-num" title="Measured frames per second">{playing ? `${fps} fps` : 'paused'}</span>
-            <span
-              className="rs-num"
-              title={memoryCapPct !== null && previewPct < 100 ? `Lowered to ${previewPct}%: the graphics card ran out of memory. Pick Preview quality in Settings again, or press play again, to try full quality.` : previewPct < 100 ? 'Preview scale: the whole graph is rendered at this share of the full resolution (the playback proxy), then enlarged' : 'Preview scale: full resolution'}
-              style={previewPct < 100 ? { color: 'var(--yellow)' } : undefined}
-            >
-              <span className="rs-viewer__long">Preview </span>{previewPct}%
-            </span>
+            <PreviewLabel pct={previewPct} reason={proxyReason} onOpen={() => openPreviewQuality(ed)} />
             </>}
             {fullRes === 'rendering' && <span className="rs-viewer__spin" role="status" aria-label="Rendering the full-resolution frame" title="Rendering the full-resolution frame…" />}
             {fullRes === 'shown' && <span className="rs-viewer__badge" title="This is the current frame rendered once at final quality. It stays until you change frame, graph or view, or press play.">Full res</span>}
@@ -672,14 +680,14 @@ export function Viewer() {
       {!phone && !pageId && (
       <div className="rs-viewer__tools rs-viewer__chip" data-nodrag>
         <button className={`rs-btn rs-btn--ghost rs-viewer__fitbtn${fit ? ' is-on' : ''}`} onClick={() => setFitMode(true)} title="Fit to window (F or 0)"><Icon name="fit" /> Fit</button>
-        <button className={`rs-btn rs-viewer__actual${zoomPct === 100 && !fit ? ' is-on' : ''}`} onClick={oneToOne} title="Actual pixels, 100% (1)">100%</button>
+        <button className={`rs-btn rs-viewer__actual${zoomPct === 100 && !fit ? ' is-on' : ''}`} onClick={oneToOne} title="Zoom to 100%: one picture pixel per screen pixel (1). This changes the zoom, not the preview quality.">100%</button>
         {level < 1 && (
           <>
             <button className={`rs-btn rs-btn--ghost${snap ? ' is-on' : ''}`} onClick={() => { snapRef.current = !snap; setSnap(!snap); apply(); }} title="Snap Fit to whole-pixel zoom (1×, 2×, 3×…) when the image is smaller than the pane">1:n</button>
             <button className={`rs-btn rs-btn--ghost${loupe || zHeld ? ' is-on' : ''}`} onClick={() => setLoupe((l) => ((l + 1) % 3) as 0 | 1 | 2)} title="Magnifier: off → 200% → 100% (or hold Z)"><Icon name="search" />{loupe === 2 ? ' 2×' : loupe === 1 ? ' 1×' : ''}</button>
           </>
         )}
-        <span className="rs-viewer__zoom rs-num" title={fit ? 'Fitted to the pane' : 'Manual zoom'}>{fit ? `Fit · ${zoomPct}%` : `${zoomPct}%`}</span>
+        <span className="rs-viewer__zoom rs-num" title={fit ? 'Zoom: fitted to the pane' : 'Zoom'}>{fit ? `Fit · ${zoomPct}%` : `${zoomPct}%`}</span>
         {level < 1 && (
           <button
             className="rs-btn rs-btn--icon rs-btn--ghost"
@@ -780,9 +788,9 @@ export function Viewer() {
         </div>
       )}
       <Loupe active={loupe > 0 || zHeld} scale={loupe === 1 ? 1 : 2} box={box} stage={stage} />
-      {showHint && !phone && !pageId && !gamePlaying && !modelerEdit && !orbitOn && !walkingId && (
+      {showHint && !phone && !pageId && !drawOn && !paint && !gamePlaying && !modelerEdit && !orbitOn && !walkingId && (
         <div className="rs-viewer__scaled rs-viewer__chip" role="status" data-nodrag>
-          Preview is scaled down to {zoomPct}%: press <span className="rs-kbd">1</span> for actual pixels
+          Zoomed out to {zoomPct}%: press <span className="rs-kbd">1</span> for 100% zoom
           <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={() => { setHintOff(true); try { localStorage.setItem('rsmps.ui.zoomHint', '9'); } catch { /* ignore */ } }} title="Do not show again"><Icon name="close" size={12} /></button>
         </div>
       )}
@@ -806,6 +814,7 @@ export function Viewer() {
       {moveThis && !showGizmo && !walkingId && !paint && !pointsNode && !aiMask && !sculptId && !modelerEdit && imageSize && <MoveThisButton key={`mv:${moveThis}`} nodeId={moveThis} />}
       {cropId && cropDef && (cropState === 'edit' || cropState === 'off') && !walkingId && !paint && !pointsNode && !aiMask && !sculptId && !modelerEdit && imageSize && <CropHandles key={`crop:${cropFull}`} nodeId={cropId} fullId={cropFull} def={cropDef} editing={cropState === 'edit'} blocked={goingOut} stage={stage} width={iw} height={ih} />}
       {cropId && cropState === 'notviewed' && !walkingId && !paint && !pointsNode && !aiMask && imageSize && <ViewCropButton key={`vc:${cropFull}`} nodeId={cropId} />}
+      {drawId && !walkingId && !pageId && (drawOn ? imageSize && <DrawTools key={`draw:${drawFull}`} nodeId={drawId} fullId={drawFull} stack={drawStack || undefined} stage={stage} box={box} width={iw} height={ih} refit={() => applyRef.current()} /> : <ShowDrawingButton fullId={drawFull} />)}
       {keys2d && keys2dDef && !paint && !pointsNode && !aiMask && <KeyOp2D key={keys2d.id} nodeId={keys2d.id} def={keys2dDef} stage={stage} width={iw} height={ih} />}
       <WalkDriver />
       <GameDriver />

@@ -285,16 +285,15 @@ html[data-vp='tablet'] .rs-tp__scrub { flex: 1 1 240px; }
 html:not([data-vp='phone']) .rs-viewer__bar { height: auto; min-height: 40px; flex-wrap: wrap; row-gap: 4px; padding-top: 4px; padding-bottom: 4px; overflow: visible; }
 html:not([data-vp='phone']) .rs-viewer__bar .rs-viewer__info { flex: 1 1 auto; min-width: 150px; }
 /* the bar folds secondary buttons away step by step (Viewer.tsx, data-fold): from level 3 the readouts shrink to name and preview scale; from level 4 Full res / Keep this look are icon-only */
-.rs-viewer__bar[data-fold='3'] .rs-viewer__info > .rs-num:not([title^='Preview']), .rs-viewer__bar[data-fold='4'] .rs-viewer__info > .rs-num:not([title^='Preview']), .rs-viewer__bar[data-fold='5'] .rs-viewer__info > .rs-num:not([title^='Preview']) { display: none; }
+.rs-viewer__bar[data-fold='3'] .rs-viewer__info > .rs-num:not(.rs-viewer__preview), .rs-viewer__bar[data-fold='4'] .rs-viewer__info > .rs-num:not(.rs-viewer__preview), .rs-viewer__bar[data-fold='5'] .rs-viewer__info > .rs-num:not(.rs-viewer__preview) { display: none; }
 .rs-viewer__look--icons .rs-btn { padding: 0 var(--s-1); }
 .rs-viewer__look--icons .rs-viewer__btxt { display: none; }
 
 /* viewer bar on a phone: only the node name and the preview scale ("Output · 25%"); every other control is in the header's "…" menu (ViewerOverflow) */
 html[data-vp='phone'] .rs-viewer__bar { overflow: hidden; flex-wrap: nowrap; gap: var(--s-1); padding: 0 var(--s-2); }
 html[data-vp='phone'] .rs-viewer__info { flex: 0 1 auto; min-width: 0; max-width: 100%; }
-html[data-vp='phone'] .rs-viewer__info > .rs-num:not([title^='Preview']) { display: none; }
-html[data-vp='phone'] .rs-viewer__long { display: none; }
-html[data-vp='phone'] .rs-viewer__info > .rs-num[title^='Preview']::before { content: '·'; margin-right: var(--s-2); color: var(--text-faint); }
+html[data-vp='phone'] .rs-viewer__info > .rs-num:not(.rs-viewer__preview) { display: none; }
+html[data-vp='phone'] .rs-viewer__preview { min-height: 40px; min-width: 40px; padding: 0 var(--s-2); }
 html[data-vp='phone'] .rs-viewer__name { max-width: 60vw; }
 .rs-pshell__viewer[data-mode='dock'] .rs-viewer__bar .rs-viewer__info > .rs-num { display: none; }
 .rs-pshell__viewer[data-mode='dock'] .rs-viewer__bar { height: 48px; }

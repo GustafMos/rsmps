@@ -1,4 +1,6 @@
 import { Fragment, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { presetMark } from '../../engine/presets';
+import { PresetActions } from './PresetActions';
 import { conversionWay, readsPerPixel } from '../../engine/conversions';
 import { libraryAssetName, nodeDisplayName } from '../lib/nodeTitle';
 import { menuSection, nodeColor } from '../lib/family';
@@ -95,6 +97,7 @@ import { ShapeDitherPanel } from './ShapeDitherPanel';
 import { StabilizePanel } from './StabilizePanel';
 import { PlanarTrackPanel } from './PlanarTrackPanel';
 import { FreezeMoments } from './FreezeMoments';
+import { DrawPanel } from './DrawPanel';
 import { CurveKeys } from './CurveKeys';
 import { ProcessPanel } from './ProcessPanel';
 import { SplatTrainPanel } from './SplatTrainPanel';
@@ -270,6 +273,7 @@ function NodePanel({ id }: { id: string }) {
         <FamilySelect node={node} large />
         <TextField large value={node.label ?? ''} placeholder={nodeDisplayName({ ...node, label: undefined }, def, libraryAssetName(io.library))} onChange={(v) => ed.setNode(id, { label: v || undefined }, `label:${id}`)} />
         {def.guide ? <GuidePanel key={`g${id}`} nodeId={id} description={def.description} /> : <Description key={id} text={def.description} />}
+        <PresetActions node={node} />
         <div className="rs-insp__actions">
           <button className={`rs-btn${viewed ? ' is-on' : ''}`} onClick={() => ed.setViewed(fullId)} title="Show this node in the viewer">
             <Icon name={viewed ? 'eye' : 'eyeOff'} /> View
@@ -335,7 +339,7 @@ function NodePanel({ id }: { id: string }) {
       )}
       {(node.type === 'splat-3d' || node.type === 'scan-3d') && <WalkAroundButton node={node} />}
       {(node.type === 'repeat' || (node.type === GROUP_TYPE && node.params.kind === 'loop')) && <LoopFitLine id={id} />}
-      {node.type === GROUP_TYPE ? <GroupPanel node={node} /> : node.type === 'cache' ? <BakePanel node={node} /> : node.type === 'depth-ai' ? <DepthAiPanel node={node} /> : node.type === 'ai-mask' ? <AiMaskPanel node={node} /> : node.type === 'find-objects' ? <FindObjectsPanel node={node} /> : node.type === 'splat-train' ? <SplatTrainPanel node={node} /> : node.type === 'datamosh-real' ? <DatamoshPanel node={node} /> : node.type === 'stabilize' ? <StabilizePanel node={node} /> : node.type === 'planar-track' ? <PlanarTrackPanel node={node} /> : node.type === 'track-camera' ? <TrackCameraPanel node={node} /> : node.type === 'style-transfer-ai' ? <StyleAiPanel node={node} /> : def.process && node.type !== 'scan-3d' && !CLOTH_SOLVER_NODES.includes(node.type) ? <ProcessPanel node={node} /> : null}
+      {node.type === GROUP_TYPE ? (presetMark(node) ? null : <GroupPanel node={node} />) : node.type === 'cache' ? <BakePanel node={node} /> : node.type === 'depth-ai' ? <DepthAiPanel node={node} /> : node.type === 'ai-mask' ? <AiMaskPanel node={node} /> : node.type === 'find-objects' ? <FindObjectsPanel node={node} /> : node.type === 'splat-train' ? <SplatTrainPanel node={node} /> : node.type === 'datamosh-real' ? <DatamoshPanel node={node} /> : node.type === 'stabilize' ? <StabilizePanel node={node} /> : node.type === 'planar-track' ? <PlanarTrackPanel node={node} /> : node.type === 'track-camera' ? <TrackCameraPanel node={node} /> : node.type === 'style-transfer-ai' ? <StyleAiPanel node={node} /> : def.process && node.type !== 'scan-3d' && !CLOTH_SOLVER_NODES.includes(node.type) ? <ProcessPanel node={node} /> : null}
       {showsClothSolverDownload(node) && <ClothSolverPanel node={node} />}
       {node.type === 'shape-dither' && <ShapeDitherPanel node={node} wired={new Set(wired.keys())} />}
       {isSplatExportNode(node.type) && <SplatExportPanel node={node} />}
@@ -350,6 +354,7 @@ function NodePanel({ id }: { id: string }) {
       {node.type === 'explosion-3d' && <BlastObjects node={node} />}
       {(node.type === 'smoke-fire-3d' || node.type === 'explosion-3d') && <FireThings node={node} />}
       {node.type === 'simulate-materials' && <SimThings node={node} />}
+      {node.type === 'draw' && <DrawPanel node={node} fullId={fullId} />}
       {node.type === 'world-ar' && <WorldArPanel node={node} fullId={fullId} />}
       {node.type === 'scan-3d' && <ScanPanel node={node} />}
       {node.type === 'marker-camera' && <MarkerCameraPanel node={node} />}
@@ -396,7 +401,7 @@ function NodePanel({ id }: { id: string }) {
         def={def}
         wired={wired}
         pinned={pinned}
-        omit={showWheels ? new Set([...WHEEL_PARAM_KEYS, 'sendTo'].filter((k) => !wired.has(k))) : node.type === 'image-out' ? new Set(['sendTo']) : node.type === 'projection-map' ? new Set(['surfaces', 'selected']) : node.type === WALL_NODE ? new Set(['screens']) : node.type === STACK_ID ? new Set(['layers']) : undefined}
+        omit={showWheels ? new Set([...WHEEL_PARAM_KEYS, 'sendTo'].filter((k) => !wired.has(k))) : node.type === 'image-out' ? new Set(['sendTo']) : node.type === 'projection-map' ? new Set(['surfaces', 'selected']) : node.type === WALL_NODE ? new Set(['screens']) : node.type === STACK_ID ? new Set(['layers']) : node.type === 'draw' ? new Set(['items']) : undefined}
         onSelectSource={(port) => { const e = wired.get(port); if (e) ed.select([e.from.node]); }}
         label={(port) => {
           const e = wired.get(port);
@@ -816,8 +821,12 @@ function ParamControl({ node, def, keyName, p, isWired, via, wiredFrom, pinned, 
     const srcType = srcEdge ? outputType(level, ed.registry, srcEdge.from.node, srcEdge.from.port) : null;
     const fromPicture = srcType === 'image' || srcType === 'mask';
     const perPixel = p.type === 'color' && fromPicture && readsPerPixel(p.perPixel, conversionWay(srcType!, 'color', srcEdge!.convert)?.id);
-    const chipText = fromPicture ? (perPixel ? `painted by ${wiredFrom || 'a picture'}` : `average color of ${wiredFrom || 'a picture'}`) : `driven by ${wiredFrom || 'a node'}`;
-    const chipTip = fromPicture ? (perPixel ? 'Each pixel takes the color of the picture under it. Select the picture node.' : 'This setting uses the average color of the whole picture. Select the picture node.') : 'Select the driving node';
+    // a picture on a per-pixel number setting
+    const numEdge = p.type === 'number' && p.perPixel ? level.edges.find((e) => e.to.node === node.id && e.to.port === keyName) : undefined;
+    const numType = numEdge ? outputType(level, ed.registry, numEdge.from.node, numEdge.from.port) : null;
+    const byPicture = numType === 'image' || numType === 'mask';
+    const chipText = byPicture ? `painted by ${wiredFrom || 'a picture'}` : fromPicture ? (perPixel ? `painted by ${wiredFrom || 'a picture'}` : `average color of ${wiredFrom || 'a picture'}`) : `driven by ${wiredFrom || 'a node'}`;
+    const chipTip = byPicture ? 'Each pixel takes its value from the brightness of the picture under it: black = lowest, white = highest. Select the picture node.' : fromPicture ? (perPixel ? 'Each pixel takes the color of the picture under it. Select the picture node.' : 'This setting uses the average color of the whole picture. Select the picture node.') : 'Select the driving node';
     control = (
       <div className="rs-insp__wired">
         <Icon name="plug" size={13} />

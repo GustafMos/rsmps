@@ -38,7 +38,7 @@ function measureText(p: Params): V2 | null {
  * and a drag inside the box to move it. A mouse or one finger. Every drag writes the node's normal settings and is ONE undo step.
  * A setting driven by a wire is shown greyed and does not drag (wires are the only connections).
  */
-export function Handles2D({ nodeId, def, stage, width, height }: { nodeId: string; def: AnyNodeDef; stage: RefObject<HTMLDivElement | null>; width: number; height: number }) {
+export function Handles2D({ nodeId, def, stage, width, height, frame, slop = 0 }: { nodeId: string; def: AnyNodeDef; stage: RefObject<HTMLDivElement | null>; width: number; height: number; frame?: { x: number; y: number; w: number; h: number }; /** A drag of the box starts only after this many screen px (a shorter one is left to the caller as a tap). */ slop?: number }) {
   const { ed, io } = useApp();
   const node = useEd((s) => s.level.nodes.find((n) => n.id === nodeId));
   const edges = useEd((s) => s.level.edges);
@@ -47,15 +47,24 @@ export function Handles2D({ nodeId, def, stage, width, height }: { nodeId: strin
   const [busy, setBusy] = useState<string | null>(null);
   const dims: Dims = useMemo(() => ({ w: width, h: height }), [width, height]);
   const kind: Kind2D | null = node && isKind2D(node.type) ? node.type : null;
+  // where the node's own picture is on screen: all of the viewed one, or (a Draw layer of another shape) a `frame` of it
+  const partRef = useRef(frame);
+  partRef.current = frame;
+  const stageRect = (): ScreenRect | null => {
+    const r = stage.current?.getBoundingClientRect();
+    const f = partRef.current;
+    if (!r || !r.width || !r.height) return null;
+    return f ? { left: r.left + f.x * r.width, top: r.top + f.y * r.height, width: f.w * r.width, height: f.h * r.height } : r;
+  };
 
   // where the picture is on screen now, every frame: the viewer pans and zooms without telling anyone
   useEffect(() => {
     let raf = 0;
     const read = () => {
       raf = requestAnimationFrame(read);
-      const r = stage.current?.getBoundingClientRect();
+      const r = stageRect();
       const o = root.current?.parentElement?.getBoundingClientRect();
-      if (!r || !o || !r.width || !r.height) return;
+      if (!r || !o) return;
       const next = { left: r.left, top: r.top, width: r.width, height: r.height, l: r.left - o.left, t: r.top - o.top, bw: o.width, bh: o.height };
       setRect((cur) => (cur && (Object.keys(next) as (keyof typeof next)[]).every((k) => Math.abs(cur[k] - next[k]) < 0.25) ? cur : next));
     };
@@ -76,7 +85,9 @@ export function Handles2D({ nodeId, def, stage, width, height }: { nodeId: strin
   const keyedHere = (names: readonly string[]) => names.some((n) => keyed.has(n));
   const measured = useMemo(() => (kind === 'text' ? measureText(params) : null), [kind, params.text, params.font, params.fontSize, params.weight, params.italic, params.lineHeight]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!node || !kind || !rect) return <div ref={root} className="rs-giz" />;
+  // (an empty drawing has nothing to hold)
+  const empty = kind === 'draw' && Array.isArray(params.items) && !params.items.length;
+  if (!node || !kind || !rect || empty) return <div ref={root} className="rs-giz" />;
 
   const caps = capsOf(kind);
   const off = { move: isDriven(caps.move, driven), turn: isDriven(caps.turn, driven), size: isDriven(caps.size, driven), pivot: isDriven(caps.pivot, driven) };
@@ -112,7 +123,7 @@ export function Handles2D({ nodeId, def, stage, width, height }: { nodeId: strin
   const minEdge = coarse ? 72 : 48;
   const edgeLen = (a: number, b: number) => Math.hypot(corners[a].x - corners[b].x, corners[a].y - corners[b].y);
   const sideEdge: Record<Side, number> = { l: edgeLen(0, 3), r: edgeLen(1, 2), t: edgeLen(0, 1), b: edgeLen(3, 2) };
-  const sideList = SIDES.filter((sd) => kind !== 'text' && sideAllowedShape(kind, params, sd) && sideEdge[sd] >= minEdge);
+  const sideList = SIDES.filter((sd) => kind !== 'text' && kind !== 'draw' && sideAllowedShape(kind, params, sd) && sideEdge[sd] >= minEdge);
   const sideOff = (sd: Side) => isDriven(sideCaps(kind, sd), driven) || !sideAllowed(kind, params, sd, dims);
 
   const notes = [off.move && 'Moved', off.turn && canTurn && 'Turned', off.size && 'Sized'].filter(Boolean) as string[];
@@ -120,9 +131,9 @@ export function Handles2D({ nodeId, def, stage, width, height }: { nodeId: strin
   const keysNow = busy && keyedHere(busy === 'move' ? caps.move : busy === 'turn' ? caps.turn : busy === 'size' || busy.startsWith('side-') ? caps.size : caps.pivot);
 
   const live = (): { r: ScreenRect; start: Params; box: Box } | null => {
-    const r = stage.current?.getBoundingClientRect();
+    const r = stageRect();
     const n = ed.state.level.nodes.find((x) => x.id === nodeId);
-    if (!r || !r.width || !n) return null;
+    if (!r || !n) return null;
     const start = paramsWithKeys(ed.level, nodeId, def, keyed, ed.keyClock());
     return { r, start, box: boxOf(kind, start, dims, kind === 'text' ? (measureText(start) ?? textSize(start)) : null) };
   };
@@ -136,9 +147,11 @@ export function Handles2D({ nodeId, def, stage, width, height }: { nodeId: strin
     e.preventDefault();
     ed.beginHold();
     setBusy(what);
+    let going = what !== 'move' || !slop;
     trackPointer(e.nativeEvent, (ev) => {
-      const r = stage.current?.getBoundingClientRect();
-      if (r && r.width) onMove(ev, r);
+      if (!(going ||= Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) >= slop)) return;
+      const r = stageRect();
+      if (r) onMove(ev, r);
     }, (_ev, cancelled) => {
       setBusy(null);
       ed.endHold(cancelled);
@@ -166,7 +179,7 @@ export function Handles2D({ nodeId, def, stage, width, height }: { nodeId: strin
       const now = { x: ev.clientX, y: ev.clientY };
       total += turnDegrees(about, last, now);
       last = now;
-      write(turnPatch(kind, L.start, total, ranges), 'turn');
+      write(turnPatch(kind, L.start, total, ranges, L.box, dims), 'turn');
     });
   };
   const startSize = (e: ReactPointerEvent, corner: number) => {
@@ -184,7 +197,7 @@ export function Handles2D({ nodeId, def, stage, width, height }: { nodeId: strin
   };
   const startSide = (e: ReactPointerEvent, side: Side) => {
     const L = live();
-    if (!L || kind === 'text' || isDriven(sideCaps(kind, side), driven) || !sideAllowed(kind, L.start, side, dims)) return;
+    if (!L || kind === 'text' || kind === 'draw' || isDriven(sideCaps(kind, side), driven) || !sideAllowed(kind, L.start, side, dims)) return;
     // keep the gap between the pointer and the middle of the edge, so the picture does not jump
     const c0 = sidePoint(L.box, side);
     const g = img(e, L.r);
@@ -260,14 +273,14 @@ export function Handles2D({ nodeId, def, stage, width, height }: { nodeId: strin
       </svg>
       <InDock>
         <div className="rs-b2d__chips" data-nodrag onPointerDown={(e) => e.stopPropagation()}>
-          <div className="rs-giz__bar rs-viewer__chip">
-            <HelpButton text={`Drag the picture to move it. Drag a corner square to make it bigger or smaller${kind === 'text' ? '' : '. Drag a side square to stretch only that direction'}${canTurn ? '. Drag the small circle above it to turn it' : ''}${pivotAt ? '. Drag the ring in the middle to change the point it turns around' : ''}.`} />
+          {(kind !== 'draw' || keysNow || note) && <div className="rs-giz__bar rs-viewer__chip">
+            {kind !== 'draw' && <HelpButton text={`Drag the picture to move it. Drag a corner square to make it bigger or smaller${kind === 'text' ? '' : '. Drag a side square to stretch only that direction'}${canTurn ? '. Drag the small circle above it to turn it' : ''}${pivotAt ? '. Drag the ring in the middle to change the point it turns around' : ''}.`} />}
             {keysNow ? (
               <span className="rs-giz__note" role="status" style={{ color: 'var(--text)' }}>Sets a key at the play head</span>
             ) : note ? (
               <span className="rs-giz__note" role="status" style={{ color: 'var(--text)' }}>{note}</span>
             ) : null}
-          </div>
+          </div>}
         </div>
       </InDock>
     </div>

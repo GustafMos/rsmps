@@ -187,6 +187,7 @@ export default defineNode({
     const size = ctx.in.size ?? ctx.canvas;
     const pic = p.shape === 'custom' && p.colorMode === 'model' ? null : ctx.colorMaps?.baseColor;
     const mat = withPictureColor(ctx.in.material, pic);
+    if (mat?.maps.relief && ctx.wants('image')) ctx.note('Displacement shows in a 3D Scene. This picture does not move the surface.');
     const dp = p as unknown as DeformP;
     const feat = deformFeatures(dp, !!ctx.in.displaceMap);
     const hasDf = deformAny(feat);

@@ -11,7 +11,7 @@ import { onlyAffectIsOff, onlyAffectUniforms, onlyAffectWgsl, readOnlyAffect } f
 import { drawDots } from './lib/points-rebuild';
 import { conversionFor, conversionWay, type ConvertEnv, readsPerPixel } from './conversions';
 import { conversionStats, isPendingColor, runConversion } from './convert-run';
-import { Registry, canConnect, paramBundles, paramMotion, paramSocketType } from './define';
+import { Registry, canConnect, paramBundles, paramMotion, paramSocketType, numberMapPort } from './define';
 import { DeviceReplacedError, Gpu } from './gpu/gpu';
 import { clockOf, frameDistance, phaseAt } from './lib/clock';
 import { clampProxy, proxySize } from './lib/proxy-size';
@@ -105,6 +105,8 @@ export interface EvalResult {
    * Kept per node until that node renders again, so a node served from the cache still has its note. Absent when no node has one.
    */
   notes?: Map<string, string>;
+  /** The value is a playback stand-in (`RenderCtx.playbackOnly`): ask again once playback stops, and do not show a stored copy then. */
+  playbackOnly?: boolean;
   /** True when this evaluation found the asked view static (nothing in it depends on time): every frame is the same picture. */
   still?: boolean;
 }
@@ -710,6 +712,8 @@ export class Engine {
 
   private async evaluateNow(req: EvalRequest): Promise<EvalResult> {
     await this.gpu.throttle(); // never more than a couple of frames of GPU work in flight (export would otherwise queue unbounded)
+    // (before anything looks in the cache: a picture that stands still is drawn properly)
+    if (!(req.playing && (req.quality ?? 'preview') === 'preview') && this.playbackKeys.size) this.dropPlaybackResults();
     this.tick++;
     this.gpu.advance();
     this.freeReplaced();
@@ -892,7 +896,7 @@ export class Engine {
     }
     if (view) this.liftGroupErrors(view, scope.errors);
     this.gpu.fence();
-    return { value, errors: scope.errors, timings: scope.timings, ...(varies ? { varies } : {}), ...(this.staticRoot ? { still: true } : {}), ...(this.provisionalNotes.size ? { provisional: this.provisionalNotes } : {}), ...(this.steadyNotes.size ? { notes: new Map(this.steadyNotes) } : {}) };
+    return { value, errors: scope.errors, timings: scope.timings, ...(varies ? { varies } : {}), ...(this.staticRoot ? { still: true } : {}), ...(made && this.playbackKeys.has(made.result.key) ? { playbackOnly: true } : {}), ...(this.provisionalNotes.size ? { provisional: this.provisionalNotes } : {}), ...(this.steadyNotes.size ? { notes: new Map(this.steadyNotes) } : {}) };
   }
 
   /** Steady notes (`RenderCtx.note`) by node path: set by the render that called it, removed by the next render that did not. */
@@ -1391,7 +1395,7 @@ export class Engine {
   private demote(entry: Entry): boolean {
     const store = this.cold;
     const plan = this.coldEligible(entry);
-    if (!store || !plan) return false;
+    if (!store || !plan || this.playbackKeys.has(entry.key)) return false;
     const known = this.coldIndex.get(entry.key);
     if (known && store.has(`${entry.key}#0`)) {
       known.lastUsed = this.tick; // already in the RAM tier from an earlier demotion
@@ -1624,14 +1628,18 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       const sigs: string[] = [];
       const wiredParams: Record<string, Value> = {};
       const colorMaps: Record<string, ImageValue> = {};
+      const numberMaps: Record<string, ImageValue> = {};
       let tvIn = false;
+      let playbackIn = false;
       const tvPorts = new Set<string>();
       const lazyWired = new Set<string>();
       const newest: Record<string, Value | null> = {};
       for (const [name, idef] of Object.entries(def.inputs as Record<string, { type: string; multi?: boolean }>)) {
         inputs[name] = idef.multi && !(part && (idef as { afterSlot?: true }).afterSlot) ? [] : null;
       }
-      for (const edge of edges) {
+      // `sizedBy`: the wire that gives the frame is read before the wires it sizes.
+      const sizer = Object.values(def.inputs as Record<string, { sizedBy?: string }>).find((i) => i.sizedBy)?.sizedBy;
+      for (const edge of sizer ? [...edges].sort((a, b) => Number(b.to.port === sizer) - Number(a.to.port === sizer)) : edges) {
         const lazyDef = def.inputs[edge.to.port] as { lazy?: boolean; freezeLive?: boolean | ((params: Record<string, unknown>) => boolean) } | undefined;
         if (lazyDef?.lazy) {
           // Not evaluated here. Identity = structure of everything upstream, so edits invalidate but frames do not.
@@ -1653,10 +1661,10 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
           continue;
         }
         // `sizedByFirst`: the wires after the first one see the first picture's size as the frame.
-        const sizedIn = def.inputs[edge.to.port] as { multi?: boolean; sizedByFirst?: boolean } | undefined;
+        const sizedIn = def.inputs[edge.to.port] as { multi?: boolean; sizedByFirst?: boolean; sizedBy?: string } | undefined;
         let evalScope = scope;
         if (sizedIn?.multi && sizedIn.sizedByFirst) {
-          const first = (inputs[edge.to.port] as Value[]).find((x) => x !== null) as { width?: number; height?: number; unit?: number } | undefined;
+          const first = ((sizedIn.sizedBy ? inputs[sizedIn.sizedBy] : null) ?? (inputs[edge.to.port] as Value[]).find((x) => x !== null)) as { width?: number; height?: number; unit?: number } | undefined;
           if (first && typeof first.width === 'number' && typeof first.height === 'number') evalScope = this.scopeSized(scope, first.width, first.height, first.unit ?? scope.canvas.unit);
         }
         // A wire out of a delayed output carries the source's value from frame - 1 (nothing at frame 0). A preview that is already
@@ -1683,6 +1691,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
           tvIn = true;
           tvPorts.add(edge.to.port);
         }
+        if (up && this.playbackKeys.has(up.key)) playbackIn = true;
         const value = up?.outputs[edge.from.port] ?? null;
         const port = edge.to.port;
         const idef = def.inputs[port];
@@ -1706,6 +1715,10 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
               sigs.push(`${port}~new=${valueSig(nv, `${nu.key}:${edge.from.port}`)}`);
             }
           }
+        } else if (value !== null && (fromType === 'image' || fromType === 'mask') && numberMapPort(def, port)) {
+          // a per-pixel number setting takes the picture itself; `ctx.params[port]` stays the node's own value
+          numberMaps[port] = fromType === 'mask' ? ({ ...(value as MaskValue), kind: 'image' } as ImageValue) : (value as ImageValue);
+          sigs.push(`${port}=num:${up?.key}:${edge.from.port}`);
         } else if (paramSocketType(def, port) && value !== null && fromType === paramSocketType(def, port)) {
           wiredParams[port] = value;
         } else if (paramSocketType(def, port) && value !== null && fromType && fromType !== paramSocketType(def, port) && conversionFor(fromType, paramSocketType(def, port)!)) {
@@ -1921,6 +1934,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         (selfBase ??= `${this.structSig(id, scope, new Set(), false, variantMemo(scope, false, false, !!def.previousLoose?.(scope.nodes.get(id)?.params ?? {})), def.previousKey, false, !!def.previousLoose?.(scope.nodes.get(id)?.params ?? {}))}|u${ref.unit}|${scope.canvas.width}x${scope.canvas.height}${formatKey(scope.format)}|${scope.quality}|${scope.item}/${scope.itemCount}`);
       const self = this;
       const ctx = {
+        doc: scope.root,
         inputVaries: (input: string) => tvPorts.has(input),
         part,
         previous: (opts?: { wrap?: boolean; carry?: boolean; back?: number }) => {
@@ -1955,6 +1969,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         params,
         in: inputs,
         colorMaps,
+        numberMaps,
         // A node with no picture output (masks, numbers, points...) keeps drawing in 8-bit: a mask must not silently become 16-bit and cost double.
         gpu: this.gpu.facade(scope.format && Object.values(def.outputs as Record<string, { type: string }>).some((o) => o.type === 'image') ? scope.format : undefined),
         time,
@@ -2159,6 +2174,10 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       (ctx as { provisional?: (note: string) => void }).provisional = (note: string) => {
         provisionalNote = note;
       };
+      let playbackOnly = false;
+      (ctx as { playbackOnly?: () => void }).playbackOnly = () => {
+        playbackOnly = true;
+      };
       let steadyNote: string | undefined;
       (ctx as { note?: (text: string) => void }).note = (text: string) => {
         steadyNote = text;
@@ -2221,6 +2240,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       this.replaceEntry(key);
       const tv = used.time || tvIn;
       this.cache.set(key, { key, node: id, tv, outputs, bytes, lastUsed: this.tick, renderMs });
+      if (playbackOnly || playbackIn) this.playbackKeys.add(key);
+      else this.playbackKeys.delete(key);
       this.cacheBytes += bytes;
       this.holdLayers(outputs);
       if (def.usesPrevious && used.time && !part) {
@@ -2442,6 +2463,23 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
 
   /** Feedback nodes rendered during the running evaluation, with the scope they ran in. */
   private feedbackRan = new Map<string, Scope>();
+  /** Cache keys of playback stand-ins (`RenderCtx.playbackOnly`) and of everything drawn from one: dropped by the next ask that is not playback. */
+  private playbackKeys = new Set<string>();
+
+  private dropPlaybackResults(): void {
+    for (const key of this.playbackKeys) {
+      const entry = this.cache.get(key);
+      if (!entry) continue;
+      this.releaseEntry(entry);
+      this.cacheBytes -= entry.bytes;
+      this.cache.delete(key);
+    }
+    this.playbackKeys.clear();
+    this.staticRoot = null;
+    this.staticNodes = new WeakMap();
+    this.staticByStruct.clear();
+  }
+
   /** The frame the running evaluation was asked for: feedback nodes rendered at any other frame (Echo, time offset) are not captured. */
   private rootFrame = 0;
   /** This evaluation is a preview picture of playback (`EvalRequest.playing`). */

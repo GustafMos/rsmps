@@ -46,6 +46,8 @@ export function installViewerTouch(box: HTMLElement): () => void {
   const down = (e: PointerEvent) => {
     if (injecting || e.pointerType === 'mouse') return;
     if ((e.target as HTMLElement).closest('[data-nodrag], .rs-paint, .rs-pts')) return;
+    // a drawing pen is not half of a pinch (a resting palm may be down already)
+    if (e.pointerType === 'pen' && (e.target as HTMLElement).closest('[data-draw]')) return;
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pts.size === 2 && !two) {
       const ids = [...pts.keys()] as [number, number];
@@ -66,8 +68,8 @@ export function installViewerTouch(box: HTMLElement): () => void {
       e.stopPropagation();
       return;
     }
-    // a finger on the sculpt layer is shaping clay: never a tap (a quick double dab must not toggle Fit)
-    tap = (e.target as HTMLElement).closest('[data-sculpt]') ? null : { x: e.clientX, y: e.clientY, t: e.timeStamp, id: e.pointerId };
+    // a finger on the sculpt or drawing layer is shaping or drawing: never a tap (a quick double dab must not toggle Fit)
+    tap = (e.target as HTMLElement).closest('[data-sculpt], [data-draw]') ? null : { x: e.clientX, y: e.clientY, t: e.timeStamp, id: e.pointerId };
   };
 
   const move = (e: PointerEvent) => {

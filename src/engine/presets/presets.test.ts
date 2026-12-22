@@ -1,0 +1,103 @@
+/** Every preset loads: its nodes and settings exist, values are in range, the graph validates and its output fits its kind. */
+import { expect, it } from 'vitest';
+import { createRegistry } from '../../cli/nodes';
+import { connectError, createGraph } from '../graph';
+import { defOf, groupData, validateGroupNode } from '../group';
+import type { ParamDef } from '../types';
+import { lookParams } from '../../mcp/looks';
+import { makeScene } from '../../mcp/scene-tool';
+import { buildGraph, listPresetsText } from '../../mcp/tools';
+import { findPreset, listPresets, PRESET_KINDS, presetGroup, searchPresets, splitRef } from '.';
+
+const registry = createRegistry();
+const ctx = { registry, appUrl: 'https://example.test/' };
+
+it('has unique ids and ids that never change', () => {
+  const keys = listPresets().map((p) => `${p.kind}:${p.id}`);
+  expect(new Set(keys).size).toBe(keys.length);
+  for (const p of listPresets()) expect(p.id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+  expect(listPresets('material').map((p) => p.id)).toEqual(expect.arrayContaining(['oak', 'brick', 'grip-tape', 'wet-asphalt', 'clear-glass', 'car-paint']));
+});
+
+it.each(listPresets().map((p) => [p.id, p] as const))('%s', (_id, p) => {
+  const kind = PRESET_KINDS[p.kind];
+  expect(kind).toBeDefined();
+  expect(p.title.length).toBeLessThanOrEqual(18);
+  expect(p.title).not.toMatch(/[()]/);
+  expect(p.title + p.description + p.keywords.join(' ')).not.toMatch(/blender|substance|houdini|unreal|unity|photoshop/i);
+  const ids = p.nodes.map((n) => n.id);
+  expect(new Set(ids).size).toBe(ids.length);
+  for (const n of p.nodes) {
+    const def = registry.get(n.type)!;
+    expect(def, `${n.id}: ${n.type}`).toBeDefined();
+    expect(def.hidden ?? false).toBe(false);
+    for (const [key, v] of Object.entries(n.params ?? {})) {
+      const d = (def.params as Record<string, ParamDef>)[key];
+      expect(d, `${n.type}.${key}`).toBeDefined();
+      expect((d as { remote?: boolean }).remote ?? false).toBe(false);
+      if (d.type === 'number') expect(v as number >= (d.min ?? -Infinity) && (v as number) <= (d.max ?? Infinity), `${n.id}.${key} = ${v}`).toBe(true);
+      if (d.type === 'enum') expect(d.options.map((o) => o.value), `${n.id}.${key}`).toContain(v);
+      if (d.type === 'color') expect((v as number[]).every((c) => c >= 0 && c <= 1), `${n.id}.${key}`).toBe(true);
+    }
+  }
+  // wires, one at a time, through the same check the editor uses
+  const g = presetGroup(p, registry);
+  const data = groupData(g);
+  const graph = { ...createGraph('t'), nodes: data.nodes, edges: [] as typeof data.edges };
+  for (const w of p.wires) {
+    const [from, to] = w.split('->').map((s) => splitRef(s.trim())).map(([node, port]) => ({ node, port }));
+    expect(connectError(graph, registry, from, to), w).toBeNull();
+    graph.edges.push({ id: w, from, to });
+  }
+  expect(validateGroupNode(g, registry)).toEqual([]);
+  const [outNode, outPort] = splitRef(p.output);
+  expect(defOf(registry, data.nodes.find((n) => n.id === outNode))!.outputs[outPort].type).toBe(kind.output);
+  // the settings on the node: 3 to 6 up front (Size among them), the rest behind Advanced
+  expect(data.exposed.length).toBe(p.show.length);
+  const main = data.exposed.filter((x) => !x.advanced);
+  expect(main.length).toBeGreaterThanOrEqual(3);
+  expect(main.length).toBeLessThanOrEqual(6);
+  expect(data.exposed.map((x) => x.label)).toContain('Size');
+  expect(new Set(data.exposed.map((x) => x.label.toLowerCase())).size).toBe(data.exposed.length);
+  for (const x of data.exposed) {
+    expect(x.label.length, x.label).toBeLessThanOrEqual(18);
+    const d = x.def as { min?: number; max?: number };
+    const v = g.params[x.id];
+    if (typeof v === 'number') expect(v >= (d.min ?? -Infinity) && v <= (d.max ?? Infinity), `${x.label} = ${v} in ${d.min}..${d.max}`).toBe(true);
+  }
+  // every node takes part
+  for (const n of p.nodes) expect(p.wires.some((w) => w.includes(`${n.id}.`)) || n.id === outNode, `${n.id} is wired`).toBe(true);
+});
+
+it('finds presets by plain words', () => {
+  expect(searchPresets('sandpaper')[0].id).toBe('grip-tape');
+  expect(searchPresets('oak')[0].id).toBe('oak');
+  expect(searchPresets('jeans')[0].id).toBe('denim');
+  expect(findPreset('material', 'nothing')).toBeUndefined();
+});
+
+it('works as a node of a graph spec, by setting names, and comes back as written', () => {
+  const nodes = [
+    { id: 'm', type: 'preset:oak', params: { Size: 2, color: '#884422' } },
+    { id: 'o', type: 'object-3d' },
+    { id: 'out', type: 'image-out' },
+  ];
+  const r = buildGraph(ctx, { nodes, wires: ['m.material -> o.material', 'o.image -> out.image'] });
+  expect(r.ok ? [] : r.errors).toEqual([]);
+  if (!r.ok) return;
+  expect(r.spec.nodes[0]).toMatchObject({ type: 'preset:oak', params: { Size: 2 } });
+  expect(r.spec.wires).toContain('m.material -> o.material');
+  const again = buildGraph(ctx, { nodes: r.spec.nodes, wires: r.spec.wires });
+  expect(again.ok).toBe(true);
+  const bad = buildGraph(ctx, { nodes: [{ ...nodes[0], params: { Nope: 1 } }, ...nodes.slice(1)], wires: ['m.material -> o.material', 'o.image -> out.image'] });
+  expect(bad.ok).toBe(false);
+  expect(listPresetsText(ctx, { search: 'oak' })).toMatch(/- oak \(material\)/);
+});
+
+it('is a look in make_scene by name, and the old words keep their settings', async () => {
+  expect(lookParams('grip tape')).toMatchObject({ preset: 'grip-tape' });
+  expect(lookParams({ base: 'oak', color: '#aa7744' })).toMatchObject({ preset: 'oak', params: { Color: '#aa7744' } });
+  expect(lookParams('gold')).toMatchObject({ params: { model: 'metal' } });
+  const r = await makeScene(ctx, { parts: { block: { recipe: 'box 1 1 1', look: 'oak' } }, picture: 'none' });
+  expect(r.ok ? [] : r.errors).toEqual([]);
+});

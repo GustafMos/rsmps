@@ -9,7 +9,7 @@ Steep slopes become near-vertical cliffs, cut into layers of rock with ledges. G
 1. Wire a terrain (Mountains is a good start) into Terrain, and Cliffs’ Terrain into Terrain 3D.
 2. Steepness from: slopes steeper than this many degrees turn into cliffs. Lower = more cliffs.
 3. Layers sets how many rock layers there are from bottom to top; Ledge depth makes the ledges flat shelves (high) or gentle steps (low). Roughness makes the layers uneven and the walls ragged. Seed gives a different pattern.
-4. To colour the rock, wire Cliff mask into Terrain Colors (or any picture effect’s Mask).
+4. Breaks splits the walls into blocks with upright cracks and layers of unequal thickness. To colour the rock, wire Cliff mask into Terrain Colors (or any picture effect’s Mask).
 
 ## Needs to be wired
 
@@ -25,6 +25,7 @@ Turns the steep slopes into sheer rock faces with horizontal layers and ledges, 
 - **Layers**: How many layers of rock from the lowest ground to the highest peak. Starts at 14. Goes from 2 to 60, whole numbers only.
 - **Ledge depth**: High: flat shelves between sheer walls. Low: gentle steps. Starts at 0.7. Goes from 0 to 1.
 - **Roughness**: Uneven layers and ragged walls. 0 = perfectly even layers. Starts at 0.4. Goes from 0 to 1.
+- **Breaks**: Upright cracks, jointed blocks and layers of unequal thickness, so the walls look like broken rock. 0 = smooth layers. Starts at 0.5. Goes from 0 to 1.
 - **Seed**: Another number gives a different pattern of layers and cracks. Starts at 1. Goes from 0 to 9999, whole numbers only.
 
 ## Wires in

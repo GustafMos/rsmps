@@ -48,7 +48,7 @@ describe('ProxyController', () => {
     simulate(c, 30, (p) => BUDGET * 3 * p * p);
     expect(c.proxy).toBe(0.5);
     const d = new ProxyController();
-    const h = simulate(d, 30, () => BUDGET * 2); // hopeless: too slow at every level
+    const h = simulate(d, 30, (p) => BUDGET * 32 * p * p); // hopeless: twice the budget even at 0.25
     const reached = h.findIndex((x) => x.proxy < 0.5);
     expect(reached).toBeGreaterThan(0);
     expect(h[reached].t).toBeGreaterThan(2000);
@@ -84,5 +84,158 @@ describe('ProxyController', () => {
     expect(c.proxy).toBe(level);
     c.reset();
     expect(c.proxy).toBe(1);
+  });
+});
+
+/** Plays `seconds` at 30 fps: a frame takes its cost (the clock moves on by at least one frame). Returns the level history. */
+function play(c: ProxyController, seconds: number, cost: (p: number, t: number) => number, o: { noise?: number; t0?: number } = {}) {
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const t0 = o.t0 ?? 0;
+  const out: { t: number; proxy: number }[] = [];
+  for (let t = t0; t < t0 + seconds * 1000; ) {
+    const ms = cost(c.proxy, t - t0) * (1 + (o.noise ?? 0) * (rnd() * 2 - 1));
+    t += Math.max(DT, ms);
+    out.push({ t: t - t0, proxy: c.report(ms, BUDGET, t) });
+  }
+  return out;
+}
+const after = (h: { t: number; proxy: number }[], ms: number) => h.filter((x) => x.t >= ms);
+/** When the level last changed (ms). */
+const settledAt = (h: { t: number; proxy: number }[]) => h.reduce((at, x, i) => (i > 0 && x.proxy !== h[i - 1].proxy ? x.t : at), 0);
+
+describe('ProxyController with costs that do not follow the size', () => {
+  const fixed = (ms: number) => () => ms;
+  const heavy = (p: number) => 200 * p * p;
+
+  it('a fixed 20 ms stays at the ceiling', () => {
+    const h = play(new ProxyController(), 120, fixed(20), { noise: 0.15 });
+    expect(h.every((x) => x.proxy === 1)).toBe(true);
+  });
+
+  it('a fixed 20 ms at 25 % climbs back to the ceiling (was stuck at 25 % for good)', () => {
+    const c = new ProxyController();
+    const slow = play(c, 20, heavy);
+    for (let i = 0; i < 4; i++) c.forceLower(20_000 - 40_000);
+    expect(c.proxy).toBe(0.25);
+    const h = play(c, 120, fixed(20), { t0: slow[slow.length - 1].t + 20_000, noise: 0.05 });
+    expect(c.proxy).toBe(1);
+    expect(settledAt(h)).toBeLessThan(18_000);
+    expect(flips(h)).toBe(4);
+  });
+
+  it('after running out of memory it waits 30 s, then climbs back', () => {
+    const c = new ProxyController();
+    for (let i = 0; i < 4; i++) c.forceLower(0);
+    const h = play(c, 60, fixed(20));
+    expect(h.filter((x) => x.t < 29_000).every((x) => x.proxy <= 0.35)).toBe(true);
+    expect(c.proxy).toBe(1);
+    expect(settledAt(h)).toBeLessThan(40_000);
+  });
+
+  it('a fixed 30 ms (in budget, but not by much) does not stay at 25 %', () => {
+    const c = new ProxyController();
+    for (let i = 0; i < 4; i++) c.forceLower(-40_000);
+    play(c, 40, fixed(30));
+    expect(c.proxy).toBe(1);
+  });
+
+  it('over budget at every size: one trial step, then the ceiling', () => {
+    const h = play(new ProxyController(), 120, fixed(40), { noise: 0.05 });
+    expect(flips(h)).toBe(2); // down and straight back
+    expect(h[h.length - 1].proxy).toBe(1);
+    expect(settledAt(h)).toBeLessThan(2000);
+  });
+
+  it('over budget at every size, from 25 %: goes to the ceiling', () => {
+    const c = new ProxyController();
+    for (let i = 0; i < 4; i++) c.forceLower(-40_000);
+    const h = play(c, 120, fixed(40));
+    expect(c.proxy).toBe(1);
+    expect(settledAt(h)).toBeLessThan(25_000);
+  });
+
+  it('10 + 60 p^2 ms settles at the finest level in budget and stays, with noise', () => {
+    const c = new ProxyController();
+    const h = play(c, 120, (p) => 10 + 60 * p * p, { noise: 0.15 });
+    expect(c.proxy).toBe(0.5);
+    expect(flips(after(h, 10_000))).toBe(0);
+  });
+
+  it('a heavy project goes down as fast as before and stays', () => {
+    const h = play(new ProxyController(), 120, heavy);
+    // the frame numbers the controller before the cost model stepped down at
+    expect([0.75, 0.5, 0.35].map((p) => h.findIndex((x) => x.proxy === p) + 1)).toEqual([18, 36, 89]);
+    expect(h[h.length - 1].proxy).toBe(0.35);
+    expect(flips(h)).toBe(3);
+  });
+
+  it('climbs back to the ceiling when the cost falls', () => {
+    const c = new ProxyController();
+    const h = play(c, 60, (p, t) => (t < 20_000 ? heavy(p) : 8 + 4 * p * p));
+    expect(c.proxy).toBe(1);
+    expect(settledAt(h)).toBeLessThan(35_000);
+  });
+
+  it('a fall too small to notice at this level is found within a few minutes', () => {
+    const c = new ProxyController();
+    play(c, 240, (p, t) => (t < 20_000 ? heavy(p) : 20));
+    expect(c.proxy).toBe(1);
+  });
+
+  it('goes down when the cost rises', () => {
+    const c = new ProxyController();
+    const h = play(c, 40, (p, t) => (t < 20_000 ? 10 : heavy(p)));
+    expect(c.proxy).toBe(0.35);
+    expect(after(h, 20_000).find((x) => x.proxy < 1)!.t).toBeLessThan(21_700); // as before: 8 slow frames
+  });
+
+  it('a 1.5 s frame every 5 s never changes the level', () => {
+    let next = 5000;
+    const h = play(new ProxyController(), 120, (_p, t) => (t >= next ? ((next += 5000), 1500) : 15));
+    expect(h.every((x) => x.proxy === 1)).toBe(true);
+  });
+
+  it('a stall of 5 slow frames (a model loading) changes nothing', () => {
+    let left = 5;
+    const h = play(new ProxyController(), 30, (_p, t) => (t > 5000 && left-- > 0 ? 400 : 20));
+    expect(h.every((x) => x.proxy === 1)).toBe(true);
+  });
+
+  it('a long load during playback does not leave it small', () => {
+    const c = new ProxyController();
+    play(c, 60, (_p, t) => (t > 2000 && t < 8000 ? 120 : 20));
+    expect(c.proxy).toBe(1);
+  });
+
+  it('never goes above the ceiling; reset clears; forceLower lowers at once', () => {
+    const c = new ProxyController();
+    c.setCeiling(0.5);
+    const h = play(c, 60, fixed(20));
+    expect(h.every((x) => x.proxy === 0.5)).toBe(true);
+    c.forceLower();
+    expect(c.proxy).toBe(0.35);
+    c.reset();
+    expect(c.proxy).toBe(0.5);
+    expect(play(c, 60, heavy).every((x) => x.proxy <= 0.5)).toBe(true);
+    c.reset();
+    expect(c.proxy).toBe(0.5);
+  });
+
+  it('a level lowered only by the viewer limit follows the limit up again; one lowered for speed does not', () => {
+    const c = new ProxyController();
+    c.setCeiling(0.25);
+    expect(c.proxy).toBe(0.25);
+    c.setCeiling(1);
+    expect(c.proxy).toBe(1);
+    c.setCeiling(0.5);
+    c.setCeiling(0.75);
+    expect(c.proxy).toBe(0.75);
+    // too slow at 75%: goes lower on its own, and then a bigger viewer does not pull it up
+    c.forceLower(0);
+    const low = c.proxy;
+    expect(low).toBeLessThan(0.75);
+    c.setCeiling(1);
+    expect(c.proxy).toBe(low);
   });
 });

@@ -12,11 +12,13 @@ import { buildTriangleBvh } from '../triangle-bvh';
 import { liquidSurface, liquidSurfaceCached } from './rt-liquid';
 import {
   RT_ATTR_BYTES, RT_ATTR_CORNER_BYTES, RT_INST, RT_INST_BYTES, RT_INST_CUTOUT, RT_INST_DOUBLE_SIDED, RT_INST_FLAT, RT_INST_FLIP,
-  RT_INST_CATCHER, RT_INST_LAMP, RT_MATF_ABSORB, RT_INST_HAS_UV, RT_INST_HIDDEN, RT_INST_HAS_VERTEX_COLOR, RT_INST_UNLIT, RT_MAT, RT_MATF_DOUBLE_SIDED, RT_MATF_PLANAR, RT_MATF_TRIPLANAR, RT_MAT_BYTES, RT_MAT_EMISSIVE,
-  RT_MAT_GLASS, RT_MAT_MATTE, RT_MAT_PBR, RT_MAT_SOFT, RT_MAX_TEXTURE_LAYERS, RT_NODE_BYTES, RT_NO_MAP, RT_STACK, RT_TRI_BYTES,
+  RT_INST_CATCHER, RT_INST_LAMP, RT_MATF_ABSORB, RT_INST_HAS_UV, RT_INST_HIDDEN, RT_INST_HAS_VERTEX_COLOR, RT_MATF_FILE_COLOR, RT_INST_UNLIT, RT_MAT, RT_MATF_DOUBLE_SIDED, RT_MATF_PLANAR, RT_MATF_TRIPLANAR, RT_MAT_BYTES, RT_MAT_EMISSIVE,
+  RT_MAT_GLASS, RT_MAT_MATTE, RT_MAT_PBR, RT_MAT_PHYSICAL, RT_MAT_SOFT, RT_MAX_TEXTURE_LAYERS, RT_NODE_BYTES, RT_NO_MAP, RT_STACK, RT_TRI_BYTES,
   rtI32, rtPackColor, rtPackNormal, rtU32,
   type RtMeshRange, type RtPacked, type RtTexture, type RtUnsupported,
 } from './rt-layout';
+import { PHYS_DEFAULTS, physVectors } from '../gen-physical';
+import { wrapBounds } from '../gen-phys-maps';
 
 // ---------------------------------------------------------------- unsupported content
 
@@ -57,7 +59,7 @@ const idOf = (o: object): number => {
 function partPictureIds(q: ModelPart): number[] {
   const m = q.material;
   const out: number[] = [];
-  if (m) for (const im of [m.maps.normalMap, m.maps.roughnessMap, m.maps.emissionMap]) if (im) out.push(idOf(im));
+  if (m) for (const im of [m.maps.normalMap, m.maps.roughnessMap, m.maps.emissionMap, m.maps.packA, m.maps.packB, m.maps.packC]) if (im) out.push(idOf(im));
   if (m?.maps.colorMap) { out.push(idOf(m.maps.colorMap)); return out; }
   for (const fm of q.mesh.materials) {
     const t = fm.texture;
@@ -338,7 +340,7 @@ interface InstDraft {
   ground?: boolean;
 }
 
-const KIND = { lambert: RT_MAT_MATTE, soft: RT_MAT_SOFT, pbr: RT_MAT_PBR, glass: RT_MAT_GLASS, emissive: RT_MAT_EMISSIVE } as const;
+const KIND = { physical: RT_MAT_PHYSICAL, lambert: RT_MAT_MATTE, soft: RT_MAT_SOFT, pbr: RT_MAT_PBR, glass: RT_MAT_GLASS, emissive: RT_MAT_EMISSIVE } as const;
 
 /** The meshes of a packed scene in order (key, content hash, triangle count): equal lists mean equal `tris` and `attrs`. */
 interface MeshSig { key: string; hash: number; triCount: number }
@@ -397,7 +399,7 @@ export function packScene(realParts: readonly ModelPart[], opts: PackOptions = {
     const override = q.tint?.mode === 'override';
     const tint = q.tint;
     const lk = q.liquid?.look;
-    const setKey = lk ? `${mesh.key}|liquid:${lk.color.join(',')}:${lk.deep.join(',')}:${lk.density}:${lk.minOpacity}:${lk.gloss}:${lk.glow}` : `${mesh.key}|${m ? `${m.model}:${m.base}:${m.a}:${m.b}:${m.flags.emission}:${m.flags.triplanar}:${m.pictureOnly ? 1 : 0}:${m.maps.colorMap ? idOf(m.maps.colorMap) : 0}:${m.c.join(',')}:${m.d.join(',')}:${m.e[0]}:${m.f.join(',')}:${m.flags.rim ? 1 : 0}:${m.maps.normalMap ? idOf(m.maps.normalMap) : 0}:${m.maps.roughnessMap ? idOf(m.maps.roughnessMap) : 0}:${m.maps.emissionMap ? idOf(m.maps.emissionMap) : 0}` : 'file'}|${override ? tint!.color.join(',') : ''}|${q.catcher ? 'c' : ''}`;
+    const setKey = lk ? `${mesh.key}|liquid:${lk.color.join(',')}:${lk.deep.join(',')}:${lk.density}:${lk.minOpacity}:${lk.gloss}:${lk.glow}` : `${mesh.key}|${m ? `${m.model}:${m.base}:${m.a}:${m.b}:${m.flags.emission}:${m.flags.triplanar}:${m.pictureOnly ? 1 : 0}:${m.maps.colorMap ? idOf(m.maps.colorMap) : 0}:${m.c.join(',')}:${m.d.join(',')}:${m.e[0]}:${m.f.join(',')}:${m.flags.rim ? 1 : 0}:${m.maps.normalMap ? idOf(m.maps.normalMap) : 0}:${m.maps.roughnessMap ? idOf(m.maps.roughnessMap) : 0}:${m.maps.emissionMap ? idOf(m.maps.emissionMap) : 0}${m.phys ? `:${physVectors(m.phys).join(',')}:${[m.maps.packA, m.maps.packB, m.maps.packC].map((im) => (im ? idOf(im) : 0))}${m.phys.mapPlace === 'wrap' ? `:${wrapBounds(q.mesh)}` : ''}` : ''}` : 'file'}|${override ? tint!.color.join(',') : ''}|${q.catcher ? 'c' : ''}`;
     let set = matSets.get(setKey);
     if (!set && lk) {
       matRecords.push(liquidMaterial(lk));
@@ -427,8 +429,9 @@ export function packScene(realParts: readonly ModelPart[], opts: PackOptions = {
           else if (m.model === 'emissive') { rec[4] = rec[0]; rec[5] = rec[1]; rec[6] = rec[2]; rec[7] = 1; }
         }
         const pbr = m && !m.pictureOnly && m.model === 'pbr';
-        rec[8] = m && !m.pictureOnly ? Math.min(1, Math.max(0.03, m.a[0])) : 1;
-        rec[9] = pbr ? Math.min(1, Math.max(0, m!.a[1])) : 0;
+        const phys = m && !m.pictureOnly && m.model === 'physical' ? (m.phys ?? PHYS_DEFAULTS) : null;
+        rec[8] = m && !m.pictureOnly ? Math.min(1, Math.max(phys ? 0 : 0.03, m.a[0])) : 1;
+        rec[9] = pbr || phys ? Math.min(1, Math.max(0, m!.a[1])) : 0;
         rec[10] = pbr ? m!.a[2] : 0;
         rec[11] = fm.alphaMode === 'opaque' ? 0 : fm.alphaCutoff;
         ru[12] = m && !m.pictureOnly ? kind : RT_MAT_MATTE;
@@ -457,6 +460,16 @@ export function packScene(realParts: readonly ModelPart[], opts: PackOptions = {
           const k = real.c[3];
           rec[24] = srgbToLin(Math.min(1, Math.max(0, real.c[0]))) * k; rec[25] = srgbToLin(Math.min(1, Math.max(0, real.c[1]))) * k; rec[26] = srgbToLin(Math.min(1, Math.max(0, real.c[2]))) * k;
           rec[27] = real.f[0];
+        }
+        ru[60] = ru[61] = ru[62] = RT_NO_MAP;
+        if (phys) {
+          if (maps) { ru[60] = layerFor(maps.maps.packA); ru[61] = layerFor(maps.maps.packB); ru[62] = layerFor(maps.maps.packC); }
+          if (!real?.maps.colorMap && ru[13] !== RT_NO_MAP) ru[14] |= RT_MATF_FILE_COLOR;
+          const v = physVectors(phys);
+          rec.set(v.slice(0, 28), RT_MAT.phys / 4);
+          rec.set([v[28], v[29], v[30], Math.max(1, v[0])], RT_MAT.second / 4);
+          if ((phys.transmission > 0 || phys.wired?.includes('transmission')) && v[28] + v[29] + v[30] > 0) ru[14] |= RT_MATF_ABSORB;
+          if (phys.mapPlace === 'wrap') rec.set(wrapBounds(q.mesh), RT_MAT.wrap / 4);
         }
         if (!m || m.pictureOnly) { rec[19] = 0; }
         matRecords.push(rec);
