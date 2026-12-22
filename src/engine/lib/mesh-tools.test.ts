@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { edgesOf, edgeKey, startMesh, type EditMesh, type Sel } from './mesh-edit';
+import { edgesOf, edgeKey, startMesh, subdivideFaces, type EditMesh, type Sel } from './mesh-edit';
 import { MESH_OPS, MeshOpError, meshOp } from './mesh-tools';
 import { checkMesh, isClosed, volume } from './mesh-tools.testing';
 
-const SHAPES = ['cube', 'plane', 'cylinder', 'sphere', 'pair'] as const;
+const SHAPES = ['cube', 'plane', 'cylinder', 'sphere', 'pair', 'open', 'split'] as const;
 /** A start shape, or two cubes side by side (for the tools that need two pieces). */
 const shape = (kind: (typeof SHAPES)[number]): EditMesh => {
+  if (kind === 'open') return { v: startMesh('cube').v, f: startMesh('cube').f.slice(1) };
+  if (kind === 'split') return subdivideFaces(startMesh('cube'), [0]).mesh;
   if (kind !== 'pair') return startMesh(kind);
   const a = startMesh('cube');
   return { v: [...a.v, ...a.v.map((x, i) => (i % 3 === 2 ? x + 2 : x))], f: [...a.f, ...a.f.map((f) => f.map((i) => i + 8))] };
@@ -50,7 +52,8 @@ describe('every op in the table', () => {
       for (const kind of SHAPES) {
         const m = shape(kind);
         const before = JSON.stringify(m);
-        for (const sel of selections(m, op.needs)) {
+        // flipping only some faces is meant to make them disagree with their neighbours, so it is checked on the whole shape
+        for (const sel of op.id === 'flip' ? [{ mode: 'face', ids: [] } as Sel] : selections(m, op.needs)) {
           let r;
           try {
             r = op.run(m, sel, {});
@@ -63,7 +66,7 @@ describe('every op in the table', () => {
           checkMesh(r.mesh);
           if (isClosed(m) && op.id !== 'delete') {
             expect(isClosed(r.mesh), `${op.id} on ${kind} stays closed`).toBe(true);
-            if (op.id !== 'flip') expect(volume(r.mesh), `${op.id} on ${kind} faces outward`).toBeGreaterThan(0);
+            if (op.id !== 'flip') expect(volume(r.mesh), `${op.id} on ${kind} faces outward`).toBeGreaterThan(-1e-9); // merging can leave a shape flat
           }
         }
       }

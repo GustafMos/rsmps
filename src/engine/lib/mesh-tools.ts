@@ -14,15 +14,17 @@ import {
   faceArea,
   insetFaces,
   selectedFaces,
+  selectedVerts,
   subdivideFaces,
   transformVerts,
   type EditMesh,
   type Sel,
 } from './mesh-edit';
 import { bevelEdges } from './mesh-bevel';
+import { dissolve, fill, flip, mergePoints, toTriangles, weld } from './mesh-clean';
 import { bridge, mirror, solidify, spin } from './mesh-shapes';
 import { edgeLoop, edgeRing, growSelection, loopCut, shrinkSelection } from './mesh-loops';
-import { edgesPicked, fail } from './mesh-tools-util';
+import { edgeFaces, edgesPicked, fail } from './mesh-tools-util';
 
 export { MeshOpError, fail } from './mesh-tools-util';
 
@@ -287,6 +289,107 @@ const spinOp = defineOp({
   },
 });
 
-export const MESH_OPS: MeshOp[] = [extrude, inset, bevel, loopCutOp, subdivide, remove, bridgeOp, mirrorOp, solidifyOp, spinOp, selectLoop, selectRing, grow, shrink];
+// ---- tidying -------------------------------------------------------------------------------------------------------------
+
+/** The picked points in the order they were picked (faces and edges: their points). */
+const pickedPoints = (mesh: EditMesh, sel: Sel): number[] => {
+  const all = selectedVerts(mesh, sel);
+  if (sel.mode !== 'point') return all;
+  const ok = new Set(all);
+  return [...new Set(sel.ids.filter((i): i is number => typeof i === 'number' && ok.has(i)))];
+};
+
+const merge = defineOp({
+  id: 'merge',
+  label: 'Merge',
+  aka: ['join points', 'collapse', 'snap together'],
+  summary: 'Turn the picked points into one.',
+  needs: 'any',
+  args: [
+    {
+      id: 'at',
+      label: 'At',
+      kind: 'choice',
+      default: 'center',
+      choices: [
+        { value: 'center', label: 'Center' },
+        { value: 'first', label: 'First picked' },
+        { value: 'last', label: 'Last picked' },
+      ],
+    },
+  ],
+  run(mesh, sel, args) {
+    const r = mergePoints(mesh, pickedPoints(mesh, sel), args.at as string);
+    return { mesh: r.mesh, sel: { mode: 'point', ids: r.point === null ? [] : [r.point] } };
+  },
+});
+
+const weldOp = defineOp({
+  id: 'weld',
+  label: 'Weld by Distance',
+  aka: ['remove doubles', 'clean up', 'merge close points'],
+  summary: 'Join all points that are closer together than a small distance.',
+  needs: 'none',
+  args: [{ id: 'distance', label: 'Distance', kind: 'number', default: 0.01, min: 0, max: 1, step: 0.001, unit: 'length' }],
+  run(mesh, _sel, args) {
+    const r = weld(mesh, num(args, 'distance'));
+    return { mesh: r.mesh, sel: faceSel([]), note: r.welded ? `${r.welded} points joined` : 'No points were that close' };
+  },
+});
+
+const fillOp = defineOp({
+  id: 'fill',
+  label: 'Fill',
+  aka: ['close the hole', 'cap', 'make a face'],
+  summary: 'Put a face over an open border.',
+  needs: 'edges',
+  args: [],
+  run(mesh, sel) {
+    const open = edgeFaces(mesh);
+    const r = fill(mesh, edgesPicked(mesh, sel).filter((k) => open.get(k)!.length === 1));
+    return { mesh: r.mesh, sel: faceSel(r.faces) };
+  },
+});
+
+const flipOp = defineOp({
+  id: 'flip',
+  label: 'Flip Normals',
+  aka: ['turn inside out', 'reverse faces'],
+  summary: 'Make the picked faces, or all of them, look the other way.',
+  needs: 'none',
+  args: [],
+  run(mesh, sel) {
+    const picked = selectedFaces(mesh, sel);
+    return { mesh: flip(mesh, picked), sel: faceSel(picked) };
+  },
+});
+
+const triangulateOp = defineOp({
+  id: 'triangulate',
+  label: 'Triangulate',
+  aka: ['triangles', 'split faces'],
+  summary: 'Cut the picked faces, or all of them, into triangles.',
+  needs: 'none',
+  args: [],
+  run(mesh, sel) {
+    const r = toTriangles(mesh, selectedFaces(mesh, sel));
+    return { mesh: r.mesh, sel: faceSel(r.faces) };
+  },
+});
+
+const dissolveOp = defineOp({
+  id: 'dissolve',
+  label: 'Dissolve',
+  aka: ['remove edge', 'join faces'],
+  summary: 'Take away the picked edges between flat faces, so they become one face.',
+  needs: 'edges',
+  args: [],
+  run(mesh, sel) {
+    const r = dissolve(mesh, edgesPicked(mesh, sel));
+    return { mesh: r.mesh, sel: faceSel(r.faces) };
+  },
+});
+
+export const MESH_OPS: MeshOp[] = [extrude, inset, bevel, loopCutOp, subdivide, remove, bridgeOp, mirrorOp, solidifyOp, spinOp, merge, weldOp, fillOp, flipOp, triangulateOp, dissolveOp, selectLoop, selectRing, grow, shrink];
 
 export const meshOp = (id: string): MeshOp | undefined => MESH_OPS.find((o) => o.id === id);
