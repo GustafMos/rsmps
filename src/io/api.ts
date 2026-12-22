@@ -1025,7 +1025,8 @@ export interface Io {
   /** Release everything that can be rebuilt (frame caches, engine cache, idle textures). The picture on screen stays. */
   freeMemory(): Promise<void>;
   /** Evaluate once, outside the player (thumbnails, node previews). */
-  evaluate(graph: GraphDoc, node: string, opts?: { port?: string; seconds?: number; item?: number; proxy?: number }): Promise<Value | null>;
+  /** `use` runs while the engine still holds the result (needed to read its pixels back). `canvas` renders at this frame size instead of the project's. */
+  evaluate(graph: GraphDoc, node: string, opts?: { port?: string; seconds?: number; item?: number; proxy?: number; quality?: 'preview' | 'final'; canvas?: { width: number; height: number }; use?: (value: Value | null) => Promise<void> }): Promise<Value | null>;
 }
 
 /** Implemented in src/io/index.ts. Throws a readable error when WebGPU is unavailable. */

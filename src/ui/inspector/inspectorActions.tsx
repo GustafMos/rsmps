@@ -1,4 +1,5 @@
-import { canGrade } from '../../engine/lib/grade-setup';
+import { canGrade, inGradeFrame } from '../../engine/lib/grade-setup';
+import { EXPORT_LUT_LABEL, exportLut, lutChainFor } from '../store/gradeLut';
 import { gradeThisAndShow } from './gradeThis';
 import { useState, type ComponentType } from 'react';
 import type { AnyNodeDef, ImageValue, NodeInstance } from '../../engine/types';
@@ -266,6 +267,18 @@ function GradeThis({ id, ed, app }: ActionCtx) {
         Add grade
       </button>
       <p className="rs-insp__hint">Adds White Balance, Exposure, Color Wheels and Curves after this, in one frame called Grade. The picture stays the same until you move something.</p>
+    </div>
+  );
+}
+
+function ExportLut({ id, app }: ActionCtx) {
+  return (
+    <div className="rs-insp__sec" data-export-lut-panel>
+      <div className="rs-caps">Grade</div>
+      <button className="rs-btn" data-export-lut onClick={() => void exportLut(app, lutChainFor(app, id))}>
+        {EXPORT_LUT_LABEL}
+      </button>
+      <p className="rs-insp__hint">Saves the look of this Grade, as it is right now, in one .cube file for a LUT node or another app.</p>
     </div>
   );
 }
@@ -649,6 +662,7 @@ function CropBefore({ id, ed, app }: ActionCtx) {
 /** Every one-step setup of the inspector. To add one, add an entry here: the tab bar, the count and the page follow. */
 export const INSPECTOR_ACTIONS: InspectorAction[] = [
   { id: 'grade-this', page: 'add', section: 'Color', applies: ({ ed, node }) => canGrade(ed.registry, node, ed.level), Panel: GradeThis },
+  { id: 'export-lut', page: 'add', section: 'Color', applies: ({ ed, node }) => inGradeFrame(ed.level, node), Panel: ExportLut },
   { id: 'touch-input', page: 'add', section: 'Touch', applies: ({ ed, node }) => canAddTouchInput(ed.registry, node), Panel: AddTouchInput },
   { id: 'cache-shot', page: 'add', section: 'Smooth playback', applies: ({ ed, node }) => canCacheShot({ ed }, node), Panel: CacheShot },
   { id: 'crop-before', page: 'add', section: 'Shape', applies: ({ ed, node }) => canCropBefore(node, ed.registry), Panel: CropBefore },
