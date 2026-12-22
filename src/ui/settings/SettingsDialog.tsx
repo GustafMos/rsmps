@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '../components/Icon';
 import { useOverlay } from '../lib/overlay';
@@ -9,12 +9,14 @@ import { createStore } from '../store/createStore';
 import { visibleSections } from './sections';
 import { SearchContext } from './sections/ui';
 
-/** Which section the page should open on next (set by `openSettings`). */
+/** Which section the page should open on next, and which control to put the focus on (set by `openSettings`). */
 const wanted = createStore<string | null>(null);
+let wantedControl: string | null = null;
 
-/** Open the Settings page, optionally on one section (by its id in sections.ts). */
-export function openSettings(ed: Pick<Editor, 'openDialog'>, section?: string): void {
+/** Open the Settings page, optionally on one section (by its id in sections.ts) and on one control of it (its element id). */
+export function openSettings(ed: Pick<Editor, 'openDialog'>, section?: string, control?: string): void {
   wanted.set(section ?? null);
+  wantedControl = control ?? null;
   ed.openDialog('settings');
 }
 
@@ -32,6 +34,12 @@ export function SettingsDialog() {
   // Phone: the list first, unless a section was asked for.
   const [showForm, setShowForm] = useState<boolean>(!!first);
   const [q, setQ] = useState('');
+  useEffect(() => {
+    const el = wantedControl ? document.getElementById(wantedControl) : null;
+    wantedControl = null;
+    el?.scrollIntoView({ block: 'center' });
+    el?.focus();
+  }, []);
   const close = () => {
     wanted.set(null);
     ed.openDialog(null);

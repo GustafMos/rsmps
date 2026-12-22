@@ -137,7 +137,9 @@ export default defineNode({
       points = await memo(v, `t${p.landDetail}`, () => pointsFromTerrain(ctx.gpu as never, v, p.landDetail));
     } else if (ctx.in.picture) {
       const v = ctx.in.picture;
-      const step = p.step >= 1 ? p.step : pictureStep(v.width, v.height);
+      // Pixel spacing counts pixels of the full-size picture, so a smaller preview picture makes the same points
+      const full = p.step >= 1 ? p.step : pictureStep(v.width / ctx.proxy, v.height / ctx.proxy);
+      const step = Math.max(1, full * ctx.proxy);
       const places = p.places === 'edges' || p.places === 'top' ? p.places : 'all';
       points = p.places === 'bright' ? await memo(v, `i${step}/bright`, () => brightPointsFromPicture(ctx.gpu, v, step)) : await memo(v, `i${step}/${places}`, () => pointsFromPicture(ctx.gpu, v, step, places));
     } else {
