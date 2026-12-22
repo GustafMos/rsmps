@@ -1990,6 +1990,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
           const edge = edges.find((e) => e.to.port === input);
           return !!edge && this.dependsOnLive(edge.from.node, scope, gidx.slot.has(edge) ? 'slot' : undefined);
         },
+        inputsKey: () => (this.provisionalNotes.size ? null : `${sortByPort(sigs).join('|')}|f${scope.frame}#${scope.item}`),
         inputSignature: (input: string, opts?: { ignoreLiveTick?: boolean }) => {
           const edge = edges.find((e) => e.to.port === input);
           const skipLive = !!opts?.ignoreLiveTick;

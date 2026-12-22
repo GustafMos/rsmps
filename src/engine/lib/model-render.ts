@@ -1388,6 +1388,8 @@ export interface ModelRenderCtx {
   note?(text: string): void;
   /** The node's `RenderCtx.playbackOnly` (smoothing left out while playing). */
   playbackOnly?: () => void;
+  /** The node's `RenderCtx.inputsKey`: what arrived on its inputs, the same after upstream nodes were only drawn again. */
+  inputsKey?(): string | null;
 }
 
 const FLAG: Record<keyof DeformFeat, number> = { noise: 1, map: 2, cyl: 4, inflate: 8, twist: 16, bend: 32, taper: 64, morph: 128, melt: 256, explode: 512, lowfi: 1024 };
@@ -2515,7 +2517,11 @@ async function renderModelPartsBase(
       // the view: the plain picture at once, and while it stands still (not playing) a few more places on every ask
       if (ctx.provisional && ctx.host.refineNow?.() === false) ctx.playbackOnly?.();
       else if (ctx.provisional) {
-        const key = signature([p, W, H, cam, allParts, { ...opts, aa: undefined, eachView: undefined, onCamera: undefined }]);
+        // What the picture is made of: the engine's identity of the node's inputs (parts and sky come from them), which stays the same when
+        // the same things arrive as new objects. Without it (plain callers, something upstream still catching up) the values themselves.
+        const rest = { ...opts, aa: undefined, eachView: undefined, onCamera: undefined };
+        const from = ctx.inputsKey?.();
+        const key = signature(from != null ? [from, p, W, H, cam, { ...rest, sky: undefined }] : [p, W, H, cam, allParts, rest]);
         const s = await sharpen(gpu, key, aa.refineTo, wantDepth, view);
         if (!s.picture || s.count < aa.refineTo) ctx.provisional(`Smoothing edges · ${s.count} of ${aa.refineTo}`);
         if (s.picture) return { ...s.picture, laid: true };

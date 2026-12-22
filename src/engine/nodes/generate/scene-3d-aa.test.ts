@@ -137,3 +137,42 @@ it('a still scene drawn during playback is drawn again, and sharpens, once playb
     delete host.refineNow;
   }
 }, T.timeout);
+
+// a textured cube: the Material's picture is made anew whenever the node that draws it renders again
+const textured = (posY: number): GraphDoc => {
+  const g = doc({ antialiasing: 'auto' });
+  g.nodes[0].params.posY = posY;
+  g.nodes.push(node('n', 'noise', {}), node('m', 'material', {}));
+  g.edges.push(wire(3, 'n', 'image', 'm', 'colorMap'), wire(4, 'm', 'material', 'c', 'material'));
+  return g;
+};
+
+it('a paused scene whose inputs are built anew on every ask still sharpens to the end', async () => {
+  const t = await H();
+  const g = textured(0.031);
+  const budget = t.engine.cacheBudget;
+  // nothing is kept between asks: every upstream node renders again and hands over new objects with the same content
+  t.engine.cacheBudget = 0;
+  try {
+    const ask = () => t.engine.evaluate({ graph: g, node: 's', port: 'image', seconds: 0, item: 0, itemCount: 1, proxy: 1, quality: 'preview' });
+    let r = await ask();
+    for (let i = 0; i < 8 && r.provisional?.size; i++) {
+      r = await ask();
+      expect(r.timings.size).toBeGreaterThan(1);
+    }
+    expect(r.provisional).toBeUndefined();
+  } finally {
+    t.engine.cacheBudget = budget;
+  }
+}, T.timeout);
+
+it('several standing pictures asked in turn all sharpen, a picture that keeps changing never does', async () => {
+  const t = await H();
+  const ask = (g: GraphDoc) => t.engine.evaluate({ graph: g, node: 's', port: 'image', seconds: 0, item: 0, itemCount: 1, proxy: 1, quality: 'preview' });
+  // the viewer, a feed and the background filling: three pictures turn about
+  const three = [textured(0.041), textured(0.051), textured(0.061)];
+  const done = [false, false, false];
+  for (let i = 0; i < 30 && done.includes(false); i++) done[i % 3] ||= !(await ask(three[i % 3])).provisional?.size;
+  expect(done).toEqual([true, true, true]);
+  for (let i = 0; i < 8; i++) expect((await ask(textured(0.07 + i * 0.001))).provisional?.get('s')).toBe('Smoothing edges · 0 of 16');
+}, T.timeout);

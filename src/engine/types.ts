@@ -1775,6 +1775,12 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
    */
   inputSignature(input: keyof I, opts?: { ignoreLiveTick?: boolean }): string;
   /**
+   * The engine's own identity of what arrived on the inputs this time (the text its cache keys are made of) with the frame: equal text means
+   * equal content, also when the values are new objects because a node upstream was drawn again. Null when that cannot be promised (a node
+   * in this evaluation was provisional). Reading it does not make the node depend on time.
+   */
+  inputsKey?(): string | null;
+  /**
    * True when what is wired into this input comes, directly or through other nodes, from a live source (camera, screen, phone, live
    * address). False when the input is not wired. Only about the node's own inputs.
    */
