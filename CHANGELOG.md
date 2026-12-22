@@ -5,6 +5,9 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 ## [Unreleased]
 
 ### Fixed
+- **The picture stays big enough on a phone.** With a 3D node, Clouds or another node with a tool row open in the Inspector, the picture shrank to a thumbnail. The tool row now gets its own room.
+- **Easier to tap on a phone.** The arrow that folds a node, the export tick boxes, the "?" in the Inspector and the links on the start screen are now thumb size. A node's title shows Bypass and View only when they are on: both are in the bar at the bottom when you tap a node.
+- Running from source with `npm run dev:lan`: the phone QR code now points to the https address phones can open. It pointed to the plain address of the computer's own page.
 - Live Depth no longer leaves ghost copies behind moving things. Steadiness now calms flicker only where nothing moves, so Relight, rain and smoke on live depth lose the rings around fast movement.
 - Smoke keeps the colors of strong lights instead of going white. Playback goes on by itself when you let go of a light on the picture.
 
