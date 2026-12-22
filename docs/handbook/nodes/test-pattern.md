@@ -40,5 +40,5 @@ A chart for setting up a projector or a screen: alignment grid, color bars, grey
 These templates use it. Open one and press play.
 
 - **Projection Mapping** (template): Line a picture up with a wall or an object. Open the Output window on the projector, then drag the four corners on the picture.
+- **Replace a screen** (template): A picture sticks to a surface in a handheld clip. Swap the clip for your video, put the Planar Track corners on the screen and press Track.
 - **Projection Map: three surfaces** (template): One projector, three things to light: the left, middle and right third of a picture, each placed on its own surface. Select the Projection Map and drag the corners onto your surfaces.
-- **Mesh Warp 3D: fold a picture** (template): A picture on a sheet of points that already folds over itself. Select the Mesh Warp 3D, drag a point, then turn on Orbit view to look at the fold from the side and pull points in depth.

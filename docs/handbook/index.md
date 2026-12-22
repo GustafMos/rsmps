@@ -214,7 +214,7 @@ Add a node, drag a wire from the output of one node to the input of the next, an
 - [Quantize](nodes/quantize.md): Replaces every color with the nearest color of the wired palette. No dithering: hard, clean color steps.
 - [Tilemap](nodes/tileset-map.md): Paints a terrain picture from a mask: white = terrain.
 
-## Transform (28)
+## Transform (29)
 
 - [Array](nodes/array.md): Duplicates a picture: a grid, a line, a ring, or an endless grid that tiles in every direction so scrolling…
 - [Camera Shake](nodes/camera-shake.md): The movement of a camera in real hands: slow wander, quick tremor, tilt and the bob of steps, with the motion…
@@ -231,6 +231,7 @@ Add a node, drag a wire from the output of one node to the input of the next, an
 - [Infinite Zoom](nodes/infinite-zoom.md): Puts smaller copies of the picture inside the picture, over and over. With a delay each copy shows an earlier…
 - [Kaleidoscope](nodes/kaleidoscope.md): Folds a picture into mirrored wedges (kaleidoscope), mirrored tiles, a polar warp (the picture wrapped around…
 - [Kaleidoscope Regions](nodes/kaleido-regions.md): Cuts the picture into squares, hexagons, irregular cells or rings, and makes every region its own…
+- [Match Move](nodes/match-move.md): Makes a picture or a mask follow a surface in a video.
 - [Mesh Warp](nodes/mesh-warp.md): Bends a picture by moving the points of a grid laid over it. The picture follows the grid smoothly.
 - [Mesh Warp 3D](nodes/mesh-warp-3d.md): Puts a grid of points on a picture (as a flat sheet in 3D) or around a 3D model. Moving the points in 3D…
 - [Pad Canvas](nodes/pad.md): Make the canvas bigger by adding margins or by reaching a target aspect ratio, and fill the new area.
@@ -245,7 +246,7 @@ Add a node, drag a wire from the output of one node to the input of the next, an
 - [Stabilize](nodes/stabilize.md): Steadies shaky handheld video by moving the picture against the shake.
 - [Transform](nodes/transform.md): Move, rotate and scale an image around a pivot point. The image keeps its size.
 
-## Composite (19)
+## Composite (20)
 
 - [AI Depth](nodes/depth-ai.md): Real depth from a neural model (Depth Anything V2 Small) that runs on your own GPU, nothing is uploaded.
 - [Alpha to Mask](nodes/alpha-to-mask.md): Turn an image's transparency into a mask: opaque areas become white, see-through areas black.
@@ -258,6 +259,7 @@ Add a node, drag a wire from the output of one node to the input of the next, an
 - [Image to Mask](nodes/image-to-mask.md): Use one channel of an image (brightness, alpha, red, green or blue) as a mask.
 - [Inpaint](nodes/inpaint.md): Removes the masked area and fills it by interpolating between the surrounding edge pixels (GPU push-pull with…
 - [Light Wrap](nodes/light-wrap.md): Puts a see-through picture (a 3D render, a cutout) over a background and bleeds the background's light onto…
+- [Live Depth](nodes/depth-live.md): Shows how near everything in your camera or playing video is, live: white is near, black is far.
 - [Merge](nodes/merge.md): Put a foreground over a background with a blend mode. The background sets the output size.
 - [Mix Images](nodes/mix.md): Cross-fade between two images. If they differ in size, image B is stretched to the size of A.
 - [Parallax](nodes/parallax.md): Animates a virtual camera over a background and cutout layers (back to front) so nearer layers move more: a…
@@ -288,7 +290,7 @@ Add a node, drag a wire from the output of one node to the input of the next, an
 - [Shape Mask](nodes/shape-mask.md): A rectangle or ellipse mask with rotation, rounded corners and a feathered edge.
 - [Subject Mask](nodes/subject-mask.md): Finds the main subject automatically by learning the background colors from the image border, refining the…
 
-## Detect & Track (22)
+## Detect & Track (23)
 
 - [Animal Pose](nodes/animal-pose.md): Finds a cat, a dog or another four-legged animal in a video, live camera or picture and shows its skeleton,…
 - [Blob Tracker](nodes/detect-blobs.md): Finds bright, dark or very colorful spots in the picture and gives you their boxes (regions).
@@ -304,6 +306,7 @@ Add a node, drag a wire from the output of one node to the input of the next, an
 - [Marker Camera](nodes/marker-camera.md): Finds a printed square marker in the camera picture and gives you a 3D camera that stays fixed to the room.
 - [Object Detection](nodes/find-objects.md): Finds the everyday things in a video or live camera (people, cups, bowls, food, animals...) and gives each…
 - [Optical Flow](nodes/optical-flow.md): Measures how every part of the picture moved since the previous frame (pyramidal Lucas-Kanade on the GPU).
+- [Planar Track](nodes/planar-track.md): Follows a flat surface through a clip, so that a picture or a mask can stick to it.
 - [Region Info](nodes/region-info.md): Reads numbers (position, size, id, count) from one region, so they can drive any setting.
 - [Region Overlay](nodes/region-overlay.md): Draws boxes, brackets and labels on the regions, on top of your picture.
 - [Region Trails](nodes/region-trails.md): Draws a fading trail behind each tracked region, showing where it has been.
@@ -335,8 +338,9 @@ Add a node, drag a wire from the output of one node to the input of the next, an
 - [Time Offset](nodes/time-offset.md): Shift footage earlier or later in time. With Wrap on, what falls off one end comes back on the other so a…
 - [Time Remap](nodes/retime.md): Change how footage plays: faster, slower, backwards, back-and-forth, or held to a lower frame rate for a…
 
-## Math & Utility (29)
+## Math & Utility (30)
 
+- [Average Color](nodes/average-color.md): Turns a whole picture into its one average color, to drive a color setting.
 - [Batch Item](nodes/item.md): Which file of a batch is being processed: its number, how many there are, and its position from 0 to 1.
 - [Beat Detector](nodes/beat-detect.md): Finds the beat of a sound and gives you numbers that pulse on every hit, ramp through every beat and count…
 - [Clock](nodes/time.md): Gives the project's loop as numbers you can wire into any setting.
