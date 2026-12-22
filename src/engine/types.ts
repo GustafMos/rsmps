@@ -500,6 +500,8 @@ export interface MaterialValue {
   model: 'lambert' | 'soft' | 'pbr' | 'glass' | 'toon' | 'emissive' | 'hologram' | 'matcap' | 'wire';
   /** Set only by withPictureColor(null, picture): no Material was wired, the part just carries a picture. 3D Scene draws it with its plain shading and the picture as texture. */
   pictureOnly?: true;
+  /** Glass that hides what stands behind it in the 3D Scene's normal picture (the Material's See-through is off: projects from before it). */
+  solidGlass?: true;
   /** Structure flags that select the generated shader. */
   flags: { clay: boolean; triplanar: boolean; emission: boolean; rim: boolean; sky: boolean; envAmbient: boolean };
   base: [number, number, number];

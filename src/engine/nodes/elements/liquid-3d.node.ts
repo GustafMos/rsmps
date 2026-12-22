@@ -159,6 +159,20 @@ export default defineNode({
     thickness: { advanced: true, type: 'number', default: 0.2, min: 0, max: 1, step: 0.01, label: 'Thickness', group: 'Custom look', hint: 'How thick and syrupy it is. 0 is thin like water, 1 is thick like honey.', visibleIf: isCustom },
     glossiness: { advanced: true, type: 'number', default: 0.8, min: 0, max: 1, step: 0.01, label: 'Glossiness', group: 'Custom look', hint: 'How shiny it is: the sky reflection and the little sun glints.', visibleIf: isCustom },
     clarity: { advanced: true, type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Clarity', group: 'Custom look', hint: '1 is clear like water, 0 is solid color like paint.', visibleIf: isCustom },
+    thingsShape: {
+      advanced: true,
+      type: 'enum',
+      default: 'real',
+      absent: 'box', // a liquid saved before this setting keeps its flow
+      label: 'Shape of things',
+      group: 'Physics',
+      hint: 'What the liquid meets of the things wired in. Real shape: it flows through holes and round curves (up to 8 parts). Boxes: a simple box round each part.',
+      showWhenWired: 'things',
+      options: [
+        { value: 'real', label: 'Real shape' },
+        { value: 'box', label: 'Boxes' },
+      ],
+    },
     floaters: { type: 'json', default: [], label: 'Floating things', visibleIf: () => false },
     lightAzimuth: { type: 'number', default: -35, min: -180, max: 180, step: 1, unit: 'deg', label: 'Light azimuth', advanced: true, group: 'Lighting', hint: 'Left to right.' },
     lightElevation: { type: 'number', default: 40, min: -90, max: 90, step: 1, unit: 'deg', label: 'Light height', advanced: true, group: 'Lighting' },
@@ -244,7 +258,8 @@ export default defineNode({
     const k = Math.max(0, frame - Math.round((p.startAt as number) * fps));
     // the solid things wired in: now, and at another frame of the run (asked for at that time)
     const place: [number, number, number] = [(p.posX as number) || 0, (p.posY as number) || 0, (p.posZ as number) || 0];
-    const currentSet = shiftColliders(collidersFromModels((ctx.in.things as ModelValue[] | undefined) ?? []), place);
+    const realShapes = p.thingsShape !== 'box';
+    const currentSet = shiftColliders(collidersFromModels((ctx.in.things as ModelValue[] | undefined) ?? [], realShapes), place);
     const wires = ((ctx.in.things as ModelValue[] | undefined) ?? []).length;
     const startFrame = Math.round((p.startAt as number) * fps);
     const feedFor = (r: LiquidRunLike) =>
@@ -257,7 +272,7 @@ export default defineNode({
               const at = { seconds: (startFrame + f) / fps };
               const models: (ModelValue | null)[] = [];
               for (let w = 0; w < wires; w++) models.push((await ctx.pull('things', { ...at, wire: w })) as ModelValue | null);
-              return shiftColliders(collidersFromModels(models), place);
+              return shiftColliders(collidersFromModels(models, realShapes), place);
             },
           })
         : Promise.resolve(undefined);

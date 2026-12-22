@@ -158,8 +158,9 @@ function shapeOfPart(part: ModelPart): ShapeCollider | null {
 /**
  * The colliders of the models wired in: the real shape of a part where it has one (at most MAX_SHAPES), else a box per part (a posed 3D Character's parts give their body capsules instead). At most
  * MAX_BOXES boxes and MAX_CAPS capsules are used; `ignored` says how many parts did not fit.
+ * `realShapes` off: every part is its box.
  */
-export function collidersFromModels(models: readonly (ModelValue | null | undefined)[]): ColliderSet {
+export function collidersFromModels(models: readonly (ModelValue | null | undefined)[], realShapes = true): ColliderSet {
   const boxes: BoxCollider[] = [];
   const caps: CapsuleCollider[] = [];
   const shapes: ShapeCollider[] = [];
@@ -174,7 +175,7 @@ export function collidersFromModels(models: readonly (ModelValue | null | undefi
         }
         continue;
       }
-      const shape = shapes.length < MAX_SHAPES ? shapeOfPart(part) : null;
+      const shape = realShapes && shapes.length < MAX_SHAPES ? shapeOfPart(part) : null;
       if (shape) {
         shapes.push(shape);
         continue;

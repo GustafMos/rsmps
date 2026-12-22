@@ -20,7 +20,7 @@ async function px(g: GraphDoc) {
 
 const cube = node('c', 'object-3d', { shape: 'cube', rotX: 0, rotY: 0, rotZ: 0, posZ: 1, objectScale: 0.9, baseColor: [0.9, 0.05, 0.05, 1] });
 const plate = (id: string, z: number, side = 2) => node(id, 'modeler-3d', { startShape: 'recipe', recipe: `box ${side} ${side} 0.05`, rotX: 0, rotY: 0, rotZ: 0, posZ: z, objectScale: 1 });
-const glass = (roughness = 0) => node('g', 'material', { model: 'glass', roughness, baseColor: [1, 1, 1, 1] });
+const glass = (roughness = 0) => node('g', 'material', { model: 'glass', seeThrough: true, roughness, baseColor: [1, 1, 1, 1] });
 const scene = node('s', 'scene-3d', {});
 
 /** The cube (unless left out) behind `plates` glass plates, seen from the front. */
@@ -67,6 +67,12 @@ it('rough glass blurs the edge behind it', async () => {
 }, T.timeout);
 
 // the two hashes were taken with the renderer as it was before clear glass got its own draw
+it('glass saved before See-through existed still hides what is behind it', T, async () => {
+  const g = graph(1);
+  const old = { ...g, nodes: g.nodes.map((n) => (n.id === 'g' ? { ...n, params: { model: 'glass', roughness: 0, baseColor: [1, 1, 1, 1] } } : n)) };
+  expect(redness(await px(old))).toBeLessThan(redness(await px(g)) / 2);
+});
+
 it('a scene without glass is drawn as before, byte for byte', async () => {
   const metal = node('m', 'material', { model: 'metal' });
   const g = doc([cube, metal, plate('p', 1.5), scene], [wire(1, 'm', 'material', 'c', 'material'), wire(2, 'c', 'model', 's', 'models'), wire(3, 'p', 'model', 's', 'models')]);

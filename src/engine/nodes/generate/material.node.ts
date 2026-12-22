@@ -64,6 +64,7 @@ export default defineNode({
     wireScale: { advanced: true, type: 'number', default: 5, min: 1, max: 40, step: 0.5, softMax: 30, label: 'Cells per unit', group: 'Wire', visibleIf: (p) => p.model === 'wire' },
     wireWidth: { advanced: true, type: 'number', default: 0.08, min: 0.005, max: 0.3, step: 0.005, label: 'Line width', group: 'Wire', visibleIf: (p) => p.model === 'wire' },
     refraction: { type: 'number', default: 0.12, min: 0, max: 0.6, step: 0.005, label: 'Refraction', group: 'Glass', visibleIf: (p) => p.model === 'glass' },
+    seeThrough: { advanced: true, type: 'bool', default: true, absent: false, label: 'See-through', group: 'Glass', hint: 'In a 3D Scene, what stands behind the glass shows through it, blurred by Roughness. Raytraced glass always does. Off: it only mirrors and bends the sky.', visibleIf: (p) => p.model === 'glass' },
     skyTop: { advanced: true, type: 'color', default: [0.55, 0.7, 0.95, 1], label: 'Sky top', group: 'Environment', hint: 'Used for reflections and ambient light when no Environment picture is wired.' },
     skyHorizon: { advanced: true, type: 'color', default: [0.85, 0.88, 0.92, 1], label: 'Sky horizon', group: 'Environment' },
     skyBottom: { advanced: true, type: 'color', default: [0.25, 0.22, 0.2, 1], label: 'Sky ground', group: 'Environment' },
@@ -101,6 +102,7 @@ export default defineNode({
     const material: MaterialValue = {
       kind: 'material',
       model,
+      ...(model === 'glass' && !p.seeThrough ? { solidGlass: true as const } : {}),
       flags: {
         clay: m === 'clay',
         triplanar: p.triplanar,

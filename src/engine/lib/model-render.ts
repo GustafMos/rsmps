@@ -2037,7 +2037,7 @@ async function renderModelPartsBase(
   const pl = await getPipelines(device, gpu);
   const dp = wantDepth || liquids.length || gases.length || fogs.length ? await getDepthPipelines(device, pl) : null;
   // clear glass (no Background picture of its own) is drawn after everything else, over it, so what is behind shows through
-  const clear = sceneGroups.map(({ q }) => !lightView && q.material?.model === 'glass' && !q.material.pictureOnly && !q.catcher && !q.material.maps.background);
+  const clear = sceneGroups.map(({ q }) => !lightView && q.material?.model === 'glass' && !q.material.solidGlass && !q.material.pictureOnly && !q.catcher && !q.material.maps.background);
   const hasClear = clear.includes(true);
   // pipelines of every group's Material (one per material structure)
   const matPipes = await Promise.all(sceneGroups.map((g, i) => (g.q.material && !g.q.material.pictureOnly && !g.q.catcher ? getMaterialPipelines(device, g.q.material, pl, !!sky, clear[i]) : null)));

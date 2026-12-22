@@ -1,3 +1,4 @@
+import liquid3d from '../../nodes/elements/liquid-3d.node';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { testGpu } from '../../testing';
 import type { Gpu } from '../../gpu/gpu';
@@ -83,6 +84,9 @@ describe('liquid on real shapes', () => {
     const many = collidersFromModels(Array.from({ length: 10 }, () => torus(0.45, 0.15)));
     expect([many.boxes.length, many.shapes?.length]).toEqual([2, 8]);
     expect(t.sig).not.toBe(c.sig);
+    const boxes = collidersFromModels([torus(0.45, 0.15)], false); // Shape of things: Boxes (and liquids saved before it)
+    expect([boxes.boxes.length, boxes.shapes]).toEqual([1, undefined]);
+    expect(liquid3d.params.thingsShape).toMatchObject({ default: 'real', absent: 'box' });
   });
 
   it('water falls through the hole of a torus (and not through its box)', () => {

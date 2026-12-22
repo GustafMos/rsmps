@@ -48,4 +48,4 @@ Each model node has a **3D Model** output (it shows when you use it). It carries
 - 3D Character: the pose and face of the current frame travel, so it moves inside the scene.
 - 3D Modeler: your shape with Smooth applied.
 - A Material wired into a model is used by the scene; the node's own Color is then not used (on 3D Object shapes and the 3D Modeler).
-- Glass shows what is behind it, frosted when rough. Up to 4 layers of glass are told apart (farther ones share one). Water, smoke and the Ground shadow are not seen through glass unless Raytraced is on.
+- Glass shows what is behind it, frosted when rough. Up to 4 layers of glass are told apart (farther ones share one). Water, smoke and the Ground shadow are not seen through glass unless Raytraced is on. Glass saved before this keeps hiding what is behind it: turn on **See-through** in the Material's Advanced settings.
