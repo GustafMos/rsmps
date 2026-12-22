@@ -5,7 +5,8 @@ import { rgba } from '../../lib/gen-common';
 import type { ModelMaterial } from '../../lib/gen-model';
 import { renderModelParts } from '../../lib/model-render';
 import { modelValue } from '../../lib/model-value';
-import { clothSignature, getClothRun } from '../../lib/cloth/run';
+import { blendedPositions, clothSignature, getClothRun, seamInputFrame } from '../../lib/cloth/run';
+import { seamFrames } from '../../lib/loop-seam';
 import { fabricOf, qualityOf } from '../../lib/cloth/presets';
 import { clothGridMesh } from '../../lib/cloth/mesh';
 import { capeColliders, capeLayout, capePins, capeStart, capeWind, type CapeSpec } from '../../lib/cloth/cape';
@@ -19,7 +20,8 @@ import { neuralClothFrame, neuralClothSignature, neuralEstimate, NEURAL_PROCESS,
  * frame and cannot go through the body, the legs or the arms (it collides with the body capsules the character puts on the wire,
  * `ModelPart.body`). The 3D Model output is the character plus the cape (one wire = the caped character) and the picture shows it
  * straight away. Like Flag it is a pure function of its settings, the wire and the frame: simulated from frame 0, every frame kept
- * (lib/cloth/run.ts), so play, scrub and export agree. With Loop on it starts over at every loop.
+ * (lib/cloth/run.ts), so play, scrub and export agree. With Loop on the frames repeat every loop; Loop seam = Blend (the default) eases the
+ * end of the loop into its start, Start over (and projects from before the setting) jumps back.
  * The character at other frames is fetched with `ctx.pull` (only when it moves: a still character needs no extra work).
  */
 const WIND_WORDS = (w: number): string =>
@@ -102,6 +104,19 @@ export default defineNode({
         { value: 'phone', label: 'Phone' },
         { value: 'normal', label: 'Normal' },
         { value: 'high', label: 'High' },
+      ],
+    },
+    loopSeam: {
+      advanced: true,
+      type: 'enum',
+      default: 'blend',
+      absent: 'restart', // projects saved before this setting start over at every loop, as before
+      label: 'Loop seam',
+      group: 'Quality',
+      hint: 'What happens when Loop brings you back to the start. Blend: the last moments ease into how the loop begins, so the cape never jumps. Start over: it jumps back to the start. No effect with Loop off.',
+      options: [
+        { value: 'blend', label: 'Blend' },
+        { value: 'restart', label: 'Start over' },
       ],
     },
     ...LIGHT_PARAMS,
@@ -201,19 +216,22 @@ export default defineNode({
     let positions = await neuralClothFrame(ctx, p.solver, neuralClothSignature(layout.settings, spec.quality, neuralKey(p, CAPE_WARMUP)), layout.settings.nx * layout.settings.ny, spec.quality, frame, total);
     if (!positions) {
       let first: ModelBody | null = null;
-      const sig = clothSignature(layout.settings, JSON.stringify([p.wind, p.windDir, p.gusts, 50]), ctx.inputSignature('character'));
+      // blended over the loop seam, a moving character makes the run depend on how long the blend and the loop are
+      const X = ctx.params.loopSeam === 'blend' && ctx.time.loop ? seamFrames(fps, total) : 0;
+      const sig = clothSignature(layout.settings, JSON.stringify([p.wind, p.windDir, p.gusts, 50, ...(X && moves ? [X, total] : [])]), ctx.inputSignature('character'));
       const run = getClothRun(sig, { settings: layout.settings, start: () => capeStart(first ?? body0, layout), warmup: CAPE_WARMUP });
       let last = body0;
-      const inputsAt = async (j: number): Promise<ClothFrame> => {
+      const inputsAt = async (k: number): Promise<ClothFrame> => {
+        const j = X ? seamInputFrame(k, total, X) : k;
         const b = j === 0 ? body0 : await bodyAt(j, last);
         last = b;
-        if (j === 0) {
+        if (k === 0) {
           first = b;
-          run.memo.wind = capeWind(b, p.wind, p.windDir, p.gusts);
+          run.memo.wind = capeWind(body0, p.wind, p.windDir, p.gusts);
         }
         return { pins: capePins(b, layout), wind: run.memo.wind as ClothWind, colliders: capeColliders(b) };
       };
-      positions = run.positions(await run.ensure(frame, inputsAt));
+      positions = await blendedPositions(run, frame, total, X, inputsAt);
     }
     if (!positions) throw new Error('The cape could not be simulated.');
 

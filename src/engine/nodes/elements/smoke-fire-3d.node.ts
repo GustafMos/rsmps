@@ -9,6 +9,7 @@ import { gasSignature } from '../../lib/gas/sim';
 import { splatEmission, type Emission } from '../../lib/gas/points-source';
 import { pointsOnCpu } from '../../lib/points-gpu';
 import { jobSolid, liveSolid } from '../../lib/gas/obstacles';
+import { seamLoopFrames } from '../../lib/loop-seam';
 import type { ImageValue, NodeGpu, PointsValue } from '../../types';
 
 /** One frame's emission of a points value (the value is immutable, so the splat is kept with it). */
@@ -32,7 +33,8 @@ async function emissionOf(gpu: NodeGpu, raw: PointsValue, geo: ReturnType<typeof
  * up with them in a Stack. With nothing wired it is a small campfire on the floor (y = -1, where a default 3D Object stands).
  *
  * Time: frame k = the simulation stepped k times (a campfire has already been burning for a moment when frame 0 shows). Playing forward continues
- * from the kept state, scrubbing back builds again from empty; with Loop on it starts again every loop. "Cache simulation" (Process mode)
+ * from the kept state, scrubbing back builds again from a copy of frame 0 (or from empty); with Loop on the frames repeat every loop, and
+ * Loop seam = Blend (the default) mixes the last moments into the warm-up before frame 0, so there is no jump. "Cache simulation" (Process mode)
  * simulates the whole project once and stores the 8-bit grid of every frame, so playback is smooth and the camera can still move.
  */
 
@@ -56,7 +58,7 @@ export default defineNode({
     steps: [
       'Add it. A small campfire already burns on the floor (y = -1, where a default 3D Object stands). Pick a Look: Campfire, Torch, Smoke column, Steam or Chimney smoke. Size makes it bigger, Amount is how much fuel it burns. Flame color changes the fire; Your own colors lets you pick a Core color (the hot middle) and an Edge color (the tips).',
             'To put it among 3D Objects: right-click it and choose "Put in a 3D Scene". The fire then burns inside the scene: objects in front hide it, it hides what is behind it, and the scene\'s Camera and light are used. It also lights the 3D Objects near it with a warm flickering glow (switch "Lights the scene" off to stop that). (The older way still works: a Stack with the same Camera, and the Hide behind switch.)',
-      'To set something on fire: wire Points into "Burn from these points" (a Simulate Points cloud, or a model\'s skin from To Points), or right-click a node that makes points and choose "Set on fire". The campfire is then replaced: fire and smoke pour out of every point, where it is and as it moves. Bigger points burn more, brighter points burn hotter, and old points fade. The points must be inside the invisible box (2 wide at Size 1: raise Size for a bigger cloud). It is calculated live, one step per frame, and starts again every loop. For a heavy scene press "Cache simulation" in the panel: it calculates every frame once and then plays from it; if you change the fire, press it again. In a project set to Live this happens by itself: a moment after you stop changing it, it caches in the background while everything else keeps playing, and shows a striped "Caching in the background" card until it is ready. Any result can also be baked with the Cache / Bake node.',
+      'To set something on fire: wire Points into "Burn from these points" (a Simulate Points cloud, or a model\'s skin from To Points), or right-click a node that makes points and choose "Set on fire". The campfire is then replaced: fire and smoke pour out of every point, where it is and as it moves. Bigger points burn more, brighter points burn hotter, and old points fade. The points must be inside the invisible box (2 wide at Size 1: raise Size for a bigger cloud). It is calculated live, one step per frame, and repeats every loop (Loop seam, under Quality, blends the end into the start). For a heavy scene press "Cache simulation" in the panel: it calculates every frame once and then plays from it; if you change the fire, press it again. In a project set to Live this happens by itself: a moment after you stop changing it, it caches in the background while everything else keeps playing, and shows a striped "Caching in the background" card until it is ready. Any result can also be baked with the Cache / Bake node.',
       'Wind strength blows it sideways; Wind direction says where to (0 = to the right, 90 = away from the camera). Source X and Source Z move where it burns. Quality sets how finely the air is simulated: Phone-friendly is light enough for real time. To put things in the fire: select the fire and tick the objects standing in it (the list "Things in the fire"). The smoke and flames then flow round them instead of through them.',
     ],
     seeAlso: ['simulate-points', 'to-points', 'explosion-3d', 'liquid-3d', 'fog-3d', 'object-3d', 'cache'],
@@ -117,6 +119,19 @@ export default defineNode({
       hint: 'How finely the air is calculated. Phone-friendly (about 40 cells across) plays in real time on a phone. Normal (64) and High (96) look finer and swirlier but are slower to calculate.',
       options: (['phone', 'normal', 'high'] as const).map((value) => ({ value, label: GAS_QUALITY[value].name })),
     },
+    loopSeam: {
+      advanced: true,
+      type: 'enum',
+      default: 'blend',
+      absent: 'restart', // projects saved before this setting start over at every loop, as before
+      label: 'Loop seam',
+      group: 'Quality',
+      hint: '@@HINT@@',
+      options: [
+        { value: 'blend', label: 'Blend' },
+        { value: 'restart', label: 'Start over' },
+      ],
+    },
     simulation: {
       type: 'enum',
       default: 'live',
@@ -153,7 +168,7 @@ export default defineNode({
     paramsOnDone: { simulation: 'cache' },
     required: 'never',
     gpu: true,
-    signature: (p, inputs) => gasSignature(specOf({ ...(p as unknown as FireParams), fromPoints: !!inputs.points }, 30, !!inputs.things)) + (inputs.points ? `|${inputs.points}` : '') + (inputs.things ? `|things:${inputs.things}` : ''),
+    signature: (p, inputs) => gasSignature(specOf({ ...(p as unknown as FireParams), fromPoints: !!inputs.points }, 30, !!inputs.things)) + (inputs.points ? `|${inputs.points}` : '') + (inputs.things ? `|things:${inputs.things}` : '') + (p.loopSeam === 'blend' ? '|seam' : ''),
     estimate: (p, project) => cacheEstimate(fireSpec(p as unknown as FireParams, fireGeo(p as unknown as FireParams, FLOOR), project.fps), Math.max(1, Math.round(project.duration * project.fps))),
     async run(job) {
       const p = job.params as unknown as FireParams;
@@ -165,7 +180,8 @@ export default defineNode({
       // things in the fire: each frame's models are pulled as the cache runs and turned into solid cells
       const solidAt = await jobSolid(job, geo);
       const spec = specOf({ ...p, fromPoints: wired }, job.fps, !!solidAt);
-      if (!wired) return runGasCache(job, spec, undefined, solidAt);
+      const loopFrames = seamLoopFrames(job.params.loopSeam, job.loop, job.loopSeconds ?? job.duration, job.fps);
+      if (!wired) return runGasCache(job, spec, undefined, solidAt, loopFrames);
       return runGasCache(job, spec, async (frame) => {
         const pulled = await job.pull('points', { frame, quality: 'final' });
         try {
@@ -175,7 +191,7 @@ export default defineNode({
         } finally {
           pulled.release();
         }
-      });
+      }, undefined, loopFrames);
     },
   },
   heavy: {
@@ -199,7 +215,9 @@ export default defineNode({
     const frame = gasFrame(ctx.time);
     // points as the source: this frame's emission grid (nothing emits when the cloud is empty)
     const emission = raw ? (raw.count > 0 ? (await emissionOf(ctx.gpu, raw, geo)).data : null) : undefined;
-    const field = await pickField(ctx.gpu, ctx.process, spec, frame, p.simulation, emission, solid);
+    // Loop seam: blended only with Loop on (the clock is only asked for the loop then)
+    const loopFrames = ctx.params.loopSeam === 'blend' && ctx.time.loop ? seamLoopFrames('blend', true, ctx.time.loopSeconds, fps) : 0;
+    const field = await pickField(ctx.gpu, ctx.process, spec, frame, p.simulation, emission, solid, { loopFrames, velocity: ctx.wants('points') });
     if (!field) {
       // Being cached in the background: not live, and nothing stored to show yet.
       const card = await ctx.process!.standIn();

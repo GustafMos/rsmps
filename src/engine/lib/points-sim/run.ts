@@ -2,6 +2,9 @@
  * Simulate Points: one simulation kept between frames (like the Gas and Liquid runs). Playing forward = a few more steps; scrubbing back
  * or jumping rebuilds from the nearest checkpoint (a copy of the whole state kept every `stride` frames, as many as fit in a memory
  * budget) or from the start. The rebuild runs the same fixed steps, so a frame is the same however it was reached.
+ * Frame 0 has a copy of its own (when one fits the budget and no input is live): a loop wraps back to it without running the warm-up again,
+ * and the blend over the loop seam (spec.ts) reads it. A changing input is handed over again before every step, so going on from a copy is
+ * the same as rebuilding.
  */
 import { PointsSolver, BYTES_PER_SLOT, type PointsSnapshot, type SimAlloc } from './solver';
 import type { ColliderData } from './collider';
@@ -20,6 +23,8 @@ export class PointsSimRun {
   /** The frame the solver's state shows. -1 = fresh (warm-up not done yet). */
   private cur = -1;
   private readonly checkpoints = new Map<number, PointsSnapshot>();
+  /** The state of frame 0 (after the warm-up). */
+  private zero: PointsSnapshot | null = null;
   private stride = CHECKPOINT_EVERY;
   private chain: Promise<unknown> = Promise.resolve();
   lastUse = 0;
@@ -29,6 +34,10 @@ export class PointsSimRun {
   born: 'timed' | 'live' | null = null;
   slowing: 'timed' | 'live' | null = null;
   shaping: 'timed' | 'live' | null = null;
+  /** A wired input changes over time or is live. Such a run is never the periodic kind (`loopSteps`): frame L would not be frame 0. */
+  get follows(): boolean {
+    return !!(this.born || this.wall || this.shaping || this.slowing);
+  }
   /** The points last handed to the solver, so the same value is not uploaded twice. */
   bornValue: object | null = null;
   /** Gives the solver what it follows at frame `f` before the steps that lead into it (only while something is 'timed'; set by `ensure`). */
@@ -68,6 +77,7 @@ export class PointsSimRun {
     if (this.pulls.get(f) === v) return;
     this.pulls.set(f, v);
     this.pullLast.clear();
+    if (f === 0) this.dropZero();
     // frames from f on may have been stepped with another value: forget the checkpoints from there, and re-step if the state is past it
     for (const [k, snap] of [...this.checkpoints]) {
       if (k >= f) {
@@ -76,6 +86,11 @@ export class PointsSimRun {
       }
     }
     if (this.cur >= f) this.cur = -1;
+  }
+
+  private dropZero(): void {
+    if (this.zero) this.solver.freeSnapshot(this.zero);
+    this.zero = null;
   }
 
   private pullForStep(step: number): number {
@@ -114,6 +129,17 @@ export class PointsSimRun {
   }
 
   /**
+   * Make the dissolved picture for position `u` (0..1) of the seam window from the current state and frame 0 (read it with
+   * `solver.copyToTextures(t, true)`). False when there is no copy of frame 0 (it did not fit the budget, or an input is live): show the plain
+   * state then.
+   */
+  dissolve(u: number): boolean {
+    if (!this.zero) return false;
+    this.solver.dissolve(this.zero, u);
+    return true;
+  }
+
+  /**
    * Bring the solver to the state of `frame` (serialised: asks queue up). With `before` (a picture that changes) frames are stepped one at a
    * time, each after its own picture, and at most `maxPictures` of them in one call: check `frame` afterwards.
    */
@@ -137,6 +163,9 @@ export class PointsSimRun {
       if (at >= 0) {
         s.restore(this.checkpoints.get(at)!);
         this.cur = at;
+      } else if (this.zero) {
+        s.restore(this.zero);
+        this.cur = 0;
       } else {
         // before the reset: with "All at the start" the reset itself is the birth
         if (this.before && (warmSteps(this.spec) > 0 || (this.spec.born === 'start' && this.born === 'timed'))) {
@@ -146,6 +175,10 @@ export class PointsSimRun {
         s.reset();
         await s.advance(warmSteps(this.spec));
         this.cur = 0;
+        // With a live source no copy is kept: coming back to frame 0 warms up again with what the source shows now, and there is nothing
+        // to dissolve into.
+        const live = [this.born, this.wall, this.shaping, this.slowing].includes('live');
+        if (!live && this.maxCheckpoints >= 1) this.zero = s.snapshot(true);
       }
     }
     const sub = Math.max(1, this.spec.substeps);
@@ -167,9 +200,11 @@ export class PointsSimRun {
 
   private keep(frame: number): void {
     if (this.checkpoints.has(frame)) return;
-    if (this.maxCheckpoints < 1) return;
+    // the copy of frame 0 takes one of the places
+    const max = this.maxCheckpoints - (this.zero ? 1 : 0);
+    if (max < 1) return;
     this.checkpoints.set(frame, this.solver.snapshot());
-    while (this.checkpoints.size > this.maxCheckpoints) {
+    while (this.checkpoints.size > max) {
       // thin out: drop every other checkpoint and double the spacing
       this.stride *= 2;
       for (const [k, snap] of [...this.checkpoints]) {
@@ -184,6 +219,7 @@ export class PointsSimRun {
   dispose(): void {
     for (const c of this.checkpoints.values()) this.solver.freeSnapshot(c);
     this.checkpoints.clear();
+    this.dropZero();
     this.solver.dispose();
   }
 }
@@ -232,6 +268,12 @@ export function getKeptRun<T extends KeptRun>(device: GPUDevice, nodeKey: string
   }
   slot.run.lastUse = ++useClock;
   return slot.run as T;
+}
+
+/** The kept run of this node for this spec and emitter, if there is one. */
+export function peekPointsRun(device: GPUDevice, nodeKey: string, spec: PointsSimSpec, emitterSig: string): PointsSimRun | null {
+  const slot = runs.get(device)?.get(nodeKey);
+  return slot?.sig === sigOf(spec, emitterSig) ? (slot.run as PointsSimRun) : null;
 }
 
 export function hasPointsRun(device: GPUDevice, nodeKey: string, spec: PointsSimSpec, emitterSig: string): boolean {

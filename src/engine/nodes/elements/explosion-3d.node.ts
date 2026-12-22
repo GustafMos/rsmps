@@ -7,6 +7,7 @@ import { gasToAtlas, renderGas } from '../../lib/gas/render';
 import { gasPart, modelValue } from '../../lib/model-value';
 import { gasPointsGpu } from '../../lib/volume-points';
 import { gasSignature } from '../../lib/gas/sim';
+import { seamLoopFrames } from '../../lib/loop-seam';
 import type { BlastValue, ImageValue } from '../../types';
 
 /**
@@ -44,7 +45,7 @@ export default defineNode({
       'Add it. A fireball goes off half a second in, above the floor (y = -1, where a default 3D Object stands). Pick a Look: Fireball (bright flame and dark smoke), Smoky blast or Dust burst.',
       'Go off at is the second it explodes. Size makes it bigger. Power makes it fiercer and faster. Position X, Y and Z move where it goes off. Flame color changes the fire and sparks; Your own colors lets you pick a Core color and an Edge color.',
       'To put it among 3D Objects: right-click it and choose "Put in a 3D Scene". The blast then goes off inside the scene: objects in front hide it, it hides what is behind it, and the scene\'s Camera and light are used. It also lights the 3D Objects near it with a warm flickering glow (switch "Lights the scene" off to stop that). To blow objects away, select the explosion and tick them in the "Blows these away" list: they fall under Physics and fly off when it goes off (Push, in the advanced settings, is how hard). To make the fire and smoke flow round solid objects, tick them in the "Things in the blast" list.',
-      'It is calculated live, one step per frame, and starts again every loop. For a heavy scene press "Cache simulation" in the panel: it calculates every frame once and then plays from it. In a project set to Live this happens by itself: a moment after you stop changing it, it caches in the background while everything else keeps playing, and shows a striped "Caching in the background" card until it is ready. Any result can also be baked into pictures with the Cache / Bake node.',
+      'It is calculated live, one step per frame, and goes off again every loop (Loop seam, under Quality, fades the leftover smoke out first). For a heavy scene press "Cache simulation" in the panel: it calculates every frame once and then plays from it. In a project set to Live this happens by itself: a moment after you stop changing it, it caches in the background while everything else keeps playing, and shows a striped "Caching in the background" card until it is ready. Any result can also be baked into pictures with the Cache / Bake node.',
     ],
     seeAlso: ['physics', 'smoke-fire-3d', 'liquid-3d', 'object-3d', 'cache'],
   },
@@ -86,6 +87,19 @@ export default defineNode({
       group: 'Quality',
       hint: 'How finely the air is calculated. Phone-friendly (about 40 cells across) plays in real time on a phone. Normal (64) and High (96) look finer and swirlier but are slower to calculate.',
       options: (['phone', 'normal', 'high'] as const).map((value) => ({ value, label: GAS_QUALITY[value].name })),
+    },
+    loopSeam: {
+      advanced: true,
+      type: 'enum',
+      default: 'blend',
+      absent: 'restart', // projects saved before this setting start over at every loop, as before
+      label: 'Loop seam',
+      group: 'Quality',
+      hint: 'What happens when Loop brings you back to the start. Blend: whatever smoke is left fades away over the last moments, then the explosion goes off again. Start over: it vanishes at once. No effect with Loop off.',
+      options: [
+        { value: 'blend', label: 'Blend' },
+        { value: 'restart', label: 'Start over' },
+      ],
     },
     simulation: {
       type: 'enum',
@@ -138,13 +152,14 @@ export default defineNode({
     paramsOnDone: { simulation: 'cache' },
     required: 'never',
     gpu: true,
-    signature: (p, inputs) => gasSignature(specOf(p as unknown as BlastParams, 30, !!inputs.things)) + (inputs.things ? `|things:${inputs.things}` : ''),
+    signature: (p, inputs) => gasSignature(specOf(p as unknown as BlastParams, 30, !!inputs.things)) + (inputs.things ? `|things:${inputs.things}` : '') + (p.loopSeam === 'blend' ? '|seam' : ''),
     estimate: (p, project) => cacheEstimate(blastSpec(p as unknown as BlastParams, blastGeo(p as unknown as BlastParams, FLOOR), project.fps), Math.max(1, Math.round(project.duration * project.fps))),
     async run(job) {
       const p = job.params as unknown as BlastParams;
       // things in the blast: each frame's models are pulled as the cache runs and turned into solid cells
       const solidAt = await jobSolid(job, blastGeo(p, FLOOR));
-      return runGasCache(job, specOf(p, job.fps, !!solidAt), undefined, solidAt);
+      const loopFrames = seamLoopFrames(job.params.loopSeam, job.loop, job.loopSeconds ?? job.duration, job.fps);
+      return runGasCache(job, specOf(p, job.fps, !!solidAt), undefined, solidAt, loopFrames);
     },
   },
   heavy: {
@@ -167,7 +182,9 @@ export default defineNode({
     const solid = liveSolid(ctx.in.things, geo);
     const spec = specOf(bp, fps, solid !== undefined);
     const frame = gasFrame(ctx.time);
-    const field = await pickField(ctx.gpu, ctx.process, spec, frame, p.simulation, undefined, solid);
+    // Loop seam: blended only with Loop on (the clock is only asked for the loop then)
+    const loopFrames = ctx.params.loopSeam === 'blend' && ctx.time.loop ? seamLoopFrames('blend', true, ctx.time.loopSeconds, fps) : 0;
+    const field = await pickField(ctx.gpu, ctx.process, spec, frame, p.simulation, undefined, solid, { loopFrames, velocity: ctx.wants('points') });
     if (!field) {
       // Being cached in the background: not live, and nothing stored to show yet.
       const card = await ctx.process!.standIn();

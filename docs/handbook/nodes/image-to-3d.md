@@ -7,8 +7,8 @@ Turns a picture into a solid object: the picture is its front (and back) face, t
 ## How to use
 
 1. Wire a picture into Picture (a Side image and a Back image are optional).
-2. Change Mode, Thickness and Relief in the panel until it looks right. Thickness: Scene units. The picture’s longer side is 2 units.
-3. To stand it in a 3D Scene with other 3D objects, press Put in a 3D Scene (one tap), or wire its 3D Model output into a 3D Scene. Relief shows only in the Image output.
+2. Change Mode and Thickness until it looks right. For relief, wire a Depth map and raise Relief. Depth jumps: Cut leaves gaps, Join makes one solid block.
+3. To stand it in a 3D Scene with other 3D objects, press Put in a 3D Scene (one tap), or wire its 3D Model output into a 3D Scene. The 3D Model has the relief when Depth jumps is Cut; with Join it is flat.
 4. Depth is a second output for compositing: wire it into the nodes that use it.
 
 ## Needs to be wired
@@ -17,7 +17,7 @@ Turns a picture into a solid object: the picture is its front (and back) face, t
 
 ## In more detail
 
-Turns a picture into a solid object: the picture is its front (and back) face, transparent pixels are holes and it has thickness. Pixel-art sprites become chunky voxel-like objects, logos get colored walls. Mix in a depth map for relief, or spin the silhouette around a vertical axis (Lathe) for a vase or bottle from a drawing. Works on animated and video input every frame; use the Camera node and the depth output for compositing. The 3D Model output puts the object in a 3D Scene together with other 3D models.
+Turns a picture into a solid object: the picture is its front (and back) face, transparent pixels are holes and it has thickness. Pixel-art sprites become chunky voxel-like objects, logos get colored walls. Mix in a depth map for relief (a near thing and what is behind it can be cut into separate sheets, or joined into one block), or spin the silhouette around a vertical axis (Lathe) for a vase or bottle from a drawing. Works on animated and video input every frame; use the Camera node and the depth output for compositing. The 3D Model output puts the object in a 3D Scene together with other 3D models.
 
 ## Settings
 
@@ -34,6 +34,8 @@ Turns a picture into a solid object: the picture is its front (and back) face, t
 - **Back color** _(advanced)_: Wire a picture to put it on the back (the Back picture wins if both are wired). A color, starting at #80808c.
 - **Relief**: Wire a Depth map: bright parts stand out by this many units (negative = sink in). The walls follow. Starts at 0. Goes from -1 to 1.
 - **Relief both sides** _(advanced)_: A switch, off to start with.
+- **Depth jumps**: Cut makes separate sheets with a gap between a near thing and what is behind it, each as thick as Thickness (to fill the gap, put a picture behind it). Join is one solid block with a slope, right for coins and logos. Choices: Cut; Join. Starts as Cut.
+- **Jump size** _(advanced)_: How big a step in the Depth map counts as a jump, as a share of its whole range. Lower cuts more. Starts at 0.15. Goes from 0.02 to 1.
 - **Move X**: Scene units (the object is about 2 wide). Wire a number here to move it. Starts at 0. Goes from -20 to 20.
 - **Move Y**: Up is positive. Starts at 0. Goes from -20 to 20.
 - **Move Z**: Away from the camera is positive. Starts at 0. Goes from -20 to 20.

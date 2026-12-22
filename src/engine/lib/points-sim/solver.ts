@@ -4,12 +4,13 @@
  * It needs only a GPUDevice plus an allocator (the node passes the engine's counted one so memory stays accounted).
  */
 import { uncountedAlloc, settleGpu } from '../../gpu/gpu';
-import { BIRTH, PACK, UNPACK, UNIFORM_BYTES, UNIFORM_STRIDE, stepCode } from './wgsl';
+import { BIRTH, BIRTH_LOOP, PACK, UNPACK, UNIFORM_BYTES, UNIFORM_STRIDE, stepCode } from './wgsl';
+import { BLEND, BLEND_BYTES } from './blend';
 import { colliderTexture, type ColliderData } from './collider';
 import { GpuField, type FieldGeometry } from './field-gpu';
 import type { ImageValue } from '../../types';
 import { slowTexture, type SlowData } from './slow';
-import { birthWindow, shapeOmega, stepDt, type EmitterData, type PointsSimSpec, type ShapeData } from './spec';
+import { birthWindow, loopBirths, loopStep, shapeOmega, stepDt, type EmitterData, type PointsSimSpec, type ShapeData } from './spec';
 
 export interface SimAlloc {
   create(d: GPUBufferDescriptor): GPUBuffer;
@@ -50,12 +51,12 @@ function explicitLayout(device: GPUDevice, solid: boolean, shape: boolean, slow:
   return device.createPipelineLayout({ bindGroupLayouts: [device.createBindGroupLayout({ label: `points-sim ${solid ? 'solid ' : ''}${shape ? 'shape ' : ''}${slow ? 'slow' : ''}`, entries })] });
 }
 
-function pipeline(device: GPUDevice, name: string, code: string): GPUComputePipeline {
+function pipeline(device: GPUDevice, name: string, code: string, entryPoint = 'main'): GPUComputePipeline {
   let m = pipelines.get(device);
   if (!m) pipelines.set(device, (m = new Map()));
   let p = m.get(name);
   if (!p) {
-    p = device.createComputePipeline({ label: `points-sim-${name}`, layout: !name.startsWith('step-') ? 'auto' : explicitLayout(device, name.includes('solid'), name.includes('shape'), name.includes('slow')), compute: { module: device.createShaderModule({ label: `points-sim-${name}`, code }), entryPoint: 'main' } });
+    p = device.createComputePipeline({ label: `points-sim-${name}`, layout: !name.startsWith('step-') ? 'auto' : explicitLayout(device, name.includes('solid'), name.includes('shape'), name.includes('slow')), compute: { module: device.createShaderModule({ label: `points-sim-${name}`, code }), entryPoint } });
     m.set(name, p);
   }
   return p;
@@ -163,6 +164,10 @@ export class PointsSolver {
     this.reset();
   }
 
+  private birthPipeline(): GPUComputePipeline {
+    return this.spec.loopSteps ? pipeline(this.device, 'birth-loop', BIRTH_LOOP) : pipeline(this.device, 'birth', BIRTH);
+  }
+
   private makeEmitterBuffers(points: number): void {
     const mk = (label: string) => this.alloc.create({ label: `points-sim ${label}`, size: Math.max(16, points * 16), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     this.emP = mk('emitter pos');
@@ -255,7 +260,7 @@ export class PointsSolver {
   }
 
   private buildBirthGroups(): void {
-    const bp = pipeline(this.device, 'birth', BIRTH);
+    const bp = this.birthPipeline();
     this.birthGroups.length = 0;
     for (const st of this.baseEntries) this.birthGroups.push(this.device.createBindGroup({ layout: bp.getBindGroupLayout(0), entries: [...st, { binding: 5, resource: { buffer: this.emP } }, { binding: 6, resource: { buffer: this.emN } }, { binding: 7, resource: { buffer: this.emC } }] }));
   }
@@ -296,8 +301,9 @@ export class PointsSolver {
     const solid = (!!this.collider || this.movingWall) && this.spec.collide;
     const shape = !!this.shape && this.spec.shape;
     const slow = !!this.slow && this.spec.slow;
-    const name = `step${solid ? '-solid' : ''}${shape ? '-shape' : ''}${slow ? '-slow' : ''}`;
-    return pipeline(this.device, name, stepCode(solid, shape, slow));
+    const loop = !!this.spec.loopSteps;
+    const name = `step${solid ? '-solid' : ''}${shape ? '-shape' : ''}${slow ? '-slow' : ''}${loop ? '-loop' : ''}`;
+    return pipeline(this.device, name, stepCode(solid, shape, slow, loop));
   }
 
   /** Empty state, step 0 (all-at-start mode: the points are born now). */
@@ -327,12 +333,14 @@ export class PointsSolver {
     const set = (k: number, ...v: number[]) => {
       for (let j = 0; j < 4; j++) f[o + k * 4 + j] = v[j] ?? 0;
     };
-    set(0, dt, i * dt, s.floorOn ? 1 : 0, s.floorY);
+    // periodic fountain: time, births and the swirl blend all follow the step's position in the loop
+    const loop = s.loopSteps ? loopStep(s, i) : null;
+    set(0, dt, (loop ? loop.j : i) * dt, s.floorOn ? 1 : 0, s.floorY);
     set(1, s.bounce, s.friction, s.gravity, s.drag);
     set(2, s.wind[0], s.wind[1], s.wind[2], s.swirl);
     set(3, 1 / Math.max(1e-3, s.swirlSize), s.swirlChange, s.vortex, s.vortexAt[0]);
     set(4, s.vortexAt[1], s.attractAt[0], s.attractAt[1], s.attractAt[2]);
-    set(5, s.attract, s.fadeOut ? 1 : 0, Math.max(1e-6, s.rate), s.life);
+    set(5, s.attract, s.fadeOut ? 1 : 0, loop ? loopBirths(s) / (s.loopSteps! * dt) : Math.max(1e-6, s.rate), s.life);
     set(6, s.lifeSpread, s.speed, s.randomSpeed, s.size);
     set(7, s.color[0], s.color[1], s.color[2], s.color[3]);
     set(8, s.fountain[0], s.floorY + 0.02, s.fountain[1], s.fountain[2]);
@@ -347,17 +355,17 @@ export class PointsSolver {
     u[r] = (s.seed >>> 0) || 0;
     u[r + 1] = s.born === 'rate' ? 1 : 0;
     u[r + 2] = flags;
-    u[r + 3] = 0;
+    u[r + 3] = loop ? loop.base : 0;
     const c = this.fieldTex ? this.fieldGeom : null;
     set(11, c ? c.cell : 1, Math.max(0, s.thickness), Math.max(0, Math.min(1, s.grip)), s.leave ? 1 : 0);
     set(12, c ? c.gw : 1, c ? c.gh : 1, c ? c.halfW : 1, c ? c.halfH : 1);
     const pull = this.shapeTex && this.pullAt ? Math.max(0, Math.min(1, this.pullAt(i))) : 0;
-    set(13, pull, shapeOmega(s.shapeSnap), 0, 0);
+    set(13, pull, shapeOmega(s.shapeSnap), loop ? loop.swirlX : 0, loop ? loop.swirlY : 0);
     const w = o + 14 * 4;
     u[w] = this.shapeTex ? this.shape!.count : 0;
     u[w + 1] = this.shapeTex ? this.shape!.width : 1;
-    u[w + 2] = 0;
-    u[w + 3] = 0;
+    u[w + 2] = loop ? loop.per : 0;
+    u[w + 3] = loop ? loop.phase : 0;
     const sl = this.slowTex ? this.slow : null;
     set(15, sl ? sl.gw : 1, sl ? sl.gh : 1, sl ? sl.halfW : 1, sl ? sl.halfH : 1);
     set(16, sl ? sl.cell : 1, sl ? Math.max(0, Math.min(1, s.slowHold)) : 0, sl ? 3 * sl.cell : 0, 0);
@@ -367,7 +375,7 @@ export class PointsSolver {
   private recordBirth(enc: GPUCommandEncoder, slot: number): void {
     const [x, y] = dispatchSize(this.cap);
     const pass = enc.beginComputePass({ label: 'points-sim birth' });
-    pass.setPipeline(pipeline(this.device, 'birth', BIRTH));
+    pass.setPipeline(this.birthPipeline());
     pass.setBindGroup(0, this.birthGroups[slot]);
     pass.dispatchWorkgroups(x, y);
     pass.end();
@@ -387,7 +395,11 @@ export class PointsSolver {
         const i = this.step + j;
         let a = 0;
         let b = 0;
-        if (this.spec.born === 'rate' && !(this.movingEmitter && !this.em?.count)) [a, b] = birthWindow(this.spec, i);
+        // a followed source with nothing in it yet gives no births (in either way of counting them)
+        if (!(this.movingEmitter && !this.em?.count)) {
+          if (this.spec.loopSteps) ({ a, b } = loopStep(this.spec, i));
+          else if (this.spec.born === 'rate') [a, b] = birthWindow(this.spec, i);
+        }
         this.writeSlice(j, i, a, b, 0);
         if (b > a) this.recordBirth(enc, j);
         const pass = enc.beginComputePass({ label: 'points-sim step' });
@@ -404,21 +416,59 @@ export class PointsSolver {
     this.stepMs += performance.now() - t0;
   }
 
-  /** Copy position, colour and velocity into the output textures (they must be `width` x `rows` rgba32float). */
-  copyToTextures(t: PointsGpuTextures): void {
-    const enc = this.device.createCommandEncoder({ label: 'points-sim output' });
-    const bytesPerRow = this.rows > 1 ? this.width * 16 : undefined;
-    const size = [this.width, this.rows, 1];
-    const one = (buf: GPUBuffer, tex: GPUTexture) => enc.copyBufferToTexture({ buffer: buf, bytesPerRow, rowsPerImage: this.rows }, { texture: tex }, size);
-    one(this.pos, t.pos);
-    one(this.col, t.col);
-    if (t.vel) one(this.vel, t.vel);
+  private blend: { pos: GPUBuffer; col: GPUBuffer; vel: GPUBuffer; uni: GPUBuffer; groups: GPUBindGroup[]; from: PointsSnapshot | null } | null = null;
+
+  /**
+   * Make the dissolved picture of this state toward `from` (the copy of frame 0, made with `snapshot(true)`) at position `u` (0..1) of
+   * the seam window, in buffers of its own; the simulation's state is not touched. `copyToTextures(t, true)` and `readPacked(true)` give it.
+   */
+  dissolve(from: PointsSnapshot, u: number): void {
+    const bytes = Math.max(16, this.cap * 16);
+    const pipes = [pipeline(this.device, 'blend', BLEND), pipeline(this.device, 'blend-velocity', BLEND, 'velocity')];
+    let b = this.blend;
+    if (!b) {
+      const mk = (label: string) => this.alloc.create({ label: `points-sim seam ${label}`, size: bytes, usage: store() });
+      const uni = this.alloc.create({ label: 'points-sim seam uniforms', size: BLEND_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+      b = this.blend = { pos: mk('pos'), col: mk('col'), vel: mk('vel'), uni, groups: [], from: null };
+    }
+    if (b.from !== from) {
+      const buffers = [b.uni, this.pos, this.col, from.pos, from.col, b.pos, b.col, this.vel, from.vel, b.vel];
+      b.groups = [[0, 1, 2, 3, 4, 5, 6], [0, 7, 8, 9]].map((list, i) => this.device.createBindGroup({ layout: pipes[i].getBindGroupLayout(0), entries: list.map((binding) => ({ binding, resource: { buffer: buffers[binding] } })) }));
+      b.from = from;
+    }
+    const data = new ArrayBuffer(BLEND_BYTES);
+    new Uint32Array(data).set([this.cap, this.spec.seed >>> 0]);
+    new Float32Array(data)[2] = u;
+    this.device.queue.writeBuffer(b.uni, 0, data);
+    const enc = this.device.createCommandEncoder({ label: 'points-sim seam' });
+    const pass = enc.beginComputePass({ label: 'points-sim seam' });
+    const [x, y] = dispatchSize(this.cap);
+    pipes.forEach((pipe, i) => {
+      pass.setPipeline(pipe);
+      pass.setBindGroup(0, b.groups[i]);
+      pass.dispatchWorkgroups(x, y);
+    });
+    pass.end();
     this.device.queue.submit([enc.finish()]);
   }
 
-  snapshot(): PointsSnapshot {
+  /** Copy position, colour and velocity into the output textures (they must be `width` x `rows` rgba32float). `blended`: the dissolved ones. */
+  copyToTextures(t: PointsGpuTextures, blended = false): void {
+    const enc = this.device.createCommandEncoder({ label: 'points-sim output' });
+    const from = blended && this.blend ? this.blend : this;
+    const bytesPerRow = this.rows > 1 ? this.width * 16 : undefined;
+    const size = [this.width, this.rows, 1];
+    const one = (buf: GPUBuffer, tex: GPUTexture) => enc.copyBufferToTexture({ buffer: buf, bytesPerRow, rowsPerImage: this.rows }, { texture: tex }, size);
+    one(from.pos, t.pos);
+    one(from.col, t.col);
+    if (t.vel) one(from.vel, t.vel);
+    this.device.queue.submit([enc.finish()]);
+  }
+
+  /** A copy of the whole state. `readable`: the blend over the loop seam can read it (the copy of frame 0). */
+  snapshot(readable = false): PointsSnapshot {
     const bytes = this.cap * 16;
-    const mk = (label: string) => this.alloc.create({ label: `points-sim checkpoint ${label}`, size: Math.max(16, bytes), usage: GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
+    const mk = (label: string) => this.alloc.create({ label: `points-sim checkpoint ${label}`, size: Math.max(16, bytes), usage: GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST | (readable ? GPUBufferUsage.STORAGE : 0) });
     const snap = { pos: mk('pos'), vel: mk('vel'), col: mk('col'), meta: mk('meta'), step: this.step };
     const enc = this.device.createCommandEncoder({ label: 'points-sim checkpoint' });
     enc.copyBufferToBuffer(this.pos, 0, snap.pos, 0, bytes);
@@ -465,8 +515,9 @@ export class PointsSolver {
   }
 
   /** Cache form of the current picture: 12 bytes per slot (half floats x y z size, 8 bit rgba). */
-  async readPacked(): Promise<Uint32Array> {
-    return packState(this.device, this.alloc, this.pos, this.col, this.cap);
+  async readPacked(blended = false): Promise<Uint32Array> {
+    const from = blended && this.blend ? this.blend : this;
+    return packState(this.device, this.alloc, from.pos, from.col, this.cap);
   }
 
   dispose(): void {
@@ -491,6 +542,8 @@ export class PointsSolver {
       else this.slowTex.destroy();
     }
     this.slowTex = null;
+    if (this.blend) for (const b of [this.blend.pos, this.blend.col, this.blend.vel, this.blend.uni]) this.alloc.destroy(b);
+    this.blend = null;
     for (const b of [this.pos, this.vel, this.col, this.meta, this.emP, this.emN, this.emC, this.uni]) this.alloc.destroy(b);
   }
 }

@@ -272,3 +272,123 @@ describe('a catch on disk', () => {
     expect(unpackCatch(packCatch(e))!.count).toBe(0);
   });
 });
+
+describe('known height', () => {
+  const H_TRUE = 1.8;
+  const D = 5;
+  type Scene = { camera: CameraValue; input: (over?: Partial<CaptureInput>) => CaptureInput; view: ReturnType<typeof viewSetup> };
+  /**
+   * A person of height H_TRUE: an upright oval standing `D` away (horizontally) from the camera, `side` metres off its middle, rasterised on
+   * the sample grid through the camera and eroded like the node's mask. `relief` adds a bulge towards the camera to a relative depth.
+   */
+  function person(camera: CameraValue, side = 0, relief = 0): Scene {
+    const view = viewSetup(camera, W, H);
+    const k = camera.lensK ?? 0;
+    const flat = Math.hypot(view.fwd[0], view.fwd[2]);
+    const f: V = [view.fwd[0] / flat, 0, view.fwd[2] / flat];
+    const r: V = [-f[2], 0, f[0]];
+    const mid: V = [view.pos[0] + D * f[0] + side * r[0], view.pos[1] + D * view.fwd[1] / flat, view.pos[2] + D * f[2] + side * r[2]];
+    const step = 1;
+    const mask = new Float32Array(W * H);
+    const bulge = new Float32Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const ray = pixelRay(view, k, x + 0.5, y + 0.5);
+      const den = ray.dir[0] * f[0] + ray.dir[2] * f[2];
+      const t = (D - 0) / den;
+      const u = (ray.o[0] + t * ray.dir[0] - mid[0]) * r[0] + (ray.o[2] + t * ray.dir[2] - mid[2]) * r[2];
+      const v = ray.o[1] + t * ray.dir[1] - mid[1];
+      const q = (u / 0.35) ** 2 + (v / (H_TRUE / 2)) ** 2;
+      if (q <= 1) { mask[y * W + x] = 1; bulge[y * W + x] = 0.5 + relief * Math.sqrt(1 - q); }
+    }
+    const keep = keepSamples(mask, W, H);
+    const px: number[] = [], py: number[] = [], d: number[] = [];
+    for (let i = 0; i < W * H; i++) if (keep[i]) { px.push((i % W) + 0.5); py.push(Math.floor(i / W) + 0.5); d.push(bulge[i]); }
+    return {
+      camera,
+      view,
+      input: (over = {}) => ({ camera, width: W, height: H, px: Float32Array.from(px), py: Float32Array.from(py), color: colours(px.length), step, depth: relief ? Float32Array.from(d) : null, placeBy: 'size', knownHeight: H_TRUE, ...over }),
+    };
+  }
+  /** Height (world y) and horizontal distance from the camera of the middle of the cloud. */
+  function measure(P: Float32Array, n: number, view: ReturnType<typeof viewSetup>) {
+    let lo = Infinity, hi = -Infinity;
+    const ds: number[] = [];
+    const flat = Math.hypot(view.fwd[0], view.fwd[2]);
+    for (let i = 0; i < n; i++) {
+      lo = Math.min(lo, P[i * 3 + 1]);
+      hi = Math.max(hi, P[i * 3 + 1]);
+      ds.push(((P[i * 3] - view.pos[0]) * view.fwd[0] + (P[i * 3 + 2] - view.pos[2]) * view.fwd[2]) / flat);
+    }
+    ds.sort((a, b) => a - b);
+    return { height: hi - lo, distance: ds[n >> 1] };
+  }
+  const level = cam({ position: [0, 1, -4], target: [0, 1, 0], roll: 0, shift: [0, 0] });
+  const tilted = cam({ position: [0, 3, -4], target: [0, 3 - 4 * Math.tan((20 * Math.PI) / 180), 0], roll: 0, shift: [0, 0] });
+  const cases: [string, CameraValue, number][] = [['level', level, 0], ['tilted 20 degrees', tilted, 0], ['off centre', level, 1.1], ['tilted and off centre', tilted, -1]];
+
+  for (const [name, camera, side] of cases) {
+    it(`puts a person at the true height and distance: ${name}, flat mask`, () => {
+      const s = person(camera, side);
+      const out = capturePoints(s.input({ distance: 4.5 }));
+      expect(out.how).toBe('size');
+      const got = measure(out.P, out.count, s.view);
+      // the cloud is one sample short at each end of the thing (the mask erode): padded back in
+      const sample = out.angle * D;
+      expect(Math.abs(got.height + 3 * sample - H_TRUE) / H_TRUE).toBeLessThan(0.02);
+      expect(Math.abs(got.distance - D) / D).toBeLessThan(0.04);
+      for (let i = 0; i < out.count; i += 97) expect(Math.abs(out.size[i] - out.angle * dist(out.P, i, s.view.pos as V)) / out.size[i]).toBeLessThan(0.001);
+    });
+    it(`puts a person at the true height and distance: ${name}, relative depth`, () => {
+      const s = person(camera, side, 0.3);
+      const out = capturePoints(s.input({ depthAmount: 0.5 }));
+      expect(out.how).toBe('size');
+      const got = measure(out.P, out.count, s.view);
+      expect(Math.abs(got.height + 3 * out.angle * D - H_TRUE) / H_TRUE).toBeLessThan(0.02);
+      expect(Math.abs(got.distance - D) / D).toBeLessThan(0.06);
+    });
+  }
+
+  it('does not depend on the Distance setting', () => {
+    const s = person(level, 0, 0.3);
+    const a = capturePoints(s.input({ distance: 2 }));
+    const b = capturePoints(s.input({ distance: 9 }));
+    expect(b.count).toBe(a.count);
+    for (let i = 0; i < a.count * 3; i += 101) expect(b.P[i]).toBeCloseTo(a.P[i], 3);
+  });
+
+  it('looking straight down measures along the camera up axis', () => {
+    const down = cam({ position: [0, 5, -0.01], target: [0, 0, 0], roll: 0, shift: [0, 0] });
+    const g = grid(down);
+    const out = capturePoints(base(down, g, { placeBy: 'size', knownHeight: 2 }));
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < out.count; i++) {
+      const u = out.P[i * 3] * g.view.up[0] + out.P[i * 3 + 1] * g.view.up[1] + out.P[i * 3 + 2] * g.view.up[2];
+      lo = Math.min(lo, u);
+      hi = Math.max(hi, u);
+    }
+    expect(Math.abs(hi - lo + 3 * out.angle * dist(out.P, 0, g.view.pos as V) - 2) / 2).toBeLessThan(0.02);
+  });
+
+  it('leaves depth in room units and an orthographic camera alone', () => {
+    const c = cam();
+    const g = grid(c);
+    const t = Float32Array.from({ length: g.n }, (_, i) => lumpy(i, g.n));
+    const room = { depth: t, depthKind: 'room' as const };
+    expect(capturePoints(base(c, g, { ...room, placeBy: 'size', knownHeight: 9 }))).toEqual(capturePoints(base(c, g, room)));
+    const o = cam({ projection: 'orthographic', orthoSize: 4, roll: 0, shift: [0, 0], position: [0, 1, -6], target: [0, 1, 0], ground: 0 });
+    const go = grid(o);
+    expect(capturePoints(base(o, go, { placeBy: 'size', knownHeight: 9 }))).toEqual(capturePoints(base(o, go, {})));
+  });
+
+  it('a zero or broken height falls back to the distance rule', () => {
+    const c = cam({ ground: 0 });
+    const g = grid(c);
+    const want = capturePoints(base(c, g, { placeBy: 'distance' }));
+    for (const knownHeight of [0, NaN, -1]) {
+      const out = capturePoints(base(c, g, { placeBy: 'size', knownHeight }));
+      expect(out.how).toBe('distance');
+      expect(out.count).toBe(want.count);
+      expect(worst(out.P, Array.from({ length: g.n }, (_, i) => [want.P[i * 3], want.P[i * 3 + 1], want.P[i * 3 + 2]] as V), g)).toBeLessThan(0.01);
+    }
+  });
+});

@@ -412,3 +412,33 @@ describe('freeze-to-points: looking from another side', () => {
     expect(liveViews.get('fz')!.camera!.position).toEqual([0, 0, -4.5]);
   });
 });
+
+describe('freeze-to-points: known height', () => {
+  beforeEach(() => clearFreezeMemo());
+
+  it('Place by is in the main list; Real height shows with Known height, Distance then hides', () => {
+    const p = def.params as Record<string, { advanced?: boolean; visibleIf?: (v: Record<string, unknown>) => boolean }>;
+    expect(p.placeBy.advanced).toBeUndefined();
+    expect(p.knownHeight.visibleIf!({ placeBy: 'auto' })).toBe(false);
+    expect(p.knownHeight.visibleIf!({ placeBy: 'auto', __wired: ['knownHeight'] })).toBe(true);
+    expect(p.knownHeight.visibleIf!({ placeBy: 'size' })).toBe(true);
+    expect(p.distance.visibleIf!({ placeBy: 'size' })).toBe(false);
+    expect(p.distance.visibleIf!({ placeBy: 'auto' })).toBe(true);
+  });
+
+  it('a frozen wall gets the given height, and a new height is caught again', { timeout: 240_000 }, async () => {
+    const t = await harness();
+    const src = t.source(t.solid(64, 64, [200, 100, 50, 255]));
+    const run = async (extra: Record<string, unknown>) => {
+      const g = graph([['s', src, {}], ['fz', 'freeze-to-points', { moments: [0], detail: 3000, ...extra }]], [['s', 'out', 'fz', 'image']]);
+      const pts = (await t.evalGraph(g, 'fz', { port: 'points' })) as PointsValue;
+      let lo = Infinity, hi = -Infinity;
+      for (let i = 0; i < pts.count; i++) { lo = Math.min(lo, pts.P[i * 3 + 1]); hi = Math.max(hi, pts.P[i * 3 + 1]); }
+      return hi - lo + 3 * pts.attrs.size.data[0];
+    };
+    expect(await run({ placeBy: 'size', knownHeight: 1 })).toBeCloseTo(1, 1);
+    expect(await run({ placeBy: 'size', knownHeight: 3 })).toBeCloseTo(3, 1);
+    // the default ignores Real height
+    expect(await run({ knownHeight: 9 })).toBeCloseTo(await run({}), 5);
+  });
+});

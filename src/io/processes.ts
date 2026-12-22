@@ -20,6 +20,7 @@
  *    back by a run with the same signature and is dropped when the job finishes or is cancelled. Jobs without it restart from zero.
  *  - While the page is hidden background jobs wait at their next `yield()` (on a phone every job does); they go on when it is shown.
  */
+import { clockOf } from '../engine/lib/clock';
 import type { Registry } from '../engine/define';
 import { resolveNodeParams, type Engine, type EvalRequest, type EvalResult } from '../engine/engine';
 import type { Gpu } from '../engine/gpu/gpu';
@@ -811,6 +812,7 @@ export class ProcessRuntime implements ProcessApi {
       frames,
       duration: project.duration,
       loop: project.loop,
+      loopSeconds: clockOf(project).loopSeconds,
       canvas: { width: project.width, height: project.height },
       item: { index: item, count: itemCount, dependent: itemCount > 1 && this.dependsOnItem(flatGraph, node, nodeId, liveGraph) },
       signature,
@@ -856,6 +858,7 @@ export class ProcessRuntime implements ProcessApi {
         });
         const handle: ProcessPull = {
           value: res.value,
+          ...(res.varies ? { varies: true } : {}),
           errors: res.errors,
           release: () => {
             if (open.delete(handle)) gate.drop(res);
@@ -870,6 +873,7 @@ export class ProcessRuntime implements ProcessApi {
         const res = await gate.evaluateHeld({ graph: liveGraph(), node: nodeId, port: output, seconds, item: at?.item === undefined ? item : Math.min(Math.max(0, Math.floor(at.item)), itemCount - 1), itemCount, proxy: at?.proxy ?? 1, quality: at?.quality ?? 'final' });
         const handle: ProcessPull = {
           value: res.value,
+          ...(res.varies ? { varies: true } : {}),
           errors: res.errors,
           release: () => {
             if (open.delete(handle)) gate.drop(res);
