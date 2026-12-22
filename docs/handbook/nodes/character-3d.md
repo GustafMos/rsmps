@@ -65,5 +65,5 @@ A 3D character with bones that copies the movement of a body found in a camera o
 These templates use it. Open one and press play.
 
 - **Crumbling Statue** (template): A stone figure made of points stands for a second, then crumbles into a pile of sand. Swap the figure for any 3D object.
+- **Three-point light** (template): A character on a floor lit by a warm Key, a cool Fill and a Rim light from behind. Tap a lamp on the picture and drag it, also behind the figure.
 - **Camera motion capture** (template): A 3D character copies your moves. Stand back so your whole body shows, press play, and move. Swap the camera for a video to capture from a clip.
-- **Caped hero** (template): A 3D mannequin with a cape that hangs from its shoulders and flutters in the wind. Wire a Body Pose in to make the hero move.

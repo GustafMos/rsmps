@@ -38,6 +38,16 @@ export function materialUniforms(m: MaterialValue): Record<string, UniformValue>
   return { mBase: [...m.base, 1], mA: m.a, mB: m.b, mC: m.c, mD: m.d, mE: m.e, mF: m.f, skyT: [...m.skyTop, 1], skyH: [...m.skyHorizon, 1], skyB: [...m.skyBottom, 1] };
 }
 
+/** Materials that do not simply show their colour under a lamp: metal is mostly shine, glass only shine, and the glowing or painted looks ignore lamps (as in Raytraced). */
+const LAMP_SHARE: Partial<Record<MaterialValue['model'], string>> = {
+  pbr: 'gLamp = vec4f(alb * (1.0 - 0.6 * metal), 1.0);',
+  glass: 'gLamp = vec4f(0.0, 0.0, 0.0, 1.0);',
+  emissive: 'gLamp = vec4f(0.0);',
+  hologram: 'gLamp = vec4f(0.0);',
+  matcap: 'gLamp = vec4f(0.0);',
+  wire: 'gLamp = vec4f(0.0);',
+};
+
 /** The `alpha` multiplier a material contributes (opacity lives in `a.w`; per-pixel opacity is inside the generated shader). */
 export function materialWgsl(m: MaterialValue, opts: { mesh?: boolean; lightArgs?: boolean; through?: boolean } = {}): string {
   const mesh = !!opts.mesh;
@@ -48,6 +58,8 @@ export function materialWgsl(m: MaterialValue, opts: { mesh?: boolean; lightArgs
   // Mesh mode (rasterised models): `gMeshUv` = (2u - 1, 1 - 2v, has UVs) and the surface's tangent / bitangent (`gMeshT`, `gMeshB`) are
   // set by the caller. A model with UVs reads its maps through them; without UVs everything is the object-space (triplanar) path.
   if (mesh) lines.push('var<private> gMeshUv: vec3f;\nvar<private> gMeshT: vec3f;\nvar<private> gMeshB: vec3f;');
+  // What the caller lights with the scene's lamps: the surface's own colour (rgb, colour map included) and how much of a lamp's shine it shows (a).
+  if (mesh) lines.push('var<private> gLamp: vec4f;');
 
   // --- texture lookups ---------------------------------------------------------------------------------------------
   lines.push(`
@@ -241,6 +253,7 @@ fn ${lightArgs ? 'matShadeL' : 'matShade'}(base: vec3f, n0: vec3f, rd: vec3f, ao
   let diff = max(dot(n, L), 0.0) * sh;
   var col = vec3f(0.0);
   ${model}
+  ${mesh ? LAMP_SHARE[m.model] ?? 'gLamp = vec4f(alb, 1.0);' : ''}
   ${m.flags.emission ? `col += u.mB.rgb * u.mB.w${has('emissionMap') ? ' * tri_matEmit(pl, nl).rgb' : ''};` : ''}
   ${rimOn ? 'col += u.mC.rgb * u.mC.w * pow(1.0 - ndv, u.mF.x);' : ''}
   return vec4f(clamp(col, vec3f(0.0), vec3f(1.0)), alpha);

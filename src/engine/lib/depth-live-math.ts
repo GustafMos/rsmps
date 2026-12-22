@@ -4,9 +4,9 @@
  * The model's numbers are relative (their scale and offset float from picture to picture), and live there is no whole clip to
  * normalise over (lib/depth-ai-math.ts does that for AI Depth). So each new output is first fitted onto the one before it
  * (`alignAffine`), its robust range is taken in those shared coordinates, the range is eased towards it, and the result is
- * blended with the previous frame. The stored reference is rescaled to the eased range every time, so nothing drifts over hours.
+ * blended with the previous frame wherever nothing moved. The stored reference is rescaled to the eased range every time, so nothing drifts over hours.
  */
-import { alignAffine, blendFrames, normaliseDepth, RANGE_HEADROOM, robustRange, type DepthRange } from './depth-ai-math';
+import { alignAffine, normaliseDepth, RANGE_HEADROOM, robustRange, type DepthRange } from './depth-ai-math';
 
 /** What the next frame needs of this one. */
 export interface LivePast {
@@ -86,12 +86,20 @@ export function depthLine(fit: Pick<LiveFit, 'scale' | 'shift' | 'range'>): { ga
   return { gain: fit.scale * k, offset: (fit.shift - lo) * k };
 }
 
+/** A pixel whose depth moved by less than the first is flicker and is blended in full; by more than the second, something moved there and nothing of the past is kept. */
+export const MOVED = [0.05, 0.15] as const;
+/** The finished depth of one pixel: `now` blended with the last picture's, except where something moved (a blend there would leave a ghost of it behind). */
+export function settle(now: number, past: number, keep: number): number {
+  const x = Math.min(1, Math.max(0, (Math.abs(now - past) - MOVED[0]) / (MOVED[1] - MOVED[0])));
+  return now + (past - now) * keep * (1 - x * x * (3 - 2 * x));
+}
+
 export function steadyDepth(prev: LiveDepthState | null, raw: { data: Float32Array; width: number; height: number }, o: SteadyOptions): LiveDepthState {
   const { data, width, height } = raw;
   const fit = fitLive(prev, data, raw, o);
   const aligned = new Float32Array(data.length);
   for (let i = 0; i < data.length; i++) aligned[i] = fit.scale * data[i] + fit.shift;
-  let depth = normaliseDepth(aligned, fit.range);
-  if (fit.keep > 0) depth = blendFrames(depth, prev!.depth, fit.keep, new Float32Array(depth.length));
+  const depth = normaliseDepth(aligned, fit.range);
+  if (fit.keep > 0) for (let i = 0; i < depth.length; i++) depth[i] = settle(depth[i], prev!.depth[i], fit.keep);
   return { ref: fit.ref, depth, width, height, signature: o.signature, timeMs: o.timeMs };
 }

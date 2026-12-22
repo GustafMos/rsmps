@@ -65,6 +65,8 @@ import { ViewerFaderPanel } from './ViewerFaderPanel';
 import { StopMotionPanel } from './StopMotionPanel';
 import { SendToPanel } from './SendToPanel';
 import { PagePanel } from './PagePanel';
+import { STACK_ID } from '../../engine/lib/stack-layers';
+import { stackRowControls } from './StackLayerControls';
 import { SurfacesPanel } from './SurfacesPanel';
 import { ProjectorPointsPanel } from './ProjectorPointsPanel';
 import { ScreenWallPanel, WALL_NODE } from './ScreenWallPanel';
@@ -375,7 +377,7 @@ function NodePanel({ id }: { id: string }) {
         <div key={port} className="rs-insp__sec">
           <div className="rs-caps">{/^layers/i.test(d.label ?? '') ? d.label : `${isLayerType(d.type) ? 'Layers' : 'Inputs'}: ${d.label ?? port}`}</div>
           <p className="rs-insp__hint">{d.order === 'top-first' ? 'The top row is drawn on top, the bottom row sits underneath. Drag rows or use the arrows to reorder.' : 'Drag rows or use the arrows to reorder.'}</p>
-          <LayerList nodeId={id} port={port} type={d.type} variant="inspector" topFirst={d.order === 'top-first'} firstNote={d.firstNote} addLabel={d.addLabel} />
+          <LayerList nodeId={id} port={port} type={d.type} variant="inspector" topFirst={d.order === 'top-first'} firstNote={d.firstNote} addLabel={d.addLabel} controls={node.type === STACK_ID ? stackRowControls(node) : undefined} />
         </div>
       ))}
       {node.type === 'image-out' && <SendToPanel node={node} />}
@@ -392,7 +394,7 @@ function NodePanel({ id }: { id: string }) {
         def={def}
         wired={wired}
         pinned={pinned}
-        omit={showWheels ? new Set([...WHEEL_PARAM_KEYS, 'sendTo'].filter((k) => !wired.has(k))) : node.type === 'image-out' ? new Set(['sendTo']) : node.type === 'projection-map' ? new Set(['surfaces', 'selected']) : node.type === WALL_NODE ? new Set(['screens']) : undefined}
+        omit={showWheels ? new Set([...WHEEL_PARAM_KEYS, 'sendTo'].filter((k) => !wired.has(k))) : node.type === 'image-out' ? new Set(['sendTo']) : node.type === 'projection-map' ? new Set(['surfaces', 'selected']) : node.type === WALL_NODE ? new Set(['screens']) : node.type === STACK_ID ? new Set(['layers']) : undefined}
         onSelectSource={(port) => { const e = wired.get(port); if (e) ed.select([e.from.node]); }}
         label={(port) => {
           const e = wired.get(port);

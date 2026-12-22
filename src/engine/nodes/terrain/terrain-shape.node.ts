@@ -9,15 +9,16 @@ const SHAPES: Record<string, string> = {
   plateau: 'Flat-topped hill',
   valley: 'Valley',
   ramp: 'Ramp',
+  flat: 'Flat ground',
 };
-const SHAPE_ID: Record<string, number> = { mountain: 0, volcano: 1, crater: 2, island: 3, plateau: 4, valley: 5, ramp: 6 };
+const SHAPE_ID: Record<string, number> = { mountain: 0, volcano: 1, crater: 2, island: 3, plateau: 4, valley: 5, ramp: 6, flat: 7 };
 
 /** Terrain Shape: one smooth landform to build with (a single mountain, a volcano, a crater...). */
 export default defineNode({
   id: 'terrain-shape',
   title: 'Terrain Shape',
   category: 'terrain',
-  description: 'One smooth landform: a mountain, volcano, crater, island, flat-topped hill, valley or ramp. Use it on its own or as the base you add detail to.',
+  description: 'One smooth landform: a mountain, volcano, crater, island, flat-topped hill, valley, ramp or flat ground. Use it on its own or as the base you add detail to.',
   guide: {
     does: 'Makes one clean landform you choose, with no bumps, so you can place it exactly where you want it.',
     steps: [
@@ -38,6 +39,7 @@ export default defineNode({
     posX: { type: 'number', default: 0.5, min: -1, max: 2, step: 0.01, label: 'Position X', hint: '0 = left edge, 0.5 = middle, 1 = right edge.' },
     posY: { type: 'number', default: 0.5, min: -1, max: 2, step: 0.01, label: 'Position Y', hint: '0 = far edge, 0.5 = middle, 1 = near edge.' },
     softness: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Softness', hint: '0 = steep sides, 1 = gentle slopes.' },
+    ground: { type: 'number', default: 0.1, min: -0.3, max: 1.6, step: 0.01, label: 'Ground height', hint: 'How high the flat ground lies, to stamp shapes onto.', visibleIf: (p) => p.shape === 'flat' },
     ...TERRAIN_DETAIL_PARAM,
   },
   heavy: TERRAIN_HEAVY,
@@ -53,6 +55,7 @@ export default defineNode({
         radius: Math.max(0.01, (p.shapeSize as number) * 0.5),
         pos: [p.posX as number, p.posY as number],
         soft: p.softness as number,
+        ground: p.ground as number,
       },
       wgsl: /* wgsl */ `
 fn edge(x: f32, soft: f32) -> f32 {
@@ -81,6 +84,7 @@ fn height(uv: vec2f, px: vec2f) -> f32 {
     let bowl = (1.0 - smoothstep(0.6, 1.0, d)) * 0.28;
     return 0.32 + rim - bowl * (1.0 - d * d * 0.3);
   }
+  if (k == 7) { return u.ground; }
   if (k == 3) {
     let land = edge(d, s);
     let top = 1.0 - d * d * 0.35;

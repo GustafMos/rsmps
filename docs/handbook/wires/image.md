@@ -14,7 +14,7 @@ Most nodes in RSMPS pass pictures along. A mask also fits where a picture is wan
 
 A wire joins an output to an input of the same type. Sockets are colored by type, and the app refuses a wire that does not fit.
 
-## Nodes that make picture (321)
+## Nodes that make picture (325)
 
 - [MIDI to Points](../nodes/notes-to-points.md)
 - [Oscilloscope](../nodes/oscilloscope.md)
@@ -131,6 +131,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Hypercube](../nodes/hypercube.md)
 - [Image to 3D](../nodes/image-to-3d.md)
 - [Image to Splats](../nodes/image-to-splats.md)
+- [Light](../nodes/light-3d.md)
 - [Mandelbulb](../nodes/mandelbulb.md)
 - [Tracking Marker](../nodes/marker.md)
 - [3D Modeler](../nodes/modeler-3d.md)
@@ -180,13 +181,16 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Paint Out](../nodes/paint-out.md)
 - [Parallax](../nodes/parallax.md)
 - [Pick Layer](../nodes/pick-layer.md)
+- [Relight](../nodes/relight.md)
 - [Split Layers](../nodes/split-layers.md)
 - [AI Mask](../nodes/ai-mask.md)
 - [Despill](../nodes/despill.md)
 - [Person Mask](../nodes/person-mask.md)
 - [Color](../nodes/color.md)
+- [Group 3D](../nodes/group-3d.md)
 - [Jelly 3D](../nodes/jelly-3d.md)
 - [Noise Deform 3D](../nodes/lumpy-3d.md)
+- [Model Array](../nodes/model-array.md)
 - [Sculpt 3D](../nodes/sculpt-3d.md)
 - [Smooth 3D](../nodes/smooth-3d.md)
 - [Autotile](../nodes/autotile.md)
@@ -338,7 +342,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Camera Tracker](../nodes/track-camera.md)
 - [Transform](../nodes/transform.md)
 
-## Nodes that take picture (293)
+## Nodes that take picture (296)
 
 - [Oscilloscope](../nodes/oscilloscope.md)
 - [Outlines to Audio](../nodes/outlines-to-sound.md)
@@ -488,6 +492,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Paint Out](../nodes/paint-out.md)
 - [Parallax](../nodes/parallax.md)
 - [Pick Layer](../nodes/pick-layer.md)
+- [Relight](../nodes/relight.md)
 - [Split Layers](../nodes/split-layers.md)
 - [AI Mask](../nodes/ai-mask.md)
 - [Color Range](../nodes/color-range.md)
@@ -503,7 +508,9 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Subject Mask](../nodes/subject-mask.md)
 - [Average Color](../nodes/average-color.md)
 - [Color](../nodes/color.md)
+- [Group 3D](../nodes/group-3d.md)
 - [Jelly 3D](../nodes/jelly-3d.md)
+- [Model Array](../nodes/model-array.md)
 - [Output](../nodes/image-out.md)
 - [Autotile](../nodes/autotile.md)
 - [Batch Palette](../nodes/batch-palette.md)

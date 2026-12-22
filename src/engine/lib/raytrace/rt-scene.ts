@@ -12,7 +12,7 @@ import { buildTriangleBvh } from '../triangle-bvh';
 import { liquidSurface, liquidSurfaceCached } from './rt-liquid';
 import {
   RT_ATTR_BYTES, RT_ATTR_CORNER_BYTES, RT_INST, RT_INST_BYTES, RT_INST_CUTOUT, RT_INST_DOUBLE_SIDED, RT_INST_FLAT, RT_INST_FLIP,
-  RT_INST_CATCHER, RT_MATF_ABSORB, RT_INST_HAS_UV, RT_INST_HIDDEN, RT_INST_HAS_VERTEX_COLOR, RT_INST_UNLIT, RT_MAT, RT_MATF_DOUBLE_SIDED, RT_MATF_PLANAR, RT_MATF_TRIPLANAR, RT_MAT_BYTES, RT_MAT_EMISSIVE,
+  RT_INST_CATCHER, RT_INST_LAMP, RT_MATF_ABSORB, RT_INST_HAS_UV, RT_INST_HIDDEN, RT_INST_HAS_VERTEX_COLOR, RT_INST_UNLIT, RT_MAT, RT_MATF_DOUBLE_SIDED, RT_MATF_PLANAR, RT_MATF_TRIPLANAR, RT_MAT_BYTES, RT_MAT_EMISSIVE,
   RT_MAT_GLASS, RT_MAT_MATTE, RT_MAT_PBR, RT_MAT_SOFT, RT_MAX_TEXTURE_LAYERS, RT_NODE_BYTES, RT_NO_MAP, RT_STACK, RT_TRI_BYTES,
   rtI32, rtPackColor, rtPackNormal, rtU32,
   type RtMeshRange, type RtPacked, type RtTexture, type RtUnsupported,
@@ -32,7 +32,8 @@ const MAX_TEXTURE_BYTES_NOTE = 'too many pictures';
  *   liquid   a Liquid 3D: the tracer holds its surface as a mesh (rt-liquid.ts), water as glass and thick looks as a glossy surface.
  */
 export type RtRole = 'traced' | 'standIn' | 'over' | 'volume' | 'liquid';
-export function rtRole(q: Pick<ModelPart, 'material' | 'volume' | 'liquid'>): RtRole {
+export function rtRole(q: Pick<ModelPart, 'material' | 'volume' | 'liquid' | 'light'>): RtRole {
+  if (q.light) return 'over'; // a lamp has nothing to trace: it is in the lights list
   if (q.liquid) return 'liquid';
   if (q.volume) return 'volume';
   const model = q.material && !q.material.pictureOnly ? q.material.model : '';
@@ -473,6 +474,7 @@ export function packScene(realParts: readonly ModelPart[], opts: PackOptions = {
     if (q.mesh.hasColors && !override) flags |= RT_INST_HAS_VERTEX_COLOR;
     if (inv.det < 0) flags |= RT_INST_FLIP;
     if (q.catcher) flags |= RT_INST_CATCHER;
+    if (q.lampBody) flags |= RT_INST_LAMP;
     if (rtRole(q) === 'standIn') flags |= RT_INST_HIDDEN;
     // per-material decisions live in the materials (cut-off, two-sided); these two bits only say "some material of this part does"
     for (let k = 0; k < set.count; k++) {
@@ -482,6 +484,8 @@ export function packScene(realParts: readonly ModelPart[], opts: PackOptions = {
     }
     const tc = q.tint && q.tint.mode === 'tint' ? q.tint.color : null;
     const itint: [number, number, number, number] = q.catcher ? [1, 1, 1, q === groundPart ? Math.min(1, Math.max(0, g!.strength)) : 1] : tc ? [srgbToLin(tc[0]), srgbToLin(tc[1]), srgbToLin(tc[2]), tc[3]] : q.tint?.mode === 'override' ? [1, 1, 1, 1] : [1, 1, 1, 1];
+    // a copy's own shade (`ModelPart.vary`) multiplies whatever colour the material record ends up with
+    if (q.vary && !q.catcher) for (let k = 0; k < 3; k++) itint[k] *= srgbToLin(q.vary[k]);
     const M = q.matrix;
     const toScene = [M[0], M[4], M[8], M[12], M[1], M[5], M[9], M[13], M[2], M[6], M[10], M[14]];
     // scene-space box of the mesh box

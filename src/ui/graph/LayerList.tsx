@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, type DragEvent, type ReactNode } from 'react';
 import { wiresInto } from '../../engine/graph';
 import type { SocketType } from '../../engine/types';
 import { KIND_INFO } from '../../engine/families';
@@ -11,7 +11,7 @@ import { shallowArrayEqual } from '../store/createStore';
  * Every wire into a `multi` input as its own row. An input marked `order: 'top-first'` (a layer stack) lists the top layer
  * first, like a layer panel, labelled Top / 2 / Bottom; others keep wire order, numbered 1, 2, 3. In the graph each row owns a socket so wires end at their row.
  */
-export function LayerList({ nodeId, port, type, variant, topFirst = false, firstNote, addLabel, title }: { nodeId: string; port: string; type: SocketType; variant: 'node' | 'inspector'; topFirst?: boolean; firstNote?: string; addLabel?: string; title?: string }) {
+export function LayerList({ nodeId, port, type, variant, topFirst = false, firstNote, addLabel, title, controls }: { nodeId: string; port: string; type: SocketType; variant: 'node' | 'inspector'; topFirst?: boolean; firstNote?: string; addLabel?: string; title?: string; controls?: (wire: number) => { hidden: boolean; node: ReactNode } }) {
   const { ed, io } = useApp();
   const edges = useEd((s) => wiresInto(s.level, nodeId, port), shallowArrayEqual);
   const names = useEd(
@@ -48,19 +48,9 @@ export function LayerList({ nodeId, port, type, variant, topFirst = false, first
         const e = edges[k];
         const first = r === 0;
         const last = r === n - 1;
-        return (
-          <div
-            key={e.id}
-            className="rs-layer"
-            data-nodrag
-            draggable={big}
-            onDragStart={() => (dragFrom.current = k)}
-            onDragOver={(ev) => big && ev.preventDefault()}
-            onDrop={() => {
-              if (dragFrom.current !== null && dragFrom.current !== k) move(dragFrom.current, k - dragFrom.current);
-              dragFrom.current = null;
-            }}
-          >
+        const extra = big ? controls?.(k) : undefined;
+        const head = (
+          <>
             {!big && <span className={`rs-sock rs-sock--in rs-sock--${type}`} data-sock data-node={nodeId} data-port={port} data-dir="in" data-type={type} data-mark={KIND_INFO[type]?.mark} data-slot={k} />}
             <span className="rs-layer__idx rs-num" title={label}>{label}</span>
             <button className="rs-layer__name" title={`Select ${names[k]}`} onClick={() => ed.select([e.from.node])}>
@@ -71,7 +61,27 @@ export function LayerList({ nodeId, port, type, variant, topFirst = false, first
               <button title="Move down" disabled={last} onClick={() => move(k, -up)}><Icon name="chevronDown" size={12} /></button>
               <button title="Disconnect" onClick={() => ed.disconnect(e.id)}><Icon name="close" size={12} /></button>
             </span>
+          </>
+        );
+        const drag = {
+          draggable: big,
+          onDragStart: () => (dragFrom.current = k),
+        };
+        const drop = {
+          onDragOver: (ev: DragEvent) => big && ev.preventDefault(),
+          onDrop: () => {
+            if (dragFrom.current !== null && dragFrom.current !== k) move(dragFrom.current, k - dragFrom.current);
+            dragFrom.current = null;
+          },
+        };
+        // With per-layer controls only the title line drags, so that dragging a slider never drags the row.
+        return extra ? (
+          <div key={e.id} className={`rs-layercard${extra.hidden ? ' is-hidden' : ''}`} data-nodrag {...drop}>
+            <div className="rs-layer" {...drag}>{head}</div>
+            {extra.node}
           </div>
+        ) : (
+          <div key={e.id} className="rs-layer" data-nodrag {...drag} {...drop}>{head}</div>
         );
       })}
       {!big && !topFirst && dropRow}

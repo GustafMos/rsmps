@@ -16,8 +16,9 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 
 - [Material](../nodes/material.md)
 
-## Nodes that take material (18)
+## Nodes that take material (19)
 
+- [Terrain to Mesh](../nodes/terrain-model.md)
 - [3D Array](../nodes/array-3d.md)
 - [3D Boolean](../nodes/boolean-3d.md)
 - [Coating](../nodes/coating.md)

@@ -28,6 +28,12 @@ export interface StampSettings {
   heightOffset: number;
   /** Which surface is drawn into the land. */
   side: 'top' | 'bottom';
+  /**
+   * The model stands where it is in its own units (Size and Height offset are then not used): `width` of them span the land, `height`
+   * of them go from height 0 to height 1, and its y = 0 is at height `zero`. +Z is the far side, as in Terrain 3D; Turn is about the
+   * model's own middle line, as in a 3D Scene; x and z move it on top of that.
+   */
+  exact?: { width: number; height: number; zero: number };
 }
 
 export interface StampPlacement {
@@ -71,6 +77,30 @@ export function stampPlacement(parts: readonly ModelPart[], s: StampSettings, bo
   const c = Math.cos(ang) * k;
   const sn = Math.sin(ang) * k;
   const hk = STAMP_HEIGHT_PER_TILE * k;
+  const e = s.exact;
+  if (e) {
+    const ec = Math.cos(ang) / e.width;
+    const es = Math.sin(ang) / e.width;
+    const matrices = parts.map((part) => {
+      const m = part.matrix;
+      const row = (a: number) => [m[a], m[4 + a], m[8 + a], m[12 + a]];
+      const X = row(0), Y = row(1), Z = row(2);
+      const u = X.map((v, i) => ec * v + es * Z[i]);
+      u[3] += 0.5 + s.x;
+      const v = X.map((val, i) => es * val - ec * Z[i]);
+      v[3] += 0.5 + s.z;
+      const h = Y.map((val) => val / e.height);
+      h[3] += e.zero;
+      const out = new Array<number>(16).fill(0);
+      [u, h, v].forEach((r, ri) => r.forEach((val, ci) => { out[ci * 4 + ri] = val; }));
+      out[15] = 1;
+      return out;
+    });
+    const lo = e.zero + min[1] / e.height;
+    const reachU = Math.max(Math.abs(min[0]), Math.abs(max[0])), reachV = Math.max(Math.abs(min[2]), Math.abs(max[2]));
+    const r = Math.hypot(reachU, reachV) / e.width;
+    return { matrices, lo, hi: lo + Math.max(1e-6, (max[1] - min[1]) / e.height), footprint: { u0: 0.5 + s.x - r, v0: 0.5 + s.z - r, u1: 0.5 + s.x + r, v1: 0.5 + s.z + r } };
+  }
   const matrices = parts.map((part) => {
     const m = part.matrix;
     // scene X, Y, Z of a vertex as rows of 4 coefficients

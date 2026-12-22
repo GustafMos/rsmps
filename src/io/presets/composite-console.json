@@ -48,7 +48,8 @@
       "x": 780,
       "y": 0,
       "params": {
-        "preset": "consumer"
+        "preset": "consumer",
+        "motion": 0.5
       }
     },
     {

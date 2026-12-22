@@ -283,6 +283,12 @@ describe('share: link', () => {
     expect(JSON.parse(shareFileText(graph(), registry).text).kind).toBeUndefined();
   });
 
+  it('compact links keep a default whose missing value means something older (`absent`)', () => {
+    const g = graph({ edges: [], nodes: [{ id: 'w', type: 'liquid-3d', x: 0, y: 0, params: { thingsShape: 'real', amount: 1 } }, { id: 'm', type: 'material', x: 0, y: 0, params: { model: 'glass', seeThrough: true } }] });
+    const back = decodeShareLink(encodeShareLink(g, registry).payload, registry).graph;
+    expect(back.nodes.map((n) => n.params)).toMatchObject([{ thingsShape: 'real' }, { seeThrough: true }]);
+  });
+
   it('compact links drop default params (smaller than the file)', () => {
     const g = graph();
     const link = encodeShareLink(g, registry);

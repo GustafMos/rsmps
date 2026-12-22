@@ -6,11 +6,13 @@
 import { compact, smoothMesh, subdivideFaces, transformVerts, validMesh, type EditMesh, type Sel, type SelMode, type V3 } from '../mesh-edit';
 import { MESH_OPS, MeshOpError, type MeshOp, type MeshOpArg } from '../mesh-tools';
 import { mirror } from '../mesh-shapes';
-import { booleanMesh, booleansReady, type BooleanOp } from './booleans';
-import { HEAD_WORDS, MAX_DEPTH, RecipeError, isCall, parse, type Call, type Expr, type Pipe, type Pos, type Statement } from './parse';
+import { booleanMesh, booleansReady, extrudeUnion, type BooleanOp } from './booleans';
+import { HEAD_WORDS, LATER_WORDS, MAX_DEPTH, RecipeError, isCall, parse, type Call, type Expr, type Pipe, type Pos, type Statement } from './parse';
 import { SELECTOR_WORDS, SIDE_NORMALS, edgesAround, near, rimEdges, sharpEdges, sideFaces } from './select';
 import * as S from './shapes';
 import type { P2 } from './shapes';
+import * as F from './surfaces';
+import { MAX_TEXT_CHARS, TEXT_CHARS, textOutlines } from './text';
 import { closest } from './words';
 
 export const MAX_SOLID_FACES = 100_000;
@@ -47,7 +49,7 @@ const WHAT: Record<Value['kind'], string> = { number: 'a number', outline: 'a 2D
 export interface Param {
   name: string;
   /** size: above 0; num: any; int: whole; outline / path: a value; points: every remaining argument. */
-  type: 'size' | 'num' | 'int' | 'outline' | 'path' | 'points';
+  type: 'size' | 'num' | 'int' | 'outline' | 'path' | 'points' | 'text' | 'rest';
   default?: number;
   min?: number;
   max?: number;
@@ -75,6 +77,17 @@ export const SHAPES: Shape[] = [
   { word: 'slab', group: 'solid', params: [{ name: 'outline', type: 'outline' }, size('depth')], note: 'outline pushed along Z' },
   { word: 'lathe', group: 'solid', params: [{ name: 'outline', type: 'outline' }, int('steps', 32, 3, 256)], note: 'turned round Y, x>=0' },
   { word: 'pipe', group: 'solid', params: [size('r'), { name: 'path', type: 'path' }, int('sides', 12, 3, 64)], note: 'round tube; path ending at its start = loop' },
+  { word: 'sheet', group: 'solid', params: [{ name: 'outline', type: 'outline' }, size('thickness'), int('detail', 24, 4, 128)], note: 'flat in XZ, finely divided so it can bend' },
+  { word: 'sweep', group: 'solid', params: [{ name: 'outline', type: 'outline' }, { name: 'path', type: 'path' }, { name: 'twist', type: 'num', default: 0 }, { name: 'end', type: 'num', default: 1, min: 0.01, max: 100 }], note: 'outline along path, y up; end = size at the end' },
+  { word: 'loft', group: 'solid', params: [{ name: 'outline y outline y ...', type: 'rest' }], note: 'through outlines lying in XZ at rising heights' },
+  { word: 'blob', group: 'solid', params: [{ name: 'r x,y,z r x,y,z ...', type: 'rest' }], named: [{ name: 'blend', type: 'num', default: 0.3, min: 0, max: 2 }, { name: 'detail', type: 'int', default: 24, min: 6, max: 64 }], note: 'balls melted into one soft solid' },
+  {
+    word: 'ground',
+    group: 'solid',
+    params: [size('w'), size('d'), int('detail', 64, 8, 256), { name: 'height', type: 'num', default: 1, min: 0, max: 20 }, { name: 'scale', type: 'num', default: 1, min: 0.05, max: 20 }, int('seed', 1, 0, 9999), { name: 'cliff', type: 'num', default: 0, min: 0, max: 1 }, { name: 'edge', type: 'num', default: 0, min: 0, max: 1 }],
+    note: 'landscape block with hills; edge sinks the rim into a coast with sea level y=0; cliff = sheer ledged rock',
+  },
+  { word: 'text', group: 'solid', params: [{ name: '"words"', type: 'text' }, size('size'), size('depth')], named: [{ name: 'bold', type: 'num', default: 0.16, min: 0.02, max: 0.4 }], note: 'round letters standing in XY, size = capital height' },
   { word: 'rect', group: 'outline', params: [size('w'), size('h')], note: '' },
   { word: 'rrect', group: 'outline', params: [size('w'), size('h'), { name: 'r', type: 'num', min: 0 }], note: '' },
   { word: 'ellipse', group: 'outline', params: [size('w'), size('h'), int('n', 32, 3, 256)], note: '' },
@@ -95,6 +108,13 @@ export const SOLID_OPS: SolidOp[] = [
   { word: 'rot', params: 'rx ry rz', note: 'degrees about the origin, X then Y then Z' },
   { word: 'scale', params: 's | sx sy sz', note: 'about the origin' },
   { word: 'mirror', params: 'x|y|z', note: 'add the mirrored copy, welded on the plane' },
+  { word: 'ring', params: 'n [axis=y]', note: 'n copies turned evenly round that axis' },
+  { word: 'add', params: '(solid)', note: 'put another solid beside this one, both kept as they are' },
+  { word: 'bend', params: 'deg [from=] [to=] [axis=x]', note: 'curve upwards; only past from, straight after to; needs a finely divided shape: sheet, or subdivide all first' },
+  { word: 'curl', params: 'amount [axis=x]', note: 'concave across the width, edges rise by amount' },
+  { word: 'taper', params: 's', note: 'top is s times as wide' },
+  { word: 'twist', params: 'deg', note: 'turn the top against the bottom' },
+  { word: 'bump', params: 'amount scale [seed=1] [ridge=0]', note: 'noise lumps, ridge=1 sharp rock; subdivide all first' },
   { word: 'array', params: 'n dx dy dz', note: 'n copies, each moved on' },
   { word: 'cut', params: '(solid)', note: 'subtract' },
   { word: 'join', params: '(solid)', note: 'union' },
@@ -109,7 +129,7 @@ export const BOOLEAN_WORDS: string[] = ['cut', 'join', 'common'];
 export const recipeMeshOps = (): MeshOp[] => MESH_OPS.filter((o) => o.group !== 'select' && !SOLID_OPS.some((s) => s.word === o.id));
 export const hyphenWords = (): Set<string> => new Set(MESH_OPS.map((o) => o.id).filter((id) => id.includes('-')));
 
-const RESERVED = new Set([...HEAD_WORDS, ...SELECTOR_WORDS, 'true', 'false']);
+const RESERVED = new Set([...HEAD_WORDS.filter((w) => !LATER_WORDS.includes(w)), ...SELECTOR_WORDS, 'true', 'false']);
 
 // ---- running ---------------------------------------------------------------------------------------------------------------
 
@@ -134,6 +154,12 @@ function spend(env: Env, faces: number, p: Pos): void {
   if (env.work > MAX_WORK) fail('this recipe takes too much work; use fewer sides, copies or steps', p);
 }
 
+/** Time spent that does not show as faces (grids walked over). */
+function labour(env: Env, amount: number, p: Pos): void {
+  env.work += amount;
+  if (env.work > MAX_WORK) fail('this recipe takes too much work; use less detail', p);
+}
+
 const lookup = (env: Env, name: string, p: Pos): Value => env.vars.get(name) ?? unknown('name', name, [...env.vars.keys()], p);
 
 function value(env: Env, e: Expr): Value {
@@ -146,6 +172,7 @@ function value(env: Env, e: Expr): Value {
   if (e.t === 'ref') return lookup(env, e.name, e);
   if (e.t === 'tuple') return fail('a point (x,y) is only used in poly and path', e);
   if (e.t === 'edges') return fail('"edges:" picks edges; it is not a value', e);
+  if (e.t === 'str') return fail('text in quotes is only used by text', e);
   return { kind: 'number', n: number(env, e) };
 }
 
@@ -184,7 +211,7 @@ function makeShape(env: Env, c: Call): Value {
   const s = SHAPES.find((x) => x.word === c.word)!;
   const named: Record<string, number> = {};
   for (const n of c.named) {
-    const p = s.named?.find((x) => x.name === n.key) ?? fail(`${s.word} has no "${n.key}="; use: ${usage(s)}`, n);
+    const p = s.named?.find((x) => x.name === n.key) ?? s.params.find((x) => x.name === n.key && x.default !== undefined) ?? fail(`${s.word} has no "${n.key}="; use: ${usage(s)}`, n);
     named[n.key] = checked(env, p, n.value);
   }
   if (s.params[0].type === 'points') {
@@ -197,10 +224,23 @@ function makeShape(env: Env, c: Call): Value {
     if (pts.length > MAX_POINTS) fail(`${s.word} can have at most ${MAX_POINTS} points`, c);
     return dims === 3 ? { kind: 'path', pts: pts as V3[], round: named.round ?? null } : outline(pts as P2[], c);
   }
+  const made = (mesh: EditMesh, shading: 'flat' | 'soft' = 'flat'): Value => {
+    spend(env, mesh.f.length, c);
+    return { kind: 'solid', mesh, shading, last: null };
+  };
+  if (c.word === 'loft') return made(F.loft(layers(env, c)));
+  if (c.word === 'blob') {
+    const all = balls(env, c);
+    const detail = named.detail ?? 24;
+    labour(env, (detail ** 3 * all.length) / 100, c);
+    return made(F.blob(all, named.blend ?? 0.3, detail), 'soft');
+  }
   const required = s.params.filter((p) => p.default === undefined).length;
   if (c.args.length < required || c.args.length > s.params.length) fail(`${s.word} takes: ${usage(s)}`, c);
   const got: (number | Value)[] = s.params.map((p, i) => {
-    if (i >= c.args.length) return p.default!;
+    if (i >= c.args.length) return named[p.name] ?? p.default!;
+    if (named[p.name] !== undefined) fail(`"${p.name}" is given twice`, c);
+    if (p.type === 'text') return 0;
     if (p.type !== 'outline' && p.type !== 'path') return checked(env, p, c.args[i]);
     const v = value(env, c.args[i]);
     return v.kind === p.type ? v : fail(`${s.word} needs ${WHAT[p.type]} here, not ${WHAT[v.kind]}`, c.args[i]);
@@ -213,6 +253,32 @@ function makeShape(env: Env, c: Call): Value {
   /** Refuse before building something far over the limit. */
   const faces = (count: number) => count > MAX_SOLID_FACES && spend(env, count, c);
   switch (s.word) {
+    case 'sheet':
+      return made(F.sheet((got[0] as { pts: P2[] }).pts, n[1], n[2]));
+    case 'ground':
+      labour(env, n[2] * n[2] * 4, c);
+      return made(F.ground(n[0], n[1], { detail: n[2], height: n[3], scale: n[4], seed: n[5], cliff: n[6], edge: n[7] }));
+    case 'sweep': {
+      const path = got[1] as { pts: V3[]; round: number | null };
+      const shape = (got[0] as { pts: P2[] }).pts;
+      const { pts, closed } = pathPoints(path.pts, c);
+      const [turn, end] = [n[2], n[3]];
+      if (closed && end !== 1) fail('end= needs an open path', c);
+      let line = S.roundPath(pts, path.round ?? Math.max(...shape.map(([x, y]) => Math.hypot(x, y))) * 2, closed);
+      if (turn !== 0 || end !== 1) line = S.divide(closed ? [...line, line[0]] : line, Math.max(24, Math.ceil(Math.abs(turn) / 6))).slice(0, closed ? -1 : undefined);
+      faces(line.length * shape.length);
+      return made(S.sweep(shape, line, closed, turn, end) ?? fail('the path doubles back on itself', c));
+    }
+    case 'text': {
+      const e = c.args[0];
+      if (e.t !== 'str') return fail('text takes words in quotes first: text "HELLO" 10 2', e);
+      if (!e.value.trim()) fail('this text is empty', e);
+      if (e.value.length > MAX_TEXT_CHARS) fail(`text can have at most ${MAX_TEXT_CHARS} letters`, e);
+      const bad = [...e.value].find((ch) => !TEXT_CHARS.includes(ch));
+      if (bad) fail(`text has no letter "${bad}"; it knows A-Z a-z 0-9 . , : ! ? & ' - + / # and space`, e);
+      if (!booleansReady()) throw new NeedsBooleans();
+      return solid(extrudeUnion(textOutlines(e.value, n[1], named.bold ?? 0.16), n[2]) ?? fail('this text makes nothing', c));
+    }
     case 'box':
       return solid(S.box(n[0], n[1], n[2]));
     case 'cyl':
@@ -239,10 +305,7 @@ function makeShape(env: Env, c: Call): Value {
     }
     case 'pipe': {
       const path = got[1] as { pts: V3[]; round: number | null };
-      const pts = path.pts.filter((p, i) => i === 0 || Math.hypot(p[0] - path.pts[i - 1][0], p[1] - path.pts[i - 1][1], p[2] - path.pts[i - 1][2]) > 1e-6);
-      const closed = pts.length > 3 && Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1], pts[0][2] - pts[pts.length - 1][2]) <= 1e-6;
-      if (closed) pts.pop();
-      if (pts.length < 2) fail('a pipe needs two different points', c);
+      const { pts, closed } = pathPoints(path.pts, c);
       const bent = S.roundPath(pts, path.round ?? n[0] * 2, closed);
       faces(bent.length * n[2]);
       return solid(S.pipe(n[0], bent, n[2], closed) ?? fail('the path doubles back on itself', c));
@@ -259,12 +322,57 @@ function makeShape(env: Env, c: Call): Value {
   }
 }
 
+/** A path without repeated points; one that ends at its start is a loop. */
+function pathPoints(all: V3[], c: Call): { pts: V3[]; closed: boolean } {
+  const same = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) <= 1e-6;
+  const pts = all.filter((p, i) => i === 0 || !same(p, all[i - 1]));
+  const closed = pts.length > 3 && same(pts[0], pts[pts.length - 1]);
+  if (closed) pts.pop();
+  if (pts.length < 2) fail(`a ${c.word} needs two different points`, c);
+  return { pts, closed };
+}
+
+/** `loft o1 y1 o2 y2 ...` */
+function layers(env: Env, c: Call): { outline: P2[]; y: number }[] {
+  if (c.args.length < 4 || c.args.length % 2 || c.args.length > 64) fail('loft takes 2 to 32 pairs: outline height', c);
+  return Array.from({ length: c.args.length / 2 }, (_, i) => {
+    const o = value(env, c.args[i * 2]);
+    if (o.kind !== 'outline') return fail(`loft needs a 2D outline here, not ${WHAT[o.kind]}`, c.args[i * 2]);
+    return { outline: o.pts, y: number(env, c.args[i * 2 + 1]) };
+  }).map((l, i, all) => {
+    if (i && !(l.y > all[i - 1].y)) fail('loft heights must rise', c.args[i * 2 + 1]);
+    return l;
+  });
+}
+
+/** `blob r x,y,z ...` or `blob x,y,z,r ...` */
+function balls(env: Env, c: Call): F.Ball[] {
+  const out: F.Ball[] = [];
+  const nums = (e: Expr, n: number) => (e.t === 'tuple' && e.items.length === n ? e.items.map((x) => number(env, x)) : null);
+  for (let i = 0; i < c.args.length; i++) {
+    const four = nums(c.args[i], 4);
+    const three = !four && i + 1 < c.args.length ? nums(c.args[i + 1], 3) : null;
+    if (!four && !three) fail('blob takes balls written "r x,y,z" or "x,y,z,r"', c.args[i]);
+    const ball: F.Ball = four ? { c: [four[0], four[1], four[2]], r: four[3] } : { c: three as V3, r: number(env, c.args[i]) };
+    if (!(ball.r > 0)) fail('a ball radius must be more than 0', c.args[i]);
+    out.push(ball);
+    if (!four) i++;
+  }
+  if (!out.length || out.length > 64) fail('blob takes 1 to 64 balls', c);
+  return out;
+}
+
 /** Outlines are stored counter-clockwise; ones that cross themselves or have no area are refused. */
 function outline(pts: P2[], p: Pos): Value {
   const clean = pts.filter((q, i) => Math.hypot(q[0] - pts[(i + pts.length - 1) % pts.length][0], q[1] - pts[(i + pts.length - 1) % pts.length][1]) > 1e-7);
   const a = clean.length >= 3 ? S.area2(clean) : 0;
   if (Math.abs(a) < 1e-9) fail('this outline has no area', p);
-  if (S.selfCrossing(clean)) fail('this outline crosses itself', p);
+  const cross = S.selfCrossing(clean);
+  if (cross) {
+    const at = (q: P2) => `${Number(q[0].toFixed(3))},${Number(q[1].toFixed(3))}`;
+    const edge = (i: number) => `edge ${i + 1} (${at(clean[i])} to ${at(clean[(i + 1) % clean.length])})`;
+    fail(`this outline crosses itself: ${edge(cross[0])} crosses ${edge(cross[1])}`, p);
+  }
   return { kind: 'outline', pts: a < 0 ? clean.reverse() : clean };
 }
 
@@ -352,6 +460,16 @@ function solidStep(env: Env, v: Solid, c: Call): Solid {
     const both = at.some((x) => x > 1e-6) && at.some((x) => x < -1e-6);
     return done(tool(c, () => mirror(m, axis, flags.merge ?? true, flags.cut ?? both)).mesh, { last: null });
   }
+  if (c.word === 'ring') return ring(env, v, c);
+  if (c.word === 'add') {
+    noNamed();
+    if (c.args.length !== 1) fail('add takes one solid in brackets', c);
+    const other = value(env, c.args[0]);
+    if (other.kind !== 'solid') return fail(`add needs a solid, not ${WHAT[other.kind]}`, c.args[0]);
+    const points = m.v.length / 3;
+    return done({ v: [...m.v, ...other.mesh.v], f: [...m.f, ...other.mesh.f.map((f) => f.map((i) => i + points))] }, { last: null });
+  }
+  if (c.word === 'bend' || c.word === 'curl' || c.word === 'taper' || c.word === 'twist' || c.word === 'bump') return done(deform(env, m, c), c.word === 'bump' ? { last: null } : {});
   if (c.word === 'array') {
     noNamed();
     if (c.args.length !== 4) fail('array takes n dx dy dz', c);
@@ -396,6 +514,63 @@ function solidStep(env: Env, v: Solid, c: Call): Solid {
     return unknown('word', c.word, opWords(), c);
   }
   return meshStep(env, v, op, c);
+}
+
+const AXES = ['x', 'y', 'z'];
+
+/** The named and positional arguments of a step, checked against its list; missing optional ones stay undefined. */
+function stepArgs(env: Env, c: Call, params: Param[], required: number, axisName: boolean): { values: (number | undefined)[]; axis: number } {
+  const given = new Map<string, Expr>();
+  if (c.args.length > params.length + (axisName ? 1 : 0)) fail(`too many arguments for ${c.word}`, c);
+  c.args.forEach((a, i) => given.set(params[i]?.name ?? 'axis', a));
+  for (const n of c.named) {
+    if ((!params.some((p) => p.name === n.key) && !(axisName && n.key === 'axis')) || given.has(n.key)) fail(given.has(n.key) ? `"${n.key}" is given twice` : `${c.word} has no "${n.key}="`, n);
+    given.set(n.key, n.value);
+  }
+  const values = params.map((p, i) => {
+    const e = given.get(p.name);
+    if (!e && i < required) fail(`${c.word} takes: ${c.word} ${SOLID_OPS.find((o) => o.word === c.word)!.params}`, c);
+    return e ? checked(env, p, e) : p.default;
+  });
+  const a = given.get('axis');
+  const axis = a ? (a.t === 'ref' ? AXES.indexOf(a.name) : -1) : -2;
+  if (axis === -1) fail('axis must be x, y or z', a!);
+  return { values, axis };
+}
+
+function ring(env: Env, v: Solid, c: Call): Solid {
+  const got = stepArgs(env, c, [int('n', 1, 1, 360)], 1, true);
+  const n = got.values[0]!;
+  const axis = got.axis < 0 ? 1 : got.axis;
+  const m = v.mesh;
+  spend(env, n * m.f.length, c);
+  const points = m.v.length / 3;
+  const out: EditMesh = { v: [], f: [] };
+  for (let k = 0; k < n; k++) {
+    const deg: V3 = [0, 0, 0];
+    deg[axis] = (360 * k) / n;
+    const turn = rotation(deg);
+    for (let i = 0; i < points; i++) out.v.push(...turn([m.v[i * 3], m.v[i * 3 + 1], m.v[i * 3 + 2]]));
+    for (const f of m.f) out.f.push(f.map((i) => i + k * points));
+  }
+  return { ...v, mesh: out, last: null };
+}
+
+function deform(env: Env, m: EditMesh, c: Call): EditMesh {
+  const opt = (name: string): Param => ({ name, type: 'num' });
+  if (c.word === 'bend') {
+    const { values, axis } = stepArgs(env, c, [num('deg'), opt('from'), opt('to')], 1, true);
+    if (Math.abs(values[0]!) > 360) fail('bend takes -360 to 360 degrees', c);
+    return F.bend(m, axis < 0 ? 0 : axis, values[0]!, values[1], values[2]);
+  }
+  if (c.word === 'curl') {
+    const { values, axis } = stepArgs(env, c, [num('amount')], 1, true);
+    return F.curl(m, axis < 0 ? 0 : axis, values[0]!);
+  }
+  if (c.word === 'taper') return F.taper(m, stepArgs(env, c, [{ name: 's', type: 'num', min: 0.001, max: 100 }], 1, false).values[0]!);
+  if (c.word === 'twist') return F.twist(m, stepArgs(env, c, [num('deg')], 1, false).values[0]!);
+  const [amount, scale, seed, ridge] = stepArgs(env, c, [num('amount'), size('scale'), int('seed', 1, 0, 9999), int('ridge', 0, 0, 1)], 2, false).values;
+  return F.bump(m, amount!, scale!, seed!, ridge === 1);
 }
 
 /** Run a mesh tool, turning its plain sentence into an error at this word. */

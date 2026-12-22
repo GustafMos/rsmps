@@ -6,11 +6,44 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ### Changed
 - **One menu bar in the desktop app.** On Windows and Linux the second bar (File, Edit, View, Phone, Window, Help) above the app's own menus is gone. What only it had is now in the app's menus: zoom, full screen, reload and developer tools in View; Phone link and Quit in File; Documentation and Source code in File > Help. The keys are the same. On a Mac it is the other way round: the bar at the top of the screen now holds the app's full File, Edit and View, and the window has no second set.
+
+## [0.90.0-beta.49] - 2026-12-22
+
+Lamps for 3D scenes and for video, a new Scan back screen, and live sound that keeps moving in a loop.
+
+### Added
+- **Light** (new node): a lamp you wire into a 3D Scene or a Relight. Point, Spot, Area or Sun, with color, brightness, soft shadows and flicker. Use as many as you like (up to 24 count in one scene, 4 of them with shadows in the normal picture, all of them in Raytraced). Show lamp draws a glowing bulb or panel.
+- **Relight** (new node): new light on a video, photo or live camera, from its depth. Lamps shade the picture, cast shadows, and can stand behind a person for a rim of light. Original light turns the picture's own light down; Light in the air adds glow. An extra Light pass output gives the added light alone.
+- **Drag lamps on the picture.** Every Light that lights the viewed picture shows as a small sun. Drag it to move it, drag the arrow beside it (or pinch, or the wheel) to take it nearer or behind the subject. Spot, Area and Sun have a ring for where they aim.
+- One-step setups: **Relight this** on a camera, video or picture, **Add a light** and **Three-point light** on 3D Scene and Relight, **Light with lamps** on a 3D model.
+- Templates: **Relight a video** and **Three-point light**.
+- Scan back: **Try sample sheets** opens a ready photographed sheet, so you can try the screen without printing.
+- 3D Scene: **Sunlight** (0 = night, only your lamps) and **Light in the air** (the beam of a spot, glow around lamps).
+- **Smoke and fire take your lamps.** In a 3D Scene, smoke from Smoke & Fire 3D takes the color of each Light, is shaded by its own thickness and by models in the way, and thin smoke glows when the light is behind it.
+
+### Changed
+- **The CRT screens move.** CRT Display and CRT Basic have a Movement setting: a soft refresh band rolls down the tube, the brightness flickers slightly and the lines shake; CRT Display also gets signal grain. Refresh roll sets how strong the rolling band is; 0 switches it off and keeps the rest. Line jitter sets how much the lines shake; above about 0.6 the set starts to misbehave, with glitches that come and go: tearing, a bent top and a picture that rolls round and catches again (CRT Display also gets red and blue jumping apart and streaks of static). On CRT Display each of these glitches also has its own slider under Advanced, so you can layer them one by one; Contrast and Saturation moved to Advanced. New nodes start with it on. Saved projects stay still until you raise Movement. The Clean LCD look stays still.
 - Scan back is redesigned. First use is one calm card (Choose photos, Use my phone's camera, and quiet links for blank sheets, paper texture and how to print). After a scan the picture comes first: a large flip-book with a row of frames (tap one to see it, set how long a drawing is held under the row), and a settings column: Status, Timing, Export, Use it. Pages open by themselves only when one needs a fix. On a phone it is one column with the Export button docked at the bottom. Print next round opens in a dialog (a full-screen sheet on a phone), and Print settings, Replace all photos and Start over moved into the ... menu.
 - Exporting a scan gives the raw render by default: the frames as scanned, straightened, at the full detail of the photos, lossless, with nothing else applied. Choose Full scan or Printed size, and Even out lighting (removes room shadows, not your drawing) is a checkbox, ticked by default. Phone: the top bar on the scan screen shows the scan's name and no longer has a second Export button. Drawing only moved to Advanced. Cleaning up (paper, contrast, upscale) is the second step, Clean up in nodes, whose button is now called Export cleaned-up.
 
 ### Fixed
+- Live Depth no longer leaves ghost copies behind moving things. Steadiness now calms flicker only where nothing moves, so Relight, rain and smoke on live depth lose the rings around fast movement.
+- Lights: the handles on the picture follow a moving camera while it plays; in Relight a light far behind draws a soft rim round the subject, and strong colored lights keep their color instead of going white.
+- Smoke in a 3D Scene follows Sunlight (0 = no sun on the smoke), and glows when the sun is behind it. Smoke lit from the front or the side looks as before.
+- A Light no longer turns dark Materials nearly white: it lights the Material's own color and color map, as Raytraced does.
 - **Live sound no longer freezes in a loop.** With Loop on, a microphone drawn through Infinite Zoom, Echo or any other effect that looks back in time moved once per loop and then stood still, up to the whole length of the loop. It now follows the sound on every frame, and the older lines carry on over the loop point instead of being drawn again.
+- Text on highlighted buttons (the scan steps, timeline and inspector switches) is readable again: it was white on white.
+
+## [0.90.0-beta.48] - 2026-12-22
+
+Blend, opacity and hide for each layer of Stack Layers.
+
+### Added
+- **Blend, Opacity and Hide for each layer in Stack Layers.** Every row of the Layers list in the panel now has an eye, a Blend mode (Normal, Add, Multiply, Screen, Overlay, Darken, Lighten, Difference) and an Opacity slider. The bottom row has the eye and Opacity. The settings stay with their layer when you reorder or remove layers.
+- **Top mask on Stack Layers.** Wire a mask (or a picture) into Top mask to limit where the top layer shows.
+
+### Changed
+- Stack Layers' old Opacity setting is now called **Upper opacity**: it applies to every layer above the bottom one that has no opacity of its own. Projects saved before look the same.
 
 ## [0.90.0-beta.47] - 2026-12-22
 

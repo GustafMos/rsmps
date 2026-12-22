@@ -43,6 +43,8 @@ export interface ImageValue {
   projector?: ProjectorPicks;
   /** Only on the Mesh Warp 3D's hidden `handles` output: what a viewer overlay needs to draw and drag the cage points. */
   warp3d?: MeshWarp3dHandles;
+  /** A depth map that is only the quick guess (Live Depth or AI Depth without their model): a node that shades by it smooths it more. */
+  quickGuess?: boolean;
 }
 
 /** The cage in use, the rest cage and the camera the picture was drawn with (scene units; point order: layer, row, column, x y z each). */
@@ -260,6 +262,11 @@ export interface ModelPart {
    */
   catcher?: boolean;
   /**
+   * Optional colour multiply of this one copy (rgb, on top of the file's colours, the tint and a Material), so instanced copies of one mesh
+   * can differ (Model Array's Color variety). Absent = 1, 1, 1. The 3D Scene applies it, normal and raytraced.
+   */
+  vary?: [number, number, number];
+  /**
    * Optional variant number. A model that carries several versions of one thing (a Tree with Variants: 5 holds five trees grown from
    * different seeds) numbers its parts: parts with the same number form one whole object. A node that places copies (Scatter on
    * Surface) gives each copy ONE variant, picked at random. No number on any part = the whole model is one object.
@@ -282,6 +289,8 @@ export interface ModelPart {
     /** Particle spacing at rest. */
     spacing: number;
     look: import('./lib/liquid/render').LiquidLook;
+    /** Rain's falling drops, drawn as thin lines and not as part of the surface: head x y z, tail x y z for each; `width` in scene units. */
+    streaks?: { data: Float32Array; width: number };
     /** Box the liquid lives in (model space), for framing a built-in camera. */
     box: { min: [number, number, number]; max: [number, number, number] };
   };
@@ -312,6 +321,36 @@ export interface ModelPart {
     };
     fog?: import('./lib/fog').FogParams;
   };
+  /**
+   * A 3D Light's lamp, in the part's OWN space: `matrix` moves, turns and scales it, so every node that transforms parts moves lamps too.
+   * The part's `mesh` has no triangles and never changes how a scene is framed. The 3D Scene lights its models with it (lib/lights.ts);
+   * the lamp itself is not drawn. Every other node ignores such a part.
+   */
+  light?: {
+    kind: 'point' | 'spot' | 'area' | 'sun';
+    pos: [number, number, number];
+    /** Unit vector the lamp shines along (spot and area). */
+    dir: [number, number, number];
+    /** Linear rgb, already times the brightness. */
+    color: [number, number, number];
+    /** No light beyond this distance. */
+    reach: number;
+    /** Spot: cosines of the half angles where the fade starts and ends. */
+    coneCos: [number, number];
+    /** Radius of the glowing disc, or half the longer side of an area light: how soft its shadows are. */
+    size: number;
+    /** Area light: its sides and their unit axes. */
+    width: number;
+    height: number;
+    right: [number, number, number];
+    up: [number, number, number];
+    shadows: boolean;
+  };
+  /**
+   * The visible body of a lamp (the Light node's "Show lamp"): drawn like any part, but it casts no shadow, takes no part in the traced
+   * picture's light and does not change how a scene is framed.
+   */
+  lampBody?: boolean;
 }
 
 /** The shape of a posed character's body (see `ModelPart.body`). "Left" and "right" are the character's own. */
@@ -931,6 +970,11 @@ export interface InputDef {
    * the portrait). Only what is wired into this input sees it; nothing else changes.
    */
   sizedByFirst?: boolean;
+  /**
+   * With `multi`: a wire that carries nothing keeps its place as `null` in the array, so entry i is always wire i. For a node that stores
+   * settings per wire (Stack Layers). Its `render` must skip the nulls.
+   */
+  keepGaps?: true;
   /** Text of the drop row of a `multi` input, instead of the default ('+ add on top' / '+ drop wire here'). E.g. '+ add shape'. */
   addLabel?: string;
   /**
@@ -1424,6 +1468,11 @@ export interface Host {
   assetFrame(assetId: string, seconds: number, maxSide: number): Promise<{ texture: GPUTexture; width: number; height: number } | null>;
   /** Raw bytes of an asset (3D models and other files a node parses itself). Null when missing. */
   assetBytes?(assetId: string): Promise<ArrayBuffer | null>;
+  /**
+   * The bytes of a file the app ships (a path under public/, such as `skies/venice_sunset_1k.hdr`). Only a host without a web server has this
+   * (the headless renderer reads them from disk); without it the node fetches the file next to the page. Null when the file is not there.
+   */
+  appFile?(path: string): Promise<Uint8Array | null>;
   /** Decode encoded image bytes (PNG/JPEG/WebP), e.g. a texture embedded in a model file. Null when not decodable or unavailable. */
   decodeImageBytes?(bytes: ArrayBuffer, mime: string): Promise<{ texture: GPUTexture; width: number; height: number } | null>;
   /** Can this device make raytraced pictures (the 3D Scene's Raytraced)? False on a phone (layout class `phone` and a coarse pointer). Absent = yes. */
@@ -1658,6 +1707,8 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
   readonly host: Host;
   /** 'final' for export, 'preview' for interactive work. Use only to trade quality for speed (iterations, samples). */
   readonly quality: 'preview' | 'final';
+  /** When the picture has to be back (`performance.now()` ms), for a caller with a time limit (headless pictures). Absent = no limit. */
+  readonly deadline?: number;
   /** Deterministic per-node seed base (stable across frames and sessions). */
   readonly nodeId: string;
   /** The node's full flat path id (`group/inner`). Reading it makes the result depend on the path (two copies of a node no longer share a cache entry). */
@@ -1703,6 +1754,8 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
   holdLive(input: keyof I, pictures: number): void;
   /** How many pictures behind the live sources of this input really are in this evaluation (0 when none is held). */
   liveHeld(input: keyof I): number;
+  /** For a live source wired into `input`: the stamp of its newest picture and of the one shown (held), and which drawing of the graph this is. */
+  liveStamps(input: keyof I): { newest: string; shown: string; view: string } | undefined;
   /** Counts evaluations: the same number twice is the same picture. */
   readonly pictureNumber: number;
   /**

@@ -12,6 +12,8 @@
  * (sampled, filterable), 19 the linear clamp sampler they are read with.
  * That is 8 storage buffers, 2 storage textures, 2 uniform buffers and 7 sampled textures: inside the default limits (8, 4, 12, 16).
  */
+import { LAMP_WGSL, LIGHT_VEC4, SUN_TAN } from '../lights';
+import { SMOKE_LIGHT_WGSL } from '../smoke-light';
 import { RT_MAX_SPARKS, RT_WGSL_CONSTS, RT_WGSL_STRUCTS, RT_WGSL_VOL_STRUCTS, RT_WGSL_UNPACK, RT_GUIDE_ALBEDO_FORMAT, RT_GUIDE_NORMAL_DEPTH_FORMAT, type RtBackend } from './rt-layout';
 
 /** Floats of the `U` uniform (14 vec4). Field order is written by rt-trace.ts `frameUniform`. */
@@ -66,7 +68,8 @@ fn rtTrace(o: vec3<f32>, d: vec3<f32>, tmax: f32, anyHit: bool, cull: bool) -> H
       let ii = u32(nd.a + k);
       let I = insts[ii];
       // camera rays do not see hidden parts; every other ray does not see catchers
-      if ((I.flags & select(RT_INST_CATCHER, RT_INST_HIDDEN, cull)) != 0u) { continue; }
+      // nor a shown lamp's body
+      if ((I.flags & select(RT_INST_CATCHER | RT_INST_LAMP, RT_INST_HIDDEN, cull)) != 0u) { continue; }
       let om = vec3<f32>(dot(I.m0.xyz, o) + I.m0.w, dot(I.m1.xyz, o) + I.m1.w, dot(I.m2.xyz, o) + I.m2.w);
       let dm = vec3<f32>(dot(I.m0.xyz, d), dot(I.m1.xyz, d), dot(I.m2.xyz, d));
       let invM = safeInv(dm);
@@ -196,6 +199,8 @@ struct U {
 @group(0) @binding(11) var<storage, read_write> cover: array<f32>;
 @group(0) @binding(12) var skyCdf: texture_2d<f32>;
 @group(0) @binding(13) var<storage, read> lights: array<vec4<f32>>;
+${LAMP_WGSL}
+${SMOKE_LIGHT_WGSL}
 @group(0) @binding(14) var<uniform> vv: RtVols;
 @group(0) @binding(15) var vtex0: texture_2d<f32>;
 @group(0) @binding(16) var vtex1: texture_2d<f32>;
@@ -550,9 +555,104 @@ fn bsdfPdf(S: Surf, V: vec3<f32>, L: vec3<f32>, softT: f32) -> f32 {
   return ps * ggxD(noh, a) * noh / (4.0 * vh) + (1.0 - ps) * pd;
 }
 
-/** One fire light picked at random, the light it sends to a white face at p with normal n (no shadow yet), and the ray to it. */
-struct FireS { c: vec3<f32>, dir: vec3<f32>, dist: f32, ok: bool }
-fn fireSample(p: vec3<f32>, n: vec3<f32>) -> FireS {
+/** One light picked at random, the light it sends to a white face at p with normal n (no shadow yet), and the ray to it. */
+// c is the light's colour, at how much of it arrives, many what the pick is divided by: fireSample multiplies them.
+struct FireS { c: vec3<f32>, dir: vec3<f32>, dist: f32, ok: bool, at: f32, many: f32, lamp: bool }
+/** How much a lamp can matter at p: what the pick goes by. Zero only where it cannot light p at all. */
+fn lampWeight(k: u32, p: vec3<f32>) -> f32 {
+  let b = 1u + k * ${LIGHT_VEC4}u;
+  let kind = u32(lights[b + 1u].w);
+  if (kind == 0u) {
+    let lp = lights[b];
+    let d = lp.xyz - p;
+    let d2 = dot(d, d);
+    let cut = clamp(1.0 - d2 / (lp.w * lp.w), 0.0, 1.0);
+    return lum(lights[b + 1u].rgb) * cut * cut / (d2 + lp.w * lp.w * 0.0036);
+  }
+  let l = lampAt(k);
+  // a sun arrives alike everywhere
+  if (l.kind == 4u) { return lum(l.col); }
+  let to = l.pos - p;
+  let d2 = dot(to, to);
+  if (d2 > (l.reach + l.size * 1.5) * (l.reach + l.size * 1.5)) { return 0.0; }
+  if (l.kind == 3u && dot(-to, l.dir) <= 0.0) { return 0.0; }
+  var w = lum(l.col) / max(d2, max(l.size * l.size, 0.0004));
+  // outside a spot's cone is picked rarely, not never (the lamp's disc reaches a little past it)
+  if (l.kind == 2u) { w = w * (0.03 + lampCone(l, -to * inverseSqrt(max(d2, 1e-8)))); }
+  return w;
+}
+/** A point picked on light k and what it sends to p, without the facing of the surface there. */
+fn lightPoint(k: u32, p: vec3<f32>) -> FireS {
+  var f: FireS;
+  f.ok = false;
+  f.c = vec3<f32>(0.0);
+  f.dir = vec3<f32>(0.0, 1.0, 0.0);
+  f.dist = 0.0;
+  f.at = 0.0;
+  f.many = 1.0;
+  let b = 1u + k * ${LIGHT_VEC4}u;
+  let kind = u32(lights[b + 1u].w);
+  if (kind == 0u) {
+    let lp = lights[b];
+    let to = lp.xyz - p;
+    let d2 = dot(to, to);
+    let cut = clamp(1.0 - d2 / (lp.w * lp.w), 0.0, 1.0);
+    if (cut <= 0.0) { return f; }
+    let soft = lp.w * 0.06;
+    let dist = sqrt(max(d2, 1e-12));
+    f.c = lights[b + 1u].rgb;
+    f.at = cut * cut / (d2 + soft * soft);
+    f.dir = to / dist;
+    f.dist = dist;
+    f.ok = true;
+    return f;
+  }
+  let l = lampAt(k);
+  f.lamp = true;
+  if (l.kind == 4u) {
+    // a disc of the sun's softness, as sunSample
+    let m = onb(-l.dir);
+    let r = sqrt(rand()) * (l.size * ${SUN_TAN});
+    let a = TAU * rand();
+    f.c = l.col;
+    f.at = 1.0;
+    f.dir = normalize(-l.dir + (m[0] * cos(a) + m[1] * sin(a)) * r);
+    f.dist = 1e30;
+    f.ok = true;
+    return f;
+  }
+  var q = l.pos;
+  var s = max(l.size, 0.02);
+  var pad = l.size * 1.2;
+  let u1 = rand();
+  let u2 = rand();
+  if (l.kind == 3u) {
+    if (dot(p - l.pos, l.dir) <= 0.0) { return f; }
+    q = l.pos + l.right * ((u1 * 2.0 - 1.0) * l.half.x) + cross(l.dir, l.right) * ((u2 * 2.0 - 1.0) * l.half.y);
+    s = 0.02;
+    pad = 0.01;
+  } else if (l.size > 0.0) {
+    // the disc the lamp shows to p
+    let m = onb(normalize(p - l.pos + vec3<f32>(1e-6)));
+    q = l.pos + m * (vec3<f32>(cos(TAU * u2), sin(TAU * u2), 0.0) * (l.size * sqrt(u1)));
+  }
+  let to = q - p;
+  let d2 = dot(to, to);
+  let dist = sqrt(max(d2, 1e-12));
+  let L = to / dist;
+  var emit = lampCone(l, -L);
+  if (l.kind == 3u) { emit = max(dot(-L, l.dir), 0.0); }
+  let at = lampFall(d2, l.reach, s) * emit;
+  if (at <= 0.0) { return f; }
+  f.c = l.col;
+  f.at = at;
+  f.dir = L;
+  f.dist = max(dist - pad, 0.0);
+  f.ok = true;
+  return f;
+}
+/** A light picked at random: any one alike when there are only fires, else by how much each can matter here. Its light is divided by the chance of the pick. */
+fn pickLight(p: vec3<f32>) -> FireS {
   var f: FireS;
   f.ok = false;
   f.c = vec3<f32>(0.0);
@@ -561,23 +661,36 @@ fn fireSample(p: vec3<f32>, n: vec3<f32>) -> FireS {
   if (u.ext.z == 0u) { return f; }
   let cnt = u32(lights[0].x);
   if (cnt == 0u) { return f; }
-  let k = min(u32(rand() * f32(cnt)), cnt - 1u);
-  let lp = lights[1u + k * 2u];
-  let lc = lights[2u + k * 2u].rgb;
-  let to = lp.xyz - p;
-  let d2 = dot(to, to);
-  let cut = clamp(1.0 - d2 / (lp.w * lp.w), 0.0, 1.0);
-  if (cut <= 0.0) { return f; }
-  let soft = lp.w * 0.06;
-  let at = cut * cut / (d2 + soft * soft);
-  let dist = sqrt(max(d2, 1e-12));
-  let L = to / dist;
-  let ndl = dot(n, L);
-  if (ndl <= 0.0) { return f; }
-  f.c = lc * (at * ndl * f32(cnt));
-  f.dir = L;
-  f.dist = dist;
-  f.ok = true;
+  if (u32(lights[0].w) == 0u) {
+    let k = min(u32(rand() * f32(cnt)), cnt - 1u);
+    f = lightPoint(k, p);
+    f.many = f32(cnt);
+    return f;
+  }
+  var total = 0.0;
+  for (var k = 0u; k < cnt; k++) { total = total + lampWeight(k, p); }
+  if (!(total > 0.0)) { return f; }
+  var left = rand() * total;
+  var pick = 0u;
+  var w = 0.0;
+  for (var k = 0u; k < cnt; k++) {
+    let wk = lampWeight(k, p);
+    if (wk <= 0.0) { continue; }
+    pick = k;
+    w = wk;
+    left = left - wk;
+    if (left <= 0.0) { break; }
+  }
+  f = lightPoint(pick, p);
+  f.many = total / w;
+  return f;
+}
+fn fireSample(p: vec3<f32>, n: vec3<f32>) -> FireS {
+  var f = pickLight(p);
+  if (!f.ok) { return f; }
+  let ndl = dot(n, f.dir);
+  if (ndl <= 0.0) { f.ok = false; return f; }
+  f.c = f.c * (f.at * ndl * f.many);
   return f;
 }
 
@@ -817,30 +930,10 @@ fn volSparks(o: vec3<f32>, d: vec3<f32>, tmax: f32) -> vec3<f32> {
   return acc;
 }
 
-/** fireSample without the face: one fire light picked at random, the light it sends to a point in smoke (no shadow yet). */
+/** fireSample without the face: the light one picked light sends to a point in smoke (no shadow yet). */
 fn fireSampleVol(p: vec3<f32>) -> FireS {
-  var f: FireS;
-  f.ok = false;
-  f.c = vec3<f32>(0.0);
-  f.dir = vec3<f32>(0.0, 1.0, 0.0);
-  f.dist = 0.0;
-  if (u.ext.z == 0u) { return f; }
-  let cnt = u32(lights[0].x);
-  if (cnt == 0u) { return f; }
-  let k = min(u32(rand() * f32(cnt)), cnt - 1u);
-  let lp = lights[1u + k * 2u];
-  let lc = lights[2u + k * 2u].rgb;
-  let to = lp.xyz - p;
-  let d2 = dot(to, to);
-  let cut = clamp(1.0 - d2 / (lp.w * lp.w), 0.0, 1.0);
-  if (cut <= 0.0) { return f; }
-  let soft = lp.w * 0.06;
-  let at = cut * cut / (d2 + soft * soft);
-  let dist = sqrt(max(d2, 1e-12));
-  f.c = lc * (at * f32(cnt));
-  f.dir = to / dist;
-  f.dist = dist;
-  f.ok = true;
+  var f = pickLight(p);
+  f.c = f.c * (f.at * f.many);
   return f;
 }
 
@@ -957,7 +1050,8 @@ fn pathTrace(o0: vec3<f32>, d0: vec3<f32>) -> PathOut {
         let P = o + d * vh.t;
         let lg = vv.vol[vh.box].k.w;
         if (sunOn) {
-          sq[qn] = ShQ(P, 1e30, sunSample(), select(1u, 0u, firstSeg), tp * u.sunCol.rgb * lg, 0.0);
+          let Ls = sunSample();
+          sq[qn] = ShQ(P, 1e30, Ls, select(1u, 0u, firstSeg), tp * u.sunCol.rgb * (lg * smokePhase(dot(d, Ls))), 0.0);
           qn = qn + 1u;
         }
         if (tabOn) {
@@ -970,7 +1064,7 @@ fn pathTrace(o0: vec3<f32>, d0: vec3<f32>) -> PathOut {
         }
         let fv = fireSampleVol(P);
         if (fv.ok) {
-          sq[qn] = ShQ(P, fv.dist, fv.dir, select(1u, 0u, firstSeg), tp * fv.c * lg, 0.0);
+          sq[qn] = ShQ(P, fv.dist, fv.dir, select(1u, 0u, firstSeg), tp * fv.c * (lg * select(1.0, smokePhase(dot(d, fv.dir)), fv.lamp)), 0.0);
           qn = qn + 1u;
         }
         // on in a random direction, all directions alike
