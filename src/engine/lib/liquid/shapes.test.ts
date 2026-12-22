@@ -4,8 +4,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { testGpu } from '../../testing';
 import type { Gpu } from '../../gpu/gpu';
 import type { ModelPart, ModelValue } from '../../types';
-import { rainStreaks } from './streaks';
-import { PACK_FLOATS, collidersFromModels, packColliders, sweepShapes, type ColliderSet } from './colliders';
+import { rainStreaks, sitOn, splitBeads } from './streaks';
+import { PACK_FLOATS, RAIN_REACH, collidersFromModels, contactVelocity, packColliders, sweepShapes, type ColliderSet } from './colliders';
 import { LiquidGpuRun } from './gpu-sim';
 import { LiquidRun, LiquidWorld, RAIN_DROP, rainBorn, type ColliderFeed, type LiquidSpec } from './sim';
 
@@ -227,6 +227,52 @@ describe('small fast drops', () => {
     expect(Array.from(out.drops)).toEqual([1, 0, 0]);
     expect(out.streaks.length).toBe(6);
     expect(out.streaks[4] - out.streaks[1]).toBeCloseTo(3 / 40, 6);
+  });
+
+  it('rest as lone beads unless crowded into a pool', () => {
+    // a 3 x 3 x 3 block (more than 9 neighbours in its middle) between two lone drops
+    const block = Array.from({ length: 27 }, (_, i) => [i % 3, Math.floor(i / 3) % 3, Math.floor(i / 9)]).flat();
+    const drops = Float32Array.from([50, 0, 0, ...block, -50, 0, 0]);
+    const ids = Uint32Array.from({ length: 29 }, (_, i) => i * 3);
+    const { beads, pool } = splitBeads(drops, ids, 1);
+    expect(beads.length / 4 + pool.length / 3).toBe(drops.length / 3);
+    expect(Array.from(beads.slice(0, 3))).toEqual([50, 0, 0]);
+    expect(Array.from(beads.slice(-4, -1))).toEqual([-50, 0, 0]);
+    // the block's middle drop is pooled
+    expect(pool.join()).toContain('1,1,1');
+    // a bead keeps its size when others come and go
+    expect(splitBeads(drops.slice(-3), ids.slice(-1), 1).beads[3]).toBe(beads[beads.length - 1]);
+    expect(splitBeads(drops, ids, 1)).toEqual({ beads, pool });
+    expect(splitBeads(new Float32Array(0), new Uint32Array(0), 1).beads.length).toBe(0);
+  });
+
+  it('are held near the thing only, never at the empty edge of its distance field', () => {
+    const set = collidersFromModels([lPlate(0.03)]);
+    const col = new Float32Array(PACK_FLOATS);
+    const [boxes, caps, shapes] = packColliders(null, set, 1, 1, col);
+    const n = { boxes, caps, bodies: 0, shapes, fields: set.shapes!.map((x) => x.field) };
+    const margin = 0.75 * RAIN_DROP * 1.45;
+    const hit = new Float64Array(7);
+    let touched = 0;
+    // over the plate, and over the corner the L leaves empty
+    for (const [x, z] of [[-0.4, -0.4], [0.5, 0.5]])
+      for (let y = 0.016; y < 0.4; y += 0.002) {
+        if (!contactVelocity(col, n, margin, x, y, z, hit, RAIN_REACH)) continue;
+        touched++;
+        expect(x).toBe(-0.4);
+        expect(y - 0.015).toBeLessThan(RAIN_REACH * margin + 0.004);
+      }
+    expect(touched).toBeGreaterThan(3);
+  });
+
+  it('are drawn half sunk into what they rest on, and where they are when there is nothing', () => {
+    const set = collidersFromModels([lPlate(0.03)]);
+    const d = RAIN_DROP * 1.45;
+    const drops = Float32Array.from([-0.4, 0.015 + 0.75 * d, -0.4, 0.5, 0.3, 0.5]);
+    const out = sitOn(drops, set, d);
+    expect(out[1]).toBeGreaterThan(0.01);
+    expect(out[1]).toBeLessThan(0.015 + 0.4 * d);
+    expect(Array.from(out.slice(3))).toEqual(Array.from(drops.slice(3)));
   });
 
   it('do not pass through a thin plate', () => {
