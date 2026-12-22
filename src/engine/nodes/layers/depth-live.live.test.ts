@@ -4,6 +4,7 @@ import { setLiveDetectClock } from '../../lib/live-detect';
 import { addNode, connect, createGraph } from '../../graph';
 import { harness } from '../../testing';
 import type { ImageValue } from '../../types';
+import depthLive from './depth-live.node';
 
 afterEach(() => {
   setLiveDetectClock(null);
@@ -117,6 +118,8 @@ describe('depth-live frames', () => {
       expect(await s.slope(await fin)).toBeLessThan(-100);
       expect(f.calls).toBe(3);
       expect([f.cpuCalls, f.cardCalls]).toEqual(card === 'works' ? [0, 3] : [3, 0]);
+      const said = card === 'works' ? 'Live depth · Medium · on the GPU' : 'Medium · via the processor, slower';
+      expect(depthLive.summary!({ size: '392' } as never, new Set(['image']))).toBe(said);
       s.t.gpu.device.removeEventListener('uncapturederror', onError);
       expect(errors).toEqual([]);
     });

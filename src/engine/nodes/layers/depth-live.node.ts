@@ -58,6 +58,8 @@ const runtimes = new WeakMap<object, WeakMap<GPUDevice, Runtime>>();
 /** For the summary (which cannot ask the service itself): the last answers a render got. */
 let modelMissing = false;
 let modelOnCpu = false;
+/** Did the last run stay on the graphics card? Undefined until one has run. */
+let modelOnCard: boolean | undefined;
 
 function runtimeFor(service: DepthAiService, device: GPUDevice): Runtime {
   let byDevice = runtimes.get(service);
@@ -114,7 +116,7 @@ async function findDepth(gpu: NodeGpu, r: Runtime, node: NodeState, service: Dep
     try {
       const found = await onCard(gpu, node, engine, input, dims, o);
       if (found) {
-        r.zeroCopy = true;
+        r.zeroCopy = modelOnCard = true;
         return found;
       }
     } catch (e) {
@@ -122,7 +124,7 @@ async function findDepth(gpu: NodeGpu, r: Runtime, node: NodeState, service: Dep
       console.warn('Live Depth: the zero-copy path failed, reading back instead', e);
     }
   }
-  r.zeroCopy = false;
+  r.zeroCopy = modelOnCard = false;
   const raw = rgba
     ? await engine.infer(rgba, small.width, small.height, long)
     : await engine.infer(await node.surface.inputPixels(gpu, dims), dims.width, dims.height, long);
@@ -151,7 +153,7 @@ async function onCard(gpu: NodeGpu, node: NodeState, engine: DepthEngine, input:
 const MISSING = 'Showing a quick guess. Download the AI depth model in Plugins, AI models';
 const NO_RUNTIME = 'Showing a quick guess. AI depth runs only in the app';
 const ON_CPU = 'The model is running on the CPU here, so depth updates slowly';
-const SPEEDS: Record<string, string> = { '252': 'Fast', '392': 'Balanced', '518': 'Detailed' };
+const SPEEDS: Record<string, string> = { '252': 'Fast', '392': 'Medium', '518': 'Detailed' };
 
 export default defineNode({
   id: 'depth-live',
@@ -182,7 +184,7 @@ export default defineNode({
       hint: 'Fast follows movement most closely. Detailed finds finer shapes but updates less often.',
       options: [
         { value: '252', label: 'Fast' },
-        { value: '392', label: 'Balanced' },
+        { value: '392', label: 'Medium' },
         { value: '518', label: 'Detailed' },
       ],
     },
@@ -197,7 +199,10 @@ export default defineNode({
     if (!getDepthAiService()) return NO_RUNTIME;
     if (modelMissing) return MISSING;
     if (modelOnCpu) return ON_CPU;
-    return `Live depth · ${SPEEDS[p.size] ?? 'Balanced'}`;
+    const speed = SPEEDS[p.size] ?? 'Medium';
+    if (modelOnCard === undefined) return `Live depth · ${speed}`;
+    // short enough for the node face: the slow one leaves out "Live depth", which the title already says
+    return modelOnCard ? `Live depth · ${speed} · on the GPU` : `${speed} · via the processor, slower`;
   },
   async render(ctx) {
     const { gpu } = ctx;

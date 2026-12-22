@@ -259,6 +259,9 @@ describe('createOnDevice', () => {
     expect(got[1]).toBe(keptDevice(mine));
     expect(got[2]).toBe(other);
     expect(proto.requestDevice).toBe(original);
+    // the app asking again (a replaced device) while a session is being made: same limits, its own label, left alone
+    const app = await createOnDevice(mine, () => proto.requestDevice({ label: 'rsmps', requiredLimits: { maxComputeWorkgroupsPerDimension: 1 } }), proto);
+    expect(app).toBe(other);
     await expect(createOnDevice(mine, async () => Promise.reject(new Error('no')), proto)).rejects.toThrow('no');
     expect(proto.requestDevice).toBe(original);
   });

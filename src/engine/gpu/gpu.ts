@@ -11,6 +11,7 @@
  *  - Every pool has a byte cap and an age sweep; the least recently used goes first.
  */
 import type { ImageValue, MaskValue, NodeGpu, PassOptions, UniformValue } from '../types';
+import { APP_DEVICE_LABEL } from './device-label';
 import { PASS_PRELUDE, PRELUDE } from './prelude';
 
 type Format = 'rgba8unorm' | 'rgba16float' | 'rgba32float';
@@ -1625,17 +1626,64 @@ export function optionalFeatures(adapter: { features: { has(name: string): boole
   return OPTIONAL_FEATURES.filter((f) => adapter.features.has(f));
 }
 
-/** A device with the optional features the adapter offers. Never worse than a plain request: if asking for them fails, ask without. */
-export async function requestDeviceWithExtras(adapter: { features: { has(name: string): boolean }; requestDevice(desc?: GPUDeviceDescriptor): Promise<GPUDevice> }): Promise<GPUDevice> {
+/**
+ * The limits the neural runtime (onnxruntime-web 1.31) asks of a device of its own, read off its request in a headless browser. It asks for
+ * the adapter's own value of each; it runs on this device (src/io/ort-load.ts), so the app asks for the same.
+ */
+export const RUNTIME_LIMITS = [
+  'maxBindGroups',
+  'maxStorageBuffersPerShaderStage',
+  'maxStorageBufferBindingSize',
+  'maxBufferSize',
+  'maxComputeWorkgroupStorageSize',
+  'maxComputeInvocationsPerWorkgroup',
+  'maxComputeWorkgroupSizeX',
+  'maxComputeWorkgroupSizeY',
+  'maxComputeWorkgroupSizeZ',
+  'maxComputeWorkgroupsPerDimension',
+] as const;
+
+/** Exactly what the adapter offers for each of them (asking above it fails the whole request). Empty when the adapter does not say. */
+export function optionalLimits(adapter: { limits?: object }): Record<string, number> {
+  const have = (adapter.limits ?? {}) as Record<string, unknown>;
+  const out: Record<string, number> = {};
+  for (const name of RUNTIME_LIMITS) {
+    const v = have[name];
+    if (typeof v === 'number') out[name] = v;
+  }
+  return out;
+}
+
+/** A device with the optional features and limits the adapter offers. Never worse than a plain request: if asking fails, ask for less. */
+export async function requestDeviceWithExtras(adapter: {
+  features: { has(name: string): boolean };
+  limits?: object;
+  requestDevice(desc?: GPUDeviceDescriptor): Promise<GPUDevice>;
+}): Promise<GPUDevice> {
   let extras: GPUFeatureName[] = [];
+  let limits: Record<string, number> = {};
   try {
     extras = optionalFeatures(adapter);
   } catch {
     extras = [];
   }
-  if (extras.length === 0) return adapter.requestDevice();
   try {
-    return await adapter.requestDevice({ requiredFeatures: extras });
+    limits = optionalLimits(adapter);
+  } catch {
+    limits = {};
+  }
+  const features: GPUDeviceDescriptor | undefined = extras.length ? { requiredFeatures: extras } : undefined;
+  if (Object.keys(limits).length) {
+    try {
+      // the label tells this request from the runtime's own, which names the same limits (ort-load.ts createOnDevice)
+      return await adapter.requestDevice({ ...features, requiredLimits: limits, label: APP_DEVICE_LABEL });
+    } catch {
+      /* ask for less */
+    }
+  }
+  if (!features) return adapter.requestDevice();
+  try {
+    return await adapter.requestDevice(features);
   } catch {
     return adapter.requestDevice();
   }
@@ -1667,7 +1715,8 @@ export async function createHeadlessDevice(): Promise<GPUDevice> {
   (globalThis as Record<string, unknown>).__rsmpsGpuInstance = instance;
   const adapter = await instance.requestAdapter({ powerPreference: 'high-performance' });
   if (!adapter) throw new Error('No WebGPU adapter found.');
-  return requestDeviceWithExtras(adapter);
+  // No raised limits here (no neural runtime shares this device): tests then catch a shader that needs more than the WebGPU defaults.
+  return requestDeviceWithExtras({ features: adapter.features, requestDevice: (d) => adapter.requestDevice(d) });
 }
 
 /** An allocator that is not counted in `stats()`: for tests and stand-alone use of a lib that normally gets the Gpu's counted one. */

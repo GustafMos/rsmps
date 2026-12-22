@@ -1,4 +1,5 @@
 /** Loads the onnxruntime-web files the build ships under `ort/` (vite-plugins/ort-files.ts). Small on purpose: workers import this, not depth-ai.ts. */
+import { APP_DEVICE_LABEL } from '../engine/gpu/device-label';
 import type { OrtLike } from './depth-ai';
 
 /** Where the build puts the runtime files (relative to the page): see vite-plugins/ort-files.ts. */
@@ -65,7 +66,7 @@ export function keptDevice(device: GPUDevice): GPUDevice {
 
 /**
  * Run `create` (a WebGPU session create on a private runtime) with the runtime's request for a device answered with `keptDevice(device)`. Only a
- * request that names the runtime's limits is answered so (the app's own requests name none), only once, and the browser's method is put
+ * request that names the runtime's limits is answered so (never the app's own, told apart by its label), only once, and the browser's method is put
  * back before this returns. The caller checks `await ort.env.webgpu.device === keptDevice(device)` afterwards.
  */
 export async function createOnDevice<T>(device: GPUDevice, create: () => Promise<T>, proto: AdapterProto | undefined = (globalThis as { GPUAdapter?: { prototype: AdapterProto } }).GPUAdapter?.prototype): Promise<T> {
@@ -73,7 +74,7 @@ export async function createOnDevice<T>(device: GPUDevice, create: () => Promise
   const original = proto.requestDevice;
   let given = false;
   const patched = function (this: AdapterProto, descriptor?: GPUDeviceDescriptor) {
-    if (!given && descriptor?.requiredLimits && 'maxComputeWorkgroupsPerDimension' in descriptor.requiredLimits) {
+    if (!given && descriptor?.label !== APP_DEVICE_LABEL && descriptor?.requiredLimits && 'maxComputeWorkgroupsPerDimension' in descriptor.requiredLimits) {
       given = true;
       return Promise.resolve(keptDevice(device));
     }
