@@ -29,6 +29,8 @@ export interface PageScanOptions {
   outputHeight?: number;
   /** Flatten uneven lighting to white using the blank paper (default true). */
   flatten?: boolean;
+  /** Frame size when no outputWidth/outputHeight is given: 'native' (default) = what the photo holds for one cell, 'printed' = the strip's frame size. */
+  size?: 'native' | 'printed';
   /** Optional profiling sink: milliseconds spent per stage are added under the stage name. */
   timings?: Record<string, number>;
 }
@@ -52,6 +54,8 @@ export interface PageScan {
   /** True when the layout was inferred from the + lattice because the strip was unreadable. */
   latticeLayout: boolean;
   frames: { index: number; image: RasterImage }[];
+  /** Size the frames were cut at when chosen from the photo's own detail (`size: 'native'`); null otherwise. */
+  nativeSize?: { width: number; height: number } | null;
   /** The rectified page (analysis resolution), or null. */
   rectified: RasterImage | null;
   /** Lower is better; used to choose between two photos of the same page. */
@@ -450,6 +454,34 @@ interface MarkInfo {
   residual: number;
 }
 
+/** Longest side of a natively sized frame. */
+export const NATIVE_MAX_SIDE = 2048;
+
+/** Photo pixels per mm along the cell's width and height (measured between the gutters, like `cutCell`). */
+export function measureCellPpm(P: Pt[][], g: SheetGeometry, col: number, row: number): { x: number; y: number } {
+  const u0 = g.gutterMm / 2 / g.pitchXMm;
+  const v0 = g.gutterMm / 2 / g.pitchYMm;
+  const p00 = P[row][col];
+  const p10 = P[row][col + 1];
+  const p01 = P[row + 1][col];
+  const p11 = P[row + 1][col + 1];
+  const w = dist(bilerp(p00, p10, p01, p11, u0, 0.5), bilerp(p00, p10, p01, p11, 1 - u0, 0.5));
+  const h = dist(bilerp(p00, p10, p01, p11, 0.5, v0), bilerp(p00, p10, p01, p11, 0.5, 1 - v0));
+  return { x: w / g.cellWMm, y: h / g.cellHMm };
+}
+
+/**
+ * The pixel size one frame really has in the photo: the larger of the measured scales (median over the page's cells) times the
+ * printed cell, so the printed aspect ratio is kept and nothing is enlarged beyond the larger measured side. Long side capped.
+ */
+export function nativeFrameSize(ppms: { x: number; y: number }[], g: SheetGeometry): { width: number; height: number } {
+  const guides = ppms.map((m) => Math.max(m.x, m.y)).filter((v) => Number.isFinite(v) && v > 0).sort((a, b) => a - b);
+  if (guides.length === 0) return { width: 1, height: 1 };
+  const s = guides[Math.floor(guides.length / 2)];
+  const k = Math.min(1, NATIVE_MAX_SIDE / (Math.max(g.cellWMm, g.cellHMm) * s));
+  return { width: clamp(Math.round(g.cellWMm * s * k), 1, NATIVE_MAX_SIDE), height: clamp(Math.round(g.cellHMm * s * k), 1, NATIVE_MAX_SIDE) };
+}
+
 /** Cut one cell using the four refined marks around it (bilinear in photo space), optionally flattening paper white. */
 export function cutCell(
   photo: RasterImage,
@@ -755,8 +787,15 @@ export function scanPage(photo: RasterImage, fileName: string, index: number, op
   lap('whiteField');
   if (opts.flatten !== false && !field) report.warnings.push('There was not enough blank paper to correct the lighting; frames were not flattened.');
   const dpiPx = Math.min(300 / 25.4, photoPixelsPerMm(H1, W / 2, HH / 2) * 1.5);
-  let outW = opts.outputWidth ?? (header.frameW || Math.round(geo.cellWMm * dpiPx));
-  let outH = opts.outputHeight ?? (header.frameH || Math.round(geo.cellHMm * dpiPx));
+  const useNative = opts.size !== 'printed' && !opts.outputWidth && !opts.outputHeight;
+  let nativeSize: { width: number; height: number } | null = null;
+  if (useNative) {
+    const ppms: { x: number; y: number }[] = [];
+    for (let k = 0; k < framesHere; k++) ppms.push(measureCellPpm(P, geo, k % cols, Math.floor(k / cols)));
+    nativeSize = nativeFrameSize(ppms, geo);
+  }
+  let outW = opts.outputWidth ?? nativeSize?.width ?? (header.frameW || Math.round(geo.cellWMm * dpiPx));
+  let outH = opts.outputHeight ?? nativeSize?.height ?? (header.frameH || Math.round(geo.cellHMm * dpiPx));
   if (opts.outputWidth && !opts.outputHeight) outH = Math.max(1, Math.round((outW * geo.cellHMm) / geo.cellWMm));
   if (opts.outputHeight && !opts.outputWidth) outW = Math.max(1, Math.round((outH * geo.cellWMm) / geo.cellHMm));
   outW = clamp(Math.round(outW), 1, 4096);
@@ -782,7 +821,7 @@ export function scanPage(photo: RasterImage, fileName: string, index: number, op
   report.status = report.warnings.length > 0 ? 'warning' : 'ok';
   report.thumbnailKind = 'rectified';
   const missingPenalty = (report.marksExpected - report.marksFound) * 5;
-  return { report, header, manualLayout, latticeLayout, frames, rectified: small, quality: (reproj ?? 99) + missingPenalty + (fidFound < 4 ? 20 : 0) };
+  return { report, header, manualLayout, latticeLayout, frames, nativeSize: nativeSize && { width: outW, height: outH }, rectified: small, quality: (reproj ?? 99) + missingPenalty + (fidFound < 4 ? 20 : 0) };
 }
 
 function cornersObject(c: Pt[]): ScanCorners {

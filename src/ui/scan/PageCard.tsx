@@ -16,7 +16,7 @@ type Key = keyof ScanCorners;
 const KEYS: Key[] = ['tl', 'tr', 'br', 'bl'];
 const LABEL: Record<Key, string> = { tl: 'TL', tr: 'TR', br: 'BR', bl: 'BL' };
 
-const STATUS_TEXT = { ok: 'Aligned', warning: 'Usable, with warnings', failed: 'Could not be read' } as const;
+const STATUS_TEXT = { ok: 'Aligned', warning: 'Check', failed: 'Could not be read' } as const;
 
 /** Plain-words version of what went wrong or is worth knowing. */
 function describe(p: ScanPageReport): string[] {
@@ -59,25 +59,18 @@ export function PageCard({ page, result, onResult, onManual }: { page: ScanPageR
         <div className="rs-sc__meta rs-num">
           {l ? (
             <>
-              Page {l.pageIndex + 1} of {l.pageCount} · frames {(page.frameRange?.[0] ?? l.firstFrame) + 1}–{(page.frameRange?.[1] ?? l.firstFrame + l.framesOnPage - 1) + 1} · {l.fps} fps · {l.columns}×{l.rows} on {l.paper.toUpperCase()}
-              {page.layoutSource === 'manual' ? ' (layout entered by hand)' : ''}
+              Page {l.pageIndex + 1} of {l.pageCount} · frames {(page.frameRange?.[0] ?? l.firstFrame) + 1}–{(page.frameRange?.[1] ?? l.firstFrame + l.framesOnPage - 1) + 1} · {l.columns}×{l.rows} on {l.paper.toUpperCase()}
+              {page.layoutSource === 'manual' ? ' (set by hand)' : ''}
             </>
           ) : (
-            'Layout not decoded'
+            'Layout not read'
           )}
         </div>
-        <div className="rs-sc__meta rs-num">
-          Marks {page.marksFound}/{page.marksExpected}
-          {page.skewDeg ? ` · tilt ${page.skewDeg.toFixed(1)}°` : ''}
-          {page.cornersSource === 'manual' ? ' · corners set by hand' : ''}
-        </div>
         {(page as { layoutSource?: string }).layoutSource === 'lattice' && (
-          <p className="rs-sc__confirm">Layout read from the + marks: please confirm the page number, total frames and frame rate below.</p>
+          <p className="rs-sc__confirm">Layout read from the + marks: please check the page number, total frames and frame rate below.</p>
         )}
-        {page.reprojectionErrorPx !== null && page.reprojectionErrorPx !== undefined && (
-          <div className="rs-sc__meta rs-num">
-            Flatness error {page.reprojectionErrorPx.toFixed(1)} px{page.reprojectionErrorPx > 6 ? ' · the paper is curled or the lens distorts: frames were aligned mark by mark' : ''}
-          </div>
+        {page.reprojectionErrorPx !== null && page.reprojectionErrorPx !== undefined && page.reprojectionErrorPx > 6 && (
+          <div className="rs-sc__meta">The paper is curled or the lens bends it: frames were aligned mark by mark.</div>
         )}
         {lines.length > 0 && (
           <ul className="rs-sc__warn">
@@ -85,8 +78,8 @@ export function PageCard({ page, result, onResult, onManual }: { page: ScanPageR
           </ul>
         )}
         <button className="rs-btn" onClick={() => setFixing((f) => !f)}>{fixing ? 'Hide manual fix' : page.status === 'ok' ? 'Adjust by hand' : 'Fix by hand'}</button>
-        {fixing && <ManualFix page={page} result={result} onResult={onResult} onManual={onManual} />}
       </div>
+      {fixing && <div className="rs-sc__fixwrap"><ManualFix page={page} result={result} onResult={onResult} onManual={onManual} /></div>}
     </article>
   );
 }

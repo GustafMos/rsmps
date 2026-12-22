@@ -12,7 +12,7 @@ import { buildTriangleBvh } from '../triangle-bvh';
 import { liquidSurface, liquidSurfaceCached } from './rt-liquid';
 import {
   RT_ATTR_BYTES, RT_ATTR_CORNER_BYTES, RT_INST, RT_INST_BYTES, RT_INST_CUTOUT, RT_INST_DOUBLE_SIDED, RT_INST_FLAT, RT_INST_FLIP,
-  RT_INST_CATCHER, RT_MATF_ABSORB, RT_INST_HAS_UV, RT_INST_HIDDEN, RT_INST_HAS_VERTEX_COLOR, RT_INST_UNLIT, RT_MAT, RT_MATF_DOUBLE_SIDED, RT_MATF_PLANAR, RT_MATF_TRIPLANAR, RT_MAT_BYTES, RT_MAT_EMISSIVE,
+  RT_INST_CATCHER, RT_INST_LAMP, RT_MATF_ABSORB, RT_INST_HAS_UV, RT_INST_HIDDEN, RT_INST_HAS_VERTEX_COLOR, RT_INST_UNLIT, RT_MAT, RT_MATF_DOUBLE_SIDED, RT_MATF_PLANAR, RT_MATF_TRIPLANAR, RT_MAT_BYTES, RT_MAT_EMISSIVE,
   RT_MAT_GLASS, RT_MAT_MATTE, RT_MAT_PBR, RT_MAT_SOFT, RT_MAX_TEXTURE_LAYERS, RT_NODE_BYTES, RT_NO_MAP, RT_STACK, RT_TRI_BYTES,
   rtI32, rtPackColor, rtPackNormal, rtU32,
   type RtMeshRange, type RtPacked, type RtTexture, type RtUnsupported,
@@ -474,6 +474,7 @@ export function packScene(realParts: readonly ModelPart[], opts: PackOptions = {
     if (q.mesh.hasColors && !override) flags |= RT_INST_HAS_VERTEX_COLOR;
     if (inv.det < 0) flags |= RT_INST_FLIP;
     if (q.catcher) flags |= RT_INST_CATCHER;
+    if (q.lampBody) flags |= RT_INST_LAMP;
     if (rtRole(q) === 'standIn') flags |= RT_INST_HIDDEN;
     // per-material decisions live in the materials (cut-off, two-sided); these two bits only say "some material of this part does"
     for (let k = 0; k < set.count; k++) {

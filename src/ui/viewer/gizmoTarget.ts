@@ -47,6 +47,8 @@ export function gizmoTarget(level: GraphDoc, selection: readonly string[], viewe
       for (const e of level.edges) if (e.to.node === id) todo.push(e.from.node);
     }
   }
+  // a selected Light has its own handles (LightOverlay.tsx): the only object upstream must not show handles beside them
+  if (selection.length === 1 && level.nodes.find((n) => n.id === selection[0])?.type === 'light-3d') return null;
   if (selection.length === 1 && is3d(selection[0])) {
     // the viewed node is on another level (inside or outside a group): we cannot follow the wires there, so trust the selection
     if (!here || upstream.has(selection[0])) return selection[0];

@@ -70,8 +70,8 @@ export function assembleScan(input: PageScan[]): AssembledScan {
   let rounds = 0;
   let totalFrames = 0;
   let fps = 0;
-  let frameW = 0;
-  let frameH = 0;
+  let printedW = 0;
+  let printedH = 0;
   for (const p of chosen) {
     const h = p.header!;
     layerCount = Math.max(layerCount, h.layerCount ?? 1);
@@ -79,11 +79,13 @@ export function assembleScan(input: PageScan[]): AssembledScan {
     pageCount = Math.max(pageCount, h.pageCount, h.pageIndex + 1);
     totalFrames = Math.max(totalFrames, h.totalFrames, ...p.frames.map((f) => f.index + 1));
     if (!fps && h.fpsX100) fps = h.fpsX100 / 100;
-    if (!frameW) {
-      frameW = p.frames[0].image.width;
-      frameH = p.frames[0].image.height;
+    if (!printedW && h.frameW && h.frameH) {
+      printedW = h.frameW;
+      printedH = h.frameH;
     }
   }
+  // One size for the whole scan: the median page's frame size (photos of different pages hold slightly different detail).
+  const { width: frameW, height: frameH } = unifyFrameSize(chosen);
   if (manualOnly) warnings.push('All pages use a manual layout; totals are estimated from the pages supplied.');
 
   const layers: (RasterImage | null)[][] = Array.from({ length: layerCount }, () => Array.from({ length: totalFrames }, () => null));
@@ -125,6 +127,8 @@ export function assembleScan(input: PageScan[]): AssembledScan {
     fps,
     frameWidthPx: frameW,
     frameHeightPx: frameH,
+    printedFrameWidthPx: printedW,
+    printedFrameHeightPx: printedH,
     recoveredFrames: totalFrames - missingFrames.length,
     layerCount,
     rounds,
@@ -134,6 +138,23 @@ export function assembleScan(input: PageScan[]): AssembledScan {
     warnings,
   };
   return { report, frames, layers, pages };
+}
+
+/**
+ * Resample the frames of pages that differ to the median page's frame size (area filter when shrinking, bilinear when enlarging
+ * slightly), so every frame of the scan has one size. Mutates `chosen[].frames`. Returns that size (0x0 when nothing).
+ */
+function unifyFrameSize(chosen: PageScan[]): { width: number; height: number } {
+  const sizes = chosen.filter((p) => p.frames.length > 0).map((p) => p.frames[0].image);
+  if (sizes.length === 0) return { width: 0, height: 0 };
+  const sorted = [...sizes].sort((a, b) => a.width * a.height - b.width * b.height);
+  const mid = sorted[Math.floor(sorted.length / 2)];
+  const width = mid.width;
+  const height = mid.height;
+  for (const p of chosen) {
+    p.frames = p.frames.map((f) => (f.image.width === width && f.image.height === height ? f : { ...f, image: resizeRaster(f.image, width, height, f.image.width > width ? 'area' : 'bilinear') }));
+  }
+  return { width, height };
 }
 
 /** Convenience for tests and headless use: scan every photo and assemble. */
@@ -177,7 +198,7 @@ function inheritFromStrips(pages: PageScan[], R: (p: PageScan) => PageScan['repo
     h.projectId = t.projectId;
     h.firstFrame += shift;
     p.frames = p.frames.map((f) => ({ ...f, index: f.index + shift })).filter((f) => f.index < t.totalFrames);
-    if (t.frameW && t.frameH) p.frames = p.frames.map((f) => (f.image.width === t.frameW && f.image.height === t.frameH ? f : { ...f, image: resizeRaster(f.image, t.frameW, t.frameH, 'auto') }));
+    if (t.frameW && t.frameH && !p.nativeSize) p.frames = p.frames.map((f) => (f.image.width === t.frameW && f.image.height === t.frameH ? f : { ...f, image: resizeRaster(f.image, t.frameW, t.frameH, 'auto') }));
     if (r.layout) {
       Object.assign(r.layout, { pageIndex, pageCount: t.pageCount, firstFrame: h.firstFrame, totalFrames: t.totalFrames, framesOnPage: p.frames.length, fps: t.fpsX100 / 100, frameWidthPx: t.frameW, frameHeightPx: t.frameH, guide: t.guide, guideOpacity: t.guideOpacity, projectId: formatProjectId(t.projectId) });
     }

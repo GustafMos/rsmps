@@ -539,6 +539,9 @@ export function statefulNow(def: AnyNodeDef, project: GraphDoc['project']): bool
   return def.keepsState === true && (def.keepsStateIf ? def.keepsStateIf(project) : true);
 }
 
+/** Per graph index: which nodes depend on sound (see `Engine.soundTag`). */
+const soundMemos = new WeakMap<object, Map<string, boolean>>();
+
 /** Per graph index: which nodes depend on a live source (see `Engine.dependsOnLive`). The graph does not change during one evaluation. */
 const liveMemos = new WeakMap<object, Map<string, boolean>>();
 
@@ -746,6 +749,7 @@ export class Engine {
     const fullCanvas = { width: Math.max(1, Math.round(frame0.width)), height: Math.max(1, Math.round(frame0.height)) };
     this.rootFrame = frame;
     this.rootSeconds = req.seconds ?? 0;
+    this.moments = this.host.signalMoments?.() ?? null;
     this.playingNow = !!req.playing && (req.quality ?? 'preview') === 'preview';
     // The picture format of this evaluation (see Scope.format). Only a High precision project asks the device anything.
     const pictureFormat: Scope['format'] = project.precision === 'high' && (await this.gpu.floatTargets()) ? 'rgba16float' : undefined;
@@ -1291,6 +1295,40 @@ export class Engine {
     return out;
   }
 
+  /** Names the live moment behind a time, for the running evaluation (`Host.signalMoments`). */
+  private moments: ((seconds: number) => string) | null = null;
+
+  /**
+   * The part of a time-keyed cache key that tells live moments apart: the same frame hears other sound on the next loop. Only for a node
+   * that has a sound side (it may read `Host.signal`) or is fed by one; empty with no play position.
+   */
+  private soundTag(id: string, scope: Scope): string {
+    if (!this.moments) return '';
+    let memo = soundMemos.get(scope.nodes);
+    if (!memo) soundMemos.set(scope.nodes, (memo = new Map()));
+    const delayed = graphIndex(scope.graph, this.registry).delayed;
+    const walk = (nid: string): boolean => {
+      let r = memo!.get(nid);
+      if (r !== undefined) return r;
+      memo!.set(nid, false); // a loop through a slot wire ends here
+      r = !!defOf(this.registry, scope.nodes.get(nid))?.audio || (scope.inbound.get(nid) ?? []).some((e) => !delayed.has(e) && walk(e.from.node));
+      memo!.set(nid, r);
+      return r;
+    };
+    return walk(id) ? `$${this.moments(scope.seconds)}` : '';
+  }
+
+  /**
+   * The loop came round while live sound plays: what is remembered by frame alone starts over (simulations, feedback, the previous
+   * picture), as with `clear`. Pictures, analysis results and live histories stay: their sound-dependent keys name the moment, so the
+   * older levels of an echo are not all drawn again.
+   */
+  newPass(): void {
+    this.nodeStates.clear();
+    this.selfIndex.clear();
+    clearPointsRuns(this.gpu.device);
+  }
+
   /** Drop every cached result (e.g. after assets changed on disk). */
   clear(opts: { demote?: boolean } = {}): void {
     this.staticRoot = null;
@@ -1528,9 +1566,9 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
     return !def || !!def.optionalOutputs?.length || !!def.skippableOutputs?.length || !!activeProcess(def, scope.nodes.get(id)?.params) || hasSlotOutputs(def);
   }
 
-  /** Key of a node's CPU-only results: everything that decides them (structure upstream, frame, item, quality), no evaluation needed. */
+  /** Key of a node's CPU-only results: everything that decides them (structure upstream, frame and live moment, item, quality), no evaluation needed. */
   private liteKeyOf(id: string, scope: Scope): string {
-    return `${this.structSig(id, scope, new Set(), false, scope.sigMemo)}|${scope.frame}|${scope.item}/${scope.itemCount}|${scope.quality}`;
+    return `${this.structSig(id, scope, new Set(), false, scope.sigMemo)}|${scope.frame}|${scope.item}/${scope.itemCount}|${scope.quality}${this.soundTag(id, scope)}`;
   }
 
   private liteCapable(def: AnyNodeDef): boolean {
@@ -1821,7 +1859,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       const readsKey = `${id}|${staticSig}`;
       const known = this.reads.get(readsKey);
       const fullKey = (r: { time: boolean; item: boolean; path?: boolean; delay?: boolean; live?: boolean }) =>
-        (r.live && scope.clockShift ? `%${scope.clockShift}` : '') + staticSig + (r.path ? `^${id}` : '') + (r.delay ? `~${scope.delay ?? 0}` : '') + (r.time ? `@${scope.frame}/${scope.graph.project.fps}/${scope.graph.project.duration}/${scope.graph.project.loop}${scope.graph.project.loopLength !== undefined ? `/${scope.graph.project.loopLength}` : ''}` : '') + (r.item ? `#${scope.item}/${scope.itemCount}` : '');
+        (r.live && scope.clockShift ? `%${scope.clockShift}` : '') + staticSig + (r.path ? `^${id}` : '') + (r.delay ? `~${scope.delay ?? 0}` : '') + (r.time ? `@${scope.frame}/${scope.graph.project.fps}/${scope.graph.project.duration}/${scope.graph.project.loop}${scope.graph.project.loopLength !== undefined ? `/${scope.graph.project.loopLength}` : ''}${this.soundTag(id, scope)}` : '') + (r.item ? `#${scope.item}/${scope.itemCount}` : '');
       const stateful = !part && statefulNow(def, this.projectNow(scope.graph.project));
       const ringSig = `${staticSig}#${scope.item}/${scope.itemCount}`;
       if (stateful) {
@@ -2696,7 +2734,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       };
       walk(id);
     }
-    return `${this.structSig(id, scope, new Set(), false, scope.sigMemo, undefined, false, false, part)}@${Math.round(scope.frame)}|${wanted}${processes}`;
+    return `${this.structSig(id, scope, new Set(), false, scope.sigMemo, undefined, false, false, part)}@${Math.round(scope.frame)}${this.soundTag(id, scope)}|${wanted}${processes}`;
   }
 
   private liveExact(rk: string, sk: string): NodeResult | null {
