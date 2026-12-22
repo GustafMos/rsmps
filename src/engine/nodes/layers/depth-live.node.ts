@@ -196,9 +196,10 @@ export default defineNode({
   },
   summary: (p, wired) => {
     if (wired && !wired.has('image')) return 'Wire a video or camera into Video or camera';
-    if (!getDepthAiService()) return NO_RUNTIME;
-    if (modelMissing) return MISSING;
-    if (modelOnCpu) return ON_CPU;
+    // the node face is narrow: short words here, the whole sentence is the note
+    if (!getDepthAiService()) return 'Quick guess · app only';
+    if (modelMissing) return 'Quick guess · no model yet';
+    if (modelOnCpu) return 'On the CPU, slow';
     const speed = SPEEDS[p.size] ?? 'Medium';
     if (modelOnCard === undefined) return `Live depth · ${speed}`;
     // short enough for the node face: the slow one leaves out "Live depth", which the title already says
