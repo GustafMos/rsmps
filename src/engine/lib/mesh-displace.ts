@@ -6,6 +6,8 @@
  *    (by the angle each face takes), lengthened at a hard edge so both faces still arrive at the height (at most twice as far).
  *  - The mesh is split where it needs it: edges longer than 1/12 of a texture copy, and edges along which the height leaves the
  *    straight line between their ends. When the triangle budget runs out the edges with the largest error go first.
+ *  - The height that moves the surface is nowhere steeper than `SLOPE` (limitSlope): a step becomes a shoulder, a thin spike goes, and
+ *    the pictures on a moved face are stretched at most about 1.8 times. The normal picture is not touched.
  *  - The height is read where lib/gen-phys-maps.ts `phPlace` puts the Material's pictures (keep the two in step).
  */
 import type { ImageValue, MaterialValue, ModelPart, NodeGpu } from '../types';
@@ -40,6 +42,86 @@ export interface DisplaceSettings {
   frame: 'scene' | 'object';
   /** The part's size along its own axes. */
   size: [number, number, number];
+}
+
+// ---------------------------------------------------------------- no cliffs
+
+/** The steepest the moved surface runs (rise over distance). */
+export const SLOPE = 1.5;
+
+/**
+ * `h` lowered so that no two places differ by more than `SLOPE` times their distance: h'(x) = min over y of (h(y) + SLOPE |x - y|).
+ * `dx`, `dy` = one texel in scene units. Wraps. Two-pass chamfer distance transform over 8 neighbours, repeated until the wrap settles.
+ */
+export function limitSlope(h: HeightData, dx: number, dy: number): HeightData {
+  const { width: w, height: ht } = h;
+  const data = h.data.slice();
+  const ax = SLOPE * dx, ay = SLOPE * dy, ad = SLOPE * Math.hypot(dx, dy);
+  for (let changed = h.max - h.min > Math.min(ax, ay); changed; ) {
+    changed = false;
+    for (let dir = 1; dir >= -1; dir -= 2) {
+      for (let j = 0; j < ht; j++) {
+        const y = dir > 0 ? j : ht - 1 - j;
+        const row = y * w, up = ((y - dir + ht) % ht) * w;
+        let x = dir > 0 ? 0 : w - 1;
+        // the height just behind, carried along
+        let left = data[row + (dir > 0 ? w - 1 : 0)];
+        for (let i = 0; i < w; i++, x += dir) {
+          let v = left + ax;
+          let c = data[up + x] + ay;
+          if (c < v) v = c;
+          // the two diagonals (at the first and last column one of them is round the other side)
+          c = data[up + (x === 0 ? w - 1 : x - 1)] + ad;
+          if (c < v) v = c;
+          c = data[up + (x === w - 1 ? 0 : x + 1)] + ad;
+          if (c < v) v = c;
+          const was = data[row + x];
+          // (a rounding's worth is not a change: the rounds would not end)
+          if (was - v > 1e-6) {
+            data[row + x] = left = v;
+            changed = true;
+          } else left = was;
+        }
+      }
+    }
+  }
+  let min = Infinity, max = -Infinity;
+  for (let i = 0; i < data.length; i++) {
+    const v = data[i];
+    if (v < min) min = v;
+    if (v > max) max = v;
+  }
+  return { data, width: w, height: ht, min, max };
+}
+
+const limited = new WeakMap<HeightData, Map<string, HeightData>>();
+/** The slope limited height for a part: one texel measured on its surface (a part sized unevenly counts by its largest size). */
+function shouldered(mesh: ParsedModel, h: HeightData, s: DisplaceSettings, size: [number, number, number]): HeightData {
+  // the width of one copy of the pictures times the Texture scale, in scene units
+  let across = s.frame === 'object' ? Math.max(...size) : 1;
+  if (s.place === 'uv' && mesh.hasUVs) {
+    // by UVs a copy is half a UV unit (at scale 1): how long a UV unit is on this surface, on average
+    const P = mesh.positions, T = mesh.uvs, I = mesh.indices;
+    let area = 0, flat = 0;
+    for (let t = 0; t < I.length; t += 3) {
+      const a = I[t], b = I[t + 1], c = I[t + 2];
+      const ux = (P[b * 3] - P[a * 3]) * size[0], uy = (P[b * 3 + 1] - P[a * 3 + 1]) * size[1], uz = (P[b * 3 + 2] - P[a * 3 + 2]) * size[2];
+      const vx = (P[c * 3] - P[a * 3]) * size[0], vy = (P[c * 3 + 1] - P[a * 3 + 1]) * size[1], vz = (P[c * 3 + 2] - P[a * 3 + 2]) * size[2];
+      area += Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
+      flat += Math.abs((T[b * 2] - T[a * 2]) * (T[c * 2 + 1] - T[a * 2 + 1]) - (T[b * 2 + 1] - T[a * 2 + 1]) * (T[c * 2] - T[a * 2]));
+    }
+    across = flat > 1e-12 ? Math.sqrt(area / flat) / 2 : Math.max(...size);
+  }
+  const copy = across / Math.max(Math.abs(s.scale), 1e-6);
+  const key = `${copy}`;
+  let by = limited.get(h);
+  if (!by) limited.set(h, (by = new Map()));
+  let out = by.get(key);
+  if (!out) {
+    if (by.size >= 4) by.clear();
+    by.set(key, (out = limitSlope(h, copy / h.width, copy / h.height)));
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- the height where the Material puts it
@@ -181,9 +263,10 @@ export interface DisplaceOptions {
 const CREASE = Math.cos((50 * Math.PI) / 180);
 
 /** `mesh` split and moved by the height (a new mesh; `mesh` is not touched). */
-export function displaceMesh(mesh: ParsedModel, h: HeightData, s: DisplaceSettings, opts: DisplaceOptions): ParsedModel {
+export function displaceMesh(mesh: ParsedModel, relief: HeightData, s: DisplaceSettings, opts: DisplaceOptions): ParsedModel {
   const budget = Math.floor(opts.budget);
   const size = s.size.map((v) => Math.max(v, 1e-9)) as [number, number, number];
+  const h = shouldered(mesh, relief, s, size);
   const [sx, sy, sz] = size;
   const at = placement({ ...s, size }, mesh.hasUVs);
   const { byUv, rows, ox, oy } = at;
@@ -709,7 +792,18 @@ const cache = new WeakMap<ParsedModel, WeakMap<ImageValue, Map<string, ParsedMod
  * What each viewer picture asked for last (by node, picture size and part) and in which render: the full mesh is only made when the next
  * render asks for the same again, so dragging a setting or an animated size stays quick.
  */
-const asked = new WeakMap<object, Map<string, { sig: string; by: WeakRef<object> }>>();
+const asked = new WeakMap<object, Map<string, Asked>>();
+interface Asked {
+  sig: string;
+  by: WeakRef<object>;
+  relief: WeakRef<ImageValue>;
+  doc: WeakRef<object> | null;
+  frame: number | undefined;
+  /** Follow-ups in a row that found another relief picture, with nothing edited and time standing still. */
+  fresh: number;
+}
+/** After this many the full mesh is given up: a height that is made anew by every render would be asked for without end. */
+const FRESH_LIMIT = 6;
 const ids = new WeakMap<object, number>();
 let nextId = 0;
 const idOf = (o: object): number => {
@@ -743,6 +837,9 @@ export interface DisplaceCtx {
   readonly nodeId?: string;
   readonly canvas?: { width: number; height: number };
   readonly host?: { canRaytrace?(): boolean };
+  /** The document being rendered: the same object while nothing was edited (RenderCtx.doc). */
+  readonly doc?: object;
+  readonly time?: { readonly frame: number };
   note?(text: string): void;
   /** Absent (plain callers): the full mesh is made at once. */
   provisional?(note: string): void;
@@ -763,7 +860,7 @@ export async function displaceParts(ctx: DisplaceCtx, parts: readonly ModelPart[
   const view = ctx.host?.canRaytrace?.() === false ? DISPLACE_BUDGET.phone : DISPLACE_BUDGET.view;
   let last = asked.get(ctx.gpu.device);
   if (!last) asked.set(ctx.gpu.device, (last = new Map()));
-  let drafted = false;
+  let again = false;
   const out: ModelPart[] = [];
   let index = 0;
   for (const q of parts) {
@@ -801,20 +898,25 @@ export async function displaceParts(ctx: DisplaceCtx, parts: readonly ModelPart[
     const draft = Math.floor(DISPLACE_BUDGET.moving / count);
     if (!final && ctx.provisional && draft < budget && !bySettings.has(key)) {
       const slot = `${ctx.nodeId ?? ''}|${ctx.canvas?.width}x${ctx.canvas?.height}|${index}`;
-      const sig = `${idOf(q.mesh)}:${idOf(relief)}:${key}`;
+      const sig = `${idOf(q.mesh)}:${key}`;
       const was = last.get(slot);
+      const same = was?.sig === sig;
       // (one render that draws its parts twice has not asked again)
-      later = !(was && was.sig === sig && was.by.deref() !== ctx);
+      const next = same && was.by.deref() !== ctx;
+      later = !(next && was.relief.deref() === relief);
+      const unedited = next && was.doc?.deref() === ctx.doc && was.frame === ctx.time?.frame;
+      const fresh = !later || !same ? 0 : next ? (unedited ? was.fresh + 1 : 0) : was.fresh;
+      again ||= later && fresh < FRESH_LIMIT;
+      if (fresh >= FRESH_LIMIT) ctx.note?.('The height is made anew by every render: displacement stays a draft.');
       last.delete(slot);
-      last.set(slot, { sig, by: new WeakRef(ctx) });
+      last.set(slot, { sig, by: new WeakRef(ctx), relief: new WeakRef(relief), doc: ctx.doc ? new WeakRef(ctx.doc) : null, frame: ctx.time?.frame, fresh });
       if (last.size > 256) last.delete(last.keys().next().value!);
     }
     index++;
-    drafted ||= later;
     const mesh = later ? await build(keyFor(draft), draft) : await build(key, budget);
     const { lod: _lod, ...rest } = q;
     out.push({ ...rest, mesh });
   }
-  if (drafted) ctx.provisional!('Refining the surface…');
+  if (again) ctx.provisional!('Refining the surface…');
   return out;
 }

@@ -1923,6 +1923,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         (selfBase ??= `${this.structSig(id, scope, new Set(), false, variantMemo(scope, false, false, !!def.previousLoose?.(scope.nodes.get(id)?.params ?? {})), def.previousKey, false, !!def.previousLoose?.(scope.nodes.get(id)?.params ?? {}))}|u${ref.unit}|${scope.canvas.width}x${scope.canvas.height}${formatKey(scope.format)}|${scope.quality}|${scope.item}/${scope.itemCount}`);
       const self = this;
       const ctx = {
+        doc: scope.root,
         inputVaries: (input: string) => tvPorts.has(input),
         part,
         previous: (opts?: { wrap?: boolean; carry?: boolean; back?: number }) => {

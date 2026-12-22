@@ -1,7 +1,7 @@
 /** Real displacement (lib/mesh-displace.ts): no cracks, true scene units, detail where the height changes, within the budget. */
 import { expect, it } from 'vitest';
 import { harness } from '../testing';
-import { DISPLACE_BUDGET, displaceMesh, displaceParts, readRelief, type DisplaceSettings, type HeightData } from './mesh-displace';
+import { DISPLACE_BUDGET, SLOPE, displaceMesh, displaceParts, limitSlope, readRelief, type DisplaceSettings, type HeightData } from './mesh-displace';
 import type { ParsedModel } from './gen-model';
 import { addNode, connect, createGraph } from '../graph';
 import { primitiveMesh } from './primitive-mesh';
@@ -213,4 +213,53 @@ it('makes the full mesh on the follow-up evaluation the player asks for', async 
   expect(await ask('preview')).toBeUndefined();
   expect(await ask('preview')).toBeUndefined();
   expect(await ask('final')).toBeUndefined();
+}, 120_000);
+
+it('limits the slope: a plateau keeps its height, a spike goes, and it wraps', () => {
+  const t = 1 / SIZE;
+  // a wide plateau, a one texel spike, and a pit at the left edge
+  const h = height((u, v) => {
+    const x = Math.round(u * SIZE), y = Math.round(v * SIZE);
+    if (x === 200 && y === 40) return 0.08;
+    if (x === 0 && y === 128) return -0.05;
+    return x > 60 && x < 160 && y > 60 && y < 200 ? 0.03 : 0;
+  });
+  const out = limitSlope(h, t, t);
+  const at = (x: number, y: number) => out.data[((y + SIZE) % SIZE) * SIZE + ((x + SIZE) % SIZE)]!;
+  expect(at(110, 130)).toBeCloseTo(0.03, 6);
+  expect(at(200, 40)).toBeLessThanOrEqual(SLOPE * t + 1e-6);
+  expect(out.max).toBeCloseTo(0.03, 6);
+  // the pit reaches round to the other side
+  expect(at(SIZE - 1, 128)).toBeCloseTo(-0.05 + SLOPE * t, 5);
+  let worst = 0;
+  for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
+    for (const [i, j] of [[1, 0], [0, 1], [1, 1], [-1, 1]] as const) worst = Math.max(worst, Math.abs(at(x + i, y + j) - at(x, y)) / (Math.hypot(i, j) * t));
+  }
+  expect(worst).toBeLessThanOrEqual(SLOPE + 1e-3);
+  // a big one quickly enough
+  const big = new Float32Array(1024 * 1024).map((_, i) => (((i >> 16) + (i >> 6)) % 2 ? 0.04 : -0.02) + (i % 977 === 0 ? 0.1 : 0));
+  const from = performance.now();
+  limitSlope({ data: big, width: 1024, height: 1024, min: -0.02, max: 0.14 }, 1 / 1024, 1 / 1024);
+  console.log(`SLOPE 1024x1024 in ${(performance.now() - from).toFixed(0)} ms`);
+});
+
+it('gives up asking when every render brings a new relief picture', async () => {
+  const { h, part } = await moved();
+  const gpu = h.gpu.facade();
+  const grey = h.fromFn(512, 512, (x, y) => { const v = ((x >> 2) + (y >> 2)) % 2 ? 230 : 25; return [v, v, v, 255]; });
+  const doc = {};
+  let asks = 0;
+  const draw = async (on: object = doc) => {
+    const material = (await h.run('material', { model: 'physical', heightMode: 'displace', bumpHeight: 0.05 }, { heightMap: grey })).material as MaterialValue;
+    const before = asks;
+    const [q] = await displaceParts({ gpu, nodeId: 'again', canvas: { width: 8, height: 8 }, doc: on, time: { frame: 0 }, provisional: () => { asks++; } }, [{ ...part(1), material }]);
+    expect(q!.mesh.triangleCount).toBeLessThanOrEqual(DISPLACE_BUDGET.moving);
+    return asks > before;
+  };
+  // a new document each time (a setting being dragged) goes on asking
+  for (let i = 0; i < 10; i++) expect(await draw({})).toBe(true);
+  // the same one: the first is the edit, then 5 follow-ups ask again and the 6th does not
+  const asked: boolean[] = [];
+  for (let i = 0; i < 8; i++) asked.push(await draw());
+  expect(asked).toEqual([true, true, true, true, true, true, false, false]);
 }, 120_000);

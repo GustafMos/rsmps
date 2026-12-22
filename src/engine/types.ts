@@ -1748,6 +1748,8 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
   readonly numberMaps?: Record<string, ImageValue>;
   readonly gpu: NodeGpu;
   readonly time: TimeInfo;
+  /** The document being rendered: the same object while nothing was edited. Absent in plain callers. */
+  readonly doc?: object;
   /** The project's work mode (`ProjectSettings.workMode`): 'live' for stream / show / VJ, 'render' for making a file, undefined when not set. */
   readonly workMode?: 'live' | 'render';
   readonly canvas: CanvasInfo;
