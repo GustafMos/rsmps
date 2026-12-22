@@ -14,7 +14,7 @@
 import { isInputPort, type Registry } from './define';
 import { isAdvancedParam } from './lib/advanced';
 import { rateKey, rateParamDef, takesRate } from './lib/rate-clock';
-import { LOOP_GROUP_KEYS, LOOP_TYPES, OWN_LOOP_PARAMS, cleanLoopParams, cleanLoopValue, loopSummary } from './lib/own-loop';
+import { LOOP_GROUP_KEYS, LOOP_TYPES, OWN_LOOP_PARAMS, cleanLoopParams, cleanLoopValue, loopSettingsOf, loopSummary } from './lib/own-loop';
 import { SDF_RENDER_ID, SDF_SCENE_PARAMS } from './lib/sdf-scene-params';
 import { stableStringify } from './lib/stable-json';
 import {
@@ -123,6 +123,7 @@ export interface GroupData {
   loopSpeed?: number;
   loopRun?: boolean;
   loopStart?: number;
+  loopHold?: boolean;
   /** UI only: where the boundary nodes sit when the group is open, and the frames drawn inside it. */
   ui?: { in?: { x: number; y: number }; out?: { x: number; y: number }; frames?: FrameBox[] };
 }
@@ -257,6 +258,7 @@ export function groupData(node: Pick<NodeInstance, 'params'>): GroupData {
     loopSpeed: cleanLoopValue('speed', p.loopSpeed) as number | undefined,
     loopRun: cleanLoopValue('keepRunning', p.loopRun) as boolean | undefined,
     loopStart: cleanLoopValue('start', p.loopStart) as number | undefined,
+    loopHold: cleanLoopValue('holdLength', p.loopHold) as boolean | undefined,
     ui: p.ui && typeof p.ui === 'object' ? (p.ui as GroupData['ui']) : undefined,
   };
 }
@@ -295,7 +297,7 @@ const LOOP_GUIDE: GroupGuide = {
   does: LOOP_DESCRIPTION,
   steps: [
     'Set Loop length: everything inside starts over every that many seconds. Speed changes how fast it moves.',
-    'What you wire into the group runs on the same loop. Sound does not: it follows the player.',
+    'What you wire into the group runs on the same loop (sound follows the player). If there are loops inside, this panel says when they line up.',
     'Tick Keep running for things that should never start over.',
     'Double-click the group to open it and change what is inside (shown there on the project\'s time).',
   ],
@@ -355,7 +357,7 @@ export function groupDefOf(node: Pick<NodeInstance, 'params' | 'type'>): AnyNode
     summary: (p) => {
       const n = data.nodes.length;
       const base = `${n} node${n === 1 ? '' : 's'}`;
-      if (data.kind === 'loop') return `${base} · ${loopSummary(Object.fromEntries(Object.entries(LOOP_GROUP_KEYS).map(([group, key]) => [key, cleanLoopValue(key, p[group]) ?? OWN_LOOP_PARAMS[key].default])) as never)}`;
+      if (data.kind === 'loop') return `${base} · ${loopSummary(loopSettingsOf((k) => p[k]))}`;
       return data.kind === 'repeat' ? `${base} · ${data.mode === 'accumulate' ? 'accumulate' : 'chain'}` : base;
     },
     render: renderBakedGroup,
@@ -663,7 +665,7 @@ function flattenImpl(graph: GraphDoc, opts: FlatOptions): FlatView {
 
     /** Loop Group: each output goes through a node that runs everything before it (the inside, and what is wired into the group) on the group's loop. */
     const onOwnLoop = (g: NodeInstance, path: string, data: GroupData, result: Map<string, PortRef | null>, wireInto: (port: string) => Edge | undefined) => {
-      const settings = Object.fromEntries(Object.entries(LOOP_GROUP_KEYS).map(([group, key]) => [key, data[group as keyof typeof LOOP_GROUP_KEYS] ?? OWN_LOOP_PARAMS[key].default]));
+      const settings = loopSettingsOf((k) => data[k]);
       for (const o of data.outputs) {
         const src = result.get(o.id);
         // sound and MIDI follow the transport: passed on as in a plain group
@@ -1107,7 +1109,7 @@ export function makeGroup(
   };
   if (kind === 'repeat') Object.assign(params, { count: REPEAT_DEFAULT, mode: 'chain', blend: 'normal', opacity: 1 });
   // half the project's loop: it visibly differs from what was there and still closes at the end of the project
-  if (kind === 'loop') Object.assign(params, { loopSeconds: cleanLoopValue('length', 0.5 * (graph.project.loopLength ?? graph.project.duration)) ?? 4, loopSpeed: 1, loopRun: false, loopStart: 0 });
+  if (kind === 'loop') Object.assign(params, { loopSeconds: cleanLoopValue('length', 0.5 * (graph.project.loopLength ?? graph.project.duration)) ?? 4, loopSpeed: 1, loopRun: false, loopStart: 0, loopHold: true });
   const group: NodeInstance = { id: gid, type: GROUP_TYPE, x: Math.round(Math.min(...xs)), y: Math.round(Math.min(...ys)), params, collapsed: undefined };
   const kept = graph.nodes.filter((n) => !set.has(n.id));
   const usedFrames = new Set(kept.map((n) => n.frame).filter(Boolean));
@@ -1220,7 +1222,7 @@ export function exposeParam(graph: GraphDoc, groupId: string, node: string, para
   while (used.has(`x${k}`)) k++;
   const id = `x${k}`;
   const x: GroupExposed = { id, label: (label ?? pdef.label ?? param).slice(0, GROUP_TEXT_MAX.label), node, param, def: snapshotParamDef(pdef) };
-  const value = inner.params[param] === undefined ? structuredClone(pdef.default) : structuredClone(inner.params[param]);
+  const value = inner.params[param] === undefined ? structuredClone(pdef.absent ?? pdef.default) : structuredClone(inner.params[param]);
   const rate = inner.params[rateKey(param)] === 'second' ? { [rateKey(id)]: 'second' } : {};
   return { ...graph, nodes: graph.nodes.map((n) => (n.id === groupId ? { ...n, params: { ...n.params, exposed: [...d.exposed, x], [id]: value, ...rate } } : n)) };
 }

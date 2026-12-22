@@ -5,6 +5,7 @@ import { useApp, useEd } from '../store/context';
 import { isGameProject } from '../store/editor';
 import { abilitiesLine, abilitiesOf } from '../../engine/lib/project-abilities';
 import { HighPrecisionRow } from './HighPrecision';
+import { LoopFitLine } from './LoopFitLine';
 import './inspector.css';
 
 export const SIZES = [
@@ -104,6 +105,7 @@ export function ProjectSettingsPanel() {
           <div className="rs-insp__ctl"><NumberField large value={p.duration} min={0.1} max={600} step={0.1} unit="s" defaultValue={4} onChange={(v) => ed.setProject({ duration: v })} /></div></div>
         <div className="rs-insp__row"><label className="rs-insp__label">Loop</label>
           <div className="rs-insp__ctl"><CheckField value={p.loop} onChange={(v) => ed.setProject({ loop: v })} label={p.loop ? 'Seamless loop' : 'Off'} /></div></div>
+        <LoopFitLine id={null} />
         <div className="rs-insp__row"><label className="rs-insp__label">Keep going</label>
           <div className="rs-insp__ctl"><CheckField value={!!p.keepGoing} onChange={(v) => ed.setProject({ keepGoing: v })} label={p.keepGoing ? 'Time never starts over' : 'Off'} /></div></div>
         <p className="rs-insp__hint">Loop: every animated node repeats exactly over the duration, so the last frame flows into the first. Keep going: time never starts over (Repeat nodes still loop on their own); exports still use Duration × Loops.</p>

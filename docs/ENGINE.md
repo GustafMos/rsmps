@@ -178,6 +178,12 @@ also proves the WGSL is valid.
   project runs" (a clip that spans the project, cue times, an estimate of frames to cache, a bake).
 - `ctx.pull(input, { duration, loop })` (Repeat) gives its input another clock: inside it the overridden `duration` IS the loop (the master loop is
   dropped for that scope), so Repeat is unchanged.
+- **Repeat / Loop Group timing** (`lib/own-loop.ts`). Hold loop length on (`holdLength`, the default for new nodes): it starts over every `length`
+  real seconds, `seconds = mod(t*speed + start, length*speed)`, and upstream is told the project is `length*speed/n` long (`n = max(1, round(speed))`),
+  so it plays `n` whole loops of its own and closes at any speed; footage, which reads `seconds`, covers all `length*speed`. When `n > 1` and that pass
+  is not a whole number of frames, the time is stretched by under half a frame per pass so the restart shows no jump. Inside, `seconds` advances at
+  `speed` per real second and `loopSeconds` is the pass length. Off (`absent: false`: every node saved before the setting): `mod(t*speed + start, length)`
+  with duration `length`, so speed also shortens the loop. A saved Loop Group without `loopHold` means off; read its settings with `loopSettingsOf`.
 - Cache keys carry `loopLength` next to `duration` only when it is set (`fullKey`, `structSig`), so old keys are unchanged.
 - `ctx.pull(input, { seconds })` re-evaluates an input at another time (echo, retime, loop cross-fade).
 - Batch: the graph runs once per item. `media-in` picks its asset by `ctx.item.index`. Nodes never
@@ -758,9 +764,15 @@ Terrain keeps its black wire and strip as the single exception. A node's strip c
 - **Loop Groups** (`kind: 'loop'`) give a whole chain a loop of its own, for any socket type. They flatten like a plain group, then each output
   with a source gets one internal node `loopId/~loop:<port>` (`own-loop`, hidden, `retypeBy` its `type`) that pulls its input the way the Repeat
   node does (`pull` with `seconds`, `duration`, `loop`; shared maths in `lib/own-loop.ts`), so the inside AND what is wired into the group run on
-  that loop. Settings: `loopSeconds` (4; made in the UI: half the project's loop), `loopSpeed`, `loopRun`, `loopStart`; wires into them become
+  that loop. Settings: `loopSeconds` (4; made in the UI: half the project's loop), `loopSpeed`, `loopRun`, `loopStart`, `loopHold` (see "Repeat / Loop Group timing"); wires into them become
   real wires to that node. `audio` and `midi` outputs are not wrapped (sound follows the transport). An inner node viewed in the open group is
   on project time. Bypass is the plain group's; a bake stores the project's frames only. An older build reads it as a plain group.
+- **Loops inside loops** (`lib/fit-loops.ts`, shown by `LoopFitLine` on a Repeat, a Loop Group and Project settings). The nearest own loops
+  upstream of a Repeat, inside and wired into a Loop Group, or feeding the project's outputs (every dead end when no output is wired) are collected;
+  the walk stops at each one (it answers for its own inside) and goes through plain groups. Keep running and bypassed loops are not counted, a wired
+  length / speed / Keep running / Hold loop length is reported as unknown. The answer is the least common multiple of the real restart periods, as
+  exact fractions of hundredths, turned into the outer Loop length (divided by its speed when it holds its length), and offered only within the
+  field's range (3600 s; the project's Loop field 600 s). Computed for the open panel only, memoised per document.
 - **Bake a group (cache region).** A group's process (`groupDefOf(...).process`, title Bake, stand-in `bypass`, `required: 'never'`) renders every frame of its OUTPUTS live
   (`ProcessCtx.pullOutput`, which evaluates the node's own output with its result handle cleared) and stores pictures and masks as sequences (`out:<port>`, lossless) and numbers / colors as one
   JSON array. Its signature is `Engine.groupSignature`: the structure of what feeds each output in the fully expanded document (inner nodes and params, exposed values, outer inputs, project,

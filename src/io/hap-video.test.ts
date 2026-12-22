@@ -63,6 +63,24 @@ describe('optional device features', () => {
     await requestDeviceWithExtras(odd);
     expect(odd.asked).toEqual([{ requiredFeatures: ['texture-compression-bc'] }, undefined]);
   });
+  it("asks for the adapter's own value of each limit the neural runtime needs, and nothing else", async () => {
+    const a = { ...adapter(['shader-f16']), limits: { maxBufferSize: 1 << 30, maxStorageBuffersPerShaderStage: 10, maxTextureDimension2D: 16384 } };
+    await requestDeviceWithExtras(a);
+    expect(a.asked).toEqual([{ requiredFeatures: ['shader-f16'], requiredLimits: { maxBufferSize: 1 << 30, maxStorageBuffersPerShaderStage: 10 }, label: 'rsmps' }]);
+  });
+  it('drops the limits, then the features, when the request fails', async () => {
+    const asked: (GPUDeviceDescriptor | undefined)[] = [];
+    await requestDeviceWithExtras({
+      features: { has: (n: string) => n === 'shader-f16' },
+      limits: { maxBufferSize: 5 },
+      requestDevice: async (d?: GPUDeviceDescriptor) => {
+        asked.push(d);
+        if (d) throw new TypeError('no');
+        return {} as GPUDevice;
+      },
+    });
+    expect(asked.map((d) => d && Object.keys(d))).toEqual([['requiredFeatures', 'requiredLimits', 'label'], ['requiredFeatures'], undefined]);
+  });
 });
 
 describe('HAP frames on the GPU', () => {
