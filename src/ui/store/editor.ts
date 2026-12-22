@@ -14,6 +14,7 @@ import { setThings } from '../../engine/lib/materials-things';
 import { bestQualityGraph } from '../../engine/lib/work-mode';
 import { drawOnScope } from '../../engine/lib/scope-setup';
 import { rainOnPicture } from '../../engine/lib/rain-setup';
+import { makeCoverKit } from '../../engine/lib/cover-kit-setup';
 import { rainInScene } from '../../engine/lib/rain-depth-setup';
 import { turnIntoSmoke } from '../../engine/lib/smoke-depth-setup';
 import { freezeIntoSpace } from '../../engine/lib/freeze-setup';
@@ -2634,6 +2635,29 @@ export class Editor {
     this.select([r.stackId]);
     this.setViewed(this.fullId(r.stackId));
     return r.stackId;
+  }
+
+  /**
+   * "Make a cover kit": a 3000 px still Output, a 1080 px loop Output and a web Page, each wired from this picture, ONE undo step.
+   * Selects the still Output and keeps the picture in the viewer. Returns the still Output's id (null on an error, which is a toast).
+   */
+  makeCoverKit(picId: string): string | null {
+    let out: { stillId: string } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = makeCoverKit(g, this.registry, picId);
+        out = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    const r = out as { stillId: string } | null;
+    if (!r) return null;
+    this.select([r.stillId]);
+    this.setViewed(this.fullId(picId));
+    return r.stillId;
   }
 
   /**
