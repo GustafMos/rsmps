@@ -12,7 +12,7 @@ import { rtRole } from './raytrace/rt-scene';
 import { renderLiquid } from './liquid/render';
 import { encodeFireLights, renderGas } from './gas/render';
 import { addLampAir } from './lamp-air';
-import { fitSunShadow, LAMP_WGSL, lampsKey, lampsOf, LIGHT_FLOATS, LIGHT_VEC4, MAX_FIRE_LIGHTS, MAX_LIGHTS, packLamps, packSunShadow, shadowLamps, shadowLayerCount, SUN_TAN, type SunShadow } from './lights';
+import { FIRE_FACE_WGSL, fitSunShadow, LAMP_WGSL, lampsKey, lampsOf, LIGHT_FLOATS, LIGHT_VEC4, MAX_FIRE_LIGHTS, MAX_LIGHTS, packLamps, packSunShadow, shadowLamps, shadowLayerCount, SUN_TAN, type SunShadow } from './lights';
 import { drawFog } from './fog';
 import type { CameraValue, Host, ImageValue, MaterialValue, ModelPart, NodeGpu, SkyValue, TimeInfo } from '../types';
 
@@ -133,20 +133,6 @@ fn skyToDisplay(c: vec3f) -> vec3f {
   let x = max(c, vec3f(0.0));
   let t = clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), vec3f(0.0), vec3f(1.0));
   return select(1.055 * pow(t, vec3f(1.0 / 2.4)) - 0.055, t * 12.92, t <= vec3f(0.0031308));
-}
-`;
-
-/** The six faces of the fire's depth cube: right, up and forward axes of face f (0 +x, 1 -x, 2 +y, 3 -y, 4 +z, 5 -z). Shared by the cube pass and the lookup. */
-const FIRE_FACE_WGSL = /* wgsl */ `
-fn fireFaceBasis(f: u32) -> mat3x3f {
-  switch (f) {
-    case 0u: { return mat3x3f(vec3f(0.0, 0.0, -1.0), vec3f(0.0, 1.0, 0.0), vec3f(1.0, 0.0, 0.0)); }
-    case 1u: { return mat3x3f(vec3f(0.0, 0.0, 1.0), vec3f(0.0, 1.0, 0.0), vec3f(-1.0, 0.0, 0.0)); }
-    case 2u: { return mat3x3f(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 0.0, -1.0), vec3f(0.0, 1.0, 0.0)); }
-    case 3u: { return mat3x3f(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 0.0, 1.0), vec3f(0.0, -1.0, 0.0)); }
-    case 4u: { return mat3x3f(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), vec3f(0.0, 0.0, 1.0)); }
-    default: { return mat3x3f(vec3f(-1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), vec3f(0.0, 0.0, -1.0)); }
-  }
 }
 `;
 
@@ -860,9 +846,10 @@ const FS_MATERIAL = /* wgsl */ `
   gMeshB = select(vec3f(0.0), bb / length(bb), length(bb) > 1e-12);
   matSetup(fr.camRight.xyz, fr.camUp.xyz, fr.camFwd.xyz, t0, t1, t2);
   let s = matShade(base.rgb, n, -V, 1.0, shadowVis(i.wpos, n, normalize(fr.light.xyz), i.clip.xy) * (1.0 - fr.depth.w), pl, nl, i.clip.xy / mb.v[11].zw);
-  let fl = fireLight(i.wpos, n, V);
+  var fl = fireLight(i.wpos, n, V);
+  fl.ls *= gLamp.a;
   let a = clamp(base.a * s.a, 0.0, 1.0);
-  return vec4f(addLamps(clamp(s.rgb + base.rgb * (vec3f(1.0) - exp(-fl.d)) + fl.s * (0.5 * fr.shade.x), vec3f(0.0), vec3f(1.0)), base.rgb, fl) * a, a);
+  return vec4f(addLamps(clamp(s.rgb + base.rgb * (vec3f(1.0) - exp(-fl.d)) + fl.s * (0.5 * fr.shade.x), vec3f(0.0), vec3f(1.0)), gLamp.rgb, fl) * a, a);
 }
 `;
 
@@ -2047,7 +2034,7 @@ async function renderModelPartsBase(
   const light = [Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)];
 
   // Liquids, gases and fogs laid over a picture and hidden where a model (or an earlier one) is nearer. Used by the normal picture and the traced one.
-  const layerVolumes = (picture: ImageValue, sceneDepthIn: ImageValue, sun: { map: GPUTexture; uniform: GPUBuffer } | undefined, gasList: readonly ModelPart[] = gases, liquidList: readonly ModelPart[] = liquids): { image: ImageValue; depth: ImageValue | null } => {
+  const layerVolumes = (picture: ImageValue, sceneDepthIn: ImageValue, sun: { map: GPUTexture; uniform: GPUBuffer } | undefined, gasList: readonly ModelPart[] = gases, liquidList: readonly ModelPart[] = liquids, lampLight?: { buffer: GPUBuffer; cube?: GPUTexture }): { image: ImageValue; depth: ImageValue | null } => {
     let image = picture;
     let sceneDepth = sceneDepthIn;
     const frameSize = { width: W, height: H, unit: size.unit ?? 1 };
@@ -2075,6 +2062,17 @@ async function renderModelPartsBase(
       image = r.image;
       sceneDepth = r.depth!;
     }
+    // lamps light the smoke too: the scene's own lights buffer and shadow layers, or (over a traced picture) one made here, without shadows
+    let gasLamps = lampLight;
+    let ownLamps: GPUBuffer | null = null;
+    const bare = !gasLamps && gasList.length ? lampsOf(allParts) : [];
+    if (bare.length) {
+      ownLamps = gpu.scratch(LIGHT_FLOATS * 4, GPUBufferUsage.STORAGE, 'smoke lamps');
+      const head = new Float32Array(LIGHT_FLOATS);
+      packLamps(head, bare, 0, null);
+      device.queue.writeBuffer(ownLamps, 0, head);
+      gasLamps = { buffer: ownLamps };
+    }
     for (const q of gasList) {
       const g = q.volume!.gas!;
       // marched with the scene's camera and sun, stopping where a model is nearer (the scene's depth)
@@ -2096,6 +2094,8 @@ async function renderModelPartsBase(
         maxSteps: g.maxSteps,
         // the models' shadows reach into the smoke (only with the Shadows switch on: it is that switch that makes the sun map real)
         sun,
+        sunStrength: Math.min(1, Math.max(0, p.sun ?? 1)),
+        lamps: gasLamps,
       });
       const over = gpu.pass({ label: 'gas over scene', size: frameSize, textures: { S: image, G: r.image }, wgsl: GAS_OVER_WGSL });
       const nearest = gpu.pass({ label: 'gas depth merge', size: frameSize, format: 'rgba16float', textures: { D: sceneDepth, G: r.depth! }, wgsl: GAS_DEPTH_WGSL });
@@ -2106,6 +2106,7 @@ async function renderModelPartsBase(
       image = over;
       sceneDepth = nearest;
     }
+    if (ownLamps) gpu.releaseScratch(ownLamps);
     for (const q of fogs) {
       // the fog drawn over the whole picture so far, by the distance of what is in it (the depth stays as it was)
       const fogged = drawFog(gpu, { fog: q.volume!.fog!, camera: cam, picture: image, depth: sceneDepth, size: frameSize });
@@ -2419,7 +2420,7 @@ async function renderModelPartsBase(
     head[2] = fireSide;
     for (const sun of suns) packSunShadow(head, sun.slot, sun.fit);
     device.queue.writeBuffer(lightsBuf, 0, head);
-    temp.push(lightsBuf);
+    late.push(lightsBuf); // the smoke's lamp light reads it too
   }
   const frameBindFor = (uniform: GPUBuffer, instances: GPUBuffer, instBytes: number, shadowPass: boolean): GPUBindGroup =>
     device.createBindGroup({
@@ -2681,19 +2682,19 @@ async function renderModelPartsBase(
   gpu.releaseScratchTexture(msaa);
   gpu.releaseScratchTexture(depth);
   if (depthTex) gpu.releaseScratchTexture(depthTex);
-  if (fireCube) gpu.releaseScratchTexture(fireCube);
   if (smokeImg) gpu.recycle(smokeImg);
   for (const b of temp) gpu.releaseScratch(b);
 
   let image = out;
   if (liquids.length || gases.length || fogs.length) {
     const sun = shadowTex && shadowsOn && opts.shadows === true ? { map: shadowTex, uniform: shadowU } : undefined;
-    const r = layerVolumes(image, depthOut!, sun);
+    const r = layerVolumes(image, depthOut!, sun, gases, liquids, lamps.length ? { buffer: lightsBuf, cube: fireCube ?? undefined } : undefined);
     image = r.image;
     depthOut = r.depth;
   }
   // the sun map and its uniform were still read by the gas marches above
   if (shadowTex) gpu.releaseScratchTexture(shadowTex);
+  if (fireCube) gpu.releaseScratchTexture(fireCube);
   for (const b of late) gpu.releaseScratch(b);
   if (p.groundShadow === true && !lightView) {
     const bottom = Number.isFinite(solidBottom) ? solidBottom : lo[1];

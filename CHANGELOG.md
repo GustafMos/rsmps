@@ -11,12 +11,15 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 - One-step setups: **Relight this** on a camera, video or picture, **Add a light** and **Three-point light** on 3D Scene and Relight, **Light with lamps** on a 3D model.
 - Templates: **Relight a video** and **Three-point light**.
 - 3D Scene: **Sunlight** (0 = night, only your lamps) and **Light in the air** (the beam of a spot, glow around lamps).
+- **Smoke and fire take your lamps.** In a 3D Scene, smoke from Smoke & Fire 3D takes the color of each Light, is shaded by its own thickness and by models in the way, and thin smoke glows when the light is behind it.
 
 ### Changed
 - Scan back is redesigned. First use is one calm card (Choose photos, Use my phone's camera, and quiet links for blank sheets, paper texture and how to print). After a scan the picture comes first: a large flip-book with a row of frames (tap one to see it, set how long a drawing is held under the row), and a settings column: Status, Timing, Export, Use it. Pages open by themselves only when one needs a fix. On a phone it is one column with the Export button docked at the bottom. Print next round opens in a dialog (a full-screen sheet on a phone), and Print settings, Replace all photos and Start over moved into the ... menu.
 - Exporting a scan gives the raw render by default: the frames as scanned, straightened, at the full detail of the photos, lossless, with nothing else applied. Choose Full scan or Printed size, and Even out lighting (removes room shadows, not your drawing) is a checkbox, ticked by default. Phone: the top bar on the scan screen shows the scan's name and no longer has a second Export button. Drawing only moved to Advanced. Cleaning up (paper, contrast, upscale) is the second step, Clean up in nodes, whose button is now called Export cleaned-up.
 
 ### Fixed
+- Smoke in a 3D Scene follows Sunlight (0 = no sun on the smoke), and glows when the sun is behind it. Smoke lit from the front or the side looks as before.
+- A Light no longer turns dark Materials nearly white: it lights the Material's own color and color map, as Raytraced does.
 - **Live sound no longer freezes in a loop.** With Loop on, a microphone drawn through Infinite Zoom, Echo or any other effect that looks back in time moved once per loop and then stood still, up to the whole length of the loop. It now follows the sound on every frame, and the older lines carry on over the loop point instead of being drawn again.
 
 ## [0.90.0-beta.47] - 2026-12-22
