@@ -8,7 +8,7 @@ import { sameGeometry } from './lib/layers';
 import { isCurve, normalizeCurve } from './lib/util-curve';
 import { onlyAffectIsOff, onlyAffectUniforms, onlyAffectWgsl, readOnlyAffect } from './lib/only-affect';
 import { drawDots } from './lib/points-rebuild';
-import { conversionFor, conversionWay, type ConvertEnv } from './conversions';
+import { conversionFor, conversionWay, type ConvertEnv, readsPerPixel } from './conversions';
 import { conversionStats, isPendingColor, runConversion } from './convert-run';
 import { Registry, canConnect, paramBundles, paramMotion, paramSocketType } from './define';
 import { DeviceReplacedError, Gpu } from './gpu/gpu';
@@ -19,8 +19,10 @@ import { stableStringify } from './lib/stable-json';
 import { activeProcess, deriveProcessStatus, isBackgroundCaching, isServable, placeholderCard, PLACEHOLDER_STEPS, processDataPresent, processResultOf, type ProcessStatus } from './process';
 import { effectiveWorkMode } from './lib/project-abilities';
 import { illegalCycleNodes } from './cycles';
+import { isPerSecond } from './lib/rate-clock';
 import { defOf, flattenGraph, groupData, groupDefOf, GROUP_TYPE, hasGroups, localId, nodeAtPath, PATH_SEP, resolveFlatTarget, storedCount, type FlatView } from './group';
 import type {
+  ColorParam,
   SocketType,
   AnyNodeDef,
   CanvasInfo,
@@ -460,16 +462,17 @@ export function defaultParams(def: AnyNodeDef): Record<string, unknown> {
   return out;
 }
 
-function coerceParam(p: ParamDef, value: unknown): unknown {
+/** `perSecond`: a speed counted per second takes any fraction (and may be slower than a positive `min` allows per loop). */
+function coerceParam(p: ParamDef, value: unknown, perSecond = false): unknown {
   // A node saved before this param existed (see `ParamBase.absent`).
   let raw = value === undefined && p.absent !== undefined ? p.absent : value;
   if (p.legacy && raw !== undefined) raw = p.legacy(raw);
   switch (p.type) {
     case 'number': {
       let n = typeof raw === 'number' && Number.isFinite(raw) ? raw : p.default;
-      if (p.min !== undefined) n = Math.max(p.min, n);
+      if (p.min !== undefined) n = Math.max(perSecond && p.min > 0 ? Math.min(p.min, 0.01) : p.min, n);
       if (p.max !== undefined) n = Math.min(p.max, n);
-      if (p.integer) n = Math.round(n);
+      if (p.integer && !perSecond) n = Math.round(n);
       if (p.autoUnder !== undefined && n > 0 && n < p.autoUnder) n = n < p.autoUnder / 2 ? 0 : p.autoUnder;
       return n;
     }
@@ -494,6 +497,15 @@ function coerceParam(p: ParamDef, value: unknown): unknown {
   }
 }
 
+/** Whether the speed `key` of these stored params is counted per second. */
+const perSecondParam = (p: ParamDef, key: string, params: Record<string, unknown>): boolean => p.type === 'number' && p.unit === 'cycles' && isPerSecond(params, key);
+
+/** Resolve one setting into `out`. A speed's "counted per loop" companion is left out, so cache keys and signatures are as before it existed. */
+function putParam(out: Record<string, unknown>, key: string, p: ParamDef, value: unknown, params: Record<string, unknown>): void {
+  if (p.type === 'enum' && p.rateOf !== undefined && value !== 'second') return;
+  out[key] = coerceParam(p, value, perSecondParam(p, key, params));
+}
+
 /** A vector wire on a vec2 param: x and y, held to the param's min / max like a wired number. */
 function vec2FromVector(p: Extract<ParamDef, { type: 'vec2' }>, wired: unknown): [number, number] {
   const pick = (i: number): number => {
@@ -508,7 +520,7 @@ function vec2FromVector(p: Extract<ParamDef, { type: 'vec2' }>, wired: unknown):
 /** A node's params as `render` would see them before unit conversion: defaults applied, values clamped, unknown keys dropped. */
 export function resolveNodeParams(def: AnyNodeDef, params: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
-  for (const [key, p] of Object.entries(def.params as Record<string, ParamDef>)) out[key] = coerceParam(p, params[key]);
+  for (const [key, p] of Object.entries(def.params as Record<string, ParamDef>)) putParam(out, key, p, params[key], params);
   return out;
 }
 
@@ -1027,7 +1039,7 @@ export class Engine {
         .join(',');
     }
     const params: Record<string, unknown> = {};
-    for (const [key, p] of Object.entries(def.params as Record<string, ParamDef>)) params[key] = coerceParam(p, node.params[key]);
+    for (const [key, p] of Object.entries(def.params as Record<string, ParamDef>)) putParam(params, key, p, node.params[key], node.params);
     const handle = processResultOf(node, def);
     return deriveProcessStatus({
       handle,
@@ -1623,8 +1635,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         } else if (paramSocketType(def, port) && value !== null && fromType && fromType !== paramSocketType(def, port) && conversionFor(fromType, paramSocketType(def, port)!)) {
           const ptype = paramSocketType(def, port)!;
           const way = conversionWay(fromType, ptype, edge.convert)!;
-          // A per-pixel color param takes the picture itself (its default "picture → colors" way); every other way, and every other param, takes the converted value.
-          if (ptype === 'color' && (def.params[port] as { perPixel?: boolean }).perPixel && (way.id === 'picture-colors' || way.id === 'mask-colors')) {
+          // A per-pixel color param takes the picture itself (`readsPerPixel`); every other way, and every other param, takes the converted value.
+          if (ptype === 'color' && readsPerPixel((def.params[port] as ColorParam).perPixel, way.id)) {
             colorMaps[port] = fromType === 'mask' ? ({ ...(value as MaskValue), kind: 'image' } as ImageValue) : (value as ImageValue);
             sigs.push(`${port}=map:${up?.key}:${edge.from.port}`);
           } else {
@@ -1747,12 +1759,14 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       const params: Record<string, unknown> = {};
       for (const [key, p] of Object.entries(def.params as Record<string, ParamDef>)) {
         const wired = wiredParams[key];
+        if (wired === undefined && p.type === 'enum' && p.rateOf !== undefined && node.params[key] !== 'second') continue;
+        const perSecond = perSecondParam(p, key, node.params);
         let v: unknown;
-        if (wired === undefined) v = coerceParam(p, node.params[key]);
+        if (wired === undefined) v = coerceParam(p, node.params[key], perSecond);
         else if (p.type === 'palette') v = (wired as { colors: unknown }).colors;
         else if (p.type === 'vec2') v = vec2FromVector(p, wired);
         else if (p.type === 'curve') v = isCurve(wired) ? normalizeCurve(wired) : coerceParam(p, node.params[key]);
-        else v = coerceParam(p, wired);
+        else v = coerceParam(p, wired, perSecond);
         raw[key] = v;
         if (p.type === 'number' && p.unit === 'px') v = (v as number) * ref.unit;
         else if (p.type === 'vec2' && p.unit === 'px') v = [(v as number[])[0] * ref.unit, (v as number[])[1] * ref.unit];
@@ -1764,8 +1778,10 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       const optional = def.skippableOutputs?.length ? [...(def.optionalOutputs ?? []), ...def.skippableOutputs] : (def.optionalOutputs ?? []);
       const wantedSet = new Set(optional.filter((o) => (scope.rootNode === id && scope.rootPort === o) || scope.graph.edges.some((e) => e.from.node === id && e.from.port === o)));
       const wantedSig = optional.length ? `|w${[...wantedSet].sort().join(',')}` : '';
+      // `liveSlot`: the live tick belongs to the early part only (it is not a declared param, so `raw` and the main part's key never have it)
+      const slotTick = part && def.liveSlot ? `|t${String(node.params.liveTick ?? '')}` : '';
       const staticSig = hash(
-        `${def.id}|${Object.keys(wiredParams).length ? stableStringify(def.keyParams ? def.keyParams(raw) : raw) : settingsText(node.params, undefined, false, () => stableStringify(def.keyParams ? def.keyParams(raw) : raw))}|${sortByPort(sigs).join('|')}|u${ref.unit}|c${scope.canvas.width}x${scope.canvas.height}${formatKey(scope.format)}|${scope.quality}${wantedSig}${psig}`,
+        `${def.id}${slotTick}|${Object.keys(wiredParams).length ? stableStringify(def.keyParams ? def.keyParams(raw) : raw) : settingsText(node.params, undefined, false, () => stableStringify(def.keyParams ? def.keyParams(raw) : raw))}|${sortByPort(sigs).join('|')}|u${ref.unit}|c${scope.canvas.width}x${scope.canvas.height}${formatKey(scope.format)}|${scope.quality}${wantedSig}${psig}`,
       ) + (part ? '|slot' : '');
       const readsKey = `${id}|${staticSig}`;
       const known = this.reads.get(readsKey);
@@ -2165,7 +2181,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
     }
     // `full`: independent of the playback proxy, so a signature taken while playing equals one taken while paused.
     const c = full ? scope.fullCanvas : scope.canvas;
-    const sig = hash(`${node.type}|${loose ? '' : settingsText(node.params, onlyParams, skipLive)}${media}|${loose ? 'loose|' : ''}${node.bypass ? 1 : 0}|${ins}|${c.width}x${c.height}|${p.fps}|${p.duration}${p.loopLength !== undefined ? `~${p.loopLength}` : ''}|${p.loop}|${p.lengthMode}|${p.referenceSide}${formatKey(scope.format)}${part ? '|slot' : ''}`);
+    const sig = hash(`${node.type}|${loose ? '' : settingsText(node.params, onlyParams, skipLive || (!part && !!def?.liveSlot))}${media}|${loose ? 'loose|' : ''}${node.bypass ? 1 : 0}|${ins}|${c.width}x${c.height}|${p.fps}|${p.duration}${p.loopLength !== undefined ? `~${p.loopLength}` : ''}|${p.loop}|${p.lengthMode}|${p.referenceSide}${formatKey(scope.format)}${part ? '|slot' : ''}`);
     seen.delete(mk);
     if (!onlyParams) memo.set(mk, sig);
     return sig;
@@ -2437,7 +2453,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       const n = scope.nodes.get(nid);
       if (!n) return false;
       visiting.add(mk);
-      let r: boolean = 'liveTick' in n.params;
+      let r: boolean = 'liveTick' in n.params && !(!pt && defOf(this.registry, n)?.liveSlot);
       if (!r) for (const e of scope.inbound.get(nid) ?? []) if (!delayed.has(e) && !(pt && gi.afterIn.has(e)) && walk(e.from.node, gi.slot.has(e) ? 'slot' : undefined)) { r = true; break; }
       visiting.delete(mk);
       memo!.set(mk, r);

@@ -2,8 +2,8 @@ import { defineNode } from '../../define';
 import { cameraBasis, PROJECTION_ID, simpleCamera } from '../../lib/gen-camera';
 import { applyCameraLight, GROUND_PARAMS, GROUND_WGSL, groundOn, groundUniforms, LIGHT_FROM_CAMERA_PARAM, PIVOT_PARAMS, pivotedPos, RAY_WGSL, STRETCH_PARAMS, stretchOf } from '../../lib/gen-3d';
 import { withPictureColor, materialKey, materialShadowFactor, materialTextures, materialUniforms, materialWgsl } from '../../lib/gen-material';
-import { DEFORM_PARAMS, deformAnimated, deformFeatures, deformGrow, deformUniforms, deformWgsl, deformStepScale, deformAny, type DeformP } from '../../lib/gen-deform';
-import { SPIN_AROUND_PARAM, spunRotation, rgba, rotationZYX } from '../../lib/gen-common';
+import { DEFORM_PARAMS, deformAnimated, deformFeatures, deformGrow, deformUniforms, deformWgsl, deformStepScale, deformAny, type DeformP, deformPhase } from '../../lib/gen-deform';
+import { SPIN_AROUND_PARAM, spunRotation, rgba, rotationZYX, spinPhase } from '../../lib/gen-common';
 import { loadParsedModel, modelFilesSummary, modelNameSuffix, renderModel } from '../../lib/model-render';
 import { modelPart, modelValue } from '../../lib/model-value';
 import { splitParts } from '../../lib/model-split';
@@ -162,9 +162,9 @@ export default defineNode({
     rotZ: { type: 'number', default: 0, min: -360, max: 360, step: 1, scrubSpan: 360, unit: 'deg', label: 'Rotation Z', hint: 'Roll.', group: 'Rotation' },
     objectScale: { type: 'number', default: 1, min: 0.01, max: 500, softMax: 20, step: 0.01, scrubSpan: 4, label: 'Size', group: 'Object', hint: 'How big the object is: 1 is the normal size, 2 is twice as big.' },
     ...STRETCH_PARAMS,
-    spinX: { advanced: true, type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Spin X', group: 'Rotation', hint: 'Whole turns per loop, so it loops exactly.' },
-    spinY: { advanced: true, type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Spin Y', group: 'Rotation', hint: 'Whole turns per loop, so it loops exactly.' },
-    spinZ: { advanced: true, type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Spin Z', group: 'Rotation', hint: 'Whole turns per loop, so it loops exactly.' },
+    spinX: { advanced: true, type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Spin X', group: 'Rotation', hint: 'Turns per loop (whole, so it loops exactly) or per second.' },
+    spinY: { advanced: true, type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Spin Y', group: 'Rotation', hint: 'Turns per loop (whole, so it loops exactly) or per second.' },
+    spinZ: { advanced: true, type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Spin Z', group: 'Rotation', hint: 'Turns per loop (whole, so it loops exactly) or per second.' },
     spinAround: { ...SPIN_AROUND_PARAM, advanced: true },
     ...PIVOT_PARAMS,
     catcher: { type: 'bool', default: false, label: 'Catch shadows', group: 'Object', hint: 'Catch light and shadows: the object is not drawn. Instead, shadows from other objects and light from fire in the same 3D Scene fall on it, as a darker or brighter layer over your footage. Use it on a Plane laid on the ground.' },
@@ -207,8 +207,8 @@ export default defineNode({
       return { image, depth: null, solid: ctx.wants('solid') ? sdfValue(null) : null, model };
     }
     const spinning = p.spinX !== 0 || p.spinY !== 0 || p.spinZ !== 0;
-    const phase = spinning || deformAnimated(dp) ? ctx.time.phase : 0;
-    const R = spunRotation(p, phase);
+    const R = spunRotation(p, spinning ? spinPhase(ctx.time, p) : 0);
+    const phase = deformAnimated(dp) ? deformPhase(ctx.time, dp) : 0;
     const pw = pivotedPos(p, R);
     const az = (p.lightAzimuth * Math.PI) / 180;
     const el = (p.lightElevation * Math.PI) / 180;

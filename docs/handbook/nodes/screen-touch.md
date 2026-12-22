@@ -7,7 +7,7 @@ Tells you where fingers touch the screens of a Screen Wall, so a picture can fol
 ## How to use
 
 1. Make a Screen Wall with a picture wired in and join your screens to it. Or open the Screen Wall panel and press Add touch input: it builds this whole chain with a ring that follows your finger.
-2. In this node's panel, pick the Screen Wall to listen to (it picks itself when the project has only one).
+2. Wire the Screen Wall's Touches into Touches here (or pick the wall in this node's panel, which makes that wire). With only one wall it is wired as you add this node.
 3. Touch any screen. Wire Position into the Position of a Shape or any 2D position, Touching into anything that should act while a finger is down, and Tap into anything that should happen on a quick tap.
 4. Wire the same picture that goes into the Screen Wall into Picture, so positions line up with it even when the wall has a different shape than the picture.
 
@@ -23,6 +23,7 @@ Where fingers touch the screens of a Screen Wall (phones, tablets, monitors), as
 
 ## Wires in
 
+- [Touches](../wires/points.md) _(optional)_: A list of points in 3D, each carrying named values (color, size and any value you name); 3D models, paths, landscapes and pictures can all become points.
 - [Picture](../wires/image.md) _(optional)_: A picture (one frame of a picture or video).
 
 ## Wires out

@@ -1,6 +1,7 @@
 import { defineNode } from '../../define';
 import { pathDirection, pathProgress, poseOnPath, type OpenMode } from '../../lib/path-follow';
 import type { MotionValue, PathValue } from '../../types';
+import { isPerSecond, rateClock, rateText } from '../../lib/rate-clock';
 
 /** Rides a Path: gives where something is on it (and which way it faces) as one Motion wire for a 3D Object or 3D Character. */
 export default defineNode({
@@ -26,7 +27,7 @@ export default defineNode({
     progress: { type: 'number', label: 'How far along (0 to 1)', visibleIf: () => false },
   },
   params: {
-    laps: { type: 'number', default: 1, min: 0, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Laps per loop', hint: 'Whole trips per loop, so the loop closes exactly. On a path with two ends, one trip is there and back.' },
+    laps: { type: 'number', default: 1, min: 0, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Laps', aka: ['Laps per loop'], hint: 'Trips per loop (whole, so the loop closes exactly) or per second. On a path with two ends, one trip is there and back.' },
     mode: {
       aka: ['There and back', 'Once, then jump back'],
       type: 'enum',
@@ -44,15 +45,17 @@ export default defineNode({
   },
   summary: (p, wired) => {
     if (!wired?.has('path')) return 'Wire a path into Path';
-    return `${p.laps > 0 ? `${p.laps} lap${p.laps === 1 ? '' : 's'} per loop` : 'standing still'}${p.face ? ' · faces ahead' : ''}${p.bank > 0 ? ' · leans' : ''}`;
+    return `${p.laps > 0 ? rateText(p, 'laps', (v) => `${v} lap${v === 1 ? '' : 's'} per loop`) : 'standing still'}${p.face ? ' · faces ahead' : ''}${p.bank > 0 ? ' · leans' : ''}`;
   },
   render(ctx) {
     const path = ctx.in.path as PathValue | null;
     if (!path || path.pts.length === 0) return { motion: { kind: 'motion', pos: [0, 0, 0], rot: [0, 0, 0] } satisfies MotionValue, position: [0, 0, 0], progress: 0 };
     const p = ctx.params;
-    const o = { closed: path.closed, laps: p.laps, start: p.start, mode: p.mode as OpenMode };
-    const t = pathProgress(ctx.time.phase, o);
-    const pose = poseOnPath(path, t, p.face, p.bank, pathDirection(ctx.time.phase, o));
+    const c = rateClock(ctx.time, p, 'laps');
+    const phase = c.phase;
+    const o = { closed: path.closed, laps: c.cycles, start: p.start, mode: p.mode as OpenMode, runOn: isPerSecond(p, 'laps') };
+    const t = pathProgress(phase, o);
+    const pose = poseOnPath(path, t, p.face, p.bank, pathDirection(phase, o));
     const motion: MotionValue = { kind: 'motion', pos: pose.pos, rot: pose.rot };
     return { motion, position: pose.pos, progress: t };
   },

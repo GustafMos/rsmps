@@ -1,4 +1,5 @@
 import { defineNode } from '../../define';
+import { wiredColors } from '../../lib/color-source';
 
 const KINDS = { grid: 0, bars: 1, ramp: 2, white: 3, pixels: 4 } as const;
 const NAMES: Record<keyof typeof KINDS, string> = { grid: 'Alignment Grid', bars: 'Color Bars', ramp: 'Grey Ramp', white: 'Full White', pixels: 'Pixel Check' };
@@ -31,7 +32,7 @@ export default defineNode({
     },
     cell: { type: 'number', default: 120, min: 8, max: 1000, step: 1, unit: 'px', label: 'Cell', hint: 'Distance between grid lines, counted from the centre.', visibleIf: (p) => p.pattern === 'grid' },
     line: { type: 'number', default: 2, min: 1, max: 40, step: 1, unit: 'px', label: 'Line', hint: 'Thickness of the grid lines. The centre cross is twice as thick.', visibleIf: (p) => p.pattern === 'grid' },
-    color: { type: 'color', default: [1, 1, 1, 1], label: 'Line Color', hint: 'Color of the grid lines.', visibleIf: (p) => p.pattern === 'grid' },
+    color: { type: 'color', perPixel: 'new', default: [1, 1, 1, 1], label: 'Line Color', hint: 'Color of the grid lines.', visibleIf: (p) => p.pattern === 'grid' },
   },
   summary: (p, wired) => {
     const name = NAMES[p.pattern as keyof typeof KINDS] ?? 'Alignment Grid';
@@ -41,11 +42,13 @@ export default defineNode({
     const p = ctx.params;
     const size = ctx.in.reference ?? ctx.canvas;
     const kind = (p.pattern as keyof typeof KINDS) in KINDS ? (p.pattern as keyof typeof KINDS) : 'grid';
+    const cs = wiredColors(ctx, ['color']);
     const image = ctx.gpu.pass({
       label: 'test-pattern',
+      textures: cs.textures,
       size,
       uniforms: { kind: KINDS[kind], cell: Math.max(2, p.cell), lw: Math.max(1, p.line), col: p.color },
-      wgsl: /* wgsl */ `
+      wgsl: cs.wgsl + /* wgsl */ `
 fn cov(d: f32, hw: f32) -> f32 { return clamp(hw + 0.5 - d, 0.0, 1.0); }
 
 fn barColor(i: i32) -> vec3f {
@@ -98,7 +101,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   m = max(m, clamp(tl - (a + b), 0.0, 1.0));
   // outline, exactly one pixel at the very edge of the frame
   if (px.x < 1.0 || px.y < 1.0 || px.x > sz.x - 1.0 || px.y > sz.y - 1.0) { m = 1.0; }
-  return vec4f(u.col.rgb * (m * u.col.a), 1.0);
+  let col = ${cs.at('color', 'u.col')};
+  return vec4f(col.rgb * (m * col.a), 1.0);
 }`,
     });
     return { image };

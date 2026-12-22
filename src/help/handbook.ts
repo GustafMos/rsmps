@@ -55,7 +55,7 @@ export interface Handbook {
 
 export const WIRE_TITLES = Object.fromEntries(Object.entries(KIND_INFO).map(([k, v]) => [k, v.name])) as Record<SocketType, string>;
 
-const UNIT_WORDS: Record<string, string> = { px: 'pixels', norm: 'of the picture size (0 to 1)', deg: 'degrees', '%': 'percent', s: 'seconds', hz: 'Hz', db: 'dB', st: 'semitones', cycles: 'cycles per loop' };
+const UNIT_WORDS: Record<string, string> = { px: 'pixels', norm: 'of the picture size (0 to 1)', deg: 'degrees', '%': 'percent', s: 'seconds', hz: 'Hz', db: 'dB', st: 'semitones', cycles: 'cycles per loop, or per second (the unit button)' };
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const num = (n: number) => String(Math.round(n * 1000) / 1000);
@@ -126,7 +126,7 @@ export function paramFacts(p: ParamDef): string {
 function settingItems(def: AnyNodeDef): HbItem[] {
   const out: HbItem[] = [];
   for (const [key, p] of Object.entries(def.params as Record<string, ParamDef>)) {
-    if (key.startsWith('__')) continue;
+    if (key.startsWith('__') || p.rateOf !== undefined) continue;
     const hint = p.hint ? sentence(p.hint.replace(/\s+/g, ' ')) : '';
     const facts = paramFacts(p);
     const text = [hint, facts].filter(Boolean).join(' ') || 'Set it in the panel and watch what changes.';

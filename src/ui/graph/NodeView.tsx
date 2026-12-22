@@ -48,6 +48,7 @@ import { colorSocketHint, missingInputs, socketHint, summaryLine } from '../lib/
 import './node.css';
 import './bake.css';
 import '../layers.css';
+import { rateSwitch } from '../lib/rateSwitch';
 
 /** Equal when every value of two plain records is the same (one subscription per node, so a change elsewhere does not re-render it). */
 const shallowRecordEqual = <T extends Record<string, unknown>>(a: T, b: T) => {
@@ -534,6 +535,8 @@ function ParamRowView({ row, node, isWired }: { row: ParamRow; node: NodeInstanc
   const label = p.label ?? row.key;
   const value = node.params[row.key] ?? p.absent ?? p.default;
   const set = (v: unknown) => ed.setParam(node.id, row.key, v);
+  const def = defOf(ed.registry, node);
+  const rate = def ? rateSwitch(def, node, row.key, () => ed.level.project) : null;
   let control: React.ReactNode;
   if (isWired || row.via) {
     control = (
@@ -545,7 +548,7 @@ function ParamRowView({ row, node, isWired }: { row: ParamRow; node: NodeInstanc
   } else {
     switch (p.type) {
       case 'number':
-        control = p.unit === 'cycles' ? <LoopSyncField label={label} value={value as number} min={p.min} max={p.max} softMax={p.softMax} scrubSpan={p.scrubSpan} askKey={`${node.id}:${row.key}`} step={p.step} integer={p.integer} autoUnder={p.autoUnder} defaultValue={p.default} onChange={set} title={paramHintText(p)} /> : <NumberField label={label} value={value as number} min={p.min} max={p.max} softMax={p.softMax} scrubSpan={p.scrubSpan} askKey={`${node.id}:${row.key}`} step={p.step} unit={p.unit} integer={p.integer} autoUnder={p.autoUnder} defaultValue={p.default} onChange={set} title={paramHintText(p)} />;
+        control = p.unit === 'cycles' ? <LoopSyncField label={label} rate={rate ? { perSecond: rate.perSecond, onSwitch: () => ed.setParams(node.id, rate.patch(!rate.perSecond) ?? {}, `rate:${node.id}:${row.key}:${!rate.perSecond}`) } : undefined} value={value as number} min={p.min} max={p.max} softMax={p.softMax} scrubSpan={p.scrubSpan} askKey={`${node.id}:${row.key}`} step={p.step} integer={p.integer} autoUnder={p.autoUnder} defaultValue={p.default} onChange={set} title={paramHintText(p)} /> : <NumberField label={label} value={value as number} min={p.min} max={p.max} softMax={p.softMax} scrubSpan={p.scrubSpan} askKey={`${node.id}:${row.key}`} step={p.step} unit={p.unit} integer={p.integer} autoUnder={p.autoUnder} defaultValue={p.default} onChange={set} title={paramHintText(p)} />;
         break;
       case 'bool':
         control = <CheckField label={label} value={!!value} onChange={set} title={paramHintText(p)} />;

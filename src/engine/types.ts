@@ -845,6 +845,24 @@ export interface PointsValue {
     /** A node whose result the processor path used to make: it is framed by its box, and filler values stay absent when read back. */
     cpuLike?: boolean;
   };
+  /** Optional: set on a Screen Wall's Touches output only. What Screen Touch needs beyond the points (see engine/lib/wall-touches.ts). */
+  touch?: WallTouches;
+}
+
+/** One reading of a Screen Wall room's fingers, all in WALL space (0..1 of the wall picture, y down). */
+export interface WallTouches {
+  /** 'none': no room; 'export': an export or headless run; 'closed': the room is not open here; 'live': fingers are being read. */
+  state: 'none' | 'export' | 'closed' | 'live';
+  /** The wall picture's pixels and how the picture lies on it. */
+  pw: number;
+  ph: number;
+  fit: 'fill' | 'stretch';
+  /** Fingers down, oldest first; `age` in seconds. */
+  fingers: { x: number; y: number; id: number; screen: number; age: number }[];
+  /** The newest finger (or where the last one was), and 1 for a moment after a tap. */
+  x: number;
+  y: number;
+  tap: number;
 }
 
 /** What a Page node sends down its wire. It holds nothing: the site is read from the graph itself (io/site/model.ts), following wires. */
@@ -969,7 +987,7 @@ export interface OutputDef {
  *            of the node's reference image. Never scale them yourself.
  *  - 'norm'  0..1 fraction of the image (positions, sizes).
  *  - 'deg', '%', 's', 'hz', 'db', 'st' (semitones)  display only.
- *  - 'cycles' whole repetitions per loop. Use with `ctx.time.phase` so animations loop by construction.
+ *  - 'cycles' whole repetitions per loop, or (the user's choice) repetitions per second. Read it through `rateClock` (lib/rate-clock.ts).
  */
 export type ParamUnit = 'px' | 'norm' | 'deg' | '%' | 's' | 'hz' | 'db' | 'st' | 'cycles';
 
@@ -983,6 +1001,10 @@ interface ParamBase {
    * with the tick on still shows the settings that tick would hide, because the phone draws the normal picture). Presentation only: the value is kept.
    */
   desktopOnly?: boolean;
+  /** `unit: 'cycles'` only: false = this setting cannot be counted per second (see lib/rate-clock.ts). */
+  rate?: false;
+  /** Set on the hidden per loop / per second companion of a speed setting: the id of that setting. */
+  rateOf?: string;
   /** Shown only when the node's Advanced settings box is ticked. Presentation only. */
   advanced?: boolean;
   /**
@@ -1079,8 +1101,12 @@ export interface ColorParam extends ParamBase {
    * each pixel of the result takes the color of the picture under it. Without it a picture wired into this color gives its AVERAGE color
    * (the kernel does that for you, `ctx.params[key]` is then an ordinary color). With it and a wire carrying a picture,
    * `ctx.params[key]` stays the node's own stored color and the picture arrives in `ctx.colorMaps[key]`.
+   *
+   * `true`: per pixel for every picture wire that uses the default or the per-pixel way. `'new'`: the setting learned to read per pixel
+   * after projects were already saved with it: only a wire that says so (`Edge.convert` 'picture-pixels' / 'mask-pixels') is per pixel,
+   * a wire with no `convert` still gives the average (`readsPerPixel` in conversions.ts). Use `'new'` for any setting you convert later.
    */
-  perPixel?: boolean;
+  perPixel?: boolean | 'new';
 }
 export interface StringParam extends ParamBase {
   type: 'string';
@@ -1978,6 +2004,11 @@ export interface NodeDef<
   I extends InputSchema = InputSchema,
   O extends OutputSchema = OutputSchema,
 > {
+  /**
+   * The node is live only through its slot outputs (Screen Wall's Touches): the player stamps `liveTick` on it while one is wired
+   * (io/live-stamp.ts, the param is not declared), and the engine leaves that tick out of the main part, so its picture stays cached.
+   */
+  liveSlot?: true;
   /** Unique, stable, kebab-case, namespaced for plugins: 'blur', 'myplugin/glitch'. Saved in graph files. */
   id: string;
   title: string;

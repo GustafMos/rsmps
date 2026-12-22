@@ -1,5 +1,6 @@
 import { canGrade } from '../../engine/lib/grade-setup';
 import { canFollowSurface, canPutPictureOn, offerTrackSurface } from '../../engine/lib/planar-setup';
+import { canPaintOutArea, canPaintPersonOut } from '../../engine/lib/paint-out-setup';
 import { gradeThisAndShow } from '../inspector/gradeThis';
 import { EXPORT_LUT_LABEL, exportLut, lutChainFor } from '../store/gradeLut';
 import { cacheThisShot, cacheShotLabel, canCacheShot } from '../store/cacheShot';
@@ -44,6 +45,7 @@ import { liveParamItems } from '../live/LiveHost';
 import { getLive } from '../store/live';
 import { inputType, outputType } from '../../engine/graph';
 import { chipFor, wayMenuItems } from '../graph/wireChipModel';
+import { slotPerPixel } from '../lib/colorSlot';
 import { openDataSheet } from '../data-view/dataStore';
 import { setPanelOpen } from '../store/panels';
 import { useViewportClass } from '../responsive/viewport';
@@ -96,7 +98,7 @@ export function NodeContextMenu() {
     const e = ed.state.level.edges.find((x) => x.id === edgeId);
     const wireType = e ? (outputType(ed.level, ed.registry, e.from.node, e.from.port) as string | null) : null;
     const toType = e ? (inputTypeOf(ed, e.to.node, e.to.port) as never) : null;
-    const chip = e && wireType && toType ? chipFor(wireType as never, toType, e.convert) : null;
+    const chip = e && wireType && toType ? chipFor(wireType as never, toType, e.convert, toType === 'color' && wireType !== 'color' ? slotPerPixel(ed.level, ed.registry, e.to) : undefined) : null;
     const items: MenuItem[] = [
       ...(chip && e
         ? [
@@ -145,6 +147,8 @@ export function NodeContextMenu() {
     ...(node && canAddCape(node) && !multi && ed.registry.get('cape') ? [{ label: 'Add a cape', onClick: () => { if (ed.addCape(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node?.type === 'object-3d' && !multi && canBePhysical(node, ed.registry) && ed.registry.get('water-surface') ? [{ label: waterOf(ed.level, node.id) ? 'Take out of water' : 'Put in water', onClick: () => { if (waterOf(ed.level, node.id)) ed.setObjectWater(node.id, null); else if (ed.putObjectInWater(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && !multi && !boundary && canPutPictureOn(ed.registry, ed.level, node) ? [{ label: 'Put a picture on it', onClick: () => { if (ed.putPictureOnSurface(node.id)) frameGraph(app); } } as MenuItem] : []),
+    ...(node && !multi && !boundary && canPaintPersonOut(ed.registry, ed.level, node) ? [{ label: 'Paint a person out', onClick: () => { if (ed.paintPersonOut(node.id)) frameGraph(app); } } as MenuItem] : []),
+    ...(node && !boundary && sel.length <= 2 && canPaintOutArea(ed.registry, node) ? [{ label: 'Paint out this area', onClick: () => { if (ed.paintOutArea(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && !boundary && sel.length <= 2 && canFollowSurface(ed.registry, node) ? [{ label: 'Follow a surface', onClick: () => { if (ed.followSurface(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && !multi && !boundary && offerTrackSurface(ed.registry, ed.level, node, (n) => ed.isVideoNode(n)) ? [{ label: 'Track a surface', onClick: () => { if (ed.trackSurface(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && !multi && !boundary && canGrade(ed.registry, node, ed.level) ? [{ label: 'Add grade', onClick: () => gradeThisAndShow(ed, app, node.id) } as MenuItem] : []),

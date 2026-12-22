@@ -1,4 +1,5 @@
 import { Fragment, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { conversionWay, readsPerPixel } from '../../engine/conversions';
 import { libraryAssetName, nodeDisplayName } from '../lib/nodeTitle';
 import { menuSection, nodeColor } from '../lib/family';
 import { type AnyNodeDef, type InputSchema, type NodeInstance, type ParamDef } from '../../engine/types';
@@ -119,6 +120,7 @@ import { MissingPluginNote } from '../plugins/missing';
 import { GradePrecisionHint } from './HighPrecision';
 import { InspectorPages } from './inspectorTabs';
 import './inspector.css';
+import { rateSwitch } from '../lib/rateSwitch';
 
 /** Messages that only say what to set up first (nothing is broken): shown as a note, not as an error. */
 const isSetupNotice = (msg: string) => /^(Not linked|Link a phone|No (phone|camera|microphone|device|file|image|clip|take))/i.test(msg);
@@ -783,6 +785,7 @@ function ParamControl({ node, def, keyName, p, isWired, via, wiredFrom, pinned, 
     () => (keyKind ? keyState(ed.level, node.id, keyName, ed.keyClock()) : 'none'),
   );
   const value = keying ? keyedValueAt(level, node.id, keyName, keyClockOf(level.project, keySeconds), level.project.loop) : node.params[keyName] ?? p.absent ?? p.default;
+  const rate = rateSwitch(def, node, keyName, () => ed.level.project);
   const set = (v: unknown) => (keying ? void ed.keySetting(node.id, keyName, v, { quiet: true, coalesce: `k:${node.id}:${keyName}` }) : ed.setParam(node.id, keyName, v));
   const isCode = p.type === 'string' && p.kind === 'code';
   // a color list with a dot on every stop: the rows say what is wired into each one, and unwire it
@@ -806,7 +809,7 @@ function ParamControl({ node, def, keyName, p, isWired, via, wiredFrom, pinned, 
     const srcEdge = p.type === 'color' ? level.edges.find((e) => e.to.node === node.id && e.to.port === keyName) : undefined;
     const srcType = srcEdge ? outputType(level, ed.registry, srcEdge.from.node, srcEdge.from.port) : null;
     const fromPicture = srcType === 'image' || srcType === 'mask';
-    const perPixel = p.type === 'color' && !!p.perPixel;
+    const perPixel = p.type === 'color' && fromPicture && readsPerPixel(p.perPixel, conversionWay(srcType!, 'color', srcEdge!.convert)?.id);
     const chipText = fromPicture ? (perPixel ? `painted by ${wiredFrom || 'a picture'}` : `average color of ${wiredFrom || 'a picture'}`) : `driven by ${wiredFrom || 'a node'}`;
     const chipTip = fromPicture ? (perPixel ? 'Each pixel takes the color of the picture under it. Select the picture node.' : 'This setting uses the average color of the whole picture. Select the picture node.') : 'Select the driving node';
     control = (
@@ -819,12 +822,12 @@ function ParamControl({ node, def, keyName, p, isWired, via, wiredFrom, pinned, 
   } else {
     switch (p.type) {
       case 'number':
-        control = itemNames.length ? <SelectField large value={clampChoice(Number(value), itemNames.length)} options={numberChoices(itemNames)} onChange={(v) => set(Number(v))} label={label} /> : p.unit === 'cycles' ? <LoopSyncField large name={label} askKey={`${node.id}:${keyName}`} softMax={p.softMax} scrubSpan={p.scrubSpan} value={value as number} min={p.min} max={p.max} step={p.step} integer={p.integer} autoUnder={p.autoUnder} defaultValue={p.default} onChange={set} /> : <NumberField large name={label} askKey={`${node.id}:${keyName}`} softMax={p.softMax} scrubSpan={p.scrubSpan} value={value as number} min={p.min} max={p.max} step={p.step} unit={p.unit} integer={p.integer} autoUnder={p.autoUnder} defaultValue={p.default} onChange={set} />;
+        control = itemNames.length ? <SelectField large value={clampChoice(Number(value), itemNames.length)} options={numberChoices(itemNames)} onChange={(v) => set(Number(v))} label={label} /> : p.unit === 'cycles' ? <LoopSyncField large rate={rate ? { perSecond: rate.perSecond, onSwitch: () => ed.setParams(node.id, rate.patch(!rate.perSecond) ?? {}, `rate:${node.id}:${keyName}:${!rate.perSecond}`) } : undefined} name={label} askKey={`${node.id}:${keyName}`} softMax={p.softMax} scrubSpan={p.scrubSpan} value={value as number} min={p.min} max={p.max} step={p.step} integer={p.integer} autoUnder={p.autoUnder} defaultValue={p.default} onChange={set} /> : <NumberField large name={label} askKey={`${node.id}:${keyName}`} softMax={p.softMax} scrubSpan={p.scrubSpan} value={value as number} min={p.min} max={p.max} step={p.step} unit={p.unit} integer={p.integer} autoUnder={p.autoUnder} defaultValue={p.default} onChange={set} />;
         if (p.unit === 'cycles' && !itemNames.length && canGiveOwnLoop(ed.registry, node)) {
           control = (
             <div className="rs-insp__nowrap">
               {control}
-              <button className="rs-btn rs-btn--icon rs-btn--ghost rs-insp__loopmenu" aria-label={`More about ${label}`} title="More: give it its own loop" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); showMenu({ x: r.left, y: r.bottom }, settingItems(app, node.id, keyName, { at: { x: r.left, y: r.bottom } })); }}><Icon name="more" size={16} /></button>
+              <button className="rs-btn rs-btn--icon rs-btn--ghost rs-insp__loopmenu" aria-label={`More about ${label}`} title="More: per loop or per second, give it its own loop" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); showMenu({ x: r.left, y: r.bottom }, settingItems(app, node.id, keyName, { at: { x: r.left, y: r.bottom } })); }}><Icon name="more" size={16} /></button>
             </div>
           );
         }

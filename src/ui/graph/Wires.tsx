@@ -9,6 +9,7 @@ import { defOf } from '../../engine/group';
 import type { AnyNodeDef, Edge, GraphDoc, NodeInstance, SocketType } from '../../engine/types';
 import type { Rect, WireStyle } from './wireRoute';
 import { chipFor, midpointOf } from './wireChipModel';
+import { slotPerPixel } from '../lib/colorSlot';
 import { WireChip } from './WireChip';
 import type { ChipInfo } from './wireChipModel';
 import { wireInWindow } from './cull';
@@ -247,7 +248,7 @@ export const Wires = memo(function Wires() {
       }
       const mix = t.mixed ? { from, to, inType: t.in, id: `rs-wg-${e.id.replace(/[^A-Za-z0-9_-]/g, '_')}` } : null;
       const r = router.route(e.id, from, to, e.from.node, e.to.node);
-      const info = chipFor(t.out, t.in, e.convert);
+      const info = chipFor(t.out, t.in, e.convert, t.in === 'color' && t.out !== 'color' ? slotPerPixel({ nodes, edges }, io.registry, e.to) : undefined);
       const item: WireItem = { e, d: r.d, over: r.kind === 'fallback', type: t.out, mix, chip: info ? { info, at: midpointOf(r.pts) } : null, from, to, inType: t.in, convert: e.convert };
       out.push(item);
       nextItems.set(e.id, item);

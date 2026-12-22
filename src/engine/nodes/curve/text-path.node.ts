@@ -4,6 +4,8 @@ import { sceneToFrame } from '../../lib/path';
 import { MAX_GPU_POINTS, pointsTexture, thin } from '../../lib/path-gpu';
 import { buildTextStrip, textStart } from '../../lib/path-text';
 import type { PathValue } from '../../types';
+import { wiredColors } from '../../lib/color-source';
+import { rateClock, rateText } from '../../lib/rate-clock';
 
 const SIDES = [
   { value: 'above', label: 'Above the line' },
@@ -43,18 +45,18 @@ export default defineNode({
     text: { type: 'string', default: 'Text along a curve', label: 'Text' },
     font: { type: 'string', kind: 'font', default: 'sans-serif', label: 'Font', hint: 'Pick a font, or type the name of any font installed on this computer.' },
     fontSize: { type: 'number', default: 90, min: 4, max: 800, softMax: 300, unit: 'px', label: 'Size' },
-    color: { type: 'color', default: [1, 1, 1, 1], label: 'Color' },
+    color: { type: 'color', perPixel: 'new', default: [1, 1, 1, 1], label: 'Color' },
     spacing: { type: 'number', default: 0, min: -20, max: 200, softMax: 40, step: 0.5, unit: 'px', label: 'Letter spacing', hint: 'Extra gap between letters. Negative squeezes them together.' },
     side: { type: 'enum', default: 'above', options: SIDES, label: 'Sits', hint: 'Which side of the line the letters stand on.' },
     offset: { type: 'number', default: 0, min: 0, max: 1, step: 0.001, label: 'Slide', hint: 'Moves the text along the path. On a loop, 1 = once round. On a line, 0 = starts at the beginning, 1 = ends at the end. Wire a number to animate it.' },
-    laps: { type: 'number', default: 0, min: 0, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Laps per loop', hint: 'The text travels along the path by itself, this many times per loop (whole numbers: the loop closes exactly). 0 = it stays put. A line goes there and back.' },
+    laps: { type: 'number', default: 0, min: 0, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Laps', aka: ['Laps per loop'], hint: 'The text travels along the path by itself, this many times per loop (whole numbers: the loop closes exactly) or per second. 0 = it stays put. A line goes there and back.' },
     weight: { type: 'number', default: 700, min: 100, max: 900, step: 100, integer: true, label: 'Weight', advanced: true, hint: '400 = regular, 700 = bold.' },
     italic: { type: 'bool', default: false, label: 'Italic', advanced: true },
   },
   summary: (p, wired) => {
     if (!wired?.has('path')) return 'Wire a path into Path';
     const t = p.text.trim();
-    return `“${t.length > 22 ? `${t.slice(0, 22)}…` : t}” · ${p.side === 'on' ? 'on the line' : `${p.side} the line`}${p.laps > 0 ? ` · scrolls ${p.laps}x per loop` : ''}`;
+    return `“${t.length > 22 ? `${t.slice(0, 22)}…` : t}” · ${p.side === 'on' ? 'on the line' : `${p.side} the line`}${p.laps > 0 ? ` · scrolls ${rateText(p, 'laps', (v) => `${v}x per loop`)}` : ''}`;
   },
   render(ctx) {
     const p = ctx.params;
@@ -78,18 +80,23 @@ export default defineNode({
     }
     const pathLen = cum[segs][0];
     if (pathLen <= 0) return { image: blank() };
-    const startS = textStart({ offset: p.offset, laps: p.laps, phase: p.laps > 0 ? ctx.time.phase : 0, closed: path.closed, pathLen, textLen: strip.length });
+    const travel = p.laps > 0 ? rateClock(ctx.time, p, 'laps') : null;
+    const startS = textStart({ offset: p.offset, laps: travel?.cycles ?? 0, phase: travel?.phase ?? 0, closed: path.closed, pathLen, textLen: strip.length });
     const fs = Math.max(1, p.fontSize);
     // the row of the strip that stands on the path: the letters' baseline sits a little off the line (above), centred (on) or hangs below it
     const base = strip.height / 2 + (p.side === 'above' ? 0.2 * fs : p.side === 'below' ? -0.58 * fs : 0);
     const c = rgba(p.color);
     const tex = ctx.gpu.upload(strip.data, strip.width, strip.height, size.unit ?? 1, true);
+    const cs = wiredColors(ctx, ['color']);
+    const ink = cs.at('color', 'u.c');
     const image = ctx.gpu.pass({
       label: 'text-path',
       size,
-      textures: { pathPts: pointsTexture(ctx.gpu, pts), cum: pointsTexture(ctx.gpu, cum), tx: tex },
+      textures: { pathPts: pointsTexture(ctx.gpu, pts), cum: pointsTexture(ctx.gpu, cum), tx: tex, ...cs.textures },
       uniforms: { n: pts.length, closed: path.closed, total: pathLen, startS, stripSize: [strip.width, strip.height], pad: strip.pad, base, reach: strip.height * 1.2, c },
-      wgsl: /* wgsl */ `
+      wgsl:
+        cs.wgsl +
+        /* wgsl */ `
 fn pathPt(i: i32) -> vec2f {
   let t = textureLoad(pathPts, vec2i(i, 0), 0);
   return (t.xy + t.zw) * u.size;
@@ -133,7 +140,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let ty = u.base - du;
   if (tu < 0.0 || ty < 0.0 || tu > u.stripSize.x || ty > u.stripSize.y) { return vec4f(0.0); }
   let g = textureSampleLevel(tx, smp, vec2f(tu, ty) / u.stripSize, 0.0);
-  return vec4f(g.rgb * u.c.rgb * u.c.a, g.a * u.c.a);
+  let lc = ${ink};
+  return vec4f(g.rgb * lc.rgb * lc.a, g.a * lc.a);
 }`,
     });
     return { image };

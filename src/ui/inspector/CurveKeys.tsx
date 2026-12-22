@@ -5,13 +5,16 @@ import { Icon } from '../components/Icon';
 import { keyClockOf } from '../lib/keying';
 import { useApp, useEd } from '../store/context';
 import './curve-keys.css';
+import { isPerSecond } from '../../engine/lib/rate-clock';
 
 /** Curve Keyframes: one row per key with its time, the curve (tap to edit it) and remove. The last key cannot be removed. */
 export function CurveKeys({ node }: { node: NodeInstance }) {
   const { ed, io } = useApp();
   const project = useEd((s) => s.graph.project);
   const keys = readCurveKeys(node.params.keys);
-  const length = keyClockOf(project, 0).duration / Math.max(1, Number(node.params.repeat) || 1);
+  const repeat = Number(node.params.repeat) || 1;
+  // one run through the keys, in seconds
+  const length = isPerSecond(node.params, 'repeat') ? 1 / Math.max(1e-3, repeat) : keyClockOf(project, 0).duration / Math.max(1, repeat);
   const write = (next: CurveKeyframe[]) => ed.setParam(node.id, 'keys', next);
   return (
     <div className="rs-insp__sec rs-curvekeys">

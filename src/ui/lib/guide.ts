@@ -55,12 +55,12 @@ export function socketHint(_type: SocketType): string {
 
 /**
  * The tooltip of a color socket: it takes a color or a picture. A setting that reads the picture pixel by pixel (`perPixel`) is painted by it;
- * any other gives the picture's average color.
+ * any other gets the picture's average color through an Average Color node the wire adds.
  */
 export function colorSocketHint(perPixel: boolean): string {
   return perPixel
     ? 'Takes a color or a picture. A picture paints this: each pixel takes the color of the picture under it.'
-    : 'Takes a color or a picture. A picture gives its average color.';
+    : 'Takes a color or a picture. A picture gives its average color, through an Average Color node.';
 }
 
 /** The line shown on the node and in the phone list: the problem in words when something is missing, else the node's own summary. */

@@ -72,7 +72,8 @@ const LIVE_TYPES = ['url-in', 'camera-in', 'phone-camera', 'phone-camera-rig', '
 /** Plain names of the nodes in the game that will not work once it is exported (no duplicates). */
 export function webGameLiveNodes(graph: GraphDoc, registry: Registry): string[] {
   const names = new Set<string>();
-  for (const n of graph.nodes) if (LIVE_TYPES.includes(n.type)) names.add(registry.get(n.type)?.title ?? n.type);
+  const touched = (id: string) => graph.edges.some((e) => e.from.node === id && e.from.port === 'touches');
+  for (const n of graph.nodes) if (LIVE_TYPES.includes(n.type) || (n.type === 'screen-wall' && touched(n.id))) names.add(registry.get(n.type)?.title ?? n.type);
   return [...names];
 }
 

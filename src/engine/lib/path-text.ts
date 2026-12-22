@@ -67,7 +67,7 @@ export function buildTextStrip(raster: Raster, o: { text: string; font: string; 
 
 /** Where the start of the text sits on the path, in pixels along it. Closed paths wrap; open ones slide so 0 = text starts at the start, 1 = it ends at the end. */
 export function textStart(o: { offset: number; laps: number; phase: number; closed: boolean; pathLen: number; textLen: number }): number {
-  const x = o.offset + (o.laps > 0 ? Math.round(o.laps) * o.phase : 0);
+  const x = o.offset + (o.laps > 0 ? o.laps * o.phase : 0);
   const f = x - Math.floor(x);
   if (o.closed) return f * o.pathLen;
   // there and back for a moving text on an open path (it closes exactly); a still offset is taken as it is

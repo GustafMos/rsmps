@@ -6,14 +6,11 @@ const wall = (id: string, session: string): NodeInstance => ({ id, type: 'screen
 const touch = (id: string, room: string): NodeInstance => ({ id, type: 'screen-touch', x: 0, y: 0, params: { room } });
 
 describe('touchRoomEdits', () => {
-  it('a Screen Touch with no room listens to the only wall once it has a room', () => {
+  it('never gives a room to a Screen Touch that has none (it is wired, or says so), and never takes one away', () => {
     const last = new Map<string, string>();
-    expect(touchRoomEdits([wall('w', ''), touch('t', '')], last)).toEqual([]); // the wall has no room yet
-    expect(touchRoomEdits([wall('w', 'r1'), touch('t', '')], last)).toEqual([{ id: 't', room: 'r1' }]);
-  });
-  it('never takes a choice away from a Screen Touch that has a room, and does not guess between two walls', () => {
+    expect(touchRoomEdits([wall('w', ''), touch('t', '')], last)).toEqual([]);
+    expect(touchRoomEdits([wall('w', 'r1'), touch('t', '')], last)).toEqual([]);
     expect(touchRoomEdits([wall('w', 'r1'), touch('t', 'r9')], new Map())).toEqual([]);
-    expect(touchRoomEdits([wall('w', 'r1'), wall('v', 'r2'), touch('t', '')], new Map())).toEqual([]);
   });
   it('follows a wall whose room was replaced', () => {
     const last = new Map<string, string>();

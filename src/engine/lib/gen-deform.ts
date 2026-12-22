@@ -13,12 +13,13 @@
  * Raymarched shapes: `dfPoint` bends the DOMAIN (twist, bend, taper, melt, explode, lowfi), `dfDist` changes the DISTANCE (noise,
  * picture, inflate, morph). Both are cheap lower bounds only when the step is shortened: `deformStepScale` does that.
  */
-import type { ParamSchema, UniformValue } from '../types';
+import type { ParamSchema, TimeInfo, UniformValue } from '../types';
+import { isPerSecond } from './rate-clock';
 
 export const DEFORM_PARAMS = {
   dNoise: { type: 'number', default: 0, min: -1, max: 1, step: 0.005, label: 'Noise displace', advanced: true, group: 'Deform', hint: 'Pushes the surface in and out with 3D noise. Deform amounts are in scene units.' },
   dNoiseScale: { type: 'number', default: 1.5, min: 0.1, max: 10, step: 0.05, softMax: 6, label: 'Noise scale', advanced: true, group: 'Deform', visibleIf: (p: Record<string, unknown>) => p.dNoise !== 0 },
-  dNoiseCycles: { type: 'number', default: 0, min: 0, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Noise cycles', advanced: true, group: 'Deform', hint: '0 = still. Whole cycles per loop, so it loops exactly.', visibleIf: (p: Record<string, unknown>) => p.dNoise !== 0 },
+  dNoiseCycles: { type: 'number', default: 0, min: 0, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Noise cycles', advanced: true, group: 'Deform', hint: '0 = still. Per loop it is whole cycles, so it loops exactly; or per second.', visibleIf: (p: Record<string, unknown>) => p.dNoise !== 0 },
   dMap: { type: 'number', default: 0, min: -1, max: 1, step: 0.005, label: 'Displace map', advanced: true, group: 'Deform', hint: 'Wire a picture into Displace map: bright pushes out, dark pulls in.' },
   dMapMode: {
     type: 'enum',
@@ -96,11 +97,23 @@ export const deformKey = (f: DeformFeat): string => Object.entries(f).map(([k, v
 /** Does the deform read the clock (animated noise or explode cycles)? Reading `ctx.time` makes the node re-render per frame. */
 export const deformAnimated = (p: DeformP): boolean => (p.dNoise !== 0 && p.dNoiseCycles > 0) || (p.dExplode !== 0 && p.dExplodeCycles > 0);
 
-/** Uniforms dfA..dfC (+ `dfStep`, the safe step factor). `phase` = ctx.time.phase when `deformAnimated`, else 0. */
-export function deformUniforms(p: DeformP, phase: number): Record<string, UniformValue> {
-  const env = p.dExplodeCycles > 0 ? 0.5 - 0.5 * Math.cos(2 * Math.PI * p.dExplodeCycles * phase) : 1;
+/** Where the two deform animations are: the loop phase, or one position each when one of them is counted per second. */
+export type DeformPhase = number | { noise: number; explode: number };
+
+/** The `DeformPhase` of these settings at this moment (`cycles setting * phase` = turns, however each one is counted). */
+export function deformPhase(time: Pick<TimeInfo, 'phase' | 'seconds'>, p: object): DeformPhase {
+  const noise = isPerSecond(p, 'dNoiseCycles');
+  const explode = isPerSecond(p, 'dExplodeCycles');
+  if (!noise && !explode) return time.phase;
+  return { noise: noise ? time.seconds : time.phase, explode: explode ? time.seconds : time.phase };
+}
+
+/** Uniforms dfA..dfC (+ `dfStep`, the safe step factor). `phase` = `deformPhase` when `deformAnimated`, else 0. */
+export function deformUniforms(p: DeformP, phase: DeformPhase): Record<string, UniformValue> {
+  const at = typeof phase === 'number' ? { noise: phase, explode: phase } : phase;
+  const env = p.dExplodeCycles > 0 ? 0.5 - 0.5 * Math.cos(2 * Math.PI * p.dExplodeCycles * at.explode) : 1;
   return {
-    dfA: [p.dNoise, p.dNoiseScale, 2 * Math.PI * p.dNoiseCycles * phase, p.dMap],
+    dfA: [p.dNoise, p.dNoiseScale, 2 * Math.PI * p.dNoiseCycles * at.noise, p.dMap],
     dfB: [p.dInflate, (p.dTwist * Math.PI) / 180, p.dBend, p.dTaper],
     dfC: [p.dMorph, p.dMelt, p.dExplode * env, p.dLowFi >= 1 ? 2 / Math.round(p.dLowFi) : 0],
     dfStep: deformStepScale(p),

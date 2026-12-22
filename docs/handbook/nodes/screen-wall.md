@@ -9,7 +9,7 @@ Lays one picture across many separate screens. Every screen shows a square code;
 1. Wire the picture you want on the wall into Image. It shows every screen's outline and number once they are placed.
 2. Scan the QR code on each phone, or press Add a wired display for a monitor plugged into this computer. Each screen shows its code. In the desktop app phones join over your Wi-Fi with no account; wired displays need no network at all.
 3. Take one photo of all the screens, or drop a photo into the node panel. The screens appear on the picture.
-4. Moved a phone? Take the photo again. To tidy one by hand, drag its corners on the picture.
+4. Moved a phone? Take the photo again, or drag its corners on the picture. To react to fingers, press Add touch input (or wire Touches into a Screen Touch).
 
 ## Needs to be wired
 
@@ -38,10 +38,12 @@ Run one picture across many separate screens (phones, tablets, old monitors). Ea
 ## Wires out
 
 - [Image](../wires/image.md): A picture (one frame of a picture or video).
+- [Touches](../wires/points.md): A list of points in 3D, each carrying named values (color, size and any value you name); 3D models, paths, landscapes and pictures can all become points.
 - [Wall picture](../wires/image.md): A picture (one frame of a picture or video).
 
 ## Connect next
 
+- [Screen Touch](screen-touch.md)
 - [Projection Map](projection-map.md)
 - [Marker Camera](marker-camera.md)
 - [Crowd Cameras](crowd-cameras.md)

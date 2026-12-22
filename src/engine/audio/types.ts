@@ -54,6 +54,9 @@ export interface AudioTime {
   loopSeconds?: number;
   /** Batch item being previewed or exported (0 when there is no batch). Media In picks its asset with it. */
   item: number;
+  /** Only inside a Loop Group: samples since the loop's clock last jumped, and samples until it next does. */
+  since?: number;
+  until?: number;
 }
 
 /** Decoded asset PCM, already resampled to the context sample rate and made stereo. */
@@ -166,6 +169,10 @@ export interface AudioKernel<S = any> { // eslint-disable-line @typescript-eslin
    * heard on the speakers: the sound always reaches the program mix (stream, recordings). See `AudioGraphRunner.speakerMix`.
    */
   liveInput?: boolean;
+  /** Plays what is being played right now (a MIDI keyboard or device): no past, so a Loop Group passes it through unlooped. */
+  liveMidi?: boolean;
+  /** Makes sound from the transport by itself (clips, a step pattern), so a Loop Group loops it even when only live things are wired in. */
+  followsTransport?: boolean;
   /**
    * The node receives drawings from the picture side in `io.path` (see `OutlinePathData`). Such a node also counts as a source that
    * makes the host evaluate the picture side for it (`NodeDef.pictureTap`).

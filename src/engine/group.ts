@@ -11,8 +11,10 @@
  *
  * Contract: docs/ENGINE.md, Pending rules ("Group nodes", "Repeat groups", "Bake a group").
  */
+import { carriedIntoGroups } from './conversions';
 import { isInputPort, type Registry } from './define';
 import { isAdvancedParam } from './lib/advanced';
+import { rateKey, rateParamDef, takesRate } from './lib/rate-clock';
 import { LOOP_GROUP_KEYS, LOOP_TYPES, OWN_LOOP_PARAMS, cleanLoopParams, cleanLoopValue, loopSettingsOf, loopSummary } from './lib/own-loop';
 import { SDF_RENDER_ID, SDF_SCENE_PARAMS } from './lib/sdf-scene-params';
 import { stableStringify } from './lib/stable-json';
@@ -291,12 +293,12 @@ const REPEAT_PARAMS: Record<string, ParamDef> = {
 /** The four settings of a Loop Group, under the group's param names. */
 const LOOP_GROUP_PARAMS: Record<string, ParamDef> = Object.fromEntries(Object.entries(LOOP_GROUP_KEYS).map(([group, key]) => [group, OWN_LOOP_PARAMS[key]]));
 
-const LOOP_DESCRIPTION = 'Gives the nodes inside a loop of their own, with its own length and speed, whatever the length of the project. What you wire into the group runs on that loop too.';
+const LOOP_DESCRIPTION = 'Gives the nodes inside a loop of their own, with its own length and speed, whatever the length of the project. What you wire into the group runs on that loop too, sound included.';
 const LOOP_GUIDE: GroupGuide = {
   does: LOOP_DESCRIPTION,
   steps: [
     'Set Loop length: everything inside starts over every that many seconds. Speed changes how fast it moves.',
-    'What you wire into the group runs on the same loop (sound follows the player). If there are loops inside, this panel says when they line up.',
+    'Wire things into the group to loop them too. For sound, drop its wire on the node, then wire the new Sound output to Audio Output.',
     'Tick Keep running for things that should never start over.',
     'Double-click the group to open it and change what is inside (shown there on the project\'s time).',
   ],
@@ -338,6 +340,8 @@ export function groupDefOf(node: Pick<NodeInstance, 'params' | 'type'>): AnyNode
     const full = data.sdfScene && x.param === x.id ? (SDF_SCENE_PARAMS as Record<string, ParamDef>)[x.id] : undefined;
     params[x.id] = full ? ({ ...full, label: x.label } as ParamDef) : cleanParamDef(x.def, x.label);
     if (x.advanced === true) params[x.id] = { ...params[x.id], advanced: true } as ParamDef;
+    // an exposed speed carries its per loop / per second choice onto the group
+    if (takesRate(params[x.id])) params[rateKey(x.id)] = rateParamDef(x.id, x.label);
   }
   const title = data.title || (data.sdfScene ? 'SDF Scene' : data.kind === 'repeat' ? 'Repeat' : data.kind === 'loop' ? 'Loop Group' : 'Group');
   const guide = data.guide ?? (data.kind === 'loop' ? LOOP_GUIDE : undefined);
@@ -560,6 +564,8 @@ async function renderBakedGroup(ctx: Parameters<NonNullable<AnyNodeDef['render']
 export interface PortRef {
   node: string;
   port: string;
+  /** Set on a ref that came in through a group input over a wire with a way of its own ("per pixel", "auto → mask"), so the wire made from it keeps that way. */
+  convert?: string;
 }
 
 export interface FlatOptions {
@@ -665,7 +671,7 @@ function flattenImpl(graph: GraphDoc, opts: FlatOptions): FlatView {
       const settings = loopSettingsOf((k) => data[k]);
       for (const o of data.outputs) {
         const src = result.get(o.id);
-        // sound and MIDI follow the transport: passed on as in a plain group
+        // sound and MIDI: passed on as in a plain group here (the audio engine loops them, audio/loop-doc.ts)
         if (!src || o.type === 'audio' || o.type === 'midi') continue;
         const id = `${path}${PATH_SEP}~loop:${o.id}`;
         nodesOut.push({ id, type: OWN_LOOP_TYPE, x: g.x, y: g.y, params: { type: LOOP_TYPES.includes(o.type) ? o.type : 'image', ...settings } });
@@ -707,7 +713,9 @@ function flattenImpl(graph: GraphDoc, opts: FlatOptions): FlatView {
       };
       const outerInput = (port: string): PortRef | null => {
         const e = wireInto(port);
-        return e ? resolve(e.from) : null;
+        const src = e ? resolve(e.from) : null;
+        // the way travels with the wire into the group (see carriedIntoGroups for which ones)
+        return src && carriedIntoGroups(e!.convert) ? { ...src, convert: e!.convert } : src;
       };
       // Exposed params: the group's value overrides the inner one; a wire into the exposed socket drives the inner param.
       const overrides = new Map<string, Record<string, unknown>>();
@@ -716,6 +724,7 @@ function flattenImpl(graph: GraphDoc, opts: FlatOptions): FlatView {
         if (x.id in g.params) {
           const o = overrides.get(x.node) ?? {};
           o[x.param] = g.params[x.id];
+          if (rateKey(x.id) in g.params) o[rateKey(x.param)] = g.params[rateKey(x.id)];
           overrides.set(x.node, o);
         }
         if (wireInto(x.id)) virtual.push({ id: `@x:${x.id}`, from: { node: GROUP_IN, port: `@x:${x.id}` }, to: { node: x.node, port: x.param } });
@@ -819,7 +828,9 @@ function flattenImpl(graph: GraphDoc, opts: FlatOptions): FlatView {
       const src = resolve(e.from);
       if (!src) continue;
       const to = { node: prefix + e.to.node, port: e.to.port };
-      edgesOut.push(prefix === '' && src.node === e.from.node && src.port === e.from.port ? e : { id: prefix + e.id, from: src, to });
+      const { convert, ...from } = src;
+      const way = carriedIntoGroups(e.convert) ? e.convert : convert;
+      edgesOut.push(prefix === '' && src.node === e.from.node && src.port === e.from.port ? e : { id: prefix + e.id, from, to, ...(way ? { convert: way } : {}) });
     }
     return outs;
   };
@@ -948,7 +959,11 @@ export function withLevel(root: GraphDoc, path: readonly string[], level: GraphD
     exposed,
     ui: { in: inNode ? { x: inNode.x, y: inNode.y } : d.ui?.in, out: outNode ? { x: outNode.x, y: outNode.y } : d.ui?.out, ...(level.frames?.length ? { frames: level.frames } : {}) },
   };
-  for (const x of d.exposed) if (!exposed.includes(x)) delete params[x.id];
+  for (const x of d.exposed) {
+    if (exposed.includes(x)) continue;
+    delete params[x.id];
+    delete params[rateKey(x.id)];
+  }
   const next: NodeInstance = { ...g, params };
   // Wires outside that used a port (or an exposed param) that no longer exists go too.
   const def = groupDefOf(next);
@@ -1134,6 +1149,7 @@ export function ungroupNode(graph: GraphDoc, groupId: string): { graph: GraphDoc
     if (!(x.id in g.params)) continue;
     const o = values.get(x.node) ?? {};
     o[x.param] = structuredClone(g.params[x.id]);
+    if (rateKey(x.id) in g.params) o[rateKey(x.param)] = g.params[rateKey(x.id)];
     values.set(x.node, o);
   }
   const nodes = d.nodes.map((n) => ({ ...n, id: nid(n.id), x: n.x + dx, y: n.y + dy, frame: g.frame, params: values.has(n.id) ? { ...n.params, ...values.get(n.id) } : n.params }));
@@ -1141,8 +1157,10 @@ export function ungroupNode(graph: GraphDoc, groupId: string): { graph: GraphDoc
   const source = (port: string): PortRef | null => {
     let last: Edge | undefined;
     for (const e of into) if (e.to.port === port) last = e;
-    return last ? last.from : null;
+    return last ? { ...last.from, ...(carriedIntoGroups(last.convert) ? { convert: last.convert } : {}) } : null;
   };
+  /** The wire's ends, and the way that came with its source (a wire into the group carries it), unless the wire has its own. */
+  const rewired = (e: Edge, { convert, ...from }: PortRef, to = e.to): Edge => ({ ...e, from, to, ...(!e.convert && convert ? { convert } : {}) });
   const innerSource = (ref: PortRef): PortRef | null => (ref.node === GROUP_IN ? source(ref.port) : { node: nid(ref.node), port: ref.port });
   const outputSource = new Map<string, PortRef | null>();
   for (const e of d.edges) if (e.to.node === GROUP_OUT) outputSource.set(e.to.port, innerSource(e.from));
@@ -1151,7 +1169,7 @@ export function ungroupNode(graph: GraphDoc, groupId: string): { graph: GraphDoc
     if (e.to.node === groupId) continue;
     if (e.from.node === groupId) {
       const src = outputSource.get(e.from.port);
-      if (src) edges.push({ ...e, from: src });
+      if (src) edges.push(rewired(e, src));
       continue;
     }
     edges.push(e);
@@ -1159,11 +1177,11 @@ export function ungroupNode(graph: GraphDoc, groupId: string): { graph: GraphDoc
   for (const e of d.edges) {
     if (e.to.node === GROUP_OUT) continue;
     const src = innerSource(e.from);
-    if (src) edges.push({ ...e, from: src, to: { node: nid(e.to.node), port: e.to.port } });
+    if (src) edges.push(rewired(e, src, { node: nid(e.to.node), port: e.to.port }));
   }
   for (const x of d.exposed) {
     const src = source(x.id);
-    if (src) edges.push({ id: freshId('e'), from: src, to: { node: nid(x.node), port: x.param } });
+    if (src) edges.push(rewired({ id: freshId('e'), from: src, to: { node: nid(x.node), port: x.param } }, src));
   }
   return { graph: { ...graph, nodes: [...graph.nodes.filter((n) => n.id !== groupId), ...nodes], edges }, ids: nodes.map((n) => n.id) };
 }
@@ -1215,7 +1233,8 @@ export function exposeParam(graph: GraphDoc, groupId: string, node: string, para
   const id = `x${k}`;
   const x: GroupExposed = { id, label: (label ?? pdef.label ?? param).slice(0, GROUP_TEXT_MAX.label), node, param, def: snapshotParamDef(pdef) };
   const value = inner.params[param] === undefined ? structuredClone(pdef.absent ?? pdef.default) : structuredClone(inner.params[param]);
-  return { ...graph, nodes: graph.nodes.map((n) => (n.id === groupId ? { ...n, params: { ...n.params, exposed: [...d.exposed, x], [id]: value } } : n)) };
+  const rate = inner.params[rateKey(param)] === 'second' ? { [rateKey(id)]: 'second' } : {};
+  return { ...graph, nodes: graph.nodes.map((n) => (n.id === groupId ? { ...n, params: { ...n.params, exposed: [...d.exposed, x], [id]: value, ...rate } } : n)) };
 }
 
 /** Pure: stop exposing `exposedId`. Its current value is written back into the inner node, and wires into its socket are removed. */
@@ -1228,7 +1247,10 @@ export function unexposeParam(graph: GraphDoc, groupId: string, exposedId: strin
   const params = { ...g.params, exposed: d.exposed.filter((e) => e.id !== exposedId) } as Record<string, unknown>;
   const value = g.params[exposedId];
   delete params[exposedId];
-  if (value !== undefined) params.nodes = d.nodes.map((n) => (n.id === x.node ? { ...n, params: { ...n.params, [x.param]: value } } : n));
+  const rate = g.params[rateKey(exposedId)];
+  delete params[rateKey(exposedId)];
+  const back = { [x.param]: value, ...(rate !== undefined ? { [rateKey(x.param)]: rate } : {}) };
+  if (value !== undefined) params.nodes = d.nodes.map((n) => (n.id === x.node ? { ...n, params: { ...n.params, ...back } } : n));
   return {
     ...graph,
     nodes: graph.nodes.map((n) => (n.id === groupId ? { ...n, params } : n)),
@@ -1264,6 +1286,31 @@ export function addBoundaryPort(level: GraphDoc, side: 'in' | 'out', type: Socke
   while (used.has(`${prefix}${k}`)) k++;
   const port: GroupPort = { id: `${prefix}${k}`, name: name.slice(0, 24) || (side === 'in' ? 'Input' : 'Output'), type };
   return { graph: { ...level, nodes: level.nodes.map((n) => (n.id === id ? { ...n, params: { ...n.params, ports: [...ports, port] } } : n)) }, port: port.id };
+}
+
+/**
+ * Pure: the group with a new input and a new output of a sound or MIDI kind, joined by a wire inside: what goes in comes out again, on
+ * the loop of a Loop Group (audio/loop-doc.ts). Returns the new input's id.
+ */
+export function addThroughPorts(graph: GraphDoc, groupId: string, type: 'audio' | 'midi'): { graph: GraphDoc; input: string } {
+  let input = '';
+  const nodes = graph.nodes.map((n) => {
+    if (n.id !== groupId) return n;
+    const d = groupData(n);
+    const free = (prefix: string, ports: GroupPort[]): string => {
+      let k = ports.length + 1;
+      while (ports.some((p) => p.id === `${prefix}${k}`)) k++;
+      return `${prefix}${k}`;
+    };
+    input = free('in', d.inputs);
+    const output = free('out', d.outputs);
+    const word = type === 'audio' ? 'Sound' : 'MIDI';
+    const count = d.outputs.filter((p) => p.type === type).length;
+    const name = count ? `${word} ${count + 1}` : word;
+    const edge: Edge = { id: freshId('e'), from: { node: GROUP_IN, port: input }, to: { node: GROUP_OUT, port: output } };
+    return { ...n, params: { ...n.params, inputs: [...d.inputs, { id: input, name, type }], outputs: [...d.outputs, { id: output, name, type }], edges: [...d.edges, edge] } };
+  });
+  return { graph: { ...graph, nodes }, input };
 }
 
 /** Pure, on an open group's level: remove a port of a boundary node and its wires inside (the group's wires outside go when written back). */

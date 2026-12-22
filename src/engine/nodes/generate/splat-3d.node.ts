@@ -4,6 +4,7 @@ import { parseSplatBytes, SplatError } from '../../lib/splat-ply';
 import { clearSplatFrame, renderSplatScene, SPLAT_LOOK_PARAMS, SPLAT_XFORM, type SplatSceneParams } from '../../lib/splat-scene';
 import { modelNameSuffix } from '../../lib/model-render';
 import type { Host } from '../../types';
+import { spinPhase } from '../../lib/gen-common';
 
 /**
  * Gaussian Splat: renders a 3D Gaussian Splatting scan (a `.ply` from the usual trainers, or a `.splat`) with the family's camera.
@@ -90,6 +91,6 @@ export default defineNode({
     const assetId = p.file[ctx.item.index % p.file.length];
     const full = await loadSplatCloud(ctx.host, assetId);
     const spinning = p.spinX !== 0 || p.spinY !== 0 || p.spinZ !== 0;
-    return renderSplatScene({ gpu: ctx.gpu, full, p: p as unknown as SplatSceneParams, size, camera: ctx.in.camera, phase: spinning ? ctx.time.phase : 0, final: ctx.quality === 'final', proxy: ctx.proxy, wantDepth });
+    return renderSplatScene({ gpu: ctx.gpu, full, p: p as unknown as SplatSceneParams, size, camera: ctx.in.camera, phase: spinning ? spinPhase(ctx.time, p) : 0, final: ctx.quality === 'final', proxy: ctx.proxy, wantDepth });
   },
 });

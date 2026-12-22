@@ -22,11 +22,12 @@ import { flowThroughPicture } from '../../engine/lib/flow-setup';
 import { cutWithShape, fitToLoop, giveOwnLoop, moveResult3d } from '../../engine/lib/boolean-setup';
 import { gradeThis } from '../../engine/lib/grade-setup';
 import { followSurface, footageFor, putPictureOn, trackSurface } from '../../engine/lib/planar-setup';
+import { paintOutArea, paintPersonOut } from '../../engine/lib/paint-out-setup';
 import { addTransitionWires, canAddTransition, placeTransition, withTransitionLength, withoutTransition } from '../../engine/lib/transition-setup';
 import { putInScene } from '../../engine/lib/scene-setup';
 import { plantTrees } from '../../engine/lib/environment/plant-setup';
 import { setOnFire as setNodeOnFire } from '../../engine/lib/fire-setup';
-import { addTouchInput as addNodeTouchInput } from '../../engine/lib/touch-setup';
+import { addTouchInput as addNodeTouchInput, autoWireTouch, TOUCH, WALL, wireTouches } from '../../engine/lib/touch-setup';
 import { colorLand } from '../../engine/lib/terrain-land-colors-setup';
 import { addCape } from '../../engine/lib/cape-setup';
 import { moveAlongPath, pointCameraAt, addFromPath, type PathUse } from '../../engine/lib/path-setup';
@@ -73,6 +74,8 @@ import type { Io, OpenProject } from '../../io/api';
 import { autoLayout, needsLayout } from '../lib/autolayout';
 import { pushBelow, separateMoved } from '../lib/separate';
 import { inputType, outputType, upstream, setWireConversion } from '../../engine/graph';
+import { PIXEL_WAYS } from '../../engine/conversions';
+import { AVERAGE_COLOR, slotPerPixel } from '../lib/colorSlot';
 import { hasLiveRowOn, pickProgramOutput, withLiveRow, type LiveKind, type ProgramKind } from '../../engine/lib/output-destinations';
 import { createScanProject } from '../scan/session';
 import { starterGameGraph } from '../../io/templates';
@@ -108,6 +111,9 @@ import {
   GROUP_OUT,
   GROUP_TYPE,
   groupProblem,
+  addThroughPorts,
+  groupData,
+  isGroupNode,
   isBoundaryNode,
   isPathId,
   levelGraph,
@@ -1102,9 +1108,14 @@ export class Editor {
     return this.maskWay(g, next, from, to, moved);
   }
   /**
-   * The wire just made from `from` to `to` (in `after`, not in `before`) by the person. A picture into a mask is saved as
-   * 'picture-auto' (see-through parts first), written out because an absent `convert` must keep meaning brightness for saved
-   * projects. A wire that was only moved (`moved`, or the same two ends as before) onto the same kind of socket keeps what it had.
+   * The wire just made from `from` to `to` (in `after`, not in `before`) by the person. The new meaning is written on the wire, because an
+   * absent `convert` must keep meaning what it did in saved projects:
+   *  - a picture into a mask: 'picture-auto' (see-through parts first; absent = brightness);
+   *  - a picture or mask into a color setting that can read it pixel by pixel: 'picture-pixels' / 'mask-pixels' (absent = average on the
+   *    settings that learned it later);
+   *  - a picture or mask into a color that takes ONE color: an Average Color node goes between them, with real wires.
+   * A wire that was only moved (`moved`, or the same two ends as before) onto the same kind of socket keeps what it had, unless it now
+   * ends on a color that takes one color: then it gets the node too.
    */
   private maskWay(before: GraphDoc, after: GraphDoc, from: Edge['from'], to: Edge['to'], moved?: Edge): GraphDoc {
     const same = (e: Edge) => e.from.node === from.node && e.from.port === from.port && e.to.node === to.node && e.to.port === to.port;
@@ -1114,9 +1125,40 @@ export class Editor {
     if (!made || !kind) return after;
     const old = moved ?? before.edges.find(same);
     // `before` may already lack the moved wire, but its end node is still there
-    if (old && inputType(before, this.registry, old.to.node, old.to.port)?.type === kind) return setWireConversion(after, made.id, old.convert);
-    if (kind !== 'mask' || outputType(after, this.registry, from.node, from.port) !== 'image') return after;
+    const kept = !!old && inputType(before, this.registry, old.to.node, old.to.port)?.type === kind;
+    const source = outputType(after, this.registry, from.node, from.port);
+    if (kind === 'color' && (source === 'image' || source === 'mask')) {
+      if (old && same(old)) return setWireConversion(after, made.id, old.convert);
+      if (!slotPerPixel(after, this.registry, to)) return this.averageBetween(after, made, from, to);
+      return setWireConversion(after, made.id, kept ? old.convert : PIXEL_WAYS[source]);
+    }
+    if (kept) return setWireConversion(after, made.id, old.convert);
+    if (kind !== 'mask' || source !== 'image') return after;
     return setWireConversion(after, made.id, 'picture-auto');
+  }
+  /** Replace the wire `made` by from -> Average Color -> to (an Average Color already fed by this picture is reused). Part of the same undo step. */
+  private averageBetween(g: GraphDoc, made: Edge, from: Edge['from'], to: Edge['to']): GraphDoc {
+    const def = this.registry.get(AVERAGE_COLOR);
+    if (!def) return g;
+    const cut = disconnect(g, made.id);
+    const have = cut.nodes.find(
+      (n) => n.type === AVERAGE_COLOR && !n.bypass && cut.edges.some((e) => e.to.node === n.id && e.from.node === from.node && e.from.port === from.port) && !connectError(cut, this.registry, { node: n.id, port: 'color' }, to),
+    );
+    let next = cut;
+    let mid = have?.id;
+    if (!mid) {
+      const a = cut.nodes.find((n) => n.id === from.node);
+      const b = cut.nodes.find((n) => n.id === to.node);
+      if (!a || !b) return g;
+      const added = addNode(cut, this.registry, AVERAGE_COLOR, { x: Math.round((a.x + b.x) / 2), y: Math.round((a.y + b.y) / 2 + 60) });
+      mid = added.node.id;
+      // (the new node's id and the loop check: a picture cannot go round)
+      if (connectError(added.graph, this.registry, from, { node: mid, port: 'image' })) return g;
+      next = connect(added.graph, this.registry, from, { node: mid, port: 'image' });
+    }
+    if (connectError(next, this.registry, { node: mid, port: 'color' }, to)) return g;
+    this.toast(have ? 'Wired from your Average Color: this setting takes one color.' : 'Average Color added: this setting takes one color.', 'info');
+    return connect(next, this.registry, { node: mid, port: 'color' }, to);
   }
   moveLayerPure(g: GraphDoc, edgeId: string, delta: number): GraphDoc {
     return moveWire(g, edgeId, delta);
@@ -1300,8 +1342,10 @@ export class Editor {
       } else if (this.state.selection.length === 1) {
         const src = next.nodes.find((n) => n.id === this.state.selection[0]);
         const sdef = src && defOf(this.registry, src);
-        if (src && sdef) next = this.insertInChain(next, src.id, node.id);
+        // a Screen Touch never takes a Screen Wall's picture: it is wired to the wall's Touches below, which goes round
+        if (src && sdef && !(type === TOUCH && src.type === WALL)) next = this.insertInChain(next, src.id, node.id);
       }
+      if (type === TOUCH) next = autoWireTouch(next, this.registry, node.id);
       return this.withPalette(next, node.id, false) ?? next;
     });
     // a new Page is shown right away: the page is what there is to see
@@ -1658,7 +1702,9 @@ export class Editor {
     const node = g.nodes.find((n) => n.id === nodeId);
     const def = node && this.registry.get(node.type);
     const ft = outputType(g, this.registry, held.node, held.port);
-    if (!node || !def || !ft || held.node === nodeId) return null;
+    if (!node || !ft || held.node === nodeId) return null;
+    if (isGroupNode(node) && (ft === 'audio' || ft === 'midi') && groupData(node).kind === 'loop') return this.loopSoundTarget(g, held, node, ft);
+    if (!def) return null;
     let found: { port: string; label: string; error: string | null } | null = null;
     for (const [port, d] of Object.entries(def.inputs as InputSchema)) {
       if (!d.multi || !canConnect(ft, d.type)) continue;
@@ -1670,6 +1716,13 @@ export class Editor {
     return found;
   }
 
+  /** A sound dropped on a Loop Group: its free input of that kind, else (port '') a new input and output joined inside. */
+  private loopSoundTarget(g: GraphDoc, held: Edge['from'], node: NodeInstance, type: 'audio' | 'midi'): { port: string; label: string; error: string | null } {
+    const free = groupData(node).inputs.find((p) => p.type === type && !g.edges.some((e) => e.to.node === node.id && e.to.port === p.id));
+    const trial = free ? { graph: g, input: free.id } : addThroughPorts(g, node.id, type);
+    return { port: free?.id ?? '', label: type === 'audio' ? 'loop sound' : 'loop MIDI', error: connectError(trial.graph, this.registry, held, { node: node.id, port: trial.input }) };
+  }
+
   /** Dropped on a node (not on a socket): the held output becomes one more wire of the node's first compatible multi input. One undo step. False when there is none (or a loop). */
   addToNode(held: Edge['from'], nodeId: string): boolean {
     const t = this.multiTarget(held, nodeId);
@@ -1677,6 +1730,17 @@ export class Editor {
     if (t.error) {
       this.toast(t.error, 'error');
       return false;
+    }
+    if (!t.port) {
+      // a Loop Group without a free sound input: the two ports, the wire inside and the wire to it, one undo step
+      const type = outputType(this.level, this.registry, held.node, held.port) as 'audio' | 'midi';
+      this.editLevel((g) => {
+        const added = addThroughPorts(g, nodeId, type);
+        return connect(added.graph, this.registry, held, { node: nodeId, port: added.input });
+      });
+      this.patch({ selection: [nodeId], selectedFrame: null });
+      this.toast(`It loops with the group now: wire the group's ${type === 'audio' ? 'Sound output into Audio Output' : 'MIDI output into an instrument'}.`, 'info');
+      return true;
     }
     const to = { node: nodeId, port: t.port };
     this.editLevel((g) => this.maskWay(g, connect(g, this.registry, held, to), held, to));
@@ -2661,6 +2725,52 @@ export class Editor {
     return made;
   }
 
+  /** "Paint out this area" on a mask: Paint Out on the video with the mask, ONE undo step. */
+  paintOutArea(maskId: string): string | null {
+    const footage = footageFor(this.level, this.registry, maskId, this.state.selection, (n) => this.isVideoNode(n));
+    if (!footage) {
+      this.toast('Which video is it in? Select the mask and the video together, then choose Paint out this area again.', 'error');
+      return null;
+    }
+    let made: string | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = paintOutArea(g, this.registry, maskId, footage);
+        made = r.paintId;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    this.patch({ selection: [made], selectedFrame: null });
+    this.setViewed(this.fullId(made));
+    const still = ['shape-mask', 'paint-mask'].includes(this.level.nodes.find((n) => n.id === maskId)?.type ?? '');
+    this.toast(still ? 'Added Paint Out. Key the mask so it moves with the thing: under a mask that stays still there is nothing to borrow, only a smudge.' : 'Added Paint Out. Moving camera? Track what is behind with Planar Track and wire its Plane into Surface behind.', 'ok');
+    return made;
+  }
+
+  /** "Paint a person out" on a Planar Track: Person Mask and Paint Out wired in, the result viewed, ONE undo step. Returns the Paint Out's id. */
+  paintPersonOut(trackId: string): string | null {
+    let made: string | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = paintPersonOut(g, this.registry, trackId);
+        made = r.paintId;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    this.patch({ selection: [made], selectedFrame: null });
+    this.setViewed(this.fullId(made));
+    this.toast('Added Paint Out for a person in front of the surface. Something else? Wire another mask that moves with it into Area to remove.', 'ok');
+    return made;
+  }
+
   /** "Track a surface" on a picture: a Planar Track wired after it, selected and viewed, ONE undo step. */
   trackSurface(nodeId: string): string | null {
     let made: string | null = null;
@@ -2856,6 +2966,18 @@ export class Editor {
     this.patch({ selection: [m.touchId], selectedFrame: null });
     this.toast(m.created ? 'Added touch input. Touch any screen of the wall: a ring follows your finger.' : 'This wall already has touch input.', 'ok');
     return m.touchId;
+  }
+
+  /** Screen Touch panel: wire a Screen Wall's Touches into this Screen Touch (and drop its old room), ONE undo step. */
+  wireScreenTouch(touchId: string, wallId: string): void {
+    this.editLevel((g) => {
+      try {
+        return wireTouches(g, this.registry, wallId, touchId);
+      } catch (err) {
+        this.toast(err instanceof Error ? err.message : 'Could not wire that wall.', 'error');
+        return g;
+      }
+    });
   }
 
   /** "Color the land" on a Terrain 3D, ONE undo step: a Terrain Colors fed by the same terrain is wired into Colors from above. Returns its id (null on an error, which is a toast). */
