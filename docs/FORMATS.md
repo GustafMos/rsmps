@@ -81,7 +81,7 @@ A project whose `edition` is higher than this app's is refused with "This projec
 3. Make the engine keep the old behaviour when `doc.edition` is lower than the new edition, so "Keep as it was" really keeps it.
 4. Add unit tests for the step (changes and run), and a line to the changelog.
 
-When a person opens an older project, a dialog offers "Keep as it was" (nothing changes), "Convert a copy" (the original stays) and "Convert" (a backup is saved first, and Undo works). A quiet "Older version" chip beside the project name reopens the question. A build made with `VITE_RSMPS_QA=1` adds one harmless demo step so this can be tried; a normal build has none.
+When a person opens an older project, a dialog offers "Keep as it was" (nothing changes), "Convert a copy" (the original stays) and "Convert" (a backup is saved first, and Undo works). A quiet "Older version" chip beside the project name reopens the question. A build made with `VITE_RSMPS_QA=1` adds one harmless demo step only when its page address has `?upgrade-demo`, so this can be tried; a normal build never has it, whatever the address says.
 
 ## What to expect
 
