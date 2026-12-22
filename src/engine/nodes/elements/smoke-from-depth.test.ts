@@ -3,12 +3,13 @@
  */
 import { afterAll, describe, expect, it } from 'vitest';
 import { lampPoint, lampSpace, strongestLamp } from '../../lib/smoke-depth/lamps';
-import { clearSmokeRuns, EYE, smokePlan, smokeRunsOf } from '../../lib/smoke-depth/sim';
+import { clearSmokeRuns, DETAIL_MOST, EYE, smokePlan, smokeRunsOf } from '../../lib/smoke-depth/sim';
 import { addLight } from '../../lib/light-setup';
 import { lampsOf } from '../../lib/lights';
 import def from './smoke-from-depth.node';
 import { lightModel, type LightParams } from '../generate/light-3d.node';
 import { addNode, connect, createGraph } from '../../graph';
+import { headPixel } from '../../lib/smoke-depth/test-head';
 import { harness, type Harness } from '../../testing';
 import type { ImageValue } from '../../types';
 
@@ -216,7 +217,8 @@ describe('Depth Smoke', () => {
 
   it('side on, the front turns into the back with no seam and no holes', async () => {
     // thin smoke, so a gap shows
-    const side = { turn: 90, lightDir: 180, amount: 0.35 };
+    // Detail off: this is about the join, and a boosted bump (this one is far steeper than a nose) has thinner flanks
+    const side = { turn: 90, lightDir: 180, amount: 0.35, detailBoost: 0 };
     const lit = await shot({ ...side, background: 'black' });
     const cover = await shot(side);
     const column = (p: Pix, x: number, ch: number) => mean(p, x / W, (x + 1) / W, 0.45, 0.65, ch);
@@ -277,10 +279,10 @@ describe('Depth Smoke', () => {
     const at = await rig(still);
     for (let f = 0; f < 6; f++) await at(f);
     const run = smokeRunsOf(h.gpu.device)[0];
-    expect(run.made).toEqual({ grid: 1, shape: 1 });
+    expect(run.made).toEqual({ grid: 1, detail: 1, shape: 1 });
     // another depth map: both again
     await at(6, 1);
-    expect(run.made).toEqual({ grid: 2, shape: 2 });
+    expect(run.made).toEqual({ grid: 2, detail: 2, shape: 2 });
   });
 
   it('a large picture sums the large sprites at a quarter and adds them on: as much smoke as a small one', async () => {
@@ -520,4 +522,141 @@ describe('Depth Smoke on an upright picture (a phone held upright)', () => {
       expect((y0 + y1) / 2).toBeCloseTo(tall / 2, -1);
     });
   }
+});
+
+/** A made-up head (lib/smoke-depth/test-head.ts) with a small nose, lips, brow and eye sockets. */
+describe('Depth Smoke: Detail', () => {
+  afterAll(() => h && clearSmokeRuns(h.gpu.device));
+
+  const DW = 180;
+  const DH = 240;
+  const head = async (params: Record<string, unknown>, saved: 'as-is' | 'before-detail' = 'as-is') => {
+    await fresh();
+    const src = h.source(h.fromFn(DW, DH, headPixel(DW, DH)));
+    let g = createGraph('t');
+    g.project = { ...g.project, width: DW * 2, height: DH * 2, referenceSide: DW * 2, fps: 30, duration: 20, loop: false };
+    const smoke = addNode(g, h.registry, 'smoke-from-depth', { x: 0, y: 0 }, { detail: 'phone', background: 'none', ...still, ...params });
+    if (saved === 'before-detail') delete smoke.graph.nodes.find((n) => n.id === smoke.node.id)!.params.detailBoost;
+    const d = addNode(smoke.graph, h.registry, src, { x: 0, y: 0 });
+    g = connect(d.graph, h.registry, { node: d.node.id, port: 'out' }, { node: smoke.node.id, port: 'depth' });
+    return h.pixels((await h.evalGraph(g, smoke.node.id, { seconds: 1, port: 'image' })) as ImageValue);
+  };
+  /** The first solid column of each row between two heights (picture heights from the middle). */
+  const profile = (p: Pix, y0: number, y1: number) => {
+    const out: number[] = [];
+    for (let y = Math.round((0.5 + y0) * p.height); y < (0.5 + y1) * p.height; y++) {
+      let x = 0;
+      while (x < p.width && p.at(x, y)[3] <= 128) x++;
+      out.push(x);
+    }
+    return out;
+  };
+  /** How far the nose sticks out past the dip under it, in pixels, seen from the side. */
+  const nose = (p: Pix) => Math.max(...profile(p, 0.0, 0.035)) - Math.min(...profile(p, -0.06, 0.0));
+  /** Solid pixels, and the widest the face is. */
+  const outline = (p: Pix) => {
+    let area = 0;
+    let wide = 0;
+    for (let y = 0; y < p.height; y++) {
+      let lo = p.width;
+      let hi = 0;
+      for (let x = 0; x < p.width; x++)
+        if (p.at(x, y)[3] > 128) {
+          area++;
+          lo = Math.min(lo, x);
+          hi = Math.max(hi, x);
+        }
+      if (y > p.height * 0.3 && y < p.height * 0.55) wide = Math.max(wide, hi - lo);
+    }
+    return { area, wide };
+  };
+
+  it('side on, the nose sticks out more; from the front the outline and the width stay', async () => {
+    const flat = await head({ turn: 90, detailBoost: 0 });
+    const more = await head({ turn: 90, detailBoost: 2 });
+    const a = outline(await head({ detailBoost: 0 }));
+    const b = outline(await head({ detailBoost: 2 }));
+    console.log('nose', nose(flat), '->', nose(more), '| area', a.area, '->', b.area, '| width', a.wide, '->', b.wide);
+    expect(nose(more)).toBeGreaterThan(nose(flat) * 1.3);
+    expect(Math.abs(b.area / a.area - 1)).toBeLessThan(0.02);
+    expect(Math.abs(b.wide - a.wide)).toBeLessThanOrEqual(3);
+  });
+
+  it('Detail 0 is the depth as it is, and so is a node saved before the setting: no extra passes', async () => {
+    const zero = await head({ turn: 45, detailBoost: 0 });
+    expect(smokeRunsOf(h.gpu.device)[0].made.detail).toBeUndefined();
+    const old = await head({ turn: 45 }, 'before-detail');
+    expect(smokeRunsOf(h.gpu.device)[0].made.detail).toBeUndefined();
+    expect(Buffer.from(old.data).equals(Buffer.from(zero.data))).toBe(true);
+    const now = await head({ turn: 45 });
+    expect(smokeRunsOf(h.gpu.device)[0].made.detail).toBe(1);
+    expect(Buffer.from(now.data).equals(Buffer.from(zero.data))).toBe(false);
+  });
+
+  /** A half float. */
+  const half = (v: number) => {
+    const e = (v >> 10) & 31;
+    const f = v & 1023;
+    return (v & 0x8000 ? -1 : 1) * (e === 0 ? f * 2 ** -24 : (1 + f / 1024) * 2 ** (e - 15));
+  };
+
+  it('a flickering depth map flickers no more with Detail than without, and drawing a frame again changes nothing', async () => {
+    await fresh();
+    const id = 'test-noisy-head';
+    if (!h.registry.get(id))
+      h.registry.register({
+        id,
+        title: id,
+        category: 'input',
+        description: 'test source: the head with another noise every frame',
+        inputs: {},
+        outputs: { out: { type: 'image' } },
+        params: {},
+        render: (ctx) => ({ out: h.fromFn(DW, DH, headPixel(DW, DH, 0.012, ctx.time.frame)) }),
+      });
+    let g = createGraph('t');
+    g.project = { ...g.project, width: DW, height: DH, referenceSide: DW, fps: 30, duration: 20, loop: false };
+    const smoke = addNode(g, h.registry, 'smoke-from-depth', { x: 0, y: 0 }, { detail: 'phone', detailBoost: 2 });
+    const d = addNode(smoke.graph, h.registry, id, { x: 0, y: 0 });
+    g = connect(d.graph, h.registry, { node: d.node.id, port: 'out' }, { node: smoke.node.id, port: 'depth' });
+    const floats = async (slot: string) => {
+      const texture = smokeRunsOf(h.gpu.device)[0].peek(slot)!;
+      return { v: await h.gpu.readFloat({ texture, width: texture.width, height: texture.height }), w: texture.width, h: texture.height };
+    };
+    // the depth the particles go by, over the face, at one frame: with Detail and without
+    const most = DETAIL_MOST * (1 - 0.35);
+    const at = async (frame: number) => {
+      await h.evalGraph(g, smoke.node.id, { seconds: frame / 30, port: 'image' });
+      const grid = await floats('grid');
+      const fine = await floats('detail');
+      const plain: number[] = [];
+      const boosted: number[] = [];
+      for (let y = Math.round(fine.h * 0.3); y < fine.h * 0.55; y++)
+        for (let x = Math.round(fine.w * 0.4); x < fine.w * 0.6; x++) {
+          const z = half(grid.v[(2 * y * grid.w + 2 * x) * 4 + 1]);
+          plain.push(z);
+          boosted.push(z + most * Math.tanh((2 * half(fine.v[(y * fine.w + x) * 4])) / most));
+        }
+      return { plain, boosted };
+    };
+    /** Mean change from one picture to the next. */
+    const flicker = (all: number[][]) => {
+      let s = 0;
+      for (let k = 1; k < all.length; k++) for (let i = 0; i < all[k].length; i++) s += Math.abs(all[k][i] - all[k - 1][i]);
+      return s / ((all.length - 1) * all[0].length);
+    };
+    const played = [];
+    for (let f = 0; f < 10; f++) played.push(await at(f));
+    const again = await at(9);
+    expect(again.boosted).toEqual(played[9].boosted);
+    // every other frame is a jump: no history
+    const jumped = [];
+    for (let f = 20; f < 40; f += 2) jumped.push(await at(f));
+    const plain = flicker(played.map((p) => p.plain));
+    const smooth = flicker(played.map((p) => p.boosted));
+    const raw = flicker(jumped.map((p) => p.boosted));
+    console.log('flicker: depth', plain.toFixed(5), '| with Detail 2', smooth.toFixed(5), '| the same without smoothing', raw.toFixed(5));
+    expect(smooth).toBeLessThan(plain * 1.25);
+    expect(smooth).toBeLessThan(raw * 0.8);
+  });
 });
