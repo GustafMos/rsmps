@@ -40,6 +40,18 @@ describe('make_scene style psx', () => {
     expect(feeds(nodes.find((n) => n.type === 'gradient')!.id)).toEqual(['scene-3d>size']);
   });
 
+  it('weather "snow" puts a Snowfall before the colors, with the camera and the depth wired in', async () => {
+    const r = await makeScene(ctx, { ...YARD, weather: 'snow' });
+    if (!r.ok) throw new Error(r.errors.join('\n'));
+    const { nodes, edges } = r.build.graph;
+    const snow = nodes.find((n) => n.type === 'snow-3d')!;
+    expect(snow.params).toMatchObject({ shape: 'square' });
+    expect(edges.filter((e) => e.to.node === snow.id).map((e) => e.to.port).sort()).toEqual(['camera', 'depth', 'picture']);
+    expect(edges.some((e) => e.from.node === snow.id && nodes.find((n) => n.id === e.to.node)!.type === 'dither')).toBe(true);
+    const bad = await makeScene(ctx, { ...YARD, weather: 'hail' as never });
+    expect((bad as { errors: string[] }).errors.join()).toContain('weather');
+  });
+
   it('says what is wrong in a style', async () => {
     const bad = await makeScene(ctx, { ...YARD, style: { look: 'psx', bits: 20, wobble: 3, woble: 1 } as never });
     const said = (bad as { errors: string[] }).errors.join('\n');

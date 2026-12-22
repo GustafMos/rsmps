@@ -222,7 +222,7 @@ export interface SceneInput {
   backdrop?: string | [string, string];
   sea?: { y?: number; waves?: number; color?: string; ripples?: number; wind?: number; calm?: boolean; choppy?: boolean };
   haze?: number | { amount?: number; color?: string; from?: number };
-  weather?: 'rain' | { type?: 'rain'; amount?: number; size?: number; angle?: number; splashes?: number | boolean };
+  weather?: 'rain' | 'snow' | { type?: 'rain' | 'snow'; amount?: number; size?: number; angle?: number; splashes?: number | boolean; wind?: number; swirl?: number };
   camera?: CameraDef;
   /** Several cameras, shown one after another. */
   cameras?: Record<string, CameraDef>;
@@ -482,6 +482,10 @@ export function checkRequest(input: SceneInput): string[] {
       for (const k of ['dither', 'wobble', 'warp', 'grain'] as const) if (s[k] !== undefined && !(typeof s[k] === 'number' && (s[k] as number) >= 0 && (s[k] as number) <= 1)) errors.push(`style.${k}: 0 to 1`);
     }
     if (isObj(s) ? s.look !== 'psx' : s !== 'psx') errors.push('style: "psx" or {"look": "psx", "lines": 240, "bits": 5, "dither": 0..1, "wobble": 0..1, "warp": 0..1, "grain": 0..1}');
+  }
+  if (input.weather !== undefined) {
+    const w = input.weather as unknown;
+    if (isObj(w) ? w.type !== undefined && w.type !== 'rain' && w.type !== 'snow' : w !== 'rain' && w !== 'snow') errors.push('weather: "rain", "snow" or {"type": "rain"|"snow", "amount": 0..1, ...}');
   }
   return errors;
 }

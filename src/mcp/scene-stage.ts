@@ -554,7 +554,26 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
     if (keys?.hazeColor) animateColor(b, 'haze_color', clipSeconds, keys.hazeColor, [`${fog}.color`]);
     image = `${fog}.image`;
   }
-  const rain = input.weather === undefined ? null : typeof input.weather === 'string' ? {} : input.weather;
+  const weather = input.weather === undefined ? null : typeof input.weather === 'string' ? { type: input.weather } : input.weather;
+  if (weather?.type === 'snow') {
+    // flakes of the usual size, fall and drift for the scene's unit; with no unit, by the size of what is framed
+    const metre = (input.unit ? UNITS[input.unit] : extent / 8) * world.k;
+    const far = Math.hypot(...[0, 1, 2].map((i) => position[i] - target[i]));
+    const snow = addNode(b, 'snow', 'snow-3d', {
+      amount: Math.round(clamp(weather.amount ?? 0.5, 0, 1) * 24000),
+      size: r4(clamp(0.042 * metre * clamp(weather.size ?? 1, 0.1, 8), 0.002, 1)),
+      fall: r4(clamp(0.6 * metre, 0, 5)),
+      wind: r4(clamp((weather.wind ?? 0.15) * 1.2 * metre, -3, 3)),
+      swirl: r4(clamp((weather.swirl ?? 0.5) * metre, 0, 2)),
+      box: r4(clamp(far * 2.2, 0.5, 200)),
+      ...(styleOf(input) ? { shape: 'square' } : {}),
+    }).id;
+    wire(`${image} -> ${snow}.picture`);
+    wire(`${scene}.depth -> ${snow}.depth`);
+    wire(`${camId}.camera -> ${snow}.camera`);
+    image = `${snow}.image`;
+  }
+  const rain = weather && weather.type !== 'snow' ? weather : null;
   const blur = cam.blur ?? (cam.focus !== undefined ? 0.4 : 0);
   if (blur > 0 || rain) {
     const focus = typeof cam.focus === 'string' ? toScene(world, mid(startBox(cam.focus) ?? frame)) : cam.focus ? toScene(world, cam.focus) : target;

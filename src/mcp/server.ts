@@ -266,7 +266,7 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
         backdrop: z.union([z.string(), z.array(z.string()), any]).nullable().optional(),
         sea: any.nullable().optional(),
         haze: z.union([z.number(), any]).nullable().optional(),
-        weather: z.union([z.literal('rain'), any]).nullable().optional(),
+        weather: z.union([z.literal('rain'), z.literal('snow'), any]).nullable().optional(),
         finish: any.nullable().optional(),
         style: z.union([z.string(), any]).nullable().optional().describe('"psx", or { look: "psx", lines, bits, dither, wobble, warp, grain }'),
         water: z.enum(['rain', 'pour']).nullable().optional().describe('Liquid falling on it'),
