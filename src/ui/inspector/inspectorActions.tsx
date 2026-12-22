@@ -512,6 +512,18 @@ function InScene({ id, ed, app }: ActionCtx) {
   );
 }
 
+function AddLight({ id, ed, app }: ActionCtx) {
+  return (
+    <div className="rs-insp__sec" data-light-panel>
+      <div className="rs-caps">Lights</div>
+      <button className="rs-btn" data-add-light onClick={() => { if (ed.addLight(id)) frameGraph(app); }}>
+        Add a light
+      </button>
+      <p className="rs-insp__hint">Adds a 3D Light (a lamp, a spot or a window) and wires it into 3D Models.</p>
+    </div>
+  );
+}
+
 function AddAnimation({ id, ed, app }: ActionCtx) {
   return (
     <div className="rs-insp__sec" data-animation-panel>
@@ -735,6 +747,7 @@ export const INSPECTOR_ACTIONS: InspectorAction[] = [
   { id: 'point-camera', page: 'add', section: 'Camera and scene', applies: ({ ed, node }) => node.type === 'object-3d' && has(ed, 'camera'), Panel: PointCamera },
   { id: 'object-ar', page: 'add', section: 'Camera and scene', applies: ({ ed, node }) => canShowObjectAr(node, ed.registry), Panel: ({ node }) => <ObjectAr node={node} /> },
   { id: 'in-scene', page: 'add', section: 'Camera and scene', applies: ({ ed, node }) => canPutInScene(node) && has(ed, 'scene-3d'), Panel: InScene },
+  { id: 'add-light', page: 'add', section: 'Camera and scene', applies: ({ ed, node }) => node.type === 'scene-3d' && has(ed, 'light-3d'), Panel: AddLight },
   { id: 'scope', page: 'add', section: 'Camera and scene', applies: ({ ed, node }) => canShowObjectScope(node, ed.registry), Panel: ({ node }) => <ObjectScope node={node} /> },
   { id: 'body-character', page: 'add', section: 'Use it for', applies: ({ ed, node }) => node.type === 'body-pose' && has(ed, 'character-3d'), Panel: BodyCharacter },
   { id: 'animal-pose', page: 'add', section: 'Use it for', applies: ({ ed, node }) => node.type === 'animal-pose' && has(ed, 'animal-3d'), Panel: AnimalSetup },

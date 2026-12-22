@@ -312,6 +312,31 @@ export interface ModelPart {
     };
     fog?: import('./lib/fog').FogParams;
   };
+  /**
+   * A 3D Light's lamp, in the part's OWN space: `matrix` moves, turns and scales it, so every node that transforms parts moves lamps too.
+   * The part's `mesh` has no triangles and never changes how a scene is framed. The 3D Scene lights its models with it (lib/lights.ts);
+   * the lamp itself is not drawn. Every other node ignores such a part.
+   */
+  light?: {
+    kind: 'point' | 'spot' | 'area';
+    pos: [number, number, number];
+    /** Unit vector the lamp shines along (spot and area). */
+    dir: [number, number, number];
+    /** Linear rgb, already times the brightness. */
+    color: [number, number, number];
+    /** No light beyond this distance. */
+    reach: number;
+    /** Spot: cosines of the half angles where the fade starts and ends. */
+    coneCos: [number, number];
+    /** Radius of the glowing disc, or half the longer side of an area light: how soft its shadows are. */
+    size: number;
+    /** Area light: its sides and their unit axes. */
+    width: number;
+    height: number;
+    right: [number, number, number];
+    up: [number, number, number];
+    shadows: boolean;
+  };
 }
 
 /** The shape of a posed character's body (see `ModelPart.body`). "Left" and "right" are the character's own. */
