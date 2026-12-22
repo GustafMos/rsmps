@@ -6,7 +6,7 @@ import type { ToolCtx } from './tools';
 
 const ctx: ToolCtx = { registry: createRegistry(), appUrl: 'https://example.test/app/' };
 
-const DAWN: SceneInput = {
+const DAWN = {
   unit: 'm',
   seconds: 6,
   parts: {
@@ -20,7 +20,7 @@ const DAWN: SceneInput = {
   backdrop: { keys: [[0, ['#05070f', '#101830']], [3, ['#20305a', '#c06050']], [6, ['#4a70b0', '#ffd090']]] },
   haze: { amount: { keys: [[0, 0.5], [6, 0.2]] }, color: { keys: [[0, '#101830'], [6, '#d0b090']] } },
   finish: { exposure: { keys: [[0, -1], [6, 0]] } },
-};
+} as unknown as SceneInput; // (keys are not in the plain types)
 
 describe('make_scene light over time', () => {
   it('writes each as keyframes wired into the setting, and draws the sun in a backdrop sky', async () => {

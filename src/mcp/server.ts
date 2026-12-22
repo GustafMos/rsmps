@@ -252,7 +252,7 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
         lights: z.record(z.string(), any.nullable()).nullable().optional().describe('{ name: { kind, at, center, aim, color, brightness, reach, cone, in } }; 24 at most'),
         camera: any.nullable().optional().describe('{ from, to, lens, move, push, follow, focus, blur }'),
         cameras: any.nullable().optional().describe('Several cameras: { name: { from, to, lens, move, push, follow } }'),
-        cuts: any.nullable().optional().describe('[[seconds, camera name], ...]'),
+        cuts: z.array(z.unknown()).nullable().optional().describe('[[seconds, camera name], ...]'),
         sun: any.nullable().optional(),
         ambient: z.union([z.number(), any]).nullable().optional(),
         sky: z.union([z.string(), any]).nullable().optional().describe('studio, sunset, night, ..., none, or { sky, brightness, turn } or { clouds, cover, wind }'),
