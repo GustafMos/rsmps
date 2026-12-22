@@ -6,6 +6,7 @@
 import type { Registry } from '../define';
 import type { AnyNodeDef, GraphDoc, InputSchema, OutputSchema, ParamSchema } from '../types';
 import type { RecordedTake, RecordingState } from './api';
+import { loopTime, soundDef, soundDoc, type SoundLoop, type SoundNode } from './loop-doc';
 import { resolveParams } from './params';
 import { toAudioAsset } from './pcm';
 import {
@@ -70,6 +71,14 @@ interface PlanNode {
   uiPending: MidiEvent[];
   peak: [number, number];
   signals: Record<string, number>;
+  /** A clone made for a Loop Group: the id of the node it copies. */
+  cloneOf: string | undefined;
+}
+
+/** The time of the nodes of one Loop Group (or nest of them). */
+interface Clock {
+  loops: SoundLoop[];
+  time: AudioTime;
 }
 
 const isAudioNode = (def: AnyNodeDef | undefined): def is AnyNodeDef => !!def && !!def.audio;
@@ -77,7 +86,8 @@ const isAudioNode = (def: AnyNodeDef | undefined): def is AnyNodeDef => !!def &&
 const isExported = (n: { params: Record<string, unknown>; bypass?: boolean }): boolean => n.params.enabled !== false && !n.bypass;
 
 /** True if an audio-out that is included in exports (not switched off, not bypassed) has something wired into it. */
-export function hasExportAudio(graph: GraphDoc, registry: Registry): boolean {
+export function hasExportAudio(doc: GraphDoc, registry: Registry): boolean {
+  const graph = soundDoc(doc, registry);
   for (const n of graph.nodes) {
     const def = registry.get(n.type);
     if (isAudioNode(def) && def.category === 'output' && isExported(n) && graph.edges.some((e) => e.to.node === n.id)) return true;
@@ -86,7 +96,8 @@ export function hasExportAudio(graph: GraphDoc, registry: Registry): boolean {
 }
 
 /** True if the graph has an audio sink with something wired into it. */
-export function hasAudioOutput(graph: GraphDoc, registry: Registry): boolean {
+export function hasAudioOutput(doc: GraphDoc, registry: Registry): boolean {
+  const graph = soundDoc(doc, registry);
   for (const n of graph.nodes) {
     const def = registry.get(n.type);
     if (isAudioNode(def) && def.category === 'output' && graph.edges.some((e) => e.to.node === n.id)) return true;
@@ -95,7 +106,8 @@ export function hasAudioOutput(graph: GraphDoc, registry: Registry): boolean {
 }
 
 /** Ids of the analysis taps: stream nodes that publish values to the picture side and have a stream input that something feeds. Side-effect nodes like the Recorder are not taps (they publish nothing, so they must not make the whole project "live"). */
-export function signalTapIds(graph: GraphDoc, registry: Registry): string[] {
+export function signalTapIds(doc: GraphDoc, registry: Registry): string[] {
+  const graph = soundDoc(doc, registry);
   const ids: string[] = [];
   for (const n of graph.nodes) {
     const def = registry.get(n.type);
@@ -116,7 +128,8 @@ export function hasSignalTap(graph: GraphDoc, registry: Registry): boolean {
 }
 
 /** Asset ids referenced by audio nodes that are upstream of an output. */
-export function audioAssetIds(graph: GraphDoc, registry: Registry, item = 0): string[] {
+export function audioAssetIds(doc: GraphDoc, registry: Registry, item = 0): string[] {
+  const graph = soundDoc(doc, registry);
   const ids = new Set<string>();
   for (const n of graph.nodes) {
     const def = registry.get(n.type);
@@ -162,6 +175,10 @@ export class AudioGraphRunner {
   private speakerMix: boolean;
   /** Latest drawing per picture-to-sound node (kept here so a rebuilt graph still has it). */
   private paths = new Map<string, OutlinePathData>();
+  /** Loop Groups the sound goes through (empty = no splitting, no extra work). */
+  private clocks: Clock[] = [];
+  /** Live input cut to the second part of a split block. */
+  private micPart: StereoBlock[] = [];
 
   constructor(registry: Registry, options: RunnerOptions) {
     this.registry = registry;
@@ -298,14 +315,13 @@ export class AudioGraphRunner {
   setPath(nodeId: string, path: OutlinePathData | null): void {
     if (path) this.paths.set(nodeId, path);
     else this.paths.delete(nodeId);
-    const pn = this.nodes.get(nodeId);
-    if (pn) pn.io.path = path;
+    for (const pn of this.order) if ((pn.cloneOf ?? pn.id) === nodeId) pn.io.path = path;
   }
 
   /** Ids of the running nodes that want drawings (`usesPath`). Export asks for each frame's drawing for these. */
   pathNodeIds(): string[] {
     const ids: string[] = [];
-    for (const pn of this.order) if (pn.kernel.usesPath) ids.push(pn.id);
+    for (const pn of this.order) if (pn.kernel.usesPath && !ids.includes(pn.cloneOf ?? pn.id)) ids.push(pn.cloneOf ?? pn.id);
     return ids;
   }
 
@@ -320,9 +336,10 @@ export class AudioGraphRunner {
    * wires recompiles, keeping the state of nodes whose id and type did not change.
    * Returns true when the topology was rebuilt.
    */
-  setGraph(doc: GraphDoc): boolean {
+  setGraph(source: GraphDoc): boolean {
     const registry = this.registry;
-    const byId = new Map(doc.nodes.map((n) => [n.id, n]));
+    const doc = soundDoc(source, registry);
+    const byId = new Map((doc.nodes as SoundNode[]).map((n) => [n.id, n]));
     const sinkIds = doc.nodes.filter((n) => {
       const d = registry.get(n.type);
       return isAudioNode(d) && d.category === 'output' && (!this.exportOnly || isExported(n));
@@ -332,8 +349,8 @@ export class AudioGraphRunner {
       const a = byId.get(e.from.node);
       const b = byId.get(e.to.node);
       if (!a || !b) return false;
-      const da = registry.get(a.type);
-      const db = registry.get(b.type);
+      const da = soundDef(registry, a.type);
+      const db = soundDef(registry, b.type);
       if (!isAudioNode(da) || !isAudioNode(db)) return false;
       const o = da.outputs[e.from.port];
       const i = db.inputs[e.to.port];
@@ -346,6 +363,11 @@ export class AudioGraphRunner {
       const d = registry.get(n.type);
       return isAudioNode(d) && d.category !== 'output' && (!hasStreamOut(d) || !!d.audio?.runWhenFed) && edges.some((e) => e.to.node === n.id);
     });
+    // A node with a clone that records (the Audio Timeline) keeps running itself, so arming it still finds it.
+    for (const n of doc.nodes as SoundNode[]) {
+      const orig = n.cloneOf ? byId.get(n.cloneOf) : undefined;
+      if (orig && registry.get(orig.type)?.audio?.runWhenFed && !tapIds.includes(orig)) tapIds.push(orig);
+    }
     // Upstream closure of the roots.
     const needed = new Set<string>();
     const stack = [...sinkIds, ...tapIds].map((n) => n.id);
@@ -365,15 +387,16 @@ export class AudioGraphRunner {
     const next = new Map<string, PlanNode>();
     for (const id of needed) {
       const inst = byId.get(id)!;
-      const def = registry.get(inst.type)!;
+      const def = soundDef(registry, inst.type)!;
       let pn = this.nodes.get(id);
       if (pn && pn.type !== inst.type) pn = undefined;
-      if (!pn) pn = this.createNode(id, def);
+      if (!pn) pn = this.createNode(id, def, inst.cloneOf);
       pn.def = def;
       resolveParams(def, inst.params, pn.params);
       pn.bypass = !!inst.bypass;
       next.set(id, pn);
     }
+    this.setClocks(next, byId);
     if (sig === this.signature && next.size === this.nodes.size) return false;
 
     this.nodes = next;
@@ -406,7 +429,29 @@ export class AudioGraphRunner {
     return true;
   }
 
-  private createNode(id: string, def: AnyNodeDef): PlanNode {
+  /** Give the clones and loop nodes their loop's time (the settings may have changed without a new wire). */
+  private setClocks(nodes: Map<string, PlanNode>, byId: Map<string, SoundNode>): void {
+    const clocks = new Map<string, Clock>();
+    for (const pn of nodes.values()) {
+      const loops = byId.get(pn.id)!.clock;
+      if (!loops) {
+        pn.io.time = this.time;
+        continue;
+      }
+      const key = loops.map((l) => l.id).join('/');
+      let c = clocks.get(key);
+      if (!c) clocks.set(key, (c = { loops, time: { ...this.time } }));
+      pn.io.time = c.time;
+    }
+    this.clocks = [...clocks.values()];
+    if (this.clocks.length && !this.micPart.length) {
+      // the default microphone and four worklet inputs (protocol MAX_MICS), made here so process() allocates nothing
+      for (let i = 0; i < 5; i++) this.micPart.push([new Float32Array(this.blockSize), new Float32Array(this.blockSize)]);
+    }
+  }
+
+  private createNode(id: string, def: AnyNodeDef, cloneOf?: string): PlanNode {
+    const seed = cloneOf ?? id; // a clone seeds its randomness like the node it copies
     const bs = this.blockSize;
     const kernel = def.audio as AudioKernel;
     const sink = def.category === 'output';
@@ -449,14 +494,14 @@ export class AudioGraphRunner {
       time: this.time,
       assets: this.assetApi,
       live: { mic: null, deviceMidi: this.deviceMidiBlock, uiMidi: [] },
-      path: kernel.usesPath ? (this.paths.get(id) ?? null) : undefined,
+      path: kernel.usesPath ? (this.paths.get(seed) ?? null) : undefined,
     };
     return {
       id,
       type: def.id,
       def,
       kernel,
-      state: kernel.create({ sampleRate: this.sampleRate, blockSize: bs, nodeId: id }),
+      state: kernel.create({ sampleRate: this.sampleRate, blockSize: bs, nodeId: seed }),
       params,
       bypass: false,
       io,
@@ -473,6 +518,7 @@ export class AudioGraphRunner {
       uiPending: [],
       peak: [0, 0],
       signals,
+      cloneOf,
     };
   }
 
@@ -497,19 +543,81 @@ export class AudioGraphRunner {
     recR?.fill(0, 0, frames);
     if (frames > this.blockSize) throw new Error(`frames ${frames} exceeds block size ${this.blockSize}`);
     const tm = this.time;
-    tm.seconds = tm.sample / this.sampleRate;
-
-    // Device MIDI for this block.
-    this.deviceMidiBlock.length = 0;
-    for (let i = 0; i < this.deviceMidi.length; i++) this.deviceMidiBlock.push(this.deviceMidi[i]);
-    this.deviceMidi.length = 0;
     const mic: StereoBlock | null = micL ? [micL, micR ?? micL] : null;
+
+    // With Loop Groups the block is cut where a loop (or the project) starts over, so the restart is on its exact sample.
+    for (let off = 0; off < frames; ) {
+      const n = this.clocks.length ? this.setLoopTimes(frames - off) : frames;
+      tm.seconds = tm.sample / this.sampleRate;
+      this.segment(outL, outR, off, n, frames, mic, slotMics, recL, recR);
+      if (tm.playing) tm.sample += n;
+      off += n;
+    }
+    this.deviceMidi.length = 0;
+
+    if (tm.playing && tm.loop && tm.duration > 0) {
+      const total = Math.round(tm.duration * this.sampleRate);
+      if (tm.sample >= total) tm.sample -= total;
+    }
+  }
+
+  /** Set every loop's time at the current sample and return how many of the next `max` samples run without a restart. */
+  private setLoopTimes(max: number): number {
+    const tm = this.time;
+    let n = max;
+    let sample = tm.sample;
+    const total = tm.loop && tm.duration > 0 ? Math.round(tm.duration * this.sampleRate) : 0;
+    if (total > 0 && sample >= total) sample %= total;
+    for (let k = 0; k < this.clocks.length; k++) {
+      const c = this.clocks[k];
+      const run = loopTime(c.time, tm, c.loops, sample, this.sampleRate);
+      if (total > 0) {
+        // the project starting over cuts every loop too
+        c.time.since = Math.min(c.time.since!, sample);
+        c.time.until = Math.min(c.time.until!, total - sample);
+      }
+      if (tm.playing && run < n) n = run;
+    }
+    return tm.playing && total > 0 ? Math.min(n, total - sample) : n;
+  }
+
+  /** `micBlock` from sample `off` on (copied: a subarray would allocate). */
+  private part(micBlock: StereoBlock | null, k: number, off: number, n: number): StereoBlock | null {
+    if (!micBlock || off === 0) return micBlock;
+    const to = this.micPart[k];
+    for (let i = 0; i < n; i++) {
+      to[0][i] = micBlock[0][off + i];
+      to[1][i] = micBlock[1][off + i];
+    }
+    return to;
+  }
+
+  /** `frames` samples of every node, written at `off` of the block of `block` samples. */
+  private segment(
+    outL: Float32Array,
+    outR: Float32Array,
+    off: number,
+    frames: number,
+    block: number,
+    micBlock: StereoBlock | null,
+    slotMics: ([Float32Array, Float32Array] | null)[] | undefined,
+    recL: Float32Array | null | undefined,
+    recR: Float32Array | null | undefined,
+  ): void {
+    // Device MIDI of this part of the block.
+    this.deviceMidiBlock.length = 0;
+    for (let i = 0; i < this.deviceMidi.length; i++) {
+      const ev = this.deviceMidi[i];
+      if (frames === block) this.deviceMidiBlock.push(ev);
+      else if (ev.offset >= off && (ev.offset < off + frames || off + frames === block)) this.deviceMidiBlock.push(off ? { ...ev, offset: ev.offset - off } : ev);
+    }
+    const mic = this.part(micBlock, 0, off, frames);
 
     for (const pn of this.order) {
       const io = pn.io;
       io.frames = frames;
       const slot = this.micSlots.size ? this.micSlots.get(pn.id) : undefined;
-      io.live.mic = this.speakerMix && pn.kernel.liveInput && !pn.params.monitor ? null : slot === undefined ? mic : (slotMics?.[slot] ?? null);
+      io.live.mic = this.speakerMix && pn.kernel.liveInput && !pn.params.monitor ? null : slot === undefined ? mic : this.part(slotMics?.[slot] ?? null, 1 + slot, off, frames);
       io.live.uiMidi.length = 0;
       for (let i = 0; i < pn.uiPending.length; i++) io.live.uiMidi.push(pn.uiPending[i]);
       pn.uiPending.length = 0;
@@ -596,7 +704,7 @@ export class AudioGraphRunner {
           pn.outBufs[k][0].fill(0, 0, frames);
           pn.outBufs[k][1].fill(0, 0, frames);
         }
-        pn.state = pn.kernel.create({ sampleRate: this.sampleRate, blockSize: this.blockSize, nodeId: pn.id });
+        pn.state = pn.kernel.create({ sampleRate: this.sampleRate, blockSize: this.blockSize, nodeId: pn.cloneOf ?? pn.id });
       } else if (pn.meterBuf) {
         const ml = pn.meterBuf[0];
         const mr = pn.meterBuf[1];
@@ -617,15 +725,15 @@ export class AudioGraphRunner {
 
     if (recL && recR) {
       for (const pn of this.order) {
-        if (!pn.kernel.recordTap) continue;
+        if (!pn.kernel.recordTap || pn.cloneOf) continue;
         const src = pn.io.in.audio;
         if (!src) continue;
         for (let i = 0; i < frames; i++) {
           const l = src[0][i];
           const r = src[1][i];
           // never a NaN into a recording
-          recL[i] += l - l === 0 ? l : 0;
-          recR[i] += r - r === 0 ? r : 0;
+          recL[off + i] += l - l === 0 ? l : 0;
+          recR[off + i] += r - r === 0 ? r : 0;
         }
       }
     }
@@ -633,13 +741,13 @@ export class AudioGraphRunner {
     for (const s of this.sinks) {
       const m = s.io.out.master;
       for (let i = 0; i < frames; i++) {
-        outL[i] += m[0][i];
-        outR[i] += m[1][i];
+        outL[off + i] += m[0][i];
+        outR[off + i] += m[1][i];
       }
     }
 
     if (this.fadeLeft > 0) {
-      for (let i = 0; i < frames; i++) {
+      for (let i = off; i < off + frames; i++) {
         const g = this.fadeLeft > 0 ? 1 - this.fadeLeft / this.fadeTotal : 1;
         outL[i] *= g;
         outR[i] *= g;
@@ -647,17 +755,9 @@ export class AudioGraphRunner {
       }
     }
     // Last line of defence: never emit NaN/Infinity to the speakers.
-    for (let i = 0; i < frames; i++) {
+    for (let i = off; i < off + frames; i++) {
       if (!(outL[i] - outL[i] === 0)) outL[i] = 0;
       if (!(outR[i] - outR[i] === 0)) outR[i] = 0;
-    }
-
-    if (tm.playing) {
-      tm.sample += frames;
-      if (tm.loop && tm.duration > 0) {
-        const total = Math.round(tm.duration * this.sampleRate);
-        if (tm.sample >= total) tm.sample -= total;
-      }
     }
   }
 
@@ -691,7 +791,7 @@ export class AudioGraphRunner {
     const out: Record<string, Record<string, number>> = {};
     for (const pn of this.order) {
       const keys = Object.keys(pn.signals);
-      if (keys.length) out[pn.id] = { ...pn.signals };
+      if (keys.length) out[this.publicId(pn)] = { ...pn.signals };
     }
     return out;
   }
@@ -703,14 +803,22 @@ export class AudioGraphRunner {
 
   /** Visit every published signal without allocating. */
   forEachSignal(fn: (nodeId: string, name: string, value: number) => void): void {
-    for (const pn of this.order) for (const k in pn.signals) fn(pn.id, k, pn.signals[k]);
+    for (const pn of this.order) for (const k in pn.signals) fn(this.publicId(pn), k, pn.signals[k]);
+  }
+
+  /** The id the host knows a running node by: a clone stands in for its node only while that one does not run. */
+  private publicId(pn: PlanNode): string {
+    return pn.cloneOf && !this.nodes.has(pn.cloneOf) ? pn.cloneOf : pn.id;
   }
 
   /** Peak levels since the last call (then reset), by node id. */
   takeMeters(): Record<string, [number, number]> {
     const out: Record<string, [number, number]> = {};
     for (const pn of this.order) {
-      out[pn.id] = [pn.peak[0], pn.peak[1]];
+      // a clone shows on its node's meter when the node itself is not running
+      const id = this.publicId(pn);
+      const have = out[id];
+      out[id] = have ? [Math.max(have[0], pn.peak[0]), Math.max(have[1], pn.peak[1])] : [pn.peak[0], pn.peak[1]];
       pn.peak[0] = 0;
       pn.peak[1] = 0;
     }

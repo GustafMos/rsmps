@@ -771,8 +771,22 @@ Terrain keeps its black wire and strip as the single exception. A node's strip c
   with a source gets one internal node `loopId/~loop:<port>` (`own-loop`, hidden, `retypeBy` its `type`) that pulls its input the way the Repeat
   node does (`pull` with `seconds`, `duration`, `loop`; shared maths in `lib/own-loop.ts`), so the inside AND what is wired into the group run on
   that loop. Settings: `loopSeconds` (4; made in the UI: half the project's loop), `loopSpeed`, `loopRun`, `loopStart`, `loopHold` (see "Repeat / Loop Group timing"); wires into them become
-  real wires to that node. `audio` and `midi` outputs are not wrapped (sound follows the transport). An inner node viewed in the open group is
-  on project time. Bypass is the plain group's; a bake stores the project's frames only. An older build reads it as a plain group.
+  real wires to that node. `audio` and `midi` outputs get no `own-loop` node: the audio engine loops them ("Sound through groups" below). An inner
+  node viewed in the open group is on project time. Bypass is the plain group's; a bake stores the project's frames only. An older build reads it as a plain group.
+- **Sound through groups** (`audio/loop-doc.ts`). The audio graph has no groups, and sound nodes cannot be inside one (`groupProblem`); a group only
+  carries a sound or MIDI wire from an input to an output. `soundDoc(doc)` resolves those wires to their real source before the runner and every
+  helper that reads the audio graph (`hasExportAudio`, `hasAudioOutput`, `signalTapIds`, `audioAssetIds`); it returns the SAME object when no sound
+  leaves a group. Plain and Repeat groups pass through. A Loop Group treats the sound as data: per output an internal `sound-loop` node
+  (`<group path>/~loop:<port>`, 5 ms fade out and in around each restart, releases held notes) fed by clones of everything upstream
+  (`<that id>/<node id>`, seeded like the original) that read the loop's clock (`io.time.seconds/sample/loop/duration/loopSeconds`), so the same
+  source also wired directly keeps the project's time. The restarts are the pictures' (`repeatTime`, `restartSeconds`, all four settings and
+  `loopHold`; wired settings use the stored value). Sound keeps its own speed and pitch: between two restarts it runs at 1x from the position
+  `(time since the restart)`, so with Speed other than 1 and a Start at, it begins `start / speed` seconds in. The runner cuts its block on the
+  restart sample (and, for loops, on the project's end). Nested loops run the inner clock in the outer's time. Live sources (microphone, cameras,
+  phone, screen, web page, MIDI keyboard and device: kernel `liveInput` / `liveMidi`) are not cloned and pass through unlooped; a chain that mixes
+  both loops the rest (a mixer of a file and a microphone is cloned, its microphone wire comes from the one microphone, and the loop's fade covers
+  the mix). Free-running generators (Oscillator, a synth played live) do not restart, only fade. The host addresses nodes by their own ids: meters,
+  drawings (`setPath`) and recording (the Audio Timeline keeps running as itself) reach them.
 - **Loops inside loops** (`lib/fit-loops.ts`, shown by `LoopFitLine` on a Repeat, a Loop Group and Project settings). The nearest own loops
   upstream of a Repeat, inside and wired into a Loop Group, or feeding the project's outputs (every dead end when no output is wired) are collected;
   the walk stops at each one (it answers for its own inside) and goes through plain groups. Keep running and bypassed loops are not counted, a wired

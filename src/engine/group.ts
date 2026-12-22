@@ -292,12 +292,12 @@ const REPEAT_PARAMS: Record<string, ParamDef> = {
 /** The four settings of a Loop Group, under the group's param names. */
 const LOOP_GROUP_PARAMS: Record<string, ParamDef> = Object.fromEntries(Object.entries(LOOP_GROUP_KEYS).map(([group, key]) => [group, OWN_LOOP_PARAMS[key]]));
 
-const LOOP_DESCRIPTION = 'Gives the nodes inside a loop of their own, with its own length and speed, whatever the length of the project. What you wire into the group runs on that loop too.';
+const LOOP_DESCRIPTION = 'Gives the nodes inside a loop of their own, with its own length and speed, whatever the length of the project. What you wire into the group runs on that loop too, sound included.';
 const LOOP_GUIDE: GroupGuide = {
   does: LOOP_DESCRIPTION,
   steps: [
     'Set Loop length: everything inside starts over every that many seconds. Speed changes how fast it moves.',
-    'What you wire into the group runs on the same loop (sound follows the player). If there are loops inside, this panel says when they line up.',
+    'Wire things into the group to loop them too. For sound, drop its wire on the node, then wire the new Sound output to Audio Output.',
     'Tick Keep running for things that should never start over.',
     'Double-click the group to open it and change what is inside (shown there on the project\'s time).',
   ],
@@ -668,7 +668,7 @@ function flattenImpl(graph: GraphDoc, opts: FlatOptions): FlatView {
       const settings = loopSettingsOf((k) => data[k]);
       for (const o of data.outputs) {
         const src = result.get(o.id);
-        // sound and MIDI follow the transport: passed on as in a plain group
+        // sound and MIDI: passed on as in a plain group here (the audio engine loops them, audio/loop-doc.ts)
         if (!src || o.type === 'audio' || o.type === 'midi') continue;
         const id = `${path}${PATH_SEP}~loop:${o.id}`;
         nodesOut.push({ id, type: OWN_LOOP_TYPE, x: g.x, y: g.y, params: { type: LOOP_TYPES.includes(o.type) ? o.type : 'image', ...settings } });
@@ -1272,6 +1272,31 @@ export function addBoundaryPort(level: GraphDoc, side: 'in' | 'out', type: Socke
   while (used.has(`${prefix}${k}`)) k++;
   const port: GroupPort = { id: `${prefix}${k}`, name: name.slice(0, 24) || (side === 'in' ? 'Input' : 'Output'), type };
   return { graph: { ...level, nodes: level.nodes.map((n) => (n.id === id ? { ...n, params: { ...n.params, ports: [...ports, port] } } : n)) }, port: port.id };
+}
+
+/**
+ * Pure: the group with a new input and a new output of a sound or MIDI kind, joined by a wire inside: what goes in comes out again, on
+ * the loop of a Loop Group (audio/loop-doc.ts). Returns the new input's id.
+ */
+export function addThroughPorts(graph: GraphDoc, groupId: string, type: 'audio' | 'midi'): { graph: GraphDoc; input: string } {
+  let input = '';
+  const nodes = graph.nodes.map((n) => {
+    if (n.id !== groupId) return n;
+    const d = groupData(n);
+    const free = (prefix: string, ports: GroupPort[]): string => {
+      let k = ports.length + 1;
+      while (ports.some((p) => p.id === `${prefix}${k}`)) k++;
+      return `${prefix}${k}`;
+    };
+    input = free('in', d.inputs);
+    const output = free('out', d.outputs);
+    const word = type === 'audio' ? 'Sound' : 'MIDI';
+    const count = d.outputs.filter((p) => p.type === type).length;
+    const name = count ? `${word} ${count + 1}` : word;
+    const edge: Edge = { id: freshId('e'), from: { node: GROUP_IN, port: input }, to: { node: GROUP_OUT, port: output } };
+    return { ...n, params: { ...n.params, inputs: [...d.inputs, { id: input, name, type }], outputs: [...d.outputs, { id: output, name, type }], edges: [...d.edges, edge] } };
+  });
+  return { graph: { ...graph, nodes }, input };
 }
 
 /** Pure, on an open group's level: remove a port of a boundary node and its wires inside (the group's wires outside go when written back). */

@@ -66,7 +66,7 @@ export function GroupPanel({ node }: { node: NodeInstance }) {
           <button className="rs-btn rs-btn--icon" onClick={() => downloadText(nodeFileName(node.label || d.title || 'group'), io.nodePresets.toFile(node))} title="Export a .rsmps-node.json file to share"><Icon name="export" /></button>
         </div>
         {d.kind === 'repeat' && <p className="rs-insp__hint">Inside, an Iteration node gives the pass number (0, 1, 2…): wire it into any parameter to change it from pass to pass.</p>}
-        {d.kind === 'loop' && <p className="rs-insp__hint">The nodes inside, and what is wired into the group, run on the loop set below. Sound is not looped.</p>}
+        {d.kind === 'loop' && <p className="rs-insp__hint">The nodes inside, and what is wired into the group, run on the loop set below. For sound, drop its wire on the node.</p>}
       </div>
 
       <div className="rs-insp__sec">

@@ -106,6 +106,9 @@ import {
   GROUP_OUT,
   GROUP_TYPE,
   groupProblem,
+  addThroughPorts,
+  groupData,
+  isGroupNode,
   isBoundaryNode,
   isPathId,
   levelGraph,
@@ -1692,7 +1695,9 @@ export class Editor {
     const node = g.nodes.find((n) => n.id === nodeId);
     const def = node && this.registry.get(node.type);
     const ft = outputType(g, this.registry, held.node, held.port);
-    if (!node || !def || !ft || held.node === nodeId) return null;
+    if (!node || !ft || held.node === nodeId) return null;
+    if (isGroupNode(node) && (ft === 'audio' || ft === 'midi') && groupData(node).kind === 'loop') return this.loopSoundTarget(g, held, node, ft);
+    if (!def) return null;
     let found: { port: string; label: string; error: string | null } | null = null;
     for (const [port, d] of Object.entries(def.inputs as InputSchema)) {
       if (!d.multi || !canConnect(ft, d.type)) continue;
@@ -1704,6 +1709,13 @@ export class Editor {
     return found;
   }
 
+  /** A sound dropped on a Loop Group: its free input of that kind, else (port '') a new input and output joined inside. */
+  private loopSoundTarget(g: GraphDoc, held: Edge['from'], node: NodeInstance, type: 'audio' | 'midi'): { port: string; label: string; error: string | null } {
+    const free = groupData(node).inputs.find((p) => p.type === type && !g.edges.some((e) => e.to.node === node.id && e.to.port === p.id));
+    const trial = free ? { graph: g, input: free.id } : addThroughPorts(g, node.id, type);
+    return { port: free?.id ?? '', label: type === 'audio' ? 'loop sound' : 'loop MIDI', error: connectError(trial.graph, this.registry, held, { node: node.id, port: trial.input }) };
+  }
+
   /** Dropped on a node (not on a socket): the held output becomes one more wire of the node's first compatible multi input. One undo step. False when there is none (or a loop). */
   addToNode(held: Edge['from'], nodeId: string): boolean {
     const t = this.multiTarget(held, nodeId);
@@ -1711,6 +1723,17 @@ export class Editor {
     if (t.error) {
       this.toast(t.error, 'error');
       return false;
+    }
+    if (!t.port) {
+      // a Loop Group without a free sound input: the two ports, the wire inside and the wire to it, one undo step
+      const type = outputType(this.level, this.registry, held.node, held.port) as 'audio' | 'midi';
+      this.editLevel((g) => {
+        const added = addThroughPorts(g, nodeId, type);
+        return connect(added.graph, this.registry, held, { node: nodeId, port: added.input });
+      });
+      this.patch({ selection: [nodeId], selectedFrame: null });
+      this.toast(`It loops with the group now: wire the group's ${type === 'audio' ? 'Sound output into Audio Output' : 'MIDI output into an instrument'}.`, 'info');
+      return true;
     }
     const to = { node: nodeId, port: t.port };
     this.editLevel((g) => this.maskWay(g, connect(g, this.registry, held, to), held, to));

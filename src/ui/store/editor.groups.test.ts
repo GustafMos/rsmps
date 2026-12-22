@@ -172,3 +172,41 @@ describe('editor: groups', () => {
     expect(ed.state.selection).toEqual([rid]);
   });
 });
+
+describe('editor: sound dropped on a Loop Group', () => {
+  it('adds a Sound input and output joined inside and wires it, in one undo step; sharing keeps it', async () => {
+    const { ed, ids } = setup();
+    ed.select([ids.a]);
+    const gid = ed.groupNodes('loop')!;
+    ed.edit((g) => addNode(g, registry, 'audio-file', { x: 0, y: 600 }).graph);
+    const file = ed.state.graph.nodes.find((n) => n.type === 'audio-file')!.id;
+    const before = ed.state.graph;
+    const held = { node: file, port: 'audio' };
+    expect(ed.multiTarget(held, gid)).toMatchObject({ port: '', label: 'loop sound', error: null });
+    expect(ed.addToNode(held, gid)).toBe(true);
+    const group = () => ed.state.graph.nodes.find((n) => n.id === gid)!;
+    const data = groupData(group());
+    const input = data.inputs.find((p) => p.type === 'audio')!;
+    const output = data.outputs.find((p) => p.type === 'audio')!;
+    expect([input.name, output.name]).toEqual(['Sound', 'Sound']);
+    expect(data.edges.some((e) => e.from.node === GROUP_IN && e.from.port === input.id && e.to.node === GROUP_OUT && e.to.port === output.id)).toBe(true);
+    expect(edgeSet(ed.state.graph)).toContain(`${file}.audio>${gid}.${input.id}`);
+
+    // share: the ports and the wire inside survive
+    const { encodeShareLink, decodeShareLink } = await import('../../io/share');
+    const back = decodeShareLink(encodeShareLink(ed.state.graph, registry).payload, registry).graph;
+    const shared = groupData(back.nodes.find((n) => n.type === 'group')!);
+    expect(shared.outputs.map((p) => p.type)).toContain('audio');
+    expect(shared.edges.filter((e) => e.from.node === GROUP_IN && e.to.node === GROUP_OUT)).toHaveLength(1);
+    const { parseProjectText } = await import('../../io/projects');
+    expect(groupData(parseProjectText(JSON.stringify(ed.state.graph)).nodes.find((n) => n.id === gid)!)).toEqual(data);
+
+    ed.undo();
+    expect(ed.state.graph).toEqual(before);
+    // a plain group keeps the old behaviour
+    ed.ungroupNodes([gid]);
+    ed.select([ids.a]);
+    const plain = ed.groupNodes()!;
+    expect(ed.multiTarget(held, plain)).toBeNull();
+  });
+});

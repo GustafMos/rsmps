@@ -34,6 +34,7 @@ export default defineNode({
   },
   summary: (p) => `octave ${p.baseOctave}${p.latch ? ' · latch' : ''}${p.sustain ? ' · sustain' : ''}`,
   audio: defineAudio({
+    liveMidi: true,
     create: () => ({
       sounding: new Int16Array(128).fill(-1), // pressed note -> note actually started
       held: new Uint8Array(128), // key physically down
