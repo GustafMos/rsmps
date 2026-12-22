@@ -46,7 +46,7 @@ describe('the wiring rulebook table', () => {
 
   it('picture → mask has brightness (default), alpha, red, green, blue, in that order', () => {
     const c = conversionFor('image', 'mask')!;
-    expect(c.ways.map((w) => w.id)).toEqual(['picture-brightness', 'picture-alpha', 'picture-red', 'picture-green', 'picture-blue']);
+    expect(c.ways.map((w) => w.id)).toEqual(['picture-brightness', 'picture-auto', 'picture-alpha', 'picture-red', 'picture-green', 'picture-blue']);
     expect(c.ways[0].chip).toBe('luma → mask');
     expect(c.ways[0].insertNode).toBe('image-to-mask');
     expect(canConnect('image', 'mask')).toBe(true);

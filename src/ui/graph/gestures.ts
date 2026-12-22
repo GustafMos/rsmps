@@ -522,7 +522,7 @@ export function createGestures(app: AppCtx) {
           const from = fixed.side === 'out' ? { node: fixed.node, port: fixed.port } : to;
           const dst = fixed.side === 'out' ? to : { node: fixed.node, port: fixed.port };
           const slot = target.dataset.slot !== undefined ? Number(target.dataset.slot) : undefined;
-          if (detached) ed.editLevel((gr) => ed.pinPort(ed.connectSlot(disconnect(gr, detached!), from, dst, slot), dst));
+          if (detached) ed.editLevel((gr) => ed.pinPort(ed.connectSlot(disconnect(gr, detached!), from, dst, slot, gr.edges.find((x) => x.id === detached)), dst));
           else ed.connect(from, dst, slot);
           return;
         }

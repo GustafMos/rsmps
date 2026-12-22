@@ -415,9 +415,11 @@ A wire may carry `Edge.convert` (a way id, `/^[a-z0-9-]{1,40}$/`) to pick anothe
   | wire | way id | chip | what it does |
   | --- | --- | --- | --- |
   | picture → mask | `picture-brightness` (default) | luma → mask | bright parts become the mask; inserts Image to Mask |
+  | picture → mask | `picture-auto` (written on wires made in the editor) | auto → mask | any texel below 250/255 alpha: the alpha is the mask, otherwise the brightness. The lowest alpha is found on the GPU (4x4 minimum passes down to 1x1, every texel, no readback) |
   | picture → mask | `picture-alpha` | alpha → mask | opaque parts become the mask, see-through parts are left out |
   | picture → mask | `picture-red` / `picture-green` / `picture-blue` | red → mask / green → mask / blue → mask | that colour channel (un-premultiplied) |
 
+  `Editor` saves `convert: 'picture-auto'` on a picture → mask wire the person makes (drag, tap, Add node from a wire, drop on a node). An absent `convert` is still brightness, so projects made before are unchanged; engine `connect()`, setups, templates and MCP write none.
   It replaced the old curated bridge `image>mask` and the converter-node drop in `ui/lib/wireConvert.ts`: a dropped wire is now one real wire with the chip on it.
 - **Points rows** (`lib/points-rules.ts`, runners in `lib/points-convert.ts`; rebuild code in `lib/points-rebuild.ts`). Points remember what they came from in `PointsValue.from`
   (`picture`, `mask`, `terrain`, `model`, `path`, `palette`, `regions`, `body`, `face`, `animal`), so a wire back turns them into the same kind of thing with the MOVED points:

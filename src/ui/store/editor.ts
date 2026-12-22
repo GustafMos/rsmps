@@ -1070,7 +1070,7 @@ export class Editor {
   }
 
   /** Connect, then (for multi inputs) place the new wire at layer position `slot`. */
-  connectSlot(g: GraphDoc, from: Edge['from'], to: Edge['to'], slot?: number): GraphDoc {
+  connectSlot(g: GraphDoc, from: Edge['from'], to: Edge['to'], slot?: number, moved?: Edge): GraphDoc {
     // a picture dropped on a mask input goes through an Image to Mask node (lib/wireConvert.ts); everything else is a plain wire
     const made = makeWire(g, this.registry, from, to);
     let next = made ? made.graph : connect(g, this.registry, from, to);
@@ -1079,7 +1079,24 @@ export class Editor {
       const mine = group[group.length - 1];
       if (mine) next = moveWire(next, mine.id, slot - (group.length - 1));
     }
-    return next;
+    return this.maskWay(g, next, from, to, moved);
+  }
+  /**
+   * The wire just made from `from` to `to` (in `after`, not in `before`) by the person. A picture into a mask is saved as
+   * 'picture-auto' (see-through parts first), written out because an absent `convert` must keep meaning brightness for saved
+   * projects. A wire that was only moved (`moved`, or the same two ends as before) onto the same kind of socket keeps what it had.
+   */
+  private maskWay(before: GraphDoc, after: GraphDoc, from: Edge['from'], to: Edge['to'], moved?: Edge): GraphDoc {
+    const same = (e: Edge) => e.from.node === from.node && e.from.port === from.port && e.to.node === to.node && e.to.port === to.port;
+    const had = new Set(before.edges.map((e) => e.id));
+    const made = after.edges.find((e) => same(e) && !had.has(e.id));
+    const kind = inputType(after, this.registry, to.node, to.port)?.type;
+    if (!made || !kind) return after;
+    const old = moved ?? before.edges.find(same);
+    // `before` may already lack the moved wire, but its end node is still there
+    if (old && inputType(before, this.registry, old.to.node, old.to.port)?.type === kind) return setWireConversion(after, made.id, old.convert);
+    if (kind !== 'mask' || outputType(after, this.registry, from.node, from.port) !== 'image') return after;
+    return setWireConversion(after, made.id, 'picture-auto');
   }
   moveLayerPure(g: GraphDoc, edgeId: string, delta: number): GraphDoc {
     return moveWire(g, edgeId, delta);
@@ -1211,7 +1228,9 @@ export class Editor {
       let next = graph;
       const tryConnect = (from: Edge['from'], to: Edge['to']) => {
         if (!connectError(next, this.registry, from, to)) {
+          const before = next;
           next = connect(next, this.registry, from, to);
+          if (link) next = this.maskWay(before, next, from, to); // the wire the person pulled out
           return true;
         }
         return false;
@@ -1612,7 +1631,8 @@ export class Editor {
       this.toast(t.error, 'error');
       return false;
     }
-    this.editLevel((g) => connect(g, this.registry, held, { node: nodeId, port: t.port }));
+    const to = { node: nodeId, port: t.port };
+    this.editLevel((g) => this.maskWay(g, connect(g, this.registry, held, to), held, to));
     const v = this.state.viewedNodeId;
     this.patch({ selection: [nodeId], selectedFrame: null, ...(v === held.node ? { viewedNodeId: nodeId } : {}) });
     return true;
@@ -3400,7 +3420,7 @@ export class Editor {
           const from = link.side === 'out' ? { node: link.node, port: link.port } : { node: id, port };
           const to = link.side === 'out' ? { node: id, port } : { node: link.node, port: link.port };
           if (!connectError(next, this.registry, from, to)) {
-            next = connect(next, this.registry, from, to);
+            next = this.maskWay(next, connect(next, this.registry, from, to), from, to);
             break;
           }
         }

@@ -13,6 +13,7 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 ### Changed
 - Tear Apart's view now stands still while the pieces come apart. Strands and pieces can leave the picture.
 - Without a Shot camera, frozen points stand in the middle of the room facing the camera, so a normal 3D Camera sees them. The Camera input is now called Shot camera.
+- A picture wired into a mask by hand now uses its see-through parts when it has any, and its brightness otherwise ("auto → mask" on the wire). Projects made before keep their brightness masks.
 
 ### Fixed
 - Orbit view turns around frozen points instead of catching them again from the new side, and starts from the view you already see on Draw Points, Freeze into Points and Tear Apart.
