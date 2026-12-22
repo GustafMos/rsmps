@@ -9,6 +9,7 @@ Fakes a 360 degree panorama from one or two ordinary pictures, for example the f
 1. Wire the front picture into Front.
 2. Wire the back picture into Back if you have one.
 3. Pick how it is shown: a 2:1 panorama, a tiny planet or a look-around view.
+4. In Look around, drag on the picture with the middle mouse button to look about. On a phone, press Orbit view first.
 
 ## Needs to be wired
 
@@ -37,6 +38,7 @@ Fakes a 360 degree panorama from one or two ordinary pictures, for example a pho
 
 - [Front](../wires/image.md) _(needed)_: A picture (one frame of a picture or video).
 - [Back](../wires/image.md) _(optional)_: A picture (one frame of a picture or video).
+- [Camera](../wires/camera.md) _(optional)_: A 3D camera: the point of view, field of view and what it carries with it.
 
 ## Wires out
 

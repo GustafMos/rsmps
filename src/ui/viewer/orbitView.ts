@@ -40,12 +40,30 @@ export function cameraPortOf(def: { inputs: unknown } | null | undefined): 'view
   return inputs?.camera?.type === 'camera' ? 'camera' : null;
 }
 
+/** Nodes whose only view is a camera INSIDE a sphere, and only with Output: Look around. */
+const PANO_NODES: ReadonlySet<string> = new Set(['fake-360', 'sweep-360']);
+
+/**
+ * Nodes that show a wired picture as CONTENT of their own 3D thing (painted on a bulb, a cube or panes, poured as smoke). Once one of these
+ * takes the work camera, what is wired into it keeps its own camera: otherwise one drag would turn the thing and what is painted on it.
+ */
+const CONTENT_NODES: ReadonlySet<string> = new Set(['mandelbulb', 'hypercube', 'frame-array', 'fake-360', 'sweep-360', 'smoke-from-depth']);
+
+/** Is this a node that keeps its inputs' cameras when it is turned? (Only meaningful for a node that takes a camera.) */
+export function showsContent(node: NodeInstance): boolean {
+  if (!CONTENT_NODES.has(node.type)) return false;
+  // a picture behind the lines is a backdrop, part of the same view
+  return !(node.type === 'hypercube' && node.params.picture === 'behind');
+}
+
 /** Can this node type take a camera? (a 3D node: an input that carries a camera, and it does not pass a camera on itself) */
 function takesCamera(registry: Reg, node: NodeInstance): boolean {
   const def = defOf(registry, node);
   if (!def) return false;
   // Relight's camera is the one the picture was made with: moving it would slide the lights off the picture.
   if (node.type === 'relight') return false;
+  // the panorama views are flat maps (and Follow phone is steered by the phone): only Look around has a view to turn
+  if (PANO_NODES.has(node.type) && node.params.output !== 'look') return false;
   if (!cameraPortOf(def)) return false;
   return !Object.values(def.outputs as Record<string, { type: string }>).some((o) => o.type === 'camera');
 }
@@ -148,11 +166,42 @@ interface Level {
 /** Output types that are not a picture: a part that reaches the view only through these draws nothing the view shows (a 3D Scene draws its parts with its own camera). */
 const NOT_PICTURE = new Set([...SCENE_TYPES, 'points']);
 
+/** How the upstream walk treats content nodes: where it is (for the scope) and whether to stop at them at all. */
+interface Walk {
+  registry: Reg;
+  path: readonly string[];
+  scope: OrbitScope | null;
+  stop: boolean;
+}
+
+/** The sources of a group's picture outputs, inside it (a group that hands on a 3D Model keeps its parts' own cameras). */
+function pictureFeed(node: NodeInstance): Edge[] {
+  const d = groupData(node);
+  const picture = new Set(d.outputs.filter((o) => !NOT_PICTURE.has(o.type)).map((o) => o.id));
+  return d.edges.filter((e) => e.to.node === GROUP_OUT && picture.has(e.to.port));
+}
+
+/** The inputs of a group that only lead to a content node inside it that is turned: what is wired into them keeps its own camera. */
+function blockedPorts(group: NodeInstance, walk: Walk): Set<string> {
+  const d = groupData(group);
+  const feed = pictureFeed(group);
+  const at = { ...walk, path: [...walk.path, group.id] };
+  const reach = (stop: boolean): Set<string> => {
+    const ports = new Set(feed.filter((e) => e.from.node === GROUP_IN).map((e) => e.from.port));
+    upstreamOf(d.edges, feed.map((e) => e.from.node), d.nodes, { ...at, stop }, ports);
+    return ports;
+  };
+  const open = reach(true);
+  return new Set([...reach(false)].filter((p) => !open.has(p)));
+}
+
 /**
  * Ids of the nodes whose PICTURE reaches `seeds` (the seeds included) on one level: upstream, but only along wires that carry a picture.
  * A 3D part wired into a 3D Scene by its `3D Model` is not in the set, so Orbit view leaves its camera alone and it is served from cache.
+ * The walk does not go past a content node that is turned (`showsContent`). `ports` collects the group inputs that were reached.
  */
-function upstreamOf(edges: readonly Edge[], seeds: readonly string[], nodes: readonly NodeInstance[], registry: Reg): Set<string> {
+function upstreamOf(edges: readonly Edge[], seeds: readonly string[], nodes: readonly NodeInstance[], walk: Walk, ports?: Set<string>): Set<string> {
+  const { registry } = walk;
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const seen = new Set<string>();
   const todo = [...seeds];
@@ -160,8 +209,15 @@ function upstreamOf(edges: readonly Edge[], seeds: readonly string[], nodes: rea
     const id = todo.pop()!;
     if (seen.has(id)) continue;
     seen.add(id);
+    const node = byId.get(id);
+    if (walk.stop && node && showsContent(node) && takesCamera(registry, node) && inScope(walk.scope, walk.path, id)) continue;
+    const blocked = walk.stop && node?.type === GROUP_TYPE && !takesCamera(registry, node) ? blockedPorts(node, walk) : null;
     for (const e of edges) {
-      if (e.to.node !== id || e.from.node === GROUP_IN) continue;
+      if (e.to.node !== id || blocked?.has(e.to.port)) continue;
+      if (e.from.node === GROUP_IN) {
+        ports?.add(e.from.port);
+        continue;
+      }
       const out = (defOf(registry, byId.get(e.from.node))?.outputs as Record<string, { type: string }> | undefined)?.[e.from.port];
       if (out && NOT_PICTURE.has(out.type)) continue;
       todo.push(e.from.node);
@@ -191,10 +247,8 @@ function rewriteLevel(level: Level, up: ReadonlySet<string>, cam: Partial<Camera
       // a group that takes no camera of its own: the 3D nodes inside it that feed its outputs get the work camera
       const d = groupData(n);
       const inner = { nodes: d.nodes, edges: d.edges };
-      // only the outputs of the group that carry a picture (a group that hands on a 3D Model keeps its parts' own cameras)
-      const picture = new Set(d.outputs.filter((o) => !NOT_PICTURE.has(o.type)).map((o) => o.id));
-      const feeding = d.edges.filter((e) => e.to.node === GROUP_OUT && picture.has(e.to.port)).map((e) => e.from.node);
-      const next = rewriteLevel(inner, upstreamOf(d.edges, feeding, d.nodes, registry), cam, registry, [...path, n.id], found, idOf, scope);
+      const feeding = pictureFeed(n).map((e) => e.from.node);
+      const next = rewriteLevel(inner, upstreamOf(d.edges, feeding, d.nodes, { registry, path: [...path, n.id], scope, stop: true }), cam, registry, [...path, n.id], found, idOf, scope);
       if (next.nodes !== inner.nodes || next.edges !== inner.edges) {
         if (nodes === level.nodes) nodes = [...nodes];
         nodes[nodes.indexOf(n)] = { ...n, params: { ...n.params, nodes: next.nodes, edges: next.edges } };
@@ -225,7 +279,8 @@ function rewriteLevel(level: Level, up: ReadonlySet<string>, cam: Partial<Camera
 
 /**
  * The graph the viewer shows while Orbit view is on: a copy in which every 3D node whose picture reaches `viewed` looks through `cam`
- * (a part that only hands its 3D Model to a 3D Scene keeps its own camera: the scene draws it).
+ * (a part that only hands its 3D Model to a 3D Scene keeps its own camera: the scene draws it; and so does whatever is wired into a content
+ * node that is turned, see `showsContent`).
  * `viewed` may be a path into a group (`g1/n3`): the level it lives on is covered, and so are the groups upstream of it on that level.
  * Pure: `graph` is not changed. Returns `graph` itself when nothing is overridden.
  */
@@ -237,7 +292,7 @@ export function withWorkCamera(graph: GraphDoc, viewed: string | null, cam: Came
   const go = (level: Level, depth: number, path: string[]): Level => {
     if (depth === parts.length - 1) {
       if (!level.nodes.some((n) => n.id === parts[depth])) return level;
-      return rewriteLevel(level, upstreamOf(level.edges, [parts[depth]], level.nodes, registry), view, registry, path, found, seq, scope);
+      return rewriteLevel(level, upstreamOf(level.edges, [parts[depth]], level.nodes, { registry, path, scope, stop: true }), view, registry, path, found, seq, scope);
     }
     const g = level.nodes.find((n) => n.id === parts[depth] && n.type === GROUP_TYPE);
     if (!g) return level;
@@ -257,9 +312,12 @@ export function overriddenNodes(graph: GraphDoc, viewed: string | null, registry
   return found;
 }
 
+/** The orbit bar's line when nothing 3D is selected: Orbit view moves everything. */
+export const ORBIT_ALL = 'Orbiting: all 3D';
+
 /** The plain-words line for the orbit bar: what the work camera is moving. */
 export function orbitLine(graph: GraphDoc, viewed: string | null, scope: OrbitScope | null, registry: Reg): string {
-  if (!scope) return 'Orbiting: all 3D';
+  if (!scope) return ORBIT_ALL;
   const names = scope.picked.map((n) => nodeDisplayName(n, defOf(registry, n)));
   const shown = names.length > 3 ? `${names.slice(0, 3).join(', ')} +${names.length - 3}` : names.join(', ');
   if (!overriddenNodes(graph, viewed, registry, scope).length) return `Not in this picture: ${shown}. Select a 3D object that is, or nothing, to orbit`;
@@ -311,6 +369,79 @@ export function zoomBy(cam: CameraValue, factor: number): CameraValue {
   if (cam.projection === 'orthographic') return { ...cam, orthoSize: Math.max(0.01, Math.min(400, cam.orthoSize / f)) };
   const o = orbitOf(cam);
   return { ...cam, position: orbitPosition(cam.target, Math.max(MIN_DISTANCE, o.distance / f), o.azimuth, o.elevation) };
+}
+
+/** Widest and narrowest field of view looking around gives (degrees). */
+const LOOK_FOV: [number, number] = [5, 150];
+
+/**
+ * Turn the camera about its own position (looking around from inside): `dAz` degrees to the right, `dEl` degrees up. The height angle stays
+ * within +-87 degrees (past that the picture would roll: see cameraBasis).
+ */
+export function lookBy(cam: CameraValue, dAz: number, dEl: number): CameraValue {
+  const off = sub(cam.target, cam.position);
+  const distance = len(off) || 1;
+  let az = (Math.atan2(off[0], off[2]) * 180) / Math.PI;
+  let el = (Math.asin(Math.max(-1, Math.min(1, off[1] / distance))) * 180) / Math.PI;
+  let { roll } = cam;
+  const at = (azDeg: number, elDeg: number, rollDeg: number): CameraValue => {
+    const a = (azDeg * Math.PI) / 180;
+    const e = (elDeg * Math.PI) / 180;
+    const p = cam.position;
+    return { ...cam, roll: rollDeg, target: [p[0] + distance * Math.cos(e) * Math.sin(a), p[1] + distance * Math.sin(e), p[2] + distance * Math.cos(e) * Math.cos(a)] };
+  };
+  // looking (almost) straight up or down the camera basis keeps one way up, so turning is a roll, and the way forward is read off the picture
+  if (Math.abs(off[1] / distance) > 0.999) {
+    const s = Math.sign(off[1]);
+    if (dEl * s >= 0) return at(az + dAz, el, roll + s * dAz);
+    const { up } = cameraBasis(cam);
+    az = (Math.atan2(-s * up[0], -s * up[2]) * 180) / Math.PI;
+    el = s * 87;
+    roll = 0;
+  }
+  return at(az + dAz, Math.max(-87, Math.min(87, el + dEl)), roll);
+}
+
+/** Zoom without moving: factor above 1 narrows the field of view (things get larger). */
+export function zoomLens(cam: CameraValue, factor: number): CameraValue {
+  const f = Math.max(0.05, Math.min(20, factor));
+  const t = Math.tan((Math.min(LOOK_FOV[1], Math.max(LOOK_FOV[0], cam.fov)) * Math.PI) / 360) / f;
+  return { ...cam, fov: Math.max(LOOK_FOV[0], Math.min(LOOK_FOV[1], (2 * Math.atan(t) * 180) / Math.PI)) };
+}
+
+/** True when everything Orbit view moves here is a look-around view: then it turns the head instead of walking round. */
+export function looksAround(graph: GraphDoc, viewed: string | null, registry: Reg, scope: OrbitScope | null = null): boolean {
+  const found = overriddenNodes(graph, viewed, registry, scope);
+  return found.length > 0 && found.every((o) => {
+    let nodes = graph.nodes;
+    for (const id of o.path) {
+      const g = nodes.find((n) => n.id === id);
+      nodes = g ? groupData(g).nodes : [];
+    }
+    return PANO_NODES.has(nodes.find((n) => n.id === o.id)?.type ?? '');
+  });
+}
+
+export interface ViewControls {
+  /** A mouse or finger drag by dx / dy screen pixels (right / down); `pan` = Shift or two fingers. `shortSidePx` = the picture on screen. */
+  drag(cam: CameraValue, dx: number, dy: number, pan: boolean, shortSidePx: number): CameraValue;
+  /** The wheel or a pinch: factor above 1 = closer. */
+  zoom(cam: CameraValue, factor: number): CameraValue;
+}
+
+/** How drags and the wheel move the work camera: round the thing, or (looking around from inside) turning the head and the lens. */
+export function viewControls(inside: boolean): ViewControls {
+  if (!inside) {
+    return { drag: (cam, dx, dy, pan, short) => (pan ? panBy(cam, dx, dy, short) : orbitBy(cam, -dx * 0.35, dy * 0.35)), zoom: zoomBy };
+  }
+  return {
+    // the picture follows the pointer: what is under it moves about as far as it does
+    drag: (cam, dx, dy, _pan, short) => {
+      const perPixel = (Math.atan(Math.tan((Math.min(LOOK_FOV[1], Math.max(1, cam.fov)) * Math.PI) / 360) / Math.max(1, short / 2))) * (180 / Math.PI);
+      return lookBy(cam, -dx * perPixel, dy * perPixel);
+    },
+    zoom: zoomLens,
+  };
 }
 
 /* ------------------------------------------------ keeping the view ------------------------------------------------ */

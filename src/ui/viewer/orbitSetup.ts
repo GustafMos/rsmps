@@ -14,7 +14,7 @@ import { sdfPictureScene } from '../lib/sdf-view';
 import { cameraOf } from '../lib/xform3d';
 import { gizmoTarget } from './gizmoTarget';
 import { orbitStore, turnOrbit } from './orbitStore';
-import { DEFAULT_WORK_CAMERA, cameraPortOf, orbitScope, overriddenNodes, viewAsSceneCamera } from './orbitView';
+import { DEFAULT_WORK_CAMERA, cameraPortOf, orbitScope, overriddenNodes, showsContent, viewAsSceneCamera } from './orbitView';
 import { loadSdfView } from './sdfView';
 
 const finite = (c: CameraValue): boolean => [...c.position, ...c.target, ...c.shift, c.fov, c.orthoSize, c.roll].every((n) => Number.isFinite(n));
@@ -33,7 +33,11 @@ export async function sceneCameraNow(io: Io, ed: Editor, width: number, height: 
       if (v && finite(v.camera)) return v.camera;
     }
     const viewedSculpt = s.level.nodes.find((n) => n.type === 'sculpt-3d' && s.viewedNodeId === [...s.path, n.id].join('/'))?.id;
-    const id = viewedSculpt ?? gizmoTarget(s.level, s.selection, s.viewedNodeId, s.path, io.registry, s.graph) ?? overriddenNodes(s.graph, s.viewedNodeId, io.registry).find((o) => o.path.join('/') === s.path.join('/'))?.id;
+    const turned = overriddenNodes(s.graph, s.viewedNodeId, io.registry, orbitScope(s.graph, s.path, s.selection, io.registry)).filter((o) => o.path.join('/') === s.path.join('/'));
+    const handles = gizmoTarget(s.level, s.selection, s.viewedNodeId, s.path, io.registry, s.graph);
+    // a content node is turned and the handles belong to something wired into it (which stays as it is): start from the content node
+    const content = turned.find((o) => s.level.nodes.some((n) => n.id === o.id && showsContent(n)));
+    const id = viewedSculpt ?? (content && !turned.some((o) => o.id === handles) ? content.id : handles ?? turned[0]?.id);
     const node = id ? s.level.nodes.find((n) => n.id === id) : undefined;
     // Sculpt 3D draws with its own camera and publishes it: start from exactly that so the picture does not jump
     if (node?.type === 'sculpt-3d') {
