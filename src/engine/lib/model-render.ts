@@ -919,7 +919,7 @@ fn phSceneIrr(n: vec3f) -> vec3f {
   return skyLight(n);
 }
 ${physEnvWgsl('phEnvScene', 'phSceneRad', 'phSceneIrr')}
-/** Every fire and lamp, each with the surface's own full answer. An area lamp is taken at its spot nearest to the point. */
+/** Every fire and lamp, each with the surface's own full answer. */
 fn phLamps(S: PhSurf, v: vec3f, wp: vec3f, ng: vec3f) -> vec3f {
   var sum = vec3f(0.0);
   let count = u32(lights[0].x);
@@ -939,23 +939,9 @@ fn phLamps(S: PhSurf, v: vec3f, wp: vec3f, ng: vec3f) -> vec3f {
       continue;
     }
     let l = lampAt(k);
-    var at_ = l.pos;
-    var s = max(l.size, 0.02);
-    if (l.kind == 3u) {
-      let rel = wp - l.pos;
-      if (dot(rel, l.dir) <= 0.0) { continue; }
-      let up = cross(l.dir, l.right);
-      at_ = l.pos + l.right * clamp(dot(rel, l.right), -l.half.x, l.half.x) + up * clamp(dot(rel, up), -l.half.y, l.half.y);
-      s = sqrt(max(l.half.x * l.half.y, 1e-6));
-    }
-    let to = at_ - wp;
-    let d2 = dot(to, to);
-    let L = to * inverseSqrt(max(d2, 1e-6));
-    var emit = lampCone(l, -L);
-    if (l.kind == 3u) { emit = max(dot(-L, l.dir), 0.0); }
-    let at = lampFall(d2, l.reach, s) * emit;
-    if (at <= 1e-6) { continue; }
-    sum += phLit(S.P, S.F, v, L) * l.col * (at * lampVis(l, wp, ng) * PI);
+    let a = lampIn(l, wp);
+    if (a.at <= 1e-6) { continue; }
+    sum += phLit(S.P, S.F, v, a.L) * l.col * (a.at * lampVis(l, wp, ng) * PI);
   }
   return sum;
 }

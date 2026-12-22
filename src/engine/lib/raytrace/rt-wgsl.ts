@@ -12,13 +12,9 @@
  * (sampled, filterable), 19 the linear clamp sampler they are read with.
  * That is 8 storage buffers, 2 storage textures, 2 uniform buffers and 7 sampled textures: inside the default limits (8, 4, 12, 16).
  */
-<<<<<<< HEAD
 import { physWgsl } from '../gen-physical';
-import { LAMP_WGSL, LIGHT_VEC4 } from '../lights';
-=======
 import { LAMP_WGSL, LIGHT_VEC4, SUN_TAN } from '../lights';
 import { SMOKE_LIGHT_WGSL } from '../smoke-light';
->>>>>>> origin/main
 import { RT_MAX_SPARKS, RT_WGSL_CONSTS, RT_WGSL_STRUCTS, RT_WGSL_VOL_STRUCTS, RT_WGSL_UNPACK, RT_GUIDE_ALBEDO_FORMAT, RT_GUIDE_NORMAL_DEPTH_FORMAT, type RtBackend } from './rt-layout';
 
 /** Floats of the `U` uniform (14 vec4). Field order is written by rt-trace.ts `frameUniform`. */

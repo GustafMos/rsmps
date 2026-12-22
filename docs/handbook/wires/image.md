@@ -14,11 +14,7 @@ Most nodes in RSMPS pass pictures along. A mask also fits where a picture is wan
 
 A wire joins an output to an input of the same type. Sockets are colored by type, and the app refuses a wire that does not fit.
 
-<<<<<<< HEAD
-## Nodes that make picture (327)
-=======
-## Nodes that make picture (323)
->>>>>>> origin/main
+## Nodes that make picture (328)
 
 - [MIDI to Points](../nodes/notes-to-points.md)
 - [Oscilloscope](../nodes/oscilloscope.md)
