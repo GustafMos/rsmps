@@ -34,7 +34,7 @@ export const WIRE_FAMILIES: Record<FamilyId, { title: string; token: string }> =
 /** The kinds of each family, in mark order (first = plain dot, second = ring, ...). */
 export const FAMILY_KINDS: Record<FamilyId, readonly SocketType[]> = {
   picture: ['image', 'mask'],
-  value: ['number', 'color', 'vector', 'palette', 'curve', 'plane'],
+  value: ['number', 'color', 'vector', 'palette', 'curve'],
   motion: ['motion', 'path', 'track', 'blast', 'plane'],
   sound: ['audio', 'midi'],
   space: ['model', 'camera', 'material', 'sky', 'sdf', 'water', 'terrain'],
