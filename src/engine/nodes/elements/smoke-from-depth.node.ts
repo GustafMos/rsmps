@@ -121,7 +121,10 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   return vec4f(min(h, 0.22), c.g, 1.0, 1.0);
 }`;
 
-/** Smooth the thickness a little; g = where the back starts: the front's far rim, smoothed a lot (so the back repeats no nose). */
+/**
+ * Smooth the thickness a little; g = where the back starts: the front's far rim, smoothed a lot (so the back repeats no nose). ba = the way out
+ * of the thing near its outline (x right, y down), 1 long at the outline and fading to nothing inside: where the front turns into the back.
+ */
 const SMOOTH = /* wgsl */ `
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let k = vec2f(u.size.y / u.size.x, 1.0);
@@ -129,6 +132,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   var hw = 0.0;
   var n = 0.0;
   var nw = 0.0;
+  var out2 = vec2f(0.0);
+  var all = 0.0;
   for (var i = 0; i < 64; i++) {
     let r = sqrt((f32(i) + 0.5) / 64.0);
     let a = f32(i) * 2.39996;
@@ -141,9 +146,13 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     let fw = s.b * w * exp(-s.g * 14.0);
     n += s.g * fw;
     nw += fw;
+    out2 -= vec2f(cos(a), sin(a)) * r * s.b * w;
+    all += w;
   }
   let c = textureSampleLevel(runs, smpNearest, uv, 0.0);
-  return vec4f(h / hw, select(c.g, n / nw, nw > 0.0), 0.0, 1.0);
+  var o = out2 / all * 4.5;
+  o /= max(1.0, length(o));
+  return vec4f(h / hw, select(c.g, n / nw, nw > 0.0), o);
 }`;
 
 export default defineNode({

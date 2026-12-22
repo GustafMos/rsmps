@@ -11,6 +11,10 @@
  * (round across its width, closed at the silhouette) and a heavily blurred front, so the back is smooth and repeats no face. Births go to the
  * front surface, the back shell and, sparsely, between them.
  *
+ * THE JOIN: side on, front and back meet at the outline. Near it (`ba` of the shape texture: the way out) every normal turns outward, so the light
+ * runs round as on a ball, and most births meant for the back and the inside go into a side wall from the front's edge to the back's, so there
+ * is no gap. How soft a particle is drawn is its own number (packed with the normal), not guessed from the normal.
+ *
  * LIGHT: the particles are first splatted into an opacity map seen from the light (8 slices in two textures), so each one knows how much smoke
  * is between it and the light. They are then added up without sorting: colour weighted toward the near side, opacity from the total density
  * (`SMOKE_RESOLVE`).
@@ -113,7 +117,7 @@ struct U {
 @group(0) @binding(1) var<storage, read_write> parts: array<Part>;
 @group(0) @binding(2) var depthTex: texture_2d<f32>;   // r = depth, g = smoothed depth, b = mask, a = depth of the neighbourhood
 @group(0) @binding(3) var picTex: texture_2d<f32>;
-@group(0) @binding(4) var shapeTex: texture_2d<f32>;   // r = half thickness (picture heights), g = the front, heavily smoothed
+@group(0) @binding(4) var shapeTex: texture_2d<f32>;   // r = half thickness (picture heights), g = the front, heavily smoothed, ba = way out at the outline
 @group(0) @binding(5) var shapeSmp: sampler;
 
 /** Depth of the guessed back at a picture point, in scene units (without the floor that keeps it behind the front). */
@@ -184,23 +188,40 @@ fn main(@builtin(global_invocation_id) id: vec3u, @builtin(num_workgroups) nw: v
       var z = (mid - near) * u.relief;
       var face = nrm;
       var cav = clamp((near - s.a) * 9.0, -0.6, 0.5);
+      // how much wider than the face's puffs: what is behind is made of fewer, wider soft ones (small ones would speckle)
+      var soft = 0.0;
       if (u.rounded > 0.5) {
-        // 60% on the front, 25% on the back, 15% between
+        // 60% on the front, 25% on the back, 15% between; near the outline most of the last two close the side
         let part = rnd(i, u.seed + 13u);
-        if (part >= 0.6) {
+        let ba = textureSampleLevel(shapeTex, shapeSmp, uv, 0.0).ba;
+        let edge = min(length(ba), 1.0);
+        let out3 = vec3f(ba.x, -ba.y, 0.0) / max(length(ba), 1e-4);
+        // toward the outline every side turns outward, so front, side and back are lit as one round surface
+        if (part < 0.6) {
+          face = normalize(mix(nrm, out3, smoothstep(0.45, 1.0, edge)));
+          cav *= 1.0 - smoothstep(0.45, 1.0, edge);
+        } else {
           let b = backZ(uv);
           let back = max(b.x, z + b.y * 0.45);
-          if (part < 0.85) {
+          if (rnd(r, 5u) < smoothstep(0.35, 0.75, edge)) {
+            // the side wall: the whole way from the front's edge to the back's, turning as it goes
+            let t = rnd(r, 4u);
+            z = mix(z, back, t) + (rnd(r, 6u) - 0.5) * 0.02;
+            face = normalize(out3 + vec3f(0.0, 0.0, 1.2 * t - 0.6));
+            soft = 0.55;
+          } else if (part < 0.85) {
             let e2 = vec2f(0.02 / u.aspect, 0.02);
             let bx = (backZ(uv + vec2f(e2.x, 0.0)).x - backZ(uv - vec2f(e2.x, 0.0)).x) / (2.0 * e2.x * u.aspect);
             let by = -(backZ(uv + vec2f(0.0, e2.y)).x - backZ(uv - vec2f(0.0, e2.y)).x) / (2.0 * e2.y);
             // a soft shell, a little deep inward
-            let soft = rnd(r, 4u);
-            z = back - soft * soft * b.y * 0.3;
-            face = normalize(vec3f(-bx, -by, 1.0));
+            let inward = rnd(r, 4u);
+            z = back - inward * inward * b.y * 0.3;
+            soft = 0.34;
+            face = normalize(mix(normalize(vec3f(-bx, -by, 1.0)), out3, smoothstep(0.1, 1.0, edge)));
           } else {
             z = mix(z, back, 0.2 + 0.8 * rnd(r, 4u));
-            face = vec3f(0.0);   // inside: no side of its own
+            face = out3 * smoothstep(0.1, 0.75, edge);   // inside: a side of its own only near the outline
+            soft = 0.8;
           }
           cav = 0.0;
         }
@@ -217,7 +238,7 @@ fn main(@builtin(global_invocation_id) id: vec3u, @builtin(num_workgroups) nw: v
       }
       d.pos = vec4f(flat2, z, 0.0);
       d.life = f32(u.m) * u.dt / f32(k);
-      d.nrm = pack4x8snorm(vec4f(face, select(0.0, 1.0, strand)));
+      d.nrm = pack4x8snorm(vec4f(face, soft * 0.5 + select(0.0, 0.5, strand)));   // w: how soft, and over 0.45 a thread
       d.col = pack4x8unorm(col);
       d.cav = cav;
       break;
@@ -244,6 +265,7 @@ fn main(@builtin(global_invocation_id) id: vec3u, @builtin(num_workgroups) nw: v
 
 /** What both the light map and the picture know about a particle: how big it is and how much smoke it is. */
 const LOOK = /* wgsl */ `
+const THREAD = 0.45;   // packed normal's w over this: a thread
 /** young: small and dense; old: large and thin */
 fn growth(age: f32, s: f32) -> f32 { return 1.0 + 4.0 * smoothstep(0.15, 1.6, age) + 1.0 * s * smoothstep(0.3, 1.0, age); }
 fn fade(age: f32, s: f32, strand: bool) -> f32 {
@@ -282,7 +304,7 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Out {
   let age = d.pos.w;
   let s = clamp(age / d.life, 0.0, 1.0);
   // nearly gone: casts no shadow worth drawing
-  let thick = fade(age, s, unpack4x8snorm(d.nrm).w > 0.5);
+  let thick = fade(age, s, unpack4x8snorm(d.nrm).w > THREAD);
   if (thick < 0.05) { return o; }
   // the large ones cover most texels: every second one, twice as dense
   var twice = 1.0;
@@ -426,7 +448,9 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Out {
   let packed = unpack4x8snorm(d.nrm);
   let n = packed.xyz;
   // the face is made of small puffs; what is inside and behind of wide soft ones (fewer of them there, so small ones would speckle)
-  let wide = select(select(1.0, 1.5, n.z > 0.15), 2.2, dot(n, n) < 0.25);
+  let sided = smoothstep(0.1, 0.9, length(n));
+  let strand = packed.w > THREAD;
+  let wide = 1.0 + 3.0 * (packed.w - select(0.0, 0.5, strand));
   let want = u.radius * u.unit * grow * short * 0.5 / k;
   let rad = max(want, 0.8);
   // half the side of the sprite, in pixels of the half-size target
@@ -441,12 +465,12 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Out {
   let shrink = want / rad;
   // a capped sprite keeps its amount of smoke
   let squeezed = full / size;
-  let a = u.alpha * shrink * shrink * squeezed * squeezed / pow(grow, 1.5) * fade(age, s, packed.w > 0.5) / (wide * wide) * q * kept;
+  let a = u.alpha * shrink * shrink * squeezed * squeezed / pow(grow, 1.5) * fade(age, s, strand) / (wide * wide) * q * kept;
   if (a < ${FAINTEST}) { return o; }
   var surface = 0.45;
-  if (dot(n, n) > 0.25) {
+  if (sided > 0.0) {
     let wrap = clamp((dot(normalize(n), u.light) + 0.25) / 1.25, 0.0, 1.0);
-    surface = mix(0.3, wrap * wrap * 1.55, 0.82);
+    surface = mix(0.45, mix(0.3, wrap * wrap * 1.55, 0.82), sided);
   }
   let old = smoothstep(0.2, 1.2, age);
   let tau = toLight(d.pos.xyz) * u.sigma;
@@ -455,7 +479,7 @@ ${lamps ? '' : `  // the light that comes straight through, and a little that fi
   let round = 0.1 * exp(-0.2 * tau);
 `}  // ambient comes mostly from above, so eye sockets, nose and lips still read with the light behind
   var sky = 1.0;
-  if (dot(n, n) > 0.25) { sky = 1.0 + 0.9 * clamp(normalize(n).y, -0.7, 0.7); }
+  if (sided > 0.0) { sky = 1.0 + 0.9 * clamp(normalize(n).y, -0.7, 0.7) * sided; }
   let amb = u.ambient * mix((1.0 + 1.8 * d.cav) * sky, 1.0, old);
   // the glow is capped: a surface turned to a light behind it would otherwise outshine everything from the far side
   ${

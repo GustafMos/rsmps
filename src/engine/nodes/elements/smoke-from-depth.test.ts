@@ -214,6 +214,27 @@ describe('Depth Smoke', () => {
     expect(width(await shot({ turn: 90, back: 'open' }))).toBeLessThan(front * 0.45);
   });
 
+  it('side on, the front turns into the back with no seam and no holes', async () => {
+    // thin smoke, so a gap shows
+    const side = { turn: 90, lightDir: 180, amount: 0.35 };
+    const lit = await shot({ ...side, background: 'black' });
+    const cover = await shot(side);
+    const column = (p: Pix, x: number, ch: number) => mean(p, x / W, (x + 1) / W, 0.45, 0.65, ch);
+    const solid = Array.from({ length: W }, (_, x) => x).filter((x) => column(cover, x, 3) > 128);
+    const [lo, hi] = [solid[0] + 3, solid[solid.length - 1] - 3];
+    let step = 0;
+    let thin = 0;
+    let n = 0;
+    for (let x = lo; x <= hi; x++) {
+      if (x < hi) step = Math.max(step, Math.abs(column(lit, x + 1, 0) - column(lit, x, 0)));
+      for (let y = Math.round(0.45 * H); y < 0.65 * H; y++, n++) if (cover.at(x, y)[3] < 0.3 * 255) thin++;
+    }
+    expect(hi - lo).toBeGreaterThan(30);
+    // with a hard join: 75 and 0.073
+    expect(step).toBeLessThan(45);
+    expect(thin / n).toBeLessThan(0.045);
+  });
+
   it('from behind: solid, and the back repeats no nose', async () => {
     // how much the bump changes the middle of the picture, light from the camera's left both times
     const change = async (turn: number, lightDir: number) => {
