@@ -14,13 +14,6 @@ function distanceTo(m: EditMesh, reach: number): (x: number, y: number, z: numbe
   const tri = triangulate(m);
   const n = tri.length / 3;
   const P = m.v;
-  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-  for (let i = 0; i < P.length; i++) {
-    lo[i % 3] = Math.min(lo[i % 3], P[i]);
-    hi[i % 3] = Math.max(hi[i % 3], P[i]);
-  }
-  const cell = Math.max(reach * 1.5, Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 48);
-  const grid = new Map<string, number[]>();
   const normal = new Float64Array(n * 3);
   for (let t = 0; t < n; t++) {
     const [a, b, c] = [tri[t * 3] * 3, tri[t * 3 + 1] * 3, tri[t * 3 + 2] * 3];
@@ -30,15 +23,41 @@ function distanceTo(m: EditMesh, reach: number): (x: number, y: number, z: numbe
     const nx = uz * vy - uy * vz, ny = ux * vz - uz * vx, nz = uy * vx - ux * vy;
     const l = Math.hypot(nx, ny, nz) || 1;
     normal.set([nx / l, ny / l, nz / l], t * 3);
-    const from = [0, 1, 2].map((k) => Math.floor((Math.min(P[a + k], P[b + k], P[c + k]) - reach - lo[k]) / cell));
-    const to = [0, 1, 2].map((k) => Math.floor((Math.max(P[a + k], P[b + k], P[c + k]) + reach - lo[k]) / cell));
-    for (let i = from[0]; i <= to[0]; i++)
-      for (let j = from[1]; j <= to[1]; j++)
-        for (let k = from[2]; k <= to[2]; k++) {
-          const key = `${i},${j},${k}`;
-          (grid.get(key) ?? grid.set(key, []).get(key)!).push(t);
-        }
   }
+  // a tree of boxes over the triangles: each node is a run of `order`, halved along its longest side
+  const order = Int32Array.from({ length: n }, (_, i) => i);
+  const centre = [0, 1, 2].map((k) => Float64Array.from({ length: n }, (_, t) => (P[tri[t * 3] * 3 + k] + P[tri[t * 3 + 1] * 3 + k] + P[tri[t * 3 + 2] * 3 + k]) / 3));
+  const box: number[] = [];
+  const kids: number[] = []; // [first child, 0] or [-start - 1, end]
+  const make = (from: number, to: number): number => {
+    const at = kids.length / 2;
+    kids.push(-from - 1, to);
+    const b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+    for (let i = from; i < to; i++)
+      for (let c = 0; c < 3; c++) {
+        const v = tri[order[i] * 3 + c] * 3;
+        for (let k = 0; k < 3; k++) {
+          b[k] = Math.min(b[k], P[v + k]);
+          b[k + 3] = Math.max(b[k + 3], P[v + k]);
+        }
+      }
+    box.push(...b);
+    if (to - from > 6) {
+      const axis = b[3] - b[0] >= b[4] - b[1] && b[3] - b[0] >= b[5] - b[2] ? 0 : b[4] - b[1] >= b[5] - b[2] ? 1 : 2;
+      order.subarray(from, to).sort((i, j) => centre[axis][i] - centre[axis][j]);
+      const mid = (from + to) >> 1;
+      const left = make(from, mid);
+      kids[at * 2] = left;
+      kids[at * 2 + 1] = make(mid, to);
+    }
+    return at;
+  };
+  make(0, n);
+  const outside = (node: number, x: number, y: number, z: number): number => {
+    const o = node * 6;
+    const dx = Math.max(box[o] - x, 0, x - box[o + 3]), dy = Math.max(box[o + 1] - y, 0, y - box[o + 4]), dz = Math.max(box[o + 2] - z, 0, z - box[o + 5]);
+    return dx * dx + dy * dy + dz * dz;
+  };
   const q: V3 = [0, 0, 0];
   /** Closest point of triangle t to (x, y, z), into q (Ericson). Returns the squared distance. */
   const closest = (t: number, x: number, y: number, z: number): number => {
@@ -71,18 +90,34 @@ function distanceTo(m: EditMesh, reach: number): (x: number, y: number, z: numbe
     q[2] = P[a + 2] + abz * v + acz * w;
     return (x - q[0]) ** 2 + (y - q[1]) ** 2 + (z - q[2]) ** 2;
   };
+  const stack: number[] = [];
   return (x, y, z) => {
-    const near = grid.get(`${Math.floor((x - lo[0]) / cell)},${Math.floor((y - lo[1]) / cell)},${Math.floor((z - lo[2]) / cell)}`);
-    let best = Infinity, side = 0;
-    for (const t of near ?? []) {
-      const d = closest(t, x, y, z);
-      const s = normal[t * 3] * (x - q[0]) + normal[t * 3 + 1] * (y - q[1]) + normal[t * 3 + 2] * (z - q[2]);
-      // the same nearest point on several triangles (an edge or a corner): the one that faces the point most says which side
-      const tie = best < Infinity && Math.abs(d - best) <= 1e-9 * (1 + best);
-      if (d < best && !tie) (best = d), (side = s);
-      else if (tie && Math.abs(s) > Math.abs(side)) side = s;
+    let best = reach * reach, side = 0, found = false;
+    stack.length = 0;
+    stack.push(0);
+    while (stack.length) {
+      const node = stack.pop()!;
+      if (outside(node, x, y, z) > best * (1 + 1e-9)) continue;
+      const first = kids[node * 2];
+      if (first >= 0) {
+        // the nearer box last, so it is looked at first
+        const second = kids[node * 2 + 1];
+        if (outside(first, x, y, z) < outside(second, x, y, z)) stack.push(second, first);
+        else stack.push(first, second);
+        continue;
+      }
+      for (let i = -first - 1; i < kids[node * 2 + 1]; i++) {
+        const t = order[i];
+        const d = closest(t, x, y, z);
+        const s = normal[t * 3] * (x - q[0]) + normal[t * 3 + 1] * (y - q[1]) + normal[t * 3 + 2] * (z - q[2]);
+        // the same nearest point on several triangles (an edge or a corner): the one that faces the point most says which side
+        const tie = found && Math.abs(d - best) <= 1e-9 * (1 + best);
+        if (tie) side = Math.abs(s) > Math.abs(side) ? s : side;
+        else if (d < best) (best = d), (side = s), (found = true);
+      }
     }
-    const d = Math.min(Math.sqrt(best), reach);
+    // nothing within reach: the side does not matter there, only that it is far
+    const d = Math.sqrt(best);
     return side < 0 ? -d : d;
   };
 }

@@ -2,7 +2,7 @@
  * Round enough for the picture: writes the counts a recipe left out (sides, segs, steps) into its text, from how big each round
  * part comes out in the picture. A recipe on its own keeps the language's defaults, so a saved project never changes.
  */
-import { buildRecipe } from './index';
+import { buildRecipe, loadBooleans } from './index';
 import { parseRecipe, runStatements, type Round } from './run';
 
 /** Most a flat side may miss the true circle by, in picture pixels. */
@@ -16,7 +16,7 @@ export const sidesFor = (radius: number, chord = CHORD): number => (radius > cho
  * light. Throws what the recipe throws.
  */
 export async function detailed(text: string, pixels: number, copies = false): Promise<string> {
-  await buildRecipe(text);
+  await loadBooleans();
   const found = new Map<string, Round>();
   runStatements(parseRecipe(text), (r) => {
     const key = `${r.line}:${r.column}:${r.name}`;
@@ -53,9 +53,11 @@ const MAX_PLAIN_FACES = 1500;
  * not allow it (never an error).
  */
 export async function roundedEdges(text: string, radius: number | undefined, copies = false): Promise<string> {
+  // decided from the words first: building a soft shape takes a moment
+  if (radius === undefined && (copies || SOFT_WORDS.test(text))) return text;
   try {
     const { mesh } = await buildRecipe(text);
-    if (radius === undefined && (copies || SOFT_WORDS.test(text) || mesh.f.length > MAX_PLAIN_FACES)) return text;
+    if (radius === undefined && mesh.f.length > MAX_PLAIN_FACES) return text;
     const span = [0, 1, 2].map((a) => mesh.v.reduce(([lo, hi], x, i) => (i % 3 === a ? [Math.min(lo, x), Math.max(hi, x)] : [lo, hi]), [Infinity, -Infinity]));
     const size = Math.max(...span.map(([lo, hi]) => hi - lo));
     // the shape line is the one without a name; it ends where the next statement starts
