@@ -148,7 +148,7 @@ export interface SceneInput {
   haze?: number | { amount?: number; color?: string; from?: number };
   weather?: 'rain' | { type?: 'rain'; amount?: number };
   camera?: CameraDef;
-  finish?: { bloom?: number; grain?: number; exposure?: number };
+  finish?: { bloom?: number; grain?: number; exposure?: number; motionBlur?: number };
   nodes?: { id: string; type: string; params?: Record<string, unknown> }[];
   wires?: string[];
   save_to?: string;

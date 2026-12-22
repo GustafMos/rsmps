@@ -278,3 +278,10 @@ describe('make_scene overlap report', () => {
     expect(r.text).toMatch(/! car floats 3 above floor/);
   });
 });
+
+describe('make_scene motion blur', () => {
+  it('is the Motion Blur node, sampling in-between moments', async () => {
+    const r = await made({ parts: { a: { recipe: 'box 1 1 1' } }, finish: { motionBlur: 0.5 } });
+    expect(r.build.graph.nodes.find((n) => n.type === 'motion-blur')!.params).toMatchObject({ method: 'exact', shutter: 180 });
+  });
+});
