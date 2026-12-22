@@ -755,6 +755,12 @@ Terrain keeps its black wire and strip as the single exception. A node's strip c
   that loop. Settings: `loopSeconds` (4; made in the UI: half the project's loop), `loopSpeed`, `loopRun`, `loopStart`, `loopHold` (see "Repeat / Loop Group timing"); wires into them become
   real wires to that node. `audio` and `midi` outputs are not wrapped (sound follows the transport). An inner node viewed in the open group is
   on project time. Bypass is the plain group's; a bake stores the project's frames only. An older build reads it as a plain group.
+- **Loops inside loops** (`lib/fit-loops.ts`, shown by `LoopFitLine` on a Repeat, a Loop Group and Project settings). The nearest own loops
+  upstream of a Repeat, inside and wired into a Loop Group, or feeding the project's outputs (every dead end when no output is wired) are collected;
+  the walk stops at each one (it answers for its own inside) and goes through plain groups. Keep running and bypassed loops are not counted, a wired
+  length / speed / Keep running / Hold loop length is reported as unknown. The answer is the least common multiple of the real restart periods, as
+  exact fractions of hundredths, turned into the outer Loop length (divided by its speed when it holds its length), and offered only within the
+  field's range (3600 s; the project's Loop field 600 s). Computed for the open panel only, memoised per document.
 - **Bake a group (cache region).** A group's process (`groupDefOf(...).process`, title Bake, stand-in `bypass`, `required: 'never'`) renders every frame of its OUTPUTS live
   (`ProcessCtx.pullOutput`, which evaluates the node's own output with its result handle cleared) and stores pictures and masks as sequences (`out:<port>`, lossless) and numbers / colors as one
   JSON array. Its signature is `Engine.groupSignature`: the structure of what feeds each output in the fully expanded document (inner nodes and params, exposed values, outer inputs, project,

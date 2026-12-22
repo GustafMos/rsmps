@@ -22,7 +22,7 @@ export default defineNode({
     steps: [
       'Wire anything that moves into Image.',
       'Set Loop length: it starts over every that many seconds. Speed changes how fast it moves; the loop length stays (Hold loop length, under Advanced settings).',
-      'Use one Repeat for each thing you want to loop on its own. Tick Keep running for things that should never start over. To keep running past the project\'s end, turn on Keep going in the bar at the bottom (or go live).',
+      'With loops inside loops, this panel says when they line up and offers that length. Use one Repeat for each thing you want to loop on its own. Tick Keep running for things that should never start over. To keep running past the project\'s end, turn on Keep going in the bar at the bottom (or go live).',
       'Music: set the project Length to the length of the song (or go live, where time keeps running) and put the looping pictures through Repeat.',
     ],
     needs: [{ input: 'image', hint: 'The animation to repeat.' }],

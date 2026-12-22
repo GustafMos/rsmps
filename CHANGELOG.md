@@ -5,6 +5,7 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 ## [Unreleased]
 
 ### Added
+- **Loops inside loops tell you the length that fits.** Select a Repeat or a Loop Group, or open Project settings: when there are loops inside, one line says whether they all fit, or how often they line up, with a button that sets that Loop length (one Undo takes it back).
 - **Keyframes for color curves.** Every curve of Curves (Master, Red, Hue vs Sat and the rest) has the Key button. The first press makes a Curve Keyframes node wired into that curve; move the play head, change the curve, and one shape blends into the next.
 - **Tear Apart takes a Camera**, and Orbit view works on it. "Follow the pieces" turns the old backing-away view on.
 - **Freeze into Points has a View from input:** wire a 3D Camera there to look at the frozen points from another side.

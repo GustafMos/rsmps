@@ -296,7 +296,7 @@ const LOOP_GUIDE: GroupGuide = {
   does: LOOP_DESCRIPTION,
   steps: [
     'Set Loop length: everything inside starts over every that many seconds. Speed changes how fast it moves.',
-    'What you wire into the group runs on the same loop. Sound does not: it follows the player.',
+    'What you wire into the group runs on the same loop (sound follows the player). If there are loops inside, this panel says when they line up.',
     'Tick Keep running for things that should never start over.',
     'Double-click the group to open it and change what is inside (shown there on the project\'s time).',
   ],
