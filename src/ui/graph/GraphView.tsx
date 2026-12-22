@@ -2,6 +2,7 @@ import { memo, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { Icon } from '../components/Icon';
 import { useApp, useEd } from '../store/context';
 import { createGestures, frameGraph } from './gestures';
+import { frameLegible } from '../graph-touch/phoneGraph';
 import { PinchTracker, pinchView } from './touchGestures';
 import { NodeView } from './NodeView';
 import { visibleNodes } from './cull';
@@ -57,9 +58,15 @@ export function GraphView() {
       const ok = el.clientWidth > 50 && el.clientHeight > 50;
       const v = ctl.view;
       const f = ctl.fitView;
-      if (ctl.needsFit && ok) {
-        ctl.needsFit = false;
-        fitNow();
+      const owed = ok ? ctl.takeFit() : null;
+      if (owed) {
+        if (document.documentElement.dataset.vp === 'phone') {
+          fitNow();
+          frameLegible(app); // like the default view: readable, around the selected node
+        } else if (owed.later) {
+          ctl.fit(owed.later.bounds, owed.later.maxZoom);
+          ctl.fitView = { ...ctl.view };
+        } else fitNow();
       } else if (ok && f && f.x === v.x && f.y === v.y && f.zoom === v.zoom) fitNow(); // still showing the last automatic fit: keep it fitted when the panel is resized (docked timeline, window)
       else ctl.applyView();
     });
@@ -143,10 +150,10 @@ export function GraphView() {
 
   // frame the graph whenever a different document is loaded
   useEffect(() => {
-    ctl.needsFit = true;
+    ctl.resetFit();
     const id = requestAnimationFrame(() => {
       if (root.current && root.current.clientWidth > 50) {
-        ctl.needsFit = false;
+        ctl.takeFit();
         frameGraph(app);
         ctl.fitView = { ...ctl.view };
       }
