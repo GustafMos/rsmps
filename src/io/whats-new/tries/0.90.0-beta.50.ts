@@ -57,8 +57,8 @@ export const TRIES: Try[] = [
     ],
     expect: 'The smoke takes the color of the lamp. With the lamp behind it, its thin edges glow.',
     nodes: [
-      { id: 'smoke', type: 'smoke-fire-3d', label: 'Smoke', params: { look: 'steam' } },
-      { id: 'lamp', type: 'light-3d', label: 'Light', params: { color: [1, 0.55, 0.25, 1], posX: 0.5, posY: 0, posZ: 0.9, brightness: 6, reach: 8 } },
+      { id: 'smoke', type: 'smoke-fire-3d', label: 'Smoke', params: { look: 'chimney' } },
+      { id: 'lamp', type: 'light-3d', label: 'Light', params: { color: [1, 0.55, 0.25, 1], posX: 0.5, posY: 0, posZ: 0.9, brightness: 3, reach: 8 } },
       { id: 'floor', type: 'object-3d', label: 'Floor', params: { shape: 'plane', objectScale: 5.5, rotX: 0, rotY: 0, rotZ: 0, posY: -0.9, colorMode: 'override', baseColor: [0.35, 0.35, 0.35, 1] } },
       { id: 'wall', type: 'object-3d', label: 'Back wall', params: { shape: 'plane', objectScale: 5.5, rotX: -90, rotY: 0, rotZ: 0, posY: 4.3, posZ: 2.1, colorMode: 'override', baseColor: [0.15, 0.15, 0.16, 1] } },
       { id: 'cam', type: 'camera', label: 'Camera', params: { rig: 'free', posX: 0, posY: 0.45, posZ: -4.6, targetY: -0.05, fov: 40 } },
@@ -82,5 +82,36 @@ export const TRIES: Try[] = [
     ],
     wires: ['pic>solid.image', 'far>d.background', 'near>d.foreground', 'd>solid.depthMap'],
     focus: 'solid',
+  },
+  {
+    id: 'b90-50-crt-movement',
+    version: '0.90.0-beta.50',
+    title: 'The CRT moves',
+    steps: ['Press Play.', 'Move Movement from 0 to 1.', 'Move Refresh roll to 0, then up again.'],
+    expect: 'The lines shake and fine grain runs along them, even over a still picture. Refresh roll at 0 removes the rolling band; the shake stays.',
+    nodes: [
+      { id: 'pic', type: 'test-pattern', label: 'Picture' },
+      { id: 'crt', type: 'crt-display', label: 'CRT Display' },
+    ],
+    wires: ['pic>crt'],
+    focus: 'crt',
+  },
+  {
+    id: 'b90-50-crt-glitches',
+    version: '0.90.0-beta.50',
+    title: 'CRT glitches',
+    steps: [
+      'Press Play.',
+      'Set Line jitter to 1.',
+      'Set it back to 0.5 and turn on Advanced settings.',
+      'Raise Horizontal tear, Flagging, Vertical hold, Color slip and Dropouts one by one.',
+    ],
+    expect: 'With Line jitter at 1 the set misbehaves now and then. Each glitch adds its own short bursts.',
+    nodes: [
+      { id: 'pic', type: 'test-pattern', label: 'Picture' },
+      { id: 'crt', type: 'crt-display', label: 'CRT Display' },
+    ],
+    wires: ['pic>crt'],
+    focus: 'crt',
   },
 ];
