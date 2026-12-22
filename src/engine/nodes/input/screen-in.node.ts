@@ -88,7 +88,7 @@ export default defineNode({
       return { image: ctx.gpu.pass({ label: 'screen-none', size: { width, height, unit: ctx.unitFor(width, height) }, wgsl: 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return vec4f(0.04, 0.04, 0.05, 1.0); }' }) };
     }
     const maxSide = ctx.proxy < 1 ? Math.ceil(Math.max(ctx.canvas.width, ctx.canvas.height)) : 0;
-    const frame = await host.liveFrame(source, maxSide, ctx.time.seconds);
+    const frame = await host.liveFrame(source, maxSide, ctx.time.liveSeconds);
     if (!frame) throw new Error('Waiting for the first picture…');
     const crop = screenCropRect(frame.width, frame.height, ctx.params);
     if (!crop.cropped) return { image: { kind: 'image', texture: frame.texture, width: frame.width, height: frame.height, unit: ctx.unitFor(frame.width, frame.height) } };

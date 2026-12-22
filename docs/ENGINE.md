@@ -163,7 +163,9 @@ also proves the WGSL is valid.
 
 ## Time, batch, proxy
 
-- `ctx.time`: `phase`, `frame`, `seconds`, `fps`, `duration`, `loopSeconds`, `loopFrames`, `loop`.
+- `ctx.time`: `phase`, `frame`, `seconds`, `liveSeconds`, `fps`, `duration`, `loopSeconds`, `loopFrames`, `loop`.
+- `liveSeconds` is what a live node passes to `Host.liveFrame`. It differs from `seconds` only below a `pull` that gave its own clock (Repeat,
+  Loop Group, Loop Sync): there the live picture is the present. Time-shifted pulls inside it still hold their moment.
 - **Two lengths (the split clock).** `project.loopLength` (seconds, optional) is the MASTER LOOP: what everything that repeats follows. `project.duration`
   is only how long the project runs (playback wraps at its end, an export renders it, times the export's `loops`). Absent `loopLength` means
   `duration`, so every file from before the split behaves exactly as it did (same numbers, same cache keys, same pictures). The UI shows a whole
