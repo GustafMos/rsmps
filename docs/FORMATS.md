@@ -103,3 +103,13 @@ HAP is also read, not only written: import a HAP `.mov` like any other clip. It 
 ## Licences and names
 
 All the encoders the app writes itself are original code written from published specifications. HAP is an open specification (BSD 2-Clause, Vidvox). The patents on LZW (GIF) and S3TC (the texture compression inside HAP) have expired. Format names are trademarks of their owners and are used only to say which file is written; the "-compatible" names (ProRes, DXV, DNxHR, CineForm) mean the file follows the format and was written by FFmpeg.
+
+## Edit lists from other editors
+
+`src/io/edit-lists/` reads EDL (CMX 3600), Final Cut Pro 7 XML (`xmeml`), FCPXML and OpenTimelineIO (`.otio`) into one plain model (`model.ts`, seconds throughout), and `src/ui/lib/edit-list-import.ts` turns that into source nodes, wires and Media Timeline clips in one undo step.
+
+- What comes across: cuts, tracks, timing, dissolves (as overlapping clips), fades, static volume and opacity, constant speed changes, freeze frames, muted clips. Everything else is counted and named in the dialog, never dropped silently.
+- The files are text from strangers: size, clip count and nesting are limited (`LIMITS`), XML entities are never expanded, and only the file name of a path is kept.
+- Media is matched by file name. A missing file gets an empty source node with its name; its sound clips carry `waits: true` until a file is chosen there.
+- An EDL states no frame rate, and its source times are timecodes: `place.ts` moves them so they fall inside the file.
+- Not read: `.fcpxmld` packages, `.otioz` / `.otiod`, AAF.

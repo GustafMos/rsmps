@@ -106,7 +106,7 @@ function EditListBody({ name, text, target }: { name: string; text: string; targ
         {differs && <div className="rs-eli__tick"><CheckField value={setFps} onChange={setTick} label={`Set the project to ${fps} FPS`} /></div>}
         {prepared.notes.length > 0 && (
           <div>
-            <div className="rs-caps">Not imported</div>
+            <div className="rs-caps">Changed or left out</div>
             <ul className="rs-eli__notes">{prepared.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>
           </div>
         )}

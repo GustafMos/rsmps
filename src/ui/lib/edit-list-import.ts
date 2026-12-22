@@ -184,7 +184,7 @@ export function buildEditListImport(graph: GraphDoc, registry: Registry, prepare
     const src = soundOnly ? sound : video;
     const variant = prepared.variants.get(key);
     const added = addNode(g, registry, src.def.id, { x: 0, y: 0 }, { ...(file ? { [src.key]: [file.id] } : {}), ...variant?.params });
-    const label = variant?.label ?? (file ? undefined : listed.get(c.source)?.name);
+    const label = variant?.label ?? file?.name ?? listed.get(c.source)?.name;
     const node = label ? { ...added.node, label } : added.node;
     g = { ...added.graph, nodes: added.graph.nodes.map((n) => (n.id === node.id ? node : n)) };
     const out = (type: string) => Object.entries(src.def.outputs as Record<string, { type: string }>).find(([, o]) => o.type === type)?.[0] ?? '';
