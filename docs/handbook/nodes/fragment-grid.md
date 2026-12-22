@@ -17,7 +17,7 @@ Cuts a picture or a word into a grid of tiles. Each tile shows its own shifted, 
 
 ## In more detail
 
-Cuts a picture (or lettering from a Text node) into a grid of tiles. Each tile shows a shifted, squeezed or rotated copy of the picture, so the subject repeats in steps across the tiles, with straight, sawtooth or triangle edges. Wobbles in a perfect loop. Tile material Glass makes every tile bend the picture a little like a pane of cut glass, with a bright top-left edge and a faint shine.
+Cuts a picture (or lettering from a Text node) into a grid of tiles. Each tile shows a shifted, squeezed or rotated copy of the picture, so the subject repeats in steps across the tiles, with straight, sawtooth or triangle edges. Wobbles in a perfect loop. Tile material Glass turns every tile into a pane of beveled glass: the ground edges bend the picture sharply, catch the light at the top left and fall into shade at the bottom right.
 
 ## Settings
 
@@ -31,9 +31,9 @@ Cuts a picture (or lettering from a Text node) into a grid of tiles. Each tile s
 - **Edges**: Square: plain tiles. Sawtooth / Triangles: each tile is cut along a diagonal and its second half is shifted, giving jagged edges. Choices: Square; Sawtooth; Triangles. Starts as Sawtooth.
 - **Random motion**: How much every tile is nudged and turned on its own. 0 = none. Starts at 0. Goes from 0 to 1.
 - **Speed**: Whole wobbles per loop; 0 = still. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
-- **Tile material**: Flat: plain tiles. Glass: every tile bends the picture a little, like a pane of cut or reeded glass, with a bright top-left edge, a soft dark bottom-right edge and a faint shine. Choices: Flat; Glass. Starts as Flat.
-- **Refraction**: How much each glass tile bends the picture behind it. Edges bend more than the middle. 0 = clear. Starts at 0.4. Goes from 0 to 1.
-- **Bevel**: How wide the lit and shaded rim of each glass tile is, as a share of the tile. Starts at 0.12. Goes from 0.02 to 0.5.
+- **Tile material**: Flat: plain tiles. Glass: every tile is a pane of beveled glass. Its ground edges bend the picture sharply, bright at the top left and dark at the bottom right, with a reflection across the middle. The glass also shows over see-through parts. Choices: Flat; Glass. Starts as Flat.
+- **Refraction**: How much the glass bends the picture behind it, most of all in the beveled edges. 0 = no bending. Starts at 0.4. Goes from 0 to 1.
+- **Bevel**: How wide the ground edge of each glass tile is, as a share of the tile. Starts at 0.12. Goes from 0.02 to 0.5.
 - **Center** _(advanced)_: The tile grid and the Squeeze are centered here. Two numbers, starting at 0.5 and 0.5 of the picture size (0 to 1). Each goes from -1 to 2.
 - **Seed** _(advanced)_: Another number gives another random pattern. Starts at 1. Goes from 0 to 9999, whole numbers only.
 - **Past the edge** _(advanced)_: What a tile shows when it looks past the edge of the picture. Choices: Repeat; Mirror; Clear. Starts as Mirror.

@@ -117,12 +117,14 @@ const cache = new WeakMap<NodeInstance, { def: AnyNodeDef | undefined; missing: 
 
 export function visibleParams(def: AnyNodeDef, params: Record<string, unknown>, wiredInputs?: ReadonlySet<string>): [string, ParamDef][] {
   const out: [string, ParamDef][] = [];
+  // `__wired` lets a setting stay listed while a wire drives it
+  const seen = wiredInputs?.size ? { ...params, __wired: [...wiredInputs] } : params;
   for (const [key, p] of Object.entries(def.params as Record<string, ParamDef>)) {
     if (p.type === 'json' || key === 'liveTick' || (key === 'session' && p.type === 'string')) continue;
     if (p.hideWhenWired && wiredInputs?.has(p.hideWhenWired)) continue;
     if (p.showWhenWired && !wiredInputs?.has(p.showWhenWired)) continue;
     try {
-      if (p.visibleIf && !p.visibleIf(params)) continue;
+      if (p.visibleIf && !p.visibleIf(seen)) continue;
     } catch {
       /* a broken visibleIf must not break the UI */
     }
@@ -221,7 +223,7 @@ export function layoutNode(node: NodeInstance, def: AnyNodeDef | undefined, miss
     }
     // an advanced setting has no row on the node while the Advanced settings box is unticked, unless it is wired or pinned
     const pinnedExplicit = new Set(view.pinned ?? def.defaultPins ?? []);
-    const params = visibleParams(def, node.params, new Set(Object.keys(counts).filter((k) => counts[k] > 0))).filter(([k, p]) => !(kindRow && k === 'kind') && (node.showAdvanced || !isAdvancedParam(p) || wiredSet.has(k) || pinnedExplicit.has(k)));
+    const params = visibleParams(def, node.params, new Set([...Object.keys(counts).filter((k) => counts[k] > 0), ...view.wired])).filter(([k, p]) => !(kindRow && k === 'kind') && (node.showAdvanced || !isAdvancedParam(p) || wiredSet.has(k) || pinnedExplicit.has(k)));
     const pinnedSet = new Set(view.pinned ?? basicPins(def, node.params, node.showAdvanced));
     const shown = params.filter(([k]) => view.expanded || pinnedSet.has(k) || wiredSet.has(k) || stopWired.has(k));
     const hidden = params.filter(([k]) => !shown.some(([s]) => s === k));
