@@ -173,6 +173,11 @@ export interface BodyPerson {
    * Missing = 0, and the Body Pose (camera) node leaves it missing, so a camera person is placed as before.
    */
   hipsLift?: number;
+  /**
+   * Optional. Metres the hips have moved across the ground from where the person stands, [x, z] in the points' own axes (a kneel
+   * lands ahead of the feet, a fall goes sideways). A 3D Character moves its whole body by it. Missing = none.
+   */
+  hipsShift?: [number, number];
 }
 
 /** Body poses found in one frame (empty when nobody is found). */
@@ -604,6 +609,8 @@ export interface MotionValue {
   splash?: WaterSplash;
   /** How fast it moves, scene units per second (x, up, z). Set by movers that know it (Walker); read by Locomotion to pick idle/walk/run. */
   vel?: [number, number, number];
+  /** How far it has travelled since the start, scene units. Set by movers that know it (Follow Path); read by Action Sequence for the steps. */
+  dist?: number;
   /** false while it is in the air (jumping or falling); undefined = unknown (treated as on the ground). */
   grounded?: boolean;
 }

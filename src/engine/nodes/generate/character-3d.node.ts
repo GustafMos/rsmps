@@ -10,7 +10,7 @@ import { characterBody, characterSolid, solidRigOf } from '../../lib/character-s
 import { sdfValue } from '../../lib/sdf-scene';
 import { assetBaseName, modelPart, modelValue, namedPart } from '../../lib/model-value';
 import { pivotedPos } from '../../lib/gen-3d';
-import { rgba, spunRotation } from '../../lib/gen-common';
+import { rgba, rotationZYX, spunRotation } from '../../lib/gen-common';
 import type { ParsedModel } from '../../lib/gen-model';
 import { ragdollPose, type RagdollFrame } from '../../lib/ragdoll';
 import { characterPlacement } from '../../lib/ragdoll/placement';
@@ -169,6 +169,17 @@ export default defineNode({
       const { min, max } = model.bounds;
       const radius = 0.5 * Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) || 1;
       place.y += lifted * ((max[1] - min[1]) / HIPS_LIFT_REF_HEIGHT) * (0.95 / radius) * moScale;
+    }
+    // Hips that moved over the ground (a kneel, a fall) move the body too, in the character's own directions.
+    const shift = pose?.people[Math.min(4, Math.max(1, Math.round(p.person))) - 1]?.hipsShift;
+    if (shift) {
+      const { min, max } = model.bounds;
+      const radius = 0.5 * Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) || 1;
+      const k = ((max[1] - min[1]) / HIPS_LIFT_REF_HEIGHT) * (0.95 / radius) * moScale;
+      const R = rotationZYX(0, place.turn, 0);
+      const x = (p.mirror ? -shift[0] : shift[0]) * k, z = shift[1] * k;
+      place.x += R[0] * x + R[2] * z;
+      place.z += R[6] * x + R[8] * z;
     }
     const base: ModelRenderParams = {
       model: p.character,
