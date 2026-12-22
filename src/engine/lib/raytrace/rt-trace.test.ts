@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { testGpu } from '../../testing';
 import type { NodeGpu } from '../../types';
 import type { ModelPart } from '../../types';
@@ -59,6 +59,11 @@ const world = (): TestPart[] => [
 ];
 
 describe('rt-trace (GPU)', () => {
+  // The tracer's kernel is built once: about 30 s on a desktop processor, 60 to 120 s on a CI machine. That time belongs to no single test.
+  beforeAll(async () => {
+    free(await render(world(), 8, 8, {}, 1));
+  }, 300_000);
+
   it('first-hit depth, normal and coverage equal a brute-force CPU trace per pixel', async () => {
     const W = 64, H = 36, parts = world();
     const r = await render(parts, W, H, {}, 1);
