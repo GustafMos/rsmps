@@ -417,7 +417,7 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
     image = `${n}.image`;
   };
   // the shutter: the whole chain above is drawn at several moments inside it (stills stay as sharp as they are)
-  if (finish.motionBlur) step('motion_blur', 'motion-blur', { method: 'exact', shutter: Math.round(clamp(finish.motionBlur, 0, 1) * 360), samples: 8 });
+  if (finish.motionBlur) step('motion_blur', 'motion-blur', { method: 'exact', shutter: Math.round(clamp(finish.motionBlur, 0, 1) * 360), samples: Math.round(8 + clamp(finish.motionBlur, 0, 1) * 16) });
   if (finish.bloom) step('bloom', 'bloom', { intensity: r4(clamp(finish.bloom * 2.5, 0, 4)) });
   if (finish.exposure) step('exposure', 'exposure', { stops: clamp(finish.exposure, -8, 8) });
   if (finish.grain) step('grain', 'grain', { amount: clamp(finish.grain, 0, 1) });
