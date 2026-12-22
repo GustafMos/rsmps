@@ -22,6 +22,7 @@ import pkg from '../../package.json';
 import { pictureSize } from './crowd-compose';
 import { WEB_PAGE_ADDRESS_MESSAGE, isOverlayAddress, looksLikeWebPage, SCREEN_LIVE_ONLY, SCREEN_NOT_CHOSEN, SCREEN_STOPPED, WEBPAGE_DESKTOP_ONLY } from '../engine/lib/live-source';
 import { bgraToRgba, type WebPageProvider } from './webpage';
+import { liveDebug } from '../engine/lib/live-debug';
 
 type UrlMode = 'auto' | 'image' | 'mjpeg' | 'video' | 'hls';
 export type LiveRequest = LiveSource & { freeze?: boolean };
@@ -387,6 +388,7 @@ export class LiveSources {
     }
     e.lastUsed = performance.now();
     e.maxSide = maxSide;
+    if (hold?.held) liveDebug.heldMoment++;
     if (hold?.held && e.held && e.heldAt === hold.at) return e.held;
     // taking turns and not the open camera right now: the picture it gave last (none before its first visit)
     if (req.kind === 'camera' && e.turn && e.turnIdle) return e.held;
@@ -1747,16 +1749,22 @@ export class LiveSources {
       if (t !== e.lastTime) fresh = true; // no requestVideoFrameCallback: poll the playhead
     }
     if (!e.isVideo && !fresh) fresh = e.req.kind === 'url' && classifyUrl(e.req.url, e.req.mode) === 'mjpeg';
-    if (!fresh) return e.frame;
+    if (!fresh) {
+      liveDebug.unchanged++;
+      return e.frame;
+    }
     e.fresh = false;
     if (e.isVideo) e.lastTime = (el as HTMLVideoElement).currentTime;
 
     if (!e.texture || e.texture.width !== width || e.texture.height !== height || this.gpu.sharedByOthers?.(e.texture)) {
+      if (e.texture && this.gpu.sharedByOthers?.(e.texture)) liveDebug.movedFromHeld++;
       if (e.texture) this.gpu.release(e.texture);
       e.texture = this.gpu.acquire(width, height, 'rgba8unorm');
       this.gpu.retain(e.texture);
       e.frame = { texture: e.texture, width, height };
     }
+    liveDebug.uploads++;
+    if (width !== nw || height !== nh) liveDebug.resized++;
     try {
       await uploadExternal(this.gpu.device, el, e.texture, width, height, { width: nw, height: nh });
     } catch (err) {

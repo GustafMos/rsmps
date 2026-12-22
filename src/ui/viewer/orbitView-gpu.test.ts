@@ -143,7 +143,8 @@ describe('Orbit view on Depth Smoke', () => {
     // from the lamp's side we look at the lit face, from the other side at the shaded one
     const lit = await at(-90);
     const shaded = await at(90);
-    expect(bright(lit, 0, 1)).toBeGreaterThan(bright(shaded, 0, 1) * 1.5);
+    // about 1.5; Detail's deeper relief shades both sides a little
+    expect(bright(lit, 0, 1)).toBeGreaterThan(bright(shaded, 0, 1) * 1.4);
     // from behind, the smoke's left is on the right of the picture
     const b = await at(180);
     expect(bright(b, 0.5, 1)).toBeGreaterThan(bright(b, 0, 0.5) * 1.2);
