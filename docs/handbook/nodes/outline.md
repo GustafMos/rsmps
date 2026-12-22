@@ -43,3 +43,9 @@ Draws an outline around the opaque shape of a sprite, based on its alpha: outsid
 ## Connect next
 
 - [Contour Lines](contour-lines.md)
+
+## See it working
+
+These templates use it. Open one and press play.
+
+- **Sticker sheet** (template): Six drawn stickers with a white rim and a soft shadow on a plain page. Select Six stickers and draw another: it gets the same rim and shadow.

@@ -10,10 +10,11 @@ Draw on the picture: a new Draw node with a pen, shapes and an eraser. Import an
 
 ### Added
 - **Draw** (new node): draw on the picture with a finger, pen or mouse. Pen, Eraser, Line, Rectangle and Ellipse, with color, width and Fill; a pen's pressure sets the thickness. Lines stay sharp at any size, and every stroke is one undo.
-- Move drags, sizes and turns the whole drawing on the picture.
+- **Move** drags, sizes and turns the whole drawing. Tap one stroke to change only that one: move it, size it, turn it, give it another color or width, duplicate it or send it to the back.
 - **Drawn** goes from 0 to 1: animate it and the drawing draws itself. The Path output gives the lines to Follow Path and other path nodes.
 - Layers: **+ Layer, Drawing** adds an empty drawing with the Pen ready, so you can draw over your picture.
 - **Import SVG** on a Draw node brings in a logo or an illustration as sharp shapes; **Save SVG** saves the drawing as a file other programs can open. Text and filters are left out, and a gradient becomes one color.
+- Templates: **Poster in layers**, **Sticker sheet** and **Hand-drawn title**, a handwritten word that draws itself.
 
 ## [0.90.0-beta.50] - 2026-12-22
 

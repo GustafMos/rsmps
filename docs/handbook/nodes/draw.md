@@ -7,7 +7,7 @@ Draws your lines and shapes on a see-through background, sharp at any size. A ne
 ## How to use
 
 1. Wire your picture into Size from, so the drawing has the same size.
-2. Press Draw on the picture and draw with a finger, pen or mouse: Pen, Eraser, Line, Rectangle, Ellipse; Move drags, sizes and turns it all. Your first stroke replaces the sample.
+2. Press Draw on the picture and draw with a finger, pen or mouse: Pen, Eraser, Line, Rectangle, Ellipse; Move drags, sizes and turns it all, or just a stroke you tap. Your first stroke replaces the sample.
 3. Wire Image over your picture with Merge. Animate Drawn from 0 to 1 and the drawing draws itself.
 4. A logo as a file? Press Import SVG in the Inspector, then place it with Move. Save SVG saves your drawing as a file.
 
@@ -38,3 +38,11 @@ Freehand drawing and simple shapes, kept as vectors so they stay sharp at any si
 - [Draw Path](draw-path.md)
 - [Shape](shape.md)
 - [Merge](merge.md)
+
+## See it working
+
+These templates use it. Open one and press play.
+
+- **Poster in layers** (template): A sunset poster in one layer stack: sky gradient, sun shape, drawn hills and birds, a title and grain on top. Open layers on Poster to hide, move or swap them.
+- **Sticker sheet** (template): Six drawn stickers with a white rim and a soft shadow on a plain page. Select Six stickers and draw another: it gets the same rim and shadow.
+- **Hand-drawn title** (template): A handwritten word that draws itself over a soft background, then holds. Draw your own on The word; Writing speed sets the timing.
