@@ -29,6 +29,22 @@ const SHAPES: TrySpec[] = Array.from({ length: 12 }, (_, i) => ({
 
 export const TRIES: Try[] = [
   {
+    id: 'b90-53-phone-smoke',
+    version: '0.90.0-beta.53',
+    title: 'Lighter live smoke on a phone',
+    steps: ['Switch on Your camera (the bypass button on the node) and allow the camera.', 'If the viewer shows Get the model, press it.', 'Press Play and move in front of the camera.', 'Select Live Depth and look at Speed, then Depth Smoke, turn on Advanced settings and look at Quality.'],
+    expect: 'You are made of smoke that moves smoothly and follows you. Speed and Quality both say Automatic.',
+    where: 'phone',
+    nodes: [
+      { id: 'cam', type: 'camera-in', at: [0, 0], label: 'Your camera', off: true },
+      { id: 'depth', type: 'depth-live', at: [300, 0], label: 'Live Depth', params: { size: 'auto' } },
+      { id: 'smoke', type: 'smoke-from-depth', at: [600, 0], label: 'Depth Smoke', params: { detail: 'auto' } },
+    ],
+    wires: ['cam>depth.image', 'cam>smoke.image', 'depth.depth>smoke.depth'],
+    focus: 'smoke',
+    project: { workMode: 'live' },
+  },
+  {
     id: 'b90-53-brick',
     version: '0.90.0-beta.53',
     title: 'Bricks you can feel',

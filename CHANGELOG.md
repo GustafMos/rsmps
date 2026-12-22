@@ -21,6 +21,7 @@ Materials that behave like real ones, 42 ready to use, and bricks you can feel. 
 
 ### Changed
 - **3D scenes with many modeled shapes open and play much faster.** Shapes are built once and kept, a 3D Modeler that only feeds a scene no longer draws a picture nobody sees, and the big 3D shaders are prepared side by side.
+- **Live Depth and Depth Smoke run lighter on phones.** Speed and Quality have a new Automatic default: Fast and Phone on a phone, Medium and Normal on a computer. Projects saved before keep their settings; set both to Automatic to get the lighter ones.
 - **Graphics memory**: a strong graphics card now gets 2048 MB by default. It could land on 384 MB when the browser hid the real amount of memory, and heavy 3D scenes then played at a few pictures a second. Playing also borrows memory nothing else is using.
 - Material textures keep their real size on every object and stay on it when it moves. With Wrapped box, bricks and grain run around the corners of a box. Saved projects keep their look.
 - **Rain looks like rain.** New Rain nodes have thin, see-through drops that pick up the light around them, and fine spray where they land instead of white beads. Splash detail (Advanced settings) sets the spray. Saved projects keep their look.
