@@ -96,20 +96,17 @@ describe('Planar Track one-step setups', () => {
     expect(wired(ed)).toEqual(['merge.image>paint-out.image', 'shape-mask.mask>merge.mask', 'shape-mask.mask>paint-out.mask', 'solid.image>merge.background']);
   });
 
-  it('Paint something out wires Shape Mask, Match Move and Paint Out to the surface, one undo step', () => {
+  it('Paint a person out wires Person Mask and Paint Out to the surface, one undo step', () => {
     const ed = setup([node('v', 'media-in'), node('t', 'planar-track', 300), node('out', 'image-out', 600)], [['v', 'image', 't', 'image'], ['v', 'image', 'out', 'image']]);
     const before = JSON.stringify(ed.level);
-    expect(ed.paintOutOfSurface('t')).toBeTruthy();
+    expect(ed.paintPersonOut('t')).toBeTruthy();
     expect(wired(ed)).toEqual([
-      'match-move.mask>paint-out.mask',
-      'media-in.image>match-move.reference',
       'media-in.image>paint-out.image',
+      'media-in.image>person-mask.image',
       'media-in.image>planar-track.image',
-      'media-in.image>shape-mask.reference',
       'paint-out.image>image-out.image',
-      'planar-track.plane>match-move.plane',
+      'person-mask.mask>paint-out.mask',
       'planar-track.plane>paint-out.plane',
-      'shape-mask.mask>match-move.mask',
     ]);
     expect(validateGraph(ed.level as GraphDoc, registry)).toEqual([]);
     ed.undo();

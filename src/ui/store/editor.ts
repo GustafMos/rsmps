@@ -18,7 +18,7 @@ import { flowThroughPicture } from '../../engine/lib/flow-setup';
 import { cutWithShape, fitToLoop, giveOwnLoop, moveResult3d } from '../../engine/lib/boolean-setup';
 import { gradeThis } from '../../engine/lib/grade-setup';
 import { followSurface, footageFor, putPictureOn, trackSurface } from '../../engine/lib/planar-setup';
-import { paintOutArea, paintSomethingOut } from '../../engine/lib/paint-out-setup';
+import { paintOutArea, paintPersonOut } from '../../engine/lib/paint-out-setup';
 import { addTransitionWires, canAddTransition, placeTransition, withTransitionLength, withoutTransition } from '../../engine/lib/transition-setup';
 import { putInScene } from '../../engine/lib/scene-setup';
 import { plantTrees } from '../../engine/lib/environment/plant-setup';
@@ -2631,17 +2631,18 @@ export class Editor {
     if (!made) return null;
     this.patch({ selection: [made], selectedFrame: null });
     this.setViewed(this.fullId(made));
-    this.toast('Added Paint Out. Moving camera? Track what is behind with Planar Track and wire its Plane into Surface behind.', 'ok');
+    const still = ['shape-mask', 'paint-mask'].includes(this.level.nodes.find((n) => n.id === maskId)?.type ?? '');
+    this.toast(still ? 'Added Paint Out. Key the mask so it moves with the thing: under a mask that stays still there is nothing to borrow, only a smudge.' : 'Added Paint Out. Moving camera? Track what is behind with Planar Track and wire its Plane into Surface behind.', 'ok');
     return made;
   }
 
-  /** "Paint something out" on a Planar Track: Shape Mask, Match Move and Paint Out wired in, the result viewed, ONE undo step. Returns the Shape Mask's id. */
-  paintOutOfSurface(trackId: string): string | null {
-    let made: { maskId: string; paintId: string } | null = null;
+  /** "Paint a person out" on a Planar Track: Person Mask and Paint Out wired in, the result viewed, ONE undo step. Returns the Paint Out's id. */
+  paintPersonOut(trackId: string): string | null {
+    let made: string | null = null;
     try {
       this.editLevel((g) => {
-        const r = paintSomethingOut(g, this.registry, trackId);
-        made = r;
+        const r = paintPersonOut(g, this.registry, trackId);
+        made = r.paintId;
         return r.graph;
       });
     } catch (err) {
@@ -2649,11 +2650,10 @@ export class Editor {
       return null;
     }
     if (!made) return null;
-    const m = made as { maskId: string; paintId: string };
-    this.patch({ selection: [m.maskId], selectedFrame: null });
-    this.setViewed(this.fullId(m.paintId));
-    this.toast('Put the shape on the thing, on the corners frame. It sticks to the surface: key its position if the thing moves across it.', 'ok');
-    return m.maskId;
+    this.patch({ selection: [made], selectedFrame: null });
+    this.setViewed(this.fullId(made));
+    this.toast('Added Paint Out for a person in front of the surface. Something else? Wire another mask that moves with it into Area to remove.', 'ok');
+    return made;
   }
 
   /** "Track a surface" on a picture: a Planar Track wired after it, selected and viewed, ONE undo step. */
