@@ -20,6 +20,9 @@ import { closeSequence, closingDrift, closingTurns, snapNote, stretchedStep, str
  * same way. With Loop off nothing changes.
  * One fragment pass, a bounded loop over levels, front to back, stops when opaque.
  *
+ * `speedIn` 'second': t = perSecond * seconds instead, so the speed does not depend on the project length (no closing of anything, as with
+ * Loop off; every visible depth is drawn, as with Loop on, because t has no bound).
+ *
  * Scale up to 1: the layer map is computed without the fixed point so it stays finite when the copies are the same size. With
  * eps = 1 - q, layer depth kd sits at p + G (p - c - q (p - h)), G = (q^-kd - 1) / eps (a complex number). G has the finite limit kd as q
  * tends to 1 (a pure shift by (c - h) per level), and below |eps| = 0.002 a three-term series is used so there is no cancellation.
@@ -181,7 +184,7 @@ export default defineNode({
   category: 'transform',
   description:
     'The picture contains a smaller copy of itself, which contains a smaller copy, forever, and the camera falls in (the Droste effect). Put the center on a hole of your logo, set how small each copy is, and let it fall; every level can take the next color of a palette. Loops seamlessly when it travels a whole number of levels.',
-  keywords: ['droste', 'tunnel', 'recursive', 'recursion', 'fall into', 'zoom loop', 'fractal', 'infinite', 'mise en abyme', 'zoom', 'logo', 'spiral', 'trippy', 'feedback'],
+  keywords: ['droste', 'tunnel', 'recursive', 'recursion', 'fall into', 'zoom loop', 'fractal', 'infinite', 'mise en abyme', 'zoom', 'logo', 'spiral', 'trippy', 'feedback', 'per second', 'live', 'speed'],
   guide: {
     does: 'Puts smaller copies of the picture inside the picture, over and over. With a delay each copy shows an earlier moment, so a moving picture leaves a stack of its past behind it.',
     steps: [
@@ -201,7 +204,18 @@ export default defineNode({
     rotatePerLevel: { type: 'number', default: 0, min: -180, max: 180, step: 0.5, unit: 'deg', label: 'Turn per level', hint: 'Each nested copy is turned by this much (clockwise).' },
     levels: { type: 'number', default: 8, min: 0, max: MAX_LEVELS, softMax: 24, step: 1, integer: true, label: 'Levels shown', hint: 'How many nested copies are visible. More only costs time where the copies are still large and see-through.' },
     delay: { type: 'number', perFrame: 'count', default: 0, min: 0, max: 30, step: 1, integer: true, label: 'Delay per level', hint: 'Each copy shows the picture from this many frames earlier than the one in front, so a moving picture leaves a receding trail of its past. 0 = all copies show the same moment. At most 64 frames back in total, so a tall stack with a big delay is cut down.' },
-    speed: { type: 'number', default: 0, min: -8, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Levels per loop', hint: 'Whole levels traveled each loop; 0 = still. Positive falls in.' },
+    speedIn: {
+      type: 'enum',
+      default: 'loop',
+      label: 'Speed in',
+      hint: 'Per loop: whole levels each project loop, so it loops seamlessly. Per second: keeps the same speed whatever the project length; for live projects. It does not have to come round at the project’s end.',
+      options: [
+        { value: 'loop', label: 'Per loop' },
+        { value: 'second', label: 'Per second' },
+      ],
+    },
+    speed: { type: 'number', default: 0, min: -8, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Levels per loop', hint: 'Whole levels traveled each loop; 0 = still. Positive falls in.', visibleIf: (p) => p.speedIn !== 'second' },
+    perSecond: { type: 'number', default: 0.25, min: -8, max: 8, step: 0.05, label: 'Levels per second', hint: 'Levels traveled each second; keeps the same speed whatever the project length; for live projects. Positive falls in, 0 = still.', visibleIf: (p) => p.speedIn === 'second' },
     spiral: { type: 'number', default: 0, min: -4, max: 4, step: 0.05, label: 'Spiral twist', hint: 'Twists the picture continuously with depth (log-polar). 1 = a full extra turn per level.' },
     dissolve: { type: 'number', default: 0.25, min: 0.02, max: 1, step: 0.01, label: 'Outer dissolve', hint: 'How much of a level’s travel the outermost copy takes to dissolve as it leaves the frame (keeps the loop clean for any picture).', group: 'Depth' },
     fade: { type: 'number', default: 0, min: 0, max: 0.9, step: 0.01, label: 'Fade per level', hint: 'Share of opacity lost at each level of depth.', group: 'Depth' },
@@ -240,14 +254,16 @@ export default defineNode({
         { value: 'stretch', label: 'Stretch palette' },
       ],
       group: 'Color',
-      visibleIf: (p) => p.attached === true && (p.recolor !== 'off' || p.hueStep !== 0),
+      visibleIf: (p) => p.speedIn !== 'second' && p.attached === true && (p.recolor !== 'off' || p.hueStep !== 0),
     },
     hueStep: { advanced: true, type: 'number', default: 0, min: -180, max: 180, step: 0.5, unit: 'deg', label: 'Hue step', hint: 'Hue shift per level.', group: 'Color' },
   },
   summary: (p, _wired, clock) => {
-    const z = zoomLoop(p, clock);
+    const perSecond = p.speedIn === 'second';
+    const z = zoomLoop(p, perSecond ? undefined : clock);
+    const rate = perSecond ? p.perSecond : z.travel;
     const dl = effectiveDelay(p.delay, p.levels);
-    return `${p.levels} levels · ×${p.scale}${dl ? ` · ${dl} frame${dl === 1 ? '' : 's'} older per level${dl < p.delay ? ' (cut to fit 64)' : ''}` : ''}${z.travel ? ` · ${z.travel > 0 ? 'falling' : 'rising'} ${Math.abs(z.travel)}/loop` : ''}${z.notes.length ? ` · ${z.notes.join(', ')}` : ''}`;
+    return `${p.levels} levels · ×${p.scale}${dl ? ` · ${dl} frame${dl === 1 ? '' : 's'} older per level${dl < p.delay ? ' (cut to fit 64)' : ''}` : ''}${rate ? ` · ${rate > 0 ? 'falling' : 'rising'} ${perSecond ? `${Math.round(Math.abs(rate) * 100) / 100} levels/s` : `${Math.abs(rate)}/loop`}` : ''}${z.notes.length ? ` · ${z.notes.join(', ')}` : ''}`;
   },
   async render(ctx) {
     const p = ctx.params;
@@ -272,11 +288,15 @@ export default defineNode({
     const spiral = p.spiral * fade01(Math.abs(lnS));
     const usePal = p.recolor !== 'off';
     const pal = usePal ? genPaletteTexture(ctx.gpu, p.palette as [number, number, number][]) : null;
-    const z = p.speed !== 0 ? zoomLoop(p, { loop: ctx.time.loop }) : zoomLoop(p, undefined);
-    const phase = p.speed !== 0 ? ctx.time.phase : 0;
-    const t = z.travel !== 0 ? z.travel * phase : 0;
-    const k0 = z.loop ? Math.floor(t) - 1 : 0;
-    const kEnd = z.loop ? p.levels + 1 + t : p.levels + 1;
+    const perSecond = p.speedIn === 'second';
+    // the clock is read only when something moves, so a still zoom stays cached
+    const moving = !perSecond && p.speed !== 0;
+    const z = moving ? zoomLoop(p, { loop: ctx.time.loop }) : zoomLoop(p, undefined);
+    const phase = moving ? ctx.time.phase : 0;
+    const t = perSecond ? (p.perSecond !== 0 ? p.perSecond * ctx.time.seconds : 0) : z.travel !== 0 ? z.travel * phase : 0;
+    const allDepths = z.loop || perSecond;
+    const k0 = allDepths ? Math.floor(t) - 1 : 0;
+    const kEnd = allDepths ? p.levels + 1 + t : p.levels + 1;
     const base = {
       srcSize: S,
       fixedPt,
