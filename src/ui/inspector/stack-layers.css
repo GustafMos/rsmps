@@ -7,7 +7,7 @@
 .rs-layercard__eye { flex: none; display: grid; place-items: center; width: 32px; min-width: 32px; padding: 0; align-self: stretch; }
 .rs-layercard.is-hidden .rs-layer__name, .rs-layercard.is-hidden .rs-layer__idx { opacity: 0.45; }
 @media (pointer: coarse) {
-  .rs-layercard .rs-layer { height: auto; min-height: 40px; }
+  .rs-layers--big .rs-layercard .rs-layer { height: auto; min-height: 40px; }
   .rs-layercard .rs-layer__name { align-self: stretch; }
   .rs-layercard .rs-layer__btns button { width: 40px; height: 40px; }
   .rs-layercard__eye { width: 40px; min-width: 40px; }
