@@ -23,9 +23,11 @@ import { canMoveAlongPath, canAddFromPath, followOf, madeFromPath, cameraLooksAt
 import { ragdollOf } from '../../engine/lib/ragdoll/setup';
 import { animationOf } from '../../engine/lib/anim-setup';
 import { ObjectPhysics, canShowObjectPhysics } from './ObjectPhysics';
-import { ObjectLiquid, canShowObjectLiquid } from './ObjectLiquid';
+import { ObjectLiquid, RainOnIt, canShowObjectLiquid } from './ObjectLiquid';
+import { canRainOn } from '../../engine/lib/liquid-setup';
 import { ObjectAr, canShowObjectAr } from './ObjectAr';
 import { TURN_INTO, TURN_INTO_LABEL, canTurnInto, materialOf, turnedIntoOf } from '../../engine/lib/materials-setup';
+import { canSoften, softOf } from '../../engine/lib/jelly-setup';
 import { looksLikeWebPage } from '../../engine/lib/live-source';
 import { FACING_CHOICES, canMakeNormalMap, canMaskByFacing, makeNormalMap, maskByFacing, normalMapOf } from '../../engine/lib/facing-setup';
 import { attachAsDepthLayer, attachedDepthOf, canAttachAsDepth } from '../../engine/lib/layer-setup';
@@ -348,9 +350,21 @@ function AlongPath({ id, ed, app }: ActionCtx) {
 function TurnInto({ id, ed, app }: ActionCtx) {
   const now = materialOf(ed.level, id);
   const chain = turnedIntoOf(ed.level, id);
+  const node = ed.level.nodes.find((n) => n.id === id);
+  // Sculpt 3D only offers the soft model
+  const materials = node?.type !== 'sculpt-3d' && canTurnInto(node, ed.registry);
   return (
     <div className="rs-insp__sec" data-turn-into>
       <div className="rs-caps">Turn into</div>
+      {canSoften(node, ed.registry) && (
+        <>
+          <button className="rs-btn" data-soft-model onClick={() => { if (ed.softModel(id)) frameGraph(app); }}>
+            {softOf(ed.level, id) ? 'Show its Jelly' : 'Soft model'}
+          </button>
+          <p className="rs-insp__hint">Keeps the shape and its Materials, but it drops and wobbles like jelly when you press play. Adds a Jelly 3D and wires it in.</p>
+        </>
+      )}
+      {materials && (<>
       <div className="rs-objphys__seg rs-objphys__seg--grid" role="radiogroup" aria-label="Turn into">
         {TURN_INTO.map((m) => (
           <button key={m} role="radio" aria-checked={now === m} className={`rs-btn${now === m ? ' is-on' : ''}`} data-turn-into-choice={m} onClick={() => { if (ed.turnObjectInto(id, m)) frameGraph(app); }}>
@@ -368,6 +382,7 @@ function TurnInto({ id, ed, app }: ActionCtx) {
           Open Material Solver
         </button>
       )}
+      </>)}
     </div>
   );
 }
@@ -710,7 +725,7 @@ export const INSPECTOR_ACTIONS: InspectorAction[] = [
   { id: 'cut', page: 'add', section: 'Shape', applies: ({ node }) => canCutWithShape(node), Panel: CutAction },
   { id: 'move-result', page: 'add', section: 'Shape', applies: ({ node }) => canMoveResult(node), Panel: ({ id }) => <MoveResultPanel id={id} /> },
   { id: 'sdf-convert', page: 'add', section: 'Shape', applies: ({ node }) => node.type === 'sdf-3d', Panel: ({ id }) => <SdfConvertPanel id={id} /> },
-  { id: 'turn-into', page: 'add', section: 'Turn into', applies: ({ ed, node }) => node.type === 'object-3d' && canTurnInto(node, ed.registry), Panel: TurnInto },
+  { id: 'turn-into', page: 'add', section: 'Turn into', applies: ({ ed, node }) => ((node.type === 'object-3d' || node.type === 'modeler-3d') && canTurnInto(node, ed.registry)) || canSoften(node, ed.registry), Panel: TurnInto },
   { id: 'own-loop', page: 'add', section: 'Movement', applies: ({ ed, node }) => canGiveOwnLoop(ed.registry, node), Panel: OwnLoop },
   { id: 'fit-to-loop', page: 'add', section: 'Movement', applies: ({ ed, node }) => canFitToLoop(ed.registry, node, (a) => ed.io.library.assetInfo(a)), Panel: FitToLoop },
   { id: 'along-path', page: 'add', section: 'Movement', applies: ({ ed, node }) => canMoveAlongPath(node) && has(ed, 'follow-path'), Panel: AlongPath },
@@ -747,6 +762,7 @@ export const INSPECTOR_ACTIONS: InspectorAction[] = [
   { id: 'key-mesh', page: 'add', section: 'Movement', applies: ({ node, ed }) => (node.type === 'mesh-warp' || node.type === 'mesh-warp-3d') && !!ed.registry.get('keyframes-mesh') && !meshWiredFromElsewhere(ed.level, node.id), Panel: KeyMeshPanel },
   { id: 'continue-3d', page: 'add', section: 'Turn into', applies: ({ node, ed }) => node.type === 'mesh-warp' && !!ed.registry.get('mesh-warp-3d'), Panel: ContinueIn3d },
   { id: 'object-physics', page: 'physics', section: 'Physics', applies: ({ ed, node }) => canShowObjectPhysics(node, ed.registry), Panel: ({ node }) => <ObjectPhysics node={node} /> },
+  { id: 'rain-on', page: 'physics', section: 'Put in liquid', applies: ({ ed, node }) => canRainOn(node) && has(ed, 'liquid-3d') && has(ed, 'scene-3d'), Panel: ({ node }) => <RainOnIt node={node} /> },
   { id: 'object-liquid', page: 'physics', section: 'Put in liquid', applies: ({ ed, node }) => canShowObjectLiquid(node, ed.registry), Panel: ({ node }) => <ObjectLiquid node={node} /> },
 ];
 

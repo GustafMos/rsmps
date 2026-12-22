@@ -1,9 +1,36 @@
 import type { ImageValue, NodeGpu } from '../types';
 
 /**
+ * The source box-averaged down by `down` to `w` x `h`, for the big-radius blurs. Both blur passes must read THIS picture, so
+ * that their one-texel step is one output pixel in x and in y (reading the full-size source made the sideways blur `down`
+ * times too narrow). `ceil(down / 2)` bilinear taps each way cover every source texel; about a quarter of a fetch per source pixel.
+ */
+export function boxDown(gpu: NodeGpu, src: ImageValue, w: number, h: number, down: number): ImageValue {
+  return gpu.pass({
+    label: 'blur-down',
+    size: { width: w, height: h, unit: src.unit / down },
+    textures: { src },
+    uniforms: { taps: Math.ceil(down / 2) },
+    wgsl: /* wgsl */ `
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let n = i32(u.taps);
+  let cell = 1.0 / u.size;
+  var acc = vec4f(0.0);
+  for (var j = 0; j < n; j++) {
+    for (var i = 0; i < n; i++) {
+      let o = (vec2f(f32(i), f32(j)) + 0.5) / f32(n) - 0.5;
+      acc += textureSampleLevel(src, smp, uv + o * cell, 0.0);
+    }
+  }
+  return acc / f32(n * n);
+}`,
+  });
+}
+
+/**
  * Separable gaussian blur that STOPS at the reduced size: the caller samples the result with linear filtering at full-size
  * coordinates, so the "blur-up" pass of `gaussianBlur` (a full-size copy that is only ever sampled once more) is not needed.
- * Same kernel and sigma as `gaussianBlur`, so pictures match to rounding. Used by Bloom and Glow (2 passes per blur, not 3).
+ * Same kernel and sigma as `gaussianBlur`, so pictures match to rounding. Used by Bloom and Glow (no blur-up pass).
  */
 export function gaussianBlurLow(gpu: NodeGpu, src: ImageValue, radiusTexels: number): ImageValue {
   if (radiusTexels < 0.05) return src;
@@ -28,6 +55,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   return acc / total;
 }`;
   const size = { width: w, height: h, unit: src.unit / down };
-  const horizontal = gpu.pass({ label: 'blur-h', size, textures: { src }, uniforms: { dir: [1, 0], sigma }, wgsl });
+  const small = down === 1 ? src : boxDown(gpu, src, w, h, down);
+  const horizontal = gpu.pass({ label: 'blur-h', size, textures: { src: small }, uniforms: { dir: [1, 0], sigma }, wgsl });
   return gpu.pass({ label: 'blur-v', size, textures: { src: horizontal }, uniforms: { dir: [0, 1], sigma }, wgsl });
 }

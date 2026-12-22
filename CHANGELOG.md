@@ -8,8 +8,13 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 - **Sound loops with a Loop Group.** Drop a sound or MIDI wire on a Loop Group: it gets a Sound input and output, and the sound starts over together with the pictures, at its own speed and pitch. The same sound wired straight to the Audio Output keeps playing through. Microphone, camera, phone and MIDI keyboard sound cannot be looped and passes straight through. Sound wired through an ordinary group was silent; now it plays.
 - **Screen Wall has a Touches output.** Wire it into a Screen Touch (or Draw Points, or Copies on Points): what follows a finger can go straight back into the wall's picture. A Screen Touch added next to your only Screen Wall is wired for you, and picking a wall in its panel makes the wire. "Add touch input" and the Touch the wall template use it too. Older projects keep working as before, with a "Use a wire" button. Shared looks made earlier get the wire when they are opened.
 - **Average Color node.** Turns a whole picture (or mask) into its one average color, for any color setting.
+- **Image to 3D cuts at depth jumps.** With a Depth map and Relief, a person and the wall behind them are now separate sheets with a real gap between them, instead of one stretched skin. Depth jumps: Join gives the solid block (right for coins and logos). Projects saved before keep it.
+- **The 3D Model output of Image to 3D has the relief** when Depth jumps is Cut. Before, it was always flat.
+- **Known height on Freeze into Points.** Set Place by to Known height and type how tall the thing really is: the points then stand at the right distance and size. Automatic still guesses.
 
 ### Changed
+- **Simulations blend over the loop seam.** Simulate Points, Smoke & Fire 3D, Flag and Cape no longer jump when the loop starts over, and an Explosion's last smoke fades out. What starts from nothing, or has already faded, simply starts from empty. Loop seam: Start over (Advanced settings) gives the old restart; projects saved before keep it.
+- The short pause when a loop of Simulate Points or Smoke & Fire 3D starts over is gone: the start is remembered instead of calculated again.
 - A picture wired into a color by hand now paints it pixel by pixel on many more settings: Wave Lines, Clouds, Water Surface (Custom look), Fluid 2D (background and flame colors), Test Pattern, Draw Arena, Draw Blocks (character), the Animal Pose and Face Capture lines, Text on Path and 3D Path. Where a setting can only take one color (Color Mix, for example), an Average Color node is added between them, so you can see it. One Undo takes both back. Older projects keep their look.
 
 ## [0.90.0-beta.45] - 2026-12-22

@@ -4,6 +4,7 @@ import { COPY_COMMON_WGSL, rad } from '../../lib/copy-wgsl';
 import { genPaletteTexture } from '../../lib/gen-common';
 import { pullSliceFrames, SLICE_GROUP } from '../../lib/time-slices';
 import { closeSequence, closingDrift, closingTurns, snapNote, stretchedStep, stretchedTurns, wholeCycles } from '../../lib/loop-snap';
+import { liveDelayParam } from '../../lib/live-delay';
 import { isPerSecond, rateClock, rateText } from '../../lib/rate-clock';
 
 /**
@@ -245,6 +246,7 @@ export default defineNode({
       visibleIf: (p) => p.attached === true && (p.recolor !== 'off' || p.hueStep !== 0),
     },
     hueStep: { advanced: true, type: 'number', default: 0, min: -180, max: 180, step: 0.5, unit: 'deg', label: 'Hue step', hint: 'Hue shift per level.', group: 'Color' },
+    liveDelay: { ...liveDelayParam, visibleIf: (p) => (p.delay as number) > 0 },
   },
   summary: (p, _wired, clock) => {
     const z = zoomLoop(p, isPerSecond(p, 'speed') ? undefined : clock);
@@ -338,7 +340,7 @@ export default defineNode({
       else steps.set(m, [n, n + 1]);
     }
     const ms = steps.size ? [...steps.keys()] : [0];
-    const frames = await pullSliceFrames(ctx as never, 'image', ms.map((m) => -m));
+    const frames = await pullSliceFrames(ctx as never, 'image', ms.map((m) => -m), p.liveDelay);
     const groups = Math.ceil(ms.length / SLICE_GROUP);
     let acc: ImageValue | null = null;
     for (let g = 0; g < groups; g++) {

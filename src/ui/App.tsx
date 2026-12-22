@@ -25,6 +25,7 @@ import { useShortcuts } from './shortcuts';
 import { ScanView } from './scan/ScanView';
 import { TimelineEditor } from './timeline/TimelineEditor';
 import { MediaEditor } from './timeline/MediaEditor';
+import { importFilesInto } from './sidebar/pickImport';
 import { MEDIA_TIMELINE_ID } from '../engine/lib/media-edit';
 import { ScanQuickSettings, ScanStepper } from './scan/ScanStage';
 import { usePlayKeys } from './playKeys';
@@ -208,10 +209,7 @@ export function App() {
       onDrop={(e) => {
         if (e.defaultPrevented || !e.dataTransfer.files.length) return;
         e.preventDefault();
-        io.library
-          .add(Array.from(e.dataTransfer.files))
-          .then((i) => ed.toast(`Imported ${i.length} file${i.length === 1 ? '' : 's'}`, 'ok'))
-          .catch((err) => ed.toast(`Import failed: ${String(err)}`, 'error'));
+        void importFilesInto(app, Array.from(e.dataTransfer.files));
       }}
     >
       {cls !== 'phone' && <TopBar />}

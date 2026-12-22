@@ -7,6 +7,8 @@ import { uncountedAlloc, settleGpu } from '../../gpu/gpu';
 import { BIRTH, BIRTH_LOOP, PACK, UNPACK, UNIFORM_BYTES, UNIFORM_STRIDE, stepCode } from './wgsl';
 import { BLEND, BLEND_BYTES } from './blend';
 import { colliderTexture, type ColliderData } from './collider';
+import { GpuField, type FieldGeometry } from './field-gpu';
+import type { ImageValue } from '../../types';
 import { slowTexture, type SlowData } from './slow';
 import { birthWindow, loopBirths, loopStep, shapeOmega, stepDt, type EmitterData, type PointsSimSpec, type ShapeData } from './spec';
 
@@ -80,9 +82,15 @@ export class PointsSolver {
   readonly vel: GPUBuffer;
   readonly col: GPUBuffer;
   readonly meta: GPUBuffer;
-  private readonly emP: GPUBuffer;
-  private readonly emN: GPUBuffer;
-  private readonly emC: GPUBuffer;
+  private emP!: GPUBuffer;
+  private emN!: GPUBuffer;
+  private emC!: GPUBuffer;
+  /** Points the emitter buffers hold room for (they only grow). */
+  private emCap = 0;
+  /** What the birth shader is told about the emitter. Null = nothing wired: the fountain. */
+  private em: Pick<EmitterData, 'count' | 'hasN' | 'hasCd' | 'hasSize'> | null;
+  /** A wired source that changes (`setEmitter`): while it has no points nothing is born (no fountain in its place). */
+  readonly movingEmitter: boolean;
   private readonly uni: GPUBuffer;
   private readonly birthGroups: GPUBindGroup[] = [];
   private readonly stepGroups: GPUBindGroup[] = [];
@@ -91,6 +99,14 @@ export class PointsSolver {
   private readonly uU = new Uint32Array(this.uBytes);
   private readonly alloc: SimAlloc;
   private fieldTex: GPUTexture | null = null;
+  /** How the step reads the field: cell size and grid of `fieldTex`. */
+  private fieldGeom: FieldGeometry | null = null;
+  /** A wall from a picture that changes (`setPicture`): the field is made on the card and owned by `builder`. */
+  private builder: GpuField | null = null;
+  private lastPicture: object | null = null;
+  readonly collider: ColliderData | null;
+  readonly movingWall: boolean;
+  private readonly baseEntries: GPUBindGroupEntry[][] = [];
   private shapeTex: GPUTexture | null = null;
   private slowTex: GPUTexture | null = null;
   /** How hard the shape pulls during step `i` (0..1). Set by the run, which owns the animated value; null = no pull. */
@@ -104,13 +120,15 @@ export class PointsSolver {
   constructor(
     readonly device: GPUDevice,
     readonly spec: PointsSimSpec,
-    readonly emitter: EmitterData | null,
+    emitter: EmitterData | 'moving' | null,
     alloc?: SimAlloc,
-    readonly collider: ColliderData | null = null,
-    readonly shape: ShapeData | null = null,
-    readonly slow: SlowData | null = null,
+    collider: ColliderData | 'moving' | null = null,
+    private shape: ShapeData | null = null,
+    private slow: SlowData | null = null,
   ) {
     this.alloc = alloc ?? uncountedAlloc(device);
+    this.movingWall = collider === 'moving';
+    this.collider = collider === 'moving' ? null : collider;
     const l = slotLayout(spec.maxPoints);
     this.cap = l.cap;
     this.width = l.width;
@@ -121,36 +139,28 @@ export class PointsSolver {
     this.vel = mk('vel', bytes, store());
     this.col = mk('col', bytes, store());
     this.meta = mk('meta', bytes, store());
-    const n = emitter?.count ?? 0;
-    this.emP = mk('emitter pos', n * 16, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
-    this.emN = mk('emitter normal', n * 16, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
-    this.emC = mk('emitter colour', n * 16, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
-    if (emitter && n > 0) {
-      device.queue.writeBuffer(this.emP, 0, emitter.pos as BufferSource);
-      device.queue.writeBuffer(this.emN, 0, emitter.nrm as BufferSource);
-      device.queue.writeBuffer(this.emC, 0, emitter.col as BufferSource);
-    }
+    this.movingEmitter = emitter === 'moving';
+    const first = emitter === 'moving' ? null : emitter;
+    this.em = emitter === 'moving' ? { count: 0, hasN: false, hasCd: false, hasSize: false } : first;
+    this.makeEmitterBuffers(first?.count ?? 0);
+    if (first && first.count > 0) this.writeEmitter(first);
     this.uni = mk('uniforms', UNIFORM_STRIDE * SLICES, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
-    const bp = this.birthPipeline();
-    const sp = this.stepPipeline();
-    if (collider && spec.collide) this.fieldTex = colliderTexture(device, collider, this.alloc);
+    if (this.collider && spec.collide) {
+      this.fieldTex = colliderTexture(device, this.collider, this.alloc);
+      this.fieldGeom = this.collider;
+    }
     if (shape && spec.shape) {
       if (!this.alloc.createTexture) throw new Error('points-sim: the shape texture needs the app GPU allocator');
-      this.shapeTex = this.alloc.createTexture({ label: 'points-sim shape', size: [shape.width, shape.rows], format: 'rgba32float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
-      device.queue.writeTexture({ texture: this.shapeTex }, shape.texels as unknown as BufferSource, { bytesPerRow: shape.width * 16 }, [shape.width, shape.rows]);
+      this.shapeTex = this.shapeTexture(shape);
     }
     if (slow && spec.slow) this.slowTex = slowTexture(device, slow, this.alloc);
     for (let i = 0; i < SLICES; i++) {
       const u = { binding: 0, resource: { buffer: this.uni, offset: i * UNIFORM_STRIDE, size: UNIFORM_BYTES } };
       const st = [u, { binding: 1, resource: { buffer: this.pos } }, { binding: 2, resource: { buffer: this.vel } }, { binding: 3, resource: { buffer: this.col } }, { binding: 4, resource: { buffer: this.meta } }];
-      this.birthGroups.push(
-        device.createBindGroup({
-          layout: bp.getBindGroupLayout(0),
-          entries: [...st, { binding: 5, resource: { buffer: this.emP } }, { binding: 6, resource: { buffer: this.emN } }, { binding: 7, resource: { buffer: this.emC } }],
-        }),
-      );
-      this.stepGroups.push(device.createBindGroup({ layout: sp.getBindGroupLayout(0), entries: [...st, ...(this.fieldTex ? [{ binding: 8, resource: this.fieldTex.createView() }] : []), ...(this.shapeTex ? [{ binding: 9, resource: this.shapeTex.createView() }] : []), ...(this.slowTex ? [{ binding: 10, resource: this.slowTex.createView() }] : [])] }));
+      this.baseEntries.push(st);
     }
+    this.buildBirthGroups();
+    this.buildStepGroups();
     this.reset();
   }
 
@@ -158,8 +168,137 @@ export class PointsSolver {
     return this.spec.loopSteps ? pipeline(this.device, 'birth-loop', BIRTH_LOOP) : pipeline(this.device, 'birth', BIRTH);
   }
 
+  private makeEmitterBuffers(points: number): void {
+    const mk = (label: string) => this.alloc.create({ label: `points-sim ${label}`, size: Math.max(16, points * 16), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    this.emP = mk('emitter pos');
+    this.emN = mk('emitter normal');
+    this.emC = mk('emitter colour');
+    this.emCap = points;
+  }
+
+  private writeEmitter(e: EmitterData): void {
+    const n = e.count * 4;
+    this.device.queue.writeBuffer(this.emP, 0, e.pos as BufferSource, 0, n);
+    this.device.queue.writeBuffer(this.emN, 0, e.nrm as BufferSource, 0, n);
+    this.device.queue.writeBuffer(this.emC, 0, e.col as BufferSource, 0, n);
+  }
+
+  /** Make room for `points` emitter points; the buffers are only replaced when they are too small. */
+  private growEmitter(points: number): void {
+    if (points <= this.emCap) return;
+    for (const b of [this.emP, this.emN, this.emC]) this.alloc.destroy(b);
+    this.makeEmitterBuffers(2 ** Math.ceil(Math.log2(points)));
+    this.buildBirthGroups();
+  }
+
+  /** Points born from now on come from these (the points alive carry on). Null or empty: see `movingEmitter`. */
+  setEmitter(e: EmitterData | null): void {
+    if (this.gone) return;
+    if (!e || e.count <= 0) {
+      this.em = this.movingEmitter ? { count: 0, hasN: false, hasCd: false, hasSize: false } : null;
+      return;
+    }
+    this.growEmitter(e.count);
+    this.writeEmitter(e);
+    this.em = e;
+  }
+
+  /** The same from points that live on the card: position + size and colour are copied over there, nothing is read back. */
+  setEmitterTextures(count: number, width: number, pos: GPUTexture, col: GPUTexture): void {
+    if (this.gone) return;
+    const rows = Math.ceil(count / width);
+    this.growEmitter(width * rows);
+    const enc = this.device.createCommandEncoder({ label: 'points-sim emitter' });
+    const bytesPerRow = rows > 1 ? width * 16 : undefined;
+    enc.copyTextureToBuffer({ texture: pos }, { buffer: this.emP, bytesPerRow, rowsPerImage: rows }, [width, rows]);
+    enc.copyTextureToBuffer({ texture: col }, { buffer: this.emC, bytesPerRow, rowsPerImage: rows }, [width, rows]);
+    this.device.queue.submit([enc.finish()]);
+    this.em = { count, hasN: false, hasCd: true, hasSize: true };
+  }
+
+  /** Another picture to slow down on, for the steps that follow (only a run made with one). */
+  setSlow(c: SlowData): void {
+    if (this.gone || !this.slowTex || c === this.slow) return;
+    if (c.gw === this.slowTex.width && c.gh === this.slowTex.height) this.device.queue.writeTexture({ texture: this.slowTex }, c.field as unknown as BufferSource, { bytesPerRow: c.gw * 4 }, [c.gw, c.gh]);
+    else {
+      this.drop(this.slowTex);
+      this.slowTex = slowTexture(this.device, c, this.alloc);
+      this.buildStepGroups();
+    }
+    this.slow = c;
+  }
+
+  /** Another shape to be pulled into, for the steps that follow (only a run made with one). Null: no pull until there is one again. */
+  setShape(s: ShapeData | null): void {
+    if (this.gone || !this.shapeTex || !this.shape || s === this.shape) return;
+    if (!s) {
+      this.shape = { ...this.shape, count: 0 };
+      return;
+    }
+    this.shape = s;
+    if (s.width <= this.shapeTex.width && s.rows <= this.shapeTex.height) this.writeShape(this.shapeTex, s);
+    else {
+      this.drop(this.shapeTex);
+      this.shapeTex = this.shapeTexture(s);
+      this.buildStepGroups();
+    }
+  }
+
+  private shapeTexture(s: ShapeData): GPUTexture {
+    const tex = this.alloc.createTexture!({ label: 'points-sim shape', size: [s.width, s.rows], format: 'rgba32float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+    this.writeShape(tex, s);
+    return tex;
+  }
+
+  private writeShape(tex: GPUTexture, s: ShapeData): void {
+    this.device.queue.writeTexture({ texture: tex }, s.texels as unknown as BufferSource, { bytesPerRow: s.width * 16 }, [s.width, s.rows]);
+  }
+
+  private drop(tex: GPUTexture): void {
+    if (this.alloc.destroyTexture) this.alloc.destroyTexture(tex);
+    else tex.destroy();
+  }
+
+  private buildBirthGroups(): void {
+    const bp = this.birthPipeline();
+    this.birthGroups.length = 0;
+    for (const st of this.baseEntries) this.birthGroups.push(this.device.createBindGroup({ layout: bp.getBindGroupLayout(0), entries: [...st, { binding: 5, resource: { buffer: this.emP } }, { binding: 6, resource: { buffer: this.emN } }, { binding: 7, resource: { buffer: this.emC } }] }));
+  }
+
+  private buildStepGroups(): void {
+    // a moving wall has no field until the first `setPicture`
+    if (this.movingWall && this.spec.collide && !this.fieldTex) return;
+    const sp = this.stepPipeline();
+    this.stepGroups.length = 0;
+    for (const st of this.baseEntries) {
+      this.stepGroups.push(this.device.createBindGroup({ layout: sp.getBindGroupLayout(0), entries: [...st, ...(this.fieldTex ? [{ binding: 8, resource: this.fieldTex.createView() }] : []), ...(this.shapeTex ? [{ binding: 9, resource: this.shapeTex.createView() }] : []), ...(this.slowTex ? [{ binding: 10, resource: this.slowTex.createView() }] : [])] }));
+    }
+  }
+
+  /**
+   * A moving wall only: take the shape of this picture for the steps that follow. The field is built on the card, and only when the picture
+   * is another one than last time (`force` for a live source). No picture: the last shape stays (none yet: no wall).
+   */
+  setPicture(image: ImageValue | null, force = false): void {
+    if (this.gone || !this.movingWall || !this.spec.collide) return;
+    if (image && image === this.lastPicture && !force) return;
+    if (!image && this.fieldTex) return;
+    this.builder ??= new GpuField(this.device, this.alloc);
+    // nothing there yet: a small empty picture, which gives a field that is far from any wall everywhere
+    let empty: GPUTexture | null = null;
+    if (!image) empty = this.alloc.createTexture!({ label: 'points-sim no picture', size: [4, 4], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING });
+    const made = this.builder.build(image ?? { texture: empty!, width: 4, height: 4 });
+    if (empty) this.alloc.destroyTexture!(empty);
+    this.lastPicture = image;
+    this.fieldGeom = made.geom;
+    if (made.texture !== this.fieldTex) {
+      this.fieldTex = made.texture;
+      this.buildStepGroups();
+    }
+  }
+
   private stepPipeline(): GPUComputePipeline {
-    const solid = !!this.collider && this.spec.collide;
+    const solid = (!!this.collider || this.movingWall) && this.spec.collide;
     const shape = !!this.shape && this.spec.shape;
     const slow = !!this.slow && this.spec.slow;
     const loop = !!this.spec.loopSteps;
@@ -175,7 +314,7 @@ export class PointsSolver {
     this.step = 0;
     if (this.spec.born === 'start') {
       const count = Math.min(this.spec.maxPoints, Math.max(0, Math.round(this.spec.amount)));
-      if (count > 0) {
+      if (count > 0 && !(this.movingEmitter && !this.em?.count)) {
         this.writeSlice(0, 0, 0, count, 1);
         const enc2 = this.device.createCommandEncoder({ label: 'points-sim birth' });
         this.recordBirth(enc2, 0);
@@ -205,7 +344,7 @@ export class PointsSolver {
     set(6, s.lifeSpread, s.speed, s.randomSpeed, s.size);
     set(7, s.color[0], s.color[1], s.color[2], s.color[3]);
     set(8, s.fountain[0], s.floorY + 0.02, s.fountain[1], s.fountain[2]);
-    const e = this.emitter;
+    const e = this.em;
     const flags = (e && s.inherit && e.hasCd ? 1 : 0) | (e && s.inherit && e.hasSize ? 2 : 0) | (e && e.hasN ? 4 : 0);
     const q = (o + 9 * 4);
     u[q] = this.cap;
@@ -217,7 +356,7 @@ export class PointsSolver {
     u[r + 1] = s.born === 'rate' ? 1 : 0;
     u[r + 2] = flags;
     u[r + 3] = loop ? loop.base : 0;
-    const c = this.fieldTex ? this.collider : null;
+    const c = this.fieldTex ? this.fieldGeom : null;
     set(11, c ? c.cell : 1, Math.max(0, s.thickness), Math.max(0, Math.min(1, s.grip)), s.leave ? 1 : 0);
     set(12, c ? c.gw : 1, c ? c.gh : 1, c ? c.halfW : 1, c ? c.halfH : 1);
     const pull = this.shapeTex && this.pullAt ? Math.max(0, Math.min(1, this.pullAt(i))) : 0;
@@ -256,8 +395,11 @@ export class PointsSolver {
         const i = this.step + j;
         let a = 0;
         let b = 0;
-        if (this.spec.loopSteps) ({ a, b } = loopStep(this.spec, i));
-        else if (this.spec.born === 'rate') [a, b] = birthWindow(this.spec, i);
+        // a followed source with nothing in it yet gives no births (in either way of counting them)
+        if (!(this.movingEmitter && !this.em?.count)) {
+          if (this.spec.loopSteps) ({ a, b } = loopStep(this.spec, i));
+          else if (this.spec.born === 'rate') [a, b] = birthWindow(this.spec, i);
+        }
         this.writeSlice(j, i, a, b, 0);
         if (b > a) this.recordBirth(enc, j);
         const pass = enc.beginComputePass({ label: 'points-sim step' });
@@ -381,6 +523,10 @@ export class PointsSolver {
   dispose(): void {
     if (this.gone) return;
     this.gone = true;
+    if (this.builder) {
+      this.builder.dispose();
+      this.fieldTex = null;
+    }
     if (this.fieldTex) {
       if (this.alloc.destroyTexture) this.alloc.destroyTexture(this.fieldTex);
       else this.fieldTex.destroy();

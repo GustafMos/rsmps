@@ -202,5 +202,8 @@ export function shapeFrom(e: EmitterData | null): ShapeData | null {
   return { count: e.count, width, rows, texels };
 }
 
+/** What a followed shape starts as, before its first points arrive: no pull. */
+export const NO_SHAPE: ShapeData = { count: 0, width: 1, rows: 1, texels: new Float32Array(4) };
+
 /** Spring stiffness (per second) for a Snap setting: 1 = quick, firm settle; 0 = lazy. Critically damped, so no wobble. */
 export const shapeOmega = (snap: number): number => 6 + 18 * Math.max(0, Math.min(1, snap));

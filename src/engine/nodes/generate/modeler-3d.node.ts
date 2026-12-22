@@ -152,7 +152,7 @@ export default defineNode({
       ],
       hint: 'Auto is flat (crisp facets) while Smooth is 0 and soft once Smooth is turned up.',
     },
-    baseColor: { type: 'color', default: [0.35, 0.6, 0.95, 1], label: 'Color', perPixel: true, hint: 'Wire a picture here to wrap it around the shape, like a Material color map.' },
+    baseColor: { type: 'color', default: [0.35, 0.6, 0.95, 1], label: 'Color', perPixel: true, hint: 'Wire a picture here to wrap it around the shape, like a Material color map. Not used while a Material is wired in.' },
     wireframe: { type: 'bool', default: false, label: 'Show edges', hint: 'Draws the edges of every face on top of the shape.' },
     wireColor: { type: 'color', default: [0, 0, 0, 0.6], label: 'Edge color', visibleIf: (p) => p.wireframe === true },
     posX: { type: 'number', default: 0, min: -20, max: 20, step: 0.01, scrubSpan: 8, label: 'Move X', group: 'Object', hint: 'Scene units. Wire a number here to move it.' },
@@ -215,7 +215,7 @@ export default defineNode({
     const pic = ctx.colorMaps?.baseColor;
     const mat = withPictureColor(ctx.in.material, pic);
     // vertex normals do the shading (flat shapes have their own vertices per face); the Color param colours the whole mesh
-    const draw: ModelDrawParams = { ...p, autoFit: false, shading: 'smooth', colorMode: 'override', nearestTexture: false, backFaces: false, baseColor: pic ? [1, 1, 1, p.baseColor[3] ?? 1] : p.baseColor };
+    const draw: ModelDrawParams = { ...p, autoFit: false, shading: 'smooth', colorMode: 'override', nearestTexture: false, backFaces: false, baseColor: mat ? [1, 1, 1, p.baseColor[3] ?? 1] : p.baseColor };
     const image = await renderModelData(ctx, draw, size, ctx.in.camera, src, null, null, mat);
     // 3D Model: the same mesh (Smooth applied), placed as the picture places it (literal coordinates, no fitting)
     const model = ctx.wants('model') ? modelValue(src.model.triangleCount ? [namedPart(modelPart(src.model, draw, ctx.time, mat), 'Model')] : []) : null;

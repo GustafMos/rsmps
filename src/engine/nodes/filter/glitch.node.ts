@@ -2,6 +2,7 @@ import { defineNode } from '../../define';
 import { withArtGrid } from '../../lib/art-grid';
 import { loopFrame } from '../../lib/fx-util';
 import { frozenGlitch, glitchAt, type GlitchEvent, type GlitchTimelineParams } from '../../lib/glitch-timeline';
+import { liveDelayParam } from '../../lib/live-delay';
 
 /** Look presets: a preset overrides the controls it lists (lengths are in unit pixels). Choose Custom to use every control as set. */
 const PRESETS: Record<string, Record<string, number>> = {
@@ -202,6 +203,7 @@ export default defineNode({
     blockMult: { advanced: true, type: 'number', default: 1, min: 1, max: 32, softMax: 8, step: 1, integer: true, label: 'Pixels per block', group: 'Size', hint: 'Block size times this number. With a wired Pixel size, 3 makes every block 3 art pixels wide, so blocks stay on the pixel grid.' },
     shift: { advanced: true, type: 'number', default: 110, min: 0, max: 800, softMax: 300, step: 1, unit: 'px', label: 'Shift', group: 'Size', hint: 'How far slices slide.' },
     split: { advanced: true, type: 'number', default: 14, min: 0, max: 100, softMax: 40, step: 0.5, unit: 'px', label: 'Split', group: 'Size', hint: 'How far the color channels kick apart.' },
+    liveDelay: liveDelayParam,
   },
   summary: (p) => (p.preset !== 'custom' ? p.preset : `${p.rate}/s${p.freeze ? ' · frozen' : ''}`),
   async render(ctx) {
@@ -239,7 +241,7 @@ export default defineNode({
     if (useStutter || useTear) {
       const target = useStutter ? ev.start - ev.back : frame - ev.lag;
       const wrapped = ((target % total) + total) % total;
-      older = await ctx.pull('image', { seconds: wrapped / fps });
+      older = await ctx.pull('image', { seconds: wrapped / fps, liveBy: p.liveDelay });
     }
     const stutter = useStutter && older ? 1 : 0;
     const tear = useTear && older ? s[6] : 0;

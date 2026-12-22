@@ -187,6 +187,20 @@ also proves the WGSL is valid.
   with duration `length`, so speed also shortens the loop. A saved Loop Group without `loopHold` means off; read its settings with `loopSettingsOf`.
 - Cache keys carry `loopLength` next to `duration` only when it is set (`fullKey`, `structSig`), so old keys are unchanged.
 - `ctx.pull(input, { seconds })` re-evaluates an input at another time (echo, retime, loop cross-fade).
+  While a preview PLAYS, such a pull of something that is not a live source is answered from the pictures that node was already drawn at
+  (its history) when it holds exactly that frame for the graph as it is now (`Engine.exactKey`: everything upstream, frame, item); a frame it
+  does not hold is drawn once and kept, so playback shows what the export will. `Engine.playbackHistory = 'nearest'` (tests, benchmarks) shows
+  the kept picture at or before the frame instead. A live source has no past to draw: its history is read by `ctx.pull(input, { seconds, liveBy })`:
+  'pictures' (default) counts the pictures drawn, 'clock' takes the newest one drawn at least that long (project time) ago. A node that looks back
+  in time and does not hold moments adds the `liveDelay` setting (`lib/live-delay.ts`) and passes it as `liveBy`.
+- **Held live pictures.** A live tracker (`createLiveTracker`) is some pictures behind, so it asks for the live sources wired into it to be shown
+  that late: `ctx.holdLive(input, tracker.lag(path))`, on every render (`lib/live-hold.ts` `runHeld`; setting `holdPicture`, on by default). The
+  engine keeps the source's results (in the live-history rings) and answers with the one from that many pictures ago, from the next evaluation on,
+  everywhere the source is shown; an ask not repeated for 30 evaluations is forgotten. A tracker's picture input is flagged `freshLive`:
+  `ctx.in` is the held picture (draw outputs from it), `ctx.newest(input)` the newest (look for things in it), evaluated in a `fresh` scope.
+  `ctx.liveHeld(input)` says how far behind the shown picture is, and the tracker takes the finished result found nearest to it. One job runs at
+  a time, so a finder that takes k pictures has a result for every k-th one only: the others are up to k - 1 off (not k to 2k - 1 as without the
+  hold). Never in 'final' quality, and only at the present.
 - Batch: the graph runs once per item. `media-in` picks its asset by `ctx.item.index`. Nodes never
   see lists of images.
 - Proxy: during playback the engine may run at reduced resolution. Nodes need do nothing: sources

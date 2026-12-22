@@ -4,6 +4,7 @@ import { COPY_COMMON_WGSL, MAX_SLICES, rad } from '../../lib/copy-wgsl';
 import { snapMultiple, snapNote, wholeCycles } from '../../lib/loop-snap';
 import { wrapSeconds } from '../../lib/util-time';
 import type { ImageValue } from '../../types';
+import { liveDelayParam } from '../../lib/live-delay';
 import { isPerSecond, rateClock } from '../../lib/rate-clock';
 
 /**
@@ -331,6 +332,7 @@ export default defineNode({
     },
     timeSlices: { advanced: true, type: 'number', default: 1, min: 1, max: MAX_SLICES, softMax: MAX_SLICES, step: 1, integer: true, label: 'Time slices', hint: '1 = every copy shows the same moment. More: copies cycle through that many different moments of the clip (copy 0 now, copy 1 a little earlier, ...). Costs one extra evaluation of the input per slice, not per copy.', group: 'Time offset' },
     timeStep: { advanced: true, type: 'number', perFrame: 'count', default: 4, min: -240, max: 240, step: 1, integer: true, label: 'Slice spacing', hint: 'In frames.', group: 'Time offset', visibleIf: (p) => (p.timeSlices as number) > 1 },
+    liveDelay: { ...liveDelayParam, visibleIf: (p) => (p.timeSlices as number) > 1 },
   },
   summary: (p, _wired, clock) => {
     const a = arrayLoop(p, !!clock?.loop);
@@ -427,7 +429,7 @@ export default defineNode({
       for (let k = 1; k < slices; k++) {
         const target = seconds - (k * p.timeStep) / fps;
         const at = loop ? wrapSeconds(target, duration, fps) : Math.max(0, target);
-        frames.push((await ctx.pull('image', { seconds: at })) ?? src);
+        frames.push((await ctx.pull('image', { seconds: at, liveBy: p.liveDelay })) ?? src);
       }
       for (let k = 0; k < MAX_SLICES; k++) textures[`s${k}`] = frames[Math.min(k, slices - 1)];
     }

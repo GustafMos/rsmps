@@ -3,12 +3,14 @@
  * the stored (Cache simulation) frames are the live ones.
  */
 import { afterAll, describe, expect, it } from 'vitest';
+import { defineNode } from '../define';
 import { addNode, connect, createGraph } from '../graph';
 import { harness, LOOP_SEAM_OK, testGpu } from '../testing';
 import type { GraphDoc, ImageValue, ModelValue, PointsValue, ProcessCtx } from '../types';
-import { pointsOnCpu } from './points-gpu';
+import { gpuPointsTextures, pointsOnCpu } from './points-gpu';
 import { runPointsCache } from './points-sim/cache';
 import { PointsSimRun, clearPointsRuns } from './points-sim/run';
+import { PackedPlayer } from './points-sim/solver';
 import { dissolveAt, warmSteps } from './points-sim/spec';
 import { specOf } from '../nodes/points/simulate-points.node';
 import { GasRun, clearGasRuns, gasSeam } from './gas/sim';
@@ -175,6 +177,98 @@ describe('loop seam: Simulate Points', () => {
       }
       run.dispose();
     }
+  });
+});
+
+describe('loop seam: Simulate Points with a picture that moves', () => {
+  /** A white bar that slides to the right all loop long, so the end of the loop does not meet its start. */
+  const bar = defineNode({
+    id: 'test-seam-bar',
+    title: 'bar',
+    category: 'input',
+    description: 'a bar that moves',
+    inputs: {},
+    outputs: { image: { type: 'image' } },
+    params: {},
+    render: (ctx) => ({
+      image: ctx.gpu.pass({
+        label: 'test-seam-bar',
+        size: ctx.canvas,
+        uniforms: { shift: 0.35 * ctx.time.seconds },
+        wgsl: 'fn fx(uv: vec2f, px: vec2f) -> vec4f { let x = uv.x - u.shift; return select(vec4f(0.0), vec4f(1.0), x > 0.05 && x < 0.45 && uv.y > 0.5 && uv.y < 0.58); }',
+      }),
+    }),
+  });
+
+  it('a fountain over a moving Bump into picture is not periodic but dissolves: no jump, play = scrub, cache = live', { timeout: 900_000 }, async () => {
+    const t = await harness([bar]);
+    clearPointsRuns(t.gpu.device);
+    const params = { maxPoints: 2000, rate: 1500, life: 1.5, size: 0.06, swirl: 1.2, swirlChange: 1 };
+    const build = (seam: 'blend' | 'restart') => {
+      const base = createGraph('t');
+      let g: GraphDoc = { ...base, project: { ...base.project, width: 96, height: 96, referenceSide: 96, fps: FPS, duration: L / FPS, loop: true } };
+      for (const [id, type, p] of [['pic', 'test-seam-bar', {}], ['n', 'simulate-points', { ...params, loopSeam: seam }], ['d', 'draw-points', {}]] as const) {
+        const a = addNode(g, t.registry, type, undefined, p);
+        a.node.id = id;
+        g = a.graph;
+      }
+      g = connect(g, t.registry, { node: 'pic', port: 'image' }, { node: 'n', port: 'collide' });
+      return connect(g, t.registry, { node: 'n', port: 'points' }, { node: 'd', port: 'points' });
+    };
+    const graph = build('blend');
+    const at = async (g: GraphDoc, f: number) => {
+      const c = await pointsOnCpu(t.gpu.facade(), (await t.evalGraph(g, 'n', { seconds: f / FPS, port: 'points' })) as PointsValue);
+      return { P: c.P, size: c.attrs.size.data as Float32Array };
+    };
+    const seam = async (g: GraphDoc) => {
+      const pix: Uint8ClampedArray[] = [];
+      for (let f = 0; f < L; f++) pix.push((await t.pixels((await t.evalGraph(g, 'd', { seconds: f / FPS, port: 'image' })) as ImageValue)).data);
+      const steps = pix.map((p, i) => p.reduce((s, v, j) => s + Math.abs(v - pix[(i + 1) % L][j]), 0) / p.length);
+      return { wrap: steps[L - 1], max: Math.max(...steps.slice(0, L - 1)) };
+    };
+    const blend = await seam(graph);
+    expect(blend.wrap).toBeLessThan(blend.max * LOOP_SEAM_OK);
+    clearPointsRuns(t.gpu.device);
+    t.engine.clear();
+    const restart = await seam(build('restart'));
+    expect(blend.wrap).toBeLessThan(restart.wrap);
+
+    clearPointsRuns(t.gpu.device);
+    t.engine.clear();
+    const played: Awaited<ReturnType<typeof at>>[] = [];
+    for (let f = 0; f < L; f++) played[f] = await at(graph, f);
+    // after the wrap (from the copy of frame 0) and from cold
+    for (const f of [L, L + 20]) expect(same((await at(graph, f)).P, played[f - L].P), `wrap ${f}`).toBe(true);
+    clearPointsRuns(t.gpu.device);
+    t.engine.clear();
+    // (20 first: one preview render steps at most 48 frames of a changing picture)
+    for (const f of [20, L - 5, 0]) expect(same((await at(graph, f)).P, played[f].P), `scrub ${f}`).toBe(true);
+
+    // the cache job decides the same: its frames are the live ones
+    const chunks: Uint32Array[] = [];
+    const job = {
+      frames: L,
+      fps: FPS,
+      gpu: { device: t.gpu.device, read: (img: ImageValue, straight?: boolean) => t.gpu.read(img, straight) },
+      yield: async () => {},
+      progress: () => {},
+      store: { array: (_n: string, a: Uint32Array) => void chunks.push(a) },
+      pull: async (name: string, when: { frame: number }) => {
+        const r = name === 'collide' ? await t.engine.evaluate({ graph, node: 'pic', seconds: when.frame / FPS, quality: 'final' }) : null;
+        return { value: r?.value ?? null, varies: r?.varies, release: () => {} };
+      },
+    } as unknown as ProcessCtx;
+    await runPointsCache(job, specOf({ ...params, loopSeam: 'blend' }, FPS, false, false, false, L), 'sig', L);
+    const player = new PackedPlayer(t.gpu.device, params.maxPoints);
+    const tex = t.gpu.scoped(() => gpuPointsTextures(t.gpu.facade(), params.maxPoints, false));
+    for (const f of [0, 20, L - 7, L - 1]) {
+      player.show(chunks[0], f * params.maxPoints * 3, tex);
+      const back = await pointsOnCpu(t.gpu.facade(), { kind: 'points', count: params.maxPoints, P: new Float32Array(0), attrs: {}, gpu: tex });
+      let worst = 0;
+      for (let i = 0; i < params.maxPoints; i++) if (played[f].size[i] > 0) for (let c = 0; c < 3; c++) worst = Math.max(worst, Math.abs(back.P[i * 3 + c] - played[f].P[i * 3 + c]));
+      expect(worst, `frame ${f}`).toBeLessThan(0.005);
+    }
+    player.dispose();
   });
 });
 

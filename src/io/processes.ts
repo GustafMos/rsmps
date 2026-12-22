@@ -858,6 +858,7 @@ export class ProcessRuntime implements ProcessApi {
         });
         const handle: ProcessPull = {
           value: res.value,
+          ...(res.varies ? { varies: true } : {}),
           errors: res.errors,
           release: () => {
             if (open.delete(handle)) gate.drop(res);
@@ -872,6 +873,7 @@ export class ProcessRuntime implements ProcessApi {
         const res = await gate.evaluateHeld({ graph: liveGraph(), node: nodeId, port: output, seconds, item: at?.item === undefined ? item : Math.min(Math.max(0, Math.floor(at.item)), itemCount - 1), itemCount, proxy: at?.proxy ?? 1, quality: at?.quality ?? 'final' });
         const handle: ProcessPull = {
           value: res.value,
+          ...(res.varies ? { varies: true } : {}),
           errors: res.errors,
           release: () => {
             if (open.delete(handle)) gate.drop(res);

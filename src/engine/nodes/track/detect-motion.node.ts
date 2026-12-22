@@ -3,6 +3,7 @@ import { DETECT_PARAMS } from '../../lib/track-core';
 import { regionsFromStrengthLive } from '../../lib/track-detect';
 import { wrapSeconds } from '../../lib/util-time';
 import { gaussianBlur } from '../filter/blur.node';
+import { liveDelayParam } from '../../lib/live-delay';
 
 export default defineNode({
   id: 'detect-motion',
@@ -34,6 +35,7 @@ export default defineNode({
     label: { type: 'string', default: 'motion', label: 'Label' },
     ...DETECT_PARAMS,
     mergeDistance: { ...DETECT_PARAMS.mergeDistance, default: 0.1 },
+    liveDelay: liveDelayParam,
   },
   summary: (p) => `vs ${p.frames} frame${p.frames === 1 ? '' : 's'} ago · > ${p.threshold}`,
   async render(ctx) {
@@ -43,7 +45,7 @@ export default defineNode({
     let target = seconds - dt;
     if (loop) target = wrapSeconds(target, duration, fps);
     else if (target < -1e-6) target = seconds + dt; // first frames: compare with the future instead of nothing
-    const past = await ctx.pull('image', { seconds: Math.max(0, target) });
+    const past = await ctx.pull('image', { seconds: Math.max(0, target), liveBy: p.liveDelay });
     const cur = gaussianBlur(ctx.gpu, ctx.in.image, p.blur);
     const prev = past && past.width === ctx.in.image.width && past.height === ctx.in.image.height ? gaussianBlur(ctx.gpu, past, p.blur) : cur;
     const mask = ctx.gpu.passMask({

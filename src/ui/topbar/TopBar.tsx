@@ -27,6 +27,7 @@ import { hasWhatsNew, openWhatsNew, whatsNewLabel } from '../whats-new/open';
 import { OlderChip } from '../upgrade/UpgradeDialog';
 import './topbar.css';
 import '../scan/scan.css';
+import { IMPORT_EDIT_LIST_LABEL, pickEditList } from '../dialogs/openEditList';
 
 export function TopBar() {
   const app = useApp();
@@ -76,6 +77,7 @@ export function TopBar() {
     { label: 'New from template…', onClick: () => openFeature('templates') },
     { label: 'Open file in a new tab…', onClick: open, shortcut: 'Ctrl+O' },
     { label: 'Import files…', onClick: () => pickAndImportFiles(app), shortcut: 'Ctrl+I' },
+    { label: IMPORT_EDIT_LIST_LABEL, onClick: () => pickEditList(app) },
     { label: 'Save…', onClick: save, shortcut: 'Ctrl+S' },
     { sep: true },
     { label: 'Presets…', onClick: () => ed.openDialog('presets') },

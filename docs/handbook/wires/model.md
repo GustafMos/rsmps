@@ -12,7 +12,7 @@ A real 3D model made of meshes.
 
 A wire joins an output to an input of the same type. Sockets are colored by type, and the app refuses a wire that does not fit.
 
-## Nodes that make 3d model (34)
+## Nodes that make 3d model (35)
 
 - [Copies Along Path](../nodes/copies-path.md)
 - [Tube Along Path](../nodes/tube-path.md)
@@ -38,6 +38,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [3D Object](../nodes/object-3d.md)
 - [Decal](../nodes/picture-on-surface.md)
 - [Scatter on Surface](../nodes/scatter-surface.md)
+- [Jelly 3D](../nodes/jelly-3d.md)
 - [Noise Deform 3D](../nodes/lumpy-3d.md)
 - [Sculpt 3D](../nodes/sculpt-3d.md)
 - [Smooth 3D](../nodes/smooth-3d.md)
@@ -49,7 +50,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Surface from Points](../nodes/surface-from-points.md)
 - [Mesh Warp 3D](../nodes/mesh-warp-3d.md)
 
-## Nodes that take 3d model (24)
+## Nodes that take 3d model (25)
 
 - [Copies Along Path](../nodes/copies-path.md)
 - [Explosion 3D](../nodes/explosion-3d.md)
@@ -65,6 +66,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Projector Camera](../nodes/projector-camera.md)
 - [Scatter on Surface](../nodes/scatter-surface.md)
 - [3D Scene](../nodes/scene-3d.md)
+- [Jelly 3D](../nodes/jelly-3d.md)
 - [Noise Deform 3D](../nodes/lumpy-3d.md)
 - [Sculpt 3D](../nodes/sculpt-3d.md)
 - [Smooth 3D](../nodes/smooth-3d.md)

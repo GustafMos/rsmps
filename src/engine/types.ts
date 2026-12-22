@@ -500,6 +500,8 @@ export interface MaterialValue {
   model: 'lambert' | 'soft' | 'pbr' | 'glass' | 'toon' | 'emissive' | 'hologram' | 'matcap' | 'wire';
   /** Set only by withPictureColor(null, picture): no Material was wired, the part just carries a picture. 3D Scene draws it with its plain shading and the picture as texture. */
   pictureOnly?: true;
+  /** Glass that hides what stands behind it in the 3D Scene's normal picture (the Material's See-through is off: projects from before it). */
+  solidGlass?: true;
   /** Structure flags that select the generated shader. */
   flags: { clay: boolean; triplanar: boolean; emission: boolean; rim: boolean; sky: boolean; envAmbient: boolean };
   base: [number, number, number];
@@ -932,6 +934,11 @@ export interface InputDef {
    * nodes are edited. `required` on a lazy input means "must be wired".
    */
   lazy?: boolean;
+  /**
+   * A tracker's picture input. While its live source is held back (`ctx.holdLive`), `ctx.in` holds the held picture (what is shown: draw
+   * the outputs from it) and `ctx.newest(input)` the newest one (look for things in it). The same picture while nothing is held.
+   */
+  freshLive?: true;
   /**
    * With `lazy`: a live source upstream (webcam, screen...) is stamped with a new tick on every frame so its picture is never served from
    * the cache. That makes a lazy input's identity change every frame and the node re-render. `freezeLive` leaves the tick out of the identity: the
@@ -1370,7 +1377,7 @@ export interface NodeGpu {
   scratch(size: number, usage: number, label?: string, opts?: { clear?: boolean }): GPUBuffer;
   releaseScratch(buffer: GPUBuffer): void;
   /** Pooled, tracked texture for attachments (multisampled colour, depth). Give it back with `releaseScratchTexture`. */
-  scratchTexture(desc: { width: number; height: number; format: GPUTextureFormat; usage: number; sampleCount?: number; layers?: number; label?: string }): GPUTexture;
+  scratchTexture(desc: { width: number; height: number; format: GPUTextureFormat; usage: number; sampleCount?: number; layers?: number; mips?: number; label?: string }): GPUTexture;
   /**
    * Resample any number of pictures into the layers of one texture array of `width` x `height` (layer k = images[k]); pass it in `textures` and the
    * pass declares it as `texture_2d_array<f32>`: `textureSampleLevel(name, smp, uv, layer, 0.0)`. One binding however many pictures. Give it back with
@@ -1654,9 +1661,10 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
    * `wire` picks one wire of a `multi` input (0 = the first, in wire order; default 0): a lazy multi input is how an editing
    * node evaluates only the sources it actually shows. The result is only valid during this render call.
    * `duration` / `loop`: what everything upstream sees as the project length and loop setting (`time.duration`, `time.phase`, `time.loop`), for a node that gives its input a loop of its own (Repeat). Default: the project's own.
+   * `liveBy`: on a live source, how far back is measured: 'pictures' (default) counts the pictures drawn, 'clock' the seconds between them (lib/live-delay.ts).
    * `fractional`: keep sub-frame time (for motion blur); default rounds to the nearest frame. Upstream nodes still see a whole `time.frame`, but `time.seconds` and `time.phase` are fractional, so animation moves smoothly between frames.
    */
-  pull<K extends keyof I>(input: K, at?: { seconds?: number; wire?: number; proxy?: number; fractional?: boolean; duration?: number; loop?: boolean }): Promise<SocketValueMap[I[K]['type']] | null>;
+  pull<K extends keyof I>(input: K, at?: { seconds?: number; wire?: number; proxy?: number; fractional?: boolean; duration?: number; loop?: boolean; liveBy?: string }): Promise<SocketValueMap[I[K]['type']] | null>;
   /**
    * The project canvas (width, height, unit) as it is at an absolute proxy factor (1 = full resolution), using the engine's own rounding.
    * With `pull(input, { proxy })`: `proxy` evaluates the input as if the whole evaluation ran at that factor (sources decode that small, lengths
@@ -1676,6 +1684,14 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
    * address). False when the input is not wired. Only about the node's own inputs.
    */
   inputIsLive(input: keyof I): boolean;
+  /** The newest picture of a `freshLive` input (`ctx.in` holds the held one). A lazy one is pulled by this call. */
+  newest(input: keyof I): Promise<unknown>;
+  /** Ask that the live sources wired into this input are answered `pictures` behind, from the next evaluation on. Ask on every render; an ask not repeated is forgotten. */
+  holdLive(input: keyof I, pictures: number): void;
+  /** How many pictures behind the live sources of this input really are in this evaluation (0 when none is held). */
+  liveHeld(input: keyof I): number;
+  /** Counts evaluations: the same number twice is the same picture. */
+  readonly pictureNumber: number;
   /**
    * The process state of every process node (AI Depth, Camera Tracker, ...) upstream of an input: state plus identity of the stored result
    * (`ProcessStatus.key`, never raw progress). `inputSignature` carries no process state, so a node that keeps something it pulled (Freeze into
@@ -1851,6 +1867,8 @@ export interface ProcessGpu {
 
 export interface ProcessPull {
   value: Value | null;
+  /** What was pulled changes with time (as `RenderCtx.inputVaries`). Absent when it is still, or when the host does not say. */
+  varies?: boolean;
   errors: Map<string, string>;
   /** Give the picture back. Always call it (the scheduler also does when the job ends). */
   release(): void;

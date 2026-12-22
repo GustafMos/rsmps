@@ -70,3 +70,20 @@
 .rs-dlg__field { display: flex; flex-direction: column; gap: 4px; margin-top: var(--s-2); font-size: var(--fs-sm); color: var(--text-dim); }
 .rs-dlg__field .rs-input { width: 100%; min-height: var(--ctl-h); }
 ul.rs-dlg__list { margin: var(--s-2) 0 0; padding-left: 18px; font-size: var(--fs-sm); }
+
+/* Import edit list. */
+.rs-eli { display: flex; flex-direction: column; gap: var(--s-3); }
+.rs-eli__title { font-weight: 600; overflow-wrap: anywhere; }
+.rs-eli__sum { color: var(--text-dim); font-size: var(--fs-sm); margin-top: 2px; }
+.rs-eli__rate { max-width: 220px; }
+.rs-eli__files { list-style: none; margin: 0; padding: 0; max-height: 34vh; overflow-y: auto; border: 1px solid var(--line); background: var(--bg-1); flex: none; }
+.rs-eli__files li { display: flex; align-items: center; gap: var(--s-2); min-height: 32px; padding: 0 var(--s-2); border-bottom: 1px solid var(--line); font-size: var(--fs-sm); }
+.rs-eli__files li:last-child { border-bottom: 0; }
+.rs-eli__mark { width: 14px; flex: none; display: inline-flex; color: var(--ok); }
+.rs-eli__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-eli__state { max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-dim); }
+.rs-eli__files li.is-missing { color: var(--text-dim); }
+.rs-eli__add { align-self: flex-start; }
+.rs-eli__notes { margin: var(--s-1) 0 0; padding-left: 18px; color: var(--text-dim); font-size: var(--fs-sm); line-height: 1.6; }
+html[data-touch] .rs-eli__add, html[data-touch] .rs-eli__tick label { min-height: 40px; }
+html[data-touch] .rs-eli__go { min-height: 40px; }

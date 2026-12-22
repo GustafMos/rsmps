@@ -40,6 +40,9 @@ export function slowFromPixels(data: Uint8ClampedArray, width: number, height: n
   return { gw, gh, cell: block * unit, halfW: PICTURE_WIDTH / 2, halfH: (height * unit) / 2, field };
 }
 
+/** What a followed picture starts as, before its first one arrives: black everywhere, with a frame so large that nothing leaves it. */
+export const NO_SLOW: SlowData = { gw: 1, gh: 1, cell: 1, halfW: 1e9, halfH: 1e9, field: new Float32Array(1) };
+
 const kept = new WeakMap<object, Promise<SlowData>>();
 
 /** The brightness grid of a picture, built once per picture value (reads it back from the card). */

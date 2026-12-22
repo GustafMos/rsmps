@@ -2,6 +2,7 @@ import { defineNode } from '../../define';
 import { FLOW_DEFAULTS, flowBetween, pullFrameAbs } from '../../lib/optical-flow';
 import { blendImages, mod } from '../../lib/util-time';
 import type { ImageValue, NodeGpu } from '../../types';
+import { liveDelayParam } from '../../lib/live-delay';
 
 /**
  * Largest difference (0..1) of `a` against `b` and against `c`, looked for on a 16x16 grid of 4x4 taps. Cheap: one tiny pass and ONE 1 KB read
@@ -120,6 +121,7 @@ export default defineNode({
       hint: 'How many in-between moments are averaged. More is smoother but each one re-renders everything wired in, so it gets slower. If fast movement shows stripes, raise it.',
       visibleIf: (p) => p.method !== 'vectors',
     },
+    liveDelay: { ...liveDelayParam, visibleIf: (p) => p.method !== 'exact' },
   },
   summary: (p) => `${p.shutter}° · ${p.method === 'exact' ? 'in-between moments' : p.method === 'vectors' ? 'measured motion' : 'automatic'}`,
   async render(ctx) {
@@ -182,7 +184,7 @@ export default defineNode({
 
     // Motion vectors.
     const opts = { scale: FLOW_DEFAULTS.scale, levels: FLOW_DEFAULTS.levels, iterations: FLOW_DEFAULTS.iterations, window: FLOW_DEFAULTS.window, fixedWindow: true };
-    const before = await pullFrameAbs(ctx as never, 'image', ctx.time.frame - 1, src);
+    const before = await pullFrameAbs(ctx as never, 'image', ctx.time.frame - 1, src, p.liveDelay);
     if (!before) return { image: src };
     const flow = flowBetween(gpu, src, before, null, opts);
     const out = gpu.pass({

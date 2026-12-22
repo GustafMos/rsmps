@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import { createLiveTracker, type LiveTracker } from '../../lib/live-detect';
+import { HOLD_PARAM, runHeld } from '../../lib/live-hold';
 import { gridLong, readGrid } from '../../lib/track-grid';
 import { FACE_CAPTURE_MESSAGES, FACE_CAPTURE_MODEL, getFaceCaptureService } from '../../lib/face-capture-bridge';
 import { FACE_DOTS, FACE_LINES, FACE_MESH_POINTS, createFaceSmoother, scaleExpressions, type FaceSmoother } from '../../lib/face-capture';
@@ -67,7 +68,7 @@ export default defineNode({
     needs: [{ input: 'image', hint: 'The video or live camera to look for a face in.' }],
     seeAlso: ['character-3d', 'body-pose', 'camera-in'],
   },
-  inputs: { image: { type: 'image', required: true, label: 'Video or camera' } },
+  inputs: { image: { type: 'image', required: true, freshLive: true, label: 'Video or camera' } },
   outputs: {
     face: { type: 'face', label: 'Face' },
     image: { type: 'image', label: 'Picture with face outline' },
@@ -82,6 +83,7 @@ export default defineNode({
     lineSoftness: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Soft lines', group: 'Drawing', hint: 'Makes the edges of the lines soft and blurry. 0 is crisp. This is only how the lines look; it does not change the tracking.' },
     strength: { type: 'number', default: 1, min: 0, max: 2, step: 0.01, label: 'Strength', group: 'Expressions', hint: 'Makes every expression bigger (above 1) or smaller (below 1). Use more if the character\'s face looks too calm.' },
     minConfidence: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Min confidence', group: 'Advanced', hint: 'How sure the finder must be that it sees a face. Raise it if it finds faces that are not there; lower it if it misses real ones.' },
+    holdPicture: HOLD_PARAM,
   },
   summary: (p, wired) => {
     if (wired && !wired.has('image')) return 'Wire a video or camera into Video or camera';
@@ -96,16 +98,16 @@ export default defineNode({
     const service = getFaceCaptureService();
     if (service) {
       const timeMs = ctx.time.seconds * 1000;
-      faces = await trackerFor(service).run(key, {
+      faces = await runHeld(ctx, p.holdPicture, trackerFor(service), key, img, (pic) => ({
         timeMs,
         exact: ctx.quality === 'final',
         job: async (live) => {
           // The picture is shrunk and its read-back started right here, before anything is awaited: the frame may end while the finder works.
-          const grid = readGrid({ gpu: ctx.gpu, src: img, long: gridLong(FACE_CAPTURE_MODEL.long, live), label: 'face-capture-grid', user: key, seconds: ctx.time.seconds });
+          const grid = readGrid({ gpu: ctx.gpu, src: pic, long: gridLong(FACE_CAPTURE_MODEL.long, live), label: 'face-capture-grid', user: key, seconds: ctx.time.seconds });
           const [rgba, engine] = await Promise.all([grid.rgba, service.open()]); // a readable error here shows on the node
           return engine.detect(rgba, grid.width, grid.height, timeMs, key, { max: p.faces, minConfidence: p.minConfidence });
         },
-      });
+      }));
     }
     faces = smootherFor(key)
       .apply(faces, ctx.time.seconds, p.smoothing)

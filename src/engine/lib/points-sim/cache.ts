@@ -3,10 +3,11 @@
  * (position and size as half floats, colour as 8 bit), in pieces of about 24 MB. Playing from it needs no simulation and the
  * camera stays free. Half floats keep about 3 digits: fine for dots, but a cached frame is not bit for bit the live one.
  */
-import type { NodeGpu, ProcessCtx, ProcessView } from '../../types';
+import { uncountedAlloc } from '../../gpu/gpu';
+import type { ImageValue, NodeGpu, PointsValue, ProcessCtx, ProcessPull, ProcessView } from '../../types';
 import { colliderFrom, type ColliderData } from './collider';
-import { emitterFrom } from './emitter';
-import { slowFrom, type SlowData } from './slow';
+import { emitterFrom, giveEmitter } from './emitter';
+import { NO_SLOW, slowFrom, type SlowData } from './slow';
 import { PackedPlayer, PointsSolver, slotLayout, type PointsGpuTextures, type PointsSnapshot, type SimAlloc } from './solver';
 import { dissolveAt, specSignature, warmSteps, type PointsSimSpec } from './spec';
 
@@ -47,45 +48,94 @@ export async function runPointsCache(job: ProcessCtx, spec0: PointsSimSpec, sig:
       `This cache would take about ${Math.round(l.total / 1048576)} MB (${frames} frames of ${spec.maxPoints.toLocaleString('en-US')} points), more than the ${Math.round(POINTS_CACHE_MAX_BYTES / 1048576)} MB limit. Use fewer Max points or a shorter project.`,
     );
   }
-  let emitter = null;
+  /**
+   * A source that changes is another result on the next frame (the engine keeps one per frame); a still one is the same result. Round a loop
+   * the engine's own word (`varies`) counts too, as in the live node: it also finds a source that only changes later.
+   */
+  const movesAfter = async (name: string, got: ProcessPull) => {
+    if (loopFrames > 0 && got.varies) return true;
+    const first = got.value;
+    if (!first || frames <= 1) return false;
+    const next = await job.pull(name, { frame: 1, quality: 'final' });
+    const moves = next.value !== first;
+    next.release();
+    return moves;
+  };
+  let emitter: Awaited<ReturnType<typeof emitterFrom>> | 'moving' = null;
   const pulled = await job.pull('points', { frame: 0, quality: 'final' });
   try {
-    emitter = await emitterFrom(job.gpu as unknown as NodeGpu, (pulled.value as never) ?? null);
+    if (await movesAfter('points', pulled)) emitter = 'moving';
+    else emitter = await emitterFrom(job.gpu as unknown as NodeGpu, (pulled.value as never) ?? null);
   } finally {
     pulled.release();
   }
-  let collider: ColliderData | null = null;
+  const pictureOf = (v: unknown) => (v && (v as { kind?: string }).kind === 'image' ? (v as ImageValue) : null);
+  let collider: ColliderData | 'moving' | null = null;
   {
     const pic = await job.pull('collide', { frame: 0, quality: 'final' });
     try {
-      if (pic.value && (pic.value as { kind?: string }).kind === 'image') collider = await colliderFrom(job.gpu, pic.value as never);
+      const first = pictureOf(pic.value);
+      if (await movesAfter('collide', pic)) collider = 'moving';
+      else if (first) collider = await colliderFrom(job.gpu, first);
     } finally {
       pic.release();
     }
   }
   let slow: SlowData | null = null;
+  let slowMoves = false;
   {
     const pic = await job.pull('slow', { frame: 0, quality: 'final' });
     try {
-      if (pic.value && (pic.value as { kind?: string }).kind === 'image') slow = await slowFrom(job.gpu, pic.value as never);
+      slowMoves = await movesAfter('slow', pic);
+      if (slowMoves) slow = NO_SLOW;
+      else if (pictureOf(pic.value)) slow = await slowFrom(job.gpu, pictureOf(pic.value)!);
     } finally {
       pic.release();
     }
   }
   if (collider) spec = { ...spec, collide: true };
   spec = { ...spec, slow: !!slow };
-  const solver = new PointsSolver(job.gpu.device, spec, emitter, slow || collider ? countedAlloc(job.gpu as unknown as NodeGpu) : undefined, collider, null, slow);
+  // With a wired input that changes frame L is not frame 0, so the fountain cannot be periodic (the live node decides the same).
+  if (spec.loopSteps && (emitter === 'moving' || collider === 'moving' || slowMoves)) {
+    const { loopSteps: _, ...plain } = spec;
+    spec = plain;
+  }
+  // a job's `gpu` may only offer the device and reading back: then the textures are not counted
+  const counted = typeof (job.gpu as Partial<NodeGpu>).createTexture === 'function';
+  const solver = new PointsSolver(job.gpu.device, spec, emitter, counted ? countedAlloc(job.gpu as unknown as NodeGpu) : uncountedAlloc(job.gpu.device), collider, null, slow);
+  /** What changes: hand the solver that of frame `f`, step, give it back. */
+  const advanceAt = async (f: number, steps: number, born = false) => {
+    const held: Array<() => void> = [];
+    const at = async (name: string) => {
+      const got = await job.pull(name, { frame: f, quality: 'final' });
+      held.push(got.release);
+      return got.value;
+    };
+    try {
+      if (collider === 'moving') solver.setPicture(pictureOf(await at('collide')));
+      if (emitter === 'moving') await giveEmitter(solver, job.gpu as unknown as NodeGpu, ((await at('points')) as PointsValue | null) ?? null);
+      if (slowMoves) {
+        const pic = pictureOf(await at('slow'));
+        if (pic) solver.setSlow(await slowFrom(job.gpu, pic));
+      }
+      // "All at the start" is born by the reset, which needs the points first
+      if (born && emitter === 'moving') solver.reset();
+      await solver.advance(steps);
+    } finally {
+      for (const release of held) release();
+    }
+  };
   // a set-up that is not periodic dissolves into frame 0 at the end of the loop: keep a copy of it
   const dissolves = loopFrames > 0 && !spec.loopSteps;
   let zero: PointsSnapshot | null = null;
   try {
-    await solver.advance(warmSteps(spec));
+    await advanceAt(0, warmSteps(spec), true);
     let chunk = new Uint32Array(Math.min(l.perChunk, frames) * cap * 3);
     let inChunk = 0;
     let ci = 0;
     for (let f = 0; f < frames; f++) {
       await job.yield();
-      if (f > 0) await solver.advance(Math.max(1, spec.substeps));
+      if (f > 0) await advanceAt(f, Math.max(1, spec.substeps));
       if (f === 0 && dissolves) zero = solver.snapshot(true);
       const u = zero ? dissolveAt(spec, loopFrames, f) : 0;
       if (u > 0) solver.dissolve(zero!, u);
