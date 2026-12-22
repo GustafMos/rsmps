@@ -245,7 +245,7 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
       },
     },
     async (a: Record<string, unknown>) => {
-      const r = await makeScene(ctx, a as unknown as SceneInput, { measure: picture?.measure, ...(opts.allowFiles ? { read: (path: string) => readFile(resolve(path), 'utf8') } : {}) });
+      const r = await makeScene(ctx, a as unknown as SceneInput, { measure: picture?.measure, remember: opts.allowFiles, ...(opts.allowFiles ? { read: (path: string) => readFile(resolve(path), 'utf8') } : {}) });
       if (!r.ok) return text(`NOT MADE:\n${r.errors.join('\n')}`, true);
       let out = r.text;
       let saved = false;

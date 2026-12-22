@@ -208,6 +208,8 @@ export interface SceneOptions {
   measure?: (graph: GraphDoc, nodes: readonly string[]) => Promise<Map<string, ModelPart[]>>;
   /** Reads a saved .scene.json for "change" (absent: this server does not read files). */
   read?: (path: string) => Promise<string>;
+  /** false on a shared (hosted) server: nothing is kept between requests, so one person's scene is never another's "last". */
+  remember?: boolean;
 }
 
 /** The last request made in this process, for "change": "last". */
@@ -216,7 +218,7 @@ let last: SceneInput | null = null;
 async function withChange(input: SceneInput, opts: SceneOptions): Promise<SceneInput | { error: string }> {
   if (input.change === undefined) return input;
   const { change, ...patch } = input;
-  let base: unknown = last;
+  let base: unknown = opts.remember === false ? null : last;
   if (change !== 'last') {
     if (!opts.read) return { error: 'change: this server does not read files; send the whole request (or "last" on a local server)' };
     const path = change.replace(/(\.rsmps)?(\.scene)?\.json$/i, '') + '.scene.json';
@@ -236,7 +238,7 @@ export async function makeScene(ctx: ToolCtx, given: SceneInput, opts: SceneOpti
   const made = isPlain(input) && Object.keys(input.parts ?? {}).length ? await makePlain(ctx, input) : await makeFull(ctx, input, opts);
   if (made.ok) {
     const { save_to: _, picture: __, ...request } = input;
-    last = request;
+    if (opts.remember !== false) last = request;
     made.request = request;
   }
   return made;
