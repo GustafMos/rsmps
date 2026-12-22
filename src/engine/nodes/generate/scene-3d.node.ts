@@ -187,6 +187,20 @@ export default defineNode({
       ],
       visibleIf: (p) => !raytraced(p),
     },
+    reflections: {
+      type: 'enum',
+      default: 'floor',
+      absent: 'off', // scenes saved before this setting keep their floors as they were
+      label: 'Reflections',
+      group: 'Lighting',
+      options: [
+        { value: 'off', label: 'Off' },
+        { value: 'floor', label: 'Flat floor, water' },
+      ],
+      aka: ['mirror', 'wet', 'puddle', 'glossy floor', 'water reflection', 'planar', 'shiny ground'],
+      hint: 'The largest flat, glossy surface mirrors what stands on it: a polished floor, a wet street, a sea. Its Material decides: plastic or metal with Roughness under 0.45.',
+      visibleIf: (p) => !raytraced(p),
+    },
     fireShadows: { type: 'bool', default: true, label: 'Fire shadows', group: 'Lighting', hint: 'Things near a fire in the scene throw flickering shadows away from it. Has no effect without a fire.', visibleIf: (p) => !raytraced(p) },
     ...GROUND_PARAMS,
     groundSoftness: { ...GROUND_PARAMS.groundSoftness, hint: 'Sharp to very soft edge. With Raytraced: Shadow softness under Lighting sets it.', visibleIf: (p) => p.groundShadow === true && !raytraced(p) },
@@ -229,6 +243,7 @@ export default defineNode({
       raytraced: rt,
       rtPasses: ctx.quality === 'final' ? rtRenderSamples(p) : rtViewSamples(p),
       aa: aaPlan(p.antialiasing, ctx.quality),
+      reflections: !rt && p.reflections === 'floor',
     });
     const wantsDepth = ctx.wants('depth');
     let image = r.image;

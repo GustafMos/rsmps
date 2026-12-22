@@ -335,6 +335,8 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
   const scene = addNode(b, 'scene', 'scene-3d', {
     shadows: true,
     shadowDetail: 'sharp',
+    // a flat glossy floor, a wet ground or a sea mirrors what stands on it (nothing happens without one)
+    reflections: 'floor',
     ...(input.raytraced ? { raytraced: true } : { contactShading: 0.5, skyLight: 'matched' }),
     ...(input.ambient !== undefined ? { ambient: clamp(input.ambient, 0, 1) } : {}),
     ...(sun?.strength !== undefined ? { sun: clamp(sun.strength, 0, 1) } : {}),

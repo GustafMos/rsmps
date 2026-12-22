@@ -159,5 +159,5 @@ function seaMaterial(sky: { top: Rgb; horizon: Rgb }): MaterialValue {
 
 /** The sea as one part of a 3D Model wire. */
 export function seaPart(o: SeaOptions): ModelPart {
-  return { name: 'Water', mesh: seaMesh(o), matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], material: seaMaterial(o.sky), shading: 'smooth' };
+  return { name: 'Water', sea: { ripples: 0, size: o.waves.size * 0.05, windDeg: o.waves.windDeg, phase: o.phase, cycles: 0 }, mesh: seaMesh(o), matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], material: seaMaterial(o.sky), shading: 'smooth' };
 }

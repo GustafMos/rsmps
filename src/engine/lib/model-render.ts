@@ -13,6 +13,7 @@ import { drawStreaks, renderLiquid } from './liquid/render';
 import { encodeFireLights, renderGas } from './gas/render';
 import { addLampAir } from './lamp-air';
 import { contactShade } from './contact-shade';
+import { findMirror, MIRROR_WGSL, mirroredCamera, mirroredParts, mirrorSeen, withMips } from './scene-mirror';
 import { AA_FAST, averaged, encodeLinearResolve, MAP_GRAD_WGSL, Mips, patchWgsl, sharpen, shiftedCamera, signature, withFilteredMaps, type AaPlan } from './scene-aa';
 import { SPEC_AA_WGSL, withSpecularAA } from './specular-aa';
 import { shadowRegion, snapToTexel } from './shadow-region';
@@ -199,6 +200,7 @@ struct Frame {
   dfC: vec4f,       // morph, melt, explode, low-fi grid (cells across the screen, 0 = off)
   dfFlags: vec4f,   // x: bit set of the compiled-in features (0 = no deform at all); yzw: Scale X / Y / Z (0 = none)
   objc: vec4f,      // object centre in the world (xyz) and object scale (w): the object-space frame of materials
+  mirror: vec4f,    // Reflections (lib/scene-mirror.ts): 0 off / 1 surfaces mirror / 2 the mirrored view, plane height, tolerance, picture levels
 };
 // One entry per drawn copy of a mesh (GPU instancing): the part's own matrices, tint and shading. A single model is a list of one.
 // info: colour mode (0 model, 1 tint, 2 override), shading (0 smooth, 1 flat, 2 unlit), catcher (1 = draws only shadow and fire light), 0
@@ -550,7 +552,7 @@ fn addLamps(col: vec3f, base: vec3f, fl: FireLit) -> vec3f {
 }
 @group(1) @binding(0) var<uniform> mt: Mat;
 @group(1) @binding(1) var baseTex: texture_2d<f32>;
-
+${MIRROR_WGSL}
 struct VIn { @location(0) pos: vec3f, @location(1) nrm: vec3f, @location(2) uv: vec2f, @location(3) col: vec4f };
 struct VOut {
   @builtin(position) clip: vec4f,
@@ -727,6 +729,7 @@ fn toonLit(diff: f32) -> f32 {
   let du1 = dpdx(i.uv); let du2 = dpdy(i.uv);
   let dn1 = dpdx(i.wnrm); let dn2 = dpdy(i.wnrm);
   gSpecVar = fr.opts.w * (dot(dn1, dn1) + dot(dn2, dn2));
+  if (mirrorCut(i.wpos)) { discard; }
   var base = mt.color * i.col;
   if (mt.info.z > 0.5) {
     var t = textureSampleLevel(baseTex, smpLinear, i.uv, 0.0);
@@ -818,6 +821,7 @@ function getPipelines(device: GPUDevice, gpu: NodeGpu): Promise<Pipelines> {
           { binding: 11, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
           { binding: 12, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'depth', viewDimension: '2d-array' } },
           { binding: 13, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'depth' } },
+          { binding: 14, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
         ],
       });
       const matLayout = device.createBindGroupLayout({
@@ -938,6 +942,7 @@ const FS_MATERIAL = /* wgsl */ `
   let du1 = dpdx(i.uv); let du2 = dpdy(i.uv);
   let dn1 = dpdx(i.wnrm); let dn2 = dpdy(i.wnrm);
   gSpecVar = fr.opts.w * (dot(dn1, dn1) + dot(dn2, dn2));
+  if (mirrorCut(i.wpos)) { discard; }
   var base = mt.color * i.col;
   if (mt.info.z > 0.5) {
     var t = textureSampleLevel(baseTex, smpLinear, i.uv, 0.0);
@@ -981,7 +986,11 @@ const FS_MATERIAL = /* wgsl */ `
   var fl = fireLight(i.wpos, n, V);
   fl.ls *= gLamp.a;
   let a = clamp(base.a * s.a, 0.0, 1.0);
-  return vec4f(addLamps(clamp(s.rgb + base.rgb * (vec3f(1.0) - exp(-fl.d)) + fl.s * (0.5 * fr.shade.x), vec3f(0.0), vec3f(1.0)), gLamp.rgb, fl) * a, a);
+  var rgb = addLamps(clamp(s.rgb + base.rgb * (vec3f(1.0) - exp(-fl.d)) + fl.s * (0.5 * fr.shade.x), vec3f(0.0), vec3f(1.0)), gLamp.rgb, fl);
+  if ((u32(ins.info.w) & 1u) != 0u && fr.mirror.x > 0.5 && abs(i.wpos.y - fr.mirror.y) <= fr.mirror.z && n.y > 0.5) {
+    rgb = mirrorOver(rgb, gLamp.rgb, mirrorNormal(n, pl, nl), V, i.clip.xy / mb.v[11].zw, mirrorRough(pl, nl), clamp(u.mA.y, 0.0, 1.0));
+  }
+  return vec4f(rgb * a, a);
 }
 `;
 
@@ -1034,6 +1043,24 @@ const MAX_MATERIAL_PIPES = 12;
 /** Number of material pipelines created so far (tests: a slider must not add one). */
 export const modelMaterialDebug = { pipelines: 0 };
 
+/** The roughness and the bumped normal of a Material at this point, for its mirroring (the same maps `matShade` reads). */
+function mirrorSurfaceWgsl(m: MaterialValue): string {
+  const rough = m.maps.roughnessMap ? 'clamp(u.mA.x * luma(tri_matRough(pl, nl).rgb) * 2.0, 0.03, 1.0)' : 'clamp(u.mA.x, 0.03, 1.0)';
+  // on a level surface the picture's x / y lie along the world's x / z
+  const bump = m.maps.normalMap
+    ? `var t = vec3f(0.0);
+  if (gMeshUv.z > 0.5) {
+    let tm = tap_matNormal(matUV(vec2f(gMeshUv.x, -gMeshUv.y))).rgb * 2.0 - 1.0;
+    t = gMeshT * tm.x + gMeshB * tm.y;
+  } else {
+    let tm = tap_matNormal(matUV(vec2f(pl.x, ${m.flags.triplanar ? 'pl.z' : '-pl.y'}))).rgb * 2.0 - 1.0;
+    t = vec3f(tm.x, 0.0, tm.y);
+  }
+  return normalize(n + t * u.mF.z);`
+    : 'return n;';
+  return `\nfn mirrorRough(pl: vec3f, nl: vec3f) -> f32 { return ${rough}; }\nfn mirrorNormal(n: vec3f, pl: vec3f, nl: vec3f) -> vec3f {\n  ${bump}\n}\n`;
+}
+
 /** One pipeline pair per material STRUCTURE (model + wired pictures + flags): every slider is a uniform, so moving one compiles nothing. */
 function getMaterialPipelines(device: GPUDevice, m: MaterialValue, base: Pipelines, sky = false, through = false): Promise<MaterialPipes> {
   let byKey = materialPipes.get(device);
@@ -1047,7 +1074,7 @@ function getMaterialPipelines(device: GPUDevice, m: MaterialValue, base: Pipelin
   }
   p = (async () => {
     modelMaterialDebug.pipelines++;
-    const module = device.createShaderModule({ label: 'model-3d material ' + key, code: SHADER + withFilteredMaps(withSpecularAA(sky ? skyMaterialWgsl(materialRasterWgsl(m, 2, true, through)) : materialRasterWgsl(m, 2, true, through))) + (through ? FS_GLASS : FS_MATERIAL) });
+    const module = device.createShaderModule({ label: 'model-3d material ' + key, code: SHADER + withFilteredMaps(withSpecularAA(sky ? skyMaterialWgsl(materialRasterWgsl(m, 2, true, through)) : materialRasterWgsl(m, 2, true, through))) + mirrorSurfaceWgsl(m) + (through ? FS_GLASS : FS_MATERIAL) });
     const info = await module.getCompilationInfo();
     const errors = info.messages.filter((e) => e.type === 'error');
     if (errors.length) throw new Error('model-3d material shader failed to compile: ' + errors.map((e) => 'line ' + e.lineNum + ': ' + e.message).join('; '));
@@ -1427,6 +1454,8 @@ function frameArray(f: {
   tint: number[]; mode: number; nearest: boolean; wireColor: number[]; deform: number[]; objc: number[]; sunOff?: number;
   /** Antialiasing: filtered pictures, specular. Left out = neither. */
   aa?: [number, number];
+  /** Reflections: mode, plane height, tolerance, levels of the mirrored picture. Left out = none. */
+  mirror?: [number, number, number, number];
 }): Float32Array<ArrayBuffer> {
   const { basis, cam, W, H } = f;
   const short = Math.min(W, H);
@@ -1446,6 +1475,7 @@ function frameArray(f: {
     ...f.wireColor,
     ...f.deform,
     ...f.objc,
+    ...(f.mirror ?? [0, 0, 0, 0]),
   ]);
 }
 
@@ -1453,13 +1483,14 @@ const IDENTITY16 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 /** One `Inst` of the shader: model matrix, rotation matrix, tint, then (colour mode, shading, 0, 0). */
 const INST_FLOATS = 40;
 const INST_BYTES = INST_FLOATS * 4;
-function writeInstance(dst: Float32Array, at: number, modelM: number[], rotM: number[], tint: number[], mode: number, shading: number, catcher = 0): void {
+function writeInstance(dst: Float32Array, at: number, modelM: number[], rotM: number[], tint: number[], mode: number, shading: number, catcher = 0, mirrors = 0): void {
   dst.set(modelM, at);
   dst.set(rotM, at + 16);
   dst.set(tint, at + 32);
   dst[at + 36] = mode;
   dst[at + 37] = shading;
   dst[at + 38] = catcher;
+  dst[at + 39] = mirrors;
 }
 /** Parts of one mesh, Material and shading that are drawn together with one instanced draw per triangle group. */
 interface SceneGroup {
@@ -1596,6 +1627,7 @@ export async function renderModel(
       { binding: 11, resource: gpu.view(pl.noSmoke) },
       { binding: 12, resource: gpu.view(pl.dummyCube) },
       { binding: 13, resource: gpu.view(pl.dummyDepth) },
+      { binding: 14, resource: gpu.view(pl.white) },
     ],
   });
   const temp: GPUBuffer[] = [frameBuf, instBuf];
@@ -1820,6 +1852,10 @@ export interface PartsOptions {
   raytraced?: boolean;
   /** Passes of a raytraced picture (16 / 64 / 256). */
   rtPasses?: number;
+  /** "Reflections": the largest flat glossy surface mirrors what stands on it (lib/scene-mirror.ts). Left out = not one more pass. */
+  reflections?: boolean;
+  /** Internal: this is the mirrored view, cut at this plane. */
+  mirrorClip?: { height: number; tolerance: number };
   /** "Light in the air", 0..1: the glow of the lamps is added along the view ray (lib/lamp-air.ts). 0 or left out = not one more pass. */
   air?: number;
 }
@@ -2465,6 +2501,21 @@ async function renderModelPartsBase(
     textures.push(row);
   }
 
+  // Reflections: the scene once more from under the mirroring surface, at half size, before this picture's own uploads
+  let mirror = opts.reflections && !lightView ? findMirror(solids, partBox) : null;
+  if (mirror && !mirrorSeen(cam, mirror)) mirror = null;
+  let mirrorTex: GPUTexture | null = null;
+  if (mirror) {
+    const seen = mirroredParts(allParts, mirror, partBox);
+    const half = { width: Math.max(1, Math.ceil(W / 2)), height: Math.max(1, Math.ceil(H / 2)), unit: size.unit ?? 1 };
+    const view = await renderModelPartsBase(ctx, p, half, mirroredCamera(cam, mirror.height), seen, {
+      sky, shadows: opts.shadows, shadowSoftness: opts.shadowSoftness, fireShadows: opts.fireShadows, skyMatched: opts.skyMatched,
+      mirrorClip: { height: mirror.height, tolerance: mirror.tolerance },
+    });
+    mirrorTex = withMips(gpu, view.image);
+    gpu.recycle(view.image);
+  }
+
   // ---- from here on nothing awaits: upload, write, encode and submit in one run, so nobody can free or rewrite what the pass uses ----
   const keys = sceneGroups.map(({ q }) => {
     if (!q.mesh.liveKey) return q.mesh as object;
@@ -2593,6 +2644,7 @@ async function renderModelPartsBase(
     sunOff: 1 - Math.min(1, Math.max(0, p.sun ?? 1)),
     // several views averaged filter by themselves: their pictures are read half as blurred
     aa: [improved ? (opts.aaView && !opts.aaView.specular ? 0.5 : 1) : 0, specular ? 1 : 0],
+    mirror: opts.mirrorClip ? [2, opts.mirrorClip.height, opts.mirrorClip.tolerance, 0] : mirrorTex ? [1, mirror!.height, mirror!.tolerance, mirrorTex.mipLevelCount - 1] : undefined,
   });
   const frameBuf = gpu.scratch(frame.byteLength, GPUBufferUsage.UNIFORM, 'model-3d scene frame');
   device.queue.writeBuffer(frameBuf, 0, frame);
@@ -2715,6 +2767,7 @@ async function renderModelPartsBase(
         { binding: 11, resource: gpu.view(!shadowPass && smokeImg ? smokeImg.texture : pl.noSmoke) },
         { binding: 12, resource: gpu.view(!shadowPass && fireCube ? fireCube : pl.dummyCube) },
         { binding: 13, resource: gpu.view(!shadowPass && nearTex ? nearTex : pl.dummyDepth) },
+        { binding: 14, resource: !shadowPass && mirrorTex ? mirrorTex.createView() : gpu.view(pl.white) },
       ],
     });
 
@@ -2792,7 +2845,7 @@ async function renderModelPartsBase(
           color = mode === 0 ? [v[0], v[1], v[2], 1] : [color[0] * v[0], color[1] * v[1], color[2] * v[2], color[3]];
           mode = mode || 1;
         }
-        writeInstance(data, k * INST_FLOATS, q.matrix, rotationOf(q.matrix), color, mode, { smooth: 0, flat: 1, unlit: 2 }[q.shading ?? 'smooth'], q.catcher ? 1 : 0);
+        writeInstance(data, k * INST_FLOATS, q.matrix, rotationOf(q.matrix), color, mode, { smooth: 0, flat: 1, unlit: 2 }[q.shading ?? 'smooth'], q.catcher ? 1 : 0, mirror?.members.has(q) ? 1 : 0);
       });
       const ibuf = gpu.scratch(bytes, GPUBufferUsage.STORAGE, 'model-3d instances');
       device.queue.writeBuffer(ibuf, 0, data);
