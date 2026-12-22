@@ -6,10 +6,10 @@ Whatever is in front of the camera turns to smoke that rises and drifts, lit so 
 
 ## How to use
 
-1. Add it. A head made of smoke already rises; drag Turn to look at it from the side.
+1. Add it. A head made of smoke already rises; drag Turn to walk all the way round it.
 2. Right-click your camera or video and pick "Turn into smoke". Or wire Live Depth into Depth.
 3. Move Farthest up until only you are left. Wire Person Mask into Only here to be exact.
-4. Set Light direction so the face has shadows, then Wind and Wind direction.
+4. Set Light direction so the face has shadows (180 puts the light behind, so the smoke glows), then Wind.
 
 ## In more detail
 
@@ -23,15 +23,18 @@ Turns what a depth map sees into 3D smoke, live. A person looks as if made of sm
 - **Turn**: Walk the camera around the smoke. 0 is the view of the picture. Starts at 0 degrees. Goes from -180 to 180.
 - **Wind**: How hard the wind carries the smoke. 0 is still air. Starts at 0. Goes from 0 to 2.
 - **Wind direction**: 0 blows to the right, 90 away from the camera, 180 to the left, -90 toward the camera. Starts at 0 degrees. Goes from -180 to 180.
-- **Light direction**: Where the light comes from: 0 from the camera, -90 from the left, 90 from the right. Starts at -55 degrees. Goes from -180 to 180.
+- **Light direction**: Where the light comes from: 0 from the camera, -90 from the left, 90 from the right, 180 from behind (the smoke glows). Starts at -55 degrees. Goes from -180 to 180.
 - **Light height**: Above 0 lights from above, below 0 from underneath. Starts at 30 degrees. Goes from -90 to 90.
 - **Light color**: A color, starting at #fff2e0.
 - **Ambient light**: Light from everywhere. Lower gives deeper shadows. Starts at 0.16. Goes from 0 to 1.
+- **Glow through** _(advanced)_: How much light comes through the smoke when the light is behind it. Starts at 0.7. Goes from 0 to 1.
+- **Shadows** _(advanced)_: How much the smoke shades itself. 0 lets the light go everywhere. Starts at 1. Goes from 0 to 3.
 - **Tilt** _(advanced)_: Look from above (over 0) or below. Starts at 0 degrees. Goes from -80 to 80.
 - **Zoom** _(advanced)_: Starts at 1. Goes from 0.3 to 3.
 - **Use a camera** _(advanced)_: Show a socket where you wire a 3D Camera. It then replaces Turn, Tilt and Zoom. A switch, off to start with.
 - **Relief** _(advanced)_: How deep the depth map is in 3D. Starts at 0.6. Goes from 0 to 2.
-- **Thickness** _(advanced)_: Some smoke starts a little behind the surface, so it is not paper thin from the side. Starts at 0.3. Goes from 0 to 1.
+- **Thickness** _(advanced)_: How deep the smoke is behind the surface. 0.3 is about as deep as a head. Starts at 0.3. Goes from 0 to 1.
+- **Back** _(advanced)_: A depth map only sees the front. Rounded makes up a smooth back; Open leaves a thin shell. Choices: Rounded; Open. Starts as Rounded.
 - **Rise** _(advanced)_: How fast the smoke goes up. Starts at 1. Goes from 0 to 3.
 - **Swirl** _(advanced)_: How much it curls as it drifts away. 0 is smooth. Starts at 1. Goes from 0 to 3.
 - **Life** _(advanced)_: How long smoke lasts. Short keeps the face sharp, long leaves trails. Starts at 1.2 seconds. Goes from 0.2 to 4.

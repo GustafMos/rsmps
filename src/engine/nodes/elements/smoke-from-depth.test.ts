@@ -10,25 +10,26 @@ import type { ImageValue } from '../../types';
 const W = 128;
 const H = 128;
 
-const depthAt = (x: number, y: number, cx: number) => {
+const depthAt = (x: number, y: number, cx: number, bump = 0.19) => {
   const u = (x + 0.5) / W;
   const v = (y + 0.5) / H;
   if (Math.hypot(u - cx, v - 0.55) >= 0.25) return 0.1;
   const b = Math.hypot(u - cx, v - 0.55) / 0.11;
-  return 0.8 + (b < 1 ? 0.19 * Math.sqrt(1 - b * b) : 0);
+  return 0.8 + (b < 1 ? bump * Math.sqrt(1 - b * b) : 0);
 };
 
 let h: Harness;
 
 async function rig(params: Record<string, unknown>, opts: { mask?: boolean } = {}) {
   h ??= await harness();
-  const grey = (cx: number) =>
+  const grey = (cx: number, bump?: number) =>
     h.fromFn(W, H, (x, y) => {
-      const d = Math.round(depthAt(x, y, cx) * 255);
+      const d = Math.round(depthAt(x, y, cx, bump) * 255);
       return [d, d, d, 255];
     });
   const a = h.source(grey(0.5));
   const b = h.source(grey(0.68));
+  const flat = h.source(grey(0.5, 0)); // the same disc without its bump
   const m = h.source(h.fromFn(W, H, (x) => (x < W / 2 ? [255, 255, 255, 255] : [0, 0, 0, 255])));
   let g = createGraph('t');
   g.project = { ...g.project, width: W, height: H, referenceSide: H, fps: 30, duration: 20, loop: false };
@@ -36,12 +37,13 @@ async function rig(params: Record<string, unknown>, opts: { mask?: boolean } = {
   const srcA = addNode(smoke.graph, h.registry, a, { x: 0, y: 0 });
   const srcB = addNode(srcA.graph, h.registry, b, { x: 0, y: 0 });
   const srcM = addNode(srcB.graph, h.registry, m, { x: 0, y: 0 });
-  const graphs = [srcA.node.id, srcB.node.id].map((src) => {
-    let out = connect(srcM.graph, h.registry, { node: src, port: 'out' }, { node: smoke.node.id, port: 'depth' });
+  const srcF = addNode(srcM.graph, h.registry, flat, { x: 0, y: 0 });
+  const graphs = [srcA.node.id, srcB.node.id, srcF.node.id].map((src) => {
+    let out = connect(srcF.graph, h.registry, { node: src, port: 'out' }, { node: smoke.node.id, port: 'depth' });
     if (opts.mask) out = connect(out, h.registry, { node: srcM.node.id, port: 'out' }, { node: smoke.node.id, port: 'mask' });
     return out;
   });
-  return async (frame: number, which: 0 | 1 = 0) => {
+  return async (frame: number, which: 0 | 1 | 2 = 0) => {
     const out = (await h.evalGraph(graphs[which], smoke.node.id, { seconds: frame / 30, port: 'image' })) as ImageValue;
     return h.pixels(out);
   };
@@ -54,6 +56,47 @@ const sum = (p: Pix, x0: number, x1: number, y0: number, y1: number, ch = 3) => 
   return s;
 };
 const mean = (p: Pix, x0: number, x1: number, y0: number, y1: number, ch = 3) => sum(p, x0, x1, y0, y1, ch) / (Math.round((x1 - x0) * W) * Math.round((y1 - y0) * H));
+/** Mean red and alpha in a ring round the middle of the disc (radii in picture widths; the disc's is 0.25). */
+const ring = (p: Pix, r0: number, r1: number, ch = 0) => {
+  let s = 0;
+  let n = 0;
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const r = Math.hypot((x + 0.5) / W - 0.5, (y + 0.5) / H - 0.55);
+      if (r < r0 || r >= r1) continue;
+      s += p.at(x, y)[ch];
+      n++;
+    }
+  return s / n;
+};
+/** High-pass energy (each pixel against its four neighbours) over the mean, on the flat of the disc: sand is high, smoke low. */
+const grain = (p: Pix) => {
+  let e = 0;
+  let m = 0;
+  let n = 0;
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const r = Math.hypot((x + 0.5) / W - 0.5, (y + 0.5) / H - 0.55);
+      if (r < 0.13 || r > 0.2) continue;
+      const hp = p.at(x, y)[0] - (p.at(x - 1, y)[0] + p.at(x + 1, y)[0] + p.at(x, y - 1)[0] + p.at(x, y + 1)[0]) / 4;
+      e += hp * hp;
+      m += p.at(x, y)[0];
+      n++;
+    }
+  return Math.sqrt(e / n) / (m / n);
+};
+/** Columns the smoke covers. */
+const width = (p: Pix) => {
+  let lo = W;
+  let hi = 0;
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++)
+      if (p.at(x, y)[3] > 40) {
+        lo = Math.min(lo, x);
+        hi = Math.max(hi, x);
+      }
+  return hi - lo;
+};
 /** Alpha-weighted centre and spread of the smoke, 0..1 of the picture. */
 const shape = (p: Pix) => {
   let s = 0;
@@ -133,9 +176,49 @@ describe('Depth Smoke', () => {
     await fresh();
     const a = shape(await (await rig(still))(3));
     await fresh();
-    const b = shape(await (await rig({ ...still, turn: 60, relief: 1.2 }))(3));
+    // Back: Open, the shell alone: with the rounded back the disc is a ball and hardly narrows
+    const b = shape(await (await rig({ ...still, turn: 60, relief: 1.2, back: 'open' }))(3));
     expect(a.x).toBeCloseTo(0.5, 1);
     expect(b.spread).toBeLessThan(a.spread * 0.85);
+  });
+
+  const shot = async (params: Record<string, unknown>, which: 0 | 2 = 0) => {
+    await fresh();
+    return (await rig({ ...still, lightHeight: 0, ...params }))(8, which);
+  };
+
+  it('light behind: a glowing rim round a darker middle, and not dark all over', async () => {
+    const side = await shot({ lightDir: -75, background: 'black' });
+    const back = await shot({ lightDir: 180, background: 'black' });
+    expect(ring(back, 0.2, 0.245)).toBeGreaterThan(ring(back, 0, 0.11) * 1.2);
+    expect(ring(back, 0, 0.25)).toBeGreaterThan(ring(side, 0, 0.25) * 0.4);
+  });
+
+  it('soft, not sand: little fine grain under side light', async () => {
+    // the sprite renderer before the volumetric one measured 0.089 here
+    expect(grain(await shot({ lightDir: -75, background: 'black' }))).toBeLessThan(0.035);
+  });
+
+  it('from the side it has body; Back: Open is the thin shell', async () => {
+    const front = width(await shot({}));
+    expect(width(await shot({ turn: 90 }))).toBeGreaterThan(front * 0.6);
+    expect(width(await shot({ turn: 90, back: 'open' }))).toBeLessThan(front * 0.45);
+  });
+
+  it('from behind: solid, and the back repeats no nose', async () => {
+    // how much the bump changes the middle of the picture, light from the camera's left both times
+    const change = async (turn: number, lightDir: number) => {
+      const p = await shot({ turn, lightDir, background: 'black' });
+      const q = await shot({ turn, lightDir, background: 'black' }, 2);
+      let s = 0;
+      for (let y = 56; y < 85; y++) for (let x = 50; x < 79; x++) s += Math.abs(p.at(x, y)[0] - q.at(x, y)[0]);
+      return s / (29 * 29);
+    };
+    const front = await change(0, -75);
+    const back = await change(180, 105);
+    expect(front).toBeGreaterThan(10);
+    expect(back).toBeLessThan(front * 0.4);
+    expect(ring(await shot({ turn: 180 }), 0, 0.15, 3)).toBeGreaterThan(220);
   });
 
   it('wind to the right carries the smoke right over time', async () => {

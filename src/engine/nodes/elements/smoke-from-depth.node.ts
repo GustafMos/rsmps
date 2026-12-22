@@ -1,15 +1,19 @@
 import { defineNode } from '../../define';
 import { cameraBasis, orbitPosition } from '../../lib/gen-camera';
-import { drawSmoke, EYE, SMOKE_DETAIL, smokeRun } from '../../lib/smoke-depth/sim';
+import { drawSmoke, EYE, SMOKE_DETAIL, SMOKE_RESOLVE, smokeRun, type SmokeSums } from '../../lib/smoke-depth/sim';
+import { SMOKE_PHASE } from '../../lib/smoke-light';
 import type { CameraValue, ImageValue, MaskValue } from '../../types';
 
 /**
  * Depth Smoke: whatever a depth map sees, made of smoke in 3D (lib/smoke-depth/sim.ts). Particles are born on the depth surface and drift away;
- * the depth map is read again every step, so a live camera's smoke follows what is there now. One compute pass per step, one instanced draw.
+ * the depth map is read again every step, so a live camera's smoke follows what is there now. One compute pass per step; to draw, one instanced
+ * pass for the light's opacity map, one for the picture and a resolve.
  */
 
 /** Long side of the depth grid the particles are born on. */
 const GRID_LONG = 960;
+/** Long side of the grid the guessed back is worked out on. */
+const SHAPE_LONG = 128;
 /** Scene units per picture height when a camera is wired (the picture is 2 units tall, like other 3D things). */
 const WIRED_UNIT = 2;
 
@@ -67,6 +71,67 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   return vec4f(c, sum / w, ${hasMask ? 'textureSampleLevel(onlyHere, smp, uv, 0.0).r' : '1.0'}, around / aw);
 }`;
 
+/**
+ * How thick the isolated thing is at each point, from its outline: along the row and along the column, sqrt(to one edge x to the other) is the
+ * half depth of a round body that wide. An edge of the frame is not an edge of the thing. r = half thickness (picture heights), g = the front,
+ * b = inside.
+ */
+const RUNS = /* wgsl */ `
+fn inside(q: vec2i) -> bool {
+  let s = textureLoad(prepTex, clamp(vec2i((vec2f(q) + 0.5) / u.size * vec2f(textureDimensions(prepTex))), vec2i(0), vec2i(textureDimensions(prepTex)) - 1), 0);
+  return s.g >= u.far && s.g <= u.near && s.b >= 0.5;
+}
+/** Texels to the edge of the thing; -1 when it runs out of the frame. */
+fn run(q: vec2i, dir: vec2i) -> f32 {
+  for (var i = 1; i <= 96; i++) {
+    let p = q + dir * i;
+    if (any(p < vec2i(0)) || any(p >= vec2i(u.size))) { return -1.0; }
+    if (!inside(p)) { return f32(i) - 0.5; }
+  }
+  return 96.0;
+}
+fn half2(a: f32, b: f32) -> f32 {
+  if (a < 0.0 && b < 0.0) { return 1e3; }
+  let x = select(a, b, a < 0.0);
+  let y = select(b, a, b < 0.0);
+  return sqrt(x * y);
+}
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let q = vec2i(floor(uv * u.size));
+  let c = textureSampleLevel(prepTex, smpNearest, uv, 0.0);
+  if (!inside(q)) { return vec4f(0.0, c.g, 0.0, 1.0); }
+  let across = half2(run(q, vec2i(-1, 0)), run(q, vec2i(1, 0))) / u.size.y;
+  let down = half2(run(q, vec2i(0, -1)), run(q, vec2i(0, 1))) / u.size.y;
+  // round both ways: a sphere of radius r gives r, and it curves in toward the top and the chin too
+  let h = across * down * 1.4142 / max(sqrt(across * across + down * down), 1e-5);
+  return vec4f(min(h, 0.22), c.g, 1.0, 1.0);
+}`;
+
+/** Smooth the thickness a little; g = where the back starts: the front's far rim, smoothed a lot (so the back repeats no nose). */
+const SMOOTH = /* wgsl */ `
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let k = vec2f(u.size.y / u.size.x, 1.0);
+  var h = 0.0;
+  var hw = 0.0;
+  var n = 0.0;
+  var nw = 0.0;
+  for (var i = 0; i < 64; i++) {
+    let r = sqrt((f32(i) + 0.5) / 64.0);
+    let a = f32(i) * 2.39996;
+    let o = vec2f(cos(a), sin(a)) * r * k;
+    let w = exp(-1.5 * r * r);
+    h += textureSampleLevel(runs, smp, uv + o * 0.028, 0.0).r * w;
+    hw += w;
+    let s = textureSampleLevel(runs, smpNearest, uv + o * 0.16, 0.0);
+    // the far rim of the front counts most: the back starts from there, not from the nose
+    let fw = s.b * w * exp(-s.g * 14.0);
+    n += s.g * fw;
+    nw += fw;
+  }
+  let c = textureSampleLevel(runs, smpNearest, uv, 0.0);
+  return vec4f(h / hw, select(c.g, n / nw, nw > 0.0), 0.0, 1.0);
+}`;
+
 export default defineNode({
   id: 'smoke-from-depth',
   title: 'Depth Smoke',
@@ -76,10 +141,10 @@ export default defineNode({
   guide: {
     does: 'Whatever is in front of the camera turns to smoke that rises and drifts, lit so its shape shows. It smokes as soon as you add it.',
     steps: [
-      'Add it. A head made of smoke already rises; drag Turn to look at it from the side.',
+      'Add it. A head made of smoke already rises; drag Turn to walk all the way round it.',
       'Right-click your camera or video and pick "Turn into smoke". Or wire Live Depth into Depth.',
       'Move Farthest up until only you are left. Wire Person Mask into Only here to be exact.',
-      'Set Light direction so the face has shadows, then Wind and Wind direction.',
+      'Set Light direction so the face has shadows (180 puts the light behind, so the smoke glows), then Wind.',
     ],
     seeAlso: ['depth-live', 'person-mask', 'smoke-fire-3d', 'rain-on-depth'],
   },
@@ -99,15 +164,29 @@ export default defineNode({
     turn: { type: 'number', default: 0, min: -180, max: 180, step: 1, unit: 'deg', label: 'Turn', hint: 'Walk the camera around the smoke. 0 is the view of the picture.' },
     wind: { type: 'number', default: 0, min: 0, max: 2, step: 0.01, label: 'Wind', hint: 'How hard the wind carries the smoke. 0 is still air.' },
     windDir: { type: 'number', default: 0, min: -180, max: 180, step: 1, unit: 'deg', label: 'Wind direction', hint: '0 blows to the right, 90 away from the camera, 180 to the left, -90 toward the camera.' },
-    lightDir: { type: 'number', default: -55, min: -180, max: 180, step: 1, unit: 'deg', label: 'Light direction', group: 'Light', hint: 'Where the light comes from: 0 from the camera, -90 from the left, 90 from the right.' },
+    lightDir: { type: 'number', default: -55, min: -180, max: 180, step: 1, unit: 'deg', label: 'Light direction', group: 'Light', hint: 'Where the light comes from: 0 from the camera, -90 from the left, 90 from the right, 180 from behind (the smoke glows).' },
     lightHeight: { type: 'number', default: 30, min: -90, max: 90, step: 1, unit: 'deg', label: 'Light height', group: 'Light', hint: 'Above 0 lights from above, below 0 from underneath.' },
     lightColor: { type: 'color', default: [1, 0.95, 0.88, 1], label: 'Light color', group: 'Light' },
     ambient: { type: 'number', default: 0.16, min: 0, max: 1, step: 0.01, label: 'Ambient light', group: 'Light', hint: 'Light from everywhere. Lower gives deeper shadows.' },
+    glow: { advanced: true, type: 'number', default: SMOKE_PHASE.glow, min: 0, max: 1, step: 0.01, label: 'Glow through', group: 'Light', hint: 'How much light comes through the smoke when the light is behind it.' },
+    shadows: { advanced: true, type: 'number', default: 1, min: 0, max: 3, softMax: 2, step: 0.01, label: 'Shadows', group: 'Light', hint: 'How much the smoke shades itself. 0 lets the light go everywhere.' },
     tilt: { advanced: true, type: 'number', default: 0, min: -80, max: 80, step: 1, unit: 'deg', label: 'Tilt', group: 'View', hint: 'Look from above (over 0) or below.' },
     zoom: { advanced: true, type: 'number', default: 1, min: 0.3, max: 3, step: 0.01, label: 'Zoom', group: 'View' },
     useCamera: { advanced: true, type: 'bool', default: false, label: 'Use a camera', group: 'View', hint: 'Show a socket where you wire a 3D Camera. It then replaces Turn, Tilt and Zoom.' },
     relief: { advanced: true, type: 'number', default: 0.6, min: 0, max: 2, step: 0.01, label: 'Relief', group: 'Shape', hint: 'How deep the depth map is in 3D.' },
-    thickness: { advanced: true, type: 'number', default: 0.3, min: 0, max: 1, step: 0.01, label: 'Thickness', group: 'Shape', hint: 'Some smoke starts a little behind the surface, so it is not paper thin from the side.' },
+    thickness: { advanced: true, type: 'number', default: 0.3, min: 0, max: 1, step: 0.01, label: 'Thickness', group: 'Shape', hint: 'How deep the smoke is behind the surface. 0.3 is about as deep as a head.' },
+    back: {
+      advanced: true,
+      type: 'enum',
+      default: 'rounded',
+      label: 'Back',
+      group: 'Shape',
+      hint: 'A depth map only sees the front. Rounded makes up a smooth back; Open leaves a thin shell.',
+      options: [
+        { value: 'rounded', label: 'Rounded' },
+        { value: 'open', label: 'Open' },
+      ],
+    },
     rise: { advanced: true, type: 'number', default: 1, min: 0, max: 3, step: 0.01, label: 'Rise', group: 'Motion', hint: 'How fast the smoke goes up.' },
     swirl: { advanced: true, type: 'number', default: 1, min: 0, max: 3, step: 0.01, label: 'Swirl', group: 'Motion', hint: 'How much it curls as it drifts away. 0 is smooth.' },
     life: { advanced: true, type: 'number', default: 1.2, min: 0.2, max: 4, step: 0.05, unit: 's', label: 'Life', group: 'Motion', hint: 'How long smoke lasts. Short keeps the face sharp, long leaves trails.' },
@@ -172,7 +251,19 @@ export default defineNode({
     const loopFrames = t.loop ? Math.max(1, Math.round(t.loopSeconds * t.fps)) : 0;
     const fromPic = p.colorFrom === 'picture' && !!pic;
     const run = smokeRun(gpu, ctx.path, SMOKE_DETAIL[p.detail as keyof typeof SMOKE_DETAIL] ?? SMOKE_DETAIL.normal);
-    const smoke = gpu.alloc(out.width, out.height, out.unit ?? 1, 'rgba16float');
+    const near = Math.max(p.near, p.far);
+    const far = Math.min(p.near, p.far);
+    const rounded = p.back === 'rounded';
+    let shape: ImageValue | null = null;
+    if (rounded) {
+      const small = { width: Math.max(16, Math.round(aspect >= 1 ? SHAPE_LONG : SHAPE_LONG * aspect)), height: Math.max(16, Math.round(aspect >= 1 ? SHAPE_LONG / aspect : SHAPE_LONG)), unit: 1 };
+      const runs = gpu.pass({ label: 'depth-smoke-runs', size: small, format: 'rgba16float', textures: { prepTex: depth }, uniforms: { near, far }, wgsl: RUNS });
+      shape = gpu.pass({ label: 'depth-smoke-shape', size: small, format: 'rgba16float', textures: { runs }, wgsl: SMOOTH });
+      gpu.recycle(runs);
+    }
+    // the smoke is summed at half size on a large picture: softer, and a quarter of the work
+    const scale = Math.min(out.width, out.height) > 480 ? 0.5 : 1;
+    let sums: SmokeSums | null = null;
 
     // the camera: its own orbit around the middle of the depth range, or the wired one
     const wired = p.useCamera ? (ctx.in.camera as CameraValue | null) : null;
@@ -194,15 +285,26 @@ export default defineNode({
     const el = (p.lightHeight * Math.PI) / 180;
 
     const sig = [ctx.inputSignature('depth', { ignoreLiveTick: true }), ctx.inputSignature('mask', { ignoreLiveTick: true }), fromPic ? ctx.inputSignature('image', { ignoreLiveTick: true }) : ''].join('|');
+    // a box round the smoke, for the light's map: the picture, the depth range, the back and how far it drifts
+    const drift = 0.45 * p.wind * p.life * 0.7;
+    const blow = (p.windDir * Math.PI) / 180;
+    const up = 0.15 * p.rise * p.life * 0.7;
+    const front = ((near - far) * p.relief) / 2 + 0.05;
+    const behind = front + (rounded ? Math.min(0.5, p.thickness) : p.thickness * 0.22);
+    const box = {
+      center: [(Math.cos(blow) * drift) / 2, up / 2, (behind - front) / 2 + (Math.sin(blow) * drift) / 2],
+      half: [aspect * 0.55 + (Math.abs(Math.cos(blow)) * drift) / 2, 0.57 + up / 2, (front + behind) / 2 + (Math.abs(Math.sin(blow)) * drift) / 2],
+    };
     await run.ensure(
-      { count: run.count, near: Math.max(p.near, p.far), far: Math.min(p.near, p.far), relief: p.relief, thickness: p.thickness, rise: p.rise, swirl: p.swirl, life: p.life, wind: p.wind, windDir: p.windDir, seed: p.seed },
+      { count: run.count, near, far, relief: p.relief, thickness: p.thickness, rise: p.rise, swirl: p.swirl, life: p.life, wind: p.wind, windDir: p.windDir, seed: p.seed, rounded },
       { frame: t.frame, fps: t.fps, speed: p.speed, loopFrames },
       depth.texture,
+      shape?.texture ?? null,
       fromPic ? pic!.texture : null,
       aspect,
       sig,
-      () =>
-        drawSmoke(gpu, run, smoke, {
+      () => {
+        sums = drawSmoke(gpu, run, Math.max(1, Math.round(out.width * scale)), Math.max(1, Math.round(out.height * scale)), {
           camPos: basis.position,
           camRight: basis.right,
           camUp: basis.up,
@@ -218,19 +320,27 @@ export default defineNode({
           smoke: p.color as number[],
           fromPic,
           amount: p.amount,
-        }),
+          glow: p.glow,
+          shadows: p.shadows,
+          box,
+        });
+      },
     );
     gpu.recycle(depth);
+    if (shape) gpu.recycle(shape);
+    const { sums: light, cover } = sums!;
     const image = gpu.pass({
       label: 'depth-smoke-over',
       size: out,
-      textures: { smokeTex: smoke },
-      wgsl: /* wgsl */ `fn fx(uv: vec2f, px: vec2f) -> vec4f {
-  let s = clamp(textureSampleLevel(smokeTex, smpNearest, uv, 0.0), vec4f(0.0), vec4f(1.0));
+      textures: { sums: { texture: light }, cover: { texture: cover } },
+      wgsl: /* wgsl */ `${SMOKE_RESOLVE}
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let s = clamp(smokeResolve(uv), vec4f(0.0), vec4f(1.0));
   return ${p.background === 'black' ? 'vec4f(s.rgb, 1.0)' : 'vec4f(min(s.rgb, vec3f(s.a)), s.a)'};
 }`,
     });
-    gpu.recycle(smoke);
+    gpu.releaseScratchTexture(light);
+    gpu.releaseScratchTexture(cover);
     return { image };
   },
 });
