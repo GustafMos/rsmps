@@ -25,6 +25,7 @@ Finds the faces in a picture or live camera, and tells the nodes after it where 
 - **Most faces**: Keeps the clearest faces only. Starts at 8. Goes from 1 to 64, whole numbers only.
 - **Face mask**: Adds a Face mask output: a soft oval over every face, to use as the Mask of any effect. A switch, off to start with.
 - **Feather**: How soft the edge of the oval is, as a share of the face size. Starts at 0.25. Goes from 0 to 1.
+- **Hold picture** _(advanced)_: On a live source the picture waits a few frames for this tracker, so its result fits the movement. Off: the picture is never late and the result trails a little. A switch, on to start with.
 
 ## Wires in
 

@@ -28,7 +28,7 @@ Draws iso-lines like a topographic map: a line wherever the brightness (or a sof
 - **Number of levels**: Starts at 12. Goes from 1 to 200, whole numbers only.
 - **Line thickness**: Starts at 1.6 pixels. Goes from 0.3 to 30.
 - **Level offset**: Starts at 0. Goes from 0 to 1.
-- **Lines travel**: Whole level spacings the lines move in one loop. 0 = still. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
+- **Lines travel**: Level spacings the lines move: per loop (whole) or per second. 0 = still. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
 - **Wobble** _(advanced)_: Starts at 0 pixels. Goes from 0 to 100.
 - **Wobble size** _(advanced)_: Starts at 60 pixels. Goes from 4 to 600.
 - **Wobble evolution** _(advanced)_: 0 = frozen wobble. Starts at 0. Goes from 0 to 8.

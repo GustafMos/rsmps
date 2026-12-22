@@ -30,7 +30,7 @@ Cuts a picture (or lettering from a Text node) into a grid of tiles. Each tile s
 - **Rotate tiles**: Turns what each tile shows around the middle of the tile. Starts at 0 degrees. Goes from -180 to 180.
 - **Edges**: Square: plain tiles. Sawtooth / Triangles: each tile is cut along a diagonal and its second half is shifted, giving jagged edges. Choices: Square; Sawtooth; Triangles. Starts as Sawtooth.
 - **Random motion**: How much every tile is nudged and turned on its own. 0 = none. Starts at 0. Goes from 0 to 1.
-- **Speed**: Whole wobbles per loop; 0 = still. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
+- **Speed**: Wobbles per loop (whole) or per second; 0 = still. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
 - **Tile material**: Flat: plain tiles. Glass: every tile is a pane of beveled glass. Its ground edges bend the picture sharply, bright at the top left and dark at the bottom right, with a reflection across the middle. The glass also shows over see-through parts. Choices: Flat; Glass. Starts as Flat.
 - **Refraction**: How much the glass bends the picture behind it, most of all in the beveled edges. 0 = no bending. Starts at 0.4. Goes from 0 to 1.
 - **Bevel**: How wide the ground edge of each glass tile is, as a share of the tile. Starts at 0.12. Goes from 0.02 to 0.5.

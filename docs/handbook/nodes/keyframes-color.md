@@ -14,7 +14,7 @@ Animate a color through a list of color stops over the loop, blended smoothly in
 
 - **Color stops**: A list of colors (3 to start with).
 - **Pace**: Position along the stops (0 = first color, 1 = last) over the loop. A straight line = even speed. A curve you draw over the length of the loop.
-- **Repeats per loop**: Starts at 1 cycles per loop. Goes from 1 to 256, whole numbers only.
+- **Repeats**: Starts at 1 cycles per loop, or per second (the unit button). Goes from 1 to 256, whole numbers only.
 - **At the end**: When looping, the last color fades back into the first. Choices: Follow project; Always loop; Never. Starts as Follow project.
 
 ## Wires in

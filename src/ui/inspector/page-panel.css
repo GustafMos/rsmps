@@ -1,0 +1,12 @@
+.rs-page { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
+.rs-page__card { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-2); border: 1px solid var(--line); border-radius: var(--r); background: var(--bg-2); }
+.rs-page__card textarea, .rs-page__card input { width: 100%; box-sizing: border-box; }
+.rs-page__head { display: flex; align-items: center; gap: var(--s-1); }
+.rs-page__kind { flex: 1; font-weight: 600; font-size: var(--fs-sm); }
+.rs-page__up { transform: rotate(180deg); }
+.rs-page__warn { margin: 0; font-size: var(--fs-sm); color: var(--yellow); }
+.rs-page__add { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); }
+.rs-page__open { min-height: var(--touch); }
+.rs-page--sheet { flex: 1; min-height: 0; overflow: auto; padding: var(--s-3); }
+html[data-vp='phone'] .rs-page .rs-btn, html[data-vp='phone'] .rs-page input, html[data-vp='phone'] .rs-page .rs-select, html[data-vp='phone'] .rs-page .rs-color { min-height: var(--touch); }
+html[data-vp='phone'] .rs-page__head .rs-btn { min-width: var(--touch); }

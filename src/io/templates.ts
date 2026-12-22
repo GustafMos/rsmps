@@ -15,7 +15,7 @@ import { beadBallGraph, crumblingStatueGraph, meltingSunGraph, oscilloscopePortr
 import { pluginHost, typesUsed, type PluginEditor } from './plugin-host';
 import type { Edge, GraphDoc, NodeInstance, ProjectSettings } from '../engine/types';
 
-export const TEMPLATE_GROUPS = ['Pixel art', 'Video art', '3D', 'Paper & scan', 'Audio-reactive', 'Color', 'Film', 'Captions', 'Games', 'Build your own'] as const;
+export const TEMPLATE_GROUPS = ['Pixel art', 'Video art', '3D', 'Paper & scan', 'Audio-reactive', 'Color', 'Film', 'Captions', 'Games', 'Web pages', 'Build your own'] as const;
 export type TemplateGroup = (typeof TEMPLATE_GROUPS)[number];
 
 export type TemplateNeeds = 'clip' | 'image' | 'sound' | 'photos' | 'camera' | 'screen';
@@ -39,6 +39,8 @@ export interface Template {
   build?: (ed: PluginEditor) => void | Promise<void>;
   /** The id of the plugin pack that added this template. */
   pack?: string;
+  /** Node id to select and show in the viewer when the template opens (a Page, so it opens as the web page). */
+  view?: string;
   /** 'game': opens as a game tab (with a Play button) instead of an ordinary project tab. */
   kind?: 'game';
   /** Node ids the template needs to exist in the registry (a missing one hides the template instead of breaking it). */
@@ -139,6 +141,69 @@ const FOLDED_SHEET: number[][][][] = [
 const OUT: Spec = { id: 'out', type: 'image-out' };
 /** Frame the 3D Character on the head and shoulders (built-in camera: bigger frame, moved so the head is in the middle). Tuned by eye in a real render. */
 const FRAME_HEAD = { scale: 3.4, y: 1.65 };
+
+/** A moving cover for the web page templates: slow noise through a color gradient, so it loops and is never flat. */
+const cover = (seed: number, scale: number, palette: number[][]): Spec[] => [
+  { id: 'clouds', type: 'noise', label: 'Cover (swap for yours)', params: { scale, octaves: 3, evolution: 1.5, seed } },
+  { id: 'paint', type: 'gradient-map', label: 'Cover colors', params: { palette } },
+];
+
+/** "One-page site": a wide moving cover, a heading, a line of text and a button. Every picture is wired into the Page. */
+function onePageSiteGraph(): GraphDoc {
+  return build(
+    'One-page site',
+    [
+      ...cover(7, 420, [[0.04, 0.02, 0.14], [0.2, 0.1, 0.5], [0.85, 0.3, 0.45], [1, 0.75, 0.4]]),
+      OUT,
+      {
+        id: 'page',
+        type: 'page',
+        params: {
+          title: 'My studio',
+          layout: 'cover',
+          accent: '#e0567a',
+          blocks: [
+            { id: 'b1', type: 'media', slot: 1 },
+            { id: 'b2', type: 'heading', text: 'Moving pictures, made by hand' },
+            { id: 'b3', type: 'text', text: 'I make loops, posters and short films.\nSay hello if you want one for your project.' },
+            { id: 'b4', type: 'button', label: 'Get in touch', link: 'mailto:you@example.com' },
+          ],
+        },
+      },
+    ],
+    ['clouds>paint', 'paint>out', 'paint>page.media1'],
+  );
+}
+
+/** "Album page": a square cover loop, the track list, a player and link buttons. The beat is heard only on the web page. */
+function albumPageGraph(): GraphDoc {
+  return build(
+    'Album page',
+    [
+      ...cover(21, 300, [[0.02, 0.05, 0.1], [0.05, 0.35, 0.45], [0.95, 0.55, 0.3], [1, 0.93, 0.8]]),
+      { id: 'beat', type: 'drum-machine', label: 'Song (swap for yours)' },
+      OUT,
+      {
+        id: 'page',
+        type: 'page',
+        params: {
+          title: 'Night Tide',
+          accent: '#2f9e9a',
+          blocks: [
+            { id: 'b1', type: 'media', slot: 1 },
+            { id: 'b2', type: 'heading', text: '' },
+            { id: 'b3', type: 'music' },
+            { id: 'b4', type: 'text', text: '1. Low Water\n2. Harbor Lights\n3. Night Tide\n4. Slow Return' },
+            { id: 'b5', type: 'button', label: 'Buy the album', link: 'https://example.com/album' },
+            { id: 'b6', type: 'button', label: 'Follow', link: 'https://example.com/follow' },
+          ],
+        },
+      },
+    ],
+    ['clouds>paint', 'paint>out', 'paint>page.media1', 'beat.audio>page.music'],
+    { width: 1080, height: 1080 },
+  );
+}
 
 /**
  * "Empty game": a blank sky with one line of help on the screen, and a Gamepad waiting to be wired. The first step is on the page itself.
@@ -2123,6 +2188,25 @@ export const TEMPLATES: Template[] = [
     requires: ['game-controller', 'terrain-hills', 'walker', 'walk-run', 'character-3d', 'camera', 'terrain-3d', 'score-text'],
     graph: walkTerrainGraph(),
   },
+  /* ------------------------------------------ Web pages ------------------------------------------ */
+  {
+    id: 'one-page-site',
+    title: 'One-page site',
+    group: 'Web pages',
+    description: 'A website with a moving cover, a heading, a few words and a button. Change the words, then press Export website.',
+    view: 'page',
+    requires: ['noise', 'gradient-map', 'page'],
+    graph: onePageSiteGraph(),
+  },
+  {
+    id: 'album-page',
+    title: 'Album page',
+    group: 'Web pages',
+    description: 'A website for a record: square cover loop, music player, track list and link buttons. Export website saves it.',
+    view: 'page',
+    requires: ['noise', 'gradient-map', 'drum-machine', 'page'],
+    graph: albumPageGraph(),
+  },
   /* ------------------------------------------ Build your own ------------------------------------------ */
   ...madeNodeTemplates(),
 ];
@@ -2148,6 +2232,7 @@ const GROUP_TAB: Record<TemplateGroup, TemplateTab> = {
   Captions: 'Motion & graphics',
   '3D': '3D',
   Games: 'Games',
+  'Web pages': 'Motion & graphics',
   'Audio-reactive': 'Sound',
 };
 /** Templates that sit in another tab than their group's. */

@@ -33,7 +33,7 @@ The glitch classic: runs ("spans") of pixels are sorted along the row, column or
 - **Seed** _(advanced)_: Starts at 1. Goes from 0 to 9999, whole numbers only.
 - **Sort by**: Choices: Brightness; Hue; Saturation; Red; Green; Blue. Starts as Brightness.
 - **Reverse order**: A switch, off to start with.
-- **Sweep window** _(advanced)_: The brightness window slides up and down this many times per loop. 0 = still. Starts at 0 cycles per loop. Goes from 0 to 8, whole numbers only.
+- **Sweep window** _(advanced)_: How many times the brightness window slides up and down, per loop or per second. 0 = still. Starts at 0 cycles per loop, or per second (the unit button). Goes from 0 to 8, whole numbers only.
 - **Sweep distance** _(advanced)_: Starts at 0.3. Goes from 0 to 0.6.
 - **Red**: A switch, on to start with.
 - **Green**: A switch, on to start with.

@@ -146,9 +146,9 @@ Build a 3D scene from up to 8 primitives (sphere, box, rounded box, torus, capsu
 - **Rotate X**: Tilt. Starts at 25 degrees. Goes from -360 to 360.
 - **Rotate Y**: Turn. Starts at 35 degrees. Goes from -360 to 360.
 - **Rotate Z**: Roll. Starts at 0 degrees. Goes from -360 to 360.
-- **Spin X** _(advanced)_: Whole turns per loop, so it loops exactly. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
-- **Spin Y**: Whole turns per loop, so it loops exactly. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
-- **Spin Z** _(advanced)_: Whole turns per loop, so it loops exactly. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
+- **Spin X** _(advanced)_: Turns per loop (whole, so it loops exactly) or per second. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
+- **Spin Y**: Turns per loop (whole, so it loops exactly) or per second. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
+- **Spin Z** _(advanced)_: Turns per loop (whole, so it loops exactly) or per second. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
 - **Spin around** _(advanced)_: Own axes: the object spins about itself however it is tilted, like a tilted record turning on its spindle. Scene's axes: it spins about the upright and level directions of the scene, so a tilted object wobbles round. Choices: The object's own axes; The scene's axes. Starts as The object's own axes.
 - **Light azimuth** _(advanced)_: Left to right. Starts at -35 degrees. Goes from -180 to 180.
 - **Light height** _(advanced)_: Starts at 40 degrees. Goes from -90 to 90.
@@ -169,7 +169,7 @@ Build a 3D scene from up to 8 primitives (sphere, box, rounded box, torus, capsu
 - **Anti-aliasing** _(advanced)_: Smooths jagged edges and shimmering surface detail. Edges only is cheap and always on. 2x and 4x shade several rays per pixel (slower). 4x when paused or export keeps playback fast and gives clean stills and files. Choices: Off; Edges only; 2x supersampling; 4x supersampling; 4x when paused or export. Starts as Edges only.
 - **Noise displace** _(advanced)_: Pushes the surface in and out with 3D noise. Deform amounts are in scene units. Starts at 0. Goes from -1 to 1.
 - **Noise scale** _(advanced)_: Starts at 1.5. Goes from 0.1 to 10.
-- **Noise cycles** _(advanced)_: 0 = still. Whole cycles per loop, so it loops exactly. Starts at 0 cycles per loop. Goes from 0 to 8, whole numbers only.
+- **Noise cycles** _(advanced)_: 0 = still. Per loop it is whole cycles, so it loops exactly; or per second. Starts at 0 cycles per loop, or per second (the unit button). Goes from 0 to 8, whole numbers only.
 - **Displace map** _(advanced)_: Wire a picture into Displace map: bright pushes out, dark pulls in. Starts at 0. Goes from -1 to 1.
 - **Picture mapping** _(advanced)_: Choices: Triplanar; Cylindrical. Starts as Triplanar.
 - **Inflate** _(advanced)_: Grows or shrinks the whole surface. Starts at 0. Goes from -1 to 1.
@@ -179,7 +179,7 @@ Build a 3D scene from up to 8 primitives (sphere, box, rounded box, torus, capsu
 - **Morph to sphere** _(advanced)_: Starts at 0. Goes from 0 to 1.
 - **Melt** _(advanced)_: Sags downward. Starts at 0. Goes from 0 to 1.
 - **Explode** _(advanced)_: Splits the object into blocks that move apart. Starts at 0. Goes from 0 to 1.
-- **Explode cycles** _(advanced)_: 0 = the amount above stays. 1 or more = it swells from 0 to the amount and back each cycle. Starts at 0 cycles per loop. Goes from 0 to 8, whole numbers only.
+- **Explode cycles** _(advanced)_: 0 = the amount above stays. 1 or more = it swells from 0 to the amount and back each cycle. Starts at 0 cycles per loop, or per second (the unit button). Goes from 0 to 8, whole numbers only.
 - **Low-fi snap** _(advanced)_: Snaps the geometry to a coarse grid, like early 3D consoles. 0 = off. Models also get the classic screen-space wobble. Starts at 0. Goes from 0 to 64.
 
 ## Wires in

@@ -22,7 +22,7 @@ Draws evenly spaced dark lines across the image, optionally scrolling like an ol
 - **Line thickness**: Fraction of each row taken by the dark line. Starts at 0.5. Goes from 0.05 to 0.95.
 - **Softness**: Starts at 0.5. Goes from 0 to 1.
 - **Vertical**: A switch, off to start with.
-- **Scroll**: Whole number of line spacings the pattern moves in one loop. 0 = still. Starts at 0 cycles per loop. Goes from -32 to 32, whole numbers only.
+- **Scroll**: Line spacings the pattern moves: per loop (whole) or per second. 0 = still. Starts at 0 cycles per loop, or per second (the unit button). Goes from -32 to 32, whole numbers only.
 - **Red**: A switch, on to start with.
 - **Green**: A switch, on to start with.
 - **Blue**: A switch, on to start with.

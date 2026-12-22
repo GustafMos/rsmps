@@ -35,9 +35,9 @@ Experimental. Holds a 3D scan taken with the phone's AR view (Android Chrome): e
 - **Rotate X**: Tilt. Starts at 0 degrees. Goes from -360 to 360.
 - **Rotate Y**: Turn. Starts at 0 degrees. Goes from -360 to 360.
 - **Rotate Z**: Roll. Starts at 0 degrees. Goes from -360 to 360.
-- **Spin X** _(advanced)_: Whole turns per loop, so it loops exactly. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
-- **Spin Y**: Whole turns per loop, so it loops exactly. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
-- **Spin Z** _(advanced)_: Whole turns per loop, so it loops exactly. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
+- **Spin X** _(advanced)_: Turns per loop (whole, so it loops exactly) or per second. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
+- **Spin Y**: Turns per loop (whole, so it loops exactly) or per second. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
+- **Spin Z** _(advanced)_: Turns per loop (whole, so it loops exactly) or per second. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
 - **Spin around** _(advanced)_: Own axes: the object spins about itself however it is tilted, like a tilted record turning on its spindle. Scene's axes: it spins about the upright and level directions of the scene, so a tilted object wobbles round. Choices: The object's own axes; The scene's axes. Starts as The object's own axes.
 - **Pivot X** _(advanced)_: The point the object turns and resizes around, measured from its middle (before scale). 0, 0, 0 = the middle. Changing it here moves Move X / Y / Z too, so the object stays where it is. Starts at 0. Goes from -20 to 20.
 - **Pivot Y** _(advanced)_: Up is positive. A standing object turns on its feet with the pivot at its lowest point. Starts at 0. Goes from -20 to 20.

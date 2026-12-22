@@ -29,6 +29,7 @@ Finds a face in a video or live camera and tells the nodes after it how it moves
 - **Soft lines**: Makes the edges of the lines soft and blurry. 0 is crisp. This is only how the lines look; it does not change the tracking. Starts at 0. Goes from 0 to 1.
 - **Strength**: Makes every expression bigger (above 1) or smaller (below 1). Use more if the character's face looks too calm. Starts at 1. Goes from 0 to 2.
 - **Min confidence**: How sure the finder must be that it sees a face. Raise it if it finds faces that are not there; lower it if it misses real ones. Starts at 0.5. Goes from 0 to 1.
+- **Hold picture** _(advanced)_: On a live source the picture waits a few frames for this tracker, so its result fits the movement. Off: the picture is never late and the result trails a little. A switch, on to start with.
 
 ## Wires in
 

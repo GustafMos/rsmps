@@ -62,6 +62,7 @@ import { CompareBar, CompareOverlay, CompareStrip, useCompareMenus } from './Com
 import { useFoldLevel } from './useFoldLevel';
 import { viewerMore } from './viewerMore';
 import { useViewportClass } from '../responsive/viewport';
+import { PageView } from './PageView';
 import './viewer.css';
 
 type Bg = 'checker' | 'dark' | 'light';
@@ -121,7 +122,7 @@ export function Viewer() {
   orbitRef.current = { on: orbitOn && !goingOut, orbitable: orbitable && !goingOut };
   // the viewed node may be inside a group (its id is then a path: group/inner)
   const viewedNode = useEd((s) => (s.viewedNodeId ? (nodeAtPath(s.graph, s.viewedNodeId) ?? undefined) : undefined));
-  const canFull = !!viewedNode && !renderPaused;
+  const canFull = !!viewedNode && viewedNode.type !== 'page' && !renderPaused;
   const item = useEd((s) => s.item);
   const count = useEd((s) => batchCount(s.graph, ed.registry));
   const projW = useEd((s) => s.graph.project.width);
@@ -142,6 +143,8 @@ export function Viewer() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slowestId, rendering]);
   const viewedDef = viewedNode ? io.registry.get(viewedNode.type) : undefined;
+  // a Page node is shown as its web page (PageView), so the picture tools step aside
+  const pageId = viewedDef?.id === 'page' ? viewedId : null;
 
   const iw = imageSize?.width ?? projW;
   const ih = imageSize?.height ?? projH;
@@ -232,6 +235,7 @@ export function Viewer() {
   useEffect(() => {
     const el = box.current!;
     const wheel = (e: WheelEvent) => {
+      if ((e.target as Element).closest('[data-pageview]')) return; // the page scrolls itself
       e.preventDefault();
       // Orbit view: the wheel (and a pinch) moves the camera closer or away; Ctrl + wheel still zooms the picture itself
       if (orbitRef.current.on && orbitRef.current.orbitable && !e.ctrlKey) {
@@ -568,8 +572,8 @@ export function Viewer() {
                 ON AIR{viewedNode?.id === programId ? '' : ': Output'}
               </span>
             )}
-            {imageSize && <span className="rs-num">{imageSize.width}×{imageSize.height}</span>}
-            {imageSize && shownLayers.length > 0 && (
+            {!pageId && imageSize && <span className="rs-num">{imageSize.width}×{imageSize.height}</span>}
+            {!pageId && imageSize && shownLayers.length > 0 && (
               <button
                 type="button"
                 className="rs-viewer__layers"
@@ -581,6 +585,7 @@ export function Viewer() {
                 + {shownLayers.map(layerLabel).join(', ')}
               </button>
             )}
+            {!pageId && <>
             <span className="rs-num" title="Measured frames per second">{playing ? `${fps} fps` : 'paused'}</span>
             <span
               className="rs-num"
@@ -589,6 +594,7 @@ export function Viewer() {
             >
               <span className="rs-viewer__long">Preview </span>{previewPct}%
             </span>
+            </>}
             {fullRes === 'rendering' && <span className="rs-viewer__spin" role="status" aria-label="Rendering the full-resolution frame" title="Rendering the full-resolution frame…" />}
             {fullRes === 'shown' && <span className="rs-viewer__badge" title="This is the current frame rendered once at final quality. It stays until you change frame, graph or view, or press play.">Full res</span>}
           </>
@@ -605,7 +611,7 @@ export function Viewer() {
         </div>
       )}
 
-      {level < 5 && (
+      {level < 5 && !pageId && (
       <div className={`rs-viewer__look rs-viewer__chip${level >= 4 ? ' rs-viewer__look--icons' : ''}`} data-nodrag>
         <button
           className={`rs-btn rs-btn--ghost${fullRes !== 'off' ? ' is-on' : ''}`}
@@ -636,9 +642,9 @@ export function Viewer() {
       </div>
       )}
 
-      {!phone && (level < 5 || cmp.mode !== 'off') && <CompareBar compact={level >= 3} />}
-      {!phone && <FrameControl frame={level < 2} pix={level < 1} />}
-      {!phone && (
+      {!phone && !pageId && (level < 5 || cmp.mode !== 'off') && <CompareBar compact={level >= 3} />}
+      {!phone && !pageId && <FrameControl frame={level < 2} pix={level < 1} />}
+      {!phone && !pageId && (
       <div className="rs-viewer__tools rs-viewer__chip" data-nodrag>
         <button className={`rs-btn rs-btn--ghost rs-viewer__fitbtn${fit ? ' is-on' : ''}`} onClick={() => setFitMode(true)} title="Fit to window (F or 0)"><Icon name="fit" /> Fit</button>
         <button className={`rs-btn rs-viewer__actual${zoomPct === 100 && !fit ? ' is-on' : ''}`} onClick={oneToOne} title="Actual pixels, 100% (1)">100%</button>
@@ -679,6 +685,7 @@ export function Viewer() {
         <canvas ref={canvas} className="rs-viewer__canvas" style={{ width: iw, height: ih }} />
         <CompareOverlay stage={stage} box={box} />
       </div>
+      {pageId && <PageView nodeId={pageId} />}
       <PerfOverlay />
       <SpeedPanel />
       <ViewerFaders />
@@ -727,7 +734,7 @@ export function Viewer() {
           </div>
         </div>
       )}
-      {!emptyMsg && !camWaiting && !imageSize && !err && !otherErr && (
+      {!emptyMsg && !camWaiting && !pageId && !imageSize && !err && !otherErr && (
         <div className="rs-viewer__empty">
           <div>{viewedDef?.category === 'output' || !viewedDef ? 'Connect an image to see it here.' : 'This node has no image to show yet.'}</div>
         </div>
@@ -742,13 +749,13 @@ export function Viewer() {
         </div>
       )}
 
-      {rendering && (
+      {rendering && !pageId && (
         <div className="rs-viewer__rendering rs-viewer__chip" role="status" data-nodrag onClick={() => setSpeedPanel(io, true)} title="Tap to see what is slow" style={{ cursor: 'pointer' }}>
           <span className="rs-ps__dot" /> Rendering…{slowest ? ` (${slowest})` : ''}
         </div>
       )}
       <Loupe active={loupe > 0 || zHeld} scale={loupe === 1 ? 1 : 2} box={box} stage={stage} />
-      {showHint && !gamePlaying && !modelerEdit && !orbitOn && !walkingId && (
+      {showHint && !pageId && !gamePlaying && !modelerEdit && !orbitOn && !walkingId && (
         <div className="rs-viewer__scaled rs-viewer__chip" role="status" data-nodrag>
           Preview is scaled down to {zoomPct}%: press <span className="rs-kbd">1</span> for actual pixels
           <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={() => { setHintOff(true); try { localStorage.setItem('rsmps.ui.zoomHint', '9'); } catch { /* ignore */ } }} title="Do not show again"><Icon name="close" size={12} /></button>

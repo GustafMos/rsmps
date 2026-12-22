@@ -33,3 +33,9 @@ A rectangle or ellipse mask with rotation, rounded corners and a feathered edge.
 - [Gradient Mask](gradient-mask.md)
 - [Feather Mask](mask-feather.md)
 - [Dilate / Erode](mask-grow.md)
+
+## See it working
+
+These templates use it. Open one and press play.
+
+- **Paint out a passer-by** (template): Something crosses a wall and Paint Out removes it, using what other frames show there. Click the Before node to see it with the ball. Swap in your video and a mask that moves with the thing.

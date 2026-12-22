@@ -37,10 +37,10 @@ Degrades the picture the way an analogue video signal would, before it reaches t
 - **Color noise** _(advanced)_: Starts at 0. Goes from 0 to 1.
 - **Line jitter**: Starts at 0 pixels. Goes from 0 to 20.
 - **Line wobble**: Starts at 0 pixels. Goes from 0 to 40.
-- **Wobble drift** _(advanced)_: 0 = the wobble stands still. Starts at 0 cycles per loop. Goes from 0 to 16, whole numbers only.
+- **Wobble drift** _(advanced)_: 0 = the wobble stands still. Starts at 0 cycles per loop, or per second (the unit button). Goes from 0 to 16, whole numbers only.
 - **Tracking noise** _(advanced)_: Starts at 0. Goes from 0 to 1.
 - **Band position** _(advanced)_: Starts at 0.8 of the picture size (0 to 1). Goes from 0 to 1.
-- **Band rolls** _(advanced)_: Starts at 0 cycles per loop. Goes from 0 to 8, whole numbers only.
+- **Band rolls** _(advanced)_: Starts at 0 cycles per loop, or per second (the unit button). Goes from 0 to 8, whole numbers only.
 - **Head switch** _(advanced)_: The ragged strip at the bottom of VHS pictures. Starts at 0. Goes from 0 to 1.
 - **Amount**: Density of the specks below: the bright horizontal flecks of a worn tape. All the controls in this group edit them. Starts at 0. Goes from 0 to 1.
 - **Shape** _(advanced)_: Streak = horizontal dropout with a decaying tail. Scratch = long vertical hair, like film. Choices: Streak; Dash; Dot; Block; Scratch. Starts as Streak.
@@ -48,7 +48,7 @@ Degrades the picture the way an analogue video signal would, before it reaches t
 - **Where** _(advanced)_: Real dropouts concentrate in bands instead of covering the picture evenly. Choices: Uniform; Bottom band; Rolling band. Starts as Rolling band.
 - **Band position** _(advanced)_: Starts at 0.7 of the picture size (0 to 1). Goes from 0 to 1.
 - **Band width** _(advanced)_: Starts at 0.22 of the picture size (0 to 1). Goes from 0.03 to 0.5.
-- **Band rolls** _(advanced)_: Needs Animate. 0 = the band stands still. Starts at 1 cycles per loop. Goes from -8 to 8, whole numbers only.
+- **Band rolls** _(advanced)_: Needs Animate. 0 = the band stands still. Starts at 1 cycles per loop, or per second (the unit button). Goes from -8 to 8, whole numbers only.
 - **Length min** _(advanced)_: Lengths are long-tailed: most specks are near the minimum, a few reach the maximum. Starts at 10 pixels. Goes from 1 to 400.
 - **Length max** _(advanced)_: Starts at 260 pixels. Goes from 1 to 1500.
 - **Thickness** _(advanced)_: A scan line is 2 pixels at the project size. Dots grow in every direction. Starts at 1.5. Goes from 0.25 to 6.
@@ -62,15 +62,15 @@ Degrades the picture the way an analogue video signal would, before it reaches t
 - **Opacity** _(advanced)_: Starts at 0.95. Goes from 0 to 1.
 - **Blend** _(advanced)_: Choices: Replace; Add; Screen. Starts as Replace.
 - **Color loss** _(advanced)_: How much of the picture color under a speck is lost. Starts at 0.7. Goes from 0 to 1.
-- **Change every N** _(advanced)_: Needs Animate. 0 = one fixed pattern. Starts at 2 cycles per loop. Goes from 0 to 24, whole numbers only.
-- **Drift X** _(advanced)_: Whole picture widths per loop. Combine with 0 flicker for specks that travel. Starts at 0 cycles per loop. Goes from -8 to 8, whole numbers only.
-- **Drift Y** _(advanced)_: Starts at 0 cycles per loop. Goes from -8 to 8, whole numbers only.
+- **Change every N** _(advanced)_: Needs Animate. 0 = one fixed pattern. Starts at 2. Goes from 0 to 24, whole numbers only.
+- **Drift X** _(advanced)_: Picture widths per loop (whole) or per second. Combine with 0 flicker for specks that travel. Starts at 0 cycles per loop, or per second (the unit button). Goes from -8 to 8, whole numbers only.
+- **Drift Y** _(advanced)_: Starts at 0 cycles per loop, or per second (the unit button). Goes from -8 to 8, whole numbers only.
 - **Specks seed** _(advanced)_: Starts at 1. Goes from 0 to 9999, whole numbers only.
 - **Tape wrinkle** _(advanced)_: The bottom edge bends sideways. Starts at 0. Goes from 0 to 1.
 - **Tearing**: Starts at 0. Goes from 0 to 1.
 - **Tear position** _(advanced)_: Starts at 0.35 of the picture size (0 to 1). Goes from 0 to 1.
 - **Hold offset** _(advanced)_: Starts at 0 of the picture size (0 to 1). Goes from 0 to 1.
-- **Vertical roll** _(advanced)_: Whole rolls per loop. 0 = steady picture. Starts at 0 cycles per loop. Goes from 0 to 8, whole numbers only.
+- **Vertical roll** _(advanced)_: Rolls per loop (whole) or per second. 0 = steady picture. Starts at 0 cycles per loop, or per second (the unit button). Goes from 0 to 8, whole numbers only.
 - **Seed** _(advanced)_: Starts at 1. Goes from 0 to 9999, whole numbers only.
 - **Red**: A switch, on to start with.
 - **Green**: A switch, on to start with.

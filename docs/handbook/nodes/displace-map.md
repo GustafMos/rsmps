@@ -33,8 +33,8 @@ Warps one picture with another: the Map picture says where every pixel of the Im
 - **Map scale**: Zoom of the map. The map repeats when it is smaller than the picture. Starts at 1. Goes from 0.05 to 20.
 - **Map offset X** _(advanced)_: Starts at 0 of the picture size (0 to 1). Goes from -1 to 1.
 - **Map offset Y** _(advanced)_: Starts at 0 of the picture size (0 to 1). Goes from -1 to 1.
-- **Map scroll X**: The map slides sideways by this many whole map widths per loop, so it loops exactly. 0 = still. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
-- **Map scroll Y**: Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
+- **Map scroll X**: Map widths the map slides sideways: per loop (whole, so it loops exactly) or per second. 0 = still. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
+- **Map scroll Y**: Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
 - **Snap to art pixels** _(advanced)_: On an art-grid picture (Pixelate) every art pixel moves as a whole by whole art pixels, so pixel art stays crisp. Off = smooth warping of the enlarged picture. A switch, on to start with.
 - **Red**: A switch, on to start with.
 - **Green**: A switch, on to start with.

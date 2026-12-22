@@ -543,3 +543,7 @@ Add a node, drag a wire from the output of one node to the input of the next, an
 - [To Points](nodes/to-points.md): Makes points from something you already have: a 3D model, a solid shape, a path, a landscape or a picture.
 - [Transform Points](nodes/move-points.md): Moves, turns and scales the points as one group. Pair it with Group Points to move only a part.
 - [Volume from Points](nodes/fog-from-points.md): Makes a soft cloud of smoke out of points. Add it with points wired in and a picture of the cloud shows at…
+
+## Web (1)
+
+- [Page](nodes/page.md): Builds a web page out of your pictures and words. The viewer shows it as you edit.

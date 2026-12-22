@@ -24,7 +24,7 @@ Makes a 3D Model lumpy and uneven, like hand-made clay or a potato. For 3D Model
 - **Amount**: How far the surface moves, compared to the size of the model. 0 = untouched. Starts at 0.12. Goes from -0.5 to 0.5.
 - **Lump size**: How wide a lump is, compared to the size of the model. Small = many fine lumps. Starts at 0.35. Goes from 0.02 to 2.
 - **Seed**: Change it for a different pattern of lumps. Starts at 1. Goes from 0 to 9999, whole numbers only.
-- **Animate**: How many times the lumps change and come back to the start per loop. 0 = still. Starts at 0 cycles per loop. Goes from -8 to 8, whole numbers only.
+- **Animate**: How many times the lumps change and come back, per loop or per second. 0 = still. Starts at 0 cycles per loop, or per second (the unit button). Goes from -8 to 8, whole numbers only.
 - **Detail** _(advanced)_: Layers of finer lumps on top of the big ones. Starts at 2. Goes from 1 to 5, whole numbers only.
 
 ## Wires in

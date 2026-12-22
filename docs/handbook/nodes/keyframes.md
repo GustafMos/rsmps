@@ -26,7 +26,7 @@ Draw an animation as a curve with keyframes: steps, straight lines, smooth splin
 - **Curve 7**: A curve you draw over the length of the loop.
 - **Curve 8**: A curve you draw over the length of the loop.
 - **Curve count** _(advanced)_: The Key button adds one curve (and one Number output) for each setting it animates here. Starts at 1. Goes from 1 to 8, whole numbers only.
-- **Repeats per loop**: Plays the whole curve this many times in one project loop (whole numbers only). For a slower motion, put it in a Repeat node with a longer loop. Starts at 1 cycles per loop. Goes from 1 to 256, whole numbers only.
+- **Repeats**: How many times the whole curve plays: in one project loop (whole numbers), or per second (any fraction, so it can be slower than the loop). Starts at 1 cycles per loop, or per second (the unit button). Goes from 1 to 256, whole numbers only.
 - **Multiply**: Starts at 1. At least -1000000.
 - **Add**: Starts at 0. At least -1000000.
 - **At the end**: Choices: Follow project; Always loop; Never. Starts as Follow project.

@@ -1,0 +1,328 @@
+import type { Try, TrySpec } from '../types';
+import { TRIES as BETA2 } from './0.90.0-beta.2';
+
+const moving = (): TrySpec => ({ id: 'n', type: 'noise', label: 'Moving picture', params: { evolution: 1.5 } });
+/** A made-up near thing over a floor: the same shapes serve as picture and depth. */
+const scene = (): TrySpec[] => [
+  { id: 'floor', type: 'gradient', label: 'Floor', params: { angle: 90, colors: [[0, 0, 0, 1], [0.45, 0.45, 0.45, 1]] } },
+  { id: 'thing', type: 'shape', label: 'Near thing', params: { kind: 'ellipse', y: 0.55, width: 0.55, height: 0.3, fill: [0.85, 0.85, 0.85, 1] } },
+  { id: 'both', type: 'merge', label: 'Scene and depth' },
+];
+
+export const TRIES: Try[] = [
+  {
+    id: 'b90-46-website',
+    version: '0.90.0-beta.46',
+    title: 'Turn a project into a web page',
+    steps: [
+      'View Page and press play. The page shows a title, a moving picture and a button.',
+      'Select Page and change the heading in the Page panel (on a phone, tap Edit page).',
+      'Press Export website and save the .zip.',
+      'Unzip it and open index.html.',
+    ],
+    expect: 'A web page in your browser with real text you can select, the picture moving as a looping video, and the button.',
+    nodes: [
+      moving(),
+      {
+        id: 'page', type: 'page', label: 'Page',
+        params: {
+          title: 'My studio',
+          blocks: [
+            { id: 'b1', type: 'heading', text: '' },
+            { id: 'b2', type: 'media', slot: 1 },
+            { id: 'b3', type: 'button', label: 'Get in touch', link: 'mailto:you@example.com' },
+          ],
+        },
+      },
+    ],
+    wires: ['n>page.media1'],
+    focus: 'page',
+  },
+  {
+    id: 'b90-46-two-page-site',
+    version: '0.90.0-beta.46',
+    title: 'A two-page website',
+    steps: [
+      'Select Home. In its button, open Goes to and choose Page: About.',
+      'Press Export website on Home.',
+      'Unzip it, open index.html and press the button.',
+    ],
+    expect: 'The About page opens. It came from the second Page node, wired into Sub page.',
+    nodes: [
+      {
+        id: 'about', type: 'page', label: 'About',
+        params: { title: 'About', blocks: [{ id: 'b1', type: 'heading', text: '' }, { id: 'b2', type: 'text', text: 'I make loops and posters.' }] },
+      },
+      {
+        id: 'home', type: 'page', label: 'Home',
+        params: { title: 'Home', blocks: [{ id: 'b1', type: 'heading', text: '' }, { id: 'b2', type: 'button', label: 'About me', link: '' }] },
+      },
+    ],
+    wires: ['about.page>home.pages1'],
+    focus: 'home',
+  },
+  {
+    id: 'b90-46-web-templates',
+    version: '0.90.0-beta.46',
+    title: 'Web page templates',
+    steps: [
+      'Open New from template, then Motion & graphics, then Album page.',
+      'Press play and change a track name in the Page panel.',
+      'Go back and try One-page site the same way.',
+    ],
+    expect: 'A finished page each time: a moving cover, words and buttons, ready for Export website.',
+    nodes: [],
+    wires: [],
+  },
+  {
+    id: 'b90-46-per-second',
+    version: '0.90.0-beta.46',
+    title: 'Speeds per loop or per second',
+    steps: [
+      'Press play: the circle crosses once per loop.',
+      'On LFO, press the small "/ loop" button beside Repeats. It now says "/ s" at the same speed.',
+      'Type 0.3 into Repeats.',
+      'Press Undo twice to get back.',
+    ],
+    expect: 'Per second takes any number. At 0.3 a note says it jumps at the loop point.',
+    nodes: [
+      { id: 'l', type: 'animate', label: 'LFO', params: { wave: 'saw-up', from: 0, to: 1 } },
+      { id: 's', type: 'shape', label: 'Circle', params: { kind: 'ellipse', width: 0.3, height: 0.3 } },
+    ],
+    wires: ['l.value>s.x'],
+    focus: 's',
+  },
+  {
+    id: 'b90-46-paint-out',
+    version: '0.90.0-beta.46',
+    title: 'Paint a passer-by out of a video',
+    steps: [
+      'View "Before: your video" and press play: a red ball crosses the wall.',
+      'View "After: painted out".',
+    ],
+    expect: 'The red ball is gone and the wall is intact.',
+    nodes: [
+      { id: 'wall', at: [0, 0], type: 'voronoi', label: 'Stand-in wall', params: { mode: 'cells', scale: 90, motion: 0 } },
+      { id: 'ball', at: [0, 600], type: 'solid', label: 'Passer-by colour', params: { color: [0.95, 0.2, 0.15, 1] } },
+      { id: 'shape', at: [0, 1000], type: 'shape-mask', params: { shape: 'ellipse', center: [0.5, 0.55], size: [0.14, 0.25] } },
+      { id: 'move', at: [340, 1000], type: 'scroll', label: 'Passer-by moves', params: { cyclesX: 1, cyclesY: 0 } },
+      { id: 'clip', at: [680, 0], type: 'merge', label: 'Before: your video' },
+      { id: 'paint', at: [1020, 0], type: 'paint-out', label: 'After: painted out' },
+    ],
+    wires: ['wall>clip.background', 'ball>clip.foreground', 'shape.mask>move.image', 'move.image>clip.mask', 'clip>paint', 'move.image>paint.mask'],
+    focus: 'paint',
+  },
+  {
+    id: 'b90-46-paint-out-hole',
+    version: '0.90.0-beta.46',
+    title: 'See what Paint Out could not find',
+    steps: [
+      'Press play. A see-through hole follows where the ball was.',
+      'Select Paint Out and set Reach back to 1.',
+    ],
+    expect: 'With a tiny Reach, the nearby frames cannot show the wall, so there is a hole. At 1 the hole disappears.',
+    nodes: [
+      { id: 'wall', at: [0, 0], type: 'voronoi', label: 'Stand-in wall', params: { mode: 'cells', scale: 90, motion: 0 } },
+      { id: 'ball', at: [0, 600], type: 'solid', label: 'Passer-by colour', params: { color: [0.95, 0.2, 0.15, 1] } },
+      { id: 'shape', at: [0, 1000], type: 'shape-mask', params: { shape: 'ellipse', center: [0.5, 0.55], size: [0.14, 0.25] } },
+      { id: 'move', at: [340, 1000], type: 'scroll', label: 'Passer-by moves', params: { cyclesX: 1, cyclesY: 0 } },
+      { id: 'clip', at: [680, 0], type: 'merge', label: 'Before: your video' },
+      { id: 'paint', at: [1020, 0], type: 'paint-out', label: 'Paint Out', params: { hole: 'clear', reach: 0.04 } },
+    ],
+    wires: ['wall>clip.background', 'ball>clip.foreground', 'shape.mask>move.image', 'move.image>clip.mask', 'clip>paint', 'move.image>paint.mask'],
+    focus: 'paint',
+  },
+  {
+    id: 'b90-46-rain',
+    version: '0.90.0-beta.46',
+    title: 'Rain that lands on things',
+    steps: [
+      'Press play.',
+      'Select Rain and move Slow motion down to 0.2.',
+      'Move Amount up, then move Wind.',
+      'On your own camera: switch Camera In on (select it and press B).',
+      'Right-click it, Set up in one step, Rain in this scene.',
+    ],
+    expect: 'White streaks fall, splash along the top of the shape, pour off both ends and splash on the floor. With your camera they land on you.',
+    nodes: [
+      ...scene(),
+      { id: 'rain', type: 'rain-on-depth', label: 'Rain' },
+      { id: 'cam', type: 'camera-in', label: 'Camera', off: true },
+    ],
+    wires: ['floor>both.background', 'thing>both.foreground', 'both>rain.image', 'both>rain.depth'],
+    focus: 'rain',
+  },
+  {
+    id: 'b90-46-depth-smoke',
+    version: '0.90.0-beta.46',
+    title: 'A face made of 3D smoke',
+    steps: [
+      'Press play, select Depth Smoke and move Turn to 50.',
+      'Move Farthest up until only the head is left.',
+      'Raise Wind and change Wind direction.',
+      'Open Light and move Light direction.',
+      'Switch Camera In on (B), then right-click it, Set up in one step, Turn into smoke.',
+    ],
+    expect: 'A head of grey smoke with eyes, nose and mouth, turning as one 3D thing and streaming sideways in wind. Then the same with you.',
+    nodes: [
+      { id: 'back', type: 'solid', label: 'Far', params: { color: [0, 0, 0, 1] } },
+      { id: 'head', type: 'shape', label: 'Head', params: { kind: 'ellipse', width: 0.55, height: 0.72, fill: [0.7, 0.7, 0.7, 1] } },
+      { id: 'nose', type: 'shape', label: 'Nose', params: { kind: 'ellipse', y: 0.53, width: 0.09, height: 0.18, fill: [0.95, 0.95, 0.95, 1] } },
+      { id: 'eyeL', type: 'shape', label: 'Left eye', params: { kind: 'ellipse', x: 0.44, y: 0.42, width: 0.1, height: 0.06, fill: [0.5, 0.5, 0.5, 1] } },
+      { id: 'eyeR', type: 'shape', label: 'Right eye', params: { kind: 'ellipse', x: 0.56, y: 0.42, width: 0.1, height: 0.06, fill: [0.5, 0.5, 0.5, 1] } },
+      { id: 'mouth', type: 'shape', label: 'Mouth', params: { kind: 'ellipse', y: 0.68, width: 0.2, height: 0.05, fill: [0.5, 0.5, 0.5, 1] } },
+      { id: 'm1', type: 'merge', label: 'Add head' },
+      { id: 'm2', type: 'merge', label: 'Add nose' },
+      { id: 'm3', type: 'merge', label: 'Add left eye' },
+      { id: 'm4', type: 'merge', label: 'Add right eye' },
+      { id: 'm5', type: 'merge', label: 'Face depth' },
+      { id: 'smoke', type: 'smoke-from-depth', label: 'Depth Smoke' },
+      { id: 'cam', type: 'camera-in', label: 'Camera', off: true },
+    ],
+    wires: [
+      'back>m1.background', 'head>m1.foreground', 'm1>m2.background', 'nose>m2.foreground', 'm2>m3.background', 'eyeL>m3.foreground',
+      'm3>m4.background', 'eyeR>m4.foreground', 'm4>m5.background', 'mouth>m5.foreground', 'm5>smoke.depth',
+    ],
+    focus: 'smoke',
+  },
+  {
+    id: 'b90-46-picture-paints-color',
+    version: '0.90.0-beta.46',
+    title: 'A picture paints a color, pixel by pixel',
+    steps: [
+      'Drag a wire from Color bars into Background on Wave Lines.',
+      'Look at Wave Lines: the bars show behind the lines.',
+      'Drag another wire from Color bars into Color A on Color Mix. An Average Color node appears between them.',
+      'Press Undo once: that node and its wires are gone.',
+    ],
+    expect: 'The whole picture shows behind the lines, not one flat color. Color Mix can only take one color, so it gets the average, and you can see where that happens.',
+    nodes: [
+      { id: 'p', type: 'test-pattern', label: 'Color bars' },
+      { id: 'n', type: 'noise', label: 'Noise' },
+      { id: 'w', type: 'wave-lines', label: 'Wave Lines' },
+      { id: 'c', type: 'mix-color', label: 'Color Mix' },
+    ],
+    wires: ['n>w'],
+    focus: 'w',
+  },
+  {
+    id: 'b90-46-touches-wire',
+    version: '0.90.0-beta.46',
+    title: 'Touch goes round on a real wire',
+    steps: [
+      'Switch Screen Wall on (select it and press B).',
+      'In its panel, press Add touch input. A dotted wire goes from Touches to a new Screen Touch.',
+      'Open the wall on a phone and drag a finger over the picture.',
+    ],
+    expect: 'A yellow ring follows your finger, on the phone and in the viewer. It hides when you lift the finger.',
+    nodes: [
+      { id: 'n', type: 'noise', label: 'Moving picture', params: { evolution: 2 } },
+      { id: 'w', type: 'screen-wall', label: 'Screen Wall', off: true },
+    ],
+    wires: ['n>w'],
+    focus: 'w',
+  },
+  {
+    id: 'b90-46-sound-in-loop-group',
+    version: '0.90.0-beta.46',
+    title: 'Sound loops with a Loop Group',
+    steps: [
+      'Select Circle and LFO, then choose Loop Group.',
+      'Drag a wire from Drums onto the title of the Loop Group. It gets a Sound input and output.',
+      'Wire that Sound output into Audio Output, set Loop length to 1.5 and press play.',
+    ],
+    expect: 'The drums start over every 1.5 seconds, at the same moment as the circle, with no click.',
+    nodes: [
+      { id: 'l', type: 'animate', label: 'LFO', params: { wave: 'saw-up', from: 0, to: 1 } },
+      { id: 's', type: 'shape', label: 'Circle', params: { kind: 'ellipse', width: 0.3, height: 0.3 } },
+      { id: 'd', type: 'drum-machine', label: 'Drums' },
+      { id: 'a', type: 'audio-out', label: 'Audio Output', params: { enabled: false } },
+    ],
+    wires: ['l.value>s.x'],
+    focus: 's',
+    project: { duration: 6, loop: true },
+  },
+  {
+    id: 'b90-46-even-blur',
+    version: '0.90.0-beta.46',
+    title: 'Big blurs are round',
+    steps: ['Press play and look at the blurred moving picture.', 'Drag Radius on Blur up to 80.'],
+    expect: 'The blur spreads the same amount sideways as up and down.',
+    nodes: [
+      { id: 'n', type: 'noise', label: 'Moving picture', at: [0, 0], params: { evolution: 2 } },
+      { id: 'b', type: 'blur', label: 'Blur', at: [340, 0], params: { radius: 40 } },
+      { id: 'out', type: 'image-out', label: 'Output', at: [680, 0], params: { enabled: false } },
+    ],
+    wires: ['n>b', 'b>out'],
+    focus: 'b',
+  },
+  {
+    id: 'b90-46-live-delay',
+    version: '0.90.0-beta.46',
+    title: 'Echo on a live camera',
+    steps: [
+      'Switch the Camera on (Bypass on its header) and allow the camera.',
+      'Move your hand: the echoes follow it.',
+      'On Echo, open Advanced settings and set Live delay to By the clock.',
+    ],
+    expect: 'The echoes trail your hand evenly; By the clock keeps the spacing in seconds even when the camera drops frames.',
+    nodes: [
+      { id: 'cam', type: 'camera-in', label: 'Camera', at: [0, 0], off: true },
+      { id: 'e', type: 'echo', label: 'Echo', at: [340, 0] },
+      { id: 'out', type: 'image-out', label: 'Output', at: [680, 0], params: { enabled: false } },
+    ],
+    wires: ['cam>e', 'e>out'],
+    focus: 'e',
+  },
+  {
+    id: 'b90-46-hold-picture',
+    version: '0.90.0-beta.46',
+    title: 'Live masks keep up with you',
+    steps: [
+      'Switch the Camera on (Bypass on its header) and allow the camera.',
+      'Wave a hand fast in front of it.',
+      'On Person Mask, open Advanced settings and turn Hold picture off, then wave again.',
+    ],
+    expect: 'With Hold picture on, the cut-out edge stays on your hand. Off, the edge trails behind and the picture arrives a touch sooner.',
+    nodes: [
+      { id: 'cam', type: 'camera-in', label: 'Camera', at: [0, 0], off: true },
+      { id: 'pm', type: 'person-mask', label: 'Person Mask', at: [340, 0] },
+      { id: 'out', type: 'image-out', label: 'Output', at: [680, 0], params: { enabled: false } },
+    ],
+    wires: ['cam>pm', 'pm.cutout>out'],
+    focus: 'pm',
+  },
+  {
+    id: 'b90-46-import-edit-list',
+    version: '0.90.0-beta.46',
+    title: 'Import an edit from another editor',
+    steps: [
+      'In your other editor, export the timeline as XML, EDL or OTIO.',
+      'In RSMPS choose File > Import edit list and pick it.',
+      'Press Add media files and pick them, then Import.',
+      'Press Undo once.',
+    ],
+    expect: 'First the list of files the edit needs, then your cuts in the editor with each file as one node wired into the Media Timeline. Undo removes everything the import added.',
+    nodes: [],
+    wires: [],
+  },
+  (() => {
+    // The beta-2 "Rain onto a picture" chain, with its star sliding left and right.
+    const rain = BETA2.find((t) => t.id === 'b90-2-rain-onto-picture')!;
+    return {
+      ...rain,
+      id: 'b90-46-rain-follows-shape',
+      version: '0.90.0-beta.46',
+      title: 'Rain follows a moving shape',
+      steps: [
+        'Press play. The star slides left and right.',
+        'Watch where new drops are born and where they land as the star moves.',
+        'Scrub to the middle and back.',
+        'Click Rain and change Grip: the rain starts over.',
+      ],
+      expect: 'Drops are born above the star where it is now, land on it, ride along and fall where it has left. No stutter or restart every frame; scrubbing shows the same picture as playing.',
+      nodes: [...rain.nodes, { id: 'slide', type: 'animate', label: 'Slide left and right', params: { wave: 'sine', from: 0.3, to: 0.7 } }],
+      wires: [...rain.wires, 'slide.value>pic.x'],
+    } as Try;
+  })(),
+];

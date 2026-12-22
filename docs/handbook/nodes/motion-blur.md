@@ -24,6 +24,7 @@ Real camera-style motion blur: things that move get blurred along their own path
 - **How**: Animation made in this project can be sampled between frames. Video footage cannot, so its motion is measured instead. Automatic checks which one fits. Choices: Automatic; Samples; Motion vectors. Starts as Automatic.
 - **Shutter angle**: How long the shutter stays open. 180° is the classic film look, 360° blurs across a whole frame, higher looks dreamy. Starts at 180 degrees. Goes from 0 to 720.
 - **Quality**: How many in-between moments are averaged. More is smoother but each one re-renders everything wired in, so it gets slower. If fast movement shows stripes, raise it. Starts at 12. Goes from 2 to 32, whole numbers only.
+- **Live delay** _(advanced)_: On a live source: By pictures counts drawn pictures, so the delay grows when the computer is slow. By the clock keeps the delay the same in seconds and gets choppier instead. Choices: By pictures; By the clock. Starts as By pictures.
 - **Red**: A switch, on to start with.
 - **Green**: A switch, on to start with.
 - **Blue**: A switch, on to start with.

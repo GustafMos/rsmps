@@ -16,6 +16,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 
 - [Planar Track](../nodes/planar-track.md)
 
-## Nodes that take plane (tracked surface) (1)
+## Nodes that take plane (tracked surface) (2)
 
+- [Paint Out](../nodes/paint-out.md)
 - [Match Move](../nodes/match-move.md)

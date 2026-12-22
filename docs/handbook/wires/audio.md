@@ -56,7 +56,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Media Timeline](../nodes/media-timeline.md)
 - [Recorder](../nodes/recorder.md)
 
-## Nodes that take sound (25)
+## Nodes that take sound (26)
 
 - [Chorus](../nodes/chorus.md)
 - [Compressor](../nodes/compressor.md)
@@ -83,3 +83,4 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Audio to MIDI](../nodes/audio-to-midi.md)
 - [Media Timeline](../nodes/media-timeline.md)
 - [Recorder](../nodes/recorder.md)
+- [Page](../nodes/page.md)

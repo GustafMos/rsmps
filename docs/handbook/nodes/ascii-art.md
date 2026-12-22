@@ -45,7 +45,7 @@ Redraws the picture as a grid of text characters. Pick a character set (classic 
 - **Background color** _(advanced)_: A color, starting at #05080d.
 - **Glow**: Soft light around the characters, like a monitor. Starts at 0. Goes from 0 to 3.
 - **Motion**: Choices: Still (The picture as text, not moving); Rain (Streams of characters fall down the picture like green digital rain. Your picture shows through the rain); Scroll (The whole grid of characters slides and wraps around, like a news ticker); Type on (The characters appear one by one in reading order, with a block cursor, then stay); Shuffle (Every cell flips through random characters, then settles on the right one, like a decoding screen); Wave (Brightness ripples across the characters). Starts as Still.
-- **Speed**: How many times it happens in one loop (falls, screens, typings, decodings or waves). With Loop on it is rounded to a whole number so the loop is seamless. Starts at 2 cycles per loop. Goes from 0 to 32.
+- **Speed**: How many times it happens in one loop (falls, screens, typings, decodings or waves). With Loop on it is rounded to a whole number so the loop is seamless. Starts at 2 cycles per loop, or per second (the unit button). Goes from 0 to 32.
 - **Direction** _(advanced)_: Choices: Up; Down; Left; Right. Starts as Up.
 - **Smooth** _(advanced)_: Off = the grid jumps one whole character at a time, like a terminal. On = it glides. A switch, off to start with.
 - **Trail length** _(advanced)_: How many characters of fading tail follow each bright head. Starts at 14. Goes from 2 to 80, whole numbers only.

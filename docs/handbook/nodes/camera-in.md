@@ -60,4 +60,4 @@ These templates use it. Open one and press play.
 
 - **Picture in picture** (template): Your screen or a window fills the picture with your webcam small in the corner, like a streamer. Select Screen Capture and press Choose what to capture. Move the webcam in the Transform node.
 - **Stream alerts over your camera** (template): Your webcam with a stream alerts overlay on top, and the alert sounds sent to the Audio Output. Paste your overlay link into URL on Browser Source. Desktop app only.
-- **Camera motion capture** (template): A 3D character copies your moves. Stand back so your whole body shows, press play, and move. Swap the camera for a video to capture from a clip.
+- **Rain on your camera** (template): It rains in your room: drops splash on you and the floor and pass behind you, using live depth. Allow the camera and press play.

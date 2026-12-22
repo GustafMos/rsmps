@@ -40,7 +40,7 @@ Makes a flat picture look like a real surface: chrome, plastic, glass, clay, too
 - **Fill color** _(advanced)_: A color, starting at #8cb3ff.
 - **Posterize light** _(advanced)_: Flat bands instead of smooth shading. On pixel art this gives crisp pixel bevels. A switch, off to start with.
 - **Light steps** _(advanced)_: Starts at 3. Goes from 2 to 8, whole numbers only.
-- **Light sweep** _(advanced)_: The light circles the picture this many whole times per loop. 0 = still. Starts at 0 cycles per loop. Goes from -8 to 8, whole numbers only.
+- **Light sweep** _(advanced)_: How many times the light circles the picture: per loop (whole) or per second. 0 = still. Starts at 0 cycles per loop, or per second (the unit button). Goes from -8 to 8, whole numbers only.
 - **Shadow**: A soft shadow under the shape, away from the light. 0 = none. Starts at 0. Goes from 0 to 1.
 - **Shadow distance** _(advanced)_: Small = contact shadow, large = drop shadow. Starts at 8 pixels. Goes from 0 to 200.
 - **Shadow blur** _(advanced)_: Starts at 6 pixels. Goes from 0 to 100.

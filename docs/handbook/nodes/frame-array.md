@@ -48,6 +48,7 @@ Shows many frames of a clip at once as panes standing in 3D space, so time becom
 - **Present border** _(advanced)_: Border of the pane showing the present moment. A color, starting at #ffd94d.
 - **Blend** _(advanced)_: Add: panes are light on light, like projections on glass. Choices: Normal; Add. Starts as Normal.
 - **Background**: Wire a picture to paint it pixel by pixel. Lower its alpha to 0 to put the panes over another picture. A color, starting at #08080d.
+- **Live delay** _(advanced)_: On a live source: By pictures counts drawn pictures, so the delay grows when the computer is slow. By the clock keeps the delay the same in seconds and gets choppier instead. Choices: By pictures; By the clock. Starts as By pictures.
 
 ## Wires in
 
