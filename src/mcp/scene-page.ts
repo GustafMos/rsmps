@@ -157,7 +157,7 @@ Part words: ${PART_KEYS.join(', ')}.
   "unit": "mm"|"cm"|"m"|"in"|"ft" at the top says what your numbers are. Then a gravity path can run for real: "speed": "real" or 0.35 (slow motion), "push" start speed per second, "start"/"end" seconds (waits, goes, coasts to a stop). The report says how long it really takes.
   "springs": 0..1 on a part inside a group with a path: it hangs on springs (dips, pitches, leans) while its wheels stay down. Use it for car bodies and boards. "poses": [[0.5 or "2s", {"pitch", "roll", "yaw", "lift"}]] adds turns on the way (a manual, a kickturn, a hop); after the last one they come back to zero in 0.3 s unless "hold": true.
   Pose signs: +pitch = nose up (the nose is the +z it travels with), +yaw swings the nose to its right, +roll lifts its right side. Pitch turns about the thing's own 0 0 0; with "wheelbase" it is lifted so the lower axle stays on the ground.
-  The report lists what cuts into what and wheels that float: fix every one.
+  The report lists what cuts into what and wheels that hover or sink: fix every one.
   path (${PATH_KEYS.join(', ')}): {"points": [[x,y,z],...], "ease": "gravity", "wheelbase": axle distance, "up": "path" on ramps, "mode": once|bounce}. The part rides it, facing its +z along the way; model vehicles with their length along z and wheels touching y = 0. With "wheelbase" and "roll" wheels the path is the ground itself (also on ramps): do not raise it by the wheel's radius.
   "roll": wheel radius (in a part inside something with a path; axle along x).
   "floats": true (top level, needs sea; model the waterline at y 0). "hide": true for a part only used through "use".

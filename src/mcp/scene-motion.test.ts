@@ -115,3 +115,28 @@ describe('small things', () => {
     expect((lookParams('glow') as { error: string }).error).toMatch(/glowing <colour>/);
   });
 });
+
+describe('the overlap check', () => {
+  const car = (hold: boolean): SceneInput => ({
+    parts: {
+      floor: { recipe: 'box 80 2 80 | at 0 -1 0' },
+      car: { parts: { wheel: { recipe: 'cyl 2 1 24 | rot 0 0 90', roll: 2, copies: { list: [[3, 2, 4], [-3, 2, 4], [3, 2, -4], [-3, 2, -4]] } } }, path: { points: [[0, 0, -20], [0, 0, 20]], wheelbase: 8, hold, poses: [['1s', {}], ['2s', { lift: 3 }]] } },
+    },
+  });
+  it('says wheels that stay in the air to the end, and nothing when the move comes back', async () => {
+    expect((await made(car(true))).text).toMatch(/! car: wheels 3 above floor from [\d.]+ s to the end/);
+    expect((await made(car(false))).text).not.toMatch(/above floor/);
+  });
+  it('goes through 200 overlapping copies and the parts that move among them', async () => {
+    const list = (odd: number) => Array.from({ length: 98 }, (_, i) => [((i * 2 + odd) % 14) * 1.05, 0.5, Math.floor((i * 2 + odd) / 14) * 1.05]);
+    const r = await made({
+      parts: {
+        balls: { recipe: 'sphere 0.62 32', copies: { list: list(1) } },
+        boxes: { recipe: 'box 1.1 1 1 | bevel sharp 0.1 3', copies: { list: list(0) } },
+        ball: { recipe: 'sphere 1 48', path: { points: [[0, 1.4, 0], [14, 1.4, 14]] } },
+      },
+    });
+    expect(r.text).toMatch(/cuts/);
+    expect(r.text).not.toMatch(/ran out of time/);
+  }, 30000);
+});
