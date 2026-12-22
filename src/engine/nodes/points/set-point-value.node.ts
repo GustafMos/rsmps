@@ -4,7 +4,7 @@ import { rampFromPixels, setColor, setNumber, type ValueSource } from '../../lib
 import { limitToPicked, onlySelectedNote, onlySelectedParams } from '../../lib/points-select';
 import type { PointsValue } from '../../types';
 import { pointsOnCpu } from '../../lib/points-gpu';
-import { pointsForGpuOp, setValueOnGpu } from '../../lib/points-gpu-ops';
+import { pickName, pickOnCard, pointsForGpuOp, setValueOnGpu } from '../../lib/points-gpu-ops';
 
 const isColor = (p: Record<string, unknown>): boolean => p.name === 'Cd';
 const fixed = (p: Record<string, unknown>): boolean => p.how === 'fixed';
@@ -91,8 +91,9 @@ export default defineNode({
     const only = !!p.onlySelected;
     // On the card for colour and size. A value of your own name has no texture to live in, so that one runs on the processor.
     const motion = how === 'age' || how === 'speed';
-    const on = p.name === 'custom' || only ? null : pointsForGpuOp(ctx.gpu, raw, undefined, motion);
-    if (on) return { points: await setValueOnGpu(ctx.gpu, on, p.name === 'size' ? 'size' : 'Cd', how, { fixed: p.color, value: p.value, from: p.from, to: p.to, colors: palette, seed: p.seed }) };
+    const pick = pickName(p);
+    const on = p.name === 'custom' || !pickOnCard(pick) ? null : pointsForGpuOp(ctx.gpu, raw, undefined, motion);
+    if (on) return { points: await setValueOnGpu(ctx.gpu, on, p.name === 'size' ? 'size' : 'Cd', how, { fixed: p.color, value: p.value, from: p.from, to: p.to, colors: palette, seed: p.seed, only: pick }) };
     const pv = await pointsOnCpu(ctx.gpu, raw);
     let out: PointsValue;
     if (p.name === 'Cd') out = setColor(pv, how, p.color, palette, p.seed);

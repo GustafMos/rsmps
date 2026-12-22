@@ -91,7 +91,7 @@ export function createArEditHost(app: Ctx, camId: string): ArEditHost {
 
   /** How far the object's middle is from its Move position (its pivot, turned and scaled); zero for a pivot in the middle. */
   const awayOf = (n: NodeInstance, base: Snap): number[] =>
-    pivotOffset({ objectScale: base.scale, pivotX: num(n.params, 'pivotX'), pivotY: num(n.params, 'pivotY'), pivotZ: num(n.params, 'pivotZ') }, rotationZYX(base.rot[0], base.rot[1], base.rot[2]));
+    pivotOffset({ ...n.params, objectScale: base.scale, pivotX: num(n.params, 'pivotX'), pivotY: num(n.params, 'pivotY'), pivotZ: num(n.params, 'pivotZ') }, rotationZYX(base.rot[0], base.rot[1], base.rot[2]));
 
   const describe = (i: Info): ArSelected | null => {
     const n = nodeOf(i);

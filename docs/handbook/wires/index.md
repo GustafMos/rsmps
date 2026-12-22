@@ -19,6 +19,7 @@ Every wire carries one kind of thing. A wire only joins an output and an input o
 - [3D shape (SDF) wire](sdf.md): A solid 3D shape made from math (it can be combined and carved).
 - [Water wire](water.md): A water surface: its level, waves and tint.
 - [Blast wire](blast.md): An explosion: where and when it goes off, how big and how hard it pushes.
+- [Plane (tracked surface) wire](plane.md): Where a flat surface (a screen, a wall) is in a video frame, from Planar Track.
 - [Sound wire](audio.md): Sound.
 - [Notes (MIDI) wire](midi.md): Musical notes (MIDI).
 - [Body poses wire](body.md): Body poses found in the picture (where the head, arms and legs are).

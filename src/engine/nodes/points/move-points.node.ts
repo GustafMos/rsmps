@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
-import { movePoints } from '../../lib/points-ops';
+import { movePoints, type MoveOptions } from '../../lib/points-ops';
+import { moveOnGpu, pickName, pickOnCard, pointsForGpuOp } from '../../lib/points-gpu-ops';
 import { pointsOnCpu } from '../../lib/points-gpu';
 import { limitToPicked, onlySelectedNote, onlySelectedParams } from '../../lib/points-select';
 import type { PointsValue } from '../../types';
@@ -60,8 +61,12 @@ export default defineNode({
     const raw = ctx.in.points as PointsValue | null;
     if (!raw) return {};
     const p = ctx.params;
+    const how: MoveOptions = { move: [p.moveX, p.moveY, p.moveZ], turn: [p.turnX, p.turnY, p.turnZ], scale: p.scale, scaleAxes: [p.scaleX, p.scaleY, p.scaleZ], aroundMiddle: p.around !== 'origin' };
+    const only = pickName(p);
+    const on = pickOnCard(only) ? pointsForGpuOp(ctx.gpu, raw) : null;
+    if (on) return { points: await moveOnGpu(ctx.gpu, on, how, only) };
     const pv = await pointsOnCpu(ctx.gpu, raw);
-    const out = movePoints(pv, { move: [p.moveX, p.moveY, p.moveZ], turn: [p.turnX, p.turnY, p.turnZ], scale: p.scale, scaleAxes: [p.scaleX, p.scaleY, p.scaleZ], aroundMiddle: p.around !== 'origin' });
+    const out = movePoints(pv, how);
     return { points: p.onlySelected ? limitToPicked(pv, out, p.selectName.trim()) : out };
   },
 });

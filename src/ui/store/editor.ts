@@ -12,6 +12,8 @@ import { setThings } from '../../engine/lib/materials-things';
 import { bestQualityGraph } from '../../engine/lib/work-mode';
 import { drawOnScope } from '../../engine/lib/scope-setup';
 import { rainOnPicture } from '../../engine/lib/rain-setup';
+import { rainInScene } from '../../engine/lib/rain-depth-setup';
+import { turnIntoSmoke } from '../../engine/lib/smoke-depth-setup';
 import { freezeIntoSpace } from '../../engine/lib/freeze-setup';
 import { freezeOneObject, giveEachThingItsOwnLook, nameTagsOnThings, type FindObjectsSetup } from '../../engine/lib/find-objects-setup';
 import { flowThroughPicture } from '../../engine/lib/flow-setup';
@@ -2432,6 +2434,52 @@ export class Editor {
     const done = what === 'looks' ? 'Each thing gets its own look, wired for you. Change the effects on Effects On Regions.' : what === 'names' ? 'Names are drawn on the things, wired for you.' : 'One object is frozen into 3D, wired for you. Change the name on Filter Regions.';
     this.toast(r.created ? done : 'This is already set up: showing it.', 'ok');
     return r.showId;
+  }
+
+  /**
+   * "Rain in this scene": Live Depth fed by the source, and Rain with Picture and Depth wired, ONE undo step. Shows the Rain node.
+   * Returns its id (null on an error, which is a toast).
+   */
+  rainInScene(picId: string): string | null {
+    let out: { rainId: string } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = rainInScene(g, this.registry, picId);
+        out = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    const r = out as { rainId: string } | null;
+    if (!r) return null;
+    this.select([r.rainId]);
+    this.setViewed(this.fullId(r.rainId));
+    return r.rainId;
+  }
+
+  /**
+   * "Turn into smoke": Live Depth fed by the source, and Depth Smoke with Picture and Depth wired, ONE undo step. Shows the smoke node.
+   * Returns its id (null on an error, which is a toast).
+   */
+  turnIntoSmoke(picId: string): string | null {
+    let out: { smokeId: string } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = turnIntoSmoke(g, this.registry, picId);
+        out = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    const r = out as { smokeId: string } | null;
+    if (!r) return null;
+    this.select([r.smokeId]);
+    this.setViewed(this.fullId(r.smokeId));
+    return r.smokeId;
   }
 
   /**

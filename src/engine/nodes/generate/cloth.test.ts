@@ -56,6 +56,7 @@ it('explains itself in plain words', () => {
 it('shows a sheet draped over a ball with nothing wired, and the ball is part of the 3D Model', async () => {
   const early = await modelAt(alone(), 0);
   expect(early.parts).toHaveLength(2); // the ball and the cloth
+    expect(early.parts.map((q) => q.name)).toEqual(['Ball', 'Cloth']);
   const flat = stats(clothOf(early));
   expect(flat.ymax - flat.ymin).toBeLessThan(0.05); // flat at the start, above the ball
   expect(flat.ymin).toBeGreaterThan(1.3);
@@ -91,6 +92,7 @@ it('drapes over a wired model instead of its own ball: a ball under the wire sta
   const g = over(node('o', 'object-3d', { shape: 'sphere', objectScale: 0.6 }));
   const m = await modelAt(g, 3);
   expect(m.parts).toHaveLength(2); // the wired sphere and the cloth, no built-in ball
+    expect(m.parts.map((q) => q.name)).toEqual(['Sphere', 'Cloth']);
   const centre = m.parts[0].matrix.slice(12, 15);
   const r = 0.95 * 0.6;
   const P = clothOf(m);

@@ -29,6 +29,9 @@ Pulls one part out of a 3D model (one wheel of a car, one arm of a robot) so you
 - **Turn Y**: Starts at 0 degrees. Goes from -360 to 360.
 - **Turn Z**: Starts at 0 degrees. Goes from -360 to 360.
 - **Size**: 1 = as it is. 2 = twice as big, about its own middle. Starts at 1. Goes from 0.01 to 20.
+- **Scale X** _(advanced)_: Makes the object longer or shorter along its own X axis (width). Size still scales all of it. Starts at 1. Goes from 0.01 to 100.
+- **Scale Y** _(advanced)_: Makes the object taller or flatter along its own Y axis (height). Starts at 1. Goes from 0.01 to 100.
+- **Scale Z** _(advanced)_: Makes the object deeper or thinner along its own Z axis (depth). Starts at 1. Goes from 0.01 to 100.
 
 ## Wires in
 

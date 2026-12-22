@@ -1,6 +1,6 @@
 import { defineNode } from '../../define';
 import { jitterPoints } from '../../lib/points-ops';
-import { jitterOnGpu, pointsForGpuOp } from '../../lib/points-gpu-ops';
+import { jitterOnGpu, pickName, pickOnCard, pointsForGpuOp } from '../../lib/points-gpu-ops';
 import { limitToPicked, onlySelectedNote, onlySelectedParams } from '../../lib/points-select';
 import type { PointsValue } from '../../types';
 import { pointsOnCpu } from '../../lib/points-gpu';
@@ -37,9 +37,9 @@ export default defineNode({
   async render(ctx) {
     const raw = ctx.in.points as PointsValue | null;
     if (!raw) return {};
-    // Only selected points: the pick lives on the processor, so the card's fast path is skipped just for this case.
-    const on = ctx.params.onlySelected ? null : pointsForGpuOp(ctx.gpu, raw);
-    if (on) return { points: jitterOnGpu(ctx.gpu, on, ctx.params.amount, ctx.params.seed, ctx.time.phase, ctx.params.everyFrame ? SHAKE_CYCLES : 0) };
+    const only = pickName(ctx.params);
+    const on = pickOnCard(only) ? pointsForGpuOp(ctx.gpu, raw) : null;
+    if (on) return { points: jitterOnGpu(ctx.gpu, on, ctx.params.amount, ctx.params.seed, ctx.time.phase, ctx.params.everyFrame ? SHAKE_CYCLES : 0, only) };
     const pv = await pointsOnCpu(ctx.gpu, raw);
     const p = ctx.params;
     const out = jitterPoints(pv, p.amount, p.seed, ctx.time.phase, p.everyFrame ? SHAKE_CYCLES : 0);

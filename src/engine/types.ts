@@ -664,6 +664,8 @@ export interface SdfCombineNode {
 }
 export interface SdfMoveNode {
   t: 'move';
+  /** Scale along the node's own X / Y / Z on top of `scale` (absent = 1). Not distance preserving, so distances are multiplied by the smallest. */
+  stretch?: Vec3;
   id: string;
   pos: Vec3;
   rot: Vec3;
@@ -831,7 +833,18 @@ export interface PointsValue {
    * When `gpu` is set, `P` and `attrs` may be EMPTY (length 0; `count` is still right) until a node that needs the numbers on the
    * processor calls `pointsOnCpu(ctx.gpu, value)` from lib/points-gpu.ts, which reads them back once and returns a full value.
    */
-  gpu?: { width: number; pos: GPUTexture; col: GPUTexture; vel?: GPUTexture };
+  gpu?: {
+    width: number;
+    pos: GPUTexture;
+    col: GPUTexture;
+    vel?: GPUTexture;
+    /** Every other value per point (N, uv, id, a pick...), 4 floats a texture: `offset` counts floats over `tex`; a value never crosses two textures. */
+    extra?: { layout: { name: string; size: 1 | 2 | 3 | 4; offset: number }[]; tex: GPUTexture[] };
+    /** Values the textures hold only as filler (white colour, default size, zero velocity / age): the points never carried them. */
+    made?: string[];
+    /** A node whose result the processor path used to make: it is framed by its box, and filler values stay absent when read back. */
+    cpuLike?: boolean;
+  };
 }
 
 export interface SocketValueMap {

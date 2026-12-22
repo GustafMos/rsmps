@@ -4,6 +4,7 @@
  */
 import type { Registry } from '../../engine/define';
 import { defOf } from '../../engine/group';
+import { stretchOf } from '../../engine/lib/gen-3d';
 import type { CameraValue, GraphDoc, NodeInstance } from '../../engine/types';
 import { nodeDisplayName } from '../lib/nodeTitle';
 import { OBJECT_RADIUS, transformOf } from '../lib/xform3d';
@@ -91,5 +92,5 @@ export function pickObject(lens: Lens, targets: readonly PickTarget[], fx: numbe
 
 export const targetOf = (id: string, params: Record<string, unknown>): PickTarget => {
   const n = (k: string, d = 0): number => (typeof params[k] === 'number' ? (params[k] as number) : d);
-  return { id, pos: [n('posX'), n('posY'), n('posZ')], radius: OBJECT_RADIUS * Math.max(0.05, n('objectScale', 1)) };
+  return { id, pos: [n('posX'), n('posY'), n('posZ')], radius: OBJECT_RADIUS * Math.max(0.05, n('objectScale', 1)) * Math.max(...stretchOf(params)) };
 };
