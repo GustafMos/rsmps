@@ -1,10 +1,13 @@
 import { cameraBasis, PROJECTION_ID, simpleCamera } from './gen-camera';
+import { displaceParts } from './mesh-displace';
 import { spunRotation, rgba, rotationZYX, spinPhase } from './gen-common';
 import { ModelError, type ParsedModel } from './gen-model';
 import { parseModelBytes } from './gen-model-load';
 import { PRELUDE } from '../gpu/prelude';
 import { deformPhase, deformUniforms, type DeformFeat, type DeformP, deformFeatures } from './gen-deform';
+import { physEnvWgsl } from './gen-physical';
 import { materialKey, materialRasterData, materialRasterGroup, materialRasterLayout, materialRasterWgsl, MATERIAL_RASTER_BYTES } from './gen-material';
+import { wrapBounds } from './gen-phys-maps';
 import { cameraUniforms, FRAME_WGSL, groundUniforms, pivotedPos, RAY_WGSL, stretchOf, type GroundP, type StretchP } from './gen-3d';
 import { skyToDisplay } from './sky';
 import { renderRaytraced, rtTracedGases } from './raytrace/rt-render';
@@ -1024,13 +1027,8 @@ fn seaUnderSky(colour: vec3f, n: vec3f, V: vec3f) -> vec3f {
 }
 `;
 
-/**
- * Clear glass in the 3D Scene: the same pixel as `fsMat` (premultiplied colour and alpha), then what is behind it shows through, shifted by the
- * refraction and blurred by the roughness. The glass's stand-in for "behind" (the environment) gives way to the real picture where there is one;
- * with nothing behind, the pixel is exactly `fsMat`'s.
- */
-const FS_GLASS = `${patchWgsl(FS_MATERIAL, '@fragment fn fsMat(i: VOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {', 'fn matPixel(i: VOut, front: bool) -> vec4f {')}
-@group(3) @binding(0) var behindTex: texture_2d<f32>;
+/** The picture behind a clear pane (group 3), blurred by the pane's roughness. */
+const BEHIND_WGSL = `@group(3) @binding(0) var behindTex: texture_2d<f32>;
 @group(3) @binding(1) var behindSmp: sampler;
 fn behindAt(uv: vec2f, rough: f32) -> vec4f {
   if (rough <= 0.031) { return textureSampleLevel(behindTex, behindSmp, uv, 0.0); }
@@ -1045,7 +1043,15 @@ fn behindAt(uv: vec2f, rough: f32) -> vec4f {
   }
   return sum / 8.0;
 }
-@fragment fn fsGlass(i: VOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
+`;
+
+/**
+ * Clear glass in the 3D Scene: the same pixel as `fsMat` (premultiplied colour and alpha), then what is behind it shows through, shifted by the
+ * refraction and blurred by the roughness. The glass's stand-in for "behind" (the environment) gives way to the real picture where there is one;
+ * with nothing behind, the pixel is exactly `fsMat`'s.
+ */
+const FS_GLASS = `${patchWgsl(FS_MATERIAL, '@fragment fn fsMat(i: VOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {', 'fn matPixel(i: VOut, front: bool) -> vec4f {')}
+${BEHIND_WGSL}@fragment fn fsGlass(i: VOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
   let s = matPixel(i, front);
   let uv = i.clip.xy / vec2f(textureDimensions(behindTex));
   let b = behindAt(clamp(uv + gThOff, vec2f(0.0), vec2f(1.0)), gThRough);
@@ -1055,6 +1061,156 @@ fn behindAt(uv: vec2f, rough: f32) -> vec4f {
   return vec4f(clamp(rgb, vec3f(0.0), vec3f(a)), a);
 }
 `;
+
+/**
+ * A Physical material on a model: the surface and its surroundings from lib/gen-physical.ts, lit here by the sun, every lamp and fire, and
+ * the sky (or the Material's own three sky colours), all in linear light, then the display curve of the raytraced picture (filmic with a
+ * Sky, plain sRGB without).
+ */
+const FS_PHYSICAL = /* wgsl */ `
+/** The light coming from a direction: the wired Sky (blurred by how wide a sample is), else the Material's own surroundings. */
+fn phSceneRad(d: vec3f, omega: f32) -> vec3f {
+  if (sk.q.x < 0.5) { return phMatRad(d, omega); }
+  let size = vec2f(textureDimensions(skyTex));
+  // (0.2, not more: with few directions a wider blur washes the reflection out; a narrower one leaves dots)
+  let lod = clamp(0.5 * log2(omega * size.x * size.y / (4.0 * PI)) + 0.2, 0.0, sk.p.w);
+  var c = skyAt(d, lod);
+  // straight down every column of the panorama meets in one point, which shows as a pinwheel of dots: there, average round the pole
+  let pole = smoothstep(0.75, 0.97, -d.y);
+  if (pole > 0.0) {
+    var round = c;
+    for (var k = 1; k < 8; k++) {
+      let a = f32(k) * (TAU / 8.0);
+      round += skyAt(vec3f(d.x * cos(a) - d.z * sin(a), d.y, d.x * sin(a) + d.z * cos(a)), lod);
+    }
+    c = mix(c, round / 8.0, pole);
+  }
+  return c;
+}
+fn phSceneIrr(n: vec3f) -> vec3f {
+  if (sk.q.x < 0.5) { return phMatIrr(n); }
+  return skyLight(n);
+}
+${physEnvWgsl('phEnvScene', 'phSceneRad', 'phSceneIrr')}
+/** Every fire and lamp, each with the surface's own full answer. */
+fn phLamps(S: PhSurf, v: vec3f, wp: vec3f, ng: vec3f) -> vec3f {
+  var sum = vec3f(0.0);
+  let count = u32(lights[0].x);
+  for (var k = 0u; k < count; k++) {
+    let c1 = lights[2u + k * ${LIGHT_VEC4}u];
+    if (c1.w < 0.5) {
+      let lp = lights[1u + k * ${LIGHT_VEC4}u];
+      let to = lp.xyz - wp;
+      let d2 = dot(to, to);
+      let cut = clamp(1.0 - d2 / (lp.w * lp.w), 0.0, 1.0);
+      let soft = lp.w * 0.06;
+      let at = cut * cut / (d2 + soft * soft);
+      if (at <= 0.0) { continue; }
+      var vis = 1.0;
+      if (k == 0u) { vis = fireVis(wp, ng, lp); }
+      sum += phLit(S.P, S.F, v, to * inverseSqrt(max(d2, 1e-6))) * c1.rgb * (at * vis * PI);
+      continue;
+    }
+    let l = lampAt(k);
+    let a = lampIn(l, wp);
+    if (a.at <= 1e-6) { continue; }
+    sum += phLit(S.P, S.F, v, a.L) * l.col * (a.at * lampVis(l, wp, ng) * PI);
+  }
+  return sum;
+}
+/** Display colour (0..1) -> the linear light that shows as it, under the curve in use. */
+fn phUndisplay(c: vec3f) -> vec3f {
+  let t = srgbToLinear(clamp(c, vec3f(0.0), vec3f(1.0)));
+  if (sk.q.x < 0.5) { return t; }
+  let y = min(t, vec3f(0.995));
+  let a = vec3f(2.51) - 2.43 * y;
+  let b = vec3f(0.03) - 0.59 * y;
+  return (-b + sqrt(b * b + 4.0 * a * 0.14 * y)) / (2.0 * a);
+}
+/** The pixel in linear light without what shows through it; for a transmissive one, the rest is left in gThT / gThEnv / gThOff / gThRough. */
+var<private> gThT: vec3f;
+var<private> gThEnv: vec3f;
+var<private> gThOff: vec2f;
+var<private> gThRough: f32;
+struct PhPixel { lin: vec3f, alpha: f32 }
+/** The surface at this pixel, for what it mirrors ("Reflections"): colour, normal, and roughness (the coat's where there is one). */
+var<private> gPhBase: vec3f;
+var<private> gPhN: vec3f;
+var<private> gPhRough: f32;
+var<private> gPhMetal: f32;
+fn physPixel(i: VOut, front: bool) -> PhPixel {
+  __PROLOGUE__
+  // pictures are placed on the PART: measured from its own origin (not the scene's middle), in scene units or in the object's own
+  let c0 = ins.model[0].xyz; let c1 = ins.model[1].xyz; let c2 = ins.model[2].xyz;
+  let size = max(vec3f(length(c0), length(c1), length(c2)), vec3f(1e-6));
+  let a0 = c0 / size.x; let a1 = c1 / size.y; let a2 = c2 / size.z;
+  var k = vec3f(1.0);
+  if ((u32(u.ph6.w + 0.5) & 1u) == 1u) { k = 1.0 / size; }
+  let rel = i.wpos - ins.model[3].xyz;
+  let plP = vec3f(dot(a0, rel), dot(a1, rel), dot(a2, rel)) * k;
+  let nlP = vec3f(dot(a0, n), dot(a1, n), dot(a2, n));
+  u.t0 = a0; u.t1 = a1; u.t2 = a2;
+  gWrapSize = size * k;
+  __GRADS__
+  var S = phSurf(base.rgb, n, plP, nlP, a0);
+  S.P.rough = specAARough(S.P.rough);
+  let v = phView(S.F, V);
+  let sunVis = shadowVis(i.wpos, S.F.n, normalize(fr.light.xyz), i.clip.xy);
+  // the sun as strong as the raytraced picture has it
+  let sun = select(1.0, sk.q.w, sk.q.x > 0.5) * (1.0 - fr.light.w) * (1.0 - fr.depth.w);
+  var lin = phLit(S.P, S.F, v, normalize(fr.light.xyz)) * (PI * sun * sunVis);
+  lin += phLamps(S, v, i.wpos, n);
+  lin += phEnvScene(S.P, S.F, v) + S.emis;
+  if (S.P.trans > 0.0) {
+    gThT = phThrough(S.P, v, u.ph7.rgb);
+    gThEnv = phSceneRad(refract(-V, S.F.n, 1.0 / S.P.ior), S.P.rough * S.P.rough * 2.0);
+    gThOff = vec2f(dot(S.F.n, fr.camRight.xyz), -dot(S.F.n, fr.camUp.xyz)) * ((S.P.ior - 1.0) / 3.75);
+    gThRough = S.P.rough;
+  } else {
+    gThT = vec3f(0.0);
+  }
+  gPhBase = S.P.base; gPhN = S.F.n; gPhRough = clamp(mix(S.P.rough, S.P.coatRough, S.P.coat), 0.03, 1.0); gPhMetal = S.P.metal;
+  return PhPixel(min(lin, vec3f(1e4)), clamp(base.a * S.alpha, 0.0, 1.0));
+}
+fn phShow(lin: vec3f, a: f32) -> vec4f {
+  var c = linearToSrgb(clamp(lin, vec3f(0.0), vec3f(1.0)));
+  if (sk.q.x > 0.5) { c = skyToDisplay(lin); }
+  return vec4f(clamp(c, vec3f(0.0), vec3f(1.0)) * a, a);
+}
+@fragment fn fsMat(i: VOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
+  let p = physPixel(i, front);
+  let c = phShow(p.lin + gThT * gThEnv, p.alpha);
+  let ins = insts[i.inst];
+  if ((u32(ins.info.w) & 1u) == 0u || fr.mirror.x <= 0.5 || abs(i.wpos.y - fr.mirror.y) > fr.mirror.z || gPhN.y <= 0.5 || c.a <= 0.0) { return c; }
+  var V = normalize(fr.camPos.xyz - i.wpos);
+  if (i32(fr.camPos.w) == 0) { V = -fr.camFwd.xyz; }
+  let rgb = mirrorOver(c.rgb / c.a, linearToSrgb(gPhBase), gPhN, V, i.clip.xy / mb.v[11].zw, gPhRough, gPhMetal);
+  return vec4f(rgb * c.a, c.a);
+}
+`;
+
+/** The same for a transmissive one drawn after the rest: what is behind it, bent and blurred, shows through (the surroundings where nothing is). */
+const FS_PHYSICAL_GLASS = `
+@fragment fn fsGlass(i: VOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
+  let p = physPixel(i, front);
+  let uv = i.clip.xy / vec2f(textureDimensions(behindTex));
+  let b = behindAt(clamp(uv + gThOff, vec2f(0.0), vec2f(1.0)), gThRough);
+  var shown = vec3f(0.0);
+  if (b.a > 0.001) { shown = phUndisplay(b.rgb / b.a); }
+  return phShow(p.lin + gThT * mix(gThEnv, shown, b.a), p.alpha);
+}
+`;
+
+/** The WGSL of a material's draw: a Physical one has its own fragment stage, the others are as they were. */
+function materialDrawWgsl(m: MaterialValue, sky: boolean, through: boolean): string {
+  if (m.model === 'physical') {
+    // the prologue (colour, normal, object frame, maps, `matSetup`) is the one of the other materials
+    const from = FS_MATERIAL.indexOf('  let ins = insts[i.inst];');
+    const to = FS_MATERIAL.indexOf('  let s = matShade(');
+    return SHADER + materialRasterWgsl(m, 2, true) + FS_PHYSICAL.replace('__PROLOGUE__', () => FS_MATERIAL.slice(from, to).trim()).replace('__GRADS__', () => (['colorMap', 'normalMap', 'roughnessMap', 'emissionMap', 'packA', 'packB', 'packC'] as const).some((k) => m.maps[k]) ? 'gPlDx = vec3f(dot(a0, dpx), dot(a1, dpx), dot(a2, dpx)) * k;\n  gPlDy = vec3f(dot(a0, dpy), dot(a1, dpy), dot(a2, dpy)) * k;\n  gUvDx = du1; gUvDy = du2;' : '') + (through ? BEHIND_WGSL + FS_PHYSICAL_GLASS : '');
+  }
+  return SHADER + withSpecularAA(sky ? skyMaterialWgsl(materialRasterWgsl(m, 2, true, through, true)) : materialRasterWgsl(m, 2, true, through, true)) + mirrorSurfaceWgsl(m) + (through ? FS_GLASS : FS_MATERIAL);
+}
 
 /** The Material shader with its environment replaced by the wired Sky (so shiny materials reflect it, rough ones show it blurred). */
 function skyMaterialWgsl(wgsl: string): string {
@@ -1104,7 +1260,7 @@ function getMaterialPipelines(device: GPUDevice, m: MaterialValue, base: Pipelin
   }
   p = (async () => {
     modelMaterialDebug.pipelines++;
-    const module = device.createShaderModule({ label: 'model-3d material ' + key, code: SHADER + withSpecularAA(sky ? skyMaterialWgsl(materialRasterWgsl(m, 2, true, through, true)) : materialRasterWgsl(m, 2, true, through, true)) + mirrorSurfaceWgsl(m) + (through ? FS_GLASS : FS_MATERIAL) });
+    const module = device.createShaderModule({ label: 'model-3d material ' + key, code: materialDrawWgsl(m, sky, through) });
     const info = await module.getCompilationInfo();
     const errors = info.messages.filter((e) => e.type === 'error');
     if (errors.length) throw new Error('model-3d material shader failed to compile: ' + errors.map((e) => 'line ' + e.lineNum + ': ' + e.message).join('; '));
@@ -1669,7 +1825,7 @@ export async function renderModel(
   let materialBind: GPUBindGroup | null = null;
   if (material && mp) {
     const mbuf = gpu.scratch(MATERIAL_RASTER_BYTES, GPUBufferUsage.UNIFORM, 'model-3d material frame');
-    device.queue.writeBuffer(mbuf, 0, materialRasterData(material, { light, ambient: p.ambient, cel: p.cel, steps: p.celSteps, width: W, height: H }));
+    device.queue.writeBuffer(mbuf, 0, materialRasterData(material, { light, ambient: p.ambient, cel: p.cel, steps: p.celSteps, width: W, height: H, wrap: wrapBounds(model) }));
     temp.push(mbuf);
     materialBind = materialRasterGroup(device, mp.layout, material, mbuf, pl.linear, (t) => gpu.view(t));
   }
@@ -2140,6 +2296,8 @@ export async function renderModelPartsFull(
   allParts: readonly ModelPart[],
   opts: PartsOptions = {},
 ): Promise<{ image: ImageValue; depth: ImageValue | null; normal: ImageValue | null; cam: CameraValue | null }> {
+  // surfaces a Material moves get their finer mesh before anything looks at them (framing, shadows, rays, depth)
+  allParts = await displaceParts(ctx, allParts);
   const glowing = opts.lightView !== true && (opts.air ?? 0) > 0 ? lampsOf(allParts).filter((l) => l.kind !== 'sun') : [];
   const seen: { cam: CameraValue | null } = { cam: null };
   // the picture with the lamps' glow in the air over it (needs the depth and the camera)
@@ -2562,7 +2720,7 @@ async function renderModelPartsBase(
   const contact = !lightView && sceneGroups.length > 0 ? Math.min(1, Math.max(0, opts.contact ?? 0)) : 0;
   const dp = needDepth || contact > 0 ? await getDepthPipelines(device, pl) : null;
   // clear glass (no Background picture of its own) is drawn after everything else, over it, so what is behind shows through
-  const clear = sceneGroups.map(({ q }) => !lightView && q.material?.model === 'glass' && !q.material.solidGlass && !q.material.pictureOnly && !q.catcher && !q.material.maps.background);
+  const clear = sceneGroups.map(({ q }) => !lightView && !!q.material && (q.material.model === 'glass' || (q.material.model === 'physical' && (q.material.phys?.transmission ?? 0) > 0)) && !q.material.solidGlass && !q.material.pictureOnly && !q.catcher && !q.material.maps.background);
   const hasClear = clear.includes(true);
   // pipelines of every group's Material (one per material structure)
   const matPipes = await Promise.all(sceneGroups.map((g, i) => (g.q.material && !g.q.material.pictureOnly && !g.q.catcher ? getMaterialPipelines(device, g.q.material, pl, !!sky, clear[i]) : null)));
@@ -2875,9 +3033,10 @@ async function renderModelPartsBase(
     let materialBind: GPUBindGroup | null = null;
     if (q.material && !q.material.pictureOnly && mp) {
       const mbuf = gpu.scratch(MATERIAL_RASTER_BYTES, GPUBufferUsage.UNIFORM, 'model-3d scene material frame');
-      device.queue.writeBuffer(mbuf, 0, materialRasterData(q.material, { light, ambient: skyAmbient, cel: p.cel, steps: p.celSteps, width: W, height: H }));
+      device.queue.writeBuffer(mbuf, 0, materialRasterData(q.material, { light, ambient: skyAmbient, cel: p.cel, steps: p.celSteps, width: W, height: H, wrap: wrapBounds(q.mesh) }));
       temp.push(mbuf);
       materialBind = materialRasterGroup(device, mp.layout, q.material, mbuf, improved ? pl.aniso : pl.linear, (t) => {
+        if (q.material!.model === 'physical') return gpu.view(t); // its pictures have their own mips (lib/mat-bake.ts)
         const maps = q.material!.maps;
         const image = Object.values(maps).find((m) => m?.texture === t);
         return gpu.view(image ? filtered(image, image !== maps.normalMap && image !== maps.roughnessMap) : t);

@@ -12,7 +12,6 @@
  */
 import { libraryAssetName, nodeDisplayName } from '../lib/nodeTitle';
 import { dropError } from '../lib/wireConvert';
-import { canConnect } from '../../engine/define';
 import { clearWireHints, setWireHints, showBundleSockets } from '../store/nodeView';
 import { visibleRects, wireHints } from '../lib/wireNear';
 import { GROUP_TYPE } from '../../engine/group';
@@ -121,7 +120,8 @@ export function installGraphTouch(app: AppCtx, opts: GraphTouchOptions): () => v
     if (err) {
       // another kind: say why, with the node that bridges the two when there is one
       const [a, b] = p.side === 'out' ? [{ node: p.node, port: p.port }, { node: el.dataset.node!, port: el.dataset.port! }] : [{ node: el.dataset.node!, port: el.dataset.port! }, { node: p.node, port: p.port }];
-      const info = el.dataset.type && !canConnect(...((p.side === 'out' ? [p.type, el.dataset.type] : [el.dataset.type, p.type]) as [SocketType, SocketType])) ? ed.badWireInfo(a, b) : null;
+      // a pair of kinds that can never join: say why (badWireInfo asks the one connect rule, so a per-pixel pin gives null)
+      const info = el.dataset.type ? ed.badWireInfo(a, b) : null;
       wireStore.set({ pending: p, notice: info ?? { text: err } });
       return;
     }

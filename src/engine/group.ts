@@ -127,10 +127,12 @@ export interface GroupData {
   loopHold?: boolean;
   /** UI only: where the boundary nodes sit when the group is open, and the frames drawn inside it. */
   ui?: { in?: { x: number; y: number }; out?: { x: number; y: number }; frames?: FrameBox[] };
+  /** Placed from a node preset and not opened yet (engine/presets): shown as one ordinary node. */
+  preset?: { kind: string; id: string };
 }
 
 /** Params of a group node that are not exposed values. Exposed ids must not use these. */
-export const GROUP_KEYS: readonly string[] = ['kind', 'title', 'color', 'icon', 'description', 'guide', 'nodes', 'edges', 'inputs', 'outputs', 'exposed', 'sdfScene', 'count', 'mode', 'blend', 'opacity', ...Object.keys(LOOP_GROUP_KEYS), 'ui', PROCESS_PARAM];
+export const GROUP_KEYS: readonly string[] = ['kind', 'title', 'color', 'icon', 'description', 'guide', 'nodes', 'edges', 'inputs', 'outputs', 'exposed', 'sdfScene', 'count', 'mode', 'blend', 'opacity', ...Object.keys(LOOP_GROUP_KEYS), 'preset', 'ui', PROCESS_PARAM];
 
 export const REPEAT_BLENDS = [
   { value: 'normal', label: 'Normal' },
@@ -213,6 +215,9 @@ export function cleanGroupParams(params: Record<string, unknown>): Record<string
   if (icon) out.icon = icon;
   else delete out.icon;
   cleanLoopParams(out);
+  const preset = out.preset as { kind?: unknown; id?: unknown } | undefined;
+  if (preset && typeof preset.kind === 'string' && typeof preset.id === 'string') out.preset = { kind: preset.kind.slice(0, 32), id: preset.id.slice(0, 64) };
+  else delete out.preset;
   const guide = cleanGuide(out.guide);
   if (guide) out.guide = guide;
   else delete out.guide;
@@ -261,6 +266,7 @@ export function groupData(node: Pick<NodeInstance, 'params'>): GroupData {
     loopStart: cleanLoopValue('start', p.loopStart) as number | undefined,
     loopHold: cleanLoopValue('holdLength', p.loopHold) as boolean | undefined,
     ui: p.ui && typeof p.ui === 'object' ? (p.ui as GroupData['ui']) : undefined,
+    preset: p.preset && typeof p.preset === 'object' ? (p.preset as GroupData['preset']) : undefined,
   };
 }
 
@@ -356,6 +362,7 @@ export function groupDefOf(node: Pick<NodeInstance, 'params' | 'type'>): AnyNode
     ...(data.kind === 'loop' ? { keywords: ['loop', 'own loop', 'cycle', 'speed', 'independent', 'keep running'] } : {}),
     ...(guide ? { guide: { does: guide.does || 'A node made from other nodes.', steps: guide.steps.length ? guide.steps : ['Wire what it needs into its inputs, then change the settings shown on the node.'] } } : {}),
     summary: (p) => {
+      if (data.preset) return '';
       const n = data.nodes.length;
       const base = `${n} node${n === 1 ? '' : 's'}`;
       if (data.kind === 'loop') return `${base} · ${loopSummary(loopSettingsOf((k) => p[k]))}`;

@@ -249,6 +249,17 @@ export function isInputPort(def: AnyNodeDef, port: string): boolean {
   return port in def.inputs || port in def.params || !!paramBundle(def, port) || !!motionPort(def, port);
 }
 
+/** A number setting that reads a wired picture or mask pixel by pixel (`NumberParam.perPixel`). */
+export function numberMapPort(def: AnyNodeDef | null | undefined, port: string): boolean {
+  const p = def?.params[port] as { type?: string; perPixel?: unknown } | undefined;
+  return !!p && p.type === 'number' && !!p.perPixel && !(port in def!.inputs);
+}
+
+/** Can an output of type `from` feed THIS port (of kind `to`)? The one connect rule: the graph, the UI and validation all ask it. */
+export function canConnectPort(from: SocketType, to: SocketType, def: AnyNodeDef | null | undefined, port: string): boolean {
+  return canConnect(from, to) || ((from === 'image' || from === 'mask') && numberMapPort(def, port));
+}
+
 /** Can an output of type `from` feed an input of type `to`? */
 export function canConnect(from: SocketType, to: SocketType): boolean {
   // Same kind always joins; different kinds only when the wiring rulebook (conversions.ts) lists the pair.

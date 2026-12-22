@@ -14,7 +14,8 @@ import type { Registry } from '../engine/define';
 import { paramSocketPorts } from '../engine/define';
 import { defaultParams } from '../engine/engine';
 import { connectError, createGraph } from '../engine/graph';
-import { GROUP_TYPE } from '../engine/group';
+import { GROUP_TYPE, groupData, groupDefOf } from '../engine/group';
+import { findPreset, listPresets, PRESET_KINDS, presetGroup, presetMark, presetValues, searchPresets, type NodePresetDef } from '../engine/presets';
 import { DEFAULT_PROJECT, type AnyNodeDef, type AssetsParam, type Edge, type InputDef, type OutputDef, type GraphDoc, type NodeInstance, type ParamDef, type ProjectSettings, type SocketType } from '../engine/types';
 import { decodeShareLink, encodeShareLink, parseShareText, parseShared, readShareHash, shareFileText, ShareError, type ShareKind } from '../io/share';
 import { NEEDS_TEXT, TEMPLATES, availableTemplates, templateGraph, type Template } from '../io/templates';
@@ -394,6 +395,9 @@ export function graphToSpec(graph: GraphDoc, registry: Registry, kind?: ShareKin
     ids.set(n.id, r.id);
   }
   const nodes: SpecNode[] = graph.nodes.map((n) => {
+    const mark = presetMark(n);
+    const preset = mark && findPreset(mark.kind, mark.id);
+    if (preset) return presetSpec(n, ids.get(n.id)!, preset, registry);
     const def = registry.get(n.type);
     const id = ids.get(n.id)!;
     const params: Record<string, unknown> = {};
@@ -408,7 +412,11 @@ export function graphToSpec(graph: GraphDoc, registry: Registry, kind?: ShareKin
     if (n.label && (!def || n.label !== autoLabel(id, def))) sn.label = n.label;
     return sn;
   });
-  const wires = graph.edges.map((e) => `${ids.get(e.from.node) ?? e.from.node}.${e.from.port} -> ${ids.get(e.to.node) ?? e.to.node}.${e.to.port}`);
+  const outName = (node: string, port: string): string => {
+    const mark = presetMark(graph.nodes.find((n) => n.id === node));
+    return mark && port === 'out1' ? (PRESET_KINDS[mark.kind]?.output ?? port) : port;
+  };
+  const wires = graph.edges.map((e) => `${ids.get(e.from.node) ?? e.from.node}.${outName(e.from.node, e.from.port)} -> ${ids.get(e.to.node) ?? e.to.node}.${e.to.port}`);
   const spec: Spec = { name: graph.name, ...(kind === 'game' ? { kind } : {}), nodes, wires };
   const project: SpecProject = {};
   const p = graph.project;
@@ -742,6 +750,14 @@ export function compile(ctx: ToolCtx, spec: Spec, maxNodes = MAX_SPEC_NODES): Bu
       errors.push(`${at}: "type" is missing. Use find_nodes to look one up.`);
       return;
     }
+    if (raw.type.startsWith(PRESET_TYPE)) {
+      const made = presetNode(raw, at, registry, errors, warnings);
+      if (made) {
+        defs.set(raw.id, groupDefOf(made));
+        nodes.push(made);
+      }
+      return;
+    }
     if (raw.type === GROUP_TYPE) {
       errors.push(`${at}: group nodes cannot be made or edited here. Replace the group with the nodes inside it.`);
       return;
@@ -820,6 +836,9 @@ export function compile(ctx: ToolCtx, spec: Spec, maxNodes = MAX_SPEC_NODES): Bu
         return;
       }
     }
+    // a preset's output also answers to the name of what it makes
+    const mark = presetMark(nodes.find((n) => n.id === pw.from.node));
+    if (mark && (fport === 'out' || fport === PRESET_KINDS[mark.kind]?.output)) fport = 'out1';
     if (!outs.includes(fport)) {
       errors.push(`Wire "${pw.text}": "${pw.from.node}" (${fdef.id}) has no output "${fport}".${didYouMean(fport, outs)} Its outputs: ${outs.join(', ') || 'none'}.`);
       return;
@@ -910,6 +929,53 @@ export function compile(ctx: ToolCtx, spec: Spec, maxNodes = MAX_SPEC_NODES): Bu
   });
 
   return { ok: true, name: graph.name, link, link_chars: chars, nodes: summaries, media_to_drop: media, warnings, spec: graphToSpec(graph, registry, kind), graph };
+}
+
+/* ------------------------------------------------------------------------------------------------------------------------------ */
+/* Node presets                                                                                                                   */
+/* ------------------------------------------------------------------------------------------------------------------------------ */
+
+/** A preset written as a node type in a spec: {"id": "m", "type": "preset:oak", "params": {"Color": "#aa7744", "Size": 1}}. */
+const PRESET_TYPE = 'preset:';
+const presetIds = (): string[] => listPresets().map((p) => p.id);
+
+function presetNode(raw: SpecNode, at: string, registry: Registry, errors: string[], warnings: string[]): NodeInstance | null {
+  const id = raw.type.slice(PRESET_TYPE.length);
+  const preset = listPresets().find((p) => p.id === id);
+  if (!preset) {
+    errors.push(`${at}: there is no preset "${id}".${didYouMean(id, presetIds())} Use list_presets.`);
+    return null;
+  }
+  const group = presetGroup(preset, registry);
+  const given = isObj(raw.params) ? raw.params : {};
+  const values = presetValues(group, given);
+  for (const k of values.unknown) errors.push(`${at} (${raw.type}): there is no setting "${k}". Settings: ${values.labels.join(', ')}.`);
+  const def = groupDefOf(group);
+  const params: Record<string, unknown> = { ...group.params };
+  for (const [k, v] of Object.entries(values.params)) {
+    const label = def.params[k]?.label ?? k;
+    const r = checkParam(def.params[k] as ParamDef, v, (m) => warnings.push(`${at} setting "${label}" ${m}.`));
+    if ('error' in r) errors.push(`${at} setting "${label}": ${r.error}.`);
+    else params[k] = r.value;
+  }
+  const label = typeof raw.label === 'string' && raw.label.trim() ? raw.label.trim().slice(0, 60) : undefined;
+  return { id: raw.id, type: GROUP_TYPE, x: 0, y: 0, params, ...(label ? { label } : {}) };
+}
+
+function presetSpec(node: NodeInstance, id: string, preset: NodePresetDef, registry: Registry): SpecNode {
+  const usual = presetGroup(preset, registry).params;
+  const params = Object.fromEntries(groupData(node).exposed.filter((x) => x.id in node.params && !jsonEq(node.params[x.id], usual[x.id])).map((x) => [x.label, node.params[x.id]]));
+  return { id, type: PRESET_TYPE + preset.id, ...(Object.keys(params).length ? { params } : {}), ...(node.label ? { label: node.label } : {}) };
+}
+
+export function listPresetsText(ctx: ToolCtx, args: { kind?: string; search?: string }): string {
+  if (args.kind && !PRESET_KINDS[args.kind]) return `There is no kind "${args.kind}". Kinds: ${Object.keys(PRESET_KINDS).join(', ')}.`;
+  const found = searchPresets(args.search ?? '', args.kind);
+  if (!found.length) return `No preset matches "${args.search}". All: ${presetIds().join(', ')}.`;
+  return [
+    'Use one as a node: {"id": "m", "type": "preset:<id>", "params": {"<setting>": value}}, then wire "m.material -> obj.material".',
+    ...found.map((p) => `- ${p.id} (${p.kind}): ${p.description} Settings: ${groupData(presetGroup(p, ctx.registry)).exposed.map((x) => x.label).join(', ')}.`),
+  ].join('\n');
 }
 
 /* ------------------------------------------------------------------------------------------------------------------------------ */

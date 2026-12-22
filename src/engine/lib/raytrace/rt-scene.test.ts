@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { MaterialValue, ModelPart } from '../../types';
 import type { ParsedModel } from '../gen-model';
 import { DEFAULT_MATERIAL } from '../gen-model';
-import { RT_INST_BYTES as RT_INST_BYTES_, RT_INST, RT_INST_CATCHER, RT_INST_HIDDEN, RT_MAT_MATTE, RT_MATF_DOUBLE_SIDED, RT_MAT, RT_NO_MAP, RT_MATF_PLANAR, RT_MATF_TRIPLANAR, RT_MATF_ABSORB, RT_MAT_GLASS, RT_MAT_PBR, RT_MAT_SOFT, RT_MAX_TEXTURE_LAYERS, rtU32 } from './rt-layout';
+import { RT_INST_BYTES as RT_INST_BYTES_, RT_INST, RT_INST_CATCHER, RT_INST_HIDDEN, RT_MAT_BYTES, RT_MAT_MATTE, RT_MATF_DOUBLE_SIDED, RT_MAT, RT_NO_MAP, RT_MATF_PLANAR, RT_MATF_TRIPLANAR, RT_MATF_ABSORB, RT_MAT_GLASS, RT_MAT_PBR, RT_MAT_SOFT, RT_MAX_TEXTURE_LAYERS, rtU32 } from './rt-layout';
 import { LIQUID_LOOKS } from '../liquid/render';
 import { withPictureColor } from '../gen-material';
 import { liquidSurface } from './rt-liquid';
@@ -221,7 +221,8 @@ describe('rt-scene', () => {
     expect(rtUnsupported([part({ ...m, triangleCount: 2_000_001 }, matrix(1, 1, 0, 0, 0))], {}, null)).toMatch(/triangles/);
     // the normal, roughness and emission pictures count too
     const maps = (k: string) => part(m, matrix(1, 1, 0, 0, 0), { material: { model: 'lambert', maps: { [k]: { texture: {} } } } as never });
-    const extra = [...Array.from({ length: 6 }, () => maps('normalMap')), ...Array.from({ length: 6 }, () => maps('roughnessMap')), ...Array.from({ length: 5 }, () => maps('emissionMap'))];
+    const third = () => ({ length: Math.floor(RT_MAX_TEXTURE_LAYERS / 3) + 1 });
+    const extra = [...Array.from(third(), () => maps('normalMap')), ...Array.from(third(), () => maps('roughnessMap')), ...Array.from(third(), () => maps('emissionMap'))];
     expect(rtUnsupported(extra, {}, null)).toMatch(/too many pictures/);
     const pics = Array.from({ length: RT_MAX_TEXTURE_LAYERS + 1 }, () => part(m, matrix(1, 1, 0, 0, 0), { material: { model: 'lambert', maps: { colorMap: { texture: {} } } } as never }));
     expect(rtUnsupported(pics, {}, null)).toMatch(/too many pictures/);
@@ -348,7 +349,7 @@ describe('rt-scene', () => {
     expect(flagsOf(0) & RT_INST_CATCHER).toBe(0);
     expect(flagsOf(1) & RT_INST_CATCHER).toBe(RT_INST_CATCHER);
     expect(tintOf(1)).toBe(1);
-    expect(rtU32(pk.mats)[RT_MAT.flags / 4 + 32] & RT_MATF_DOUBLE_SIDED).toBeTruthy();
+    expect(rtU32(pk.mats)[RT_MAT.flags / 4 + RT_MAT_BYTES / 4] & RT_MATF_DOUBLE_SIDED).toBeTruthy();
   });
 
   it('Ground shadow: one more catcher, a flat square of half side 6 x radius, at the height, under the centre, with the strength; the scene box ignores it', () => {
