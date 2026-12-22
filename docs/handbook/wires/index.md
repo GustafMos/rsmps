@@ -32,5 +32,6 @@ Every wire carries one kind of thing. A wire only joins an output and an input o
 - [Crowd wire](crowd.md): A crowd of moving things, such as enemies (their places and health).
 - [Sky wire](sky.md): A sky and its light.
 - [Animal poses wire](animal.md): Animal poses found in the picture (where the head, legs and tail are), for a 3D Animal to copy.
+- [Curve wire](curve.md): A curve (the shape a Curves setting uses); Curve Keyframes makes one that changes over the loop.
 - [Letter effects wire](letters.md): Effects for the letters of a Text node (typing in, moving letters, letter colors), chained one after another.
 - [Points wire](points.md): A list of points in 3D, each carrying named values (color, size and any value you name); 3D models, paths, landscapes and pictures can all become points.

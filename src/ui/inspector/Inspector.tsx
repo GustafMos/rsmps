@@ -89,6 +89,7 @@ import { SculptPanel } from './SculptPanel';
 import { ShapeDitherPanel } from './ShapeDitherPanel';
 import { StabilizePanel } from './StabilizePanel';
 import { FreezeMoments } from './FreezeMoments';
+import { CurveKeys } from './CurveKeys';
 import { ProcessPanel } from './ProcessPanel';
 import { SplatTrainPanel } from './SplatTrainPanel';
 import { TrackCameraPanel } from './TrackCameraPanel';
@@ -293,6 +294,7 @@ function NodePanel({ id }: { id: string }) {
       </div>
       <InspectorPages ctx={ctx} actions={actions} settings={<>
       {node.type === 'freeze-to-points' && <FreezeMoments node={node} />}
+      {node.type === 'keyframes-curve' && <CurveKeys node={node} />}
       {node.type === 'screen-in' && <ScreenPanel node={node} />}
       {node.type === 'webpage-in' && <WebPagePanel node={node} />}
       {node.type === MEDIA_TIMELINE_ID && (
@@ -852,7 +854,7 @@ function ParamControl({ node, def, keyName, p, isWired, via, wiredFrom, pinned, 
         control = <AssetsEditor value={value as string[]} accept={p.accept} onChange={set} />;
         break;
       case 'curve':
-        control = <CurveField large nodeId={node.id} keyName={keyName} label={label} value={value} min={p.min} max={p.max} />;
+        control = <CurveField large nodeId={node.id} keyName={keyName} label={label} value={value} min={p.min} max={p.max} axis={p.axis} onChange={set} />;
         break;
       case 'device':
         control = <DeviceField large value={String(value ?? '')} kind={p.device} onChange={set} />;

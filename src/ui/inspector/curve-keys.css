@@ -1,0 +1,7 @@
+/* Curve Keyframes: one row per key (40 px targets, phone first) */
+.rs-curvekeys__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
+.rs-curvekeys__row { display: flex; align-items: center; gap: var(--s-2); }
+.rs-curvekeys__row .rs-curve { flex: 1; min-width: 0; }
+.rs-curvekeys__time { min-height: 40px; min-width: 56px; padding: 0 var(--s-2); background: var(--bg-3); border: 1px solid var(--line); color: var(--text); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; cursor: pointer; }
+.rs-curvekeys__x { min-height: 40px; min-width: 40px; display: grid; place-items: center; padding: 0; background: none; border: 1px solid var(--line); color: var(--text-dim); cursor: pointer; }
+.rs-curvekeys__time:hover, .rs-curvekeys__x:hover { color: var(--text); background: var(--bg-2); }

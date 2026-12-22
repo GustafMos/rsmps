@@ -28,7 +28,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Marker Camera](../nodes/marker-camera.md)
 - [Camera Tracker](../nodes/track-camera.md)
 
-## Nodes that take camera (59)
+## Nodes that take camera (60)
 
 - [Copies Along Path](../nodes/copies-path.md)
 - [3D Path](../nodes/path-3d.md)
@@ -78,6 +78,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Liquid Surface](../nodes/liquid-surface.md)
 - [Point Trails](../nodes/point-trails.md)
 - [Surface from Points](../nodes/surface-from-points.md)
+- [Tear Apart](../nodes/tear-apart.md)
 - [SDF Scene](../nodes/sdf-scene.md)
 - [Bend 3D](../nodes/bend-3d.md)
 - [Displace 3D](../nodes/bumpy-3d.md)

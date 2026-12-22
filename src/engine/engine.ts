@@ -5,6 +5,7 @@
  * re-rendered per frame only if it (or something upstream) actually read the clock.
  */
 import { sameGeometry } from './lib/layers';
+import { isCurve, normalizeCurve } from './lib/util-curve';
 import { onlyAffectIsOff, onlyAffectUniforms, onlyAffectWgsl, readOnlyAffect } from './lib/only-affect';
 import { drawDots } from './lib/points-rebuild';
 import { conversionFor, conversionWay, type ConvertEnv } from './conversions';
@@ -1733,6 +1734,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         if (wired === undefined) v = coerceParam(p, node.params[key]);
         else if (p.type === 'palette') v = (wired as { colors: unknown }).colors;
         else if (p.type === 'vec2') v = vec2FromVector(p, wired);
+        else if (p.type === 'curve') v = isCurve(wired) ? normalizeCurve(wired) : coerceParam(p, node.params[key]);
         else v = coerceParam(p, wired);
         raw[key] = v;
         if (p.type === 'number' && p.unit === 'px') v = (v as number) * ref.unit;

@@ -9,7 +9,7 @@ Tears a sheet apart. Alone, a printed card rips. Goo stretches into slime strand
 1. Add it. A card is pulled apart and rips over about three seconds. Press play to watch.
 2. Material: Paper rips with a ragged light edge, Goo stretches into strands, Stringy is tough like meat (slow, with strands that hold the halves together and snap one by one). How it tears: pulled apart, ripped from the top, or hanging.
 3. Stringy: Strands says how many (few thick ones or many fine ones), Toughness how long they hold, Stretchiness how far the toughest stretch. Lower Pull speed for a slower tear in a longer project.
-4. To tear your own picture or model, wire it into What to tear. Paper tears along its own wandering line (Raggedness is how much it wanders, a different Seed is a different line); to choose the line yourself, wire a drawing (white = weak) into Tear here. Wire Points into From Points or a 3D Scene to place the torn pieces in 3D.
+4. The view stands still; wire a Camera to choose it yourself. To tear your own picture or model, wire it into What to tear. Paper tears along its own wandering line (Raggedness is how much it wanders, a different Seed is a different line); to choose the line yourself, wire a drawing (white = weak) into Tear here. Wire Points into From Points or a 3D Scene to place the torn pieces in 3D.
 
 ## In more detail
 
@@ -25,6 +25,7 @@ Pulls a sheet apart until it tears. Paper rips with a ragged, light, fibrous edg
 - **Stretchiness**: Goo: how many times its length a strand stretches before it snaps. High: long thin strands. Stringy: how far the toughest strands stretch before they snap. Starts at 7. Goes from 1.5 to 12.
 - **Strands**: 0 = a few thick strands, 1 = many fine ones. Starts at 0.5. Goes from 0 to 1.
 - **Sag**: How hard gravity pulls. 0 = it floats, 1 = normal, more = loose pieces and strands fall faster. Starts at 1. Goes from 0 to 3.
+- **Follow the pieces**: On: the view backs away as the pieces spread. Off: the view stands still. It does nothing with a Camera wired. A switch, off to start with.
 - **Slime color**: The color of the slime. Not used when a picture is wired in: the slime then takes the picture's colors. A color, starting at #66d938.
 - **Detail** _(advanced)_: How many points across the sheet is made of. 0 = Auto (80 for paper, 60 for slime). More is finer tearing but slower, especially on a phone. Starts at 0. Goes from 0 to 160, whole numbers only.
 - **Substeps** _(advanced)_: Calculation steps per frame. More is steadier but slower. Starts at 10. Goes from 2 to 20, whole numbers only.
@@ -36,6 +37,7 @@ Pulls a sheet apart until it tears. Paper rips with a ragged, light, fibrous edg
 
 - [What to tear](../wires/points.md) _(optional)_: A list of points in 3D, each carrying named values (color, size and any value you name); 3D models, paths, landscapes and pictures can all become points.
 - [Tear here](../wires/mask.md) _(optional)_: A black and white picture that says where an effect applies (white = yes).
+- [Camera](../wires/camera.md) _(optional)_: A 3D camera: the point of view, field of view and what it carries with it.
 
 ## Wires out
 

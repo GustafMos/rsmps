@@ -1,7 +1,8 @@
 import { defineNode } from '../../define';
 import { bendPass, cameraLens } from '../filter/lens-distortion.node';
+import { publishView } from '../../lib/live-view';
 import { drawPoints } from '../../lib/points-draw';
-import { makePoints } from '../../lib/points';
+import { makePoints, pointsBounds } from '../../lib/points';
 import { capturePoints, keepSamples, packCatch, sampleStep, unpackCatch, type Captured, type DepthMap, type PlaceBy } from '../../lib/freeze-points';
 import { catchesOf, MAX_CATCHES, type CatchEntry } from '../../lib/freeze-catch-list';
 import type { CameraValue, ImageValue, NodeGpu, PointsValue } from '../../types';
@@ -15,7 +16,8 @@ import type { CameraValue, ImageValue, NodeGpu, PointsValue } from '../../types'
  * with `capturePoints` (lib/freeze-points.ts). The result of each moment is kept in a small module memo keyed by the moment, the structural
  * signature of the four inputs and the capture settings, so after the first frame nothing upstream is pulled again and a frame costs one
  * draw. The pulls use a fixed proxy (long side about 512), so preview and export catch the same points. Nothing here is random.
- * What is wired is all that matters: no camera wired = a fixed camera in front (the cubes stay on screen).
+ * What is wired is all that matters: no Shot camera wired = a fixed camera in front (the cubes stay on screen). The Shot camera is the one
+ * that filmed the picture: it captures the points and, unless View from is wired, draws them. View from only draws.
  */
 
 /** Hard limits (docs: design 3.3). */
@@ -27,8 +29,14 @@ const MASK_LONG_SIDE = 128;
 /** Counters for tests: how many upstream pulls and captures happened. */
 export const freezeStats = { pulls: 0, captures: 0 };
 
-/** The camera used when none is wired: in front of the picture, looking straight at it. */
+/** The camera of old projects' stored live catches: at the origin looking to -z. Only used for them (`standAt` 'old'). */
 export const FRONT_CAMERA: CameraValue = { kind: 'camera', projection: 'perspective', fov: 40, orthoSize: 4, position: [0, 0, 0], target: [0, 0, -1], roll: 0, shift: [0, 0] };
+
+/**
+ * The camera used when no Shot camera is wired: in front of the picture, looking straight at it, so the frozen thing stands in the middle
+ * of the room and any 3D Camera sees its front.
+ */
+export const frontCamera = (distance: number): CameraValue => ({ ...FRONT_CAMERA, position: [0, 0, -distance], target: [0, 0, 0] });
 
 /** Room positions of spots the camera really saw (Camera Tracker's `known`). Empty when the camera carries none. */
 const KNOWN_NONE = new Float32Array(0);
@@ -349,8 +357,8 @@ export default defineNode({
     steps: [
       'Wire your video into Picture and a mask of the thing into What to freeze.',
       'Move to the moment you want and press Freeze now; press again for more. On a live camera it keeps what the camera sees right now.',
-      'Wire the Camera of the shot (Camera Tracker or World AR Camera) so the cubes stay put in the room.',
-      'Wire a Depth picture for real 3D shape. Use Points with Draw Points or Copy to Points for other looks.',
+      'Wire the camera of the shot (Camera Tracker or World AR Camera) into Shot camera so the cubes stay put in the room.',
+      'Wire a Depth picture for real 3D shape. To look from another side, use Orbit view or wire a 3D Camera into View from.',
     ],
     needs: [{ input: 'image', hint: 'Wire a video or camera here.' }],
     seeAlso: ['draw-points', 'to-points', 'person-mask'],
@@ -358,7 +366,8 @@ export default defineNode({
   inputs: {
     image: { type: 'image', label: 'Picture', required: true },
     mask: { type: 'mask', label: 'What to freeze', lazy: true },
-    camera: { type: 'camera', label: 'Camera' },
+    camera: { type: 'camera', label: 'Shot camera', hint: 'The camera that filmed the picture.' },
+    view: { type: 'camera', label: 'View from', hint: 'Look at the frozen points from another side.' },
     depth: { type: 'image', label: 'Depth', lazy: true },
   },
   outputs: { image: { type: 'image', label: 'Picture' }, points: { type: 'points', label: 'Points' } },
@@ -368,6 +377,8 @@ export default defineNode({
     moments: { type: 'json', default: [], label: 'Moments', visibleIf: () => false },
     catchTick: { type: 'number', default: 0, label: 'Catch now', visibleIf: () => false, hint: 'Set by the Freeze now button while a live camera plays: the time of the press. The node then catches the frame it is drawing.' },
     catches: { type: 'json', default: [], label: 'Live catches', visibleIf: () => false, hint: 'The live catches kept in the project (hidden stored media).' },
+    // Where points stand without a Shot camera. Projects saved before this hold live catches made with the old camera (see render).
+    standAt: { type: 'enum', default: 'middle', absent: 'old', label: 'Stand at', visibleIf: () => false, options: [{ value: 'middle', label: 'Middle' }, { value: 'old', label: 'Old place' }] },
     detail: { type: 'number', default: 20000, min: 500, max: 60000, softMax: 40000, step: 100, integer: true, scrubSpan: 20000, label: 'Points per freeze', hint: 'How many points one freeze is made of. More points look finer and take longer to catch.' },
     cubeSize: { type: 'number', default: 1, min: 0.1, max: 4, softMax: 2, step: 0.01, label: 'Cube size', hint: '1 = cubes just touch. Smaller leaves gaps, bigger makes them overlap.' },
     visible: {
@@ -430,20 +441,22 @@ export default defineNode({
     const parts = [`${n} ${n === 1 ? 'freeze' : 'freezes'}`];
     parts.push(wired.has('mask') ? 'only what you wired' : 'whole picture');
     if (!wired.has('depth')) parts.push('flat (wire a Depth picture for real shape)');
-    if (!wired.has('camera')) parts.push('stays on screen (wire a Camera to make it stay in the room)');
+    if (!wired.has('camera')) parts.push('stays on screen (wire a Shot camera to make it stay in the room)');
     return parts.join(' · ');
   },
   async render(ctx) {
     const p = ctx.params;
     const pic = ctx.in.image as ImageValue;
-    const camera = ctx.in.camera ?? FRONT_CAMERA;
+    const stored = catchesOf(p.catches);
+    const front = p.standAt === 'old' && stored.length > 0 ? FRONT_CAMERA : frontCamera(p.distance);
+    const camera = ctx.in.camera ?? front;
+    const view = ctx.in.view ?? null;
     const moments = momentsOf(p.moments);
     const now = ctx.time.seconds;
     // the freezes in the order they were made: moments (a clip) and live catches share one list, so "Keep newest" counts both
     // `id` is the freeze's own number (its place in the moments list, or a number made from the asset name): it does not change when
     // other freezes come and go, so the `freeze` attribute and the combine key keep meaning the same freeze
     type Item = { kind: 'moment'; m: number; at: number; id: number } | { kind: 'catch'; entry: CatchEntry; at: number; id: number } | { kind: 'held'; f: Frozen; at: number; id: number };
-    const stored = catchesOf(p.catches);
     const held = HELD.get(ctx.path) ?? [];
     const items: Item[] = [
       ...moments.filter((m) => p.visible === 'always' || m <= now + 1e-6).map((m): Item => ({ kind: 'moment', m, at: m, id: moments.indexOf(m) })),
@@ -456,7 +469,7 @@ export default defineNode({
 
     const long = Math.max(1, ctx.canvasAt(1).width, ctx.canvasAt(1).height);
     const proxy = Math.min(1, CAPTURE_LONG_SIDE / long);
-    const sigs = `${ctx.path}|${proxy.toFixed(4)}|${ctx.inputSignature('image')}|${ctx.inputSignature('mask')}|${ctx.inputSignature('depth')}|${ctx.inputSignature('camera')}|${p.detail}|${p.placeBy}|${p.distance}|${p.depthAmount}|${p.depthIs}|${p.trim}|${ctx.item.index}|${ctx.inputProcessKey('image')}|${ctx.inputProcessKey('mask')}|${ctx.inputProcessKey('depth')}|${ctx.inputProcessKey('camera')}`;
+    const sigs = `${ctx.path}|${proxy.toFixed(4)}|${ctx.inputSignature('image')}|${ctx.inputSignature('mask')}|${ctx.inputSignature('depth')}|${ctx.inputSignature('camera')}|${p.detail}|${p.placeBy}|${p.distance}|${p.depthAmount}|${p.depthIs}|${p.trim}|${ctx.item.index}|${ctx.inputProcessKey('image')}|${ctx.inputProcessKey('mask')}|${ctx.inputProcessKey('depth')}|${ctx.inputProcessKey('camera')}|${front.position[2]}`;
     const settings: Settings = { detail: p.detail, placeBy: p.placeBy as PlaceBy, distance: p.distance, depthAmount: p.depthAmount, depthIs: p.depthIs, trim: p.trim };
     const wantsMask = !!ctx.inputSignature('mask');
     const wantsDepth = !!ctx.inputSignature('depth');
@@ -538,7 +551,7 @@ export default defineNode({
         const mk = wantsMask ? await pull(() => ctx.pull('mask', at)) : null;
         const dp = wantsDepth ? await pull(() => ctx.pull('depth', at)) : null;
         const cm = wantsCamera ? await pull(() => ctx.pull('camera', at)) : null;
-        return capture(ctx.gpu, pc, mk, dp, cm ?? FRONT_CAMERA, settings);
+        return capture(ctx.gpu, pc, mk, dp, cm ?? front, settings);
       });
       if (f) frozen.push({ index, f });
     }
@@ -553,14 +566,17 @@ export default defineNode({
     const key = `${sigs}|${kept.map((k) => k.index).join(',')}|${moments.join(',')}|${stored.map((c) => c.asset).join(',')}|${shown.map((s) => (s.item.kind === 'catch' ? s.item.entry.asset : s.item.kind === 'held' ? `h${s.item.at}` : '')).join(',')}`;
     const points = combine(kept, key);
     let image: ImageValue = pic;
+    const drawnBy = view ?? camera;
+    if (points.count) publishView(ctx.path, view ? null : drawnBy, points.P.length >= points.count * 3 ? pointsBounds(points).center : drawnBy.target);
     if (points.count || p.behind === 'nothing') {
       let cubes = points.count
-        ? await drawPoints(ctx.gpu, points, { look: 'cube', sizeScale: p.cubeSize, glow: 0, fade: 0, camera, width: pic.width, height: pic.height, unit: pic.unit })
+        ? await drawPoints(ctx.gpu, points, { look: 'cube', sizeScale: p.cubeSize, glow: 0, fade: 0, camera: drawnBy, width: pic.width, height: pic.height, unit: pic.unit })
         : null;
       // the capture undid the camera's lens bend; the footage is still bent, so the cubes get the same bend before they are laid over it
-      const lens = cubes ? cameraLens(camera, cubes.width, cubes.height) : null;
+      const lens = cubes && !view ? cameraLens(camera, cubes.width, cubes.height) : null;
       if (cubes && lens) cubes = bendPass(ctx.gpu, cubes, lens.k, false, lens.center, 1, 0);
-      if (p.behind === 'nothing') image = cubes ?? ctx.gpu.pass({ label: 'freeze nothing', size: pic, wgsl: 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return vec4f(0.0); }' });
+      // seen from another side the picture no longer fits behind the cubes (it is only right from the shot camera): the cubes stand alone
+      if (p.behind === 'nothing' || (view && cubes)) image = cubes ?? ctx.gpu.pass({ label: 'freeze nothing', size: pic, wgsl: 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return vec4f(0.0); }' });
       else if (cubes) {
         image = ctx.gpu.pass({
           label: 'freeze over picture',

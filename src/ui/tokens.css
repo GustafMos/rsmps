@@ -61,6 +61,7 @@
   --sock-color: var(--fam-value);
   --sock-vector: var(--fam-value);
   --sock-palette: var(--fam-value);
+  --sock-curve: var(--fam-value);
   --sock-motion: var(--fam-motion);
   --sock-path: var(--fam-motion);
   --sock-audio: var(--fam-sound);
