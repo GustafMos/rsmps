@@ -871,7 +871,8 @@ function walk(root: XNode, view: View, ids: Map<string, XNode>, css: Map<string,
     active.delete(node);
   };
 
-  const k = 0.9 / Math.max(view.w, view.h);
+  // a file written by writeSvg is the whole frame: it comes back where it was, at the size it was
+  const k = root.attrs['data-rsmps'] === 'drawing' ? 1 / Math.min(view.w, view.h) : 0.9 / Math.max(view.w, view.h);
   const fit: Matrix = [k, 0, 0, k, -k * (view.x + view.w / 2), -k * (view.y + view.h / 2)];
   const black: Paint = { color: [0, 0, 0, 1] };
   const start: Inherited = { fill: black, stroke: { color: null }, width: '1', rule: 'nonzero', fillOpacity: 1, strokeOpacity: 1, hidden: false, dashed: false, marked: false };
@@ -881,7 +882,8 @@ function walk(root: XNode, view: View, ids: Map<string, XNode>, css: Map<string,
 }
 
 /**
- * The shapes of an SVG file as drawing items, its viewBox centred in the frame with the longer side 0.9 of the frame's short side.
+ * The shapes of an SVG file as drawing items, its viewBox centred in the frame with the longer side 0.9 of the frame's short side
+ * (a file from writeSvg: exactly as it was).
  * `skipped` names in plain words what could not be taken over.
  */
 export function readSvg(text: string): { items: Item[]; skipped: string[] } {
@@ -1031,5 +1033,5 @@ export function writeSvg(items: Item[], { width, height }: { width: number; heig
     }
   }
   flush();
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" ${size} viewBox="0 0 ${f(width)} ${f(height)}" stroke-linecap="round" stroke-linejoin="round">\n${body}</svg>\n`;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" data-rsmps="drawing" ${size} viewBox="0 0 ${f(width)} ${f(height)}" stroke-linecap="round" stroke-linejoin="round">\n${body}</svg>\n`;
 }

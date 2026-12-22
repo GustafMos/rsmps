@@ -82,7 +82,7 @@ export function DrawPanel({ node, fullId }: { node: NodeInstance; fullId: string
         <button className="rs-btn" onClick={() => pickSvg((file) => void importSvg(file))} title="Add the shapes of an SVG file, such as a logo, to the drawing">Import SVG</button>
         <button className="rs-btn" onClick={saveSvg} disabled={blank} title={blank ? 'Nothing is drawn yet' : 'Save the drawing as an SVG file, placed as you see it'}>Save SVG</button>
       </div>
-      <p className="rs-insp__hint">{n === null ? 'Sample drawing: your first stroke replaces it.' : n ? `${n} stroke${n === 1 ? '' : 's'}` : 'Blank: nothing to save yet.'}</p>
+      <p className="rs-insp__hint">{n === null ? 'Sample drawing: your first stroke replaces it.' : n ? `${n} stroke${n === 1 ? '' : 's'}` : 'Blank: nothing drawn yet.'}</p>
     </div>
   );
 }

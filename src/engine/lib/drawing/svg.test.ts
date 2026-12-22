@@ -208,10 +208,10 @@ describe('writeSvg', () => {
   const size = { width: 1600, height: 900 };
   const k = 900;
   const matrix: Matrix = [k, 0, 0, k, 800, 450];
-  /** The written file's pixels back to drawing units of the original (reading fits the width to 0.9 of the short side). */
+  /** The written file's pixels back to drawing units of the original (such a file is read at the size it had). */
   const back = (items: Item[]) =>
     items.map((item) => {
-      const s = 0.9 / size.width;
+      const s = 1 / Math.min(size.width, size.height);
       const to = (v: number, i: number) => ((v / s + (i % 2 ? size.height : size.width) / 2) - (i % 2 ? 450 : 800)) / k;
       return { ...item, subs: item.subs.map((sub) => ({ ...sub, p: sub.p.map(to) })), ...(item.width !== undefined ? { width: item.width / s / k } : {}) };
     });
