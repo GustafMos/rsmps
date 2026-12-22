@@ -4,6 +4,9 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+### Fixed
+- **The picture stays big enough on a phone.** With a 3D node, Clouds or another node with a tool row open in the Inspector, the picture shrank to a thumbnail. The tool row now gets its own room.
+
 ## [0.90.0-beta.49] - 2026-12-22
 
 Lamps for 3D scenes and for video, a new Scan back screen, and live sound that keeps moving in a loop.

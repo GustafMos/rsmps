@@ -57,7 +57,7 @@ capped, stepped, and stopped when idle, hidden, off screen, switched off, or und
   open full screen on a phone with a title, the picture as a small preview if needed, and a clear "Done" at the top.
   No half-height strips squeezed between other panels.
 - Nothing floats over the picture on a phone. Tool rows (Move / Turn / Size, Orbit view, viewer toolbars) dock in a
-  bar under the picture. The picture never shrinks below about a third of the screen height while it is the thing
+  bar under the picture. The docked strip grows by that row's height. The picture never shrinks below about a third of the screen height while it is the thing
   being edited.
 - Sheets fit the screen: a bottom sheet holds the common actions without scrolling (about 7 rows); the rest go into
   "More...".

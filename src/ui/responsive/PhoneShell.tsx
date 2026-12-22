@@ -28,7 +28,7 @@ import { isGameProject } from '../store/editor';
 import { GameBar } from '../transport/GameBar';
 import { dispatchShell, showTab, useShell } from './shellStore';
 import { PHONE_TABS, viewerMode, type PhoneTab } from './shellState';
-import type { PointerEvent as ReactPointerEvent } from 'react';
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import { useViewport } from './viewport';
 import '../graph-touch/graph-touch.css';
 import './responsive.css'; // last on purpose: same-specificity rules here must win over the components' own css
@@ -92,7 +92,7 @@ export function PhoneShell() {
         <div className="rs-pshell__scan"><ScanView /></div>
       ) : (
         <div className="rs-pshell__body">
-          <div className="rs-pshell__viewer" data-mode={vmode} style={vmode === 'dock' ? { flexBasis: `${shell.dockSize * 100}%` } : undefined}>
+          <div className="rs-pshell__viewer" data-mode={vmode} style={vmode === 'dock' ? ({ '--dock-size': `${shell.dockSize * 100}%` } as CSSProperties) : undefined}>
             <div className="rs-pshell__vhead">
               <span className="rs-caps">Viewer</span>
               <span className="rs-pshell__spacer" />
@@ -177,7 +177,10 @@ function DockGrip() {
     const grip = e.currentTarget;
     grip.setPointerCapture(e.pointerId);
     const r = body.getBoundingClientRect();
-    const move = (ev: PointerEvent) => dispatchShell({ type: 'dockSize', size: (ev.clientY - r.top) / Math.max(1, r.height) });
+    const strip = grip.closest<HTMLElement>('.rs-pshell__viewer');
+    // the stored size leaves out the tool row, which CSS adds on top
+    const tools = () => parseFloat(strip?.style.getPropertyValue('--tools') ?? '') || 0;
+    const move = (ev: PointerEvent) => dispatchShell({ type: 'dockSize', size: (ev.clientY - tools() - r.top) / Math.max(1, r.height) });
     const up = () => {
       grip.removeEventListener('pointermove', move);
       grip.removeEventListener('pointerup', up);
