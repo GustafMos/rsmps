@@ -23,6 +23,21 @@ Any picture drawn by 3D nodes can be looked at from other sides without touching
 
 Inside, the viewer shows a copy of the graph in which a hidden Viewport Camera node sits in front of each 3D node's Camera input (`src/ui/viewer/orbitView.ts`); only wires change what a node draws. The handles and the 3D Modeler's points use the same view while it is on.
 
+## A shape written as text (recipes)
+
+On a 3D Modeler, choose **Start from: Recipe**, tick **Advanced settings** and write the shape in **Recipe**, for example:
+
+```
+body = tube 0.5 0.07 1                      # a hollow cylinder
+base = cyl 0.48 0.1 | at 0 -0.45 0
+body | join (base) | bevel sharp 0.02
+```
+
+Each line is a shape, then steps after `|`: move, turn, mirror, copy, cut, join, and every tool of the editor (extrude, inset,
+bevel...). A mistake is shown with its line and column and the node draws a plain cube until it is fixed. Once you edit the shape
+by hand your edit is kept; **Start over** goes back to the recipe. `rsmps model help` prints the whole language, and
+`rsmps model check part.recipe --preview part.png` measures a recipe without opening the app (docs/CLI.md).
+
 ## Wires
 
 Each model node has a **3D Model** output (it shows when you use it). It carries the real shape, not a picture. A 3D Scene's **3D Models** input takes as many as you like (+ add model).

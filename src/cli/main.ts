@@ -8,8 +8,8 @@
  *
  * Run `rsmps --help` or see docs/CLI.md.
  */
-import { mkdirSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, resolve } from 'node:path';
 import { parseArgs, parseForFlag, numberOpt, one, type OptionSpec } from './args';
 import { CODEC_NAMES, CODECS, availableEncoders, requireEncoder, parseCodec } from './encode';
 import { audioRow, stillRow, STILL_ROWS, AUDIO_ROWS } from '../io/export-codecs';
@@ -31,6 +31,8 @@ Usage
   rsmps check  <graph.rsmps.json> [--plugin file.js]
   rsmps nodes  [--json] [--plugin file.js]
   rsmps mcp    [--http <port>] [--app-url <url>]    MCP server: an AI assistant builds graphs and hands back a link (docs/MCP.md)
+  rsmps model  check <file.recipe...> [--gap a,b] [--preview out.png] [--view iso|four] [--size n]
+                                               measure 3D shapes written as recipes ("rsmps model help": the language)
   rsmps formats [--json]                       every output format, who writes it, and whether it works on this machine
   rsmps print-blank --out <dir> (--frames <n> | --seconds <s>) [options]   blank sheets for paper animation (--help)
 
@@ -228,6 +230,31 @@ async function cmdMcp(argv: string[]): Promise<number> {
     await startHttp(port, opts, one(p, 'host') ?? '127.0.0.1');
   } else await startStdio(opts);
   return await new Promise<number>(() => {}); // runs until the connection closes
+}
+
+async function cmdModel(argv: string[]): Promise<number> {
+  const [sub, ...rest] = argv;
+  if (sub === 'help') {
+    const { recipeReference } = await import('../engine/lib/recipe');
+    console.log(recipeReference());
+    return 0;
+  }
+  const p = parseArgs(rest, { gap: { value: true, repeat: true }, preview: { value: true }, view: { value: true }, size: { value: true } });
+  if (sub !== 'check' || !p.positionals.length) throw new Error('Usage: rsmps model check <file.recipe...> [--gap a,b] [--preview out.png] [--view iso|four] [--size n]');
+  const view = one(p, 'view') ?? 'four';
+  if (view !== 'iso' && view !== 'four') throw new Error('--view expects iso or four.');
+  const parts: Record<string, string> = {};
+  for (const file of p.positionals) {
+    const name = basename(file).replace(/\.[^.]*$/, '');
+    if (name in parts) throw new Error(`Two parts are called "${name}"; rename one of the files.`);
+    parts[name] = readFileSync(file, 'utf8');
+  }
+  const out = one(p, 'preview');
+  const { checkModelTool } = await import('../mcp/model-tool');
+  const r = await checkModelTool({ parts, gaps: (p.values.get('gap') ?? []).map((g) => g.split(',')), preview: out ? view : 'none', size: numberOpt(p, 'size', 64) });
+  console.log(r.text);
+  if (out && r.png) writeFileSync(out, r.png);
+  return r.ok ? 0 : 1;
 }
 
 async function cmdFormats(argv: string[]): Promise<number> {
@@ -428,6 +455,8 @@ export async function main(argv: string[]): Promise<number> {
         return await cmdFormats(rest);
       case 'check':
         return await cmdCheck(rest);
+      case 'model':
+        return await cmdModel(rest);
       case 'mcp':
         return await cmdMcp(rest);
       case 'print-blank':

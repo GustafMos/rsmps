@@ -100,10 +100,10 @@ export interface OpInfo {
 }
 
 /** The text of the hint chip. Plain words, no jargon. */
-export function hintText(i: OpInfo, twoD = false): string {
+export function hintText(i: OpInfo, twoD = false, sizeAxes = twoD): string {
   const where = i.axis ? `${i.axis.toUpperCase()} axis` : i.kind === 'turn' ? 'around the view' : i.kind === 'move' ? 'any direction' : null;
   const head = [OP_LABEL[i.kind], where, i.typed ? `${i.typed}` + (i.value ? ` (${i.value})` : '') : i.value].filter(Boolean).join(' · ');
-  const keys = i.kind === 'size' && !twoD ? 'type a number · Enter or click: done · Esc: cancel' : 'X Y Z: lock an axis · type a number · Enter or click: done · Esc: cancel';
+  const keys = i.kind === 'size' && !sizeAxes ? 'type a number · Enter or click: done · Esc: cancel' : 'X Y Z: lock an axis · type a number · Enter or click: done · Esc: cancel';
   return `${head}  —  ${i.note ? i.note + ' · ' : ''}${keys}`;
 }
 
