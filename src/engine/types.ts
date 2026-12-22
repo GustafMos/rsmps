@@ -291,6 +291,8 @@ export interface ModelPart {
     look: import('./lib/liquid/render').LiquidLook;
     /** Rain's falling drops, drawn as thin lines and not as part of the surface: head x y z, tail x y z for each; `width` in scene units. */
     streaks?: { data: Float32Array; width: number };
+    /** `positions` split for the normal picture: rain's lone drops (x y z size, drawn one by one) and pools (x y z, the surface). Raytraced takes `positions`. */
+    split?: { beads: Float32Array; pool: Float32Array };
     /** Box the liquid lives in (model space), for framing a built-in camera. */
     box: { min: [number, number, number]; max: [number, number, number] };
   };
@@ -1754,6 +1756,8 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
   holdLive(input: keyof I, pictures: number): void;
   /** How many pictures behind the live sources of this input really are in this evaluation (0 when none is held). */
   liveHeld(input: keyof I): number;
+  /** For a live source wired into `input`: the stamp of its newest picture and of the one shown (held), and which drawing of the graph this is. */
+  liveStamps(input: keyof I): { newest: string; shown: string; view: string } | undefined;
   /** Counts evaluations: the same number twice is the same picture. */
   readonly pictureNumber: number;
   /**

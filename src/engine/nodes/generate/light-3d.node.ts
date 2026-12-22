@@ -154,12 +154,12 @@ export default defineNode({
   guide: {
     does: 'A lamp that lights the models of a 3D Scene, or your video through Relight. Its own picture shows a ball on a floor lit by this lamp only.',
     steps: [
-      'Wire it into a 3D Scene or a Relight (3D Model output). On a 3D Scene, Add a light does it for you; on a video, right-click and pick Relight this.',
+      'Wire it into a 3D Scene, a Relight or a Depth Smoke (3D Model output). On those, Add a light does it for you; on a video, right-click and pick Relight this.',
       'Drag the lamp on the picture; the upright handle beside it takes it nearer or behind the subject (behind = a rim of light). Pick Light (Point, Spot, Area or Sun), Color and Brightness here.',
       'For a night look, turn Sunlight and Ambient light down on the 3D Scene. Tick Show lamp to see the lamp itself.',
       'Wire a Motion into Motion to swing or carry the lamp; Flicker makes it waver like a candle.',
     ],
-    seeAlso: ['scene-3d', 'relight', 'material', 'fog-3d'],
+    seeAlso: ['scene-3d', 'relight', 'smoke-from-depth', 'material', 'fog-3d'],
   },
   inputs: {
     motion: { type: 'motion', label: 'Motion' },

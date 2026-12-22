@@ -1751,7 +1751,7 @@ export class LiveSources {
     e.fresh = false;
     if (e.isVideo) e.lastTime = (el as HTMLVideoElement).currentTime;
 
-    if (!e.texture || e.texture.width !== width || e.texture.height !== height) {
+    if (!e.texture || e.texture.width !== width || e.texture.height !== height || this.gpu.sharedByOthers?.(e.texture)) {
       if (e.texture) this.gpu.release(e.texture);
       e.texture = this.gpu.acquire(width, height, 'rgba8unorm');
       this.gpu.retain(e.texture);
@@ -1784,7 +1784,7 @@ export class LiveSources {
       return null;
     }
     const { width, height } = targetSize(nw, nh, maxSide, this.gpu.device.limits.maxTextureDimension2D);
-    if (!e.heldTexture || e.heldTexture.width !== width || e.heldTexture.height !== height) {
+    if (!e.heldTexture || e.heldTexture.width !== width || e.heldTexture.height !== height || this.gpu.sharedByOthers?.(e.heldTexture)) {
       if (e.heldTexture) this.gpu.release(e.heldTexture);
       e.heldTexture = this.gpu.acquire(width, height, 'rgba8unorm');
       this.gpu.retain(e.heldTexture);
@@ -1793,6 +1793,7 @@ export class LiveSources {
       await uploadExternal(this.gpu.device, el as never, e.heldTexture, width, height, { width: nw, height: nh });
     } catch (err) {
       this.log.add(`copy failed: ${errorText(err)}`);
+      if (e.held && e.held.texture !== e.heldTexture) e.held = null; // the old copy is no longer ours
       return null;
     }
     e.held = { texture: e.heldTexture, width, height };
@@ -1815,7 +1816,7 @@ export class LiveSources {
       canvas.height = height;
     }
     this.crowd.draw(req.room, { show: req.show, pick: req.pick, every: req.every, fit: req.fit, max: req.max ?? 9, relay: req.relay }, canvas, performance.now() / 1000);
-    if (!e.texture || e.texture.width !== width || e.texture.height !== height) {
+    if (!e.texture || e.texture.width !== width || e.texture.height !== height || this.gpu.sharedByOthers?.(e.texture)) {
       if (e.texture) this.gpu.release(e.texture);
       e.texture = this.gpu.acquire(width, height, 'rgba8unorm');
       this.gpu.retain(e.texture);
@@ -1854,7 +1855,7 @@ export class LiveSources {
     const pic = view.picture;
     if (!pic) return e.frame;
     if (e.frame && pic.version === e.phoneVersion && e.frame.width === pic.width && e.frame.height === pic.height) return e.frame;
-    if (!e.texture || e.texture.width !== pic.width || e.texture.height !== pic.height) {
+    if (!e.texture || e.texture.width !== pic.width || e.texture.height !== pic.height || this.gpu.sharedByOthers?.(e.texture)) {
       if (e.texture) this.gpu.release(e.texture);
       e.texture = this.gpu.acquire(pic.width, pic.height, 'rgba8unorm');
       this.gpu.retain(e.texture);
@@ -1884,7 +1885,7 @@ export class LiveSources {
     const { width, height } = targetSize(nw, nh, maxSide, this.gpu.device.limits.maxTextureDimension2D);
     const bucket = `${width}x${height}`;
     if (e.frame && src.version === e.phoneVersion && bucket === e.uploadedBucket) return e.frame;
-    if (!e.texture || e.texture.width !== width || e.texture.height !== height) {
+    if (!e.texture || e.texture.width !== width || e.texture.height !== height || this.gpu.sharedByOthers?.(e.texture)) {
       if (e.texture) this.gpu.release(e.texture);
       e.texture = this.gpu.acquire(width, height, 'rgba8unorm');
       this.gpu.retain(e.texture);

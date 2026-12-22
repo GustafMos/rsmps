@@ -634,7 +634,7 @@ function shapeHit(col: Float32Array, o: number, field: ShapeField, shell: number
   h.vx = col[o + 16] + col[o + 21] * qz - col[o + 22] * qy;
   h.vy = col[o + 17] + col[o + 22] * qx - col[o + 20] * qz;
   h.vz = col[o + 18] + col[o + 20] * qy - col[o + 21] * qx;
-  if (out * size > 2 * shell + half) {
+  if (out * size > FIELD_NEAR * shell + half) {
     // at least this far (the tracing of a fast particle steps by it)
     h.sd = out * size - half;
     h.nx = 0;
@@ -830,6 +830,8 @@ export const CONTACT_PULL = 0.3;
 /** Rain sticks: more friction, a wider contact (margins), and drops leaving slower than this (units per second) are held. */
 export const RAIN_PULL = 0.8;
 export const RAIN_REACH = 2.2;
+/** Farther than this (margins) outside a field only the way to the field is known, not the way to the thing. More than any contact reaches, or drops would rest on the empty edge of the field. */
+export const FIELD_NEAR = RAIN_REACH + 0.5;
 export const RAIN_HOLD = 0.6;
 
 /** Add what a settled particle at (x, y, z) tells each body near it: the surface level and the flow (fixed-point sums). */

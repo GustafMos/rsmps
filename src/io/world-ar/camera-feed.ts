@@ -36,7 +36,7 @@ export interface ArCameraState {
   frame: CameraFrame | null;
 }
 
-type FeedGpu = Pick<Gpu, 'acquire' | 'retain' | 'release'> & { device: { queue: Pick<GPUQueue, 'copyExternalImageToTexture'> } };
+type FeedGpu = Pick<Gpu, 'acquire' | 'retain' | 'release'> & Partial<Pick<Gpu, 'sharedByOthers'>> & { device: { queue: Pick<GPUQueue, 'copyExternalImageToTexture'> } };
 
 export class ArCameraFeed {
   private on = false;
@@ -81,7 +81,8 @@ export class ArCameraFeed {
     const c = canvas as { width: number; height: number } | null;
     if (!this.on || !c || !c.width || !c.height) return false;
     const { width, height } = c;
-    if (!this.tex || this.tex.width !== width || this.tex.height !== height) {
+    // (a picture somebody still holds is left alone: a held picture must not change under its holder)
+    if (!this.tex || this.tex.width !== width || this.tex.height !== height || this.gpu.sharedByOthers?.(this.tex)) {
       this.free();
       this.tex = this.gpu.acquire(width, height, 'rgba8unorm');
       this.gpu.retain(this.tex);
