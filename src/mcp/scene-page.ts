@@ -61,7 +61,7 @@ export const ROOM_EXAMPLE: SceneInput = {
   sun: { from: [-40, 40], strength: 0.08 },
   ambient: 0.2,
   sky: { sky: 'studio', brightness: 0.18 },
-  camera: { from: [34, 72, -150], to: [-2, 27, 14], lens: 39, blur: 0.15, focus: [-20, 8, 0] },
+  camera: { from: [34, 72, -150], to: [-2, 27, 14], lens: 39, blur: 0.15, focus: 'car' },
   finish: { bloom: 0.25, grain: 0.04 },
 };
 
@@ -151,7 +151,7 @@ Looks: ${lookWords()}; or {"base": word, "color": "#rrggbb", ...Material setting
 lights: { name: { ${LAMP_KEYS.join(', ')} } } (${MAX_LAMPS} at most). kind point|spot|area. brightness 1 = a white surface at a third of reach is lit like by the sun. "in": "part" makes the lamp part of that part (at/aim then in the part's own coordinates; it moves with it).
 sun {from: [azimuth, height], strength 0..1}; ambient 0..1; sky studio|sunset|quarry|sunrise|beach|night|city|none or {sky, brightness, turn}; backdrop "#101622" or ["#top","#bottom"].
 sea {y, waves (height in your unit), color}; haze 0..1 or {amount, color, from}; weather "rain" or {type:"rain", amount}; water "rain"|"pour" (real liquid); jelly true.
-camera (${CAMERA_KEYS.join(', ')}): from [x,y,z]; to [x,y,z] or a part name (a moving part is watched); lens mm (35 wide, 80 close); move [[x,y,z],..] travels on from "from"; follow "part" keeps its distance to a moving part; focus + blur 0..1 = depth of field. No camera = everything except ground and sea is framed.
+camera (${CAMERA_KEYS.join(', ')}): from [x,y,z]; to [x,y,z] or a part name (a moving part is watched); lens mm (35 wide, 80 close); move [[x,y,z],..] travels on from "from"; follow "part" keeps its distance to a moving part; focus [x,y,z] or a part name + blur 0..1 = depth of field (the focus follows a moving part). No camera = everything except ground and sea is framed.
 finish {bloom, grain 0..1, exposure stops}; raytraced true; picture quick|good|none; times [0,1.5,3]; size "1280x800"; seconds; fps; save_to path.
 Change a scene: make_scene {"change": "last" or the saved .rsmps.json / .scene.json path, ...only what differs}. Objects merge, lists are replaced, null removes: {"change":"last","lights":{"lamp":{"brightness":2}}}
 

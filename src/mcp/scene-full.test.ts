@@ -104,6 +104,17 @@ describe('make_scene: the full request', () => {
     expect(p(r, 'cam').fov).toBeCloseTo(27, 0);
   });
 
+  it('the focus follows a moving part and a moving camera; a still one keeps its number', async () => {
+    const car = { ...box, path: { points: [[0, 0, -60], [0, 0, 60]] } };
+    const r = await made({ parts: { car, rock: { ...box, at: [30, 0, 0] } }, camera: { from: [0, 30, -150], to: 'rock', focus: 'car', blur: 0.4 } });
+    expect(wired(r, 'focus_target.motion', 'cam.focusOn') && wired(r, 'cam.focusDistance', 'focus_map.value') && wired(r, 'focus_map.value', 'defocus.focus')).toBe(true);
+    expect(p(r, 'focus_map')).toMatchObject({ toMin: 1, toMax: 0 });
+    const flown = await made({ parts: { a: box }, camera: { from: [0, 30, -150], to: [0, 0, 0], move: [[0, 30, -40]], focus: 'a' } });
+    expect(wired(flown, 'focus_target.motion', 'cam.focusOn') && wired(flown, 'cam.focusDistance', 'focus_map.value')).toBe(true);
+    const still = await made({ parts: { a: box }, camera: { focus: 'a', blur: 0.4 } });
+    expect(still.build.graph.nodes.some((n) => n.type === 'remap')).toBe(false);
+  });
+
   it('floating copies each ride their own water; copies inside a floating group move as one', { timeout: 60000 }, async () => {
     const r = await made({ parts: { boats: { recipe: 'box 3 2 9 | at 0 1 0', floats: true, copies: { list: [[-12, 0, 0], [0, 0, 4, 50], [14, 0, -3]] } }, raft: { parts: { log: { recipe: 'box 1 1 6', copies: { row: 3, step: [2, 0, 0] } } }, floats: true } }, sea: { waves: 0.4 } });
     expect(wired(r, 'sea.water', 'boats_copies.water') && wired(r, 'boats_copies.model', 'scene.models') && wired(r, 'boats_scaled.model', 'boats_copies.model')).toBe(true);

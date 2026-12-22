@@ -4,10 +4,12 @@
  */
 import { orbitPosition } from '../engine/lib/gen-camera';
 import { rainParams } from '../engine/lib/liquid-setup';
+import { pathPointAt } from '../engine/lib/path';
+import { pointsPath } from '../engine/lib/path-shapes';
 import { partsBox } from '../engine/lib/place-parts';
 import type { ModelPart, Vec3 } from '../engine/types';
 import { addNode, pathText, r4, ridePose, type Build, type Built } from './scene-build';
-import type { SceneInput, V3, View } from './scene-request';
+import type { PathDef, SceneInput, V3, View } from './scene-request';
 import type { SpecNode } from './tools';
 
 /** Longest side of what the camera frames, in scene units. */
@@ -127,6 +129,15 @@ function floatCopies(b: Build, world: World, array: SpecNode): void {
   array.params = { ...array.params, list: JSON.stringify(rows.map(([x, y, z, ...rest]) => [r4((x - world.c[0]) * world.k), r4(y * world.k), r4((z - world.c[2]) * world.k), ...rest])) };
 }
 
+/** A Motion along these scene points (a path and a Follow Path that does not turn anything). */
+function followNodes(b: Build, id: string, points: V3[], like: PathDef): { id: string; first: V3 } {
+  const path = addNode(b, `${id}_path`, 'path-3d', { shape: 'points', points: pathText(points), smooth: like.smooth ?? 1, closed: like.closed === true });
+  const follow = addNode(b, `${id}_target`, 'follow-path', { mode: like.mode ?? 'once', ease: like.ease ?? 'linear', laps: like.laps ?? 1, face: false, ...(like.friction ? { friction: like.friction } : {}) });
+  b.wires.push(`${path.id}.path -> ${follow.id}.path`);
+  return { id: follow.id, first: points[0] };
+}
+type Followed = { id: string; first: V3; pos: (phase: number) => Vec3 };
+
 export function buildStage(b: Build, tops: Built[], project: { width: number; height: number }): Stage {
   const input = b.input;
   const frame = framed(tops, input);
@@ -182,23 +193,22 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
   const position = cam.from ? toScene(world, cam.from) : (orbitPosition(target, Math.min(55, distanceFor(half, angle.azimuth, angle.elevation, fov, aspect)), angle.azimuth, angle.elevation).map(r4) as V3);
   if (position.some((v) => Math.abs(v) > 60)) b.warnings.push('camera.from: too far from the parts; it is brought closer');
 
-  // a moving thing to look at: the same ride once more in scene units
-  let watched: string | null = null;
-  const ride = look ? b.rides.get(look) : undefined;
-  if (look && !ride && cam.follow) b.warnings.push(`camera.follow: "${cam.follow}" has no path, so the camera stands still`);
-  if (ride) {
-    const top = tops.find((t) => t.name === look)!;
-    const at = (b.input.parts[look!].at ?? [0, 0, 0]) as V3;
-    const start = ridePose(ride, 0).pos;
+  // a moving thing to look at or focus on: the same ride once more in scene units
+  const rideOfPart = (name: string, id: string): Followed | null => {
+    const r = b.rides.get(name);
+    if (!r) return null;
+    const top = tops.find((t) => t.name === name)!;
+    const at = (b.input.parts[name].at ?? [0, 0, 0]) as V3;
+    const start = ridePose(r, 0).pos;
     const centre = mid(boxOf(top.parts) ?? frame);
     const lift = [0, 1, 2].map((i) => centre[i] - (start[i] + at[i]));
-    const pts = ride.path.points.map((p) => toScene(world, [p[0] + at[0] + lift[0], p[1] + at[1] + lift[1], p[2] + at[2] + lift[2]]));
-    const path = addNode(b, 'cam_path', 'path-3d', { shape: 'points', points: pathText(pts), smooth: ride.path.smooth ?? 1, closed: ride.path.closed === true });
-    const follow = addNode(b, 'cam_target', 'follow-path', { mode: ride.path.mode!, ease: ride.path.ease!, laps: ride.path.laps ?? 1, face: false, ...(ride.path.friction ? { friction: ride.path.friction } : {}) });
-    wire(`${path.id}.path -> ${follow.id}.path`);
-    watched = follow.id;
-    target = pts[0];
-  }
+    const points = r.path.points.map((p) => toScene(world, [p[0] + at[0] + lift[0], p[1] + at[1] + lift[1], p[2] + at[2] + lift[2]]));
+    return { ...followNodes(b, id, points, r.path), pos: (t) => ridePose({ ...r, path: { ...r.path, points } }, t).pos };
+  };
+  const ride = look ? rideOfPart(look, 'cam') : null;
+  if (look && !ride && cam.follow) b.warnings.push(`camera.follow: "${cam.follow}" has no path, so the camera stands still`);
+  const watched = ride?.id ?? null;
+  if (ride) target = ride.first;
 
   const clampV = (p: V3): V3 => p.map((v) => clamp(v, -60, 60)) as V3;
   let camId: string;
@@ -300,9 +310,23 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
   const blur = cam.blur ?? (cam.focus !== undefined ? 0.4 : 0);
   if (blur > 0 || rain) {
     const focus = typeof cam.focus === 'string' ? toScene(world, mid(startBox(cam.focus) ?? frame)) : cam.focus ? toScene(world, cam.focus) : target;
-    const d = Math.max(0.1, Math.hypot(...[0, 1, 2].map((i) => position[i] - focus[i])));
-    const near = r4(clamp(d * 0.4, 0.05, 99));
-    const far = r4(clamp(d * 2.2, near + 0.1, 200));
+    // when the camera or the thing in focus moves, the focus follows: measure the distances over the clip
+    const travels = !!cam.move || (!!cam.follow && !!watched);
+    const named = typeof cam.focus === 'string' ? cam.focus : null;
+    const moving = named && named !== look ? rideOfPart(named, 'focus') : named && ride ? ride : null;
+    const follows = blur > 0 && (travels || !!moving);
+    const apart = !!cam.focus && !(named && named === look);
+    const focusAt = moving ? moving.pos : apart ? () => focus : null;
+    const flight = cam.move ? pointsPath([position, ...cam.move.map((p) => toScene(world, p))] as Vec3[], false, 1) : null;
+    const distances = (follows ? Array.from({ length: 17 }, (_, i) => i / 16) : [0]).map((t) => {
+      const aim = ride ? ride.pos(t) : target;
+      const eye = flight ? pathPointAt(flight, t) : cam.follow && ride ? ([0, 1, 2].map((i) => position[i] + aim[i] - ride.first[i]) as V3) : position;
+      const to = focusAt ? focusAt(t) : aim;
+      return Math.max(0.1, Math.hypot(...[0, 1, 2].map((i) => eye[i] - to[i])));
+    });
+    const d = distances[0];
+    const near = r4(clamp(Math.min(...distances) * 0.4, 0.05, 99));
+    const far = r4(clamp(Math.max(...distances) * 2.2, near + 0.1, 200));
     const depth = addNode(b, 'depth', 'depth-convert', { near, far }).id;
     wire(`${scene}.depth -> ${depth}.depth`);
     if (blur > 0) {
@@ -310,6 +334,14 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
       wire(`${image} -> ${lb}.image`);
       wire(`${depth}.depth -> ${lb}.depth`);
       image = `${lb}.image`;
+      if (follows) {
+        // Focus distance, near..far -> 1..0 (Depth Convert's white is near), into Focal distance
+        const on = moving?.id ?? (apart ? followNodes(b, 'focus', [focus, [focus[0], focus[1], r4(focus[2] + 0.001)]], { points: [] }).id : null);
+        if (on) wire(`${on}.motion -> ${camId}.focusOn`);
+        const map = addNode(b, 'focus_map', 'remap', { fromMin: near, fromMax: far, toMin: 1, toMax: 0 }).id;
+        wire(`${camId}.focusDistance -> ${map}.value`);
+        wire(`${map}.value -> ${lb}.focus`);
+      }
     }
     if (rain) {
       const r = addNode(b, 'rain', 'rain-on-depth', { amount: Math.round(clamp(rain.amount, 0, 1) * 8000) }).id;
