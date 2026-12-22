@@ -13,6 +13,7 @@
  * That is 8 storage buffers, 2 storage textures, 2 uniform buffers and 7 sampled textures: inside the default limits (8, 4, 12, 16).
  */
 import { LAMP_WGSL, LIGHT_VEC4, SUN_TAN } from '../lights';
+import { SMOKE_LIGHT_WGSL } from '../smoke-light';
 import { RT_MAX_SPARKS, RT_WGSL_CONSTS, RT_WGSL_STRUCTS, RT_WGSL_VOL_STRUCTS, RT_WGSL_UNPACK, RT_GUIDE_ALBEDO_FORMAT, RT_GUIDE_NORMAL_DEPTH_FORMAT, type RtBackend } from './rt-layout';
 
 /** Floats of the `U` uniform (14 vec4). Field order is written by rt-trace.ts `frameUniform`. */
@@ -199,6 +200,7 @@ struct U {
 @group(0) @binding(12) var skyCdf: texture_2d<f32>;
 @group(0) @binding(13) var<storage, read> lights: array<vec4<f32>>;
 ${LAMP_WGSL}
+${SMOKE_LIGHT_WGSL}
 @group(0) @binding(14) var<uniform> vv: RtVols;
 @group(0) @binding(15) var vtex0: texture_2d<f32>;
 @group(0) @binding(16) var vtex1: texture_2d<f32>;
@@ -555,7 +557,7 @@ fn bsdfPdf(S: Surf, V: vec3<f32>, L: vec3<f32>, softT: f32) -> f32 {
 
 /** One light picked at random, the light it sends to a white face at p with normal n (no shadow yet), and the ray to it. */
 // c is the light's colour, at how much of it arrives, many what the pick is divided by: fireSample multiplies them.
-struct FireS { c: vec3<f32>, dir: vec3<f32>, dist: f32, ok: bool, at: f32, many: f32 }
+struct FireS { c: vec3<f32>, dir: vec3<f32>, dist: f32, ok: bool, at: f32, many: f32, lamp: bool }
 /** How much a lamp can matter at p: what the pick goes by. Zero only where it cannot light p at all. */
 fn lampWeight(k: u32, p: vec3<f32>) -> f32 {
   let b = 1u + k * ${LIGHT_VEC4}u;
@@ -606,6 +608,7 @@ fn lightPoint(k: u32, p: vec3<f32>) -> FireS {
     return f;
   }
   let l = lampAt(k);
+  f.lamp = true;
   if (l.kind == 4u) {
     // a disc of the sun's softness, as sunSample
     let m = onb(-l.dir);
@@ -1047,7 +1050,8 @@ fn pathTrace(o0: vec3<f32>, d0: vec3<f32>) -> PathOut {
         let P = o + d * vh.t;
         let lg = vv.vol[vh.box].k.w;
         if (sunOn) {
-          sq[qn] = ShQ(P, 1e30, sunSample(), select(1u, 0u, firstSeg), tp * u.sunCol.rgb * lg, 0.0);
+          let Ls = sunSample();
+          sq[qn] = ShQ(P, 1e30, Ls, select(1u, 0u, firstSeg), tp * u.sunCol.rgb * (lg * smokePhase(dot(d, Ls))), 0.0);
           qn = qn + 1u;
         }
         if (tabOn) {
@@ -1060,7 +1064,7 @@ fn pathTrace(o0: vec3<f32>, d0: vec3<f32>) -> PathOut {
         }
         let fv = fireSampleVol(P);
         if (fv.ok) {
-          sq[qn] = ShQ(P, fv.dist, fv.dir, select(1u, 0u, firstSeg), tp * fv.c * lg, 0.0);
+          sq[qn] = ShQ(P, fv.dist, fv.dir, select(1u, 0u, firstSeg), tp * fv.c * (lg * select(1.0, smokePhase(dot(d, fv.dir)), fv.lamp)), 0.0);
           qn = qn + 1u;
         }
         // on in a random direction, all directions alike

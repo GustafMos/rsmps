@@ -9,7 +9,8 @@
  * (ambient + sun with a short self-shadow march toward the light). Front-to-back compositing. The output is premultiplied on a clear background.
  * The optional Depth is the distance along the ray to where the gas becomes half opaque (r = g = b = distance, a = 1), like 3D Object.
  */
-import { LIGHT_FLOATS, LIGHT_VEC4, MAX_FIRE_LIGHTS } from '../lights';
+import { FIRE_FACE_WGSL, LAMP_WGSL, LIGHT_FLOATS, LIGHT_VEC4, MAX_FIRE_LIGHTS } from '../lights';
+import { SMOKE_LIGHT_WGSL } from '../smoke-light';
 import { cameraBasis } from '../gen-camera';
 import { cameraUniforms, FRAME_WGSL, RAY_WGSL } from '../gen-3d';
 import type { CameraValue, ImageValue, NodeGpu } from '../../types';
@@ -95,17 +96,49 @@ export interface GasDraw {
    * sun reaches it, so models throw shafts into the smoke. Left out = the smoke is lit as before (the stand-alone node's picture).
    */
   sun?: { map: GPUTexture; uniform: GPUBuffer };
+  /** The 3D Scene's "Sunlight" (0..1). */
+  sunStrength?: number;
+  /** A 3D Scene's lamps lighting the smoke (atlas only): a lights buffer (lib/lights.ts) and, when the lamps cast shadows, their depth layers. */
+  lamps?: { buffer: GPUBuffer; cube?: GPUTexture };
 }
 
 const FRAME_FLOATS = 456;
 const MAX_SPARKS = 48;
+
+/** `field(g)` read from the atlas (needs u.pad0 = columns, u.dims, vol, volSmp). */
+const ATLAS_FIELD_WGSL = `fn tileAt(xy: vec2f, z: f32) -> vec2f {
+  let cols = u.pad0;
+  let ty = floor(z / cols);
+  let tx = z - ty * cols;
+  let sz = vec2f(textureDimensions(vol));
+  return textureSampleLevel(vol, volSmp, (vec2f(tx * u.dims.x, ty * u.dims.y) + xy) / sz, 0.0).xy;
+}
+fn field(g: vec3f) -> vec2f {
+  let c = clamp(g + vec3f(0.5), vec3f(0.5), u.dims - vec3f(0.5));
+  let zf = c.z - 0.5;
+  let z0 = floor(zf);
+  let z1 = min(z0 + 1.0, u.dims.z - 1.0);
+  return mix(tileAt(c.xy, z0), tileAt(c.xy, z1), zf - z0);
+}`;
+
+/** The march's side of the lamp light volume (`lampVolumeWgsl`): one trilinear sample. */
+const LAMP_SAMPLE_WGSL = `@group(0) @binding(9) var lampTex: texture_2d_array<f32>;
+fn lampAir(wp: vec3f) -> vec3f {
+  let q = (wp - u.lo) / (u.hi - u.lo);
+  let n = f32(textureNumLayers(lampTex));
+  let z = clamp(q.z * n - 0.5, 0.0, n - 1.0);
+  let z0 = i32(floor(z));
+  let z1 = min(z0 + 1, i32(n) - 1);
+  return mix(textureSampleLevel(lampTex, volSmp, q.xy, z0, 0.0).rgb, textureSampleLevel(lampTex, volSmp, q.xy, z1, 0.0).rgb, fract(z));
+}
+`;
 
 /**
  * The march shader. `atlas` = the field is read from a flat picture of tiles (one tile per slice, see `gasToAtlas`) instead of a 3D texture:
  * a field that lives in a 3D Scene's model value must be a pooled picture so that it is kept and freed with the value. Only the way the field
  * is read differs; the old 3D-texture text is unchanged.
  */
-export const gasWgsl = (atlas: boolean, sun = false) => /* wgsl */ `
+export const gasWgsl = (atlas: boolean, sun = false, lamps = false) => /* wgsl */ `
 struct F {
   camPos: vec3f, proj: f32,
   camRight: vec3f, fovTan: f32,
@@ -121,7 +154,7 @@ struct F {
   fA: vec4f, fB: vec4f, fC: vec4f, fD: vec4f,
   hide: vec4f,      // hasHide, wantDepth, hideW, hideH
   sparkInfo: vec4f, // count
-  pixK: f32, pad0: f32, pad1: f32, pad2: f32,
+  pixK: f32, pad0: f32, sunK: f32, pad2: f32,
   sparks: array<vec4f, ${MAX_SPARKS * 2}>,
 };
 @group(0) @binding(0) var<uniform> u: F;
@@ -130,7 +163,7 @@ ${atlas ? '@group(0) @binding(1) var vol: texture_2d<f32>;' : '@group(0) @bindin
 @group(0) @binding(2) var outImg: texture_storage_2d<rgba16float, write>;
 @group(0) @binding(3) var outDepth: texture_storage_2d<rgba16float, write>;
 @group(0) @binding(4) var hideTex: texture_2d<f32>;
-${
+${lamps ? LAMP_SAMPLE_WGSL : ''}${
   sun
     ? `// the scene's sun shadow map (same layout as ShadowU in lib/model-render.ts): 1 = the sun reaches this point, 0 = a model is in the way
 struct ShadowU { pos: vec4f, right: vec4f, up: vec4f, fwd: vec4f, p: vec4f };
@@ -155,7 +188,7 @@ const DMAX = ${GAS_DMAX.toFixed(1)};
 const TMAX = ${GAS_TMAX.toFixed(1)};
 ${RAY_WGSL}
 ${FRAME_WGSL}
-
+${SMOKE_LIGHT_WGSL}
 fn srgbLin(c: vec3f) -> vec3f { return pow(max(c, vec3f(0.0)), vec3f(2.2)); }
 fn linSrgb(c: vec3f) -> vec3f { return pow(max(c, vec3f(0.0)), vec3f(1.0 / 2.2)); }
 
@@ -163,20 +196,7 @@ fn linSrgb(c: vec3f) -> vec3f { return pow(max(c, vec3f(0.0)), vec3f(1.0 / 2.2))
 // compiler hang). Outside the box the clamped edge is zero (the outer shell of cells is kept clean) except the floor, which clamps to the first row.
 ${
   atlas
-    ? `fn tileAt(xy: vec2f, z: f32) -> vec2f {
-  let cols = u.pad0;
-  let ty = floor(z / cols);
-  let tx = z - ty * cols;
-  let sz = vec2f(textureDimensions(vol));
-  return textureSampleLevel(vol, volSmp, (vec2f(tx * u.dims.x, ty * u.dims.y) + xy) / sz, 0.0).xy;
-}
-fn field(g: vec3f) -> vec2f {
-  let c = clamp(g + vec3f(0.5), vec3f(0.5), u.dims - vec3f(0.5));
-  let zf = c.z - 0.5;
-  let z0 = floor(zf);
-  let z1 = min(z0 + 1.0, u.dims.z - 1.0);
-  return mix(tileAt(c.xy, z0), tileAt(c.xy, z1), zf - z0);
-}`
+    ? ATLAS_FIELD_WGSL
     : `fn field(g: vec3f) -> vec2f {
   return textureSampleLevel(vol, volSmp, (g + vec3f(0.5)) / u.dims, 0.0).xy;
 }`
@@ -282,10 +302,10 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
             acc += field(lp).x * 0.7;
           }
           let shadow = exp(-acc * u.sigma * 2.6 * cmin) * sunVis(wp);
-          lit = u.ambient + (1.0 - u.ambient) * shadow;
+          lit = u.ambient + (1.0 - u.ambient) * shadow * (u.sunK * smokePhase(dot(rd, L)));
         }
         let glow = flameColor(clamp(temp / 1.5, 0.0, 1.0)) * (smoothstep(0.25, 0.8, temp) * 0.5);
-        let smokeC = srgbLin(u.smoke) * (lit * 1.25) + glow * 0.5 * clamp(dens, 0.0, 1.0);
+        let smokeC = srgbLin(u.smoke) * (lit * 1.25${lamps ? ' + lampAir(wp)' : ''}) + glow * 0.5 * clamp(dens, 0.0, 1.0);
         let src = smokeC * sigS + emit;
         let a = 1.0 - exp(-sig * ds);
         let fac = select(ds, a / sig, sig > 1e-5);
@@ -333,6 +353,138 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
 `;
 
 export const GAS_WGSL = gasWgsl(false);
+
+/** Lamp light on smoke, 1 = what Raytraced gives the same lamp and smoke at its first scatter. */
+const LAMP_SMOKE_GAIN = 1;
+/** Cells of the lamp light volume: about half the gas grid per axis, the longest side at most this. */
+const LAMP_GRID_MAX = 48;
+
+/**
+ * Lamps in smoke: per cell of a small grid over the gas box, the light the cell sends to the eye (each lamp's arriving light, dimmed by the
+ * smoke on the way to the lamp, times `smokePhase`). The march adds it times the smoke colour, so the cost does not grow with the pixels.
+ * `shadows` = the lamps' depth layers are bound: models shadow the smoke (one hard compare per cell and lamp).
+ */
+const lampVolumeWgsl = (shadows: boolean) => /* wgsl */ `
+struct LU { lo: vec3f, sigma: f32, hi: vec3f, ortho: f32, dims: vec3f, pad0: f32, camPos: vec3f, p1: f32, camFwd: vec3f, p2: f32 };
+@group(0) @binding(0) var<uniform> u: LU;
+@group(0) @binding(1) var vol: texture_2d<f32>;
+@group(0) @binding(2) var volSmp: sampler;
+@group(0) @binding(3) var outL: texture_storage_2d_array<rgba16float, write>;
+@group(0) @binding(4) var<storage, read> lights: array<vec4f>;
+${LAMP_WGSL}
+${SMOKE_LIGHT_WGSL}
+${ATLAS_FIELD_WGSL}
+${
+  shadows
+    ? `@group(0) @binding(5) var cubes: texture_depth_2d_array;
+@group(0) @binding(6) var smpCmp: sampler_comparison;
+${FIRE_FACE_WGSL}
+// the layers the models are drawn into (see lampVis / sunVis in lib/model-render.ts); a cell of air has no normal, so no offset along one
+fn lampSeen(l: Lamp, wp: vec3f) -> f32 {
+  if (l.cube < 0.0) { return 1.0; }
+  let side = max(lights[0].z, 1.0);
+  let d = wp - l.pos;
+  if (l.kind == 4u) {
+    // a sun's layer: vec4 0 = eye and half width, cone.x = depth range (lib/lights.ts packSunShadow)
+    let uv = vec2f(dot(d, l.right) / l.reach * 0.5 + 0.5, 0.5 - dot(d, cross(l.dir, l.right)) / l.reach * 0.5);
+    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) { return 1.0; }
+    return textureSampleCompareLevel(cubes, smpCmp, uv, i32(l.cube), (dot(d, l.dir) - 4.0 * l.reach / side) / l.cone.x);
+  }
+  let far = max(l.reach, 1e-3);
+  var near = max(l.size * 1.2, 0.02);
+  if (l.kind == 3u) { near = 0.05; }
+  let ad = abs(d);
+  var face = 4u; var neg = d.z < 0.0;
+  if (ad.x >= ad.y && ad.x >= ad.z) { face = 0u; neg = d.x < 0.0; }
+  else if (ad.y >= ad.z) { face = 2u; neg = d.y < 0.0; }
+  if (neg) { face += 1u; }
+  let b = fireFaceBasis(face);
+  let v = vec3f(dot(d, b[0]), dot(d, b[1]), dot(d, b[2]));
+  if (v.z < near || v.z >= far) { return 1.0; }
+  let vz = v.z * (1.0 - 3.0 / side);
+  let uv = vec2f(v.x / v.z * 0.5 + 0.5, 0.5 - v.y / v.z * 0.5);
+  return textureSampleCompareLevel(cubes, smpCmp, uv, i32(l.cube) + i32(face), far * (vz - near) / ((far - near) * vz));
+}`
+    : 'fn lampSeen(l: Lamp, wp: vec3f) -> f32 { return 1.0; }'
+}
+// smoke thickness at a world point, scaled as the march does it (faded at the open sides and top), without the noise detail
+fn densAt(wp: vec3f) -> f32 {
+  let g = (wp - u.lo) / (u.hi - u.lo) * u.dims - vec3f(0.5);
+  let e = min(min(g.x, u.dims.x - 1.0 - g.x), min(min(g.z, u.dims.z - 1.0 - g.z), u.dims.y - 1.0 - g.y));
+  return field(g).x * smoothstep(0.0, 7.0, e);
+}
+@compute @workgroup_size(4, 4, 4)
+fn main(@builtin(global_invocation_id) gid: vec3u) {
+  let n = vec3u(textureDimensions(outL), textureNumLayers(outL));
+  if (gid.x >= n.x || gid.y >= n.y || gid.z >= n.z) { return; }
+  let wp = u.lo + (vec3f(gid) + vec3f(0.5)) / vec3f(n) * (u.hi - u.lo);
+  // the view ray through this cell: every camera but the flat one looks from its position
+  var rd = u.camFwd;
+  if (u.ortho < 0.5) { rd = normalize(wp - u.camPos); }
+  let cell = (u.hi - u.lo) / u.dims;
+  let cmin = min(cell.x, min(cell.y, cell.z));
+  var sum = vec3f(0.0);
+  // the lamps are the last lights[0].w of the list (fires come first)
+  let count = u32(lights[0].x);
+  for (var k = count - u32(lights[0].w); k < count; k++) {
+    let l = lampAt(k);
+    let a = lampIn(l, wp);
+    if (a.at <= 1e-6) { continue; }
+    let inv = 1.0 / select(a.L, vec3f(1e-6), abs(a.L) < vec3f(1e-6));
+    let out3 = max((u.lo - wp) * inv, (u.hi - wp) * inv);
+    var len = max(min(out3.x, min(out3.y, out3.z)), 0.0);
+    if (l.kind != 4u) { len = min(len, distance(l.pos, wp)); }
+    let steps = clamp(ceil(len / (cmin * 2.0)), 1.0, 8.0);
+    let ds = len / steps;
+    var thick = 0.0;
+    for (var i = 0; i < i32(steps); i++) { thick += densAt(wp + a.L * ((f32(i) + 0.5) * ds)); }
+    sum += l.col * (a.at * exp(-thick * u.sigma * ds) * smokePhase(dot(rd, a.L)) * lampSeen(l, wp));
+  }
+  textureStore(outL, vec2i(gid.xy), i32(gid.z), vec4f(sum * ${LAMP_SMOKE_GAIN.toFixed(3)}, 1.0));
+}
+`;
+
+/** Fill the lamp light volume of one gas in `enc`. The caller gives the texture (and the returned buffer) back after the march was submitted. */
+function encodeLampVolume(gpu: NodeGpu, enc: GPUCommandEncoder, o: GasDraw, cu: Record<string, number | number[]>): { texture: GPUTexture; ub: GPUBuffer } {
+  const device = gpu.device;
+  const lamps = o.lamps!;
+  const k = Math.min(0.5, LAMP_GRID_MAX / Math.max(o.nx, o.ny, o.nz));
+  const [gx, gy, gz] = [o.nx, o.ny, o.nz].map((n) => Math.max(2, Math.round(n * k)));
+  const texture = gpu.scratchTexture({ width: gx, height: gy, layers: gz, format: 'rgba16float', usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING, label: 'gas lamp light' });
+  const ub = gpu.scratch(80, GPUBufferUsage.UNIFORM, 'gas lamp uniforms');
+  const f = new Float32Array(20);
+  f.set([...o.lo, o.look.sigma], 0);
+  f.set([...o.hi, (cu.proj as number) === 0 ? 1 : 0], 4);
+  f.set([o.nx, o.ny, o.nz, o.atlas!.cols], 8);
+  f.set([...(cu.camPos as number[]), 0], 12);
+  f.set([...(cu.camFwd as number[]), 0], 16);
+  device.queue.writeBuffer(ub, 0, f);
+  const pipe = gpu.computePipeline(lamps.cube ? 'gas lamp light shadowed' : 'gas lamp light', lampVolumeWgsl(!!lamps.cube));
+  const pass = enc.beginComputePass({ label: 'gas lamp light' });
+  pass.setPipeline(pipe);
+  pass.setBindGroup(
+    0,
+    device.createBindGroup({
+      layout: pipe.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: { buffer: ub, size: 80 } },
+        { binding: 1, resource: gpu.view(o.atlas!.image.texture) },
+        { binding: 2, resource: gasAtlasSampler(device) },
+        { binding: 3, resource: gpu.view(texture) },
+        { binding: 4, resource: { buffer: lamps.buffer, size: LIGHT_FLOATS * 4 } },
+        ...(lamps.cube
+          ? [
+              { binding: 5, resource: gpu.view(lamps.cube) },
+              { binding: 6, resource: sunSamplerFor(device, sunSamplers) },
+            ]
+          : []),
+      ],
+    }),
+  );
+  pass.dispatchWorkgroups(Math.ceil(gx / 4), Math.ceil(gy / 4), Math.ceil(gz / 4));
+  pass.end();
+  return { texture, ub };
+}
 
 const TO_VOLUME_WGSL = /* wgsl */ `
 @group(0) @binding(0) var<storage, read> S: array<vec4f>;
@@ -581,7 +733,7 @@ export function renderGas(gpu: NodeGpu, o: GasDraw): { image: ImageValue; depth:
   f.set([hide ? 1 : 0, o.wantDepth ? 1 : 0, hide ? hide.width : 1, hide ? hide.height : 1], 60);
   const sparks = (o.sparks ?? []).slice(0, MAX_SPARKS);
   f.set([sparks.length, 0, 0, 0], 64);
-  f.set([cu.pixK as number, o.atlas?.cols ?? 0, 0, 0], 68);
+  f.set([cu.pixK as number, o.atlas?.cols ?? 0, o.sunStrength ?? 1, 0], 68);
   // sparks start at float 72: the struct above has 17 vec4 before them
   sparks.forEach((s, i) => {
     f.set([s.x, s.y, s.z, s.r], 72 + i * 8);
@@ -594,7 +746,9 @@ export function renderGas(gpu: NodeGpu, o: GasDraw): { image: ImageValue; depth:
   const depthImg = o.wantDepth ? gpu.alloc(wW, wH, unit, 'rgba16float') : gpu.alloc(1, 1, unit, 'rgba16float');
   const dummy = hide ?? gpu.alloc(1, 1, unit, 'rgba16float');
   const sun = o.atlas ? o.sun : undefined;
-  const pipe = gpu.computePipeline(o.atlas ? (sun ? 'gas render atlas sun' : 'gas render atlas') : 'gas render', o.atlas ? gasWgsl(true, !!sun) : GAS_WGSL);
+  const lit = !!(o.atlas && o.lamps);
+  const name = o.atlas ? `gas render atlas${sun ? ' sun' : ''}${lit ? ' lamps' : ''}` : 'gas render';
+  const pipe = gpu.computePipeline(name, o.atlas ? gasWgsl(true, !!sun, lit) : GAS_WGSL);
 
   const enc = device.createCommandEncoder({ label: 'gas render' });
   let volView: GPUTextureView;
@@ -626,6 +780,7 @@ export function renderGas(gpu: NodeGpu, o: GasDraw): { image: ImageValue; depth:
     cpass.dispatchWorkgroups(Math.ceil(o.nx / 4), Math.ceil(o.ny / 4), Math.ceil(o.nz / 4));
     cpass.end();
   }
+  const lampVol = lit ? encodeLampVolume(gpu, enc, o, cu) : null;
   const pass = enc.beginComputePass();
   pass.setPipeline(pipe);
   pass.setBindGroup(
@@ -646,6 +801,7 @@ export function renderGas(gpu: NodeGpu, o: GasDraw): { image: ImageValue; depth:
               { binding: 8, resource: sunSamplerFor(device, sunSamplers) },
             ]
           : []),
+        ...(lampVol ? [{ binding: 9, resource: gpu.view(lampVol.texture) }] : []),
       ],
     }),
   );
@@ -654,6 +810,10 @@ export function renderGas(gpu: NodeGpu, o: GasDraw): { image: ImageValue; depth:
   device.queue.submit([enc.finish()]);
   gpu.releaseScratch(ub);
   if (dimsBuf) gpu.releaseScratch(dimsBuf);
+  if (lampVol) {
+    gpu.releaseScratch(lampVol.ub);
+    gpu.releaseScratchTexture(lampVol.texture);
+  }
 
   const out = { width: W, height: H, unit };
   let image = img;

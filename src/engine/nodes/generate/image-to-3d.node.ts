@@ -4,7 +4,7 @@ import { BOX_BOUNDS_WGSL, build3dShader, cameraUniforms, checkFrame, isSpinning,
 import { DEFORM_PARAMS, deformAnimated, deformFeatures, deformGrow, deformKey, deformStepScale, deformUniforms, deformWgsl, type DeformP, deformPhase } from '../../lib/gen-deform';
 import { gridFor, occupancy, profileMask, SDF2D_WGSL, signedField, signedFieldOfImage, silhouetteGrid } from '../../lib/gen-sdf2d';
 import { materialKey, materialTextures, materialUniforms, materialWgsl } from '../../lib/gen-material';
-import { bakeCutDistance, bakeSheets, readCoverageAndSheets } from '../../lib/depth-cut';
+import { bakeCutDistance, bakeDepthWindow, bakeSheets, readCoverageAndSheets } from '../../lib/depth-cut';
 import { buildImageMesh, meshGrid, readCoverage } from '../../lib/image-mesh';
 import { modelPart, modelValue } from '../../lib/model-value';
 import type { ParsedModel } from '../../lib/gen-model';
@@ -20,6 +20,29 @@ const MESH_CACHE_MAX = 12;
 
 /** Depth jumps: Cut bakes its sheets on at most this many cells on the long side (a typed Silhouette grid is followed). */
 const CUT_GRID_CAP = 512;
+/** Depth jumps: Join bakes its depth window on at most this many cells on the long side. */
+const JOIN_GRID_CAP = 256;
+
+/**
+ * The march of "Depth jumps: Join". The relief is a height field, and beside a steep wall the distance straight down (`dz`) is far more
+ * than the distance to the wall, so a march by `dz` runs into it (dark rings and comb-like spikes, moving with a live depth map). On the
+ * march the step is bounded by `jwin`, the smallest / largest depth within `joinReach` around the point: above the highest of them the
+ * object is at least that gap (or the reach) away. Below it, next to a wall, the ray walks `joinStep` (4 cells of the window grid) at a
+ * time, and the march bisects back if it went in. Normals and ambient occlusion keep the plain `dz`.
+ */
+const JOIN_WGSL = /* wgsl */ `
+fn joinDz(z: f32, uv: vec2f, dz: f32) -> f32 {
+  // near the surface the answer is dz itself: the other bounds are never larger
+  if (dz <= u.joinStep) { return dz; }
+  // the whole range of depths: enough while the point is farther than the reach from it
+  let all = max(u.relief, 0.0);
+  let slab = max(-z - (u.halfD + all), z - (u.halfD + all * u.reliefBoth));
+  if (slab >= u.joinReach) { return max(slab, u.joinStep); }
+  let w = textureSampleLevel(jwin, smp, uv, 0.0);
+  let top = max(u.relief * w.r, u.relief * w.g);
+  let gap = max(-z - (u.halfD + top), z - (u.halfD + top * u.reliefBoth));
+  return max(max(min(gap, u.joinReach), slab), u.joinStep);
+}`;
 
 interface P extends XformP, LightP, DeformP {
   mode: 'extrude' | 'lathe';
@@ -305,6 +328,18 @@ export default defineNode({
       cutCell = (2 * (img.width / Math.max(img.width, img.height))) / cg.gw;
     }
 
+    // --- depth window (Depth jumps: Join) -------------------------------------------------------------------------------
+    const join = reliefOn && !cut;
+    let jwin: ImageValue | null = null;
+    let joinCell = 0;
+    let joinR = 0;
+    if (join) {
+      const jg = gridFor({ width: img.width, height: img.height }, 0, JOIN_GRID_CAP);
+      joinR = Math.min(16, Math.max(2, Math.round(Math.max(jg.gw, jg.gh) / 16)));
+      jwin = bakeDepthWindow(ctx.gpu, dep!, jg, joinR);
+      joinCell = (2 * (img.width / Math.max(img.width, img.height))) / jg.gw;
+    }
+
     // --- transform / camera / light ----------------------------------------------------------------
     const R = spunRotation(p, isSpinning(p) ? spinPhase(ctx.time, p) : 0);
     const phase = deformAnimated(p) ? deformPhase(ctx.time, p) : 0;
@@ -315,12 +350,13 @@ export default defineNode({
     const halfD = lathe ? hx : p.depth / 2;
     const reach = (reliefOn ? Math.abs(p.relief) : 0) + p.bevel + deformGrow(p);
     const objScale = Math.max(0.001, p.objectScale);
-    const stepScale = Math.min(0.9, deformStepScale(p) / (1 + (reliefOn ? Math.abs(p.relief) * 2.5 : 0)) * (blocky ? 1 : 0.95));
+    const stepScale = Math.min(0.9, deformStepScale(p) / (1 + (cut ? Math.abs(p.relief) * 2.5 : 0)) * (blocky ? 1 : 0.95));
     const cellW = (2 * hx) / grid.gw;
 
     const sample = blocky ? 'smpNearest' : 'smp';
     const code = build3dShader({
       shadows: p.shadows,
+      refine: join,
       shade: mat
         ? `${materialWgsl(mat)}
 fn shadeSurf(base: vec3f, n: vec3f, rd: vec3f, ao: f32, sh: f32, p: vec3f) -> vec4f {
@@ -331,7 +367,7 @@ fn shadeSurf(base: vec3f, n: vec3f, rd: vec3f, ao: f32, sh: f32, p: vec3f) -> ve
         : undefined,
       map: /* wgsl */ `
 ${SDF2D_WGSL(blocky)}
-${feat && Object.values(feat).some((v) => v) ? deformWgsl(feat) : 'fn dfPoint(p: vec3f) -> vec3f { return p; }\nfn dfDist(p0: vec3f, p1: vec3f, d: f32) -> f32 { return d; }'}${cut ? CUT_WGSL(blocky, deformed) : ''}
+${feat && Object.values(feat).some((v) => v) ? deformWgsl(feat) : 'fn dfPoint(p: vec3f) -> vec3f { return p; }\nfn dfDist(p0: vec3f, p1: vec3f, d: f32) -> f32 { return d; }'}${cut ? CUT_WGSL(blocky, deformed) : join ? JOIN_WGSL : ''}
 fn toLocal(pw: vec3f) -> vec3f {
   let q = pw - u.objPos;
   return vec3f(dot(u.t0, q), dot(u.t1, q), dot(u.t2, q)) / u.objScale;
@@ -360,7 +396,13 @@ fn mapL(p0: vec3f) -> f32 {
   zbk += u.relief * lum * u.reliefBoth;`
       : ''
   }
-  ${cut ? 'let dz = cutDz(p0, p1, ruv, sh, max(-p1.z - zf, p1.z - zbk));' : 'let dz = max(-p1.z - zf, p1.z - zbk);'}
+  ${
+    cut
+      ? 'let dz = cutDz(p0, p1, ruv, sh, max(-p1.z - zf, p1.z - zbk));'
+      : join
+        ? 'var dz = max(-p1.z - zf, p1.z - zbk);\n  if (gMarch && dz > 0.0) { dz = joinDz(p1.z, ruv, dz); }'
+        : 'let dz = max(-p1.z - zf, p1.z - zbk);'
+  }
   let w = vec2f(d2 + u.bevel, dz + u.bevel);
   var d = min(max(w.x, w.y), 0.0) + length(max(w, vec2f(0.0))) - u.bevel;`
   }
@@ -469,13 +511,14 @@ fn surf(pw: vec3f, nw: vec3f, rd: vec3f) -> vec3f {
       sideCol: rgba(p.sideColor),
       backCol: rgba(p.backColor),
       ...(cut ? { cutCell, ...(blocky ? { jump: p.jumpSize } : {}) } : {}),
+      ...(join ? { joinStep: 4 * joinCell, joinReach: joinCell * (joinR - 1) } : {}),
       ...(mat ? materialUniforms(mat) : {}),
     };
     const out = run3d(ctx.gpu, {
       label: `image-to-3d ${lathe ? 'lathe' : 'extrude'} ${blocky ? 'blocky' : 'smooth'} ${reliefOn ? (cut ? 'relief cut' : 'relief') : ''} ${deformKey(feat)} ${materialKey(mat)}`,
       wgsl: code,
       uniforms,
-      textures: { img, fld, occ: blocky ? occ : null, dep: reliefOn && !cut ? dep : null, dsheet, dcut, side: sideImg, back: backImg, dmap: feat.map ? dmap : null, ...(mat ? materialTextures(mat) : {}) },
+      textures: { img, fld, occ: blocky ? occ : null, dep: reliefOn && !cut ? dep : null, dsheet, dcut, jwin, side: sideImg, back: backImg, dmap: feat.map ? dmap : null, ...(mat ? materialTextures(mat) : {}) },
       size,
       quality: p.quality,
       wantDepth: ctx.wants('depth'),
@@ -484,6 +527,7 @@ fn surf(pw: vec3f, nw: vec3f, rd: vec3f) -> vec3f {
     if (occ) ctx.gpu.recycle(occ);
     if (dsheet) ctx.gpu.recycle(dsheet);
     if (dcut) ctx.gpu.recycle(dcut);
+    if (jwin) ctx.gpu.recycle(jwin);
 
     // --- 3D Model output: the same object as a real mesh, placed exactly as the picture above places it --------------
     let model: ModelValue | null = null;
