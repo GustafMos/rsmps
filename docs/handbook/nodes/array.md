@@ -58,6 +58,7 @@ Duplicates a picture: a grid, a line, a ring, or an endless grid that tiles in e
 - **Sprite pick** _(advanced)_: Which sprite each copy shows. Choices: In order; Random. Starts as In order.
 - **Time slices** _(advanced)_: 1 = every copy shows the same moment. More: copies cycle through that many different moments of the clip (copy 0 now, copy 1 a little earlier, ...). Costs one extra evaluation of the input per slice, not per copy. Starts at 1. Goes from 1 to 8, whole numbers only.
 - **Slice spacing** _(advanced)_: In frames. Starts at 4. Goes from -240 to 240, whole numbers only.
+- **Live delay** _(advanced)_: On a live source: By pictures counts drawn pictures, so the delay grows when the computer is slow. By the clock keeps the delay the same in seconds and gets choppier instead. Choices: By pictures; By the clock. Starts as By pictures.
 
 ## Wires in
 

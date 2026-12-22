@@ -32,6 +32,7 @@ Anchors 3D objects in the room with a printed square marker. Print the marker (b
 - **Cover the marker**: Paints the black square over with the paper around it on the Picture output, so it does not show under the object. Needs the white margin around the marker to be in view. A switch, off to start with.
 - **Flat picture size**: Width of the Flat picture lying on the marker, in marker widths. 1 = exactly over the black square; 1.4 also covers the white margin. Starts at 1. Goes from 0.1 to 20.
 - **Marker width cm**: The real width of the black square. Only used for the Distance output (centimetres from the camera to the marker). Starts at 10. Goes from 1 to 200.
+- **Hold picture** _(advanced)_: On a live source the picture waits a few frames for this tracker, so its result fits the movement. Off: the picture is never late and the result trails a little. A switch, on to start with.
 
 ## Wires in
 

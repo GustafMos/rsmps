@@ -27,6 +27,7 @@ Each row (or column, or ring) of the picture shows a different moment in time: t
 - **Smooth slices**: 0 = hard bands, 1 = blended. Starts at 0.8. Goes from 0 to 1.
 - **Start offset**: Shifts every delay. Negative = the near end already looks into the past. Starts at 0. Goes from -300 to 300, whole numbers only.
 - **Reverse**: A switch, off to start with.
+- **Live delay** _(advanced)_: On a live source: By pictures counts drawn pictures, so the delay grows when the computer is slow. By the clock keeps the delay the same in seconds and gets choppier instead. Choices: By pictures; By the clock. Starts as By pictures.
 - **Red**: A switch, on to start with.
 - **Green**: A switch, on to start with.
 - **Blue**: A switch, on to start with.

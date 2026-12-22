@@ -16,7 +16,7 @@ const handbookFor = (ctx: ToolCtx): Handbook => {
 export function handbookTool(ctx: ToolCtx, args: { page?: string; query?: string }): { text: string } | { error: string } {
   const hb = handbookFor(ctx);
   const page = args.page?.trim();
-  if (page?.toLowerCase() === 'recipe') return { text: recipeReference() };
+  if (page?.toLowerCase() === 'recipe') return { text: `${recipeReference()}\n\nMaterials: a recipe is shape only. To get parts with looks (glass, metal, plastic...), water and a picture in one call, use make_scene.` };
   if (!page && !args.query?.trim()) return { text: pageToText(hb, hb.get('index')!) };
   if (page) {
     const key = page.toLowerCase();

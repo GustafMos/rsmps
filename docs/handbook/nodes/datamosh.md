@@ -28,6 +28,7 @@ Datamosh over a chosen span: the look of a video that lost its key frames. Durin
 - **Block size**: Size of the motion blocks. Larger = chunkier smear. Wire Pixelate's Pixel size in, or pick it under Same pixel size as..., and each block is one art pixel (minimum 4 px); type a whole multiple of it for bigger blocks that stay on the pixel grid. Starts at 16 pixels. Goes from 4 to 128.
 - **Max motion**: The largest motion that is followed. Starts at 16 pixels. Goes from 2 to 128.
 - **Smear amount**: 0 = the held frame stays frozen, 1 = follows the motion exactly, 2 = exaggerated. Starts at 1. Goes from 0 to 2.
+- **Live delay** _(advanced)_: On a live source: By pictures counts drawn pictures, so the delay grows when the computer is slow. By the clock keeps the delay the same in seconds and gets choppier instead. Choices: By pictures; By the clock. Starts as By pictures.
 - **Red**: A switch, on to start with.
 - **Green**: A switch, on to start with.
 - **Blue**: A switch, on to start with.

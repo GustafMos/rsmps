@@ -23,6 +23,7 @@ Finds the everyday things in a video or live camera (people, cups, bowls, food, 
 - **Look for**: Names to keep, separated by commas: "person, bowl". Empty finds everything it knows (80 everyday kinds of things). Text.
 - **At most** _(advanced)_: The most things to follow at once. Starts at 20. Goes from 1 to 64, whole numbers only.
 - **Smallest size** _(advanced)_: Ignore things smaller than this share of the picture. Starts at 2 percent. Goes from 0 to 50.
+- **Hold picture** _(advanced)_: On a live source the picture waits a few frames for this tracker, so its result fits the movement. Off: the picture is never late and the result trails a little. A switch, on to start with.
 
 ## Wires in
 

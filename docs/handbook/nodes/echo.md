@@ -24,6 +24,7 @@ Plain frame echoes: blends the current frame with earlier frames, each one faint
 - **Echo spacing**: Starts at 0.1 seconds. Goes from 0.01 to 5.
 - **Fade per echo**: 0.6 = each echo is 60% as strong as the one before. Starts at 0.6. Goes from 0 to 1.
 - **Trail style**: Choices: Smear; Glow. Starts as Smear.
+- **Live delay** _(advanced)_: On a live source: By pictures counts drawn pictures, so the delay grows when the computer is slow. By the clock keeps the delay the same in seconds and gets choppier instead. Choices: By pictures; By the clock. Starts as By pictures.
 - **Red**: A switch, on to start with.
 - **Green**: A switch, on to start with.
 - **Blue**: A switch, on to start with.

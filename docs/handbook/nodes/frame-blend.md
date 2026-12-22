@@ -18,6 +18,7 @@ Motion-blur style smoothing: averages each frame with its neighbors in time. In 
 
 - **Frames each side**: How many frames before and after are mixed in. Starts at 2. Goes from 0 to 8, whole numbers only.
 - **Weighting**: Choices: Center-weighted; Even. Starts as Center-weighted.
+- **Live delay** _(advanced)_: On a live source: By pictures counts drawn pictures, so the delay grows when the computer is slow. By the clock keeps the delay the same in seconds and gets choppier instead. Choices: By pictures; By the clock. Starts as By pictures.
 - **Red**: A switch, on to start with.
 - **Green**: A switch, on to start with.
 - **Blue**: A switch, on to start with.

@@ -25,6 +25,7 @@ Measures how every part of the picture moved since the previous frame (pyramidal
 - **Level iterations**: Solver passes per level. Cost = levels x iterations small passes. Starts at 2. Goes from 1 to 6, whole numbers only.
 - **Window radius**: Larger = smoother, more stable flow in flat areas, softer edges. Starts at 3. Goes from 1 to 6, whole numbers only.
 - **Full-scale speed**: Motion of this many pixels per frame shows at full brightness in the color wheel. Starts at 4 pixels. Goes from 0.1 to 200.
+- **Live delay** _(advanced)_: On a live source: By pictures counts drawn pictures, so the delay grows when the computer is slow. By the clock keeps the delay the same in seconds and gets choppier instead. Choices: By pictures; By the clock. Starts as By pictures.
 
 ## Wires in
 

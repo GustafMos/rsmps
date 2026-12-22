@@ -36,6 +36,7 @@ The picture contains a smaller copy of itself, which contains a smaller copy, fo
 - **Colors attached** _(advanced)_: On: a copy keeps its color as it grows. With Loop on the colors are closed for you, whatever the levels per loop and the palette length (see Close colors). Off: colors belong to the depth on screen, so they flow and always loop. A switch, on to start with.
 - **Close colors** _(advanced)_: How attached colors loop when the levels per loop is not a multiple of the palette length (or the hue step does not come round). Drift lets the colors cycle slowly while falling. Snap travel rounds the levels per loop to a multiple of the palette. Stretch palette changes the color step per level. Only with Loop on. Choices: Drift; Snap travel; Stretch palette. Starts as Drift.
 - **Hue step** _(advanced)_: Hue shift per level. Starts at 0 degrees. Goes from -180 to 180.
+- **Live delay** _(advanced)_: On a live source: By pictures counts drawn pictures, so the delay grows when the computer is slow. By the clock keeps the delay the same in seconds and gets choppier instead. Choices: By pictures; By the clock. Starts as By pictures.
 - **Red**: A switch, on to start with.
 - **Green**: A switch, on to start with.
 - **Blue**: A switch, on to start with.

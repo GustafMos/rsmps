@@ -4,7 +4,7 @@ import { cameraBasis } from '../../lib/gen-camera';
 import { extrudeFaces, faceNormal, startMesh, subdivideFaces, transformVerts } from '../../lib/mesh-edit';
 import { savePreview } from '../../lib/util-preview';
 import { harness } from '../../testing';
-import type { ImageValue } from '../../types';
+import type { ImageValue, ModelValue } from '../../types';
 import modeler, { modelerCamera, modelerWorldMatrix, type ModelerParams } from './modeler-3d.node';
 
 let shared: ReturnType<typeof harness> | null = null;
@@ -163,4 +163,15 @@ it('a recipe node gives its real shape on the 3D Model output, in the recipe’s
   const out = await t.run('modeler-3d', { startShape: 'recipe', recipe: 'box 2 3 4 | at 10 0 0', rotX: 0, rotY: 0, objectScale: 1 }, {}, { project, wants: ['model'] } as never);
   const model = out.model as { parts: { mesh: { bounds: { min: number[]; max: number[] } } }[] } | null;
   expect(model!.parts[0].mesh.bounds).toEqual({ min: [9, -1.5, -2], max: [11, 1.5, 2] });
+});
+
+it('its own Color does not tint a wired Material, in the picture or on the 3D Model output', async () => {
+  const t = await H();
+  const mat = (await t.run('material', { model: 'matte', baseColor: [1, 0, 0, 1] }, {}, { project })).material;
+  const blue = await draw({ baseColor: [0, 0, 1, 1] }, { material: mat });
+  const green = await draw({ baseColor: [0, 1, 0, 1] }, { material: mat });
+  expect(same(blue, green)).toBe(true);
+  expect(blue.data[(32 * blue.width + 48) * 4]).toBeGreaterThan(60);
+  const out = await t.run('modeler-3d', { baseColor: [0, 0, 1, 0.5] }, { material: mat } as never, { project });
+  expect((out.model as ModelValue).parts[0].tint!.color).toEqual([1, 1, 1, 0.5]);
 });

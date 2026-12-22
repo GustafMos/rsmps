@@ -1,5 +1,6 @@
 import type { NodeGpu, PointsValue } from '../../types';
 import { pointsOnCpu } from '../points-gpu';
+import type { PointsSolver } from './solver';
 import { MAX_EMITTER, type EmitterData } from './spec';
 
 /** The emitter points as the arrays the birth shader reads (thinned evenly past MAX_EMITTER). Null when there are none. */
@@ -34,4 +35,10 @@ export async function emitterFrom(gpu: NodeGpu, v: PointsValue | null): Promise<
   if (!v) return null;
   const cpu = v.gpu && v.P.length === 0 && v.count > 0 ? await pointsOnCpu(gpu, v) : v;
   return emitterData(cpu);
+}
+
+/** Hand a solver the points to be born from. Points that live on the card only stay there (no read-back), unless they need thinning. */
+export async function giveEmitter(solver: PointsSolver, gpu: NodeGpu, v: PointsValue | null): Promise<void> {
+  if (v?.gpu && v.P.length === 0 && v.count > 0 && v.count <= MAX_EMITTER) solver.setEmitterTextures(v.count, v.gpu.width, v.gpu.pos, v.gpu.col);
+  else solver.setEmitter(await emitterFrom(gpu, v));
 }

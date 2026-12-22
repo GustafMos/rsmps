@@ -411,10 +411,13 @@ export function packScene(realParts: readonly ModelPart[], opts: PackOptions = {
       for (const fm of fileMats) {
         const rec = new Float32Array(RT_MAT_BYTES / 4);
         const ru = rtU32(rec);
-        const base = m && !m.pictureOnly ? m.base : [1, 1, 1];
-        let r = fm.baseColor[0] * base[0], g = fm.baseColor[1] * base[1], b = fm.baseColor[2] * base[2];
-        let alpha = fm.baseColor[3] * (m && !m.pictureOnly ? m.a[3] : 1);
-        if (override) { r = tint!.color[0]; g = tint!.color[1]; b = tint!.color[2]; alpha = tint!.color[3]; }
+        // as the normal picture does it: an override replaces the file's colour, its picture and vertex colours; a real Material then
+        // multiplies on top of whichever colour is left, and keeps its pictures
+        const real = m && !m.pictureOnly ? m : null;
+        const file = override ? tint!.color : fm.baseColor;
+        const base = real ? real.base : [1, 1, 1];
+        const r = file[0] * base[0], g = file[1] * base[1], b = file[2] * base[2];
+        const alpha = file[3] * (real ? real.a[3] : 1);
         rec[0] = srgbToLin(Math.min(1, Math.max(0, r))); rec[1] = srgbToLin(Math.min(1, Math.max(0, g))); rec[2] = srgbToLin(Math.min(1, Math.max(0, b))); rec[3] = alpha;
         if (m && !m.pictureOnly && (m.flags.emission || m.model === 'emissive')) {
           const w = m.b[3];
@@ -429,9 +432,8 @@ export function packScene(realParts: readonly ModelPart[], opts: PackOptions = {
         rec[11] = fm.alphaMode === 'opaque' ? 0 : fm.alphaCutoff;
         ru[12] = m && !m.pictureOnly ? kind : RT_MAT_MATTE;
         let img: ImageValue | null | undefined = null;
-        if (!override) {
-          img = m?.maps.colorMap ?? fm.texture?.image ?? (fm.texture ? opts.decoded?.get(fm.texture.data) : null);
-        }
+        if (!override) img = m?.maps.colorMap ?? fm.texture?.image ?? (fm.texture ? opts.decoded?.get(fm.texture.data) : null);
+        else img = real?.maps.colorMap;
         ru[13] = layerFor(img);
         let fl = 0;
         if (fm.doubleSided || q.catcher) fl |= RT_MATF_DOUBLE_SIDED;
@@ -439,11 +441,11 @@ export function packScene(realParts: readonly ModelPart[], opts: PackOptions = {
         if (!q.mesh.hasUVs) fl |= !m || m.flags.triplanar ? RT_MATF_TRIPLANAR : RT_MATF_PLANAR;
         ru[14] = fl;
         // Material extras: picture scale / offset, normal strength, soft, glass, rim, the other three pictures
-        const real = m && !m.pictureOnly ? m : null;
+        const maps = !override || real ? m : null;
         rec[16] = m ? m.d[0] : 0.5; rec[17] = m ? m.d[1] : 0; rec[18] = m ? m.d[2] : 0; rec[19] = m ? m.f[2] : 0;
-        ru[15] = !override && m ? layerFor(m.maps.normalMap) : RT_NO_MAP;
-        ru[28] = !override && m ? layerFor(m.maps.roughnessMap) : RT_NO_MAP;
-        ru[29] = !override && m && m.flags.emission ? layerFor(m.maps.emissionMap) : RT_NO_MAP;
+        ru[15] = maps ? layerFor(maps.maps.normalMap) : RT_NO_MAP;
+        ru[28] = maps ? layerFor(maps.maps.roughnessMap) : RT_NO_MAP;
+        ru[29] = maps && maps.flags.emission ? layerFor(maps.maps.emissionMap) : RT_NO_MAP;
         if (real && real.model === 'soft') {
           rec[20] = srgbToLin(Math.min(1, Math.max(0, real.c[0]))); rec[21] = srgbToLin(Math.min(1, Math.max(0, real.c[1]))); rec[22] = srgbToLin(Math.min(1, Math.max(0, real.c[2])));
           rec[23] = Math.min(1, Math.max(0, real.e[0]));

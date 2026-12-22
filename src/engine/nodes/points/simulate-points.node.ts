@@ -2,12 +2,11 @@ import { defineNode } from '../../define';
 import { gpuPointsTextures } from '../../lib/points-gpu';
 import { cacheEstimate, runPointsCache, showCachedFrame } from '../../lib/points-sim/cache';
 import { colliderFrom, type ColliderData } from '../../lib/points-sim/collider';
-import { emitterFrom } from '../../lib/points-sim/emitter';
-import { slowFrom, type SlowData } from '../../lib/points-sim/slow';
-import { shapeFrom, type ShapeData } from '../../lib/points-sim/spec';
+import { emitterFrom, giveEmitter } from '../../lib/points-sim/emitter';
+import { NO_SLOW, slowFrom } from '../../lib/points-sim/slow';
+import { NO_SHAPE, shapeFrom } from '../../lib/points-sim/spec';
 import { getPointsRun, hasPointsRun, PointsSimRun } from '../../lib/points-sim/run';
 import { MAX_POINTS_LIMIT, expectedAlive, simFrame, type PointsSimSpec } from '../../lib/points-sim/spec';
-import type { EmitterData } from '../../lib/points-sim/spec';
 import type { ImageValue, PointsValue } from '../../types';
 
 /**
@@ -16,14 +15,14 @@ import type { ImageValue, PointsValue } from '../../types';
  * (PointsValue.gpu): Draw Points shows it with no copy back. Dead or unborn points have size 0, which Draw Points skips.
  *
  * Time: fixed steps (lib/points-sim), frame k = the state after the same number of steps however it is reached (play, scrub, export),
- * the simulation starts again at the start of every loop. Only what is wired in reaches the simulation: the emitter is the wired points
- * as they are at the start of the project.
+ * the simulation starts again at the start of every loop. Only what is wired in reaches the simulation.
  *
- * "Bump into picture" is the one input read again while it changes: the steps that lead into frame f use the picture at frame f's time (a
- * live source: the newest one). A picture that stays still is read once, as before.
+ * A wired input that changes (Born from, Bump into picture, Slow down on picture, Pull into shape) does not start the simulation over: the
+ * steps that lead into frame f use it as it is at frame f's time (a live source: the newest one). Points alive carry on; new ones are born
+ * on the points of Born from as they are then. One that stays still is read once. A changed setting or wire starts it over.
  */
 
-/** A changing wall asks for one picture per frame stepped: a preview does at most this many per render and then asks again. */
+/** A changing input is asked for once per frame stepped: a preview does at most this many per render and then asks again. */
 const PICTURES_PER_RENDER = 48;
 
 type P = Record<string, unknown>;
@@ -95,8 +94,8 @@ export default defineNode({
     steps: [
       'Add it and wire its Points output into Draw Points. A fountain sprays up from the floor.',
       'Change how it looks: Born (Per second or All at the start), Lifespan, Start speed, Max points. Gravity, Wind, Swirl, Vortex and Attract push the points around; Floor lets them bounce.',
-      'To spray from a shape, wire points (a 3D model works too) into Born from: new points are born on them and leave along their surface direction. To land on a picture, wire it into Bump into picture: a moving shape, video or camera is followed as it changes. To let points flow through a picture and gather on its bright parts, wire it into Slow down on picture.',
-      'To pull the points into a shape, wire points into Pull into shape and raise Pull into shape (0 = free, 1 = settled in it). Key it 0, 1, 0 to form the shape and fall apart again. Cache simulation is not used while a shape is wired.',
+      'To spray from a shape, wire points (a 3D model works too) into Born from: new points are born on them and leave along their surface direction. If they move or come from a camera, points already flying carry on and new ones are born where the source is now. To land on a picture, wire it into Bump into picture: a moving shape, video or camera is followed as it changes. To let points flow through a picture and gather on its bright parts, wire it into Slow down on picture (a changing one is followed too).',
+      'To pull the points into a shape, wire points into Pull into shape and raise Pull into shape (0 = free, 1 = settled in it). A moving shape is followed. Key it 0, 1, 0 to form the shape and fall apart again. Cache simulation is not used while a shape is wired.',
     ],
     seeAlso: ['draw-points', 'set-point-value', 'noise-move-points', 'to-points'],
   },
@@ -208,13 +207,13 @@ export default defineNode({
   async render(ctx) {
     const p = ctx.params as unknown as P;
     const fps = ctx.time.fps;
-    // a live picture changes all the time without the simulation starting over
+    // A live source changes all the time without the simulation starting over, so the run is told apart without the live tick.
     const collideSig = ctx.inputSignature('collide', { ignoreLiveTick: true });
-    const shapeSig = ctx.inputSignature('shape');
-    const slowSig = ctx.inputSignature('slow');
+    const shapeSig = ctx.inputSignature('shape', { ignoreLiveTick: true });
+    const slowSig = ctx.inputSignature('slow', { ignoreLiveTick: true });
+    const emitterSig = ctx.inputSignature('points', { ignoreLiveTick: true });
     const spec = specOf(p, fps, !!collideSig, !!shapeSig, !!slowSig);
     const frame = simFrame(ctx.time);
-    const emitterSig = ctx.inputSignature('points');
     const runSig = `${emitterSig}${collideSig ? `|solid:${collideSig}` : ''}${shapeSig ? `|shape:${shapeSig}` : ''}${slowSig ? `|slow:${slowSig}` : ''}`;
     const ps = ctx.process;
     const background = ps?.background === true;
@@ -223,42 +222,67 @@ export default defineNode({
     if (ps && !shapeSig && (p.simulation === 'cache' || background)) {
       // the stored frames have no velocity: this path never allocates the velocity texture
       const stored = gpuPointsTextures(ctx.gpu, spec.maxPoints, false);
-      if (await showCachedFrame(ctx.gpu, ps, spec, `${processSig(p, emitterSig, 30, collideSig, slowSig)}|${fps}`, frame, stored, background)) return { points: value(stored) };
+      // (the job's signature is made of the inputs' full ones)
+      const sig = `${processSig(p, ctx.inputSignature('points'), 30, collideSig, ctx.inputSignature('slow'))}|${fps}`;
+      if (await showCachedFrame(ctx.gpu, ps, spec, sig, frame, stored, background)) return { points: value(stored) };
       if (background) return { points: { kind: 'points', count: 0, P: new Float32Array(0), attrs: {} } as PointsValue };
     }
     const tex = gpuPointsTextures(ctx.gpu, spec.maxPoints, true);
     const alloc = { create: (d: GPUBufferDescriptor) => ctx.gpu.createBuffer(d, 'points-sim'), destroy: (b: GPUBuffer) => ctx.gpu.destroyBuffer(b), createTexture: (d: GPUTextureDescriptor) => ctx.gpu.createTexture(d, 'points-sim'), destroyTexture: (t: GPUTexture) => ctx.gpu.destroyTexture(t) };
-    let emitter: EmitterData | null = null;
-    let collider: ColliderData | 'moving' | null = null;
-    let wall: 'timed' | 'live' | null = null;
-    let shape: ShapeData | null = null;
-    let slow: SlowData | null = null;
+    type Source = 'points' | 'collide' | 'shape' | 'slow';
+    type Seconds = { seconds: number };
+    /** Is this input live, changing with time, or still (then `value` is what it holds)? */
+    const look = async (name: Source, sig: string): Promise<{ mode: 'timed' | 'live' | null; value: unknown }> => {
+      if (!sig) return { mode: null, value: null };
+      if (ctx.inputIsLive(name)) return { mode: 'live', value: null };
+      const got = await ctx.pull(name, { seconds: 0 });
+      return ctx.inputVaries(name) ? { mode: 'timed', value: null } : { mode: null, value: got };
+    };
+    const isPicture = (v: unknown): v is ImageValue => !!v && (v as { kind?: string }).kind === 'image';
+    let made: PointsSimRun | null = null;
     if (!hasPointsRun(ctx.gpu.device, ctx.path, spec, runSig)) {
-      emitter = await emitterFrom(ctx.gpu, emitterSig ? ((await ctx.pull('points', { seconds: 0 })) as PointsValue | null) : null);
-      // the picture whose shape is a wall: a still one is read here, once, for the whole run; a changing one is followed on the card
-      if (collideSig && ctx.inputIsLive('collide')) wall = 'live';
-      else if (collideSig) {
-        const pic = (await ctx.pull('collide', { seconds: 0 })) as { kind?: string } | null;
-        if (ctx.inputVaries('collide')) wall = 'timed';
-        else if (pic && pic.kind === 'image') collider = await colliderFrom(ctx.gpu, pic as never);
-      }
-      if (wall) collider = 'moving';
-      // the shape as it is at the start of the project (like the emitter)
-      if (shapeSig) shape = shapeFrom(await emitterFrom(ctx.gpu, (await ctx.pull('shape', { seconds: 0 })) as PointsValue | null));
-      // the picture as it is at the start of the project (like the wall): its brightness holds points back for the whole run
-      if (slowSig) {
-        const pic = (await ctx.pull('slow', { seconds: 0 })) as { kind?: string } | null;
-        if (pic && pic.kind === 'image') slow = await slowFrom(ctx.gpu, pic as never);
-      }
+      const born = await look('points', emitterSig);
+      const wall = await look('collide', collideSig);
+      const shaping = await look('shape', shapeSig);
+      const slowing = await look('slow', slowSig);
+      // points that already live on the card are handed over there, after the run is made
+      const onCard = born.value as PointsValue | null;
+      const emitter = born.mode ? 'moving' : onCard?.gpu ? null : await emitterFrom(ctx.gpu, onCard);
+      const collider: ColliderData | 'moving' | null = wall.mode ? 'moving' : isPicture(wall.value) ? await colliderFrom(ctx.gpu, wall.value) : null;
+      const shape = shaping.mode ? NO_SHAPE : shaping.value ? shapeFrom(await emitterFrom(ctx.gpu, shaping.value as PointsValue)) : null;
+      const slow = slowing.mode ? NO_SLOW : isPicture(slowing.value) ? await slowFrom(ctx.gpu, slowing.value) : null;
+      made = getPointsRun(ctx.gpu.device, ctx.path, spec, runSig, () => {
+        const r = new PointsSimRun(ctx.gpu.device, spec, emitter, alloc, ctx.gpu.device, collider, shape, slow);
+        r.born = born.mode;
+        r.wall = wall.mode;
+        r.shaping = shaping.mode;
+        r.slowing = slowing.mode;
+        return r;
+      });
+      if (!born.mode && onCard?.gpu) await giveEmitter(made.solver, ctx.gpu, onCard);
     }
-    const run = getPointsRun(ctx.gpu.device, ctx.path, spec, runSig, () => {
-      const made = new PointsSimRun(ctx.gpu.device, spec, emitter, alloc, ctx.gpu.device, collider, shape, slow);
-      made.wall = wall;
-      return made;
-    });
+    const run = made ?? getPointsRun(ctx.gpu.device, ctx.path, spec, runSig, () => new PointsSimRun(ctx.gpu.device, spec, null, alloc));
+    /** Hand the solver what `name` holds now (`at` omitted) or at a time. */
+    const give = async (name: Source, at?: Seconds) => {
+      const got = (await ctx.pull(name, at)) as unknown;
+      if (name === 'collide') run.solver.setPicture(got as ImageValue | null, !at);
+      else if (name === 'slow') {
+        if (isPicture(got)) run.solver.setSlow(await slowFrom(ctx.gpu, got));
+      } else if (name === 'shape') run.solver.setShape(shapeFrom(await emitterFrom(ctx.gpu, got as PointsValue | null)));
+      else if (!got || got !== run.bornValue) {
+        await giveEmitter(run.solver, ctx.gpu, got as PointsValue | null);
+        run.bornValue = got as object | null;
+      }
+    };
+    const modes: [Source, 'timed' | 'live' | null][] = [['points', run.born], ['collide', run.wall], ['shape', run.shaping], ['slow', run.slowing]];
+    for (const [name, mode] of modes) if (mode === 'live') await give(name);
     if (shapeSig) run.setPull(frame, num(p.shapePull, 0.5));
-    if (run.wall === 'live') run.solver.setPicture((await ctx.pull('collide')) as ImageValue | null, true);
-    const follow = run.wall === 'timed' ? async (f: number) => run.solver.setPicture((await ctx.pull('collide', { seconds: f / fps })) as ImageValue | null) : undefined;
+    const timed = modes.filter(([, mode]) => mode === 'timed');
+    const follow = timed.length
+      ? async (f: number) => {
+          for (const [name] of timed) await give(name, { seconds: f / fps });
+        }
+      : undefined;
     await run.ensure(frame, follow, ctx.quality === 'final' ? Infinity : PICTURES_PER_RENDER);
     if (run.frame < frame) ctx.provisional(`Catching up · frame ${run.frame} of ${frame}`);
     run.solver.copyToTextures(tex);

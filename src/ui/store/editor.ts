@@ -38,8 +38,9 @@ import { driveWires } from '../../engine/lib/physics/wiring';
 import { PIVOT_KEYS, pivotChangePatch } from '../../engine/lib/gen-3d';
 import { drivenParams } from '../lib/xform3d';
 import { cutWater, dropIntoWater, putInWater, setSinks, takeOutOfWater } from '../../engine/lib/water-setup';
-import { putInLiquid, takeOutOfLiquid, type LiquidMode } from '../../engine/lib/liquid-setup';
+import { boundsOfModels, putInLiquid, rainOn, rainTargets, takeOutOfLiquid, type LiquidMode } from '../../engine/lib/liquid-setup';
 import { turnInto, type TurnInto } from '../../engine/lib/materials-setup';
+import { softModel } from '../../engine/lib/jelly-setup';
 import { addObjectTo, physicsOf, makePhysical, matchArFloor, wireArCamera, removeBodyAt, removeBodyOf, startHere, tidyWiring, updateBody } from '../../engine/lib/physics/objects';
 import type { BodySpec } from '../../engine/lib/physics/types';
 import { createStore, type Store } from './createStore';
@@ -69,7 +70,7 @@ import { abilitiesOf } from '../../engine/lib/project-abilities';
 import { addPickLayer } from '../../engine/lib/layer-setup';
 import { imageOutOf } from '../../engine/lib/facing-setup';
 import { projectorSlices } from '../../engine/lib/projector-slices';
-import type { AssetInfo, Edge, FrameBox, GraphDoc, InputSchema, LayerName, NodeInstance, OutputSchema, ParamDef, ProjectSettings, SocketType } from '../../engine/types';
+import type { AssetInfo, Edge, FrameBox, GraphDoc, InputSchema, LayerName, ModelValue, NodeInstance, OutputSchema, ParamDef, ProjectSettings, SocketType } from '../../engine/types';
 import type { Io, OpenProject } from '../../io/api';
 import { autoLayout, needsLayout } from '../lib/autolayout';
 import { pushBelow, separateMoved } from '../lib/separate';
@@ -2376,6 +2377,36 @@ export class Editor {
     return id;
   }
 
+  /**
+   * "Rain on it" on a 3D Object, 3D Modeler or 3D Scene, ONE undo step: the models are measured, then a rain Liquid 3D is added and wired
+   * to them and their 3D Scene (see engine/lib/liquid-setup `rainOn`). Returns the Liquid 3D's id (null on an error, which is a toast).
+   */
+  async rainOnIt(id: string): Promise<string | null> {
+    const models: (ModelValue | null)[] = [];
+    for (const s of rainTargets(this.level, id).sources) {
+      try {
+        const seconds = this.io.player.getState().seconds;
+        models.push((await this.io.evaluate(this.state.graph, this.fullId(s.node), { port: s.port, seconds, item: this.state.item, proxy: 1 })) as ModelValue | null);
+      } catch {
+        /* a model that cannot be measured is guessed */
+      }
+    }
+    let liquidId: string | null = null;
+    let notes: string[] = [];
+    try {
+      this.editLevel((g) => {
+        const r = rainOn(g, this.registry, id, boundsOfModels(models));
+        liquidId = r.liquidId;
+        notes = r.notes;
+        return r.graph;
+      });
+      if (notes.length) this.toast(notes.join(' '), 'ok');
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not make it rain.', 'error');
+    }
+    return liquidId;
+  }
+
   /** "Put in water" on one 3D Object, ONE undo step: adds a Water Surface when the level has none, then wires it exactly like the tick list. */
   putObjectInWater(objId: string): boolean {
     try {
@@ -2459,6 +2490,29 @@ export class Editor {
     if (!r) return null;
     if (r.created) this.setViewed(this.fullId(r.drawId));
     return r.drawId;
+  }
+
+  /**
+   * "Soft model" on a 3D Object, 3D Modeler or Sculpt 3D, ONE undo step: a Jelly 3D that takes over the object's 3D Model wires (or its
+   * picture). Pressed again it selects the Jelly already there. Returns its id (null on an error, which is a toast).
+   */
+  softModel(objId: string): string | null {
+    let out: { jellyId: string; created: boolean; shown: boolean } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = softModel(g, this.registry, objId);
+        out = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    const r = out as { jellyId: string; created: boolean; shown: boolean } | null;
+    if (!r) return null;
+    this.select([r.jellyId]);
+    if (r.shown) this.setViewed(this.fullId(r.jellyId));
+    return r.jellyId;
   }
 
   /**

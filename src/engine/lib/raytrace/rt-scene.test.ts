@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import type { ModelPart } from '../../types';
+import type { MaterialValue, ModelPart } from '../../types';
 import type { ParsedModel } from '../gen-model';
 import { DEFAULT_MATERIAL } from '../gen-model';
 import { RT_INST_BYTES as RT_INST_BYTES_, RT_INST, RT_INST_CATCHER, RT_INST_HIDDEN, RT_MAT_MATTE, RT_MATF_DOUBLE_SIDED, RT_MAT, RT_NO_MAP, RT_MATF_PLANAR, RT_MATF_TRIPLANAR, RT_MATF_ABSORB, RT_MAT_GLASS, RT_MAT_PBR, RT_MAT_SOFT, RT_MAX_TEXTURE_LAYERS, rtU32 } from './rt-layout';
 import { LIQUID_LOOKS } from '../liquid/render';
+import { withPictureColor } from '../gen-material';
 import { liquidSurface } from './rt-liquid';
 import { packMesh, packScene, rtForgetLive, rtRole, rtLiveCount, rtUnsupported, traceCpu } from './rt-scene';
 
@@ -374,5 +375,30 @@ describe('rt-scene', () => {
     expect(packScene(parts, { ground: { y: -1.5, center: [2, 0.3, -1], radius: 1.25, strength: 0.4 } }).key).toBe(g.key);
     const hit = traceCpu(g, [8, 5, -1], [0, -1, 0]);
     expect(hit && 5 - hit.t * 1).toBeCloseTo(-1.5, 3);
+  });
+});
+
+describe('rt-scene: a Material under an override colour', () => {
+  const red = withPictureColor(null, { texture: {} } as never)!;
+  const material = (maps: object = {}) => ({ ...red, pictureOnly: false, base: [1, 0, 0], maps: { ...red.maps, colorMap: null, ...maps } }) as unknown as MaterialValue;
+  const white = { mode: 'override' as const, color: [1, 1, 1, 1] as [number, number, number, number] };
+  const mesh = soup(21, 20, { materials: [{ ...DEFAULT_MATERIAL, baseColor: [0, 1, 0, 1] }] });
+  const rec = (extra: Partial<ModelPart>) => packScene([part(mesh, matrix(1, 1, 0, 0, 0), extra)]);
+
+  it('keeps the Material colour (the override replaces the file colour only)', () => {
+    const p = rec({ material: material(), tint: white });
+    expect(Array.from(p.mats.slice(0, 4))).toEqual([1, 0, 0, 1]);
+  });
+
+  it('keeps the Material colour map', () => {
+    const picture = { texture: {} } as never;
+    const p = rec({ material: material({ colorMap: picture }), tint: white });
+    expect(rtU32(p.mats)[13]).not.toBe(RT_NO_MAP);
+    expect(p.textures).toHaveLength(1);
+  });
+
+  it('without a Material the override colour is the colour', () => {
+    const p = rec({ tint: { mode: 'override', color: [0, 0, 1, 0.5] } });
+    expect(Array.from(p.mats.slice(0, 4))).toEqual([0, 0, 1, 0.5]);
   });
 });

@@ -30,6 +30,7 @@ Finds cats, dogs and other four-legged animals in a video, live camera or pictur
 - **Soft lines**: Makes the edges of the lines soft and blurry. 0 is crisp. This is only how the lines look; it does not change the tracking. Starts at 0. Goes from 0 to 1.
 - **Detection interval**: While playing, the animal finder looks for animals on every this-many pictures; in between the skeleton just follows the animal. Higher is smoother on a slow computer but notices a new animal later. 1 looks at every picture. Paused and exported pictures always look fully. Starts at 6. Goes from 1 to 30, whole numbers only.
 - **Min confidence**: How sure the finder must be that it sees an animal. Raise it if it finds animals that are not there; lower it if it misses real ones. Starts at 0.4. Goes from 0 to 1.
+- **Hold picture** _(advanced)_: On a live source the picture waits a few frames for this tracker, so its result fits the movement. Off: the picture is never late and the result trails a little. A switch, on to start with.
 
 ## Wires in
 

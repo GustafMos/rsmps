@@ -61,6 +61,7 @@ A physically motivated cathode-ray-tube emulation in linear light, built for pix
 - **Static noise** _(advanced)_: Changes every frame; off by default. Starts at 0. Goes from 0 to 1.
 - **Hum bar** _(advanced)_: A dark band rolling up the screen. Starts at 0. Goes from 0 to 1.
 - **Hum bar speed** _(advanced)_: Starts at 1 cycles per loop, or per second (the unit button). Goes from 1 to 8, whole numbers only.
+- **Live delay** _(advanced)_: On a live source: By pictures counts drawn pictures, so the delay grows when the computer is slow. By the clock keeps the delay the same in seconds and gets choppier instead. Choices: By pictures; By the clock. Starts as By pictures.
 - **Red**: A switch, on to start with.
 - **Green**: A switch, on to start with.
 - **Blue**: A switch, on to start with.

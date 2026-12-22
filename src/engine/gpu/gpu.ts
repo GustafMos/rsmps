@@ -964,12 +964,13 @@ export class Gpu {
   }
 
   /** Pooled attachment texture (multisampled colour, depth). Not part of the recycle-by-scope pool: give it back explicitly. */
-  scratchTexture(desc: { width: number; height: number; format: GPUTextureFormat; usage: number; sampleCount?: number; layers?: number; label?: string }): GPUTexture {
+  scratchTexture(desc: { width: number; height: number; format: GPUTextureFormat; usage: number; sampleCount?: number; layers?: number; mips?: number; label?: string }): GPUTexture {
     const w = Math.max(1, Math.round(desc.width));
     const h = Math.max(1, Math.round(desc.height));
     const samples = desc.sampleCount ?? 1;
     const layers = Math.max(1, Math.round(desc.layers ?? 1));
-    const key = `${w}x${h}:${desc.format}:${desc.usage}:${samples}${layers > 1 ? `:x${layers}` : ''}`;
+    const mips = Math.max(1, Math.round(desc.mips ?? 1));
+    const key = `${w}x${h}:${desc.format}:${desc.usage}:${samples}${layers > 1 ? `:x${layers}` : ''}${mips > 1 ? `:m${mips}` : ''}`;
     const hit = this.scratchTexFree.get(key)?.pop();
     let tex: GPUTexture;
     if (hit) {
@@ -977,9 +978,9 @@ export class Gpu {
       this.counters.scratchHits++;
     } else {
       this.counters.scratchMisses++;
-      tex = this.device.createTexture({ label: desc.label, size: [w, h, layers], format: desc.format, usage: desc.usage, sampleCount: samples });
+      tex = this.device.createTexture({ label: desc.label, size: [w, h, layers], format: desc.format, usage: desc.usage, sampleCount: samples, mipLevelCount: mips });
       this.counters.texturesCreated++;
-      this.track(tex, 'scratch-texture', textureBytes(w, h, desc.format, samples, layers));
+      this.track(tex, 'scratch-texture', Math.ceil(textureBytes(w, h, desc.format, samples, layers) * (mips > 1 ? 4 / 3 : 1)));
       this.scratchKey.set(tex, key);
     }
     this.scratchUsed.add(tex);

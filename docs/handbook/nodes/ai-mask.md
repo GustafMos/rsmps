@@ -26,6 +26,7 @@ Tap the thing you want to cut out and get its mask (1 = what you chose). Select 
 - **Edge snap**: How strongly the edge follows colour edges in the full-size picture. Starts at 0.6. Goes from 0 to 1.
 - **Edge softness**: Starts at 0.5 pixels. Goes from 0 to 100.
 - **Invert**: Everything except the chosen thing. A switch, off to start with.
+- **Hold picture** _(advanced)_: On a live source the picture waits a few frames for this tracker, so its result fits the movement. Off: the picture is never late and the result trails a little. A switch, on to start with.
 
 ## Wires in
 

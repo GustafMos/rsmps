@@ -22,7 +22,7 @@ Build your own 3D shape: start from a cube, pick faces or edges on the picture a
 - **Recipe** _(advanced)_: The shape written as text, for example box 1 1 1 | cut (cyl 0.3 2). Used when Start from is Recipe, until you edit the shape by hand. Start over goes back to it. Text, starting as "box 1 1 1 | bevel sharp 0.08 2".
 - **Smooth**: Rounds the shape off. Your edits are kept; set it back to 0 to see the blocky shape. Starts at 0. Goes from 0 to 3, whole numbers only.
 - **Shading**: Auto is flat (crisp facets) while Smooth is 0 and soft once Smooth is turned up. Choices: Auto; Flat; Smooth. Starts as Auto.
-- **Color**: Wire a picture here to wrap it around the shape, like a Material color map. A color, starting at #5999f2.
+- **Color**: Wire a picture here to wrap it around the shape, like a Material color map. Not used while a Material is wired in. A color, starting at #5999f2.
 - **Show edges**: Draws the edges of every face on top of the shape. A switch, off to start with.
 - **Edge color**: A color, starting at #000000.
 - **Move X**: Scene units. Wire a number here to move it. Starts at 0. Goes from -20 to 20.
@@ -75,3 +75,9 @@ Build your own 3D shape: start from a cube, pick faces or edges on the picture a
 
 - [3D Object](object-3d.md)
 - [3D Camera](camera.md)
+
+## See it working
+
+These templates use it. Open one and press play.
+
+- **Goggles in the rain** (template): Round goggles with frosted glass, a black frame and metal arms, with rain falling on them. Press play. Change the Materials, or the recipe on any 3D Modeler.

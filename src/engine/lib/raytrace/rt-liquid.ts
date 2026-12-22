@@ -17,6 +17,7 @@ export const LIQUID_MAX_TRIANGLES = 400_000;
 
 /** Cell size as a share of the particle spacing, bump radius in spacings, empty cells kept around the particles' box. */
 const CELL = 0.6;
+const FINE_CELLS = 8e6;
 const RADIUS = 2;
 const PAD = 4;
 
@@ -69,7 +70,12 @@ function build(P: Float32Array, n: number, spacing: number, cell0: number): Pars
   if (!used) return emptyMesh();
   // the cell grows until the longest side fits
   const longest = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
-  const cell = Math.max(cell0, longest / (LIQUID_GRID_MAX - 2 * PAD - 1));
+  let cell = Math.max(cell0, longest / (LIQUID_GRID_MAX - 2 * PAD - 1));
+  // tiny drops spread over a wide space (rain) would fall between the cells: allow a finer grid, within a total number of cells
+  if (cell > spacing) {
+    const volume = (hi[0] - lo[0] + 2 * PAD * spacing) * (hi[1] - lo[1] + 2 * PAD * spacing) * (hi[2] - lo[2] + 2 * PAD * spacing);
+    cell = Math.min(cell, Math.max(cell0, 0.75 * spacing, Math.cbrt(volume / FINE_CELLS)));
+  }
   const R = RADIUS * spacing;
   const inv = 1 / cell;
   const org = [lo[0] - PAD * cell, lo[1] - PAD * cell, lo[2] - PAD * cell];

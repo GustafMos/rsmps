@@ -394,6 +394,7 @@ export const OUT_OF_SCOPE: Record<string, string> = {
   'ai-mask': 'serves the stored tracked cutout of the frame (the subject follows the footage): the clock only picks the frame',
   'render-scale': 'pulls at another resolution, not another time',
   'liquid-3d': 'a fluid simulation: like Physics it cannot continue across the loop point and stay the same when played, scrubbed or exported, so the liquid starts again from its start at frame 0 of every loop (the frame is wrapped in the node; nodes/elements/liquid-3d.test.ts)',
+  'jelly-3d': 'a soft body simulation: like Physics it cannot continue across the loop point and stay the same when played, scrubbed or exported, so the model starts again from its start at frame 0 of every loop (the frame is wrapped in the node; nodes/mesh3d/jelly-3d.test.ts)',
   'arena-view': 'a live game: it steps with the time between frames and keeps its state (keepsState), so it follows the player, not the project loop (like Drive)',
   'arena-walker': 'a live game mover: follows live Gamepad input and keeps its position between frames (keepsState), like Walker',
   'auto-attack': 'a live game: weapons fire by the time between frames and keep their state (keepsState); nothing to loop',

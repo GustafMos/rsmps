@@ -40,6 +40,7 @@ A surface look for 3D nodes: matte, clay, soft (food, skin, wax), plastic, metal
 - **Cells per unit** _(advanced)_: Starts at 5. Goes from 1 to 40.
 - **Line width** _(advanced)_: Starts at 0.08. Goes from 0.005 to 0.3.
 - **Refraction**: Starts at 0.12. Goes from 0 to 0.6.
+- **See-through** _(advanced)_: In a 3D Scene, what stands behind the glass shows through it, blurred by Roughness. Raytraced glass always does. Off: it only mirrors and bends the sky. A switch, on to start with.
 - **Sky top** _(advanced)_: Used for reflections and ambient light when no Environment picture is wired. A color, starting at #8cb3f2.
 - **Sky horizon** _(advanced)_: A color, starting at #d9e0eb.
 - **Sky ground** _(advanced)_: A color, starting at #403833.
@@ -75,4 +76,4 @@ These templates use it. Open one and press play.
 
 - **Projector Camera: map a box** (template): Light a real box from its 3D model. Select the Projector Camera, tap 6 corners in Pick, switch to Aim and drag each cross onto the real corner.
 - **Donut with sprinkles** (template): A lumpy dough ring with pink icing, sprinkles on top, a plate, soft studio light and a blurred background. Change the colors and counts.
-- **Lit 2D logo** (template): Flat text turned into a bevelled gold object lit by a sweeping light. Replace the text with your logo.
+- **Goggles in the rain** (template): Round goggles with frosted glass, a black frame and metal arms, with rain falling on them. Press play. Change the Materials, or the recipe on any 3D Modeler.

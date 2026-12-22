@@ -15,6 +15,7 @@ The number (or the vector) as it was a moment ago. Wire the same number through 
 - **Delay**: Starts at 0.25. Goes from 0 to 36000.
 - **Delay in**: Choices: Seconds; Frames. Starts as Seconds.
 - **Loop with project**: In a looping project the start borrows from the end. Turn off for live signals. A switch, on to start with.
+- **Live delay** _(advanced)_: On a live source: By pictures counts drawn pictures, so the delay grows when the computer is slow. By the clock keeps the delay the same in seconds and gets choppier instead. Choices: By pictures; By the clock. Starts as By pictures.
 
 ## Wires in
 
