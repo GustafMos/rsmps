@@ -2409,9 +2409,16 @@ async function renderModelPartsBase(
         depthStencilAttachment: { view: gpu.view(depth), depthLoadOp: 'load', depthStoreOp: last },
       });
       gp.setBindGroup(3, behindBind);
-      for (const it of layer) {
-        gp.setBindGroup(0, it.c.frameBind);
-        drawPart(gp, it.gi, it.at, 1);
+      // copies that lie next to each other in the instance buffer go in one draw (inside a layer the order does not matter: depth decides)
+      const runs: { c: Chunk; gi: number; at: number; count: number }[] = [];
+      for (const it of [...layer].sort((x, y) => chunks.indexOf(x.c) - chunks.indexOf(y.c) || x.at - y.at)) {
+        const r = runs[runs.length - 1];
+        if (r && r.c === it.c && r.gi === it.gi && r.at + r.count === it.at) r.count++;
+        else runs.push({ c: it.c, gi: it.gi, at: it.at, count: 1 });
+      }
+      for (const r of runs) {
+        gp.setBindGroup(0, r.c.frameBind);
+        drawPart(gp, r.gi, r.at, r.count);
       }
       gp.end();
       device.queue.submit([e.finish()]);
