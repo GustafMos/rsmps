@@ -854,8 +854,9 @@ function getPipelines(device: GPUDevice, gpu: NodeGpu): Promise<Pipelines> {
         },
       ];
       const depthStencil: GPUDepthStencilState = { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less-equal' };
+      // Async, and all asked for before any is awaited: the browser then compiles them side by side instead of one after another.
       const make = (cull: GPUCullMode, wire: boolean) =>
-        device.createRenderPipeline({
+        device.createRenderPipelineAsync({
           label: wire ? 'model-3d wire' : `model-3d ${cull}`,
           layout,
           vertex: { module, entryPoint: wire ? 'vsWire' : 'vs', buffers },
@@ -874,13 +875,15 @@ function getPipelines(device: GPUDevice, gpu: NodeGpu): Promise<Pipelines> {
       const noLights = gpu.createBuffer({ label: 'model-3d no fire lights', size: LIGHT_FLOATS * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }, 'scratch-buffer');
       device.queue.writeBuffer(noLights, 0, new Float32Array(LIGHT_FLOATS));
       const dummyDepth = gpu.scratchTexture({ width: 1, height: 1, format: 'depth32float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT, label: 'model-3d no shadow map' });
-      const shadow = device.createRenderPipeline({
+      const shadowPipe = device.createRenderPipelineAsync({
         label: 'model-3d shadow map',
         layout: device.createPipelineLayout({ bindGroupLayouts: [frameLayout] }),
         vertex: { module, entryPoint: 'vs', buffers },
         primitive: { topology: 'triangle-list', frontFace: 'ccw', cullMode: 'none' },
         depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'less' },
       });
+      const mainPipes = Promise.all([shadowPipe, make('back', false), make('none', false), make('none', true)]);
+      mainPipes.catch(() => undefined); // awaited below, after the fire cube was asked for too
       const noSmoke = gpu.scratchTexture({ width: 1, height: 1, format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT, label: 'model-3d no smoke shadow' });
       const dummyCube = gpu.scratchTexture({ width: 1, height: 1, format: 'depth32float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT, layers: 6, label: 'model-3d no fire shadow' });
       // the fire's depth cube: its own small layout (the instances and the lights are read in the vertex stage). A device that refuses it just has no fire shadows.
@@ -898,7 +901,7 @@ function getPipelines(device: GPUDevice, gpu: NodeGpu): Promise<Pipelines> {
           });
           cube = {
             layout: cubeLayout,
-            pipeline: device.createRenderPipeline({
+            pipeline: await device.createRenderPipelineAsync({
               label: 'model-3d fire cube',
               layout: device.createPipelineLayout({ bindGroupLayouts: [cubeLayout] }),
               vertex: { module: cubeModule, entryPoint: 'vs', buffers: [{ arrayStride: 36, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] }] },
@@ -910,6 +913,7 @@ function getPipelines(device: GPUDevice, gpu: NodeGpu): Promise<Pipelines> {
       } catch {
         cube = null;
       }
+      const [shadow, cull, both, wire] = await mainPipes;
       return {
         noSky,
         noShadow,
@@ -920,9 +924,9 @@ function getPipelines(device: GPUDevice, gpu: NodeGpu): Promise<Pipelines> {
         cube,
         shadow,
         shadowSampler: device.createSampler({ compare: 'less-equal', magFilter: 'linear', minFilter: 'linear' }),
-        cull: make('back', false),
-        both: make('none', false),
-        wire: make('none', true),
+        cull,
+        both,
+        wire,
         frameLayout,
         matLayout,
         behindLayout,
@@ -1278,7 +1282,7 @@ function getMaterialPipelines(device: GPUDevice, m: MaterialValue, base: Pipelin
       },
     ];
     const make = (cull: GPUCullMode) =>
-      device.createRenderPipeline({
+      device.createRenderPipelineAsync({
         label: 'model-3d material ' + cull,
         layout: pipelineLayout,
         vertex: { module, entryPoint: 'vs', buffers },
@@ -1287,7 +1291,8 @@ function getMaterialPipelines(device: GPUDevice, m: MaterialValue, base: Pipelin
         depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less-equal' },
         multisample: { count: 4 },
       });
-    return { cull: make('back'), both: make('none'), layout };
+    const [cull, both] = await Promise.all([make('back'), make('none')]);
+    return { cull, both, layout };
   })();
   byKey.set(key, p);
   const entry = p;
@@ -2113,7 +2118,7 @@ function getDepthPipelines(device: GPUDevice, base: Pipelines): Promise<DepthPip
         },
       ];
       const make = (cull: GPUCullMode, entryPoint = 'fsDepth') =>
-        device.createRenderPipeline({
+        device.createRenderPipelineAsync({
           label: 'model-3d depth ' + cull,
           layout,
           vertex: { module, entryPoint: 'vs', buffers },
@@ -2121,7 +2126,8 @@ function getDepthPipelines(device: GPUDevice, base: Pipelines): Promise<DepthPip
           primitive: { topology: 'triangle-list', frontFace: 'ccw', cullMode: cull },
           depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less-equal' },
         });
-      return { cull: make('back'), both: make('none'), geomCull: make('back', 'fsGeom'), geomBoth: make('none', 'fsGeom'), noGeom: make('none', 'fsNoGeom') };
+      const [cull, both, geomCull, geomBoth, noGeom] = await Promise.all([make('back'), make('none'), make('back', 'fsGeom'), make('none', 'fsGeom'), make('none', 'fsNoGeom')]);
+      return { cull, both, geomCull, geomBoth, noGeom };
     })();
     depthPipes.set(device, p);
     p.catch(() => depthPipes.delete(device));

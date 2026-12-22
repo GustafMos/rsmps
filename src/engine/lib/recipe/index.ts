@@ -25,7 +25,14 @@ export async function buildRecipe(text: string): Promise<RecipeResult> {
 export type RecipeState = { result: RecipeResult; error?: undefined; pending?: false } | { result?: undefined; error: string; pending?: false } | { result?: undefined; error?: undefined; pending: true };
 
 const cache = new Map<string, RecipeState>();
-const MAX_CACHED = 8;
+/**
+ * How much is kept: a project can hold dozens of recipe shapes, and each node face, the render and the panels all ask. A count limit
+ * below the number of shapes would miss on every ask (they are asked for in turn), so the limit is what the kept meshes weigh.
+ */
+export const MAX_CACHED_FACES = 1_000_000;
+const MAX_CACHED = 1024;
+let cachedFaces = 0;
+const facesOf = (s: RecipeState): number => s.result?.mesh.f.length ?? 0;
 
 export function recipeState(text: string): RecipeState {
   let hit = cache.get(text);
@@ -37,8 +44,14 @@ export function recipeState(text: string): RecipeState {
       if (e instanceof NeedsBooleans) return { pending: true };
       hit = { error: e instanceof Error ? e.message : String(e) };
     }
+    cachedFaces += facesOf(hit);
   }
   cache.set(text, hit);
-  while (cache.size > MAX_CACHED) cache.delete(cache.keys().next().value as string);
+  // the newest one always stays, however big it is
+  for (const [key, old] of cache) {
+    if (cache.size <= 1 || (cache.size <= MAX_CACHED && cachedFaces <= MAX_CACHED_FACES)) break;
+    cache.delete(key);
+    cachedFaces -= facesOf(old);
+  }
   return hit;
 }

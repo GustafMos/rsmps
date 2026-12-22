@@ -110,6 +110,15 @@ describe('text', () => {
   });
 });
 
+describe('the kept shapes', () => {
+  it('a project with many recipe shapes builds each one once, not on every ask', () => {
+    // node faces, the render and the panels ask for every shape in turn
+    const texts = Array.from({ length: 60 }, (_, i) => `box ${1 + i * 0.01} 1 1`);
+    const first = texts.map((t) => recipeState(t));
+    texts.forEach((t, i) => expect(recipeState(t)).toBe(first[i]));
+  });
+});
+
 describe('errors and old names', () => {
   const error = (text: string) => recipeState(text).error ?? '';
   it.each<[string, RegExp]>([

@@ -24,6 +24,8 @@ export interface PlayerSlice {
   pixelSize: number;
   /** Percent the graphics card forced the preview down to after running out of memory, or null. */
   memoryCapPct: number | null;
+  /** The graphics memory budget cannot hold what a picture needs. */
+  memoryFull: boolean;
   imageSize: { width: number; height: number } | null;
   /** layers the picture on show carries (empty = none) */
   layers: readonly LayerName[];
@@ -69,6 +71,7 @@ export function createPlayerStore(io: Io): Store<PlayerSlice> {
     fullRes: 'off',
     pixelSize: 1,
     memoryCapPct: null,
+    memoryFull: false,
     imageSize: null,
     layers: NO_LAYERS,
     totalFrames: 1,
@@ -116,6 +119,7 @@ export function createPlayerStore(io: Io): Store<PlayerSlice> {
       fullRes: s.fullRes ?? 'off',
       pixelSize: s.pixelSize,
       memoryCapPct: s.memoryCap === undefined ? null : Math.round(s.memoryCap * 100),
+      memoryFull: s.memory?.full ?? false,
       imageSize:
         cur.imageSize && s.imageSize && cur.imageSize.width === s.imageSize.width && cur.imageSize.height === s.imageSize.height
           ? cur.imageSize
@@ -141,6 +145,7 @@ export function createPlayerStore(io: Io): Store<PlayerSlice> {
       next.fullRes !== cur.fullRes ||
       next.pixelSize !== cur.pixelSize ||
       next.memoryCapPct !== cur.memoryCapPct ||
+      next.memoryFull !== cur.memoryFull ||
       next.imageSize !== cur.imageSize ||
       next.layers !== cur.layers ||
       next.totalFrames !== cur.totalFrames ||
