@@ -5,7 +5,7 @@
  * once per device.
  */
 import type { Io } from '../../io/api';
-import type { ViewportClass } from './breakpoints';
+import { classify, type ViewportClass } from './breakpoints';
 
 export type DeviceTier = 'low' | 'mid' | 'high';
 
@@ -25,6 +25,22 @@ export function deviceTier(f: DeviceFacts): DeviceTier {
   // a phone that tells us nothing (Safari, Firefox) is treated as mid-range at best
   if (small || f.coarse) return f.deviceMemory !== undefined && f.deviceMemory >= 8 && (f.cores ?? 0) >= 8 ? 'high' : 'mid';
   return 'high';
+}
+
+/**
+ * A phone or a weak device: where nodes' Automatic settings pick the light level (engine/lib/device-class.ts). Any phone counts, however
+ * strong `deviceTier` finds it: its graphics processor is shared, small and heats up.
+ */
+export function isLightDevice(f: DeviceFacts): boolean {
+  return (f.cls === 'phone' && f.coarse) || deviceTier(f) === 'low';
+}
+
+/** `isLightDevice` of the browser this runs in (false outside one). */
+export function lightBrowser(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
+  const nav = navigator as Navigator & { deviceMemory?: number };
+  const coarse = !!window.matchMedia?.('(pointer: coarse)').matches;
+  return isLightDevice({ deviceMemory: nav.deviceMemory, cores: nav.hardwareConcurrency, cls: classify(window.innerWidth, window.innerHeight, coarse), coarse });
 }
 
 export type PreviewScale = 'auto' | number;

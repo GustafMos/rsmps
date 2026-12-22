@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import { DeviceReplacedError } from '../../gpu/gpu';
+import { lightDevice } from '../../lib/device-class';
 import { DEPTH_AI_INPUT, depthAiReadyHint, getDepthAiService, type DepthAiService, type DepthEngine, type DepthGpuOutput } from '../../lib/depth-ai-bridge';
 import { modelDims } from '../../lib/depth-ai-math';
 import { depthMaskPass, depthPreviewPass } from '../../lib/depth-heuristic';
@@ -29,6 +30,8 @@ const RECHECK_MS = 2000;
 
 /** Edge snap runs at most at this long side; beyond it the snapped depth is stretched. */
 const SNAP_LONG = 960;
+/** The same with Speed on Automatic on a phone: a quarter of the pixels, and it runs for every picture (81 taps each). */
+const SNAP_LONG_PHONE = 480;
 /** Nodes per device that keep their textures; the least recently used beyond this is freed. */
 const MAX_NODES = 32;
 
@@ -210,6 +213,12 @@ const MISSING = 'Showing a quick guess. Download the AI depth model in Plugins, 
 const NO_RUNTIME = 'Showing a quick guess. AI depth runs only in the app';
 const ON_CPU = 'The model is running on the CPU here, so depth updates slowly';
 const SPEEDS: Record<string, string> = { '252': 'Fast', '392': 'Medium', '518': 'Detailed' };
+const HEAVY = 'Heavy for a phone: set Speed to Automatic';
+/** On a phone the model rests this long after a run, so pictures get the graphics processor to themselves (lib/live-detect.ts). */
+const PHONE_REST_MS = 50;
+
+/** Speed as a model size: Automatic is Fast on a phone or weak device, else Medium. */
+const sizeOf = (size: unknown): string => (size === 'auto' ? (lightDevice() ? '252' : '392') : String(size));
 
 export default defineNode({
   id: 'depth-live',
@@ -222,7 +231,7 @@ export default defineNode({
     does: 'Shows how near everything in your camera or playing video is, live: white is near, black is far.',
     steps: [
       'Wire a camera or a video into Video or camera. The depth appears right away.',
-      'Pick Speed. Fast keeps up best on a phone, Detailed shows finer shapes.',
+      'Speed is Automatic: Fast on a phone, Medium on a computer. Detailed shows finer shapes.',
       'Wire Depth or Mask into the effect that should follow distance. Raise Steadiness if it shimmers.',
       'Exporting a finished video file? AI Depth gives steadier depth for that.',
     ],
@@ -235,10 +244,13 @@ export default defineNode({
   params: {
     size: {
       type: 'enum',
-      default: '392',
+      default: 'auto',
+      // a node saved before Automatic without the setting stays as it was
+      absent: '392',
       label: 'Speed',
-      hint: 'Fast follows movement most closely. Detailed finds finer shapes but updates less often.',
+      hint: 'Automatic picks Fast on a phone and Medium on a computer. Fast follows movement most closely; Detailed finds finer shapes but updates less often.',
       options: [
+        { value: 'auto', label: 'Automatic' },
         { value: '252', label: 'Fast' },
         { value: '392', label: 'Medium' },
         { value: '518', label: 'Detailed' },
@@ -257,7 +269,7 @@ export default defineNode({
     if (!getDepthAiService()) return 'Quick guess · app only';
     if (depthAiReadyHint() === null ? modelMissing : !depthAiReadyHint()) return 'Quick guess · no model yet';
     if (modelOnCpu) return 'On the CPU, slow';
-    const speed = SPEEDS[p.size] ?? 'Medium';
+    const speed = SPEEDS[sizeOf(p.size)] ?? 'Medium';
     if (modelOnCard === undefined) return `Live depth · ${speed}`;
     // short enough for the node face: the slow one leaves out "Live depth", which the title already says
     return modelOnCard ? `Live depth · ${speed} · on the GPU` : `${speed} · via the processor, slower`;
@@ -266,7 +278,9 @@ export default defineNode({
     const { gpu } = ctx;
     const p = ctx.params;
     const img = ctx.in.image;
-    const long = Number(p.size) || 392;
+    const long = Number(sizeOf(p.size)) || 392;
+    const light = lightDevice();
+    const heavy = light && (p.size === '392' || p.size === '518') ? HEAVY : null;
     const service = getDepthAiService();
     const run = service ? runtimeFor(service, gpu.device) : null;
     let found: Found | null = null;
@@ -281,6 +295,7 @@ export default defineNode({
         const stamp = ctx.liveStamps('image')?.newest;
         return {
           timeMs,
+          ...(light ? { rest: PHONE_REST_MS } : {}),
           exact: ctx.quality === 'final',
           signature,
           job: (live) => {
@@ -307,8 +322,9 @@ export default defineNode({
 
     let up;
     if (found) {
-      if (run!.onCpu) ctx.note(ON_CPU);
-      up = enlargeDepth(gpu, found, { w: found.width, h: found.height }, img, { edge: p.edge, edgeReach: EDGE_REACH, snapLong: SNAP_LONG });
+      const note = [run!.onCpu ? ON_CPU : null, heavy].filter(Boolean).join('. ');
+      if (note) ctx.note(note);
+      up = enlargeDepth(gpu, found, { w: found.width, h: found.height }, img, { edge: p.edge, edgeReach: EDGE_REACH, snapLong: light && p.size === 'auto' ? SNAP_LONG_PHONE : SNAP_LONG });
     } else {
       ctx.note(service ? MISSING : NO_RUNTIME);
       up = await quickDepth({ gpu, nodeId: ctx.nodeId, item: ctx.item, inputSignature: (i) => ctx.inputSignature(i as 'image'), inputVaries: (i) => ctx.inputVaries(i as 'image'), pull: (i, at) => ctx.pull(i as 'image', at) }, img);
