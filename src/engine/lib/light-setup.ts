@@ -13,8 +13,8 @@ type V3 = [number, number, number];
 /** The socket that takes lamps on a node that can be lit, or null. */
 export const lampPort = (node: NodeInstance | undefined): 'models' | 'lights' | null => (node?.type === 'scene-3d' ? 'models' : node?.type === 'relight' ? 'lights' : null);
 
-/** A free spot left of the host for a new Light. */
-function freeSpot(g: GraphDoc, host: NodeInstance): { x: number; y: number } {
+/** A free spot left of the host for a new node. */
+export function freeSpot(g: GraphDoc, host: NodeInstance): { x: number; y: number } {
   const x = host.x - 320;
   let y = host.y;
   while (g.nodes.some((n) => Math.abs(n.x - x) < 240 && Math.abs(n.y - y) < 160)) y += 180;
