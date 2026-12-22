@@ -38,7 +38,7 @@ Makes a 3D Model lumpy and uneven, like hand-made clay or a potato. For 3D Model
 
 ## Connect next
 
-- [Smooth 3D](smooth-3d.md)
+- [Subdivision](smooth-3d.md)
 - [3D Modeler](modeler-3d.md)
 - [3D Object](object-3d.md)
 - [Displace 3D](bumpy-3d.md)

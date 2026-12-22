@@ -407,7 +407,7 @@ export function ground(w: number, d: number, o: GroundOptions): EditMesh {
 // ---- deformers -------------------------------------------------------------------------------------------------------------
 
 const points = (m: EditMesh): V3[] => Array.from({ length: m.v.length / 3 }, (_, i) => [m.v[i * 3], m.v[i * 3 + 1], m.v[i * 3 + 2]]);
-const moved = (m: EditMesh, move: (p: V3, i: number) => V3): EditMesh => ({ v: points(m).flatMap(move), f: m.f });
+const moved = (m: EditMesh, move: (p: V3, i: number) => V3): EditMesh => ({ ...m, v: points(m).flatMap(move) });
 const range = (m: EditMesh, a: number): [number, number] => points(m).reduce(([lo, hi], p) => [Math.min(lo, p[a]), Math.max(hi, p[a])], [Infinity, -Infinity]);
 
 /** Move points along their normals by noise whose lumps are `scale` across. */

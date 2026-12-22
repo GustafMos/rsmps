@@ -5,6 +5,7 @@
  * DATA. `EditMesh` is what the node's `mesh` param stores (small and JSON-safe):
  *   v   flat x,y,z per vertex, in ENGINE SPACE (x right, y up, z AWAY from the camera, see lib/gen-model.ts)
  *   f   polygons (3 or more corners) as lists of vertex indices
+ *   c   optional creases (sharpness by edge), used by the smoothing (lib/subdivide.ts)
  * WINDING. A face is front-facing when its corners run counter-clockwise AS SEEN ON SCREEN, which is how the model renderer
  * (and the glTF / OBJ loaders, which only mirror z) treat it. Because engine space is a mirror of the usual right-handed one,
  * the right-handed cross product of such a face points INTO the shape; `faceNormal` returns the OUTWARD normal (the one that
@@ -17,10 +18,13 @@
 import type { ModelMaterial, ParsedModel } from './gen-model';
 import { DEFAULT_MATERIAL } from './gen-model';
 import { writeGlb } from './glb-write';
+import { catmullClarkStep, cornerNormals, creaseByAngle, FULL, meshOfPoly, polyOf } from './subdivide';
 
 export interface EditMesh {
   v: number[];
   f: number[][];
+  /** Crease sharpness by edge key (see `edgeKey`): how many smoothing levels the edge stays sharp for. Absent: none. */
+  c?: Record<string, number>;
 }
 export type V3 = [number, number, number];
 export type SelMode = 'point' | 'edge' | 'face';
@@ -57,7 +61,21 @@ const parseKey = (k: string): [number, number] | null => {
   const m = /^(\d+)-(\d+)$/.exec(k);
   return m ? [Number(m[1]), Number(m[2])] : null;
 };
-const copy = (m: EditMesh): EditMesh => ({ v: m.v.slice(), f: m.f.map((f) => f.slice()) });
+const copy = (m: EditMesh): EditMesh => ({ ...m, v: m.v.slice(), f: m.f.map((f) => f.slice()) });
+
+/** The creases with every end renumbered by `map` (-1 = that point is gone). Undefined when none are left. */
+export function mapCreases(c: Record<string, number> | undefined, map: (i: number) => number, into?: Record<string, number>): Record<string, number> | undefined {
+  let out = into;
+  for (const [k, s] of Object.entries(c ?? {})) {
+    const e = parseKey(k);
+    if (!e) continue;
+    const a = map(e[0]), b = map(e[1]);
+    if (a >= 0 && b >= 0 && a !== b) (out ??= {})[edgeKey(a, b)] = s;
+  }
+  return out;
+}
+/** `m` with these creases (none = no `c` at all, so an uncreased mesh stays exactly as it was). */
+export const withCreases = (m: EditMesh, c: Record<string, number> | undefined): EditMesh => (c && Object.keys(c).length ? { v: m.v, f: m.f, c } : { v: m.v, f: m.f });
 
 // ---- start shapes ------------------------------------------------------------------------------------------------------
 
@@ -152,7 +170,15 @@ export function validMesh(raw: unknown): EditMesh | null {
     if (out.length > 1 && out[0] === out[out.length - 1]) out.pop();
     if (out.length >= 3 && new Set(out).size === out.length) f.push(out);
   }
-  return { v: (r.v as number[]).slice(), f };
+  const c: Record<string, number> = {};
+  const given = (raw as { c?: unknown }).c;
+  if (given && typeof given === 'object') {
+    for (const [k, s] of Object.entries(given)) {
+      const e = parseKey(k);
+      if (e && e[0] < n && e[1] < n && typeof s === 'number' && s > 0 && Number.isFinite(s)) c[k] = Math.min(FULL, s);
+    }
+  }
+  return withCreases({ v: (r.v as number[]).slice(), f }, c);
 }
 
 /** Unique edges as [a, b] with a < b, in the order they first appear. */
@@ -278,7 +304,7 @@ export function compact(m: EditMesh): { mesh: EditMesh; map: number[] } {
       v.push(m.v[i * 3], m.v[i * 3 + 1], m.v[i * 3 + 2]);
     }
   }
-  return { mesh: { v, f: m.f.map((f) => f.map((i) => map[i])) }, map };
+  return { mesh: withCreases({ v, f: m.f.map((f) => f.map((i) => map[i])) }, mapCreases(m.c, (i) => map[i] ?? -1)), map };
 }
 
 const validFaceList = (m: EditMesh, faces: number[]): number[] => [...new Set(faces)].filter((i) => Number.isInteger(i) && i >= 0 && i < m.f.length).sort((a, b) => a - b);
@@ -321,7 +347,7 @@ export function extrudeFaces(m: EditMesh, faces: number[]): { mesh: EditMesh; fa
       if (count.get(edgeKey(a, b)) === 1) f.push([a, b, dup.get(b)!, dup.get(a)!]);
     }
   }
-  const { mesh, map } = compact({ v, f });
+  const { mesh, map } = compact({ v, f, c: mapCreases(m.c, (i) => dup.get(i) ?? -1, { ...m.c }) });
   const verts = [...dup.values()].map((i) => map[i]).sort((a, b) => a - b);
   return { mesh, faces: sel, verts };
 }
@@ -346,7 +372,7 @@ export function insetFaces(m: EditMesh, faces: number[], amount: number): { mesh
       f.push([face[k], face[k2], inner[k2], inner[k]]);
     }
   }
-  return { mesh: { v, f }, faces: sel };
+  return { mesh: withCreases({ v, f }, m.c), faces: sel };
 }
 
 /**
@@ -412,7 +438,15 @@ export function subdivideFaces(m: EditMesh, faces: number[]): { mesh: EditMesh; 
       for (let k = 0; k < n; k++) put(fi, k === 0, [f[k], e[k], ci, e[(k + n - 1) % n]]);
     }
   }
-  return { mesh: { v, f: out }, faces: made };
+  let c: Record<string, number> | undefined = m.c && { ...m.c };
+  for (const [k, i] of mid) {
+    const s = c?.[k];
+    if (!s) continue;
+    const [a, b] = parseKey(k)!;
+    delete c![k];
+    c![edgeKey(a, i)] = c![edgeKey(i, b)] = s;
+  }
+  return { mesh: withCreases({ v, f: out }, c), faces: made };
 }
 
 /** Delete: face mode removes those faces; point / edge mode removes every face that uses one of those points or edges. Unused points are dropped and the rest renumbered. */
@@ -431,87 +465,32 @@ export function deleteSel(m: EditMesh, sel: Sel): EditMesh {
       for (let k = 0; k < f.length; k++) if (keys.has(edgeKey(f[k], f[(k + 1) % f.length]))) kill.add(fi);
     });
   }
-  return compact({ v: m.v.slice(), f: m.f.filter((_, fi) => !kill.has(fi)).map((f) => f.slice()) }).mesh;
+  return compact({ v: m.v.slice(), f: m.f.filter((_, fi) => !kill.has(fi)).map((f) => f.slice()), c: m.c }).mesh;
 }
 
 // ---- smoothing ---------------------------------------------------------------------------------------------------------
 
-function catmullClark(m: EditMesh): EditMesh {
-  const n = m.v.length / 3;
-  const P = Array.from({ length: n }, (_, i) => pt(m, i));
-  const FP = m.f.map((f) => avg(f.map((i) => P[i])));
-  // edges: key -> adjacent faces
-  const edgeFaces = new Map<string, number[]>();
-  m.f.forEach((f, fi) => {
-    for (let k = 0; k < f.length; k++) {
-      const key = edgeKey(f[k], f[(k + 1) % f.length]);
-      const l = edgeFaces.get(key);
-      if (l) l.push(fi);
-      else edgeFaces.set(key, [fi]);
-    }
-  });
-  const v: number[] = [];
-  const push = (p: V3) => {
-    v.push(p[0], p[1], p[2]);
-    return v.length / 3 - 1;
-  };
-  // face points, then edge points, then vertex points
-  const faceIdx = FP.map(push);
-  const edgeIdx = new Map<string, number>();
-  const vertEdges: string[][] = Array.from({ length: n }, () => []);
-  for (const [key, fl] of edgeFaces) {
-    const [a, b] = parseKey(key)!;
-    vertEdges[a].push(key);
-    vertEdges[b].push(key);
-    const midp = lerp(P[a], P[b], 0.5);
-    edgeIdx.set(key, push(fl.length === 2 ? avg([P[a], P[b], FP[fl[0]], FP[fl[1]]]) : midp));
-  }
-  const vertFaces: number[][] = Array.from({ length: n }, () => []);
-  m.f.forEach((f, fi) => f.forEach((i) => vertFaces[i].push(fi)));
-  const vertIdx: number[] = [];
-  for (let i = 0; i < n; i++) {
-    const es = vertEdges[i];
-    if (!es.length) {
-      vertIdx.push(push(P[i]));
-      continue;
-    }
-    const open = es.filter((k) => edgeFaces.get(k)!.length !== 2);
-    const other = (k: string) => {
-      const [a, b] = parseKey(k)!;
-      return a === i ? b : a;
-    };
-    if (open.length === 0) {
-      const k = es.length;
-      const F = avg(vertFaces[i].map((fi) => FP[fi]));
-      const R = avg(es.map((key) => lerp(P[i], P[other(key)], 0.5)));
-      vertIdx.push(push(mul(add(add(F, mul(R, 2)), mul(P[i], k - 3)), 1 / k)));
-    } else if (open.length === 2) {
-      vertIdx.push(push(mul(add(add(P[other(open[0])], P[other(open[1])]), mul(P[i], 6)), 1 / 8)));
-    } else vertIdx.push(push(P[i])); // a corner or a pinch: stays where it is
-  }
-  const f: number[][] = [];
-  m.f.forEach((face, fi) => {
-    const k = face.length;
-    for (let j = 0; j < k; j++) {
-      const prev = edgeIdx.get(edgeKey(face[(j + k - 1) % k], face[j]))!;
-      const next = edgeIdx.get(edgeKey(face[j], face[(j + 1) % k]))!;
-      f.push([vertIdx[face[j]], next, faceIdx[fi], prev]);
-    }
-  });
-  return { v, f };
+/** Which edges keep their shape while smoothing: those where faces turn by more than `angle` degrees, with this sharpness. */
+export interface CreaseBy {
+  angle: number;
+  sharp: number;
 }
 
-/** Catmull-Clark smoothing, 0..3 levels (0 returns the input). Open edges keep the usual boundary rule. Throws a plain Error above MAX_FACES faces. */
-export function smoothMesh(m: EditMesh, levels: number): EditMesh {
-  const L = Math.min(3, Math.max(0, Math.round(Number.isFinite(levels) ? levels : 0)));
-  let cur = m;
-  for (let l = 0; l < L; l++) {
-    let next = 0;
-    for (const f of cur.f) next += f.length;
-    if (next > MAX_FACES) throw new Error(`This shape would have ${next.toLocaleString('en-US')} faces after smoothing; the limit is ${MAX_FACES.toLocaleString('en-US')}. Lower Smooth, or use fewer faces.`);
-    cur = catmullClark(cur);
-  }
-  return cur === m ? m : cur;
+/**
+ * Catmull-Clark smoothing, 0..5 levels (0 returns the input), with the mesh's creases (`c`) and, with `by`, the edges over an angle.
+ * Open edges keep the usual boundary rule. Throws a plain Error above MAX_FACES faces.
+ */
+export function smoothMesh(m: EditMesh, levels: number, by?: CreaseBy): EditMesh {
+  const L = Math.min(5, Math.max(0, Math.round(Number.isFinite(levels) ? levels : 0)));
+  if (!L) return m;
+  let next = 0;
+  for (const f of m.f) next += f.length;
+  const total = next * 4 ** (L - 1);
+  if (total > MAX_FACES) throw new Error(`This shape would have ${total.toLocaleString('en-US')} faces after smoothing; the limit is ${MAX_FACES.toLocaleString('en-US')}. Lower Smooth, or use fewer faces.`);
+  let cur = polyOf(m);
+  if (by) cur = creaseByAngle(cur, by.angle, by.sharp);
+  for (let l = 0; l < L; l++) cur = catmullClarkStep(cur);
+  return meshOfPoly(cur);
 }
 
 // ---- triangles ---------------------------------------------------------------------------------------------------------
@@ -653,14 +632,36 @@ export function toGlb(m: EditMesh, color: [number, number, number, number]): Uin
  * vertices and its own normal (crisp facets); otherwise vertices are shared and normals averaged (soft). One material, white, so
  * the node's Color colours it. `wireIndices` lists the polygon edges (not triangle diagonals) for the edge overlay.
  */
-export function toParsedModel(m: EditMesh, opts: { smooth: number; flat: boolean; crease?: number }): ParsedModel {
-  const s = smoothMesh(m, opts.smooth);
+export function toParsedModel(m: EditMesh, opts: { smooth: number; flat: boolean; crease?: number; keep?: CreaseBy }): ParsedModel {
+  const s = smoothMesh(m, opts.smooth, opts.keep);
   const positions: number[] = [];
   const normals: number[] = [];
   const indices: number[] = [];
   const wire: number[] = [];
+  /** The polygons as vertex numbers of the model (kept beside the triangles for the Subdivision node). */
+  const polys: number[][] = [];
   if (!opts.flat && opts.crease !== undefined) {
-    creased(s, opts.crease, positions, normals, indices, wire);
+    creased(s, opts.crease, positions, normals, indices, wire, polys);
+  } else if (!opts.flat && s.c) {
+    // soft shading with creases: the normals split where an edge is still sharp
+    const p = polyOf(s);
+    const { group, normals: n } = cornerNormals(p);
+    const made = new Map<number, number>();
+    s.f.forEach((f, fi) => {
+      const corner = f.map((v, k) => {
+        const c = p.start[fi] + k;
+        let id = made.get(group[c]);
+        if (id === undefined) {
+          made.set(group[c], (id = positions.length / 3));
+          positions.push(s.v[v * 3], s.v[v * 3 + 1], s.v[v * 3 + 2]);
+          normals.push(n[c * 3], n[c * 3 + 1], n[c * 3 + 2]);
+        }
+        return id;
+      });
+      polys.push(corner);
+      for (const [a, b, c] of chunks(triangulateFace(s, fi))) indices.push(corner[f.indexOf(a)], corner[f.indexOf(b)], corner[f.indexOf(c)]);
+      for (let k = 0; k < f.length; k++) wire.push(corner[k], corner[(k + 1) % f.length]);
+    });
   } else if (opts.flat) {
     for (let fi = 0; fi < s.f.length; fi++) {
       const f = s.f[fi];
@@ -672,6 +673,7 @@ export function toParsedModel(m: EditMesh, opts: { smooth: number; flat: boolean
       }
       for (const [a, b, c] of chunks(triangulateFace(s, fi))) indices.push(base + f.indexOf(a), base + f.indexOf(b), base + f.indexOf(c));
       for (let k = 0; k < f.length; k++) wire.push(base + k, base + ((k + 1) % f.length));
+      polys.push(f.map((_, k) => base + k));
     }
   } else {
     const acc = new Float64Array(s.v.length);
@@ -689,6 +691,7 @@ export function toParsedModel(m: EditMesh, opts: { smooth: number; flat: boolean
       normals.push(nn[0], nn[1], nn[2]);
     }
     for (const i of triangulate(s)) indices.push(i);
+    for (const f of s.f) polys.push(f.slice());
     for (const [a, b] of edgesOf(s)) wire.push(a, b);
   }
   const pos = new Float32Array(positions);
@@ -706,6 +709,7 @@ export function toParsedModel(m: EditMesh, opts: { smooth: number; flat: boolean
     uvs: new Float32Array(vertexCount * 2),
     colors: new Uint8Array(vertexCount * 4).fill(255),
     indices: Uint32Array.from(indices),
+    polys: polyList(polys, s),
     groups: [{ start: 0, count: indices.length, material: 0 }],
     materials: [material],
     bounds,
@@ -723,7 +727,7 @@ export function toParsedModel(m: EditMesh, opts: { smooth: number; flat: boolean
  * (booleans leave them unshared). Faces in one flat area count as ONE face, weighted by the area of all of it times the corner angle they
  * take up together, so it makes no difference how a flat side is cut into slivers.
  */
-function creased(s: EditMesh, crease: number, positions: number[], normals: number[], indices: number[], wire: number[]): void {
+function creased(s: EditMesh, crease: number, positions: number[], normals: number[], indices: number[], wire: number[], polys: number[][]): void {
   const n = s.v.length / 3;
   const lo = [Infinity, Infinity, Infinity];
   const hi = [-Infinity, -Infinity, -Infinity];
@@ -791,9 +795,19 @@ function creased(s: EditMesh, crease: number, positions: number[], normals: numb
       }
       return id;
     });
+    polys.push(corner);
     for (const [a, b, c] of chunks(triangulateFace(s, fi))) indices.push(corner[f.indexOf(a)], corner[f.indexOf(b)], corner[f.indexOf(c)]);
     for (let k = 0; k < f.length; k++) wire.push(corner[k], corner[(k + 1) % f.length]);
   });
+}
+
+/** Faces as typed arrays, with the sharpness of each side (by the mesh's own point numbers in `s`). */
+function polyList(faces: number[][], s: EditMesh): NonNullable<ParsedModel['polys']> {
+  const start = new Int32Array(faces.length + 1);
+  faces.forEach((f, i) => (start[i + 1] = start[i] + f.length));
+  const corners = new Int32Array(start[faces.length]);
+  faces.forEach((f, i) => corners.set(f, start[i]));
+  return { start, corners, sharp: polyOf(s).sharp };
 }
 
 function* chunks(a: number[]): Generator<[number, number, number]> {

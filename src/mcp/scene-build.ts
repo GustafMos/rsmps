@@ -98,10 +98,12 @@ export interface Build {
   copies: Map<string, { shape: number; matrix: number[] }[]>;
   outs: Map<string, { name: string; turns: boolean }>;
   materials: Map<string, string>;
+  /** Every recipe shape node: how much its part is resized, and whether many of it are drawn (for `roundEnough`). */
+  recipes: { node: SpecNode; size: number; copies: boolean; edges?: number | false }[];
 }
 
 export function newBuild(ctx: ToolCtx, input: SceneInput, measure: Measure, reserved: string[]): Build {
-  return { ctx, input, nodes: [], wires: [], ids: new Set(reserved), errors: [], warnings: [], measure, lamps: [], lights: { ...(input.lights ?? {}) }, circles: new Set(), rides: new Map(), followers: new Map(), local: new Map(), copies: new Map(), outs: new Map(), materials: new Map() };
+  return { ctx, input, nodes: [], wires: [], ids: new Set(reserved), errors: [], warnings: [], measure, lamps: [], lights: { ...(input.lights ?? {}) }, circles: new Set(), rides: new Map(), followers: new Map(), local: new Map(), copies: new Map(), outs: new Map(), materials: new Map(), recipes: [] };
 }
 
 export function newId(b: Build, want: string): string {
@@ -489,6 +491,7 @@ async function contentOf(b: Build, level: Level, name: string, def: PartDef, at:
     const node = addNode(b, name, 'modeler-3d', { startShape: 'recipe', recipe: def.recipe, shading, objectScale: 1, rotX: 0, rotY: 0, rotZ: 0 });
     const mat = material(b, def.look, at);
     if (mat) b.wires.push(`${mat}.material -> ${node.id}.material`);
+    b.recipes.push({ node, size: level.size, copies: !!def.copies || !!def.on, edges: def.edges });
     return { ...one, out: node.id, parts: [meshPart(mesh)] };
   }
   if (def.use !== undefined) return useContent(b, level, name, def, at);
@@ -533,6 +536,7 @@ async function useContent(b: Build, level: Level, name: string, def: PartDef, at
     found.push(c);
   }
   if (!found.length) return null;
+  if (def.copies || def.on) for (const r of b.recipes) if (found.some((c) => c.out === r.node.id) && names.some((n) => b.input.parts[n]?.hide || level.defs[n]?.hide)) r.copies = true;
   if (found.length === 1) return { ...found[0], asked: 1, placed: 1 };
   // several shapes with copies: the array picks among them; without copies they are one group
   if (def.copies || def.on) return { ...found[0], out: found[0].out };
