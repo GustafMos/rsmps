@@ -39,6 +39,7 @@ const server = http.createServer((q, r) => {
 await new Promise((ok) => server.listen(port, '127.0.0.1', ok));
 
 const ctx = await chromium.launchPersistentContext(profile, {
+  chromiumSandbox: true, // Playwright starts the browser with --no-sandbox otherwise
   executablePath: exe,
   headless,
   viewport: { width, height },
