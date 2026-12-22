@@ -92,11 +92,16 @@ export interface Build {
   /** Circles of parts already told about. */
   circles: Set<string>;
   rides: Map<string, Ride>;
+  /** For the overlap check: every Follow Path by node id, each shape node's own parts, each Model Array's places, each part's out node. */
+  followers: Map<string, { value: PathValue; params: RideParams }>;
+  local: Map<string, ModelPart[]>;
+  copies: Map<string, { shape: number; matrix: number[] }[]>;
+  outs: Map<string, { name: string; turns: boolean }>;
   materials: Map<string, string>;
 }
 
 export function newBuild(ctx: ToolCtx, input: SceneInput, measure: Measure, reserved: string[]): Build {
-  return { ctx, input, nodes: [], wires: [], ids: new Set(reserved), errors: [], warnings: [], measure, lamps: [], lights: { ...(input.lights ?? {}) }, circles: new Set(), rides: new Map(), materials: new Map() };
+  return { ctx, input, nodes: [], wires: [], ids: new Set(reserved), errors: [], warnings: [], measure, lamps: [], lights: { ...(input.lights ?? {}) }, circles: new Set(), rides: new Map(), followers: new Map(), local: new Map(), copies: new Map(), outs: new Map(), materials: new Map() };
 }
 
 export function newId(b: Build, want: string): string {
@@ -374,6 +379,7 @@ async function place(b: Build, level: Level, name: string, def: PartDef, at: str
           const body = addNode(b, `${name}_body`, 'group-3d');
           for (const k of kids) b.wires.push(`${k.out}.model -> ${body.id}.models`);
           const soft = addNode(b, `${name}_springs`, 'follow-path', { ...rideNodeParams(ownRide.params), suspension: springs });
+          b.followers.set(soft.id, { value: ownRide.value, params: { ...ownRide.params, suspension: springs } });
           const onIt = addNode(b, `${name}_body_place`, 'group-3d', placing);
           b.wires.push(`${ownRide.pathId}.path -> ${soft.id}.path`, `${soft.id}.body -> ${onIt.id}.motion`, `${body.id}.model -> ${onIt.id}.models`, `${onIt.id}.model -> ${all.id}.models`);
         }
@@ -391,6 +397,7 @@ async function place(b: Build, level: Level, name: string, def: PartDef, at: str
 
   const built: Built = { name, out, parts, sweep, asked, placed: placedCount, hidden, floats: def.floats === true, estimated: c.estimated, shore: c.shore, raised: def.on ? ay : 0, on: def.on, matrix, centre: arrayed ? midOf(parts) : (applyPoint(matrix, own) as V3), kids: c.kids, ...(array && array.id === out ? { array } : {}) };
   level.done.set(name, built);
+  b.outs.set(built.out, { name, turns: !!def.roll || spin.some((v) => v) });
   return built;
 }
 
@@ -443,6 +450,7 @@ function makeRide(b: Build, name: string, d: PathDef): Ride {
   const value = pointsPath(d.points as Vec3[], d.closed === true, d.smooth ?? 1);
   const r: Ride = { id: ride.id, pathId: path.id, path: d, value, params, seconds: b.input.seconds ?? 4, frame: [...IDENTITY] };
   b.rides.set(name, r);
+  b.followers.set(ride.id, r);
   return r;
 }
 
@@ -457,6 +465,9 @@ function shapesOfUse(level: Level, def: PartDef, parts: ModelPart[]): { out: str
 async function content(b: Build, level: Level, name: string, def: PartDef, at: string): Promise<Content | null> {
   const made = await contentOf(b, level, name, def, at);
   if (made) level.contents.set(name, made);
+  // a shape, land or model node: its own parts (groups and arrays are walked)
+  const node = made && b.nodes.find((n) => n.id === made.out);
+  if (node && node.type !== 'group-3d' && node.type !== 'model-array') b.local.set(node.id, made!.parts);
   return made;
 }
 

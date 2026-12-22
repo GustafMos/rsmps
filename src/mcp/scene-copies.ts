@@ -93,6 +93,7 @@ export function arrayNode(b: Build, name: string, def: PartDef, at: string, shap
   if (c.highest === undefined) delete given.highest;
   const node = addNode(b, `${name}_copies`, 'model-array', given);
   const made = placeCopies(params, boxes, surface && !surface.estimated ? surfaceHeight(surface.parts) : null);
+  b.copies.set(node.id, made);
   const parts = made.flatMap((m) => shapes[m.shape].parts.map((q) => movePart(q, m.matrix)));
   return { node, parts, asked: spots.asked, placed: made.length };
 }

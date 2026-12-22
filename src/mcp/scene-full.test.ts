@@ -249,3 +249,32 @@ describe('make_scene real speed and springs', () => {
     expect(r.text).toMatch(/car: [\d.]+ s down the path at real speed, shown at 1x/);
   });
 });
+
+describe('make_scene overlap report', () => {
+  it('says what cuts into what, not what is one group or only rests', async () => {
+    const r = await made({
+      parts: {
+        table: { recipe: 'box 40 2 30 | at 0 -1 0' },
+        book: { recipe: 'box 6 2 4 | at 0 1 0', at: [-12, 0, 0] },
+        mug: { parts: { cup: { recipe: 'cyl 3 6 24 | at 0 3 0' }, handle: { recipe: 'box 3 1 1 | at 3.5 3 0' } }, at: [5, 0, 0] },
+        keyboard: { recipe: 'box 10 2 6 | at 0 1 0', at: [12, 0, 0] },
+      },
+    });
+    expect(r.text).toMatch(/! mug\.(handle|cup) cuts [\d.]+ into keyboard/);
+    expect(r.text).not.toMatch(/handle cuts [\d.]+ into mug|book cuts|into table/);
+  });
+
+  it('a wheel through its deck and a car over the floor are told', async () => {
+    const r = await made({
+      parts: {
+        floor: { recipe: 'box 100 2 40 | at 0 -1 0' },
+        car: {
+          parts: { deck: { recipe: 'box 6 1 16 | at 0 3 0' }, wheel: { recipe: 'cyl 2 1 24 | rot 0 0 90', roll: 2, copies: { list: [[2.5, 2, 6], [-2.5, 2, -6]] } } },
+          path: { points: [[-30, 3, 0], [30, 3, 0]] },
+        },
+      },
+    });
+    expect(r.text).toMatch(/! car\.wheel cuts [\d.]+ into car\.deck/);
+    expect(r.text).toMatch(/! car floats 3 above floor/);
+  });
+});

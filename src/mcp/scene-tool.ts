@@ -11,6 +11,7 @@ import { MAX_PARTS } from '../engine/lib/recipe/check';
 import type { ModelPart, GraphDoc } from '../engine/types';
 import { addNode, buildParts, newBuild, type Measure } from './scene-build';
 import { checkRequest, isPlain, mergeChange, type SceneInput, type View } from './scene-request';
+import { overlapReport } from './scene-overlap';
 import { buildStage, framed, report, toScene, FIT as WORLD_FIT } from './scene-stage';
 import { between, measurePart, short, type PartMeasure } from '../engine/lib/recipe/measure';
 import type { EditMesh, V3 } from '../engine/lib/mesh-edit';
@@ -294,7 +295,8 @@ async function makeFull(ctx: ToolCtx, input: SceneInput, opts: SceneOptions): Pr
   if (!build.ok) return { ok: false, errors: build.errors };
   const moving = b.rides.size > 0 || !!input.camera?.move;
   const times = input.times?.length ? input.times.slice(0, 4) : moving ? [0, project.duration * 0.5, project.duration * 0.9] : [input.water || input.jelly ? 1.5 : 0];
-  const lines = report(b, tops, stage, width / height);
+  // (parts that float on the sea are moved by it and left out)
+  const lines = [...report(b, tops, stage, width / height), ...overlapReport(b, tops)];
   const scale = `1 scene unit = ${short(1 / stage.world.k)} of yours (longest framed side ${short(WORLD_FIT / stage.world.k)}).`;
   const text = [`OK: "${build.name}" is ready.`, ...lines, scale, `${build.graph.nodes.length} nodes. To change it: make_scene {"change":"last" or the saved path, ...only what differs}; null removes.`, ...build.warnings.filter((w) => !/is very (high|low) \(normal use/.test(w)).slice(0, 6).map((w) => `- ${w}`)];
   return { ok: true, build, text: text.join('\n'), time: times[0], times, request: input, linkText: `This link opens the editable graph in the RSMPS app:\n${build.link}\n` };
