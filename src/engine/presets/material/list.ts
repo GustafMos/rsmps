@@ -164,8 +164,36 @@ const BRICK = material({
   show: [colorShow('brick', 'Brick color'), colorShow('mortar', 'Mortar color'), { node: 'wall', param: 'gap', label: 'Mortar width', min: 0.02, max: 0.35 }, { node: 'wall', param: 'chips', label: 'Chipped edges' }, bumpShow('brick', 'Depth', 0.04, true), { node: 'wall', param: 'rows', label: 'Rows', min: 2, max: 32, advanced: true }],
 });
 
+// Big chunky bricks and thick leafy moss. The relief only grows outward (Height level = half the Bump height: the deepest mortar sits
+// on the shape), so the mortar notches show at the corners of a box too.
 const MOSSY = material({
-  id: 'mossy-brick', title: 'Mossy brick', keywords: ['moss', 'wall', 'masonry', 'mortar', 'overgrown', 'old', 'ruin', 'garden', 'damp', 'displacement'], description: 'An old brick wall with real depth: sunken mortar, chipped bricks and cushions of moss.', size: 1,
+  id: 'mossy-brick', title: 'Mossy brick', keywords: ['moss', 'wall', 'masonry', 'mortar', 'overgrown', 'ivy', 'old', 'ruin', 'garden', 'chunky', 'displacement'], description: 'Big uneven bricks with deep mortar joints under thick leafy moss.', size: 1 / 0.7,
+  nodes: [
+    tiles('wall', { layout: 'brick', columns: 3, rows: 8, gap: 0.12, bevel: 0.18, chips: 0.45, uneven: 0.55 }),
+    { id: 'tones', type: 'gradient-map', params: { palette: [[0.26, 0.09, 0.07], [0.45, 0.16, 0.09], [0.54, 0.25, 0.14], [0.33, 0.12, 0.09]] } },
+    { id: 'grit', type: 'texture-noise', params: { kind: 'soft', scale: 32, detail: 6, roughness: 0.8, contrast: 1.4, colorA: grey(0.62), colorB: WHITE } },
+    math('face', 'multiply'),
+    { id: 'mortar', type: 'texture-noise', params: { kind: 'soft', scale: 48, detail: 4, colorA: rgb(0.48, 0.45, 0.4), colorB: rgb(0.68, 0.65, 0.58) } },
+    { id: 'color', type: 'merge', params: { fit: 'stretch' } },
+    { id: 'joints', type: 'invert', params: {} },
+    mat('brick', { baseColor: WHITE, roughness: 0.85, bumpHeight: 0.08, heightMode: 'both', heightLevel: 0.04, reliefSlope: 78 }, 'Bricks'),
+    { id: 'leaves', type: 'texture-noise', params: { kind: 'billow', scale: 28, detail: 6, roughness: 0.7, contrast: 1.6, colorA: rgb(0.04, 0.09, 0.02), colorB: rgb(0.22, 0.31, 0.06), seed: 3 } },
+    { id: 'clumps', type: 'texture-noise', params: { kind: 'billow', scale: 20, detail: 6, roughness: 0.6, brightness: -0.02, seed: 3 } },
+    mat('moss', { baseColor: WHITE, roughness: 0.95, specularLevel: 0.2, sheen: 0.4, sheenTint: rgb(0.6, 0.8, 0.3), bumpHeight: 0.05, heightMode: 'both', heightLevel: 0.04, reliefSlope: 78 }, 'Moss'),
+    { id: 'patch', type: 'texture-noise', params: { kind: 'soft', scale: 3, detail: 7, roughness: 0.65, contrast: 3.5, brightness: -0.04, seed: 8 } },
+    mix('m', { heightBlend: 0.8 }),
+  ],
+  wires: [
+    'wall.random -> tones.image', 'tones.image -> face.image', 'grit.image -> face.b', 'face.image -> color.background', 'mortar.image -> color.foreground', 'wall.mask -> joints.image', 'joints.image -> color.mask',
+    'color.image -> brick.colorMap', 'wall.image -> brick.heightMap', 'leaves.image -> moss.colorMap', 'clumps.image -> moss.heightMap',
+    'brick.material -> m.a', 'moss.material -> m.b', 'patch.image -> m.mask',
+  ],
+  show: [{ node: 'tones', param: 'palette', label: 'Brick colors' }, colorShow('mortar', 'Mortar color', 'colorB'), colorShow('moss', 'Moss tint'), { node: 'patch', param: 'brightness', label: 'Moss', min: -0.3, max: 0.3, hint: 'Higher = more of it.' }, { node: 'wall', param: 'chips', label: 'Chipped edges', advanced: true }, bumpShow('brick', 'Depth', 0.1, true), { node: 'patch', param: 'seed', label: 'Moss shape', min: 0, max: 99, advanced: true }],
+  thumb: 1.3,
+});
+
+const MOSSY_WALL = material({
+  id: 'mossy-wall', title: 'Mossy wall', keywords: ['moss', 'wall', 'masonry', 'mortar', 'overgrown', 'old', 'ruin', 'garden', 'damp', 'displacement'], description: 'A calm old brick wall: small bricks, sunken mortar and soft cushions of moss.', size: 1,
   nodes: [
     tiles('wall', { layout: 'brick', columns: 4, rows: 12, gap: 0.13, bevel: 0.14, rounded: 0.12, chips: 0.6, uneven: 0.55, size: '1024' }),
     gradient('each', [rgb(0.45, 0.36, 0.38), rgb(1, 0.92, 0.86), rgb(0.62, 0.45, 0.42), rgb(0.9, 0.78, 0.62), rgb(0.55, 0.5, 0.5)]),
@@ -622,7 +650,7 @@ const PAPER = material({
 export const MATERIAL_PRESETS = [
   ...WOODS, PLY, PAINTED,
   LEATHER, SUEDE, ...CLOTHS, VELVET,
-  BRICK, MOSSY, PLASTER, CONCRETE, ASPHALT, WET, COBBLES, MARBLE, ROCK, SAND, GRASS, ROOF,
+  BRICK, MOSSY, MOSSY_WALL, PLASTER, CONCRETE, ASPHALT, WET, COBBLES, MARBLE, ROCK, SAND, GRASS, ROOF,
   BRUSHED, ...METALS, RUST, CARPAINT,
   ...CLEAR,
   GRIP, RUBBER, ...PLASTICS, CERAMIC, SKIN, WAX, PAPER,
