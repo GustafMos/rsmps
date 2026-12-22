@@ -17,7 +17,7 @@
  * from the ONNX export by Xenova on Hugging Face.
  */
 
-import { DEPTH_AI_MODEL } from '../engine/lib/depth-ai-bridge';
+import { DEPTH_AI_INPUT, DEPTH_AI_MODEL } from '../engine/lib/depth-ai-bridge';
 import { AI_MASK_MODEL } from '../engine/lib/ai-mask-bridge';
 import { STYLE_AI_MODEL } from '../engine/lib/style-ai-bridge';
 import { NEDO_MODEL } from '../engine/lib/cloth/neural/weights-bridge';
@@ -73,9 +73,9 @@ export const MODEL_CATALOGUE: readonly ModelEntry[] = [
     attribution: 'Depth Anything V2 Small © the Depth Anything authors, Apache-2.0',
     sourceUrl: 'https://huggingface.co/onnx-community/depth-anything-v2-small',
     homepage: 'https://huggingface.co/depth-anything/Depth-Anything-V2-Small',
-    inputMultiple: 14,
-    mean: [0.485, 0.456, 0.406],
-    std: [0.229, 0.224, 0.225],
+    inputMultiple: DEPTH_AI_INPUT.multiple,
+    mean: [...DEPTH_AI_INPUT.mean] as [number, number, number],
+    std: [...DEPTH_AI_INPUT.std] as [number, number, number],
   },
   {
     id: STYLE_AI_MODEL.encoder,
