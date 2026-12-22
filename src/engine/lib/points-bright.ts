@@ -17,7 +17,7 @@ export const BRIGHT_MAX = 600_000;
 export const pixelBrightness = (d: Uint8ClampedArray, s: number): number => ((0.2126 * d[s] + 0.7152 * d[s + 1] + 0.0722 * d[s + 2]) / 255) * (d[s + 3] / 255);
 
 export function brightPointsFromPixels(data: Uint8ClampedArray, width: number, height: number, step: number): PointsValue {
-  const st = Math.max(1, Math.round(step));
+  const st = Math.max(1, step);
   const unit = PICTURE_WIDTH / width;
   const cols = Math.ceil(width / st);
   const rows = Math.ceil(height / st);
@@ -27,8 +27,8 @@ export function brightPointsFromPixels(data: Uint8ClampedArray, width: number, h
   const uv: number[] = [];
   for (let r = 0; r < rows && P.length / 3 < BRIGHT_MAX; r++) {
     for (let c = 0; c < cols; c++) {
-      const cx = Math.min(width - 1, c * st + (st >> 1));
-      const cy = Math.min(height - 1, r * st + (st >> 1));
+      const cx = Math.min(width - 1, Math.floor(c * st + st / 2));
+      const cy = Math.min(height - 1, Math.floor(r * st + st / 2));
       const s = (cy * width + cx) * 4;
       if (data[s + 3] === 0) continue;
       const e = BRIGHT_FLOOR + BRIGHT_GAIN * pixelBrightness(data, s);

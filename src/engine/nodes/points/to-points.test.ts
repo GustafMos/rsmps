@@ -113,3 +113,29 @@ describe('to-points: where on picture', () => {
     for (let i = 0; i < pts.count; i++) expect(pts.P[i * 3 + 1]).toBeGreaterThan(top - 4 * unit);
   });
 });
+
+describe('to-points at a smaller preview size', () => {
+  it('Pixel spacing counts full-size pixels: a quarter-size preview makes the same points, so the dots look the same', { timeout: 180_000 }, async () => {
+    const t = await harness();
+    const base = graph([['s', 'shape', {}], ['p', 'to-points', { step: 10 }], ['d', 'draw-points', {}]], [['s', 'image', 'p', 'picture'], ['p', 'points', 'd', 'points']]);
+    const g = { ...base, project: { ...base.project, width: 640, height: 360 } };
+    const at = async (proxy: number) => ({
+      pts: (await t.evalGraph(g, 'p', { port: 'points', proxy })) as PointsValue,
+      px: await t.pixels((await t.evalGraph(g, 'd', { proxy })) as ImageValue),
+    });
+    const full = await at(1);
+    const small = await at(0.25);
+    expect(Math.abs(small.pts.count - full.pts.count) / full.pts.count).toBeLessThan(0.05);
+    // the full render scaled down (box filter) against the preview: coverage per pixel
+    let diff = 0;
+    let sum = 0;
+    for (let y = 0; y < small.px.height; y++)
+      for (let x = 0; x < small.px.width; x++) {
+        let a = 0;
+        for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) a += full.px.at(x * 4 + i, y * 4 + j)[3] / 16;
+        diff += Math.abs(a - small.px.at(x, y)[3]);
+        sum += a;
+      }
+    expect(diff / sum).toBeLessThan(0.6); // dots of a few pixels round differently; the old 4x wider spacing was far off
+  });
+});
