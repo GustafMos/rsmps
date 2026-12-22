@@ -385,13 +385,12 @@ const RUST = material({
 const CARPAINT = material({
   id: 'car-paint', title: 'Car paint', keywords: ['automotive', 'metallic', 'flakes', 'glossy', 'lacquer', 'vehicle', 'clear coat'], description: 'Metallic car paint: sparkling flakes under a mirror clear coat.', size: 0.18,
   nodes: [
-    noise('flakes', grey(0), grey(1), { kind: 'grain', size: '1024' }),
     noise('sparkle', rgb(0.3, 0.3, 0.3), WHITE, { kind: 'grain', size: '1024' }),
-    vary(0.12, 8),
-    mat('m', { baseColor: lin(0.5, 0.015, 0.02), metallic: 0.75, roughness: 0.38, coat: 1, coatRoughness: 0.02, bumpHeight: 0.0002 }),
+    vary(0.2, 256, { seed: 44, size: '1024', contrast: 3 }),
+    mat('m', { baseColor: lin(0.24, 0.004, 0.01), metallic: 0.85, roughness: 0.3, coat: 1, coatRoughness: 0.02 }),
   ],
-  wires: ['flakes.image -> m.heightMap', 'sparkle.image -> m.colorMap', 'rmap.image -> m.roughnessMap'],
-  show: [colorShow('m'), roughShow('m', 'Flake softness'), bumpShow('m', 'Flake sparkle', 0.0008), { node: 'm', param: 'coatRoughness', label: 'Coat roughness' }],
+  wires: ['sparkle.image -> m.colorMap', 'rmap.image -> m.roughnessMap'],
+  show: [colorShow('m'), roughShow('m', 'Flake softness'), { node: 'sparkle', param: 'contrast', label: 'Flake sparkle', min: 0, max: 3 }, { node: 'm', param: 'coatRoughness', label: 'Coat roughness' }],
   thumb: 0.16,
 });
 
@@ -472,15 +471,15 @@ const PLASTICS = [
 ];
 
 const CERAMIC = material({
-  id: 'ceramic', title: 'Ceramic', keywords: ['porcelain', 'glaze', 'pottery', 'mug', 'cup', 'plate', 'white'], description: 'Glazed ceramic: a wavy glass skin over speckled clay.', size: 0.4,
+  id: 'ceramic', title: 'Ceramic', keywords: ['porcelain', 'glaze', 'pottery', 'mug', 'cup', 'plate', 'white'], description: 'Glazed ceramic: a wavy blue glaze over speckled clay.', size: 0.4,
   nodes: [
     noise('dots', grey(0), grey(1), { kind: 'cells', scale: 30, detail: 2, seed: 4, size: '1024' }),
     levels('speck', { inBlack: 0.05, inWhite: 0.09, outBlack: 0.35 }),
-    noise('pool', rgb(0.88, 0.88, 0.86), WHITE, { scale: 3, detail: 5, contrast: 2, seed: 9 }),
+    noise('pool', rgb(0.55, 0.62, 0.66), WHITE, { scale: 3, detail: 5, contrast: 2.4, seed: 9 }),
     math('color', 'multiply'),
     noise('ripple', grey(0), grey(1), { scale: 5, detail: 2, seed: 33 }),
     vary(0.18, 4),
-    mat('m', { baseColor: lin(0.72, 0.69, 0.6), roughness: 0.07, ior: 1.5, bumpHeight: 0.002 }),
+    mat('m', { baseColor: lin(0.025, 0.12, 0.26), roughness: 0.05, ior: 1.5, bumpHeight: 0.002 }),
   ],
   wires: ['dots.image -> speck.image', 'speck.image -> color.image', 'pool.image -> color.b', 'color.image -> m.colorMap', 'ripple.image -> m.heightMap', 'rmap.image -> m.roughnessMap'],
   show: [colorShow('m'), roughShow('m'), { node: 'speck', param: 'inBlack', label: 'Speck size', min: 0, max: 0.085 }, bumpShow('m', 'Glaze waves', 0.008, true)],
@@ -510,7 +509,7 @@ const WAX = material({
     ...mottle(rgb(0.9, 0.85, 0.74), rgb(0.95, 0.93, 0.88), 3, { distortion: 0.6 }),
     noise('lumps', grey(0), grey(1), { scale: 5, detail: 4, distortion: 0.5, seed: 12 }),
     vary(0.16, 5),
-    mat('m', { baseColor: lin(0.72, 0.52, 0.25), roughness: 0.34, ior: 1.44, subsurface: 0.9, subsurfaceRadius: rgb(1, 0.75, 0.45), subsurfaceScale: 0.12, bumpHeight: 0.006 }),
+    mat('m', { baseColor: lin(0.75, 0.38, 0.07), roughness: 0.3, ior: 1.44, subsurface: 0.9, subsurfaceRadius: rgb(1, 0.75, 0.45), subsurfaceScale: 0.12, bumpHeight: 0.006 }),
   ],
   wires: [...MOTTLE, 'color.image -> m.colorMap', 'lumps.image -> m.heightMap', 'rmap.image -> m.roughnessMap'],
   show: [colorShow('m'), roughShow('m'), { node: 'm', param: 'subsurface', label: 'Translucency' }, bumpShow('m', 'Lumps', 0.02)],
