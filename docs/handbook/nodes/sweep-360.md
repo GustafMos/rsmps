@@ -9,6 +9,7 @@ Paints a live camera picture into a 360 panorama while you turn the phone.
 1. Wire the camera picture into Image.
 2. Wire Phone Motion Yaw, Pitch and Roll into the Yaw, Pitch and Roll settings (Phone Motion with Sensors from: This device).
 3. Turn slowly: the part in view is live and what you painted earlier stays.
+4. With Output: Look around, drag on the picture with the middle mouse button to look about. On a phone, press Orbit view first.
 
 ## Needs to be wired
 
@@ -40,6 +41,7 @@ Paints a live camera picture into a 360 panorama as you turn, like a photo spher
 ## Wires in
 
 - [Image](../wires/image.md) _(needed)_: A picture (one frame of a picture or video).
+- [Camera](../wires/camera.md) _(optional)_: A 3D camera: the point of view, field of view and what it carries with it.
 
 ## Wires out
 

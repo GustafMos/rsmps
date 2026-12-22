@@ -1,6 +1,9 @@
 import { defineNode } from '../../define';
 import { PANO_WGSL } from '../../lib/pano';
-import type { ImageValue } from '../../types';
+import { publishView } from '../../lib/live-view';
+import { LENS_NOTE, lookCamera, lookRays } from '../../lib/node-camera';
+import type { V3 } from '../../lib/gen-camera';
+import type { CameraValue, ImageValue } from '../../types';
 
 /**
  * Sweep 360: paints a live camera picture into a 2:1 panorama canvas at the direction the camera points, like a photo sphere.
@@ -56,11 +59,16 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 }
 
 /** What the viewer sees: the canvas seen as panorama, planet or a view, with the Empty look under unpainted areas. */
-function showWgsl(blur: boolean): string {
+function showWgsl(blur: boolean, wired: boolean): string {
   return /* wgsl */ `
 ${PANO_WGSL}
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
-  var d = panoView(uv, i32(u.mode));
+  ${
+    wired
+      ? `// the wired camera's direction (its position does not count: it stands in the middle of the sphere)
+  var d = normalize(u.camF + u.camR * (uv.x * 2.0 - 1.0) + u.camU * (1.0 - uv.y * 2.0));`
+      : 'var d = panoView(uv, i32(u.mode));'
+  }
   if (u.follow > 0.5) { d = rotY(rotX(rotZ(d, u.roll), u.pitch), u.yaw); }
   let lon = atan2(d.x, d.z);
   let lat = asin(clamp(d.y, -1.0, 1.0));
@@ -94,13 +102,18 @@ export default defineNode({
       'Wire the camera picture into Image.',
       'Wire Phone Motion Yaw, Pitch and Roll into the Yaw, Pitch and Roll settings (Phone Motion with Sensors from: This device).',
       'Turn slowly: the part in view is live and what you painted earlier stays.',
+      'With Output: Look around, drag on the picture with the middle mouse button to look about. On a phone, press Orbit view first.',
     ],
     needs: [
       { input: 'image', hint: 'The live camera picture.' },
     ],
     seeAlso: ['fake-360', 'phone-motion'],
   },
-  inputs: { image: { type: 'image', required: true, label: 'Image' } },
+  inputs: {
+    image: { type: 'image', required: true, label: 'Image' },
+    // only changes where the finished canvas is looked at from: wiring or moving it must not empty the canvas
+    camera: { type: 'camera', label: 'Camera', notInHistory: true, visibleIf: (p) => p.__advanced === true && p.output === 'look' },
+  },
   outputs: { image: { type: 'image', label: 'Image' } },
   usesPrevious: true,
   // Only the canvas size starts a new canvas. Toggling Paint, Mirror, Output etc. while sweeping must keep what was painted.
@@ -160,9 +173,10 @@ export default defineNode({
       hint: 'Follow phone looks at the canvas the way the phone points, with a wider view, so the live picture is seen surrounded by what was painted before.',
     },
     zoom: { type: 'number', default: 1, min: 0.25, max: 4, step: 0.01, label: 'Planet zoom', visibleIf: outputIs('planet') },
-    lookTurn: { advanced: true, type: 'number', default: 0, min: -180, max: 180, step: 0.5, unit: 'deg', label: 'Look turn', hint: 'Which way the look-around camera faces, left and right.', visibleIf: outputIs('look') },
-    lookTilt: { advanced: true, type: 'number', default: 0, min: -90, max: 90, step: 0.5, unit: 'deg', label: 'Look tilt', hint: 'Which way it faces, up and down.', visibleIf: outputIs('look') },
-    lookView: { advanced: true, type: 'number', default: 110, min: 20, max: 150, step: 0.5, unit: 'deg', label: 'Look view angle', hint: 'How wide the look-around view sees. For Follow phone use more than View angle to see the surroundings.', visibleIf: outputIs('look', 'follow') },
+    lookTurn: { advanced: true, type: 'number', default: 0, min: -180, max: 180, step: 0.5, unit: 'deg', label: 'Look turn', hint: 'Which way the look-around camera faces, left and right.', visibleIf: outputIs('look'), hideWhenWired: 'camera' },
+    lookTilt: { advanced: true, type: 'number', default: 0, min: -90, max: 90, step: 0.5, unit: 'deg', label: 'Look tilt', hint: 'Which way it faces, up and down.', visibleIf: outputIs('look'), hideWhenWired: 'camera' },
+    lookView: { advanced: true, type: 'number', default: 110, min: 20, max: 150, step: 0.5, unit: 'deg', label: 'Look view angle', hint: 'How wide the look-around view sees. For Follow phone use more than View angle to see the surroundings.', // not `hideWhenWired`: a wired camera replaces it in Look around only, Follow phone still uses it
+      visibleIf: (p) => p.output === 'follow' || (p.output === 'look' && !(p.__wired as string[] | undefined)?.includes('camera')) },
   },
   summary: (p) => `${p.view}° · ${p.paint} · ${p.output}`,
   render(ctx) {
@@ -264,6 +278,20 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       height = pic.height;
     }
     const follow = out === 'follow';
+    // only Look around has a camera: the panorama and the planet are flat maps, and Follow phone is steered by the phone
+    let wired: CameraValue | null = null;
+    let camUniforms: Record<string, V3> = {};
+    if (out === 'look') {
+      const own = lookCamera(p.lookTurn, p.lookTilt, p.lookView, width, height);
+      wired = ctx.in.camera as CameraValue | null;
+      // for the viewer's Orbit view only: where to start from
+      publishView(ctx.path, wired ? null : own, own.target);
+      if (wired) {
+        const rays = lookRays(wired, width, height);
+        if (rays.other) ctx.note(LENS_NOTE);
+        camUniforms = { camF: rays.forward, camR: rays.right, camU: rays.up };
+      }
+    }
     const image = gpu.pass({
       label: 'sweep-360 show',
       size: { width, height, unit: pic.unit * (height / pic.height) },
@@ -279,8 +307,9 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
         lookView: rad(p.lookView),
         lookTurn: follow ? 0 : rad(p.lookTurn),
         lookTilt: follow ? 0 : rad(p.lookTilt),
+        ...camUniforms,
       },
-      wgsl: showWgsl(!!fill),
+      wgsl: showWgsl(!!fill, !!wired),
     });
     if (fill) gpu.recycle(fill);
     return { image, carry: state } as never;

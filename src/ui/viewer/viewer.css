@@ -201,6 +201,8 @@
 .rs-viewer__dock .rs-orbit__long { display: none; }
 .rs-viewer__dock .rs-orbit__short { display: inline; }
 .rs-viewer__dock .rs-orbit__who { flex: none; order: 0; text-align: left; white-space: nowrap; }
+/* "all 3D" says nothing new on a phone, and without it the whole bar fits: Keep this view is on screen */
+.rs-viewer__dock .rs-orbit__who[data-all] { display: none; }
 .rs-viewer__dock .rs-b2d__movethis { min-height: 44px; }
 
 /* Stop Motion: Take picture and Auto shoot at the bottom of the viewer */
