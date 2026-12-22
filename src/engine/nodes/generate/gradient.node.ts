@@ -1,6 +1,7 @@
 import { defineNode } from '../../define';
 import { genPaletteTexture } from '../../lib/gen-common';
 import { BLEND_THROUGH_MODES, BLEND_THROUGH_PARAM, PICTURE_FIT_PARAM, STOP_PICTURE_MAX, STOP_SOCKETS, stopPictureInputs, stopPlan, stopSummaryNote } from '../../lib/stop-pictures';
+import { rateClock, rateTurns, rateText } from '../../lib/rate-clock';
 
 const KINDS = { linear: 0, radial: 1, angular: 2, diamond: 3 } as const;
 const REPEATS = { clamp: 0, repeat: 1, mirror: 2 } as const;
@@ -87,13 +88,13 @@ export default defineNode({
   },
   summary: (p, wired) => {
     const note = stopSummaryNote(p.colors, wired);
-    return `${p.kind} · ${p.colors.length} stops${p.animate !== 'none' ? ` · ${p.animate} x${p.cycles}` : ''}${note ? ` · ${note}` : ''}`;
+    return `${p.kind} · ${p.colors.length} stops${p.animate !== 'none' ? ` · ${p.animate} ${rateText(p, 'cycles', (v) => `x${v}`)}` : ''}${note ? ` · ${note}` : ''}`;
   },
   render(ctx) {
     const p = ctx.params;
     const size = ctx.in.size ?? ctx.canvas;
     const animated = p.animate !== 'none' && p.cycles !== 0;
-    const phase = animated ? ctx.time.phase : 0;
+    const turns = animated ? rateTurns(rateClock(ctx.time, p, 'cycles')) : 0;
     const pal = genPaletteTexture(ctx.gpu, p.colors);
     const plan = stopPlan(p.colors, ctx.in, ctx.gpu, size, p.pictureFit);
     const image = ctx.gpu.pass({
@@ -106,8 +107,8 @@ export default defineNode({
         kind: KINDS[p.kind as keyof typeof KINDS] ?? 0,
         rep: REPEATS[p.repeat as keyof typeof REPEATS] ?? 0,
         // rotate: whole turns per loop; scroll: whole gradient lengths per loop
-        angle: p.angle + (p.animate === 'rotate' ? phase * 360 * p.cycles : 0),
-        scroll: p.animate === 'scroll' ? phase * p.cycles : 0,
+        angle: p.angle + (p.animate === 'rotate' ? turns * 360 : 0),
+        scroll: p.animate === 'scroll' ? turns : 0,
         center: p.center,
         scale: Math.max(0.01, p.scale),
       },

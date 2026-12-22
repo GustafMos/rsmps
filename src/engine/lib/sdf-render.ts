@@ -9,7 +9,7 @@
  * transform around the tree (`sceneMove`), so a scene wired into another carries it.
  */
 import { applyCameraLight, aaPlan, BOX_BOUNDS_WGSL, build3dShader, cameraUniforms, checkFrame, groundOn, groundUniforms, lightVector, marchUniforms, resolveCamera, run3d, type GroundP, type LightP, type XformP } from './gen-3d';
-import { spunRotation } from './gen-common';
+import { spunRotation, type SpinPhase } from './gen-common';
 import { materialKey, materialShadowFactor, materialTextures, materialUniforms } from './gen-material';
 import { SDF2D_WGSL } from './gen-sdf2d';
 import { materialShadeWgsl, preparePicture, SD_CALL, SD_FUNCS, SD_OPS_WGSL, TO_LOCAL_WGSL } from './sdf-prims';
@@ -183,7 +183,7 @@ fn surf(pw: vec3f, nw: vec3f, rd: vec3f) -> vec3f {
  * The scene wrapped in its own Move / Rotate / Size: what the SDF Scene node outputs on its `sdf` socket. `matrix` is the (spun) rotation.
  * A scene with nothing in it stays empty.
  */
-export function sceneMove(id: string, value: SdfValue, p: Pick<XformP, 'posX' | 'posY' | 'posZ' | 'objectScale' | 'rotX' | 'rotY' | 'rotZ' | 'spinX' | 'spinY' | 'spinZ' | 'spinAround'>, phase: number): SdfValue {
+export function sceneMove(id: string, value: SdfValue, p: Pick<XformP, 'posX' | 'posY' | 'posZ' | 'objectScale' | 'rotX' | 'rotY' | 'rotZ' | 'spinX' | 'spinY' | 'spinZ' | 'spinAround'>, phase: SpinPhase): SdfValue {
   if (!value.root) return value;
   const R = spunRotation(p, phase);
   const spinning = p.spinX !== 0 || p.spinY !== 0 || p.spinZ !== 0;
@@ -197,8 +197,8 @@ export interface SdfRenderInput {
   size: { width: number; height: number; unit?: number };
   camera: CameraValue | null;
   material: MaterialValue | null;
-  /** Clock phase 0..1 (only read when the scene spins). */
-  phase: number;
+  /** Clock phase 0..1 (only read when the scene spins), or one position per axis (`spinPhase`). */
+  phase: SpinPhase;
   wantDepth: boolean;
   /** Export or a paused full-size frame (ctx.quality 'final' at proxy 1): the Anti-aliasing setting may then spend more rays. */
   fullQuality?: boolean;

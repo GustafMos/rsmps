@@ -4,6 +4,7 @@ import { loopFrame } from '../../lib/fx-util';
 import { markAdvanced } from '../../lib/advanced';
 import { colorSources } from '../../lib/color-source';
 import { SPECK_PARAMS, SPECKS_WGSL, speckUniforms, type SpeckParamValues } from '../../lib/specks';
+import { rateClock, rateTurns } from '../../lib/rate-clock';
 
 /** Parameter bundles for the look presets. A preset overrides the controls it lists; choose Custom to use them all as set. */
 const PRESETS: Record<string, Record<string, number | string>> = {
@@ -79,7 +80,7 @@ export default defineNode({
     tearing: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Tearing', group: 'Sync' },
     tearPos: { advanced: true, type: 'number', default: 0.35, min: 0, max: 1, step: 0.01, unit: 'norm', label: 'Tear position', group: 'Sync', visibleIf: (p) => (p.tearing as number) > 0 },
     rollOffset: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.005, unit: 'norm', label: 'Hold offset', group: 'Sync' },
-    rollCycles: { advanced: true, type: 'number', default: 0, min: 0, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Vertical roll', group: 'Sync', hint: 'Whole rolls per loop. 0 = steady picture.' },
+    rollCycles: { advanced: true, type: 'number', default: 0, min: 0, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Vertical roll', group: 'Sync', hint: 'Rolls per loop (whole) or per second. 0 = steady picture.' },
     seed: { advanced: true, type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Seed' },
   },
   summary: (p) => (p.preset !== 'custom' ? p.preset : `composite ${Math.round(p.composite * 100)}%`),
@@ -188,7 +189,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       p.ghost > 0 || p.noise > 0 || p.colorNoise > 0 || p.jitter > 0 || p.wobble > 0 || p.tracking > 0 || p.headSwitch > 0 || p.dropouts > 0 || p.wrinkle > 0 || p.tearing > 0 || p.rollCycles > 0 || p.rollOffset > 0;
     if (needs) {
       const phase = animate ? ctx.time.phase : 0;
-      const roll = (p.rollOffset as number) + (animate ? phase * Math.round(p.rollCycles as number) : 0);
+      const turns = (key: string) => (animate ? rateTurns(rateClock(ctx.time, p, key)) : 0);
+      const roll = (p.rollOffset as number) + turns('rollCycles');
       const cs = colorSources(ctx, ['speckColor', 'speckColor2']);
       current = gpu.pass({
         label: 'analog-tape',
@@ -203,9 +205,9 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
           jitter: p.jitter,
           wobble: p.wobble,
           wobbleScale: Math.max(8, src.height * 0.18),
-          wobblePhase: animate ? ctx.time.phase * Math.PI * 2 * Math.round(p.wobbleCycles as number) : 0,
+          wobblePhase: turns('wobbleCycles') * Math.PI * 2,
           tracking: p.tracking,
-          trackPos: ((p.trackPos as number) + (animate ? ctx.time.phase * Math.round(p.trackCycles as number) : 0)) % 1,
+          trackPos: ((p.trackPos as number) + turns('trackCycles')) % 1,
           head: p.headSwitch,
           dropouts: p.dropouts,
           wrinkle: p.wrinkle,

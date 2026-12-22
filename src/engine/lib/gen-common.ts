@@ -1,7 +1,8 @@
 /**
  * Shared helpers for the generator nodes (src/engine/nodes/generate).
  */
-import type { NodeGpu } from '../types';
+import type { NodeGpu, TimeInfo } from '../types';
+import { isPerSecond } from './rate-clock';
 
 /** Colour stops → a tiny lookup texture (one texel per stop). Always at least two stops. */
 export function genPaletteTexture(
@@ -96,16 +97,28 @@ export const SPIN_AROUND_PARAM = {
   hint: "Own axes: the object spins about itself however it is tilted, like a tilted record turning on its spindle. Scene's axes: it spins about the upright and level directions of the scene, so a tilted object wobbles round.",
 } as const;
 
+/** Where the spin is: the loop phase, or one position per axis (x, y, z) when some axis is counted per second. */
+export type SpinPhase = number | readonly [number, number, number];
+
+/** The `SpinPhase` of these settings at this moment (`spin * phase` = turns on every axis, however each one is counted). */
+export function spinPhase(time: Pick<TimeInfo, 'phase'> & Partial<Pick<TimeInfo, 'seconds' | 'loopSeconds' | 'loop'>>, p: object): SpinPhase {
+  const keys = ['spinX', 'spinY', 'spinZ'] as const;
+  if (!keys.some((k) => isPerSecond(p, k))) return time.phase;
+  // per second the position is in seconds, so spin x position needs no loop length
+  return keys.map((k) => (isPerSecond(p, k) ? (time.seconds ?? 0) : time.phase)) as unknown as [number, number, number];
+}
+
 /**
  * The object's rotation at `phase` (0..1 of the loop): its set rotation plus its spin.
  * Around its OWN axes the spin happens first, in the object's own frame, and the set rotation then tilts the spinning
  * object as a whole: R = R(rot) * R(spin). Around the SCENE's axes the spin angles are simply added to the set angles,
  * which is how it always worked.
  */
-export function spunRotation(p: { rotX: number; rotY: number; rotZ: number; spinX: number; spinY: number; spinZ: number; spinAround?: unknown }, phase: number): Mat3 {
-  if (p.spinAround !== 'own') return rotationZYX(p.rotX + 360 * p.spinX * phase, p.rotY + 360 * p.spinY * phase, p.rotZ + 360 * p.spinZ * phase);
+export function spunRotation(p: { rotX: number; rotY: number; rotZ: number; spinX: number; spinY: number; spinZ: number; spinAround?: unknown }, phase: SpinPhase): Mat3 {
+  const [px, py, pz] = typeof phase === 'number' ? [phase, phase, phase] : phase;
+  if (p.spinAround !== 'own') return rotationZYX(p.rotX + 360 * p.spinX * px, p.rotY + 360 * p.spinY * py, p.rotZ + 360 * p.spinZ * pz);
   if (p.spinX === 0 && p.spinY === 0 && p.spinZ === 0) return rotationZYX(p.rotX, p.rotY, p.rotZ);
-  return mulMat3(rotationZYX(p.rotX, p.rotY, p.rotZ), rotationZYX(360 * p.spinX * phase, 360 * p.spinY * phase, 360 * p.spinZ * phase));
+  return mulMat3(rotationZYX(p.rotX, p.rotY, p.rotZ), rotationZYX(360 * p.spinX * px, 360 * p.spinY * py, 360 * p.spinZ * pz));
 }
 
 /** `[r,g,b,a]` straight colour → premultiplied-ready vec4 array (just a copy; shaders premul themselves). */

@@ -4,6 +4,7 @@ import { sceneToFrame } from '../../lib/path';
 import { MAX_GPU_POINTS, pointsTexture, thin } from '../../lib/path-gpu';
 import { buildTextStrip, textStart } from '../../lib/path-text';
 import type { PathValue } from '../../types';
+import { rateClock, rateText } from '../../lib/rate-clock';
 
 const SIDES = [
   { value: 'above', label: 'Above the line' },
@@ -47,14 +48,14 @@ export default defineNode({
     spacing: { type: 'number', default: 0, min: -20, max: 200, softMax: 40, step: 0.5, unit: 'px', label: 'Letter spacing', hint: 'Extra gap between letters. Negative squeezes them together.' },
     side: { type: 'enum', default: 'above', options: SIDES, label: 'Sits', hint: 'Which side of the line the letters stand on.' },
     offset: { type: 'number', default: 0, min: 0, max: 1, step: 0.001, label: 'Slide', hint: 'Moves the text along the path. On a loop, 1 = once round. On a line, 0 = starts at the beginning, 1 = ends at the end. Wire a number to animate it.' },
-    laps: { type: 'number', default: 0, min: 0, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Laps per loop', hint: 'The text travels along the path by itself, this many times per loop (whole numbers: the loop closes exactly). 0 = it stays put. A line goes there and back.' },
+    laps: { type: 'number', default: 0, min: 0, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Laps', aka: ['Laps per loop'], hint: 'The text travels along the path by itself, this many times per loop (whole numbers: the loop closes exactly) or per second. 0 = it stays put. A line goes there and back.' },
     weight: { type: 'number', default: 700, min: 100, max: 900, step: 100, integer: true, label: 'Weight', advanced: true, hint: '400 = regular, 700 = bold.' },
     italic: { type: 'bool', default: false, label: 'Italic', advanced: true },
   },
   summary: (p, wired) => {
     if (!wired?.has('path')) return 'Wire a path into Path';
     const t = p.text.trim();
-    return `“${t.length > 22 ? `${t.slice(0, 22)}…` : t}” · ${p.side === 'on' ? 'on the line' : `${p.side} the line`}${p.laps > 0 ? ` · scrolls ${p.laps}x per loop` : ''}`;
+    return `“${t.length > 22 ? `${t.slice(0, 22)}…` : t}” · ${p.side === 'on' ? 'on the line' : `${p.side} the line`}${p.laps > 0 ? ` · scrolls ${rateText(p, 'laps', (v) => `${v}x per loop`)}` : ''}`;
   },
   render(ctx) {
     const p = ctx.params;
@@ -78,7 +79,8 @@ export default defineNode({
     }
     const pathLen = cum[segs][0];
     if (pathLen <= 0) return { image: blank() };
-    const startS = textStart({ offset: p.offset, laps: p.laps, phase: p.laps > 0 ? ctx.time.phase : 0, closed: path.closed, pathLen, textLen: strip.length });
+    const travel = p.laps > 0 ? rateClock(ctx.time, p, 'laps') : null;
+    const startS = textStart({ offset: p.offset, laps: travel?.cycles ?? 0, phase: travel?.phase ?? 0, closed: path.closed, pathLen, textLen: strip.length });
     const fs = Math.max(1, p.fontSize);
     // the row of the strip that stands on the path: the letters' baseline sits a little off the line (above), centred (on) or hangs below it
     const base = strip.height / 2 + (p.side === 'above' ? 0.2 * fs : p.side === 'below' ? -0.58 * fs : 0);

@@ -1,9 +1,9 @@
 import { cameraBasis, PROJECTION_ID, simpleCamera } from './gen-camera';
-import { spunRotation, rgba, rotationZYX } from './gen-common';
+import { spunRotation, rgba, rotationZYX, spinPhase } from './gen-common';
 import { ModelError, type ParsedModel } from './gen-model';
 import { parseModelBytes } from './gen-model-load';
 import { PRELUDE } from '../gpu/prelude';
-import { deformUniforms, type DeformFeat, type DeformP, deformFeatures } from './gen-deform';
+import { deformPhase, deformUniforms, type DeformFeat, type DeformP, deformFeatures } from './gen-deform';
 import { materialKey, materialRasterData, materialRasterGroup, materialRasterLayout, materialRasterWgsl, MATERIAL_RASTER_BYTES } from './gen-material';
 import { cameraUniforms, FRAME_WGSL, groundUniforms, pivotedPos, RAY_WGSL, type GroundP } from './gen-3d';
 import { skyToDisplay } from './sky';
@@ -951,7 +951,7 @@ export interface ModelPlacement {
  */
 export function modelPlacement(bounds: ParsedModel['bounds'], p: ModelPlaceParams, time: Pick<TimeInfo, 'phase'>): ModelPlacement {
   const spinning = p.spinX !== 0 || p.spinY !== 0 || p.spinZ !== 0;
-  const phase = spinning ? time.phase : 0;
+  const phase = spinning ? spinPhase(time, p) : 0;
   const R = spunRotation(p, phase);
   const pe = pivotedPos(p, R);
   const { min, max } = bounds;
@@ -1160,7 +1160,7 @@ function deformFrame(deform: { p: DeformP; map: ImageValue | null } | null, p: M
   for (const k of Object.keys(f) as (keyof DeformFeat)[]) if (f[k]) flags |= FLAG[k];
   if (flags === 0 || (flags & ~(FLAG.lowfi | FLAG.cyl)) === 0) flags &= FLAG.lowfi; // low-fi alone only snaps the screen grid
   const animated = (deform.p.dNoise !== 0 && deform.p.dNoiseCycles > 0) || (deform.p.dExplode !== 0 && deform.p.dExplodeCycles > 0);
-  const du = deformUniforms(deform.p, animated ? ctx.time.phase : 0) as Record<string, number[]>;
+  const du = deformUniforms(deform.p, animated ? deformPhase(ctx.time, deform.p) : 0) as Record<string, number[]>;
   const geo = flags & ~FLAG.lowfi & ~FLAG.cyl ? flags : 0;
   const dfC = [...du.dfC];
   dfC[3] = f.lowfi ? Math.round(deform.p.dLowFi) * 4 : 0;

@@ -1,6 +1,7 @@
 import { defineNode } from '../../define';
 import { assertTextureSize } from '../../lib/pixel-gpu';
 import type { ImageValue } from '../../types';
+import { rateClock, rateTurns } from '../../lib/rate-clock';
 
 const KEYS = ['brightness', 'hue', 'saturation', 'red', 'green', 'blue'];
 const SPANS = ['brightness', 'edges', 'random', 'mask'];
@@ -100,7 +101,7 @@ export default defineNode({
       visibleIf: (p) => p.mode === 'sort',
     },
     reverse: { type: 'bool', default: false, label: 'Reverse order', group: 'Order', visibleIf: (p) => p.mode === 'sort' },
-    sweepCycles: { advanced: true, type: 'number', default: 0, min: 0, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Sweep window', group: 'Animation', hint: 'The brightness window slides up and down this many times per loop. 0 = still.', visibleIf: (p) => p.spans === 'brightness' },
+    sweepCycles: { advanced: true, type: 'number', default: 0, min: 0, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Sweep window', group: 'Animation', hint: 'How many times the brightness window slides up and down, per loop or per second. 0 = still.', visibleIf: (p) => p.spans === 'brightness' },
     sweepAmount: { advanced: true, type: 'number', default: 0.3, min: 0, max: 0.6, step: 0.01, label: 'Sweep distance', group: 'Animation', visibleIf: (p) => p.spans === 'brightness' && (p.sweepCycles as number) > 0 },
   },
   summary: (p) => `${p.mode} · ${p.spans}${p.angle ? ` · ${p.angle}°` : ''}`,
@@ -111,7 +112,7 @@ export default defineNode({
     const tilt = p.angle !== 0;
     const rad = (p.angle * Math.PI) / 180;
     const vertical = p.direction === 'vertical';
-    const sweep = p.spans === 'brightness' && p.sweepCycles > 0 ? p.sweepAmount * Math.cos(ctx.time.phase * Math.PI * 2 * Math.round(p.sweepCycles)) : 0;
+    const sweep = p.spans === 'brightness' && p.sweepCycles > 0 ? p.sweepAmount * Math.cos(rateTurns(rateClock(ctx.time, p, 'sweepCycles')) * Math.PI * 2) : 0;
     const low = Math.max(0, Math.min(1, p.low + sweep));
     const high = Math.max(low, Math.min(1, p.high + sweep));
 

@@ -1,6 +1,7 @@
 import { defineNode } from '../../define';
 import { colorSources } from '../../lib/color-source';
 import { gaussianBlur } from '../filter/blur.node';
+import { rateClock, rateTurns } from '../../lib/rate-clock';
 
 export default defineNode({
   id: 'contour-lines',
@@ -41,7 +42,7 @@ export default defineNode({
     count: { type: 'number', default: 12, min: 1, max: 200, softMax: 60, step: 1, integer: true, label: 'Number of levels', group: 'Lines' },
     thickness: { type: 'number', default: 1.6, min: 0.3, max: 30, softMax: 10, step: 0.1, unit: 'px', label: 'Line thickness', group: 'Lines' },
     offset: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Level offset', group: 'Lines' },
-    cycles: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Lines travel', group: 'Lines', hint: 'Whole level spacings the lines move in one loop. 0 = still.' },
+    cycles: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Lines travel', group: 'Lines', hint: 'Level spacings the lines move: per loop (whole) or per second. 0 = still.' },
     wobble: { advanced: true, type: 'number', default: 0, min: 0, max: 100, softMax: 40, step: 0.5, unit: 'px', label: 'Wobble', group: 'Wobble' },
     wobbleScale: { advanced: true, type: 'number', default: 60, min: 4, max: 600, step: 1, unit: 'px', label: 'Wobble size', group: 'Wobble', visibleIf: (p) => (p.wobble as number) > 0 },
     wobbleEvolution: { advanced: true, type: 'number', default: 0, min: 0, max: 8, step: 0.1, label: 'Wobble evolution', group: 'Wobble', hint: '0 = frozen wobble.', visibleIf: (p) => (p.wobble as number) > 0 },
@@ -100,7 +101,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       uniforms: {
         count: p.count,
         half: p.thickness / 2,
-        offset: p.offset - (p.cycles !== 0 ? phase * Math.round(p.cycles) : 0),
+        offset: p.offset - (p.cycles !== 0 ? rateTurns(rateClock(ctx.time, p, 'cycles')) : 0),
         wob: p.wobble,
         wscale: p.wobbleScale,
         wphase: phase,

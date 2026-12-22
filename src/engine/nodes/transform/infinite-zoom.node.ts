@@ -4,6 +4,7 @@ import { COPY_COMMON_WGSL, rad } from '../../lib/copy-wgsl';
 import { genPaletteTexture } from '../../lib/gen-common';
 import { pullSliceFrames, SLICE_GROUP } from '../../lib/time-slices';
 import { closeSequence, closingDrift, closingTurns, snapNote, stretchedStep, stretchedTurns, wholeCycles } from '../../lib/loop-snap';
+import { isPerSecond, rateClock, rateText } from '../../lib/rate-clock';
 
 /**
  * Infinite Zoom (Droste): the picture holds a smaller copy of itself, which holds a smaller copy, forever, and the camera falls in.
@@ -201,7 +202,7 @@ export default defineNode({
     rotatePerLevel: { type: 'number', default: 0, min: -180, max: 180, step: 0.5, unit: 'deg', label: 'Turn per level', hint: 'Each nested copy is turned by this much (clockwise).' },
     levels: { type: 'number', default: 8, min: 0, max: MAX_LEVELS, softMax: 24, step: 1, integer: true, label: 'Levels shown', hint: 'How many nested copies are visible. More only costs time where the copies are still large and see-through.' },
     delay: { type: 'number', perFrame: 'count', default: 0, min: 0, max: 30, step: 1, integer: true, label: 'Delay per level', hint: 'Each copy shows the picture from this many frames earlier than the one in front, so a moving picture leaves a receding trail of its past. 0 = all copies show the same moment. At most 64 frames back in total, so a tall stack with a big delay is cut down.' },
-    speed: { type: 'number', default: 0, min: -8, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Levels per loop', hint: 'Whole levels traveled each loop; 0 = still. Positive falls in.' },
+    speed: { type: 'number', default: 0, min: -8, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Zoom speed', aka: ['Levels per loop'], hint: 'Levels traveled per loop (whole) or per second; 0 = still. Positive falls in.' },
     spiral: { type: 'number', default: 0, min: -4, max: 4, step: 0.05, label: 'Spiral twist', hint: 'Twists the picture continuously with depth (log-polar). 1 = a full extra turn per level.' },
     dissolve: { type: 'number', default: 0.25, min: 0.02, max: 1, step: 0.01, label: 'Outer dissolve', hint: 'How much of a level’s travel the outermost copy takes to dissolve as it leaves the frame (keeps the loop clean for any picture).', group: 'Depth' },
     fade: { type: 'number', default: 0, min: 0, max: 0.9, step: 0.01, label: 'Fade per level', hint: 'Share of opacity lost at each level of depth.', group: 'Depth' },
@@ -245,9 +246,9 @@ export default defineNode({
     hueStep: { advanced: true, type: 'number', default: 0, min: -180, max: 180, step: 0.5, unit: 'deg', label: 'Hue step', hint: 'Hue shift per level.', group: 'Color' },
   },
   summary: (p, _wired, clock) => {
-    const z = zoomLoop(p, clock);
+    const z = zoomLoop(p, isPerSecond(p, 'speed') ? undefined : clock);
     const dl = effectiveDelay(p.delay, p.levels);
-    return `${p.levels} levels · ×${p.scale}${dl ? ` · ${dl} frame${dl === 1 ? '' : 's'} older per level${dl < p.delay ? ' (cut to fit 64)' : ''}` : ''}${z.travel ? ` · ${z.travel > 0 ? 'falling' : 'rising'} ${Math.abs(z.travel)}/loop` : ''}${z.notes.length ? ` · ${z.notes.join(', ')}` : ''}`;
+    return `${p.levels} levels · ×${p.scale}${dl ? ` · ${dl} frame${dl === 1 ? '' : 's'} older per level${dl < p.delay ? ' (cut to fit 64)' : ''}` : ''}${z.travel ? ` · ${z.travel > 0 ? 'falling' : 'rising'} ${rateText({ ...p, speed: Math.abs(z.travel) }, 'speed', (v) => `${v}/loop`)}` : ''}${z.notes.length ? ` · ${z.notes.join(', ')}` : ''}`;
   },
   async render(ctx) {
     const p = ctx.params;
@@ -272,11 +273,14 @@ export default defineNode({
     const spiral = p.spiral * fade01(Math.abs(lnS));
     const usePal = p.recolor !== 'off';
     const pal = usePal ? genPaletteTexture(ctx.gpu, p.palette as [number, number, number][]) : null;
-    const z = p.speed !== 0 ? zoomLoop(p, { loop: ctx.time.loop }) : zoomLoop(p, undefined);
-    const phase = p.speed !== 0 ? ctx.time.phase : 0;
+    const fall = p.speed !== 0 ? rateClock(ctx.time, p, 'speed') : null;
+    const z = fall ? zoomLoop({ ...p, speed: fall.cycles }, { loop: fall.loop }) : zoomLoop(p, undefined);
+    const phase = fall?.phase ?? 0;
     const t = z.travel !== 0 ? z.travel * phase : 0;
-    const k0 = z.loop ? Math.floor(t) - 1 : 0;
-    const kEnd = z.loop ? p.levels + 1 + t : p.levels + 1;
+    // per second the fall runs on for ever, so every visible depth is drawn like in a loop
+    const everyDepth = z.loop || (!!fall && isPerSecond(p, 'speed'));
+    const k0 = everyDepth ? Math.floor(t) - 1 : 0;
+    const kEnd = everyDepth ? p.levels + 1 + t : p.levels + 1;
     const base = {
       srcSize: S,
       fixedPt,

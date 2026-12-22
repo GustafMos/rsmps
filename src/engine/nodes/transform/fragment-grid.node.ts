@@ -1,6 +1,7 @@
 import { defineNode } from '../../define';
 import { rad } from '../../lib/copy-wgsl';
 import { EDGE_WGSL } from '../../lib/util-wgsl';
+import { rateClock, rateTurns } from '../../lib/rate-clock';
 
 const EDGES = { square: 0, saw: 1, triangles: 2 } as const;
 const OUTSIDE = { repeat: 2, mirror: 3, clear: 0 } as const;
@@ -50,7 +51,7 @@ export default defineNode({
       ],
     },
     random: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Random motion', hint: 'How much every tile is nudged and turned on its own. 0 = none.' },
-    speed: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Speed', hint: 'Whole wobbles per loop; 0 = still.' },
+    speed: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Speed', hint: 'Wobbles per loop (whole) or per second; 0 = still.' },
     material: {
       type: 'enum',
       default: 'flat',
@@ -87,7 +88,7 @@ export default defineNode({
     const p = ctx.params;
     const src = ctx.in.image;
     const animated = p.speed !== 0;
-    const phase = animated ? ctx.time.phase : 0;
+    const turns = animated ? rateTurns(rateClock(ctx.time, p, 'speed')) : 0;
     const image = ctx.gpu.pass({
       label: 'fragment-grid',
       size: src,
@@ -102,7 +103,7 @@ export default defineNode({
         edges: EDGES[p.edges as keyof typeof EDGES] ?? 1,
         // Speed alone sways the tiles gently, so it does something even with Random motion at 0
         amount: p.random > 0 ? p.random : animated ? 0.12 : 0,
-        theta: Math.PI * 2 * p.speed * phase,
+        theta: Math.PI * 2 * turns,
         seed: Math.round(p.seed),
         ctr: [p.centre[0] * src.width, p.centre[1] * src.height],
         glass: p.material === 'glass' ? 1 : 0,
