@@ -9,12 +9,18 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 - **Tear Apart takes a Camera**, and Orbit view works on it. "Follow the pieces" turns the old backing-away view on.
 - **Freeze into Points has a View from input:** wire a 3D Camera there to look at the frozen points from another side.
 - **Forget button for your relay.** Screen Wall and Crowd Cameras now show your relay address at the top of their panel with a Forget button (before, it was only in Settings). If phones or screens are connected, it asks first. It replaces the "Use this computer instead" link in the desktop app.
+- **Auto level on the Oscilloscope.** A quiet phone microphone draws as big a wave as a song. On for new Oscilloscopes and in the Scope Waterfall template; saved projects keep their look.
 
 ### Changed
+- Fragment Grid's Glass tiles are panes of beveled glass: sharp ground edges that bend the picture and split its colors a little, light at the top left, shade at the bottom right, a reflection across the middle. The glass also shows over see-through parts. It looked like soft gradients before.
+- Infinite Zoom with a Delay per level does far less work for the same picture (about 4 times faster in a browser drawing in software), which is what held back the Scope Waterfall.
 - Tear Apart's view now stands still while the pieces come apart. Strands and pieces can leave the picture.
 - Without a Shot camera, frozen points stand in the middle of the room facing the camera, so a normal 3D Camera sees them. The Camera input is now called Shot camera.
 
 ### Fixed
+- The Speed panel on a phone starts as one small line at the bottom of the view, opens to a small panel, and can be moved and resized (it covered the whole view). On a computer it can be resized too.
+- Mesh Warp with Proportional Edit: a long pull pushes only the points in its way. The rest of the picture stays in place instead of sliding off the viewer.
+- Fluid 2D hides Color while a Color ramp or flame colors replace it (changing it did nothing).
 - Orbit view turns around frozen points instead of catching them again from the new side, and starts from the view you already see on Draw Points, Freeze into Points and Tear Apart.
 - Color curves, Curve Remap and the Rearrange Pixels speed curve no longer show a playhead or frame numbers: the bottom line is the input value (or the color wheel).
 - The chosen segment type in the curve editor is readable again (it was white on white).

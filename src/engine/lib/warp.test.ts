@@ -178,6 +178,31 @@ describe('pushMove (force pull with Proportional Edit)', () => {
       expect(near(out[1][1], [start[1][1][0] + d[0], start[1][1][1] + d[1]])).toBe(true);
       expect(out[1][2][0]).toBeGreaterThan(displaced(d)[1][2][0]); // the neighbour was pushed further along
     });
+    it(`only the points ahead are pushed: the far side of the picture stays (${tag})`, () => {
+      const m = regularMesh(4, 4);
+      const w = m.flat().map((_, i) => (i === 5 ? 1 : 0)); // Proportional Edit with a small radius: nobody else follows
+      for (const d of [[0.6, 0], [0.6, 0.1], [0.3, 0.35], [-0.5, 0], [0, 0.7]] as Pt[]) {
+        const out = pushMove(m, 5, d, w, smooth, { radius: 0.25, aspect: 9 / 16 });
+        expect(meshFolds(out, smooth)).toBe(false);
+        expect(near(out[1][1], [m[1][1][0] + d[0], m[1][1][1] + d[1]])).toBe(true);
+        out.flat().forEach((p, i) => {
+          const f = m.flat()[i];
+          const ahead = (f[0] - m[1][1][0]) * d[0] + (f[1] - m[1][1][1]) * d[1] * (9 / 16) ** 2;
+          if (i !== 5 && ahead <= 0) expect(p).toEqual(f);
+        });
+      }
+    });
+    it(`a pull that cannot go on stops instead of jumping (${tag})`, () => {
+      const m = regularMesh(4, 4);
+      const w = m.flat().map((_, i) => (i === 5 ? 1 : 0));
+      let last = m[1][1][0];
+      for (let x = 0.1; x < 2; x += 0.1) {
+        const out = pushMove(m, 5, [x, 0], w, smooth, { radius: 0.25, aspect: 9 / 16 });
+        expect(meshFolds(out, smooth)).toBe(false);
+        expect(out[1][1][0]).toBeGreaterThan(last - 0.02);
+        last = out[1][1][0];
+      }
+    });
     it(`dragging back to nothing gives the start mesh (${tag})`, () => {
       expect(pushMove(start, 5, [0, 0], weights, smooth)).toEqual(start);
     });

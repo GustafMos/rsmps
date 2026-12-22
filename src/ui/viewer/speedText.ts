@@ -56,7 +56,7 @@ export function speedSentence(s: PerfSnapshot, nameOf: (id: string) => string, t
   }
   // The effects' own times explain little of the picture time: the rest is graphics card work that only shows with the switch on.
   if (!opts?.measuring && opts?.nodeSum !== undefined && reached > 0 && opts.nodeSum < (1000 / reached) * 0.3) {
-    return 'The effects take little time to set up; most of each picture is graphics card work. Turn on "Include graphics card time" below to see which effect is slow.';
+    return 'The effects take little time to set up; most of each picture is graphics card work. Turn on "Include graphics card time" to see which effect is slow.';
   }
   return top ? `Slowest part: ${rowName(top.id, nameOf)} (${top.ms < 10 ? top.ms.toFixed(1) : Math.round(top.ms)} ms each picture).` : 'It cannot keep up with the project speed.';
 }
