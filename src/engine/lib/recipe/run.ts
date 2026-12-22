@@ -10,6 +10,7 @@ import { booleanMesh, booleansReady, extrudeUnion, type BooleanOp } from './bool
 import { HEAD_WORDS, LATER_WORDS, MAX_DEPTH, RecipeError, isCall, parse, type Call, type Expr, type Pipe, type Pos, type Statement } from './parse';
 import { SELECTOR_WORDS, SIDE_NORMALS, edgesAround, near, rimEdges, sharpEdges, sideFaces } from './select';
 import * as S from './shapes';
+import * as K from './kit';
 import { creaseByAngle, meshOfPoly, polyOf, supportLoops } from '../subdivide';
 import type { P2 } from './shapes';
 import * as F from './surfaces';
@@ -58,7 +59,7 @@ export interface Param {
 }
 export interface Shape {
   word: string;
-  group: 'solid' | 'outline' | 'path';
+  group: 'solid' | 'kit' | 'outline' | 'path';
   params: Param[];
   /** Named arguments only (`round=2`). */
   named?: Param[];
@@ -68,6 +69,8 @@ export interface Shape {
 const size = (name: string): Param => ({ name, type: 'size' });
 const int = (name: string, def: number, min: number, max: number): Param => ({ name, type: 'int', default: def, min, max });
 const num = (name: string): Param => ({ name, type: 'num' });
+
+const opt = (name: string, def: number, min: number, max: number): Param => ({ name, type: 'num', default: def, min, max });
 
 export const SHAPES: Shape[] = [
   { word: 'box', group: 'solid', params: [size('w'), size('h'), size('d')], note: '' },
@@ -89,6 +92,15 @@ export const SHAPES: Shape[] = [
     params: [size('w'), size('d'), int('detail', 64, 8, 256), { name: 'height', type: 'num', default: 1, min: 0, max: 20 }, { name: 'scale', type: 'num', default: 1, min: 0.05, max: 20 }, int('seed', 1, 0, 9999), { name: 'cliff', type: 'num', default: 0, min: 0, max: 1 }, { name: 'edge', type: 'num', default: 0, min: 0, max: 1 }],
     note: 'landscape block with hills; edge sinks the rim into a coast with sea level y=0; cliff = sheer ledged rock',
   },
+  // the building kit (kit.ts): front toward -z; names after "=" are numbers, 1 = yes
+  { word: 'window', group: 'kit', params: [{ name: 'w h', type: 'rest' }], named: [opt('d', 0, 0, 100), opt('cols', 2, 1, 8), opt('rows', 3, 1, 8), opt('sill', 1, 0, 1), opt('arch', 0, 0, 1), opt('shutters', 0, 0, 2), opt('glass', 0, 0, 1)], note: 'glass=1 only the pane, shutters=2 only those' },
+  { word: 'door', group: 'kit', params: [{ name: 'w h', type: 'rest' }], named: [opt('d', 0, 0, 100), opt('arch', 0, 0, 1), opt('panels', 2, 0, 6), opt('only', 0, 0, 2)], note: 'only=1 leaf 2 frame' },
+  { word: 'wall', group: 'kit', params: [{ name: 'w h d x,y holew,holeh ...', type: 'rest' }], note: 'openings: middle then size' },
+  { word: 'roof', group: 'kit', params: [{ name: 'gable|hip|flat w d h', type: 'rest' }], named: [opt('overhang', 0, 0, 100)], note: 'ridge along x' },
+  { word: 'stairs', group: 'kit', params: [{ name: 'n w h d', type: 'rest' }], note: 'climb away' },
+  { word: 'awning', group: 'kit', params: [{ name: 'w d h', type: 'rest' }], named: [opt('stripes', 8, 1, 64), opt('odd', 0, 0, 2)], note: 'from z=0 out; odd=1|2 one colour of stripes' },
+  { word: 'railing', group: 'kit', params: [{ name: 'w h', type: 'rest' }], named: [opt('posts', 9, 2, 200)], note: '' },
+  { word: 'bricks', group: 'kit', params: [{ name: 'w h', type: 'rest' }], named: [opt('d', 0, 0, 100), opt('rows', 12, 1, 60), opt('cols', 0, 0, 60)], note: 'relief' },
   { word: 'text', group: 'solid', params: [{ name: '"words"', type: 'text' }, size('size'), size('depth')], named: [{ name: 'bold', type: 'num', default: 0.16, min: 0.02, max: 0.4 }], note: 'round letters standing in XY, size = capital height' },
   { word: 'rect', group: 'outline', params: [size('w'), size('h')], note: '' },
   { word: 'rrect', group: 'outline', params: [size('w'), size('h'), { name: 'r', type: 'num', min: 0 }], named: [{ name: 'steps', type: 'int', default: 6, min: 1, max: 48 }], note: 'steps = pieces per corner' },
@@ -257,6 +269,7 @@ function makeShape(env: Env, c: Call): Value {
     labour(env, (detail ** 3 * all.length) / 100, c);
     return made(F.blob(all, named.blend ?? 0.3, detail), 'soft');
   }
+  if (KIT.includes(c.word)) return made(kit(env, c, s, named));
   const required = s.params.filter((p) => p.default === undefined).length;
   if (c.args.length < required || c.args.length > s.params.length) {
     const byName = c.args.length > s.params.length ? s.named?.[0] : undefined;
@@ -365,6 +378,70 @@ function makeShape(env: Env, c: Call): Value {
       if (Math.abs(n[2] - n[1]) < 1e-6 || Math.abs(n[2] - n[1]) > 360) fail('an arc must cover more than 0 and at most 360 degrees', c);
       return outline(S.arc(n[0], n[1], n[2], n[3]), c);
   }
+}
+
+const KIT = ['window', 'door', 'wall', 'roof', 'stairs', 'awning', 'railing', 'bricks'];
+
+function kit(env: Env, c: Call, s: Shape, named: Record<string, number>): EditMesh {
+  const use = `${s.word} ${s.params[0].name}${(s.named ?? []).map((p) => ` [${p.name}=${p.default}]`).join('')}`;
+  const opt = (name: string) => named[name] ?? s.named!.find((p) => p.name === name)!.default!;
+  const whole = (name: string) => Math.round(opt(name));
+  const sizes = (from: number, count: number): number[] => {
+    if (c.args.length < from + count) fail(`${s.word} takes: ${use}`, c);
+    return c.args.slice(from, from + count).map((e) => checked(env, { name: s.word, type: 'size' }, e));
+  };
+  const only = (count: number) => c.args.length === count || fail(`${s.word} takes: ${use}`, c);
+  if (c.word === 'window') {
+    only(2);
+    const [w, h] = sizes(0, 2);
+    const arch = whole('arch') === 1;
+    if (arch && h <= w / 2) fail('an arched window must be higher than half its width', c);
+    return K.window_(w, h, { d: opt('d') || Math.min(w, h) * 0.14, cols: whole('cols'), rows: whole('rows'), sill: whole('sill') === 1, arch, shutters: whole('shutters'), glass: whole('glass') === 1 });
+  }
+  if (c.word === 'door') {
+    only(2);
+    const [w, h] = sizes(0, 2);
+    const arch = whole('arch') === 1;
+    if (arch && h <= w / 2) fail('an arched door must be higher than half its width', c);
+    return K.door(w, h, { d: opt('d') || w * 0.16, arch, panels: whole('panels'), only: whole('only') });
+  }
+  if (c.word === 'wall') {
+    const [w, h, d] = sizes(0, 3);
+    const rest = c.args.slice(3);
+    if (rest.length % 2 || rest.length > 64) fail(`${use}: openings come in pairs, at most 32`, c);
+    const pair = (e: Expr) => (e.t === 'tuple' && e.items.length === 2 ? e.items.map((x) => number(env, x)) : fail('an opening is written x,y w,h', e));
+    const holes = Array.from({ length: rest.length / 2 }, (_, i) => {
+      const [x, y] = pair(rest[i * 2]);
+      const [hw, hh] = pair(rest[i * 2 + 1]);
+      return { x, y, w: hw, h: hh };
+    });
+    return K.wall(w, h, d, holes);
+  }
+  if (c.word === 'roof') {
+    only(4);
+    const k = c.args[0];
+    const kind = k.t === 'ref' && ['gable', 'hip', 'flat'].includes(k.name) ? (k.name as 'gable' | 'hip' | 'flat') : fail(`${s.word} takes: ${use}`, k);
+    const [w, d, h] = sizes(1, 3);
+    return K.roof(kind, w, d, h, opt('overhang'));
+  }
+  if (c.word === 'stairs') {
+    only(4);
+    const n = Math.round(sizes(0, 1)[0]);
+    if (n < 1 || n > 200) fail('stairs takes 1 to 200 steps', c);
+    const [w, h, d] = sizes(1, 3);
+    return K.stairs(n, w, h, d);
+  }
+  if (c.word === 'awning') {
+    only(3);
+    const [w, d, h] = sizes(0, 3);
+    return K.awning(w, d, h, whole('stripes'), whole('odd'));
+  }
+  only(2);
+  const [w, h] = sizes(0, 2);
+  if (c.word === 'railing') return K.railing(w, h, whole('posts'));
+  const rows = whole('rows');
+  const cols = whole('cols') || Math.min(60, Math.max(1, Math.round(w / ((h / rows) * 2.6))));
+  return K.bricks(w, h, opt('d') || h * 0.02, rows, cols);
 }
 
 /** A path without repeated points; one that ends at its start is a loop. */
