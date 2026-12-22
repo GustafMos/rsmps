@@ -1,6 +1,7 @@
 import { defineNode } from '../../define';
 import { pullFrames } from '../../lib/fx-video';
 import type { ImageValue } from '../../types';
+import { liveDelayParam } from '../../lib/live-delay';
 
 const BLEND = ['max', 'add', 'behind'];
 
@@ -61,6 +62,7 @@ export default defineNode({
     darken: { advanced: true, type: 'number', default: 0.12, min: 0, max: 0.6, step: 0.01, label: 'Darken per echo', group: 'Color', hint: 'Older echoes sink into the dark, for depth.' },
     desaturate: { advanced: true, type: 'number', default: 0, min: 0, max: 0.6, step: 0.01, label: 'Desaturate', hint: 'Per echo.', group: 'Color' },
     blurGrowth: { advanced: true, type: 'number', default: 0, min: 0, max: 20, softMax: 8, step: 0.1, unit: 'px', label: 'Blur growth', hint: 'Per echo.', group: 'Color' },
+    liveDelay: { ...liveDelayParam, visibleIf: (p) => p.mode === 'time' },
   },
   summary: (p) => `${p.echoes} echoes · ${p.mode === 'time' ? 'frames' : 'still'}`,
   async render(ctx) {
@@ -111,7 +113,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 }`;
     let acc: ImageValue = src;
     for (let k = 1; k <= p.echoes; k++) {
-      const frame = p.mode === 'time' ? await pullFrames(ctx as never, 'image', -k * Math.round(p.spacing)) : src;
+      const frame = p.mode === 'time' ? await pullFrames(ctx as never, 'image', -k * Math.round(p.spacing), p.liveDelay) : src;
       if (!frame) continue;
       acc = gpu.pass({
         label: `echo-${k}`,

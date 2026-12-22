@@ -1,9 +1,11 @@
 import { defineNode } from '../../define';
 import { createLiveTracker, type LiveTracker } from '../../lib/live-detect';
+import { HOLD_PARAM, runHeld } from '../../lib/live-hold';
 import { gridLong, readGrid } from '../../lib/track-grid';
 import { FACE_CAPTURE_MESSAGES, FACE_CAPTURE_MODEL, getFaceCaptureService } from '../../lib/face-capture-bridge';
 import { FACE_DOTS, FACE_LINES, FACE_MESH_POINTS, createFaceSmoother, scaleExpressions, type FaceSmoother } from '../../lib/face-capture';
 import type { FacePerson, FaceValue, NodeGpu } from '../../types';
+import { wiredColors } from '../../lib/color-source';
 
 /** One finder job at a time per node: live frames never wait for it (see lib/live-detect.ts). Reset when the service changes. */
 const trackers = new WeakMap<object, LiveTracker<FacePerson[]>>();
@@ -66,7 +68,7 @@ export default defineNode({
     needs: [{ input: 'image', hint: 'The video or live camera to look for a face in.' }],
     seeAlso: ['character-3d', 'body-pose', 'camera-in'],
   },
-  inputs: { image: { type: 'image', required: true, label: 'Video or camera' } },
+  inputs: { image: { type: 'image', required: true, freshLive: true, label: 'Video or camera' } },
   outputs: {
     face: { type: 'face', label: 'Face' },
     image: { type: 'image', label: 'Picture with face outline' },
@@ -76,11 +78,12 @@ export default defineNode({
     faces: { type: 'number', default: 1, min: 1, max: 4, step: 1, integer: true, label: 'Faces', hint: 'How many faces to follow at once.' },
     smoothing: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Steady tracking', hint: 'Higher takes out the shaking but follows quick moves and blinks a little later. 0 is off.' },
     draw: { type: 'bool', default: true, label: 'Draw face', hint: 'Shows the outline on the picture. Turn off to see the plain picture; the Face output is the same either way.' },
-    lineColor: { type: 'color', default: [0.4, 0.95, 0.9, 1], label: 'Line color', group: 'Drawing', hint: 'The color of the face lines, on the picture and in the Face drawing output.' },
+    lineColor: { type: 'color', perPixel: 'new', default: [0.4, 0.95, 0.9, 1], label: 'Line color', group: 'Drawing', hint: 'The color of the face lines, on the picture and in the Face drawing output.' },
     lineWidth: { type: 'number', default: 1, min: 0.25, max: 4, step: 0.05, label: 'Line width', group: 'Drawing', hint: 'How thick the face lines are. 1 is normal.' },
     lineSoftness: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Soft lines', group: 'Drawing', hint: 'Makes the edges of the lines soft and blurry. 0 is crisp. This is only how the lines look; it does not change the tracking.' },
     strength: { type: 'number', default: 1, min: 0, max: 2, step: 0.01, label: 'Strength', group: 'Expressions', hint: 'Makes every expression bigger (above 1) or smaller (below 1). Use more if the character\'s face looks too calm.' },
     minConfidence: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Min confidence', group: 'Advanced', hint: 'How sure the finder must be that it sees a face. Raise it if it finds faces that are not there; lower it if it misses real ones.' },
+    holdPicture: HOLD_PARAM,
   },
   summary: (p, wired) => {
     if (wired && !wired.has('image')) return 'Wire a video or camera into Video or camera';
@@ -95,16 +98,16 @@ export default defineNode({
     const service = getFaceCaptureService();
     if (service) {
       const timeMs = ctx.time.seconds * 1000;
-      faces = await trackerFor(service).run(key, {
+      faces = await runHeld(ctx, p.holdPicture, trackerFor(service), key, img, (pic) => ({
         timeMs,
         exact: ctx.quality === 'final',
         job: async (live) => {
           // The picture is shrunk and its read-back started right here, before anything is awaited: the frame may end while the finder works.
-          const grid = readGrid({ gpu: ctx.gpu, src: img, long: gridLong(FACE_CAPTURE_MODEL.long, live), label: 'face-capture-grid', user: key, seconds: ctx.time.seconds });
+          const grid = readGrid({ gpu: ctx.gpu, src: pic, long: gridLong(FACE_CAPTURE_MODEL.long, live), label: 'face-capture-grid', user: key, seconds: ctx.time.seconds });
           const [rgba, engine] = await Promise.all([grid.rgba, service.open()]); // a readable error here shows on the node
           return engine.detect(rgba, grid.width, grid.height, timeMs, key, { max: p.faces, minConfidence: p.minConfidence });
         },
-      });
+      }));
     }
     faces = smootherFor(key)
       .apply(faces, ctx.time.seconds, p.smoothing)
@@ -117,11 +120,16 @@ export default defineNode({
     const table = pointTable(ctx.gpu, faces);
     const m = Math.min(img.width, img.height);
     const soft = p.lineSoftness;
+    const cs = wiredColors(ctx, ['lineColor']);
+    const lineRgb = cs.at('lineColor', 'u.col');
+    const painted = lineRgb !== 'u.col';
+    const ink = painted ? `${lineRgb}.rgb` : lineRgb;
+    const inkAlpha = painted ? `${lineRgb}.a` : 'u.alpha';
     const pass = (withPicture: boolean) =>
       ctx.gpu.pass({
         label: withPicture ? 'face-capture-preview' : 'face-capture-drawing',
         size: img,
-        textures: { base: img, pts: table },
+        textures: { base: img, pts: table, ...cs.textures },
         uniforms: {
           n: faces.length,
           lw: Math.max(1.5, m * 0.004) * p.lineWidth,
@@ -131,7 +139,9 @@ export default defineNode({
           col: [p.lineColor[0], p.lineColor[1], p.lineColor[2]],
           alpha: p.lineColor[3],
         },
-        wgsl: /* wgsl */ `
+        wgsl:
+          cs.wgsl +
+          /* wgsl */ `
 const NL = ${FACE_LINES.length};
 const LINES = array<vec2i, ${FACE_LINES.length}>(${FACE_LINES.map(([a, b]) => `vec2i(${a}, ${b})`).join(', ')});
 const ND = ${FACE_DOTS.length};
@@ -157,8 +167,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       let tb = textureLoad(pts, vec2i(LINES[k].y, i), 0);
       let d = segd(px, ta.xy * u.size, tb.xy * u.size);
       if (u.withPicture > 0.5) { ov = over(vec4f(0.0, 0.0, 0.0, 0.35 * covSoft(d - u.lw * 0.5 - 1.5)), ov); }
-      let a = covSoft(d - u.lw * 0.5) * 0.9 * u.alpha;
-      ov = over(vec4f(u.col * a, a), ov);
+      let a = covSoft(d - u.lw * 0.5) * 0.9 * ${inkAlpha};
+      ov = over(vec4f(${ink} * a, a), ov);
     }
     for (var k = 0; k < ND; k++) {
       let t = textureLoad(pts, vec2i(DOTS[k], i), 0);

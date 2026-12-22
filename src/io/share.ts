@@ -19,6 +19,7 @@
 import { APP_VERSION, EDITION_MAX, MADE_WITH_RE, currentEdition } from './project-upgrade';
 import { Inflate, deflateSync } from 'fflate';
 import type { Registry } from '../engine/define';
+import { CONVERSIONS } from '../engine/conversions';
 import { withoutIllegalCycles } from '../engine/cycles';
 import { catchesOf } from '../engine/lib/freeze-catch-list';
 import { GROUP_KEYS, GROUP_MAX_DEPTH, GROUP_TYPE, validateGroupNode } from '../engine/group';
@@ -393,6 +394,26 @@ export function prepareShare(graph: GraphDoc, registry: Reg, opts: CleanOptions 
   return clean(graph, registry, { compact: true, ...opts }, true);
 }
 
+const WAY_IDS: ReadonlySet<string> = new Set(CONVERSIONS.flatMap((c) => c.ways.map((w) => w.id)));
+
+/**
+ * A Screen Touch from before the Screen Wall had a Touches output named the wall by its room, and rooms never travel. The wire it stood for
+ * does: from the wall with that room, or (a look shared earlier, its rooms already gone) from the only wall there is.
+ */
+function wireOldTouches(raw: unknown[], nodes: NodeInstance[], edges: Edge[]): void {
+  const old = new Map(raw.filter(isObj).map((n) => [n.id, isObj(n.params) ? n.params : {}]));
+  const walls = nodes.filter((n) => n.type === 'screen-wall');
+  for (const t of nodes) {
+    if (t.type !== 'screen-touch' || edges.some((e) => e.to.node === t.id && e.to.port === 'touches')) continue;
+    const room = old.get(t.id)?.room;
+    const wall = room ? walls.find((w) => old.get(w.id)?.session === room) : walls.length === 1 ? walls[0] : undefined;
+    if (!wall) continue;
+    let id = `touches-${t.id}`.slice(0, 60);
+    while (edges.some((e) => e.id === id)) id += '_';
+    edges.push({ id, from: { node: wall.id, port: 'touches' }, to: { node: t.id, port: 'touches' } });
+  }
+}
+
 function clean(raw: unknown, registry: Reg, opts: CleanOptions, sending: boolean): { doc: SharedDoc; report: ShareReport } {
   if (!isObj(raw)) throw new ShareError('This is not a shared graph (the root must be an object).');
   if (raw.schema !== 'rsmps/graph') throw new ShareError('This is not an RSMPS graph (missing "rsmps/graph").', 'format');
@@ -432,8 +453,11 @@ function clean(raw: unknown, registry: Reg, opts: CleanOptions, sending: boolean
       continue;
     }
     edgeIds.add(e.id);
-    edges.push({ id: e.id, from: { node: f.node, port: f.port }, to: { node: t.node, port: t.port } });
+    // the way a wire converts (conversions.ts) travels with it, or a hand-made mask or per-pixel color would look different at the other end
+    const way = typeof e.convert === 'string' && WAY_IDS.has(e.convert) ? { convert: e.convert } : {};
+    edges.push({ id: e.id, from: { node: f.node, port: f.port }, to: { node: t.node, port: t.port }, ...way });
   }
+  wireOldTouches(raw.nodes, nodes, edges);
   // A file from a stranger may hold a loop the editor would refuse (the engine would only report it): the wires that close it are removed.
   if (!sending) {
     const fixed = withoutIllegalCycles({ schema: 'rsmps/graph', version: 2, name: '', project: { ...DEFAULT_PROJECT }, nodes, edges, frames: [] }, registry);

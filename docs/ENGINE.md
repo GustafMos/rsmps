@@ -186,6 +186,20 @@ also proves the WGSL is valid.
   with duration `length`, so speed also shortens the loop. A saved Loop Group without `loopHold` means off; read its settings with `loopSettingsOf`.
 - Cache keys carry `loopLength` next to `duration` only when it is set (`fullKey`, `structSig`), so old keys are unchanged.
 - `ctx.pull(input, { seconds })` re-evaluates an input at another time (echo, retime, loop cross-fade).
+  While a preview PLAYS, such a pull of something that is not a live source is answered from the pictures that node was already drawn at
+  (its history) when it holds exactly that frame for the graph as it is now (`Engine.exactKey`: everything upstream, frame, item); a frame it
+  does not hold is drawn once and kept, so playback shows what the export will. `Engine.playbackHistory = 'nearest'` (tests, benchmarks) shows
+  the kept picture at or before the frame instead. A live source has no past to draw: its history is read by `ctx.pull(input, { seconds, liveBy })`:
+  'pictures' (default) counts the pictures drawn, 'clock' takes the newest one drawn at least that long (project time) ago. A node that looks back
+  in time and does not hold moments adds the `liveDelay` setting (`lib/live-delay.ts`) and passes it as `liveBy`.
+- **Held live pictures.** A live tracker (`createLiveTracker`) is some pictures behind, so it asks for the live sources wired into it to be shown
+  that late: `ctx.holdLive(input, tracker.lag(path))`, on every render (`lib/live-hold.ts` `runHeld`; setting `holdPicture`, on by default). The
+  engine keeps the source's results (in the live-history rings) and answers with the one from that many pictures ago, from the next evaluation on,
+  everywhere the source is shown; an ask not repeated for 30 evaluations is forgotten. A tracker's picture input is flagged `freshLive`:
+  `ctx.in` is the held picture (draw outputs from it), `ctx.newest(input)` the newest (look for things in it), evaluated in a `fresh` scope.
+  `ctx.liveHeld(input)` says how far behind the shown picture is, and the tracker takes the finished result found nearest to it. One job runs at
+  a time, so a finder that takes k pictures has a result for every k-th one only: the others are up to k - 1 off (not k to 2k - 1 as without the
+  hold). Never in 'final' quality, and only at the present.
 - Batch: the graph runs once per item. `media-in` picks its asset by `ctx.item.index`. Nodes never
   see lists of images.
 - Proxy: during playback the engine may run at reduced resolution. Nodes need do nothing: sources
@@ -279,6 +293,14 @@ progress of the transition at this frame, a transition made of ordinary nodes mi
   The unit rules live in `cycles.ts` (shared by `connectError`, the engine and the file loaders). A slot loop wholly inside a group is legal;
   a loop that would cross the group boundary is refused (a group is one unit from outside). A document that holds an illegal loop anyway
   (a hand-made file) is not evaluated on that loop: the nodes on it report "Cycle in graph", and opening a project or share file removes the wire that closes it.
+- **Screen Wall's Touches** (`screen-wall.node.ts`, `lib/wall-touches.ts`) is the second user: fingers need no picture, so `touches` is a slot
+  output and Image is `afterSlot`. A picture that follows a finger (Screen Touch, a shape, a Stack) goes back into the same wall in the same
+  frame, and asking only for Touches renders nothing upstream of the picture. The value is plain points (on the wall's own shape: the early part
+  may not know the picture's size) plus `PointsValue.touch`, the raw reading in wall space, which Screen Touch places on the picture with its
+  Picture wire. A Screen Touch that is not wired still reads the `room` an older project stored.
+- **`NodeDef.liveSlot`**: live only through its slot outputs. `io/live-stamp.ts` stamps `liveTick` on such a node only while a slot output is
+  wired (the param is not declared, so stored documents never hold it); the engine puts the tick into the early part's key and keeps it out of
+  the main part's, so the wall's picture stays cached while its fingers are read every frame.
 - Speed panel: the early part's time is added to the node's own (`timings` are per node id). Auto layout treats the wire into the afterSlot input as the one that returns.
 
 ## GPU memory (rules added by the memory pass)
@@ -415,7 +437,7 @@ A wire may carry `Edge.convert` (a way id, `/^[a-z0-9-]{1,40}$/`) to pick anothe
 - `canConnect(from, to)` is `from === to || conversionFor(from, to) !== null`. Nothing else decides what can be joined.
 - The evaluator converts every wire whose two ends differ (inputs, params and `ctx.pull`) through `conversionWay(...)` and `runConversion(wayId, value, env)` in `src/engine/convert-run.ts`.
   Results that hold no texture are kept per (upstream result key + port, way id), so a still picture is converted once. The one special case kept in the engine: a `perPixel` color param
-  fed by the default picture/mask-to-color way takes the picture itself (`ctx.colorMaps`) instead of a converted value.
+  fed by a way for which `readsPerPixel` is true takes the picture itself (`ctx.colorMaps`) instead of a converted value.
 - To add a new pair or way: add the row in `conversions.ts` (Points rows in `lib/points-rules.ts`) and a runner under the same way id (`convert-run.ts`, Points runners in `lib/points-convert.ts`). No engine change.
   Never rename a shipped way id: it is saved in projects. `conversions.test.ts` checks the table.
 - **Picture → mask** (`image -> mask`, runners in `convert-run.ts`, pixels from `lib/image-to-mask.ts`, shared with the Image to Mask node). A channel is a mask: any picture wire may go into any Mask input (also the Mask socket the kernel adds for Only affect).
@@ -501,15 +523,23 @@ Terrain keeps its black wire and strip as the single exception. A node's strip c
 
 - **`crowd` socket (Swarm Night, the top-down survive-the-horde template).** A `CrowdValue` is parallel lists (`x`, `y`, `v`, `k`, `id`, `n`, plus a cheap `key` the engine uses as its signature, like `blocks`): Horde's enemies (`v` = health share 0..1), Auto Attack's `hits` (`v` = damage, `id` = enemy id) and `shots` (what to draw), Gem Drops' gems. All the steps are pure functions in `lib/horde.ts` (Walker, Horde, Auto Attack, Health, Gem Drops); the nodes are thin `keepsState` wrappers. The loops (the weapon hurts the horde it reads, Health's Dead stops the hero that moves the horde) are closed by Previous Value, which has a `Crowd` kind for this. Draw Arena sorts enemies and gems into a coarse grid on the CPU and uploads one small float texture, so a pixel only looks at nine cells. Walker's Position carries the arena size as its third number so the edge is drawn without a second wire. Test: `__tests__/horde-game.test.ts`.
 
-- **Pictures and colors are interchangeable.** The wiring rulebook (`CONVERSIONS`, see "Wiring rulebook") lists `image -> color`, `image -> mask`, `mask -> color`, `mask -> image` and `color -> image`; the runners are in `convert-run.ts`. (1) A color PARAM declared `perPixel: true`
+- **Pictures and colors are interchangeable.** The wiring rulebook (`CONVERSIONS`, see "Wiring rulebook") lists `image -> color`, `image -> mask`, `mask -> color`, `mask -> image` and `color -> image`; the runners are in `convert-run.ts`. **The rule (owner): a picture wired into a color is pixel by pixel unless there is an Average Color node in between.** (1) A color PARAM declared `perPixel`
   reads a wired picture pixel by pixel: the engine puts it in `ctx.colorMaps[key]` (a mask arrives as an image) and `ctx.params[key]` stays the node's own swatch. Use `colorSources(ctx, keys)`
-  from `lib/color-source.ts`: spread its `uniforms`/`textures` into `ctx.gpu.pass` and prepend its `wgsl`; the shader then calls `<key>_at(uv)` (straight sRGB rgba) where it used `u.<key>`. The picture is stretched
-  over the node's output frame and sampled with `sampleCrisp`. The WGSL differs only by which keys are wired. (2) Every other color slot (a color param without `perPixel`, a real `color` input such as
-  Separate Color) gets the picture's AVERAGE color (straight RGBA, alpha averaged, premultiplied average then un-premultiplied) from one 16x16 GPU reduction, kept per upstream result key + port in a
-  256-entry LRU on the Engine (`Engine.colorReductions` counts reductions), so a still picture is reduced once. The picture's identity is part of the node's key. (3) A `color` wire into an `image` input
+  from `lib/color-source.ts`: spread its `uniforms`/`textures` into `ctx.gpu.pass` and prepend its `wgsl`; the shader then calls `<key>_at(uv)` (straight sRGB rgba) where it used `u.<key>`
+  (`wiredColors` is the variant that leaves the shader and uniforms untouched while nothing is wired). The picture is stretched over the node's output frame and sampled with `sampleCrisp`.
+  The WGSL differs only by which keys are wired.
+  `perPixel: true` = it always did: an absent `convert` and the old default ways ('picture-colors' / 'mask-colors') are per pixel too. `perPixel: 'new'` = it learned it after projects were
+  saved with it: only 'picture-pixels' / 'mask-pixels' is per pixel, an absent `convert` still gives the average (`readsPerPixel` in `conversions.ts`). Give any setting you convert later `'new'`.
+  The editor writes the pixel way on a wire a person makes (`Editor.maskWay`); the chip menu offers "per pixel" and "average color".
+  (2) Every other color slot (a color param without `perPixel`, a real `color` input such as Separate Color) takes ONE color. A picture or mask a person wires there gets an **Average Color**
+  node (`math/average-color`) in between, with real wires in the same undo step (an Average Color already fed by that picture is reused; `lib/colorSlot.ts` decides). Old projects, and wires made
+  by code with no `convert`, still get the picture's AVERAGE color in the wire (straight RGBA, alpha averaged, premultiplied average then un-premultiplied) from one 16x16 GPU reduction, kept per
+  upstream result key + port in a 256-entry LRU on the Engine (`Engine.colorReductions` counts reductions), so a still picture is reduced once. The picture's identity is part of the node's key.
+  A wire with a pixel way keeps it through groups (`group.ts` flattening).
+  (3) A `color` wire into an `image` input
   (normal, multi or lazy / `ctx.pull`) arrives as a flat canvas-size picture, exactly Solid Color's output with nothing wired into Size from; it is made inside the consumer's GPU scope, so nothing is created when
   the color goes into a color slot. Solid Color is hidden (folded into the Color node, `math/color`, category Generate); old projects are unchanged. (4) New nodes with color params should use `colorSources`
-  and set `perPixel: true`. 3D nodes: a wired picture is not read per pixel on screen; it wraps the object like the Material's Color map: `withPictureColor(material, picture)` in `lib/gen-material.ts` (a Material that has its own Color map wins).
+  and set `perPixel: true` (`'new'` for a setting that already shipped). 3D nodes: a wired picture is not read per pixel on screen; it wraps the object like the Material's Color map: `withPictureColor(material, picture)` in `lib/gen-material.ts` (a Material that has its own Color map wins).
 
 - **`InputDef.sizedByFirst` (multi input): the first wire decides the frame for the others.** The engine evaluates the wires after the first with a sub-scope whose canvas is the first picture's size (`scopeSized`), so a Color or a generator with nothing in Size from, upstream of those wires only, is made that big (Stack Layers: Color -> Transform on a portrait picture covers the portrait). Nothing outside that input's wires sees it. Known limit: a `pull` at another proxy from inside that sub-scope falls back to the project frame.
 
@@ -765,8 +795,22 @@ Terrain keeps its black wire and strip as the single exception. A node's strip c
   with a source gets one internal node `loopId/~loop:<port>` (`own-loop`, hidden, `retypeBy` its `type`) that pulls its input the way the Repeat
   node does (`pull` with `seconds`, `duration`, `loop`; shared maths in `lib/own-loop.ts`), so the inside AND what is wired into the group run on
   that loop. Settings: `loopSeconds` (4; made in the UI: half the project's loop), `loopSpeed`, `loopRun`, `loopStart`, `loopHold` (see "Repeat / Loop Group timing"); wires into them become
-  real wires to that node. `audio` and `midi` outputs are not wrapped (sound follows the transport). An inner node viewed in the open group is
-  on project time. Bypass is the plain group's; a bake stores the project's frames only. An older build reads it as a plain group.
+  real wires to that node. `audio` and `midi` outputs get no `own-loop` node: the audio engine loops them ("Sound through groups" below). An inner
+  node viewed in the open group is on project time. Bypass is the plain group's; a bake stores the project's frames only. An older build reads it as a plain group.
+- **Sound through groups** (`audio/loop-doc.ts`). The audio graph has no groups, and sound nodes cannot be inside one (`groupProblem`); a group only
+  carries a sound or MIDI wire from an input to an output. `soundDoc(doc)` resolves those wires to their real source before the runner and every
+  helper that reads the audio graph (`hasExportAudio`, `hasAudioOutput`, `signalTapIds`, `audioAssetIds`); it returns the SAME object when no sound
+  leaves a group. Plain and Repeat groups pass through. A Loop Group treats the sound as data: per output an internal `sound-loop` node
+  (`<group path>/~loop:<port>`, 5 ms fade out and in around each restart, releases held notes) fed by clones of everything upstream
+  (`<that id>/<node id>`, seeded like the original) that read the loop's clock (`io.time.seconds/sample/loop/duration/loopSeconds`), so the same
+  source also wired directly keeps the project's time. The restarts are the pictures' (`repeatTime`, `restartSeconds`, all four settings and
+  `loopHold`; wired settings use the stored value). Sound keeps its own speed and pitch: between two restarts it runs at 1x from the position
+  `(time since the restart)`, so with Speed other than 1 and a Start at, it begins `start / speed` seconds in. The runner cuts its block on the
+  restart sample (and, for loops, on the project's end). Nested loops run the inner clock in the outer's time. Live sources (microphone, cameras,
+  phone, screen, web page, MIDI keyboard and device: kernel `liveInput` / `liveMidi`) are not cloned and pass through unlooped; a chain that mixes
+  both loops the rest (a mixer of a file and a microphone is cloned, its microphone wire comes from the one microphone, and the loop's fade covers
+  the mix). Free-running generators (Oscillator, a synth played live) do not restart, only fade. The host addresses nodes by their own ids: meters,
+  drawings (`setPath`) and recording (the Audio Timeline keeps running as itself) reach them.
 - **Loops inside loops** (`lib/fit-loops.ts`, shown by `LoopFitLine` on a Repeat, a Loop Group and Project settings). The nearest own loops
   upstream of a Repeat, inside and wired into a Loop Group, or feeding the project's outputs (every dead end when no output is wired) are collected;
   the walk stops at each one (it answers for its own inside) and goes through plain groups. Keep running and bypassed loops are not counted, a wired

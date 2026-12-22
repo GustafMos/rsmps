@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import { blendSlices, pullSliceFrames } from '../../lib/time-slices';
+import { liveDelayParam } from '../../lib/live-delay';
 
 export default defineNode({
   id: 'time-displace',
@@ -42,6 +43,7 @@ export default defineNode({
     slices: { type: 'number', default: 16, min: 2, max: 128, softMax: 64, step: 1, integer: true, label: 'Time slices', hint: 'Distinct moments used. Cost per frame: one input pull per distinct frame (none for a still input) and one GPU pass per 8 slices.' },
     smooth: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Smooth slices', hint: '0 = hard bands, 1 = blended.' },
     invert: { type: 'bool', default: false, label: 'Invert map' },
+    liveDelay: liveDelayParam,
   },
   summary: (p) => `${p.slices} slices · ${p.range}s ${p.direction}`,
   async render(ctx) {
@@ -50,7 +52,7 @@ export default defineNode({
     const fps = ctx.time.fps;
     const sign = p.direction === 'future' ? 1 : -1;
     const offsets = Array.from({ length: n }, (_, k) => sign * Math.round((k / (n - 1)) * p.range * fps));
-    const slices = await pullSliceFrames(ctx as never, 'image', offsets);
+    const slices = await pullSliceFrames(ctx as never, 'image', offsets, p.liveDelay);
     // A still input (or a zero range) shows the same picture in every slice: nothing to blend.
     if (slices.every((s) => s === slices[0])) return { image: ctx.in.image };
     return { image: blendSlices(ctx.gpu, slices, { map: ctx.in.map, soft: p.smooth, reverse: p.invert, label: 'time-displace' }) };

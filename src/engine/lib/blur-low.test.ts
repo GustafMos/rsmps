@@ -16,7 +16,7 @@ it('gaussianBlurLow sampled at full size equals gaussianBlur, with fewer passes'
     const low = gaussianBlurLow(gpu, src, r);
     const a2 = gpu.stats().objects.submits;
     expect(a2 - a1).toBeLessThanOrEqual(a1 - a0);
-    expect(a2 - a1).toBe(2);
+    expect(a2 - a1).toBe(r < 16 ? 2 : 3);
     const full = gpu.pass({ ...up, textures: { src: low } });
     expect(await t.diff(old as never, full as never)).toBeLessThan(1);
   }

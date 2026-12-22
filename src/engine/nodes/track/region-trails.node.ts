@@ -4,6 +4,7 @@ import { centerOf, HUD_PALETTE, paletteColor, validRegions, type Box } from '../
 import { REGION_WGSL, regionTable } from '../../lib/track-gpu';
 import { wrapSeconds } from '../../lib/util-time';
 import type { Region } from '../../types';
+import { liveDelayParam } from '../../lib/live-delay';
 
 const STYLES = [
   { value: 'path', label: 'Line along the path' },
@@ -49,6 +50,7 @@ export default defineNode({
     perId: { type: 'bool', default: true, label: 'Color per id' },
     palette: { type: 'palette', default: HUD_PALETTE, label: 'Palette', visibleIf: (p) => p.perId === true },
     overlayOnly: { type: 'bool', default: false, label: 'Overlay only', hint: 'Transparent background.' },
+    liveDelay: liveDelayParam,
   },
   summary: (p) => `${p.style} · ${p.length} × ${p.step}f`,
   async render(ctx) {
@@ -61,7 +63,7 @@ export default defineNode({
       const f = frame - k * p.step;
       if (!loop && f < 0) break;
       const seconds = loop ? wrapSeconds(f / fps, duration, fps) : f / fps;
-      const v = await ctx.pull('regions', { seconds });
+      const v = await ctx.pull('regions', { seconds, liveBy: p.liveDelay });
       samples.push(validRegions(v?.items));
     }
     const perSample = Math.max(1, Math.floor(MAX_ENTRIES / samples.length));

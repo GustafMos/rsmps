@@ -11,6 +11,7 @@ import { buildTrails, MAX_TRAIL_FRAMES, thinTrails, trailSamples } from '../../l
 import { framedCamera, VIEW_PARAMS } from '../../lib/path-model-draw';
 import { wrapSeconds } from '../../lib/util-time';
 import type { ModelPart, PointsValue, Vec3 } from '../../types';
+import { liveDelayParam } from '../../lib/live-delay';
 
 const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 
@@ -58,6 +59,7 @@ export default defineNode({
     step: { type: 'number', perFrame: 'count', perFrameKeep: [1], default: 1, min: 1, max: 30, step: 1, integer: true, label: 'Frames apart', advanced: true, hint: '1 = a point for every frame. 3 = one for every third frame: the same tail length (Length in frames) is covered with a third of the points.' },
     thickness: { type: 'number', default: 0, min: 0, max: 5, softMax: 0.2, step: 0.001, scrubSpan: 0.1, label: 'Thickness', advanced: true, hint: 'How thick the lines are at the head, in scene units. 0 = worked out from the spacing of the points.' },
     ...VIEW_PARAMS,
+    liveDelay: liveDelayParam,
   },
   summary: (p, wired) => {
     if (!wired?.has('points')) return 'Wire points that move into Points';
@@ -86,7 +88,7 @@ export default defineNode({
       // oldest first, so a simulation upstream runs forward through them and ends up at the present
       const got: (PointsValue | null)[] = new Array(at.length).fill(null);
       for (let q = at.length - 1; q >= 0; q--) {
-        const v = (await ctx.pull('points', { seconds: at[q] })) as PointsValue | null;
+        const v = (await ctx.pull('points', { seconds: at[q], liveBy: ctx.params.liveDelay })) as PointsValue | null;
         got[q] = v ? await pointsOnCpu(ctx.gpu, v) : null;
       }
       frames.push(...got);

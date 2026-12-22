@@ -1,6 +1,7 @@
 import { defineNode } from '../../define';
 import { pullFrames } from '../../lib/fx-video';
 import type { ImageValue } from '../../types';
+import { liveDelayParam } from '../../lib/live-delay';
 
 /**
  * HOW IT WORKS: video compressors send a key frame, then only "motion" for the frames after it. If the key frame is
@@ -41,6 +42,7 @@ export default defineNode({
     blockSize: { type: 'number', default: 16, min: 4, max: 128, softMax: 64, step: 1, unit: 'px', artPixel: true, label: 'Block size', group: 'Motion', hint: 'Size of the motion blocks. Larger = chunkier smear. Wire Pixelate\'s Pixel size in, or pick it under Same pixel size as..., and each block is one art pixel (minimum 4 px); type a whole multiple of it for bigger blocks that stay on the pixel grid.' },
     search: { type: 'number', default: 16, min: 2, max: 128, softMax: 48, step: 1, unit: 'px', label: 'Max motion', hint: 'The largest motion that is followed.', group: 'Motion' },
     smear: { type: 'number', default: 1, min: 0, max: 2, step: 0.01, label: 'Smear amount', group: 'Motion', hint: '0 = the held frame stays frozen, 1 = follows the motion exactly, 2 = exaggerated.' },
+    liveDelay: liveDelayParam,
   },
   summary: (p) => `${Math.round(p.holdLength * 100)}% of loop from ${Math.round(p.holdStart * 100)}%`,
   async render(ctx) {
@@ -63,7 +65,7 @@ export default defineNode({
     for (let j = 0; j <= steps; j++) {
       if (j === steps) frames.push(src);
       else {
-        const fr = await pullFrames(ctx as never, 'image', j - steps);
+        const fr = await pullFrames(ctx as never, 'image', j - steps, p.liveDelay);
         frames.push(fr && fr.width === src.width && fr.height === src.height ? fr : src);
       }
     }

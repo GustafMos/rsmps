@@ -70,11 +70,11 @@ it('a picture wired into Glow color paints the halo pixel by pixel', async () =>
   expect(r[2]).toBeGreaterThan(r[0] + 20);
 });
 
-it('glow stays within 9 passes at 960 x 540 in Automatic (was 12)', async () => {
+it('glow stays within 11 passes at 960 x 540 in Automatic (includes a small downscale before each wide blur)', async () => {
   const t = await harness();
   const gpu = t.gpu as any;
   const src = t.fromFn(960, 540, (x, y) => (Math.hypot(x - 480, y - 270) < 60 ? [255, 255, 255, 255] : [0, 0, 0, 0]));
   const before = gpu.stats().objects.submits;
   await t.pixels((await t.run('glow', {}, { image: src })).image as never);
-  expect(gpu.stats().objects.submits - before).toBeLessThanOrEqual(9);
+  expect(gpu.stats().objects.submits - before).toBeLessThanOrEqual(11);
 });

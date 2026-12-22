@@ -1,9 +1,11 @@
 import { defineNode } from '../../define';
 import { createLiveTracker, type LiveTracker } from '../../lib/live-detect';
+import { HOLD_PARAM, runHeld } from '../../lib/live-hold';
 import { readGrid } from '../../lib/track-grid';
 import { ANIMAL_POSE_MESSAGES, ANIMAL_POSE_SLOW_NOTE, animalPoseProvider, getAnimalPoseService, setAnimalPoseProvider, type AnimalFound } from '../../lib/animal-pose-bridge';
 import { ANIMAL_BONES, ANIMAL_BONE_GROUP, ANIMAL_POINT_COUNT, animalToRegion, createAnimalSmoother, type AnimalSmoother } from '../../lib/animal-pose';
 import type { AnimalValue, NodeGpu, Region } from '../../types';
+import { wiredColors } from '../../lib/color-source';
 
 /** Longest side of the picture handed to the finders (the skeleton model needs enough pixels on a small animal). */
 const LONG = 960;
@@ -75,7 +77,7 @@ export default defineNode({
     needs: [{ input: 'image', hint: 'The video, live camera or picture to look for animals in.' }],
     seeAlso: ['animal-3d', 'body-pose', 'region-overlay', 'region-trails', 'track', 'camera-in'],
   },
-  inputs: { image: { type: 'image', required: true, label: 'Video or camera' } },
+  inputs: { image: { type: 'image', required: true, freshLive: true, label: 'Video or camera' } },
   outputs: {
     animal: { type: 'animal', label: 'Animal pose' },
     regions: { type: 'regions', label: 'Animals' },
@@ -97,11 +99,12 @@ export default defineNode({
     count: { type: 'number', default: 1, min: 1, max: 4, step: 1, integer: true, label: 'How many', hint: 'How many animals to follow at once.' },
     smoothing: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Steady tracking', hint: 'Higher takes out the shaking but follows quick moves a little later. 0 is off.' },
     draw: { type: 'bool', default: true, label: 'Draw skeleton', hint: 'Shows the skeleton on the picture. Turn off to see the plain picture; the Animals output is the same either way.' },
-    lineColor: { type: 'color', default: [1, 1, 1, 1], label: 'Line color', group: 'Drawing', hint: 'Tints the skeleton lines. White keeps the colors: head yellow, back teal, front legs blue, back legs pink.' },
+    lineColor: { type: 'color', perPixel: 'new', default: [1, 1, 1, 1], label: 'Line color', group: 'Drawing', hint: 'Tints the skeleton lines. White keeps the colors: head yellow, back teal, front legs blue, back legs pink.' },
     lineWidth: { type: 'number', default: 1, min: 0.25, max: 4, step: 0.05, label: 'Line width', group: 'Drawing', hint: 'How thick the skeleton lines are. 1 is normal.' },
     lineSoftness: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Soft lines', group: 'Drawing', hint: 'Makes the edges of the lines soft and blurry. 0 is crisp. This is only how the lines look; it does not change the tracking.' },
     findEvery: { type: 'number', default: 6, min: 1, max: 30, step: 1, integer: true, label: 'Detection interval', group: 'Advanced', hint: 'While playing, the animal finder looks for animals on every this-many pictures; in between the skeleton just follows the animal. Higher is smoother on a slow computer but notices a new animal later. 1 looks at every picture. Paused and exported pictures always look fully.' },
     minConfidence: { type: 'number', default: 0.4, min: 0, max: 1, step: 0.01, label: 'Min confidence', group: 'Advanced', hint: 'How sure the finder must be that it sees an animal. Raise it if it finds animals that are not there; lower it if it misses real ones.' },
+    holdPicture: HOLD_PARAM,
   },
   heavy: {
     liveWarning: () => (animalPoseProvider() === 'wasm' ? ANIMAL_POSE_SLOW_NOTE : null),
@@ -122,19 +125,19 @@ export default defineNode({
     if (service) {
       const timeMs = ctx.time.seconds * 1000;
       const o = { kind: p.animal, max: p.count, minConfidence: p.minConfidence };
-      found = await trackerFor(service).run(key, {
+      found = await runHeld(ctx, p.holdPicture, trackerFor(service), key, img, (pic) => ({
         timeMs,
         exact: ctx.quality === 'final',
         signature: `${o.kind}|${o.max}|${o.minConfidence}`,
         job: async (live) => {
           // The picture is shrunk and its read-back started right here, before anything is awaited: the frame may end while the finder works.
-          const grid = readGrid({ gpu: ctx.gpu, src: img, long: live ? LIVE_LONG : LONG, label: 'animal-pose-grid', user: key, seconds: ctx.time.seconds });
+          const grid = readGrid({ gpu: ctx.gpu, src: pic, long: live ? LIVE_LONG : LONG, label: 'animal-pose-grid', user: key, seconds: ctx.time.seconds });
           const [rgba, engine] = await Promise.all([grid.rgba, service.open()]); // a readable error here shows on the node
           const animals = await engine.detect(rgba, grid.width, grid.height, timeMs, key, { ...o, live, findEvery: p.findEvery });
           setAnimalPoseProvider(engine.provider);
           return animals;
         },
-      });
+      }));
     }
     const followed = smootherFor(key).apply(found, ctx.time.seconds, p.smoothing);
     const items: Region[] = followed.map((f) => animalToRegion(f.animal, f.id));
@@ -158,11 +161,16 @@ export default defineNode({
     const table = pointTable(ctx.gpu, items);
     const m = Math.min(img.width, img.height);
     const soft = p.lineSoftness;
+    const cs = wiredColors(ctx, ['lineColor']);
+    const lineRgb = cs.at('lineColor', 'u.tint');
+    const painted = lineRgb !== 'u.tint';
+    const ink = painted ? `${lineRgb}.rgb` : lineRgb;
+    const inkAlpha = painted ? `${lineRgb}.a` : 'u.alpha';
     const pass = (withPicture: boolean) =>
       ctx.gpu.pass({
         label: withPicture ? 'animal-pose-preview' : 'animal-pose-drawing',
         size: img,
-        textures: { base: img, pts: table },
+        textures: { base: img, pts: table, ...cs.textures },
         uniforms: {
           n: items.length,
           lw: Math.max(2, m * 0.006) * p.lineWidth,
@@ -172,7 +180,9 @@ export default defineNode({
           tint: [p.lineColor[0], p.lineColor[1], p.lineColor[2]],
           alpha: p.lineColor[3],
         },
-        wgsl: /* wgsl */ `
+        wgsl:
+          cs.wgsl +
+          /* wgsl */ `
 const NB = ${ANIMAL_BONES.length};
 const BONES = array<vec2i, ${ANIMAL_BONES.length}>(${ANIMAL_BONES.map(([a, b]) => `vec2i(${a}, ${b})`).join(', ')});
 const GRP = array<i32, ${ANIMAL_BONES.length}>(${ANIMAL_BONE_GROUP.join(', ')});
@@ -194,12 +204,12 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       let v = clamp(min(ta.z, tb.z), 0.0, 1.0);
       let d = segd(px, ta.xy * u.size, tb.xy * u.size);
       if (u.withPicture > 0.5) { ov = over(vec4f(0.0, 0.0, 0.0, 0.5 * covSoft(d - u.lw * 0.5 - 1.5)), ov); }
-      let a = covSoft(d - u.lw * 0.5) * (0.3 + 0.7 * v) * u.alpha;
-      ov = over(vec4f(COL[GRP[k]] * u.tint * a, a), ov);
+      let a = covSoft(d - u.lw * 0.5) * (0.3 + 0.7 * v) * ${inkAlpha};
+      ov = over(vec4f(COL[GRP[k]] * ${ink} * a, a), ov);
     }
     for (var k = 0; k < ${ANIMAL_POINT_COUNT}; k++) {
       let t = textureLoad(pts, vec2i(k, i), 0);
-      let a = covSoft(length(px - t.xy * u.size) - u.dotR) * (0.3 + 0.7 * clamp(t.z, 0.0, 1.0)) * u.alpha;
+      let a = covSoft(length(px - t.xy * u.size) - u.dotR) * (0.3 + 0.7 * clamp(t.z, 0.0, 1.0)) * ${inkAlpha};
       ov = over(vec4f(a, a, a, a), ov);
     }
   }

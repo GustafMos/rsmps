@@ -605,6 +605,58 @@ describe('Add touch input (Screen Wall)', () => {
   });
 });
 
+describe('Screen Touch and the Screen Wall wire (editor)', () => {
+  const walls = (n: number): NodeInstance[] => Array.from({ length: n }, (_, i) => ({ id: `wall${i}`, type: 'screen-wall', x: 800, y: i * 600, params: { session: `room${i}` } }));
+  const wires = (ed: InstanceType<typeof Editor>) => ed.level.edges.map((e) => `${e.from.node}.${e.from.port}>${e.to.node}.${e.to.port}`);
+  const node = (ed: InstanceType<typeof Editor>, id: string) => ed.level.nodes.find((n) => n.id === id)!;
+
+  it('added by hand beside exactly one wall it is wired, visibly, in the same undo step', () => {
+    const ed = setup(walls(1));
+    const id = ed.addNodeAt('screen-touch', { x: 0, y: 0 })!;
+    expect(wires(ed)).toEqual([`wall0.touches>${id}.touches`]);
+    expect(node(ed, id).params.room).toBe('');
+    ed.undo();
+    expect(ed.level.nodes).toHaveLength(1);
+    expect(ed.level.edges).toEqual([]);
+  });
+
+  it('with the wall selected, its picture is not chained into the Screen Touch', () => {
+    const ed = setup(walls(1));
+    ed.select(['wall0']);
+    const id = ed.addNodeAt('screen-touch', { x: 0, y: 0 })!;
+    expect(wires(ed)).toEqual([`wall0.touches>${id}.touches`]);
+  });
+
+  it('with no wall or two walls nothing is wired', () => {
+    for (const n of [0, 2]) {
+      const ed = setup(walls(n));
+      ed.addNodeAt('screen-touch', { x: 0, y: 0 });
+      expect(ed.level.edges).toEqual([]);
+    }
+  });
+
+  it('picking a wall in the panel wires it (and picking another moves the wire), one undo step each', () => {
+    const ed = setup([...walls(2), { id: 't', type: 'screen-touch', x: 0, y: 0, params: {} }]);
+    ed.wireScreenTouch('t', 'wall0');
+    ed.wireScreenTouch('t', 'wall1');
+    expect(wires(ed)).toEqual(['wall1.touches>t.touches']);
+    ed.undo();
+    expect(wires(ed)).toEqual(['wall0.touches>t.touches']);
+    ed.undo();
+    expect(wires(ed)).toEqual([]);
+  });
+
+  it('Use a wire on an older node makes the wire and clears the room in ONE undo step', () => {
+    const ed = setup([...walls(1), { id: 't', type: 'screen-touch', x: 0, y: 0, params: { room: 'room0' } }]);
+    ed.wireScreenTouch('t', 'wall0');
+    expect(wires(ed)).toEqual(['wall0.touches>t.touches']);
+    expect(node(ed, 't').params.room).toBe('');
+    ed.undo();
+    expect(ed.level.edges).toEqual([]);
+    expect(node(ed, 't').params.room).toBe('room0');
+  });
+});
+
 describe('Crop on a Transform (one-step setup)', () => {
   const nodes = (): NodeInstance[] => [
     { id: 's', type: 'solid', x: 0, y: 0, params: {} },

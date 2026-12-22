@@ -847,6 +847,24 @@ export interface PointsValue {
     /** A node whose result the processor path used to make: it is framed by its box, and filler values stay absent when read back. */
     cpuLike?: boolean;
   };
+  /** Optional: set on a Screen Wall's Touches output only. What Screen Touch needs beyond the points (see engine/lib/wall-touches.ts). */
+  touch?: WallTouches;
+}
+
+/** One reading of a Screen Wall room's fingers, all in WALL space (0..1 of the wall picture, y down). */
+export interface WallTouches {
+  /** 'none': no room; 'export': an export or headless run; 'closed': the room is not open here; 'live': fingers are being read. */
+  state: 'none' | 'export' | 'closed' | 'live';
+  /** The wall picture's pixels and how the picture lies on it. */
+  pw: number;
+  ph: number;
+  fit: 'fill' | 'stretch';
+  /** Fingers down, oldest first; `age` in seconds. */
+  fingers: { x: number; y: number; id: number; screen: number; age: number }[];
+  /** The newest finger (or where the last one was), and 1 for a moment after a tap. */
+  x: number;
+  y: number;
+  tap: number;
 }
 
 export interface SocketValueMap {
@@ -916,6 +934,11 @@ export interface InputDef {
    * nodes are edited. `required` on a lazy input means "must be wired".
    */
   lazy?: boolean;
+  /**
+   * A tracker's picture input. While its live source is held back (`ctx.holdLive`), `ctx.in` holds the held picture (what is shown: draw
+   * the outputs from it) and `ctx.newest(input)` the newest one (look for things in it). The same picture while nothing is held.
+   */
+  freshLive?: true;
   /**
    * With `lazy`: a live source upstream (webcam, screen...) is stamped with a new tick on every frame so its picture is never served from
    * the cache. That makes a lazy input's identity change every frame and the node re-render. `freezeLive` leaves the tick out of the identity: the
@@ -1079,8 +1102,12 @@ export interface ColorParam extends ParamBase {
    * each pixel of the result takes the color of the picture under it. Without it a picture wired into this color gives its AVERAGE color
    * (the kernel does that for you, `ctx.params[key]` is then an ordinary color). With it and a wire carrying a picture,
    * `ctx.params[key]` stays the node's own stored color and the picture arrives in `ctx.colorMaps[key]`.
+   *
+   * `true`: per pixel for every picture wire that uses the default or the per-pixel way. `'new'`: the setting learned to read per pixel
+   * after projects were already saved with it: only a wire that says so (`Edge.convert` 'picture-pixels' / 'mask-pixels') is per pixel,
+   * a wire with no `convert` still gives the average (`readsPerPixel` in conversions.ts). Use `'new'` for any setting you convert later.
    */
-  perPixel?: boolean;
+  perPixel?: boolean | 'new';
 }
 export interface StringParam extends ParamBase {
   type: 'string';
@@ -1634,9 +1661,10 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
    * `wire` picks one wire of a `multi` input (0 = the first, in wire order; default 0): a lazy multi input is how an editing
    * node evaluates only the sources it actually shows. The result is only valid during this render call.
    * `duration` / `loop`: what everything upstream sees as the project length and loop setting (`time.duration`, `time.phase`, `time.loop`), for a node that gives its input a loop of its own (Repeat). Default: the project's own.
+   * `liveBy`: on a live source, how far back is measured: 'pictures' (default) counts the pictures drawn, 'clock' the seconds between them (lib/live-delay.ts).
    * `fractional`: keep sub-frame time (for motion blur); default rounds to the nearest frame. Upstream nodes still see a whole `time.frame`, but `time.seconds` and `time.phase` are fractional, so animation moves smoothly between frames.
    */
-  pull<K extends keyof I>(input: K, at?: { seconds?: number; wire?: number; proxy?: number; fractional?: boolean; duration?: number; loop?: boolean }): Promise<SocketValueMap[I[K]['type']] | null>;
+  pull<K extends keyof I>(input: K, at?: { seconds?: number; wire?: number; proxy?: number; fractional?: boolean; duration?: number; loop?: boolean; liveBy?: string }): Promise<SocketValueMap[I[K]['type']] | null>;
   /**
    * The project canvas (width, height, unit) as it is at an absolute proxy factor (1 = full resolution), using the engine's own rounding.
    * With `pull(input, { proxy })`: `proxy` evaluates the input as if the whole evaluation ran at that factor (sources decode that small, lengths
@@ -1656,6 +1684,14 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
    * address). False when the input is not wired. Only about the node's own inputs.
    */
   inputIsLive(input: keyof I): boolean;
+  /** The newest picture of a `freshLive` input (`ctx.in` holds the held one). A lazy one is pulled by this call. */
+  newest(input: keyof I): Promise<unknown>;
+  /** Ask that the live sources wired into this input are answered `pictures` behind, from the next evaluation on. Ask on every render; an ask not repeated is forgotten. */
+  holdLive(input: keyof I, pictures: number): void;
+  /** How many pictures behind the live sources of this input really are in this evaluation (0 when none is held). */
+  liveHeld(input: keyof I): number;
+  /** Counts evaluations: the same number twice is the same picture. */
+  readonly pictureNumber: number;
   /**
    * The process state of every process node (AI Depth, Camera Tracker, ...) upstream of an input: state plus identity of the stored result
    * (`ProcessStatus.key`, never raw progress). `inputSignature` carries no process state, so a node that keeps something it pulled (Freeze into
@@ -1977,6 +2013,11 @@ export interface NodeDef<
   I extends InputSchema = InputSchema,
   O extends OutputSchema = OutputSchema,
 > {
+  /**
+   * The node is live only through its slot outputs (Screen Wall's Touches): the player stamps `liveTick` on it while one is wired
+   * (io/live-stamp.ts, the param is not declared), and the engine leaves that tick out of the main part, so its picture stays cached.
+   */
+  liveSlot?: true;
   /** Unique, stable, kebab-case, namespaced for plugins: 'blur', 'myplugin/glitch'. Saved in graph files. */
   id: string;
   title: string;

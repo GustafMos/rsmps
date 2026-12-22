@@ -45,6 +45,7 @@ import { liveParamItems } from '../live/LiveHost';
 import { getLive } from '../store/live';
 import { inputType, outputType } from '../../engine/graph';
 import { chipFor, wayMenuItems } from '../graph/wireChipModel';
+import { slotPerPixel } from '../lib/colorSlot';
 import { openDataSheet } from '../data-view/dataStore';
 import { setPanelOpen } from '../store/panels';
 import { useViewportClass } from '../responsive/viewport';
@@ -97,7 +98,7 @@ export function NodeContextMenu() {
     const e = ed.state.level.edges.find((x) => x.id === edgeId);
     const wireType = e ? (outputType(ed.level, ed.registry, e.from.node, e.from.port) as string | null) : null;
     const toType = e ? (inputTypeOf(ed, e.to.node, e.to.port) as never) : null;
-    const chip = e && wireType && toType ? chipFor(wireType as never, toType, e.convert) : null;
+    const chip = e && wireType && toType ? chipFor(wireType as never, toType, e.convert, toType === 'color' && wireType !== 'color' ? slotPerPixel(ed.level, ed.registry, e.to) : undefined) : null;
     const items: MenuItem[] = [
       ...(chip && e
         ? [

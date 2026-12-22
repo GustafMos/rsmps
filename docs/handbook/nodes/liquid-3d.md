@@ -38,6 +38,7 @@ A small 3D liquid that pours, splashes and settles: water, honey, slime, lava or
 - **Thickness** _(advanced)_: How thick and syrupy it is. 0 is thin like water, 1 is thick like honey. Starts at 0.2. Goes from 0 to 1.
 - **Glossiness** _(advanced)_: How shiny it is: the sky reflection and the little sun glints. Starts at 0.8. Goes from 0 to 1.
 - **Clarity** _(advanced)_: 1 is clear like water, 0 is solid color like paint. Starts at 0.5. Goes from 0 to 1.
+- **Shape of things** _(advanced)_: What the liquid meets of the things wired in. Real shape: it flows through holes and round curves (up to 8 parts). Boxes: a simple box round each part. Choices: Real shape; Boxes. Starts as Real shape.
 - **Floating things**: Set it in the panel and watch what changes.
 - **Light azimuth** _(advanced)_: Left to right. Starts at -35 degrees. Goes from -180 to 180.
 - **Light height** _(advanced)_: Starts at 40 degrees. Goes from -90 to 90.
@@ -76,5 +77,6 @@ A small 3D liquid that pours, splashes and settles: water, honey, slime, lava or
 
 These templates use it. Open one and press play.
 
+- **Goggles in the rain** (template): Round goggles with frosted glass, a black frame and metal arms, with rain falling on them. Press play. Change the Materials, or the recipe on any 3D Modeler.
 - **Liquid in a scene** (template): Water pours onto a floor next to a ball, with a sky and a camera, all drawn together in one 3D Scene. Move the Camera to look around, or change the Liquid look and Position.
 - **Things floating in water** (template): A box of water with a cube that floats and a ball that sinks. Press play. Select the cube or the ball and open Put in liquid to change what it does.
