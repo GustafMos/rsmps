@@ -27,6 +27,7 @@ export function GroupPanel({ node }: { node: NodeInstance }) {
   const running = isActiveJob(job);
   const bakeProblem = groupBakeProblem(d);
   const [query, setQuery] = useState('');
+  const [more, setMore] = useState(false);
   const candidates = useMemo(() => {
     const taken = new Set(d.exposed.map((x) => `${x.node}:${x.param}`));
     const q = query.trim().toLowerCase();
@@ -56,14 +57,8 @@ export function GroupPanel({ node }: { node: NodeInstance }) {
   return (
     <>
       <div className="rs-insp__sec">
-        <div className="rs-caps"><Icon name="stack" size={12} /> {d.kind === 'repeat' ? 'Repeat group' : 'Group'}</div>
-        <TextField large value={d.title ?? ''} placeholder={d.kind === 'repeat' ? 'Repeat' : 'Group'} onChange={(v) => ed.setGroupInfo(node.id, { title: v })} />
-        <div className="rs-insp__swatches" role="radiogroup" aria-label="Color stripe">
-          {(Object.keys(CATEGORIES) as Category[]).map((c) => (
-            <button key={c} role="radio" aria-checked={(d.color ?? 'math') === c} className={`rs-insp__swatch${(d.color ?? 'math') === c ? ' is-on' : ''}`} style={{ background: CATEGORIES[c].color }} title={CATEGORIES[c].title} onClick={() => ed.setGroupInfo(node.id, { color: c })} />
-          ))}
-        </div>
-        <TextField large multiline value={d.description ?? ''} placeholder="What this group does (shown as its description)" onChange={(v) => ed.setGroupInfo(node.id, { description: v })} />
+        <div className="rs-caps"><Icon name={d.kind === 'loop' ? 'loop' : 'stack'} size={12} /> {d.kind === 'repeat' ? 'Repeat group' : d.kind === 'loop' ? 'Loop group' : 'Group'}</div>
+        <TextField large value={d.title ?? ''} placeholder={d.kind === 'repeat' ? 'Repeat' : d.kind === 'loop' ? 'Loop Group' : 'Group'} onChange={(v) => ed.setGroupInfo(node.id, { title: v })} />
         <div className="rs-insp__actions">
           <button className="rs-btn rs-btn--primary" onClick={() => ed.enterGroup(node.id)} title="Open the group (double-click or Tab)"><Icon name="stack" /> Open</button>
           <button className="rs-btn" onClick={() => ed.ungroupNodes([node.id])} title="Put the nodes back (Ctrl+Shift+G)">Ungroup</button>
@@ -71,8 +66,25 @@ export function GroupPanel({ node }: { node: NodeInstance }) {
           <button className="rs-btn rs-btn--icon" onClick={() => downloadText(nodeFileName(node.label || d.title || 'group'), io.nodePresets.toFile(node))} title="Export a .rsmps-node.json file to share"><Icon name="export" /></button>
         </div>
         {d.kind === 'repeat' && <p className="rs-insp__hint">Inside, an Iteration node gives the pass number (0, 1, 2…): wire it into any parameter to change it from pass to pass.</p>}
+        {d.kind === 'loop' && <p className="rs-insp__hint">The nodes inside, and what is wired into the group, run on the loop set below. For sound, drop its wire on the node.</p>}
       </div>
 
+      <div className="rs-insp__sec">
+        <button className="rs-insp__more" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Hide the node\'s own setup' : 'Edit this node: color, settings, inputs, bake'}</button>
+      </div>
+      {more && (
+        <div className="rs-insp__sec">
+        <div className="rs-insp__swatches" role="radiogroup" aria-label="Color stripe">
+            {(Object.keys(CATEGORIES) as Category[]).map((c) => (
+              <button key={c} role="radio" aria-checked={(d.color ?? 'math') === c} className={`rs-insp__swatch${(d.color ?? 'math') === c ? ' is-on' : ''}`} style={{ background: CATEGORIES[c].color }} title={CATEGORIES[c].title} onClick={() => ed.setGroupInfo(node.id, { color: c })} />
+            ))}
+          </div>
+          <TextField large multiline value={d.description ?? ''} placeholder="What this group does (shown as its description)" onChange={(v) => ed.setGroupInfo(node.id, { description: v })} />
+        </div>
+      )}
+
+      {more && (
+        <>
       <div className="rs-insp__sec">
         <div className="rs-caps">Bake</div>
         <p className="rs-insp__hint">{bakeProblem ?? (running ? `Baking: ${Math.round((job?.progress ?? 0) * 100)}%` : bakeText[state] ?? '')}</p>
@@ -116,6 +128,7 @@ export function GroupPanel({ node }: { node: NodeInstance }) {
             <div className="rs-insp__ctl"><TextField value={x.label} onChange={(v) => ed.editExposed(node.id, { rename: { [x.id]: v } })} /></div>
             <button className="rs-btn rs-btn--icon rs-btn--ghost" disabled={i === 0} onClick={() => move(x.id, -1)} title="Move up" aria-label="Move up"><Icon name="sortUp" size={12} /></button>
             <button className="rs-btn rs-btn--icon rs-btn--ghost" disabled={i === d.exposed.length - 1} onClick={() => move(x.id, 1)} title="Move down" aria-label="Move down"><Icon name="sortDown" size={12} /></button>
+            <button className={`rs-btn rs-btn--ghost${x.advanced ? ' is-on' : ''}`} aria-pressed={!!x.advanced} onClick={() => ed.editExposed(node.id, { advanced: { [x.id]: !x.advanced } })} title="Advanced settings stay hidden until “Advanced settings” is ticked on the node">{x.advanced ? 'Advanced' : 'Main'}</button>
             <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={() => ed.unexposeParam(node.id, x.id)} title="Stop showing it (its value goes back inside)" aria-label="Remove"><Icon name="close" size={12} /></button>
           </div>
         ))}
@@ -140,6 +153,8 @@ export function GroupPanel({ node }: { node: NodeInstance }) {
           </div>
         )}
       </div>
+        </>
+      )}
     </>
   );
 }

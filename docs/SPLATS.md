@@ -2,7 +2,7 @@
 
 The **Splat from Video** node (category Generate, desktop app only) turns a clip or a photo set into a 3D Gaussian splat scene that you can
 fly through, and gives back the camera move of the original shot as a Camera output. It is a process node: until you press
-**Reconstruct** the clip passes through unchanged, so the graph keeps playing. To follow only the camera of a clip (no splats, for adding 3D objects or for Blender), see [Track Camera](CAMERA_TRACK.md).
+**Reconstruct** the clip passes through unchanged, so the graph keeps playing. To follow only the camera of a clip (no splats, for adding 3D objects or for Blender), see [Camera Tracker](CAMERA_TRACK.md).
 
 ## What happens when you press Reconstruct
 
@@ -128,16 +128,16 @@ the reason.
 
 Gaussian Splat (and Splat from Video, Scan 3D) have **Render style** first in the Look section. Trained scenes usually hold some needle-thin splats and a few huge ones close to the camera, which show as long streaks and smudges. **Clean** (the default) tames them; **Streaky** draws every splat exactly as stored, the painterly look of earlier versions. Projects saved before this option existed open as Clean.
 
-Clean does four things (shader `splat-wgsl.ts`, numbers in `fr` slot 15: z = style, w = limit): (1) in 3D, the longest axis of a splat is capped at *Streak limit* times its middle axis, so flat disks stay flat and only needles shorten; (2) on screen, the long radius is capped at 1.5 times the limit times the short radius; (3) a splat whose long radius is more than 35 percent of the shorter frame side fades out smoothly, gone at twice that; (4) opacity is capped at 0.99. *Streak limit* (1.5 to 20, default 4) only shows in Clean. Streaky takes the unchanged code path. Picture to Splats keeps Streaky.
+Clean does four things (shader `splat-wgsl.ts`, numbers in `fr` slot 15: z = style, w = limit): (1) in 3D, the longest axis of a splat is capped at *Streak limit* times its middle axis, so flat disks stay flat and only needles shorten; (2) on screen, the long radius is capped at 1.5 times the limit times the short radius; (3) a splat whose long radius is more than 35 percent of the shorter frame side fades out smoothly, gone at twice that; (4) opacity is capped at 0.99. *Streak limit* (1.5 to 20, default 4) only shows in Clean. Streaky takes the unchanged code path. Image to Splats keeps Streaky.
 
 ## Saving splats as a file
 
-Gaussian Splat, Splat from Video and Picture to Splats have a **Save splat file** section in the inspector (and a "Save splat file (.ply)" item in the node's right-click menu). It writes the splats as a standard 3D Gaussian Splatting `.ply` (binary little endian, opens in most splat apps) or a compact `.splat` (32 bytes per splat, for web viewers), and downloads it. Code: `src/engine/lib/splat-export.ts` (maths and writers), `src/ui/store/splatExport.ts` (gathers the inputs), `src/ui/inspector/SplatExportPanel.tsx`.
+Gaussian Splat, Splat from Video and Image to Splats have a **Save splat file** section in the inspector (and a "Save splat file (.ply)" item in the node's right-click menu). It writes the splats as a standard 3D Gaussian Splatting `.ply` (binary little endian, opens in most splat apps) or a compact `.splat` (32 bytes per splat, for web viewers), and downloads it. Code: `src/engine/lib/splat-export.ts` (maths and writers), `src/ui/store/splatExport.ts` (gathers the inputs), `src/ui/inspector/SplatExportPanel.tsx`.
 
 - **Apply my changes** (Gaussian Splat and Splat from Video, on by default) writes the node's fit, up axis, move, turn and scale into the positions, rotations and sizes, drops the splats the node hides (Min opacity, crop), and bakes Splat size, Opacity, exposure, saturation and tint. Off: the splats as loaded. Not baked: spin, Max splats (the file keeps every splat), the Soft / Sharp / Square look.
 - Colour that changes with the viewing angle (degree-1 spherical harmonics) is kept only when nothing turns or recolours the splats; otherwise it is left out and the panel says so. The .splat type never holds it.
 - A baked file is written y down with `comment up -y` (the trainers' convention: other apps show it upright, and this app turns it back). To load it back here at the same place, turn Fit to view off on the loading node.
-- Picture to Splats makes its splats on the GPU. The save reads the wired picture, depth and capture camera back and rebuilds the same splats on the CPU (`pictureToSplats`, a port of the picture vertex shader; a test compares its picture with the node's). A paper-thin splat (Thickness 0) is saved with a thickness of 2 percent of a cell. Opacity above 1 is saved as 1.
+- Image to Splats makes its splats on the GPU. The save reads the wired picture, depth and capture camera back and rebuilds the same splats on the CPU (`pictureToSplats`, a port of the picture vertex shader; a test compares its picture with the node's). A paper-thin splat (Thickness 0) is saved with a thickness of 2 percent of a cell. Opacity above 1 is saved as 1.
 
 ## What you need
 

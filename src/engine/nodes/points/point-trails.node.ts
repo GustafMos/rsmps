@@ -11,13 +11,14 @@ import { buildTrails, MAX_TRAIL_FRAMES, thinTrails, trailSamples } from '../../l
 import { framedCamera, VIEW_PARAMS } from '../../lib/path-model-draw';
 import { wrapSeconds } from '../../lib/util-time';
 import type { ModelPart, PointsValue, Vec3 } from '../../types';
+import { liveDelayParam } from '../../lib/live-delay';
 
 const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 
 /**
  * Point Trails: each point leaves a trail of where it was over the last few frames. The points wired in are asked for their earlier
- * moments (like Frame Echo does for pictures), so the trail is the same however the project is played, scrubbed or exported, and it
- * loops with the project. The lines are a real 3D Model drawn at once by a built-in camera, like Join Nearby Points.
+ * moments (like Echo does for pictures), so the trail is the same however the project is played, scrubbed or exported, and it
+ * loops with the project. The lines are a real 3D Model drawn at once by a built-in camera, like Connect Points.
  */
 export default defineNode({
   id: 'point-trails',
@@ -30,7 +31,7 @@ export default defineNode({
     steps: [
       'Wire points that move into Points (for example Simulate Points, or To Points then Noise Move with Speed above 0). Press play: the lines show as a picture, each with a tail.',
       'Length in frames is how far back the tail reaches. Fade out makes the tail thin and dark toward its end. Advanced: Frames apart skips frames for a longer tail with fewer points.',
-      'Wire the Points output into Draw Points to see the trail as dots. Every trail point knows how far back it is (its age, 0 = now), its speed and its point number, so Set Value and Select Points can use them.',
+      'Wire the Points output into Draw Points to see the trail as dots. Every trail point knows how far back it is (its age, 0 = now), its speed and its point number, so Set Attribute and Group Points can use them.',
       'Wire 3D Model into a 3D Scene for real lines, or the Picture into Glow. Up to 120 frames; a long tail on very many points is cut shorter, and only the first 120,000 line pieces are drawn.',
     ],
     needs: [{ input: 'points', hint: 'Wire points that move into Points (for example Simulate Points).' }],
@@ -46,7 +47,7 @@ export default defineNode({
   previewOutput: 'image',
   defaultPins: ['length', 'fade'],
   params: {
-    length: { type: 'number', default: 10, min: 1, max: MAX_TRAIL_FRAMES, softMax: 40, step: 1, integer: true, label: 'Length in frames', hint: 'How many frames back each tail reaches. A longer tail on very many points is cut shorter (up to 1,500,000 points in all).' },
+    length: { type: 'number', perFrame: 'count', default: 10, min: 1, max: MAX_TRAIL_FRAMES, softMax: 40, step: 1, integer: true, label: 'Length in frames', hint: 'How many frames back each tail reaches. A longer tail on very many points is cut shorter (up to 1,500,000 points in all).' },
     fade: { type: 'bool', default: true, label: 'Fade out', hint: 'On: the tail gets thinner and darker toward its end, and its points get smaller.' },
     colorFrom: {
       type: 'enum',
@@ -55,9 +56,10 @@ export default defineNode({
       options: [{ value: 'points', label: 'Color of the points' }, { value: 'fixed', label: 'One color' }],
     },
     color: { type: 'color', default: [0.6, 0.85, 1, 1], label: 'Line color', visibleIf: (p) => p.colorFrom === 'fixed' },
-    step: { type: 'number', default: 1, min: 1, max: 30, step: 1, integer: true, label: 'Frames apart', advanced: true, hint: '1 = a point for every frame. 3 = one for every third frame: the same tail length (Length in frames) is covered with a third of the points.' },
+    step: { type: 'number', perFrame: 'count', perFrameKeep: [1], default: 1, min: 1, max: 30, step: 1, integer: true, label: 'Frames apart', advanced: true, hint: '1 = a point for every frame. 3 = one for every third frame: the same tail length (Length in frames) is covered with a third of the points.' },
     thickness: { type: 'number', default: 0, min: 0, max: 5, softMax: 0.2, step: 0.001, scrubSpan: 0.1, label: 'Thickness', advanced: true, hint: 'How thick the lines are at the head, in scene units. 0 = worked out from the spacing of the points.' },
     ...VIEW_PARAMS,
+    liveDelay: liveDelayParam,
   },
   summary: (p, wired) => {
     if (!wired?.has('points')) return 'Wire points that move into Points';
@@ -68,7 +70,7 @@ export default defineNode({
     if (!raw) return {};
     const p = applyCameraLight(ctx.params, ctx.in.camera);
     const head = await pointsOnCpu(ctx.gpu, raw);
-    const { fps, duration, loop } = ctx.time;
+    const { fps, loopSeconds: duration, loop } = ctx.time;
     const now = ctx.time.seconds;
     const step = Math.max(1, Math.round(ctx.params.step));
     let samples = trailSamples(head.count, ctx.params.length);
@@ -86,7 +88,7 @@ export default defineNode({
       // oldest first, so a simulation upstream runs forward through them and ends up at the present
       const got: (PointsValue | null)[] = new Array(at.length).fill(null);
       for (let q = at.length - 1; q >= 0; q--) {
-        const v = (await ctx.pull('points', { seconds: at[q] })) as PointsValue | null;
+        const v = (await ctx.pull('points', { seconds: at[q], liveBy: ctx.params.liveDelay })) as PointsValue | null;
         got[q] = v ? await pointsOnCpu(ctx.gpu, v) : null;
       }
       frames.push(...got);

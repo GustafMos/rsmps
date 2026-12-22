@@ -1,6 +1,7 @@
 import { defineNode } from '../../define';
 import { PERSON_MASK_MESSAGES, PERSON_MASK_MODEL, getPersonMaskService } from '../../lib/person-mask-bridge';
 import { createLiveTracker, type LiveTracker } from '../../lib/live-detect';
+import { HOLD_PARAM, runHeld } from '../../lib/live-hold';
 import { asImage, blurMask, fitTo, guidedSmooth } from '../../lib/mask-util';
 import type { ImageValue, MaskValue, NodeGpu } from '../../types';
 
@@ -93,7 +94,7 @@ export default defineNode({
     needs: [{ input: 'image', hint: 'The video or live camera to find people in.' }],
     seeAlso: ['ai-mask', 'subject-mask', 'camera-in'],
   },
-  inputs: { image: { type: 'image', required: true, label: 'Video or camera' } },
+  inputs: { image: { type: 'image', required: true, freshLive: true, label: 'Video or camera' } },
   outputs: { mask: { type: 'mask', label: 'Person' }, cutout: { type: 'image', label: 'Person cut out' } },
   optionalOutputs: ['cutout'],
   previewOutput: 'cutout',
@@ -101,6 +102,7 @@ export default defineNode({
     edges: { type: 'number', default: 0.6, min: 0, max: 1, step: 0.01, label: 'Edge snap', hint: 'How closely the edge follows the real edge of the person in the picture. Higher is sharper; 0 is the model as it is.' },
     softness: { type: 'number', default: 1, min: 0, max: 100, step: 0.1, unit: 'px', label: 'Edge softness', hint: 'Blurs the edge of the cut-out a little.' },
     invert: { type: 'bool', default: false, label: 'Invert', hint: 'Everything except the person.' },
+    holdPicture: HOLD_PARAM,
   },
   summary: (_p, wired) => {
     if (wired && !wired.has('image')) return 'Wire a video or camera into Video or camera';
@@ -115,18 +117,18 @@ export default defineNode({
     const service = getPersonMaskService();
     if (service) {
       const timeMs = ctx.time.seconds * 1000;
-      found = await trackerFor(service).run(ctx.path, {
+      found = await runHeld(ctx, p.holdPicture, trackerFor(service), ctx.path, img, (pic) => ({
         timeMs,
         exact: ctx.quality === 'final',
-        signature: ctx.inputSignature('image'),
+        signature: ctx.inputSignature('image', { ignoreLiveTick: true }),
         job: async () => {
           // The picture is shrunk and its read-back started right here, before anything is awaited: the frame may end while the segmenter works.
-          const small = fitTo(gpu, img, PERSON_MASK_MODEL.long);
+          const small = fitTo(gpu, pic, PERSON_MASK_MODEL.long);
           const readback = gpu.read(small, true);
           const [rgba, engine] = await Promise.all([readback, service.open()]); // a readable error here shows on the node
           return engine.segment(rgba, small.width, small.height, timeMs, ctx.path);
         },
-      });
+      }));
     }
     const mask = finish(gpu, found, img, p);
     return ctx.wants('cutout') ? { mask, cutout: cutOut(gpu, img, mask) } : { mask };

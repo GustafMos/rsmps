@@ -1,5 +1,5 @@
 /**
- * Simulate Materials, "Things in the way": 3D models wired in act as solid objects the material piles on, flows around and is pushed by.
+ * Material Solver, "Things in the way": 3D models wired in act as solid objects the material piles on, flows around and is pushed by.
  * This file is the processor side (pure numbers, no graphics card): the signed distance field of a mesh in the mesh's own space, the
  * poses (position, turn, size) of every object per frame, and the per-substep records the grid pass reads. The solver uploads them.
  *
@@ -176,10 +176,10 @@ export function isWatertight(mesh: ThingMesh): boolean {
   return edges.size > 0;
 }
 
-/** The voxel size for an object `longest` long (mesh units): about half a grid cell, but 16 to 56 voxels across. `cell` is the cell size in mesh units. */
-export function voxelFor(longest: number, cell: number): number {
+/** The voxel size for an object `longest` long (mesh units): about half a grid cell, but 16 to 56 voxels across (`maxRes`, the liquid asks for more). `cell` is the cell size in mesh units. */
+export function voxelFor(longest: number, cell: number, maxRes = MAX_RES): number {
   const l = Math.max(1e-6, longest);
-  return Math.min(l / MIN_RES, Math.max(l / MAX_RES, 0.5 * cell));
+  return Math.min(l / MIN_RES, Math.max(l / maxRes, 0.5 * cell));
 }
 
 /** The distance field of a mesh. Pure; a few milliseconds for a few thousand triangles. */

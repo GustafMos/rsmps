@@ -40,6 +40,6 @@ Cuts the image down to one region and outputs it at a fixed size: a "follow cam"
 
 ## Connect next
 
-- [Track](track.md)
-- [Detect Blobs](detect-blobs.md)
+- [Tracker](track.md)
+- [Blob Tracker](detect-blobs.md)
 - [Filter Regions](region-filter.md)

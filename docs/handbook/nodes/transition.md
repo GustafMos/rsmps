@@ -17,7 +17,7 @@ Fades or morphs from picture A to picture B. Move Progress to change how far it 
 
 ## In more detail
 
-Changes from picture A to picture B with a chosen style: dither dissolves (ordered, blue-noise, halftone dots, mosaic, pixelate-through), wipes (luma, iris, clock, burn, ripple), warps (zoom, melt, liquid, push, spin) and glitch cuts. Progress 0 is exactly A and 1 is exactly B. Wire an Animate, Keyframes or Sound to Numbers node into Progress to drive it. A and B can have different sizes: B is fitted to A.
+Changes from picture A to picture B with a chosen style: dither dissolves (ordered, blue-noise, halftone dots, mosaic, pixelate-through), wipes (luma, iris, clock, burn, ripple), warps (zoom, melt, liquid, push, spin) and glitch cuts. Progress 0 is exactly A and 1 is exactly B. Wire an Animate, Keyframes or Envelope Follower node into Progress to drive it. A and B can have different sizes: B is fitted to A.
 
 ## Settings
 
@@ -33,6 +33,14 @@ Changes from picture A to picture B with a chosen style: dither dissolves (order
 - **Reverse the order**: Swap which parts change first (dark/bright, inside/outside, start/end). A switch, off to start with.
 - **Fit B to A**: Choices: Fill; Stretch. Starts as Fill.
 - **Progress**: 0 = picture A, 1 = picture B. Wire a number here to animate it. Starts at 0.5. Goes from 0 to 1.
+- **Red**: A switch, on to start with.
+- **Green**: A switch, on to start with.
+- **Blue**: A switch, on to start with.
+- **Alpha**: A switch, on to start with.
+- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
+- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
+- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
+- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
 - **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in
@@ -49,3 +57,9 @@ Changes from picture A to picture B with a chosen style: dither dissolves (order
 ## Connect next
 
 - [Switch](switch.md)
+
+## See it working
+
+These templates use it. Open one and press play.
+
+- **Cut with a custom transition** (template): Two clips on a Media Timeline with an iris transition on the cut, built in its own frame. Put your clips in place of the two pictures.

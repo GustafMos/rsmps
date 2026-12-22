@@ -17,7 +17,7 @@ Repeating datamosh: a held frame is dragged along the motion of the playing clip
 
 ## In more detail
 
-Repeating datamosh: a held frame is dragged along the motion of the playing clip, so shapes smear, bloom and melt like a video that lost its key frames. A fresh key frame every few frames snaps it back, so it keeps repeating on its own. Needs moving footage; a still picture comes back unchanged. To mosh just one chosen span of the loop use Datamosh Span.
+Repeating datamosh: a held frame is dragged along the motion of the playing clip, so shapes smear, bloom and melt like a video that lost its key frames. A fresh key frame every few frames snaps it back, so it keeps repeating on its own. Needs moving footage; a still picture comes back unchanged. To mosh just one chosen span of the loop use Datamosh.
 
 ## Settings
 
@@ -26,6 +26,7 @@ Repeating datamosh: a held frame is dragged along the motion of the playing clip
 - **Bleed**: 0 = the held frame stays frozen, 1 = follows the motion exactly, 2+ = exaggerated. Starts at 1. Goes from 0 to 3.
 - **Block size**: Motion is applied per block: larger = chunkier, more macroblock look. 1 = per pixel. Wire Pixelate's Pixel size in, or pick it under Same pixel size as..., and each block is one art pixel; type a whole multiple of it for bigger blocks that stay on the pixel grid. Starts at 16 pixels. Goes from 1 to 128.
 - **Flow resolution**: Motion is measured at this fraction of the picture size. Starts at 0.5. Goes from 0.1 to 1.
+- **Live delay** _(advanced)_: On a live source: By pictures counts drawn pictures, so the delay grows when the computer is slow. By the clock keeps the delay the same in seconds and gets choppier instead. Choices: By pictures; By the clock. Starts as By pictures.
 
 ## Wires in
 
@@ -38,6 +39,6 @@ Repeating datamosh: a held frame is dragged along the motion of the playing clip
 
 ## Connect next
 
-- [Frame Echo](echo.md)
+- [Echo](echo.md)
 - [Feedback](feedback.md)
 - [Time Displace](time-displace.md)

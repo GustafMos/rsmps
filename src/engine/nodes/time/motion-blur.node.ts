@@ -2,6 +2,7 @@ import { defineNode } from '../../define';
 import { FLOW_DEFAULTS, flowBetween, pullFrameAbs } from '../../lib/optical-flow';
 import { blendImages, mod } from '../../lib/util-time';
 import type { ImageValue, NodeGpu } from '../../types';
+import { liveDelayParam } from '../../lib/live-delay';
 
 /**
  * Largest difference (0..1) of `a` against `b` and against `c`, looked for on a 16x16 grid of 4x4 taps. Cheap: one tiny pass and ONE 1 KB read
@@ -70,13 +71,13 @@ export default defineNode({
   title: 'Motion Blur',
   category: 'time',
   description:
-    'Real camera-style motion blur: things that move get blurred along their own path while still things stay sharp. Choose "In-between moments" for animation made in this project or "Measured motion" for video footage; Automatic picks for you. Frame Blend only ghosts neighbouring frames together, Motion Smear is a glitch (datamosh) effect, and Directional Blur smears everything at one fixed angle. Needs moving footage or animation: a still picture comes back unchanged.',
+    'Real camera-style motion blur: things that move get blurred along their own path while still things stay sharp. Choose "Samples" for animation made in this project or "Motion vectors" for video footage; Automatic picks for you. Frame Blend only ghosts neighbouring frames together, Motion Smear is a glitch (datamosh) effect, and Directional Blur smears everything at one fixed angle. Needs moving footage or animation: a still picture comes back unchanged.',
   keywords: ['motion blur', 'shutter', 'shutter angle', 'speed', 'camera blur', '180 degree', 'temporal'],
   guide: {
     does: 'Blurs whatever moves, along the way it moves, like a real camera. Things that stand still stay sharp.',
     steps: [
       'Wire your moving picture (animation or video) into Moving picture.',
-      'Leave How on Automatic, or choose In-between moments for animation made here and Measured motion for video.',
+      'Leave How on Automatic, or choose Samples for animation made here and Motion vectors for video.',
       'Raise Shutter angle for a longer blur: 180 is the classic film look, 360 blurs across a whole frame.',
       'Press play or scrub: the blur follows the speed, so slow parts stay crisp.',
     ],
@@ -87,13 +88,14 @@ export default defineNode({
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {
     method: {
+      aka: ['In-between moments', 'Measured motion'],
       type: 'enum',
       default: 'auto',
       label: 'How',
       options: [
         { value: 'auto', label: 'Automatic' },
-        { value: 'exact', label: 'In-between moments' },
-        { value: 'vectors', label: 'Measured motion' },
+        { value: 'exact', label: 'Samples' },
+        { value: 'vectors', label: 'Motion vectors' },
       ],
       hint: 'Animation made in this project can be sampled between frames. Video footage cannot, so its motion is measured instead. Automatic checks which one fits.',
     },
@@ -119,6 +121,7 @@ export default defineNode({
       hint: 'How many in-between moments are averaged. More is smoother but each one re-renders everything wired in, so it gets slower. If fast movement shows stripes, raise it.',
       visibleIf: (p) => p.method !== 'vectors',
     },
+    liveDelay: { ...liveDelayParam, visibleIf: (p) => p.method !== 'exact' },
   },
   summary: (p) => `${p.shutter}° · ${p.method === 'exact' ? 'in-between moments' : p.method === 'vectors' ? 'measured motion' : 'automatic'}`,
   async render(ctx) {
@@ -127,7 +130,7 @@ export default defineNode({
     const gpu = ctx.gpu;
     // A still picture has no motion (the node's "needs" entry in the guide tells the user).
     if (!ctx.inputVaries('image') || p.shutter <= 0) return { image: src };
-    const { fps, duration, loop } = ctx.time;
+    const { fps, loopSeconds: duration, loop } = ctx.time;
     const now = ctx.time.seconds;
     const span = p.shutter / 360 / fps; // seconds the shutter is open
     const wrap = (s: number) => (loop ? mod(s, Math.max(1 / fps, duration)) : Math.max(0, s));
@@ -179,9 +182,9 @@ export default defineNode({
       return { image: blendImages(gpu, frames, frames.map(() => 1), 'average') };
     }
 
-    // Measured motion.
-    const opts = { scale: FLOW_DEFAULTS.scale, levels: FLOW_DEFAULTS.levels, iterations: FLOW_DEFAULTS.iterations, window: FLOW_DEFAULTS.window };
-    const before = await pullFrameAbs(ctx as never, 'image', ctx.time.frame - 1, src);
+    // Motion vectors.
+    const opts = { scale: FLOW_DEFAULTS.scale, levels: FLOW_DEFAULTS.levels, iterations: FLOW_DEFAULTS.iterations, window: FLOW_DEFAULTS.window, fixedWindow: true };
+    const before = await pullFrameAbs(ctx as never, 'image', ctx.time.frame - 1, src, p.liveDelay);
     if (!before) return { image: src };
     const flow = flowBetween(gpu, src, before, null, opts);
     const out = gpu.pass({

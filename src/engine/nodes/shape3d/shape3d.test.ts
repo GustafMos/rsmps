@@ -45,7 +45,7 @@ describe('3D shape tools', () => {
     expect(mod(await solidOf('twist-3d', {})).axis).toBe(1);
   });
 
-  it('Mirror 3D, Repeat 3D, Round 3D, Hollow 3D and Bumpy 3D keep their numbers', T, async () => {
+  it('Mirror 3D, Repeat 3D, Bevel 3D, Hollow 3D and Displace 3D keep their numbers', T, async () => {
     expect(mod(await solidOf('mirror-3d', {})).axes).toEqual([true, false, false]);
     expect(mod(await solidOf('mirror-3d', { mirrorX: false, mirrorY: true, mirrorZ: true })).axes).toEqual([false, true, true]);
     const rep = mod(await solidOf('repeat-3d', { countX: 4, countY: 2, countZ: 1, spacingX: 2, spacingY: 3, spacingZ: 4 }));

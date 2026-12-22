@@ -5,6 +5,7 @@ import { clearSplatFrame, SPLAT_LOOK_PARAMS, SPLAT_XFORM, type SplatSceneParams 
 import { renderSplatResult, runSplatJob } from '../../lib/splat-train-job';
 import { stableStringify } from '../../lib/stable-json';
 import type { ImageValue } from '../../types';
+import { spinPhase } from '../../lib/gen-common';
 
 // kept here so existing imports of the node module keep working; the code lives in lib/splat-train-job.ts (shared with 3D Scan)
 export { frameName, roomStartCamera, toolFrameResult, type SolveRecord } from '../../lib/splat-train-job';
@@ -29,12 +30,12 @@ export default defineNode({
   category: 'generate',
   description:
     'Turns a clip (or a set of photos) into a 3D Gaussian splat scene you can fly through, and gives back the camera move of the original shot. Desktop app only: it runs two optional add-on programs on your computer, COLMAP (finds where the camera was) and Brush (trains the splats). Works best on a sharp, steady 20 to 60 second walk around a still, textured subject. Until you press Reconstruct the clip passes through.',
-  keywords: ['reconstruct', 'photogrammetry', '3dgs', 'train', 'scan', 'nerf', 'capture', 'colmap', 'brush', 'gaussian splatting', 'splat', 'structure from motion', 'match move', 'camera track'],
+  keywords: ['reconstruct', 'photogrammetry', '3dgs', 'train', 'scan', 'nerf', 'capture', 'brush', 'gaussian splatting', 'splat', 'structure from motion', 'match move', 'camera track'],
   guide: {
     does: 'Builds a 3D scene from a walk-around clip or photos, then shows it as a 3D object you can move, turn and resize.',
     steps: [
       'Wire your clip in (or choose photos) and press Reconstruct. It takes minutes and runs on this computer.',
-      'When it is done, drag the scene in the viewer: Move, Turn and Size work exactly as on a 3D Object. Use Pivot to turn it about another spot.',
+      'When it is done, drag the scene in the viewer: Move, Rotate and Scale work exactly as on a 3D Object. Use Pivot to turn it about another spot.',
       'To see it in your room, open its Camera section and press Show in AR.',
     ],
     seeAlso: ['splat-3d', 'world-ar', 'camera'],
@@ -124,6 +125,6 @@ export default defineNode({
       const s = await ps!.standIn();
       return { image: (s.image as ImageValue | null) ?? clearSplatFrame(ctx.gpu, size, p.background, false).image, depth: null, camera: null };
     }
-    return renderSplatResult({ gpu: ctx.gpu, size, ps, p: p as unknown as SplatSceneParams & { spinX: number; spinY: number; spinZ: number }, seconds: ctx.time.seconds, phase: ctx.time.phase, camera: ctx.in.camera, wantDepth, wantCamera: ctx.wants('camera'), final: ctx.quality === 'final', proxy: ctx.proxy, missingText: 'The trained splats are missing from this project (cleared storage or another computer). Press Reconstruct again.' });
+    return renderSplatResult({ gpu: ctx.gpu, size, ps, p: p as unknown as SplatSceneParams & { spinX: number; spinY: number; spinZ: number }, seconds: ctx.time.seconds, phase: spinPhase(ctx.time, p), camera: ctx.in.camera, wantDepth, wantCamera: ctx.wants('camera'), final: ctx.quality === 'final', proxy: ctx.proxy, missingText: 'The trained splats are missing from this project (cleared storage or another computer). Press Reconstruct again.' });
   },
 });

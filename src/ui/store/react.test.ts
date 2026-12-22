@@ -36,7 +36,7 @@ describe('react to sound (patch builder on the real registry)', () => {
     expect(soundSources(g, registry).map((s) => s.node)).toEqual([file.node.id]);
   });
 
-  it('wires sound -> Beat Detect -> Remap -> the setting, keeps the look, validates, and is one pure edit', () => {
+  it('wires sound -> Beat Detector -> Remap -> the setting, keeps the look, validates, and is one pure edit', () => {
     const p = project();
     const r = reactPatch(p.g, registry, { node: p.xf, param: 'scale', feature: 'kick', source: { node: p.media, port: 'audio' } });
     expect(validateGraph(r.graph, registry)).toEqual([]);
@@ -59,7 +59,7 @@ describe('react to sound (patch builder on the real registry)', () => {
     expect(reactionOf(p.g, p.xf, 'scale')).toBeNull();
   });
 
-  it('a second setting reuses the same Beat Detect; switching feature replaces the first reaction', () => {
+  it('a second setting reuses the same Beat Detector; switching feature replaces the first reaction', () => {
     const p = project();
     const a = reactPatch(p.g, registry, { node: p.xf, param: 'scale', feature: 'beat', source: { node: p.media, port: 'audio' } });
     const b = reactPatch(a.graph, registry, { node: p.exp, param: 'brightness', feature: 'level', source: { node: p.media, port: 'audio' } });
@@ -79,7 +79,7 @@ describe('react to sound (patch builder on the real registry)', () => {
     expect(stopped.nodes.map((n) => n.id).sort()).toEqual(p.g.nodes.map((n) => n.id).sort());
     expect(stopped.edges.length).toBe(p.g.edges.length);
     expect(stopped.nodes.find((n) => n.id === p.exp)!.params.brightness).toBe(0.1);
-    // with two reactions, stopping one keeps the shared Beat Detect
+    // with two reactions, stopping one keeps the shared Beat Detector
     const two = reactPatch(r.graph, registry, { node: p.xf, param: 'scale', feature: 'beat', source: { node: p.media, port: 'audio' } });
     const one = stopReacting(two.graph, registry, p.xf, 'scale');
     expect(one.nodes.some((n) => n.type === 'beat-detect')).toBe(true);
@@ -97,5 +97,30 @@ describe('react to sound (patch builder on the real registry)', () => {
     const t = defaultSwing(def, 0.2)!;
     expect(t.top).toBeGreaterThan(0.2);
     expect(defaultSwing({ type: 'bool', default: false }, false)).toBeNull();
+  });
+});
+
+describe('React to sound with no sound in the project', () => {
+  it('adds a Microphone left of the node and wires it, in one editLevel (one undo step)', async () => {
+    const { Live } = await import('./live');
+    const p = project();
+    let g = { ...p.g, nodes: p.g.nodes.filter((n) => n.type !== 'media-in'), edges: p.g.edges.filter((e) => e.from.node !== p.media) };
+    const toasts: string[] = [];
+    let edits = 0;
+    const ed = {
+      state: { get level() { return g; } },
+      editLevel: (fn: (x: GraphDoc) => GraphDoc) => { edits++; g = fn(g); },
+      toast: (m: string) => toasts.push(m),
+    };
+    const live = Object.create(Live.prototype) as InstanceType<typeof Live>;
+    Object.assign(live, { ed, io: { registry }, ui: { set: () => {} } });
+    live.react(p.xf, 'scale', 'level');
+    expect(edits).toBe(1);
+    const mic = g.nodes.find((n) => n.type === 'microphone')!;
+    const xf = g.nodes.find((n) => n.id === p.xf)!;
+    expect(mic.x).toBeLessThan(xf.x);
+    expect(reactionOf(g, p.xf, 'scale')!.source).toBe(mic.id);
+    expect(validateGraph(g, registry)).toEqual([]);
+    expect(toasts[0]).toMatch(/Added a Microphone/);
   });
 });

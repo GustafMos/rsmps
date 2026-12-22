@@ -10,8 +10,9 @@ export default defineNode({
     does: 'Layer many images on top of each other. The list reads like a layer panel: the top row is drawn on top, the bottom row sits underneath and sets the output size.',
     steps: [
       'It already works on its own. To feed it, wire a picture into Layers.',
-      'Change Top size and Top opacity in the panel until it looks right.',
+      'Change Top size and Opacity in the panel until it looks right.',
       'Use the Image output: wire it into the next effect, or into Output to see the result.',
+      'Playing choppy? Open Do more and press Cache this shot: it stores every frame so the shot plays smoothly.',
     ],
     seeAlso: ['merge', 'depth-slice', 'parallax'],
   },
@@ -29,7 +30,7 @@ export default defineNode({
       ],
       label: 'Top size',
     },
-    opacity: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Top opacity' },
+    opacity: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Opacity', aka: ['Top opacity'] },
   },
   summary: (p) => p.fit,
   render(ctx) {

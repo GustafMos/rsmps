@@ -302,7 +302,7 @@ describe('vector nodes', () => {
     expect(Object.keys(t.registry.get('region-info')!.outputs)).toEqual(expect.arrayContaining(['x', 'y', 'center', 'size']));
   });
 
-  it('Delay Number and Smooth take a vector as well as a number', async () => {
+  it('Delay Value and Smooth take a vector as well as a number', async () => {
     const t = await harness();
     const graph = (type: string, params: Record<string, unknown>) => {
       let g = createGraph('t');

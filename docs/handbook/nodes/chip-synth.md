@@ -1,4 +1,4 @@
-# Chiptune
+# Chip Synth
 
 _Synth & MIDI_
 
@@ -39,3 +39,10 @@ Retro game-console sounds: square waves with different widths, a stepped triangl
 ## Wires out
 
 - [Audio](../wires/audio.md): Sound.
+
+## Connect next
+
+- [Drum Synth](drum.md)
+- [FM Synth](fm-synth.md)
+- [Pluck Synth](pluck.md)
+- [Synth](synth.md)

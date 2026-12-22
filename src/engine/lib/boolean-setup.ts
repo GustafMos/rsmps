@@ -6,9 +6,10 @@
 import type { Registry } from '../define';
 import { defOf } from '../group';
 import { addNode, connect, setParam } from '../graph';
+import { clipMap, type ClipParams } from './media-time';
 import type { Edge, GraphDoc, NodeInstance } from '../types';
 
-const SHIFT = 300;
+export const SHIFT = 300;
 const ROW = 260;
 
 /** Can this node be cut with another shape? Shapes and 3D Objects that are primitives (imported models can't be cut yet). */
@@ -38,9 +39,9 @@ export function moveOutgoing(g: GraphDoc, fromNode: string, fromPort: string, to
   };
 }
 
-export function shiftDownstream(g: GraphDoc, id: string, keep: ReadonlySet<string>): GraphDoc {
+export function shiftDownstream(g: GraphDoc, id: string, keep: ReadonlySet<string>, by = SHIFT): GraphDoc {
   const down = downstreamOf(g, id);
-  return { ...g, nodes: g.nodes.map((n) => (down.has(n.id) && !keep.has(n.id) ? { ...n, x: n.x + SHIFT } : n)) };
+  return { ...g, nodes: g.nodes.map((n) => (down.has(n.id) && !keep.has(n.id) ? { ...n, x: n.x + by } : n)) };
 }
 
 export function cutShape2d(g: GraphDoc, registry: Registry, shapeId: string): { graph: GraphDoc; secondId: string; combineId: string } {
@@ -130,7 +131,7 @@ export function moveResult3d(g: GraphDoc, registry: Registry, boolId: string): {
 
 /** Can this node be given a loop of its own? It makes a picture, and is not a Repeat itself. */
 export function canGiveOwnLoop(registry: Registry, node: NodeInstance | undefined): boolean {
-  if (!node || node.type === 'repeat' || !registry.get('repeat')) return false;
+  if (!node || node.type === 'repeat' || node.type === 'loop-sync' || !registry.get('repeat')) return false;
   const def = defOf(registry, node);
   return def?.outputs?.image?.type === 'image';
 }
@@ -148,4 +149,42 @@ export function giveOwnLoop(g: GraphDoc, registry: Registry, nodeId: string): { 
   next = moveOutgoing(next, nodeId, 'image', id, 'image', new Set([id]));
   next = connect(next, registry, { node: nodeId, port: 'image' }, { node: id, port: 'image' });
   return { graph: next, repeatId: id };
+}
+
+/** How long a Media In's video plays on its own, seconds: the part between In and Out, at its frame rate. Null for a still, nothing chosen or an unknown length. */
+export function mediaClipSeconds(node: NodeInstance | undefined, assetInfo: (id: string) => { kind: string; duration: number; fps: number } | null | undefined): number | null {
+  if (node?.type !== 'media-in' || !Array.isArray(node.params.assets)) return null;
+  const id = node.params.assets[0];
+  const a = typeof id === 'string' ? assetInfo(id) : null;
+  if (!a || a.kind !== 'video' || !(a.duration > 0)) return null;
+  const m = clipMap({ duration: a.duration, fps: a.fps }, { trim: [0, 1], fps: 0, offset: 0, loopVideo: true, ...(node.params as object) } as ClipParams);
+  const seconds = m.span / (m.rate > 0 ? m.rate : 1);
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : null;
+}
+
+/** Can "Fit to the loop" be offered? A Media In with a video chosen (a still picture has no length to fit). */
+export function canFitToLoop(registry: Registry, node: NodeInstance | undefined, assetInfo: (id: string) => { kind: string; duration: number; fps: number } | null | undefined): boolean {
+  return !!registry.get('loop-sync') && mediaClipSeconds(node, assetInfo) !== null;
+}
+
+/**
+ * "Fit to the loop": a Loop Sync takes the video by a real wire, with Clip length filled in from the video's real length, and whatever the
+ * picture fed before now comes from the Loop Sync.
+ */
+export function fitToLoop(
+  g: GraphDoc,
+  registry: Registry,
+  nodeId: string,
+  assetInfo: (id: string) => { kind: string; duration: number; fps: number } | null | undefined,
+): { graph: GraphDoc; syncId: string } {
+  const first = g.nodes.find((n) => n.id === nodeId);
+  const clip = mediaClipSeconds(first, assetInfo);
+  if (!first || clip === null || !registry.get('loop-sync')) throw new Error('Choose a video in Media In first.');
+  let next = shiftDownstream(g, nodeId, new Set());
+  const r = addNode(next, registry, 'loop-sync', { x: first.x + SHIFT, y: first.y }, { clip: Math.max(0.1, Math.round(clip * 1000) / 1000) });
+  next = r.graph;
+  const id = r.node.id;
+  next = moveOutgoing(next, nodeId, 'image', id, 'image', new Set([id]));
+  next = connect(next, registry, { node: nodeId, port: 'image' }, { node: id, port: 'image' });
+  return { graph: next, syncId: id };
 }

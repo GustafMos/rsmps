@@ -1,11 +1,11 @@
 import { defineNode } from '../../define';
 import { DETECT_PARAMS } from '../../lib/track-core';
-import { regionsFromStrength } from '../../lib/track-detect';
+import { regionsFromStrengthLive } from '../../lib/track-detect';
 import { gaussianBlur } from '../filter/blur.node';
 
 export default defineNode({
   id: 'detect-color',
-  title: 'Detect Color',
+  title: 'Color Tracker',
   category: 'track',
   description:
     'Finds areas of one picked color, such as a tracking marker or a colored prop, and outputs them as regions. Colors are compared the way the eye sees them (OKLab), so the tolerance feels even across hues.',
@@ -55,7 +55,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   return vec4f(s, s, s, 1.0);
 }`,
     });
-    const items = await regionsFromStrength(ctx.gpu, mask, p, p.label);
+    const items = await regionsFromStrengthLive(ctx.gpu, mask, p, p.label, { path: `${ctx.path}#${ctx.item.index}`, seconds: ctx.time.seconds, exact: ctx.quality === 'final' || !ctx.inputIsLive('image'), inputSignature: ctx.inputSignature('image', { ignoreLiveTick: true }) });
     return { regions: { kind: 'regions', items }, mask };
   },
 });

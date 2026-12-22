@@ -16,9 +16,9 @@ export default defineNode({
   id: 'tremolo',
   title: 'Tremolo',
   category: 'audio-fx',
-  description: 'Makes the volume pulse. With Stereo spread it swings the sound left and right (auto-pan).',
+  description: 'Makes the volume pulse. With Stereo phase it swings the sound left and right (auto-pan).',
   guide: {
-    does: 'Makes the volume pulse. With Stereo spread it swings the sound left and right (auto-pan).',
+    does: 'Makes the volume pulse. With Stereo phase it swings the sound left and right (auto-pan).',
     steps: [
       'Wire a sound into Audio.',
       'Change Speed, Depth and Shape in the panel until it sounds right.',
@@ -45,7 +45,7 @@ export default defineNode({
         { value: 'square', label: 'Choppy' },
       ],
     },
-    spread: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Stereo spread', hint: 'Auto-pan.' },
+    spread: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Stereo phase', aka: ['Stereo spread'], hint: 'Auto-pan.' },
   },
   summary: (p) => `${p.rate.toFixed(1)} Hz · ${Math.round(p.depth * 100)}%`,
   audio: defineAudio({

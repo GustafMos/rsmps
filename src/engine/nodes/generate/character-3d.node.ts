@@ -8,7 +8,7 @@ import { driveFace } from '../../lib/character-face';
 import { applyPose, newSkeleton, resetPose, sampleClip, worldMatrices, type Skeleton } from '../../lib/character-skin';
 import { characterBody, characterSolid, solidRigOf } from '../../lib/character-solid';
 import { sdfValue } from '../../lib/sdf-scene';
-import { modelPart, modelValue } from '../../lib/model-value';
+import { assetBaseName, modelPart, modelValue, namedPart } from '../../lib/model-value';
 import { pivotedPos } from '../../lib/gen-3d';
 import { rgba, spunRotation } from '../../lib/gen-common';
 import type { ParsedModel } from '../../lib/gen-model';
@@ -70,6 +70,7 @@ export default defineNode({
   },
   outputs: { image: { type: 'image', label: 'Image' }, solid: { type: 'sdf', label: 'Solid' }, model: { type: 'model', label: '3D Model' } },
   optionalOutputs: ['solid', 'model'],
+  skippableOutputs: ['image'],
   defaultPins: [],
   params: {
     character: { type: 'assets', default: [], accept: 'model', label: 'Character', hint: 'A rigged .glb or .vrm file. Empty = the built-in mannequin.' },
@@ -138,6 +139,7 @@ export default defineNode({
     const p = applyCameraLight(ctx.params, ctx.in.camera);
     const size = ctx.in.size ?? ctx.canvas;
     const own = p.character.length > 0;
+    const partLabel = (own && assetBaseName(ctx.host.assetInfo(p.character[ctx.item.index % p.character.length])?.name)) || (own ? 'Character' : 'Mannequin');
     const loaded = own ? await loadParsedModel(ctx.host, p.character[ctx.item.index % p.character.length]) : null;
     const model: ParsedModel = loaded ? loaded.model : mannequin().model;
     const r = rigged(model, own ? undefined : { slots: mannequin().map, source: 'names' });
@@ -223,9 +225,9 @@ export default defineNode({
       if (ctx.in.ragdoll) await ragdollNow(ctx.in.ragdoll); // says what is missing once it would start
       // A file without bones is simply drawn where it stands (and has no Solid: there are no bones to build it on).
       return {
-        image: await renderModel(ctx, base, size, ctx.in.camera, null),
+        image: ctx.wants('image') ? await renderModel(ctx, base, size, ctx.in.camera, null) : null,
         solid: ctx.wants('solid') ? sdfValue(null) : null,
-        model: ctx.wants('model') ? modelValue([modelPart(model, base, ctx.time)]) : null,
+        model: ctx.wants('model') ? modelValue([namedPart(modelPart(model, base, ctx.time), partLabel)]) : null,
       };
     }
 
@@ -251,7 +253,7 @@ export default defineNode({
         applyPose(sk);
       },
     };
-    const image = await renderModel(ctx, base, size, ctx.in.camera, null, null, null, false, live);
+    const image = ctx.wants('image') ? await renderModel(ctx, base, size, ctx.in.camera, null, null, null, false, live) : null;
     let solid = null;
     if (ctx.wants('solid')) {
       // the same placement as the picture: world = pos + R * scale * (p - centre of the file's box)
@@ -283,7 +285,7 @@ export default defineNode({
       applyPose(sk);
       const { rig: _r, skin: _s, clips: _c, morph: _m, ...rest } = sk.posed;
       const mesh: ParsedModel = { ...rest, positions: sk.posed.positions.slice(), normals: sk.posed.normals.slice(), liveKey: ctx.path };
-      const part = modelPart(mesh, base, ctx.time);
+      const part = namedPart(modelPart(mesh, base, ctx.time), partLabel);
       // the body of this pose for nodes that dress or drape it (Cape, Cloth): the same pieces as the Solid, placed with the part's own matrix
       const sr = r.humanoid ? solidRigOf(model, r.humanoid.slots, own ? undefined : mannequinRadii()) : null;
       const body = sr && r.humanoid ? characterBody(r.humanoid.slots, sk.world, sr, part.matrix) : null;

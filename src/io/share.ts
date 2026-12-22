@@ -10,16 +10,20 @@
  *  - asset params become placeholders (name and kind only), saved results of process nodes are removed;
  *  - live catches of Freeze into Points (camera pictures of people, stored with the project) are never carried: the list is emptied and the report says so;
  *  - live sources that would make the app fetch from a remote host (URL / phone / camera sources, and text params flagged `remote`,
- *    such as the web address of a URL or Web Page node) are dropped or blanked;
+ *    such as the web address of a URL or Browser Source node) are dropped or blanked;
  *  - groups are checked with the same validator as saved group nodes (`validateGroupNode`);
  *  - plugin node types that are missing are LISTED (needs plugin X), never installed. A Custom Shader's WGSL is just a string param: it
  *    compiles on the GPU and cannot run JavaScript; the confirmation still says "contains a custom shader".
  * Pure: no DOM, no storage (base64 uses `btoa` / `atob`, available in browsers and Node).
  */
+import { APP_VERSION, EDITION_MAX, MADE_WITH_RE, currentEdition } from './project-upgrade';
 import { Inflate, deflateSync } from 'fflate';
 import type { Registry } from '../engine/define';
+import { CONVERSIONS } from '../engine/conversions';
+import { withoutIllegalCycles } from '../engine/cycles';
 import { catchesOf } from '../engine/lib/freeze-catch-list';
 import { GROUP_KEYS, GROUP_MAX_DEPTH, GROUP_TYPE, validateGroupNode } from '../engine/group';
+import { cleanLoopParams } from '../engine/lib/own-loop';
 import { DEFAULT_PROJECT, type Edge, type FrameBox, type GraphDoc, type NodeInstance, type ParamDef, type ProjectSettings } from '../engine/types';
 
 export const SHARE_VERSION = 1;
@@ -220,6 +224,7 @@ class Cleaner {
       }
       if (!Array.isArray(params.nodes)) params.nodes = [];
       if (!Array.isArray(params.edges)) params.edges = [];
+      cleanLoopParams(params);
       const kept = new Set((params.nodes as NodeInstance[]).map((n) => n.id));
       params.edges = (params.edges as unknown[]).filter((e) => isObj(e) && isObj(e.from) && isObj(e.to));
       void kept;
@@ -256,6 +261,11 @@ class Cleaner {
         delete params.session;
         delete params.pick;
         delete params.relay; // an address somebody else typed is never contacted by itself
+      }
+      if (type === 'screen-touch') delete params.room; // listens to the sender's wall room: a shared node starts without one
+      if (type === 'screen-wall') {
+        delete params.session; // Screen Wall: same rule (the layout in `screens` stays: it is the project's own data)
+        delete params.relay;
       }
     } else {
       // Unknown type (plugin): keep the data as is (copied safely) so the sender's graph can be inspected; it is listed as needing a plugin.
@@ -359,6 +369,12 @@ export function clampProject(raw: unknown): ProjectSettings {
     lengthMode: p.lengthMode === 'absolute' ? 'absolute' : 'relative',
     referenceSide: clamp(p.referenceSide, 1, 16384, d.referenceSide),
   };
+  // The master loop length: dropped when it is not a usable number. One equal to the
+  // project length is kept: the length may be set by a Media Timeline that is fitted to this loop, and must not become the loop itself.
+  if (p.loopLength !== undefined) {
+    const v = clamp(p.loopLength, 0.01, 36000, out.duration);
+    if (typeof p.loopLength === 'number' && Number.isFinite(p.loopLength)) out.loopLength = v;
+  }
   if (p.loops !== undefined) {
     const n = Math.round(clamp(p.loops, 1, 100, 1));
     if (n > 1) out.loops = n;
@@ -366,12 +382,36 @@ export function clampProject(raw: unknown): ProjectSettings {
   if (p.showGameNodes === true) out.showGameNodes = true;
   if (p.fillScreen === true) out.fillScreen = true;
   if (p.keepGoing === true) out.keepGoing = true;
+  if (p.precision === 'high') out.precision = 'high'; // any other value is dropped: absent already means 8-bit
   return out;
 }
+
+/** The note for wires removed because they closed a loop (shared by the share and project-file loaders). */
+export const loopNote = (n: number): string => `${n} wire${n === 1 ? '' : 's'} that formed a loop ${n === 1 ? 'was' : 'were'} removed`;
 
 /** Clean a graph for sending: media removed, defaults dropped (compact), results removed. */
 export function prepareShare(graph: GraphDoc, registry: Reg, opts: CleanOptions = {}): { doc: SharedDoc; report: ShareReport } {
   return clean(graph, registry, { compact: true, ...opts }, true);
+}
+
+const WAY_IDS: ReadonlySet<string> = new Set(CONVERSIONS.flatMap((c) => c.ways.map((w) => w.id)));
+
+/**
+ * A Screen Touch from before the Screen Wall had a Touches output named the wall by its room, and rooms never travel. The wire it stood for
+ * does: from the wall with that room, or (a look shared earlier, its rooms already gone) from the only wall there is.
+ */
+function wireOldTouches(raw: unknown[], nodes: NodeInstance[], edges: Edge[]): void {
+  const old = new Map(raw.filter(isObj).map((n) => [n.id, isObj(n.params) ? n.params : {}]));
+  const walls = nodes.filter((n) => n.type === 'screen-wall');
+  for (const t of nodes) {
+    if (t.type !== 'screen-touch' || edges.some((e) => e.to.node === t.id && e.to.port === 'touches')) continue;
+    const room = old.get(t.id)?.room;
+    const wall = room ? walls.find((w) => old.get(w.id)?.session === room) : walls.length === 1 ? walls[0] : undefined;
+    if (!wall) continue;
+    let id = `touches-${t.id}`.slice(0, 60);
+    while (edges.some((e) => e.id === id)) id += '_';
+    edges.push({ id, from: { node: wall.id, port: 'touches' }, to: { node: t.id, port: 'touches' } });
+  }
 }
 
 function clean(raw: unknown, registry: Reg, opts: CleanOptions, sending: boolean): { doc: SharedDoc; report: ShareReport } {
@@ -413,7 +453,19 @@ function clean(raw: unknown, registry: Reg, opts: CleanOptions, sending: boolean
       continue;
     }
     edgeIds.add(e.id);
-    edges.push({ id: e.id, from: { node: f.node, port: f.port }, to: { node: t.node, port: t.port } });
+    // the way a wire converts (conversions.ts) travels with it, or a hand-made mask or per-pixel color would look different at the other end
+    const way = typeof e.convert === 'string' && WAY_IDS.has(e.convert) ? { convert: e.convert } : {};
+    edges.push({ id: e.id, from: { node: f.node, port: f.port }, to: { node: t.node, port: t.port }, ...way });
+  }
+  wireOldTouches(raw.nodes, nodes, edges);
+  // A file from a stranger may hold a loop the editor would refuse (the engine would only report it): the wires that close it are removed.
+  if (!sending) {
+    const fixed = withoutIllegalCycles({ schema: 'rsmps/graph', version: 2, name: '', project: { ...DEFAULT_PROJECT }, nodes, edges, frames: [] }, registry);
+    if (fixed.removed) {
+      nodes.splice(0, nodes.length, ...fixed.graph.nodes);
+      edges.splice(0, edges.length, ...fixed.graph.edges);
+      c.note(loopNote(fixed.removed));
+    }
   }
   const frames: FrameBox[] = [];
   if (Array.isArray(raw.frames)) {
@@ -439,9 +491,15 @@ function clean(raw: unknown, registry: Reg, opts: CleanOptions, sending: boolean
   const report = c.finish();
   const kind = readKind(sending ? (opts.kind ?? raw.kind) : raw.kind); // a game file's own mark (GraphDoc.kind) travels too
   const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 80) : 'Shared look';
+  // edition / madeWith travel with the look (small); a look from a newer edition is refused, like a project file
+  const edition = typeof raw.edition === 'number' && Number.isInteger(raw.edition) && raw.edition >= 1 && raw.edition <= EDITION_MAX ? raw.edition : undefined;
+  const madeWith = typeof raw.madeWith === 'string' && MADE_WITH_RE.test(raw.madeWith) ? raw.madeWith : undefined;
+  if (!sending && edition !== undefined && edition > currentEdition()) throw new ShareError(`This was made in a newer version of RSMPS (${madeWith ?? 'unknown'}). Update the app to open it.`, 'unsupported');
   const doc: SharedDoc = {
     schema: 'rsmps/graph',
     version: 2,
+    ...(edition !== undefined ? { edition } : {}),
+    ...(sending ? { madeWith: APP_VERSION } : madeWith !== undefined ? { madeWith } : {}),
     name,
     project: c.project(raw.project),
     nodes,

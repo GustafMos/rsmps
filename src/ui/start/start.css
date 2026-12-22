@@ -88,3 +88,8 @@
 /* a tile with no picture: no empty image box, just title, one line and a note */
 .rs-tile--compact { gap: 2px; justify-content: flex-start; }
 .rs-tile--compact .rs-tile__desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rs-start__make { margin-bottom: var(--s-4); }
+.rs-start__maketitle { margin: 0 0 var(--s-3); font-size: var(--fs-lg); font-weight: 700; }
+.rs-start__make .rs-start__hero { margin-bottom: 0; }
+.rs-start--phone .rs-start__maketitle { font-size: var(--fs-md); margin-bottom: var(--s-2); }
+.rs-start--phone .rs-start__make { margin-bottom: var(--s-2); }

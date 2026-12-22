@@ -7,6 +7,8 @@ import { pickAndImportFiles } from '../sidebar/pickImport';
 import { BETA } from '../aboutCopy';
 import { Icon } from '../components/Icon';
 import { MenuButton, type MenuItem } from '../components/Menu';
+import { pluginHost } from '../../io/plugin-host';
+import { usePluginHost } from '../plugins/hooks';
 import { useEffect, useState } from 'react';
 import pkg from '../../../package.json';
 import { exportCount } from '../../engine/graph';
@@ -22,8 +24,10 @@ import { addCurrent } from '../store/queue';
 import { newBlankTab, openFeature } from '../store/features';
 import { openHandbook } from '../help/helpStore';
 import { hasWhatsNew, openWhatsNew, whatsNewLabel } from '../whats-new/open';
+import { OlderChip } from '../upgrade/UpgradeDialog';
 import './topbar.css';
 import '../scan/scan.css';
+import { IMPORT_EDIT_LIST_LABEL, pickEditList } from '../dialogs/openEditList';
 
 export function TopBar() {
   const app = useApp();
@@ -35,6 +39,8 @@ export function TopBar() {
   const canRedo = useEd((s) => s.canRedo);
   const mode = useEd((s) => s.mode);
   const enabledCount = useEd((s) => exportCount(s.graph, io.registry));
+  // an Output node is selected: the Floating cards look lights Export up then (classic ignores the attribute)
+  const outSelected = useEd((s) => s.selection.some((id) => io.registry.get(s.graph.nodes.find((n) => n.id === id)?.type ?? '')?.category === 'output'));
   const { mediaOpen, inspectorOpen: rightOpen, toggleMedia, toggleInspector, openInspector } = usePanelToggles(); // desktop: fold the media rail / hide the inspector; tablet: open the drawers
 
   // Non-personal technical context only: no project name, file names or graph contents.
@@ -54,12 +60,15 @@ export function TopBar() {
   const open = () => ed.openFileTab();
   const cls = useViewportClass();
   const panels = usePanels((s) => s.panels);
+  const viewerPopped = usePanels((s) => s.viewerPopped);
   const panelAct = usePanelActions();
-  const viewItems = panelMenuItems(panels, panelAct);
+  const viewItems = panelMenuItems(panels, panelAct, viewerPopped);
   const save = () => ed.saveFile();
   const mem = io.memory();
   const mb = Math.round((mem.engineCacheBytes + mem.gpuPoolBytes + mem.frameCacheBytes + mem.decodedMediaBytes) / 1048576);
 
+  usePluginHost();
+  const pluginPages = pluginHost.pages(); // full-screen pages installed plugin packs add
   const fileItems: MenuItem[] = [
     { label: 'New project (new tab)', onClick: () => void newBlankTab(ed), shortcut: 'Ctrl+Alt+T' },
     { label: 'New game…', onClick: () => openFeature('newgame') },
@@ -68,6 +77,7 @@ export function TopBar() {
     { label: 'New from template…', onClick: () => openFeature('templates') },
     { label: 'Open file in a new tab…', onClick: open, shortcut: 'Ctrl+O' },
     { label: 'Import files…', onClick: () => pickAndImportFiles(app), shortcut: 'Ctrl+I' },
+    { label: IMPORT_EDIT_LIST_LABEL, onClick: () => pickEditList(app) },
     { label: 'Save…', onClick: save, shortcut: 'Ctrl+S' },
     { sep: true },
     { label: 'Presets…', onClick: () => ed.openDialog('presets') },
@@ -82,6 +92,7 @@ export function TopBar() {
     { label: 'Reload in safe mode (rendering paused)', onClick: () => reloadInSafeMode(app) },
     { label: 'Palette Studio…', onClick: () => { ed.studioTarget = null; ed.openDialog('palette'); } },
     { label: 'Plugins…', onClick: () => ed.openDialog('plugins') },
+    ...(pluginPages.length ? [{ label: 'Pages', icon: 'stack' as const, items: pluginPages.map((p) => ({ label: p.title, onClick: () => pluginHost.openPage(p.id) })) }] : []),
     { sep: true },
     {
       label: 'Copy graph for bug report',
@@ -148,6 +159,7 @@ export function TopBar() {
         onChange={(e) => ed.setName(e.target.value)}
         onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') e.currentTarget.blur(); }}
       />
+      <OlderChip />
       <div className="rs-top__spacer" />
       <button className={`rs-btn rs-btn--icon rs-btn--ghost${mediaOpen ? ' is-on' : ''}`} onClick={toggleMedia} title="Show or hide your media: the clips, pictures and sounds in this project" aria-label="Show or hide media"><Icon name="folder" /></button>
       <button className={`rs-btn rs-btn--icon rs-btn--ghost${rightOpen ? ' is-on' : ''}`} onClick={toggleInspector} title="Show or hide the settings of the selected node (Inspector)" aria-label="Show or hide node settings"><Icon name="menu" /></button>
@@ -164,7 +176,7 @@ export function TopBar() {
       {!hideSupportLinks() && <a className="rs-btn rs-top__link rs-top__support" href="https://ko-fi.com/ripscorpy" target="_blank" rel="noopener noreferrer" title="Buy me a coffee: it feeds two cats" aria-label="Support"><Icon name="coffee" /><span className="rs-top__label">Support</span></a>}
       <a className="rs-btn rs-top__link rs-top__bug" href={bugUrl} target="_blank" rel="noopener noreferrer" title="Report a bug on GitHub (only app version, browser and GPU are pre-filled)" aria-label="Report a bug"><Icon name="bug" /><span className="rs-top__label">Report a bug</span></a>
       <div className="rs-top__sep" />
-      <div className="rs-top__split">
+      <div className="rs-top__split" data-out={outSelected ? 'sel' : undefined}>
         <button className="rs-btn rs-btn--primary" onClick={() => void ed.runExport([], ed.exportPrefs(ed.state.activeProject).items)} disabled={enabledCount === 0} title="Export the outputs that are ticked (Outputs panel)"><Icon name="export" /> Export ({enabledCount})</button>
         <MenuButton className="rs-btn rs-btn--primary rs-top__caret" title="More export options" items={[
           { label: 'Export enabled outputs', onClick: () => void ed.runExport([], ed.exportPrefs(ed.state.activeProject).items) },

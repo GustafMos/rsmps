@@ -1,4 +1,4 @@
-# Picture to Splats
+# Image to Splats
 
 _Generate_
 
@@ -7,7 +7,7 @@ Turns a picture (and its depth) into a 3D object made of soft splats, so a camer
 ## How to use
 
 1. Wire your picture into Picture. For real relief also wire a depth picture into Depth.
-2. Wire a Camera to look around it, or drag it in the viewer: Move, Turn and Size work exactly as on a 3D Object. Use Pivot to turn it about another spot.
+2. Wire a Camera to look around it, or drag it in the viewer: Move, Rotate and Scale work exactly as on a 3D Object. Use Pivot to turn it about another spot.
 3. To see it in your room, open its Camera section and press Show in AR.
 
 ## Needs to be wired
@@ -16,7 +16,7 @@ Turns a picture (and its depth) into a 3D object made of soft splats, so a camer
 
 ## In more detail
 
-Turns a picture into soft 3D splats and lets you move a camera around it: quick 2.5D parallax from any photo, video frame or 3D render. Wire a depth picture (Depth from Picture, an AI depth map, or the Depth output of 3D Object / SDF 3D / Image to 3D) for real relief; without one the depth is a labeled GUESS (a flat card, brightness, or a center bulge). Splats are generated on the GPU, one per sampled pixel, so video works every frame. Depth jumps stretch splats into ragged smears: Edge break drops or shrinks them.
+Turns a picture into soft 3D splats and lets you move a camera around it: quick 2.5D parallax from any photo, video frame or 3D render. Wire a depth picture (Depth from Image, an AI depth map, or the Depth output of 3D Object / SDF 3D / Image to 3D) for real relief; without one the depth is a labeled GUESS (a flat card, brightness, or a center bulge). Splats are generated on the GPU, one per sampled pixel, so video works every frame. Depth jumps stretch splats into ragged smears: Edge break drops or shrinks them.
 
 ## Settings
 
@@ -29,7 +29,7 @@ Turns a picture into soft 3D splats and lets you move a camera around it: quick 
 - **Depth picture is** _(advanced)_: How the wired Depth picture is read. Depth-estimation tools usually make near = white. "From 3D nodes" reads the Depth output of 3D Object / SDF 3D / Image to 3D: distance in scene units in red, alpha 1 where something was hit. Choices: White = near; Black = near; From 3D nodes. Starts as White = near.
 - **Near distance** _(advanced)_: Scene units from the capture camera of the nearest depth (brightness encodings only). Starts at 3.5. Goes from 0.05 to 100.
 - **Far distance** _(advanced)_: Distance of the farthest depth. The further apart near and far are, the stronger the parallax. Starts at 5.5. Goes from 0.05 to 200.
-- **Guess depth** _(advanced)_: Used when no Depth is wired. Only used when no Depth picture is wired. A GUESS, not a measurement (add Depth from Picture for a better one): a flat card, brightness (bright = near), a dome bulging at the center, or both. Wire a real depth map for believable results. Choices: Flat card; Brightness; Center bulge; Brightness + bulge. Starts as Center bulge.
+- **Guess depth** _(advanced)_: Used when no Depth is wired. Only used when no Depth picture is wired. A GUESS, not a measurement (add Depth from Image for a better one): a flat card, brightness (bright = near), a dome bulging at the center, or both. Wire a real depth map for believable results. Choices: Flat card; Brightness; Center bulge; Brightness + bulge. Starts as Center bulge.
 - **Edge break** _(advanced)_: Splats stretched across a depth jump (the rubber-sheet look) are dropped or shrunk. 0 = off (ragged smears), 1 = even gentle slopes are cut. Starts at 0.5. Goes from 0 to 1.
 - **Stretched splats** _(advanced)_: Choices: Shrink; Drop. Starts as Shrink.
 - **Capture FOV** _(advanced)_: The lens the picture was taken with (on the short side). Ignored when a Capture camera is wired. Starts at 40 degrees. Goes from 5 to 120.
@@ -41,9 +41,9 @@ Turns a picture into soft 3D splats and lets you move a camera around it: quick 
 - **Rotate X**: Tilt the whole picture cloud. Starts at 0 degrees. Goes from -360 to 360.
 - **Rotate Y**: Turn the whole picture cloud. Starts at 0 degrees. Goes from -360 to 360.
 - **Rotate Z**: Roll. Starts at 0 degrees. Goes from -360 to 360.
-- **Spin X** _(advanced)_: Whole turns per loop, so it loops exactly. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
-- **Spin Y**: Whole turns per loop, so it loops exactly. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
-- **Spin Z** _(advanced)_: Whole turns per loop, so it loops exactly. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
+- **Spin X** _(advanced)_: Turns per loop (whole, so it loops exactly) or per second. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
+- **Spin Y**: Turns per loop (whole, so it loops exactly) or per second. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
+- **Spin Z** _(advanced)_: Turns per loop (whole, so it loops exactly) or per second. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
 - **Spin around** _(advanced)_: Own axes: the object spins about itself however it is tilted, like a tilted record turning on its spindle. Scene's axes: it spins about the upright and level directions of the scene, so a tilted object wobbles round. Choices: The object's own axes; The scene's axes. Starts as The object's own axes.
 - **Pivot X** _(advanced)_: The point the object turns and resizes around, measured from its middle (before scale). 0, 0, 0 = the middle. Changing it here moves Move X / Y / Z too, so the object stays where it is. Starts at 0. Goes from -20 to 20.
 - **Pivot Y** _(advanced)_: Up is positive. A standing object turns on its feet with the pivot at its lowest point. Starts at 0. Goes from -20 to 20.
@@ -66,5 +66,5 @@ Turns a picture into soft 3D splats and lets you move a camera around it: quick 
 ## Connect next
 
 - [Gaussian Splat](splat-3d.md)
-- [Depth from Picture](depth-estimate.md)
+- [Depth from Image](depth-estimate.md)
 - [3D Camera](camera.md)

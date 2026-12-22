@@ -112,10 +112,10 @@ const hasPoints = (p: Record<string, unknown>) => p.shape === 'star' || p.shape 
 
 export default defineNode({
   id: 'droste',
-  title: 'Droste Spiral',
+  title: 'Droste',
   category: 'transform',
   description: 'The picture inside itself, for ever: nested copies that shrink toward the middle, straight or wound into a spiral, in the outline of a frame, circle, hexagon, star, flower or heart, with an endless zoom that loops. Wire an Oscilloscope into Edge wobble and the edges of the copies wave with the sound. A second picture (noise) in Driver can push the whole spiral about.',
-  keywords: ['droste', 'spiral', 'recursive', 'infinite zoom', 'picture in picture', 'escher', 'tunnel', 'trippy', 'psychedelic', 'nested', 'fractal', 'loop', 'visuals', 'vj', 'whirlpool', 'vortex', 'flower', 'dreamy', 'audio reactive'],
+  keywords: ['droste', 'spiral', 'recursive', 'infinite zoom', 'picture in picture', 'escher', 'tunnel', 'trippy', 'psychedelic', 'nested', 'fractal', 'loop', 'visuals', 'vj', 'whirlpool', 'vortex', 'flower', 'dreamy', 'audio reactive', 'Droste Spiral'],
   inputs: {
     image: { type: 'image', required: true, label: 'Image' },
     driver: { type: 'image', label: 'Driver' },

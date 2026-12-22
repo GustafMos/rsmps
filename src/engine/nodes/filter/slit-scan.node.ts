@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import { blendSlices, pullSliceFrames } from '../../lib/time-slices';
+import { liveDelayParam } from '../../lib/live-delay';
 
 export default defineNode({
   id: 'slit-scan',
@@ -39,11 +40,12 @@ export default defineNode({
       ],
       hint: 'Ignored while a time map is wired.',
     },
-    range: { type: 'number', default: 24, min: 1, max: 600, softMax: 120, step: 1, integer: true, label: 'Delay range', hint: 'How far into the past the far end looks.' },
+    range: { type: 'number', perFrame: 'count', default: 24, min: 1, max: 600, softMax: 120, step: 1, integer: true, label: 'Delay range', hint: 'How far into the past the far end looks.' },
     slices: { type: 'number', default: 8, min: 2, max: 64, softMax: 32, step: 1, integer: true, label: 'Time slices', hint: 'Number of distinct moments used. Cost: one input pull per distinct frame (none when the input is a still) and one GPU pass per 8 slices.' },
     smooth: { type: 'number', default: 0.8, min: 0, max: 1, step: 0.01, label: 'Smooth slices', hint: '0 = hard bands, 1 = blended.' },
-    offset: { type: 'number', default: 0, min: -300, max: 300, softMax: 60, step: 1, integer: true, label: 'Start offset', hint: 'Shifts every delay. Negative = the near end already looks into the past.' },
+    offset: { type: 'number', perFrame: 'count', default: 0, min: -300, max: 300, softMax: 60, step: 1, integer: true, label: 'Start offset', hint: 'Shifts every delay. Negative = the near end already looks into the past.' },
     reverse: { type: 'bool', default: false, label: 'Reverse' },
+    liveDelay: liveDelayParam,
   },
   summary: (p) => `${p.slices} slices over ${p.range} frames`,
   async render(ctx) {
@@ -51,7 +53,7 @@ export default defineNode({
     const n = Math.max(2, Math.round(p.slices));
     const step = p.range / (n - 1);
     const offsets = Array.from({ length: n }, (_, k) => -Math.round(k * step) + Math.round(p.offset));
-    const slices = await pullSliceFrames(ctx as never, 'image', offsets);
+    const slices = await pullSliceFrames(ctx as never, 'image', offsets, p.liveDelay);
     // Every slice is the same picture (a still): the blend weights sum to 1, so the result is the input itself.
     if (slices.every((s) => s === slices[0])) return { image: ctx.in.image };
     const dir = ['rows', 'columns', 'radial'].indexOf(p.direction);

@@ -1,4 +1,5 @@
 import { conversionFor } from './conversions';
+import { withRateParams } from './lib/rate-clock';
 import { onlyAffectChip, onlyAffectMaskInput, onlyAffectParams, takesOnlyAffect } from './lib/only-affect';
 import type { AnyNodeDef, InputSchema, NodeDef, OutputSchema, ParamSchema, SocketType } from './types';
 
@@ -9,7 +10,9 @@ import type { AnyNodeDef, InputSchema, NodeDef, OutputSchema, ParamSchema, Socke
 export function defineNode<const P extends ParamSchema, const I extends InputSchema, const O extends OutputSchema>(
   def: NodeDef<P, I, O>,
 ): NodeDef<P, I, O> {
-  return def;
+  // every speed setting can be counted per loop or per second (lib/rate-clock.ts)
+  const params = withRateParams(def.params);
+  return params === def.params ? def : { ...def, params: params as P };
 }
 
 const ID_RE = /^[a-z0-9]+(-[a-z0-9]+)*(\/[a-z0-9]+(-[a-z0-9]+)*)?$/;
@@ -36,6 +39,13 @@ export function validateDef(def: AnyNodeDef): string[] {
     }
   }
   if (Object.keys(def.outputs ?? {}).length === 0 && def.category !== 'output') problems.push('no outputs');
+  const slotOuts = Object.values((def.outputs ?? {}) as Record<string, { slot?: true; delayed?: boolean }>).filter((o) => o.slot);
+  const afterIns = Object.values((def.inputs ?? {}) as Record<string, { afterSlot?: true }>).filter((i) => i.afterSlot);
+  if (slotOuts.some((o) => o.delayed)) problems.push('a slot output may not be delayed');
+  if (afterIns.length && !slotOuts.length) problems.push('afterSlot inputs need at least one slot output');
+  if (slotOuts.length && !afterIns.length) problems.push('slot outputs need at least one afterSlot input');
+  if (def.persistState !== undefined && typeof def.persistState !== 'function') problems.push('persistState must be a function');
+  if (def.persistState && !def.keepsState) problems.push('persistState needs keepsState');
   if (def.guide) {
     if (!def.guide.does || !def.guide.steps?.length) problems.push('guide: needs "does" and at least one step');
     for (const n of def.guide.needs ?? []) if (!inputs.includes(n.input)) problems.push(`guide: needs "${n.input}" is not an input`);
@@ -209,10 +219,13 @@ export function paramBundle(def: AnyNodeDef, port: string): ParamBundle | null {
 export function paramSocketType(def: AnyNodeDef, key: string): SocketType | null {
   const p = def.params[key];
   if (!p) return paramBundle(def, key) ? 'vector' : motionPort(def, key) ? 'motion' : null;
+  if (key in def.inputs) return null; // an input of the same name owns the port (CRT: the Mask input and the "mask" setting)
   if (p.type === 'number') return 'number';
   if (p.type === 'color') return 'color';
   if (p.type === 'palette') return 'palette';
   if (p.type === 'vec2') return 'vector';
+  // a curve over an input value or the colour wheel takes a Curve wire (and can be keyed); a curve over time is itself the animation
+  if (p.type === 'curve') return p.axis === 'value' || p.axis === 'hue' ? 'curve' : null;
   return null;
 }
 

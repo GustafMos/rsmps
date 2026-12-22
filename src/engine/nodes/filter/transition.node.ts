@@ -6,7 +6,7 @@ export default defineNode({
   title: 'Morph / Transition',
   category: 'filter',
   description:
-    'Changes from picture A to picture B with a chosen style: dither dissolves (ordered, blue-noise, halftone dots, mosaic, pixelate-through), wipes (luma, iris, clock, burn, ripple), warps (zoom, melt, liquid, push, spin) and glitch cuts. Progress 0 is exactly A and 1 is exactly B. Wire an Animate, Keyframes or Sound to Numbers node into Progress to drive it. A and B can have different sizes: B is fitted to A.',
+    'Changes from picture A to picture B with a chosen style: dither dissolves (ordered, blue-noise, halftone dots, mosaic, pixelate-through), wipes (luma, iris, clock, burn, ripple), warps (zoom, melt, liquid, push, spin) and glitch cuts. Progress 0 is exactly A and 1 is exactly B. Wire an Animate, Keyframes or Envelope Follower node into Progress to drive it. A and B can have different sizes: B is fitted to A.',
   keywords: ['transition', 'morph', 'dissolve', 'wipe', 'dither', 'blend', 'switch', 'cut', 'crossfade', 'mosaic', 'halftone', 'burn', 'glitch', 'iris', 'push', 'luma wipe', 'melt', 'between two clips'],
   inputs: {
     a: { type: 'image', required: true, label: 'A (from)' },

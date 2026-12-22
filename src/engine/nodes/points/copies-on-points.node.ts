@@ -7,7 +7,7 @@ import { onlySelectedNote, onlySelectedParams } from '../../lib/points-select';
 import type { ModelValue, PointsValue } from '../../types';
 
 /**
- * Copies on Points: a copy of a 3D model on every point, turned the way the point faces and sized by the point. The copies share the
+ * Copy to Points: a copy of a 3D model on every point, turned the way the point faces and sized by the point. The copies share the
  * model's meshes, so the 3D Scene draws them as one instanced draw per mesh (see lib/points-copies.ts). Nothing wired into 3D Model =
  * small cubes, so something shows the moment the node is added. Cached per Points value, wired models and settings, so a still cloud
  * does not rebuild every frame.
@@ -33,17 +33,17 @@ function shapesOf(m: ModelValue, sit: Sit): Shape[] {
 
 export default defineNode({
   id: 'copies-on-points',
-  title: 'Copies on Points',
+  title: 'Copy to Points',
   category: 'points',
   description: 'Puts a copy of a 3D model on every point: trees on a hill of points, spikes on a ball, a cube on each dot. Each copy is sized by its point and turned the way the point faces. Wire several models to mix them.',
-  keywords: ['copies', 'instances', 'copy', 'points', 'scatter', 'place', 'clone', 'populate', 'cloner', 'duplicate', 'shapes on points', 'spikes', 'objects on points', '3d'],
+  keywords: ['copies', 'instances', 'copy', 'points', 'scatter', 'place', 'clone', 'populate', 'cloner', 'duplicate', 'shapes on points', 'spikes', 'objects on points', '3d', 'Copies on Points'],
   guide: {
     does: 'Puts a copy of a 3D model on every point of a cloud, so one cone becomes a field of spikes.',
     steps: [
       'Wire Points in (for example from To Points). You see a small cube on every point straight away.',
       'Wire a 3D Model into 3D Model to copy it instead of the cubes. Use + add shape to mix several.',
       'Size and Point the copies set how big the copies are and which way they face.',
-      'Wire the 3D Model output into a 3D Scene. Up to 100,000 copies; tick Only selected to use points picked with Select Points.',
+      'Wire the 3D Model output into a 3D Scene. Up to 100,000 copies; tick Only selected to use points picked with Group Points.',
     ],
     needs: [{ input: 'points', hint: 'Wire Points in (for example from To Points).' }],
     seeAlso: ['to-points', 'select-points', 'scatter-surface', 'scene-3d'],

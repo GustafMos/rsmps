@@ -169,7 +169,7 @@ describe('metadata round trip', () => {
   }
 
   function replay(desc: SheetDescription, pages: Bitmap[]): Bitmap[] {
-    // What Sprite Sheet In does: cut each rectangle, put it back at its offset in the source-size frame.
+    // What Sprite Sheet does: cut each rectangle, put it back at its offset in the source-size frame.
     return desc.frames.map((f) => {
       const data = new Uint8ClampedArray(f.srcW * f.srcH * 4);
       const pg = pages[0];

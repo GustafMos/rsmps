@@ -1,10 +1,11 @@
 import { defineNode } from '../../define';
 import { MAX_PULLS, pastFrame } from '../../lib/util-history';
 import { mod } from '../../lib/util-time';
+import { liveDelayParam } from '../../lib/live-delay';
 
 export default defineNode({
   id: 'hold',
-  title: 'Sample & Hold / Steps',
+  title: 'Sample & Hold',
   category: 'math',
   description: 'Update a number only now and then and keep it still in between: every few frames, or whenever a trigger number goes above 0.5 (for example a MIDI note).',
   guide: {
@@ -20,7 +21,7 @@ export default defineNode({
     ],
     seeAlso: ['animate', 'beat-detect', 'midi-trigger'],
   },
-  keywords: ['sample and hold', 'steps', 'stepped', 'stop motion', 'quantize', 'latch', 'trigger', 'stutter', 'freeze'],
+  keywords: ['sample and hold', 'steps', 'stepped', 'stop motion', 'quantize', 'latch', 'trigger', 'stutter', 'freeze', 'Sample & Hold / Steps'],
   inputs: {
     value: { type: 'number', required: true, label: 'Number' },
     trigger: { type: 'number', label: 'Trigger' },
@@ -36,18 +37,19 @@ export default defineNode({
       ],
       label: 'Update',
     },
-    every: { type: 'number', default: 4, min: 1, max: 100000, softMax: 240, step: 1, integer: true, label: 'Every N frames', visibleIf: (p) => p.mode === 'frames' },
+    every: { type: 'number', perFrame: 'count', perFrameKeep: [1], default: 4, min: 1, max: 100000, softMax: 240, step: 1, integer: true, label: 'Every N frames', visibleIf: (p) => p.mode === 'frames' },
     window: { type: 'number', default: 4, min: 0.1, max: 60, softMax: 10, step: 0.1, unit: 's', label: 'Look back', hint: 'If no trigger happened this recently the value stays at what it was at the start of this window.', visibleIf: (p) => p.mode === 'trigger' },
     loopAware: { type: 'bool', default: true, label: 'Loop with project', hint: 'Steps follow the loop and triggers wrap around it. Turn off for live signals.' },
+    liveDelay: liveDelayParam,
   },
   summary: (p) => (p.mode === 'frames' ? `every ${p.every} frames` : 'on trigger'),
   async render(ctx) {
     const p = ctx.params;
     const cur = ctx.in.value;
     const fps = ctx.time.fps;
-    const clock = { frame: ctx.time.frame, fps, duration: ctx.time.duration, loop: ctx.time.loop };
+    const clock = { frame: ctx.time.frame, fps, duration: ctx.time.loopSeconds, loop: ctx.time.loop };
     const wraps = p.loopAware && clock.loop;
-    const valueBack = async (back: number) => (back === 0 ? cur : ((await ctx.pull('value', { seconds: pastFrame(clock, back, p.loopAware) / fps })) ?? cur));
+    const valueBack = async (back: number) => (back === 0 ? cur : ((await ctx.pull('value', { seconds: pastFrame(clock, back, p.loopAware) / fps, liveBy: p.liveDelay })) ?? cur));
 
     if (p.mode === 'frames') {
       if (p.every <= 1) return { value: cur };
@@ -66,7 +68,7 @@ export default defineNode({
     for (let start = 0; start <= maxBack && found < 0; start += chunk) {
       const ks: number[] = [];
       for (let k = known.length; k <= Math.min(maxBack + 1, start + chunk); k++) ks.push(k);
-      const vals = await Promise.all(ks.map(async (k) => (await ctx.pull('trigger', { seconds: pastFrame(clock, k, p.loopAware) / fps })) ?? 0));
+      const vals = await Promise.all(ks.map(async (k) => (await ctx.pull('trigger', { seconds: pastFrame(clock, k, p.loopAware) / fps, liveBy: p.liveDelay })) ?? 0));
       known.push(...vals);
       for (let k = start; k <= Math.min(maxBack, start + chunk - 1); k++) {
         const startOfTime = !wraps && clock.frame - k <= 0;

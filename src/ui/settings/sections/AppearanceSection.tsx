@@ -4,8 +4,8 @@ import type { WireStyle } from '../../graph/wireRoute';
 import { resetPanelLayout } from '../../store/panels';
 import { useApp } from '../../store/context';
 import { nodeViewStore } from '../../store/nodeView';
-import { ACCENTS, THEMES, UI_SIZES, resetAppSettings, setAppSettings, useAppSettings } from '../prefs';
-import { Choice, Row, Section } from './ui';
+import { ACCENTS, LOOKS, THEMES, UI_SIZES, resetAppSettings, setAppSettings, useAppSettings } from '../prefs';
+import { Choice, Row, Section, Switch } from './ui';
 
 export function AppearanceSection() {
   const { graphCtl } = useApp();
@@ -21,18 +21,27 @@ export function AppearanceSection() {
     <Section
       title="Appearance"
       onReset={() => {
-        resetAppSettings(['theme', 'accent', 'uiSize']);
+        resetAppSettings(['look', 'wireMotion', 'theme', 'accent', 'uiSize']);
         setWires('curved');
       }}
     >
+      <Row label="Look" hint={LOOKS.find((l) => l.id === s.look)?.hint ?? ''}>
+        <Choice label="Look" value={s.look} options={LOOKS} onChange={(look) => setAppSettings({ look })} />
+      </Row>
+      <Row label="Wire motion" hint="Wires glow and move while the graph is working. Turn off on slow devices.">
+        <Switch label="Wire motion" on={s.wireMotion} onChange={(v) => setAppSettings({ wireMotion: v })} />
+      </Row>
       <Row label="Theme" hint={THEMES.find((t) => t.id === s.theme)?.hint ?? ''}>
         <Choice label="Theme" value={s.theme} options={THEMES} onChange={(theme) => setAppSettings({ theme })} />
       </Row>
       <Row label="Accent colour" hint="The colour of buttons and highlights.">
         <div className="rs-set__swatches" role="radiogroup" aria-label="Accent colour">
-          {ACCENTS.map((a) => (
-            <button key={a.id} type="button" role="radio" aria-checked={a.id === s.accent} aria-label={a.label} title={a.label} className={`rs-set__swatch${a.id === s.accent ? ' is-on' : ''}`} style={{ background: a.accent }} onClick={() => setAppSettings({ accent: a.id })} />
-          ))}
+          {ACCENTS.map((a) => {
+            // in the Floating cards look the first swatch is the look's own colour (teal), so it is called "Default" and drawn from a token
+            const own = a.id === 'blue' && s.look === 'float';
+            const label = own ? 'Default' : a.label;
+            return <button key={a.id} type="button" role="radio" aria-checked={a.id === s.accent} aria-label={label} title={own ? 'Default: follows the look' : label} data-default={own ? '' : undefined} className={`rs-set__swatch${a.id === s.accent ? ' is-on' : ''}`} style={own ? undefined : { background: a.accent }} onClick={() => setAppSettings({ accent: a.id })} />;
+          })}
         </div>
       </Row>
       <Row label="Text size" hint="Makes the writing bigger or smaller. Buttons and the node canvas keep their size.">

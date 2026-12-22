@@ -10,13 +10,14 @@ import { cameraRequest, liveOrientOfNode } from '../../lib/live-source';
  */
 export default defineNode({
   id: 'camera-in',
-  title: 'Webcam',
+  title: 'Camera In',
   category: 'input',
+  madeFor: ['live'],
   description: 'Live picture from a webcam, the camera of this phone or tablet, or another capture device (not the 3D camera; see 3D Camera). Needs camera permission. Live preview only: to export, record it first.',
   guide: {
     does: 'Live picture from a webcam, the camera of this phone or tablet, or another capture device (not the 3D camera; see 3D Camera). Needs camera permission.',
     steps: [
-      'Add it. It needs no wires: it makes a picture by itself.',
+      'Add it, then press Play (Space): the camera starts when playback starts. It needs no wires: it makes a picture by itself.',
       'Pick the device in Camera. Change Side, Resolution and Frame rate in the panel until it looks right.',
       'Its outputs are Image, Sound and Silent tap (always live): wire the ones you need into the nodes that use them.',
     ],
@@ -30,7 +31,7 @@ export default defineNode({
     tap: { type: 'audio', label: 'Silent tap (always live)' },
   },
   params: {
-    device: { type: 'device', device: 'video-input', default: '', label: 'Camera', hint: 'Automatic opens the camera that Side (below) asks for. Pick a camera from the list to use exactly that one: the side is then set by the chosen camera, so Side is hidden. Two Webcam nodes that pick the same camera share one picture. Use Name this camera in Camera controls to give a camera a name you recognise.' },
+    device: { type: 'device', device: 'video-input', default: '', label: 'Camera', hint: 'Automatic opens the camera that Side (below) asks for. Pick a camera from the list to use exactly that one: the side is then set by the chosen camera, so Side is hidden. Two Camera In nodes that pick the same camera share one picture. Use Name this camera in Camera controls to give a camera a name you recognise.' },
     facing: {
       type: 'enum',
       default: 'auto',
@@ -80,7 +81,7 @@ export default defineNode({
         { value: 'always', label: 'Always take turns' },
         { value: 'stop', label: 'Stop with a message' },
       ],
-      hint: 'Many phone browsers can open only one camera at a time. Take turns: the page keeps one camera (the main one) open, and now and then closes it for a moment to take a new picture from each other camera. Every Webcam keeps showing its last picture meanwhile, and the main camera freezes for a moment during each visit. Always take turns does this even when the phone could run both. Stop with a message: the Webcam shows an error instead.',
+      hint: 'Many phone browsers can open only one camera at a time. Take turns: the page keeps one camera (the main one) open, and now and then closes it for a moment to take a new picture from each other camera. Every Camera In keeps showing its last picture meanwhile, and the main camera freezes for a moment during each visit. Always take turns does this even when the phone could run both. Stop with a message: the Camera In shows an error instead.',
     },
     role: { advanced: true,
       type: 'enum',
@@ -92,7 +93,7 @@ export default defineNode({
         { value: 'main', label: 'Main camera' },
         { value: 'visited', label: 'Visited camera' },
       ],
-      hint: 'Only matters when cameras take turns. The main camera stays live; a visited camera gets a new picture now and then. Automatic: the Webcam whose settings you are looking at is the main one, otherwise the one that started first. If two Webcams both say Main camera, the one that started first wins and the other says so in its settings.',
+      hint: 'Only matters when cameras take turns. The main camera stays live; a visited camera gets a new picture now and then. Automatic: the Camera In whose settings you are looking at is the main one, otherwise the one that started first. If two Webcams both say Main camera, the one that started first wins and the other says so in its settings.',
       visibleIf: (p) => p.clash !== 'stop',
     },
     every: { advanced: true,
@@ -151,7 +152,7 @@ export default defineNode({
     // the AR view owns the camera: nothing here, so what is merged over it shows over the phone's own camera picture
     if (host.liveBlocked?.(source)) return nothing('camera-blocked');
     const maxSide = ctx.proxy < 1 ? Math.ceil(Math.max(ctx.canvas.width, ctx.canvas.height)) : 0;
-    const frame = await host.liveFrame(source, maxSide, ctx.time.seconds);
+    const frame = await host.liveFrame(source, maxSide, ctx.time.liveSeconds);
     if (!frame) {
       // two cameras take turns and this one has not had its first visit yet: nothing to show, but not an error
       if (host.liveWaiting?.(source)) return nothing('camera-waiting');

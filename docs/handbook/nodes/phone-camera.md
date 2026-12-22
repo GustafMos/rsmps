@@ -39,6 +39,6 @@ Nothing goes in: this node makes its result by itself.
 
 ## Connect next
 
-- [Webcam](camera-in.md)
+- [Camera In](camera-in.md)
 - [AR Camera](ar-camera.md)
 - [Phone 3D Camera Rig](phone-camera-rig.md)

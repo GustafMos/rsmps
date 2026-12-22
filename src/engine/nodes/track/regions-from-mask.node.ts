@@ -1,6 +1,6 @@
 import { defineNode } from '../../define';
 import { DETECT_PARAMS } from '../../lib/track-core';
-import { regionsFromStrength } from '../../lib/track-detect';
+import { regionsFromStrengthLive } from '../../lib/track-detect';
 
 export default defineNode({
   id: 'regions-from-mask',
@@ -40,6 +40,6 @@ export default defineNode({
       uniforms: { thr: p.threshold },
       wgsl: 'fn fx(uv: vec2f, px: vec2f) -> vec4f { let v = textureSampleLevel(src, smp, uv, 0.0).r; let s = clamp(0.5 + (v - u.thr) * 8.0, 0.0, 1.0); return vec4f(s, s, s, 1.0); }',
     });
-    return { regions: { kind: 'regions', items: await regionsFromStrength(ctx.gpu, strength, p, p.label) } };
+    return { regions: { kind: 'regions', items: await regionsFromStrengthLive(ctx.gpu, strength, p, p.label, { path: `${ctx.path}#${ctx.item.index}`, seconds: ctx.time.seconds, exact: ctx.quality === 'final' || !ctx.inputIsLive('mask'), inputSignature: ctx.inputSignature('mask', { ignoreLiveTick: true }) }) } };
   },
 });

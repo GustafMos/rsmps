@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import { createLiveTracker, type LiveTracker } from '../../lib/live-detect';
+import { HOLD_PARAM, runHeld } from '../../lib/live-hold';
 import { gridLong, readGrid } from '../../lib/track-grid';
 import {
   FIND_OBJECTS_MESSAGES,
@@ -55,11 +56,11 @@ fn covAt(i: i32, p: vec2f, hs: vec2f) -> f32 {
 
 export default defineNode({
   id: 'find-objects',
-  title: 'Find Objects',
+  title: 'Object Detection',
   category: 'track',
   description:
     'Finds the everyday things in a video or live camera (people, cups, bowls, food, animals...) and gives each one a box, a name and its real outline. Wire Objects into Track, Effects On Regions or Region Overlay.',
-  keywords: ['objects', 'detect', 'find', 'things', 'person', 'cup', 'bowl', 'segment', 'outline', 'shape', 'names', 'labels', 'yolo', 'coco', 'ai', 'camera', 'tracking', 'track'],
+  keywords: ['objects', 'detect', 'find', 'things', 'person', 'cup', 'bowl', 'segment', 'outline', 'shape', 'names', 'labels', 'yolo', 'coco', 'ai', 'camera', 'tracking', 'track', 'Find Objects'],
   previewOutput: 'image',
   optionalOutputs: ['mask'],
   defaultPins: ['sure', 'lookFor'],
@@ -72,7 +73,7 @@ export default defineNode({
     needs: [{ input: 'image', hint: 'The video or live camera to look for things in.' }],
     seeAlso: ['track', 'region-fx', 'region-overlay', 'regions-to-mask', 'detect-blobs', 'animal-pose'],
   },
-  inputs: { image: { type: 'image', required: true, label: 'Video or camera' } },
+  inputs: { image: { type: 'image', required: true, freshLive: true, label: 'Video or camera' } },
   outputs: {
     regions: { type: 'regions', label: 'Objects' },
     mask: { type: 'mask', label: 'All shapes' },
@@ -83,6 +84,7 @@ export default defineNode({
     lookFor: { type: 'string', default: '', label: 'Look for', hint: 'Names to keep, separated by commas: "person, bowl". Empty finds everything it knows (80 everyday kinds of things).' },
     atMost: { advanced: true, type: 'number', default: 20, min: 1, max: MAX_REGIONS, step: 1, integer: true, label: 'At most', hint: 'The most things to follow at once.' },
     minSize: { advanced: true, type: 'number', default: 2, min: 0, max: 50, step: 0.5, unit: '%', label: 'Smallest size', hint: 'Ignore things smaller than this share of the picture.' },
+    holdPicture: HOLD_PARAM,
   },
   summary: (p, wired) => {
     if (wired && !wired.has('image')) return FIND_OBJECTS_MESSAGES.needWire;
@@ -106,17 +108,17 @@ export default defineNode({
       const lookFor = parseLookFor(p.lookFor);
       const shapes = shapesReadyHint() === true;
       const o = { sure: p.sure, max: p.atMost, minArea: p.minSize / 100, lookFor, shapes };
-      answer = await trackerFor(service).run(key, {
+      answer = await runHeld(ctx, p.holdPicture, trackerFor(service), key, img, (pic) => ({
         timeMs,
         exact: ctx.quality === 'final',
         signature: `${o.sure}|${o.max}|${o.minArea}|${lookFor.join(',')}|${shapes}`,
         job: async (live) => {
           // The picture is shrunk and its read-back started right here, before anything is awaited: the frame may end while the finder works.
-          const grid = readGrid({ gpu: ctx.gpu, src: img, long: gridLong(LONG, live), label: 'find-objects-grid', user: key, seconds: ctx.time.seconds });
+          const grid = readGrid({ gpu: ctx.gpu, src: pic, long: gridLong(LONG, live), label: 'find-objects-grid', user: key, seconds: ctx.time.seconds });
           const [rgba, engine] = await Promise.all([grid.rgba, service.open()]); // a readable error here shows on the node
           return engine.detect(rgba, grid.width, grid.height, timeMs, key, o);
         },
-      });
+      }));
       setFindObjectsLast(key, { count: answer.objects.length, withShapes: answer.withShapes, provider: '', failed: !!answer.shapesFailed });
     }
     const items: Region[] = answer.objects.map((f, i) => ({ id: i, label: f.label, score: f.score, box: f.box, ...(f.shape ? { shape: f.shape } : {}) }));

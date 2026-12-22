@@ -7,8 +7,8 @@ import { harness } from '../testing';
 
 /** Nodes that look like picture effects (an `image` input and output in a group that takes Only affect) but opted out with `limitable: false`. Change this list on purpose only. */
 export const ONLY_AFFECT_OPTED_OUT = [
-  'array', 'autotile', 'cache', 'crop', 'datamosh-real', 'frame-array', 'freeze', 'hold-frame', 'loop', 'normal-map', 'pad', 'pixel-upscale', 'recorder',
-  'repeat', 'resize', 'retime', 'scope', 'split-channels', 'stabilize', 'time-offset', 'track-camera', 'upscale-smart',
+  'array', 'autotile', 'cache', 'corner-pin', 'crop', 'datamosh-real', 'edge-blend', 'frame-array', 'freeze', 'hold-frame', 'loop', 'loop-sync', 'mesh-warp', 'mesh-warp-3d', 'match-move', 'normal-map', 'pad', 'pixel-upscale', 'projection-map', 'recorder',
+  'repeat', 'resize', 'retime', 'scope', 'screen-wall', 'split-channels', 'stabilize', 'time-offset', 'track-camera', 'upscale-smart',
 ];
 
 const src = (t: Awaited<ReturnType<typeof harness>>) => t.solid(8, 8, [100, 150, 200, 255]);
@@ -66,7 +66,7 @@ describe('Only affect: which nodes get it', () => {
 });
 
 // set after the first run of this file; the test above pins it
-const LIMITED_COUNT = 108;
+const LIMITED_COUNT = 112;
 
 describe('Only affect: the kernel', () => {
   it('does no extra pass while nothing is limited', async () => {
@@ -192,5 +192,21 @@ describe('Only affect: the kernel', () => {
     const second = await t.pixels((await t.evalGraph(g, b.node.id)) as never);
     expect(first.at(3, 3)[0]).toBe(155);
     expect(second.at(3, 3)[0]).toBe(100);
+  });
+});
+
+describe('Only affect: a picture wired into the Mask socket (phase 5a)', () => {
+  it('a Gradient-like picture limits the effect by its brightness', async () => {
+    const t = await harness();
+    const picture = t.fromFn(8, 8, (x) => { const v = Math.round((x / 7) * 255); return [v, v, v, 255]; });
+    const out = await t.pixels((await t.run('invert', {}, { image: src(t), mask: picture })).image as never);
+    expect(out.at(0, 3)[0]).toBe(100); // black part of the picture: untouched
+    expect(out.at(7, 3)[0]).toBe(155); // white part: fully inverted
+  });
+  it('Image Math takes Only affect from the kernel (it is a color effect with one picture input)', () => {
+    const reg = new Registry();
+    registerBuiltins(reg);
+    expect(reg.get('picture-math')!.onlyAffect).toBe(true);
+    expect(reg.get('compare-pictures')!.onlyAffect).toBeUndefined();
   });
 });

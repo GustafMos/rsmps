@@ -2,11 +2,12 @@ import { defineNode } from '../../define';
 import { rad } from '../../lib/copy-wgsl';
 import { snapNote, wholeCycles } from '../../lib/loop-snap';
 import { EDGE_WGSL } from '../../lib/util-wgsl';
+import { isPerSecond, rateClock, rateTurns } from '../../lib/rate-clock';
 
 const MODES = { kaleidoscope: 0, mirror: 1, polar: 2, logpolar: 3 } as const;
 
 /**
- * Kaleidoscope / Mirror: one fragment pass, every mode is an inverse map from the output pixel to a source position.
+ * Kaleidoscope: one fragment pass, every mode is an inverse map from the output pixel to a source position.
  * Animation: `spin` (whole turns per loop) and `fall` / `scroll` (whole periods per loop) so everything loops by construction.
  * Loop on: a Scroll typed with a fraction is rounded to whole mirror periods, and a log-polar tunnel whose Spiral twist times Fall is not a whole
  * number of arms gets a slow extra turn over the loop that makes up the difference (the twist you chose is kept), see `kaleidoscopeLoop`.
@@ -24,7 +25,8 @@ export function kaleidoscopeLoop(
     notes.push(snapNote('scroll X', sc[0], scroll[0]), snapNote('scroll Y', sc[1], scroll[1]));
   }
   let twistFix = 0;
-  if (p.mode === 'logpolar' && p.fall !== 0 && p.twist !== 0) {
+  // a fall counted per second runs on, so the twist needs no closing
+  if (p.mode === 'logpolar' && p.fall !== 0 && p.twist !== 0 && !isPerSecond(p, 'fall')) {
     const total = p.twist * p.fall;
     twistFix = Math.round(total) - total;
     if (Math.abs(twistFix) < 1e-9) twistFix = 0;
@@ -35,7 +37,7 @@ export function kaleidoscopeLoop(
 
 export default defineNode({
   id: 'kaleidoscope',
-  title: 'Kaleidoscope / Mirror',
+  title: 'Kaleidoscope',
   category: 'transform',
   description:
     'Folds a picture into mirrored wedges (kaleidoscope), mirrored tiles, a polar warp (the picture wrapped around a point) or a log-polar spiral tunnel (the picture repeating inwards forever, the spiral version of the infinite fall). Spins and falls in perfect loops.',
@@ -51,7 +53,7 @@ export default defineNode({
     ],
     seeAlso: ['fractal-mirror', 'kaleido-regions', 'hyperbolic'],
   },
-  keywords: ['kaleidoscope', 'mirror', 'symmetry', 'segments', 'mandala', 'polar', 'log-polar', 'logpolar', 'spiral', 'tunnel', 'fall', 'droste', 'wedge', 'radial', 'fractal', 'trippy', 'reflect'],
+  keywords: ['kaleidoscope', 'mirror', 'symmetry', 'segments', 'mandala', 'polar', 'log-polar', 'logpolar', 'spiral', 'tunnel', 'fall', 'droste', 'wedge', 'radial', 'fractal', 'trippy', 'reflect', 'Kaleidoscope / Mirror'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {
@@ -71,11 +73,11 @@ export default defineNode({
     source: { type: 'vec2', default: [0.5, 0.5], unit: 'norm', min: -1, max: 2, step: 0.005, label: 'Read from', hint: 'The part of the picture the wedges / tiles show.', visibleIf: (p) => p.mode === 'kaleidoscope' || p.mode === 'mirror' },
     zoom: { type: 'number', default: 1, min: 0.05, max: 20, step: 0.01, label: 'Zoom' },
     angle: { type: 'number', default: 0, min: -360, max: 360, step: 1, unit: 'deg', label: 'Rotate' },
-    spin: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Spin', hint: 'Whole turns per loop; 0 = still.' },
+    spin: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Spin', hint: 'Turns per loop (whole) or per second; 0 = still.' },
     scroll: { type: 'vec2', default: [0, 0], min: -16, max: 16, step: 1, label: 'Scroll', hint: 'Mirror tiles: whole mirror periods (two pictures) per loop. 0 = still.', visibleIf: (p) => p.mode === 'mirror' },
     ratio: { type: 'number', default: 0.35, min: 0.02, max: 0.95, step: 0.005, label: 'Shrink per repeat', hint: 'Log-polar: each ring inwards is this much smaller.', visibleIf: (p) => p.mode === 'logpolar' },
     twist: { type: 'number', default: 0, min: -4, max: 4, step: 0.05, label: 'Spiral twist', hint: 'Log-polar: turns per repeat (use a whole number for no seam).', visibleIf: (p) => p.mode === 'logpolar' },
-    fall: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Fall', hint: 'Log-polar: whole repeats traveled per loop. Positive falls inwards.', visibleIf: (p) => p.mode === 'logpolar' },
+    fall: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Fall', hint: 'Log-polar: repeats traveled per loop (whole) or per second. Positive falls inwards.', visibleIf: (p) => p.mode === 'logpolar' },
   },
   summary: (p, _wired, clock) => {
     const k = kaleidoscopeLoop(p, !!clock?.loop);
@@ -89,6 +91,7 @@ export default defineNode({
     const phase = animated ? ctx.time.phase : 0;
     const kl = kaleidoscopeLoop(p, animated && ctx.time.loop);
     const mode = MODES[p.mode as keyof typeof MODES];
+    const turns = (key: 'spin' | 'fall') => (p[key] !== 0 ? rateTurns(rateClock(ctx.time, p, key)) : 0);
     const image = ctx.gpu.pass({
       label: 'kaleidoscope',
       size: src,
@@ -99,13 +102,13 @@ export default defineNode({
         ctr: [p.centre[0] * src.width, p.centre[1] * src.height],
         srcPt: [p.source[0] * src.width, p.source[1] * src.height],
         zoom: p.zoom,
-        ang: rad(p.angle) + Math.PI * 2 * p.spin * phase,
+        ang: rad(p.angle) + Math.PI * 2 * turns('spin'),
         scroll: [kl.scroll[0] * phase * 2 * src.width, kl.scroll[1] * phase * 2 * src.height],
         tfix: kl.twistFix,
         ph: phase,
         lnR: Math.log(Math.min(0.97, Math.max(0.02, p.ratio))),
         twist: p.twist,
-        fall: p.fall * phase,
+        fall: turns('fall'),
       },
       wgsl: /* wgsl */ `
 ${EDGE_WGSL}

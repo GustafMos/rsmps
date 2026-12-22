@@ -4,6 +4,8 @@ import { loopFrame } from '../../lib/fx-util';
 import { assertTextureSize } from '../../lib/pixel-gpu';
 import type { ImageValue } from '../../types';
 import { gaussianBlur } from '../filter/blur.node';
+import { liveDelayParam } from '../../lib/live-delay';
+import { rateClock, rateTurns } from '../../lib/rate-clock';
 
 /**
  * Parameter bundles for the look presets. A preset wins over the matching params below;
@@ -123,7 +125,7 @@ export default defineNode({
     },
     scanStrength: { type: 'number', default: 0.8, min: 0, max: 1, step: 0.01, label: 'Scan lines', group: 'Scan lines' },
     beamWidth: { advanced: true, type: 'number', default: 0.2, min: 0.1, max: 0.8, step: 0.01, label: 'Beam width', group: 'Scan lines', hint: 'Width of a dark line, in line spacings.' },
-    beamBloom: { advanced: true, type: 'number', default: 0.15, min: 0, max: 0.6, step: 0.01, label: 'Bright lines grow', group: 'Scan lines', hint: 'Bright lines get fatter and fill the gaps.' },
+    beamBloom: { advanced: true, type: 'number', default: 0.15, min: 0, max: 0.6, step: 0.01, label: 'Beam bloom', aka: ['Bright lines grow'], group: 'Scan lines', hint: 'Bright lines get fatter and fill the gaps.' },
     interlace: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Interlace flicker', group: 'Scan lines', hint: 'Alternate lines dim on alternate frames. Animates; off by default.' },
     maskType: {
       type: 'enum',
@@ -144,6 +146,18 @@ export default defineNode({
     glow: { type: 'number', default: 0.5, min: 0, max: 2, step: 0.01, label: 'Glow', group: 'Glow' },
     glowRadius: { advanced: true, type: 'number', default: 5, min: 0.5, max: 80, softMax: 40, step: 0.5, unit: 'px', label: 'Glow size', group: 'Glow' },
     halation: { advanced: true, type: 'number', default: 0.25, min: 0, max: 1, step: 0.01, label: 'Halation', group: 'Glow', hint: 'A faint wide reddish haze from glass scatter.' },
+    glowQuality: {
+      advanced: true,
+      type: 'enum',
+      default: 'fast',
+      label: 'Glow quality',
+      group: 'Glow',
+      hint: 'Fast blurs the glow at half size: much quicker, almost the same look. Precise blurs at full size.',
+      options: [
+        { value: 'fast', label: 'Fast' },
+        { value: 'precise', label: 'Precise' },
+      ],
+    },
     curved: { type: 'bool', default: true, label: 'Curved screen', group: 'Geometry', hint: 'Off: a flat picture that fills the whole frame, with no curvature, rounded corners or dark edge cut out. Works with every preset; the rest of the look stays.' },
     curveX: { advanced: true, type: 'number', default: 0.12, min: 0, max: 1, step: 0.01, label: 'Curvature X', group: 'Geometry' },
     curveY: { advanced: true, type: 'number', default: 0.12, min: 0, max: 1, step: 0.01, label: 'Curvature Y', group: 'Geometry' },
@@ -166,6 +180,7 @@ export default defineNode({
     noise: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Static noise', group: 'Screen', hint: 'Changes every frame; off by default.' },
     hum: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Hum bar', group: 'Screen', hint: 'A dark band rolling up the screen.' },
     humCycles: { advanced: true, type: 'number', default: 1, min: 1, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Hum bar speed', group: 'Screen', visibleIf: (p) => (p.hum as number) > 0 },
+    liveDelay: { ...liveDelayParam, visibleIf: (p) => (p.persistence as number) > 0 },
   },
   summary: (p) => (p.preset !== 'custom' ? `${p.preset} preset` : `${p.maskType} mask · ${Math.round(p.scanStrength * 100)}% lines`),
   async render(ctx) {
@@ -193,7 +208,7 @@ export default defineNode({
     if (ghosts > 0 && p.persistDecay > 0) {
       const frames: ImageValue[] = [];
       for (let k = 1; k <= ghosts; k++) {
-        const f = await pullFrames(ctx as never, 'image', -k);
+        const f = await pullFrames(ctx as never, 'image', -k, p.liveDelay);
         if (f && f.width === src.width && f.height === src.height) frames.push(f);
       }
       if (frames.length) {
@@ -393,7 +408,35 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     const needGlow = p.glow > 0 || p.halation > 0;
     let glowTex: ImageValue | null = null;
     let haloTex: ImageValue | null = null;
-    if (needGlow) {
+    if (needGlow && p.glowQuality !== 'precise') {
+      // Fast: the bright part at half size (each texel = the average of the bright values of its 2x2 block), blurred with half the radius.
+      const bright = gpu.pass({
+        label: 'crt-bright-half',
+        size: { width: Math.max(1, Math.round(W / 2)), height: Math.max(1, Math.round(H / 2)), unit: out.unit / 2 },
+        textures: { tube },
+        uniforms: {},
+        wgsl: /* wgsl */ `
+fn bright(c: vec2i) -> vec3f {
+  let t = textureLoad(tube, clamp(c, vec2i(0), vec2i(textureDimensions(tube)) - 1), 0).rgb;
+  return pow(clamp(t - vec3f(0.12), vec3f(0.0), vec3f(1.0)), vec3f(1.0 / 2.2));
+}
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let c = vec2i(floor(uv * vec2f(textureDimensions(tube)) - vec2f(0.5)));
+  return vec4f((bright(c) + bright(c + vec2i(1, 0)) + bright(c + vec2i(0, 1)) + bright(c + vec2i(1, 1))) * 0.25, 1.0);
+}`,
+      });
+      if (p.glow > 0) glowTex = gaussianBlur(gpu, bright, (p.glowRadius * scale) / 2);
+      if (p.halation > 0) {
+        // Halation is very wide, so a quarter of the full size is enough for it.
+        const quarter = gpu.pass({
+          label: 'crt-bright-quarter',
+          size: { width: Math.max(1, Math.round(W / 4)), height: Math.max(1, Math.round(H / 4)), unit: out.unit / 4 },
+          textures: { src: bright },
+          wgsl: 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return textureSampleLevel(src, smp, uv, 0.0); }',
+        });
+        haloTex = gaussianBlur(gpu, quarter, (Math.max(p.glowRadius * 6, 12) * scale) / 4);
+      }
+    } else if (needGlow) {
       const bright = gpu.pass({
         label: 'crt-bright',
         size: out,
@@ -414,7 +457,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     const hasNoise = p.noise > 0;
     const hasHum = p.hum > 0;
     const frame = hasNoise ? loopFrame(ctx.time) : 0;
-    const phase = hasHum ? ctx.time.phase : 0;
+    const humTurns = hasHum ? rateTurns(rateClock(ctx.time, p, 'humCycles')) : 0;
     const gain = temperatureGain(p.colorTemp as number);
     const image = gpu.pass({
       label: 'crt-display',
@@ -433,7 +476,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
         noise: p.noise,
         frame,
         hum: p.hum,
-        humPos: hasHum ? (phase * Math.round(p.humCycles as number)) % 1 : 0,
+        humPos: humTurns % 1,
         black2: p.blackOutside,
       },
       wgsl: /* wgsl */ `${SOFTCLIP_WGSL}

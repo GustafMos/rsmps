@@ -24,7 +24,7 @@ const grid = (): PointsValue => {
 };
 const bitSame = (a: ArrayLike<number>, b: ArrayLike<number>, idx: number[], s: number) => idx.every((i) => Array.from({ length: s }, (_, c) => Object.is(a[i * s + c], b[i * s + c])).every(Boolean));
 
-describe('Select Points rules', () => {
+describe('Group Points rules', () => {
   it('ball: picks what is inside, more with a larger radius, with a soft edge in between', () => {
     const g = grid();
     const small = count(rulePick(g, pick({ rule: 'ball', centre: [0, 0, 0], radius: 0.3 })));
@@ -84,7 +84,7 @@ describe('Select Points rules', () => {
   });
 });
 
-describe('Select Points combine and flip', () => {
+describe('Group Points combine and flip', () => {
   const g = grid();
   const first = selectPoints(g, pick({ rule: 'height', share: 0.5, top: true })).points; // top half: 500
   it('start a new pick replaces what was there', () => {
@@ -192,7 +192,7 @@ describe('Only selected points', () => {
     const none = (await t.run('delete-points', { rule: 'selected' }, { points: grid() as never }, { project })).points as unknown as PointsValue;
     expect(none.count).toBe(1000);
   });
-  it('Select Points node: writes selected, a ball is picked on first add, the picture output is made', async () => {
+  it('Group Points node: writes selected, a ball is picked on first add, the picture output is made', async () => {
     const t = await harness();
     const ball = sphereOfPoints(2000, 1);
     const r = await t.run('select-points', {}, { points: ball as never }, { project });
@@ -209,23 +209,23 @@ describe('Only selected points', () => {
     const rest = { Cd: { size: 4 as const, data: new Float32Array(n * 4).fill(0.5) }, size: { size: 1 as const, data: new Float32Array(n).fill(0.02) } };
     const plain = makePoints(P, rest);
     const src = makePoints(P, { ...rest, selected: { size: 1, data: new Float32Array(n).fill(1) } });
-    // points without a pick take the fast path on the card; the same points with everything picked and the box ticked take the processor
+    // everything picked and the box ticked gives the same numbers as no pick at all
     const card = (await t.run('jitter-points', { amount: 0.2, seed: 2 }, { points: plain as never }, { seconds: 0, project })).points as unknown as PointsValue;
     expect(card.gpu).toBeTruthy();
     const back = await pointsOnCpu(t.gpu.facade(), card);
-    const only = (await t.run('jitter-points', { amount: 0.2, seed: 2, onlySelected: true }, { points: src as never }, { seconds: 0, project })).points as unknown as PointsValue;
+    const only = await pointsOnCpu(t.gpu.facade(), (await t.run('jitter-points', { amount: 0.2, seed: 2, onlySelected: true }, { points: src as never }, { seconds: 0, project })).points as unknown as PointsValue);
     let m = 0;
     for (let i = 0; i < n * 3; i++) m = Math.max(m, Math.abs(back.P[i] - only.P[i]));
     expect(m).toBeLessThan(1e-5);
     // half picked: unpicked bit-identical at this size too
     const half = new Float32Array(n).map((_, i) => (i % 2 ? 1 : 0));
     const src2 = makePoints(P, { ...rest, selected: { size: 1, data: half } });
-    const out2 = (await t.run('jitter-points', { amount: 0.2, onlySelected: true }, { points: src2 as never }, { seconds: 0, project })).points as unknown as PointsValue;
+    const out2 = await pointsOnCpu(t.gpu.facade(), (await t.run('jitter-points', { amount: 0.2, onlySelected: true }, { points: src2 as never }, { seconds: 0, project })).points as unknown as PointsValue);
     expect(bitSame(out2.P, P, Array.from({ length: 1000 }, (_, i) => i * 2), 3)).toBe(true);
   });
 });
 
-describe('Move / Turn / Scale Points math', () => {
+describe('Transform Points math', () => {
   const o = { move: [0, 0, 0] as [number, number, number], turn: [0, 0, 0] as [number, number, number], scale: 1, scaleAxes: [1, 1, 1] as [number, number, number], aroundMiddle: true };
   const two = makePoints(new Float32Array([1, 0, 0, 3, 0, 0]), { N: { size: 3, data: new Float32Array([1, 0, 0, 0, 1, 0]) } });
   it('moves', () => {

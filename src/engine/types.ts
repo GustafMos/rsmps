@@ -15,7 +15,7 @@ import type { WaveParams } from './lib/water';
 /* Sockets and values                                                       */
 /* ----------------------------------------------------------------------- */
 
-export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain' | 'track' | 'blocks' | 'crowd' | 'ragdoll' | 'path' | 'sky' | 'animal' | 'letters' | 'points';
+export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'blast' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain' | 'track' | 'blocks' | 'crowd' | 'ragdoll' | 'path' | 'sky' | 'animal' | 'letters' | 'points' | 'curve' | 'plane' | 'page';
 
 /**
  * A GPU image. RGBA8, sRGB-encoded, PREMULTIPLIED alpha, row 0 = top.
@@ -34,6 +34,51 @@ export interface ImageValue {
    * `cell` texels (>= 1, may be fractional). Absent or 1 = a normal image. Per-pixel pixel-art nodes work on the grid.
    */
   cell?: number;
+  /**
+   * Extra pictures that travel with this one (depth, normals, matte, motion). Absent = none, never `{}`. Their textures come from the pool
+   * (gpu.alloc / gpu.pass) and are kept alive with the picture. See src/engine/lib/layers.ts.
+   */
+  layers?: Partial<Record<LayerName, ImageLayer>>;
+  /** Only on the Projector Camera's hidden `picks` output: what a viewer overlay needs to draw and pick the model on the processor. */
+  projector?: ProjectorPicks;
+  /** Only on the Mesh Warp 3D's hidden `handles` output: what a viewer overlay needs to draw and drag the cage points. */
+  warp3d?: MeshWarp3dHandles;
+}
+
+/** The cage in use, the rest cage and the camera the picture was drawn with (scene units; point order: layer, row, column, x y z each). */
+export interface MeshWarp3dHandles {
+  cage: { cols: number; rows: number; layers: number; p: number[] };
+  rest: { cols: number; rows: number; layers: number; p: number[] };
+  camera: CameraValue;
+  /** Frame size the picture was drawn at. */
+  width: number;
+  height: number;
+  mode: 'sheet' | 'model';
+}
+
+/** The model's feature edges and vertices in world space, plus the solved camera, for the viewer's Projector overlay. */
+export interface ProjectorPicks {
+  /** Line list: 6 numbers per edge (ax ay az bx by bz), capped. */
+  edges: Float32Array;
+  /** Vertices of those edges (xyz each, welded, capped): what a tap snaps to. */
+  vertices: Float32Array;
+  camera: CameraValue;
+  /** Solved from at least 4 points (false: the camera is the default front view). */
+  solved: boolean;
+  /** RMS error in pixels (0 when not solved) and per usable point, in the order of the `points` param (off points skipped). */
+  rms: number;
+  errors: number[];
+  /** Frame size the errors are measured in. */
+  width: number;
+  height: number;
+}
+
+export type LayerName = 'depth' | 'normal' | 'matte' | 'motion';
+
+/** One extra picture of an ImageValue, with the format it was drawn in. */
+export interface ImageLayer {
+  texture: GPUTexture;
+  format: GPUTextureFormat;
 }
 
 /** A coverage mask. Same storage as an image; coverage lives in `.r` (rgb = coverage, a = 1). */
@@ -71,7 +116,7 @@ export interface Region {
   /** Bounding box in normalised frame coordinates: [x0, y0, x1, y1], (0,0) = top-left. */
   box: [number, number, number, number];
   /**
-   * Optional landmarks in normalised frame coordinates. Detect Faces fills five, always in this order:
+   * Optional landmarks in normalised frame coordinates. Face Tracker fills five, always in this order:
    * 0 = eye on the image's left, 1 = eye on the image's right, 2 = nose tip, 3 = mouth corner on the image's left,
    * 4 = mouth corner on the image's right. Nodes that move or copy regions must carry them along.
    * Animal Pose fills seventeen (the AP-10K order): 0 left eye, 1 right eye, 2 nose, 3 neck, 4 root of tail, 5 left shoulder,
@@ -333,7 +378,7 @@ export interface TrackValue {
 }
 
 /**
- * A block world for 2D dig-and-build games (Block World makes it; Platformer collides with it; Draw Blocks draws it). A grid of cells,
+ * A block world for 2D dig-and-build games (Voxel World makes it; Platformer collides with it; Draw Blocks draws it). A grid of cells,
  * row 0 at the BOTTOM, `cells[y * w + x]` is a block id (0 = air). Pure helpers live in lib/block-world.ts.
  */
 export interface BlocksValue {
@@ -421,13 +466,13 @@ export interface CameraValue {
    */
   ground?: number;
   /**
-   * The lens bend of the real camera, when it is known (Track Camera): the SIMPLE_RADIAL term k, with a point at radius r (in units of the
+   * The lens bend of the real camera, when it is known (Camera Tracker): the SIMPLE_RADIAL term k, with a point at radius r (in units of the
    * focal length, measured from the principal point = the picture centre plus `shift`) landing at r (1 + k r^2) in the footage. Negative =
    * barrel. 3D Scene and the model renderers ignore it (they draw straight); Lens Distortion reads it from its Camera input.
    */
   lensK?: number;
   /**
-   * Spots of the room the camera really saw at this moment, x y z each in scene units (Track Camera: the solved tracking points in view
+   * Spots of the room the camera really saw at this moment, x y z each in scene units (Camera Tracker: the solved tracking points in view
    * within 15 frames of now, at most 400, Adjust applied). Freeze into Points fits AI depth to real distances with them. Plain numbers.
    */
   known?: number[];
@@ -455,6 +500,8 @@ export interface MaterialValue {
   model: 'lambert' | 'soft' | 'pbr' | 'glass' | 'toon' | 'emissive' | 'hologram' | 'matcap' | 'wire';
   /** Set only by withPictureColor(null, picture): no Material was wired, the part just carries a picture. 3D Scene draws it with its plain shading and the picture as texture. */
   pictureOnly?: true;
+  /** Glass that hides what stands behind it in the 3D Scene's normal picture (the Material's See-through is off: projects from before it). */
+  solidGlass?: true;
   /** Structure flags that select the generated shader. */
   flags: { clay: boolean; triplanar: boolean; emission: boolean; rim: boolean; sky: boolean; envAmbient: boolean };
   base: [number, number, number];
@@ -497,7 +544,7 @@ export interface MotionValue {
   water?: WaterValue;
   /** Set on a body that fell into the water: seconds since it first touched the surface (null before) and how hard it hit (0..1), where it hit (x, z). */
   splash?: WaterSplash;
-  /** How fast it moves, scene units per second (x, up, z). Set by movers that know it (Walker); read by Walk and Run to pick idle/walk/run. */
+  /** How fast it moves, scene units per second (x, up, z). Set by movers that know it (Walker); read by Locomotion to pick idle/walk/run. */
   vel?: [number, number, number];
   /** false while it is in the air (jumping or falling); undefined = unknown (treated as on the ground). */
   grounded?: boolean;
@@ -513,6 +560,36 @@ export interface WaterSplash {
   at: [number, number];
   /** The body sinks (leaves a trail of bubbles). */
   sinks?: boolean;
+}
+
+/**
+ * Where a flat surface is now (Planar Track). Pure data, no texture. `h` (row-major 3x3) sends a point of the REFERENCE frame to
+ * where it is in this frame; points are 0..1 of the picture, y down.
+ */
+export interface PlaneValue {
+  kind: 'plane';
+  h: [number, number, number, number, number, number, number, number, number];
+  /** Top-left, top-right, bottom-right, bottom-left of the surface on the reference frame, and in this frame. */
+  refCorners: [number, number][];
+  corners: [number, number][];
+  /** 0..1; 0 = lost (the last good shape is held). */
+  confidence: number;
+  /** The frame the corners were placed on. */
+  refFrame: number;
+  /** Names this exact plane (cache keys). */
+  key: string;
+}
+
+/** An explosion as pure data (made by Explosion 3D, read by Physics): where, when and how hard it pushes. It does not change with time. */
+export interface BlastValue {
+  kind: 'blast';
+  center: [number, number, number];
+  /** project seconds */
+  at: number;
+  /** scene units */
+  radius: number;
+  /** units/s given to a body at the centre */
+  speed: number;
 }
 
 /**
@@ -569,7 +646,7 @@ export interface SdfShapeNode {
   grid?: SdfGrid;
 }
 /**
- * A baked distance field on a cube of `n` x `n` x `n` cells, centred on the shape's own position (the "Blobs from Points" shape, `cloud`).
+ * A baked distance field on a cube of `n` x `n` x `n` cells, centred on the shape's own position (the "Metaballs" shape, `cloud`).
  * Cell (x, y, z) is at ((x - (n-1)/2) * cell, ...) in the shape's own frame; `d` = signed distance in scene units (negative inside),
  * `rgb` = the colour there (3 floats a cell). Both are x-fastest. Pure data: the scene renderer uploads it as one picture of tiles.
  */
@@ -589,6 +666,8 @@ export interface SdfCombineNode {
 }
 export interface SdfMoveNode {
   t: 'move';
+  /** Scale along the node's own X / Y / Z on top of `scale` (absent = 1). Not distance preserving, so distances are multiplied by the smallest. */
+  stretch?: Vec3;
   id: string;
   pos: Vec3;
   rot: Vec3;
@@ -756,7 +835,41 @@ export interface PointsValue {
    * When `gpu` is set, `P` and `attrs` may be EMPTY (length 0; `count` is still right) until a node that needs the numbers on the
    * processor calls `pointsOnCpu(ctx.gpu, value)` from lib/points-gpu.ts, which reads them back once and returns a full value.
    */
-  gpu?: { width: number; pos: GPUTexture; col: GPUTexture; vel?: GPUTexture };
+  gpu?: {
+    width: number;
+    pos: GPUTexture;
+    col: GPUTexture;
+    vel?: GPUTexture;
+    /** Every other value per point (N, uv, id, a pick...), 4 floats a texture: `offset` counts floats over `tex`; a value never crosses two textures. */
+    extra?: { layout: { name: string; size: 1 | 2 | 3 | 4; offset: number }[]; tex: GPUTexture[] };
+    /** Values the textures hold only as filler (white colour, default size, zero velocity / age): the points never carried them. */
+    made?: string[];
+    /** A node whose result the processor path used to make: it is framed by its box, and filler values stay absent when read back. */
+    cpuLike?: boolean;
+  };
+  /** Optional: set on a Screen Wall's Touches output only. What Screen Touch needs beyond the points (see engine/lib/wall-touches.ts). */
+  touch?: WallTouches;
+}
+
+/** One reading of a Screen Wall room's fingers, all in WALL space (0..1 of the wall picture, y down). */
+export interface WallTouches {
+  /** 'none': no room; 'export': an export or headless run; 'closed': the room is not open here; 'live': fingers are being read. */
+  state: 'none' | 'export' | 'closed' | 'live';
+  /** The wall picture's pixels and how the picture lies on it. */
+  pw: number;
+  ph: number;
+  fit: 'fill' | 'stretch';
+  /** Fingers down, oldest first; `age` in seconds. */
+  fingers: { x: number; y: number; id: number; screen: number; age: number }[];
+  /** The newest finger (or where the last one was), and 1 for a moment after a tap. */
+  x: number;
+  y: number;
+  tap: number;
+}
+
+/** What a Page node sends down its wire. It holds nothing: the site is read from the graph itself (io/site/model.ts), following wires. */
+export interface PageValue {
+  kind: 'page';
 }
 
 export interface SocketValueMap {
@@ -773,6 +886,8 @@ export interface SocketValueMap {
   material: MaterialValue;
   sdf: SdfValue;
   water: WaterValue;
+  blast: BlastValue;
+  plane: PlaneValue;
   midi: MidiValue;
   body: BodyValue;
   terrain: TerrainValue;
@@ -787,6 +902,8 @@ export interface SocketValueMap {
   animal: AnimalValue;
   letters: LettersValue;
   points: PointsValue;
+  curve: CurveWireValue;
+  page: PageValue;
 }
 export type Value = SocketValueMap[SocketType];
 
@@ -824,11 +941,21 @@ export interface InputDef {
    */
   lazy?: boolean;
   /**
+   * A tracker's picture input. While its live source is held back (`ctx.holdLive`), `ctx.in` holds the held picture (what is shown: draw
+   * the outputs from it) and `ctx.newest(input)` the newest one (look for things in it). The same picture while nothing is held.
+   */
+  freshLive?: true;
+  /**
    * With `lazy`: a live source upstream (webcam, screen...) is stamped with a new tick on every frame so its picture is never served from
    * the cache. That makes a lazy input's identity change every frame and the node re-render. `freezeLive` leaves the tick out of the identity: the
    * node renders again only when something is edited (Palette: extract once, not 30 times a second). The pull still returns the live picture of that moment.
    */
   freezeLive?: boolean | ((params: Record<string, unknown>) => boolean);
+  /**
+   * The node's early part (its `slot` outputs) may not read this input: in that part `ctx.in` holds null for it and `ctx.pull` on it throws.
+   * Only the main part sees it. Wiring one of the node's own slot outputs (through other nodes) back into it is legal. See `OutputDef.slot`.
+   */
+  afterSlot?: true;
   /** Show the socket only while this returns true (or while a wire is on it). Presentation only: hidden sockets still work. */
   visibleIf?: (params: Record<string, unknown>) => boolean;
   /**
@@ -851,6 +978,14 @@ export interface OutputDef {
    * cached steps from at most 3 frames back, an export ('final') goes back as far as needed, so it stays exact and order-independent.
    */
   delayed?: boolean;
+  /**
+   * A SLOT output: part of the node's "early part". The engine evaluates the slot outputs as a unit of their own (`ctx.part === 'slot'`) that
+   * may not read the node's `afterSlot` inputs, so a wire that leaves a slot output and re-enters the same node through an `afterSlot` input
+   * is a legal loop (the editor accepts it, the engine reports no cycle). A slot output must be a function of the node's other inputs and of
+   * time only (never of lastState / keepState / previous). In the early part `render` returns only slot outputs; in the main part only the
+   * others. Cannot be combined with `delayed`. A node with slot outputs needs at least one `afterSlot` input and vice versa. See docs/ENGINE.md, "Slot outputs".
+   */
+  slot?: true;
 }
 
 /**
@@ -859,12 +994,24 @@ export interface OutputDef {
  *            of the node's reference image. Never scale them yourself.
  *  - 'norm'  0..1 fraction of the image (positions, sizes).
  *  - 'deg', '%', 's', 'hz', 'db', 'st' (semitones)  display only.
- *  - 'cycles' whole repetitions per loop. Use with `ctx.time.phase` so animations loop by construction.
+ *  - 'cycles' whole repetitions per loop, or (the user's choice) repetitions per second. Read it through `rateClock` (lib/rate-clock.ts).
  */
 export type ParamUnit = 'px' | 'norm' | 'deg' | '%' | 's' | 'hz' | 'db' | 'st' | 'cycles';
 
 interface ParamBase {
   label?: string;
+  /** Plain or older words people may know this setting by. Shown only at the end of its hint ("Also called: ..."); never searched on its own. */
+  aka?: string[];
+  /**
+   * The control is only offered on a computer (not on a phone: layout class `phone` with a coarse pointer). On such a phone the setting is not
+   * shown, and the `visibleIf` of the OTHER settings is judged as if every `desktopOnly` setting had its default (a project made on a desktop
+   * with the tick on still shows the settings that tick would hide, because the phone draws the normal picture). Presentation only: the value is kept.
+   */
+  desktopOnly?: boolean;
+  /** `unit: 'cycles'` only: false = this setting cannot be counted per second (see lib/rate-clock.ts). */
+  rate?: false;
+  /** Set on the hidden per loop / per second companion of a speed setting: the id of that setting. */
+  rateOf?: string;
   /** Shown only when the node's Advanced settings box is ticked. Presentation only. */
   advanced?: boolean;
   /**
@@ -907,6 +1054,20 @@ export interface NumberParam extends ParamBase {
   unit?: ParamUnit;
   /** Round to an integer. */
   integer?: boolean;
+  /**
+   * The number is counted in PROJECT frames, so a change of the project FPS rewrites it to keep the look's speed (lib/fps-retime.ts).
+   * With r = new fps / old fps: 'count' = a number of frames (v * r; 0 stays, -1 stays where `min` is -1, signed counts keep their sign);
+   * 'add' = an amount added every frame (v / r); 'multiply' = a factor applied every frame (v^(1/r)); 'lose' = a share lost every
+   * frame (1 - (1 - v)^(1/r)); 'spread' = a blur radius added every frame (v / sqrt(r)). Always clamped to `min` / `max`.
+   * Never for quality settings, a source's own frame rate, or print and export settings. Presentation and editing only: no render reads it.
+   */
+  perFrame?: 'count' | 'add' | 'multiply' | 'lose' | 'spread';
+  /** With `perFrame`: the setting only counts frames while this is true (a unit choice, a look preset that overrides it). */
+  perFrameWhen?: (params: Record<string, unknown>) => boolean;
+  /** With `perFrame: 'count'`: values that mean "every frame" and stay as they are. */
+  perFrameKeep?: readonly number[];
+  /** With `perFrame: 'count'`: the number counts SAMPLES, spaced by this other setting's frames, so samples x spacing is what is kept. */
+  perFrameStride?: string;
   /** 0 means Auto and values from 1 up to `autoUnder - 1` mean nothing: they snap to the nearer of 0 and `autoUnder` (so the field only shows 0 or `autoUnder` and up). */
   autoUnder?: number;
   /**
@@ -947,8 +1108,12 @@ export interface ColorParam extends ParamBase {
    * each pixel of the result takes the color of the picture under it. Without it a picture wired into this color gives its AVERAGE color
    * (the kernel does that for you, `ctx.params[key]` is then an ordinary color). With it and a wire carrying a picture,
    * `ctx.params[key]` stays the node's own stored color and the picture arrives in `ctx.colorMaps[key]`.
+   *
+   * `true`: per pixel for every picture wire that uses the default or the per-pixel way. `'new'`: the setting learned to read per pixel
+   * after projects were already saved with it: only a wire that says so (`Edge.convert` 'picture-pixels' / 'mask-pixels') is per pixel,
+   * a wire with no `convert` still gives the average (`readsPerPixel` in conversions.ts). Use `'new'` for any setting you convert later.
    */
-  perPixel?: boolean;
+  perPixel?: boolean | 'new';
 }
 export interface StringParam extends ParamBase {
   type: 'string';
@@ -961,9 +1126,15 @@ export interface StringParam extends ParamBase {
   kind?: 'font' | 'code';
   /** For kind 'code': ready-made snippets offered in the editor's Examples menu. */
   examples?: readonly { label: string; code: string }[];
+  /** For kind 'code': the word on the examples menu (default "Examples"). */
+  examplesLabel?: string;
+  /** For kind 'code': short pieces of text shown as tap chips under the editor; a tap inserts the piece at the cursor, so little typing is needed on a phone. */
+  chips?: readonly string[];
+  /** For kind 'code': the title of the full-screen editor on a phone (default: the setting's label). */
+  editorTitle?: string;
   multiline?: boolean;
   /** For kind 'code': says in plain words what is wrong with the text (shown under the editor, in the warning colour), or null when it is fine. Display only. */
-  problem?: (text: string) => string | null;
+  problem?: (text: string, wired?: ReadonlySet<string>) => string | null;
   /** This text holds a web address the app will load from the internet. A shared look has it blanked, and a project file that has it opens with the node switched off until the user agrees. */
   remote?: true;
 }
@@ -1013,6 +1184,10 @@ export interface CurveKey {
   in?: [number, number];
   out?: [number, number];
 }
+/** The Curve wire: a curve, marked like every other object on a wire. */
+export interface CurveWireValue extends CurveValue {
+  kind: 'curve';
+}
 /** A keyframed curve edited with the curve editor. */
 export interface CurveValue {
   keys: CurveKey[];
@@ -1023,6 +1198,8 @@ export interface CurveParam extends ParamBase {
   /** Suggested vertical range of the editor. */
   min?: number;
   max?: number;
+  /** What the horizontal axis is. Default time (the loop). value = an input value 0..1; hue = the colour wheel, which wraps. */
+  axis?: 'time' | 'value' | 'hue';
 }
 /** Free-form JSON for nodes with a custom inspector (strokes, curves…). Avoid when a typed param works. */
 export interface JsonParam extends ParamBase {
@@ -1107,6 +1284,7 @@ export const CATEGORIES = {
   game: { title: 'Game', color: '#c8ff00' },
   environment: { title: 'Environment', color: '#5fae57' },
   points: { title: 'Points', color: '#f5f0a0' },
+  web: { title: 'Web', color: '#8ab4ff' },
 } as const;
 export type Category = keyof typeof CATEGORIES;
 
@@ -1117,7 +1295,7 @@ export type Category = keyof typeof CATEGORIES;
 /** What a node summary may know about the project clock (see lib/loop-snap.ts): lets it say "speed 2 → 3 to loop". */
 export interface LoopClockInfo {
   loop: boolean;
-  /** Loop length in frames. */
+  /** Master loop length in frames. */
   frames: number;
   fps: number;
 }
@@ -1126,13 +1304,22 @@ export interface LoopClockInfo {
 export interface TimeInfo {
   /** Seconds since project start. */
   readonly seconds: number;
+  /**
+   * The project time to ask a live source for (`Host.liveFrame`). Same as `seconds`, except inside a node that runs its input on its own
+   * clock (Repeat, Loop Group): there a live picture is the present. A held moment (Retime, Time Offset) stays held.
+   */
+  readonly liveSeconds: number;
   /** Integer frame index. */
   readonly frame: number;
   readonly fps: number;
-  /** Project duration in seconds. */
+  /** Project length in seconds: how long the project runs. For anything that repeats use `loopSeconds`. */
   readonly duration: number;
+  /** Master loop length in seconds (`ProjectSettings.loopLength`, or `duration` when that is absent). Reading it marks the node time-dependent. */
+  readonly loopSeconds: number;
+  /** Master loop length in frames (at least 1). */
+  readonly loopFrames: number;
   /**
-   * 0..1 position inside the project loop (frame / totalFrames). ALWAYS animate from
+   * 0..1 position inside the master loop ((frame mod loopFrames) / loopFrames). ALWAYS animate from
    * `phase` with whole `cycles` (e.g. `sin(phase * TAU * cycles)`) so the result loops seamlessly.
    */
   readonly phase: number;
@@ -1197,7 +1384,7 @@ export interface NodeGpu {
   scratch(size: number, usage: number, label?: string, opts?: { clear?: boolean }): GPUBuffer;
   releaseScratch(buffer: GPUBuffer): void;
   /** Pooled, tracked texture for attachments (multisampled colour, depth). Give it back with `releaseScratchTexture`. */
-  scratchTexture(desc: { width: number; height: number; format: GPUTextureFormat; usage: number; sampleCount?: number; layers?: number; label?: string }): GPUTexture;
+  scratchTexture(desc: { width: number; height: number; format: GPUTextureFormat; usage: number; sampleCount?: number; layers?: number; mips?: number; label?: string }): GPUTexture;
   /**
    * Resample any number of pictures into the layers of one texture array of `width` x `height` (layer k = images[k]); pass it in `textures` and the
    * pass declares it as `texture_2d_array<f32>`: `textureSampleLevel(name, smp, uv, layer, 0.0)`. One binding however many pictures. Give it back with
@@ -1239,12 +1426,16 @@ export interface Host {
   assetBytes?(assetId: string): Promise<ArrayBuffer | null>;
   /** Decode encoded image bytes (PNG/JPEG/WebP), e.g. a texture embedded in a model file. Null when not decodable or unavailable. */
   decodeImageBytes?(bytes: ArrayBuffer, mime: string): Promise<{ texture: GPUTexture; width: number; height: number } | null>;
+  /** Can this device make raytraced pictures (the 3D Scene's Raytraced)? False on a phone (layout class `phone` and a coarse pointer). Absent = yes. */
+  canRaytrace?(): boolean;
+  /** May a picture that sharpens over several asks (Raytraced) work on it now? False while the player is playing, so playback keeps its frame rate. Absent = yes. */
+  refineNow?(): boolean;
   /** Decoded PCM of an audio asset or a video's sound track (used by the audio engine, not by render nodes). */
   assetAudio?(assetId: string): Promise<{ sampleRate: number; channels: Float32Array[] } | null>;
   /**
    * Latest frame of a live picture source (webcam, network stream). Live-only: returns null when the source is
    * not running or in headless/export runs unless the host recorded it. `maxSide` as in assetFrame.
-   * `at`: the project time (seconds) this render is for. Pass `ctx.time.seconds`: when a time node asks for a moment that is
+   * `at`: the project time (seconds) this render is for. Pass `ctx.time.liveSeconds`: when a time node asks for a moment that is
    * not the present, the host keeps the picture it took for that moment, so stop-motion holds work on a live source.
    */
   liveFrame?(source: LiveSource, maxSide: number, at?: number): Promise<{ texture: GPUTexture; width: number; height: number; nativeZoom?: boolean } | null>;
@@ -1278,7 +1469,7 @@ export interface Host {
   signal?(nodeId: string, name: string, seconds: number): number;
   /**
    * The other way across the bridge: a picture-domain node hands the sound side a drawing made from the picture of this frame
-   * (Outlines to Sound). Live it goes to the audio engine; during an export the exporter keeps one drawing per frame (`seconds` says which)
+   * (Outlines to Audio). Live it goes to the audio engine; during an export the exporter keeps one drawing per frame (`seconds` says which)
    * and the sound is rendered from them. Optional: a host without sound (tests, the command line) ignores it.
    */
   publishPath?(nodeId: string, path: OutlinePathData, seconds: number): void;
@@ -1310,7 +1501,7 @@ export interface Host {
   splatTrain?: SplatTrainHost;
   /**
    * Camera tracking with an external program (the COLMAP add-on only), desktop app only (`desktop/addons/camera-track.mjs`, client
-   * `src/io/camera-track.ts`). Absent in the web version, the CLI and plain tests. Used by the Track Camera node's process.
+   * `src/io/camera-track.ts`). Absent in the web version, the CLI and plain tests. Used by the Camera Tracker node's process.
    */
   cameraTrack?: CameraTrackHost;
 }
@@ -1385,7 +1576,7 @@ export interface SplatTrainHost {
 }
 
 /**
- * What a Webcam node asks of the camera itself (not part of the stream's identity: it is applied to the live track).
+ * What a Camera In node asks of the camera itself (not part of the stream's identity: it is applied to the live track).
  * Ranges the camera defines for itself are 0..1 (0 = its minimum, 1 = its maximum); zoom is x, exposureComp is EV, colorTemp is K, frameRate is fps.
  */
 export interface CameraControls {
@@ -1414,7 +1605,7 @@ export type LiveSource =
   | { kind: 'phone'; session: string }
   /** A screen, window or tab the user chose with Screen Capture. `id` names the kept stream (the node's `captureId`); the rest is asked of the stream, not part of its identity. */
   | { kind: 'screen'; id: string; frameRate?: number; capRate?: number; cursor?: 'always' | 'never' }
-  /** A web page drawn by the desktop app (Web Page node). `id` is the node's id (one hidden window per node); the rest is what the page is asked to be. */
+  /** A web page drawn by the desktop app (Browser Source node). `id` is the node's id (one hidden window per node); the rest is what the page is asked to be. */
   | { kind: 'webpage'; id: string; url: string; width: number; height: number; fps: number; transparent: boolean; css: string; zoom: number }
   /** Crowd Cameras: the picture made from the audience phones of a room (see io/crowd.ts). `pick` = phone id for show 'one'; `max` = most phones in the grid. */
   | { kind: 'crowd'; room: string; show: 'qr' | 'one' | 'grid' | 'auto'; pick: string; every: number; fit: 'fill' | 'fit'; max?: number; relay?: string };
@@ -1477,9 +1668,10 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
    * `wire` picks one wire of a `multi` input (0 = the first, in wire order; default 0): a lazy multi input is how an editing
    * node evaluates only the sources it actually shows. The result is only valid during this render call.
    * `duration` / `loop`: what everything upstream sees as the project length and loop setting (`time.duration`, `time.phase`, `time.loop`), for a node that gives its input a loop of its own (Repeat). Default: the project's own.
+   * `liveBy`: on a live source, how far back is measured: 'pictures' (default) counts the pictures drawn, 'clock' the seconds between them (lib/live-delay.ts).
    * `fractional`: keep sub-frame time (for motion blur); default rounds to the nearest frame. Upstream nodes still see a whole `time.frame`, but `time.seconds` and `time.phase` are fractional, so animation moves smoothly between frames.
    */
-  pull<K extends keyof I>(input: K, at?: { seconds?: number; wire?: number; proxy?: number; fractional?: boolean; duration?: number; loop?: boolean }): Promise<SocketValueMap[I[K]['type']] | null>;
+  pull<K extends keyof I>(input: K, at?: { seconds?: number; wire?: number; proxy?: number; fractional?: boolean; duration?: number; loop?: boolean; liveBy?: string }): Promise<SocketValueMap[I[K]['type']] | null>;
   /**
    * The project canvas (width, height, unit) as it is at an absolute proxy factor (1 = full resolution), using the engine's own rounding.
    * With `pull(input, { proxy })`: `proxy` evaluates the input as if the whole evaluation ran at that factor (sources decode that small, lengths
@@ -1490,19 +1682,39 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
    * Structural signature of everything upstream of an input (node types, stored params, wiring, project settings, frame
    * size). It changes only when the graph is edited, never from frame to frame, and does not evaluate anything. Empty string when
    * the input is not wired. Used by the Cache / Bake node to tell whether its baked sequence is still fresh.
+   * With `{ ignoreLiveTick: true }` it is for "did the user change something upstream?" checks: a live source's per-frame stamp
+   * (camera, screen, phone, live address) is ignored, so the text stays the same while only the live picture moves.
    */
-  inputSignature(input: keyof I): string;
+  inputSignature(input: keyof I, opts?: { ignoreLiveTick?: boolean }): string;
   /**
-   * The process state of every process node (AI Depth, Track Camera, ...) upstream of an input: state plus identity of the stored result
+   * True when what is wired into this input comes, directly or through other nodes, from a live source (camera, screen, phone, live
+   * address). False when the input is not wired. Only about the node's own inputs.
+   */
+  inputIsLive(input: keyof I): boolean;
+  /** The newest picture of a `freshLive` input (`ctx.in` holds the held one). A lazy one is pulled by this call. */
+  newest(input: keyof I): Promise<unknown>;
+  /** Ask that the live sources wired into this input are answered `pictures` behind, from the next evaluation on. Ask on every render; an ask not repeated is forgotten. */
+  holdLive(input: keyof I, pictures: number): void;
+  /** How many pictures behind the live sources of this input really are in this evaluation (0 when none is held). */
+  liveHeld(input: keyof I): number;
+  /** Counts evaluations: the same number twice is the same picture. */
+  readonly pictureNumber: number;
+  /**
+   * The process state of every process node (AI Depth, Camera Tracker, ...) upstream of an input: state plus identity of the stored result
    * (`ProcessStatus.key`, never raw progress). `inputSignature` carries no process state, so a node that keeps something it pulled (Freeze into
    * Points) adds this to its own memo key to refresh when an analysis finishes. Empty string when nothing upstream is a process node.
    */
   inputProcessKey(input: keyof I): string;
   /**
    * Is this output used? True when a wire leaves it or it is the output being evaluated. Only meaningful for outputs listed in
-   * `NodeDef.optionalOutputs` (the kernel then keys the cache by the answer); for any other output it is always true.
+   * `NodeDef.optionalOutputs` or `NodeDef.skippableOutputs` (the kernel then keys the cache by the answer); for any other output it is always true.
    */
   wants(output: string): boolean;
+  /**
+   * Which part of the node is being evaluated: 'slot' = the early part (only the `slot` outputs are wanted; `afterSlot` inputs are absent),
+   * absent = the main part (only the non-slot outputs). Only meaningful for a node that declares slot outputs.
+   */
+  part?: 'slot';
   /**
    * True when what is wired to `input` changes with time (so frames differ), false when it is the same picture on every
    * frame (a still, a generator without motion). Valid for a normal input after evaluation and for a `lazy` input after its
@@ -1538,6 +1750,13 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
    * short rest. Do not call it for 'final' quality (an export always gets the real frame).
    */
   provisional(note: string): void;
+  /**
+   * A steady line for the node's face about what this render did ("Raytraced pictures are made on a computer. Showing the normal picture.",
+   * "Raytraced · done"). Unlike `provisional` it changes nothing about caching or asking again. The engine keeps one note per node (per path
+   * inside a group) until that node renders again: a render that does not call `note` clears it, a cache hit keeps it. `EvalResult.notes`
+   * carries them, and the player shows them where it shows `provisional` notes (those win while both exist).
+   */
+  note(text: string): void;
   /**
    * How many delayed wires (`OutputDef.delayed`) deep this render is: 0 when it was asked for directly, 1 when it is read as "last frame's" value
    * by a delayed wire, and so on. A node that limits its own history (Feedback's Memory) stops pulling its loop at a depth. Reading it makes the
@@ -1655,6 +1874,8 @@ export interface ProcessGpu {
 
 export interface ProcessPull {
   value: Value | null;
+  /** What was pulled changes with time (as `RenderCtx.inputVaries`). Absent when it is still, or when the host does not say. */
+  varies?: boolean;
   errors: Map<string, string>;
   /** Give the picture back. Always call it (the scheduler also does when the job ends). */
   release(): void;
@@ -1672,6 +1893,8 @@ export interface ProcessCtx<P extends ParamSchema = ParamSchema> {
   readonly frames: number;
   readonly duration: number;
   readonly loop: boolean;
+  /** Master loop length in seconds (absent = `duration`). */
+  readonly loopSeconds?: number;
   /** Frame size at full resolution. */
   readonly canvas: { width: number; height: number };
   /** Batch item this run is for. */
@@ -1744,6 +1967,11 @@ export interface ProcessDef<P extends ParamSchema = ParamSchema> {
   required?: ProcessRequired;
   /** Start by itself when the node becomes stale or is new. Default false: the user presses Process. */
   auto?: boolean;
+  /**
+   * Does this node need its process with the settings it has now? Receives the node's raw params. False: the export does not wait for it and a Live
+   * project does not say it needs it (Flag, Cape and Cloth need "Cache simulation" only while Solver is Neural). Default: always.
+   */
+  applies?(params: Record<string, unknown>): boolean;
   /** One GPU-heavy job runs at a time (default true). Set false for jobs that only do CPU work. */
   gpu?: boolean;
   /**
@@ -1796,6 +2024,11 @@ export interface NodeDef<
   I extends InputSchema = InputSchema,
   O extends OutputSchema = OutputSchema,
 > {
+  /**
+   * The node is live only through its slot outputs (Screen Wall's Touches): the player stamps `liveTick` on it while one is wired
+   * (io/live-stamp.ts, the param is not declared), and the engine leaves that tick out of the main part, so its picture stays cached.
+   */
+  liveSlot?: true;
   /** Unique, stable, kebab-case, namespaced for plugins: 'blur', 'myplugin/glitch'. Saved in graph files. */
   id: string;
   title: string;
@@ -1843,6 +2076,11 @@ export interface NodeDef<
    * The cache key includes which of them are wanted, so wiring one later re-renders the node once.
    */
   optionalOutputs?: readonly string[];
+  /**
+   * Main picture outputs that may be skipped when nothing uses them (a 3D part whose Image is not wired because the 3D Scene draws its 3D Model).
+   * Like `optionalOutputs` for `ctx.wants` and the cache key, but the sockets stay visible and listed as usual: only the work is skipped.
+   */
+  skippableOutputs?: readonly string[];
   /** The output shown when this node is viewed without naming one, instead of the first output (for nodes whose first outputs are not pictures). */
   previewOutput?: string;
   /** The settings shown on the node body before the user pins any (default: the first few). `[]` = a bare node: title, sockets and summary only. */
@@ -1872,6 +2110,11 @@ export interface NodeDef<
   /** Set by the kernel when it added the Only affect section to this node (never in a node's own definition). */
   onlyAffect?: true;
   /**
+   * 'keep': the layers of the main picture input (the first image input) travel on to the main picture output (the first image output) when
+   * that output has the same size. Set only on per-pixel nodes that keep the picture's geometry. Without it layers are dropped.
+   */
+  layers?: 'keep';
+  /**
    * The node may call `ctx.previous()` (its own output for frame - 1). The engine then indexes this node's results by frame.
    * Such a node may also return an extra image under the reserved name `carry` (not declared in `outputs`, never shown or wired): it is kept
    * with the cache entry and handed back by `ctx.previous({ carry: true })`. Feedback keeps its second window there.
@@ -1891,12 +2134,28 @@ export interface NodeDef<
    */
   keepsStateIf?: (project: GraphDoc['project']) => boolean;
   /**
+   * Saved state for live nodes. Needs `keepsState`. When the project is saved or autosaved, the editor asks each such node for a params patch
+   * made from what the node last kept (`persistState(state)`, a pure function, e.g. `{ tokens: [...] }` with the positions a live node moved things to)
+   * and writes it into the node's params WITHOUT an undo step (nothing is written when the patch equals the params already there). The node
+   * starts from its params, so a reopened project begins where the last session ended. When the user changes the params (undo, inspector, overlay)
+   * the node restarts from them: keep a signature of the params the state started from inside the state, and accept the state only while the
+   * params still match that signature or the patch this very function made from it. Plugin UI reads the live state with `api.editor().stateOf(nodeId)`.
+   * See "Saved state for live nodes" in docs/ENGINE.md.
+   */
+  persistState?: (state: unknown) => Record<string, unknown>;
+  /**
    * With `keepsState` and Loop on: when the preview wraps from the last frame(s) to frame 0 the state is kept (`ctx.lastState()` returns it)
    * instead of starting over. The node must then not rely on frame numbers only going up. A real scrub back still starts fresh.
    */
   keepsStateAcrossLoop?: boolean;
   /**
-   * A feedback node (From last frame): the wire INTO it is not a dependency of this frame, so a loop through it is allowed (the engine skips it
+   * The node holds one MOMENT of its input (Retime's stop-motion, Freeze, Hold Frame), not a fixed number of frames back. A live source keeps
+   * the picture it took for such a moment itself (`Host.liveFrame(..., at)`), so these nodes keep asking it and are not answered from the
+   * engine's live history (which is for "N frames ago": Echo, trails, smoothing).
+   */
+  holdsLiveMoments?: boolean;
+  /**
+   * A feedback node (Previous Value): the wire INTO it is not a dependency of this frame, so a loop through it is allowed (the engine skips it
    * when ordering and detecting cycles, and the editor accepts the wire). The node's `render` sees no inputs and outputs what the engine
    * stored for it from the previous frame (`ctx.lastState()`): after each evaluation the engine pulls the wired input and keeps it as the node's
    * state. Needs `keepsState`. See "Feedback nodes" under Pending rules in docs/ENGINE.md.
@@ -1935,9 +2194,10 @@ export interface NodeDef<
   /**
    * Project length contributed by this node, in seconds, or null when it does not set one. When it returns a number the
    * whole project (playback and export) is exactly that long: `projectLength` is read ONLY by `effectiveDuration` in graph.ts,
-   * which the editor store and the CLI apply to `project.duration`. Receives the node's resolved params. Must be pure.
+   * which the editor store and the CLI apply to `project.duration`. Receives the node's resolved params and the project's loop length
+   * (absent = the loop is the project length, so it must not be fitted to). Must be pure.
    */
-  projectLength?: (params: ParamsOf<P>) => number | null;
+  projectLength?: (params: ParamsOf<P>, project?: Pick<ProjectSettings, 'loopLength'>) => number | null;
   /**
    * Batch items this node creates by itself, from its resolved params (a sprite sheet that hands out one item per cell), or null when it
    * does not set a count (then only the `assets` lists decide). Read ONLY by `batchCount` in graph.ts: the batch size is the largest of
@@ -1955,6 +2215,12 @@ export interface NodeDef<
    * Heavy nodes: how this node behaves in a High quality render and in a Live project. Both are pure functions of the node's resolved
    * params (they see nothing else). See docs/ENGINE.md (Pending rules, "Heavy nodes") and `engine/lib/work-mode.ts`.
    */
+  /**
+   * What the node is made for: 'live' (stream, show, VJ), 'file' (a picture or video you save), 'game' (something you play). When the project
+   * can do something already (its outputs, see lib/project-abilities.ts) but none of these, the node shows one plain line ("Made for live
+   * shows. This project only makes a file."). A new empty project shows nothing. Text only: it changes nothing in the graph.
+   */
+  madeFor?: ('live' | 'file' | 'game')[];
   heavy?: {
     /** High quality render: the params to change so this node uses its best detail (e.g. `{ quality: 'ultra' }`). Only detail, never the design or look. Absent or `{}` = nothing to raise. Applied to a COPY of the graph for the render; the project never changes. */
     best?(params: ParamsOf<P>): Partial<Record<string, unknown>>;
@@ -1976,12 +2242,19 @@ export interface ProjectSettings {
   width: number;
   height: number;
   fps: number;
-  /** Seconds. */
+  /** Project length in seconds: how long the project runs (playback, export). */
   duration: number;
-  /** One-click looping: every built-in animator repeats exactly over `duration`. */
+  /** Master loop length in seconds: what everything that repeats follows. Absent = `duration` (files from before the split behave exactly as before). See lib/clock.ts. */
+  loopLength?: number;
+  /** One-click looping: every built-in animator repeats exactly over the loop length (`loopLength`, or `duration` when absent). */
   loop: boolean;
   /** Time keeps running and never starts over (like going live), so a Repeat with Keep running really keeps running. Exports still use Length x Loops. Absent = off. */
   keepGoing?: boolean;
+  /**
+   * 'high' = pictures between nodes are 16-bit floats (smoother gradients, about twice the memory). Absent = 8-bit, exactly as before
+   * (so every old file is unchanged). Falls back to 8-bit on a device that cannot draw into and blend rgba16float. See `Gpu.facade`.
+   */
+  precision?: 'high';
   /**
    * 'relative' (default): 1 unit pixel = 1 texel on an image whose short side is `referenceSide`.
    *   Effects scale with the media, so mixed-resolution batches match.
@@ -2061,6 +2334,10 @@ export interface MediaOrg {
 export interface GraphDoc {
   schema: 'rsmps/graph';
   version: 2;
+  /** The behaviour edition this project was made for (src/io/project-upgrade). Absent = 1: everything saved before editions existed. */
+  edition?: number;
+  /** The app version that last saved this project (plain text, e.g. "0.9.0"). */
+  madeWith?: string;
   name: string;
   project: ProjectSettings;
   nodes: NodeInstance[];
@@ -2072,6 +2349,8 @@ export interface GraphDoc {
   midiMap?: import('./lib/midi-map').MidiMap;
   /** Number settings shown as faders on the viewer (lib/viewer-faders.ts). A shortcut to a setting; the engine never reads it. */
   faders?: import('./lib/viewer-faders').ViewerFader[];
+  /** Plugin packs this project's nodes come from (name, version, shop address): lets a missing pack be named and found. Never a licence key. */
+  plugins?: { id: string; name: string; version?: string; buyUrl?: string }[];
   /** Present only for games: the file opens as a game tab with a Play button. Absent = an ordinary project. */
   kind?: 'game';
   /** Present only in a "Try what's new" / "Test this beta" project: the tries shown in its Tries panel. The engine never reads it. */

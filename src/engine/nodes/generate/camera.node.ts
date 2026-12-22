@@ -1,6 +1,7 @@
 import { defineNode } from '../../define';
 import { orbitPosition, type V3 } from '../../lib/gen-camera';
 import type { CameraValue, MotionValue } from '../../types';
+import { rateClock, rateTurns, rateText } from '../../lib/rate-clock';
 
 const TAU = Math.PI * 2;
 
@@ -104,7 +105,7 @@ export default defineNode({
     lightAmbient: { advanced: true, type: 'number', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Ambient light', group: 'Light', hint: 'How much of the light comes from everywhere.', visibleIf: (p) => p.lightOn === true },
     shiftY: { advanced: true, type: 'number', default: 0, min: -2, max: 2, step: 0.01, label: 'Lens shift Y', hint: 'Slides the picture up or down without changing perspective.' },
   },
-  summary: (p, wired) => `${p.projection} · ${p.rig}${wired?.has('lookAt') ? ' · looking at a wired object' : ''}${p.motion !== 'none' ? ` · ${p.motion} ×${p.cycles}` : ''}`,
+  summary: (p, wired) => `${p.projection} · ${p.rig}${wired?.has('lookAt') ? ' · looking at a wired object' : ''}${p.motion !== 'none' ? ` · ${p.motion} ${rateText(p, 'cycles', (v) => `×${v}`)}` : ''}`,
   render(ctx) {
     const p = ctx.params;
     let projection: CameraValue['projection'];
@@ -147,19 +148,19 @@ export default defineNode({
     }
 
     const moving = p.motion !== 'none';
-    const phase = moving ? ctx.time.phase : 0;
-    const wave = Math.sin(TAU * p.cycles * phase);
+    const turns = moving ? rateTurns(rateClock(ctx.time, p, 'cycles')) : 0;
+    const wave = Math.sin(TAU * turns);
     const autoDist = p.projection === 'panoramic' ? 1.7 : p.projection === 'fisheye' || p.projection === 'cylindrical' ? 2.3 : 4.5;
     const baseDist = p.distance > 0 ? p.distance : autoDist;
     let dist = baseDist;
     let roll = p.roll;
     if (moving) {
-      if (p.motion === 'orbit') az += 360 * p.cycles * phase;
+      if (p.motion === 'orbit') az += 360 * turns;
       else if (p.motion === 'sway') {
         az += wave * 60 * p.motionAmount;
-        el += Math.cos(TAU * p.cycles * phase) * 15 * p.motionAmount;
+        el += Math.cos(TAU * turns) * 15 * p.motionAmount;
       } else if (p.motion === 'dolly') dist *= 1 + wave * p.motionAmount;
-      else if (p.motion === 'roll') roll += 360 * p.cycles * phase;
+      else if (p.motion === 'roll') roll += 360 * turns;
     }
 
     const look = ctx.in.lookAt as MotionValue | null | undefined;

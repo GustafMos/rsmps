@@ -82,7 +82,7 @@ describe('point effects on the card match the processor', () => {
     }
   });
 
-  it('Set Value: colour and size by every rule', { timeout: 120_000 }, async () => {
+  it('Set Attribute: colour and size by every rule', { timeout: 120_000 }, async () => {
     const { g, gpu, src, onCard } = await setup();
     const colors: [number, number, number][] = [[0.1, 0.2, 0.9], [0.95, 0.35, 0.5], [1, 0.9, 0.4]];
     const fixed: [number, number, number, number] = [0.2, 0.4, 0.6, 0.8];
@@ -114,7 +114,10 @@ describe('point effects on the card match the processor', () => {
     expect(pointsForGpuOp(gpu, src)).toBeNull();
     const up = g.scoped(() => pointsForGpuOp(gpu, src, 100));
     expect(up?.gpu).toBeTruthy();
-    expect(pointsForGpuOp(gpu, makePoints(new Float32Array(300), { mine: { size: 1, data: new Float32Array(100) } }), 10)).toBeNull();
+    // values of their own go to the card too, up to 8 numbers a point
+    expect(g.scoped(() => pointsForGpuOp(gpu, makePoints(new Float32Array(300), { mine: { size: 1, data: new Float32Array(100) } }), 10))?.gpu?.extra).toBeTruthy();
+    const nine = { a: { size: 4 as const, data: new Float32Array(400) }, b: { size: 4 as const, data: new Float32Array(400) }, c: { size: 1 as const, data: new Float32Array(100) } };
+    expect(pointsForGpuOp(gpu, makePoints(new Float32Array(300), nine), 10)).toBeNull();
   });
 
   it('sends clouds the processor would leave alone, or with wrong attribute sizes, to the processor', async () => {
@@ -126,7 +129,7 @@ describe('point effects on the card match the processor', () => {
     expect(pointsForGpuOp(gpu, badSize, 10)).toBeNull();
   });
 
-  it('Set Value by distance counts size-0 points like the processor', { timeout: 120_000 }, async () => {
+  it('Set Attribute by distance counts size-0 points like the processor', { timeout: 120_000 }, async () => {
     const { g, gpu, src } = await setup();
     const zero = { ...src, attrs: { ...src.attrs, size: { size: 1 as const, data: new Float32Array(N).map((_, i) => (i % 3 === 0 ? 0 : 0.05)) } } } as PointsValue;
     const onCard = upload(g, gpu, zero);

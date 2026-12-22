@@ -38,7 +38,7 @@ export function facePoints(r: Region): [P, P, P, P, P] {
 
 export function faceWarpSummary(p: Record<string, unknown>, wired?: ReadonlySet<string>): string {
   if (wired && !wired.has('image')) return 'Needs a picture: wire one into Picture';
-  if (wired && !wired.has('regions')) return 'Wire faces from Detect Faces';
+  if (wired && !wired.has('regions')) return 'Wire faces from Face Tracker';
   const name = EFFECTS.find((e) => e.value === p.effect)?.label ?? 'Big eyes';
   return `${name} on every face found`;
 }
@@ -111,24 +111,24 @@ export default defineNode({
   title: 'Face Warp',
   category: 'track',
   description:
-    'Funny face filters: blow up the eyes or mouth, shrink or swell the whole face, stretch, squish or swirl it. It warps every face that Detect Faces found, and leaves the rest of the picture alone.',
+    'Funny face filters: blow up the eyes or mouth, shrink or swell the whole face, stretch, squish or swirl it. It warps every face that Face Tracker found, and leaves the rest of the picture alone.',
   keywords: ['face', 'warp', 'distort', 'big eyes', 'filter', 'tiktok', 'funny', 'bulge', 'pinch', 'swirl', 'stretch', 'squish', 'big head'],
   guide: {
     does: 'Makes funny face distortions, like the big-eyes and swirl filters in selfie apps, on every face found in the picture.',
     steps: [
       'Wire your picture into Picture.',
-      'Add Detect Faces, wire the same picture into it, then wire its Faces into Faces.',
+      'Add Face Tracker, wire the same picture into it, then wire its Faces into Faces.',
       'Pick an Effect. Turn Strength up for more, and Size to cover more of the face.',
     ],
     needs: [
       { input: 'image', hint: 'The picture with faces in it.' },
-      { input: 'regions', hint: 'Where the faces are: they come from Detect Faces.' },
+      { input: 'regions', hint: 'Where the faces are: they come from Face Tracker.' },
     ],
     seeAlso: ['detect-faces', 'region-stamp', 'region-fx'],
   },
   inputs: {
     image: { type: 'image', required: true, label: 'Picture' },
-    regions: { type: 'regions', required: true, label: 'Faces', hint: 'Wire Faces from Detect Faces.' },
+    regions: { type: 'regions', required: true, label: 'Faces', hint: 'Wire Faces from Face Tracker.' },
   },
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {

@@ -12,8 +12,9 @@ export default defineNode({
   id: 'screen-in',
   title: 'Screen Capture',
   category: 'input',
+  madeFor: ['live'],
   description: 'Live picture of your screen, an app window, a browser tab or RSMPS itself, for picture-in-picture while you stream. Press Choose what to capture in its settings. Needs a computer (not a phone). Live preview only: to export, record it first.',
-  keywords: ['screen', 'capture', 'screen capture', 'screen share', 'share screen', 'window', 'desktop', 'monitor', 'display', 'tab', 'obs', 'stream', 'streaming', 'pip', 'picture in picture', 'record screen', 'screencast', 'live', 'game capture'],
+  keywords: ['screen', 'capture', 'screen capture', 'screen share', 'share screen', 'window', 'desktop', 'monitor', 'display', 'tab', 'stream', 'streaming', 'pip', 'picture in picture', 'record screen', 'screencast', 'live', 'game capture'],
   guide: {
     does: 'Brings a live picture of your screen, an app window or a browser tab into your project, for picture-in-picture while you stream.',
     steps: [
@@ -87,7 +88,7 @@ export default defineNode({
       return { image: ctx.gpu.pass({ label: 'screen-none', size: { width, height, unit: ctx.unitFor(width, height) }, wgsl: 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return vec4f(0.04, 0.04, 0.05, 1.0); }' }) };
     }
     const maxSide = ctx.proxy < 1 ? Math.ceil(Math.max(ctx.canvas.width, ctx.canvas.height)) : 0;
-    const frame = await host.liveFrame(source, maxSide, ctx.time.seconds);
+    const frame = await host.liveFrame(source, maxSide, ctx.time.liveSeconds);
     if (!frame) throw new Error('Waiting for the first picture…');
     const crop = screenCropRect(frame.width, frame.height, ctx.params);
     if (!crop.cropped) return { image: { kind: 'image', texture: frame.texture, width: frame.width, height: frame.height, unit: ctx.unitFor(frame.width, frame.height) } };
@@ -100,6 +101,6 @@ export default defineNode({
     });
     return { image };
   },
-  // the sound of the capture: same kernel as the Webcam's microphone (the host feeds it; see io/screen-audio.ts)
+  // the sound of the capture: same kernel as the Camera In's microphone (the host feeds it; see io/screen-audio.ts)
   audio: liveInputKernel,
 });

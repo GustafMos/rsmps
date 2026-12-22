@@ -1,6 +1,7 @@
 import { defineNode } from '../../define';
 import { pullFrames } from '../../lib/fx-video';
 import { loopFrame } from '../../lib/fx-util';
+import { liveDelayParam } from '../../lib/live-delay';
 
 export default defineNode({
   id: 'interlace',
@@ -14,7 +15,7 @@ export default defineNode({
     steps: [
       'Wire a video or anything that moves into Image.',
       'Moving edges get the comb of lines; still parts stay sharp.',
-      'Make Line thickness bigger to see the lines on a small screen, and Time between lines bigger for stronger tearing.',
+      'Make Line thickness bigger to see the lines on a small screen, and Field offset bigger for stronger tearing.',
       'Turn up Darken old lines for a scanline look.',
     ],
     needs: [{ input: 'image', hint: 'Wire a video or anything that moves.' }],
@@ -25,27 +26,29 @@ export default defineNode({
   maskable: true,
   params: {
     thickness: { type: 'number', default: 2, min: 1, max: 16, softMax: 8, step: 1, integer: true, unit: 'px', label: 'Line thickness', hint: 'Height of each band of lines. 1 is true to real video; bigger is easier to see on a phone.' },
-    gap: { type: 'number', default: 1, min: 1, max: 30, softMax: 6, step: 1, integer: true, label: 'Time between lines', hint: 'How much earlier the in-between lines are. Bigger means wider tearing on movement.' },
+    gap: { type: 'number', perFrame: 'count', default: 1, min: 1, max: 30, softMax: 6, step: 1, integer: true, label: 'Field offset', aka: ['Time between lines'], hint: 'How much earlier the in-between lines are. Bigger means wider tearing on movement.' },
     darken: { type: 'number', default: 0.15, min: 0, max: 1, step: 0.01, label: 'Darken old lines' },
     order: {
+      aka: ['Top lines newest', 'Bottom lines newest'],
       type: 'enum',
       default: 'top',
       label: 'Line order',
       group: 'More',
       hint: 'Which set of lines shows the current moment.',
       options: [
-        { value: 'top', label: 'Top lines newest' },
-        { value: 'bottom', label: 'Bottom lines newest' },
+        { value: 'top', label: 'Upper field first' },
+        { value: 'bottom', label: 'Lower field first' },
       ],
     },
     flicker: { type: 'bool', default: false, label: 'Swap every frame', group: 'More', hint: 'Swap which lines are newest on each frame, like a TV showing one half at a time. Animates.' },
+    liveDelay: liveDelayParam,
   },
   summary: (p) => `${p.thickness} px lines · ${p.gap} ${p.gap === 1 ? 'frame' : 'frames'} apart · ${Math.round(p.darken * 100)}% darker`,
   async render(ctx) {
     const p = ctx.params;
     const src = ctx.in.image;
     const gap = Math.max(1, Math.round(p.gap));
-    const old = (await pullFrames(ctx as never, 'image', -gap)) ?? src;
+    const old = (await pullFrames(ctx as never, 'image', -gap, p.liveDelay)) ?? src;
     const swap = (p.order === 'bottom' ? 1 : 0) ^ (p.flicker ? loopFrame(ctx.time) % 2 : 0);
     const image = ctx.gpu.pass({
       label: 'interlace',

@@ -18,6 +18,7 @@ Shift footage earlier or later in time. With Wrap on, what falls off one end com
 
 - **Offset**: Positive shows footage from later on (the animation runs ahead); negative delays it. Starts at 0.5 seconds. Goes from -600 to 600.
 - **Wrap loop**: A switch, on to start with.
+- **Live delay** _(advanced)_: On a live source: By pictures counts drawn pictures, so the delay grows when the computer is slow. By the clock keeps the delay the same in seconds and gets choppier instead. Choices: By pictures; By the clock. Starts as By pictures.
 
 ## Wires in
 

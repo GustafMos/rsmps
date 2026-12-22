@@ -10,7 +10,7 @@ export default defineNode({
     steps: [
       'Wire a picture into Image.',
       'You can also wire a mask into Mask (optional).',
-      'Change Steps per channel, Strength and Mix in the panel until it looks right.',
+      'Change Levels, Strength and Mix in the panel until it looks right.',
       'Use the Image output: wire it into the next effect, or into Output to see the result.',
     ],
     needs: [
@@ -23,7 +23,7 @@ export default defineNode({
   outputs: { image: { type: 'image', label: 'Image' } },
   maskable: true,
   params: {
-    steps: { type: 'number', default: 4, min: 2, max: 32, step: 1, integer: true, label: 'Steps per channel' },
+    steps: { type: 'number', default: 4, min: 2, max: 32, step: 1, integer: true, label: 'Levels', aka: ['Steps per channel'] },
     strength: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Strength' },
   },
   summary: (p) => `${p.steps} steps`,

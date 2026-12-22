@@ -1,4 +1,4 @@
-# URL / Stream
+# Stream In
 
 _Input_
 
@@ -8,7 +8,7 @@ Shows a picture from a web address: a camera snapshot, a phone camera app, a liv
 
 1. Paste the address into URL. Type stays on Auto, which picks the right kind from the address.
 2. If the picture does not show, read the message on the node: the website must allow other sites to read it (CORS), and on an https page the address must be https too.
-3. Twitch, YouTube, Kick, Facebook, Instagram and TikTok links are web pages, not stream addresses: play them in a browser window and use the Screen Capture node on that window. An overlay or alert link is a web page too: use the Web Page node in the desktop app.
+3. Twitch, YouTube, Kick, Facebook, Instagram and TikTok links are web pages, not stream addresses: play them in a browser window and use the Screen Capture node on that window. An overlay or alert link is a web page too: use the Browser Source node in the desktop app.
 4. rtsp:// camera addresses do not work in a browser. Use the camera's MJPEG or snapshot address, or a converter that makes a .m3u8 live stream.
 
 ## In more detail
@@ -32,6 +32,6 @@ Nothing goes in: this node makes its result by itself.
 
 ## Connect next
 
-- [Web Page](webpage-in.md)
+- [Browser Source](webpage-in.md)
 - [Screen Capture](screen-in.md)
-- [Webcam](camera-in.md)
+- [Camera In](camera-in.md)

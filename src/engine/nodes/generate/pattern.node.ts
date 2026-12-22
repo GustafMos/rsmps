@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import { colorSources } from '../../lib/color-source';
+import { rateClock, rateTurns } from '../../lib/rate-clock';
 
 const KINDS = { checker: 0, stripes: 1, grid: 2, dots: 3, hex: 4, bricks: 5 } as const;
 /** Length of the repeating tile, in multiples of `size`, along x and y (scroll moves by whole tiles). */
@@ -66,8 +67,8 @@ export default defineNode({
       visibleIf: (p) => p.kind !== 'checker',
     },
     angle: { type: 'number', default: 0, min: -180, max: 180, step: 1, unit: 'deg', label: 'Angle' },
-    scrollX: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Scroll X', hint: 'Whole repeats per loop, so it loops exactly. 0 = still.' },
-    scrollY: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Scroll Y', hint: 'Whole repeats per loop, so it loops exactly. 0 = still.' },
+    scrollX: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Scroll X', hint: 'Repeats per loop (whole, so it loops exactly) or per second. 0 = still.' },
+    scrollY: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Scroll Y', hint: 'Repeats per loop (whole, so it loops exactly) or per second. 0 = still.' },
   },
   summary: (p) => `${p.kind} · ${Math.round(p.cellSize)}px${p.scrollX || p.scrollY ? ' · scrolling' : ''}`,
   render(ctx) {
@@ -75,7 +76,7 @@ export default defineNode({
     const size = ctx.in.size ?? ctx.canvas;
     const kind = p.kind as keyof typeof KINDS;
     const animated = p.scrollX !== 0 || p.scrollY !== 0;
-    const phase = animated ? ctx.time.phase : 0;
+    const turns = (key: 'scrollX' | 'scrollY') => (animated ? rateTurns(rateClock(ctx.time, p, key)) : 0);
     const cell = Math.max(1, p.cellSize);
     const per = PERIOD[kind] ?? [1, 1];
     const cs = colorSources(ctx, ['colorA', 'colorB']);
@@ -89,7 +90,7 @@ export default defineNode({
         cell,
         lw: Math.max(0, p.lineWidth),
         angle: p.angle,
-        shift: [p.scrollX * phase * per[0] * cell, p.scrollY * phase * per[1] * cell],
+        shift: [turns('scrollX') * per[0] * cell, turns('scrollY') * per[1] * cell],
       },
       wgsl: cs.wgsl + /* wgsl */ `
 fn cover(d: f32) -> f32 { return clamp(0.5 - d, 0.0, 1.0); } // d in texels, negative = inside

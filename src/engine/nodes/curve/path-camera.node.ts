@@ -2,6 +2,7 @@ import { defineNode } from '../../define';
 import { pathPointAt, pathTangentAt } from '../../lib/path';
 import { pathDirection, pathProgress, type OpenMode } from '../../lib/path-follow';
 import type { CameraValue, MotionValue, PathValue, Vec3 } from '../../types';
+import { isPerSecond, rateClock, rateText } from '../../lib/rate-clock';
 
 /** The point the camera looks at: a little further along the path, or (open path, at its end) straight ahead. */
 export function lookAhead(path: PathValue, t: number, pos: Vec3, dir: 1 | -1 = 1): Vec3 {
@@ -47,13 +48,14 @@ export default defineNode({
     lookX: { type: 'number', default: 0, min: -60, max: 60, step: 0.05, label: 'Look-at X', visibleIf: (p) => p.look === 'point' },
     lookY: { type: 'number', default: 0, min: -60, max: 60, step: 0.05, label: 'Look-at Y', visibleIf: (p) => p.look === 'point' },
     lookZ: { type: 'number', default: 0, min: -60, max: 60, step: 0.05, label: 'Look-at Z', visibleIf: (p) => p.look === 'point' },
-    laps: { type: 'number', default: 1, min: 0, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Laps per loop', hint: 'Whole trips per loop, so the loop closes exactly. On a path with two ends, one trip is there and back.' },
+    laps: { type: 'number', default: 1, min: 0, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Laps', aka: ['Laps per loop'], hint: 'Trips per loop (whole, so the loop closes exactly) or per second. On a path with two ends, one trip is there and back.' },
     mode: {
+      aka: ['There and back', 'Once, then jump back'],
       type: 'enum',
       default: 'bounce',
       options: [
-        { value: 'bounce', label: 'There and back' },
-        { value: 'once', label: 'Once, then jump back' },
+        { value: 'bounce', label: 'Ping-pong' },
+        { value: 'once', label: 'Once' },
       ],
       label: 'At the ends',
     },
@@ -64,7 +66,7 @@ export default defineNode({
   },
   summary: (p, wired) => {
     if (!wired?.has('path')) return 'Wire a path into Path';
-    return `${p.laps > 0 ? `${p.laps} lap${p.laps === 1 ? '' : 's'} per loop` : 'standing still'} · looks ${wired.has('lookAt') ? 'at a wired object' : p.look === 'point' ? 'at a point' : 'ahead'}`;
+    return `${p.laps > 0 ? rateText(p, 'laps', (v) => `${v} lap${v === 1 ? '' : 's'} per loop`) : 'standing still'} · looks ${wired.has('lookAt') ? 'at a wired object' : p.look === 'point' ? 'at a point' : 'ahead'}`;
   },
   render(ctx) {
     const path = ctx.in.path as PathValue | null;
@@ -72,15 +74,17 @@ export default defineNode({
     let position: Vec3 = [0, p.height, -4.5];
     let target: Vec3 = [0, 0, 0];
     if (path && path.pts.length > 0) {
-      const o = { closed: path.closed, laps: p.laps, start: p.start, mode: p.mode as OpenMode };
-      const t = pathProgress(ctx.time.phase, o);
+      const c = rateClock(ctx.time, p, 'laps');
+      const phase = c.phase;
+      const o = { closed: path.closed, laps: c.cycles, start: p.start, mode: p.mode as OpenMode, runOn: isPerSecond(p, 'laps') };
+      const t = pathProgress(phase, o);
       const at = pathPointAt(path, t);
       position = [at[0], at[1] + p.height, at[2]];
       const look = ctx.in.lookAt as MotionValue | null | undefined;
       if (look) target = [look.pos[0], look.pos[1], look.pos[2]];
       else if (p.look === 'point') target = [p.lookX, p.lookY, p.lookZ];
       else {
-        const f = lookAhead(path, t, at, pathDirection(ctx.time.phase, o)); // looks level with the camera: the height lifts both
+        const f = lookAhead(path, t, at, pathDirection(phase, o)); // looks level with the camera: the height lifts both
         target = [f[0], f[1] + p.height, f[2]];
       }
     }

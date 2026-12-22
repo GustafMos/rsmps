@@ -4,7 +4,7 @@
  * A node whose color param is declared `perPixel: true` gets the wired picture in `ctx.colorMaps[key]` (the kernel does NOT average it).
  * `colorSources` turns that into what the shader needs, so a node needs three small changes:
  *
- *   1. `perPixel: true` on the color param.
+ *   1. `perPixel: true` on the color param (`'new'` when projects were already saved with this setting, see `ColorParam.perPixel`).
  *   2. spread the result into the pass:  `const cs = colorSources(ctx, ['fill']);`
  *      `ctx.gpu.pass({ ..., uniforms: { ...cs.uniforms, other: 1 }, textures: { src, ...cs.textures }, wgsl: cs.wgsl + `...` })`
  *   3. in the shader replace `u.fill` by `fill_at(uv)`. It is the STRAIGHT (not premultiplied) sRGB color, exactly like `u.fill` was:
@@ -57,4 +57,15 @@ fn ${key}_at(uv: vec2f) -> vec4f { return u.cs_${key}; }`;
     }
   }
   return { uniforms, textures, wgsl };
+}
+
+/**
+ * `colorSources` for a node that was given per pixel later, or whose shader reads the color in one place: only WIRED keys get textures and
+ * WGSL, and `at(key, plain)` gives the expression to put in the shader: `plain` (the node's own uniform, exactly as before) when nothing is
+ * wired, so the unwired shader text, uniforms and picture do not change at all.
+ */
+export function wiredColors(ctx: ColorSourceCtx, keys: string[]): { textures: ColorSources['textures']; wgsl: string; at(key: string, plain: string, uv?: string): string } {
+  const wired = keys.filter((k) => ctx.colorMaps?.[k]);
+  const cs = colorSources(ctx, wired);
+  return { textures: cs.textures, wgsl: cs.wgsl, at: (key, plain, uv = 'uv') => (wired.includes(key) ? `${key}_at(${uv})` : plain) };
 }

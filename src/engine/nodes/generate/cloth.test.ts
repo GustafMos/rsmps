@@ -1,4 +1,5 @@
-import { beforeEach, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createGraph } from '../../graph';
 import { clearClothRuns } from '../../lib/cloth/run';
 import { obstaclesOf } from '../../lib/cloth/bodies';
@@ -8,6 +9,10 @@ import { modelPart } from '../../lib/model-value';
 import { harness } from '../../testing';
 import type { Edge, GraphDoc, ImageValue, ModelValue, NodeInstance } from '../../types';
 import cloth from './cloth.node';
+import { readNedoCheckpoint } from '../../lib/cloth/neural/pt';
+import { setNedoWeightsService } from '../../lib/cloth/neural/weights-bridge';
+import { forceNeuralClothForTests } from '../../lib/cloth/neural/flag';
+import { NeuralClothGpu } from '../../lib/cloth/neural/gpu';
 
 let shared: ReturnType<typeof harness> | null = null;
 const H = () => (shared ??= harness());
@@ -41,7 +46,7 @@ it('explains itself in plain words', () => {
   expect(cloth.keywords).toEqual(expect.arrayContaining(['cloth', 'tablecloth', 'sheet', 'curtain', 'ghost', 'drape', 'wind', 'fabric']));
   expect(cloth.guide!.steps[0]).toMatch(/falls over a ball straight away/);
   expect(cloth.guide!.seeAlso).toEqual(expect.arrayContaining(['cape', 'flag', 'scene-3d', 'character-3d']));
-  const texts = JSON.stringify([cloth.description, cloth.guide, Object.values(cloth.params).map((q) => [(q as { label?: string }).label, (q as { hint?: string }).hint])]);
+  const texts = JSON.stringify([cloth.description, cloth.guide, Object.entries(cloth.params).filter(([key]) => key !== 'solver').map(([, q]) => [(q as { label?: string }).label, (q as { hint?: string }).hint])]);
   expect(texts).not.toMatch(/xpbd|constraint|compliance|collider|capsule/i);
   expect(cloth.summary!({ hold: 'none', shape: 'ball', wind: 0 } as never, new Set())).toBe('Cloth falling freely over a ball · still air');
   expect(cloth.summary!({ hold: 'edge', shape: 'ball', wind: 2 } as never, new Set(['models', 'color']))).toBe('Cloth hanging from its top edge over the wired models · a light breeze · your picture');
@@ -51,6 +56,7 @@ it('explains itself in plain words', () => {
 it('shows a sheet draped over a ball with nothing wired, and the ball is part of the 3D Model', async () => {
   const early = await modelAt(alone(), 0);
   expect(early.parts).toHaveLength(2); // the ball and the cloth
+    expect(early.parts.map((q) => q.name)).toEqual(['Ball', 'Cloth']);
   const flat = stats(clothOf(early));
   expect(flat.ymax - flat.ymin).toBeLessThan(0.05); // flat at the start, above the ball
   expect(flat.ymin).toBeGreaterThan(1.3);
@@ -86,6 +92,7 @@ it('drapes over a wired model instead of its own ball: a ball under the wire sta
   const g = over(node('o', 'object-3d', { shape: 'sphere', objectScale: 0.6 }));
   const m = await modelAt(g, 3);
   expect(m.parts).toHaveLength(2); // the wired sphere and the cloth, no built-in ball
+    expect(m.parts.map((q) => q.name)).toEqual(['Sphere', 'Cloth']);
   const centre = m.parts[0].matrix.slice(12, 15);
   const r = 0.95 * 0.6;
   const P = clothOf(m);
@@ -174,4 +181,64 @@ it('quality sets the cost: a sheet over a ball and over a character stays cheap 
       expect(ms).toBeLessThan(budget * 3);
     }
   }
+});
+
+// ---- the Solver setting (Neural cloth) ----
+const WEIGHTS = readNedoCheckpoint(new Uint8Array(readFileSync('test-assets/nedo/2026-12-05.pt')));
+afterEach(() => { setNedoWeightsService(null); forceNeuralClothForTests(null); });
+const fresh = async () => { clearClothRuns(); (await H()).engine.clear(); };
+const posAt = async (p: Record<string, unknown>, s: number) => clothOf(await modelAt(alone(p), s));
+async function noteAt(params: Record<string, unknown>, seconds: number): Promise<string> {
+  const t = await H();
+  const r = await t.engine.evaluate({ graph: alone(params), node: 'cl', port: 'image', seconds, quality: 'final' });
+  return r.provisional?.get('cl') ?? r.notes?.get('cl') ?? '';
+}
+
+it('Solver: a setting in Advanced, XPBD by default, offered on a phone, named in plain words', () => {
+  forceNeuralClothForTests(true);
+  const s = cloth.params.solver as unknown as { default: string; advanced?: boolean; desktopOnly?: boolean; options: { value: string; label: string }[]; hint: string; aka?: string[] };
+  expect(s.default).toBe('xpbd');
+  expect(s.advanced).toBe(true);
+  expect(s.desktopOnly).toBeFalsy();
+  expect(s.options).toEqual([{ value: 'xpbd', label: 'XPBD' }, { value: 'neural', label: 'Neural' }]);
+  expect(s.hint).toMatch(/finer/);
+  expect(s.hint).toMatch(/pass through itself/);
+  expect(s.aka).toEqual(expect.arrayContaining(['fast', 'detailed', 'neural cloth', 'finer folds']));
+  expect(cloth.keywords).not.toContain('neural cloth'); // shelved: not searchable
+  expect(cloth.guide!.steps.length).toBeLessThanOrEqual(4);
+  expect(cloth.guide!.steps.join(' ')).not.toMatch(/Neural/); // shelved: not in the guide
+  expect(cloth.heavy!.liveWarning!({ solver: 'neural' } as never, undefined as never)).toMatch(/Pick XPBD/);
+  expect(cloth.heavy!.liveWarning!({ solver: 'xpbd', quality: 'normal' } as never, undefined as never)).toBeNull();
+});
+
+it('Solver: Neural shows exactly the XPBD cloth, and says what to press, until the Cache simulation has stored it; it never steps Neural cloth itself', async () => {
+  forceNeuralClothForTests(true);
+  const at = 2 / 24;
+  const a = await posAt({ quality: 'phone' }, at);
+  const asked = { quality: 'phone', solver: 'neural' };
+  setNedoWeightsService(null);
+  expect(await posAt(asked, at)).toEqual(a);
+  expect(await noteAt(asked, at)).toMatch(/needs its model file\. Showing XPBD cloth/);
+  await fresh();
+  setNedoWeightsService({ ready: async () => false, load: async () => { throw new Error('not downloaded'); } });
+  expect(await posAt(asked, at)).toEqual(a);
+  expect(await noteAt(asked, at)).toMatch(/Neural needs a 0\.5 MB download/);
+  await fresh();
+  const load = vi.fn(async () => WEIGHTS);
+  setNedoWeightsService({ ready: async () => true, load });
+  const steps = [vi.spyOn(NeuralClothGpu.prototype, 'reset'), vi.spyOn(NeuralClothGpu.prototype, 'stepSome'), vi.spyOn(NeuralClothGpu.prototype, 'step')];
+  expect(await posAt(asked, at)).toEqual(a); // the XPBD cloth, bit for bit
+  expect(await noteAt(asked, at)).toMatch(/^XPBD shown · press Cache simulation \(about /);
+  expect(load).not.toHaveBeenCalled(); // not even the weights are read on the picture path
+  for (const spy of steps) expect(spy).not.toHaveBeenCalled();
+  steps.forEach((spy) => spy.mockRestore());
+  expect(await noteAt({ quality: 'phone' }, at)).toBe(''); // XPBD says nothing
+}, 180000);
+
+it('Solver shelved: the setting is hidden, and a project saved with Neural runs the normal cloth', async () => {
+  const s = cloth.params.solver as unknown as { visibleIf: (p: Record<string, unknown>) => boolean };
+  expect(s.visibleIf({ solver: 'neural' })).toBe(false);
+  forceNeuralClothForTests(null);
+  expect(cloth.summary!({ solver: 'neural' } as never, undefined as never)).not.toMatch(/Neural/);
+  expect(cloth.heavy!.liveWarning!({ solver: 'neural' } as never, undefined as never) ?? '').not.toMatch(/Neural/);
 });

@@ -7,6 +7,7 @@
  * alpha, so they keep the premultiplied colour = the picture composited over black, like every other opaque format.
  * Uses only the public Gpu pool API (scratch buffers, computePipeline); creates no textures.
  */
+import { settleGpu } from '../../engine/gpu/gpu';
 import { blockBytes, dxtFrameBytes, type DxtFormat } from './dxt';
 
 /** The part of `Gpu` / `NodeGpu` this needs. */
@@ -196,7 +197,7 @@ export function createHapGpuCompressor(gpu: HapGpu, width: number, height: numbe
       pass.end();
       enc.copyBufferToBuffer(out, 0, read, 0, bytes);
       gpu.device.queue.submit([enc.finish()]);
-      await read.mapAsync(GPUMapMode.READ, 0, bytes);
+      await settleGpu(gpu.device, read.mapAsync(GPUMapMode.READ, 0, bytes));
       result.set(new Uint8Array(read.getMappedRange(0, bytes)));
       read.unmap();
       return result;

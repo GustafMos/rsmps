@@ -1,5 +1,5 @@
 /**
- * Node params -> live picture source, for the three live picture inputs (Webcam, Phone Camera, URL / Stream).
+ * Node params -> live picture source, for the three live picture inputs (Camera In, Phone Camera, Stream In).
  * The nodes use these in `render` and the live recorder uses them to find the same stream, so the two cannot disagree. Pure.
  */
 import type { CameraControls, LiveSource } from '../types';
@@ -24,7 +24,7 @@ const CAMERA_SIZES: Record<string, { width: number; height: number } | undefined
 
 type Params = Readonly<Record<string, unknown>>;
 
-/** Frame rates the Webcam node offers (besides Auto and Match project). */
+/** Frame rates the Camera In node offers (besides Auto and Match project). */
 export const CAMERA_FRAME_RATES = [24, 25, 30, 50, 60] as const;
 
 /** The panel-only camera settings kept in the hidden `cameraExtra` param (text, so one param holds them all). */
@@ -39,7 +39,7 @@ export function parseCameraExtra(raw: unknown): CameraControls {
 }
 
 /**
- * What the Webcam node asks of the camera itself, from its params (defaults applied) and the project's frame rate.
+ * What the Camera In node asks of the camera itself, from its params (defaults applied) and the project's frame rate.
  * Neutral values (zoom 1, no frame rate, no manual modes) ask for nothing, so an old project leaves the camera alone.
  */
 export function cameraControlsOf(p: Params, projectFps: number): CameraControls {
@@ -60,7 +60,7 @@ export function cameraControlsOf(p: Params, projectFps: number): CameraControls 
   return out;
 }
 
-/** Webcam: always a source (an empty device is the default camera). */
+/** Camera In: always a source (an empty device is the default camera). */
 export function cameraSource(p: Params): LiveSourceRequest {
   const size = CAMERA_SIZES[String(p.resolution ?? 'auto')];
   const deviceId = String(p.device ?? '');
@@ -69,7 +69,7 @@ export function cameraSource(p: Params): LiveSourceRequest {
   return { kind: 'camera', deviceId, ...size, ...(facing ? { facing } : {}), freeze: !!p.freeze };
 }
 
-/** The Webcam source as the node asks for it: the stream plus what to do to the camera itself (`projectFps` feeds "Match project"). */
+/** The Camera In source as the node asks for it: the stream plus what to do to the camera itself (`projectFps` feeds "Match project"). */
 export function cameraRequest(p: Params, projectFps: number): LiveSourceRequest {
   return { ...(cameraSource(p) as Extract<LiveSourceRequest, { kind: 'camera' }>), controls: cameraControlsOf(p, projectFps), turns: turnSettingsOf(p) };
 }
@@ -80,7 +80,7 @@ export function phoneSource(p: Params): LiveSourceRequest | null {
   return session ? { kind: 'phone', session, freeze: !!p.freeze } : null;
 }
 
-/** URL / Stream: null while the address is empty. */
+/** Stream In: null while the address is empty. */
 export function urlSource(p: Params): LiveSourceRequest | null {
   const url = String(p.url ?? '').trim();
   if (!url) return null;
@@ -94,7 +94,7 @@ export const SCREEN_LIVE_ONLY = 'Screen capture works in the live preview only. 
 export const WEBPAGE_NODE = 'webpage-in';
 export const WEBPAGE_DESKTOP_ONLY = 'Web pages work in the RSMPS desktop app. In the browser version, open the page in its own tab and use Screen Capture.';
 export const WEBPAGE_LIVE_ONLY = 'A web page works in the live preview only. It cannot be exported.';
-/** The sizes the Web Page node offers besides Match project (the custom size is in its advanced settings). */
+/** The sizes the Browser Source node offers besides Match project (the custom size is in its advanced settings). */
 export const WEBPAGE_SIZES: Record<string, { width: number; height: number }> = { '1280x720': { width: 1280, height: 720 }, '1920x1080': { width: 1920, height: 1080 } };
 
 /** Frame rates Screen Capture offers (besides Auto and Match project). */
@@ -167,7 +167,7 @@ export function liveTakeLabel(type: string): string {
   return type === 'camera-in' ? 'Webcam' : type === 'phone-camera' ? 'Phone' : type === 'screen-in' ? 'Screen' : 'Stream';
 }
 
-/** Web Page: the address as typed, or '' when there is none or it is not a web address. */
+/** Browser Source: the address as typed, or '' when there is none or it is not a web address. */
 export function webpageAddress(p: Params): string {
   const raw = String(p.url ?? '').trim();
   if (!raw) return '';
@@ -180,7 +180,7 @@ export function webpageAddress(p: Params): string {
   }
 }
 
-/** Web Page: the size of the page window in pixels. Match project uses the project's picture size. */
+/** Browser Source: the size of the page window in pixels. Match project uses the project's picture size. */
 export function webpageSize(p: Params, project: { width: number; height: number }): { width: number; height: number } {
   const size = String(p.size ?? 'project');
   const clamp = (v: unknown, lo: number, hi: number, fb: number) => {
@@ -193,7 +193,7 @@ export function webpageSize(p: Params, project: { width: number; height: number 
   return { width: clamp(project.width, 16, 3840, 1280), height: clamp(project.height, 16, 2160, 720) };
 }
 
-/** Web Page: what the desktop app is asked for, or null while there is no address. `id` is the node's id. */
+/** Browser Source: what the desktop app is asked for, or null while there is no address. `id` is the node's id. */
 export function webpageSource(id: string, p: Params, project: { width: number; height: number }): LiveSourceRequest | null {
   const url = webpageAddress(p);
   if (!url) return null;
@@ -214,8 +214,8 @@ export function webpageShort(url: string): string {
   }
 }
 
-/** The words URL / Stream gives when an address is a web page (an overlay, a widget), not a picture or a video. */
-export const WEB_PAGE_ADDRESS_MESSAGE = 'This address is a web page, not a picture or video. Use the Web Page node (desktop app) for overlays and alerts.';
+/** The words Stream In gives when an address is a web page (an overlay, a widget), not a picture or a video. */
+export const WEB_PAGE_ADDRESS_MESSAGE = 'This address is a web page, not a picture or video. Use the Browser Source node (desktop app) for overlays and alerts.';
 
 /** Sites whose links are overlay or alert pages: [host test, path test]. */
 const OVERLAY_SITES: Array<[RegExp, RegExp]> = [

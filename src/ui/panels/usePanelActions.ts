@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useApp } from '../store/context';
-import { dockBack, movePanel, popOut, resetPanelLayout, setPanelOpen, togglePanel, type PanelId, type PanelSide } from '../store/panels';
+import { dockBack, movePanel, popOut, resetPanelLayout, setPanelOpen, togglePanel, type PanelId, type PanelSide, type PopId } from '../store/panels';
 
 export type PanelActions = ReturnType<typeof usePanelActions>;
 
@@ -13,8 +13,8 @@ export function usePanelActions() {
       open: (id: PanelId) => setPanelOpen(id, true),
       close: (id: PanelId) => setPanelOpen(id, false),
       move: (id: PanelId, side: PanelSide) => movePanel(id, side),
-      popOut: (id: PanelId) => popOut(id, (m, k) => ed.toast(m, k)),
-      dockBack: (id: PanelId) => dockBack(id),
+      popOut: (id: PopId) => popOut(id, (m, k) => ed.toast(m, k)),
+      dockBack: (id: PopId) => dockBack(id),
       reset: () => resetPanelLayout(),
     }),
     [ed],

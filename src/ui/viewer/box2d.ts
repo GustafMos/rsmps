@@ -225,9 +225,76 @@ export function sizePatch(kind: Kind2D, start: Params, box: Box, corner: number,
   return { fontSize: round(clampIn(r, 'fontSize', num(start, 'fontSize', 96) * f), 1) };
 }
 
+/** The four sides of the box: left, right, top, bottom. */
+export type Side = 'l' | 'r' | 't' | 'b';
+export const SIDES: readonly Side[] = ['l', 'r', 't', 'b'];
+const SIDE_SIGNS: Record<Side, readonly [number, number]> = { l: [-1, 0], r: [1, 0], t: [0, -1], b: [0, 1] };
+const horizontal = (s: Side) => s === 'l' || s === 'r';
+
+/** The middle of one side of the box, image px. */
+export function sidePoint(b: Box, side: Side): V2 {
+  const [sx, sy] = SIDE_SIGNS[side];
+  const o = turnCw({ x: sx * b.hw, y: sy * b.hh }, b.ang);
+  return { x: b.centre.x + o.x, y: b.centre.y + o.y };
+}
+
+/** Which settings a side handle writes (Text has no side handles). Used to grey the handle when a wire drives them. */
+export function sideCaps(kind: Kind2D, side: Side): string[] {
+  if (kind === 'transform') return ['stretch'];
+  if (kind === 'shape') return [horizontal(side) ? 'width' : 'height'];
+  return [];
+}
+
+/**
+ * Can this side be dragged at all? Text has no side handles, a line has only its left and right ones, and a Transform side that
+ * passes through the pivot cannot stretch (the pivot stays put, so there is nothing to pull).
+ */
+export function sideAllowed(kind: Kind2D, start: Params, side: Side, dims: Dims): boolean {
+  if (kind === 'text') return false;
+  if (kind === 'shape') return !(start.kind === 'line' && !horizontal(side));
+  const pv = vec(start, 'pivot', [0.5, 0.5]);
+  const a = horizontal(side) ? (side === 'r' ? 1 - pv[0] : -pv[0]) * dims.w : (side === 'b' ? 1 - pv[1] : -pv[1]) * dims.h;
+  return Math.abs(a) > 1;
+}
+
+/**
+ * Side: the settings after the middle handle of `side` was dragged to the image point `mouse` (stretch in ONE direction only).
+ * Transform changes only the X (left / right) or only the Y (top / bottom) of Stretch, about the pivot, the same maths as a corner
+ * dragged without keeping its shape. Shape changes only Width (left / right) or only Height (top / bottom); a line only has Width.
+ */
+export function sidePatch(kind: Kind2D, start: Params, box: Box, side: Side, mouse: V2, dims: Dims, r: Ranges = {}): Patch {
+  if (!sideAllowed(kind, start, side, dims)) return {};
+  const h = horizontal(side);
+  if (kind === 'transform') {
+    const pv = vec(start, 'pivot', [0.5, 0.5]);
+    const tr = vec(start, 'translate', [0, 0]);
+    const st = vec(start, 'stretch', [1, 1]);
+    const sc = num(start, 'scale', 1);
+    const P = { x: pv[0] * dims.w, y: pv[1] * dims.h };
+    const l = turnCw({ x: mouse.x - (P.x + tr[0] * dims.w), y: mouse.y - (P.y + tr[1] * dims.h) }, -box.ang);
+    const next: [number, number] = [st[0], st[1]];
+    if (h) next[0] = l.x / ((side === 'r' ? dims.w - P.x : -P.x) * sc);
+    else next[1] = l.y / ((side === 'b' ? dims.h - P.y : -P.y) * sc);
+    return { stretch: [round(clampIn(r, 'stretch', next[0]), 3), round(clampIn(r, 'stretch', next[1]), 3)] };
+  }
+  const short = Math.min(dims.w, dims.h);
+  const l = turnCw({ x: mouse.x - box.centre.x, y: mouse.y - box.centre.y }, -box.ang);
+  return h ? { width: round(clampIn(r, 'width', (2 * Math.abs(l.x)) / short), 3) } : { height: round(clampIn(r, 'height', (2 * Math.abs(l.y)) / short), 3) };
+}
+
+/** The resize cursor for a side, turned with the box: one of the four the browser has, nearest to the side's direction on screen. */
+export function sideCursor(side: Side, angRad: number): string {
+  const [sx, sy] = SIDE_SIGNS[side];
+  const v = turnCw({ x: sx, y: sy }, angRad);
+  let deg = (Math.atan2(v.y, v.x) / DEG + 180) % 180;
+  if (deg < 0) deg += 180;
+  const k = Math.round(deg / 45) % 4;
+  return ['ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize'][k];
+}
+
 /**
  * Pivot (Transform only): the pivot goes to the image point `mouse`, and Move changes with it so the picture does not jump.
- * (Turn and Size then work about the new point.)
+ * (Rotate and Scale then work about the new point.)
  */
 export function pivotPatch(start: Params, mouse: V2, dims: Dims, r: Ranges = {}): Patch {
   const pv = vec(start, 'pivot', [0.5, 0.5]);

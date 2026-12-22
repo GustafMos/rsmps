@@ -33,7 +33,7 @@ Changes everything that comes in: Mirror it, Repeat it in a grid, Round its edge
 - **Bend per unit**: Degrees of bend for every scene unit along the axis. Inexact distance: the tracer takes smaller steps. Starts at 30 degrees. Goes from -360 to 360.
 - **Amount**: How far the surface moves in and out. Inexact distance: the tracer takes smaller steps. Starts at 0.1. Goes from -1 to 1.
 - **Noise size**: Bumps per scene unit. Starts at 2. Goes from 0.1 to 20.
-- **Animate**: Whole times the noise cycles back to where it started per loop. 0 = still. Starts at 0 cycles per loop. Goes from -8 to 8, whole numbers only.
+- **Animate**: Times the noise comes back to where it started, per loop (whole) or per second. 0 = still. Starts at 0 cycles per loop, or per second (the unit button). Goes from -8 to 8, whole numbers only.
 
 ## Wires in
 
@@ -47,4 +47,4 @@ Changes everything that comes in: Mirror it, Repeat it in a grid, Round its edge
 
 - [SDF Scene](sdf-scene.md)
 - [SDF Shape](sdf-shape.md)
-- [SDF Move](sdf-transform.md)
+- [SDF Transform](sdf-transform.md)

@@ -6,7 +6,7 @@ import { textBytes, toObjText, uvSphereMesh } from '../../lib/gen-model-testutil
 import type { CameraValue, Host, ImageValue } from '../../types';
 
 /**
- * Ground shadow of the marched 3D nodes (SDF 3D, Scene Output of an SDF Scene, 3D Object primitives), on the real GPU.
+ * Ground shadow of the marched 3D nodes (SDF 3D, SDF Render of an SDF Scene, 3D Object primitives), on the real GPU.
  * Camera: orthographic from above and behind, (0, 10, -10) looking at the origin, 4 scene units across half the 128 px frame
  * (16 px per unit). Scene axes: x right; the screen's up axis is (0, .707, .707).
  */

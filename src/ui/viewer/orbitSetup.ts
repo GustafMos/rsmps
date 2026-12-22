@@ -6,6 +6,7 @@ import { getLive } from '../store/live';
 import { readGoingOut } from './goingOut';
 import { defaultParams } from '../../engine/engine';
 import { defOf } from '../../engine/group';
+import { liveViews, reaim } from '../../engine/lib/live-view';
 import type { CameraValue } from '../../engine/types';
 import type { Editor } from '../store/editor';
 import type { Io } from '../../io/api';
@@ -13,7 +14,7 @@ import { sdfPictureScene } from '../lib/sdf-view';
 import { cameraOf } from '../lib/xform3d';
 import { gizmoTarget } from './gizmoTarget';
 import { orbitStore, turnOrbit } from './orbitStore';
-import { DEFAULT_WORK_CAMERA, orbitScope, overriddenNodes, viewAsSceneCamera } from './orbitView';
+import { DEFAULT_WORK_CAMERA, cameraPortOf, orbitScope, overriddenNodes, viewAsSceneCamera } from './orbitView';
 import { loadSdfView } from './sdfView';
 
 const finite = (c: CameraValue): boolean => [...c.position, ...c.target, ...c.shift, c.fov, c.orthoSize, c.roll].every((n) => Number.isFinite(n));
@@ -43,14 +44,18 @@ export async function sceneCameraNow(io: Io, ed: Editor, width: number, height: 
     const def = node && defOf(io.registry, node);
     if (node && def) {
       const params = { ...defaultParams(def), ...node.params };
-      const wire = s.level.edges.find((e) => e.to.node === node.id && e.to.port === 'camera');
+      const into = (port: string) => s.level.edges.find((e) => e.to.node === node.id && e.to.port === port);
+      // looked at through `view` when that is wired, else through the camera wire
+      const wire = (cameraPortOf(def) === 'view' ? into('view') : undefined) ?? into('camera');
       let wired: CameraValue | null = null;
       if (wire) {
         const v = await io.evaluate(s.graph, [...s.path, wire.from.node].join('/'), { port: wire.from.port, seconds, item: s.item });
         if (v && typeof v === 'object' && (v as { kind?: string }).kind === 'camera') wired = v as CameraValue;
       }
-      const cam = cameraOf(params, wired, width, height);
-      if (finite(cam)) return cam;
+      // a node that draws through its own camera published it: start there, and turn around what it drew
+      const live = liveViews.get([...s.path, node.id].join('/'));
+      const cam = !wired && live?.camera ? live.camera : cameraOf(params, wired, width, height);
+      if (finite(cam)) return live ? reaim(cam, live.centre) : cam;
     }
   } catch {
     /* fall through to the default view */

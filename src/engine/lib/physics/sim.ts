@@ -112,6 +112,28 @@ export class SimRun {
     this.impact.push(impact);
   }
 
+  /**
+   * The explosion's push for the step into frame k: only at one frame, `round(at * fps) - startFrame + 1`, so a body is at rest at the
+   * moment it goes off and moves in the next frame. Worked out from the last recorded pose, so it is the same on every run and scrub.
+   */
+  private kicksFor(k: number): (Vec3 | null)[] | undefined {
+    const b = this.spec.blast;
+    if (!b || k !== Math.round(b.at * this.spec.fps) - (this.spec.startFrame ?? 0) + 1) return undefined;
+    const f = this.frames[k - 1];
+    if (!f) return undefined;
+    return this.bodies.map((body, i) => {
+      if (body.kind !== 'dynamic') return null;
+      const o = i * SLOT;
+      const d: Vec3 = [f[o] - b.center[0], f[o + 1] - b.center[1], f[o + 2] - b.center[2]];
+      const dist = Math.hypot(d[0], d[1], d[2]);
+      const w = Math.max(0, 1 - dist / Math.max(1e-6, b.radius)) ** 2;
+      if (w <= 0) return null;
+      const dir: Vec3 = dist < 1e-4 ? [0, 1, 0] : [d[0] / dist, d[1] / dist + 0.3, d[2] / dist];
+      const s = b.speed * w;
+      return [dir[0] * s, dir[1] * s, dir[2] * s];
+    });
+  }
+
   /** Make frame `frame` available (stepping forward as needed). `inputsAt(k)` gives the wire values of frame k; it is asked once per new frame, in order. */
   ensure(frame: number, inputsAt: (k: number) => Promise<FrameInputs> | FrameInputs): Promise<number> {
     const want = Math.max(0, Math.min(MAX_RUN_FRAMES, Math.floor(frame)));
@@ -122,7 +144,7 @@ export class SimRun {
         let push: PushCmd | null = null;
         if (inp.pushNow > 0 && this.prevPushNow <= 0 && inp.push) push = { dv: inp.push, body: this.pushBody > 0 ? this.pushBody - 1 : 'all' };
         this.prevPushNow = inp.pushNow;
-        this.world.step(inp, push);
+        this.world.step(inp, push, this.kicksFor(k));
         this.record(this.world.lastImpact());
       }
       return Math.min(want, this.frontier);

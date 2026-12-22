@@ -28,7 +28,7 @@ const params = (g: GraphDoc, scene: readonly string[]): Record<string, unknown> 
 };
 
 /**
- * Ask the engine for the scene's current tree and camera. A wired Camera is evaluated the way the Scene Output sees it; without one the
+ * Ask the engine for the scene's current tree and camera. A wired Camera is evaluated the way the SDF Render sees it; without one the
  * scene's built-in camera numbers are used. Returns null when the scene is empty or evaluation fails.
  */
 export async function loadSdfView(io: Pick<Io, 'evaluate'>, graph: GraphDoc, scene: readonly string[], o: { seconds: number; item: number; width: number; height: number }): Promise<SdfView | null> {

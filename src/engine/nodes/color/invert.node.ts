@@ -24,12 +24,13 @@ export default defineNode({
   maskable: true,
   params: {
     mode: {
+      aka: ['Lightness only'],
       type: 'enum',
       default: 'rgb',
       label: 'Mode',
       options: [
         { value: 'rgb', label: 'Negative' },
-        { value: 'lightness', label: 'Lightness only' },
+        { value: 'lightness', label: 'Luma only' },
       ],
     },
     amount: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Amount' },

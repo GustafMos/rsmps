@@ -29,6 +29,7 @@ Finds a face in a video or live camera and tells the nodes after it how it moves
 - **Soft lines**: Makes the edges of the lines soft and blurry. 0 is crisp. This is only how the lines look; it does not change the tracking. Starts at 0. Goes from 0 to 1.
 - **Strength**: Makes every expression bigger (above 1) or smaller (below 1). Use more if the character's face looks too calm. Starts at 1. Goes from 0 to 2.
 - **Min confidence**: How sure the finder must be that it sees a face. Raise it if it finds faces that are not there; lower it if it misses real ones. Starts at 0.5. Goes from 0 to 1.
+- **Hold picture** _(advanced)_: On a live source the picture waits a few frames for this tracker, so its result fits the movement. Off: the picture is never late and the result trails a little. A switch, on to start with.
 
 ## Wires in
 
@@ -44,10 +45,10 @@ Finds a face in a video or live camera and tells the nodes after it how it moves
 
 - [3D Character](character-3d.md)
 - [Body Pose](body-pose.md)
-- [Webcam](camera-in.md)
+- [Camera In](camera-in.md)
 
 ## See it working
 
 These templates use it. Open one and press play.
 
-- **Face capture avatar** (template): A 3D character copies your face: blinks, smiles, an open mouth and how you turn your head. Face the camera with light on your face and press play. Swap the Webcam for a video to capture from a clip.
+- **Face capture avatar** (template): A 3D character copies your face: blinks, smiles, an open mouth and how you turn your head. Face the camera with light on your face and press play. Swap the camera for a video to capture from a clip.

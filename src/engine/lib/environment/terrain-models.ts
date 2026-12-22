@@ -11,7 +11,7 @@
  */
 import type { CameraValue, ImageValue, ModelPart, NodeGpu } from '../../types';
 import { renderModelParts, type ModelRenderCtx, type PartsDrawParams } from '../model-render';
-import { buildTerrainMesh, IDENTITY_4, landOf, readTerrainGrid, type Land } from './terrain-mesh';
+import { buildTerrainMesh, IDENTITY_4, landOf, readTerrainGrid, type HeightGrid, type Land } from './terrain-mesh';
 
 const MARKER: [number, number, number, number] = [1, 0, 1, 1];
 
@@ -49,6 +49,8 @@ export interface ModelsInLandOptions {
   light: { lightAzimuth: number; lightElevation: number; ambient: number };
   /** Squares per side of the stand-in land. */
   detail: number;
+  /** Reads the land's heights as a grid of this many points per side (the node passes a cached reader). Default: read now. */
+  readGrid?: (points: number) => Promise<HeightGrid>;
 }
 
 /** Lays `parts` over a Terrain 3D picture, hidden where the land is in front. Returns the new picture (the land picture is not changed). */
@@ -58,7 +60,7 @@ export async function drawModelsInLand(ctx: ModelRenderCtx, o: ModelsInLandOptio
   const gpu: NodeGpu = ctx.gpu;
   const land: Land = landOf(o.place);
   const detail = Math.max(16, Math.min(o.detail, o.terrain.size - 1));
-  const grid = await readTerrainGrid(gpu, o.terrain, detail + 1);
+  const grid = await (o.readGrid ? o.readGrid(detail + 1) : readTerrainGrid(gpu, o.terrain, detail + 1));
   // a hair lower than the real surface, more where the land is steep (the stand-in is coarser than the raymarched land)
   const sink = Math.max(land.height * 0.004, (land.width / detail) * 0.35);
   const mesh = buildTerrainMesh(grid, land, { detail, look: 'natural', picture: true, floor: o.waterLevel ?? undefined, sink });

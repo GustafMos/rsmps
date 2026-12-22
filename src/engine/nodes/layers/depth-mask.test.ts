@@ -20,7 +20,7 @@ async function maskOf(t: Awaited<ReturnType<typeof harness>>, type: string, para
   return { mask: await t.pixels(mask as never), inverted: await t.pixels(inverted as never), kind: (mask as { kind: string }).kind };
 }
 
-it('Depth Convert: the Mask output is the depth map as coverage (near = white) and feeds mask inputs', async () => {
+it('Depth Remap: the Mask output is the depth map as coverage (near = white) and feeds mask inputs', async () => {
   const t = await harness();
   // a depth map: left = far (black), right = near (white)
   const map = t.fromFn(64, 32, (x) => { const v = Math.round((x / 63) * 255); return [v, v, v, 255]; });
@@ -34,7 +34,7 @@ it('Depth Convert: the Mask output is the depth map as coverage (near = white) a
   expect(r.inverted.at(62, 16)[0]).toBeLessThan(12);
 });
 
-it('Depth from Picture: the Mask output matches its depth map', async () => {
+it('Depth from Image: the Mask output matches its depth map', async () => {
   const t = await harness();
   const scene = t.scene(64, 32);
   const out = await t.run('depth-estimate', {}, { image: scene });

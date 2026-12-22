@@ -1,4 +1,8 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
+import { PAGE_TYPE } from '../../engine/lib/page-blocks';
+import { ExportWebsiteButton } from '../inspector/PagePanel';
+import { openPageSheet } from '../inspector/pageSheet';
+import { useIsPhone } from '../viewer/toolDock';
 import { opensWorkspace } from '../workspace3d/model';
 import { openWorkspace3d } from '../workspace3d/workspaceStore';
 import { Icon, type IconName } from '../components/Icon';
@@ -20,6 +24,7 @@ export function SelectionToolbar() {
   const graph = useEd((s) => s.level);
   const el = useRef<HTMLDivElement>(null);
   const single = selection.length === 1 ? graph.nodes.find((n) => n.id === selection[0]) : undefined;
+  const phone = useIsPhone();
 
   const rawBounds = useMemo(() => {
     const picked = graph.nodes.filter((n) => selection.includes(n.id));
@@ -92,6 +97,18 @@ export function SelectionToolbar() {
   );
   return (
     <div ref={el} className="rs-seltb" role="toolbar" aria-label="Selected nodes" data-nodrag onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
+      {phone && single?.type === PAGE_TYPE && (
+        // phone: the page's buttons under the preview are behind the nodes here, so they sit in this bar too (its own row)
+        <div className="rs-seltb__page">
+          <button className="rs-btn" onClick={() => openPageSheet(single.id)}>Edit page</button>
+          <ExportWebsiteButton nodeId={single.id} />
+        </div>
+      )}
+      {selection.length > 1 && !selection.some((id) => { const n = graph.nodes.find((x) => x.id === id); return !n || isBoundaryNode(n); }) && (
+        <button className="rs-seltb__make" title="Turn the selected nodes into one node you can reuse and share" onClick={() => ed.openMakeNode()}>
+          <Icon name="puzzle" size={15} /> Make it a node
+        </button>
+      )}
       {btn('copy', 'Duplicate', 'Duplicate (Ctrl+D)', () => ed.duplicate())}
       {btn('trash', 'Delete', 'Delete (Del)', () => ed.deleteSelection())}
       {btn('bypass', 'Bypass', 'Bypass (B)', () => selection.forEach((id) => ed.toggleBypass(id)), !!single?.bypass)}

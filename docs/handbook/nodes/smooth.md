@@ -1,4 +1,4 @@
-# Smooth / Interpolate
+# Smooth
 
 _Math & Utility_
 
@@ -28,6 +28,7 @@ Glide toward a number (or a vector, each of its three numbers on its own) instea
 - **Shortest turn**: For angles: glides across the wrap point instead of spinning backwards through the whole circle. A switch, off to start with.
 - **Full circle**: Starts at 360. At least 0.
 - **Loop with project**: In a looping project the past of the first frames comes from the end, so exports loop cleanly. Live signals do not loop: turn off for MIDI/audio. A switch, on to start with.
+- **Live delay** _(advanced)_: On a live source: By pictures counts drawn pictures, so the delay grows when the computer is slow. By the clock keeps the delay the same in seconds and gets choppier instead. Choices: By pictures; By the clock. Starts as By pictures.
 
 ## Wires in
 
@@ -41,6 +42,6 @@ Glide toward a number (or a vector, each of its three numbers on its own) instea
 
 ## Connect next
 
-- [Delay Number](delay-value.md)
+- [Delay Value](delay-value.md)
 - [Keyframes](keyframes.md)
 - [Motion Path](keyframes-xy.md)

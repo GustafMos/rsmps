@@ -7,7 +7,7 @@ Covers the top of a 3D model with a thick soft layer that has a wavy edge and dr
 ## How to use
 
 1. Wire the 3D Model output of a 3D Object or 3D Modeler into 3D Model.
-2. Set Color (or wire a Material to give the layer its own look). How far down, Thickness, Wavy edge and Drips shape it; Seed gives a different random edge.
+2. Set Color (or wire a Material to give the layer its own look). How far down, Thickness, Wavy edge and Drips shape it; Seed gives a different random edge. The layer turns with the model; set Top is to Straight up for snow.
 3. Wire this node’s 3D Model output into the same 3D Scene as the model you coated, so the two are drawn together.
 
 ## Needs to be wired
@@ -26,6 +26,7 @@ Covers the top of any 3D model with a thick, soft layer that has a wavy edge and
 - **Wavy edge**: 0 = a straight line round the model, 1 = a very wobbly edge. Starts at 0.5. Goes from 0 to 1.
 - **Drips**: 0 = none. Higher gives more and longer drips hanging below the edge. Starts at 0.5. Goes from 0 to 1.
 - **Seed**: A different number gives a different random edge and drips. Starts at 1. Goes from 0 to 999, whole numbers only.
+- **Top is**: The model’s top turns with the model (icing on a donut). Straight up always faces up in the scene (snow on a rock). Choices: The model’s top; Straight up. Starts as The model’s top.
 - **Edge roundness** _(advanced)_: How puffy and round the thick edge is. Starts at 0.6. Goes from 0 to 1.
 - **Detail** _(advanced)_: How finely the surface is divided first. Higher is smoother but slower. Starts at 0.5. Goes from 0 to 1.
 

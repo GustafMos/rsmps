@@ -2,6 +2,7 @@ import { defineNode } from '../../define';
 import { capDt } from '../../lib/horde';
 import type { CrowdValue } from '../../types';
 import { clamp } from '../../lib/num';
+import { wiredColors } from '../../lib/color-source';
 
 interface ViewState {
   px: number;
@@ -27,6 +28,7 @@ export default defineNode({
   id: 'arena-view',
   title: 'Draw Arena',
   category: 'game',
+  madeFor: ['game'],
   keepsState: true,
   description:
     'Draws the top-down game: a dark glowing field that scrolls under your hero, the enemies, the gems, your weapon and the hero with a neon trail. It follows the hero. Needs nothing behind it: its picture is complete.',
@@ -51,8 +53,8 @@ export default defineNode({
   outputs: { image: { type: 'image', label: 'Image', hint: 'The whole game picture.' } },
   params: {
     zoom: { type: 'number', default: 14, min: 6, max: 40, step: 1, label: 'Zoom', hint: 'How many steps fit across the shorter side of the screen. Higher shows more of the field.' },
-    heroColor: { type: 'color', default: [0.3, 0.95, 1, 1], label: 'Hero color' },
-    groundColor: { type: 'color', default: [0.04, 0.03, 0.13, 1], label: 'Ground color', hint: 'The dark color of the field.' },
+    heroColor: { type: 'color', perPixel: 'new', default: [0.3, 0.95, 1, 1], label: 'Hero color' },
+    groundColor: { type: 'color', perPixel: 'new', default: [0.04, 0.03, 0.13, 1], label: 'Ground color', hint: 'The dark color of the field.' },
     trail: { type: 'bool', default: true, label: 'Neon trail', hint: 'A glowing trail behind the hero.' },
   },
   summary: (_p, wired) => {
@@ -153,10 +155,15 @@ export default defineNode({
     const hasHealth = ctx.in.health != null;
     const left = clamp(ctx.in.health ?? 1, 0, 1);
 
+    // pictures wired into the two colors are read pixel by pixel
+    const cs = wiredColors(ctx, ['heroColor', 'groundColor']);
+    const painted = Object.keys(cs.textures).length > 0;
+    const heroInk = cs.at('heroColor', 'u.heroCol', 'gUv');
+    const groundInk = cs.at('groundColor', 'u.groundCol', 'gUv');
     const image = ctx.gpu.pass({
       label: 'arena-view',
       size,
-      textures: { grid: gridTex, fxl: fxTex },
+      textures: { grid: gridTex, fxl: fxTex, ...cs.textures },
       uniforms: {
         cam: [hx, hy],
         view: [viewW, viewH],
@@ -170,7 +177,9 @@ export default defineNode({
         nfx: fi,
         health: [hasHealth ? 1 : 0, left],
       },
-      wgsl: /* wgsl */ `
+      wgsl:
+        (painted ? `\nvar<private> gUv: vec2f;${cs.wgsl}` : '') +
+        /* wgsl */ `
 fn hh(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453); }
 fn vn(p: vec2f) -> f32 {
   let i = floor(p); let f = fract(p);
@@ -191,7 +200,7 @@ fn sdTri(q: vec2f, r: f32) -> f32 {
 }
 
 fn ground(w: vec2f, lit0: f32) -> vec3f {
-  var c = u.groundCol.rgb;
+  var c = ${groundInk}.rgb;
   let n = vn(w * 0.8) * 0.6 + vn(w * 2.1 + 7.0) * 0.4;
   c = c * (0.7 + 0.7 * n);
   // glowing cracks
@@ -234,7 +243,7 @@ fn ground(w: vec2f, lit0: f32) -> vec3f {
 }
 
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
-  let v = vec2f((uv.x - 0.5) * u.view.x, -(uv.y - 0.5) * u.view.y);
+  ${painted ? 'gUv = uv;\n  ' : ''}let v = vec2f((uv.x - 0.5) * u.view.x, -(uv.y - 0.5) * u.view.y);
   let w = u.cam + v;
   var col = ground(w, 0.34);
   var lit = vec3f(0.0);
@@ -301,7 +310,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   }
 
   // trail and weapon
-  let ca = vec3f(u.heroCol.rgb);
+  let ca = vec3f(${heroInk}.rgb);
   for (var i = 0; i < ${FX_W}; i++) {
     if (i >= i32(u.nfx)) { break; }
     let f = textureLoad(fxl, vec2i(i, 0), 0);
@@ -352,7 +361,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     let ang = u.face;
     let q = rot(v, -ang);
     let alive = select(1.0, 0.0, u.health.x > 0.5 && u.health.y <= 0.001);
-    var hc = u.heroCol.rgb;
+    var hc = ${heroInk}.rgb;
     if (u.health.x > 0.5 && u.health.y < 0.3 && alive > 0.5) { hc = mix(hc, vec3f(1.0, 0.2, 0.25), 0.5 + 0.5 * sin(u.t * 14.0)); }
     let sdc = hd - 0.5;
     let ring = smoothstep(-0.14, -0.03, sdc);

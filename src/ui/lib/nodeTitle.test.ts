@@ -24,7 +24,7 @@ describe('nodeDisplayName', () => {
     expect(name('object-3d', { shape: 'custom', model: [] })).toBe('3D Object');
   });
   it('combine, modify, and nodes without a suffix', () => {
-    expect(name('sdf-combine', { operation: 'subtract' })).toBe('SDF Combine Subtract');
+    expect(name('sdf-combine', { operation: 'subtract' })).toBe('SDF Boolean Subtract');
     expect(name('sdf-modify')).toBe('SDF Modify Mirror');
     expect(name('blur')).toBe(reg.get('blur')!.title);
   });

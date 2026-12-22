@@ -1,4 +1,5 @@
 import { defineNode } from '../../define';
+import { boxDown } from '../../lib/blur-low';
 import type { ImageValue, NodeGpu } from '../../types';
 
 /** Separable gaussian blur. Exported so other nodes (bloom, glow, feather) reuse it instead of re-implementing. */
@@ -27,7 +28,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   return acc / total;
 }`;
   const size = { width: w, height: h, unit: src.unit / down };
-  const horizontal = gpu.pass({ label: 'blur-h', size, textures: { src }, uniforms: { dir: [1, 0], sigma }, wgsl });
+  const small = down === 1 ? src : boxDown(gpu, src, w, h, down);
+  const horizontal = gpu.pass({ label: 'blur-h', size, textures: { src: small }, uniforms: { dir: [1, 0], sigma }, wgsl });
   const vertical = gpu.pass({ label: 'blur-v', size, textures: { src: horizontal }, uniforms: { dir: [0, 1], sigma }, wgsl });
   if (down === 1) return vertical;
   return gpu.pass({

@@ -11,8 +11,11 @@
  *
  * Contract: docs/ENGINE.md, Pending rules ("Group nodes", "Repeat groups", "Bake a group").
  */
+import { carriedIntoGroups } from './conversions';
 import { isInputPort, type Registry } from './define';
 import { isAdvancedParam } from './lib/advanced';
+import { rateKey, rateParamDef, takesRate } from './lib/rate-clock';
+import { LOOP_GROUP_KEYS, LOOP_TYPES, OWN_LOOP_PARAMS, cleanLoopParams, cleanLoopValue, loopSettingsOf, loopSummary } from './lib/own-loop';
 import { SDF_RENDER_ID, SDF_SCENE_PARAMS } from './lib/sdf-scene-params';
 import { stableStringify } from './lib/stable-json';
 import {
@@ -37,6 +40,8 @@ export const GROUP_TYPE = 'group';
 export const GROUP_INPUT_TYPE = 'group-input';
 export const GROUP_OUTPUT_TYPE = 'group-output';
 export const ITERATION_TYPE = 'iteration';
+/** The internal node behind each output of a Loop Group (nodes/time/own-loop.node.ts). */
+export const OWN_LOOP_TYPE = 'own-loop';
 /** Pseudo node ids used by inner wires (and the ids of the boundary nodes shown when a group is open). */
 export const GROUP_IN = '@in';
 export const GROUP_OUT = '@out';
@@ -53,7 +58,7 @@ export const REPEAT_MAX = 64;
 export const REPEAT_SOFT_MAX = 16;
 export const REPEAT_DEFAULT = 4;
 
-export type GroupKind = 'group' | 'repeat';
+export type GroupKind = 'group' | 'repeat' | 'loop';
 export type RepeatMode = 'chain' | 'accumulate';
 
 /** One port of a group. `loop` marks the Repeat input that carries the previous pass's picture. */
@@ -75,7 +80,22 @@ export interface GroupExposed {
   node: string;
   param: string;
   def: ParamDef;
+  /** Shown on the group node only when its "Advanced settings" box is ticked (set by "Make it a node"). */
+  advanced?: boolean;
 }
+
+/** The "How to use" of a made node: what it does and up to GROUP_GUIDE_STEPS short steps. */
+export interface GroupGuide {
+  does: string;
+  steps: string[];
+}
+
+/** Icon names a made node can use (a subset of the UI's icon set; `ui/components/Icon.tsx` has a test that every one exists). */
+export const GROUP_ICONS = ['stack', 'orbit', 'palette', 'brush', 'image', 'video', 'audio', 'cube', 'diamond', 'focus', 'layout', 'grid', 'frame', 'puzzle', 'camera', 'eyedrop', 'swap', 'loop', 'pin', 'gear', 'bug', 'coffee', 'keyboard', 'plug'] as const;
+export type GroupIcon = (typeof GROUP_ICONS)[number];
+export const GROUP_GUIDE_STEPS = 4;
+/** Size caps of the words a made node carries (files from outside are cut to these). */
+export const GROUP_TEXT_MAX = { title: 60, description: 600, does: 200, step: 160, label: 32 } as const;
 
 export interface GroupData {
   kind: GroupKind;
@@ -85,24 +105,32 @@ export interface GroupData {
   /** An icon name of the UI (stack glyph when absent). */
   icon?: string;
   description?: string;
+  /** "How to use" of a made node (shown in the inspector like a built-in node's). */
+  guide?: GroupGuide;
   nodes: NodeInstance[];
   edges: Edge[];
   inputs: GroupPort[];
   outputs: GroupPort[];
   exposed: GroupExposed[];
-  /** An SDF Scene: a group whose inside holds SDF nodes around a Scene Output node (lib/sdf-scene-group.ts). Only in an SDF Scene can SDF nodes be added. */
+  /** An SDF Scene: a group whose inside holds SDF nodes around a SDF Render node (lib/sdf-scene-group.ts). Only in an SDF Scene can SDF nodes be added. */
   sdfScene?: boolean;
   /** Repeat only. */
   count?: number;
   mode?: RepeatMode;
   blend?: string;
   opacity?: number;
+  /** Loop Group only (the settings of the Repeat node). */
+  loopSeconds?: number;
+  loopSpeed?: number;
+  loopRun?: boolean;
+  loopStart?: number;
+  loopHold?: boolean;
   /** UI only: where the boundary nodes sit when the group is open, and the frames drawn inside it. */
   ui?: { in?: { x: number; y: number }; out?: { x: number; y: number }; frames?: FrameBox[] };
 }
 
 /** Params of a group node that are not exposed values. Exposed ids must not use these. */
-export const GROUP_KEYS: readonly string[] = ['kind', 'title', 'color', 'icon', 'description', 'nodes', 'edges', 'inputs', 'outputs', 'exposed', 'sdfScene', 'count', 'mode', 'blend', 'opacity', 'ui', PROCESS_PARAM];
+export const GROUP_KEYS: readonly string[] = ['kind', 'title', 'color', 'icon', 'description', 'guide', 'nodes', 'edges', 'inputs', 'outputs', 'exposed', 'sdfScene', 'count', 'mode', 'blend', 'opacity', ...Object.keys(LOOP_GROUP_KEYS), 'ui', PROCESS_PARAM];
 
 export const REPEAT_BLENDS = [
   { value: 'normal', label: 'Normal' },
@@ -115,7 +143,7 @@ export const REPEAT_BLENDS = [
   { value: 'difference', label: 'Difference' },
 ] as const;
 
-const SOCKETS: readonly SocketType[] = ['image', 'mask', 'palette', 'number', 'color', 'vector', 'motion', 'regions', 'camera', 'material', 'sdf', 'water', 'body', 'face', 'model', 'terrain', 'track', 'blocks', 'crowd', 'ragdoll', 'path', 'sky', 'audio', 'midi', 'animal', 'letters', 'points'];
+const SOCKETS: readonly SocketType[] = ['image', 'mask', 'palette', 'number', 'color', 'vector', 'motion', 'regions', 'camera', 'material', 'sdf', 'water', 'blast', 'body', 'face', 'model', 'terrain', 'track', 'blocks', 'crowd', 'ragdoll', 'path', 'sky', 'audio', 'midi', 'animal', 'letters', 'points', 'curve', 'plane', 'page'];
 
 export const isGroupNode = (n: { type: string } | undefined | null): boolean => !!n && n.type === GROUP_TYPE;
 export const isBoundaryNode = (n: { type: string } | undefined | null): boolean => !!n && (n.type === GROUP_INPUT_TYPE || n.type === GROUP_OUTPUT_TYPE);
@@ -126,9 +154,9 @@ export const isPathId = (id: string): boolean => id.includes(PATH_SEP);
 const arr = <T,>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
 
 /**
- * An SDF Scene shows every render setting the CURRENT Scene Output definition has (SDF_SCENE_PARAMS), not only the ones listed when the
+ * An SDF Scene shows every render setting the CURRENT SDF Render definition has (SDF_SCENE_PARAMS), not only the ones listed when the
  * group was saved: settings added later (Ground shadow, ...) appear on old scenes without touching the saved document. Missing ones are
- * derived here at read time, in the definition's order; their values stay unset until the user changes them, so the Scene Output's own
+ * derived here at read time, in the definition's order; their values stay unset until the user changes them, so the SDF Render's own
  * defaults apply and opening a project changes nothing.
  */
 function withSceneParams(listed: GroupExposed[], nodes: NodeInstance[]): GroupExposed[] {
@@ -151,16 +179,72 @@ function withSceneParams(listed: GroupExposed[], nodes: NodeInstance[]): GroupEx
   return out;
 }
 
+/** Is this a category key? (An own key only: `in` would also accept `__proto__` or `constructor` from a file.) */
+export function isCategory(v: unknown): v is Category {
+  return typeof v === 'string' && Object.prototype.hasOwnProperty.call(CATEGORIES, v);
+}
+
+/** A known icon name, or undefined (an unknown name from a file falls back to the default stack icon). */
+export function groupIconOf(v: unknown): GroupIcon | undefined {
+  return typeof v === 'string' && (GROUP_ICONS as readonly string[]).includes(v) ? (v as GroupIcon) : undefined;
+}
+
+/** A "How to use" cut to its caps; undefined when it says nothing. */
+export function cleanGuide(v: unknown): GroupGuide | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const g = v as { does?: unknown; steps?: unknown };
+  const does = typeof g.does === 'string' ? g.does.trim().slice(0, GROUP_TEXT_MAX.does) : '';
+  const steps = (Array.isArray(g.steps) ? g.steps : []).filter((x): x is string => typeof x === 'string').map((x) => x.trim().slice(0, GROUP_TEXT_MAX.step)).filter(Boolean).slice(0, GROUP_GUIDE_STEPS);
+  return does || steps.length ? { does, steps } : undefined;
+}
+
+/**
+ * The made-node words of a group's params cut to their caps and checked: unknown icon / colour dropped, guide trimmed, exposed labels
+ * and flags cleaned. Files from outside go through it (`parseNodePresetFile`), and so does saving. Returns a new params object.
+ */
+export function cleanGroupParams(params: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...params };
+  if (typeof out.title === 'string') out.title = out.title.trim().slice(0, GROUP_TEXT_MAX.title);
+  else delete out.title;
+  if (typeof out.description === 'string') out.description = out.description.trim().slice(0, GROUP_TEXT_MAX.description);
+  else delete out.description;
+  if (!isCategory(out.color)) delete out.color;
+  const icon = groupIconOf(out.icon);
+  if (icon) out.icon = icon;
+  else delete out.icon;
+  cleanLoopParams(out);
+  const guide = cleanGuide(out.guide);
+  if (guide) out.guide = guide;
+  else delete out.guide;
+  if (Array.isArray(out.exposed)) {
+    out.exposed = (out.exposed as GroupExposed[]).map((x) => {
+      if (!x || typeof x !== 'object') return x;
+      const c: GroupExposed = { ...x, label: typeof x.label === 'string' ? x.label.slice(0, GROUP_TEXT_MAX.label) : String(x.param ?? '') };
+      if (x.advanced === true) c.advanced = true;
+      else delete c.advanced;
+      return c;
+    });
+  }
+  if (Array.isArray(out.nodes)) {
+    out.nodes = (out.nodes as NodeInstance[]).map((n) => (n && typeof n === 'object' && n.type === GROUP_TYPE && n.params && typeof n.params === 'object' ? { ...n, params: cleanGroupParams(n.params) } : n));
+  }
+  for (const k of ['inputs', 'outputs'] as const) {
+    if (Array.isArray(out[k])) out[k] = (out[k] as GroupPort[]).map((p) => (p && typeof p === 'object' && typeof p.name === 'string' ? { ...p, name: p.name.slice(0, GROUP_TEXT_MAX.label) } : p));
+  }
+  return out;
+}
+
 /** The group record of a group node, with missing fields defaulted (never throws). */
 export function groupData(node: Pick<NodeInstance, 'params'>): GroupData {
   const p = node.params ?? {};
-  const kind: GroupKind = p.kind === 'repeat' ? 'repeat' : 'group';
+  const kind: GroupKind = p.kind === 'repeat' || p.kind === 'loop' ? p.kind : 'group';
   return {
     kind,
     title: typeof p.title === 'string' ? p.title : undefined,
-    color: typeof p.color === 'string' && p.color in CATEGORIES ? (p.color as Category) : undefined,
-    icon: typeof p.icon === 'string' ? p.icon : undefined,
+    color: isCategory(p.color) ? (p.color as Category) : undefined,
+    icon: groupIconOf(p.icon),
     description: typeof p.description === 'string' ? p.description : undefined,
+    guide: cleanGuide(p.guide),
     nodes: arr<NodeInstance>(p.nodes),
     edges: arr<Edge>(p.edges),
     inputs: arr<GroupPort>(p.inputs),
@@ -171,6 +255,11 @@ export function groupData(node: Pick<NodeInstance, 'params'>): GroupData {
     mode: p.mode === 'accumulate' ? 'accumulate' : p.mode === 'chain' ? 'chain' : undefined,
     blend: typeof p.blend === 'string' ? p.blend : undefined,
     opacity: typeof p.opacity === 'number' ? p.opacity : undefined,
+    loopSeconds: cleanLoopValue('length', p.loopSeconds) as number | undefined,
+    loopSpeed: cleanLoopValue('speed', p.loopSpeed) as number | undefined,
+    loopRun: cleanLoopValue('keepRunning', p.loopRun) as boolean | undefined,
+    loopStart: cleanLoopValue('start', p.loopStart) as number | undefined,
+    loopHold: cleanLoopValue('holdLength', p.loopHold) as boolean | undefined,
     ui: p.ui && typeof p.ui === 'object' ? (p.ui as GroupData['ui']) : undefined,
   };
 }
@@ -199,6 +288,20 @@ const REPEAT_PARAMS: Record<string, ParamDef> = {
   },
   blend: { type: 'enum', default: 'normal', options: REPEAT_BLENDS, label: 'Blend', hint: 'Accumulate: how each pass is blended over the result so far.', visibleIf: (p) => p.mode === 'accumulate' },
   opacity: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Pass opacity', hint: 'Accumulate: opacity of each pass over the result so far.', visibleIf: (p) => p.mode === 'accumulate' },
+};
+
+/** The four settings of a Loop Group, under the group's param names. */
+const LOOP_GROUP_PARAMS: Record<string, ParamDef> = Object.fromEntries(Object.entries(LOOP_GROUP_KEYS).map(([group, key]) => [group, OWN_LOOP_PARAMS[key]]));
+
+const LOOP_DESCRIPTION = 'Gives the nodes inside a loop of their own, with its own length and speed, whatever the length of the project. What you wire into the group runs on that loop too, sound included.';
+const LOOP_GUIDE: GroupGuide = {
+  does: LOOP_DESCRIPTION,
+  steps: [
+    'Set Loop length: everything inside starts over every that many seconds. Speed changes how fast it moves.',
+    'Wire things into the group to loop them too. For sound, drop its wire on the node, then wire the new Sound output to Audio Output.',
+    'Tick Keep running for things that should never start over.',
+    'Double-click the group to open it and change what is inside (shown there on the project\'s time).',
+  ],
 };
 
 function cleanParamDef(def: ParamDef, label: string): ParamDef {
@@ -230,24 +333,32 @@ export function groupDefOf(node: Pick<NodeInstance, 'params' | 'type'>): AnyNode
   for (const p of data.outputs) outputs[p.id] = { type: SOCKETS.includes(p.type) ? p.type : 'image', label: p.name };
   const params: Record<string, ParamDef> = {};
   if (data.kind === 'repeat') Object.assign(params, REPEAT_PARAMS);
+  if (data.kind === 'loop') Object.assign(params, LOOP_GROUP_PARAMS);
   for (const x of data.exposed) {
     if (!x.def || typeof x.def !== 'object' || x.id in inputs || GROUP_KEYS.includes(x.id)) continue;
     // an SDF Scene shows its render settings with their groups and conditions (the plain snapshot drops both)
     const full = data.sdfScene && x.param === x.id ? (SDF_SCENE_PARAMS as Record<string, ParamDef>)[x.id] : undefined;
     params[x.id] = full ? ({ ...full, label: x.label } as ParamDef) : cleanParamDef(x.def, x.label);
+    if (x.advanced === true) params[x.id] = { ...params[x.id], advanced: true } as ParamDef;
+    // an exposed speed carries its per loop / per second choice onto the group
+    if (takesRate(params[x.id])) params[rateKey(x.id)] = rateParamDef(x.id, x.label);
   }
-  const title = data.title || (data.sdfScene ? 'SDF Scene' : data.kind === 'repeat' ? 'Repeat' : 'Group');
+  const title = data.title || (data.sdfScene ? 'SDF Scene' : data.kind === 'repeat' ? 'Repeat' : data.kind === 'loop' ? 'Loop Group' : 'Group');
+  const guide = data.guide ?? (data.kind === 'loop' ? LOOP_GUIDE : undefined);
   const def: AnyNodeDef = {
     id: GROUP_TYPE,
     title,
     category: data.color ?? (data.sdfScene ? 'sdf' : 'math'),
-    description: data.description || (data.sdfScene ? 'A place to model with SDF shapes. Double-click to open it, add shapes inside, and wire them to the Scene Output. It renders the scene and can also be wired into another SDF Scene.' : data.kind === 'repeat' ? 'Applies the nodes inside several times, each pass on the result of the one before.' : 'Nodes bundled into one. Double-click to open it.'),
+    description: data.description || (data.sdfScene ? 'A place to model with SDF shapes. Double-click to open it, add shapes inside, and wire them to the SDF Render. It renders the scene and can also be wired into another SDF Scene.' : data.kind === 'repeat' ? 'Applies the nodes inside several times, each pass on the result of the one before.' : data.kind === 'loop' ? LOOP_DESCRIPTION : 'Nodes bundled into one. Double-click to open it.'),
     inputs,
     outputs,
     params,
-    summary: () => {
+    ...(data.kind === 'loop' ? { keywords: ['loop', 'own loop', 'cycle', 'speed', 'independent', 'keep running'] } : {}),
+    ...(guide ? { guide: { does: guide.does || 'A node made from other nodes.', steps: guide.steps.length ? guide.steps : ['Wire what it needs into its inputs, then change the settings shown on the node.'] } } : {}),
+    summary: (p) => {
       const n = data.nodes.length;
       const base = `${n} node${n === 1 ? '' : 's'}`;
+      if (data.kind === 'loop') return `${base} · ${loopSummary(loopSettingsOf((k) => p[k]))}`;
       return data.kind === 'repeat' ? `${base} · ${data.mode === 'accumulate' ? 'accumulate' : 'chain'}` : base;
     },
     render: renderBakedGroup,
@@ -453,6 +564,8 @@ async function renderBakedGroup(ctx: Parameters<NonNullable<AnyNodeDef['render']
 export interface PortRef {
   node: string;
   port: string;
+  /** Set on a ref that came in through a group input over a wire with a way of its own ("per pixel", "auto → mask"), so the wire made from it keeps that way. */
+  convert?: string;
 }
 
 export interface FlatOptions {
@@ -553,6 +666,25 @@ function flattenImpl(graph: GraphDoc, opts: FlatOptions): FlatView {
       return true;
     };
 
+    /** Loop Group: each output goes through a node that runs everything before it (the inside, and what is wired into the group) on the group's loop. */
+    const onOwnLoop = (g: NodeInstance, path: string, data: GroupData, result: Map<string, PortRef | null>, wireInto: (port: string) => Edge | undefined) => {
+      const settings = loopSettingsOf((k) => data[k]);
+      for (const o of data.outputs) {
+        const src = result.get(o.id);
+        // sound and MIDI: passed on as in a plain group here (the audio engine loops them, audio/loop-doc.ts)
+        if (!src || o.type === 'audio' || o.type === 'midi') continue;
+        const id = `${path}${PATH_SEP}~loop:${o.id}`;
+        nodesOut.push({ id, type: OWN_LOOP_TYPE, x: g.x, y: g.y, params: { type: LOOP_TYPES.includes(o.type) ? o.type : 'image', ...settings } });
+        edgesOut.push({ id: `${id}:in`, from: src, to: { node: id, port: 'value' } });
+        for (const [group, key] of Object.entries(LOOP_GROUP_KEYS)) {
+          const wire = wireInto(group);
+          const from = wire ? resolve(wire.from) : null;
+          if (from) edgesOut.push({ id: `${id}:${key}`, from, to: { node: id, port: key }, ...(wire!.convert ? { convert: wire!.convert } : {}) });
+        }
+        result.set(o.id, { node: id, port: 'value' });
+      }
+    };
+
     const resolve = (ref: PortRef): PortRef | null => {
       if (ref.node === GROUP_IN) return inputOf(ref.port);
       const n = byId.get(ref.node);
@@ -581,7 +713,9 @@ function flattenImpl(graph: GraphDoc, opts: FlatOptions): FlatView {
       };
       const outerInput = (port: string): PortRef | null => {
         const e = wireInto(port);
-        return e ? resolve(e.from) : null;
+        const src = e ? resolve(e.from) : null;
+        // the way travels with the wire into the group (see carriedIntoGroups for which ones)
+        return src && carriedIntoGroups(e!.convert) ? { ...src, convert: e!.convert } : src;
       };
       // Exposed params: the group's value overrides the inner one; a wire into the exposed socket drives the inner param.
       const overrides = new Map<string, Record<string, unknown>>();
@@ -590,6 +724,7 @@ function flattenImpl(graph: GraphDoc, opts: FlatOptions): FlatView {
         if (x.id in g.params) {
           const o = overrides.get(x.node) ?? {};
           o[x.param] = g.params[x.id];
+          if (rateKey(x.id) in g.params) o[rateKey(x.param)] = g.params[rateKey(x.id)];
           overrides.set(x.node, o);
         }
         if (wireInto(x.id)) virtual.push({ id: `@x:${x.id}`, from: { node: GROUP_IN, port: `@x:${x.id}` }, to: { node: x.node, port: x.param } });
@@ -609,6 +744,7 @@ function flattenImpl(graph: GraphDoc, opts: FlatOptions): FlatView {
         }
       } else if (data.kind !== 'repeat') {
         result = runLevel(innerNodes, innerEdges, path + PATH_SEP, lpath === null ? null : lpath + PATH_SEP, depth + 1, iter, innerInput);
+        if (data.kind === 'loop') onOwnLoop(g, path, data, result, wireInto);
       } else {
         let n = storedCount(data);
         if (wiredCount(g)) {
@@ -692,7 +828,9 @@ function flattenImpl(graph: GraphDoc, opts: FlatOptions): FlatView {
       const src = resolve(e.from);
       if (!src) continue;
       const to = { node: prefix + e.to.node, port: e.to.port };
-      edgesOut.push(prefix === '' && src.node === e.from.node && src.port === e.from.port ? e : { id: prefix + e.id, from: src, to });
+      const { convert, ...from } = src;
+      const way = carriedIntoGroups(e.convert) ? e.convert : convert;
+      edgesOut.push(prefix === '' && src.node === e.from.node && src.port === e.from.port ? e : { id: prefix + e.id, from, to, ...(way ? { convert: way } : {}) });
     }
     return outs;
   };
@@ -787,7 +925,7 @@ export function levelGraph(root: GraphDoc, path: readonly string[]): GraphDoc {
     const outPos = d.ui?.out ?? { x: maxX + 300, y: minY };
     const inNode: NodeInstance = { id: GROUP_IN, type: GROUP_INPUT_TYPE, x: inPos.x, y: inPos.y, params: { ports: d.inputs } };
     const outNode: NodeInstance = { id: GROUP_OUT, type: GROUP_OUTPUT_TYPE, x: outPos.x, y: outPos.y, params: { ports: d.outputs } };
-    level = { ...root, name: d.title || (d.kind === 'repeat' ? 'Repeat' : 'Group'), nodes: [inNode, ...d.nodes, outNode], edges: d.edges, frames: Array.isArray(d.ui?.frames) ? d.ui!.frames : [] };
+    level = { ...root, name: d.title || (d.kind === 'repeat' ? 'Repeat' : d.kind === 'loop' ? 'Loop Group' : 'Group'), nodes: [inNode, ...d.nodes, outNode], edges: d.edges, frames: Array.isArray(d.ui?.frames) ? d.ui!.frames : [] };
   }
   const map = m ?? new Map<string, GraphDoc>();
   if (!m) levelMemo.set(root, map);
@@ -821,7 +959,11 @@ export function withLevel(root: GraphDoc, path: readonly string[], level: GraphD
     exposed,
     ui: { in: inNode ? { x: inNode.x, y: inNode.y } : d.ui?.in, out: outNode ? { x: outNode.x, y: outNode.y } : d.ui?.out, ...(level.frames?.length ? { frames: level.frames } : {}) },
   };
-  for (const x of d.exposed) if (!exposed.includes(x)) delete params[x.id];
+  for (const x of d.exposed) {
+    if (exposed.includes(x)) continue;
+    delete params[x.id];
+    delete params[rateKey(x.id)];
+  }
   const next: NodeInstance = { ...g, params };
   // Wires outside that used a port (or an exposed param) that no longer exists go too.
   const def = groupDefOf(next);
@@ -888,6 +1030,7 @@ export function groupProblem(graph: GraphDoc, registry: Pick<Registry, 'get'>, i
     if (isBoundaryNode(n)) return 'The group input and output stay where they are: select only the nodes between them.';
     const def = defOf(registry, n);
     if (def?.category === 'output') return 'Output nodes stay outside groups (export looks for them at the top level).';
+    if (def?.id === 'page') return 'Page nodes stay outside groups (the website is built from the top level).';
     if (def?.audio) return `"${n.label || def.title}" works on sound: audio and MIDI nodes cannot go in a group yet.`;
   }
   return null;
@@ -965,7 +1108,7 @@ export function makeGroup(
   const ys = inner.map((n) => n.y);
   const params: Record<string, unknown> = {
     kind,
-    title: opts.title ?? (kind === 'repeat' ? 'Repeat' : 'Group'),
+    title: opts.title ?? (kind === 'repeat' ? 'Repeat' : kind === 'loop' ? 'Loop Group' : 'Group'),
     nodes: inner,
     edges: innerEdges,
     inputs,
@@ -973,6 +1116,8 @@ export function makeGroup(
     exposed: [],
   };
   if (kind === 'repeat') Object.assign(params, { count: REPEAT_DEFAULT, mode: 'chain', blend: 'normal', opacity: 1 });
+  // half the project's loop: it visibly differs from what was there and still closes at the end of the project
+  if (kind === 'loop') Object.assign(params, { loopSeconds: cleanLoopValue('length', 0.5 * (graph.project.loopLength ?? graph.project.duration)) ?? 4, loopSpeed: 1, loopRun: false, loopStart: 0, loopHold: true });
   const group: NodeInstance = { id: gid, type: GROUP_TYPE, x: Math.round(Math.min(...xs)), y: Math.round(Math.min(...ys)), params, collapsed: undefined };
   const kept = graph.nodes.filter((n) => !set.has(n.id));
   const usedFrames = new Set(kept.map((n) => n.frame).filter(Boolean));
@@ -1004,6 +1149,7 @@ export function ungroupNode(graph: GraphDoc, groupId: string): { graph: GraphDoc
     if (!(x.id in g.params)) continue;
     const o = values.get(x.node) ?? {};
     o[x.param] = structuredClone(g.params[x.id]);
+    if (rateKey(x.id) in g.params) o[rateKey(x.param)] = g.params[rateKey(x.id)];
     values.set(x.node, o);
   }
   const nodes = d.nodes.map((n) => ({ ...n, id: nid(n.id), x: n.x + dx, y: n.y + dy, frame: g.frame, params: values.has(n.id) ? { ...n.params, ...values.get(n.id) } : n.params }));
@@ -1011,8 +1157,10 @@ export function ungroupNode(graph: GraphDoc, groupId: string): { graph: GraphDoc
   const source = (port: string): PortRef | null => {
     let last: Edge | undefined;
     for (const e of into) if (e.to.port === port) last = e;
-    return last ? last.from : null;
+    return last ? { ...last.from, ...(carriedIntoGroups(last.convert) ? { convert: last.convert } : {}) } : null;
   };
+  /** The wire's ends, and the way that came with its source (a wire into the group carries it), unless the wire has its own. */
+  const rewired = (e: Edge, { convert, ...from }: PortRef, to = e.to): Edge => ({ ...e, from, to, ...(!e.convert && convert ? { convert } : {}) });
   const innerSource = (ref: PortRef): PortRef | null => (ref.node === GROUP_IN ? source(ref.port) : { node: nid(ref.node), port: ref.port });
   const outputSource = new Map<string, PortRef | null>();
   for (const e of d.edges) if (e.to.node === GROUP_OUT) outputSource.set(e.to.port, innerSource(e.from));
@@ -1021,7 +1169,7 @@ export function ungroupNode(graph: GraphDoc, groupId: string): { graph: GraphDoc
     if (e.to.node === groupId) continue;
     if (e.from.node === groupId) {
       const src = outputSource.get(e.from.port);
-      if (src) edges.push({ ...e, from: src });
+      if (src) edges.push(rewired(e, src));
       continue;
     }
     edges.push(e);
@@ -1029,11 +1177,11 @@ export function ungroupNode(graph: GraphDoc, groupId: string): { graph: GraphDoc
   for (const e of d.edges) {
     if (e.to.node === GROUP_OUT) continue;
     const src = innerSource(e.from);
-    if (src) edges.push({ ...e, from: src, to: { node: nid(e.to.node), port: e.to.port } });
+    if (src) edges.push(rewired(e, src, { node: nid(e.to.node), port: e.to.port }));
   }
   for (const x of d.exposed) {
     const src = source(x.id);
-    if (src) edges.push({ id: freshId('e'), from: src, to: { node: nid(x.node), port: x.param } });
+    if (src) edges.push(rewired({ id: freshId('e'), from: src, to: { node: nid(x.node), port: x.param } }, src));
   }
   return { graph: { ...graph, nodes: [...graph.nodes.filter((n) => n.id !== groupId), ...nodes], edges }, ids: nodes.map((n) => n.id) };
 }
@@ -1050,18 +1198,24 @@ export function exposableParams(group: NodeInstance, registry: Pick<Registry, 'g
     const def = defOf(registry, n);
     if (!def) continue;
     for (const [key, p] of Object.entries(def.params as Record<string, ParamDef>)) {
-      if (p.visibleIf && (p as { visibleIf: (x: Record<string, unknown>) => boolean }).visibleIf.length === 0) {
-        try {
-          if (!(p.visibleIf as () => boolean)()) continue; // permanently hidden params (handles, internal state)
-        } catch {
-          /* show it */
-        }
-      }
-      if (key === PROCESS_PARAM) continue;
+      if (!isExposableParam(key, p)) continue;
       out.push({ node: n.id, nodeLabel: n.label || def.title, param: key, label: p.label ?? key, def: p });
     }
   }
   return out;
+}
+
+/** Can this setting be shown on a group? (Not the stored-result handle, not a setting that is permanently hidden: handles, internal state.) */
+export function isExposableParam(key: string, p: ParamDef): boolean {
+  if (key === PROCESS_PARAM) return false;
+  if (p.visibleIf && (p as { visibleIf: (x: Record<string, unknown>) => boolean }).visibleIf.length === 0) {
+    try {
+      if (!(p.visibleIf as () => boolean)()) return false;
+    } catch {
+      /* show it */
+    }
+  }
+  return true;
 }
 
 /** Pure: the group with inner param `node.param` exposed under a fresh id (its current value copied onto the group). */
@@ -1077,9 +1231,10 @@ export function exposeParam(graph: GraphDoc, groupId: string, node: string, para
   const used = new Set([...d.exposed.map((x) => x.id), ...d.inputs.map((p) => p.id), ...d.outputs.map((p) => p.id), ...GROUP_KEYS]);
   while (used.has(`x${k}`)) k++;
   const id = `x${k}`;
-  const x: GroupExposed = { id, label: (label ?? pdef.label ?? param).slice(0, 24), node, param, def: snapshotParamDef(pdef) };
-  const value = inner.params[param] === undefined ? structuredClone(pdef.default) : structuredClone(inner.params[param]);
-  return { ...graph, nodes: graph.nodes.map((n) => (n.id === groupId ? { ...n, params: { ...n.params, exposed: [...d.exposed, x], [id]: value } } : n)) };
+  const x: GroupExposed = { id, label: (label ?? pdef.label ?? param).slice(0, GROUP_TEXT_MAX.label), node, param, def: snapshotParamDef(pdef) };
+  const value = inner.params[param] === undefined ? structuredClone(pdef.absent ?? pdef.default) : structuredClone(inner.params[param]);
+  const rate = inner.params[rateKey(param)] === 'second' ? { [rateKey(id)]: 'second' } : {};
+  return { ...graph, nodes: graph.nodes.map((n) => (n.id === groupId ? { ...n, params: { ...n.params, exposed: [...d.exposed, x], [id]: value, ...rate } } : n)) };
 }
 
 /** Pure: stop exposing `exposedId`. Its current value is written back into the inner node, and wires into its socket are removed. */
@@ -1092,7 +1247,10 @@ export function unexposeParam(graph: GraphDoc, groupId: string, exposedId: strin
   const params = { ...g.params, exposed: d.exposed.filter((e) => e.id !== exposedId) } as Record<string, unknown>;
   const value = g.params[exposedId];
   delete params[exposedId];
-  if (value !== undefined) params.nodes = d.nodes.map((n) => (n.id === x.node ? { ...n, params: { ...n.params, [x.param]: value } } : n));
+  const rate = g.params[rateKey(exposedId)];
+  delete params[rateKey(exposedId)];
+  const back = { [x.param]: value, ...(rate !== undefined ? { [rateKey(x.param)]: rate } : {}) };
+  if (value !== undefined) params.nodes = d.nodes.map((n) => (n.id === x.node ? { ...n, params: { ...n.params, ...back } } : n));
   return {
     ...graph,
     nodes: graph.nodes.map((n) => (n.id === groupId ? { ...n, params } : n)),
@@ -1101,10 +1259,11 @@ export function unexposeParam(graph: GraphDoc, groupId: string, exposedId: strin
 }
 
 /** Pure: rename / reorder exposed params (`order` = exposed ids in the new order; missing ids keep their place at the end). */
-export function editExposed(graph: GraphDoc, groupId: string, patch: { rename?: Record<string, string>; order?: string[] }): GraphDoc {
+export function editExposed(graph: GraphDoc, groupId: string, patch: { rename?: Record<string, string>; order?: string[]; advanced?: Record<string, boolean> }): GraphDoc {
   const g = graph.nodes.find((n) => n.id === groupId && n.type === GROUP_TYPE);
   if (!g) return graph;
-  let list = groupData(g).exposed.map((x) => (patch.rename?.[x.id] !== undefined ? { ...x, label: patch.rename[x.id].trim().slice(0, 24) || x.label } : x));
+  let list = groupData(g).exposed.map((x) => (patch.rename?.[x.id] !== undefined ? { ...x, label: patch.rename[x.id].trim().slice(0, GROUP_TEXT_MAX.label) || x.label } : x));
+  if (patch.advanced) list = list.map((x) => { if (patch.advanced![x.id] === undefined) return x; const { advanced: _a, ...rest } = x; return patch.advanced![x.id] ? { ...rest, advanced: true } : rest; });
   if (patch.order) {
     const rank = new Map(patch.order.map((id, i) => [id, i]));
     list = [...list].sort((a, b) => (rank.get(a.id) ?? 1e9) - (rank.get(b.id) ?? 1e9));
@@ -1127,6 +1286,31 @@ export function addBoundaryPort(level: GraphDoc, side: 'in' | 'out', type: Socke
   while (used.has(`${prefix}${k}`)) k++;
   const port: GroupPort = { id: `${prefix}${k}`, name: name.slice(0, 24) || (side === 'in' ? 'Input' : 'Output'), type };
   return { graph: { ...level, nodes: level.nodes.map((n) => (n.id === id ? { ...n, params: { ...n.params, ports: [...ports, port] } } : n)) }, port: port.id };
+}
+
+/**
+ * Pure: the group with a new input and a new output of a sound or MIDI kind, joined by a wire inside: what goes in comes out again, on
+ * the loop of a Loop Group (audio/loop-doc.ts). Returns the new input's id.
+ */
+export function addThroughPorts(graph: GraphDoc, groupId: string, type: 'audio' | 'midi'): { graph: GraphDoc; input: string } {
+  let input = '';
+  const nodes = graph.nodes.map((n) => {
+    if (n.id !== groupId) return n;
+    const d = groupData(n);
+    const free = (prefix: string, ports: GroupPort[]): string => {
+      let k = ports.length + 1;
+      while (ports.some((p) => p.id === `${prefix}${k}`)) k++;
+      return `${prefix}${k}`;
+    };
+    input = free('in', d.inputs);
+    const output = free('out', d.outputs);
+    const word = type === 'audio' ? 'Sound' : 'MIDI';
+    const count = d.outputs.filter((p) => p.type === type).length;
+    const name = count ? `${word} ${count + 1}` : word;
+    const edge: Edge = { id: freshId('e'), from: { node: GROUP_IN, port: input }, to: { node: GROUP_OUT, port: output } };
+    return { ...n, params: { ...n.params, inputs: [...d.inputs, { id: input, name, type }], outputs: [...d.outputs, { id: output, name, type }], edges: [...d.edges, edge] } };
+  });
+  return { graph: { ...graph, nodes }, input };
 }
 
 /** Pure, on an open group's level: remove a port of a boundary node and its wires inside (the group's wires outside go when written back). */

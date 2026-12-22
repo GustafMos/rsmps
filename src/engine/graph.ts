@@ -3,6 +3,7 @@
  * (never mutates), so the UI can keep undo history by reference.
  */
 import { destinationCount, hasExtraOn } from './lib/output-destinations';
+import { wouldCloseLoop } from './cycles';
 import { Registry, canConnect, paramSocketType } from './define';
 import { defaultParams } from './engine';
 import { resolveParams } from './audio/params';
@@ -55,26 +56,6 @@ export function inputType(
   return pt ? { type: pt, multi: false } : null;
 }
 
-/** Does a chain of wires lead from `from` to `target`? A wire into a feedback node (From last frame), or out of a delayed output, does not count: it is read one frame later. */
-function reaches(graph: GraphDoc, registry: Registry, from: string, target: string): boolean {
-  const seen = new Set<string>();
-  const stack = [from];
-  const feedback = new Set(graph.nodes.filter((n) => defOf(registry, n)?.feedback).map((n) => n.id));
-  while (stack.length) {
-    const id = stack.pop()!;
-    if (id === target) return true;
-    if (seen.has(id)) continue;
-    seen.add(id);
-    for (const e of graph.edges) {
-      if (e.from.node !== id || feedback.has(e.to.node)) continue;
-      // a wire leaving a delayed output carries last frame's value: not a dependency of this frame
-      if (defOf(registry, graph.nodes.find((n) => n.id === id))?.outputs[e.from.port]?.delayed) continue;
-      stack.push(e.to.node);
-    }
-  }
-  return false;
-}
-
 /** Why a wire cannot be made, or null if it can. */
 export function connectError(graph: GraphDoc, registry: Registry, from: Edge['from'], to: Edge['to']): string | null {
   const ft = outputType(graph, registry, from.node, from.port);
@@ -84,7 +65,7 @@ export function connectError(graph: GraphDoc, registry: Registry, from: Edge['fr
   if (!canConnect(ft, tt.type)) return `Cannot connect ${ft} to ${tt.type}`;
   const toFeedback = !!defOf(registry, graph.nodes.find((n) => n.id === to.node))?.feedback;
   const fromDelayed = !!defOf(registry, graph.nodes.find((n) => n.id === from.node))?.outputs[from.port]?.delayed;
-  if (!toFeedback && !fromDelayed && (from.node === to.node || reaches(graph, registry, to.node, from.node))) return 'That would create a loop';
+  if (!toFeedback && !fromDelayed && wouldCloseLoop(graph, registry, from, to)) return 'That would create a loop';
   return null;
 }
 
@@ -118,6 +99,17 @@ export function setWireConversion(graph: GraphDoc, edgeId: string, wayId: string
   };
 }
 
+/**
+ * `connect` for a wire that replaces (part of) an older one: the new leg `from` -> `old.to` keeps `old.convert` when it turns the same
+ * kind into the same kind (the far end is the same input). `oldType` is the kind the old wire carried; pass it when the old wire's
+ * source node is already gone. Any other pair gets the default way.
+ */
+export function reconnect(graph: GraphDoc, registry: Registry, from: Edge['from'], old: Edge, oldType = outputType(graph, registry, old.from.node, old.from.port)): GraphDoc {
+  const next = connect(graph, registry, from, old.to);
+  if (!old.convert || outputType(next, registry, from.node, from.port) !== oldType) return next;
+  return setWireConversion(next, next.edges[next.edges.length - 1].id, old.convert);
+}
+
 export function disconnect(graph: GraphDoc, edgeId: string): GraphDoc {
   return { ...graph, edges: graph.edges.filter((e) => e.id !== edgeId) };
 }
@@ -144,8 +136,9 @@ export function removeNodes(graph: GraphDoc, registry: Registry, ids: string[], 
       const firstOut = Object.keys(def.outputs)[0];
       const feed = incoming.find((e) => e.to.port === firstIn);
       if (feed && firstOut) {
+        const carried = outputType(g, registry, id, firstOut); // what the removed wires turned from
         for (const out of outgoing.filter((e) => e.from.port === firstOut)) {
-          if (!connectError(next, registry, feed.from, out.to)) next = connect(next, registry, feed.from, out.to);
+          if (!connectError(next, registry, feed.from, out.to)) next = reconnect(next, registry, feed.from, out, carried);
         }
       }
     }
@@ -239,16 +232,16 @@ function batchOf(nodes: readonly NodeInstance[], registry: Registry, depth: numb
 }
 
 /** Longest `projectLength` among nodes (groups included, bypassed nodes skipped), in seconds, unrounded. */
-function longestLength(nodes: readonly NodeInstance[], registry: Registry, depth: number): number | null {
+function longestLength(nodes: readonly NodeInstance[], registry: Registry, project: GraphDoc['project'], depth: number): number | null {
   let best: number | null = null;
   for (const n of nodes) {
     if (n.bypass) continue;
     let len: number | null = null;
-    if (n.type === GROUP_TYPE) len = depth < GROUP_MAX_DEPTH ? longestLength(groupData(n).nodes, registry, depth + 1) : null;
+    if (n.type === GROUP_TYPE) len = depth < GROUP_MAX_DEPTH ? longestLength(groupData(n).nodes, registry, project, depth + 1) : null;
     else {
       const def = registry.get(n.type);
       if (!def?.projectLength) continue;
-      len = def.projectLength(resolveParams(def, n.params) as never);
+      len = def.projectLength(resolveParams(def, n.params) as never, project);
     }
     if (typeof len === 'number' && Number.isFinite(len) && len > 0 && (best === null || len > best)) best = len;
   }
@@ -323,7 +316,7 @@ export function groupOutputs(graph: GraphDoc, nodeIds: Iterable<string>, registr
  * wins; bypassed nodes do not count. Whole frames, at least one.
  */
 export function effectiveDuration(graph: GraphDoc, registry: Registry): number | null {
-  const best = longestLength(graph.nodes, registry, 0);
+  const best = longestLength(graph.nodes, registry, graph.project, 0);
   if (best === null) return null;
   const fps = graph.project.fps > 0 ? graph.project.fps : 1;
   return Math.max(1, Math.round(best * fps)) / fps;

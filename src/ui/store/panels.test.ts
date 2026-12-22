@@ -95,35 +95,77 @@ describe('panel layout: actions', () => {
     P.setBounds('outputs', { x: 5, y: 6, w: 400, h: 300 });
     expect(JSON.parse(mem.get(P.PANELS_KEY)!).bounds.outputs).toEqual({ x: 5, y: 6, w: 400, h: 300 });
   });
-  it('pop out needs a window: blocked pop-ups tell the user and change nothing', () => {
+  it('pop out needs a window: blocked pop-ups tell the user and change nothing', async () => {
     vi.stubGlobal('window', { open: () => null, screenX: 0, screenY: 0, outerWidth: 1200 });
     const notify = vi.fn();
-    expect(P.popOut('outputs', notify)).toBe(false);
+    expect(await P.popOut('outputs', notify)).toBe(false);
     expect(notify).toHaveBeenCalledWith(P.POPUP_BLOCKED, 'error');
     expect(P.panelsStore.get().panels.outputs.popped).toBe(false);
   });
-  it('pop out, dock back and close', () => {
+  it('pop out, dock back and close', async () => {
     const win = { closed: false, close: vi.fn(() => { win.closed = true; }) };
     vi.stubGlobal('window', { open: () => win, screenX: 0, screenY: 0, outerWidth: 1200 });
-    expect(P.popOut('outputs')).toBe(true);
+    expect(await P.popOut('outputs')).toBe(true);
     expect(P.panelsStore.get().panels.outputs.popped).toBe(true);
     expect(P.columnPanels(P.panelsStore.get(), 'right')).toEqual(['inspector']);
     P.dockBack('outputs');
     expect(win.close).toHaveBeenCalled();
     expect(P.panelsStore.get().panels.outputs).toEqual({ side: 'right', open: true, popped: false });
-    expect(P.popOut('outputs')).toBe(true);
+    expect(await P.popOut('outputs')).toBe(true);
     P.setPanelOpen('outputs', false); // closing a popped panel closes its window and un-pops it
     expect(P.panelsStore.get().panels.outputs).toEqual({ side: 'right', open: false, popped: false });
   });
-  it('reset docks everything back, reopens everything and closes windows', () => {
+  it('reset docks everything back, reopens everything and closes windows', async () => {
     const win = { closed: false, close: vi.fn(() => { win.closed = true; }) };
     vi.stubGlobal('window', { open: () => win, screenX: 0, screenY: 0, outerWidth: 1200 });
     P.movePanel('media', 'right');
-    P.popOut('outputs');
+    await P.popOut('outputs');
     P.setPanelOpen('inspector', false);
     P.resetPanelLayout();
     expect(P.panelsStore.get()).toEqual(P.defaultLayout());
     expect(win.close).toHaveBeenCalled();
+  });
+});
+
+describe('the Viewer in its own window', () => {
+  beforeEach(() => P.resetPanelLayout());
+  it('is never one of the side panels', () => {
+    expect(P.PANEL_IDS).not.toContain('viewer');
+    expect(P.POP_TITLES.viewer).toBe('Viewer');
+    expect(P.columnPanels(P.defaultLayout(), 'left')).toEqual(['media']);
+  });
+  it('pops out, remembers it, docks back and leaves the panels alone', async () => {
+    const win = { closed: false, close: vi.fn(() => { win.closed = true; }) };
+    vi.stubGlobal('window', { open: () => win, screenX: 0, screenY: 0, outerWidth: 1200 });
+    const before = P.panelsStore.get().panels;
+    expect(await P.popOut('viewer')).toBe(true);
+    expect(P.panelsStore.get().viewerPopped).toBe(true);
+    expect(P.panelsStore.get().panels).toEqual(before);
+    expect(JSON.parse(mem.get(P.PANELS_KEY)!).viewerPopped).toBe(true);
+    expect(P.getPopup('viewer')).toBe(win);
+    P.dockBack('viewer');
+    expect(win.close).toHaveBeenCalled();
+    expect(P.panelsStore.get().viewerPopped).toBe(false);
+  });
+  it('a blocked pop-up changes nothing; reset docks it back', async () => {
+    vi.stubGlobal('window', { open: () => null, screenX: 0, screenY: 0, outerWidth: 1200 });
+    const notify = vi.fn();
+    expect(await P.popOut('viewer', notify)).toBe(false);
+    expect(notify).toHaveBeenCalled();
+    expect(P.panelsStore.get().viewerPopped).toBe(false);
+    const win = { closed: false, close: vi.fn(() => { win.closed = true; }) };
+    vi.stubGlobal('window', { open: () => win, screenX: 0, screenY: 0, outerWidth: 1200 });
+    await P.popOut('viewer');
+    P.resetPanelLayout();
+    expect(P.panelsStore.get()).toEqual(P.defaultLayout());
+    expect(win.close).toHaveBeenCalled();
+  });
+  it('loads the saved choice and its window bounds, and ignores odd values', () => {
+    const l = P.sanitizeLayout({ viewerPopped: true, bounds: { viewer: { x: 10, y: 20, w: 900, h: 500 } } });
+    expect(l.viewerPopped).toBe(true);
+    expect(l.bounds.viewer).toEqual({ x: 10, y: 20, w: 900, h: 500 });
+    expect(P.sanitizeLayout({ viewerPopped: 'yes', bounds: { viewer: { x: 1, y: 1, w: 5, h: 5 } } })).toEqual(P.defaultLayout());
+    expect(P.sanitizeLayout({}).viewerPopped).toBe(false);
   });
 });
 

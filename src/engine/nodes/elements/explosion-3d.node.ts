@@ -1,12 +1,14 @@
 import { defineNode } from '../../define';
 import { applyCameraLight } from '../../lib/gen-3d';
 import { BLAST_LOOK_NAMES, GAS_QUALITY, blastGeo, blastLook, blastSparks, blastSpec, defaultGasCamera, qualityOf, type BlastParams } from '../../lib/gas/looks';
+import { jobSolid, liveSolid } from '../../lib/gas/obstacles';
 import { cacheEstimate, gasFrame, pickField, runGasCache } from '../../lib/gas/node-run';
 import { gasToAtlas, renderGas } from '../../lib/gas/render';
 import { gasPart, modelValue } from '../../lib/model-value';
 import { gasPointsGpu } from '../../lib/volume-points';
 import { gasSignature } from '../../lib/gas/sim';
-import type { ImageValue } from '../../types';
+import { seamLoopFrames } from '../../lib/loop-seam';
+import type { BlastValue, ImageValue } from '../../types';
 
 /**
  * Explosion 3D: a real-time 3D explosion. At "Go off at" a burst of hot fuel is thrown into the same gas simulation as Smoke & Fire 3D
@@ -16,6 +18,18 @@ import type { ImageValue } from '../../types';
  */
 
 const FLOOR = -1;
+const r3 = (n: number) => Math.round(n * 1000) / 1000;
+
+/** The blast as pure data from the settings alone: where, when, how far and how hard it pushes. It does not change with time. */
+function blastFromParams(p: { size: number; power: number; push: number; goOffAt: number; positionX: number; positionY: number; positionZ: number }): BlastValue {
+  return { kind: 'blast', center: [r3(p.positionX), r3(p.positionY), r3(p.positionZ)], at: r3(p.goOffAt), radius: r3(2.5 * p.size), speed: r3(8 * p.power * p.push) };
+}
+
+/** The gas settings, with the solid switch on when things are wired into "Things in blast". */
+const specOf = (p: BlastParams, fps: number, things: boolean) => {
+  const spec = blastSpec(p, blastGeo(p, FLOOR), fps);
+  return things ? { ...spec, solid: true } : spec;
+};
 const hasFlame = (p: Record<string, unknown>) => p.look !== 'dust';
 const isCustom = (p: Record<string, unknown>) => p.look === 'custom';
 
@@ -30,24 +44,27 @@ export default defineNode({
     steps: [
       'Add it. A fireball goes off half a second in, above the floor (y = -1, where a default 3D Object stands). Pick a Look: Fireball (bright flame and dark smoke), Smoky blast or Dust burst.',
       'Go off at is the second it explodes. Size makes it bigger. Power makes it fiercer and faster. Position X, Y and Z move where it goes off. Flame color changes the fire and sparks; Your own colors lets you pick a Core color and an Edge color.',
-      'To put it among 3D Objects: right-click it and choose "Put in a 3D Scene". The blast then goes off inside the scene: objects in front hide it, it hides what is behind it, and the scene\'s Camera and light are used. It also lights the 3D Objects near it with a warm flickering glow (switch "Lights the scene" off to stop that). (The older way still works: a Stack with the same Camera, and the Hide behind switch.)',
-      'It is calculated live, one step per frame, and starts again every loop. For a heavy scene press "Cache simulation" in the panel: it calculates every frame once and then plays from it. In a project set to Live this happens by itself: a moment after you stop changing it, it caches in the background while everything else keeps playing, and shows a striped "Caching in the background" card until it is ready. Any result can also be baked into pictures with the Cache / Bake node.',
+      'To put it among 3D Objects: right-click it and choose "Put in a 3D Scene". The blast then goes off inside the scene: objects in front hide it, it hides what is behind it, and the scene\'s Camera and light are used. It also lights the 3D Objects near it with a warm flickering glow (switch "Lights the scene" off to stop that). To blow objects away, select the explosion and tick them in the "Blows these away" list: they fall under Physics and fly off when it goes off (Push, in the advanced settings, is how hard). To make the fire and smoke flow round solid objects, tick them in the "Things in the blast" list.',
+      'It is calculated live, one step per frame, and goes off again every loop (Loop seam, under Quality, fades the leftover smoke out first). For a heavy scene press "Cache simulation" in the panel: it calculates every frame once and then plays from it. In a project set to Live this happens by itself: a moment after you stop changing it, it caches in the background while everything else keeps playing, and shows a striped "Caching in the background" card until it is ready. Any result can also be baked into pictures with the Cache / Bake node.',
     ],
-    seeAlso: ['smoke-fire-3d', 'liquid-3d', 'object-3d', 'cache'],
+    seeAlso: ['physics', 'smoke-fire-3d', 'liquid-3d', 'object-3d', 'cache'],
   },
   keywords: ['explosion', 'explode', 'blast', 'fireball', 'bomb', 'boom', 'detonation', 'mushroom cloud', 'dust', 'smoke', 'fire', 'burst', 'debris', 'sparks', 'simulation', '3d', 'vfx'],
   inputs: {
     camera: { type: 'camera', label: 'Camera' },
     sizeFrom: { type: 'image', label: 'Size from' },
+    // afterSlot: the Blast output does not read the things, so an object this blast throws (Physics) can also block it without a loop
+    things: { type: 'model', multi: true, afterSlot: true, label: 'Things in blast', addLabel: '+ add thing', visibleIf: () => false },
     hide: { type: 'image', label: 'Hide behind (Depth)', visibleIf: (p) => p.hideBehind === true },
   },
   outputs: {
     image: { type: 'image', label: 'Image' },
     depth: { type: 'image', label: 'Depth' },
     model: { type: 'model', label: '3D Model' },
+    blast: { type: 'blast', slot: true, label: 'Blast', hint: 'The explosion as a push: wire it into a Physics node (Explosion socket) and the objects in it fly away when it goes off.' },
     points: { type: 'points', label: 'Points', hint: 'A point wherever the smoke and fire are thick enough, coloured like the look and moving with the air. Its Color alpha is how thick it is there.' },
   },
-  optionalOutputs: ['depth', 'model', 'points'],
+  optionalOutputs: ['image', 'depth', 'model', 'points', 'blast'],
   defaultPins: ['look', 'goOffAt'],
   params: {
     look: {
@@ -70,6 +87,19 @@ export default defineNode({
       group: 'Quality',
       hint: 'How finely the air is calculated. Phone-friendly (about 40 cells across) plays in real time on a phone. Normal (64) and High (96) look finer and swirlier but are slower to calculate.',
       options: (['phone', 'normal', 'high'] as const).map((value) => ({ value, label: GAS_QUALITY[value].name })),
+    },
+    loopSeam: {
+      advanced: true,
+      type: 'enum',
+      default: 'blend',
+      absent: 'restart', // projects saved before this setting start over at every loop, as before
+      label: 'Loop seam',
+      group: 'Quality',
+      hint: 'What happens when Loop brings you back to the start. Blend: whatever smoke is left fades away over the last moments, then the explosion goes off again. Start over: it vanishes at once. No effect with Loop off.',
+      options: [
+        { value: 'blend', label: 'Blend' },
+        { value: 'restart', label: 'Start over' },
+      ],
     },
     simulation: {
       type: 'enum',
@@ -107,6 +137,7 @@ export default defineNode({
     customSmoke: { type: 'number', default: 1, min: 0, max: 2, step: 0.01, label: 'Smoke', group: 'Custom look', hint: 'How much smoke.', visibleIf: isCustom },
     customSmokeColor: { advanced: true, type: 'color', default: [0.12, 0.115, 0.11, 1], label: 'Smoke color', group: 'Custom look', hint: 'The color of the smoke.', visibleIf: isCustom },
     lightsScene: { type: 'bool', default: true, label: 'Lights the scene', hint: 'Inside a 3D Scene, the side of each 3D Object that faces the explosion glows warm and flickers with the flames; the closer it is, the brighter. Smoke and fog alone give no light. Switch it off for an unlit scene.' },
+    push: { advanced: true, type: 'number', default: 1, min: 0, max: 3, step: 0.01, label: 'Push', group: 'Blast', hint: 'How hard the explosion throws Physics objects away (when wired into a Physics node). 0 pushes nothing, 3 is a very hard shove.' },
     hideBehind: { advanced: true, type: 'bool', default: false, label: 'Hide behind', group: 'Layering', hint: 'Show a socket where you wire the Depth of a 3D Object (made with the same Camera). Objects in front then cover the explosion.' },
     lightAzimuth: { type: 'number', default: -35, min: -180, max: 180, step: 1, unit: 'deg', label: 'Light azimuth', advanced: true, group: 'Lighting', hint: 'Left to right.' },
     lightElevation: { type: 'number', default: 40, min: -90, max: 90, step: 1, unit: 'deg', label: 'Light height', advanced: true, group: 'Lighting' },
@@ -121,11 +152,14 @@ export default defineNode({
     paramsOnDone: { simulation: 'cache' },
     required: 'never',
     gpu: true,
-    signature: (p) => gasSignature(blastSpec(p as unknown as BlastParams, blastGeo(p as unknown as BlastParams, FLOOR), 30)),
+    signature: (p, inputs) => gasSignature(specOf(p as unknown as BlastParams, 30, !!inputs.things)) + (inputs.things ? `|things:${inputs.things}` : '') + (p.loopSeam === 'blend' ? '|seam' : ''),
     estimate: (p, project) => cacheEstimate(blastSpec(p as unknown as BlastParams, blastGeo(p as unknown as BlastParams, FLOOR), project.fps), Math.max(1, Math.round(project.duration * project.fps))),
     async run(job) {
       const p = job.params as unknown as BlastParams;
-      return runGasCache(job, blastSpec(p, blastGeo(p, FLOOR), job.fps));
+      // things in the blast: each frame's models are pulled as the cache runs and turned into solid cells
+      const solidAt = await jobSolid(job, blastGeo(p, FLOOR));
+      const loopFrames = seamLoopFrames(job.params.loopSeam, job.loop, job.loopSeconds ?? job.duration, job.fps);
+      return runGasCache(job, specOf(p, job.fps, !!solidAt), undefined, solidAt, loopFrames);
     },
   },
   heavy: {
@@ -135,16 +169,22 @@ export default defineNode({
       return p.quality === 'phone' ? null : 'The explosion is calculated live at this quality and may stutter. Cache it (Cache simulation) or pick Phone-friendly.';
     },
   },
-  summary: (p) => `${BLAST_LOOK_NAMES[p.look as keyof typeof BLAST_LOOK_NAMES] ?? 'Fireball'} · goes off at ${Math.round((p.goOffAt as number) * 100) / 100} s · ${GAS_QUALITY[qualityOf(p.quality)].name} · ${p.simulation === 'cache' ? 'cached (live if out of date)' : 'live'}`,
+  summary: (p, wired) => `${wired?.has('things') ? 'flows round the things in it · ' : ''}${BLAST_LOOK_NAMES[p.look as keyof typeof BLAST_LOOK_NAMES] ?? 'Fireball'} · goes off at ${Math.round((p.goOffAt as number) * 100) / 100} s · ${GAS_QUALITY[qualityOf(p.quality)].name} · ${p.simulation === 'cache' ? 'cached (live if out of date)' : 'live'}`,
   async render(ctx) {
     const p = applyCameraLight(ctx.params as typeof ctx.params & { ambient: number }, ctx.in.camera);
+    // The push alone (a Physics node pulls it) is the node's early part: it comes from the settings and never steps the gas.
+    if (ctx.part === 'slot') return { blast: blastFromParams(p) } as never;
     const bp = p as unknown as BlastParams;
     const size = ctx.in.sizeFrom ?? ctx.canvas;
     const fps = ctx.time.fps;
     const geo = blastGeo(bp, FLOOR);
-    const spec = blastSpec(bp, geo, fps);
+    // things in the blast: this frame's models become solid cells (kept per model, so a still thing costs nothing)
+    const solid = liveSolid(ctx.in.things, geo);
+    const spec = specOf(bp, fps, solid !== undefined);
     const frame = gasFrame(ctx.time);
-    const field = await pickField(ctx.gpu, ctx.process, spec, frame, p.simulation);
+    // Loop seam: blended only with Loop on (the clock is only asked for the loop then)
+    const loopFrames = ctx.params.loopSeam === 'blend' && ctx.time.loop ? seamLoopFrames('blend', true, ctx.time.loopSeconds, fps) : 0;
+    const field = await pickField(ctx.gpu, ctx.process, spec, frame, p.simulation, undefined, solid, { loopFrames, velocity: ctx.wants('points') });
     if (!field) {
       // Being cached in the background: not live, and nothing stored to show yet.
       const card = await ctx.process!.standIn();
@@ -153,23 +193,28 @@ export default defineNode({
     const az = (p.lightAzimuth * Math.PI) / 180;
     const el = (p.lightElevation * Math.PI) / 180;
     const camera = ctx.in.camera ?? defaultGasCamera(size.width, size.height);
-    const { image, depth } = renderGas(ctx.gpu, {
-      field: field.buffer,
-      nx: geo.nx,
-      ny: geo.ny,
-      nz: geo.nz,
-      lo: geo.lo,
-      hi: geo.hi,
-      camera,
-      size: { width: size.width, height: size.height, unit: size.unit ?? 1 },
-      light: [Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)],
-      time: frame / fps,
-      look: blastLook(bp, frame, fps),
-      hide: p.hideBehind ? ((ctx.in.hide as ImageValue | null) ?? null) : null,
-      wantDepth: ctx.wants('depth'),
-      sparks: blastSparks(bp, frame, fps, FLOOR),
-      maxSteps: geo.nx > 64 ? 150 : 110,
-    });
+    // The picture itself is only drawn when something uses it (a part wired to a 3D Scene only gives its 3D Model, which the scene draws).
+    let image: ImageValue | null = null;
+    let depth: ImageValue | null = null;
+    if (ctx.wants('image') || ctx.wants('depth')) {
+      ({ image, depth } = renderGas(ctx.gpu, {
+        field: field.buffer,
+        nx: geo.nx,
+        ny: geo.ny,
+        nz: geo.nz,
+        lo: geo.lo,
+        hi: geo.hi,
+        camera,
+        size: { width: size.width, height: size.height, unit: size.unit ?? 1 },
+        light: [Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)],
+        time: frame / fps,
+        look: blastLook(bp, frame, fps),
+        hide: p.hideBehind ? ((ctx.in.hide as ImageValue | null) ?? null) : null,
+        wantDepth: ctx.wants('depth'),
+        sparks: blastSparks(bp, frame, fps, FLOOR),
+        maxSteps: geo.nx > 64 ? 150 : 110,
+      }));
+    }
     // for a 3D Scene: this frame's field as a picture of tiles that rides on the model wire (the scene draws it with its own camera and sun)
     let model = null;
     let points = null;

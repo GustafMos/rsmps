@@ -18,6 +18,8 @@
 /* Small grey pictures                                                                                                */
 /* ------------------------------------------------------------------------------------------------------------------ */
 
+import { getCore, scratch, view } from '../../wasm/core';
+
 export interface Grey {
   w: number;
   h: number;
@@ -33,6 +35,7 @@ export function toGrey(rgba: ArrayLike<number>, w: number, h: number, maxSide = 
   const s = Math.min(1, maxSide / Math.max(w, h, 1));
   const ow = Math.max(1, Math.round(w * s));
   const oh = Math.max(1, Math.round(h * s));
+  // Stays on JavaScript: a Rust version was only 1.15x faster once the picture is copied in (see docs/RUST.md).
   const d = new Float32Array(ow * oh);
   const sx = w / ow;
   const sy = h / oh;
@@ -105,6 +108,37 @@ export interface Corner {
  * spread over the whole picture. `border` keeps them clear of the edge so a patch fits around them.
  */
 export function findCorners(g: Grey, opts: { cell?: number; border?: number; min?: number } = {}): Corner[] {
+  return findCornersCore(g, opts) ?? findCornersJs(g, opts);
+}
+
+/** The Rust version (rust/core/src/stabilize.rs): the same corners in the same order. Null when the core is off or cannot run it. */
+export function findCornersCore(g: Grey, opts: { cell?: number; border?: number; min?: number } = {}): Corner[] | null {
+  const c = getCore();
+  const { w, h } = g;
+  const long = Math.max(w, h);
+  const cell = opts.cell ?? Math.max(10, Math.round(long / 14));
+  const border = opts.border ?? Math.max(8, Math.round(long / 28));
+  const min = opts.min ?? 20;
+  if (!c || !Number.isInteger(cell) || !Number.isInteger(border) || cell < 1 || border < 2 || !Number.isFinite(min) || g.d.length < w * h) return null;
+  if (w < 2 * border + 6 || h < 2 * border + 6) return [];
+  try {
+    const cells = Math.ceil(w / cell) * Math.ceil(h / cell);
+    const pD = scratch(c, 'stab.corner.d', w * h * 4);
+    const pOut = scratch(c, 'stab.corner.out', cells * 24);
+    view(c, Float32Array, pD, w * h).set(g.d.length === w * h ? g.d : g.d.subarray(0, w * h));
+    const n = c.rs_stab_corners(pD, w, h, cell, border, min, pOut);
+    if (n === 0xffffffff) return null;
+    const o = view(c, Float64Array, pOut, n * 3);
+    const list: Corner[] = new Array(n);
+    for (let i = 0; i < n; i++) list[i] = { x: o[i * 3], y: o[i * 3 + 1], score: o[i * 3 + 2] };
+    return list;
+  } catch {
+    return null;
+  }
+}
+
+/** The plain JavaScript version (the reference the Rust one is tested against). */
+export function findCornersJs(g: Grey, opts: { cell?: number; border?: number; min?: number } = {}): Corner[] {
   const { w, h, d } = g;
   const long = Math.max(w, h);
   const cell = opts.cell ?? Math.max(10, Math.round(long / 14));
@@ -472,6 +506,83 @@ export const UNCERTAIN = 0.4;
 
 const NONE: MotionEstimate = { sim: IDENTITY, confidence: 0, inliers: 0, matches: 0, corners: 0 };
 
+/**
+ * The patch matching of every corner in one Rust call (rust/core/src/stabilize.rs): (found, dx, dy) per corner, the same numbers the
+ * loop below computes. Null when the core is off or cannot run it, and the loop does the work.
+ */
+export function followCornersCore(pa: Grey[], pb: Grey[], corners: Corner[], startLevel: number, gx: number, gy: number, scaleUp: number): Float64Array | null {
+  const c = getCore();
+  if (!c || corners.length === 0) return null;
+  let total = 0;
+  for (let lv = 0; lv <= startLevel; lv++) {
+    const a = pa[lv];
+    const b = pb[lv];
+    if (!a || !b || a.w !== b.w || a.h !== b.h || a.d.length < a.w * a.h || b.d.length < b.w * b.h) return null;
+    total += a.w * a.h;
+  }
+  try {
+    const pA = scratch(c, 'stab.match.a', total * 4);
+    const pB = scratch(c, 'stab.match.b', total * 4);
+    const pDims = scratch(c, 'stab.match.dims', (startLevel + 1) * 8);
+    const pCor = scratch(c, 'stab.match.corners', corners.length * 16);
+    const pOut = scratch(c, 'stab.match.out', corners.length * 24);
+    const va = view(c, Float32Array, pA, total);
+    const vb = view(c, Float32Array, pB, total);
+    const vd = view(c, Uint32Array, pDims, (startLevel + 1) * 2);
+    let off = 0;
+    for (let lv = 0; lv <= startLevel; lv++) {
+      const n = pa[lv].w * pa[lv].h;
+      va.set(pa[lv].d.length === n ? pa[lv].d : pa[lv].d.subarray(0, n), off);
+      vb.set(pb[lv].d.length === n ? pb[lv].d : pb[lv].d.subarray(0, n), off);
+      vd[lv * 2] = pa[lv].w;
+      vd[lv * 2 + 1] = pa[lv].h;
+      off += n;
+    }
+    const vc = view(c, Float64Array, pCor, corners.length * 2);
+    corners.forEach((k, i) => {
+      vc[i * 2] = k.x;
+      vc[i * 2 + 1] = k.y;
+    });
+    if (c.rs_stab_match(pA, pB, pDims, startLevel, pCor, corners.length, gx, gy, scaleUp, pOut) !== 0) return null;
+    return view(c, Float64Array, pOut, corners.length * 3).slice();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Where the patch around (cx, cy) of the first picture is in the second: matched coarse to fine from `startLevel`, starting from the
+ * shift (dx, dy) in pixels of that level. Returns the shift in pixels of level 0 (sub-pixel), or null when nothing matches well.
+ */
+export function followPoint(pa: Grey[], pb: Grey[], cx: number, cy: number, startLevel: number, dx: number, dy: number): [number, number] | null {
+  for (let lv = startLevel; lv >= 0; lv--) {
+    const f = 2 ** lv;
+    const ga = pa[lv];
+    const gb = pb[lv];
+    const hs = lv === 0 ? 5 : lv === 1 ? 4 : 3;
+    const tx = Math.round(cx / f);
+    const ty = Math.round(cy / f);
+    const t = makeTemplate(ga, tx, ty, hs);
+    if (!t) return null;
+    const r = lv === startLevel ? 4 : 2;
+    const m = searchBest(t, gb, Math.round(tx + dx), Math.round(ty + dy), r);
+    if (m.s < (lv === 0 ? 0.75 : 0.35)) return null;
+    dx = m.x - tx;
+    dy = m.y - ty;
+    if (lv === 0) {
+      // sub-pixel by a parabola through the neighbouring scores
+      const sx = peak(zncc(t, gb, m.x - 1, m.y), m.s, zncc(t, gb, m.x + 1, m.y));
+      const sy = peak(zncc(t, gb, m.x, m.y - 1), m.s, zncc(t, gb, m.x, m.y + 1));
+      dx += sx;
+      dy += sy;
+    } else {
+      dx *= 2;
+      dy *= 2;
+    }
+  }
+  return [dx, dy];
+}
+
 /** The motion from picture `a` to picture `b` (pyramids from `pyramid()`). */
 export function estimateMotion(pa: Grey[], pb: Grey[]): MotionEstimate {
   const K = Math.min(pa.length, pb.length);
@@ -497,42 +608,20 @@ export function estimateMotion(pa: Grey[], pb: Grey[]): MotionEstimate {
   const py: number[] = [];
   const qx: number[] = [];
   const qy: number[] = [];
-  for (const c of corners) {
-    let dx = gx * scaleUp;
-    let dy = gy * scaleUp;
-    let ok = true;
-    for (let lv = startLevel; lv >= 0; lv--) {
-      const f = 2 ** lv;
-      const ga = pa[lv];
-      const gb = pb[lv];
-      const hs = lv === 0 ? 5 : lv === 1 ? 4 : 3;
-      const tx = Math.round(c.x / f);
-      const ty = Math.round(c.y / f);
-      const t = makeTemplate(ga, tx, ty, hs);
-      if (!t) {
-        ok = false;
-        break;
-      }
-      const r = lv === startLevel ? 4 : 2;
-      const m = searchBest(t, gb, Math.round(tx + dx), Math.round(ty + dy), r);
-      if (m.s < (lv === 0 ? 0.75 : 0.35)) {
-        ok = false;
-        break;
-      }
-      dx = m.x - tx;
-      dy = m.y - ty;
-      if (lv === 0) {
-        // sub-pixel by a parabola through the neighbouring scores
-        const sx = peak(zncc(t, gb, m.x - 1, m.y), m.s, zncc(t, gb, m.x + 1, m.y));
-        const sy = peak(zncc(t, gb, m.x, m.y - 1), m.s, zncc(t, gb, m.x, m.y + 1));
-        dx += sx;
-        dy += sy;
-      } else {
-        dx *= 2;
-        dy *= 2;
-      }
+  const found = followCornersCore(pa, pb, corners, startLevel, gx, gy, scaleUp);
+  for (let ci = 0; ci < corners.length; ci++) {
+    const c = corners[ci];
+    if (found) {
+      if (!found[ci * 3]) continue;
+      px.push((c.x + 0.5 - g0.w / 2) / L);
+      py.push((c.y + 0.5 - g0.h / 2) / L);
+      qx.push((c.x + found[ci * 3 + 1] + 0.5 - g0.w / 2) / L);
+      qy.push((c.y + found[ci * 3 + 2] + 0.5 - g0.h / 2) / L);
+      continue;
     }
-    if (!ok) continue;
+    const moved = followPoint(pa, pb, c.x, c.y, startLevel, gx * scaleUp, gy * scaleUp);
+    if (!moved) continue;
+    const [dx, dy] = moved;
     px.push((c.x + 0.5 - g0.w / 2) / L);
     py.push((c.y + 0.5 - g0.h / 2) / L);
     qx.push((c.x + dx + 0.5 - g0.w / 2) / L);

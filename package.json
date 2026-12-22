@@ -1,6 +1,6 @@
 {
   "name": "ripscorpy-media-processing-suite",
-  "version": "0.90.0-beta.20",
+  "version": "0.90.0-beta.47",
   "private": false,
   "description": "RipScorpy Media Processing Suite (RSMPS) — a GPU node graph for batch image, video and audio processing: pixel art, palettes, dithering, masks, parallax, tracking, synths and effects.",
   "bin": {
@@ -43,6 +43,7 @@
     "golden:update": "npm run gen && node scripts/golden.mjs --update",
     "check": "npm run gen && tsc --noEmit && vitest run",
     "cli": "node scripts/build-cli.mjs && node dist-cli/rsmps.mjs",
+    "plugin:pack": "node scripts/plugin-pack.mjs",
     "build:cli": "node scripts/build-cli.mjs",
     "desktop:dev": "node desktop/scripts/dev.mjs",
     "desktop:icons": "node desktop/scripts/make-icons.mjs",
@@ -51,6 +52,7 @@
     "desktop:dist:mac": "node desktop/scripts/pack.mjs --mac",
     "desktop:dist:linux": "node desktop/scripts/pack.mjs --linux",
     "desktop:smoke": "node desktop/scripts/smoke.mjs",
+    "build:wasm": "node scripts/build-wasm.mjs",
     "gen": "node scripts/build-cli.mjs gen",
     "docs:handbook": "npm run gen && node scripts/gen-handbook.mjs",
     "desktop:smoke:phone": "node desktop/scripts/smoke.mjs --smoke-phone",
@@ -63,6 +65,7 @@
     "electron-updater": "^6.8.11",
     "fflate": "^0.8.2",
     "hls.js": "^1.7.4",
+    "manifold-3d": "^4.0.0",
     "mediabunny": "^1.65.2",
     "onnxruntime-web": "1.31.1",
     "react": "^19.1.0",

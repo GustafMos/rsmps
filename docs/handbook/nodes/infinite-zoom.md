@@ -26,7 +26,7 @@ The picture contains a smaller copy of itself, which contains a smaller copy, fo
 - **Turn per level**: Each nested copy is turned by this much (clockwise). Starts at 0 degrees. Goes from -180 to 180.
 - **Levels shown**: How many nested copies are visible. More only costs time where the copies are still large and see-through. Starts at 8. Goes from 0 to 64, whole numbers only.
 - **Delay per level**: Each copy shows the picture from this many frames earlier than the one in front, so a moving picture leaves a receding trail of its past. 0 = all copies show the same moment. At most 64 frames back in total, so a tall stack with a big delay is cut down. Starts at 0. Goes from 0 to 30, whole numbers only.
-- **Levels per loop**: Whole levels traveled each loop; 0 = still. Positive falls in. Starts at 0 cycles per loop. Goes from -8 to 8, whole numbers only.
+- **Zoom speed**: Levels traveled per loop (whole) or per second; 0 = still. Positive falls in. Starts at 0 cycles per loop, or per second (the unit button). Goes from -8 to 8, whole numbers only.
 - **Spiral twist**: Twists the picture continuously with depth (log-polar). 1 = a full extra turn per level. Starts at 0. Goes from -4 to 4.
 - **Outer dissolve**: How much of a level’s travel the outermost copy takes to dissolve as it leaves the frame (keeps the loop clean for any picture). Starts at 0.25. Goes from 0.02 to 1.
 - **Fade per level**: Share of opacity lost at each level of depth. Starts at 0. Goes from 0 to 0.9.
@@ -36,11 +36,22 @@ The picture contains a smaller copy of itself, which contains a smaller copy, fo
 - **Colors attached** _(advanced)_: On: a copy keeps its color as it grows. With Loop on the colors are closed for you, whatever the levels per loop and the palette length (see Close colors). Off: colors belong to the depth on screen, so they flow and always loop. A switch, on to start with.
 - **Close colors** _(advanced)_: How attached colors loop when the levels per loop is not a multiple of the palette length (or the hue step does not come round). Drift lets the colors cycle slowly while falling. Snap travel rounds the levels per loop to a multiple of the palette. Stretch palette changes the color step per level. Only with Loop on. Choices: Drift; Snap travel; Stretch palette. Starts as Drift.
 - **Hue step** _(advanced)_: Hue shift per level. Starts at 0 degrees. Goes from -180 to 180.
+- **Live delay** _(advanced)_: On a live source: By pictures counts drawn pictures, so the delay grows when the computer is slow. By the clock keeps the delay the same in seconds and gets choppier instead. Choices: By pictures; By the clock. Starts as By pictures.
+- **Red**: A switch, on to start with.
+- **Green**: A switch, on to start with.
+- **Blue**: A switch, on to start with.
+- **Alpha**: A switch, on to start with.
+- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
+- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
+- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
+- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
+- **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in
 
 - [Image](../wires/image.md) _(needed)_: A picture (one frame of a picture or video).
 - [Inner picture](../wires/image.md) _(optional)_: A picture (one frame of a picture or video).
+- [Mask](../wires/mask.md) _(optional)_: A black and white picture that says where an effect applies (white = yes).
 
 ## Wires out
 
@@ -49,7 +60,7 @@ The picture contains a smaller copy of itself, which contains a smaller copy, fo
 ## Connect next
 
 - [Oscilloscope](oscilloscope.md)
-- [Frame Echo](echo.md)
+- [Echo](echo.md)
 - [Feedback](feedback.md)
 
 ## See it working
@@ -57,4 +68,4 @@ The picture contains a smaller copy of itself, which contains a smaller copy, fo
 These templates use it. Open one and press play.
 
 - **Logo fall with Infinite Zoom** (template): A letter that keeps falling into its own hole. Type another letter, or put a logo with a hole in it in place of the text.
-- **Scope Waterfall** (template): A glowing sound line with its past stacked behind it, like a ridge-line album cover. Swap the Tone Generator for your sound.
+- **Scope Waterfall** (template): A glowing sound line with its past stacked behind it, like a ridge-line album cover. Swap the Oscillator for your sound.

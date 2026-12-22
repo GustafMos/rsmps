@@ -1,0 +1,152 @@
+/**
+ * One still picture (or a few times side by side) of a graph, headless, for the MCP server's `make_scene` / `render_picture` and
+ * `rsmps model scene --picture`. One GPU per process, one render at a time, with a time limit.
+ */
+import sharp from 'sharp';
+import type { Registry } from '../engine/define';
+import { Engine } from '../engine/engine';
+import { Gpu, createHeadlessDevice } from '../engine/gpu/gpu';
+import { loadBooleans } from '../engine/lib/recipe';
+import type { GraphDoc, ImageValue, MaskValue } from '../engine/types';
+import { errorMessage } from '../io/util';
+import { NodeHost } from './host';
+import { selectOutputs } from './render';
+
+export const MAX_TIMES = 4;
+export const MAX_SIZE = 2048;
+export const TIME_LIMIT_MS = 60000;
+
+export interface PictureOptions {
+  /** Seconds into the clip; several are joined side by side. */
+  times?: number[];
+  /** Longest side of one picture in pixels. */
+  size?: number;
+  quality?: 'quick' | 'good';
+}
+
+export interface Picture {
+  png: Uint8Array;
+  width: number;
+  height: number;
+  warnings: string[];
+}
+
+export type PictureRenderer = (graph: GraphDoc, opts: PictureOptions) => Promise<Picture>;
+
+const NO_GPU = 'No picture: this computer has no usable graphics (WebGPU). Everything else works; open the link to see it.';
+
+/** Settings changed for the picture only: fewer raytracing samples when quick, finer water when good. */
+function forPicture(graph: GraphDoc, good: boolean, size: number): { graph: GraphDoc; width: number; height: number } {
+  const { width, height } = graph.project;
+  const k = size / Math.max(width, height);
+  const W = Math.max(1, Math.round(width * k));
+  const H = Math.max(1, Math.round(height * k));
+  const relative = graph.project.lengthMode !== 'absolute';
+  const ss = good ? 2 : 1;
+  const nodes = graph.nodes.map((n) => {
+    if (n.type === 'scene-3d' && n.params.raytraced === true) return { ...n, params: { ...n.params, rtRenderSamples: good ? 64 : 16 } };
+    if (n.type === 'liquid-3d' && good && (n.params.quality ?? 'phone') === 'phone') return { ...n, params: { ...n.params, quality: 'normal' } };
+    return n;
+  });
+  const project = relative ? { ...graph.project, width: W * ss, height: H * ss } : graph.project;
+  return { graph: { ...graph, nodes, project }, width: W, height: H };
+}
+
+export function createPictureRenderer(registry: Registry, o: { device?: () => Promise<GPUDevice>; limitMs?: number } = {}): PictureRenderer {
+  let gpu: Promise<Gpu> | null = null;
+  let tail: Promise<unknown> = Promise.resolve();
+
+  const open = (): Promise<Gpu> => {
+    gpu ??= (o.device ?? createHeadlessDevice)().then(
+      (d) => new Gpu(d),
+      () => {
+        gpu = null;
+        throw new Error(NO_GPU);
+      },
+    );
+    return gpu;
+  };
+
+  const render = async (input: GraphDoc, opts: PictureOptions, over: () => boolean): Promise<Picture> => {
+    const good = opts.quality === 'good';
+    const size = Math.min(MAX_SIZE, Math.max(64, Math.round(opts.size ?? 512)));
+    const times = (opts.times?.length ? opts.times : [0]).slice(0, MAX_TIMES);
+    const { graph, width, height } = forPicture(input, good, size);
+    const out = selectOutputs(graph, registry).nodes[0];
+    if (!out) throw new Error('This graph has no Output node (image-out) with a picture.');
+    const dev = await open();
+    await loadBooleans();
+    const host = new NodeHost(dev, { sequenceFps: graph.project.fps });
+    const engine = new Engine(dev, registry, host);
+    const warnings = new Set<string>();
+    try {
+      for (const n of graph.nodes) {
+        const assets = n.params.assets;
+        if (!n.bypass && Array.isArray(assets)) for (const id of assets) if (typeof id === 'string') await host.register(id);
+      }
+      const frames: Buffer[] = [];
+      for (const t of times) {
+        if (over()) break;
+        const seconds = Math.min(Math.max(0, t), graph.project.duration);
+        const res = await engine.evaluate({ graph, node: out.id, seconds, item: 0, itemCount: 1, proxy: 1, quality: 'final' });
+        for (const [id, msg] of res.errors) {
+          const n = graph.nodes.find((x) => x.id === id);
+          // the built-in skies are files the app downloads; only the studio is made in code
+          warnings.add(n?.type === 'sky' && n.params.sky !== 'studio' ? 'only the studio sky can be drawn here; the link shows the one you chose' : `${n?.label ?? id}: ${msg}`);
+        }
+        const v = res.value as ImageValue | MaskValue | null;
+        if (!v || typeof v !== 'object' || !('texture' in v)) throw new Error([...warnings][0] ?? 'Nothing is connected to the output.');
+        dev.retain(v.texture);
+        dev.begin();
+        try {
+          const data = await dev.read(v, false);
+          // over black: a see-through background would look different in every viewer
+          frames.push(
+            await sharp(Buffer.from(data.buffer, data.byteOffset, data.byteLength), { raw: { width: v.width, height: v.height, channels: 4 } })
+              .flatten({ background: '#000000' })
+              .resize(width, height, { fit: 'fill' })
+              .png()
+              .toBuffer(),
+          );
+        } finally {
+          dev.end();
+          dev.release(v.texture);
+        }
+      }
+      const total = width * frames.length + 4 * (frames.length - 1);
+      const png =
+        frames.length === 1
+          ? frames[0]
+          : await sharp({ create: { width: total, height, channels: 3, background: '#808080' } })
+              .composite(frames.map((input, i) => ({ input, left: i * (width + 4), top: 0 })))
+              .png()
+              .toBuffer();
+      return { png, width: total, height, warnings: [...warnings] };
+    } finally {
+      engine.clear();
+      host.dropCaches();
+      host.close();
+    }
+  };
+
+  return (graph, opts) =>
+    new Promise<Picture>((resolve, reject) => {
+      let late = false;
+      const job = tail.then(async () => {
+        if (late) return;
+        const limit = o.limitMs ?? TIME_LIMIT_MS;
+        const timer = setTimeout(() => {
+          late = true;
+          reject(new Error(`No picture: rendering took longer than ${Math.round(limit / 1000)} s. Ask for a smaller size, an earlier time or quality "quick".`));
+        }, limit);
+        try {
+          resolve(await render(graph, opts, () => late));
+        } catch (err) {
+          reject(new Error(errorMessage(err)));
+        } finally {
+          clearTimeout(timer);
+        }
+      });
+      tail = job;
+    });
+}

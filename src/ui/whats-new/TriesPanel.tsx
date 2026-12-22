@@ -8,11 +8,12 @@ import { Sheet } from '../responsive/Sheet';
 import { showTab } from '../responsive/shellStore';
 import { useViewport } from '../responsive/viewport';
 import { useApp, useEd } from '../store/context';
-import { useSelector } from '../store/createStore';
+import { createStore, useSelector } from '../store/createStore';
 import { downloadText } from '../dialogs/GroupDialogs';
-import { resultsIssueUrl, countResults } from './issue';
+import { resultsIssueUrl, resultsReport, countResults, copyWithin } from './issue';
+import { APP_VERSION } from './open';
 import { buildBundle, bundleFileName, bundleHasProjects } from './bundle';
-import { commentTry, loadResults, markTry, refreshSnapshot, resultsStore, triedCount, type Results } from './results';
+import { commentTry, flushResults, loadResults, markTry, refreshSnapshot, resultsStore, triedCount, type Results } from './results';
 import { expandTries, foldTries, setCurrentTry, triesPanel } from './panelStore';
 import './whatsnew.css';
 
@@ -72,11 +73,12 @@ function TryCard({ t, n, total, results, wn, onNext, compact }: { t: Info; n: nu
   const app = useApp();
   const rec = results[t.id];
   const [comment, setComment] = useState(rec?.comment ?? '');
-  const [showComment, setShowComment] = useState(!!rec?.comment || rec?.result === 'broken');
+  const [showComment, setShowComment] = useState(!!rec?.comment || rec?.result === 'broken' || rec?.result === 'idea');
   useEffect(() => {
-    if (rec?.result === 'broken') setShowComment(true);
+    if (rec?.result === 'broken' || rec?.result === 'idea') setShowComment(true);
   }, [rec?.result]);
   const release = wn.mode === 'release';
+  useEffect(() => flushResults, []);
   const show = () => {
     showTry(app, t);
     if (compact) {
@@ -118,16 +120,21 @@ function TryCard({ t, n, total, results, wn, onNext, compact }: { t: Info; n: nu
       <ol className="rs-try__steps">{t.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
       <p className="rs-try__expect"><b>You should see:</b> {t.expect}</p>
       <div className="rs-try__btns">
-        <button className="rs-btn" onClick={show}><Icon name="layout" size={14} /> Show me</button>
+        <button className="rs-btn rs-try__show" onClick={show}><Icon name="layout" size={14} /> Show me</button>
+        <div className="rs-try__choices" role="group" aria-label="Your result">
         <button className={`rs-btn rs-try__ok${rec?.result === 'works' ? ' is-on' : ''}`} aria-pressed={rec?.result === 'works'} onClick={() => markTry(t.id, 'works')}>
           <Icon name="check" size={14} /> {release ? 'Nice' : 'Works'}
         </button>
         <button className={`rs-btn rs-try__bad${rec?.result === 'broken' ? ' is-on' : ''}`} aria-pressed={rec?.result === 'broken'} onClick={() => markTry(t.id, 'broken', app.ed.state.graph)}>
           <Icon name="close" size={14} /> {release ? 'Not right' : 'Broken'}
         </button>
+        <button className={`rs-btn rs-try__idea${rec?.result === 'idea' ? ' is-on' : ''}`} aria-pressed={rec?.result === 'idea'} onClick={() => markTry(t.id, 'idea')} title="Suggest something: what would you like this to do?">
+          <Icon name="diamond" size={14} /> Idea
+        </button>
+        </div>
       </div>
       {showComment ? (
-        <textarea className="rs-try__comment" rows={2} value={comment} placeholder="What happened? (optional)" aria-label="Your comment" onChange={(e) => setComment(e.target.value)} onBlur={() => commentTry(t.id, comment, app.ed.state.graph)} />
+        <textarea className="rs-try__comment" rows={2} value={comment} placeholder={rec?.result === 'idea' ? 'What would you like? (optional)' : 'What happened? (optional)'} aria-label="Your comment" onChange={(e) => { setComment(e.target.value); commentTry(t.id, e.target.value); }} onBlur={() => { commentTry(t.id, comment, app.ed.state.graph); flushResults(); }} />
       ) : (
         <button className="rs-try__addnote" onClick={() => setShowComment(true)}>Add a note</button>
       )}
@@ -146,8 +153,45 @@ function Row({ t, n, results, onPick }: { t: Info; n: number; results: Results; 
     <button className="rs-try__row" onClick={onPick} data-try-row={t.id}>
       <span className="rs-try__n">{n}</span>
       <span className="rs-try__rowtitle">{t.title}</span>
-      <span className={`rs-try__mark${r ? ` is-${r}` : ''}`} aria-label={r === 'works' ? 'Works' : r === 'broken' ? 'Broken' : 'Not tried yet'}>{r === 'works' ? '✓' : r === 'broken' ? '✕' : ''}</span>
+      <span className={`rs-try__mark${r ? ` is-${r}` : ''}`} aria-label={r === 'works' ? 'Works' : r === 'broken' ? 'Broken' : r === 'idea' ? 'Idea' : 'Not tried yet'}>{r === 'works' ? '✓' : r === 'broken' ? '✕' : r === 'idea' ? '◆' : ''}</span>
     </button>
+  );
+}
+
+/** What was sent last. Kept outside the panel, so it is still there after the sheet was closed. */
+const sendNotice = createStore<{ sent: { version: string; copied: boolean; file?: string } | null }>({ sent: null });
+const setCopied = (copied: boolean) => sendNotice.set((s) => (s.sent ? { sent: { ...s.sent, copied } } : s));
+
+/** Under the send bar after Send: a way to paste, open or share the results when GitHub's page did not take them. */
+function SentNotice({ copied, url, report, title }: { copied: boolean; url: string; report: string; title: string }) {
+  const app = useApp();
+  const copy = async () => {
+    flushResults();
+    const ok = await copyWithin(report, 400, () => setCopied(true));
+    setCopied(ok);
+    if (ok) app.ed.toast('Results copied.', 'ok');
+  };
+  const share = async () => {
+    flushResults();
+    try {
+      await navigator.share({ title, text: report });
+    } catch (e) {
+      if ((e as Error | undefined)?.name !== 'AbortError') app.ed.toast('Could not share the results.', 'error');
+    }
+  };
+  return (
+    <div className="rs-sent" role="status">
+      <div className="rs-sent__top">
+        <p className="rs-sent__text">{copied ? 'Your results are copied. If the GitHub box is empty or shows old text, clear it and paste.' : 'Your results could not be copied. Press Copy results, or select the text below.'}</p>
+        <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={() => sendNotice.set({ sent: null })} aria-label="Close"><Icon name="close" size={14} /></button>
+      </div>
+      <div className="rs-sent__btns">
+        <button className="rs-btn" onClick={() => void copy()}>Copy results</button>
+        <a className="rs-btn" href={url} target="_blank" rel="noopener" onClick={flushResults}>Open GitHub</a>
+        {typeof navigator !== 'undefined' && typeof navigator.share === 'function' && <button className="rs-btn" onClick={() => void share()}>Share</button>}
+      </div>
+      {!copied && <textarea className="rs-try__comment" rows={4} readOnly value={report} aria-label="Your results" onFocus={(e) => e.target.select()} />}
+    </div>
   );
 }
 
@@ -178,23 +222,37 @@ function Body({ wn, compact }: { wn: WhatsNewInfo; compact: boolean }) {
       showTry(app, n);
     }
   };
-  const send = () => {
-    const c = countResults(wn.tries, results);
-    if (!c.works && !c.broken) {
-      app.ed.toast('Mark at least one try as Works or Broken first.', 'info');
+  const [saveFile, setSaveFile] = useState(false);
+  const sent = useSelector(sendNotice, (s) => s.sent);
+  const ua = typeof navigator === 'undefined' ? 'unknown' : navigator.userAgent;
+  const message = (r: Results, file?: string) => ({
+    url: resultsIssueUrl(wn.version, wn.tries, r, gpu, ua, file, APP_VERSION),
+    report: resultsReport(wn.version, wn.tries, r, gpu, ua, file, APP_VERSION),
+  });
+  const send = async () => {
+    flushResults();
+    const latest = resultsStore.get().version === wn.version ? resultsStore.get().results : results;
+    const c = countResults(wn.tries, latest);
+    if (!c.works && !c.broken && !c.idea && !c.note) {
+      app.ed.toast('Mark a try or write a note first.', 'info');
       return;
     }
-    // A link cannot hold a file: the test projects of the Broken tries go in one file, saved to Downloads, and the report says to drag it in.
-    const ua = typeof navigator === 'undefined' ? 'unknown' : navigator.userAgent;
-    const bundle = buildBundle(wn.version, wn.tries, results, gpu, ua, app.ed.state.graph);
+    // The results go into the issue itself. The file with the test projects is optional (a phone cannot attach it to GitHub).
     let file: string | undefined;
-    if (bundleHasProjects(bundle)) {
+    if (saveFile) {
+      const bundle = buildBundle(wn.version, wn.tries, latest, gpu, ua, app.ed.state.graph);
       file = bundleFileName(wn.version);
       downloadText(file, JSON.stringify(bundle));
-      app.ed.toast(`Saved ${file} to your Downloads. Drag it into the GitHub page.`, 'info');
+      app.ed.toast(`Saved ${file} to your Downloads.`, 'info');
     }
-    window.open(resultsIssueUrl(wn.version, wn.tries, results, gpu, ua, file), '_blank', 'noopener');
+    const { url, report } = message(latest, file);
+    // GitHub's phone page can ignore the filled-in text, so the full report is copied too.
+    const copied = await copyWithin(report, 400, () => setCopied(true));
+    // The notice first: a phone may freeze this page as soon as the new one opens.
+    sendNotice.set({ sent: { version: wn.version, copied, file } });
+    window.open(url, '_blank', 'noopener');
   };
+  const notice = sent && sent.version === wn.version ? { ...message(results, sent.file), copied: sent.copied } : null;
   const bodyRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     bodyRef.current?.querySelector('.rs-try.is-open')?.scrollIntoView({ block: 'nearest' });
@@ -206,8 +264,10 @@ function Body({ wn, compact }: { wn: WhatsNewInfo; compact: boolean }) {
           <b>{tried} of {wn.tries.length} tried</b>
           <span className="rs-tries__meter" aria-hidden="true"><span style={{ width: `${wn.tries.length ? (100 * tried) / wn.tries.length : 0}%` }} /></span>
         </div>
-        <button className="rs-btn rs-btn--primary" onClick={send} title="Opens a GitHub page with your results filled in. Nothing is sent until you press Submit there.">{release ? 'Tell us what you think' : 'Send results'}</button>
+        <button className="rs-btn rs-btn--primary" onClick={() => void send()} title="Opens a GitHub page with your results filled in. Nothing is sent until you press Submit there.">{release ? 'Tell us what you think' : 'Send results'}</button>
+        <label className="rs-tries__file"><input type="checkbox" checked={saveFile} onChange={(e) => setSaveFile(e.target.checked)} /> Also save the full results file</label>
       </div>
+      {notice && <SentNotice {...notice} title={`Test results ${wn.version}`} />}
       <div className="rs-tries__list" ref={bodyRef} data-pane-scroll>
         {groups.map((g, gi) => {
           const body = g.items.map(({ t, n }) => (t.id === cur?.id ? <TryCard key={t.id} t={t} n={n} total={wn.tries.length} results={results} wn={wn} onNext={next} compact={compact} /> : <Row key={t.id} t={t} n={n} results={results} onPick={() => { setCurrentTry(t.id); showTry(app, t); }} />));
@@ -265,6 +325,7 @@ export function TriesPanel() {
             </button>
             <button className={`rs-btn rs-try__ok${results[cur.id]?.result === 'works' ? ' is-on' : ''}`} onClick={() => markTry(cur.id, 'works')} aria-label="Works">{wn.mode === 'release' ? 'Nice' : 'Works'}</button>
             <button className={`rs-btn rs-try__bad${results[cur.id]?.result === 'broken' ? ' is-on' : ''}`} onClick={() => { markTry(cur.id, 'broken', app.ed.state.graph); expandTries(); }} aria-label="Broken">{wn.mode === 'release' ? 'Not right' : 'Broken'}</button>
+            <button className={`rs-btn rs-try__idea${results[cur.id]?.result === 'idea' ? ' is-on' : ''}`} onClick={() => { markTry(cur.id, 'idea'); expandTries(); }} aria-label="Idea">Idea</button>
           </div>
         )}
         {expanded && (

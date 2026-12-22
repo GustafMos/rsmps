@@ -14,6 +14,8 @@ export interface MenuItem {
   disabled?: boolean;
   /** Why the item is greyed out, in plain words. Shown under the label so nobody wonders. */
   reason?: string;
+  /** What the item does, in plain words, always shown under the label. */
+  hint?: string;
   sep?: boolean;
   head?: string;
   icon?: IconName;
@@ -124,18 +126,20 @@ export function MenuPopup({ x, y, items, onClose, title, sub = false, closeAll, 
         onPointerDown={() => { pressedHere.current = true; }}
         onMouseEnter={(e) => {
           setActive(i);
-          if (it.items?.length && !it.disabled) openSub(i, e.currentTarget);
+          // a sheet opens a group by a tap only: a finger lifting on a row also "enters" it
+          if (it.items?.length && !it.disabled && !sheet) openSub(i, e.currentTarget);
           else setOpen(null);
         }}
         onClick={(e) => {
-          if (it.items?.length && !it.disabled) openSub(i, e.currentTarget);
-          else run(it);
+          if (it.items?.length && !it.disabled) {
+            if (!sheet || pressedHere.current) openSub(i, e.currentTarget);
+          } else run(it);
         }}
       >
         <span className="rs-menu__ico">{it.checked ? <Icon name="check" size={16} /> : it.icon && <Icon name={it.icon} size={16} />}</span>
         <span className="rs-menu__lbl">
           {it.label}
-          {it.disabled && it.reason && <span className="rs-menu__reason">{it.reason}</span>}
+          {(it.disabled && it.reason) || it.hint ? <span className={`rs-menu__reason${it.hint ? ' rs-menu__hint' : ''}`}>{(it.disabled && it.reason) || it.hint}</span> : null}
         </span>
         {it.shortcut && !sheet && <span className="rs-kbd">{it.shortcut}</span>}
         {it.items && <Icon name="chevRight" size={14} />}

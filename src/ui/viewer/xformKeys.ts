@@ -9,7 +9,7 @@ export type OpKind = 'move' | 'turn' | 'size';
 export const AXES: Axis[] = ['x', 'y', 'z'];
 export const AXIS_INDEX: Record<Axis, number> = { x: 0, y: 1, z: 2 };
 export const AXIS_VEC: Record<Axis, V3> = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
-export const OP_LABEL: Record<OpKind, string> = { move: 'Move', turn: 'Turn', size: 'Size' };
+export const OP_LABEL: Record<OpKind, string> = { move: 'Move', turn: 'Rotate', size: 'Scale' };
 const DEG = Math.PI / 180;
 
 /** The axis button of the tool bar: Any -> X -> Y -> Z -> Any. */
@@ -100,12 +100,12 @@ export interface OpInfo {
 }
 
 /** The text of the hint chip. Plain words, no jargon. */
-export function hintText(i: OpInfo, twoD = false): string {
+export function hintText(i: OpInfo, twoD = false, sizeAxes = twoD): string {
   const where = i.axis ? `${i.axis.toUpperCase()} axis` : i.kind === 'turn' ? 'around the view' : i.kind === 'move' ? 'any direction' : null;
   const head = [OP_LABEL[i.kind], where, i.typed ? `${i.typed}` + (i.value ? ` (${i.value})` : '') : i.value].filter(Boolean).join(' · ');
-  const keys = i.kind === 'size' && !twoD ? 'type a number · Enter or click: done · Esc: cancel' : 'X Y Z: lock an axis · type a number · Enter or click: done · Esc: cancel';
+  const keys = i.kind === 'size' && !sizeAxes ? 'type a number · Enter or click: done · Esc: cancel' : 'X Y Z: lock an axis · type a number · Enter or click: done · Esc: cancel';
   return `${head}  —  ${i.note ? i.note + ' · ' : ''}${keys}`;
 }
 
-export const wiredNote = (physics: boolean): string => (physics ? 'Driven by Physics: go to the start (time 0) to change where it starts.' : 'This setting is driven by another node. Disconnect the wire in the inspector to set it by hand.');
+export const wiredNote = (physics: boolean): string => (physics ? 'Driven by Physics: go to the start (time 0) to change where it starts.' : 'This wire can\'t take a drag. Take it out in the inspector to set this by hand.');
 export const selectNote = (kind: OpKind): string => `Select an object to ${kind === 'move' ? 'move' : kind === 'turn' ? 'turn' : 'resize'} first`;

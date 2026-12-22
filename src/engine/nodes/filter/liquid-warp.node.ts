@@ -16,7 +16,7 @@ export default defineNode({
     steps: [
       'Wire a picture into Image.',
       'You can also wire a mask into Mask (optional).',
-      'Change Look, Amount and Swirl count in the panel until it looks right. Amount: How far the picture is pushed, as a share of its height.',
+      'Change Look, Amount and Scale in the panel until it looks right. Amount: How far the picture is pushed, as a share of its height.',
       'Use the Image output: wire it into the next effect, or into Output to see the result.',
     ],
     needs: [
@@ -42,8 +42,8 @@ export default defineNode({
       label: 'Look',
     },
     amount: { type: 'number', default: 0.25, min: 0, max: 1.5, step: 0.005, label: 'Amount', hint: 'How far the picture is pushed, as a share of its height.', visibleIf: (p) => p.look === 'custom' },
-    scale: { type: 'number', default: 2, min: 0.3, max: 12, step: 0.05, label: 'Swirl count', hint: 'Low: a few large swirls. High: many small ones.', visibleIf: (p) => p.look === 'custom' },
-    layers: { type: 'number', default: 2, min: 1, max: 4, step: 1, integer: true, label: 'Folds', hint: 'How many times the push is pushed again. 1 = wobble, 3 = marble.', visibleIf: (p) => p.look === 'custom' },
+    scale: { type: 'number', default: 2, min: 0.3, max: 12, step: 0.05, label: 'Scale', aka: ['Swirl count'], hint: 'Low: a few large swirls. High: many small ones.', visibleIf: (p) => p.look === 'custom' },
+    layers: { type: 'number', default: 2, min: 1, max: 4, step: 1, integer: true, label: 'Complexity', aka: ['Folds'], hint: 'How many times the push is pushed again. 1 = wobble, 3 = marble.', visibleIf: (p) => p.look === 'custom' },
     strength: { type: 'number', default: 1, min: 0, max: 3, step: 0.01, label: 'Strength', hint: 'Multiplies the look.' },
     flow: { type: 'number', default: 1, min: 0, max: 6, step: 0.05, label: 'Flow', hint: 'How far the liquid churns during one loop. 0 = frozen.' },
     hue: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Color swirl', hint: 'Shifts the colours along the flow, like oil on water.' },

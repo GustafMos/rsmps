@@ -10,15 +10,16 @@ import { WEBPAGE_LIVE_ONLY, webpageAddress, webpageShort, webpageSource } from '
  */
 export default defineNode({
   id: 'webpage-in',
-  title: 'Web Page',
+  title: 'Browser Source',
   category: 'input',
+  madeFor: ['live'],
   description: 'Shows a web page as a live picture with its sound: a stream alert overlay, a chat box, a clock, any page that moves. A page with a see-through background stays see-through, so you can put it over your camera. Desktop app only. Live preview only.',
-  keywords: ['web page', 'webpage', 'website', 'browser', 'browser source', 'overlay', 'alert', 'alerts', 'stream alerts', 'stream overlay', 'widget', 'chat', 'donation', 'tip', 'ko-fi', 'kofi', 'streamlabs', 'streamelements', 'obs', 'stream', 'streaming', 'html', 'url', 'transparent', 'live'],
+  keywords: ['web page', 'webpage', 'website', 'browser', 'browser source', 'overlay', 'alert', 'alerts', 'stream alerts', 'stream overlay', 'widget', 'chat', 'donation', 'tip', 'streamelements', 'stream', 'streaming', 'html', 'url', 'transparent', 'live'],
   guide: {
     does: 'Shows a web page as a live picture, with its sound. Made for stream alert overlays: the page stays see-through, so you can lay it over your camera.',
     steps: [
-      'Add Web Page and paste the overlay link into URL. The page appears right away (desktop app only).',
-      'Wire Image to a Merge, with your camera below and Web Page on top. A see-through page lets the camera show through.',
+      'Add Browser Source and paste the overlay link into URL. The page appears right away (desktop app only).',
+      'Wire Image to a Merge, with your camera below and Browser Source on top. A see-through page lets the camera show through.',
       'Wire Sound to an Audio Output node, so the alert sounds go to your stream. The page makes no sound on the computer outside RSMPS.',
       'Stuck or blank? Press Reload page. To try an alert, use the "send test alert" button on the site that made the overlay.',
     ],
@@ -88,10 +89,10 @@ export default defineNode({
       return clear();
     }
     if (!host.liveFrame) throw new Error(WEBPAGE_LIVE_ONLY);
-    const frame = await host.liveFrame(source, 0, ctx.time.seconds);
+    const frame = await host.liveFrame(source, 0, ctx.time.liveSeconds);
     if (!frame) return clear(); // the first picture is on its way
     return { image: { kind: 'image', texture: frame.texture, width: frame.width, height: frame.height, unit: ctx.unitFor(frame.width, frame.height) } };
   },
-  // the sound of the page: same kernel as the Webcam's microphone (the host feeds it; see io/webpage.ts)
+  // the sound of the page: same kernel as the Camera In's microphone (the host feeds it; see io/webpage.ts)
   audio: liveInputKernel,
 });

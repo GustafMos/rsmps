@@ -48,7 +48,7 @@ function setup() {
 }
 
 describe('game frames: only what really changed renders', () => {
-  it('a Controller with unchanged values (live, re-rendered every frame) leaves everything downstream cached', async () => {
+  it('a Gamepad with unchanged values (live, re-rendered every frame) leaves everything downstream cached', async () => {
     const t = setup();
     const ctl = t.add('game-controller');
     const score = t.add('score-text', { text: 'Lap {a}' });

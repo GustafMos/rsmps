@@ -22,12 +22,15 @@ Renders an imported 3D model (.glb, self-contained .gltf, or .obj) with the same
 - **Move Y**: Up is positive. Starts at 0. Goes from -20 to 20.
 - **Move Z**: Away from the camera is positive. Starts at 0. Goes from -20 to 20.
 - **Model scale**: Starts at 1. Goes from 0.01 to 20.
+- **Scale X** _(advanced)_: Makes the object longer or shorter along its own X axis (width). Size still scales all of it. Starts at 1. Goes from 0.01 to 100.
+- **Scale Y** _(advanced)_: Makes the object taller or flatter along its own Y axis (height). Starts at 1. Goes from 0.01 to 100.
+- **Scale Z** _(advanced)_: Makes the object deeper or thinner along its own Z axis (depth). Starts at 1. Goes from 0.01 to 100.
 - **Rotate X**: Tilt. Starts at 0 degrees. Goes from -360 to 360.
 - **Rotate Y**: Turn. Starts at 0 degrees. Goes from -360 to 360.
 - **Rotate Z**: Roll. Starts at 0 degrees. Goes from -360 to 360.
-- **Spin X** _(advanced)_: Whole turns per loop, so it loops exactly. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
-- **Spin Y**: Whole turns per loop, so it loops exactly. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
-- **Spin Z** _(advanced)_: Whole turns per loop, so it loops exactly. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
+- **Spin X** _(advanced)_: Turns per loop (whole, so it loops exactly) or per second. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
+- **Spin Y**: Turns per loop (whole, so it loops exactly) or per second. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
+- **Spin Z** _(advanced)_: Turns per loop (whole, so it loops exactly) or per second. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
 - **Spin around** _(advanced)_: Own axes: the object spins about itself however it is tilted, like a tilted record turning on its spindle. Scene's axes: it spins about the upright and level directions of the scene, so a tilted object wobbles round. Choices: The object's own axes; The scene's axes. Starts as The object's own axes.
 - **Pivot X** _(advanced)_: The point the object turns and resizes around, measured from its middle (before scale). 0, 0, 0 = the middle. Changing it here moves Move X / Y / Z too, so the object stays where it is. Starts at 0. Goes from -20 to 20.
 - **Pivot Y** _(advanced)_: Up is positive. A standing object turns on its feet with the pivot at its lowest point. Starts at 0. Goes from -20 to 20.
@@ -66,5 +69,5 @@ Renders an imported 3D model (.glb, self-contained .gltf, or .obj) with the same
 
 - [3D Object](object-3d.md)
 - [3D Modeler](modeler-3d.md)
-- [Lumpy 3D](lumpy-3d.md)
-- [Sculpt 3D](sculpt-3d.md)
+- [Jelly 3D](jelly-3d.md)
+- [Noise Deform 3D](lumpy-3d.md)

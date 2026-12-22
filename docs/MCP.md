@@ -97,9 +97,53 @@ one of them, it ticks that box for you, so you can see exactly what was changed.
 | `build_graph` | Check a graph and make the link (`name`, `project`, `nodes`, `wires`, optional `save_to`) |
 | `edit_graph` | Change a graph or a link: add or remove nodes, set settings, add or remove wires |
 | `check_graph` | Check a graph or link and describe it, without changing anything |
+| `check_model` | Build 3D shapes written as recipes and report their sizes, volumes and the gaps between them, with an optional small picture |
+| `make_scene` | Parts (a recipe and a look each) to a finished 3D graph in one call, with sizes and a picture; rain, pour or jelly if asked |
+| `render_picture` | A PNG of any graph at one or a few times. Only when the server runs on your computer |
 
 A graph is described as nodes with short names and wires like `"clip.image -> tape.image"`. The server only creates
 the wires that are written down: nothing is connected for you behind the scenes.
+
+## A 3D object in one request
+
+"I want goggles with frosted glass, metal arms and water falling on them" is one `make_scene` call:
+
+```json
+{ "parts": { "frame": { "recipe": "...", "look": "black plastic" }, "lenses": { "recipe": "...", "look": "frosted glass" } },
+  "water": "rain" }
+```
+
+Recipes may be in any unit (millimetres, say): the server measures the parts, scales the whole to fit, centres it, sets up
+materials, light and camera, and returns an editable link, the sizes in your units and a picture. Also: `jelly`, `view`
+(`front`, `threeQuarter`, `side`, `top`), `light`, `raytraced`, `picture` (`none`, `quick`, `good`), `save_to`.
+Looks are words ("frosted glass", "chrome", "red plastic"...) or `{ "base": "metal", "color": "#336699", "roughness": 0.4 }`.
+
+Pictures need WebGPU on the computer the server runs on (over stdio). Without it everything else still works. One
+picture is drawn at a time, with a 60 second limit. Of the skies, only the studio can be drawn this way.
+
+## 3D shapes from text
+
+A 3D Modeler can build its shape from a few lines of text, a *recipe* (the language: `handbook` page `recipe`, or
+`rsmps model help`). The assistant tries the parts with `check_model`:
+
+```json
+{ "parts": { "frame": "r = slab (ellipse 52 40) 4 | cut (slab (ellipse 46 34) 8) | at 32 0 0\nr | mirror x | join (pipe 1.6 (path -9,7,0 0,11,0 9,7,0) 10)",
+             "lens": "slab (ellipse 45.6 33.6) 2 | at 32 0 0 | mirror x" },
+  "gaps": [["lens", "frame"]], "preview": "iso" }
+```
+
+and then builds the graph: one 3D Modeler per part, each with its own Material, all wired into one 3D Scene. Recipes use
+scene coordinates, so leave the parts unturned and unscaled:
+
+```json
+{ "nodes": [
+    { "id": "frame", "type": "modeler-3d", "params": { "startShape": "recipe", "recipe": "...", "rotX": 0, "rotY": 0, "objectScale": 1 } },
+    { "id": "lens",  "type": "modeler-3d", "params": { "startShape": "recipe", "recipe": "...", "rotX": 0, "rotY": 0, "objectScale": 1 } },
+    { "id": "metal", "type": "material" }, { "id": "glass", "type": "material" },
+    { "id": "scene", "type": "scene-3d" }, { "id": "out", "type": "image-out" } ],
+  "wires": [ "metal.material -> frame.material", "glass.material -> lens.material",
+             "frame.model -> scene.models", "lens.model -> scene.models", "scene.image -> out.image" ] }
+```
 
 ## Options
 
@@ -115,7 +159,7 @@ If you run the app yourself (`npm run dev`), use `--app-url http://localhost:517
 
 `rsmps mcp --http 8787` serves the same tools at `http://127.0.0.1:8787/mcp` using the MCP "Streamable HTTP"
 transport, in stateless mode: every request is independent, so you can put several copies behind a load balancer.
-Use `--host 0.0.0.0` to listen on all addresses. It never writes files (`save_to` is ignored) and has no
+Use `--host 0.0.0.0` to listen on all addresses. It never reads or writes files (`save_to` is ignored), draws no pictures and has no
 sign-in of its own: put it behind your own HTTPS proxy and access control before exposing it to the internet.
 
 ## For people who add things to the app

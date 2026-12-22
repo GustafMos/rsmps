@@ -22,7 +22,7 @@ describe('liquid template', () => {
 });
 
 describe('sand and water template', () => {
-  it('a cube of sand and a ball of water, joined into one Simulate Materials and drawn through a camera', () => {
+  it('a cube of sand and a ball of water, joined into one Material Solver and drawn through a camera', () => {
     const registry = new Registry();
     registerBuiltins(registry);
     const t = TEMPLATES.find((x) => x.id === 'sand-and-water')!;

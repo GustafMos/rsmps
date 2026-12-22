@@ -1,4 +1,4 @@
-# Depth from Picture
+# Depth from Image
 
 _Composite_
 
@@ -17,7 +17,7 @@ Guesses how far away every part of a picture is from cheap visual cues (lower in
 
 ## In more detail
 
-Guesses how far away every part of a picture is from cheap visual cues (lower in frame is nearer, sharp is nearer, the subject is nearer, haze is farther, motion, brightness, color) and makes a depth map: white = near, black = far. Instant, nothing to download. It is a layered GUESS, not a measurement: good enough to give Picture to Splats, Lens Blur, Depth Slice or Image to 3D relief believable depth from one photo. For depth from a neural model, use AI Depth (optional download, runs on your own GPU).
+Guesses how far away every part of a picture is from cheap visual cues (lower in frame is nearer, sharp is nearer, the subject is nearer, haze is farther, motion, brightness, color) and makes a depth map: white = near, black = far. Instant, nothing to download. It is a layered GUESS, not a measurement: good enough to give Image to Splats, Defocus, Depth Slice or Image to 3D relief believable depth from one photo. For depth from a neural model, use AI Depth (optional download, runs on your own GPU).
 
 ## Settings
 
@@ -48,7 +48,7 @@ Guesses how far away every part of a picture is from cheap visual cues (lower in
 - **Near level** _(advanced)_: Output value of the nearest depth. Move both levels toward each other for a shallower scene. Starts at 1. Goes from 0 to 1.
 - **Far level** _(advanced)_: Output value of the farthest depth. Starts at 0. Goes from 0 to 1.
 - **Invert**: Black = near. A switch, off to start with.
-- **Paint strength**: Paint a Paint Mask and wire it to Nearer paint (white pulls nearer) or Farther paint (white pushes farther). The brush softness of the Paint Mask is the falloff. Applied last. Starts at 0.5. Goes from 0 to 1.
+- **Paint strength**: Paint a Roto Paint and wire it to Nearer paint (white pulls nearer) or Farther paint (white pushes farther). The brush softness of the Roto Paint is the falloff. Applied last. Starts at 0.5. Goes from 0 to 1.
 - **Stabilize** _(advanced)_: Stretches the depth to the full range using a range measured once at the moment below, so it never flickers. Off = fixed ranges (also flicker-free). A switch, off to start with.
 - **Analyze at** _(advanced)_: Moment used for the frozen measurements (Stabilize, and the automatic subject colors on moving pictures). Starts at 0 seconds. Goes from 0 to 3600.
 
@@ -69,5 +69,11 @@ Guesses how far away every part of a picture is from cheap visual cues (lower in
 ## Connect next
 
 - [AI Depth](depth-ai.md)
-- [Depth Convert](depth-convert.md)
+- [Depth Remap](depth-convert.md)
 - [Depth Slice](depth-slice.md)
+
+## See it working
+
+These templates use it. Open one and press play.
+
+- **Glow on the undersides** (template): Your picture with a glow only on the parts that face down, like the bottoms of objects. Pick Up, Left or Right on the Facing Mask.

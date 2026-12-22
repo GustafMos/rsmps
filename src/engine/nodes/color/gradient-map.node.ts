@@ -12,7 +12,7 @@ export default defineNode({
     steps: [
       'Wire a picture into Image.',
       `To fill a brightness range with a picture instead of a color, drag a wire onto the dot at the left of that color's row. Up to ${STOP_PICTURE_MAX} colors can be pictures.`,
-      'Change Gradient, Hard steps and Reverse in the panel until it looks right. Gradient: Dark to light.',
+      'Change Gradient, Posterize and Reverse in the panel until it looks right. Gradient: Dark to light.',
       'Use the Image output: wire it into the next effect, or into Output to see the result.',
     ],
     needs: [
@@ -37,7 +37,7 @@ export default defineNode({
       hint: `Dark to light. Wire a picture into the dot on a color's row to show it in that brightness range instead of the color (up to ${STOP_PICTURE_MAX}).`,
       stopSockets: STOP_SOCKETS,
     },
-    stepped: { type: 'bool', default: false, label: 'Hard steps' },
+    stepped: { type: 'bool', default: false, label: 'Posterize', aka: ['Hard steps'] },
     reverse: { type: 'bool', default: false, label: 'Reverse' },
     blend: { ...BLEND_THROUGH_PARAM, visibleIf: (p) => p.stepped === false },
     pictureFit: { ...PICTURE_FIT_PARAM },

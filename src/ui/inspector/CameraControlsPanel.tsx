@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useDevices } from '../components/DeviceField';
-import { useApp } from '../store/context';
+import { useApp, usePlayer } from '../store/context';
 import type { NodeInstance } from '../../engine/types';
 import { cameraSource, parseCameraExtra } from '../../engine/lib/live-source';
 import { fromUnit, hasTorch, modesOf, rangeOf, toUnit, type Range } from '../../io/camera-controls';
@@ -31,19 +31,20 @@ function Slider({ label, value, min, max, step, text, disabled, onChange }: { la
 }
 
 /**
- * Inspector section of Webcam: the camera's own controls (zoom, torch, focus, exposure, white balance, ...), shown only for what the
+ * Inspector section of Camera In: the camera's own controls (zoom, torch, focus, exposure, white balance, ...), shown only for what the
  * open camera reports it can do. Everything is written to the node's params, so it is saved with the project; Zoom, Exposure comp.,
  * Focus distance and Colour temperature are also wireable params of the node (a slider whose value is wired is greyed out).
  */
 export function CameraControlsPanel({ node, wired }: { node: NodeInstance; wired: ReadonlySet<string> }) {
   const { io, ed } = useApp();
+  const playing = usePlayer((s) => s.playing);
   const [info, setInfo] = useState<CameraInfo>(EMPTY);
   const sourceText = JSON.stringify(cameraSource(node.params));
   useEffect(() => {
     const read = () => setInfo(io.devices.cameraInfo(JSON.parse(sourceText)));
     read();
     const t = setInterval(read, 1000);
-    io.devices.viewCamera(JSON.parse(sourceText)); // under Role Automatic the Webcam being looked at is the main camera
+    io.devices.viewCamera(JSON.parse(sourceText)); // under Role Automatic the Camera In being looked at is the main camera
     return () => {
       clearInterval(t);
       io.devices.viewCamera(null);
@@ -149,8 +150,13 @@ export function CameraControlsPanel({ node, wired }: { node: NodeInstance; wired
     <div className="rs-insp__sec" data-camera-controls>
       <div className="rs-caps">Camera</div>
       <p className="rs-insp__hint" data-camera-status role="status">
-        {info.turnLine ? info.turnLine : info.open ? `Using ${camName || (sideWord ? `the ${sideWord} camera` : 'the default camera')} · zoom ${fmt(zoomNow)}x${w && h ? ` · ${w} × ${h}` : ''}` : 'The camera is not open right now.'}
+        {info.turnLine ? info.turnLine : info.open ? `Using ${camName || (sideWord ? `the ${sideWord} camera` : 'the default camera')} · zoom ${fmt(zoomNow)}x${w && h ? ` · ${w} × ${h}` : ''}` : 'The camera starts when you press Play (Space).'}
       </p>
+      {!info.open && !info.turnLine && !info.error && !playing && (
+        <div className="rs-insp__actions">
+          <button className="rs-btn rs-btn--primary" style={{ minHeight: 40 }} data-camera-start onClick={() => io.player.play()}>Start camera</button>
+        </div>
+      )}
       {info.canRefresh && (
         <div className="rs-insp__actions">
           <button className="rs-btn" onClick={() => io.devices.refreshCamera(JSON.parse(sourceText))}>Refresh now</button>

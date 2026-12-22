@@ -2,7 +2,7 @@
  * Orbit view, the pure parts: the viewer's own "work camera" that lets you turn around a 3D picture without touching the project.
  *
  *  - `withWorkCamera` makes the graph the viewer shows: a COPY in which every 3D node upstream of the viewed node looks through the work
- *    camera. It does it with real wires: a hidden Work Camera node (engine/nodes/generate/work-camera.node.ts) is put in front of each
+ *    camera. It does it with real wires: a hidden Viewport Camera node (engine/nodes/generate/work-camera.node.ts) is put in front of each
  *    camera input, so a node still knows only what is wired into it. Nothing else (export, Render queue, saved file) ever sees the copy.
  *  - `orbitBy` / `panBy` / `zoomBy` move a CameraValue the way a mouse or fingers ask.
  *  - `viewAsSceneCamera` turns the work camera into real nodes (a 3D Camera) in one edit.
@@ -23,19 +23,28 @@ type Reg = Pick<Registry, 'get'>;
 /** The camera a fresh Orbit view starts from when there is no scene camera to copy. */
 export const DEFAULT_WORK_CAMERA: CameraValue = { kind: 'camera', projection: 'perspective', fov: 40, orthoSize: 2.8, position: orbitPosition([0, 0, 0], 4.5, 0, 15), target: [0, 0, 0], roll: 0, shift: [0, 0] };
 
-/** Only the fields that say where the camera looks from and how: what the Work Camera node takes. */
+/** Only the fields that say where the camera looks from and how: what the Viewport Camera node takes. */
 export function viewFields(cam: CameraValue): Partial<CameraValue> {
   const out: Record<string, unknown> = {};
   for (const k of VIEW_FIELDS) out[k] = cam[k];
   return out as Partial<CameraValue>;
 }
 
-/** Can this node type take a camera? (a 3D node: an input named camera that carries a camera, and it does not pass a camera on itself) */
+/**
+ * The input that says where a node is looked at from: `view` when it has one (Freeze into Points, whose `camera` is the camera that filmed
+ * the picture and must not move), else `camera`, else none.
+ */
+export function cameraPortOf(def: { inputs: unknown } | null | undefined): 'view' | 'camera' | null {
+  const inputs = def?.inputs as Record<string, { type: string }> | undefined;
+  if (inputs?.view?.type === 'camera') return 'view';
+  return inputs?.camera?.type === 'camera' ? 'camera' : null;
+}
+
+/** Can this node type take a camera? (a 3D node: an input that carries a camera, and it does not pass a camera on itself) */
 function takesCamera(registry: Reg, node: NodeInstance): boolean {
   const def = defOf(registry, node);
   if (!def) return false;
-  const inp = (def.inputs as Record<string, { type: string }>).camera;
-  if (!inp || inp.type !== 'camera') return false;
+  if (!cameraPortOf(def)) return false;
   return !Object.values(def.outputs as Record<string, { type: string }>).some((o) => o.type === 'camera');
 }
 
@@ -134,15 +143,27 @@ interface Level {
   edges: Edge[];
 }
 
-/** Ids of the nodes upstream of `seeds` (the seeds included) on one level. */
-function upstreamOf(edges: readonly Edge[], seeds: readonly string[]): Set<string> {
+/** Output types that are not a picture: a part that reaches the view only through these draws nothing the view shows (a 3D Scene draws its parts with its own camera). */
+const NOT_PICTURE = new Set([...SCENE_TYPES, 'points']);
+
+/**
+ * Ids of the nodes whose PICTURE reaches `seeds` (the seeds included) on one level: upstream, but only along wires that carry a picture.
+ * A 3D part wired into a 3D Scene by its `3D Model` is not in the set, so Orbit view leaves its camera alone and it is served from cache.
+ */
+function upstreamOf(edges: readonly Edge[], seeds: readonly string[], nodes: readonly NodeInstance[], registry: Reg): Set<string> {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
   const seen = new Set<string>();
   const todo = [...seeds];
   while (todo.length) {
     const id = todo.pop()!;
     if (seen.has(id)) continue;
     seen.add(id);
-    for (const e of edges) if (e.to.node === id && e.from.node !== GROUP_IN) todo.push(e.from.node);
+    for (const e of edges) {
+      if (e.to.node !== id || e.from.node === GROUP_IN) continue;
+      const out = (defOf(registry, byId.get(e.from.node))?.outputs as Record<string, { type: string }> | undefined)?.[e.from.port];
+      if (out && NOT_PICTURE.has(out.type)) continue;
+      todo.push(e.from.node);
+    }
   }
   return seen;
 }
@@ -168,8 +189,10 @@ function rewriteLevel(level: Level, up: ReadonlySet<string>, cam: Partial<Camera
       // a group that takes no camera of its own: the 3D nodes inside it that feed its outputs get the work camera
       const d = groupData(n);
       const inner = { nodes: d.nodes, edges: d.edges };
-      const feeding = d.edges.filter((e) => e.to.node === GROUP_OUT).map((e) => e.from.node);
-      const next = rewriteLevel(inner, upstreamOf(d.edges, feeding), cam, registry, [...path, n.id], found, idOf, scope);
+      // only the outputs of the group that carry a picture (a group that hands on a 3D Model keeps its parts' own cameras)
+      const picture = new Set(d.outputs.filter((o) => !NOT_PICTURE.has(o.type)).map((o) => o.id));
+      const feeding = d.edges.filter((e) => e.to.node === GROUP_OUT && picture.has(e.to.port)).map((e) => e.from.node);
+      const next = rewriteLevel(inner, upstreamOf(d.edges, feeding, d.nodes, registry), cam, registry, [...path, n.id], found, idOf, scope);
       if (next.nodes !== inner.nodes || next.edges !== inner.edges) {
         if (nodes === level.nodes) nodes = [...nodes];
         nodes[nodes.indexOf(n)] = { ...n, params: { ...n.params, nodes: next.nodes, edges: next.edges } };
@@ -178,7 +201,8 @@ function rewriteLevel(level: Level, up: ReadonlySet<string>, cam: Partial<Camera
     }
     if (!takesCamera(registry, n) || !inScope(scope, path, n.id)) continue;
     found.push({ path, id: n.id });
-    const wired = edges.find((e) => e.to.node === n.id && e.to.port === 'camera');
+    const port = cameraPortOf(defOf(registry, n))!;
+    const wired = edges.find((e) => e.to.node === n.id && e.to.port === port);
     if (wired) {
       // between the source and this node: the source keeps its light and floor, the work camera only replaces where it looks from
       const id = fresh();
@@ -190,7 +214,7 @@ function rewriteLevel(level: Level, up: ReadonlySet<string>, cam: Partial<Camera
         shared = fresh();
         add.push(work(shared, n));
       }
-      edges = [...edges, { id: `${ID_PREFIX}e~${idOf(n)}`, from: { node: shared, port: 'camera' }, to: { node: n.id, port: 'camera' } }];
+      edges = [...edges, { id: `${ID_PREFIX}e~${idOf(n)}`, from: { node: shared, port: 'camera' }, to: { node: n.id, port } }];
     }
   }
   void idOf;
@@ -198,7 +222,8 @@ function rewriteLevel(level: Level, up: ReadonlySet<string>, cam: Partial<Camera
 }
 
 /**
- * The graph the viewer shows while Orbit view is on: a copy in which every 3D node upstream of `viewed` looks through `cam`.
+ * The graph the viewer shows while Orbit view is on: a copy in which every 3D node whose picture reaches `viewed` looks through `cam`
+ * (a part that only hands its 3D Model to a 3D Scene keeps its own camera: the scene draws it).
  * `viewed` may be a path into a group (`g1/n3`): the level it lives on is covered, and so are the groups upstream of it on that level.
  * Pure: `graph` is not changed. Returns `graph` itself when nothing is overridden.
  */
@@ -210,7 +235,7 @@ export function withWorkCamera(graph: GraphDoc, viewed: string | null, cam: Came
   const go = (level: Level, depth: number, path: string[]): Level => {
     if (depth === parts.length - 1) {
       if (!level.nodes.some((n) => n.id === parts[depth])) return level;
-      return rewriteLevel(level, upstreamOf(level.edges, [parts[depth]]), view, registry, path, found, seq, scope);
+      return rewriteLevel(level, upstreamOf(level.edges, [parts[depth]], level.nodes, registry), view, registry, path, found, seq, scope);
     }
     const g = level.nodes.find((n) => n.id === parts[depth] && n.type === GROUP_TYPE);
     if (!g) return level;
@@ -332,7 +357,7 @@ export function viewAsSceneCamera(level: GraphDoc, registry: Registry, targets: 
   for (const id of targets) {
     const n = g.nodes.find((x) => x.id === id);
     if (!n) continue;
-    const wire = g.edges.find((e) => e.to.node === id && e.to.port === 'camera');
+    const wire = g.edges.find((e) => e.to.node === id && e.to.port === (cameraPortOf(defOf(registry, n)) ?? 'camera'));
     if (!wire) bare.push(n);
     else if (g.nodes.find((x) => x.id === wire.from.node)?.type === 'camera') move.add(wire.from.node);
     else other++;
@@ -343,7 +368,7 @@ export function viewAsSceneCamera(level: GraphDoc, registry: Registry, targets: 
     const at = { x: Math.min(...bare.map((n) => n.x)) - 260, y: Math.round(bare.reduce((s, n) => s + n.y, 0) / bare.length) };
     const made = addNode(g, registry as never, 'camera', at, params);
     g = made.graph;
-    for (const n of bare) g = connect(g, registry as never, { node: made.node.id, port: 'camera' }, { node: n.id, port: 'camera' });
+    for (const n of bare) g = connect(g, registry as never, { node: made.node.id, port: 'camera' }, { node: n.id, port: cameraPortOf(defOf(registry, n)) ?? 'camera' });
     added = true;
   }
   const parts: string[] = [];

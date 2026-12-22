@@ -6,6 +6,9 @@ import { Registry } from '../engine/define';
 import { Engine } from '../engine/engine';
 import { Gpu, createBrowserDevice } from '../engine/gpu/gpu';
 import { batchCount } from '../engine/graph';
+import { audioRow } from './export-codecs';
+import { encodeAudioOwn } from './own-export';
+import { totalFramesOf } from './util';
 import { registerBuiltins } from '../engine/nodes';
 import type { Io, CreateIo } from './api';
 import { assetIdsOf } from './asset-ids';
@@ -22,6 +25,7 @@ import { BAKE_OWNER, ProcessRuntime } from './processes';
 import type { CacheQuality } from './pixel-codec';
 import { GpuRecovery, GpuWatch } from './gpu-watch';
 import { EvalGate } from './gate';
+import type { EvalRequest } from '../engine/engine';
 import { Library } from './library';
 import { cameraPermission, listVideoInputs, onVideoDevicesChanged } from './live';
 import { renameCamera } from './camera-catalogue';
@@ -34,6 +38,8 @@ import { processParamsPatch } from '../engine/process';
 import { ProjectStoreImpl } from './projects';
 import { PhoneLink } from './phone';
 import { CrowdService } from './crowd';
+import { DesktopBuiltInRelay } from './builtin-relay';
+import { WallService } from './wall';
 import { DeviceSensors, THIS_DEVICE } from './device-sensors';
 import { PhoneAudioRouter } from './phone-audio';
 import { ScreenCaptures } from './screen-capture';
@@ -47,6 +53,7 @@ import { SignalRouter } from './signals';
 import { readGameControl } from './game-input';
 import { ScanImpl } from './scan';
 import { installDepthAi } from './depth-ai';
+import { installNedoWeights } from './nedo-weights';
 import { installFaceDetect } from './face-detect';
 import { installBodyPose } from './body-pose';
 import { installAnimalPose } from './animal-pose';
@@ -79,7 +86,7 @@ export const createIo: CreateIo = async () => {
   router.live = (id, name) => audio.signal(id, name);
   router.game = readGameControl;
   library.signals = router;
-  // Picture to sound: drawings published by Outlines to Sound go to the audio engine (and are kept per frame during an export)
+  // Picture to sound: drawings published by Outlines to Audio go to the audio engine (and are kept per frame during an export)
   const paths = new PathRouter();
   paths.live = (id, path) => audio.setPath(id, path);
   library.paths = paths;
@@ -92,7 +99,7 @@ export const createIo: CreateIo = async () => {
   const screenAudio = new ScreenAudioRouter((id, stream) => audio.setLiveStream(id, stream), (captureId) => screens.source(captureId)?.stream ?? null);
   screens.subscribe(() => screenAudio.refresh());
   library.live.screen = screens;
-  // Web Page nodes (desktop app only): the pages the app draws off screen, and their sound into the audio engine
+  // Browser Source nodes (desktop app only): the pages the app draws off screen, and their sound into the audio engine
   const webPages = isDesktop() ? new WebPages() : null;
   const webPageAudio = webPages ? new WebPageAudioRouter((id, stream) => audio.setLiveStream(id, stream), webPages) : null;
   if (webPages) {
@@ -198,7 +205,8 @@ export const createIo: CreateIo = async () => {
   const phone = new PhoneLink(desktop);
   await phone.init();
   library.live.phone = phone;
-  const crowd = new CrowdService();
+  const crowd = new CrowdService(desktop ? new DesktopBuiltInRelay(desktop) : undefined);
+  const wall = new WallService(crowd);
   library.live.crowd = crowd as never;
   // The motion sensors of this very device answer under a reserved session name. Reading one of its channels is what switches the
   // sensors on (and they switch off again a few seconds after the last read), so they only run while a node uses them.
@@ -207,6 +215,7 @@ export const createIo: CreateIo = async () => {
     if (token === THIS_DEVICE) sensors.demand();
     return phone.motion.signal(token, name);
   };
+  router.wall = (room, name) => wall.touchSignal(room, name);
   phone.onStream((token, stream) => phoneAudio.setStream(token, stream));
   const recording = new RecordingController(audio, player, library);
   const liveRecorder = new LiveRecordController({ live: library.live, add: (files) => library.add(files) });
@@ -230,16 +239,18 @@ export const createIo: CreateIo = async () => {
   // Process mode: one scheduler for every long job (bake, clip analysis...). Bake is a thin layer over it.
   const processes = new ProcessRuntime({ engine, gpu, registry, gate, library, player, governor, activeProject: () => projects.activeId() });
   library.liveProcess = (id) => processes.live(id);
+  library.refineAllowed = () => !player.isPlaying; // a raytraced picture waits for playback to stop, so playback keeps its frame rate
   library.splatTrain = createSplatTrainHost() ?? undefined; // desktop app only: Splat from Video's COLMAP + Brush pipeline
-  library.cameraTrack = createCameraTrackHost() ?? undefined; // desktop app only: Track Camera's COLMAP pipeline
+  library.cameraTrack = createCameraTrackHost() ?? undefined; // desktop app only: Camera Tracker's COLMAP pipeline
   exporter.setProcesses(processes); // the export gate
-  installDepthAi(); // AI Depth jobs find their model runtime here (nothing is loaded or downloaded until a job asks)
+  installDepthAi(() => gpu.device); // AI Depth jobs find their model runtime here (nothing is loaded or downloaded until a job asks)
+  installNedoWeights(); // Detailed cloth finds its weights here (nothing is loaded or downloaded until a cloth asks)
   installFaceCapture(); // Face Capture likewise (same package and WebAssembly as Body Pose, its own small model file)
   installBodyPose(); // Body Pose finds its model runtime here (the model file ships with the app; nothing loads until a node asks)
-  installFindObjects(); // Find Objects: boxes and outlines, both models ship with the app and load on first use (nothing loads here)
+  installFindObjects(); // Object Detection: boxes and outlines, both models ship with the app and load on first use (nothing loads here)
   installAnimalPose(); // Animal Pose finds its two small models here (they ship with the app; nothing loads until a node asks)
   installPersonMask(); // Person Mask finds its model runtime here (model file ships with the app; nothing loads until a node asks)
-  installFaceDetect(); // Detect Faces finds its model runtime here (the small model ships with the app; nothing loads until a node asks)
+  installFaceDetect(); // Face Tracker finds its model runtime here (the small model ships with the app; nothing loads until a node asks)
   installAiMaskAi(() => engine.clear()); // the AI Mask node finds its model runtime here (nothing is loaded or downloaded until it is used)
   installStyleAi(); // AI Style Transfer jobs find their model runtime here (nothing is loaded or downloaded until a job asks)
   installDatamosh(); // Codec Datamosh jobs find the browser's video encoder and decoder here (nothing is created until a job asks)
@@ -329,6 +340,7 @@ export const createIo: CreateIo = async () => {
     },
     phone,
     crowd,
+    wall,
     sensors,
     liveRecorder,
     screen: screens,
@@ -400,9 +412,15 @@ export const createIo: CreateIo = async () => {
       listDevices: (kind) => audio.listDevices(kind),
       onDevicesChanged: (l) => audio.onDevicesChanged(l),
       sendNote: (id, n, v, on) => audio.sendNote(id, n, v, on),
+      renderLoop: async (graph) => {
+        const duration = totalFramesOf(graph.project) / graph.project.fps;
+        const pcm = await audio.renderOffline(graph, registry, (id) => library.assetAudio(id), { duration, loop: graph.project.loop });
+        if (!pcm?.channels[0]?.length) return null;
+        return new Blob(encodeAudioOwn(audioRow('wav')!, pcm) as BlobPart[], { type: 'audio/wav' });
+      },
     },
     async evaluate(graph, node, opts = {}) {
-      const res = await gate.evaluate({
+      const req: EvalRequest = {
         graph,
         node,
         port: opts.port,
@@ -410,8 +428,16 @@ export const createIo: CreateIo = async () => {
         item: opts.item ?? 0,
         itemCount: batchCount(graph, registry),
         proxy: opts.proxy ?? 1,
-        quality: 'preview',
-      });
+        quality: opts.quality ?? 'preview',
+        canvas: opts.canvas,
+      };
+      if (!opts.use) return (await gate.evaluate(req)).value;
+      const res = await gate.evaluateHeld(req);
+      try {
+        await opts.use(res.value);
+      } finally {
+        gate.drop(res);
+      }
       return res.value;
     },
   };

@@ -42,5 +42,5 @@ Reads numbers from one region: center position, size, score, id and how many reg
 
 ## Connect next
 
-- [Track](track.md)
-- [Detect Blobs](detect-blobs.md)
+- [Tracker](track.md)
+- [Blob Tracker](detect-blobs.md)

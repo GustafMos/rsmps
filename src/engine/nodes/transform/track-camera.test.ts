@@ -1,5 +1,5 @@
 /**
- * Track Camera (`track-camera`). Always: stand-in, readable failures (web build / missing add-on), the whole process with a fake desktop host
+ * Camera Tracker (`track-camera`). Always: stand-in, readable failures (web build / missing add-on), the whole process with a fake desktop host
  * (frames sent at the right size and spacing, the result stored, the line on the node, a camera that moves with time and carries the floor, the
  * dots over the footage), and that Adjust / Show track points never need a new track.
  * The real COLMAP run on a synthetic clip with known cameras is src/engine/lib/camera-track-e2e.test.ts (opt-in).
@@ -14,7 +14,7 @@ import { arcModel } from '../../lib/camera-track-testutil';
 import { withProcessResult } from '../../process';
 import { harness } from '../../testing';
 import { longClipNote, trackPlan } from './track-camera.node';
-import type { CameraTrackHost, CameraValue, GraphDoc, Host, ImageValue } from '../../types';
+import type { CameraTrackHost, CameraValue, GraphDoc, Host, ImageValue, PointsValue } from '../../types';
 
 /** A clip of grey frames (one per project frame). */
 function clipNode(id: string, n: number, w: number, h: number) {
@@ -65,11 +65,11 @@ const fakeHost = (log: { sizes: { width: number; height: number }[]; settings?: 
   },
 });
 
-describe('Track Camera', () => {
+describe('Camera Tracker', () => {
   it('needs the desktop app; until tracked the clip passes through and says what to do', async () => {
     const { t, rt, g, node, clip } = await setup(24, 12);
     const def = t.registry.get('track-camera')!;
-    expect(def.title).toBe('Track Camera');
+    expect(def.title).toBe('Camera Tracker');
     expect(def.category).toBe('transform');
     expect(def.requires).toEqual(['desktop']);
     expect(def.summary!(t.registry.get('track-camera')!.params as never, new Set())).toBe('Wire a clip, then press Track');
@@ -81,7 +81,31 @@ describe('Track Camera', () => {
     expect(await t.diff(out.value as ImageValue, src.value as ImageValue)).toBe(0);
     const cam = await t.engine.evaluate({ graph: g, node, port: 'camera', seconds: 0.5 });
     expect(cam.value).toBeNull();
+    const room = await t.engine.evaluate({ graph: g, node, port: 'points', seconds: 0.5 });
+    expect(room.value).toBeNull();
     await expect(rt.run(g, node)).rejects.toThrow(/desktop app/);
+  });
+
+  it('Room points: the tracked spots as points, with Adjust applied, the same places on every frame', async () => {
+    const log = { sizes: [] as { width: number; height: number }[] };
+    const { t, rt, g, node } = await setup(24, 12, fakeHost(log), { w: 160, h: 120 });
+    const result = await rt.run(g, node);
+    const done = withProcessResult(g, t.registry, node, result);
+    const at = async (gr: GraphDoc, s: number) => (await t.engine.evaluate({ graph: gr, node, port: 'points', seconds: s })).value as PointsValue;
+    const p0 = await at(done, 0);
+    const p1 = await at(done, 1.5);
+    expect(p0.kind).toBe('points');
+    expect(p0.count).toBeGreaterThan(30);
+    expect(p0.count).toBeLessThanOrEqual(250);
+    expect(Array.from(p1.P)).toEqual(Array.from(p0.P)); // stuck to the room
+    const cd = p0.attrs.Cd.data;
+    const alphas = new Set(Array.from({ length: p0.count }, (_, i) => cd[i * 4 + 3]));
+    expect([...alphas].every((a) => Math.fround(a) === Math.fround(1) || Math.fround(a) === Math.fround(0.35))).toBe(true);
+    expect(alphas.has(1)).toBe(true);
+    // Adjust moves them: Scale 2 doubles the distance from the middle of the floor
+    const scaled = await at(withParams(done, node, { scale: 2 }), 0);
+    expect(scaled.P[0]).toBeCloseTo(p0.P[0] * 2, 4);
+    expect(scaled.P[2]).toBeCloseTo(p0.P[2] * 2, 4);
   });
 
   it('hides its advanced settings in one group and keeps Adjust in another', () => {
@@ -93,7 +117,7 @@ describe('Track Camera', () => {
       expect((def.params.maxSide as { default: number }).default).toBe(1280);
       expect((def.params.showPoints as { default: boolean }).default).toBe(true);
       expect(def.guide?.seeAlso).toEqual(['splat-train', 'object-3d']);
-      for (const k of ['camera track', 'match move', 'matchmove', 'solve', 'colmap', 'vfx', 'blender', 'tracker']) expect(def.keywords).toContain(k);
+      for (const k of ['camera track', 'match move', 'matchmove', 'solve', 'vfx', 'tracker']) expect(def.keywords).toContain(k);
     });
   });
 

@@ -5,9 +5,10 @@ import { renderPictureSplats, type DepthEncoding, type DepthGuess } from '../../
 import { viewSetup } from '../../lib/splat-math';
 import { PIVOT_PARAMS } from '../../lib/gen-3d';
 import { SPLAT_XFORM, viewIntoObject } from '../../lib/splat-scene';
+import { spinPhase } from '../../lib/gen-common';
 
 /**
- * Picture to Splats: a picture (and optionally its depth) becomes a cloud of Gaussian splats ON THE GPU, one splat per sampled pixel of
+ * Image to Splats: a picture (and optionally its depth) becomes a cloud of Gaussian splats ON THE GPU, one splat per sampled pixel of
  * a grid, and is drawn from any camera: soft, painterly 2.5D parallax. Nothing is read back and nothing is sorted: the vertex shader turns
  * the instance index into a grid cell, unprojects the cell through the capture camera with its depth and builds the splat's covariance from
  * the neighbouring depths (flat along the estimated surface normal, as wide as the cell's footprint, so the capture view has no holes).
@@ -16,21 +17,21 @@ import { SPLAT_XFORM, viewIntoObject } from '../../lib/splat-scene';
  */
 export default defineNode({
   id: 'image-to-splats',
-  title: 'Picture to Splats',
+  title: 'Image to Splats',
   category: 'generate',
   description:
-    'Turns a picture into soft 3D splats and lets you move a camera around it: quick 2.5D parallax from any photo, video frame or 3D render. Wire a depth picture (Depth from Picture, an AI depth map, or the Depth output of 3D Object / SDF 3D / Image to 3D) for real relief; without one the depth is a labeled GUESS (a flat card, brightness, or a center bulge). Splats are generated on the GPU, one per sampled pixel, so video works every frame. Depth jumps stretch splats into ragged smears: Edge break drops or shrinks them.',
+    'Turns a picture into soft 3D splats and lets you move a camera around it: quick 2.5D parallax from any photo, video frame or 3D render. Wire a depth picture (Depth from Image, an AI depth map, or the Depth output of 3D Object / SDF 3D / Image to 3D) for real relief; without one the depth is a labeled GUESS (a flat card, brightness, or a center bulge). Splats are generated on the GPU, one per sampled pixel, so video works every frame. Depth jumps stretch splats into ragged smears: Edge break drops or shrinks them.',
   guide: {
     does: 'Turns a picture (and its depth) into a 3D object made of soft splats, so a camera can move around it. It moves, turns and resizes like a 3D Object.',
     steps: [
       'Wire your picture into Picture. For real relief also wire a depth picture into Depth.',
-      'Wire a Camera to look around it, or drag it in the viewer: Move, Turn and Size work exactly as on a 3D Object. Use Pivot to turn it about another spot.',
+      'Wire a Camera to look around it, or drag it in the viewer: Move, Rotate and Scale work exactly as on a 3D Object. Use Pivot to turn it about another spot.',
       'To see it in your room, open its Camera section and press Show in AR.',
     ],
     needs: [{ input: 'image', hint: 'Wire the picture to turn into splats.' }],
     seeAlso: ['splat-3d', 'depth-estimate', 'camera'],
   },
-  keywords: ['depth', '2.5d', 'parallax', 'point cloud', 'quick splat', 'splat', 'gaussian', 'depth map', 'photo to 3d', 'ken burns', 'dolly', 'camera move', 'z depth', 'relief', 'midas', 'depth anything'],
+  keywords: ['depth', '2.5d', 'parallax', 'point cloud', 'quick splat', 'splat', 'gaussian', 'depth map', 'photo to 3d', 'ken burns', 'dolly', 'camera move', 'z depth', 'relief', 'midas', 'depth anything', 'Picture to Splats'],
   inputs: {
     image: { type: 'image', required: true, label: 'Picture' },
     depth: { type: 'image', label: 'Depth' },
@@ -76,7 +77,7 @@ export default defineNode({
       default: 'bulge',
       label: 'Guess depth',
       group: 'Depth',
-      hint: 'Used when no Depth is wired. Only used when no Depth picture is wired. A GUESS, not a measurement (add Depth from Picture for a better one): a flat card, brightness (bright = near), a dome bulging at the center, or both. Wire a real depth map for believable results.',
+      hint: 'Used when no Depth is wired. Only used when no Depth picture is wired. A GUESS, not a measurement (add Depth from Image for a better one): a flat card, brightness (bright = near), a dome bulging at the center, or both. Wire a real depth map for believable results.',
       options: [
         { value: 'flat', label: 'Flat card' },
         { value: 'luminance', label: 'Brightness' },
@@ -112,7 +113,7 @@ export default defineNode({
     ...PIVOT_PARAMS,
     background: { type: 'color', default: [0, 0, 0, 0], label: 'Background', perPixel: true, group: 'Output', hint: 'Color behind the splats. Fully transparent by default. Wire a picture to paint it pixel by pixel.' },
   },
-  summary: (p, wired) => `${p.density} wide · ${wired?.has('depth') ? (p.depthEncoding === 'scene' ? 'depth from 3D' : 'depth wired') : `No depth wired: showing a ${p.guess === 'flat' ? 'flat' : p.guess === 'bulge' ? 'center bulge' : p.guess === 'luminance' ? 'brightness' : 'brightness bulge'} guess. Add Depth from Picture.`}`,
+  summary: (p, wired) => `${p.density} wide · ${wired?.has('depth') ? (p.depthEncoding === 'scene' ? 'depth from 3D' : 'depth wired') : `No depth wired: showing a ${p.guess === 'flat' ? 'flat' : p.guess === 'bulge' ? 'center bulge' : p.guess === 'luminance' ? 'brightness' : 'brightness bulge'} guess. Add Depth from Image.`}`,
   async render(ctx) {
     const p = ctx.params;
     const img = ctx.in.image;
@@ -126,7 +127,7 @@ export default defineNode({
     const captureCam = ctx.in.captureCamera ?? virtual;
     const viewCam = ctx.in.camera ?? captureCam;
     // the object's place (Move, Rotate, Object scale, Pivot) carries the view through its inverse: the picture's splats themselves stay where the capture put them
-    const obj = viewIntoObject(viewSetup(viewCam, W, H), p, p.spinX !== 0 || p.spinY !== 0 || p.spinZ !== 0 ? ctx.time.phase : 0);
+    const obj = viewIntoObject(viewSetup(viewCam, W, H), p, p.spinX !== 0 || p.spinY !== 0 || p.spinZ !== 0 ? spinPhase(ctx.time, p) : 0);
     // a wired picture is laid behind the finished splats in one more pass (the renderer itself only takes one flat color)
     const bgWired = wiredColor(ctx, 'background');
     const r = await renderPictureSplats({

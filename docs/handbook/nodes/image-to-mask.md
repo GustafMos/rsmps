@@ -32,3 +32,10 @@ Use one channel of an image (brightness, alpha, red, green or blue) as a mask.
 - [Alpha to Mask](alpha-to-mask.md)
 - [Cutout](cutout.md)
 - [Set Alpha](set-alpha.md)
+
+## See it working
+
+These templates use it. Open one and press play.
+
+- **Melting Sun** (template): A glowing sun drips and melts into a warm, fading trail. Loops exactly. Swap the sun for your own picture.
+- **Frozen in space** (template): A cube glides across a 3D room filmed by a slowly moving camera and leaves cube statues standing in the room behind it. Press play, then swap the cube for your own video.

@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { clockOf } from '../../engine/lib/clock';
+import { loopPhase } from '../lib/keying';
 import { FloatingPanel } from './FloatingPanel';
 import type { CurveKey, CurveValue } from '../../engine/types';
 import {
@@ -19,6 +21,7 @@ import {
   setHandles,
   setInterp,
 } from '../../engine/lib/util-curve';
+import { axisTicks, curveLoops, HUE_STOPS, snapInput, type CurveAxis } from './curveAxis';
 import { Icon } from './Icon';
 import { MenuPopup, type MenuItem } from './Menu';
 import { NumberField } from './NumberField';
@@ -55,17 +58,20 @@ function fitView(c: CurveValue, loop: boolean, min?: number, max?: number): View
 }
 
 /** Full curve editor: keys, bezier handles, presets, playhead. Opens as a movable, resizable panel. */
-export function CurveEditor({ title, curve, min, max, onChange, onClose }: {
+export function CurveEditor({ title, curve, min, max, axis = 'time', onChange, onClose }: {
   title: string;
   curve: CurveValue;
   min?: number;
   max?: number;
+  /** What the horizontal axis is (CurveParam.axis). Only a time curve has a playhead and frames. */
+  axis?: CurveAxis;
   onChange: (c: CurveValue) => void;
   onClose: () => void;
 }) {
   const { ed, io } = useApp();
   const project = useEd((s) => s.graph.project);
-  const loop = project.loop;
+  const loop = curveLoops(axis, project.loop);
+  const timed = axis === 'time';
   const c = useMemo(() => normalizeCurve(curve), [curve]);
   const [sel, setSel] = useState(0);
   /** Additional selected keys (box select / Shift-click); `sel` is the primary one shown in the numeric fields. */
@@ -81,7 +87,7 @@ export function CurveEditor({ title, curve, min, max, onChange, onClose }: {
   latest.current = c;
   const viewRef = useRef(view);
   viewRef.current = view;
-  const frames = Math.max(1, Math.round(project.duration * project.fps));
+  const frames = clockOf(project).loopFrames;
   const selIdx = Math.min(sel, c.keys.length - 1);
 
   /* ------------------------------ coordinate maps ------------------------------ */
@@ -131,16 +137,37 @@ export function CurveEditor({ title, curve, min, max, onChange, onClose }: {
     // grid: time in frames (or seconds), value
     ctx.font = '11px ui-monospace, Consolas, monospace';
     ctx.lineWidth = 1;
-    const tickEvery = frames > 48 ? Math.ceil(frames / 8) : frames > 16 ? 4 : 1;
-    for (let f = 0; f <= frames; f += tickEvery) {
-      const x = P(f / frames, 0).x;
-      ctx.strokeStyle = f % (tickEvery * 4) === 0 ? '#2a2d33' : '#1a1c20';
-      ctx.beginPath();
-      ctx.moveTo(Math.round(x) + 0.5, PAD.t);
-      ctx.lineTo(Math.round(x) + 0.5, s.h - PAD.b);
-      ctx.stroke();
-      ctx.fillStyle = '#7a808b';
-      ctx.fillText(String(f), x - 6, s.h - 8);
+    if (timed) {
+      const tickEvery = frames > 48 ? Math.ceil(frames / 8) : frames > 16 ? 4 : 1;
+      for (let f = 0; f <= frames; f += tickEvery) {
+        const x = P(f / frames, 0).x;
+        ctx.strokeStyle = f % (tickEvery * 4) === 0 ? '#2a2d33' : '#1a1c20';
+        ctx.beginPath();
+        ctx.moveTo(Math.round(x) + 0.5, PAD.t);
+        ctx.lineTo(Math.round(x) + 0.5, s.h - PAD.b);
+        ctx.stroke();
+        ctx.fillStyle = '#7a808b';
+        ctx.fillText(String(f), x - 6, s.h - 8);
+      }
+    } else {
+      for (const { t, label } of axisTicks(axis)) {
+        const x = P(t, 0).x;
+        ctx.strokeStyle = '#2a2d33';
+        ctx.beginPath();
+        ctx.moveTo(Math.round(x) + 0.5, PAD.t);
+        ctx.lineTo(Math.round(x) + 0.5, s.h - PAD.b);
+        ctx.stroke();
+        ctx.fillStyle = '#7a808b';
+        const wide = ctx.measureText(label).width;
+        ctx.fillText(label, Math.max(0, Math.min(s.w - wide, x - wide / 2)), s.h - 8);
+      }
+      if (axis === 'hue') {
+        const x0 = P(0, 0).x, x1 = P(1, 0).x;
+        const g = ctx.createLinearGradient(x0, 0, x1, 0);
+        HUE_STOPS.forEach((color, i) => g.addColorStop(i / (HUE_STOPS.length - 1), color));
+        ctx.fillStyle = g;
+        ctx.fillRect(x0, s.h - PAD.b - 4, x1 - x0, 4);
+      }
     }
     const span = vw.y1 - vw.y0;
     const step = Math.pow(10, Math.floor(Math.log10(span / 4)));
@@ -221,7 +248,7 @@ export function CurveEditor({ title, curve, min, max, onChange, onClose }: {
       ctx.strokeRect(p.x - 5, p.y - 5, 10, 10);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [c, view, ghost, selIdx, loop, frames, extra]);
+  }, [c, view, ghost, selIdx, loop, frames, extra, axis]);
 
   useLayoutEffect(() => draw(), [draw]);
   useEffect(() => box.current?.focus({ preventScroll: true }), []); // so Del / I / Esc work at once
@@ -233,9 +260,10 @@ export function CurveEditor({ title, curve, min, max, onChange, onClose }: {
 
   /* ---------------------------- playhead (no React per frame) ---------------------------- */
   useEffect(() => {
+    if (!timed) return;
     const place = () => {
       const st = io.player.getState();
-      const phase = st.totalFrames > 0 ? st.frame / st.totalFrames : 0;
+      const phase = st.totalFrames > 0 ? loopPhase(st.frame, st.totalFrames, ed.state.graph.project) : 0;
       const el = head.current;
       if (!el || !cv.current) return;
       const x = toPx(phase, 0).x;
@@ -244,11 +272,11 @@ export function CurveEditor({ title, curve, min, max, onChange, onClose }: {
     place();
     return io.player.subscribe(place);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [io, view]);
+  }, [io, view, timed]);
 
   /* ----------------------------------- editing ----------------------------------- */
   const apply = (next: CurveValue) => onChange(next);
-  const snapT = (t: number, snap: boolean) => (snap ? Math.round(t * frames) / frames : t);
+  const snapT = (t: number, snap: boolean) => (!timed ? snapInput(t, snap) : snap ? Math.round(t * frames) / frames : t);
   const gridStep = () => {
     const span = viewRef.current.y1 - viewRef.current.y0;
     const st = Math.pow(10, Math.floor(Math.log10(span / 8)));
@@ -407,7 +435,7 @@ export function CurveEditor({ title, curve, min, max, onChange, onClose }: {
   };
   const insertAtPlayhead = () => {
     const st = io.player.getState();
-    const t = st.totalFrames > 0 ? st.frame / st.totalFrames : 0;
+    const t = st.totalFrames > 0 ? loopPhase(st.frame, st.totalFrames, ed.state.graph.project) : 0;
     const r = addKey(c, t, evalCurve(c, t, { loop }), 'smooth', { loop });
     apply(r.curve);
     setSel(r.index);
@@ -421,7 +449,7 @@ export function CurveEditor({ title, curve, min, max, onChange, onClose }: {
         e.preventDefault();
         e.stopPropagation();
         removeSelected();
-      } else if (e.key === 'i' || e.key === 'I') {
+      } else if (timed && (e.key === 'i' || e.key === 'I')) {
         e.preventDefault();
         e.stopPropagation();
         insertAtPlayhead();
@@ -459,13 +487,17 @@ export function CurveEditor({ title, curve, min, max, onChange, onClose }: {
     { head: 'Selected keys' },
     { label: 'Scale values ×1.25', onClick: () => scaleSelected(1, 1.25) },
     { label: 'Scale values ×0.8', onClick: () => scaleSelected(1, 0.8) },
-    { label: 'Scale time ×1.25', onClick: () => scaleSelected(1.25, 1) },
-    { label: 'Scale time ×0.8', onClick: () => scaleSelected(0.8, 1) },
-    { head: 'Whole curve' },
-    { label: 'Stretch time ×1.25', onClick: () => apply(scaleTime(c, 1.25)) },
-    { label: 'Compress time ×0.8', onClick: () => apply(scaleTime(c, 0.8)) },
-    { label: 'Shift +1 frame', onClick: () => apply(shiftTime(c, 1 / frames)) },
-    { label: 'Shift −1 frame', onClick: () => apply(shiftTime(c, -1 / frames)) },
+    ...(timed
+      ? [
+          { label: 'Scale time ×1.25', onClick: () => scaleSelected(1.25, 1) },
+          { label: 'Scale time ×0.8', onClick: () => scaleSelected(0.8, 1) },
+          { head: 'Whole curve' },
+          { label: 'Stretch time ×1.25', onClick: () => apply(scaleTime(c, 1.25)) },
+          { label: 'Compress time ×0.8', onClick: () => apply(scaleTime(c, 0.8)) },
+          { label: 'Shift +1 frame', onClick: () => apply(shiftTime(c, 1 / frames)) },
+          { label: 'Shift −1 frame', onClick: () => apply(shiftTime(c, -1 / frames)) },
+        ]
+      : []),
     { sep: true },
     { label: 'Auto tangents', onClick: () => apply(autoTangents(c, { loop })) },
     { label: 'Fit to range', onClick: fit },
@@ -486,7 +518,13 @@ export function CurveEditor({ title, curve, min, max, onChange, onClose }: {
         </div>
         {k && (
           <>
-            <div className="rs-ce__num"><NumberField label="Frame" min={0} max={frames} step={1} value={Number((k.t * frames).toFixed(2))} onChange={(v) => apply(moveKey(c, selIdx, v / frames))} /></div>
+            <div className="rs-ce__num">
+              {timed ? (
+                <NumberField label="Frame" min={0} max={frames} step={1} value={Number((k.t * frames).toFixed(2))} onChange={(v) => apply(moveKey(c, selIdx, v / frames))} />
+              ) : (
+                <NumberField label="Input" min={0} max={1} step={0.01} value={Number(k.t.toFixed(4))} onChange={(v) => apply(moveKey(c, selIdx, v))} />
+              )}
+            </div>
             <div className="rs-ce__num"><NumberField label="Value" step={0.01} value={Number(k.v.toFixed(4))} onChange={(v) => apply(moveKey(c, selIdx, k.t, v))} /></div>
           </>
         )}
@@ -499,9 +537,9 @@ export function CurveEditor({ title, curve, min, max, onChange, onClose }: {
       <div className="rs-ce__plot" onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY }); }}>
         <canvas ref={cv} className="rs-ce__cv" onPointerDown={down} />
         {boxRect && <div className="rs-ce__box" style={{ left: boxRect.x, top: boxRect.y, width: boxRect.w, height: boxRect.h }} />}
-        <div ref={head} className="rs-ce__head-line" />
+        {timed && <div ref={head} className="rs-ce__head-line" />}
       </div>
-      <div className="rs-ce__hint">click add · drag move · Shift snaps frames · Ctrl snaps value · Alt breaks handles · Del removes · I inserts at playhead</div>
+      <div className="rs-ce__hint">click add · drag move · Shift snaps {timed ? 'frames' : '0.05 steps'} · Ctrl snaps value · Alt breaks handles · Del removes{timed ? ' · I inserts at playhead' : ''}</div>
       {menu && <MenuPopup x={menu.x} y={menu.y} items={menuItems} onClose={() => setMenu(null)} />}
     </div>
     </FloatingPanel>

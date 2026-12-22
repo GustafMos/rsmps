@@ -156,3 +156,58 @@ it('an empty picture is an empty mesh', () => {
   expect(buildImageMesh(opts(['...', '...'])).triangleCount).toBe(0);
   expect(buildImageMesh(opts(['...', '...'], { mode: 'lathe' })).triangleCount).toBe(0);
 });
+
+// --- cut relief (`sheets`) ------------------------------------------------------------------------------------------------------
+/** A full square picture with a disc of cells at depth 0.9 on 0.2. */
+const sheetOpts = (extra: Partial<ImageMeshOptions> = {}, jump = 0.15): ImageMeshOptions => {
+  const N = 40;
+  const coverage = new Float32Array(N * N).fill(1);
+  const depth = Float32Array.from(coverage, (_, i) => (Math.hypot((i % N) - 19.5, Math.floor(i / N) - 19.5) < 10 ? 0.9 : 0.2));
+  return {
+    coverage, gw: N, gh: N, hx: 1, hy: 1, threshold: 0.5, mode: 'extrude', blocky: false, depth: 0.2, sides: 'edge-pixels', sideColor: [0.5, 0.5, 0.5, 1], darken: 0.6,
+    backFace: 'same', backColor: [0.4, 0.4, 0.4, 1], picture: PIC, side: null, back: null,
+    sheets: { depth, raw: depth, relief: 0.6, reliefBoth: false, jump }, ...extra,
+  };
+};
+/** How many separate pieces the mesh has (vertices at the same place count as one). */
+function pieces(m: ReturnType<typeof buildImageMesh>): number {
+  const ids = new Map<string, number>();
+  const weld = Array.from({ length: m.vertexCount }, (_, v) => {
+    const key = [0, 1, 2].map((k) => m.positions[v * 3 + k].toFixed(5)).join();
+    if (!ids.has(key)) ids.set(key, ids.size);
+    return ids.get(key)!;
+  });
+  const up = Array.from({ length: ids.size }, (_, i) => i);
+  const find = (a: number): number => (up[a] === a ? a : (up[a] = find(up[a])));
+  const used = new Set<number>();
+  for (let i = 0; i < m.indices.length; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => weld[m.indices[i + k]]);
+    up[find(b)] = find(a);
+    up[find(c)] = find(a);
+    used.add(a).add(b).add(c);
+  }
+  return new Set([...used].map(find)).size;
+}
+
+it('cut relief: two separate sheets, no vertex between them, closed and wound outwards', () => {
+  for (const blocky of [false, true]) {
+    const m = buildImageMesh(sheetOpts({ blocky }));
+    expect(pieces(m), `blocky ${blocky}`).toBe(2);
+    // near sheet: z from -0.64 to -0.44; far sheet: -0.22 to -0.02
+    for (let v = 0; v < m.vertexCount; v++) {
+      const z = m.positions[v * 3 + 2];
+      expect([-0.64, -0.44, -0.22, -0.02].some((w) => Math.abs(z - w) < 1e-5), `z ${z}`).toBe(true);
+    }
+    const { vol, wrong } = check(m);
+    expect(wrong).toBe(0);
+    expect(Math.abs(vol)).toBeCloseTo(4 * 0.2, 1); // the whole square, one thickness, wherever each sheet stands
+  }
+});
+
+it('cut relief: jump size 1 joins everything into one piece; relief 0 is the flat mesh', () => {
+  for (const blocky of [false, true]) expect(pieces(buildImageMesh(sheetOpts({ blocky }, 1))), `blocky ${blocky}`).toBe(1);
+  const flat = buildImageMesh({ ...sheetOpts(), sheets: undefined });
+  const zero = sheetOpts();
+  zero.sheets!.relief = 0;
+  expect(buildImageMesh(zero).positions).toEqual(flat.positions);
+});

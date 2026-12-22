@@ -57,4 +57,41 @@ describe('fragment-grid', () => {
       expect(r.seam, r.text).toBeLessThan(LOOP_SEAM_OK);
     }
   });
+
+  it('Flat is the default and Glass differs, with brighter top and left edges', async () => {
+    const t = await harness();
+    const src = t.fromFn(80, 80, (x, y) => [60 + x, 70 + y, 90, 255]);
+    const cfg = { ...flat, squeeze: 0.2, tiles: 4 };
+    const a = await t.pixels((await t.run('fragment-grid', cfg, { image: src })).image as never);
+    const f = await t.pixels((await t.run('fragment-grid', { ...cfg, material: 'flat' }, { image: src })).image as never);
+    const g = await t.pixels((await t.run('fragment-grid', { ...cfg, material: 'glass' }, { image: src })).image as never);
+    let same = 0, diff = 0, edge = 0, mid = 0;
+    for (let y = 0; y < 80; y++) for (let x = 0; x < 80; x++) {
+      same += Math.abs(a.at(x, y)[0] - f.at(x, y)[0]);
+      diff += Math.abs(g.at(x, y)[0] - f.at(x, y)[0]);
+    }
+    // tiles are 20 px: row / column 41 is the second pixel of a tile (its lit top / left bevel; the first is the dark joint)
+    for (const k of [5, 10, 15, 25, 30, 35, 45, 50, 55]) {
+      edge += g.at(41, k)[0] - f.at(41, k)[0] + g.at(k, 41)[0] - f.at(k, 41)[0];
+      mid += g.at(50, k)[0] - f.at(50, k)[0];
+    }
+    expect(same).toBe(0);
+    expect(diff).toBeGreaterThan(2000);
+    expect(edge).toBeGreaterThan(0);
+    void mid;
+  });
+
+  it('Glass: a bevel is a flat facet with a clear edge, and the glass shows over see-through parts', async () => {
+    const t = await harness();
+    const cfg = { ...flat, tiles: 2, material: 'glass', bevel: 0.2 };
+    const grey = t.fromFn(80, 80, () => [120, 120, 120, 255]);
+    const g = await t.pixels((await t.run('fragment-grid', cfg, { image: grey })).image as never);
+    // across the right-hand bevel of the first tile (x 32..40, y in the middle): evenly dark, not a fade
+    const facet = [34, 35, 36, 37].map((x) => g.at(x, 30)[0]);
+    expect(Math.max(...facet) - Math.min(...facet)).toBeLessThanOrEqual(3);
+    expect(g.at(28, 30)[0] - facet[0]).toBeGreaterThan(20);
+    const none = t.fromFn(80, 80, () => [0, 0, 0, 0]);
+    const n = await t.pixels((await t.run('fragment-grid', cfg, { image: none })).image as never);
+    expect(n.at(36, 30)[3]).toBeGreaterThan(20);
+  });
 });

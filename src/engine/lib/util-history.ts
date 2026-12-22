@@ -27,13 +27,15 @@ export interface TimeBits {
   frame: number;
   fps: number;
   duration: number;
+  /** Master loop length in seconds; absent = duration. */
+  loopSeconds?: number;
   loop: boolean;
 }
 
 /** Frame to read for `back` frames before `frame`: wraps around the project when loopAware, else clamps at 0. */
 export function pastFrame(t: TimeBits, back: number, loopAware: boolean): number {
   const f = t.frame - back;
-  if (loopAware && t.loop) return mod(f, Math.max(1, Math.round(t.duration * t.fps)));
+  if (loopAware && t.loop) return mod(f, Math.max(1, Math.round((t.loopSeconds ?? t.duration) * t.fps)));
   return Math.max(0, f);
 }
 

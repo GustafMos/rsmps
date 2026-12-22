@@ -28,9 +28,9 @@ Moves, turns, scales and spins a 3D shape as one piece. Use it after a 3D Boolea
 - **Rotate Y**: Starts at 0 degrees. Goes from -360 to 360.
 - **Rotate Z**: Starts at 0 degrees. Goes from -360 to 360.
 - **Scale**: Starts at 1. Goes from 0.01 to 20.
-- **Spin X**: Whole turns per loop, so it loops exactly. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
-- **Spin Y**: Whole turns per loop, so it loops exactly. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
-- **Spin Z**: Whole turns per loop, so it loops exactly. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
+- **Spin X**: Turns per loop (whole, so it loops exactly) or per second. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
+- **Spin Y**: Turns per loop (whole, so it loops exactly) or per second. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
+- **Spin Z**: Turns per loop (whole, so it loops exactly) or per second. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
 
 ## Wires in
 

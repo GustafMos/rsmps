@@ -62,6 +62,54 @@ describe('share: crowd cameras', () => {
   });
 });
 
+describe('share: the way a wire converts', () => {
+  it('travels with the wire; an unknown one does not', () => {
+    const e = (id: string, to: string, convert: string) => ({ id, from: { node: 'p', port: 'image' }, to: { node: to, port: 'mask' }, convert });
+    const g = graph({
+      nodes: [{ id: 'p', type: 'noise', x: 0, y: 0, params: {} }, ...['a', 'b'].map((id) => ({ id, type: 'mask-levels', x: 0, y: 0, params: {} }))],
+      edges: [e('1', 'a', 'picture-auto'), e('2', 'b', 'nonsense')],
+    });
+    expect(parseShareText(shareFileText(g, registry).text, registry).graph.edges.map((x) => x.convert)).toEqual(['picture-auto', undefined]);
+  });
+});
+
+describe('share: screen touch', () => {
+  it('keeps the round Touches wire (the room of the wall still stays behind)', () => {
+    const g = graph({
+      nodes: [
+        { id: 'w', type: 'screen-wall', x: 0, y: 0, params: { session: 'abcdefghjk' } },
+        { id: 't', type: 'screen-touch', x: 0, y: 0, params: {} },
+        { id: 's', type: 'shape', x: 0, y: 0, params: {} },
+      ],
+      edges: [
+        { id: 'a', from: { node: 'w', port: 'touches' }, to: { node: 't', port: 'touches' } },
+        { id: 'b', from: { node: 't', port: 'position' }, to: { node: 's', port: '@xyz' } },
+        { id: 'c', from: { node: 's', port: 'image' }, to: { node: 'w', port: 'image' } },
+      ],
+    });
+    const { text } = shareFileText(g, registry);
+    expect(text).not.toContain('abcdefghjk');
+    expect(parseShareText(text, registry).graph.edges).toHaveLength(3);
+  });
+  it('turns the room an older Screen Touch names into the wire it stood for', () => {
+    const wall = (id: string, session: string) => ({ id, type: 'screen-wall', x: 0, y: 0, params: { session } });
+    const g = graph({ nodes: [wall('w1', 'roomaaaaaa'), wall('w2', 'roombbbbbb'), { id: 't', type: 'screen-touch', x: 0, y: 0, params: { room: 'roombbbbbb' } }], edges: [] });
+    const back = parseShareText(shareFileText(g, registry).text, registry).graph;
+    expect(back.edges.map((e) => [e.from, e.to])).toEqual([[{ node: 'w2', port: 'touches' }, { node: 't', port: 'touches' }]]);
+    // shared before this existed: no rooms left, one wall
+    const earlier = graph({ nodes: [{ id: 'w', type: 'screen-wall', x: 0, y: 0, params: {} }, { id: 't', type: 'screen-touch', x: 0, y: 0, params: {} }], edges: [] });
+    expect(parseShareText(JSON.stringify(earlier), registry).graph.edges).toHaveLength(1);
+  });
+  it('never carries the room it listens to (it belongs to the sender)', () => {
+    const g = graph({ nodes: [{ id: 't', type: 'screen-touch', x: 0, y: 0, params: { room: 'abcdefghjk', advOut: true } }], edges: [] });
+    const { text } = shareFileText(g, registry);
+    expect(text).not.toContain('abcdefghjk');
+    const { graph: back } = parseShareText(text, registry);
+    expect(back.nodes[0].params.room ?? '').toBe('');
+    expect(back.nodes[0].params.advOut).toBe(true);
+  });
+});
+
 describe('share: file', () => {
   it('removes media, keeps the look, reports placeholders', () => {
     const { text, report } = shareFileText(graph(), registry, { assetInfo: info });
@@ -145,6 +193,19 @@ describe('share: file', () => {
     expect(parseShared(JSON.parse(JSON.stringify(g)), registry).graph.project.keepGoing).toBeUndefined();
     g.project.keepGoing = true;
     expect(parseShared(JSON.parse(JSON.stringify(g)), registry).graph.project.keepGoing).toBe(true);
+  });
+});
+
+describe('share: High precision', () => {
+  it('goes through a share link, an unknown value is dropped, and an old link stays 8-bit', () => {
+    const g = graph();
+    expect('precision' in parseShared(JSON.parse(JSON.stringify(g)), registry).graph.project).toBe(false);
+    g.project.precision = 'high';
+    expect(parseShared(JSON.parse(JSON.stringify(g)), registry).graph.project.precision).toBe('high');
+    const { doc } = prepareShare(g, registry);
+    expect(parseShared(JSON.parse(JSON.stringify(doc)), registry).graph.project.precision).toBe('high');
+    (g.project as unknown as Record<string, unknown>).precision = 'ultra';
+    expect('precision' in parseShared(JSON.parse(JSON.stringify(g)), registry).graph.project).toBe(false);
   });
 });
 
@@ -306,5 +367,23 @@ describe('share: project frame rate', () => {
   it('keeps a stored rate, 24 or 25', () => {
     expect(clampProject({ fps: 24 }).fps).toBe(24);
     expect(clampProject({ fps: 25 }).fps).toBe(25);
+  });
+});
+
+describe('share: master loop length', () => {
+  it('keeps a usable loopLength that differs from the project length', () => {
+    expect(clampProject({ duration: 12, loopLength: 4 }).loopLength).toBe(4);
+  });
+  it('keeps one equal to the length (a Media Timeline fitted to one loop sets that length)', () => {
+    expect(clampProject({ duration: 4, loopLength: 4 }).loopLength).toBe(4);
+  });
+  it('drops it when absent or not a usable number', () => {
+    expect('loopLength' in clampProject({ duration: 4 })).toBe(false);
+    expect('loopLength' in clampProject({ duration: 4, loopLength: 'x' })).toBe(false);
+    expect('loopLength' in clampProject({ duration: 4, loopLength: Number.NaN })).toBe(false);
+  });
+  it('clamps it to a sane range', () => {
+    expect(clampProject({ duration: 36000, loopLength: 1e9 }).loopLength).toBe(36000);
+    expect(clampProject({ duration: 20, loopLength: -3 }).loopLength).toBe(0.01);
   });
 });

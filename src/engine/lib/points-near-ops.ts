@@ -1,5 +1,5 @@
 /**
- * The maths of the "nearby" point nodes: Copy From Nearby, Smooth Points, Merge Close Points, Count Nearby and Join Nearby Points.
+ * The maths of the "nearby" point nodes: Attribute Transfer, Smooth Points, Fuse Points, Count Nearby and Connect Points.
  * Pure CPU functions on Float32Arrays built on the grid of lib/points-near.ts. Values are immutable: each function returns a new value and
  * shares what it does not change. A distance of 0 means "work it out from how the points are spread" (`distanceOrAuto`).
  */
@@ -9,11 +9,11 @@ import { defaultPointSize, pointSpacing } from './points';
 import { buildNearGrid, countWithin, distanceOrAuto, forEachWithin, nearestK } from './points-near';
 import { withAttr, withPositions } from './points-ops';
 
-/** The most givers a point averages in Copy From Nearby. */
+/** The most givers a point averages in Attribute Transfer. */
 export const MAX_GIVERS = 8;
 /** The most neighbours a point averages in Smooth Points. */
 export const MAX_NEIGHBOURS = 16;
-/** The most lines Join Nearby Points builds (more are thinned evenly); each is a thin 3-sided bar of 6 corners. */
+/** The most lines Connect Points builds (more are thinned evenly); each is a thin 3-sided bar of 6 corners. */
 export const MAX_LINES = 120_000;
 
 const smooth01 = (t: number): number => { const c = t < 0 ? 0 : t > 1 ? 1 : t; return c * c * (3 - 2 * c); };

@@ -29,4 +29,4 @@ This node has no settings. Wire it up and it does its job.
 
 - [Gradient Mask](gradient-mask.md)
 - [Feather Mask](mask-feather.md)
-- [Grow / Shrink Mask](mask-grow.md)
+- [Dilate / Erode](mask-grow.md)

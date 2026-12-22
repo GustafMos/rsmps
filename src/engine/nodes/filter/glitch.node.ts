@@ -2,6 +2,7 @@ import { defineNode } from '../../define';
 import { withArtGrid } from '../../lib/art-grid';
 import { loopFrame } from '../../lib/fx-util';
 import { frozenGlitch, glitchAt, type GlitchEvent, type GlitchTimelineParams } from '../../lib/glitch-timeline';
+import { liveDelayParam } from '../../lib/live-delay';
 
 /** Look presets: a preset overrides the controls it lists (lengths are in unit pixels). Choose Custom to use every control as set. */
 const PRESETS: Record<string, Record<string, number>> = {
@@ -183,9 +184,9 @@ export default defineNode({
     intensity: { type: 'number', default: 1, min: 0, max: 2, step: 0.01, label: 'Intensity', hint: 'Scales how strong every kind of error is.' },
     rate: { type: 'number', default: 4, min: 0, max: 20, softMax: 12, step: 0.1, label: 'Events per second', group: 'Timing', hint: 'How many new glitches start each second, on average. 0 = clean (unless Trigger fires).' },
     burst: { type: 'number', default: 0.65, min: 0, max: 1, step: 0.01, label: 'Burst', group: 'Timing', hint: '0 = events spread evenly. 1 = a few bursts of bad frames with long clean stretches.' },
-    hold: { advanced: true, type: 'number', default: 3, min: 1, max: 8, step: 1, integer: true, label: 'Hold', group: 'Timing', hint: 'Typical length of an event in frames (they are long-tailed: many short, a few long).' },
+    hold: { advanced: true, type: 'number', perFrame: 'count', perFrameWhen: (p) => p.preset === 'custom', default: 3, min: 1, max: 8, step: 1, integer: true, label: 'Hold', group: 'Timing', hint: 'Typical length of an event in frames (they are long-tailed: many short, a few long).' },
     calm: { advanced: true, type: 'number', default: 0.9, min: 0, max: 1, step: 0.01, label: 'Calm', group: 'Timing', hint: 'How clean the quiet stretches between events are. 1 = perfectly clean, lower = a faint tearing and split remains.' },
-    reroll: { advanced: true, type: 'number', default: 2, min: 1, max: 12, step: 1, integer: true, label: 'Re-roll', group: 'Timing', hint: 'Displaced blocks pick new offsets every N frames, so a held event still shimmers.' },
+    reroll: { advanced: true, type: 'number', perFrame: 'count', perFrameKeep: [1], perFrameWhen: (p) => p.preset === 'custom', default: 2, min: 1, max: 12, step: 1, integer: true, label: 'Re-roll', group: 'Timing', hint: 'Displaced blocks pick new offsets every N frames, so a held event still shimmers.' },
     trigger: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Trigger', group: 'Timing', hint: 'While above 0.5 a strong glitch is forced. Connect a beat, a sound level or a phone tap.' },
     seed: { advanced: true, type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Seed', group: 'Timing' },
     kBlock: { advanced: true, type: 'number', default: 0.9, min: 0, max: 1, step: 0.01, label: 'Blocks', group: 'Mix', hint: 'Macroblocks that jump sideways or copy from elsewhere. Each amount is the chance that an event contains that kind.' },
@@ -202,6 +203,7 @@ export default defineNode({
     blockMult: { advanced: true, type: 'number', default: 1, min: 1, max: 32, softMax: 8, step: 1, integer: true, label: 'Pixels per block', group: 'Size', hint: 'Block size times this number. With a wired Pixel size, 3 makes every block 3 art pixels wide, so blocks stay on the pixel grid.' },
     shift: { advanced: true, type: 'number', default: 110, min: 0, max: 800, softMax: 300, step: 1, unit: 'px', label: 'Shift', group: 'Size', hint: 'How far slices slide.' },
     split: { advanced: true, type: 'number', default: 14, min: 0, max: 100, softMax: 40, step: 0.5, unit: 'px', label: 'Split', group: 'Size', hint: 'How far the color channels kick apart.' },
+    liveDelay: liveDelayParam,
   },
   summary: (p) => (p.preset !== 'custom' ? p.preset : `${p.rate}/s${p.freeze ? ' · frozen' : ''}`),
   async render(ctx) {
@@ -227,7 +229,7 @@ export default defineNode({
     if (p.freeze) {
       ev = frozenGlitch(tp);
     } else {
-      total = Math.max(1, Math.round(ctx.time.duration * fps));
+      total = Math.max(1, Math.round(ctx.time.loopSeconds * fps));
       frame = loopFrame(ctx.time, 1);
       ev = glitchAt(frame, total, tp, { allowAlt, trigger: triggered });
     }
@@ -239,7 +241,7 @@ export default defineNode({
     if (useStutter || useTear) {
       const target = useStutter ? ev.start - ev.back : frame - ev.lag;
       const wrapped = ((target % total) + total) % total;
-      older = await ctx.pull('image', { seconds: wrapped / fps });
+      older = await ctx.pull('image', { seconds: wrapped / fps, liveBy: p.liveDelay });
     }
     const stutter = useStutter && older ? 1 : 0;
     const tear = useTear && older ? s[6] : 0;

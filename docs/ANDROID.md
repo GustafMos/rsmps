@@ -9,7 +9,7 @@ There are two builds of the same app:
 | **Play** (`rsmps-<version>-play.aab`) | `https://gustafmos.github.io/rsmps/?app=play` | Google Play | **Hidden.** Google Play forbids links to outside payment or donation pages. |
 | **APK** (`rsmps-<version>.apk`) | `https://gustafmos.github.io/rsmps/?app=apk` | GitHub Releases and itch.io (channel `android`) | Shown, like the web and desktop versions. |
 
-Not on Android (they need the desktop app): ProRes and HAP video export through FFmpeg, COLMAP and Brush 3D model training, camera solving (Track Camera), live streaming. Those parts say so in plain words on the phone.
+Not on Android (they need the desktop app): ProRes and HAP video export through FFmpeg, COLMAP and Brush 3D model training, camera solving (Camera Tracker), live streaming. Those parts say so in plain words on the phone.
 
 ## How it gets built (nothing to do by hand)
 
@@ -95,7 +95,7 @@ Until this is done the app still works; it just shows a thin Chrome bar at the t
 - Does your app collect or share any of the required user data types? **No.** (Everything happens on the device; nothing is sent to us or to a third party.)
 - Is all of the user data collected by your app encrypted in transit? Not shown when nothing is collected. If it still asks: **Yes** (the app itself is only loaded over https).
 - Account creation: **No account.**
-- Optional model downloads from huggingface.co send no personal data and are triggered only by a button, so they do not count as collection.
+- Optional model downloads from huggingface.co (the Neural cloth download from raw.githubusercontent.com is not currently used: Neural cloth is switched off) send no personal data and are triggered only by a button, so they do not count as collection.
 
 **Store settings**
 - Category: **Art & Design**. Tags: image editor, video editor, pixel art, design tools.
@@ -150,3 +150,8 @@ The APK from the GitHub release or the itch.io channel `android` installs like a
 - Build locally (JDK 17 and the Android SDK): `cd android && ./gradlew bundleRelease` (Play) or `./gradlew assembleRelease -PappFlavour=apk`. Unsigned unless the `ANDROID_KEYSTORE_*` environment variables are set.
 - The web app reads `?app=play` / `?app=apk` once (`src/io/android.ts`) and remembers it for the session. In the Play build `hideSupportLinks()` removes every support or donation entry.
 - The web app is an installable PWA: `public/manifest.webmanifest`, icons in `public/icons/` (made by `node desktop/scripts/make-pwa-icons.mjs`), and `public/sw.js`, a small service worker that makes it open offline (network first for pages, saved copies of the hashed files). It is registered only in the production web build, never in dev or the desktop app, and never on the phone-link page.
+
+
+## Plugin packs and the Play build
+
+Paid plugin packs ask for a Gumroad licence key. In the Play build (`?app=play`) every Buy / Get it link to a shop is hidden, because Google Play does not allow links to outside payment pages; entering a key still works.

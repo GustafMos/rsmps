@@ -168,6 +168,7 @@ export const ROWS: Row[] = [
   { id: 'scanlines', note: 'cycles 3', params: { spacing: 7, strength: 0.8, cycles: 3 }, input: 'img', exact: true },
   { id: 'displace-map', note: 'map scroll 3 / -2', params: { amountX: 8, amountY: 8, scrollX: 3, scrollY: -2 }, input: 'img', exact: true, extra: (t) => ({ map: t.fromFn(SIZE, SIZE, (x, y) => [(x * 29) & 255, (y * 41) & 255, 128, 255]) }) },
   { id: 'material-2d', note: 'light sweep 3', params: { sweep: 3 }, input: 'img', exact: true },
+  { id: 'paint-out', note: 'borrows 0.37 s each way round the loop', params: { reach: 0.37, samples: 5 }, input: 'mov', exact: true, extra: (t) => ({ mask: t.maskFn(SIZE, SIZE, (x) => (x > 12 && x < 18 ? 1 : 0)) }) },
   { id: 'scroll', note: 'X 3 alone', params: { cyclesX: 3, cyclesY: 0, filter: 'linear' }, input: 'img', exact: true },
   { id: 'scroll', note: 'Y -1 alone', params: { cyclesX: 0, cyclesY: -1, filter: 'linear' }, input: 'img', exact: true },
   { id: 'pixel-reveal', note: 'in, 2.3 repeats (cuts back to empty by design)', params: { play: 'in', repeats: 2.3, pixelSize: 2, block: 4, direction: 'left' }, input: 'img', exact: true, seam: 'skip' },
@@ -211,9 +212,11 @@ export const ROWS: Row[] = [
   { id: 'hypercube', note: '4D inside out, thick lines', params: { dimensions: '4', motion: 'insideOut', thickness: 0.03 }, input: 'size', exact: true },
   { id: 'reaction-diffusion', note: 'flow 0.6', params: { flow: 0.6, rounds: 3 }, input: 'size', exact: true, lengths: [24] },
   { id: 'fog-3d', note: 'morning mist drifting in the wind (repeats exactly per loop)', params: { windStrength: 1 }, input: 'none', exact: true },
-  { id: 'smoke-fire-3d', note: 'campfire, restarts every loop (a simulation cannot loop)', params: { quality: 'phone' }, input: 'none', exact: true, seam: 'skip' },
-  { id: 'explosion-3d', note: 'goes off at 0.5 s, restarts every loop', params: { quality: 'phone' }, input: 'none', exact: true, seam: 'skip' },
+  { id: 'smoke-fire-3d', note: 'campfire, Loop seam: the last moments blend back into the warm-up', params: { quality: 'phone' }, input: 'none', exact: true },
+  { id: 'explosion-3d', note: 'goes off at 0.5 s; what smoke is left fades out before the loop goes round', params: { quality: 'phone' }, input: 'none', exact: true },
   { id: 'fluid-2d', note: 'smoke, seamless loop (warm-up and crossfade)', params: { quality: 'phone' }, input: 'size', exact: true, lengths: [24, 37] },
+  { id: 'rain-on-depth', note: 'wind 0.37, slow motion 0.73: the births repeat with the loop', params: { amount: 3000, wind: 0.37, speed: 0.73, size: 3 }, input: 'none', exact: true },
+  { id: 'smoke-from-depth', note: 'wind and slow motion 0.73: births and curl repeat with the loop', params: { wind: 0.4, speed: 0.73, detail: 'phone', turn: 20 }, input: 'none', exact: true },
   { id: 'fractal', note: 'mandelbrot colours 1, spin 1, breathing', params: { cycle: 1, spin: 1, breathe: 1 }, input: 'size', exact: true },
   { id: 'fractal', note: 'julia morphing', params: { kind: 'julia', orbit: 0.1, cycle: 2 }, input: 'size', exact: true },
   { id: 'fractal-mirror', note: 'spin 1 and breathing', params: { spin: 1, breathe: 0.1 }, input: 'img', exact: true },
@@ -276,6 +279,10 @@ export const ROWS: Row[] = [
   { id: 'retime', note: 'reverse speed 1.7', params: { speed: 1.7, reverse: true }, input: 'mov', exact: true },
   { id: 'retime', note: 'ping-pong speed 1', params: { speed: 1, pingPong: true }, input: 'mov', exact: true },
   { id: 'loop', note: 'blend 0.5 s on a source that does not loop', params: { blend: 0.5 }, input: 'mov', exact: true },
+  { id: 'loop-sync', note: 'stretch, a 3.3 s clip x1', params: { clip: 3.3, times: 1, fit: 'stretch' }, input: 'mov', exact: true },
+  { id: 'loop-sync', note: 'stretch, a 3.3 s clip x3', params: { clip: 3.3, times: 3, fit: 'stretch' }, input: 'mov', exact: true },
+  { id: 'loop-sync', note: 'there and back x2', params: { clip: 3.3, times: 2, fit: 'bounce' }, input: 'mov', exact: true },
+  { id: 'loop-sync', note: 'fade 0.5 s x1, a clip longer than the loop', params: { clip: 20, times: 1, fit: 'fade', blend: 0.5 }, input: 'mov', exact: true },
   { id: 'motion-smear', note: 'refresh 24 (a key frame is a hard cut by design)', params: { refresh: 24, hold: -1, bleed: 1 }, input: 'mov', exact: true, seam: 'skip' },
   { id: 'motion-smear', note: 'refresh 5 hold 3', params: { refresh: 5, hold: 3, bleed: 1 }, input: 'mov', exact: true },
   { id: 'datamosh', note: 'hold 0.3 + 0.4, refresh 7', params: { holdStart: 0.3, holdLength: 0.4, refreshEvery: 7, maxFrames: 12 }, input: 'mov', exact: true },
@@ -301,10 +308,13 @@ export const ROWS: Row[] = [
 export const OUT_OF_SCOPE: Record<string, string> = {
   'hold-frame': 'it shows an earlier frame of its input while Hold is above 0.5 (found by walking back over the wrapped loop), and adds no motion of its own: nodes/time/hold-frame.test.ts checks freezing and scrubbing',
   'jitter-points': 'its output is a Points wire, not a picture; Every frame shakes each point around a circle between two fixed random offsets, whole turns per loop, so frame 0 equals the loop end: nodes/points/jitter-points.test.ts checks it',
+  'keyframes-curve': 'its output is a Curve wire, not a picture; with At the end on the last curve blends back to the first across the loop end, so frame 0 equals the loop end: nodes/math/keyframes-curve.test.ts checks it',
+  'keyframes-mesh': 'its output is a Points wire, not a picture; with At the end on the last key flows back to the first across the loop end, so frame 0 equals the loop end: nodes/math/keyframes-mesh.test.ts checks it',
   'noise-move-points': 'its output is a Points wire, not a picture; the noise is sampled round a circle in time with whole cycles per loop, so it closes exactly: nodes/points/noise-move-points.test.ts checks it',
   'point-formula': 'its output is a Points wire, not a picture; it reads the clock only when the user writes time, frame or phase, so the loop is theirs to close: every example uses phase * tau and closes exactly (nodes/points/point-formula.test.ts)',
+  'picture-formula': 'it reads the clock only when the user writes time, frame or phase, so the loop is theirs to close; the Wave recipe uses phase * tau and closes exactly (nodes/stylize/picture-formula.test.ts)',
   'point-trails': 'its output is a Points wire (and a picture of lines), not a picture of its own: it asks the points wired in for the frames just before now (wrapped round the loop when Loop is on, so frame 0 reaches back over the end of the loop) and adds no motion of its own, so it loops exactly when its input does: nodes/points/point-trails.test.ts compares the loop end with the start and the seam step with a middle step',
-  'simulate-points': 'a particle simulation: like Liquid 3D it cannot continue across the loop point and stay the same when played, scrubbed or exported, so it starts again at frame 0 of every loop (nodes/points/simulate-points.test.ts)',
+  'simulate-points': 'its output is a Points wire, not a picture. With Loop seam = Blend (the default) a flowing fountain with still inputs is exactly periodic; other set-ups (a burst, a shape, a wired input that changes) dissolve into frame 0 over the last moments, except with a live source, which starts again; Start over restarts it. A changing wired picture or points is read at each step\'s own frame of the loop, so the restart is the same (lib/loop-seam.test.ts measures the seam through Draw Points; nodes/points/simulate-points.test.ts, simulate-points-moving.test.ts)',
   'tear-apart': 'a tearing simulation: like Simulate Points it cannot continue across the loop point and stay the same when played, scrubbed or exported, so it starts again at frame 0 of every loop (the same frame is the same picture however it is reached: lib/tear/tear.test.ts and nodes/points/tear-apart.test.ts)',
   'simulate-materials': 'a material simulation: like Simulate Points it cannot continue across the loop point and stay the same when played, scrubbed or exported, so it starts again at frame 0 of every loop (nodes/points/simulate-materials.test.ts)',
   'follow-path': 'its output is a Motion wire (a position and rotation), not a picture; progress = fract(start + whole laps x phase) (or an eased there-and-back on open paths), so it closes exactly: lib/path-follow.test.ts and nodes/curve/follow-path.test.ts compare frame 0 and the end of the loop',
@@ -314,18 +324,20 @@ export const OUT_OF_SCOPE: Record<string, string> = {
   'bumpy-3d': 'its output is a Solid (a scene description) and a picture of it drawn with the default look; the bumps turn a whole number of cycles per loop (wholeCycles x phase), the same maths as the old SDF Modify Displace, covered by nodes/sdf/sdf-scene.test.ts and nodes/shape3d/shape3d.test.ts',
   'transform-3d': 'its output is a Solid (a scene description) and a picture of it; Spin X/Y/Z are whole turns per loop (integer settings x phase), nodes/shape3d/shape3d.test.ts checks 90 degrees at a quarter loop and the identity at a full loop',
   'sdf-modify': 'its output is a scene description, not a picture, so loopCheck cannot measure it; Displace by noise turns a whole number of cycles per loop (wholeCycles x phase) and nodes/sdf/sdf-scene.test.ts renders frame 0, half a loop and frame N and compares them exactly',
-  flag: 'a cloth simulation: like Physics it cannot continue across the loop point and stay the same when played, scrubbed or exported, so the flag starts again from its start pose at frame 0 of every loop (the frame is wrapped in the node; lib/cloth/run.test.ts and nodes/generate/flag.test.ts)',
+  flag: 'a cloth simulation drawn by the shared model renderer: the frames repeat every loop, and Loop seam = Blend (the default) eases the last moments into the first (lib/loop-seam.test.ts; lib/cloth/run.test.ts and nodes/generate/flag.test.ts)',
   tree: 'a 3D model whose picture is drawn by the shared model renderer; Wind sways the mesh by whole cycles per loop (wholeCycles x phase), and lib/environment/tree-gen.test.ts checks that the end of the loop equals its start',
   grass: 'a 3D model whose picture is drawn by the shared model renderer; Wind sways the blades by whole cycles per loop (the shared windClock x phase), and lib/environment/grass-gen.test.ts checks that the end of the loop equals its start',
   flowers: 'a 3D model whose picture is drawn by the shared model renderer; Wind sways the stems by whole cycles per loop (the shared windClock x phase), and lib/environment/flowers-gen.test.ts checks that the end of the loop equals its start',
   rock: 'a still rock: it only passes the clock to the shared 3D placement and never moves by itself (no spin settings), so there is nothing to loop (lib/environment/rock-gen.test.ts)',
-  cape: 'a cloth simulation on a character: like Flag it cannot continue across the loop point and stay the same when played, scrubbed or exported, so the cape starts again from its start pose at frame 0 of every loop (the frame is wrapped in the node; nodes/generate/cape.test.ts)',
+  cape: 'a cloth simulation on a character, drawn by the shared model renderer: the frames repeat every loop, and Loop seam = Blend (the default) eases the last moments into the first (lib/loop-seam.test.ts; nodes/generate/cape.test.ts)',
   cloth: 'a cloth simulation (a sheet falling and draping): like Flag it starts again from its start pose at frame 0 of every loop (the frame is wrapped in the node; nodes/generate/cloth.test.ts)',
   physics: 'a stateful simulation: it cannot continue across the loop point and still be the same every time it is played, scrubbed or exported, so it starts again from the start pose at frame 0 of every loop (frame N is exactly frame 0: lib/physics/sim.test.ts and nodes/generate/physics.test.ts); its outputs are vectors and numbers, which loopCheck cannot measure as a picture',
   animation: 'plays a library move by the project clock: a repeating move repeats on its own length (nodes/generate/animation.test.ts), it is not tied to the project loop length',
   'walk-run': 'follows the speed of the Motion wired into it (live game input) and keeps its stride between frames; without a Motion it plays the standing move (nodes/generate/walk-run.test.ts)',
-  walker: 'a game mover: follows live Controller input and keeps its position between frames (keepsState), like Drive; nodes/input/walker.test.ts',
+  walker: 'a game mover: follows live Gamepad input and keeps its position between frames (keepsState), like Drive; nodes/input/walker.test.ts',
   'phone-motion': 'live sensor input (and a recorded take with its own loop blend)',
+  'screen-touch': 'live touch input from Screen Wall screens (no loop: fingers are now, never replayed)',
+  'screen-wall': 'only its Touches read the clock: the same live fingers (no loop: fingers are now, never replayed)',
   'phone-camera': 'live phone camera',
   'phone-link': 'live phone link: camera picture, movement and microphone from one linked phone (a recorded movement take has its own loop blend)',
   'ar-camera': 'live sensor input: a camera that follows the phone (and a recorded take with its own loop blend)',
@@ -341,13 +353,19 @@ export const OUT_OF_SCOPE: Record<string, string> = {
   oscilloscope: 'live audio wave',
   'midi-trigger': 'live MIDI',
   'midi-value': 'live MIDI',
+  'sound-to-points': 'live audio wave',
+  'notes-to-points': 'live MIDI',
+  'points-to-sound': 'plays the points of the frame on show by the sound clock; the points follow the project clock like any other node, the sound itself is a live drawing (nodes/bridge/points-to-sound.test.ts)',
   'media-in': 'reads footage; its own loop / in-out mapping (lib/media-time)',
   'scan-3d': 'plays the stored photos of a scan as a slideshow spread over the project loop (index = floor(phase * count), so it wraps by construction; needs asset frames the audit host does not have); an empty scan is a still picture (nodes/input/scan-3d.test.ts)',
   'stop-motion': 'plays stored shots from Media (needs asset frames the audit host does not have); it wraps on its own length by construction, and with Set project length the project loops on it (nodes/input/stop-motion.test.ts). The live Shoot view is live input by design',
   freeze: 'constant moment: nothing to loop',
   repeat: 'a time wrapper with its own loop length: upstream sees that length as the project length (ctx.pull duration); nodes/time/repeat.test.ts',
+  'own-loop': 'the node behind a Loop Group, the same time wrapper as Repeat: upstream sees its loop length as the project length; __tests__/loop-group.test.ts',
   cache: 'serves a bake of whatever it was fed',
   'datamosh-real': 'serves a stored mosh of whatever it was fed; a decoded video stream has a first frame, so its loop seam is a key frame by nature',
+  'planar-track': 'serves a stored track of whatever it was fed and reads the clock only to pick the frame of it; a clip that does not close by itself cannot be made to (engine/lib/planar-track.test.ts)',
+  'match-move': 'pins a picture by the plane wired in; the clock only picks which neighbouring plane the motion blur reaches to',
   stabilize: 'serves a stored analysis of whatever it was fed and reads the clock only to pick the frame of that track; with Loop on the smoothing wraps round the loop, so the correction at the last frame continues into the first (lib/stabilize.test.ts)',
   'style-transfer-ai': 'serves a stored painting of a transition from A to B; "A to B and back" loops, "A to B over the loop" jumps back to A at the wrap by design',
   'white-balance': 'analysis frozen at one frame',
@@ -357,6 +375,7 @@ export const OUT_OF_SCOPE: Record<string, string> = {
   'image-to-splats': 'static unless its input moves',
   track: 'process node (analysis of the whole clip)',
   'region-trails': 'draws the trails of tracked regions (needs a tracker upstream)',
+  'region-fx': 'Oil Slick swirls once per loop (u.time = 2*pi*phase), so it loops by construction; other built-ins are still',
   smooth: 'loopAware history (tested in math tests)',
   hold: 'loopAware history (tested in math tests)',
   'delay-value': 'loopAware history (tested in math tests)',
@@ -370,12 +389,14 @@ export const OUT_OF_SCOPE: Record<string, string> = {
   'model-3d': 'needs a model asset: spin is phase x whole cycles (3D family, checked through object-3d / sdf-3d rows; its own test uses loopCheck)',
   'splat-3d': 'needs a splat asset: spin is phase x whole cycles (its own test uses loopCheck)',
   'depth-ai': 'owned by the AI-depth work: temporal smoothing pulls neighbouring frames (not touched here)',
+  'depth-live': 'live depth with no clock of its own beyond the picture it is given (like Person Mask): the footage decides, the clock only tells playing from scrubbing, and an exact frame forgets the past',
   'person-mask': 'live person finder with no clock of its own: it only looks at the picture it is given (like Body Pose, its model tracks frame to frame; the picture decides)',
   'ai-mask': 'serves the stored tracked cutout of the frame (the subject follows the footage): the clock only picks the frame',
   'render-scale': 'pulls at another resolution, not another time',
   'liquid-3d': 'a fluid simulation: like Physics it cannot continue across the loop point and stay the same when played, scrubbed or exported, so the liquid starts again from its start at frame 0 of every loop (the frame is wrapped in the node; nodes/elements/liquid-3d.test.ts)',
+  'jelly-3d': 'a soft body simulation: like Physics it cannot continue across the loop point and stay the same when played, scrubbed or exported, so the model starts again from its start at frame 0 of every loop (the frame is wrapped in the node; nodes/mesh3d/jelly-3d.test.ts)',
   'arena-view': 'a live game: it steps with the time between frames and keeps its state (keepsState), so it follows the player, not the project loop (like Drive)',
-  'arena-walker': 'a live game mover: follows live Controller input and keeps its position between frames (keepsState), like Walker',
+  'arena-walker': 'a live game mover: follows live Gamepad input and keeps its position between frames (keepsState), like Walker',
   'auto-attack': 'a live game: weapons fire by the time between frames and keep their state (keepsState); nothing to loop',
   'game-timer': 'a live game clock that counts the time between frames while playing (keepsState); nothing to loop',
   'gem-drops': 'a live game: gems drop and are collected by the time between frames (keepsState); nothing to loop',
@@ -392,12 +413,15 @@ export const OUT_OF_SCOPE: Record<string, string> = {
   'ragdoll': 'a physics simulation: like Physics it cannot continue across the loop point and stay the same when played, scrubbed or exported, so it starts again from the start pose at frame 0 of every loop (nodes/generate/ragdoll.test.ts)',
   'pickups': 'a live game: pickups float and are collected as the car drives through them (keepsState); the clock only times the respawn',
   'crowd-cameras': 'live cameras of other people (a crowd of phones): live input by design',
-  'drive': 'a live game car: follows live Controller input and keeps its state between frames (keepsState); nodes/input/drive.test.ts',
+  'drive': 'a live game car: follows live Gamepad input and keeps its state between frames (keepsState); nodes/input/drive.test.ts',
   'game-controller': 'live game controls (keyboard, gamepad, phone): live input by design',
   'lap-counter': 'a live game: counts laps of the car it follows (keepsState); the clock only times the lap',
-  'platformer': 'a live game mover: follows live Controller input and keeps its state between frames (keepsState), like Walker',
+  'platformer': 'a live game mover: follows live Gamepad input and keeps its state between frames (keepsState), like Walker',
   'lumpy-3d': 'its output is a 3D model (a mesh); Animate is a whole number of cycles per loop (loops x phase, snapped by wholeCycles), so the lumps close exactly',
   'body-pose': 'live person finder with no clock of its own beyond the picture it is given: its model tracks frame to frame, the footage decides (like Person Mask)',
+  'detect-blobs': 'finder with no clock of its own: it looks only at the picture it is given. Behind a live source it reads results back a frame late while playing (the clock only paces the read-back); otherwise every frame is exact',
+  'detect-color': 'finder with no clock of its own: it looks only at the picture it is given. Behind a live source it reads results back a frame late while playing (the clock only paces the read-back); otherwise every frame is exact',
+  'regions-from-mask': 'finder with no clock of its own: it looks only at the mask it is given. Behind a live source it reads results back a frame late while playing (the clock only paces the read-back); otherwise every frame is exact',
   'detect-faces': 'live face finder with no clock of its own beyond the picture it is given: like Body Pose it reads results back a frame late while playing (the clock only paces the readback), the footage decides',
   'face-capture': 'live face finder with no clock of its own beyond the picture it is given: its model tracks frame to frame, the footage decides (like Person Mask)',
   'freeze-to-points': 'reads the footage at the moments you froze (fixed seconds, not the clock) and keeps those freezes as points: the statues stay where they were caught, the clock only decides which are shown yet (like Freeze Frame)',
@@ -414,8 +438,11 @@ const inputsFor = (t: Harness, row: Row): Record<string, never> => {
   return { ...base, ...(row.extra ? row.extra(t) : {}) } as never;
 };
 
+/** AUDIT_LOOP_HALF=1 runs the same table with the project twice as long as the master loop (see LoopCheckOptions.halfLoop). */
 /** AUDIT_LOOP_OFF=1 runs the same table with Loop OFF: the rows that fail there are the ones the loop switch (and loop snapping) is responsible for. */
-const project = (frames: number): LoopCheckOptions => ({ frames, fps: 8, size: SIZE, project: process.env.AUDIT_LOOP_OFF ? { loop: false } : undefined });
+/** AUDIT_PRECISION=high runs the same rows with the High precision switch on (floats between nodes): the loops must still close exactly. */
+const extra = (): LoopCheckOptions['project'] => (process.env.AUDIT_PRECISION === 'high' ? { ...(process.env.AUDIT_LOOP_OFF ? { loop: false } : {}), precision: 'high' } : process.env.AUDIT_LOOP_OFF ? { loop: false } : undefined);
+const project = (frames: number): LoopCheckOptions => ({ frames, fps: 8, size: SIZE, project: extra(), halfLoop: !!process.env.AUDIT_LOOP_HALF });
 
 describe('loop audit', () => {
   it('writes the inventory (loop-audit.tsv in the OS temp dir)', () => {
@@ -476,6 +503,11 @@ describe('loop audit', () => {
     expect(r.motion, `${r.text}: it must move`).toBeGreaterThan(row.motion ?? 0.05);
     if (row.seam !== 'skip') expect(r.seam, r.text).toBeLessThan(row.tol ?? LOOP_SEAM_OK);
     if (row.exact) expect(r.exactDiff, r.text).toBe(0);
+    // AUDIT_LOOP_HALF=1: the project is twice the master loop (loopLength = half of duration): the second half must equal the first.
+    if (r.halfDiff !== undefined) {
+      if (row.exact) expect(r.halfDiff, r.text).toBe(0);
+      else expect(r.halfDiff, r.text).toBeLessThan((row.tol ?? LOOP_SEAM_OK) * Math.max(r.max, 1e-3));
+    }
   }, 240_000);
   /** Strips to LOOK at: the last four frames of the loop, then the first four (the wrap is in the middle). */
   it('writes PNG strips of Infinite Zoom across the wrap', async () => {

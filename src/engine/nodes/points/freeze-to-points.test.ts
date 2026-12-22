@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createGraph } from '../../graph';
+import { liveViews } from '../../lib/live-view';
 import { harness } from '../../testing';
 import type { Edge, GraphDoc, Host, ImageValue, PointsValue } from '../../types';
 import def from './freeze-to-points.node';
@@ -132,7 +133,7 @@ describe('freeze-to-points node', () => {
     const def = t.registry.get('freeze-to-points')!;
     expect(def.summary!({ moments: [] } as never, new Set())).toBe('Wire a video or camera into Picture');
     expect(def.summary!({ moments: [] } as never, new Set(['image']))).toBe('Press Freeze now to catch the first one');
-    expect(def.summary!({ moments: [0, 1] } as never, new Set(['image']))).toBe('2 freezes · whole picture · flat (wire a Depth picture for real shape) · stays on screen (wire a Camera to make it stay in the room)');
+    expect(def.summary!({ moments: [0, 1] } as never, new Set(['image']))).toBe('2 freezes · whole picture · flat (wire a Depth picture for real shape) · stays on screen (wire a Shot camera to make it stay in the room)');
     expect(def.summary!({ moments: [0] } as never, new Set(['image', 'mask', 'depth', 'camera']))).toBe('1 freeze · only what you wired');
   });
 
@@ -322,5 +323,122 @@ describe('freeze-to-points: live catches', () => {
     const wired = new Set(['image']);
     expect(def.summary!({ moments: [], catches: [] } as never, wired)).toContain('Press Freeze now');
     expect(def.summary!({ moments: [], catches: [{ asset: 'a1', at: 1, count: 10 }] } as never, wired)).toContain('1 freeze');
+  });
+});
+
+describe('freeze-to-points: looking from another side', () => {
+  beforeEach(() => {
+    clearFreezeMemo();
+    freezeStats.captures = 0;
+    liveViews.clear();
+  });
+  const halves = (t: Awaited<ReturnType<typeof harness>>) => t.source(t.fromFn(64, 64, (x) => (x < 32 ? [255, 0, 0, 255] : [0, 0, 255, 255])));
+  const redLeftBlueRight = async (t: Awaited<ReturnType<typeof harness>>, img: ImageValue) => {
+    const px = await t.pixels(img);
+    let red = 0, blue = 0, nr = 0, nb = 0;
+    for (let y = 0; y < px.height; y++) for (let x = 0; x < px.width; x++) {
+      const c = px.at(x, y);
+      if (c[3] < 128) continue;
+      if (c[0] > c[2]) { red += x; nr++; } else { blue += x; nb++; }
+    }
+    expect(nr).toBeGreaterThan(50);
+    expect(nb).toBeGreaterThan(50);
+    expect(red / nr).toBeLessThan(blue / nb);
+  };
+
+  it('View from changes the picture, not the points, and catches nothing again', { timeout: 240_000 }, async () => {
+    const t = await harness();
+    const at = (posX: number) => {
+      const g = statueGraph({ moments: [0.5], detail: 3000, behind: 'picture' });
+      g.nodes.push({ id: 'side', type: 'camera', x: 0, y: 0, params: { rig: 'free', posX, posY: 1, posZ: -6, targetX: 0, targetY: 0, targetZ: 0 } });
+      g.edges.push({ id: 'v', from: { node: 'side', port: 'camera' }, to: { node: 'fz', port: 'view' } });
+      return g;
+    };
+    const a = (await t.evalGraph(at(-4), 'fz', { seconds: 2 })) as ImageValue;
+    const pa = (await t.evalGraph(at(-4), 'fz', { seconds: 2, port: 'points' })) as PointsValue;
+    const caught = freezeStats.captures;
+    const b = (await t.evalGraph(at(4), 'fz', { seconds: 2 })) as ImageValue;
+    const pb = (await t.evalGraph(at(4), 'fz', { seconds: 2, port: 'points' })) as PointsValue;
+    expect(await t.diff(a, b)).toBeGreaterThan(0.5);
+    expect(Buffer.from(pb.P.buffer).equals(Buffer.from(pa.P.buffer))).toBe(true);
+    expect(freezeStats.captures).toBe(caught);
+    // the cubes stand alone: the picture is not behind them
+    const px = await t.pixels(a);
+    expect(px.at(1, 1)[3]).toBe(0);
+  });
+
+  it('without a Shot camera the frozen thing stands in the middle of the room and a 3D Camera sees its front', { timeout: 240_000 }, async () => {
+    const t = await harness();
+    const src = halves(t);
+    const g = graph(
+      [['s', src, {}], ['fz', 'freeze-to-points', { moments: [0], detail: 3000, behind: 'nothing' }], ['c', 'camera', {}], ['d', 'draw-points', { look: 'cube' }]],
+      [['s', 'out', 'fz', 'image'], ['fz', 'points', 'd', 'points'], ['c', 'camera', 'd', 'camera']],
+    );
+    const pts = (await t.evalGraph(g, 'fz', { port: 'points' })) as PointsValue;
+    for (let axis = 0; axis < 3; axis++) {
+      let sum = 0;
+      for (let i = 0; i < pts.count; i++) sum += pts.P[i * 3 + axis];
+      expect(Math.abs(sum / pts.count)).toBeLessThan(0.3);
+    }
+    await redLeftBlueRight(t, (await t.evalGraph(g, 'fz')) as ImageValue);
+    await redLeftBlueRight(t, (await t.evalGraph(g, 'd')) as ImageValue);
+    expect([...liveViews.keys()]).toContain('fz');
+  });
+
+  it('an older project keeps the old camera for its stored catches', { timeout: 240_000 }, async () => {
+    const store = new Map<string, Uint8Array>();
+    const pending = new Set(['fz|7']);
+    const host = {
+      assetInfo: (id: string) => (store.has(id) ? { id, freezeCatch: true, size: store.get(id)!.length } : null),
+      assetFrame: async () => null,
+      assetBytes: async (id: string) => store.get(id)!.slice().buffer as ArrayBuffer,
+      catchPending: (path: string, tick: number) => pending.has(`${path}|${tick}`),
+      publishCatch: async (_p: string, c: { bytes: Uint8Array }) => {
+        store.set('c0', c.bytes);
+        pending.clear();
+        return 'c0';
+      },
+    } as unknown as Host;
+    const t = await harness([], host);
+    const src = halves(t);
+    const at = (params: Record<string, unknown>) => graph([['s', src, {}], ['fz', 'freeze-to-points', { detail: 3000, behind: 'nothing', ...params }]], [['s', 'out', 'fz', 'image']]);
+    await t.evalGraph(at({ catchTick: 7 }), 'fz', { port: 'points' });
+    const catches = [{ asset: 'c0', at: 0, count: 100 }];
+    await t.evalGraph(at({ catches }), 'fz');
+    expect(liveViews.get('fz')!.camera!.position).toEqual([0, 0, 0]); // no `standAt` saved: an older project
+    await t.evalGraph(at({ catches, standAt: 'middle' }), 'fz');
+    expect(liveViews.get('fz')!.camera!.position).toEqual([0, 0, -4.5]);
+    await t.evalGraph(at({ moments: [0] }), 'fz'); // an older project without live catches uses the new one
+    expect(liveViews.get('fz')!.camera!.position).toEqual([0, 0, -4.5]);
+  });
+});
+
+describe('freeze-to-points: known height', () => {
+  beforeEach(() => clearFreezeMemo());
+
+  it('Place by is in the main list; Real height shows with Known height, Distance then hides', () => {
+    const p = def.params as Record<string, { advanced?: boolean; visibleIf?: (v: Record<string, unknown>) => boolean }>;
+    expect(p.placeBy.advanced).toBeUndefined();
+    expect(p.knownHeight.visibleIf!({ placeBy: 'auto' })).toBe(false);
+    expect(p.knownHeight.visibleIf!({ placeBy: 'auto', __wired: ['knownHeight'] })).toBe(true);
+    expect(p.knownHeight.visibleIf!({ placeBy: 'size' })).toBe(true);
+    expect(p.distance.visibleIf!({ placeBy: 'size' })).toBe(false);
+    expect(p.distance.visibleIf!({ placeBy: 'auto' })).toBe(true);
+  });
+
+  it('a frozen wall gets the given height, and a new height is caught again', { timeout: 240_000 }, async () => {
+    const t = await harness();
+    const src = t.source(t.solid(64, 64, [200, 100, 50, 255]));
+    const run = async (extra: Record<string, unknown>) => {
+      const g = graph([['s', src, {}], ['fz', 'freeze-to-points', { moments: [0], detail: 3000, ...extra }]], [['s', 'out', 'fz', 'image']]);
+      const pts = (await t.evalGraph(g, 'fz', { port: 'points' })) as PointsValue;
+      let lo = Infinity, hi = -Infinity;
+      for (let i = 0; i < pts.count; i++) { lo = Math.min(lo, pts.P[i * 3 + 1]); hi = Math.max(hi, pts.P[i * 3 + 1]); }
+      return hi - lo + 3 * pts.attrs.size.data[0];
+    };
+    expect(await run({ placeBy: 'size', knownHeight: 1 })).toBeCloseTo(1, 1);
+    expect(await run({ placeBy: 'size', knownHeight: 3 })).toBeCloseTo(3, 1);
+    // the default ignores Real height
+    expect(await run({ knownHeight: 9 })).toBeCloseTo(await run({}), 5);
   });
 });

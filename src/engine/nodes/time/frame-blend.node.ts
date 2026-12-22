@@ -1,6 +1,7 @@
 import { defineNode } from '../../define';
 import { blendImages, wrapSeconds } from '../../lib/util-time';
 import type { ImageValue } from '../../types';
+import { liveDelayParam } from '../../lib/live-delay';
 
 export default defineNode({
   id: 'frame-blend',
@@ -23,7 +24,7 @@ export default defineNode({
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {
-    radius: { type: 'number', default: 2, min: 0, max: 8, step: 1, integer: true, label: 'Frames each side', hint: 'How many frames before and after are mixed in.' },
+    radius: { type: 'number', perFrame: 'count', default: 2, min: 0, max: 8, step: 1, integer: true, label: 'Frames each side', hint: 'How many frames before and after are mixed in.' },
     shape: {
       type: 'enum',
       default: 'triangle',
@@ -33,13 +34,14 @@ export default defineNode({
       ],
       label: 'Weighting',
     },
+    liveDelay: liveDelayParam,
   },
   summary: (p) => `±${p.radius} frames`,
   async render(ctx) {
     const p = ctx.params;
     const src = ctx.in.image;
     if (p.radius <= 0) return { image: src };
-    const { fps, duration, loop } = ctx.time;
+    const { fps, loopSeconds: duration, loop } = ctx.time;
     const now = ctx.time.seconds;
     const images: ImageValue[] = [src];
     const weights = [p.shape === 'box' ? 1 : p.radius + 1];
@@ -47,7 +49,7 @@ export default defineNode({
       if (k === 0) continue;
       const target = now + k / fps;
       const seconds = loop ? wrapSeconds(target, duration, fps) : Math.max(0, target);
-      const frame = await ctx.pull('image', { seconds });
+      const frame = await ctx.pull('image', { seconds, liveBy: p.liveDelay });
       if (!frame) continue;
       images.push(frame);
       weights.push(p.shape === 'box' ? 1 : p.radius + 1 - Math.abs(k));

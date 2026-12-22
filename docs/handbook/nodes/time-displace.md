@@ -27,6 +27,15 @@ Every pixel shows its own moment: a map picture (brightness) decides how far int
 - **Time slices**: Distinct moments used. Cost per frame: one input pull per distinct frame (none for a still input) and one GPU pass per 8 slices. Starts at 16. Goes from 2 to 128, whole numbers only.
 - **Smooth slices**: 0 = hard bands, 1 = blended. Starts at 1. Goes from 0 to 1.
 - **Invert map**: A switch, off to start with.
+- **Live delay** _(advanced)_: On a live source: By pictures counts drawn pictures, so the delay grows when the computer is slow. By the clock keeps the delay the same in seconds and gets choppier instead. Choices: By pictures; By the clock. Starts as By pictures.
+- **Red**: A switch, on to start with.
+- **Green**: A switch, on to start with.
+- **Blue**: A switch, on to start with.
+- **Alpha**: A switch, on to start with.
+- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
+- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
+- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
+- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
 - **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in
@@ -41,6 +50,6 @@ Every pixel shows its own moment: a map picture (brightness) decides how far int
 
 ## Connect next
 
-- [Frame Echo](echo.md)
+- [Echo](echo.md)
 - [Feedback](feedback.md)
 - [Frame Array](frame-array.md)

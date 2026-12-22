@@ -8,10 +8,589 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 - Scan back is redesigned. First use is one calm card (Choose photos, Use my phone's camera, and quiet links for blank sheets, paper texture and how to print). After a scan the picture comes first: a large flip-book with a row of frames (tap one to see it, set how long a drawing is held under the row), and a settings column: Status, Timing, Export, Use it. Pages open by themselves only when one needs a fix. On a phone it is one column with the Export button docked at the bottom. Print next round opens in a dialog (a full-screen sheet on a phone), and Print settings, Replace all photos and Start over moved into the ... menu.
 - Exporting a scan gives the raw render by default: the frames as scanned, straightened, at the full detail of the photos, lossless, with nothing else applied. Choose Full scan or Printed size, and Even out lighting (removes room shadows, not your drawing) is a checkbox, ticked by default. Phone: the top bar on the scan screen shows the scan's name and no longer has a second Export button. Drawing only moved to Advanced. Cleaning up (paper, contrast, upscale) is the second step, Clean up in nodes, whose button is now called Export cleaned-up.
 
+## [0.90.0-beta.47] - 2026-12-22
+
+One cover, three results for a record; simulations that loop without a jump; Image to 3D cuts at depth jumps.
+
+### Added
+- **Album cover kit.** New template (Motion & graphics > Web pages): one moving cover with a title gives a 3000 x 3000 still picture, a square 6 second looping video and the record's web page. Change the words and colours, press Export, then Export website.
+- One step on any picture: **Make a cover kit** (right-click, Set up in one step) adds the still and loop Outputs and a Web page, all wired from that picture.
+- **Image to 3D cuts at depth jumps.** With a Depth map and Relief, a person and the wall behind them are now separate sheets with a real gap between them, instead of one stretched skin. Depth jumps: Join gives the solid block (right for coins and logos). Projects saved before keep it.
+- **The 3D Model output of Image to 3D has the relief** when Depth jumps is Cut. Before, it was always flat.
+- **Known height on Freeze into Points.** Set Place by to Known height and type how tall the thing really is: the points then stand at the right distance and size. Automatic still guesses.
+
+### Changed
+- **Simulations blend over the loop seam.** Simulate Points, Smoke & Fire 3D, Flag and Cape no longer jump when the loop starts over, and an Explosion's last smoke fades out. What starts from nothing, or has already faded, simply starts from empty. Loop seam: Start over (Advanced settings) gives the old restart; projects saved before keep it.
+- The short pause when a loop of Simulate Points or Smoke & Fire 3D starts over is gone: the start is remembered instead of calculated again.
+
+## [0.90.0-beta.46] - 2026-12-22
+
+Turn a project into a web page, every speed per loop or per second, Paint Out, and live rain and smoke on depth.
+
+### Added
+- **Website export.** New Page node (Add > Page, or Output > Add a destination > Web page): heading, text, picture or video, button and music blocks, previewed in the viewer, Dark or Light with one accent colour. Press Export website for a zip with a plain web page that runs anywhere: text stays real text, moving pictures become looping videos, music gets a player, and it needs no JavaScript and loads nothing from the internet. A second Page wired into Sub page makes a two-page site.
+- **Templates: One-page site and Album page** (Motion & graphics > Web pages).
+- **Per loop or per second.** Every speed setting now has a small button: "/ loop" or "/ s". Per loop is what you had (whole numbers, loops cleanly). Per second takes any number, ignores the project's Loop length and keeps running; if it does not fit the project a note says "jumps at the loop point".
+- Switching keeps the same speed (to per loop it rounds to a whole number). One undo takes it back. Also in the right-click / long-press menu of the setting.
+- New node **Paint Out** (Composite): removes a masked thing from a video by borrowing what other frames show behind it; only what no frame shows is inpainted. For a moving camera, wire the Plane of a Planar Track into Surface behind.
+- One-step setups: **Paint out this area** on a mask, **Paint a person out** on a Planar Track (Person Mask, moving camera).
+- New template **Paint out a passer-by**.
+- **Rain** (new node, Fire, Smoke & Water): live rain that lands on what is in your picture. Wire a Depth map in and drops splash on the tops of things, run down them, pour off the edges and hide behind people. It rains as soon as you add it. Amount, Slow motion, Wind and Drop size on the node. One step on any picture source: **Rain in this scene** (adds Live Depth and Rain, wired). Template: **Rain on your camera**.
+- **Depth Smoke** (new node, Fire, Smoke & Water): whatever a depth map sees turns into 3D smoke, live. The front keeps enough detail to read a face. Nearest and Farthest pick which depth smokes (for example only you), Turn orbits around it, Wind and Wind direction blow it, Light direction shapes it. Optional "Only here" mask. One step on any picture source: **Turn into smoke**. Template: **Smoke portrait**.
+- **Sound loops with a Loop Group.** Drop a sound or MIDI wire on a Loop Group: it gets a Sound input and output, and the sound starts over together with the pictures, at its own speed and pitch. The same sound wired straight to the Audio Output keeps playing through. Microphone, camera, phone and MIDI keyboard sound cannot be looped and passes straight through. Sound wired through an ordinary group was silent; now it plays.
+- **Screen Wall has a Touches output.** Wire it into a Screen Touch (or Draw Points, or Copies on Points): what follows a finger can go straight back into the wall's picture. A Screen Touch added next to your only Screen Wall is wired for you, and picking a wall in its panel makes the wire. "Add touch input" and the Touch the wall template use it too. Older projects keep working as before, with a "Use a wire" button. Shared looks made earlier get the wire when they are opened.
+- **Average Color node.** Turns a whole picture (or mask) into its one average color, for any color setting.
+
+- **Import edit list**: open an edit from another editor on the Media Timeline. Reads EDL, Final Cut Pro 7 XML, FCPXML and OpenTimelineIO (.otio). Cuts, tracks, dissolves, fades, volume, opacity, constant speed and freeze frames come across; the dialog names what was changed or left out (effects, titles, nested sequences).
+- It shows which media files the edit needs and which are missing. A missing file gets an empty node with its name: choose the file there later and the edit completes itself, sound included.
+- Where: File > Import edit list, the Media Timeline (inspector, Add clip on desktop, "..." on the phone), or drop the file on the graph.
+
+### Changed
+- Shorter names, since the unit is now the button: Levels per loop is "Zoom speed", Moves per loop is "Speed", Laps per loop is "Laps", Cycles per loop is "Speed", Repeats per loop is "Repeats".
+- A picture wired into a color by hand now paints it pixel by pixel on many more settings: Wave Lines, Clouds, Water Surface (Custom look), Fluid 2D (background and flame colors), Test Pattern, Draw Arena, Draw Blocks (character), the Animal Pose and Face Capture lines, Text on Path and 3D Path. Where a setting can only take one color (Color Mix, for example), an Average Color node is added between them, so you can see it. One Undo takes both back. Older projects keep their look.
+- While playing, effects that look back in time (Echo, Time Offset, Infinite Zoom delay, Frame Blend) show the exact frame, the same as paused and in exports. New "Live delay" under Advanced settings on them: By pictures or By the clock, for live sources.
+- Live masks and trackers now fit fast movement: on a live source the picture waits a few frames for Person Mask, AI Mask, Body Pose, Face Capture, Detect Faces, Animal Pose, Find Objects and Marker Camera, instead of the result trailing behind. New advanced setting "Hold picture" on each of them (on by default; off = the picture is never late and the result trails a little).
+
+- **Simulate Points**: Bump into picture now follows the picture as it changes (a moving shape, a video, a live camera) instead of using it as it was at the start. A still picture behaves and costs exactly as before. Re-run Cache simulation on projects that cached with a moving picture.
+- **Simulate Points**: a camera, video or moving shape wired into Born from, Slow down on picture or Pull into shape now feeds the running simulation. Points that are alive carry on and new ones are born where the source is now. Before, a live source restarted the whole simulation on every frame, which was very slow. Changing a setting, or going back in time, still restarts it. Projects with an animated source in these inputs will look different, because the source used to be taken as it was at the start.
+
+### Fixed
+- Blur of 16 px and more was narrower sideways than up and down. Big blurs, Bloom and Glow are now even, so they look a little wider sideways.
+- Contour Lines in "subject" mode draws round rings at big Ring reach values.
+
+## [0.90.0-beta.45] - 2026-12-22
+
+Big point clouds keep their selections and formulas on the graphics card.
+
+### Added
+- **Loops inside loops tell you the length that fits.** Select a Repeat or a Loop Group, or open Project settings: when there are loops inside, one line says whether they all fit, or how often they line up, with a button that sets that Loop length (one Undo takes it back).
+- **Keyframes for color curves.** Every curve of Curves (Master, Red, Hue vs Sat and the rest) has the Key button. The first press makes a Curve Keyframes node wired into that curve; move the play head, change the curve, and one shape blends into the next.
+- **Tear Apart takes a Camera**, and Orbit view works on it. "Follow the pieces" turns the old backing-away view on.
+- **Freeze into Points has a View from input:** wire a 3D Camera there to look at the frozen points from another side.
+- **Forget button for your relay.** Screen Wall and Crowd Cameras now show your relay address at the top of their panel with a Forget button (before, it was only in Settings). If phones or screens are connected, it asks first. It replaces the "Use this computer instead" link in the desktop app.
+- **Scale X / Y / Z** on 3D Object, Model, 3D Modeler and Model Part (Advanced, next to Size). In the 3D workspace, Scale has a red, green and blue handle per direction, and the X / Y / Z chips (or keys) lock a drag to one direction, like Move. One drag is one undo.
+- **Split into parts** on 3D Object with a custom model: a glTF, GLB or OBJ file becomes one part per object, named as in the file, each can Pop out. On for new objects; older projects keep one part until you switch it on.
+- **Things in blast** on Explosion 3D: tick solid objects in the scene and the explosion's fire and smoke go round them, live and in Cache simulation.
+- Loop Group: select nodes and choose Loop Group (Inspector or the node's "..." menu). They become one node with its own Loop length, Speed and Keep running, for pictures, values, points and 3D alike. It starts at half the project's loop, so it closes with the project. Sound inside is not looped.
+- Export LUT: on a node inside a Grade frame (Do more, or the node menu), or on a selected line of color nodes. Saves the whole look as one 33-point .cube file and adds it to the media, ready for a LUT node or another app. It says why when a grade cannot be a LUT (a mask, Color Match, a blur).
+- Planar Track: follows a flat surface (a screen, a wall, a sign) through a clip. Put four corners on it, press Track once. No AI, nothing leaves the device.
+- Match Move: sticks a picture or a mask to the tracked surface, or shows the surface seen face-on (Flatten). Optional motion blur.
+- One-step setups: "Put a picture on it" on Planar Track, "Follow a surface" on a Shape Mask or Paint Mask, "Track a surface" on a video.
+- Template: Replace a screen.
+- 3D Modeler: Proportional editing (O key). Nearby points follow what you move, fading with distance. Mouse wheel or pinch sets the radius; pick the falloff shape.
+- 3D Modeler: Orientation for Move / Rotate / Scale locks: Global, Local or Normal. Scale accepts X / Y / Z locks.
+- 3D Modeler: new tools Bevel (Ctrl+B), Loop Cut (Ctrl+R), and under More tools: Bridge, Mirror, Solidify, Spin, Merge, Weld by Distance, Fill, Flip Normals, Triangulate, Dissolve, Select Loop / Ring (Alt+click an edge), grow and shrink selection.
+- 3D Modeler: every tool with a number shows a slider and number fields; Done keeps it, one undo step.
+- 3D Modeler: Start from Recipe. A short text describes the shape (solids, outlines, paths, bevel, cut / join) in exact numbers; hand edits still win and Start over goes back to the recipe.
+- AI assistant: new check_model tool measures recipe parts (size, closed, volume, gaps between parts) and returns a small preview picture, with no GPU. Also `rsmps model check` on the command line.
+- New dependency manifold-3d (Apache-2.0) for cut / join / common, loaded only when a recipe uses them.
+- **Live Depth** (new node): a depth map of your camera or a playing video that keeps up live, with no button to press. White is near. The picture and the depth stay on the graphics card. Needs the AI depth model from Plugins, AI models; until then it shows a quick guess. For a video file you will export, AI Depth is still the steadier choice.
+- **Auto level on the Oscilloscope.** A quiet phone microphone draws as big a wave as a song. On for new Oscilloscopes and in the Scope Waterfall template; saved projects keep their look.
+
+### Changed
+- Fragment Grid's Glass tiles are panes of beveled glass: sharp ground edges that bend the picture and split its colors a little, light at the top left, shade at the bottom right, a reflection across the middle. The glass also shows over see-through parts. It looked like soft gradients before.
+- Infinite Zoom with a Delay per level does far less work for the same picture (about 4 times faster in a browser drawing in software), which is what held back the Scope Waterfall.
+- Speed on a new Repeat or Loop Group no longer shortens its loop: it starts over every Loop length seconds, and a faster speed just plays more inside that time. Repeats and Loop Groups in older projects keep their timing (the new "Hold loop length" switch, under Advanced settings, is off on them). The line on the node now says how often it really starts over.
+- Tear Apart's view now stands still while the pieces come apart. Strands and pieces can leave the picture.
+- Without a Shot camera, frozen points stand in the middle of the room facing the camera, so a normal 3D Camera sees them. The Camera input is now called Shot camera.
+- A picture wired into a mask by hand now uses its see-through parts when it has any, and its brightness otherwise ("auto → mask" on the wire). Projects made before keep their brightness masks.
+- A sound dropped on a number (or a number dragged to a sound) now connects: an Envelope Follower is added between them and its loudness drives the number. One Undo takes it back.
+- Screen Touch's Position follows the finger that went down last. When it lifts, the newest finger still down takes over.
+- A wire keeps how it turns one kind into another (for example "alpha → mask") when you insert a node on it, splice a node into the chain, or delete a node and the chain heals. Before, the mask quietly became brightness.
+- The 3D handles work on animated and wired settings. On keyed settings a drag, a typed G / R / S value or Reset sets a key at the play head. On a setting driven by another node (LFO, Math, a vector wire), dragging adds a visible Add node on top of the wire and your drag changes its number; one Undo takes it back. Motion wires (Physics) stay locked. The 2D handles are unchanged.
+- **Faster points with selections.** Group Points, Transform Points and "Only selected" on Jitter, Noise Move, Attractor, Set Attribute and Blend now stay on the graphics card for big clouds (50,000 points and more), along with up to 8 numbers of your own per point (normals, uv, id, groups). Before, a selection sent the whole cloud back to the processor.
+- **Point Expression runs on the graphics card** for big clouds, with the same results as before. Very short clouds, very many custom values and a few rare cases still run on the processor.
+- 3D parts carry real names: Cube, Torus, Cloth, Cape, the character's file name, and Copies as "<name> 1, 2, 3…" instead of "Part N".
+- Neural cloth (still switched off, experimental): stiffer bending and more small steps per frame, so it no longer crumples or passes through itself.
+- Changing FPS keeps the look: settings that count frames (Feedback's zoom per frame, "Every N frames", trail lengths and so on) are adjusted in the same undo step, and a message says how many. Existing projects do not change until you change their FPS. Baked nodes are left alone. Known limits: Glitch look presets and Datamosh's typed frame list are not adjusted.
+- 3D Modeler: the shaping tools now always fit inside the viewer; on a small viewer and on phones they sit under the picture. New Full view button gives the picture the whole window.
+- Speed: Dither is about 5 times cheaper on the graphics card, Mosaic about 8 times, Pixelate 2 to 4 times, Particles about 2 times; Shape Dither, Brush Strokes, Pixel Sort, Datamosh, Glass, Motion Blur and Motion Smear are lighter too. Pictures are unchanged.
+- CRT Display: the glow is blurred at half size by default (about 2.5 times cheaper). New advanced setting "Glow quality": Fast or Precise.
+- Image to 3D: on a live picture the automatic outline grid stops at 256 cells (about 4 times cheaper). Type a number under Silhouette grid for more precise outlines.
+
+### Fixed
+- The Speed panel on a phone starts as one small line at the bottom of the view, opens to a small panel, and can be moved and resized (it covered the whole view). On a computer it can be resized too.
+- Mesh Warp with Proportional Edit: a long pull pushes only the points in its way. The rest of the picture stays in place instead of sliding off the viewer.
+- Fluid 2D hides Color while a Color ramp or flame colors replace it (changing it did nothing).
+- Icing from Coating and sprinkles from Scatter on Surface now turn with the model instead of sliding round to face up. They also no longer rebuild while the model spins, turns, moves or grows evenly, so it is lighter. For snow that should always lie on top, set "Top is: Straight up" (the old way; on Scatter on Surface it is under advanced). Existing projects with a turned model will look different until you switch.
+- A new Decal stays on its spot when the model turns, instead of sliding over it. Decals in projects you already saved keep their old behavior, so no sticker moves; to switch one, set "Moves with" to "The model" under Advanced settings.
+- Orbit view turns around frozen points instead of catching them again from the new side, and starts from the view you already see on Draw Points, Freeze into Points and Tear Apart.
+- Color curves, Curve Remap and the Rearrange Pixels speed curve no longer show a playhead or frame numbers: the bottom line is the input value (or the color wheel).
+- The chosen segment type in the curve editor is readable again (it was white on white).
+- Test comments from a phone are no longer lost: notes are saved as you type, notes without a Works or Broken mark are sent too, and Send results also copies your results so you can paste them if the GitHub page comes up empty.
+- Blend no longer drops the custom values of a big point cloud.
+- Phone, Floating cards look: wires end exactly on their dots again (every dot sat 9 px too low).
+- CRT Basic: a wire into Mask no longer ends down at the "RGB phosphor mask" setting, and that setting stays editable.
+- Phone: after a one-step setup from the Inspector, the Graph tab opens on the new nodes at a readable size instead of a tiny graph in the corner.
+- Adding a LUT file no longer renames an Untitled project.
+- A camera, screen capture or other live picture inside a Repeat or Loop Group was copied to the graphics card twice per frame and could come out delayed. Echo, Time Offset and Infinite Zoom delay inside such a loop no longer redraw their input for every past frame.
+
+## [0.90.0-beta.44] - 2026-12-21
+
+Drop files onto the Media Timeline, fit an edit to the loop, and sound that crossfades across transitions.
+
+### Added
+- **Drop files onto the Media Timeline.** Drag pictures, videos or sounds from your computer or from the Media panel into the editor. On a track they land at that moment and on that track (they snap to clip edges, the playhead and whole loops; hold Alt for no snapping), and a thin line shows where. Anywhere else in the editor, or on the Media Timeline node on the graph, they are added at the end. Each file gets its own node wired into Clips or Sounds, and one Undo takes the whole drop back. A dropped sound plays from its own start and is as long as the file.
+- **Fit to loop.** When the project has its own Loop length, the Media Timeline editor has a "Fit to loop" switch (on a phone in the "..." menu): the project becomes the whole number of loops nearest to your edit. The editor shows the length and the number of loops, says how much is cut off or left empty, and draws a line at every loop that clips snap to.
+- **Sound crossfade across transitions.** Where two clips with sound meet in a transition, one sound now fades out while the other fades in.
+- **Template: Cut with a custom transition.** Two clips on a Media Timeline with an iris transition already built on the cut.
+
+### Changed
+- Turning "Set project length" off also turns "Fit to loop" off.
+- A transition now sits as a tab over the top of its cut, so you can still drag the two clips' edges underneath it (on the phone that lane is taller).
+- Very short transitions stay easy to tap and resize, and the block shows its length when there is room.
+- The transition's settings now sit at the bottom of the editor instead of covering the tracks.
+- A custom transition now follows the clips' opacity: half-transparent clips stay half-transparent while it runs.
+
+## [0.90.0-beta.43] - 2026-12-21
+
+Transitions between clips in the Media Timeline, built as nodes you can change.
+
+### Added
+- **Transitions in the Media Timeline editor.** Between two clips on the same track, a small + sits on the cut. Tap it and choose "Add transition": a block appears on the cut and, in one undo step, a frame called "Transition" is built on the graph next to the editor, holding one Morph / Transition node already wired. Drag either edge of the block to set its length (it is centred on the cut, at least 0.1 s, and stays inside both clips). Tap the block to see its length, which frame draws it (when you have several), "Open on the graph" (closes the editor and shows the frame's nodes, where you change the style) and "Remove" (the frame stays). A second cut can "Use" the same frame or make a "New transition". "Add transition before this clip" is also in a clip's menu. A transition covered by another one on a lower track at the same time is drawn hatched and says a cross-dissolve is used there. Cuts without a transition behave exactly as before.
+- **Make your own transition from the Media Timeline** (the earlier node part). The Media Timeline has a Transitions input and three outputs that show only once wired: Outgoing and Incoming (the two clips around a cut) and Progress (0 to 1 across the transition). Build anything from them and wire the result into Transitions; the edit's transition blocks pick which wire draws them. Without a transition the node looks and behaves as before.
+
+## [0.90.0-beta.42] - 2026-12-21
+
+Make any setting follow the music, and five new art-look templates.
+
+### Added
+- **Audio Reactive on every number setting.** Right-click a setting (long-press on a phone) and pick Audio Reactive > Loudness, Beat pulse, Kick, Snare, Hat, Any hit or Beat ramp. It wires the project's sound through a Beat Detector and a Remap into the setting, in one undo step. A project with no sound gets a Microphone added for you (switch it on to hear it). "Stop reacting" takes it out again.
+- **Five art-look templates**: Melting Sun (a glowing sun that drips), Oscilloscope Portrait (a face drawn in glowing green wave lines on an old screen), Tape Decay Loop (a worn video tape look with PAL Decode), Crumbling Statue (a figure that turns to sand and slumps into a pile) and Bead Ball (a jelly ball of shiny beads that drops and wobbles).
+
+### Changed
+- The React to sound items moved out of "Live controls" up into the setting's own menu, renamed Audio Reactive.
+
+## [0.90.0-beta.41] - 2026-12-21
+
+A real PAL decode look, four new looks for found things, Optical Flow driving Feedback, and a fix for project files with a wire loop.
+
+### Added
+- **PAL Decode** (Stylize): the colour errors of a real PAL analog TV decode. Phase Error turns the colours, and with Delay Line off every other line shifts the other way, giving the classic Hanover bars; Chroma Bandwidth smears the colour sideways. Advanced: Line Noise, Cross-Color, Lines, Seed.
+- **Region Effects: Dither, Oil Slick, Smear and Voxels** built-in looks. Pick one for Effect A to D; no wiring needed. Oil Slick swirls once per loop.
+- **Feedback: Warp Mode > Motion Vectors.** Wire the Flow output of Optical Flow into Feedback's Warp and pick Motion Vectors: the trail is pushed along the movement in the picture.
+
+### Fixed
+- Safety: a project or shared look with a wire loop no longer freezes the app. The nodes on it say "Cycle in graph", and opening the file removes the wire that closes the loop.
+
+## [0.90.0-beta.40] - 2026-12-21
+
+Touch the screens of a Screen Wall, and plugin packs with licence keys for paid plugins.
+
+### Added
+- **Screen Touch**: touch the phones, tablets or touch monitors of a Screen Wall and the computer knows where, across every screen. New Input node with Position, Touching and Tap (advanced: every finger as points, finger count). Screen Wall > Do more > Add touch input sets up a ring that follows your finger. Template "Touch the wall".
+- **Plugin packs (`.rsmps-plugin`)**: a plugin can now be a zip with a `plugin.json`, a `main.js` and an `assets` folder, and add nodes, templates, "Do more" buttons, inspector panels, viewer tools, full-screen pages (open them from File > Pages, or More > Pages on a phone), pictures, models and sounds. Install it in Plugins like a `.js` file; single `.js` plugins keep working. `npm run plugin:pack -- <folder>` zips a folder, `examples/plugin-pack/` is a tiny free example. See docs/PLUGINS.md.
+- **Licence keys for paid plugins**: a pack can ask for a Gumroad licence key. It stays off until the key is entered (Plugins shows "Needs a licence key", a Buy link and a key box), is checked again at most every 7 days, keeps working offline for 30 days after the last good check, and stops when the key is refunded or disputed. The key goes only to Gumroad, never into project files or share links. This is a gate, not copy protection.
+- **A project that uses a missing plugin says so**: its nodes show "Needs the <name> plugin" and, when the project remembers where the plugin is sold, a Get it button (never opened by itself). The project file now lists the plugins it uses (name, version, shop address, never a key). Other nodes keep working.
+
+### Changed
+- Audio File has an own clock (Advanced): it can play, pause and start again by itself, so a control page can run a music player or a sound board.
+
+### Relay update needed
+- A Cloudflare relay of your own needs Deploy again for touch. The built-in desktop relay works at once.
+
+## [0.90.0-beta.39] - 2026-12-17
+
+Slim, standard on-picture handles (no more yellow), side stretch and crop on the picture.
+
+### Added
+- **Stretch one direction with the side squares, and crop on the picture.** Select a Transform or Shape node: besides the corner squares there is now a small square in the middle of each side. Drag a side to stretch only that direction (Transform changes Stretch left-right or up-down; Shape changes only its Width or its Height). To crop: wire a picture into a Crop node, select it and view it (or press "Crop" under "Do more" on a Transform, which adds a Crop in front of it for you). The whole picture shows with a frame: drag the corners or sides to choose what to keep, drag inside the frame to slide it. Press "Edit crop" to see the cropped result, and again for the frame; "Reset" shows the whole picture; the size of the result is shown beside them. The numbers in the panel change as you drag, and one drag is one undo. While the Output window is open, you are live or recording, the frame is off and the viewer shows exactly what leaves the app.
+
+### Changed
+- **On-picture handles are slim and standard now, like Blender or Maya**: no more thick yellow circle, four-arrow cross and fat knobs. Move shows a red, green and blue arrow: drag one to move along that one direction, drag the small ring in the middle (or the object itself) to move freely. When a direction points at you, a small dot beside the ring pushes the object away (drag up) or pulls it closer (drag down). Rotate (was Turn) shows a red, green and blue ring: drag one to rotate about that one axis only, drag the white outer ring to roll, or drag the object to turn it freely; the half of a ring behind the object is faint. Scale (was Size) is a thin circle with four small squares: drag one outwards to make the object larger. Pivot is a small ring with a cross-hair. Boxes on a Transform, Shape or Text are a thin outline with small corner squares and a small round turn handle. Lines have a soft dark edge so they read on light and dark pictures, the handle you drag stays bright while the others fade, a handle driven by a wire is grey and dashed, and hit areas stay large and invisible (44 px on a touch screen). Warp, Mesh Warp, Projection Map, Edge Blend and Screen Wall points use the same look, and so does the 3D workspace.
+- **Modeler, Sculpt, Points and Mesh Warp key marks use the same slim white handles** (selected = solid white, others = dark with a white edge), no more yellow on the picture.
+
+## [0.90.0-beta.38] - 2026-12-17
+
+Screen Wall on wired monitors and placed by hand, Viewer and Speed panel in their own windows, glass Fragment Grid tiles, and smoother Animal Pose.
+
+### Added
+- **Screen Wall screens pass the picture on**: with more than 4 screens, the extra ones get the picture from another screen on the same Wi-Fi instead of from this computer (each screen feeds at most two others), so a big wall no longer needs this computer to send to every screen. A screen with a poor link is moved to another screen or back to this computer by itself, all screens wait for the slowest so the wall stays in step, and the screen list says "via Screen 2 · 80 ms". In the node's Advanced settings, **Routing** (Automatic, Direct only, Pass along) and **Direct feeds** (default 4) set it.
+- **Screen Wall: wired displays.** "Add a wired display" in the Screen Wall panel puts the wall on a monitor plugged into the computer (Display 2, 3, ...). It shows a code like the phones do and joins the same photo. Wired displays need no relay and no internet, and a wall can mix them with phones.
+- **Screen Wall: Place by hand.** A screen the photo missed, or the phone that took the photo, gets "Place by hand": it drops onto the picture at its real shape, and you move, turn and size it there. "Add a screen by hand" makes a new one. Hand-placed screens follow along when you take a new photo.
+- **Screen page: full screen on iPad.** The page has a Full screen button that works in iPad Safari. On iPhone, where Safari allows no page full screen, it shows how to get it: Share, Add to Home Screen, open from there.
+- **Fragment Grid can look like glass** (#377): set Tile material to Glass and every tile bends the picture a little, like cut or reeded glass, with a bright top-left edge, a soft dark bottom-right edge and a faint shine. Refraction and Bevel appear when Glass is picked. Flat stays the default, so old projects look the same.
+- The Viewer can pop out into its own window, like Inspector and Outputs: the pop-out button in the Viewer head or View > Pop out Viewer. The graph gets the whole centre meanwhile (desktop only).
+
+### Changed
+- Mesh Warp: with Proportional Edit on, a pull past the point where the picture would fold no longer stops. The neighbours are pushed along, so the point goes where you drag it and the picture still never folds. With Proportional Edit off a point still stops before a fold.
+- The Speed panel can be dragged anywhere by its title row, folded to one line, and popped out into its own window.
+- Screen Wall outlines on the picture now match the wall's real shape (a wide wall no longer shows stretched screens).
+- **Animal Pose stays smooth while playing**: it looks for the animal only every 6th picture and follows its skeleton in between (Advanced, "Detection interval"), and a slow computer no longer drops back to waiting for every picture. Paused and exported pictures look fully, as before.
+- Popped-out panels stay above the main window: always in the desktop app; in Chrome and Edge the first one you pop out (the browser allows one), and the others say so; Firefox and Safari cannot.
+
+### Fixed
+- Floating cards look: wires keep their glow and moving dots for as long as you play (they stopped when frames came from the cache). Wire motion off stops the dots and keeps the glow. The glow next to a bake is visible at normal zoom.
+- A switched-off node that passes its picture on keeps its wire colour, dimmed and dashed, and the dots move through it.
+- Fill cache is a clear switch in the Floating cards look.
+- Works, Broken and Idea are green, red and yellow again, and so are recording (red) and a paused render (yellow).
+- Floating cards look: with the graph over the picture, the picture has square corners.
+- **Fluid 2D in fire colors looks like a fluid**: smoke, ink and paint now have a Color ramp (Advanced): pick orange, blue, green, purple or your own Core and Edge colors and the fluid still curls and swirls like smoke, in those colors. Only the Fire look is shaped like a flame.
+- In the desktop app the Data panel and the Speed panel could not open in their own window.
+- Phone, Floating cards look: Add is a + in a white circle; the folded try bar leaves room for the try's name and marks Works, Broken and Idea in green, red and yellow; More lists open projects by name with a close button each, Close all projects (they stay saved under Recent) and Reopen a closed project.
+
+### Relay update needed
+- If you deployed your own relay, press Deploy again: the screen page changed (wired displays, full screen, passing the picture on) and the TURN safety cap is new.
+
+## [0.90.0-beta.37] - 2026-12-16
+
+Floating cards fixed after the first test (flat, white accent), faster playback in Firefox, and Crowd Cameras and Screen Wall on your Wi-Fi with no Cloudflare setup.
+
+### Added
+- **Crowd Cameras and Screen Wall show each phone's route and delay** ("Wi-Fi · 40 ms", "Internet · 120 ms", "Cloudflare · 90 ms") and switch a slow link to Cloudflare TURN by themselves when you have a key (within the safe data cap), and back to a direct link when they can. No extra traffic: it reads the video connection's own reports.
+
+### Fixed
+- **Floating cards look**, from the first test: the look is flat now, with solid colours and no gradients or grain; white marks what is on instead of violet, and Export is a quiet grey pill that turns white while an Output node is selected; Export is one pill again instead of a cut-off arrow; the tick in the Output's Send to list is a normal small checkbox; project tabs are separate pills and their preview no longer stays after the pointer leaves; trim handles on node faces are slim bars that no longer look like sockets; the single pulse on still wires is gone.
+- With the graph over the picture, the centre is an open canvas instead of a box, and its corner button pops the picture out as a viewer card (and back).
+- **Fill cache** on a still picture no longer leaves gaps in the green bar: once nothing moves, the whole bar is green and it stays "Nothing moves here" (before, the check was sometimes lost between rounds and a few frames were drawn).
+- The graph no longer opens zoomed out so far that nodes are unreadable in the Floating cards look (never below 70% on its own).
+- Scope Waterfall and other setups where a video's Sound drives a picture played far too slowly. A Sound wire made the video decode a whole picture every time the picture node was drawn; with Infinite Zoom's "frames older per level" that was 17 video pictures per frame. A Sound wire no longer draws the source's picture.
+- While playing, effects that look back in time (Infinite Zoom with older levels, Echo, Frame Blend, Motion Smear and others) reuse the pictures that were really drawn instead of drawing each earlier frame again. Frames that playback skipped no longer make it slower still. Paused pictures and exports are exact, as before.
+- Playback in Firefox was held to about 10 pictures per second on every project: Firefox only tells the page that the graphics card is done every 100 ms. While the page waits for that (or for a picture read back from the graphics card), it now keeps the card busy with empty submits so Firefox answers at once. Chrome and Edge answer in a few milliseconds and are not affected. If a browser still reports slowly, the Speed panel now says so in plain words instead of blaming the effects.
+
+### Changed
+- **Crowd Cameras and Screen Wall** in the desktop app work right away on your Wi-Fi with no Cloudflare account: this computer is the relay (it opens the same port as the phone link, after the same OK, and closes it when you are done). Phones and screens on the same Wi-Fi scan the QR code; they show a "not secure" warning once (Tailscale in Settings removes it). A Cloudflare relay of your own is optional, for phones on other networks, and "Use this computer instead" switches back.
+- **Crowd Cameras**: the Deploy to Cloudflare page for your relay no longer asks for a TURN key, so it goes through. The node's panel shows whether phones on mobile data can connect and, if not, how to add a free TURN key later (and a Check again button). TURN is only used for phones that cannot connect directly and stops at a safety cap (default 500 GB per 30 days) so it never leaves the free tier.
+
+## [0.90.0-beta.36] - 2026-12-16
+
+Fill cache no longer works through every frame of a still picture.
+
+### Fixed
+- **Fill cache** on a project where nothing moves (for example one photo into the Output) no longer draws and stores the same picture for every frame of the timeline. It says "Nothing moves here: it is one picture, so there is nothing to cache" and does no work. As soon as something moves, it caches as before.
+
+## [0.90.0-beta.35] - 2026-12-16
+
+A new look: floating cards, and wires that show what the graph is doing.
+
+### Added
+- **Floating cards look** (being tested): the graph is a dark dotted canvas and the viewer, Inspector, Media, Outputs, top bar and playback bar lie on it as rounded cards. Violet marks what is on, Export and the selected node. On desktop the viewer is a card over the graph: drag its bottom-right corner to resize it. The phone gets the same cards. Settings > Appearance > Look switches back to Classic.
+- **Wires show what the graph is doing** (Floating cards look): a wire glows and small dots drift along it while its node is producing frames, turns into marching dots while its node is working on a job, glows steadily after a bake, pulses once when a still picture changed, and is grey dashes next to a switched-off node. Settings > Appearance > Wire motion turns the movement off.
+
+### Changed
+- The playback bar is slimmer in the Floating cards look, with the played part of the scrub bar filled in.
+
+### Known limits
+- The Floating cards look is new: scan, the timeline editors, the 3D workspace and the live panels only got its colours, not a full pass. Wire motion is not measured on a real phone.
+
+## [0.90.0-beta.34] - 2026-12-16
+
+Mesh Warp in 3D, Proportional Edit and mesh keyframes.
+
+### Added
+- **Mesh Warp 3D**: a picture becomes a sheet in 3D with a grid of points. Drag points in the view, pull them towards or away from you with Depth, and turn on Orbit view to look around: the sheet can fold over itself with real depth. Wire a 3D model (or points) in instead and the grid becomes a cage that bends the model. Proportional Edit and Key work as in Mesh Warp; its 3D Model output goes into a 3D Scene.
+- **Continue in 3D** on Mesh Warp (Do more): swaps in a Mesh Warp 3D with the same points and keyframes.
+- Template "Mesh Warp 3D: fold a picture".
+- **Proportional Edit** in Mesh Warp: dragging a point softly pulls the points near it. Falloff Radius and Falloff shape (Smooth, Sphere, Root, Sharp, Linear, Constant, Random); the O key toggles it, and the mouse wheel or a two-finger pinch during a drag changes the radius.
+- **Mesh Keyframes**: press Key on a Mesh Warp to keyframe its points. A Mesh Keyframes node is wired into the Mesh Warp; move the play-head, drag a point, and a new key is set. Any points node can also drive the mesh through the new Mesh input.
+
+### Changed
+- **Edge Blend** zones go up to 100%, and the four blend edges can be dragged on the picture.
+- **Mesh Warp** points stop before the picture would fold over itself (old projects that already fold look as before).
+- Mesh Keyframes also holds 3D cages. The raw Mesh / Cage rows are no longer shown in the Inspector (Reset in the viewer clears them).
+
+### Known limits
+- Mesh Warp 3D is not tested on a real phone. Bending a heavy model every frame costs about 30 ms per 100,000 points.
+
+## [0.90.0-beta.33] - 2026-12-16
+
+Test results from phones reach GitHub, and an Idea button.
+
+### Changed
+- Send results now puts your marked tries (Broken, Idea, Works) with title, id, version and your note straight into the GitHub issue, plus app version, browser and GPU. The results file is optional ("Also save the full results file").
+- New Idea button beside Works and Broken ("What would you like?"), counted separately.
+- On a phone the Inspector's Settings / Do more tabs now sit at the top, and Do more starts right under the tabs.
+- Neural cloth is switched off for now: it was too slow and could freeze phones. Flag, Cape and Cloth use the normal cloth again, also in projects saved with Neural.
+
+## [0.90.0-beta.32] - 2026-12-16
+
+Orbit view is lighter, Screen Wall and Projector Camera.
+
+### Added
+- **Screen Wall node** (Transform): turn phones, tablets and old monitors into one big screen. Wire a picture in, let every device scan the QR code and tap once, and each shows its own square code. Take one photo of them all (with any joined phone, or drop a photo in) and the app works out where every screen is, how big and which way round. The picture then runs across all of them, live. Move a phone and take the photo again. Fill or Stretch, picture size up to 3840 px, drag a screen on the picture to fine-tune, up to 48 screens. New template "Screen Wall".
+- **Projector Camera**: project onto a real object from its 3D model. Pick corners on the model, aim each numbered cross at the real corner, and the node finds where the projector stands, its lens angle and lens shift. Wire its Camera into a 3D Scene and the picture lands on the object. Four points are enough; six or more also find the lens shift.
+- **Calibrate Projector** on a 3D Scene's Do more page: adds the Projector Camera, wires the scene's model and camera, and lays the guides over the scene in one step.
+- Template "Projector Camera: map a box".
+
+### Changed
+- Orbit view is much lighter on scenes built from parts: while you look around, only the 3D Scene is drawn again. Before, every part wired into it (Smoke & Fire, 3D Object, Character and so on) also drew its own picture again on each mouse move, although nobody saw it.
+- 3D parts no longer draw a picture that nothing uses. A Smoke & Fire 3D, Explosion 3D, 3D Object, 3D Character, Animal, Cape, Cloth or Flag that only gives its 3D Model to a 3D Scene skips its own picture; looking at the part itself, or wiring its Image, draws it as before.
+
+### Fixed
+- The Speed panel no longer shows the internal name "__wc0": the viewer's hidden cameras show as one row called "Orbit view".
+
+### Known limits
+- Screen Wall is not tested on real phones, iOS Safari, mobile data (TURN) or a real deployed relay. Projector Camera is not tested with a real projector and a real object, or pinch zoom in Pick on a real phone.
+
+### Relay update needed for Screen Wall
+- Screen Wall uses the same small relay as Crowd Cameras. If you run your own relay, deploy it again (same Deploy button): a relay deployed before this version is too old, and the node tells you when yours is. Crowd Cameras keeps working with old and new relays.
+
+## [0.90.0-beta.31] - 2026-12-16
+
+Raytraced keeps up while you orbit, and Projection Map.
+
+### Added
+- **Raytraced is quick to work with**: while you orbit the camera or drag something in a 3D Scene with Raytraced ticked, it shows a small, quick, smoothed picture that keeps up with your hand (the node line says "Raytraced · moving"). When you let go it sharpens at full size to the samples you chose, then stops: a finished still picture does nothing more. A heavy scene (smoke and fire on a big picture) no longer holds the page for seconds at a time while it sharpens.
+- **Viewport samples and Render samples** on the 3D Scene (Lighting, with Raytraced ticked): Viewport samples (16 to start) is how clean the picture gets while you work; Render samples (256 to start) is for a final render or export, and a High quality render uses it.
+- **Projection Map (new node, Transform)**: lay out everything one projector lights in one node. A list of surfaces, each showing its own slice of a picture, warped onto its place as a quad or a mesh. Tap a surface on the picture to select it, drag its corners, drag inside to move it; corners snap to neighbouring surfaces. Up to four source pictures, per-surface opacity, brightness and soft edge, Highlight to find the selected surface on the wall, Show Guides, Copy mapping and Paste mapping. New template "Projection Map: three surfaces" and **Add Projection Map** on the Output's Do more page.
+- **Projectors side by side** (Output, Do more): pick 2 to 4 projectors and an overlap, and one press builds a Crop, Edge Blend, Corner Pin and Output with a Display row for each projector, so one wide picture runs across all of them with soft seams.
+
+### Changed
+- Old projects look the same: the old Raytrace quality (Quick, Good, Best) is turned into its sample count (16, 64, 256).
+
+### Fixed
+- A still, paused raytraced picture no longer keeps the page busy; each step is short.
+
+### Known limits
+- Projection Map and Projectors side by side are not tested on real projectors.
+
+## [0.90.0-beta.30] - 2026-12-15
+
+Neural cloth for finer folds, and projection mapping.
+
+### Added
+- **Neural cloth (Solver setting)**: Flag, Cape and Cloth have a new setting, Solver, under Advanced settings. XPBD is the normal cloth and stays the default, so old projects look exactly as before. Neural makes finer, more natural folds, is much slower, and works the cloth out first, then plays. The node says what it is doing on its face: "XPBD cloth · Neural needs a 0.5 MB download", then "Neural · simulating 42 of 300", then "Neural · done, 0.4 s per frame". After that, scrubbing and playing cost nothing. To try it, add a Flag, tick Advanced settings, set Solver to Neural (Quality Phone on a phone), press Download Neural solver the first time, wait for "Neural · done" and press play.
+- The small model file (0.5 MB, Apache-2.0, from the NeDO authors) is optional and downloaded only when you press Download Neural solver (in the node's panel, or Plugins > AI models). It comes from raw.githubusercontent.com. The Privacy page, README, notices and credits are updated.
+- New template "Neural cloth flag" (3D): a Flag already set to Neural at Phone quality, with its Advanced settings open.
+- **Corner Pin (new node, Transform)**: drag the four corners of a picture, right on the picture, to fit it onto a wall, a screen or the side of a box, with true perspective. Arrow keys nudge the selected corner one pixel. Show Guides draws a grid and corner marks into the picture so you can line it up on the real surface. Unpin does the opposite and pulls a photographed screen flat.
+- **Mesh Warp (new node, Transform)**: a grid of points on the picture, up to 12 by 12, to bend it over curved or uneven surfaces. Smooth or straight between points.
+- **Edge Blend (new node, Transform)**: fades the chosen edges of a picture with a projector-corrected curve, so two overlapping projectors give one even picture. Guides show where each blend zone ends.
+- **Test Pattern (new node, Generate)**: Alignment Grid, Color Bars, Grey Ramp, Full White and Pixel Check, for lining up and checking a projector or screen.
+- New template "Projection Mapping" (Video art), and **Add Corner Pin** on the Output's Do more page, which puts a Corner Pin on the wire into the Output in one step.
+- **Display in the Output's Send to list**: every Output can own a window on a projector or second screen. Add a Display row, pick the display and press Start. Several Outputs can each show on their own display at once. The Outputs panel gets Start all displays, Stop all, Blackout and Identify (shows each display's number for a moment). In the desktop app the window opens borderless and full screen on the chosen display; Esc leaves full screen. Which display an Output uses is remembered on this device, not in the project file, and nothing opens by itself when a project opens.
+
+### Changed
+- Naming pass 3: about 100 more names are now the pro term: 60 node titles and about 40 setting labels. The old words still find them in search and show under "Also called". Saved projects open as before (ids and keys are unchanged). For example: Webcam is now Camera In, Animate is now LFO, Lens Blur is now Defocus, Track Camera is now Camera Tracker, Detect Faces is now Face Tracker, Web Page is now Browser Source. The handbook node pages list every name.
+  - Audio and MIDI: Volume & Pan -> Gain & Pan, Pitch Correct -> Pitch Correction, Beat Detect -> Beat Detector, Note Pulse -> MIDI Trigger, Notes to Points -> MIDI to Points, Outlines/Points/Sound to ... -> Outlines to Audio, Points to Audio, Audio to Points, Basic Drums -> Drum Synth, Plucked String -> Pluck Synth.
+  - Color and picture: Color Adjust -> Color Correct, Saturation / Vibrance -> Saturation, Polygon Mask -> Roto Shape, Paint Mask -> Roto Paint, Mix Colors -> Color Mix, Kaleidoscope / Mirror -> Kaleidoscope, Lens Blur -> Defocus, Glints -> Star Glow, Warped Echo -> Feedback Warp, Datamosh Span -> Datamosh, Scan Line Relief -> Line Displacement, CRT (simple) -> CRT Basic, Paper / Texture Overlay -> Texture Overlay, Sprite Outline -> Outline, Sprite Shadow -> Drop Shadow, Text On Path -> Text on Path.
+  - Depth, tracking and inputs: Webcam -> Camera In, Controller -> Gamepad, URL / Stream -> Stream In, Web Page -> Browser Source, Depth Convert -> Depth Remap, Depth from Picture -> Depth from Image, Track -> Tracker, Track Camera -> Camera Tracker, Detect Blobs/Color/Faces -> Blob Tracker, Color Tracker, Face Tracker, Find Objects -> Object Detection, AR Marker -> Tracking Marker, Work Camera -> Viewport Camera.
+  - Values: Animate -> LFO, Number -> Value, Delay Number -> Delay Value, From last frame -> Previous Value, Smooth / Interpolate -> Smooth.
+  - 3D, points and terrain: Walk and Run -> Locomotion, Lumpy 3D -> Noise Deform 3D, Bumpy 3D -> Displace 3D, Round 3D -> Bevel 3D, SDF Combine -> SDF Boolean, Attract -> Attractor, Fog from Points -> Volume from Points, Join Nearby Points -> Connect Points, Merge Close Points -> Fuse Points, Select Points -> Group Points, Simulate Materials -> Material Solver, Stick to Surface -> Snap to Surface, Height Map Picture -> Terrain Heightmap, Land Colors -> Terrain Colors, Place the land -> Terrain Placement.
+
+### Fixed
+- Desktop app: the Output window's display choice. Choosing display 1, 2 or 3 in Settings was ignored and always acted like Auto. It now opens on the chosen display.
+
+### Known limits
+- Neural cloth can still pass through itself for now (self contact comes in a later version).
+- Neural is much slower than XPBD: a few frames per second at best on a good graphics card, seconds per frame on a phone. A live project warns "Neural cloth is worked out ahead of time and will not keep up live. Pick XPBD."
+- Neural needs a graphics device (WebGPU). Without one, or without the file, the node shows XPBD and says so. The setting stays Neural.
+- The run-up before frame 0 is shorter for Neural (6 frames), so a Neural flag or cape may start slightly less settled than the XPBD one.
+- The network was trained on garments on bodies; flags and big sheets in strong wind are outside what it was trained for, and wind is our own addition.
+- A High quality render does not switch XPBD to Neural by itself.
+- Projection mapping and Display windows are not tested on a real projector, a real second display or in the built desktop app.
+
+## [0.90.0-beta.29] - 2026-12-15
+
+Layers: pictures can now carry their depth and normals along the wire.
+
+### Added
+- **Attach Layer (new node)**: put a depth map, normals, an object matte or motion on a picture so the extra picture travels with it along the wire. Colour nodes such as Exposure keep it. A layer of another size is resized to the picture once.
+- **Pick Layer (new node)**: take a Depth, Normals, Matte or Motion layer off a picture as a normal picture. A picture without that layer shows nothing and the node says so ("This picture has no Depth layer").
+- The line above the viewer shows the layers the picture carries ("+ Depth"). Tap it and pick a layer: a Pick Layer is added below the node, wired, in one undo step.
+- Depth from Picture and AI Depth: "Attach as Depth layer" on the Do more page adds an Attach Layer already wired from the picture and the depth.
+- **3D Scene: Output AOVs** (Advanced settings, off by default): adds the scene's depth (a depth map, white = near) and normals to its picture as layers, so Lens Blur, Depth Slice and Pick Layer can use them. It also works with Raytraced on. To try it, tick Advanced settings on a 3D Scene, switch on Output AOVs, and add a Pick Layer (Depth) after it.
+- Lens Blur, Depth Slice and Depth Scan: when Depth is not wired and the picture on Image carries a Depth layer (Attach Layer), the node uses that layer as its depth and says "Using the picture's Depth layer". A wired Depth always wins. Depth Scan with neither says what it needs.
+
+## [0.90.0-beta.28] - 2026-12-15
+
+High precision for grading, and raytracing tells you its speed.
+
+### Added
+- **High precision**: a new switch in Project settings (Canvas) draws every picture in 16-bit float instead of 8-bit. Gradients stop banding and color work (Exposure, Curves, grading) keeps its fine steps. It uses about twice the memory and is slower on phones, so it is off by default; best for grading and for footage you will export. Devices that cannot do it show the switch greyed with a line saying so, and projects that have it on still open there (in 8-bit). To try it, open Project settings, find Canvas and switch High precision on.
+- A Grade frame made by "Add grade" offers a one-click "Turn on High precision" on its first node while the project is in 8-bit.
+- **Raytraced: the node line now reports speed.** When the traced picture is finished it reads "Raytraced · done · 64 passes · 38 ms each · 256 px tiles" (passes, milliseconds per pass measured on your card, and the tile size the card settled on). To try it, tick Raytraced on a 3D Scene and wait. Send that line when asking about speed.
+- New page docs/RAYTRACING.md: what Raytraced does, how to use it in 4 steps, what is traced, the known limits and how it is built.
+
+### Fixed
+- Raytraced no longer freezes the picture and breaks the app on Windows (Firefox and Edge). The raytracing program had grown so large that some graphics cards spent far too long preparing it and then reset. It is now much smaller to prepare, starts with small pieces of the picture, and if a graphics card still cannot do it, the 3D Scene keeps showing the normal picture with a plain note ("Raytraced could not start on this graphics card" or "Raytraced stopped: the graphics card reset. Untick and tick to try again.") instead of breaking the page. While the raytracing program is being prepared the 3D Scene shows the normal picture with "Raytraced · preparing".
+
+### Known limits
+- Raytraced: no focus blur in the traced picture (the Camera has no focus value; depth of field still works with Depth, Depth Convert and Lens Blur).
+- High precision uses about twice the memory and is slower on phones.
+
+## [0.90.0-beta.27] - 2026-12-15
+
+Raytracing now traces smoke, fire and water, and grading is one click.
+
+### Added
+- **Raytraced: smoke, fire and Liquid 3D now take part in the real light.** Smoke casts a soft shadow on the scene and on the Ground shadow floor, is lit by the Sky, the sun and the fire, and smoke and flames show in mirrors and behind glass. Water bends what is behind it, mirrors the Sky, gets deeper in colour where it is thick and casts a tinted shadow; honey, slime, milk and lava are glossy, and lava glows and lights the scene. To try it, right-click a Smoke & Fire 3D or a Liquid 3D, choose "Put in a 3D Scene", add a floor, tick Raytraced and wait for the picture to sharpen.
+- **Add grade**: on any node that makes a picture, "Add grade" (Do more page, Color section, and the right-click / long-press menu) adds White Balance, Exposure, Color Wheels and Curves after it, wired, in one frame called Grade. The Color Wheels settings open at once. Nothing changes until you move something. One undo step.
+- New node Color Match (Color): wire a picture into Image and another into "Reference" and the first takes on the overall brightness and colors of the second. Amount, Match brightness, Match color.
+- New template "Grade a clip" (Color).
+
+### Changed
+- **Names now use the terms pros use; the old plain words still find things in search.** About 110 node titles and labels were renamed (ids and saved settings are unchanged, so old projects open as before). Typing an old name in the Add menu still finds the node, and a setting's "i" note ends with "Also called: ..." (for example Cycles: Plays per loop). Search keywords no longer include other software's names.
+  - Color Wheels are headed Lift, Gamma, Gain and Offset, with Shadows, Midtones, Highlights and Everything under them. Color Crush -> Bit Crush. Match Colors -> Color Match ("Look like this" -> "Reference"). Picture Math -> Image Math ("Keep from 0 to 1" -> "Clamp", "Also change alpha" -> "Affect alpha"). Compare Pictures -> Image Compare ("Where A is" -> "Test", "How close" -> "Tolerance", "Soft edge" -> "Softness").
+  - Loop Sync: "Plays per loop" -> "Cycles", "How to fit" -> "Fit", "Change its speed" -> "Stretch", "Fade the ends" / "Fade length" -> "Crossfade", "There and back" -> "Ping-pong". Make Loop: "Blend length" -> "Crossfade", "Fade shape" -> "Curve". "Grade this" -> "Add grade". Wire chips: "see-through -> mask" -> "alpha -> mask", "picture -> mask" -> "luma -> mask".
+  - Nodes: Audio Echo -> Delay, Tone Generator -> Oscillator, Sound to Numbers -> Envelope Follower, Film Stock -> Film Emulation, Terrain to 3D Model -> Terrain to Mesh, Displace by Map -> Displace, Noise Displace -> Turbulent Displace, Specks / Dropouts -> Dust & Scratches, Picture to Splats -> Image to Splats, Picture on Surface -> Decal, Block World -> Voxel World, Sprite Sheet In -> Sprite Sheet, Similar Color -> Color Range, Key Luma -> Luma Key, Grow / Shrink Mask -> Dilate / Erode, Random Number -> Random, Remap Range -> Remap, Sample & Hold / Steps -> Sample & Hold, Make Seamless -> Make Tileable, Tileset Map -> Tilemap, Move / Turn / Scale Points -> Transform Points, Set Value -> Set Attribute, Point Formula -> Point Expression, Copy From Nearby -> Attribute Transfer, Copies on Points -> Copy to Points, Blobs from Points -> Metaballs, Scene Output -> SDF Render, SDF Move -> SDF Transform, Oil Paint (Kuwahara) -> Kuwahara, Picture Formula -> Image Expression, Chiptune -> Chip Synth, Keyboard -> MIDI Keyboard, Transpose -> MIDI Transpose, Stamp into Terrain -> Terrain Stamp, Picture to Terrain -> Image to Terrain, Smooth Terrain -> Terrain Smooth, Frame Echo -> Echo, Retime -> Time Remap, Droste Spiral -> Droste.
+  - Settings (a selection): Delay: Time from tempo -> Sync, Repeats -> Feedback. Equalizer: Bass at / Treble at -> Low freq / High freq. Noise Gate: Opens above -> Threshold. Reverb: Room size -> Size, Decay time -> Decay. Chorus, Flanger: Speed -> Rate. Levels: Midtones -> Gamma. Posterize: Steps per channel -> Levels. Color Space: From / To -> Input space / Output space. Combine Shapes: Cut out / Join / Keep overlap / Keep non-overlap -> Subtract / Union / Intersect / Exclude. Lens Blur: Focus depth -> Focal distance, In-focus range -> Depth of field. Lens Distortion: Add the bend / Straighten footage -> Distort / Undistort. Auto Transition: Starts at / Takes -> Start / Duration. Time Remap: Play backwards -> Reverse. Many more follow the same pattern (Sidechain, Threshold, Gamma, Rate, Samples, Tint, Rays).
+- The Raytraced hint on the 3D Scene now says smoke and fire are part of the real light, and that Toon, Hologram, Matcap and Wire looks and fog are still drawn on top the normal way.
+- No scene switches back to the normal picture because of a Liquid 3D any more.
+
+### Fixed
+- Things behind or under glass were lit too brightly by the Sky and the sun in raytraced pictures (a floor under a glass pane could read much brighter than without it). Side effect: the sun's bright disc is no longer seen directly through a glass pane.
+- A raytraced Ground shadow (or a "Catch light and shadows" floor) on a clear background is smooth much sooner; before, its shadow stayed grainy for a long time.
+- Smoke and gaps with no surface behind them (the Sky, or nothing) also smooth out as the picture sharpens instead of staying grainy.
+
+### Known limits
+- Smoke and fire: at most 4 boxes are traced, the biggest first (a fifth is drawn on top as before and casts no shadow); they are not in the Depth output; Toon, Hologram, Matcap and Wire objects are drawn over smoke in front of them and get no fire light; fog is still drawn on top (not in mirrors); a scene with only smoke, fog, Hologram or Wire is still drawn the normal way.
+- Liquid: built from the particles, so a little smoother or lumpier than the normal picture's; no foam; milk and slime are not see-through; very fine spray can vanish; a shadow through two different liquids takes the colour of the last one; Cel shading still switches the picture back to the normal one.
+
+## [0.90.0-beta.26] - 2026-12-15
+
+Raytracing gets glass, sky light and fire, and projects decide by their outputs.
+
+### Added
+- **Raytraced: real glass, Soft light, maps and Rim.** Things behind a Glass material now bend (Refraction sets how much; 0 = none), the glass colour tints the shadow it casts, and a rough glass blurs. Soft materials let light through thin parts (the sun behind a thin Soft shape glows on the camera side). Normal, roughness and emission maps and Rim now show in the raytraced picture, and the Material's Texture scale and offset are honoured.
+- **Raytraced: Ground shadow and "Catch light and shadows" now work.** A soft, real shadow on the invisible floor under your models (and on any model set to catch shadows), also over a photo or the AR camera. Strength is honoured; the shadow's softness follows the sun size (Shadow softness under Lighting).
+- **Raytraced: a Sky picture with a bright sun or lamp sharpens much sooner.** The bright parts of the Sky are aimed at directly instead of waiting for light to find them by chance.
+- **Raytraced now works together with the Toon, Hologram, Matcap and Wire looks, smoke, fire and fog:** they are drawn on top of the raytraced picture and hidden behind things as they should be; a fire lights the raytraced scene around it. A Toon or Matcap object also casts a real shadow in the raytraced picture and shows, matte, in mirrors.
+- New start page question, "What do you want to make?": a video or picture file, a live show or stream, a game, or just explore (empty).
+- Project settings now says what your outputs make ("This project makes a file"). The old choice is still there under "Set it by hand" and wins when you use it. Older projects open and behave as before.
+- Some nodes now say what they are made for. A Web Page, Screen Capture, Webcam or URL / Stream in a project set by hand to "Making a file", or a game node in a project that has no game controller, shows one line such as "Made for games. Add a game controller to play."
+- The Output's Send to list now has two more rows: Go live and Virtual camera (the camera row only where the desktop app offers it). A row is a plan: it never starts anything, and opening a project never starts anything. Each row has the same switch as a file row and a short status ("Not live" / "On air", "Off" / "On"). Keys, addresses and device names stay in the app settings, never in the project file or a share link. Export skips these rows.
+- A Webcam, Screen Capture or Web Page in a project that is set to "Making a file" (or whose Go live row is switched off) shows "Made for live shows. This project only makes a file." in its inspector, with one button: "Add Go live to the Output". It adds the row to the Output the node feeds.
+- A picture can now be wired straight into any Mask socket (including the Mask socket every effect has under "Only affect"). The wire gets a "picture → mask" chip; tap it to use the see-through part, red, green or blue instead of brightness, or to insert an Image to Mask node.
+- New node Picture Math (Color): combine two pictures, or a picture and a number, pixel by pixel: add, subtract, multiply, divide, difference, smaller, larger, power, average. Added alone and left as it is, it passes the picture through unchanged.
+- New node Compare Pictures (Mask): a mask of where picture A is brighter than, darker than or about the same as picture B, or a number.
+
+### Changed
+- A project no longer asks up front what it is for. What it can do comes from what is in it: game nodes make it playable (a game controller, Drive, Platformer or Arena Walker gives it the Play bar, the game nodes in the Add menu and web game export), and Project settings tells you what your outputs make.
+- Go live and the Virtual camera now use the Output that has their row switched on. With one such Output it is used; with none, the active Output as before; with several, the active one if it is among them, otherwise the first, and the dialog says which. The stream, the virtual camera and the Recorder's "As seen" all read this one choice.
+- Pressing Go live (or switching the Virtual camera on) when the Output has no such row adds it, switched on, in one undo step, so the node shows what the app is doing.
+- Start card "A live show or stream": its Output has Go live on and its own Save a file switched off; the project no longer stores a hand-set mode, and Project settings says "This project goes live."
+- Terrain 3D, Scatter on Terrain and Terrain to 3D Model no longer stop every frame to read the land back from the graphics card when the land does not change. Playback with a still terrain is much smoother. Set Value and Select Points do the same for a still gradient or mask.
+- Exporting is faster: GIFs up to about three times with dithering on, HAP and MOV movies about four times in the picture packing step, and Stabilize analyses motion about one and a half times faster. These run in Rust now and give the same files and results as before.
+
+### Fixed
+- Raytraced pictures read model pictures the way the normal picture does: a Material without Triplanar on a model with no UVs now projects the picture from the front (it was drawn from three sides), Texture scale and offset count, and a model with UVs always uses them.
+
+### Limits
+- Raytraced glass: no light patterns focused by glass (no bright spot behind a glass ball); a light path crosses at most 8 glass surfaces.
+- Ground "Shadow softness" has no effect with Raytraced (hidden then); a catcher is not seen through glass or in mirrors. With Depth wired, the Ground shadow's floor shows up in the depth picture (the normal picture leaves it out).
+- Toon, Matcap, Hologram, Wire and smoke take no raytraced shadows on themselves; Hologram and Wire cast none; smoke does not shadow the raytraced scene yet; Liquid and Cel shading still switch the picture back to the normal one.
+
+## [0.90.0-beta.25] - 2026-12-15
+
+Raytraced 3D, and one loop for the whole project.
+
+### Added
+- **Raytraced (3D Scene, on a computer)**: tick Raytraced under Lighting in a 3D Scene for real light: soft shadows, light bouncing between things (a red box tints the floor next to it), a glowing box that lights its surroundings, and true reflections of the Sky in shiny things. The normal picture shows at once and sharpens over a few seconds; "Raytrace quality" (Quick, Good, Best) sets how far. Shadow softness sets the size of the sun. Exports always draw every pass.
+- A steady note on a node face (for example "Raytraced pictures are made on a computer. Showing the normal picture.") and settings that are hidden on a phone, so a project with Raytraced ticked still looks right there.
+- New node Loop Sync (Project section of the Add menu): makes a clip or animation fit the project's loop. It plays a whole number of times per loop ("Plays per loop") and is back at its first frame exactly when the loop starts over. Choose how it fits: change its speed, keep its speed and fade the ends, or play it there and back. Its summary line says it in plain words ("Plays 2x per loop, 1.5x faster").
+- "Fit to the loop" on a Media In with a video (Do more tab in the Inspector, and the node's right-click / long-press menu): adds a Loop Sync after the video, wired for you, with Clip length already filled in from the video. One undo step. Nothing else to wire.
+
+### Changed
+- Every setting that counts repeats per loop ("Cycles per loop", "Spin", "Animate", "Scroll", ...) now shows one speed control: it reads like `x2`, with the plain time beside it ("every 2 s", "still" for 0, "every 2 s, backwards" for negative values), and the time follows the project's Loop. You can still type, drag and use the plus and minus buttons. The "cycles" unit text is gone. Nothing in the pictures changed.
+- The setting's menu (right-click, long-press on a phone, or the small "..." button in the Inspector) offers "Give it its own loop" on settings of nodes that make a picture: slower than the loop, or never starting over.
+- The Add menu has a new Project section right after Input: Clock, Output, Audio Output, Recorder, Cache / Bake, Repeat, Make Loop, Retime and Time Offset. They no longer appear under Time or Output. Search still finds them and says "Project" as their section; the Inspector and the phone node list say it too.
+- The Time node is now called Clock (old projects open unchanged, and searching "time" still finds it). Its colour strip is the Project colour. Tick "More numbers" to also get Loop length, Frame rate and Length (the project's length).
+- Paper Texture's summary line now says how often the boil really changes a pose, and when the last one is shorter so the loop closes.
+- Repeat gives something its own loop; Loop Sync makes it follow the project's loop. The help for Repeat, Make Loop and Retime now points to it. Make Loop's cross-fade is unchanged.
+
+### Fixed
+- Fill cache keeps its "is there spare time" estimate honest while a node is still sharpening.
+- Sound that loops with the project now follows the master loop (Loop length), not the project length: the Filter sweep, the Drum Machine when set to fit the project, the Timeline's project loop, the Beat Detect grid and the Drum Machine's step highlight. Projects without a separate loop length sound exactly the same as before.
+- Phone: when two sockets do not fit together, the reason and the "Add ... between" button now appear inside the connect bar, so Cancel stays visible. The eye button hides while you connect.
+- Cache this shot: a failed or canceled run now shows one message instead of two.
+- Cache this shot: its progress bar sits above the export bar when both run, instead of on top of it.
+- Cache this shot: the new Cache node is placed between the shot and the first node after it when there is room.
+
+### Limits
+- Raytraced is a first version and for computers only, not phones: on a phone the normal picture is drawn. The picture sharpens while you wait.
+- Also not drawn for Liquid, very uneven models, pictures above 4K, and more than 16 pictures on models. No bending glass yet; pictures on models are sampled at 1024 px; a very large floor under small things can lose the thin contact shadow.
+
+## [0.90.0-beta.24] - 2026-12-15
+
+Make your own nodes, turn sound into points, and cache a whole shot.
+
+### Added
+- **Make it a node**: select two or more nodes and tap "Make it a node" on the bar above them (on a phone: the blue button at the bottom; or right-click / long-press and choose "Make it a node…"). One sheet opens (full screen on a phone): give it a name, a category (the add-menu drawer it goes in, and its color), an icon, a one-line "How to use" and up to four short steps. Then tap "Make node": the selection turns into one node in the same place, wired the same way, the picture does not change, and it is kept in the add menu under My nodes. "Make node without saving" puts it in this project only. One undo takes it back.
+- **Choose which settings show on the node**: the sheet lists every setting of the selected nodes, grouped by node. The ones you changed are already ticked. For each ticked setting you can type a new name (names that would clash get the node's name in front) and set it to Main or Advanced; Advanced ones stay hidden until "Advanced settings" is ticked on the node, like on the big built-in nodes. A setting that a wire drives is shown as "driven by a wire" and cannot also be set on the node.
+- **Inputs and outputs** of the new node come from the wires that cross your selection, and you can rename them in the same sheet.
+- **Your icon, color and how-to on the node**: the node shows your icon in its title bar and your category color, your line as its description, and your steps under its ? button. Saved node files (.rsmps-node.json) carry them too, together with the Main / Advanced split; older files still open.
+- **Show how it's built**: four ready-made looks on the start page under "Build your own": RGB split, VHS tear, Block glitch and Scan jitter. Each is one node with a few settings on its face; open it (Open in the panel, or double-click) to see the small nodes it is made from.
+- **Sound to Points**: turns a sound into points that move with it, so music can drive Draw Points, Copies on Points, Point Trails and every other points node. Pick a Shape: a wave line, a circle (the wave wrapped round a ring), a left/right drawing, or a spectrum (low pitches left, high right). Every point carries `level` and `band` values. It shows a small preview picture on its own.
+- **Notes to Points**: one point for every key you hold down, across by pitch and up by how hard you pressed. Pressing keys makes points appear, letting go makes them vanish. Values `pitch`, `velocity` and `held` (seconds).
+- **Points to Sound**: plays points as a sound that draws them on an oscilloscope (left sound = across, right sound = up), in the order of the points. Pitch is how many times a second the drawing is traced. Sound to Points set to Left/right drawing turns it back into points.
+- Cache this shot: one press on Stack Layers, 3D Scene or Track Camera (Do more page, or right-click > Set up in one step) puts a Cache / Bake node after the shot, finishes any fire or explosion that is still calculating, then stores every frame so the shot plays smoothly. One progress bar shows "Caching the shot · step 2 of 3 · 40%" with Cancel; if a step fails it says which node. The new Cache / Bake node stays on the graph: delete it to undo.
+- The project clock is split in two: the Loop (how long one loop is) and the Length (how long the project runs). The transport bar now reads `Loop 4 s · FPS 25 · Length 1 loop`. Length is counted in loops: set it to 3 loops and everything simply repeats three times; set Loop to 2 s and everything runs twice as fast and still closes. Changing FPS changes no speed. Frames moved into the "..." menu next to the fields.
+- Everything that repeats (animated nodes, Make Loop, Echo, Frame Blend, simulations that start over, keyframe curves and the Key button) follows the Loop. The project Length only decides how long the project plays and exports.
+- Old projects are unchanged: a project without a separate Loop behaves exactly as before (same pictures, same saved caches). The "Loops" number for exports stays in the export dialog and multiplies the Length; the transport shows it as "Export x" only when an old project has it set.
+
+### Changed
+- The group panel is shorter: name and Open / Ungroup / Save as node at the top, then the node's own settings. Color, inputs, bake and the list of shown settings are behind "Edit this node: color, settings, inputs, bake". In that list each shown setting can be switched between Main and Advanced.
+- Files from other people are checked more closely when they are added as a node: icon names that are not in the list and category names that do not exist are dropped, and names, descriptions and steps are cut to a sensible length.
+- The wiring notes for sound and notes wires now point to these three nodes ("live stream; use Sound to Points / Points to Sound / Notes to Points"). The Oscilloscope's pitch-bar maths is shared with Sound to Points (no change in how it looks).
+- The Cache / Bake node now says "cached · plays from memory" when stored, "not cached yet" when empty, and "Out of date: ... Tap Bake to cache again" when something before it changed.
+- Dragging a wire (or tapping an output on a phone) now shows what connects to what: sockets that fit light up, sockets that fit with a change light up and show a small chip ("mask → picture") when you hover them, and sockets that do not fit dim.
+- Typing a Loop length in a 1-loop project changes the Length too (the old habit still works); in a 3-loop project it keeps 3 loops.
+- A project length that is not a whole number of loops (older projects, or a Media Timeline that sets the length) is shown in seconds, with a note in the field's tooltip.
+- Live pictures run much smoother with "look back" effects. Echo, Frame Blend, Motion Smear, trails, Smooth, Delay and other effects that use earlier frames no longer redo everything before them once per earlier frame when the picture comes from a camera, a screen, a phone or a live address. The picture is drawn once per frame and the earlier ones are remembered.
+- Finders no longer hold up live frames. Behind a camera, a screen, a phone or a live address, Detect Blobs, Detect Color, Detect Motion and Regions From Mask used to stop every frame until the graphics card answered. They now carry on with the newest answer, so boxes follow a frame or two behind. Video files, exports and stepping through frames are exact, as before.
+- Person Mask, Detect Faces, AI Mask and Marker Camera had the same wait behind a camera, screen, phone or live address (they only skipped it for video files). They now skip it there too.
+- Flags, capes and cloth simulate about one and a half times faster, shapes are found two to three times faster in the finders, and Scatter on Surface prepares big models faster. These parts now run in Rust (compiled into the app, nothing to install) and give exactly the same pictures as before.
+
+### Fixed
+- Dropping a wire on a socket of another kind no longer fails silently: a line says why ("A sound cannot go into a picture input.") and, when a node exists that bridges the two, an "Add <node> between" button adds it and both wires in one undo step.
+
+## [0.90.0-beta.23] - 2026-12-15
+
+Write your own effects, and calmer wire colours.
+
+### Added
+- **Picture Formula** (new node, Stylize): write a few short lines that say how every pixel gets its color, for example `r = mix(r, b, 0.5)`. It uses the same little language as Point Formula, so learning one teaches the other. Change the pixel's color (`r g b a`), read where it is (`x y`), how light it is (`bright`), the time, and four sliders (Value 1 to 4). Look at the picture somewhere else with `redA(x, y)`, `greenA`, `blueA`, `alphaA`, `brightA`; wire more pictures into B, C and D (Show all inputs) and use `redB(x, y)` and so on. It shows an effect as soon as it is added (red and blue swap in the dark parts). A wrong line is named with its line number and the picture goes through unchanged.
+- **Recipes** in the Picture Formula editor: RGB split, Scan lines, Wave, Threshold, Posterize, Swap red and blue in the darks, Tearing rows, Mirror left half. One tap replaces the lines (one undo step).
+- **Tap buttons for writing formulas**: a row of small buttons (letters, signs, sin( mix( ...) under the lines of Picture Formula and Point Formula adds a word where the cursor is.
+- Projects now remember which version of RSMPS made them. Every save, export and share link carries the version, and new projects are marked with the current "edition".
+- When a later version changes how something works, old projects will open as they were. Opening an older project shows one question: "Keep as it was" (nothing changes), "Convert a copy" (the original stays), or "Convert" (a backup is saved first and Undo works). Nothing converts unless you choose it.
+- While an older project is open, a small "Older version" tag beside the project name brings the question back.
+- A project made in a newer version than the app now says so plainly and asks you to update, instead of opening wrongly.
+
+### Changed
+- On a phone, the lines of a formula (and of Custom Shader) open in a full-screen editor with a Done button and the tap buttons above the keyboard.
+- Point Formula and Picture Formula accept `//` as well as `#` for notes in the lines.
+- Formula editors show the line problem straight under the lines, and the Examples menu can have its own name (Recipes).
+- One colour per kind of wire family. Wires and sockets now use eight colours instead of twenty-seven: amber for pictures, grey for numbers and colours, orange for motion, teal for sound, purple for 3D, pale yellow for points, red for things found in a picture. A small mark inside the dot tells the exact kind within a colour (a plain dot for a picture, a ring for a mask, a target for a position, and so on). Hover a socket to read it in words, for example "Mask (one channel) · Picture family". Terrain keeps its black wire.
+- A node's colour strip now shows what the node makes (picture, sound, 3D...), the same colours as the wires. Nodes that deal with the project itself (outputs, Recorder, Cache, Repeat, Loop, Retime, Time Offset) are near white. The Add menu keeps its sections; each item's chip uses the same colours.
+- The socket picker shows the kind of each socket, and groups sockets by family when they are of different kinds.
+- Sockets are drawn 14 px wide instead of 12 so the marks can be read; the tap area is unchanged.
+
+## [0.90.0-beta.22] - 2026-12-15
+
+Smoke and fire that cast shadows, push things around and flow round them.
+
+### Added
+- Smoke shadows (3D Scene): with Shadows on, smoke in the scene darkens the floor and the models behind it, and models throw soft shadow shafts into the smoke.
+- Fire shadows (3D Scene, Lighting): things near a fire throw flickering shadows away from it. A new switch, on by default; it does nothing without a fire.
+- Things in the fire (Smoke & Fire 3D): select the fire and tick the objects standing in it. The smoke and flames then flow round them instead of through them.
+- Explosion 3D blows Physics objects away: select it and tick objects in the "Blows these away" list. They fall under Physics and fly off when it goes off. A new Blast output wires into Physics' Explosion input, and Push (advanced) sets how hard.
+- Track Camera has a new Room points output, and a "Room points" setup on the Do more page: dots that stay stuck to the room, shown with Draw Points.
+
+## [0.90.0-beta.21] - 2026-12-15
+
+Find things in the picture, freeze them into 3D, and full-quality recordings.
+
+### Added
+- Find Objects (Track): finds everyday things in a video or live camera (people, cups, bowls, food, animals) and gives each one a box, a name and its real outline. It needs no download. Wire its Objects output into Track, Effects On Regions or Region Overlay.
+- Find Objects has one-step setups on the Do more page: "Give each thing its own look", "Name tags on things" and "Freeze one object into 3D".
+- Template "Every thing its own look" (Video art): five colorful shapes, each found and given its own look and name tag. Move the wire from Detect Blobs to Find Objects to use a camera or clip.
+- Freeze into Points (Points): catches a thing at the moments you choose and leaves it standing in the room as cubes while the video and the camera move on. Press Freeze now at any moment.
+- Draw Points has a new Look, "Solid cubes": a little solid box for each point, near ones hiding far ones.
+- One-step setups for freezing on the Do more page: "Freeze this person into 3D" on Person Mask, "Freeze something in this shot" on Track Camera, "Freeze things in the room" on World AR Camera.
+- Template "Frozen in space" (3D): a cube glides through a 3D scene while the camera sways, and cube statues are left behind where it was.
+- World AR Camera has a Depth output (in Advanced outputs, on Android phones that sense depth). A new Freeze button in the AR bar, and Freeze now on a live camera, keep the catch in the project. Share links leave catches out and say so.
+- Effects On Regions has "Cut to": Automatic, Box or Object shape. Effects now follow each thing's real outline (Detect Blobs, Detect Color, Detect Motion and Regions From Mask give outlines). Regions To Mask has "Object shape" too.
+
+### Changed
+- Track Camera's camera now carries the spots it saw in the room, so AI Depth and Freeze into Points get the real size of the room.
+- Find Objects draws real outlines. The outline model comes with the app, so there is nothing to download, and the app is about 70 MB bigger. If it cannot start on a device, Find Objects falls back to boxes and says so.
+
 ### Fixed
 - Phone: dragging can no longer zoom or shift the whole page. If it ever happens (the app drawn small with black space, or pushed aside), the layout snaps back by itself. Searching for nodes with the keyboard up no longer pushes the page aside either.
 - Cameras left on Resolution "Auto" now open at up to 1920 × 1080. Before, the browser opened them at 640 × 480, so the picture and every recording of it looked soft and noisy.
 - Recorder clips are full quality and steady. Automatic now records the camera itself and adds the effects when you stop, at full size and every frame, on a computer too (before, a computer recorded the preview, which is smaller and skips frames when the project runs slow). Clips get more data, so they look clean instead of noisy, and each camera picture is taken once, so no frame is doubled or skipped. When "As seen" records a preview that is smaller than the clip, the Recorder says so.
+- Track keeps ids live in a Live project without looking at earlier frames again. Before, a live camera with Track ran at about 1 picture every 10 seconds.
 
 ## [0.90.0-beta.20] - 2026-12-14
 

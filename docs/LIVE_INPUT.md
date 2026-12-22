@@ -1,6 +1,6 @@
 # Live picture inputs
 
-Three input nodes bring a live picture into the graph: **Webcam** (`camera-in`), **URL / Stream** (`url-in`) and
+Three input nodes bring a live picture into the graph: **Camera In** (`camera-in`), **Stream In** (`url-in`) and
 **Phone Camera** (`phone-camera`, see "Phone as a camera (QR)" below). They work in the live preview only. Exports and
 headless runs have no camera or network picture, so the node shows an error there: press **Record** on the node to save
 the picture as a clip in Media, then use that clip with Media In.
@@ -16,7 +16,7 @@ so, with its length). Wire it into the graph with a Media In node; the graph is 
 - The clip has the size of the incoming picture (the long side is at most 1920 pixels, sides are even numbers) and the
   project frame rate (between 5 and 60 fps). It is H.264 in an MP4 file, or VP9 in a WebM file where the browser cannot
   encode H.264. Frames carry the real time they arrived at, so the clip plays at real speed even when the computer was busy.
-- The clip looks like the node's output: Mirror (Webcam, Phone Camera) and Rotate (Phone Camera) are applied. Freeze is
+- The clip looks like the node's output: Mirror (Camera In, Phone Camera) and Rotate (Phone Camera) are applied. Freeze is
   not: the camera keeps being recorded while the node holds a frame.
 - One recording at a time. A recording ends by itself after 30 minutes or 1.5 GB (it is held in memory until it is saved)
   and is still saved. It is also stopped and saved when the node is deleted or another project is opened.
@@ -29,7 +29,7 @@ after" quality, the default on a phone or tablet, records the raw live pictures 
 `Webcam raw take ...`, with the sound) and renders the effects onto them when you stop, so the clip keeps the full frame rate
 even when the preview stutters.
 
-## Webcam
+## Camera In
 
 Pick a camera in the node (empty = the default camera). The browser asks for permission once; camera names
 appear in the list only after that. The stream opens when the first frame is requested, is shared by every node
@@ -38,7 +38,7 @@ project). Camera access needs a secure page: `https://` or `http://localhost`.
 
 ## Screen Capture
 
-`screen-in` brings a live picture of a screen, an app window, a browser tab or RSMPS itself into the graph, for a picture-in-picture look while streaming (see the "Picture in picture" template: Screen Capture behind, Webcam small on top).
+`screen-in` brings a live picture of a screen, an app window, a browser tab or RSMPS itself into the graph, for a picture-in-picture look while streaming (see the "Picture in picture" template: Screen Capture behind, Camera In small on top).
 
 **First use.** Add the node: its picture is dark and its summary says "nothing chosen yet". Select it and press **Choose what to capture** (the big button at the top of its settings). That is the only required step.
 
@@ -62,15 +62,15 @@ The `display-capture` permission is allowed for the app's own origin only.
 
 Settings: Include sound, Frame rate (Match project by default), Freeze; advanced: Mouse pointer (Show or Hide, where the browser supports it) and Crop left / top / right / bottom (a fraction, 0 to 0.49).
 
-## Web Page (desktop app)
+## Browser Source (desktop app)
 
 A web page as a live picture with its sound, made for stream alert overlays (an animated page with a see-through background that plays alert sounds). A normal web page cannot draw another site, so this works in the **desktop app only**; in the browser version the node says so and suggests Screen Capture on a tab.
 
-1. Add **Web Page** and paste the overlay link into **URL**. Size defaults to Match project; Frame rate defaults to 30.
-2. Wire **Image** into a **Merge** with your Webcam below it. Wire **Sound** to an **Audio Output**.
+1. Add **Browser Source** and paste the overlay link into **URL**. Size defaults to Match project; Frame rate defaults to 30.
+2. Wire **Image** into a **Merge** with your Camera In below it. Wire **Sound** to an **Audio Output**.
 3. **Reload page** loads it again. Freeze holds the picture. Advanced: Custom CSS (added to the page every time it loads), Zoom, Transparent (on by default), Sound level and Hear it, custom width and height.
 
-How it works: the desktop app (`desktop/webpage.mjs`, routes `app://rsmps/__rsmps/webpage/{open,reload,close,frame,state}`) draws each page in a hidden browser window of its own (`offscreen`, transparent, its own in-memory session with no permissions, only http and https addresses, at most 8 pages, sizes up to 3840 x 2160). The window is muted on the speakers; the app takes its sound with tab capture (`getMediaSourceId` + `getUserMedia`) and feeds it to the node's Sound output like the Webcam's microphone, so all sound stays on the graph. The page side is `src/io/webpage.ts`: one request at a time, newest picture only (BGRA, premultiplied), converted to RGBA and uploaded to a texture by `LiveSources`. A page is closed about 4 seconds after the node stops asking (and by the app after 10 seconds, and on quit). Live preview only: a Web Page cannot be exported or recorded. Several Web Page nodes are allowed; each has its own window and only affects what it is wired to.
+How it works: the desktop app (`desktop/webpage.mjs`, routes `app://rsmps/__rsmps/webpage/{open,reload,close,frame,state}`) draws each page in a hidden browser window of its own (`offscreen`, transparent, its own in-memory session with no permissions, only http and https addresses, at most 8 pages, sizes up to 3840 x 2160). The window is muted on the speakers; the app takes its sound with tab capture (`getMediaSourceId` + `getUserMedia`) and feeds it to the node's Sound output like the Camera In's microphone, so all sound stays on the graph. The page side is `src/io/webpage.ts`: one request at a time, newest picture only (BGRA, premultiplied), converted to RGBA and uploaded to a texture by `LiveSources`. A page is closed about 4 seconds after the node stops asking (and by the app after 10 seconds, and on quit). Live preview only: a Browser Source cannot be exported or recorded. Several Browser Source nodes are allowed; each has its own window and only affects what it is wired to.
 
 ## Stop-motion capture
 
@@ -84,7 +84,7 @@ Where the browser has ImageCapture the still is the camera's full-resolution pho
 **Shoot with a linked phone.** With RSMPS running on the computer and a phone linked over the local network, the phone is the camera for the Stop Motion node (see "Stop motion with a linked phone" under
 "What the phone page does: modes"). The older File > Stop-motion capture panel is unchanged and still works with the computer's own camera.
 
-## URL / Stream
+## Stream In
 
 | Type | What it is | How it is read |
 | --- | --- | --- |
@@ -139,7 +139,7 @@ For a concert or party: the audience sends you their phone cameras, and you choo
 
 **How to use it**
 
-0. **First time only (about two minutes, free):** add a **Crowd Cameras** node and select it. Its picture says "Set up your relay first". In the inspector press **Deploy to Cloudflare** (a free Cloudflare account; wait about a minute), copy the address it shows (ends in .workers.dev), paste it under **Paste your relay address** and press **Connect**. The app checks it and says plainly if something is wrong (not reachable, not your relay, `http://` instead of `https://`). It remembers the address for every Crowd Cameras node you add later. **Change relay** (bottom of the panel) redoes this.
+0. **First time only (about two minutes, free):** add a **Crowd Cameras** node and select it. Its picture says "Set up your relay first". In the inspector press **Deploy to Cloudflare** (a free Cloudflare account; wait about a minute), copy the address it shows (ends in .workers.dev), paste it under **Paste your relay address** and press **Connect**. The app checks it and says plainly if something is wrong (not reachable, not your relay, `http://` instead of `https://`). It remembers the address for every Crowd Cameras node you add later. **Change relay** (bottom of the panel) redoes this. **Forget** (next to the address at the top of the panel, also on Screen Wall) removes the relay.
 1. Add a **Crowd Cameras** node (Input) and wire its **Image** to the screen (an Output node, or the Output window). It shows a big QR code straight away, with "Scan to share your camera" and the title of the room.
 2. Select the node and, if you like, type a title ("Live at the Concert Hall"): people see it on their phone before they press Start. **Copy link** gives the same address as the QR code.
 3. People scan the code, press Start and allow their camera. Each phone appears in the node's list with a small live picture and a name.
@@ -230,11 +230,11 @@ the page switch between them, and the computer can switch a phone that is alread
 
 | Mode | The phone sends | The link counts as complete when |
 | --- | --- | --- |
-| **Webcam** | camera picture (WebRTC, JPEG fallback) and microphone | frames arrive (as before) |
+| **Camera In** | camera picture (WebRTC, JPEG fallback) and microphone | frames arrive (as before) |
 | **Scan** | full-resolution photos of printed sheets, see PRINT_AND_SCAN.md "Scan with phone" | the phone's `hello` arrives |
 | **Controller only** | motion, touch, location (the Motion section) and no picture | the phone's `hello` arrives |
 | **3D scan** (experimental) | photos, camera positions and coverage of a 3D Scan, see "3D scan with a linked phone" below | the phone's `hello` arrives |
-| **Stop motion** | full-resolution stills for the Stop Motion node, plus the live camera picture (WebRTC, JPEG fallback) | frames arrive, like Webcam; if the camera is refused, the `hello` arrives |
+| **Stop motion** | full-resolution stills for the Stop Motion node, plus the live camera picture (WebRTC, JPEG fallback) | frames arrive, like Camera In; if the camera is refused, the `hello` arrives |
 
 The phone says what it does with a small typed message, `hello {mode, media}` (`media`: `video`, `none` or `refused`), at every connect and every mode change. Without a picture the link no longer waits for
 camera or microphone frames: if you refuse the camera, or choose Controller only or Scan, the pairing ticks complete (the third one reads "Scan mode ready", "Controller linked" or "Phone linked (no picture)")
@@ -244,7 +244,7 @@ The page also says in one line that pictures, photos and motion go only to your 
 #### Stop motion with a linked phone
 
 *On the computer:* select the Stop Motion node, and in its panel press **Shoot with a linked phone**. If a phone is already linked (for example for a Phone Camera) it is switched to this mode and no second QR code is
-shown; otherwise scan the QR code like for the Webcam. The panel then says "Phone connected", how many shots were received, the progress of the picture that is arriving, and how many pictures are still on the phone.
+shown; otherwise scan the QR code like for the Camera In. The panel then says "Phone connected", how many shots were received, the progress of the picture that is arriving, and how many pictures are still on the phone.
 Without the desktop app or LAN mode the panel only says that it needs one of them. While the phone is connected the panel's own buttons work the phone: **Take picture** is the shutter, **Start auto shoot** runs on the
 phone and **Undo last shot** takes the last shot out (and tells the phone). Every picture arrives as an ordinary shot (added to Media, appended to the node's `shots`, one editor undo step each). If the link drops the panel
 says so, the buttons work on the computer's own picture again, and the phone keeps its pictures and sends them when it is back. Shot size, Onion skin, Onion strength, Onion shots, Auto shoot every and Stop after shots are
@@ -258,7 +258,7 @@ camera offers manual modes to a web page; otherwise it says so), front or back c
 
 *Live picture and stills together:* the live camera picture still flows to the computer in this mode (a Phone Camera node of the same link wired into Stop Motion keeps working as the live view and the onion skin there),
 and the full-resolution stills are taken from the same camera track. This works where `takePhoto` works while the stream runs (Chrome on Android); on other browsers the stills are the video frames at the stream's size
-(the phone asks for 1080p in this mode). A `takePhoto` can make the live picture stutter for a moment. The link counts as complete when the first video frame arrives (like Webcam); if the camera is refused the `hello`
+(the phone asks for 1080p in this mode). A `takePhoto` can make the live picture stutter for a moment. The link counts as complete when the first video frame arrives (like Camera In); if the camera is refused the `hello`
 completes it ("Stop motion ready") and the phone shows a camera error instead of a picture.
 
 *How the stills travel* (code: `src/phone/stopmotion-protocol.ts`, `src/io/phone-stopmotion.ts`): each still is announced with its size, chunk count and CRC-32 (`sm-begin`), sent in base64 chunks of 48 KB with at most six
@@ -339,7 +339,7 @@ Android Chrome AR session, the real Wi-Fi and the desktop app were not available
 
 The phone page asks for the camera and the microphone together. If one is refused the other still works (camera only, or sound
 only: a wireless microphone). The sound travels in the same direct WebRTC link as the picture and appears on the **Phone Camera**
-node's `Sound` and `tap` outputs, for example into Sound to Numbers, an Audio Timeline's `recordAudio`, or a MIDI-from-audio chain. It is
+node's `Sound` and `tap` outputs, for example into Envelope Follower, an Audio Timeline's `recordAudio`, or a MIDI-from-audio chain. It is
 raw (no echo cancellation, noise suppression or automatic gain; mono) and is **never played** on the computer or the phone, so there
 is no feedback. The phone page has a Microphone on/off button and a level meter. In the JPEG fallback there is no sound; the app
 says "Video only: ... Sound needs a direct connection". Starting the audio engine (the Enable audio prompt) is still a click.
@@ -443,7 +443,7 @@ round the target instead, always looking at it; *Lock roll* keeps the horizon le
 ### This device's own sensors (the app running on a phone or tablet)
 
 When the app itself runs on a phone or tablet, no second phone and no LAN mode are needed: set **Sensors from** to **This device** on Phone Motion (or AR Camera). A node added on a
-phone or tablet starts that way, the same way the Webcam starts on the phone's own back camera. The device's `deviceorientation` / `devicemotion` events are fed into the same motion
+phone or tablet starts that way, the same way the Camera In starts on the phone's own back camera. The device's `deviceorientation` / `devicemotion` events are fed into the same motion
 session a linked phone feeds (`src/io/device-sensors.ts`, session name `this-device`), so smoothing, Recenter, recording a take and exporting from a take are the same code.
 
 - **When the sensors run.** Only while something reads them: a node that feeds the viewer, or the node's inspector being open. A few seconds after the last read the listeners are removed.
@@ -467,7 +467,7 @@ The orientation it uses stays true to gravity (the horizon is level wherever you
   camera in wide (16:9) video and about 52 in 4:3. Turn slowly and adjust until the object stops sliding.
 - **Distance** is how far in front of you the middle of the 3D scene is; **Eye height** raises the camera so the scene sits lower. **Smoothing** calms the camera; too much makes the object trail.
 - Same sources and takes as Phone Motion: *Sensors from* (this device or a linked phone), **Record motion**, *Source: Recorded take*, take smoothing. An export needs a recorded take, and the
-  camera picture under it must be recorded too (the Webcam's Record button, or the Recorder node): record both in the same go if they have to match.
+  camera picture under it must be recorded too (the Camera In's Record button, or the Recorder node): record both in the same go if they have to match.
   A Recorder set to "Smooth, effects after" does exactly that by itself: it records the camera and the motion together and renders the clip from both.
 - Recipe: `docs/RECIPES.md`, "A 3D object that stays put in the room".
 - For an object that also stays put while you walk, use **Marker Camera** (below).
@@ -479,7 +479,7 @@ a printed square marker in the picture can. The node finds the marker in every f
 A 3D Object wired to it stands on the marker with the right perspective from every side.
 
 - **The marker** is a black square with a 4 x 4 pattern inside, on white. Six different ones exist. Print one from the node's panel (**Print marker**, a PDF at an exact size, with the
-  top edge and a check line marked), or show an **AR Marker** node full screen on a tablet or a second phone and lay that down. Keep the white margin round the black square.
+  top edge and a check line marked), or show an **Tracking Marker** node full screen on a tablet or a second phone and lay that down. Keep the white margin round the black square.
 - **The scene's axes**: the paper is the ground. x is the marker's right, z is where its top edge points ("away"), y is up. **Floor height** -0.55 (the default) puts the paper at the
   underside of the standard cube, so it stands on the marker (a ball needs -0.95); at **Object size** 1 the black square is 2 scene units wide.
 - **Field of view** is the real camera's, across the picture's shorter side (about 40 for wide video, about 52 for 4:3 on a phone's main camera). Browsers do not report it, so set it by
@@ -489,7 +489,7 @@ A 3D Object wired to it stands on the marker with the right perspective from eve
 - **When the marker is lost** (covered, out of view, blurred by a fast move): the object stays for the **Hold time**, then stays on, fades or hides, as chosen. The **Found** output
   (0 to 1) can drive the opacity of the merge. A marker that is partly covered or cut off by the edge of the picture counts as lost on purpose: half-seen corners would give a wrong pose.
 - **Smoothing** calms the trembling of a hand-held picture; it smooths little while the phone moves, so the object does not trail.
-- **Filmed clips**: wire a clip into *Picture in* instead of the Webcam and it works the same, frame for frame. Press **Analyze clip** for a result that is identical however you scrub and
+- **Filmed clips**: wire a clip into *Picture in* instead of the Camera In and it works the same, frame for frame. Press **Analyze clip** for a result that is identical however you scrub and
   in the export, with smoothing that looks at both neighbours of a frame and so does not trail at all.
 - **Show what is found** draws the outline, the top-left corner and the three axes on the Picture; **Cover the marker** paints the black square over with the paper round it;
   the **Flat picture** input and output lay any 2D picture on the marker's plane.
@@ -503,7 +503,7 @@ in your light, on glossy paper or on a bright screen, how much a rolling shutter
 
 ### Other sensors that could be used
 
-Already in: touch (multi-touch pad), compass, location, AR pose. Possible next: the **microphone** (already available through Sound to Numbers), the **ambient light sensor**
+Already in: touch (multi-touch pad), compass, location, AR pose. Possible next: the **microphone** (already available through Envelope Follower), the **ambient light sensor**
 (`AmbientLightSensor`, behind a flag in Chrome), **camera-based tracking** (face or hand tracking on the video link is possible but heavy) and **Bluetooth or gamepad** devices
 paired with the phone. Proximity and barometer are not exposed to web pages.
 
@@ -565,9 +565,9 @@ How the picture gets there: the viewer's canvas is captured into a video in the 
 frame of latency. If the browser gives no picture that way within 1.5 seconds it switches to copying the canvas every animation frame, which has no extra latency but costs a copy. If the browser blocks the window,
 allow pop-ups for the site (the icon at the right of the address bar) and press Output again. Not tested on a real second monitor or projector.
 
-## Beat Detect: live and analyzed
+## Beat Detector: live and analyzed
 
-**Beat Detect** (Math and utility) turns a sound into numbers: `Hit` (a pulse that jumps to 1 on every sharp sound and fades over *Pulse ms*), `Beat pulse`, `Beat ramp` (0 to 1 through each beat),
+**Beat Detector** (Math and utility) turns a sound into numbers: `Hit` (a pulse that jumps to 1 on every sharp sound and fades over *Pulse ms*), `Beat pulse`, `Beat ramp` (0 to 1 through each beat),
 `Bar ramp` (through each bar, *Beats per bar*), `Tempo` (BPM), `Kick`, `Snare`, `Hat` (hits in the low, mid and high band), `Loudness` and `Beat count` (a whole number that grows by one per beat: wire it into a Switch
 index or a Frame Interleave to step through pictures). Wire any sound into its Sound input. Because the audio engine only runs a node that has something wired in, **the Sound input must be wired in both modes**.
 
@@ -581,6 +581,6 @@ index or a Frame Interleave to step through pictures). Wire any sound into its S
 
 Exports do not need the analysis: they replay the audio graph offline and the detector gives the same numbers on every run. Analyzing makes them exact and better than the live detector.
 
-Right-click a number setting and pick **React to sound** to wire it in one step: Loudness, Beat pulse, Kick, Snare, Hat, Any hit or Beat ramp go through one shared Beat Detect and a **Remap Range** node into the setting. The setting's
+Right-click a number setting and pick **React to sound** to wire it in one step: Loudness, Beat pulse, Kick, Snare, Hat, Any hit or Beat ramp go through one shared Beat Detector and a **Remap** node into the setting. The setting's
 current value is the value at silence (the look does not jump); the Remap's *To max* is how far it goes. It is one undo step; **Stop reacting** removes the wiring and restores the value. The presets
 Pulse with the beat, Glitch on snare, Hue cycle per bar, Strobe cut on beats and Zoom punch per beat show it ready made.

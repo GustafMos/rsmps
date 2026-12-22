@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adjustOf, AUTO_CAMERA_HEIGHT, findFloor, floorSpotAt, knownSpotsAt, MAX_KNOWN, missingText, NO_ADJUST, projectTrack, solveTrack, trackCameraAt, trackPoseAt, trackSummary, type CameraTrackModel } from './camera-track';
+import { adjustPoint, adjustOf, roomPointsAt, AUTO_CAMERA_HEIGHT, findFloor, floorSpotAt, knownSpotsAt, MAX_KNOWN, missingText, NO_ADJUST, projectTrack, solveTrack, trackCameraAt, trackPoseAt, trackSummary, type CameraTrackModel } from './camera-track';
 import { arcModel, colmapProject, FOCAL, lcg, SIZE } from './camera-track-testutil';
 import { projectRef, viewSetup } from './splat-math';
 import type { V3 } from './gen-camera';
@@ -280,5 +280,27 @@ describe('known spots on the camera', () => {
     const cam = trackCameraAt(rec, NO_ADJUST, 0.5)!;
     expect(cam.ground).toBe(0);
     expect(cam.kind).toBe('camera');
+  });
+});
+
+describe('room points', () => {
+  const { model } = arcModel(24);
+  const rec = solveTrack(model, REQ, Infinity);
+  it('every stored spot with Adjust applied, the same on every frame; spots in view are solid, the rest faint', () => {
+    for (const adj of adjusted) {
+      const a = roomPointsAt(rec, adj, 0)!;
+      const b = roomPointsAt(rec, adj, 0.9)!;
+      expect(a.count).toBe(rec.points.length / 3);
+      expect(Array.from(b.P)).toEqual(Array.from(a.P));
+      for (const i of [0, 7, a.count - 1]) {
+        const p = adjustPoint(adj, [rec.points[i * 3], rec.points[i * 3 + 1], rec.points[i * 3 + 2]]);
+        expect(a.P[i * 3]).toBeCloseTo(p[0], 5);
+        expect(a.P[i * 3 + 1]).toBeCloseTo(p[1], 5);
+        expect(a.P[i * 3 + 2]).toBeCloseTo(p[2], 5);
+      }
+      const solid = Array.from({ length: a.count }, (_, i) => a.attrs.Cd.data[i * 4 + 3]).filter((v) => v === 1).length;
+      expect(solid).toBe(knownSpotsAt(rec, adj, 0).length / 3);
+      expect(a.attrs.Cd.data[0]).toBe(1);
+    }
   });
 });

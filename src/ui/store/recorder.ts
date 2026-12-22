@@ -9,8 +9,9 @@
  *    in place of the live inputs (src/engine/lib/take-graph.ts, the exporter's `take`). Every frame is rendered at the time it was
  *    seen at, so the clip is smooth however slow the device is; only the waiting is longer.
  *
- * The encoding is `LiveRecorder` (src/io/live-record.ts), the same one the Webcam's Record uses.
+ * The encoding is `LiveRecorder` (src/io/live-record.ts), the same one the Camera In's Record uses.
  */
+import { clockOf } from '../../engine/lib/clock';
 import { nodeAtPath } from '../../engine/group';
 import { defaultParams } from '../../engine/engine';
 import { liveOrientOfNode, liveSourceOfNode, liveTakeLabel } from '../../engine/lib/live-source';
@@ -21,7 +22,7 @@ import type { Io } from '../../io/api';
 import { readFrameParams, resolveFrame } from '../../io/frame';
 import { LiveRecorder, formatElapsed, recordBitrate, streamFrameRate, pictureFileName, takeFileName, type RecordDetail } from '../../io/live-record';
 import type { SignalCapture } from '../../io/signals';
-import type { Editor } from './editor';
+import { resolveProgramOutput, type Editor } from './editor';
 import { createStore, type Store } from './createStore';
 
 export interface RecorderUi {
@@ -496,7 +497,7 @@ export class RecorderController {
       ed.toast(err instanceof Error ? err.message : String(err), 'error');
       return true;
     }
-    const loopFrames = settings.time === 'loop' && graph.project.loop ? Math.max(1, Math.round(graph.project.duration * fps)) : null;
+    const loopFrames = settings.time === 'loop' && graph.project.loop ? clockOf({ ...graph.project, fps }).loopFrames : null;
     const take: SmoothTake = { nodeId, settings, inputs: made, fps, loopFrames, askedAt: env.now(), playAt: 0, date: new Date(), stopSignals: null, motion: [], prevViewed, wasPlaying };
     this.smooth = take;
     this.download = settings.download;
@@ -657,7 +658,7 @@ export class RecorderController {
     try {
       const source: GraphDoc = ed.state.graph;
       const isOut = (n: { type: string }) => io.registry.get(n.type)?.category === 'output';
-      const activeId = (ed.state as { activeOutput?: string | null }).activeOutput;
+      const activeId = resolveProgramOutput(ed.state, io.registry).id;
       const active = source.nodes.find((n) => n.id === activeId && isOut(n)) ?? source.nodes.find((n) => isOut(n) && n.type === 'image-out');
       const output = takeOutputParams(active?.params ?? null, source.project, p.settings.maxSide, p.settings.detail);
       const build = (passStart: number) => buildTakeGraph(source, p.nodeId, p.clips, { time: p.loopFrames ? 'loop' : 'run', passStart, output, motion: p.motion });

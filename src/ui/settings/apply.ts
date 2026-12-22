@@ -8,7 +8,9 @@ import { ACCENTS, appSettingsStore, type AppSettings } from './prefs';
 type Root = Pick<HTMLElement, 'setAttribute' | 'removeAttribute' | 'style'>;
 
 /** Theme, accent and interface size on the page. The default values leave the page exactly as the style sheets draw it. */
-export function applyAppearance(s: Pick<AppSettings, 'theme' | 'accent' | 'uiSize'>, root: Root = document.documentElement): void {
+export function applyAppearance(s: Pick<AppSettings, 'look' | 'theme' | 'accent' | 'uiSize'>, root: Root = document.documentElement): void {
+  if (s.look === 'classic') root.removeAttribute('data-look');
+  else root.setAttribute('data-look', 'float');
   if (s.theme === 'dark') root.removeAttribute('data-theme');
   else root.setAttribute('data-theme', s.theme);
   const a = ACCENTS.find((x) => x.id === s.accent) ?? ACCENTS[0];

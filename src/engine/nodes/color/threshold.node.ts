@@ -11,7 +11,7 @@ export default defineNode({
     steps: [
       'Wire a picture into Image.',
       'You can also wire a mask into Mask (optional).',
-      'Change Level, Softness and Dark color in the panel until it looks right. Softness: 0 = hard edge between the two tones.',
+      'Change Threshold, Softness and Low color in the panel until it looks right. Softness: 0 = hard edge between the two tones.',
       'Its outputs are Image and Mask: wire the ones you need into the nodes that use them.',
     ],
     needs: [
@@ -24,12 +24,12 @@ export default defineNode({
   outputs: { image: { type: 'image', label: 'Image' }, mask: { type: 'mask', label: 'Mask' } },
   maskable: true,
   params: {
-    level: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.005, label: 'Level' },
+    level: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.005, label: 'Threshold', aka: ['Level'] },
     softness: { type: 'number', default: 0, min: 0, max: 0.5, step: 0.005, label: 'Softness', hint: '0 = hard edge between the two tones.' },
-    dark: { type: 'color', default: [0, 0, 0, 1], label: 'Dark color', perPixel: true },
-    light: { type: 'color', default: [1, 1, 1, 1], label: 'Light color', perPixel: true },
+    dark: { type: 'color', default: [0, 0, 0, 1], label: 'Low color', aka: ['Dark color'], perPixel: true },
+    light: { type: 'color', default: [1, 1, 1, 1], label: 'High color', aka: ['Light color'], perPixel: true },
   },
-  summary: (p) => `Level ${p.level.toFixed(2)}`,
+  summary: (p) => `Threshold ${p.level.toFixed(2)}`,
   render(ctx) {
     const p = ctx.params;
     const cs = colorSources(ctx, ['dark', 'light']);

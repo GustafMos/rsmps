@@ -1,3 +1,4 @@
+import { effectiveWorkMode } from '../../engine/lib/project-abilities';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { resolveNodeParams } from '../../engine/engine';
 import type { NodeInstance } from '../../engine/types';
@@ -26,6 +27,7 @@ export function ProcessPanel({
   rerunLabel,
   blocked,
   estimateUnit = 'frames',
+  quiet,
 }: {
   node: NodeInstance;
   /** Controls above the buttons (Bake: the quality select). */
@@ -45,6 +47,8 @@ export function ProcessPanel({
   blocked?: ReactNode;
   /** What the estimate counts ("photos"). */
   estimateUnit?: string;
+  /** The run button is a plain one: something else in `extra` is the next step. */
+  quiet?: boolean;
 }) {
   const app = useApp();
   const def = useDef(node.type);
@@ -109,7 +113,7 @@ export function ProcessPanel({
           <button className="rs-btn" onClick={() => cancelProcess(app, fullId)}><Icon name="close" /> Cancel</button>
         ) : (
           <>
-            <button className="rs-btn rs-btn--primary" onClick={run} title={pdef.description ?? `Run ${pdef.title.toLowerCase()} once and store the result`}>
+            <button className={`rs-btn${quiet && shown ? '' : ' rs-btn--primary'}`} onClick={run} title={pdef.description ?? `Run ${pdef.title.toLowerCase()} once and store the result`}>
               <Icon name="play" /> {shown ? (rerunLabel ?? `${pdef.title} again`) : (runLabel ?? pdef.title)}
             </button>
             {shown && (
@@ -130,7 +134,7 @@ export function ProcessPanel({
       )}
       <p className="rs-insp__hint">
         {hint ?? pdef.description ?? 'Runs once, outside playback.'}{' '}
-        {pdef.backgroundInLive && graph.project.workMode === 'live'
+        {pdef.backgroundInLive && effectiveWorkMode(graph, app.io.registry) === 'live'
           ? 'This is a Live project, so it caches by itself in the background a moment after you stop changing things. It only uses the spare time between frames, so playback keeps going. Pressing the button does it right now.'
           : 'Edits before this node never restart it by themselves: it only says it is stale. Playing back or dragging pauses it; it continues by itself.'}
       </p>

@@ -1,4 +1,4 @@
-# Specks / Dropouts
+# Dust & Scratches
 
 _Stylize_
 
@@ -28,7 +28,7 @@ Tape dropouts, dust, dots, blocks and film scratches drawn as editable particles
 - **Where** _(advanced)_: Real dropouts concentrate in bands instead of covering the picture evenly. Choices: Uniform; Bottom band; Rolling band. Starts as Uniform.
 - **Band position** _(advanced)_: Starts at 0.7 of the picture size (0 to 1). Goes from 0 to 1.
 - **Band width** _(advanced)_: Starts at 0.22 of the picture size (0 to 1). Goes from 0.03 to 0.5.
-- **Band rolls** _(advanced)_: Needs Animate. 0 = the band stands still. Starts at 1 cycles per loop. Goes from -8 to 8, whole numbers only.
+- **Band rolls** _(advanced)_: Needs Animate. 0 = the band stands still. Starts at 1 cycles per loop, or per second (the unit button). Goes from -8 to 8, whole numbers only.
 - **Length min** _(advanced)_: Lengths are long-tailed: most specks are near the minimum, a few reach the maximum. Starts at 10 pixels. Goes from 1 to 400.
 - **Length max**: Starts at 260 pixels. Goes from 1 to 1500.
 - **Thickness**: A scan line is 2 pixels at the project size. Dots grow in every direction. Starts at 1.5. Goes from 0.25 to 6.
@@ -42,10 +42,18 @@ Tape dropouts, dust, dots, blocks and film scratches drawn as editable particles
 - **Opacity**: Starts at 0.95. Goes from 0 to 1.
 - **Blend**: Choices: Replace; Add; Screen. Starts as Replace.
 - **Color loss** _(advanced)_: How much of the picture color under a speck is lost. Starts at 0.7. Goes from 0 to 1.
-- **Change every N** _(advanced)_: Needs Animate. 0 = one fixed pattern. Starts at 2 cycles per loop. Goes from 0 to 24, whole numbers only.
-- **Drift X** _(advanced)_: Whole picture widths per loop. Combine with 0 flicker for specks that travel. Starts at 0 cycles per loop. Goes from -8 to 8, whole numbers only.
-- **Drift Y** _(advanced)_: Starts at 0 cycles per loop. Goes from -8 to 8, whole numbers only.
+- **Change every N** _(advanced)_: Needs Animate. 0 = one fixed pattern. Starts at 2. Goes from 0 to 24, whole numbers only.
+- **Drift X** _(advanced)_: Picture widths per loop (whole) or per second. Combine with 0 flicker for specks that travel. Starts at 0 cycles per loop, or per second (the unit button). Goes from -8 to 8, whole numbers only.
+- **Drift Y** _(advanced)_: Starts at 0 cycles per loop, or per second (the unit button). Goes from -8 to 8, whole numbers only.
 - **Specks seed** _(advanced)_: Starts at 1. Goes from 0 to 9999, whole numbers only.
+- **Red**: A switch, on to start with.
+- **Green**: A switch, on to start with.
+- **Blue**: A switch, on to start with.
+- **Alpha**: A switch, on to start with.
+- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
+- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
+- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
+- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
 - **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in

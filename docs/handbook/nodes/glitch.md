@@ -45,6 +45,15 @@ A broken video stream or crashing GPU: macroblocks jump, slices tear and crawl, 
 - **Pixels per block** _(advanced)_: Block size times this number. With a wired Pixel size, 3 makes every block 3 art pixels wide, so blocks stay on the pixel grid. Starts at 1. Goes from 1 to 32, whole numbers only.
 - **Shift** _(advanced)_: How far slices slide. Starts at 110 pixels. Goes from 0 to 800.
 - **Split** _(advanced)_: How far the color channels kick apart. Starts at 14 pixels. Goes from 0 to 100.
+- **Live delay** _(advanced)_: On a live source: By pictures counts drawn pictures, so the delay grows when the computer is slow. By the clock keeps the delay the same in seconds and gets choppier instead. Choices: By pictures; By the clock. Starts as By pictures.
+- **Red**: A switch, on to start with.
+- **Green**: A switch, on to start with.
+- **Blue**: A switch, on to start with.
+- **Alpha**: A switch, on to start with.
+- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
+- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
+- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
+- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
 - **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in
@@ -58,6 +67,6 @@ A broken video stream or crashing GPU: macroblocks jump, slices tear and crawl, 
 
 ## Connect next
 
-- [Datamosh Span](datamosh.md)
+- [Datamosh](datamosh.md)
 - [Codec Datamosh](datamosh-real.md)
 - [Pixel Sort](pixel-sort.md)

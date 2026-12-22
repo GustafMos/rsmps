@@ -1,5 +1,5 @@
 /**
- * Point Formula, step 2: check the tree (names, read-only words) and turn it into small closures that work on one point's numbers.
+ * Point Expression, step 2: check the tree (names, read-only words) and turn it into small closures that work on one point's numbers.
  * Nothing here builds code from text: every function the user can call is one of the closures below.
  */
 import { noise3 } from '../cloth/noise';
@@ -150,7 +150,7 @@ export function compileFormula(text: string): Compiled {
   const steps: Step[] = [];
   for (const st of parsed.statements) {
     const name = st.target;
-    if (isReadOnlyWord(name)) return fail(st.line, name === 'selected' ? "'selected' can be read but not changed here. Use Select Points to pick points." : `'${name}' can be read but not changed.`);
+    if (isReadOnlyWord(name)) return fail(st.line, name === 'selected' ? "'selected' can be read but not changed here. Use Group Points to pick points." : `'${name}' can be read but not changed.`);
     const isPoint = isPointWord(name), isTemp = isTempName(name);
     if (!isPoint && !isTemp && !isCustomName(name)) {
       if (name in Object.prototype) return fail(st.line, `'${name}' is not a name you can use. Pick another name for your value.`);

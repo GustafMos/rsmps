@@ -19,8 +19,8 @@ Removes highs (low-pass), lows (high-pass), everything but a band, or one band (
 - **Type**: Choices: Low-pass; High-pass; Band-pass; Notch. Starts as Low-pass.
 - **Cutoff**: Starts at 1000 Hz. Goes from 20 to 20000.
 - **Resonance**: The filter Q. Starts at 0.707. Goes from 0.1 to 20.
-- **Sweep octaves**: Starts at 0. Goes from 0 to 4.
-- **Sweeps per loop**: Starts at 1 cycles per loop. Goes from 0 to 64, whole numbers only.
+- **Mod depth**: Starts at 0. Goes from 0 to 4.
+- **Mod rate**: Starts at 1 cycles per loop, or per second (the unit button). Goes from 0 to 64, whole numbers only.
 - **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in
@@ -33,6 +33,6 @@ Removes highs (low-pass), lows (high-pass), everything but a band, or one band (
 
 ## Connect next
 
-- [Audio Echo](delay.md)
+- [Delay](delay.md)
 - [Flanger](flanger.md)
 - [Tremolo](tremolo.md)

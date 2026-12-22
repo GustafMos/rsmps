@@ -1,4 +1,4 @@
-# Work Camera
+# Viewport Camera
 
 _Generate_
 
@@ -24,3 +24,4 @@ The viewer's Orbit view: the view you are looking around with. Only ever inside 
 ## Connect next
 
 - [3D Camera](camera.md)
+- [Projector Camera](projector-camera.md)

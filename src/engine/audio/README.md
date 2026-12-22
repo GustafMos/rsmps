@@ -24,6 +24,7 @@ Format everywhere: stereo float32 at the context sample rate, 128-sample blocks.
 | `index.ts` | Exports `createAudioEngine` and `renderAudioOffline`. |
 | `types.ts` | The kernel contract (`AudioKernel`, `AudioIO`, `MidiEvent`, ...). **Read this first.** |
 | `runner.ts` | `AudioGraphRunner`: compile, summing of wires, bypass, state keeping, fades, meters, NaN containment. |
+| `loop-doc.ts` | Sound through groups: `soundDoc` resolves the wires, clones what a Loop Group loops (docs/ENGINE.md, "Sound through groups"). A kernel that is live sets `liveInput` or `liveMidi`; one that makes sound from the transport whatever is wired in sets `followsTransport`. |
 | `engine.ts` | Main-thread host: AudioContext, microphone, Web MIDI, assets, transport, meters. Not testable headlessly. |
 | `worklet.ts` | AudioWorklet entry. Bundled by Vite through `import ... from './worklet.ts?worker&url'`. |
 | `nodes.ts` | Imports every audio node (only audio folders) for the worklet and tests. |
@@ -109,7 +110,7 @@ export default defineNode({
 (Kernels that need the wires of an input separately, e.g. the Media Timeline, set `perWire: true` and read `io.inWires[name]`; `io.in[name]` is still the sum.)
 
 Wire any number of sources into one input: `audio-out` and `mixer` declare `multi: true` so the editor allows it,
-and the runner sums the wires before the kernel sees them. A Volume & Pan node per layer balances them.
+and the runner sums the wires before the kernel sees them. A Gain & Pan node per layer balances them.
 
 ## Microphone to MIDI to synth
 
@@ -139,8 +140,8 @@ Goal: sing into the microphone and let the loudness (or pitch, or notes) move an
 * The bridge nodes live in `src/engine/nodes/bridge/`, category `math`, and have BOTH an `audio` kernel (measure and
   publish) and a frame-domain `render` that only does `ctx.host.signal?.(ctx.nodeId, name, ctx.time.seconds) ?? 0`
   (reading `ctx.time` makes the node re-render every frame; the files import only audio code so the worklet stays clean).
-* Nodes: **`audio-level`** (Sound to Numbers: `level` loudness, `peak`, `low`/`mid`/`high` bands, `pitch`),
-  **`midi-value`** (MIDI to Numbers: `note`, `velocity`, `gate`, `count`, `cc`), **`midi-trigger`** (Note Pulse:
+* Nodes: **`audio-level`** (Envelope Follower: `level` loudness, `peak`, `low`/`mid`/`high` bands, `pitch`),
+  **`midi-value`** (MIDI to Numbers: `note`, `velocity`, `gate`, `count`, `cc`), **`midi-trigger`** (MIDI Trigger:
   `envelope` fired by every note-on).
 * Loudness is RMS (20 ms mean-square window) followed by attack/release in ms, converted to dB and mapped from
   `floor`..`ceiling` (dB) to `from`..`to`, clamped. `pitch` is a 0..1 position between the lowest and highest note (then
@@ -163,20 +164,27 @@ Goal: sing into the microphone and let the loudness (or pitch, or notes) move an
 
 ### Worked example: sing to move a cube up and down
 
-1. Add **Microphone** (turn on nothing else; leave "Hear it" off) and **Sound to Numbers**.
-2. Wire `Microphone.Silent tap` into `Sound to Numbers.Sound`.
-3. Set Sound to Numbers: Quietest -50 dB, Loudest -10 dB, From `-1`, To `1` (the cube's vertical range), Rise 15 ms,
+1. Add **Microphone** (turn on nothing else; leave "Hear it" off) and **Envelope Follower**.
+2. Wire `Microphone.Silent tap` into `Envelope Follower.Sound`.
+3. Set Envelope Follower: Quietest -50 dB, Loudest -10 dB, From `-1`, To `1` (the cube's vertical range), Rise 15 ms,
    Fall 200 ms.
-4. Wire `Sound to Numbers.Loudness` into the 3D object's Position Y.
+4. Wire `Envelope Follower.Loudness` into the 3D object's Position Y.
 5. Press play and sing: the cube follows your volume. Wire `Pitch` into another setting (rotation, colour) to
    steer it with the pitch of your voice.
-6. To export, record the take, add an **Audio File** with the recording and wire it into `Sound to Numbers` instead of
+6. To export, record the take, add an **Audio File** with the recording and wire it into `Envelope Follower` instead of
    the microphone.
 
 For notes: Microphone.tap, Audio to MIDI, then `MIDI to Numbers` (`Note` for height, `Key down` for visibility) or
-`Note Pulse` for a bounce on every note.
+`MIDI Trigger` for a bounce on every note.
 
-### The other way: picture to sound (Outlines to Sound)
+### Into the points wire: Audio to Points, MIDI to Points, Points to Audio
+
+The same bridge reaches the Points wire (docs/ENGINE.md "Wiring rulebook"; the audio and midi wires stay out of the wire converters because they are live handles).
+`sound-to-points` and `notes-to-points` (category `points`, files in `nodes/bridge/`) are Envelope Follower with a points output: the kernel publishes numbers by name, `render` builds a `PointsValue` from
+`Host.signal`. `points-to-sound` is Outlines to Audio fed by points instead of a picture: same kernel (`outlines.audio`), `pointsToPath` makes the drawing. These files are bundled into the worklet:
+no GPU imports (the preview picture is `bridge/points-preview.ts`). Tests: `sound-to-points.test.ts` (shapes, counts, the round trip circle -> sound -> Left/right drawing), `notes-to-points.test.ts`, `points-to-sound.test.ts`.
+
+### The other way: picture to sound (Outlines to Audio)
 
 `outlines-to-sound` (category `audio-source`, file in `nodes/bridge/`) turns the outlines of a picture into a stereo sound: left = X, right = Y of a beam that
 walks the traced outlines, `speed` times a second. An XY oscilloscope (hardware, an app, or the Oscilloscope node) draws them; a moving picture moves on the scope.
@@ -187,7 +195,7 @@ walks the traced outlines, `speed` times a second. An XY oscilloscope (hardware,
   between strokes (and the closing step back to the start) are squeezed to at most 2 % of the walk in total, so the lines that connect strokes stay faint. A new path is taken
   over only at the end of a walk. Fixed buffers (4096 points), no allocation in `process`. Silent while the transport is paused.
 * Export: `renderAudioOffline` takes `paths(nodeId, frameIndex)` and `fps`; the exporter makes them in a first pass over the frames (`Exporter.preparePaths`).
-* One-step setup: the inspector of a 3D Object, Shape and Text has "Draw on oscilloscope" (`engine/lib/scope-setup.ts`, `Editor.drawOnScope`): Outlines to Sound, an Oscilloscope and an
+* One-step setup: the inspector of a 3D Object, Shape and Text has "Draw on oscilloscope" (`engine/lib/scope-setup.ts`, `Editor.drawOnScope`): Outlines to Audio, an Oscilloscope and an
   Audio Out, wired with real wires in one undo step. Template: "Draw a spinning cube on an oscilloscope".
 
 ## Devices, microphones and the playable keyboard
@@ -265,9 +273,9 @@ keyboard themselves: put a Keyboard node in front.
 | Node id | Title | Presets | Notes |
 | --- | --- | --- | --- |
 | `synth` | Synth | (settings only) | Two-oscillator subtractive poly synth, polyBLEP, unison, filter envelope |
-| `pluck` | Plucked String | | Karplus-Strong |
-| `drum` | Basic Drums | | Simple kick, snare, hats on GM notes |
-| `chip-synth` | Chiptune | Chip lead, Pulse chirp, Retro arpeggio, Triangle bass, Noise hi-hat, Noise snare | Pulse 12.5/25/50/75 %, stepped triangle, LFSR noise (long/short), 16-step volume, arpeggio, pulse-width sweep, vibrato, pitch slide, bit crush |
+| `pluck` | Pluck Synth | | Karplus-Strong |
+| `drum` | Drum Synth | | Simple kick, snare, hats on GM notes |
+| `chip-synth` | Chip Synth | Chip lead, Pulse chirp, Retro arpeggio, Triangle bass, Noise hi-hat, Noise snare | Pulse 12.5/25/50/75 %, stepped triangle, LFSR noise (long/short), 16-step volume, arpeggio, pulse-width sweep, vibrato, pitch slide, bit crush |
 | `fm-synth` | FM Synth | Electric piano, Bell, FM bass, Brass, Glass pad | 4 operators, 6 algorithms, feedback, per-operator ratio/level/ADSR |
 | `organ` | Organ | Jazz, Rock, Church, Ballad | 9 drawbars, key percussion, key click, rotary speaker |
 | `strings-pad` | Strings & Pad | Warm pad, String machine, Choir-ish | Up to 7 detuned band-limited saws per note, filter, ensemble chorus, vowel formants |
@@ -305,7 +313,7 @@ Media In.Sound ─► (Volume, Compressor, Reverb ...) ─► Audio Out
   `{ sampleRate, channels, video: { duration, fps } }`: Media In needs `video` to map trim and speed (without it the duration
   is taken from the audio and the speed setting has no effect).
 * Export: a Media In wired through any effects into an enabled Audio Out is export audio (`hasExportAudio`). It can also feed
-  a Audio Timeline's `recordAudio` or the Sound to Numbers node.
+  a Audio Timeline's `recordAudio` or the Envelope Follower node.
 * **Audio File** stays for standalone audio assets (music, recordings) that follow the transport from time 0.
 
 ## Phone as a microphone
@@ -315,7 +323,7 @@ the phone" on: a phone near the speakers feeds back) and a **Silent tap** output
 
 ```
 Phone Camera.Silent tap ─► Audio to MIDI ─► Synth ─► Audio Out        (sing into the phone, hear a synth)
-Phone Camera.Silent tap ─► Sound to Numbers.Loudness ─► (wire) ─► any picture setting
+Phone Camera.Silent tap ─► Envelope Follower.Loudness ─► (wire) ─► any picture setting
 ```
 
 * Params (group "Sound"): `gain` (dB), `monitor` (default off), `gate` and `gateThreshold` (dB), `latencyMs` (link delay).

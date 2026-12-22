@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import { defineAudio, type MidiEvent } from '../../audio/types';
+import { soundLoopSeconds } from '../../lib/clock';
 import { TAU, dbToLin, midiToHz } from '../../audio/dsp';
 import { DRUM_LABELS, DRUM_VOICES, defaultPattern, normalizePattern, type DrumPattern, type DrumVoice } from '../../audio/drum-pattern';
 
@@ -61,6 +62,7 @@ export default defineNode({
   },
   summary: (p) => (p.sequencer ? `pattern · ${p.sync === 'project' ? 'fit to project' : Math.round(p.bpm as number) + ' bpm'}` : 'MIDI only'),
   audio: defineAudio({
+    followsTransport: true,
     create: () => ({
       kind: new Int8Array(SLOTS).fill(-1),
       t: new Float64Array(SLOTS), // samples since the hit
@@ -96,7 +98,7 @@ export default defineNode({
           st.pat = normalizePattern(p.pattern);
         }
         const pat: DrumPattern = st.pat;
-        const stepS = p.sync === 'project' && io.time.duration > 0 ? (io.time.duration * sr) / pat.steps : ((60 / p.bpm) * sr) / 4;
+        const stepS = p.sync === 'project' && soundLoopSeconds(io.time) > 0 ? (soundLoopSeconds(io.time) * sr) / pat.steps : ((60 / p.bpm) * sr) / 4;
         const period = stepS * pat.steps;
         const sample = io.time.sample;
         const cycle0 = Math.floor(sample / period) * period;

@@ -1,3 +1,5 @@
+import { appSettingsStore } from '../settings/prefs';
+import { FIT_MIN_ZOOM, fitView } from './floatViewer';
 import { WireRouter, type Rect, type WireStyle } from './wireRoute';
 import { nextWindow, type CullWindow } from './cull';
 
@@ -36,6 +38,10 @@ export class GraphController {
   readonly frameEls = new Map<string, HTMLElement>();
   /** Per wire: [hit path, drawn path, the copy drawn above the nodes (only used when no clean route exists)]. */
   readonly edgeEls = new Map<string, SVGPathElement[]>();
+  /** Float look only: per wire the group of extra paths (glow, glow, flow dots) drawn on top of it; wireFlow.ts sets their state. Their `d` follows the drawn path. */
+  readonly edgeFx = new Map<string, SVGGElement>();
+  /** Called when a wire's extra paths are mounted (wireFlow gives it its state at once). */
+  onFxMount: ((id: string, g: SVGGElement) => void) | null = null;
   /** The blend gradient of each wire whose two ends differ in type (kept in step with the path while dragging). */
   readonly edgeGrads = new Map<string, SVGLinearGradientElement>();
   /** Change how wires are drawn now (the caller redraws the wires). */
@@ -52,10 +58,14 @@ export class GraphController {
   /** An output clicked (not dragged): the next click on another output merges the two. */
   pendingOut: { node: string; port: string } | null = null;
   hovering = false;
-  /** True until the graph has been framed with a real panel size. */
+  /** True until the graph has been framed with a real panel size. A pan or zoom by the user clears it. */
   needsFit = true;
+  /** A fit asked for while the graph was hidden (another tab on a phone): what to frame when it gets a size. Null = the whole graph. */
+  private fitLater: { bounds: Rect; maxZoom: number } | null = null;
   /** The view as last set by an automatic fit; while the view still equals it, a panel resize refits. */
   fitView: { x: number; y: number; zoom: number } | null = null;
+  /** The part of the graph (graph-local px) that is not covered by a floating card: fits frame the nodes there. Null = the whole graph. */
+  freeRect: (() => { x: number; y: number; w: number; h: number } | null) | null = null;
   spaceDown = false;
   spaceUsed = false;
   /** Binding that started the current hold-to-pan (so its release can be matched). */
@@ -94,6 +104,7 @@ export class GraphController {
     if (this.root) {
       const g = 24 * zoom;
       this.root.style.setProperty('--grid', `${g}px`);
+      this.root.toggleAttribute('data-nogrid', g < 10);
       this.root.style.setProperty('--gx', `${x}px`);
       this.root.style.setProperty('--gy', `${y}px`);
       this.root.style.setProperty('--zoom', String(zoom));
@@ -134,14 +145,40 @@ export class GraphController {
     this.applyView();
   }
 
-  /** Fit a world rectangle into the view. */
-  fit(bounds: { x: number; y: number; w: number; h: number }, maxZoom = 1.2): void {
+  /** The Floating cards look keeps the automatic fit at a readable zoom (70%); classic and the phone shell (which shows the whole graph in a small window) keep the 15% floor. */
+  private readableFloor(): boolean {
+    return appSettingsStore.get().look === 'float' && (typeof document === 'undefined' || document.documentElement.dataset.vp !== 'phone');
+  }
+
+  /** Forget a waiting fit (another document is shown) and frame the whole graph as soon as there is a size. */
+  resetFit(): void {
+    this.needsFit = true;
+    this.fitLater = null;
+  }
+
+  /** The panel has a real size: the fit that is owed (once), or null when none is. */
+  takeFit(): { later: { bounds: Rect; maxZoom: number } | null } | null {
+    if (!this.needsFit) return null;
+    const later = this.fitLater;
+    this.needsFit = false;
+    this.fitLater = null;
+    return { later };
+  }
+
+  /** Fit a world rectangle into the view. While the graph is hidden this is only remembered: fitting into nothing would shrink it into a corner. */
+  fit(bounds: Rect, maxZoom = 1.2): void {
     const r = this.rect();
-    const pad = 56;
-    const z = Math.min(maxZoom, Math.max(0.15, Math.min((r.width - pad * 2) / Math.max(1, bounds.w), (r.height - pad * 2) / Math.max(1, bounds.h))));
-    this.view.zoom = z;
-    this.view.x = (r.width - bounds.w * z) / 2 - bounds.x * z;
-    this.view.y = (r.height - bounds.h * z) / 2 - bounds.y * z;
+    if (r.width < 50 || r.height < 50) {
+      this.needsFit = true;
+      this.fitLater = { bounds, maxZoom };
+      return;
+    }
+    this.fitLater = null;
+    const whole = { x: 0, y: 0, w: r.width, h: r.height };
+    const v = fitView(bounds, this.freeRect?.() ?? whole, whole, maxZoom, 56, this.readableFloor() ? FIT_MIN_ZOOM : undefined);
+    this.view.zoom = v.zoom;
+    this.view.x = v.x;
+    this.view.y = v.y;
     this.applyView();
   }
 

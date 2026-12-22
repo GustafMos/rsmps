@@ -9,7 +9,7 @@ Shows a flag on a pole waving in the wind, and prints any picture or video on it
 1. Add Flag: a flag waves straight away. There is nothing to wire.
 2. Wire a picture or a video into Flag picture to put it on the flag. The flag takes the picture's shape, so nothing is stretched.
 3. Turn Wind up or down (0 = still air, the flag hangs down) and set Wind direction to choose which way it blows. Fabric changes how light and floppy the cloth is.
-4. Press Put in a 3D Scene to stand the flag next to other 3D models (it adds the scene and wires it for you). On a phone, set Quality to Phone. Every time you play or export, the flag moves the same way.
+4. Press Put in a 3D Scene to stand the flag next to other 3D models (it adds the scene and wires it for you). On a phone, set Quality to Phone. Every time you play or export, the flag moves the same way. 
 
 ## In more detail
 
@@ -23,6 +23,7 @@ A flag on a pole that waves in the wind, as real cloth. It waves the moment you 
 - **Gusts**: 0 = steady wind. Higher = the wind swells and drops and the flag ripples more. Starts at 0.4. Goes from 0 to 1.
 - **Fabric**: How light and floppy the cloth is. Choices: Silk; Cotton; Canvas; Heavy. Starts as Cotton.
 - **Width**: How wide the flag is, in metres. The height follows the picture's shape. Starts at 1.5. Goes from 0.3 to 6.
+- **Loop seam** _(advanced)_: What happens when Loop brings you back to the start. Blend: the last moments ease into how the loop begins, so the flag never jumps. Start over: it jumps back to the start. No effect with Loop off. Choices: Blend; Start over. Starts as Blend.
 - **Pole**: Show the flagpole. Off: just the cloth. A switch, on to start with.
 - **Quality**: Phone is fastest; High looks smoothest. Choices: Phone; Normal; High. Starts as Normal.
 - **Move X**: Scene units. Starts at 0. Goes from -20 to 20.
@@ -42,6 +43,7 @@ A flag on a pole that waves in the wind, as real cloth. It waves the moment you 
 - **Shadow strength** _(advanced)_: 0 = no shadow, 1 = fully black. Starts at 0.6. Goes from 0 to 1.
 - **Shadow softness** _(advanced)_: Sharp to very soft edge. Starts at 0.35. Goes from 0 to 1.
 - **Ground height** _(advanced)_: 0 puts the floor at the lowest point of the object (in AR: on the surface you placed it on). Positive raises it, negative lowers it. Starts at 0. Goes from -10 to 10.
+- **Solver** _(advanced)_: XPBD is the normal cloth: fast, and it moves as soon as you press play. Neural makes finer, more natural folds but is much slower: press Cache simulation and it works the cloth out in the background, then plays it. Until then the XPBD cloth shows. It needs a small download (0.5 MB, once). Neural cloth can still pass through itself for now. Choices: XPBD; Neural. Starts as XPBD.
 - **Built-in camera**: Choices: Perspective; Orthographic. Starts as Perspective.
 - **Perspective**: Starts at 30 degrees. Goes from 5 to 90.
 - **Frame X**: Ignored when a Camera is wired in. Starts at 0.5 of the picture size (0 to 1). Goes from -0.5 to 1.5.

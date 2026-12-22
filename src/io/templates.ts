@@ -3,10 +3,20 @@
  * graphs that need no media; the rest reuse the built-in presets (a Media In shows its "Drop your clip here" label while it is empty).
  * Every template is evaluated at frame 0 against the real registry by templates.test.ts, so they cannot rot.
  */
+import { NEURAL_CLOTH_ENABLED } from '../engine/lib/cloth/neural/flag';
+import { withCurrentEdition } from './project-upgrade';
 import { fallingShapesScene } from './templates-physics';
-import { DEFAULT_PROJECT, type Edge, type GraphDoc, type NodeInstance, type ProjectSettings } from '../engine/types';
+import { build, PROJECT, type Spec } from './templates-build';
+import { gogglesGraph } from './templates-goggles';
+import { gradeThis, GRADE_CHAIN } from '../engine/lib/grade-setup';
+import { addTransition } from '../engine/lib/transition-setup';
+import { COVER_LABELS, COVER_LOOP, COVER_STILL } from '../engine/lib/cover-kit-setup';
+import { madeNodeTemplates } from './templates-made';
+import { beadBallGraph, crumblingStatueGraph, meltingSunGraph, oscilloscopePortraitGraph, tapeDecayGraph } from './templates-looks';
+import { pluginHost, typesUsed, type PluginEditor } from './plugin-host';
+import type { Edge, GraphDoc, NodeInstance, ProjectSettings } from '../engine/types';
 
-export const TEMPLATE_GROUPS = ['Pixel art', 'Video art', '3D', 'Paper & scan', 'Audio-reactive', 'Color', 'Film', 'Captions', 'Games'] as const;
+export const TEMPLATE_GROUPS = ['Pixel art', 'Video art', '3D', 'Paper & scan', 'Audio-reactive', 'Color', 'Film', 'Captions', 'Games', 'Web pages', 'Build your own'] as const;
 export type TemplateGroup = (typeof TEMPLATE_GROUPS)[number];
 
 export type TemplateNeeds = 'clip' | 'image' | 'sound' | 'photos' | 'camera' | 'screen';
@@ -22,9 +32,16 @@ export const NEEDS_TEXT: Record<TemplateNeeds, string> = {
 export interface Template {
   id: string;
   title: string;
-  group: TemplateGroup;
+  /** One of TEMPLATE_GROUPS, or (for a template a plugin pack adds) the pack's own group name. */
+  group: string;
   description: string;
   needs?: TemplateNeeds;
+  /** A template from a plugin pack that builds its graph with the editor of a fresh blank project (see `api.templates.add`). `graph` is then empty. */
+  build?: (ed: PluginEditor) => void | Promise<void>;
+  /** The id of the plugin pack that added this template. */
+  pack?: string;
+  /** Node id to select and show in the viewer when the template opens (a Page, so it opens as the web page). */
+  view?: string;
   /** 'game': opens as a game tab (with a Play button) instead of an ordinary project tab. */
   kind?: 'game';
   /** Node ids the template needs to exist in the registry (a missing one hides the template instead of breaking it). */
@@ -32,63 +49,206 @@ export interface Template {
   graph: GraphDoc;
 }
 
-interface Spec {
-  id: string;
-  type: string;
-  params?: Record<string, unknown>;
-  label?: string;
-  /** Fixed spot [x, y] instead of the automatic one (for graphs with tall nodes). */
-  at?: [number, number];
+/**
+ * "Grade a clip": a stand-in picture and an Output, run through the SAME `gradeThis` the "Add grade" button uses, so the template and the button
+ * can never differ. The function only needs to know that each node has one picture in and one out, so a plain stand-in registry does; ids
+ * are then renamed to fixed ones so the template (and its thumbnail hash) is the same on every load.
+ */
+function gradeClipGraph(): GraphDoc {
+  const def = { category: 'color', inputs: { image: { type: 'image' } }, outputs: { image: { type: 'image' } }, params: {} };
+  const stub = { get: () => def } as never;
+  // a colorful test field stands in for the clip (a new project shows the grade at once); the label says to replace it
+  const base = build('Grade a clip', [{ id: 'src', type: 'voronoi', params: { mode: 'cells', scale: 160, motion: 0 }, label: 'Replace with your clip' }, OUT], ['src>out']);
+  const r = gradeThis(base, stub, 'src');
+  const rename = new Map<string, string>(r.ids.map((id, i) => [id, GRADE_CHAIN[i] === 'color-wheels' ? 'wheels' : GRADE_CHAIN[i] === 'white-balance' ? 'wb' : GRADE_CHAIN[i]]));
+  const nid = (id: string) => rename.get(id) ?? id;
+  return {
+    ...r.graph,
+    nodes: r.graph.nodes.map((n) => ({ ...n, id: nid(n.id), ...(n.frame ? { frame: 'grade' } : {}) })),
+    edges: r.graph.edges.map((e, i) => ({ ...e, id: `e${i + 1}`, from: { ...e.from, node: nid(e.from.node) }, to: { ...e.to, node: nid(e.to.node) } })),
+    frames: (r.graph.frames ?? []).map((f) => ({ ...f, id: 'grade' })),
+  };
 }
 
-const PROJECT: ProjectSettings = { ...DEFAULT_PROJECT, width: 1280, height: 720, fps: 25, duration: 4, loop: true };
-
-/** Build a graph: `wires` are "from>to" (image sockets) or "from.port>to.port". Nodes are laid out left to right by depth. */
-function build(name: string, specs: Spec[], wires: string[], project: Partial<ProjectSettings> = {}): GraphDoc {
-  const edges: Edge[] = wires.map((w, i) => {
-    const [a, b] = w.split('>');
-    const [fn, fp = 'image'] = a.split('.');
-    const [tn, tp = 'image'] = b.split('.');
-    return { id: `e${i + 1}`, from: { node: fn, port: fp }, to: { node: tn, port: tp } };
-  });
-  const depth = new Map<string, number>();
-  const dep = (id: string, seen = new Set<string>()): number => {
-    if (depth.has(id)) return depth.get(id)!;
-    if (seen.has(id)) return 0;
-    seen.add(id);
-    const d = Math.max(-1, ...edges.filter((e) => e.to.node === id).map((e) => dep(e.from.node, seen))) + 1;
-    depth.set(id, d);
-    return d;
+/**
+ * "Cut with a custom transition": two moving stand-in clips already on a Media Timeline, and the SAME `addTransition` the editor's
+ * "Add transition" button uses, so the two can never differ. As above, a stand-in registry is enough (only the sockets the setup wires),
+ * and the ids it makes are renamed to fixed ones.
+ */
+function cutTransitionGraph(): GraphDoc {
+  const image = { type: 'image' };
+  const slot = (type: string) => ({ type, slot: true });
+  const defs: Record<string, unknown> = {
+    'media-timeline': {
+      category: 'time',
+      inputs: { transitions: { ...image, multi: true, afterSlot: true } },
+      outputs: { image, outgoing: slot('image'), incoming: slot('image'), progress: slot('number') },
+      params: {},
+    },
+    transition: { category: 'filter', inputs: { a: image, b: image }, outputs: { image }, params: { progress: { type: 'number', default: 0.5 } } },
   };
-  const lane = new Map<number, number>();
-  const nodes: NodeInstance[] = specs.map((s) => {
-    const d = dep(s.id);
-    const l = lane.get(d) ?? 0;
-    lane.set(d, l + 1);
-    return { id: s.id, type: s.type, x: s.at ? s.at[0] : d * 260, y: s.at ? s.at[1] : l * 170, params: s.params ?? {}, ...(s.label ? { label: s.label } : {}) };
-  });
-  return { schema: 'rsmps/graph', version: 2, name, project: { ...PROJECT, ...project }, nodes, edges };
+  const stub = { get: (id: string) => defs[id] } as never;
+  const clip = (id: string, source: number, start: number, name: string) => ({ id, kind: 'video', source, track: 0, start, in: 0, duration: 3, fadeIn: 0, fadeOut: 0, level: 1, name });
+  const base = build(
+    'Cut with a custom transition',
+    [
+      { id: 'one', type: 'voronoi', label: 'Replace with your clip', params: { mode: 'cells', scale: 160, motion: 0.8, cycles: 1 } },
+      { id: 'two', type: 'pattern', label: 'Replace with clip two', params: { kind: 'stripes', cellSize: 90, lineWidth: 40, angle: 35, scrollX: 3, colorA: [0.55, 0.08, 0.12, 1], colorB: [1, 0.8, 0.2, 1] } },
+      { id: 'timeline', type: 'media-timeline', params: { edit: { clips: [clip('c1', 0, 0, 'Clip one'), clip('c2', 1, 3, 'Clip two')] }, setsLength: true } },
+      OUT,
+    ],
+    ['one>timeline.clips', 'two>timeline.clips', 'timeline>out'],
+    { duration: 6 },
+  );
+  const r = addTransition(base, stub, 'timeline', 'c2', { duration: 1 });
+  const nid = (id: string) => (id === r.nodeId ? 'morph' : id);
+  const g: GraphDoc = {
+    ...r.graph,
+    // an iris opening from the middle reads as a transition at once (a plain fade would not)
+    nodes: r.graph.nodes.map((n) => (n.id === r.nodeId ? { ...n, id: 'morph', params: { ...n.params, mode: 'iris', softness: 0.05 }, frame: 'transition' } : n)),
+    edges: r.graph.edges.map((e, i) => ({ ...e, id: `e${i + 1}`, from: { ...e.from, node: nid(e.from.node) }, to: { ...e.to, node: nid(e.to.node) } })),
+    frames: (r.graph.frames ?? []).map((f) => ({ ...f, id: 'transition' })),
+  };
+  return placed(g, { one: [0, 0], two: [0, 480], timeline: [300, 0], out: [640, 0], morph: [640, 260] });
 }
 
 /** Move nodes of a built graph to chosen places (x, y) so tall nodes do not overlap. */
+/** A template whose node opens with its Advanced settings showing (so the setting the template is about is in view). */
+function shownAdvanced(id: string, g: GraphDoc): GraphDoc {
+  return { ...g, nodes: g.nodes.map((n) => (n.id === id ? { ...n, showAdvanced: true } : n)) };
+}
+
 function placed(g: GraphDoc, at: Record<string, [number, number]>): GraphDoc {
   return { ...g, nodes: g.nodes.map((n) => (at[n.id] ? { ...n, x: at[n.id][0], y: at[n.id][1] } : n)) };
 }
+
+/**
+ * A 4 x 4 sheet (the 16:9 picture, 4 units wide) whose right edge curls over the middle: the right two columns swing left and towards the camera,
+ * so the nearer part really is in front and the fold shows at once. Points are [x, y, z] by row (top first) and column.
+ */
+const FOLDED_SHEET: number[][][][] = [
+  [0, 1, 2, 3].map((r) => {
+    const y = Number(((0.5 - r / 3) * 2.25).toFixed(4));
+    const bulge = r === 1 || r === 2 ? 0.25 : 0;
+    return [
+      [-2, y, 0],
+      [-0.67, y, 0],
+      [0.9 - bulge, y, -0.5 - bulge],
+      [-0.1 - bulge, y * 0.9, -1.1 - bulge],
+    ];
+  }),
+];
 
 const OUT: Spec = { id: 'out', type: 'image-out' };
 /** Frame the 3D Character on the head and shoulders (built-in camera: bigger frame, moved so the head is in the middle). Tuned by eye in a real render. */
 const FRAME_HEAD = { scale: 3.4, y: 1.65 };
 
+/** A moving cover for the web page templates: slow noise through a color gradient, so it loops and is never flat. */
+const cover = (seed: number, scale: number, palette: number[][]): Spec[] => [
+  { id: 'clouds', type: 'noise', label: 'Cover (swap for yours)', params: { scale, octaves: 3, evolution: 1.5, seed } },
+  { id: 'paint', type: 'gradient-map', label: 'Cover colors', params: { palette } },
+];
+
+/** "One-page site": a wide moving cover, a heading, a line of text and a button. Every picture is wired into the Page. */
+function onePageSiteGraph(): GraphDoc {
+  return build(
+    'One-page site',
+    [
+      ...cover(7, 420, [[0.04, 0.02, 0.14], [0.2, 0.1, 0.5], [0.85, 0.3, 0.45], [1, 0.75, 0.4]]),
+      OUT,
+      {
+        id: 'page',
+        type: 'page',
+        params: {
+          title: 'My studio',
+          layout: 'cover',
+          accent: '#e0567a',
+          blocks: [
+            { id: 'b1', type: 'media', slot: 1 },
+            { id: 'b2', type: 'heading', text: 'Moving pictures, made by hand' },
+            { id: 'b3', type: 'text', text: 'I make loops, posters and short films.\nSay hello if you want one for your project.' },
+            { id: 'b4', type: 'button', label: 'Get in touch', link: 'mailto:you@example.com' },
+          ],
+        },
+      },
+    ],
+    ['clouds>paint', 'paint>out', 'paint>page.media1'],
+  );
+}
+
+/** "Album page": a square cover loop, the track list, a player and link buttons. The beat is heard only on the web page. */
+function albumPageGraph(): GraphDoc {
+  return build(
+    'Album page',
+    [
+      ...cover(21, 300, [[0.02, 0.05, 0.1], [0.05, 0.35, 0.45], [0.95, 0.55, 0.3], [1, 0.93, 0.8]]),
+      { id: 'beat', type: 'drum-machine', label: 'Song (swap for yours)' },
+      OUT,
+      {
+        id: 'page',
+        type: 'page',
+        params: {
+          title: 'Night Tide',
+          accent: '#2f9e9a',
+          blocks: [
+            { id: 'b1', type: 'media', slot: 1 },
+            { id: 'b2', type: 'heading', text: '' },
+            { id: 'b3', type: 'music' },
+            { id: 'b4', type: 'text', text: '1. Low Water\n2. Harbor Lights\n3. Night Tide\n4. Slow Return' },
+            { id: 'b5', type: 'button', label: 'Buy the album', link: 'https://example.com/album' },
+            { id: 'b6', type: 'button', label: 'Follow', link: 'https://example.com/follow' },
+          ],
+        },
+      },
+    ],
+    ['clouds>paint', 'paint>out', 'paint>page.media1', 'beat.audio>page.music'],
+    { width: 1080, height: 1080 },
+  );
+}
+
 /**
- * "Empty game": a blank sky with one line of help on the screen, and a Controller waiting to be wired. The first step is on the page itself.
+ * "Album cover kit": one made-up cover (moving colors, a title and a name) wired into a 3000 px still Output, a 1080 px loop Output and the
+ * album web page. The Output settings are the ones "Make a cover kit" uses.
+ */
+function albumCoverKitGraph(): GraphDoc {
+  const page = albumPageGraph().nodes.find((n) => n.id === 'page')!;
+  const g = build(
+    'Album cover kit',
+    [
+      ...cover(21, 300, [[0.02, 0.04, 0.1], [0.04, 0.22, 0.34], [0.55, 0.22, 0.3], [0.95, 0.6, 0.35]]),
+      { id: 'title', type: 'text', label: 'Title', params: { text: 'NIGHT TIDE', fontSize: 132, weight: 800, letterSpacing: 0.06, y: 0.46 } },
+      { id: 'artist', type: 'text', label: 'Artist name', params: { text: 'YOUR NAME', fontSize: 40, weight: 500, letterSpacing: 0.4, y: 0.57 } },
+      { id: 'withTitle', type: 'merge', label: 'Add the title' },
+      { id: 'art', type: 'merge', label: 'Finished cover' },
+      { id: 'beat', type: 'drum-machine', label: 'Song (swap for yours)' },
+      { id: 'still', type: 'image-out', label: COVER_LABELS.still, params: { ...COVER_STILL } },
+      { id: 'loop', type: 'image-out', label: COVER_LABELS.loop, params: { ...COVER_LOOP } },
+      { id: 'page', type: 'page', label: COVER_LABELS.page, params: page.params },
+    ],
+    ['clouds>paint', 'paint>withTitle.background', 'title>withTitle.foreground', 'withTitle>art.background', 'artist>art.foreground', 'art>still', 'art>loop', 'art>page.media1', 'beat.audio>page.music'],
+    { width: 1080, height: 1080, fps: 30, duration: 6 },
+  );
+  const laid = placed(g, {
+    clouds: [0, 0], paint: [300, 0], title: [300, 280], withTitle: [600, 0], artist: [600, 280], art: [900, 0],
+    still: [1220, 0], loop: [1220, 260], page: [1220, 520], beat: [900, 520],
+  });
+  return {
+    ...laid,
+    nodes: laid.nodes.map((n) => ({ ...n, frame: 'steps' })),
+    frames: [{ id: 'steps', label: '1 Change the words on Title and Artist name, and Cover colors.  2 Press Export: cover picture and loop video.  3 Click Web page, then Export website.', color: '#7aa2ff' }],
+  };
+}
+
+/**
+ * "Empty game": a blank sky with one line of help on the screen, and a Gamepad waiting to be wired. The first step is on the page itself.
  */
 export function emptyGameGraph(name = 'My game'): GraphDoc {
   return build(
     name,
     [
-      { id: 'ctl', type: 'game-controller', label: 'Controller' },
+      { id: 'ctl', type: 'game-controller', label: 'Gamepad' },
       { id: 'sky', type: 'gradient', label: 'Backdrop', params: { angle: 90, colors: [[0.08, 0.06, 0.2], [0.35, 0.2, 0.55]] } },
-      { id: 'hint', type: 'score-text', label: 'Hint (delete me)', params: { text: 'Add nodes to build your game.\nStart with the Controller.', fontSize: 44 } },
+      { id: 'hint', type: 'score-text', label: 'Hint (delete me)', params: { text: 'Add nodes to build your game.\nStart with the Gamepad.', fontSize: 44 } },
       { id: 'hud', type: 'merge', label: 'Add the hint' },
       OUT,
     ],
@@ -99,13 +259,13 @@ export function emptyGameGraph(name = 'My game'): GraphDoc {
 
 /**
  * What the "Simple car" game starts with: a pink box car you drive with the arrow keys (or an on-screen stick), a camera that follows it from
- * behind, and a checkered floor. Controller -> Drive -> the car's Motion; Drive also tells the camera where the car is and which way it faces.
+ * behind, and a checkered floor. Gamepad -> Drive -> the car's Motion; Drive also tells the camera where the car is and which way it faces.
  */
 export function starterGameGraph(name = 'My racing game'): GraphDoc {
   return build(
     name,
     [
-      { id: 'ctl', type: 'game-controller', label: 'Controller' },
+      { id: 'ctl', type: 'game-controller', label: 'Gamepad' },
       { id: 'drive', type: 'drive', label: 'Drive', params: { advOut: true, height: -0.5, topSpeed: 12, acceleration: 10, grip: 0.7, stopAfterLaps: 0 } },
       { id: 'cam', type: 'camera', label: 'Chase camera', params: { rig: 'orbit', elevation: 32, distance: 6, fov: 55, lightOn: true } },
       { id: 'car', type: 'object-3d', label: 'Car', params: { shape: 'cube', objectScale: 0.5, baseColor: [1, 0.15, 0.55, 1], bevel: 0.2, specular: 0.8 } },
@@ -171,7 +331,7 @@ export function trippyKartGraph(): GraphDoc {
   return build(
     'Trippy Kart',
     [
-      { id: 'ctl', type: 'game-controller', label: 'Controller' },
+      { id: 'ctl', type: 'game-controller', label: 'Gamepad' },
       { id: 'drive', type: 'drive', label: 'Drive', params: { advOut: true, height: -0.5, topSpeed: 13, acceleration: 11, grip: 0.65, stopAfterLaps: 0 } },
       { id: 'cam', type: 'camera', label: 'Chase camera', params: { rig: 'orbit', elevation: 30, distance: 6.5, fov: 60, lightOn: true } },
       { id: 'car', type: 'object-3d', label: 'Car', params: { shape: 'cube', objectScale: 0.5, baseColor: [1, 0.9, 0.1, 1], bevel: 0.25, specular: 1 } },
@@ -241,14 +401,14 @@ export function trippyKartGraph(): GraphDoc {
 
 /**
  * "Burrow": a side-view dig-and-build game. Walk the hills, jump, dig down into caves for glowing crystals and build steps back up.
- * Controller -> Platformer (walk, jump, look) on the Block World's blocks; the Platformer's Aim goes through a From last frame (the Platformer
+ * Gamepad -> Platformer (walk, jump, look) on the Voxel World's blocks; the Platformer's Aim goes through a Previous Value (the Platformer
  * needs the blocks, the world needs the aim: the one-frame delay is what lets that loop close) into Dig at / Build at; Draw Blocks shows it.
  */
 export function burrowGraph(): GraphDoc {
   return build(
     'Burrow',
     [
-      { id: 'ctl', type: 'game-controller', label: 'Controller', params: { advOut: true } },
+      { id: 'ctl', type: 'game-controller', label: 'Gamepad', params: { advOut: true } },
       { id: 'hero', type: 'platformer', label: 'Character' },
       { id: 'aimLate', type: 'last-frame', label: 'Aim, one frame late', params: { kind: 'vector' } },
       { id: 'world', type: 'block-world', label: 'Block world' },
@@ -289,14 +449,14 @@ export function burrowGraph(): GraphDoc {
 
 /**
  * "Swarm Night": a top-down survive-the-horde game. Walk around a dark glowing field; waves of enemies close in from every side, your weapon
- * attacks by itself, fallen enemies drop gems that make you stronger. Controller -> Walker -> Horde -> Health; the Auto Attack's Hits go back to
- * the Horde through a From last frame (Crowd), and Health's Dead goes through a From last frame (Number) to stop the hero, the swarm and the timer.
+ * attacks by itself, fallen enemies drop gems that make you stronger. Gamepad -> Walker -> Horde -> Health; the Auto Attack's Hits go back to
+ * the Horde through a Previous Value (Crowd), and Health's Dead goes through a Previous Value (Number) to stop the hero, the swarm and the timer.
  */
 export function swarmNightGraph(): GraphDoc {
   return build(
     'Swarm Night',
     [
-      { id: 'ctl', type: 'game-controller', label: 'Controller' },
+      { id: 'ctl', type: 'game-controller', label: 'Gamepad' },
       { id: 'hero', type: 'arena-walker', label: 'Hero' },
       { id: 'horde', type: 'horde', label: 'Swarm' },
       { id: 'atk', type: 'auto-attack', label: 'Weapon' },
@@ -366,9 +526,9 @@ export function walkTerrainGraph(): GraphDoc {
   return build(
     'Walk the hills',
     [
-      { id: 'ctl', type: 'game-controller', label: 'Controller', params: { advOut: true } },
+      { id: 'ctl', type: 'game-controller', label: 'Gamepad', params: { advOut: true } },
       { id: 'land', type: 'terrain-hills', label: 'The land', params: { seed: 12, detail: '512', hillSize: 0.5 } },
-      { id: 'place', type: 'terrain-place', label: 'Place the land', params: { width: 240, height: 8 } },
+      { id: 'place', type: 'terrain-place', label: 'Terrain Placement', params: { width: 240, height: 8 } },
       { id: 'walker', type: 'walker', label: 'Walker', params: { advOut: true, walkSpeed: 1.6, runSpeed: 4.5, jumpHeight: 1 } },
       { id: 'walk', type: 'walk-run', label: 'Walking pose', params: { walkSpeed: 1.6, runSpeed: 4.5 } },
       { id: 'who', type: 'character-3d', label: 'Character' },
@@ -466,10 +626,10 @@ function frozenInSpaceGraph(): GraphDoc {
 }
 
 /**
- * "Every thing its own look": no camera or download. Drifting noise makes bright blobs; Detect Blobs finds them (with real outlines), Track keeps
+ * "Every thing its own look": no camera or download. Drifting noise makes bright blobs; Blob Tracker finds them (with real outlines), Track keeps
  * each one's id, Effects On Regions gives each its own effect (random, cut to its outline) and Region Overlay writes a tag on it.
- * A Find Objects node is wired to the same picture but idle: it finds named things (people, cups...) in a camera or video, so swap it in for
- * Detect Blobs by moving the wire from Detect Blobs' Regions to Find Objects' Objects. Step notes are in the frame's title.
+ * A Object Detection node is wired to the same picture but idle: it finds named things (people, cups...) in a camera or video, so swap it in for
+ * Blob Tracker by moving the wire from Blob Tracker' Regions to Object Detection' Objects. Step notes are in the frame's title.
  */
 function everyThingGraph(): GraphDoc {
   const g = placed(
@@ -492,7 +652,7 @@ function everyThingGraph(): GraphDoc {
         { id: 'follow', type: 'track', label: 'Keeps each one the same one' },
         { id: 'fx', type: 'region-fx', label: 'A different look on each', params: { fxA: 'invert', fxB: 'tint', fxC: 'pixelate', fxD: 'hide', give: 'random', cut: 'auto' } },
         { id: 'tags', type: 'region-overlay', label: 'Name tags', params: { style: 'brackets', showLabel: true, perId: true, labelTemplate: '{label} {id}' } },
-        { id: 'things', type: 'find-objects', label: 'Finds named things in a camera or video (swap in for Detect Blobs)' },
+        { id: 'things', type: 'find-objects', label: 'Finds named things in a camera or video (swap in for Blob Tracker)' },
         OUT,
       ],
       [
@@ -510,7 +670,7 @@ function everyThingGraph(): GraphDoc {
   return {
     ...g,
     nodes: g.nodes.map((n) => ({ ...n, frame: 'steps' })),
-    frames: [{ id: 'steps', label: '1 Press play: every blob gets its own look.  2 Change an effect on A Different look on each.  3 Use a camera or video: move the wire from Detect Blobs to Find Objects.', color: '#7aa2ff' }],
+    frames: [{ id: 'steps', label: '1 Press play: every blob gets its own look.  2 Change an effect on A Different look on each.  3 Use a camera or video: move the wire from Blob Tracker to Object Detection.', color: '#7aa2ff' }],
   };
 }
 
@@ -557,6 +717,185 @@ export const TEMPLATES: Template[] = [
   make({ id: 'pixel-crt', title: 'Pixel art on a CRT', group: 'Pixel art', description: 'Your pixel art or clip, cleaned and shown on a curved arcade monitor.', needs: 'image', graph: builtin('pixel-art-crt') }),
 
   /* ------------------------------------------ Video art ------------------------------------------ */
+  make({
+    id: 'projection-mapping',
+    title: 'Projection Mapping',
+    group: 'Video art',
+    description: 'Line a picture up with a wall or an object. Open the Output window on the projector, then drag the four corners on the picture.',
+    graph: build(
+      'Projection Mapping',
+      [
+        { id: 'chart', type: 'test-pattern', label: 'Test pattern: swap for your picture' },
+        { id: 'pin', type: 'corner-pin', label: 'Drag the corners', params: { corners: [[0.08, 0.06], [0.94, 0.1], [0.9, 0.92], [0.06, 0.88]] } },
+        OUT,
+      ],
+      ['chart>pin', 'pin>out'],
+      { width: 1280, height: 720 },
+    ),
+  }),
+  make({
+    id: 'replace-a-screen',
+    title: 'Replace a screen',
+    group: 'Video art',
+    description: 'A picture sticks to a surface in a handheld clip. Swap the clip for your video, put the Planar Track corners on the screen and press Track.',
+    graph: build(
+      'Replace a screen',
+      [
+        { id: 'wall', type: 'voronoi', label: 'Stand-in clip: swap for yours', params: { mode: 'cells', scale: 90, motion: 0 } },
+        { id: 'hand', type: 'camera-shake', label: 'Camera movement', params: { look: 'documentary', strength: 3 } },
+        { id: 'track', type: 'planar-track', label: '1. Press Track' },
+        { id: 'chart', type: 'test-pattern', label: '2. Your picture here', params: { pattern: 'bars' } },
+        { id: 'move', type: 'match-move' },
+        { id: 'over', type: 'merge' },
+        OUT,
+      ],
+      ['wall>hand', 'hand>track', 'chart>move', 'track.plane>move.plane', 'hand>move.reference', 'hand>over.background', 'move>over.foreground', 'over>out'],
+      { width: 1280, height: 720 },
+    ),
+  }),
+  make({
+    id: 'paint-out-a-passer-by',
+    title: 'Paint out a passer-by',
+    group: 'Video art',
+    description: 'Something crosses a wall and Paint Out removes it, using what other frames show there. Click the Before node to see it with the ball. Swap in your video and a mask that moves with the thing.',
+    graph: build(
+      'Paint out a passer-by',
+      [
+        { id: 'wall', at: [0, 0], type: 'voronoi', label: 'Stand-in wall', params: { mode: 'cells', scale: 90, motion: 0 } },
+        { id: 'ball', at: [0, 380], type: 'solid', label: 'Passer-by colour', params: { color: [0.95, 0.2, 0.15, 1] } },
+        { id: 'shape', at: [0, 560], type: 'shape-mask', params: { shape: 'ellipse', center: [0.5, 0.55], size: [0.14, 0.25] } },
+        { id: 'move', at: [300, 560], type: 'scroll', label: 'Passer-by moves', params: { cyclesX: 1, cyclesY: 0 } },
+        { id: 'clip', at: [600, 0], type: 'merge', label: 'Before: your video' },
+        { id: 'paint', at: [900, 0], type: 'paint-out', label: 'After: painted out' },
+        { ...OUT, at: [1200, 0] },
+      ],
+      ['wall>clip.background', 'ball>clip.foreground', 'shape.mask>move.image', 'move.image>clip.mask', 'clip>paint', 'move.image>paint.mask', 'paint>out'],
+      { width: 1280, height: 720, duration: 4 },
+    ),
+  }),
+  make({
+    id: 'projection-map-three',
+    title: 'Projection Map: three surfaces',
+    group: 'Video art',
+    description: 'One projector, three things to light: the left, middle and right third of a picture, each placed on its own surface. Select the Projection Map and drag the corners onto your surfaces.',
+    graph: build(
+      'Projection Map: three surfaces',
+      [
+        { id: 'chart', type: 'test-pattern', label: 'Test pattern: swap for your picture' },
+        {
+          id: 'map',
+          type: 'projection-map',
+          label: 'Drag the corners',
+          params: {
+            selected: 's2',
+            surfaces: [
+              { id: 's1', name: 'Left', slice: [0, 0, 0.3333, 1], corners: [[0.04, 0.12], [0.3, 0.07], [0.3, 0.86], [0.04, 0.92]] },
+              { id: 's2', name: 'Middle', slice: [0.3333, 0, 0.3333, 1], corners: [[0.37, 0.2], [0.64, 0.2], [0.64, 0.8], [0.37, 0.8]] },
+              { id: 's3', name: 'Right', slice: [0.6667, 0, 0.3333, 1], corners: [[0.7, 0.07], [0.96, 0.13], [0.96, 0.92], [0.7, 0.86]] },
+            ],
+          },
+        },
+        OUT,
+      ],
+      ['chart>map', 'map>out'],
+      { width: 1280, height: 720 },
+    ),
+  }),
+  make({
+    id: 'screen-wall',
+    title: 'Screen Wall',
+    group: 'Video art',
+    description: 'One picture across separate screens (phones, tablets, a monitor). Three example screens are placed: select Screen Wall and drop a photo of yours.',
+    graph: build(
+      'Screen Wall',
+      [
+        { id: 'moving', type: 'noise', label: 'Moving picture: swap for yours', params: { scale: 380, octaves: 3, evolution: 2 } },
+        {
+          id: 'wall',
+          type: 'screen-wall',
+          label: 'Drop a photo of your screens',
+          params: {
+            aspect: 1.7778,
+            screens: [
+              { id: 's1', name: 'Phone', code: 0, w: 390, h: 844, quad: [[0.04, 0.12], [0.2, 0.12], [0.2, 0.88], [0.04, 0.88]] },
+              { id: 's2', name: 'Tablet', code: 1, w: 820, h: 1180, quad: [[0.3, 0.1], [0.58, 0.1], [0.58, 0.9], [0.3, 0.9]] },
+              { id: 's3', name: 'Monitor', code: 2, w: 1280, h: 720, quad: [[0.66, 0.25], [0.96, 0.25], [0.96, 0.75], [0.66, 0.75]] },
+            ],
+          },
+        },
+        OUT,
+      ],
+      ['moving>wall', 'wall>out'],
+      { width: 1280, height: 720 },
+    ),
+  }),
+  make({
+    id: 'touch-wall',
+    title: 'Touch the wall',
+    group: 'Video art',
+    description: 'Touch any phone, tablet or monitor of a Screen Wall and a ring follows your finger across all the screens. Scan the code on each screen, then touch one.',
+    graph: build(
+      'Touch the wall',
+      [
+        { id: 'moving', type: 'noise', label: 'Moving picture: swap for yours', params: { scale: 380, octaves: 3, evolution: 2 } },
+        { id: 'touch', type: 'screen-touch', label: 'Touch: where fingers are', at: [0, 420] },
+        { id: 'ring', type: 'shape', label: 'Ring that follows a finger', at: [260, 420], params: { kind: 'ring', width: 0.12, height: 0.12, thickness: 14, soft: 10, fill: [1, 0.82, 0.3, 1] } },
+        { id: 'over', type: 'stack', label: 'Ring over the picture', at: [520, 170] },
+        {
+          id: 'wall',
+          type: 'screen-wall',
+          label: 'Drop a photo of your screens',
+          params: {
+            aspect: 1.7778,
+            screens: [
+              { id: 's1', name: 'Phone', code: 0, w: 390, h: 844, quad: [[0.04, 0.12], [0.2, 0.12], [0.2, 0.88], [0.04, 0.88]] },
+              { id: 's2', name: 'Tablet', code: 1, w: 820, h: 1180, quad: [[0.3, 0.1], [0.58, 0.1], [0.58, 0.9], [0.3, 0.9]] },
+              { id: 's3', name: 'Monitor', code: 2, w: 1280, h: 720, quad: [[0.66, 0.25], [0.96, 0.25], [0.96, 0.75], [0.66, 0.75]] },
+            ],
+          },
+        },
+        OUT,
+      ],
+      ['moving>over.images', 'ring>over.images', 'moving>ring.size', 'moving>touch.picture', 'wall.touches>touch.touches', 'touch.position>ring.@xyz', 'touch.touching>over.opacity', 'over>wall', 'wall>out'],
+      { width: 1280, height: 720 },
+    ),
+  }),
+  make({
+    id: 'projector-camera',
+    title: 'Projector Camera: map a box',
+    group: 'Video art',
+    description: 'Light a real box from its 3D model. Select the Projector Camera, tap 6 corners in Pick, switch to Aim and drag each cross onto the real corner.',
+    graph: build(
+      'Projector Camera: map a box',
+      [
+        { id: 'moving', type: 'noise', at: [0, 0], label: 'What plays on the box: swap for yours', params: { scale: 180, octaves: 3, evolution: 2 } },
+        { id: 'look', type: 'material', at: [260, 0], label: 'Lit by itself', params: { model: 'emissive' } },
+        { id: 'box', type: 'object-3d', at: [520, 0], label: 'Box: swap for your model', params: { shape: 'cube', rotX: 0, rotY: 0, rotZ: 0, objectScale: 1 } },
+        { id: 'proj', type: 'projector-camera', at: [520, 380], label: '1 Tap 6 corners, 2 Aim', params: { view: 'pick' } },
+        { id: 'scene', type: 'scene-3d', at: [820, 0], label: 'Scene seen from the projector' },
+        { id: 'guides', type: 'stack', at: [1120, 0], label: 'Guides over the scene' },
+        { id: 'out', type: 'image-out', at: [1420, 0], params: { sendTo: [{ id: 'd1', kind: 'display', on: false }] } },
+      ],
+      ['moving>look.colorMap', 'look.material>box.material', 'box.model>scene.models', 'box.model>proj.model', 'proj.camera>scene.camera', 'scene>guides.images', 'proj.image>guides.images', 'guides>out'],
+      { width: 1280, height: 720 },
+    ),
+  }),
+  make({
+    id: 'mesh-warp-3d',
+    title: 'Mesh Warp 3D: fold a picture',
+    group: 'Video art',
+    description: 'A picture on a sheet of points that already folds over itself. Select the Mesh Warp 3D, drag a point, then turn on Orbit view to look at the fold from the side and pull points in depth.',
+    graph: build(
+      'Mesh Warp 3D: fold a picture',
+      [
+        { id: 'chart', type: 'test-pattern', at: [0, 0], label: 'Your picture: swap me', params: { pattern: 'bars' } },
+        { id: 'fold', type: 'mesh-warp-3d', at: [320, 0], label: '1 Drag a point, 2 Turn on Orbit view', params: { cols: 4, rows: 4, cage: FOLDED_SHEET } },
+        { ...OUT, at: [640, 0], params: { sendTo: [{ id: 'd1', kind: 'display', on: false }] } },
+      ],
+      ['chart>fold.image', 'fold>out'],
+      { width: 1280, height: 720 },
+    ),
+  }),
   make({
     id: 'build-your-own-glitch',
     title: 'Build your own glitch',
@@ -612,6 +951,41 @@ export const TEMPLATES: Template[] = [
     group: 'Video art',
     description: 'Colorful shapes drift across a dark picture and every one gets its own effect and a name tag, even as it moves. Swap the shapes for a camera or video to do it to real things.',
     graph: everyThingGraph(),
+  }),
+  make({
+    id: 'melting-sun',
+    title: 'Melting Sun',
+    group: 'Video art',
+    description: 'A glowing sun drips and melts into a warm, fading trail. Loops exactly. Swap the sun for your own picture.',
+    graph: meltingSunGraph(),
+  }),
+  make({
+    id: 'oscilloscope-portrait',
+    title: 'Oscilloscope Portrait',
+    group: 'Video art',
+    description: 'A face drawn as glowing green wavy lines on a phosphor screen: bright parts wiggle more. Swap the made face for your own portrait.',
+    graph: oscilloscopePortraitGraph(),
+  }),
+  make({
+    id: 'tape-decay-loop',
+    title: 'Tape Decay Loop',
+    group: 'Video art',
+    description: 'A moving picture copied again and again, then played on a worn analog tape with wrong colors. Loops exactly. Swap in your own video.',
+    graph: tapeDecayGraph(),
+  }),
+  make({
+    id: 'crumbling-statue',
+    title: 'Crumbling Statue',
+    group: '3D',
+    description: 'A stone figure made of points stands for a second, then crumbles into a pile of sand. Swap the figure for any 3D object.',
+    graph: crumblingStatueGraph(),
+  }),
+  make({
+    id: 'bead-ball',
+    title: 'Bead Ball',
+    group: '3D',
+    description: 'A ball of shiny beads drops, bounces and wobbles like jelly. Change Stiffness on Bouncy jelly.',
+    graph: beadBallGraph(),
   }),
   make({
     id: 'regions-boxes-moving',
@@ -782,7 +1156,7 @@ export const TEMPLATES: Template[] = [
     graph: build(
       'Painted',
       [
-        { id: 'src', type: 'media-in', label: 'Drop your picture or clip here' },
+        { id: 'src', type: 'gradient', params: { kind: 'radial', scale: 1.1 }, label: 'Replace with your picture or clip' },
         { id: 'paint', type: 'brush-strokes', label: 'Brush: size, sharpness, passes', params: { size: 12, passes: 2 } },
         OUT,
       ],
@@ -798,7 +1172,7 @@ export const TEMPLATES: Template[] = [
     graph: build(
       'Glow on the undersides',
       [
-        { id: 'src', type: 'media-in', label: 'Drop your picture here' },
+        { id: 'src', type: 'gradient', params: { kind: 'radial', scale: 1.1 }, label: 'Replace with your picture' },
         { id: 'depth', type: 'depth-estimate', label: 'Guess how far away things are' },
         { id: 'normals', type: 'normal-map', label: 'Which way each part faces', params: { source: 'depth' } },
         { id: 'facing', type: 'facing-mask', label: 'Facing Mask: pick the direction', params: { facing: 'down', width: 120, softness: 40 } },
@@ -817,7 +1191,7 @@ export const TEMPLATES: Template[] = [
     graph: build(
       'Dot Screen',
       [
-        { id: 'src', type: 'media-in', label: 'Drop your clip here' },
+        { id: 'src', type: 'gradient', params: { kind: 'radial', scale: 1.1 }, label: 'Replace with your clip' },
         { id: 'dots', type: 'dot-screen', label: 'Dots: spacing and colors', params: { spacing: 9 } },
         { id: 'frame', type: 'screen-frame', label: 'Frame: change the words here', params: { labelTop: 'DECAYING SUN // 2', labelBottom: 'FROZEN SOUL' } },
         OUT,
@@ -834,7 +1208,7 @@ export const TEMPLATES: Template[] = [
     graph: build(
       'Shape Dither',
       [
-        { id: 'src', type: 'media-in', label: 'Drop your picture or clip here' },
+        { id: 'src', type: 'gradient', params: { kind: 'radial', scale: 1.1 }, label: 'Replace with your picture or clip' },
         { id: 'shapes', type: 'shape-dither', label: 'Shapes: size, tones and colors', params: { cell: 14 } },
         OUT,
       ],
@@ -850,7 +1224,7 @@ export const TEMPLATES: Template[] = [
     graph: build(
       'Glow Blobs',
       [
-        { id: 'src', type: 'media-in', label: 'Drop your clip here' },
+        { id: 'src', type: 'gradient', params: { kind: 'radial', scale: 1.1 }, label: 'Replace with your clip' },
         { id: 'soft', type: 'blur', label: 'Blob size', params: { radius: 12 } },
         { id: 'lv', type: 'levels', label: 'How much turns bright', params: { inBlack: 0.25, inWhite: 0.6 } },
         { id: 'tint', type: 'gradient-map', label: 'Colors: dark, glow, bright', params: { palette: [[0.0, 0.0, 0.05], [0.05, 0.2, 1], [0.55, 0.98, 1]] } },
@@ -869,7 +1243,7 @@ export const TEMPLATES: Template[] = [
     id: 'explosion-in-footage',
     title: 'Explosion in your footage',
     group: '3D',
-    description: 'Drop in a clip you filmed while moving, press Track on Track Camera, and an explosion goes off on the floor of your shot, lighting it and throwing shadows.',
+    description: 'Drop in a clip you filmed while moving, press Track on Camera Tracker, and an explosion goes off on the floor of your shot, lighting it and throwing shadows.',
     needs: 'clip',
     graph: build(
       'Explosion in your footage',
@@ -932,6 +1306,14 @@ export const TEMPLATES: Template[] = [
   }),
 
   make({
+    id: 'goggles-in-the-rain',
+    title: 'Goggles in the rain',
+    group: '3D',
+    description: 'Round goggles with frosted glass, a black frame and metal arms, with rain falling on them. Press play. Change the Materials, or the recipe on any 3D Modeler.',
+    graph: gogglesGraph(),
+  }),
+
+  make({
     id: 'liquid-in-a-scene',
     title: 'Liquid in a scene',
     group: '3D',
@@ -956,7 +1338,7 @@ export const TEMPLATES: Template[] = [
     id: 'lines-between-nearby-dots',
     title: 'Lines between nearby dots',
     group: '3D',
-    description: 'A ball of dots joined by thin glowing lines, like a constellation or a network. Change Links per point on Join Nearby Points, or swap the ball for your own model or picture.',
+    description: 'A ball of dots joined by thin glowing lines, like a constellation or a network. Change Links per point on Connect Points, or swap the ball for your own model or picture.',
     graph: build(
       'Lines between nearby dots',
       [
@@ -1043,7 +1425,7 @@ export const TEMPLATES: Template[] = [
     id: 'ball-through-sand',
     title: 'Ball through sand',
     group: '3D',
-    description: 'A ball rolls sideways through a pile of sand and pushes it aside. Click Simulate Materials: the ball is ticked under Things in the way.',
+    description: 'A ball rolls sideways through a pile of sand and pushes it aside. Click Material Solver: the ball is ticked under Things in the way.',
     graph: build(
       'Ball through sand',
       [
@@ -1149,11 +1531,11 @@ export const TEMPLATES: Template[] = [
     id: 'marker-object',
     title: 'An object standing on a marker',
     group: '3D',
-    description: 'Augmented reality with a printed marker. Put a Webcam (back camera) in place of the marker picture, print the marker from Marker Camera, and walk round it.',
+    description: 'Augmented reality with a printed marker. Put a Camera In (back camera) in place of the marker picture, print the marker from Marker Camera, and walk round it.',
     graph: build(
       'An object standing on a marker',
       [
-        { id: 'cam', type: 'marker', params: { marker: '1', fill: 0.3 }, label: 'Replace with a Webcam (back camera)' },
+        { id: 'cam', type: 'marker', params: { marker: '1', fill: 0.3 }, label: 'Replace with a Camera In (back camera)' },
         { id: 'track', type: 'marker-camera', params: { marker: 'any', fov: 45, objectSize: 1, floor: -0.55, lost: 'fade' }, label: 'Print the marker here' },
         { id: 'obj', type: 'object-3d', params: { shape: 'cube', rotX: 0, rotY: 30, rotZ: 0, baseColor: gold } },
         { id: 'comp', type: 'merge', params: { mode: 'normal' } },
@@ -1175,7 +1557,7 @@ export const TEMPLATES: Template[] = [
         { id: 'screen', type: 'screen-in', label: 'What you show (press Choose what to capture)' },
         { id: 'cam', type: 'camera-in', label: 'Your camera' },
         { id: 'small', type: 'transform', params: { scale: 0.26, translate: [0.355, 0.33] }, label: 'Make the webcam small' },
-        { id: 'both', type: 'merge', label: 'Webcam on top of the screen' },
+        { id: 'both', type: 'merge', label: 'Camera In on top of the screen' },
         OUT,
       ],
       ['screen>both.background', 'cam>small.image', 'small>both.foreground', 'both>out'],
@@ -1186,7 +1568,7 @@ export const TEMPLATES: Template[] = [
     id: 'stream-alerts',
     title: 'Stream alerts over your camera',
     group: 'Video art',
-    description: 'Your webcam with a stream alerts overlay on top, and the alert sounds sent to the Audio Output. Paste your overlay link into URL on Web Page. Desktop app only.',
+    description: 'Your webcam with a stream alerts overlay on top, and the alert sounds sent to the Audio Output. Paste your overlay link into URL on Browser Source. Desktop app only.',
     needs: 'camera',
     requires: ['webpage-in'],
     graph: build(
@@ -1203,10 +1585,46 @@ export const TEMPLATES: Template[] = [
   }),
 
   make({
+    id: 'camera-rain',
+    title: 'Rain on your camera',
+    group: 'Video art',
+    description: 'It rains in your room: drops splash on you and the floor and pass behind you, using live depth. Allow the camera and press play.',
+    needs: 'camera',
+    graph: build(
+      'Rain on your camera',
+      [
+        { id: 'cam', type: 'camera-in', label: 'Your camera (or swap for a video)' },
+        { id: 'depth', type: 'depth-live' },
+        { id: 'rain', type: 'rain-on-depth' },
+        OUT,
+      ],
+      ['cam>depth.image', 'cam>rain.image', 'depth.depth>rain.depth', 'rain>out'],
+    ),
+  }),
+
+  make({
+    id: 'camera-smoke',
+    title: 'Smoke portrait',
+    group: 'Video art',
+    description: 'You, made of smoke in 3D, live: drag Turn to look around yourself and set the light and the wind. Move Farthest until only you are left. Allow the camera and press play.',
+    needs: 'camera',
+    graph: build(
+      'Smoke portrait',
+      [
+        { id: 'cam', type: 'camera-in', label: 'Your camera (or swap for a video)' },
+        { id: 'depth', type: 'depth-live' },
+        { id: 'smoke', type: 'smoke-from-depth' },
+        OUT,
+      ],
+      ['cam>depth.image', 'cam>smoke.image', 'depth.depth>smoke.depth', 'smoke>out'],
+    ),
+  }),
+
+  make({
     id: 'camera-mocap',
     title: 'Camera motion capture',
     group: '3D',
-    description: 'A 3D character copies your moves. Stand back so your whole body shows, press play, and move. Swap the Webcam for a video to capture from a clip.',
+    description: 'A 3D character copies your moves. Stand back so your whole body shows, press play, and move. Swap the camera for a video to capture from a clip.',
     needs: 'camera',
     graph: build(
       'Camera motion capture',
@@ -1256,6 +1674,26 @@ export const TEMPLATES: Template[] = [
       { duration: 8, loop: false },
     ),
   }),
+
+  // Shelved: Neural cloth is switched off (src/engine/lib/cloth/neural/flag.ts)
+  ...(NEURAL_CLOTH_ENABLED ? [make({
+    id: 'neural-cloth-flag',
+    title: 'Neural cloth flag',
+    group: '3D',
+    description: 'A flag worked out with the Neural solver: finer, more natural folds. Select the Flag and press Download Neural solver once (0.5 MB); it then simulates before it plays.',
+    graph: shownAdvanced('flag', build(
+      'Neural cloth flag',
+      [
+        { id: 'sky', type: 'gradient', params: { angle: 0 }, label: 'Your picture here' },
+        { id: 'txt', type: 'text', params: { text: 'HELLO', fontSize: 260, weight: 900, color: [1, 1, 1, 1] } },
+        { id: 'art', type: 'merge', label: 'Picture on the flag' },
+        { id: 'flag', type: 'flag', label: 'Neural flag', params: { wind: 3, width: 2.2, solver: 'neural', quality: 'phone' } },
+        OUT,
+      ],
+      ['sky>art.background', 'txt>art.foreground', 'art>flag.color', 'flag>out'],
+      { duration: 4, loop: false },
+    )),
+  })] : []),
 
   make({
     id: 'caped-hero',
@@ -1432,7 +1870,7 @@ export const TEMPLATES: Template[] = [
     id: 'mountain-from-model',
     title: 'Mountain from a model',
     group: '3D',
-    description: 'A rock is pressed into rolling hills like a stamp, then rain weathers it into a mountain. Swap the Rock for any 3D shape, or move and size it on Stamp into Terrain.',
+    description: 'A rock is pressed into rolling hills like a stamp, then rain weathers it into a mountain. Swap the Rock for any 3D shape, or move and size it on Terrain Stamp.',
     graph: build(
       'Mountain from a model',
       [
@@ -1470,7 +1908,7 @@ export const TEMPLATES: Template[] = [
     id: 'face-capture-avatar',
     title: 'Face capture avatar',
     group: '3D',
-    description: 'A 3D character copies your face: blinks, smiles, an open mouth and how you turn your head. Face the camera with light on your face and press play. Swap the Webcam for a video to capture from a clip.',
+    description: 'A 3D character copies your face: blinks, smiles, an open mouth and how you turn your head. Face the camera with light on your face and press play. Swap the camera for a video to capture from a clip.',
     needs: 'camera',
     graph: build(
       'Face capture avatar',
@@ -1532,12 +1970,12 @@ export const TEMPLATES: Template[] = [
     id: 'scope-waterfall',
     title: 'Scope Waterfall',
     group: 'Audio-reactive',
-    description: 'A glowing sound line with its past stacked behind it, like a ridge-line album cover. Swap the Tone Generator for your sound.',
+    description: 'A glowing sound line with its past stacked behind it, like a ridge-line album cover. Swap the Oscillator for your sound.',
     graph: build(
       'Scope Waterfall',
       [
         { id: 'tone', type: 'oscillator', params: { wave: 'triangle', frequency: 180 }, label: 'Replace with your sound' },
-        { id: 'scope', type: 'oscilloscope', params: { background: [0, 0, 0, 0], gain: -10, window: 30, thickness: 3, glow: 0.8 } },
+        { id: 'scope', type: 'oscilloscope', params: { background: [0, 0, 0, 0], gain: -10, auto: true, window: 30, thickness: 3, glow: 0.8 } },
         { id: 'stack', type: 'infinite-zoom', params: { scale: 0.92, centre: [0.5, 0.465], levels: 16, delay: 2, fade: 0.05, hueStep: 4, dissolve: 0.05 } },
         { id: 'bg', type: 'color', params: { color: [0.01, 0.01, 0.03, 1] } },
         { id: 'comp', type: 'merge', params: { mode: 'normal' } },
@@ -1551,7 +1989,7 @@ export const TEMPLATES: Template[] = [
     id: 'spiral-wobble',
     title: 'Spiral that wobbles with the music',
     group: 'Audio-reactive',
-    description: 'A picture spiraling in and in, with the edge of every copy moving like the sound. Swap the Tone Generator for your sound and the colored cells for your picture.',
+    description: 'A picture spiraling in and in, with the edge of every copy moving like the sound. Swap the Oscillator for your sound and the colored cells for your picture.',
     graph: build(
       'Spiral that wobbles with the music',
       [
@@ -1565,7 +2003,24 @@ export const TEMPLATES: Template[] = [
     ),
   }),
 
+  /* ------------------------------------------ Editing ------------------------------------------ */
+  make({
+    id: 'cut-with-transition',
+    title: 'Cut with a custom transition',
+    group: 'Video art',
+    description: 'Two clips on a Media Timeline with an iris transition on the cut, built in its own frame. Put your clips in place of the two pictures.',
+    graph: cutTransitionGraph(),
+  }),
+
   /* ------------------------------------------ Color ------------------------------------------ */
+  make({
+    id: 'grade-a-clip',
+    title: 'Grade a clip',
+    group: 'Color',
+    description: 'White balance, exposure, color wheels and curves in one frame called Grade. Nothing changes until you move a slider.',
+    needs: 'clip',
+    graph: gradeClipGraph(),
+  }),
   make({
     id: 'teal-orange',
     title: 'Teal and orange grade',
@@ -1608,7 +2063,7 @@ export const TEMPLATES: Template[] = [
     graph: build(
       'Neon color cycle',
       [
-        { id: 'src', type: 'media-in', label: 'Drop your clip here' },
+        { id: 'src', type: 'gradient', params: { kind: 'radial', scale: 1.1 }, label: 'Replace with your clip' },
         { id: 'soft', type: 'blur', label: 'Softer bands: more blur', params: { radius: 6 } },
         { id: 'cycle', type: 'color-cycle', label: 'Colors: pick a look', params: { look: 'wrapped', hard: true } },
         { id: 'glow', type: 'bloom', label: 'Glow', params: { threshold: 0.5, radius: 28, intensity: 0.6 } },
@@ -1767,10 +2222,43 @@ export const TEMPLATES: Template[] = [
     requires: ['game-controller', 'terrain-hills', 'walker', 'walk-run', 'character-3d', 'camera', 'terrain-3d', 'score-text'],
     graph: walkTerrainGraph(),
   },
+  /* ------------------------------------------ Web pages ------------------------------------------ */
+  {
+    id: 'one-page-site',
+    title: 'One-page site',
+    group: 'Web pages',
+    description: 'A website with a moving cover, a heading, a few words and a button. Change the words, then press Export website.',
+    view: 'page',
+    requires: ['noise', 'gradient-map', 'page'],
+    graph: onePageSiteGraph(),
+  },
+  {
+    id: 'album-page',
+    title: 'Album page',
+    group: 'Web pages',
+    description: 'A website for a record: square cover loop, music player, track list and link buttons. Export website saves it.',
+    view: 'page',
+    requires: ['noise', 'gradient-map', 'drum-machine', 'page'],
+    graph: albumPageGraph(),
+  },
+  {
+    id: 'album-cover-kit',
+    title: 'Album cover kit',
+    group: 'Web pages',
+    description: 'One cover, three results: a 3000 px still picture, a square looping video and the record web page. Change the title, press Export.',
+    requires: ['noise', 'gradient-map', 'text', 'merge', 'drum-machine', 'image-out', 'page'],
+    graph: albumCoverKitGraph(),
+  },
+  /* ------------------------------------------ Build your own ------------------------------------------ */
+  ...madeNodeTemplates(),
 ];
 
-export const templateGroups = (list: readonly Template[] = TEMPLATES): { group: TemplateGroup; items: Template[] }[] =>
-  TEMPLATE_GROUPS.map((group) => ({ group, items: list.filter((t) => t.group === group) })).filter((g) => g.items.length);
+/** Groups in TEMPLATE_GROUPS order, then any group a plugin pack brought, in the order they appear. */
+export const templateGroups = (list: readonly Template[] = TEMPLATES): { group: string; items: Template[] }[] => {
+  const names: string[] = [...TEMPLATE_GROUPS];
+  for (const t of list) if (!names.includes(t.group)) names.push(t.group);
+  return names.map((group) => ({ group, items: list.filter((t) => t.group === group) })).filter((g) => g.items.length);
+};
 
 /** The tabs the start page and New from template show, in this order. A tab with no template is not shown. */
 export const TEMPLATE_TABS = ['Video', 'Motion & graphics', '3D', 'Games', 'Sound', 'Live'] as const;
@@ -1780,11 +2268,13 @@ const GROUP_TAB: Record<TemplateGroup, TemplateTab> = {
   Film: 'Video',
   'Video art': 'Video',
   Color: 'Video',
+  'Build your own': 'Video',
   'Pixel art': 'Motion & graphics',
   'Paper & scan': 'Motion & graphics',
   Captions: 'Motion & graphics',
   '3D': '3D',
   Games: 'Games',
+  'Web pages': 'Motion & graphics',
   'Audio-reactive': 'Sound',
 };
 /** Templates that sit in another tab than their group's. */
@@ -1797,24 +2287,46 @@ const TAB_OVERRIDE: Record<string, TemplateTab> = {
   'halftone-poster': 'Motion & graphics',
   'wrapped-neon-background': 'Motion & graphics',
   'cube-on-scope': 'Sound',
+  'projection-mapping': 'Live',
+  'screen-wall': 'Live',
+  'touch-wall': 'Live',
+  'projector-camera': 'Live',
   'stream-alerts': 'Live',
   'picture-in-picture': 'Live',
   'camera-mocap': 'Live',
   'face-capture-avatar': 'Live',
 };
-export const templateTab = (t: Template): TemplateTab => TAB_OVERRIDE[t.id] ?? GROUP_TAB[t.group];
+/** Groups that plugin packs add, by the tab they belong in (any other pack group lands in Motion & graphics). */
+const PACK_GROUP_TAB: Record<string, TemplateTab> = { Tabletop: 'Games' };
+export const templateTab = (t: Template): TemplateTab => TAB_OVERRIDE[t.id] ?? GROUP_TAB[t.group as TemplateGroup] ?? PACK_GROUP_TAB[t.group] ?? 'Motion & graphics';
 
 /** Templates by tab (empty tabs left out), each tab by group. */
-export const templateTabs = (list: readonly Template[] = TEMPLATES): { tab: TemplateTab; groups: { group: TemplateGroup; items: Template[] }[] }[] =>
+export const templateTabs = (list: readonly Template[] = TEMPLATES): { tab: TemplateTab; groups: { group: string; items: Template[] }[] }[] =>
   TEMPLATE_TABS.map((tab) => ({ tab, groups: templateGroups(list.filter((t) => templateTab(t) === tab)) })).filter((x) => x.groups.length);
 
 /** Templates whose nodes all exist in this registry (a missing node type hides the template; it never breaks the gallery). */
 export function availableTemplates(registry: { get(id: string): unknown }): Template[] {
-  return TEMPLATES.filter((t) => t.requires.every((id) => !!registry.get(id)));
+  return [...TEMPLATES, ...packTemplates()].filter((t) => t.requires.every((id) => !!registry.get(id)));
+}
+
+const NO_GRAPH: GraphDoc = { schema: 'rsmps/graph', version: 2, name: 'Untitled', project: PROJECT, nodes: [], edges: [] };
+
+/** The templates installed plugin packs added (read fresh each time: packs come and go). They sit in the pack's own group. */
+export function packTemplates(): Template[] {
+  return pluginHost.templates().map((t) => ({
+    id: t.id,
+    title: t.title,
+    group: t.group,
+    description: t.description,
+    requires: t.graph ? [...typesUsed(t.graph.nodes)] : [],
+    graph: t.graph ?? NO_GRAPH,
+    build: t.build,
+    pack: t.packId,
+  }));
 }
 
 /** A fresh copy of a template's graph (templates are shared constants; never hand the original to the editor). */
-export const templateGraph = (t: Template): GraphDoc => structuredClone(t.graph);
+export const templateGraph = (t: Template): GraphDoc => withCurrentEdition(structuredClone(t.graph));
 
 /** True when a project has nothing in it yet: only empty media sources and outputs (what a new tab starts with). */
 export function isBlankGraph(graph: GraphDoc, registry: { get(id: string): { category?: string } | undefined }): boolean {

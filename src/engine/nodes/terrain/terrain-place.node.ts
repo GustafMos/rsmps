@@ -1,13 +1,13 @@
 import { defineNode } from '../../define';
 
 /**
- * Place the land: gives a terrain a size in the world and a spot, and sends it on with that attached. Terrain 3D draws it exactly there, and a
+ * Terrain Placement: gives a terrain a size in the world and a spot, and sends it on with that attached. Terrain 3D draws it exactly there, and a
  * Walker wired to the same node walks on exactly that ground. It is the one place the land's size is set, so what you see and what the
  * person stands on cannot drift apart. Nothing here touches the heights: any edit (erosion, terraces, smoothing) goes in front of it.
  */
 export default defineNode({
   id: 'terrain-place',
-  title: 'Place the land',
+  title: 'Terrain Placement',
   category: 'terrain',
   description: 'Sets how big the land is and where it sits in the world. Wire it into Terrain 3D to draw it, and into a Walker so the person walks on exactly that ground.',
   guide: {
@@ -20,7 +20,7 @@ export default defineNode({
     needs: [{ input: 'terrain', hint: 'The land to place.' }],
     seeAlso: ['terrain-3d', 'walker', 'terrain-hills'],
   },
-  keywords: ['terrain', 'land', 'place', 'size', 'scale', 'world', 'game', 'walk', 'width', 'height', 'position'],
+  keywords: ['terrain', 'land', 'place', 'size', 'scale', 'world', 'game', 'walk', 'width', 'height', 'position', 'Place the land'],
   inputs: { terrain: { type: 'terrain', required: true, label: 'Terrain' } },
   outputs: { terrain: { type: 'terrain', label: 'Terrain', hint: 'The land with its size and place. Wire it into Terrain 3D and into a Walker.' } },
   params: {

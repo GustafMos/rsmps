@@ -1,10 +1,10 @@
 import { defineNode } from '../../define';
 import { TERRAIN_DETAIL_PARAM, TERRAIN_HEAVY, TERRAIN_OUTPUTS, TERRAIN_PREVIEW, blurTerrain, terrainPass, terrainSizeOn, withPreview } from '../../lib/terrain';
 
-/** Picture to Terrain: brightness becomes height, so any picture, painting or height map image becomes land. */
+/** Image to Terrain: brightness becomes height, so any picture, painting or height map image becomes land. */
 export default defineNode({
   id: 'picture-to-terrain',
-  title: 'Picture to Terrain',
+  title: 'Image to Terrain',
   category: 'terrain',
   description: 'Turns a picture into land: bright = high, dark = low. Paint a map, use a photo, or load a height map image.',
   guide: {
@@ -17,7 +17,7 @@ export default defineNode({
     needs: [{ input: 'picture', hint: 'The picture to turn into land: bright parts become high ground.' }],
     seeAlso: ['terrain-3d', 'terrain-mountains'],
   },
-  keywords: ['terrain', 'picture', 'image', 'height map', 'heightmap', 'displacement', 'paint', 'map', 'import', 'brightness', 'land', 'dem'],
+  keywords: ['terrain', 'picture', 'image', 'height map', 'heightmap', 'displacement', 'paint', 'map', 'import', 'brightness', 'land', 'dem', 'Picture to Terrain'],
   inputs: { picture: { type: 'image', required: true, label: 'Picture' } },
   outputs: TERRAIN_OUTPUTS,
   ...TERRAIN_PREVIEW,

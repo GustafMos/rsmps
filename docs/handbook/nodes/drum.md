@@ -1,4 +1,4 @@
-# Basic Drums
+# Drum Synth
 
 _Synth & MIDI_
 

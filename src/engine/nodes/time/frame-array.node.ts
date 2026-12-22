@@ -4,6 +4,7 @@ import { colorSources } from '../../lib/color-source';
 import { pullFrames } from '../../lib/fx-video';
 import { wander } from '../../lib/shake';
 import type { ImageValue, UniformValue } from '../../types';
+import { liveDelayParam } from '../../lib/live-delay';
 
 /**
  * A clip is a block of three things: width, height and time. This node shows the third one as space: many frames of the
@@ -151,6 +152,7 @@ export default defineNode({
     nowColor: { advanced: true, type: 'color', default: [1, 0.85, 0.3, 1], label: 'Present border', perPixel: true, hint: 'Border of the pane showing the present moment.', group: 'Look', visibleIf: (p) => (p.border as number) > 0 },
     blend: { advanced: true, type: 'enum', default: 'normal', options: [{ value: 'normal', label: 'Normal' }, { value: 'add', label: 'Add' }], label: 'Blend', hint: 'Add: panes are light on light, like projections on glass.', group: 'Look' },
     background: { type: 'color', default: [0.03, 0.03, 0.05, 1], label: 'Background', perPixel: true, hint: 'Wire a picture to paint it pixel by pixel. Lower its alpha to 0 to put the panes over another picture.', group: 'Look' },
+    liveDelay: liveDelayParam,
   },
   summary: (p) => `${LAYOUTS.find((l) => l.value === p.layout)?.label ?? p.layout} · ${FLOWS.find((f) => f.value === p.flow)?.label ?? p.flow}`,
   async render(ctx) {
@@ -159,7 +161,7 @@ export default defineNode({
     const time = ctx.time;
     const ph = time.phase;
     const TAU = Math.PI * 2;
-    const total = Math.max(1, Math.round(time.duration * time.fps));
+    const total = Math.max(1, Math.round(time.loopSeconds * time.fps));
 
     const layout: LayoutOptions = {
       layout: p.layout as FrameLayout,
@@ -179,7 +181,7 @@ export default defineNode({
     const panes = layoutPanes(layout, tm.travelSteps * ph, !endless);
 
     // camera: whole orbits and whole swings per loop, so the last frame joins the first
-    const loop = time.loop ? time.duration : 0;
+    const loop = time.loop ? time.loopSeconds : 0;
     const sway = (k: number) => (p.sway > 0 ? p.sway * wander(time.seconds, 0.25, 0.45, 23 + k, loop) : 0);
     const yaw = p.yaw + 360 * (((Math.round(p.orbit) * ph) % 1) + 1) + p.swing * Math.sin(TAU * Math.round(p.swingCycles) * ph) + sway(0);
     const cam = orbitCamera(yaw, p.tilt + sway(1), p.distance * fitDistance(layoutRadius(layout), p.fov), p.fov);
@@ -196,7 +198,7 @@ export default defineNode({
       const key = moving ? (time.loop ? ((f.offset % total) + total) % total : f.offset) : 0;
       let tex = pulled.get(key);
       if (!tex) {
-        tex = (await pullFrames(ctx as never, 'image', f.offset)) ?? src;
+        tex = (await pullFrames(ctx as never, 'image', f.offset, p.liveDelay)) ?? src;
         pulled.set(key, tex);
       }
       const dist = len(sub(pane.center, cam.pos));

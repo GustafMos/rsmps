@@ -2,7 +2,10 @@ import { Icon } from '../components/Icon';
 import { NumberField } from '../components/NumberField';
 import { CheckField, SelectField, TextField } from '../components/fields';
 import { useApp, useEd } from '../store/context';
-import { isGameTab } from '../store/editor';
+import { isGameProject } from '../store/editor';
+import { abilitiesLine, abilitiesOf } from '../../engine/lib/project-abilities';
+import { HighPrecisionRow } from './HighPrecision';
+import { LoopFitLine } from './LoopFitLine';
 import './inspector.css';
 
 export const SIZES = [
@@ -17,9 +20,9 @@ export const SIZES = [
 ];
 
 export const WORK_MODES: { value: '' | 'live' | 'render'; label: string }[] = [
+  { value: '', label: 'Decided by my outputs' },
   { value: 'render', label: 'Making a file' },
   { value: 'live', label: 'Live (stream, show, VJ)' },
-  { value: '', label: 'Both' },
 ];
 
 /** The three ways to use a project (also on the start page's Project basics). */
@@ -31,6 +34,27 @@ export function WorkModePicker() {
       {WORK_MODES.map((m) => (
         <button key={m.label} className={`rs-btn${(workMode ?? '') === m.value ? ' is-on' : ''}`} aria-pressed={(workMode ?? '') === m.value} onClick={() => ed.setProject({ workMode: m.value || undefined })}>{m.label}</button>
       ))}
+    </div>
+  );
+}
+
+/**
+ * What the project makes comes from its outputs ("Decided by your outputs"): a read-only line, with the old choice kept behind
+ * "Set it by hand" (it overrides the outputs and is still written to the file, so older betas open it as before).
+ */
+export function WorkModeSection() {
+  const { io } = useApp();
+  const graph = useEd((s) => s.graph);
+  const workMode = graph.project.workMode;
+  const line = abilitiesLine(abilitiesOf(graph, io.registry));
+  return (
+    <div className="rs-insp__stack">
+      <p className="rs-insp__hint rs-insp__decided" data-testid="decided-line"><strong>Decided by your outputs.</strong> {line}</p>
+      <details className="rs-insp__hand" open={!!workMode}>
+        <summary className="rs-insp__handsum">Manual</summary>
+        <WorkModePicker />
+        <p className="rs-insp__hint">Live: nodes that will not keep up live show a warning. Making a file: nodes show what the final High quality render will raise them to. What you pick here wins over your outputs.</p>
+      </details>
     </div>
   );
 }
@@ -51,7 +75,8 @@ export function ProjectSettingsPanel() {
   const { ed } = useApp();
   const p = useEd((s) => s.graph.project);
   const name = useEd((s) => s.graph.name);
-  const onGame = useEd((s) => isGameTab(s));
+  const { io } = useApp();
+  const onGame = useEd((s) => isGameProject(s, io.registry));
   return (
     <div className="rs-insp__scroll">
       <div className="rs-insp__sec">
@@ -59,9 +84,8 @@ export function ProjectSettingsPanel() {
         <TextField large value={name} onChange={(v) => ed.setName(v)} placeholder="Untitled" />
       </div>
       <div className="rs-insp__sec">
-        <div className="rs-caps">How you'll use this project</div>
-        <WorkModePicker />
-        <p className="rs-insp__hint">Live: nodes that will not keep up live show a warning. Making a file: nodes show what the final High quality render will raise them to. Both: no extra notes.</p>
+        <div className="rs-caps">What this project makes</div>
+        <WorkModeSection />
       </div>
       <div className="rs-insp__sec">
         <div className="rs-caps">Canvas</div>
@@ -70,6 +94,7 @@ export function ProjectSettingsPanel() {
           <div className="rs-insp__ctl"><NumberField large value={p.width} min={1} max={16384} integer unit="px" defaultValue={1920} onChange={(v) => ed.setProject({ width: v })} /></div></div>
         <div className="rs-insp__row"><label className="rs-insp__label">Height</label>
           <div className="rs-insp__ctl"><NumberField large value={p.height} min={1} max={16384} integer unit="px" defaultValue={1080} onChange={(v) => ed.setProject({ height: v })} /></div></div>
+        <HighPrecisionRow />
         <p className="rs-insp__hint">The project canvas is the default frame for every output; each Output node can override it in its own Frame settings.</p>
       </div>
       <div className="rs-insp__sec">
@@ -80,6 +105,7 @@ export function ProjectSettingsPanel() {
           <div className="rs-insp__ctl"><NumberField large value={p.duration} min={0.1} max={600} step={0.1} unit="s" defaultValue={4} onChange={(v) => ed.setProject({ duration: v })} /></div></div>
         <div className="rs-insp__row"><label className="rs-insp__label">Loop</label>
           <div className="rs-insp__ctl"><CheckField value={p.loop} onChange={(v) => ed.setProject({ loop: v })} label={p.loop ? 'Seamless loop' : 'Off'} /></div></div>
+        <LoopFitLine id={null} />
         <div className="rs-insp__row"><label className="rs-insp__label">Keep going</label>
           <div className="rs-insp__ctl"><CheckField value={!!p.keepGoing} onChange={(v) => ed.setProject({ keepGoing: v })} label={p.keepGoing ? 'Time never starts over' : 'Off'} /></div></div>
         <p className="rs-insp__hint">Loop: every animated node repeats exactly over the duration, so the last frame flows into the first. Keep going: time never starts over (Repeat nodes still loop on their own); exports still use Duration × Loops.</p>

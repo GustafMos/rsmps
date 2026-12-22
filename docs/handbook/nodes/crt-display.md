@@ -29,7 +29,7 @@ A physically motivated cathode-ray-tube emulation in linear light, built for pix
 - **Phosphor** _(advanced)_: Choices: Color; Green monochrome; Amber monochrome; White monochrome. Starts as Color.
 - **Scan lines**: Starts at 0.8. Goes from 0 to 1.
 - **Beam width** _(advanced)_: Width of a dark line, in line spacings. Starts at 0.2. Goes from 0.1 to 0.8.
-- **Bright lines grow** _(advanced)_: Bright lines get fatter and fill the gaps. Starts at 0.15. Goes from 0 to 0.6.
+- **Beam bloom** _(advanced)_: Bright lines get fatter and fill the gaps. Starts at 0.15. Goes from 0 to 0.6.
 - **Interlace flicker** _(advanced)_: Alternate lines dim on alternate frames. Animates; off by default. Starts at 0. Goes from 0 to 1.
 - **Phosphor mask**: Choices: None; Aperture grille; Slot mask; Shadow mask; Fine. Starts as Aperture grille.
 - **Mask pitch** _(advanced)_: Width of one red-green-blue triad, in source pixels (never narrower than 3 output pixels). 1 = one triad per art pixel. Starts at 0.5 pixels. Goes from 0.25 to 16.
@@ -38,6 +38,7 @@ A physically motivated cathode-ray-tube emulation in linear light, built for pix
 - **Glow**: Starts at 0.5. Goes from 0 to 2.
 - **Glow size** _(advanced)_: Starts at 5 pixels. Goes from 0.5 to 80.
 - **Halation** _(advanced)_: A faint wide reddish haze from glass scatter. Starts at 0.25. Goes from 0 to 1.
+- **Glow quality** _(advanced)_: Fast blurs the glow at half size: much quicker, almost the same look. Precise blurs at full size. Choices: Fast; Precise. Starts as Fast.
 - **Curved screen**: Off: a flat picture that fills the whole frame, with no curvature, rounded corners or dark edge cut out. Works with every preset; the rest of the look stays. A switch, on to start with.
 - **Curvature X** _(advanced)_: Starts at 0.12. Goes from 0 to 1.
 - **Curvature Y** _(advanced)_: Starts at 0.12. Goes from 0 to 1.
@@ -59,7 +60,16 @@ A physically motivated cathode-ray-tube emulation in linear light, built for pix
 - **Convergence error** _(advanced)_: Red and blue drift apart toward the edges. Starts at 0.6 pixels. Goes from 0 to 8.
 - **Static noise** _(advanced)_: Changes every frame; off by default. Starts at 0. Goes from 0 to 1.
 - **Hum bar** _(advanced)_: A dark band rolling up the screen. Starts at 0. Goes from 0 to 1.
-- **Hum bar speed** _(advanced)_: Starts at 1 cycles per loop. Goes from 1 to 8, whole numbers only.
+- **Hum bar speed** _(advanced)_: Starts at 1 cycles per loop, or per second (the unit button). Goes from 1 to 8, whole numbers only.
+- **Live delay** _(advanced)_: On a live source: By pictures counts drawn pictures, so the delay grows when the computer is slow. By the clock keeps the delay the same in seconds and gets choppier instead. Choices: By pictures; By the clock. Starts as By pictures.
+- **Red**: A switch, on to start with.
+- **Green**: A switch, on to start with.
+- **Blue**: A switch, on to start with.
+- **Alpha**: A switch, on to start with.
+- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
+- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
+- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
+- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
 - **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in
@@ -73,7 +83,7 @@ A physically motivated cathode-ray-tube emulation in linear light, built for pix
 
 ## Connect next
 
-- [CRT (simple)](crt.md)
+- [CRT Basic](crt.md)
 - [Scanlines](scanlines.md)
 - [Analog Video](analog-video.md)
 
@@ -82,3 +92,4 @@ A physically motivated cathode-ray-tube emulation in linear light, built for pix
 These templates use it. Open one and press play.
 
 - **Pixel art on a CRT** (template): Your pixel art or clip, cleaned and shown on a curved arcade monitor.
+- **Oscilloscope Portrait** (template): A face drawn as glowing green wavy lines on a phosphor screen: bright parts wiggle more. Swap the made face for your own portrait.

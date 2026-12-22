@@ -6,12 +6,14 @@ import { App } from './App';
 import { bootIo } from './boot';
 import { GraphController } from './graph/controller';
 import { AppProvider, type AppCtx } from './store/context';
-import { Editor, resolveActiveOutput } from './store/editor';
+import { Editor, resolveProgramOutput } from './store/editor';
+import { setPluginEditor } from './plugins/runtime';
 import { createPlayerStore } from './store/playerStore';
 import { PENDING_KEY, type PendingEdit } from './watchdog';
 import { beginSafety, installSafety, pushView, safetyStore } from './safety';
 import { installProcesses } from './store/processes';
 import { installCrowdRooms } from './store/crowdRooms';
+import { installWallRooms } from './store/wallRooms';
 import { installLiveRecord } from './store/liveRecord';
 import { installProjectMedia } from './store/projectMedia';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -22,6 +24,7 @@ import { orbitStore, turnOrbit } from './viewer/orbitStore';
 import { readGoingOut } from './viewer/goingOut';
 import { getLive } from './store/live';
 import { orbitScope, withWorkCamera } from './viewer/orbitView';
+import { cropEditStore, cropSelection, withCropOpen } from './viewer/cropView';
 
 /** A param edit whose render never finished last time (page reloaded within seconds): offer to revert it. */
 function offerRecovery(ed: Editor): void {
@@ -56,6 +59,7 @@ export function Root() {
         if (cancelled) return;
         beginSafety(); // safe start? (unclean last run, Shift, ?safe, "Reload in safe mode"): decides before anything renders
         const ed = new Editor(io);
+        setPluginEditor(ed);
         const playerStore = createPlayerStore(io);
         const graphCtl = new GraphController();
 
@@ -68,12 +72,13 @@ export function Root() {
         let lastSel: readonly string[] | null = null;
         let lastOrbit: unknown = null;
         let lastOut: unknown = null;
+        let lastCrop: unknown = null;
         const live = getLive({ io, ed });
         let lastSaved: GraphDoc | null = null;
         let lastThumb = Date.now();
         const sync = () => {
           const s = ed.state;
-          const active = resolveActiveOutput(s, io.registry);
+          const active = resolveProgramOutput(s, io.registry).id;
           const paused = safetyStore.get().paused;
           let orbit = orbitStore.get();
           const out = readGoingOut(live);
@@ -82,7 +87,9 @@ export function Root() {
             turnOrbit(false);
             orbit = orbitStore.get();
           }
-          if (s.graph === lastGraph && s.viewedNodeId === lastView && s.item === lastItem && active === lastActive && paused === lastPaused && s.selection === lastSel && orbit === lastOrbit && out === lastOut) return;
+          const cropOff = cropEditStore.get();
+          if (s.graph === lastGraph && s.viewedNodeId === lastView && s.item === lastItem && active === lastActive && paused === lastPaused && s.selection === lastSel && orbit === lastOrbit && out === lastOut && cropOff === lastCrop) return;
+          lastCrop = cropOff;
           lastOrbit = orbit;
           lastOut = out;
           lastSel = s.selection;
@@ -97,7 +104,11 @@ export function Root() {
           const shown = sdfViewFallback(s.graph, s.viewedNodeId, io.registry) ?? s.viewedNodeId;
           // Orbit view: the PLAYER'S copy of the graph looks through the work camera; the document, export and saved file keep the real one
           const forPlayer = orbit.on && !out ? withWorkCamera(s.graph, shown, orbit.cam, io.registry, [], orbitScope(s.graph, s.path, s.selection, io.registry)) : s.graph;
-          pushView(io.player, { graph: forPlayer, node: shown, item: s.item, itemCount: batchCount(s.graph, io.registry), activeOutput: active, selection: s.selection }, paused);
+          // Crop on the picture: while its frame is up the viewer's copy of the graph lets that Crop node pass its input through, so the
+          // whole picture shows; the document, exports and everything that goes out keep the real, cropped graph
+          const crop = out ? null : cropSelection(s.level, s.path, s.selection, s.viewedNodeId, cropOff.off);
+          const forView = crop?.state === 'edit' ? withCropOpen(forPlayer, crop.fullId) : forPlayer;
+          pushView(io.player, { graph: forView, node: shown, item: s.item, itemCount: batchCount(s.graph, io.registry), activeOutput: active, selection: s.selection }, paused);
           void graphChanged;
           if (edited && s.activeProject && !s.switching) {
             if (ed.skipSave) ed.skipSave = false;
@@ -112,9 +123,17 @@ export function Root() {
             }
           }
         };
+        // Saved state for live nodes (NodeDef.persistState): every few seconds, and when the page is hidden, what they kept goes into their params
+        const persistTimer = window.setInterval(() => ed.persistLiveState(), 4000);
+        const persistNow = () => {
+          if (document.visibilityState === 'hidden') ed.persistLiveState();
+        };
+        document.addEventListener('visibilitychange', persistNow);
+        window.addEventListener('pagehide', persistNow);
         const unsub = ed.store.subscribe(sync);
         const unsubSafety = safetyStore.subscribe(sync);
         const unsubOrbit = orbitStore.subscribe(sync);
+        const unsubCrop = cropEditStore.subscribe(sync);
         const unsubOut = [live.output.store, live.stream.store, live.recorder.store].map((st) => st.subscribe(sync));
         const unreg = io.registry.subscribe(() => {
           lastGraph = null; // plugin installed/removed: re-evaluate
@@ -131,6 +150,7 @@ export function Root() {
         const uninstall = installSafety(app);
         const uninstallProcesses = installProcesses(app);
         const uninstallCrowdRooms = installCrowdRooms(app);
+        const uninstallWallRooms = installWallRooms(app);
         const offAudioProblem = io.player.onAudioProblem((msg) => ed.toast(msg, 'error'));
         const cancelUpdate = startUpdateCheck(ed);
         const cancelThanks = startSupportPrompt(ed);
@@ -145,11 +165,16 @@ export function Root() {
           uninstall();
           uninstallProcesses();
           uninstallCrowdRooms();
+          uninstallWallRooms();
           unsubSafety();
           unsubOrbit();
+          unsubCrop();
           unsubOut.forEach((u) => u());
           unsub();
           unreg();
+          window.clearInterval(persistTimer);
+          document.removeEventListener('visibilitychange', persistNow);
+          window.removeEventListener('pagehide', persistNow);
         };
         setBoot({ status: 'ready', app });
       } catch (err) {

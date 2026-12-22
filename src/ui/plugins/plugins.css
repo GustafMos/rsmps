@@ -1,0 +1,39 @@
+/* Plugin packs: the full-screen page, the viewer overlay layer, the "Needs the … plugin" note and the Plugins dialog rows. UI_RULES.md: greyscale chrome, one accent, 40 px taps on a phone. */
+.rs-plugin-overlay { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+.rs-plugin-overlay > * { pointer-events: none; }
+
+.rs-plugpage { position: fixed; inset: 0; z-index: 1100; display: flex; flex-direction: column; background: var(--bg-1); color: var(--text); }
+.rs-plugpage__head { display: flex; align-items: center; gap: var(--s-3); height: 48px; flex: none; padding: 0 var(--s-3); background: var(--bg-3); border-bottom: 1px solid var(--line); }
+.rs-plugpage__title { font-family: var(--font-pixel); font-size: var(--fs-md); letter-spacing: 0.06em; text-transform: uppercase; }
+.rs-plugpage__pack { margin-left: auto; color: var(--text-faint); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-plugpage__body { flex: 1; min-height: 0; overflow: auto; padding: var(--s-4); display: flex; flex-direction: column; gap: var(--s-4); }
+
+.rs-plugprev { position: relative; background: var(--bg-0); border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; min-height: 0; }
+.rs-plugprev__canvas { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; touch-action: none; }
+.rs-plugprev__wait { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: var(--s-3); text-align: center; color: var(--text-dim); font-size: var(--fs-sm); pointer-events: none; }
+
+.rs-missing { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); background: var(--bg-2); border: 1px solid var(--line-strong); border-left: 3px solid var(--accent-hi); }
+.rs-missing__head { display: flex; align-items: center; gap: var(--s-2); }
+.rs-missing__btns { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.rs-missing__host { color: var(--text-dim); font-weight: 400; }
+
+.rs-plug { flex-wrap: wrap; }
+.rs-plug__name { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2); }
+.rs-plug__meta { color: var(--text-faint); font-size: var(--fs-xs); }
+.rs-plug__desc { color: var(--text-dim); font-size: var(--fs-sm); line-height: 1.5; }
+.rs-plug__badge { padding: 1px 6px; font-size: var(--fs-xs); border: 1px solid var(--line-strong); background: var(--bg-0); color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.05em; }
+.rs-plug__badge.is-official { border-color: var(--accent-hi); color: var(--accent-hi); }
+.rs-plug__state { font-size: var(--fs-sm); color: var(--text-dim); }
+.rs-plug__state.is-ok { color: var(--ok); }
+.rs-plug__state.is-warn { color: var(--yellow); }
+.rs-plug__state.is-bad { color: var(--danger); }
+.rs-plug__btns { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; }
+.rs-plug__key { display: flex; flex-wrap: wrap; gap: var(--s-2); width: 100%; align-items: center; }
+.rs-plug__key input { flex: 1 1 200px; min-width: 0; height: 32px; padding: 0 var(--s-2); background: var(--bg-0); color: var(--text); border: 1px solid var(--line-strong); font: inherit; }
+.rs-plug__msg { width: 100%; font-size: var(--fs-sm); color: var(--yellow); }
+
+@media (pointer: coarse), (max-width: 700px) {
+  .rs-plugpage .rs-btn, .rs-plug .rs-btn, .rs-missing .rs-btn, [data-pack-action] .rs-btn { min-height: 40px; }
+  .rs-plug__key input { height: 40px; }
+  .rs-plugpage__head { height: 56px; }
+}

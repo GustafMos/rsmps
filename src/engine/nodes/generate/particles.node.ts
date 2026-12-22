@@ -1,6 +1,7 @@
 import { defineNode } from '../../define';
 import { colorSources } from '../../lib/color-source';
 import { GEN_HASH_WGSL } from '../../lib/gen-common';
+import { isPerSecond, rateClock, rateText } from '../../lib/rate-clock';
 
 /**
  * Stateless GPU particles.
@@ -142,7 +143,7 @@ export default defineNode({
     },
     count: { type: 'number', default: 300, min: 1, max: 20000, step: 1, integer: true, label: 'Amount', hint: 'Roughly how many particles are on screen. Very large particles limit this.' },
     particleSize: { type: 'number', default: 10, min: 0.5, max: 300, unit: 'px', label: 'Size' },
-    cycles: { type: 'number', default: 1, min: 1, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Speed', hint: 'How many times each particle lives its life per loop. Higher = faster.' },
+    cycles: { type: 'number', default: 1, min: 1, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Speed', hint: 'How many times each particle lives its life, per loop or per second. Higher = faster.' },
     direction: { type: 'number', default: 0, min: -180, max: 180, step: 1, unit: 'deg', label: 'Turn direction', hint: '0 keeps the type’s natural direction (snow falls, sparks rise). Positive turns clockwise.' },
     spread: { type: 'number', default: 25, min: 0, max: 360, step: 1, unit: 'deg', label: 'Spread', hint: 'Random variation of each particle’s direction.' },
     presetColors: { type: 'bool', default: true, label: 'Type colors', hint: 'Use the type\'s own colors.' },
@@ -166,13 +167,17 @@ export default defineNode({
     },
     spriteTint: { type: 'bool', default: false, label: 'Color it', group: 'Particle picture', hint: 'Multiply the picture by the particle colors (the type colors, or Color A / B). White text or shapes take the colors fully. Off = the picture\'s own colors.' },
   },
-  summary: (p) => `${p.preset} · ${p.count} · ${p.cycles}× per loop`,
+  summary: (p) => `${p.preset} · ${p.count} · ${rateText(p, 'cycles', (v) => `${v}× per loop`)}`,
   render(ctx) {
     const p = ctx.params;
     const size = ctx.in.size ?? ctx.canvas;
     const r = RECIPES[(p.preset as Preset) in RECIPES ? (p.preset as Preset) : 'snow'] as Recipe;
-    const phase = ctx.time.phase;
-    const cycles = Math.max(1, Math.round(p.cycles));
+    // per second the life rate is any fraction and nothing is rounded to the loop
+    const c = rateClock(ctx.time, p, 'cycles');
+    const runOn = isPerSecond(p, 'cycles');
+    const loop = c.loop;
+    const phase = c.phase;
+    const cycles = runOn ? c.cycles : Math.max(1, Math.round(c.cycles));
     const area = size.width * size.height;
     const base = Math.max(0.5, p.particleSize);
     const angle = ((r.angle + p.direction) * Math.PI) / 180;
@@ -189,8 +194,9 @@ export default defineNode({
       const natural = Math.sqrt(area / Math.max(0.5, p.count * LAYER_WEIGHT[i]));
       const cell = Math.max(natural, maxR * reachMul * 1.5, 2);
       const dist = r.drift * LAYER_SPEED[i] * cycles * size.height;
-      let nx = Math.round((dir[0] * dist) / cell);
-      let ny = Math.round((dir[1] * dist) / cell);
+      const whole = (v: number) => (runOn ? v : Math.round(v));
+      let nx = whole((dir[0] * dist) / cell);
+      let ny = whole((dir[1] * dist) / cell);
       if (r.drift > 0 && nx === 0 && ny === 0) {
         if (Math.abs(dir[0]) > Math.abs(dir[1])) nx = Math.sign(dir[0]) || 1;
         else ny = Math.sign(dir[1]) || 1;
@@ -200,7 +206,7 @@ export default defineNode({
     // Loop on: the random properties of a particle come from its cell modulo the layer's drift (see driftKey); Loop off hashes the cell itself, as before.
     const keys = layers.map((l, i) => {
       const k = driftKey(Math.round(l[1] / l[0]), Math.round(l[2] / l[0]));
-      return ctx.time.loop ? k : { m: [0, 0, 0, 0] as [number, number, number, number], g: 0 };
+      return loop ? k : { m: [0, 0, 0, 0] as [number, number, number, number], g: 0 };
     });
 
     const soft = r.forceSoft ? true : r.forceHard ? false : p.soft;
@@ -238,6 +244,7 @@ export default defineNode({
         gs: [keys[0].g, keys[1].g, keys[2].g],
         phase,
         cycles,
+        runOn,
         seed: p.seed,
         base,
         shape: SHAPE_ID[r.shape],
@@ -270,9 +277,15 @@ fn layer(uv: vec2f, px: vec2f, L: vec4f, K: vec4f, gk: f32, li: i32, acc: vec4f)
   var out = acc;
   let shape = i32(u.shape);
   let salt = li * 131 + i32(u.seed);
+  // How far from its cell's middle a particle can be (per axis) and how far the biggest one of this layer reaches: a cell farther than that
+  // cannot paint this pixel, so it is skipped before any hashing (half a pixel of margin for rounding).
+  let half = C * (0.25 + 0.2 * abs(u.trav) + 0.2 * abs(u.wander)) + 0.5;
+  let far = max(u.base * 0.5 * u.sizeMul * L.w * (1.0 + abs(u.sizeVar)), 0.5) * u.reachMul + 2.5;
   for (var j = -1; j <= 1; j++) {
     for (var i = -1; i <= 1; i++) {
       let cc = ci + vec2i(i, j);
+      let gap = max(abs(q - (vec2f(cc) + 0.5) * C) - half, vec2f(0.0));
+      if (dot(gap, gap) > far * far) { continue; }
       var kx = cc.x;
       var ky = cc.y;
       if (gk > 0.5) {
@@ -284,7 +297,7 @@ fn layer(uv: vec2f, px: vec2f, L: vec4f, K: vec4f, gk: f32, li: i32, acc: vec4f)
       let tt = u.phase * u.cycles + h0.x;
       let life = fract(tt);
       var lifeId = 0;
-      if (u.respawn > 0.5) { lifeId = i32(floor(tt) % u.cycles); }
+      if (u.respawn > 0.5) { lifeId = select(i32(floor(tt) % u.cycles), i32(floor(tt)), u.runOn > 0.5); }
       let h1 = rnd4(kx + lifeId * 7919, ky - lifeId * 104729, salt + 5000);
 
       let ang = u.ang + (h1.z - 0.5) * u.spread;

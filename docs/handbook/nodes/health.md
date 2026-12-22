@@ -8,7 +8,7 @@ Keeps your hero's health and says when the game is over.
 
 1. Wire the Horde's Touching into Damage.
 2. Wire Left (0..1) into a Draw Arena's Health to show a bar under the hero.
-3. Wire Dead through a From last frame into the Walker's Slow down and the Horde's Freeze, and show a "Game over" text with it.
+3. Wire Dead through a Previous Value into the Walker's Slow down and the Horde's Freeze, and show a "Game over" text with it.
 
 ## Needs to be wired
 
@@ -16,7 +16,7 @@ Keeps your hero's health and says when the game is over.
 
 ## In more detail
 
-Your hero's health. It drains while enemies touch you and the game is over when it is empty. Wire the Horde's Touching into Damage. Dead turns to 1 at the end: send it through a From last frame to freeze the hero and the swarm.
+Your hero's health. It drains while enemies touch you and the game is over when it is empty. Wire the Horde's Touching into Damage. Dead turns to 1 at the end: send it through a Previous Value to freeze the hero and the swarm.
 
 ## Settings
 
@@ -39,7 +39,7 @@ Your hero's health. It drains while enemies touch you and the game is over when 
 - [Horde](horde.md)
 - [Arena Walker](arena-walker.md)
 - [Game Timer](game-timer.md)
-- [From last frame](last-frame.md)
+- [Previous Value](last-frame.md)
 
 ## See it working
 

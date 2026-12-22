@@ -3,7 +3,7 @@
  *
  *  1. `splatExportTransform` + `bakeSplats`: what a splat node does to its file (fit, up axis, move, rotate, scale, opacity limit, crop, size,
  *     opacity / colour looks) written INTO the splats, so another app shows the same picture ("Apply my changes").
- *  2. `pictureToSplats`: Picture to Splats makes its splats on the GPU; this is the same maths on the CPU (a port of the PICTURE vertex
+ *  2. `pictureToSplats`: Image to Splats makes its splats on the GPU; this is the same maths on the CPU (a port of the PICTURE vertex
  *     shader in splat-wgsl.ts, one cell at a time), so the picture + depth can be saved as a real splat file.
  *  3. `encodeSplatFile`: the .ply (standard 3D Gaussian Splatting, binary little endian) and the compact .splat (32 bytes per splat) writers,
  *     in chunks that yield to the page, so a million splats do not freeze it.
@@ -357,7 +357,7 @@ export async function encodeSplatFile(cloud: SplatArrays, o: EncodeOptions): Pro
 }
 
 /* ------------------------------------------------------------------------------------------------------------------ */
-/* Picture to Splats on the CPU                                                                                         */
+/* Image to Splats on the CPU                                                                                         */
 /* ------------------------------------------------------------------------------------------------------------------ */
 
 /** Premultiplied RGBA half floats of a picture, as `Gpu.readFloat` returns them. */
@@ -423,7 +423,7 @@ export interface PictureSplatSettings {
   opacity: number;
 }
 
-/** Splat settings from Picture to Splats' params, the way the node hands them to its renderer. */
+/** Splat settings from Image to Splats' params, the way the node hands them to its renderer. */
 export function pictureSettingsOf(p: Record<string, unknown>, image: { width: number; height: number }): PictureSplatSettings {
   const num = (k: string, d: number) => (typeof p[k] === 'number' ? (p[k] as number) : d);
   const long = Math.max(image.width, image.height);
@@ -452,7 +452,7 @@ const SIGMA = 0.7;
 const MIN_THICKNESS = 0.02;
 
 /**
- * The splats Picture to Splats draws, as a cloud (in the tool's frame: where the picture was captured from, y up). One splat per cell of the
+ * The splats Image to Splats draws, as a cloud (in the tool's frame: where the picture was captured from, y up). One splat per cell of the
  * grid; cells with no picture (transparent), no depth, or a depth jump that the node drops are left out. Mirrors the PICTURE vertex shader line
  * by line (positions from the capture camera and the depth, the flat-along-the-surface covariance, edge break, jitter); the covariance is
  * written as the equivalent rotation and three sizes (an eigen-decomposition of the in-plane part).

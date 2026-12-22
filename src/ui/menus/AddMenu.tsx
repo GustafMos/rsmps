@@ -1,11 +1,12 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { CATEGORIES, type AnyNodeDef, type Category } from '../../engine/types';
+import { menuSection, nodeColor, sectionColor } from '../lib/family';
 import { Icon } from '../components/Icon';
 import { NODE_W } from '../lib/layout';
 import { REGIONS_SETUPS, regionsSetupAvailable, setupsForMenu } from '../lib/regions-setup';
 import { missingCapabilities } from '../lib/requirements';
 import { inputsAccepting, outputsFeeding } from '../lib/sockets';
-import { getRecent, isGameTab } from '../store/editor';
+import { getRecent, isGameProject } from '../store/editor';
 import { NODE_PREFIX, bindingsOf, eventToBinding, owners, setBindings, useKeymapVersion } from '../keymap';
 import { allCommandIds, commandLabel, nodeCommandId } from '../shortcuts';
 import { useApp, useDefs, useEd } from '../store/context';
@@ -56,7 +57,7 @@ function AddMenuInner() {
   // SDF nodes only go inside an SDF Scene: elsewhere the menu shows just the SDF Scene and says why
   const inScene = ed.inSdfScene();
   // game nodes are only listed on a game tab, or when the project's "Show game nodes" setting is on
-  const onGame = useEd((s) => isGameTab(s));
+  const onGame = useEd((s) => isGameProject(s, io.registry));
   const gameProject = useEd((s) => s.graph.project);
   const allowed = useMemo(
     () =>
@@ -79,9 +80,15 @@ function AddMenuInner() {
     const mine = allowed.filter(isPreset);
     if (mine.length) out.push({ key: '_mine', title: 'My nodes', color: 'var(--accent)', defs: mine });
     if (recent.length) out.push({ key: '_recent', title: 'Recent', color: 'var(--yellow)', defs: recent });
+    // sections in category order, with "Project" (the nodes about time, loops, caching, recording and outputs) right after Input
+    const order: (Category | 'project')[] = [];
     for (const key of Object.keys(CATEGORIES) as Category[]) {
-      const list = allowed.filter((d) => d.category === key).sort((a, b) => a.title.localeCompare(b.title));
-      if (list.length) out.push({ key, title: CATEGORIES[key].title, color: CATEGORIES[key].color, defs: list });
+      order.push(key);
+      if (key === 'input') order.push('project');
+    }
+    for (const key of order) {
+      const list = allowed.filter((d) => menuSection(d).key === key).sort((a, b) => a.title.localeCompare(b.title));
+      if (list.length) out.push({ key, title: menuSection(list[0]!).title, color: sectionColor(list), defs: list });
     }
     return out;
   }, [allowed]);
@@ -141,7 +148,7 @@ function AddMenuInner() {
     <div className="rs-add__setups" data-testid="regions-setups">
       {setups.map((s) => (
         <button key={s.id} className="rs-add__item rs-add__setupitem" title={s.hint} data-setup={s.id} onClick={() => runSetup(s.id)}>
-          <span className="rs-add__chip" style={{ background: CATEGORIES.track.color }} />
+          <span className="rs-add__chip" style={{ background: 'var(--fam-found)' }} />
           <span className="rs-add__item-main"><span className="rs-add__item-title">{s.label}</span>{searching && <span className="rs-add__item-desc">{s.hint}</span>}</span>
           <span className="rs-add__item-cat">Setup after {selTitle}</span>
         </button>
@@ -341,7 +348,7 @@ function AddMenuInner() {
               onClick={() => choose(d)}
               onContextMenu={isPreset(d) ? (e) => { e.preventDefault(); e.stopPropagation(); entryMenu(d, { x: e.clientX, y: e.clientY }); } : undefined}
             >
-              <span className="rs-add__chip" style={{ background: CATEGORIES[d.category]?.color }} />
+              <span className="rs-add__chip" style={{ background: nodeColor(d) }} />
               {isPreset(d) && <Icon name="stack" size={14} className="rs-add__stack" />}
               <span className="rs-add__item-main">
                 <span className={`rs-add__item-title${missingCapabilities(io, d).length ? ' is-unavailable' : ''}`}>{d.title}</span>
@@ -349,7 +356,7 @@ function AddMenuInner() {
               </span>
               {bindingsOf(nodeCommandId(d.id))[0] && <span className="rs-kbd rs-add__key">{bindingsOf(nodeCommandId(d.id))[0]}</span>}
               {missingCapabilities(io, d)[0] && <span className="rs-add__req" title={missingCapabilities(io, d)[0].explanation}>{missingCapabilities(io, d)[0].label}</span>}
-              {searching && <span className="rs-add__item-cat">{CATEGORIES[d.category]?.title}</span>}
+              {searching && <span className="rs-add__item-cat">{menuSection(d).title}</span>}
               {canDrive(d) && <span className="rs-add__drive" role="button" title={`Drive a parameter of ${selTitle}… (Shift+Enter)`} onClick={(ev) => { ev.stopPropagation(); drive(d); }}>Drive {selTitle}…</span>}
               {isPreset(d) && <span className="rs-add__more" role="button" aria-label={`Rename, share or delete ${d.title}`} title="Rename, share or delete" onClick={(ev) => { ev.stopPropagation(); const r = (ev.currentTarget as HTMLElement).getBoundingClientRect(); entryMenu(d, { x: r.left, y: r.bottom }); }}><Icon name="more" size={16} /></span>}
               {!isPreset(d) && <span className="rs-add__assign" role="button" title="Assign a hotkey that adds this node (Ctrl+K)" onClick={(ev) => { ev.stopPropagation(); setAssign({ type: d.id }); input.current?.focus(); }}><Icon name="keyboard" size={14} /></span>}

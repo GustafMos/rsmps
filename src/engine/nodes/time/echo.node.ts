@@ -1,12 +1,13 @@
 import { defineNode } from '../../define';
 import { blendImages, wrapSeconds } from '../../lib/util-time';
 import type { ImageValue } from '../../types';
+import { liveDelayParam } from '../../lib/live-delay';
 
 export default defineNode({
   id: 'echo',
-  title: 'Frame Echo',
+  title: 'Echo',
   category: 'time',
-  description: 'Plain frame echoes: blends the current frame with earlier frames, each one fainter than the last, with no movement or recoloring. In a looping project the trail wraps around so the loop stays seamless. For echoes that drift, zoom or turn, see Warped Echo; for endless recursion, see Feedback.',
+  description: 'Plain frame echoes: blends the current frame with earlier frames, each one fainter than the last, with no movement or recoloring. In a looping project the trail wraps around so the loop stays seamless. For echoes that drift, zoom or turn, see Feedback Warp; for endless recursion, see Feedback.',
   guide: {
     does: 'Plain frame echoes: blends the current frame with earlier frames, each one fainter than the last, with no movement or recoloring.',
     steps: [
@@ -19,7 +20,7 @@ export default defineNode({
     ],
     seeAlso: ['feedback', 'time-displace', 'frame-array'],
   },
-  keywords: ['trail', 'ghost', 'afterimage', 'feedback', 'motion trail', 'smear', 'persistence', 'echo', 'trails', 'onion'],
+  keywords: ['trail', 'ghost', 'afterimage', 'feedback', 'motion trail', 'smear', 'persistence', 'echo', 'trails', 'onion', 'Frame Echo'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {
@@ -35,20 +36,21 @@ export default defineNode({
       ],
       label: 'Trail style',
     },
+    liveDelay: liveDelayParam,
   },
   summary: (p) => `${p.count} × ${p.spacing}s · fade ${p.decay}`,
   async render(ctx) {
     const p = ctx.params;
     const src = ctx.in.image;
     if (p.count <= 0 || p.decay <= 0) return { image: src };
-    const { fps, duration, loop } = ctx.time;
+    const { fps, loopSeconds: duration, loop } = ctx.time;
     const now = ctx.time.seconds;
     const images: ImageValue[] = [src];
     const weights = [1];
     for (let i = 1; i <= p.count; i++) {
       const target = now - i * p.spacing;
       const seconds = loop ? wrapSeconds(target, duration, fps) : Math.max(0, target);
-      const past = await ctx.pull('image', { seconds });
+      const past = await ctx.pull('image', { seconds, liveBy: p.liveDelay });
       if (!past) continue;
       images.push(past);
       weights.push(Math.pow(p.decay, i));

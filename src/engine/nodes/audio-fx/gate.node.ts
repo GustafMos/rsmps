@@ -12,7 +12,7 @@ export default defineNode({
     does: 'Silences quiet parts, like hiss between words or notes.',
     steps: [
       'Wire a sound into Audio.',
-      'Change Opens above, Closed gain and Attack ms in the panel until it sounds right. Closed gain: How far the signal is reduced while the gate is closed.',
+      'Change Threshold, Range and Attack ms in the panel until it sounds right. Range: How far the signal is reduced while the gate is closed.',
       'Use the Audio output: wire it into the next sound effect, or into Audio Output to hear it.',
     ],
     needs: [
@@ -23,8 +23,8 @@ export default defineNode({
   inputs: { audio: { type: 'audio', required: true, label: 'Audio' } },
   outputs: { audio: { type: 'audio', label: 'Audio' } },
   params: {
-    threshold: { type: 'number', default: -45, min: -90, max: 0, step: 0.5, unit: 'db', label: 'Opens above' },
-    reduction: { type: 'number', default: 60, min: 0, max: 90, step: 1, unit: 'db', label: 'Closed gain', hint: 'How far the signal is reduced while the gate is closed.' },
+    threshold: { type: 'number', default: -45, min: -90, max: 0, step: 0.5, unit: 'db', label: 'Threshold', aka: ['Opens above'] },
+    reduction: { type: 'number', default: 60, min: 0, max: 90, step: 1, unit: 'db', label: 'Range', aka: ['Closed gain'], hint: 'How far the signal is reduced while the gate is closed.' },
     attack: { type: 'number', default: 2, min: 0.1, max: 100, step: 0.1, label: 'Attack ms' },
     hold: { type: 'number', default: 40, min: 0, max: 500, step: 1, label: 'Hold ms' },
     release: { type: 'number', default: 120, min: 5, max: 2000, step: 1, label: 'Release ms' },

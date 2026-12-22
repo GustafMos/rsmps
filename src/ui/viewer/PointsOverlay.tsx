@@ -145,14 +145,14 @@ export function PointsOverlay({ nodeId, stage }: { nodeId: string; stage: RefObj
     <div ref={root} className="rs-pts">
       <svg className="rs-pts__svg" style={{ touchAction: 'none', left: rect.l, top: rect.t, width: rect.w, height: rect.h }} viewBox={`0 0 ${rect.w} ${rect.h}`}>
         <rect width={rect.w} height={rect.h} fill="transparent" onPointerDown={add} style={{ cursor: 'copy' }} />
-        {closed && n >= 3 && <path d={d} fill="#ffd24a" opacity={0.12} pointerEvents="none" />}
-        <path d={d} fill="none" stroke="#000" strokeWidth={4} opacity={0.6} pointerEvents="none" />
-        <path d={d} fill="none" stroke="#ffd24a" strokeWidth={2} pointerEvents="none" />
+        {closed && n >= 3 && <path d={d} fill="var(--giz)" opacity={0.12} pointerEvents="none" />}
+        <path d={d} fill="none" stroke="var(--giz-shadow)" strokeWidth={3.5} pointerEvents="none" />
+        <path d={d} fill="none" stroke="var(--giz)" strokeWidth={1.5} pointerEvents="none" />
         {building && !closed && hasClosed && n >= 3 && <circle cx={pts[0][0] * rect.w} cy={pts[0][1] * rect.h} r={15} fill="none" stroke="#fff" strokeWidth={2} strokeDasharray="4 3" pointerEvents="none" />}
         {pts.map((p, i) => (
           <g key={i} transform={`translate(${p[0] * rect.w} ${p[1] * rect.h})`} onPointerDown={(e) => drag(i, e)} style={{ cursor: 'grab' }}>
-            <circle r={9} fill={i === sel ? '#fff' : '#ffd24a'} stroke="#000" strokeWidth={2} />
-            <text y={4} textAnchor="middle" fontSize={11} fontWeight={700} fill="#000" pointerEvents="none">{i + 1}</text>
+            <circle r={9} fill={i === sel ? 'var(--giz)' : '#1b1b1b'} stroke={i === sel ? 'rgba(0,0,0,0.85)' : 'var(--giz)'} strokeWidth={1} />
+            <text y={4} textAnchor="middle" fontSize={11} fontWeight={700} fill={i === sel ? '#000' : 'var(--giz)'} pointerEvents="none">{i + 1}</text>
           </g>
         ))}
       </svg>

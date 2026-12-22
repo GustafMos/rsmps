@@ -21,14 +21,14 @@ export default defineNode({
   title: 'Feedback',
   category: 'time',
   description:
-    'Endless video feedback: every frame is laid over a zoomed, turned, shifted, recolored and softened copy of the previous result, so trails spiral into tunnels. Memory is a bounded number of frames, so any frame renders the same in any order, and a looping project loops. For a fixed number of fading copies use Frame Echo or Warped Echo.',
+    'Endless video feedback: every frame is laid over a zoomed, turned, shifted, recolored and softened copy of the previous result, so trails spiral into tunnels. Memory is a bounded number of frames, so any frame renders the same in any order, and a looping project loops. For a fixed number of fading copies use Echo or Feedback Warp.',
   guide: {
     does: 'Endless video feedback: every frame is laid over a zoomed, turned, shifted, recolored and softened copy of the previous result, so trails spiral into tunnels.',
     steps: [
       'Wire a picture into Image. You can also wire a picture into Warp (optional).',
-      'Change Memory, Gain per frame and Zoom per frame in the panel until it looks right. Turn on Live trail to smear what you do while it plays, like a video mixer.',
+      'Change Memory, Gain and Zoom per frame in the panel until it looks right. Turn on Live trail to smear what you do while it plays, like a video mixer.',
       'Use the Image output: wire it into the next effect, or into Output to see the result.',
-      'To let the trail pass through effects, press Loop through an effect on the Do more page. It wires Last result through a Blur and back into Loop back. Swap the Blur for any chain of effects.',
+      'To let the trail pass through effects, press Loop through an effect on the Do more page. It wires Last result through a Blur and back into Feedback. Swap the Blur for any chain of effects.',
     ],
     needs: [
       { input: 'image', hint: 'Wire a picture here.' },
@@ -41,7 +41,8 @@ export default defineNode({
     warp: { type: 'image', label: 'Warp (optional)' },
     loopBack: {
       type: 'image',
-      label: 'Loop back',
+      label: 'Feedback',
+      aka: ['Loop back'],
       lazy: true,
       hint: 'Wire the end of a chain of effects that starts at Last result. The trail then passes through those effects every frame, so the damage builds up. Nothing wired: the node loops by itself.',
     },
@@ -66,7 +67,7 @@ export default defineNode({
       hint: 'Smears whatever happens while it plays: moving the picture by hand, changing settings. The trail is not rebuilt from the timeline, so a jump in time starts it fresh.',
     },
     memory: {
-      type: 'number',
+      type: 'number', perFrame: 'count',
       default: 24,
       min: 1,
       max: 240,
@@ -76,16 +77,26 @@ export default defineNode({
       label: 'Memory',
       hint: 'In frames. The trail remembers this many to twice this many frames. While you watch, a jump in time or a change shows a quick version of the trail; exports always use the exact trail.',
     },
-    decay: { type: 'number', default: 0.92, min: 0, max: 1, step: 0.005, label: 'Gain per frame', hint: 'How much of the previous result survives each frame. 1 never fades.' },
-    zoom: { type: 'number', default: 1.02, min: 0.8, max: 1.25, step: 0.001, label: 'Zoom per frame', hint: 'Above 1 the trail grows outward, below 1 it sinks into a tunnel.' },
-    rotate: { type: 'number', default: 0, min: -45, max: 45, step: 0.05, unit: 'deg', label: 'Turn per frame' },
-    shiftX: { type: 'number', default: 0, min: -200, max: 200, softMax: 50, step: 0.25, unit: 'px', label: 'Shift X per frame' },
-    shiftY: { type: 'number', default: 0, min: -200, max: 200, softMax: 50, step: 0.25, unit: 'px', label: 'Shift Y per frame' },
+    decay: { type: 'number', perFrame: 'multiply', default: 0.92, min: 0, max: 1, step: 0.005, label: 'Gain', aka: ['Gain per frame'], hint: 'How much of the previous result survives each frame. 1 never fades.' },
+    zoom: { type: 'number', perFrame: 'multiply', default: 1.02, min: 0.8, max: 1.25, step: 0.001, label: 'Zoom per frame', hint: 'Above 1 the trail grows outward, below 1 it sinks into a tunnel.' },
+    rotate: { type: 'number', perFrame: 'add', default: 0, min: -45, max: 45, step: 0.05, unit: 'deg', label: 'Turn per frame' },
+    shiftX: { type: 'number', perFrame: 'add', default: 0, min: -200, max: 200, softMax: 50, step: 0.25, unit: 'px', label: 'Shift X per frame' },
+    shiftY: { type: 'number', perFrame: 'add', default: 0, min: -200, max: 200, softMax: 50, step: 0.25, unit: 'px', label: 'Shift Y per frame' },
     pivotX: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, unit: 'norm', label: 'Pivot X' },
     pivotY: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, unit: 'norm', label: 'Pivot Y' },
-    hueShift: { type: 'number', default: 0, min: -180, max: 180, step: 0.5, unit: 'deg', label: 'Hue shift', hint: 'Per frame.' },
-    blur: { type: 'number', default: 0, min: 0, max: 20, softMax: 6, step: 0.1, unit: 'px', label: 'Blur per frame' },
-    warpAmount: { type: 'number', default: 8, min: 0, max: 100, softMax: 40, step: 0.5, unit: 'px', label: 'Warp amount', hint: 'Used when an image is wired to Warp: its red and green push the trail around (0.5 = no push).' },
+    hueShift: { type: 'number', perFrame: 'add', default: 0, min: -180, max: 180, step: 0.5, unit: 'deg', label: 'Hue shift', hint: 'Per frame.' },
+    blur: { type: 'number', perFrame: 'spread', default: 0, min: 0, max: 20, softMax: 6, step: 0.1, unit: 'px', label: 'Blur per frame' },
+    warpMode: {
+      type: 'enum',
+      default: 'picture',
+      label: 'Warp Mode',
+      hint: 'What the Warp picture means. Picture: its red and green push the trail around (0.5 = no push). Motion Vectors: for the Flow output of Optical Flow, the trail is pushed along the motion in the picture.',
+      options: [
+        { value: 'picture', label: 'Picture' },
+        { value: 'motion', label: 'Motion Vectors', hint: 'For the Flow output of Optical Flow: the trail is pushed along the motion in the picture.' },
+      ],
+    },
+    warpAmount: { type: 'number', perFrame: 'add', perFrameWhen: (p: Record<string, unknown>) => p.warpMode !== 'motion', default: 8, min: 0, max: 100, softMax: 40, step: 0.5, unit: 'px', label: 'Warp amount', hint: 'Used when an image is wired to Warp. Picture mode: how far its red and green push the trail around (0.5 = no push). Motion Vectors mode: 8 follows the measured motion exactly, more overshoots, less lags.' },
   },
   summary: (p, wired) =>
     wired?.has('loopBack') ? `loops through your effects · x${p.zoom} · gain ${p.decay}` : `${p.memory} frames · x${p.zoom} · gain ${p.decay}`,
@@ -114,6 +125,7 @@ export default defineNode({
           hue: p.hueShift / 360,
           blur: p.blur,
           wamt: p.warpAmount,
+          wmot: p.warpMode === 'motion' ? 1 : 0,
         },
         wgsl: /* wgsl */ `
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
@@ -122,7 +134,9 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   ${
     acc
       ? `var tuv = uv;
-  ${warp ? 'tuv += (textureSampleLevel(warp, smp, uv, 0.0).rg - 0.5) * 2.0 * u.wamt / u.size;' : ''}
+  ${warp ? `let wrg = textureSampleLevel(warp, smp, uv, 0.0).rg;
+  // Motion Vectors: wrg is signed motion as a fraction of the picture per frame, so the trail (read from where it came from) steps back by it
+  if (u.wmot > 0.5) { tuv -= wrg * (u.wamt / 8.0); } else { tuv += (wrg - 0.5) * 2.0 * u.wamt / u.size; }` : ''}
   let pp = (tuv - u.piv) * u.size - u.shf;
   let c = cos(-u.rot); let s = sin(-u.rot);
   let r = vec2f(c * pp.x - s * pp.y, s * pp.x + c * pp.y) / u.scl;
@@ -149,14 +163,14 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 }`,
       });
 
-    // Loop back wired: the trail passes through the wired effects. Last result (delayed: the engine hands the chain this node's picture from
-    // the previous frame) -> effects -> Loop back; each frame lays the incoming picture over that chain's result. The history is limited to
+    // Feedback wired: the trail passes through the wired effects. Last result (delayed: the engine hands the chain this node's picture from
+    // the previous frame) -> effects -> Feedback; each frame lays the incoming picture over that chain's result. The history is limited to
     // Memory frames (this frame is depth 0, each delayed step back is one deeper; at Memory - 1 the node starts fresh). With Loop on, frame 0
     // follows the LAST frame (the engine wraps the delayed read), so the seam closes the way the plain mode closes it; with Loop off, frame 0
     // starts fresh. A preview that started cold has less history (the engine caps delayed steps); an export is exact.
     if (ctx.inputSignature('loopBack') !== '') {
       const t = ctx.time;
-      const total = Math.max(1, Math.round(t.duration * t.fps));
+      const total = Math.max(1, Math.round(t.loopSeconds * t.fps));
       const depth = ctx.delayDepth;
       const room = Math.min(K, t.loop ? total : K) - 1;
       const hasPast = t.loop ? total > 1 : Math.round(t.frame) > 0;
@@ -183,7 +197,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     }
 
     const t = ctx.time;
-    const total = Math.max(1, Math.round(t.duration * t.fps));
+    const total = Math.max(1, Math.round(t.loopSeconds * t.fps));
     const loop = t.loop;
     const f = loop ? mod(t.frame, total) : Math.max(0, t.frame);
 

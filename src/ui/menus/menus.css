@@ -55,6 +55,8 @@
 .rs-sp__list { overflow-y: auto; padding: var(--s-1); }
 .rs-sp__group { padding: var(--s-1) var(--s-2) 0; }
 .rs-sp__item { display: flex; align-items: center; gap: var(--s-2); width: 100%; min-height: 28px; padding: 0 var(--s-2); background: transparent; border: 0; border-radius: var(--r); color: var(--text); text-align: left; font-size: var(--fs-sm); }
+.rs-sp__kind { margin-left: auto; font-size: var(--fs-xs); color: var(--text-faint); white-space: nowrap; }
+.rs-sp__item.is-active .rs-sp__kind { color: #ffffffcc; }
 .rs-sp__item.is-active { background: var(--accent); color: #fff; }
 .rs-sp__label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rs-sp__cur { color: var(--text-faint); font-size: var(--fs-xs); white-space: nowrap; }
@@ -78,6 +80,8 @@
 .rs-menu { max-height: calc(100vh - 16px); overflow-y: auto; }
 .rs-menu__lbl { display: flex; flex-direction: column; justify-content: center; padding: 2px 0; }
 .rs-menu__reason { font-size: var(--fs-xs); color: var(--text-faint); white-space: normal; }
+.rs-menu__hint { display: block; line-height: 1.3; }
+.rs-menu:not(.rs-menu--sheet) .rs-menu__hint { max-width: 300px; }
 .rs-menu__item.is-active .rs-menu__reason { color: inherit; opacity: 0.8; }
 .rs-menu__item[aria-haspopup] > svg:last-child { flex: none; margin-left: var(--s-2); opacity: 0.7; }
 

@@ -12,7 +12,7 @@ import pictureNode from './image-to-splats.node';
 
 /**
  * Round trips through the real renderer: what a splat node shows, saved with "Apply my changes" and loaded back into Gaussian Splat with a
- * neutral transform, is the same picture. And Picture to Splats: the file made on the CPU draws like the node's own GPU splats.
+ * neutral transform, is the same picture. And Image to Splats: the file made on the CPU draws like the node's own GPU splats.
  */
 const files = new Map<string, ArrayBuffer>();
 let shared: ReturnType<typeof harness> | null = null;
@@ -76,7 +76,7 @@ describe('Gaussian Splat: save with Apply my changes, load back', () => {
   });
 });
 
-describe('Picture to Splats: the file made on the CPU draws like the node', () => {
+describe('Image to Splats: the file made on the CPU draws like the node', () => {
   it('matches the GPU splats (picture + depth, edge break, default camera)', T, async () => {
     const t = await H();
     const IW = 192, IH = 128;

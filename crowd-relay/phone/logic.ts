@@ -16,7 +16,24 @@ export function parseLocation(loc: { origin: string; pathname: string; search: s
   return { room: isRoomCode(raw) ? raw : '', relay };
 }
 
-export const iceUrl = (relay: string, room: string): string => `${relay}/api/ice?room=${encodeURIComponent(room)}`;
+export const iceUrl = (relay: string, room: string, turn = false): string => `${relay}/api/ice?room=${encodeURIComponent(room)}${turn ? '&turn=1' : ''}`;
+
+/** The servers in an /api/ice answer, or null when it has none. */
+export const iceFrom = (j: unknown): RTCIceServer[] | null => {
+  const l = (j as { iceServers?: unknown } | null)?.iceServers;
+  return Array.isArray(l) && l.length ? (l as RTCIceServer[]) : null;
+};
+/** True when an /api/ice answer really carries TURN (not the STUN-only answer of a missing key or a used-up budget). */
+export const iceHasTurn = (j: unknown): boolean => (j as { turn?: unknown } | null)?.turn === true && iceFrom(j) !== null;
+/** The route a relay message asks for ({t:'route', want}), or null for any other text. */
+export const routeWant = (text: string): 'turn' | 'direct' | null => {
+  try {
+    const m = JSON.parse(text) as { t?: unknown; want?: unknown };
+    return m && m.t === 'route' && (m.want === 'turn' || m.want === 'direct') ? m.want : null;
+  } catch { return null; }
+};
+/** STUN only: what a phone or screen uses for a direct route. */
+export const STUN_ONLY: RTCIceServer[] = [{ urls: 'stun:stun.l.google.com:19302' }];
 export const wsUrl = (relay: string, room: string): string =>
   `${relay.replace(/^http/i, 'ws')}/api/rooms/${encodeURIComponent(room)}/ws?role=phone`;
 

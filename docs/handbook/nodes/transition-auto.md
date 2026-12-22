@@ -33,11 +33,19 @@ Morph / Transition that times itself over the project loop: A, then the change f
 - **Luma from** _(advanced)_: Where the brightness is taken from. Choices: Picture A; Picture B; The Map input. Starts as Picture A.
 - **Reverse the order** _(advanced)_: Swap which parts change first (dark/bright, inside/outside, start/end). A switch, off to start with.
 - **Fit B to A** _(advanced)_: Choices: Fill; Stretch. Starts as Fill.
-- **Starts at**: Position in the loop where the change begins. Before this you see A. Starts at 0.25 of the picture size (0 to 1). Goes from 0 to 1.
-- **Takes**: Share of the loop the change lasts. Starts at 0.25 of the picture size (0 to 1). Goes from 0.005 to 1.
-- **Easing**: Choices: Even; Smooth; Slow start; Slow end. Starts as Smooth.
+- **Start**: Position in the loop where the change begins. Before this you see A. Starts at 0.25 of the picture size (0 to 1). Goes from 0 to 1.
+- **Duration**: Share of the loop the change lasts. Starts at 0.25 of the picture size (0 to 1). Goes from 0.005 to 1.
+- **Easing**: Choices: Even; Smooth; Ease in; Ease out. Starts as Smooth.
 - **Back to A**: After holding B, the change plays again in reverse. Off: B stays until the loop restarts with a jump back to A. A switch, on to start with.
 - **Hold B for** _(advanced)_: Starts at 0.15 of the picture size (0 to 1). Goes from 0 to 1.
+- **Red**: A switch, on to start with.
+- **Green**: A switch, on to start with.
+- **Blue**: A switch, on to start with.
+- **Alpha**: A switch, on to start with.
+- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
+- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
+- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
+- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
 - **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in

@@ -2,16 +2,16 @@ import { defineNode } from '../../define';
 import { sdfCombine, sdfJoin, sdfValue } from '../../lib/sdf-scene';
 
 /**
- * SDF Combine: joins the shapes on its input into one. Union adds them together, Subtract cuts every later shape out of the first one,
+ * SDF Boolean: joins the shapes on its input into one. Union adds them together, Subtract cuts every later shape out of the first one,
  * Intersect keeps only where all of them overlap. Smoothness blends the join (0 = hard edge); colours blend the same way.
  * The order of the wires matters for Subtract. The result is again an `sdf`, so it can be combined further.
  */
 export default defineNode({
   id: 'sdf-combine',
-  title: 'SDF Combine',
+  title: 'SDF Boolean',
   category: 'sdf',
   description: 'Joins shapes: Union adds them, Subtract cuts every later shape out of the first one, Intersect keeps only the overlap. Smoothness rounds the join and blends the colors.',
-  keywords: ['sdf', 'union', 'subtract', 'intersect', 'boolean', 'smooth union', 'merge', 'cut', 'blend', 'metaball', 'model'],
+  keywords: ['sdf', 'union', 'subtract', 'intersect', 'boolean', 'smooth union', 'merge', 'cut', 'blend', 'metaball', 'model', 'SDF Combine'],
   guide: {
     does: 'Joins 3D shapes into one: add them together, cut one out of another, or keep only where they overlap.',
     steps: [

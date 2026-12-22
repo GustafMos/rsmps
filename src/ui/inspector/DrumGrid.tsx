@@ -13,6 +13,7 @@ import {
   type DrumPattern,
   type DrumVoice,
 } from '../../engine/audio/drum-pattern';
+import { clockOf } from '../../engine/lib/clock';
 import { Icon } from '../components/Icon';
 import { NumberField } from '../components/NumberField';
 import { useApp, useEd } from '../store/context';
@@ -35,7 +36,7 @@ export function DrumGrid({ nodeId, keyName, value }: { nodeId: string; keyName: 
   const grid = useRef<HTMLDivElement>(null);
   const bpm = useEd((s) => Number(s.graph.nodes.find((n) => n.id === nodeId)?.params.bpm ?? 120));
   const sync = useEd((s) => String(s.graph.nodes.find((n) => n.id === nodeId)?.params.sync ?? 'tempo'));
-  const duration = useEd((s) => s.graph.project.duration);
+  const duration = useEd((s) => clockOf(s.graph.project).loopSeconds); // the master loop
   const write = (next: DrumPattern) => ed.setParam(nodeId, keyName, next);
 
   // highlight the step being played without any React render per frame

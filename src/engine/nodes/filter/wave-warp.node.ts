@@ -1,4 +1,5 @@
 import { defineNode } from '../../define';
+import { rateClock, rateTurns } from '../../lib/rate-clock';
 
 const EDGES = ['clamp', 'wrap', 'mirror'];
 
@@ -13,7 +14,7 @@ export default defineNode({
     steps: [
       'Wire a picture into Image.',
       'You can also wire a mask into Mask (optional).',
-      'Change Rows slide by, Wavelength and Wave drift in the panel until it looks right. Rows slide by: Each row is moved sideways by a sine of its height.',
+      'Change H amplitude, Wavelength and Wave drift in the panel until it looks right. H amplitude: Each row is moved sideways by a sine of its height.',
       'Use the Image output: wire it into the next effect, or into Output to see the result.',
     ],
     needs: [
@@ -26,12 +27,12 @@ export default defineNode({
   outputs: { image: { type: 'image', label: 'Image' } },
   maskable: true,
   params: {
-    waveX: { type: 'number', default: 12, min: 0, max: 300, softMax: 100, step: 0.5, unit: 'px', label: 'Rows slide by', group: 'Horizontal wave', hint: 'Each row is moved sideways by a sine of its height.' },
+    waveX: { type: 'number', default: 12, min: 0, max: 300, softMax: 100, step: 0.5, unit: 'px', label: 'H amplitude', aka: ['Rows slide by'], group: 'Horizontal wave', hint: 'Each row is moved sideways by a sine of its height.' },
     waveXLength: { type: 'number', default: 160, min: 4, max: 4000, softMax: 1000, step: 1, unit: 'px', label: 'Wavelength', group: 'Horizontal wave', visibleIf: (p) => (p.waveX as number) > 0 },
     waveXCycles: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Wave drift', group: 'Horizontal wave', hint: '0 = the wave stands still.', visibleIf: (p) => (p.waveX as number) > 0 },
-    waveY: { type: 'number', default: 0, min: 0, max: 300, softMax: 100, step: 0.5, unit: 'px', label: 'Columns slide by', group: 'Vertical wave' },
+    waveY: { type: 'number', default: 0, min: 0, max: 300, softMax: 100, step: 0.5, unit: 'px', label: 'V amplitude', aka: ['Columns slide by'], group: 'Vertical wave' },
     waveYLength: { type: 'number', default: 160, min: 4, max: 4000, softMax: 1000, step: 1, unit: 'px', label: 'Wavelength', group: 'Vertical wave', visibleIf: (p) => (p.waveY as number) > 0 },
-    waveYCycles: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Wave drift', hint: 'Waves per loop.', group: 'Vertical wave', visibleIf: (p) => (p.waveY as number) > 0 },
+    waveYCycles: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Wave drift', hint: 'Waves per loop or per second.', group: 'Vertical wave', visibleIf: (p) => (p.waveY as number) > 0 },
     noiseAmount: { type: 'number', default: 0, min: 0, max: 300, softMax: 100, step: 0.5, unit: 'px', label: 'Noise warp', group: 'Noise warp' },
     noiseScale: { type: 'number', default: 120, min: 4, max: 2000, softMax: 600, step: 1, unit: 'px', label: 'Feature size', group: 'Noise warp', visibleIf: (p) => (p.noiseAmount as number) > 0 },
     noiseEvolution: { advanced: true, type: 'number', default: 0, min: 0, max: 16, step: 0.1, label: 'Evolution per loop', group: 'Noise warp', hint: '0 = frozen warp.', visibleIf: (p) => (p.noiseAmount as number) > 0 },
@@ -40,12 +41,13 @@ export default defineNode({
     tearHeight: { advanced: true, type: 'number', default: 10, min: 1, max: 200, softMax: 60, step: 0.5, unit: 'px', label: 'Tear height', group: 'Tears', visibleIf: (p) => (p.tears as number) > 0 },
     seed: { advanced: true, type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Seed', group: 'Tears', visibleIf: (p) => (p.tears as number) > 0 || (p.noiseAmount as number) > 0 },
     edge: {
+      aka: ['Outside', 'Repeat the edge pixels', 'Wrap around'],
       type: 'enum',
       default: 'mirror',
-      label: 'Outside', hint: 'What happens outside the picture.',
+      label: 'Edge mode', hint: 'What happens outside the picture.',
       options: [
-        { value: 'clamp', label: 'Repeat the edge pixels' },
-        { value: 'wrap', label: 'Wrap around' },
+        { value: 'clamp', label: 'Clamp' },
+        { value: 'wrap', label: 'Tile' },
         { value: 'mirror', label: 'Mirror' },
       ],
     },
@@ -57,13 +59,14 @@ export default defineNode({
     if (p.waveX <= 0 && p.waveY <= 0 && p.noiseAmount <= 0 && p.tears <= 0) return { image: src };
     const moving = (p.waveX > 0 && p.waveXCycles !== 0) || (p.waveY > 0 && p.waveYCycles !== 0) || (p.noiseAmount > 0 && p.noiseEvolution > 0);
     const phase = moving ? ctx.time.phase : 0;
+    const turns = (key: 'waveXCycles' | 'waveYCycles') => (moving && p[key] !== 0 ? rateTurns(rateClock(ctx.time, p, key)) : 0);
     const image = ctx.gpu.pass({
       label: 'wave-warp',
       size: src,
       textures: { src },
       uniforms: {
-        wx: [p.waveX, p.waveXLength, p.waveXCycles * Math.PI * 2 * phase],
-        wy: [p.waveY, p.waveYLength, p.waveYCycles * Math.PI * 2 * phase],
+        wx: [p.waveX, p.waveXLength, turns('waveXCycles') * Math.PI * 2],
+        wy: [p.waveY, p.waveYLength, turns('waveYCycles') * Math.PI * 2],
         noise: [p.noiseAmount, p.noiseScale, p.noiseEvolution],
         nphase: p.noiseEvolution > 0 ? phase : 0,
         tears: p.tears,

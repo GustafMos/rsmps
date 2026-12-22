@@ -5,35 +5,46 @@ import { useSelector } from '../store/createStore';
 import { useAppSettings } from '../settings/prefs';
 import { watchStore } from '../watchdog';
 import { batchCount } from '../../engine/graph';
-import { CATEGORIES } from '../../engine/types';
+import { nodeColor } from '../lib/family';
 import { Icon } from '../components/Icon';
 import { MenuPopup, type MenuItem } from '../components/Menu';
 import { menuProps } from '../menus/menuRegistry';
+import { layerLabel } from '../../engine/lib/layers';
 import { missingCapabilities } from '../lib/requirements';
 import { trackPointer } from '../lib/drag';
+import { useOwnerWin } from '../lib/ownerDoc';
 import type { CameraValue } from '../../engine/types';
 import { isTap } from '../graph-touch/pure';
 import { inSdfScene } from '../../engine/sdf-scene-group';
 import { planTap, sdfPictureScene, sdfViewFallback } from '../lib/sdf-view';
 import { loadSdfView, pickShapeAt } from './sdfView';
 import { useApp, useEd, usePlayer } from '../store/context';
-import { resolveActiveOutput } from '../store/editor';
+import { resolveProgramOutput } from '../store/editor';
 import { safetyStore } from '../safety';
 import { getLive } from '../store/live';
 import { recordLabel, recorderForViewer, recorderSettings } from '../store/recorder';
 import { countdown, stopMotionForSelection } from '../store/stopMotion';
 import { ViewerFaders } from './ViewerFaders';
 import { PaintOverlay } from './PaintOverlay';
+import { PluginOverlays } from '../plugins/overlays';
 import { AiMaskOverlay } from './AiMaskOverlay';
 import { PerfOverlay, perfStore, setPerfPanel } from './PerfOverlay';
 import { SpeedPanel, setSpeedPanel, speedStore } from './SpeedPanel';
 import { PointsOverlay } from './PointsOverlay';
+import { WarpOverlay } from './WarpOverlay';
+import { MeshWarp3dOverlay } from './MeshWarp3dOverlay';
+import { EdgeBlendOverlay } from './EdgeBlendOverlay';
+import { ProjectionMapOverlay } from './ProjectionMapOverlay';
+import { ScreenWallOverlay } from './ScreenWallOverlay';
+import { ProjectorCameraOverlay } from './ProjectorCameraOverlay';
 import { XformGizmo } from './XformGizmo';
 import { ModelerObjectChip, ModelerOverlay } from './ModelerOverlay';
 import { useModelerMode } from './modelerUi';
 import { SculptOverlay } from './SculptOverlay';
 import { KeyOp2D } from './KeyOp2D';
 import { Handles2D, MoveThisButton } from './Handles2D';
+import { CropHandles, ViewCropButton } from './CropHandles';
+import { cropEditStore, cropSelection } from './cropView';
 import { InDock, ToolDockProvider } from './toolDock';
 import { isKind2D } from './box2d';
 import { WalkDriver } from './WalkDriver';
@@ -51,6 +62,7 @@ import { CompareBar, CompareOverlay, CompareStrip, useCompareMenus } from './Com
 import { useFoldLevel } from './useFoldLevel';
 import { viewerMore } from './viewerMore';
 import { useViewportClass } from '../responsive/viewport';
+import { PageView } from './PageView';
 import './viewer.css';
 
 type Bg = 'checker' | 'dark' | 'light';
@@ -60,7 +72,8 @@ export function Viewer() {
   const live = getLive({ io, ed });
   const outOpen = useSelector(live.output.store, (s) => s.open);
   const onAir = useSelector(live.stream.store, (s) => s.phase !== 'idle');
-  const programId = useEd((s) => resolveActiveOutput(s, io.registry));
+  const programId = useEd((s) => resolveProgramOutput(s, io.registry).id);
+  const ownWin = useOwnerWin(); // the window the picture is in: the main one, or the Viewer's pop-out
   const box = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const [dockEl, setDockEl] = useState<HTMLDivElement | null>(null); // the bar under the picture on a phone (toolDock.tsx)
@@ -77,6 +90,8 @@ export function Viewer() {
   const hintCounted = useRef(false);
   const [bg, setBg] = useState<Bg>('checker');
   const imageSize = usePlayer((s) => s.imageSize);
+  const shownLayers = usePlayer((s) => s.layers);
+  const [layerMenu, setLayerMenu] = useState<{ x: number; y: number } | null>(null);
   const gamePlaying = useGamePlaying();
   const fillScreen = useEd((s) => !!s.graph.project.fillScreen);
   const gamePlayRef = useRef(false);
@@ -107,7 +122,7 @@ export function Viewer() {
   orbitRef.current = { on: orbitOn && !goingOut, orbitable: orbitable && !goingOut };
   // the viewed node may be inside a group (its id is then a path: group/inner)
   const viewedNode = useEd((s) => (s.viewedNodeId ? (nodeAtPath(s.graph, s.viewedNodeId) ?? undefined) : undefined));
-  const canFull = !!viewedNode && !renderPaused;
+  const canFull = !!viewedNode && viewedNode.type !== 'page' && !renderPaused;
   const item = useEd((s) => s.item);
   const count = useEd((s) => batchCount(s.graph, ed.registry));
   const projW = useEd((s) => s.graph.project.width);
@@ -128,6 +143,8 @@ export function Viewer() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slowestId, rendering]);
   const viewedDef = viewedNode ? io.registry.get(viewedNode.type) : undefined;
+  // a Page node is shown as its web page (PageView), so the picture tools step aside
+  const pageId = viewedDef?.id === 'page' ? viewedId : null;
 
   const iw = imageSize?.width ?? projW;
   const ih = imageSize?.height ?? projH;
@@ -137,6 +154,8 @@ export function Viewer() {
   enlargeRef.current = viewerEnlarge;
   useEffect(() => applyRef.current(), [viewerEnlarge]);
   const applyRef = useRef<() => void>(() => undefined);
+
+  const overRef = useRef(false); // the mouse is over the picture (kept across renders: this effect re-subscribes on every one)
 
   const apply = useCallback(() => {
     const v = view.current;
@@ -160,8 +179,8 @@ export function Viewer() {
     const pct = Math.round(v.zoom * 100);
     setZoomPct((p) => (p === pct ? p : pct));
     // tell the player how big the picture really is on the screen: playback does not render finer than that
-    io.player.setViewerTarget({ cssWidth: iw * v.zoom, cssHeight: ih * v.zoom, dpr: window.devicePixelRatio || 1 });
-  }, [iw, ih, io]);
+    io.player.setViewerTarget({ cssWidth: iw * v.zoom, cssHeight: ih * v.zoom, dpr: ownWin.devicePixelRatio || 1 });
+  }, [iw, ih, io, ownWin]);
   applyRef.current = apply;
 
   useEffect(() => {
@@ -216,6 +235,7 @@ export function Viewer() {
   useEffect(() => {
     const el = box.current!;
     const wheel = (e: WheelEvent) => {
+      if ((e.target as Element).closest('[data-pageview]')) return; // the page scrolls itself
       e.preventDefault();
       // Orbit view: the wheel (and a pinch) moves the camera closer or away; Ctrl + wheel still zooms the picture itself
       if (orbitRef.current.on && orbitRef.current.orbitable && !e.ctrlKey) {
@@ -230,11 +250,10 @@ export function Viewer() {
 
   useEffect(() => {
     const el = box.current!;
-    let over = false;
-    const enter = () => (over = true);
-    const leave = () => (over = false);
+    const enter = () => (overRef.current = true);
+    const leave = () => (overRef.current = false);
     const key = (e: KeyboardEvent) => {
-      if (!over || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (!overRef.current || e.ctrlKey || e.metaKey || e.altKey) return;
       const t = e.target as HTMLElement;
       if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT') return;
       const r = el.getBoundingClientRect();
@@ -398,7 +417,7 @@ export function Viewer() {
   const err = rawErr && reqErr && viewedId && reqFor(viewedId) ? reqErr.explanation : rawErr;
   const otherErr = rawOther && reqErr && !rawErr ? ([rawOther[0], reqErr.explanation] as [string, string]) : rawOther;
   const nodeTitle = viewedNode ? nodeDisplayName(viewedNode, viewedDef, libraryAssetName(io.library)) : null;
-  const catColor = viewedDef ? CATEGORIES[viewedDef.category]?.color : undefined;
+  const catColor = viewedDef ? nodeColor(viewedDef) : undefined;
   const paint = useEd((s) => (s.selection.length === 1 ? s.graph.nodes.find((n) => n.id === s.selection[0] && n.type === 'paint-mask') : undefined));
   const aiMask = useEd((s) => (s.selection.length === 1 ? s.level.nodes.find((n) => n.id === s.selection[0] && n.type === 'ai-mask') : undefined));
   // any selected node with a `points` json param and a `closed` bool (or a `corners` choice) gets the on-viewer path editor (detected by shape)
@@ -409,6 +428,13 @@ export function Viewer() {
     const ps = d?.params as Record<string, { type: string }> | undefined;
     return n && ps?.points?.type === 'json' && (ps?.closed?.type === 'bool' || ps?.corners?.type === 'enum') && n.params.mode !== 'curves' ? n : undefined;
   });
+  // Corner Pin, Mesh Warp and Planar Track get their handles on the picture (WarpOverlay.tsx)
+  const warpNode = useEd((s) => (s.selection.length === 1 ? s.level.nodes.find((n) => n.id === s.selection[0] && (n.type === 'corner-pin' || n.type === 'mesh-warp' || n.type === 'planar-track') && !n.bypass) : undefined));
+  const warp3dNode = useEd((s) => (s.selection.length === 1 ? s.level.nodes.find((n) => n.id === s.selection[0] && n.type === 'mesh-warp-3d' && !n.bypass) : undefined));
+  const blendNode = useEd((s) => (s.selection.length === 1 ? s.level.nodes.find((n) => n.id === s.selection[0] && n.type === 'edge-blend' && !n.bypass) : undefined));
+  const pmapNode = useEd((s) => (s.selection.length === 1 ? s.level.nodes.find((n) => n.id === s.selection[0] && n.type === 'projection-map' && !n.bypass) : undefined));
+  const wallNode = useEd((s) => (s.selection.length === 1 ? s.level.nodes.find((n) => n.id === s.selection[0] && n.type === 'screen-wall' && !n.bypass) : undefined));
+  const projNode = useEd((s) => (s.selection.length === 1 ? s.level.nodes.find((n) => n.id === s.selection[0] && n.type === 'projector-camera' && !n.bypass) : undefined));
   // a node of the 3D family gets move / turn / size handles on the picture (which node: see gizmoTarget.ts)
   const gizmoId = useEd((s) => gizmoTarget(s.level, s.selection, s.viewedNodeId, s.path, io.registry, s.graph));
   const selectedOnly = useEd((s) => (s.selection.length === 1 ? s.selection[0] : null));
@@ -425,17 +451,26 @@ export function Viewer() {
   // a Transform, Shape or Text node gets a box with move / turn / size handles on the picture (Handles2D.tsx)
   const box2d = useEd((s) => (s.selection.length === 1 ? s.level.nodes.find((n) => n.id === s.selection[0] && isKind2D(n.type) && !n.bypass) : undefined));
   const box2dDef = box2d ? io.registry.get(box2d.type) : undefined;
+  // a selected Crop node gets a frame on the picture while it is the one shown (CropHandles.tsx); selected but not shown, a button to show it
+  const cropOff = useSelector(cropEditStore, (c) => c.off);
+  const cropSel = useEd((s) => {
+    const c = cropSelection(s.level, s.path, s.selection, s.viewedNodeId, cropOff);
+    return c ? `${c.id}|${c.fullId}|${c.state}` : '';
+  });
+  const [cropId, cropFull, cropState] = cropSel ? cropSel.split('|') : ['', '', ''];
+  const cropDef = cropId ? io.registry.get('crop') : undefined;
   // any other picture that is selected and has no Transform right after it is offered "Move this"
   const moveThis = useEd((s) => {
     if (s.selection.length !== 1) return null;
     const n = s.level.nodes.find((x) => x.id === s.selection[0]);
     const d = n && !n.bypass && !isKind2D(n.type) ? io.registry.get(n.type) : undefined;
+    if (n && (n.type === 'crop' || n.type === 'corner-pin' || n.type === 'mesh-warp' || n.type === 'mesh-warp-3d' || n.type === 'projection-map' || n.type === 'screen-wall' || n.type === 'edge-blend')) return null;
     if (!n || !d || d.category === 'output' || Object.values(d.outputs as Record<string, { type: string }>)[0]?.type !== 'image') return null;
     if (s.level.edges.some((e) => e.from.node === n.id && s.level.nodes.find((x) => x.id === e.to.node)?.type === 'transform')) return null;
     return n.id;
   });
   const walkingId = useWalkingId();
-  const showGizmo = !walkingId && !!gizmoId && !!gizmoDef && !!viewedNode && gizmoSeen.current === gizmoId;
+  const showGizmo = !walkingId && !projNode && !warp3dNode && !!gizmoId && !!gizmoDef && !!viewedNode && gizmoSeen.current === gizmoId;
   // The 3D Modeler has two ways of working, never both at once: shaping (points, edges, faces) or the usual handles for the whole object
   const modelerId = gizmoNode?.type === 'modeler-3d' && gizmoId && selectedOnly === gizmoId ? gizmoId : null;
   const modelerMode = useModelerMode(modelerId);
@@ -456,6 +491,8 @@ export function Viewer() {
     try { seen = !!localStorage.getItem('rsmps.ui.orbitHint'); if (!seen) localStorage.setItem('rsmps.ui.orbitHint', '1'); } catch { /* storage unavailable */ }
     if (!seen) ed.toast('Orbit view: hold the middle mouse button and drag to turn around, Shift + middle-drag to slide, wheel to zoom. On a phone: one finger turns, two fingers zoom and slide. The final picture keeps the scene camera.', 'info');
   }, [orbitOn, ed]);
+  // A Camera In only starts once Play is pressed: say so (and offer Play) instead of showing an empty frame or a "waiting" error
+  const camWaiting = !playing && hasNodes && viewedNode?.type === 'camera-in' && (!imageSize || /Waiting for the camera/.test(err ?? ''));
   const emptyMsg = !hasNodes
     ? 'The graph is empty. Add nodes with Shift+A in the graph below.'
     : !viewedNode
@@ -500,7 +537,7 @@ export function Viewer() {
       { label: 'Keep this look', disabled: !viewedNode, onClick: () => ed.keepPreviewLook(keepPct) },
     );
   }
-  if (level >= 4) moreItems.push({ label: 'Output window…', onClick: () => openOutput(Math.max(8, window.innerWidth - 300), 90) });
+  if (level >= 4) moreItems.push({ label: 'Output window…', onClick: () => openOutput(Math.max(8, ownWin.innerWidth - 300), 90) });
   if (level >= 5) moreItems.push(...cmp.foldItems);
   if (level >= 2 && count > 1) moreItems.push({ head: `Batch item ${item + 1} / ${count}` }, { label: 'Previous item', onClick: () => ed.setItem(item - 1) }, { label: 'Next item', onClick: () => ed.setItem(item + 1) });
   moreItems.push(...frameItems);
@@ -535,7 +572,20 @@ export function Viewer() {
                 ON AIR{viewedNode?.id === programId ? '' : ': Output'}
               </span>
             )}
-            {imageSize && <span className="rs-num">{imageSize.width}×{imageSize.height}</span>}
+            {!pageId && imageSize && <span className="rs-num">{imageSize.width}×{imageSize.height}</span>}
+            {!pageId && imageSize && shownLayers.length > 0 && (
+              <button
+                type="button"
+                className="rs-viewer__layers"
+                title="This picture carries extra layers. Tap to take one out as a picture with Pick Layer."
+                aria-haspopup="menu"
+                data-viewer-layers
+                onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setLayerMenu({ x: r.left, y: r.bottom + 2 }); }}
+              >
+                + {shownLayers.map(layerLabel).join(', ')}
+              </button>
+            )}
+            {!pageId && <>
             <span className="rs-num" title="Measured frames per second">{playing ? `${fps} fps` : 'paused'}</span>
             <span
               className="rs-num"
@@ -544,6 +594,7 @@ export function Viewer() {
             >
               <span className="rs-viewer__long">Preview </span>{previewPct}%
             </span>
+            </>}
             {fullRes === 'rendering' && <span className="rs-viewer__spin" role="status" aria-label="Rendering the full-resolution frame" title="Rendering the full-resolution frame…" />}
             {fullRes === 'shown' && <span className="rs-viewer__badge" title="This is the current frame rendered once at final quality. It stays until you change frame, graph or view, or press play.">Full res</span>}
           </>
@@ -560,7 +611,7 @@ export function Viewer() {
         </div>
       )}
 
-      {level < 5 && (
+      {level < 5 && !pageId && (
       <div className={`rs-viewer__look rs-viewer__chip${level >= 4 ? ' rs-viewer__look--icons' : ''}`} data-nodrag>
         <button
           className={`rs-btn rs-btn--ghost${fullRes !== 'off' ? ' is-on' : ''}`}
@@ -591,9 +642,9 @@ export function Viewer() {
       </div>
       )}
 
-      {!phone && (level < 5 || cmp.mode !== 'off') && <CompareBar compact={level >= 3} />}
-      {!phone && <FrameControl frame={level < 2} pix={level < 1} />}
-      {!phone && (
+      {!phone && !pageId && (level < 5 || cmp.mode !== 'off') && <CompareBar compact={level >= 3} />}
+      {!phone && !pageId && <FrameControl frame={level < 2} pix={level < 1} />}
+      {!phone && !pageId && (
       <div className="rs-viewer__tools rs-viewer__chip" data-nodrag>
         <button className={`rs-btn rs-btn--ghost rs-viewer__fitbtn${fit ? ' is-on' : ''}`} onClick={() => setFitMode(true)} title="Fit to window (F or 0)"><Icon name="fit" /> Fit</button>
         <button className={`rs-btn rs-viewer__actual${zoomPct === 100 && !fit ? ' is-on' : ''}`} onClick={oneToOne} title="Actual pixels, 100% (1)">100%</button>
@@ -618,6 +669,14 @@ export function Viewer() {
         )}
       </div>
       )}
+      {layerMenu && (
+        <MenuPopup
+          x={layerMenu.x}
+          y={layerMenu.y}
+          items={[{ head: 'Pick layer' }, ...shownLayers.map((l): MenuItem => ({ label: layerLabel(l), onClick: () => { if (ed.addPickLayerForView(l)) ed.toast(`Added a Pick Layer for ${layerLabel(l)}.`, 'ok'); } }))]}
+          onClose={() => setLayerMenu(null)}
+        />
+      )}
       {more && <MenuPopup x={more.x} y={more.y} items={moreItems} onClose={() => setMore(null)} />}
     </div>
     <div ref={box} className={`rs-viewer rs-viewer--${bg}`} onPointerDown={onPointerDown} onDoubleClick={() => setFitMode(true)} {...menuProps((e) => ((e.target as Element).closest('[data-sculpt], [data-nomenu]') ? null : viewerMenu))} data-menu-area="viewer">
@@ -626,6 +685,7 @@ export function Viewer() {
         <canvas ref={canvas} className="rs-viewer__canvas" style={{ width: iw, height: ih }} />
         <CompareOverlay stage={stage} box={box} />
       </div>
+      {pageId && <PageView nodeId={pageId} />}
       <PerfOverlay />
       <SpeedPanel />
       <ViewerFaders />
@@ -666,12 +726,20 @@ export function Viewer() {
           <div>{emptyMsg}</div>
         </div>
       )}
-      {!emptyMsg && !imageSize && !err && !otherErr && (
+      {!emptyMsg && camWaiting && (
+        <div className="rs-viewer__empty rs-viewer__empty--act" data-camera-wait>
+          <div>
+            <p>{phone ? 'Press Play to start the camera.' : 'Press Play (Space) to start the camera.'}</p>
+            <button className="rs-btn rs-btn--primary rs-viewer__start" onClick={() => io.player.play()}>Start camera</button>
+          </div>
+        </div>
+      )}
+      {!emptyMsg && !camWaiting && !pageId && !imageSize && !err && !otherErr && (
         <div className="rs-viewer__empty">
           <div>{viewedDef?.category === 'output' || !viewedDef ? 'Connect an image to see it here.' : 'This node has no image to show yet.'}</div>
         </div>
       )}
-      {(err || otherErr) && (
+      {(err || otherErr) && !(camWaiting && !otherErr) && (
         <div className="rs-viewer__error" role="alert" data-nodrag>
           <Icon name="warn" size={16} />
           <div>
@@ -681,13 +749,13 @@ export function Viewer() {
         </div>
       )}
 
-      {rendering && (
+      {rendering && !pageId && (
         <div className="rs-viewer__rendering rs-viewer__chip" role="status" data-nodrag onClick={() => setSpeedPanel(io, true)} title="Tap to see what is slow" style={{ cursor: 'pointer' }}>
           <span className="rs-ps__dot" /> Rendering…{slowest ? ` (${slowest})` : ''}
         </div>
       )}
       <Loupe active={loupe > 0 || zHeld} scale={loupe === 1 ? 1 : 2} box={box} stage={stage} />
-      {showHint && !gamePlaying && !modelerEdit && !orbitOn && !walkingId && (
+      {showHint && !pageId && !gamePlaying && !modelerEdit && !orbitOn && !walkingId && (
         <div className="rs-viewer__scaled rs-viewer__chip" role="status" data-nodrag>
           Preview is scaled down to {zoomPct}%: press <span className="rs-kbd">1</span> for actual pixels
           <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={() => { setHintOff(true); try { localStorage.setItem('rsmps.ui.zoomHint', '9'); } catch { /* ignore */ } }} title="Do not show again"><Icon name="close" size={12} /></button>
@@ -695,6 +763,13 @@ export function Viewer() {
       )}
       <CompareStrip />
       {pointsNode && <PointsOverlay key={pointsNode.id} nodeId={pointsNode.id} stage={stage} />}
+      {warpNode && !pointsNode && !paint && !aiMask && imageSize && <WarpOverlay key={warpNode.id} nodeId={warpNode.id} kind={warpNode.type as 'corner-pin' | 'mesh-warp' | 'planar-track'} stage={stage} width={iw} height={ih} />}
+      {warp3dNode && !pointsNode && !paint && !aiMask && imageSize && <MeshWarp3dOverlay key={warp3dNode.id} nodeId={warp3dNode.id} stage={stage} />}
+      {blendNode && !pointsNode && !paint && !aiMask && imageSize && <EdgeBlendOverlay key={blendNode.id} nodeId={blendNode.id} stage={stage} />}
+      {pmapNode && !pointsNode && !paint && !aiMask && imageSize && <ProjectionMapOverlay key={pmapNode.id} nodeId={pmapNode.id} stage={stage} width={iw} height={ih} />}
+      {wallNode && !pointsNode && !paint && !aiMask && imageSize && <ScreenWallOverlay key={wallNode.id} nodeId={wallNode.id} stage={stage} width={iw} height={ih} />}
+      {projNode && !pointsNode && !paint && !aiMask && imageSize && <ProjectorCameraOverlay key={projNode.id} nodeId={projNode.id} stage={stage} width={iw} height={ih} />}
+      {imageSize && <PluginOverlays stage={stage} width={iw} height={ih} />}
       {paint && <PaintOverlay nodeId={paint.id} stage={stage} />}
       {aiMask && <AiMaskOverlay key={aiMask.id} nodeId={aiMask.id} stage={stage} />}
       {sculptId && sculptDef && <SculptOverlay key={sculptId} nodeId={sculptId} def={sculptDef} stage={stage} width={iw} height={ih} />}
@@ -703,6 +778,8 @@ export function Viewer() {
       {showGizmo && gizmoId && gizmoDef && !paint && !pointsNode && !aiMask && !modelerEdit && !sculptId && <XformGizmo key={gizmoId} nodeId={gizmoId} def={gizmoDef} stage={stage} width={iw} height={ih} />}
       {box2d && box2dDef && !walkingId && !paint && !pointsNode && !aiMask && !sculptId && !modelerEdit && imageSize && <Handles2D key={`h2d:${box2d.id}`} nodeId={box2d.id} def={box2dDef} stage={stage} width={iw} height={ih} />}
       {moveThis && !showGizmo && !walkingId && !paint && !pointsNode && !aiMask && !sculptId && !modelerEdit && imageSize && <MoveThisButton key={`mv:${moveThis}`} nodeId={moveThis} />}
+      {cropId && cropDef && (cropState === 'edit' || cropState === 'off') && !walkingId && !paint && !pointsNode && !aiMask && !sculptId && !modelerEdit && imageSize && <CropHandles key={`crop:${cropFull}`} nodeId={cropId} fullId={cropFull} def={cropDef} editing={cropState === 'edit'} blocked={goingOut} stage={stage} width={iw} height={ih} />}
+      {cropId && cropState === 'notviewed' && !walkingId && !paint && !pointsNode && !aiMask && imageSize && <ViewCropButton key={`vc:${cropFull}`} nodeId={cropId} />}
       {keys2d && keys2dDef && !paint && !pointsNode && !aiMask && <KeyOp2D key={keys2d.id} nodeId={keys2d.id} def={keys2dDef} stage={stage} width={iw} height={ih} />}
       <WalkDriver />
       <GameDriver />

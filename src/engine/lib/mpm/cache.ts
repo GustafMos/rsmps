@@ -1,5 +1,5 @@
 /**
- * Simulate Materials: "Cache simulation". Same storage as Simulate Points (12 bytes a particle a frame, pieces of about 24 MB, played by
+ * Material Solver: "Cache simulation". Same storage as Simulate Points (12 bytes a particle a frame, pieces of about 24 MB, played by
  * showCachedFrame), so a long fall plays smoothly with no simulation. The node passes a function that builds the particles and settings
  * (the same one its live path uses), so the cache and the live run can never disagree about what is simulated.
  *

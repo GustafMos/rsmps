@@ -1,15 +1,16 @@
 import { defineNode } from '../../define';
 import { pullFrames } from '../../lib/fx-video';
 import type { ImageValue } from '../../types';
+import { liveDelayParam } from '../../lib/live-delay';
 
 const BLEND = ['max', 'add', 'behind'];
 
 export default defineNode({
   id: 'feedback-trail',
-  title: 'Warped Echo',
+  title: 'Feedback Warp',
   category: 'filter',
   description:
-    'Warped echoes: leaves a trail of fading copies behind the picture, each one moved, scaled, turned, recolored and softened a little more than the last. Works on moving footage (echoes come from earlier frames) or on a still image (echoes are copies of it). For plain unmoved echoes use Frame Echo; for endless recursion use Feedback.',
+    'Warped echoes: leaves a trail of fading copies behind the picture, each one moved, scaled, turned, recolored and softened a little more than the last. Works on moving footage (echoes come from earlier frames) or on a still image (echoes are copies of it). For plain unmoved echoes use Echo; for endless recursion use Feedback.',
   guide: {
     does: 'Warped echoes: leaves a trail of fading copies behind the picture, each one moved, scaled, turned, recolored and softened a little more than the last.',
     steps: [
@@ -23,7 +24,7 @@ export default defineNode({
     ],
     seeAlso: ['directional-blur', 'pixel-sort', 'datamosh'],
   },
-  keywords: ['echo', 'trail', 'feedback', 'ghost', 'streak', 'smear', 'afterimage', 'motion trail', 'tunnel', 'video feedback', 'repeat', 'echo trail'],
+  keywords: ['echo', 'trail', 'feedback', 'ghost', 'streak', 'smear', 'afterimage', 'motion trail', 'tunnel', 'video feedback', 'repeat', 'echo trail', 'Warped Echo'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   maskable: true,
@@ -38,7 +39,7 @@ export default defineNode({
       ],
     },
     echoes: { type: 'number', default: 8, min: 1, max: 48, softMax: 16, step: 1, integer: true, label: 'Echoes', group: 'Trail', hint: 'In "earlier frames" mode every echo re-renders the input once.' },
-    spacing: { type: 'number', default: 2, min: 1, max: 48, softMax: 12, step: 1, integer: true, label: 'Echo spacing', hint: 'In frames.', group: 'Trail', visibleIf: (p) => p.mode === 'time' },
+    spacing: { type: 'number', perFrame: 'count', default: 2, min: 1, max: 48, softMax: 12, step: 1, integer: true, label: 'Echo spacing', hint: 'In frames.', group: 'Trail', visibleIf: (p) => p.mode === 'time' },
     decay: { type: 'number', default: 0.75, min: 0, max: 1, step: 0.01, label: 'Fade per echo', group: 'Trail', hint: 'Each echo keeps this fraction of the previous one.' },
     blend: {
       type: 'enum',
@@ -61,6 +62,7 @@ export default defineNode({
     darken: { advanced: true, type: 'number', default: 0.12, min: 0, max: 0.6, step: 0.01, label: 'Darken per echo', group: 'Color', hint: 'Older echoes sink into the dark, for depth.' },
     desaturate: { advanced: true, type: 'number', default: 0, min: 0, max: 0.6, step: 0.01, label: 'Desaturate', hint: 'Per echo.', group: 'Color' },
     blurGrowth: { advanced: true, type: 'number', default: 0, min: 0, max: 20, softMax: 8, step: 0.1, unit: 'px', label: 'Blur growth', hint: 'Per echo.', group: 'Color' },
+    liveDelay: { ...liveDelayParam, visibleIf: (p) => p.mode === 'time' },
   },
   summary: (p) => `${p.echoes} echoes · ${p.mode === 'time' ? 'frames' : 'still'}`,
   async render(ctx) {
@@ -111,12 +113,12 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 }`;
     let acc: ImageValue = src;
     for (let k = 1; k <= p.echoes; k++) {
-      const frame = p.mode === 'time' ? await pullFrames(ctx as never, 'image', -k * Math.round(p.spacing)) : src;
+      const frame = p.mode === 'time' ? await pullFrames(ctx as never, 'image', -k * Math.round(p.spacing), p.liveDelay) : src;
       if (!frame) continue;
       acc = gpu.pass({
         label: `echo-${k}`,
         size: src,
-        format: k === p.echoes ? 'rgba8unorm' : 'rgba16float',
+        format: k === p.echoes ? undefined : 'rgba16float', // the last pass follows the project's picture format (8-bit unless High precision)
         textures: { acc, echo: frame },
         uniforms: {
           k,

@@ -1,4 +1,4 @@
-# Number
+# Value
 
 _Math & Utility_
 
@@ -24,6 +24,6 @@ Nothing goes in: this node makes its result by itself.
 
 ## Connect next
 
-- [Delay Number](delay-value.md)
-- [Random Number](random.md)
+- [Delay Value](delay-value.md)
+- [Random](random.md)
 - [Vector](vector.md)

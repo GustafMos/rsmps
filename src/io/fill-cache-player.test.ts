@@ -4,7 +4,7 @@
  * stops the filling for good, and waitForSpareTime resolves when the player is idle.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Registry } from '../engine/define';
+import { defineNode, Registry } from '../engine/define';
 import { Engine } from '../engine/engine';
 import { registerBuiltins } from '../engine/nodes';
 import { testGpu } from '../engine/testing';
@@ -29,7 +29,7 @@ afterAll(() => {
 
 const FRAMES = Number(process.env.FF ?? 12);
 
-async function setup(kind: 'noise' | 'points' | 'rain' | 'torus' | 'feedback' | 'sand' = 'noise') {
+async function setup(kind: 'noise' | 'still' | 'points' | 'rain' | 'torus' | 'feedback' | 'sand' = 'noise') {
   const gpu = await testGpu();
   const registry = new Registry();
   registerBuiltins(registry);
@@ -53,7 +53,7 @@ async function setup(kind: 'noise' | 'points' | 'rain' | 'torus' | 'feedback' | 
   const a =
     kind === 'points'
       ? addNode(createGraph('fill'), registry, 'simulate-points', { x: 0, y: 0 }, { born: 'start', amount: 100, maxPoints: 500, life: 50, speed: 3, size: 0.05 })
-      : addNode(createGraph('fill'), registry, 'noise', { x: 0, y: 0 }, {});
+      : addNode(createGraph('fill'), registry, 'noise', { x: 0, y: 0 }, { evolution: kind === 'still' ? 0 : 1 }); // moving, except 'still': a still picture is not filled
   const b = addNode(a.graph, registry, kind === 'points' ? 'draw-points' : 'image-out', { x: 0, y: 0 }, {});
   let graph = connect(b.graph, registry, { node: a.node.id, port: kind === 'points' ? 'points' : 'image' }, { node: b.node.id, port: kind === 'points' ? 'points' : 'image' });
   let out = b.node.id;
@@ -170,6 +170,32 @@ describe('Fill cache (real Player)', () => {
     expect(player.getState().cachedFrames.size).toBe(FRAMES);
     player.dispose();
   }, 60_000);
+
+  it('a still picture is not filled: one picture, nothing to cache', async () => {
+    const { player, evaluations } = await setup('still');
+    await sleep(400);
+    player.setFillCache(true);
+    expect(await until(() => player.getState().fillCache.state === 'done')).toBe(true);
+    const before = evaluations();
+    await sleep(1200);
+    const s = player.getState();
+    expect(s.fillCache.still).toBe(true);
+    expect(s.cachedFrames.size).toBe(FRAMES); // the bar is full: every frame is the same picture
+    expect(s.fillCache.cached).toBe(FRAMES);
+    expect(evaluations() - before).toBe(0); // nothing keeps rendering
+    await sleep(1500);
+    const s2 = player.getState();
+    expect(s2.fillCache.state).toBe('done');
+    expect(s2.fillCache.still).toBe(true);
+    expect(s2.cachedFrames.size).toBe(FRAMES);
+    // the picture starts moving: the verdict clears and filling works as before
+    const g = (player as unknown as { view: { graph: import('../engine/types').GraphDoc; node: string } }).view;
+    const noise = g.graph.nodes.find((n) => n.type === 'noise')!;
+    player.setView({ graph: { ...g.graph, nodes: g.graph.nodes.map((n) => (n.id === noise.id ? { ...n, params: { ...n.params, evolution: 1 } } : n)) }, node: g.node, item: 0, itemCount: 1 });
+    expect(await until(() => player.getState().fillCache.state === 'done' && !player.getState().fillCache.still)).toBe(true);
+    expect(player.getState().fillCache.cached).toBe(FRAMES);
+    player.dispose();
+  });
 
   it('fills every frame without moving the playhead, then plays from the cache at the finest size', async () => {
     const { player, evaluations } = await setup();
@@ -337,4 +363,64 @@ describe('Fill cache speed (paused)', () => {
       }
     }
   }, 240_000);
+});
+
+describe('Fill cache with a picture that sharpens over several asks (provisional)', () => {
+  it('a node that is provisional three times and then final is stored once, after the fourth ask', async () => {
+    const gpu = await testGpu();
+    const registry = new Registry();
+    registerBuiltins(registry);
+    const asks = new Map<number, number>();
+    let notesSeen = 0;
+    registry.register(
+      defineNode({
+        id: 'sharpens-test',
+        title: 'Sharpens (test)',
+        category: 'filter',
+        description: 'Test node: frame 5 is provisional three times, then final.',
+        inputs: { image: { type: 'image', required: true } },
+        outputs: { image: { type: 'image' } },
+        params: {},
+        render(ctx) {
+          const n = (asks.get(ctx.time.frame) ?? 0) + 1;
+          asks.set(ctx.time.frame, n);
+          if (ctx.time.frame === 5) {
+            if (n <= 3) ctx.provisional(`Sharpening ${n} of 4`);
+            else ctx.note('Done');
+            notesSeen++;
+          }
+          return { image: ctx.in.image! };
+        },
+      }),
+    );
+    const host: Host = { assetInfo: () => null, assetFrame: async () => null, signal: () => 0 };
+    const engine = new Engine(gpu, registry, host);
+    const gate = new EvalGate(engine);
+    const audio = { running: false, wasStarted: false, onStateChange: () => () => undefined, setAssets() {}, hasSignals: () => false, hasAudio: () => false, setGraph() {}, setTransport() {}, setVolume() {}, start: async () => undefined, stop() {}, meter: () => null };
+    const router = { exporting: false, fps: 24, flushHistory() {}, recordFrame() {}, onExportEnd: null };
+    const library = { version: 1, playing: false, assetAudio: async () => null };
+    const player = new PlayerImpl({ gpu, gate, registry, audio, library, router, phoneAudio: undefined } as never);
+    const target = gpu.device.createTexture({ size: [16, 16], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+    const inner = player as unknown as { canvas: unknown; ctx: unknown; cache: { has(f: number, p: number): boolean } };
+    inner.canvas = { width: 0, height: 0, style: {} };
+    inner.ctx = { getCurrentTexture: () => target, configure() {}, unconfigure() {} };
+    const a = addNode(createGraph('prov'), registry, 'noise', { x: 0, y: 0 }, {});
+    const b = addNode(a.graph, registry, 'sharpens-test', { x: 0, y: 0 }, {});
+    const c = addNode(b.graph, registry, 'image-out', { x: 0, y: 0 }, {});
+    let graph = connect(c.graph, registry, { node: a.node.id, port: 'image' }, { node: b.node.id, port: 'image' });
+    graph = connect(graph, registry, { node: b.node.id, port: 'image' }, { node: c.node.id, port: 'image' });
+    graph.project = { ...graph.project, width: 160, height: 90, fps: 24, duration: 8 / 24, loop: true };
+    player.setViewerTarget({ cssWidth: 80, cssHeight: 45, dpr: 1 });
+    player.setView({ graph, node: c.node.id, item: 0, itemCount: 1 });
+    await sleep(400);
+    player.setFillCache(true);
+    expect(await until(() => player.getState().fillCache.state === 'done', 40_000)).toBe(true);
+    expect(player.getState().cachedFrames.has(5)).toBe(true);
+    expect(player.getState().cachedFrames.size).toBe(8);
+    // frame 5 was asked four times (three provisional, one final), stored once: no other frame was asked for again
+    expect(asks.get(5)).toBe(4);
+    expect(notesSeen).toBe(4);
+    for (const [f, n] of asks) if (f !== 5) expect(n, `frame ${f}`).toBeLessThanOrEqual(2);
+    player.dispose();
+  }, 90_000);
 });

@@ -2,13 +2,13 @@ import { defineNode } from '../../define';
 import { sdfMod, sdfValue } from '../../lib/sdf-scene';
 import { SHAPE_TOOL_INPUTS, SHAPE_TOOL_OUTPUTS, shapeToolGuide, shapeToolOutputs, shapeToolSummary } from '../../lib/shape3d-tool';
 
-/** Round 3D: grows a Solid with soft edges. One job. */
+/** Bevel 3D: grows a Solid with soft edges. One job. */
 export default defineNode({
   id: 'round-3d',
-  title: 'Round 3D',
+  title: 'Bevel 3D',
   category: 'generate',
   description: 'Softens the sharp edges of a 3D shape (and makes it a little bigger). Wire the Solid of a 3D Object or 3D Boolean into it.',
-  keywords: ['3d', 'round', 'soften', 'smooth', 'bevel', 'inflate', 'solid', 'modifier'],
+  keywords: ['3d', 'round', 'soften', 'smooth', 'bevel', 'inflate', 'solid', 'modifier', 'Round 3D'],
   guide: shapeToolGuide('Softens the edges of a 3D shape. It also grows by the same amount.', ['Raise Rounding until the corners look as soft as you like.']),
   inputs: SHAPE_TOOL_INPUTS,
   outputs: SHAPE_TOOL_OUTPUTS,

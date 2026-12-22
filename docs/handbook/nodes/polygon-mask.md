@@ -1,4 +1,4 @@
-# Polygon Mask
+# Roto Shape
 
 _Curves & Paths_
 

@@ -17,7 +17,7 @@ Shows, swaps or repacks the red, green, blue, alpha and brightness channels of a
 
 ## Settings
 
-- **Operation**: Choices: Show one channel as gray; Swap color channels; Brightness to alpha; Alpha to gray image; Custom. Starts as Show one channel as gray.
+- **Operation**: Choices: Show channel; Swap color channels; Brightness to alpha; Alpha to gray image; Custom. Starts as Show channel.
 - **Channel**: Choices: Red; Green; Blue; Alpha; Brightness. Starts as Brightness.
 - **Order**: Choices: RGB; RBG; GRB; GBR; BRG; BGR. Starts as BGR.
 - **Invert alpha**: A switch, off to start with.
@@ -25,6 +25,14 @@ Shows, swaps or repacks the red, green, blue, alpha and brightness channels of a
 - **Green from**: Choices: Red; Green; Blue; Alpha; Brightness; Black; White. Starts as Green.
 - **Blue from**: Choices: Red; Green; Blue; Alpha; Brightness; Black; White. Starts as Blue.
 - **Alpha from**: Choices: Red; Green; Blue; Alpha; Brightness; Black; White. Starts as Alpha.
+- **Red**: A switch, on to start with.
+- **Green**: A switch, on to start with.
+- **Blue**: A switch, on to start with.
+- **Alpha**: A switch, on to start with.
+- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
+- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
+- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
+- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
 - **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in

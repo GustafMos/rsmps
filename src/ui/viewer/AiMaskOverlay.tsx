@@ -4,8 +4,8 @@ import { useApp, useEd, usePlayer } from '../store/context';
 import { AiMaskDownload, useAiMaskModel } from '../inspector/AiMaskPanel';
 
 /**
- * Tapping for the AI Mask node (the node's own viewer tool, like the Paint Mask brush). While the node is selected a tap on the picture
- * adds a point to its `points` param: Keep (green) or Remove (red) by the node's "Tap adds" setting, the other one with Alt or a right click;
+ * Tapping for the AI Mask node (the node's own viewer tool, like the Roto Paint brush). While the node is selected a tap on the picture
+ * adds a point to its `points` param: Keep (green) or Remove (red) by the node's "Include points" setting, the other one with Alt or a right click;
  * a tap on an existing dot deletes it. Every edit is one undo step. Dragging still pans the picture: only a quick tap counts.
  * Dots are drawn only while the node is selected (this component is only mounted then).
  */

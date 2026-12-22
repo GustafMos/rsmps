@@ -781,6 +781,14 @@ export function parseCube(text: string): CubeLut {
   return { kind, size: outSize, title, domainMin: dmin, domainMax: dmax, rgb };
 }
 
+/** Text of a 3D .cube file (red fastest, values clamped to 0..1), readable by `parseCube` and grading apps. `rgb` = size^3 triples. */
+export function writeCube(rgb: ArrayLike<number>, size: number, title: string): string {
+  const lines = [`TITLE "${title.replace(/["#\r\n]+/g, ' ').trim()}"`, `LUT_3D_SIZE ${size}`];
+  const v = (i: number) => clamp(rgb[i], 0, 1).toFixed(6);
+  for (let i = 0; i < size * size * size; i++) lines.push(`${v(i * 3)} ${v(i * 3 + 1)} ${v(i * 3 + 2)}`);
+  return lines.join('\n') + '\n';
+}
+
 /** Texture layout of a LUT: 3D = atlas of `size` slices side by side (x = r + b*size, y = g); 1D = one row. RGBA floats. */
 export function cubeTexture(lut: CubeLut): { data: Float32Array; width: number; height: number } {
   const n = lut.size;

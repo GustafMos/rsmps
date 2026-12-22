@@ -15,13 +15,18 @@ mkdirSync(stage, { recursive: true });
 
 // web build minus source maps (phone.html and its assets stay: the on-demand phone server serves them)
 cpSync(join(root, 'dist'), join(stage, 'web'), { recursive: true, filter: (p) => !p.endsWith('.map') });
+// the pages of the built-in relay (crowd-relay/scripts/build-phone.mjs, run by pack.mjs): served by the phone link server at /j/<room>, /w/<room>
+if (!existsSync(join(root, 'crowd-relay', 'public', 'crowd.html'))) throw new Error('crowd-relay/public is missing. Run node crowd-relay/scripts/build-phone.mjs first.');
+cpSync(join(root, 'crowd-relay', 'public'), join(stage, 'web', 'crowd'), { recursive: true });
 cpSync(join(root, 'desktop', 'main.mjs'), join(stage, 'main.mjs'));
 cpSync(join(root, 'desktop', 'backups.mjs'), join(stage, 'backups.mjs')); // imported by main.mjs
 cpSync(join(root, 'desktop', 'crash.mjs'), join(stage, 'crash.mjs'));
 cpSync(join(root, 'desktop', 'capture.mjs'), join(stage, 'capture.mjs')); // Screen Capture helpers, imported by main.mjs
+cpSync(join(root, 'desktop', 'displays.mjs'), join(stage, 'displays.mjs')); // Output window / Display helpers, imported by main.mjs
 cpSync(join(root, 'desktop', 'webpage.mjs'), join(stage, 'webpage.mjs')); // Web Page node helpers, imported by main.mjs
 cpSync(join(root, 'desktop', 'build', 'phone-server.mjs'), join(stage, 'phone-server.mjs'));
 cpSync(join(root, 'desktop', 'build', 'mcp-server.mjs'), join(stage, 'mcp-server.mjs')); // built-in MCP server for AI assistants (bundled)
+cpSync(join(root, 'desktop', 'build', 'manifold.wasm'), join(stage, 'manifold.wasm')); // recipe booleans, loaded by mcp-server.mjs
 cpSync(join(root, 'desktop', 'build', 'addons.mjs'), join(stage, 'addons.mjs')); // add-on manager, FFmpeg export and the splat-train pipeline (bundled)
 cpSync(join(root, 'desktop', 'build', 'updater.mjs'), join(stage, 'updater.mjs')); // self-update (electron-updater bundled in)
 cpSync(join(root, 'desktop', 'updater-support.mjs'), join(stage, 'updater-support.mjs')); // imported by main.mjs and updater.mjs

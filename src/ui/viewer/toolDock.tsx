@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type CSSPropert
 import { createPortal } from 'react-dom';
 
 /**
- * The bar under the picture on a phone. Tool rows (Move / Turn / Size, Orbit view, the "?" help) are drawn into it instead of over
+ * The bar under the picture on a phone. Tool rows (Move / Rotate / Scale, Orbit view, the "?" help) are drawn into it instead of over
  * the picture (docs/UI_RULES.md section 3); on desktop there is no dock and they stay at the top of the picture.
  */
 const DockContext = createContext<HTMLElement | null>(null);
@@ -27,6 +27,9 @@ export function useToolDock(): HTMLElement | null {
   const phone = useIsPhone();
   return phone ? dock : null;
 }
+
+/** The dock element itself on every layout, for an editor that also docks in a small desktop viewer (3D Modeler) */
+export const useDockElement = (): HTMLElement | null => useContext(DockContext);
 
 /** Draws `children` in the dock on a phone, in place everywhere else */
 export function InDock({ children }: { children: ReactNode }) {

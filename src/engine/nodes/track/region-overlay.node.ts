@@ -186,7 +186,6 @@ export default defineNode({
           size: img,
           textures: { regs, ...cs.textures },
           uniforms: shapeUniforms,
-          format: 'rgba8unorm',
           wgsl: cs.wgsl + /* wgsl */ `
 ${REGION_WGSL}
 fn regColor(i: i32, uv: vec2f) -> vec4f {

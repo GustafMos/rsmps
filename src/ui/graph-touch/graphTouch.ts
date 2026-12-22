@@ -11,7 +11,8 @@
  *  - Dragging a node, a wire or a frame toward the edge of the panel pans the view (the drag follows).
  */
 import { libraryAssetName, nodeDisplayName } from '../lib/nodeTitle';
-import { connectError } from '../../engine/graph';
+import { dropError } from '../lib/wireConvert';
+import { canConnect } from '../../engine/define';
 import { clearWireHints, setWireHints, showBundleSockets } from '../store/nodeView';
 import { visibleRects, wireHints } from '../lib/wireNear';
 import { GROUP_TYPE } from '../../engine/group';
@@ -31,7 +32,8 @@ export interface PendingWire {
 }
 
 /** The wire waiting for its second tap. Read by the chip. */
-export const wireStore = createStore<{ pending: PendingWire | null }>({ pending: null });
+/** `notice`: why the last tap did not fit, shown INSIDE the chip (a toast would cover its Cancel button), with an optional one-tap fix. */
+export const wireStore = createStore<{ pending: PendingWire | null; notice?: { text: string; action?: { label: string; run: () => void } } | null }>({ pending: null, notice: null });
 
 const SOCKET_MARKS = ['data-dim', 'data-ok', 'data-pending'] as const;
 
@@ -64,10 +66,10 @@ export function installGraphTouch(app: AppCtx, opts: GraphTouchOptions): () => v
     if (d.port === '+' || !d.node || !d.port) return 'Not a socket you can wire to';
     if (p.side === 'out') {
       if (d.dir !== 'in') return 'Tap an input socket';
-      return connectError(ed.state.level, reg, { node: p.node, port: p.port }, { node: d.node, port: d.port });
+      return dropError(ed.state.level, reg, { node: p.node, port: p.port }, { node: d.node, port: d.port });
     }
     if (d.dir !== 'out') return 'Tap an output socket';
-    return connectError(ed.state.level, reg, { node: d.node, port: d.port }, { node: p.node, port: p.port });
+    return dropError(ed.state.level, reg, { node: d.node, port: d.port }, { node: p.node, port: p.port });
   };
   const mark = (p: PendingWire) => {
     root.classList.add('is-tapwire');
@@ -79,7 +81,7 @@ export function installGraphTouch(app: AppCtx, opts: GraphTouchOptions): () => v
     }
   };
   const setPending = (p: PendingWire | null) => {
-    wireStore.set({ pending: p });
+    wireStore.set({ pending: p, notice: null });
     // a vector wire looking for an input: the nodes show their bundle sockets (one socket for an X / Y / Z group) so one can be tapped
     showBundleSockets(!!p && p.side === 'out' && (p.type === 'vector' || p.type === 'motion'));
     // outline the nodes on screen that can take the pending wire (a finger has no "coming close": tapping a node opens its picker)
@@ -117,7 +119,10 @@ export function installGraphTouch(app: AppCtx, opts: GraphTouchOptions): () => v
     if (el.dataset.dir === p.side) return setPending(describe(el)); // same kind of socket: start from this one instead
     const err = errorFor(p, el);
     if (err) {
-      ed.toast(err, 'error');
+      // another kind: say why, with the node that bridges the two when there is one
+      const [a, b] = p.side === 'out' ? [{ node: p.node, port: p.port }, { node: el.dataset.node!, port: el.dataset.port! }] : [{ node: el.dataset.node!, port: el.dataset.port! }, { node: p.node, port: p.port }];
+      const info = el.dataset.type && !canConnect(...((p.side === 'out' ? [p.type, el.dataset.type] : [el.dataset.type, p.type]) as [SocketType, SocketType])) ? ed.badWireInfo(a, b) : null;
+      wireStore.set({ pending: p, notice: info ?? { text: err } });
       return;
     }
     const slot = el.dataset.slot !== undefined ? Number(el.dataset.slot) : undefined;

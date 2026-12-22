@@ -1,6 +1,7 @@
 import { defineNode } from '../../define';
 import { describeError } from '../../lib/point-formula/parse';
 import { compileCached, formulaProblem, FORMULA_MAX_POINTS, runFormula } from '../../lib/point-formula';
+import { runFormulaOnGpu } from '../../lib/point-formula/wgsl';
 import { pointsOnCpu } from '../../lib/points-gpu';
 import { limitToPicked, onlySelectedNote, onlySelectedParams } from '../../lib/points-select';
 import type { PointsValue } from '../../types';
@@ -26,17 +27,17 @@ const plural = (n: number, w: string): string => `${n} ${w}${n === 1 ? '' : 's'}
 /** Runs a few short lines of your own on every point: move them, colour them, size them. */
 export default defineNode({
   id: 'point-formula',
-  title: 'Point Formula',
+  title: 'Point Expression',
   category: 'points',
   description: 'Type a few short lines that run for every point, like y = y + sin(x * 3) * 0.2, to move, colour or size them. Pick an example to start.',
-  keywords: ['formula', 'expression', 'math', 'script', 'code', 'wave', 'twist', 'colour', 'color', 'size', 'points', 'custom', 'equation', 'noise', 'random', 'rainbow'],
+  keywords: ['formula', 'expression', 'math', 'script', 'code', 'wave', 'twist', 'colour', 'color', 'size', 'points', 'custom', 'equation', 'noise', 'random', 'rainbow', 'Point Formula'],
   guide: {
     does: 'Runs your short lines for every point. Each line sets one value from a sum, for example  y = y + sin(x * 3) * 0.2  lifts each point by a wave.',
     steps: [
       'Wire any points into Points. They start to wave straight away. Open Examples to start from another one.',
       'Each line is  name = sum,  using + - * / ^, brackets and  a < b ? this : that.  Change x y z (place), r g b a (colour), size, nx ny nz (facing), age, or a new name of your own (a name starting with _ is a helper).',
       'Read index, count, time, frame, phase (0 to 1 round the loop), height01 width01 depth01, selected. Words: sin cos abs floor min max clamp mix smoothstep sqrt pow atan2 length dist, rand(id), noise(x, y, z) and more.',
-      'Use  phase * tau  in sin() for a perfect loop. A wrong line is named and the points pass through. Tick Only selected to use a Select Points pick. Up to about a million points.',
+      'Use  phase * tau  in sin() for a perfect loop. A wrong line is named and the points pass through. Tick Only selected to use a Group Points pick. Up to about a million points.',
     ],
     seeAlso: ['set-point-value', 'jitter-points', 'noise-move-points', 'select-points'],
   },
@@ -48,6 +49,8 @@ export default defineNode({
       kind: 'code',
       default: WAVE,
       examples: EXAMPLES,
+      chips: ['x', 'y', 'z', 'r', 'g', 'b', 'size', 'time', 'phase', 'height01', ' = ', ' + ', ' - ', ' * ', ' / ', '(', ')', ', ', 'sin(', 'cos(', 'mix(', 'clamp(', 'rand(id)', 'noise(', 'tau'],
+      editorTitle: 'Point Expression',
       problem: formulaProblem,
       label: 'Lines to run',
       hint: 'One line per step: name = sum. For example  y = y + sin(x * 3) * 0.2.  Open Examples to start from one. See How to use for every word.',
@@ -69,9 +72,13 @@ export default defineNode({
     const c = compileCached(String(ctx.params.formula ?? ''));
     // A formula that cannot be read, or too many points: the points go through as they are (the node face says why).
     if (!c.ok || !c.program.steps.length || raw.count > FORMULA_MAX_POINTS) return { points: raw };
-    const pv = await pointsOnCpu(ctx.gpu, raw);
     // Reading the clock makes the node follow time; a formula without time words stays cached across frames.
     const clock = c.program.usesTime ? { time: ctx.time.seconds, frame: ctx.time.frame, phase: ctx.time.phase } : { time: 0, frame: 0, phase: 0 };
+    // On the graphics card when it can be (big clouds and clouds already there), else on the processor.
+    const pick = ctx.params.onlySelected ? String(ctx.params.selectName).trim() : '';
+    const onCard = await runFormulaOnGpu(ctx.gpu, raw, String(ctx.params.formula ?? ''), c.program, clock, pick || null);
+    if (onCard) return { points: onCard };
+    const pv = await pointsOnCpu(ctx.gpu, raw);
     const out = runFormula(pv, c.program, clock);
     return { points: ctx.params.onlySelected ? limitToPicked(pv, out, String(ctx.params.selectName).trim()) : out };
   },

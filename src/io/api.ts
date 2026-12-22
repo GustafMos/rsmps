@@ -8,7 +8,7 @@ import type { AudioDevice, PcmAudio, RecordedTake, RecordingState } from '../eng
 import type { Registry } from '../engine/define';
 import type { CameraInfo } from './live';
 import type { PerfSnapshot } from './perf';
-import type { AssetInfo, CameraControls, GraphDoc, Host, LiveSource, ProcessLive, ProcessResult, Value } from '../engine/types';
+import type { AssetInfo, CameraControls, GraphDoc, Host, LayerName, LiveSource, ProcessLive, ProcessResult, Value } from '../engine/types';
 import type { PendingProcess, ProcessStatus } from '../engine/process';
 import type { BlankSheetOptions } from './print/blank';
 
@@ -17,6 +17,8 @@ export type FastCopyFormat = 'h264' | 'hap' | 'hap_q' | 'hap_alpha';
 
 /** The user's media. Implements the engine `Host`, persists files in IndexedDB so a reload keeps them. */
 export interface MediaLibrary extends Host {
+  /** Set by the UI at start-up: can this device make raytraced pictures (`Host.canRaytrace`)? Unset = yes. */
+  raytraceAllowed: (() => boolean) | null;
   /** A stored asset as it is held (info, file, image-sequence stills), for packing a game's media. Null when unknown. */
   assetRecord(assetId: string): { info: AssetInfo; blob: Blob; frames?: Blob[] } | null;
   /** Assets for the media panel. Working assets owned by a scan project are hidden unless `includeHidden`. */
@@ -78,6 +80,11 @@ export interface PlayerState {
   cachedFrames: ReadonlySet<number>;
   /** "Fill cache" switch and its progress (frames cached at the size playback replays at, of all frames). */
   fillCache: import('./fill-cache').FillCacheInfo;
+  /**
+   * True when the engine found nothing in the viewed picture that depends on time (every frame is the same picture). Cheap; does not
+   * need the Speed panel. The graph's wires use it: while it is false and playing, everything upstream of the view is "live".
+   */
+  viewStill?: boolean;
   /** Node id → error message from the last evaluation. */
   errors: ReadonlyMap<string, string>;
   /**
@@ -112,6 +119,8 @@ export interface PlayerState {
   memoryCap?: number;
   /** Actual size of the texture currently drawn (smaller than imageSize at a lowered proxy), or null. For diagnostics only. */
   renderedSize: { width: number; height: number } | null;
+  /** Names of the extra layers (depth, normal, matte, motion) the picture on show carries; absent or empty = none. A frame shown from the RAM cache has none. */
+  shownLayers?: LayerName[];
   /**
    * Audio status. `needed`: the graph has an audio output or sound-to-picture analysis taps, so the audio engine
    * must run. `running`: it has been started (needs a user gesture via enableAudio()) and the device is really playing it. `interrupted`: it was on, but the device paused it (phone call, other app, screen lock); a tap anywhere, or enableAudio(), turns it back on. `micNodes`: microphone nodes
@@ -150,6 +159,16 @@ export interface Player {
   setProgramFeed(on: boolean, who?: string, maxSide?: number): void;
   /** The program canvas while the feed is on (the same canvas whatever the viewer shows), else null. */
   programCanvas(): HTMLCanvasElement | null;
+  /**
+   * The same for one Output by id (its Display window): the Output is rendered into a canvas of its own with its own frame, counted by
+   * holder (`who`, default 'display'). When it is the active Output and the program feed is on, the picture is shared, not drawn twice.
+   * A feed whose Output is deleted stops by itself.
+   */
+  setNodeFeed(nodeId: string, on: boolean, who?: string, maxSide?: number, port?: string): void;
+  /** The steady canvas of an Output's feed while it is on, else null. `port`: a feed of that other output of the node (Screen Wall's `wall`), separate from the main one. */
+  nodeFeedCanvas(nodeId: string, port?: string): HTMLCanvasElement | null;
+  /** Draw a node feed again although nothing changed (a still picture must reach a viewer that connects later). */
+  refreshNodeFeed(nodeId: string, port?: string): void;
   play(): void;
   pause(): void;
   toggle(): void;
@@ -306,7 +325,7 @@ export interface TakeApi {
   /** The picture of a live source right now (the camera's video element...), or null when it has none. Never opens a source. */
   drawable(source: import('../engine/types').LiveSource): CanvasImageSource | null;
   /**
-   * Start remembering every live sound-to-picture value (Sound to Numbers and the like), one per frame at `fps`, from now. Call the
+   * Start remembering every live sound-to-picture value (Envelope Follower and the like), one per frame at `fps`, from now. Call the
    * returned function to stop; it gives the values (null when none were read: the sound was off, or nothing uses them).
    */
   captureSignals(fps: number): () => import('./signals').SignalCapture | null;
@@ -319,23 +338,45 @@ export interface Exporter {
   download(files: ExportedFile[]): void;
 }
 
+export type PluginStatus = 'running' | 'needs-key' | 'check-needed' | 'revoked' | 'error';
+
 export interface PluginInfo {
-  /** Stable id of the stored plugin file. */
+  /** Stable id of the stored plugin: the pack id for a `.rsmps-plugin` pack, a file hash for a single `.js` file. */
   id: string;
   fileName: string;
   /** Node ids the module registered. */
   nodeIds: string[];
   error?: string;
+  /** 1 = a single .js file of nodes, 2 = a `.rsmps-plugin` pack. */
+  format?: 1 | 2;
+  name?: string;
+  version?: string;
+  author?: string;
+  description?: string;
+  /** Marked official by its maker AND its licence product is on the app's allowlist (OFFICIAL_PRODUCTS). */
+  official?: boolean;
+  status?: PluginStatus;
+  /** Present for a pack that needs a licence key. The key itself is never in here. */
+  licence?: { buyUrl: string; email?: string; uses?: number; lastCheck?: number; message?: string };
+  /** What the pack added besides nodes (counts, for the list). */
+  adds?: { templates: number; pages: number; actions: number };
 }
 
-/** Loads plugin modules, registers their nodes and remembers them across reloads. */
+/** Loads plugin modules and packs, registers what they add and remembers them across reloads. */
 export interface PluginManager {
+  /** A single `.js` file (format 1) or a `.rsmps-plugin` pack (format 2). */
   install(file: File): Promise<PluginInfo>;
   remove(id: string): Promise<void>;
   list(): PluginInfo[];
   /** Re-register every stored plugin (call once at start-up, before loading a graph). */
   restore(): Promise<void>;
   subscribe(listener: () => void): () => void;
+  /** Check a licence key with the shop and, when it is good, keep it and start the pack. The key goes to the shop and nowhere else. */
+  enterKey(id: string, key: string): Promise<PluginInfo>;
+  /** Ask the shop again about a stored key (a pack that was switched off for being offline too long may start). */
+  recheck(id: string): Promise<PluginInfo | undefined>;
+  /** What packs need from the UI: React, the small component kit and the editor. Set once at start-up, before `restore`. */
+  setRuntime(runtime: import('./plugin-api').PluginRuntime): void;
 }
 
 /** Project persistence: the graph document itself (assets are referenced by id). */
@@ -475,6 +516,8 @@ export interface AudioApi {
   /** Returns an unsubscribe function. */
   onDevicesChanged(listener: () => void): () => void;
   sendNote(nodeId: string, note: number, velocity: number, on: boolean): void;
+  /** One loop of what the graph's Audio Outs play, as a WAV (null when nothing is wired). For the web page preview's player. */
+  renderLoop(graph: GraphDoc): Promise<Blob | null>;
 }
 
 /** The main-process half of Go live (desktop/addons/live.mjs) plus the sound mix to record. The recording itself is made by the UI. */
@@ -539,7 +582,7 @@ export interface DeviceApi {
   refreshCamera(source: LiveSource): boolean;
   /** A short plain-text log of what the cameras did lately (opens, errors, turns), to copy and send when a camera misbehaves. */
   cameraReport(): string;
-  /** Tell the page which Webcam is being looked at (its inspector is open), or null: under Role Automatic that camera is the main one. */
+  /** Tell the page which Camera In is being looked at (its inspector is open), or null: under Role Automatic that camera is the main one. */
   viewCamera(source: LiveSource | null): void;
   /** Open each camera briefly to learn what it reports (zoom range, largest picture, torch), so the camera names say more. */
   measureCameras(): Promise<{ ok: boolean; measured: number; message?: string }>;
@@ -886,7 +929,7 @@ export interface LiveRecordFinish {
 }
 
 /**
- * Record a live picture input (Webcam, Phone Camera, URL / Stream) into a video clip in the Media library. Picture only.
+ * Record a live picture input (Camera In, Phone Camera, Stream In) into a video clip in the Media library. Picture only.
  * One recording at a time. It ends by itself after 30 minutes or 1.5 GB (the clip is held in memory until then) and is still saved.
  */
 export interface LiveRecordApi {
@@ -933,13 +976,15 @@ export interface Io {
   phone: PhoneApi;
   /** Crowd Cameras: audience phones join a room by QR code and stream their camera (see crowd.ts). */
   crowd: import('./crowd').CrowdApi;
+  /** Screen Wall: screens join a room by QR and each shows its part of one picture (see wall.ts). */
+  wall: import('./wall').WallApi;
   /** Motion sensors of the device the app runs on (see device-sensors.ts). Absent on implementations without them. */
   sensors?: DeviceSensorsApi;
-  /** Record a live picture input into a clip in the Media library (the Record button on Webcam, Phone Camera and URL / Stream). */
+  /** Record a live picture input into a clip in the Media library (the Record button on Camera In, Phone Camera and Stream In). */
   liveRecorder: LiveRecordApi;
   /** Screen Capture: the kept captures of screens, windows and tabs (see screen-capture.ts). Absent on implementations without a browser. */
   screen?: import('./screen-capture').ScreenCaptures;
-  /** Web Page nodes (desktop app only; absent in the browser). See webpage.ts. */
+  /** Browser Source nodes (desktop app only; absent in the browser). See webpage.ts. */
   webpage?: import('./webpage').WebPages;
   /** The World AR view (WebXR on an Android phone; experimental). Absent on implementations without a browser. See world-ar/controller.ts. */
   worldAr?: import('./world-ar/controller').WorldArApi;
@@ -982,7 +1027,8 @@ export interface Io {
   /** Release everything that can be rebuilt (frame caches, engine cache, idle textures). The picture on screen stays. */
   freeMemory(): Promise<void>;
   /** Evaluate once, outside the player (thumbnails, node previews). */
-  evaluate(graph: GraphDoc, node: string, opts?: { port?: string; seconds?: number; item?: number; proxy?: number }): Promise<Value | null>;
+  /** `use` runs while the engine still holds the result (needed to read its pixels back). `canvas` renders at this frame size instead of the project's. */
+  evaluate(graph: GraphDoc, node: string, opts?: { port?: string; seconds?: number; item?: number; proxy?: number; quality?: 'preview' | 'final'; canvas?: { width: number; height: number }; use?: (value: Value | null) => Promise<void> }): Promise<Value | null>;
 }
 
 /** Implemented in src/io/index.ts. Throws a readable error when WebGPU is unavailable. */

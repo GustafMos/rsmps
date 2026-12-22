@@ -1,20 +1,21 @@
 import { defineNode } from '../../define';
+import { rateClock, rateTurns } from '../../lib/rate-clock';
 
 const MODE = { rg: 0, gradient: 1, normal: 2, flow: 3 } as const;
 const EDGE = { clamp: 0, mirror: 1, wrap: 2, transparent: 3 } as const;
 
 export default defineNode({
   id: 'displace-map',
-  title: 'Displace by Map',
+  title: 'Displace',
   category: 'filter',
   description:
-    'Warps one picture with another: the Map picture says where every pixel of the Image moves. Use Red and green for classic displacement maps (mid gray = no move), Brightness slope for refraction through a bump or glass (pixels are pushed along the slope of the map), a Normal map for lens and water looks, or an Optical Flow output to move pixels along the footage motion. Split the color channels for a prism edge, scroll the map for heat haze, and keep pixel art on its art grid. For warping with moving noise instead of a picture, use Noise Displace.',
+    'Warps one picture with another: the Map picture says where every pixel of the Image moves. Use Red and green for classic displacement maps (mid gray = no move), Brightness slope for refraction through a bump or glass (pixels are pushed along the slope of the map), a Normal map for lens and water looks, or an Optical Flow output to move pixels along the footage motion. Split the color channels for a prism edge, scroll the map for heat haze, and keep pixel art on its art grid. For warping with moving noise instead of a picture, use Turbulent Displace.',
   guide: {
     does: 'Warps one picture with another: the Map picture says where every pixel of the Image moves.',
     steps: [
       'Wire a picture into Image and a picture into Map.',
       'You can also wire a mask into Mask (optional).',
-      'Change Map means, Amount X and Amount Y in the panel until it looks right. Amount X: How far the strongest map value moves pixels sideways: content moves toward + (right).',
+      'Change Map type, Scale X and Scale Y in the panel until it looks right. Scale X: How far the strongest map value moves pixels sideways: content moves toward + (right).',
       'Use the Image output: wire it into the next effect, or into Output to see the result.',
     ],
     needs: [
@@ -23,7 +24,7 @@ export default defineNode({
     ],
     seeAlso: ['glass', 'displace', 'liquid-warp'],
   },
-  keywords: ['displacement map', 'warp', 'distort', 'distort by image', 'refraction', 'heat haze', 'glass', 'lens', 'prism', 'optical flow', 'flow', 'normal map', 'ripple', 'water', 'chromatic'],
+  keywords: ['displacement map', 'warp', 'distort', 'distort by image', 'refraction', 'heat haze', 'glass', 'lens', 'prism', 'optical flow', 'flow', 'normal map', 'ripple', 'water', 'chromatic', 'Displace by Map'],
   inputs: { image: { type: 'image', required: true, label: 'Image' }, map: { type: 'image', required: true, label: 'Map' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   maskable: true,
@@ -31,7 +32,8 @@ export default defineNode({
     mode: {
       type: 'enum',
       default: 'rg',
-      label: 'Map means',
+      label: 'Map type',
+      aka: ['Map means'],
       hint: 'Red and green: red moves pixels sideways, green up and down, mid gray stays. Brightness slope: pixels are pushed along the slope of the map, like looking through bumpy glass. Normal map: the tilt of each pixel of a normal map. Optical flow: the motion picture of an Optical Flow node.',
       options: [
         { value: 'rg', label: 'Red and green' },
@@ -40,8 +42,8 @@ export default defineNode({
         { value: 'flow', label: 'Optical flow' },
       ],
     },
-    amountX: { type: 'number', default: 20, min: -1000, max: 1000, softMax: 300, step: 0.5, unit: 'px', label: 'Amount X', hint: 'How far the strongest map value moves pixels sideways: content moves toward + (right).', visibleIf: (p) => p.mode !== 'flow' },
-    amountY: { type: 'number', default: 20, min: -1000, max: 1000, softMax: 300, step: 0.5, unit: 'px', label: 'Amount Y', hint: 'Content moves toward + (down).', visibleIf: (p) => p.mode !== 'flow' },
+    amountX: { type: 'number', default: 20, min: -1000, max: 1000, softMax: 300, step: 0.5, unit: 'px', label: 'Scale X', aka: ['Amount X'], hint: 'How far the strongest map value moves pixels sideways: content moves toward + (right).', visibleIf: (p) => p.mode !== 'flow' },
+    amountY: { type: 'number', default: 20, min: -1000, max: 1000, softMax: 300, step: 0.5, unit: 'px', label: 'Scale Y', aka: ['Amount Y'], hint: 'Content moves toward + (down).', visibleIf: (p) => p.mode !== 'flow' },
     smoothing: { type: 'number', default: 3, min: 0.5, max: 100, softMax: 30, step: 0.1, unit: 'px', label: 'Slope width', hint: 'How far apart the two samples are that measure the slope. Bigger = softer, wider refraction.', visibleIf: (p) => p.mode === 'gradient' },
     flowFrames: { advanced: true, type: 'number', default: 1, min: -16, max: 16, softMax: 8, step: 0.1, label: 'Flow frames', hint: 'How many frames of motion to move the pixels by. 1 = one frame forward along the flow, negative = backward.', visibleIf: (p) => p.mode === 'flow' },
     flipY: { advanced: true, type: 'bool', default: false, label: 'Flip normal Y', hint: 'For DirectX style normal maps (green points down).', visibleIf: (p) => p.mode === 'normal' },
@@ -61,7 +63,7 @@ export default defineNode({
     mapScale: { type: 'number', default: 1, min: 0.05, max: 20, softMax: 8, step: 0.01, label: 'Map scale', group: 'Map', hint: 'Zoom of the map. The map repeats when it is smaller than the picture.' },
     mapOffsetX: { advanced: true, type: 'number', default: 0, min: -1, max: 1, step: 0.005, unit: 'norm', label: 'Map offset X', group: 'Map' },
     mapOffsetY: { advanced: true, type: 'number', default: 0, min: -1, max: 1, step: 0.005, unit: 'norm', label: 'Map offset Y', group: 'Map' },
-    scrollX: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Map scroll X', group: 'Map', hint: 'The map slides sideways by this many whole map widths per loop, so it loops exactly. 0 = still.' },
+    scrollX: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Map scroll X', group: 'Map', hint: 'Map widths the map slides sideways: per loop (whole, so it loops exactly) or per second. 0 = still.' },
     scrollY: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Map scroll Y', group: 'Map' },
     snap: { advanced: true, type: 'bool', default: true, label: 'Snap to art pixels', group: 'Pixel art', hint: 'On an art-grid picture (Pixelate) every art pixel moves as a whole by whole art pixels, so pixel art stays crisp. Off = smooth warping of the enlarged picture.' },
   },
@@ -70,7 +72,7 @@ export default defineNode({
     const p = ctx.params;
     const image = ctx.in.image;
     const animated = p.scrollX !== 0 || p.scrollY !== 0;
-    const phase = animated ? ctx.time.phase : 0;
+    const turns = (key: 'scrollX' | 'scrollY') => (animated ? rateTurns(rateClock(ctx.time, p, key)) : 0);
     const cell = p.snap && image.cell && image.cell > 1.01 ? image.cell : 0;
     const out = ctx.gpu.pass({
       label: 'displace-map',
@@ -85,7 +87,7 @@ export default defineNode({
         chroma: p.chroma,
         edge: EDGE[p.edge as keyof typeof EDGE],
         mapScale: p.mapScale,
-        mapOffset: [p.mapOffsetX + p.scrollX * phase, p.mapOffsetY + p.scrollY * phase],
+        mapOffset: [p.mapOffsetX + turns('scrollX'), p.mapOffsetY + turns('scrollY')],
         cell,
       },
       wgsl: /* wgsl */ `

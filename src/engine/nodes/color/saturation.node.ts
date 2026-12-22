@@ -3,7 +3,7 @@ import { COLOR_WGSL } from '../../lib/color-wgsl';
 
 export default defineNode({
   id: 'saturation',
-  title: 'Saturation / Vibrance',
+  title: 'Saturation',
   category: 'color',
   description:
     'Changes color intensity without changing brightness. The default scales chroma in OKLab (hue and perceived lightness stay put, out-of-gamut colors lose chroma instead of clipping). Also linear-light luma-weighted and classic HSL modes, vibrance, and roll-off in shadows and highlights.',
@@ -20,9 +20,10 @@ export default defineNode({
     ],
     seeAlso: ['color-adjust', 'color-space', 'color-wheels'],
   },
-  keywords: ['grade', 'saturation', 'vibrance', 'desaturate', 'chroma', 'colourfulness', 'colorfulness', 'luminance preserving', 'oklab', 'oklch', 'hsl', 'muted', 'vivid', 'skin'],
+  keywords: ['grade', 'saturation', 'vibrance', 'desaturate', 'chroma', 'colourfulness', 'colorfulness', 'luminance preserving', 'oklab', 'oklch', 'hsl', 'muted', 'vivid', 'skin', 'Saturation / Vibrance'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
+  layers: 'keep',
   maskable: true,
   params: {
     mode: {
@@ -39,8 +40,8 @@ export default defineNode({
     saturation: { type: 'number', default: 1, min: 0, max: 4, softMax: 3, step: 0.01, label: 'Saturation', hint: '1 = unchanged, 0 = gray (luminance is kept in the first two methods).' },
     vibrance: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Vibrance', hint: 'Positive boosts muted colors more than already vivid ones. Negative tames the vivid ones first. Measured in OKLab chroma.', group: 'Vibrance' },
     protectSkin: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Protect skin tones', hint: 'Reduces positive vibrance on orange-red skin hues (a heuristic band around one OKLCh hue angle).', group: 'Vibrance' },
-    shadowRolloff: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Shadow roll-off', hint: 'Fades the saturation change out in the shadows (below about 40% OKLab lightness).', group: 'Roll-off' },
-    highlightRolloff: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Highlight roll-off', hint: 'Fades the saturation change out in the highlights (above about 60% OKLab lightness).', group: 'Roll-off' },
+    shadowRolloff: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Shadow rolloff', aka: ['Shadow roll-off'], hint: 'Fades the saturation change out in the shadows (below about 40% OKLab lightness).', group: 'Roll-off' },
+    highlightRolloff: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Highlight rolloff', aka: ['Highlight roll-off'], hint: 'Fades the saturation change out in the highlights (above about 60% OKLab lightness).', group: 'Roll-off' },
   },
   summary: (p) => `${p.mode} · ${p.saturation.toFixed(2)}${p.vibrance ? ` · vib ${p.vibrance.toFixed(2)}` : ''}`,
   render(ctx) {

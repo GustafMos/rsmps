@@ -1,6 +1,6 @@
 /**
  * Picture to sound plumbing (pure). The mirror of signals.ts: `Host.signal` carries numbers from the sound to the picture, here
- * `Host.publishPath` carries a drawing from the picture to the sound (Outlines to Sound).
+ * `Host.publishPath` carries a drawing from the picture to the sound (Outlines to Audio).
  *  - live: the latest drawing goes straight to the audio engine;
  *  - export: one drawing per video frame is remembered, and the sound is rendered from them afterwards (`lookup`), so the same
  *    graph always gives the same file.

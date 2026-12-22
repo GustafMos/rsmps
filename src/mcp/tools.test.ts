@@ -62,12 +62,17 @@ describe('looks', () => {
     expect(looks.find((l) => l.id === 'pixel-crt')?.needs).toMatch(/picture/);
   });
   it('gives a preset-based look as a spec that builds again', () => {
+    // presets start from a stand-in picture (so the look shows at once); footage looks still ask for media
     const look = getLook(ctx, { id: 'pixel-crt' });
     if ('error' in look) throw new Error(look.error);
-    expect(look.spec.nodes.some((n) => n.type === 'media-in')).toBe(true);
+    expect(look.spec.nodes.some((n) => n.type === 'media-in')).toBe(false);
+    expect(look.spec.nodes.some((n) => n.type === 'gradient')).toBe(true);
     const r = ok(buildGraph(ctx, look.spec));
-    expect(r.media_to_drop).toHaveLength(1);
+    expect(r.media_to_drop).toHaveLength(0);
     expect(r.link.startsWith('https://example.test/app/#g=')).toBe(true);
+    const footage = getLook(ctx, { id: 'regions-different-effects' });
+    if ('error' in footage) throw new Error(footage.error);
+    expect(ok(buildGraph(ctx, footage.spec)).media_to_drop.length).toBeGreaterThan(0);
   });
   it('rebuilds every look without errors', () => {
     for (const l of listLooks(ctx).looks) {
@@ -155,6 +160,26 @@ describe('build_graph', () => {
   it('warns about nodes that feed nothing', () => {
     const r = ok(buildGraph(ctx, { nodes: [...VHS.nodes, { id: 'spare', type: 'grain' }], wires: [...VHS.wires, 'clip.image -> spare.image'] }));
     expect(r.warnings.join('\n')).toMatch(/"spare" does not feed any Output/);
+  });
+});
+
+describe('Screen Wall touches go round', () => {
+  const nodes = [
+    { id: 'pic', type: 'noise' },
+    { id: 'touch', type: 'screen-touch' },
+    { id: 'ring', type: 'shape' },
+    { id: 'over', type: 'stack' },
+    { id: 'wall', type: 'screen-wall' },
+    { id: 'out', type: 'image-out' },
+  ];
+  const wires = ['pic.image -> over.images', 'ring.image -> over.images', 'touch.position -> ring.@xyz', 'over.image -> wall.image', 'wall.image -> out.image', 'wall.touches -> touch.touches'];
+  it('accepts the loop through Touches', () => {
+    expect(ok(buildGraph(ctx, { name: 'Touch', nodes, wires })).graph.edges).toHaveLength(wires.length);
+  });
+  it('still refuses the loop through the picture', () => {
+    const r = buildGraph(ctx, { name: 'Touch', nodes, wires: [...wires, 'wall.image -> touch.picture'] });
+    expect(r.ok).toBe(false);
+    expect(r.ok ? '' : r.errors.join()).toMatch(/loop/);
   });
 });
 
@@ -284,5 +309,31 @@ describe('handbook tool', () => {
     expect((handbookTool(ctx, {}) as { text: string }).text).toMatch(/Node handbook/);
     expect((handbookTool(ctx, { query: 'glow' }) as { text: string }).text).toMatch(/node\/bloom/);
     expect(handbookTool(ctx, { page: 'zzzz-nothing' })).toHaveProperty('error');
+  });
+});
+
+describe('check_model tool and recipes', () => {
+  it('measures recipe parts and gives a PNG when asked', async () => {
+    const { checkModelTool, CHECK_MODEL_DESCRIPTION } = await import('./model-tool');
+    const r = await checkModelTool({ parts: { lens: 'slab (ellipse 48 40) 2', ring: 'slab (ellipse 54 46) 4 | cut (slab (ellipse 50 42) 8)' }, gaps: [['lens', 'ring']], preview: 'iso', size: 96 });
+    expect(r.ok).toBe(true);
+    expect(r.text).toMatch(/^lens \(blue\): 48x40x2 .*\nring \(orange\): .*\nlens~ring: gap \d/);
+    expect([...r.png!.slice(1, 4)]).toEqual([80, 78, 71]);
+    expect(CHECK_MODEL_DESCRIPTION.length / 4).toBeLessThan(130);
+  });
+  it('serves the language through the handbook', async () => {
+    const { handbookTool } = await import('./handbook-tool');
+    expect((handbookTool(ctx, { page: 'recipe' }) as { text: string }).text).toMatch(/^MODEL RECIPE/);
+  });
+  it('build_graph takes a recipe on 3D Modeler nodes wired into a 3D Scene', () => {
+    const part = (id: string, recipe: string) => ({ id, type: 'modeler-3d', params: { startShape: 'recipe', recipe, rotX: 0, rotY: 0, objectScale: 1 } });
+    const r = buildGraph(ctx, {
+      name: 'Glasses',
+      nodes: [part('frame', 'slab (rrect 3 1 0.3) 0.1'), part('lens', 'slab (ellipse 1 0.8) 0.05'), { id: 'glass', type: 'material' }, { id: 'scene', type: 'scene-3d' }, { id: 'out', type: 'image-out' }],
+      wires: ['glass.material -> lens.material', 'frame.model -> scene.models', 'lens.model -> scene.models', 'scene.image -> out.image'],
+    });
+    const made = ok(r);
+    const lens = made.graph.nodes.find((n) => n.params.recipe === 'slab (ellipse 1 0.8) 0.05')!;
+    expect(lens.params.startShape).toBe('recipe');
   });
 });

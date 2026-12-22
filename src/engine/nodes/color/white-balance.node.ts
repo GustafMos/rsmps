@@ -33,15 +33,17 @@ export default defineNode({
   cpu: true,
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
+  layers: 'keep',
   maskable: true,
   params: {
     mode: {
+      aka: ['Pick a neutral color'],
       type: 'enum',
       default: 'temperature',
       label: 'Mode',
       options: [
         { value: 'temperature', label: 'Temperature and tint' },
-        { value: 'neutral', label: 'Pick a neutral color' },
+        { value: 'neutral', label: 'Pick neutral' },
         { value: 'auto', label: 'Automatic' },
       ],
       hint: 'All maths runs in LINEAR light (sRGB curve removed, Rec.709 primaries, D65 white).',

@@ -44,6 +44,6 @@ Sculpt a 3D Model like digital clay: push, pull, inflate, smooth and pinch it by
 ## Connect next
 
 - [Smooth 3D](smooth-3d.md)
-- [Lumpy 3D](lumpy-3d.md)
+- [Noise Deform 3D](lumpy-3d.md)
 - [3D Modeler](modeler-3d.md)
 - [3D Object](object-3d.md)

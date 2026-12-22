@@ -1,12 +1,13 @@
+import { DEPTH_WGSL } from './depth';
 import { gridFor, occupancy, signedField } from './gen-sdf2d';
 import { analyseSubject, subjectScore, SUBJECT_DEFAULTS, type SubjectAnalysis } from './mask-subject-gpu';
 import { asImage, fitTo } from './mask-util';
 import type { ImageValue, MaskValue, NodeGpu, ParamSchema } from '../types';
 
 /**
- * Depth from Picture: an instant, no-download GUESS of how far away every part of a picture is, built from cheap visual cues.
+ * Depth from Image: an instant, no-download GUESS of how far away every part of a picture is, built from cheap visual cues.
  * Output convention (lib/depth.ts): white = near, black = far, r = g = b in 0..1, rgba16float. Not a measurement: a layered
- * depth that makes Picture to Splats / Lens Blur / Depth Slice / Image to 3D relief look plausible. An AI depth model, when added, plugs
+ * depth that makes Image to Splats / Defocus / Depth Slice / Image to 3D relief look plausible. An AI depth model, when added, plugs
  * into the same sockets.
  *
  * Pipeline, all on the GPU at a reduced "work" size (quarter / half / full of the picture):
@@ -339,7 +340,7 @@ async function measureLevels(gpu: NodeGpu, ds: ImageValue): Promise<[number, num
   return [lo, hi];
 }
 
-/** The parameter schema of Depth from Picture, shared with AI Depth (whose stand-in is this same estimate with these defaults). */
+/** The parameter schema of Depth from Image, shared with AI Depth (whose stand-in is this same estimate with these defaults). */
 export const DEPTH_PARAMS = {
     preset: {
       type: 'enum',
@@ -392,7 +393,7 @@ export const DEPTH_PARAMS = {
     nearLevel: { advanced: true, type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Near level', group: 'Output', hint: 'Output value of the nearest depth. Move both levels toward each other for a shallower scene.' },
     farLevel: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Far level', group: 'Output', hint: 'Output value of the farthest depth.' },
     invert: { type: 'bool', default: false, label: 'Invert', group: 'Output', hint: 'Black = near.' },
-    paint: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Paint strength', group: 'Corrections', hint: 'Paint a Paint Mask and wire it to Nearer paint (white pulls nearer) or Farther paint (white pushes farther). The brush softness of the Paint Mask is the falloff. Applied last.' },
+    paint: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Paint strength', group: 'Corrections', hint: 'Paint a Roto Paint and wire it to Nearer paint (white pulls nearer) or Farther paint (white pushes farther). The brush softness of the Roto Paint is the falloff. Applied last.' },
     stabilize: { advanced: true, type: 'bool', default: false, label: 'Stabilize', group: 'Video', hint: 'Stretches the depth to the full range using a range measured once at the moment below, so it never flickers. Off = fixed ranges (also flicker-free).' },
     analysisAt: { advanced: true, type: 'number', default: 0, min: 0, max: 3600, softMax: 60, step: 0.05, unit: 's', label: 'Analyze at', group: 'Video', hint: 'Moment used for the frozen measurements (Stabilize, and the automatic subject colors on moving pictures).' },
 } satisfies ParamSchema;
@@ -421,6 +422,31 @@ export interface DepthHeuristicCtx {
  * A depth map as a MASK (coverage = nearness: white = near), so it can go straight into any mask input: limit an effect to the
  * foreground, fade it with distance. Mask Invert selects the background; Mask Levels narrows it to a band of depth.
  */
+/** Depth Remap's pass, shared with 3D Scene's depth layer: 3D distance (r = units, a = hit) to a depth map (white = near, no hit = black) when `toPicture`, or back. */
+export function depthConvertPass(gpu: NodeGpu, src: ImageValue, toPicture: boolean, near: number, far: number, invert: boolean): ImageValue {
+  return gpu.pass({
+    label: 'depth-convert',
+    size: src,
+    format: 'rgba16float',
+    textures: { src },
+    uniforms: { toPicture, near, far, inv: invert },
+    wgsl: /* wgsl */ `${DEPTH_WGSL}
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let c = textureSampleLevel(src, smpNearest, uv, 0.0);
+  if (u.toPicture > 0.5) {
+    // misses (alpha 0) are infinitely far
+    var d = select(0.0, dp_sceneToPicture(c.r, u.near, u.far), c.a > 0.5);
+    if (u.inv > 0.5) { d = 1.0 - d; }
+    return vec4f(d, d, d, 1.0);
+  }
+  var d = luma(c.rgb / max(c.a, 0.004));
+  if (u.inv > 0.5) { d = 1.0 - d; }
+  let z = dp_pictureToScene(d, u.near, u.far);
+  return vec4f(z, z, z, 1.0);
+}`,
+  });
+}
+
 export function depthMaskPass(gpu: NodeGpu, depth: ImageValue): MaskValue {
   return gpu.passMask({
     label: 'depth mask',
@@ -454,7 +480,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       });
 }
 
-/** The whole Depth from Picture render: a depth picture (white = near) and, when wanted, the colour preview. */
+/** The whole Depth from Image render: a depth picture (white = near) and, when wanted, the colour preview. */
 export async function renderDepthHeuristic(ctx: DepthHeuristicCtx, params: DepthHeuristicParams): Promise<{ depth: ImageValue; preview: ImageValue | null; mask: MaskValue | null }> {
     const { gpu } = ctx;
     const src = ctx.in.image;

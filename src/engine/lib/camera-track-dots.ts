@@ -1,5 +1,5 @@
 /**
- * The dots Track Camera draws over the footage, as a small grid the shader can look up: every dot is put in the cell of the picture it falls in
+ * The dots Camera Tracker draws over the footage, as a small grid the shader can look up: every dot is put in the cell of the picture it falls in
  * (cell side >= the dot's reach), so a pixel only looks at the 3x3 cells around it instead of at every dot. Pure; tested in camera-track.test.ts.
  */
 export const DOT_SLOTS = 4;

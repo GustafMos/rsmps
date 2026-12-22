@@ -2,7 +2,7 @@
  * Kernel shared by the live audio sources (Microphone, Phone Camera): input gain, optional noise gate, and two outputs:
  * `audio` (always carries the source: `monitor` only decides whether the host also plays it on the speakers, see
  * `AudioKernel.liveInput`) and `tap` (the same signal, kept for older projects: wire it to Audio to MIDI,
- * Sound to Numbers or a Timeline's record input). The host provides the signal as `io.live.mic` (silence offline).
+ * Envelope Follower or a Timeline's record input). The host provides the signal as `io.live.mic` (silence offline).
  * Params it reads: gain (dB), monitor, gate, gateThreshold (dB).
  */
 import { dbToLin, onePoleCoef } from './dsp';
@@ -26,7 +26,7 @@ export const liveInputKernel = defineAudio({
     const g0 = st.g;
     const thr = dbToLin(io.params.gateThreshold);
     const gate = io.params.gate as boolean;
-    // `tap` exists only on the nodes that have that output (Webcam, Phone Camera); Screen Capture and Web Page have just `audio`
+    // `tap` exists only on the nodes that have that output (Camera In, Phone Camera); Screen Capture and Browser Source have just `audio`
     const tap = io.out.tap as [Float32Array, Float32Array] | undefined;
     const [ol, or] = io.out.audio;
     for (let i = 0; i < n; i++) {

@@ -1,6 +1,6 @@
 import { defineNode } from '../../define';
 import { DETECT_PARAMS } from '../../lib/track-core';
-import { regionsFromStrength } from '../../lib/track-detect';
+import { regionsFromStrengthLive } from '../../lib/track-detect';
 import { gaussianBlur } from '../filter/blur.node';
 
 const MODES = [
@@ -11,11 +11,11 @@ const MODES = [
 
 export default defineNode({
   id: 'detect-blobs',
-  title: 'Detect Blobs',
+  title: 'Blob Tracker',
   category: 'track',
   description:
     'Finds bright, dark or vividly colored spots (stars, lights, highlights, shadows) and outputs them as regions. Wire the regions into Region Overlay to draw boxes on them, or Regions To Mask to apply any effect only there.',
-  keywords: ['detect', 'stars', 'lights', 'highlights', 'spots', 'bright', 'threshold', 'find', 'objects'],
+  keywords: ['detect', 'stars', 'lights', 'highlights', 'spots', 'bright', 'threshold', 'find', 'objects', 'Detect Blobs'],
   cpu: true,
   guide: {
     does: 'Finds bright, dark or very colorful spots in the picture and gives you their boxes (regions).',
@@ -60,7 +60,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   return vec4f(s, s, s, 1.0);
 }`,
     });
-    const items = await regionsFromStrength(ctx.gpu, mask, p, p.label);
+    const items = await regionsFromStrengthLive(ctx.gpu, mask, p, p.label, { path: `${ctx.path}#${ctx.item.index}`, seconds: ctx.time.seconds, exact: ctx.quality === 'final' || !ctx.inputIsLive('image'), inputSignature: ctx.inputSignature('image', { ignoreLiveTick: true }) });
     return { regions: { kind: 'regions', items }, mask };
   },
 });

@@ -29,5 +29,5 @@ Calculate with vectors (three numbers on one wire): add, subtract, scale, mix, n
 ## Connect next
 
 - [Math](math.md)
-- [Remap Range](remap.md)
+- [Remap](remap.md)
 - [Combine XYZ](combine-xyz.md)

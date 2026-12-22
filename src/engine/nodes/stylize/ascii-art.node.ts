@@ -5,6 +5,7 @@ import { paletteTexture } from '../../lib/fx-util';
 import { snapNote, wholeCycles } from '../../lib/loop-snap';
 import type { Host, ImageValue, NodeGpu } from '../../types';
 import { gaussianBlur } from '../filter/blur.node';
+import { isPerSecond, rateClock } from '../../lib/rate-clock';
 
 const MAX_GLYPHS = 256;
 const HOST_W = 8;
@@ -104,15 +105,17 @@ export function asciiMotionSpeed(speed: number, loop: boolean): number {
 }
 
 function motionSummary(p: { motion: string; speed: number; direction: string }, clock?: { loop: boolean }): string {
-  const eff = asciiMotionSpeed(p.speed, !!clock?.loop);
+  const loop = !!clock?.loop && !isPerSecond(p, 'speed');
+  const eff = asciiMotionSpeed(p.speed, loop);
   const f = (n: number) => String(Math.round(n * 100) / 100);
-  const note = clock?.loop ? snapNote('speed', p.speed, eff) : '';
+  const note = loop ? snapNote('speed', p.speed, eff) : '';
+  const per = isPerSecond(p, 'speed') ? '/s' : '/loop';
   const what =
-    p.motion === 'rain' ? `rain · falling ${f(eff)}/loop`
-    : p.motion === 'scroll' ? `scroll ${p.direction} · ${f(eff)} screens/loop`
-    : p.motion === 'type' ? `typing on · ${f(eff)}/loop`
-    : p.motion === 'shuffle' ? `shuffle · decoding ${f(eff)}/loop`
-    : `wave ${p.direction} · ${f(eff)}/loop`;
+    p.motion === 'rain' ? `rain · falling ${f(eff)}${per}`
+    : p.motion === 'scroll' ? `scroll ${p.direction} · ${f(eff)} screens${per}`
+    : p.motion === 'type' ? `typing on · ${f(eff)}${per}`
+    : p.motion === 'shuffle' ? `shuffle · decoding ${f(eff)}${per}`
+    : `wave ${p.direction} · ${f(eff)}${per}`;
   return note ? `${what} (${note})` : what;
 }
 
@@ -489,13 +492,15 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     const kind = MOTIONS.indexOf(p.motion as (typeof MOTIONS)[number]);
     const moving = kind > 0;
     const time = moving ? ctx.time : null;
-    const loopOn = !!time?.loop;
-    const speed = moving ? asciiMotionSpeed(p.speed, loopOn) : 0;
-    const tp = time ? (loopOn ? time.phase : time.seconds / Math.max(1e-6, time.duration)) : 0;
+    // per second the motion (and what changes with it) runs on: nothing is rounded to the loop
+    const c = time ? rateClock(time, p, 'speed') : null;
+    const loopOn = !!c?.loop;
+    const speed = c ? asciiMotionSpeed(c.cycles, loopOn) : 0;
+    const tp = time ? (loopOn ? time.phase : time.seconds / Math.max(1e-6, time.loopSeconds)) : 0;
     const dir = DIRS[p.direction] ?? DIRS.up;
     let motionTex = slot;
     if (moving && p.motion !== 'scroll') {
-      const nChange = Math.max(1, loopOn ? Math.round(p.change * (time?.duration ?? 1)) : p.change * (time?.duration ?? 1));
+      const nChange = Math.max(1, loopOn ? Math.round(p.change * (time?.loopSeconds ?? 1)) : p.change * (time?.loopSeconds ?? 1));
       motionTex = gpu.pass({
         label: 'ascii-motion',
         size: grid,

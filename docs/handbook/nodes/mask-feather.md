@@ -29,5 +29,5 @@ Softens the edge of a mask with a gaussian blur.
 ## Connect next
 
 - [Gradient Mask](gradient-mask.md)
-- [Grow / Shrink Mask](mask-grow.md)
+- [Dilate / Erode](mask-grow.md)
 - [Invert Mask](mask-invert.md)

@@ -10,7 +10,7 @@ export default defineNode({
     steps: [
       'Wire a picture into Image.',
       'You can also wire a mask into Mask (optional).',
-      'Change Input black, Input white and Midtones in the panel until it looks right. Midtones: Above 1 brightens the midtones.',
+      'Change Input black, Input white and Gamma in the panel until it looks right. Gamma: Above 1 brightens the midtones.',
       'Use the Image output: wire it into the next effect, or into Output to see the result.',
     ],
     needs: [
@@ -21,11 +21,12 @@ export default defineNode({
   keywords: ['contrast', 'histogram', 'black point', 'white point', 'gamma', 'curves'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
+  layers: 'keep',
   maskable: true,
   params: {
     inBlack: { type: 'number', default: 0, min: 0, max: 1, step: 0.005, label: 'Input black', group: 'Input' },
     inWhite: { type: 'number', default: 1, min: 0, max: 1, step: 0.005, label: 'Input white', group: 'Input' },
-    gamma: { type: 'number', default: 1, min: 0.1, max: 4, step: 0.01, label: 'Midtones', group: 'Input', hint: 'Above 1 brightens the midtones.' },
+    gamma: { type: 'number', default: 1, min: 0.1, max: 4, step: 0.01, label: 'Gamma', aka: ['Midtones'], group: 'Input', hint: 'Above 1 brightens the midtones.' },
     outBlack: { type: 'number', default: 0, min: 0, max: 1, step: 0.005, label: 'Output black', group: 'Output' },
     outWhite: { type: 'number', default: 1, min: 0, max: 1, step: 0.005, label: 'Output white', group: 'Output' },
   },

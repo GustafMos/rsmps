@@ -8,17 +8,18 @@ import { urlSource } from '../../lib/live-source';
  */
 export default defineNode({
   id: 'url-in',
-  title: 'URL / Stream',
+  title: 'Stream In',
   category: 'input',
+  madeFor: ['live'],
   description:
     'Picture from a web address: a snapshot URL refreshed every few seconds, an MJPEG stream (e.g. a phone "IP webcam" app), a live stream ending in .m3u8 or a video file. Twitch, YouTube and similar web pages do not work here: use Screen Capture for those. The server must allow other sites to read it (CORS headers), and on an https page the address must be https. Live preview only.',
-  keywords: ['url', 'stream', 'mjpeg', 'ip camera', 'phone', 'network', 'http', 'webcam', 'hls', 'm3u8', 'live stream', 'twitch', 'youtube', 'rtsp', 'rtmp', 'kick'],
+  keywords: ['url', 'stream', 'mjpeg', 'ip camera', 'phone', 'network', 'http', 'webcam', 'hls', 'm3u8', 'live stream', 'twitch', 'youtube', 'rtsp', 'rtmp', 'kick', 'URL / Stream'],
   guide: {
     does: 'Shows a picture from a web address: a camera snapshot, a phone camera app, a live stream ending in .m3u8, or a video file.',
     steps: [
       'Paste the address into URL. Type stays on Auto, which picks the right kind from the address.',
       'If the picture does not show, read the message on the node: the website must allow other sites to read it (CORS), and on an https page the address must be https too.',
-      'Twitch, YouTube, Kick, Facebook, Instagram and TikTok links are web pages, not stream addresses: play them in a browser window and use the Screen Capture node on that window. An overlay or alert link is a web page too: use the Web Page node in the desktop app.',
+      'Twitch, YouTube, Kick, Facebook, Instagram and TikTok links are web pages, not stream addresses: play them in a browser window and use the Screen Capture node on that window. An overlay or alert link is a web page too: use the Browser Source node in the desktop app.',
       'rtsp:// camera addresses do not work in a browser. Use the camera\'s MJPEG or snapshot address, or a converter that makes a .m3u8 live stream.',
     ],
     seeAlso: ['webpage-in', 'screen-in', 'camera-in'],
@@ -60,7 +61,7 @@ export default defineNode({
     if (!source) throw new Error('Enter an address (URL).');
     if (!host.liveFrame) throw new Error('Network pictures are not available here (exports and headless runs). Record it first.');
     const maxSide = ctx.proxy < 1 ? Math.ceil(Math.max(ctx.canvas.width, ctx.canvas.height)) : 0;
-    const frame = await host.liveFrame(source, maxSide, ctx.time.seconds);
+    const frame = await host.liveFrame(source, maxSide, ctx.time.liveSeconds);
     if (!frame) throw new Error('Waiting for the first picture…');
     return { image: { kind: 'image', texture: frame.texture, width: frame.width, height: frame.height, unit: ctx.unitFor(frame.width, frame.height) } };
   },

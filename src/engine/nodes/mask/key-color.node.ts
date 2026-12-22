@@ -9,9 +9,9 @@ export default defineNode({
   id: 'key-color',
   title: 'Chroma Key',
   category: 'mask',
-  description: 'Chroma key: removes one chosen color (green screen, flat sprite background). Output is a matte, 1 = keep. For picking a range of hues, see HSL Qualifier or Similar Color.',
+  description: 'Chroma key: removes one chosen color (green screen, flat sprite background). Output is a matte, 1 = keep. For picking a range of hues, see HSL Qualifier or Color Range.',
   guide: {
-    does: 'Chroma key: removes one chosen color (green screen, flat sprite background). Output is a matte, 1 = keep. For picking a range of hues, see HSL Qualifier or Similar Color.',
+    does: 'Chroma key: removes one chosen color (green screen, flat sprite background). Output is a matte, 1 = keep. For picking a range of hues, see HSL Qualifier or Color Range.',
     steps: [
       'Wire a picture into Image.',
       'Change Key color, Tolerance and Softness in the panel until it does what you want. Key color: Wire a picture of the empty backdrop (a clean plate) to compare each pixel with the picture at the same spot.',
@@ -29,7 +29,7 @@ export default defineNode({
     key: { type: 'color', default: [0.0, 0.7, 0.25, 1], label: 'Key color', perPixel: true, hint: 'Wire a picture of the empty backdrop (a clean plate) to compare each pixel with the picture at the same spot.' },
     tolerance: { type: 'number', default: 0.16, min: 0, max: 1, step: 0.005, label: 'Tolerance', hint: 'Distance in OKLab that is fully keyed out.' },
     softness: { type: 'number', default: 0.1, min: 0, max: 1, step: 0.005, label: 'Softness', hint: 'Extra distance over which the matte fades in.' },
-    lumaWeight: { type: 'number', default: 0.4, min: 0, max: 1, step: 0.01, label: 'Brightness weight', hint: 'Lower values key shadows and highlights of the color too.' },
+    lumaWeight: { type: 'number', default: 0.4, min: 0, max: 1, step: 0.01, label: 'Luma weight', aka: ['Brightness weight'], hint: 'Lower values key shadows and highlights of the color too.' },
     invert: { type: 'bool', default: false, label: 'Invert key', hint: 'Select everything but the key color.' },
   },
   summary: (p) => `tol ${p.tolerance.toFixed(2)}`,

@@ -1,4 +1,5 @@
 import { defineNode } from '../../define';
+import { publishView } from '../../lib/live-view';
 import { framedCamera } from '../../lib/path-model-draw';
 import { renderModelParts } from '../../lib/model-render';
 import { pointsOnCpu } from '../../lib/points-gpu';
@@ -14,7 +15,7 @@ import type { PaperSolver } from '../../lib/tear/paper';
 import { pullAxisFor, trimmedBox } from '../../lib/tear/common';
 import { DEFAULT_SETTINGS, type TearHow, type TearMask, type TearMaterial, type TearSettings } from '../../lib/tear/types';
 import type { PartsDrawParams } from '../../lib/model-render';
-import type { PointsValue, Vec3 } from '../../types';
+import type { CameraValue, PointsValue, Vec3 } from '../../types';
 
 /**
  * Tear Apart: a sheet is pulled apart and tears. Paper rips with a ragged, light, fibrous edge (the crack runs and wobbles); Goo stretches
@@ -108,6 +109,28 @@ function followCorners(box: number[], live: [number, number, number, number], pa
   return [[cx, cy - r, 0], [cx, cy + r, 0]];
 }
 
+/**
+ * The view that stands still: a fixed framing from the starting shape alone (never from the solver's state), with room for where the pieces
+ * go. Two points straight above and below the middle, as `followCorners` gives them.
+ */
+export function stillCorners(box: readonly number[], material: TearMaterial, how: TearHow, aspect: number): Vec3[] {
+  const W = box[3] - box[0], H = box[4] - box[1];
+  const cx = (box[0] + box[3]) / 2, mid = (box[1] + box[4]) / 2;
+  let hx: number, y0: number, y1: number;
+  if (material === 'goo') {
+    hx = 1.3 * W;
+    y0 = box[1] - 1.2 * H;
+    y1 = box[4] + 0.25 * H;
+  } else {
+    hx = 0.82 * W;
+    y0 = mid - 0.6 * H - (how === 'hang' ? 0.3 * H : 0);
+    y1 = mid + 0.6 * H;
+  }
+  const cy = (y0 + y1) / 2;
+  const r = Math.max((y1 - y0) / 2, hx / aspect);
+  return [[cx, cy - r, 0], [cx, cy + r, 0]];
+}
+
 /** What the last picture of each setup showed: how many links were torn (the summary line quotes it). */
 const lastTorn = new Map<string, number>();
 /** Stringy: how many strands were left in the last picture of each setup (-1 = the line has not opened yet). */
@@ -131,13 +154,14 @@ export default defineNode({
       'Add it. A card is pulled apart and rips over about three seconds. Press play to watch.',
       'Material: Paper rips with a ragged light edge, Goo stretches into strands, Stringy is tough like meat (slow, with strands that hold the halves together and snap one by one). How it tears: pulled apart, ripped from the top, or hanging.',
       'Stringy: Strands says how many (few thick ones or many fine ones), Toughness how long they hold, Stretchiness how far the toughest stretch. Lower Pull speed for a slower tear in a longer project.',
-      'To tear your own picture or model, wire it into What to tear. Paper tears along its own wandering line (Raggedness is how much it wanders, a different Seed is a different line); to choose the line yourself, wire a drawing (white = weak) into Tear here. Wire Points into From Points or a 3D Scene to place the torn pieces in 3D.',
+      'The view stands still; wire a Camera to choose it yourself. To tear your own picture or model, wire it into What to tear. Paper tears along its own wandering line (Raggedness is how much it wanders, a different Seed is a different line); to choose the line yourself, wire a drawing (white = weak) into Tear here. Wire Points into From Points or a 3D Scene to place the torn pieces in 3D.',
     ],
     seeAlso: ['simulate-points', 'surface-from-points', 'draw-points'],
   },
   inputs: {
     what: { type: 'points', label: 'What to tear', lazy: true, freezeLive: true },
     weak: { type: 'mask', label: 'Tear here', lazy: true, freezeLive: true },
+    camera: { type: 'camera', label: 'Camera' },
   },
   outputs: { image: { type: 'image', label: 'Picture' }, points: { type: 'points', label: 'Points' } },
   optionalOutputs: ['points'],
@@ -177,6 +201,7 @@ export default defineNode({
     stretchiness: { type: 'number', default: 7, min: 1.5, max: 12, softMax: 10, step: 0.1, label: 'Stretchiness', hint: 'Goo: how many times its length a strand stretches before it snaps. High: long thin strands. Stringy: how far the toughest strands stretch before they snap.', visibleIf: isGooOrStringy },
     strands: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Strands', hint: '0 = a few thick strands, 1 = many fine ones.', visibleIf: isStringy },
     sag: { type: 'number', default: 1, min: 0, max: 3, softMax: 2, step: 0.05, label: 'Sag', hint: 'How hard gravity pulls. 0 = it floats, 1 = normal, more = loose pieces and strands fall faster.' },
+    followPieces: { type: 'bool', default: false, label: 'Follow the pieces', hint: 'On: the view backs away as the pieces spread. Off: the view stands still. It does nothing with a Camera wired.' },
     color: { type: 'color', default: [0.4, 0.85, 0.22, 1], label: 'Slime color', hint: 'The color of the slime. Not used when a picture is wired in: the slime then takes the picture\'s colors.', visibleIf: isGoo },
     detail: { advanced: true, type: 'number', default: 0, min: 0, max: DETAIL_MAX, softMax: 120, step: 1, integer: true, autoUnder: DETAIL_MIN, label: 'Detail', group: 'Quality', hint: 'How many points across the sheet is made of. 0 = Auto (80 for paper, 60 for slime). More is finer tearing but slower, especially on a phone.' },
     substeps: { advanced: true, type: 'number', default: 10, min: 2, max: 20, step: 1, integer: true, label: 'Substeps', group: 'Quality', hint: 'Calculation steps per frame. More is steadier but slower.' },
@@ -242,10 +267,18 @@ export default defineNode({
       lastStrands.set(tornKey(p), fs.brokenCount === 0 ? -1 : fs.strandsLeft);
       if (lastStrands.size > 40) lastStrands.delete(lastStrands.keys().next().value as string);
     }
-    const corners = goo
-      ? followCorners(solver.sheet.box, (solver as GooSolver).liveBox(), 0.3, 0.35, size.width / size.height)
-      : followCorners(solver.sheet.box, trimmedBox((solver as PaperSolver).x, solver.n, null, 0.02), 0.22, 0.5, size.width / size.height);
-    const camera = framedCamera({ ...draw, viewAzimuth: 8, viewElevation: 6 } as never, corners, solver.sheet.spacing, size.width, size.height);
+    const wired = (ctx.in.camera as CameraValue | undefined) ?? null;
+    let camera = wired;
+    if (!camera) {
+      const aspect = size.width / size.height;
+      const corners = !p.followPieces
+        ? stillCorners(solver.sheet.box, settings.material, settings.how, aspect)
+        : goo
+          ? followCorners(solver.sheet.box, (solver as GooSolver).liveBox(), 0.3, 0.35, aspect)
+          : followCorners(solver.sheet.box, trimmedBox((solver as PaperSolver).x, solver.n, null, 0.02), 0.22, 0.5, aspect);
+      camera = framedCamera({ ...draw, viewAzimuth: 8, viewElevation: 6 } as never, corners, solver.sheet.spacing, size.width, size.height);
+      publishView(ctx.path, camera, camera.target);
+    }
     const image = await renderModelParts(ctx, draw, size, camera, model.parts);
     return { image, points: ctx.wants('points') ? tearPoints(solver) : null };
   },

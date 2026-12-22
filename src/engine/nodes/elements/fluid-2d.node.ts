@@ -2,6 +2,7 @@ import { defineNode } from '../../define';
 import { flameRamp } from '../../lib/gas/render';
 import { mod } from '../../lib/util-time';
 import type { ImageValue } from '../../types';
+import { wiredColors } from '../../lib/color-source';
 
 /**
  * Fluid 2D: a real grid fluid on the GPU (smoke, ink in water, flames, swirling paint).
@@ -43,6 +44,11 @@ const GRID: Record<Quality, { base: number; iters: number }> = {
 /** Fluid 2D's own natural flame (kept as it always was); the other choices use the shared ramps. */
 const FLUID_NATURAL: [number, number, number][] = [[0.75, 0.08, 0.02], [1, 0.5, 0.06], [1, 0.86, 0.32], [1, 0.97, 0.88]];
 const showsFlame = (p: Record<string, unknown>) => p.look === 'fire' || (p.look === 'custom' && p.flame === true);
+/** A fluid (smoke, ink, paint, custom without flame) that is dyed with a color ramp instead of its single Color. */
+const showsDyeRamp = (p: Record<string, unknown>) => !showsFlame(p) && p.dyeRamp !== undefined && p.dyeRamp !== 'off';
+
+/** A setting with a wire on it stays reachable even when it would be hidden. */
+const isWired = (p: Record<string, unknown>, key: string) => Array.isArray(p.__wired) && (p.__wired as string[]).includes(key);
 
 type Look = 'smoke' | 'ink' | 'fire' | 'paint' | 'custom';
 interface LookDef {
@@ -165,8 +171,8 @@ export default defineNode({
     speed: { type: 'number', default: 1, min: 0.1, max: 3, step: 0.01, label: 'Speed', hint: 'How fast time runs. 1 is natural, below 1 is slow motion.' },
     windDeg: { type: 'number', default: 90, min: -180, max: 180, step: 1, scrubSpan: 360, unit: 'deg', label: 'Wind direction', group: 'Wind', hint: '0 = blowing up, 90 = blowing right, 180 = blowing down, -90 = blowing left.' },
     wind: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Wind strength', group: 'Wind', hint: '0 = no wind.' },
-    color: { type: 'color', default: [1, 1, 1, 1], label: 'Color', group: 'Color', hint: 'The color of smoke and ink. Leave it white and Ink and Paint swirl use their own colors. Fire is colored by Flame color instead. A picture in Paint with brings its own colors.' },
-    background: { type: 'color', default: [0, 0, 0, 0], label: 'Background', group: 'Color', hint: 'Transparent by default, so it lays over whatever is behind it. Pick a color to fill the picture.' },
+    color: { type: 'color', default: [1, 1, 1, 1], label: 'Color', group: 'Color', hint: 'The color of smoke and ink. Leave it white and Ink and Paint swirl use their own colors. Fire is colored by Flame color instead. A picture in Paint with brings its own colors.', visibleIf: (p) => isWired(p, 'color') || (!showsFlame(p) && !showsDyeRamp(p)) },
+    background: { type: 'color', perPixel: 'new', default: [0, 0, 0, 0], label: 'Background', group: 'Color', hint: 'Transparent by default, so it lays over whatever is behind it. Pick a color to fill the picture.' },
     emitX: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.005, unit: 'norm', label: 'Source X', group: 'Source', hint: 'Where the fluid comes from when no picture is wired into Paint with. 0 = left edge, 1 = right edge.' },
     emitY: { type: 'number', default: 0.92, min: 0, max: 1, step: 0.005, unit: 'norm', label: 'Source Y', group: 'Source', hint: '0 = top edge, 1 = bottom edge.' },
     emitSize: { advanced: true, type: 'number', default: 0.025, min: 0.005, max: 0.4, softMax: 0.2, step: 0.005, unit: 'norm', label: 'Source size', group: 'Source', hint: 'How wide the soft source is, as a share of the picture height.' },
@@ -206,8 +212,25 @@ export default defineNode({
         { value: 'custom', label: 'Your own colors' },
       ],
     },
-    flameInner: { advanced: true, type: 'color', default: [1, 0.8, 0.25, 1], label: 'Core color', group: 'Color', hint: 'The color in the hottest middle of the flame.', visibleIf: (p) => showsFlame(p) && p.flameColor === 'custom' },
-    flameOuter: { advanced: true, type: 'color', default: [1, 0.3, 0.04, 1], label: 'Edge color', group: 'Color', hint: 'The color at the tips and edges of the flame.', visibleIf: (p) => showsFlame(p) && p.flameColor === 'custom' },
+    dyeRamp: {
+      advanced: true,
+      type: 'enum',
+      default: 'off',
+      label: 'Color ramp',
+      group: 'Color',
+      hint: 'Dye the fluid in a range of colors, thin wisps in the edge color and thick fluid in the core color, and it still swirls like smoke or ink. While on, it replaces the Color setting. Fire has its own Flame color. A picture in Paint with brings its own colors.',
+      visibleIf: (p) => !showsFlame(p),
+      options: [
+        { value: 'off', label: 'Off' },
+        { value: 'orange', label: 'Orange' },
+        { value: 'blue', label: 'Blue' },
+        { value: 'green', label: 'Green' },
+        { value: 'purple', label: 'Purple' },
+        { value: 'custom', label: 'Your own colors' },
+      ],
+    },
+    flameInner: { advanced: true, type: 'color', perPixel: 'new', default: [1, 0.8, 0.25, 1], label: 'Core color', group: 'Color', hint: 'The color in the hottest middle of the flame, or of the thickest fluid in a Color ramp.', visibleIf: (p) => (showsFlame(p) && p.flameColor === 'custom') || (showsDyeRamp(p) && p.dyeRamp === 'custom') },
+    flameOuter: { advanced: true, type: 'color', perPixel: 'new', default: [1, 0.3, 0.04, 1], label: 'Edge color', group: 'Color', hint: 'The color at the tips and edges of the flame, or of the thinnest wisps in a Color ramp.', visibleIf: (p) => (showsFlame(p) && p.flameColor === 'custom') || (showsDyeRamp(p) && p.dyeRamp === 'custom') },
   },
   heavy: {
     best: () => ({ quality: 'high' }),
@@ -241,7 +264,7 @@ export default defineNode({
 
     const t = ctx.time;
     const fps = t.fps;
-    const total = Math.max(1, Math.round(t.duration * t.fps));
+    const total = Math.max(1, Math.round(t.loopSeconds * t.fps));
     const loop = t.loop;
     const f = loop ? mod(t.frame, total) : Math.max(0, t.frame);
     const W = p.seamless ? (loop ? Math.min(total, Math.round(3 * fps)) : Math.round(3 * fps)) : 0;
@@ -524,15 +547,39 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     const bgPremul = [bg[0] * bg[3], bg[1] * bg[3], bg[2] * bg[3], bg[3]];
     const wB = blend ? Math.min(1, Math.max(0, (f + 1 - (total - X)) / X)) : 0;
     const wS = wB * wB * (3 - 2 * wB);
-    const flameStops = p.flameColor === 'natural' || p.flameColor === undefined ? FLUID_NATURAL : flameRamp(p.flameColor as string, p.flameInner, p.flameOuter);
+    const rampOn = !look.flame && !paintIn && p.dyeRamp !== undefined && p.dyeRamp !== 'off';
+    const flameStops = rampOn
+      ? p.dyeRamp === 'orange'
+        ? FLUID_NATURAL
+        : flameRamp(p.dyeRamp as string, p.flameInner, p.flameOuter)
+      : p.flameColor === 'natural' || p.flameColor === undefined
+        ? FLUID_NATURAL
+        : flameRamp(p.flameColor as string, p.flameInner, p.flameOuter);
+    // pictures wired into Background and the two flame colors are read pixel by pixel when drawing
+    const customStops = (rampOn ? p.dyeRamp : p.flameColor) === 'custom' && (look.flame || rampOn);
+    const cs = wiredColors(ctx, ['background', ...(customStops ? ['flameInner', 'flameOuter'] : [])]);
+    const inner = cs.at('flameInner', 'u.fc2');
+    const outer = cs.at('flameOuter', 'u.fc1');
+    const stopsPainted = inner !== 'u.fc2' || outer !== 'u.fc1';
+    // (the same four stops as `flameRamp`'s custom ramp, worked out at this pixel)
+    const fc = stopsPainted ? ['gF0', 'gF1', 'gF2', 'gF3'] : ['u.fc0', 'u.fc1', 'u.fc2', 'u.fc3'];
+    const setStops = stopsPainted
+      ? `let ci = ${inner === 'u.fc2' ? 'u.fc2' : `${inner}.rgb`};
+  let co = ${outer === 'u.fc1' ? 'u.fc1' : `${outer}.rgb`};
+  gF0 = co * 0.7; gF1 = co; gF2 = ci; gF3 = ci + (vec3f(1.0) - ci) * 0.65;
+  `
+      : '';
+    const bgAt = cs.at('background', 'u.bg');
     const show = (a: State, b: State | null): ImageValue =>
       gpu.pass({
         label: 'fluid-show',
         size: out,
-        format: 'rgba8unorm',
-        textures: { vA: a.v, dA: a.d, vB: b ? b.v : null, dB: b ? b.d : null },
-        uniforms: { mixB: b ? wS : 0, fc0: flameStops[0], fc1: flameStops[1], fc2: flameStops[2], fc3: flameStops[3], thick: look.thick * (look.flame ? 1 : 1), shade: look.shade, flame: look.flame ? 1 : 0, bg: bgPremul, col: [c[0], c[1], c[2]], dir: [-0.6, -0.8] },
-        wgsl: /* wgsl */ `
+        textures: { vA: a.v, dA: a.d, vB: b ? b.v : null, dB: b ? b.d : null, ...cs.textures },
+        uniforms: { mixB: b ? wS : 0, fc0: flameStops[0], fc1: flameStops[1], fc2: flameStops[2], fc3: flameStops[3], thick: look.thick * (look.flame ? 1 : 1), shade: look.shade, flame: look.flame ? 1 : 0, ramp: rampOn ? 1 : 0, bg: bgPremul, col: [c[0], c[1], c[2]], dir: [-0.6, -0.8] },
+        wgsl:
+          cs.wgsl +
+          (stopsPainted ? '\nvar<private> gF0: vec3f;\nvar<private> gF1: vec3f;\nvar<private> gF2: vec3f;\nvar<private> gF3: vec3f;' : '') +
+          /* wgsl */ `
 fn bs(t: texture_2d<f32>, uv: vec2f) -> vec4f {
   let sz = vec2f(textureDimensions(t));
   let c = uv * sz - 0.5;
@@ -552,9 +599,9 @@ fn bs(t: texture_2d<f32>, uv: vec2f) -> vec4f {
        + textureSampleLevel(t, smp, vec2f(h1.x, h1.y), 0.0) * g1.x * g1.y;
 }
 fn flameColor(h: f32) -> vec4f {
-  var c = mix(u.fc0, u.fc1, smoothstep(0.12, 0.42, h));
-  c = mix(c, u.fc2, smoothstep(0.4, 0.75, h));
-  c = mix(c, u.fc3, smoothstep(0.75, 1.15, h));
+  var c = mix(${fc[0]}, ${fc[1]}, smoothstep(0.12, 0.42, h));
+  c = mix(c, ${fc[2]}, smoothstep(0.4, 0.75, h));
+  c = mix(c, ${fc[3]}, smoothstep(0.75, 1.15, h));
   let a = smoothstep(0.03, 0.32, h);
   return vec4f(c * a, a);
 }
@@ -569,13 +616,21 @@ fn dyeColor(vt: texture_2d<f32>, dt: texture_2d<f32>, uv: vec2f) -> vec4f {
     let s = (bs(dt, uv - u.dir * e).a - bs(dt, uv + u.dir * e).a) * u.thick;
     col = col * clamp(0.72 + 0.28 * u.shade + s * 0.5 * u.shade, 0.6, 1.0);
   }
+  if (u.ramp > 0.5) {
+    // thin wisps take the edge color, thick fluid the core color: only the color changes, the dye behaves as before
+    let h = min(d * 2.2, 1.15);
+    var rc = mix(${fc[0]}, ${fc[1]}, smoothstep(0.12, 0.42, h));
+    rc = mix(rc, ${fc[2]}, smoothstep(0.4, 0.75, h));
+    col = mix(rc, ${fc[3]}, smoothstep(0.75, 1.15, h));
+  }
   col = clamp(col, vec3f(0.0), vec3f(1.0));
   return vec4f(col * alpha, alpha);
 }
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
-  var r = dyeColor(vA, dA, uv);
+  ${setStops}var r = dyeColor(vA, dA, uv);
   ${b ? 'if (u.mixB > 0.0) { r = mix(r, dyeColor(vB, dB, uv), u.mixB); }' : ''}
-  return r + u.bg * (1.0 - r.a);
+  ${bgAt === 'u.bg' ? 'return r + u.bg * (1.0 - r.a);' : `let bc = ${bgAt};
+  return r + vec4f(bc.rgb * bc.a, bc.a) * (1.0 - r.a);`}
 }`,
       });
 
@@ -605,7 +660,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     const frameOf = (tau: number) => (loop ? mod(tau - W, total) : Math.max(0, tau - W));
 
     // A wired number that moves with time changes the recursion itself: a cached previous frame would be stale.
-    const paramsMove = Object.keys(p).some((k) => ctx.inputVaries(k as never)) || wallsVary;
+    const paramsMove = Object.keys(p).some((k) => !ctx.colorMaps[k] && ctx.inputVaries(k as never)) || wallsVary; // (a per-pixel colour is only read when drawing)
     const fits = (v: ImageValue | null): v is ImageValue => !!v && v.width === atlasSize.width && v.height === atlasSize.height;
 
     let A: State;

@@ -1,6 +1,6 @@
 /**
  * Land as numbers and as a mesh: the bridge between a terrain texture (the GPU) and everything that stands on or looks at the land
- * (Terrain to 3D Model, Scatter on Terrain, Terrain 3D's 3D Models input).
+ * (Terrain to Mesh, Scatter on Terrain, Terrain 3D's 3D Models input).
  *
  * The land is placed EXACTLY as Terrain 3D places it (lib/terrain-render.ts): a square `width` wide centred at (cx, cz); height 0 sits at
  * y = baseY (-1.5 + Move Y), height 1 is `height` higher; row 0 of the texture is the far edge (+z), column 0 the left edge (-x).
@@ -10,6 +10,7 @@
  */
 import type { NodeGpu, TerrainValue } from '../../types';
 import type { ModelMaterial, ParsedModel } from '../gen-model';
+import { inputReadKey, ReadMemo, type ReadKeyCtx } from '../read-memo';
 import { TERRAIN_BASE_Y, TERRAIN_H_MAX, TERRAIN_H_MIN, TERRAIN_LOOKS } from '../terrain-render';
 
 /** Where the land stands in the scene (the Place settings of Terrain 3D). */
@@ -80,6 +81,27 @@ export async function readTerrainGrid(gpu: Pick<NodeGpu, 'pass' | 'read' | 'recy
   const h = new Float32Array(n * n);
   for (let i = 0; i < n * n; i++) h[i] = ((px[i * 4] * 256 + px[i * 4 + 1]) / 65535) * 2.5 - 0.5;
   return { size: n, h, key: `${n}:${hashBytes(px as unknown as Uint8Array)}` };
+}
+
+/** What a node's render ctx must offer for `readTerrainGridCached` (the real ctx does). */
+export interface TerrainGridCtx extends ReadKeyCtx {
+  readonly gpu: Pick<NodeGpu, 'pass' | 'read' | 'recycle'>;
+}
+
+/** A few grids are kept (one per node and setting); each is about 1 MB at 512. */
+const gridCache = new ReadMemo<HeightGrid>(6, 32 << 20, (g) => g.h.byteLength);
+
+/** Forget every kept grid (tests). */
+export const clearTerrainGridCache = (): void => gridCache.clear();
+
+/**
+ * `readTerrainGrid`, but a still terrain is read once, not every frame (the read stops the frame until the graphics card is idle).
+ * Kept by what the terrain is made of (see lib/read-memo.ts), so land that moves is still read every frame, exactly as before.
+ */
+export function readTerrainGridCached(ctx: TerrainGridCtx, t: Pick<TerrainValue, 'texture' | 'size' | 'region'>, size: number): Promise<HeightGrid> {
+  const n = Math.max(2, Math.round(size));
+  const r = t.region;
+  return gridCache.get(inputReadKey(ctx, 'terrain', t.size, r ? `${r.x},${r.y},${r.extent}` : '', n), () => readTerrainGrid(ctx.gpu, t, n));
 }
 
 /** Texture coordinates (0..1, v = 0 at the far edge) of a point on the ground plane. */

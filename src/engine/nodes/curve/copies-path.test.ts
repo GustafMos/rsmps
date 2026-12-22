@@ -48,6 +48,12 @@ describe('copies-path', () => {
     expect(Math.hypot(m.parts[0].matrix[0], m.parts[0].matrix[1], m.parts[0].matrix[2]) * 1.1).toBeGreaterThan(0.3);
   });
 
+  it('names the copies after what is copied: Cube 1, Cube 2 ...', async () => {
+    const t = await harness();
+    const m = (await t.evalGraph(doc({ count: 3 }), 'c', { port: 'model' })) as ModelValue;
+    expect(m.parts.map((q) => q.name)).toEqual(['Cube 1', 'Cube 2', 'Cube 3']);
+  });
+
   it('draws them at once; more copies cover more of the picture; Size at the end shrinks the far ones', async () => {
     const few = lit(await image(doc({ count: 3, copySize: 0.6 })));
     const many = lit(await image(doc({ count: 12, copySize: 0.6 })));

@@ -2,6 +2,7 @@ import { defineNode } from '../../define';
 import { AIR } from '../../lib/block-world';
 import type { BlocksValue } from '../../types';
 import { clamp } from '../../lib/num';
+import { wiredColors } from '../../lib/color-source';
 
 interface ViewState {
   cx: number;
@@ -18,7 +19,7 @@ interface ViewState {
 
 
 /**
- * Draw Blocks: the part of a Block World around the character, with the character and a frame on the block a dig or build would hit.
+ * Draw Blocks: the part of a Voxel World around the character, with the character and a frame on the block a dig or build would hit.
  * The camera follows the character smoothly. The sky is see-through: put a Gradient behind it with a Merge.
  */
 const cellDataCache = new Map<string, Float32Array>();
@@ -47,22 +48,23 @@ export default defineNode({
   id: 'blocks-view',
   title: 'Draw Blocks',
   category: 'game',
+  madeFor: ['game'],
   keepsState: true,
   description:
-    'Draws a Block World as a side view that follows your character: grass, dirt, stone, caves, glowing crystals, and the little character with a frame on the block you would dig. The sky is see-through, so merge it over a Gradient.',
+    'Draws a Voxel World as a side view that follows your character: grass, dirt, stone, caves, glowing crystals, and the little character with a frame on the block you would dig. The sky is see-through, so merge it over a Gradient.',
   guide: {
     does: 'Shows your block world and your character on the screen.',
     steps: [
-      'Wire a Block World\'s Blocks and a Platformer\'s Position into this node. Wire the Platformer\'s Aim too to see the frame on the next block you would dig.',
+      'Wire a Voxel World\'s Blocks and a Platformer\'s Position into this node. Wire the Platformer\'s Aim too to see the frame on the next block you would dig.',
       'Merge its Image over a Gradient sky (Gradient is the background, this is the foreground).',
       'Raise Zoom to see more blocks across, lower it to see closer.',
     ],
-    needs: [{ input: 'blocks', hint: 'Wire a Block World\'s Blocks.' }, { input: 'player', hint: 'Wire a Platformer\'s Position: the camera follows it.' }],
+    needs: [{ input: 'blocks', hint: 'Wire a Voxel World\'s Blocks.' }, { input: 'player', hint: 'Wire a Platformer\'s Position: the camera follows it.' }],
     seeAlso: ['block-world', 'platformer'],
   },
   keywords: ['blocks', 'draw', 'world', 'view', 'side', 'scroller', 'platformer', 'game', 'camera', 'dig', 'tiles', 'character'],
   inputs: {
-    blocks: { type: 'blocks', label: 'Blocks', hint: 'From a Block World.' },
+    blocks: { type: 'blocks', label: 'Blocks', hint: 'From a Voxel World.' },
     player: { type: 'vector', label: 'Player', hint: 'A Platformer\'s Position. The camera follows it and the character is drawn there.' },
     aim: { type: 'vector', label: 'Aim', hint: 'A Platformer\'s Aim: the block to put a frame on. The eyes look at it.' },
   },
@@ -70,11 +72,11 @@ export default defineNode({
   params: {
     zoom: { type: 'number', default: 20, min: 6, max: 80, step: 1, label: 'Zoom', hint: 'How many blocks fit across the screen.' },
     showAim: { type: 'bool', default: true, label: 'Show aim frame', hint: 'A frame on the block a dig or build would hit.' },
-    body: { type: 'color', default: [1, 0.42, 0.55, 1], label: 'Character color' },
+    body: { type: 'color', perPixel: 'new', default: [1, 0.42, 0.55, 1], label: 'Character color' },
     shine: { type: 'bool', default: true, label: 'Crystals sparkle' },
   },
   summary: (_p, wired) => {
-    if (!wired?.has('blocks')) return 'nothing to draw: wire a Block World\'s Blocks';
+    if (!wired?.has('blocks')) return 'nothing to draw: wire a Voxel World\'s Blocks';
     if (!wired.has('player')) return 'no character yet: wire a Platformer\'s Position';
     return `follows the character${wired.has('aim') ? ' · frame on the block you would dig' : ''}`;
   },
@@ -118,10 +120,11 @@ export default defineNode({
     const col = (i: number): number[] => g.colors[i] ?? [1, 0, 1, 1];
     const avgSurface = g.surface.reduce((a, b) => a + b, 0) / Math.max(1, g.surface.length);
     const stretch = clamp(st.vy * 0.018, -0.16, 0.22);
+    const cs = wiredColors(ctx, ['body']);
     const image = ctx.gpu.pass({
       label: 'blocks-view',
       size,
-      textures: { cells: tex },
+      textures: { cells: tex, ...cs.textures },
       uniforms: {
         cam: [camX, camY],
         zoom: p.zoom,
@@ -136,7 +139,9 @@ export default defineNode({
         grass: col(1), dirt: col(2), stone: col(3), crystal: col(4), built: col(5), bedrock: col(6), back: col(7),
         bodyCol: p.body,
       },
-      wgsl: /* wgsl */ `
+      wgsl:
+        cs.wgsl +
+        /* wgsl */ `
 fn h21(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453); }
 fn idAt(c: vec2f) -> vec2f {
   if (c.x < 0.0 || c.x >= u.wh.x || c.y < 0.0) { return vec2f(6.0, 0.0); }
@@ -254,7 +259,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     let bd = length(max(abs(p) - vec2f(0.12, 0.5), vec2f(0.0))) - 0.24;
     if (bd < 0.05) { ch = vec4f(ol, 1.0); }
     if (bd < 0.0) {
-      var bc = u.bodyCol.rgb * (0.82 + 0.3 * smoothstep(-0.5, 0.5, p.y));
+      var bc = ${cs.at('body', 'u.bodyCol')}.rgb * (0.82 + 0.3 * smoothstep(-0.5, 0.5, p.y));
       let belly = length((p - vec2f(dir * 0.04, -0.2)) * vec2f(1.0, 0.8));
       if (belly < 0.27) { bc = mix(bc, vec3f(1.0, 0.85, 0.8), 0.55); }
       if (p.x * dir < -0.2 && p.y > -0.1) { bc = bc * 0.93; }

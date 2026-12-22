@@ -32,12 +32,12 @@ Nothing goes in: this node makes its result by itself.
 
 ## Connect next
 
-- [Webcam](camera-in.md)
+- [Camera In](camera-in.md)
 
 ## See it working
 
 These templates use it. Open one and press play.
 
-- **Pixel art on a CRT** (template): Your pixel art or clip, cleaned and shown on a curved arcade monitor.
 - **Different effects on tracked regions** (template): Finds bright spots in your clip, follows them, and gives each one its own look: pixelated, inverted, and so on. Change Give effects to share them out another way.
 - **Boxes on moving things** (template): Finds everything that moves in your clip and draws a numbered box on it. Works best with a steady camera.
+- **Face filter (big eyes)** (template): Finds every face in your photo or clip and blows up the eyes, like a selfie-app filter. Pick other effects in Face Warp.

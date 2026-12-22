@@ -37,5 +37,5 @@ Listens to a single voice or instrument and turns what it plays into MIDI notes.
 ## Connect next
 
 - [MIDI Device](midi-device.md)
-- [Keyboard](midi-keyboard.md)
-- [Transpose](midi-transpose.md)
+- [MIDI Keyboard](midi-keyboard.md)
+- [MIDI Transpose](midi-transpose.md)

@@ -20,6 +20,20 @@ function testSource(holder: { image: ImageValue | null }) {
   });
 }
 
+/** Presets driven by the sound of a clip: the sound has to come from the user's own file, so they keep an empty Media In. */
+const NEEDS_SOUND_FILE = new Set(['glitch-on-snare', 'hue-cycle-per-bar', 'pulse-with-the-beat', 'strobe-cut-on-beats', 'zoom-punch-per-beat']);
+
+describe('built-in presets: first use', () => {
+  for (const [path, raw] of Object.entries(modules)) {
+    const stem = path.replace(/^.*\//, '').replace(/\.json$/, '');
+    it(`${stem}: shows its effect straight away (no picture chain starts from an empty Media In)`, () => {
+      const g = raw as GraphDoc;
+      const empty = g.nodes.filter((n) => n.type === 'media-in' && !((n.params.assets as unknown[] | undefined) ?? []).length && g.edges.some((e) => e.from.node === n.id && e.from.port === 'image'));
+      expect(empty.map((n) => n.id)).toEqual(NEEDS_SOUND_FILE.has(stem) ? ['src'] : []);
+    });
+  }
+});
+
 describe('built-in presets', () => {
   it('there are presets, each with a short unique name', () => {
     const names = Object.values(modules).map((m) => (m as GraphDoc).name);

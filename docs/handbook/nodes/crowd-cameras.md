@@ -6,14 +6,14 @@ Shows a big QR code for the audience, then puts the phones you let in on screen:
 
 ## How to use
 
-1. First time only: select this node and follow the two setup steps (press Deploy to Cloudflare, wait about a minute, paste the address it shows, press Connect). It is free and you do it once.
+1. In the desktop app there is nothing to set up: phones on the same Wi-Fi as this computer just work (they show a "not secure" warning once: tap Advanced, then Continue). For phones on other networks, or in the web version, select this node and follow the two setup steps once (press Deploy to Cloudflare, wait about a minute, paste the address it shows, press Connect). It is free; the Deploy page asks you for nothing. Phones on mobile data need a free TURN key, with steps in this node's panel.
 2. Wire Image to the screen (or an Output node). It shows the big QR code right away: people scan it with their phone camera and press Start.
 3. Select this node: every phone that joins appears in a list with a small live preview. Press Let in for the ones you want. Nothing reaches the screen before you do.
 4. Press Show now on a phone to put it on screen, or set Show to Grid of phones or Switch automatically. Press Remove to send someone away.
 
 ## In more detail
 
-Let the audience send you their phone cameras. People scan a QR code (shown by this node on the big screen), their phone camera comes into the app live, and you choose which phone, or a grid, goes on screen. Nothing is shown before you let a phone in. Needs your own free relay (one-time setup in the inspector; the dev server has one built in).
+Let the audience send you their phone cameras. People scan a QR code (shown by this node on the big screen), their phone camera comes into the app live, and you choose which phone, or a grid, goes on screen. Nothing is shown before you let a phone in. In the desktop app it works right away on your Wi-Fi (this computer is the relay); a free Cloudflare relay of your own is only needed for phones on other networks, and for the web version (one-time setup in the inspector).
 
 ## Settings
 
@@ -39,4 +39,4 @@ Nothing goes in: this node makes its result by itself.
 ## Connect next
 
 - [Phone Link](phone-link.md)
-- [URL / Stream](url-in.md)
+- [Stream In](url-in.md)

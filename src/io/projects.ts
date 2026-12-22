@@ -6,7 +6,8 @@
 import type { Registry } from '../engine/define';
 import { validateGraph } from '../engine/graph';
 import { DEFAULT_PROJECT, type GraphDoc, type ProjectSettings } from '../engine/types';
-import { SHARE_LIMITS, ShareError, clampProject, safeClone } from './share';
+import { SHARE_LIMITS, ShareError, clampProject, loopNote, safeClone } from './share';
+import { withoutIllegalCycles } from '../engine/cycles';
 import type { ProjectStore } from './api';
 import type { ScanSession } from './api';
 import { ProjectSession, type OpenProject } from './session';
@@ -17,6 +18,8 @@ import { mirrorBackup } from './desktop-backups';
 import { parseMidiMap } from '../engine/lib/midi-map';
 import { parseFaders } from '../engine/lib/viewer-faders';
 import { catchesOf } from '../engine/lib/freeze-catch-list';
+import { EDITION_MAX, MADE_WITH_RE, currentEdition, stampSave } from './project-upgrade';
+import { parseProjectPlugins, withPluginRefs } from './plugin-host';
 import { GROUP_MAX_DEPTH, GROUP_TYPE, groupData } from '../engine/group';
 
 const AUTOSAVE_DELAY_MS = 400;
@@ -41,7 +44,7 @@ const builtinModules = import.meta.glob('./presets/*.json', { eager: true, impor
  * Text of a project file -> graph. Safety only (the file is the user's own, so media, results and devices stay): size cap, own keys
  * only (`__proto__` / `constructor` / `prototype` dropped), non-finite numbers, depth and size budgets, then `parseGraph`.
  */
-export function parseProjectText(text: string, fileName = 'This file'): GraphDoc {
+export function parseProjectText(text: string, fileName = 'This file', opts: { registry?: Pick<Registry, 'get'>; notes?: string[] } = {}): GraphDoc {
   if (text.length > OPEN_FILE_MAX_BYTES) throw new Error(`"${fileName}" is too large to open.`);
   let parsed: unknown;
   try {
@@ -51,7 +54,13 @@ export function parseProjectText(text: string, fileName = 'This file'): GraphDoc
   }
   try {
     const graph = parseGraph(safeClone(parsed, { keys: 0, notes: [], limits: OPEN_LIMITS }));
-    return { ...graph, nodes: cleanCatches(graph.nodes, 0) };
+    const cleaned = { ...graph, nodes: cleanCatches(graph.nodes, 0) };
+    // A loop the editor would refuse (only a hand-made file has one) is cut: the fewest wires, and the open notes say so. Needs the node
+    // definitions (which wires are legal feedback), so only where the caller gave a registry.
+    if (!opts.registry) return cleaned;
+    const fixed = withoutIllegalCycles(cleaned, opts.registry);
+    if (fixed.removed) opts.notes?.push(loopNote(fixed.removed));
+    return fixed.graph;
   } catch (err) {
     if (err instanceof ShareError) throw new Error(`"${fileName}" is too large or too tangled to open safely.`);
     throw err;
@@ -98,16 +107,23 @@ export function parseGraph(raw: unknown): GraphDoc {
   if (!Array.isArray(doc.nodes) || !Array.isArray(doc.edges)) throw new Error('The project file is damaged (nodes or wires missing).');
   if (doc.nodes.length > SHARE_LIMITS.maxNodes) throw new Error(`This project has too many nodes (${doc.nodes.length}; the limit is ${SHARE_LIMITS.maxNodes}).`);
   if (doc.edges.length > SHARE_LIMITS.maxEdges) throw new Error('This project has too many wires.');
+  // files come from strangers: edition is a small whole number and madeWith a short plain tag, anything else is dropped
+  const edition = typeof doc.edition === 'number' && Number.isInteger(doc.edition) && doc.edition >= 1 && doc.edition <= EDITION_MAX ? doc.edition : undefined;
+  const madeWith = typeof doc.madeWith === 'string' && MADE_WITH_RE.test(doc.madeWith) ? doc.madeWith : undefined;
+  if (edition !== undefined && edition > currentEdition()) throw new Error(`This project was made in a newer version of RSMPS (${madeWith ?? 'unknown'}). Update the app to open it.`);
   const rawProject: Partial<ProjectSettings> = doc.project && typeof doc.project === 'object' ? doc.project : {};
   return {
     schema: 'rsmps/graph',
     version: 2,
+    ...(edition !== undefined ? { edition } : {}),
+    ...(madeWith !== undefined ? { madeWith } : {}),
     name: typeof doc.name === 'string' ? doc.name : 'Untitled',
     // numbers are kept to a sane range (a file cannot ask for a 1e9-pixel picture or NaN frames); other settings stay as saved
-    project: { ...DEFAULT_PROJECT, ...rawProject, ...clampProject(rawProject), workMode: rawProject.workMode === 'live' || rawProject.workMode === 'render' ? rawProject.workMode : undefined },
+    project: cleanPrecision(cleanLoopLength({ ...DEFAULT_PROJECT, ...rawProject, ...clampProject(rawProject), workMode: rawProject.workMode === 'live' || rawProject.workMode === 'render' ? rawProject.workMode : undefined }, rawProject)),
     nodes: doc.nodes,
     edges: doc.edges.map(cleanEdgeConvert),
     frames: Array.isArray(doc.frames) ? doc.frames : [],
+    ...(parseProjectPlugins(doc.plugins).length ? { plugins: parseProjectPlugins(doc.plugins) } : {}),
     ...(doc.kind === 'game' ? { kind: 'game' as const } : {}),
     ...(doc.media && typeof doc.media === 'object' && Array.isArray(doc.media.bins) ? { media: doc.media } : {}),
     ...(parseMidiMap(doc.midiMap)?.mappings.length ? { midiMap: parseMidiMap(doc.midiMap)! } : {}),
@@ -235,7 +251,7 @@ export class ProjectStoreImpl implements ProjectStore {
     this.pendingActive = null;
     this.writing = this.writing.then(async () => {
       try {
-        for (const [id, p] of jobs) await this.session.saveProject(id, p.graph, p.thumbnail);
+        for (const [id, p] of jobs) await this.session.saveProject(id, stampSave(withPluginRefs(p.graph)), p.thumbnail);
         for (const [id, s] of scans) {
           const first = s.photos[0]?.blob;
           let thumb: Blob | undefined;
@@ -247,8 +263,8 @@ export class ProjectStoreImpl implements ProjectStore {
         }
         if (legacy) {
           const id = await this.session.activeId();
-          if (id) await this.session.saveProject(id, legacy);
-          else await this.session.createProject(legacy);
+          if (id) await this.session.saveProject(id, stampSave(withPluginRefs(legacy)));
+          else await this.session.createProject(stampSave(withPluginRefs(legacy)));
         }
       } catch (err) {
         console.warn('Autosave failed:', errorMessage(err));
@@ -278,7 +294,7 @@ export class ProjectStoreImpl implements ProjectStore {
   /* ---------------------------------- files --------------------------------- */
 
   async saveToFile(graph: GraphDoc): Promise<void> {
-    const text = JSON.stringify(graph, null, 2);
+    const text = JSON.stringify(stampSave(withPluginRefs(graph)), null, 2);
     const blob = new Blob([text], { type: 'application/json' });
     const suggested = `${safeName(graph.name)}.rsmps.json`;
     const w = window as unknown as {
@@ -324,8 +340,9 @@ export class ProjectStoreImpl implements ProjectStore {
     } else file = await pickWithInput();
     if (!file) return null;
     if (file.size > OPEN_FILE_MAX_BYTES) throw new Error(`"${file.name}" is too large to open (${Math.round(file.size / 1024 / 1024)} MB).`);
-    const graph = parseProjectText(await file.text(), file.name);
-    this.lastOpenProblems = validateGraph(graph, this.registry);
+    const notes: string[] = [];
+    const graph = parseProjectText(await file.text(), file.name, { registry: this.registry, notes });
+    this.lastOpenProblems = [...validateGraph(graph, this.registry), ...notes.map((message) => ({ message }))];
     if (this.lastOpenProblems.length) {
       // Unknown node types stay in the graph (a plugin may be missing); the player reports them per node.
       console.warn(`"${file.name}" opened with ${this.lastOpenProblems.length} problem(s):`, this.lastOpenProblems);
@@ -463,4 +480,19 @@ function pickWithInput(): Promise<File | null> {
     document.body.appendChild(input);
     input.click();
   });
+}
+
+/** `precision` is 'high' or absent: the raw file's value was spread in above, so anything else (a stranger's file) is dropped here. */
+function cleanPrecision(project: ProjectSettings): ProjectSettings {
+  if (project.precision === 'high' || project.precision === undefined) return project;
+  const { precision: _drop, ...rest } = project;
+  return rest;
+}
+
+/** `loopLength` only survives when `clampProject` accepted it (a bad number is dropped). */
+function cleanLoopLength(project: ProjectSettings, raw: Partial<ProjectSettings>): ProjectSettings {
+  if (raw.loopLength === undefined) return project;
+  const kept = clampProject(raw).loopLength;
+  const { loopLength: _drop, ...rest } = project;
+  return kept === undefined ? rest : { ...rest, loopLength: kept };
 }

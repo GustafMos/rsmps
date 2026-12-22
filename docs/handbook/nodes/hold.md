@@ -1,4 +1,4 @@
-# Sample & Hold / Steps
+# Sample & Hold
 
 _Math & Utility_
 
@@ -21,6 +21,7 @@ Update a number only now and then and keep it still in between: every few frames
 - **Every N frames**: Starts at 4. At least 1.
 - **Look back**: If no trigger happened this recently the value stays at what it was at the start of this window. Starts at 4 seconds. Goes from 0.1 to 60.
 - **Loop with project**: Steps follow the loop and triggers wrap around it. Turn off for live signals. A switch, on to start with.
+- **Live delay** _(advanced)_: On a live source: By pictures counts drawn pictures, so the delay grows when the computer is slow. By the clock keeps the delay the same in seconds and gets choppier instead. Choices: By pictures; By the clock. Starts as By pictures.
 
 ## Wires in
 
@@ -33,6 +34,6 @@ Update a number only now and then and keep it still in between: every few frames
 
 ## Connect next
 
-- [Animate](animate.md)
-- [Beat Detect](beat-detect.md)
-- [Note Pulse](midi-trigger.md)
+- [LFO](animate.md)
+- [Beat Detector](beat-detect.md)
+- [MIDI Trigger](midi-trigger.md)

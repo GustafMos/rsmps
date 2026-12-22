@@ -12,7 +12,7 @@ One solid shape for an SDF Scene: sphere, box, rounded box, torus, capsule, cyli
 
 ## In more detail
 
-One solid shape for an SDF Scene: sphere, box, rounded box, torus, capsule, cylinder, cone, plane, octahedron or an extruded picture. Move, turn, size and colour it on its own. Combine shapes with SDF Combine.
+One solid shape for an SDF Scene: sphere, box, rounded box, torus, capsule, cylinder, cone, plane, octahedron or an extruded picture. Move, turn, size and colour it on its own. Combine shapes with SDF Boolean.
 
 ## Settings
 
@@ -43,4 +43,4 @@ One solid shape for an SDF Scene: sphere, box, rounded box, torus, capsule, cyli
 
 - [SDF Scene](sdf-scene.md)
 - [SDF Modify](sdf-modify.md)
-- [SDF Move](sdf-transform.md)
+- [SDF Transform](sdf-transform.md)

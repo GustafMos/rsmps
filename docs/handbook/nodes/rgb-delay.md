@@ -30,6 +30,15 @@ Splits the color channels in time and space: red from a moment earlier, blue fro
 - **Green shift Y**: Starts at 0 pixels. Goes from -200 to 200.
 - **Blue shift X**: Starts at 0 pixels. Goes from -200 to 200.
 - **Blue shift Y**: Starts at 0 pixels. Goes from -200 to 200.
+- **Live delay** _(advanced)_: On a live source: By pictures counts drawn pictures, so the delay grows when the computer is slow. By the clock keeps the delay the same in seconds and gets choppier instead. Choices: By pictures; By the clock. Starts as By pictures.
+- **Red**: A switch, on to start with.
+- **Green**: A switch, on to start with.
+- **Blue**: A switch, on to start with.
+- **Alpha**: A switch, on to start with.
+- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
+- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
+- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
+- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
 - **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in
@@ -44,5 +53,5 @@ Splits the color channels in time and space: red from a moment earlier, blue fro
 ## Connect next
 
 - [Slit Scan](slit-scan.md)
-- [Datamosh Span](datamosh.md)
+- [Datamosh](datamosh.md)
 - [Digital Glitch](glitch.md)

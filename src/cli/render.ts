@@ -631,14 +631,18 @@ function compose(gpu: Gpu, img: Img, scale: number, even: boolean, format?: 'rgb
   return { drawable: { texture: out.texture, width: W, height: H }, release: () => gpu.release(out.texture) };
 }
 
+/** A High precision project keeps float pictures float until the last step, then quantizes with a fixed dither (see `Gpu.read`). 8-bit projects: unchanged. */
+const highOf = (c: JobCtx, img: { texture: GPUTexture }): boolean => c.graph.project.precision === 'high' && img.texture.format === 'rgba16float';
+
 /** Render a frame and read it back: straight alpha, or premultiplied (= over black) for opaque targets. */
 async function frameBytes(c: JobCtx, frame: number, scale: number, even: boolean, straight: boolean): Promise<{ data: Uint8ClampedArray; width: number; height: number }> {
   const img = await renderFrame(c, frame);
   c.gpu.begin();
   try {
-    const comp = compose(c.gpu, img, scale, even);
+    const high = highOf(c, img);
+    const comp = compose(c.gpu, img, scale, even, high ? 'rgba16float' : undefined);
     try {
-      const data = await c.gpu.read(comp.drawable, straight);
+      const data = await c.gpu.read(comp.drawable, straight, high);
       return { data, width: comp.drawable.width, height: comp.drawable.height };
     } finally {
       comp.release();
@@ -880,7 +884,8 @@ async function exportVideoOwn(c: JobCtx, codec: CodecSpec): Promise<string[]> {
       const img = await renderFrame(c, f);
       gpu.begin();
       try {
-        const comp = compose(gpu, img, p.scale, false);
+        const high = highOf(c, img) && row.ext !== 'gif';
+        const comp = compose(gpu, img, p.scale, false, highOf(c, img) ? 'rgba16float' : undefined);
         try {
           const { width, height } = comp.drawable;
           if (!session) {
@@ -915,11 +920,11 @@ async function exportVideoOwn(c: JobCtx, codec: CodecSpec): Promise<string[]> {
           if (mode === 'hap-gpu' && hapGpu) {
             let src = comp.drawable.texture;
             if (src.format !== 'rgba8unorm') {
-              src = gpu.pass({ label: 'hap-convert', size: comp.drawable, textures: { src: comp.drawable }, wgsl: 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return textureSampleLevel(src, smpNearest, uv, 0.0); }' }).texture;
+              src = gpu.to8(comp.drawable, high).texture;
             }
             await (session as HapSession).addTexture(await hapGpu.compress({ texture: src }));
           } else {
-            const data = await gpu.read(comp.drawable, mode === 'straight');
+            const data = await gpu.read(comp.drawable, mode === 'straight', high);
             if (mode !== 'straight') for (let i = 3; i < data.length; i += 4) data[i] = 255;
             await session.addFrame(data);
           }

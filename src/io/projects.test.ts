@@ -21,3 +21,36 @@ describe('opening a project file: live catches of Freeze into Points', () => {
     expect(parseProjectText(text).nodes[0].params.catches).toEqual([{ asset: 'ok1', at: 1, count: 1 }]);
   });
 });
+
+describe('project files: master loop length', () => {
+  const withProject = (project: Record<string, unknown>) => {
+    const g = createGraph();
+    return JSON.stringify({ ...g, project: { ...g.project, ...project } });
+  };
+  it('keeps loopLength through a save and open', () => {
+    expect(parseProjectText(withProject({ duration: 12, loopLength: 4 })).project.loopLength).toBe(4);
+  });
+  it('a file without it stays without it', () => {
+    expect('loopLength' in parseProjectText(withProject({ duration: 12 })).project).toBe(false);
+  });
+  it('drops a bad value and keeps one equal to the length', () => {
+    expect('loopLength' in parseProjectText(withProject({ duration: 4, loopLength: 'soon' })).project).toBe(false);
+    expect('loopLength' in parseProjectText(withProject({ duration: 4, loopLength: 4 })).project).toBe(true);
+  });
+});
+
+describe('project files: High precision', () => {
+  const withProject = (project: Record<string, unknown>) => {
+    const g = createGraph();
+    return JSON.stringify({ ...g, project: { ...g.project, ...project } });
+  };
+  it('keeps the switch through a save and open', () => {
+    expect(parseProjectText(withProject({ precision: 'high' })).project.precision).toBe('high');
+  });
+  it('an old file stays 8-bit (the field is absent, not false)', () => {
+    expect('precision' in parseProjectText(withProject({})).project).toBe(false);
+  });
+  it('drops an unknown value from a stranger\'s file', () => {
+    for (const bad of ['ultra', true, 16, null, ['high']]) expect('precision' in parseProjectText(withProject({ precision: bad })).project, String(bad)).toBe(false);
+  });
+});

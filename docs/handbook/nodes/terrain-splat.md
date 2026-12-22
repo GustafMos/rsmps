@@ -42,6 +42,6 @@ Makes the picture a game engine uses to paint the ground: red = grass, green = r
 ## Connect next
 
 - [Export Terrain](terrain-export.md)
-- [Land Colors](land-colors.md)
+- [Terrain Colors](land-colors.md)
 - [Erosion](terrain-erosion.md)
 - [Slope Mask](terrain-slope-mask.md)

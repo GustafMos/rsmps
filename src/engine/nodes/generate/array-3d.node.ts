@@ -8,6 +8,7 @@ import { LIGHT_PARAMS, lightVector } from '../../lib/gen-3d';
 import { materialKey, materialRasterData, materialRasterGroup, materialRasterLayout, materialRasterWgsl, MATERIAL_RASTER_BYTES } from '../../lib/gen-material';
 import { beginMeshFrame, fitModel, meshBuffers, modelCopyBudget, modelTriangles, MODEL_TRIANGLE_BUDGET } from '../../lib/array-3d-mesh';
 import type { CameraValue, Host, MaterialValue, ModelValue, NodeGpu } from '../../types';
+import { isPerSecond, rateClock, rateText, rateTurns } from '../../lib/rate-clock';
 
 /**
  * 3D Array: the input picture as textured cards instanced in 3D, one instanced draw call.
@@ -29,7 +30,7 @@ export const MAX_CARDS = 20_000;
 
 /** Effective travel (whole spacings per loop) for the project clock. Pure. */
 export function array3dLoop(p: { layout: string; travel: number; countZ: number; sheetColumns: number; sheetRows: number }, loop: boolean): { travel: number; blend: boolean; notes: string[] } {
-  if (!loop || p.travel === 0 || p.layout === 'ring') return { travel: p.travel, blend: false, notes: [] };
+  if (!loop || p.travel === 0 || p.layout === 'ring' || isPerSecond(p, 'travel')) return { travel: p.travel, blend: false, notes: [] };
   let travel = wholeCycles(p.travel);
   if (p.sheetColumns * p.sheetRows > 1) travel = snapMultiple(travel, Math.round(p.countZ));
   const n = snapNote('travel', p.travel, travel);
@@ -517,7 +518,7 @@ async function renderModelCopies(d: ModelDraw) {
   const { gpu, device, data, mat, model, W, H, total } = d;
   const pipe = await getPipe(device, mat, true);
   const pl = pipe.partLayout!;
-  const image = gpu.alloc(W, H, d.unit);
+  const image = gpu.alloc(W, H, d.unit, 'rgba8unorm');
   const temp: GPUBuffer[] = [];
   const ubo = gpu.scratch(data.byteLength, GPUBufferUsage.UNIFORM, 'array-3d frame');
   device.queue.writeBuffer(ubo, 0, data);
@@ -532,7 +533,7 @@ async function renderModelCopies(d: ModelDraw) {
   });
   const { fits } = fitModel(model.parts, d.cardW);
   // A white texel for untextured groups: a tiny 1x1 from the pass pool is not needed; the shader skips the texture (info.z = 0) but the slot needs a view.
-  const white = gpu.alloc(1, 1, 1);
+  const white = gpu.alloc(1, 1, 1, 'rgba8unorm');
   const draws: { vertex: GPUBuffer; index: GPUBuffer; group: GPUBindGroup; start: number; count: number }[] = [];
   beginMeshFrame();
   const cacheOk = model.parts.length <= 4;
@@ -659,7 +660,7 @@ export default defineNode({
     stepRotate: { advanced: true, type: 'number', default: 12, min: -360, max: 360, step: 0.5, unit: 'deg', label: 'Turn per step', hint: 'Tunnel: each ring is turned this much more than the one before. Helix: angle between cards.', visibleIf: (p) => p.layout === 'tunnel' || p.layout === 'helix' },
     cardRoll: { advanced: true, type: 'number', default: 0, min: -360, max: 360, step: 0.5, unit: 'deg', label: 'Card roll per step', hint: 'Each deeper card is rolled this much about the view axis.', visibleIf: (p) => p.layout === 'grid' || p.layout === 'tunnel' },
     alignRing: { advanced: true, type: 'bool', default: false, label: 'Tops outward', visibleIf: (p) => p.layout === 'tunnel' },
-    travel: { type: 'number', default: 0, min: -32, max: 32, step: 1, integer: true, unit: 'cycles', label: 'Travel', hint: 'Whole spacings the stream moves per loop along Z (helix: up). Cards wrap round so it never ends. 0 = still.', group: 'Motion', visibleIf: (p) => p.layout !== 'ring' },
+    travel: { type: 'number', default: 0, min: -32, max: 32, step: 1, integer: true, unit: 'cycles', label: 'Travel', hint: 'Spacings the stream moves along Z (helix: up), per loop (whole) or per second. Cards wrap round so it never ends. 0 = still.', group: 'Motion', visibleIf: (p) => p.layout !== 'ring' },
     orbit: { advanced: true, type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Turn', hint: 'Spins the ring / tunnel / helix about its axis.', group: 'Motion', visibleIf: (p) => p.layout !== 'grid' },
     doubleSided: { advanced: true, type: 'bool', default: true, label: 'Show card backs', hint: 'Backs show the picture mirrored.' },
     crisp: { advanced: true, type: 'bool', default: false, label: 'Crisp', hint: 'Nearest-neighbor when a card is shown larger than its picture.' },
@@ -717,7 +718,7 @@ export default defineNode({
     const hasModel = !!wired?.has('model');
     const what = hasModel ? `${n} 3D copies${wired?.has('image') ? ' (the 3D Model is used, not the picture)' : ''}` : wired?.has('image') ? `${n} cards` : 'wire a 3D Model or a Picture';
     const heavy = hasModel && n > 100 ? ` · heavy models get fewer copies (${MODEL_TRIANGLE_BUDGET / 1_000_000} million triangles in all)` : '';
-    return `${p.layout} · ${what}${heavy}${a.travel ? ` · travel ${a.travel}/loop` : ''}${a.notes.length ? ` · ${a.notes.join(', ')}` : ''}`;
+    return `${p.layout} · ${what}${heavy}${a.travel ? ` · travel ${rateText(p, 'travel', () => `${a.travel}/loop`)}` : ''}${a.notes.length ? ` · ${a.notes.join(', ')}` : ''}`;
   },
   async render(ctx) {
     const p = ctx.params;
@@ -748,8 +749,10 @@ export default defineNode({
     const cardW = p.cardWidth;
     const cardH = cardW * cellAspect;
     const moving = p.travel !== 0 || p.orbit !== 0;
-    const phase = moving ? ctx.time.phase : 0;
-    const al = array3dLoop(p, p.travel !== 0 && ctx.time.loop);
+    const along = p.travel !== 0 ? rateClock(ctx.time, p, 'travel') : null;
+    const phase = along?.phase ?? 0;
+    const orbit = p.orbit !== 0 ? rateTurns(rateClock(ctx.time, p, 'orbit')) : 0;
+    const al = array3dLoop(along ? { ...p, travel: along.cycles } : p, p.travel !== 0 && ctx.time.loop);
 
     const cam =
       ctx.in.camera ??
@@ -784,7 +787,7 @@ export default defineNode({
       LAYOUT[layout], cx, cy, cz,
       p.spacingX, p.spacingY, p.spacingZ, cardW,
       cardH, p.radius, rad(p.stepRotate), rad(p.cardRoll),
-      al.travel * phase, Math.PI * 2 * p.orbit * phase, p.alignRing ? 1 : 0, p.doubleSided ? 1 : 0,
+      al.travel * phase, Math.PI * 2 * orbit, p.alignRing ? 1 : 0, p.doubleSided ? 1 : 0,
       sheetC, sheetR, sheetC * sheetR > 1 ? (p.vary === 'random' ? 2 : 1) : 0, p.seed,
       p.hueStep / 360, p.brightnessStep, tintMode, p.colourBy === 'depth' ? 1 : 0,
       ...rgba4(p.tintA),
@@ -800,7 +803,7 @@ export default defineNode({
     if (modelIn) return { image: await renderModelCopies({ ctx, gpu, device, data, mat, model: modelIn, W, H, unit: out.unit ?? 1, cardW, total, p }) };
     if (!src) throw new Error('3D Array: wire a Picture.');
     const pipe = await getPipe(device, mat, false);
-    const image = gpu.alloc(W, H, out.unit ?? 1);
+    const image = gpu.alloc(W, H, out.unit ?? 1, 'rgba8unorm');
     const ubo = gpu.scratch(data.byteLength, GPUBufferUsage.UNIFORM, 'array-3d frame');
     device.queue.writeBuffer(ubo, 0, data);
     let byTex = pipe.groups.get(ubo);

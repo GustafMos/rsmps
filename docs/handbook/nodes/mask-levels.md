@@ -34,5 +34,5 @@ Adjusts the contrast of a mask (black/white point, gamma) or turns it into a har
 ## Connect next
 
 - [Gradient Mask](gradient-mask.md)
-- [Key Luma](key-luma.md)
+- [Luma Key](key-luma.md)
 - [Feather Mask](mask-feather.md)

@@ -7,7 +7,7 @@ Splits an image into a foreground cutout and a background with the subject remov
 ## How to use
 
 1. Wire a picture into Image and a mask into Subject mask.
-2. Change Shrink edge, Feather foreground and Decontaminate edge in the panel until it looks right. Shrink edge: Shrinks the foreground edge.
+2. Change Erode, Feather foreground and Decontaminate edge in the panel until it looks right. Erode: Shrinks the foreground edge.
 3. Its outputs are Foreground and Background: wire the ones you need into the nodes that use them.
 
 ## Needs to be wired
@@ -17,10 +17,10 @@ Splits an image into a foreground cutout and a background with the subject remov
 
 ## Settings
 
-- **Shrink edge**: Shrinks the foreground edge. Starts at 0.5 pixels. Goes from 0 to 50.
+- **Erode**: Shrinks the foreground edge. Starts at 0.5 pixels. Goes from 0 to 50.
 - **Feather foreground**: Starts at 0.75 pixels. Goes from 0 to 50.
 - **Decontaminate edge**: Starts at 0.6. Goes from 0 to 1.
-- **Grow hole**: How far past the mask the background fill starts, so the subject halo is not smeared in. Starts at 4 pixels. Goes from 0 to 200.
+- **Dilate fill**: How far past the mask the background fill starts, so the subject halo is not smeared in. Starts at 4 pixels. Goes from 0 to 200.
 - **Fill smoothness**: Starts at 0.5. Goes from 0 to 1.
 - **Fill texture**: Starts at 0.7. Goes from 0 to 1.
 
@@ -38,4 +38,4 @@ Splits an image into a foreground cutout and a background with the subject remov
 
 - [Depth Slice](depth-slice.md)
 - [Parallax](parallax.md)
-- [Depth from Picture](depth-estimate.md)
+- [Depth from Image](depth-estimate.md)

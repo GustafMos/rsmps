@@ -18,7 +18,7 @@ const run = async (id: string, params: Record<string, unknown>, inputs: Record<s
   return (await t.run(id, params, inputs as never)) as Record<string, unknown>;
 };
 
-describe('Copy From Nearby', () => {
+describe('Attribute Transfer', () => {
   const from = pts([0, 0, 0, 10, 0, 0], { Cd: rgba([[1, 0, 0, 1], [0, 0, 1, 1]]), heat: { size: 1, data: new Float32Array([5, 9]) } });
   const opts = { names: ['Cd'], distance: 1, soft: 0, strength: 1, nearest: 1 };
 
@@ -169,7 +169,7 @@ describe('Smooth Points', () => {
   });
 });
 
-describe('Merge Close Points', () => {
+describe('Fuse Points', () => {
   it('merges points that are closer than the distance, averaging place and values', () => {
     const p = pts([0, 0, 0, 0.1, 0, 0, 5, 0, 0], { Cd: rgba([[1, 0, 0, 1], [0, 0, 1, 1], [0, 1, 0, 1]]), id: { size: 1, data: new Float32Array([7, 8, 9]) }, N: { size: 3, data: new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]) } });
     const r = mergeClosePoints(p, 0.5);
@@ -264,7 +264,7 @@ describe('Count Nearby', () => {
   });
 });
 
-describe('Join Nearby Points', () => {
+describe('Connect Points', () => {
   it('joins each point to its nearest, every pair once, within the longest line', () => {
     const p = pts([0, 0, 0, 1, 0, 0, 2, 0, 0, 10, 0, 0]);
     const pairs = joinPairs(p, { links: 1, distance: 1.5 });

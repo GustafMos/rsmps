@@ -5,20 +5,25 @@ import { dbToLin } from '../../audio/dsp';
 
 /** Points of the wave handed from the sound side to the picture side. */
 export const SCOPE_POINTS = 96;
-const RING = 32768; // samples kept (power of two): twice the longest window, so a trigger point can be looked for
-const MASK = RING - 1;
+export const RING = 32768; // samples kept (power of two): twice the longest window, so a trigger point can be looked for
+export const MASK = RING - 1;
 const NAMES = Array.from({ length: SCOPE_POINTS }, (_, i) => `p${i}`);
 const NAMES_L = Array.from({ length: SCOPE_POINTS }, (_, i) => `l${i}`);
 const NAMES_R = Array.from({ length: SCOPE_POINTS }, (_, i) => `r${i}`);
 /** Pitch bars: how many, and the sound-side settings of the small FFT behind them. */
 export const SPECTRUM_BARS = 48;
-const FFT_N = 2048;
+export const FFT_N = 2048;
 const FFT_LOG = 11;
 const SPEC_RATE = 30; // updates per second
 const NAMES_S = Array.from({ length: SPECTRUM_BARS }, (_, i) => `s${i}`);
 /** Most past screenfuls the 3D styles keep. */
 const MAX_HISTORY = 48;
 const MAX_TUNNEL = 24;
+
+/** Auto level: the peak every sound is brought to before Input boost, the most it may be turned up, and how slowly it lets go (seconds). */
+const AUTO_PEAK = 0.25;
+const AUTO_MAX = 32;
+const AUTO_HOLD = 3;
 
 /** Styles that need each extra set of numbers from the sound side. */
 const isXY = (style: unknown) => style === 'xy' || style === 'xyDepth';
@@ -65,7 +70,7 @@ export default defineNode({
     steps: [
       'Wire a sound (a clip, the microphone or a synth) into Sound. The picture starts moving at once.',
       'Pick a Style: a line, a ring, pitch bars, a stereo trace, or a 3D landscape of the last moments.',
-      'Raise Input boost if the picture is small, and Glow for a brighter light.',
+      'Raise Input boost for a taller wave, and Glow for a brighter light. Auto level keeps quiet and loud sounds the same size.',
       'To let another node follow the sound (for example the spiral\'s Edge wobble), wire Wave into it.',
     ],
     needs: [{ input: 'audio', hint: 'Wire the sound you want to see into Sound.' }],
@@ -77,6 +82,7 @@ export default defineNode({
   usesPrevious: true,
   params: {
     gain: { type: 'number', default: 6, min: -24, max: 48, step: 0.5, unit: 'db', label: 'Input boost', hint: 'How big the picture is drawn.' },
+    auto: { type: 'bool', default: true, absent: false, label: 'Auto level', hint: 'Turns a quiet sound up and a loud one down before Input boost, so a phone microphone draws as big a wave as a song. Off: a quiet sound draws a small wave.', visibleIf: (p) => !isXY(p.style) },
     style: {
       type: 'enum',
       default: 'line',
@@ -99,7 +105,7 @@ export default defineNode({
     steady: { advanced: true, type: 'bool', default: true, label: 'Steady', hint: 'Starts the picture where the wave crosses zero going up, so a held note stands still.', visibleIf: (p) => !isSpectrum(p.style) && !isXY(p.style) },
     direction: { advanced: true, type: 'enum', default: 'across', options: [{ value: 'across', label: 'Left to right' }, { value: 'down', label: 'Top to bottom' }], label: 'Direction', visibleIf: (p) => ['line', 'filled', 'mirror', 'dots', 'bars'].includes(String(p.style ?? 'line')) },
     depth: { type: 'number', default: 0.6, min: 0, max: 1, step: 0.01, label: 'Depth', hint: 'How far into the distance the past moments reach.', visibleIf: (p) => isHistory(p.style) },
-    history: { type: 'number', default: 16, min: 4, max: MAX_HISTORY, step: 1, integer: true, label: 'Trail length', hint: 'How many past moments stay visible, one per frame. The tunnel keeps at most 24.', visibleIf: (p) => isHistory(p.style) },
+    history: { type: 'number', perFrame: 'count', default: 16, min: 4, max: MAX_HISTORY, step: 1, integer: true, label: 'Trail length', hint: 'How many past moments stay visible, one per frame. The tunnel keeps at most 24.', visibleIf: (p) => isHistory(p.style) },
     tilt: { type: 'number', default: 0, min: -40, max: 40, step: 1, unit: 'deg', label: 'Tilt', hint: 'How high you look down on the waterfall. 0 is the usual view; higher spreads the lines out, lower squeezes them flat.', visibleIf: (p) => p.style === 'waterfall' },
     side: { type: 'number', default: 0, min: -40, max: 40, step: 1, unit: 'deg', label: 'Turn', hint: 'Looks at the waterfall from the side: the far lines slide left (negative) or right (positive).', visibleIf: (p) => p.style === 'waterfall' },
     turn: { advanced: true, type: 'number', default: 20, min: -180, max: 180, step: 1, unit: 'deg', label: 'Turn speed', hint: 'Degrees per second the tunnel slowly turns.', visibleIf: (p) => p.style === 'xyDepth' },
@@ -127,20 +133,7 @@ export default defineNode({
   },
   audio: defineAudio({
     create: (ctx) => {
-      const hann = new Float32Array(FFT_N);
-      for (let i = 0; i < FFT_N; i++) hann[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / FFT_N);
-      const rev = new Uint16Array(FFT_N);
-      for (let i = 0; i < FFT_N; i++) {
-        let r = 0;
-        for (let b = 0; b < FFT_LOG; b++) if (i & (1 << b)) r |= 1 << (FFT_LOG - 1 - b);
-        rev[i] = r;
-      }
-      const cos = new Float32Array(FFT_N / 2);
-      const sin = new Float32Array(FFT_N / 2);
-      for (let i = 0; i < FFT_N / 2; i++) {
-        cos[i] = Math.cos((2 * Math.PI * i) / FFT_N);
-        sin[i] = -Math.sin((2 * Math.PI * i) / FFT_N);
-      }
+      const { hann, rev, cos, sin } = makeFftTables();
       // band edges in bins: log-spaced from 40 Hz up to 16 kHz (or just under the top of what the sound card can carry)
       const fmin = 40;
       const fmax = Math.min(16000, ctx.sampleRate * 0.45);
@@ -152,6 +145,8 @@ export default defineNode({
         ringL: new Float32Array(RING),
         ringR: new Float32Array(RING),
         n: 0,
+        peak: 0,
+        level: 1,
         since: 0,
         every: Math.max(64, Math.round(ctx.sampleRate / 100)),
         sinceS: 0,
@@ -171,9 +166,20 @@ export default defineNode({
       const p = io.params;
       const src = io.in.audio;
       const frames = io.frames;
-      const g = dbToLin(p.gain);
+      const boost = dbToLin(p.gain);
       const xy = isXY(p.style);
+      // Auto level: follow the loudest recent moment (up at once, down slowly) and scale it to AUTO_PEAK; near-silence is not blown up
+      let to = 1;
+      if (p.auto && !xy) {
+        let top = 0;
+        if (src) for (let i = 0; i < frames; i++) top = Math.max(top, Math.abs(src[0][i] + src[1][i]) * 0.5);
+        st.peak = Math.max(top, st.peak * Math.exp(-frames / (AUTO_HOLD * io.sampleRate)));
+        to = Math.min(AUTO_MAX, AUTO_PEAK / Math.max(st.peak, 1e-6));
+      }
+      const from = p.auto && !xy ? Math.min(st.level, to * 4) : to;
+      st.level = to;
       for (let i = 0; i < frames; i++) {
+        const g = boost * (from + ((to - from) * (i + 1)) / frames);
         const l = src ? src[0][i] * g : 0;
         const r = src ? src[1][i] * g : 0;
         const at = (st.n + i) & MASK;
@@ -636,7 +642,26 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   return vec4f(min(rgb, vec3f(a)), a);
 }`;
 
-interface SpecState {
+/** The Hann window, bit-reversal and twiddle tables of the 2048-point FFT (shared with Audio to Points). */
+export function makeFftTables(): { hann: Float32Array; rev: Uint16Array; cos: Float32Array; sin: Float32Array } {
+  const hann = new Float32Array(FFT_N);
+  for (let i = 0; i < FFT_N; i++) hann[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / FFT_N);
+  const rev = new Uint16Array(FFT_N);
+  for (let i = 0; i < FFT_N; i++) {
+    let r = 0;
+    for (let b = 0; b < FFT_LOG; b++) if (i & (1 << b)) r |= 1 << (FFT_LOG - 1 - b);
+    rev[i] = r;
+  }
+  const cos = new Float32Array(FFT_N / 2);
+  const sin = new Float32Array(FFT_N / 2);
+  for (let i = 0; i < FFT_N / 2; i++) {
+    cos[i] = Math.cos((2 * Math.PI * i) / FFT_N);
+    sin[i] = -Math.sin((2 * Math.PI * i) / FFT_N);
+  }
+  return { hann, rev, cos, sin };
+}
+
+export interface SpecState {
   n: number;
   ring: Float32Array;
   hann: Float32Array;
@@ -655,7 +680,35 @@ interface SpecState {
  * A radix-2 FFT with a Hann window. A bar rises quickly and falls slowly, so bars do not flicker.
  */
 function spectrum(st: SpecState): void {
-  const { re, im, rev, cos, sin, hann, mag, edges, smooth } = st;
+  fftMagnitudes(st);
+  const { mag, edges, smooth } = st;
+  for (let k = 0; k < SPECTRUM_BARS; k++) {
+    const level = bandLevel(mag, edges[k], edges[k + 1]);
+    const s = smooth[k];
+    smooth[k] = level > s ? s + (level - s) * 0.7 : Math.max(level, s * 0.9);
+  }
+}
+
+/** The loudness (0..1, 66 dB range) of the bins between `lo` and `hi` (in bins, fractions allowed): the strongest bin, or an interpolation when narrower than one bin. */
+export function bandLevel(mag: Float32Array, lo: number, hi: number): number {
+  let amp = 0;
+  const b0 = Math.ceil(lo);
+  const b1 = Math.min(FFT_N / 2, Math.floor(hi));
+  if (b1 >= b0) {
+    for (let b = b0; b <= b1; b++) if (mag[b] > amp) amp = mag[b];
+  } else {
+    // narrower than one bin (the lowest bands): read between the two bins around its middle
+    const c = (lo + hi) * 0.5;
+    const b = Math.min(FFT_N / 2 - 1, Math.floor(c));
+    amp = mag[b] + (mag[b + 1] - mag[b]) * (c - b);
+  }
+  const level = (20 * Math.log10(Math.max(amp, 1e-6)) + 66) / 66;
+  return level < 0 ? 0 : level > 1 ? 1 : level;
+}
+
+/** The Hann-windowed FFT of the last 2048 samples of `st.ring` (ending at `st.n`), as bin magnitudes into `st.mag` (a sine of height A gives A). */
+export function fftMagnitudes(st: SpecState): void {
+  const { re, im, rev, cos, sin, hann, mag } = st;
   const from = st.n - FFT_N;
   for (let i = 0; i < FFT_N; i++) {
     const j = from + i;
@@ -682,23 +735,4 @@ function spectrum(st: SpecState): void {
   }
   const norm = 4 / FFT_N; // a sine of height A peaks at A * N / 4 with a Hann window
   for (let b = 0; b <= FFT_N / 2; b++) mag[b] = Math.sqrt(re[b] * re[b] + im[b] * im[b]) * norm;
-  for (let k = 0; k < SPECTRUM_BARS; k++) {
-    const lo = edges[k];
-    const hi = edges[k + 1];
-    let amp = 0;
-    const b0 = Math.ceil(lo);
-    const b1 = Math.min(FFT_N / 2, Math.floor(hi));
-    if (b1 >= b0) {
-      for (let b = b0; b <= b1; b++) if (mag[b] > amp) amp = mag[b];
-    } else {
-      // narrower than one bin (the lowest bands): read between the two bins around its middle
-      const c = (lo + hi) * 0.5;
-      const b = Math.min(FFT_N / 2 - 1, Math.floor(c));
-      amp = mag[b] + (mag[b + 1] - mag[b]) * (c - b);
-    }
-    const level = (20 * Math.log10(Math.max(amp, 1e-6)) + 66) / 66;
-    const v = level < 0 ? 0 : level > 1 ? 1 : level;
-    const s = smooth[k];
-    smooth[k] = v > s ? s + (v - s) * 0.7 : Math.max(v, s * 0.9);
-  }
 }

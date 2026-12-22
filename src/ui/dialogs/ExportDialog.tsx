@@ -4,7 +4,7 @@ import { CheckField } from '../components/fields';
 import { NumberField } from '../components/NumberField';
 import { useState } from 'react';
 import { useApp, useEd } from '../store/context';
-import { isGameTab } from '../store/editor';
+import { isGameProject } from '../store/editor';
 import { frameSize, hasFrameParams } from '../viewer/FrameControl';
 import { KIND_SHORT, describeOutput, hasKind, kindOptions } from '../lib/outputInfo';
 import { describeExportSound } from '../lib/exportSound';
@@ -40,7 +40,7 @@ export function ExportDialog() {
   const pictureOuts = enabled.filter((o) => Object.values(io.registry.get(o.type)?.inputs ?? {}).some((i) => (i as { type: string }).type === 'image'));
   const exportsVideo = pictureOuts.some((o) => o.params.kind === 'video') || (pictureOuts.some((o) => String(o.params.kind ?? 'auto') === 'auto') && (sound.kind !== 'none' || sound.unheard));
 
-  const isGame = useEd((s) => isGameTab(s));
+  const isGame = useEd((s) => isGameProject(s, io.registry));
   const liveNodes = isGame ? webGameLiveNodes(graph, io.registry) : [];
   const [webBusy, setWebBusy] = useState(false);
   const [webNote, setWebNote] = useState<string | null>(null);

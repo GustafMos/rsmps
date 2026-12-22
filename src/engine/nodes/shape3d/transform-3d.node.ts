@@ -1,6 +1,6 @@
 import { defineNode } from '../../define';
 import { isSpinning } from '../../lib/gen-3d';
-import { spunRotation } from '../../lib/gen-common';
+import { spunRotation, spinPhase } from '../../lib/gen-common';
 import { sdfMove, sdfValue } from '../../lib/sdf-scene';
 import { SHAPE_TOOL_INPUTS, SHAPE_TOOL_OUTPUTS, shapeToolGuide, shapeToolOutputs, shapeToolSummary } from '../../lib/shape3d-tool';
 
@@ -28,9 +28,9 @@ export default defineNode({
     rotY: { type: 'number', default: 0, min: -360, max: 360, step: 1, scrubSpan: 360, unit: 'deg', label: 'Rotate Y', group: 'Turn' },
     rotZ: { type: 'number', default: 0, min: -360, max: 360, step: 1, scrubSpan: 360, unit: 'deg', label: 'Rotate Z', group: 'Turn' },
     objectScale: { type: 'number', default: 1, min: 0.01, max: 20, step: 0.01, scrubSpan: 4, label: 'Scale', group: 'Place' },
-    spinX: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Spin X', group: 'Spin', hint: 'Whole turns per loop, so it loops exactly.' },
-    spinY: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Spin Y', group: 'Spin', hint: 'Whole turns per loop, so it loops exactly.' },
-    spinZ: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Spin Z', group: 'Spin', hint: 'Whole turns per loop, so it loops exactly.' },
+    spinX: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Spin X', group: 'Spin', hint: 'Turns per loop (whole, so it loops exactly) or per second.' },
+    spinY: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Spin Y', group: 'Spin', hint: 'Turns per loop (whole, so it loops exactly) or per second.' },
+    spinZ: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Spin Z', group: 'Spin', hint: 'Turns per loop (whole, so it loops exactly) or per second.' },
   },
   summary: (p, wired) => shapeToolSummary(wired, `Move ${p.posX}, ${p.posY}, ${p.posZ}${isSpinning(p) ? ' · spinning' : ''}`),
   render(ctx) {
@@ -38,7 +38,7 @@ export default defineNode({
     if (!v.root) return shapeToolOutputs(ctx, v);
     const p = ctx.params;
     const spinning = isSpinning(p);
-    const phase = spinning ? ctx.time.phase : 0; // the clock is read only when it spins
+    const phase = spinning ? spinPhase(ctx.time, p) : 0; // the clock is read only when it spins
     const node = sdfMove(ctx.path, v.root, { pos: [p.posX, p.posY, p.posZ], rot: [p.rotX, p.rotY, p.rotZ], scale: Math.max(0.001, p.objectScale), matrix: spinning ? [...spunRotation(p, phase)] : undefined });
     return shapeToolOutputs(ctx, sdfValue(node, v.picture));
   },

@@ -31,6 +31,6 @@ Adds, subtracts or intersects two masks. B is resampled to the size of A.
 ## Connect next
 
 - [AI Mask](ai-mask.md)
+- [Facing Mask](facing-mask.md)
 - [Gradient Mask](gradient-mask.md)
 - [Feather Mask](mask-feather.md)
-- [Grow / Shrink Mask](mask-grow.md)

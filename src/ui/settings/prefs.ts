@@ -15,6 +15,13 @@ export const THEMES: readonly { id: ThemeId; label: string; hint: string }[] = [
   { id: 'dim', label: 'Dim', hint: 'Lighter greys, easier in a bright room.' },
 ];
 
+/** The app look: 'float' = Floating cards (round cards on a dark canvas), 'classic' = the look before 0.9. */
+export type LookId = 'float' | 'classic';
+export const LOOKS: readonly { id: LookId; label: string; hint: string }[] = [
+  { id: 'float', label: 'Floating cards', hint: 'New look, being tested in this beta.' },
+  { id: 'classic', label: 'Classic', hint: 'The look before 0.9.' },
+];
+
 export type AccentId = 'blue' | 'violet' | 'green' | 'orange' | 'pink' | 'teal';
 export const ACCENTS: readonly { id: AccentId; label: string; accent: string; hi: string; lo: string }[] = [
   { id: 'blue', label: 'Blue', accent: '#4f66f2', hi: '#7b8dff', lo: '#2a3590' },
@@ -46,6 +53,9 @@ export interface NewProjectDefaults {
 }
 
 export interface AppSettings {
+  look: LookId;
+  /** Floating cards: wires glow and move while the graph is working. Off = the states still show, nothing moves. */
+  wireMotion: boolean;
   theme: ThemeId;
   accent: AccentId;
   uiSize: UiSize;
@@ -72,6 +82,8 @@ export const DEFAULT_NEW_PROJECT: NewProjectDefaults = {
 };
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
+  look: 'float',
+  wireMotion: true,
   theme: 'dark',
   accent: 'blue',
   uiSize: 100,
@@ -112,6 +124,8 @@ export function loadAppSettings(read: () => string | null = readStorage): AppSet
   const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const d = DEFAULT_APP_SETTINGS;
   return {
+    look: o.look === 'classic' ? 'classic' : 'float',
+    wireMotion: o.wireMotion !== false,
     theme: THEMES.some((t) => t.id === o.theme) ? (o.theme as ThemeId) : d.theme,
     accent: ACCENTS.some((a) => a.id === o.accent) ? (o.accent as AccentId) : d.accent,
     uiSize: UI_SIZES.includes(o.uiSize as UiSize) ? (o.uiSize as UiSize) : d.uiSize,

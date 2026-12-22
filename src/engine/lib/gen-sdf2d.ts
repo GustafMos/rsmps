@@ -24,6 +24,14 @@ export function gridFor(img: { width: number; height: number; cell?: number }, r
   return { gw: Math.max(1, Math.round(img.width * k)), gh: Math.max(1, Math.round(img.height * k)) };
 }
 
+/** Image to 3D's automatic grid on a live picture: at most this many cells on the long side, so the field can be rebuilt every frame. */
+export const LIVE_GRID_CAP = 256;
+
+/** Image to 3D's grid: `gridFor`, but automatic (0) on a live picture stops at `LIVE_GRID_CAP`. An art grid and a typed number are not changed. */
+export function silhouetteGrid(img: { width: number; height: number; cell?: number }, resolution: number, live: boolean): Grid {
+  return gridFor(img, resolution, live ? LIVE_GRID_CAP : undefined);
+}
+
 const OCC_WGSL = (fromBrightness: boolean, nearest: boolean) => /* wgsl */ `
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let c = textureSampleLevel(src, ${nearest ? 'smpNearest' : 'smp'}, uv, 0.0);

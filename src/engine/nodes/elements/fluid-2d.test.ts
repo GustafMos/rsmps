@@ -22,6 +22,16 @@ function build(t: H, params: Record<string, unknown>, project: Partial<GraphDoc[
 const bytes = async (t: H, v: unknown) => new Uint8ClampedArray(await t.gpu.read(v as ImageValue, false));
 
 describe('fluid-2d', () => {
+  it('offers Color only when the fluid uses it (or a wire drives it)', async () => {
+    const t = await harness();
+    const color = t.registry.get('fluid-2d')!.params.color as { visibleIf: (p: Record<string, unknown>) => boolean };
+    expect(color.visibleIf({ look: 'smoke', dyeRamp: 'off' })).toBe(true);
+    expect(color.visibleIf({ look: 'smoke', dyeRamp: 'green' })).toBe(false);
+    expect(color.visibleIf({ look: 'fire', dyeRamp: 'off' })).toBe(false);
+    expect(color.visibleIf({ look: 'custom', flame: true })).toBe(false);
+    expect(color.visibleIf({ look: 'fire', __wired: ['color'] })).toBe(true);
+  });
+
   it('shows smoke at the bottom middle with nothing wired, and nothing far above it', async () => {
     const t = await harness();
     const { graph, node } = build(t, { seamless: false }, { loop: false, duration: 6 });
@@ -181,6 +191,34 @@ describe('fluid-2d', () => {
     expect(n).toBeGreaterThan(10);
     expect(r / n).toBeGreaterThan(200);
     expect(b / n).toBeLessThan(r / n - 80);
+  });
+
+  it('Color ramp dyes a smoke fluid in the picked colors and keeps it swirling smoke (same shape, only the color changes)', async () => {
+    const t = await harness();
+    const run = async (extra: Record<string, unknown>) => {
+      const { graph, node } = build(t, { look: 'smoke', seamless: false, ...extra }, { loop: false, duration: 6 });
+      return t.pixels((await t.evalGraph(graph, node, { seconds: 1.5 })) as ImageValue);
+    };
+    const plain = await run({});
+    const ramp = await run({ dyeRamp: 'custom', flameInner: [0.6, 1, 0.5, 1], flameOuter: [0.05, 0.55, 0.6, 1] });
+    let r = 0;
+    let g = 0;
+    let n = 0;
+    let da = 0;
+    for (let y = 0; y < 64; y++)
+      for (let x = 0; x < 48; x++) {
+        const a = plain.at(x, y);
+        const b = ramp.at(x, y);
+        da = Math.max(da, Math.abs(a[3] - b[3]));
+        if (b[3] > 60) {
+          r += b[0] / b[3];
+          g += b[1] / b[3];
+          n++;
+        }
+      }
+    expect(n).toBeGreaterThan(10);
+    expect(g / n).toBeGreaterThan((r / n) * 1.5); // green and teal, not orange
+    expect(da).toBeLessThan(4); // the dye's opacity is the one smoke has: not a flame mask
   });
 
   it('Walls: fluid flows around a white shape instead of through it', async () => {

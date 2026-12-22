@@ -1,4 +1,4 @@
-# Tileset Map
+# Tilemap
 
 _Pixel Art_
 
@@ -42,4 +42,4 @@ Paints a terrain picture from a mask: white = terrain. The mask is cut into squa
 ## Connect next
 
 - [Autotile](autotile.md)
-- [Sprite Shadow](sprite-shadow.md)
+- [Drop Shadow](sprite-shadow.md)

@@ -48,6 +48,26 @@ describe('oscilloscope, sound side', () => {
   });
 });
 
+describe('oscilloscope, Auto level', () => {
+  const sine = (a: number) => (i: number) => a * Math.sin((2 * Math.PI * 200 * i) / 48000);
+  const top = (a: number, params: Record<string, unknown> = {}) => Math.max(...scopeOf(sine(a), 0.5, { auto: true, ...params }));
+  it('a phone microphone and a loud song draw the same size of wave', () => {
+    expect(top(0.02)).toBeCloseTo(0.25, 1);
+    expect(top(0.9)).toBeCloseTo(0.25, 1);
+    expect(top(0.02, { gain: 6 })).toBeCloseTo(0.5, 1); // Input boost still sets the size
+  });
+  it('near-silence stays nearly flat, and a project saved before it keeps its size', () => {
+    expect(top(0.0005)).toBeLessThan(0.03);
+    expect(scopeOf(() => 0, 0.3, { auto: true }).every((v) => v === 0)).toBe(true);
+    expect(def.params.auto.absent).toBe(false);
+    expect(Math.max(...scopeOf(sine(0.02), 0.5))).toBeLessThan(0.03);
+  });
+  it('the stereo styles are left alone (their shape is the sound)', () => {
+    const out = scopeRun((i) => [sine(0.5)(i), 0], 0.3, { auto: true, style: 'xy' });
+    expect(Math.max(...Array.from({ length: SCOPE_POINTS }, (_, k) => out[`l${k}`]))).toBeGreaterThan(0.4);
+  });
+});
+
 describe('oscilloscope, new sound side numbers', () => {
   const sine = (f: number, a = 0.5) => (i: number) => a * Math.sin((2 * Math.PI * f * i) / 48000);
   it('publishes left and right samples only for the stereo styles', () => {

@@ -333,3 +333,148 @@ describe('client ids', () => {
     }
   });
 });
+
+describe('route messages (delay manager)', () => {
+  it('passes route operator -> one phone or screen, and route-result back, validated', () => {
+    const r = mk();
+    const o = op(r);
+    const ph = new Fake();
+    const id = r.openPhone(ph, 0)!;
+    hello(r, ph);
+    r.message(o, JSON.stringify({ t: 'route', to: id, want: 'turn' }), 0);
+    expect(ph.last()).toEqual({ t: 'route', want: 'turn' });
+    r.message(o, JSON.stringify({ t: 'route', to: id, want: 'direct' }), 0);
+    expect(ph.last()).toEqual({ t: 'route', want: 'direct' });
+    const n = ph.got.length;
+    r.message(o, JSON.stringify({ t: 'route', to: id, want: 'bogus' }), 0);
+    r.message(o, JSON.stringify({ t: 'route', to: 'nobody', want: 'turn' }), 0);
+    expect(ph.got.length).toBe(n);
+    r.message(ph, JSON.stringify({ t: 'route-result', turn: false }), 0);
+    expect(o.last()).toEqual({ from: id, t: 'route-result', turn: false });
+    const m = o.got.length;
+    r.message(ph, JSON.stringify({ t: 'route-result', turn: 'yes' }), 0);
+    expect(o.got.length).toBe(m);
+  });
+  it('works for screens in wall rooms too', () => {
+    const r = new Room({ code: 'abcdefghjk', key: 'a'.repeat(32), idleSince: 0, kind: 'wall' });
+    const o = op(r);
+    const s = new Fake();
+    const id = r.openScreen(s, 0)!;
+    r.message(o, JSON.stringify({ t: 'route', to: id, want: 'turn' }), 0);
+    expect(s.last()).toEqual({ t: 'route', want: 'turn' });
+    r.message(s, JSON.stringify({ t: 'route-result', turn: true }), 0);
+    expect(o.last()).toEqual({ from: id, t: 'route-result', turn: true });
+  });
+});
+
+describe('wall tree messages', () => {
+  const wall = () => {
+    const r = new Room({ code: 'abcdefghjk', key: 'a'.repeat(32), idleSince: 0, kind: 'wall' });
+    const o = op(r);
+    const a = new Fake();
+    const b = new Fake();
+    const ia = r.openScreen(a, 0)!;
+    const ib = r.openScreen(b, 0)!;
+    return { r, o, a, b, ia, ib };
+  };
+  it('passes tree and delay operator -> screen, validated', () => {
+    const { r, o, a, ia, ib } = wall();
+    r.message(o, JSON.stringify({ t: 'tree', to: ia, parent: null, children: [ib] }), 0);
+    expect(a.last()).toEqual({ t: 'tree', parent: null, children: [ib] });
+    const n = a.got.length;
+    r.message(o, JSON.stringify({ t: 'tree', to: ia, parent: null, children: ['s1', 's2', 's3'] }), 0);
+    r.message(o, JSON.stringify({ t: 'tree', to: ia, parent: 5, children: [] }), 0);
+    r.message(o, JSON.stringify({ t: 'tree', to: ia, parent: null, children: ['x', 'x'] }), 0);
+    expect(a.got.length).toBe(n);
+    r.message(o, JSON.stringify({ t: 'delay', to: ia, ms: 120.4 }), 0);
+    expect(a.last()).toEqual({ t: 'delay', ms: 120 });
+    const m = a.got.length;
+    r.message(o, JSON.stringify({ t: 'delay', to: ia, ms: 5000 }), 0);
+    r.message(o, JSON.stringify({ t: 'delay', to: ia, ms: 'x' }), 0);
+    expect(a.got.length).toBe(m);
+  });
+  it('passes peer-signal both ways, only to screens, and swaps `peer` to the sender', () => {
+    const { r, o, a, b, ia, ib } = wall();
+    const sig = { sdp: { type: 'offer', sdp: 'v=0' } };
+    r.message(a, JSON.stringify({ t: 'peer-signal', peer: ib, data: sig }), 0);
+    expect(o.last()).toEqual({ from: ia, t: 'peer-signal', peer: ib, data: sig });
+    r.message(o, JSON.stringify({ t: 'peer-signal', to: ib, peer: ia, data: sig }), 0);
+    expect(b.last()).toEqual({ t: 'peer-signal', peer: ia, data: sig });
+    const n = b.got.length;
+    r.message(o, JSON.stringify({ t: 'peer-signal', to: ib, peer: 'nobody', data: sig }), 0);
+    r.message(o, JSON.stringify({ t: 'peer-signal', to: ib, peer: ia, data: { sdp: 1 } }), 0);
+    expect(b.got.length).toBe(n);
+    const m = o.got.length;
+    r.message(a, JSON.stringify({ t: 'peer-signal', peer: '../x', data: sig }), 0);
+    r.message(a, JSON.stringify({ t: 'peer-signal', peer: ib, data: { bad: 1 } }), 0);
+    expect(o.got.length).toBe(m);
+  });
+  it('passes link screen -> operator, bounded', () => {
+    const { r, o, a, ia } = wall();
+    r.message(a, JSON.stringify({ t: 'link', rttMs: 40.2, lossPct: 1.5, fps: 29, delayMs: 60, lan: true }), 0);
+    expect(o.last()).toEqual({ from: ia, t: 'link', rttMs: 40, lossPct: 1.5, fps: 29, delayMs: 60, lan: true });
+    r.message(a, JSON.stringify({ t: 'link', rttMs: null, lossPct: 0, fps: 0, delayMs: 0 }), 0);
+    expect(o.last()).toMatchObject({ rttMs: null });
+    const n = o.got.length;
+    r.message(a, JSON.stringify({ t: 'link', rttMs: 1, lossPct: 500, fps: 1, delayMs: 1 }), 0);
+    r.message(a, JSON.stringify({ t: 'link', rttMs: 'a', lossPct: 1, fps: 1, delayMs: 1 }), 0);
+    expect(o.got.length).toBe(n);
+  });
+});
+
+describe('wall touch messages', () => {
+  const CLIENT = '0123456789abcdef';
+  const wall = (hello = true) => {
+    const r = new Room({ code: 'abcdefghjk', key: 'a'.repeat(32), idleSince: 0, kind: 'wall' });
+    const o = op(r);
+    const a = new Fake();
+    const ia = r.openScreen(a, 0)!;
+    if (hello) r.message(a, JSON.stringify({ t: 'hello', name: 'Ann', client: CLIENT, w: 390, h: 844, dpr: 3 }), 0);
+    o.got.length = 0;
+    return { r, o, a, ia };
+  };
+  const touch = (p: unknown) => JSON.stringify({ t: 'touch', p });
+  it('passes touch screen -> operator with the sender added, validated', () => {
+    const { r, o, a, ia } = wall();
+    r.message(a, touch([{ id: 0, x: 0.25, y: 0.5, down: true }, { id: 3, x: 1, y: 0, down: true }]), 0);
+    expect(o.last()).toEqual({ from: ia, t: 'touch', p: [{ id: 0, x: 0.25, y: 0.5, down: true }, { id: 3, x: 1, y: 0, down: true }] });
+    const n = o.got.length;
+    for (const bad of [
+      [{ id: 0, x: 1.5, y: 0, down: true }],
+      [{ id: 0, x: 'a', y: 0, down: true }],
+      [{ id: 0, x: NaN, y: 0, down: true }],
+      [{ id: 10, x: 0, y: 0, down: true }],
+      [{ id: 0, x: 0, y: 0, down: 1 }],
+      [{ id: 0, x: 0, y: 0, down: true }, { id: 0, x: 0, y: 0, down: true }],
+      Array.from({ length: 11 }, (_, i) => ({ id: i, x: 0, y: 0, down: true })),
+      [],
+      'x',
+    ]) r.message(a, touch(bad), 0);
+    expect(o.got.length).toBe(n);
+  });
+  it('ignores touch from a screen that has not said hello, and from phones in a camera room', () => {
+    const { r, o, a } = wall(false);
+    r.message(a, touch([{ id: 0, x: 0, y: 0, down: true }]), 0);
+    expect(o.got.length).toBe(0);
+    const c = new Room({ code: 'abcdefghjk', key: 'a'.repeat(32), idleSince: 0 });
+    const oc = op(c);
+    const p = new Fake();
+    c.openPhone(p, 0);
+    hello(c, p);
+    oc.got.length = 0;
+    c.message(p, touch([{ id: 0, x: 0, y: 0, down: true }]), 0);
+    expect(oc.got.length).toBe(0);
+  });
+  it('rate-limits moves per screen but always lets a lift through', () => {
+    const { r, o, a } = wall();
+    const move = touch([{ id: 0, x: 0.5, y: 0.5, down: true }]);
+    for (let i = 0; i < 100; i++) r.message(a, move, 0); // 100 in one instant: only the burst passes
+    const passed = o.got.filter((m) => m.t === 'touch').length;
+    expect(passed).toBeLessThan(30);
+    expect(passed).toBeGreaterThan(0);
+    const n = o.got.length;
+    r.message(a, touch([{ id: 0, x: 0.5, y: 0.5, down: false }]), 0);
+    expect(o.got.length).toBe(n + 1);
+    expect(o.last().p[0].down).toBe(false);
+  });
+});

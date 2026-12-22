@@ -14,6 +14,15 @@ colours are the only colourful things on screen. Each place shows one main thing
 Explanations, keyboard hints and rare actions sit one tap away (a small `?`, a `...` menu, an "Advanced" section), not
 on screen by default. On a phone, one thing fills the screen at a time and nothing floats over the picture.
 
+### The "Floating cards" look (owner's pick, 2026-12-16, tested from 0.90 beta 35)
+
+Settings > Appearance > Look. It lives in `src/ui/look-float.css`, everything behind `html[data-look='float']`; the classic look
+must stay unchanged while both exist. In this look the rules of section 1 read: the graph is a dark dotted canvas, panels are
+rounded cards on it, and the one accent is white (`--accent` / `--on`: things that are on, Play, the selected node; owner, 2026-12-16). Export is a
+quiet grey pill with a thin outline, and takes the accent only while an Output node is selected. No turquoise, violet or orange. It is flat (owner, 2026-12-16): solid colours, no gradients, no grain, no glows. Panel titles use the UI font, sentence case. It must stay cheap
+on the GPU: no `backdrop-filter`, no blur, static shadows, and the only motion is on the wires (`src/ui/graph/wireFlow.ts`:
+capped, stepped, and stopped when idle, hidden, off screen, switched off, or under reduced motion).
+
 ## 1. Look
 
 - Use only the tokens in `src/ui/tokens.css`. No new colours, sizes or fonts in component CSS. If a token is missing,
@@ -24,7 +33,9 @@ on screen by default. On a phone, one thing fills the screen at a time and nothi
 - One primary (accent-filled) button per area. Everything else is a plain button.
 - The pixel font (`--font-pixel`) is for panel titles only. Buttons, values and labels use `--font-ui`.
 - Text is sentence case except panel titles. No internal ids on screen (node type ids like `object-3d`, param keys,
-  file-format jargon); keep those for tooltips of advanced users or dev builds.
+  file-format jargon); keep those for tooltips of advanced users or dev builds. Names (node titles, setting and option labels, menus)
+  use the terms professionals use (owner, 2026-12-15); the plain words go in `keywords` / `aka` so search finds them, and descriptions, hints
+  and guides explain in plain words.
 
 ## 2. Quiet by default
 
@@ -59,15 +70,27 @@ on screen by default. On a phone, one thing fills the screen at a time and nothi
 - Collapsed nodes must be obvious to reopen: the whole title bar reopens on tap, and the expand arrow is a real target
   (rule 3).
 - The selection toolbar never covers other nodes on a phone; it docks at the bottom of the graph.
-- New wire types get a socket colour in tokens.css; conversions show as a small chip on the wire (0.9 wiring rulebook).
+- Wire colour = family, mark inside the dot = exact kind (`src/engine/families.ts`, tokens `--fam-*`). A new wire kind picks
+  an existing family and a free mark in that table; it never gets its own colour. A new family needs the owner's OK.
+  A node's colour strip is the family of its first output (`nodeFamily`); Terrain stays black, the single exception.
+  Conversions show as a small chip on the wire (0.9 wiring rulebook).
+- While a wire is dragged (or pending on a phone) every socket on the other side is in one of three states: fits (same kind, lit), fits with a
+  change (the rulebook converts it: lit, with a small chip naming the change on the socket under the pointer) or does not fit (dimmed; dropping
+  or tapping on it says why in one plain line, with an "Add <node> between" button when `bridgeFor` knows a node). Never a silent refusal.
 - Rule from CLAUDE.md, repeated because UI tends to break it: no hidden connections. A UI shortcut creates real,
   visible wires in one undo step.
 
 ## 5. Direct manipulation (gizmos)
 
-- One handle language for 2D and 3D: the same Move / Turn / Size / Pivot row in the same place (top of the picture on
-  desktop, the docked bar under the picture on phone), the same yellow handles, 44 px hit areas.
-- Axis toggles are buttons with a label ("X", "Y", "Z" at button size), not coloured letters.
+- One handle language for 2D and 3D: the same Move / Rotate / Scale / Pivot row in the same place (top of the picture on
+  desktop, the docked bar under the picture on phone), and the same slim handles: thin 1.5 px lines over a soft dark
+  stroke (`--giz-shadow`) so they read on any picture, X red / Y green / Z blue from the `--giz-x/y/z` tokens, white
+  (`--giz`) for everything neutral, grey dashed (`--giz-off`) when a wire drives the setting. No yellow on the picture.
+  The visuals stay small (8 px corner squares, 9 px arrowheads, a 6 px centre ring); the hit zones stay big and
+  invisible: 44 px on touch, at least 14 px with a mouse. Hovering thickens the line; while one handle is dragged the
+  others fade to a quarter. Shared pieces live in `GizmoShapes.tsx` and the `.rs-giz__*` classes in `viewer.css`.
+- Side handles (6 px squares, mid-edge) and the crop frame are the same handle language: 1 px white frame over the `--giz-shadow` stroke, small white squares, flat 45 % dim (`--crop-dim`) outside the frame, thirds lines only while dragging. A side square is hidden on an edge shorter than 48 px (72 px on touch); the corners win.
+- Axis toggles are buttons with a label ("X", "Y", "Z" at button size); the letters take the axis colours of the handles.
 - Instructions for a handle show once in the tool row's `?`, not as text over the picture.
 
 ## 6. Menus
@@ -89,5 +112,5 @@ on screen by default. On a phone, one thing fills the screen at a time and nothi
 1. Screenshots at desktop 1440x900, desktop 1280x720 and phone 390x844 (touch), of the first-use state and the main
    state, judged as a newcomer.
 2. `responsive.mjs` measurements: no new horizontal overflow, no new phone tap targets under 40 px, no text under 12 px.
-3. No new colours, fonts or sizes outside tokens.css; no type ids or jargon on screen.
+3. No new colours, fonts or sizes outside tokens.css; no type ids on screen; names are pro terms with the plain explanation in the hint.
 4. Every action reachable by tap on a phone.

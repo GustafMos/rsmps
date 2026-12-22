@@ -25,6 +25,7 @@ Finds a person in a video or live camera and tells the nodes after it where thei
 - **Smoothing**: Higher takes out the shaking but follows quick moves a little later. 0 is off. Starts at 0.5. Goes from 0 to 1.
 - **Draw skeleton**: Shows the stick figure on the picture. Turn off to see the plain picture; the Body pose output is the same either way. A switch, on to start with.
 - **Min confidence**: How sure the finder must be that it sees a person. Raise it if it finds people that are not there; lower it if it misses real ones. Starts at 0.5. Goes from 0 to 1.
+- **Hold picture** _(advanced)_: On a live source the picture waits a few frames for this tracker, so its result fits the movement. Off: the picture is never late and the result trails a little. A switch, on to start with.
 
 ## Wires in
 
@@ -38,11 +39,11 @@ Finds a person in a video or live camera and tells the nodes after it where thei
 ## Connect next
 
 - [3D Character](character-3d.md)
-- [Webcam](camera-in.md)
-- [Detect Faces](detect-faces.md)
+- [Camera In](camera-in.md)
+- [Face Tracker](detect-faces.md)
 
 ## See it working
 
 These templates use it. Open one and press play.
 
-- **Camera motion capture** (template): A 3D character copies your moves. Stand back so your whole body shows, press play, and move. Swap the Webcam for a video to capture from a clip.
+- **Camera motion capture** (template): A 3D character copies your moves. Stand back so your whole body shows, press play, and move. Swap the camera for a video to capture from a clip.

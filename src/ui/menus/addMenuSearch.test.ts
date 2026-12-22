@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { Registry } from '../../engine/define';
+import { registerBuiltins } from '../../engine/nodes';
 import { addableHere, fold, scoreNode, showSdfSearchHint } from './addMenuSearch';
 
 const def = (id: string, title: string, description = 'does a thing', keywords: string[] = []) => ({ id, title, description, keywords });
@@ -58,4 +60,54 @@ describe('game nodes in the Add menu', () => {
   });
   it('shows them on a game tab', () => expect(addableHere(pickups, true, {})).toBe(true));
   it('shows them when the project setting is on', () => expect(addableHere(pickups, false, { showGameNodes: true })).toBe(true));
+});
+
+describe('plain words find pro-named nodes', () => {
+  const registry = new Registry();
+  registerBuiltins(registry);
+  const all = registry.list();
+  const find = (q: string) => {
+    const tokens = fold(q).split(/\s+/).filter(Boolean);
+    return all
+      .map((d) => ({ d, s: scoreNode(d, tokens) }))
+      .filter((r) => r.s > 0)
+      .sort((a, b) => b.s - a.s || a.d.title.localeCompare(b.d.title))
+      .map((r) => r.d.title);
+  };
+  it.each([
+    ['pick a color range', 'HSL Qualifier'],
+    ['look file', 'LUT'],
+    ['color crush', 'Bit Crush'],
+    ['picture math', 'Image Math'],
+    ['compare pictures', 'Image Compare'],
+    ['match colors', 'Color Match'],
+    ['fit to the loop', 'Loop Sync'],
+    ['audio echo', 'Delay'],
+    ['tone generator', 'Oscillator'],
+    ['sound to numbers', 'Envelope Follower'],
+    ['film stock', 'Film Emulation'],
+    ['terrain to 3d model', 'Terrain to Mesh'],
+    ['noise displace', 'Turbulent Displace'],
+    ['displace by map', 'Displace'],
+    ['specks dropouts', 'Dust & Scratches'],
+    ['picture to splats', 'Image to Splats'],
+    ['picture on surface', 'Decal'],
+    ['sprite sheet in', 'Sprite Sheet'],
+    ['similar color', 'Color Range'],
+    ['key luma', 'Luma Key'],
+    ['random number', 'Random'],
+    ['make seamless', 'Make Tileable'],
+    ['copy from nearby', 'Attribute Transfer'],
+    ['scene output', 'SDF Render'],
+    ['picture formula', 'Image Expression'],
+    ['chiptune', 'Chip Synth'],
+    ['smooth terrain', 'Terrain Smooth'],
+    ['frame echo', 'Echo'],
+    ['retime', 'Time Remap'],
+    ['droste spiral', 'Droste'],
+    ['keyboard', 'MIDI Keyboard'],
+    ['grow shrink mask', 'Dilate / Erode'],
+  ])('"%s" finds %s in the first three', (q, title) => {
+    expect(find(q).slice(0, 3)).toContain(title);
+  });
 });

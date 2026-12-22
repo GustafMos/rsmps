@@ -4,7 +4,7 @@ import { renderModel, type LiveModel, type ModelRenderParams } from '../../lib/m
 import { animalMannequin, type AnimalKind, type AnimalRest } from '../../lib/animal-mannequin';
 import { animalAngles, idleAngles, poseAnimal, restAngles, walkSteps } from '../../lib/animal-retarget';
 import { applyPose, newSkeleton, type Skeleton } from '../../lib/character-skin';
-import { modelPart, modelValue } from '../../lib/model-value';
+import { modelPart, modelValue, namedPart } from '../../lib/model-value';
 import type { ParsedModel } from '../../lib/gen-model';
 
 /** Reusable posing arrays, made once per built animal (a pure cache of the model: nothing is remembered between frames). */
@@ -48,6 +48,7 @@ export default defineNode({
   },
   outputs: { image: { type: 'image', label: 'Image' }, model: { type: 'model', label: '3D Model' } },
   optionalOutputs: ['model'],
+  skippableOutputs: ['image'],
   defaultPins: ['kind', 'color'],
   params: {
     kind: {
@@ -111,7 +112,7 @@ export default defineNode({
     const wired = ctx.in.animal ?? null;
     const found = wired ? (wired.animals[Math.min(4, Math.max(1, Math.round(p.which))) - 1] ?? null) : null;
     // The clock is read only when nothing is wired (the animal then walks by itself, a whole number of steps per project loop); a copied pose is a function of the wire alone.
-    const angles = wired ? (found ? animalAngles(found) : restAngles(rest)) : idleAngles(rest, ctx.time.phase * walkSteps(ctx.time.duration));
+    const angles = wired ? (found ? animalAngles(found) : restAngles(rest)) : idleAngles(rest, ctx.time.phase * walkSteps(ctx.time.loopSeconds));
 
     const base: ModelRenderParams = {
       model: [],
@@ -147,7 +148,7 @@ export default defineNode({
         applyPose(sk);
       },
     };
-    const image = await renderModel(ctx, base, size, ctx.in.camera, null, null, null, false, live);
+    const image = ctx.wants('image') ? await renderModel(ctx, base, size, ctx.in.camera, null, null, null, false, live) : null;
     let modelOut = null;
     if (ctx.wants('model')) {
       // The posed animal of THIS frame, copied into new arrays (a model value never changes after it is output).
@@ -155,7 +156,7 @@ export default defineNode({
       applyPose(sk);
       const { rig: _r, skin: _s, clips: _c, morph: _m, ...restOfModel } = sk.posed;
       const mesh: ParsedModel = { ...restOfModel, positions: sk.posed.positions.slice(), normals: sk.posed.normals.slice(), liveKey: ctx.path };
-      modelOut = modelValue([modelPart(mesh, base, ctx.time)]);
+      modelOut = modelValue([namedPart(modelPart(mesh, base, ctx.time), NAME[p.kind] ?? 'Animal')]);
     }
     return { image, model: modelOut };
   },

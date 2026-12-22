@@ -7,28 +7,28 @@ Nodes used here (all in the Add menu, search by the keywords in brackets):
 
 | Node | What it does |
 | --- | --- |
-| Sprite Sheet In (spritesheet, atlas, slice, aseprite) | plays a sheet's cells as an animation, or hands each cell to the graph as a batch item |
+| Sprite Sheet (spritesheet, atlas, slice, aseprite) | plays a sheet's cells as an animation, or hands each cell to the graph as a batch item |
 | Output, kind Sprite sheet | writes the sheet and its metadata; presets for engines |
 | Pixel Outline (outline, selout) | hard pixel outline, inside / outside, 4 or 8 connected, selective color, per side |
-| Sprite Shadow | drop, ground or contact shadow, solid or dithered |
+| Drop Shadow | drop, ground or contact shadow, solid or dithered |
 | Pixel Cleanup | hard alpha, stray pixels, 1 px holes, edge color, optional elbow trimming |
 | Palette Lock (palette, snap, validate) | snaps to a palette, highlights or reports off-palette pixels |
 | Batch Palette | one palette for a set of sprites (a process: press Extract shared palette once) |
-| Make Seamless (tileable) | makes a texture or tile repeat without a seam |
-| Autotile / Tileset Map | five pieces to a 47 or 16 tile set; a mask painted with that set |
+| Make Tileable (tileable) | makes a texture or tile repeat without a seam |
+| Autotile / Tilemap | five pieces to a 47 or 16 tile set; a mask painted with that set |
 | Normal Map, Material 2D | lit sprites and normal maps (built by the materials work, see `docs/RECIPES.md`) |
 
 ## The batch workflow: many sprites in, one sheet out
 
 1. **Media In**: add all the sprite pictures (each is one batch item) or one animation.
-2. A look chain: Pixelate (if they are not pixel art yet) > Pixel Cleanup > Palette Lock (shared palette) > Pixel Outline > Sprite Shadow.
+2. A look chain: Pixelate (if they are not pixel art yet) > Pixel Cleanup > Palette Lock (shared palette) > Pixel Outline > Drop Shadow.
 3. **Output**, kind `Sprite sheet`, `Sheet from: All batch items`: ONE sheet holding every sprite, one animation tag per file name.
    With `Each clip` (the default) you get one sheet per file instead. Kind `Still image` writes one PNG per sprite.
 
 Everything before the Output runs once per item, so every sprite gets the same treatment. In the app the Export dialog exports
 the batch; on the command line: `rsmps render look.rsmps.json sprites/*.png --out out --for godot`.
 
-## Sprite Sheet In
+## Sprite Sheet
 
 Give it a sheet (wire a picture to **Sheet**, or add the file to **Sheet file**). Wire sheets at full size: cell sizes are in
 sheet pixels (Media In scales big pictures down unless Full resolution is on).
@@ -87,7 +87,7 @@ must fit in 1.5 GB).
   `pivot`, and `meta`. The format has no animation data.
 - **CSS sprites**: `.name-N { width; height; background-position }` per frame and a `@keyframes` per tag (each step held with
   `steps(1, end)`).
-- All of them are read back by Sprite Sheet In (a test exports with trim, packing and extrude and checks every frame pixel for pixel).
+- All of them are read back by Sprite Sheet (a test exports with trim, packing and extrude and checks every frame pixel for pixel).
 
 The label says "Aseprite" / "TexturePacker" for the layout of their files; the files say `app: "RSMPS"`.
 
@@ -154,8 +154,8 @@ against your Godot version.)
   `Color from` one color / darker neighbor (selective outline: each outline pixel takes the color of the sprite pixel it
   touches, darkened) / palette (that color snapped to a palette); Sides Top / Bottom / Left / Right (only Bottom + Right is a
   drop-shadow style edge); Width in art pixels; Second outline. It works per art pixel, also on an art grid after a masked
-  Pixelate. Sprite Outline (Stylize) is the smooth, anti-aliased stroke: use Pixel Outline for crisp sprites.
-- **Sprite Shadow**: Drop shadow (offset copy), Ground shadow (flattened, skewed, toward or away from the viewer, from a ground
+  Pixelate. Outline (Stylize) is the smooth, anti-aliased stroke: use Pixel Outline for crisp sprites.
+- **Drop Shadow**: Drop shadow (offset copy), Ground shadow (flattened, skewed, toward or away from the viewer, from a ground
   line), Contact blob (ellipse); Transparency Solid blend, Dither (Bayer 4 x 4 by Opacity), Checkerboard, Scan lines: the
   patterns use fully opaque shadow pixels, so no new colors appear. The shadow is behind the sprite and clipped to the picture:
   leave room.
@@ -183,7 +183,7 @@ against your Godot version.)
 
 ## Tiles
 
-### Make Seamless
+### Make Tileable
 
 Same size in, same size out. *Offset blend*: the picture is shifted by half its size and laid under the original, which fades
 out toward the borders (soft cross in the middle, matching borders). *Mirror*: the second half is the first half reflected
@@ -228,7 +228,7 @@ the list is 0, 1, 4, 5, 7, 16, 17, 20, 21, 23, 28, 29, 31, 64, 65, 68, 69, 71, 8
 Tiled and RPG Maker each want theirs (RPG Maker's A2 autotile is a different 2 x 3 sub-tile scheme and is not produced here),
 so import the PNG and assign the tiles by mask number from this table.
 
-### Tileset Map
+### Tilemap
 
 Wire a mask (white = terrain) and the tileset (as Autotile writes it, with the same layout setting). The mask is cut into map
 cells (`Mask cell` pixels each; 1 means the mask is already one pixel per tile), the eight neighbors of every terrain cell give
@@ -240,4 +240,4 @@ the bitmask, the bitmask picks the tile. A blobby painted mask becomes a properl
 - Aseprite `.aseprite` files and TexturePacker `.tpsheet` are not read (export the JSON next to the PNG).
 - Rotated frames in sheets (TexturePacker "allow rotation").
 - Godot `.tres`, Unity `.meta` (see above), RPG Maker A2 autotile layout.
-- Importing the `.json` as a library asset (it is pasted into Sprite Sheet In).
+- Importing the `.json` as a library asset (it is pasted into Sprite Sheet).

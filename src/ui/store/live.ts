@@ -6,11 +6,15 @@ import type { Editor } from './editor';
 import { createStore, type Store } from './createStore';
 import { MidiController } from './midi';
 import { OutputController } from './output';
+import { WallDisplays } from './wallDisplays';
 import { StreamController } from './stream';
 import { RecorderController } from './recorder';
 import { StopMotionController } from './stopMotion';
 import { WorldArVideoController } from './worldArVideo';
+import { hasDisplayRowOn } from '../../engine/lib/output-destinations';
 import { addFader, hasFader, removeFader, removeFaderOf } from '../../engine/lib/viewer-faders';
+import { addNode } from '../../engine/graph';
+import type { MenuItem } from '../components/Menu';
 import { REACT_FEATURES, reactPatch, reactionOf, soundSources, stopReacting, type ReactFeature, type SoundSource } from './react';
 
 export interface LiveUi {
@@ -25,6 +29,8 @@ export interface LiveUi {
 export class Live {
   readonly midi: MidiController;
   readonly output: OutputController;
+  /** Wired displays of Screen Wall nodes: windows on screens plugged into this computer. */
+  readonly wall: WallDisplays;
   /** Go live (desktop app): the output with its sound to a streaming service. */
   readonly stream: StreamController;
   /** The Recorder node's Record button. */
@@ -40,7 +46,10 @@ export class Live {
     readonly io: Io,
   ) {
     this.midi = new MidiController(ed, io);
-    this.output = new OutputController((m, k) => ed.toast(m, k), io.player);
+    this.output = new OutputController((m, k) => ed.toast(m, k), io.player, () => ed.state.graph.nodes.filter((n) => n.type === 'image-out' && hasDisplayRowOn(n.params)).map((n) => n.id));
+    this.wall = new WallDisplays(ed, io, this.output);
+    // a window follows its row: deleting the Output or switching its Display row off closes the window (and releases its feed)
+    ed.store.subscribe(() => this.output.reconcile());
     this.stream = new StreamController(io.stream, (m, k) => ed.toast(m, k), undefined, io.player);
     this.recorder = new RecorderController(ed, io);
     this.stopMotion = new StopMotionController(ed, io);
@@ -50,7 +59,19 @@ export class Live {
   /** "React to sound" on a number setting: one undo step. Asks which sound when the project has several. */
   react(node: string, param: string, feature: ReactFeature, source?: SoundSource): void {
     const sources = soundSources(this.ed.state.level, this.io.registry);
-    if (!sources.length) return this.ed.toast('There is no sound in this project yet. Add a Media In with sound, an Audio File or a Microphone.', 'info');
+    if (!sources.length) {
+      // no sound yet: add a Microphone left of the setting's node and use it, all in one undo step
+      let mic = '';
+      this.ed.editLevel((g) => {
+        const t = g.nodes.find((n) => n.id === node);
+        if (!t) return g;
+        const made = addNode(g, this.io.registry, 'microphone', { x: t.x - 840, y: t.y }, {});
+        mic = made.node.id;
+        return reactPatch(made.graph, this.io.registry, { node, param, feature, source: { node: mic, port: 'tap' } }).graph;
+      });
+      if (mic) this.ed.toast('Added a Microphone: switch it on to hear it. Or wire your own sound into the Beat Detector.', 'ok');
+      return;
+    }
     const chosen = source ?? (sources.length === 1 ? sources[0] : undefined);
     if (!chosen) {
       this.ui.set((s) => ({ ...s, soundChooser: { node, param, feature, sources } }));
@@ -59,7 +80,7 @@ export class Live {
     this.ui.set((s) => ({ ...s, soundChooser: null }));
     const label = REACT_FEATURES.find((f) => f.id === feature)?.label ?? feature;
     this.ed.editLevel((g) => reactPatch(g, this.io.registry, { node, param, feature, source: { node: chosen.node, port: chosen.port } }).graph);
-    this.ed.toast(`Now reacting to ${label.toLowerCase()} of ${chosen.label}. Edit the Remap Range node to change how far it goes.`, 'ok');
+    this.ed.toast(`Now reacting to ${label.toLowerCase()} of ${chosen.label}. Edit the Remap node to change how far it goes.`, 'ok');
   }
 
   stopReacting(node: string, param: string): void {
@@ -90,4 +111,22 @@ export function getLive(app: { ed: Editor; io: Io }): Live {
   let l = lives.get(app.io);
   if (!l) lives.set(app.io, (l = new Live(app.ed, app.io)));
   return l;
+}
+
+/** "Audio Reactive" submenu items for one number setting (shared by the setting's More menu everywhere). Empty for other settings. */
+export function reactItems(live: Live, node: string, param: string): MenuItem[] {
+  const def = live.midi.paramDef(node, param);
+  if (!def || def.type !== 'number') return [];
+  const level = live.ed.state.level;
+  const wired = level.edges.some((e) => e.to.node === node && e.to.port === param);
+  const reacting = reactionOf(level, node, param);
+  const items: MenuItem[] = REACT_FEATURES.map((f) => ({
+    label: f.label,
+    checked: reacting?.feature === f.id,
+    onClick: () => live.react(node, param, f.id),
+    disabled: wired && !reacting,
+    reason: wired && !reacting ? 'A wire drives this: take the wire out first' : undefined,
+  }));
+  if (reacting) items.push({ sep: true }, { label: 'Stop reacting', onClick: () => live.stopReacting(node, param) });
+  return items;
 }

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { GraphDoc } from '../engine/types';
-import { feedsFromHistory, SHOOT_VIEW_PARAM, shootingIds, shootNodeIds, stampShoot, withoutIdleStopMotionInputs } from './live-stamp';
+import { Registry } from '../engine/define';
+import { registerBuiltins } from '../engine/nodes';
+import { feedsFromHistory, liveNodeIds, SHOOT_VIEW_PARAM, shootingIds, shootNodeIds, stampShoot, withoutIdleStopMotionInputs } from './live-stamp';
 
 const node = (id: string, type: string, params: Record<string, unknown> = {}) => ({ id, type, params });
 const edge = (from: string, to: string, port = 'image') => ({ id: `${from}-${to}`, from: { node: from, port: 'image' }, to: { node: to, port } });
@@ -83,5 +85,18 @@ describe('feedsFromHistory (Live trail must not be replayed from the viewer cach
     expect(feedsFromHistory(mk(false), 'blur', registry)).toBe(false);
     expect(feedsFromHistory(mk(true, true), 'blur', registry)).toBe(false);
     expect(feedsFromHistory(mk(true), null, registry)).toBe(false);
+  });
+});
+
+describe('Screen Wall is live only through its Touches wire', () => {
+  const registry = new Registry();
+  registerBuiltins(registry);
+  it('picture wired only: not live; Touches wired (also inside a group): live', () => {
+    const nodes = [node('n', 'noise'), node('w', 'screen-wall'), node('d', 'draw-points')];
+    expect([...liveNodeIds(graph(nodes, [edge('n', 'w')]), registry)]).toEqual([]);
+    const touches = { id: 't', from: { node: 'w', port: 'touches' }, to: { node: 'd', port: 'points' } };
+    expect([...liveNodeIds(graph(nodes, [edge('n', 'w'), touches]), registry)]).toEqual(['w']);
+    const group = node('g', 'group', { nodes: [nodes[1], nodes[2]], edges: [touches] });
+    expect([...liveNodeIds(graph([group], []), registry)]).toEqual(['g/w']);
   });
 });

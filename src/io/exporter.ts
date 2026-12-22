@@ -74,7 +74,7 @@ export interface ExporterDeps {
   library: Library;
   audio: AudioBridge;
   router?: SignalRouter;
-  /** Picture to sound drawings (Outlines to Sound). Without it such nodes export silence. */
+  /** Picture to sound drawings (Outlines to Audio). Without it such nodes export silence. */
   paths?: PathRouter;
   /** Pausing the player for the duration of an export keeps it from evaluating (and recycling textures) between frames. */
   player?: { hold(): () => void };
@@ -321,9 +321,9 @@ export class ExporterImpl implements Exporter {
 
     const files: ExportedFile[] = [];
     const errors: string[] = [];
-    // Phone Motion also needs the router in export mode: live phone values answer 0 there, so the node reads its recorded take (or says so).
+    // Phone Motion also needs the router in export mode: live phone values answer 0 there, so the node reads its recorded take (or says so). Screen Touch likewise: an export has no fingers.
     const audioSignals = this.d.audio.hasSignals(graph, registry);
-    const sigs = this.d.router && (audioSignals || graph.nodes.some((n) => n.type === 'phone-motion' || n.type === 'phone-link' || n.type === 'ar-camera')) ? this.d.router : null;
+    const sigs = this.d.router && (audioSignals || graph.nodes.some((n) => n.type === 'phone-motion' || n.type === 'phone-link' || n.type === 'ar-camera' || n.type === 'screen-touch' || (n.type === 'screen-wall' && graph.edges.some((e) => e.from.node === n.id && e.from.port === 'touches')))) ? this.d.router : null;
     let sigItem = -1;
     try {
     for (current = 0; current < jobs.length; current++) {
@@ -574,7 +574,7 @@ export class ExporterImpl implements Exporter {
   }
 
   /**
-   * Picture to sound (Outlines to Sound): the sound of such a node depends on every picture of the video, but the sound is needed
+   * Picture to sound (Outlines to Audio): the sound of such a node depends on every picture of the video, but the sound is needed
    * BEFORE the first frame is encoded (it is muxed as the frames go in), so the pictures are looked at first: every frame of one pass of
    * the project is evaluated for each picture tap, the drawings are kept per frame (`PathRouter`), and `renderAudioOffline` then plays them.
    * Costs one extra evaluation of what the tap's picture needs. Deterministic: same graph, same drawings, same sound.
@@ -742,7 +742,7 @@ export class ExporterImpl implements Exporter {
       // Conform to the art grid, then enlarge with hard pixels to the full frame (unless art-size export). The temporaries of
       // these passes are recycled when the scope closes; only the final texture is retained.
       const art = pixelPlan(target, fp.pixelSize).art;
-      const keep: PassFormat | undefined = job.keepFloat && img.texture.format === 'rgba16float' ? 'rgba16float' : undefined;
+      const keep: PassFormat | undefined = job.keepFloat && img.texture.format === 'rgba16float' ? 'rgba16float' : this.floatKeep(run, img);
       const out = gpu.scoped(() => {
         // A Proxy render is half size inside: always scale it back up to the full output size, whatever the conform setting says.
         const mode = this.proxyScale(run.req) < 1 && effectiveConform(fp) === 'none' ? 'stretch' : effectiveConform(fp);
@@ -800,12 +800,24 @@ export class ExporterImpl implements Exporter {
     return { drawable: { texture: out.texture, width: W, height: H }, release: () => gpu.release(out.texture) };
   }
 
-  private presenter(opaque: boolean): OffscreenPresenter {
+  /** A High precision project: float pictures stay float through size changes and are quantized once, at the last step, with a fixed dither. */
+  private isHigh(run: Run): boolean {
+    return run.req.graph.project.precision === 'high';
+  }
+
+  /** The format a size change (conform, enlarge, compose) keeps: float in a High precision project, otherwise the usual 8-bit (unchanged). */
+  private floatKeep(run: Run, img: { texture: GPUTexture }): PassFormat | undefined {
+    return this.isHigh(run) && img.texture.format === 'rgba16float' ? 'rgba16float' : undefined;
+  }
+
+  /** Palette formats (GIF) dither themselves: never dither before them. */
+  private presenter(opaque: boolean, run?: Run): OffscreenPresenter {
     let p = this.presenters.get(opaque);
     if (!p) {
       p = new OffscreenPresenter(this.d.gpu, opaque);
       this.presenters.set(opaque, p);
     }
+    p.dither = !!run && this.isHigh(run);
     return p;
   }
 
@@ -819,12 +831,12 @@ export class ExporterImpl implements Exporter {
     const row = stillRow(p.imageFormat);
     gpu.retain(img.texture);
     const own = row?.route === 'own' ? row : null;
-    const comp = this.compose(img, p.scale, false, own?.float && img.texture.format === 'rgba16float' ? 'rgba16float' : undefined, p.enlarge);
+    const comp = this.compose(img, p.scale, false, own?.float && img.texture.format === 'rgba16float' ? 'rgba16float' : this.floatKeep(run, img), p.enlarge);
     try {
       const w = comp.drawable.width;
       const h = comp.drawable.height;
       if (own) {
-        const px = own.float ? { half: await gpu.readFloat(comp.drawable) } : { rgba: await gpu.read(comp.drawable, true) };
+        const px = own.float ? { half: await gpu.readFloat(comp.drawable) } : { rgba: await gpu.read(comp.drawable, true, this.isHigh(run)) };
         const bytes = await encodeStillOwn(own, px, w, h);
         return { blob: new Blob([bytes as BlobPart], { type: STILL_MIME[own.value] ?? 'application/octet-stream' }), ext: own.ext };
       }
@@ -834,7 +846,7 @@ export class ExporterImpl implements Exporter {
         if (!status.available || !client?.convertStill) throw new Error(ffmpegMissingMessage(isDesktop()));
         const fc = ffmpegOnlyCodec(row.value)!;
         if (encoderMissing(fc, status.encoders)) throw new Error(missingEncoderMessage(fc.label, fc.encoder));
-        const data = await gpu.read(comp.drawable, row.alpha);
+        const data = await gpu.read(comp.drawable, row.alpha, this.isHigh(run));
         if (!row.alpha) for (let i = 3; i < data.length; i += 4) data[i] = 255;
         const bytes = await client.convertStill(row.id, data, w, h, run.req.signal);
         return { blob: new Blob([bytes as BlobPart], { type: STILL_MIME[row.value] ?? 'application/octet-stream' }), ext: row.ext };
@@ -846,13 +858,13 @@ export class ExporterImpl implements Exporter {
       }
       if (p.sheet.bleedStills && format === 'png') {
         // The canvas path is premultiplied and loses the colour under alpha 0: read straight pixels, bleed, write the PNG ourselves.
-        const px = await gpu.read(comp.drawable as ImageValue, true);
+        const px = await gpu.read(comp.drawable as ImageValue, true, this.isHigh(run));
         bleedTransparent(px, comp.drawable.width, comp.drawable.height);
         return { blob: new Blob([(await encodePngOffThread(px, comp.drawable.width, comp.drawable.height)) as BlobPart], { type: 'image/png' }), ext: 'png' };
       }
       const mime = MIME[format] ?? 'image/png';
       // present() and convertToBlob() must run in the same task: no await between them.
-      const blob = await presentToBlob(this.presenter(format === 'jpeg'), comp.drawable, mime, format === 'png' ? undefined : p.quality);
+      const blob = await presentToBlob(this.presenter(format === 'jpeg', run), comp.drawable, mime, format === 'png' ? undefined : p.quality);
       return { blob, ext: blob.type === 'image/avif' ? 'avif' : imageExtension(blob.type) };
     } finally {
       comp.release();
@@ -929,9 +941,9 @@ export class ExporterImpl implements Exporter {
           throwIfAborted(run.req.signal);
           const img = await this.renderFrame(job, run, f);
           gpu.retain(img.texture);
-          const comp = this.compose(img, job.params.scale, false, undefined, job.params.enlarge);
+          const comp = this.compose(img, job.params.scale, false, this.floatKeep(run, img), job.params.enlarge);
           try {
-            const data = await gpu.read(comp.drawable as ImageValue, true);
+            const data = await gpu.read(comp.drawable as ImageValue, true, this.isHigh(run));
             bytes += data.byteLength;
             if (bytes > 1.5e9) throw new Error('The frames of this sprite sheet need more than 1.5 GB of memory. Use fewer frames or a smaller size.');
             bitmaps.push({ width: comp.drawable.width, height: comp.drawable.height, data });
@@ -990,7 +1002,7 @@ export class ExporterImpl implements Exporter {
         throwIfAborted(run.req.signal);
         const img = await this.renderFrame(job, run, f);
         gpu.retain(img.texture);
-        const comp = this.compose(img, job.params.scale, false, undefined, job.params.enlarge);
+        const comp = this.compose(img, job.params.scale, false, this.floatKeep(run, img), job.params.enlarge);
         try {
           if (!layout) {
             layout = layoutSheet(frames, comp.drawable.width, comp.drawable.height, job.params.columns, job.params.padding);
@@ -1007,7 +1019,8 @@ export class ExporterImpl implements Exporter {
           let src = d.texture;
           let converted: ImageValue | null = null;
           if (src.format !== sheet!.texture.format) {
-            converted = gpu.pass({
+            // (a float frame going into the 8-bit sheet: rounded once here, dithered in a High precision project)
+            converted = src.format === 'rgba16float' ? gpu.to8(d, this.isHigh(run)) : gpu.pass({
               label: 'sheet-convert',
               size: d,
               textures: { src: d },
@@ -1078,7 +1091,7 @@ export class ExporterImpl implements Exporter {
         const img = await this.renderFrame(job, run, f);
         gpu.retain(img.texture);
         try {
-          return { width: img.width, height: img.height, data: await gpu.read(img, true) };
+          return { width: img.width, height: img.height, data: await gpu.read(img, true, this.isHigh(run)) };
         } finally {
           gpu.release(img.texture);
         }
@@ -1143,10 +1156,10 @@ export class ExporterImpl implements Exporter {
       throwIfAborted(run.req.signal);
       const img = await this.renderFrame(job, run, f);
       gpu.retain(img.texture);
-      const comp = this.compose(img, job.params.scale, codec.even, undefined, job.params.enlarge);
+      const comp = this.compose(img, job.params.scale, codec.even, this.floatKeep(run, img), job.params.enlarge);
       try {
         // Formats without alpha get the picture over black (premultiplied), exactly what the WebCodecs path does.
-        const data = await gpu.read(comp.drawable, codec.alpha);
+        const data = await gpu.read(comp.drawable, codec.alpha, this.isHigh(run));
         return { width: comp.drawable.width, height: comp.drawable.height, data };
       } finally {
         comp.release();
@@ -1207,7 +1220,9 @@ export class ExporterImpl implements Exporter {
         throwIfAborted(run.req.signal);
         const img = await this.renderFrame(job, run, f);
         gpu.retain(img.texture);
-        const comp = this.compose(img, p.scale, false, undefined, p.enlarge);
+        const comp = this.compose(img, p.scale, false, this.floatKeep(run, img), p.enlarge);
+        // GIF is a palette format with its own dither: it gets plain rounding.
+        const dither = this.isHigh(run) && row.ext !== 'gif';
         try {
           const { width, height } = comp.drawable;
           if (!session) {
@@ -1246,7 +1261,7 @@ export class ExporterImpl implements Exporter {
             let src = comp.drawable.texture;
             let converted: ImageValue | null = null;
             if (src.format !== 'rgba8unorm') {
-              converted = gpu.pass({ label: 'hap-convert', size: comp.drawable, textures: { src: comp.drawable }, wgsl: 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return textureSampleLevel(src, smpNearest, uv, 0.0); }' });
+              converted = gpu.to8(comp.drawable, dither);
               gpu.retain(converted.texture);
               src = converted.texture;
             }
@@ -1257,7 +1272,7 @@ export class ExporterImpl implements Exporter {
             }
           } else {
             // Straight alpha for formats that keep it, the picture over black (premultiplied, alpha 255) for the rest.
-            const data = await gpu.read(comp.drawable, mode === 'straight');
+            const data = await gpu.read(comp.drawable, mode === 'straight', dither);
             if (mode !== 'straight') for (let i = 3; i < data.length; i += 4) data[i] = 255;
             await session.addFrame(data);
           }
@@ -1324,7 +1339,7 @@ export class ExporterImpl implements Exporter {
     const project = graph.project;
     const frames = videoFramesOf(run.req);
     const fps = project.fps;
-    const presenter = this.presenter(true);
+    const presenter = this.presenter(true, run);
 
     let output: Output | null = null;
     let videoSource: VideoSampleSource | null = null;

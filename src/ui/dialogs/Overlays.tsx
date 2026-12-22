@@ -3,6 +3,10 @@ import { Icon } from '../components/Icon';
 import { SUPPORT } from '../supportCopy';
 import { useApp, useEd } from '../store/context';
 import { formatRemaining, remainingSeconds } from '../store/recorder';
+import { useSelector } from '../store/createStore';
+import { cancelCacheShot, shotStore } from '../store/cacheShot';
+import { jobOf, processStore } from '../store/processes';
+import { shotProgressLine } from '../lib/cache-shot-run';
 import { ExportDialog } from './ExportDialog';
 import { PluginsDialog } from './PluginsDialog';
 import { PresetsDialog, SavePresetDialog } from './PresetsDialog';
@@ -15,6 +19,9 @@ import { AboutDialog } from './AboutDialog';
 import { BlankSheetsDialog } from '../scan/BlankSheetsDialog';
 import { SettingsDialog } from '../settings/SettingsDialog';
 import { ConfirmHost, SaveNodeDialog } from './GroupDialogs';
+import { MakeNodeDialog } from './MakeNodeDialog';
+import { UpgradeDialog } from '../upgrade/UpgradeDialog';
+import { EditListDialog } from './EditListDialog';
 
 export function DialogHost() {
   return (
@@ -30,6 +37,8 @@ function DialogSwitch() {
   switch (dialog) {
     case 'saveNode':
       return <SaveNodeDialog />;
+    case 'makeNode':
+      return <MakeNodeDialog />;
     case 'export':
       return <ExportDialog />;
     case 'plugins':
@@ -52,6 +61,10 @@ function DialogSwitch() {
       return <ThanksDialog />;
     case 'settings':
       return <SettingsDialog />;
+    case 'upgrade':
+      return <UpgradeDialog />;
+    case 'editList':
+      return <EditListDialog />;
     case 'blankSheets':
       return <BlankSheetsDialog />;
     default:
@@ -104,6 +117,24 @@ export function ExportBar() {
         <span className="rs-num">{Math.round(job.fraction * 100)}%</span>
         <button className="rs-btn rs-btn--danger" onClick={() => ed.cancelExport()}>Cancel</button>
       </div>
+    </div>
+  );
+}
+
+/** Progress of "Cache this shot": one bar for all its steps, with Cancel. */
+export function CacheShotBar() {
+  const app = useApp();
+  const cur = useSelector(shotStore, (s) => s);
+  const pct = useSelector(processStore, (s) => (cur ? jobOf(s.jobs, cur.project, cur.step.id)?.progress ?? 0 : 0));
+  if (!cur) return null;
+  return (
+    <div className="rs-expbar" role="status" data-cache-shot-bar>
+      <div className="rs-dlg__bar"><div style={{ width: `${Math.round(pct * 100)}%` }} /></div>
+      <div className="rs-dlg__row">
+        <span className="rs-mono" style={{ flex: 1, minWidth: 0 }}>{shotProgressLine(cur.index, cur.total, pct)}</span>
+        <button className="rs-btn rs-btn--danger" onClick={() => cancelCacheShot(app)}>Cancel</button>
+      </div>
+      <span className="rs-insp__hint">{cur.step.what}: {cur.step.label}</span>
     </div>
   );
 }

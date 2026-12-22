@@ -1,4 +1,4 @@
-# Text On Path
+# Text on Path
 
 _Curves & Paths_
 
@@ -28,7 +28,7 @@ Writes text along a curve you drew with Draw Path. The letters follow the bends 
 - **Letter spacing**: Extra gap between letters. Negative squeezes them together. Starts at 0 pixels. Goes from -20 to 200.
 - **Sits**: Which side of the line the letters stand on. Choices: Above the line; Centered on the line; Below the line. Starts as Above the line.
 - **Slide**: Moves the text along the path. On a loop, 1 = once round. On a line, 0 = starts at the beginning, 1 = ends at the end. Wire a number to animate it. Starts at 0. Goes from 0 to 1.
-- **Laps per loop**: The text travels along the path by itself, this many times per loop (whole numbers: the loop closes exactly). 0 = it stays put. A line goes there and back. Starts at 0 cycles per loop. Goes from 0 to 16, whole numbers only.
+- **Laps**: The text travels along the path by itself, this many times per loop (whole numbers: the loop closes exactly) or per second. 0 = it stays put. A line goes there and back. Starts at 0 cycles per loop, or per second (the unit button). Goes from 0 to 16, whole numbers only.
 - **Weight** _(advanced)_: 400 = regular, 700 = bold. Starts at 700. Goes from 100 to 900, whole numbers only.
 - **Italic** _(advanced)_: A switch, off to start with.
 

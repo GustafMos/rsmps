@@ -1,3 +1,9 @@
+import { canGrade } from '../../engine/lib/grade-setup';
+import { canFollowSurface, canPutPictureOn, offerTrackSurface } from '../../engine/lib/planar-setup';
+import { canPaintOutArea, canPaintPersonOut } from '../../engine/lib/paint-out-setup';
+import { gradeThisAndShow } from '../inspector/gradeThis';
+import { EXPORT_LUT_LABEL, exportLut, lutChainFor } from '../store/gradeLut';
+import { cacheThisShot, cacheShotLabel, canCacheShot } from '../store/cacheShot';
 import { ragdollOf } from '../../engine/lib/ragdoll/setup';
 import { canSplitIntoChannels } from '../store/split-channels-wire';
 import { opensWorkspace } from '../workspace3d/model';
@@ -6,7 +12,7 @@ import { splitMergeOffers } from '../store/split-merge';
 import { animationOf } from '../../engine/lib/anim-setup';
 import { MenuPopup, type MenuItem } from '../components/Menu';
 import { canShowInAr } from '../../engine/lib/ar-setup';
-import { canCutWithShape, canMoveResult } from '../../engine/lib/boolean-setup';
+import { canCutWithShape, canFitToLoop, canMoveResult } from '../../engine/lib/boolean-setup';
 import { canPutInScene } from '../../engine/lib/scene-setup';
 import { canSetOnFire, fireOf } from '../../engine/lib/fire-setup';
 import { canPlantTrees } from '../../engine/lib/environment/plant-setup';
@@ -31,12 +37,16 @@ import { saveTrackFile, trackBlocker, TRACK_CAMERA_TYPE } from '../store/cameraT
 import { openHelp } from '../help/openHelp';
 import { setupRow } from './menuModel';
 import { canRainOnPicture } from '../../engine/lib/rain-setup';
+import { canMakeCoverKit } from '../../engine/lib/cover-kit-setup';
+import { canRainInScene } from '../../engine/lib/rain-depth-setup';
+import { canTurnIntoSmoke } from '../../engine/lib/smoke-depth-setup';
 import { canFlowThroughPicture } from '../../engine/lib/flow-setup';
 import { settingItems } from './settingMenu';
 import { liveParamItems } from '../live/LiveHost';
 import { getLive } from '../store/live';
 import { inputType, outputType } from '../../engine/graph';
 import { chipFor, wayMenuItems } from '../graph/wireChipModel';
+import { slotPerPixel } from '../lib/colorSlot';
 import { openDataSheet } from '../data-view/dataStore';
 import { setPanelOpen } from '../store/panels';
 import { useViewportClass } from '../responsive/viewport';
@@ -89,7 +99,7 @@ export function NodeContextMenu() {
     const e = ed.state.level.edges.find((x) => x.id === edgeId);
     const wireType = e ? (outputType(ed.level, ed.registry, e.from.node, e.from.port) as string | null) : null;
     const toType = e ? (inputTypeOf(ed, e.to.node, e.to.port) as never) : null;
-    const chip = e && wireType && toType ? chipFor(wireType as never, toType, e.convert) : null;
+    const chip = e && wireType && toType ? chipFor(wireType as never, toType, e.convert, toType === 'color' && wireType !== 'color' ? slotPerPixel(ed.level, ed.registry, e.to) : undefined) : null;
     const items: MenuItem[] = [
       ...(chip && e
         ? [
@@ -115,10 +125,15 @@ export function NodeContextMenu() {
   // the selected 3D objects: all of them are wired to one World AR Camera in one undo step
   const arIds = sel.filter((id) => canShowInAr(ed.level.nodes.find((n) => n.id === id), ed.registry));
   const mi = (x: MenuItem | false | null | undefined): MenuItem[] => (x ? [x] : []);
+  // "Export LUT": on a node of a Grade frame (a refusal is told on use), on a selection only when it makes one straight colour line
+  const lut = node && !boundary ? lutChainFor(app, node.id, multi ? sel : []) : null;
   // node-specific one-step setups: they all go under ONE row, "Set up in one step…" (a submenu on desktop, a second sheet page on a phone)
   const setups: MenuItem[] = [
     ...(node && !multi && !boundary && canFlowThroughPicture(node, ed.registry) ? [{ label: 'Flow through this picture', onClick: () => { if (ed.flowThroughPicture(node.id)) frameGraph(app); } } as MenuItem] : []),
+    ...(node && !multi && !boundary && canRainInScene(node, ed.registry) ? [{ label: 'Rain in this scene', onClick: () => { if (ed.rainInScene(node.id)) frameGraph(app); } } as MenuItem] : []),
+    ...(node && !multi && !boundary && canTurnIntoSmoke(node, ed.registry) ? [{ label: 'Turn into smoke', onClick: () => { if (ed.turnIntoSmoke(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && !multi && !boundary && canRainOnPicture(node, ed.registry) ? [{ label: 'Rain onto this picture', onClick: () => { if (ed.rainOnPicture(node.id)) frameGraph(app); } } as MenuItem] : []),
+    ...(node && !multi && !boundary && canMakeCoverKit(node, ed.registry) ? [{ label: 'Make a cover kit', onClick: () => { if (ed.makeCoverKit(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && canMoveAlongPath(node) && !multi && ed.registry.get('follow-path') ? [{ label: 'Move along a path', onClick: () => { if (ed.moveAlongPath(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && node.type === 'object-3d' && !multi && ed.registry.get('camera') ? [{ label: 'Point the camera at this', onClick: () => { if (ed.pointCameraAt(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && canAddFromPath(node) && !multi && ed.registry.get('polygon-mask')
@@ -130,8 +145,17 @@ export function NodeContextMenu() {
       : []),
     ...(node && canPlantTrees(node) && !multi && ed.registry.get('scatter-terrain') ? [{ label: 'Plant trees', onClick: () => { if (ed.plantTrees(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && canSetOnFire(ed.registry, node) && !multi && ed.registry.get('smoke-fire-3d') ? [{ label: fireOf(ed.level, node.id) ? 'Show the fire' : 'Set on fire', onClick: () => { if (ed.setOnFire(node.id)) frameGraph(app); } } as MenuItem] : []),
+    ...(node && !multi && !boundary && canCacheShot(app, node) ? [{ label: cacheShotLabel(app, node), onClick: () => void cacheThisShot(app, node) } as MenuItem] : []),
     ...(node && canAddCape(node) && !multi && ed.registry.get('cape') ? [{ label: 'Add a cape', onClick: () => { if (ed.addCape(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node?.type === 'object-3d' && !multi && canBePhysical(node, ed.registry) && ed.registry.get('water-surface') ? [{ label: waterOf(ed.level, node.id) ? 'Take out of water' : 'Put in water', onClick: () => { if (waterOf(ed.level, node.id)) ed.setObjectWater(node.id, null); else if (ed.putObjectInWater(node.id)) frameGraph(app); } } as MenuItem] : []),
+    ...(node && !multi && !boundary && canPutPictureOn(ed.registry, ed.level, node) ? [{ label: 'Put a picture on it', onClick: () => { if (ed.putPictureOnSurface(node.id)) frameGraph(app); } } as MenuItem] : []),
+    ...(node && !multi && !boundary && canPaintPersonOut(ed.registry, ed.level, node) ? [{ label: 'Paint a person out', onClick: () => { if (ed.paintPersonOut(node.id)) frameGraph(app); } } as MenuItem] : []),
+    ...(node && !boundary && sel.length <= 2 && canPaintOutArea(ed.registry, node) ? [{ label: 'Paint out this area', onClick: () => { if (ed.paintOutArea(node.id)) frameGraph(app); } } as MenuItem] : []),
+    ...(node && !boundary && sel.length <= 2 && canFollowSurface(ed.registry, node) ? [{ label: 'Follow a surface', onClick: () => { if (ed.followSurface(node.id)) frameGraph(app); } } as MenuItem] : []),
+    ...(node && !multi && !boundary && offerTrackSurface(ed.registry, ed.level, node, (n) => ed.isVideoNode(n)) ? [{ label: 'Track a surface', onClick: () => { if (ed.trackSurface(node.id)) frameGraph(app); } } as MenuItem] : []),
+    ...(node && !multi && !boundary && canGrade(ed.registry, node, ed.level) ? [{ label: 'Add grade', onClick: () => gradeThisAndShow(ed, app, node.id) } as MenuItem] : []),
+    ...(lut && (!multi || lut.ok) ? [{ label: EXPORT_LUT_LABEL, onClick: () => void exportLut(app, lut) } as MenuItem] : []),
+    ...(node && !multi && !boundary && canFitToLoop(ed.registry, node, (a) => ed.io.library.assetInfo(a)) ? [{ label: 'Fit to the loop', onClick: () => { if (ed.fitToLoop(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && canMoveResult(node) && !multi ? [{ label: 'Move / spin the result as one', onClick: () => ed.moveResultAsOne(node.id) } as MenuItem] : []),
     ...(node && canPutInScene(node) && !multi && ed.registry.get('scene-3d') ? [{ label: 'Put in a 3D Scene', onClick: () => { if (ed.putInScene(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node?.type === 'character-3d' && !multi && ed.registry.get('animation') ? [{ label: animationOf(ed.level, node.id) ? 'Show its Animation' : 'Add an animation', onClick: () => { if (ed.addAnimation(node.id)) frameGraph(app); } } as MenuItem] : []),
@@ -208,8 +232,10 @@ export function NodeContextMenu() {
       : []),
     { label: 'Copy', icon: 'copy', onClick: () => ed.copy(), shortcut: 'Ctrl+C' },
     { label: 'Paste', icon: 'copy', onClick: () => ed.paste(), shortcut: 'Ctrl+V', disabled: !ed.hasClipboard() },
+    ...(multi && !boundary ? [{ label: 'Make it a node…', icon: 'puzzle' as const, onClick: () => ed.openMakeNode() } as MenuItem] : []),
     { label: 'Group', icon: 'stack', onClick: () => ed.groupNodes(), shortcut: bindingsOf('graph.makeGroup')[0], disabled: boundary },
     { label: 'Repeat', onClick: () => ed.groupNodes('repeat'), shortcut: bindingsOf('graph.repeat')[0], disabled: boundary },
+    { label: 'Loop Group', icon: 'loop', onClick: () => ed.groupNodes('loop'), shortcut: bindingsOf('graph.loopGroup')[0], disabled: boundary },
     ...(node && def && !multi ? [{ label: node.showAll ? 'Show fewer inputs' : 'Show all inputs', icon: 'plug' as const, onClick: () => setShowAll(ed, node.id, !node.showAll) } as MenuItem] : []),
     ...(path.length ? [{ label: 'Close group', icon: 'chevronLeft' as const, onClick: () => ed.exitGroup(), shortcut: 'Esc' } as MenuItem] : []),
     ...(isGroup && !multi && node

@@ -19,6 +19,7 @@ describe('parseLocation', () => {
     expect(wsUrl('https://r', ROOM)).toBe(`wss://r/api/rooms/${ROOM}/ws?role=phone`);
     expect(wsUrl('http://r', ROOM)).toBe(`ws://r/api/rooms/${ROOM}/ws?role=phone`);
     expect(iceUrl('https://r', ROOM)).toBe(`https://r/api/ice?room=${ROOM}`);
+    expect(iceUrl('https://r', ROOM, true)).toBe(`https://r/api/ice?room=${ROOM}&turn=1`);
   });
 });
 
@@ -104,5 +105,21 @@ describe('client id and join again', () => {
     expect(canJoinAgain(1006)).toBe(true);
     const live = reduce(initialState(), { type: 'start' }).state;
     expect(reduce(live, { type: 'socket-close', code: CLOSE.full }).state).toMatchObject({ phase: 'stopped', again: false });
+  });
+});
+
+import { iceHasTurn, routeWant } from './logic';
+describe('delay manager helpers', () => {
+  it('routeWant reads only route messages', () => {
+    expect(routeWant('{"t":"route","want":"turn"}')).toBe('turn');
+    expect(routeWant('{"t":"route","want":"direct"}')).toBe('direct');
+    expect(routeWant('{"t":"route","want":"x"}')).toBeNull();
+    expect(routeWant('{"t":"status"}')).toBeNull();
+    expect(routeWant('nope')).toBeNull();
+  });
+  it('iceHasTurn is false for a STUN-only (capped) answer', () => {
+    expect(iceHasTurn({ iceServers: [{ urls: 'stun:x' }], turn: false, capped: true })).toBe(false);
+    expect(iceHasTurn({ iceServers: [{ urls: 'turn:x' }], turn: true })).toBe(true);
+    expect(iceHasTurn(null)).toBe(false);
   });
 });

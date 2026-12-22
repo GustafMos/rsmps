@@ -1,4 +1,4 @@
-# Walk and Run
+# Locomotion
 
 _Generate_
 

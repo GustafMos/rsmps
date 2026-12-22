@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import type { AssetsParam } from '../../engine/types';
 import { Icon } from '../components/Icon';
 import { NumberField } from '../components/NumberField';
@@ -6,6 +7,8 @@ import { ACCEPT_ATTR, Thumb, fileMatches } from '../components/Thumb';
 import { Popover } from '../components/fields';
 import { ColorPopover } from '../components/ColorPicker';
 import { hexOf, rgbOf } from '../lib/drag';
+import { useOverlay } from '../lib/overlay';
+import { useIsPhone } from '../viewer/toolDock';
 import { makeStop, stopAlpha, stopText, swatchBg, type Stop } from '../lib/stops';
 import type { StopWire } from '../lib/stopWires';
 import { useAssets, useEditor, useIo } from '../store/context';
@@ -340,16 +343,37 @@ export function JsonEditor({ value, onChange, empty = 'Empty' }: { value: unknow
 
 /* ------------------------------- Code editor ------------------------------ */
 
+interface CodeEditorProps {
+  value: string;
+  onChange: (v: string) => void;
+  examples?: readonly { label: string; code: string }[];
+  /** The word on the examples menu ("Examples" when absent). */
+  examplesLabel?: string;
+  /** Tap chips that insert a piece of text at the cursor. */
+  chips?: readonly string[];
+  help?: string;
+  defaultValue?: string;
+  problem?: (text: string, wired?: ReadonlySet<string>) => string | null;
+  /** Input sockets that have a wire (some problems depend on it). */
+  wired?: ReadonlySet<string>;
+  /** Name of the full-screen editor on a phone. */
+  title?: string;
+}
+
 /**
- * Plain monospace editor for `kind: 'code'` string params (WGSL in the Custom Shader node). Edits stay in a local draft and are
- * applied on blur or Ctrl/Cmd+Enter, so a half-typed shader never recompiles on every key. Tab inserts two spaces
- * (Escape then Tab leaves the field for keyboard users). The Examples menu replaces the code and applies at once.
+ * Plain monospace editor for `kind: 'code'` string params (WGSL in the Custom Shader node, the lines of Point / Image Expression). Edits stay in a
+ * local draft and are applied on blur or Ctrl/Cmd+Enter, so a half-typed shader never recompiles on every key. Tab inserts two spaces
+ * (Escape then Tab leaves the field for keyboard users). The Examples menu replaces the code and applies at once, as one undo step.
+ * Chips (when the setting has them) insert words at the cursor and apply at once. On a phone the inspector shows the text with an
+ * "Edit lines" button and the editor opens full screen with a Done button (docs/UI_RULES.md section 3).
  */
-export function CodeEditor({ value, onChange, examples, help, defaultValue, problem }: { value: string; onChange: (v: string) => void; examples?: readonly { label: string; code: string }[]; help?: string; defaultValue?: string; problem?: (text: string) => string | null }) {
+export function CodeEditor({ value, onChange, examples, examplesLabel = 'Examples', chips, help, defaultValue, problem, wired, title = 'Edit lines' }: CodeEditorProps) {
   const [draft, setDraft] = useState(value);
+  const [open, setOpen] = useState(false);
   const applied = useRef(value);
   const area = useRef<HTMLTextAreaElement>(null);
   const escaped = useRef(false);
+  const phone = useIsPhone();
   // Follow outside changes (undo, loading a project, another editor) but never overwrite what is being typed.
   if (value !== applied.current) {
     applied.current = value;
@@ -362,69 +386,139 @@ export function CodeEditor({ value, onChange, examples, help, defaultValue, prob
   };
   const dirty = draft !== applied.current;
   const lines = draft.split('\n').length;
+  const msg = problem?.(applied.current, wired) ?? null;
+
+  const insert = (piece: string) => {
+    const el = area.current;
+    const s = el ? el.selectionStart : draft.length;
+    const e = el ? el.selectionEnd : draft.length;
+    const next = draft.slice(0, s) + piece + draft.slice(e);
+    setDraft(next);
+    apply(next);
+    requestAnimationFrame(() => {
+      if (!el) return;
+      el.focus({ preventScroll: true });
+      el.selectionStart = el.selectionEnd = s + piece.length;
+    });
+  };
+
+  const bar = (
+    <div className="rs-code__bar">
+      {examples && examples.length > 0 && (
+        <select
+          className="rs-input rs-code__examples"
+          value=""
+          aria-label={examplesLabel}
+          title={`Replace the lines with one of the ${examplesLabel.toLowerCase()}`}
+          onChange={(e) => {
+            const ex = examples[Number(e.target.value)];
+            if (ex) { setDraft(ex.code); apply(ex.code); }
+          }}
+        >
+          <option value="">{examplesLabel}…</option>
+          {examples.map((ex, i) => <option key={ex.label} value={i}>{ex.label}</option>)}
+        </select>
+      )}
+      {defaultValue !== undefined && (
+        <button className="rs-btn rs-btn--ghost" title="Restore the starting lines" onClick={() => { setDraft(defaultValue); apply(defaultValue); }}>Reset</button>
+      )}
+      <span className="rs-code__state rs-caps">{dirty ? 'Ctrl+Enter to apply' : `${lines} line${lines === 1 ? '' : 's'}`}</span>
+    </div>
+  );
+
+  const textarea = (rows: number) => (
+    <textarea
+      ref={area}
+      className="rs-code__area rs-mono"
+      data-nodrag
+      value={draft}
+      rows={rows}
+      spellCheck={false}
+      autoCapitalize="off"
+      autoCorrect="off"
+      wrap="off"
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => apply(draft)}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+          e.preventDefault();
+          apply(draft);
+          return;
+        }
+        if (e.key === 'Escape') { escaped.current = true; return; }
+        if (e.key === 'Tab' && !e.shiftKey && !escaped.current) {
+          e.preventDefault();
+          const el = e.currentTarget;
+          const { selectionStart: s, selectionEnd: en } = el;
+          const next = draft.slice(0, s) + '  ' + draft.slice(en);
+          setDraft(next);
+          requestAnimationFrame(() => { el.selectionStart = el.selectionEnd = s + 2; });
+          return;
+        }
+        escaped.current = false;
+      }}
+    />
+  );
+
+  const chipRow = chips && chips.length > 0 && (
+    <div className="rs-code__chips" role="group" aria-label="Tap to add">
+      {chips.map((c) => (
+        // pointer-down is cancelled so the text box keeps its cursor (and the phone keyboard stays up)
+        <button key={c} type="button" className="rs-code__chip rs-mono" onPointerDown={(e) => e.preventDefault()} onClick={() => insert(c)} title={`Add ${c.trim()}`}>{c.trim() === '' ? 'space' : c.trim()}</button>
+      ))}
+    </div>
+  );
+
+  const problemEl = msg ? <div className="rs-code__problem" role="status">{msg}</div> : null;
+  const helpEl = help && (
+    <details className="rs-code__help">
+      <summary className="rs-caps">What can I use?</summary>
+      <pre className="rs-mono">{help}</pre>
+    </details>
+  );
+
+  if (phone) {
+    return (
+      <div className="rs-code rs-code--phone">
+        <pre className="rs-code__peek rs-mono">{draft.length > 400 ? draft.slice(0, 400) + '\n…' : draft}</pre>
+        {problemEl}
+        <button className="rs-btn rs-btn--primary rs-code__open" onClick={() => setOpen(true)}>Edit lines</button>
+        {open && (
+          <CodeFullScreen title={title} onDone={() => { apply(draft); setOpen(false); }}>
+            {bar}
+            {textarea(8)}
+            {problemEl}
+            {chipRow}
+            {helpEl}
+          </CodeFullScreen>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="rs-code">
-      <div className="rs-code__bar">
-        {examples && examples.length > 0 && (
-          <select
-            className="rs-input rs-code__examples"
-            value=""
-            aria-label="Examples"
-            title="Replace the code with an example"
-            onChange={(e) => {
-              const ex = examples[Number(e.target.value)];
-              if (ex) { setDraft(ex.code); apply(ex.code); }
-            }}
-          >
-            <option value="">Examples…</option>
-            {examples.map((ex, i) => <option key={ex.label} value={i}>{ex.label}</option>)}
-          </select>
-        )}
-        {defaultValue !== undefined && (
-          <button className="rs-btn rs-btn--ghost" title="Restore the default code" onClick={() => { setDraft(defaultValue); apply(defaultValue); }}>Reset</button>
-        )}
-        <span className="rs-code__state rs-caps">{dirty ? 'Ctrl+Enter to apply' : `${lines} line${lines === 1 ? '' : 's'}`}</span>
-      </div>
-      <textarea
-        ref={area}
-        className="rs-code__area rs-mono"
-        data-nodrag
-        value={draft}
-        rows={Math.min(24, Math.max(10, lines + 1))}
-        spellCheck={false}
-        autoCapitalize="off"
-        autoCorrect="off"
-        wrap="off"
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => apply(draft)}
-        onKeyDown={(e) => {
-          e.stopPropagation();
-          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-            e.preventDefault();
-            apply(draft);
-            return;
-          }
-          if (e.key === 'Escape') { escaped.current = true; return; }
-          if (e.key === 'Tab' && !e.shiftKey && !escaped.current) {
-            e.preventDefault();
-            const el = e.currentTarget;
-            const { selectionStart: s, selectionEnd: en } = el;
-            const next = draft.slice(0, s) + '  ' + draft.slice(en);
-            setDraft(next);
-            requestAnimationFrame(() => { el.selectionStart = el.selectionEnd = s + 2; });
-            return;
-          }
-          escaped.current = false;
-        }}
-      />
-      {(() => { const msg = problem?.(applied.current); return msg ? <div className="rs-code__problem" role="status">{msg}</div> : null; })()}
-      {help && (
-        <details className="rs-code__help">
-          <summary className="rs-caps">What can I use?</summary>
-          <pre className="rs-mono">{help}</pre>
-        </details>
-      )}
+      {bar}
+      {textarea(Math.min(24, Math.max(chips?.length ? 6 : 10, lines + 1)))}
+      {problemEl}
+      {chipRow}
+      {helpEl}
     </div>
+  );
+}
+
+/** The full-screen shell of a code editor on a phone: a title, a clear Done, then the editor. It sits on the visible part of the screen (above the keyboard). */
+function CodeFullScreen({ title, onDone, children }: { title: string; onDone: () => void; children: ReactNode }) {
+  useOverlay(onDone, true);
+  return createPortal(
+    <div className="rs-codefull" role="dialog" aria-modal="true" aria-label={title} data-sheet>
+      <header className="rs-codefull__head">
+        <span className="rs-codefull__title">{title}</span>
+        <button className="rs-btn rs-btn--primary rs-codefull__done" onClick={onDone}>Done</button>
+      </header>
+      <div className="rs-codefull__body">{children}</div>
+    </div>,
+    document.body,
   );
 }

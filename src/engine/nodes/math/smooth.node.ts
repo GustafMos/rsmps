@@ -1,10 +1,11 @@
 import { defineNode } from '../../define';
 import type { VectorValue } from '../../types';
 import { angleDelta, easeSeq, gatherHistory, planHistory, slewSeq, springKernel, springSettle, unwrapSeq } from '../../lib/util-history';
+import { liveDelayParam } from '../../lib/live-delay';
 
 export default defineNode({
   id: 'smooth',
-  title: 'Smooth / Interpolate',
+  title: 'Smooth',
   category: 'math',
   description: 'Glide toward a number (or a vector, each of its three numbers on its own) instead of jumping to it, so stepped values (MIDI notes, loudness, sliders) do not make things teleport. Looks at the recent past of the number, so it needs no stored state.',
   guide: {
@@ -16,7 +17,7 @@ export default defineNode({
     ],
     seeAlso: ['delay-value', 'keyframes', 'keyframes-xy'],
   },
-  keywords: ['interpolate', 'ease', 'lag', 'glide', 'portamento', 'slew', 'spring', 'average', 'filter', 'follow', 'midi', 'inertia', 'damping'],
+  keywords: ['interpolate', 'ease', 'lag', 'glide', 'portamento', 'slew', 'spring', 'average', 'filter', 'follow', 'midi', 'inertia', 'damping', 'Smooth / Interpolate'],
   inputs: { value: { type: 'number', label: 'Number' }, vector: { type: 'vector', label: 'Vector' } },
   outputs: { value: { type: 'number', label: 'Number' }, vector: { type: 'vector', label: 'Vector' } },
   params: {
@@ -42,6 +43,7 @@ export default defineNode({
     wrapAngle: { type: 'bool', default: false, label: 'Shortest turn', hint: 'For angles: glides across the wrap point instead of spinning backwards through the whole circle.' },
     period: { type: 'number', default: 360, min: 0.0001, max: 1000000, step: 1, label: 'Full circle', visibleIf: (p) => p.wrapAngle === true },
     loopAware: { type: 'bool', default: true, label: 'Loop with project', hint: 'In a looping project the past of the first frames comes from the end, so exports loop cleanly. Live signals do not loop: turn off for MIDI/audio.' },
+    liveDelay: liveDelayParam,
   },
   summary: (p) => {
     switch (p.mode) {
@@ -66,7 +68,7 @@ export default defineNode({
       (p.mode === 'slew' && p.riseRate <= 0 && p.fallRate <= 0);
     if (passThrough) return { value: input, vector: inVec };
     const fps = ctx.time.fps;
-    const clock = { frame: ctx.time.frame, fps, duration: ctx.time.duration, loop: ctx.time.loop };
+    const clock = { frame: ctx.time.frame, fps, duration: ctx.time.loopSeconds, loop: ctx.time.loop };
 
     // How far back to look, and (for spring) the kernel.
     let windowSeconds: number;
@@ -108,12 +110,12 @@ export default defineNode({
       return y;
     };
 
-    const value = input === null ? null : await settle(input, (seconds) => ctx.pull('value', { seconds }));
+    const value = input === null ? null : await settle(input, (seconds) => ctx.pull('value', { seconds, liveBy: p.liveDelay }));
     let vector: VectorValue | null = null;
     if (inVec !== null) {
       // The vector's past is pulled once per moment and shared by its three numbers.
       const past = new Map<number, Promise<VectorValue | null>>();
-      const at = (seconds: number) => past.get(seconds) ?? past.set(seconds, ctx.pull('vector', { seconds })).get(seconds)!;
+      const at = (seconds: number) => past.get(seconds) ?? past.set(seconds, ctx.pull('vector', { seconds, liveBy: p.liveDelay })).get(seconds)!;
       const part = (i: number) => settle(inVec[i], async (seconds) => (await at(seconds))?.[i] ?? null);
       vector = [await part(0), await part(1), await part(2)];
     }

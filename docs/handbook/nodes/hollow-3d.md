@@ -39,4 +39,4 @@ Hollows a 3D shape out into a thin skin, like an eggshell. Wire the Solid of a 3
 
 - [3D Object](object-3d.md)
 - [3D Boolean](boolean-3d.md)
-- [Round 3D](round-3d.md)
+- [Bevel 3D](round-3d.md)

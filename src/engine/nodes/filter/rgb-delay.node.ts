@@ -1,6 +1,7 @@
 import { defineNode } from '../../define';
 import { pullFrames } from '../../lib/fx-video';
 import type { ImageValue } from '../../types';
+import { liveDelayParam } from '../../lib/live-delay';
 
 export default defineNode({
   id: 'rgb-delay',
@@ -26,15 +27,16 @@ export default defineNode({
   outputs: { image: { type: 'image', label: 'Image' } },
   maskable: true,
   params: {
-    redFrames: { type: 'number', default: -3, min: -120, max: 120, softMax: 30, step: 1, integer: true, label: 'Red frame offset', group: 'Time', hint: 'Negative = earlier, positive = later. Each different offset re-renders the input once.' },
-    greenFrames: { type: 'number', default: 0, min: -120, max: 120, softMax: 30, step: 1, integer: true, label: 'Green frame offset', group: 'Time' },
-    blueFrames: { type: 'number', default: 3, min: -120, max: 120, softMax: 30, step: 1, integer: true, label: 'Blue frame offset', group: 'Time' },
+    redFrames: { type: 'number', perFrame: 'count', default: -3, min: -120, max: 120, softMax: 30, step: 1, integer: true, label: 'Red frame offset', group: 'Time', hint: 'Negative = earlier, positive = later. Each different offset re-renders the input once.' },
+    greenFrames: { type: 'number', perFrame: 'count', default: 0, min: -120, max: 120, softMax: 30, step: 1, integer: true, label: 'Green frame offset', group: 'Time' },
+    blueFrames: { type: 'number', perFrame: 'count', default: 3, min: -120, max: 120, softMax: 30, step: 1, integer: true, label: 'Blue frame offset', group: 'Time' },
     redX: { type: 'number', default: 0, min: -200, max: 200, softMax: 60, step: 0.5, unit: 'px', label: 'Red shift X', group: 'Space' },
     redY: { type: 'number', default: 0, min: -200, max: 200, softMax: 60, step: 0.5, unit: 'px', label: 'Red shift Y', group: 'Space' },
     greenX: { type: 'number', default: 0, min: -200, max: 200, softMax: 60, step: 0.5, unit: 'px', label: 'Green shift X', group: 'Space' },
     greenY: { type: 'number', default: 0, min: -200, max: 200, softMax: 60, step: 0.5, unit: 'px', label: 'Green shift Y', group: 'Space' },
     blueX: { type: 'number', default: 0, min: -200, max: 200, softMax: 60, step: 0.5, unit: 'px', label: 'Blue shift X', group: 'Space' },
     blueY: { type: 'number', default: 0, min: -200, max: 200, softMax: 60, step: 0.5, unit: 'px', label: 'Blue shift Y', group: 'Space' },
+    liveDelay: liveDelayParam,
   },
   summary: (p) => `R ${p.redFrames} · G ${p.greenFrames} · B ${p.blueFrames} frames`,
   async render(ctx) {
@@ -46,7 +48,7 @@ export default defineNode({
     const cache = new Map<number, ImageValue | null>();
     for (const f of offsets) {
       if (cache.has(f)) continue;
-      cache.set(f, f === 0 ? src : await pullFrames(ctx as never, 'image', f));
+      cache.set(f, f === 0 ? src : await pullFrames(ctx as never, 'image', f, p.liveDelay));
     }
     const [r, g, b] = offsets.map((f) => cache.get(f) ?? src);
     const image = ctx.gpu.pass({

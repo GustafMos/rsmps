@@ -3,6 +3,7 @@
  * share their edge row), reads it back in bands (small staging buffers), writes the files with the pure writers in terrain-export.ts and
  * frees the tile before the next one. Reports progress and stops when asked.
  */
+import { settleGpu } from '../gpu/gpu';
 import type { PictureBytes } from './terrain-export-types';
 import type { NodeGpu, TerrainRegion, TerrainValue } from '../types';
 import { regionOf, remakeTerrain, vertexRegion } from './terrain';
@@ -80,7 +81,7 @@ export async function readHeights(gpu: NodeGpu, texture: GPUTexture, size: numbe
       const enc = device.createCommandEncoder();
       enc.copyTextureToBuffer({ texture, origin: { x: 0, y: y0 } }, { buffer, bytesPerRow, rowsPerImage: n }, [size, n, 1]);
       device.queue.submit([enc.finish()]);
-      await buffer.mapAsync(GPUMapMode.READ, 0, bytesPerRow * n);
+      await settleGpu(device, buffer.mapAsync(GPUMapMode.READ, 0, bytesPerRow * n));
       const u16 = new Uint16Array(buffer.getMappedRange(0, bytesPerRow * n));
       const stride = bytesPerRow / 2;
       for (let r = 0; r < n; r++) {

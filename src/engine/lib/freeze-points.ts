@@ -2,7 +2,7 @@
  * Freeze into Points: the capture maths, as pure functions (no GPU). A freeze is a set of picture samples (pixel, colour, depth value)
  * turned into room positions through the camera that saw them.
  *
- *   pixel -> ray       the same `viewSetup(camera, W, H)` as Picture to Splats (lib/splat-math.ts). The pixel is measured from the frame centre,
+ *   pixel -> ray       the same `viewSetup(camera, W, H)` as Image to Splats (lib/splat-math.ts). The pixel is measured from the frame centre,
  *                      divided by half the short side and moved back by the lens shift; that is x, y in "short half-sides". Times tanH it is
  *                      in focal lengths, where the camera's lens bend `lensK` lives (x_d = x_u (1 + k r_u^2), COLMAP's SIMPLE_RADIAL). The bend is
  *                      undone first (two Newton steps), then   dir = normalize(fwd + x_u right + y_u up)   and   P = position + t dir.
@@ -12,21 +12,26 @@
  *                      B2 relative depth + known floor: the lowest rows of the mask meet the floor at t0; t = t0 - amount R (d - d0).
  *                      B3 relative depth, nothing known: the same relief formula around `distance`.
  *                      C  no depth: a flat cut-out facing the camera at the t0 of B2 or B3.
+ *                      S  "Known height" (`placeBy` 'size'; perspective camera, depth relative or none): B3 or C around `distance` (no floor, no
+ *                         known spots), trim, then the whole cloud is scaled about the camera by knownHeight / measured height. Exact,
+ *                         because every distance is proportional to t0. Height = extent along the room's up axis plus 3 sample sizes (the
+ *                         mask erode and the sample centres), and the base plane stands upright (a camera tilted down would otherwise
+ *                         lean the cut-out and put it too far away). Looking steeply up or down: the camera's up axis, plane facing it.
  *                      An orthographic camera has parallel rays: P = origin + t fwd (t along the view axis).
  *   size               the gap between neighbouring samples at that distance (t x the angle of one sample step), so cubes just touch.
  *   trim               (0 = off) samples whose depth is far from the median of the thing (a mask that lags or is a pixel too wide catches the
  *                      background) are dropped: more than (1.5 - trim) x 3 median deviations away.
  *   catch              positions as 16-bit steps inside the bounding box + RGBA8 colour = 10 bytes a point (`packCatch` / `unpackCatch`).
  *
- * Depth values: `nearIsHigh` true (the default) = white is near, like Depth from Picture; false flips it first.
+ * Depth values: `nearIsHigh` true (the default) = white is near, like Depth from Image; false flips it first.
  */
 import type { CameraValue } from '../types';
 import { mulberry32 } from './prng';
 import type { V3 } from './gen-camera';
 import { viewSetup, type ViewSetup } from './splat-math';
 
-export type PlaceBy = 'auto' | 'known' | 'floor' | 'distance';
-export type PlaceHow = 'room-depth' | 'known-spots' | 'floor' | 'distance';
+export type PlaceBy = 'auto' | 'known' | 'floor' | 'distance' | 'size';
+export type PlaceHow = 'room-depth' | 'known-spots' | 'floor' | 'distance' | 'size';
 
 /** A small grayscale picture read back from the card (`data.length = width * height`, row 0 on top). */
 export interface DepthMap {
@@ -54,6 +59,8 @@ export interface CaptureInput {
   placeBy?: PlaceBy;
   /** How far away the thing sits when nothing else is known. Default 4.5. */
   distance?: number;
+  /** `placeBy` 'size': how tall the thing is, in scene units. Default 1.7. */
+  knownHeight?: number;
   /** How deep the relief is (1 = as deep as the thing is wide). Default 1. */
   depthAmount?: number;
   /** 0..1, default 0.5. */
@@ -262,7 +269,8 @@ export function capturePoints(inp: CaptureInput): Captured {
   const view = viewSetup(cam, inp.width, inp.height);
   const k = view.persp ? cam.lensK ?? 0 : 0;
   const high = inp.nearIsHigh !== false;
-  const placeBy = inp.placeBy ?? 'auto';
+  // an orthographic camera gets no distance from a size: the setting is ignored there (and room depth never reaches it)
+  const placeBy = inp.placeBy === 'size' && !view.persp ? 'auto' : inp.placeBy ?? 'auto';
   const distance = Math.max(0.01, inp.distance ?? 4.5);
   const amount = inp.depthAmount ?? 1;
   const trim = Math.min(1, Math.max(0, inp.trim ?? 0.5));
@@ -276,6 +284,14 @@ export function capturePoints(inp: CaptureInput): Captured {
   let fit: FitResult | null = null;
   let flat = false;
   let planeZ = 0; // for flat: distance along the view axis
+
+  const room = !!dv && inp.depthKind === 'room';
+  const bySize = placeBy === 'size' && !room;
+  const steep = Math.abs(view.fwd[1]) > 0.7;
+  /** 'size' only: the horizontal view direction, the normal of the upright base plane. */
+  const level: V3 | null = bySize && !steep ? [view.fwd[0] / Math.hypot(view.fwd[0], view.fwd[2]), 0, view.fwd[2] / Math.hypot(view.fwd[0], view.fwd[2])] : null;
+  /** Distance along ray i to the base plane that is `z` away from the camera. */
+  const toPlane = (i: number, z: number) => z / (level ? Math.max(0.2, rays[i].dir[0] * level[0] + rays[i].dir[2] * level[2]) : rays[i].cosAxis);
 
   /** t0 from the floor rule: where the lowest samples' rays meet the floor; null when the floor is unknown or not reached. */
   const floorContact = (): { t0: number; d0: number } | null => {
@@ -296,7 +312,6 @@ export function capturePoints(inp: CaptureInput): Captured {
     return { t0: median(ts), d0: dv ? median(ds) : 0 };
   };
 
-  const room = !!dv && inp.depthKind === 'room';
   if (room) {
     how = 'room-depth';
     for (let i = 0; i < n; i++) t[i] = dv![i];
@@ -309,7 +324,7 @@ export function capturePoints(inp: CaptureInput): Captured {
       for (let i = 0; i < n; i++) t[i] = 1 / Math.max(1e-6, fit.a * dv[i] + fit.b);
     } else {
       fit = null;
-      const fc = placeBy === 'distance' ? null : floorContact();
+      const fc = placeBy === 'distance' || bySize ? null : floorContact();
       const t0 = fc ? fc.t0 : distance;
       how = fc ? 'floor' : 'distance';
       if (!dv) {
@@ -323,14 +338,14 @@ export function capturePoints(inp: CaptureInput): Captured {
           for (const i of order) cs.push(rays[i].cosAxis);
           planeZ = t0 * median(cs);
         }
-        for (let i = 0; i < n; i++) t[i] = planeZ / rays[i].cosAxis;
+        for (let i = 0; i < n; i++) t[i] = toPlane(i, planeZ);
       } else {
         let minX = Infinity, maxX = -Infinity;
         for (let i = 0; i < n; i++) { if (inp.px[i] < minX) minX = inp.px[i]; if (inp.px[i] > maxX) maxX = inp.px[i]; }
         const f = Math.min(view.width, view.height) / 2 / tanOf(view);
         const R = Math.max(1e-6, ((maxX - minX) / 2 / f) * (view.persp ? t0 : 1));
         const d0 = fc ? fc.d0 : median(Array.from(dv));
-        for (let i = 0; i < n; i++) t[i] = Math.max(0.01, t0 - amount * R * (dv[i] - d0));
+        for (let i = 0; i < n; i++) t[i] = Math.max(0.01, (bySize ? toPlane(i, t0) : t0) - amount * R * (dv[i] - d0));
       }
     }
   }
@@ -354,6 +369,27 @@ export function capturePoints(inp: CaptureInput): Captured {
 
   const f = Math.min(view.width, view.height) / 2 / tanOf(view);
   const angle = view.persp ? inp.step / f : 0;
+  if (bySize && m > 0) {
+    const axis: V3 = steep ? view.up : [0, 1, 0];
+    let lo = Infinity, hi = -Infinity;
+    const zs: number[] = [];
+    for (let i = 0; i < n; i++) {
+      if (!keep[i]) continue;
+      const r = rays[i];
+      const h = t[i] * (r.dir[0] * axis[0] + r.dir[1] * axis[1] + r.dir[2] * axis[2]);
+      if (h < lo) lo = h;
+      if (h > hi) hi = h;
+      zs.push(t[i] * r.cosAxis);
+    }
+    // one sample's height on the base plane (an upright plane seen at an angle stretches it)
+    const lean = level ? Math.max(0.3, Math.abs(view.up[1])) : 1;
+    const measured = hi - lo + (3 * angle * median(zs)) / lean;
+    const s = (inp.knownHeight ?? 1.7) / measured;
+    // a zero or broken height: place it by the plain distance rule instead
+    if (!(measured > 0 && s > 0 && Number.isFinite(s))) return capturePoints({ ...inp, placeBy: 'distance' });
+    how = 'size';
+    for (let i = 0; i < n; i++) t[i] *= s;
+  }
   const P = new Float32Array(m * 3);
   const Cd = new Float32Array(m * 4);
   const size = new Float32Array(m);

@@ -3,7 +3,8 @@ import { applyCameraLight, LIGHT_FROM_CAMERA_PARAM, LIGHT_PARAMS } from '../../l
 import { renderModelParts } from '../../lib/model-render';
 import { modelValue } from '../../lib/model-value';
 import { copiesOf, detailLevels, placeCopies, placeholderTree, plantsOf, type DetailMode, type DetailView, type MaskGrid } from '../../lib/environment/scatter-terrain';
-import { buildTerrainMesh, IDENTITY_4, landOf, readTerrainGrid } from '../../lib/environment/terrain-mesh';
+import { inputReadKey, ReadMemo } from '../../lib/read-memo';
+import { buildTerrainMesh, IDENTITY_4, landOf, readTerrainGridCached } from '../../lib/environment/terrain-mesh';
 import { TERRAIN_LOOKS, terrainCamera } from '../../lib/terrain-render';
 import type { MaskValue, ModelPart, NodeGpu } from '../../types';
 
@@ -15,6 +16,9 @@ import type { MaskValue, ModelPart, NodeGpu } from '../../types';
  */
 const LOOK_OPTIONS = Object.entries(TERRAIN_LOOKS).map(([value, l]) => ({ value, label: l.label }));
 const MASK_SIDE = 256;
+
+/** A still mask is read once, not every frame. */
+const maskMemo = new ReadMemo<MaskGrid>(4, 8 << 20, (g) => g.v.byteLength);
 
 /** The mask as numbers: resampled to a small square on the GPU (any mask size), then read back. */
 async function readMask(gpu: Pick<NodeGpu, 'pass' | 'read' | 'recycle'>, m: MaskValue): Promise<MaskGrid> {
@@ -106,8 +110,8 @@ export default defineNode({
     const terr = ctx.in.terrain;
     const size = ctx.in.size ?? ctx.canvas;
     const land = landOf(p);
-    const grid = await readTerrainGrid(ctx.gpu, terr, Math.min(terr.size, 512));
-    const mask = ctx.in.mask ? await readMask(ctx.gpu, ctx.in.mask) : null;
+    const grid = await readTerrainGridCached(ctx, terr, Math.min(terr.size, 512));
+    const mask = ctx.in.mask ? await maskMemo.get(inputReadKey(ctx, 'mask', ctx.in.mask.width, ctx.in.mask.height), () => readMask(ctx.gpu, ctx.in.mask!)) : null;
     const wired = (ctx.in.models ?? []).filter((m) => m && m.kind === 'model');
     const sources: ModelPart[][] = wired.length ? wired.map((m) => m.parts) : [[placeholderTree()]];
     const plants = plantsOf(sources.map((parts) => ({ parts })));

@@ -2,6 +2,7 @@ import { defineNode } from '../../define';
 import { evalCurve, presetLinear } from '../../lib/util-curve';
 import { mixColors } from '../../lib/util-color';
 import { LOOP_MODES } from './keyframes.node';
+import { isPerSecond, rateClock, rateText } from '../../lib/rate-clock';
 
 export default defineNode({
   id: 'keyframes-color',
@@ -31,10 +32,10 @@ export default defineNode({
       label: 'Color stops',
     },
     pace: { type: 'curve', default: presetLinear(), label: 'Pace', hint: 'Position along the stops (0 = first color, 1 = last) over the loop. A straight line = even speed.' },
-    repeat: { type: 'number', default: 1, min: 1, max: 256, softMax: 32, step: 1, integer: true, unit: 'cycles', label: 'Repeats per loop' },
+    repeat: { type: 'number', default: 1, min: 1, max: 256, softMax: 32, step: 1, integer: true, unit: 'cycles', label: 'Repeats', aka: ['Repeats per loop'] },
     loop: { type: 'enum', default: 'project', options: LOOP_MODES, label: 'At the end', hint: 'When looping, the last color fades back into the first.' },
   },
-  summary: (p) => `${p.palette.length} colors${p.repeat > 1 ? ` · ×${p.repeat}` : ''}`,
+  summary: (p) => `${p.palette.length} colors${isPerSecond(p, 'repeat') || p.repeat > 1 ? ` · ${rateText(p, 'repeat', (v) => `×${v}`)}` : ''}`,
   render(ctx) {
     const p = ctx.params;
     const stops = p.palette.length ? p.palette : [[0, 0, 0] as [number, number, number]];
@@ -45,8 +46,10 @@ export default defineNode({
       t = wired;
       loop = p.loop === 'always';
     } else {
-      const u = ctx.time.phase * p.repeat;
-      t = p.repeat > 1 ? u - Math.floor(u) : u;
+      const c = rateClock(ctx.time, p, 'repeat');
+      const u = c.phase * c.cycles;
+      // per second the curve keeps coming round
+      t = p.repeat > 1 || isPerSecond(p, 'repeat') ? u - Math.floor(u) : u;
       loop = p.loop === 'always' || (p.loop === 'project' && ctx.time.loop);
     }
     const pos = Math.min(1, Math.max(0, evalCurve(p.pace, t, { loop: false })));

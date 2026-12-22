@@ -4,7 +4,7 @@ import { KEY_OPTIONS, SCALE_OPTIONS, snapToScale } from '../../audio/scales';
 
 export default defineNode({
   id: 'midi-transpose',
-  title: 'Transpose',
+  title: 'MIDI Transpose',
   category: 'synth',
   description: 'Shifts notes up or down, and can snap them to a musical scale.',
   guide: {
@@ -19,7 +19,7 @@ export default defineNode({
     ],
     seeAlso: ['audio-to-midi', 'midi-keyboard', 'sampler'],
   },
-  keywords: ['shift', 'octave', 'semitone', 'scale', 'key', 'quantize', 'pitch'],
+  keywords: ['shift', 'octave', 'semitone', 'scale', 'key', 'quantize', 'pitch', 'Transpose'],
   inputs: { midi: { type: 'midi', required: true, label: 'MIDI' } },
   outputs: { midi: { type: 'midi', label: 'MIDI' } },
   params: {

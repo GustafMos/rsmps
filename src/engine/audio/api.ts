@@ -22,6 +22,8 @@ export interface TransportState {
   playing: boolean;
   seconds: number;
   duration: number;
+  /** Master loop length in seconds (project.loopLength). Absent = `duration`. What "loops with the project" sound follows. */
+  loopSeconds?: number;
   loop: boolean;
   /**
    * Batch item being previewed or rendered (0 when there is no batch). Media In plays the sound of `assets[item % assets.length]`.
@@ -114,7 +116,7 @@ export interface AudioEngine {
   setTransport(state: TransportState): void;
   setVolume(volume: number): void;
   /**
-   * True if the graph has analysis taps (sound-to-picture bridge nodes such as Sound to Numbers) with something wired in.
+   * True if the graph has analysis taps (sound-to-picture bridge nodes such as Envelope Follower) with something wired in.
    * They produce `signal()` values and need the engine started even when there is no audio output.
    */
   hasSignals(graph: GraphDoc, registry: Registry): boolean;
@@ -173,7 +175,7 @@ export interface AudioEngine {
   setLiveStream(nodeId: string, stream: MediaStream | null): void;
   /** Peak level 0..1 per channel at a node's first audio output, or null when unknown. */
   meter(nodeId: string): [number, number] | null;
-  /** Picture to sound: the latest drawing of an Outlines to Sound node (null = none). Cheap; call it whenever the picture side makes a new one. */
+  /** Picture to sound: the latest drawing of an Outlines to Audio node (null = none). Cheap; call it whenever the picture side makes a new one. */
   setPath(nodeId: string, path: OutlinePathData | null): void;
   /** Send a note from the UI (on-screen keyboard) into a MIDI-producing node. */
   sendNote(nodeId: string, note: number, velocity: number, on: boolean): void;
@@ -198,7 +200,7 @@ export type RenderAudioOffline = (
     /** Batch item to render (default 0). */
     item?: number;
     /**
-     * Picture to sound (Outlines to Sound): the drawing the picture side made for `nodeId` at video frame `frameIndex` (null = none).
+     * Picture to sound (Outlines to Audio): the drawing the picture side made for `nodeId` at video frame `frameIndex` (null = none).
      * Needs `fps` to turn sample positions into frame indexes. The node swaps to a new drawing at the end of a draw cycle, as it does live.
      */
     paths?: (nodeId: string, frameIndex: number) => OutlinePathData | null;

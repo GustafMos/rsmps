@@ -2,6 +2,7 @@ import { defineNode } from '../../define';
 
 export default defineNode({
   id: 'freeze',
+  holdsLiveMoments: true,
   limitable: false, // no Only affect: see ONLY_AFFECT_OPTED_OUT in only-affect.test.ts
   title: 'Freeze Frame',
   category: 'time',
@@ -18,7 +19,7 @@ export default defineNode({
     ],
     seeAlso: ['cache', 'echo', 'frame-array'],
   },
-  keywords: ['hold', 'still', 'pause', 'snapshot', 'stop', 'poster frame'],
+  keywords: ['hold', 'still', 'pause', 'snapshot', 'stop', 'poster frame', 'Freeze Frame'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {

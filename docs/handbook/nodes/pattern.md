@@ -18,8 +18,8 @@ Checkerboard, stripes, grid, dots, hexagons or bricks in two colors. Can scroll 
 - **Pattern color**: A color, starting at #f2bf4d.
 - **Line width**: Thickness of stripes, grid, hex and mortar lines. For dots it is the dot radius. Starts at 6 pixels. Goes from 0 to 500.
 - **Angle**: Starts at 0 degrees. Goes from -180 to 180.
-- **Scroll X**: Whole repeats per loop, so it loops exactly. 0 = still. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
-- **Scroll Y**: Whole repeats per loop, so it loops exactly. 0 = still. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
+- **Scroll X**: Repeats per loop (whole, so it loops exactly) or per second. 0 = still. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
+- **Scroll Y**: Repeats per loop (whole, so it loops exactly) or per second. 0 = still. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
 
 ## Wires in
 
@@ -39,4 +39,6 @@ Checkerboard, stripes, grid, dots, hexagons or bricks in two colors. Can scroll 
 
 These templates use it. Open one and press play.
 
-- **Trippy Kart** (template): A neon kart race: drive the twisty road, grab the rainbow gems and finish 3 laps.
+- **Build your own glitch** (template): A glitch made from small parts: split the colors, tear rows, pixelate patches, and let random bursts switch it on and off. Follow the numbers 1 to 5.
+- **Tear a picture** (template): A picture is ripped from the top like a page, with a ragged, light paper edge. Swap the pattern for your own picture, or change How it tears and Toughness on Tear Apart.
+- **Cut with a custom transition** (template): Two clips on a Media Timeline with an iris transition on the cut, built in its own frame. Put your clips in place of the two pictures.

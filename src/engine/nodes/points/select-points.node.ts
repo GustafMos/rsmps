@@ -1,7 +1,9 @@
+import { inputReadKey, ReadMemo } from '../../lib/read-memo';
 import { defineNode } from '../../define';
 import { drawPoints } from '../../lib/points-draw';
 import { pointsOnCpu } from '../../lib/points-gpu';
 import { DEFAULT_PICK, previewOfPick, selectPoints, SELECTED, type PickHow, type PickRule } from '../../lib/points-select';
+import { selectPointsOnGpu } from '../../lib/points-select-gpu';
 import type { MaskValue, PointsValue } from '../../types';
 
 const RULE_TEXT: Record<string, string> = {
@@ -11,18 +13,21 @@ const RULE_TEXT: Record<string, string> = {
 const HOW_TEXT: Record<string, string> = { replace: '', add: ' · added to the pick before', subtract: ' · taken away from the pick before', overlap: ' · only where both picks agree' };
 
 /** Picks some of the points, so the next nodes can work on just those. */
+/** The mask's bytes (full size), kept a few at a time. */
+const maskMemo = new ReadMemo<Uint8ClampedArray>(3, 48 << 20, (a) => a.byteLength);
+
 export default defineNode({
   id: 'select-points',
-  title: 'Select Points',
+  title: 'Group Points',
   category: 'points',
   description: 'Picks some of the points (inside a ball or box, a random share, by a value, by a mask picture, facing a direction, every few points, or the top part) and shows them in blue. Nodes after it can then change only those.',
-  keywords: ['select', 'pick', 'group', 'choose', 'points', 'mask', 'part', 'region', 'subset', 'paint', 'isolate'],
+  keywords: ['select', 'pick', 'group', 'choose', 'points', 'mask', 'part', 'region', 'subset', 'paint', 'isolate', 'Select Points'],
   guide: {
     does: 'Marks some points as picked. The picked points show bright blue and the rest grey, so you see right away what you picked. The pick travels with the points.',
     steps: [
       'Wire points (or a 3D model, path or terrain) into Points. A ball of the points is picked straight away.',
       'Pick a rule under Pick: a ball or box, a random share, a value, a mask picture, a direction, every few points, or the top or bottom part.',
-      'Move the ball or box with Centre and change its size until the blue part is where you want it. Use How and Flip to build up a pick over several Select Points.',
+      'Move the ball or box with Centre and change its size until the blue part is where you want it. Use How and Flip to build up a pick over several Group Points.',
       'In the next node (for example Jitter), tick Only selected. Only the blue points change.',
     ],
     seeAlso: ['jitter-points', 'move-points', 'delete-points', 'set-point-value'],
@@ -81,7 +86,7 @@ export default defineNode({
       visibleIf: (p) => p.rule === 'height',
     },
     seed: { type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Seed', hint: 'A different number picks different points.', visibleIf: (p) => p.rule === 'random' },
-    attr: { type: 'string', default: 'size', label: 'Value name', hint: 'The name of a value the points carry, for example size, or one made with Set Value.', visibleIf: (p) => p.rule === 'value' },
+    attr: { type: 'string', default: 'size', label: 'Value name', hint: 'The name of a value the points carry, for example size, or one made with Set Attribute.', visibleIf: (p) => p.rule === 'value' },
     above: {
       type: 'enum',
       default: 'above',
@@ -96,7 +101,7 @@ export default defineNode({
     spread: { type: 'number', default: 60, min: 0, max: 180, step: 1, unit: 'deg', label: 'Spread', hint: 'How far a point may turn away from the direction and still be picked. Needs points that know which way they face.', visibleIf: (p) => p.rule === 'facing' },
     every: { type: 'number', default: 4, min: 1, max: 1000, step: 1, integer: true, label: 'Every', hint: '4 picks the first point, then every fourth one.', visibleIf: (p) => p.rule === 'nth' },
     soft: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Soft edge', advanced: true, hint: '0 = a sharp edge. Higher fades the pick out over the edge, so later nodes change those points only a little.' },
-    name: { type: 'string', default: SELECTED, label: 'Selection name', advanced: true, hint: 'Normally leave as it is. Give a second Select Points another name to keep several picks on the same points.' },
+    name: { type: 'string', default: SELECTED, label: 'Selection name', advanced: true, hint: 'Normally leave as it is. Give a second Group Points another name to keep several picks on the same points.' },
   },
   summary: (p, wired) => {
     if (!wired?.has('points')) return 'Wire points into Points';
@@ -107,18 +112,22 @@ export default defineNode({
     const raw = ctx.in.points as PointsValue | null;
     if (!raw) return {};
     const p = ctx.params;
-    const pv = await pointsOnCpu(ctx.gpu, raw);
     const mask = ctx.in.mask as MaskValue | null | undefined;
-    const maskPixels = p.rule === 'mask' && mask ? { data: await ctx.gpu.read(mask as never, false), width: mask.width, height: mask.height } : null;
-    const r = selectPoints(pv, {
+    const name = p.name.trim() || SELECTED;
+    const rule = {
       ...DEFAULT_PICK,
-      rule: p.rule as PickRule, how: p.how as PickHow, flip: p.flip, soft: p.soft, centre: [p.centreX, p.centreY, p.centreZ], radius: p.radius,
-      box: [p.boxX, p.boxY, p.boxZ], share: p.share, seed: p.seed, attr: p.attr.trim(), above: p.above === 'above', number: p.number,
-      direction: [p.dirX, p.dirY, p.dirZ], spread: p.spread, every: p.every, top: p.top === 'top', mask: maskPixels, name: p.name.trim() || SELECTED,
-    });
-    const image = ctx.wants('image')
-      ? await drawPoints(ctx.gpu, previewOfPick(r.points, r.points.attrs[p.name.trim() || SELECTED].data), { look: 'round', sizeScale: 1, glow: 0, fade: 0, camera: null, width: ctx.canvas.width, height: ctx.canvas.height, unit: ctx.canvas.unit })
-      : null;
+      rule: p.rule as PickRule, how: p.how as PickHow, flip: p.flip, soft: p.soft, centre: [p.centreX, p.centreY, p.centreZ] as [number, number, number], radius: p.radius,
+      box: [p.boxX, p.boxY, p.boxZ] as [number, number, number], share: p.share, seed: p.seed, attr: p.attr.trim(), above: p.above === 'above', number: p.number,
+      direction: [p.dirX, p.dirY, p.dirZ] as [number, number, number], spread: p.spread, every: p.every, top: p.top === 'top', name,
+    };
+    const draw = (pts: PointsValue) => drawPoints(ctx.gpu, pts, { look: 'round', sizeScale: 1, glow: 0, fade: 0, camera: null, width: ctx.canvas.width, height: ctx.canvas.height, unit: ctx.canvas.unit });
+    const card = await selectPointsOnGpu(ctx.gpu, raw, { ...rule, mask: p.rule === 'mask' ? mask : null }, ctx.wants('image'));
+    if (card) return { points: card.points, image: card.preview ? await draw(card.preview) : null };
+    const pv = await pointsOnCpu(ctx.gpu, raw);
+    // a mask that does not change is read once; a moving one is read every frame
+    const maskPixels = p.rule === 'mask' && mask ? { data: await maskMemo.get(inputReadKey(ctx, 'mask', mask.width, mask.height), () => ctx.gpu.read(mask as never, false)), width: mask.width, height: mask.height } : null;
+    const r = selectPoints(pv, { ...rule, mask: maskPixels });
+    const image = ctx.wants('image') ? await draw(previewOfPick(r.points, r.points.attrs[name].data)) : null;
     return { points: r.points, image };
   },
 });

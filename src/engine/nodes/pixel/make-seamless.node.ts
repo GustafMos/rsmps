@@ -108,7 +108,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 
 export default defineNode({
   id: 'make-seamless',
-  title: 'Make Seamless',
+  title: 'Make Tileable',
   category: 'pixel',
   description:
     'Makes a picture tile: opposite borders get to match, so repeating it shows no seam. Offset blend moves the picture by half its size and fades the original over it away from the borders (the classic method: the seam is hidden in a soft cross); Mirror reflects the picture so opposite borders are the same pixels; Edge match pulls each border toward the other over a width. ' +
@@ -126,7 +126,7 @@ export default defineNode({
     ],
     seeAlso: ['autotile', 'pixel-outline'],
   },
-  keywords: ['tileable', 'seamless', 'tile', 'wrap', 'texture', 'repeat', 'offset', 'pattern', 'edge', 'loop'],
+  keywords: ['tileable', 'seamless', 'tile', 'wrap', 'texture', 'repeat', 'offset', 'pattern', 'edge', 'loop', 'Make Seamless'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   maskable: true,

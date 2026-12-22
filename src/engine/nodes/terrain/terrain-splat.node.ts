@@ -27,7 +27,7 @@ export default defineNode({
     needs: [{ input: 'terrain', hint: 'The land to paint.' }],
     seeAlso: ['terrain-export', 'land-colors', 'terrain-erosion', 'terrain-slope-mask'],
   },
-  keywords: ['splat', 'splatmap', 'splat map', 'weights', 'layers', 'ground', 'texture', 'blend', 'grass', 'rock', 'snow', 'sand', 'wet', 'terrain', 'game', 'unreal', 'unity', 'godot', 'paint'],
+  keywords: ['splat', 'splatmap', 'splat map', 'weights', 'layers', 'ground', 'texture', 'blend', 'grass', 'rock', 'snow', 'sand', 'wet', 'terrain', 'game', 'paint'],
   inputs: {
     terrain: { type: 'terrain', required: true, label: 'Terrain' },
     grass: { type: 'mask', label: 'Grass' },

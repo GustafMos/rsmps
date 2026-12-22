@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import { createLiveTracker, type LiveTracker } from '../../lib/live-detect';
+import { HOLD_PARAM, runHeld } from '../../lib/live-hold';
 import { AI_MASK_MESSAGES, AI_MASK_MODEL, getAiMaskService, aiMaskReadyHint, type PromptPoint } from '../../lib/ai-mask-bridge';
 import { buildPrompts, countText, frameOf, isGone, maskStats, parsePoints, planTracking, toRanges, type UserPoint } from '../../lib/ai-mask-math';
 import { asImage, blurMask, fitTo, guidedSmooth } from '../../lib/mask-util';
@@ -9,7 +10,7 @@ import type { ImageValue, MaskValue, NodeGpu, ProcessView } from '../../types';
 /**
  * AI Mask: tap the thing you want to cut out and get its mask. ONE job: a mask from taps.
  *
- * The taps are the `points` param ([{ x, y, keep, frame? }], normalised 0..1 like Paint Mask's strokes), written by the viewer while the
+ * The taps are the `points` param ([{ x, y, keep, frame? }], normalised 0..1 like Roto Paint's strokes), written by the viewer while the
  * node is selected (src/ui/viewer/AiMaskOverlay.tsx). The model is SlimSAM-77 (Segment Anything, Apache-2.0), two optional downloads
  * behind `lib/ai-mask-bridge.ts`: the engine itself has no model. A still picture is LIVE: the picture is read once into an embedding
  * (the slow part, kept by the runtime for the next tap) and each tap only runs the small decoder.
@@ -135,13 +136,13 @@ export default defineNode({
     steps: [
       'Wire a picture or a clip into Picture. Download the AI Mask model once: press the button in the panel (21 MB, nothing is uploaded).',
       'Select the node and tap the thing you want in the viewer. A green dot marks it and the cutout is tinted blue.',
-      'Missed a part or took too much? Switch Tap adds to Remove (or hold Alt) and tap what should not be included. Tap a dot to delete it. On a clip, press Track subject through clip: it follows the subject forwards and backwards from the frame you tapped on.',
+      'Missed a part or took too much? Switch Include points to Remove (or hold Alt) and tap what should not be included. Tap a dot to delete it. On a clip, press Track subject through clip: it follows the subject forwards and backwards from the frame you tapped on.',
       'Wire Mask into Mix, Layer or Cutout to use it.',
     ],
     needs: [{ input: 'image', hint: 'Wire a picture or a clip into Picture.' }],
     seeAlso: ['subject-mask', 'paint-mask'],
   },
-  inputs: { image: { type: 'image', required: true, label: 'Picture' } },
+  inputs: { image: { type: 'image', required: true, freshLive: true, label: 'Picture' } },
   outputs: { mask: { type: 'mask', label: 'Mask' }, preview: { type: 'image', label: 'Picture with mask' } },
   optionalOutputs: ['preview'],
   previewOutput: 'preview',
@@ -151,7 +152,8 @@ export default defineNode({
     tapMode: {
       type: 'enum',
       default: 'keep',
-      label: 'Tap adds',
+      label: 'Include points',
+      aka: ['Tap adds'],
       hint: 'What a tap on the picture does. Keep adds the tapped thing to the cutout, Remove takes the tapped thing out. Hold Alt (or right-click) to use the other one for a single tap.',
       options: [
         { value: 'keep', label: 'Keep' },
@@ -161,6 +163,7 @@ export default defineNode({
     edgeSnap: { type: 'number', default: 0.6, min: 0, max: 1, step: 0.01, label: 'Edge snap', group: 'Edge', hint: 'How strongly the edge follows colour edges in the full-size picture.' },
     softness: { type: 'number', default: 0.5, min: 0, max: 100, step: 0.1, unit: 'px', label: 'Edge softness', group: 'Edge' },
     invert: { type: 'bool', default: false, label: 'Invert', group: 'Edge', hint: 'Everything except the chosen thing.' },
+    holdPicture: HOLD_PARAM,
   },
   process: {
     title: 'Track subject through clip',
@@ -324,18 +327,18 @@ export default defineNode({
     } else if (points.some((q) => q.keep)) {
       // live: the decoder on this picture with every tap (the picture's embedding is kept by the runtime for the next tap)
       const taps = points.map(({ x, y, keep }) => ({ x, y, keep }));
-      const r = await liveTracker(svc).run(ctx.path, {
+      const r = await runHeld(ctx, p.holdPicture, liveTracker(svc), ctx.path, img, (pic) => ({
         timeMs: ctx.time.seconds * 1000,
         exact: ctx.quality === 'final',
-        signature: `${JSON.stringify(taps)}|${ctx.inputSignature('image')}`,
+        signature: `${JSON.stringify(taps)}|${ctx.inputSignature('image', { ignoreLiveTick: true })}`,
         job: async () => {
           // Shrunk and read back right here, before anything is awaited: a playing frame carries on without waiting for the model.
-          const work = fitTo(gpu, img, AI_MASK_MODEL.size);
+          const work = fitTo(gpu, pic, AI_MASK_MODEL.size);
           const readback = gpu.read(work, true);
           const [rgba, engine] = await Promise.all([readback, svc.open()]);
           return engine.segment(rgba, work.width, work.height, taps);
         },
-      });
+      }));
       bytes = r.mask;
       w = r.width;
       h = r.height;

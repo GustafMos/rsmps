@@ -3,6 +3,8 @@ import { simpleCamera } from '../../lib/gen-camera';
 import { applyCameraLight, cameraUniforms, FRAME_WGSL, LIGHT_FROM_CAMERA_PARAM, RAY_WGSL } from '../../lib/gen-3d';
 import { WATER_PRESETS, WATER_WAVES_WGSL, waveUniforms, type WaterLook } from '../../lib/water';
 import type { CameraValue, WaterValue } from '../../types';
+import { wiredColors } from '../../lib/color-source';
+import { isPerSecond } from '../../lib/rate-clock';
 
 /**
  * Water Surface: a lake / ocean / pool in the 3D scene, seen through the same camera as 3D Object.
@@ -60,18 +62,18 @@ export default defineNode({
     depth: { advanced: true, type: 'number', default: 2, min: 0.1, max: 30, step: 0.05, scrubSpan: 6, label: 'Water depth', group: 'Place', hint: 'How far down the bottom is. You see it when you wire a picture into “Seen through the water”, in a pool, and in the lagoon look.' },
     waveHeight: { type: 'number', default: 1, min: 0, max: 4, step: 0.01, scrubSpan: 2, label: 'Wave height', group: 'Waves', hint: 'How tall the waves are compared with the chosen look (1 = as the look is). 0 is flat water.' },
     windDeg: { type: 'number', default: 20, min: -180, max: 180, step: 1, scrubSpan: 360, unit: 'deg', label: 'Wind direction', group: 'Waves', hint: 'Which way the waves travel. 0 = rolling toward the camera, 90 = toward the right.' },
-    speed: { type: 'number', default: 1, min: 0, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Wave speed', group: 'Waves', hint: 'How many big waves pass by per loop (smaller waves go faster). A whole number, so it loops exactly. 0 = frozen.' },
+    speed: { type: 'number', default: 1, min: 0, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Wave speed', group: 'Waves', hint: 'How many big waves pass by (smaller waves go faster). Counted per loop it is a whole number, so it loops exactly. 0 = frozen.' },
     waveSize: { type: 'number', default: OCEAN.size, min: 0.3, max: 40, step: 0.05, scrubSpan: 20, label: 'Wave size', group: 'Waves', hint: 'Distance from one big wave to the next, in scene units.', visibleIf: custom },
     choppy: { type: 'number', default: OCEAN.choppy, min: 0, max: 1, step: 0.01, label: 'Choppiness', group: 'Waves', hint: '0 = soft rolling waves, 1 = sharp, pointed crests.', visibleIf: custom },
-    deep: { type: 'color', default: [...OCEAN.deep, 1], label: 'Deep color', group: 'Water color', hint: 'The color of the water where you cannot see the bottom.', visibleIf: custom },
-    shallow: { type: 'color', default: [...OCEAN.shallow, 1], label: 'Shallow color', group: 'Water color', hint: 'The color of thin or well-lit water, such as wave tops.', visibleIf: custom },
+    deep: { type: 'color', perPixel: 'new', default: [...OCEAN.deep, 1], label: 'Deep color', group: 'Water color', hint: 'The color of the water where you cannot see the bottom.', visibleIf: custom },
+    shallow: { type: 'color', perPixel: 'new', default: [...OCEAN.shallow, 1], label: 'Shallow color', group: 'Water color', hint: 'The color of thin or well-lit water, such as wave tops.', visibleIf: custom },
     clarity: { advanced: true, type: 'number', default: OCEAN.clarity, min: 0, max: 1, step: 0.01, label: 'Clarity', group: 'Water color', hint: 'How far you can see into the water. 0 = murky, 1 = crystal clear.', visibleIf: custom },
     foam: { advanced: true, type: 'number', default: OCEAN.foam, min: 0, max: 1, step: 0.01, label: 'Foam', group: 'Water color', hint: 'White foam on the wave crests.', visibleIf: custom },
     reflection: { advanced: true, type: 'number', default: OCEAN.reflection, min: 0, max: 2, step: 0.01, label: 'Reflection', group: 'Water color', hint: 'How much the sky shows in the water. It is always strongest at a low viewing angle.', visibleIf: custom },
     glint: { advanced: true, type: 'number', default: OCEAN.glint, min: 0, max: 2, step: 0.01, label: 'Sun glint', group: 'Water color', hint: 'Sparkle where the sun reflects in the waves.', visibleIf: custom },
     skyBehind: { type: 'bool', default: true, label: 'Sky behind', group: 'Sky', hint: 'On: draws the sky above the horizon (and pale paving around a finite pool). Off: transparent around the water, so you can layer it over other pictures.' },
-    skyTop: { advanced: true, type: 'color', default: [...OCEAN.skyTop, 1], label: 'Sky top', group: 'Sky', hint: 'Also what the water reflects when no sky picture is wired.', visibleIf: custom },
-    skyHorizon: { advanced: true, type: 'color', default: [...OCEAN.skyHorizon, 1], label: 'Sky horizon', group: 'Sky', visibleIf: custom },
+    skyTop: { advanced: true, type: 'color', perPixel: 'new', default: [...OCEAN.skyTop, 1], label: 'Sky top', group: 'Sky', hint: 'Also what the water reflects when no sky picture is wired.', visibleIf: custom },
+    skyHorizon: { advanced: true, type: 'color', perPixel: 'new', default: [...OCEAN.skyHorizon, 1], label: 'Sky horizon', group: 'Sky', visibleIf: custom },
     lightAzimuth: { type: 'number', default: 165, min: -180, max: 180, step: 1, unit: 'deg', label: 'Sun direction', group: 'Sun', hint: 'Left to right around you. 180 is straight ahead, so the sun glitters on the water in front of you.' },
     lightElevation: { type: 'number', default: 18, min: -10, max: 90, step: 1, unit: 'deg', label: 'Sun height', group: 'Sun', hint: 'Low sun = a long sparkling path on the water.' },
     ...LIGHT_FROM_CAMERA_PARAM,
@@ -92,10 +94,13 @@ export default defineNode({
     const env = ctx.in.environment;
     const under = ctx.in.under;
     const animated = p.speed > 0 && p.waveHeight > 0;
+    // per second the waves run on the time in seconds instead of the loop phase
+    const free = isPerSecond(p, 'speed');
+    const phase = !animated ? 0 : free ? ctx.time.seconds : ctx.time.phase;
     const uniforms = {
       ...cameraUniforms(cam, size.width, size.height),
-      ...waveUniforms({ height: look.height * p.waveHeight, size: look.size, choppy: look.choppy, windDeg: p.windDeg, speed: p.speed }),
-      phase: animated ? ctx.time.phase : 0,
+      ...waveUniforms({ height: look.height * p.waveHeight, size: look.size, choppy: look.choppy, windDeg: p.windDeg, speed: p.speed, free }),
+      phase,
       lvl: p.level,
       finite: p.endless ? 0 : 1,
       half: p.halfSize,
@@ -116,7 +121,11 @@ export default defineNode({
     const textures: Record<string, typeof env> = {};
     if (env) textures.envTex = env;
     if (under) textures.underTex = under;
-    const wgsl = /* wgsl */ `
+    // a picture wired into a colour is read pixel by pixel, where the Custom look uses the colours
+    const cs = wiredColors(ctx, L ? [] : ['deep', 'shallow', 'skyTop', 'skyHorizon']);
+    const painted = Object.keys(cs.textures).length > 0;
+    const ink = (key: string, plain: string) => (cs.at(key, plain, 'gUv') === plain ? plain : `${cs.at(key, plain, 'gUv')}.rgb`);
+    const wgsl = /* wgsl */ `${painted ? `\nvar<private> gUv: vec2f;${cs.wgsl}` : ''}
 ${RAY_WGSL}
 ${FRAME_WGSL}
 ${WATER_WAVES_WGSL}
@@ -134,8 +143,8 @@ fn skyAt(d: vec3f) -> vec3f {
     env
       ? `let uv = vec2f(atan2(d.x, d.z) / TAU + 0.5, 0.5 - asin(clamp(d.y, -1.0, 1.0)) / PI);
   return srgbToLinear(unpremul(textureSampleLevel(envTex, smp, uv, 0.0)).rgb);`
-      : `let top = srgbToLinear(u.skyT);
-  let hor = srgbToLinear(u.skyH);
+      : `let top = srgbToLinear(${ink('skyTop', 'u.skyT')});
+  let hor = srgbToLinear(${ink('skyHorizon', 'u.skyH')});
   var c = mix(hor, top, pow(clamp(d.y, 0.0, 1.0), 0.5));
   let L = normalize(u.light);
   let sd = max(dot(d, L), 0.0);
@@ -218,8 +227,8 @@ fn waterColor(ro: vec3f, rd: vec3f, t: f32) -> vec3f {
   let refl = skyAt(normalize(rr));
 
   // body of the water
-  let deep = srgbToLinear(u.deepC);
-  let shallow = srgbToLinear(u.shallowC);
+  let deep = srgbToLinear(${ink('deep', 'u.deepC')});
+  let shallow = srgbToLinear(${ink('shallow', 'u.shallowC')});
   let hN = clamp(w.x / max(u.wHeight, 1e-4) * 0.6 + 0.5, 0.0, 1.0);
   let sun = clamp(dot(n, L) * 0.5 + 0.5, 0.0, 1.0);
   let clarLen = 0.3 + u.clarity * u.clarity * 14.0;
@@ -295,7 +304,7 @@ fn shade(px: vec2f) -> vec4f {
   if (!makeRay(f.xy, f.zw, &ro, &rd)) { return vec4f(0.0); }
   if (ro.y < u.lvl) {
     // the camera is under the water: a flat tinted view
-    let deep = srgbToLinear(u.deepC);
+    let deep = srgbToLinear(${ink('deep', 'u.deepC')});
     let c = deep * (0.35 + 0.65 * smoothstep(-0.5, 0.8, rd.y));
     return vec4f(linearToSrgb(c), 1.0);
   }
@@ -317,7 +326,7 @@ fn shade(px: vec2f) -> vec4f {
 }
 
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
-  return shade(px);
+  ${painted ? 'gUv = uv;\n  ' : ''}return shade(px);
 }`;
     const src = wgsl;
     const depthFx = /* wgsl */ `
@@ -332,15 +341,15 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   return vec4f(t, t, t, 1.0);
 }`;
     const cut = src.indexOf('fn fx(uv: vec2f, px: vec2f)');
-    const image = ctx.gpu.pass({ label: 'water-surface', size, uniforms, textures, wgsl: src });
+    const image = ctx.gpu.pass({ label: 'water-surface', size, uniforms, textures: { ...textures, ...cs.textures }, wgsl: src });
     // depth: rgba16float, r = g = b = distance from the camera along the ray (scene units), a = 1 on water: same as 3D Object's depth output
-    const depth = ctx.wants('depth') ? ctx.gpu.pass({ label: 'water-surface depth', size, uniforms, textures, wgsl: src.slice(0, cut) + depthFx, format: 'rgba16float' }) : null;
+    const depth = ctx.wants('depth') ? ctx.gpu.pass({ label: 'water-surface depth', size, uniforms, textures: { ...textures, ...cs.textures }, wgsl: src.slice(0, cut) + depthFx, format: 'rgba16float' }) : null;
     // The water as data (the Physics node floats things on it, the 3D nodes it drives draw themselves in it)
     const water: WaterValue = {
       kind: 'water',
       level: p.level,
-      waves: { height: look.height * p.waveHeight, size: look.size, choppy: look.choppy, windDeg: p.windDeg, speed: p.speed },
-      phase: animated ? ctx.time.phase : 0,
+      waves: { height: look.height * p.waveHeight, size: look.size, choppy: look.choppy, windDeg: p.windDeg, speed: p.speed, ...(free ? { free } : {}) },
+      phase,
       depth: p.depth,
       endless: p.endless,
       half: p.halfSize,

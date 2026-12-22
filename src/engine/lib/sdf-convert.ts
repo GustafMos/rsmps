@@ -7,10 +7,10 @@
  *
  * What maps how (SDF 3D -> SDF Scene):
  *  - every active slot becomes an SDF Shape (sizes are half sizes in SDF 3D, full widths in the Shape node, so box sizes double);
- *  - the slot chain `acc = op(acc, shape, smooth x gooeyness)` becomes SDF Combine nodes in slot order: the same operator and the same
+ *  - the slot chain `acc = op(acc, shape, smooth x gooeyness)` becomes SDF Boolean nodes in slot order: the same operator and the same
  *    blend radius, so shape and colour blending are the same maths. Neighbouring hard joins of one operator share a single Combine;
  *  - Mirror, Shell, Twist, Bend, Inflate (as Round) and Repeat become SDF Modify nodes in the order SDF 3D applies them;
- *  - camera, spin, light, shading, quality, picture settings and the scene's own move / scale are the Scene Output settings on the group.
+ *  - camera, spin, light, shading, quality, picture settings and the scene's own move / scale are the SDF Render settings on the group.
  * Approximated: endless Repeat (a limited number of copies), Noise displace (another noise pattern).
  * Not available: Morph 1 to 2, Kaleidoscope, Texture, Displace map, Taper, Melt, Explode, Low-fi snap, Morph to sphere.
  */
@@ -21,6 +21,7 @@ import { paramBundles, type Registry } from '../define';
 import { newSdfScene, SDF_SHAPE_TYPE } from '../sdf-scene-group';
 import { SDF_RENDER_ID, SDF_SCENE_PARAMS } from './sdf-scene-params';
 import type { Edge, GraphDoc, NodeInstance, ParamDef, SocketType } from '../types';
+import { isPerSecond, rateKey } from './rate-clock';
 
 export const SDF_3D_TYPE = 'sdf-3d';
 /** Hint shown after converting. */
@@ -172,7 +173,7 @@ export function convertSdf3dToScene(registry: Pick<Registry, 'get'>, input: SdfC
     const op = morph && j === 1 ? 'union' : s.op;
     let smooth = s.smooth;
     if (smooth > 3) {
-      note(`Shape ${s.n} blends with Smoothness x Gooeyness = ${round(smooth)}; an SDF Combine allows 3 at most, so 3 is used.`);
+      note(`Shape ${s.n} blends with Smoothness x Gooeyness = ${round(smooth)}; an SDF Boolean allows 3 at most, so 3 is used.`);
       smooth = 3;
     }
     const shape = `shape${s.n}`;
@@ -195,7 +196,7 @@ export function convertSdf3dToScene(registry: Pick<Registry, 'get'>, input: SdfC
   const addMod = (id: string, params: Record<string, unknown>) => mods.push({ id, params: { ...defaultParams(modifyDef), ...params } });
   const dNoise = num(p.dNoise);
   if (dNoise !== 0) {
-    addMod('displace', { modifier: 'displace', displaceAmount: dNoise, noiseScale: clamp(md.noiseScale, num(p.dNoiseScale, 1.5), 'Noise scale'), loops: Math.round(num(p.dNoiseCycles)) });
+    addMod('displace', { modifier: 'displace', displaceAmount: dNoise, noiseScale: clamp(md.noiseScale, num(p.dNoiseScale, 1.5), 'Noise scale'), ...(isPerSecond(p, 'dNoiseCycles') ? { loops: num(p.dNoiseCycles), loopsRate: 'second' } : { loops: Math.round(num(p.dNoiseCycles)) }) });
     note('Noise displace is approximated with the SDF Modify "Displace by noise": the bumps have the same size and strength but another pattern.');
   }
   const dInflate = num(p.dInflate);
@@ -245,7 +246,10 @@ export function convertSdf3dToScene(registry: Pick<Registry, 'get'>, input: SdfC
 
   // --- the scene's own settings (camera, spin, light, shading, quality, picture) are the group's settings ---------------------
   const params: Record<string, unknown> = {};
-  for (const key of Object.keys(SDF_SCENE_PARAMS)) if (key in p) params[key] = structuredClone(p[key]);
+  for (const key of Object.keys(SDF_SCENE_PARAMS)) {
+    if (key in p) params[key] = structuredClone(p[key]);
+    if (isPerSecond(p, key)) params[rateKey(key)] = 'second';
+  }
   const group = newSdfScene(registry, 'x', { x: 0, y: 0 }).params;
   Object.assign(group, params, { nodes, edges, inputs });
 

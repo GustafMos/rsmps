@@ -6,7 +6,7 @@ import { defineNode } from '../../define';
  */
 export default defineNode({
   id: 'color-adjust',
-  title: 'Color Adjust',
+  title: 'Color Correct',
   category: 'color',
   description:
     'Quick tweaks in one node: exposure, contrast, brightness, saturation, gamma, hue, temperature and tint, applied to the stored (display) values. For grading that behaves like the tools of a grading app use White Balance, Saturation / Vibrance, Color Wheels, Curves, Exposure, Color Space and LUT.',
@@ -23,9 +23,10 @@ export default defineNode({
     ],
     seeAlso: ['curves', 'white-balance', 'color-space'],
   },
-  keywords: ['grade', 'correct', 'brightness', 'contrast', 'saturation', 'hue', 'quick', 'white balance', 'lift gamma gain', 'curves', 'lut'],
+  keywords: ['grade', 'correct', 'brightness', 'contrast', 'saturation', 'hue', 'quick', 'white balance', 'lift gamma gain', 'curves', 'lut', 'Color Adjust'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
+  layers: 'keep',
   maskable: true,
   params: {
     exposure: { type: 'number', default: 0, min: -4, max: 4, step: 0.01, label: 'Exposure' },
@@ -33,7 +34,7 @@ export default defineNode({
     brightness: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Brightness' },
     saturation: { type: 'number', default: 1, min: 0, max: 3, step: 0.01, label: 'Saturation' },
     gamma: { type: 'number', default: 1, min: 0.1, max: 4, step: 0.01, label: 'Gamma' },
-    hue: { type: 'number', default: 0, min: -180, max: 180, step: 1, unit: 'deg', label: 'Hue shift' },
+    hue: { type: 'number', default: 0, min: -180, max: 180, step: 1, unit: 'deg', label: 'Hue', aka: ['Hue shift'] },
     temperature: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Temperature' },
     tint: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Tint' },
   },

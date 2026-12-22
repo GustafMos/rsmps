@@ -134,7 +134,7 @@ export interface MpmSpec {
   /**
    * Rest when still: a block of material that has not moved for a quarter of a second goes to sleep (it costs nothing until
    * something hits it or a change of material is due). Sparse grid only. The library default is off (the old byte-for-byte maths);
-   * Simulate Materials sets it from its "Rest when still" setting (see docs/MATERIALS.md, "Resting particles").
+   * Material Solver sets it from its "Rest when still" setting (see docs/MATERIALS.md, "Resting particles").
    */
   rest: boolean;
 }

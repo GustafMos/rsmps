@@ -39,4 +39,4 @@ These templates use it. Open one and press play.
 
 - **Feedback tunnel** (template): A spinning star fed back into itself: a color-shifting tunnel with a glow.
 - **Pixel Reveal** (template): Your picture appears as a staircase of blocks, half-dissolved into checks and dots, over a dark background. Plays by itself.
-- **Scope Waterfall** (template): A glowing sound line with its past stacked behind it, like a ridge-line album cover. Swap the Tone Generator for your sound.
+- **Scope Waterfall** (template): A glowing sound line with its past stacked behind it, like a ridge-line album cover. Swap the Oscillator for your sound.

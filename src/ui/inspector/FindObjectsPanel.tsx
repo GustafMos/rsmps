@@ -5,7 +5,7 @@ import { useApp } from '../store/context';
 /** The names offered as taps (the finder knows 80; these are the common ones). */
 const COMMON = ['person', 'cup', 'bowl', 'bottle', 'chair', 'dog', 'cat', 'banana', 'apple', 'laptop', 'book', 'car'].filter((n) => KNOWN_NAMES.includes(n));
 
-/** The side panel of Find Objects: tap the names to look for. (The outline model ships with the app; there is nothing to get.) */
+/** The side panel of Object Detection: tap the names to look for. (The outline model ships with the app; there is nothing to get.) */
 export function FindObjectsPanel({ node }: { node: NodeInstance }) {
   const { ed } = useApp();
   const names = parseLookFor(String(node.params.lookFor ?? ''));

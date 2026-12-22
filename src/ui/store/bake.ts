@@ -45,11 +45,13 @@ export function statusDeps(app: Pick<App, 'ed' | 'io'>, graph = app.ed.state.gra
 const frozenMemo = new WeakMap<GraphDoc, Set<string>>();
 const NONE = new Set<string>();
 
-/** Ids of the nodes behind a serving bake (see frozenNodes). Computed once per graph object, so every node view can ask. */
-export function frozenIds(app: Pick<App, 'io'>, graph: GraphDoc): ReadonlySet<string> {
-  let set = frozenMemo.get(graph);
-  if (set) return set;
-  const serving = new Set<string>();
+const servingMemo = new WeakMap<GraphDoc, Set<string>>();
+
+/** The Cache / Bake nodes (and baked groups) that are serving their bake right now: the bake exists and is current. Once per graph object. */
+export function servingBakeIds(app: Pick<App, 'io'>, graph: GraphDoc): ReadonlySet<string> {
+  let serving = servingMemo.get(graph);
+  if (serving) return serving;
+  serving = new Set<string>();
   for (const n of graph.nodes) {
     if (n.type !== CACHE_TYPE) continue;
     const src = bakeSource(graph, n.id);
@@ -63,6 +65,15 @@ export function frozenIds(app: Pick<App, 'io'>, graph: GraphDoc): ReadonlySet<st
     if (n.type !== GROUP_TYPE || !n.params.__process) continue;
     if (app.io.processes.status(graph, n.id)?.state === 'done') serving.add(n.id);
   }
+  servingMemo.set(graph, serving);
+  return serving;
+}
+
+/** Ids of the nodes behind a serving bake (see frozenNodes). Computed once per graph object, so every node view can ask. */
+export function frozenIds(app: Pick<App, 'io'>, graph: GraphDoc): ReadonlySet<string> {
+  let set = frozenMemo.get(graph);
+  if (set) return set;
+  const serving = servingBakeIds(app, graph);
   set = serving.size ? frozenNodes(graph, serving) : NONE;
   frozenMemo.set(graph, set);
   return set;
@@ -75,7 +86,7 @@ export function bakeJobOf(app: Pick<App, 'ed'>, nodeId: string): { fraction: num
 }
 
 /** Bake (or re-bake) one Cache / Bake node. Resolves true when the frames were stored and the node now serves them. */
-export async function bakeNode(app: App, nodeId: string, quality: BakeQuality = getBakeQuality(), quiet = false): Promise<boolean> {
+export async function bakeNode(app: App, nodeId: string, quality: BakeQuality = getBakeQuality(), quiet = false, silent = false): Promise<boolean> {
   const { ed } = app;
   // `nodeId` is a full path id; what is wired is read on the flattened document (a Cache inside a group may be fed from outside it).
   const node = nodeAtPath(ed.state.graph, nodeId);
@@ -85,7 +96,7 @@ export async function bakeNode(app: App, nodeId: string, quality: BakeQuality = 
     ed.toast('Connect a picture to the Cache / Bake node first: there is nothing to bake.', 'info');
     return false;
   }
-  return runProcess(app, nodeId, { options: { quality }, quiet });
+  return runProcess(app, nodeId, { options: { quality }, quiet, silent });
 }
 
 export function cancelBake(app: App, nodeId: string): void {

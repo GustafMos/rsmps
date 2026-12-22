@@ -1,6 +1,6 @@
 /**
  * Nodes that reach the internet when a project file somebody else made is opened.
- * A URL, Web Page or Crowd Cameras node (or any node with a saved live source) would start loading from an address the sender
+ * A URL, Browser Source or Crowd Cameras node (or any node with a saved live source) would start loading from an address the sender
  * chose. So a file opens with those nodes switched off (`bypass`, which makes them do nothing), the user is told what they would
  * load, and only a yes switches exactly those nodes on again. Pure: no DOM, no storage.
  */
@@ -49,7 +49,7 @@ function remoteHost(node: NodeInstance, registry: Pick<Registry, 'get'>): string
       return (typeof o.url === 'string' && hostOf(o.url)) || (o.kind === 'camera' ? 'a camera' : o.kind === 'phone' ? 'a phone link' : 'a live link');
     }
   }
-  return node.type === 'crowd-cameras' ? (hostOf(String(node.params?.relay ?? '')) ?? 'the crowd-camera relay') : null;
+  return node.type === 'crowd-cameras' || node.type === 'screen-wall' ? (hostOf(String(node.params?.relay ?? '')) ?? (node.type === 'screen-wall' ? 'the screen-wall relay' : 'the crowd-camera relay')) : null;
 }
 
 function holdList(nodes: NodeInstance[], registry: Pick<Registry, 'get'>, path: string[], held: HeldNode[]): NodeInstance[] {
@@ -106,7 +106,7 @@ export function releaseHeld(graph: GraphDoc, held: readonly HeldNode[]): GraphDo
   return held.length ? { ...graph, nodes: releaseList(graph.nodes, held, []) } : graph;
 }
 
-/** "example.com (URL / Stream), alerts.site.com (Web Page)" for a list of held nodes. */
+/** "example.com (Stream In), alerts.site.com (Browser Source)" for a list of held nodes. */
 export function describeHeld(held: readonly HeldNode[]): string {
   return held.map((h) => `${h.host} (${h.label})`).join(', ');
 }

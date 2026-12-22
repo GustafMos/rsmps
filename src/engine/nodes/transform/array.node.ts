@@ -4,6 +4,8 @@ import { COPY_COMMON_WGSL, MAX_SLICES, rad } from '../../lib/copy-wgsl';
 import { snapMultiple, snapNote, wholeCycles } from '../../lib/loop-snap';
 import { wrapSeconds } from '../../lib/util-time';
 import type { ImageValue } from '../../types';
+import { liveDelayParam } from '../../lib/live-delay';
+import { isPerSecond, rateClock } from '../../lib/rate-clock';
 
 /**
  * Array: many copies of one picture in ONE fragment pass.
@@ -38,13 +40,16 @@ export function arrayLoop(
   loop: boolean,
 ): ArrayLoop {
   const scrolling = (p.mode === 'grid' || p.mode === 'infinite') && (p.scrollX !== 0 || p.scrollY !== 0);
+  // an axis counted per second runs on: it is never rounded to the loop
+  const loopX = loop && !isPerSecond(p, 'scrollX');
+  const loopY = loop && !isPerSecond(p, 'scrollY');
   if (!loop || !scrolling) return { sx: p.scrollX, sy: p.scrollY, on: false, notes: [] };
-  let sx = wholeCycles(p.scrollX);
-  let sy = wholeCycles(p.scrollY);
+  let sx = loopX ? wholeCycles(p.scrollX) : p.scrollX;
+  let sy = loopY ? wholeCycles(p.scrollY) : p.scrollY;
   const discrete = p.sheetColumns * p.sheetRows > 1 || p.timeSlices > 1 || p.jitterPos > 0 || p.jitterRotate > 0 || p.jitterScale > 0;
   if (discrete) {
-    sx = snapMultiple(sx, Math.round(p.columns));
-    sy = snapMultiple(sy, Math.round(p.rows));
+    if (loopX) sx = snapMultiple(sx, Math.round(p.columns));
+    if (loopY) sy = snapMultiple(sy, Math.round(p.rows));
   }
   const notes = [snapNote('scroll X', p.scrollX, sx), snapNote('scroll Y', p.scrollY, sy)].filter(Boolean);
   return { sx, sy, on: true, notes };
@@ -290,8 +295,8 @@ export default defineNode({
     stepScale: { advanced: true, type: 'number', default: 1, min: 0.5, max: 2, step: 0.005, label: 'Scale per copy', hint: 'Each copy is this many times the size of the one before.', group: 'Per-copy change', visibleIf: (p) => p.mode !== 'infinite' },
     firstOnTop: { advanced: true, type: 'bool', default: false, label: 'First copy on top', hint: 'By default later copies are drawn over earlier ones.', group: 'Per-copy change' },
     offset: { advanced: true, type: 'vec2', default: [0, 0], unit: 'norm', min: -2, max: 2, step: 0.005, label: 'Move the array', hint: 'Fraction of the frame. Copies beyond the frame edge are real, so moving shows them instead of cutting off.', group: 'Move' },
-    scrollX: { advanced: true, type: 'number', default: 0, min: -32, max: 32, step: 1, integer: true, unit: 'cycles', label: 'Scroll X', hint: 'Whole copies traveled per loop. Loops seamlessly in Infinite mode (with color steps, use a multiple of Columns).', group: 'Move', visibleIf: (p) => p.mode === 'grid' || p.mode === 'infinite' },
-    scrollY: { advanced: true, type: 'number', default: 0, min: -32, max: 32, step: 1, integer: true, unit: 'cycles', label: 'Scroll Y', hint: 'With a brick offset use an even number to loop seamlessly.', group: 'Move', visibleIf: (p) => p.mode === 'grid' || p.mode === 'infinite' },
+    scrollX: { advanced: true, type: 'number', default: 0, min: -32, max: 32, step: 1, integer: true, unit: 'cycles', label: 'Scroll X', hint: 'Copies traveled per loop (whole) or per second. Per loop it loops seamlessly in Infinite mode (with color steps, use a multiple of Columns).', group: 'Move', visibleIf: (p) => p.mode === 'grid' || p.mode === 'infinite' },
+    scrollY: { advanced: true, type: 'number', default: 0, min: -32, max: 32, step: 1, integer: true, unit: 'cycles', label: 'Scroll Y', hint: 'Copies traveled per loop or per second. With a brick offset, an even number per loop loops seamlessly.', group: 'Move', visibleIf: (p) => p.mode === 'grid' || p.mode === 'infinite' },
     jitterPos: { advanced: true, type: 'number', default: 0, min: 0, max: 100, step: 1, unit: '%', label: 'Random position', hint: 'Percentage of a copy.', group: 'Random' },
     jitterRotate: { advanced: true, type: 'number', default: 0, min: 0, max: 180, step: 1, unit: 'deg', label: 'Random rotation', group: 'Random' },
     jitterScale: { advanced: true, type: 'number', default: 0, min: 0, max: 0.95, step: 0.01, label: 'Random size', group: 'Random' },
@@ -326,7 +331,8 @@ export default defineNode({
       visibleIf: (p) => (p.sheetColumns as number) * (p.sheetRows as number) > 1,
     },
     timeSlices: { advanced: true, type: 'number', default: 1, min: 1, max: MAX_SLICES, softMax: MAX_SLICES, step: 1, integer: true, label: 'Time slices', hint: '1 = every copy shows the same moment. More: copies cycle through that many different moments of the clip (copy 0 now, copy 1 a little earlier, ...). Costs one extra evaluation of the input per slice, not per copy.', group: 'Time offset' },
-    timeStep: { advanced: true, type: 'number', default: 4, min: -240, max: 240, step: 1, integer: true, label: 'Slice spacing', hint: 'In frames.', group: 'Time offset', visibleIf: (p) => (p.timeSlices as number) > 1 },
+    timeStep: { advanced: true, type: 'number', perFrame: 'count', default: 4, min: -240, max: 240, step: 1, integer: true, label: 'Slice spacing', hint: 'In frames.', group: 'Time offset', visibleIf: (p) => (p.timeSlices as number) > 1 },
+    liveDelay: { ...liveDelayParam, visibleIf: (p) => (p.timeSlices as number) > 1 },
   },
   summary: (p, _wired, clock) => {
     const a = arrayLoop(p, !!clock?.loop);
@@ -342,6 +348,11 @@ export default defineNode({
     const scrolling = (mode === 'grid' || mode === 'infinite') && (p.scrollX !== 0 || p.scrollY !== 0);
     const phase = scrolling ? ctx.time.phase : 0;
     const al = arrayLoop(p, scrolling && ctx.time.loop);
+    const turns = (key: 'scrollX' | 'scrollY', loopTravel: number): number => {
+      if (!scrolling) return 0;
+      const c = rateClock(ctx.time, p, key);
+      return (c.loop ? loopTravel : c.cycles) * c.phase;
+    };
 
     const sheetC = Math.max(1, Math.round(p.sheetColumns));
     const sheetR = Math.max(1, Math.round(p.sheetRows));
@@ -413,12 +424,12 @@ export default defineNode({
     const cs = colorSources(ctx, ['tintA', 'tintB']);
     const textures: Record<string, ImageValue | null> = { s0: src, ...cs.textures };
     if (timed) {
-      const { fps, duration, loop, seconds } = ctx.time;
+      const { fps, loopSeconds: duration, loop, seconds } = ctx.time;
       const frames: ImageValue[] = [src];
       for (let k = 1; k < slices; k++) {
         const target = seconds - (k * p.timeStep) / fps;
         const at = loop ? wrapSeconds(target, duration, fps) : Math.max(0, target);
-        frames.push((await ctx.pull('image', { seconds: at })) ?? src);
+        frames.push((await ctx.pull('image', { seconds: at, liveBy: p.liveDelay })) ?? src);
       }
       for (let k = 0; k < MAX_SLICES; k++) textures[`s${k}`] = frames[Math.min(k, slices - 1)];
     }
@@ -435,10 +446,11 @@ export default defineNode({
         sheet: [sheetC, sheetR],
         vary: p.vary === 'random' ? 2 : sheetC * sheetR > 1 ? 1 : 0,
         ctr: [Ow / 2 + p.offset[0] * Ow, Oh / 2 + p.offset[1] * Oh],
-        scroll: [al.sx * phase, al.sy * phase],
+        scroll: [turns('scrollX', al.sx), turns('scrollY', al.sy)],
         lw: al.on,
         wg: wrapGrid,
-        sc: [al.sx, al.sy],
+        // closing moves (brick shift, flips) belong to the axes that come round with the loop
+        sc: [isPerSecond(p, 'scrollX') ? 0 : al.sx, isPerSecond(p, 'scrollY') ? 0 : al.sy],
         ph: phase,
         clip: wrapGrid ? [(cols * pitchX) / 2, (rows * pitchY) / 2] : [0, 0],
         pitch: [pitchX, pitchY],

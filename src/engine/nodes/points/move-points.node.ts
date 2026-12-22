@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
-import { movePoints } from '../../lib/points-ops';
+import { movePoints, type MoveOptions } from '../../lib/points-ops';
+import { moveOnGpu, pickName, pickOnCard, pointsForGpuOp } from '../../lib/points-gpu-ops';
 import { pointsOnCpu } from '../../lib/points-gpu';
 import { limitToPicked, onlySelectedNote, onlySelectedParams } from '../../lib/points-select';
 import type { PointsValue } from '../../types';
@@ -9,17 +10,17 @@ const num = (p: Record<string, unknown>, k: string): number => Number(p[k]);
 /** Moves, turns and scales all the points, or only the picked ones. */
 export default defineNode({
   id: 'move-points',
-  title: 'Move / Turn / Scale Points',
+  title: 'Transform Points',
   category: 'points',
-  description: 'Moves, turns and resizes a whole set of points, or just the ones picked with Select Points.',
-  keywords: ['move', 'turn', 'rotate', 'scale', 'resize', 'transform', 'position', 'translate', 'points', 'offset', 'selected', 'size'],
+  description: 'Moves, turns and resizes a whole set of points, or just the ones picked with Group Points.',
+  keywords: ['move', 'turn', 'rotate', 'scale', 'resize', 'transform', 'position', 'translate', 'points', 'offset', 'selected', 'size', 'Move / Turn / Scale Points', 'move points', 'turn points', 'scale points'],
   guide: {
-    does: 'Moves, turns and scales the points as one group. Pair it with Select Points to move only a part.',
+    does: 'Moves, turns and scales the points as one group. Pair it with Group Points to move only a part.',
     steps: [
       'Wire any points (or a 3D model, path or terrain) into Points.',
       'Move slides them. Turn spins them, in degrees. Scale makes them bigger or smaller.',
       'Turning and scaling happen around the middle of the points (Advanced: the scene origin, or stretch one way only).',
-      'To change only a part: put Select Points before this node, then tick Only selected.',
+      'To change only a part: put Group Points before this node, then tick Only selected.',
     ],
     seeAlso: ['select-points', 'jitter-points', 'attract-points'],
     needs: [{ input: 'points', hint: 'Wire Points in (for example from To Points).' }],
@@ -60,8 +61,12 @@ export default defineNode({
     const raw = ctx.in.points as PointsValue | null;
     if (!raw) return {};
     const p = ctx.params;
+    const how: MoveOptions = { move: [p.moveX, p.moveY, p.moveZ], turn: [p.turnX, p.turnY, p.turnZ], scale: p.scale, scaleAxes: [p.scaleX, p.scaleY, p.scaleZ], aroundMiddle: p.around !== 'origin' };
+    const only = pickName(p);
+    const on = pickOnCard(only) ? pointsForGpuOp(ctx.gpu, raw) : null;
+    if (on) return { points: await moveOnGpu(ctx.gpu, on, how, only) };
     const pv = await pointsOnCpu(ctx.gpu, raw);
-    const out = movePoints(pv, { move: [p.moveX, p.moveY, p.moveZ], turn: [p.turnX, p.turnY, p.turnZ], scale: p.scale, scaleAxes: [p.scaleX, p.scaleY, p.scaleZ], aroundMiddle: p.around !== 'origin' });
+    const out = movePoints(pv, how);
     return { points: p.onlySelected ? limitToPicked(pv, out, p.selectName.trim()) : out };
   },
 });

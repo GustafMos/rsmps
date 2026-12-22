@@ -6,10 +6,10 @@ Turns a picture into a solid object: the picture is its front (and back) face, t
 
 ## How to use
 
-1. Wire a picture into Picture.
-2. You can also wire a picture into Side image and a picture into Back image (optional).
-3. Change Mode, Thickness and Relief in the panel until it looks right. Thickness: Scene units. The picture’s longer side is 2 units.
-4. Its outputs are Image and Depth: wire the ones you need into the nodes that use them.
+1. Wire a picture into Picture (a Side image and a Back image are optional).
+2. Change Mode and Thickness until it looks right. For relief, wire a Depth map and raise Relief. Depth jumps: Cut leaves gaps, Join makes one solid block.
+3. To stand it in a 3D Scene with other 3D objects, press Put in a 3D Scene (one tap), or wire its 3D Model output into a 3D Scene. The 3D Model has the relief when Depth jumps is Cut; with Join it is flat.
+4. Depth is a second output for compositing: wire it into the nodes that use it.
 
 ## Needs to be wired
 
@@ -17,14 +17,14 @@ Turns a picture into a solid object: the picture is its front (and back) face, t
 
 ## In more detail
 
-Turns a picture into a solid object: the picture is its front (and back) face, transparent pixels are holes and it has thickness. Pixel-art sprites become chunky voxel-like objects, logos get colored walls. Mix in a depth map for relief, or spin the silhouette around a vertical axis (Lathe) for a vase or bottle from a drawing. Works on animated and video input every frame; use the Camera node and the depth output for compositing.
+Turns a picture into a solid object: the picture is its front (and back) face, transparent pixels are holes and it has thickness. Pixel-art sprites become chunky voxel-like objects, logos get colored walls. Mix in a depth map for relief (a near thing and what is behind it can be cut into separate sheets, or joined into one block), or spin the silhouette around a vertical axis (Lathe) for a vase or bottle from a drawing. Works on animated and video input every frame; use the Camera node and the depth output for compositing. The 3D Model output puts the object in a 3D Scene together with other 3D models.
 
 ## Settings
 
 - **Mode**: Choices: Extrude; Lathe. Starts as Extrude.
 - **Thickness**: Scene units. The picture’s longer side is 2 units. Starts at 0.3. Goes from 0.01 to 4.
 - **Alpha threshold** _(advanced)_: Pixels with less alpha than this are holes. Starts at 0.5. Goes from 0 to 1.
-- **Silhouette grid** _(advanced)_: 0 = automatic: follows the art grid of a pixelated picture, otherwise up to 1024 cells on the long side (about 2 picture pixels per cell on a 1920 wide canvas), so thin lettering keeps its shape. Starts at 0. Goes from 0 to 1024, whole numbers only.
+- **Silhouette grid** _(advanced)_: 0 = automatic: follows the art grid of a pixelated picture; on a live picture up to 256 cells so it keeps up; otherwise up to 1024. Type a number for more precise outlines. Starts at 0. Goes from 0 to 1024, whole numbers only.
 - **Edge style** _(advanced)_: Choices: Automatic; Blocky; Smooth. Starts as Automatic.
 - **Bevel** _(advanced)_: 0 = sharp edges. Starts at 0. Goes from 0 to 0.5.
 - **Side walls** _(advanced)_: Choices: Edge pixels; One color; Side image; Edge pixels, darkened. Starts as Edge pixels.
@@ -34,6 +34,8 @@ Turns a picture into a solid object: the picture is its front (and back) face, t
 - **Back color** _(advanced)_: Wire a picture to put it on the back (the Back picture wins if both are wired). A color, starting at #80808c.
 - **Relief**: Wire a Depth map: bright parts stand out by this many units (negative = sink in). The walls follow. Starts at 0. Goes from -1 to 1.
 - **Relief both sides** _(advanced)_: A switch, off to start with.
+- **Depth jumps**: Cut makes separate sheets with a gap between a near thing and what is behind it, each as thick as Thickness (to fill the gap, put a picture behind it). Join is one solid block with a slope, right for coins and logos. Choices: Cut; Join. Starts as Cut.
+- **Jump size** _(advanced)_: How big a step in the Depth map counts as a jump, as a share of its whole range. Lower cuts more. Starts at 0.15. Goes from 0.02 to 1.
 - **Move X**: Scene units (the object is about 2 wide). Wire a number here to move it. Starts at 0. Goes from -20 to 20.
 - **Move Y**: Up is positive. Starts at 0. Goes from -20 to 20.
 - **Move Z**: Away from the camera is positive. Starts at 0. Goes from -20 to 20.
@@ -46,9 +48,9 @@ Turns a picture into a solid object: the picture is its front (and back) face, t
 - **Rotate X**: Tilt. Starts at 25 degrees. Goes from -360 to 360.
 - **Rotate Y**: Turn. Starts at 35 degrees. Goes from -360 to 360.
 - **Rotate Z**: Roll. Starts at 0 degrees. Goes from -360 to 360.
-- **Spin X** _(advanced)_: Whole turns per loop, so it loops exactly. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
-- **Spin Y**: Whole turns per loop, so it loops exactly. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
-- **Spin Z** _(advanced)_: Whole turns per loop, so it loops exactly. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
+- **Spin X** _(advanced)_: Turns per loop (whole, so it loops exactly) or per second. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
+- **Spin Y**: Turns per loop (whole, so it loops exactly) or per second. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
+- **Spin Z** _(advanced)_: Turns per loop (whole, so it loops exactly) or per second. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
 - **Spin around** _(advanced)_: Own axes: the object spins about itself however it is tilted, like a tilted record turning on its spindle. Scene's axes: it spins about the upright and level directions of the scene, so a tilted object wobbles round. Choices: The object's own axes; The scene's axes. Starts as The object's own axes.
 - **Light azimuth** _(advanced)_: Left to right. Starts at -35 degrees. Goes from -180 to 180.
 - **Light height** _(advanced)_: Starts at 40 degrees. Goes from -90 to 90.
@@ -63,7 +65,7 @@ Turns a picture into a solid object: the picture is its front (and back) face, t
 - **Quality** _(advanced)_: Draft marches at half resolution (about 4x faster). High traces 4 rays per pixel. During playback at a reduced proxy the frame is already smaller. Choices: Draft; Normal; High. Starts as Normal.
 - **Noise displace** _(advanced)_: Pushes the surface in and out with 3D noise. Deform amounts are in scene units. Starts at 0. Goes from -1 to 1.
 - **Noise scale** _(advanced)_: Starts at 1.5. Goes from 0.1 to 10.
-- **Noise cycles** _(advanced)_: 0 = still. Whole cycles per loop, so it loops exactly. Starts at 0 cycles per loop. Goes from 0 to 8, whole numbers only.
+- **Noise cycles** _(advanced)_: 0 = still. Per loop it is whole cycles, so it loops exactly; or per second. Starts at 0 cycles per loop, or per second (the unit button). Goes from 0 to 8, whole numbers only.
 - **Displace map** _(advanced)_: Wire a picture into Displace map: bright pushes out, dark pulls in. Starts at 0. Goes from -1 to 1.
 - **Picture mapping** _(advanced)_: Choices: Triplanar; Cylindrical. Starts as Triplanar.
 - **Inflate** _(advanced)_: Grows or shrinks the whole surface. Starts at 0. Goes from -1 to 1.
@@ -73,7 +75,7 @@ Turns a picture into a solid object: the picture is its front (and back) face, t
 - **Morph to sphere** _(advanced)_: Starts at 0. Goes from 0 to 1.
 - **Melt** _(advanced)_: Sags downward. Starts at 0. Goes from 0 to 1.
 - **Explode** _(advanced)_: Splits the object into blocks that move apart. Starts at 0. Goes from 0 to 1.
-- **Explode cycles** _(advanced)_: 0 = the amount above stays. 1 or more = it swells from 0 to the amount and back each cycle. Starts at 0 cycles per loop. Goes from 0 to 8, whole numbers only.
+- **Explode cycles** _(advanced)_: 0 = the amount above stays. 1 or more = it swells from 0 to the amount and back each cycle. Starts at 0 cycles per loop, or per second (the unit button). Goes from 0 to 8, whole numbers only.
 - **Low-fi snap** _(advanced)_: Snaps the geometry to a coarse grid, like early 3D consoles. 0 = off. Models also get the classic screen-space wobble. Starts at 0. Goes from 0 to 64.
 
 ## Wires in
@@ -91,6 +93,7 @@ Turns a picture into a solid object: the picture is its front (and back) face, t
 
 - [Image](../wires/image.md): A picture (one frame of a picture or video).
 - [Depth](../wires/image.md): A picture (one frame of a picture or video).
+- [3D Model](../wires/model.md): A real 3D model made of meshes.
 
 ## Connect next
 

@@ -280,7 +280,7 @@ describe('recorder: which sound is recorded', () => {
 const SMOOTH: RecorderSettings = { ...RUN, quality: 'smooth', auto: false };
 
 interface SmoothOpts {
-  /** Live picture nodes in the graph (default: one Webcam). */
+  /** Live picture nodes in the graph (default: one Camera In). */
   cams?: number;
   wired?: boolean;
   loop?: boolean;

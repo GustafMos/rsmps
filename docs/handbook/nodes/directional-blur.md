@@ -19,6 +19,14 @@ Smears the image along a straight line, like motion blur.
 
 - **Angle**: 0 = horizontal. Starts at 0 degrees. Goes from -180 to 180.
 - **Length**: Starts at 24 pixels. Goes from 0 to 400.
+- **Red**: A switch, on to start with.
+- **Green**: A switch, on to start with.
+- **Blue**: A switch, on to start with.
+- **Alpha**: A switch, on to start with.
+- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
+- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
+- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
+- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
 - **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in
@@ -32,6 +40,6 @@ Smears the image along a straight line, like motion blur.
 
 ## Connect next
 
-- [Warped Echo](feedback-trail.md)
+- [Feedback Warp](feedback-trail.md)
 - [Pixel Sort](pixel-sort.md)
 - [Blur](blur.md)

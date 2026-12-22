@@ -3,6 +3,7 @@ import { MAX_PULLS, pastFrame } from '../../lib/util-history';
 
 export default defineNode({
   id: 'hold-frame',
+  holdsLiveMoments: true,
   title: 'Hold Frame',
   category: 'time',
   description:
@@ -18,7 +19,7 @@ export default defineNode({
     needs: [{ input: 'image', hint: 'Wire a picture here.' }],
     seeAlso: ['random-bursts', 'freeze', 'time-offset', 'glitch'],
   },
-  keywords: ['stutter', 'freeze', 'hold', 'stop', 'glitch', 'skip', 'stick', 'pause', 'frame'],
+  keywords: ['stutter', 'freeze', 'hold', 'stop', 'glitch', 'skip', 'stick', 'pause', 'frame', 'Frame Hold'],
   limitable: false, // it picks other frames: no Only affect (see ONLY_AFFECT_OPTED_OUT in only-affect.test.ts)
   inputs: {
     image: { type: 'image', required: true, label: 'Image' },
@@ -35,7 +36,7 @@ export default defineNode({
     const p = ctx.params;
     const src = ctx.in.image;
     const fps = ctx.time.fps;
-    const clock = { frame: ctx.time.frame, fps, duration: ctx.time.duration, loop: ctx.time.loop };
+    const clock = { frame: ctx.time.frame, fps, duration: ctx.time.loopSeconds, loop: ctx.time.loop };
     const cur = ctx.in.hold;
     if (cur === null || cur === undefined) {
       if (!p.holdOn) return { image: src };

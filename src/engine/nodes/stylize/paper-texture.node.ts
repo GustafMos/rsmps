@@ -4,7 +4,7 @@ import { loopFrame } from '../../lib/fx-util';
 
 export default defineNode({
   id: 'paper-texture',
-  title: 'Paper / Texture Overlay',
+  title: 'Texture Overlay',
   category: 'stylize',
   description:
     'Lays a scanned texture (paper, tape, scribbles, pencil shading) over the picture: multiply, screen or overlay, with scale and an optional hand-made "boil" that shifts the texture a little on every frame and repeats in whole cycles so the loop stays seamless. Pick a texture from your scanned-texture shelf or wire an image.',
@@ -21,7 +21,7 @@ export default defineNode({
     ],
     seeAlso: ['film-gauge', 'grain', 'analog-video'],
   },
-  keywords: ['texture', 'paper', 'grain', 'scan', 'boil', 'hand made', 'overlay', 'multiply', 'tape', 'scribble', 'flicker', 'shelf'],
+  keywords: ['texture', 'paper', 'grain', 'scan', 'boil', 'hand made', 'overlay', 'multiply', 'tape', 'scribble', 'flicker', 'shelf', 'Paper / Texture Overlay'],
   inputs: {
     image: { type: 'image', required: true, label: 'Image' },
     texture: { type: 'image', label: 'Texture' },
@@ -45,10 +45,19 @@ export default defineNode({
     offset: { type: 'vec2', default: [0, 0], min: -1, max: 1, step: 0.001, label: 'Offset' },
     boil: { type: 'number', default: 0, min: 0, max: 0.2, step: 0.001, label: 'Boil', group: 'Boil', hint: 'How far (as a fraction of the texture) it shifts between poses. 0 = still.' },
     boilPoses: { type: 'number', default: 3, min: 2, max: 12, step: 1, integer: true, label: 'Poses', group: 'Boil', hint: 'Different positions before it repeats. The count is reduced to a divisor of the project length, so the loop is whole cycles.', visibleIf: (p) => (p.boil as number) > 0 },
-    boilHold: { type: 'number', default: 1, min: 1, max: 12, step: 1, integer: true, label: 'Change every N', group: 'Boil', visibleIf: (p) => (p.boil as number) > 0 },
+    boilHold: { type: 'number', perFrame: 'count', perFrameKeep: [1], default: 1, min: 1, max: 12, step: 1, integer: true, label: 'Change every N', group: 'Boil', visibleIf: (p) => (p.boil as number) > 0 },
     seed: { type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Seed', group: 'Boil', visibleIf: (p) => (p.boil as number) > 0 },
   },
-  summary: (p) => `${p.blend} · ${Math.round(p.amount * 100)}%${p.boil > 0 ? ` · boil ${p.boilPoses}` : ''}`,
+  summary: (p, _wired, clock) => {
+    let boil = '';
+    if (p.boil > 0) {
+      // what really runs: a new pose every `boilHold` frames; with Loop on the last hold is shortened so the loop closes
+      const hold = Math.max(1, Math.round(p.boilHold));
+      const short = clock?.loop && clock.frames % hold !== 0;
+      boil = ` · boil ${p.boilPoses} poses${hold > 1 ? `, new one every ${hold} frames` : ', new one every frame'}${short ? ' (last one shorter to close the loop)' : ''}`;
+    }
+    return `${p.blend} · ${Math.round(p.amount * 100)}%${boil}`;
+  },
   async render(ctx) {
     const p = ctx.params;
     const src = ctx.in.image;
@@ -66,7 +75,7 @@ export default defineNode({
     let pose = 0;
     if (p.boil > 0) {
       // Loop snapping: the pose is the epoch (a hold of boilHold frames, the last one shortened) mod the pose count, so any loop length closes.
-      const total = Math.max(1, Math.round(ctx.time.duration * ctx.time.fps));
+      const total = Math.max(1, Math.round(ctx.time.loopSeconds * ctx.time.fps));
       pose = cyclePose(Math.floor(loopFrame(ctx.time, p.boilHold) / p.boilHold), epochCount(total, p.boilHold), p.boilPoses);
     }
     const ca = src.width / src.height;

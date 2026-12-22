@@ -1,6 +1,8 @@
+import { clockOf } from '../../engine/lib/clock';
 import { useMemo } from 'react';
 import { libraryAssetName, nodeDisplayName } from '../lib/nodeTitle';
-import { CATEGORIES, type ParamDef } from '../../engine/types';
+import { type ParamDef } from '../../engine/types';
+import { menuSection, nodeColor } from '../lib/family';
 import { GROUP_TYPE, defOf } from '../../engine/group';
 import { Icon } from '../components/Icon';
 import { evaluationOrder } from '../graph-touch/pure';
@@ -41,7 +43,7 @@ export function NodeList() {
     try {
       const params: Record<string, unknown> = {};
       for (const [k, p] of Object.entries(def.params as Record<string, ParamDef>)) params[k] = n.params[k] ?? p.absent ?? p.default;
-      const frames = Math.max(1, Math.round(project.duration * project.fps));
+      const frames = clockOf(project).loopFrames;
       const line = summaryLine(def, params, wiredSet, { loop: !!project.loop, frames, fps: project.fps });
       return n.type === 'microphone' && !n.bypass && !missingInputs(def, wiredSet).length ? micStatusLine(line, audio.running, audio.micState) : line;
     } catch {
@@ -60,7 +62,7 @@ export function NodeList() {
       <ol className="rs-nlist__list">
         {ordered.map((n, i) => {
           const def = defOf(io.registry, n);
-          const cat = def ? CATEGORIES[def.category] : undefined;
+          const cat = def ? menuSection(def) : undefined;
           const sel = selection.includes(n.id);
           const viewed = viewedId === fullId(n.id);
           const err = errors.get(fullId(n.id));
@@ -76,7 +78,7 @@ export function NodeList() {
                 aria-pressed={sel}
               >
                 <span className="rs-nlist__n rs-num">{i + 1}</span>
-                <span className="rs-nlist__chip" style={{ background: cat?.color }} />
+                <span className="rs-nlist__chip" style={{ background: nodeColor(def) }} />
                 <span className="rs-nlist__text">
                   <span className="rs-nlist__title">{nodeDisplayName(n, def, libraryAssetName(io.library))}</span>
                   <span className="rs-nlist__sum">{err ? err : sum || cat?.title || ''}</span>

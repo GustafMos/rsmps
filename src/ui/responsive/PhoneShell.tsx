@@ -1,4 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { OlderChip } from '../upgrade/UpgradeDialog';
+import { isOlder } from '../../io/project-upgrade';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { wireStore } from '../graph-touch/graphTouch';
 import { Icon, type IconName } from '../components/Icon';
 import { MEDIA_TIMELINE_ID } from '../../engine/lib/media-edit';
 import { SafetyBar } from '../components/SafetyBar';
@@ -18,8 +21,10 @@ import { NodeList } from './NodeList';
 import { PhoneEditorSheet } from './PhoneEditorSheet';
 import { DataView } from '../data-view/DataView';
 import { openDataSheet, useDataSheet } from '../data-view/dataStore';
+import { openPageSheet, usePageSheet } from '../inspector/pageSheet';
+import { PageEditor } from '../inspector/PagePanel';
 import { PhoneTransport } from './PhoneTransport';
-import { isGameTab } from '../store/editor';
+import { isGameProject } from '../store/editor';
 import { GameBar } from '../transport/GameBar';
 import { dispatchShell, showTab, useShell } from './shellStore';
 import { PHONE_TABS, viewerMode, type PhoneTab } from './shellState';
@@ -43,20 +48,23 @@ const TABS: Record<PhoneTab, { label: string; icon: IconName }> = {
  * Inspector, so the result is always in sight while editing. Landscape: the viewer sits on the left, the current tab on the right.
  */
 export function PhoneShell() {
-  const { ed } = useApp();
+  const { ed, io } = useApp();
   const vp = useViewport();
   const shell = useShell((s) => s);
   const mode = useEd((s) => s.mode);
-  const isGame = useEd((s) => isGameTab(s));
+  const isGame = useEd((s) => isGameProject(s, io.registry));
   const scanStage = useEd((s) => s.scanStage);
   const timelineNode = useEd((s) => s.timelineNode);
   const timelineIsMedia = useEd((s) => s.graph.nodes.find((n) => n.id === s.timelineNode)?.type === MEDIA_TIMELINE_ID);
   const dataNode = useDataSheet((s) => s.node);
+  const pageNode = usePageSheet((s) => s.node);
+  const pageExists = useEd((s) => s.level.nodes.some((n) => n.id === pageNode));
+  const pageSheet = pageExists ? pageNode : null;
   const landscape = vp.landscape;
   // landscape: the viewer is always at the left, so "View" has nothing more to show on the right: the graph takes its place
   const pane: PhoneTab = landscape && shell.tab === 'view' ? 'graph' : shell.tab;
   // an editor (Media Timeline, sound Timeline) open on the phone: it fills the screen as a sheet, the viewer stays above it as the small live picture
-  const editing = (!!timelineNode && mode !== 'scan') || !!dataNode;
+  const editing = (!!timelineNode && mode !== 'scan') || !!dataNode || !!pageSheet;
   const vmode = landscape ? 'side' : editing ? 'dock' : viewerMode(shell);
   // leaving for another tab closes the editor (a sheet that stays over every tab would trap the user)
   const lastTab = useRef(shell.tab);
@@ -64,11 +72,13 @@ export function PhoneShell() {
     if (lastTab.current !== shell.tab && editing) {
       ed.openTimeline(null);
       openDataSheet(null);
+      openPageSheet(null);
     }
     lastTab.current = shell.tab;
   }, [shell.tab, editing, ed]);
 
   const behind = vmode === 'behind';
+  const wiring = useSyncExternalStore(wireStore.subscribe, () => !!wireStore.get().pending); // the eye button would cover the connect bar's Cancel
   const nodesHidden = behind && shell.nodesHidden;
 
   const scanBody = mode === 'scan' && scanStage === 1;
@@ -107,7 +117,12 @@ export function PhoneShell() {
               <DataView nodeId={dataNode} />
             </PhoneEditorSheet>
           )}
-          {!dataNode && editing && timelineNode && (
+          {pageSheet && !dataNode && (
+            <PhoneEditorSheet title="Edit page" onDone={() => openPageSheet(null)}>
+              <div className="rs-page--sheet"><PageEditor nodeId={pageSheet} settings /></div>
+            </PhoneEditorSheet>
+          )}
+          {!dataNode && !pageSheet && editing && timelineNode && (
             <PhoneEditorSheet title={timelineIsMedia ? 'Edit video' : 'Edit sound'} onDone={() => ed.openTimeline(null)}>
               {timelineIsMedia
                 ? <MediaEditor nodeId={timelineNode} onClose={() => ed.openTimeline(null)} sheet />
@@ -123,7 +138,7 @@ export function PhoneShell() {
                   <GraphTouchChip />
                 </div>
                 {shell.graphList && <NodeList />}
-                {behind && !timelineNode && (
+                {behind && !timelineNode && !wiring && (
                   <button
                     className={`rs-btn rs-btn--icon rs-pshell__eye${nodesHidden ? ' is-on' : ''}`}
                     onClick={() => dispatchShell({ type: 'nodes' })}
@@ -196,15 +211,17 @@ function InspectorCrumb() {
 }
 
 function PhoneBar() {
-  const { ed } = useApp();
+  const { ed, io } = useApp();
+  const outSelected = useEd((s) => s.selection.some((id) => io.registry.get(s.graph.nodes.find((n) => n.id === id)?.type ?? '')?.category === 'output'));
   // a scan tab's first step has its own Export: the bar shows the scan's name (read-only, like desktop) and no second Export
   const scanScreen = useEd((s) => s.mode === 'scan' && s.scanStage === 1);
   const name = useEd((s) => (s.mode === 'scan' && s.scanStage === 1 ? (s.projects.find((p) => p.id === s.activeProject)?.name ?? 'Scan') : s.graph.name));
   const canUndo = useEd((s) => s.canUndo);
   const canRedo = useEd((s) => s.canRedo);
   const prompting = useEd((s) => s.namePrompt !== null && s.namePrompt === s.activeProject);
+  const old = useEd((s) => isOlder(s.graph) && s.mode !== 'scan');
   return (
-    <header className="rs-pbar">
+    <header className={`rs-pbar${old ? ' has-old' : ''}`}>
       <img src={`${import.meta.env.BASE_URL}ripscorpy-mark.png`} alt="" width={28} height={28} />
       <input
         key={prompting ? 'naming' : 'name'}
@@ -220,7 +237,8 @@ function PhoneBar() {
       {prompting && <button className="rs-btn rs-btn--ghost rs-pbar__skip" onClick={() => ed.dismissNamePrompt()}>Skip</button>}
       <button className="rs-btn rs-btn--icon rs-btn--ghost" disabled={!canUndo} onClick={() => ed.undo()} aria-label="Undo"><Icon name="undo" size={18} /></button>
       <button className="rs-btn rs-btn--icon rs-btn--ghost" disabled={!canRedo} onClick={() => ed.redo()} aria-label="Redo"><Icon name="redo" size={18} /></button>
-      {!scanScreen && <button className="rs-btn rs-btn--primary rs-pbar__export" onClick={() => void ed.runExport([], ed.exportPrefs(ed.state.activeProject).items)} aria-label="Export enabled outputs"><Icon name="export" size={16} /> Export</button>}
+      {!scanScreen && <button className="rs-btn rs-btn--primary rs-pbar__export" data-out={outSelected ? 'sel' : undefined} onClick={() => void ed.runExport([], ed.exportPrefs(ed.state.activeProject).items)} aria-label="Export enabled outputs"><Icon name="export" size={16} /> Export</button>}
+      {old && <div className="rs-up__row"><OlderChip /></div>}
     </header>
   );
 }

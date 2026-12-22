@@ -1,6 +1,7 @@
 import { defineNode } from '../../define';
-import { cloudLookOf, cloudMotion, coverOf, CLOUDS_WGSL, LOOKS } from '../../lib/environment/clouds';
+import { cloudLookOf, cloudMotion, coverOf, CLOUDS_WGSL, cloudsWgsl, LOOKS } from '../../lib/environment/clouds';
 import type { PassOptions } from '../../types';
+import { wiredColors } from '../../lib/color-source';
 
 /**
  * Clouds: a sky picture with clouds (GPU shader, lib/environment/clouds.ts). Blue sky with soft puffy clouds the moment it is added.
@@ -63,11 +64,11 @@ export default defineNode({
       ],
     },
     ownColors: { advanced: true, type: 'bool', default: false, label: 'Use my own colors', group: 'Colors', hint: 'Off: the Look picks the colours. On: use the colours below.' },
-    cloudColor: { advanced: true, type: 'color', default: [1, 1, 1, 1], label: 'Cloud color', group: 'Colors', visibleIf: (p) => p.ownColors === true },
-    shadowColor: { advanced: true, type: 'color', default: [0.6, 0.69, 0.84, 1], label: 'Shadow color', group: 'Colors', hint: 'The dark underside of the clouds.', visibleIf: (p) => p.ownColors === true },
-    skyTop: { advanced: true, type: 'color', default: [0.2, 0.45, 0.86, 1], label: 'Sky top color', group: 'Colors', visibleIf: (p) => p.ownColors === true },
-    skyHorizon: { advanced: true, type: 'color', default: [0.64, 0.82, 0.97, 1], label: 'Sky low color', group: 'Colors', hint: 'The sky near the bottom of the picture.', visibleIf: (p) => p.ownColors === true },
-    plainColor: { advanced: true, type: 'color', default: [0.2, 0.45, 0.86, 1], label: 'Plain color', group: 'Colors', visibleIf: (p) => p.background === 'plain' },
+    cloudColor: { advanced: true, type: 'color', perPixel: 'new', default: [1, 1, 1, 1], label: 'Cloud color', group: 'Colors', visibleIf: (p) => p.ownColors === true },
+    shadowColor: { advanced: true, type: 'color', perPixel: 'new', default: [0.6, 0.69, 0.84, 1], label: 'Shadow color', group: 'Colors', hint: 'The dark underside of the clouds.', visibleIf: (p) => p.ownColors === true },
+    skyTop: { advanced: true, type: 'color', perPixel: 'new', default: [0.2, 0.45, 0.86, 1], label: 'Sky top color', group: 'Colors', visibleIf: (p) => p.ownColors === true },
+    skyHorizon: { advanced: true, type: 'color', perPixel: 'new', default: [0.64, 0.82, 0.97, 1], label: 'Sky low color', group: 'Colors', hint: 'The sky near the bottom of the picture.', visibleIf: (p) => p.ownColors === true },
+    plainColor: { advanced: true, type: 'color', perPixel: 'new', default: [0.2, 0.45, 0.86, 1], label: 'Plain color', group: 'Colors', visibleIf: (p) => p.background === 'plain' },
     cloudSize: { advanced: true, type: 'number', default: 1, min: 0.25, max: 4, step: 0.05, label: 'Cloud size', group: 'Shape', hint: '1 = the look\'s own. Higher = bigger clouds, fewer of them on screen.' },
     bands: { advanced: true, type: 'number', default: 0, min: 0, max: 8, step: 1, integer: true, label: 'Bands', group: 'Shape', hint: '0 = smooth shading. 3 or 4 = the light on the clouds (and the sky) is cut into that many flat steps, for pixel art.' },
     perspective: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Perspective', group: 'Shape', hint: '0 = looking straight at a flat layer of clouds. 1 = looking up at a sky: the clouds get smaller and fade toward the horizon at the bottom.' },
@@ -81,7 +82,7 @@ export default defineNode({
     const col = (mine: number[], theirs: number[]) => [...(own ? mine : theirs).slice(0, 3), 1];
     const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
     // the clock is only read while the wind blows, so a still sky stays cached
-    const motion = cloudMotion(p.wind, p.wind > 0 ? { seconds: ctx.time.seconds, phase: ctx.time.phase, loop: ctx.time.loop, duration: ctx.time.duration } : null);
+    const motion = cloudMotion(p.wind, p.wind > 0 ? { seconds: ctx.time.seconds, phase: ctx.time.phase, loop: ctx.time.loop, duration: ctx.time.loopSeconds } : null);
     const uniforms = {
       cover: coverOf(look.cover, p.cover),
       soft: clamp01(look.soft + (p.softness - 0.5)),
@@ -102,7 +103,24 @@ export default defineNode({
       plain: [...(p.plainColor as number[]).slice(0, 3), 1],
     };
     const pass = (mode: number, label: string): PassOptions => ({ label, size, uniforms: { ...uniforms, mode }, wgsl: CLOUDS_WGSL });
-    const out: Record<string, unknown> = { image: ctx.gpu.pass(pass(0, 'clouds')) };
+    // a picture wired into a colour that is in use is read pixel by pixel (only the picture; the mask needs no colours)
+    const cs = wiredColors(ctx, [...(own ? ['cloudColor', 'shadowColor', 'skyTop', 'skyHorizon'] : []), ...(p.background === 'plain' ? ['plainColor'] : [])]);
+    const picture = Object.keys(cs.textures).length
+      ? {
+          ...pass(0, 'clouds'),
+          textures: cs.textures,
+          wgsl:
+            cs.wgsl +
+            cloudsWgsl({
+              cloud: cs.at('cloudColor', 'u.cloudC', 'uv') + '.rgb',
+              shadow: cs.at('shadowColor', 'u.shadowC', 'uv') + '.rgb',
+              skyTop: cs.at('skyTop', 'u.skyTop', 'uv') + '.rgb',
+              skyHor: cs.at('skyHorizon', 'u.skyHor', 'uv') + '.rgb',
+              plain: cs.at('plainColor', 'u.plain', 'uv') + '.rgb',
+            }),
+        }
+      : pass(0, 'clouds');
+    const out: Record<string, unknown> = { image: ctx.gpu.pass(picture) };
     if (ctx.wants('mask')) out.mask = ctx.gpu.passMask(pass(1, 'clouds-mask'));
     return out;
   },

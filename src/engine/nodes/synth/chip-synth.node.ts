@@ -26,10 +26,10 @@ const PRESETS: Record<string, Record<string, unknown>> = {
   'noise-snare': { wave: 'noise-long', dutySweep: 0, arp: 'off', vibratoDepth: 0, vibratoRate: 5, vibratoDelay: 0, slideSemitones: 7, slideTime: 0.12, attack: 0, decay: 0.2, sustain: 0, release: 0.03, steps: true, crush: 'off', transpose: 12 },
 };
 
-/** Chiptune voice: Retro console style pulse (12.5/25/50/75 %), stepped triangle, LFSR noise, 16-step volume, arpeggio. */
+/** Chip Synth voice: Retro console style pulse (12.5/25/50/75 %), stepped triangle, LFSR noise, 16-step volume, arpeggio. */
 export default defineNode({
   id: 'chip-synth',
-  title: 'Chiptune',
+  title: 'Chip Synth',
   category: 'synth',
   description: 'Retro game-console sounds: square waves with different widths, a stepped triangle, noise, fast arpeggios and 16-step volume. The sound of pixel art.',
   guide: {
@@ -40,7 +40,7 @@ export default defineNode({
       'Use the Audio output: wire it into the next sound effect, or into Audio Output to hear it.',
     ],
   },
-  keywords: ['8-bit', 'nes', 'game boy', 'c64', 'retro', 'square', 'pulse', 'noise', 'arcade', 'pixel', 'chip', 'lfsr'],
+  keywords: ['8-bit', 'nes', 'game boy', 'c64', 'retro', 'square', 'pulse', 'noise', 'arcade', 'pixel', 'chip', 'lfsr', 'Chiptune'],
   inputs: { midi: { type: 'midi', label: 'MIDI' } },
   outputs: { audio: { type: 'audio', label: 'Audio' } },
   params: {

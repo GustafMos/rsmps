@@ -9,6 +9,7 @@ export default defineNode({
   id: 'horde',
   title: 'Horde',
   category: 'game',
+  madeFor: ['game'],
   keepsState: true,
   description:
     'A swarm of enemies that walks at your hero from every side, more every wave. They get hurt by the Hits you wire in, and when one falls it shows up in Fallen so a Gem Drops can leave a gem. Tougher kinds join in later waves.',
@@ -17,7 +18,7 @@ export default defineNode({
     steps: [
       'Wire the Walker\'s Position into Chase this.',
       'Wire Enemies into an Auto Attack and a Draw Arena. Wire Touching into a Health\'s Damage.',
-      'Wire the Auto Attack\'s Hits through a From last frame (Crowd) into Hits, so your weapon can hurt them.',
+      'Wire the Auto Attack\'s Hits through a Previous Value (Crowd) into Hits, so your weapon can hurt them.',
     ],
     needs: [{ input: 'target', hint: 'Wire the Walker\'s Position: who they chase.' }],
     seeAlso: ['arena-walker', 'auto-attack', 'health', 'gem-drops', 'arena-view', 'last-frame'],
@@ -25,8 +26,8 @@ export default defineNode({
   keywords: ['horde', 'enemies', 'swarm', 'waves', 'zombies', 'monsters', 'survive', 'game', 'spawn', 'crowd', 'chase'],
   inputs: {
     target: { type: 'vector', label: 'Chase this', hint: 'The Walker\'s Position: where they walk to.' },
-    hits: { type: 'crowd', label: 'Hits', hint: 'The damage your weapon did (an Auto Attack\'s Hits, through From last frame set to Crowd).' },
-    pause: { type: 'number', label: 'Freeze', hint: 'Everything stops while this is above 0. Wire a Health\'s Dead through From last frame.' },
+    hits: { type: 'crowd', label: 'Hits', hint: 'The damage your weapon did (an Auto Attack\'s Hits, through Previous Value set to Crowd).' },
+    pause: { type: 'number', label: 'Freeze', hint: 'Everything stops while this is above 0. Wire a Health\'s Dead through Previous Value.' },
   },
   outputs: {
     enemies: { type: 'crowd', label: 'Enemies', hint: 'All the enemies and where they are. Wire into an Auto Attack and a Draw Arena.' },

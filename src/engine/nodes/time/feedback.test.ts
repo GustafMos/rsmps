@@ -174,6 +174,17 @@ describe('feedback', () => {
     pass.mockRestore();
   });
 
+  it('Warp Mode Motion Vectors: zero flow pushes nothing, a flow pushes the trail along it', async () => {
+    const t = await harness();
+    const img = t.fromFn(32, 32, (x) => (x >= 12 && x < 16 ? [255, 255, 255, 255] : [0, 0, 0, 0]));
+    const base = { memory: 4, decay: 0.9, zoom: 1, warpMode: 'motion', warpAmount: 8 };
+    const none = await bytes(t, (await t.run('feedback', base, { image: img })).image);
+    const still = await bytes(t, (await t.run('feedback', base, { image: img, warp: t.solid(32, 32, [0, 0, 0, 255]) })).image);
+    expect(Array.from(still)).toEqual(Array.from(none));
+    const moving = await bytes(t, (await t.run('feedback', base, { image: img, warp: t.solid(32, 32, [51, 0, 0, 255]) })).image);
+    expect(Array.from(moving)).not.toEqual(Array.from(none));
+  });
+
   it('loops: the trail wraps around the seam and frame N equals frame 0', async () => {
     const t = await harness([movingSquareSource('fb-sq', { n: 0 }, { speed: 2 })]);
     const { graph, node } = sourceChain(t, 'fb-sq', 'feedback', { memory: 4, decay: 0.9, zoom: 1 }, { loop: true, duration: 1.6, fps: 10, ...P }); // 16 frames, square wraps every 16

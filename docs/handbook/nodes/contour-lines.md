@@ -28,7 +28,7 @@ Draws iso-lines like a topographic map: a line wherever the brightness (or a sof
 - **Number of levels**: Starts at 12. Goes from 1 to 200, whole numbers only.
 - **Line thickness**: Starts at 1.6 pixels. Goes from 0.3 to 30.
 - **Level offset**: Starts at 0. Goes from 0 to 1.
-- **Lines travel**: Whole level spacings the lines move in one loop. 0 = still. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
+- **Lines travel**: Level spacings the lines move: per loop (whole) or per second. 0 = still. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
 - **Wobble** _(advanced)_: Starts at 0 pixels. Goes from 0 to 100.
 - **Wobble size** _(advanced)_: Starts at 60 pixels. Goes from 4 to 600.
 - **Wobble evolution** _(advanced)_: 0 = frozen wobble. Starts at 0. Goes from 0 to 8.
@@ -37,6 +37,14 @@ Draws iso-lines like a topographic map: a line wherever the brightness (or a sof
 - **Background**: A color, starting at #000000.
 - **Show picture**: Starts at 0.2. Goes from 0 to 1.
 - **Seed** _(advanced)_: Starts at 1. Goes from 0 to 9999, whole numbers only.
+- **Red**: A switch, on to start with.
+- **Green**: A switch, on to start with.
+- **Blue**: A switch, on to start with.
+- **Alpha**: A switch, on to start with.
+- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
+- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
+- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
+- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
 - **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in
@@ -50,6 +58,6 @@ Draws iso-lines like a topographic map: a line wherever the brightness (or a sof
 
 ## Connect next
 
-- [Sprite Outline](outline.md)
+- [Outline](outline.md)
 - [Chroma Smear](chroma-smear.md)
 - [Scanlines](scanlines.md)

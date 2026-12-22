@@ -50,12 +50,13 @@ Draws a detection HUD over the image: boxes, rounded boxes, corner brackets, ell
 ## Connect next
 
 - [Detect Motion](detect-motion.md)
-- [Detect Blobs](detect-blobs.md)
-- [Track](track.md)
+- [Blob Tracker](detect-blobs.md)
+- [Tracker](track.md)
 - [Effects On Regions](region-fx.md)
 
 ## See it working
 
 These templates use it. Open one and press play.
 
+- **Every thing its own look** (template): Colorful shapes drift across a dark picture and every one gets its own effect and a name tag, even as it moves. Swap the shapes for a camera or video to do it to real things.
 - **Boxes on moving things** (template): Finds everything that moves in your clip and draws a numbered box on it. Works best with a steady camera.

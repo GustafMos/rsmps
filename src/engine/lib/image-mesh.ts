@@ -18,7 +18,12 @@
  * Materials (groups): 0 the picture's front face, 1 the back face, 2 the walls. The picture is a live texture (ModelTexture.image), so
  * the mesh holds the picture it was built with; the node builds again when the picture changes (the coverage grid is cached).
  *
- * Not in the mesh: Bevel, relief from a Depth map, Displace map and the deform effects (they only exist in the ray-marched picture).
+ * Depth sheets (`sheets`, the node's "Depth jumps: Cut" with a Depth map and Relief; extrude only, see `buildSheets`): the front face
+ * follows the snapped depth of each cell, the back follows the front (or stays solid with Relief both sides), and the surface is cut
+ * where neighbouring cells differ by more than the jump size, with walls front to back along the cut.
+ *
+ * Not in the mesh: Bevel, Displace map and the deform effects (they only exist in the ray-marched picture), and relief from a Depth map
+ * unless `sheets` is given (the node's "Depth jumps: Join" keeps a flat mesh).
  */
 import { computeBounds, type ModelMaterial, type ModelTexture, type ParsedModel } from './gen-model';
 import { gridFor, type Grid } from './gen-sdf2d';
@@ -51,6 +56,17 @@ export interface ImageMeshOptions {
   side: ImageValue | null;
   back: ImageValue | null;
   segments?: number;
+  /** Cut relief (see the file comment). Absent = the flat mesh. */
+  sheets?: {
+    /** Snapped depth per cell, 0..1 (`readCoverageAndSheets`). */
+    depth: ArrayLike<number>;
+    /** The depth map itself per cell, for a solid back. */
+    raw: ArrayLike<number>;
+    relief: number;
+    reliefBoth: boolean;
+    /** Neighbouring cells whose depth differs by more than this are not joined. */
+    jump: number;
+  };
 }
 
 type V2 = [number, number];
@@ -151,7 +167,8 @@ function extrudeMaterials(o: ImageMeshOptions): ModelMaterial[] {
 }
 
 export function buildImageMesh(o: ImageMeshOptions): ParsedModel {
-  return o.mode === 'lathe' ? buildLathe(o) : buildExtrude(o);
+  if (o.mode === 'lathe') return buildLathe(o);
+  return o.sheets && o.sheets.relief !== 0 ? buildSheets(o) : buildExtrude(o);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
@@ -329,6 +346,565 @@ function smoothExtrude(
     }
   }
   for (const r of inRun) face([[PX(r.i0), PY(r.j)], [PX(r.i1 + 1), PY(r.j)], [PX(r.i1 + 1), PY(r.j + 1)], [PX(r.i0), PY(r.j + 1)]]);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Depth sheets (cut relief)
+// ---------------------------------------------------------------------------------------------------------------------------------
+
+/** Growable vertex / triangle arrays, kept between builds: a video builds the mesh again every frame. */
+class Buffers {
+  pos = new Float32Array(3 * 4096);
+  nrm = new Float32Array(3 * 4096);
+  uv = new Float32Array(2 * 4096);
+  n = 0;
+  tris = [new Uint32Array(3 * 4096), new Uint32Array(3 * 4096), new Uint32Array(3 * 4096)];
+  len = [0, 0, 0];
+
+  reset(): void {
+    this.n = 0;
+    this.len[0] = this.len[1] = this.len[2] = 0;
+  }
+
+  vert(x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, v: number): number {
+    const i = this.n++;
+    if (i * 3 >= this.pos.length) {
+      const grow = (a: Float32Array) => { const b = new Float32Array(a.length * 2); b.set(a); return b; };
+      this.pos = grow(this.pos);
+      this.nrm = grow(this.nrm);
+      this.uv = grow(this.uv);
+    }
+    const P = this.pos;
+    const N = this.nrm;
+    P[i * 3] = x; P[i * 3 + 1] = y; P[i * 3 + 2] = z;
+    N[i * 3] = nx; N[i * 3 + 1] = ny; N[i * 3 + 2] = nz;
+    this.uv[i * 2] = u; this.uv[i * 2 + 1] = v;
+    return i;
+  }
+
+  /** A triangle in the given order (the callers know the winding); empty ones are dropped. */
+  tri(g: number, a: number, b: number, c: number): void {
+    const P = this.pos;
+    const ux = P[b * 3] - P[a * 3];
+    const uy = P[b * 3 + 1] - P[a * 3 + 1];
+    const uz = P[b * 3 + 2] - P[a * 3 + 2];
+    const vx = P[c * 3] - P[a * 3];
+    const vy = P[c * 3 + 1] - P[a * 3 + 1];
+    const vz = P[c * 3 + 2] - P[a * 3 + 2];
+    const cx = uy * vz - uz * vy;
+    const cy = uz * vx - ux * vz;
+    const cz = ux * vy - uy * vx;
+    if (cx * cx + cy * cy + cz * cz < 1e-24) return;
+    let list = this.tris[g];
+    let l = this.len[g];
+    if (l + 3 > list.length) {
+      const next = new Uint32Array(list.length * 2);
+      next.set(list);
+      list = this.tris[g] = next;
+    }
+    list[l++] = a; list[l++] = b; list[l++] = c;
+    this.len[g] = l;
+  }
+
+  /** Two triangles of a face that is known to have an area: (a, b, c) and (a, c, d). */
+  quad(g: number, a: number, b: number, c: number, d: number): void {
+    let list = this.tris[g];
+    let l = this.len[g];
+    if (l + 6 > list.length) {
+      const next = new Uint32Array(list.length * 2);
+      next.set(list);
+      list = this.tris[g] = next;
+    }
+    list[l++] = a; list[l++] = b; list[l++] = c;
+    list[l++] = a; list[l++] = c; list[l++] = d;
+    this.len[g] = l;
+  }
+
+  finish(materials: ModelMaterial[]): ParsedModel {
+    const vertexCount = this.n;
+    const positions = this.pos.slice(0, vertexCount * 3);
+    const indices = new Uint32Array(this.len[0] + this.len[1] + this.len[2]);
+    const groups: ParsedModel['groups'] = [];
+    let start = 0;
+    for (let material = 0; material < 3; material++) {
+      const count = this.len[material];
+      if (!count) continue;
+      indices.set(this.tris[material].subarray(0, count), start);
+      groups.push({ start, count, material });
+      start += count;
+    }
+    return {
+      positions,
+      normals: this.nrm.slice(0, vertexCount * 3),
+      uvs: this.uv.slice(0, vertexCount * 2),
+      colors: new Uint8Array(vertexCount * 4).fill(255),
+      indices,
+      groups,
+      materials,
+      bounds: vertexCount ? computeBounds(positions) : { min: [0, 0, 0], max: [0, 0, 0] },
+      vertexCount,
+      triangleCount: indices.length / 3,
+      hasUVs: true,
+      hasColors: false,
+      notes: [],
+    };
+  }
+}
+
+let BUFFERS: Buffers | null = null;
+
+/**
+ * The mesh of cut relief. The cells are padded by one empty ring, `k = (j + 1) * PW + i + 1`. Two neighbouring filled cells are JOINED
+ * when their depths differ by no more than the jump size.
+ *  - Smooth edge style: marching squares on the cell centres. In each square the centres fall into joined pieces and the case runs once
+ *    per piece, with the other centres treated as empty; a crossing against another piece lies half way, one against an empty centre
+ *    where the alpha says. A vertex has the depth of its piece's centre, so no vertex lies between two sheets.
+ *  - Blocky edge style: a quad per cell; a corner height is the average of the joined cells round that corner; walls on every edge
+ *    to an empty or unjoined cell.
+ * All polygons are walked top left, top right, bottom right, bottom left, so the winding is known without testing it.
+ */
+function buildSheets(o: ImageMeshOptions): ParsedModel {
+  const { gw, gh, hx, hy, threshold } = o;
+  const sh = o.sheets!;
+  const { relief, reliefBoth, jump } = sh;
+  const hd = Math.max(0.005, o.depth) / 2;
+  const PW = gw + 2;
+  const count = PW * (gh + 2);
+  const W = 2 * hx;
+  const H = 2 * hy;
+  const cw = W / gw;
+  const ch = H / gh;
+  const mirrorBack = o.backFace === 'mirrored' || !!o.back;
+  const sideWrap = o.sides === 'image' && !!o.side;
+
+  const cov = new Float32Array(count);
+  const d = new Float32Array(count);
+  const raw = new Float32Array(count);
+  const inside = new Uint8Array(count);
+  for (let j = 0; j < gh; j++) {
+    for (let i = 0; i < gw; i++) {
+      const k = (j + 1) * PW + i + 1;
+      const c = j * gw + i;
+      cov[k] = o.coverage[c];
+      d[k] = sh.depth[c];
+      raw[k] = sh.raw[c];
+      inside[k] = o.coverage[c] > threshold ? 1 : 0;
+    }
+  }
+  const joined = (a: number, b: number): boolean => inside[a] === 1 && inside[b] === 1 && Math.abs(d[a] - d[b]) <= jump;
+
+  // the front face normal of every filled cell, from the slope to its joined neighbours (one side only at a cut or an edge)
+  const slope = (a: Float32Array, k: number, lo: number, hi: number): number => {
+    const l = joined(k, lo);
+    const h = joined(k, hi);
+    return l && h ? (a[hi] - a[lo]) * 0.5 : h ? a[hi] - a[k] : l ? a[k] - a[lo] : 0;
+  };
+  const fn = new Float32Array(count * 3);
+  const bn = new Float32Array(count * 3);
+  const setNormal = (out: Float32Array, k: number, x: number, y: number, z: number) => {
+    const l = Math.sqrt(x * x + y * y + z * z);
+    out[k * 3] = x / l; out[k * 3 + 1] = y / l; out[k * 3 + 2] = z / l;
+  };
+  for (let k = PW; k < count - PW; k++) {
+    if (!inside[k]) continue;
+    const gx = (relief * slope(d, k, k - 1, k + 1)) / cw;
+    const gy = (relief * slope(d, k, k + PW, k - PW)) / ch;
+    setNormal(fn, k, -gx, -gy, -1);
+    if (reliefBoth) setNormal(bn, k, (-relief * slope(raw, k, k - 1, k + 1)) / cw, (-relief * slope(raw, k, k + PW, k - PW)) / ch, 1);
+    else setNormal(bn, k, gx, gy, 1);
+  }
+
+  const m = (BUFFERS ??= new Buffers());
+  m.reset();
+  const uOf = (x: number) => clamp01(x / W + 0.5);
+  const uBack = (x: number) => clamp01(mirrorBack ? 0.5 - x / W : x / W + 0.5);
+  const vOf = (y: number) => clamp01(0.5 - y / H);
+  const front = (x: number, y: number, z: number, k: number) => m.vert(x, y, z, fn[k * 3], fn[k * 3 + 1], fn[k * 3 + 2], uOf(x), vOf(y));
+  const back = (x: number, y: number, z: number, k: number) => m.vert(x, y, z, bn[k * 3], bn[k * 3 + 1], bn[k * 3 + 2], uBack(x), vOf(y));
+  const zFront = (depth: number) => -(hd + relief * depth);
+  const zBack = (depth: number, rawDepth: number) => (reliefBoth ? hd + relief * rawDepth : hd - relief * depth);
+  const PX = (i: number) => ((i + 0.5) / gw - 0.5) * W;
+  const PY = (j: number) => (0.5 - (j + 0.5) / gh) * H;
+  /** The Side image wraps once round the outline; a quad over the seam is flattened to one column. */
+  const wrapU = (x: number, y: number) => (Math.atan2(y, x) / (Math.PI * 2) + 1) % 1;
+
+  const level = (k: number): boolean => fn[k * 3] === 0 && fn[k * 3 + 1] === 0;
+
+  if (o.blocky) blockySheets();
+  else smoothSheets();
+  return m.finish(extrudeMaterials(o));
+
+  function smoothSheets(): void {
+    // vertex caches: one per cell centre, and two per lattice edge (which end of the edge the crossing belongs to)
+    const centreF = new Int32Array(count).fill(-1);
+    const centreB = new Int32Array(count).fill(-1);
+    // edge id = 2 * first cell + (0 horizontal, 1 vertical); slot = 2 * edge id + end
+    const crossF = new Int32Array(count * 4).fill(-1);
+    const crossB = new Int32Array(count * 4).fill(-1);
+    const wall = new Int32Array(count * 4).fill(-1);
+    const smoothWalls: number[] = [];
+
+    const step = [0, 1, PW + 1, PW]; // square corners TL, TR, BR, BL from the top left cell
+    const corner = new Int32Array(4);
+    const piece = new Int32Array(4);
+    // the polygon of one piece: face vertex ids, and for crossings their place and the cell they belong to (0 slot = a centre)
+    const pf = new Int32Array(8);
+    const pb = new Int32Array(8);
+    const ps = new Int32Array(8); // crossing slot, -1 for a centre
+    const px = new Float64Array(8);
+    const py = new Float64Array(8);
+    const pzf = new Float64Array(8);
+    const pzb = new Float64Array(8);
+    const pk = new Int32Array(8); // the cell (own end)
+    const po = new Int32Array(8); // the other end
+    let n = 0;
+
+    /** The front vertex of a cell centre (made with its back one on first use). */
+    const vertexAt = (k: number): number => {
+      if (centreF[k] < 0) {
+        const i = (k % PW) - 1;
+        const j = ((k / PW) | 0) - 1;
+        centreF[k] = front(PX(i), PY(j), zFront(d[k]), k);
+        centreB[k] = back(PX(i), PY(j), zBack(d[k], raw[k]), k);
+      }
+      return centreF[k];
+    };
+    const centre = (k: number) => {
+      pf[n] = vertexAt(k);
+      pb[n] = centreB[k];
+      ps[n] = -1;
+      n++;
+    };
+    /** The crossing on the lattice edge between cells a and b that belongs to a's piece. */
+    const cross = (a: number, b: number) => {
+      const lo = a < b ? a : b;
+      const hi = a < b ? b : a;
+      const slot = 2 * (2 * lo + (hi - lo === 1 ? 0 : 1)) + (a === lo ? 0 : 1);
+      const f0 = cov[lo];
+      const f1 = cov[hi];
+      const t = inside[lo] && inside[hi] ? 0.5 : f1 === f0 ? 0.5 : Math.min(1, Math.max(0, (threshold - f0) / (f1 - f0)));
+      const x0 = PX((lo % PW) - 1);
+      const y0 = PY(((lo / PW) | 0) - 1);
+      const x = x0 + (PX((hi % PW) - 1) - x0) * t;
+      const y = y0 + (PY(((hi / PW) | 0) - 1) - y0) * t;
+      const zf = zFront(d[a]);
+      const zb = zBack(d[a], inside[b] ? (raw[a] + raw[b]) * 0.5 : raw[a]);
+      if (crossF[slot] < 0) {
+        crossF[slot] = front(x, y, zf, a);
+        crossB[slot] = back(x, y, zb, a);
+      }
+      pf[n] = crossF[slot];
+      pb[n] = crossB[slot];
+      ps[n] = slot;
+      px[n] = x; py[n] = y; pzf[n] = zf; pzb[n] = zb;
+      pk[n] = a;
+      po[n] = b;
+      n++;
+    };
+
+    /** The two wall vertices (front, back) under a crossing: the picture just inside its own piece. */
+    const wallVerts = (q: number): number => {
+      const slot = ps[q];
+      const a = pk[q];
+      const b = po[q];
+      if (!sideWrap && wall[slot] >= 0) return wall[slot];
+      const x = px[q];
+      const y = py[q];
+      let nx = 0;
+      let ny = 0;
+      let u: number;
+      let v: number;
+      if (inside[b]) {
+        // against another sheet: one cell further into the own one, past the soft edge of the picture
+        const further = 2 * a - b;
+        const c = joined(a, further) ? further : a;
+        u = (((c % PW) - 1) + 0.5) / gw;
+        v = (((c / PW) | 0) - 0.5) / gh;
+      } else {
+        // against nothing: the slope of the coverage, as the flat mesh
+        const gx = (cov[a + 1] - cov[a - 1] + cov[b + 1] - cov[b - 1]) * 0.25;
+        const gy = (cov[a - PW] - cov[a + PW] + cov[b - PW] - cov[b + PW]) * 0.25;
+        let len = Math.sqrt(gx * gx + gy * gy);
+        if (len > 1e-6) { nx = -gx / len; ny = -gy / len; }
+        else {
+          len = Math.abs(b - a) === 1 ? b - a : 0;
+          nx = len;
+          ny = len ? 0 : b > a ? -1 : 1;
+        }
+        u = clamp01(x / W + 0.5 - (nx * 0.75) / gw);
+        v = clamp01(0.5 - y / H + (ny * 0.75) / gh);
+      }
+      const uu = sideWrap ? wrapU(x, y) : u;
+      const i0 = m.vert(x, y, pzf[q], nx, ny, 0, uu, sideWrap ? 0 : v);
+      m.vert(x, y, pzb[q], nx, ny, 0, uu, sideWrap ? 1 : v);
+      wall[slot] = i0;
+      if (inside[b]) smoothWalls.push(i0);
+      return i0;
+    };
+
+    /** A wall from crossing q to crossing r (the piece is on the right of that direction). */
+    const wallQuad = (q: number, r: number): void => {
+      const dx = px[r] - px[q];
+      const dy = py[r] - py[q];
+      const len = Math.sqrt(dx * dx + dy * dy);
+      if (len < 1e-9) return;
+      const a = wallVerts(q);
+      const b = wallVerts(r);
+      // a wall along a cut takes its normals from the line it follows (summed over the pieces of the line, evened out at the end)
+      const N = m.nrm;
+      for (let e = 0; e < 2; e++) {
+        const at = e ? b : a;
+        if (inside[po[e ? r : q]]) {
+          for (let s = 0; s < 2; s++) { N[(at + s) * 3] -= dy / len; N[(at + s) * 3 + 1] += dx / len; }
+        }
+      }
+      if (sideWrap && Math.abs(m.uv[b * 2] - m.uv[a * 2]) > 0.5) m.uv[b * 2] = m.uv[b * 2 + 2] = m.uv[a * 2];
+      m.tri(2, a, b, b + 1);
+      m.tri(2, a, b + 1, a + 1);
+    };
+
+    const emit = (): void => {
+      for (let i = 1; i < n - 1; i++) {
+        m.tri(0, pf[0], pf[i + 1], pf[i]);
+        m.tri(1, pb[0], pb[i], pb[i + 1]);
+      }
+      for (let q = 0; q < n; q++) {
+        const r = q + 1 === n ? 0 : q + 1;
+        if (ps[q] >= 0 && ps[r] >= 0) wallQuad(q, r);
+      }
+    };
+
+    for (let j = 0; j <= gh; j++) {
+      // a run of flat full squares is one rectangle: its first and last top left cell
+      let runFrom = -1;
+      let runTo = -1;
+      const flush = () => {
+        if (runFrom < 0) return;
+        n = 0;
+        centre(runFrom); centre(runTo + 1); centre(runTo + PW + 1); centre(runFrom + PW);
+        emit();
+        runFrom = -1;
+      };
+      for (let i = 0; i <= gw; i++) {
+        const k = j * PW + i;
+        let filled = 0;
+        for (let c = 0; c < 4; c++) {
+          corner[c] = k + step[c];
+          piece[c] = inside[corner[c]] ? c : -1;
+          filled += inside[corner[c]];
+        }
+        if (filled === 0) { flush(); continue; }
+        if (
+          filled === 4 && d[k] === d[k + 1] && d[k] === d[k + PW] && d[k] === d[k + PW + 1] &&
+          level(k) && level(k + 1) && level(k + PW) && level(k + PW + 1) &&
+          (!reliefBoth || (raw[k] === raw[k + 1] && raw[k] === raw[k + PW] && raw[k] === raw[k + PW + 1]))
+        ) {
+          if (runFrom >= 0 && d[runFrom] === d[k] && (!reliefBoth || raw[runFrom] === raw[k])) runTo = k;
+          else { flush(); runFrom = runTo = k; }
+          continue;
+        }
+        flush();
+        // most squares: four filled, joined centres = two triangles a face, nothing to group and no walls
+        if (filled === 4 && joined(k, k + 1) && joined(k + 1, k + PW + 1) && joined(k + PW + 1, k + PW) && joined(k + PW, k)) {
+          const a = vertexAt(k);
+          const b = vertexAt(k + 1);
+          const c = vertexAt(k + PW + 1);
+          const e = vertexAt(k + PW);
+          m.quad(0, a, e, c, b);
+          m.quad(1, centreB[k], centreB[k + 1], centreB[k + PW + 1], centreB[k + PW]);
+          continue;
+        }
+        // pieces: join neighbours of the square; a diagonal only when the two other corners are empty (as marching squares does)
+        for (let c = 0; c < 6; c++) {
+          const a = c < 4 ? c : c - 4;
+          const b = c < 4 ? (c + 1) & 3 : c - 2;
+          if (c >= 4 && (inside[corner[(a + 1) & 3]] || inside[corner[(a + 3) & 3]])) continue;
+          if (!joined(corner[a], corner[b]) || piece[a] === piece[b]) continue;
+          const from = piece[b];
+          const to = piece[a];
+          for (let e = 0; e < 4; e++) if (piece[e] === from) piece[e] = to;
+        }
+        for (let id = 0; id < 4; id++) {
+          if (piece[0] !== id && piece[1] !== id && piece[2] !== id && piece[3] !== id) continue;
+          n = 0;
+          for (let c = 0; c < 4; c++) {
+            const next = (c + 1) & 3;
+            const mine = piece[c] === id;
+            const nextMine = piece[next] === id;
+            const a = corner[c];
+            const b = corner[next];
+            if (mine) centre(a);
+            if (mine !== nextMine) {
+              if (mine) cross(a, b);
+              else cross(b, a);
+            } else if (mine && !joined(a, b)) {
+              // joined round the other side of the square only: the edge itself is still cut
+              cross(a, b);
+              cross(b, a);
+            }
+          }
+          emit();
+        }
+      }
+      flush();
+    }
+    for (const at of smoothWalls) {
+      for (let s = at; s < at + 2; s++) {
+        const x = m.nrm[s * 3];
+        const y = m.nrm[s * 3 + 1];
+        const l = Math.sqrt(x * x + y * y) || 1;
+        m.nrm[s * 3] = x / l;
+        m.nrm[s * 3 + 1] = y / l;
+      }
+    }
+  }
+
+  function blockySheets(): void {
+    // Lattice point p = (j * (gw + 1) + i) is the top left corner of cell (i, j). Its four cells: 0 above left, 1 above right,
+    // 2 below right, 3 below left. Joined ones among them share a height and one vertex.
+    const LW = gw + 1;
+    const points = LW * (gh + 1);
+    const group = new Int8Array(points * 4).fill(-1); // [4p + q] = the quarter that leads q's group
+    const height = new Float32Array(points * 4);
+    const vf = new Int32Array(points * 4).fill(-1);
+    const vb = new Int32Array(points * 4).fill(-1);
+    const cell = new Int32Array(4);
+    for (let j = 0; j <= gh; j++) {
+      for (let i = 0; i <= gw; i++) {
+        const p = j * LW + i;
+        cell[0] = j * PW + i; cell[1] = cell[0] + 1; cell[2] = cell[1] + PW; cell[3] = cell[0] + PW;
+        for (let q = 0; q < 4; q++) group[p * 4 + q] = inside[cell[q]] ? q : -1;
+        for (let a = 0; a < 4; a++) {
+          const b = (a + 1) & 3;
+          if (!joined(cell[a], cell[b]) || group[p * 4 + a] === group[p * 4 + b]) continue;
+          const from = group[p * 4 + b];
+          const to = group[p * 4 + a];
+          for (let q = 0; q < 4; q++) if (group[p * 4 + q] === from) group[p * 4 + q] = to;
+        }
+        for (let id = 0; id < 4; id++) {
+          let sum = 0;
+          let n = 0;
+          for (let q = 0; q < 4; q++) if (group[p * 4 + q] === id) { sum += d[cell[q]]; n++; }
+          if (n) height[p * 4 + id] = sum / n;
+        }
+      }
+    }
+    const X = (i: number) => (i / gw - 0.5) * W;
+    const Y = (j: number) => (0.5 - j / gh) * H;
+    /** The slot (4p + leader) of corner c (0 TL, 1 TR, 2 BR, 3 BL) of cell (i, j). */
+    const slotOf = (i: number, j: number, c: number): number => {
+      const p = (j + (c >> 1)) * LW + i + (c === 1 || c === 2 ? 1 : 0);
+      // seen from the lattice point, this cell is the opposite quarter
+      return p * 4 + group[p * 4 + ((c + 2) & 3)];
+    };
+    const rawAt = (p: number): number => {
+      const i = p % LW;
+      const k = ((p / LW) | 0) * PW + i;
+      let sum = 0;
+      let n = 0;
+      if (inside[k]) { sum += raw[k]; n++; }
+      if (inside[k + 1]) { sum += raw[k + 1]; n++; }
+      if (inside[k + PW]) { sum += raw[k + PW]; n++; }
+      if (inside[k + PW + 1]) { sum += raw[k + PW + 1]; n++; }
+      return n ? sum / n : 0;
+    };
+    /** Mean normal of the cells of a corner group, into `out` (3 numbers). */
+    const nf = new Float32Array(3);
+    const nb = new Float32Array(3);
+    const groupNormal = (slot: number, from: Float32Array, out: Float32Array): Float32Array => {
+      const p = slot >> 2;
+      const tl = ((p / LW) | 0) * PW + (p % LW);
+      let x = 0;
+      let y = 0;
+      let z = 0;
+      for (let q = 0; q < 4; q++) {
+        if (group[p * 4 + q] !== (slot & 3)) continue;
+        const k = tl + (q === 0 ? 0 : q === 1 ? 1 : q === 2 ? PW + 1 : PW);
+        x += from[k * 3]; y += from[k * 3 + 1]; z += from[k * 3 + 2];
+      }
+      const l = Math.sqrt(x * x + y * y + z * z) || 1;
+      out[0] = x / l; out[1] = y / l; out[2] = z / l;
+      return out;
+    };
+    const vertex = (slot: number): void => {
+      if (vf[slot] >= 0) return;
+      const p = slot >> 2;
+      const x = X(p % LW);
+      const y = Y((p / LW) | 0);
+      const a = groupNormal(slot, fn, nf);
+      const b = groupNormal(slot, bn, nb);
+      vf[slot] = m.vert(x, y, zFront(height[slot]), a[0], a[1], a[2], uOf(x), vOf(y));
+      vb[slot] = m.vert(x, y, zBack(height[slot], reliefBoth ? rawAt(p) : 0), b[0], b[1], b[2], uBack(x), vOf(y));
+    };
+    /** The height of cell (i, j) when its four corners agree, else NaN. */
+    const flatAt = (i: number, j: number): number => {
+      const h = height[slotOf(i, j, 0)];
+      for (let c = 0; c < 4; c++) {
+        const slot = slotOf(i, j, c);
+        if (height[slot] !== h) return NaN;
+        const a = groupNormal(slot, fn, nf);
+        if (a[0] !== 0 || a[1] !== 0) return NaN;
+      }
+      if (reliefBoth) {
+        const p = slotOf(i, j, 0) >> 2;
+        const r = rawAt(p);
+        if (rawAt(p + 1) !== r || rawAt(p + LW) !== r || rawAt(p + LW + 1) !== r) return NaN;
+      }
+      return h;
+    };
+    const quad = new Int32Array(4);
+    // the wall on side c of a cell runs from corner c to corner c + 1
+    const sideStep = [-PW, 1, PW, -1];
+    const nx = [0, 1, 0, -1];
+    const ny = [1, 0, -1, 0];
+    for (let j = 0; j < gh; j++) {
+      for (let i = 0; i < gw; i++) {
+        const k = (j + 1) * PW + i + 1;
+        if (!inside[k]) continue;
+        let e = i;
+        const flat = flatAt(i, j);
+        if (flat === flat && !reliefBoth) while (e + 1 < gw && inside[k + e + 1 - i] && flatAt(e + 1, j) === flat) e++;
+        for (let c = 0; c < 4; c++) {
+          quad[c] = slotOf(c === 1 || c === 2 ? e : i, j, c);
+          vertex(quad[c]);
+        }
+        m.tri(0, vf[quad[0]], vf[quad[2]], vf[quad[1]]);
+        m.tri(0, vf[quad[0]], vf[quad[3]], vf[quad[2]]);
+        m.tri(1, vb[quad[0]], vb[quad[1]], vb[quad[2]]);
+        m.tri(1, vb[quad[0]], vb[quad[2]], vb[quad[3]]);
+        // walls of every cell of the run
+        for (let cx = i; cx <= e; cx++) {
+          const kk = k + cx - i;
+          const u = (cx + 0.5) / gw;
+          const v = (j + 0.5) / gh;
+          for (let c = 0; c < 4; c++) {
+            if (joined(kk, kk + sideStep[c])) continue;
+            const a = slotOf(cx, j, c);
+            const b = slotOf(cx, j, (c + 1) & 3);
+            vertex(a);
+            vertex(b);
+            const pa = m.pos;
+            const ax = pa[vf[a] * 3], ay = pa[vf[a] * 3 + 1], az = pa[vf[a] * 3 + 2], azb = pa[vb[a] * 3 + 2];
+            const bx = pa[vf[b] * 3], by = pa[vf[b] * 3 + 1], bz = pa[vf[b] * 3 + 2], bzb = pa[vb[b] * 3 + 2];
+            let ua = u;
+            let ub = u;
+            if (sideWrap) {
+              ua = wrapU(ax, ay);
+              ub = wrapU(bx, by);
+              if (Math.abs(ub - ua) > 0.5) ub = ua;
+            }
+            const af = m.vert(ax, ay, az, nx[c], ny[c], 0, ua, sideWrap ? 0 : v);
+            const bf = m.vert(bx, by, bz, nx[c], ny[c], 0, ub, sideWrap ? 0 : v);
+            const bk = m.vert(bx, by, bzb, nx[c], ny[c], 0, ub, sideWrap ? 1 : v);
+            const ak = m.vert(ax, ay, azb, nx[c], ny[c], 0, ua, sideWrap ? 1 : v);
+            m.tri(2, af, bf, bk);
+            m.tri(2, af, bk, ak);
+          }
+        }
+        i = e;
+      }
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------

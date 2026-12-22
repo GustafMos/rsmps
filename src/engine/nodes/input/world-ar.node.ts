@@ -11,7 +11,7 @@ import { lightForScene } from '../../lib/xr-light';
  * from the object the user placed on a real surface. The object is the scene: it stays at the origin, where every 3D node puts it,
  * and this camera moves around it.
  *
- * Its Picture output is the live camera picture, so it can go into a material or any effect while the Webcam node is cut off by the AR
+ * Its Picture output is the live camera picture, so it can go into a material or any effect while the Camera In node is cut off by the AR
  * view: in the AR view it is the AR camera frame (the host copies it once per camera frame, and only while this output is wired); with
  * no AR view it is the device's back camera through the ordinary live path; with neither it is transparent. `liveTick` is stamped by
  * the player (only while Picture is wired) so the picture is never served from the evaluation cache.
@@ -224,14 +224,14 @@ export default defineNode({
       if (!ar.frame) return withDepth(clear());
       return withDepth({ kind: 'image', texture: ar.frame.texture, width: ar.frame.width, height: ar.frame.height, unit: ctx.unitFor(ar.frame.width, ar.frame.height) });
     }
-    // no AR view: the back camera of this device, through the same path as a Webcam node set to the back camera
+    // no AR view: the back camera of this device, through the same path as a Camera In node set to the back camera
     if (!host.liveFrame) return withDepth(clear());
     const source = cameraSource({ device: '', facing: 'back', resolution: 'auto' });
     if (host.liveBlocked?.(source)) return withDepth(clear());
     const maxSide = ctx.proxy < 1 ? Math.ceil(Math.max(ctx.canvas.width, ctx.canvas.height)) : 0;
     let frame: Awaited<ReturnType<NonNullable<typeof host.liveFrame>>> = null;
     try {
-      frame = await host.liveFrame(source, maxSide, ctx.time.seconds);
+      frame = await host.liveFrame(source, maxSide, ctx.time.liveSeconds);
     } catch {
       frame = null; // no camera, refused, in use: a transparent picture, not an error (the graph can still be built)
     }

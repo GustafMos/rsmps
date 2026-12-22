@@ -4,6 +4,8 @@ import { COPY_COMMON_WGSL, rad } from '../../lib/copy-wgsl';
 import { genPaletteTexture } from '../../lib/gen-common';
 import { pullSliceFrames, SLICE_GROUP } from '../../lib/time-slices';
 import { closeSequence, closingDrift, closingTurns, snapNote, stretchedStep, stretchedTurns, wholeCycles } from '../../lib/loop-snap';
+import { liveDelayParam } from '../../lib/live-delay';
+import { isPerSecond, rateClock, rateText } from '../../lib/rate-clock';
 
 /**
  * Infinite Zoom (Droste): the picture holds a smaller copy of itself, which holds a smaller copy, forever, and the camera falls in.
@@ -96,11 +98,6 @@ export function zoomLoop(p: { speed: number; recolor: string; palette: unknown[]
   return { travel, idxStep, palDrift, hueTurns, hueDrift, notes, loop: true };
 }
 
-const SLOT_NEAREST = Array.from({ length: SLICE_GROUP }, (_, j) => {
-  const v = j < 4 ? `u.mv0.${'xyzw'[j]}` : `u.mv1.${'xyzw'[j - 4]}`;
-  return `  { let d = abs(${v} - m); if (d < bd) { bd = d; best = ${j}; } }`;
-}).join('\n');
-
 const wgsl = (hasInner: boolean, usePal: boolean, delayed: boolean, hasAcc: boolean) => /* wgsl */ `
 ${COPY_COMMON_WGSL}
 fn palAtK(i: i32) -> vec3f { ${usePal ? 'return textureLoad(pal, vec2i(pmodi(i, i32(u.palN + 0.5)), 0), 0).rgb;' : 'return vec3f(1.0);'} }
@@ -119,14 +116,44 @@ fn gAt(kd: f32, sc: f32) -> vec2f {
   let th = -u.rho * kd;
   return cdiv(sc * vec2f(cos(th), sin(th)) - vec2f(1.0, 0.0), u.eps);
 }
-${delayed ? `fn sampleSlot(i: i32, uv: vec2f, tpp: f32) -> vec4f {
-  switch (i) {
-${Array.from({ length: SLICE_GROUP }, (_, k) => `    case ${k}: { return sampleCopy(s${k}, uv, tpp); }`).join('\n')}
-    default: { return sampleCopy(s0, uv, tpp); }
+/** What every layer of this pixel needs. */
+var<private> pp: vec2f;
+var<private> bq: vec2f;
+/** Layer \`n\` of the stack, drawn from picture \`tx\`, laid behind what is there. */
+fn layer(acc: vec4f, n: i32, tx: texture_2d<f32>) -> vec4f {
+  // The visible layers are those with depth kd = k - t in (-1, levels + 1): k runs from floor(t) up to levels + 1 + t, so a rising (negative)
+  // travel and the deep end of a falling one are drawn too, which is what lets any whole travel close the loop.
+  let fk = u.k0 + f32(n);
+  let kd = fk - u.t;
+  var wt = saturate(u.levels + 1.0 - kd);
+  if (kd < 0.0) { wt = wt * smoothstep(0.0, 1.0, saturate((kd + 1.0) / max(u.dissolve, 0.001))); }
+  if (wt <= 0.0) { return acc; }
+  let sc = exp(-kd * u.lnS);
+  let pk = pp + cmul(gAt(kd, sc), bq);
+  let hS = u.srcSize * 0.5;
+  let e = (hS - abs(pk - hS)) / sc;
+  let cov = saturate(e.x + 0.5) * saturate(e.y + 0.5);
+  if (cov <= 0.0) { return acc; }
+  let suv = pk / u.srcSize;
+  var t = sampleCopy(tx, suv, sc);
+  // nothing here: the layer adds nothing (a scope line or a logo is mostly empty), so its color work is skipped
+  ${hasInner ? '' : 'if (t.a <= 0.0) { return acc; }'}
+  t = unpremul(t);
+  ${hasInner ? 'if (kd > 0.0) { let ti = unpremul(sampleCopy(inner, suv, sc)); t = mix(t, ti, saturate(kd)); }' : ''}
+  let idx = select(kd, fk, u.attached > 0.5);
+  var rgb = t.rgb;
+  if (u.recolor > 0.5) {
+    var col = vec3f(1.0);
+    ${usePal ? 'col = select(palFlow(idx), palFlow(fk * u.idxStep + u.palDrift * u.ph), u.attached > 0.5);' : ''}
+    rgb = select(rgb * col, col, u.recolor > 1.5);
   }
-}` : ''}
+  rgb = hueShift(rgb, select(u.hueStep * kd, u.hueTurns * fk + u.hueDrift * u.ph, u.attached > 0.5));
+  let a = t.a * cov * wt * pow(max(1.0 - u.fade, 0.0), max(kd, 0.0));
+  let lay = vec4f(clamp(rgb, vec3f(0.0), vec3f(1.0)) * a, a);
+  return acc + lay * (1.0 - acc.a);
+}
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
-  var pp = px;
+  pp = px;
   if (u.spiral != 0.0) {
     var w = px - u.fixedPt;
     let ang = u.spiral * TAU * log(max(length(w), 0.001)) / u.lnS;
@@ -134,44 +161,20 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     w = vec2f(w.x * cs - w.y * sn, w.x * sn + w.y * cs);
     pp = u.fixedPt + w;
   }
-  let bq = (pp - u.ctr) - cmul(u.qv, pp - u.hmid);
+  bq = (pp - u.ctr) - cmul(u.qv, pp - u.hmid);
   var acc = ${hasAcc ? 'textureSampleLevel(acc, smpNearest, uv, 0.0)' : 'vec4f(0.0)'};
-  let lv = u.levels;
-  let hS = u.srcSize * 0.5;
-  // The visible layers are those with depth kd = k - t in (-1, levels + 1): k runs from floor(t) up to levels + 1 + t, so a rising (negative)
-  // travel and the deep end of a falling one are drawn too, which is what lets any whole travel close the loop.
-  for (var n = 0; n < ${MAX_LEVELS + 4}; n++) {
-    let fk = u.k0 + f32(n);
-    if (fk > u.kEnd) { break; }
-    let kd = fk - u.t;
-    var wt = saturate(lv + 1.0 - kd);
-    if (kd < 0.0) { wt = wt * smoothstep(0.0, 1.0, saturate((kd + 1.0) / max(u.dissolve, 0.001))); }
-    if (wt <= 0.0) { continue; }
-    let sc = exp(-kd * u.lnS);
-    ${delayed ? `let m = floor(max(kd, 0.0) * u.delayF + 0.5);
-    if (m < u.mLo || m >= u.mHi) { continue; }
-    var best = 0; var bd = 1e9;
-${SLOT_NEAREST}` : ''}
-    let pk = pp + cmul(gAt(kd, sc), bq);
-    let e = (hS - abs(pk - hS)) / sc;
-    let cov = saturate(e.x + 0.5) * saturate(e.y + 0.5);
-    if (cov <= 0.0) { continue; }
-    let suv = pk / u.srcSize;
-    var t = unpremul(${delayed ? 'sampleSlot(best, suv, sc)' : 'sampleCopy(src, suv, sc)'});
-    ${hasInner ? 'if (kd > 0.0) { let ti = unpremul(sampleCopy(inner, suv, sc)); t = mix(t, ti, saturate(kd)); }' : ''}
-    let idx = select(kd, fk, u.attached > 0.5);
-    var rgb = t.rgb;
-    if (u.recolor > 0.5) {
-      var col = vec3f(1.0);
-      ${usePal ? 'col = select(palFlow(idx), palFlow(fk * u.idxStep + u.palDrift * u.ph), u.attached > 0.5);' : ''}
-      rgb = select(rgb * col, col, u.recolor > 1.5);
-    }
-    rgb = hueShift(rgb, select(u.hueStep * kd, u.hueTurns * fk + u.hueDrift * u.ph, u.attached > 0.5));
-    let a = t.a * cov * wt * pow(max(1.0 - u.fade, 0.0), max(kd, 0.0));
-    let layer = vec4f(clamp(rgb, vec3f(0.0), vec3f(1.0)) * a, a);
-    acc = acc + layer * (1.0 - acc.a);
+${delayed
+  // the layers of one past picture are neighbours in depth: a short loop per picture, so no pixel has to choose between pictures
+  ? Array.from({ length: SLICE_GROUP }, (_, j) => {
+      const c = 'xyzw'[j % 4];
+      const v = j < 4 ? 0 : 1;
+      return `  for (var n = i32(u.from${v}.${c}); n < i32(u.to${v}.${c}); n++) { acc = layer(acc, n, s${j}); if (acc.a > 0.996) { return acc; } }`;
+    }).join('\n')
+  : `  for (var n = 0; n < ${MAX_LEVELS + 4}; n++) {
+    if (u.k0 + f32(n) > u.kEnd) { break; }
+    acc = layer(acc, n, src);
     if (acc.a > 0.996) { break; }
-  }
+  }`}
   return acc;
 }`;
 
@@ -200,8 +203,8 @@ export default defineNode({
     scale: { type: 'number', default: 0.35, min: 0.02, max: 1, step: 0.005, label: 'Copy scale', hint: 'Fraction of the one before. A clean tunnel needs the copy to fit inside its hole. 1 = same size, only shifted: a flat stack. A little under 1 = the stack recedes in perspective.' },
     rotatePerLevel: { type: 'number', default: 0, min: -180, max: 180, step: 0.5, unit: 'deg', label: 'Turn per level', hint: 'Each nested copy is turned by this much (clockwise).' },
     levels: { type: 'number', default: 8, min: 0, max: MAX_LEVELS, softMax: 24, step: 1, integer: true, label: 'Levels shown', hint: 'How many nested copies are visible. More only costs time where the copies are still large and see-through.' },
-    delay: { type: 'number', default: 0, min: 0, max: 30, step: 1, integer: true, label: 'Delay per level', hint: 'Each copy shows the picture from this many frames earlier than the one in front, so a moving picture leaves a receding trail of its past. 0 = all copies show the same moment. At most 64 frames back in total, so a tall stack with a big delay is cut down.' },
-    speed: { type: 'number', default: 0, min: -8, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Levels per loop', hint: 'Whole levels traveled each loop; 0 = still. Positive falls in.' },
+    delay: { type: 'number', perFrame: 'count', default: 0, min: 0, max: 30, step: 1, integer: true, label: 'Delay per level', hint: 'Each copy shows the picture from this many frames earlier than the one in front, so a moving picture leaves a receding trail of its past. 0 = all copies show the same moment. At most 64 frames back in total, so a tall stack with a big delay is cut down.' },
+    speed: { type: 'number', default: 0, min: -8, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Zoom speed', aka: ['Levels per loop'], hint: 'Levels traveled per loop (whole) or per second; 0 = still. Positive falls in.' },
     spiral: { type: 'number', default: 0, min: -4, max: 4, step: 0.05, label: 'Spiral twist', hint: 'Twists the picture continuously with depth (log-polar). 1 = a full extra turn per level.' },
     dissolve: { type: 'number', default: 0.25, min: 0.02, max: 1, step: 0.01, label: 'Outer dissolve', hint: 'How much of a level’s travel the outermost copy takes to dissolve as it leaves the frame (keeps the loop clean for any picture).', group: 'Depth' },
     fade: { type: 'number', default: 0, min: 0, max: 0.9, step: 0.01, label: 'Fade per level', hint: 'Share of opacity lost at each level of depth.', group: 'Depth' },
@@ -243,11 +246,12 @@ export default defineNode({
       visibleIf: (p) => p.attached === true && (p.recolor !== 'off' || p.hueStep !== 0),
     },
     hueStep: { advanced: true, type: 'number', default: 0, min: -180, max: 180, step: 0.5, unit: 'deg', label: 'Hue step', hint: 'Hue shift per level.', group: 'Color' },
+    liveDelay: { ...liveDelayParam, visibleIf: (p) => (p.delay as number) > 0 },
   },
   summary: (p, _wired, clock) => {
-    const z = zoomLoop(p, clock);
+    const z = zoomLoop(p, isPerSecond(p, 'speed') ? undefined : clock);
     const dl = effectiveDelay(p.delay, p.levels);
-    return `${p.levels} levels · ×${p.scale}${dl ? ` · ${dl} frame${dl === 1 ? '' : 's'} older per level${dl < p.delay ? ' (cut to fit 64)' : ''}` : ''}${z.travel ? ` · ${z.travel > 0 ? 'falling' : 'rising'} ${Math.abs(z.travel)}/loop` : ''}${z.notes.length ? ` · ${z.notes.join(', ')}` : ''}`;
+    return `${p.levels} levels · ×${p.scale}${dl ? ` · ${dl} frame${dl === 1 ? '' : 's'} older per level${dl < p.delay ? ' (cut to fit 64)' : ''}` : ''}${z.travel ? ` · ${z.travel > 0 ? 'falling' : 'rising'} ${rateText({ ...p, speed: Math.abs(z.travel) }, 'speed', (v) => `${v}/loop`)}` : ''}${z.notes.length ? ` · ${z.notes.join(', ')}` : ''}`;
   },
   async render(ctx) {
     const p = ctx.params;
@@ -272,11 +276,14 @@ export default defineNode({
     const spiral = p.spiral * fade01(Math.abs(lnS));
     const usePal = p.recolor !== 'off';
     const pal = usePal ? genPaletteTexture(ctx.gpu, p.palette as [number, number, number][]) : null;
-    const z = p.speed !== 0 ? zoomLoop(p, { loop: ctx.time.loop }) : zoomLoop(p, undefined);
-    const phase = p.speed !== 0 ? ctx.time.phase : 0;
+    const fall = p.speed !== 0 ? rateClock(ctx.time, p, 'speed') : null;
+    const z = fall ? zoomLoop({ ...p, speed: fall.cycles }, { loop: fall.loop }) : zoomLoop(p, undefined);
+    const phase = fall?.phase ?? 0;
     const t = z.travel !== 0 ? z.travel * phase : 0;
-    const k0 = z.loop ? Math.floor(t) - 1 : 0;
-    const kEnd = z.loop ? p.levels + 1 + t : p.levels + 1;
+    // per second the fall runs on for ever, so every visible depth is drawn like in a loop
+    const everyDepth = z.loop || (!!fall && isPerSecond(p, 'speed'));
+    const k0 = everyDepth ? Math.floor(t) - 1 : 0;
+    const kEnd = everyDepth ? p.levels + 1 + t : p.levels + 1;
     const base = {
       srcSize: S,
       fixedPt,
@@ -317,27 +324,35 @@ export default defineNode({
       });
       return { image };
     }
-    // Which past frames are needed: the distinct m = round(depth * delay) over the layers that can be seen.
-    const need = new Set<number>([0]);
+    // Which past frames are needed: the distinct m = round(depth * delay) over the layers that can be seen, and which loop steps show each.
+    // Counted in 32 bits like the shader does, so a layer exactly between two frames falls on the same side. Depth only grows, so the steps
+    // of one frame are neighbours.
+    const f32 = Math.fround;
+    const steps = new Map<number, [from: number, to: number]>();
     for (let n = 0; n < MAX_LEVELS + 4; n++) {
-      const fk = k0 + n;
-      if (fk > kEnd) break;
-      const kd = fk - t;
+      const fk = f32(f32(k0) + n);
+      if (fk > f32(kEnd)) break;
+      const kd = f32(fk - f32(t));
       if (p.levels + 1 - kd <= 0 || kd <= -1) continue;
-      need.add(Math.floor(Math.max(kd, 0) * delay + 0.5));
+      const m = Math.floor(f32(f32(Math.max(kd, 0) * delay) + 0.5));
+      const had = steps.get(m);
+      if (had) had[1] = n + 1;
+      else steps.set(m, [n, n + 1]);
     }
-    const ms = [...need].sort((a, b) => a - b);
-    const frames = await pullSliceFrames(ctx as never, 'image', ms.map((m) => -m));
+    const ms = steps.size ? [...steps.keys()] : [0];
+    const frames = await pullSliceFrames(ctx as never, 'image', ms.map((m) => -m), p.liveDelay);
     const groups = Math.ceil(ms.length / SLICE_GROUP);
     let acc: ImageValue | null = null;
     for (let g = 0; g < groups; g++) {
       const cnt = Math.min(SLICE_GROUP, ms.length - g * SLICE_GROUP);
       const textures: Parameters<typeof ctx.gpu.pass>[0]['textures'] = { acc, inner: inner ?? null, pal: pal ? pal.texture : null };
-      const mv = new Array<number>(SLICE_GROUP).fill(1e6);
+      const from = new Array<number>(SLICE_GROUP).fill(0);
+      const to = new Array<number>(SLICE_GROUP).fill(0);
       for (let j = 0; j < SLICE_GROUP; j++) {
         const idx = g * SLICE_GROUP + Math.min(j, cnt - 1);
         textures[`s${j}`] = frames[idx];
-        if (j < cnt) mv[j] = ms[idx];
+        const r = j < cnt ? steps.get(ms[idx]) : undefined;
+        if (r) [from[j], to[j]] = r;
       }
       const last = g === groups - 1;
       const next: ImageValue = ctx.gpu.pass({
@@ -347,11 +362,10 @@ export default defineNode({
         textures,
         uniforms: {
           ...base,
-          delayF: delay,
-          mLo: g === 0 ? -1e9 : ms[g * SLICE_GROUP],
-          mHi: last ? 1e9 : ms[(g + 1) * SLICE_GROUP],
-          mv0: mv.slice(0, 4),
-          mv1: mv.slice(4),
+          from0: from.slice(0, 4),
+          from1: from.slice(4),
+          to0: to.slice(0, 4),
+          to1: to.slice(4),
         },
         wgsl: wgsl(!!inner, usePal, true, !!acc),
       });

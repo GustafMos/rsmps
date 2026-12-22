@@ -1,4 +1,4 @@
-# Web Page
+# Browser Source
 
 _Input_
 
@@ -6,8 +6,8 @@ Shows a web page as a live picture, with its sound. Made for stream alert overla
 
 ## How to use
 
-1. Add Web Page and paste the overlay link into URL. The page appears right away (desktop app only).
-2. Wire Image to a Merge, with your camera below and Web Page on top. A see-through page lets the camera show through.
+1. Add Browser Source and paste the overlay link into URL. The page appears right away (desktop app only).
+2. Wire Image to a Merge, with your camera below and Browser Source on top. A see-through page lets the camera show through.
 3. Wire Sound to an Audio Output node, so the alert sounds go to your stream. The page makes no sound on the computer outside RSMPS.
 4. Stuck or blank? Press Reload page. To try an alert, use the "send test alert" button on the site that made the overlay.
 
@@ -44,11 +44,11 @@ Nothing goes in: this node makes its result by itself.
 ## Connect next
 
 - [Merge](merge.md)
-- [Webcam](camera-in.md)
+- [Camera In](camera-in.md)
 - [Screen Capture](screen-in.md)
 
 ## See it working
 
 These templates use it. Open one and press play.
 
-- **Stream alerts over your camera** (template): Your webcam with a stream alerts overlay on top, and the alert sounds sent to the Audio Output. Paste your overlay link into URL on Web Page. Desktop app only.
+- **Stream alerts over your camera** (template): Your webcam with a stream alerts overlay on top, and the alert sounds sent to the Audio Output. Paste your overlay link into URL on Browser Source. Desktop app only.

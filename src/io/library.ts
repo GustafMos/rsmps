@@ -581,6 +581,17 @@ export class Library implements MediaLibrary {
     return info;
   }
 
+  /** Set by the UI at start-up: can this device make raytraced pictures (engine `Host.canRaytrace`)? Unset = yes. */
+  raytraceAllowed: (() => boolean) | null = null;
+  canRaytrace(): boolean {
+    return this.raytraceAllowed?.() ?? true;
+  }
+  /** Set by createIo: may a picture that sharpens over several asks work now (engine `Host.refineNow`)? False while the player plays. Unset = yes. */
+  refineAllowed: (() => boolean) | null = null;
+  refineNow(): boolean {
+    return this.refineAllowed?.() ?? true;
+  }
+
   /** Set by createIo: what the process scheduler is doing with a node (engine `Host.processLive`). */
   liveProcess: ((nodeId: string) => import('../engine/types').ProcessLive | null) | null = null;
   processLive(nodeId: string): import('../engine/types').ProcessLive | null {
@@ -588,7 +599,7 @@ export class Library implements MediaLibrary {
   }
   /** Set by createIo in the desktop app: Splat from Video's COLMAP + Brush pipeline (engine `Host.splatTrain`); undefined on the web. */
   splatTrain?: import('../engine/types').SplatTrainHost;
-  /** Set by createIo in the desktop app: Track Camera's COLMAP pipeline (engine `Host.cameraTrack`); undefined on the web. */
+  /** Set by createIo in the desktop app: Camera Tracker's COLMAP pipeline (engine `Host.cameraTrack`); undefined on the web. */
   cameraTrack?: import('../engine/types').CameraTrackHost;
 
   async removeOwned(owner: string): Promise<void> {

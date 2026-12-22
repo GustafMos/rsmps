@@ -1,6 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { SILENT_TRACKS, SignalRouter, needsInvalidate } from './signals';
 
+describe('SignalRouter: Screen Wall touches', () => {
+  it('answers wall.<room> from the touch source, and 0 (export 1) during an export so nothing live leaks into a render', () => {
+    const r = new SignalRouter();
+    r.wall = (room, name) => (room === 'abc' && name === 'count' ? 2 : 0);
+    expect(r.signal('wall.abc', 'count', 0)).toBe(2);
+    expect(r.signal('wall.other', 'count', 0)).toBe(0);
+    expect(r.signal('wall.abc', 'export', 0)).toBe(0);
+    r.beginExport(SILENT_TRACKS(24));
+    expect(r.signal('wall.abc', 'count', 0)).toBe(0);
+    expect(r.signal('wall.abc', 'export', 0)).toBe(1);
+    r.endExport();
+    expect(new SignalRouter().signal('wall.abc', 'count', 0)).toBe(0); // no touch source at all
+  });
+});
+
 describe('SignalRouter', () => {
   it('answers from the live source until an export begins, then from tracks, then live again', () => {
     const r = new SignalRouter();

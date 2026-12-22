@@ -1,5 +1,5 @@
 /**
- * Sprite Sheet In "Batch items" through the app exporter: a 6-cell sheet makes the batch 6 items by itself (`NodeDef.batchSize`), item i is cell i,
+ * Sprite Sheet "Batch items" through the app exporter: a 6-cell sheet makes the batch 6 items by itself (`NodeDef.batchSize`), item i is cell i,
  * "each clip" writes one file per cell and "all batch items" re-packs the cells into ONE sheet.
  */
 import sharp from 'sharp';
@@ -32,7 +32,7 @@ async function setup(outParams: Record<string, unknown>) {
   return { t, g, req, run, cells: cells.node.id };
 }
 
-describe('Sprite Sheet In: cells as batch items', () => {
+describe('Sprite Sheet: cells as batch items', () => {
   it('a 6-cell grid makes 6 items by itself; item i renders cell i', async () => {
     const { t, g } = await setup({});
     expect(batchCount(g, t.registry)).toBe(6);

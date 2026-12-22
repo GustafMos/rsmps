@@ -1,5 +1,6 @@
 import { memo, useCallback, useMemo, useRef, useSyncExternalStore, type ReactElement } from 'react';
 import { useApp, useDefs, useEd } from '../store/context';
+import { useAppSettings } from '../settings/prefs';
 import { useSelector } from '../store/createStore';
 import { nodeViewStore } from '../store/nodeView';
 import { layoutFor, socketWorld, type NodeLayout } from '../lib/layout';
@@ -8,12 +9,13 @@ import { defOf } from '../../engine/group';
 import type { AnyNodeDef, Edge, GraphDoc, NodeInstance, SocketType } from '../../engine/types';
 import type { Rect, WireStyle } from './wireRoute';
 import { chipFor, midpointOf } from './wireChipModel';
+import { slotPerPixel } from '../lib/colorSlot';
 import { WireChip } from './WireChip';
 import type { ChipInfo } from './wireChipModel';
 import { wireInWindow } from './cull';
 import type { GraphController } from './controller';
 
-const KNOWN = new Set(['image', 'mask', 'palette', 'number', 'vector', 'motion', 'color', 'audio', 'midi', 'regions', 'camera', 'material', 'sdf', 'water', 'body', 'face', 'model', 'terrain', 'track', 'blocks', 'crowd', 'ragdoll', 'path', 'sky', 'animal', 'letters', 'points']);
+const KNOWN = new Set(['image', 'mask', 'palette', 'number', 'vector', 'motion', 'color', 'audio', 'midi', 'regions', 'camera', 'material', 'sdf', 'water', 'blast', 'body', 'face', 'model', 'terrain', 'track', 'blocks', 'crowd', 'ragdoll', 'path', 'sky', 'animal', 'letters', 'points', 'curve', 'plane', 'page']);
 const sockVar = (t: string) => `var(--sock-${KNOWN.has(t) ? t : 'unknown'})`;
 const mixStyle = (id: string) => ({ ['--wire-mix' as string]: `url(#${id})` });
 
@@ -57,11 +59,11 @@ const sameArr = (a: readonly unknown[], b: readonly unknown[]) => a.length === b
 const sameRect = (a: Rect, b: Rect) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 
 /** One wire in the main SVG. Memo: only wires whose item (or highlight) changed are rendered again. */
-const WireG = memo(function WireG({ item, hot, graphCtl }: { item: WireItem; hot: boolean; graphCtl: GraphController }) {
+const WireG = memo(function WireG({ item, hot, fx, graphCtl }: { item: WireItem; hot: boolean; fx: boolean; graphCtl: GraphController }) {
   const { e, d, type, mix } = item;
   const ref = useCallback(
     (g: SVGGElement | null) => {
-      if (g) graphCtl.edgeEls.set(e.id, Array.from(g.querySelectorAll('path')));
+      if (g) graphCtl.edgeEls.set(e.id, Array.from(g.querySelectorAll(':scope > path')));
       else graphCtl.edgeEls.delete(e.id);
     },
     [graphCtl, e.id],
@@ -70,6 +72,34 @@ const WireG = memo(function WireG({ item, hot, graphCtl }: { item: WireItem; hot
     <g className={`rs-wire-g${hot ? ' is-hot' : ''}`} ref={ref}>
       <path className="rs-wire__hit" data-edge={e.id} d={d} />
       <path className={`rs-wire rs-wire--${type}${mix ? ' rs-wire--mix' : ''}`} style={mix ? mixStyle(mix.id) : undefined} d={d} />
+      {fx && <WireFx item={item} graphCtl={graphCtl} />}
+    </g>
+  );
+});
+
+/**
+ * Floating cards look: the extra paths of a wire, drawn once and hidden by CSS until wireFlow.ts gives the wire a state (`data-ws`):
+ * two wider faint copies (the glow), and a dotted copy (the flow). They use the wire's own colour classes.
+ * Their `d` is kept in step with the wire by the controller (`edgeFx`) like the wire's own paths.
+ */
+const WireFx = memo(function WireFx({ item, graphCtl }: { item: WireItem; graphCtl: GraphController }) {
+  const { e, d, type, mix } = item;
+  const ref = useCallback(
+    (g: SVGGElement | null) => {
+      if (g) {
+        graphCtl.edgeFx.set(e.id, g);
+        graphCtl.onFxMount?.(e.id, g);
+      } else graphCtl.edgeFx.delete(e.id);
+    },
+    [graphCtl, e.id],
+  );
+  const cls = `rs-wire--${type}${mix ? ' rs-wire--mix' : ''}`;
+  const style = { ['--wc' as string]: sockVar(type), ...(mix ? mixStyle(mix.id) : null) };
+  return (
+    <g className="rs-wfx-g" ref={ref} style={style}>
+      <path className={`rs-wfx rs-wfx--gb ${cls}`} d={d} />
+      <path className={`rs-wfx rs-wfx--ga ${cls}`} d={d} />
+      <path className={`rs-wfx rs-wfx--fl ${cls}`} d={d} />
     </g>
   );
 });
@@ -109,7 +139,7 @@ const WireGrad = memo(function WireGrad({ item, graphCtl }: { item: WireItem; gr
  * The React element of a wire, made once per item (and highlight): while a wire is unchanged its element is the same object, so React
  * skips it without even being asked, and building 3 elements for each of 250+ wires on every edit is not paid for (it is not cheap in a dev build).
  */
-const elems = { g: new WeakMap<WireItem, ReactElement>(), hot: new WeakMap<WireItem, ReactElement>(), over: new WeakMap<WireItem, ReactElement>(), grad: new WeakMap<WireItem, ReactElement>() };
+const elems = { g: new WeakMap<WireItem, ReactElement>(), hot: new WeakMap<WireItem, ReactElement>(), over: new WeakMap<WireItem, ReactElement>(), grad: new WeakMap<WireItem, ReactElement>(), gfx: new WeakMap<WireItem, ReactElement>(), hotfx: new WeakMap<WireItem, ReactElement>() };
 function elOf(kind: keyof typeof elems, item: WireItem, make: () => ReactElement): ReactElement {
   let el = elems[kind].get(item);
   if (!el) elems[kind].set(item, (el = make()));
@@ -218,7 +248,7 @@ export const Wires = memo(function Wires() {
       }
       const mix = t.mixed ? { from, to, inType: t.in, id: `rs-wg-${e.id.replace(/[^A-Za-z0-9_-]/g, '_')}` } : null;
       const r = router.route(e.id, from, to, e.from.node, e.to.node);
-      const info = chipFor(t.out, t.in, e.convert);
+      const info = chipFor(t.out, t.in, e.convert, t.in === 'color' && t.out !== 'color' ? slotPerPixel({ nodes, edges }, io.registry, e.to) : undefined);
       const item: WireItem = { e, d: r.d, over: r.kind === 'fallback', type: t.out, mix, chip: info ? { info, at: midpointOf(r.pts) } : null, from, to, inType: t.in, convert: e.convert };
       out.push(item);
       nextItems.set(e.id, item);
@@ -228,6 +258,7 @@ export const Wires = memo(function Wires() {
     return out;
   }, [nodes, edges, io, defs, pins, near, expanded, bundles, graphCtl]);
 
+  const fx = useAppSettings().look === 'float';
   const sel = useMemo(() => new Set(selection), [selection]);
   // only wires near the screen are drawn (the routing above still covers every wire, so a wire is right the moment it scrolls in)
   const win = useSyncExternalStore(graphCtl.subscribeCull, graphCtl.getCull);
@@ -243,7 +274,7 @@ export const Wires = memo(function Wires() {
         )}
         {shown.map((item) => {
           const hot = sel.has(item.e.from.node) || sel.has(item.e.to.node);
-          return elOf(hot ? 'hot' : 'g', item, () => <WireG key={item.e.id} item={item} hot={hot} graphCtl={graphCtl} />);
+          return elOf(fx ? (hot ? 'hotfx' : 'gfx') : hot ? 'hot' : 'g', item, () => <WireG key={item.e.id} item={item} hot={hot} fx={fx} graphCtl={graphCtl} />);
         })}
       </svg>
       <svg className="rs-wires rs-wires--over" width="1" height="1">

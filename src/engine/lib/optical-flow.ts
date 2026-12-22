@@ -24,6 +24,8 @@ export interface FlowOptions {
   iterations: number;
   /** Window radius in texels of the level (1 = 3x3 ... 5 = 11x11). */
   window: number;
+  /** Set when `window` never changes while the node is used: the window sum is then written into the shader, about twice as fast. */
+  fixedWindow?: boolean;
 }
 
 export const FLOW_DEFAULTS: FlowOptions = { scale: 0.5, levels: 3, iterations: 2, window: 3 };
@@ -95,6 +97,40 @@ function pyramid(gpu: NodeGpu, base: ImageValue, levels: number): ImageValue[] {
   return out;
 }
 
+/** The window sum as a loop: one shader for every radius, so dragging the radius compiles nothing. */
+const LOOPED = /* wgsl */ `  let n = i32(u.rad);
+  let sig = max(1.0, u.rad * 0.6);
+  var sw = 0.0; var gxx = 0.0; var gxy = 0.0; var gyy = 0.0; var bx = 0.0; var by = 0.0;
+  for (var j = -n; j <= n; j++) {
+    for (var i = -n; i <= n; i++) {
+      let o = vec2f(f32(i), f32(j));
+      let w = exp(-dot(o, o) / (2.0 * sig * sig));
+      let q = px + o;
+      let pw = q + v0;
+      let ix = (tap(prev, pw + vec2f(1.0, 0.0)) - tap(prev, pw - vec2f(1.0, 0.0))) * 0.5;
+      let iy = (tap(prev, pw + vec2f(0.0, 1.0)) - tap(prev, pw - vec2f(0.0, 1.0))) * 0.5;
+      let r = tap(prev, pw) - tap(cur, q);
+      sw += w; gxx += w * ix * ix; gxy += w * ix * iy; gyy += w * iy * iy; bx += w * ix * r; by += w * iy * r;
+    }
+  }`;
+
+/**
+ * The window sum written out for one radius: every sample of the previous frame is read once (neighbouring taps share their
+ * gradient samples) and each weight worked out once. No arrays and no loop, which is what makes it fast.
+ */
+function writtenOut(n: number): string {
+  const nm = (k: number) => (k < 0 ? `m${-k}` : `p${k}`);
+  const out: string[] = [];
+  for (let j = -n - 1; j <= n + 1; j++)
+    for (let i = -n - 1; i <= n + 1; i++)
+      if (Math.abs(i) <= n || Math.abs(j) <= n) out.push(`let v_${nm(i)}_${nm(j)} = tap(prev, px + vec2f(${i}.0, ${j}.0) + v0);`);
+  for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) out.push(`let w_${i}_${j} = exp(-${i * i + j * j}.0 / (2.0 * sig * sig));`);
+  for (let j = -n; j <= n; j++)
+    for (let i = -n; i <= n; i++)
+      out.push(`{ let ix = (v_${nm(i + 1)}_${nm(j)} - v_${nm(i - 1)}_${nm(j)}) * 0.5; let iy = (v_${nm(i)}_${nm(j + 1)} - v_${nm(i)}_${nm(j - 1)}) * 0.5; let r = v_${nm(i)}_${nm(j)} - tap(cur, px + vec2f(${i}.0, ${j}.0)); let w = w_${Math.abs(i)}_${Math.abs(j)}; sw += w; gxx += w * ix * ix; gxy += w * ix * iy; gyy += w * iy * iy; bx += w * ix * r; by += w * iy * r; }`);
+  return ['let sig = max(1.0, u.rad * 0.6);', 'var sw = 0.0; var gxx = 0.0; var gxy = 0.0; var gyy = 0.0; var bx = 0.0; var by = 0.0;', ...out].join('\n  ');
+}
+
 /**
  * Flow between two luma grids (see `lumaGrid`): `cur` is the current frame, `prev` the previous one. Returns the flow image in the
  * encoding above. All intermediates are recycled; the two inputs are left alone.
@@ -122,21 +158,7 @@ fn tap(t: texture_2d<f32>, q: vec2f) -> f32 {
 }
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   ${est ? 'let v0 = textureSampleLevel(est, smp, uv, 0.0).rg * u.gscale;' : 'let v0 = vec2f(0.0);'}
-  let n = i32(u.rad);
-  let sig = max(1.0, u.rad * 0.6);
-  var sw = 0.0; var gxx = 0.0; var gxy = 0.0; var gyy = 0.0; var bx = 0.0; var by = 0.0;
-  for (var j = -n; j <= n; j++) {
-    for (var i = -n; i <= n; i++) {
-      let o = vec2f(f32(i), f32(j));
-      let w = exp(-dot(o, o) / (2.0 * sig * sig));
-      let q = px + o;
-      let pw = q + v0;
-      let ix = (tap(prev, pw + vec2f(1.0, 0.0)) - tap(prev, pw - vec2f(1.0, 0.0))) * 0.5;
-      let iy = (tap(prev, pw + vec2f(0.0, 1.0)) - tap(prev, pw - vec2f(0.0, 1.0))) * 0.5;
-      let r = tap(prev, pw) - tap(cur, q);
-      sw += w; gxx += w * ix * ix; gxy += w * ix * iy; gyy += w * iy * iy; bx += w * ix * r; by += w * iy * r;
-    }
-  }
+  ${o.fixedWindow ? writtenOut(R) : LOOPED}
   gxx = gxx / sw + 0.0001; gyy = gyy / sw + 0.0001; gxy = gxy / sw; bx = bx / sw; by = by / sw;
   let det = gxx * gyy - gxy * gxy;
   var d = vec2f(-(gyy * bx - gxy * by), -(gxx * by - gxy * bx)) / det;
@@ -194,14 +216,15 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 
 /** The input at absolute project frame `frame` (wrapped around the loop when the project loops, clamped at 0 otherwise). Null when it is missing or another size. */
 export async function pullFrameAbs(
-  ctx: { time: { fps: number; duration: number; loop: boolean }; pull(input: never, at: { seconds: number }): Promise<unknown> },
+  ctx: { time: { fps: number; duration: number; loopSeconds?: number; loop: boolean }; pull(input: never, at: { seconds: number; liveBy?: string }): Promise<unknown> },
   input: string,
   frame: number,
   like: { width: number; height: number },
+  liveBy?: string,
 ): Promise<ImageValue | null> {
   const t = ctx.time;
-  const total = Math.max(1, Math.round(t.duration * t.fps));
+  const total = Math.max(1, Math.round((t.loopSeconds ?? t.duration) * t.fps));
   const f = t.loop ? ((frame % total) + total) % total : Math.max(0, frame);
-  const v = (await ctx.pull(input as never, { seconds: f / t.fps })) as ImageValue | null;
+  const v = (await ctx.pull(input as never, { seconds: f / t.fps, liveBy })) as ImageValue | null;
   return v && typeof v === 'object' && 'texture' in v && v.width === like.width && v.height === like.height ? v : null;
 }

@@ -1,7 +1,11 @@
 import { expect, it } from 'vitest';
 import { harness } from '../../testing';
 import { sheet, writePng, type Img } from '../../lib/gen-3d-testutil';
-import { gridFor, occupancy, signedField, signedFieldOfImage } from '../../lib/gen-sdf2d';
+import { bakeSheets } from '../../lib/depth-cut';
+import { addNode, connect, createGraph } from '../../graph';
+import { gridFor, occupancy, signedField, signedFieldOfImage, silhouetteGrid } from '../../lib/gen-sdf2d';
+import { defineNode } from '../../define';
+import { DEFAULT_PROJECT, type GraphDoc } from '../../types';
 
 let shared: ReturnType<typeof harness> | null = null;
 const H = () => (shared ??= harness());
@@ -218,7 +222,7 @@ it('pictures are unchanged by the faster field (sample points from before the ch
   const cases: [string, Record<string, unknown>, Record<string, never>][] = [
     ['default-logo', base, { image: logo as never }],
     ['bevel', { ...base, bevel: 0.08 }, { image: logo as never }],
-    ['relief', { ...base, relief: 0.3 }, { image: logo as never, depthMap: bump as never }],
+    ['relief', { ...base, relief: 0.3, jumps: 'join' }, { image: logo as never, depthMap: bump as never }],
   ];
   for (const [name, params, inputs] of cases) {
     const px = await run(params, inputs, { width: W, height: Hh });
@@ -229,4 +233,161 @@ it('pictures are unchanged by the faster field (sample points from before the ch
     }
     expect(bad, name).toBeLessThanOrEqual(2); // a couple of edge pixels may differ
   }
+});
+
+// --- live pictures: a coarser automatic outline ---------------------------------------------------------------------------------
+/** A stand-in camera: the `liveTick` param is what marks a source as live. Draws a ring with thin spokes. */
+const liveRing = defineNode({
+  id: 'i3d-live',
+  title: 'live',
+  category: 'input',
+  description: 'a stand-in camera',
+  inputs: {},
+  outputs: { image: { type: 'image' } },
+  params: { liveTick: { type: 'string', default: '', label: 'Live tick', visibleIf: () => false } },
+  render: (ctx) => ({
+    image: ctx.gpu.pass({
+      label: 'i3d-live',
+      size: ctx.canvas,
+      wgsl: `fn fx(uv: vec2f, px: vec2f) -> vec4f { let q = px - u.size * 0.5; let d = length(q); let a = max(step(d, 150.0) * step(90.0, d), step(d, 170.0) * step(fract(atan2(q.y, q.x) * 6.0), 0.12)); return vec4f(0.8 * a, 0.5 * a, 0.2 * a, a); }`,
+    }),
+  }),
+});
+
+it('the automatic grid is capped on a live picture only; art grids and typed numbers are kept', () => {
+  expect(silhouetteGrid({ width: 1920, height: 1080 }, 0, false)).toEqual({ gw: 1024, gh: 576 });
+  expect(silhouetteGrid({ width: 1920, height: 1080 }, 0, true)).toEqual({ gw: 256, gh: 144 });
+  expect(silhouetteGrid({ width: 1080, height: 1920 }, 0, true)).toEqual({ gw: 144, gh: 256 });
+  expect(silhouetteGrid({ width: 64, height: 32 }, 0, true)).toEqual({ gw: 64, gh: 32 });
+  expect(silhouetteGrid({ width: 1920, height: 1080, cell: 4 }, 0, true)).toEqual({ gw: 480, gh: 270 });
+  expect(silhouetteGrid({ width: 1920, height: 1080 }, 1024, true)).toEqual({ gw: 1024, gh: 576 });
+});
+
+it('a live picture uses the coarse outline; typing 1024 gives the still-picture result', { timeout: 120_000 }, async () => {
+  const t = await harness([liveRing]);
+  const shot = async (live: boolean, resolution: number) => {
+    const graph: GraphDoc = {
+      schema: 'rsmps/graph',
+      version: 2,
+      name: 'live',
+      project: { ...DEFAULT_PROJECT, width: 640, height: 360 },
+      nodes: [
+        { id: 'src', type: 'i3d-live', x: 0, y: 0, params: live ? { liveTick: '1' } : {} },
+        { id: 'solid', type: 'image-to-3d', x: 0, y: 0, params: { ...front, scale: 1, resolution } },
+      ],
+      edges: [{ id: 'e', from: { node: 'src', port: 'image' }, to: { node: 'solid', port: 'image' } }],
+    };
+    return (await t.pixels((await t.evalGraph(graph, 'solid')) as never)).data;
+  };
+  const still = await shot(false, 0);
+  const coarse = await shot(true, 0);
+  expect(coarse).toEqual(await shot(false, 256));
+  expect(coarse).not.toEqual(still);
+  expect(await shot(true, 1024)).toEqual(still);
+});
+
+// --- Depth jumps: Cut ----------------------------------------------------------------------------------------------------------
+/** A disc at depth 0.9 on a wall at depth 0.2, with the soft 5-cell ramp a depth map has at an edge. */
+const jumpScene = async () => {
+  const t = await H();
+  const N = 128;
+  const sd = (x: number, y: number) => Math.hypot(x - 63.5, y - 63.5) - 30;
+  const pic = t.fromFn(N, N, (x, y) => (sd(x, y) < 0 ? [220, 60, 40, 255] : [40, 90, 200, 255]));
+  const depth = t.fromFn(N, N, (x, y) => {
+    const v = 255 * (0.9 - 0.7 * Math.min(1, Math.max(0, (sd(x, y) + 2.5) / 5)));
+    return [v, v, v, 255];
+  });
+  return { image: pic as never, depthMap: depth as never };
+};
+const relief = { ...front, relief: 0.6, depth: 0.2, silhouette: 'smooth' };
+
+/** Distances of the depth output along the middle row (0 = nothing hit). */
+const depthRow = async (params: Record<string, unknown>, inputs: Record<string, never>) => {
+  const t = await H();
+  const out = await t.run('image-to-3d', params, inputs, { project: proj });
+  const d = await t.gpu.readFloat(out.depth as never);
+  return Array.from({ length: 128 }, (_, x) => (half(d[(64 * 128 + x) * 4 + 3]) > 0.5 ? half(d[(64 * 128 + x) * 4]) : 0));
+};
+/** Columns with nothing in them between the first and the last column that has something: a gap seen from the side. */
+const gapColumns = (px: Img) => {
+  const used = Array.from({ length: px.width }, (_, x) => {
+    for (let y = 0; y < px.height; y++) if (px.data[(y * px.width + x) * 4 + 3] > 128) return true;
+    return false;
+  });
+  return used.slice(used.indexOf(true), used.lastIndexOf(true)).filter((u) => !u).length;
+};
+
+it('Depth jumps Cut leaves a real gap seen from the side; Join keeps one solid block; jump size 1 cuts nothing', { timeout: 300_000 }, async () => {
+  const inputs = await jumpScene();
+  const side = { ...relief, rotY: 90 };
+  // the disc sheet ends 0.44 in front, the wall sheet starts 0.22 in front: a gap of 0.22 units, about 7 pixels
+  expect(gapColumns(await run({ ...side, jumps: 'cut' }, inputs))).toBeGreaterThan(4);
+  expect(gapColumns(await run({ ...side, jumps: 'join' }, inputs))).toBe(0);
+  expect(gapColumns(await run({ ...side, jumps: 'cut', jumpSize: 1 }, inputs))).toBe(0);
+});
+
+it('seen from the front Cut has two depths and nothing between them, and no holes; Join has the slope', { timeout: 300_000 }, async () => {
+  const inputs = await jumpScene();
+  for (const silhouette of ['smooth', 'blocky']) {
+    const cut = await depthRow({ ...relief, silhouette, jumps: 'cut' }, inputs);
+    const hit = cut.filter((v) => v > 0);
+    const near = Math.min(...hit);
+    const far = Math.max(...hit);
+    expect(far - near, silhouette).toBeCloseTo(0.42, 1);
+    expect(hit.filter((v) => v > near + 0.03 && v < far - 0.03), silhouette).toEqual([]);
+    const first = cut.findIndex((v) => v > 0);
+    expect(cut.slice(first, first + hit.length).every((v) => v > 0), silhouette).toBe(true);
+  }
+  const join = (await depthRow({ ...relief, jumps: 'join' }, inputs)).filter((v) => v > 0);
+  expect(join.filter((v) => v > Math.min(...join) + 0.03 && v < Math.max(...join) - 0.03).length).toBeGreaterThan(2);
+});
+
+it('no holes anywhere when a cut object is turned a little (30 and 60 degrees look through the gap only)', { timeout: 300_000 }, async () => {
+  const inputs = await jumpScene();
+  for (const rotY of [0, 30, 60]) {
+    const px = await run({ ...relief, rotY, jumps: 'cut' }, inputs);
+    // the disc itself (the middle of the front sheet) is always solid, without pinholes
+    const cx = Math.round(64 - Math.sin((rotY * Math.PI) / 180) * 0.64 * 32);
+    for (let y = 56; y <= 72; y++) for (let x = cx - 3; x <= cx + 3; x++) expect(at(px, x, y)[3], `${rotY} ${x},${y}`).toBe(255);
+  }
+});
+
+it('a node saved before Depth jumps existed is drawn as Join, pixel for pixel', { timeout: 300_000 }, async () => {
+  const t = await H();
+  const inputs = await jumpScene();
+  let g = createGraph('old');
+  g.project = { ...g.project, ...proj };
+  const n = addNode(g, t.registry, 'image-to-3d', { x: 0, y: 0 }, { ...relief, rotY: 40 });
+  g = n.graph;
+  expect(n.node.params.jumps).toBe('cut'); // a new node starts cut
+  for (const [port, img] of [['image', inputs.image], ['depthMap', inputs.depthMap]] as const) {
+    const s = addNode(g, t.registry, t.source(img));
+    g = connect(s.graph, t.registry, { node: s.node.id, port: 'out' }, { node: n.node.id, port });
+  }
+  const shot = async (patch: Record<string, unknown> | null) => {
+    const graph = {
+      ...g,
+      nodes: g.nodes.map((nd) => (nd.id !== n.node.id ? nd : { ...nd, params: patch ? { ...nd.params, ...patch } : Object.fromEntries(Object.entries(nd.params).filter(([k]) => k !== 'jumps' && k !== 'jumpSize')) })),
+    };
+    return (await t.pixels((await t.evalGraph(graph, n.node.id, { port: 'image' })) as never)).data;
+  };
+  const old = await shot(null);
+  expect(old).toEqual(await shot({ jumps: 'join' }));
+  expect(old).not.toEqual(await shot({ jumps: 'cut' }));
+});
+
+it('a smooth depth gradient (dome, tilted plane) is not cut at the default jump size; a step is', { timeout: 120_000 }, async () => {
+  const t = await H();
+  const N = 256;
+  const map = (f: (x: number, y: number) => number) => t.fromFn(N, N, (x, y) => { const v = 255 * f(x, y); return [v, v, v, 255]; });
+  const cells = async (depth: ReturnType<typeof map>) => {
+    const sheet = bakeSheets(t.gpu as never, depth, { gw: N, gh: N }, 0.15);
+    const d = await t.gpu.readFloat(sheet);
+    let n = 0;
+    for (let i = 0; i < N * N; i++) if (half(d[i * 4 + 2]) !== 0) n++;
+    return n;
+  };
+  expect(await cells(map((x, y) => 0.2 + 0.3 * Math.sqrt(Math.max(0, 1 - Math.hypot(x - 127.5, y - 127.5) ** 2 / 100 ** 2))))).toBe(0);
+  expect(await cells(map((x, y) => (x + y) / (2 * N)))).toBe(0);
+  expect(await cells(map((x) => (x < 128 ? 0.8 : 0.3)))).toBeGreaterThan(N);
 });

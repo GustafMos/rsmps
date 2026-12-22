@@ -16,6 +16,7 @@
  */
 import { defineNode } from '../../define';
 import { createLiveTracker } from '../../lib/live-detect';
+import { HOLD_PARAM, runHeld } from '../../lib/live-hold';
 import { MARKER_COUNT } from '../../lib/marker-code';
 import { detectMarkers, greyFromRgba } from '../../lib/marker-detect';
 import { MARKER_CORNERS, awayCamera, cameraFromPose, homography, invert3, projectPoint, type Pt } from '../../lib/marker-pose';
@@ -159,7 +160,7 @@ export default defineNode({
   title: 'Marker Camera',
   category: 'track',
   description:
-    'Anchors 3D objects in the room with a printed square marker. Print the marker (button below), lay it flat, and point the camera at it: this node finds it in the picture and outputs a 3D camera that stands exactly where your phone is, so a 3D Object wired to it stands on the marker and stays there while you walk round it. Wire a Webcam (back camera) or a filmed clip into Picture in; wire Camera into the 3D Object; merge the object over this node\'s Picture output.',
+    'Anchors 3D objects in the room with a printed square marker. Print the marker (button below), lay it flat, and point the camera at it: this node finds it in the picture and outputs a 3D camera that stands exactly where your phone is, so a 3D Object wired to it stands on the marker and stays there while you walk round it. Wire a Camera In (back camera) or a filmed clip into Picture in; wire Camera into the 3D Object; merge the object over this node\'s Picture output.',
   keywords: ['ar', 'augmented reality', 'marker', 'fiducial', 'aruco', 'anchor', 'grounded', 'pose', 'tracking', 'camera', '3d', 'phone', 'walk', 'room', 'table', 'print', 'qr', 'match move', 'camera tracking'],
   cpu: true,
   guide: {
@@ -175,7 +176,7 @@ export default defineNode({
     seeAlso: ['world-ar', 'region-overlay'],
   },
   inputs: {
-    image: { type: 'image', required: true, lazy: true, label: 'Picture in' },
+    image: { type: 'image', required: true, lazy: true, freshLive: true, label: 'Picture in' },
     sticker: { type: 'image', label: 'Flat picture' },
   },
   outputs: {
@@ -248,6 +249,7 @@ export default defineNode({
     cover: { type: 'bool', default: false, label: 'Cover the marker', hint: 'Paints the black square over with the paper around it on the Picture output, so it does not show under the object. Needs the white margin around the marker to be in view.', group: 'Picture' },
     stickerSize: { type: 'number', default: 1, min: 0.1, max: 20, step: 0.05, label: 'Flat picture size', hint: 'Width of the Flat picture lying on the marker, in marker widths. 1 = exactly over the black square; 1.4 also covers the white margin.', group: 'Picture' },
     printSize: { type: 'number', default: 10, min: 1, max: 200, step: 0.5, label: 'Marker width cm', hint: 'The real width of the black square. Only used for the Distance output (centimetres from the camera to the marker).', group: 'Picture' },
+    holdPicture: HOLD_PARAM,
   },
   summary: (p) => `${p.marker === 'any' ? 'any marker' : `marker ${p.marker}`} · ${p.fov}°`,
   process: {
@@ -325,18 +327,18 @@ export default defineNode({
       // Live playback looks for the marker in the previous finished frame (one job at a time, the frame never waits for the card);
       // exports and scrubbing look at this frame's own picture. The smoothing below carries the pose on to this frame.
       const analysis = Number(p.analysis);
-      const found = await sightingTracker.run(ctx.path, {
+      const found = await runHeld(ctx, p.holdPicture, sightingTracker, ctx.path, img, (pic) => ({
         timeMs: ctx.time.seconds * 1000,
         exact: ctx.quality === 'final',
-        signature: `${analysis}|${id}|${ctx.inputSignature('image')}`,
+        signature: `${analysis}|${id}|${ctx.inputSignature('image', { ignoreLiveTick: true })}`,
         job: async () => {
-          const small = greyCopy(ctx.gpu, img!, analysis);
+          const small = greyCopy(ctx.gpu, pic!, analysis);
           const readback = ctx.gpu.read(small, false);
           const data = await readback;
           const out = { s: sightingOf(greyFromRgba(data, small.width, small.height, true), small.width, small.height, id) };
           return out;
         },
-      });
+      }));
       sighting = found.s;
       // the memory is trusted only when this frame follows the remembered one (see the note at the top)
       const key = `${ctx.nodeId}|${ctx.quality}`;

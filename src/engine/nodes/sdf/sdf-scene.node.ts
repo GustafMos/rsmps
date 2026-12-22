@@ -3,7 +3,7 @@ import { SDF_SCENE_EXTRA_INPUTS } from '../../lib/sdf-scene-params';
 
 /**
  * SDF Scene: the place where SDF modelling happens. Adding it from the menu creates a GROUP (`sdfScene: true`, see src/engine/sdf-scene-group.ts)
- * with a Scene Output and one Sphere inside; double-click it to open it, and add SDF Shape, Combine, Move and Modify nodes in there. These
+ * with a SDF Render and one Sphere inside; double-click it to open it, and add SDF Shape, Combine, Move and Modify nodes in there. These
  * nodes cannot be added anywhere else. The scene draws what is inside (`image`, `depth`) and gives the whole scene as an `sdf` that can be wired into
  * another SDF Scene and combined there.
  *

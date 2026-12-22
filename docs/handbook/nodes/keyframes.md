@@ -9,6 +9,7 @@ Draw an animation as a curve with keyframes: steps, straight lines, smooth splin
 1. It already works on its own. To feed it, wire a number into Position (0..1).
 2. Change Curve, Curve 2 and Curve 3 in the panel until it does what you want.
 3. Its outputs are Number, Number 2, Number 3, Number 4, Number 5, Number 6, Number 7 and Number 8: wire the ones you need into the nodes that use them.
+4. Right-click it (or tap More) and choose "Split into one node per setting" to give each curve its own node. Select several Keyframes nodes and choose "Merge keyframes" to join them again. Nothing changes in the picture.
 
 ## In more detail
 
@@ -25,7 +26,7 @@ Draw an animation as a curve with keyframes: steps, straight lines, smooth splin
 - **Curve 7**: A curve you draw over the length of the loop.
 - **Curve 8**: A curve you draw over the length of the loop.
 - **Curve count** _(advanced)_: The Key button adds one curve (and one Number output) for each setting it animates here. Starts at 1. Goes from 1 to 8, whole numbers only.
-- **Repeats per loop**: Plays the whole curve this many times in one project loop (whole numbers only). For a slower motion, put it in a Repeat node with a longer loop. Starts at 1 cycles per loop. Goes from 1 to 256, whole numbers only.
+- **Repeats**: How many times the whole curve plays: in one project loop (whole numbers), or per second (any fraction, so it can be slower than the loop). Starts at 1 cycles per loop, or per second (the unit button). Goes from 1 to 256, whole numbers only.
 - **Multiply**: Starts at 1. At least -1000000.
 - **Add**: Starts at 0. At least -1000000.
 - **At the end**: Choices: Follow project; Always loop; Never. Starts as Follow project.

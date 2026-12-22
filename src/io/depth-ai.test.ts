@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DEPTH_ANYTHING_V2_SMALL_ID, modelEntry } from './model-catalogue';
 import { MemoryModelBackend, ModelStore } from './models';
+import { createOnDevice, keptDevice } from './ort-load';
 import { createDepthAiRuntime, isDeviceLost, type OrtLike, type OrtSessionLike } from './depth-ai';
 
 /** A fake onnxruntime-web: records providers, returns a ramp as "depth", can fail on WebGPU or lose the device. */
@@ -143,5 +144,146 @@ describe('depth runtime', () => {
     expect(isDeviceLost(new Error('Device is lost'))).toBe(true);
     expect(isDeviceLost(new Error('GPUDevice was destroyed'))).toBe(true);
     expect(isDeviceLost(new Error('out of memory'))).toBe(false);
+  });
+});
+
+describe('depth runtime on the app graphics device', () => {
+  const dev = (name: string) => ({ name }) as unknown as GPUDevice;
+  /** A shared fake runtime plus private ones whose default device is whatever `onDevice` hands them. */
+  async function shared(o: { ownFails?: boolean; runFails?: boolean; wrongDevice?: boolean } = {}) {
+    const entry = modelEntry(DEPTH_ANYTHING_V2_SMALL_ID)!;
+    const backend = new MemoryModelBackend();
+    await backend.put(entry.id, new Blob([new Uint8Array(entry.bytes)]));
+    const store = new ModelStore({ fetch: vi.fn() as unknown as typeof fetch, backend });
+    const main = fakeOrt();
+    const app = { device: dev('a') };
+    const own: { given: GPUDevice | null; log: ReturnType<typeof fakeOrt>['log']; options: Record<string, unknown>[] }[] = [];
+    const rt = createDepthAiRuntime({
+      store,
+      loadOrt: async () => main.ort,
+      hasWebGpu: async () => true,
+      idleMs: 0,
+      device: () => app.device,
+      loadOwnOrt: async () => {
+        const f = fakeOrt();
+        const copy = { given: null as GPUDevice | null, log: f.log, options: [] as Record<string, unknown>[] };
+        own.push(copy);
+        const create = f.ort.InferenceSession.create;
+        f.ort.InferenceSession.create = async (m, options) => {
+          if (o.ownFails) throw new Error('requires f16');
+          copy.options.push(options);
+          const session = await create(m, options);
+          const run = session.run;
+          session.run = async (feeds) => {
+            const t = feeds.pixel_values as { gpu?: boolean; dims: number[] };
+            if (o.runFails) throw new Error('shader failed');
+            if (!t.gpu) return run(feeds);
+            const [, , h, w] = t.dims;
+            return { predicted_depth: { dims: [1, h, w], type: 'float32', gpuBuffer: {} as GPUBuffer, getData: async () => new Float32Array(w * h), dispose: () => undefined } };
+          };
+          return session;
+        };
+        f.ort.Tensor.fromGpuBuffer = (_b, x) => ({ gpu: true, dims: x.dims });
+        (f.ort.env as { webgpu?: unknown }).webgpu = {
+          get device() {
+            return Promise.resolve(o.wrongDevice ? dev('other') : keptDevice(copy.given!));
+          },
+        };
+        return f.ort;
+      },
+      onDevice: async (device, create) => {
+        own[own.length - 1].given = device;
+        return create();
+      },
+    });
+    return { rt, app, own, main };
+  }
+  const input = {} as GPUBuffer;
+
+  it('runs GPU buffers on a private runtime put on the app device, and ordinary pictures too', async () => {
+    const a = await shared();
+    const e = await a.rt.open();
+    const out = await e.inferGpu!(a.app.device, input, 28, 14);
+    expect([out?.width, out?.height, out?.type]).toEqual([28, 14, 'float32']);
+    expect(a.own[0].options[0].preferredOutputLocation).toBe('gpu-buffer');
+    await e.infer(rgba(28, 14), 28, 14, 28);
+    expect(a.own[0].log.runs).toBe(1);
+    expect(a.main.log.created).toEqual([]);
+    expect(await e.inferGpu!(dev('not the app'), input, 28, 14)).toBeNull();
+  });
+
+  it('starts again with a new runtime when the app device is replaced, and releases the old session', async () => {
+    const a = await shared();
+    const e = await a.rt.open();
+    const first = a.app.device;
+    a.app.device = dev('b');
+    expect(await e.inferGpu!(first, input, 28, 14)).toBeNull();
+    expect(a.own[0].log.released).toBe(1);
+    expect(a.own.length).toBe(2);
+    expect(a.own[1].given).toBe(a.app.device);
+    expect(await (await a.rt.open()).inferGpu!(a.app.device, input, 28, 14)).not.toBeNull();
+  });
+
+  it('falls back to the runtime own device when the app device cannot be used', async () => {
+    for (const o of [{ ownFails: true }, { wrongDevice: true }]) {
+      const a = await shared(o);
+      const e = await a.rt.open();
+      expect(e.provider).toBe('webgpu');
+      expect(e.inferGpu).toBeUndefined();
+      expect(a.main.log.created).toEqual(['webgpu']);
+    }
+  });
+
+  it('gives null and moves to its own device when a run on the app device fails', async () => {
+    const a = await shared({ runFails: true });
+    const e = await a.rt.open();
+    expect(await e.inferGpu!(a.app.device, input, 28, 14)).toBeNull();
+    expect((await a.rt.open()).inferGpu).toBeUndefined();
+    await e.infer(rgba(28, 14), 28, 14, 28);
+    expect(a.main.log.created).toEqual(['webgpu']);
+  });
+});
+
+describe('createOnDevice', () => {
+  it('answers the runtime request for a device once, leaves the app requests alone and puts the method back', async () => {
+    const mine = { mine: true } as unknown as GPUDevice;
+    const other = {} as GPUDevice;
+    const original = async () => other;
+    const proto = { requestDevice: original as (d?: GPUDeviceDescriptor) => Promise<GPUDevice> };
+    const got = await createOnDevice(
+      mine,
+      async () => [await proto.requestDevice({ requiredFeatures: [] }), await proto.requestDevice({ requiredLimits: { maxComputeWorkgroupsPerDimension: 1 } }), await proto.requestDevice({ requiredLimits: { maxComputeWorkgroupsPerDimension: 1 } })],
+      proto,
+    );
+    expect(got[0]).toBe(other);
+    expect(got[1]).toBe(keptDevice(mine));
+    expect(got[2]).toBe(other);
+    expect(proto.requestDevice).toBe(original);
+    // the app asking again (a replaced device) while a session is being made: same limits, its own label, left alone
+    const app = await createOnDevice(mine, () => proto.requestDevice({ label: 'rsmps', requiredLimits: { maxComputeWorkgroupsPerDimension: 1 } }), proto);
+    expect(app).toBe(other);
+    await expect(createOnDevice(mine, async () => Promise.reject(new Error('no')), proto)).rejects.toThrow('no');
+    expect(proto.requestDevice).toBe(original);
+  });
+});
+
+describe('keptDevice', () => {
+  it('passes everything through but cannot destroy the app device or replace its error handler', () => {
+    let destroyed = 0;
+    const real = {
+      label: 'app',
+      onuncapturederror: null as unknown,
+      destroy: () => void destroyed++,
+      createBuffer(this: { label: string }) {
+        return this.label;
+      },
+    };
+    const stand = keptDevice(real as unknown as GPUDevice) as unknown as typeof real;
+    stand.destroy();
+    stand.onuncapturederror = () => undefined;
+    expect(destroyed).toBe(0);
+    expect(real.onuncapturederror).toBeNull();
+    expect(stand.createBuffer()).toBe('app');
+    expect(keptDevice(real as unknown as GPUDevice)).toBe(stand);
   });
 });

@@ -1,4 +1,5 @@
 import { defineNode } from '../../define';
+import { depthFor } from '../../lib/layers';
 
 const SIDES: Record<string, number> = { circle: 0, hexagon: 6, octagon: 8 };
 const QUALITY: Record<string, number> = { draft: 64, normal: 160, high: 288 };
@@ -7,7 +8,7 @@ const WORK_RADIUS = 4;
 
 export default defineNode({
   id: 'lens-blur',
-  title: 'Lens Blur',
+  title: 'Defocus',
   category: 'filter',
   description:
     'Out-of-focus blur with a real camera look: the blur is a disc or polygon (bokeh), bright lights bloom into visible discs, and an optional depth map keeps the in-focus band sharp.',
@@ -15,8 +16,8 @@ export default defineNode({
     does: 'Out-of-focus blur with a real camera look: the blur is a disc or polygon (bokeh), bright lights bloom into visible discs, and an optional depth map keeps the in-focus band sharp.',
     steps: [
       'Wire a picture into Image.',
-      'You can also wire a picture into Depth and a mask into Mask (optional).',
-      'Change Blur size, Aperture shape and Blade rotation in the panel until it looks right. Blur size: Radius of the out-of-focus disc.',
+      'You can also wire a picture into Depth and a mask into Mask (optional). A picture that carries a Depth layer (Attach Layer) is used without wiring Depth.',
+      'Change Max blur, Bokeh shape and Iris rotation in the panel until it looks right. Max blur: Radius of the out-of-focus disc.',
       'Use the Image output: wire it into the next effect, or into Output to see the result.',
     ],
     needs: [
@@ -24,7 +25,7 @@ export default defineNode({
     ],
     seeAlso: ['blur', 'directional-blur', 'displace-map'],
   },
-  keywords: ['bokeh', 'defocus', 'out of focus', 'depth of field', 'dof', 'camera', 'aperture', 'iris', 'tilt shift'],
+  keywords: ['bokeh', 'defocus', 'out of focus', 'depth of field', 'dof', 'camera', 'aperture', 'iris', 'tilt shift', 'Lens Blur'],
   inputs: {
     image: { type: 'image', required: true, label: 'Image' },
     depth: { type: 'image', label: 'Depth (optional)' },
@@ -32,11 +33,11 @@ export default defineNode({
   outputs: { image: { type: 'image', label: 'Image' } },
   maskable: true,
   params: {
-    radius: { type: 'number', default: 14, min: 0, max: 300, softMax: 80, step: 0.5, unit: 'px', label: 'Blur size', hint: 'Radius of the out-of-focus disc.' },
+    radius: { type: 'number', default: 14, min: 0, max: 300, softMax: 80, step: 0.5, unit: 'px', label: 'Max blur', aka: ['Blur size'], hint: 'Radius of the out-of-focus disc.' },
     shape: {
       type: 'enum',
       default: 'circle',
-      label: 'Aperture shape',
+      label: 'Bokeh shape',
       group: 'Aperture',
       options: [
         { value: 'circle', label: 'Circle' },
@@ -44,9 +45,9 @@ export default defineNode({
         { value: 'octagon', label: 'Octagon' },
       ],
     },
-    rotation: { type: 'number', default: 0, min: -180, max: 180, step: 1, unit: 'deg', label: 'Blade rotation', group: 'Aperture', visibleIf: (p) => p.shape !== 'circle' },
-    highlightThreshold: { type: 'number', default: 0.75, min: 0, max: 1, step: 0.01, label: 'Highlight cutoff', group: 'Highlights', hint: 'Areas brighter than this bloom into bokeh discs.' },
-    highlightGain: { type: 'number', default: 4, min: 0, max: 12, softMax: 8, step: 0.1, label: 'Highlight boost', group: 'Highlights', hint: '0 = plain even blur.' },
+    rotation: { type: 'number', default: 0, min: -180, max: 180, step: 1, unit: 'deg', label: 'Iris rotation', aka: ['Blade rotation'], group: 'Aperture', visibleIf: (p) => p.shape !== 'circle' },
+    highlightThreshold: { type: 'number', default: 0.75, min: 0, max: 1, step: 0.01, label: 'Threshold', aka: ['Highlight cutoff'], group: 'Highlights', hint: 'Areas brighter than this bloom into bokeh discs.' },
+    highlightGain: { type: 'number', default: 4, min: 0, max: 12, softMax: 8, step: 0.1, label: 'Highlight gain', aka: ['Highlight boost'], group: 'Highlights', hint: '0 = plain even blur.' },
     quality: {
       type: 'enum',
       default: 'normal',
@@ -58,18 +59,19 @@ export default defineNode({
         { value: 'high', label: 'High' },
       ],
     },
-    focus: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Focus depth', group: 'Depth map', hint: 'Depth value (0..1) that stays sharp. Only used when a depth image is wired.' },
-    range: { type: 'number', default: 0.1, min: 0, max: 0.95, step: 0.01, label: 'In-focus range', group: 'Depth map', hint: 'Depth band around the focus that stays fully sharp.' },
+    focus: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Focal distance', aka: ['Focus depth'], group: 'Depth map', hint: 'Depth value (0..1) that stays sharp. Only used when a depth image is wired.' },
+    range: { type: 'number', default: 0.1, min: 0, max: 0.95, step: 0.01, label: 'Depth of field', aka: ['In-focus range'], group: 'Depth map', hint: 'Depth band around the focus that stays fully sharp.' },
   },
   heavy: {
     best: () => ({ quality: 'high' }),
-    liveWarning: (p) => (p.quality === 'high' ? 'High quality Lens Blur may stutter live. Pick Normal or Draft.' : null),
+    liveWarning: (p) => (p.quality === 'high' ? 'High quality Defocus may stutter live. Pick Normal or Draft.' : null),
   },
   summary: (p) => `${p.radius} px ${p.shape}`,
   render(ctx) {
     const p = ctx.params;
     const src = ctx.in.image;
-    const depth = ctx.in.depth;
+    const depth = depthFor(ctx.in.depth, src);
+    if (depth && !ctx.in.depth) ctx.note("Using the picture's Depth layer");
     if (p.radius < 0.5) return { image: src };
     const gpu = ctx.gpu;
 

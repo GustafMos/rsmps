@@ -77,6 +77,11 @@ export interface LoopCheckOptions {
   quality?: 'preview' | 'final';
   /** Extra project settings (loop is always on). */
   project?: Partial<ProjectSettings>;
+  /**
+   * Run with the project twice as long as the master loop: `loopLength` = N frames, `duration` = 2N frames. The loop must still close at N
+   * and the second half must equal the first (`halfDiff`: frame N + k against frame k, mean absolute difference).
+   */
+  halfLoop?: boolean;
 }
 
 export interface LoopReport {
@@ -99,6 +104,8 @@ export interface LoopReport {
   steps: number[];
   /** With `exact`: largest absolute difference between frame N (and N + k) and frame 0 (and k). 0 = periodic bit for bit. */
   exactDiff?: number;
+  /** Half-loop run only: difference between frame N + k (second half of the project) and frame k. 0 = the second half equals the first. */
+  halfDiff?: number;
   /** One line for assertion messages. */
   text: string;
 }
@@ -220,6 +227,9 @@ export async function harness(extraDefs: AnyNodeDef[] = [], host: Host = nullHos
       const r = await engine.evaluate({ graph, node: added.node.id, port, seconds: opts.seconds, item: opts.item, itemCount: opts.itemCount, proxy: opts.proxy, quality: opts.quality });
       const err = r.errors.get(added.node.id);
       if (err) throw new Error(`${type}: ${err}`);
+      // The next port's evaluation may recycle this picture's texture (a node keeps only its newest few results): keep what is handed back.
+      const tex = (r.value as { texture?: GPUTexture } | null)?.texture;
+      if (tex) gpu.retain(tex);
       outputs[port] = r.value;
     }
     return outputs;
@@ -284,7 +294,7 @@ export async function harness(extraDefs: AnyNodeDef[] = [], host: Host = nullHos
       const frames = Math.max(2, Math.round(opts.frames ?? 20));
       const fps = opts.fps ?? 10;
       const sz = typeof opts.size === 'number' ? { width: opts.size, height: opts.size } : (opts.size ?? { width: 64, height: 64 });
-      const project = { fps, duration: frames / fps, loop: true, ...sz, referenceSide: Math.min(sz.width, sz.height), ...opts.project };
+      const project = { fps, duration: (opts.halfLoop ? 2 * frames : frames) / fps, ...(opts.halfLoop ? { loopLength: frames / fps } : {}), loop: true, ...sz, referenceSide: Math.min(sz.width, sz.height), ...opts.project };
       type Shot = Uint8ClampedArray | Float32Array | number;
       let key = opts.port ?? '';
       const grab = async (f: number): Promise<Shot> => {
@@ -337,9 +347,14 @@ export async function harness(extraDefs: AnyNodeDef[] = [], host: Host = nullHos
         const k = Math.max(1, Math.floor(frames / 3));
         exactDiff = Math.max(maxDist(await grab(frames), shots[0]), maxDist(await grab(frames + k), shots[k]));
       }
+      let halfDiff: number | undefined;
+      if (opts.halfLoop) {
+        const k = Math.max(1, Math.floor(frames / 3));
+        halfDiff = dist(await grab(frames + k), shots[k]);
+      }
       const r4 = (n: number) => Math.round(n * 1e4) / 1e4;
-      const text = `${type} ${frames}f: wrap ${r4(wrap)} (${frames - 1}->0) vs ordinary median ${r4(typical)} max ${r4(max)} => seam ${r4(seam)}; worst step ${worst.from}->${worst.to} = ${r4(worst.diff)}${worst.wrap ? ' (THE WRAP)' : ''}; motion ${r4(motion)}${exactDiff === undefined ? '' : `; exact diff ${r4(exactDiff)}`}`;
-      return { frames, wrap, typical, mean, max, seam, motion, worst, steps, exactDiff, text };
+      const text = `${type} ${frames}f: wrap ${r4(wrap)} (${frames - 1}->0) vs ordinary median ${r4(typical)} max ${r4(max)} => seam ${r4(seam)}; worst step ${worst.from}->${worst.to} = ${r4(worst.diff)}${worst.wrap ? ' (THE WRAP)' : ''}; motion ${r4(motion)}${exactDiff === undefined ? '' : `; exact diff ${r4(exactDiff)}`}${halfDiff === undefined ? '' : `; half diff ${r4(halfDiff)}`}`;
+      return { frames, wrap, typical, mean, max, seam, motion, worst, steps, exactDiff, halfDiff, text };
     },
   };
 }

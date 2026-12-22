@@ -1,7 +1,7 @@
 /**
  * "React to sound": wire a number setting to the music in one step.
  * Pure graph edits (built with the helpers in engine/graph.ts); the UI commits the result through the editor's `edit`, so the whole
- * thing is ONE undo step. The patch is: [sound source] -> Beat Detect -> Remap Range -> [the setting].
+ * thing is ONE undo step. The patch is: [sound source] -> Beat Detector -> Remap -> [the setting].
  * The Remap's "To min" is the setting's value when the sound is silent (the current value, so the look does not jump) and "To max"
  * is how far it goes at full strength.
  */
@@ -108,7 +108,7 @@ export interface ReactResult {
   remap: string;
 }
 
-/** Remove a reaction (and the Beat Detect it created, when nothing else uses it); the setting goes back to its base value. */
+/** Remove a reaction (and the Beat Detector it created, when nothing else uses it); the setting goes back to its base value. */
 export function stopReacting(graph: GraphDoc, registry: Registry, nodeId: string, param: string): GraphDoc {
   const r = reactionOf(graph, nodeId, param);
   if (!r) return graph;
@@ -132,7 +132,7 @@ export function reactPatch(graph: GraphDoc, registry: Registry, o: ReactOptions)
   const swing = defaultSwing(pdef, t.params[o.param] ?? pdef.default)!;
   const base = o.base ?? swing.base;
   const top = o.top ?? swing.top;
-  // reuse a Beat Detect that already listens to this source
+  // reuse a Beat Detector that already listens to this source
   let beat = g.nodes.find((n) => n.type === 'beat-detect' && g.edges.some((e) => e.to.node === n.id && e.to.port === 'audio' && e.from.node === o.source.node && e.from.port === o.source.port));
   if (!beat) {
     const made = addNode(g, registry, 'beat-detect', { x: t.x - 560, y: t.y }, {});

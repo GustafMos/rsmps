@@ -1,4 +1,4 @@
-# Transpose
+# MIDI Transpose
 
 _Synth & MIDI_
 
@@ -32,5 +32,5 @@ Shifts notes up or down, and can snap them to a musical scale.
 ## Connect next
 
 - [Audio to MIDI](audio-to-midi.md)
-- [Keyboard](midi-keyboard.md)
+- [MIDI Keyboard](midi-keyboard.md)
 - [Sampler](sampler.md)

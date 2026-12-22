@@ -6,7 +6,7 @@ import { gaussianBlur } from '../filter/blur.node';
  * What the size of the film and the machine it runs through do to the picture: softness and grain (a smaller frame is
  * enlarged more, so both are larger), gate weave (the frame never sits in exactly the same place twice), flicker, dust,
  * scratches, vignetting and the rounded edge of the gate. All sizes are a share of the picture width, so a look is the
- * same at every resolution. Colour and contrast are Film Stock's job, the glow around lights is Halation's.
+ * same at every resolution. Colour and contrast are Film Emulation's job, the glow around lights is Halation's.
  */
 export interface GaugeLook {
   label: string;
@@ -58,7 +58,7 @@ export default defineNode({
   id: 'film-gauge',
   title: 'Film Gauge',
   category: 'stylize',
-  description: 'The feel of a film format and its projector: Super 8, 16mm, Super 16, 35mm or 65mm. Softness, grain, gate weave, flicker, dust, scratches, dark corners and the rounded edge of the gate. Use it after Film Stock and Halation for a full film look.',
+  description: 'The feel of a film format and its projector: Super 8, 16mm, Super 16, 35mm or 65mm. Softness, grain, gate weave, flicker, dust, scratches, dark corners and the rounded edge of the gate. Use it after Film Emulation and Halation for a full film look.',
   guide: {
     does: 'The feel of a film format and its projector: Super 8, 16mm, Super 16, 35mm or 65mm. Softness, grain, gate weave, flicker, dust, scratches, dark corners and the rounded edge of the gate.',
     steps: [
@@ -90,7 +90,7 @@ export default defineNode({
     gate: { advanced: true, type: 'bool', default: true, label: 'Gate edge', visibleIf: custom, hint: 'The soft, rounded black edge of the camera gate.' },
     ownWeave: { advanced: true, type: 'bool', default: true, label: 'Gate weave', hint: 'Turn off when a Gate Weave node follows: that one moves the film in more detail (drift, frame jumps, tilt, slips).' },
     animated: { type: 'bool', default: true, label: 'Animated', hint: 'Off: one frozen frame of film.' },
-    hold: { advanced: true, type: 'number', default: 1, min: 1, max: 6, step: 1, integer: true, label: 'Change every N', visibleIf: (p) => p.animated === true, hint: 'Grain, weave and dust change every N project frames. At 30 fps, 2 feels like film shot at 15 to 18 fps.' },
+    hold: { advanced: true, type: 'number', perFrame: 'count', perFrameKeep: [1], default: 1, min: 1, max: 6, step: 1, integer: true, label: 'Change every N', visibleIf: (p) => p.animated === true, hint: 'Grain, weave and dust change every N project frames. At 30 fps, 2 feels like film shot at 15 to 18 fps.' },
     seed: { advanced: true, type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Seed' },
   },
   summary: (p) => `${GAUGE_LOOKS[p.gauge as string]?.label ?? 'custom'}${p.strength !== 1 ? ` × ${p.strength}` : ''}`,

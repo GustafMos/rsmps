@@ -37,7 +37,7 @@ export default defineNode({
   outputs: { value: { type: 'number', label: 'Number' } },
   params: {
     rate: { type: 'number', default: 4, min: 0, max: 60, softMax: 20, step: 0.1, label: 'Bursts per second' },
-    length: { type: 'number', default: 3, min: 1, max: 30, step: 1, integer: true, label: 'Length', hint: 'How many frames each burst lasts (25 frames is about one second).' },
+    length: { type: 'number', perFrame: 'count', default: 3, min: 1, max: 30, step: 1, integer: true, label: 'Length', hint: 'How many frames each burst lasts (25 frames is about one second).' },
     burst: { type: 'number', default: 0.65, min: 0, max: 1, step: 0.01, label: 'Clustering', hint: '0 = bursts spread evenly. 1 = a few bunches with long quiet gaps.' },
     seed: { type: 'number', default: 1, min: 0, max: 99999, integer: true, label: 'Seed', hint: 'Change it for another pattern.' },
   },
@@ -46,7 +46,7 @@ export default defineNode({
     const p = ctx.params;
     if (p.rate <= 0) return { value: 0 };
     const fps = ctx.time.fps;
-    const total = Math.max(1, Math.round(ctx.time.duration * fps));
+    const total = Math.max(1, Math.round(ctx.time.loopSeconds * fps));
     const tp: GlitchTimelineParams = { seed: p.seed, rate: p.rate, burst: p.burst, hold: 1, calm: 1, intensity: 1, kinds: [], fps };
     const frame = Math.floor(ctx.time.phase * total + 1e-6) % total;
     return { value: burstAt(frame, total, tp, p.length) ? 1 : 0 };

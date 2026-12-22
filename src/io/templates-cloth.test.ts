@@ -37,4 +37,8 @@ describe('cloth templates', () => {
     expect(g.nodes.find((n) => n.id === 'cape')?.params.wind).toBeGreaterThan(0);
     expect(g.project.loop).toBe(false);
   });
+
+  it('Neural cloth flag: not listed while Neural cloth is switched off', () => {
+    expect(TEMPLATES.find((x) => x.id === 'neural-cloth-flag')).toBeUndefined();
+  });
 });

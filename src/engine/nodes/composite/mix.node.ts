@@ -11,7 +11,7 @@ export default defineNode({
     steps: [
       'Wire a picture into A.',
       'You can also wire a picture into B (optional).',
-      'Change Factor in the panel until it looks right. Factor: 0 = only A, 1 = only B. Wire a number (e.g. Animate) to fade over time.',
+      'Change Factor in the panel until it looks right. Factor: 0 = only A, 1 = only B. Wire a number (e.g. LFO) to fade over time.',
       'Use the Image output: wire it into the next effect, or into Output to see the result.',
     ],
     needs: [
@@ -26,7 +26,7 @@ export default defineNode({
   },
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {
-    factor: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Factor', hint: '0 = only A, 1 = only B. Wire a number (e.g. Animate) to fade over time.' },
+    factor: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Mix', aka: ['Factor'], hint: '0 = only A, 1 = only B. Wire a number (e.g. Animate) to fade over time.' },
   },
   summary: (p) => `${Math.round((1 - p.factor) * 100)}% A · ${Math.round(p.factor * 100)}% B`,
   render(ctx) {

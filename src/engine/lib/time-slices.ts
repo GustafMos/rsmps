@@ -14,10 +14,10 @@ import { mod } from './util-time';
 export const SLICE_GROUP = 8;
 
 export interface SliceCtx {
-  time: { seconds: number; fps: number; duration: number; loop: boolean };
+  time: { seconds: number; fps: number; duration: number; loopSeconds?: number; loop: boolean };
   in: Record<string, unknown>;
   inputVaries(input: never): boolean;
-  pull(input: never, at: { seconds: number }): Promise<unknown>;
+  pull(input: never, at: { seconds: number; liveBy?: string }): Promise<unknown>;
 }
 
 const isImage = (v: unknown): v is ImageValue => !!v && typeof v === 'object' && 'texture' in (v as object);
@@ -26,11 +26,11 @@ const isImage = (v: unknown): v is ImageValue => !!v && typeof v === 'object' &&
  * The input at `current frame + offsets[i]` frames for each i. Same-sized images only (a slice of another size falls back to the
  * current frame). A static input returns the current picture for every slice without reading the clock, so the node stays static.
  */
-export async function pullSliceFrames(ctx: SliceCtx, input: string, offsets: number[]): Promise<ImageValue[]> {
+export async function pullSliceFrames(ctx: SliceCtx, input: string, offsets: number[], liveBy?: string): Promise<ImageValue[]> {
   const cur = ctx.in[input] as ImageValue;
   if (!ctx.inputVaries(input as never)) return offsets.map(() => cur);
   const t = ctx.time;
-  const total = Math.max(1, Math.round(t.duration * t.fps));
+  const total = Math.max(1, Math.round((t.loopSeconds ?? t.duration) * t.fps));
   const curFrame = Math.max(0, Math.round(t.seconds * t.fps));
   const norm = (f: number) => (t.loop ? mod(f, total) : Math.max(0, f));
   const got = new Map<number, ImageValue>([[norm(curFrame), cur]]);
@@ -39,7 +39,7 @@ export async function pullSliceFrames(ctx: SliceCtx, input: string, offsets: num
     const f = norm(curFrame + off);
     let img = got.get(f);
     if (!img) {
-      const v = await ctx.pull(input as never, { seconds: f / t.fps });
+      const v = await ctx.pull(input as never, { seconds: f / t.fps, liveBy });
       img = isImage(v) && v.width === cur.width && v.height === cur.height ? v : cur;
       got.set(f, img);
     }
@@ -84,7 +84,7 @@ export function blendSlices(gpu: NodeGpu, slices: ImageValue[], o: BlendSlicesOp
     const next: ImageValue = gpu.pass({
       label: o.label ?? 'time-slices',
       size: slices[0],
-      format: last ? 'rgba8unorm' : 'rgba16float',
+      format: last ? undefined : 'rgba16float', // the last pass follows the project's picture format
       textures,
       uniforms: { base, n, soft: o.soft, dir: o.dir ?? 0, reverse: !!o.reverse },
       wgsl: /* wgsl */ `

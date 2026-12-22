@@ -16,7 +16,7 @@ Finds a printed square marker in the camera picture and gives you a 3D camera th
 
 ## In more detail
 
-Anchors 3D objects in the room with a printed square marker. Print the marker (button below), lay it flat, and point the camera at it: this node finds it in the picture and outputs a 3D camera that stands exactly where your phone is, so a 3D Object wired to it stands on the marker and stays there while you walk round it. Wire a Webcam (back camera) or a filmed clip into Picture in; wire Camera into the 3D Object; merge the object over this node's Picture output.
+Anchors 3D objects in the room with a printed square marker. Print the marker (button below), lay it flat, and point the camera at it: this node finds it in the picture and outputs a 3D camera that stands exactly where your phone is, so a 3D Object wired to it stands on the marker and stays there while you walk round it. Wire a Camera In (back camera) or a filmed clip into Picture in; wire Camera into the 3D Object; merge the object over this node's Picture output.
 
 ## Settings
 
@@ -32,6 +32,7 @@ Anchors 3D objects in the room with a printed square marker. Print the marker (b
 - **Cover the marker**: Paints the black square over with the paper around it on the Picture output, so it does not show under the object. Needs the white margin around the marker to be in view. A switch, off to start with.
 - **Flat picture size**: Width of the Flat picture lying on the marker, in marker widths. 1 = exactly over the black square; 1.4 also covers the white margin. Starts at 1. Goes from 0.1 to 20.
 - **Marker width cm**: The real width of the black square. Only used for the Distance output (centimetres from the camera to the marker). Starts at 10. Goes from 1 to 200.
+- **Hold picture** _(advanced)_: On a live source the picture waits a few frames for this tracker, so its result fits the movement. Off: the picture is never late and the result trails a little. A switch, on to start with.
 
 ## Wires in
 
@@ -58,4 +59,4 @@ Anchors 3D objects in the room with a printed square marker. Print the marker (b
 
 These templates use it. Open one and press play.
 
-- **An object standing on a marker** (template): Augmented reality with a printed marker. Put a Webcam (back camera) in place of the marker picture, print the marker from Marker Camera, and walk round it.
+- **An object standing on a marker** (template): Augmented reality with a printed marker. Put a Camera In (back camera) in place of the marker picture, print the marker from Marker Camera, and walk round it.

@@ -132,7 +132,7 @@ describe('Walker node', () => {
   });
 });
 
-describe('Walker on Place the land', () => {
+describe('Walker on Terrain Placement', () => {
   async function rampTerrain(): Promise<TerrainValue> {
     const t = await H();
     const size = 256;
@@ -177,7 +177,7 @@ describe('Walker on Place the land', () => {
       expect(await feet(land, x, z, 'a')).toBeCloseTo(-1.5 + 1 + Math.min(1.6, Math.max(-0.3, h)) * 6, 1);
     }
   });
-  it('keeps the placement through edits placed after Place the land (terraces), and the Walker uses it', async () => {
+  it('keeps the placement through edits placed after Terrain Placement (terraces), and the Walker uses it', async () => {
     const t = await H();
     const ramp = await rampTerrain();
     const place = { width: 100, height: 10, moveX: 4, moveY: 0, moveZ: 2 };

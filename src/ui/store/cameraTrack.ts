@@ -1,5 +1,5 @@
 /**
- * Track Camera's buttons: "Save for Blender" (the .glb of the solved camera and points) and "Put a 3D object in this shot" (one undo step of
+ * Camera Tracker's buttons: "Save for Blender" (the .glb of the solved camera and points) and "Put a 3D object in this shot" (one undo step of
  * real wires). The maths and the writer are in engine/lib (camera-track.ts, camera-track-gltf.ts, track-setup.ts); this file only gathers the
  * stored result and the node's Adjust settings and reports in plain words.
  */

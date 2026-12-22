@@ -58,7 +58,7 @@ export function InspectorPages({ ctx, actions, settings }: { ctx: ActionCtx; act
   };
   return (
     <>
-      <div className="rs-insp__tabs" role="tablist" aria-label="Pages of this node" ref={bar} onKeyDown={onKey}>
+      <div className="rs-insp__tabs" role="tablist" aria-label="Pages of this node" data-page={page} ref={bar} onKeyDown={onKey}>
         {pages.map((p) => (
           <button key={p} role="tab" id={`insp-tab-${p}`} aria-selected={p === page} aria-controls="insp-tabpanel" tabIndex={p === page ? 0 : -1} className={`rs-insp__tab${p === page ? ' is-on' : ''}`} data-insp-tab={p} onClick={() => pickInspectorTab(p)}>
             {LABELS[p]}

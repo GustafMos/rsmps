@@ -1,5 +1,5 @@
 /**
- * Copies on Points: a copy of a 3D model on every point. Pure maths, no GPU.
+ * Copy to Points: a copy of a 3D model on every point. Pure maths, no GPU.
  *
  * The 3D Scene already draws parts that share ONE mesh object (and Material and shading) as a single instanced draw, with each part's
  * own matrix and tint riding in a buffer (see "GPU instancing" in model-render.ts). So a copy here is NOT new geometry: it is one
@@ -37,7 +37,7 @@ export interface CopyOptions {
   /** Degrees: each copy turns a random amount up to this about its direction. */
   turnSpread: number;
   seed: number;
-  /** Name of the pick (Select Points) to limit copies to, or null for every point. */
+  /** Name of the pick (Group Points) to limit copies to, or null for every point. */
   onlyPicked: string | null;
   max?: number;
 }
@@ -247,7 +247,7 @@ export function copiesOnPoints(pv: PointsValue, shapes: readonly Shape[], o: Cop
         const t = src.tint;
         tint = t?.mode === 'override' ? { mode: 'override', color: [c0, c1, c2, c3 * t.color[3]] } : t?.mode === 'tint' ? { mode: 'tint', color: [t.color[0] * c0, t.color[1] * c1, t.color[2] * c2, t.color[3] * c3] } : { mode: 'tint', color: [c0, c1, c2, c3] };
       }
-      out.push({ mesh: src.mesh, matrix: mul(copy, shape.base[k]), material: src.material, shading: src.shading, tint });
+      out.push({ name: `${src.name?.trim() || 'Copy'} ${placed + 1}`, mesh: src.mesh, matrix: mul(copy, shape.base[k]), material: src.material, shading: src.shading, tint });
     }
     placed++;
   }

@@ -5,9 +5,10 @@
  * The graph is only edited when a job FINISHES (one undo step, the result handle) or is cleared; never because something changed.
  * Every node id in this file is a FULL PATH id (`group/inner`, plain at the top level), the same id the scheduler, the engine and the viewer
  * use; a component that holds a node of the SHOWN level converts it with `ed.fullId(levelId)`. Results are written with
- * `withProcessResult`, which edits the nested node by path (one undo step), so a Track / Cache / Analyse node inside an open group works
+ * `withProcessResult`, which edits the nested node by path (one undo step), so a Tracker / Cache / Analyse node inside an open group works
  * exactly like one at the top level.
  */
+import { effectiveWorkMode } from '../../engine/lib/project-abilities';
 import { allNodePaths, defOf, hasGroups, nodeAtPath } from '../../engine/group';
 import { backgroundCandidates, processNodePaths, processOrder, withProcessResult } from '../../engine/process';
 import type { GraphDoc } from '../../engine/types';
@@ -58,7 +59,7 @@ function applyResult(app: AppCtx, project: string, nodeId: string, result: Proce
  * Run (or re-run) the process of one node. Resolves true when the result was stored and written into the node.
  * `options` go to the job (Bake: { quality }). `quiet` = no "ready" toast (batches report once themselves).
  */
-export async function runProcess(app: AppCtx, nodeId: string, opts: { options?: Record<string, unknown>; quiet?: boolean } = {}): Promise<boolean> {
+export async function runProcess(app: AppCtx, nodeId: string, opts: { options?: Record<string, unknown>; quiet?: boolean; /** no failure / cancel toast: the caller says it in its own words */ silent?: boolean } = {}): Promise<boolean> {
   const { ed, io } = app;
   const graph = ed.state.graph;
   const node = nodeAtPath(graph, nodeId);
@@ -77,8 +78,8 @@ export async function runProcess(app: AppCtx, nodeId: string, opts: { options?: 
   } catch (err) {
     if ((err as { name?: string })?.name === 'AbortError') {
       io.processes.dismiss(nodeId, project);
-      ed.toast(`${def.process.title} canceled.`, 'info');
-    } else ed.toast(`${def.process.title} failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
+      if (!opts.silent) ed.toast(`${def.process.title} canceled.`, 'info');
+    } else if (!opts.silent) ed.toast(`${def.process.title} failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
     return false;
   }
 }
@@ -112,7 +113,7 @@ export async function clearProcess(app: AppCtx, nodeId: string): Promise<void> {
 }
 
 /** The document as the engine sees it (inner nodes by path); the document itself when it has no groups or the engine cannot flatten. */
-function flatDoc(app: AppCtx, graph: GraphDoc): GraphDoc {
+export function flatDoc(app: AppCtx, graph: GraphDoc): GraphDoc {
   const engine = app.io.engine as { flatView?: (g: GraphDoc) => { graph: GraphDoc } } | undefined;
   return engine?.flatView && hasGroups(graph) ? engine.flatView(graph).graph : graph;
 }
@@ -262,7 +263,7 @@ export function installProcesses(app: AppCtx): () => void {
     const graph = ed.state.graph;
     const project = projectOf(app);
     const mine = io.processes.jobs().filter((j) => j.background && j.project === project && isActiveJob(j));
-    if (graph.project.workMode !== 'live') {
+    if (effectiveWorkMode(graph, ed.registry) !== 'live') {
       // Not a Live project (any more): what was started for it stops. Nothing starts by itself.
       for (const j of mine) {
         why.set(j.node, 'drop');

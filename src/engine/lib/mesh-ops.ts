@@ -1,7 +1,7 @@
 import type { ModelGroup, ParsedModel } from './gen-model';
 
 /**
- * Pure CPU mesh helpers for the nodes that change a real 3D Model (Smooth 3D, Lumpy 3D).
+ * Pure CPU mesh helpers for the nodes that change a real 3D Model (Smooth 3D, Noise Deform 3D).
  *
  * "Welding": a model file usually has several vertices at the same spot (one per uv seam or hard edge). Smoothing and bending must treat
  * them as ONE point or the surface cracks open, so every operation here works on welded ids (same position = same id) and then writes the

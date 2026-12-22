@@ -140,7 +140,7 @@ export function pictureSize(maxSide: number): { width: number; height: number } 
 export interface RelayChoice {
   base: string;
   /** Where the choice came from, for the inspector. */
-  from: 'node' | 'page';
+  from: 'node' | 'page' | 'builtin';
 }
 
 export function normalizeRelay(s: string): string {
@@ -149,11 +149,15 @@ export function normalizeRelay(s: string): string {
   return /^https?:\/\//i.test(t) ? t : `https://${t}`;
 }
 
-/** The relay to use: the node's own address, else this page's own origin when it answers /api/health (the dev server). null = none. There is no shared relay. */
-export function chooseRelay(opts: { param: string; origin: string; originHasRelay: boolean }): RelayChoice | null {
+/**
+ * The relay to use: the node's own address, else this page's own origin when it answers /api/health (the dev server), else the desktop
+ * app's built-in relay (`builtIn`: its loopback address; only when the person has no relay of their own remembered). null = none. There is no shared relay.
+ */
+export function chooseRelay(opts: { param: string; origin: string; originHasRelay: boolean; builtIn?: string }): RelayChoice | null {
   const own = normalizeRelay(opts.param);
   if (own) return { base: own, from: 'node' };
   if (opts.originHasRelay && opts.origin) return { base: opts.origin.replace(/\/+$/, ''), from: 'page' };
+  if (opts.builtIn) return { base: opts.builtIn, from: 'builtin' };
   return null;
 }
 
@@ -181,9 +185,12 @@ export function parseRelayAddress(input: string): { ok: true; base: string } | {
  * What a node with no room should say. 'making' = a room is being made; 'setup' = there is no relay at all, the one-time setup is needed;
  * 'make' = the node points at an address this app does not know, so nothing is contacted until the person presses "Make a new room".
  * `standIn`: does this page's own address answer as a relay (the dev server)? null = not asked yet.
+ * `builtIn`: the desktop app, whose phone link server is a relay too (no setup, no Cloudflare).
  */
-export function relayHint(opts: { param: string; remembered: string; origin: string; standIn: boolean | null }): 'making' | 'setup' | 'make' {
+export function relayHint(opts: { param: string; remembered: string; origin: string; standIn: boolean | null; builtIn?: boolean }): 'making' | 'setup' | 'make' {
   const own = normalizeRelay(opts.param);
+  // The desktop app's built-in relay needs no setup: a node with no address and no relay of the person's own just makes its room there.
+  if (!own && opts.builtIn && !opts.remembered) return 'making';
   if (!own) return opts.standIn === false ? (opts.remembered ? 'make' : 'setup') : 'making';
   return own === normalizeRelay(opts.remembered) || (opts.origin !== '' && own === opts.origin.replace(/\/+$/, '')) ? 'making' : 'make';
 }

@@ -1,31 +1,46 @@
+import { canGrade, inGradeFrame } from '../../engine/lib/grade-setup';
+import { canFollowSurface, offerTrackSurface } from '../../engine/lib/planar-setup';
+import { canPaintOutArea } from '../../engine/lib/paint-out-setup';
+import { EXPORT_LUT_LABEL, exportLut, lutChainFor } from '../store/gradeLut';
+import { gradeThisAndShow } from './gradeThis';
 import { useState, type ComponentType } from 'react';
-import type { AnyNodeDef, NodeInstance } from '../../engine/types';
+import type { AnyNodeDef, ImageValue, NodeInstance } from '../../engine/types';
 import type { Editor } from '../store/editor';
 import type { AppCtx } from '../store/context';
 import { frameGraph } from '../graph/gestures';
+import { findMeshKeying, meshNow, meshWiredFromElsewhere } from '../lib/meshKeying';
 import { SdfConvertPanel } from './SdfConvertPanel';
 import { CutPanel, MoveResultPanel } from './CutPanel';
-import { canCutWithShape, canGiveOwnLoop, canMoveResult } from '../../engine/lib/boolean-setup';
+import { canCutWithShape, canFitToLoop, canGiveOwnLoop, canMoveResult } from '../../engine/lib/boolean-setup';
 import { canPutInScene, sceneOf } from '../../engine/lib/scene-setup';
 import { canPlantTrees, scatterOf } from '../../engine/lib/environment/plant-setup';
 import { canStampIntoLand, stampIntoLandscape, stampOf } from '../../engine/lib/terrain-stamp-setup';
 import { canSetOnFire, fireOf } from '../../engine/lib/fire-setup';
+import { canAddTouchInput, touchOf } from '../../engine/lib/touch-setup';
 import { landColorsOf } from '../../engine/lib/terrain-land-colors-setup';
 import { canAddCape, capeOf } from '../../engine/lib/cape-setup';
 import { canMoveAlongPath, canAddFromPath, followOf, madeFromPath, cameraLooksAt, MOTION_PORT } from '../../engine/lib/path-setup';
 import { ragdollOf } from '../../engine/lib/ragdoll/setup';
 import { animationOf } from '../../engine/lib/anim-setup';
 import { ObjectPhysics, canShowObjectPhysics } from './ObjectPhysics';
-import { ObjectLiquid, canShowObjectLiquid } from './ObjectLiquid';
+import { ObjectLiquid, RainOnIt, canShowObjectLiquid } from './ObjectLiquid';
+import { canRainOn } from '../../engine/lib/liquid-setup';
 import { ObjectAr, canShowObjectAr } from './ObjectAr';
 import { TURN_INTO, TURN_INTO_LABEL, canTurnInto, materialOf, turnedIntoOf } from '../../engine/lib/materials-setup';
+import { canSoften, softOf } from '../../engine/lib/jelly-setup';
 import { looksLikeWebPage } from '../../engine/lib/live-source';
 import { FACING_CHOICES, canMakeNormalMap, canMaskByFacing, makeNormalMap, maskByFacing, normalMapOf } from '../../engine/lib/facing-setup';
+import { attachAsDepthLayer, attachedDepthOf, canAttachAsDepth } from '../../engine/lib/layer-setup';
 import { canLoopThroughEffect, loopEffectOf, loopThroughEffect } from '../../engine/lib/feedback-loop-setup';
+import { canCropBefore, cropBeforeBlocked, cropBeforeNode, cropFeeding } from '../../engine/lib/crop-setup';
 import { canFreezeInto3d } from '../../engine/lib/freeze-setup';
+import { canShowRoomPoints, roomPointsDrawer, showRoomAsPoints } from '../../engine/lib/room-points-setup';
 import { canSetUpFindObjects } from '../../engine/lib/find-objects-setup';
 import { KNOWN_NAMES, parseLookFor } from '../../engine/lib/find-objects-math';
+import { cacheThisShot, cacheShotLabel, canCacheShot } from '../store/cacheShot';
+import { ProjectorsSideBySide } from './ProjectorsPanel';
 import { ObjectScope, canShowObjectScope } from './ObjectScope';
+import { packActionsFor } from '../plugins/actions';
 
 /** The pages of a node's inspector. Settings is always there; the others show only when they have something for the node. */
 export type InspectorPage = 'settings' | 'add' | 'physics';
@@ -57,9 +72,47 @@ export interface InspectorAction {
 }
 
 /** The headings, in the order they appear in a page. */
-export const SECTION_ORDER = ['Text', 'Shape', 'Turn into', 'Movement', 'Camera and scene', 'Use it for', 'Land', 'Physics', 'Put in liquid'];
+export const SECTION_ORDER = ['Color', 'Smooth playback', 'Text', 'Shape', 'Turn into', 'Touch', 'Movement', 'Camera and scene', 'Use it for', 'Land', 'Physics', 'Put in liquid'];
 
 const has = (ed: Editor, type: string) => !!ed.registry.get(type);
+
+function KeyMeshPanel({ id, ed, app }: ActionCtx) {
+  const keyed = !!findMeshKeying(ed.level, id);
+  const is3d = ed.level.nodes.find((n) => n.id === id)?.type === 'mesh-warp-3d';
+  return (
+    <div className="rs-insp__sec" data-mesh-key-setup>
+      <div className="rs-caps">Animate</div>
+      <button className="rs-btn" onClick={() => {
+        const size = app.io.player.getState().imageSize;
+        const g = ed.level;
+        if (is3d) {
+          // the cage shown now is what the node drew at the play head (its hidden Handles output)
+          const st = app.io.player.getState();
+          void app.io.evaluate(ed.state.graph, ed.fullId(id), { port: 'handles', seconds: st.seconds, item: ed.state.item, proxy: 1 })
+            .then((v) => {
+              const c = (v as ImageValue | null)?.warp3d?.cage;
+              if (c && ed.keyCage(id, c) && !keyed) frameGraph(app);
+            })
+            .catch(() => ed.toast('Wire a picture or a 3D model into Mesh Warp 3D first, then key the cage.', 'info'));
+          return;
+        }
+        const made = ed.keyMesh(id, meshNow(g, id, ed.keyClock()), size ? size.height / Math.max(1, size.width) : 9 / 16);
+        if (made && !keyed) frameGraph(app);
+      }}>{is3d ? 'Keyframe Cage' : 'Keyframe Mesh'}</button>
+      <p className="rs-insp__hint">{keyed ? 'Adds a key with the shape shown now at the play-head time. Move the play-head, drag the points, and the new shape is saved as a key.' : 'Adds a Mesh Keyframes node wired into ' + (is3d ? 'Cage' : 'Mesh') + ', with the shape shown now as the first key. Then move the play-head and drag the points to warp it in time.'}</p>
+    </div>
+  );
+}
+
+function ContinueIn3d({ id, ed, app }: ActionCtx) {
+  return (
+    <div className="rs-insp__sec" data-continue-3d>
+      <div className="rs-caps">3D</div>
+      <button className="rs-btn" onClick={() => { if (ed.continueMeshWarpIn3d(id)) frameGraph(app); }}>Continue in 3D</button>
+      <p className="rs-insp__hint">Swaps in a Mesh Warp 3D with the same points, so you can pull them in depth and orbit.</p>
+    </div>
+  );
+}
 
 function Wobble({ id, ed, app }: ActionCtx) {
   return (
@@ -117,6 +170,19 @@ function FreezeInto3d({ id, node, ed, app }: ActionCtx) {
   );
 }
 
+function RoomPoints({ id, ed, app }: ActionCtx) {
+  const done = !!roomPointsDrawer(ed.level, id);
+  return (
+    <div className="rs-insp__sec" data-room-points-setup>
+      <div className="rs-caps">Room points</div>
+      <button className="rs-btn" data-room-points-button disabled={done} title={done ? 'Already set up: a Draw Points shows the room points.' : undefined} onClick={() => { ed.editLevel((g) => showRoomAsPoints(g, ed.registry, id).graph); frameGraph(app); }}>
+        {done ? 'Room shown as points' : 'Show room as points'}
+      </button>
+      <p className="rs-insp__hint">Adds a Draw Points wired to this shot's room points and camera: dots that stay stuck to the room. Press Track first.</p>
+    </div>
+  );
+}
+
 const FREEZE_NAMES = ['person', 'cup', 'bowl', 'bottle', 'chair', 'dog', 'cat', 'banana', 'apple', 'laptop', 'book', 'car'].filter((n) => KNOWN_NAMES.includes(n));
 function FindObjectsLooks({ id, node, ed, app }: ActionCtx) {
   const looking = parseLookFor(String(node.params.lookFor ?? ''));
@@ -163,8 +229,8 @@ function UseWebPage({ id, ed }: ActionCtx) {
   return (
     <div className="rs-insp__sec" data-use-webpage>
       <div className="rs-caps">This is a web page</div>
-      <button className="rs-btn rs-btn--primary" data-use-webpage-button onClick={() => ed.swapUrlForWebPage(id)}>Use a Web Page node instead</button>
-      <p className="rs-insp__hint">This address is a web page (an overlay or alert), not a picture or video. This turns the node into a Web Page node with the same address, and keeps what its Image is wired to. Works in the desktop app.</p>
+      <button className="rs-btn rs-btn--primary" data-use-webpage-button onClick={() => ed.swapUrlForWebPage(id)}>Use a Browser Source node instead</button>
+      <p className="rs-insp__hint">This address is a web page (an overlay or alert), not a picture or video. This turns the node into a Browser Source node with the same address, and keeps what its Image is wired to. Works in the desktop app.</p>
     </div>
   );
 }
@@ -181,6 +247,78 @@ function OwnLoop({ id, ed }: ActionCtx) {
         Give it its own loop
       </button>
       <p className="rs-insp__hint">Adds a Repeat after this, so it loops at its own length and speed instead of the project's.</p>
+    </div>
+  );
+}
+
+function FitToLoop({ id, ed }: ActionCtx) {
+  return (
+    <div className="rs-insp__sec" data-fit-to-loop-panel>
+      <div className="rs-caps">Fit to the loop</div>
+      <button className="rs-btn" data-fit-to-loop title="Adds a Loop Sync node after this video, wired for you." onClick={() => ed.fitToLoop(id)}>
+        Fit to the loop
+      </button>
+      <p className="rs-insp__hint">Adds a Loop Sync after the video, so it plays exactly once per project loop and starts again exactly when the loop does. Its clip length is filled in from the video.</p>
+    </div>
+  );
+}
+
+function FollowSurface({ id, ed, app }: ActionCtx) {
+  return (
+    <div className="rs-insp__sec" data-follow-surface-panel>
+      <div className="rs-caps">Surface</div>
+      <button className="rs-btn" data-follow-surface title="Tracks a surface in the video and makes this mask move with it." onClick={() => { if (ed.followSurface(id)) frameGraph(app); }}>
+        Follow a surface
+      </button>
+      <p className="rs-insp__hint">Makes the mask stick to a screen, wall or sign in a video. Select the video together with the mask if there is more than one.</p>
+    </div>
+  );
+}
+
+function PaintOutArea({ id, ed, app }: ActionCtx) {
+  return (
+    <div className="rs-insp__sec" data-paint-out-panel>
+      <div className="rs-caps">Remove</div>
+      <button className="rs-btn" data-paint-out-area title="Adds Paint Out on the video, with this mask." onClick={() => { if (ed.paintOutArea(id)) frameGraph(app); }}>
+        Paint out this area
+      </button>
+      <p className="rs-insp__hint">Removes what is under the mask from a video, using what other frames show there. Select the video together with the mask if there is more than one.</p>
+    </div>
+  );
+}
+
+function TrackSurface({ id, ed, app }: ActionCtx) {
+  return (
+    <div className="rs-insp__sec" data-track-surface-panel>
+      <div className="rs-caps">Surface</div>
+      <button className="rs-btn" data-track-surface title="Adds Planar Track after this picture." onClick={() => { if (ed.trackSurface(id)) frameGraph(app); }}>
+        Track a surface
+      </button>
+      <p className="rs-insp__hint">Follows a screen, wall or sign in this video, so a picture or a mask can stick to it.</p>
+    </div>
+  );
+}
+
+function GradeThis({ id, ed, app }: ActionCtx) {
+  return (
+    <div className="rs-insp__sec" data-grade-this-panel>
+      <div className="rs-caps">Grade</div>
+      <button className="rs-btn" data-grade-this title="Adds white balance, exposure, color wheels and curves after this, wired for you." onClick={() => gradeThisAndShow(ed, app, id)}>
+        Add grade
+      </button>
+      <p className="rs-insp__hint">Adds White Balance, Exposure, Color Wheels and Curves after this, in one frame called Grade. The picture stays the same until you move something.</p>
+    </div>
+  );
+}
+
+function ExportLut({ id, app }: ActionCtx) {
+  return (
+    <div className="rs-insp__sec" data-export-lut-panel>
+      <div className="rs-caps">Grade</div>
+      <button className="rs-btn" data-export-lut onClick={() => void exportLut(app, lutChainFor(app, id))}>
+        {EXPORT_LUT_LABEL}
+      </button>
+      <p className="rs-insp__hint">Saves the look of this Grade, as it is right now, in one .cube file for a LUT node or another app.</p>
     </div>
   );
 }
@@ -212,9 +350,21 @@ function AlongPath({ id, ed, app }: ActionCtx) {
 function TurnInto({ id, ed, app }: ActionCtx) {
   const now = materialOf(ed.level, id);
   const chain = turnedIntoOf(ed.level, id);
+  const node = ed.level.nodes.find((n) => n.id === id);
+  // Sculpt 3D only offers the soft model
+  const materials = node?.type !== 'sculpt-3d' && canTurnInto(node, ed.registry);
   return (
     <div className="rs-insp__sec" data-turn-into>
       <div className="rs-caps">Turn into</div>
+      {canSoften(node, ed.registry) && (
+        <>
+          <button className="rs-btn" data-soft-model onClick={() => { if (ed.softModel(id)) frameGraph(app); }}>
+            {softOf(ed.level, id) ? 'Show its Jelly' : 'Soft model'}
+          </button>
+          <p className="rs-insp__hint">Keeps the shape and its Materials, but it drops and wobbles like jelly when you press play. Adds a Jelly 3D and wires it in.</p>
+        </>
+      )}
+      {materials && (<>
       <div className="rs-objphys__seg rs-objphys__seg--grid" role="radiogroup" aria-label="Turn into">
         {TURN_INTO.map((m) => (
           <button key={m} role="radio" aria-checked={now === m} className={`rs-btn${now === m ? ' is-on' : ''}`} data-turn-into-choice={m} onClick={() => { if (ed.turnObjectInto(id, m)) frameGraph(app); }}>
@@ -224,14 +374,15 @@ function TurnInto({ id, ed, app }: ActionCtx) {
       </div>
       <p className="rs-insp__hint">
         {chain
-          ? 'Press play and it falls apart. Press another one to change what it is made of. Crumbles keeps its shape until it lands, Melts goes soft after a moment. Open Simulate Materials to change gravity, the floor or the detail.'
+          ? 'Press play and it falls apart. Press another one to change what it is made of. Crumbles keeps its shape until it lands, Melts goes soft after a moment. Open Material Solver to change gravity, the floor or the detail.'
           : 'Press one and this object falls apart when you press play. Sand, Liquid, Snow and Jelly act at once. Crumbles keeps its shape until it lands, then breaks up. Melts goes runny after a moment. It adds the steps and wires them for you.'}
       </p>
       {chain && (
-        <button className="rs-btn" data-turn-into-show onClick={() => ed.select([chain.simulate.id])} title="Select Simulate Materials">
-          Open Simulate Materials
+        <button className="rs-btn" data-turn-into-show onClick={() => ed.select([chain.simulate.id])} title="Select Material Solver">
+          Open Material Solver
         </button>
       )}
+      </>)}
     </div>
   );
 }
@@ -292,7 +443,7 @@ function StampIntoLand({ id, ed, app }: ActionCtx) {
       <button className="rs-btn" data-stamp-land onClick={run}>
         {stampOf(ed.level, id) ? 'Show its landscape' : 'Stamp into a landscape'}
       </button>
-      <p className="rs-insp__hint">Presses this shape into rolling land, like a stamp. Adds Hills, Stamp into Terrain and Terrain 3D, wired for you. Move and size it on the Stamp.</p>
+      <p className="rs-insp__hint">Presses this shape into rolling land, like a stamp. Adds Hills, Terrain Stamp and Terrain 3D, wired for you. Move and size it on the Stamp.</p>
     </div>
   );
 }
@@ -310,6 +461,33 @@ function SetOnFire({ id, ed, app }: ActionCtx) {
   );
 }
 
+function AddTouchInput({ id, ed, app }: ActionCtx) {
+  const done = touchOf(ed.level, ed.registry, id);
+  return (
+    <div className="rs-insp__sec" data-touch-input-setup>
+      <div className="rs-caps">Touch</div>
+      <button
+        className="rs-btn"
+        data-add-touch-input
+        onClick={() => { const made = ed.addTouchInput(id); if (made) frameGraph(app); }}
+      >
+        {done ? 'Show the touch input' : 'Add touch input'}
+      </button>
+      <p className="rs-insp__hint">{done ? 'This wall already has a Screen Touch. Wire its Position into anything that should follow a finger.' : 'Touch a screen and a ring follows your finger, even from one screen to the next. Adds a Screen Touch and a ring, wired for you; the ring only shows while a finger is down.'}</p>
+    </div>
+  );
+}
+
+function CacheShot({ node, ed, app }: ActionCtx) {
+  return (
+    <div className="rs-insp__sec" data-cache-shot-panel>
+      <div className="rs-caps">Smooth playback</div>
+      <button className="rs-btn" data-cache-shot onClick={() => void cacheThisShot(app, node)}>{cacheShotLabel(app, node)}</button>
+      <p className="rs-insp__hint">Is this shot choppy? This adds a Cache / Bake node after it, finishes any fire or explosion that is still calculating, then stores every frame so it plays smoothly. You can see the new node on the graph: delete it to undo.</p>
+    </div>
+  );
+}
+
 function ColorLand({ id, ed, app }: ActionCtx) {
   return (
     <div className="rs-insp__sec" data-land-colors-panel>
@@ -317,7 +495,7 @@ function ColorLand({ id, ed, app }: ActionCtx) {
       <button className="rs-btn" data-color-land onClick={() => { if (ed.colorLand(id)) frameGraph(app); }}>
         {landColorsOf(ed.level, id) ? 'Show its colors' : 'Color the land'}
       </button>
-      <p className="rs-insp__hint">Paints sand, grass, forest, rock and snow by height and steepness. Adds Land Colors and wires it into Colors from above.</p>
+      <p className="rs-insp__hint">Paints sand, grass, forest, rock and snow by height and steepness. Adds Terrain Colors and wires it into Colors from above.</p>
     </div>
   );
 }
@@ -342,6 +520,34 @@ function AddAnimation({ id, ed, app }: ActionCtx) {
         {animationOf(ed.level, id) ? 'Show its Animation' : 'Add an animation'}
       </button>
       <p className="rs-insp__hint">Makes this character walk, run, jump, wave or dance with no camera. Adds an Animation node and wires it in.</p>
+    </div>
+  );
+}
+
+function AddCornerPin({ id, ed, app }: ActionCtx) {
+  return (
+    <div className="rs-insp__sec" data-corner-pin-setup>
+      <div className="rs-caps">Fit to a surface</div>
+      <button className="rs-btn rs-btn--primary" data-add-corner-pin onClick={() => { if (ed.addCornerPinBeforeOutput(id)) frameGraph(app); }}>Add Corner Pin</button>
+      <p className="rs-insp__hint">Fit the picture to a wall or screen: drag its four corners.</p>
+    </div>
+  );
+}
+
+function CalibrateProjector({ id, ed, app }: ActionCtx) {
+  return (
+    <div className="rs-insp__sec" data-calibrate-projector>
+      <button className="rs-btn rs-btn--primary" data-calibrate-projector-btn onClick={() => { if (ed.calibrateProjector(id)) frameGraph(app); }}>Calibrate Projector</button>
+      <p className="rs-insp__hint">Make the picture land on a real object: tap corners of the model, then drag each to the real corner. Adds a Projector Camera and wires it in.</p>
+    </div>
+  );
+}
+
+function AddProjectionMap({ id, ed, app }: ActionCtx) {
+  return (
+    <div className="rs-insp__sec" data-projection-map-setup>
+      <button className="rs-btn rs-btn--primary" data-add-projection-map onClick={() => { if (ed.addProjectionMapBeforeOutput(id)) frameGraph(app); }}>Add Projection Map</button>
+      <p className="rs-insp__hint">Several surfaces from one projector: boxes, walls, screens.</p>
     </div>
   );
 }
@@ -393,7 +599,7 @@ function MaskByFacing({ id, ed, app }: ActionCtx) {
           <button key={c.value} className="rs-btn" data-facing-choice={c.value} onClick={() => run(c.value)}>{c.label}</button>
         ))}
       </div>
-      <p className="rs-insp__hint">Picks the parts of this picture that face one way, like the undersides of things. Adds Depth from Picture, Normal Map and Facing Mask, wired for you. Then wire the Mask into an effect.</p>
+      <p className="rs-insp__hint">Picks the parts of this picture that face one way, like the undersides of things. Adds Depth from Image, Normal Map and Facing Mask, wired for you. Then wire the Mask into an effect.</p>
     </div>
   );
 }
@@ -417,7 +623,32 @@ function LoopThroughEffect({ id, ed, app }: ActionCtx) {
       >
         {done ? 'Show the effect it loops through' : 'Loop through an effect'}
       </button>
-      <p className="rs-insp__hint">Adds a Blur and wires Last result into it and back into Loop back, so the trail passes through it every frame. Swap the Blur for any effects you like.</p>
+      <p className="rs-insp__hint">Adds a Blur and wires Last result into it and back into its Feedback input, so the trail passes through it every frame. Swap the Blur for any effects you like.</p>
+    </div>
+  );
+}
+
+function AttachDepthLayer({ id, ed, app }: ActionCtx) {
+  const done = attachedDepthOf(ed.level, id);
+  return (
+    <div className="rs-insp__sec" data-attach-depth-layer-setup>
+      <div className="rs-caps">Depth layer</div>
+      <button
+        className="rs-btn"
+        data-attach-depth-layer
+        onClick={() => {
+          let made = '';
+          ed.editLevel((g) => {
+            const r = attachAsDepthLayer(g, ed.registry, id);
+            made = r.attachId;
+            return r.graph;
+          });
+          if (made) { ed.select([made]); frameGraph(app); }
+        }}
+      >
+        {done ? 'Show its Attach Layer' : 'Attach as Depth layer'}
+      </button>
+      <p className="rs-insp__hint">Adds an Attach Layer that puts this depth on the picture, wired for you. The picture then carries its depth along the wire, so colour nodes after it keep it.</p>
     </div>
   );
 }
@@ -447,13 +678,56 @@ function MakeNormalMap({ id, ed, app }: ActionCtx) {
   );
 }
 
+/** "Crop": a real Crop node on the wire into this node's Image, selected and viewed so its frame is up. One undo step. Returns the Crop's id, or null. */
+export function cropOnPicture(ed: Editor, id: string): string | null {
+  let made = '';
+  ed.editLevel((g) => {
+    const r = cropBeforeNode(g, ed.registry, id);
+    made = r.cropId;
+    return r.graph;
+  });
+  if (!made) return null;
+  ed.select([made]);
+  ed.setViewed(ed.fullId(made));
+  return made;
+}
+
+function CropBefore({ id, ed, app }: ActionCtx) {
+  const why = cropBeforeBlocked(ed.level, id);
+  const done = cropFeeding(ed.level, id);
+  return (
+    <div className="rs-insp__sec" data-crop-setup>
+      <div className="rs-caps">Crop</div>
+      <button
+        className="rs-btn"
+        data-crop-before
+        disabled={!!why}
+        title={why ?? undefined}
+        onClick={() => { if (cropOnPicture(ed, id)) frameGraph(app); }}
+      >
+        {done ? 'Show its Crop' : 'Crop'}
+      </button>
+      <p className="rs-insp__hint">{why ?? 'Adds a Crop node between the picture and this node, and shows it with a frame you drag on the picture to choose what to keep.'}</p>
+    </div>
+  );
+}
+
 /** Every one-step setup of the inspector. To add one, add an entry here: the tab bar, the count and the page follow. */
 export const INSPECTOR_ACTIONS: InspectorAction[] = [
+  { id: 'follow-surface', page: 'add', section: 'Movement', applies: ({ ed, node }) => canFollowSurface(ed.registry, node), Panel: FollowSurface },
+  { id: 'paint-out-area', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canPaintOutArea(ed.registry, node), Panel: PaintOutArea },
+  { id: 'track-surface', page: 'add', section: 'Use it for', applies: ({ ed, node }) => offerTrackSurface(ed.registry, ed.level, node, (n) => ed.isVideoNode(n)), Panel: TrackSurface },
+  { id: 'grade-this', page: 'add', section: 'Color', applies: ({ ed, node }) => canGrade(ed.registry, node, ed.level), Panel: GradeThis },
+  { id: 'export-lut', page: 'add', section: 'Color', applies: ({ ed, node }) => inGradeFrame(ed.level, node), Panel: ExportLut },
+  { id: 'touch-input', page: 'add', section: 'Touch', applies: ({ ed, node }) => canAddTouchInput(ed.registry, node), Panel: AddTouchInput },
+  { id: 'cache-shot', page: 'add', section: 'Smooth playback', applies: ({ ed, node }) => canCacheShot({ ed }, node), Panel: CacheShot },
+  { id: 'crop-before', page: 'add', section: 'Shape', applies: ({ ed, node }) => canCropBefore(node, ed.registry), Panel: CropBefore },
   { id: 'cut', page: 'add', section: 'Shape', applies: ({ node }) => canCutWithShape(node), Panel: CutAction },
   { id: 'move-result', page: 'add', section: 'Shape', applies: ({ node }) => canMoveResult(node), Panel: ({ id }) => <MoveResultPanel id={id} /> },
   { id: 'sdf-convert', page: 'add', section: 'Shape', applies: ({ node }) => node.type === 'sdf-3d', Panel: ({ id }) => <SdfConvertPanel id={id} /> },
-  { id: 'turn-into', page: 'add', section: 'Turn into', applies: ({ ed, node }) => node.type === 'object-3d' && canTurnInto(node, ed.registry), Panel: TurnInto },
+  { id: 'turn-into', page: 'add', section: 'Turn into', applies: ({ ed, node }) => ((node.type === 'object-3d' || node.type === 'modeler-3d') && canTurnInto(node, ed.registry)) || canSoften(node, ed.registry), Panel: TurnInto },
   { id: 'own-loop', page: 'add', section: 'Movement', applies: ({ ed, node }) => canGiveOwnLoop(ed.registry, node), Panel: OwnLoop },
+  { id: 'fit-to-loop', page: 'add', section: 'Movement', applies: ({ ed, node }) => canFitToLoop(ed.registry, node, (a) => ed.io.library.assetInfo(a)), Panel: FitToLoop },
   { id: 'along-path', page: 'add', section: 'Movement', applies: ({ ed, node }) => canMoveAlongPath(node) && has(ed, 'follow-path'), Panel: AlongPath },
   { id: 'animation', page: 'add', section: 'Movement', applies: ({ ed, node }) => node.type === 'character-3d' && has(ed, 'animation'), Panel: AddAnimation },
   { id: 'ragdoll', page: 'add', section: 'Movement', applies: ({ ed, node }) => node.type === 'character-3d' && has(ed, 'ragdoll'), Panel: MakeRagdoll },
@@ -466,8 +740,13 @@ export const INSPECTOR_ACTIONS: InspectorAction[] = [
   { id: 'animal-pose', page: 'add', section: 'Use it for', applies: ({ ed, node }) => node.type === 'animal-pose' && has(ed, 'animal-3d'), Panel: AnimalSetup },
   { id: 'face-character', page: 'add', section: 'Use it for', applies: ({ ed, node }) => node.type === 'face-capture' && !!ed.registry.get('character-3d')?.inputs.face, Panel: FaceCharacter },
   { id: 'freeze-into-3d', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canFreezeInto3d(node, ed.registry), Panel: FreezeInto3d },
+  { id: 'room-points', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canShowRoomPoints(node, ed.registry), Panel: RoomPoints },
   { id: 'find-objects-looks', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canSetUpFindObjects(node, ed.registry), Panel: FindObjectsLooks },
   { id: 'use-path', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canAddFromPath(node) && has(ed, 'polygon-mask'), Panel: UsePath },
+  { id: 'corner-pin', page: 'add', section: 'Fit to a surface', applies: ({ ed, node }) => node.type === 'image-out' && has(ed, 'corner-pin') && !ed.hasCornerPinBefore(node.id), Panel: AddCornerPin },
+  { id: 'projectors-side-by-side', page: 'add', section: 'Fit to a surface', applies: ({ ed, node }) => node.type === 'image-out' && ed.canSetUpProjectors(node.id), Panel: ProjectorsSideBySide },
+  { id: 'projection-map', page: 'add', section: 'Fit to a surface', applies: ({ ed, node }) => node.type === 'image-out' && has(ed, 'projection-map') && !ed.hasNodeBefore(node.id, 'projection-map'), Panel: AddProjectionMap },
+  { id: 'calibrate-projector', page: 'add', section: 'Fit to a surface', applies: ({ ed, node }) => node.type === 'scene-3d' && has(ed, 'projector-camera') && has(ed, 'stack') && !ed.hasProjectorCameraFor(node.id), Panel: CalibrateProjector },
   { id: 'animate-letters', page: 'add', section: 'Text', applies: ({ ed, node }) => node.type === 'text' && has(ed, 'write-on') && has(ed, 'letter-offset') && has(ed, 'letter-colors') && !!ed.registry.get('text')?.inputs.letters, Panel: AnimateLetters },
   { id: 'droste-wobble', page: 'add', section: 'Use it for', applies: ({ node, wired }) => node.type === 'droste' && !wired.has('edge'), Panel: Wobble },
   { id: 'switch-fade', page: 'add', section: 'Use it for', applies: ({ node }) => node.type === 'switch', Panel: SwitchFade },
@@ -478,16 +757,21 @@ export const INSPECTOR_ACTIONS: InspectorAction[] = [
   { id: 'facing-setup', page: 'add', section: 'Mask by facing direction', applies: ({ ed, node }) => canMaskByFacing(node, ed.registry), Panel: MaskByFacing },
   { id: 'feedback-loop', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canLoopThroughEffect(node, ed.registry), Panel: LoopThroughEffect },
   { id: 'normal-map-setup', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canMakeNormalMap(node, ed.registry), Panel: MakeNormalMap },
+  { id: 'attach-depth-layer', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canAttachAsDepth(node, ed.registry), Panel: AttachDepthLayer },
   { id: 'use-webpage', page: 'add', section: 'Use it for', applies: ({ ed, node }) => node.type === 'url-in' && has(ed, 'webpage-in') && looksLikeWebPage(String(node.params.url ?? '')), Panel: UseWebPage },
+  { id: 'key-mesh', page: 'add', section: 'Movement', applies: ({ node, ed }) => (node.type === 'mesh-warp' || node.type === 'mesh-warp-3d') && !!ed.registry.get('keyframes-mesh') && !meshWiredFromElsewhere(ed.level, node.id), Panel: KeyMeshPanel },
+  { id: 'continue-3d', page: 'add', section: 'Turn into', applies: ({ node, ed }) => node.type === 'mesh-warp' && !!ed.registry.get('mesh-warp-3d'), Panel: ContinueIn3d },
   { id: 'object-physics', page: 'physics', section: 'Physics', applies: ({ ed, node }) => canShowObjectPhysics(node, ed.registry), Panel: ({ node }) => <ObjectPhysics node={node} /> },
+  { id: 'rain-on', page: 'physics', section: 'Put in liquid', applies: ({ ed, node }) => canRainOn(node) && has(ed, 'liquid-3d') && has(ed, 'scene-3d'), Panel: ({ node }) => <RainOnIt node={node} /> },
   { id: 'object-liquid', page: 'physics', section: 'Put in liquid', applies: ({ ed, node }) => canShowObjectLiquid(node, ed.registry), Panel: ({ node }) => <ObjectLiquid node={node} /> },
 ];
 
 /** The helpers that apply to this node, in list order. */
 export function actionsFor(ctx: ActionCtx): InspectorAction[] {
-  return INSPECTOR_ACTIONS.filter((a) => {
+  const own = INSPECTOR_ACTIONS.filter((a) => {
     try { return a.applies(ctx); } catch { return false; }
   });
+  return [...own, ...packActionsFor(ctx.node.type)]; // plus the buttons installed plugin packs add for this node type
 }
 
 /** The applying helpers of one page, grouped by section heading (SECTION_ORDER first, then any new heading in list order). */

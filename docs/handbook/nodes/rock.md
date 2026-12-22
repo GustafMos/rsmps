@@ -67,3 +67,9 @@ A rock or stone, made for you: a boulder, pebble, flat slab, standing stone or s
 - [3D Scene](scene-3d.md)
 - [3D Camera](camera.md)
 - [3D Object](object-3d.md)
+
+## See it working
+
+These templates use it. Open one and press play.
+
+- **Mountain from a model** (template): A rock is pressed into rolling hills like a stamp, then rain weathers it into a mountain. Swap the Rock for any 3D shape, or move and size it on Terrain Stamp.

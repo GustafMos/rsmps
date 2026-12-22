@@ -15,7 +15,7 @@ import { defaultMpmSpec, mpmSignature, type MpmSpec } from '../../lib/mpm/spec';
 import type { ModelValue, NodeGpu, PointsValue } from '../../types';
 
 /**
- * Simulate Materials: liquid, sand, snow and jelly points moving together, calculated on the graphics card (lib/mpm). The output is a
+ * Material Solver: liquid, sand, snow and jelly points moving together, calculated on the graphics card (lib/mpm). The output is a
  * GPU-only Points wire (PointsValue.gpu): Draw Points shows it with no copy back. With nothing wired it shows a demo (liquid falling
  * beside a pile of sand), so something moves the moment the node is added. Only the points as they are at the start of the project
  * are used (like Simulate Points' emitter); frame k is the state after the same number of steps however it is reached.
@@ -73,18 +73,18 @@ const thingsConfig = (p: P, parts: ThingPart[]): MpmThings => ({ parts, frames: 
 
 export default defineNode({
   id: 'simulate-materials',
-  title: 'Simulate Materials',
+  title: 'Material Solver',
   category: 'points',
   description:
     'Makes liquid, sand, snow, jelly, metal and foam points move and touch each other: water pours and splashes, sand piles up, snow packs, jelly wobbles, metal bends and keeps its dent, foam holds a heap and then slumps. Add it and a demo plays (liquid falling beside sand). Wire points in (use Set Material to say what they are made of) to simulate your own. Draw Points after it shows them; for a smooth liquid surface wire the Liquid only output into Liquid Surface. To put 3D objects in the way (a ball to roll through sand, a cup to hold water, a paddle to stir), tick them under Things in the way. Everything is calculated on the graphics card.',
-  keywords: ['simulate', 'materials', 'sand', 'snow', 'jelly', 'liquid', 'water', 'fluid', 'mpm', 'flip', 'melt', 'crumble', 'physics', 'points', 'pour', 'splash'],
+  keywords: ['simulate', 'materials', 'sand', 'snow', 'jelly', 'liquid', 'water', 'fluid', 'mpm', 'flip', 'melt', 'crumble', 'physics', 'points', 'pour', 'splash', 'Simulate Materials'],
   guide: {
     does: 'Runs liquid, sand, snow, jelly, metal and foam points together on the graphics card, frame by frame. With nothing wired it plays a demo.',
     steps: [
       'Add a 3D Object, then To Points with Where set to Fill the inside.',
       'Add Set Material and pick Liquid, Sand, Snow, Jelly, Metal or Foam.',
-      'Wire it into Simulate Materials, then Draw Points to see it. For liquid that looks like water, wire Liquid only into Liquid Surface and Everything else into Draw Points.',
-      'Quick ways: select the 3D Object, open Do more and press Turn into sand. To put a ball, box, cup or paddle in the way, click Simulate Materials and tick it under Things in the way (up to 8; moving ones push).',
+      'Wire it into Material Solver, then Draw Points to see it. For liquid that looks like water, wire Liquid only into Liquid Surface and Everything else into Draw Points.',
+      'Quick ways: select the 3D Object, open Do more and press Turn into sand. To put a ball, box, cup or paddle in the way, click Material Solver and tick it under Things in the way (up to 8; moving ones push).',
     ],
     seeAlso: ['set-material', 'to-points', 'draw-points', 'liquid-surface', 'simulate-points'],
   },

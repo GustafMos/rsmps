@@ -1,5 +1,5 @@
 import type { Engine, EvalRequest, EvalResult } from '../engine/engine';
-import type { PointsValue } from '../engine/types';
+import type { GraphDoc, PointsValue } from '../engine/types';
 
 /**
  * Serialises every `engine.evaluate` made by src/io (player, exporter, one-off evaluations).
@@ -34,6 +34,11 @@ export class EvalGate {
     });
     this.tail = run.catch(() => undefined);
     return run;
+  }
+
+  /** True when the engine found this document (and node) static: the same picture on every frame (see Engine.isStill). */
+  isStill(graph: GraphDoc, node?: string): boolean {
+    return this.engine.isStill(graph, node);
   }
 
   /** Give back the reference taken by evaluateHeld. */

@@ -1,3 +1,4 @@
+import { withCurrentEdition } from '../../io/project-upgrade';
 import { BETA } from '../aboutCopy';
 import { bugReportUrl } from '../lib/bugReport';
 import { useEffect, useRef, useState } from 'react';
@@ -5,6 +6,9 @@ import type { OpenProject } from '../../io/api';
 import type { GraphDoc } from '../../engine/types';
 import { NEEDS_TEXT, availableTemplates, emptyGameGraph, starterGameGraph, isBlankGraph, templateGraph, templateTabs, type Template, type TemplateTab } from '../../io/templates';
 import { Icon } from '../components/Icon';
+import { usePluginHost } from '../plugins/hooks';
+import { makePluginEditor } from '../plugins/runtime';
+import { parseGraph } from '../../io/projects';
 import { Dialog } from '../dialogs/Dialog';
 import { useSelector } from '../store/createStore';
 import { useApp, useEd } from '../store/context';
@@ -15,7 +19,7 @@ import { templateThumb } from './thumbs';
 import { readStartScreenPref, saveStartScreenPref } from './startOpen';
 import { NumberField } from '../components/NumberField';
 import { TextField } from '../components/fields';
-import { SizePresetRow, WorkModePicker } from '../inspector/ProjectSettings';
+import { SizePresetRow, WorkModeSection } from '../inspector/ProjectSettings';
 import { useViewport } from '../responsive/viewport';
 import { showTab } from '../responsive/shellStore';
 import { DISCORD_URL } from '../../io/update-links';
@@ -32,19 +36,34 @@ export async function openTemplate(app: ReturnType<typeof useApp>, t: Template):
   const { ed, io } = app;
   const before = ed.state.activeProject;
   const blank = !!before && isBlankGraph(ed.state.graph, io.registry);
-  await ed.newProjectTab(templateGraph(t), t.kind === 'game' ? 'game' : 'graph');
+  if (t.build) {
+    // a plugin pack builds this one with the editor: a fresh blank project, then the pack adds and wires its nodes (it can be undone like any edit)
+    await ed.newProjectTab(withCurrentEdition({ ...templateGraph(t), name: t.title }), 'graph');
+    try {
+      await t.build(makePluginEditor(ed));
+    } catch (err) {
+      ed.toast(`${t.title}: ${err instanceof Error ? err.message : String(err)}`, 'error');
+    }
+  } else await ed.newProjectTab(t.pack ? parseGraph(templateGraph(t)) : templateGraph(t), t.kind === 'game' ? 'game' : 'graph');
   if (blank && before && ed.state.activeProject !== before) await ed.closeTab(before).catch(() => undefined);
+  if (t.view && ed.state.graph.nodes.some((n) => n.id === t.view)) {
+    // a web page template opens as the page itself
+    ed.select([t.view]);
+    ed.setViewed(t.view);
+    if (document.documentElement.dataset.vp === 'phone') showTab('view');
+  }
 }
 
 /** Start with nothing but an Output node: the project keeps its settings (size, frame rate, length), every other node goes. */
-export async function startBare(app: ReturnType<typeof useApp>): Promise<void> {
+export async function startBare(app: ReturnType<typeof useApp>, opts: { live?: boolean } = {}): Promise<void> {
   const { ed, io } = app;
   const g = ed.state.graph;
   const before = ed.state.activeProject;
   const blank = !!before && isBlankGraph(g, io.registry);
   dismissStart(); // the new project is blank too: without this the start screen would cover it again at once
-  await ed.newProjectTab({ schema: 'rsmps/graph', version: 2, name: 'Untitled', project: { ...g.project }, nodes: [{ id: 'out', type: 'image-out', x: 0, y: 0, params: {} }], edges: [] });
+  await ed.newProjectTab(withCurrentEdition({ schema: 'rsmps/graph', version: 2, name: 'Untitled', project: { ...g.project }, nodes: [{ id: 'out', type: 'image-out', x: 0, y: 0, params: opts.live ? { enabled: false, sendTo: [{ id: 'd1', kind: 'stream', on: true }] } : {} }], edges: [] }));
   if (blank && before && ed.state.activeProject !== before) await ed.closeTab(before).catch(() => undefined);
+  if (opts.live) ed.toast('Add a live picture (Camera In, Screen, Browser Source), wire it to the Output, then press Go live in the player controls.', 'info');
 }
 
 
@@ -54,8 +73,8 @@ function Tile({ t, onOpen }: { t: Template; onOpen: () => void }) {
   // undefined: the picture is on its way; null: there is none (needs media, safe mode, could not render)
   const [src, setSrc] = useState<string | null | undefined>(undefined);
   useEffect(() => {
-    if (noRender) {
-      setSrc((p) => p ?? null); // safe mode: nothing renders, so no thumbnail is asked for
+    if (noRender || t.build) {
+      setSrc((p) => p ?? null); // safe mode (or a template a plugin builds with code: no picture): nothing renders, so no thumbnail is asked for
       return;
     }
     let live = true;
@@ -65,7 +84,7 @@ function Tile({ t, onOpen }: { t: Template; onOpen: () => void }) {
       clearTimeout(id);
     };
   }, [app, t, noRender]);
-  const state = src ? 'ready' : src === undefined && !t.needs ? 'wait' : 'none';
+  const state = src ? 'ready' : src === undefined && !t.needs && !t.build ? 'wait' : 'none';
   return (
     <button className={`rs-tile${state === 'none' ? ' rs-tile--compact' : ''}`} onClick={onOpen} title={t.description}>
       {state !== 'none' && <div className={`rs-tile__img is-${state}`}>{src ? <img src={src} alt="" /> : null}</div>}
@@ -110,6 +129,7 @@ const readTab = (): string | null => {
 export function TemplateGallery({ onPicked, withRecent }: { onPicked?: () => void; withRecent?: boolean }) {
   const app = useApp();
   const { ed, io } = app;
+  usePluginHost(); // templates from plugin packs come and go
   const tabs = templateTabs(availableTemplates(io.registry));
   const recent = useRecent();
   const hasRecent = !!withRecent && recent.length > 0;
@@ -245,7 +265,6 @@ function Actions() {
   return (
     <div className="rs-start__actions">
       <button className="rs-btn rs-btn--primary" onClick={() => void ed.openFileTab()}><Icon name="open" /> Open file…</button>
-      <button className="rs-btn" onClick={() => openFeature('newgame')}><Icon name="keyboard" /> New game</button>
       <button className="rs-btn" onClick={() => void ed.newScanTab()}><Icon name="image" /> New scan</button>
       <button className="rs-btn" onClick={() => ed.openDialog('blankSheets')}><Icon name="file" /> Print blank sheets</button>
       <button className="rs-btn" onClick={() => void importSharedFile(app)}><Icon name="copy" /> Open a shared look…</button>
@@ -306,8 +325,8 @@ function ProjectBasics({ collapsible }: { collapsible?: boolean }) {
         <TextField large value={name} onChange={(v) => ed.setName(v)} placeholder="Untitled" />
       </div>
       <div className="rs-basics__sec">
-        <div className="rs-caps">How you'll use this project</div>
-        <WorkModePicker />
+        <div className="rs-caps">What this project makes</div>
+        <WorkModeSection />
       </div>
       <div className="rs-basics__sec">
         <div className="rs-caps">Size</div>
@@ -361,18 +380,31 @@ export function StartScreen() {
     saveStartScreenPref(on);
   };
   const hero = (
-    <div className="rs-start__hero">
-      <button className="rs-start__big rs-start__big--main" onClick={dismissStart} title="A Media In for your clip or picture, wired to an Output. Add nodes in between.">
-        <Icon name="plus" size={phone ? 22 : 28} />
-        <span className="rs-start__bigtitle">Start empty</span>
-        <span className="rs-start__bigdesc">A Media In for your clip or picture, wired to an Output. Add nodes in between.</span>
-      </button>
-      <button className="rs-start__big" onClick={() => void startBare(app)} title="Nothing but the Output node: for generators, text, 3D or sound.">
-        <Icon name="export" size={phone ? 22 : 28} />
-        <span className="rs-start__bigtitle">Only an Output</span>
-        <span className="rs-start__bigdesc">Nothing but the Output node: for generators, text, 3D or sound, with no clip to begin from.</span>
-      </button>
-    </div>
+    <section className="rs-start__make" aria-labelledby="rs-start-make">
+      <h2 className="rs-start__maketitle" id="rs-start-make">What do you want to make?</h2>
+      <div className="rs-start__hero">
+        <button className="rs-start__big rs-start__big--main" onClick={dismissStart} title="A Media In for your clip or picture, wired to an Output. Add nodes in between.">
+          <Icon name="image" size={phone ? 22 : 28} />
+          <span className="rs-start__bigtitle">A video or picture file</span>
+          <span className="rs-start__bigdesc">Starts with a Media In for your clip or picture, wired to an Output.</span>
+        </button>
+        <button className="rs-start__big" onClick={() => void startBare(app, { live: true })} title="An Output, ready for a live show or stream. Add a Camera In, Screen or Browser Source.">
+          <Icon name="video" size={phone ? 22 : 28} />
+          <span className="rs-start__bigtitle">A live show or stream</span>
+          <span className="rs-start__bigdesc">An Output, ready for a camera, screen or web page. Nothing goes out until you press Go live.</span>
+        </button>
+        <button className="rs-start__big" onClick={() => openFeature('newgame')} title="Pick an empty game or a ready one to change.">
+          <Icon name="keyboard" size={phone ? 22 : 28} />
+          <span className="rs-start__bigtitle">A game</span>
+          <span className="rs-start__bigdesc">Pick an empty game or a ready one to change. You get a Play button.</span>
+        </button>
+        <button className="rs-start__big" onClick={() => void startBare(app)} title="Nothing but an Output: for generators, text, 3D or sound.">
+          <Icon name="export" size={phone ? 22 : 28} />
+          <span className="rs-start__bigtitle">Just explore</span>
+          <span className="rs-start__bigdesc">Empty: nothing but an Output. Add what you like.</span>
+        </button>
+      </div>
+    </section>
   );
   const notes = (
     <>

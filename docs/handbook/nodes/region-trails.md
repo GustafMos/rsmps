@@ -30,6 +30,7 @@ Draws motion trails behind tracked regions: a fading line, dots or ghost boxes t
 - **Color per id**: A switch, on to start with.
 - **Palette**: A list of colors (8 to start with).
 - **Overlay only**: Transparent background. A switch, off to start with.
+- **Live delay** _(advanced)_: On a live source: By pictures counts drawn pictures, so the delay grows when the computer is slow. By the clock keeps the delay the same in seconds and gets choppier instead. Choices: By pictures; By the clock. Starts as By pictures.
 
 ## Wires in
 
@@ -42,6 +43,6 @@ Draws motion trails behind tracked regions: a fading line, dots or ghost boxes t
 
 ## Connect next
 
-- [Track](track.md)
+- [Tracker](track.md)
 - [Detect Motion](detect-motion.md)
 - [Region Overlay](region-overlay.md)

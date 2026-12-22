@@ -4,7 +4,7 @@ import { cameraBasis } from '../../lib/gen-camera';
 import { extrudeFaces, faceNormal, startMesh, subdivideFaces, transformVerts } from '../../lib/mesh-edit';
 import { savePreview } from '../../lib/util-preview';
 import { harness } from '../../testing';
-import type { ImageValue } from '../../types';
+import type { ImageValue, ModelValue } from '../../types';
 import modeler, { modelerCamera, modelerWorldMatrix, type ModelerParams } from './modeler-3d.node';
 
 let shared: ReturnType<typeof harness> | null = null;
@@ -134,4 +134,44 @@ it('a Spin changes the matrix with the loop phase, no Spin does not', () => {
   const p = { ...defaults(), spinY: 1 } as ModelerParams;
   expect(modelerWorldMatrix(p, 0.25)).not.toEqual(modelerWorldMatrix(p, 0));
   expect(modelerWorldMatrix(defaults(), 0.25)).toEqual(modelerWorldMatrix(defaults(), 0));
+});
+
+it('Start from Recipe builds the shape from the text until the shape is edited by hand', async () => {
+  const cube = await draw();
+  const recipe = 'box 1.4 0.4 1 | cut (cyl 0.3 2)';
+  const made = await draw({ startShape: 'recipe', recipe });
+  expect(same(cube, made)).toBe(false);
+  expect(solid(made)).toBeGreaterThan(200);
+  expect(modeler.summary!({ ...defaults(), startShape: 'recipe', recipe } as never)).toMatch(/^\d+ faces · smooth 0$/);
+  // the recipe is not looked at with another Start from, or once there is a hand edit
+  expect(same(cube, await draw({ recipe }))).toBe(true);
+  const edited = transformVerts(startMesh('cube'), [0], (p) => [p[0] - 0.5, p[1], p[2]]);
+  expect(same(await draw({ mesh: edited }), await draw({ startShape: 'recipe', recipe, mesh: edited }))).toBe(true);
+  // Start over writes the untouched cube, so the recipe shows again
+  expect(same(made, await draw({ startShape: 'recipe', recipe, mesh: startMesh('cube') }))).toBe(true);
+});
+
+it('a broken recipe says what is wrong and shows the plain cube', async () => {
+  const broken = { startShape: 'recipe', recipe: 'bxo 1 1 1' };
+  expect(modeler.summary!({ ...defaults(), ...broken } as never)).toBe('Recipe: line 1, column 1: unknown word "bxo"');
+  expect(same(await draw(), await draw(broken))).toBe(true);
+  expect((modeler.params.recipe as { problem: (t: string) => string | null }).problem('box 1 1 1')).toBeNull();
+});
+
+it('a recipe node gives its real shape on the 3D Model output, in the recipe’s own units', async () => {
+  const t = await H();
+  const out = await t.run('modeler-3d', { startShape: 'recipe', recipe: 'box 2 3 4 | at 10 0 0', rotX: 0, rotY: 0, objectScale: 1 }, {}, { project, wants: ['model'] } as never);
+  const model = out.model as { parts: { mesh: { bounds: { min: number[]; max: number[] } } }[] } | null;
+  expect(model!.parts[0].mesh.bounds).toEqual({ min: [9, -1.5, -2], max: [11, 1.5, 2] });
+});
+
+it('its own Color does not tint a wired Material, in the picture or on the 3D Model output', async () => {
+  const t = await H();
+  const mat = (await t.run('material', { model: 'matte', baseColor: [1, 0, 0, 1] }, {}, { project })).material;
+  const blue = await draw({ baseColor: [0, 0, 1, 1] }, { material: mat });
+  const green = await draw({ baseColor: [0, 1, 0, 1] }, { material: mat });
+  expect(same(blue, green)).toBe(true);
+  expect(blue.data[(32 * blue.width + 48) * 4]).toBeGreaterThan(60);
+  const out = await t.run('modeler-3d', { baseColor: [0, 0, 1, 0.5] }, { material: mat } as never, { project });
+  expect((out.model as ModelValue).parts[0].tint!.color).toEqual([1, 1, 1, 0.5]);
 });

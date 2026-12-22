@@ -11,9 +11,27 @@
  *  - Every pool has a byte cap and an age sweep; the least recently used goes first.
  */
 import type { ImageValue, MaskValue, NodeGpu, PassOptions, UniformValue } from '../types';
+import { APP_DEVICE_LABEL } from './device-label';
 import { PASS_PRELUDE, PRELUDE } from './prelude';
 
 type Format = 'rgba8unorm' | 'rgba16float' | 'rgba32float';
+
+/**
+ * Quantize to 8 bits with an 8x8 ordered (Bayer) dither: the threshold comes from the pixel position alone, so the same picture always gives
+ * the same bytes. The result is already a multiple of 1/255, so the target's own rounding changes nothing. Empty (0) and full (1) stay put.
+ */
+const DITHER_WGSL = /* wgsl */ `
+fn bayer8(px: vec2f) -> f32 {
+  let p = vec2u(px);
+  let b = p.y & 7u;
+  let a = (p.x ^ p.y) & 7u;
+  let m = ((b & 1u) << 5u) | ((a & 1u) << 4u) | ((b & 2u) << 2u) | ((a & 2u) << 1u) | ((b & 4u) >> 1u) | ((a & 4u) >> 2u);
+  return (f32(m) + 0.5) / 64.0 - 0.5;
+}
+fn dither8(c: vec3f, px: vec2f) -> vec3f {
+  return clamp(floor(c * 255.0 + bayer8(px) + 0.5) / 255.0, vec3f(0.0), vec3f(1.0));
+}
+`;
 
 const VERTEX = /* wgsl */ `
 struct VSOut { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
@@ -180,7 +198,80 @@ export class DeviceReplacedError extends Error {
   }
 }
 
+/**
+ * Firefox finishes `onSubmittedWorkDone()` and `mapAsync()` only on a 100 ms timer in its graphics process (Mozilla bugs
+ * 1870699 and 2008103), so every wait costs up to 100 ms and playback sits near 10 pictures per second. A queue submit makes
+ * Firefox poll, so while such a promise is pending we keep submitting empty lists. Chrome resolves in 1-3 ms and never
+ * reaches the nudge. To remove this once Firefox is fixed: delete `settleGpu`, its state and the calls to it (or set
+ * `Gpu.nudge = 'off'`).
+ */
+interface NudgeState {
+  /** The real queue submit, not counted in `queueSubmits`. */
+  submit: (bufs: Iterable<GPUCommandBuffer>) => void;
+  dead: boolean;
+  /** Deadlines (ms) of the promises being nudged. */
+  pending: Map<object, number>;
+  running: boolean;
+  /** Empty submits sent (diagnostics). */
+  nudges: number;
+}
+const nudgeStates = new WeakMap<GPUDevice, NudgeState>();
+const NUDGE_GRACE_MS = 3;
+const NUDGE_EVERY_MS = 2;
+const NUDGE_CAP_MS = 250;
+
+function nudgeTick(st: NudgeState): void {
+  const now = performance.now();
+  for (const [k, deadline] of st.pending) if (now >= deadline) st.pending.delete(k);
+  if (st.dead || st.pending.size === 0 || (typeof document !== 'undefined' && document.hidden)) {
+    st.pending.clear();
+    st.running = false;
+    return;
+  }
+  try {
+    st.submit([]);
+    st.nudges++;
+  } catch {
+    st.dead = true;
+    st.pending.clear();
+    st.running = false;
+    return;
+  }
+  setTimeout(() => nudgeTick(st), NUDGE_EVERY_MS);
+}
+
+/** Returns `p` unchanged, but while it is pending past a short grace, keeps empty submits flowing (see above). One shared loop per device. */
+export function settleGpu<T>(device: GPUDevice, p: Promise<T>): Promise<T> {
+  const st = nudgeStates.get(device);
+  if (!st || Gpu.nudge === 'off' || st.dead) return p;
+  let done = false;
+  const token = {};
+  const end = () => {
+    done = true;
+    st.pending.delete(token);
+  };
+  p.then(end, end);
+  setTimeout(() => {
+    if (done || st.dead || Gpu.nudge === 'off') return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    st.pending.set(token, performance.now() + NUDGE_CAP_MS);
+    if (!st.running) {
+      st.running = true;
+      nudgeTick(st);
+    }
+  }, NUDGE_GRACE_MS);
+  return p;
+}
+
+/** Empty submits sent for a device so far (tests, diagnostics). */
+export function nudgeCount(device: GPUDevice): number {
+  return nudgeStates.get(device)?.nudges ?? 0;
+}
+
 export class Gpu {
+  /** 'auto' nudges a slow-to-finish wait (Firefox); 'off' never does (tests, benches). */
+  static nudge: 'auto' | 'off' = 'auto';
+
   /** The current device. Replaced (never the Gpu object) by `replaceDevice` after a device loss. */
   device: GPUDevice;
   /** Counts the devices this Gpu has had (0 = the first). Work that began under another number must not touch this device's objects. */
@@ -307,6 +398,8 @@ export class Gpu {
     const rawWriteTexture = q.writeTexture.bind(q);
     const rawCopyExt = q.copyExternalImageToTexture?.bind(q);
     const rawDone = q.onSubmittedWorkDone.bind(q);
+    const nst: NudgeState = { submit: rawSubmit, dead: false, pending: new Map(), running: false, nudges: 0 };
+    nudgeStates.set(this.device, nst);
     this.rawSubmit = (b) => {
       rawSubmit(b);
       this.queueSubmits++;
@@ -334,8 +427,13 @@ export class Gpu {
       }) as GPUQueue['copyExternalImageToTexture'];
     q.onSubmittedWorkDone = () => {
       if (live()) self.flush();
-      return rawDone();
+      return settleGpu(dev, rawDone());
     };
+  }
+
+  /** `buffer.mapAsync` that keeps Firefox polling while it waits (see `settleGpu`). Use for every readback. */
+  mapRead(buffer: GPUBuffer, mode: number = GPUMapMode.READ, offset?: number, size?: number): Promise<void> {
+    return settleGpu(this.device, buffer.mapAsync(mode, offset, size));
   }
 
   /** Submit everything recorded so far. Cheap when nothing is pending. Call at the end of an evaluation and before handing a texture outside the engine. */
@@ -369,6 +467,11 @@ export class Gpu {
    * library and player keep working with it.
    */
   replaceDevice(device: GPUDevice): void {
+    const oldState = nudgeStates.get(this.device);
+    if (oldState) {
+      oldState.dead = true;
+      oldState.pending.clear();
+    }
     // The old device's memory goes away with the device; best effort explicit destroy so nothing waits for GC.
     try {
       this.device.destroy();
@@ -861,12 +964,13 @@ export class Gpu {
   }
 
   /** Pooled attachment texture (multisampled colour, depth). Not part of the recycle-by-scope pool: give it back explicitly. */
-  scratchTexture(desc: { width: number; height: number; format: GPUTextureFormat; usage: number; sampleCount?: number; layers?: number; label?: string }): GPUTexture {
+  scratchTexture(desc: { width: number; height: number; format: GPUTextureFormat; usage: number; sampleCount?: number; layers?: number; mips?: number; label?: string }): GPUTexture {
     const w = Math.max(1, Math.round(desc.width));
     const h = Math.max(1, Math.round(desc.height));
     const samples = desc.sampleCount ?? 1;
     const layers = Math.max(1, Math.round(desc.layers ?? 1));
-    const key = `${w}x${h}:${desc.format}:${desc.usage}:${samples}${layers > 1 ? `:x${layers}` : ''}`;
+    const mips = Math.max(1, Math.round(desc.mips ?? 1));
+    const key = `${w}x${h}:${desc.format}:${desc.usage}:${samples}${layers > 1 ? `:x${layers}` : ''}${mips > 1 ? `:m${mips}` : ''}`;
     const hit = this.scratchTexFree.get(key)?.pop();
     let tex: GPUTexture;
     if (hit) {
@@ -874,9 +978,9 @@ export class Gpu {
       this.counters.scratchHits++;
     } else {
       this.counters.scratchMisses++;
-      tex = this.device.createTexture({ label: desc.label, size: [w, h, layers], format: desc.format, usage: desc.usage, sampleCount: samples });
+      tex = this.device.createTexture({ label: desc.label, size: [w, h, layers], format: desc.format, usage: desc.usage, sampleCount: samples, mipLevelCount: mips });
       this.counters.texturesCreated++;
-      this.track(tex, 'scratch-texture', textureBytes(w, h, desc.format, samples, layers));
+      this.track(tex, 'scratch-texture', Math.ceil(textureBytes(w, h, desc.format, samples, layers) * (mips > 1 ? 4 / 3 : 1)));
       this.scratchKey.set(tex, key);
     }
     this.scratchUsed.add(tex);
@@ -1022,6 +1126,33 @@ ${VERTEX}`;
     return entry;
   }
 
+  private floatProbe: { generation: number; ok: Promise<boolean> } | null = null;
+
+  /**
+   * True when this device can draw into rgba16float and blend into it (the two things the High precision pictures need; core WebGPU says every
+   * device can, so this is a check, not a feature request). Asked once per device. A device that cannot is treated as 8-bit by the engine.
+   */
+  floatTargets(): Promise<boolean> {
+    if (this.floatProbe?.generation === this.generation) return this.floatProbe.ok;
+    const device = this.device;
+    const ok = (async () => {
+      try {
+        device.pushErrorScope('validation');
+        const tex = device.createTexture({ size: [1, 1], format: 'rgba16float', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+        const module = device.createShaderModule({ code: `${VERTEX.replace('fx(in.uv, in.pos.xy)', 'vec4f(0.5)')}` });
+        const blend = { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } as const;
+        device.createRenderPipeline({ layout: 'auto', vertex: { module, entryPoint: 'vs_main' }, fragment: { module, entryPoint: 'fs_main', targets: [{ format: 'rgba16float', blend }] } });
+        const error = await device.popErrorScope();
+        tex.destroy();
+        return !error;
+      } catch {
+        return false;
+      }
+    })();
+    this.floatProbe = { generation: this.generation, ok };
+    return ok;
+  }
+
   pass(options: PassOptions): ImageValue {
     const format: Format = options.format ?? 'rgba8unorm';
     const width = Math.max(1, Math.round(options.size.width));
@@ -1151,8 +1282,14 @@ ${VERTEX}`;
     return { kind: 'image', texture, width, height, unit };
   }
 
-  async read(image: { texture: GPUTexture; width: number; height: number }, straight = true): Promise<Uint8ClampedArray> {
-    const raw = await this.readRaw(image);
+  /**
+   * Straight (or premultiplied) RGBA8 of a picture, for ANALYSIS (finders, trackers, Scan, read-memo users, the Rust/WASM inputs): a float picture is
+   * rounded to the nearest 8-bit value, with NO dither (dither is noise for a detector and would break "same result as before").
+   * `dither: true` is for pictures people see or keep (thumbnails, export, screenshots): a float picture is quantized with a fixed ordered dither
+   * that depends on the pixel position only. An 8-bit picture is read exactly as it is either way.
+   */
+  async read(image: { texture: GPUTexture; width: number; height: number }, straight = true, dither = false): Promise<Uint8ClampedArray> {
+    const raw = await this.readRaw(image, dither);
     if (straight) {
       for (let i = 0; i < raw.length; i += 4) {
         const a = raw[i + 3];
@@ -1166,18 +1303,29 @@ ${VERTEX}`;
     return raw;
   }
 
+  /**
+   * A float picture drawn into a new 8-bit picture (the caller releases it). Without `dither` each value is rounded to the nearest 8-bit step
+   * (what a plain draw into rgba8unorm does); with it the rounding is shifted by an 8x8 ordered pattern that depends on the pixel position only
+   * (never on time, so a held frame does not shimmer and a cached frame is the same every time). Alpha is never dithered; colour of an empty
+   * pixel stays 0.
+   */
+  to8(image: { texture: GPUTexture; width: number; height: number }, dither = false): ImageValue {
+    return this.pass({
+      format: 'rgba8unorm',
+      label: dither ? 'read-convert-dither' : 'read-convert',
+      size: { width: image.width, height: image.height },
+      textures: { src: { texture: image.texture } },
+      wgsl: dither
+        ? `${DITHER_WGSL}\nfn fx(uv: vec2f, px: vec2f) -> vec4f { let c = textureSampleLevel(src, smpNearest, uv, 0.0); return vec4f(dither8(c.rgb, px), c.a); }`
+        : 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return textureSampleLevel(src, smpNearest, uv, 0.0); }',
+    });
+  }
+
   /** Premultiplied RGBA8 of an image (rgba16float is converted on the GPU). Uses a pooled staging buffer. */
-  async readRaw(image: { texture: GPUTexture; width: number; height: number }): Promise<Uint8ClampedArray> {
+  async readRaw(image: { texture: GPUTexture; width: number; height: number }, dither = false): Promise<Uint8ClampedArray> {
     const { width, height } = image;
     let texture = image.texture;
-    if (texture.format !== 'rgba8unorm') {
-      texture = this.pass({
-        label: 'read-convert',
-        size: { width, height },
-        textures: { src: { texture } },
-        wgsl: 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return textureSampleLevel(src, smpNearest, uv, 0.0); }',
-      }).texture;
-    }
+    if (texture.format !== 'rgba8unorm') texture = this.to8(image, dither).texture;
     const bytesPerRow = Math.ceil((width * 4) / 256) * 256;
     const buffer = this.scratch(bytesPerRow * height, GPUBufferUsage.MAP_READ, 'readback');
     const encoder = this.device.createCommandEncoder();
@@ -1192,7 +1340,7 @@ ${VERTEX}`;
     try {
       const waitFrom = performance.now();
       try {
-        await buffer.mapAsync(GPUMapMode.READ, 0, bytesPerRow * height);
+        await this.mapRead(buffer, GPUMapMode.READ, 0, bytesPerRow * height);
       } finally {
         this.readWaitMs += performance.now() - waitFrom;
       }
@@ -1237,7 +1385,7 @@ ${VERTEX}`;
     try {
       const waitFrom = performance.now();
       try {
-        await buffer.mapAsync(GPUMapMode.READ, 0, bytesPerRow * height);
+        await this.mapRead(buffer, GPUMapMode.READ, 0, bytesPerRow * height);
       } finally {
         this.readWaitMs += performance.now() - waitFrom;
       }
@@ -1298,9 +1446,12 @@ ${VERTEX}`;
   }
 
   /** Draw an image into a canvas texture (viewer, encoder). `nearest` keeps pixel art crisp. */
-  blit(image: { texture: GPUTexture }, target: GPUTexture, nearest = true): void {
+  blit(image: { texture: GPUTexture }, target: GPUTexture, nearest = true, dither = false): void {
     // The canvas texture is a new object every frame: its view cannot be cached.
-    this.blitInto(image, target.createView(), target.format, nearest);
+    // `dither` (the caller says so for a High precision project): a float picture drawn into an 8-bit screen is dithered, by pixel position only,
+    // so gradients do not band at the last step. 8-bit pictures and 8-bit projects never are.
+    const on = dither && image.texture.format === 'rgba16float' && (target.format === 'bgra8unorm' || target.format === 'rgba8unorm');
+    this.blitInto(image, target.createView(), target.format, nearest, undefined, undefined, on);
   }
 
   private layerViews = new WeakMap<GPUTexture, GPUTextureView[]>();
@@ -1334,14 +1485,15 @@ ${VERTEX}`;
     return tex;
   }
 
-  private blitInto(image: { texture: GPUTexture }, targetView: GPUTextureView, format: GPUTextureFormat, nearest: boolean, into?: GPUCommandEncoder, rect?: { x: number; y: number; w: number; h: number }): void {
-    const key = `${format}:${nearest}`;
+  private blitInto(image: { texture: GPUTexture }, targetView: GPUTextureView, format: GPUTextureFormat, nearest: boolean, into?: GPUCommandEncoder, rect?: { x: number; y: number; w: number; h: number }, dither = false): void {
+    const key = `${format}:${nearest}${dither ? ':dither' : ''}`;
     let entry = this.blitPipelines.get(key);
     if (!entry) {
       const module = this.device.createShaderModule({
         code: `@group(0) @binding(0) var smp: sampler;
 @group(0) @binding(1) var src: texture_2d<f32>;
-fn fx(uv: vec2f, px: vec2f) -> vec4f { return textureSampleLevel(src, smp, uv, 0.0); }
+${dither ? `${DITHER_WGSL}
+fn fx(uv: vec2f, px: vec2f) -> vec4f { let c = textureSampleLevel(src, smp, uv, 0.0); return vec4f(dither8(c.rgb, px), c.a); }` : 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return textureSampleLevel(src, smp, uv, 0.0); }'}
 ${VERTEX}`,
       });
       this.counters.shaderModulesCreated++;
@@ -1406,8 +1558,12 @@ ${VERTEX}`,
    * The restricted facade handed to nodes. It belongs to the device of the moment it was made: after `replaceDevice` every call on
    * it throws `DeviceReplacedError`, so a render that was already running cannot mix old textures with the new device.
    */
-  facade(): NodeGpu {
+  facade(format?: Format): NodeGpu {
     const born = this.generation;
+    // The picture format of ONE evaluation (see Engine's Scope.format): a pass or alloc that names no format gets it. It lives in this facade
+    // (one per node render), never on the shared Gpu, so evaluations that interleave at an await cannot see each other's. 8-bit (absent) hands
+    // every call through untouched. Masks keep 8-bit by default (`passMask` is not changed): a mask costs double for nothing in 16-bit.
+    const withFormat = (o: PassOptions): PassOptions => (format && !o.format ? { ...o, format } : o);
     const live = <A extends unknown[], R>(fn: (...a: A) => R) => (...a: A): R => {
       if (this.generation !== born) throw new DeviceReplacedError();
       return fn(...a);
@@ -1417,9 +1573,9 @@ ${VERTEX}`,
       get device() {
         return device;
       },
-      pass: live((o) => this.pass(o)),
+      pass: live((o) => this.pass(withFormat(o))),
       passMask: live((o) => this.passMask(o)),
-      alloc: live((w, h, unit, format) => this.alloc(w, h, unit, format)),
+      alloc: live((w, h, unit, f) => this.alloc(w, h, unit, f ?? format)),
       upload: live((d, w, h, unit, straight) => this.upload(d, w, h, unit, straight)),
       read: live((img, straight) => this.read(img, straight)),
       dataTexture: live((d, w, h) => this.dataTexture(d, w, h)),
@@ -1463,24 +1619,72 @@ function toHalf(value: number): number {
  * `texture-compression-bc`: reading S3TC / BC compressed textures directly (desktop cards do, most phones do not). HAP video
  * frames are such textures, so with it a HAP frame goes to the card as it is (src/io/hap-video.ts).
  */
-export const OPTIONAL_FEATURES: readonly GPUFeatureName[] = ['texture-compression-bc'];
+// shader-f16 and subgroups: the neural runtime that runs on this device (Live Depth) needs them for its 16-bit models and fast paths.
+export const OPTIONAL_FEATURES: readonly GPUFeatureName[] = ['texture-compression-bc', 'shader-f16', 'subgroups'];
 
 /** The optional features this adapter has: only those may be asked for (asking for a missing one fails the whole request). */
 export function optionalFeatures(adapter: { features: { has(name: string): boolean } }): GPUFeatureName[] {
   return OPTIONAL_FEATURES.filter((f) => adapter.features.has(f));
 }
 
-/** A device with the optional features the adapter offers. Never worse than a plain request: if asking for them fails, ask without. */
-export async function requestDeviceWithExtras(adapter: { features: { has(name: string): boolean }; requestDevice(desc?: GPUDeviceDescriptor): Promise<GPUDevice> }): Promise<GPUDevice> {
+/**
+ * The limits the neural runtime (onnxruntime-web 1.31) asks of a device of its own, read off its request in a headless browser. It asks for
+ * the adapter's own value of each; it runs on this device (src/io/ort-load.ts), so the app asks for the same.
+ */
+export const RUNTIME_LIMITS = [
+  'maxBindGroups',
+  'maxStorageBuffersPerShaderStage',
+  'maxStorageBufferBindingSize',
+  'maxBufferSize',
+  'maxComputeWorkgroupStorageSize',
+  'maxComputeInvocationsPerWorkgroup',
+  'maxComputeWorkgroupSizeX',
+  'maxComputeWorkgroupSizeY',
+  'maxComputeWorkgroupSizeZ',
+  'maxComputeWorkgroupsPerDimension',
+] as const;
+
+/** Exactly what the adapter offers for each of them (asking above it fails the whole request). Empty when the adapter does not say. */
+export function optionalLimits(adapter: { limits?: object }): Record<string, number> {
+  const have = (adapter.limits ?? {}) as Record<string, unknown>;
+  const out: Record<string, number> = {};
+  for (const name of RUNTIME_LIMITS) {
+    const v = have[name];
+    if (typeof v === 'number') out[name] = v;
+  }
+  return out;
+}
+
+/** A device with the optional features and limits the adapter offers. Never worse than a plain request: if asking fails, ask for less. */
+export async function requestDeviceWithExtras(adapter: {
+  features: { has(name: string): boolean };
+  limits?: object;
+  requestDevice(desc?: GPUDeviceDescriptor): Promise<GPUDevice>;
+}): Promise<GPUDevice> {
   let extras: GPUFeatureName[] = [];
+  let limits: Record<string, number> = {};
   try {
     extras = optionalFeatures(adapter);
   } catch {
     extras = [];
   }
-  if (extras.length === 0) return adapter.requestDevice();
   try {
-    return await adapter.requestDevice({ requiredFeatures: extras });
+    limits = optionalLimits(adapter);
+  } catch {
+    limits = {};
+  }
+  const features: GPUDeviceDescriptor | undefined = extras.length ? { requiredFeatures: extras } : undefined;
+  if (Object.keys(limits).length) {
+    try {
+      // the label tells this request from the runtime's own, which names the same limits (ort-load.ts createOnDevice)
+      return await adapter.requestDevice({ ...features, requiredLimits: limits, label: APP_DEVICE_LABEL });
+    } catch {
+      /* ask for less */
+    }
+  }
+  if (!features) return adapter.requestDevice();
+  try {
+    return await adapter.requestDevice(features);
   } catch {
     return adapter.requestDevice();
   }
@@ -1512,7 +1716,8 @@ export async function createHeadlessDevice(): Promise<GPUDevice> {
   (globalThis as Record<string, unknown>).__rsmpsGpuInstance = instance;
   const adapter = await instance.requestAdapter({ powerPreference: 'high-performance' });
   if (!adapter) throw new Error('No WebGPU adapter found.');
-  return requestDeviceWithExtras(adapter);
+  // No raised limits here (no neural runtime shares this device): tests then catch a shader that needs more than the WebGPU defaults.
+  return requestDeviceWithExtras({ features: adapter.features, requestDevice: (d) => adapter.requestDevice(d) });
 }
 
 /** An allocator that is not counted in `stats()`: for tests and stand-alone use of a lib that normally gets the Gpu's counted one. */

@@ -19,7 +19,7 @@ Animates a virtual camera over a background and cutout layers (back to front) so
 
 - **Motion**: Choices: Sway horizontal; Sway vertical; Circle; Figure eight; Push in / out; Manual. Starts as Sway horizontal.
 - **Amount**: Camera travel; the nearest layer moves by this much. Starts at 24 pixels. Goes from 0 to 500.
-- **Cycles per loop**: Starts at 1 cycles per loop. Goes from 1 to 16, whole numbers only.
+- **Speed**: Starts at 1 cycles per loop, or per second (the unit button). Goes from 1 to 16, whole numbers only.
 - **Camera X**: Starts at 0 pixels. Goes from -500 to 500.
 - **Camera Y**: Starts at 0 pixels. Goes from -500 to 500.
 - **Camera zoom**: Push in (+) or out (-). Nearer layers scale more. Starts at 0. Goes from -0.5 to 0.5.
@@ -41,5 +41,5 @@ Animates a virtual camera over a background and cutout layers (back to front) so
 ## Connect next
 
 - [Depth Slice](depth-slice.md)
-- [Depth from Picture](depth-estimate.md)
+- [Depth from Image](depth-estimate.md)
 - [Split Layers](split-layers.md)

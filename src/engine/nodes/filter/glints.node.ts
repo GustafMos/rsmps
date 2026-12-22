@@ -37,7 +37,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 
 export default defineNode({
   id: 'glints',
-  title: 'Glints',
+  title: 'Star Glow',
   category: 'filter',
   description: 'Star-shaped rays of light from the brightest points, like a star filter on a lens: sparkles on water, lamps, chrome and jewellery.',
   guide: {
@@ -45,7 +45,7 @@ export default defineNode({
     steps: [
       'Wire a picture into Image.',
       'You can also wire a mask into Mask (optional).',
-      'Change Threshold, Softness and Star points in the panel until it looks right. Threshold: Only points brighter than this get rays.',
+      'Change Threshold, Softness and Rays in the panel until it looks right. Threshold: Only points brighter than this get rays.',
       'Use the Image output: wire it into the next effect, or into Output to see the result.',
     ],
     needs: [
@@ -53,14 +53,14 @@ export default defineNode({
     ],
     seeAlso: ['bloom', 'directional-blur', 'feedback-trail'],
   },
-  keywords: ['star', 'star filter', 'sparkle', 'sparky', 'glare', 'streak', 'rays', 'highlights', 'cross filter', 'twinkle', 'shine', 'flare', 'starburst', 'anamorphic'],
+  keywords: ['star', 'star filter', 'sparkle', 'sparky', 'glare', 'streak', 'rays', 'highlights', 'cross filter', 'twinkle', 'shine', 'flare', 'starburst', 'anamorphic', 'Glints'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   maskable: true,
   params: {
     threshold: { type: 'number', default: 0.8, min: 0, max: 1, step: 0.01, label: 'Threshold', hint: 'Only points brighter than this get rays.' },
     softness: { type: 'number', default: 0.1, min: 0, max: 1, step: 0.01, label: 'Softness' },
-    points: { type: 'number', default: 4, min: 2, max: 16, step: 2, integer: true, label: 'Star points', hint: '2 is one streak (the anamorphic look), 4 a cross, 6 and 8 a star.' },
+    points: { type: 'number', default: 4, min: 2, max: 16, step: 2, integer: true, label: 'Rays', aka: ['Star points'], hint: '2 is one streak (the anamorphic look), 4 a cross, 6 and 8 a star.' },
     length: { type: 'number', default: 80, min: 2, max: 600, step: 1, unit: 'px', label: 'Length' },
     angle: { type: 'number', default: 30, min: -180, max: 180, step: 1, unit: 'deg', label: 'Angle' },
     intensity: { type: 'number', default: 1, min: 0, max: 8, step: 0.01, label: 'Intensity' },

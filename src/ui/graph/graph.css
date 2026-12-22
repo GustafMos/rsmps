@@ -37,6 +37,8 @@
 .rs-wire--material { stroke: var(--sock-material); }
 .rs-wire--sdf { stroke: var(--sock-sdf); }
 .rs-wire--water { stroke: var(--sock-water); }
+.rs-wire--blast { stroke: var(--sock-blast); }
+.rs-wire--plane { stroke: var(--sock-plane); }
 /* Terrain wires are black with a thin pale sand edge, like the black Terrain nodes they join */
 .rs-wire--terrain { stroke: var(--sock-terrain); opacity: 1; filter: drop-shadow(0 0 0.8px var(--terrain-edge)) drop-shadow(0 0 0.6px var(--terrain-edge)); }
 .rs-wire--body { stroke: var(--sock-body); }
@@ -48,8 +50,10 @@
 .rs-wire--ragdoll { stroke: var(--sock-ragdoll); }
 .rs-wire--path { stroke: var(--sock-path); }
 .rs-wire--sky { stroke: var(--sock-sky); }
+.rs-wire--page { stroke: var(--sock-page); }
 .rs-wire--animal { stroke: var(--sock-animal); }
 .rs-wire--letters { stroke: var(--sock-letters); }
+.rs-wire--curve { stroke: var(--sock-curve); }
 .rs-wire--points { stroke: var(--sock-points); stroke-dasharray: 2 4; }
 /* a wire between two different socket types blends from the output colour to the input colour (gradient set inline) */
 .rs-wire--mix { stroke: var(--wire-mix); }
@@ -75,6 +79,7 @@
   position: fixed; display: none; z-index: 50; pointer-events: none; padding: var(--s-1) var(--s-2);
   background: var(--danger-bg); border: 1px solid var(--danger); color: var(--text); font-size: var(--fs-sm); box-shadow: var(--shadow-hard-sm);
 }
+.rs-graph__hint[data-chip] { background: var(--bg-3); border-color: var(--select); color: var(--text); white-space: nowrap; }
 .rs-graph__bar {
   position: absolute; left: var(--s-2); top: var(--s-2); display: flex; gap: var(--s-1); align-items: center; z-index: 10;
   padding: var(--s-1); background: var(--bg-2); border: 1px solid var(--line-strong); box-shadow: var(--shadow-hard-sm);
@@ -83,6 +88,7 @@
 .rs-graph__empty { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
 .rs-graph__empty > div { padding: var(--s-4) var(--s-6); background: var(--bg-1); border: 1px dashed var(--line-strong); color: var(--text-dim); font-size: var(--fs-md); text-align: center; line-height: 1.7; }
 .rs-graph.is-drop { box-shadow: inset 0 0 0 2px var(--accent-hi); }
+.rs-node.is-droptarget { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
 .rs-graph:focus-visible { box-shadow: none; }
 
 /* selection toolbar */
@@ -93,6 +99,10 @@
 .rs-seltb__btn:hover { background: var(--bg-5); color: var(--text); }
 .rs-seltb__btn:focus-visible { box-shadow: var(--focus); }
 .rs-seltb__btn.is-on { color: var(--accent-hi); }
+.rs-seltb__make { display: flex; align-items: center; gap: var(--s-1); flex: none; height: 24px; padding: 0 var(--s-2); margin-right: 2px; background: var(--accent); border: 0; border-radius: var(--r); color: #fff; font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; }
+.rs-seltb__make:hover { background: var(--accent-hi); }
+@media (pointer: coarse) { .rs-seltb__make { height: 36px; } }
+html[data-vp='phone'] .rs-seltb__make { height: 44px; min-width: 44px; padding: 0 var(--s-3); }
 @media (pointer: coarse) { .rs-seltb__btn { width: 32px; height: 36px; } }
 .rs-presetrow { display: flex; flex-direction: column; align-items: center; gap: var(--s-2); margin-top: var(--s-3); pointer-events: auto; }
 .rs-presetrow__btns { display: flex; flex-wrap: wrap; gap: var(--s-1); justify-content: center; max-width: 520px; }

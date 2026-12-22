@@ -21,3 +21,7 @@ Pick one of several images by number. The index wraps around, so it pairs well w
 ## Wires out
 
 - [Image](../wires/image.md): A picture (one frame of a picture or video).
+
+## Connect next
+
+- [Pick Layer](pick-layer.md)

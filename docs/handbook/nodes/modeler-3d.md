@@ -2,32 +2,36 @@
 
 _Generate_
 
-Build your own 3D shape: start from a cube, pick faces on the picture and pull them out, inset them or cut them up. Smooth rounds it off.
+Build your own 3D shape: start from a cube, pick faces or edges on the picture and pull them out, bevel them or cut them up. Smooth rounds it off.
 
 ## How to use
 
 1. Select the node. The picture shows its edges and points. Tap a face to pick it (tap again to unpick; tap an empty spot to pick nothing). Points, Edges and Faces at the top change what a tap picks.
-2. With faces picked, drag the yellow arrow to pull them out, or press Extrude, Inset (a smaller face inside) or Cut into 4. Move drags what you picked anywhere on the picture (X, Y, Z lock the direction); Delete removes it; Start over begins again.
-3. On a computer, hover the picture and use G (move), R (turn), S (size), E (extrude), I (inset), A (all), 1 2 3 (points, edges, faces), Delete and Tab. Type a number, Enter keeps it, Esc cancels. Move whole object (or Tab) shows the handles for the whole shape.
-4. Turn Smooth up to round the shape off; your edits are kept. In the inspector, Save as .glb or Save as .obj (Smooth is saved into the file) lets you use the shape elsewhere. Its 3D Model output (or Put in a 3D Scene) lets it share a picture with other models.
+2. With faces picked, drag the yellow arrow to pull them out, or press Extrude, Inset (a smaller face inside), Bevel (soften edges) or Loop Cut; More tools has Mirror, Spin, Solidify, Bridge and others. Set the numbers, then Done. Move drags what you picked (X, Y, Z lock the direction); Delete removes it.
+3. On a computer, hover the picture and use G (move), R (turn), S (size), E (extrude), I (inset), Ctrl+B (bevel), Ctrl+R (loop cut), Alt+click an edge (its whole loop), A (all), O (Proportional: nearby points follow), 1 2 3 (points, edges, faces), Delete and Tab. Type a number, Enter keeps it, Esc cancels. Move whole object (or Tab) shows the handles for the whole shape.
+4. Turn Smooth up to round the shape off; Save as .glb or .obj in the inspector; 3D Model (or Put in a 3D Scene) shares a picture with other models. Or choose Start from: Recipe and write the shape in a few lines (tick Advanced settings).
 
 ## In more detail
 
-Build your own 3D shape: start from a cube, pick faces on the picture and pull them out, inset them or cut them up. Smooth rounds it off. Save it as a .glb or .obj file to use elsewhere. Transparent background.
+Build your own 3D shape: start from a cube, pick faces or edges on the picture and pull them out, bevel them or cut them up. Smooth rounds it off. Save it as a .glb or .obj file to use elsewhere. Transparent background.
 
 ## Settings
 
 - **Shape**: Set it in the panel and watch what changes.
-- **Start from**: Choices: Cube; Plane; Cylinder; Sphere. Starts as Cube.
+- **Start from**: Choices: Cube; Plane; Cylinder; Sphere; Recipe. Starts as Cube.
+- **Recipe** _(advanced)_: The shape written as text, for example box 1 1 1 | cut (cyl 0.3 2). Used when Start from is Recipe, until you edit the shape by hand. Start over goes back to it. Text, starting as "box 1 1 1 | bevel sharp 0.08 2".
 - **Smooth**: Rounds the shape off. Your edits are kept; set it back to 0 to see the blocky shape. Starts at 0. Goes from 0 to 3, whole numbers only.
 - **Shading**: Auto is flat (crisp facets) while Smooth is 0 and soft once Smooth is turned up. Choices: Auto; Flat; Smooth. Starts as Auto.
-- **Color**: Wire a picture here to wrap it around the shape, like a Material color map. A color, starting at #5999f2.
+- **Color**: Wire a picture here to wrap it around the shape, like a Material color map. Not used while a Material is wired in. A color, starting at #5999f2.
 - **Show edges**: Draws the edges of every face on top of the shape. A switch, off to start with.
 - **Edge color**: A color, starting at #000000.
 - **Move X**: Scene units. Wire a number here to move it. Starts at 0. Goes from -20 to 20.
 - **Move Y**: Up is positive. Starts at 0. Goes from -20 to 20.
 - **Move Z**: Away from the camera is positive. Starts at 0. Goes from -20 to 20.
 - **Object scale**: The starting cube is 1 wide; 1.1 makes it the same size as the 3D Object cube. Starts at 1.1. Goes from 0.01 to 20.
+- **Scale X** _(advanced)_: Makes the object longer or shorter along its own X axis (width). Size still scales all of it. Starts at 1. Goes from 0.01 to 100.
+- **Scale Y** _(advanced)_: Makes the object taller or flatter along its own Y axis (height). Starts at 1. Goes from 0.01 to 100.
+- **Scale Z** _(advanced)_: Makes the object deeper or thinner along its own Z axis (depth). Starts at 1. Goes from 0.01 to 100.
 - **Frame X**: Ignored when a Camera is wired in. Starts at 0.5 of the picture size (0 to 1). Goes from -0.5 to 1.5.
 - **Frame Y**: Position in the frame (built-in camera only). Starts at 0.5 of the picture size (0 to 1). Goes from -0.5 to 1.5.
 - **Frame size**: Fraction of the frame’s shorter side. Ignored when a Camera is wired in. Starts at 0.6 of the picture size (0 to 1). Goes from 0.02 to 3.
@@ -36,9 +40,9 @@ Build your own 3D shape: start from a cube, pick faces on the picture and pull t
 - **Rotate X**: Tilt. Starts at 25 degrees. Goes from -360 to 360.
 - **Rotate Y**: Turn. Starts at 35 degrees. Goes from -360 to 360.
 - **Rotate Z**: Roll. Starts at 0 degrees. Goes from -360 to 360.
-- **Spin X**: Whole turns per loop, so it loops exactly. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
-- **Spin Y**: Whole turns per loop, so it loops exactly. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
-- **Spin Z**: Whole turns per loop, so it loops exactly. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
+- **Spin X**: Turns per loop (whole, so it loops exactly) or per second. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
+- **Spin Y**: Turns per loop (whole, so it loops exactly) or per second. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
+- **Spin Z**: Turns per loop (whole, so it loops exactly) or per second. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
 - **Spin around** _(advanced)_: Own axes: the object spins about itself however it is tilted, like a tilted record turning on its spindle. Scene's axes: it spins about the upright and level directions of the scene, so a tilted object wobbles round. Choices: The object's own axes; The scene's axes. Starts as The object's own axes.
 - **Pivot X** _(advanced)_: The point the object turns and resizes around, measured from its middle (before scale). 0, 0, 0 = the middle. Changing it here moves Move X / Y / Z too, so the object stays where it is. Starts at 0. Goes from -20 to 20.
 - **Pivot Y** _(advanced)_: Up is positive. A standing object turns on its feet with the pivot at its lowest point. Starts at 0. Goes from -20 to 20.
@@ -71,3 +75,9 @@ Build your own 3D shape: start from a cube, pick faces on the picture and pull t
 
 - [3D Object](object-3d.md)
 - [3D Camera](camera.md)
+
+## See it working
+
+These templates use it. Open one and press play.
+
+- **Goggles in the rain** (template): Round goggles with frosted glass, a black frame and metal arms, with rain falling on them. Press play. Change the Materials, or the recipe on any 3D Modeler.

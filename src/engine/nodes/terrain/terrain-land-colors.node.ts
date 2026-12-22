@@ -4,8 +4,8 @@ import { DEFAULT_LAND_COLORS, LAND_LAYERS, LAND_LOOKS, landShader, landUniforms,
 import { TERRAIN_NOISE_WGSL, terrainTex } from '../../lib/terrain';
 
 /**
- * Land Colors: paints a top-down colour picture of a terrain by simple rules (sand on the low ground, grass, forest floor, rock on steep
- * slopes, snow on the peaks, water from a River mask). Wire the picture into Terrain 3D's "Colors from above" or Terrain to 3D Model's Colors.
+ * Terrain Colors: paints a top-down colour picture of a terrain by simple rules (sand on the low ground, grass, forest floor, rock on steep
+ * slopes, snow on the peaks, water from a River mask). Wire the picture into Terrain 3D's "Colors from above" or Terrain to Mesh's Colors.
  * It reads only the terrain, the optional River mask and its own settings.
  */
 const LOOK_OPTIONS = Object.entries(LAND_LOOKS).map(([value, l]) => ({ value, label: l.label }));
@@ -31,7 +31,7 @@ const colorParam = (k: LandLayer) =>
 
 export default defineNode({
   id: 'land-colors',
-  title: 'Land Colors',
+  title: 'Terrain Colors',
   category: 'terrain',
   description:
     'Paints a colour picture of the land seen from above: sand on the beaches, grass on flat ground, forest in the middle, rock on steep slopes and snow on the peaks. Wire it into Terrain 3D (Colors from above) to colour the 3D land, or use the picture alone as a map.',
@@ -40,13 +40,13 @@ export default defineNode({
     steps: [
       'Wire a terrain (from Mountains, Hills...) into Terrain. The viewer shows the coloured land from above.',
       'Pick a Look: Alpine, Green hills, Desert, Autumn, Snowy winter or Volcanic. Use Snow line, Rock on slopes and Sand at the bottom to move where each layer starts. Edge noise makes the borders ragged and natural.',
-      'To colour the 3D land, wire Picture into Terrain 3D’s Colors from above (or Terrain to 3D Model’s Colors). Rivers: wire a River mask into River mask and the water colour is painted along it.',
+      'To colour the 3D land, wire Picture into Terrain 3D’s Colors from above (or Terrain to Mesh’s Colors). Rivers: wire a River mask into River mask and the water colour is painted along it.',
       'More choices are in Advanced: your own colours or photos for each layer, Shade for a lit map look, Bands for pixel-art colours.',
     ],
     needs: [{ input: 'terrain', hint: 'The land to colour.' }],
     seeAlso: ['terrain-3d', 'terrain-slope-mask', 'terrain-height-mask', 'terrain-mountains'],
   },
-  keywords: ['terrain', 'land', 'colors', 'colours', 'paint', 'texture', 'map', 'grass', 'sand', 'rock', 'snow', 'forest', 'biome', 'top down', 'pixel art', 'world map', 'autumn', 'desert', 'alpine'],
+  keywords: ['terrain', 'land', 'colors', 'colours', 'paint', 'texture', 'map', 'grass', 'sand', 'rock', 'snow', 'forest', 'biome', 'top down', 'pixel art', 'world map', 'autumn', 'desert', 'alpine', 'Land Colors'],
   inputs: {
     terrain: { type: 'terrain', label: 'Terrain', required: true },
     river: { type: 'mask', label: 'River mask' },

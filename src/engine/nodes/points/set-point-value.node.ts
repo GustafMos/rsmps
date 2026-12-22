@@ -1,20 +1,24 @@
+import { inputReadKey, ReadMemo } from '../../lib/read-memo';
 import { defineNode } from '../../define';
 import { rampFromPixels, setColor, setNumber, type ValueSource } from '../../lib/points-ops';
 import { limitToPicked, onlySelectedNote, onlySelectedParams } from '../../lib/points-select';
 import type { PointsValue } from '../../types';
 import { pointsOnCpu } from '../../lib/points-gpu';
-import { pointsForGpuOp, setValueOnGpu } from '../../lib/points-gpu-ops';
+import { pickName, pickOnCard, pointsForGpuOp, setValueOnGpu } from '../../lib/points-gpu-ops';
 
 const isColor = (p: Record<string, unknown>): boolean => p.name === 'Cd';
 const fixed = (p: Record<string, unknown>): boolean => p.how === 'fixed';
 
 /** Gives every point a colour, a size or a value of your own. */
+/** The colour list read from a gradient picture: a gradient that does not change is read once, not every frame. */
+const rampMemo = new ReadMemo<[number, number, number][]>(6, 1 << 20, (r) => r.length * 24);
+
 export default defineNode({
   id: 'set-point-value',
-  title: 'Set Value',
+  title: 'Set Attribute',
   category: 'points',
   description: 'Gives every point a color, a size, or a value of your own, the same for all or by height, distance from the centre, or at random.',
-  keywords: ['color', 'colour', 'size', 'attribute', 'value', 'gradient', 'paint', 'tint', 'points', 'height', 'random', 'custom'],
+  keywords: ['color', 'colour', 'size', 'attribute', 'value', 'gradient', 'paint', 'tint', 'points', 'height', 'random', 'custom', 'Set Value'],
   guide: {
     does: 'Paints or sizes every point. Other nodes (like Delete by Rule) can then use that value.',
     steps: [
@@ -82,13 +86,14 @@ export default defineNode({
     const p = ctx.params;
     let palette = p.palette as [number, number, number][];
     const ramp = ctx.in.colors as { width: number; height: number } | null | undefined;
-    if (ramp && p.name === 'Cd' && p.how !== 'fixed') palette = rampFromPixels(await ctx.gpu.read(ramp as never, true), ramp.width, ramp.height);
+    if (ramp && p.name === 'Cd' && p.how !== 'fixed') palette = await rampMemo.get(inputReadKey(ctx, 'colors', ramp.width, ramp.height), async () => rampFromPixels(await ctx.gpu.read(ramp as never, true), ramp.width, ramp.height));
     const how = p.how as ValueSource;
     const only = !!p.onlySelected;
     // On the card for colour and size. A value of your own name has no texture to live in, so that one runs on the processor.
     const motion = how === 'age' || how === 'speed';
-    const on = p.name === 'custom' || only ? null : pointsForGpuOp(ctx.gpu, raw, undefined, motion);
-    if (on) return { points: await setValueOnGpu(ctx.gpu, on, p.name === 'size' ? 'size' : 'Cd', how, { fixed: p.color, value: p.value, from: p.from, to: p.to, colors: palette, seed: p.seed }) };
+    const pick = pickName(p);
+    const on = p.name === 'custom' || !pickOnCard(pick) ? null : pointsForGpuOp(ctx.gpu, raw, undefined, motion);
+    if (on) return { points: await setValueOnGpu(ctx.gpu, on, p.name === 'size' ? 'size' : 'Cd', how, { fixed: p.color, value: p.value, from: p.from, to: p.to, colors: palette, seed: p.seed, only: pick }) };
     const pv = await pointsOnCpu(ctx.gpu, raw);
     let out: PointsValue;
     if (p.name === 'Cd') out = setColor(pv, how, p.color, palette, p.seed);

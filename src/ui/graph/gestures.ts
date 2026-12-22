@@ -25,7 +25,12 @@ import { squarePath } from './wireRoute';
 import { inputsAccepting } from '../lib/sockets';
 import { compatibleSockets } from '../lib/compat';
 import { setRemoteHold } from '../store/features';
-import { wireError } from '../lib/wireConvert';
+import { takeEditLists } from '../dialogs/openEditList';
+import { MEDIA_TIMELINE_ID } from '../../engine/lib/media-edit';
+import { dropError, isSoundToNumber } from '../lib/wireConvert';
+import { applyWireStates, changeChip, clearWireStates } from './wireStates';
+import { slotPerPixel } from '../lib/colorSlot';
+import { canConnect } from '../../engine/define';
 import type { SocketType } from '../../engine/types';
 import { wireStore } from '../graph-touch/graphTouch';
 import { opensWorkspace } from '../workspace3d/model';
@@ -36,6 +41,46 @@ import { NEAR_PX, visibleRects, wireHints, type NodeRect } from '../lib/wireNear
 const THRESHOLD = 3;
 export const ASSET_MIME = 'application/x-rsmps-asset';
 
+/** Is this a drag of files from the computer, or of items from the Media panel? */
+export const isMediaDrag = (dt: DataTransfer): boolean => Array.from(dt.types).some((t) => t === ASSET_MIME || t === 'Files');
+
+export type DropPayload = { ids: string[] } | { files: File[] };
+
+/** What was dropped. Read at once: the DataTransfer is empty after the first await. */
+export function dropPayload(dt: DataTransfer): DropPayload | null {
+  const raw = dt.getData(ASSET_MIME);
+  if (raw) {
+    try {
+      const ids = JSON.parse(raw) as unknown;
+      return Array.isArray(ids) ? { ids: ids.filter((x): x is string => typeof x === 'string') } : null;
+    } catch {
+      return null;
+    }
+  }
+  return dt.files.length ? { files: Array.from(dt.files) } : null;
+}
+
+/** Put dropped media on a Media Timeline: files are imported first; if the timeline is no longer in view by then they just stay in the media. */
+export async function dropOnTimeline(app: Pick<AppCtx, 'ed' | 'io'>, timelineId: string, payload: DropPayload, opts?: Parameters<AppCtx['ed']['addClipsToTimeline']>[2]): Promise<void> {
+  const { ed, io } = app;
+  if ('ids' in payload) {
+    ed.addClipsToTimeline(timelineId, payload.ids, opts);
+    return;
+  }
+  if (await takeEditLists(app, payload.files, timelineId)) return;
+  const media = payload.files.filter((f) => !f.name.toLowerCase().endsWith(NODE_FILE_EXT));
+  if (!media.length) return ed.toast('Drop saved nodes on an empty part of the graph.', 'info');
+  const where = () => `${ed.state.activeProject} ${ed.state.path.join('/')}`;
+  const from = where();
+  try {
+    const ids = (await io.library.add(media)).map((i) => i.id);
+    if (where() !== from || !ed.state.level.nodes.some((n) => n.id === timelineId)) return ed.toast('Added to the media only: the timeline they were dropped on is no longer open.', 'info');
+    ed.addClipsToTimeline(timelineId, ids, opts);
+  } catch (err) {
+    ed.toast(`Import failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
+  }
+}
+
 export type Gestures = ReturnType<typeof createGestures>;
 
 export function createGestures(app: AppCtx) {
@@ -43,6 +88,8 @@ export function createGestures(app: AppCtx) {
   const reg = io.registry;
 
   const cls = (name: string, on: boolean) => ctl.root?.classList.toggle(name, on);
+  /** The Media Timeline node marked as the target of a media drag. */
+  let dropNode: HTMLElement | null = null;
   const dist = (ax: number, ay: number, bx: number, by: number) => Math.hypot(ax - bx, ay - by);
 
   function updateEdges(offsets: ReadonlyMap<string, { dx: number; dy: number }>) {
@@ -60,6 +107,8 @@ export function createGestures(app: AppCtx) {
         const d = r.d;
         els[0]?.setAttribute('d', d);
         els[1]?.setAttribute('d', d);
+        const fx = ctl.edgeFx.get(e.id);
+        if (fx) for (const c of Array.from(fx.children)) c.setAttribute('d', d);
         if (r.kind === 'fallback') els[2]?.setAttribute('d', d);
         else els[2]?.removeAttribute('d');
         const gr = ctl.edgeGrads.get(e.id);
@@ -93,6 +142,7 @@ export function createGestures(app: AppCtx) {
     if (!wireStore.get().pending) showBundleSockets(false);
     ctl.root?.querySelectorAll('.is-insert').forEach((x) => x.classList.remove('is-insert'));
     ctl.edgeEls.forEach((els) => els.forEach((p) => (p.style.display = '')));
+    ctl.edgeFx.forEach((g) => g.removeAttribute('visibility'));
   }
 
   /* ------------------------------- panning -------------------------------- */
@@ -289,6 +339,7 @@ export function createGestures(app: AppCtx) {
         fixed = { side: 'out', node: existing.from.node, port: existing.from.port, type: t };
         detached = existing.id;
         ctl.edgeEls.get(existing.id)?.forEach((p) => (p.style.display = 'none'));
+        ctl.edgeFx.get(existing.id)?.setAttribute('visibility', 'hidden');
       } else fixed = { side: 'in', node, port, type: it.type };
     }
     const fnode = g.nodes.find((n) => n.id === fixed.node)!;
@@ -304,12 +355,12 @@ export function createGestures(app: AppCtx) {
       if (p === NEW_PORT) return (fixed.side === 'out' && n === GROUP_OUT && d === 'in') || (fixed.side === 'in' && n === GROUP_IN && d === 'out') ? null : 'Drop on a socket of the right side';
       if (fixed.side === 'out') {
         if (d !== 'in') return 'Drop on an input socket';
-        return wireError(g, reg, { node: fixed.node, port: fixed.port }, { node: n, port: p });
+        return dropError(g, reg, { node: fixed.node, port: fixed.port }, { node: n, port: p });
       }
       if (d !== 'out') return 'Drop on an output socket';
-      return wireError(g, reg, { node: n, port: p }, { node: fixed.node, port: fixed.port });
+      return dropError(g, reg, { node: n, port: p }, { node: fixed.node, port: fixed.port });
     };
-    /** Dropping an output on another output always makes a NEW node joining them (image/mask/color -> Stack Layers, audio -> Mixer, sdf -> SDF Combine, terrain -> Combine Terrains). */
+    /** Dropping an output on another output always makes a NEW node joining them (image/mask/color -> Stack Layers, audio -> Mixer, sdf -> SDF Boolean, terrain -> Combine Terrains). */
     const mergeTarget = (el: HTMLElement): boolean => {
       if (fixed.side !== 'out' || detached || el.dataset.dir !== 'out' || el.dataset.node === fixed.node) return false;
       const t = el.dataset.type as SocketType;
@@ -321,6 +372,7 @@ export function createGestures(app: AppCtx) {
     };
     for (const s of sockets) if (errorFor(s) && !mergeTarget(s)) s.dataset.dim = '1';
     cls('is-wiring', true);
+    if (ctl.root) applyWireStates(ctl.root, fixed.side, fixed.type);
     // a vector wire being dragged: the nodes show their bundle sockets (one socket for an X / Y / Z group) so one can be hit
     showBundleSockets(fixed.side === 'out' && (fixed.type === 'vector' || fixed.type === 'motion'));
     const path = ctl.pending;
@@ -423,10 +475,26 @@ export function createGestures(app: AppCtx) {
         if (ctl.hint) {
           if (found?.err && !found.merge) {
             ctl.hint.textContent = found.err;
+            delete ctl.hint.dataset.chip;
             ctl.hint.style.display = 'block';
             ctl.hint.style.left = `${ev.clientX + 14}px`;
             ctl.hint.style.top = `${ev.clientY + 14}px`;
-          } else ctl.hint.style.display = 'none';
+          } else {
+            // a pair the rulebook converts: a chip beside the socket under the pointer says what will change
+            const ot = found?.el.dataset.type as SocketType | undefined;
+            // a color slot: say whether the picture will be read per pixel or averaged
+            const slot = found && ot ? (fixed.side === 'out' ? (ot === 'color' ? { node: found.el.dataset.node!, port: found.el.dataset.port! } : null) : fixed.type === 'color' ? { node: fixed.node, port: fixed.port } : null) : null;
+            const pp = slot ? !!slotPerPixel(ed.state.level, reg, slot) : undefined;
+            const chip = found && !found.err && !found.merge && ot ? (fixed.side === 'out' ? changeChip(fixed.type, ot, pp) : changeChip(ot, fixed.type, pp)) : null;
+            if (chip && found) {
+              const r = found.el.getBoundingClientRect();
+              ctl.hint.textContent = chip;
+              ctl.hint.dataset.chip = '1';
+              ctl.hint.style.display = 'block';
+              ctl.hint.style.left = `${fixed.side === 'out' ? r.left - 12 - chip.length * 7 : r.right + 12}px`;
+              ctl.hint.style.top = `${r.top - 4}px`;
+            } else ctl.hint.style.display = 'none';
+          }
         }
         draw(ev);
         updateHints(ev);
@@ -442,9 +510,13 @@ export function createGestures(app: AppCtx) {
           delete s.dataset.bad;
         });
         cls('is-wiring', false);
+        if (ctl.root) clearWireStates(ctl.root);
         if (ctl.hint) ctl.hint.style.display = 'none';
         path?.removeAttribute('d');
-        if (detached) ctl.edgeEls.get(detached)?.forEach((p) => (p.style.display = ''));
+        if (detached) {
+          ctl.edgeEls.get(detached)?.forEach((p) => (p.style.display = ''));
+          ctl.edgeFx.get(detached)?.removeAttribute('visibility');
+        }
         if (cancelled) return;
         if (mergeTo) {
           if (ed.state.socketPicker) ed.openSocketPicker(null);
@@ -456,7 +528,8 @@ export function createGestures(app: AppCtx) {
           const from = fixed.side === 'out' ? { node: fixed.node, port: fixed.port } : to;
           const dst = fixed.side === 'out' ? to : { node: fixed.node, port: fixed.port };
           const slot = target.dataset.slot !== undefined ? Number(target.dataset.slot) : undefined;
-          if (detached) ed.editLevel((gr) => ed.pinPort(ed.connectSlot(disconnect(gr, detached!), from, dst, slot), dst));
+          if (detached && isSoundToNumber(ed.state.level, reg, from, dst)) ed.driveFromSound(from, dst, detached);
+          else if (detached) ed.editLevel((gr) => ed.pinPort(ed.connectSlot(disconnect(gr, detached!), from, dst, slot, gr.edges.find((x) => x.id === detached)), dst));
           else ed.connect(from, dst, slot);
           return;
         }
@@ -468,6 +541,17 @@ export function createGestures(app: AppCtx) {
           return;
         }
         const hit = document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null;
+        // dropped on a socket of another kind: say why, and offer the node that bridges the two
+        const badSock = hit?.closest<HTMLElement>('[data-sock]');
+        if (badSock && !detached && badSock.dataset.node && badSock.dataset.port && badSock.dataset.type && badSock.dataset.dir === (fixed.side === 'out' ? 'in' : 'out')) {
+          const there = { node: badSock.dataset.node, port: badSock.dataset.port };
+          const [a, b] = fixed.side === 'out' ? [held, there] : [there, held];
+          const [ak, bk] = fixed.side === 'out' ? [fixed.type, badSock.dataset.type as SocketType] : [badSock.dataset.type as SocketType, fixed.type];
+          if (!canConnect(ak, bk)) {
+            ed.explainBadWire(a, b);
+            return;
+          }
+        }
         const pick = hit?.closest<HTMLElement>('[data-pick]');
         const pk = ed.state.socketPicker;
         if (pk && pick) {
@@ -756,14 +840,27 @@ export function createGestures(app: AppCtx) {
       if (types.includes(ASSET_MIME) || types.includes('Files')) {
         e.preventDefault();
         e.dataTransfer.dropEffect = 'copy';
-        cls('is-drop', true);
+        // over a Media Timeline the drop goes into its edit: that node is marked, not the whole graph
+        const tl = timelineUnder(e.target);
+        markDropNode(tl);
+        cls('is-drop', !tl);
       }
     },
     onDragLeave() {
+      markDropNode(null);
       cls('is-drop', false);
     },
     async onDrop(e: RDragEvent<HTMLElement>) {
+      markDropNode(null);
       cls('is-drop', false);
+      const tl = timelineUnder(e.target);
+      const dropped = tl ? dropPayload(e.dataTransfer) : null;
+      // saved node files keep their own path below, wherever they are dropped
+      if (tl && dropped && !('files' in dropped && dropped.files.some((f) => f.name.toLowerCase().endsWith(NODE_FILE_EXT)))) {
+        e.preventDefault();
+        await dropOnTimeline(app, tl.dataset.nodeId!, dropped);
+        return;
+      }
       const at = ctl.toWorld(e.clientX, e.clientY);
       const raw = e.dataTransfer.getData(ASSET_MIME);
       if (raw) {
@@ -779,6 +876,7 @@ export function createGestures(app: AppCtx) {
       if (e.dataTransfer.files.length) {
         e.preventDefault();
         const all = Array.from(e.dataTransfer.files);
+        if (await takeEditLists(app, all)) return;
         // saved group nodes (.rsmps-node.json): validated (data only) and added as an editable copy
         const nodeFiles = all.filter((f) => f.name.toLowerCase().endsWith(NODE_FILE_EXT));
         let y = at.y;
@@ -808,6 +906,17 @@ export function createGestures(app: AppCtx) {
     },
   };
 
+  function timelineUnder(target: EventTarget): HTMLElement | null {
+    const el = (target as HTMLElement).closest?.<HTMLElement>('[data-node-id]') ?? null;
+    return el && ed.state.level.nodes.some((n) => n.id === el.dataset.nodeId && n.type === MEDIA_TIMELINE_ID) ? el : null;
+  }
+
+  function markDropNode(el: HTMLElement | null) {
+    if (dropNode !== el) dropNode?.classList.remove('is-droptarget');
+    el?.classList.add('is-droptarget');
+    dropNode = el;
+  }
+
   function placeAssets(ids: string[], at: { x: number; y: number }) {
     const lib = io.library.list();
     const byKind = new Map<string, string[]>();
@@ -827,6 +936,15 @@ export function createGestures(app: AppCtx) {
       y += 150;
     }
   }
+}
+
+/** Frame just these nodes (and any frame around them) in the viewport: used after a setup that adds a chain, so the chain is readable. */
+export function frameNodes(app: AppCtx, ids: readonly string[]): void {
+  const { ed, io, graphCtl } = app;
+  const rects = nodeRects(ed.state.level, io.registry);
+  const b = boundsOf(ids.map((id) => rects.get(id)).filter((r): r is NonNullable<typeof r> => !!r));
+  if (b) graphCtl.fit(b);
+  else frameGraph(app);
 }
 
 /** Frame the whole graph (or the selection) in the viewport. */

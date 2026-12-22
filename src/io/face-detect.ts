@@ -1,5 +1,5 @@
 /**
- * Face finder runtime for the Detect Faces node: one onnxruntime-web session on the CPU (WebAssembly; YuNet is 230 KB and fast enough
+ * Face finder runtime for the Face Tracker node: one onnxruntime-web session on the CPU (WebAssembly; YuNet is 230 KB and fast enough
  * there, and the CPU path works on every phone), used through `FaceDetectService` (src/engine/lib/face-detect-bridge.ts).
  *
  *  - The model file SHIPS with the app (public/models/, copied to `models/` next to the page, so it is also inside the desktop app); it is
@@ -108,7 +108,7 @@ export function createFaceDetectRuntime(opts: FaceDetectOptions = {}): FaceDetec
 
 let runtime: FaceDetectRuntime | null = null;
 
-/** App start: make the face finder available to Detect Faces. Creating it loads nothing. */
+/** App start: make the face finder available to Face Tracker. Creating it loads nothing. */
 export function installFaceDetect(): FaceDetectRuntime {
   runtime ??= createFaceDetectRuntime();
   setFaceDetectService(runtime);

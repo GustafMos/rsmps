@@ -5,6 +5,7 @@ import { MemoryMeter } from './MemoryMeter';
 import { ProcessesButton } from './ProcessesButton';
 import { Icon } from '../components/Icon';
 import { NumberField } from '../components/NumberField';
+import { FPS_HINT, LOOP_HINT, clockFieldView, lengthHint, patchLoop, patchLoops } from './clockFields';
 import { formatTime } from '../lib/drag';
 import { soundToWire } from '../lib/exportSound';
 import { useApp, useEd, usePlayer } from '../store/context';
@@ -67,6 +68,7 @@ export function Transport() {
   const hasAudio = useEd((s) => s.graph.nodes.some((n) => hasAudioSockets(io.registry.get(n.type))));
   const unwired = useEd((s) => !!soundToWire(s.graph, io.registry, (id) => io.library.assetInfo(id), s.item));
   const lengthSet = useEd((s) => effectiveDuration(s.graph, io.registry) !== null);
+  const view = clockFieldView(project);
   const [volume, setVolume] = useState(1);
   const audio = usePlayer((s) => s.audio);
   const kbdTarget = useKeyboardTarget();
@@ -111,7 +113,7 @@ export function Transport() {
           onClick={() => ed.setProject({ loop: !project.loop })}
           role="switch"
           aria-checked={project.loop}
-          title="One-click looping: when on, every animated node repeats exactly over the duration, so the last frame flows into the first."
+          title="One-click looping: when on, every animated node repeats exactly over the Loop length, so the last frame flows into the first."
         >
           <Icon name="loop" />
           <span>LOOP</span>
@@ -122,7 +124,7 @@ export function Transport() {
           onClick={() => ed.setProject({ keepGoing: !project.keepGoing })}
           role="switch"
           aria-checked={!!project.keepGoing}
-          title="Time keeps running and never starts over. Things inside a Repeat node still loop on their own. Exports still use Length × Loops."
+          title="Time keeps running and never starts over. Things inside a Repeat node still loop on their own. Exports still use the Length."
         >
           <span>KEEP GOING</span>
           <span className="rs-tp__loopstate">{project.keepGoing ? 'ON' : 'OFF'}</span>
@@ -135,27 +137,29 @@ export function Transport() {
       <FillCacheSwitch />
 
       <div className="rs-tp__group">
-        <div className="rs-tp__field"><NumberField label="FPS" value={project.fps} min={1} max={120} integer defaultValue={24} onChange={(v) => ed.setProject({ fps: v })} /></div>
-        <div className="rs-tp__field rs-tp__field--wide"><NumberField label="Length" value={project.duration} min={0.1} max={600} step={0.1} unit="s" defaultValue={4} disabled={lengthSet} title={lengthSet ? 'The length follows the Media Timeline (untick "Set project length" on it to type a length)' : undefined} onChange={(v) => ed.setProject({ duration: v })} /></div>
-        {narrow ? (
-          <MoreFields>
-          <div className="rs-tp__field rs-tp__field--wide"><NumberField label="Frames" value={Math.max(1, Math.round(project.duration * project.fps))} min={1} max={600 * project.fps} integer defaultValue={4 * project.fps} disabled={lengthSet} title={lengthSet ? 'The length follows the Media Timeline' : 'The same length, counted in frames'} onChange={(v) => ed.setProject({ duration: v / project.fps })} /></div>
-          <div className="rs-tp__field"><NumberField label="Loops" value={project.loops ?? 1} min={1} max={100} integer unit="cycles" defaultValue={1} title="How many times the timeline plays in an exported video or sound file" onChange={(v) => ed.setProject({ loops: v })} /></div>
-            {level >= 2 && (hasAudio || audio.needed) && (
-              <>
+        <div className="rs-tp__field rs-tp__field--wide"><NumberField label="Loop" value={view.loopSeconds} min={0.1} max={600} step={0.1} unit="s" defaultValue={4} title={LOOP_HINT} onChange={(v) => ed.setProject(patchLoop(project, v, lengthSet))} /></div>
+        <div className="rs-tp__field"><NumberField label="FPS" value={project.fps} min={1} max={120} integer defaultValue={24} title={FPS_HINT} onChange={(v) => ed.setProject({ fps: v })} /></div>
+        <div className="rs-tp__field rs-tp__field--wide">
+          {view.length.whole ? (
+            <NumberField label="Length" value={view.length.value} min={1} max={100} integer unit={view.length.unit} defaultValue={1} disabled={lengthSet} title={lengthHint(true, lengthSet)} onChange={(v) => ed.setProject(patchLoops(project, v))} />
+          ) : (
+            <NumberField label="Length" value={view.length.value} min={0.1} max={600} step={0.1} unit="s" defaultValue={view.loopSeconds} disabled={lengthSet} title={lengthHint(false, lengthSet)} onChange={(v) => ed.setProject({ duration: v })} />
+          )}
+        </div>
+        <MoreFields>
+          <div className="rs-tp__field rs-tp__field--wide"><NumberField label="Frames" value={Math.max(1, Math.round(project.duration * project.fps))} min={1} max={600 * project.fps} integer defaultValue={4 * project.fps} disabled={lengthSet} title={lengthSet ? 'The length follows the Media Timeline' : 'The project length counted in frames'} onChange={(v) => ed.setProject({ duration: v / project.fps })} /></div>
+          {(project.loops ?? 1) > 1 && (
+            <div className="rs-tp__field"><NumberField label="Export x" value={project.loops ?? 1} min={1} max={100} integer unit="cycles" defaultValue={1} title="An older setting: how many times the project plays in an exported video or sound file. It multiplies the Length. Also in the export dialog." onChange={(v) => ed.setProject({ loops: v })} /></div>
+          )}
+          {narrow && level >= 2 && (hasAudio || audio.needed) && (
+            <>
               <div className="rs-tp__field">
                 <NumberField label="Vol" value={volume} min={0} max={1} step={0.01} defaultValue={1} onChange={(v) => { setVolume(v); io.player.setVolume(v); }} />
               </div>
               <AudioOutputSelect />
-              </>
-            )}
-          </MoreFields>
-        ) : (
-          <>
-          <div className="rs-tp__field rs-tp__field--wide"><NumberField label="Frames" value={Math.max(1, Math.round(project.duration * project.fps))} min={1} max={600 * project.fps} integer defaultValue={4 * project.fps} disabled={lengthSet} title={lengthSet ? 'The length follows the Media Timeline' : 'The same length, counted in frames'} onChange={(v) => ed.setProject({ duration: v / project.fps })} /></div>
-          <div className="rs-tp__field"><NumberField label="Loops" value={project.loops ?? 1} min={1} max={100} integer unit="cycles" defaultValue={1} title="How many times the timeline plays in an exported video or sound file" onChange={(v) => ed.setProject({ loops: v })} /></div>
-          </>
-        )}
+            </>
+          )}
+        </MoreFields>
         <RecordButton compact />
         {kbdTarget && (
           <span className="rs-tp__kbd" title="Computer keys play the selected node: A–; notes, 1–9 octave, Z/X octave down/up, C/V softer/harder. Esc or deselect to release the keys.">
@@ -243,6 +247,7 @@ export function Scrubber() {
   const { io, ed } = useApp();
   const track = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLDivElement>(null);
+  const fill = useRef<HTMLDivElement>(null);
   const cache = useRef<HTMLCanvasElement>(null);
   const last = useRef<{ set: ReadonlySet<number> | null; size: number; total: number; w: number }>({ set: null, size: -1, total: 0, w: 0 });
 
@@ -253,6 +258,7 @@ export function Scrubber() {
       if (!t) return;
       const total = Math.max(1, s.totalFrames);
       if (head.current) head.current.style.left = `${((s.frame + 0.5) / total) * 100}%`;
+      if (fill.current) fill.current.style.transform = `scaleX(${(s.frame + 0.5) / total})`; // a transform: no layout per frame
       const cv = cache.current;
       const l = last.current;
       const w = t.clientWidth;
@@ -307,6 +313,7 @@ export function Scrubber() {
     <div className="rs-tp__scrub" ref={track} onPointerDown={down} onPointerMove={move} title="Drag to scrub. Green = cached frames that play back instantly.">
       <div className="rs-tp__rail" />
       <canvas ref={cache} className="rs-tp__cache" />
+      <div ref={fill} className="rs-tp__fillbar" />
       <div ref={head} className="rs-tp__head" />
     </div>
   );

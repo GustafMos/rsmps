@@ -4,6 +4,7 @@ import { centerOf, HUD_PALETTE, paletteColor, validRegions, type Box } from '../
 import { REGION_WGSL, regionTable } from '../../lib/track-gpu';
 import { wrapSeconds } from '../../lib/util-time';
 import type { Region } from '../../types';
+import { liveDelayParam } from '../../lib/live-delay';
 
 const STYLES = [
   { value: 'path', label: 'Line along the path' },
@@ -41,27 +42,28 @@ export default defineNode({
   maskable: false,
   params: {
     style: { type: 'enum', default: 'path', options: STYLES, label: 'Style' },
-    length: { type: 'number', default: 12, min: 1, max: 60, step: 1, integer: true, label: 'Trail length', hint: 'In samples.' },
-    step: { type: 'number', default: 1, min: 1, max: 30, step: 1, integer: true, label: 'Sample spacing', hint: 'In frames.' },
+    length: { type: 'number', perFrame: 'count', perFrameStride: 'step', default: 12, min: 1, max: 60, step: 1, integer: true, label: 'Trail length', hint: 'In samples.' },
+    step: { type: 'number', perFrame: 'count', perFrameKeep: [1], default: 1, min: 1, max: 30, step: 1, integer: true, label: 'Sample spacing', hint: 'In frames.' },
     decay: { type: 'number', default: 0.88, min: 0.1, max: 1, step: 0.01, label: 'Fade per sample', hint: 'Each older sample is this much as strong as the one after it.' },
     lineWidth: { type: 'number', default: 4, min: 0.5, max: 100, step: 0.5, unit: 'px', label: 'Line width' },
     color: { type: 'color', default: [1, 0.85, 0.25, 1], label: 'Color', perPixel: true, hint: 'Wire a picture to paint the trails pixel by pixel (when Color per id is off).' },
     perId: { type: 'bool', default: true, label: 'Color per id' },
     palette: { type: 'palette', default: HUD_PALETTE, label: 'Palette', visibleIf: (p) => p.perId === true },
     overlayOnly: { type: 'bool', default: false, label: 'Overlay only', hint: 'Transparent background.' },
+    liveDelay: liveDelayParam,
   },
   summary: (p) => `${p.style} · ${p.length} × ${p.step}f`,
   async render(ctx) {
     const p = ctx.params;
     const img = ctx.in.image;
-    const { frame, fps, duration, loop } = ctx.time;
+    const { frame, fps, loopSeconds: duration, loop } = ctx.time;
     // Regions at the current frame and at `length` earlier samples (newest first).
     const samples: Region[][] = [validRegions(ctx.in.regions.items)];
     for (let k = 1; k <= p.length; k++) {
       const f = frame - k * p.step;
       if (!loop && f < 0) break;
       const seconds = loop ? wrapSeconds(f / fps, duration, fps) : f / fps;
-      const v = await ctx.pull('regions', { seconds });
+      const v = await ctx.pull('regions', { seconds, liveBy: p.liveDelay });
       samples.push(validRegions(v?.items));
     }
     const perSample = Math.max(1, Math.floor(MAX_ENTRIES / samples.length));

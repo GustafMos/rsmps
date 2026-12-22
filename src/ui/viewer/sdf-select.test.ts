@@ -23,7 +23,7 @@ import type { Io } from '../../io/api';
 const registry = new Registry();
 registerBuiltins(registry);
 
-/** A project with one SDF Scene (`scene` id returned) holding the starter sphere `shape1`, a second shape `shape2` and an SDF Move `move1`; the editor is outside. */
+/** A project with one SDF Scene (`scene` id returned) holding the starter sphere `shape1`, a second shape `shape2` and an SDF Transform `move1`; the editor is outside. */
 function setup() {
   const io = { registry, library: { list: () => [] }, player: { getState: () => ({ seconds: 0 }) } } as unknown as Io;
   const ed = new Editor(io);
@@ -39,7 +39,7 @@ function setup() {
 const target = (ed: InstanceType<typeof Editor>) => gizmoTarget(ed.state.level, ed.state.selection, ed.state.viewedNodeId, ed.state.path, registry, ed.state.graph);
 
 describe('handles: which node they belong to', () => {
-  it('SDF Shape and SDF Move count as 3D objects, and so does the SDF Scene node (its exposed Move / Rotate / Size / camera)', () => {
+  it('SDF Shape and SDF Transform count as 3D objects, and so does the SDF Scene node (its exposed Move / Rotate / Size / camera)', () => {
     const { ed, scene } = setup();
     expect(transformOf(registry.get('sdf-shape'))?.kind).toBe('object');
     expect(transformOf(registry.get('sdf-transform'))?.kind).toBe('object');
@@ -90,7 +90,7 @@ describe('handles: which node they belong to', () => {
 });
 
 describe('the viewer picture while inside a scene', () => {
-  it('viewing an SDF node (they have no picture) falls back to the Scene Output of the scene around it', () => {
+  it('viewing an SDF node (they have no picture) falls back to the SDF Render of the scene around it', () => {
     const { ed, scene, shape2 } = setup();
     const g = ed.state.graph;
     expect(sdfViewFallback(g, `${scene}/shape1`, registry)).toBe(`${scene}/render`);
@@ -103,7 +103,7 @@ describe('the viewer picture while inside a scene', () => {
     expect(sceneAround(g, scene)).toBeNull();
   });
 
-  it('the picture scene: the scene itself, its Scene Output, an SDF node inside, or the single scene feeding the viewed node', () => {
+  it('the picture scene: the scene itself, its SDF Render, an SDF node inside, or the single scene feeding the viewed node', () => {
     const { ed, scene } = setup();
     const g = ed.state.graph;
     for (const v of [scene, `${scene}/render`, `${scene}/shape1`]) expect(sdfPictureScene(g, v, registry), v).toEqual([scene]);
@@ -145,7 +145,7 @@ describe('the chain above a node, from the evaluated tree', () => {
   const inner = sdfMove('sc/mv', s, { pos: [0, 1, 0], rot: [0, 0, 90], scale: 2 });
   const root = sdfMove('sc/render', sdfCombine('sc/comb', 'union', [inner, sdfShape('sc/o', 'box', {})]), { pos: [5, 0, 0], scale: 3 });
 
-  it('composes the scene move and the SDF Move above the shape, and inverts them exactly', () => {
+  it('composes the scene move and the SDF Transform above the shape, and inverts them exactly', () => {
     const ch = chainOf(root, 'sc/s')!;
     expect(ch.frame.s).toBeCloseTo(6, 9);
     // the shape's own position (0.3, 0, 0): the Move turns it to (0, 0.3, 0), doubles it, adds (0, 1, 0), then the scene triples and shifts it

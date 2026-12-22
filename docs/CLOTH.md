@@ -10,7 +10,7 @@ Real-time cloth that behaves the same every time you play, scrub or export. Thre
 4. Press **Put in a 3D Scene** (in the Flag's settings, or its right-click menu) to stand the flag next to other 3D models. The picture travels with the 3D Model wire and shows in the scene too.
 5. On a phone set **Quality** to Phone (about 20 x 20 points of cloth). High looks smoothest (about 60 x 40).
 
-The flag is simulated from frame 0 and every frame is kept, so playing, scrubbing and exporting always show the same flag. With Loop on it starts over at every loop.
+The flag is simulated from frame 0 and every frame is kept, so playing, scrubbing and exporting always show the same flag. With Loop on it repeats every loop; Loop seam (Advanced, under Quality) is Blend by default, which eases the last moments into the first so there is no jump.
 
 ## Cape: how to use it
 
@@ -32,6 +32,28 @@ How it works: the 3D Character puts its body on the 3D Model wire (`ModelPart.bo
 5. **Hold by**: None lets it fall freely. **Top edge** hangs it from a rod like a curtain behind the things; **Top corners** holds only two corners; **Four corners** holds it flat like a tent or hammock (it sags over what is under it).
 
 What it touches: a part with a character body uses its capsules; a clearly round part (a 3D Object Sphere: every vertex about as far from the centre as the box is wide) is a sphere; any other part is a box fitted to its bounds under its placement (so a turned or scaled object is right; a cone or a torus is treated as its box). The ground is a flat floor at the lowest point of the wired things (not drawn; turn on Ground shadow to see one). At most 23 shapes count, the first ones in wire order. Only the models wired into Drape over matter. The sheet is simulated from frame 0 and falls from the first frame, like Flag, so play, scrub and export agree; a wired model that moves is looked at again every frame. Contact grips hard (friction 2), otherwise the weight of a big sheet pulls it off a small round thing like a head.
+
+## Neural solver: how to use it
+
+**Neural cloth is switched off for now** (2026-12-16: too slow, froze phones). The Solver setting is hidden, every project uses XPBD, and nothing downloads. The code stays; `NEURAL_CLOTH_ENABLED` in `src/engine/lib/cloth/neural/flag.ts` brings it back. What follows describes the switched-on behaviour.
+
+Flag, Cape and Cloth each have a **Solver** setting (tick **Advanced settings** on the node). **XPBD** is the cloth described above and is the default, so old projects are unchanged. **Neural** makes finer, more natural folds, is much slower and works the cloth out first, then plays. It changes only the node it is set on.
+
+1. Add a Flag (or a Cloth, or a cape). It moves straight away, as before.
+2. Tick Advanced settings and set Solver to Neural.
+3. The first time, press **Download Neural solver** (0.5 MB, once) under the Solver. Until then the node keeps moving with XPBD and says so: "XPBD cloth · Neural needs a 0.5 MB download". Nothing downloads without the press.
+4. Wait while the node counts the frames ("Neural · simulating 42 of 300"), then play. When it is done the node says "Neural · done, 0.4 s per frame" and scrubbing and playing cost nothing. On a phone set Quality to Phone first: it is the quickest.
+5. There is a template, **Neural cloth flag**.
+
+Fallbacks (the setting stays Neural; the cloth shows XPBD and the node says why): the model is not downloaded; there is no model file (the command line); this device has no graphics device that can run it. If the cloth blows up the run holds its last good frame and says "Neural cloth became unstable here. Try a heavier Fabric or less Wind." In a live project the node warns "Neural cloth is worked out ahead of time and will not keep up live. Pick XPBD." A High quality render does not switch XPBD to Neural.
+
+How it works: `lib/cloth/neural/` is a TypeScript and WebGPU port of NeDO (Neural Deformable Optimizer, Zhou, Zhou, Cao, Macklin, Chen, 2026, Apache-2.0). Each small step the energy gradient (inertia, gravity, stretch, bend, contact with the colliders) is fed to a small learned network that proposes the next move; a fixed number of those iterations per small step (5 Phone, 10 Normal, 15 High) replaces XPBD's link passes. Our wind force is added by us; the network was never trained with wind. The weights (`nedo-cloth-2026-12-05`, 113,574 numbers) are read by `neural/pt.ts` straight from the downloaded `.pt` file (the pickle is never run), `choose.ts` picks Neural or XPBD for a render, `node-solver.ts` is what the three nodes share (the setting, the notes, the preview budget), and `ClothRun` talks to either through the `ClothStepper` seam (`stepper.ts`). The Download section is `ui/inspector/ClothSolverPanel.tsx`.
+
+Preview renders stop after 250 ms of stepping and show the newest frame reached (`ctx.provisional`); an export does all the work first. The run-up before frame 0 is cut to 6 frames (a flag in still air normally 140, in wind 40; a cape 50), because each frame costs far more.
+
+Measured cost per frame of cloth on the test machine's software GPU (lavapipe, a processor pretending to be a graphics card, so the real figure on a real card is far lower): Phone about 2 s, Normal about 12 s, High about 49 s (`BENCH_RUN=1`, `neural/bench.test.ts`). Multiply-adds per frame: 2.0 G, 13.3 G, 55.4 G. A card doing 30 to 100 G per second takes roughly 0.02 to 0.07 s at Phone and 0.15 to 0.45 s at Normal; a phone 0.5 to 2 s at Phone. These are estimates until measured on a real card.
+
+Limits: Neural cloth can still pass through itself for now (self contact is not in this version). The network was trained on garments on bodies, not flags or sheets, so a flag in strong wind is not what it was trained for. Tests use tiny cloths because lavapipe is slow.
 
 ## The method
 

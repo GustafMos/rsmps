@@ -87,7 +87,7 @@ describe('handles on keyed settings', () => {
     expect(keysOf(ed, 'keyframes-xy', 'yCurve').map((k) => k.v)).toEqual([0, 0.1]);
   });
 
-  it('other wires (Animate...) are not keyed and still block', () => {
+  it('other wires (LFO...) are not keyed and still block', () => {
     const ed = setup({
       nodes: [{ id: 's', type: 'shape', x: 600, y: 100, params: {} }, { id: 'a', type: 'animate', x: 300, y: 100, params: {} }],
       edges: [{ id: 'e1', from: { node: 'a', port: 'value' }, to: { node: 's', port: 'x' } }],

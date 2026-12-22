@@ -39,15 +39,32 @@ export const CONVERSIONS: Conversion[] = [
     from: 'image',
     to: 'color',
     ways: [
-      { id: 'picture-colors', chip: 'picture → colors', describe: 'The picture fills the color slot pixel by pixel where the node supports it, otherwise its average color is used.' },
+      // an absent `convert` keeps this meaning (saved projects): per pixel on the settings that always did it, the average everywhere else
+      { id: 'picture-colors', chip: 'picture → colors', describe: 'As saved: pixel by pixel on the settings that always did it, otherwise the average color.' },
+      // the editor writes this one on wires a person makes onto a setting that can read a picture pixel by pixel
+      { id: 'picture-pixels', chip: 'per pixel', describe: 'Each pixel takes the color of the picture under it.' },
       { id: 'average-color', chip: 'average color', describe: 'Always use the one average color of the whole picture.' },
+    ],
+  },
+  {
+    from: 'image',
+    to: 'mask',
+    ways: [
+      { id: 'picture-brightness', chip: 'luma → mask', describe: 'Bright parts of the picture become the mask.', insertNode: 'image-to-mask' },
+      // the editor writes this one on wires a person makes; an absent `convert` stays ways[0], so older projects keep their masks
+      { id: 'picture-auto', chip: 'auto → mask', describe: 'Uses the see-through parts when the picture has any, otherwise its brightness.' },
+      { id: 'picture-alpha', chip: 'alpha → mask', describe: 'The see-through parts are left out: opaque parts become the mask.' },
+      { id: 'picture-red', chip: 'red → mask', describe: 'The red of the picture becomes the mask.' },
+      { id: 'picture-green', chip: 'green → mask', describe: 'The green of the picture becomes the mask.' },
+      { id: 'picture-blue', chip: 'blue → mask', describe: 'The blue of the picture becomes the mask.' },
     ],
   },
   {
     from: 'mask',
     to: 'color',
     ways: [
-      { id: 'mask-colors', chip: 'picture → colors', describe: 'The mask fills the color slot pixel by pixel where the node supports it, otherwise its average is used.' },
+      { id: 'mask-colors', chip: 'picture → colors', describe: 'As saved: pixel by pixel on the settings that always did it, otherwise the average value.' },
+      { id: 'mask-pixels', chip: 'per pixel', describe: 'Each pixel takes the grey of the mask under it.' },
       { id: 'mask-average-color', chip: 'average color', describe: 'Always use the one average value of the whole mask.' },
     ],
   },
@@ -68,6 +85,24 @@ export interface ConvertEnv {
 }
 /** Turns one value into another for one way id. Lives in convert-run.ts (or lib/points-convert.ts for points ways). */
 export type ConvertRunner = (value: unknown, env: ConvertEnv) => unknown | Promise<unknown>;
+
+/** The way ids that ask for per pixel: what a wire made by a person onto a per-pixel color setting saves. */
+export const PIXEL_WAYS: Readonly<Record<'image' | 'mask', string>> = { image: 'picture-pixels', mask: 'mask-pixels' };
+export const isPixelWay = (id: string | undefined): boolean => id === PIXEL_WAYS.image || id === PIXEL_WAYS.mask;
+
+/** Ways a wire keeps when a group is flattened: the ones the editor writes on hand-made wires. The older ways were never carried into groups, and saved groups must not change. */
+export const carriedIntoGroups = (id: string | undefined): boolean => isPixelWay(id) || id === 'picture-auto';
+
+/**
+ * Does a color setting read the wired picture (or mask) pixel by pixel? `perPixel` is the setting's flag (`ColorParam.perPixel`), `wayId`
+ * the way the wire uses (`conversionWay(...).id`). `true` settings always did, so the old default way counts too; `'new'` settings became
+ * per pixel later, so only the explicit way does (a wire saved before keeps its average).
+ */
+export function readsPerPixel(perPixel: boolean | 'new' | undefined, wayId: string | undefined): boolean {
+  if (!perPixel) return false;
+  if (isPixelWay(wayId)) return true;
+  return perPixel === true && (wayId === 'picture-colors' || wayId === 'mask-colors');
+}
 
 /** The conversion for a pair, or null when the kinds are the same or cannot be joined. */
 export function conversionFor(from: SocketType, to: SocketType): Conversion | null {

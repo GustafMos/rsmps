@@ -1,4 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react';
+import { neuralClothEnabled } from '../../engine/lib/cloth/neural/flag';
+import { NEDO_MODEL } from '../../engine/lib/cloth/neural/weights-bridge';
 import { MODEL_CATALOGUE, type ModelEntry } from '../../io/model-catalogue';
 import { modelStore, type ModelStatus } from '../../io/models';
 import './addons.css';
@@ -68,7 +70,7 @@ export function AiModelsSection() {
     <div className="rs-dlg__sec rs-addons rs-ai-models">
       <span className="rs-caps">AI models</span>
       <p className="rs-dlg__note">Optional. Models are never included with RSMPS and never downloaded by themselves.</p>
-      {MODEL_CATALOGUE.map((m) => (
+      {MODEL_CATALOGUE.filter((m) => neuralClothEnabled() || m.id !== NEDO_MODEL.id).map((m) => (
         <ModelCard key={m.id} m={m} />
       ))}
     </div>

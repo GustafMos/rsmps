@@ -1,4 +1,4 @@
-# Picture on Surface
+# Decal
 
 _Generate_
 
@@ -31,6 +31,7 @@ Sticks a picture onto a 3D model like a sticker, label or logo, or scatters many
 - **Size variety**: Starts at 0.3. Goes from 0 to 1.
 - **Only on top**: 0 = everywhere. 1 = only where the surface faces straight up. Starts at 0. Goes from 0 to 1.
 - **Seed**: Starts at 1. Goes from 0 to 9999, whole numbers only.
+- **Moves with** _(advanced)_: The model = the sticker stays on its spot when the model turns. Nothing = Around and Up-down are measured in the scene, so the sticker slides over a turning model. Choices: The model; Nothing. Starts as The model.
 
 ## Wires in
 

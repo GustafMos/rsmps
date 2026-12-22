@@ -1,13 +1,17 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { paramHintText } from '../lib/paramHint';
+import { clockOf } from '../../engine/lib/clock';
 import { libraryAssetName, nodeDisplayName } from '../lib/nodeTitle';
 import { motionLabels } from '../lib/driveLabels';
 import { MOTION_PORT } from '../../engine/define';
-import { CATEGORIES } from '../../engine/types';
-import { defOf, GROUP_INPUT_TYPE, GROUP_TYPE, isBoundaryNode, NEW_PORT, PATH_SEP } from '../../engine/group';
+import { nodeColor } from '../lib/family';
+import { defOf, groupData, GROUP_INPUT_TYPE, GROUP_TYPE, isBoundaryNode, NEW_PORT, PATH_SEP } from '../../engine/group';
+import { activeProcess } from '../../engine/process';
 import type { AnyNodeDef, InputSchema, NodeInstance, OutputSchema, ParamDef, SocketType } from '../../engine/types';
 import { Icon, type IconName } from '../components/Icon';
 import { KIND_ICON, kindOptions } from '../lib/outputInfo';
 import { NumberField } from '../components/NumberField';
+import { LoopSyncField } from '../components/LoopSyncField';
 import { CheckField, ColorField, SelectField, TextField, Vec2Field } from '../components/fields';
 import { hexOf } from '../lib/drag';
 import { paletteInputPort } from '../lib/sockets';
@@ -22,9 +26,11 @@ import { Socket } from './Socket';
 import { StopRows } from './StopRows';
 import { FamilySelect } from '../components/FamilySelect';
 import { missingCapabilities } from '../lib/requirements';
+import { shopLinksAllowed, useMissingPack } from '../plugins/missing';
 import { useWorkModeNote } from '../lib/workModeNote';
 import { PhoneChip, hasSessionParam } from '../inspector/PhonePanel';
 import { CROWD_NODE, CrowdChip } from '../inspector/CrowdPanel';
+import { WALL_NODE, WallChip } from '../inspector/ScreenWallPanel';
 import { frameSize, hasFrameParams } from '../viewer/FrameControl';
 import { useKeyboardTarget } from '../playKeys';
 import { bodyPins, layersHeight, inboundSignature, multiCounts, wiredIoOf, layoutNode, parsePortSignature, portSignature, HEAD_H, ROW_H, SUMMARY_H, stopsHeight, type ParamRow, type Row , isParamPort } from '../lib/layout';
@@ -42,6 +48,7 @@ import { colorSocketHint, missingInputs, socketHint, summaryLine } from '../lib/
 import './node.css';
 import './bake.css';
 import '../layers.css';
+import { rateSwitch } from '../lib/rateSwitch';
 
 /** Equal when every value of two plain records is the same (one subscription per node, so a change elsewhere does not re-render it). */
 const shallowRecordEqual = <T extends Record<string, unknown>>(a: T, b: T) => {
@@ -49,7 +56,7 @@ const shallowRecordEqual = <T extends Record<string, unknown>>(a: T, b: T) => {
   return true;
 };
 
-const catColor = (def: AnyNodeDef | undefined) => (def ? (CATEGORIES[def.category]?.color ?? '#7f8c9b') : '#ff5c6c');
+const catColor = (def: AnyNodeDef | undefined) => (def ? nodeColor(def) : '#ff5c6c');
 
 
 /** Full path id of a node of the shown level (what the viewer, the engine and processes use). */
@@ -80,7 +87,7 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
         ioSig: ios,
         labelSig: def && ios ? JSON.stringify(motionLabels(s.level.nodes, s.level.edges, node.id, io.registry, libraryAssetName(io.library))) : '',
         // Loop snapping: a summary can say when the loop switch changed a typed value ("speed 2 → 3 to loop"); it gets the project's loop / length / rate.
-        clockKey: `${s.level.project.loop ? 1 : 0}|${Math.max(1, Math.round(s.level.project.duration * s.level.project.fps))}|${s.level.project.fps}`,
+        clockKey: `${s.level.project.loop ? 1 : 0}|${clockOf(s.level.project).loopFrames}|${s.level.project.fps}`,
         frameTxt: hasFrameParams(def) ? (() => { const z = frameSize(s.level.project, node); return `${z.width}×${z.height}`; })() : '',
         frozen: !s.path.length && frozenIds(app, s.graph).has(node.id),
       };
@@ -90,7 +97,7 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
   const rawError = usePlayer((s) => s.errors.get(fullId));
   const missingReq = useMemo(() => missingCapabilities(io, def), [io, def]);
   const workNote = useWorkModeNote(node, def, fullId);
-  const liveWarn = workNote?.kind === 'live' ? workNote.text : '';
+  const liveWarn = workNote?.kind === 'live' || workNote?.kind === 'madefor' ? workNote.text : '';
   // one clear message instead of the raw engine error when the app cannot run this node here
   const error = missingReq.length ? (rawError ? missingReq[0].explanation : undefined) : rawError;
   const wired = useMemo(() => new Set(wiredSig ? wiredSig.split(',') : []), [wiredSig]);
@@ -156,7 +163,7 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
   const touchy = typeof document !== 'undefined' && !!document.documentElement.dataset.touch; // no keyboard hints in tooltips on touch
   const keyHint = (k: string) => (touchy ? '' : ` (${k})`);
   const isCache =node.type === 'cache';
-  const hasProcess = !!def?.process;
+  const hasProcess = !!activeProcess(def, node.params);
   const activeProject = useEd((s) => s.activeProject) ?? 'project';
   // Process mode: the scheduler's job for this node (null for nodes without a process: no work at all for them).
   const job = useSelector(processStore, (s) => (hasProcess ? jobOf(s.jobs, activeProject, fullId) : null));
@@ -175,7 +182,7 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
       className={`rs-node${isGroup ? ' rs-node--group' : ''}${boundary ? ' rs-node--boundary' : ''}${selected ? ' is-selected' : ''}${viewed ? ' is-viewed' : ''}${node.bypass ? ' is-bypassed' : ''}${def?.category === 'terrain' ? ' rs-node--terrain' : ''}${def?.category === 'game' ? ' rs-node--game' : ''}${missing ? ' rs-node--missing' : ''}${error ? ' has-error' : ''}${liveWarn ? ' has-livewarn' : ''}${node.collapsed ? ' is-collapsed' : ''}${exportOff ? ' is-notexported' : ''}${frozen ? ' is-frozen' : ''}${processing ? ' is-processing' : ''}${accepts ? ' is-accepts' : ''}${nearSig ? ' is-near' : ''}`}
       data-node-id={node.id}
       title={frozen ? 'Frozen: everything after this node is baked, so it is not calculated any more' : undefined}
-      style={{ transform: `translate(${node.x}px, ${node.y}px)`, width: layout.width, height: layout.height, ['--cat' as string]: catColor(def) }}
+      style={{ transform: `translate(${node.x}px, ${node.y}px)`, width: layout.width, height: layout.height, ['--cat' as string]: catColor(def), ...(processing ? { ['--p' as string]: `${Math.round((job?.progress ?? 0) * 100)}%` } : null) }}
     >
       {exportOff && <span className="rs-node__off">not exported</span>}
       {kbd && <span className="rs-node__kbd" title="Computer keys play this node. Esc or deselect to release.">Keyboard plays this node</span>}
@@ -191,7 +198,7 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
         </button>
         {isGroup && (
           <button className="rs-node__hbtn rs-node__stack" data-nodrag title="A group: double-click (or Tab) to open it" aria-label="Open group" onClick={() => ed.enterGroup(node.id)}>
-            <Icon name="stack" size={16} />
+            <Icon name={(groupData(node).icon ?? (groupData(node).kind === 'loop' ? 'loop' : 'stack')) as IconName} size={16} />
           </button>
         )}
         {renaming ? (
@@ -214,7 +221,7 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
             }}
           />
         ) : (
-          <span className="rs-node__title" onDoubleClick={() => setRenaming(true)} title={def ? def.description : `Missing node type "${node.type}". Install the plugin that provides it.`}>
+          <span className="rs-node__title" onDoubleClick={() => setRenaming(true)} title={def ? def.description : `Missing node type "${node.type}". Install the plugin that provides it (Plugins).`}>
             {title}
           </span>
         )}
@@ -278,7 +285,8 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
 
       {!node.collapsed && hasSessionParam(def) && layout.summaryY !== null && <div style={{ position: 'absolute', left: 0, right: 0, top: layout.summaryY, height: SUMMARY_H }}><PhoneChip node={node} /></div>}
       {!node.collapsed && node.type === CROWD_NODE && layout.summaryY !== null && <div style={{ position: 'absolute', left: 0, right: 0, top: layout.summaryY, height: SUMMARY_H }}><CrowdChip node={node} /></div>}
-      {!node.collapsed && summary && layout.summaryY !== null && !hasSessionParam(def) && node.type !== CROWD_NODE && (
+      {!node.collapsed && node.type === WALL_NODE && layout.summaryY !== null && <div style={{ position: 'absolute', left: 0, right: 0, top: layout.summaryY, height: SUMMARY_H }}><WallChip node={node} /></div>}
+      {!node.collapsed && summary && layout.summaryY !== null && !hasSessionParam(def) && node.type !== CROWD_NODE && node.type !== WALL_NODE && (
         <div className="rs-node__summary" style={{ top: layout.summaryY, height: SUMMARY_H }} title={summary}>
           {frameTxt ? `${frameTxt} · ${summary}` : summary}
         </div>
@@ -302,12 +310,25 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
       )}
       {missing && !node.collapsed && (
         <div className="rs-node__missing" style={{ top: HEAD_H + 6 + ROW_H * Math.max(1, layout.rows.length) }}>
-          Missing node type
+          <MissingNodeLabel type={node.type} />
         </div>
       )}
     </div>
   );
 });
+
+/** "Needs the <name> plugin" for a node whose plugin pack is missing; the plain old text when the type has no pack name. A "Get it" button when the project knows where. */
+function MissingNodeLabel({ type }: { type: string }) {
+  const m = useMissingPack(type);
+  if (!m) return <>Missing node type</>;
+  const canGet = m.state === 'not-installed' && !!m.buyUrl && shopLinksAllowed();
+  return (
+    <span className="rs-node__needs" data-missing-plugin={m.id} title={m.state === 'not-installed' ? 'Install the plugin, or tap Get it.' : (m.message ?? 'Open Plugins to fix this.')}>
+      Needs the {m.name} plugin
+      {canGet && <button className="rs-node__getit" data-nodrag onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); window.open(m.buyUrl, '_blank', 'noopener,noreferrer'); }} title={`Opens ${m.buyUrl} in a new tab`}>Get it</button>}
+    </span>
+  );
+}
 
 function KindSelect({ node }: { node: NodeInstance }) {
   const { ed } = useApp();
@@ -497,7 +518,7 @@ function RowView({ row, node, wired }: { row: Row; node: NodeInstance; wired: Se
       </div>
     );
   }
-  return <ParamRowView row={row} node={node} isWired={wired.has(row.key)} />;
+  return <ParamRowView row={row} node={node} isWired={row.socket !== null && wired.has(row.key)} />;
 }
 
 function ParamRowView({ row, node, isWired }: { row: ParamRow; node: NodeInstance; isWired: boolean }) {
@@ -514,6 +535,8 @@ function ParamRowView({ row, node, isWired }: { row: ParamRow; node: NodeInstanc
   const label = p.label ?? row.key;
   const value = node.params[row.key] ?? p.absent ?? p.default;
   const set = (v: unknown) => ed.setParam(node.id, row.key, v);
+  const def = defOf(ed.registry, node);
+  const rate = def ? rateSwitch(def, node, row.key, () => ed.level.project) : null;
   let control: React.ReactNode;
   if (isWired || row.via) {
     control = (
@@ -525,16 +548,16 @@ function ParamRowView({ row, node, isWired }: { row: ParamRow; node: NodeInstanc
   } else {
     switch (p.type) {
       case 'number':
-        control = <NumberField label={label} value={value as number} min={p.min} max={p.max} softMax={p.softMax} scrubSpan={p.scrubSpan} askKey={`${node.id}:${row.key}`} step={p.step} unit={p.unit} integer={p.integer} autoUnder={p.autoUnder} defaultValue={p.default} onChange={set} title={p.hint} />;
+        control = p.unit === 'cycles' ? <LoopSyncField label={label} rate={rate ? { perSecond: rate.perSecond, onSwitch: () => ed.setParams(node.id, rate.patch(!rate.perSecond) ?? {}, `rate:${node.id}:${row.key}:${!rate.perSecond}`) } : undefined} value={value as number} min={p.min} max={p.max} softMax={p.softMax} scrubSpan={p.scrubSpan} askKey={`${node.id}:${row.key}`} step={p.step} integer={p.integer} autoUnder={p.autoUnder} defaultValue={p.default} onChange={set} title={paramHintText(p)} /> : <NumberField label={label} value={value as number} min={p.min} max={p.max} softMax={p.softMax} scrubSpan={p.scrubSpan} askKey={`${node.id}:${row.key}`} step={p.step} unit={p.unit} integer={p.integer} autoUnder={p.autoUnder} defaultValue={p.default} onChange={set} title={paramHintText(p)} />;
         break;
       case 'bool':
-        control = <CheckField label={label} value={!!value} onChange={set} title={p.hint} />;
+        control = <CheckField label={label} value={!!value} onChange={set} title={paramHintText(p)} />;
         break;
       case 'enum':
         control = (
           <div className="rs-row__pair">
             <span className="rs-row__label" title={label}>{label}</span>
-            <SelectField value={String(value)} options={p.options} onChange={set} label={label} title={p.hint} />
+            <SelectField value={String(value)} options={p.options} onChange={set} label={label} title={paramHintText(p)} />
           </div>
         );
         break;
@@ -570,7 +593,7 @@ function ParamRowView({ row, node, isWired }: { row: ParamRow; node: NodeInstanc
         control = (
           <div className="rs-row__pair">
             <span className="rs-row__label" title={label}>{label}</span>
-            <CurveField nodeId={node.id} keyName={row.key} label={label} value={value} min={p.min} max={p.max} />
+            <CurveField nodeId={node.id} keyName={row.key} label={label} value={value} min={p.min} max={p.max} axis={p.axis} />
           </div>
         );
         break;

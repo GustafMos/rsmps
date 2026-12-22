@@ -50,8 +50,13 @@ export interface AudioTime {
   loop: boolean;
   /** Project duration in seconds (0 = unknown). */
   duration: number;
+  /** Master loop length in seconds (0 = unknown, treat as `duration`). Sound that loops with the project follows this, not `duration`. */
+  loopSeconds?: number;
   /** Batch item being previewed or exported (0 when there is no batch). Media In picks its asset with it. */
   item: number;
+  /** Only inside a Loop Group: samples since the loop's clock last jumped, and samples until it next does. */
+  since?: number;
+  until?: number;
 }
 
 /** Decoded asset PCM, already resampled to the context sample rate and made stereo. */
@@ -89,7 +94,7 @@ export interface AudioCtx {
 export type AudioParams = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /**
- * One drawing for the picture-to-sound bridge (Outlines to Sound): the same shape as `OutlinePath` in lib/outline-path.ts, repeated here
+ * One drawing for the picture-to-sound bridge (Outlines to Audio): the same shape as `OutlinePath` in lib/outline-path.ts, repeated here
  * because kernel code must not import picture code. `points` = interleaved x,y in -1..1 (y up); `jump[i]` = 1 when the step from point
  * i-1 to i moves between two strokes with the beam off. Treat it as immutable: the host hands the same object to the kernel until a new
  * drawing arrives.
@@ -164,6 +169,10 @@ export interface AudioKernel<S = any> { // eslint-disable-line @typescript-eslin
    * heard on the speakers: the sound always reaches the program mix (stream, recordings). See `AudioGraphRunner.speakerMix`.
    */
   liveInput?: boolean;
+  /** Plays what is being played right now (a MIDI keyboard or device): no past, so a Loop Group passes it through unlooped. */
+  liveMidi?: boolean;
+  /** Makes sound from the transport by itself (clips, a step pattern), so a Loop Group loops it even when only live things are wired in. */
+  followsTransport?: boolean;
   /**
    * The node receives drawings from the picture side in `io.path` (see `OutlinePathData`). Such a node also counts as a source that
    * makes the host evaluate the picture side for it (`NodeDef.pictureTap`).

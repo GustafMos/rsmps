@@ -18,6 +18,7 @@ import { getLive } from './store/live';
 import { requestKeyOp, type KeyOpKind } from './viewer/gizmoBus';
 import { selectNote } from './viewer/xformKeys';
 import { newBlankTab } from './store/features';
+import { IMPORT_EDIT_LIST_LABEL, pickEditList } from './dialogs/openEditList';
 
 export interface KeyCtx {
   app: AppCtx;
@@ -89,6 +90,7 @@ export const COMMANDS: Command[] = [
 
   { id: 'graph.makeGroup', label: 'Group the selected nodes into one node', group: 'Graph', defaults: ['Ctrl+G'], run: (c) => c.app.ed.groupNodes('group') },
   { id: 'graph.repeat', label: 'Repeat the selected nodes (a Repeat group)', group: 'Graph', defaults: [], run: (c) => c.app.ed.groupNodes('repeat') },
+  { id: 'graph.loopGroup', label: 'Put the selected nodes on their own loop (a Loop Group)', group: 'Graph', defaults: [], run: (c) => c.app.ed.groupNodes('loop') },
   {
     id: 'graph.ungroup',
     label: 'Ungroup the selected group node (or frame)',
@@ -223,6 +225,7 @@ export const COMMANDS: Command[] = [
     run: ({ app }) => void app.ed.openFileTab(),
   },
   { id: 'file.import', label: 'Import files into Media…', group: 'File', defaults: ['Ctrl+I'], run: ({ app }) => pickAndImportFiles(app) },
+  { id: 'file.importEditList', label: IMPORT_EDIT_LIST_LABEL, group: 'File', defaults: [], run: ({ app }) => pickEditList(app) },
 ];
 
 function stepTab(app: AppCtx, d: 1 | -1) {

@@ -4,6 +4,8 @@ import { materialKey, materialTextures, materialUniforms } from '../../lib/gen-m
 import { TERRAIN_BASE_Y, TERRAIN_LOOKS, terrainCamera, terrainShader } from '../../lib/terrain-render';
 import { waveUniforms } from '../../lib/water';
 import { drawModelsInLand } from '../../lib/environment/terrain-models';
+import { readTerrainGridCached } from '../../lib/environment/terrain-mesh';
+import { rateClock, rateTurns } from '../../lib/rate-clock';
 
 /**
  * Terrain 3D: draws a terrain (the black Terrain nodes) as land in the 3D scene. It reads only its inputs and its settings.
@@ -25,7 +27,7 @@ export default defineNode({
   guide: {
     does: 'Draws a terrain from Mountains, Hills or any black Terrain node as a 3D landscape. A terrain wire is all it needs.',
     steps: [
-      'Wire a terrain into Terrain. You see the whole landscape at once. For a game, wire the terrain through Place the land first, and wire that same node into the Walker.',
+      'Wire a terrain into Terrain. You see the whole landscape at once. For a game, wire the terrain through Terrain Placement first, and wire that same node into the Walker.',
       'Pick a Look: Natural, Desert, Snowy, Volcanic, or Clay for a plain grey model. Height makes the mountains taller or flatter.',
       'Turn, Tilt and Zoom walk around the land. Wire a Camera instead to look from your own viewpoint. For lakes, wire a Water Surface into Water. To paint the land yourself, wire a top-down picture into Colors from above.',
       'To stand trees or rocks on the land, wire the 3D Model output of Scatter on Terrain (or any 3D Model) into 3D Models. They are hidden behind hills and lit by the same sun.',
@@ -47,7 +49,7 @@ export default defineNode({
   defaultPins: ['look', 'zoom'],
   params: {
     look: { type: 'enum', default: 'natural', label: 'Look', hint: 'How the land is coloured: by height (valleys, hills, peaks) and by steepness (steep = rock). Clay is plain grey, good for judging shapes. A wired Material or Colors picture replaces it.', options: LOOK_OPTIONS },
-    width: { type: 'number', default: 6, min: 0.5, max: 1000, softMax: 100, step: 0.05, scrubSpan: 20, label: 'Width', group: 'Place', hint: 'How wide the square of land is, in scene units (a default 3D Object is about 2 wide). Ignored when the terrain comes through a Place the land node: set it there.' },
+    width: { type: 'number', default: 6, min: 0.5, max: 1000, softMax: 100, step: 0.05, scrubSpan: 20, label: 'Width', group: 'Place', hint: 'How wide the square of land is, in scene units (a default 3D Object is about 2 wide). Ignored when the terrain comes through a Terrain Placement node: set it there.' },
     height: { type: 'number', default: 1.5, min: 0, max: 200, softMax: 20, step: 0.01, scrubSpan: 6, label: 'Height', group: 'Place', hint: 'How tall the mountains are: the distance from the lowest ground to the highest peak. Up is positive.' },
     moveX: { type: 'number', default: 0, min: -500, max: 500, softMax: 50, step: 0.01, scrubSpan: 10, label: 'Move X', group: 'Place' },
     moveY: { type: 'number', default: 0, min: -20, max: 20, step: 0.01, scrubSpan: 6, label: 'Move Y', group: 'Place', hint: 'Up is positive. At 0 the lowest ground is at -1.5, so a default Water Surface (level -1) floods the low parts.' },
@@ -92,7 +94,7 @@ export default defineNode({
     const size = ctx.in.size ?? ctx.canvas;
     checkFrame(ctx.gpu, size.width, size.height);
     const look = TERRAIN_LOOKS[p.look] ?? TERRAIN_LOOKS.natural;
-    // A terrain that went through Place the land brings its size and place with it (so a Walker wired to the same node stands on exactly this ground); the settings below are then not used.
+    // A terrain that went through Terrain Placement brings its size and place with it (so a Walker wired to the same node stands on exactly this ground); the settings below are then not used.
     const put = terr.place ?? { width: p.width, height: p.height, moveX: p.moveX, moveY: p.moveY, moveZ: p.moveZ };
     p.moveX = put.moveX;
     p.moveY = put.moveY;
@@ -101,9 +103,9 @@ export default defineNode({
     const hs = Math.max(0.001, put.height);
     const baseY = BASE_Y + p.moveY;
     const thick = Math.max(0.05, 0.06 * width);
-    const phase = p.spin !== 0 && !ctx.in.camera ? ctx.time.phase : 0;
+    const spin = p.spin !== 0 && !ctx.in.camera ? rateTurns(rateClock(ctx.time, p, 'spin')) : 0;
     const cam =
-      ctx.in.camera ?? terrainCamera({ cx: p.moveX, cz: p.moveZ, baseY, heightScale: hs, width, turn: p.turn + 360 * p.spin * phase, tilt: p.tilt, zoom: p.zoom, aspect: size.width / Math.max(1, size.height), shift: [p.pictureX * 0.5, p.pictureY * 0.5] });
+      ctx.in.camera ?? terrainCamera({ cx: p.moveX, cz: p.moveZ, baseY, heightScale: hs, width, turn: p.turn + 360 * spin, tilt: p.tilt, zoom: p.zoom, aspect: size.width / Math.max(1, size.height), shift: [p.pictureX * 0.5, p.pictureY * 0.5] });
     const az = (p.lightAzimuth * Math.PI) / 180;
     const el = (p.lightElevation * Math.PI) / 180;
     const water = ctx.in.water && ctx.in.water.kind === 'water' ? ctx.in.water : null;
@@ -169,6 +171,7 @@ export default defineNode({
         land: run.image,
         place: { width, height: hs, moveX: p.moveX, moveY: p.moveY, moveZ: p.moveZ },
         terrain: terr,
+        readGrid: (points) => readTerrainGridCached(ctx, terr, points),
         camera: cam,
         size,
         waterLevel: water ? water.level : null,

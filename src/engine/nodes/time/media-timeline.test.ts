@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { renderGraph, makeGraph, pitchHz, SR } from '../../audio/testing';
 import { defineNode } from '../../define';
 import { addNode, connect, createGraph, effectiveDuration, moveWire, withEffectiveDuration } from '../../graph';
+import { GROUP_TYPE } from '../../group';
 import {
   activeAt,
   appendSource,
@@ -14,7 +15,10 @@ import {
   remapSources,
   removeClip,
   resolveFades,
+  snapTargets,
   snapTime,
+  soundClips,
+  soundWeightAt,
   splitAt,
   trimEnd,
   trimStart,
@@ -26,6 +30,7 @@ import { reconcileMediaEdits } from '../../lib/media-edit-graph';
 import { harness } from '../../testing';
 import type { AnyNodeDef, GraphDoc, ImageValue } from '../../types';
 import def from './media-timeline.node';
+import { fittedLength, loopMarks } from '../../lib/clock';
 
 const clip = (o: Partial<EditClip> & { id: string }): EditClip => ({ kind: 'video', source: 0, track: 0, start: 0, in: 0, duration: 2, fadeIn: 0, fadeOut: 0, level: 1, ...o });
 const edit = (...clips: EditClip[]): MediaEdit => ({ clips });
@@ -96,6 +101,16 @@ describe('edit math', () => {
     expect(removeClip(e, 'a').clips).toEqual([]);
   });
 
+  it('loop marks and extra snap targets', () => {
+    expect(loopMarks(2, 7)).toEqual([2, 4, 6]);
+    expect(loopMarks(2, 6)).toEqual([2, 4, 6]);
+    expect(loopMarks(0, 6)).toEqual([]);
+    expect(loopMarks(2, 0)).toEqual([]);
+    const e = edit(clip({ id: 'a', duration: 3 }));
+    expect(snapTargets(e, new Set(), 1)).toEqual([0, 1, 0, 3]);
+    expect(snapTargets(e, new Set(), 1, [2, 4])).toEqual([0, 1, 2, 4, 0, 3]);
+  });
+
   it('snaps to the nearest target within the threshold only', () => {
     expect(snapTime(2.04, [0, 2, 5], 0.1)).toBe(2);
     expect(snapTime(3, [0, 2, 5], 0.1)).toBe(3);
@@ -144,6 +159,33 @@ describe('project length', () => {
     expect(effectiveDuration(second.graph, x.t.registry)).toBe(20);
     const bypassed = { ...second.graph, nodes: second.graph.nodes.map((n) => (n.id === second.node.id ? { ...n, bypass: true } : n)) };
     expect(effectiveDuration(bypassed, x.t.registry)).toBe(12.5);
+  });
+
+  it('fit to loop: the nearest whole number of loops, at least one', () => {
+    expect(fittedLength(12.5, 4)).toBe(12); // down
+    expect(fittedLength(15, 4)).toBe(16); // up
+    expect(fittedLength(1, 4)).toBe(4);
+  });
+
+  it('fit to loop needs both ticks and a loop length of its own', async () => {
+    const length = async (params: Record<string, unknown>, project: Partial<GraphDoc['project']>) => {
+      const x = await build({ edit: e, ...params }, project);
+      return effectiveDuration(x.graph, x.t.registry);
+    };
+    expect(await length({ setsLength: true, fitLoop: true }, { loopLength: 4 })).toBe(12);
+    expect(await length({ setsLength: true, fitLoop: true }, { loopLength: 5 })).toBe(15);
+    expect(await length({ setsLength: true, fitLoop: true }, { loopLength: 100 })).toBe(100);
+    expect(await length({ setsLength: true }, { loopLength: 4 })).toBe(12.5); // off
+    expect(await length({ setsLength: true, fitLoop: true }, {})).toBe(12.5); // the loop is the length: nothing to fit to
+    expect(await length({ fitLoop: true }, { loopLength: 4 })).toBeNull();
+    const visible = def.params.fitLoop.visibleIf!;
+    expect([visible({ setsLength: false }), visible({ setsLength: true })]).toEqual([false, true]);
+  });
+
+  it('fit to loop works from inside a group', async () => {
+    const x = await build({ edit: e, setsLength: true, fitLoop: true }, { loopLength: 4 });
+    const group = { id: 'g', type: GROUP_TYPE, x: 0, y: 0, params: { nodes: x.graph.nodes, edges: [], inputs: [], outputs: [] } };
+    expect(effectiveDuration({ ...x.graph, nodes: [group] }, x.t.registry)).toBe(12);
   });
 
   it('summary reads "3 clips · 00:12.5"', () => {
@@ -477,5 +519,105 @@ describe('media-timeline background picture', () => {
     const px = await t.pixels(out.image as never);
     expect(px.at(4, 16).slice(0, 3)).toEqual([255, 0, 0]);
     expect(px.at(28, 16).slice(0, 3)).toEqual([0, 0, 255]);
+  });
+});
+
+/* ------------------------------------------------------------------ sound across a transition */
+
+describe('sound crossfade across a transition', () => {
+  const v = (id: string, start: number, duration: number, link = id) => clip({ id, link, start, duration });
+  const a = (id: string, start: number, duration: number, link: string, o: Partial<EditClip> = {}) => clip({ id, kind: 'audio', source: -1, asset: 'f', link, start, duration, ...o });
+  /** Two 2 s clips with sound, cut at 2, a 1 s transition: window 1.5 .. 2.5. */
+  const two = (ao: Partial<EditClip> = {}, bo: Partial<EditClip> = {}, d = 1): MediaEdit => ({
+    clips: [v('va', 0, 2), a('a', 0, 2, 'va', ao), v('vb', 2, 2), a('b', 2, 2, 'vb', { in: 1, ...bo })],
+    transitions: [{ id: 't', at: 'vb', source: 0, duration: d }],
+  });
+  const gains = (e: MediaEdit, t: number) => Object.fromEntries(soundClips(e).map((s) => [s.clip.id, soundWeightAt(s, t)]));
+
+  it('crosses with equal power over the window', () => {
+    const e = two();
+    for (const [t, ga, gb] of [[1.5, 1, 0], [2, Math.SQRT1_2, Math.SQRT1_2], [2.4999999, 0, 1]]) {
+      const g = gains(e, t);
+      expect(g.a).toBeCloseTo(ga, 5);
+      expect(g.b).toBeCloseTo(gb, 5);
+    }
+    for (let t = 1.5; t < 2.5; t += 0.05) {
+      const g = gains(e, t);
+      expect(g.a * g.a + g.b * g.b).toBeCloseTo(1, 9);
+    }
+    expect(gains(e, 2.6)).toEqual({ a: 0, b: 1 });
+    expect(soundClips(e)[1].clip).toMatchObject({ start: 1.5, in: 0.5, duration: 2.5 });
+  });
+
+  it('multiplies by level and the other edge fade', () => {
+    const e = two({ level: 0.5, fadeIn: 2 }, { fadeOut: 2 });
+    const g = gains(e, 2);
+    expect(g.a).toBeCloseTo(0.5 * Math.SQRT1_2, 9); // its 2 s fade in is done
+    expect(g.b).toBeCloseTo(Math.SQRT1_2, 9);
+    expect(gains(e, 3).b).toBeCloseTo(0.5, 9);
+  });
+
+  it('keeps a fade the user set at that edge and does not extend it', () => {
+    const e = two({ fadeOut: 0.5 });
+    expect(soundClips(e)[0]).toEqual({ clip: e.clips[1], fades: { fadeIn: 0, fadeOut: 0.5 } });
+    expect(gains(e, 1.75).a).toBeCloseTo(0.5, 9);
+    expect(gains(e, 2.1).a).toBe(0);
+    expect(gains(e, 2).b).toBeCloseTo(Math.SQRT1_2, 9); // the other side still crosses
+  });
+
+  it('leaves a sound whose edge is not at the cut alone (J cut); the other fades alone', () => {
+    const e = two({ duration: 1.5 }, { start: 1.5, duration: 2.5 });
+    const s = soundClips(e);
+    expect(s.map((x) => [x.clip.id, !!x.rise, !!x.fall])).toEqual([['a', false, false], ['b', false, false]]);
+    const one = soundClips(two({}, { start: 1.5, duration: 2.5, track: 1 }));
+    expect(one.map((x) => [x.clip.id, !!x.rise, !!x.fall])).toEqual([['a', false, true], ['b', false, false]]);
+  });
+
+  it('keeps the dissolve of overlapping sounds', () => {
+    const e = two({ duration: 2.5 });
+    expect(soundClips(e).map((x) => [!!x.rise, !!x.fall, x.fades])).toEqual([[false, false, { fadeIn: 0, fadeOut: 0.5 }], [false, false, { fadeIn: 0.5, fadeOut: 0 }]]);
+  });
+
+  it('without transitions is exactly the clips and their fades', () => {
+    const e = { clips: two({ fadeIn: 0.3 }).clips };
+    const fades = resolveFades(e);
+    const s = soundClips(e);
+    expect(s).toEqual(e.clips.filter((c) => c.kind === 'audio').map((c) => ({ clip: c, fades: fades.get(c.id) })));
+    for (let t = 0; t < 4; t += 0.013) for (const x of s) expect(soundWeightAt(x, t)).toBe(weightAt(x.clip, t, x.fades));
+  });
+
+  it('gives a clip with a transition at both ends both', () => {
+    const e: MediaEdit = {
+      clips: [v('va', 0, 2), a('a', 0, 2, 'va'), v('vb', 2, 2), a('b', 2, 2, 'vb'), v('vc', 4, 2), a('c', 4, 2, 'vc')],
+      transitions: [{ id: 't1', at: 'vb', source: 0, duration: 1 }, { id: 't2', at: 'vc', source: 0, duration: 0.5 }],
+    };
+    const b = soundClips(e)[1];
+    expect(b.clip).toMatchObject({ start: 1.5, duration: 2.75 });
+    expect(soundWeightAt(b, 2)).toBeCloseTo(Math.SQRT1_2, 9);
+    expect(soundWeightAt(b, 4)).toBeCloseTo(Math.SQRT1_2, 9);
+  });
+
+  it('never reads before the file starts, through the node audio process', () => {
+    // in = 0.25 and half the transition = 0.5: the first 0.25 s of the early start are silence
+    const e = two({ mute: true }, { in: 0.25 });
+    const st = def.audio!.create({ sampleRate: 1000, blockSize: 4000, nodeId: 'x' });
+    const file = new Float32Array(4000).fill(1);
+    const out: [Float32Array, Float32Array] = [new Float32Array(4000), new Float32Array(4000)];
+    def.audio!.process(st, { frames: 4000, sampleRate: 1000, in: {}, inWires: {}, midiIn: {}, out: { audio: out }, midiOut: {}, params: { edit: e }, signal: () => {}, time: { seconds: 0, sample: 0, bpm: 120, playing: true, loop: false, duration: 4, item: 0 }, assets: { get: () => ({ sampleRate: 1000, frames: 4000, left: file, right: file }) }, live: { mic: null, deviceMidi: [], uiMidi: [] } } as never);
+    const x = out[0];
+    expect(x.every((s) => Number.isFinite(s))).toBe(true);
+    expect(x[1700]).toBe(0);
+    expect(x[2000]).toBeCloseTo(Math.SQRT1_2, 5);
+    expect(x[3000]).toBeCloseTo(1, 5);
+  });
+
+  it('crosses wired live sounds too', () => {
+    const e = two({ source: 0, asset: undefined }, { source: 1, asset: undefined });
+    const st = def.audio!.create({ sampleRate: 1000, blockSize: 4000, nodeId: 'x' });
+    const wire = (k: number): [Float32Array, Float32Array] => [new Float32Array(4000).fill(k), new Float32Array(4000).fill(k)];
+    const out: [Float32Array, Float32Array] = [new Float32Array(4000), new Float32Array(4000)];
+    def.audio!.process(st, { frames: 4000, sampleRate: 1000, in: {}, inWires: { sounds: [wire(1), wire(10)] }, midiIn: {}, out: { audio: out }, midiOut: {}, params: { edit: e }, signal: () => {}, time: { seconds: 0, sample: 0, bpm: 120, playing: true, loop: false, duration: 4, item: 0 }, assets: { get: () => undefined }, live: { mic: null, deviceMidi: [], uiMidi: [] } } as never);
+    expect(out[0][2000]).toBeCloseTo(11 * Math.SQRT1_2, 4);
+    expect(out[0][1000]).toBeCloseTo(1, 5);
   });
 });

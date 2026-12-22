@@ -1,6 +1,7 @@
 import { defineNode } from '../../define';
 import { getVideoAvailability, isVideoPreset, resolveVideoPreset } from '../../lib/video-presets';
 import { ENLARGE_OPTIONS } from '../../lib/enlarge';
+import { isLiveKind, readDestinations } from '../../lib/output-destinations';
 
 /** Codecs that take the Bitrate and All key frames settings (a test keeps this list equal to the `bitrate` column of the table in src/io/export-codecs.ts). */
 export const BITRATE_CODECS = ['avc', 'hevc', 'vp9', 'av1', 'webm-alpha', 'vp8', 'mpeg2'];
@@ -27,8 +28,8 @@ export default defineNode({
     steps: [
       'Wire a picture into Image.',
       'Send to starts with Save a file. Pick what it saves in the panel (picture, video, GIF).',
-      'Want a second file from the same picture? Tap + Add a destination in Send to. Each row has its own switch.',
-      'Press Export. One file is made for every row that is switched on.',
+      'Tap + Add a destination for more files from the same picture, or a Display to show it full screen on a projector. Each row has its own switch.',
+      'Press Export for the files, or Start on the Display row to open its window.',
     ],
     needs: [
       { input: 'image', hint: 'Wire a picture here.' },
@@ -302,7 +303,7 @@ export default defineNode({
       group: 'Sprite sheet',
       visibleIf: (p) => p.kind === 'spritesheet',
     },
-    sheetTrim: { advanced: true, type: 'bool', default: false, label: 'Trim frames', hint: 'Cut away transparent borders. The offset is written to the metadata, so engines and Sprite Sheet In put the frame back where it was.', group: 'Sprite sheet', visibleIf: (p) => p.kind === 'spritesheet' },
+    sheetTrim: { advanced: true, type: 'bool', default: false, label: 'Trim frames', hint: 'Cut away transparent borders. The offset is written to the metadata, so engines and Sprite Sheet put the frame back where it was.', group: 'Sprite sheet', visibleIf: (p) => p.kind === 'spritesheet' },
     extrude: { advanced: true, type: 'number', default: 0, min: 0, max: 16, integer: true, label: 'Extrude', hint: 'Repeat the edge pixels of every frame this many texels outward, so texture filtering cannot pull in a neighboring frame.', group: 'Sprite sheet', visibleIf: (p) => p.kind === 'spritesheet' },
     powerOfTwo: { advanced: true, type: 'bool', default: false, label: 'Power of two', hint: 'Round every sheet up to 2, 4, 8 ... 1024 texels per side.', group: 'Sprite sheet', visibleIf: (p) => p.kind === 'spritesheet' },
     maxSheet: { advanced: true, type: 'number', default: 0, min: 0, max: 16384, softMax: 4096, integer: true, label: 'Max sheet size', hint: '0 = no limit. Otherwise frames that do not fit start another page: name_1.png, name_2.png ...', group: 'Sprite sheet', visibleIf: (p) => p.kind === 'spritesheet' },
@@ -467,8 +468,10 @@ export default defineNode({
   },
   summary: (p) => {
     const vf = isVideoPreset(p.videoFor) && p.videoFor !== 'general' && (p.kind === 'auto' || p.kind === 'video') ? ` · ${resolveVideoPreset(p.videoFor, { codec: String(p.codec ?? 'avc'), bitrate: Number(p.bitrate ?? 12), allKeys: p.allKeys === true }, getVideoAvailability()).summary}` : '';
-    const more = Array.isArray(p.sendTo) ? p.sendTo.filter((d) => d && (d as { on?: boolean }).on !== false).length : 0;
-    return `${more ? `+${more} more · ` : ''}${p.kind === 'auto' ? 'auto' : p.kind}${p.frame === 'project' ? '' : ` · ${p.frame}`}${p.orientation === 'as-is' ? '' : ` · ${p.orientation}`}${vf}`;
+    const rows = readDestinations(p).filter((d) => d.on);
+    const more = rows.filter((d) => !isLiveKind(d.kind)).length;
+    const live = [rows.some((d) => d.kind === 'stream') ? 'live' : '', rows.some((d) => d.kind === 'camera') ? 'camera' : '', rows.some((d) => d.kind === 'display') ? 'display' : ''].filter(Boolean).join(' + ');
+    return `${live ? `${live} · ` : ''}${more ? `+${more} more · ` : ''}${p.kind === 'auto' ? 'auto' : p.kind}${p.frame === 'project' ? '' : ` · ${p.frame}`}${p.orientation === 'as-is' ? '' : ` · ${p.orientation}`}${vf}`;
   },
   render() {
     return {};

@@ -5,7 +5,7 @@ import { canConnect } from './define';
 import { setWireConversion, createGraph } from './graph';
 import type { Edge, SocketType } from './types';
 
-const KINDS: SocketType[] = ['image', 'mask', 'palette', 'number', 'color', 'vector', 'motion', 'regions', 'camera', 'material', 'sdf', 'water', 'audio', 'midi', 'body', 'face', 'model', 'terrain', 'track', 'blocks', 'crowd', 'ragdoll', 'path', 'sky', 'animal', 'letters', 'points'];
+const KINDS: SocketType[] = ['image', 'mask', 'palette', 'number', 'color', 'vector', 'motion', 'regions', 'camera', 'material', 'sdf', 'water', 'blast', 'audio', 'midi', 'body', 'face', 'model', 'terrain', 'track', 'blocks', 'crowd', 'ragdoll', 'path', 'sky', 'animal', 'letters', 'points', 'curve', 'plane'];
 
 /** The hard-coded rules canConnect had before the rulebook table (points rows are new and excluded from this comparison). */
 function oldCanConnect(from: SocketType, to: SocketType): boolean {
@@ -39,8 +39,19 @@ describe('the wiring rulebook table', () => {
   it('canConnect agrees with the old rules for every pair not involving points', () => {
     for (const a of KINDS) for (const b of KINDS) {
       if (a === 'points' || b === 'points') continue;
+      if (a === 'image' && b === 'mask') continue; // added by the picture → mask ways (phase 5a)
       expect(canConnect(a, b), `${a} -> ${b}`).toBe(oldCanConnect(a, b));
     }
+  });
+
+  it('picture → mask has brightness (default), alpha, red, green, blue, in that order', () => {
+    const c = conversionFor('image', 'mask')!;
+    expect(c.ways.map((w) => w.id)).toEqual(['picture-brightness', 'picture-auto', 'picture-alpha', 'picture-red', 'picture-green', 'picture-blue']);
+    expect(c.ways[0].chip).toBe('luma → mask');
+    expect(c.ways[0].insertNode).toBe('image-to-mask');
+    expect(canConnect('image', 'mask')).toBe(true);
+    expect(canConnect('mask', 'image')).toBe(true);
+    expect(conversionWay('image', 'mask', 'picture-blue')?.id).toBe('picture-blue');
   });
 
   it('picks the saved way, else the default', () => {

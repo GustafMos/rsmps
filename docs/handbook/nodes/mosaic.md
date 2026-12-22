@@ -22,6 +22,14 @@ Paints flat blocks on the image and keeps its size and resolution (no art grid; 
 - **Block size**: Size of one block. Scales with the media. Wire another node's Pixel size in, or pick it under Same pixel size as..., to make them match. With On the pixel grid off it is rounded to whole texels. Starts at 8 pixels. Goes from 1 to 256.
 - **On the pixel grid**: On: the block size is used exactly, even with a fraction, so the blocks sit edge to edge on the same pixel grid as Pixelate. Off: rounded to whole texels, as before. A switch, off to start with.
 - **Color**: Choices: Average of block; Center sample. Starts as Average of block.
+- **Red**: A switch, on to start with.
+- **Green**: A switch, on to start with.
+- **Blue**: A switch, on to start with.
+- **Alpha**: A switch, on to start with.
+- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
+- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
+- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
+- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
 - **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in

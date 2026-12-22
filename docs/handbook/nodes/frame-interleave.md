@@ -39,6 +39,6 @@ Weave two or more videos frame by frame: frame 1 from video 1, frame 2 from vide
 
 ## Connect next
 
-- [Frame Echo](echo.md)
+- [Echo](echo.md)
 - [Frame Array](frame-array.md)
 - [Frame Blend](frame-blend.md)

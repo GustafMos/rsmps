@@ -40,13 +40,21 @@ Makes a flat picture look like a real surface: chrome, plastic, glass, clay, too
 - **Fill color** _(advanced)_: A color, starting at #8cb3ff.
 - **Posterize light** _(advanced)_: Flat bands instead of smooth shading. On pixel art this gives crisp pixel bevels. A switch, off to start with.
 - **Light steps** _(advanced)_: Starts at 3. Goes from 2 to 8, whole numbers only.
-- **Light sweep** _(advanced)_: The light circles the picture this many whole times per loop. 0 = still. Starts at 0 cycles per loop. Goes from -8 to 8, whole numbers only.
+- **Light sweep** _(advanced)_: How many times the light circles the picture: per loop (whole) or per second. 0 = still. Starts at 0 cycles per loop, or per second (the unit button). Goes from -8 to 8, whole numbers only.
 - **Shadow**: A soft shadow under the shape, away from the light. 0 = none. Starts at 0. Goes from 0 to 1.
 - **Shadow distance** _(advanced)_: Small = contact shadow, large = drop shadow. Starts at 8 pixels. Goes from 0 to 200.
 - **Shadow blur** _(advanced)_: Starts at 6 pixels. Goes from 0 to 100.
 - **Shadow color** _(advanced)_: A color, starting at #000000.
 - **Field detail** _(advanced)_: Resolution of the silhouette distance field (the bevel). Static pictures are cached; on video this is rebuilt every frame, so Draft is much cheaper. Choices: Draft; Normal; High. Starts as Normal.
 - **Pixel size** _(advanced)_: 0 = automatic: follow the incoming image (after a masked Pixelate the work happens on its pixel grid). Above 0 = work on a grid of this many px per art pixel, even on a full-resolution image. Chunky AND much faster, because the effect runs on the small grid and is scaled back up. Wire Pixelate's Pixel size in, or pick it under Same pixel size as..., to line effects up. Starts at 0 pixels. Goes from 0 to 256, whole numbers only.
+- **Red**: A switch, on to start with.
+- **Green**: A switch, on to start with.
+- **Blue**: A switch, on to start with.
+- **Alpha**: A switch, on to start with.
+- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
+- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
+- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
+- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
 - **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in

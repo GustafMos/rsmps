@@ -9,6 +9,7 @@
  * Rule "Wires are the only connections": the tools only create real, visible wires between the nodes named in the spec. Nothing is
  * wired implicitly and nothing is global.
  */
+import { withCurrentEdition } from '../io/project-upgrade';
 import type { Registry } from '../engine/define';
 import { paramSocketPorts } from '../engine/define';
 import { defaultParams } from '../engine/engine';
@@ -168,6 +169,9 @@ export const SOCKET_WORDS: Record<SocketType, string> = {
   material: 'what the surface of a 3D object looks like (color, shine, texture)',
   sdf: 'a solid 3D shape made from math (it can be combined and carved)',
   water: 'a water surface: its level, waves and tint',
+  blast: 'an explosion: where and when it goes off, how big and how hard it pushes',
+  page: 'a web page, from a Page node (wire it into another Page to make it a sub page)',
+  plane: 'where a flat surface (a screen, a wall) is in a video frame, from Planar Track',
   audio: 'sound',
   midi: 'musical notes (MIDI)',
   body: 'body poses found in the picture (where the head, arms and legs are)',
@@ -181,6 +185,7 @@ export const SOCKET_WORDS: Record<SocketType, string> = {
   crowd: 'a crowd of moving things, such as enemies (their places and health)',
   sky: 'a sky and its light',
   animal: 'animal poses found in the picture (where the head, legs and tail are), for a 3D Animal to copy',
+  curve: 'a curve (the shape a Curves setting uses); Curve Keyframes makes one that changes over the loop',
   letters: 'effects for the letters of a Text node (typing in, moving letters, letter colors), chained one after another',
   points: 'a list of points in 3D, each carrying named values (color, size and any value you name); 3D models, paths, landscapes and pictures can all become points',
 };
@@ -773,7 +778,7 @@ export function compile(ctx: ToolCtx, spec: Spec): BuildResult {
   });
 
   // Wires
-  let graph: GraphDoc = { ...createGraph(typeof spec.name === 'string' && spec.name.trim() ? spec.name.trim().slice(0, 80) : 'Made with an AI assistant'), nodes };
+  let graph: GraphDoc = { ...withCurrentEdition(createGraph(typeof spec.name === 'string' && spec.name.trim() ? spec.name.trim().slice(0, 80) : 'Made with an AI assistant')), nodes };
   const edges: Edge[] = [];
   const seenWires = new Set<string>();
   wires.forEach((w) => {
@@ -1015,7 +1020,7 @@ export function fileTextOf(result: BuildSuccess, registry: Registry): string {
 }
 
 /** Text the AI reads after a build/edit/check. */
-export function formatResult(r: BuildResult): string {
+export function formatResult(r: BuildResult, opts: { spec?: boolean } = {}): string {
   const lines: string[] = [];
   if (!r.ok) {
     lines.push(`NOT BUILT. ${r.errors.length} problem${r.errors.length === 1 ? '' : 's'} to fix (no link was made):`);
@@ -1032,7 +1037,7 @@ export function formatResult(r: BuildResult): string {
     for (const m of r.media_to_drop) lines.push(`- ${m.what}`);
   } else lines.push('No media is needed: the graph makes its own picture.');
   if (r.warnings.length) lines.push('', 'Warnings:', ...r.warnings.map((w) => `- ${w}`));
-  lines.push('', 'Spec (send it back to edit_graph, with changes, to adjust):', JSON.stringify(r.spec));
+  if (opts.spec !== false) lines.push('', 'Spec (send it back to edit_graph, with changes, to adjust):', JSON.stringify(r.spec));
   return lines.join('\n');
 }
 

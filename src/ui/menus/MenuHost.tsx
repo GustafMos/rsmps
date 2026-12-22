@@ -16,6 +16,20 @@ export function MenuHost() {
     window.addEventListener('contextmenu', on);
     return () => window.removeEventListener('contextmenu', on);
   }, []);
-  if (!m) return null;
+  if (!m || (m.doc && m.doc !== document)) return null; // a menu opened in a pop-out window is shown there (PopoutMenuHost)
+  return <MenuPopup key={m.seq} x={m.x} y={m.y} items={m.items} title={m.title} onClose={hideMenu} />;
+}
+
+/** Inside a pop-out window: shows the menus that were opened from that window's own document. */
+export function PopoutMenuHost({ doc }: { doc: Document }) {
+  const m = useSelector(menuStore, (s) => s);
+  useEffect(() => {
+    const win = doc.defaultView;
+    if (!win) return;
+    const on = (e: MouseEvent) => void suppressBrowserMenu(e);
+    win.addEventListener('contextmenu', on);
+    return () => win.removeEventListener('contextmenu', on);
+  }, [doc]);
+  if (!m || m.doc !== doc) return null;
   return <MenuPopup key={m.seq} x={m.x} y={m.y} items={m.items} title={m.title} onClose={hideMenu} />;
 }

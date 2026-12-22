@@ -24,6 +24,14 @@ Keeps a picture on a palette: every pixel snaps to the nearest palette color (me
 - **Mode**: Report only passes the picture through unchanged and counts exactly (a full read of the picture, cached). The other modes count a picture of at most 128 pixels on its longest side, which is exact for sprites up to that size and only read when a number output is used. Choices: Snap to palette; Highlight off-palette; Report only. Starts as Snap to palette.
 - **Palette**: Used when no palette is wired. Choices: PICO-8; Game Boy DMG; Sweetie 16; Endesga 32; DawnBringer 16; CGA 16; Grayscale 16; 1-bit Ink; Grayscale 4; Arne 16; Commodore 64. Starts as PICO-8.
 - **Marker color**: A color, starting at #ff00ff.
+- **Red**: A switch, on to start with.
+- **Green**: A switch, on to start with.
+- **Blue**: A switch, on to start with.
+- **Alpha**: A switch, on to start with.
+- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
+- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
+- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
+- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
 - **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in

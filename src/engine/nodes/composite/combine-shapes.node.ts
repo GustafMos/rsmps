@@ -1,10 +1,10 @@
 import { defineNode } from '../../define';
 
 const OPS = [
-  { value: 'cut', label: 'Cut out' },
-  { value: 'join', label: 'Join' },
-  { value: 'overlap', label: 'Keep overlap' },
-  { value: 'exclude', label: 'Keep non-overlap' },
+  { value: 'cut', label: 'Subtract' },
+  { value: 'join', label: 'Union' },
+  { value: 'overlap', label: 'Intersect' },
+  { value: 'exclude', label: 'Exclude' },
 ] as const;
 
 /**
@@ -22,7 +22,7 @@ export default defineNode({
     steps: [
       'Wire the shape you want to keep into Shape.',
       'Wire the second shape, text or cutout into Cut with / join.',
-      'Pick Cut out, Join, Keep overlap or Keep non-overlap.',
+      'Pick Subtract, Union, Intersect or Exclude.',
     ],
     needs: [{ input: 'a', hint: 'The shape (or any image with see-through parts) to start from.' }],
     seeAlso: ['shape', 'mask-combine', 'sdf-combine'],
@@ -33,7 +33,7 @@ export default defineNode({
   },
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {
-    op: { type: 'enum', default: 'cut', options: OPS, label: 'What to do', hint: 'Judged by where each image is solid or see-through (transparency).' },
+    op: { aka: ['What to do', 'Cut out', 'Join', 'Keep overlap', 'Keep non-overlap'], type: 'enum', default: 'cut', options: OPS, label: 'Operation', hint: 'Judged by where each image is solid or see-through (transparency).' },
   },
   titleSuffix: (p) => OPS.find((o) => o.value === p.op)?.label ?? null,
   summary: (p, wired) => {

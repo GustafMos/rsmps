@@ -9,7 +9,7 @@ export interface BundleTry {
   id: string;
   title: string;
   version: string;
-  result: 'works' | 'broken' | null;
+  result: 'works' | 'broken' | 'idea' | null;
   comment: string;
   /** Broken tries only: the test project (a normal project file). */
   project?: unknown;

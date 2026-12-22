@@ -1,5 +1,5 @@
 /**
- * Track Camera: finds where the camera was in a clip (camera tracking, "match moving") so a 3D object can be added that stays put in the shot.
+ * Camera Tracker: finds where the camera was in a clip (camera tracking, "match moving") so a 3D object can be added that stays put in the shot.
  * DESKTOP ONLY: its process runs the COLMAP add-on through the desktop app (desktop/addons/camera-track.mjs; no Brush, no splats). Until the
  * clip has been tracked the picture passes through unchanged and the Camera output is empty.
  *
@@ -11,7 +11,7 @@
  * tracked points drawn as dots when "Show track points" is on.
  */
 import { defineNode } from '../../define';
-import { adjustOf, missingText, SLOW_FRAMES, solveTrack, trackCameraAt, projectTrack, type TrackRecord } from '../../lib/camera-track';
+import { adjustOf, missingText, SLOW_FRAMES, solveTrack, roomPointsAt, trackCameraAt, projectTrack, type TrackRecord } from '../../lib/camera-track';
 import { buildDotGrid, DOT_SLOTS } from '../../lib/camera-track-dots';
 import { stableStringify } from '../../lib/stable-json';
 import type { ImageValue, ProcessResult } from '../../types';
@@ -79,16 +79,17 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 export default defineNode({
   id: 'track-camera',
   limitable: false, // no Only affect: see ONLY_AFFECT_OPTED_OUT in only-affect.test.ts
-  title: 'Track Camera',
+  title: 'Camera Tracker',
   category: 'transform',
   description:
     'Finds where the camera was in a clip (camera tracking, match moving) so you can add a 3D object that stays put in the shot. Press Track once: it runs on your computer with the COLMAP add-on (desktop app only), solves a camera for every frame and finds the floor. The Camera output moves with the footage: wire it into a 3D Object, or press Put a 3D object in this shot. Save for Blender writes the camera and the tracked points as a .glb file. The camera has to move: a tripod pan cannot be tracked. Until you press Track the clip passes through.',
-  keywords: ['camera track', 'match move', 'matchmove', 'match moving', 'solve', 'colmap', 'vfx', 'blender', 'tracker', 'tracking', 'camera solve', 'sfm', 'structure from motion', '3d tracking', 'add 3d object', 'composite 3d', 'glb', 'gltf'],
+  keywords: ['camera track', 'match move', 'matchmove', 'match moving', 'solve', 'vfx', 'tracker', 'tracking', 'camera solve', 'sfm', 'structure from motion', '3d tracking', 'add 3d object', 'composite 3d', 'glb', 'gltf', 'Track Camera'],
   guide: {
     does: 'Follows the camera in your footage, so a 3D object you add stays in place on the floor of the shot.',
     steps: [
       'Wire your clip in and press Track. It runs on this computer (the COLMAP add-on) and takes a few minutes.',
       'Turn on Show track points to see what it locked on to: small dots that should stick to the scene. Then press Put a 3D object in this shot.',
+      'Do more > Show room as points adds a Draw Points that draws the tracked spots in the room: dots that stay stuck to it (the Room points output).',
       'To use the camera in Blender, press Save for Blender and open the .glb file there.',
     ],
     needs: [{ input: 'image', hint: 'The clip to follow. The camera has to move through the scene (walking, a slider, a drone); a camera that only turns on a tripod cannot be tracked.' }],
@@ -96,8 +97,8 @@ export default defineNode({
   },
   requires: ['desktop'],
   inputs: { image: { type: 'image', label: 'Clip' } },
-  outputs: { image: { type: 'image', label: 'Picture' }, camera: { type: 'camera', label: 'Camera' } },
-  optionalOutputs: ['camera'],
+  outputs: { image: { type: 'image', label: 'Picture' }, camera: { type: 'camera', label: 'Camera' }, points: { type: 'points', label: 'Room points', hint: 'The spots the tracker locked on to, as points that stay stuck to the room. Wire it into Draw Points (with the Camera) to see them in 3D.' } },
+  optionalOutputs: ['camera', 'points'],
   defaultPins: [],
   params: {
     showPoints: { type: 'bool', default: true, label: 'Show track points', hint: 'Draws the points the tracker locked on to as small dots over the footage. They should stay stuck to the scene as the camera moves. If they slide around, the track is not good.' },
@@ -151,7 +152,7 @@ export default defineNode({
     async run(job) {
       const p = job.params;
       const host = job.host.cameraTrack;
-      if (!host) throw new Error('Track Camera runs only in the RSMPS desktop app: it starts COLMAP on your computer.');
+      if (!host) throw new Error('Camera Tracker runs only in the RSMPS desktop app: it starts COLMAP on your computer.');
       const st = await host.status();
       if (!st.available) throw new Error(MISSING_COLMAP);
       const plan = trackPlan(p, job.duration, job.fps);
@@ -188,23 +189,25 @@ export default defineNode({
   },
   async render(ctx) {
     const src = ctx.in.image;
-    if (!src) return { image: null, camera: null };
+    if (!src) return { image: null, camera: null, points: null };
     const p = ctx.params;
     const ps = ctx.process!;
     const result = ps.servable ? ps.result : null;
     const rec = result ? await ps.json<TrackRecord>('track') : null;
-    if (!rec || !Array.isArray(rec.path?.keys) || !rec.path.keys.length) return { image: src, camera: null };
+    if (!rec || !Array.isArray(rec.path?.keys) || !rec.path.keys.length) return { image: src, camera: null, points: null };
     const wantCamera = ctx.wants('camera');
+    const wantPoints = ctx.wants('points');
     // the clock is read only when something follows it
-    if (!wantCamera && !p.showPoints) return { image: src, camera: null };
+    if (!wantCamera && !wantPoints && !p.showPoints) return { image: src, camera: null, points: null };
     const seconds = ctx.time.seconds;
     const adj = adjustOf(p);
     const camera = wantCamera ? trackCameraAt(rec, adj, seconds) : null;
-    if (!p.showPoints) return { image: src, camera };
+    const points = wantPoints ? roomPointsAt(rec, adj, seconds) : null;
+    if (!p.showPoints) return { image: src, camera, points };
     const short = Math.min(src.width, src.height);
     const radius = Math.max(1.5, short * 0.0028);
     const grid = buildDotGrid(projectTrack(rec, adj, seconds, src.width, src.height), src.width, src.height, radius + 2);
-    if (!grid.placed) return { image: src, camera };
+    if (!grid.placed) return { image: src, camera, points };
     const dots = ctx.gpu.dataTexture(grid.data, grid.width, grid.height);
     const image = ctx.gpu.pass({
       label: 'track-camera dots',
@@ -213,6 +216,6 @@ export default defineNode({
       uniforms: { cell: grid.cell, gx: grid.gx, gy: grid.gy, radius },
       wgsl: DOTS_WGSL,
     });
-    return { image, camera };
+    return { image, camera, points };
   },
 });

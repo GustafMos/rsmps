@@ -31,12 +31,18 @@
   background: var(--bg-2); border: 1px solid var(--line-strong); box-shadow: var(--shadow-hard-sm); font-size: var(--fs-sm); cursor: default;
 }
 .rs-viewer__info > .rs-num { color: var(--text-dim); font-size: var(--fs-xs); }
+.rs-viewer__layers { flex: none; background: none; border: 0; padding: 0 2px; color: var(--text-dim); font: inherit; font-size: var(--fs-xs); cursor: pointer; white-space: nowrap; }
+.rs-viewer__layers:hover { color: var(--text); }
+@media (pointer: coarse) { .rs-viewer__layers { min-height: var(--touch, 44px); padding: 0 var(--s-2); } }
 .rs-viewer__dot { width: 8px; height: 14px; border: 1px solid #00000080; }
 .rs-viewer__name { font-weight: 600; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rs-viewer__batch .rs-num { min-width: 56px; text-align: center; }
 .rs-viewer__zoom { min-width: 48px; text-align: center; color: var(--text-dim); font-size: var(--fs-xs); }
 .rs-viewer__empty { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
 .rs-viewer__empty > div { max-width: 340px; padding: var(--s-4) var(--s-5); background: var(--bg-1); border: 1px dashed var(--line-strong); color: var(--text-dim); text-align: center; line-height: 1.6; }
+.rs-viewer__empty--act > div { pointer-events: auto; }
+.rs-viewer__empty--act p { margin: 0 0 var(--s-3); }
+.rs-viewer__start { min-height: 40px; min-width: 140px; }
 .rs-viewer__error {
   position: absolute; left: 50%; bottom: var(--s-4); transform: translateX(-50%); z-index: 6; max-width: min(560px, 90%);
   display: flex; gap: var(--s-3); align-items: flex-start; padding: var(--s-3) var(--s-4); background: var(--danger-bg);
@@ -72,7 +78,7 @@
 .rs-pts__svg { position: absolute; pointer-events: auto; overflow: visible; }
 .rs-pts__tools { position: absolute; right: var(--s-2); top: var(--s-2); display: flex; gap: var(--s-2); pointer-events: auto; }
 .rs-pts__tools .rs-btn { background: var(--bg-2); border: 1px solid var(--line-strong); min-height: 32px; }
-.rs-pts__hint { max-width: calc(100% - 2 * var(--s-3)); white-space: normal; text-align: center; left: 50%; bottom: var(--s-3); transform: translateX(-50%); color: var(--yellow); border-color: var(--yellow); background: #2a2208; }
+.rs-pts__hint { max-width: calc(100% - 2 * var(--s-3)); white-space: normal; text-align: center; left: 50%; bottom: var(--s-3); transform: translateX(-50%); }
 
 .rs-viewer { container-type: inline-size; }
 
@@ -94,30 +100,56 @@
 .rs-giz { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
 .rs-giz__svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
 .rs-giz__h { pointer-events: auto; cursor: grab; touch-action: none; }
-.rs-giz.is-busy .rs-giz__h { cursor: grabbing; }
+.rs-giz.is-busy .rs-giz__h, .rs-ws3__svg.is-busy .rs-giz__h { cursor: grabbing; }
+/* while one handle is dragged the others fade, and the dragged one stays */
+.rs-giz__h.is-dim { opacity: 0.25; }
 .rs-giz__hit { fill: transparent; pointer-events: all; }
 .rs-giz__hitring { fill: none; stroke: transparent; pointer-events: stroke; }
-.rs-giz__line { fill: none; stroke: var(--yellow); stroke-width: 2; pointer-events: none; }
-.rs-giz__line--under { stroke: #000; stroke-width: 4; opacity: 0.6; }
-.rs-giz__line--ring { stroke-dasharray: 2 7; stroke-width: 5; stroke-linecap: round; }
-.rs-giz__line--dash { stroke-dasharray: 4 5; stroke-width: 2; }
-.rs-giz__dot { fill: #fff; stroke: #000; stroke-width: 2; pointer-events: none; }
-.rs-giz__label { font-size: 11px; font-weight: 700; fill: var(--yellow); stroke: #000; stroke-width: 3; paint-order: stroke; pointer-events: none; }
+.rs-giz__hitline { fill: none; stroke: transparent; stroke-linecap: round; stroke-linejoin: round; pointer-events: stroke; }
+/* thin lines: 1.5 px over a soft dark stroke, so they read on a light and on a dark picture; hover makes the line bolder */
+.rs-giz__line { fill: none; stroke: var(--giz); stroke-width: 1.5; pointer-events: none; opacity: 0.92; }
+.rs-giz__line--under { stroke: var(--giz-shadow); stroke-width: 3.5; opacity: 1; }
+.rs-giz__line--soft { opacity: 0.55; stroke-width: 1; }
+.rs-giz__line--dash { stroke-dasharray: 4 4; }
+.rs-giz__dot { fill: var(--giz); stroke: rgba(0, 0, 0, 0.85); stroke-width: 1; pointer-events: none; }
+.rs-giz__label { font-size: 11px; font-weight: 700; fill: var(--giz); stroke: rgba(0, 0, 0, 0.75); stroke-width: 3; paint-order: stroke; pointer-events: none; }
 /* the outline of the selected shape of an SDF Scene (which shape the handles belong to) */
-.rs-giz__pick { fill: none; stroke: var(--yellow); stroke-width: 1.5; stroke-dasharray: 5 4; pointer-events: none; }
-.rs-giz__pick--under { stroke: #000; stroke-width: 3.5; stroke-dasharray: none; opacity: 0.35; }
-.rs-giz__glyph { fill: none; stroke: var(--yellow); stroke-width: 2; stroke-linecap: round; pointer-events: none; }
-.rs-giz__glyph--under { stroke: #000; stroke-width: 4; opacity: 0.6; }
-.rs-giz__glyph--dark { stroke: #000; }
-.rs-giz__knob { fill: var(--yellow); stroke: #000; stroke-width: 2; pointer-events: none; }
-.rs-giz__h:hover .rs-giz__knob, .rs-giz__h:hover .rs-giz__line:not(.rs-giz__line--under) { stroke-width: 3; }
+.rs-giz__pick { fill: none; stroke: var(--giz); stroke-width: 1; stroke-dasharray: 4 4; pointer-events: none; }
+.rs-giz__pick--under { stroke: var(--giz-shadow); stroke-width: 3; stroke-dasharray: none; }
+.rs-giz__glyph { fill: none; stroke: var(--giz); stroke-width: 1.5; stroke-linecap: round; pointer-events: none; }
+.rs-giz__glyph--under { stroke: var(--giz-shadow); stroke-width: 3.5; }
+.rs-giz__glyph--dark { stroke: #111; }
+/* small knobs: white with a dark edge. A point of a warp / mesh is --point: dark with a white edge, and white when picked */
+.rs-giz__knob { fill: var(--giz); stroke: rgba(0, 0, 0, 0.85); stroke-width: 1; pointer-events: none; }
+.rs-giz__knob--point { fill: #1b1b1b; stroke: var(--giz); }
+.rs-giz__knob--point.is-sel { fill: var(--giz); stroke: rgba(0, 0, 0, 0.85); }
+.rs-giz__head { fill: var(--giz); stroke: none; pointer-events: none; opacity: 0.95; }
+.rs-giz__head--under { fill: var(--giz-shadow); stroke: var(--giz-shadow); stroke-width: 2.5; stroke-linejoin: round; opacity: 1; }
+.rs-giz__dotfill { fill: var(--giz); pointer-events: none; }
+.rs-giz__h:hover .rs-giz__line:not(.rs-giz__line--under) { stroke-width: 2.5; opacity: 1; }
+.rs-giz__h:hover .rs-giz__line--under { stroke-width: 4.5; }
+.rs-giz__h:hover .rs-giz__head:not(.rs-giz__head--under) { opacity: 1; }
+.rs-giz__h:hover .rs-giz__knob { stroke-width: 1.5; }
+.rs-giz__back { opacity: 0.3; }
+/* the cursor says what a handle does */
+.rs-giz__h--move, .rs-giz__h--centre { cursor: move; }
+.rs-giz__h--size { cursor: nwse-resize; }
+.rs-giz__h.rs-giz__ax[data-giz='depth'], .rs-giz__h.rs-giz__ax[data-h='depth'] { cursor: ns-resize; }
+.rs-giz__h--pivot { cursor: crosshair; }
+/* the axis colours: X red, Y green, Z blue */
+.rs-giz__ax--x { --giz: var(--giz-x); } .rs-giz__ax--y { --giz: var(--giz-y); } .rs-giz__ax--z { --giz: var(--giz-z); }
+/* driven by a wire: grey, dashed, does not drag */
+.rs-giz__h.is-wired { cursor: not-allowed; }
+.rs-giz__h.is-wired .rs-giz__line:not(.rs-giz__line--under) { stroke: var(--giz-off); stroke-dasharray: 4 3; }
+.rs-giz__h.is-wired .rs-giz__knob, .rs-giz__h.is-wired .rs-giz__head:not(.rs-giz__head--under), .rs-giz__h.is-wired .rs-giz__dotfill { fill: var(--giz-off); }
+/* the line an Axis lock (X / Y / Z, or G / R / S keys) works along: 1 px in the axis colour, with the soft stroke under it */
 .rs-giz__axis { pointer-events: none; }
-.rs-giz__axis line { stroke-width: 2; stroke-linecap: round; }
-.rs-giz__axis .rs-giz__axisunder { stroke: #000; stroke-width: 4; opacity: 0.6; }
-.rs-giz__axis text { font-size: 11px; font-weight: 700; stroke: #000; stroke-width: 3; paint-order: stroke; }
-.rs-giz__axis--x line:not(.rs-giz__axisunder) { stroke: #ff6b6b; } .rs-giz__axis--x text { fill: #ff6b6b; }
-.rs-giz__axis--y line:not(.rs-giz__axisunder) { stroke: #6fdc6f; } .rs-giz__axis--y text { fill: #6fdc6f; }
-.rs-giz__axis--z line:not(.rs-giz__axisunder) { stroke: #6fa8ff; } .rs-giz__axis--z text { fill: #6fa8ff; }
+.rs-giz__axis line { stroke-width: 1; stroke-linecap: round; }
+.rs-giz__axis .rs-giz__axisunder { stroke: var(--giz-shadow); stroke-width: 3; }
+.rs-giz__axis text { font-size: 11px; font-weight: 700; stroke: rgba(0, 0, 0, 0.75); stroke-width: 3; paint-order: stroke; }
+.rs-giz__axis--x line:not(.rs-giz__axisunder) { stroke: var(--giz-x); } .rs-giz__axis--x text { fill: var(--giz-x); }
+.rs-giz__axis--y line:not(.rs-giz__axisunder) { stroke: var(--giz-y); } .rs-giz__axis--y text { fill: var(--giz-y); }
+.rs-giz__axis--z line:not(.rs-giz__axisunder) { stroke: var(--giz-z); } .rs-giz__axis--z text { fill: var(--giz-z); }
 /* Graph over the picture with the nodes shown: the handles sit BEHIND the nodes (the graph panel is z-index 2) and the tool bar is put away,
    since the graph catches every click there anyway. Hide the nodes (eye button, Shift+H) to use the handles. A key-driven move (G / R / S)
    still shows its handles and hint on top while it runs (.is-modal). */
@@ -130,25 +162,26 @@
 .rs-giz__keys { left: var(--s-2); top: 42px; max-width: calc(100% - 2 * var(--s-2)); padding: 4px var(--s-3); white-space: normal; pointer-events: none; line-height: 1.35; }
 .rs-giz__axes { display: inline-flex; gap: 2px; }
 .rs-giz__axisbtn { font-weight: 800; min-width: 28px; border: 1px solid var(--line-strong); }
-.rs-giz__axisbtn--x { color: #ff6b6b; } .rs-giz__axisbtn--y { color: #6fdc6f; } .rs-giz__axisbtn--z { color: #6fa8ff; }
+.rs-giz__axisbtn--x { color: var(--giz-x); } .rs-giz__axisbtn--y { color: var(--giz-y); } .rs-giz__axisbtn--z { color: var(--giz-z); }
 .rs-giz__axisbtn.is-on { color: #000; border-color: #000; }
-.rs-giz__axisbtn--x.is-on { background: #ff6b6b; } .rs-giz__axisbtn--y.is-on { background: #6fdc6f; } .rs-giz__axisbtn--z.is-on { background: #6fa8ff; }
+.rs-giz__axisbtn--x.is-on { background: var(--giz-x); } .rs-giz__axisbtn--y.is-on { background: var(--giz-y); } .rs-giz__axisbtn--z.is-on { background: var(--giz-z); }
 /* the "?" in the tool row: its text opens once, as a small popover */
 .rs-giz__help { display: inline-flex; }
 .rs-giz__helpbtn { font-weight: 800; min-width: 28px; }
+.rs-giz__bar .rs-btn[aria-pressed="true"], .rs-giz__bar .rs-btn[aria-pressed="true"]:hover { background: var(--on); color: var(--on-ink); }
 .rs-giz__pop { position: fixed; z-index: 60; height: auto; max-width: min(300px, calc(100vw - 16px)); padding: var(--s-2) var(--s-3); white-space: normal; line-height: 1.4; cursor: pointer; }
 .rs-giz__note { padding: 0 var(--s-2); color: var(--text-dim); font-size: var(--fs-xs); }
 @media (pointer: coarse) {
   .rs-giz__bar { height: calc(var(--touch, 44px) + 4px); }
   .rs-giz__bar .rs-btn { height: var(--touch, 44px); min-width: var(--touch, 44px); padding: 0 var(--s-3); }
 }
-/* desktop: Orbit view sits under the Move / Turn / Size row instead of beside it (they collide in a narrower picture) */
+/* desktop: Orbit view sits under the Move / Rotate / Scale row instead of beside it (they collide in a narrower picture) */
 @container (min-width: 641px) {
-  .rs-viewer:has(.rs-giz > .rs-giz__bar) .rs-orbit { top: 44px; max-width: calc(100% - 2 * var(--s-2)); }
-  .rs-viewer:has(.rs-giz > .rs-giz__bar) .rs-viewer__recbar ~ .rs-orbit { top: 88px; }
+  .rs-viewer:has(.rs-giz > .rs-giz__bar) .rs-orbit, .rs-viewer:has(.rs-warp3d .rs-giz__bar) .rs-orbit { top: 44px; max-width: calc(100% - 2 * var(--s-2)); }
+  .rs-viewer:has(.rs-giz > .rs-giz__bar) .rs-viewer__recbar ~ .rs-orbit, .rs-viewer:has(.rs-warp3d .rs-giz__bar) .rs-viewer__recbar ~ .rs-orbit { top: 88px; }
 }
 
-/* Phone: the tool rows (Move / Turn / Size, Orbit view, "?") dock in a bar UNDER the picture, 44 px buttons, scrolling sideways when
+/* Phone: the tool rows (Move / Rotate / Scale, Orbit view, "?") dock in a bar UNDER the picture, 44 px buttons, scrolling sideways when
    they do not fit. Nothing floats over the picture (docs/UI_RULES.md section 3). toolDock.tsx draws them here. */
 .rs-viewer__dock { flex: none; display: flex; align-items: center; gap: var(--s-2); padding: 4px var(--s-2); overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; background: var(--bg-1); border-top: 1px solid var(--line); touch-action: pan-x; }
 .rs-viewer__dock::-webkit-scrollbar { display: none; }
@@ -196,44 +229,81 @@
 /* 3D Modeler: shaping the mesh on the picture (ModelerOverlay.tsx). The layer lets every touch through: only the bars, the arrow and the Move layer catch. */
 .rs-mdl { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
 .rs-mdl__svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
-.rs-mdl__edge { stroke: rgba(255, 255, 255, 0.9); stroke-width: 1.2; stroke-linecap: round; pointer-events: none; }
+.rs-mdl__edge { stroke: rgba(255, 255, 255, 0.6); stroke-width: 1; stroke-linecap: round; pointer-events: none; }
 .rs-mdl__edge--under { stroke: #000; stroke-width: 3.2; opacity: 0.45; }
-.rs-mdl__edge.is-sel { stroke: var(--yellow); stroke-width: 2.6; }
-.rs-mdl__face { fill: rgba(255, 196, 0, 0.3); stroke: none; pointer-events: none; }
-.rs-mdl__dot { fill: #fff; stroke: #000; stroke-width: 1.5; pointer-events: none; }
-.rs-mdl__dot.is-sel { fill: var(--yellow); }
+.rs-mdl__edge.is-sel { stroke: var(--giz); stroke-width: 2.5; }
+.rs-mdl__face { fill: rgba(255, 255, 255, 0.22); stroke: none; pointer-events: none; }
+.rs-mdl__dot { fill: #1b1b1b; stroke: var(--giz); stroke-width: 1; pointer-events: none; }
+.rs-mdl__dot.is-sel { fill: var(--giz); stroke: rgba(0, 0, 0, 0.85); }
 .rs-mdl__pull { pointer-events: auto; cursor: grab; touch-action: none; }
 .rs-mdl.is-busy .rs-mdl__pull { cursor: grabbing; }
 .rs-mdl__hit { fill: transparent; pointer-events: all; }
-.rs-mdl__arrowunder { stroke: #000; stroke-width: 7; opacity: 0.55; stroke-linecap: round; pointer-events: none; }
-.rs-mdl__arrow { stroke: var(--yellow); stroke-width: 3.5; stroke-linecap: round; pointer-events: none; }
-.rs-mdl__tip { fill: var(--yellow); stroke: #000; stroke-width: 2; pointer-events: none; }
+.rs-mdl__arrowunder { stroke: var(--giz-shadow); stroke-width: 5; stroke-linecap: round; pointer-events: none; }
+.rs-mdl__arrow { stroke: var(--giz); stroke-width: 2; stroke-linecap: round; pointer-events: none; }
+.rs-mdl__tip { fill: var(--giz); stroke: rgba(0, 0, 0, 0.85); stroke-width: 1; pointer-events: none; }
 .rs-mdl__tri { fill: #000; pointer-events: none; }
-.rs-mdl__drag { position: absolute; inset: 0; pointer-events: auto; touch-action: none; cursor: move; background: rgba(255, 196, 0, 0.04); }
+.rs-mdl__drag { position: absolute; inset: 0; pointer-events: auto; touch-action: none; cursor: move; background: rgba(255, 255, 255, 0.04); }
 /* the top group (what to work on + the hint) and the bottom group (the slider while adjusting + the tools): plain columns, so nothing overlaps whatever wraps */
-.rs-mdl__head, .rs-mdl__foot { position: absolute; left: var(--s-2); display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: calc(100% - 2 * var(--s-2)); pointer-events: none; }
+/* (over the picture only while the viewer is large; the right side is left free for the Orbit view button) */
+.rs-mdl__head, .rs-mdl__foot { position: absolute; left: var(--s-2); display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: calc(100% - 180px); pointer-events: none; }
 .rs-mdl__head { top: var(--s-2); }
 .rs-mdl__foot { bottom: var(--s-2); }
 .rs-mdl__head > .rs-viewer__chip, .rs-mdl__foot > .rs-viewer__chip { position: static; }
-.rs-mdl__bar { pointer-events: auto; gap: 2px; padding: 2px; height: auto; flex-wrap: wrap; white-space: nowrap; max-width: 100%; }
+.rs-mdl__bar { pointer-events: auto; gap: 2px; padding: 2px; height: auto; flex-wrap: wrap; white-space: nowrap; max-width: 100%; min-width: 0; }
+/* a bar of two or more rows: corners that the round buttons stay inside (the pill of a one-row chip cuts them off) */
+.rs-viewer__chip.rs-mdl__bar, html[data-look='float'] .rs-viewer__chip.rs-mdl__bar { border-radius: 16px; }
+.rs-mdl__grp { min-width: 0; flex-wrap: wrap; }
 .rs-mdl__bar .rs-btn { height: 28px; padding: 0 var(--s-2); flex: none; }
-.rs-mdl__grp { display: flex; gap: 2px; flex: none; }
+.rs-mdl__grp { display: flex; gap: 2px; flex: 0 1 auto; }
 .rs-mdl__top .rs-giz__sep { display: none; }
+.rs-mdl__pick { display: flex; align-items: center; gap: var(--s-1); padding: 0 var(--s-1); flex: none; color: var(--text-dim); font-size: var(--fs-xs); }
+.rs-mdl__actions select, .rs-mdl__actions input[type='number'] { height: 28px; background: var(--bg-2); color: var(--text); border: 1px solid var(--line-strong); border-radius: var(--r); padding: 0 var(--s-1); font-size: var(--fs-sm); flex: none; }
+.rs-mdl__actions input[type='number'] { width: 62px; }
 .rs-mdl__hint, .rs-mdl__keys { height: auto; min-height: 28px; padding: 4px var(--s-3); white-space: normal; line-height: 1.35; pointer-events: none; color: var(--text); max-width: 100%; }
 .rs-mdl__slider { pointer-events: auto; padding: 0 var(--s-2); gap: var(--s-3); max-width: 100%; }
 .rs-mdl__slider label { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
 .rs-mdl__slider input[type='range'] { width: 150px; min-width: 80px; touch-action: pan-y; }
 .rs-mdl__slider .rs-btn { height: 28px; flex: none; }
+.rs-mdl__slider { height: auto; flex-wrap: wrap; row-gap: 4px; }
+.rs-mdl__slider label { flex: none; }
+.rs-viewer__dock .rs-mdl__dock .rs-mdl__slider { flex-wrap: wrap; height: auto; }
+.rs-mdl__slider select, .rs-mdl__slider input[type='number'] { height: 28px; background: var(--bg-2); color: var(--text); border: 1px solid var(--line-strong); border-radius: var(--r); padding: 0 var(--s-1); font-size: var(--fs-sm); }
+.rs-mdl__slider input[type='number'] { width: 62px; }
 .rs-mdl__back { left: var(--s-2); bottom: var(--s-2); pointer-events: auto; padding: 0 2px; }
 .rs-mdl__back .rs-btn { height: 28px; padding: 0 var(--s-3); }
 .rs-center[data-over][data-nodes='on'] .rs-mdl:not(.is-modal) { z-index: 1; }
 .rs-center[data-over][data-nodes='on'] .rs-mdl:not(.is-modal) .rs-viewer__chip { display: none; }
-.rs-center[data-over][data-nodes='on'] .rs-mdl__back { display: none; }
+.rs-center[data-over][data-nodes='on'] .rs-mdl__back, .rs-center[data-over][data-nodes='on'] .rs-mdl__dock { display: none; }
+.rs-mdl__anchor { display: contents; }
+/* the bars under the picture (a small desktop viewer, and every phone): nothing covers the shape and nothing can be wider than the viewer */
+.rs-viewer__dock:has(> .rs-mdl__dock) { flex-wrap: wrap; overflow-x: hidden; touch-action: auto; }
+.rs-viewer__dock > .rs-mdl__dock { flex: 1 1 100%; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
+.rs-viewer__dock .rs-mdl__dock .rs-viewer__chip { position: static; max-width: 100%; }
+.rs-viewer__dock .rs-mdl__dock .rs-btn { height: 28px; min-width: 28px; padding: 0 var(--s-2); }
+.rs-viewer__dock .rs-mdl__dock .rs-mdl__bar { flex-wrap: wrap; }
+.rs-mdl__rows { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.rs-mdl__dock[data-layout='dock'] .rs-mdl__rows { max-height: 150px; overflow-y: auto; scrollbar-width: thin; }
+/* a very short viewer: less room for the bars, the picture keeps the rest */
+.rs-mdl__dock[data-layout='short'] .rs-mdl__rows { max-height: 100px; overflow-y: auto; scrollbar-width: thin; }
+.rs-viewer__dock .rs-mdl__dock[data-layout='phone'] .rs-btn { height: 44px; min-width: 44px; padding: 0 var(--s-2); }
+.rs-viewer__dock .rs-mdl__dock[data-layout='phone'] .rs-mdl__slider :is(select, input[type='number']) { height: 40px; }
+.rs-viewer__dock .rs-mdl__dock[data-layout='phone'] .rs-mdl__slider input[type='checkbox'] { width: 24px; height: 24px; }
+.rs-viewer__dock .rs-mdl__dock[data-layout='phone'] .rs-mdl__slider label { min-height: 40px; }
+.rs-viewer__dock .rs-mdl__dock[data-layout='phone'] .rs-mdl__slider input[type='range'] { height: 40px; }
+/* short viewer: tighter buttons, so Full view and the tools make one line where they can */
+.rs-viewer__dock .rs-mdl__dock[data-layout='short'] .rs-btn { padding: 0 var(--s-1); }
+/* the picture keeps its size on a phone: the rows that do not fit are reached by scrolling up and down (the tools are first) */
+.rs-mdl__dock[data-layout='phone'] .rs-mdl__rows { max-height: 28vh; overflow-y: auto; scrollbar-width: thin; }
+.rs-viewer__dock .rs-mdl__back { height: auto; }
 @media (pointer: coarse) {
+  .rs-viewer__chip.rs-mdl__bar, html[data-look='float'] .rs-viewer__chip.rs-mdl__bar { border-radius: 24px; }
+  .rs-viewer__dock .rs-mdl__dock .rs-btn { height: var(--touch, 44px); min-width: var(--touch, 44px); }
   .rs-mdl__bar .rs-btn, .rs-mdl__back .rs-btn, .rs-mdl__slider .rs-btn { height: var(--touch, 44px); min-width: var(--touch, 44px); padding: 0 var(--s-3); }
   .rs-mdl__back { height: calc(var(--touch, 44px) + 4px); }
   .rs-mdl__slider { min-height: calc(var(--touch, 44px) + 4px); }
   .rs-mdl__slider input[type='range'] { height: 32px; }
+  .rs-viewer__dock .rs-mdl__dock[data-layout='phone'] .rs-mdl__bar .rs-btn { padding: 0 var(--s-2); }
+  .rs-mdl__actions select, .rs-mdl__actions input[type='number'] { height: var(--touch, 44px); }
 }
 
 /* Sculpt 3D: dragging on the picture shapes the clay (SculptOverlay.tsx). The pad catches one-finger drags; the bars sit above it. */
@@ -242,10 +312,10 @@
 .rs-scl[data-mode='view'] .rs-scl__pad { cursor: grab; }
 .rs-scl.is-busy .rs-scl__pad { cursor: grabbing; }
 .rs-scl__svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
-.rs-scl__ring-under { fill: none; stroke: #000; stroke-width: 3.5; opacity: 0.45; }
-.rs-scl__ring { fill: rgba(255, 196, 0, 0.08); stroke: var(--yellow, #ffc400); stroke-width: 1.8; }
-.rs-scl__ring.is-down { fill: rgba(255, 196, 0, 0.18); }
-.rs-scl__dot { fill: #fff; stroke: #000; stroke-width: 1; }
+.rs-scl__ring-under { fill: none; stroke: var(--giz-shadow); stroke-width: 3.5; }
+.rs-scl__ring { fill: rgba(255, 255, 255, 0.06); stroke: var(--giz); stroke-width: 1; }
+.rs-scl__ring.is-down { fill: rgba(255, 255, 255, 0.16); stroke-width: 1.5; }
+.rs-scl__dot { fill: var(--giz); stroke: rgba(0, 0, 0, 0.85); stroke-width: 1; }
 .rs-scl__head { position: absolute; left: var(--s-2); display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: calc(100% - 2 * var(--s-2)); pointer-events: none; }
 .rs-scl__head { top: var(--s-2); }
 
@@ -271,6 +341,10 @@
 .rs-orbit[data-on] { border-color: var(--accent, #58c4dd); }
 .rs-orbit__short { display: none; }
 .rs-orbit__who { flex: 1 1 100%; order: -1; padding: 0 var(--s-2); font-size: var(--fs-xs); color: var(--text-dim, var(--text)); overflow-wrap: anywhere; text-align: right; }
+/* Mesh Warp 3D's row is wide: Orbit view below it, not wider than it needs */
+@container (min-width: 641px) {
+  .rs-viewer:has(.rs-warp3d .rs-giz__bar) .rs-orbit { max-width: min(480px, calc(100% - 2 * var(--s-2))); }
+}
 /* beside the move / turn / size bar at the top left: leave it room */
 @container (min-width: 641px) {
   .rs-orbit { max-width: calc(100% - 340px); }
@@ -310,8 +384,30 @@
 }
 
 /* Speed panel (what is slow) */
-.rs-speed { position: absolute; left: var(--s-2); top: var(--s-2); z-index: 6; width: min(320px, calc(100% - 2 * var(--s-2))); max-height: 80%; overflow: auto; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); border-radius: 10px; background: rgba(8, 10, 14, 0.92); border: 1px solid var(--border, #333); color: var(--text, #eee); font-size: var(--fs-sm); }
-.rs-speed__head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
+.rs-speed { position: absolute; left: var(--s-2); top: var(--s-2); z-index: 6; width: min(320px, calc(100% - 2 * var(--s-2))); max-height: 80%; overflow: hidden; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); border-radius: 10px; background: rgba(8, 10, 14, 0.92); border: 1px solid var(--border, #333); color: var(--text, #eee); font-size: var(--fs-sm); }
+.rs-speed__head { display: flex; flex: none; align-items: center; gap: var(--s-2); min-height: 28px; white-space: nowrap; }
+.rs-speed__body { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; touch-action: pan-y; display: flex; flex-direction: column; gap: var(--s-2); }
+.rs-speed__body > * { flex: none; }
+.rs-speed__grip { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; cursor: nwse-resize; touch-action: none; user-select: none; }
+.rs-speed__grip::after { content: ''; position: absolute; right: 6px; bottom: 6px; width: 7px; height: 7px; border-right: 2px solid var(--text-dim); border-bottom: 2px solid var(--text-dim); }
+.rs-speed--touch .rs-speed__grip { width: 40px; height: 40px; }
+/* a phone: small and tight, one 40 px row when folded */
+.rs-speed--touch { padding: 0 var(--s-2); gap: 0; }
+.rs-speed--touch .rs-speed__head { min-height: 40px; gap: var(--s-1); }
+.rs-speed.rs-speed--touch .rs-speed__note { flex: 0 1 auto; font-family: var(--font-ui); font-variant-numeric: tabular-nums; font-size: var(--fs-xs); }
+.rs-speed.rs-speed--touch .rs-speed__head .rs-btn { width: 40px; height: 40px; min-height: 40px; padding: 0; }
+.rs-speed--touch .rs-speed__body { padding-bottom: var(--s-2); }
+.rs-speed__head[data-draggable] { cursor: grab; touch-action: none; user-select: none; }
+.rs-speed__head[data-draggable]:active { cursor: grabbing; }
+.rs-speed__spacer { flex: 1; min-width: 0; }
+.rs-speed__note { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-dim); font-size: var(--fs-xs); }
+.rs-speed__head .rs-btn { cursor: pointer; }
+.rs-speed--fixed { position: fixed; left: 0; top: 0; z-index: 60; max-width: calc(100vw - 8px); box-sizing: border-box; }
+.rs-speed.is-folded { padding-top: var(--s-2); padding-bottom: var(--s-2); }
+.rs-speed--touch.is-folded { padding-top: 0; padding-bottom: 0; }
+.rs-speed--popped { position: static; width: auto; max-height: none; min-height: 100vh; box-sizing: border-box; border: 0; border-radius: 0; }
+html[data-vp='phone'] .rs-speed__head .rs-btn { min-height: 40px; min-width: 40px; }
+@media (pointer: coarse) { .rs-speed__head .rs-btn { min-height: 40px; min-width: 40px; } }
 .rs-speed__big { font-size: 20px; font-weight: 600; }
 .rs-speed__sub { color: var(--text-dim); font-size: var(--fs-xs); }
 .rs-speed__say { margin: 0; line-height: 1.4; }
@@ -328,16 +424,48 @@
 /* Move / turn / size handles for 2D pictures (Handles2D.tsx) */
 .rs-b2d__body { fill: transparent; stroke: none; pointer-events: all; cursor: move; touch-action: none; }
 .rs-b2d__body.is-wired { cursor: not-allowed; }
-.rs-b2d__edge { stroke-width: 2; }
-.rs-b2d .is-wired .rs-giz__knob, .rs-b2d .is-wired.rs-giz__knob { fill: #9a9a9a; }
-.rs-b2d .rs-giz__line.is-wired { stroke: #9a9a9a; }
+.rs-b2d__edge { stroke-width: 1; }
+.rs-b2d .is-wired .rs-giz__knob, .rs-b2d .is-wired.rs-giz__knob { fill: var(--giz-off); }
+.rs-b2d .rs-giz__line.is-wired { stroke: var(--giz-off); stroke-dasharray: 4 3; }
+.rs-b2d__stem { stroke-width: 1; }
 .rs-b2d__corner { cursor: nwse-resize; }
-.rs-b2d__corner.is-wired, .rs-b2d__turn.is-wired, .rs-b2d__pivot.is-wired { cursor: not-allowed; opacity: 0.6; }
+.rs-b2d__side.is-wired, .rs-b2d__corner.is-wired, .rs-b2d__turn.is-wired, .rs-b2d__pivot.is-wired { cursor: not-allowed; opacity: 0.6; }
 .rs-b2d__turn { cursor: grab; }
+/* Crop frame (CropHandles.tsx): the same handle language, the cut-away part dimmed flat */
+.rs-crop__dim { fill: var(--crop-dim); stroke: none; }
+.rs-crop__thirds path { fill: none; stroke: var(--giz); stroke-opacity: 0.35; stroke-width: 1; }
+.rs-crop__h.is-wired { cursor: not-allowed; opacity: 0.6; }
 .rs-b2d.is-busy .rs-b2d__body { cursor: grabbing; }
 .rs-b2d__chips { position: absolute; z-index: 5; left: var(--s-2); top: var(--s-2); display: flex; gap: var(--s-2); pointer-events: none; max-width: calc(100% - 2 * var(--s-2)); }
 .rs-b2d__chips > * { pointer-events: auto; }
 .rs-b2d__tip { white-space: nowrap; width: max-content; pointer-events: none; font-size: var(--fs-xs); color: var(--text-dim); }
-.rs-b2d__note { white-space: nowrap; width: max-content; color: var(--yellow); }
+.rs-b2d__note { white-space: nowrap; width: max-content; color: var(--text); }
 .rs-b2d__movethis { position: relative; z-index: 5; min-height: 32px; padding: 0 var(--s-3); }
 @media (pointer: coarse) { .rs-b2d__movethis { min-height: var(--touch, 44px); } }
+
+/* Corner Pin / Mesh Warp (WarpOverlay.tsx): the handles sit on the picture's corners, so the tool row goes top-centre (on a phone it is in the dock) and the handles stay above it */
+.rs-warp .rs-giz__svg { z-index: 6; }
+.rs-warp > .rs-b2d__chips { left: 50%; transform: translateX(-50%); width: max-content; }
+.rs-warp > .rs-b2d__chips > .rs-giz__bar { position: static; }
+/* a narrow picture: the row wraps onto a second line instead of running over itself (Key, previous / next / delete, Depth, Proportional Edit, Reset) */
+.rs-warp > .rs-b2d__chips > .rs-giz__bar { flex-wrap: wrap; white-space: normal; height: auto; min-height: 30px; justify-content: center; row-gap: 2px; padding: 2px; }
+.rs-warp > .rs-b2d__chips > .rs-giz__bar .rs-btn, .rs-warp > .rs-b2d__chips > .rs-giz__bar .rs-giz__note { white-space: nowrap; }
+.rs-pmap__hit { fill: transparent; stroke: none; pointer-events: all; cursor: pointer; touch-action: none; }
+.rs-pmap__surface[data-selected='1'] .rs-pmap__hit { cursor: move; }
+
+/* Projector Camera: Pick (the model on its own ground) and Aim (numbered crosses on the picture), ProjectorCameraOverlay.tsx */
+.rs-pjc__pick { position: absolute; pointer-events: auto; touch-action: none; overflow: hidden; cursor: crosshair; background: var(--bg-0); }
+.rs-pjc__canvas { display: block; }
+.rs-pjc__arm { fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; pointer-events: none; }
+.rs-pjc__arm.is-sel { stroke: var(--accent); stroke-width: 2.5; }
+.rs-pjc__arm--under { stroke: #000; stroke-width: 4.5; opacity: 0.7; }
+.rs-pjc__num { font-size: 13px; font-weight: 700; fill: #fff; stroke: #000; stroke-width: 3; paint-order: stroke; pointer-events: none; }
+.rs-pjc__num.is-sel { fill: var(--accent); }
+.rs-pjc__worst { fill: none; stroke: var(--danger); stroke-width: 2.5; stroke-dasharray: 4 3; pointer-events: none; }
+.rs-pjc__switch { display: inline-flex; gap: 2px; }
+.rs-pjc__sw.is-on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.rs-pjc__hint { white-space: nowrap; }
+/* Mesh Warp Key button: the same diamond as the key button beside a setting: white once the mesh is keyed, filled when there is a key here */
+.rs-warp__key { gap: var(--s-1); }
+.rs-warp__key.is-keyed, .rs-warp__key.is-here { color: var(--giz); }
+.rs-warp__key.is-here svg path { fill: currentColor; }

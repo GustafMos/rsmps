@@ -1,5 +1,5 @@
 /**
- * Points as fog (Fog from Points): every point is a soft puff, the puffs add up into a density field on a box of cells, and the field is the
+ * Points as fog (Volume from Points): every point is a soft puff, the puffs add up into a density field on a box of cells, and the field is the
  * same picture of tiles a gas has (lib/gas/render.ts `GasAtlas`), so the 3D Scene draws it with its own camera, sun and depth like any other fog.
  *
  * `fogFromPoints` is pure (CPU); `fogAtlas` puts the field on the card. The colour of a cloud is one colour (the density-weighted average of

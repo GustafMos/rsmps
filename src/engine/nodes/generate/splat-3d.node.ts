@@ -4,6 +4,7 @@ import { parseSplatBytes, SplatError } from '../../lib/splat-ply';
 import { clearSplatFrame, renderSplatScene, SPLAT_LOOK_PARAMS, SPLAT_XFORM, type SplatSceneParams } from '../../lib/splat-scene';
 import { modelNameSuffix } from '../../lib/model-render';
 import type { Host } from '../../types';
+import { spinPhase } from '../../lib/gen-common';
 
 /**
  * Gaussian Splat: renders a 3D Gaussian Splatting scan (a `.ply` from the usual trainers, or a `.splat`) with the family's camera.
@@ -44,7 +45,7 @@ export default defineNode({
     does: 'Shows a 3D scan (a splat file) as a 3D object: move, turn and resize it like a 3D Object. A camera only affects the objects wired to it.',
     steps: [
       'Choose your splat file (.ply or .splat) in Splat file. If it is upside down, change Up axis.',
-      'Drag it in the viewer: Move, Turn and Size on the picture work exactly as on a 3D Object. To turn it about another spot (where you stand, a hinge), open Pivot and press Move pivot.',
+      'Drag it in the viewer: Move, Rotate and Scale on the picture work exactly as on a 3D Object. To turn it about another spot (where you stand, a hinge), open Pivot and press Move pivot.',
       'Too many long streaks? Render style Clean (the default) tames them; Streaky shows the file exactly.',
       'To see it in your room, open its Camera section and press Show in AR, then tap the floor to place it.',
     ],
@@ -90,6 +91,6 @@ export default defineNode({
     const assetId = p.file[ctx.item.index % p.file.length];
     const full = await loadSplatCloud(ctx.host, assetId);
     const spinning = p.spinX !== 0 || p.spinY !== 0 || p.spinZ !== 0;
-    return renderSplatScene({ gpu: ctx.gpu, full, p: p as unknown as SplatSceneParams, size, camera: ctx.in.camera, phase: spinning ? ctx.time.phase : 0, final: ctx.quality === 'final', proxy: ctx.proxy, wantDepth });
+    return renderSplatScene({ gpu: ctx.gpu, full, p: p as unknown as SplatSceneParams, size, camera: ctx.in.camera, phase: spinning ? spinPhase(ctx.time, p) : 0, final: ctx.quality === 'final', proxy: ctx.proxy, wantDepth });
   },
 });

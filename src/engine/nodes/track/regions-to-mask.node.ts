@@ -41,7 +41,7 @@ export default defineNode({
       default: 'rect',
       options: SHAPES,
       label: 'Shape',
-      optionHints: { object: 'Follows the real outline of each thing, when the regions have one (Detect Blobs and Regions From Mask make them). A region with no outline stays a rectangle.' },
+      optionHints: { object: 'Follows the real outline of each thing, when the regions have one (Blob Tracker and Regions From Mask make them). A region with no outline stays a rectangle.' },
     },
     corner: { type: 'number', default: 24, min: 0, max: 500, step: 1, unit: 'px', label: 'Corner radius', visibleIf: (p) => p.shape === 'rounded' },
     feather: { type: 'number', default: 0, min: 0, max: 300, step: 0.5, unit: 'px', label: 'Feather', hint: 'Softens the edge. For a rectangle it is centered on the box edge.' },

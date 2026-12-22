@@ -4,14 +4,14 @@
 
 ## Capture from your camera
 
-1. Start from the template **Camera motion capture** (start screen, 3D), or add a **Webcam** node, then a **Body Pose** node, and wire the Webcam into Body Pose.
+1. Start from the template **Camera motion capture** (start screen, 3D), or add a **Camera In** node, then a **Body Pose** node, and wire the Camera In into Body Pose.
 2. Allow the camera when the browser asks. Step back until your whole body is in the picture. A stick figure appears on you.
 3. Press **Move a 3D character with this** in Body Pose's inspector (or right-click the node). It adds a **3D Character** and wires Body pose into its Pose socket as one undo step.
 4. Press play and move. If the character is mirrored the wrong way round, switch **Mirror** in the 3D Character.
 
 ## Capture from a video
 
-Wire a **Media In** with your clip (instead of the Webcam) into Body Pose and do steps 3 and 4. To keep the motion, record the result with a Recorder or export as usual.
+Wire a **Media In** with your clip (instead of the Camera In) into Body Pose and do steps 3 and 4. To keep the motion, record the result with a Recorder or export as usual.
 
 ## Settings
 
@@ -45,7 +45,7 @@ The node outputs a `body` wire (`BodyValue` in `src/engine/types.ts`): per perso
 
 ## Quick start
 
-1. Start from the template **Face capture avatar** (start screen, 3D), or add a **Webcam**, then a **Face Capture**, and wire the Webcam into it. A light outline appears on your face.
+1. Start from the template **Face capture avatar** (start screen, 3D), or add a **Camera In**, then a **Face Capture**, and wire the Camera In into it. A light outline appears on your face.
 2. Press **Move a 3D character's face with this** in Face Capture's inspector (or right-click the node). It adds a **3D Character** and wires Face into its Face socket as one undo step. If a 3D Character already copies a Body Pose that looks at the same picture, Face Capture is wired into that one instead, so one character gets body and face.
 3. Press play and make faces.
 

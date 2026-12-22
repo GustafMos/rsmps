@@ -19,7 +19,7 @@ Dust, snow, rain, sparks, bubbles, fireflies, confetti or twinkling stars. Wire 
 - **Type**: Choices: Dust motes; Snow; Rain; Sparks / embers; Bubbles; Fireflies; Confetti; Twinkling stars. Starts as Snow.
 - **Amount**: Roughly how many particles are on screen. Very large particles limit this. Starts at 300. Goes from 1 to 20000, whole numbers only.
 - **Size**: Starts at 10 pixels. Goes from 0.5 to 300.
-- **Speed**: How many times each particle lives its life per loop. Higher = faster. Starts at 1 cycles per loop. Goes from 1 to 16, whole numbers only.
+- **Speed**: How many times each particle lives its life, per loop or per second. Higher = faster. Starts at 1 cycles per loop, or per second (the unit button). Goes from 1 to 16, whole numbers only.
 - **Turn direction**: 0 keeps the type’s natural direction (snow falls, sparks rise). Positive turns clockwise. Starts at 0 degrees. Goes from -180 to 180.
 - **Spread**: Random variation of each particle’s direction. Starts at 25 degrees. Goes from 0 to 360.
 - **Type colors**: Use the type's own colors. A switch, on to start with.

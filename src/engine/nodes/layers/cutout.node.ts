@@ -54,7 +54,7 @@ export default defineNode({
     does: 'Applies a mask as the image alpha (alpha x mask), with optional edge shrink, feather and color decontamination of the fringe.',
     steps: [
       'Wire a picture into Image and a mask into Mask.',
-      'Change Invert mask, Shrink edge and Feather in the panel until it looks right.',
+      'Change Invert mask, Erode and Feather in the panel until it looks right.',
       'Use the Image output: wire it into the next effect, or into Output to see the result.',
     ],
     needs: [
@@ -71,9 +71,9 @@ export default defineNode({
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {
     invert: { type: 'bool', default: false, label: 'Invert mask' },
-    shrink: { type: 'number', default: 0, min: 0, max: 50, step: 0.25, unit: 'px', label: 'Shrink edge' },
+    shrink: { type: 'number', default: 0, min: 0, max: 50, step: 0.25, unit: 'px', label: 'Erode', aka: ['Shrink edge'] },
     feather: { type: 'number', default: 0, min: 0, max: 50, step: 0.25, unit: 'px', label: 'Feather' },
-    decontaminate: { type: 'number', default: 0.6, min: 0, max: 1, step: 0.01, label: 'Decontaminate', hint: 'Replaces the color of semi-transparent edge pixels with color from the inside of the subject.' },
+    decontaminate: { type: 'number', default: 0.6, min: 0, max: 1, step: 0.01, label: 'Despill', aka: ['Decontaminate'], hint: 'Replaces the color of semi-transparent edge pixels with color from the inside of the subject.' },
   },
   summary: (p) => (p.invert ? 'inverted' : 'alpha × mask'),
   render(ctx) {

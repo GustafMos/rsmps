@@ -9,7 +9,7 @@ Puts a cape on a 3D Character. The cape hangs from the shoulders, swings when th
 1. On a 3D Character, press Add a cape. It adds this node and wires the character in for you. (By hand: turn on the 3D Model output of the 3D Character and wire it into Character.) The picture shows the character with its cape: press play and the cape moves.
 2. Wire any picture or video into Cape picture to print it on the cape. Without one the cape is a plain colour. Length is how far down the back it hangs, Width how wide it is, Fabric how light and floppy.
 3. Wind and Wind direction make it flutter (0 = hanging still). Gusts make the wind swell and drop. On a phone set Quality to Phone.
-4. Press Put in a 3D Scene to draw the caped character together with other models.
+4. Press Put in a 3D Scene to draw the caped character together with other models. 
 
 ## Needs to be wired
 
@@ -29,6 +29,7 @@ Puts a cape on a 3D Character. It hangs from the shoulders, follows the body and
 - **Wind direction**: Which way the wind comes from, around the character. 0 = from the front (the cape streams out behind), 80 = from its left side (the cape shows beside it from the front), 180 = from behind, -90 = from its right. Starts at 15 degrees. Goes from -180 to 180.
 - **Gusts**: 0 = steady wind. Higher = the wind swells and drops and the cape ripples more. Starts at 0.3. Goes from 0 to 1.
 - **Quality**: Phone is fastest; High looks smoothest. Choices: Phone; Normal; High. Starts as Normal.
+- **Loop seam** _(advanced)_: What happens when Loop brings you back to the start. Blend: the last moments ease into how the loop begins, so the cape never jumps. Start over: it jumps back to the start. No effect with Loop off. Choices: Blend; Start over. Starts as Blend.
 - **Light azimuth** _(advanced)_: Left to right. Starts at -35 degrees. Goes from -180 to 180.
 - **Light height** _(advanced)_: Starts at 40 degrees. Goes from -90 to 90.
 - **Ambient light** _(advanced)_: Starts at 0.35. Goes from 0 to 1.
@@ -41,6 +42,7 @@ Puts a cape on a 3D Character. It hangs from the shoulders, follows the body and
 - **Shadow strength** _(advanced)_: 0 = no shadow, 1 = fully black. Starts at 0.6. Goes from 0 to 1.
 - **Shadow softness** _(advanced)_: Sharp to very soft edge. Starts at 0.35. Goes from 0 to 1.
 - **Ground height** _(advanced)_: 0 puts the floor at the lowest point of the object (in AR: on the surface you placed it on). Positive raises it, negative lowers it. Starts at 0. Goes from -10 to 10.
+- **Solver** _(advanced)_: XPBD is the normal cloth: fast, and it moves as soon as you press play. Neural makes finer, more natural folds but is much slower: press Cache simulation and it works the cloth out in the background, then plays it. Until then the XPBD cloth shows. It needs a small download (0.5 MB, once). Neural cloth can still pass through itself for now. Choices: XPBD; Neural. Starts as XPBD.
 - **Built-in camera**: Choices: Perspective; Orthographic. Starts as Perspective.
 - **View from**: Which side the built-in camera looks from. Behind at an angle shows the whole cape. Ignored when a Camera is wired in. Choices: Behind at an angle; Front; Side. Starts as Behind at an angle.
 - **Perspective**: Starts at 30 degrees. Goes from 5 to 90.

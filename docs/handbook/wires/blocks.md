@@ -14,7 +14,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 
 ## Nodes that make block world (1)
 
-- [Block World](../nodes/block-world.md)
+- [Voxel World](../nodes/block-world.md)
 
 ## Nodes that take block world (2)
 

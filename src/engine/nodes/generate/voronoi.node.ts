@@ -2,6 +2,7 @@ import { defineNode } from '../../define';
 import { colorSources } from '../../lib/color-source';
 import { BLEND_THROUGH_MODES, BLEND_THROUGH_PARAM, PICTURE_FIT_PARAM, STOP_PICTURE_MAX, STOP_SOCKETS, stopPictureInputs, stopPlan, stopSummaryNote } from '../../lib/stop-pictures';
 import { GEN_HASH_WGSL, GEN_PALETTE_WGSL, genPaletteTexture } from '../../lib/gen-common';
+import { rateClock, rateTurns } from '../../lib/rate-clock';
 
 const MODES = { cells: 0, crackle: 1, distance: 2 } as const;
 
@@ -55,7 +56,7 @@ export default defineNode({
     colorB: { type: 'color', default: [0.08, 0.08, 0.14, 1], label: 'Line color', perPixel: true },
     lineWidth: { type: 'number', default: 3, min: 0, max: 200, unit: 'px', label: 'Line width', visibleIf: (p) => p.mode !== 'distance' },
     motion: { type: 'number', default: 0.4, min: 0, max: 1, step: 0.01, label: 'Motion', group: 'Animation', hint: 'How far each cell center wanders. 0 = still.' },
-    cycles: { type: 'number', default: 0, min: 0, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Cycles per loop', group: 'Animation', hint: 'Whole laps per loop so it repeats exactly.' },
+    cycles: { type: 'number', default: 0, min: 0, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Speed', aka: ['Cycles per loop'], group: 'Animation', hint: 'Laps per loop (whole, so it repeats exactly) or per second.' },
     seed: { type: 'number', default: 1, min: 0, max: 9999, integer: true, label: 'Seed' },
   },
   summary: (p, wired) => {
@@ -66,7 +67,7 @@ export default defineNode({
     const p = ctx.params;
     const size = ctx.in.size ?? ctx.canvas;
     const animated = p.motion > 0 && p.cycles > 0;
-    const phase = animated ? ctx.time.phase : 0;
+    const turns = animated ? rateTurns(rateClock(ctx.time, p, 'cycles')) : 0;
     const pal = genPaletteTexture(ctx.gpu, p.colors);
     const cs = colorSources(ctx, ['colorA', 'colorB']);
     const plan = stopPlan(p.mode === 'cells' ? p.colors : [], ctx.in, ctx.gpu, size, p.pictureFit);
@@ -82,7 +83,7 @@ export default defineNode({
         cell: Math.max(2, p.scale),
         jitter: p.jitter,
         motion: animated ? p.motion : 0,
-        turn: phase * p.cycles, // whole laps at phase 1
+        turn: turns, // per loop: whole laps at phase 1
         seed: p.seed,
         lw: p.lineWidth,
         usea: plan.wired.length > 0,

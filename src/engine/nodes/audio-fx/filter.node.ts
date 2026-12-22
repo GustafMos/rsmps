@@ -1,12 +1,14 @@
 import { defineNode } from '../../define';
 import { defineAudio } from '../../audio/types';
+import { soundLoopSeconds } from '../../lib/clock';
 import { TAU, biquadBlock, makeBiquad, setBiquad } from '../../audio/dsp';
+import { isPerSecond } from '../../lib/rate-clock';
 
 const SUB = 32;
 
 /**
  * Resonant filter with an optional sweep. The sweep repeats a WHOLE number of times per project
- * loop (phase = transport position / project duration), so exports loop seamlessly.
+ * loop (phase = transport position / master loop length), so exports loop seamlessly.
  */
 export default defineNode({
   id: 'filter',
@@ -42,8 +44,8 @@ export default defineNode({
     },
     cutoff: { type: 'number', default: 1000, min: 20, max: 20000, step: 1, unit: 'hz', label: 'Cutoff' },
     resonance: { type: 'number', default: 0.707, min: 0.1, max: 20, step: 0.01, label: 'Resonance', hint: 'The filter Q.' },
-    sweepDepth: { type: 'number', default: 0, min: 0, max: 4, step: 0.01, label: 'Sweep octaves', group: 'Sweep' },
-    sweepCycles: { type: 'number', default: 1, min: 0, max: 64, step: 1, integer: true, unit: 'cycles', label: 'Sweeps per loop', group: 'Sweep' },
+    sweepDepth: { type: 'number', default: 0, min: 0, max: 4, step: 0.01, label: 'Mod depth', aka: ['Sweep octaves'], group: 'Sweep' },
+    sweepCycles: { type: 'number', default: 1, min: 0, max: 64, step: 1, integer: true, unit: 'cycles', label: 'Mod rate', aka: ['Sweeps per loop'], group: 'Sweep' },
     mix: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Mix' },
   },
   summary: (p) => `${p.type} ${Math.round(p.cutoff)} Hz`,
@@ -55,7 +57,7 @@ export default defineNode({
       const p = io.params;
       const n = io.frames;
       const sr = io.sampleRate;
-      const dur = io.time.duration;
+      const dur = soundLoopSeconds(io.time); // the sweep repeats with the master loop
       const mix = p.mix as number;
       const [ol, or] = io.out.audio;
       for (let s0 = 0; s0 < n; s0 += SUB) {
@@ -63,9 +65,10 @@ export default defineNode({
         let cut = p.cutoff as number;
         if (p.sweepDepth > 0 && p.sweepCycles > 0) {
           let phase: number;
-          if (dur > 0 && io.time.playing) phase = (((io.time.sample + s0) / sr) / dur) * p.sweepCycles;
+          const perSecond = isPerSecond(p, 'sweepCycles');
+          if (io.time.playing && (perSecond || dur > 0)) phase = (((io.time.sample + s0) / sr) / (perSecond ? 1 : dur)) * p.sweepCycles;
           else {
-            st.free += m / sr / 4; // paused: free-run one sweep per 4 s so the effect stays audible
+            st.free += perSecond ? m / sr : m / sr / 4; // paused: free-run (per loop: one sweep per 4 s) so the effect stays audible
             phase = st.free * p.sweepCycles;
           }
           cut *= Math.pow(2, p.sweepDepth * Math.sin(TAU * phase));

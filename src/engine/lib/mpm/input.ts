@@ -1,5 +1,5 @@
 /**
- * Simulate Materials: the wired points as solver particles. Any spacing works: the spacing is measured (spec.estimateSpacing) and the
+ * Material Solver: the wired points as solver particles. Any spacing works: the spacing is measured (spec.estimateSpacing) and the
  * grid is built from it, so the caller only passes the settings. Points without a `mat` attribute count as sand.
  */
 import type { PointsValue } from '../../types';
