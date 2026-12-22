@@ -30,6 +30,7 @@ export function materialKey(m: MaterialValue | null): string {
   if (!m) return 'nomat';
   const f = m.flags;
   const maps = Object.entries(m.maps)
+    .filter(([k]) => k !== 'height') // no shader reads it (its slopes are in the normal picture)
     .map(([k, v]) => (v ? (k.startsWith('pack') ? k : k[0] + k[1]) : ''))
     .join('');
   return `${m.model}${m.model === 'physical' ? `-${physLobes(m.phys ?? PHYS_DEFAULTS)}` : ''}${f.clay ? '-clay' : ''}${f.triplanar ? '-tri' : ''}${f.emission ? '-em' : ''}${f.rim ? '-rim' : ''}${f.envAmbient ? '-ea' : ''}:${maps}`;
@@ -137,7 +138,7 @@ fn matUV(q: vec2f) -> vec2f { return q * u.mD.x + vec2f(0.5) + u.mD.yz; }`);
   // The clear-glass draw of the 3D Scene: glass hands these to the fragment stage, which mixes in what is behind (lib/model-render.ts).
   const through = !!opts.through && m.model === 'glass';
   if (through) lines.push('var<private> gThAlb: vec3f;\nvar<private> gThRefr: vec3f;\nvar<private> gThOff: vec2f;\nvar<private> gThF: f32;\nvar<private> gThRough: f32;');
-  const lookup = (key: keyof MaterialValue['maps']): string => {
+  const lookup = (key: keyof typeof TEX_NAMES): string => {
     const tex = TEX_NAMES[key];
     const s = (uv: string) => `tap_${tex}(matUV(${uv}))`;
     return `fn tri_${tex}(pl: vec3f, nl: vec3f) -> vec4f {

@@ -574,8 +574,8 @@ export interface MaterialValue {
   skyTop: [number, number, number];
   skyHorizon: [number, number, number];
   skyBottom: [number, number, number];
-  /** `packA/B/C`: the Physical material's painted number settings (lib/mat-bake.ts); only present where something is wired. */
-  maps: { colorMap: ImageValue | null; normalMap: ImageValue | null; roughnessMap: ImageValue | null; emissionMap: ImageValue | null; matcap: ImageValue | null; environment: ImageValue | null; background: ImageValue | null; packA?: ImageValue | null; packB?: ImageValue | null; packC?: ImageValue | null };
+  /** `packA/B/C`: the Physical material's painted number settings (lib/mat-bake.ts); only present where something is wired. `height`: its Height map, read only by Mix Material. */
+  maps: { colorMap: ImageValue | null; normalMap: ImageValue | null; roughnessMap: ImageValue | null; emissionMap: ImageValue | null; matcap: ImageValue | null; environment: ImageValue | null; background: ImageValue | null; packA?: ImageValue | null; packB?: ImageValue | null; packC?: ImageValue | null; height?: ImageValue | null };
 }
 
 /** Straight (non-premultiplied) sRGB colour, 0..1. */

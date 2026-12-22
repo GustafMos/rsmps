@@ -148,8 +148,10 @@ export default defineNode({
     let roughnessMap = ctx.in.roughnessMap;
     let emissionMap = ctx.in.emissionMap;
     const packs: Partial<Record<PackName, ImageValue>> = {};
+    let height: ImageValue | null = null;
     if (phys) {
       const heightMap = ctx.in.heightMap;
+      if (heightMap) height = ctx.gpu.mipped(heightMap); // for Mix Material's blend by height
       for (const [name, keys] of Object.entries(PHYS_PACKS) as [PackName, readonly string[]][]) {
         if (!keys.some((k) => painted[k])) continue;
         packs[name] = bakePack(ctx.gpu, keys, painted, p as unknown as Record<string, number>, range);
@@ -204,6 +206,7 @@ export default defineNode({
         roughnessMap,
         emissionMap,
         ...packs,
+        ...(height ? { height } : {}),
         matcap: phys ? null : ctx.in.matcap,
         environment: ctx.in.environment,
         background: ctx.in.background,
