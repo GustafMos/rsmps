@@ -8,6 +8,7 @@ import type { AnyNodeDef, GraphDoc, InputSchema, OutputSchema, ParamSchema } fro
 import type { RecordedTake, RecordingState } from './api';
 import { loopTime, soundDef, soundDoc, type SoundLoop, type SoundNode } from './loop-doc';
 import { resolveParams } from './params';
+import { MAX_MICS } from './protocol';
 import { toAudioAsset } from './pcm';
 import {
   BLOCK_SIZE,
@@ -445,8 +446,8 @@ export class AudioGraphRunner {
     }
     this.clocks = [...clocks.values()];
     if (this.clocks.length && !this.micPart.length) {
-      // the default microphone and four worklet inputs (protocol MAX_MICS), made here so process() allocates nothing
-      for (let i = 0; i < 5; i++) this.micPart.push([new Float32Array(this.blockSize), new Float32Array(this.blockSize)]);
+      // the default microphone and every worklet input, made here so process() allocates nothing
+      for (let i = 0; i <= MAX_MICS; i++) this.micPart.push([new Float32Array(this.blockSize), new Float32Array(this.blockSize)]);
     }
   }
 

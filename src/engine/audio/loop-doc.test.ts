@@ -200,6 +200,23 @@ describe('sound through groups', () => {
     expect(made.edges.some((e) => e.from.node === 'mic' && e.to.node === 'l/~loop:out1/mix')).toBe(true);
   });
 
+  it('a microphone on any worklet input stays whole when a restart cuts the block', () => {
+    const m = makeGraph({ nodes: [{ id: 'mic', type: 'microphone', params: { monitor: true } }, { id: 'file', type: 'audio-file' }, { id: 'out', type: 'audio-out', params: { limiter: false } }], edges: ['mic.audio -> out.audio'] });
+    const g = loop('l', 100 / SR);
+    const d = { ...m, nodes: [...m.nodes, g], edges: [...m.edges, { id: 'a', from: { node: 'file', port: 'audio' }, to: { node: 'l', port: 'in1' } }, { id: 'b', from: { node: 'l', port: 'out1' }, to: { node: 'out', port: 'audio' } }] };
+    const r = new AudioGraphRunner(reg, { sampleRate: SR, fadeOnRebuild: false });
+    r.setGraph(d);
+    r.setMicSlots({ mic: 7 });
+    r.setTransport({ playing: true, seconds: 0, duration: 4, loop: false });
+    const mic = ramp.slice(0, 128);
+    const slots: ([Float32Array, Float32Array] | null)[] = [null, null, null, null, null, null, null, [mic, mic]];
+    const l = new Float32Array(128);
+    const rr = new Float32Array(128);
+    r.process(l, rr, 128, null, null, slots);
+    for (let i = 0; i < 128; i++) expect(l[i]).toBeCloseTo(mic[i], 6);
+    expect(r.faultCount).toBe(0);
+  });
+
   it('clone ids are stable, assets are found, export has sound and meters show on the real node', () => {
     const d = doc([loop('l', 1)]);
     expect(soundDoc(d, reg).nodes.map((n) => n.id)).toEqual(expect.arrayContaining(['l/~loop:out1', 'l/~loop:out1/file']));
