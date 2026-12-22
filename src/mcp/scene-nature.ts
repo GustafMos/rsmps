@@ -8,8 +8,8 @@ import { partsBox } from '../engine/lib/place-parts';
 import { buildRecipe } from '../engine/lib/recipe';
 import { TERRAIN_H_MAX } from '../engine/lib/terrain-render';
 import type { AnyNodeDef } from '../engine/types';
-import { addNode, boxParts, groupMoved, material, r4, type Build, type Content } from './scene-build';
-import { didYouMean, styleOf, type PartDef, type TerrainStamp, type V3 } from './scene-request';
+import { addNode, boxParts, groupMoved, grainAsked, material, r4, ungrained, type Build, type Content } from './scene-build';
+import { didYouMean, type PartDef, type TerrainStamp, type V3 } from './scene-request';
 
 /** The square Terrain to Mesh makes, before it is scaled to the caller's width. */
 const LAND = 6;
@@ -154,12 +154,8 @@ export async function landContent(b: Build, name: string, def: PartDef, at: stri
     // land is dull: without a Material of its own it would be shaded as a shiny model
     let look: typeof def.look = def.look ?? { base: 'matte', color: def.colors !== undefined ? '#ffffff' : '#8a7f6a', roughness: 0.9 };
     // grain on land is the group's Speckle: a picture would run through the land's own coordinates and stretch on the slopes
-    const own = look && typeof look === 'object' ? (look as { grain?: unknown }).grain : undefined;
-    const asked = own ?? styleOf(b.input)?.grain ?? 0;
-    if (typeof asked === 'number' && asked > 0 && asked <= 1) {
-      speckle = r4(asked);
-      look = typeof look === 'object' ? ({ ...look, grain: 0 } as typeof def.look) : ({ base: look, grain: 0 } as typeof def.look);
-    }
+    speckle = grainAsked(b, look);
+    if (speckle) look = ungrained(look);
     const mat = material(b, look, at);
     if (mat) b.wires.push(`${mat}.material -> ${mesh.id}.material`);
   }

@@ -211,6 +211,26 @@ export function material(b: Build, look: Look | undefined, at: string, base?: Lo
   return id;
 }
 
+/** From this long a piece is "big": 6 m, or 10 units where no unit is given. */
+const BIG_M = 6;
+const BIG_UNITS = 10;
+
+function longSide(mesh: EditMesh): number {
+  const box = partsBox([meshPart(mesh)]);
+  return box ? Math.max(...[0, 1, 2].map((i) => box.max[i] - box.min[i])) : 0;
+}
+
+/** The grain a look asks for (its own, else the style's), when it has no colour picture of its own. */
+export function grainAsked(b: Build, look: Look | undefined): number {
+  const own = look && typeof look === 'object' ? (look as Record<string, unknown>) : {};
+  if (typeof own.colorMap === 'string') return 0;
+  const grain = own.grain ?? styleOf(b.input)?.grain ?? 0;
+  return typeof grain === 'number' && grain > 0 && grain <= 1 ? r4(grain) : 0;
+}
+
+/** The same look with no grain picture. */
+export const ungrained = (look: Look | undefined): Look | undefined => (look && typeof look === 'object' ? { ...(look as object), grain: 0 } : { ...(look ? { base: look } : { base: 'matte' }), grain: 0 }) as Look;
+
 /** A 256 x 256 speckle, one picture per strength, shared by every look that asks for it. */
 function grainPicture(b: Build, grain: number): string {
   const key = `grain ${grain}`;
@@ -274,6 +294,8 @@ export interface Content {
   asked: number;
   placed: number;
   kids?: Map<string, Built>;
+  /** A big piece with grain: it gets a group of its own that carries the Speckle. */
+  speckle?: number;
 }
 
 interface Level {
@@ -691,6 +713,13 @@ async function content(b: Build, level: Level, name: string, def: PartDef, at: s
   // a shape, land or model node: its own parts (groups and arrays are walked)
   const node = made && b.nodes.find((n) => n.id === made.out);
   if (node && node.type !== 'group-3d' && node.type !== 'model-array') b.local.set(node.id, made!.parts);
+  if (made?.speckle) {
+    const g = addNode(b, `${name}_grain`, 'group-3d', { speckle: made.speckle });
+    b.speckled.push((g.params ??= {}));
+    b.wires.push(`${made.out}.model -> ${g.id}.models`);
+    made.out = g.id;
+    delete made.speckle;
+  }
   return made;
 }
 
@@ -713,10 +742,14 @@ async function contentOf(b: Build, level: Level, name: string, def: PartDef, at:
     }
     const shading = def.shading ?? (/(^|[\n|;(]\s*)ground\b/.test(def.recipe) ? 'flat' : 'angle');
     const node = addNode(b, name, 'modeler-3d', { startShape: 'recipe', recipe: def.recipe, shading, objectScale: 1, rotX: 0, rotY: 0, rotZ: 0 });
-    const mat = material(b, def.look, at, undefined, def.wet);
+    // a big single piece (ground, a road, a long wall) wears its grain as a Speckle: a picture there shows waves far off and
+    // runs into streaks near the camera with Retro 3D's texture warp
+    const big = !def.copies && !def.on && !def.hide && def.wet === undefined && longSide(mesh) >= (b.input.unit ? BIG_M * UNITS[b.input.unit] : BIG_UNITS);
+    const grain = big ? grainAsked(b, def.look) : 0;
+    const mat = material(b, grain ? ungrained(def.look) : def.look, at, undefined, def.wet);
     if (mat) b.wires.push(`${mat}.material -> ${node.id}.material`);
     b.recipes.push({ node, size: level.size, copies: !!def.copies || !!def.on, edges: def.edges });
-    return { ...one, out: node.id, parts: [meshPart(mesh)] };
+    return { ...one, out: node.id, parts: [meshPart(mesh)], ...(grain ? { speckle: grain } : {}) };
   }
   if (def.use !== undefined) return useContent(b, level, name, def, at);
   if (def.parts) {

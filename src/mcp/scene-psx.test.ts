@@ -14,6 +14,7 @@ const YARD: SceneInput = {
   parts: {
     ground: { recipe: 'box 20 0.2 20 | at 0 -0.1 0', look: 'matte white' },
     post: { recipe: 'box 0.3 2 0.3 | at 0 1 0', look: { base: 'matte', color: '#8a4b38', grain: 0 } },
+    crate: { recipe: 'box 1 1 1 | at 2 0.5 0', look: 'matte white' },
   },
   backdrop: ['#131c3c', '#a0596a'],
   haze: 0.2,
@@ -33,9 +34,9 @@ describe('make_scene style psx', () => {
     expect(feeds('out')).toEqual(['resize>image']);
     expect(feeds(up.id)).toEqual(['dither>image']);
     expect(nodes.find((n) => n.type === 'dither')!.params).toMatchObject({ mode: 'bits', bits: 4 });
-    // the look with grain 0 has no colour picture, the other has the speckle
-    const mapped = edges.filter((e) => e.to.port === 'colorMap');
-    expect(mapped).toHaveLength(1);
+    // the big ground wears its grain as a group's Speckle; the small box has a speckle picture; the look with grain 0 has neither
+    expect(nodes.find((n) => n.id === 'ground_grain')!.params.speckle).toBeGreaterThan(0);
+    expect(edges.filter((e) => e.to.port === 'colorMap')).toHaveLength(1);
     // the backdrop is as small as the scene's picture
     expect(feeds(nodes.find((n) => n.type === 'gradient')!.id)).toEqual(['scene-3d>size']);
   });
