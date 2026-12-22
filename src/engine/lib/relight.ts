@@ -27,7 +27,7 @@ const SHADOW_STEPS = 24;
  * The lamp of "Relight this", of the template and the built-in one while no Light is wired: warm, from the upper left, in front (the
  * 3D Light's settings, so the wired lamp looks exactly like the built-in one).
  */
-export const VIDEO_LAMP = { posX: -1.6, posY: 1.8, posZ: -2.2, brightness: 8, reach: 20, size: 0.35, color: [1, 0.86, 0.66, 1] } as const;
+export const VIDEO_LAMP = { posX: -1.05, posY: 0.95, posZ: -1.3, brightness: 4, reach: 20, size: 0.35, color: [1, 0.86, 0.66, 1] } as const;
 
 /** The camera of a 3D Camera node at its defaults, so the same Light lands the same on a 3D Scene and on a video. */
 export const RELIGHT_CAMERA: CameraValue = {
