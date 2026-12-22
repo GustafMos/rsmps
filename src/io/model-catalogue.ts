@@ -61,7 +61,7 @@ export const MODEL_CATALOGUE: readonly ModelEntry[] = [
   {
     id: DEPTH_ANYTHING_V2_SMALL_ID,
     title: 'Depth Anything V2 Small',
-    summary: 'Estimates a depth map from a single picture. Used by the AI Depth node.',
+    summary: 'Estimates a depth map from a single picture. Used by the AI Depth and Live Depth nodes.',
     revision: DEPTH_AI_MODEL.revision,
     file: 'onnx/model_fp16.onnx',
     url: `https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/${DEPTH_AI_MODEL.revision}/onnx/model_fp16.onnx`,

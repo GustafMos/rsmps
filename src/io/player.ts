@@ -168,6 +168,7 @@ export class PlayerImpl implements Player {
   /** The view key whose last clean render was found static by the engine ('' = none). */
   private stillKey = '';
   private dirty = false;
+  private redrawPending = false;
 
   private playing = false;
   private frame = 0;
@@ -476,6 +477,15 @@ export class PlayerImpl implements Player {
   invalidate(): void {
     this.keyDirty = true;
     this.tapDone = null;
+    this.kick();
+  }
+
+  /**
+   * Something the document does not hold changed what nodes draw (a model arrived or was removed): every cached picture is dropped and the
+   * view and the feeds are drawn again, paused or playing. Waits for a running export.
+   */
+  redraw(): void {
+    this.redrawPending = true;
     this.kick();
   }
 
@@ -1659,6 +1669,17 @@ export class PlayerImpl implements Player {
     this.running = true;
     try {
       for (;;) {
+        if (this.redrawPending && !this.deps.router.exporting && this.holds === 0) {
+          this.redrawPending = false;
+          this.clearPending = true;
+          this.tapDone = null;
+          this.program.dirty = true;
+          this.program.done = null;
+          for (const f of this.nodeFeeds.values()) {
+            f.dirty = true;
+            f.done = null;
+          }
+        }
         if (this.clearPending) {
           this.clearPending = this.newPassPending = false;
           await this.deps.gate.clearEngine();
