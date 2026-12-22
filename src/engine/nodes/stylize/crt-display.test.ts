@@ -138,6 +138,22 @@ describe('crt-display', () => {
   });
 });
 
+describe('crt-display refresh roll', () => {
+  it('at 0 there is no band and the rest still moves; raised, the band moves down', async () => {
+    const t = await harness();
+    const src = t.solid(32, 32, [140, 140, 140, 255]);
+    const base = { ...OFF, motion: 1, flicker: 0, jitter: 0, grain: 0, scanStrength: 0, outputScale: 'same' };
+    expect((await t.loopCheck('crt-display', { ...base, roll: 0 }, { image: src })).motion).toBe(0);
+    expect((await t.loopCheck('crt-display', { ...base, roll: 0, grain: 1 }, { image: src })).motion).toBeGreaterThan(0.5);
+    const brightest = async (seconds: number) => {
+      const px = await t.pixels((await t.run('crt-display', { ...base, roll: 1, rollCycles: 1 }, { image: src }, { seconds, project: { duration: 4 } })).image as never);
+      const col = Array.from({ length: 32 }, (_, y) => px.at(16, y)[1]);
+      return col.indexOf(Math.max(...col));
+    };
+    expect(await brightest(3)).toBeGreaterThan((await brightest(1.5)) + 6);
+  });
+});
+
 describe('crt-display flat screen', () => {
   it('Curved screen off fills the frame to the corners with any preset; on, the corners are cut out', async () => {
     const t = await harness();

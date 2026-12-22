@@ -32,7 +32,7 @@ A physically motivated cathode-ray-tube emulation in linear light, built for pix
 - **Beam bloom** _(advanced)_: Bright lines get fatter and fill the gaps. Starts at 0.15. Goes from 0 to 0.6.
 - **Interlace flicker** _(advanced)_: Alternate lines dim on alternate frames. Animates; off by default. Starts at 0. Goes from 0 to 1.
 - **Movement**: Life in the tube: a rolling refresh, flicker, unsteady lines and signal grain. 0 = a still screen. The Clean LCD look has none: an LCD has no beam. Starts at 0.5. Goes from 0 to 1.
-- **Refresh roll** _(advanced)_: A soft bright band moving down the screen. Starts at 0.5. Goes from 0 to 1.
+- **Refresh roll**: A soft bright band running down the screen. 0 = off; the shake, flicker and grain stay. Starts at 0.2. Goes from 0 to 1.
 - **Roll speed** _(advanced)_: How often the band crosses the screen. Starts at 3 cycles per loop, or per second (the unit button). Goes from 1 to 24, whole numbers only.
 - **Flicker** _(advanced)_: Small changes of brightness from frame to frame. Starts at 0.5. Goes from 0 to 1.
 - **Line jitter** _(advanced)_: Scan lines shake and wave sideways. Starts at 0.5. Goes from 0 to 1.

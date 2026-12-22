@@ -31,6 +31,7 @@ export default defineNode({
     glow: { type: 'number', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Glow' },
     lineSize: { type: 'number', default: 3, min: 1.5, max: 24, step: 0.5, unit: 'px', label: 'Line size', hint: 'Height of one scanline; the phosphor stripes use the same size.' },
     motion: { type: 'number', default: 0.5, absent: 0, min: 0, max: 1, step: 0.01, label: 'Movement', hint: 'Life in the tube: a rolling refresh, flicker and unsteady lines. 0 = a still screen.' },
+    roll: { type: 'number', default: 0.2, min: 0, max: 1, step: 0.01, label: 'Refresh roll', aka: ['Rolling band'], hint: 'A soft bright band running down the screen. 0 = off; the shake and flicker stay.', visibleIf: (p) => (p.motion as number) > 0 },
     blackCorners: { type: 'bool', default: true, label: 'Black outside' },
   },
   summary: (p) => `curve ${Math.round(p.curvature * 100)}% · lines ${Math.round(p.scanlines * 100)}%`,
@@ -38,7 +39,7 @@ export default defineNode({
     const p = ctx.params;
     if (p.curvature <= 0 && p.scanlines <= 0 && p.mask <= 0 && p.glow <= 0 && p.motion <= 0) return { image: ctx.in.image };
     const glow = p.glow > 0 ? gaussianBlur(ctx.gpu, ctx.in.image, p.lineSize * 2.5) : ctx.in.image;
-    const move = tubeMotion(ctx.time, { motion: p.motion, roll: 0.5, flicker: 0.5, jitter: 0.5, grain: 0, rollCycles: 3 });
+    const move = tubeMotion(ctx.time, { motion: p.motion, roll: p.roll, flicker: 0.5, jitter: 0.5, grain: 0, rollCycles: 3 });
     const image = ctx.gpu.pass({
       label: 'crt',
       size: ctx.in.image,

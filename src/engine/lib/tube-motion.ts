@@ -19,7 +19,7 @@ export interface TubeMotionSettings {
 export interface TubeMotion {
   /** Looping frame index, for per-frame randomness. */
   frame: number;
-  /** Refresh rolls done so far. */
+  /** Turns of the slow sideways sway of the lines. */
   turns: number;
   /** Position of the rolling head, 0 (top) to 1. */
   head: number;
@@ -38,15 +38,18 @@ const fract = (v: number) => v - Math.floor(v);
 export function tubeMotion(time: TimeInfo, p: TubeMotionSettings): TubeMotion | null {
   if (!(p.motion > 0)) return null;
   // Roll speed per second: nothing may depend on the Loop setting, so the random frames count seconds too.
-  const frame = isPerSecond(p, 'rollCycles') ? Math.floor(time.seconds * time.fps + 1e-6) : loopFrame(time);
-  const turns = rateTurns(rateClock(time, p, 'rollCycles'));
+  const perSecond = isPerSecond(p, 'rollCycles');
+  const frame = perSecond ? Math.floor(time.seconds * time.fps + 1e-6) : loopFrame(time);
+  const head = fract(rateTurns(rateClock(time, p, 'rollCycles')));
+  // The sway of the lines has its own steady pace, so tuning or switching off the roll leaves the shake alone.
+  const turns = perSecond ? time.seconds * 0.3 : time.phase * 3;
   const flicker = p.motion * p.flicker;
   const random = fract(Math.sin((frame + 1) * 12.9898) * 43758.5453) * 2 - 1;
   const slow = Math.sin(2 * Math.PI * turns + 1);
   return {
     frame,
     turns,
-    head: fract(turns),
+    head,
     roll: p.motion * p.roll,
     jitter: p.motion * p.jitter,
     grain: p.motion * p.grain,
