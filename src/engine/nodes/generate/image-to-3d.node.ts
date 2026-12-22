@@ -4,7 +4,7 @@ import { BOX_BOUNDS_WGSL, build3dShader, cameraUniforms, checkFrame, isSpinning,
 import { DEFORM_PARAMS, deformAnimated, deformFeatures, deformGrow, deformKey, deformStepScale, deformUniforms, deformWgsl, type DeformP, deformPhase } from '../../lib/gen-deform';
 import { gridFor, occupancy, profileMask, SDF2D_WGSL, signedField, signedFieldOfImage, silhouetteGrid } from '../../lib/gen-sdf2d';
 import { materialKey, materialTextures, materialUniforms, materialWgsl } from '../../lib/gen-material';
-import { bakeCutDistance, bakeDepthWindow, bakeSheets, readCoverageAndSheets } from '../../lib/depth-cut';
+import { bakeCutDistance, bakeDepthWindow, bakeEdgeDepth, bakeSheets, readCoverageAndSheets } from '../../lib/depth-cut';
 import { buildImageMesh, meshGrid, readCoverage } from '../../lib/image-mesh';
 import { modelPart, modelValue } from '../../lib/model-value';
 import type { ParsedModel } from '../../lib/gen-model';
@@ -60,6 +60,7 @@ interface P extends XformP, LightP, DeformP {
   reliefBothSides: boolean;
   jumps: 'cut' | 'join';
   jumpSize: number;
+  edgeDepth: number;
   rim: number;
   ao: number;
   shadows: boolean;
@@ -267,6 +268,7 @@ export default defineNode({
       ],
     },
     jumpSize: { advanced: true, type: 'number', default: 0.15, min: 0.02, max: 1, step: 0.01, label: 'Jump size', group: 'Depth map', hint: 'How big a step in the Depth map counts as a jump, as a share of its whole range. Lower cuts more.', showWhenWired: 'depthMap', visibleIf: (p) => p.mode === 'extrude' && p.jumps === 'cut' },
+    edgeDepth: { advanced: true, type: 'number', default: 0.03, min: 0, max: 0.1, step: 0.005, label: 'Edge depth', group: 'Depth map', hint: 'Near the outline the depth is taken from further inside, so the rim does not fall back to the background’s depth. 0 = off.', showWhenWired: 'depthMap', visibleIf: (p) => p.mode === 'extrude' },
     ...XFORM_PARAMS,
     ...LIGHT_PARAMS,
     ...SHADE_PARAMS,
@@ -316,6 +318,9 @@ export default defineNode({
       fld = signedField(ctx.gpu, occ, !blocky, lathe ? undefined : fieldReach);
     }
 
+    // --- the rim of a cut-out takes its depth from further inside (Edge depth) -------------------------------------------
+    const dedge = reliefOn ? bakeEdgeDepth(ctx.gpu, img, dep!, p.edgeDepth, threshold) : null;
+
     // --- depth sheets (Depth jumps: Cut) --------------------------------------------------------------------------------
     let dsheet: ImageValue | null = null;
     let dcut: ImageValue | null = null;
@@ -323,7 +328,7 @@ export default defineNode({
     if (cut) {
       // The silhouette grid, but an automatic one stops at CUT_GRID_CAP: the lines are smooth between cells, and the bake runs every frame.
       const cg = p.resolution >= 1 || ctx.inputIsLive('image') || ctx.inputIsLive('depthMap') ? silhouetteGrid(img, p.resolution, ctx.inputIsLive('image') || ctx.inputIsLive('depthMap')) : gridFor(img, 0, CUT_GRID_CAP);
-      dsheet = bakeSheets(ctx.gpu, dep!, cg, p.jumpSize);
+      dsheet = bakeSheets(ctx.gpu, dep!, cg, p.jumpSize, dedge);
       dcut = bakeCutDistance(ctx.gpu, dsheet, blocky);
       cutCell = (2 * (img.width / Math.max(img.width, img.height))) / cg.gw;
     }
@@ -336,7 +341,7 @@ export default defineNode({
     if (join) {
       const jg = gridFor({ width: img.width, height: img.height }, 0, JOIN_GRID_CAP);
       joinR = Math.min(16, Math.max(2, Math.round(Math.max(jg.gw, jg.gh) / 16)));
-      jwin = bakeDepthWindow(ctx.gpu, dep!, jg, joinR);
+      jwin = bakeDepthWindow(ctx.gpu, dep!, jg, joinR, dedge);
       joinCell = (2 * (img.width / Math.max(img.width, img.height))) / jg.gw;
     }
 
@@ -391,7 +396,7 @@ fn mapL(p0: vec3f) -> f32 {
   zbk += u.relief * select(-sh.own, sh.raw, u.reliefBoth > 0.5);`
       : reliefOn
       ? `let ruv = clamp(pc / u.grid, vec2f(0.0), vec2f(1.0));
-  let lum = luma(textureSampleLevel(dep, smp, ruv, 0.0).rgb);
+  ${dedge ? 'let e = textureSampleLevel(dedge, smp, ruv, 0.0);\n  let lum = luma(textureSampleLevel(dep, smp, ruv, 0.0).rgb) * (1.0 - e.g) + e.r;' : 'let lum = luma(textureSampleLevel(dep, smp, ruv, 0.0).rgb);'}
   zf += u.relief * lum;
   zbk += u.relief * lum * u.reliefBoth;`
       : ''
@@ -518,7 +523,7 @@ fn surf(pw: vec3f, nw: vec3f, rd: vec3f) -> vec3f {
       label: `image-to-3d ${lathe ? 'lathe' : 'extrude'} ${blocky ? 'blocky' : 'smooth'} ${reliefOn ? (cut ? 'relief cut' : 'relief') : ''} ${deformKey(feat)} ${materialKey(mat)}`,
       wgsl: code,
       uniforms,
-      textures: { img, fld, occ: blocky ? occ : null, dep: reliefOn && !cut ? dep : null, dsheet, dcut, jwin, side: sideImg, back: backImg, dmap: feat.map ? dmap : null, ...(mat ? materialTextures(mat) : {}) },
+      textures: { img, fld, occ: blocky ? occ : null, dep: reliefOn && !cut ? dep : null, dedge: join ? dedge : null, dsheet, dcut, jwin, side: sideImg, back: backImg, dmap: feat.map ? dmap : null, ...(mat ? materialTextures(mat) : {}) },
       size,
       quality: p.quality,
       wantDepth: ctx.wants('depth'),
@@ -537,7 +542,7 @@ fn surf(pw: vec3f, nw: vec3f, rd: vec3f) -> vec3f {
         ctx.nodeId, ctx.inputSignature('image'), ctx.inputVaries('image') ? ctx.time.frame : 0, mg.gw, mg.gh, threshold, blocky ? 1 : 0, p.mode,
         p.depth, p.sides, p.darken, p.backFace, ctx.inputSignature('side'), ctx.inputSignature('back'), JSON.stringify([p.sideColor, p.backColor]),
         ctx.item.index,
-        ...(cut ? [ctx.inputSignature('depthMap'), ctx.inputVaries('depthMap') ? ctx.time.frame : 0, p.relief, p.reliefBothSides ? 1 : 0, p.jumpSize] : []),
+        ...(cut ? [ctx.inputSignature('depthMap'), ctx.inputVaries('depthMap') ? ctx.time.frame : 0, p.relief, p.reliefBothSides ? 1 : 0, p.jumpSize, p.edgeDepth] : []),
       ].join('|');
       const live = [img, sideImg, backImg, ...(cut ? [dep!] : [])].map((i) => i?.texture ?? null);
       let hit = MESH_CACHE.get(key);
@@ -545,7 +550,7 @@ fn surf(pw: vec3f, nw: vec3f, rd: vec3f) -> vec3f {
         let coverage = hit?.coverage;
         let sheets = hit?.sheets;
         if (cut && !sheets) {
-          const read = await readCoverageAndSheets(ctx.gpu, img, dep!, mg, blocky, p.jumpSize);
+          const read = await readCoverageAndSheets(ctx.gpu, img, dep!, mg, blocky, p.jumpSize, dedge);
           coverage = read.coverage;
           sheets = read;
         }
@@ -563,6 +568,7 @@ fn surf(pw: vec3f, nw: vec3f, rd: vec3f) -> vec3f {
       }
       model = modelValue(hit.mesh.triangleCount ? [{ ...modelPart(hit.mesh, { ...p, autoFit: false, objectScale: objScale, colorMode: 'model', shading: 'smooth', baseColor: [1, 1, 1, 1] }, ctx.time, mat), name: 'Picture' }] : []);
     }
+    if (dedge) ctx.gpu.recycle(dedge);
     return { image: out.image, depth: out.depth, model };
   },
 });
