@@ -100,3 +100,19 @@ it('turning Image to 3D in a 3D Scene does not change how the scene frames the v
   // the ball's own world matrix never depends on the other object
   expect(modelPart(mesh, { ...PLACE, objectScale: 0.5, posX: 1.6, posY: -0.3 }, { phase: 0 }).matrix).toEqual(ball.matrix);
 });
+
+it('the 3D Model has the relief and the same cuts with Depth jumps Cut, and stays flat with Join', T, async () => {
+  const t = await H();
+  const img = t.solid(64, 64, [200, 200, 200, 255]);
+  const depthMap = t.fromFn(64, 64, (x, y) => {
+    const v = Math.hypot(x - 31.5, y - 31.5) < 16 ? 255 : 0;
+    return [v, v, v, 255];
+  });
+  const zs = async (jumps: string) => {
+    const out = await t.run('image-to-3d', { jumps, relief: 0.6, depth: 0.2, silhouette: 'smooth' }, { image: img as never, depthMap: depthMap as never }, { project: proj });
+    const mesh = (out.model as ModelValue).parts[0].mesh;
+    return [...new Set(Array.from({ length: mesh.vertexCount }, (_, v) => Math.round(mesh.positions[v * 3 + 2] * 1000) / 1000))].sort((a, b) => a - b);
+  };
+  expect(await zs('join')).toEqual([-0.1, 0.1]);
+  expect(await zs('cut')).toEqual([-0.7, -0.5, -0.1, 0.1]);
+});
