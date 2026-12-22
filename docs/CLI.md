@@ -242,6 +242,16 @@ rsmps print-blank --seconds 4 --fps 12 --aspect 4:3 --landscape --shoot-on 2 --f
 The Output node's Print group also controls rotoscope styles (`printStyle`: full, faint, outline, blue), paper layers (`printLayers`), layouts (`printLayout`: grid, flipbook, zine)
 and `printKind` (sheets, separations, svg-plot). They work with `render` like any Output param, e.g. `--set Out.printStyle="blue"` or `--set Out.printKind="svg-plot"`; see PRINT_AND_SCAN.md.
 
+## Shapes from text: `rsmps model`
+
+```
+rsmps model help                                   # the recipe language on one screen
+rsmps model check mug.recipe --preview mug.png     # size, faces, volume, faults; a picture from front, side, top and at an angle
+rsmps model check frame.recipe lens.recipe --gap lens,frame --view iso --size 256 --preview glasses.png
+```
+
+Each file is one part, named after the file. No GPU and no browser are needed. Exit status 1 when a recipe has an error.
+
 ## Recipes
 
 **Batch a folder of sprites through a graph**

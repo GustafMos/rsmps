@@ -43,6 +43,8 @@ export default defineConfig(() => {
   return {
     base: './',
     plugins,
+    // manifold-3d (recipe booleans) finds its .wasm beside its own file; pre-bundling would move the file away from it
+    optimizeDeps: { exclude: ['manifold-3d'] },
     // CPU-heavy tests (scan, zip, GPU readback) run side by side; the 5 s default is too tight on a busy machine.
     // .claude holds temporary working copies of the project: their tests are not this tree's tests
     // src/golden is the golden-projects check: it has its own CI job and `npm run golden` (scripts/golden.mjs sets GOLDEN_RUN), so the normal run skips it.

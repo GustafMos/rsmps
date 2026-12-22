@@ -229,15 +229,20 @@ export function selectedFaces(m: EditMesh, sel: Sel): number[] {
 
 /** Unit normal of several faces together (area-weighted average); [0,1,0] when they cancel out. */
 export function averageNormal(m: EditMesh, faces: number[]): V3 {
+  return unit(normalSum(m, faces));
+}
+
+/** The faces' outward normals added up, each by its area: zero length when they cancel out (or there are none). */
+export function normalSum(m: EditMesh, faces: number[]): V3 {
   let s: V3 = [0, 0, 0];
   for (const fi of faces) {
     if (!m.f[fi]) continue;
     s = add(s, mul(faceNormal(m, fi), faceArea(m, fi)));
   }
-  return unit(s);
+  return s;
 }
 
-function faceArea(m: EditMesh, fi: number): number {
+export function faceArea(m: EditMesh, fi: number): number {
   const f = m.f[fi];
   let n: V3 = [0, 0, 0];
   for (let i = 0; i < f.length; i++) n = add(n, cross(pt(m, f[i]), pt(m, f[(i + 1) % f.length])));
@@ -261,7 +266,7 @@ export function transformVerts(m: EditMesh, verts: number[], fn: (p: V3) => V3):
 }
 
 /** Drop vertices no face uses and renumber. `map` = old index -> new index (-1 when dropped). */
-function compact(m: EditMesh): { mesh: EditMesh; map: number[] } {
+export function compact(m: EditMesh): { mesh: EditMesh; map: number[] } {
   const n = m.v.length / 3;
   const used = new Uint8Array(n);
   for (const f of m.f) for (const i of f) used[i] = 1;
@@ -512,7 +517,7 @@ export function smoothMesh(m: EditMesh, levels: number): EditMesh {
 // ---- triangles ---------------------------------------------------------------------------------------------------------
 
 /** Triangles of one face as index triples into `m.v`, same winding as the face. Ear clipping in the face's own plane; a plain fan when it fails. */
-function triangulateFace(m: EditMesh, fi: number): number[] {
+export function triangulateFace(m: EditMesh, fi: number): number[] {
   const f = m.f[fi];
   const n = f.length;
   if (n < 3) return [];
