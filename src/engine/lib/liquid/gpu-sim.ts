@@ -192,7 +192,7 @@ fn shapeHit(o: u32, p: vec3f) -> Hit {
   let l = vec3f(dot(q, ax.xyz), dot(q, ay.xyz), dot(q, az.xyz)) / size;
   let g = (l - lv.xyz) / lv.w - 0.5;
   let gc = clamp(g, vec3f(0.0), dims - 1.0);
-  let half = select(0.0, u.cm, ax.w > 0.5);
+  let half = select(0.0, max(u.cm, ax.w - 1.0), ax.w > 0.5);
   let out = length(g - gc) * lv.w;
   var h: Hit;
   h.v = col[o + 4u].xyz + cross(col[o + 5u].xyz, q);
@@ -742,10 +742,11 @@ export class LiquidGpuWorld {
   private nbox = 0;
   private ncap = 0;
   private nshp = 0;
-  /** where each field lies in the card's buffer (floats after FIELD0); fields are uploaded once a run */
-  private readonly fieldAt = new Map<string, number>();
-  private fieldUsed = 0;
-  private fieldRoom = 0;
+  /** where each field lies in the card's buffer (floats after FIELD0); a field stays while the things use it, then its place is free */
+  private readonly fieldAt = new Map<string, { at: number; n: number }>();
+  private fieldLast = new Set<string>();
+  /** floats of the buffer set aside for fields */
+  fieldRoom = 0;
   private readonly bodyWorld: BodyWorld;
   private readonly uni = new Float32Array(U_FLOATS);
   private readonly device: GPUDevice;
@@ -934,22 +935,45 @@ export class LiquidGpuWorld {
     this.seeding = false;
   }
 
-  /** Where a field lies in the card's buffer, uploading it the first time (the buffer grows when it has to; its contents move with it). */
+  /** The end of the last field in the buffer (floats). */
+  private fieldEnd(): number {
+    let end = 0;
+    for (const e of this.fieldAt.values()) end = Math.max(end, e.at + e.n);
+    return end;
+  }
+
+  /**
+   * Where the fields of this substep lie in the card's buffer, uploading the new ones. Fields of neither this substep nor the one
+   * before give their place up (a live mesh makes a new field every frame), and the buffer grows when it has to.
+   */
+  private placeFields(fields: readonly ShapeField[]): number[] {
+    const now = new Set(fields.map((f) => f.key));
+    for (const k of [...this.fieldAt.keys()]) if (!now.has(k) && !this.fieldLast.has(k)) this.fieldAt.delete(k);
+    this.fieldLast = now;
+    for (let again = false; ; again = true) {
+      const at = fields.map((f) => this.fieldOffset(f));
+      if (!at.includes(-1) || again) return at.map((v) => Math.max(0, v));
+      // no room between what is there: forget everything and upload this substep's fields anew
+      this.fieldAt.clear();
+    }
+  }
+
   private fieldOffset(f: ShapeField): number {
     const had = this.fieldAt.get(f.key);
-    if (had !== undefined) return had;
+    if (had) return had.at;
     const n = Math.ceil(f.data.length / 4) * 4;
-    // meshes that change every frame must not grow the buffer for ever: start over (the fields in use are uploaded again)
-    if (this.fieldUsed + n > MAX_FIELD_FLOATS) {
-      this.fieldAt.clear();
-      this.fieldUsed = 0;
+    let at = 0;
+    for (const e of [...this.fieldAt.values()].sort((a, b) => a.at - b.at)) {
+      if (e.at - at >= n) break;
+      at = e.at + e.n;
     }
-    if (this.fieldUsed + n > this.fieldRoom) {
-      const room = Math.max(this.fieldUsed + n, Math.min(MAX_FIELD_FLOATS, this.fieldRoom * 2));
+    if (at + n > MAX_FIELD_FLOATS) return -1;
+    if (at + n > this.fieldRoom) {
+      const room = Math.max(at + n, Math.min(MAX_FIELD_FLOATS, this.fieldRoom * 2));
       const old = this.bufs.col;
       const buf = this.gpu.createBuffer({ label: 'liquid-gpu col', size: (PACK_FLOATS + room) * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC }, 'liquid-buffer');
       const enc = this.device.createCommandEncoder();
-      enc.copyBufferToBuffer(old, 0, buf, 0, (PACK_FLOATS + this.fieldUsed) * 4);
+      enc.copyBufferToBuffer(old, 0, buf, 0, (PACK_FLOATS + Math.min(this.fieldEnd(), this.fieldRoom)) * 4);
       this.device.queue.submit([enc.finish()]);
       this.all.splice(this.all.indexOf(old), 1, buf);
       this.gpu.destroyBuffer(old);
@@ -957,10 +981,8 @@ export class LiquidGpuWorld {
       this.fieldRoom = room;
       this.groups.clear();
     }
-    const at = this.fieldUsed;
     this.device.queue.writeBuffer(this.bufs.col, (PACK_FLOATS + at) * 4, f.data as Float32Array<ArrayBuffer>);
-    this.fieldAt.set(f.key, at);
-    this.fieldUsed += n;
+    this.fieldAt.set(f.key, { at, n });
     return at;
   }
 
@@ -1004,13 +1026,7 @@ export class LiquidGpuWorld {
     // (only the boxes and capsules are written from here; the floaters' block belongs to the card)
     if (nb + nc > 0 || had) this.device.queue.writeBuffer(this.bufs.col, 0, this.colHost.buffer, 0, BODY0 * 16);
     if (ns > 0) {
-      // the fields first: a full buffer forgets all of them, and then every one of this substep is uploaded again
-      let at: number[];
-      let used: number;
-      do {
-        used = this.fieldUsed;
-        at = cur.shapes!.map((x) => this.fieldOffset(x.field));
-      } while (this.fieldUsed < used);
+      const at = this.placeFields(cur.shapes!.map((x) => x.field));
       at.forEach((o, i) => (this.colHost[(SHAPE0 + i * SHAPE_V4) * 4 + 11] = o));
       this.device.queue.writeBuffer(this.bufs.col, SHAPE0 * 16, this.colHost.buffer, SHAPE0 * 16, ns * SHAPE_V4 * 16);
     }

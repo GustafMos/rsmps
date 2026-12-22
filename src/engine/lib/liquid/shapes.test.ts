@@ -76,13 +76,18 @@ const under = (p: Float32Array, r: number) => {
 };
 
 describe('liquid on real shapes', () => {
-  it('a box-shaped mesh keeps the box collider; a torus gets a shape; many parts fall back to boxes', () => {
+  it('a box-shaped mesh keeps the box collider; a torus gets a shape; past 32 parts the smallest keep boxes', () => {
     const c = collidersFromModels([cube]);
     expect([c.boxes.length, c.shapes]).toEqual([1, undefined]);
     const t = collidersFromModels([torus(0.45, 0.15)]);
     expect([t.boxes.length, t.shapes?.length]).toEqual([0, 1]);
-    const many = collidersFromModels(Array.from({ length: 10 }, () => torus(0.45, 0.15)));
-    expect([many.boxes.length, many.shapes?.length]).toEqual([2, 8]);
+    const twenty = collidersFromModels(Array.from({ length: 20 }, () => torus(0.45, 0.15)));
+    expect([twenty.boxes.length, twenty.shapes?.length]).toEqual([0, 20]);
+    expect(Math.max(...twenty.shapes![0].field.dims)).toBeLessThan(64);
+    // 3 small ones among 32 big ones: the big ones get the shape
+    const many = collidersFromModels([torus(0.1, 0.03), ...Array.from({ length: 32 }, () => torus(0.45, 0.15)), torus(0.1, 0.03), torus(0.1, 0.03)]);
+    expect([many.boxes.length, many.shapes?.length]).toEqual([3, 32]);
+    expect(many.boxes.every((x) => x.half[0] < 0.2)).toBe(true);
     expect(t.sig).not.toBe(c.sig);
     const boxes = collidersFromModels([torus(0.45, 0.15)], false); // Shape of things: Boxes (and liquids saved before it)
     expect([boxes.boxes.length, boxes.shapes]).toEqual([1, undefined]);
@@ -95,6 +100,50 @@ describe('liquid on real shapes', () => {
     expect(under(p, 0.32).hole).toBeGreaterThan(0.5);
     const boxed = cpu(SPEC, 30, { boxes: [{ c: [0, 0, 0], ax: [1, 0, 0], ay: [0, 1, 0], az: [0, 0, 1], half: [0.6, 0.15, 0.6] }], caps: [], sig: 'b', ignored: 0 }).snapshot();
     expect(under(boxed, 0.32).hole).toBeLessThan(0.05);
+  });
+
+  it('a stretched torus gets its shape, and water falls through its hole', () => {
+    const t = torus(0.45, 0.15);
+    t.parts[0].matrix = [1.4, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0.8, 0, 0, 0, 0, 1];
+    const set = collidersFromModels([t]);
+    expect([set.boxes.length, set.shapes?.length, set.shapes![0].size]).toEqual([0, 1, 1]);
+    expect(set.shapes![0].field.dims[0]).toBeGreaterThan(set.shapes![0].field.dims[2] * 1.4);
+    expect(under(cpu({ ...SPEC, volume: 0.05 }, 45, set).snapshot(), 0.3).hole).toBeGreaterThan(0.5);
+  });
+
+  it('a live mesh gets a coarse field of its present shape; a run of many frames re-uses the card memory', async () => {
+    const at = (f: number): ColliderSet => {
+      const t = torus(0.45, 0.15 + 0.0004 * f);
+      t.parts[0].mesh.liveKey = 'live';
+      return collidersFromModels([t]);
+    };
+    const set = at(0);
+    expect(set.shapes).toHaveLength(1);
+    expect(Math.max(...set.shapes![0].field.dims)).toBeLessThanOrEqual(40);
+    expect(at(1).shapes![0].field.key).not.toBe(set.shapes![0].field.key);
+    expect(under(cpu(SPEC, 45, set).snapshot(), 0.3).hole).toBeGreaterThan(0.5);
+    const run = new LiquidGpuRun({ ...SPEC, device: 'gpu' }, gpu);
+    const g = await run.get(150, { get: at });
+    expect(under(g, 0.4).hole).toBeGreaterThan(0.4);
+    // 150 fields of about 25,000 floats came and went; room for only a few was ever taken
+    expect(run.live.fieldRoom).toBeLessThan(5 * set.shapes![0].field.data.length);
+    run.dispose();
+  }, 100_000);
+
+  it('a coarse live sheet still stops water', () => {
+    const n = 8;
+    const p: number[] = [], ix: number[] = [];
+    for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) p.push((i / n) * 2 - 1, 0.013 * Math.sin(i), (j / n) * 2 - 1);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const a = j * (n + 1) + i;
+      ix.push(a, a + 1, a + n + 2, a, a + n + 2, a + n + 1);
+    }
+    const sheet = modelOf(p, ix);
+    sheet.parts[0].mesh.liveKey = 'sheet';
+    const set = collidersFromModels([sheet]);
+    expect(set.shapes![0].field.open).toBe(true);
+    const w = cpu({ ...SPEC, volume: 0.05 }, 45, set);
+    for (let i = 0; i < w.na; i++) if (Math.abs(w.x[i]) < 0.6 && Math.abs(w.z[i]) < 0.6) expect(w.y[i]).toBeGreaterThan(-0.05);
   });
 
   it('water does not pass through a thin plate', () => {

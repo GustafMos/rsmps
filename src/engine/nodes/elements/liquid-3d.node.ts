@@ -72,7 +72,7 @@ export default defineNode({
       'Add it. Water already pours from above into an invisible box on the floor (y = -1, where a default 3D Object stands). Pick a Look (Water, Honey, Slime, Lava, Milk) and a Start (Pour from above, Drop a blob, Dam break, Rain). Rain falls over the whole box the entire time, as small drops that streak while they fall and bead on things; Amount sets how much falls.',
       'Amount is how much liquid. Container sets what holds it: a box, just the open floor, or nothing. Quality sets how many particles it uses: Phone-friendly is light enough for real time. Calculate on chooses the graphics card (fast) or the processor (slower, works everywhere).',
       'To see it from another angle, wire a Camera into Camera; to layer it with 3D Objects or a Water Surface, put them in a Stack with the same Camera. Or press Put in a 3D Scene: the scene draws it with its own Camera, Sky and light, and Position X, Y and Z move the liquid\'s box. A 360 sky picture in Sky picture changes what it reflects.',
-      'To make a 3D Object float or sink in it, select the object and choose Floats or Sinks under Put in liquid. Liquid flows around it wires the object\'s 3D Model into Things in the liquid: the liquid meets the real shape of up to 8 parts, further parts and plain boxes count as boxes (up to 32), posed characters as capsules. Rain on it (on a 3D Object, 3D Modeler or 3D Scene) sets up rain over your models in one press. A liquid cannot loop: it starts again every loop, like Physics. Start at delays the pour.',
+      'To make a 3D Object float or sink in it, select the object and choose Floats or Sinks under Put in liquid. Liquid flows around it wires the object\'s 3D Model into Things in the liquid: the liquid meets the real shape of up to 32 parts (the largest), further parts and plain boxes count as boxes (up to 32), posed characters as capsules. Rain on it (on a 3D Object, 3D Modeler or 3D Scene) sets up rain over your models in one press. A liquid cannot loop: it starts again every loop, like Physics. Start at delays the pour.',
     ],
     seeAlso: ['object-3d', 'water-surface', 'physics', 'fluid-2d'],
   },
@@ -166,7 +166,7 @@ export default defineNode({
       absent: 'box', // a liquid saved before this setting keeps its flow
       label: 'Shape of things',
       group: 'Physics',
-      hint: 'What the liquid meets of the things wired in. Real shape: it flows through holes and round curves (up to 8 parts). Boxes: a simple box round each part.',
+      hint: 'What the liquid meets of the things wired in. Real shape: it flows through holes and round curves (up to 32 parts). Boxes: a simple box round each part.',
       showWhenWired: 'things',
       visibleIf: (p) => p.start !== 'rain',
       options: [
