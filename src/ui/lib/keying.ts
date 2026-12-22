@@ -15,6 +15,7 @@ import { defOf } from '../../engine/group';
 import { mixColors } from '../../engine/lib/util-color';
 import type { ColorValue, CurveKey, CurveValue, GraphDoc, NodeInstance, ParamDef } from '../../engine/types';
 import { MAX_CHANNELS } from '../../engine/nodes/math/keyframes.node';
+import { isPerSecond } from '../../engine/lib/rate-clock';
 
 export type KeyKind = 'number' | 'color' | 'vector' | 'curve';
 /** none = not keyed; keyed = keyed but no key at this time; here = a key exists at this time. */
@@ -70,6 +71,11 @@ export const loopPosition = (c: Clock): number => Math.min(1, Math.max(0, c.dura
 export const keyTolerance = (c: Clock): number => Math.max(MIN_KEY_GAP, 0.25 / Math.max(1, c.fps * c.duration));
 /** The node plays its curve `repeat` times per loop: the position inside the curve. */
 function curveT(node: NodeInstance, c: Clock): number {
+  // counted per second the curve comes round every 1 / repeat seconds, whatever the loop
+  if (isPerSecond(node.params, 'repeat')) {
+    const u = c.seconds * Math.max(0, Number(node.params.repeat) || 0);
+    return u - Math.floor(u);
+  }
   const rep = Math.max(1, Math.round(Number(node.params.repeat) || 1));
   const u = loopPosition(c) * rep;
   return rep > 1 ? u - Math.floor(u) : u;
@@ -240,7 +246,7 @@ export function keySetting(g: GraphDoc, registry: Registry, nodeId: string, key:
   if (kind === 'number' && opts.share) {
     // the Keyframes node that already animates another setting of this object
     const feeding = g.edges.filter((e) => e.to.node === nodeId && g.nodes.find((n) => n.id === e.from.node)?.type === 'keyframes');
-    const host = feeding.map((e) => g.nodes.find((n) => n.id === e.from.node)!).find((n) => n.params.repeat === undefined || Number(n.params.repeat) === 1);
+    const host = feeding.map((e) => g.nodes.find((n) => n.id === e.from.node)!).find((n) => !isPerSecond(n.params, 'repeat') && (n.params.repeat === undefined || Number(n.params.repeat) === 1));
     const channels = host ? Math.max(1, Math.round(Number(host.params.channels) || 1)) : 0;
     if (host && channels < MAX_CHANNELS) {
       const channel = channels + 1;
