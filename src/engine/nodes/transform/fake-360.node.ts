@@ -1,5 +1,9 @@
 import { defineNode } from '../../define';
 import { PANO_WGSL } from '../../lib/pano';
+import { publishView } from '../../lib/live-view';
+import { LENS_NOTE, lookCamera, lookRays } from '../../lib/node-camera';
+import type { V3 } from '../../lib/gen-camera';
+import type { CameraValue } from '../../types';
 
 /**
  * Fake 360: builds a full sphere (an equirectangular panorama, 2:1) from one or two ordinary pictures.
@@ -19,7 +23,7 @@ export const FAKE360_OUTPUTS = { panorama: 0, planet: 1, look: 2 } as const;
 /** Height of the panorama: the front picture's height, capped so that 2:1 stays a sensible texture. */
 export const fake360Height = (frontHeight: number): number => Math.max(2, Math.min(4096, Math.round(frontHeight)));
 
-function fake360Wgsl(hasBack: boolean): string {
+function fake360Wgsl(hasBack: boolean, wired: boolean): string {
   return /* wgsl */ `
 ${PANO_WGSL}
 struct Cam { col: vec4f, real: f32 }
@@ -107,7 +111,12 @@ fn camera(dw: vec3f, isBack: bool) -> Cam {
 
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let outMode = i32(u.output);
-  var d = panoView(uv, outMode);
+  ${
+    wired
+      ? `// the wired camera's direction (its position does not count: it stands in the middle of the sphere)
+  var d = normalize(u.camF + u.camR * (uv.x * 2.0 - 1.0) + u.camU * (1.0 - uv.y * 2.0));`
+      : 'var d = panoView(uv, outMode);'
+  }
   // the whole sphere: turned, then tilted
   d = rotY(rotX(d, -u.tilt), -u.turn);
 
@@ -153,6 +162,7 @@ export default defineNode({
       'Wire the front picture into Front.',
       'Wire the back picture into Back if you have one.',
       'Pick how it is shown: a 2:1 panorama, a tiny planet or a look-around view.',
+      'In Look around, drag on the picture with the middle mouse button to look about. On a phone, press Orbit view first.',
     ],
     needs: [
       { input: 'front', hint: 'The main picture. The panorama is built around it.' },
@@ -162,6 +172,7 @@ export default defineNode({
   inputs: {
     front: { type: 'image', required: true, label: 'Front' },
     back: { type: 'image', label: 'Back' },
+    camera: { type: 'camera', label: 'Camera', visibleIf: (p) => p.__advanced === true && p.output === 'look' },
   },
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {
@@ -194,9 +205,9 @@ export default defineNode({
       label: 'Output',
     },
     zoom: { type: 'number', default: 1, min: 0.25, max: 4, step: 0.01, label: 'Planet zoom', visibleIf: isPlanet },
-    lookTurn: { type: 'number', default: 0, min: -180, max: 180, step: 0.5, unit: 'deg', label: 'Look turn', hint: 'Which way the look-around camera faces, left and right. Wire phone motion here.', visibleIf: isLook },
-    lookTilt: { type: 'number', default: 0, min: -90, max: 90, step: 0.5, unit: 'deg', label: 'Look tilt', hint: 'Which way it faces, up and down.', visibleIf: isLook },
-    lookView: { type: 'number', default: 90, min: 20, max: 150, step: 0.5, unit: 'deg', label: 'Look view angle', hint: 'How wide the look-around camera sees.', visibleIf: isLook },
+    lookTurn: { type: 'number', default: 0, min: -180, max: 180, step: 0.5, unit: 'deg', label: 'Look turn', hint: 'Which way the look-around camera faces, left and right. Wire phone motion here.', visibleIf: isLook, hideWhenWired: 'camera' },
+    lookTilt: { type: 'number', default: 0, min: -90, max: 90, step: 0.5, unit: 'deg', label: 'Look tilt', hint: 'Which way it faces, up and down.', visibleIf: isLook, hideWhenWired: 'camera' },
+    lookView: { type: 'number', default: 90, min: 20, max: 150, step: 0.5, unit: 'deg', label: 'Look view angle', hint: 'How wide the look-around camera sees.', visibleIf: isLook, hideWhenWired: 'camera' },
   },
   summary: (p) => `${p.frontView}° + ${p.backView}° · ${p.fill} · ${p.output}`,
   render(ctx) {
@@ -215,6 +226,20 @@ export default defineNode({
     }
     const fill = FAKE360_FILLS[p.fill as keyof typeof FAKE360_FILLS] ?? 1;
     const seamRad = rad(p.seam);
+    // only the look-around view has a camera: the panorama and the planet are flat maps
+    let wired: CameraValue | null = null;
+    let camUniforms: Record<string, V3> = {};
+    if (out === 'look') {
+      const own = lookCamera(p.lookTurn, p.lookTilt, p.lookView, width, height);
+      wired = ctx.in.camera as CameraValue | null;
+      // for the viewer's Orbit view only: where to start from
+      publishView(ctx.path, wired ? null : own, own.target);
+      if (wired) {
+        const rays = lookRays(wired, width, height);
+        if (rays.other) ctx.note(LENS_NOTE);
+        camUniforms = { camF: rays.forward, camR: rays.right, camU: rays.up };
+      }
+    }
     const image = ctx.gpu.pass({
       label: 'fake-360',
       size: { width, height, unit: front.unit * (height / front.height) },
@@ -235,8 +260,9 @@ export default defineNode({
         lookTurn: rad(p.lookTurn),
         lookTilt: rad(p.lookTilt),
         lookView: rad(p.lookView),
+        ...camUniforms,
       },
-      wgsl: fake360Wgsl(!!back),
+      wgsl: fake360Wgsl(!!back, !!wired),
     });
     return { image };
   },

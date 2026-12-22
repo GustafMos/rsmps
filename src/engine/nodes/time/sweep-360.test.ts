@@ -51,7 +51,7 @@ async function rig(aims: Aim[], params: Record<string, unknown> = {}, pw = 64, p
   const set = (key: string, value: unknown) => {
     state.g = setParam(state.g, node, key, value);
   };
-  return { t, frame, set };
+  return { t, frame, set, state };
 }
 
 const W = 1024;
@@ -210,3 +210,62 @@ it('a bigger Canvas height starts a fresh canvas', async () => {
   const old = px.at(1024, 512);
   expect(old[0] + old[1] + old[2]).toBeLessThan(6);
 });
+
+/** Pixels of a panorama that have paint on them (unpainted is black; the test picture's blue never is). */
+const painted = (p: { width: number; height: number; at: (x: number, y: number) => number[] }): number => {
+  let n = 0;
+  for (let y = 0; y < p.height; y++) for (let x = 0; x < p.width; x++) if (p.at(x, y)[2] > 10) n++;
+  return n;
+};
+
+/** Phone turning right, 30 degrees a frame. Seen through Look around; the last frame is read as the panorama (which keeps the canvas). */
+const TURNING: Aim[] = [[0, 0], [30, 0], [60, 0], [90, 0], [120, 0], [150, 0]];
+
+it('wiring, moving and unwiring a camera keeps the canvas; the view follows the camera', async () => {
+  const plain = await rig(TURNING, { output: 'look' });
+  const own: number[][] = [];
+  for (let f = 0; f < 4; f++) own.push(Array.from((await plain.t.pixels(await plain.frame(f))).data));
+
+  const r = await rig(TURNING, { output: 'look' });
+  const unwired = r.state.g;
+  const sweep = unwired.nodes.find((n) => n.type === 'sweep-360')!.id;
+  const cam = addNode(unwired, r.t.registry, 'camera', { x: 0, y: 0 }, { rig: 'free', posX: 0, posY: 0, posZ: 0, targetX: 1, targetY: 0, targetZ: 0, fov: 60 });
+  const wired = connect(cam.graph, r.t.registry, { node: cam.node.id, port: 'camera' }, { node: sweep, port: 'camera' });
+  await r.frame(0);
+  await r.frame(1);
+  // camera on, looking right, then turned to look ahead
+  r.state.g = wired;
+  const side = await r.t.pixels(await r.frame(2));
+  // looking 90 degrees right at frame 2 (painted up to 60 + half the picture): not what the own view shows
+  expect(Array.from(side.data)).not.toEqual(own[2]);
+  r.state.g = setParam(wired, cam.node.id, 'targetX', 0);
+  r.state.g = setParam(r.state.g, cam.node.id, 'targetZ', 1);
+  await r.frame(3);
+  r.state.g = unwired;
+  await r.frame(4);
+  r.set('output', 'panorama');
+  plain.set('output', 'panorama');
+  await plain.frame(4);
+  const [a, b] = [await r.t.pixels(await r.frame(5)), await plain.t.pixels(await plain.frame(5))];
+  expect(painted(b)).toBeGreaterThan(painted(await plain.t.pixels(await plain.frame(0))));
+  expect(painted(a)).toBe(painted(b));
+  expect(Buffer.from(a.data).equals(Buffer.from(b.data))).toBe(true);
+}, 300_000);
+
+it('the painted count keeps growing while a camera moves; a new canvas size still starts over', async () => {
+  const r = await rig(TURNING);
+  const sweep = r.state.g.nodes.find((n) => n.type === 'sweep-360')!.id;
+  const cam = addNode(r.state.g, r.t.registry, 'camera');
+  r.state.g = connect(cam.graph, r.t.registry, { node: cam.node.id, port: 'camera' }, { node: sweep, port: 'camera' });
+  const counts: number[] = [];
+  for (let f = 0; f < 4; f++) {
+    r.state.g = setParam(r.state.g, cam.node.id, 'azimuth', f * 25);
+    counts.push(painted(await r.t.pixels(await r.frame(f))));
+  }
+  for (let f = 1; f < 4; f++) expect(counts[f]).toBeGreaterThan(counts[f - 1] * 1.15);
+  r.set('height', '1024');
+  const fresh = await r.t.pixels(await r.frame(4));
+  expect(fresh.width).toBe(2048);
+  // only this frame's patch, at twice the size each way
+  expect(painted(fresh)).toBeLessThan(counts[0] * 4 * 1.2);
+}, 300_000);

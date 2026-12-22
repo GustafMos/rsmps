@@ -111,6 +111,32 @@ export function projectND(v: Vec, depth: number, radius = Math.sqrt(v.length), c
   return { x: p[0], y: p[1], scale, z };
 }
 
+/**
+ * The first part of `projectND`: flatten only down to 3 dimensions, for a camera to look at. `radius` is the largest length a point can
+ * have then (the eye of the last, ordinary step is placed relative to it); `scale` is how much the higher dimensions enlarged each point.
+ */
+export function hypercubeSolid(pose: HypercubePose): { points: { x: number; y: number; z: number; scale: number }[]; radius: number } {
+  const planes = rotationPlanes(pose.n);
+  const angles = poseAngles(pose);
+  let radius = Math.sqrt(pose.n);
+  const q = eyeFactor(pose.depth);
+  for (let k = pose.n; k > 3; k--) if (Number.isFinite(q)) radius = (radius * q) / Math.sqrt(q * q - 1);
+  const points = hypercubeVertices(pose.n).map((v) => {
+    let p = rotateND(v, planes, angles);
+    let r = Math.sqrt(pose.n);
+    let scale = 1;
+    while (p.length > 3) {
+      const w = p[p.length - 1];
+      const f = Number.isFinite(q) ? (q * r) / (q * r - w) : 1;
+      p = p.slice(0, -1).map((c) => c * f);
+      scale *= f;
+      if (Number.isFinite(q)) r = (r * q) / Math.sqrt(q * q - 1);
+    }
+    return { x: p[0], y: p[1], z: p[2], scale };
+  });
+  return { points, radius };
+}
+
 /** Largest distance from the centre a flattened point can reach, for a shape of the given radius in n dimensions. */
 export function projectedBound(n: number, depth: number, radius = Math.sqrt(n), cameraDepth = depth): number {
   let r = radius;
