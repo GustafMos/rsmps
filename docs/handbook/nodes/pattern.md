@@ -18,8 +18,8 @@ Checkerboard, stripes, grid, dots, hexagons or bricks in two colors. Can scroll 
 - **Pattern color**: A color, starting at #f2bf4d.
 - **Line width**: Thickness of stripes, grid, hex and mortar lines. For dots it is the dot radius. Starts at 6 pixels. Goes from 0 to 500.
 - **Angle**: Starts at 0 degrees. Goes from -180 to 180.
-- **Scroll X**: Whole repeats per loop, so it loops exactly. 0 = still. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
-- **Scroll Y**: Whole repeats per loop, so it loops exactly. 0 = still. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
+- **Scroll X**: Repeats per loop (whole, so it loops exactly) or per second. 0 = still. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
+- **Scroll Y**: Repeats per loop (whole, so it loops exactly) or per second. 0 = still. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
 
 ## Wires in
 

@@ -34,7 +34,7 @@ Color smear for a video-mixer look (not temporal feedback; for that see Feedback
 - **Picture fit** _(advanced)_: What a picture stop does when its shape differs from the frame. Stretch = bent to match. Fill = keeps its shape, covers the frame, the overflow is cut off. Fit inside = keeps its shape and shows all of it; the strips it does not reach are see-through (not the stop color). Choices: Stretch; Fill, crop the rest; Fit inside, clear edges. Starts as Stretch.
 - **Palette mix**: 0 = keep the picture colors, 1 = fully banded through the palette. Starts at 0. Goes from 0 to 1.
 - **Brightness bands** _(advanced)_: Starts at 6. Goes from 2 to 24, whole numbers only.
-- **Color cycling** _(advanced)_: Whole cycles of the palette per loop. 0 = still. Starts at 0 cycles per loop. Goes from 0 to 8, whole numbers only.
+- **Color cycling** _(advanced)_: Cycles of the palette: per loop (whole) or per second. 0 = still. Starts at 0 cycles per loop, or per second (the unit button). Goes from 0 to 8, whole numbers only.
 - **Palette offset** _(advanced)_: Starts at 0. Goes from 0 to 1.
 - **Contour ripple**: Each pass pushes the picture along its own brightness gradient. Starts at 0 pixels. Goes from 0 to 60.
 - **Ripple passes** _(advanced)_: Starts at 3. Goes from 1 to 8, whole numbers only.

@@ -23,10 +23,10 @@ Bends the picture with sine waves (rows slide sideways, columns slide up and dow
 
 - **H amplitude**: Each row is moved sideways by a sine of its height. Starts at 12 pixels. Goes from 0 to 300.
 - **Wavelength**: Starts at 160 pixels. Goes from 4 to 4000.
-- **Wave drift**: 0 = the wave stands still. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
+- **Wave drift**: 0 = the wave stands still. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
 - **V amplitude**: Starts at 0 pixels. Goes from 0 to 300.
 - **Wavelength**: Starts at 160 pixels. Goes from 4 to 4000.
-- **Wave drift**: Waves per loop. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
+- **Wave drift**: Waves per loop or per second. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
 - **Noise warp**: Starts at 0 pixels. Goes from 0 to 300.
 - **Feature size**: Starts at 120 pixels. Goes from 4 to 2000.
 - **Evolution per loop** _(advanced)_: 0 = frozen warp. Starts at 0. Goes from 0 to 16.

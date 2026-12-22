@@ -28,7 +28,7 @@ Draws a terrain as real 3D land: a solid block of earth seen from above at an an
 - **Size in picture**: How big the land is in the picture. 1 fits the whole land; bigger fills more of the picture. Used only when no Camera is wired. Starts at 1. Goes from 0.3 to 6.
 - **Left / right**: Slides the land across the picture. Positive moves it right. Starts at 0. Goes from -2 to 2.
 - **Up / down**: Slides the land up or down in the picture. Positive moves it up. Starts at 0. Goes from -2 to 2.
-- **Spin**: Whole turns around the land per loop. 0 = still. Used only when no Camera is wired. Starts at 0 cycles per loop. Goes from -4 to 4, whole numbers only.
+- **Spin**: Whole turns around the land per loop. 0 = still. Used only when no Camera is wired. Starts at 0 cycles per loop, or per second (the unit button). Goes from -4 to 4, whole numbers only.
 - **Sun direction**: Left to right around you. 0 = sun behind you, 180 = sun in front (the land is backlit). Starts at -50 degrees. Goes from -180 to 180.
 - **Sun height**: Low sun = long shadows. Starts at 35 degrees. Goes from 1 to 90.
 - **Shadows**: Mountains throw shadows on the land. A switch, on to start with.

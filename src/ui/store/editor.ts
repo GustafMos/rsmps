@@ -2,6 +2,8 @@
  * The editor store: one document, selection, view and UI prefs, with undo/redo as a stack of
  * GraphDoc references (the pure helpers in engine/graph share structure, so this is cheap).
  */
+import { PAGE_TYPE, addBlocksForNewWires, mediaPort } from '../../engine/lib/page-blocks';
+import { buildWebsiteZip, ioBakeDeps, type BakeDeps } from '../../io/site/bake';
 import { persistPatches, withPersisted } from '../../engine/lib/persist-state';
 import { statefulNow } from '../../engine/engine';
 import { storedFloatViewer } from '../graph/floatViewer';
@@ -754,7 +756,8 @@ export class Editor {
 
   /** `edit` for the shown level: `fn` gets the level's graph and returns it edited (errors become a toast). */
   editLevel(fn: (g: GraphDoc) => GraphDoc, key?: string): void {
-    if (!this.state.path.length) return this.edit(fn, key);
+    // a wire onto a Page's media socket brings its Media block in the same undo step
+    if (!this.state.path.length) return this.edit((g) => addBlocksForNewWires(g, fn(g)), key);
     try {
       const g0 = this.level;
       const made = fn(g0);
@@ -1355,7 +1358,8 @@ export class Editor {
       if (type === TOUCH) next = autoWireTouch(next, this.registry, node.id);
       return this.withPalette(next, node.id, false) ?? next;
     });
-    if (id) this.patch({ selection: [id], selectedFrame: null });
+    // a new Page is shown right away: the page is what there is to see
+    if (id) this.patch({ selection: [id], selectedFrame: null, ...(type === PAGE_TYPE && !this.state.path.length ? { viewedNodeId: id } : {}) });
     this.pushRecent(type);
     return id || null;
   }
@@ -4491,6 +4495,87 @@ export class Editor {
       this.patch({ exportJob: null });
     }
   }
+  /**
+   * "Export website": the Page node's site as a .zip (HTML, CSS and the wired pictures and videos), through the same progress bar and
+   * Cancel as any export. The pictures are rendered from a temporary graph (io/site/bake.ts); the project is not changed.
+   */
+  async exportWebsite(nodeId: string): Promise<boolean> {
+    if (this.exportBusy) {
+      this.toast(this.exportBusy, 'info');
+      return false;
+    }
+    const graph = this.state.graph;
+    const ac = new AbortController();
+    this.exportAbort = ac;
+    this.patch({ exportJob: { label: 'Starting…', fraction: 0 } });
+    try {
+      const deps: BakeDeps = {
+        ...ioBakeDeps(this.io),
+        prepare: async (temp, outputs, signal) => {
+          const pending = this.io.processes.pending(temp, outputs);
+          if (!pending.length) return temp;
+          const ok = await this.ask({
+            title: 'Run processes first?',
+            text: `Before exporting, ${pending.length === 1 ? 'a process has' : `${pending.length} processes have`} to run, otherwise the website would show a stand-in instead of the real result:`,
+            items: pending.map((p) => `${p.label}: ${p.title}, ${p.state}`),
+            ok: `Run ${pending.length === 1 ? 'it' : 'them'}, then export`,
+            cancel: 'Cancel',
+          });
+          if (!ok) throw new DOMException('Aborted', 'AbortError');
+          return this.io.processes.runPending(temp, outputs, {
+            signal,
+            item: this.state.item,
+            onResult: (id, result) => this.edit((g) => withProcessResult(g, this.registry, id, result)),
+            onProgress: (p) => this.patch({ exportJob: { label: p.label, fraction: 0 } }),
+          });
+        },
+      };
+      const { zip, fileName, loopSeconds } = await buildWebsiteZip(deps, graph, nodeId, {
+        item: this.state.item,
+        signal: ac.signal,
+        renderQuality: this.exportPrefs(this.state.activeProject).renderQuality,
+        onProgress: (p) => this.patch({ exportJob: p }),
+      });
+      download(fileName, zip, 'application/zip');
+      const mb = zip.size / 1048576;
+      const warn = mb > 50 ? ' That is a big website: a smaller Media size or a shorter loop makes it lighter.' : loopSeconds > 30 ? ' The loop is over 30 s, so the page may load slowly.' : '';
+      this.toast(`Website saved (${mb < 0.1 ? '<0.1' : mb.toFixed(1)} MB). Unzip it and open index.html.${warn}`, warn ? 'info' : 'ok');
+      setTimeout(() => this.maybeSupport('export'), 1200);
+      return true;
+    } catch (err) {
+      if (ac.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) this.toast('Export canceled', 'info');
+      else this.toast(`Export failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
+      return false;
+    } finally {
+      this.exportAbort = null;
+      this.patch({ exportJob: null });
+    }
+  }
+
+  /**
+   * "Add a destination > Web page": a new Page node with the Output's picture wired into its first media slot, selected so the viewer
+   * shows the page. One undo step. Returns the Page's id, or null when nothing is wired into the Output.
+   */
+  addWebPageFrom(outputId: string): string | null {
+    const out = this.state.graph.nodes.find((n) => n.id === outputId);
+    const wire = this.state.graph.edges.find((e) => e.to.node === outputId && e.to.port === 'image');
+    if (!out || !wire) {
+      this.toast('Wire a picture into this Output first, then add the web page.', 'info');
+      return null;
+    }
+    let id: string | null = null;
+    this.edit((g) => {
+      const added = addNode(g, this.registry, PAGE_TYPE, { x: out.x, y: out.y + 260 });
+      id = added.node.id;
+      return addBlocksForNewWires(g, connect(added.graph, this.registry, wire.from, { node: id, port: mediaPort(1) }));
+    });
+    if (id) {
+      this.select([id]);
+      this.setViewed(id); // the viewer shows the page right away
+    }
+    return id;
+  }
+
   /** Set the active output's export type (undoable) and export just that output now. */
   exportAs(kind: string): void {
     const id = resolveActiveOutput(this.state, this.registry);

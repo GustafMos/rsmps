@@ -30,8 +30,8 @@ Many copies of a real 3D model (wire a 3D Model from 3D Object, 3D Character or 
 - **Turn per step** _(advanced)_: Tunnel: each ring is turned this much more than the one before. Helix: angle between cards. Starts at 12 degrees. Goes from -360 to 360.
 - **Card roll per step** _(advanced)_: Each deeper card is rolled this much about the view axis. Starts at 0 degrees. Goes from -360 to 360.
 - **Tops outward** _(advanced)_: A switch, off to start with.
-- **Travel**: Whole spacings the stream moves per loop along Z (helix: up). Cards wrap round so it never ends. 0 = still. Starts at 0 cycles per loop. Goes from -32 to 32, whole numbers only.
-- **Turn** _(advanced)_: Spins the ring / tunnel / helix about its axis. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
+- **Travel**: Spacings the stream moves along Z (helix: up), per loop (whole) or per second. Cards wrap round so it never ends. 0 = still. Starts at 0 cycles per loop, or per second (the unit button). Goes from -32 to 32, whole numbers only.
+- **Turn** _(advanced)_: Spins the ring / tunnel / helix about its axis. Starts at 0 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
 - **Show card backs** _(advanced)_: Backs show the picture mirrored. A switch, on to start with.
 - **Crisp** _(advanced)_: Nearest-neighbor when a card is shown larger than its picture. A switch, off to start with.
 - **Color steps follow** _(advanced)_: Choices: Follows card; Follows depth. Starts as Follows card.

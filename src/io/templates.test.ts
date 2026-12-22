@@ -46,7 +46,7 @@ describe('template tabs', () => {
 describe('templates (table driven)', () => {
   it('there are 10 to 18 templates with unique ids and titles, in known groups, each with a description', () => {
     expect(TEMPLATES.length).toBeGreaterThanOrEqual(10);
-    expect(TEMPLATES.length).toBeLessThanOrEqual(90);
+    expect(TEMPLATES.length).toBeLessThanOrEqual(110);
     expect(new Set(TEMPLATES.map((t) => t.id)).size).toBe(TEMPLATES.length);
     expect(new Set(TEMPLATES.map((t) => t.title)).size).toBe(TEMPLATES.length);
     for (const t of TEMPLATES) {
@@ -137,6 +137,22 @@ describe('template "Every thing its own look"', () => {
     const things = g.nodes.find((n) => n.type === 'find-objects')!.id;
     expect(g.edges.filter((e) => e.to.node === things).map((e) => type(e.from.node))).toEqual(['scroll']);
     expect(g.edges.some((e) => e.from.node === things)).toBe(false);
+  });
+});
+
+describe('web page templates', () => {
+  it('open as their page, with every picture and the music wired into it and nothing playing in the app', () => {
+    for (const id of ['one-page-site', 'album-page']) {
+      const t = TEMPLATES.find((x) => x.id === id)!;
+      const g = t.graph;
+      const page = g.nodes.find((n) => n.id === t.view)!;
+      expect(page.type).toBe('page');
+      const blocks = page.params.blocks as { type: string; slot?: number }[];
+      for (const b of blocks.filter((x) => x.type === 'media')) expect(g.edges.some((e) => e.to.node === page.id && e.to.port === `media${b.slot}`), id).toBe(true);
+      expect(g.edges.some((e) => e.to.node === page.id && e.to.port === 'music')).toBe(blocks.some((b) => b.type === 'music'));
+      expect(g.nodes.some((n) => n.type === 'audio-out')).toBe(false);
+      expect(Number(g.nodes.find((n) => n.type === 'noise')!.params.evolution)).toBeGreaterThan(0);
+    }
   });
 });
 

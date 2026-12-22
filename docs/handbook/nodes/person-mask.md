@@ -23,6 +23,7 @@ Finds the people in a video or live camera and gives you a mask of them (1 = per
 - **Edge snap**: How closely the edge follows the real edge of the person in the picture. Higher is sharper; 0 is the model as it is. Starts at 0.6. Goes from 0 to 1.
 - **Edge softness**: Blurs the edge of the cut-out a little. Starts at 1 pixels. Goes from 0 to 100.
 - **Invert**: Everything except the person. A switch, off to start with.
+- **Hold picture** _(advanced)_: On a live source the picture waits a few frames for this tracker, so its result fits the movement. Off: the picture is never late and the result trails a little. A switch, on to start with.
 
 ## Wires in
 

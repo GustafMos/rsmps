@@ -31,6 +31,7 @@ Finds the areas that move, by comparing the current frame with the frame a few f
 - **Join distance**: Regions closer than this are joined. Regions whose gap is smaller than this (fraction of the frame size) become one. Starts at 0.1 of the picture size (0 to 1). Goes from 0 to 0.5.
 - **Box padding**: Grow every box by this fraction of the frame size. Starts at 0.01 of the picture size (0 to 1). Goes from 0 to 0.5.
 - **Order**: Choices: Best match first; Largest first; Left to right; Top to bottom. Starts as Best match first.
+- **Live delay** _(advanced)_: On a live source: By pictures counts drawn pictures, so the delay grows when the computer is slow. By the clock keeps the delay the same in seconds and gets choppier instead. Choices: By pictures; By the clock. Starts as By pictures.
 
 ## Wires in
 

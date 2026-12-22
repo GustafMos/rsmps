@@ -2,7 +2,7 @@
  * "The graph decides": what a project can do, read from the graph alone (no setting to choose up front).
  * Pure (no UI, no GPU, no io). `ProjectSettings.workMode` and `GraphDoc.kind` stay in files, readable and writable, so older betas still open them.
  *
- * - file: an Output with a "Save a file" row or an extra file row switched on, or a Recorder node.
+ * - file: an Output with a "Save a file" row or an extra file row switched on, a Recorder node or a Page node.
  * - live: an Output with a Go live or Virtual camera row switched on (a row is a plan: it never starts anything). An old
  *   project's explicit `workMode` still wins (see `effectiveWorkMode`).
  * - game: the project was made as a game (`kind: 'game'`), or a play node (Game Gamepad, Drive, Platformer, Arena Walker) is on the graph.
@@ -25,6 +25,8 @@ export const LIVE_ROW_KINDS: readonly string[] = ['stream', 'camera', 'display']
 
 const OUTPUT_TYPE = 'image-out';
 const RECORDER_TYPE = 'recorder';
+/** A web page is a file the project makes (Export website). */
+const PAGE_TYPE = 'page';
 /** Nodes that are played: they only mean something with a Play button (the Game Gamepad, and the hero / car / platformer movers). */
 const PLAY_TYPES: readonly string[] = ['game-controller', 'platformer', 'drive', 'arena-walker'];
 
@@ -58,7 +60,7 @@ export function abilitiesOf(doc: Pick<GraphDoc, 'nodes'> & { kind?: string }, re
         if (typeof row.kind === 'string' && LIVE_ROW_KINDS.includes(row.kind)) live = true;
         else file = true;
       }
-    } else if (n.type === RECORDER_TYPE) {
+    } else if (n.type === RECORDER_TYPE || n.type === PAGE_TYPE) {
       file = true;
     } else if (PLAY_TYPES.includes(n.type)) {
       game = true;

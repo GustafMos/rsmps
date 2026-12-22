@@ -4,13 +4,40 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+## [0.90.0-beta.46] - 2026-12-22
+
+Turn a project into a web page, every speed per loop or per second, Paint Out, and live rain and smoke on depth.
+
 ### Added
+- **Website export.** New Page node (Add > Page, or Output > Add a destination > Web page): heading, text, picture or video, button and music blocks, previewed in the viewer, Dark or Light with one accent colour. Press Export website for a zip with a plain web page that runs anywhere: text stays real text, moving pictures become looping videos, music gets a player, and it needs no JavaScript and loads nothing from the internet. A second Page wired into Sub page makes a two-page site.
+- **Templates: One-page site and Album page** (Motion & graphics > Web pages).
+- **Per loop or per second.** Every speed setting now has a small button: "/ loop" or "/ s". Per loop is what you had (whole numbers, loops cleanly). Per second takes any number, ignores the project's Loop length and keeps running; if it does not fit the project a note says "jumps at the loop point".
+- Switching keeps the same speed (to per loop it rounds to a whole number). One undo takes it back. Also in the right-click / long-press menu of the setting.
+- New node **Paint Out** (Composite): removes a masked thing from a video by borrowing what other frames show behind it; only what no frame shows is inpainted. For a moving camera, wire the Plane of a Planar Track into Surface behind.
+- One-step setups: **Paint out this area** on a mask, **Paint a person out** on a Planar Track (Person Mask, moving camera).
+- New template **Paint out a passer-by**.
+- **Rain** (new node, Fire, Smoke & Water): live rain that lands on what is in your picture. Wire a Depth map in and drops splash on the tops of things, run down them, pour off the edges and hide behind people. It rains as soon as you add it. Amount, Slow motion, Wind and Drop size on the node. One step on any picture source: **Rain in this scene** (adds Live Depth and Rain, wired). Template: **Rain on your camera**.
+- **Depth Smoke** (new node, Fire, Smoke & Water): whatever a depth map sees turns into 3D smoke, live. The front keeps enough detail to read a face. Nearest and Farthest pick which depth smokes (for example only you), Turn orbits around it, Wind and Wind direction blow it, Light direction shapes it. Optional "Only here" mask. One step on any picture source: **Turn into smoke**. Template: **Smoke portrait**.
 - **Sound loops with a Loop Group.** Drop a sound or MIDI wire on a Loop Group: it gets a Sound input and output, and the sound starts over together with the pictures, at its own speed and pitch. The same sound wired straight to the Audio Output keeps playing through. Microphone, camera, phone and MIDI keyboard sound cannot be looped and passes straight through. Sound wired through an ordinary group was silent; now it plays.
 - **Screen Wall has a Touches output.** Wire it into a Screen Touch (or Draw Points, or Copies on Points): what follows a finger can go straight back into the wall's picture. A Screen Touch added next to your only Screen Wall is wired for you, and picking a wall in its panel makes the wire. "Add touch input" and the Touch the wall template use it too. Older projects keep working as before, with a "Use a wire" button. Shared looks made earlier get the wire when they are opened.
 - **Average Color node.** Turns a whole picture (or mask) into its one average color, for any color setting.
 
+- **Import edit list**: open an edit from another editor on the Media Timeline. Reads EDL, Final Cut Pro 7 XML, FCPXML and OpenTimelineIO (.otio). Cuts, tracks, dissolves, fades, volume, opacity, constant speed and freeze frames come across; the dialog names what was changed or left out (effects, titles, nested sequences).
+- It shows which media files the edit needs and which are missing. A missing file gets an empty node with its name: choose the file there later and the edit completes itself, sound included.
+- Where: File > Import edit list, the Media Timeline (inspector, Add clip on desktop, "..." on the phone), or drop the file on the graph.
+
 ### Changed
+- Shorter names, since the unit is now the button: Levels per loop is "Zoom speed", Moves per loop is "Speed", Laps per loop is "Laps", Cycles per loop is "Speed", Repeats per loop is "Repeats".
 - A picture wired into a color by hand now paints it pixel by pixel on many more settings: Wave Lines, Clouds, Water Surface (Custom look), Fluid 2D (background and flame colors), Test Pattern, Draw Arena, Draw Blocks (character), the Animal Pose and Face Capture lines, Text on Path and 3D Path. Where a setting can only take one color (Color Mix, for example), an Average Color node is added between them, so you can see it. One Undo takes both back. Older projects keep their look.
+- While playing, effects that look back in time (Echo, Time Offset, Infinite Zoom delay, Frame Blend) show the exact frame, the same as paused and in exports. New "Live delay" under Advanced settings on them: By pictures or By the clock, for live sources.
+- Live masks and trackers now fit fast movement: on a live source the picture waits a few frames for Person Mask, AI Mask, Body Pose, Face Capture, Detect Faces, Animal Pose, Find Objects and Marker Camera, instead of the result trailing behind. New advanced setting "Hold picture" on each of them (on by default; off = the picture is never late and the result trails a little).
+
+- **Simulate Points**: Bump into picture now follows the picture as it changes (a moving shape, a video, a live camera) instead of using it as it was at the start. A still picture behaves and costs exactly as before. Re-run Cache simulation on projects that cached with a moving picture.
+- **Simulate Points**: a camera, video or moving shape wired into Born from, Slow down on picture or Pull into shape now feeds the running simulation. Points that are alive carry on and new ones are born where the source is now. Before, a live source restarted the whole simulation on every frame, which was very slow. Changing a setting, or going back in time, still restarts it. Projects with an animated source in these inputs will look different, because the source used to be taken as it was at the start.
+
+### Fixed
+- Blur of 16 px and more was narrower sideways than up and down. Big blurs, Bloom and Glow are now even, so they look a little wider sideways.
+- Contour Lines in "subject" mode draws round rings at big Ring reach values.
 
 ## [0.90.0-beta.45] - 2026-12-22
 

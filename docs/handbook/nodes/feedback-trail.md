@@ -36,6 +36,7 @@ Warped echoes: leaves a trail of fading copies behind the picture, each one move
 - **Darken per echo** _(advanced)_: Older echoes sink into the dark, for depth. Starts at 0.12. Goes from 0 to 0.6.
 - **Desaturate** _(advanced)_: Per echo. Starts at 0. Goes from 0 to 0.6.
 - **Blur growth** _(advanced)_: Per echo. Starts at 0 pixels. Goes from 0 to 20.
+- **Live delay** _(advanced)_: On a live source: By pictures counts drawn pictures, so the delay grows when the computer is slow. By the clock keeps the delay the same in seconds and gets choppier instead. Choices: By pictures; By the clock. Starts as By pictures.
 - **Red**: A switch, on to start with.
 - **Green**: A switch, on to start with.
 - **Blue**: A switch, on to start with.

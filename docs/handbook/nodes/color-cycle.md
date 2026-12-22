@@ -26,7 +26,7 @@ Paints the picture in colors that repeat in bands, like a looping gradient map. 
 - **Colors follow**: Choices: Brightness; Hue; Saturation; Red; Green; Blue. Starts as Brightness.
 - **Bands**: How many times the colours repeat from dark to light. Starts at 2. Goes from 0.1 to 32.
 - **Shift**: Slides the colours along. Animate or wire it to move them. Starts at 0. Goes from 0 to 1.
-- **Moves per loop**: Colours flow on their own; 0 = still. Whole numbers loop seamlessly. Starts at 1 cycles per loop. Goes from -16 to 16, whole numbers only.
+- **Speed**: Colours flow on their own; 0 = still. Whole numbers loop seamlessly. Starts at 1 cycles per loop, or per second (the unit button). Goes from -16 to 16, whole numbers only.
 - **Hard bands**: On = flat poster-like bands. Off = smooth blend. A switch, on to start with.
 - **Blend through**: How one stop turns into the next. Mix = a plain crossfade. Hue = the color travels around the color wheel. Lightness / Saturation = that one smoothly, the rest switches over in the middle. Grainy dissolve = scattered dots switch over, the same dots every frame. Choices: Mix; Hue, around the wheel; Lightness; Saturation; Grainy dissolve. Starts as Mix.
 - **Picture fit** _(advanced)_: What a picture stop does when its shape differs from the frame. Stretch = bent to match. Fill = keeps its shape, covers the frame, the overflow is cut off. Fit inside = keeps its shape and shows all of it; the strips it does not reach are see-through (not the stop color). Choices: Stretch; Fill, crop the rest; Fit inside, clear edges. Starts as Stretch.

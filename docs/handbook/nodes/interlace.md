@@ -26,6 +26,7 @@ Makes video look like old interlaced TV footage. Every other band of lines shows
 - **Darken old lines**: Starts at 0.15. Goes from 0 to 1.
 - **Line order**: Which set of lines shows the current moment. Choices: Upper field first; Lower field first. Starts as Upper field first.
 - **Swap every frame**: Swap which lines are newest on each frame, like a TV showing one half at a time. Animates. A switch, off to start with.
+- **Live delay** _(advanced)_: On a live source: By pictures counts drawn pictures, so the delay grows when the computer is slow. By the clock keeps the delay the same in seconds and gets choppier instead. Choices: By pictures; By the clock. Starts as By pictures.
 - **Red**: A switch, on to start with.
 - **Green**: A switch, on to start with.
 - **Blue**: A switch, on to start with.

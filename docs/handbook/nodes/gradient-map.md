@@ -52,3 +52,4 @@ These templates use it. Open one and press play.
 
 - **Melting Sun** (template): A glowing sun drips and melts into a warm, fading trail. Loops exactly. Swap the sun for your own picture.
 - **Glow Blobs** (template): Your clip melted into soft bright cyan shapes on near-black, with a strong blue glow, fine scan lines and a thin frame. Change Blob size to taste.
+- **One-page site** (template): A website with a moving cover, a heading, a few words and a button. Change the words, then press Export website.

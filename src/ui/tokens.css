@@ -70,6 +70,7 @@
   --sock-camera: var(--fam-space);
   --sock-material: var(--fam-space);
   --sock-sky: var(--fam-space);
+  --sock-page: var(--fam-picture);
   --sock-sdf: var(--fam-space);
   --sock-water: var(--fam-space);
   --sock-points: var(--fam-points);

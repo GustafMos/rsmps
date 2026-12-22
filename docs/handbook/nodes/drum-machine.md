@@ -54,3 +54,9 @@ A full little drum kit with a step sequencer. Play it from MIDI notes, or draw a
 
 - [Drum Synth](drum.md)
 - [Arpeggiator](arpeggiator.md)
+
+## See it working
+
+These templates use it. Open one and press play.
+
+- **Album page** (template): A website for a record: square cover loop, music player, track list and link buttons. Export website saves it.

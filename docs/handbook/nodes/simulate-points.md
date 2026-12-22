@@ -8,8 +8,8 @@ Makes points that are born, fly, fall, swirl and fade away. With nothing wired i
 
 1. Add it and wire its Points output into Draw Points. A fountain sprays up from the floor.
 2. Change how it looks: Born (Per second or All at the start), Lifespan, Start speed, Max points. Gravity, Wind, Swirl, Vortex and Attract push the points around; Floor lets them bounce.
-3. To spray from a shape, wire points (a 3D model works too) into Born from: new points are born on them and leave along their surface direction. To land on a picture, wire it into Bump into picture. To let points flow through a picture and gather on its bright parts, wire it into Slow down on picture.
-4. To pull the points into a shape, wire points into Pull into shape and raise Pull into shape (0 = free, 1 = settled in it). Key it 0, 1, 0 to form the shape and fall apart again. Cache simulation is not used while a shape is wired.
+3. To spray from a shape, wire points (a 3D model works too) into Born from: new points are born on them and leave along their surface direction. If they move or come from a camera, points already flying carry on and new ones are born where the source is now. To land on a picture, wire it into Bump into picture: a moving shape, video or camera is followed as it changes. To let points flow through a picture and gather on its bright parts, wire it into Slow down on picture (a changing one is followed too).
+4. To pull the points into a shape, wire points into Pull into shape and raise Pull into shape (0 = free, 1 = settled in it). A moving shape is followed. Key it 0, 1, 0 to form the shape and fall apart again. Cache simulation is not used while a shape is wired.
 
 ## In more detail
 
