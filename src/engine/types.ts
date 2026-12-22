@@ -1816,6 +1816,8 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
    * frame (a still, a generator without motion). Valid for a normal input after evaluation and for a `lazy` input after its
    * first `pull`. A temporal node uses it to skip work: a static input needs ONE pull, not one per slice.
    */
+  /** Frames at which something wired (directly or further up) into `input` jumps, e.g. camera cuts (`NodeDef.cutFrames`). Empty without one. */
+  cutsUpstream?(input: keyof I): number[];
   inputVaries(input: keyof I): boolean;
   /**
    * This node's own first image output for the previous frame (frame - 1), when the engine still holds it and it was produced
@@ -2153,6 +2155,11 @@ export interface NodeDef<
    * See docs/ENGINE.md, "Picture to sound".
    */
   pictureTap?: boolean;
+  /**
+   * The frames at which this node's result jumps (a camera cut). Downstream nodes that mix frames ask with `ctx.cutsUpstream` and leave
+   * the other shot out. `wires(input)` = how many wires this node has in that input.
+   */
+  cutFrames?: (params: ParamsOf<P>, info: { wires(input: string): number; duration: number; fps: number }) => number[];
   /** One line shown on the node body, e.g. "Bayer 8×8 · 16 colours". */
   /** `wired` = names of this node's inputs and param sockets that currently have a wire (when the caller knows). `clock` = the project's loop switch, length and frame rate (when the caller knows). */
   summary?: (params: ParamsOf<P>, wired?: ReadonlySet<string>, clock?: LoopClockInfo) => string;

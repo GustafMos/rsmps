@@ -2012,6 +2012,26 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
           return Math.max(0, ...this.liveSourcesUp(scope, edges.filter((e) => e.to.port === input)).map((s) => this.heldBy.get(s) ?? 0));
         },
         liveStamps: (input: string) => this.liveStamps(scope, edges.filter((e) => e.to.port === input)),
+        cutsUpstream: (input: string) => {
+          const frames = new Set<number>();
+          const seen = new Set<string>();
+          const walk = (nid: string) => {
+            if (seen.has(nid)) return;
+            seen.add(nid);
+            const n = scope.nodes.get(nid);
+            const d = n && defOf(this.registry, n);
+            if (!n || !d) return;
+            const inbound = scope.inbound.get(nid) ?? [];
+            if (d.cutFrames && !n.bypass) {
+              const params = { ...Object.fromEntries(Object.entries(d.params ?? {}).map(([k, s]) => [k, (s as { default?: unknown }).default])), ...n.params };
+              const info = { wires: (name: string) => inbound.filter((e) => e.to.port === name).length, duration: scope.graph.project.duration, fps: scope.graph.project.fps };
+              for (const f of d.cutFrames(params as never, info)) frames.add(f);
+            }
+            for (const e of inbound) walk(e.from.node);
+          };
+          for (const e of edges.filter((e) => e.to.port === input)) walk(e.from.node);
+          return [...frames].sort((a, b) => a - b);
+        },
         inputProcessKey: (input: string) => {
           const parts: string[] = [];
           const seen = new Set<string>();

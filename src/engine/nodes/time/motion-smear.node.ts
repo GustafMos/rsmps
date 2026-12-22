@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import { FLOW_DEFAULTS, flowBetween, pullFrameAbs } from '../../lib/optical-flow';
+import { shotStart } from '../../lib/shot-cuts';
 import { mod } from '../../lib/util-time';
 import type { ImageValue } from '../../types';
 import { liveDelayParam } from '../../lib/live-delay';
@@ -66,7 +67,7 @@ export default defineNode({
     const total = Math.max(1, Math.round(t.loopSeconds * t.fps));
     const f = t.loop ? mod(t.frame, total) : Math.max(0, t.frame);
     const R = Math.max(2, Math.round(p.refresh));
-    const r = Math.floor(f / R) * R;
+    const r = Math.max(Math.floor(f / R) * R, shotStart(ctx.cutsUpstream?.('image') ?? [], f)); // a camera cut starts afresh
     const opts = { scale: p.resolution, levels: FLOW_DEFAULTS.levels, iterations: FLOW_DEFAULTS.iterations, window: FLOW_DEFAULTS.window, fixedWindow: true };
 
     const keyframe = async (): Promise<ImageValue> => {

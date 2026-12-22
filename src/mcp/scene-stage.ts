@@ -10,7 +10,7 @@ import { pointsPath } from '../engine/lib/path-shapes';
 import { partsBox } from '../engine/lib/place-parts';
 import type { ModelPart, Vec3 } from '../engine/types';
 import { addNode, pathText, r4, rideNodeParams, ridePose, type Build, type Built, type Ride } from './scene-build';
-import { styleOf, UNITS, type SceneInput, type V3, type View } from './scene-request';
+import { styleOf, UNITS, type CameraDef, type Ease, type MoveDef, type SceneInput, type V3, type View } from './scene-request';
 import { realRun, RIDE_DEFAULTS, type RideParams } from '../engine/lib/ride';
 import type { SpecNode } from './tools';
 
@@ -176,7 +176,27 @@ function followNodes(b: Build, id: string, points: V3[], smooth: number, closed:
 }
 type Followed = { id: string; first: V3; pos: (phase: number) => Vec3 };
 
-export function buildStage(b: Build, tops: Built[], project: { width: number; height: number }): Stage {
+/**
+ * Values over the clip as one Keyframes node (keys of [seconds, value]), wired into the settings, so they can be edited by hand.
+ */
+function animate(b: Build, id: string, seconds: number, channels: { to: string; keys: [number, number][] }[], interp: 'smooth' | 'linear'): void {
+  const params: Record<string, unknown> = { loop: 'never', channels: channels.length };
+  channels.forEach((c, i) => {
+    const keys: { t: number; v: number; interp: string }[] = [];
+    for (const [at, v] of [...c.keys].sort((x, y) => x[0] - y[0])) {
+      const key = { t: r4(clamp(at / seconds, 0, 1)), v: r4(v), interp };
+      if (keys.length && key.t - keys[keys.length - 1].t < 0.001) keys.pop();
+      keys.push(key);
+    }
+    params[i ? `curve${i + 1}` : 'curve'] = { keys };
+  });
+  const node = addNode(b, id, 'keyframes', params);
+  channels.forEach((c, i) => b.wires.push(`${node.id}.value${i ? i + 1 : ''} -> ${c.to}`));
+}
+
+const EASED: Record<Ease, (u: number) => number> = { smooth: (u) => u * u * (3 - 2 * u), linear: (u) => u, in: (u) => u * u, out: (u) => u * (2 - u) };
+
+export function buildStage(b: Build, tops: Built[], project: { width: number; height: number; duration: number }): Stage {
   const input = b.input;
   const frame = framed(tops, input);
   const world = worldOf(frame);
@@ -219,22 +239,13 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
   }
 
   // the camera
-  const cam = input.camera ?? {};
-  const lens = cam.lens ? clamp(cam.lens, 8, 300) : 0;
-  const fov = lens ? r4((2 * Math.atan(12 / lens) * 180) / Math.PI) : 30;
+  const clipSeconds = project.duration;
+  const cam: CameraDef = input.cameras ? {} : (input.camera ?? {});
   const aspect = project.width / project.height;
   const view = input.view && input.view in ANGLES ? input.view : 'threeQuarter';
   const half = [0, 1, 2].map((i) => ((frame.max[i] - frame.min[i]) / 2) * world.k) as V3;
   const startBox = (name: string): Box | null => boxOf(tops.find((t) => t.name === name)?.parts ?? []);
-  const look = typeof cam.to === 'string' ? cam.to : cam.follow;
-  // with "follow", a point in "to" is how far to aim from that part, not a place
-  const aside = cam.follow && Array.isArray(cam.to) ? (cam.to as V3) : null;
-  let target: V3 = [0, 0, 0];
-  if (Array.isArray(cam.to) && !aside) target = toScene(world, cam.to);
-  else if (look) target = toScene(world, mid(startBox(look) ?? frame).map((v, i) => v + (aside?.[i] ?? 0)) as V3);
-  const angle = ANGLES[view];
-  const position = cam.from ? toScene(world, cam.from) : (orbitPosition(target, Math.min(55, distanceFor(half, angle.azimuth, angle.elevation, fov, aspect)), angle.azimuth, angle.elevation).map(r4) as V3);
-  if (position.some((v) => Math.abs(v) > 60)) b.warnings.push('camera.from: too far from the parts; it is brought closer');
+  const clampV = (p: V3): V3 => p.map((v) => clamp(v, -60, 60)) as V3;
 
   // a moving thing to look at or focus on: the same ride once more in scene units
   const rideOfPart = (name: string, id: string, by: V3 | null = null): Followed | null => {
@@ -250,26 +261,118 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
     const moved: Ride = { ...r, params, value: pointsPath(points as Vec3[], r.value.closed, r.path.smooth ?? 1) };
     return { ...followNodes(b, id, points, r.path.smooth ?? 1, r.value.closed, params), pos: (t) => ridePose(moved, t).pos };
   };
-  const ride = look ? rideOfPart(look, 'cam', aside) : null;
-  if (look && !ride && cam.follow) b.warnings.push(`camera.follow: "${cam.follow}" has no path, so the camera stands still`);
-  const watched = ride?.id ?? null;
-  if (ride) target = ride.first;
 
-  const clampV = (p: V3): V3 => p.map((v) => clamp(v, -60, 60)) as V3;
+  /** Where a camera stands and looks, in scene units. */
+  const place = (cam: CameraDef, id: string, label: string) => {
+    const lens = cam.lens ? clamp(cam.lens, 8, 300) : 0;
+    const fov = lens ? r4((2 * Math.atan(12 / lens) * 180) / Math.PI) : 30;
+    const look = typeof cam.to === 'string' ? cam.to : cam.follow;
+    // with "follow", a point in "to" is how far to aim from that part, not a place
+    const aside = cam.follow && Array.isArray(cam.to) ? (cam.to as V3) : null;
+    let target: V3 = [0, 0, 0];
+    if (Array.isArray(cam.to) && !aside) target = toScene(world, cam.to);
+    else if (look) target = toScene(world, mid(startBox(look) ?? frame).map((v, i) => v + (aside?.[i] ?? 0)) as V3);
+    const angle = ANGLES[view];
+    const position = cam.from ? toScene(world, cam.from) : (orbitPosition(target, Math.min(55, distanceFor(half, angle.azimuth, angle.elevation, fov, aspect)), angle.azimuth, angle.elevation).map(r4) as V3);
+    if (position.some((v) => Math.abs(v) > 60)) b.warnings.push(`${label}.from: too far from the parts; it is brought closer`);
+    const ride = look ? rideOfPart(look, id, aside) : null;
+    if (look && !ride && cam.follow) b.warnings.push(`${label}.follow: "${cam.follow}" has no path, so the camera stands still`);
+    if (ride) target = ride.first;
+    return { fov, look, target, position, ride, watched: ride?.id ?? null };
+  };
+  type Placed = ReturnType<typeof place>;
+
+  /** A free camera whose `move` and `push` are keyframes over its own seconds. */
+  const keyed = (cam: CameraDef, at: Placed, id: string, start: number, end: number) => {
+    const move: MoveDef = Array.isArray(cam.move) ? { points: cam.move } : (cam.move ?? {});
+    const from = move.from ?? start;
+    const to = Math.max(from + 0.001, move.to ?? end);
+    const ease = EASED[move.ease ?? 'smooth'];
+    const rel = !!cam.follow && !!at.watched;
+    const flight = move.points ? pointsPath([at.position, ...move.points.map((p) => toScene(world, p))] as Vec3[], false, 1) : null;
+    const push = (cam.push ?? 0) * world.k;
+    const eyeAt = (seconds: number): V3 => {
+      const u = ease(clamp((seconds - from) / (to - from), 0, 1));
+      let p = (flight ? pathPointAt(flight, u) : at.position) as V3;
+      if (rel) p = [0, 1, 2].map((i) => p[i] - at.target[i]) as V3;
+      if (push) {
+        const toward = [0, 1, 2].map((i) => (rel ? 0 : at.target[i]) - p[i]);
+        const d = Math.hypot(...toward);
+        const step = Math.min(push * u, Math.max(0, d - 0.05));
+        if (d > 0) p = [0, 1, 2].map((i) => p[i] + (toward[i] / d) * step) as V3;
+      }
+      return clampV(p).map(r4) as V3;
+    };
+    const p = eyeAt(start);
+    const t = clampV(at.target);
+    const camId = addNode(b, id, 'camera', { rig: 'free', fov: at.fov, posX: p[0], posY: p[1], posZ: p[2], targetX: t[0], targetY: t[1], targetZ: t[2], ...(rel ? { follow: true } : {}) }).id;
+    if (flight || push) {
+      const times = Array.from({ length: 9 }, (_, i) => from + ((to - from) * i) / 8);
+      animate(b, `${id}_move`, clipSeconds, (['posX', 'posY', 'posZ'] as const).map((name, axis) => ({ to: `${camId}.${name}`, keys: times.map((s) => [s, eyeAt(s)[axis]] as [number, number]) })), 'linear');
+    }
+    if (at.watched) wire(`${at.watched}.motion -> ${camId}.lookAt`);
+    const absolute = (seconds: number): V3 => {
+      const e = eyeAt(seconds);
+      if (!rel) return e;
+      const aim = at.ride!.pos(seconds / clipSeconds);
+      return [0, 1, 2].map((i) => e[i] + aim[i]) as V3;
+    };
+    return { camId, eyeAt: absolute };
+  };
+
   let camId: string;
-  if (cam.move) {
-    const pts = [cam.from ? toScene(world, cam.from) : position, ...cam.move.map((p) => toScene(world, p))];
-    const path = addNode(b, 'cam_move', 'path-3d', { shape: 'points', points: pathText(pts), smooth: 1 });
-    const t = clampV(target);
-    camId = addNode(b, 'cam', 'path-camera', { mode: 'once', fov, look: 'point', lookX: t[0], lookY: t[1], lookZ: t[2] }).id;
-    wire(`${path.id}.path -> ${camId}.path`);
+  let fov: number;
+  let target: V3;
+  let position: V3;
+  let look: string | undefined;
+  let ride: Followed | null = null;
+  let watched: string | null = null;
+  /** Where a moving camera is at phase `t` of the clip (null: it stands, or rides along with what it follows). */
+  let eyeAt: ((t: number) => V3) | null = null;
+  if (input.cameras) {
+    const names = Object.keys(input.cameras);
+    const cuts: [number, string][] = input.cuts ? [...input.cuts].sort((x, y) => x[0] - y[0]) : names.map((n, i) => [r4((i * clipSeconds) / names.length), n]);
+    // wired in the order they first appear, so the names in the shot list find them
+    const order = [...new Set(cuts.map((c) => c[1]))];
+    for (const n of names) if (!order.includes(n)) b.warnings.push(`cameras.${n}: no cut shows it, so it is left out`);
+    const shots = order.map((name, i) => {
+      const def = input.cameras![name] ?? {};
+      const start = cuts.find((c) => c[1] === name)![0];
+      const last = cuts.map((c) => c[1]).lastIndexOf(name);
+      const end = last + 1 < cuts.length ? cuts[last + 1][0] : clipSeconds;
+      const id = `cam_${name.replace(/[^a-z0-9]+/gi, '_').toLowerCase() || i + 1}`;
+      const at = place(def, `${id}_look`, `cameras.${name}`);
+      return { at, ...keyed(def, at, id, start, end) };
+    });
+    const list = cuts.map(([s, name]) => `${s} ${/^\d+$|[,;\n]/.test(name) ? order.indexOf(name) + 1 : name}`).join('\n');
+    camId = addNode(b, 'cam', 'camera-cut', { cuts: list }).id;
+    for (const shot of shots) wire(`${shot.camId}.camera -> ${camId}.cameras`);
+    ({ fov, target, position } = shots[0].at);
   } else {
-    const rel = !!cam.follow && !!watched;
-    const p = clampV(rel ? ([0, 1, 2].map((i) => r4(position[i] - target[i])) as V3) : position);
-    const t = clampV(target);
-    camId = addNode(b, 'cam', 'camera', { rig: 'free', fov, posX: p[0], posY: p[1], posZ: p[2], targetX: t[0], targetY: t[1], targetZ: t[2], ...(rel ? { follow: true } : {}) }).id;
+    const at = place(cam, 'cam', 'camera');
+    ({ fov, target, position, look, ride, watched } = at);
+    if (cam.push !== undefined || (cam.move && !Array.isArray(cam.move))) {
+      const made = keyed(cam, at, 'cam', 0, clipSeconds);
+      camId = made.camId;
+      eyeAt = (t) => made.eyeAt(t * clipSeconds);
+    } else if (cam.move) {
+      const moves = cam.move as number[][];
+      const pts = [cam.from ? toScene(world, cam.from) : position, ...moves.map((p) => toScene(world, p))];
+      const path = addNode(b, 'cam_move', 'path-3d', { shape: 'points', points: pathText(pts), smooth: 1 });
+      const t = clampV(target);
+      camId = addNode(b, 'cam', 'path-camera', { mode: 'once', fov, look: 'point', lookX: t[0], lookY: t[1], lookZ: t[2] }).id;
+      wire(`${path.id}.path -> ${camId}.path`);
+      if (watched) wire(`${watched}.motion -> ${camId}.lookAt`);
+      const flight = pointsPath([position, ...moves.map((p) => toScene(world, p))] as Vec3[], false, 1);
+      eyeAt = (t) => pathPointAt(flight, t) as V3;
+    } else {
+      const rel = !!cam.follow && !!watched;
+      const p = clampV(rel ? ([0, 1, 2].map((i) => r4(position[i] - target[i])) as V3) : position);
+      const t = clampV(target);
+      camId = addNode(b, 'cam', 'camera', { rig: 'free', fov, posX: p[0], posY: p[1], posZ: p[2], targetX: t[0], targetY: t[1], targetZ: t[2], ...(rel ? { follow: true } : {}) }).id;
+      if (watched) wire(`${watched}.motion -> ${camId}.lookAt`);
+    }
   }
-  if (watched) wire(`${watched}.motion -> ${camId}.lookAt`);
 
   // sky, sea, the 3D Scene
   const backdrop = input.backdrop === undefined ? null : [input.backdrop].flat();
@@ -399,16 +502,15 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
   if (blur > 0 || rain) {
     const focus = typeof cam.focus === 'string' ? toScene(world, mid(startBox(cam.focus) ?? frame)) : cam.focus ? toScene(world, cam.focus) : target;
     // when the camera or the thing in focus moves, the focus follows: measure the distances over the clip
-    const travels = !!cam.move || (!!cam.follow && !!watched);
+    const travels = !!eyeAt || (!!cam.follow && !!watched);
     const named = typeof cam.focus === 'string' ? cam.focus : null;
     const moving = named && named !== look ? rideOfPart(named, 'focus') : named && ride ? ride : null;
     const follows = blur > 0 && (travels || !!moving);
     const apart = !!cam.focus && !(named && named === look);
     const focusAt = moving ? moving.pos : apart ? () => focus : null;
-    const flight = cam.move ? pointsPath([position, ...cam.move.map((p) => toScene(world, p))] as Vec3[], false, 1) : null;
     const distances = (follows ? Array.from({ length: 17 }, (_, i) => i / 16) : [0]).map((t) => {
       const aim = ride ? ride.pos(t) : target;
-      const eye = flight ? pathPointAt(flight, t) : cam.follow && ride ? ([0, 1, 2].map((i) => position[i] + aim[i] - ride.first[i]) as V3) : position;
+      const eye = eyeAt ? eyeAt(t) : cam.follow && ride ? ([0, 1, 2].map((i) => position[i] + aim[i] - ride.first[i]) as V3) : position;
       const to = focusAt ? focusAt(t) : aim;
       return Math.max(0.1, Math.hypot(...[0, 1, 2].map((i) => eye[i] - to[i])));
     });
@@ -530,7 +632,7 @@ export function report(b: Build, tops: Built[], stage: Stage, aspect: number): s
     lines.push(`- ${t.name}: ${size.map(fmt).join(' x ')}; ${count}${triple(box.min)} .. ${triple(box.max)}${t.estimated ? ' (estimated: not measured here)' : ''}${sea}`);
     if (t.placed < t.asked) warn.push(`${t.name}: nothing under ${t.asked - t.placed} of ${t.asked} copies (off "${t.on}", too steep, or too low)`);
     if (t.raised) warn.push(`${t.name}: ${t.raised > 0 ? `floats ${fmt(t.raised)} above` : `sinks ${fmt(-t.raised)} into`} "${t.on}"`);
-    const away = !b.input.camera?.move && !b.input.camera?.follow ? outOfView(box, stage, aspect) : null;
+    const away = !b.input.camera?.move && !b.input.camera?.follow && !b.input.cameras ? outOfView(box, stage, aspect) : null;
     if (away) warn.push(`${t.name}: outside the camera's view, ${away}`);
   }
   for (const [name, l] of Object.entries(b.lights)) {

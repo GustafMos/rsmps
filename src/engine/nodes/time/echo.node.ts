@@ -2,6 +2,7 @@ import { defineNode } from '../../define';
 import { blendImages, wrapSeconds } from '../../lib/util-time';
 import type { ImageValue } from '../../types';
 import { liveDelayParam } from '../../lib/live-delay';
+import { sameShot } from '../../lib/shot-cuts';
 
 export default defineNode({
   id: 'echo',
@@ -47,9 +48,11 @@ export default defineNode({
     const now = ctx.time.seconds;
     const images: ImageValue[] = [src];
     const weights = [1];
+    const cuts = ctx.cutsUpstream?.('image') ?? []; // a camera cut is never mixed across
     for (let i = 1; i <= p.count; i++) {
       const target = now - i * p.spacing;
       const seconds = loop ? wrapSeconds(target, duration, fps) : Math.max(0, target);
+      if (!sameShot(cuts, ctx.time.frame, Math.round(seconds * fps))) continue;
       const past = await ctx.pull('image', { seconds, liveBy: p.liveDelay });
       if (!past) continue;
       images.push(past);

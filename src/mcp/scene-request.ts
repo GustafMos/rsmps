@@ -157,11 +157,22 @@ export interface LampDef {
   in?: string;
 }
 
+export type Ease = 'smooth' | 'linear' | 'in' | 'out';
+export const EASES: Ease[] = ['smooth', 'linear', 'in', 'out'];
+/** A move with its own seconds and pace. */
+export interface MoveDef {
+  points?: number[][];
+  from?: number;
+  to?: number;
+  ease?: Ease;
+}
 export interface CameraDef {
   from?: number[];
   to?: number[] | string;
   lens?: number;
-  move?: number[][];
+  move?: number[][] | MoveDef;
+  /** Toward the target over the move's time, in your units. */
+  push?: number;
   follow?: string;
   focus?: number[] | string;
   blur?: number;
@@ -212,6 +223,10 @@ export interface SceneInput {
   haze?: number | { amount?: number; color?: string; from?: number };
   weather?: 'rain' | { type?: 'rain'; amount?: number; size?: number; angle?: number; splashes?: number | boolean };
   camera?: CameraDef;
+  /** Several cameras, shown one after another. */
+  cameras?: Record<string, CameraDef>;
+  /** [seconds, camera name]; without it the clip is split evenly. */
+  cuts?: [number, string][];
   finish?: { bloom?: number; grain?: number; exposure?: number; motionBlur?: number };
   /** A whole look: "psx" = an early 3D console. */
   style?: 'psx' | StyleDef;
@@ -225,13 +240,15 @@ export const MAX_PARTS_IN_ALL = 400;
 export const MAX_LAMPS = 24;
 export const MAX_REQUEST = 512 * 1024;
 
-export const TOP_KEYS = ['name', 'unit', 'parts', 'water', 'jelly', 'view', 'light', 'raytraced', 'picture', 'picture_size', 'times', 'seconds', 'fps', 'size', 'lights', 'sun', 'ambient', 'sky', 'backdrop', 'sea', 'haze', 'weather', 'camera', 'finish', 'style', 'nodes', 'wires', 'save_to', 'change'] as const;
+export const TOP_KEYS = ['name', 'unit', 'parts', 'water', 'jelly', 'view', 'light', 'raytraced', 'picture', 'picture_size', 'times', 'seconds', 'fps', 'size', 'lights', 'sun', 'ambient', 'sky', 'backdrop', 'sea', 'haze', 'weather', 'camera', 'cameras', 'cuts', 'finish', 'style', 'nodes', 'wires', 'save_to', 'change'] as const;
 export const PART_KEYS = ['recipe', 'look', 'shading', 'edges', 'node', 'params', 'terrain', 'width', 'height', 'colors', 'parts', 'use', 'at', 'center', 'turn', 'size', 'spin', 'copies', 'path', 'springs', 'roll', 'rollAxis', 'on', 'floats', 'hide', 'wet', 'person'] as const;
 export const COPY_KEYS = ['list', 'scatter', 'area', 'gap', 'seed', 'vary', 'row', 'step', 'grid', 'ring', 'radius', 'steepest', 'lowest', 'highest', 'lean', 'sink'] as const;
 export const STAMP_KEYS = ['recipe', 'at', 'turn', 'use', 'blend'] as const;
 export const PATH_KEYS = ['points', 'ease', 'smooth', 'closed', 'mode', 'laps', 'wheelbase', 'friction', 'up', 'speed', 'push', 'start', 'end', 'poses', 'hold'] as const;
 export const LAMP_KEYS = ['kind', 'at', 'center', 'aim', 'color', 'brightness', 'reach', 'cone', 'size', 'width', 'height', 'flicker', 'shadows', 'in'] as const;
-export const CAMERA_KEYS = ['from', 'to', 'lens', 'move', 'follow', 'focus', 'blur'] as const;
+export const CAMERA_KEYS = ['from', 'to', 'lens', 'move', 'push', 'follow', 'focus', 'blur'] as const;
+export const MOVE_KEYS = ['points', 'from', 'to', 'ease'] as const;
+export const MAX_CAMERAS = 8;
 
 /** Old requests (name, parts of recipe + look, and the handful of options there were) are built the old way. */
 export function isPlain(input: SceneInput): boolean {
@@ -415,13 +432,36 @@ export function checkRequest(input: SceneInput): string[] {
     if (l?.aim !== undefined && !vec(l.aim)) errors.push(`lights.${name}.aim: must be [x, y, z]`);
     if (l?.kind !== undefined && !['point', 'spot', 'area'].includes(l.kind)) errors.push(`lights.${name}.kind: point, spot or area`);
   }
-  const c = input.camera;
-  if (c) {
-    unknown(c, CAMERA_KEYS, 'camera');
-    if (c.from !== undefined && !vec(c.from)) errors.push('camera.from: must be [x, y, z]');
-    if (c.to !== undefined && typeof c.to !== 'string' && !vec(c.to)) errors.push('camera.to: [x, y, z] or a part name');
-    if (c.move !== undefined && !(Array.isArray(c.move) && c.move.length && c.move.every((r) => vec(r)))) errors.push('camera.move: a list of [x, y, z]');
-    for (const [k, v] of [['to', c.to], ['follow', c.follow], ['focus', c.focus]] as const) if (typeof v === 'string' && !(v in (input.parts ?? {}))) errors.push(`camera.${k}: there is no top-level part "${v}".${didYouMean(v, Object.keys(input.parts ?? {}))}`);
+  const checkCamera = (c: CameraDef, here: string) => {
+    unknown(c, CAMERA_KEYS, here);
+    if (c.from !== undefined && !vec(c.from)) errors.push(`${here}.from: must be [x, y, z]`);
+    if (c.to !== undefined && typeof c.to !== 'string' && !vec(c.to)) errors.push(`${here}.to: [x, y, z] or a part name`);
+    const points = (m: unknown) => Array.isArray(m) && m.length > 0 && m.every((r) => vec(r));
+    if (isObj(c.move)) {
+      const m = c.move as MoveDef;
+      unknown(m, MOVE_KEYS, `${here}.move`);
+      if (m.points !== undefined && !points(m.points)) errors.push(`${here}.move.points: a list of [x, y, z]`);
+      for (const k of ['from', 'to'] as const) if (m[k] !== undefined && !(typeof m[k] === 'number' && m[k]! >= 0)) errors.push(`${here}.move.${k}: seconds, 0 or more`);
+      if (m.ease !== undefined && !EASES.includes(m.ease)) errors.push(`${here}.move.ease: ${EASES.join(', ')}`);
+    } else if (c.move !== undefined && !points(c.move)) errors.push(`${here}.move: a list of [x, y, z] or {points, from, to, ease}`);
+    if (c.push !== undefined && !Number.isFinite(c.push)) errors.push(`${here}.push: a number (toward the target, negative pulls back)`);
+    for (const [k, v] of [['to', c.to], ['follow', c.follow], ['focus', c.focus]] as const) if (typeof v === 'string' && !(v in (input.parts ?? {}))) errors.push(`${here}.${k}: there is no top-level part "${v}".${didYouMean(v, Object.keys(input.parts ?? {}))}`);
+  };
+  if (input.camera) checkCamera(input.camera, 'camera');
+  const shots = Object.entries(input.cameras ?? {});
+  if (input.cameras !== undefined) {
+    if (input.camera) errors.push('camera and cameras: give one of them');
+    if (!isObj(input.cameras) || !shots.length || shots.length > MAX_CAMERAS) errors.push(`cameras: {name: {from, to, lens, move, push, follow}}, 1 to ${MAX_CAMERAS}`);
+    for (const [name, c] of shots) {
+      checkCamera(c ?? {}, `cameras.${name}`);
+      if (c?.blur !== undefined || c?.focus !== undefined) errors.push(`cameras.${name}: focus and blur are for a single "camera"`);
+    }
+  }
+  if (input.cuts !== undefined) {
+    if (!input.cameras) errors.push('cuts: needs "cameras"');
+    const ok = Array.isArray(input.cuts) && input.cuts.length > 0 && input.cuts.every((r) => Array.isArray(r) && r.length === 2 && typeof r[0] === 'number' && r[0] >= 0 && typeof r[1] === 'string');
+    if (!ok) errors.push('cuts: [[seconds, camera name], ...]');
+    else for (const [, name] of input.cuts) if (!(name in (input.cameras ?? {}))) errors.push(`cuts: there is no camera "${name}".${didYouMean(name, Object.keys(input.cameras ?? {}))}`);
   }
   if (isObj(input.sky)) {
     unknown(input.sky, ['sky', 'brightness', 'turn', 'clouds', 'cover', 'wind'], 'sky');

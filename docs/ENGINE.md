@@ -216,6 +216,9 @@ also proves the WGSL is valid.
 - Proxy: during playback the engine may run at reduced resolution. Nodes need do nothing: sources
   decode smaller, `unit` shrinks, lengths follow.
 
+**Camera cuts.** A node whose picture jumps at known frames says so with `cutFrames` (Camera Cut). A node that mixes frames (motion blur,
+echo, frame blend, smear) asks `ctx.cutsUpstream(input)`, which walks the wires, and leaves frames of another shot out (`lib/shot-cuts.ts`).
+
 ## Audio and MIDI (stream domain)
 
 Audio nodes use the same `defineNode`, the same graph, categories `audio-source`, `audio-fx`,

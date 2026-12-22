@@ -343,8 +343,11 @@ async function makeFull(ctx: ToolCtx, input: SceneInput, opts: SceneOptions): Pr
     build = compile(ctx, graphToSpec({ ...rained.graph, edges: rained.graph.edges.filter((e) => !(e.to.port === 'things' && dry.has(e.from.node))) }, ctx.registry), MAX_SCENE_NODES);
   }
   if (!build.ok) return { ok: false, errors: build.errors };
-  const moving = b.rides.size > 0 || !!input.camera?.move;
-  const times = input.times?.length ? input.times.slice(0, 4) : moving ? [0, project.duration * 0.5, project.duration * 0.9] : [input.water || input.jelly ? 1.5 : 0];
+  const moving = b.rides.size > 0 || !!input.camera?.move || input.camera?.push !== undefined;
+  // with several cameras: the middle of each shot
+  const starts = input.cameras ? (input.cuts?.map((c) => c[0]).sort((x, y) => x - y) ?? Object.keys(input.cameras).map((_, i, all) => (i * project.duration) / all.length)) : [];
+  const middles = starts.slice(0, 4).map((s, i) => short((s + (starts[i + 1] ?? project.duration)) / 2));
+  const times = input.times?.length ? input.times.slice(0, 4) : middles.length ? middles.map(Number) : moving ? [0, project.duration * 0.5, project.duration * 0.9] : [input.water || input.jelly ? 1.5 : 0];
   // (parts that float on the sea are moved by it and left out)
   const lines = about;
   const scale = `1 scene unit = ${short(1 / stage.world.k)} of yours (longest framed side ${short(WORLD_FIT / stage.world.k)}).`;
