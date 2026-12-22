@@ -2949,6 +2949,9 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
     this.dropCold(); // the key space is gone with the cache
   }
 
+  /** Results dropped for room although the last evaluation used them: they are drawn again (the memory governor watches this). */
+  workingDrops = 0;
+
   /** Bytes of texture memory held by cached node results. */
   get cachedBytes(): number {
     return this.cacheBytes;
@@ -2995,7 +2998,9 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       for (const pass of [false, true]) {
         for (const entry of entries) {
           if (this.cacheBytes <= this.cacheBudget * 0.7 && this.cache.size < 3000) break;
-          if (this.cache.get(entry.key) === entry && (pass || !kept(entry))) drop(entry);
+          if (this.cache.get(entry.key) !== entry || (!pass && kept(entry))) continue;
+          if (!entry.tv && (entry.lastUsed >= working || kept(entry))) this.workingDrops++;
+          drop(entry);
         }
       }
     }
