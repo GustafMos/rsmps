@@ -278,15 +278,14 @@
 .rs-viewer__dock .rs-mdl__dock .rs-mdl__bar { flex-wrap: wrap; }
 .rs-mdl__rows { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .rs-mdl__dock[data-layout='dock'] .rs-mdl__rows { max-height: 150px; overflow-y: auto; scrollbar-width: thin; }
-/* one row, scrolling sideways: a very short viewer, and a phone */
-.rs-mdl__dock[data-layout='row'] .rs-mdl__rows { flex-direction: row; max-height: none; overflow-x: auto; scrollbar-width: thin; }
-.rs-viewer__dock .rs-mdl__dock[data-layout='row'] .rs-mdl__bar, .rs-viewer__dock .rs-mdl__dock[data-layout='row'] .rs-mdl__grp { flex: none; flex-wrap: nowrap; max-width: none; }
-.rs-viewer__dock .rs-mdl__dock[data-layout='phone'] .rs-mdl__grp { flex: none; flex-wrap: nowrap; }
-.rs-viewer__dock .rs-mdl__dock[data-layout='phone'] .rs-mdl__bar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-.rs-viewer__dock .rs-mdl__dock[data-layout='phone'] .rs-btn { height: 44px; min-width: 44px; padding: 0 var(--s-3); }
+/* a very short viewer: less room for the bars, the picture keeps the rest */
+.rs-mdl__dock[data-layout='short'] .rs-mdl__rows { max-height: 100px; overflow-y: auto; scrollbar-width: thin; }
+.rs-viewer__dock .rs-mdl__dock[data-layout='phone'] .rs-btn { height: 44px; min-width: 44px; padding: 0 var(--s-2); }
+/* short viewer: tighter buttons, so Full view and the tools make one line where they can */
+.rs-viewer__dock .rs-mdl__dock[data-layout='short'] .rs-btn { padding: 0 var(--s-1); }
+/* the picture keeps its size on a phone: the rows that do not fit are reached by scrolling up and down (the tools are first) */
+.rs-mdl__dock[data-layout='phone'] .rs-mdl__rows { max-height: 28vh; overflow-y: auto; scrollbar-width: thin; }
 .rs-viewer__dock .rs-mdl__back { height: auto; }
-/* on a phone what a tap picks comes first: the row is narrow and scrolls */
-.rs-mdl__dock[data-layout='phone'] .rs-mdl__top .rs-mdl__grp[aria-label='Pick'] { order: -1; }
 @media (pointer: coarse) {
   .rs-viewer__chip.rs-mdl__bar, html[data-look='float'] .rs-viewer__chip.rs-mdl__bar { border-radius: 24px; }
   .rs-viewer__dock .rs-mdl__dock .rs-btn { height: var(--touch, 44px); min-width: var(--touch, 44px); }
@@ -294,6 +293,7 @@
   .rs-mdl__back { height: calc(var(--touch, 44px) + 4px); }
   .rs-mdl__slider { min-height: calc(var(--touch, 44px) + 4px); }
   .rs-mdl__slider input[type='range'] { height: 32px; }
+  .rs-viewer__dock .rs-mdl__dock[data-layout='phone'] .rs-mdl__bar .rs-btn { padding: 0 var(--s-2); }
   .rs-mdl__actions select, .rs-mdl__actions input[type='number'] { height: var(--touch, 44px); }
 }
 

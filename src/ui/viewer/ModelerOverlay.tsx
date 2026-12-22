@@ -741,24 +741,24 @@ export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: 
   const layout = rect ? modelerLayout(phone, rect.ww, rect.wh) : null;
   const stop = { onPointerDown: (e: React.PointerEvent) => e.stopPropagation(), onDoubleClick: (e: React.MouseEvent) => e.stopPropagation() };
 
+  // in a small viewer the real answer is to enlarge, so there it is the one primary button (the slider's Done takes that over while it is up)
+  const docked = layout === 'dock' || layout === 'short' || layout === 'phone';
+  const fullOn = maximized === 'viewer';
   const fullBtn = !phone && rect?.full ? (
-    <button className={`rs-btn rs-btn--ghost${maximized === 'viewer' ? ' is-on' : ''}`} aria-pressed={maximized === 'viewer'} title="Give the picture the whole window while you shape. Press again to go back" onClick={toggleFull}>Full view</button>
+    <button className={`rs-btn ${docked && !fullOn && !sess ? 'rs-btn--primary' : 'rs-btn--ghost'}${fullOn ? ' is-on' : ''}`} aria-pressed={fullOn} title="Give the picture the whole window while you shape. Press again to go back" onClick={toggleFull}>Full view</button>
   ) : null;
 
-  const topBar = (
-    <div className="rs-mdl__bar rs-mdl__top rs-viewer__chip" data-nodrag {...stop}>
-      {layout === 'row' && fullBtn}
-      <div className="rs-mdl__grp" role="group" aria-label="What to work on">
-        <button className="rs-btn rs-btn--ghost is-on" aria-pressed title="Pick and change parts of the shape (Tab switches)">Edit shape</button>
-        <button className="rs-btn rs-btn--ghost" aria-pressed={false} title="Move, turn or resize the whole object (Tab switches)" onClick={() => setModelerMode(nodeId, 'object')}>Move whole object</button>
-      </div>
-      <span className="rs-giz__sep" />
-      <div className="rs-mdl__grp" role="group" aria-label="Pick">
-        {SEL_MODES.map((m) => (
-          <button key={m.id} className={`rs-btn rs-btn--ghost${m.id === selMode ? ' is-on' : ''}`} aria-pressed={m.id === selMode} title={m.title} onClick={() => changeSelMode(m.id)}>{m.label}</button>
-        ))}
-      </div>
-      {layout !== 'row' && fullBtn}
+  const modeGrp = (
+    <div className="rs-mdl__grp" role="group" aria-label="What to work on">
+      <button className="rs-btn rs-btn--ghost is-on" aria-pressed title="Pick and change parts of the shape (Tab switches)">Edit shape</button>
+      <button className="rs-btn rs-btn--ghost" aria-pressed={false} title="Move, turn or resize the whole object (Tab switches)" onClick={() => setModelerMode(nodeId, 'object')}>Move whole object</button>
+    </div>
+  );
+  const pickGrp = (
+    <div className="rs-mdl__grp" role="group" aria-label="Pick">
+      {SEL_MODES.map((m) => (
+        <button key={m.id} className={`rs-btn rs-btn--ghost${m.id === selMode ? ' is-on' : ''}`} aria-pressed={m.id === selMode} title={m.title} onClick={() => changeSelMode(m.id)}>{m.label}</button>
+      ))}
     </div>
   );
 
@@ -791,8 +791,8 @@ export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: 
     </div>
   );
 
-  const actions = (
-    <div className="rs-mdl__bar rs-mdl__actions rs-viewer__chip" data-nodrag {...stop}>
+  const tools = (
+    <>
       <button className={`rs-btn rs-btn--ghost${tool === 'move' ? ' is-on' : ''}`} aria-pressed={tool === 'move'} disabled={!verts.length} title="Drag on the picture to move what you picked (G on a keyboard)" onClick={() => { endSession(); setTool(tool === 'move' ? 'none' : 'move'); }}>Move</button>
       {tool === 'move' && (
         <div className="rs-mdl__grp" role="group" aria-label="Lock to an axis">
@@ -803,25 +803,28 @@ export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: 
           ))}
         </div>
       )}
-<button className="rs-btn rs-btn--ghost" disabled={!hasFaces} title="Pull the picked faces out into a new part (E on a keyboard)" onClick={() => beginExtrude(DEFAULT_PULL)}>Extrude</button>
+      <button className="rs-btn rs-btn--ghost" disabled={!hasFaces} title="Pull the picked faces out into a new part (E on a keyboard)" onClick={() => beginExtrude(DEFAULT_PULL)}>Extrude</button>
       <button className="rs-btn rs-btn--ghost" disabled={!hasFaces} title="Make a smaller face inside each picked face (I on a keyboard)" onClick={() => beginInset(DEFAULT_INSET)}>Inset</button>
       <button className="rs-btn rs-btn--ghost" disabled={!hasFaces} title="Cut each picked face into 4 smaller ones" onClick={cut}>Cut into 4</button>
       <button className="rs-btn rs-btn--ghost" disabled={!anySel} title="Remove what you picked (Delete or X on a keyboard)" onClick={remove}>Delete</button>
-      <span className="rs-giz__sep" />
+    </>
+  );
+  const whole = (
+    <>
       <button className="rs-btn rs-btn--ghost" disabled={!faceCount} title="Pick everything, or nothing when everything is picked (A on a keyboard)" onClick={toggleAll}>{allSelected ? 'Select none' : 'Select all'}</button>
       <button className="rs-btn rs-btn--ghost" title="Throw away your changes and begin again from the shape chosen under Start from" onClick={startOver}>Start over</button>
-    </div>
+    </>
   );
 
   const options = (
     <div className="rs-mdl__bar rs-mdl__actions rs-mdl__opts rs-viewer__chip" data-nodrag {...stop}>
+      <button className={`rs-btn rs-btn--ghost${soft ? ' is-on' : ''}`} aria-pressed={soft} title="Nearby points follow what you move, fading with distance (O on a keyboard)" onClick={() => setSoft(!soft)}>Proportional</button>
       <label className="rs-mdl__pick" title={ORIENTATIONS.find((o) => o.value === orient)!.title}>
         <span>Orientation</span>
         <select aria-label="Orientation" value={orient} onChange={(e) => setOrient(e.target.value as Orientation)}>
           {ORIENTATIONS.map((o) => <option key={o.value} value={o.value} title={o.title}>{o.label}</option>)}
         </select>
       </label>
-      <button className={`rs-btn rs-btn--ghost${soft ? ' is-on' : ''}`} aria-pressed={soft} title="Nearby points follow what you move, fading with distance (O on a keyboard)" onClick={() => setSoft(!soft)}>Proportional</button>
       {soft && (
         <div className="rs-mdl__grp" role="group" aria-label="Proportional editing">
           <label className="rs-mdl__pick" title="How far it reaches. While dragging: mouse wheel or two-finger pinch.">
@@ -836,29 +839,35 @@ export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: 
     </div>
   );
 
-  // over the picture while the viewer is large; else in the bar under it (always on a phone), so no button can stick out or cover the shape
+  const bar = (cls: string, children: React.ReactNode) => (
+    <div className={`rs-mdl__bar ${cls} rs-viewer__chip`} data-nodrag {...stop}>{children}</div>
+  );
+
+  // over the picture while the viewer is large; else in the bar under it (always on a phone), so no button can stick out or cover the shape.
+  // Docked, the rows wrap and are ordered by how much they are needed: the tools, what a tap picks, the options, the rest.
   const ui =
     layout === null || layout === 'none' ? null : layout === 'over' ? (
       <>
         <div className="rs-mdl__head">
-          {topBar}
+          {bar('rs-mdl__top', <>{modeGrp}<span className="rs-giz__sep" />{pickGrp}{fullBtn}</>)}
           {status}
         </div>
         <div className="rs-mdl__foot">
           {slider}
           {options}
-          {actions}
+          {bar('rs-mdl__actions', <>{tools}<span className="rs-giz__sep" />{whole}</>)}
         </div>
       </>
     ) : dock ? (
       createPortal(
         <div className="rs-mdl__dock" data-layout={layout} data-nodrag {...stop}>
-          {(layout !== 'row' || keyInfo) && status}
+          {(layout !== 'short' || keyInfo) && status}
           {slider}
-          <div className="rs-mdl__rows" onWheel={(e) => { if (layout === 'row') e.currentTarget.scrollLeft += e.deltaY; }}>
-            {topBar}
-            {actions}
+          <div className="rs-mdl__rows">
+            {bar('rs-mdl__actions', <>{fullBtn}{tools}</>)}
+            {bar('rs-mdl__top', pickGrp)}
             {options}
+            {bar('rs-mdl__actions', <>{modeGrp}{whole}</>)}
           </div>
         </div>,
         dock,
