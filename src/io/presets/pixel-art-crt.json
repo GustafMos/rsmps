@@ -60,7 +60,8 @@
       "x": 780,
       "y": 0,
       "params": {
-        "preset": "arcade"
+        "preset": "arcade",
+        "motion": 0.5
       }
     },
     {

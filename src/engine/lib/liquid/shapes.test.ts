@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import liquid3d from '../../nodes/elements/liquid-3d.node';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { testGpu } from '../../testing';
@@ -76,13 +77,18 @@ const under = (p: Float32Array, r: number) => {
 };
 
 describe('liquid on real shapes', () => {
-  it('a box-shaped mesh keeps the box collider; a torus gets a shape; many parts fall back to boxes', () => {
+  it('a box-shaped mesh keeps the box collider; a torus gets a shape; past 32 parts the smallest keep boxes', () => {
     const c = collidersFromModels([cube]);
     expect([c.boxes.length, c.shapes]).toEqual([1, undefined]);
     const t = collidersFromModels([torus(0.45, 0.15)]);
     expect([t.boxes.length, t.shapes?.length]).toEqual([0, 1]);
-    const many = collidersFromModels(Array.from({ length: 10 }, () => torus(0.45, 0.15)));
-    expect([many.boxes.length, many.shapes?.length]).toEqual([2, 8]);
+    const twenty = collidersFromModels(Array.from({ length: 20 }, () => torus(0.45, 0.15)));
+    expect([twenty.boxes.length, twenty.shapes?.length]).toEqual([0, 20]);
+    expect(Math.max(...twenty.shapes![0].field.dims)).toBeLessThan(64);
+    // 3 small ones among 32 big ones: the big ones get the shape
+    const many = collidersFromModels([torus(0.1, 0.03), ...Array.from({ length: 32 }, () => torus(0.45, 0.15)), torus(0.1, 0.03), torus(0.1, 0.03)]);
+    expect([many.boxes.length, many.shapes?.length]).toEqual([3, 32]);
+    expect(many.boxes.every((x) => x.half[0] < 0.2)).toBe(true);
     expect(t.sig).not.toBe(c.sig);
     const boxes = collidersFromModels([torus(0.45, 0.15)], false); // Shape of things: Boxes (and liquids saved before it)
     expect([boxes.boxes.length, boxes.shapes]).toEqual([1, undefined]);
@@ -95,6 +101,50 @@ describe('liquid on real shapes', () => {
     expect(under(p, 0.32).hole).toBeGreaterThan(0.5);
     const boxed = cpu(SPEC, 30, { boxes: [{ c: [0, 0, 0], ax: [1, 0, 0], ay: [0, 1, 0], az: [0, 0, 1], half: [0.6, 0.15, 0.6] }], caps: [], sig: 'b', ignored: 0 }).snapshot();
     expect(under(boxed, 0.32).hole).toBeLessThan(0.05);
+  });
+
+  it('a stretched torus gets its shape, and water falls through its hole', () => {
+    const t = torus(0.45, 0.15);
+    t.parts[0].matrix = [1.4, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0.8, 0, 0, 0, 0, 1];
+    const set = collidersFromModels([t]);
+    expect([set.boxes.length, set.shapes?.length, set.shapes![0].size]).toEqual([0, 1, 1]);
+    expect(set.shapes![0].field.dims[0]).toBeGreaterThan(set.shapes![0].field.dims[2] * 1.4);
+    expect(under(cpu({ ...SPEC, volume: 0.05 }, 45, set).snapshot(), 0.3).hole).toBeGreaterThan(0.5);
+  });
+
+  it('a live mesh gets a coarse field of its present shape; a run of many frames re-uses the card memory', async () => {
+    const at = (f: number): ColliderSet => {
+      const t = torus(0.45, 0.15 + 0.0004 * f);
+      t.parts[0].mesh.liveKey = 'live';
+      return collidersFromModels([t]);
+    };
+    const set = at(0);
+    expect(set.shapes).toHaveLength(1);
+    expect(Math.max(...set.shapes![0].field.dims)).toBeLessThanOrEqual(40);
+    expect(at(1).shapes![0].field.key).not.toBe(set.shapes![0].field.key);
+    expect(under(cpu(SPEC, 45, set).snapshot(), 0.3).hole).toBeGreaterThan(0.5);
+    const run = new LiquidGpuRun({ ...SPEC, device: 'gpu' }, gpu);
+    const g = await run.get(150, { get: at });
+    expect(under(g, 0.4).hole).toBeGreaterThan(0.4);
+    // 150 fields of about 25,000 floats came and went; room for only a few was ever taken
+    expect(run.live.fieldRoom).toBeLessThan(5 * set.shapes![0].field.data.length);
+    run.dispose();
+  }, 100_000);
+
+  it('a coarse live sheet still stops water', () => {
+    const n = 8;
+    const p: number[] = [], ix: number[] = [];
+    for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) p.push((i / n) * 2 - 1, 0.013 * Math.sin(i), (j / n) * 2 - 1);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const a = j * (n + 1) + i;
+      ix.push(a, a + 1, a + n + 2, a, a + n + 2, a + n + 1);
+    }
+    const sheet = modelOf(p, ix);
+    sheet.parts[0].mesh.liveKey = 'sheet';
+    const set = collidersFromModels([sheet]);
+    expect(set.shapes![0].field.open).toBe(true);
+    const w = cpu({ ...SPEC, volume: 0.05 }, 45, set);
+    for (let i = 0; i < w.na; i++) if (Math.abs(w.x[i]) < 0.6 && Math.abs(w.z[i]) < 0.6) expect(w.y[i]).toBeGreaterThan(-0.05);
   });
 
   it('water does not pass through a thin plate', () => {
@@ -129,11 +179,11 @@ describe('rain', () => {
 
   it('is deterministic, still raining at the end, and takes the oldest particle again', async () => {
     const run = new LiquidRun(RAIN);
-    const last = await run.get(120);
-    const again = await new LiquidRun(RAIN).get(120);
+    const last = await run.get(170);
+    const again = await new LiquidRun(RAIN).get(170);
     expect(Array.from(again)).toEqual(Array.from(last));
     expect(last.length).toBe(300 * 3);
-    // 4 s of 2.5 s lives: the ring has gone round, and some drops are high up and new
+    // drops that fell away come again: it is still raining, and some are high up and new, and some drops are high up and new
     let high = 0;
     let maxX = -9, minX = 9;
     for (let i = 0; i < last.length; i += 3) {
@@ -171,11 +221,12 @@ describe('small fast drops', () => {
     for (let f = 0; f < 20; f++) w.step();
     expect(w.na).toBe(Math.min(w.cap, rainBorn(RAIN, w.cap, 20)));
     const cur = Float32Array.from([0, 1, 0, 1, 0, 0]);
-    const args = { cur, prev: Float32Array.from([0, 1.1, 0, 1, 0, 0]), spacing: 0.016, frameSeconds: 1 / 30, bornBefore: 2, born: 2, cap: 100, birthSpeed: 3, lowest: -1 };
+    const args = { cur, prev: Float32Array.from([0, 1.1, 0, 1, 0, 0]), spacing: 0.016, frameSeconds: 1 / 30, bornBefore: 2, born: 2, cap: 100, birth: [0, -3, 0] as const, lowest: -1 };
     const out = rainStreaks(args);
-    // the first falls at 3 units a second (4 more positions above it), the second rests
-    expect(out.length).toBe(6 * 3);
-    expect(out[4]).toBeGreaterThan(1);
+    // the first falls at 3 units a second: a streak from it upwards (1/40 s long), not part of the surface; the second rests
+    expect(Array.from(out.drops)).toEqual([1, 0, 0]);
+    expect(out.streaks.length).toBe(6);
+    expect(out.streaks[4] - out.streaks[1]).toBeCloseTo(3 / 40, 6);
   });
 
   it('do not pass through a thin plate', () => {
@@ -200,5 +251,74 @@ describe('small fast drops', () => {
         expect(Math.hypot(p[0] - 0.45, p[1])).toBeGreaterThan(0.014);
         if (off === 0) expect(p[1]).toBeGreaterThan(0);
       }
+  });
+});
+
+describe('slanted rain', () => {
+  const RAIN: LiquidSpec = { ...SPEC, count: 1500, start: 'rain', volume: 0, height: 2, boxW: 1.4, boxD: 1.4 };
+  /** A thin upright plate facing the viewer (in the x y plane), y -1 .. 0.4. */
+  const plate = modelOf(
+    [-0.6, -1, -0.02, 0.6, -1, -0.02, 0.6, 0.4, -0.02, -0.6, 0.4, -0.02, -0.6, -1, 0.02, 0.6, -1, 0.02, 0.6, 0.4, 0.02, -0.6, 0.4, 0.02],
+    [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 2, 3, 7, 2, 7, 6, 1, 2, 6, 1, 6, 5, 0, 4, 7, 0, 7, 3],
+  );
+  const onFace = (w: LiquidWorld) => Array.from({ length: w.na }, (_, i) => i).filter((i) => w.z[i] < -0.02 && w.z[i] > -0.08 && Math.abs(w.x[i]) < 0.55 && w.y[i] > -0.9 && w.y[i] < 0.35);
+
+  it('keeps its lean while it falls', () => {
+    const w = new LiquidWorld({ ...RAIN, slant: 30, slantDir: 90 });
+    for (let f = 0; f < 20; f++) w.step();
+    const v = w.velocities();
+    let n = 0;
+    for (let i = 0; i < w.na; i++) {
+      if (v[i * 3 + 1] > -3) continue;
+      n++;
+      expect(Math.abs(Math.atan2(v[i * 3], -v[i * 3 + 1]) * (180 / Math.PI) - 30)).toBeLessThan(3);
+    }
+    expect(n).toBeGreaterThan(100);
+  });
+
+  it('beads on an upright plate and runs down it slowly', () => {
+    const set = collidersFromModels([plate]);
+    const w = new LiquidWorld({ ...RAIN, slant: 25 });
+    for (let f = 0; f < 60; f++) w.step(set, set);
+    const before = onFace(w);
+    expect(before.length).toBeGreaterThan(30);
+    const y = before.map((i) => w.y[i]);
+    for (let f = 0; f < 15; f++) w.step(set, set);
+    const moved = before.map((i, k) => (y[k] - w.y[i]) / 0.5).filter((s) => s > -0.5 && s < 1).sort((a, b) => a - b);
+    const mid = moved[Math.floor(moved.length / 2)];
+    expect(mid).toBeGreaterThan(0.05);
+    expect(mid).toBeLessThan(0.5);
+  }, 60_000);
+
+  it('the graphics card does the same, and replays it', async () => {
+    const set = collidersFromModels([plate]);
+    const spec: LiquidSpec = { ...RAIN, slant: 25 };
+    const run = new LiquidGpuRun({ ...spec, device: 'gpu' }, gpu);
+    const g = await run.get(75, feedOf(set));
+    const c = cpu(spec, 75, set);
+    const face = (p: Float32Array) => {
+      let n = 0;
+      for (let i = 0; i < p.length; i += 3) if (p[i + 2] < -0.02 && p[i + 2] > -0.08 && Math.abs(p[i]) < 0.55 && p[i + 1] > -0.9 && p[i + 1] < 0.35) n++;
+      return n;
+    };
+    expect(face(g) / face(c.snapshot())).toBeGreaterThan(0.6);
+    expect(face(g) / face(c.snapshot())).toBeLessThan(1.6);
+    await run.get(10, feedOf(set));
+    expect(Array.from(await run.get(75, feedOf(set)))).toEqual(Array.from(g));
+    run.dispose();
+  }, 100_000);
+});
+
+describe('the other Starts', () => {
+  // rain has its own rules (streaks, wind, running down): none of them may change a pour, a blob or a dam break
+  it('give the same particles as before, to the byte', () => {
+    const sha = (p: Float32Array) => createHash('sha1').update(Buffer.from(p.buffer, p.byteOffset, p.byteLength)).digest('hex').slice(0, 12);
+    const spec: LiquidSpec = { count: 600, start: 'pour', volume: 1, pour: [0, 0], height: 1.6, container: 'box', boxW: 2, boxD: 2, floor: -1, gravity: 9.81, viscosity: 0.02, cohesion: 0.1, fps: 30 };
+    const got = (['pour', 'drop', 'dam'] as const).map((start) => {
+      const w = new LiquidWorld({ ...spec, start });
+      for (let f = 0; f < 30; f++) w.step();
+      return sha(w.snapshot());
+    });
+    expect(got).toEqual(['a49d92b637fb', 'cd11ca15b6b4', '6e09893744cf']);
   });
 });

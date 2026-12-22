@@ -9,7 +9,7 @@ Draws a sky full of clouds, as a picture. The clouds drift in the wind and slowl
 1. Add Clouds: a blue sky with puffy clouds shows straight away. There is nothing to wire. Pick a Look (Puffy, Wispy streaks, Overcast, Storm, Sunset): it sets the colours and how thick the clouds are.
 2. Cover = how much of the sky is cloud. Softness = hard-edged or fluffy. Change the Seed for a different sky.
 3. Wind moves the clouds (0 = a still picture) and Wind direction sets which way. With Loop on the drift repeats cleanly.
-4. Background: Sky gradient, See-through (clouds only, to put over another picture) or Plain colour. For pixel art, turn on Advanced settings and set Bands to 3 or 4 to make flat steps of light.
+4. Background: Sky gradient, See-through or Plain colour. Behind a 3D Scene: wire the Camera into Camera to see the sky that camera sees, and wire Sky picture 360 into a Sky (Your own picture) so it lights the scene too.
 
 ## In more detail
 
@@ -32,16 +32,22 @@ A sky with clouds, made for you: puffy, wispy, overcast, stormy or sunset. It lo
 - **Plain color** _(advanced)_: A color, starting at #3373db.
 - **Cloud size** _(advanced)_: 1 = the look's own. Higher = bigger clouds, fewer of them on screen. Starts at 1. Goes from 0.25 to 4.
 - **Bands** _(advanced)_: 0 = smooth shading. 3 or 4 = the light on the clouds (and the sky) is cut into that many flat steps, for pixel art. Starts at 0. Goes from 0 to 8, whole numbers only.
+- **Sun direction** _(advanced)_: With a Camera wired, and in the 360 picture: where the sun stands, like Light azimuth of a 3D Scene. Starts at -35 degrees. Goes from -180 to 180.
+- **Sun height** _(advanced)_: With a Camera wired, and in the 360 picture: low = the sun near the horizon. Starts at 30 degrees. Goes from -10 to 90.
+- **Turn** _(advanced)_: With a Camera wired, and in the 360 picture: turns the clouds around you. Starts at 0 degrees. Goes from -180 to 180.
+- **Brightness** _(advanced)_: With a Camera wired, and in the 360 picture. Starts at 1. Goes from 0 to 3.
 - **Perspective** _(advanced)_: 0 = looking straight at a flat layer of clouds. 1 = looking up at a sky: the clouds get smaller and fade toward the horizon at the bottom. Starts at 0. Goes from 0 to 1.
 
 ## Wires in
 
 - [Size from](../wires/image.md) _(optional)_: A picture (one frame of a picture or video).
+- [Camera](../wires/camera.md) _(optional)_: A 3D camera: the point of view, field of view and what it carries with it.
 
 ## Wires out
 
 - [Image](../wires/image.md): A picture (one frame of a picture or video).
 - [Cloud mask](../wires/mask.md): A black and white picture that says where an effect applies (white = yes).
+- [Sky picture 360](../wires/image.md): A picture (one frame of a picture or video).
 
 ## Connect next
 

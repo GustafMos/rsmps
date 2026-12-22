@@ -9,7 +9,7 @@
 .rs-layer__btns { display: none; gap: 1px; }
 .rs-layer:hover .rs-layer__btns { display: flex; }
 .rs-layer__btns button { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; background: var(--bg-4); border: 0; color: var(--text-dim); border-radius: var(--r); }
-.rs-layer__btns button:hover:not(:disabled) { background: var(--accent); color: #fff; }
+.rs-layer__btns button:hover:not(:disabled) { background: var(--accent); color: var(--accent-text); }
 .rs-layer__btns button:disabled { opacity: 0.3; }
 .rs-layer__hint { font-size: var(--fs-xs); color: var(--text-faint); }
 .rs-flip { transform: rotate(180deg); }

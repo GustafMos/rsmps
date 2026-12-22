@@ -26,6 +26,7 @@ export const LOOKS: Record<string, Params> = {
   matte: { model: 'matte', baseColor: '#e8e8e8' },
   clay: { model: 'clay', baseColor: '#b8734f' },
   wax: { model: 'soft', baseColor: '#ecd7a4', softGlow: '#ffb45a', softness: 0.7 },
+  'warm light': { model: 'emissive', baseColor: '#ffd9a0', emissionColor: '#ffd9a0', emissionStrength: 1.6 },
 };
 
 export const COLORS: Record<string, string> = {
@@ -46,12 +47,16 @@ export const COLORS: Record<string, string> = {
 /** "<colour> <kind>" words: the kind takes these settings and the colour. */
 export const COLOR_KINDS = ['plastic', 'metal', 'matte', 'glass'] as const;
 
-export const lookWords = (): string => `a material preset name (list_presets: oak, brick, grip tape...), ${Object.keys(LOOKS).join(', ')}, or "<colour> ${COLOR_KINDS.join('|')}" with colour one of ${Object.keys(COLORS).join(', ')}`;
+/** "glowing <colour>" and "neon <colour>": the colour is also its own light. */
+const GLOWS: Record<string, number> = { glowing: 1.2, neon: 2.6 };
+
+export const lookWords = (): string => `a material preset name (list_presets: oak, brick, grip tape...), ${Object.keys(LOOKS).join(', ')}, "glowing|neon <colour>", or "<colour> ${COLOR_KINDS.join('|')}" with colour one of ${Object.keys(COLORS).join(', ')}`;
 
 function fromWord(word: string): Params | null {
   const w = word.toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
   if (Object.prototype.hasOwnProperty.call(LOOKS, w)) return { ...LOOKS[w] };
   const [colour, kind, ...rest] = w.split(' ');
+  if (!rest.length && Object.prototype.hasOwnProperty.call(GLOWS, colour) && Object.prototype.hasOwnProperty.call(COLORS, kind)) return { model: 'emissive', baseColor: COLORS[kind], emissionColor: COLORS[kind], emissionStrength: GLOWS[colour] };
   if (!rest.length && Object.prototype.hasOwnProperty.call(COLORS, colour) && (COLOR_KINDS as readonly string[]).includes(kind)) return { ...LOOKS[kind], baseColor: COLORS[colour] };
   return null;
 }

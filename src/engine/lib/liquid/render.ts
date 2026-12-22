@@ -70,15 +70,7 @@ const PI = 3.14159265358979;
 const TAU = 6.28318530717959;
 `;
 
-const RASTER_WGSL = /* wgsl */ `${FRAME_WGSL_STRUCT}
-@group(0) @binding(1) var<storage, read> P: array<vec4f>;
-${RAY_WGSL}
-
-struct VOut {
-  @builtin(position) pos: vec4f,
-  @location(0) @interpolate(flat) c: vec3f,
-};
-
+const PROJECT_WGSL = /* wgsl */ `
 // the particle's centre and radius in normalised device coordinates (the inverse of makeRay), x = -2 when it is not visible
 fn projectSphere(c: vec3f, R: f32, ndc: ptr<function, vec2f>, rn: ptr<function, vec2f>) -> bool {
   let v = c - u.camPos;
@@ -128,6 +120,18 @@ fn projectSphere(c: vec3f, R: f32, ndc: ptr<function, vec2f>, rn: ptr<function, 
   return true;
 }
 
+`;
+
+const RASTER_WGSL = /* wgsl */ `${FRAME_WGSL_STRUCT}
+@group(0) @binding(1) var<storage, read> P: array<vec4f>;
+${RAY_WGSL}
+
+struct VOut {
+  @builtin(position) pos: vec4f,
+  @location(0) @interpolate(flat) c: vec3f,
+};
+
+${PROJECT_WGSL}
 @vertex
 fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VOut {
   var corners = array<vec2f, 6>(vec2f(-1.0, -1.0), vec2f(1.0, -1.0), vec2f(1.0, 1.0), vec2f(-1.0, -1.0), vec2f(1.0, 1.0), vec2f(-1.0, 1.0));
@@ -418,6 +422,166 @@ export interface LiquidDraw {
    * and the depth output (always made) is the nearer of the scene and the liquid.
    */
   scene?: { image: ImageValue; depth: ImageValue };
+  /** Rain's falling drops, drawn over the surface (and hidden behind what is nearer in `scene`); they leave no depth. */
+  streaks?: { data: Float32Array; width: number };
+}
+
+/* ---- streaks: rain's falling drops ------------------------------------------------------------------------------------------ */
+
+/** Peak opacity of a streak (at its head), and the thinnest it is drawn (pixels): thinner ones fade instead. */
+const STREAK_ALPHA = 0.55;
+const STREAK_MIN_PX = 1.2;
+
+/** A camera-facing ribbon from each streak's tail (clear) to its head, premultiplied over the picture. */
+const STREAK_WGSL = /* wgsl */ `${FRAME_WGSL_STRUCT}
+struct S { peak: f32, minPx: f32, hide: f32, bias: f32, skyLod: f32, skyOn: f32, a: f32, b: f32 };
+@group(0) @binding(1) var<storage, read> P: array<vec4f>;
+@group(0) @binding(2) var<uniform> s: S;
+@group(0) @binding(3) var D: texture_2d<f32>;
+@group(0) @binding(4) var sky: texture_2d<f32>;
+@group(0) @binding(5) var smp: sampler;
+${PROJECT_WGSL}
+struct VOut {
+  @builtin(position) pos: vec4f,
+  @location(0) along: f32,
+  @location(1) across: f32,
+  @location(2) dist: f32,
+  @location(3) @interpolate(flat) half: f32,
+  @location(4) @interpolate(flat) fade: f32,
+};
+fn distOf(p: vec3f) -> f32 {
+  if (i32(u.proj) == 0) { return dot(p - u.camPos, u.camFwd); }
+  return length(p - u.camPos);
+}
+fn toPx(ndc: vec2f) -> vec2f { return (ndc * vec2f(0.5, -0.5) + 0.5) * u.size; }
+@vertex
+fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VOut {
+  var corners = array<vec2f, 6>(vec2f(0.0, -1.0), vec2f(1.0, -1.0), vec2f(1.0, 1.0), vec2f(0.0, -1.0), vec2f(1.0, 1.0), vec2f(0.0, 1.0));
+  var o: VOut;
+  o.pos = vec4f(2.0, 2.0, 2.0, 1.0);
+  let head = P[ii * 2u].xyz;
+  let tail = P[ii * 2u + 1u].xyz;
+  var nh = vec2f(0.0);
+  var rh = vec2f(0.0);
+  var nt = vec2f(0.0);
+  var rt = vec2f(0.0);
+  if (!projectSphere(head, u.radius, &nh, &rh) || !projectSphere(tail, u.radius, &nt, &rt)) { return o; }
+  let ph = toPx(nh);
+  let pt = toPx(nt);
+  let len = length(ph - pt);
+  // (a streak across the seam of a panorama)
+  if (len > 0.5 * max(u.size.x, u.size.y)) { return o; }
+  var dir = vec2f(0.0, 1.0);
+  if (len > 1e-4) { dir = (ph - pt) / len; }
+  let nrm = vec2f(-dir.y, dir.x);
+  let wide = rh.x * u.size.x;
+  let drawn = max(wide, s.minPx);
+  let half = 0.5 * drawn;
+  let c = corners[vi];
+  let across = c.y * (half + 0.75);
+  let px = mix(pt, ph, c.x) + dir * (c.x * 2.0 - 1.0) * 0.5 + nrm * across;
+  o.pos = vec4f(px / u.size * vec2f(2.0, -2.0) + vec2f(-1.0, 1.0), 0.5, 1.0);
+  o.along = c.x;
+  o.across = across;
+  o.dist = mix(distOf(tail), distOf(head), c.x);
+  o.half = half;
+  o.fade = clamp(wide / s.minPx, 0.75, 1.0);
+  return o;
+}
+@fragment
+fn fs(in: VOut) -> @location(0) vec4f {
+  if (s.hide > 0.5) {
+    let d = textureLoad(D, vec2i(in.pos.xy), 0);
+    if (d.a > 0.5 && in.dist > d.r + s.bias) { discard; }
+  }
+  // a bright pale version of the sky: seen on dark and on mid grey
+  var col = vec3f(0.86, 0.91, 0.98);
+  if (s.skyOn > 0.5) {
+    let x = max(textureSampleLevel(sky, smp, vec2f(0.25, 0.42), s.skyLod).rgb, vec3f(0.0));
+    col = mix(x / (x + 0.6), vec3f(1.0), 0.65);
+  }
+  let edge = 1.0 - smoothstep(in.half - 0.6, in.half + 0.6, abs(in.across));
+  let a = s.peak * in.fade * edge * pow(clamp(in.along, 0.0, 1.0), 0.7);
+  return vec4f(col * a, a);
+}
+`;
+
+const streakPipes = new WeakMap<GPUDevice, Map<GPUTextureFormat, GPURenderPipeline>>();
+function streakPipe(device: GPUDevice, format: GPUTextureFormat): GPURenderPipeline {
+  let by = streakPipes.get(device);
+  if (!by) streakPipes.set(device, (by = new Map()));
+  let p = by.get(format);
+  if (!p) {
+    const module = device.createShaderModule({ label: 'liquid-3d streaks', code: STREAK_WGSL });
+    const over: GPUBlendComponent = { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' };
+    p = device.createRenderPipeline({
+      label: 'liquid-3d streaks',
+      layout: 'auto',
+      vertex: { module, entryPoint: 'vs' },
+      fragment: { module, entryPoint: 'fs', targets: [{ format, blend: { color: over, alpha: over } }] },
+      primitive: { topology: 'triangle-list', cullMode: 'none' },
+    });
+    by.set(format, p);
+  }
+  return p;
+}
+
+export interface StreakDraw {
+  image: ImageValue;
+  /** Distance picture (rgba16float, r = distance, a = 1 on a hit): streaks farther than it are hidden. */
+  depth?: ImageValue | null;
+  camera: CameraValue;
+  size: { width: number; height: number; unit: number };
+  streaks: { data: Float32Array; width: number };
+  offset?: [number, number, number];
+  sky?: SkyValue | null;
+}
+
+/** `image` with the streaks over it, as a new picture (`image` is left as it is); `image` itself when there are none. */
+export function drawStreaks(gpu: NodeGpu, o: StreakDraw): ImageValue {
+  const n = Math.floor(o.streaks.data.length / 6);
+  if (!n) return o.image;
+  const device = gpu.device;
+  const { width: W, height: H } = o.size;
+  const format = o.image.texture.format;
+  const out = gpu.pass({ label: 'liquid-3d streaks under', size: o.size, format: format as 'rgba8unorm', textures: { S: o.image }, wgsl: 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return textureLoad(S, vec2i(px), 0); }' });
+  const off = o.offset ?? [0, 0, 0];
+  const points = new Float32Array(n * 8);
+  for (let i = 0; i < n * 2; i++) for (let c = 0; c < 3; c++) points[i * 4 + c] = o.streaks.data[i * 3 + c] + off[c];
+  const cu = cameraUniforms(o.camera, W, H) as Record<string, number | number[]>;
+  const f = new Float32Array(FRAME_BYTES / 4);
+  const v = (k: string) => cu[k] as number[];
+  f.set([...v('camPos'), cu.proj as number, ...v('camRight'), cu.fovTan as number, ...v('camUp'), cu.fovRad as number, ...v('camFwd'), cu.orthoHalf as number, ...v('shift'), W, H, o.streaks.width / 2]);
+  const fbuf = gpu.scratch(FRAME_BYTES, GPUBufferUsage.UNIFORM, 'liquid-3d streak frame');
+  const pbuf = gpu.scratch(points.byteLength, GPUBufferUsage.STORAGE, 'liquid-3d streak points');
+  const sbuf = gpu.scratch(32, GPUBufferUsage.UNIFORM, 'liquid-3d streak settings');
+  const none = gpu.scratchTexture({ width: 1, height: 1, format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING, label: 'liquid streak none' });
+  device.queue.writeBuffer(fbuf, 0, f);
+  device.queue.writeBuffer(pbuf, 0, points);
+  device.queue.writeBuffer(sbuf, 0, new Float32Array([STREAK_ALPHA, STREAK_MIN_PX, o.depth ? 1 : 0, 0.01 + o.streaks.width, o.sky ? Math.max(0, o.sky.mips - 1) : 0, o.sky ? 1 : 0, 0, 0]));
+  const pipe = streakPipe(device, format);
+  const enc = device.createCommandEncoder({ label: 'liquid-3d streaks' });
+  const pass = enc.beginRenderPass({ colorAttachments: [{ view: gpu.view(out.texture), loadOp: 'load', storeOp: 'store' }] });
+  pass.setPipeline(pipe);
+  pass.setBindGroup(0, device.createBindGroup({
+    layout: pipe.getBindGroupLayout(0),
+    entries: [
+      { binding: 0, resource: { buffer: fbuf, size: FRAME_BYTES } },
+      { binding: 1, resource: { buffer: pbuf, size: points.byteLength } },
+      { binding: 2, resource: { buffer: sbuf, size: 32 } },
+      { binding: 3, resource: gpu.view(o.depth ? o.depth.texture : none) },
+      { binding: 4, resource: o.sky ? o.sky.texture.createView() : gpu.view(none) },
+      { binding: 5, resource: device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat' }) },
+    ],
+  }));
+  pass.draw(6, n);
+  pass.end();
+  device.queue.submit([enc.finish()]);
+  gpu.releaseScratch(fbuf);
+  gpu.releaseScratch(pbuf);
+  gpu.releaseScratch(sbuf);
+  gpu.releaseScratchTexture(none);
+  return out;
 }
 
 /** Render the liquid; returns the image (premultiplied, transparent background) and optionally the depth. */
@@ -670,7 +834,7 @@ ${
 }`
     : `fn fx(uv: vec2f, px: vec2f) -> vec4f { return liquidFx(uv, px); }`
 }`;
-  const image = gpu.pass({
+  let image = gpu.pass({
     label: 'liquid-3d shade',
     size: out,
     textures,
@@ -714,5 +878,10 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   gpu.recycle(nImg);
   gpu.recycle(tImg);
   gpu.recycle(thick);
+  if (o.streaks) {
+    const streaked = drawStreaks(gpu, { image, depth: sc?.depth, camera: cam, size: o.size, streaks: o.streaks, offset: off, sky });
+    if (streaked !== image) gpu.recycle(image);
+    image = streaked;
+  }
   return { image, depth };
 }

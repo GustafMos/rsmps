@@ -47,7 +47,7 @@
   display: grid; place-items: center; color: transparent;
 }
 .rs-check.is-on { color: var(--text); }
-.rs-check.is-on .rs-check__box { background: var(--accent); border-color: var(--accent-hi); color: #fff; }
+.rs-check.is-on .rs-check__box { background: var(--accent); border-color: var(--accent-hi); color: var(--accent-text); }
 .rs-check__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Select */
@@ -92,7 +92,7 @@ textarea.rs-text { height: auto; min-height: 64px; padding: var(--s-1) var(--s-2
 .rs-kind { display: flex; flex-wrap: wrap; gap: 2px; width: 100%; }
 .rs-kind__btn { flex: 1 1 auto; min-width: 54px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 26px; padding: 0 var(--s-2); background: var(--bg-1); border: 1px solid var(--line-strong); border-radius: var(--r); color: var(--text-dim); font-size: var(--fs-xs); }
 .rs-kind__btn:hover { background: var(--bg-3); color: var(--text); }
-.rs-kind__btn.is-on { background: var(--accent); border-color: var(--accent-hi); color: #fff; }
+.rs-kind__btn.is-on { background: var(--accent); border-color: var(--accent-hi); color: var(--accent-text); }
 .rs-kind--inspector .rs-kind__btn { height: 32px; font-size: var(--fs-sm); }
 .rs-kind__what { font-size: var(--fs-xs); color: var(--text-dim); line-height: 1.4; }
 .rs-nf__mode { position: absolute; right: 2px; top: 2px; bottom: 2px; display: flex; align-items: center; padding: 0 var(--s-1); background: var(--bg-5); border: 1px solid var(--line-strong); font-size: var(--fs-xs); color: var(--text); white-space: nowrap; pointer-events: none; z-index: 20; }

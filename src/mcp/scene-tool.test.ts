@@ -62,6 +62,9 @@ describe('make_scene', () => {
     expect(r.build.warnings).toEqual([]);
     expect(r.build.graph.nodes.filter((n) => n.type === 'material')).toHaveLength(3);
     expect(r.build.graph.edges.filter((e) => e.to.node === 'water' && e.to.port === 'things')).toHaveLength(5);
+    // make_scene rains a little slanted; the template leans harder, at the lenses, and is drawn finer
+    expect(r.build.graph.nodes.find((n) => n.id === 'water')!.params).toMatchObject({ slant: 15, slantDir: 0 });
+    expect(template.nodes.find((n) => n.id === 'water')!.params).toMatchObject({ slant: 22, slantDir: 0, quality: 'normal' });
     expect((JSON.stringify(goggles).length + r.text.length) / 4).toBeLessThan(1500);
     expect(r.text).toMatch(/frame: 120 x 54 x 16, closed/);
     expect(r.text).not.toContain('"wires"');
