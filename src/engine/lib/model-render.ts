@@ -1178,6 +1178,8 @@ export interface ModelRenderCtx {
   readonly item: { readonly index: number; readonly count: number };
   /** 'final' for export: the smoke and fire shadow pictures get twice the side. */
   readonly quality?: 'preview' | 'final';
+  /** `RenderCtx.deadline`: the raytracer stops adding samples in time. */
+  readonly deadline?: number;
   /** The node's `RenderCtx.provisional` (the Raytraced 3D Scene asks for itself again while its picture sharpens). Absent in plain callers. */
   provisional?(note: string): void;
   /** The node's `RenderCtx.note`: a steady line on the node's face ("Raytraced pictures are made on a computer..."). */

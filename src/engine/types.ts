@@ -1454,6 +1454,11 @@ export interface Host {
   assetFrame(assetId: string, seconds: number, maxSide: number): Promise<{ texture: GPUTexture; width: number; height: number } | null>;
   /** Raw bytes of an asset (3D models and other files a node parses itself). Null when missing. */
   assetBytes?(assetId: string): Promise<ArrayBuffer | null>;
+  /**
+   * The bytes of a file the app ships (a path under public/, such as `skies/venice_sunset_1k.hdr`). Only a host without a web server has this
+   * (the headless renderer reads them from disk); without it the node fetches the file next to the page. Null when the file is not there.
+   */
+  appFile?(path: string): Promise<Uint8Array | null>;
   /** Decode encoded image bytes (PNG/JPEG/WebP), e.g. a texture embedded in a model file. Null when not decodable or unavailable. */
   decodeImageBytes?(bytes: ArrayBuffer, mime: string): Promise<{ texture: GPUTexture; width: number; height: number } | null>;
   /** Can this device make raytraced pictures (the 3D Scene's Raytraced)? False on a phone (layout class `phone` and a coarse pointer). Absent = yes. */
@@ -1682,6 +1687,8 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
   readonly host: Host;
   /** 'final' for export, 'preview' for interactive work. Use only to trade quality for speed (iterations, samples). */
   readonly quality: 'preview' | 'final';
+  /** When the picture has to be back (`performance.now()` ms), for a caller with a time limit (headless pictures). Absent = no limit. */
+  readonly deadline?: number;
   /** Deterministic per-node seed base (stable across frames and sessions). */
   readonly nodeId: string;
   /** The node's full flat path id (`group/inner`). Reading it makes the result depend on the path (two copies of a node no longer share a cache entry). */

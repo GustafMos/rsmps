@@ -15,7 +15,8 @@ import { selectOutputs } from './render';
 
 export const MAX_TIMES = 4;
 export const MAX_SIZE = 2048;
-export const TIME_LIMIT_MS = 60000;
+/** MCP clients give up at 60 s. */
+export const TIME_LIMIT_MS = 55000;
 
 export interface PictureOptions {
   /** Seconds into the clip; several are joined side by side. */
@@ -68,7 +69,21 @@ export function createPictureRenderer(registry: Registry, o: { device?: () => Pr
     return gpu;
   };
 
-  const render = async (input: GraphDoc, opts: PictureOptions, over: () => boolean): Promise<Picture> => {
+  /** The frames drawn so far side by side (one frame as it is). */
+  const join = async (frames: Buffer[], width: number, height: number, warnings: Set<string>): Promise<Picture> => {
+    const total = width * frames.length + 4 * (frames.length - 1);
+    const png =
+      frames.length === 1
+        ? frames[0]
+        : await sharp({ create: { width: total, height, channels: 3, background: '#808080' } })
+            .composite(frames.map((input, i) => ({ input, left: i * (width + 4), top: 0 })))
+            .png()
+            .toBuffer();
+    return { png, width: total, height, warnings: [...warnings] };
+  };
+
+  /** `by`: when the pictures should be done. `soFar` keeps what is drawn, for when the hard limit comes first. */
+  const render = async (input: GraphDoc, opts: PictureOptions, by: number, over: () => boolean, soFar: (make: () => Promise<Picture> | null) => void): Promise<Picture> => {
     const good = opts.quality === 'good';
     const size = Math.min(MAX_SIZE, Math.max(64, Math.round(opts.size ?? 512)));
     const times = (opts.times?.length ? opts.times : [0]).slice(0, MAX_TIMES);
@@ -96,10 +111,19 @@ export function createPictureRenderer(registry: Registry, o: { device?: () => Pr
         if (shape.error) warnings.add(`${n.label ?? n.id}: recipe error, a plain cube is drawn instead: ${shape.error}`);
       }
       const frames: Buffer[] = [];
-      for (const t of times) {
+      soFar(() => (frames.length ? join([...frames], width, height, new Set([...warnings, `only ${frames.length} of ${times.length} times were drawn in time`])) : null));
+      let slowest = 0;
+      for (const [i, t] of times.entries()) {
         if (over()) break;
+        const started = performance.now();
+        // not another one when the ones so far took longer than what is left
+        if (frames.length && started + slowest * 0.8 > by) {
+          warnings.add(`only ${frames.length} of ${times.length} times were drawn in time`);
+          break;
+        }
         const seconds = Math.min(Math.max(0, t), graph.project.duration);
-        const res = await engine.evaluate({ graph, node: out.id, seconds, item: 0, itemCount: 1, proxy: 1, quality: 'final' });
+        const res = await engine.evaluate({ graph, node: out.id, seconds, item: 0, itemCount: 1, proxy: 1, quality: 'final', deadline: started + Math.max(0, by - started) / (times.length - i) });
+        for (const note of res.notes?.values() ?? []) if (/stopped at|no time for/.test(note)) warnings.add(note);
         for (const [id, msg] of res.errors) {
           const n = graph.nodes.find((x) => x.id === id);
           // the built-in skies are files the app downloads; only the studio is made in code
@@ -123,16 +147,9 @@ export function createPictureRenderer(registry: Registry, o: { device?: () => Pr
           dev.end();
           dev.release(v.texture);
         }
+        slowest = Math.max(slowest, performance.now() - started);
       }
-      const total = width * frames.length + 4 * (frames.length - 1);
-      const png =
-        frames.length === 1
-          ? frames[0]
-          : await sharp({ create: { width: total, height, channels: 3, background: '#808080' } })
-              .composite(frames.map((input, i) => ({ input, left: i * (width + 4), top: 0 })))
-              .png()
-              .toBuffer();
-      return { png, width: total, height, warnings: [...warnings] };
+      return await join(frames, width, height, warnings);
     } finally {
       engine.clear();
       host.dropCaches();
@@ -142,22 +159,28 @@ export function createPictureRenderer(registry: Registry, o: { device?: () => Pr
 
   return (graph, opts) =>
     new Promise<Picture>((resolve, reject) => {
+      const limit = o.limitMs ?? TIME_LIMIT_MS;
+      // counted from the ask (a picture may wait for the one before it); raytracing stops early enough to finish inside it
+      const end = performance.now() + limit;
+      const by = end - Math.max(limit * 0.15, Math.min(8000, limit * 0.4));
       let late = false;
-      const job = tail.then(async () => {
+      let partial: () => Promise<Picture> | null = () => null;
+      const timer = setTimeout(() => {
+        late = true;
+        const have = partial();
+        const nothing = new Error(`No picture: rendering took longer than ${Math.round(limit / 1000)} s. Ask for a smaller size, an earlier time or quality "quick".`);
+        if (have) have.then(resolve, () => reject(nothing));
+        else reject(nothing);
+      }, limit);
+      tail = tail.then(async () => {
         if (late) return;
-        const limit = o.limitMs ?? TIME_LIMIT_MS;
-        const timer = setTimeout(() => {
-          late = true;
-          reject(new Error(`No picture: rendering took longer than ${Math.round(limit / 1000)} s. Ask for a smaller size, an earlier time or quality "quick".`));
-        }, limit);
         try {
-          resolve(await render(graph, opts, () => late));
+          resolve(await render(graph, opts, by, () => late, (make) => (partial = make)));
         } catch (err) {
           reject(new Error(errorMessage(err)));
         } finally {
           clearTimeout(timer);
         }
       });
-      tail = job;
     });
 }
