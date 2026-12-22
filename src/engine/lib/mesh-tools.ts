@@ -56,6 +56,8 @@ export interface MeshOp {
   aka: string[];
   summary: string;
   needs: 'faces' | 'edges' | 'points' | 'any' | 'none';
+  /** Where it sits in a menu: with the shaping tools (no group), with the tidying ones or with the picking ones. */
+  group?: 'tidy' | 'select';
   /** The first one is what a slider or a mouse drag sets. */
   args: MeshOpArg[];
   run(mesh: EditMesh, sel: Sel, args: MeshOpArgs): MeshOpResult;
@@ -178,7 +180,7 @@ const bevel = defineOp({
   summary: 'Cut the picked edges off flat, or round them with more segments.',
   needs: 'any',
   args: [
-    { id: 'width', label: 'Width', kind: 'number', default: 0.1, min: 0.001, max: 0.5, step: 0.005, unit: 'length' },
+    { id: 'width', label: 'Width', kind: 'number', default: 0.1, min: 0.005, max: 0.5, step: 0.005, unit: 'length' },
     { id: 'segments', label: 'Segments', kind: 'int', default: 1, min: 1, max: 8, step: 1, unit: 'count' },
   ],
   run(mesh, sel, args) {
@@ -208,7 +210,7 @@ const loopCutOp = defineOp({
 
 /** A tool that only changes what is picked. */
 const picker = (id: string, label: string, aka: string[], summary: string, needs: MeshOp['needs'], pick: (mesh: EditMesh, sel: Sel) => Sel): MeshOp =>
-  defineOp({ id, label, aka, summary, needs, args: [], run: (mesh, sel) => ({ mesh, sel: pick(mesh, sel) }) });
+  defineOp({ id, label, aka, summary, needs, group: 'select', args: [], run: (mesh, sel) => ({ mesh, sel: pick(mesh, sel) }) });
 
 const edgesFrom = (mesh: EditMesh, sel: Sel, of: (key: string) => string[]): Sel => {
   const keys = edgesPicked(mesh, sel);
@@ -301,6 +303,7 @@ const pickedPoints = (mesh: EditMesh, sel: Sel): number[] => {
 
 const merge = defineOp({
   id: 'merge',
+  group: 'tidy',
   label: 'Merge',
   aka: ['join points', 'collapse', 'snap together'],
   summary: 'Turn the picked points into one.',
@@ -326,6 +329,7 @@ const merge = defineOp({
 
 const weldOp = defineOp({
   id: 'weld',
+  group: 'tidy',
   label: 'Weld by Distance',
   aka: ['remove doubles', 'clean up', 'merge close points'],
   summary: 'Join all points that are closer together than a small distance.',
@@ -339,6 +343,7 @@ const weldOp = defineOp({
 
 const fillOp = defineOp({
   id: 'fill',
+  group: 'tidy',
   label: 'Fill',
   aka: ['close the hole', 'cap', 'make a face'],
   summary: 'Put a face over an open border.',
@@ -353,6 +358,7 @@ const fillOp = defineOp({
 
 const flipOp = defineOp({
   id: 'flip',
+  group: 'tidy',
   label: 'Flip Normals',
   aka: ['turn inside out', 'reverse faces'],
   summary: 'Make the picked faces, or all of them, look the other way.',
@@ -366,6 +372,7 @@ const flipOp = defineOp({
 
 const triangulateOp = defineOp({
   id: 'triangulate',
+  group: 'tidy',
   label: 'Triangulate',
   aka: ['triangles', 'split faces'],
   summary: 'Cut the picked faces, or all of them, into triangles.',
@@ -379,6 +386,7 @@ const triangulateOp = defineOp({
 
 const dissolveOp = defineOp({
   id: 'dissolve',
+  group: 'tidy',
   label: 'Dissolve',
   aka: ['remove edge', 'join faces'],
   summary: 'Take away the picked edges between flat faces, so they become one face.',

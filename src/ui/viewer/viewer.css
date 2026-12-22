@@ -264,6 +264,11 @@
 .rs-mdl__slider label { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
 .rs-mdl__slider input[type='range'] { width: 150px; min-width: 80px; touch-action: pan-y; }
 .rs-mdl__slider .rs-btn { height: 28px; flex: none; }
+.rs-mdl__slider { height: auto; flex-wrap: wrap; row-gap: 4px; }
+.rs-mdl__slider label { flex: none; }
+.rs-viewer__dock .rs-mdl__dock .rs-mdl__slider { flex-wrap: wrap; height: auto; }
+.rs-mdl__slider select, .rs-mdl__slider input[type='number'] { height: 28px; background: var(--bg-2); color: var(--text); border: 1px solid var(--line-strong); border-radius: var(--r); padding: 0 var(--s-1); font-size: var(--fs-sm); }
+.rs-mdl__slider input[type='number'] { width: 62px; }
 .rs-mdl__back { left: var(--s-2); bottom: var(--s-2); pointer-events: auto; padding: 0 2px; }
 .rs-mdl__back .rs-btn { height: 28px; padding: 0 var(--s-3); }
 .rs-center[data-over][data-nodes='on'] .rs-mdl:not(.is-modal) { z-index: 1; }
@@ -281,6 +286,10 @@
 /* a very short viewer: less room for the bars, the picture keeps the rest */
 .rs-mdl__dock[data-layout='short'] .rs-mdl__rows { max-height: 100px; overflow-y: auto; scrollbar-width: thin; }
 .rs-viewer__dock .rs-mdl__dock[data-layout='phone'] .rs-btn { height: 44px; min-width: 44px; padding: 0 var(--s-2); }
+.rs-viewer__dock .rs-mdl__dock[data-layout='phone'] .rs-mdl__slider :is(select, input[type='number']) { height: 40px; }
+.rs-viewer__dock .rs-mdl__dock[data-layout='phone'] .rs-mdl__slider input[type='checkbox'] { width: 24px; height: 24px; }
+.rs-viewer__dock .rs-mdl__dock[data-layout='phone'] .rs-mdl__slider label { min-height: 40px; }
+.rs-viewer__dock .rs-mdl__dock[data-layout='phone'] .rs-mdl__slider input[type='range'] { height: 40px; }
 /* short viewer: tighter buttons, so Full view and the tools make one line where they can */
 .rs-viewer__dock .rs-mdl__dock[data-layout='short'] .rs-btn { padding: 0 var(--s-1); }
 /* the picture keeps its size on a phone: the rows that do not fit are reached by scrolling up and down (the tools are first) */

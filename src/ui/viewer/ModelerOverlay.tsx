@@ -3,13 +3,9 @@ import { createPortal } from 'react-dom';
 import type { AnyNodeDef, CameraValue } from '../../engine/types';
 import {
   averageNormal,
-  deleteSel,
-  extrudeFaces,
-  insetFaces,
   selectedFaces,
   selectedVerts,
   startMesh,
-  subdivideFaces,
   transformVerts,
   validMesh,
   type EditMesh,
@@ -18,8 +14,10 @@ import {
   type V3,
 } from '../../engine/lib/mesh-edit';
 import { FALLOFF_SHAPES, type FalloffShape } from '../../engine/lib/falloff';
+import { MESH_OPS, MeshOpError, NEEDS_TEXT, hasNeeded, meshOp, opArgs, type MeshOp, type MeshOpArg, type MeshOpArgs } from '../../engine/lib/mesh-tools';
 import { orientationBasis, scaleAlong, softWeights, transformVertsWeighted, type Basis, type Orientation } from '../../engine/lib/mesh-soft';
 import { modelerWorldMatrix, type ModelerParams } from '../../engine/nodes/generate/modeler-3d.node';
+import { MenuButton, type MenuItem } from '../components/Menu';
 import { trackPointer } from '../lib/drag';
 import { cameraOf } from '../lib/xform3d';
 import { effectiveCamera, useOrbitCam } from './orbitStore';
@@ -58,8 +56,11 @@ const TOUCH_TOL = 26;
 const MOUSE_TOL = 12;
 const DEFAULT_PULL = 0.25;
 const DEFAULT_INSET = 0.2;
-const PULL_RANGE: [number, number] = [-1, 3];
-const INSET_RANGE: [number, number] = [0, 0.9];
+/** The slider's reach where it is narrower than what may be typed. */
+const SLIDER: Record<string, [number, number]> = { extrude: [-1, 3], inset: [0, 0.9] };
+/** The tools with their own button; the rest are under More tools. */
+const BUTTONS = ['extrude', 'inset', 'bevel', 'loop-cut', 'delete'];
+const BUTTON_KEYS: Record<string, string> = { extrude: 'E on a keyboard', inset: 'I on a keyboard', bevel: 'Ctrl+B on a keyboard', 'loop-cut': 'Ctrl+R on a keyboard', delete: 'Delete or X on a keyboard' };
 /** Proportional Edit reach, in the shape's own units (the starting cube is 1 wide). */
 const RADIUS_LIMITS = { min: 0.05, max: 10 };
 const ORIENTATIONS: { value: Orientation; label: string; title: string }[] = [
@@ -82,16 +83,16 @@ interface Rect {
   full: boolean;
 }
 
-/** A pull-out or inset that is still being adjusted: all its writes are ONE undo step (an open hold) until it ends. */
+/** A tool whose numbers are still being adjusted: all its writes are ONE undo step (an open hold) until it ends. */
 interface Session {
-  kind: 'extrude' | 'inset';
+  op: MeshOp;
   key: string;
-  /** The mesh the amount is applied to (for an extrude: just after extruding, nothing pulled yet). */
+  /** The mesh and selection the tool is run on, again for every change of a number. */
   base: EditMesh;
-  faces: number[];
-  verts: number[];
-  normal: V3;
-  amount: number;
+  sel: Sel;
+  args: MeshOpArgs;
+  /** Whether the last try worked (when not, the shape is as it was before). */
+  ok: boolean;
 }
 
 type KeyKind = KeyOpKind | 'extrude' | 'inset';
@@ -140,8 +141,9 @@ export function ModelerObjectChip({ nodeId }: { nodeId: string }) {
 
 /**
  * Editing the 3D Modeler's shape on the picture: its edges and points are drawn exactly over the rendered mesh, and a tap picks a
- * face, edge or point. The buttons Move, Extrude, Inset, Cut into 4 and Delete change the mesh (the node's `mesh` param) with one
- * setParams per edit, so every step is on the undo stack. Selection is only kept here, it is not part of the project.
+ * face, edge or point. Every tool comes from the table in engine/lib/mesh-tools.ts (no tool logic here): the buttons and the More
+ * tools menu are made from it, and each change writes the node's `mesh` param with one setParams per edit, so every step is on the
+ * undo stack. Selection is only kept here, it is not part of the project.
  * Maths: modelerPick.ts. The whole-object handles (XformGizmo) are not shown while this is up (see Viewer.tsx).
  */
 export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: string; def: AnyNodeDef; stage: RefObject<HTMLDivElement | null>; width: number; height: number }) {
@@ -162,7 +164,9 @@ export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: 
     lockRef.current = a;
     setLockState(a);
   };
-  const [sess, setSess] = useState<{ kind: 'extrude' | 'inset'; amount: number } | null>(null);
+  const [sess, setSess] = useState<{ op: MeshOp; args: MeshOpArgs; error?: string; note?: string } | null>(null);
+  /** What a tool had to say when it ran at once (no numbers to adjust). */
+  const [message, setMessage] = useState<string | null>(null);
   const session = useRef<Session | null>(null);
   const [busy, setBusy] = useState(false);
   const [keyInfo, setKeyInfo] = useState<{ kind: KeyKind; info: OpInfo } | null>(null);
@@ -287,9 +291,11 @@ export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: 
   };
 
   const endSession = () => {
-    if (!session.current) return;
+    setMessage(null);
+    const s = session.current;
+    if (!s) return;
     session.current = null;
-    ed.endHold(false);
+    ed.endHold(!s.ok);
     setSess(null);
   };
   useEffect(() => () => {
@@ -315,7 +321,7 @@ export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: 
 
   /* ------------------------------ tapping ------------------------------ */
 
-  const tapAt = (clientX: number, clientY: number, additive: boolean, touch: boolean) => {
+  const tapAt = (clientX: number, clientY: number, additive: boolean, touch: boolean, loop = false) => {
     const { mesh: m, rect: r } = live.current;
     const v = viewRef.current;
     const box = stage.current?.getBoundingClientRect();
@@ -323,6 +329,7 @@ export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: 
     const x = clientX - box.left;
     const y = clientY - box.top;
     if (x < 0 || y < 0 || x > box.width || y > box.height) return;
+    if (loop) return selectLoopAt(clientX, clientY);
     const hit = pickElement(m, v.scr, v.front, live.current.selMode, x, y, touch ? TOUCH_TOL : MOUSE_TOL);
     endSession();
     if (hit === null) {
@@ -337,7 +344,7 @@ export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: 
     if (!el) return;
     let down: { x: number; y: number; t: number; id: number; touch: boolean; shift: boolean } | null = null;
     const onDown = (e: PointerEvent) => {
-      if ((e.target as HTMLElement).closest('[data-nodrag]') || e.pointerId === 90001 || e.button !== 0) return;
+      if ((e.target as HTMLElement).closest('[data-nodrag]') || e.pointerId === 90001 || e.button !== 0 || e.altKey) return;
       down = { x: e.clientX, y: e.clientY, t: e.timeStamp, id: e.pointerId, touch: e.pointerType !== 'mouse', shift: e.shiftKey };
     };
     const onUp = (e: PointerEvent) => {
@@ -348,9 +355,25 @@ export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: 
       // a finger has no Shift key: tapping a chosen thing again unchooses it, so several can be picked
       tapAt(e.clientX, e.clientY, d.touch || d.shift || e.shiftKey, d.touch);
     };
+    // Alt + click on an edge picks its whole loop. Alt + drag (off the edges) turns the view, and the viewer keeps that press to
+    // itself, so this is heard on the window, before it
+    let alt: { x: number; y: number; id: number } | null = null;
+    const onAltDown = (e: PointerEvent) => {
+      alt = e.altKey && e.button === 0 && e.pointerType === 'mouse' && el.contains(e.target as Node) && !(e.target as HTMLElement).closest('[data-nodrag]') && edgeAt(e.clientX, e.clientY) !== null ? { x: e.clientX, y: e.clientY, id: e.pointerId } : null;
+      if (alt) e.stopPropagation(); // on an edge the press is ours: no turning of the view
+    };
+    const onAltUp = (e: PointerEvent) => {
+      const d = alt;
+      alt = null;
+      if (d && d.id === e.pointerId && Math.hypot(e.clientX - d.x, e.clientY - d.y) <= 8) tapAt(e.clientX, e.clientY, false, false, true);
+    };
+    window.addEventListener('pointerdown', onAltDown, true);
+    window.addEventListener('pointerup', onAltUp, true);
     el.addEventListener('pointerdown', onDown);
     el.addEventListener('pointerup', onUp);
     return () => {
+      window.removeEventListener('pointerdown', onAltDown, true);
+      window.removeEventListener('pointerup', onAltUp, true);
       el.removeEventListener('pointerdown', onDown);
       el.removeEventListener('pointerup', onUp);
     };
@@ -359,61 +382,55 @@ export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: 
 
   /* ------------------------------ actions ------------------------------ */
 
-  const toFaceSel = (fs: number[]) => {
-    setSelMode('face');
-    setIds(fs);
+  const pick = (s: Sel) => {
+    setSelMode(s.mode);
+    setIds(s.ids);
   };
-
-  const applySession = (s: Session, amount: number) => {
-    s.amount = amount;
-    if (s.kind === 'extrude') {
-      const d = s.normal.map((c) => c * amount) as V3;
-      write(transformVerts(s.base, s.verts, (p) => [p[0] + d[0], p[1] + d[1], p[2] + d[2]]), s.key);
-    } else {
-      write(insetFaces(s.base, s.faces, amount).mesh, s.key);
+  /** Run the open tool again with these numbers. A tool that cannot says why, and the shape stays as it was. */
+  const show = (s: Session, args: MeshOpArgs) => {
+    s.args = opArgs(s.op.args, args);
+    try {
+      const r = s.op.run(s.base, s.sel, s.args);
+      write(r.mesh, s.key);
+      pick(r.sel);
+      s.ok = true;
+      setSess({ op: s.op, args: s.args, note: r.note });
+    } catch (e) {
+      if (!(e instanceof MeshOpError)) throw e;
+      if (s.ok) write(s.base, s.key);
+      pick(s.sel);
+      s.ok = false;
+      setSess({ op: s.op, args: s.args, error: e.message });
     }
-    setSess({ kind: s.kind, amount });
   };
-
-  /** Extrude the picked faces (nothing pulled yet) and keep the change open, so the pull that follows is the same undo step. */
-  const beginExtrude = (amount: number): Session | null => {
-    const { mesh: m, faces: fs } = live.current;
-    if (!m || !fs.length) return null;
+  /** Start a tool from the table. One with numbers stays open for adjusting; the others are done at once. */
+  const runOp = (id: string, args: MeshOpArgs = {}): Session | null => {
+    const { mesh: m, sel: cur } = live.current;
+    const op = meshOp(id);
+    if (!m || !op) return null;
     endSession();
-    ed.beginHold();
-    const r = extrudeFaces(m, fs);
-    const s: Session = { kind: 'extrude', key: opKey(), base: r.mesh, faces: r.faces, verts: r.verts, normal: averageNormal(r.mesh, r.faces), amount: 0 };
-    session.current = s;
-    toFaceSel(r.faces);
     setTool('none');
-    applySession(s, amount);
+    if (!hasNeeded(m, cur, op.needs)) {
+      setMessage(NEEDS_TEXT[op.needs]);
+      return null;
+    }
+    if (!op.args.length) {
+      try {
+        const r = op.run(m, cur, {});
+        if (r.mesh !== m) write(r.mesh, opKey());
+        pick(r.sel);
+        setMessage(r.note ?? null);
+      } catch (e) {
+        if (!(e instanceof MeshOpError)) throw e;
+        setMessage(e.message);
+      }
+      return null;
+    }
+    ed.beginHold();
+    const s: Session = { op, key: opKey(), base: m, sel: cur, args: {}, ok: false };
+    session.current = s;
+    show(s, args);
     return s;
-  };
-  const beginInset = (amount: number): void => {
-    const { mesh: m, faces: fs } = live.current;
-    if (!m || !fs.length) return;
-    endSession();
-    ed.beginHold();
-    const s: Session = { kind: 'inset', key: opKey(), base: m, faces: fs, verts: [], normal: [0, 1, 0], amount: 0 };
-    session.current = s;
-    toFaceSel(insetFaces(m, fs, 0).faces);
-    setTool('none');
-    applySession(s, amount);
-  };
-  const cut = () => {
-    const { mesh: m, faces: fs } = live.current;
-    if (!m || !fs.length) return;
-    endSession();
-    const r = subdivideFaces(m, fs);
-    write(r.mesh, opKey());
-    toFaceSel(r.faces);
-  };
-  const remove = () => {
-    const { mesh: m, sel: s } = live.current;
-    if (!m || !s.ids.length) return;
-    endSession();
-    write(deleteSel(m, s), opKey());
-    setIds([]);
   };
   const toggleAll = () => {
     const m = live.current.mesh;
@@ -428,6 +445,21 @@ export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: 
     write(startMesh(String(live.current.params.startShape) as 'cube'), opKey());
     setIds([]);
     setTool('none');
+  };
+  const edgeAt = (clientX: number, clientY: number): string | null => {
+    const { mesh: m } = live.current;
+    const v = viewRef.current;
+    const box = stage.current?.getBoundingClientRect();
+    if (!m || !v || !box) return null;
+    const hit = pickElement(m, v.scr, v.front, 'edge', clientX - box.left, clientY - box.top, MOUSE_TOL);
+    return typeof hit === 'string' ? hit : null;
+  };
+  const selectLoopAt = (clientX: number, clientY: number) => {
+    const m = live.current.mesh;
+    const hit = edgeAt(clientX, clientY);
+    if (!m || hit === null) return;
+    endSession();
+    pick(meshOp('select-loop')!.run(m, { mode: 'edge', ids: [hit] }, {}).sel);
   };
   const changeSelMode = (m: SelMode) => {
     if (m === selMode) return;
@@ -536,12 +568,12 @@ export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: 
     if ((e.button !== 0 && e.pointerType === 'mouse') || !l || !r) return;
     e.stopPropagation();
     e.preventDefault();
-    const fresh = !session.current || session.current.kind !== 'extrude';
+    const fresh = !session.current || session.current.op.id !== 'extrude';
     if (fresh && softRef.current.on) return startSoftPull(e, origin, dirW);
-    const s = fresh ? beginExtrude(0) : session.current;
+    const s = fresh ? runOp('extrude', { amount: 0 }) : session.current;
     if (!s) return;
-    const a0 = s.amount;
-    const perMesh = Math.hypot(...mulDir(mat, s.normal)) || 1;
+    const a0 = s.args.amount as number;
+    const perMesh = Math.hypot(...mulDir(mat, averageNormal(s.base, selectedFaces(s.base, s.sel)))) || 1;
     const [x0, y0] = [e.clientX, e.clientY];
     let moved = false;
     setBusy(true);
@@ -551,12 +583,12 @@ export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: 
         if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 4) return;
         moved = true;
         const d = dragAlongDir(l, origin, dirW, ev.clientX - x0, ev.clientY - y0, r.w, r.h);
-        applySession(s, clamp(a0 + d / perMesh, -50, 50));
+        show(s, { amount: a0 + d / perMesh });
       },
       () => {
         setBusy(false);
         // a plain tap on the arrow: pull out a little so something visible happens
-        if (!moved && fresh) applySession(s, DEFAULT_PULL);
+        if (!moved && fresh) show(s, { amount: DEFAULT_PULL });
       },
     );
   };
@@ -598,13 +630,18 @@ export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: 
     const axes = axesNow();
     const soften = kind === 'move' || kind === 'turn' || kind === 'size';
     let frame: OpFrame | null = null;
-    let base = m;
-    let extruded: { verts: number[]; normal: V3 } | null = null;
-    if (kind === 'extrude') {
-      const x = extrudeFaces(m, fs);
-      base = x.mesh;
-      extruded = { verts: x.verts, normal: averageNormal(x.mesh, x.faces) };
-    }
+    const faceSel: Sel = { mode: 'face', ids: fs };
+    const normal = kind === 'extrude' ? averageNormal(m, fs) : null;
+    /** Write what a tool from the table makes of the shape; a plain message when it cannot. */
+    const tryOp = (id: string, amount: number): string | null => {
+      try {
+        write(meshOp(id)!.run(m, faceSel, { amount }).mesh, key);
+        return null;
+      } catch (e) {
+        if (!(e instanceof MeshOpError)) throw e;
+        return e.message;
+      }
+    };
     const adapter: OpAdapter = {
       axis: () => (soften ? { ok: true } : { ok: false, note: 'This goes one way only' }),
       apply: (f) => {
@@ -641,23 +678,20 @@ export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: 
           write(shift(m, vs, asWorld((w) => (along ? scaleAlong(w, c0, along, f) : [c0[0] + (w[0] - c0[0]) * f, c0[1] + (w[1] - c0[1]) * f, c0[2] + (w[2] - c0[2]) * f]))), key);
           return { value: `x${Number(f.toFixed(2))}` };
         }
-        if (kind === 'extrude' && extruded) {
-          const dirW = mulDir(mat, extruded.normal);
+        if (normal) {
+          const dirW = mulDir(mat, normal);
           const perMesh = Math.hypot(...dirW) || 1;
           const v = typed ?? dragAlongDir(l, c0, dirW, mouse.x - start.x, mouse.y - start.y, r.w, r.h);
           const a = v / (typed !== null ? 1 : perMesh);
-          const d = extruded.normal.map((c) => c * a) as V3;
-          write(transformVerts(base, extruded.verts, (p) => [p[0] + d[0], p[1] + d[1], p[2] + d[2]]), key);
-          return { value: `${signed(a)}`, axis: null };
+          return { value: tryOp('extrude', a) ?? signed(a), axis: null };
         }
         // inset: moving towards the middle of the picked faces makes the border wider
         const d0 = Math.max(8, dist(start));
         const t = clamp(typed !== null ? typed : (d0 - dist(mouse)) / d0, 0, 0.95);
-        write(insetFaces(m, fs, t).mesh, key);
-        return { value: `${Math.round(t * 100)}%`, axis: null };
+        return { value: tryOp('inset', t) ?? `${Math.round(t * 100)}%`, axis: null };
       },
     };
-    if (needFaces) toFaceSel(fs);
+    if (needFaces) pick(faceSel);
     const stopRadius = soften ? trackRadius(() => { if (frame) adapter.apply(frame); }) : () => {};
     keyStop.current = runKeyOp({
       ed,
@@ -680,14 +714,16 @@ export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: 
   useEffect(() => onKeyOpRequest((k) => runKeyRef.current(k), 2), []);
 
   // E, I, Delete / X, A, 1 2 3, Tab, Esc: only while the mouse is over the picture (so Delete in the graph still deletes nodes)
-  const act = useRef({ toggleAll, remove, changeSelMode, endSession });
-  act.current = { toggleAll, remove, changeSelMode, endSession };
+  const act = useRef({ toggleAll, runOp, changeSelMode, endSession });
+  act.current = { toggleAll, runOp, changeSelMode, endSession };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (keyStop.current || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (keyStop.current || e.altKey) return;
+      const ctrl = e.ctrlKey || e.metaKey;
+      if (ctrl && (e.shiftKey || !['b', 'r'].includes(e.key.toLowerCase()))) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
-      if (document.querySelector('.rs-dlg')) return;
+      if (document.querySelector('.rs-dlg, .rs-menu')) return;
       const lm = lastMouse();
       const box = root.current?.parentElement?.getBoundingClientRect();
       if (!lm || !box || lm.x < box.left || lm.x > box.right || lm.y < box.top || lm.y > box.bottom) return;
@@ -697,9 +733,10 @@ export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: 
         e.preventDefault();
         e.stopImmediatePropagation();
       };
-      if (k === 'e') { eat(); if (!e.repeat) runKeyRef.current('extrude'); }
+      if (ctrl) { eat(); if (!e.repeat) act.current.runOp(k === 'b' ? 'bevel' : 'loop-cut'); }
+      else if (k === 'e') { eat(); if (!e.repeat) runKeyRef.current('extrude'); }
       else if (k === 'i') { eat(); if (!e.repeat) runKeyRef.current('inset'); }
-      else if (k === 'delete' || k === 'x' || k === 'backspace') { if (s.ids.length) { eat(); if (!e.repeat) act.current.remove(); } }
+      else if (k === 'delete' || k === 'x' || k === 'backspace') { if (s.ids.length) { eat(); if (!e.repeat) act.current.runOp('delete'); } }
       else if (k === 'a') { eat(); if (!e.repeat) act.current.toggleAll(); }
       else if (k === '1' || k === '2' || k === '3') { eat(); act.current.changeSelMode(k === '1' ? 'point' : k === '2' ? 'edge' : 'face'); }
       else if (k === 'tab') { eat(); setModelerMode(nodeId, 'object'); }
@@ -723,9 +760,15 @@ export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: 
     : spinning
       ? 'Spin is on, so the dots can be off. Set Spin to 0 to shape it.'
       : sess
-        ? sess.kind === 'extrude'
-          ? 'Drag the arrow or the slider to set how far. Press Done when it looks right.'
-          : 'Drag the slider to set how wide the border is. Press Done when it looks right.'
+        ? sess.error
+          ? sess.error
+          : sess.op.id === 'extrude'
+            ? 'Drag the arrow or the slider to set how far. Press Done when it looks right.'
+            : sess.op.id === 'inset'
+              ? 'Drag the slider to set how wide the border is. Press Done when it looks right.'
+              : `${sess.note ? `${sess.note}. ` : ''}${sess.op.summary} Press Done when it looks right.`
+        : message
+          ? message
         : tool === 'move'
           ? lock
             ? `Drag on the picture to slide it along ${lock.toUpperCase()} only. Press Move again to stop.`
@@ -772,24 +815,54 @@ export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: 
     <div className="rs-mdl__hint rs-viewer__chip" role="status" data-nodrag>{hint}</div>
   );
 
+  /** One argument of the open tool: the first as a slider with its number, the others as small fields. */
+  const field = (a: MeshOpArg, first: boolean) => {
+    const s = session.current!;
+    const set = (v: number | string | boolean) => session.current && show(session.current, { ...s.args, [a.id]: v });
+    const v = sess!.args[a.id];
+    if (a.kind === 'bool')
+      return (
+        <label key={a.id}>
+          <input type="checkbox" checked={v === true} onChange={(e) => set(e.target.checked)} />
+          <span>{a.label}</span>
+        </label>
+      );
+    if (a.kind === 'choice')
+      return (
+        <label key={a.id}>
+          <span>{a.label}</span>
+          <select aria-label={a.label} value={v as string} onChange={(e) => set(e.target.value)}>
+            {a.choices!.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+          </select>
+        </label>
+      );
+    const [lo, hi] = SLIDER[sess!.op.id] ?? [a.min ?? 0, a.max ?? 1];
+    return (
+      <label key={a.id}>
+        <span>{a.label}</span>
+        {first && <input type="range" aria-label={a.label} min={lo} max={hi} step={a.step ?? 0.01} value={clamp(v as number, lo, hi)} onChange={(e) => set(round(Number(e.target.value)))} />}
+        <NumberBox label={`${a.label}, typed`} value={v as number} arg={a} onValue={set} />
+      </label>
+    );
+  };
   const slider = sess && (
     <div className="rs-mdl__slider rs-viewer__chip" data-nodrag {...stop}>
-      <label>
-        <span>{sess.kind === 'extrude' ? 'Pull out' : 'Inset'}</span>
-        <input
-          type="range"
-          aria-label={sess.kind === 'extrude' ? 'How far to pull out' : 'How wide the border is'}
-          min={sess.kind === 'extrude' ? PULL_RANGE[0] : INSET_RANGE[0]}
-          max={sess.kind === 'extrude' ? PULL_RANGE[1] : INSET_RANGE[1]}
-          step={0.01}
-          value={clamp(sess.amount, ...(sess.kind === 'extrude' ? PULL_RANGE : INSET_RANGE))}
-          onChange={(e) => session.current && applySession(session.current, round(Number(e.target.value)))}
-        />
-        <b className="rs-num">{sess.kind === 'extrude' ? sess.amount.toFixed(2) : `${Math.round(sess.amount * 100)}%`}</b>
-      </label>
+      {sess.op.args.map((a, i) => field(a, i === 0))}
       <button className="rs-btn rs-btn--primary" onClick={endSession}>Done</button>
     </div>
   );
+
+  const usable = (op: MeshOp) => !!mesh && hasNeeded(mesh, sel, op.needs);
+  const opButton = (id: string) => {
+    const op = meshOp(id)!;
+    return (
+      <button key={id} className={`rs-btn rs-btn--ghost${sess?.op.id === id ? ' is-on' : ''}`} disabled={!usable(op) && sess?.op.id !== id} title={usable(op) ? `${op.summary} (${BUTTON_KEYS[id]})` : NEEDS_TEXT[op.needs]} onClick={() => runOp(id, id === 'extrude' ? { amount: DEFAULT_PULL } : {})}>{op.label}</button>
+    );
+  };
+  // the shaping tools first; tidying and picking are a step further in, so the list fits a phone
+  const rowsFor = (group?: MeshOp['group']): MenuItem[] =>
+    MESH_OPS.filter((op) => op.group === group && !BUTTONS.includes(op.id)).map((op) => ({ label: op.label, hint: op.summary, disabled: !usable(op), reason: NEEDS_TEXT[op.needs], onClick: () => runOp(op.id) }));
+  const more: MenuItem[] = [...rowsFor(), { sep: true }, { label: 'Tidy', page: true, items: rowsFor('tidy') }, { label: 'Select', page: true, items: rowsFor('select') }];
 
   const tools = (
     <>
@@ -803,10 +876,8 @@ export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: 
           ))}
         </div>
       )}
-      <button className="rs-btn rs-btn--ghost" disabled={!hasFaces} title="Pull the picked faces out into a new part (E on a keyboard)" onClick={() => beginExtrude(DEFAULT_PULL)}>Extrude</button>
-      <button className="rs-btn rs-btn--ghost" disabled={!hasFaces} title="Make a smaller face inside each picked face (I on a keyboard)" onClick={() => beginInset(DEFAULT_INSET)}>Inset</button>
-      <button className="rs-btn rs-btn--ghost" disabled={!hasFaces} title="Cut each picked face into 4 smaller ones" onClick={cut}>Cut into 4</button>
-      <button className="rs-btn rs-btn--ghost" disabled={!anySel} title="Remove what you picked (Delete or X on a keyboard)" onClick={remove}>Delete</button>
+      {BUTTONS.map(opButton)}
+      <MenuButton items={more} title="Every other shaping tool">More tools</MenuButton>
     </>
   );
   const whole = (
@@ -861,14 +932,17 @@ export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: 
     ) : dock ? (
       createPortal(
         <div className="rs-mdl__dock" data-layout={layout} data-nodrag {...stop}>
-          {(layout !== 'short' || keyInfo) && status}
+          {(layout !== 'short' || keyInfo || sess?.error || message) && status}
           {slider}
-          <div className="rs-mdl__rows">
-            {bar('rs-mdl__actions', <>{fullBtn}{tools}</>)}
-            {bar('rs-mdl__top', pickGrp)}
-            {options}
-            {bar('rs-mdl__actions', <>{modeGrp}{whole}</>)}
-          </div>
+          {/* on a phone an open tool is the one thing to do: the other rows would squeeze the picture */}
+          {!(layout === 'phone' && sess) && (
+            <div className="rs-mdl__rows">
+              {bar('rs-mdl__actions', <>{fullBtn}{tools}</>)}
+              {bar('rs-mdl__top', pickGrp)}
+              {options}
+              {bar('rs-mdl__actions', <>{modeGrp}{whole}</>)}
+            </div>
+          )}
         </div>,
         dock,
       )
@@ -889,7 +963,7 @@ export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: 
 
   // the pull arrow: from the middle of the picked faces, along the way they face
   let arrow: { x0: number; y0: number; x1: number; y1: number; origin: V3; dir: V3; atCamera: boolean } | null = null;
-  if (hasFaces && tool !== 'move' && !keyInfo) {
+  if (hasFaces && tool !== 'move' && !keyInfo && (!sess || sess.op.id === 'extrude')) {
     const corner = [...new Set(faces.flatMap((fi) => mesh.f[fi]))];
     const c0 = worldCenter(mesh, M, corner);
     const dir = mulDir(M, averageNormal(mesh, faces));
@@ -945,6 +1019,28 @@ export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: 
       {tool === 'move' && !keyInfo && <div className="rs-mdl__drag" data-nodrag onPointerDown={startMove} onDoubleClick={(e) => e.stopPropagation()} />}
       {ui}
     </div>
+  );
+}
+
+/** A number that can be typed: half-written values ("-", "0.") stay in the box until they read as a number. */
+function NumberBox({ label, value, arg, onValue }: { label: string; value: number; arg: MeshOpArg; onValue: (v: number) => void }) {
+  const [text, setText] = useState<string | null>(null);
+  return (
+    <input
+      type="number"
+      aria-label={label}
+      min={arg.min}
+      max={arg.max}
+      step={arg.step}
+      value={text ?? String(Number(value.toFixed(3)))}
+      onChange={(e) => {
+        setText(e.target.value);
+        const n = Number(e.target.value);
+        if (e.target.value !== '' && Number.isFinite(n) && n >= (arg.min ?? -Infinity)) onValue(n);
+      }}
+      onBlur={() => setText(null)}
+      onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+    />
   );
 }
 
