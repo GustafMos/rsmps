@@ -18,8 +18,8 @@ export default defineNode({
   title: 'Material',
   category: 'generate',
   description:
-    'A surface look for 3D nodes: a physical surface (color, metallic, roughness, glass-like transmission, glow, and behind Advanced settings coat, sheen, thin film, subsurface and more), or a ready style: matte, clay, soft (food, skin, wax), plastic, metal, glass, toon, emissive, hologram, matcap or wireframe grid, with optional color, normal, roughness and emission pictures and an environment. Wire it into the Material input of 3D Object (shapes and imported models), 3D Array, Image to 3D, SDF 3D or Material 2D (the same look on a flat picture); one Material can feed several nodes. Without it they keep their plain look.',
-  keywords: ['shader', 'surface', 'physical', 'principled', 'uber shader', 'car paint', 'clear coat', 'velvet', 'fabric', 'iridescence', 'anisotropic', 'brushed', 'transmission', 'refraction', 'ior', 'pbr', 'metal', 'glass', 'toon', 'matcap', 'texture', 'look', 'plastic', 'clay', 'soft', 'subsurface', 'skin', 'wax', 'food', 'candle', 'soap', 'jelly', 'dough', 'hologram', 'wireframe', 'emissive', 'glow', 'reflection', '3d'],
+    'A surface look for 3D nodes: a physical surface (color, metallic, roughness, glass-like transmission, glow, and behind Advanced settings coat, sheen, thin film, subsurface and more), or a ready style: matte, clay, soft (food, skin, wax), plastic, metal, glass, toon, emissive, hologram, matcap or wireframe grid, with optional color, normal, roughness and emission pictures and an environment. In Physical, pictures or masks can also paint its sliders and give height. Wire it into the Material input of 3D Object (shapes and imported models), 3D Array, Image to 3D, SDF 3D or Material 2D (the same look on a flat picture); one Material can feed several nodes. Without it they keep their plain look.',
+  keywords: ['shader', 'surface', 'physical', 'principled', 'uber shader', 'car paint', 'clear coat', 'velvet', 'fabric', 'iridescence', 'anisotropic', 'brushed', 'transmission', 'refraction', 'ior', 'pbr', 'metal', 'glass', 'toon', 'matcap', 'texture', 'look', 'plastic', 'clay', 'soft', 'subsurface', 'skin', 'wax', 'food', 'candle', 'soap', 'jelly', 'dough', 'hologram', 'wireframe', 'emissive', 'glow', 'reflection', 'height map', 'bump', 'roughness map', 'metallic map', 'per pixel', 'box projection', 'triplanar', 'uv', 'grain', '3d'],
   inputs: {
     colorMap: { type: 'image', label: 'Color map' },
     normalMap: { type: 'image', label: 'Normal map' },
@@ -118,8 +118,8 @@ export default defineNode({
     steps: [
       'Wire the Material output into the Material input of a 3D Object (or 3D Array, SDF 3D, Image to 3D).',
       'Set Color, then Metallic (bare metal or not) and Roughness (mirror to matte). Transmission turns it into glass.',
-      'Tick Advanced settings for coat (car paint), sheen (velvet), thin film (soap bubble), subsurface (skin) and the IOR.',
-      'Wire a Sky into the 3D Scene to light it from all round and give it something to reflect.',
+      'Physical: wire a picture or mask (Voronoi, Noise) into Roughness, Metallic or Height map to vary the surface from place to place.',
+      'Tick Advanced settings for coat, sheen, thin film, subsurface and the IOR. A Sky in the 3D Scene gives the surface something to reflect.',
     ],
     needs: [],
     seeAlso: ['object-3d', 'scene-3d'],
