@@ -253,7 +253,8 @@ class Cleaner {
         }
         const v = this.param(id, key, p, rawParams[key], def.id);
         if (v === undefined) continue;
-        if (this.opts.compact && jsonEq(v, p.default)) continue;
+        // a missing value means `absent` where the setting has one (the node is older than the setting), so its default must be carried
+        if (this.opts.compact && p.absent === undefined && jsonEq(v, p.default)) continue;
         params[key] = v;
       }
       // A room (and its operator key) belongs to one person: a shared or imported Crowd Cameras node starts without one, and without the sender's relay.
