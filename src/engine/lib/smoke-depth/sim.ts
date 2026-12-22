@@ -22,7 +22,7 @@
  * any step depends only on the last `warm` steps. Scrubbing rebuilds what playing made (with a still depth map); with Loop on M is the loop.
  */
 import { settleGpu } from '../../gpu/gpu';
-import { forwardShare, SMOKE_LIGHT_WGSL } from '../smoke-light';
+import { SMOKE_LIGHT_WGSL } from '../smoke-light';
 import type { NodeGpu } from '../../types';
 
 export const PARTICLE_BYTES = 32;
@@ -312,7 +312,7 @@ struct V {
   camFwd: vec3f, ambient: f32,
   shift: vec2f, radius: f32, fromPic: f32,
   light: vec3f, sigma: f32,
-  lightColor: vec3f, forward: f32,
+  lightColor: vec3f, glow: f32,
   smoke: vec3f, pad2: f32,
   center: vec3f, halfX: f32,
   lRight: vec3f, halfY: f32,
@@ -342,6 +342,9 @@ fn toLight(p: vec3f) -> f32 {
   // the slices in front count whole, the point's own slice in part
   return dot(a, clamp(vec4f(slice) - vec4f(0.0, 1.0, 2.0, 3.0), vec4f(0.0), vec4f(1.0))) + dot(b, clamp(vec4f(slice) - vec4f(4.0, 5.0, 6.0, 7.0), vec4f(0.0), vec4f(1.0)));
 }
+
+/** The shared phase rule, with "Glow through" scaling only what it adds over evenly lit smoke (u.glow = setting / its default). */
+fn through(c: f32) -> f32 { return 1.0 + u.glow * (smokePhase(c) - 1.0); }
 
 @vertex
 fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Out {
@@ -381,7 +384,7 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Out {
   let old = smoothstep(0.2, 1.2, age);
   let tau = toLight(d.pos.xyz) * u.sigma;
   // the light that comes straight through, and a little that finds its way round
-  let direct = exp(-tau) * smokePhaseRel(dot(-u.light, toEye), u.forward);
+  let direct = exp(-tau) * through(dot(-u.light, toEye));
   let round = 0.1 * exp(-0.2 * tau);
   // ambient comes mostly from above, so eye sockets, nose and lips still read with the light behind
   var sky = 1.0;
@@ -615,7 +618,7 @@ export interface SmokeView {
   smoke: readonly number[];
   fromPic: boolean;
   amount: number;
-  /** Forward scatter, 0..1 ("Glow through"). */
+  /** "Glow through", 0..1: how much of the forward scatter of lib/smoke-light.ts shows. */
   glow: number;
   /** Self-shadow strength ("Shadows"). */
   shadows: number;
@@ -623,6 +626,8 @@ export interface SmokeView {
   box: { center: readonly number[]; half: readonly number[] };
 }
 
+/** The "Glow through" setting that gives the shared phase rule as it is. */
+export const GLOW_DEFAULT = 0.7;
 /** Radius of a new particle, in picture heights. */
 const RADIUS = 0.0068;
 /** Side of the light's opacity map. */
@@ -703,7 +708,7 @@ export function drawSmoke(gpu: NodeGpu, run: SmokeRun, width: number, height: nu
     v.camFwd[0], v.camFwd[1], v.camFwd[2], v.ambient,
     v.shift[0], v.shift[1], RADIUS, v.fromPic ? 1 : 0,
     L[0], L[1], L[2], v.shadows,
-    v.lightColor[0], v.lightColor[1], v.lightColor[2], forwardShare(v.glow),
+    v.lightColor[0], v.lightColor[1], v.lightColor[2], v.glow / GLOW_DEFAULT,
     v.smoke[0], v.smoke[1], v.smoke[2], 0,
     c[0], c[1], c[2], halfX,
     right[0], right[1], right[2], halfY,

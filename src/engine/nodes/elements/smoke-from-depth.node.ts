@@ -1,7 +1,6 @@
 import { defineNode } from '../../define';
 import { cameraBasis, orbitPosition } from '../../lib/gen-camera';
-import { drawSmoke, EYE, SMOKE_DETAIL, SMOKE_RESOLVE, smokeRun, type SmokeSums } from '../../lib/smoke-depth/sim';
-import { SMOKE_PHASE } from '../../lib/smoke-light';
+import { drawSmoke, EYE, GLOW_DEFAULT, SMOKE_DETAIL, SMOKE_RESOLVE, smokeRun, type SmokeSums } from '../../lib/smoke-depth/sim';
 import type { CameraValue, ImageValue, MaskValue } from '../../types';
 
 /**
@@ -168,7 +167,7 @@ export default defineNode({
     lightHeight: { type: 'number', default: 30, min: -90, max: 90, step: 1, unit: 'deg', label: 'Light height', group: 'Light', hint: 'Above 0 lights from above, below 0 from underneath.' },
     lightColor: { type: 'color', default: [1, 0.95, 0.88, 1], label: 'Light color', group: 'Light' },
     ambient: { type: 'number', default: 0.16, min: 0, max: 1, step: 0.01, label: 'Ambient light', group: 'Light', hint: 'Light from everywhere. Lower gives deeper shadows.' },
-    glow: { advanced: true, type: 'number', default: SMOKE_PHASE.glow, min: 0, max: 1, step: 0.01, label: 'Glow through', group: 'Light', hint: 'How much light comes through the smoke when the light is behind it.' },
+    glow: { advanced: true, type: 'number', default: GLOW_DEFAULT, min: 0, max: 1, step: 0.01, label: 'Glow through', group: 'Light', hint: 'How much light comes through the smoke when the light is behind it.' },
     shadows: { advanced: true, type: 'number', default: 1, min: 0, max: 3, softMax: 2, step: 0.01, label: 'Shadows', group: 'Light', hint: 'How much the smoke shades itself. 0 lets the light go everywhere.' },
     tilt: { advanced: true, type: 'number', default: 0, min: -80, max: 80, step: 1, unit: 'deg', label: 'Tilt', group: 'View', hint: 'Look from above (over 0) or below.' },
     zoom: { advanced: true, type: 'number', default: 1, min: 0.3, max: 3, step: 0.01, label: 'Zoom', group: 'View' },
