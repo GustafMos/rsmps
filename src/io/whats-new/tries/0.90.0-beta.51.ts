@@ -102,4 +102,27 @@ export const TRIES: Try[] = [
     wires: ['cam>pm', 'cam>green.size', 'cam>mix.background', 'green>mix.foreground', 'pm.mask>mix.mask'],
     focus: 'mix',
   },
+  {
+    id: 'b90-51-orbit-cube',
+    version: '0.90.0-beta.51',
+    title: 'Turn a hypercube',
+    steps: ['Drag on the picture with the middle mouse button. On a phone, press Orbit view and drag with one finger.', 'Turn the wheel, or pinch on a phone.', 'Press Keep this view.'],
+    expect: 'The cube turns under your drag and comes closer. Keep this view adds a 3D Camera node and the picture does not change.',
+    nodes: [{ id: 'cube', type: 'hypercube', label: 'Hypercube' }],
+    wires: [],
+    focus: 'cube',
+  },
+  {
+    id: 'b90-51-look-around',
+    version: '0.90.0-beta.51',
+    title: 'Look around a room',
+    steps: ['Drag on the picture with the middle mouse button. On a phone, press Orbit view and drag with one finger.', 'Turn the wheel, or pinch on a phone.'],
+    expect: 'You look around inside a brick room. The wall follows your pointer and the wheel zooms the lens.',
+    nodes: [
+      { id: 'wall', type: 'pattern', label: 'Bricks', params: { kind: 'bricks' } },
+      { id: 'room', type: 'fake-360', label: 'Fake 360', params: { output: 'look' } },
+    ],
+    wires: ['wall>room.front'],
+    focus: 'room',
+  },
 ];
