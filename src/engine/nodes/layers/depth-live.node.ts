@@ -188,7 +188,7 @@ export default defineNode({
         { value: '518', label: 'Detailed' },
       ],
     },
-    steady: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Steadiness', hint: 'Higher is calmer but trails behind fast movement.' },
+    steady: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Steadiness', hint: 'Calms flicker where nothing moves. Higher is calmer; slow, small changes then settle a little later.' },
     edge: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.05, label: 'Edge snap', hint: 'Moves the soft edges of the depth onto the edges of the picture. 0 is off, and a little faster.' },
     nearLevel: { advanced: true, type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Near level', group: 'Output', hint: 'Output value of the nearest depth. Move both levels toward each other for a shallower scene.' },
     farLevel: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Far level', group: 'Output', hint: 'Output value of the farthest depth.' },
