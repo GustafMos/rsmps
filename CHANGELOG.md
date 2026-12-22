@@ -25,6 +25,12 @@ Turn a project into a web page, every speed per loop or per second, Paint Out, a
 ### Changed
 - Shorter names, since the unit is now the button: Levels per loop is "Zoom speed", Moves per loop is "Speed", Laps per loop is "Laps", Cycles per loop is "Speed", Repeats per loop is "Repeats".
 - A picture wired into a color by hand now paints it pixel by pixel on many more settings: Wave Lines, Clouds, Water Surface (Custom look), Fluid 2D (background and flame colors), Test Pattern, Draw Arena, Draw Blocks (character), the Animal Pose and Face Capture lines, Text on Path and 3D Path. Where a setting can only take one color (Color Mix, for example), an Average Color node is added between them, so you can see it. One Undo takes both back. Older projects keep their look.
+- While playing, effects that look back in time (Echo, Time Offset, Infinite Zoom delay, Frame Blend) show the exact frame, the same as paused and in exports. New "Live delay" under Advanced settings on them: By pictures or By the clock, for live sources.
+- Live masks and trackers now fit fast movement: on a live source the picture waits a few frames for Person Mask, AI Mask, Body Pose, Face Capture, Detect Faces, Animal Pose, Find Objects and Marker Camera, instead of the result trailing behind. New advanced setting "Hold picture" on each of them (on by default; off = the picture is never late and the result trails a little).
+
+### Fixed
+- Blur of 16 px and more was narrower sideways than up and down. Big blurs, Bloom and Glow are now even, so they look a little wider sideways.
+- Contour Lines in "subject" mode draws round rings at big Ring reach values.
 
 ## [0.90.0-beta.45] - 2026-12-22
 
