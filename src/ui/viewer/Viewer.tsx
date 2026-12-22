@@ -62,6 +62,7 @@ import { Loupe } from './Loupe';
 import { CompareBar, CompareOverlay, CompareStrip, useCompareMenus } from './CompareUi'; // snapshots + A/B compare
 import { useFoldLevel } from './useFoldLevel';
 import { viewerMore } from './viewerMore';
+import { PreviewLabel, openPreviewQuality } from './PreviewLabel';
 import { useViewportClass } from '../responsive/viewport';
 import { PageView } from './PageView';
 import './viewer.css';
@@ -119,7 +120,7 @@ export function Viewer() {
   const fps = usePlayer((s) => s.fps);
   const proxy = usePlayer((s) => s.proxyPct);
   const pixelSize = usePlayer((s) => s.pixelSize);
-  const memoryCapPct = usePlayer((s) => s.memoryCapPct);
+  const proxyReason = usePlayer((s) => s.proxyReason);
   const lastProxy = usePlayer((s) => s.lastProxyPct);
   const fullRes = usePlayer((s) => s.fullRes);
   const renderPaused = useSelector(safetyStore, (s) => s.paused);
@@ -525,7 +526,7 @@ export function Viewer() {
    */
   const bar = useRef<HTMLDivElement>(null);
   const cmp = useCompareMenus();
-  const measured = useFoldLevel(bar, 5, `${nodeTitle}|${count > 1}|${cmp.mode}|${fullRes}|${hasNodes}`);
+  const measured = useFoldLevel(bar, 5, `${nodeTitle}|${count > 1}|${cmp.mode}|${fullRes}|${hasNodes}|${proxyReason}`);
   const level = phone ? 6 : measured;
   const [more, setMore] = useState<{ x: number; y: number } | null>(null);
   const frameItems = useFrameMenuItems({ frame: level >= 2, pix: level >= 1 });
@@ -533,7 +534,7 @@ export function Viewer() {
   const perfOn = useSelector(perfStore, (st) => st.on);
   const viewerMenu: MenuItem[] = [
     { label: 'Fit to window', icon: 'fit', shortcut: 'F', onClick: () => setFitMode(true) },
-    { label: 'Actual size (100%)', shortcut: '1', onClick: oneToOne },
+    { label: 'Zoom to 100%', shortcut: '1', onClick: oneToOne },
     { sep: true },
     orbitOn
       ? { label: 'Back to the scene camera', icon: 'orbit', onClick: () => turnOrbit(false) }
@@ -562,7 +563,7 @@ export function Viewer() {
   if (level >= 1) {
     moreItems.push(
       { head: 'View' },
-      ...(phone ? [{ label: 'Fit to window', onClick: () => setFitMode(true) }, { label: 'Actual pixels (100%)', onClick: oneToOne }] : []),
+      ...(phone ? [{ label: 'Fit to window', onClick: () => setFitMode(true) }, { label: 'Zoom to 100%', onClick: oneToOne }] : []),
       { label: `${snap ? '✓ ' : ''}Snap Fit to whole pixels (1:n)`, onClick: () => { snapRef.current = !snap; setSnap(!snap); apply(); } },
       { label: `Magnifier: ${loupe === 2 ? '2×' : loupe === 1 ? '1×' : 'off'} (click for next)`, onClick: () => setLoupe((l) => ((l + 1) % 3) as 0 | 1 | 2) },
       { label: `Background: ${bg} (click for next)`, onClick: () => setBg((b) => (b === 'checker' ? 'dark' : b === 'dark' ? 'light' : 'checker')) },
@@ -605,13 +606,7 @@ export function Viewer() {
             )}
             {!pageId && <>
             <span className="rs-num" title="Measured frames per second">{playing ? `${fps} fps` : 'paused'}</span>
-            <span
-              className="rs-num"
-              title={memoryCapPct !== null && previewPct < 100 ? `Lowered to ${previewPct}%: the graphics card ran out of memory. Pick Preview quality in Settings again, or press play again, to try full quality.` : previewPct < 100 ? 'Preview scale: the whole graph is rendered at this share of the full resolution (the playback proxy), then enlarged' : 'Preview scale: full resolution'}
-              style={previewPct < 100 ? { color: 'var(--yellow)' } : undefined}
-            >
-              <span className="rs-viewer__long">Preview </span>{previewPct}%
-            </span>
+            <PreviewLabel pct={previewPct} reason={proxyReason} onOpen={() => openPreviewQuality(ed)} />
             </>}
             {fullRes === 'rendering' && <span className="rs-viewer__spin" role="status" aria-label="Rendering the full-resolution frame" title="Rendering the full-resolution frame…" />}
             {fullRes === 'shown' && <span className="rs-viewer__badge" title="This is the current frame rendered once at final quality. It stays until you change frame, graph or view, or press play.">Full res</span>}
@@ -665,14 +660,14 @@ export function Viewer() {
       {!phone && !pageId && (
       <div className="rs-viewer__tools rs-viewer__chip" data-nodrag>
         <button className={`rs-btn rs-btn--ghost rs-viewer__fitbtn${fit ? ' is-on' : ''}`} onClick={() => setFitMode(true)} title="Fit to window (F or 0)"><Icon name="fit" /> Fit</button>
-        <button className={`rs-btn rs-viewer__actual${zoomPct === 100 && !fit ? ' is-on' : ''}`} onClick={oneToOne} title="Actual pixels, 100% (1)">100%</button>
+        <button className={`rs-btn rs-viewer__actual${zoomPct === 100 && !fit ? ' is-on' : ''}`} onClick={oneToOne} title="Zoom to 100%: one picture pixel per screen pixel (1). This changes the zoom, not the preview quality.">100%</button>
         {level < 1 && (
           <>
             <button className={`rs-btn rs-btn--ghost${snap ? ' is-on' : ''}`} onClick={() => { snapRef.current = !snap; setSnap(!snap); apply(); }} title="Snap Fit to whole-pixel zoom (1×, 2×, 3×…) when the image is smaller than the pane">1:n</button>
             <button className={`rs-btn rs-btn--ghost${loupe || zHeld ? ' is-on' : ''}`} onClick={() => setLoupe((l) => ((l + 1) % 3) as 0 | 1 | 2)} title="Magnifier: off → 200% → 100% (or hold Z)"><Icon name="search" />{loupe === 2 ? ' 2×' : loupe === 1 ? ' 1×' : ''}</button>
           </>
         )}
-        <span className="rs-viewer__zoom rs-num" title={fit ? 'Fitted to the pane' : 'Manual zoom'}>{fit ? `Fit · ${zoomPct}%` : `${zoomPct}%`}</span>
+        <span className="rs-viewer__zoom rs-num" title={fit ? 'Zoom: fitted to the pane' : 'Zoom'}>{fit ? `Fit · ${zoomPct}%` : `${zoomPct}%`}</span>
         {level < 1 && (
           <button
             className="rs-btn rs-btn--icon rs-btn--ghost"
@@ -775,7 +770,7 @@ export function Viewer() {
       <Loupe active={loupe > 0 || zHeld} scale={loupe === 1 ? 1 : 2} box={box} stage={stage} />
       {showHint && !phone && !pageId && !gamePlaying && !modelerEdit && !orbitOn && !walkingId && (
         <div className="rs-viewer__scaled rs-viewer__chip" role="status" data-nodrag>
-          Preview is scaled down to {zoomPct}%: press <span className="rs-kbd">1</span> for actual pixels
+          Zoomed out to {zoomPct}%: press <span className="rs-kbd">1</span> for 100% zoom
           <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={() => { setHintOff(true); try { localStorage.setItem('rsmps.ui.zoomHint', '9'); } catch { /* ignore */ } }} title="Do not show again"><Icon name="close" size={12} /></button>
         </div>
       )}

@@ -65,11 +65,13 @@ describe('fixed Preview quality while playing', () => {
     await sleep(300);
     expect(player.getState().proxy).toBe(1);
     expect(player.getState().memoryCap).toBeUndefined();
+    expect(player.getState().proxyReason).toBeNull();
     oom(); // retries, then lowers the cap
     await sleep(300);
     const lowered = player.getState();
     expect(lowered.memoryCap).toBeLessThan(1);
     expect(lowered.proxy).toBeLessThan(1);
+    expect(lowered.proxyReason).toBe('memory');
     player.setProxy(1); // picking a quality again
     await sleep(300);
     expect(player.getState().memoryCap).toBeUndefined();
@@ -78,6 +80,19 @@ describe('fixed Preview quality while playing', () => {
     await sleep(100);
     player.pause(); // playback stops
     expect(player.getState().memoryCap).toBeUndefined();
+    player.releaseCaches();
+  }, 60_000);
+
+  it('says why it is small: your choice, then the small viewer', async () => {
+    const { player } = await setup(); // a 160 px wide viewer on a 320 px picture
+    player.setProxy(0.25);
+    player.play();
+    await sleep(300);
+    expect(player.getState().proxyReason).toBe('chosen');
+    player.setProxy('auto');
+    await sleep(300);
+    expect(player.getState().proxyReason).toMatch(/viewer|speed/); // a slow test GPU may also be keeping up
+    player.pause();
     player.releaseCaches();
   }, 60_000);
 });

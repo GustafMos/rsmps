@@ -31,6 +31,10 @@
   background: var(--bg-2); border: 1px solid var(--line-strong); box-shadow: var(--shadow-hard-sm); font-size: var(--fs-sm); cursor: default;
 }
 .rs-viewer__info > .rs-num { color: var(--text-dim); font-size: var(--fs-xs); }
+/* the Preview label is a button (it opens Preview quality) but reads as a readout */
+.rs-viewer__info > .rs-viewer__preview { padding: 0 var(--s-2); height: 100%; border: 1px solid var(--line); border-radius: var(--r-ctl); background: none; font-family: var(--font-ui); white-space: pre; cursor: pointer; }
+.rs-viewer__info > .rs-viewer__preview[data-low] { color: var(--yellow); }
+.rs-viewer__preview:hover { background: var(--bg-2); }
 .rs-viewer__layers { flex: none; background: none; border: 0; padding: 0 2px; color: var(--text-dim); font: inherit; font-size: var(--fs-xs); cursor: pointer; white-space: nowrap; }
 .rs-viewer__layers:hover { color: var(--text); }
 @media (pointer: coarse) { .rs-viewer__layers { min-height: var(--touch, 44px); padding: 0 var(--s-2); } }

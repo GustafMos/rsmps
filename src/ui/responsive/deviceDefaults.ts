@@ -63,6 +63,25 @@ export function parsePreviewScale(raw: string | null | undefined): PreviewScale 
   return raw && Number.isFinite(n) && n >= 0.05 && n <= 1 ? n : null;
 }
 
+/** The Preview quality applied at start-up on a device where the user never chose one. */
+let applied: PreviewScale = 'auto';
+
+/** What the player really runs at: the user's choice, else the device default. The quality lists show this. */
+export function currentPreviewScale(s: Pick<Storage, 'getItem'> | null = safeStorage()): PreviewScale {
+  return loadPreviewScale(s) ?? applied;
+}
+
+/** Forget the choice and go back to Automatic ("Reset this section", "Reset all settings"). */
+export function resetPreviewScale(io: Pick<Io, 'player'>, s: Pick<Storage, 'removeItem'> | null = safeStorage()): void {
+  applied = 'auto';
+  io.player.setProxy('auto');
+  try {
+    s?.removeItem(PREVIEW_KEY);
+  } catch {
+    /* no storage */
+  }
+}
+
 export function loadPreviewScale(s: Pick<Storage, 'getItem'> | null): PreviewScale | null {
   try {
     return parsePreviewScale(s?.getItem(PREVIEW_KEY));
@@ -99,7 +118,8 @@ export function applyDeviceDefaults(io: Pick<Io, 'player' | 'memoryBudget'>, fac
   const tier = deviceTier(facts);
   const d = deviceDefaults(tier, facts.cls);
   const scale = chosen ?? d.previewScale;
-  if (scale !== 'auto') io.player.setProxy(scale);
+  applied = scale;
+  if (scale !== 'auto') io.player.setProxy(scale, chosen === null);
   let budgets = false;
   try {
     const done = storage?.getItem(APPLIED_KEY);
