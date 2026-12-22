@@ -190,6 +190,8 @@ export interface AddMenuRequest {
   insertEdge?: string;
   /** Opened by right-click / long-press on empty graph: adds Paste and Select all. */
   context?: boolean;
+  /** Search only: list the nodes `accepts` lets through and hand the chosen type back instead of adding it. */
+  pick?: { title: string; accepts: (def: AnyNodeDef) => boolean; onPick: (type: string) => void };
 }
 
 export interface ContextMenuRequest {

@@ -87,6 +87,25 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       }
       const same = fg.width === base.width && fg.height === base.height;
       const prev: ImageValue = acc;
+      const sample = same ? 'textureSampleLevel(fg, smpNearest, fuv, 0.0)' : 'sampleCrisp(fg, fuv, vec2f(textureDimensions(fg)) / (u.fsize * u.size))';
+      if (s?.blend === 'replace') {
+        // the layer instead of what is below, alpha included; where the layer does not reach it is see-through
+        acc = ctx.gpu.pass({
+          label: 'stack-replace',
+          size: base,
+          textures: { bg: prev, fg, m: mask },
+          uniforms: { fsize: [sx, sy], opacity: s.opacity ?? opacity },
+          wgsl: /* wgsl */ `
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let b = textureSampleLevel(bg, smpNearest, uv, 0.0);
+  let fuv = (uv - 0.5) / u.fsize + 0.5;
+  var f = vec4f(0.0);
+  if (fuv.x >= 0.0 && fuv.y >= 0.0 && fuv.x <= 1.0 && fuv.y <= 1.0) { f = ${sample}; }
+  return mix(b, f, u.opacity${mask ? ' * textureSampleLevel(m, smp, uv, 0.0).r' : ''});
+}`,
+        });
+        continue;
+      }
       acc = ctx.gpu.pass({
         label: 'stack',
         size: base,
@@ -97,7 +116,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let b = textureSampleLevel(bg, smpNearest, uv, 0.0);
   let fuv = (uv - 0.5) / u.fsize + 0.5;
   if (fuv.x < 0.0 || fuv.y < 0.0 || fuv.x > 1.0 || fuv.y > 1.0) { return b; }
-  ${mask || mode ? 'var' : 'let'} f = ${same ? 'textureSampleLevel(fg, smpNearest, fuv, 0.0)' : 'sampleCrisp(fg, fuv, vec2f(textureDimensions(fg)) / (u.fsize * u.size))'} * u.opacity;
+  ${mask || mode ? 'var' : 'let'} f = ${sample} * u.opacity;
   ${mask ? 'f *= textureSampleLevel(m, smp, uv, 0.0).r;' : ''}
   ${
     mode
