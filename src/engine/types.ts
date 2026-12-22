@@ -989,6 +989,8 @@ export interface InputDef {
    * the portrait). Only what is wired into this input sees it; nothing else changes.
    */
   sizedByFirst?: boolean;
+  /** With `sizedByFirst`: while this input is wired, ITS picture decides the frame instead, for every wire, the first one too. */
+  sizedBy?: string;
   /**
    * With `multi`: a wire that carries nothing keeps its place as `null` in the array, so entry i is always wire i. For a node that stores
    * settings per wire (Stack Layers). Its `render` must skip the nulls.

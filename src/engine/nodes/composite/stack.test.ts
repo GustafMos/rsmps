@@ -136,3 +136,84 @@ describe('stack: settings for each layer', () => {
     expect(px.at(0, 0)).toEqual(blue);
   });
 });
+
+describe('stack: a mask per layer', () => {
+  /** Left half white, right half black. */
+  const half = async () => {
+    const t = await harness();
+    const m = t.fromFn(8, 8, (x) => [x < 4 ? 255 : 0, x < 4 ? 255 : 0, x < 4 ? 255 : 0, 255]);
+    return { t, mask: { ...m, kind: 'mask' as const } };
+  };
+  const red = [255, 0, 0, 255] as const;
+  const blue = [0, 0, 255, 255] as const;
+
+  it('limits the bottom, a middle, a blended and a replacing layer, inverted when asked', async () => {
+    const { t, mask } = await half();
+    const images = [t.solid(8, 8, [...blue]), t.solid(8, 8, [...red]), t.solid(8, 8, [0, 0, 0, 0])];
+    const px = async (layers: unknown[], masks = [mask]) => {
+      const p = await t.pixels((await t.run('stack', { layers }, { images, masks })).image as never);
+      return [p.at(0, 0), p.at(7, 0)];
+    };
+    expect(await px([{ mask: 0 }])).toEqual([[...red], [...red]]);
+    expect(await px([null, { mask: 0 }])).toEqual([[...red], [...blue]]);
+    expect(await px([null, { mask: 0, maskInvert: true }])).toEqual([[...blue], [...red]]);
+    expect(await px([null, { mask: 0, blend: 'add' }])).toEqual([[255, 0, 255, 255], [...blue]]);
+    // the bottom layer alone
+    expect(await px([{ mask: 0 }, { hidden: true }])).toEqual([[...blue], [0, 0, 0, 0]]);
+    // replace with a see-through layer: clears where the mask is, leaves what is below elsewhere
+    expect(await px([null, null, { mask: 0, blend: 'replace', opacity: 1 }])).toEqual([[0, 0, 0, 0], [...red]]);
+    // no wire at that place: no mask
+    expect(await px([null, { mask: 3 }])).toEqual([[...red], [...red]]);
+  });
+
+  it('multiplies with the Top mask, and can sit where a layer of another shape sits', async () => {
+    const { t, mask } = await half();
+    const bottom = t.solid(8, 8, [...blue]);
+    const top = t.solid(8, 8, [...red]);
+    const both = await t.pixels((await t.run('stack', { layers: [null, { mask: 0, maskInvert: true }] }, { images: [bottom, top], masks: [mask], topMask: mask })).image as never);
+    expect([both.at(0, 0), both.at(7, 0)]).toEqual([[...blue], [...blue]]);
+    // an 8 x 4 layer in the middle of an 8 x 8 frame; its mask keeps its own top half
+    const wide = t.solid(8, 4, [...red]);
+    const own = { ...t.fromFn(8, 4, (_x, y) => (y < 2 ? [255, 255, 255, 255] : [0, 0, 0, 255])), kind: 'mask' as const };
+    const p = await t.pixels((await t.run('stack', { layers: [null, { mask: 0, maskFit: true }] }, { images: [bottom, wide], masks: [own] })).image as never);
+    expect([p.at(0, 2), p.at(0, 3), p.at(0, 4), p.at(0, 5)]).toEqual([[...red], [...red], [...blue], [...blue]]);
+  });
+});
+
+describe('stack: groups', () => {
+  it('a group of layers of different sizes looks as before, and again when ungrouped', async () => {
+    const { addNode, connect, createGraph } = await import('../../graph');
+    const { groupRows, readRows, ungroup } = await import('../../lib/layer-rows');
+    const t = await harness();
+    let g = createGraph('t');
+    g.project = { ...g.project, width: 24, height: 16 };
+    const add = (type: string, params: Record<string, unknown> = {}) => {
+      const n = addNode(g, t.registry, type, { x: 0, y: 0 }, params);
+      g = n.graph;
+      return n.node.id;
+    };
+    const root = add('stack', { opacity: 0.5 });
+    const layer = (node: string, port = 'out') => (g = connect(g, t.registry, { node, port }, { node: root, port: 'images' }));
+    layer(add(t.source(t.solid(8, 16, [0, 0, 255, 255]))));
+    // smaller than the frame, then a color that has no size of its own
+    layer(add(t.source(t.solid(8, 4, [0, 255, 0, 255]))));
+    const color = add('color', { color: [1, 0, 0, 1] });
+    const tr = add('transform', { scale: 0.5 });
+    g = connect(g, t.registry, { node: color, port: 'color' }, { node: tr, port: 'image' });
+    layer(tr, 'image');
+    const shot = async () => {
+      const img = (await t.evalGraph(g, root)) as { width: number; height: number };
+      return { size: [img.width, img.height], data: Array.from((await t.pixels(img as never)).data) };
+    };
+    const before = await shot();
+    const keys = readRows(g, t.registry, root).map((r) => r.key);
+    const made = groupRows(g, t.registry, root, [keys[1], keys[2]]);
+    g = made.graph;
+    const grouped = await shot();
+    expect(grouped.size).toEqual(before.size);
+    // (8-bit rounding: two half layers put together first, then over the bottom)
+    expect(Math.max(...grouped.data.map((v, i) => Math.abs(v - before.data[i])))).toBeLessThanOrEqual(1);
+    g = ungroup(g, t.registry, root, made.key);
+    expect(await shot()).toEqual(before);
+  });
+});

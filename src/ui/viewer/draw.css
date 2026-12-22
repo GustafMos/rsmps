@@ -20,9 +20,9 @@
 .rs-viewer__dock .rs-draw__bar .rs-btn { min-width: 40px; width: 40px; padding: 0; }
 .rs-viewer__dock .rs-draw__bar > button:only-child { width: auto; padding: 0 var(--s-3); }
 /* in the Layers sheet the drawing tools stay with the picture */
-.rs-pshell[data-editing] .rs-viewer__dock:has(.rs-draw__bar) { display: flex; }
+.rs-pshell[data-editing] .rs-viewer__dock:has(.rs-draw__bar, .rs-paint__bar) { display: flex; }
 /* (and the picture above them stays big enough to draw on) */
-html:not([data-orient='landscape']) .rs-pshell[data-editing='layers'] .rs-pshell__viewer:has(.rs-draw__bar) { flex-basis: 42% !important; }
+html:not([data-orient='landscape']) .rs-pshell[data-editing='layers'] .rs-pshell__viewer:has(.rs-draw__bar, .rs-paint__bar) { flex-basis: 42% !important; }
 /* the small picture above the graph or the Inspector: room for the tools and still something to draw on */
 html:not([data-orient='landscape']) .rs-pshell:not([data-editing]) .rs-pshell__viewer[data-mode='dock']:has(.rs-draw__tool) { min-height: 340px !important; }
 /* (the "13 px" says what it is; the word would be cut off) */
