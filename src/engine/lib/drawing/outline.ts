@@ -30,6 +30,39 @@ export interface Mesh {
   shapes: Shape[];
 }
 
+/**
+ * The two Bezier control points of the smooth curve's piece from point `i` to the next one: centripetal Catmull-Rom. `xs`, `ys`
+ * hold at least 3 points, none on top of its neighbour. Also used by svg.ts, so a saved SVG is the same curve.
+ */
+export function curveControls(xs: number[], ys: number[], i: number, closed: boolean): [number, number, number, number] {
+  const n = xs.length;
+  const x1 = xs[i];
+  const y1 = ys[i];
+  const x2 = xs[(i + 1) % n];
+  const y2 = ys[(i + 1) % n];
+  // neighbours; an open end is reflected
+  const has0 = closed || i > 0;
+  const has3 = closed || i + 2 < n;
+  const x0 = has0 ? xs[(i - 1 + n) % n] : 2 * x1 - x2;
+  const y0 = has0 ? ys[(i - 1 + n) % n] : 2 * y1 - y2;
+  const x3 = has3 ? xs[(i + 2) % n] : 2 * x2 - x1;
+  const y3 = has3 ? ys[(i + 2) % n] : 2 * y2 - y1;
+  // centripetal knot spacing (square root of the distance), as Bezier control points
+  const d1 = Math.sqrt(Math.hypot(x1 - x0, y1 - y0)) || 1e-4;
+  const d2 = Math.sqrt(Math.hypot(x2 - x1, y2 - y1)) || 1e-4;
+  const d3 = Math.sqrt(Math.hypot(x3 - x2, y3 - y2)) || 1e-4;
+  const k1 = 3 * d1 * (d1 + d2);
+  const k2 = 3 * d3 * (d3 + d2);
+  const m1 = 2 * d1 * d1 + 3 * d1 * d2 + d2 * d2;
+  const m2 = 2 * d3 * d3 + 3 * d3 * d2 + d2 * d2;
+  return [
+    (d1 * d1 * x2 - d2 * d2 * x0 + m1 * x1) / k1,
+    (d1 * d1 * y2 - d2 * d2 * y0 + m1 * y1) / k1,
+    (d3 * d3 * x1 - d2 * d2 * x3 + m2 * x2) / k2,
+    (d3 * d3 * y1 - d2 * d2 * y3 + m2 * y2) / k2,
+  ];
+}
+
 /** The points of a sub path in pixels: a smooth one is a centripetal Catmull-Rom curve cut finely enough for its size on screen. */
 export function flatten(sub: Sub, smooth: boolean, m: Matrix, half = 0): Line {
   const [a, b, c, d, e, f] = m;
@@ -69,25 +102,7 @@ export function flatten(sub: Sub, smooth: boolean, m: Matrix, half = 0): Line {
     const y1 = ys[i1];
     const x2 = xs[i2];
     const y2 = ys[i2];
-    // neighbours; an open end is reflected
-    const has0 = closed || i > 0;
-    const has3 = closed || i + 2 < n;
-    const x0 = has0 ? xs[(i - 1 + n) % n] : 2 * x1 - x2;
-    const y0 = has0 ? ys[(i - 1 + n) % n] : 2 * y1 - y2;
-    const x3 = has3 ? xs[(i + 2) % n] : 2 * x2 - x1;
-    const y3 = has3 ? ys[(i + 2) % n] : 2 * y2 - y1;
-    // centripetal knot spacing (square root of the distance), as Bezier control points
-    const d1 = Math.sqrt(Math.hypot(x1 - x0, y1 - y0)) || 1e-4;
-    const d2 = Math.sqrt(Math.hypot(x2 - x1, y2 - y1)) || 1e-4;
-    const d3 = Math.sqrt(Math.hypot(x3 - x2, y3 - y2)) || 1e-4;
-    const k1 = 3 * d1 * (d1 + d2);
-    const k2 = 3 * d3 * (d3 + d2);
-    const m1 = 2 * d1 * d1 + 3 * d1 * d2 + d2 * d2;
-    const m2 = 2 * d3 * d3 + 3 * d3 * d2 + d2 * d2;
-    const bx = (d1 * d1 * x2 - d2 * d2 * x0 + m1 * x1) / k1;
-    const by = (d1 * d1 * y2 - d2 * d2 * y0 + m1 * y1) / k1;
-    const cx = (d3 * d3 * x1 - d2 * d2 * x3 + m2 * x2) / k2;
-    const cy = (d3 * d3 * y1 - d2 * d2 * y3 + m2 * y2) / k2;
+    const [bx, by, cx, cy] = curveControls(xs, ys, i, closed);
     // Wang's formula: how many straight pieces keep the curve within the tolerance
     const bend = Math.max(Math.hypot(x1 - 2 * bx + cx, y1 - 2 * by + cy), Math.hypot(bx - 2 * cx + x2, by - 2 * cy + y2));
     const steps = Math.min(512, Math.max(1, Math.ceil(Math.sqrt((0.75 * bend) / TOLERANCE))));

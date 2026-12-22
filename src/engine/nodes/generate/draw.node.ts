@@ -13,7 +13,7 @@ export default defineNode({
   title: 'Draw',
   category: 'generate',
   description: 'Freehand drawing and simple shapes, kept as vectors so they stay sharp at any size. Gives a picture on a see-through background, and the first line as a Path.',
-  keywords: ['pencil', 'pen', 'brush', 'sketch', 'doodle', 'vector', 'freehand', 'handwriting', 'signature', 'annotate', 'paint', 'lines', 'shapes'],
+  keywords: ['pencil', 'pen', 'brush', 'sketch', 'doodle', 'vector', 'freehand', 'handwriting', 'signature', 'annotate', 'paint', 'lines', 'shapes', 'svg', 'import', 'logo'],
   defaultPins: ['drawn'],
   guide: {
     does: 'Draws your lines and shapes on a see-through background, sharp at any size. A new node shows a sample drawing.',
@@ -21,6 +21,7 @@ export default defineNode({
       'Wire your picture into Size from, so the drawing has the same size.',
       'Press Draw on the picture and draw with a finger, pen or mouse: Pen, Eraser, Line, Rectangle, Ellipse; Move drags, sizes and turns it all. Your first stroke replaces the sample.',
       'Wire Image over your picture with Merge. Animate Drawn from 0 to 1 and the drawing draws itself.',
+      'A logo as a file? Press Import SVG in the Inspector, then place it with Move. Save SVG saves your drawing as a file.',
     ],
     seeAlso: ['draw-path', 'shape', 'merge'],
   },
