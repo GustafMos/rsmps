@@ -18,8 +18,9 @@ export interface ModelPartParams extends ModelPlaceParams {
 }
 
 /** One part: `mesh` placed as the node's params place it. `time` is only read when the node spins. */
-export function modelPart(mesh: ParsedModel, p: ModelPartParams, time: Pick<TimeInfo, 'phase'>, material?: MaterialValue | null): ModelPart {
-  const place = modelPlacement(mesh.bounds, p, time);
+export function modelPart(mesh: ParsedModel, p: ModelPartParams, time: Pick<TimeInfo, 'phase'>, material?: MaterialValue | null, bounds: ParsedModel['bounds'] = mesh.bounds): ModelPart {
+  // `bounds`: the box Fit to view and the pivot go by (a piece of a split file is placed by the whole file's box)
+  const place = modelPlacement(bounds, p, time);
   const mode = p.colorMode === 'tint' || p.colorMode === 'override' ? p.colorMode : 'model';
   const shading = p.shading === 'flat' || p.shading === 'unlit' ? p.shading : 'smooth';
   const c = rgba(p.baseColor ?? [1, 1, 1, 1]);

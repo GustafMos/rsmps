@@ -6,6 +6,7 @@ import { DEFORM_PARAMS, deformAnimated, deformFeatures, deformGrow, deformUnifor
 import { SPIN_AROUND_PARAM, spunRotation, rgba, rotationZYX } from '../../lib/gen-common';
 import { loadParsedModel, modelFilesSummary, modelNameSuffix, renderModel } from '../../lib/model-render';
 import { modelPart, modelValue } from '../../lib/model-value';
+import { splitParts } from '../../lib/model-split';
 import { primitiveMesh } from '../../lib/primitive-mesh';
 import { sdfMove, sdfShape, sdfValue } from '../../lib/sdf-scene';
 import { waterObjectUniforms, WATER_OBJECT_WGSL } from '../../lib/gen-water-object';
@@ -108,6 +109,8 @@ export default defineNode({
       visibleIf: (p) => p.shape === 'custom',
     },
     baseColor: { type: 'color', default: [0.35, 0.6, 0.95, 1], label: 'Color', perPixel: true, hint: 'Wire a picture to wrap it around the object like a Material color map (the object\'s own UVs, otherwise projected from three sides). A Material that has its own Color map wins.', visibleIf: (p) => p.shape !== 'custom' || p.colorMode !== 'model' },
+    // absent = off: a project saved before this setting keeps its one part, so its Part numbers stay as they were
+    splitParts: { type: 'bool', default: true, absent: false, label: 'Split into parts', group: 'Custom model', hint: 'Keeps the named objects of the file as separate parts, so a 3D Scene lists them and you can pop one out. Off: the whole file is one part.', visibleIf: (p) => p.shape === 'custom' },
     colorMode: { advanced: true,
       type: 'enum',
       default: 'model',
@@ -197,7 +200,9 @@ export default defineNode({
         // The loaded file, placed exactly as the picture places it (Fit to view, Move, scale, rotation, spin, pivot).
         const file = p.model.length ? await loadParsedModel(ctx.host, p.model[ctx.item.index % p.model.length]) : null;
         const fileName = file ? ctx.host.assetInfo(p.model[ctx.item.index % p.model.length])?.name?.replace(/\.[^.]*$/, '').trim() : '';
-        model = modelValue(file ? [{ ...catchIf(p, modelPart(file.model, p, ctx.time, mat)), ...(fileName ? { name: fileName } : {}) }] : []);
+        const pieces = file && p.splitParts ? splitParts(file.model, fileName) : [];
+        if (file && pieces.length) model = modelValue(pieces.map((q) => ({ ...catchIf(p, modelPart(q.mesh, p, ctx.time, mat, file.model.bounds)), name: q.name })));
+        else model = modelValue(file ? [{ ...catchIf(p, modelPart(file.model, p, ctx.time, mat)), ...(fileName ? { name: fileName } : {}) }] : []);
       }
       return { image, depth: null, solid: ctx.wants('solid') ? sdfValue(null) : null, model };
     }
