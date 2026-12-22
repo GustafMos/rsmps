@@ -1,15 +1,5 @@
 import { defineNode } from '../../define';
-
-const MODES = [
-  { value: 'normal', label: 'Normal' },
-  { value: 'add', label: 'Add' },
-  { value: 'multiply', label: 'Multiply' },
-  { value: 'screen', label: 'Screen' },
-  { value: 'overlay', label: 'Overlay' },
-  { value: 'darken', label: 'Darken' },
-  { value: 'lighten', label: 'Lighten' },
-  { value: 'difference', label: 'Difference' },
-] as const;
+import { BLEND_MODES as MODES, BLEND_WGSL } from '../../lib/blend-modes';
 
 /**
  * EXEMPLAR — two-image node. Shows: inputs of different sizes (the background defines the
@@ -92,18 +82,7 @@ export default defineNode({
         fsize: [fw / bg.width, fh / bg.height],
       },
       wgsl: /* wgsl */ `
-fn blend(mode: i32, b: vec3f, f: vec3f) -> vec3f {
-  switch mode {
-    case 1 { return b + f; }
-    case 2 { return b * f; }
-    case 3 { return 1.0 - (1.0 - b) * (1.0 - f); }
-    case 4 { return select(1.0 - 2.0 * (1.0 - b) * (1.0 - f), 2.0 * b * f, b < vec3f(0.5)); }
-    case 5 { return min(b, f); }
-    case 6 { return max(b, f); }
-    case 7 { return abs(b - f); }
-    default { return f; }
-  }
-}
+${BLEND_WGSL}
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let b = textureSampleLevel(bg, smpNearest, uv, 0.0);
   let fuv = (uv - u.center) / u.fsize + 0.5;
