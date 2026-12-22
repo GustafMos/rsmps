@@ -3,7 +3,7 @@
  * builds the mesh. PURE and deterministic; booleans need `loadBooleans()` first. A recipe is data: it can only name these words,
  * and its cost is bounded (faces per solid, total work, text size, nesting).
  */
-import { compact, smoothMesh, subdivideFaces, transformVerts, validMesh, type EditMesh, type Sel, type SelMode, type V3 } from '../mesh-edit';
+import { compact, mapCreases, withCreases, smoothMesh, subdivideFaces, transformVerts, validMesh, type EditMesh, type Sel, type SelMode, type V3 } from '../mesh-edit';
 import { MESH_OPS, MeshOpError, type MeshOp, type MeshOpArg } from '../mesh-tools';
 import { mirror } from '../mesh-shapes';
 import { booleanMesh, booleansReady, extrudeUnion, type BooleanOp } from './booleans';
@@ -444,7 +444,7 @@ function solidStep(env: Env, v: Solid, c: Call): Solid {
     const move = placement(env, c, false);
     let out = transformVerts(m, Array.from({ length: m.v.length / 3 }, (_, i) => i), move);
     // a negative size mirrors the shape, which turns it inside out
-    if (c.word === 'scale' && c.args.map((a) => number(env, a)).reduce((s, x, _, all) => (all.length === 1 ? Math.sign(x) : s * Math.sign(x)), 1) < 0) out = { v: out.v, f: out.f.map((f) => f.slice().reverse()) };
+    if (c.word === 'scale' && c.args.map((a) => number(env, a)).reduce((s, x, _, all) => (all.length === 1 ? Math.sign(x) : s * Math.sign(x)), 1) < 0) out = { ...out, f: out.f.map((f) => f.slice().reverse()) };
     return done(out);
   }
   if (c.word === 'mirror') {
@@ -467,7 +467,7 @@ function solidStep(env: Env, v: Solid, c: Call): Solid {
     const other = value(env, c.args[0]);
     if (other.kind !== 'solid') return fail(`add needs a solid, not ${WHAT[other.kind]}`, c.args[0]);
     const points = m.v.length / 3;
-    return done({ v: [...m.v, ...other.mesh.v], f: [...m.f, ...other.mesh.f.map((f) => f.map((i) => i + points))] }, { last: null });
+    return done(withCreases({ v: [...m.v, ...other.mesh.v], f: [...m.f, ...other.mesh.f.map((f) => f.map((i) => i + points))] }, mapCreases(other.mesh.c, (i) => i + points, m.c && { ...m.c })), { last: null });
   }
   if (c.word === 'bend' || c.word === 'curl' || c.word === 'taper' || c.word === 'twist' || c.word === 'bump') return done(deform(env, m, c), c.word === 'bump' ? { last: null } : {});
   if (c.word === 'array') {
@@ -481,8 +481,9 @@ function solidStep(env: Env, v: Solid, c: Call): Solid {
     for (let k = 0; k < n; k++) {
       for (let i = 0; i < m.v.length; i++) out.v.push(m.v[i] + d[i % 3] * k);
       for (const f of m.f) out.f.push(f.map((i) => i + k * points));
+      out.c = mapCreases(m.c, (i) => i + k * points, out.c);
     }
-    return { ...v, mesh: out, last: null };
+    return { ...v, mesh: withCreases(out, out.c), last: null };
   }
   if (BOOLEAN_WORDS.includes(c.word)) {
     noNamed();
@@ -552,8 +553,9 @@ function ring(env: Env, v: Solid, c: Call): Solid {
     const turn = rotation(deg);
     for (let i = 0; i < points; i++) out.v.push(...turn([m.v[i * 3], m.v[i * 3 + 1], m.v[i * 3 + 2]]));
     for (const f of m.f) out.f.push(f.map((i) => i + k * points));
+    out.c = mapCreases(m.c, (i) => i + k * points, out.c);
   }
-  return { ...v, mesh: out, last: null };
+  return { ...v, mesh: withCreases(out, out.c), last: null };
 }
 
 function deform(env: Env, m: EditMesh, c: Call): EditMesh {
@@ -698,7 +700,7 @@ export function runStatements(statements: Statement[]): RecipeResult {
     main = v as Solid;
   }
   if (!main) throw new RecipeError('there is no shape line (a line without "=" that makes a solid)', statements.length ? statements[statements.length - 1].line : 1, 1);
-  const rounded = compact({ v: main.mesh.v.map(round5), f: main.mesh.f }).mesh;
+  const rounded = compact({ ...main.mesh, v: main.mesh.v.map(round5) }).mesh;
   return { mesh: validMesh(rounded)!, shading: main.shading };
 }
 
