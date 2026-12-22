@@ -25,14 +25,20 @@ export class PointsSimRun {
   lastUse = 0;
   /** The "Bump into picture" picture changes over time: 'timed' = it is asked for again at every frame stepped, 'live' = the newest one. */
   wall: 'timed' | 'live' | null = null;
-  /** Gives the solver the picture of frame `f` before the steps that lead into it (only while `wall` is 'timed'; set by `ensure`). */
+  /** "Born from", "Slow down on picture" and "Pull into shape", the same way. Null = a still one, read once when the run is made. */
+  born: 'timed' | 'live' | null = null;
+  slowing: 'timed' | 'live' | null = null;
+  shaping: 'timed' | 'live' | null = null;
+  /** The points last handed to the solver, so the same value is not uploaded twice. */
+  bornValue: object | null = null;
+  /** Gives the solver what it follows at frame `f` before the steps that lead into it (only while something is 'timed'; set by `ensure`). */
   private before: ((frame: number) => Promise<void>) | null = null;
   private picturesLeft = Infinity;
 
   constructor(
     readonly device: GPUDevice,
     readonly spec: PointsSimSpec,
-    emitter: EmitterData | null,
+    emitter: EmitterData | 'moving' | null,
     alloc?: SimAlloc,
     readonly owner: object = device,
     collider: ColliderData | 'moving' | null = null,
@@ -132,11 +138,12 @@ export class PointsSimRun {
         s.restore(this.checkpoints.get(at)!);
         this.cur = at;
       } else {
-        s.reset();
-        if (this.before && warmSteps(this.spec) > 0) {
+        // before the reset: with "All at the start" the reset itself is the birth
+        if (this.before && (warmSteps(this.spec) > 0 || (this.spec.born === 'start' && this.born === 'timed'))) {
           await this.before(0);
           this.picturesLeft--;
         }
+        s.reset();
         await s.advance(warmSteps(this.spec));
         this.cur = 0;
       }
