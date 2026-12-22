@@ -33,7 +33,7 @@ Add a node, drag a wire from the output of one node to the input of the next, an
 - [Audio Output](nodes/audio-out.md): The speakers and the exported sound track. Everything wired here is mixed together.
 - [Output](nodes/image-out.md): Where the picture goes: save a file (picture, video, GIF, sprite sheet), and more files from the same picture…
 
-## Generate (64)
+## Generate (65)
 
 - [3D Animal](nodes/animal-3d.md): Shows a 3D cat or dog that walks on the spot, or copies the moves of a real animal in a video, your camera or…
 - [3D Array](nodes/array-3d.md): Makes many copies of a 3D model (or of a flat picture) and places them in a grid, tunnel, ring or spiral.
@@ -43,6 +43,7 @@ Add a node, drag a wire from the output of one node to the input of the next, an
 - [3D Modeler](nodes/modeler-3d.md): Build your own 3D shape: start from a cube, pick faces or edges on the picture and pull them out, bevel them…
 - [3D Object](nodes/object-3d.md): A lit 3D object with a transparent background. A camera only affects the objects wired to it, and you can use…
 - [3D Scene](nodes/scene-3d.md): Draws several 3D models together, in one picture, as real 3D: a model in front hides the one behind it.
+- [Action Sequence](nodes/action-sequence.md): Makes a person act out a little story: walk, stop, sink to the knees, fall and lie still.
 - [Animation](nodes/animation.md): Gives a 3D Character a ready-made move to play, with no camera or video needed.
 - [Bands](nodes/bands.md): A gray picture of stripes, each a random gray that changes every few frames. It is the pattern behind tearing…
 - [Bend 3D](nodes/bend-3d.md): Bends a 3D shape along an axis.

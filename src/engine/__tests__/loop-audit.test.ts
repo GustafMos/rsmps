@@ -337,6 +337,7 @@ export const OUT_OF_SCOPE: Record<string, string> = {
   cloth: 'a cloth simulation (a sheet falling and draping): like Flag it starts again from its start pose at frame 0 of every loop (the frame is wrapped in the node; nodes/generate/cloth.test.ts)',
   physics: 'a stateful simulation: it cannot continue across the loop point and still be the same every time it is played, scrubbed or exported, so it starts again from the start pose at frame 0 of every loop (frame N is exactly frame 0: lib/physics/sim.test.ts and nodes/generate/physics.test.ts); its outputs are vectors and numbers, which loopCheck cannot measure as a picture',
   animation: 'plays a library move by the project clock: a repeating move repeats on its own length (nodes/generate/animation.test.ts), it is not tied to the project loop length',
+  'action-sequence': 'a list of actions at set seconds (walk, kneel, fall ...): a story with a start and an end, not tied to the project loop; every frame is a function of the time alone (lib/action-sequence.test.ts)',
   'walk-run': 'follows the speed of the Motion wired into it (live game input) and keeps its stride between frames; without a Motion it plays the standing move (nodes/generate/walk-run.test.ts)',
   walker: 'a game mover: follows live Gamepad input and keeps its position between frames (keepsState), like Drive; nodes/input/walker.test.ts',
   'phone-motion': 'live sensor input (and a recorded take with its own loop blend)',
