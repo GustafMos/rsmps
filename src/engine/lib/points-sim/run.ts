@@ -23,6 +23,11 @@ export class PointsSimRun {
   private stride = CHECKPOINT_EVERY;
   private chain: Promise<unknown> = Promise.resolve();
   lastUse = 0;
+  /** The "Bump into picture" picture changes over time: 'timed' = it is asked for again at every frame stepped, 'live' = the newest one. */
+  wall: 'timed' | 'live' | null = null;
+  /** Gives the solver the picture of frame `f` before the steps that lead into it (only while `wall` is 'timed'; set by `ensure`). */
+  private before: ((frame: number) => Promise<void>) | null = null;
+  private picturesLeft = Infinity;
 
   constructor(
     readonly device: GPUDevice,
@@ -30,7 +35,7 @@ export class PointsSimRun {
     emitter: EmitterData | null,
     alloc?: SimAlloc,
     readonly owner: object = device,
-    collider: ColliderData | null = null,
+    collider: ColliderData | 'moving' | null = null,
     shape: ShapeData | null = null,
     slow: SlowData | null = null,
   ) {
@@ -102,10 +107,17 @@ export class PointsSimRun {
     return this.checkpoints.size;
   }
 
-  /** Bring the solver to the state of `frame` (serialised: asks queue up). */
-  ensure(frame: number): Promise<void> {
+  /**
+   * Bring the solver to the state of `frame` (serialised: asks queue up). With `before` (a picture that changes) frames are stepped one at a
+   * time, each after its own picture, and at most `maxPictures` of them in one call: check `frame` afterwards.
+   */
+  ensure(frame: number, before?: (frame: number) => Promise<void>, maxPictures = Infinity): Promise<void> {
     const want = Math.max(0, Math.floor(frame));
-    const job = this.chain.then(() => this.goto(want));
+    const job = this.chain.then(() => {
+      this.before = before ?? null;
+      this.picturesLeft = Math.max(1, maxPictures);
+      return this.goto(want).finally(() => (this.before = null));
+    });
     this.chain = job.catch(() => undefined);
     return job;
   }
@@ -121,14 +133,23 @@ export class PointsSimRun {
         this.cur = at;
       } else {
         s.reset();
+        if (this.before && warmSteps(this.spec) > 0) {
+          await this.before(0);
+          this.picturesLeft--;
+        }
         await s.advance(warmSteps(this.spec));
         this.cur = 0;
       }
     }
     const sub = Math.max(1, this.spec.substeps);
     while (this.cur < want) {
+      if (this.before) {
+        if (this.picturesLeft <= 0) break;
+        this.picturesLeft--;
+        await this.before(this.cur + 1);
+      }
       const nextStop = (Math.floor(this.cur / this.stride) + 1) * this.stride;
-      const to = Math.min(want, nextStop);
+      const to = this.before ? this.cur + 1 : Math.min(want, nextStop);
       await s.advance((to - this.cur) * sub);
       this.cur = to;
       if (this.cur % this.stride === 0) this.keep(this.cur);
