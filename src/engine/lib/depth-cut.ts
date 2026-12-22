@@ -11,15 +11,118 @@
  *  3. `near` = (distance in cells to the nearest such line, N there, F there), by jump flooding with a reach cap.
  */
 import type { ImageValue, NodeGpu } from '../types';
-import type { Grid } from './gen-sdf2d';
+import { gridFor, type Grid } from './gen-sdf2d';
 
 /** Window radius (cells) in which a step is looked for. */
 export const cutRadius = (grid: Grid): number => Math.min(8, Math.max(1, Math.ceil(0.008 * Math.max(grid.gw, grid.gh))));
 
-const MINMAX_H = /* wgsl */ `
+/*
+ * Edge depth. A depth map's edge is soft and a few pixels off the sharp edge of a cut-out, so a band of the object along its outline reads
+ * the background's depth (shreds behind it with Cut, stepped walls with Join). Cells within `band` of the outline (both sides of it) take
+ * the depth from further inside: from where a walk up the silhouette's distance field gets a little more than `band` deep, or, in a part
+ * thinner than that, from its middle line (the walk stops when it stops climbing). Walking, not averaging a window: it cannot cross a gap to another part,
+ * and it runs along a depth step that reaches the outline, so both sides of the step keep their own depth. The picture's frame is no
+ * outline: a picture without transparency is left exactly as it is. Three passes on a small grid: two for the distance, one walk.
+ */
+const EDGE_ROW = /* wgsl */ `
+fn solidAt(c: vec2i, dims: vec2i) -> bool {
+  let q = clamp(c, vec2i(0), dims - 1);
+  return textureSampleLevel(src, smp, (vec2f(q) + 0.5) / vec2f(dims), 0.0).a > u.thr;
+}
+/** Cells to the nearest transparent cell (r) and to the nearest solid cell (g) of this row. */
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let dims = vec2i(u.size);
+  let c = vec2i(floor(px));
+  let r = i32(u.r);
+  var out = vec2f(1000.0);
+  for (var d = -r; d <= r; d++) {
+    let a = f32(abs(d));
+    if (solidAt(c + vec2i(d, 0), dims)) { out.y = min(out.y, a); } else { out.x = min(out.x, a); }
+  }
+  return vec4f(out, 0.0, 1.0);
+}`;
+
+/** Signed distance to the outline in cells, positive inside, capped at the search radius. */
+const EDGE_DIST = /* wgsl */ `
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let dims = vec2i(textureDimensions(row));
+  let c = vec2i(floor(px));
+  let r = i32(u.r);
+  let solid = textureLoad(row, c, 0).r > 0.5;
+  var best = f32(r + 1) * f32(r + 1);
+  for (var d = -r; d <= r; d++) {
+    let s = textureLoad(row, clamp(c + vec2i(0, d), vec2i(0), dims - 1), 0);
+    let x = select(s.g, s.r, solid);
+    best = min(best, x * x + f32(d * d));
+  }
+  let dist = sqrt(best) - 0.5;
+  return vec4f(select(-dist, dist, solid), 0.0, 0.0, 1.0);
+}`;
+
+/** (carried depth x weight, weight): the weight is 1 within the band of the outline and 0 elsewhere, where the depth map stays. */
+const EDGE_WALK = /* wgsl */ `
+fn sdAt(p: vec2f) -> f32 { return textureSampleLevel(sdist, smp, p / u.size, 0.0).r; }
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  var p = floor(px) + 0.5;
+  var s = textureLoad(sdist, vec2i(floor(px)), 0).r;
+  let w = select(0.0, clamp(u.band - s, 0.0, 1.0), s > -u.band);
+  if (w == 0.0) { return vec4f(0.0, 0.0, 0.0, 1.0); }
+  for (var i = 0; i < i32(u.steps); i++) {
+    if (s >= u.deep) { break; }
+    let g = vec2f(sdAt(p + vec2f(1.0, 0.0)) - sdAt(p - vec2f(1.0, 0.0)), sdAt(p + vec2f(0.0, 1.0)) - sdAt(p - vec2f(0.0, 1.0)));
+    let len = length(g);
+    if (len < 1e-3) { break; }
+    let step = clamp(u.deep - s, 0.25, 1.0);
+    let q = p + g / len * step;
+    let sq = sdAt(q);
+    if (sq < s + 0.4 * step) { break; }
+    p = q;
+    s = sq;
+  }
+  // a few cells round the end point, only those about as deep: the noise of a live depth map is evened out
+  var sum = 0.0;
+  var wsum = 0.0;
+  for (var j = -1; j <= 1; j++) {
+    for (var i = -1; i <= 1; i++) {
+      let q = p + vec2f(f32(i), f32(j));
+      let k = clamp(sdAt(q) - s + 1.5, 0.0, 1.0);
+      sum += clamp(luma(textureSampleLevel(dep, smp, q / u.size, 0.0).rgb), 0.0, 1.0) * k;
+      wsum += k;
+    }
+  }
+  return vec4f(w * sum / max(wsum, 1e-4), w, 0.0, 1.0);
+}`;
+
+/** The most cells on the long side of the grid the edge depth is carried on. */
+const EDGE_GRID_CAP = 256;
+/** The walk goes this many bands deep: just past the band the depth can still be on its soft edge (a shifted map left creases there). */
+const EDGE_DEEPER = 1.35;
+
+/**
+ * The carried depth of a cut-out's rim (see EDGE_ROW), for `band` = a share of the long side; null when there is nothing to carry.
+ * A reader takes `luma(depth) * (1 - e.g) + e.r`. The caller recycles it.
+ */
+export function bakeEdgeDepth(gpu: NodeGpu, img: ImageValue, depth: ImageValue, share: number, threshold: number): ImageValue | null {
+  const grid = gridFor({ width: img.width, height: img.height }, 0, EDGE_GRID_CAP);
+  const band = share * Math.max(grid.gw, grid.gh);
+  if (!(band >= 0.5)) return null;
+  const size = { width: grid.gw, height: grid.gh };
+  const r = Math.ceil(band) + 1;
+  const row = gpu.pass({ label: 'edge depth row', size, textures: { src: img }, uniforms: { r, thr: threshold }, wgsl: EDGE_ROW, format: 'rgba16float' });
+  const sdist = gpu.pass({ label: 'edge depth distance', size, textures: { row }, uniforms: { r }, wgsl: EDGE_DIST, format: 'rgba16float' });
+  gpu.recycle(row);
+  const out = gpu.pass({ label: 'edge depth walk', size, textures: { sdist, dep: depth }, uniforms: { band, deep: band * EDGE_DEEPER, steps: 3 * Math.ceil(band) + 2 }, wgsl: EDGE_WALK, format: 'rgba16float' });
+  gpu.recycle(sdist);
+  return out;
+}
+
+const MINMAX_H = (edge: boolean) => /* wgsl */ `
 fn lumAt(c: vec2i, dims: vec2i) -> f32 {
   let q = clamp(c, vec2i(0), dims - 1);
-  return clamp(luma(textureSampleLevel(dep, smp, (vec2f(q) + 0.5) / vec2f(dims), 0.0).rgb), 0.0, 1.0);
+  let at = (vec2f(q) + 0.5) / vec2f(dims);
+  var v = luma(textureSampleLevel(dep, smp, at, 0.0).rgb);
+  ${edge ? 'let e = textureSampleLevel(dedge, smp, at, 0.0);\n  v = v * (1.0 - e.g) + e.r;' : ''}
+  return clamp(v, 0.0, 1.0);
 }
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let dims = vec2i(u.size);
@@ -212,19 +315,19 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 }`;
 
 /** (smallest, largest, own depth, 5 x 5 mean) of the depth map in the `r` cells around each cell of `grid`. The caller recycles it. */
-export function bakeDepthWindow(gpu: NodeGpu, depth: ImageValue, grid: Grid, r: number): ImageValue {
+export function bakeDepthWindow(gpu: NodeGpu, depth: ImageValue, grid: Grid, r: number, edge: ImageValue | null = null): ImageValue {
   const size = { width: grid.gw, height: grid.gh };
-  const h = gpu.pass({ label: 'depth cut window x', size, textures: { dep: depth }, uniforms: { r }, wgsl: MINMAX_H, format: 'rgba16float' });
+  const h = gpu.pass({ label: 'depth cut window x', size, textures: { dep: depth, dedge: edge }, uniforms: { r }, wgsl: MINMAX_H(!!edge), format: 'rgba16float' });
   const win = gpu.pass({ label: 'depth cut window y', size, textures: { src: h }, uniforms: { r }, wgsl: MINMAX_V, format: 'rgba16float' });
   gpu.recycle(h);
   return win;
 }
 
 /** The `sheet` picture of a depth map on a grid (see the file comment). The caller recycles it. */
-export function bakeSheets(gpu: NodeGpu, depth: ImageValue, grid: Grid, jump: number): ImageValue {
+export function bakeSheets(gpu: NodeGpu, depth: ImageValue, grid: Grid, jump: number, edge: ImageValue | null = null): ImageValue {
   const size = { width: grid.gw, height: grid.gh };
   const r = cutRadius(grid);
-  const win = bakeDepthWindow(gpu, depth, grid, r);
+  const win = bakeDepthWindow(gpu, depth, grid, r, edge);
   let cur = gpu.pass({ label: 'depth cut plateau', size, textures: { win }, uniforms: { jump }, wgsl: PLATEAU_START, format: 'rgba16float' });
   // r + 2 steps of one cell, then one long step: the zone is up to 2r cells plus the ramp wide
   for (let i = 0; i < r + 3; i++) {
@@ -266,8 +369,8 @@ export interface CutRead {
 }
 
 /** One readback for the 3D Model output: coverage and snapped depth (16-bit) of the mesh grid. */
-export async function readCoverageAndSheets(gpu: NodeGpu, img: ImageValue, depth: ImageValue, grid: Grid, nearest: boolean, jump: number): Promise<CutRead> {
-  const sheet = bakeSheets(gpu, depth, grid, jump);
+export async function readCoverageAndSheets(gpu: NodeGpu, img: ImageValue, depth: ImageValue, grid: Grid, nearest: boolean, jump: number, edge: ImageValue | null = null): Promise<CutRead> {
+  const sheet = bakeSheets(gpu, depth, grid, jump, edge);
   const packed = gpu.pass({
     label: 'image mesh coverage and depth',
     size: { width: grid.gw, height: grid.gh },
