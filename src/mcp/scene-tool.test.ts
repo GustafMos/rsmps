@@ -50,7 +50,7 @@ describe('looks', () => {
     expect(lookParams({ base: 'metal', color: '#112233', roughness: 0.6 })).toMatchObject({ params: { model: 'metal', baseColor: '#112233', roughness: 0.6 } });
     const bad = lookParams('wood');
     expect('error' in bad && bad.error).toContain('frosted glass');
-    expect(lookParams({ base: 'velvet' })).toHaveProperty('error');
+    expect(lookParams({ base: 'lava' })).toHaveProperty('error'); // velvet is a material preset now
   });
 });
 

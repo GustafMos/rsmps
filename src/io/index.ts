@@ -116,7 +116,7 @@ export const createIo: CreateIo = async () => {
       webPageAudio?.setGraph(g);
     },
   };
-  const player = new PlayerImpl({ gpu, gate, registry, audio, library, router, paths, phoneAudio: graphAudio, memory: { snapshot: () => governor.snapshot(), relieve: () => void governor.freeMemory() } });
+  const player = new PlayerImpl({ gpu, gate, registry, audio, library, router, paths, phoneAudio: graphAudio, memory: { snapshot: () => governor.snapshot(), relieve: () => governor.relieve() } });
   library.liveNow = () => player.nowSeconds();
   router.onExportEnd = () => player.invalidate();
   library.subscribe(() => player.invalidate());
@@ -143,6 +143,8 @@ export const createIo: CreateIo = async () => {
       setMediaBudget: (b) => void library.setFrameBudget(b),
       dropMediaFrames: () => library.dropFrames(),
       isPlaying: () => player.isPlaying,
+      engineBytes: () => engine.cachedBytes,
+      workingDrops: () => engine.workingDrops,
     },
     defaultBudget({ vendor: adapterInfo?.vendor, architecture: adapterInfo?.architecture, description: adapterInfo?.description, deviceMemoryGB }),
     undefined,

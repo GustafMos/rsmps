@@ -137,10 +137,15 @@ export function softenSeam(op: BooleanOp, result: EditMesh, a: EditMesh, b: Edit
   /** How far the point at (x, y, z) is from being where both solids meet. */
   const off = (x: number, y: number, z: number): number => Math.max(Math.abs(sa(x, y, z)), Math.abs(sb(x, y, z)));
   const h = r / 2.5;
+  /** One number per edge (much quicker than a text key over tens of thousands of edges). */
+  const edgeKey = (i: number, j: number): number => (i < j ? i * 0x4000000 + j : j * 0x4000000 + i);
   // split long edges near the seam until they are small against r
+  const limit = r * 1.6;
+  /** By edge: is it near the seam? Points do not move while edges are split, so an edge is looked at once, not once per pass. */
+  const nearSeam = new Map<number, boolean>();
   for (let pass = 0; pass < 14 && tri.length / 3 < MAX_SOFT_TRIANGLES; pass++) {
-    const mids = new Map<string, number>();
-    const seen = new Set<string>();
+    const mids = new Map<number, number>();
+    const seen = new Set<number>();
     for (let t = 0; t < tri.length; t += 3) {
       let longest = -1, len = 0;
       for (let k = 0; k < 3; k++) {
@@ -150,15 +155,24 @@ export function softenSeam(op: BooleanOp, result: EditMesh, a: EditMesh, b: Edit
       }
       if (len <= h) continue;
       const i = tri[t + longest], j = tri[t + ((longest + 1) % 3)];
-      const key = i < j ? `${i}-${j}` : `${j}-${i}`;
+      const key = edgeKey(i, j);
       if (seen.has(key)) continue;
       seen.add(key);
       // near enough the seam: some point of the edge may be within r of both solids
-      let near = false;
-      const steps = Math.min(24, Math.ceil(len / (r * 1.5)));
-      for (let s = 0; s <= steps && !near; s++) {
-        const u = s / steps;
-        near = off(v[i * 3] + (v[j * 3] - v[i * 3]) * u, v[i * 3 + 1] + (v[j * 3 + 1] - v[i * 3 + 1]) * u, v[i * 3 + 2] + (v[j * 3 + 2] - v[i * 3 + 2]) * u) < r * 1.6;
+      let near = nearSeam.get(key);
+      if (near === undefined) {
+        near = false;
+        const steps = Math.min(24, Math.ceil(len / (r * 1.5)));
+        for (let s = 0; s <= steps && !near; s++) {
+          const u = s / steps;
+          const x = v[i * 3] + (v[j * 3] - v[i * 3]) * u, y = v[i * 3 + 1] + (v[j * 3 + 1] - v[i * 3 + 1]) * u, z = v[i * 3 + 2] + (v[j * 3 + 2] - v[i * 3 + 2]) * u;
+          let d = Math.abs(sa(x, y, z));
+          if (d < limit) d = Math.max(d, Math.abs(sb(x, y, z)));
+          near = d < limit;
+          // a distance changes no faster than the point moves: the samples closer than what is left over cannot be near either
+          if (!near) s += Math.max(0, Math.floor(((d - limit) / len) * steps - 1e-6));
+        }
+        nearSeam.set(key, near);
       }
       if (!near) continue;
       mids.set(key, v.length / 3);
@@ -172,7 +186,7 @@ export function softenSeam(op: BooleanOp, result: EditMesh, a: EditMesh, b: Edit
       const e: [number, number, number][] = [[a, b, c], [b, c, a], [c, a, b]];
       for (let k = 0; k < 3; k++) {
         const [i, j] = e[k];
-        if (!mids.has(i < j ? `${i}-${j}` : `${j}-${i}`)) continue;
+        if (!mids.has(edgeKey(i, j))) continue;
         const l = Math.hypot(v[i * 3] - v[j * 3], v[i * 3 + 1] - v[j * 3 + 1], v[i * 3 + 2] - v[j * 3 + 2]);
         if (l > len) (len = l), (best = k);
       }
@@ -181,7 +195,7 @@ export function softenSeam(op: BooleanOp, result: EditMesh, a: EditMesh, b: Edit
         return;
       }
       const [i, j, o] = e[best];
-      const m = mids.get(i < j ? `${i}-${j}` : `${j}-${i}`)!;
+      const m = mids.get(edgeKey(i, j))!;
       cut(i, m, o);
       cut(m, j, o);
     };

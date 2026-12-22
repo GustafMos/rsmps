@@ -1,0 +1,102 @@
+import type { Try, TrySpec } from '../types';
+
+const layers = (): TrySpec[] => [
+  { id: 'sky', type: 'gradient', label: 'Sky', at: [0, 0] },
+  { id: 'clouds', type: 'noise', label: 'Clouds', at: [0, 440] },
+  { id: 'word', type: 'text', label: 'Word', at: [300, 440], params: { text: 'HELLO', weight: 900 } },
+  { id: 'st', type: 'stack', label: 'Poster', at: [600, 0] },
+];
+const wires = ['sky>st.images', 'clouds>st.images', 'word>st.images'];
+
+export const TRIES: Try[] = [
+  {
+    id: 'b90-52-layer-mask',
+    version: '0.90.0-beta.52',
+    title: 'Hide part of a layer',
+    steps: [
+      'Select Poster and press Open layers.',
+      'Tap Clouds, press Mask and pick Paint it. Paint over the picture.',
+      'Press Mask again and pick Invert.',
+      'Press Mask, Replace with, Shape. Drag the shape on the picture.',
+      'Press Mask, Remove mask.',
+    ],
+    expect: 'The sky shows where you painted. Invert swaps what is shown. The small picture beside Clouds is its mask. After Remove mask the clouds are whole again.',
+    nodes: layers(),
+    wires,
+    focus: 'st',
+  },
+  {
+    id: 'b90-52-group',
+    version: '0.90.0-beta.52',
+    title: 'Pack layers together',
+    steps: [
+      'Select Poster and press Open layers.',
+      'Tap Word, press the three dots and pick Group with layer below.',
+      'Change the Opacity of the group.',
+      'Press Open to see the layers inside, then the arrow to go back.',
+      'Press the three dots and pick Ungroup.',
+    ],
+    expect: 'The picture does not change when you group. The Opacity fades the word and the clouds together. Ungroup brings back the separate layers.',
+    nodes: layers(),
+    wires,
+    focus: 'st',
+  },
+  {
+    id: 'b90-52-rain-walk',
+    version: '0.90.0-beta.52',
+    title: 'Walk around the rain',
+    steps: ['Press Play.', 'Drag on the picture a little to the side with the middle mouse button. On a phone, press Orbit view and drag with one finger.', 'Press Scene camera to go back.'],
+    expect: 'The near shape stands out in front of the background and rain falls between them. There is no black hole behind it. Scene camera brings back the first picture.',
+    nodes: [
+      { id: 'floor', type: 'gradient', label: 'Floor', params: { angle: 90, colors: [[0, 0, 0, 1], [0.45, 0.45, 0.45, 1]] } },
+      { id: 'thing', type: 'shape', label: 'Near thing', params: { kind: 'ellipse', y: 0.55, width: 0.55, height: 0.3, fill: [0.85, 0.85, 0.85, 1] } },
+      { id: 'both', type: 'merge', label: 'Scene and depth' },
+      { id: 'rain', type: 'rain-on-depth', label: 'Rain' },
+    ],
+    wires: ['floor>both.background', 'thing>both.foreground', 'both>rain.image', 'both>rain.depth'],
+    focus: 'rain',
+  },
+  {
+    id: 'b90-52-reflections',
+    version: '0.90.0-beta.52',
+    title: 'A floor that mirrors',
+    steps: ['Select 3D Scene. Set Reflections to Off, then back to Flat floor, water.', 'Select Polish and raise Roughness slowly to 0.5.'],
+    expect: 'The ball and the box are mirrored in the floor. The mirror image gets softer as the floor gets rougher, and then goes away.',
+    nodes: [
+      { id: 'polish', type: 'material', at: [0, 0], label: 'Polish', params: { model: 'plastic', baseColor: [0.12, 0.13, 0.16, 1], roughness: 0.08 } },
+      { id: 'floor', type: 'object-3d', at: [300, 0], label: 'Floor', params: { shape: 'plane', objectScale: 5.5, rotX: 0, rotY: 0, rotZ: 0, posY: -1 } },
+      { id: 'ball', type: 'object-3d', at: [300, 600], label: 'Ball', params: { shape: 'sphere', posX: -1.2, colorMode: 'override', baseColor: [0.95, 0.45, 0.3, 1] } },
+      { id: 'box', type: 'object-3d', at: [600, 600], label: 'Box', params: { shape: 'cube', posX: 1.4, rotX: 0, rotY: 30, posY: -0.59, objectScale: 0.7, colorMode: 'override', baseColor: [0.3, 0.7, 0.9, 1] } },
+      { id: 'cam', type: 'camera', at: [600, 0], label: 'Camera', params: { rig: 'free', posX: 0, posY: 0.8, posZ: -6, targetY: -0.4, fov: 40 } },
+      { id: 'scene', type: 'scene-3d', at: [900, 0], label: '3D Scene', params: { reflections: 'floor', antialiasing: 'auto', sunGlow: true } },
+    ],
+    wires: ['polish.material>floor.material', 'floor.model>scene.models', 'ball.model>scene.models', 'box.model>scene.models', 'cam.camera>scene.camera'],
+    focus: 'scene',
+  },
+  {
+    id: 'b90-52-antialiasing',
+    version: '0.90.0-beta.52',
+    title: 'Smoother edges',
+    steps: ['Select 3D Scene and set Antialiasing to Fast.', 'Set it to Best.'],
+    expect: 'The edges of the tilted bar and the far checks look rough at Fast and calm at Best.',
+    nodes: [
+      { id: 'checks', type: 'pattern', at: [0, 0], label: 'Checks', params: { kind: 'checker' } },
+      { id: 'mat', type: 'material', at: [300, 0], label: 'Checked', params: { model: 'plastic', roughness: 0.6 } },
+      { id: 'floor', type: 'object-3d', at: [600, 0], label: 'Floor', params: { shape: 'plane', objectScale: 5.5, rotX: 0, rotY: 0, rotZ: 0, posY: -1 } },
+      { id: 'bar', type: 'object-3d', at: [600, 600], label: 'Bar', params: { shape: 'cube', rotX: 0, rotY: 20, rotZ: 12, stretchX: 3, stretchY: 0.06, stretchZ: 0.06, colorMode: 'override', baseColor: [1, 0.85, 0.4, 1] } },
+      { id: 'cam', type: 'camera', at: [300, 600], label: 'Camera', params: { rig: 'free', posX: 0, posY: 0.6, posZ: -5, targetY: -0.2, fov: 40 } },
+      { id: 'scene', type: 'scene-3d', at: [900, 0], label: '3D Scene', params: { reflections: 'off', antialiasing: 'auto', sunGlow: true } },
+    ],
+    wires: ['checks>mat.colorMap', 'mat.material>floor.material', 'floor.model>scene.models', 'bar.model>scene.models', 'cam.camera>scene.camera'],
+    focus: 'scene',
+  },
+  {
+    id: 'b90-52-one-menu-bar',
+    version: '0.90.0-beta.52',
+    title: 'One menu bar',
+    steps: ['This is for the desktop app. Look at the menus and press Alt.', 'Open View and choose Zoom in, then Actual size.', 'Open File and choose Phone link.'],
+    expect: 'There is one row of menus and Alt brings up no second one. The app grows and goes back. Settings opens on Phone & network. On a Mac the menus are in the bar at the top of the screen.',
+    nodes: [],
+    wires: [],
+  },
+];

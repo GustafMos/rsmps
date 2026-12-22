@@ -11,7 +11,7 @@ import { onlyAffectIsOff, onlyAffectUniforms, onlyAffectWgsl, readOnlyAffect } f
 import { drawDots } from './lib/points-rebuild';
 import { conversionFor, conversionWay, type ConvertEnv, readsPerPixel } from './conversions';
 import { conversionStats, isPendingColor, runConversion } from './convert-run';
-import { Registry, canConnect, paramBundles, paramMotion, paramSocketType } from './define';
+import { Registry, canConnect, paramBundles, paramMotion, paramSocketType, numberMapPort } from './define';
 import { DeviceReplacedError, Gpu } from './gpu/gpu';
 import { clockOf, frameDistance, phaseAt } from './lib/clock';
 import { clampProxy, proxySize } from './lib/proxy-size';
@@ -1628,6 +1628,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       const sigs: string[] = [];
       const wiredParams: Record<string, Value> = {};
       const colorMaps: Record<string, ImageValue> = {};
+      const numberMaps: Record<string, ImageValue> = {};
       let tvIn = false;
       let playbackIn = false;
       const tvPorts = new Set<string>();
@@ -1636,7 +1637,9 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       for (const [name, idef] of Object.entries(def.inputs as Record<string, { type: string; multi?: boolean }>)) {
         inputs[name] = idef.multi && !(part && (idef as { afterSlot?: true }).afterSlot) ? [] : null;
       }
-      for (const edge of edges) {
+      // `sizedBy`: the wire that gives the frame is read before the wires it sizes.
+      const sizer = Object.values(def.inputs as Record<string, { sizedBy?: string }>).find((i) => i.sizedBy)?.sizedBy;
+      for (const edge of sizer ? [...edges].sort((a, b) => Number(b.to.port === sizer) - Number(a.to.port === sizer)) : edges) {
         const lazyDef = def.inputs[edge.to.port] as { lazy?: boolean; freezeLive?: boolean | ((params: Record<string, unknown>) => boolean) } | undefined;
         if (lazyDef?.lazy) {
           // Not evaluated here. Identity = structure of everything upstream, so edits invalidate but frames do not.
@@ -1658,10 +1661,10 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
           continue;
         }
         // `sizedByFirst`: the wires after the first one see the first picture's size as the frame.
-        const sizedIn = def.inputs[edge.to.port] as { multi?: boolean; sizedByFirst?: boolean } | undefined;
+        const sizedIn = def.inputs[edge.to.port] as { multi?: boolean; sizedByFirst?: boolean; sizedBy?: string } | undefined;
         let evalScope = scope;
         if (sizedIn?.multi && sizedIn.sizedByFirst) {
-          const first = (inputs[edge.to.port] as Value[]).find((x) => x !== null) as { width?: number; height?: number; unit?: number } | undefined;
+          const first = ((sizedIn.sizedBy ? inputs[sizedIn.sizedBy] : null) ?? (inputs[edge.to.port] as Value[]).find((x) => x !== null)) as { width?: number; height?: number; unit?: number } | undefined;
           if (first && typeof first.width === 'number' && typeof first.height === 'number') evalScope = this.scopeSized(scope, first.width, first.height, first.unit ?? scope.canvas.unit);
         }
         // A wire out of a delayed output carries the source's value from frame - 1 (nothing at frame 0). A preview that is already
@@ -1712,6 +1715,10 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
               sigs.push(`${port}~new=${valueSig(nv, `${nu.key}:${edge.from.port}`)}`);
             }
           }
+        } else if (value !== null && (fromType === 'image' || fromType === 'mask') && numberMapPort(def, port)) {
+          // a per-pixel number setting takes the picture itself; `ctx.params[port]` stays the node's own value
+          numberMaps[port] = fromType === 'mask' ? ({ ...(value as MaskValue), kind: 'image' } as ImageValue) : (value as ImageValue);
+          sigs.push(`${port}=num:${up?.key}:${edge.from.port}`);
         } else if (paramSocketType(def, port) && value !== null && fromType === paramSocketType(def, port)) {
           wiredParams[port] = value;
         } else if (paramSocketType(def, port) && value !== null && fromType && fromType !== paramSocketType(def, port) && conversionFor(fromType, paramSocketType(def, port)!)) {
@@ -1927,6 +1934,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         (selfBase ??= `${this.structSig(id, scope, new Set(), false, variantMemo(scope, false, false, !!def.previousLoose?.(scope.nodes.get(id)?.params ?? {})), def.previousKey, false, !!def.previousLoose?.(scope.nodes.get(id)?.params ?? {}))}|u${ref.unit}|${scope.canvas.width}x${scope.canvas.height}${formatKey(scope.format)}|${scope.quality}|${scope.item}/${scope.itemCount}`);
       const self = this;
       const ctx = {
+        doc: scope.root,
         inputVaries: (input: string) => tvPorts.has(input),
         part,
         previous: (opts?: { wrap?: boolean; carry?: boolean; back?: number }) => {
@@ -1961,6 +1969,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         params,
         in: inputs,
         colorMaps,
+        numberMaps,
         // A node with no picture output (masks, numbers, points...) keeps drawing in 8-bit: a mask must not silently become 16-bit and cost double.
         gpu: this.gpu.facade(scope.format && Object.values(def.outputs as Record<string, { type: string }>).some((o) => o.type === 'image') ? scope.format : undefined),
         time,
@@ -2961,6 +2970,9 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
     this.dropCold(); // the key space is gone with the cache
   }
 
+  /** Results dropped for room although the last evaluation used them: they are drawn again (the memory governor watches this). */
+  workingDrops = 0;
+
   /** Bytes of texture memory held by cached node results. */
   get cachedBytes(): number {
     return this.cacheBytes;
@@ -3007,7 +3019,9 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       for (const pass of [false, true]) {
         for (const entry of entries) {
           if (this.cacheBytes <= this.cacheBudget * 0.7 && this.cache.size < 3000) break;
-          if (this.cache.get(entry.key) === entry && (pass || !kept(entry))) drop(entry);
+          if (this.cache.get(entry.key) !== entry || (!pass && kept(entry))) continue;
+          if (!entry.tv && (entry.lastUsed >= working || kept(entry))) this.workingDrops++;
+          drop(entry);
         }
       }
     }

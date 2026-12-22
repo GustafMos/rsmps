@@ -14,7 +14,7 @@
  * no extra nodes are created.
  */
 import type { Registry } from '../../engine/define';
-import { canConnect, paramBundle, paramSocketType } from '../../engine/define';
+import { canConnectPort, paramBundle, paramSocketType } from '../../engine/define';
 import { defaultParams } from '../../engine/engine';
 import type { AnyNodeDef, Edge, GraphDoc, ParamDef } from '../../engine/types';
 import { defOf } from '../../engine/group';
@@ -124,7 +124,7 @@ export function convertNode(graph: GraphDoc, registry: Registry, nodeId: string,
     // a bundle socket (one vector wire for an X / Y / Z group) follows when the new type has the same group
     const bundle = !input && !socket && paramBundle(newDef, e.to.port) && paramBundle(oldDef, e.to.port) ? ('vector' as const) : null;
     const accepts = input ? input.type : (socket ?? bundle);
-    if (fromType && accepts && !newLayerPorts.has(e.to.port) && canConnect(fromType, accepts)) kept.push(e);
+    if (fromType && accepts && !newLayerPorts.has(e.to.port) && canConnectPort(fromType, accepts, newDef, e.to.port)) kept.push(e);
     else droppedOther++;
   }
 

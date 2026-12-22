@@ -22,7 +22,7 @@ import { lookParams, type Look } from './looks';
 import { buildGraph, compile, graphToSpec, MAX_SCENE_NODES, type BuildSuccess, type Spec, type SpecNode, type ToolCtx } from './tools';
 
 export const MAKE_SCENE_DESCRIPTION =
-  'Makes a whole 3D scene from one request and returns an editable graph, measured sizes and a picture. parts: { name: { recipe (handbook page "recipe", any unit, y up, front -z), look } }; a part can instead be node, terrain, a group (parts) or use, and have at/turn/size, copies, path (moving), on, floats. Also lights, sun, sky, sea, camera, haze, finish. Read handbook page "scene" for every word. Looks: frosted/clear glass, chrome, gold, brushed metal, rubber, matte white, clay, wax, "<colour> plastic|metal|matte|glass", "glowing <colour>", or {base, color:"#rrggbb", ...}. Scale, camera and light are done for you; write everything in one unit.';
+  'Makes a whole 3D scene from one request and returns an editable graph, measured sizes and a picture. parts: { name: { recipe (handbook page "recipe", any unit, y up, front -z), look } }; a part can instead be node, terrain, a group (parts) or use, and have at/turn/size, copies, path (moving), on, floats. Also lights, sun, sky, sea, camera, haze, finish. Read handbook page "scene" for every word. Looks: frosted/clear glass, chrome, gold, brushed metal, rubber, matte white, clay, wax, "<colour> plastic|metal|matte|glass", "glowing <colour>", any material preset (list_presets: oak, brick, grip tape...), or {base, color:"#rrggbb", ...}. Scale, camera and light are done for you; write everything in one unit.';
 
 export type { SceneInput, View } from './scene-request';
 
@@ -118,7 +118,7 @@ async function makePlain(ctx: ToolCtx, input: SceneInput): Promise<SceneResult> 
   const materials = new Map<string, SpecNode>();
   const parts: Part[] = [];
   const matIdOf = new Map<string, string>();
-  const built: { name: string; recipe: string; mesh: EditMesh; key: string; look: { name: string; params: Record<string, unknown> } }[] = [];
+  const built: { name: string; recipe: string; mesh: EditMesh; key: string; look: { name: string; params: Record<string, unknown>; preset?: string } }[] = [];
   for (const name of names) {
     const given = input.parts[name];
     const look = lookParams(given?.look);
@@ -126,7 +126,7 @@ async function makePlain(ctx: ToolCtx, input: SceneInput): Promise<SceneResult> 
     try {
       const { mesh } = await buildRecipe(typeof given?.recipe === 'string' ? given.recipe : '');
       if (!mesh.f.length) errors.push(`${name}: the recipe makes no faces`);
-      else if (!('error' in look)) built.push({ name, recipe: given.recipe!, mesh, key: JSON.stringify(look.params), look });
+      else if (!('error' in look)) built.push({ name, recipe: given.recipe!, mesh, key: JSON.stringify([look.preset, look.params]), look });
     } catch (e) {
       errors.push(`${name}: recipe error ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -144,7 +144,7 @@ async function makePlain(ctx: ToolCtx, input: SceneInput): Promise<SceneResult> 
     if (!mat) {
       mat = idFrom(b.look.name.toLowerCase(), taken);
       matIdOf.set(b.key, mat);
-      materials.set(mat, { id: mat, type: 'material', params: b.look.params });
+      materials.set(mat, { id: mat, type: b.look.preset ? `preset:${b.look.preset}` : 'material', params: b.look.params });
     }
     parts[i].material = mat;
   });

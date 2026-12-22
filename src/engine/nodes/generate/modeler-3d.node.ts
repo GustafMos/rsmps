@@ -118,6 +118,8 @@ export default defineNode({
   inputs: { size: { type: 'image', label: 'Size from' }, camera: { type: 'camera', label: 'Camera' }, material: { type: 'material', label: 'Material' } },
   outputs: { image: { type: 'image', label: 'Image' }, model: { type: 'model', label: '3D Model' } },
   optionalOutputs: ['model'],
+  // a shape that only feeds a group or a 3D Scene draws no picture of its own (a project can have dozens of them)
+  skippableOutputs: ['image'],
   params: {
     mesh: { type: 'json', default: startMesh('cube'), label: 'Shape', visibleIf: () => false },
     startShape: {
@@ -224,7 +226,7 @@ export default defineNode({
     const mat = withPictureColor(ctx.in.material, pic);
     // vertex normals do the shading (flat shapes have their own vertices per face); the Color param colours the whole mesh
     const draw: ModelDrawParams = { ...p, autoFit: false, shading: 'smooth', colorMode: 'override', nearestTexture: false, backFaces: false, baseColor: mat ? [1, 1, 1, p.baseColor[3] ?? 1] : p.baseColor };
-    const image = await renderModelData(ctx, draw, size, ctx.in.camera, src, null, null, mat);
+    const image = ctx.wants('image') ? await renderModelData(ctx, draw, size, ctx.in.camera, src, null, null, mat) : null;
     // 3D Model: the same mesh (Smooth applied), placed as the picture places it (literal coordinates, no fitting)
     const model = ctx.wants('model') ? modelValue(src.model.triangleCount ? [namedPart(modelPart(src.model, draw, ctx.time, mat), String(p.partName ?? '').trim() || 'Model')] : []) : null;
     return { image, model };

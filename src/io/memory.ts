@@ -4,6 +4,9 @@
  * governor keeps allocated bytes under the budget by, in order: trimming idle pooled textures, shrinking the player's frame
  * cache, shrinking decoded media, and finally clearing the engine cache. All trimming goes through the evaluation gate, so it
  * never happens in the middle of an evaluation.
+ *
+ * The engine's share (`splitBudget`) is its minimum, not its limit: what the other parts do not really hold is lent to it, so results
+ * the next picture needs are not thrown out while there is room (`MemoryGovernor.engineBudget`).
  */
 import type { Gpu } from '../engine/gpu/gpu';
 
@@ -22,6 +25,8 @@ export interface MemoryState {
   ramBytes?: number;
   /** System-RAM budget of those caches. */
   ramBudgetBytes?: number;
+  /** Even the whole budget cannot hold what a picture needs: results are thrown out and drawn again while playing. */
+  full?: boolean;
 }
 
 export interface AdapterHints {
@@ -32,13 +37,16 @@ export interface AdapterHints {
   deviceMemoryGB?: number;
 }
 
-/** A conservative default: 768 MB for what looks like a discrete GPU, 384 MB for integrated or unknown. */
+/**
+ * 2 GB for what looks like a discrete GPU, 384 MB for integrated or unknown (those share the system's RAM). The reported RAM
+ * (`deviceMemoryGB`) is not used: browsers round, cap (8) and falsify it (Brave says 4 on a 32 GB machine), and it says nothing
+ * about a discrete card's own memory.
+ */
 export function defaultBudget(h: AdapterHints): number {
   const text = `${h.vendor ?? ''} ${h.architecture ?? ''} ${h.description ?? ''}`.toLowerCase();
   const integrated = /intel|uhd|iris|apple|adreno|mali|powervr|integrated|graphics \d/.test(text) && !/arc|rtx|gtx|radeon rx|geforce/.test(text);
   const discrete = /nvidia|geforce|rtx|gtx|radeon rx|radeon pro|arc a/.test(text);
-  if (h.deviceMemoryGB !== undefined && h.deviceMemoryGB <= 4) return 384 * MB;
-  if (discrete && !integrated) return 768 * MB;
+  if (discrete && !integrated) return 2048 * MB;
   return 384 * MB;
 }
 
@@ -96,6 +104,11 @@ export function pressureOf(allocated: number, budget: number): Pressure {
   return r >= 1 ? 'critical' : r >= 0.75 ? 'high' : 'ok';
 }
 
+/** Kept free of cached results for the working textures of an evaluation and idle textures (a share of the budget, at least 64 MB). */
+export function workingReserve(total: number, mode: Mode): number {
+  return Math.max(64 * MB, Math.round(total * (mode === 'export' ? 0.25 : 0.15)));
+}
+
 export function readStoredBudget(storage: Pick<Storage, 'getItem'> | null): number | null {
   try {
     const v = Number(storage?.getItem(STORAGE_KEY));
@@ -120,6 +133,10 @@ export interface GovernorTargets {
   setRamBudgets?(frames: number, cold: number): void;
   ramUsed?(): number;
   dropRam?(): void;
+  /** Bytes the engine's result cache holds. Without it the engine keeps to its share. */
+  engineBytes?(): number;
+  /** Running count of results the engine dropped although the last picture used them. */
+  workingDrops?(): number;
 }
 
 export class MemoryGovernor {
@@ -133,6 +150,13 @@ export class MemoryGovernor {
   private pinned = 0;
   private busy = false;
   private step = 0;
+  /** The engine's share in the current mode, and the budget it was last given (above the share = borrowing). */
+  private share = 0;
+  private lent = 0;
+  /** After the card ran out of memory the engine keeps to its share. */
+  private noBorrow = false;
+  private drops = 0;
+  private fullScore = 0;
   private ramTotal: number;
   private ramManual: boolean;
 
@@ -191,6 +215,8 @@ export class MemoryGovernor {
   set(bytes: number): void {
     this.total = Math.max(64 * MB, Math.round(bytes));
     this.manual = true;
+    this.noBorrow = false;
+    this.fullScore = 0;
     try {
       this.storage?.setItem(STORAGE_KEY, String(Math.round(this.total / MB)));
     } catch {
@@ -203,6 +229,8 @@ export class MemoryGovernor {
   auto(): void {
     this.total = this.autoBytes;
     this.manual = false;
+    this.noBorrow = false;
+    this.fullScore = 0;
     try {
       this.storage?.removeItem(STORAGE_KEY);
     } catch {
@@ -219,7 +247,33 @@ export class MemoryGovernor {
       pressure: pressureOf(allocatedBytes, this.total),
       ramBytes: this.t.ramUsed?.() ?? 0,
       ramBudgetBytes: this.ramTotal,
+      full: this.fullScore >= 3,
     };
+  }
+
+  /**
+   * What the engine cache may hold now: its share, or more when the others leave room (the budget minus what is really held outside
+   * the cache, minus the working reserve). Idle textures do not count: they are given back when needed. Over the budget: the share.
+   */
+  private engineBudget(): number {
+    if (!this.t.engineBytes || this.noBorrow) return this.share;
+    const used = this.t.gpu.allocatedBytes - this.t.gpu.stats().idleBytes;
+    if (used > this.total) return this.share;
+    const room = this.t.engineBytes() + this.total - workingReserve(this.total, this.mode) - used;
+    return Math.round(Math.max(this.share, Math.min(this.total, room)));
+  }
+
+  private lend(): void {
+    this.lent = this.engineBudget();
+    this.t.setEngineBudget(this.lent);
+  }
+
+  /** Results the last picture used are being dropped: three seconds of it means the budget is too small for the project. */
+  private watchFull(): void {
+    const drops = this.t.workingDrops?.() ?? 0;
+    if (drops > this.drops && this.t.isPlaying()) this.fullScore = Math.min(5, this.fullScore + 1);
+    else if (this.t.isPlaying()) this.fullScore = Math.max(0, this.fullScore - 1);
+    this.drops = drops;
   }
 
   /** An export (or anything else heavy) asks for a mode for its duration. Returns the function that ends it. */
@@ -240,7 +294,8 @@ export class MemoryGovernor {
   private apply(mode: Mode): void {
     this.mode = mode;
     const s = splitBudget(this.total, mode);
-    this.t.setEngineBudget(s.engine);
+    this.share = s.engine;
+    this.lend();
     this.t.setPlayerBudget(s.player);
     this.t.setMediaBudget(s.media);
     const lim = (this.t.gpu as { limits?: { idleBytes: number; scratchBytes: number } }).limits;
@@ -282,6 +337,10 @@ export class MemoryGovernor {
     try {
       const idleCap = splitBudget(this.total, this.mode).idle;
       if (this.t.gpu.stats().idleBytes > idleCap) await this.t.exclusive(() => this.t.gpu.trimIdleTo(idleCap));
+      this.watchFull();
+      const borrowed = this.lent > this.share;
+      // between evaluations, so no working textures are counted as held by others
+      if (this.t.engineBytes) await this.t.exclusive(() => this.lend());
       if (this.t.gpu.allocatedBytes <= this.total) {
         this.step = 0;
         this.pinned = 0;
@@ -294,6 +353,7 @@ export class MemoryGovernor {
       if (this.pinned > 0 && this.t.gpu.allocatedBytes <= Math.min(this.pinned * 1.05, this.total * 1.25)) return;
       await this.t.exclusive(() => this.t.gpu.trimIdleTo(0));
       if (this.t.gpu.allocatedBytes <= this.total) return;
+      if (borrowed) return; // the engine was just set back to its share: it gives that memory back first, before anything is dropped
       // Re-baseline (not a ratchet): measured after trimming idle textures, and only once step 3 has had its effect (a tick later).
       if (this.step >= 3 && this.t.gpu.allocatedBytes <= this.total * 1.25) {
         this.pinned = this.t.gpu.allocatedBytes;
@@ -318,6 +378,14 @@ export class MemoryGovernor {
   clearFloor(): void {
     this.pinned = 0;
     this.step = 0;
+    this.fullScore = 0;
+  }
+
+  /** The graphics card ran out of memory: give back what can be rebuilt and stop lending to the engine until a budget is chosen. */
+  relieve(): void {
+    this.noBorrow = true;
+    this.lend();
+    void this.freeMemory();
   }
 
   /** Give everything back that can be rebuilt: frame caches, engine cache, idle textures. The picture on screen stays. */

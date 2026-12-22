@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { addNode, connect, createGraph } from '../../engine/graph';
-import { addEffect, addLayer, arrangeRows, readRows } from '../../engine/lib/layer-rows';
+import { addEffect, addLayer, arrangeRows, readRows, setRowMask } from '../../engine/lib/layer-rows';
 import { Registry } from '../../engine/define';
 import { registerBuiltins } from '../../engine/nodes';
 import type { GraphDoc } from '../../engine/types';
-import { EFFECTS, SOURCES, dropAt, isEffectDef, moveKeys, outerStack, rowName, stackToShow, startLayers } from './model';
+import { EFFECTS, MASKS, SOURCES, dropAt, isEffectDef, moveKeys, outerStack, rowName, stackToShow, startLayers } from './model';
 import { upstreamKey } from './thumbKey';
 
 const registry = new Registry();
@@ -34,6 +34,12 @@ describe('which stack the panel shows', () => {
     expect(stackToShow(two.graph, registry, [], two.node.id)).toBe(two.node.id);
     expect(stackToShow(two.graph, registry, [], 'gone')).toBeNull();
     expect(stackToShow(createGraph('t'), registry, [], null)).toBeNull();
+  });
+  it('a mask node keeps the list and its row', () => {
+    const made = setRowMask(g, registry, root, grad.key, 'key-luma');
+    expect(stackToShow(made.graph, registry, [made.nodeId], root)).toBe(root);
+    expect(stackToShow(made.graph, registry, [made.nodeId], null)).toBe(root);
+    for (const m of MASKS) expect(setRowMask(g, registry, root, grad.key, m.type, m.params).nodeId, m.type).toBeTruthy();
   });
   it('a stack that is a row: tapping it stays, opening it switches, the outer one is one step back', () => {
     const inner = addLayer(g, registry, root, 'stack');

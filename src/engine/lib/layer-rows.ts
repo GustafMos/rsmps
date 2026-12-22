@@ -32,13 +32,17 @@ export interface Row {
   below?: string;
   /** Opacity is always the resolved one. */
   settings: LayerSettings;
+  /** The layer's mask: the node wired into `masks` for it. */
+  mask?: { edge: string; node: string; port: string; invert: boolean };
 }
 
 /** A row while it is being moved about. `stack` / `wire` are where it came from (absent = new). */
 interface Item {
   key: string;
   edge: Edge;
+  /** Without the mask's place: that follows from `mask` when the wires are written. */
   set: LayerSettings;
+  mask?: Edge;
   stack?: string;
   wire?: number;
   /** Effect only: the chain, the below stack and the wire from it to the upper stack's wire 0. */
@@ -80,7 +84,12 @@ function effectShape(g: GraphDoc, registry: Registry, wires: Edge[], first: Laye
     id = main.from.node;
   }
   if (!chain.length) return undefined;
-  const feeds = (id: string) => g.edges.filter((e) => e.from.node === id);
+  // (a mask made from a picture of the chain does not count: its node feeds nothing but `masks`)
+  const masksOnly = (id: string) => {
+    const out = g.edges.filter((e) => e.from.node === id);
+    return out.length > 0 && out.every((e) => e.to.port === 'masks' && nodeOf(g, e.to.node)?.type === STACK_ID);
+  };
+  const feeds = (id: string) => g.edges.filter((e) => e.from.node === id && !(e.to.port !== 'masks' && masksOnly(e.to.node)));
   if (feeds(b.id).some((e) => e.id !== under.id && e.to.node !== chain[0])) return undefined;
   const straight = chain.every((id, i) => (i < chain.length - 1 ? feeds(id).every((e) => e.to.node === chain[i + 1]) : feeds(id).length === 1));
   return straight ? { chain, below: b.id, under } : undefined;
@@ -93,7 +102,19 @@ function readItems(g: GraphDoc, registry: Registry, rootId: string): Item[] {
     seen.add(stack);
     const wires = wiresInto(g, stack, 'images');
     const set = readLayers(nodeOf(g, stack)?.params.layers);
-    const items: Item[] = wires.map((edge, wire) => ({ key: `${edge.from.node}:${edge.from.port}`, edge, set: set[wire] ?? {}, stack, wire }));
+    const masks = wiresInto(g, stack, 'masks');
+    const taken = new Set<Edge>();
+    const items: Item[] = wires.map((edge, wire) => {
+      const { mask: at, ...rest } = set[wire] ?? {};
+      let mask = at === undefined ? undefined : masks[at];
+      if (mask && taken.has(mask)) mask = undefined;
+      if (mask) taken.add(mask);
+      else {
+        delete rest.maskInvert;
+        delete rest.maskFit;
+      }
+      return { key: `${edge.from.node}:${edge.from.port}`, edge, set: rest, mask, stack, wire };
+    });
     const fx = effectShape(g, registry, wires, set[0]);
     return fx ? [...walk(fx.below), { ...items[1], fx }, ...items.slice(2)] : items;
   };
@@ -119,6 +140,7 @@ export function readRows(g: GraphDoc, registry: Registry, rootId: string): Row[]
     node: it.edge.from.node,
     port: it.edge.from.port,
     ...(it.fx ? { chain: it.fx.chain, below: it.fx.below } : {}),
+    ...(it.mask ? { mask: { edge: it.mask.id, node: it.mask.from.node, port: it.mask.from.port, invert: !!it.set.maskInvert } } : {}),
     settings: { ...it.set, opacity: resolved(g, it) },
   }));
 }
@@ -135,29 +157,31 @@ function raised(items: Item[]): Item[] {
   return i > 0 ? [items[i], ...items.slice(0, i), ...items.slice(i + 1)] : items;
 }
 
-/** Wire every picture wire of the stacks involved so that the rows are `items`, the settings with them. `old` are the rows as they were. */
-function rebuild(g: GraphDoc, rootId: string, old: Item[], items: Item[]): GraphDoc {
-  const rows = raised(items);
-  const stacks = new Map<string, { edge: Edge; set: LayerSettings }[]>();
-  let wires: { edge: Edge; set: LayerSettings }[] = [];
+interface Wire {
+  edge: Edge;
+  set: LayerSettings;
+  mask?: Edge;
+}
+
+/** Which stack gets which wires, bottom first, so that the rows of `rootId` are `items`. */
+function layout(g: GraphDoc, rootId: string, items: Item[]): Map<string, Wire[]> {
+  const stacks = new Map<string, Wire[]>();
+  let wires: Wire[] = [];
   let below: Item['fx'];
-  const close = (id: string) => {
-    stacks.set(id, wires);
-    wires = [];
-  };
   const put = (it: Item, stack: string) => {
     const moved = it.stack !== undefined && it.stack !== stack && upperOpacity(g, it.stack) !== upperOpacity(g, stack);
-    wires.push({ edge: it.edge, set: moved ? { ...it.set, opacity: resolved(g, it) } : it.set });
+    wires.push({ edge: it.edge, set: moved ? { ...it.set, opacity: resolved(g, it) } : it.set, mask: it.mask });
   };
   // a stack is known only when the effect above it (or the root) is reached, so rows wait in `waiting`
   let waiting: Item[] = [];
   const fill = (id: string) => {
     if (below) wires.push({ edge: below.under, set: {} });
     for (const it of waiting) put(it, id);
-    close(id);
+    stacks.set(id, wires);
+    wires = [];
     waiting = [];
   };
-  for (const it of rows) {
+  for (const it of raised(items)) {
     if (!it.fx) waiting.push(it);
     else {
       fill(it.fx.below);
@@ -166,25 +190,76 @@ function rebuild(g: GraphDoc, rootId: string, old: Item[], items: Item[]): Graph
     }
   }
   fill(rootId);
+  return stacks;
+}
 
-  const involved = new Set([rootId, ...old.flatMap((it) => (it.fx ? [it.fx.below] : [])), ...stacks.keys()]);
-  const edges = g.edges.filter((e) => !(e.to.port === 'images' && involved.has(e.to.node)));
-  for (const [id, list] of stacks) for (const w of list) edges.push({ ...w.edge, to: { node: id, port: 'images' } });
-  const nodes = g.nodes.map((n) => {
-    const list = stacks.get(n.id);
-    if (!list) return n;
+/** Every stack these rows are wired into. */
+const stacksOf = (items: Item[]): string[] => items.flatMap((it) => [...(it.stack ? [it.stack] : []), ...(it.fx ? [it.fx.below] : [])]);
+
+/** Put the picture and mask wires of `layout` in place of all those of the `involved` stacks, the settings with them. `old` are the rows as they were. */
+function write(g: GraphDoc, involved: Set<string>, old: Item[], stacks: Map<string, Wire[]>): GraphDoc {
+  const all = new Set([...involved, ...stacks.keys()]);
+  const owned = new Set(old.flatMap((it) => (it.mask ? [it.mask.id] : [])));
+  const ours = (e: Edge) => (e.to.port === 'images' || e.to.port === 'masks') && all.has(e.to.node);
+  const edges = g.edges.filter((e) => !ours(e));
+  const written = new Map<string, { images: string; masks: string; layers: (LayerSettings | null)[] }>();
+  for (const [id, list] of stacks) {
     let layers: (LayerSettings | null)[] = [];
+    const masks: Edge[] = [];
     list.forEach((w, k) => {
-      layers = setLayer(layers, k, w.set);
+      edges.push({ ...w.edge, to: { node: id, port: 'images' } });
+      layers = setLayer(layers, k, w.mask ? { ...w.set, mask: masks.length } : w.set);
+      if (w.mask) masks.push({ ...w.mask, to: { node: id, port: 'masks' } });
     });
+    // (mask wires no layer owns stay where they are)
+    masks.push(...wiresInto(g, id, 'masks').filter((e) => !owned.has(e.id)));
+    edges.push(...masks);
+    written.set(id, { images: list.map((w) => w.edge.id).join(), masks: masks.map((e) => e.id).join(), layers });
+  }
+  const nodes = g.nodes.map((n) => {
+    const now = written.get(n.id);
+    if (!now) return n;
     const was = readLayers(n.params.layers);
-    const sameWires = wiresInto(g, n.id, 'images').map((e) => e.id).join() === list.map((w) => w.edge.id).join();
-    if (sameWires && JSON.stringify(setLayer(was, 0, {})) === JSON.stringify(setLayer(layers, 0, {}))) return n;
-    if (!layers.length && !was.some(Boolean)) return n;
+    const sameWires = (['images', 'masks'] as const).every((port) => wiresInto(g, n.id, port).map((e) => e.id).join() === now[port]);
+    if (sameWires && JSON.stringify(setLayer(was, 0, {})) === JSON.stringify(setLayer(now.layers, 0, {}))) return n;
+    if (!now.layers.length && !was.some(Boolean)) return n;
     // (a new array, so reconcileStackLayers leaves what was written here alone)
-    return { ...n, params: { ...n.params, layers: layers.length ? layers : null } };
+    return { ...n, params: { ...n.params, layers: now.layers.length ? now.layers : null } };
   });
   return { ...g, nodes, edges };
+}
+
+/** Wire the stacks involved so that the rows are `items`. `old` are the rows as they were. */
+function rebuild(g: GraphDoc, rootId: string, old: Item[], items: Item[]): GraphDoc {
+  return write(g, new Set([rootId, ...stacksOf(old)]), old, layout(g, rootId, items));
+}
+
+/** The stack `rootId` and every group in it, however deep. */
+function listTree(g: GraphDoc, registry: Registry, rootId: string, seen = new Set<string>()): Set<string> {
+  if (seen.has(rootId)) return seen;
+  seen.add(rootId);
+  for (const it of readItems(g, registry, rootId)) if (nodeOf(g, it.edge.from.node)?.type === STACK_ID) listTree(g, registry, it.edge.from.node, seen);
+  return seen;
+}
+
+/**
+ * Groups take their frame size from the bottom source of the list they are in (`sizeFrom`). When an edit gives the list another bottom
+ * source, those wires move to it. A group that became the bottom itself keeps its wire, unless the old source left the list.
+ */
+function followBottom(before: GraphDoc, after: GraphDoc, registry: Registry, rootId: string): GraphDoc {
+  const was = readItems(before, registry, rootId)[0]?.edge.from;
+  const items = readItems(after, registry, rootId);
+  const now = items[0]?.edge.from;
+  if (!was || (now && now.node === was.node && now.port === was.port)) return after;
+  const stacks = listTree(after, registry, rootId);
+  const left = !items.some((it) => it.edge.from.node === was.node);
+  const edges = after.edges.flatMap((e) => {
+    if (e.to.port !== 'sizeFrom' || !stacks.has(e.to.node) || e.from.node !== was.node || e.from.port !== was.port) return [e];
+    if (!now) return [];
+    if (e.to.node === now.node) return left ? [] : [e];
+    return [{ ...e, from: now }];
+  });
+  return { ...after, edges };
 }
 
 /** The same rows in the order `keys` (bottom first). */
@@ -192,7 +267,7 @@ export function arrangeRows(g: GraphDoc, registry: Registry, rootId: string, key
   const items = readItems(g, registry, rootId);
   if (keys.length !== items.length || new Set(keys).size !== keys.length) throw new Error('The new order must hold every layer once.');
   const next = raised(keys.map((k) => items[indexOfKey(items, k)]));
-  return next.every((it, i) => it === items[i]) ? g : rebuild(g, rootId, items, next);
+  return next.every((it, i) => it === items[i]) ? g : followBottom(g, rebuild(g, rootId, items, next), registry, rootId);
 }
 
 export function setRow(g: GraphDoc, registry: Registry, rootId: string, key: string, patch: LayerSettings): GraphDoc {
@@ -263,18 +338,22 @@ const without = (g: GraphDoc, ids: Set<string>): GraphDoc => ({
   edges: g.edges.filter((e) => !ids.has(e.from.node) && !ids.has(e.to.node)),
 });
 
+/** `ids` deleted, each only if nothing is wired from it any more. */
+const unused = (g: GraphDoc, ids: (string | undefined)[]): GraphDoc => without(g, new Set(ids.filter((id): id is string => !!id && !g.edges.some((e) => e.from.node === id))));
+
 /**
- * Take a row out. A layer's source node goes too with `deleteNodes`, if it feeds nothing else (what feeds it stays). An effect's chain and
- * below stack are always deleted; the rows below it join the stack above.
+ * Take a row out. A layer's source node and its mask node go too with `deleteNodes`, if they feed nothing else (what feeds them stays).
+ * An effect's chain and below stack are always deleted; the rows below it join the stack above.
  */
 export function removeRow(g: GraphDoc, registry: Registry, rootId: string, key: string, opts: { deleteNodes: boolean }): GraphDoc {
   const items = readItems(g, registry, rootId);
   const i = indexOfKey(items, key);
   const it = items[i];
-  const next = rebuild(g, rootId, items, items.filter((_, k) => k !== i));
-  if (it.fx) return without(next, new Set([...it.fx.chain, it.fx.below]));
-  const source = it.edge.from.node;
-  return opts.deleteNodes && !next.edges.some((e) => e.from.node === source) ? without(next, new Set([source])) : next;
+  let next = followBottom(g, rebuild(g, rootId, items, items.filter((_, k) => k !== i)), registry, rootId);
+  if (it.fx) next = without(next, new Set([...it.fx.chain, it.fx.below]));
+  if (!opts.deleteNodes) return next;
+  next = unused(next, [it.mask?.from.node]);
+  return it.fx ? next : unused(next, [it.edge.from.node]);
 }
 
 /** Copies of `ids` with their params and the incoming wires `keep` lets through; wires among them go to the copies. */
@@ -294,17 +373,162 @@ export function duplicateRow(g: GraphDoc, registry: Registry, rootId: string, ke
   const it = items[i];
   const old = it.fx;
   // the below stack is copied without its layers: they are not the effect's
-  const made = copyNodes(g, old ? [old.below, ...old.chain] : [it.edge.from.node], (e) => !(e.to.node === old?.below && e.to.port === 'images'));
+  const own = old ? [old.below, ...old.chain] : [it.edge.from.node];
+  const maskNode = it.mask?.from.node;
+  const made = copyNodes(g, maskNode && !own.includes(maskNode) ? [...own, maskNode] : own, (e) => !(e.to.node === old?.below && (e.to.port === 'images' || e.to.port === 'masks')));
   const id = made.copy.get(it.edge.from.node)!;
   const fx = old && { chain: old.chain.map((c) => made.copy.get(c)!), below: made.copy.get(old.below)!, under: wireTo(made.copy.get(old.below)!, 'image', rootId) };
   const g1 = fx ? { ...made.graph, nodes: made.graph.nodes.map((n) => (n.id === fx.below ? { ...n, params: { ...n.params, layers: null } } : n)) } : made.graph;
   const edge: Edge = { ...it.edge, id: uid('e'), from: { node: id, port: it.edge.from.port } };
-  const item: Item = { key: `${id}:${edge.from.port}`, edge, set: { ...it.set }, stack: it.stack, wire: it.wire! + 1, fx };
+  const mask: Edge | undefined = it.mask && { ...it.mask, id: uid('e'), from: { node: made.copy.get(maskNode!)!, port: it.mask.from.port } };
+  const item: Item = { key: `${id}:${edge.from.port}`, edge, set: { ...it.set }, mask, stack: it.stack, wire: it.wire! + 1, fx };
   let next = rebuild(g1, rootId, items, [...items.slice(0, i + 1), item, ...items.slice(i + 1)]);
   let host = next.edges.find((e) => e.id === edge.id)!.to.node;
   for (const nodeId of fx ? [...[...fx.chain].reverse(), fx.below] : [id]) {
     next = place(next, nodeId, host);
     host = nodeId;
   }
+  if (mask) next = place(next, mask.from.node, next.edges.find((e) => e.id === edge.id)!.to.node);
   return { graph: next, key: item.key, nodeId: id };
+}
+
+/* ------------------------------------------- masks ------------------------------------------- */
+
+/** Row `key` with `mask` (wire and flags) in place of what it had; the old mask node is deleted if it feeds nothing else. */
+function withMask(g: GraphDoc, registry: Registry, rootId: string, key: string, mask: Edge | undefined, flags: Pick<LayerSettings, 'maskInvert' | 'maskFit'> = {}): GraphDoc {
+  const items = readItems(g, registry, rootId);
+  const i = indexOfKey(items, key);
+  const old = items[i].mask;
+  const { maskInvert: _invert, maskFit: _fit, ...set } = items[i].set;
+  const next = rebuild(g, rootId, items, items.map((it, k) => (k === i ? { ...it, mask, set: { ...set, ...flags } } : it)));
+  return old && old.from.node !== mask?.from.node ? unused(next, [old.from.node]) : next;
+}
+
+/**
+ * A new mask node on row `key`. A node that cannot work without a picture gets the layer's own one (an effect layer: the picture it
+ * changes), and its mask then sits where the layer sits. The others (paint, shapes) are made over the whole frame.
+ */
+export function setRowMask(g: GraphDoc, registry: Registry, rootId: string, key: string, type: string, params?: Record<string, unknown>): Added {
+  const items = readItems(g, registry, rootId);
+  const it = items[indexOfKey(items, key)];
+  const added = addNode(g, registry, type, { x: 0, y: 0 }, params);
+  const id = added.node.id;
+  const out = outputsOf(registry, added.node).find(([, o]) => o.type === 'mask')?.[0];
+  if (!out) throw new Error(`${registry.get(type)!.title} has no mask output.`);
+  let next = added.graph;
+  const into = inputsOf(registry, added.node).find(([, i]) => i.type === 'image' && i.required)?.[0];
+  const edge: Edge = { id: uid('e'), from: { node: id, port: out }, to: { node: it.stack!, port: 'masks' } };
+  next = withMask(next, registry, rootId, key, edge, into && !it.fx ? { maskFit: true } : {});
+  // (after the mask's own wire: until then the node would count as part of the effect)
+  if (into) next = connect(next, registry, it.fx ? { node: it.fx.below, port: 'image' } : it.edge.from, { node: id, port: into });
+  return { graph: place(next, id, next.edges.find((e) => e.id === edge.id)!.to.node), key, nodeId: id };
+}
+
+/** An existing mask (or picture) output as the mask of row `key`. */
+export function wireRowMask(g: GraphDoc, registry: Registry, rootId: string, key: string, from: Edge['from']): GraphDoc {
+  return withMask(g, registry, rootId, key, { id: uid('e'), from, to: { node: rootId, port: 'masks' } });
+}
+
+export function removeRowMask(g: GraphDoc, registry: Registry, rootId: string, key: string): GraphDoc {
+  return withMask(g, registry, rootId, key, undefined);
+}
+
+/* ------------------------------------------- groups ------------------------------------------- */
+
+const contiguous = (items: Item[], keys: string[]): number[] => {
+  const at = keys.map((k) => indexOfKey(items, k)).sort((a, b) => a - b);
+  if (!at.length || at.some((v, i) => i && v !== at[i - 1] + 1)) throw new Error('A group needs layers that are next to each other.');
+  return at;
+};
+
+/** The row with its opacity written out, so that another place in another list does not change it. */
+const pinned = (g: GraphDoc, it: Item, pin: boolean): Item => (pin ? { ...it, set: { ...it.set, opacity: resolved(g, it) } } : it);
+
+/** The top mask of one Stack, moved to another (it limits the top layer, which moved there). */
+const moveTopMask = (g: GraphDoc, from: string, to: string): GraphDoc => ({
+  ...g,
+  edges: g.edges.map((e) => (e.to.node === from && e.to.port === 'topMask' ? { ...e, to: { node: to, port: 'topMask' } } : e)),
+});
+
+/**
+ * Rows next to each other become one row, a new Stack called "Group", at the place of the lowest. Unless the group holds the bottom of the
+ * list, it takes the list's frame size through `sizeFrom`, so its layers keep their place.
+ */
+export function groupRows(g: GraphDoc, registry: Registry, rootId: string, keys: string[]): Added {
+  const items = readItems(g, registry, rootId);
+  const at = contiguous(items, keys);
+  const inner = items.slice(at[0], at[at.length - 1] + 1);
+  if (inner[0].fx) throw new Error('The lowest row of a group has to be a layer, not an effect.');
+  const root = nodeOf(g, rootId)!;
+  const upper = upperOpacity(g, rootId);
+  const made = addNode(g, registry, STACK_ID, { x: 0, y: 0 }, { fit: root.params.fit ?? 'contain', opacity: upper });
+  const id = made.node.id;
+  let g1: GraphDoc = { ...made.graph, nodes: made.graph.nodes.map((n) => (n.id === id ? { ...n, label: 'Group' } : n)) };
+
+  const edge = wireTo(id, 'image', rootId);
+  const item: Item = { key: `${id}:image`, edge, set: at[0] && upper !== 1 ? { opacity: 1 } : {} };
+  const rest = [...items.slice(0, at[0]), item, ...items.slice(at[at.length - 1] + 1)];
+  // (opacity not set on a row means the node's own: written out where that differs between the two places)
+  const moved = inner.map((it) => pinned(g, { ...it }, upper !== 1)).map((it) => ({ ...it, stack: undefined }));
+  const stacks = new Map([...layout(g1, id, moved), ...layout(g1, rootId, rest)]);
+  g1 = write(g1, new Set([rootId, ...stacksOf(items)]), items, stacks);
+  if (at[at.length - 1] === items.length - 1) g1 = moveTopMask(g1, rootId, id);
+  const size = wiresInto(g, rootId, 'sizeFrom')[0]?.from ?? (at[0] ? items[0].edge.from : undefined);
+  if (size) g1 = { ...g1, edges: [...g1.edges, { id: uid('e'), from: size, to: { node: id, port: 'sizeFrom' } }] };
+  return { graph: place(g1, id, g1.edges.find((e) => e.id === edge.id)!.to.node), key: item.key, nodeId: id };
+}
+
+/** Row `key` moved into the group of the row `groupKey` right below it, on top of the group's layers. */
+export function addToGroup(g: GraphDoc, registry: Registry, rootId: string, groupKey: string, key: string): Added {
+  const items = readItems(g, registry, rootId);
+  const [low, high] = contiguous(items, [groupKey, key]);
+  const group = items[low];
+  const it = items[high];
+  const id = group.edge.from.node;
+  if (group.key !== groupKey || group.fx || nodeOf(g, id)?.type !== STACK_ID) throw new Error('The row below is not a group.');
+  const inner = readItems(g, registry, id);
+  const moved = { ...pinned(g, { ...it }, upperOpacity(g, it.stack!) !== 1 || upperOpacity(g, id) !== 1), stack: undefined };
+  const rest = items.filter((_, i) => i !== high);
+  const stacks = new Map([...layout(g, id, [...inner, moved]), ...layout(g, rootId, rest)]);
+  let next = write(g, new Set([rootId, id, ...stacksOf(items), ...stacksOf(inner)]), [...items, ...inner], stacks);
+  if (high === items.length - 1) next = moveTopMask(next, rootId, id);
+  const added = readItems(next, registry, id);
+  return { graph: next, key: added[added.length - 1].key, nodeId: it.edge.from.node };
+}
+
+/** Why the group of row `key` cannot be taken apart without changing the picture (null = it can). */
+export function ungroupError(g: GraphDoc, registry: Registry, rootId: string, key: string): string | null {
+  const items = readItems(g, registry, rootId);
+  const i = indexOfKey(items, key);
+  const it = items[i];
+  const node = nodeOf(g, it.edge.from.node);
+  if (it.fx || node?.type !== STACK_ID) return 'This row is not a group.';
+  if (it.set.blend) return 'Set the group to Normal first: its blend mode cannot be passed to the layers.';
+  if (it.mask) return 'Remove the group mask first: it cannot be passed to the layers.';
+  if (node.bypass) return 'Turn the group on first: it is bypassed.';
+  if (g.edges.some((e) => e.from.node === node.id && e.id !== it.edge.id && e.to.port !== 'sizeFrom')) return 'This group is also used elsewhere.';
+  const top = readItems(g, registry, node.id).length && i === items.length - 1 && !wiresInto(g, rootId, 'topMask').length;
+  if (wiresInto(g, node.id, 'topMask').length && !top) return 'Unwire the group’s Top mask first.';
+  return null;
+}
+
+/** The layers of a group go back in its place; the group's opacity and eye are passed on to each of them. */
+export function ungroup(g: GraphDoc, registry: Registry, rootId: string, key: string): GraphDoc {
+  const why = ungroupError(g, registry, rootId, key);
+  if (why) throw new Error(why);
+  const items = readItems(g, registry, rootId);
+  const i = indexOfKey(items, key);
+  const group = items[i];
+  const id = group.edge.from.node;
+  const inner = readItems(g, registry, id);
+  const opacity = resolved(g, group);
+  const pin = opacity !== 1 || upperOpacity(g, id) !== 1 || upperOpacity(g, rootId) !== 1;
+  const moved = inner.map((it) => {
+    const set = { ...it.set, ...(pin ? { opacity: resolved(g, it) * opacity } : {}), ...(group.set.hidden ? { hidden: true } : {}) };
+    return { ...it, set, stack: undefined };
+  });
+  const next = [...items.slice(0, i), ...moved, ...items.slice(i + 1)];
+  let out = write(g, new Set([rootId, id, ...stacksOf(items), ...stacksOf(inner)]), [...items, ...inner], layout(g, rootId, next));
+  out = followBottom(g, moveTopMask(out, id, rootId), registry, rootId);
+  return without(out, new Set([id]));
 }

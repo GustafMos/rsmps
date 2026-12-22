@@ -10,6 +10,7 @@ import { shotProgressLine } from '../lib/cache-shot-run';
 import { ExportDialog } from './ExportDialog';
 import { PluginsDialog } from './PluginsDialog';
 import { PresetsDialog, SavePresetDialog } from './PresetsDialog';
+import { NodePresetsDialog } from './NodePresetsDialog';
 import { PaletteStudio } from '../palette/PaletteStudio';
 import { KeymapDialog } from './KeymapDialog';
 import { ShortcutsDialog } from './ShortcutsDialog';
@@ -43,6 +44,8 @@ function DialogSwitch() {
       return <ExportDialog />;
     case 'plugins':
       return <PluginsDialog />;
+    case 'nodePresets':
+      return <NodePresetsDialog />;
     case 'presets':
       return <PresetsDialog />;
     case 'savePreset':
