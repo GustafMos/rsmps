@@ -50,7 +50,9 @@ export async function nodeContent(b: Build, name: string, def: PartDef, at: stri
 export async function landContent(b: Build, name: string, def: PartDef, at: string): Promise<Content | null> {
   const t = def.terrain!;
   const reg = b.ctx.registry;
-  const { start, steps = [], stamps = [], level = [], ...rest } = t;
+  const { start, steps = [], stamps = [], level: given = [], ...rest } = t;
+  // "level" is the flat land's height as a number, or the pads pressed in after the steps as a list
+  const level = typeof given === 'number' ? [] : given;
   const settings: Record<string, unknown> = { ...rest };
   const problems = b.errors.length;
   const check = (type: string, given: Record<string, unknown>, where: string) => {
@@ -65,10 +67,12 @@ export async function landContent(b: Build, name: string, def: PartDef, at: stri
   const sea: number | null = coast ? (typeof coastSea === 'number' ? coastSea : (defaultParams(coastDef).sea as number)) : null;
   if (start === 'flat') {
     // "level": the height of the flat ground in the caller's unit; with a sea it starts under water, so stamps make the islands
-    const y = typeof settings.level === 'number' ? settings.level : sea === null ? 0 : -0.15 * def.height!;
-    delete settings.level;
-    settings.ground = r4((sea ?? 0) + y / def.height!);
-  }
+    const y = typeof given === 'number' ? given : sea === null ? 0 : -0.15 * def.height!;
+    const ground = r4((sea ?? 0) + y / def.height!);
+    const range = (reg.get('terrain-shape') as AnyNodeDef).params.ground as { min: number; max: number };
+    if (ground < range.min || ground > range.max) b.errors.push(`${at}.terrain.level: ${y} is outside this land; it can be ${r4((range.min - (sea ?? 0)) * def.height!)} to ${r4((range.max - (sea ?? 0)) * def.height!)} (y 0 is the part's "at": move the part, or raise "height")`);
+    settings.ground = ground;
+  } else if (typeof given === 'number') b.errors.push(`${at}.terrain.level: a number is the height of "start": "flat"; for pads give a list of {recipe, at, turn, blend}`);
   const own = reg.get(`terrain-${start}`) as AnyNodeDef | undefined;
   const first = own && !own.inputs.terrain && own.outputs.terrain ? { type: `terrain-${start}`, params: settings } : shapes.includes(start) ? { type: 'terrain-shape', params: { shape: start, ...settings } } : null;
   if (!first) {
@@ -143,7 +147,9 @@ export async function landContent(b: Build, name: string, def: PartDef, at: stri
   const moveY = r4(1.5 - (sea ?? 0) * high);
   // by a sea the land goes under water before its square ends (an open sheet over water looks like a floating slab)
   const edges = sea === null ? {} : { edgeSlope: 0.08, edgeHeight: r4(sea - 0.06) };
-  const mesh = addNode(b, `${name}_mesh`, 'terrain-model', { width: LAND, height: r4(Math.min(20, high)), detail: '256', moveY, lightFromCamera: false, ...edges });
+  // a look of its own and no "colors": the land is that colour, not the mesh's green-and-brown by height
+  const plain = def.look !== undefined && def.colors === undefined ? { look: 'plain' } : {};
+  const mesh = addNode(b, `${name}_mesh`, 'terrain-model', { width: LAND, height: r4(Math.min(20, high)), detail: '256', moveY, lightFromCamera: false, ...plain, ...edges });
   b.wires.push(`${last}.terrain -> ${mesh.id}.terrain`);
   if (def.colors !== undefined) {
     const cliffs = def.terrain!.steps?.some((s) => s[0] === 'cliffs');

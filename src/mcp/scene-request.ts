@@ -79,7 +79,8 @@ export interface TerrainDef {
   start: string;
   steps?: [string, Record<string, unknown>?][];
   stamps?: TerrainStamp[];
-  level?: TerrainStamp[];
+  /** A number: the y of flat ground. A list: pads pressed in after the steps. */
+  level?: number | TerrainStamp[];
   [setting: string]: unknown;
 }
 
@@ -430,7 +431,7 @@ export function checkRequest(input: SceneInput): string[] {
       }
       for (const list of ['stamps', 'level'] as const) {
         const stamps = isObj(p.terrain) ? p.terrain[list] : undefined;
-        if (stamps === undefined) continue;
+        if (stamps === undefined || (list === 'level' && typeof stamps === 'number')) continue;
         if (!Array.isArray(stamps)) {
           errors.push(`${here}.terrain.${list}: a list of {recipe, at, turn${list === 'stamps' ? ', use' : ''}, blend}`);
           continue;
