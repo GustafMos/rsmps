@@ -206,7 +206,8 @@ also proves the WGSL is valid.
   `tracker.stats(key)`). With the setting off: one job at a time, the newest result, the picture never late. Never in 'final' quality, and only
   at the present. Delayed wires (`previous`) are not held: they look at the frame before.
   A live source's own texture is never overwritten while the engine still holds it (`Gpu.sharedByOthers`, `io/live.ts`): otherwise a held
-  picture would silently show the newest.
+  picture would silently show the newest. To measure on a device, the console has counters in `rsmpsLive` (`lib/live-debug.ts`), and
+  `rsmpsLive.copy = true` makes Camera In copy its picture with Mirror off too.
 - **Person Mask is steadied** (`lib/mask-steady.ts`, CPU, on the 256 px mask, in picture order): flicker blended, one- or two-result dropouts inside
   the person bridged, small holes filled (settings Steady, Fill holes; 0 = the model as it is). Live playback carries on from the previous
   picture; an export carries on only from the frame before and starts over after a jump, so the same range exports the same.
