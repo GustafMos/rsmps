@@ -9,7 +9,7 @@ import { cameraUniforms, FRAME_WGSL, groundUniforms, pivotedPos, RAY_WGSL, stret
 import { skyToDisplay } from './sky';
 import { renderRaytraced, rtTracedGases } from './raytrace/rt-render';
 import { rtRole } from './raytrace/rt-scene';
-import { renderLiquid } from './liquid/render';
+import { drawStreaks, renderLiquid } from './liquid/render';
 import { encodeFireLights, renderGas } from './gas/render';
 import { addLampAir } from './lamp-air';
 import { FIRE_FACE_WGSL, fitSunShadow, LAMP_WGSL, lampsKey, lampsOf, LIGHT_FLOATS, LIGHT_VEC4, MAX_FIRE_LIGHTS, MAX_LIGHTS, packLamps, packSunShadow, shadowLamps, shadowLayerCount, SUN_TAN, type SunShadow } from './lights';
@@ -2056,6 +2056,7 @@ async function renderModelPartsBase(
         skyHorizon: [0.92, 0.96, 1],
         wantDepth: true,
         scene: { image, depth: sceneDepth },
+        streaks: l.streaks,
       });
       gpu.recycle(image);
       gpu.recycle(sceneDepth);
@@ -2127,7 +2128,9 @@ async function renderModelPartsBase(
     // smoke and fire the tracer draws itself (the biggest boxes) are not marched again on top; any further box and the fogs are
     const tracedGas = new Set(rtTracedGases(allParts));
     const overGases = gases.filter((q) => !tracedGas.has(q));
-    const needDepth = wantDepth || overlay.length > 0 || overGases.length > 0 || fogs.length > 0;
+    // rain's falling drops are not traced: they go on top, hidden by the traced distance
+    const streaked = liquids.filter((q) => q.liquid!.streaks?.data.length);
+    const needDepth = wantDepth || overlay.length > 0 || overGases.length > 0 || fogs.length > 0 || streaked.length > 0;
     // fire lights and lamps, made as the normal picture makes them, for this ask only
     const rtFire = fireSourcesOf(gases);
     const rtLamps = lampsOf(allParts, MAX_LIGHTS - rtFire.length);
@@ -2180,6 +2183,11 @@ async function renderModelPartsBase(
         gpu.recycle(over.depth!);
         image = merged;
         depthT = mergedDepth;
+      }
+      for (const q of streaked) {
+        const drawn = drawStreaks(gpu, { image, depth: depthT, camera: cam, size: { width: W, height: H, unit: size.unit ?? 1 }, streaks: q.liquid!.streaks!, offset: [q.matrix[12], q.matrix[13], q.matrix[14]], sky });
+        if (drawn !== image) gpu.recycle(image);
+        image = drawn;
       }
       if (overGases.length || fogs.length) {
         // the tracer drew the liquids itself: they are not drawn again

@@ -28,7 +28,7 @@ export function gogglesGraph(): GraphDoc {
       part('lensR', 'Right lens', 2, 'auto'),
       part('arms', 'Arms', 3, 'smooth'),
       part('nose', 'Nose pads', 4, 'smooth'),
-      { id: 'water', type: 'liquid-3d', label: 'Rain', at: [640, 780], params: { start: 'rain', thingsShape: 'real', look: 'custom', color: [0.76, 0.86, 0.96, 1], clarity: 1, glossiness: 1, thickness: 0, container: 'none', quality: 'phone', floorHeight: -0.6, pourHeight: 1.6, pourX: 0, pourZ: 0, boxWidth: 1.8, boxDepth: 1.76 } },
+      { id: 'water', type: 'liquid-3d', label: 'Rain', at: [640, 780], params: { start: 'rain', thingsShape: 'real', look: 'custom', color: [0.76, 0.86, 0.96, 1], clarity: 1, glossiness: 1, thickness: 0, container: 'none', quality: 'normal', slant: 22, slantDir: 0, floorHeight: -0.6, pourHeight: 1.6, pourX: 0, pourZ: 0, boxWidth: 1.8, boxDepth: 1.76 } },
       { id: 'sky', type: 'sky', at: [640, 0], params: { sky: 'studio' } },
       { id: 'cam', type: 'camera', label: 'Camera', at: [640, 320], params: { rig: 'orbit', azimuth: -28, elevation: 18, distance: 3.4, fov: 30 } },
       { id: 'scene', type: 'scene-3d', label: 'Goggles scene', at: [960, 260], params: { shadows: true } },

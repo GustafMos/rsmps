@@ -151,8 +151,9 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   n = normalize(n);
   if (dot(n, view) > 0.0) { n = -n; }
   // rounded silhouettes: where the surface drops away beside this pixel, lean the normal outward, so a light behind rims it
+  var band = 0.0;
   if (u.roundEdge > 0.0) {
-    let reach = max(3.0, 0.016 * min(u.size.x, u.size.y));
+    let reach = max(3.0, 0.02 * min(u.size.x, u.size.y));
     var out2 = vec2f(0.0);
     var hits = 0.0;
     for (var i = 0; i < 24; i++) {
@@ -166,8 +167,9 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     }
     if (hits > 0.0 && length(out2) > 1e-4) {
       let o = normalize(out2);
-      let rim = normalize(u.camR.xyz * o.x - u.camU.xyz * o.y - u.camF.xyz * 0.05);
-      n = normalize(mix(n, rim, clamp(hits / 10.0, 0.0, 1.0) * u.roundEdge));
+      let rim = normalize(u.camR.xyz * o.x - u.camU.xyz * o.y + u.camF.xyz * 1.3);
+      band = smoothstep(0.0, 10.0, hits) * u.roundEdge;
+      if (band > 0.0) { n = rim; }
     }
   }
   // the picture's brightness as fine relief (not across an outline: there the brightness jumps because the thing ends)
@@ -178,7 +180,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let gx = clamp(lum(px + vec2f(st, 0.0)) - lum(px - vec2f(st, 0.0)), -0.3, 0.3);
   let gy = clamp(lum(px + vec2f(0.0, st)) - lum(px - vec2f(0.0, st)), -0.3, 0.3);
   n = normalize(n - u.detail * 3.0 * (1.0 - smoothstep(0.08, 0.16, step_)) * (u.camR.xyz * gx - u.camU.xyz * gy));
-  return vec4f(n, z);
+  // the length says how much of an outline this is: 1 = none of it, 2 = all of it
+  return vec4f(n * (1.0 + band), z);
 }`;
 
 const LIGHT = /* wgsl */ `
@@ -202,6 +205,8 @@ fn visible(p: vec3f, ray: vec4f, offset: f32, origin: vec2f, originZ: f32) -> f3
   let sz = u.size.xy;
   let near = max(4.0, 0.025 * min(sz.x, sz.y));
   let reach = min(ray.w, max(u.opt.w * 1.5, 3.0));
+  // going away from the camera: a picture's backdrop is a thin sheet, a lamp behind it is not hidden by it
+  let away = dot(ray.xyz, u.camF.xyz) > 0.0;
   for (var k = 0; k < ${SHADOW_STEPS}; k++) {
     let s = (f32(k) + offset) / ${SHADOW_STEPS}.0;
     let q = p + ray.xyz * (reach * s * (0.35 + 0.65 * s));
@@ -214,6 +219,7 @@ fn visible(p: vec3f, ray: vec4f, offset: f32, origin: vec2f, originZ: f32) -> f3
     if (px.x < 0.0 || px.y < 0.0 || px.x >= sz.x || px.y >= sz.y) { break; }
     let behind = z - (textureLoad(geo, vec2i(px), 0).a + u.camF.w);
     // right beside the start, a surface at about the start's own depth is the same surface: else a rounded edge would shade its own rim
+    if (away && (z - behind) - originZ > 0.25) { continue; }
     if (behind > 0.04 && behind < u.opt.x && (length(px - origin) > near || behind - (z - originZ) > 0.25)) { return 0.0; }
   }
   return 1.0;
@@ -225,7 +231,9 @@ fn visible(p: vec3f, ray: vec4f, offset: f32, origin: vec2f, originZ: f32) -> f3
   let px = vec2f(id.xy) + 0.5;
   let g = textureLoad(geo, vec2i(id.xy), 0);
   let n = g.rgb;
-  let edge = textureLoad(roundTex, vec2i(id.xy), 0).rgb;
+  let round = textureLoad(roundTex, vec2i(id.xy), 0).rgb;
+  let band = max(length(round) - 1.0, 0.0);
+  let edge = normalize(round);
   let p = worldAt(px, sz, u.camF.w + g.a);
   let o = select(u.eye.xyz, p - u.camF.xyz * (u.camF.w + g.a), u.camR.w > 0.5);
   let far = length(p - o);
@@ -243,9 +251,11 @@ fn visible(p: vec3f, ray: vec4f, offset: f32, origin: vec2f, originZ: f32) -> f3
     // what arrives, exactly as the 3D Scene counts it
     let a = lampIn(l, p);
     // rounded outlines only ever catch more light (the rim of a lamp behind): they never shade one, so no dark line round things
-    let face = max(dot(n, a.L), dot(edge, a.L));
-    let nl = max((face + a.wrap) / (1.0 + a.wrap), 0.0);
+    let own = max((dot(n, a.L) + a.wrap) / (1.0 + a.wrap), 0.0);
+    let nl = max(own, band * max((dot(edge, a.L) + a.wrap) / (1.0 + a.wrap), 0.0));
     if (nl <= 0.0 || a.at <= 1e-5) { continue; }
+    // what the rounded outline adds for a lamp behind: the thing's own bulk does not shade its rim
+    let rim = max(nl - own, 0.0) * smoothstep(0.0, 0.3, dot(a.L, u.camF.xyz));
     var vis = 1.0;
     // cube -1 = this lamp casts none
     if (u.opt.y > 0.5 && l.cube < -1.5) {
@@ -256,8 +266,8 @@ fn visible(p: vec3f, ray: vec4f, offset: f32, origin: vec2f, originZ: f32) -> f3
       }
       vis = seen / f32(rays);
     }
-    diffuse += l.col * (a.at * nl * vis);
-    spec += l.col * (a.at * vis * pow(max(dot(n, normalize(a.L - dir)), 0.0), 48.0) * select(1.0, 0.0, face <= 0.0));
+    diffuse += l.col * (a.at * ((nl - rim) * vis + rim));
+    spec += l.col * (a.at * vis * pow(max(dot(n, normalize(a.L - dir)), 0.0), 48.0) * select(1.0, 0.0, dot(n, a.L) <= 0.0));
   }
   textureStore(litTex, vec2i(id.xy), vec4f(diffuse, 1.0));
   textureStore(specTex, vec2i(id.xy), vec4f(spec, 1.0));
@@ -278,7 +288,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       let q = clamp(p + vec2i(i, j) * i32(u.gap), vec2i(0), hi);
       let g = textureLoad(geo, q, 0);
       let dz = (g.a - c.a) / (0.08 * u.gap);
-      let k = exp(-dz * dz - f32(i * i + j * j) * 0.18) * pow(max(dot(g.rgb, c.rgb), 0.0), 16.0) + select(0.0, 1e-4, i == 0 && j == 0);
+      let k = exp(-dz * dz - f32(i * i + j * j) * 0.18) * pow(max(dot(normalize(g.rgb), normalize(c.rgb)), 0.0), 16.0) + select(0.0, 1e-4, i == 0 && j == 0);
       sum += textureLoad(lit, q, 0) * k;
       w += k;
     }
@@ -289,8 +299,16 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 /** `pass`: the added light alone on black; else the picture with the light on it. */
 const finalWgsl = (pass: boolean, demo: boolean, hasDepth: boolean, hasMask: boolean) => /* wgsl */ `
 ${DEMO}
-/** Straight up to 0.8 (the same light as on a 3D Scene), then a soft shoulder that never reaches past 1. */
-fn shoulder(x: vec3f) -> vec3f { return select(0.8 + 0.2 * (1.0 - exp(-(x - 0.8) / 0.2)), x, x <= vec3f(0.8)); }
+/**
+ * Straight up to 0.8 (the same light as on a 3D Scene), then a soft shoulder that never reaches past 1. The shoulder goes by the
+ * strongest channel so a coloured light keeps its hue; a quarter of the per-channel result lets very strong light still pale a little.
+ */
+fn roll(x: vec3f) -> vec3f { return select(0.8 + 0.2 * (1.0 - exp(-(x - 0.8) / 0.2)), x, x <= vec3f(0.8)); }
+fn shoulder(x: vec3f) -> vec3f {
+  let m = max(x.r, max(x.g, x.b));
+  if (m <= 0.8) { return x; }
+  return mix(x * (roll(vec3f(m)).r / m), roll(x), 0.25);
+}
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let ld = vec2f(textureDimensions(lit));
   let d = ${hasDepth ? 'textureSampleLevel(depthMap, smpNearest, uv, 0.0).r' : 'demoDepth(uv, u.size)'};

@@ -309,6 +309,9 @@ export function rainParams(b: Bounds): Record<string, unknown> {
   const floor = clip(b.min[1] - 0.3, -50, 50);
   return {
     start: 'rain',
+    // a little wind, away from the viewer: the drops also hit what stands upright
+    slant: 15,
+    slantDir: 0,
     // clear water: the plain Water look is too blue and solid for small drops
     look: 'custom',
     color: [0.76, 0.86, 0.96, 1],

@@ -68,6 +68,24 @@ describe('relight', () => {
     expect(image.at(36, 48)[0]).toBeGreaterThan(image.at(48, 48)[0] + 40);
   });
 
+  it('a lamp behind the wall still rims the ball: its backdrop is a thin sheet', async () => {
+    const t = await harness();
+    const picture = t.solid(W, H, [180, 180, 180, 255]);
+    const { image } = await run(t, sphere(t), { keep: 0.2, round: 0.8 }, lamp({ pos: [0, 0.3, 2] }), picture);
+    const middle = image.at(48, 48)[0];
+    // the brightest pixel across the ball's top outline (radius 0.35 of the width)
+    const outline = Math.max(...[13, 14, 15, 16, 17].map((y) => image.at(48, y)[0]));
+    expect(outline).toBeGreaterThan(middle + 25);
+  });
+
+  it('a strong blue lamp stays blue instead of burning to white', async () => {
+    const t = await harness();
+    const { image } = await run(t, sphere(t), {}, lamp({ color: [25, 50, 250] }));
+    const [r, , b] = image.at(32, 48);
+    expect(b).toBeGreaterThan(230);
+    expect(b - r).toBeGreaterThan(50);
+  });
+
   it('with the original light kept and no brightness the picture is unchanged', async () => {
     const t = await harness();
     const picture = t.fromFn(W, H, (x, y) => [(x * 3) % 256, (y * 5) % 256, 255, x < 8 ? 128 : 255]);
