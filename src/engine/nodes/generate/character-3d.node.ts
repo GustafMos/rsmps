@@ -1,9 +1,9 @@
 import { defineNode } from '../../define';
 import { applyCameraLight } from '../../lib/gen-3d';
-import { loadParsedModel, modelNameSuffix, renderModel, type LiveModel, type ModelRenderParams } from '../../lib/model-render';
+import { loadParsedModel, modelNameSuffix, modelPlacement, renderModel, renderModelParts, type LiveModel, type ModelRenderParams } from '../../lib/model-render';
 import { mannequin, mannequinRadii } from '../../lib/character-mannequin';
 import { findHumanoid, type HumanoidFind } from '../../lib/humanoid-bones';
-import { HIPS_LIFT_REF_HEIGHT, restFacing, retarget } from '../../lib/character-retarget';
+import { HIPS_LIFT_REF_HEIGHT, qConj, qMul, restFacing, restRotation, retarget } from '../../lib/character-retarget';
 import { driveFace } from '../../lib/character-face';
 import { applyPose, newSkeleton, resetPose, sampleClip, worldMatrices, type Skeleton } from '../../lib/character-skin';
 import { characterBody, characterSolid, solidRigOf } from '../../lib/character-solid';
@@ -12,6 +12,11 @@ import { assetBaseName, modelPart, modelValue, namedPart } from '../../lib/model
 import { pivotedPos } from '../../lib/gen-3d';
 import { rgba, rotationZYX, spunRotation } from '../../lib/gen-common';
 import type { ParsedModel } from '../../lib/gen-model';
+import { dressBody } from '../../lib/body-parts';
+import { objectRotation, quatFromMat } from '../../lib/motion-math';
+import type { HumanoidSlot } from '../../lib/character-rig';
+import type { ModelPart, MotionValue } from '../../types';
+import type { Quat } from '../../lib/character-skin';
 import { ragdollPose, type RagdollFrame } from '../../lib/ragdoll';
 import { characterPlacement } from '../../lib/ragdoll/placement';
 import { newPose } from '../../lib/character-skin';
@@ -41,6 +46,16 @@ function rigged(model: ParsedModel, preset?: HumanoidFind): Rigged {
   return r;
 }
 
+/** Where a bone is in the scene and how it has turned from rest: a Motion (degrees). */
+function boneMotion(world: ArrayLike<number>, node: number, place: ArrayLike<number>, rest: readonly number[]): MotionValue {
+  const o = node * 16;
+  const at = [0, 1, 2].map((r) => place[r] * world[o + 12] + place[4 + r] * world[o + 13] + place[8 + r] * world[o + 14] + place[12 + r]) as [number, number, number];
+  const unit = (v: number[]) => v.map((x) => x / (Math.hypot(...v) || 1));
+  const axes = [0, 1, 2].map((c) => unit([0, 1, 2].map((r) => place[r] * world[o + c * 4] + place[4 + r] * world[o + c * 4 + 1] + place[8 + r] * world[o + c * 4 + 2])));
+  const now = quatFromMat([axes[0][0], axes[1][0], axes[2][0], axes[0][1], axes[1][1], axes[2][1], axes[0][2], axes[1][2], axes[2][2]]);
+  return { kind: 'motion', pos: at, rot: objectRotation(qMul(now, qConj(rest as Quat))) };
+}
+
 const NO_BONES = 'This model has no bones RSMPS recognises. Use a rigged character (.glb or .vrm) with a hips, arms and legs, or leave the character empty for the mannequin.';
 
 export default defineNode({
@@ -67,9 +82,10 @@ export default defineNode({
     camera: { type: 'camera', label: 'Camera' },
     size: { type: 'image', label: 'Size from' },
     motion: { type: 'motion', label: 'Motion', hint: 'Where the character stands and which way it faces, for example from a Walker. Its feet stand on that spot, and it replaces Move and Turn.' },
+    parts: { type: 'model', label: 'Body parts', hint: 'Your own body out of 3D Models: name each part after a bone (hips, chest, head, upper arm left, hand right, lower leg left, foot right; "scarf@chest" rides the chest). Model it where it sits on a standing 1.75 m person, arms hanging, facing forward, in metres. It replaces the mannequin.' },
   },
-  outputs: { image: { type: 'image', label: 'Image' }, solid: { type: 'sdf', label: 'Solid' }, model: { type: 'model', label: '3D Model' } },
-  optionalOutputs: ['solid', 'model'],
+  outputs: { image: { type: 'image', label: 'Image' }, solid: { type: 'sdf', label: 'Solid' }, model: { type: 'model', label: '3D Model' }, bone: { type: 'motion', label: 'Bone motion', hint: 'Where one bone is (see Bone): wire it into a lamp, a model or a camera to stay with a hand or the head.' } },
+  optionalOutputs: ['solid', 'model', 'bone'],
   skippableOutputs: ['image'],
   defaultPins: [],
   params: {
@@ -107,6 +123,11 @@ export default defineNode({
       ],
     },
     baseColor: { type: 'color', default: [0.35, 0.6, 0.95, 1], label: 'Tint / color', group: 'Look', visibleIf: (p) => p.colorMode !== 'model' },
+    bone: { type: 'enum', default: 'chest', label: 'Bone', advanced: true, group: 'Bone motion', hint: 'Which bone the Bone motion output follows.', options: [
+      { value: 'hips', label: 'Hips' }, { value: 'chest', label: 'Chest' }, { value: 'head', label: 'Head' },
+      { value: 'leftHand', label: 'Left hand' }, { value: 'rightHand', label: 'Right hand' },
+      { value: 'leftFoot', label: 'Left foot' }, { value: 'rightFoot', label: 'Right foot' },
+    ] },
     lightAzimuth: { type: 'number', default: -35, min: -180, max: 180, step: 1, unit: 'deg', label: 'Light azimuth', hint: 'Left to right. A wired Camera brings its own light.', advanced: true, group: 'Lighting' },
     lightElevation: { type: 'number', default: 40, min: -90, max: 90, step: 1, unit: 'deg', label: 'Light height', advanced: true, group: 'Lighting' },
     ambient: { type: 'number', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Ambient light', advanced: true, group: 'Lighting' },
@@ -139,6 +160,9 @@ export default defineNode({
     const p = applyCameraLight(ctx.params, ctx.in.camera);
     const size = ctx.in.size ?? ctx.canvas;
     const own = p.character.length > 0;
+    // Body parts dress the mannequin's skeleton: with a file of its own the file is what is drawn
+    const dress = ctx.in.parts && !own ? ctx.in.parts.parts : null;
+    if (ctx.in.parts && own) ctx.note('Body parts are for the mannequin: empty "Character" to use them');
     const partLabel = (own && assetBaseName(ctx.host.assetInfo(p.character[ctx.item.index % p.character.length])?.name)) || (own ? 'Character' : 'Mannequin');
     const loaded = own ? await loadParsedModel(ctx.host, p.character[ctx.item.index % p.character.length]) : null;
     const model: ParsedModel = loaded ? loaded.model : mannequin().model;
@@ -236,6 +260,7 @@ export default defineNode({
       if (ctx.in.ragdoll) await ragdollNow(ctx.in.ragdoll); // says what is missing once it would start
       // A file without bones is simply drawn where it stands (and has no Solid: there are no bones to build it on).
       return {
+        bone: null,
         image: ctx.wants('image') ? await renderModel(ctx, base, size, ctx.in.camera, null) : null,
         solid: ctx.wants('solid') ? sdfValue(null) : null,
         model: ctx.wants('model') ? modelValue([namedPart(modelPart(model, base, ctx.time), partLabel)]) : null,
@@ -264,7 +289,26 @@ export default defineNode({
         applyPose(sk);
       },
     };
-    const image = ctx.wants('image') ? await renderModel(ctx, base, size, ctx.in.camera, null, null, null, false, live) : null;
+    // Body parts and the Bone motion are worked out from the posed bones
+    let dressed: ModelPart[] | null = null;
+    let bone: MotionValue | null = null;
+    if (dress || ctx.wants('bone')) {
+      settle();
+      worldMatrices(model.rig!, sk.pose, sk.world);
+      const place = modelPlacement(model.bounds, base, ctx.time);
+      if (dress) {
+        const got = dressBody(dress, sk.world, place.modelM);
+        dressed = got.parts;
+        if (got.lost.length) ctx.note(`No bone in the name of ${got.lost.slice(0, 3).join(', ')}${got.lost.length > 3 ? ' …' : ''}: riding the chest (try "name@head")`);
+      }
+      const slot = r.humanoid?.slots[p.bone as HumanoidSlot];
+      if (ctx.wants('bone') && slot !== undefined) bone = boneMotion(sk.world, slot, place.modelM, restRotation(model.rig!, slot));
+    }
+    const image = !ctx.wants('image')
+      ? null
+      : dressed
+        ? await renderModelParts(ctx, { ...base, viewAzimuth: 0, viewElevation: 0 }, size, ctx.in.camera, dressed)
+        : await renderModel(ctx, base, size, ctx.in.camera, null, null, null, false, live);
     let solid = null;
     if (ctx.wants('solid')) {
       // the same placement as the picture: world = pos + R * scale * (p - centre of the file's box)
@@ -289,7 +333,8 @@ export default defineNode({
       solid = sdfValue(root);
     }
     let modelOut = null;
-    if (ctx.wants('model')) {
+    if (ctx.wants('model') && dressed) modelOut = modelValue(dressed);
+    else if (ctx.wants('model')) {
       // The posed body of THIS frame, copied into new arrays (a model value never changes after it is output). Everything that does not
       // move with the pose (triangles, uvs, colours, materials) is shared. `liveKey` lets a renderer reuse one GPU buffer for it.
       settle();
@@ -302,6 +347,6 @@ export default defineNode({
       const body = sr && r.humanoid ? characterBody(r.humanoid.slots, sk.world, sr, part.matrix) : null;
       modelOut = modelValue([body ? { ...part, body } : part]);
     }
-    return { image, solid, model: modelOut };
+    return { image, solid, model: modelOut, bone };
   },
 });
