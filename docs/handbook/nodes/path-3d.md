@@ -6,19 +6,26 @@ Gives you a curve in 3D space to travel along. The picture shows the curve with 
 
 ## How to use
 
-1. Pick a shape. The picture shows it from a viewing angle; Size, Height and Tilt reshape it.
+1. Pick a shape. The picture shows it from a viewing angle; Size, Height and Tilt reshape it. Points takes your own rows of x, y, z.
 2. Wire the Path output into Follow Path (to move an object along it) or Path Camera (to fly a camera along it).
 3. Already drew a line with Draw Path? Wire it into Path (the input) and this node lifts it into 3D: Size scales it and Raise lifts it off the ground.
 4. Optional: wire a 3D Camera into Camera to see the curve from that viewpoint.
 
 ## In more detail
 
-A ready-made curve in 3D space (circle, oval, figure eight, spiral, wave, line, square). Shows the curve as a picture with its start and direction, and sends it out as a Path for Follow Path or Path Camera.
+A ready-made curve in 3D space (circle, oval, figure eight, spiral, wave, line, square, or your own points). Shows the curve as a picture with its start and direction, and sends it out as a Path for Follow Path or Path Camera.
 
 ## Settings
 
-- **Shape**: Ignored while a drawn path is wired in. Choices: Circle; Oval; Figure eight; Rising spiral; Wave line; Straight line; Rounded square. Starts as Circle.
+- **Shape**: Ignored while a drawn path is wired in. Choices: Circle; Oval; Figure eight; Rising spiral; Wave line; Straight line; Rounded square; Points. Starts as Circle.
 - **Size**: How wide it is, in scene units. For a drawn path, 4 keeps it as drawn. Starts at 3. Goes from 0.1 to 40.
+- **Points**: One point per row: x, y, z in scene units (y is up, z goes away from the camera). Up to 512 points, in the order you travel. Text, starting as "0, 2, 0
+0.27, 1, 0
+1, 0.27, 0
+2, 0, 0
+3,…".
+- **Closed**: Joins the last point back to the first. A switch, off to start with.
+- **Smooth**: 0 = straight lines and corners, 1 = a smooth curve through the points. Starts at 1. Goes from 0 to 1.
 - **Height**: Spiral and line: how far they climb. Wave: how tall the waves are. Starts at 1.5. Goes from -20 to 20.
 - **Turns**: Spiral: how many turns. Wave: how many waves. Starts at 3. Goes from 0.25 to 20.
 - **Tilt**: Leans the whole curve forward or back. Starts at 0 degrees. Goes from -90 to 90.

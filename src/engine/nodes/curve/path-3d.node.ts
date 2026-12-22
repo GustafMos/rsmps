@@ -3,7 +3,7 @@ import { rgba } from '../../lib/gen-common';
 import { pathPointAt, pathTangentAt } from '../../lib/path';
 import { MAX_GPU_POINTS, pointsTexture, thin } from '../../lib/path-gpu';
 import { frameCamera, projectPoints } from '../../lib/path-preview';
-import { liftPath, pathOf, shapePoints, tiltAndLift, type PathShape } from '../../lib/path-shapes';
+import { liftPath, parsePathPoints, pathOf, pointsPath, shapePoints, tiltAndLift, type PathShape } from '../../lib/path-shapes';
 import type { CameraValue, PathValue, Vec3 } from '../../types';
 import { wiredColors } from '../../lib/color-source';
 
@@ -15,7 +15,11 @@ const SHAPES: { value: PathShape; label: string }[] = [
   { value: 'wave', label: 'Wave line' },
   { value: 'line', label: 'Straight line' },
   { value: 'square', label: 'Rounded square' },
+  { value: 'points', label: 'Points' },
 ];
+// a quarter pipe 2 high: straight down at the top, flat at the bottom, then out along the floor
+const QUARTER_PIPE = '0, 2, 0\n0.27, 1, 0\n1, 0.27, 0\n2, 0, 0\n3, 0, 0';
+const preset = (p: Record<string, unknown>) => p.shape !== 'points';
 const ARROWS = 3;
 
 /** A ready-made curve in 3D space, drawn as a line so you see it at once. Also lifts a path drawn on the picture up into 3D. */
@@ -23,12 +27,12 @@ export default defineNode({
   id: 'path-3d',
   title: '3D Path',
   category: 'curve',
-  description: 'A ready-made curve in 3D space (circle, oval, figure eight, spiral, wave, line, square). Shows the curve as a picture with its start and direction, and sends it out as a Path for Follow Path or Path Camera.',
-  keywords: ['path', 'curve', 'spline', 'bezier', 'circle', 'orbit', 'spiral', 'helix', 'figure eight', 'wave', 'rail', 'track', 'motion path', 'camera path', 'fly through', 'route', '3d'],
+  description: 'A ready-made curve in 3D space (circle, oval, figure eight, spiral, wave, line, square, or your own points). Shows the curve as a picture with its start and direction, and sends it out as a Path for Follow Path or Path Camera.',
+  keywords: ['path', 'curve', 'spline', 'bezier', 'circle', 'orbit', 'spiral', 'helix', 'figure eight', 'wave', 'rail', 'track', 'ramp', 'quarter pipe', 'half pipe', 'waypoints', 'points', 'motion path', 'camera path', 'fly through', 'route', '3d'],
   guide: {
     does: 'Gives you a curve in 3D space to travel along. The picture shows the curve with a dot where it starts and arrows for the direction.',
     steps: [
-      'Pick a shape. The picture shows it from a viewing angle; Size, Height and Tilt reshape it.',
+      'Pick a shape. The picture shows it from a viewing angle; Size, Height and Tilt reshape it. Points takes your own rows of x, y, z.',
       'Wire the Path output into Follow Path (to move an object along it) or Path Camera (to fly a camera along it).',
       'Already drew a line with Draw Path? Wire it into Path (the input) and this node lifts it into 3D: Size scales it and Raise lifts it off the ground.',
       'Optional: wire a 3D Camera into Camera to see the curve from that viewpoint.',
@@ -47,20 +51,31 @@ export default defineNode({
   previewOutput: 'image',
   params: {
     shape: { type: 'enum', default: 'circle', options: SHAPES, label: 'Shape', hint: 'Ignored while a drawn path is wired in.' },
-    size: { type: 'number', default: 3, min: 0.1, max: 40, softMax: 12, step: 0.05, label: 'Size', hint: 'How wide it is, in scene units. For a drawn path, 4 keeps it as drawn.' },
+    size: { type: 'number', default: 3, min: 0.1, max: 40, softMax: 12, step: 0.05, label: 'Size', hint: 'How wide it is, in scene units. For a drawn path, 4 keeps it as drawn.', visibleIf: preset },
+    points: { type: 'string', multiline: true, default: QUARTER_PIPE, label: 'Points', hint: 'One point per row: x, y, z in scene units (y is up, z goes away from the camera). Up to 512 points, in the order you travel.', visibleIf: (p) => !preset(p) },
+    closed: { type: 'bool', default: false, label: 'Closed', hint: 'Joins the last point back to the first.', visibleIf: (p) => !preset(p) },
+    smooth: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Smooth', hint: '0 = straight lines and corners, 1 = a smooth curve through the points.', visibleIf: (p) => !preset(p) },
     height: { type: 'number', default: 1.5, min: -20, max: 20, softMin: -6, softMax: 6, step: 0.05, label: 'Height', hint: 'Spiral and line: how far they climb. Wave: how tall the waves are. ', visibleIf: (p) => p.shape === 'spiral' || p.shape === 'wave' || p.shape === 'line' },
     turns: { type: 'number', default: 3, min: 0.25, max: 20, step: 0.25, label: 'Turns', hint: 'Spiral: how many turns. Wave: how many waves.', visibleIf: (p) => p.shape === 'spiral' || p.shape === 'wave' },
-    tilt: { type: 'number', default: 0, min: -90, max: 90, step: 1, unit: 'deg', label: 'Tilt', hint: 'Leans the whole curve forward or back.' },
-    lift: { type: 'number', default: 0, min: -20, max: 20, softMin: -6, softMax: 6, step: 0.05, label: 'Raise', hint: 'Lifts the whole curve up (also lifts a drawn path off the ground).' },
+    tilt: { type: 'number', default: 0, min: -90, max: 90, step: 1, unit: 'deg', label: 'Tilt', hint: 'Leans the whole curve forward or back.', visibleIf: preset },
+    lift: { type: 'number', default: 0, min: -20, max: 20, softMin: -6, softMax: 6, step: 0.05, label: 'Raise', hint: 'Lifts the whole curve up (also lifts a drawn path off the ground).', visibleIf: preset },
     color: { type: 'color', perPixel: 'new', default: [0.62, 0.56, 1, 1], label: 'Line color' },
     width: { type: 'number', default: 8, min: 0.5, max: 100, softMax: 30, step: 0.5, unit: 'px', label: 'Line width' },
   },
-  summary: (p, wired) => (wired?.has('path') ? `Lifted drawn path · ${p.size} wide` : `${SHAPES.find((s) => s.value === p.shape)?.label ?? p.shape} · ${p.size} wide`),
+  summary: (p, wired) => {
+    if (wired?.has('path')) return `Lifted drawn path · ${p.size} wide`;
+    if (p.shape === 'points') {
+      const n = parsePathPoints(p.points).length;
+      return n < 2 ? 'Type at least two points: x, y, z' : `${n} points${p.closed ? ' · closed' : ''}`;
+    }
+    return `${SHAPES.find((s) => s.value === p.shape)?.label ?? p.shape} · ${p.size} wide`;
+  },
   render(ctx) {
     const p = ctx.params;
     const src = ctx.in.path as PathValue | null;
     let path: PathValue;
     if (src && src.pts.length > 0) path = liftPath(src, p.size, p.lift);
+    else if (p.shape === 'points') path = pointsPath(parsePathPoints(p.points), p.closed, p.smooth);
     else {
       const raw = shapePoints(p.shape as PathShape, { size: p.size, height: p.height, turns: p.turns, tilt: p.tilt, lift: p.lift });
       path = pathOf(tiltAndLift(raw.pts, p.tilt, p.lift), raw.closed);

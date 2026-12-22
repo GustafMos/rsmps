@@ -1,6 +1,6 @@
 import { defineNode } from '../../define';
 import { applyCameraLight, LIGHT_FROM_CAMERA_PARAM, LIGHT_PARAMS } from '../../lib/gen-3d';
-import { withPictureColor } from '../../lib/gen-material';
+import { withTerrainMaterial } from '../../lib/environment/terrain-material';
 import { renderModelParts } from '../../lib/model-render';
 import { modelValue } from '../../lib/model-value';
 import { buildTerrainMesh, IDENTITY_4, landOf, readTerrainGridCached } from '../../lib/environment/terrain-mesh';
@@ -36,6 +36,7 @@ export default defineNode({
   inputs: {
     terrain: { type: 'terrain', label: 'Terrain', required: true },
     camera: { type: 'camera', label: 'Camera' },
+    material: { type: 'material', label: 'Material' },
     size: { type: 'image', label: 'Size from' },
   },
   outputs: { image: { type: 'image', label: 'Image' }, model: { type: 'model', label: '3D Model' } },
@@ -57,11 +58,14 @@ export default defineNode({
       ],
     },
     color: { type: 'color', default: [0.4, 0.44, 0.18, 1], label: 'Colors', perPixel: true, hint: 'Wire a picture (a Terrain Heightmap, a painted map) to drape it over the land seen from above. Without one the land is coloured by height and steepness.' },
+    crisp: { type: 'bool', default: true, absent: false, label: 'Crisp detail', hint: 'Lights the land from the full height field, so crags and gullies stay sharp even with few triangles.' },
     width: { type: 'number', default: 6, min: 0.5, max: 100, step: 0.05, scrubSpan: 20, label: 'Width', group: 'Place', hint: 'How wide the square of land is. Keep it equal to Terrain 3D (default 6) so the two line up.' },
     height: { type: 'number', default: 1.5, min: 0, max: 20, step: 0.01, scrubSpan: 6, label: 'Height', group: 'Place', hint: 'How tall the mountains are, from the lowest ground to the highest peak. Keep it equal to Terrain 3D (default 1.5).' },
     moveX: { type: 'number', default: 0, min: -50, max: 50, step: 0.01, scrubSpan: 10, label: 'Move X', group: 'Place', advanced: true },
     moveY: { type: 'number', default: 0, min: -20, max: 20, step: 0.01, scrubSpan: 6, label: 'Move Y', group: 'Place', advanced: true, hint: 'Up is positive. At 0 the lowest ground is at -1.5, as in Terrain 3D.' },
     moveZ: { type: 'number', default: 0, min: -50, max: 50, step: 0.01, scrubSpan: 10, label: 'Move Z', group: 'Place', advanced: true },
+    edgeSlope: { type: 'number', default: 0, min: 0, max: 0.5, step: 0.005, label: 'Edge slope', group: 'Place', advanced: true, hint: 'Slopes the land down to Edge height within this share of its four edges, so it does not end in mid air over a sea. 0 = off.' },
+    edgeHeight: { type: 'number', default: 0, min: -0.3, max: 1.6, step: 0.01, label: 'Edge height', group: 'Place', advanced: true, hint: 'The terrain height the edges go down to: a little under the Sea level.', visibleIf: (p) => (p.edgeSlope as number) > 0 },
     turn: { type: 'number', default: 30, min: -180, max: 180, step: 1, scrubSpan: 360, unit: 'deg', label: 'Turn', group: 'View', hint: 'Walk around the land in the picture. Used only when no Camera is wired.' },
     tilt: { type: 'number', default: 35, min: 3, max: 89, step: 1, scrubSpan: 90, unit: 'deg', label: 'Tilt', group: 'View', hint: 'How high you look from. 89 is straight down. Used only when no Camera is wired.' },
     zoom: { type: 'number', default: 1, min: 0.3, max: 6, step: 0.01, scrubSpan: 3, label: 'Size in picture', group: 'View', hint: 'How big the land is in the picture. Used only when no Camera is wired.' },
@@ -84,8 +88,8 @@ export default defineNode({
     const pic = ctx.colorMaps?.color ?? null;
     const land = landOf(p);
     const grid = await readTerrainGridCached(ctx, terr, detail + 1);
-    const mesh = buildTerrainMesh(grid, land, { detail, look: p.look, picture: !!pic });
-    const part: ModelPart = { mesh, matrix: IDENTITY_4, shading: 'smooth', tint: { mode: 'model', color: [1, 1, 1, 1] }, material: withPictureColor(null, pic) };
+    const mesh = buildTerrainMesh(grid, land, { detail, look: p.look, picture: !!pic, ...(p.edgeSlope > 0 ? { edge: { width: p.edgeSlope as number, level: p.edgeHeight as number } } : {}) });
+    const part: ModelPart = { mesh, matrix: IDENTITY_4, shading: 'smooth', tint: { mode: 'model', color: [1, 1, 1, 1] }, material: withTerrainMaterial(ctx, ctx.in.material ?? null, pic, p.crisp === true ? terr : null, land, detail) };
     let image = null;
     if (ctx.wants('image')) {
       const cam = ctx.in.camera ?? terrainCamera({ cx: land.cx, cz: land.cz, baseY: land.baseY, heightScale: land.height, width: land.width, turn: p.turn, tilt: p.tilt, zoom: p.zoom, aspect: size.width / Math.max(1, size.height) });

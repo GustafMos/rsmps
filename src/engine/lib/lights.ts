@@ -63,10 +63,10 @@ export function lampsOf(parts: readonly ModelPart[], max = MAX_LIGHTS): LightSpe
 export const shadowLamps = (lamps: readonly LightSpec[]): number[] => lamps.map((l, i) => (l.shadows ? i : -1)).filter((i) => i >= 0).slice(0, MAX_SHADOW_LAMPS);
 
 /** How many layers of the shadow array a lamp takes: a sun one (orthographic), any other lamp the six faces of a cube. */
-export const shadowLayerCount = (l: LightSpec): number => (l.kind === 'sun' ? 1 : 6);
+export const shadowLayerCount = (l: LightSpec, sunLayers = 1): number => (l.kind === 'sun' ? sunLayers : 6);
 
 /** Write the lamps into a lights buffer after `fires` fire slots. `cubeBase` = the first free shadow layer (null = no layers: Relight and the tracer). Sets the header counts. */
-export function packLamps(out: Float32Array, lamps: readonly LightSpec[], fires: number, cubeBase: number | null): void {
+export function packLamps(out: Float32Array, lamps: readonly LightSpec[], fires: number, cubeBase: number | null, sunLayers = 1): void {
   out[0] = fires + lamps.length;
   out[3] = lamps.length;
   const shadowed = cubeBase === null ? [] : shadowLamps(lamps);
@@ -76,7 +76,7 @@ export function packLamps(out: Float32Array, lamps: readonly LightSpec[], fires:
     let cube = l.shadows ? -2 : -1;
     if (shadowed.includes(i)) {
       cube = layer;
-      layer += shadowLayerCount(l);
+      layer += shadowLayerCount(l, sunLayers);
     }
     out.set([
       ...l.pos, l.reach,
@@ -121,11 +121,14 @@ export function fitSunShadow(dir: readonly number[], lo: readonly number[], hi: 
   return { eye, right, half, range: max[2] - min[2] + 2 * pad };
 }
 
-/** Write a sun's shadow camera over the fields a sun does not use (slot = its index among all lights). */
-export function packSunShadow(out: Float32Array, slot: number, s: SunShadow): void {
+/**
+ * Write a sun's shadow camera over the fields a sun does not use (slot = its index among all lights). `tight` = its second layer: a
+ * smaller square (half width), moved along the right and up axes from the same camera (the 3D Scene's sharp shadows).
+ */
+export function packSunShadow(out: Float32Array, slot: number, s: SunShadow, tight?: { half: number; x: number; y: number }): void {
   const at = 4 * (1 + LIGHT_VEC4 * slot);
   out.set([...s.eye, s.half], at);
-  out.set([s.range, 0, 0, 0], at + 12);
+  out.set([s.range, tight?.half ?? 0, tight?.x ?? 0, tight?.y ?? 0], at + 12);
   out.set(s.right, at + 16);
 }
 

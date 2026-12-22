@@ -62,6 +62,11 @@ export interface EvalRequest {
   proxy?: number;
   quality?: 'preview' | 'final';
   /**
+   * When the caller wants the picture back (`performance.now()` milliseconds). Only a render that could take very long reads it (the
+   * raytraced 3D Scene stops adding samples and hands back what it has). Never set for app exports, so they are unchanged.
+   */
+  deadline?: number;
+  /**
    * Render with this frame size instead of the project canvas (full-resolution texels). Lets one graph be
    * rendered as landscape, portrait, square… without editing it: generators lay out for the new frame and
    * unit-pixel lengths keep the same look.
@@ -175,6 +180,7 @@ interface Scope {
   itemCount: number;
   proxy: number;
   quality: 'preview' | 'final';
+  deadline?: number;
   canvas: CanvasInfo;
   memo: Map<string, Promise<NodeResult | null>>;
   stack: Set<string>;
@@ -759,6 +765,7 @@ export class Engine {
         itemCount: req.itemCount ?? 1,
         proxy,
         quality: req.quality ?? 'preview',
+        ...(req.deadline !== undefined ? { deadline: req.deadline } : {}),
         canvas: { width: cw, height: ch, unit: this.unitFor(graph, cw, ch, proxy) },
         memo: new Map(),
         stack: new Set(),
@@ -1955,6 +1962,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         item: itemInfo,
         host: this.host,
         quality: scope.quality,
+        deadline: scope.deadline,
         // Seed base: the id the node has in its own level, so grouping a node never changes its look (docs/ENGINE.md, "Group nodes").
         nodeId: localId(id),
         get delayDepth() {

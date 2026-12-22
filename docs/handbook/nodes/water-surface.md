@@ -7,13 +7,13 @@ A moving water surface in your 3D scene: an endless ocean or a finite pool, with
 ## How to use
 
 1. Add it. You already see an animated ocean under a sky.
-2. Pick a Look: Ocean, Calm lake, Stormy sea, Swimming pool or Tropical lagoon. Choose Custom to set the colors and wave shape yourself.
-3. Use Wave height, Wind direction and Wave speed to taste. Turn off Sky behind to lay the water over other pictures.
+2. Pick a Look: Ocean, Calm lake, Stormy sea, Swimming pool, Tropical lagoon or Custom. Wave height, Wind direction and Wave speed change the waves.
+3. Inside a 3D Scene: wire 3D Model into the scene, so it mirrors the Sky and the models; wire Water into a Group 3D to make a boat ride it.
 4. To drop things in: select a 3D Object and press Put in water in its Water section (or tick it under Things in the water here). It falls, splashes, sinks a little and floats, rocking with the waves. This wires Physics and a Stack for you.
 
 ## In more detail
 
-An ocean, lake or swimming pool with moving waves, foam, sky reflections and sun glints, placed in the 3D scene (y = -1 is where a default 3D Object sits). Add it and you see an animated ocean to the horizon. Pick a look in Look, or choose Custom to set the colors yourself. To drop 3D objects into it, tick them under Things in the water: they splash in and float.
+An ocean, lake or swimming pool with moving waves, foam, sky reflections and sun glints, placed in the 3D scene (y = -1 is where a default 3D Object sits). Add it and you see an animated ocean to the horizon. Pick a look in Look, or choose Custom to set the colors yourself. To drop 3D objects into it, tick them under Things in the water: they splash in and float. Its 3D Model output is the same waves as a real surface inside a 3D Scene.
 
 ## Settings
 
@@ -41,6 +41,7 @@ An ocean, lake or swimming pool with moving waves, foam, sky reflections and sun
 - **Sun direction**: Left to right around you. 180 is straight ahead, so the sun glitters on the water in front of you. Starts at 165 degrees. Goes from -180 to 180.
 - **Sun height**: Low sun = a long sparkling path on the water. Starts at 18 degrees. Goes from -10 to 90.
 - **Light from camera** _(advanced)_: When the wired camera knows the light of the room (the World AR Camera with "Match the room's light"), use it instead of the light below. No effect with other cameras. A switch, on to start with.
+- **Sea size** _(advanced)_: For the 3D Model output: how wide the sea is, in scene units. Its triangles are smallest where the wired camera looks. A pool uses Pool half-size instead. Starts at 60. Goes from 2 to 1000.
 
 ## Wires in
 
@@ -53,6 +54,7 @@ An ocean, lake or swimming pool with moving waves, foam, sky reflections and sun
 - [Image](../wires/image.md): A picture (one frame of a picture or video).
 - [Water](../wires/water.md): A water surface: its level, waves and tint.
 - [Depth](../wires/image.md): A picture (one frame of a picture or video).
+- [3D Model](../wires/model.md): A real 3D model made of meshes.
 
 ## Connect next
 
