@@ -2090,7 +2090,9 @@ function frameParts(parts: readonly ModelPart[], solids: readonly ModelPart[], l
       hi[r] = Math.max(hi[r], b.max[r]);
     }
   }
-  const { centerW, radiusW } = framingSphere(framed);
+  // rain falls past the picture's edge: with models in the scene the camera frames them, not the whole shower
+  const inView = solids.length ? framed.filter((q) => !q.liquid?.streaks) : framed;
+  const { centerW, radiusW } = framingSphere(inView);
   return { lo, hi, solidBottom, centerW, radiusW: Math.max(radiusW, 1e-3) };
 }
 
@@ -2185,7 +2187,8 @@ async function renderModelPartsBase(
       const l = q.liquid!;
       const box = l.box;
       const r = renderLiquid(gpu, {
-        positions: l.positions,
+        positions: l.split?.pool ?? l.positions,
+        beads: l.split?.beads,
         spacing: l.spacing,
         center: [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2],
         offset: [q.matrix[12], q.matrix[13], q.matrix[14]],

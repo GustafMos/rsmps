@@ -76,6 +76,13 @@ describe('smoke and lamps in a 3D Scene', () => {
       expect(b).toBeGreaterThan(f * 1.25);
     }, T);
 
+    it(`${name}: a strong warm lamp behind keeps its colour instead of burning to white`, async () => {
+      const d = await draw({ raytraced, scene: { sun: 0, ambient: 0 }, lamps: [{ ...behind, brightness: 14, color: [1, 0.55, 0.2, 1] }] });
+      let r = 0, b = 0;
+      for (let y = Math.round(HT * 0.35); y < HT * 0.65; y++) for (let x = Math.round(W * 0.4); x < W * 0.6; x++) { r += d[(y * W + x) * 4]; b += d[(y * W + x) * 4 + 2]; }
+      expect(b / r).toBeLessThan(0.7);
+    }, T);
+
     it(`${name}: Sunlight 0 darkens the smoke, and a sun behind makes it glow`, async () => {
       const on = light(await draw({ raytraced }));
       const off = light(await draw({ raytraced, scene: { sun: 0 } }));

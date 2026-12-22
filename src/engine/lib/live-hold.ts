@@ -1,6 +1,6 @@
 /**
  * Holding the live picture back for a tracker (docs/ENGINE.md, "Held live pictures"): a finder is a few pictures behind, so the sources
- * wired into it are shown that many pictures late and its result fits the movement. Every `createLiveTracker` node has the setting and an
+ * wired into it are shown that many pictures late and its result fits the movement (each picture has a result of its own). Every `createLiveTracker` node has the setting and an
  * input flagged `freshLive`, and runs its tracker through `runHeld`.
  */
 import type { ImageValue } from '../types';
@@ -18,6 +18,7 @@ interface HoldCtx {
   newest(input: 'image'): Promise<unknown>;
   holdLive(input: 'image', pictures: number): void;
   liveHeld(input: 'image'): number;
+  liveStamps(input: 'image'): { newest: string; shown: string; view: string } | undefined;
   readonly pictureNumber: number;
 }
 
@@ -27,7 +28,8 @@ interface HoldCtx {
  */
 export async function runHeld<T>(ctx: HoldCtx, on: boolean, tracker: LiveTracker<T>, key: string, fallback: ImageValue | null, run: (newest: ImageValue) => LiveRun<T>): Promise<T> {
   const newest = ((await ctx.newest('image')) as ImageValue | null) ?? fallback!;
-  const value = await tracker.run(key, { ...run(newest), held: ctx.liveHeld('image'), picture: ctx.pictureNumber });
+  const at = ctx.liveStamps('image');
+  const value = await tracker.run(key, { ...run(newest), held: ctx.liveHeld('image'), picture: ctx.pictureNumber, stamp: at?.newest, shownStamp: at?.shown, view: at?.view, pipeline: on });
   if (on) ctx.holdLive('image', tracker.lag(key));
   return value;
 }
