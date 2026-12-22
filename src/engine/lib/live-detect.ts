@@ -9,6 +9,9 @@
  *
  * Everything else stays exact: an export or 'final' frame, a jump in time (scrubbing, a loop, the first frame), or a frame that is shown
  * again (same time) waits for a result found in THIS frame's own picture.
+ *
+ * With the source held back (`lib/live-hold.ts`) the frame takes, of the last finished results, the one found nearest to the picture that
+ * is shown, and `lag` says how many pictures the source has to be held for the newest result to fit.
  */
 
 export interface LiveTrackerOptions {
@@ -25,11 +28,22 @@ export interface LiveRun<T> {
   exact: boolean;
   /** What the job depends on besides the picture (the node's settings, as text). A change makes this frame exact. */
   signature?: string;
+  /** How many pictures behind the shown picture is (`ctx.liveHeld`): a live frame takes the result found nearest to it. 0 = the newest. */
+  held?: number;
+  /** Which picture this is (`ctx.pictureNumber`): asking twice for one counts once. Absent: every call is a new picture. */
+  picture?: number;
 }
+
+/** Results kept to choose from, lags kept to take the largest of, and the longest hold asked for (pictures). */
+const KEPT = 8;
+const LAGS = 30;
+export const MAX_HOLD = 6;
 
 export interface LiveTracker<T> {
   /** Result to use for this frame (the newest one when live, this frame's own when exact). */
   run(key: string, r: LiveRun<T>): Promise<T>;
+  /** Pictures between a live job's start and the first frame that used its result: the largest of the last ones, at most `MAX_HOLD`. */
+  lag(key: string): number;
   /** Forget everything (or one key). */
   reset(key?: string): void;
 }
@@ -45,6 +59,13 @@ interface State<T> {
   prevWall: number;
   /** Wall ms the previous exact call spent waiting for the finder: that time is ours, not the project's frame interval. */
   prevBlocked: number;
+  /** Pictures counted so far, the last one's number, finished results (oldest first) with the count their job started at, and lags. */
+  count: number;
+  picture: number | undefined;
+  history: { value: T; start: number; sig: string }[];
+  /** Start count of a live result no frame has used yet. */
+  unused: number | null;
+  lags: number[];
 }
 
 /**
@@ -72,7 +93,7 @@ export function createLiveTracker<T>(opts: LiveTrackerOptions = {}): LiveTracker
     let s = states.get(key);
     if (!s) {
       if (states.size > 64) states.delete(states.keys().next().value as string);
-      s = { pending: null, pendingTime: NaN, last: null, error: undefined, hasError: false, prevTime: NaN, prevWall: 0, prevBlocked: 0 };
+      s = { pending: null, pendingTime: NaN, last: null, error: undefined, hasError: false, prevTime: NaN, prevWall: 0, prevBlocked: 0, count: 0, picture: undefined, history: [], unused: null, lags: [] };
       states.set(key, s);
     }
     return s;
@@ -80,12 +101,16 @@ export function createLiveTracker<T>(opts: LiveTrackerOptions = {}): LiveTracker
 
   const start = (s: State<T>, r: LiveRun<T>, live: boolean): Promise<T> => {
     const sig = r.signature ?? '';
+    const startCount = s.count;
     const p = r.job(live);
     s.pendingTime = r.timeMs;
     const done = p.then(
       (value) => {
         // A result is only kept when nothing newer was kept in the meantime (a rewind starts over).
         s.last = { value, time: r.timeMs, sig };
+        s.history.push({ value, start: startCount, sig });
+        if (s.history.length > KEPT) s.history.shift();
+        s.unused = live ? startCount : null;
         s.hasError = false;
       },
       (e) => {
@@ -104,7 +129,10 @@ export function createLiveTracker<T>(opts: LiveTrackerOptions = {}): LiveTracker
     async run(key, r) {
       const s = stateFor(key);
       const wall = now();
-      const playing = !r.exact && (s.last?.sig ?? '') === (r.signature ?? '') && isPlaying(r.timeMs - s.prevTime, wall - s.prevWall - s.prevBlocked);
+      const again = r.picture !== undefined && r.picture === s.picture;
+      if (!again) s.count++;
+      s.picture = r.picture;
+      const playing = !r.exact && (s.last?.sig ?? '') === (r.signature ?? '') && (again || isPlaying(r.timeMs - s.prevTime, wall - s.prevWall - s.prevBlocked));
       s.prevBlocked = 0;
       s.prevTime = r.timeMs;
       s.prevWall = wall;
@@ -115,13 +143,21 @@ export function createLiveTracker<T>(opts: LiveTrackerOptions = {}): LiveTracker
         s.hasError = false;
         s.error = undefined;
         s.last = null;
+        s.history = [];
         throw e;
       }
       if (playing && s.last) {
+        if (s.unused !== null) {
+          s.lags.push(Math.min(MAX_HOLD, s.count - s.unused));
+          if (s.lags.length > LAGS) s.lags.shift();
+          s.unused = null;
+        }
         // (A paused live camera re-renders the same project time, so a repeated time is not a reason to stop looking.)
         if (!s.pending) void start(s, r, true).catch(() => undefined); // errors are kept for the next frame
-        return s.last.value;
+        return nearest(s, r.signature ?? '', r.held ?? 0) ?? s.last.value;
       }
+      // What was found before a jump belongs to other pictures.
+      s.history = [];
       // Exact: wait for any job in flight (the finder follows one video in order), then look at this frame's own picture.
       // The time spent waiting is taken off the next frame's interval check, or a slow finder (frames more than 250 ms apart) would keep playback exact for good.
       const waitStart = now();
@@ -131,11 +167,25 @@ export function createLiveTracker<T>(opts: LiveTrackerOptions = {}): LiveTracker
         s.prevBlocked = now() - waitStart;
       }
     },
+    lag(key) {
+      return Math.max(0, ...(states.get(key)?.lags ?? []));
+    },
     reset(key) {
       if (key === undefined) states.clear();
       else states.delete(key);
     },
   };
+  /** The kept result found nearest to the picture `held` behind this one (the newer of two as near). */
+  function nearest(s: State<T>, sig: string, held: number): T | undefined {
+    if (held <= 0) return undefined;
+    let best: T | undefined;
+    let gap = Infinity;
+    for (const e of s.history) {
+      const d = Math.abs(e.start - (s.count - held));
+      if (e.sig === sig && d <= gap) (best = e.value), (gap = d);
+    }
+    return best;
+  }
   async function exact(s: State<T>, r: LiveRun<T>): Promise<T> {
     if (s.pending) {
       if (r.timeMs === s.pendingTime) {

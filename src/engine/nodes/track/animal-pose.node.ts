@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import { createLiveTracker, type LiveTracker } from '../../lib/live-detect';
+import { HOLD_PARAM, runHeld } from '../../lib/live-hold';
 import { readGrid } from '../../lib/track-grid';
 import { ANIMAL_POSE_MESSAGES, ANIMAL_POSE_SLOW_NOTE, animalPoseProvider, getAnimalPoseService, setAnimalPoseProvider, type AnimalFound } from '../../lib/animal-pose-bridge';
 import { ANIMAL_BONES, ANIMAL_BONE_GROUP, ANIMAL_POINT_COUNT, animalToRegion, createAnimalSmoother, type AnimalSmoother } from '../../lib/animal-pose';
@@ -76,7 +77,7 @@ export default defineNode({
     needs: [{ input: 'image', hint: 'The video, live camera or picture to look for animals in.' }],
     seeAlso: ['animal-3d', 'body-pose', 'region-overlay', 'region-trails', 'track', 'camera-in'],
   },
-  inputs: { image: { type: 'image', required: true, label: 'Video or camera' } },
+  inputs: { image: { type: 'image', required: true, freshLive: true, label: 'Video or camera' } },
   outputs: {
     animal: { type: 'animal', label: 'Animal pose' },
     regions: { type: 'regions', label: 'Animals' },
@@ -103,6 +104,7 @@ export default defineNode({
     lineSoftness: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Soft lines', group: 'Drawing', hint: 'Makes the edges of the lines soft and blurry. 0 is crisp. This is only how the lines look; it does not change the tracking.' },
     findEvery: { type: 'number', default: 6, min: 1, max: 30, step: 1, integer: true, label: 'Detection interval', group: 'Advanced', hint: 'While playing, the animal finder looks for animals on every this-many pictures; in between the skeleton just follows the animal. Higher is smoother on a slow computer but notices a new animal later. 1 looks at every picture. Paused and exported pictures always look fully.' },
     minConfidence: { type: 'number', default: 0.4, min: 0, max: 1, step: 0.01, label: 'Min confidence', group: 'Advanced', hint: 'How sure the finder must be that it sees an animal. Raise it if it finds animals that are not there; lower it if it misses real ones.' },
+    holdPicture: HOLD_PARAM,
   },
   heavy: {
     liveWarning: () => (animalPoseProvider() === 'wasm' ? ANIMAL_POSE_SLOW_NOTE : null),
@@ -123,19 +125,19 @@ export default defineNode({
     if (service) {
       const timeMs = ctx.time.seconds * 1000;
       const o = { kind: p.animal, max: p.count, minConfidence: p.minConfidence };
-      found = await trackerFor(service).run(key, {
+      found = await runHeld(ctx, p.holdPicture, trackerFor(service), key, img, (pic) => ({
         timeMs,
         exact: ctx.quality === 'final',
         signature: `${o.kind}|${o.max}|${o.minConfidence}`,
         job: async (live) => {
           // The picture is shrunk and its read-back started right here, before anything is awaited: the frame may end while the finder works.
-          const grid = readGrid({ gpu: ctx.gpu, src: img, long: live ? LIVE_LONG : LONG, label: 'animal-pose-grid', user: key, seconds: ctx.time.seconds });
+          const grid = readGrid({ gpu: ctx.gpu, src: pic, long: live ? LIVE_LONG : LONG, label: 'animal-pose-grid', user: key, seconds: ctx.time.seconds });
           const [rgba, engine] = await Promise.all([grid.rgba, service.open()]); // a readable error here shows on the node
           const animals = await engine.detect(rgba, grid.width, grid.height, timeMs, key, { ...o, live, findEvery: p.findEvery });
           setAnimalPoseProvider(engine.provider);
           return animals;
         },
-      });
+      }));
     }
     const followed = smootherFor(key).apply(found, ctx.time.seconds, p.smoothing);
     const items: Region[] = followed.map((f) => animalToRegion(f.animal, f.id));

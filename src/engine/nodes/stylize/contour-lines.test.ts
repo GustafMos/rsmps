@@ -41,9 +41,14 @@ describe('contour-lines', () => {
 
   it('subject mode radiates rings around a shape on transparency', async () => {
     const t = await harness();
-    const src = t.fromFn(96, 96, (x, y) => (Math.hypot(x - 48, y - 48) < 8 ? [255, 255, 255, 255] : [0, 0, 0, 0]));
+    const src = t.fromFn(96, 96, (x, y) => (Math.hypot(x - 48, y - 48) < 16 ? [255, 255, 255, 255] : [0, 0, 0, 0]));
     const px = await t.pixels((await t.run('contour-lines', { ...base, field: 'subject', spread: 20, count: 5 }, { image: src })).image as never);
     expect(lineRuns(px, 48)).toBeGreaterThanOrEqual(4); // rings on both sides of the subject
+    // the rings are round: as many going across as going down (the blur behind them reaches equally far both ways)
+    let down = 0;
+    let on = false;
+    for (let y = 0; y < 96; y++) { const lit = px.at(48, y)[1] > 128; if (lit && !on) down++; on = lit; }
+    expect(down).toBe(lineRuns(px, 48));
   });
 
   it('colour can come from the picture, and the background can be transparent', async () => {

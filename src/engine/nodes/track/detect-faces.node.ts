@@ -2,6 +2,7 @@ import { defineNode } from '../../define';
 import { FACE_DETECT_MESSAGES, FACE_DETECT_MODEL, getFaceDetectService, type FaceDetection } from '../../lib/face-detect-bridge';
 import { MAX_REGIONS, REGION_WGSL, regionTable } from '../../lib/track-gpu';
 import { createLiveTracker, type LiveTracker } from '../../lib/live-detect';
+import { HOLD_PARAM, runHeld } from '../../lib/live-hold';
 import { yunetSize } from '../../lib/face-detect-math';
 import type { ImageValue, NodeGpu, Region } from '../../types';
 
@@ -97,7 +98,7 @@ export default defineNode({
     needs: [{ input: 'image', hint: 'The picture, video or camera to look for faces in.' }],
     seeAlso: ['region-fx', 'region-stamp', 'track', 'region-filter'],
   },
-  inputs: { image: { type: 'image', required: true, label: 'Picture' } },
+  inputs: { image: { type: 'image', required: true, freshLive: true, label: 'Picture' } },
   outputs: {
     regions: { type: 'regions', label: 'Faces' },
     mask: { type: 'mask', label: 'Face mask', visibleIf: (p) => p.maskOut === true },
@@ -108,6 +109,7 @@ export default defineNode({
     max: { type: 'number', default: 8, min: 1, max: MAX_REGIONS, step: 1, integer: true, label: 'Most faces', hint: 'Keeps the clearest faces only.' },
     maskOut: { type: 'bool', default: false, label: 'Face mask', hint: 'Adds a Face mask output: a soft oval over every face, to use as the Mask of any effect.' },
     feather: { type: 'number', default: 0.25, min: 0, max: 1, step: 0.01, label: 'Feather', hint: 'How soft the edge of the oval is, as a share of the face size.', visibleIf: (p) => p.maskOut === true },
+    holdPicture: HOLD_PARAM,
   },
   summary: (p, wired) => {
     if (wired && !wired.has('image')) return 'Wire a picture in to find faces';
@@ -121,18 +123,18 @@ export default defineNode({
     const service = getFaceDetectService();
     if (service) {
       const threshold = 0.95 - 0.55 * p.sensitivity;
-      found = await trackerFor(service).run(ctx.path, {
+      found = await runHeld(ctx, p.holdPicture, trackerFor(service), ctx.path, img, (pic) => ({
         timeMs: ctx.time.seconds * 1000,
         exact: ctx.quality === 'final',
         signature: `${threshold}|${p.max}|${ctx.inputSignature('image', { ignoreLiveTick: true })}`,
         job: async () => {
           // The picture is shrunk and its read-back started right here, before anything is awaited: the frame may end while the finder works.
-          const grid = shrinkForModel(ctx.gpu, img);
+          const grid = shrinkForModel(ctx.gpu, pic);
           const readback = ctx.gpu.read(grid, true);
           const [rgba, engine] = await Promise.all([readback, service.open()]); // a readable error here shows on the node
           return engine.detect(rgba, grid.width, grid.height, { threshold, max: p.max });
         },
-      });
+      }));
     }
     const items: Region[] = found.slice(0, MAX_REGIONS).map((f, i) => ({ id: i, label: 'face', score: f.score, box: f.box, points: f.points }));
     const out: { regions: { kind: 'regions'; items: Region[] }; mask?: unknown; preview?: unknown } = { regions: { kind: 'regions', items } };

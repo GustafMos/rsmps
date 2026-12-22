@@ -1,6 +1,7 @@
 import { defineNode } from '../../define';
 import { blendImages, wrapSeconds } from '../../lib/util-time';
 import type { ImageValue } from '../../types';
+import { liveDelayParam } from '../../lib/live-delay';
 
 export default defineNode({
   id: 'echo',
@@ -35,6 +36,7 @@ export default defineNode({
       ],
       label: 'Trail style',
     },
+    liveDelay: liveDelayParam,
   },
   summary: (p) => `${p.count} × ${p.spacing}s · fade ${p.decay}`,
   async render(ctx) {
@@ -48,7 +50,7 @@ export default defineNode({
     for (let i = 1; i <= p.count; i++) {
       const target = now - i * p.spacing;
       const seconds = loop ? wrapSeconds(target, duration, fps) : Math.max(0, target);
-      const past = await ctx.pull('image', { seconds });
+      const past = await ctx.pull('image', { seconds, liveBy: p.liveDelay });
       if (!past) continue;
       images.push(past);
       weights.push(Math.pow(p.decay, i));

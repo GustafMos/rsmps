@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import { createLiveTracker, type LiveTracker } from '../../lib/live-detect';
+import { HOLD_PARAM, runHeld } from '../../lib/live-hold';
 import { gridLong, readGrid } from '../../lib/track-grid';
 import { BODY_POSE_MESSAGES, BODY_POSE_MODEL, getBodyPoseService } from '../../lib/body-pose-bridge';
 import { BODY_BONES, BODY_POINT_COUNT, createPoseSmoother, type PoseSmoother } from '../../lib/body-pose';
@@ -66,7 +67,7 @@ export default defineNode({
     needs: [{ input: 'image', hint: 'The video or live camera to look for a person in.' }],
     seeAlso: ['character-3d', 'camera-in', 'detect-faces'],
   },
-  inputs: { image: { type: 'image', required: true, label: 'Video or camera' } },
+  inputs: { image: { type: 'image', required: true, freshLive: true, label: 'Video or camera' } },
   outputs: {
     body: { type: 'body', label: 'Body pose' },
     image: { type: 'image', label: 'Picture with stick figure' },
@@ -76,6 +77,7 @@ export default defineNode({
     smoothing: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Smoothing', hint: 'Higher takes out the shaking but follows quick moves a little later. 0 is off.' },
     draw: { type: 'bool', default: true, label: 'Draw skeleton', hint: 'Shows the stick figure on the picture. Turn off to see the plain picture; the Body pose output is the same either way.' },
     minConfidence: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Min confidence', hint: 'How sure the finder must be that it sees a person. Raise it if it finds people that are not there; lower it if it misses real ones.' },
+    holdPicture: HOLD_PARAM,
   },
   summary: (p, wired) => {
     if (wired && !wired.has('image')) return 'Wire a video or camera into Video or camera';
@@ -90,16 +92,16 @@ export default defineNode({
     const service = getBodyPoseService();
     if (service) {
       const timeMs = ctx.time.seconds * 1000;
-      people = await trackerFor(service).run(key, {
+      people = await runHeld(ctx, p.holdPicture, trackerFor(service), key, img, (pic) => ({
         timeMs,
         exact: ctx.quality === 'final',
         job: async (live) => {
           // The picture is shrunk and its read-back started right here, before anything is awaited: the frame may end while the finder works.
-          const grid = readGrid({ gpu: ctx.gpu, src: img, long: gridLong(BODY_POSE_MODEL.long, live), label: 'body-pose-grid', user: key, seconds: ctx.time.seconds });
+          const grid = readGrid({ gpu: ctx.gpu, src: pic, long: gridLong(BODY_POSE_MODEL.long, live), label: 'body-pose-grid', user: key, seconds: ctx.time.seconds });
           const [rgba, engine] = await Promise.all([grid.rgba, service.open()]); // a readable error here shows on the node
           return engine.detect(rgba, grid.width, grid.height, timeMs, key, { max: p.people, minConfidence: p.minConfidence });
         },
-      });
+      }));
     }
     const smoother = smootherFor(key);
     people = smoother.apply(people, ctx.time.seconds, p.smoothing);
