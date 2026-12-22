@@ -52,6 +52,8 @@ export interface LandSettings {
   sand: number;
   edge: number;
   forest: number;
+  /** Extra rock on anything steep, judged over a wider distance (0 = none). */
+  steep?: number;
   snowSlope: number;
   seed: number;
   tile: number;
@@ -79,6 +81,7 @@ export function landUniforms(s: LandSettings): Record<string, number> {
     snowLine: look.snowLine + s.snowShift,
     snowAmt: look.snowAmt,
     snowSlope: s.snowSlope,
+    steep: s.steep ?? 0,
     edge: Math.max(0, s.edge),
     seedOff: s.seed * 13.7,
     tiles: 1 / Math.max(0.02, s.tile),
@@ -120,6 +123,20 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   col = layer(rock_at(tuv), rockA, col);
   let snowA = smoothstep(u.snowLine - 0.04, u.snowLine + 0.04, hn) * (1.0 - smoothstep(u.snowSlope - 6.0, u.snowSlope + 6.0, dn)) * u.snowAmt;
   col = layer(snow_at(tuv), snowA, col);
+  if (u.steep > 0.0) {
+    // the slope over a 256th of the land, about what a mesh shows, so thin walls between ledges still count
+    let w = max(u.texel, 1.0 / 200.0);
+    var most = 0.0;
+    for (var k = 0; k < 4; k++) {
+      let o = vec2f(f32(k & 1) - 0.5, f32(k >> 1) - 0.5) * w;
+      let sx = (hgt(uv + o + vec2f(w, 0.0)) - hgt(uv + o - vec2f(w, 0.0))) / (2.0 * w) * 0.25;
+      let sy = (hgt(uv + o + vec2f(0.0, w)) - hgt(uv + o - vec2f(0.0, w))) / (2.0 * w) * 0.25;
+      most = max(most, degrees(atan(length(vec2f(sx, sy)))));
+    }
+    // bedded rock: the colour changes a little from layer to layer
+    let bed = 0.82 + 0.3 * fract(sin(floor(h * 60.0 + 0.6 * n1) * 12.9898) * 43758.55);
+    col = layer(rock_at(tuv) * vec4f(bed, bed, bed, 1.0), smoothstep(26.0, 34.0, most + u.edge * 4.0 * n1) * u.steep, col);
+  }
   let wet = riverAt(uv);
   col = layer(water_at(tuv), smoothstep(0.1, 0.9, wet), col);
   // a little speckle so flat colours do not look dead

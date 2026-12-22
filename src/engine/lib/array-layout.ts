@@ -31,9 +31,11 @@ export interface Spot {
   /** Degrees about the upright. */
   turn: number;
   size: number;
+  /** Degrees about x and z too, for a listed copy that is tipped. */
+  tip?: [number, number];
 }
 
-/** The rows of the List layout: [x, y, z, turn, size], the last two optional. Null when the text is not such a list. */
+/** The rows of the List layout: [x, y, z, turn, size], the last two optional; turn may be [x, y, z] degrees. Null when the text is not such a list. */
 export function parseList(text: string): Spot[] | null {
   let rows: unknown;
   try {
@@ -44,8 +46,11 @@ export function parseList(text: string): Spot[] | null {
   if (!Array.isArray(rows)) return null;
   const out: Spot[] = [];
   for (const r of rows) {
-    if (!Array.isArray(r) || r.length < 3 || r.length > 5 || !r.every((v) => typeof v === 'number' && Number.isFinite(v))) return null;
-    out.push({ pos: [r[0], r[1], r[2]], turn: r[3] ?? 0, size: r[4] ?? 1 });
+    if (!Array.isArray(r) || r.length < 3 || r.length > 5) return null;
+    const number = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
+    const tipped = Array.isArray(r[3]) && r[3].length === 3 && r[3].every(number) ? (r[3] as number[]) : null;
+    if (!r.every((v, i) => number(v) || (i === 3 && !!tipped))) return null;
+    out.push({ pos: [r[0], r[1], r[2]], turn: tipped ? tipped[1] : (r[3] ?? 0), size: r[4] ?? 1, ...(tipped ? { tip: [tipped[0], tipped[2]] as [number, number] } : {}) });
   }
   return out;
 }
@@ -150,7 +155,7 @@ export function placeCopies(p: ArrayParams, boxes: readonly ShapeBox[], ground: 
       to = [spot.pos[0], g.y - p.sink, spot.pos[2]];
       lean = leanMatrix(g.normal, p.lean);
     }
-    const matrix = [translation(to), lean, turn4(0, yaw, 0), scaling(s), translation([-base[0], -base[1], -base[2]])].reduce<number[]>((a, b) => mul4(a, b), [...IDENTITY4]);
+    const matrix = [translation(to), lean, turn4(spot.tip?.[0] ?? 0, yaw, spot.tip?.[1] ?? 0), scaling(s), translation([-base[0], -base[1], -base[2]])].reduce<number[]>((a, b) => mul4(a, b), [...IDENTITY4]);
     const v = p.colorVariety;
     const bright = 1 + (light - 0.5) * v * 0.8;
     const vary: Vec3 | null = v > 0 ? [red, green, blue].map((h) => Math.max(0, bright * (1 + (h - 0.5) * v * 0.6))) as Vec3 : null;

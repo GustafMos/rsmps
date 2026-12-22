@@ -13,10 +13,13 @@ import { drawStreaks, renderLiquid } from './liquid/render';
 import { encodeFireLights, renderGas } from './gas/render';
 import { addLampAir } from './lamp-air';
 import { contactShade } from './contact-shade';
+import { findMirror, MIRROR_WGSL, RIPPLE_WGSL, SEA_MIRROR_WGSL, mirroredCamera, mirroredParts, mirrorSeen, withMips } from './scene-mirror';
+import { AA_FAST, averaged, encodeLinearResolve, MAP_GRAD_WGSL, Mips, patchWgsl, sharpen, shiftedCamera, signature, type AaPlan } from './scene-aa';
+import { SPEC_AA_WGSL, withSpecularAA } from './specular-aa';
 import { shadowRegion, snapToTexel } from './shadow-region';
 import { FIRE_FACE_WGSL, fitSunShadow, LAMP_WGSL, lampsKey, lampsOf, LIGHT_FLOATS, LIGHT_VEC4, MAX_FIRE_LIGHTS, MAX_LIGHTS, packLamps, packSunShadow, shadowLamps, shadowLayerCount, SUN_TAN, type SunShadow } from './lights';
 import { drawFog } from './fog';
-import type { CameraValue, Host, ImageValue, MaterialValue, ModelPart, NodeGpu, SkyValue, TimeInfo } from '../types';
+import type { CameraValue, Host, ImageValue, MaterialValue, ModelPart, NodeGpu, SeaDetail, SkyValue, TimeInfo } from '../types';
 
 /**
  * 3D Model: renders an imported glTF (.glb / self-contained .gltf) or .obj mesh with the same camera system and lighting
@@ -112,6 +115,7 @@ interface Pipelines {
   cube: { pipeline: GPURenderPipeline; layout: GPUBindGroupLayout } | null;
   nearest: GPUSampler;
   linear: GPUSampler;
+  aniso: GPUSampler;
 }
 const pipelines = new WeakMap<GPUDevice, Promise<Pipelines>>();
 
@@ -174,7 +178,7 @@ ${FIRE_FACE_WGSL}
 
 const SHADER = /* wgsl */ `
 ${PRELUDE}
-${FIRE_FACE_WGSL}
+${SPEC_AA_WGSL}${MAP_GRAD_WGSL}${FIRE_FACE_WGSL}
 struct Frame {
   model: mat4x4f,
   rot: mat4x4f,
@@ -187,7 +191,7 @@ struct Frame {
   light: vec4f,     // xyz toward the light (world), w = ambient
   shade: vec4f,     // specular, gloss, cel bands (0 = smooth), shading (0 smooth, 1 flat, 2 unlit)
   tint: vec4f,      // rgb, a
-  opts: vec4f,      // colour mode (0 model, 1 tint, 2 override), nearest texture, 0, 0
+  opts: vec4f,      // colour mode (0 model, 1 tint, 2 override), nearest texture, antialiasing: size of the pictures' filter footprint (0 = not filtered), specular (0 / 1)
   wire: vec4f,
   dfOrg: vec4f,     // deform: object position, object scale
   dfFit: vec4f,     // deform: model centre, fit scale
@@ -196,6 +200,9 @@ struct Frame {
   dfC: vec4f,       // morph, melt, explode, low-fi grid (cells across the screen, 0 = off)
   dfFlags: vec4f,   // x: bit set of the compiled-in features (0 = no deform at all); yzw: Scale X / Y / Z (0 = none)
   objc: vec4f,      // object centre in the world (xyz) and object scale (w): the object-space frame of materials
+  mirror: vec4f,    // Reflections (lib/scene-mirror.ts): 0 off / 1 surfaces mirror / 2 the mirrored view, plane height, tolerance, picture levels
+  ripple: vec4f,    // a sea's fine ripples (lib/scene-mirror.ts): amount, longest length, wind, phase
+  ripple2: vec4f,   // cycles of the longest ripple in the phase, 1 = per second
 };
 // One entry per drawn copy of a mesh (GPU instancing): the part's own matrices, tint and shading. A single model is a list of one.
 // info: colour mode (0 model, 1 tint, 2 override), shading (0 smooth, 1 flat, 2 unlit), catcher (1 = draws only shadow and fire light), 0
@@ -272,7 +279,8 @@ fn sunTap(map: texture_depth_2d, eye: vec4f, wp: vec3f, n: vec3f, extra: f32) ->
   for (var k = 0; k < 16; k++) {
     let fk = f32(k) + 0.5;
     let th = fk * 2.399963 + gTurn;
-    let off = vec2f(cos(th), sin(th)) * sqrt(fk / 16.0) * widest / (2.0 * half);
+    // closer together toward the middle, the first straight at the sun (as in lampVis)
+    let off = vec2f(cos(th), sin(th)) * (f32(k) / 15.0) * widest / (2.0 * half);
     let s = textureLoad(map, vec2i(clamp((uv + off) * size, vec2f(0.0), vec2f(size - 1.0))), 0);
     let tilt = dot(grad, off);
     if (s < z + tilt - bias) { zsum += s - tilt; zn += 1.0; }
@@ -481,7 +489,11 @@ fn lampVis(l: Lamp, wp: vec3f, n: vec3f) -> f32 {
   for (var k = 0; k < looks; k++) {
     let fk = f32(k) + 0.5;
     let th = fk * 2.399963 + select(0.0, gTurn, sharp);
-    let cz = cubeAt(q + (t1 * cos(th) + t2 * sin(th)) * sqrt(fk / f32(looks)) * wide, nf, plane, vz, near, far);
+    // sharp: closer together toward the middle, the first straight at the lamp (a thin thing near the surface is otherwise missed by some
+    // pixels and not by others, which left a grid of lit dots inside its shadow)
+    var out = sqrt(fk / f32(looks));
+    if (sharp) { out = f32(k) / f32(looks - 1); }
+    let cz = cubeAt(q + (t1 * cos(th) + t2 * sin(th)) * out * wide, nf, plane, vz, near, far);
     let px = vec2i(clamp(cz.uv * side, vec2f(0.0), vec2f(side - 1.0)));
     let z = textureLoad(fireCube, px, base + i32(cz.face), 0);
     if (z < cz.z) { zsum += near * far / (far - z * (far - near)); zn += 1.0; }
@@ -542,7 +554,7 @@ fn addLamps(col: vec3f, base: vec3f, fl: FireLit) -> vec3f {
 }
 @group(1) @binding(0) var<uniform> mt: Mat;
 @group(1) @binding(1) var baseTex: texture_2d<f32>;
-
+${MIRROR_WGSL}${RIPPLE_WGSL}${SEA_MIRROR_WGSL}
 struct VIn { @location(0) pos: vec3f, @location(1) nrm: vec3f, @location(2) uv: vec2f, @location(3) col: vec4f };
 struct VOut {
   @builtin(position) clip: vec4f,
@@ -698,6 +710,12 @@ fn skyLight(n0: vec3f) -> vec3f {
     + sk.sh[4].rgb * (1.092548 * n.x * n.y) + sk.sh[5].rgb * (1.092548 * n.y * n.z) + sk.sh[6].rgb * (0.315392 * (3.0 * n.z * n.z - 1.0))
     + sk.sh[7].rgb * (1.092548 * n.x * n.z) + sk.sh[8].rgb * (0.546274 * (n.x * n.x - n.y * n.y)), vec3f(0.0)) * sk.p.x;
 }
+// The soft light of the sky on a Material of this colour, as a factor the material multiplies its colour by. sh[0].w 0: the sky's
+// light tone mapped by itself (the older look). 1: colour and light meet in linear light and are tone mapped together, as raytraced does.
+fn skyFill(alb: vec3f, n: vec3f) -> vec3f {
+  if (sk.sh[0].w < 0.5) { return skyToDisplay(skyLight(n)); }
+  return skyToDisplay(srgbToLinear(alb) * skyLight(n) * 1.5) / max(alb, vec3f(0.004));
+}
 // What a Material sees of the sky: shown colours (already tone mapped), sharper for a shiny surface, blurrier for a rough one.
 fn skyEnvM(rough: f32, dir: vec3f) -> vec3f { return skyToDisplay(skyAt(dir, sqrt(rough) * sk.p.w * 0.8)); }
 
@@ -710,9 +728,14 @@ fn toonLit(diff: f32) -> f32 {
 @fragment fn fs(i: VOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
   let ins = insts[i.inst];
   let dpx = dpdx(i.wpos); let dpy = dpdy(i.wpos); // before any branch on the instance: derivatives need uniform control flow
+  let du1 = dpdx(i.uv); let du2 = dpdy(i.uv);
+  let dn1 = dpdx(i.wnrm); let dn2 = dpdy(i.wnrm);
+  gSpecVar = fr.opts.w * (dot(dn1, dn1) + dot(dn2, dn2));
+  if (mirrorCut(i.wpos)) { discard; }
   var base = mt.color * i.col;
   if (mt.info.z > 0.5) {
     var t = textureSampleLevel(baseTex, smpLinear, i.uv, 0.0);
+    if (fr.opts.z > 0.0) { t = textureSampleGrad(baseTex, smpLinear, i.uv, du1 * fr.opts.z, du2 * fr.opts.z); }
     if (fr.opts.y > 0.5) { t = textureSampleLevel(baseTex, smpNearest, i.uv, 0.0); }
     var rgb = vec3f(0.0);
     if (t.a > 0.00001) { rgb = t.rgb / t.a; }
@@ -752,7 +775,7 @@ fn toonLit(diff: f32) -> f32 {
     let L = normalize(fr.light.xyz);
     let diff = max(dot(n, L), 0.0);
     let H = normalize(L + V);
-    var s = pow(max(dot(n, H), 0.0), fr.shade.y) * select(1.0, 0.0, diff <= 0.0);
+    var s = pow(max(dot(n, H), 0.0), specAAGloss(fr.shade.y)) * select(1.0, 0.0, diff <= 0.0);
     if (fr.shade.z > 1.5) { s = step(0.55, s); }
     let vis = shadowVis(i.wpos, n, L, i.clip.xy) * (1.0 - fr.depth.w);
     let lit = toonLit(diff) * vis;
@@ -763,7 +786,7 @@ fn toonLit(diff: f32) -> f32 {
       // lit by the wired Sky: soft light from all round + the node's own light as an extra sun + a reflection of the sky, then a filmic tone map
       let ndv = clamp(dot(n, V), 0.0, 1.0);
       let F = sk.q.y + (1.0 - sk.q.y) * pow(1.0 - ndv, 5.0);
-      let refl = skyAt(reflect(-V, n), sk.q.z * sk.p.w * 0.8) * F;
+      let refl = skyAt(reflect(-V, n), specAARough(sk.q.z) * sk.p.w * 0.8) * F;
       let lin = srgbToLinear(base.rgb) * (skyLight(n) + vec3f(sk.q.w * (1.0 - fr.light.w) * lit) + fl.d) + refl + fl.s * (0.5 * fr.shade.x);
       col = skyToDisplay(lin + srgbToLinear(base.rgb) * fl.ld + fl.ls * (0.25 * fr.shade.x));
     } else {
@@ -800,6 +823,7 @@ function getPipelines(device: GPUDevice, gpu: NodeGpu): Promise<Pipelines> {
           { binding: 11, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
           { binding: 12, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'depth', viewDimension: '2d-array' } },
           { binding: 13, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'depth' } },
+          { binding: 14, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
         ],
       });
       const matLayout = device.createBindGroupLayout({
@@ -903,6 +927,7 @@ function getPipelines(device: GPUDevice, gpu: NodeGpu): Promise<Pipelines> {
         white,
         nearest: device.createSampler({ magFilter: 'nearest', minFilter: 'nearest', addressModeU: 'repeat', addressModeV: 'repeat' }),
         linear: device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat' }),
+        aniso: device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat', maxAnisotropy: 8 }),
       };
     })();
     pipelines.set(device, p);
@@ -913,12 +938,31 @@ function getPipelines(device: GPUDevice, gpu: NodeGpu): Promise<Pipelines> {
 
 /** Fragment stage of a model with a Material: the base colour / texture logic of `fs`, then the family's `matShade` (lib/gen-material.ts). */
 const FS_MATERIAL = /* wgsl */ `
+// Open water takes its colour from the sky (with Reflections on): the body colour is greyed a little, dimmed and tinted by the
+// sky's horizon, and the sky seen in the waves lies over it, more the lower the eye looks. So near and far water agree.
+fn seaUnderSky(colour: vec3f, n: vec3f, V: vec3f) -> vec3f {
+  let flatV = normalize(vec3f(-V.x, 0.05, -V.z));
+  let hz = skyToDisplay(skyAt(flatV, sk.p.w * 0.6));
+  let lum = vec3f(0.2126, 0.7152, 0.0722);
+  let body = mix(vec3f(dot(colour, lum)), colour, 0.6) * mix(vec3f(dot(hz, lum)), hz, 0.8);
+  // the waves are flattened for the look up: seen from above, full slopes read as busy stripes
+  let soft = normalize(mix(vec3f(0.0, 1.0, 0.0), n, 0.5));
+  var R = reflect(-V, soft);
+  R.y = abs(R.y);
+  let seen = skyToDisplay(skyAt(R, sk.p.w * 0.35));
+  return mix(body, seen * 0.88, clamp(0.2 + 0.7 * pow(1.0 - clamp(dot(soft, V), 0.0, 1.0), 3.0), 0.0, 0.8));
+}
 @fragment fn fsMat(i: VOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
   let ins = insts[i.inst];
   let dpx = dpdx(i.wpos); let dpy = dpdy(i.wpos); // before any branch on the instance: derivatives need uniform control flow
+  let du1 = dpdx(i.uv); let du2 = dpdy(i.uv);
+  let dn1 = dpdx(i.wnrm); let dn2 = dpdy(i.wnrm);
+  gSpecVar = fr.opts.w * (dot(dn1, dn1) + dot(dn2, dn2));
+  if (mirrorCut(i.wpos)) { discard; }
   var base = mt.color * i.col;
   if (mt.info.z > 0.5) {
     var t = textureSampleLevel(baseTex, smpLinear, i.uv, 0.0);
+    if (fr.opts.z > 0.0) { t = textureSampleGrad(baseTex, smpLinear, i.uv, du1 * fr.opts.z, du2 * fr.opts.z); }
     if (fr.opts.y > 0.5) { t = textureSampleLevel(baseTex, smpNearest, i.uv, 0.0); }
     var rgb = vec3f(0.0);
     if (t.a > 0.00001) { rgb = t.rgb / t.a; }
@@ -938,23 +982,45 @@ const FS_MATERIAL = /* wgsl */ `
   } else if (!front) {
     n = -n;
   }
+  let smoothN = n;
+  gRippleRough = 0.0;
+  gRippleSlope = vec2f(0.0);
+  if ((u32(ins.info.w) & 2u) != 0u) { n = rippled(n, i.wpos, max(length(dpx.xz), length(dpy.xz))); }
   let t0 = ins.rot[0].xyz; let t1 = ins.rot[1].xyz; let t2 = ins.rot[2].xyz;
   let wl = (i.wpos - fr.objc.xyz) / max(fr.objc.w, 1e-4);
   let pl = vec3f(dot(t0, wl), dot(t1, wl), dot(t2, wl)) / stretch();
   let nl = vec3f(dot(t0, n), dot(t1, n), dot(t2, n));
   gMeshUv = vec3f(i.uv.x * 2.0 - 1.0, 1.0 - i.uv.y * 2.0, mt.info.w);
-  let dp1 = dpx; let dp2 = dpy; let du1 = dpdx(i.uv); let du2 = dpdy(i.uv);
+  let dp1 = dpx; let dp2 = dpy;
   let r1 = cross(dp2, n); let r2 = cross(n, dp1);
   let tt = r1 * du1.x + r2 * du2.x;
   let bb = -(r1 * du1.y + r2 * du2.y);
   gMeshT = select(vec3f(0.0), tt / length(tt), length(tt) > 1e-12);
   gMeshB = select(vec3f(0.0), bb / length(bb), length(bb) > 1e-12);
   matSetup(fr.camRight.xyz, fr.camUp.xyz, fr.camFwd.xyz, t0, t1, t2);
+  // antialiasing: the pictures' footprint, along the model's UVs and (without any) on the surface in the object's units
+  gAaOn = select(0.0, 1.0, fr.opts.z > 0.0);
+  gAaMapDx = du1 * 2.0 * u.mD.x * fr.opts.z; gAaMapDy = du2 * 2.0 * u.mD.x * fr.opts.z;
+  gFoot = max(length(dpx), length(dpy)) * fr.opts.z / max(fr.objc.w, 1e-4);
   let s = matShade(base.rgb, n, -V, 1.0, shadowVis(i.wpos, n, normalize(fr.light.xyz), i.clip.xy) * (1.0 - fr.depth.w), pl, nl, i.clip.xy / mb.v[11].zw);
   var fl = fireLight(i.wpos, n, V);
   fl.ls *= gLamp.a;
   let a = clamp(base.a * s.a, 0.0, 1.0);
-  return vec4f(addLamps(clamp(s.rgb + base.rgb * (vec3f(1.0) - exp(-fl.d)) + fl.s * (0.5 * fr.shade.x), vec3f(0.0), vec3f(1.0)), gLamp.rgb, fl) * a, a);
+  var rgb = addLamps(clamp(s.rgb + base.rgb * (vec3f(1.0) - exp(-fl.d)) + fl.s * (0.5 * fr.shade.x), vec3f(0.0), vec3f(1.0)), gLamp.rgb, fl);
+  if ((u32(ins.info.w) & 1u) != 0u && fr.mirror.x > 0.5 && abs(i.wpos.y - fr.mirror.y) <= fr.mirror.z && n.y > 0.5) {
+    if ((u32(ins.info.w) & 4u) != 0u) {
+      if (sk.p.x > 0.0) { rgb = seaUnderSky(rgb, n, V); }
+      rgb = mirrorSea(rgb, smoothN, V, i.clip.xy / mb.v[11].zw, mirrorRough(pl, nl) + gRippleRough);
+    } else {
+      rgb = mirrorOver(rgb, gLamp.rgb, mirrorNormal(n, pl, nl), V, i.clip.xy / mb.v[11].zw, mirrorRough(pl, nl), clamp(u.mA.y, 0.0, 1.0));
+    }
+  }
+  // a sea (with ripples: older seas keep their look) goes over into the sky over the last degrees before the horizon, so no line is left
+  if ((u32(ins.info.w) & 2u) != 0u && sk.p.x > 0.0) {
+    let level = normalize(vec3f(-V.x, 0.004, -V.z));
+    rgb = mix(rgb, skyToDisplay(skyAt(level, 0.0)), 1.0 - smoothstep(0.002, 0.035, V.y));
+  }
+  return vec4f(rgb * a, a);
 }
 `;
 
@@ -963,7 +1029,7 @@ const FS_MATERIAL = /* wgsl */ `
  * refraction and blurred by the roughness. The glass's stand-in for "behind" (the environment) gives way to the real picture where there is one;
  * with nothing behind, the pixel is exactly `fsMat`'s.
  */
-const FS_GLASS = `${FS_MATERIAL.replace('@fragment fn fsMat(i: VOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {', 'fn matPixel(i: VOut, front: bool) -> vec4f {')}
+const FS_GLASS = `${patchWgsl(FS_MATERIAL, '@fragment fn fsMat(i: VOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {', 'fn matPixel(i: VOut, front: bool) -> vec4f {')}
 @group(3) @binding(0) var behindTex: texture_2d<f32>;
 @group(3) @binding(1) var behindSmp: sampler;
 fn behindAt(uv: vec2f, rough: f32) -> vec4f {
@@ -993,7 +1059,8 @@ fn behindAt(uv: vec2f, rough: f32) -> vec4f {
 /** The Material shader with its environment replaced by the wired Sky (so shiny materials reflect it, rough ones show it blurred). */
 function skyMaterialWgsl(wgsl: string): string {
   // the soft light of the sky replaces the flat ambient of lambert, plastic / metal and toon
-  return wgsl.replace(/fn matEnvAt\(dir: vec3f\) -> vec3f \{[\s\S]*?\n\}/, '').replaceAll('amb * ao * vec3f(1.0)', 'ao * skyToDisplay(skyLight(n))').replaceAll('matEnvAt(', 'skyEnvM(rough, ');
+  const own = wgsl.includes('matEnvAt(') ? patchWgsl(wgsl, /fn matEnvAt\(dir: vec3f\) -> vec3f \{[\s\S]*?\n\}/, '') : wgsl;
+  return own.replaceAll('amb * ao * vec3f(1.0)', 'ao * skyFill(alb, n)').replaceAll('matEnvAt(', 'skyEnvM(rough, ');
 }
 
 interface MaterialPipes {
@@ -1005,6 +1072,24 @@ const materialPipes = new WeakMap<GPUDevice, Map<string, Promise<MaterialPipes>>
 const MAX_MATERIAL_PIPES = 12;
 /** Number of material pipelines created so far (tests: a slider must not add one). */
 export const modelMaterialDebug = { pipelines: 0 };
+
+/** The roughness and the bumped normal of a Material at this point, for its mirroring (the same maps `matShade` reads). */
+function mirrorSurfaceWgsl(m: MaterialValue): string {
+  const rough = m.maps.roughnessMap ? 'clamp(u.mA.x * luma(tri_matRough(pl, nl).rgb) * 2.0, 0.03, 1.0)' : 'clamp(u.mA.x, 0.03, 1.0)';
+  // on a level surface the picture's x / y lie along the world's x / z
+  const bump = m.maps.normalMap
+    ? `var t = vec3f(0.0);
+  if (gMeshUv.z > 0.5) {
+    let tm = tap_matNormal(matUV(vec2f(gMeshUv.x, -gMeshUv.y))).rgb * 2.0 - 1.0;
+    t = gMeshT * tm.x + gMeshB * tm.y;
+  } else {
+    let tm = tap_matNormal(matUV(vec2f(pl.x, ${m.flags.triplanar ? 'pl.z' : '-pl.y'}))).rgb * 2.0 - 1.0;
+    t = vec3f(tm.x, 0.0, tm.y);
+  }
+  return normalize(n + t * u.mF.z);`
+    : 'return n;';
+  return `\nfn mirrorRough(pl: vec3f, nl: vec3f) -> f32 { return ${rough}; }\nfn mirrorNormal(n: vec3f, pl: vec3f, nl: vec3f) -> vec3f {\n  ${bump}\n}\n`;
+}
 
 /** One pipeline pair per material STRUCTURE (model + wired pictures + flags): every slider is a uniform, so moving one compiles nothing. */
 function getMaterialPipelines(device: GPUDevice, m: MaterialValue, base: Pipelines, sky = false, through = false): Promise<MaterialPipes> {
@@ -1019,7 +1104,7 @@ function getMaterialPipelines(device: GPUDevice, m: MaterialValue, base: Pipelin
   }
   p = (async () => {
     modelMaterialDebug.pipelines++;
-    const module = device.createShaderModule({ label: 'model-3d material ' + key, code: SHADER + (sky ? skyMaterialWgsl(materialRasterWgsl(m, 2, true, through)) : materialRasterWgsl(m, 2, true, through)) + (through ? FS_GLASS : FS_MATERIAL) });
+    const module = device.createShaderModule({ label: 'model-3d material ' + key, code: SHADER + withSpecularAA(sky ? skyMaterialWgsl(materialRasterWgsl(m, 2, true, through, true)) : materialRasterWgsl(m, 2, true, through, true)) + mirrorSurfaceWgsl(m) + (through ? FS_GLASS : FS_MATERIAL) });
     const info = await module.getCompilationInfo();
     const errors = info.messages.filter((e) => e.type === 'error');
     if (errors.length) throw new Error('model-3d material shader failed to compile: ' + errors.map((e) => 'line ' + e.lineNum + ': ' + e.message).join('; '));
@@ -1295,12 +1380,14 @@ export interface ModelRenderCtx {
   readonly item: { readonly index: number; readonly count: number };
   /** 'final' for export: the smoke and fire shadow pictures get twice the side. */
   readonly quality?: 'preview' | 'final';
-  /** `RenderCtx.deadline`: the raytracer stops adding samples in time. */
+  /** `RenderCtx.deadline`: the raytracer (and the antialiasing) stop adding samples in time. */
   readonly deadline?: number;
   /** The node's `RenderCtx.provisional` (the Raytraced 3D Scene asks for itself again while its picture sharpens). Absent in plain callers. */
   provisional?(note: string): void;
   /** The node's `RenderCtx.note`: a steady line on the node's face ("Raytraced pictures are made on a computer..."). */
   note?(text: string): void;
+  /** The node's `RenderCtx.playbackOnly` (smoothing left out while playing). */
+  playbackOnly?: () => void;
 }
 
 const FLAG: Record<keyof DeformFeat, number> = { noise: 1, map: 2, cyl: 4, inflate: 8, twist: 16, bend: 32, taper: 64, morph: 128, melt: 256, explode: 512, lowfi: 1024 };
@@ -1395,6 +1482,12 @@ function frameArray(f: {
   modelM: number[]; rotM: number[]; basis: ReturnType<typeof cameraBasis>; cam: CameraValue; W: number; H: number; near: number; far: number;
   light: number[]; ambient: number; specular: number; gloss: number; celBands: number; shading: number;
   tint: number[]; mode: number; nearest: boolean; wireColor: number[]; deform: number[]; objc: number[]; sunOff?: number;
+  /** Antialiasing: filtered pictures, specular. Left out = neither. */
+  aa?: [number, number];
+  /** Reflections: mode, plane height, tolerance, levels of the mirrored picture. Left out = none. */
+  mirror?: [number, number, number, number];
+  /** A sea's ripples in this scene (none: left out). */
+  sea?: SeaDetail;
 }): Float32Array<ArrayBuffer> {
   const { basis, cam, W, H } = f;
   const short = Math.min(W, H);
@@ -1410,10 +1503,12 @@ function frameArray(f: {
     ...f.light, f.ambient,
     f.specular, f.gloss, f.celBands, f.shading,
     ...f.tint,
-    f.mode, f.nearest ? 1 : 0, 0, 0,
+    f.mode, f.nearest ? 1 : 0, ...(f.aa ?? [0, 0]),
     ...f.wireColor,
     ...f.deform,
     ...f.objc,
+    ...(f.mirror ?? [0, 0, 0, 0]),
+    ...(f.sea ? [f.sea.ripples, f.sea.size, (f.sea.windDeg * Math.PI) / 180, f.sea.phase, f.sea.cycles, f.sea.free ? 1 : 0, 0, 0] : [0, 0, 0, 0, 0, 0, 0, 0]),
   ]);
 }
 
@@ -1421,13 +1516,14 @@ const IDENTITY16 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 /** One `Inst` of the shader: model matrix, rotation matrix, tint, then (colour mode, shading, 0, 0). */
 const INST_FLOATS = 40;
 const INST_BYTES = INST_FLOATS * 4;
-function writeInstance(dst: Float32Array, at: number, modelM: number[], rotM: number[], tint: number[], mode: number, shading: number, catcher = 0): void {
+function writeInstance(dst: Float32Array, at: number, modelM: number[], rotM: number[], tint: number[], mode: number, shading: number, catcher = 0, mirrors = 0): void {
   dst.set(modelM, at);
   dst.set(rotM, at + 16);
   dst.set(tint, at + 32);
   dst[at + 36] = mode;
   dst[at + 37] = shading;
   dst[at + 38] = catcher;
+  dst[at + 39] = mirrors;
 }
 /** Parts of one mesh, Material and shading that are drawn together with one instanced draw per triangle group. */
 interface SceneGroup {
@@ -1564,6 +1660,7 @@ export async function renderModel(
       { binding: 11, resource: gpu.view(pl.noSmoke) },
       { binding: 12, resource: gpu.view(pl.dummyCube) },
       { binding: 13, resource: gpu.view(pl.dummyDepth) },
+      { binding: 14, resource: gpu.view(pl.white) },
     ],
   });
   const temp: GPUBuffer[] = [frameBuf, instBuf];
@@ -1757,6 +1854,8 @@ export interface PartsOptions {
   sky?: SkyValue | null;
   /** Draw the sky as the background (only with `sky`). */
   skyBehind?: boolean;
+  /** With `skyBehind`: a sun is warm white with a glow, and the sky is read smoothly. */
+  sunGlow?: boolean;
   /** Also make the depth picture (see `depth` in the result). */
   wantDepth?: boolean;
   /** Also make a normals picture (see `normal` in the result): made from the finished depth by one extra pass, so it needs and forces the depth, for the normal and the traced picture alike. Left out = nothing extra is drawn. */
@@ -1773,12 +1872,25 @@ export interface PartsOptions {
   sharp?: boolean;
   /** "Contact shading", 0..1: a soft darkening where things meet (lib/contact-shade.ts). Left out or 0 = no extra pass. */
   contact?: number;
+  /** "Sky light: Matched": the Sky's light on materials is added in linear light, as raytraced does. Left out = as before. */
+  skyMatched?: boolean;
   /** The biggest fire in the scene casts shadows (6 small depth passes). Left out = off. Smoke shadows follow `shadows` and need no switch. */
   fireShadows?: boolean;
+  /** "Antialiasing" (lib/scene-aa.ts). Left out = the picture as it always was: 4x MSAA only. */
+  aa?: AaPlan;
+  /** Internal, for antialiasing: what is laid over each view before they are averaged, and the mipped pictures shared by the views. */
+  eachView?: (view: { image: ImageValue; depth: ImageValue | null }, cam: CameraValue) => { image: ImageValue; depth: ImageValue | null };
+  /** Internal: this is one view of an antialiased picture (drawn as it is, not averaged again). */
+  aaView?: { specular: boolean };
+  mips?: Mips;
   /** Raytraced: the picture is traced (lib/raytrace/rt-render.ts); what it cannot draw yet stays the normal picture, with a note. Off = nothing changes. */
   raytraced?: boolean;
   /** Passes of a raytraced picture (16 / 64 / 256). */
   rtPasses?: number;
+  /** "Reflections": the largest flat glossy surface mirrors what stands on it (lib/scene-mirror.ts). Left out = not one more pass. */
+  reflections?: boolean;
+  /** Internal: this is the mirrored view, cut at this plane. */
+  mirrorClip?: { height: number; tolerance: number };
   /** "Light in the air", 0..1: the glow of the lamps is added along the view ray (lib/lamp-air.ts). 0 or left out = not one more pass. */
   air?: number;
 }
@@ -1862,10 +1974,53 @@ function getDepthPipelines(device: GPUDevice, base: Pipelines): Promise<DepthPip
 }
 
 /** The sky drawn behind the picture (premultiplied), through the same camera. Consumes `image`. */
+/**
+ * "Sun glow" of the sky behind. The sky is magnified many times there, so it is read smoothly (cubic, four reads). A sun is thousands
+ * of times brighter than the sky and, one channel at a time, tone maps to a flat yellow blob: what is that bright goes to warm white
+ * instead, and spills a soft glow (from a small mip) around itself.
+ */
+const SUN_SKY_WGSL = /* wgsl */ `
+fn skySmooth(at: vec2f) -> vec3f {
+  let size = vec2f(textureDimensions(sky));
+  let p = at * size - 0.5;
+  let i = floor(p);
+  let f = p - i;
+  let f2 = f * f;
+  let f3 = f2 * f;
+  let w0 = (1.0 - f) * (1.0 - f) * (1.0 - f) / 6.0;
+  let w1 = (3.0 * f3 - 6.0 * f2 + 4.0) / 6.0;
+  let w3 = f3 / 6.0;
+  let g0 = w0 + w1;
+  let g1 = 1.0 - g0;
+  let a = (i - 0.5 + w1 / g0) / size;
+  let b = (i + 1.5 + w3 / g1) / size;
+  return textureSampleLevel(sky, smp, vec2f(a.x, a.y), 0.0).rgb * g0.x * g0.y + textureSampleLevel(sky, smp, vec2f(b.x, a.y), 0.0).rgb * g1.x * g0.y
+    + textureSampleLevel(sky, smp, vec2f(a.x, b.y), 0.0).rgb * g0.x * g1.y + textureSampleLevel(sky, smp, vec2f(b.x, b.y), 0.0).rgb * g1.x * g1.y;
+}
+fn sunSky(at: vec2f) -> vec3f {
+  let c = skySmooth(at) * u.sStr;
+  // the glow: what is far above 1 near this direction (a ring of reads of a small mip, so no texel squares show)
+  var spill = vec3f(0.0);
+  for (var k = 0; k < 13; k++) {
+    let a = f32(k) * 2.39996;
+    let r = sqrt(f32(k) / 13.0) * 0.012;
+    let s = textureSampleLevel(sky, smp, at + vec2f(cos(a) * 0.5, sin(a)) * r, 2.5).rgb * u.sStr;
+    let top = max(s.r, max(s.g, s.b));
+    spill += s * (max(top - 6.0, 0.0) / max(top, 1e-4));
+  }
+  spill /= 13.0;
+  let glow = 1.0 - exp(-max(spill.r, max(spill.g, spill.b)) * 0.012);
+  let around = mix(skyToDisplay(c), vec3f(1.0, 0.86, 0.6), glow * 0.85);
+  let hot = smoothstep(60.0, 500.0, max(c.r, max(c.g, c.b)));
+  return mix(around, vec3f(1.0, 0.985, 0.9), hot);
+}
+`;
+
 const SKY_BACKGROUND_WGSL = /* wgsl */ `
 ${RAY_WGSL}
 ${FRAME_WGSL}
 ${TONE_WGSL}
+${SUN_SKY_WGSL}
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let base = textureSampleLevel(src, smp, uv, 0.0);
   if (base.a >= 0.999) { return base; }
@@ -1874,7 +2029,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   if (!rayAt(px, &ro, &rd)) { return base; }
   let r = vec3f(rd.x * u.sCos - rd.z * u.sSin, rd.y, rd.z * u.sCos + rd.x * u.sSin);
   let suv = vec2f(atan2(r.x, r.z) / TAU + 0.5, 0.5 - asin(clamp(r.y, -1.0, 1.0)) / PI);
-  let c = skyToDisplay(textureSampleLevel(sky, smp, suv, 0.0).rgb * u.sStr);
+  var c = skyToDisplay(textureSampleLevel(sky, smp, suv, 0.0).rgb * u.sStr);
+  if (u.sGlow > 0.5) { c = sunSky(suv); }
   return base + vec4f(c, 1.0) * (1.0 - base.a);
 }
 `;
@@ -1989,14 +2145,16 @@ export async function renderModelPartsFull(
   // the picture with the lamps' glow in the air over it (needs the depth and the camera)
   const withAir = async (wantDepth: boolean): Promise<{ image: ImageValue; depth: ImageValue | null }> => {
     if (!glowing.length) return renderModelPartsBase(ctx, p, size, camera, allParts, wantDepth ? { ...opts, wantDepth, onCamera: (c) => { seen.cam = c; } } : opts);
-    const b = await renderModelPartsBase(ctx, p, size, camera, allParts, { ...opts, wantDepth: true, onCamera: (c) => { seen.cam = c; } });
-    let image = b.image;
-    if (seen.cam) {
-      image = addLampAir(ctx.gpu, b.image, b.depth!, seen.cam, glowing, opts.air!);
-      ctx.gpu.recycle(b.image);
-    }
-    if (!wantDepth) ctx.gpu.recycle(b.depth!);
-    return { image, depth: wantDepth ? b.depth : null };
+    // with antialiasing the glow goes over each view before they are averaged, so it ends where each view's things do
+    const lay = (v: { image: ImageValue; depth: ImageValue | null }, cam: CameraValue) => {
+      const image = addLampAir(ctx.gpu, v.image, v.depth!, cam, glowing, opts.air!);
+      ctx.gpu.recycle(v.image);
+      return { image, depth: v.depth };
+    };
+    const b = await renderModelPartsBase(ctx, p, size, camera, allParts, { ...opts, wantDepth: true, eachView: lay, onCamera: (c) => { seen.cam = c; } });
+    const laid = b.laid || !seen.cam ? b : lay(b, seen.cam);
+    if (!wantDepth) ctx.gpu.recycle(laid.depth!);
+    return { image: laid.image, depth: wantDepth ? laid.depth : null };
   };
   if (opts.wantNormal !== true) return { ...(await withAir(opts.wantDepth === true)), normal: null, cam: null };
   const r = await withAir(true);
@@ -2127,7 +2285,7 @@ async function renderModelPartsBase(
   camera: CameraValue | null,
   allParts: readonly ModelPart[],
   opts: PartsOptions = {},
-): Promise<{ image: ImageValue; depth: ImageValue | null }> {
+): Promise<{ image: ImageValue; depth: ImageValue | null; laid?: boolean }> {
   const { sky = null, lightView = false } = opts;
   const out = ctx.gpu.alloc(size.width, size.height, size.unit ?? 1, 'rgba8unorm');
   const gpu = ctx.gpu;
@@ -2302,6 +2460,7 @@ async function renderModelPartsBase(
         lights: rtLights,
         lightsKey: rtFire.length || rtLamps.length ? `${fireLightsKey(rtFire)}${rtLamps.length ? `|${lampsKey(rtLamps)}` : ''}` : undefined,
         toneWgsl: TONE_WGSL,
+        aa: opts.aa?.improved === true,
       });
     } finally {
       for (const b of rtTemp) gpu.releaseScratch(b);
@@ -2340,6 +2499,38 @@ async function renderModelPartsBase(
     }
   }
 
+  // Antialiasing: the normal picture drawn with the camera at several places inside the pixel and averaged (lib/scene-aa.ts).
+  // The raytraced picture jitters its own rays; while it is not ready in the view, the plain normal picture stands in (it asks again itself).
+  const aa = opts.aa ?? AA_FAST;
+  if (aa.improved && !lightView && !opts.aaView && (aa.samples > 1 || (aa.refineTo > 1 && opts.raytraced !== true))) {
+    gpu.recycle(out);
+    const mips = new Mips(gpu);
+    const view = async (offset: [number, number] | null, specular = false) => {
+      const at = offset ? shiftedCamera(cam, offset[0], offset[1], W, H) : cam;
+      const v = await renderModelPartsBase(ctx, p, size, at, allParts, { ...opts, raytraced: false, onCamera: undefined, eachView: undefined, aaView: { specular }, mips });
+      return opts.eachView ? opts.eachView(v, at) : v;
+    };
+    try {
+      if (aa.samples > 1) return { ...(await averaged(gpu, aa.samples, wantDepth, ctx.deadline, view)), laid: true };
+      // the view: the plain picture at once, and while it stands still (not playing) a few more places on every ask
+      if (ctx.provisional && ctx.host.refineNow?.() === false) ctx.playbackOnly?.();
+      else if (ctx.provisional) {
+        const key = signature([p, W, H, cam, allParts, { ...opts, aa: undefined, eachView: undefined, onCamera: undefined }]);
+        const s = await sharpen(gpu, key, aa.refineTo, wantDepth, view);
+        if (!s.picture || s.count < aa.refineTo) ctx.provisional(`Smoothing edges · ${s.count} of ${aa.refineTo}`);
+        if (s.picture) return { ...s.picture, laid: true };
+      }
+      return { ...(await view(null, true)), laid: true };
+    } finally {
+      mips.release();
+    }
+  }
+  // one view: filtered pictures and the linear resolve; specular antialiasing only where nothing is averaged
+  const improved = aa.improved && !lightView;
+  const specular = improved && (opts.aaView ? opts.aaView.specular : true);
+  const mips = opts.mips ?? new Mips(gpu);
+  const filtered = (t: { texture: GPUTexture }, colour = true) => (improved ? mips.of(t, colour) : t.texture);
+
   // GPU instancing: parts that share one mesh object, one Material and one shading are ONE group, drawn with one drawIndexed per
   // triangle group of the mesh; each copy's matrices and tint ride in a storage buffer entry (see `Inst` in the shader). A part of a
   // live (posed) mesh is never merged (its vertices are rewritten per frame under a shared key). Nothing blends (no alpha blend state),
@@ -2377,16 +2568,31 @@ async function renderModelPartsBase(
   const matPipes = await Promise.all(sceneGroups.map((g, i) => (g.q.material && !g.q.material.pictureOnly && !g.q.catcher ? getMaterialPipelines(device, g.q.material, pl, !!sky, clear[i]) : null)));
   const downsample = 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return textureSampleLevel(src, smp, uv, 0.0); }';
   // textures of every material of every group's mesh (decoded once per file by the host)
-  const textures: (GPUTexture | null)[][] = [];
+  const textures: ({ texture: GPUTexture } | null)[][] = [];
   for (const { q } of sceneGroups) {
-    const row: (GPUTexture | null)[] = [];
+    const row: ({ texture: GPUTexture } | null)[] = [];
     // a part that carries a Material with a Color map (the Flag with a wired picture or video) is drawn with that picture on every material of its mesh
-    const picture = q.material?.pictureOnly ? (q.material.maps.colorMap?.texture ?? null) : null;
+    const picture = q.material?.pictureOnly ? (q.material.maps.colorMap ?? null) : null;
     for (const mat of q.mesh.materials) {
       if (picture) row.push(picture);
-      else row.push(mat.texture?.image ? mat.texture.image.texture : mat.texture && ctx.host.decodeImageBytes ? ((await ctx.host.decodeImageBytes(mat.texture.data, mat.texture.mime))?.texture ?? null) : null);
+      else row.push(mat.texture?.image ? mat.texture.image : mat.texture && ctx.host.decodeImageBytes ? ((await ctx.host.decodeImageBytes(mat.texture.data, mat.texture.mime)) ?? null) : null);
     }
     textures.push(row);
+  }
+
+  // Reflections: the scene once more from under the mirroring surface, at half size, before this picture's own uploads
+  let mirror = opts.reflections && !lightView ? findMirror(solids, partBox) : null;
+  if (mirror && !mirrorSeen(cam, mirror)) mirror = null;
+  let mirrorTex: GPUTexture | null = null;
+  if (mirror) {
+    const seen = mirroredParts(allParts, mirror, partBox);
+    const half = { width: Math.max(1, Math.ceil(W / 2)), height: Math.max(1, Math.ceil(H / 2)), unit: size.unit ?? 1 };
+    const view = await renderModelPartsBase(ctx, p, half, mirroredCamera(cam, mirror.height), seen, {
+      sky, shadows: opts.shadows, shadowSoftness: opts.shadowSoftness, fireShadows: opts.fireShadows, skyMatched: opts.skyMatched,
+      mirrorClip: { height: mirror.height, tolerance: mirror.tolerance },
+    });
+    mirrorTex = withMips(gpu, view.image);
+    gpu.recycle(view.image);
   }
 
   // ---- from here on nothing awaits: upload, write, encode and submit in one run, so nobody can free or rewrite what the pass uses ----
@@ -2414,6 +2620,7 @@ async function renderModelPartsBase(
     const rough = Math.sqrt(2 / (Math.max(2, p.gloss) + 2));
     f.set([sky.strength, Math.cos(sky.turn), Math.sin(sky.turn), sky.mips - 1], 36);
     f.set([1, 0.04 + 0.12 * Math.min(1, Math.max(0, p.specular)), Math.min(1, rough), 0.7], 40);
+    if (opts.skyMatched) f[3] = 1;
     skyBuf = gpu.scratch(SKY_BYTES, GPUBufferUsage.UNIFORM, 'model-3d sky');
     device.queue.writeBuffer(skyBuf, 0, f);
     temp.push(skyBuf);
@@ -2514,6 +2721,11 @@ async function renderModelPartsBase(
     deform: new Array(24).fill(0),
     objc: [centerW[0], centerW[1], centerW[2], 1],
     sunOff: 1 - Math.min(1, Math.max(0, p.sun ?? 1)),
+    // several views averaged filter by themselves: their pictures are read half as blurred
+    aa: [improved ? (opts.aaView && !opts.aaView.specular ? 0.5 : 1) : 0, specular ? 1 : 0],
+    // one set of ripples per scene: the first sea's
+    sea: parts.find((q) => q.sea && q.sea.ripples > 0)?.sea,
+    mirror: opts.mirrorClip ? [2, opts.mirrorClip.height, opts.mirrorClip.tolerance, 0] : mirrorTex ? [1, mirror!.height, mirror!.tolerance, mirrorTex.mipLevelCount - 1] : undefined,
   });
   const frameBuf = gpu.scratch(frame.byteLength, GPUBufferUsage.UNIFORM, 'model-3d scene frame');
   device.queue.writeBuffer(frameBuf, 0, frame);
@@ -2624,7 +2836,7 @@ async function renderModelPartsBase(
       entries: [
         { binding: 0, resource: { buffer: uniform, size: frame.byteLength } },
         { binding: 1, resource: pl.nearest },
-        { binding: 2, resource: pl.linear },
+        { binding: 2, resource: improved ? pl.aniso : pl.linear },
         { binding: 3, resource: gpu.view(pl.white) },
         { binding: 4, resource: { buffer: shadowPass ? pl.noSky : skyBuf, size: SKY_BYTES } },
         { binding: 5, resource: gpu.view(!shadowPass && sky ? sky.texture : pl.white) },
@@ -2636,6 +2848,7 @@ async function renderModelPartsBase(
         { binding: 11, resource: gpu.view(!shadowPass && smokeImg ? smokeImg.texture : pl.noSmoke) },
         { binding: 12, resource: gpu.view(!shadowPass && fireCube ? fireCube : pl.dummyCube) },
         { binding: 13, resource: gpu.view(!shadowPass && nearTex ? nearTex : pl.dummyDepth) },
+        { binding: 14, resource: !shadowPass && mirrorTex ? mirrorTex.createView() : gpu.view(pl.white) },
       ],
     });
 
@@ -2653,7 +2866,7 @@ async function renderModelPartsBase(
         layout: pl.matLayout,
         entries: [
           { binding: 0, resource: { buffer: ub, size: 32 } },
-          { binding: 1, resource: gpu.view(tex ?? pl.white) },
+          { binding: 1, resource: gpu.view(tex ? filtered(tex) : pl.white) },
         ],
       });
     });
@@ -2664,7 +2877,11 @@ async function renderModelPartsBase(
       const mbuf = gpu.scratch(MATERIAL_RASTER_BYTES, GPUBufferUsage.UNIFORM, 'model-3d scene material frame');
       device.queue.writeBuffer(mbuf, 0, materialRasterData(q.material, { light, ambient: skyAmbient, cel: p.cel, steps: p.celSteps, width: W, height: H }));
       temp.push(mbuf);
-      materialBind = materialRasterGroup(device, mp.layout, q.material, mbuf, pl.linear, (t) => gpu.view(t));
+      materialBind = materialRasterGroup(device, mp.layout, q.material, mbuf, improved ? pl.aniso : pl.linear, (t) => {
+        const maps = q.material!.maps;
+        const image = Object.values(maps).find((m) => m?.texture === t);
+        return gpu.view(image ? filtered(image, image !== maps.normalMap && image !== maps.roughnessMap) : t);
+      });
     }
     return { q, g, matBinds, mp, materialBind };
   });
@@ -2709,7 +2926,7 @@ async function renderModelPartsBase(
           color = mode === 0 ? [v[0], v[1], v[2], 1] : [color[0] * v[0], color[1] * v[1], color[2] * v[2], color[3]];
           mode = mode || 1;
         }
-        writeInstance(data, k * INST_FLOATS, q.matrix, rotationOf(q.matrix), color, mode, { smooth: 0, flat: 1, unlit: 2 }[q.shading ?? 'smooth'], q.catcher ? 1 : 0);
+        writeInstance(data, k * INST_FLOATS, q.matrix, rotationOf(q.matrix), color, mode, { smooth: 0, flat: 1, unlit: 2 }[q.shading ?? 'smooth'], q.catcher ? 1 : 0, (mirror?.members.has(q) ? 1 : 0) + (q.sea && q.sea.ripples > 0 ? 2 : 0) + (q.sea ? 4 : 0));
       });
       const ibuf = gpu.scratch(bytes, GPUBufferUsage.STORAGE, 'model-3d instances');
       device.queue.writeBuffer(ibuf, 0, data);
@@ -2725,7 +2942,7 @@ async function renderModelPartsBase(
     }
   }
 
-  const msaa = gpu.scratchTexture({ width: W, height: H, format: 'rgba8unorm', sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT, label: 'model-3d msaa' });
+  const msaa = gpu.scratchTexture({ width: W, height: H, format: 'rgba8unorm', sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT | (improved ? GPUTextureUsage.TEXTURE_BINDING : 0), label: 'model-3d msaa' });
   const depth = gpu.scratchTexture({ width: W, height: H, format: 'depth24plus', sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT, label: 'model-3d depth' });
   let enc = device.createCommandEncoder({ label: 'model-3d scene' });
   if (fireSources.length) temp.push(...encodeFireLights(gpu, enc, lightsBuf, fireSources));
@@ -2788,7 +3005,7 @@ async function renderModelPartsBase(
   };
   const keep: GPUStoreOp = hasClear ? 'store' : 'discard';
   const rp = enc.beginRenderPass({
-    colorAttachments: [{ view: gpu.view(msaa), resolveTarget: gpu.view(out.texture), loadOp: 'clear', storeOp: keep, clearValue: [0, 0, 0, 0] }],
+    colorAttachments: [{ view: gpu.view(msaa), resolveTarget: gpu.view(out.texture), loadOp: 'clear', storeOp: improved ? 'store' : keep, clearValue: [0, 0, 0, 0] }],
     depthStencilAttachment: { view: gpu.view(depth), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: keep },
   });
   for (const c of chunks) {
@@ -2824,7 +3041,7 @@ async function renderModelPartsBase(
           label: 'model-3d sky behind glass',
           size: { width: W, height: H, unit: size.unit ?? 1 },
           format: 'rgba8unorm',
-          uniforms: { ...cameraUniforms(cam!, W, H), sStr: sky.strength, sCos: Math.cos(sky.turn), sSin: Math.sin(sky.turn) },
+          uniforms: { ...cameraUniforms(cam!, W, H), sStr: sky.strength, sCos: Math.cos(sky.turn), sSin: Math.sin(sky.turn), sGlow: opts.sunGlow ? 1 : 0 },
           textures: { src: out, sky: { texture: sky.texture } },
           wgsl: SKY_BACKGROUND_WGSL,
         });
@@ -2840,7 +3057,7 @@ async function renderModelPartsBase(
       const e = device.createCommandEncoder({ label: 'model-3d clear glass' });
       const last: GPUStoreOp = li === layers.length - 1 ? 'discard' : 'store';
       const gp = e.beginRenderPass({
-        colorAttachments: [{ view: gpu.view(msaa), resolveTarget: gpu.view(out.texture), loadOp: 'load', storeOp: last }],
+        colorAttachments: [{ view: gpu.view(msaa), resolveTarget: gpu.view(out.texture), loadOp: 'load', storeOp: improved ? 'store' : last }],
         depthStencilAttachment: { view: gpu.view(depth), depthLoadOp: 'load', depthStoreOp: last },
       });
       gp.setBindGroup(3, behindBind);
@@ -2861,6 +3078,7 @@ async function renderModelPartsBase(
     gpu.releaseScratchTexture(behind);
     enc = device.createCommandEncoder({ label: 'model-3d scene depth' });
   }
+  if (improved) encodeLinearResolve(gpu, enc, msaa, out.texture);
   let depthOut: ImageValue | null = null;
   let depthTex: GPUTexture | null = null;
   // Contact shading: normals and distances of the surfaces, seen by the same camera
@@ -2919,6 +3137,7 @@ async function renderModelPartsBase(
   if (geomDepth) gpu.releaseScratchTexture(geomDepth);
   if (smokeImg) gpu.recycle(smokeImg);
   for (const b of temp) gpu.releaseScratch(b);
+  if (!opts.mips) mips.release();
 
   let image = out;
   if (geom) {
@@ -2936,6 +3155,7 @@ async function renderModelPartsBase(
   if (shadowTex) gpu.releaseScratchTexture(shadowTex);
   if (nearTex) gpu.releaseScratchTexture(nearTex);
   if (fireCube) gpu.releaseScratchTexture(fireCube);
+  if (mirrorTex) gpu.releaseScratchTexture(mirrorTex);
   for (const b of late) gpu.releaseScratch(b);
   if (p.groundShadow === true && !lightView) {
     const bottom = Number.isFinite(solidBottom) ? solidBottom : lo[1];
@@ -2946,7 +3166,7 @@ async function renderModelPartsBase(
     image = gpu.pass({
       label: 'model-3d sky background',
       size: { width: W, height: H, unit: size.unit },
-      uniforms: { ...cameraUniforms(cam, W, H), sStr: sky.strength, sCos: Math.cos(sky.turn), sSin: Math.sin(sky.turn) },
+      uniforms: { ...cameraUniforms(cam, W, H), sStr: sky.strength, sCos: Math.cos(sky.turn), sSin: Math.sin(sky.turn), sGlow: opts.sunGlow ? 1 : 0 },
       textures: { src, sky: { texture: sky.texture } },
       wgsl: SKY_BACKGROUND_WGSL,
     });

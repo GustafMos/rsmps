@@ -300,6 +300,7 @@ function frameUniform(scene: RtScene, f: RtFrame): Float32Array<ArrayBuffer> {
   // the Sky's table is used only with a Sky picture; fire lights only when a list is bound
   if (sky.cdf && sky.texture) { u[40] = RT_SKY_COLS; u[41] = RT_SKY_ROWS + 1; }
   if (f.lights) u[42] = 1;
+  if (f.aa) u[43] = 1;
   const t = RT_UNIFORM_TILE_AT;
   u[t + 4] = f.width;
   u[t + 5] = f.height;

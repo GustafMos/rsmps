@@ -101,6 +101,11 @@ one of them, it ticks that box for you, so you can see exactly what was changed.
 | `make_scene` | A whole 3D scene from one request (shapes, terrain, groups, copies, moving things, lamps, sea, camera), with sizes and a picture |
 | `render_picture` | A PNG of any graph at one or a few times. Only when the server runs on your computer |
 
+Some pictures take longer than a tool call may. The local (stdio) server renders those in the background: `"picture": "best"`
+(raytraced, up to 256 samples or 10 minutes) or `"clip": true` (an mp4 next to `save_to`, or `{seconds, fps, size, raytraced}`)
+on `make_scene` or `render_picture` answers at once with a job id and the normal view. `render_picture {"job": 1}` waits up
+to 50 s and returns what there is; `{"job": 1, "stop": true}` ends it. One job at a time, and it ends with the server.
+
 A graph is described as nodes with short names and wires like `"clip.image -> tape.image"`. The server only creates
 the wires that are written down: nothing is connected for you behind the scenes.
 
