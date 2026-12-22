@@ -40,11 +40,11 @@ it('a picture wired into Glow color tints each glow with the picture under it', 
   expect(r[2]).toBeGreaterThan(r[0] + 30);
 });
 
-it('bloom stays within 7 passes at 960 x 540 (was 9: the blur-up copies are gone)', async () => {
+it('bloom stays within 9 passes at 960 x 540 (no blur-up copies; a small downscale before each wide blur)', async () => {
   const t = await harness();
   const gpu = t.gpu as any;
   const src = t.fromFn(960, 540, lamp(960, 540));
   const before = gpu.stats().objects.submits;
   await t.pixels((await t.run('bloom', {}, { image: src })).image as never);
-  expect(gpu.stats().objects.submits - before).toBeLessThanOrEqual(7);
+  expect(gpu.stats().objects.submits - before).toBeLessThanOrEqual(9);
 });
