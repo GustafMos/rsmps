@@ -5,7 +5,7 @@
 .rs-ps__rules { display: flex; flex-wrap: wrap; gap: 3px; }
 .rs-ps__rule { height: 24px; padding: 0 var(--s-2); background: var(--bg-3); border: 1px solid var(--line-strong); color: var(--text-dim); font-size: var(--fs-xs); border-radius: var(--r); }
 .rs-ps__rule:hover { background: var(--bg-4); color: var(--text); }
-.rs-ps__rule.is-on { background: var(--accent); border-color: var(--accent-hi); color: #fff; }
+.rs-ps__rule.is-on { background: var(--accent); border-color: var(--accent-hi); color: var(--accent-text); }
 .rs-ps__help, .rs-ps__hint { margin: 0; color: var(--text-faint); font-size: var(--fs-xs); line-height: 1.5; }
 .rs-ps__strip { display: flex; height: 84px; border: 1px solid #000; }
 .rs-ps__tile { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 4px; cursor: pointer; }
@@ -18,7 +18,7 @@
 .rs-ps__spacer { flex: 1; }
 .rs-ps__seg { display: flex; border: 1px solid var(--line-strong); }
 .rs-ps__seg button { height: 24px; padding: 0 var(--s-2); background: var(--bg-3); border: 0; color: var(--text-dim); font-size: var(--fs-xs); }
-.rs-ps__seg button.is-on { background: var(--accent); color: #fff; }
+.rs-ps__seg button.is-on { background: var(--accent); color: var(--accent-text); }
 .rs-ps__sliders { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-2); }
 .rs-ps__actions, .rs-ps__row { display: flex; flex-wrap: wrap; gap: var(--s-2); }
 .rs-ps__row > * { flex: 1; min-width: 0; }

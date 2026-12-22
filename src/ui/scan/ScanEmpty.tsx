@@ -1,7 +1,7 @@
 import { Icon } from '../components/Icon';
 
 /** State A: nothing scanned yet. One card, one main button, the rest are quiet links. */
-export function ScanEmpty({ over, onChoose, onPhone, onBlank, onTexture, onHelp, phoneOpen }: { over: boolean; onChoose: () => void; onPhone: () => void; onBlank: () => void; onTexture: () => void; onHelp: () => void; phoneOpen: boolean }) {
+export function ScanEmpty({ over, onChoose, onSample, onPhone, onBlank, onTexture, onHelp, phoneOpen }: { over: boolean; onChoose: () => void; onSample: () => void; onPhone: () => void; onBlank: () => void; onTexture: () => void; onHelp: () => void; phoneOpen: boolean }) {
   return (
     <section className={`rs-sc__card rs-sc__empty${over ? ' is-over' : ''}`} aria-label="Scan your drawings back">
       <Icon name="image" size={28} />
@@ -13,6 +13,7 @@ export function ScanEmpty({ over, onChoose, onPhone, onBlank, onTexture, onHelp,
       </div>
       <p className="rs-sc__hint rs-sc__droptip">You can also drop photos here.</p>
       <div className="rs-sc__links">
+        <button className="rs-sc__link" onClick={onSample}>Try sample sheets</button>
         <button className="rs-sc__link" onClick={onBlank}>Print blank sheets…</button>
         <button className="rs-sc__link" onClick={onTexture}>Make a paper texture…</button>
         <button className="rs-sc__link" onClick={onHelp}>How to print and photograph</button>

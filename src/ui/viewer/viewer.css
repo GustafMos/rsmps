@@ -463,7 +463,7 @@ html[data-vp='phone'] .rs-speed__head .rs-btn { min-height: 40px; min-width: 40p
 .rs-pjc__num.is-sel { fill: var(--accent); }
 .rs-pjc__worst { fill: none; stroke: var(--danger); stroke-width: 2.5; stroke-dasharray: 4 3; pointer-events: none; }
 .rs-pjc__switch { display: inline-flex; gap: 2px; }
-.rs-pjc__sw.is-on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.rs-pjc__sw.is-on { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 .rs-pjc__hint { white-space: nowrap; }
 /* Mesh Warp Key button: the same diamond as the key button beside a setting: white once the mesh is keyed, filled when there is a key here */
 .rs-warp__key { gap: var(--s-1); }
