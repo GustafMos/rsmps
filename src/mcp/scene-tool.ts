@@ -8,7 +8,7 @@ import { createGraph } from '../engine/graph';
 import { rainOn, rainParams, type Bounds } from '../engine/lib/liquid-setup';
 import { buildRecipe } from '../engine/lib/recipe';
 import { MAX_PARTS } from '../engine/lib/recipe/check';
-import { detailed } from '../engine/lib/recipe/detail';
+import { detailed, roundedEdges } from '../engine/lib/recipe/detail';
 import type { ModelPart, GraphDoc } from '../engine/types';
 import { addNode, buildParts, newBuild, type Measure } from './scene-build';
 import { checkRequest, isPlain, mergeChange, type SceneInput, type View } from './scene-request';
@@ -149,7 +149,9 @@ async function makePlain(ctx: ToolCtx, input: SceneInput): Promise<SceneResult> 
   // round parts written without a count get one that is round enough at the picture's size
   const longest = Math.max(...[0, 1, 2].map((a) => Math.max(...parts.map((p) => p.measure.max[a])) - Math.min(...parts.map((p) => p.measure.min[a]))), 1e-9);
   for (const p of parts) {
-    const text = await roundEnough(p.recipe, (PROJECT.height * FRAME_FILL) / longest);
+    const edges = input.parts[p.name]?.edges;
+    let text = await roundEnough(p.recipe, (PROJECT.height * FRAME_FILL) / longest);
+    if (edges !== false) text = await roundedEdges(text, edges);
     if (text !== p.recipe) {
       p.recipe = text;
       p.mesh = (await buildRecipe(text)).mesh;
@@ -302,7 +304,11 @@ async function makeFull(ctx: ToolCtx, input: SceneInput, opts: SceneOptions): Pr
   if (b.errors.length) return { ok: false, errors: [...new Set(b.errors)] };
   const box = framed(tops, input);
   const pixels = (project.height * FRAME_FILL) / Math.max(...[0, 1, 2].map((a) => box.max[a] - box.min[a]), 1e-9);
-  for (const r of b.recipes) r.node.params!.recipe = await roundEnough(String(r.node.params!.recipe), pixels * r.size, r.copies);
+  for (const r of b.recipes) {
+    let text = await roundEnough(String(r.node.params!.recipe), pixels * r.size, r.copies);
+    if (r.edges !== false && r.node.params!.shading !== 'flat') text = await roundedEdges(text, r.edges, r.copies);
+    r.node.params!.recipe = text;
+  }
   const stage = buildStage(b, tops, project);
   if (b.errors.length) return { ok: false, errors: b.errors };
   addNode(b, 'out', 'image-out');

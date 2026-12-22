@@ -13,6 +13,7 @@ import * as S from './shapes';
 import { creaseByAngle, meshOfPoly, polyOf, supportLoops } from '../subdivide';
 import type { P2 } from './shapes';
 import * as F from './surfaces';
+import { softenSeam } from './soft';
 import { MAX_TEXT_CHARS, TEXT_CHARS, textOutlines } from './text';
 import { closest } from './words';
 
@@ -117,9 +118,9 @@ export const SOLID_OPS: SolidOp[] = [
   { word: 'twist', params: 'deg', note: 'turn the top against the bottom' },
   { word: 'bump', params: 'amount scale [seed=1] [ridge=0]', note: 'noise lumps, ridge=1 sharp rock; subdivide all first' },
   { word: 'array', params: 'n dx dy dz', note: 'n copies, each moved on' },
-  { word: 'cut', params: '(solid)', note: 'subtract' },
-  { word: 'join', params: '(solid)', note: 'union' },
-  { word: 'common', params: '(solid)', note: 'intersection' },
+  { word: 'cut', params: '(solid) [soft=r]', note: 'subtract; soft=r rounds the seam with radius r' },
+  { word: 'join', params: '(solid) [soft=r]', note: 'union; soft=r fills the seam with a rounded joint' },
+  { word: 'common', params: '(solid) [soft=r]', note: 'intersection' },
   { word: 'subd', params: 'levels [crease=40] [sharp=0]', note: 'subdivision surface 1-4 for clean cages (before cut/join): edges over crease deg get support loops, so rims round tightly; sharp 0-5 keeps them crisper' },
   { word: 'crease', params: '[sel] amount [angle=]', note: 'keep edges crisp in subd / smooth (amount 0-1): picked edges, or those over angle deg' },
   { word: 'smooth', params: 'levels', note: 'Catmull-Clark 1-3, soft shading' },
@@ -525,7 +526,11 @@ function solidStep(env: Env, v: Solid, c: Call): Solid {
     return { ...v, mesh: withCreases(out, out.c), last: null };
   }
   if (BOOLEAN_WORDS.includes(c.word)) {
-    noNamed();
+    let soft = 0;
+    for (const n of c.named) {
+      if (n.key !== 'soft') fail(`${c.word} has no "${n.key}="; use: ${c.word} (solid) [soft=r]`, n);
+      soft = checked(env, { name: 'soft', type: 'num', min: 0 }, n.value);
+    }
     if (c.args.length !== 1) fail(`${c.word} takes one solid in brackets`, c);
     const other = value(env, c.args[0]);
     if (other.kind !== 'solid') return fail(`${c.word} needs a solid, not ${WHAT[other.kind]}`, c.args[0]);
@@ -534,7 +539,7 @@ function solidStep(env: Env, v: Solid, c: Call): Solid {
     const r = booleanMesh(c.word as BooleanOp, m, other.mesh);
     if (r === 'open') return fail(`${c.word} needs closed solids; one of these has open borders or faces meeting badly`, c);
     if (r === 'empty') return fail(`${c.word} leaves nothing`, c);
-    return done(r, { last: null, cut: true });
+    return done(soft > 0 ? softenSeam(c.word as BooleanOp, r, m, other.mesh, soft) : r, { last: null, cut: true });
   }
   if (c.word === 'subd') return subd(env, v, c);
   if (c.word === 'crease') return creaseStep(env, v, c);

@@ -39,3 +39,44 @@ export async function detailed(text: string, pixels: number, copies = false): Pr
   }
   return lines.join('\n');
 }
+
+/** The radius hard edges get when the request says nothing, as a part of the part's longest side. */
+export const EDGE_ROUND = 0.004;
+/** Words whose shapes are soft already, or whose edges are not there to be rounded. */
+const SOFT_WORDS = /\b(subd|smooth|soft|flat|bevel|ground|blob|text|sheet)\b|\bsoft=/;
+/** More faces than this are left alone, and more for a part drawn many times. */
+const MAX_PLAIN_FACES = 1500;
+
+/**
+ * A small rounding of the hard edges, written onto the recipe's shape line, so they catch the light like a made thing. `radius`: as
+ * asked; absent: the small default, only for plain solids and booleans that are not copied. The text as it was when the shape does
+ * not allow it (never an error).
+ */
+export async function roundedEdges(text: string, radius: number | undefined, copies = false): Promise<string> {
+  try {
+    const { mesh } = await buildRecipe(text);
+    if (radius === undefined && (copies || SOFT_WORDS.test(text) || mesh.f.length > MAX_PLAIN_FACES)) return text;
+    const span = [0, 1, 2].map((a) => mesh.v.reduce(([lo, hi], x, i) => (i % 3 === a ? [Math.min(lo, x), Math.max(hi, x)] : [lo, hi]), [Infinity, -Infinity]));
+    const size = Math.max(...span.map(([lo, hi]) => hi - lo));
+    // the shape line is the one without a name; it ends where the next statement starts
+    const statements = parseRecipe(text);
+    const main = statements.findIndex((s) => s.name === undefined);
+    const lines = text.split('\n');
+    let end = (statements[main + 1]?.line ?? lines.length + 1) - 2;
+    while (end > 0 && /^\s*(#.*)?$/.test(lines[end])) end--;
+    const r = radius ?? size * EDGE_ROUND;
+    for (const width of [r, r / 3]) {
+      const out = lines.slice();
+      out[end] = `${out[end].replace(/\s*#[^"]*$/, '')} | bevel sharp ${Number(width.toPrecision(3))} ${copies ? 1 : 2}`;
+      try {
+        await buildRecipe(out.join('\n'));
+        return out.join('\n');
+      } catch {
+        // too wide for this shape: try a third
+      }
+    }
+  } catch {
+    // the recipe's own errors are told elsewhere
+  }
+  return text;
+}

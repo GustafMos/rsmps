@@ -268,3 +268,26 @@ describe('round enough, and flowing pipes', () => {
     expect(flow.f.length).toBeGreaterThan(sharp.f.length * 4);
   });
 });
+
+describe('soft joins', () => {
+  beforeAll(loadBooleans);
+  const closed = (m: EditMesh) => {
+    const use = new Map<string, number>();
+    for (const f of m.f) f.forEach((a, k) => { const b = f[(k + 1) % f.length]; const key = a < b ? `${a}-${b}` : `${b}-${a}`; use.set(key, (use.get(key) ?? 0) + 1); });
+    return [...use.values()].every((n) => n === 2);
+  };
+  it('fills the seam of a join, rounds the rim of a cut, and stays closed without spikes', () => {
+    for (const [op, sign] of [['join', 1], ['cut', -1], ['common', -1]] as const) {
+      const hard = mesh(`box 4 1 4 | ${op} (cyl 1 2 32 | at 0 0.8 0)`);
+      const soft = mesh(`box 4 1 4 | ${op} (cyl 1 2 32 | at 0 0.8 0) soft=0.25`);
+      expect(closed(soft)).toBe(true);
+      expect(Math.sign(volume(soft) - volume(hard))).toBe(sign);
+      expect(Math.abs(volume(soft) - volume(hard))).toBeLessThan(0.3);
+      for (let a = 0; a < 3; a++) {
+        const [s, h] = [soft, hard].map((m) => m.v.filter((_, i) => i % 3 === a));
+        expect(Math.max(...s)).toBeLessThanOrEqual(Math.max(...h) + 0.02);
+        expect(Math.min(...s)).toBeGreaterThanOrEqual(Math.min(...h) - 0.02);
+      }
+    }
+  });
+});

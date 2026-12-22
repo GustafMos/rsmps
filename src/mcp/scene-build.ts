@@ -99,7 +99,7 @@ export interface Build {
   outs: Map<string, { name: string; turns: boolean }>;
   materials: Map<string, string>;
   /** Every recipe shape node: how much its part is resized, and whether many of it are drawn (for `roundEnough`). */
-  recipes: { node: SpecNode; size: number; copies: boolean }[];
+  recipes: { node: SpecNode; size: number; copies: boolean; edges?: number | false }[];
 }
 
 export function newBuild(ctx: ToolCtx, input: SceneInput, measure: Measure, reserved: string[]): Build {
@@ -491,7 +491,7 @@ async function contentOf(b: Build, level: Level, name: string, def: PartDef, at:
     const node = addNode(b, name, 'modeler-3d', { startShape: 'recipe', recipe: def.recipe, shading, objectScale: 1, rotX: 0, rotY: 0, rotZ: 0 });
     const mat = material(b, def.look, at);
     if (mat) b.wires.push(`${mat}.material -> ${node.id}.material`);
-    b.recipes.push({ node, size: level.size, copies: !!def.copies || !!def.on });
+    b.recipes.push({ node, size: level.size, copies: !!def.copies || !!def.on, edges: def.edges });
     return { ...one, out: node.id, parts: [meshPart(mesh)] };
   }
   if (def.use !== undefined) return useContent(b, level, name, def, at);
