@@ -1289,9 +1289,19 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     var nd = vec4<f32>(0.0);
     var al = vec4<f32>(0.0);
     if (h0.tri >= 0) {
-      let S0 = rtSurface(h0, r0.o, r0.d);
+      var S0 = rtSurface(h0, r0.o, r0.d);
+      // the denoiser is steered by what is SEEN: behind smooth glass (a watch crystal, a window) that is the surface seen through it,
+      // or its details are smeared into each other; the depth stays the first hit's (the depth picture has the glass in it)
+      var tint = vec3<f32>(1.0);
+      for (var k = 0u; k < 4u && S0.kind == RT_MAT_GLASS && S0.rough <= 0.15; k = k + 1u) {
+        let on = S0.p + r0.d * (2.0 * u.sunDir.w);
+        let next = rtNearest(on, r0.d, 1e30, false);
+        if (next.tri < 0) { break; }
+        if (S0.front) { tint = tint * S0.base; }
+        S0 = rtSurface(next, on, r0.d);
+      }
       nd = vec4<f32>(S0.n, h0.t);
-      al = vec4<f32>(select(S0.base, vec3<f32>(1.0), (S0.flags & RT_INST_CATCHER) != 0u), 1.0);
+      al = vec4<f32>(select(S0.base, vec3<f32>(1.0), (S0.flags & RT_INST_CATCHER) != 0u) * tint, 1.0);
     }
     textureStore(guideND, vec2<i32>(px), nd);
     textureStore(guideAlb, vec2<i32>(px), al);
