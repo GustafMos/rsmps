@@ -15,7 +15,7 @@ import type { WaveParams } from './lib/water';
 /* Sockets and values                                                       */
 /* ----------------------------------------------------------------------- */
 
-export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'blast' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain' | 'track' | 'blocks' | 'crowd' | 'ragdoll' | 'path' | 'sky' | 'animal' | 'letters' | 'points' | 'curve';
+export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'blast' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain' | 'track' | 'blocks' | 'crowd' | 'ragdoll' | 'path' | 'sky' | 'animal' | 'letters' | 'points' | 'curve' | 'plane';
 
 /**
  * A GPU image. RGBA8, sRGB-encoded, PREMULTIPLIED alpha, row 0 = top.
@@ -561,9 +561,23 @@ export interface WaterSplash {
 }
 
 /**
- * A water surface as pure data (made by Water Surface, read by Physics and by the 3D nodes it drives): the level, the wave table inputs
- * (`lib/water.ts` reproduces the same height anywhere at any phase), the pool bounds and the colors that tint things under the surface.
+ * Where a flat surface is now (Planar Track). Pure data, no texture. `h` (row-major 3x3) sends a point of the REFERENCE frame to
+ * where it is in this frame; points are 0..1 of the picture, y down.
  */
+export interface PlaneValue {
+  kind: 'plane';
+  h: [number, number, number, number, number, number, number, number, number];
+  /** Top-left, top-right, bottom-right, bottom-left of the surface on the reference frame, and in this frame. */
+  refCorners: [number, number][];
+  corners: [number, number][];
+  /** 0..1; 0 = lost (the last good shape is held). */
+  confidence: number;
+  /** The frame the corners were placed on. */
+  refFrame: number;
+  /** Names this exact plane (cache keys). */
+  key: string;
+}
+
 /** An explosion as pure data (made by Explosion 3D, read by Physics): where, when and how hard it pushes. It does not change with time. */
 export interface BlastValue {
   kind: 'blast';
@@ -576,6 +590,10 @@ export interface BlastValue {
   speed: number;
 }
 
+/**
+ * A water surface as pure data (made by Water Surface, read by Physics and by the 3D nodes it drives): the level, the wave table inputs
+ * (`lib/water.ts` reproduces the same height anywhere at any phase), the pool bounds and the colors that tint things under the surface.
+ */
 export interface WaterValue {
   kind: 'water';
   /** Height of the calm surface (scene y). */
@@ -831,6 +849,7 @@ export interface SocketValueMap {
   sdf: SdfValue;
   water: WaterValue;
   blast: BlastValue;
+  plane: PlaneValue;
   midi: MidiValue;
   body: BodyValue;
   terrain: TerrainValue;

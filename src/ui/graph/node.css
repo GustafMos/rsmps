@@ -112,6 +112,7 @@
 .rs-sock--sdf { --sc: var(--sock-sdf); }
 .rs-sock--water { --sc: var(--sock-water); }
 .rs-sock--blast { --sc: var(--sock-blast); }
+.rs-sock--plane { --sc: var(--sock-plane); }
 .rs-sock--body { --sc: var(--sock-body); }
 .rs-sock--terrain { --sc: var(--sock-terrain); box-shadow: 0 0 0 1.5px var(--terrain-edge); }
 

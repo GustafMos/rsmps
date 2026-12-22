@@ -13,7 +13,7 @@ import { halfLookup } from './terrain-export';
 
 /** Every wire kind (types.ts SocketType). The compiler checks this list is complete: adding a kind there breaks this line. */
 const ALL: Record<SocketType, true> = {
-  image: true, mask: true, palette: true, number: true, color: true, vector: true, motion: true, regions: true, camera: true, material: true, sdf: true, water: true, blast: true,
+  image: true, mask: true, palette: true, number: true, color: true, vector: true, motion: true, regions: true, camera: true, material: true, sdf: true, water: true, blast: true, plane: true,
   audio: true, midi: true, body: true, face: true, model: true, terrain: true, track: true, blocks: true, crowd: true, ragdoll: true, path: true, sky: true, animal: true,
   letters: true, points: true, curve: true,
 };

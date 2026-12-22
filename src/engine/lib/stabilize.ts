@@ -550,6 +550,39 @@ export function followCornersCore(pa: Grey[], pb: Grey[], corners: Corner[], sta
   }
 }
 
+/**
+ * Where the patch around (cx, cy) of the first picture is in the second: matched coarse to fine from `startLevel`, starting from the
+ * shift (dx, dy) in pixels of that level. Returns the shift in pixels of level 0 (sub-pixel), or null when nothing matches well.
+ */
+export function followPoint(pa: Grey[], pb: Grey[], cx: number, cy: number, startLevel: number, dx: number, dy: number): [number, number] | null {
+  for (let lv = startLevel; lv >= 0; lv--) {
+    const f = 2 ** lv;
+    const ga = pa[lv];
+    const gb = pb[lv];
+    const hs = lv === 0 ? 5 : lv === 1 ? 4 : 3;
+    const tx = Math.round(cx / f);
+    const ty = Math.round(cy / f);
+    const t = makeTemplate(ga, tx, ty, hs);
+    if (!t) return null;
+    const r = lv === startLevel ? 4 : 2;
+    const m = searchBest(t, gb, Math.round(tx + dx), Math.round(ty + dy), r);
+    if (m.s < (lv === 0 ? 0.75 : 0.35)) return null;
+    dx = m.x - tx;
+    dy = m.y - ty;
+    if (lv === 0) {
+      // sub-pixel by a parabola through the neighbouring scores
+      const sx = peak(zncc(t, gb, m.x - 1, m.y), m.s, zncc(t, gb, m.x + 1, m.y));
+      const sy = peak(zncc(t, gb, m.x, m.y - 1), m.s, zncc(t, gb, m.x, m.y + 1));
+      dx += sx;
+      dy += sy;
+    } else {
+      dx *= 2;
+      dy *= 2;
+    }
+  }
+  return [dx, dy];
+}
+
 /** The motion from picture `a` to picture `b` (pyramids from `pyramid()`). */
 export function estimateMotion(pa: Grey[], pb: Grey[]): MotionEstimate {
   const K = Math.min(pa.length, pb.length);
@@ -586,41 +619,9 @@ export function estimateMotion(pa: Grey[], pb: Grey[]): MotionEstimate {
       qy.push((c.y + found[ci * 3 + 2] + 0.5 - g0.h / 2) / L);
       continue;
     }
-    let dx = gx * scaleUp;
-    let dy = gy * scaleUp;
-    let ok = true;
-    for (let lv = startLevel; lv >= 0; lv--) {
-      const f = 2 ** lv;
-      const ga = pa[lv];
-      const gb = pb[lv];
-      const hs = lv === 0 ? 5 : lv === 1 ? 4 : 3;
-      const tx = Math.round(c.x / f);
-      const ty = Math.round(c.y / f);
-      const t = makeTemplate(ga, tx, ty, hs);
-      if (!t) {
-        ok = false;
-        break;
-      }
-      const r = lv === startLevel ? 4 : 2;
-      const m = searchBest(t, gb, Math.round(tx + dx), Math.round(ty + dy), r);
-      if (m.s < (lv === 0 ? 0.75 : 0.35)) {
-        ok = false;
-        break;
-      }
-      dx = m.x - tx;
-      dy = m.y - ty;
-      if (lv === 0) {
-        // sub-pixel by a parabola through the neighbouring scores
-        const sx = peak(zncc(t, gb, m.x - 1, m.y), m.s, zncc(t, gb, m.x + 1, m.y));
-        const sy = peak(zncc(t, gb, m.x, m.y - 1), m.s, zncc(t, gb, m.x, m.y + 1));
-        dx += sx;
-        dy += sy;
-      } else {
-        dx *= 2;
-        dy *= 2;
-      }
-    }
-    if (!ok) continue;
+    const moved = followPoint(pa, pb, c.x, c.y, startLevel, gx * scaleUp, gy * scaleUp);
+    if (!moved) continue;
+    const [dx, dy] = moved;
     px.push((c.x + 0.5 - g0.w / 2) / L);
     py.push((c.y + 0.5 - g0.h / 2) / L);
     qx.push((c.x + dx + 0.5 - g0.w / 2) / L);

@@ -17,6 +17,7 @@ import { freezeOneObject, giveEachThingItsOwnLook, nameTagsOnThings, type FindOb
 import { flowThroughPicture } from '../../engine/lib/flow-setup';
 import { cutWithShape, fitToLoop, giveOwnLoop, moveResult3d } from '../../engine/lib/boolean-setup';
 import { gradeThis } from '../../engine/lib/grade-setup';
+import { followSurface, footageFor, putPictureOn, trackSurface } from '../../engine/lib/planar-setup';
 import { addTransitionWires, canAddTransition, placeTransition, withTransitionLength, withoutTransition } from '../../engine/lib/transition-setup';
 import { putInScene } from '../../engine/lib/scene-setup';
 import { plantTrees } from '../../engine/lib/environment/plant-setup';
@@ -2488,6 +2489,83 @@ export class Editor {
     this.patch({ selection: [made], selectedFrame: null });
     this.setViewed(this.fullId(made));
     this.toast('Added a Repeat after it. Set its loop length and speed.', 'ok');
+    return made;
+  }
+
+  /** The frame the play head shows (where new plane corners are placed). */
+  playFrame(): number {
+    return Math.max(0, Math.round(this.io.player.getState().frame) || 0);
+  }
+
+  /** "Put a picture on it" on a Planar Track: Test Pattern, Match Move and Merge wired in, the Merge viewed, ONE undo step. Returns the Test Pattern's id. */
+  putPictureOnSurface(trackId: string): string | null {
+    let made: { mergeId: string; pictureId: string } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = putPictureOn(g, this.registry, trackId);
+        made = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    const m = made as { mergeId: string; pictureId: string };
+    this.patch({ selection: [m.pictureId], selectedFrame: null });
+    this.setViewed(this.fullId(m.mergeId));
+    this.toast('A test picture now sticks to the surface. Wire your own picture into Match Move in place of the Test Pattern.', 'ok');
+    return m.pictureId;
+  }
+
+  /** A Media In with a video (or an image sequence) chosen. */
+  isVideoNode(n: NodeInstance): boolean {
+    const id = n.type === 'media-in' && Array.isArray(n.params.assets) ? n.params.assets[0] : null;
+    return typeof id === 'string' && this.io.library.assetInfo(id)?.kind === 'video';
+  }
+
+  /** "Follow a surface" on a Shape or Paint Mask: Planar Track on the video and Match Move after the mask, ONE undo step. */
+  followSurface(maskId: string): string | null {
+    const footage = footageFor(this.level, this.registry, maskId, this.state.selection, (n) => this.isVideoNode(n));
+    if (!footage) {
+      this.toast('Which video should the mask follow? Select the mask and the video together, then choose Follow a surface again.', 'error');
+      return null;
+    }
+    let made: string | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = followSurface(g, this.registry, maskId, footage, this.playFrame());
+        made = r.trackId;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    this.patch({ selection: [made], selectedFrame: null });
+    this.setViewed(this.fullId(made));
+    this.toast('Drag the four corners onto the surface under the mask, then press Track.', 'ok');
+    return made;
+  }
+
+  /** "Track a surface" on a picture: a Planar Track wired after it, selected and viewed, ONE undo step. */
+  trackSurface(nodeId: string): string | null {
+    let made: string | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = trackSurface(g, this.registry, nodeId, this.playFrame());
+        made = r.trackId;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    this.patch({ selection: [made], selectedFrame: null });
+    this.setViewed(this.fullId(made));
+    this.toast('Added Planar Track. Drag its four corners onto a flat surface, then press Track.', 'ok');
     return made;
   }
 
