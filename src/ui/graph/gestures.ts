@@ -30,7 +30,7 @@ import { MEDIA_TIMELINE_ID } from '../../engine/lib/media-edit';
 import { dropError, isSoundToNumber } from '../lib/wireConvert';
 import { applyWireStates, changeChip, clearWireStates } from './wireStates';
 import { slotPerPixel } from '../lib/colorSlot';
-import { canConnect } from '../../engine/define';
+import { numberMapPort, canConnectPort } from '../../engine/define';
 import type { SocketType } from '../../engine/types';
 import { wireStore } from '../graph-touch/graphTouch';
 import { opensWorkspace } from '../workspace3d/model';
@@ -372,7 +372,9 @@ export function createGestures(app: AppCtx) {
     };
     for (const s of sockets) if (errorFor(s) && !mergeTarget(s)) s.dataset.dim = '1';
     cls('is-wiring', true);
-    if (ctl.root) applyWireStates(ctl.root, fixed.side, fixed.type);
+    // a number setting that takes a picture, dragged from: picture outputs light up too
+    const fixedPix = fixed.side === 'in' && numberMapPort(defOf(reg, fnode), fixed.port);
+    if (ctl.root) applyWireStates(ctl.root, fixed.side, fixed.type, fixedPix);
     // a vector wire being dragged: the nodes show their bundle sockets (one socket for an X / Y / Z group) so one can be hit
     showBundleSockets(fixed.side === 'out' && (fixed.type === 'vector' || fixed.type === 'motion'));
     const path = ctl.pending;
@@ -485,7 +487,9 @@ export function createGestures(app: AppCtx) {
             // a color slot: say whether the picture will be read per pixel or averaged
             const slot = found && ot ? (fixed.side === 'out' ? (ot === 'color' ? { node: found.el.dataset.node!, port: found.el.dataset.port! } : null) : fixed.type === 'color' ? { node: fixed.node, port: fixed.port } : null) : null;
             const pp = slot ? !!slotPerPixel(ed.state.level, reg, slot) : undefined;
-            const chip = found && !found.err && !found.merge && ot ? (fixed.side === 'out' ? changeChip(fixed.type, ot, pp) : changeChip(ot, fixed.type, pp)) : null;
+            const picture = (t: SocketType) => t === 'image' || t === 'mask';
+            const painted = !!found && !!ot && (fixed.side === 'out' ? picture(fixed.type) && found.el.dataset.pix !== undefined : fixedPix && picture(ot));
+            const chip = found && !found.err && !found.merge && ot ? (painted ? 'per pixel' : fixed.side === 'out' ? changeChip(fixed.type, ot, pp) : changeChip(ot, fixed.type, pp)) : null;
             if (chip && found) {
               const r = found.el.getBoundingClientRect();
               ctl.hint.textContent = chip;
@@ -547,7 +551,8 @@ export function createGestures(app: AppCtx) {
           const there = { node: badSock.dataset.node, port: badSock.dataset.port };
           const [a, b] = fixed.side === 'out' ? [held, there] : [there, held];
           const [ak, bk] = fixed.side === 'out' ? [fixed.type, badSock.dataset.type as SocketType] : [badSock.dataset.type as SocketType, fixed.type];
-          if (!canConnect(ak, bk)) {
+          const inEnd = fixed.side === 'out' ? there : held;
+          if (!canConnectPort(ak, bk, defOf(reg, g.nodes.find((n) => n.id === inEnd.node)), inEnd.port)) {
             ed.explainBadWire(a, b);
             return;
           }

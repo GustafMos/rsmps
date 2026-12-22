@@ -812,8 +812,12 @@ function ParamControl({ node, def, keyName, p, isWired, via, wiredFrom, pinned, 
     const srcType = srcEdge ? outputType(level, ed.registry, srcEdge.from.node, srcEdge.from.port) : null;
     const fromPicture = srcType === 'image' || srcType === 'mask';
     const perPixel = p.type === 'color' && fromPicture && readsPerPixel(p.perPixel, conversionWay(srcType!, 'color', srcEdge!.convert)?.id);
-    const chipText = fromPicture ? (perPixel ? `painted by ${wiredFrom || 'a picture'}` : `average color of ${wiredFrom || 'a picture'}`) : `driven by ${wiredFrom || 'a node'}`;
-    const chipTip = fromPicture ? (perPixel ? 'Each pixel takes the color of the picture under it. Select the picture node.' : 'This setting uses the average color of the whole picture. Select the picture node.') : 'Select the driving node';
+    // a picture on a per-pixel number setting
+    const numEdge = p.type === 'number' && p.perPixel ? level.edges.find((e) => e.to.node === node.id && e.to.port === keyName) : undefined;
+    const numType = numEdge ? outputType(level, ed.registry, numEdge.from.node, numEdge.from.port) : null;
+    const byPicture = numType === 'image' || numType === 'mask';
+    const chipText = byPicture ? `painted by ${wiredFrom || 'a picture'}` : fromPicture ? (perPixel ? `painted by ${wiredFrom || 'a picture'}` : `average color of ${wiredFrom || 'a picture'}`) : `driven by ${wiredFrom || 'a node'}`;
+    const chipTip = byPicture ? 'Each pixel takes its value from the brightness of the picture under it: black = lowest, white = highest. Select the picture node.' : fromPicture ? (perPixel ? 'Each pixel takes the color of the picture under it. Select the picture node.' : 'This setting uses the average color of the whole picture. Select the picture node.') : 'Select the driving node';
     control = (
       <div className="rs-insp__wired">
         <Icon name="plug" size={13} />

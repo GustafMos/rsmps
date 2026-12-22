@@ -66,7 +66,7 @@ import {
   effectiveDuration,
 } from '../../engine/graph';
 import { patchLoop } from '../transport/clockFields';
-import { canConnect, paramBundle, type Registry } from '../../engine/define';
+import { canConnect, canConnectPort, paramBundle, type Registry } from '../../engine/define';
 import { abilitiesOf } from '../../engine/lib/project-abilities';
 import { addPickLayer } from '../../engine/lib/layer-setup';
 import { imageOutOf } from '../../engine/lib/facing-setup';
@@ -1222,7 +1222,7 @@ export class Editor {
     if (!ft || !tt) return null;
     const err = connectError(this.level, this.registry, from, to);
     if (!err) return null;
-    if (canConnect(ft, tt.type)) return { text: err };
+    if (canConnectPort(ft, tt.type, defOf(this.registry, this.level.nodes.find((n) => n.id === to.node)), to.port)) return { text: err };
     // a sound onto a number connects through a follower; when even that is refused (a loop) there is nothing to offer
     const refused = isSoundToNumber(this.level, this.registry, from, to) ? dropError(this.level, this.registry, from, to) : null;
     if (refused) return { text: refused };

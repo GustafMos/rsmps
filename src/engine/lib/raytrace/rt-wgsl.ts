@@ -265,12 +265,77 @@ fn partAxis(I: RtInst, k: u32) -> vec3<f32> {
 fn toLocal(I: RtInst, v: vec3<f32>) -> vec3<f32> { return vec3<f32>(dot(partAxis(I, 0u), v), dot(partAxis(I, 1u), v), dot(partAxis(I, 2u), v)); }
 fn fromLocal(I: RtInst, v: vec3<f32>) -> vec3<f32> { return partAxis(I, 0u) * v.x + partAxis(I, 1u) * v.y + partAxis(I, 2u) * v.z; }
 
+// ---- where a Physical material's pictures sit: the same rules as the normal picture (lib/gen-phys-maps.ts)
+/** The position a picture is placed by: a Physical material measures from the part's own origin, the others from the scene's middle. */
+fn mapPos(I: RtInst, m: RtMat, wp: vec3<f32>) -> vec3<f32> {
+  if (m.kind != RT_MAT_PHYSICAL) { return toLocal(I, wp - u.sunMir.yzw); }
+  var p = toLocal(I, wp - vec3<f32>(I.m0.w, I.m1.w, I.m2.w));
+  if ((u32(m.ph6.w + 0.5) & 1u) == 1u) {
+    p = p / max(vec3<f32>(length(vec3<f32>(I.w0.x, I.w1.x, I.w2.x)), length(vec3<f32>(I.w0.y, I.w1.y, I.w2.y)), length(vec3<f32>(I.w0.z, I.w1.z, I.w2.z))), vec3<f32>(1e-6));
+  }
+  return p;
+}
+/** Up to three projections: where to read, the weight, and the picture's right and up (part frame). uvs = the model's own layout instead. */
+struct PhFaces { a: vec2<f32>, b: vec2<f32>, c: vec2<f32>, w: vec3<f32>, U: mat3x3<f32>, V: mat3x3<f32>, uvs: bool }
+fn physFaces(I: RtInst, m: RtMat, uv: vec2<f32>, pl: vec3<f32>, nl: vec3<f32>) -> PhFaces {
+  let code = u32(m.ph6.w + 0.5);
+  let place = (code / 2u) % 4u;
+  let grain = code / 8u;
+  let cs = cos(m.ph6.z);
+  let sn = sin(m.ph6.z);
+  var F: PhFaces;
+  if (place == 1u && (I.flags & RT_INST_HAS_UV) != 0u) {
+    let q = 2.0 * uv - vec2<f32>(1.0);
+    let ab = vec2<f32>(q.x * cs - q.y * sn, -q.y * cs - q.x * sn);
+    F.a = matUV(m, vec2<f32>(ab.x, -ab.y));
+    F.w = vec3<f32>(1.0, 0.0, 0.0);
+    F.uvs = true;
+    return F;
+  }
+  let X = vec3<f32>(1.0, 0.0, 0.0);
+  let Y = vec3<f32>(0.0, 1.0, 0.0);
+  let Z = vec3<f32>(0.0, 0.0, 1.0);
+  var Ux = Z; var Vx = Y; var Uy = X; var Vy = -Z; var Uz = X; var Vz = Y;
+  if (grain == 1u) { Ux = Y; Vx = -Z; Uz = Y; Vz = -X; }
+  if (grain == 2u) { Uy = Z; Vy = -X; }
+  F.U = mat3x3<f32>(Ux * cs + Vx * sn, Uy * cs + Vy * sn, Uz * cs + Vz * sn);
+  F.V = mat3x3<f32>(Vx * cs - Ux * sn, Vy * cs - Uy * sn, Vz * cs - Uz * sn);
+  F.a = matUV(m, vec2<f32>(dot(pl, F.U[0]), -dot(pl, F.V[0])));
+  F.b = matUV(m, vec2<f32>(dot(pl, F.U[1]), -dot(pl, F.V[1])));
+  F.c = matUV(m, vec2<f32>(dot(pl, F.U[2]), -dot(pl, F.V[2])));
+  if (place == 2u) {
+    F.a = F.c;
+    F.U[0] = F.U[2];
+    F.V[0] = F.V[2];
+    F.w = vec3<f32>(1.0, 0.0, 0.0);
+    return F;
+  }
+  var w = pow(abs(nl) + vec3<f32>(1e-4), vec3<f32>(12.0));
+  w = w / (w.x + w.y + w.z);
+  w = select(w, vec3<f32>(0.0), w < vec3<f32>(0.004));
+  F.w = w / (w.x + w.y + w.z);
+  return F;
+}
+fn physAt(layer: u32, raw: bool, F: PhFaces) -> vec4<f32> {
+  var acc = vec4<f32>(0.0);
+  for (var i = 0u; i < 3u; i++) {
+    if (F.w[i] > 0.0) {
+      var uv = F.a;
+      if (i == 1u) { uv = F.b; }
+      if (i == 2u) { uv = F.c; }
+      acc += sampleMap(layer, uv, raw) * F.w[i];
+    }
+  }
+  return acc;
+}
+
 /**
  * One picture read at a surface, the way raster reads it (gen-material.ts tri_*): a mesh with UVs reads through its UVs, a Material
  * with triplanar and no UVs from the three axes, any other from the front. All three go through the Material's scale and offset.
  * pl / nl: position and (viewer-facing) normal in the part's frame.
  */
 fn mapAt(layer: u32, raw: bool, I: RtInst, m: RtMat, uv: vec2<f32>, pl: vec3<f32>, nl: vec3<f32>) -> vec4<f32> {
+  if (m.kind == RT_MAT_PHYSICAL) { return physAt(layer, raw, physFaces(I, m, uv, pl, nl)); }
   if ((I.flags & RT_INST_HAS_UV) != 0u) { return sampleMap(layer, matUV(m, vec2<f32>(2.0 * uv.x - 1.0, 2.0 * uv.y - 1.0)), raw); }
   if ((m.flags & RT_MATF_TRIPLANAR) != 0u) {
     let w = matTriW(nl);
@@ -378,7 +443,8 @@ fn hitAlpha(I: RtInst, m: RtMat, at: RtAttr, tr: RtTri, bu: f32, bv: f32, wp: ve
     let uv = at.c0.uv * w + at.c1.uv * bu + at.c2.uv * bv;
     let ngm = cross(tr.p1 - tr.p0, tr.p2 - tr.p0);
     let ng = I.m0.xyz * ngm.x + I.m1.xyz * ngm.y + I.m2.xyz * ngm.z;
-    a = a * mapAt(m.map, false, I, m, uv, toLocal(I, wp - u.sunMir.yzw), toLocal(I, ng / max(length(ng), 1e-12))).a;
+    if (m.kind == RT_MAT_PHYSICAL && (m.flags & RT_MATF_FILE_COLOR) != 0u) { a = a * sampleMap(m.map, uv, false).a; }
+    else { a = a * mapAt(m.map, false, I, m, uv, mapPos(I, m, wp), toLocal(I, ng / max(length(ng), 1e-12))).a; }
   }
   return a;
 }
@@ -430,19 +496,78 @@ fn rtSurface(h: Hit, o: vec3<f32>, d: vec3<f32>) -> Surf {
   if (dot(gW, d) > 0.0) { gW = -gW; }
   if (dot(nW, d) > 0.0) { nW = -nW; }
   // the part's own frame, as raster measures it for the pictures
-  let pl = toLocal(I, S.p - u.sunMir.yzw);
+  let pl = mapPos(I, m, S.p);
   let nl = toLocal(I, nW);
+  let phys = m.kind == RT_MAT_PHYSICAL;
+  var metal = m.params.y;
+  var kc = vec3<f32>(0.0);
+  var kb = vec3<f32>(0.0);
   if (m.map != RT_NO_MAP) {
-    let tc = mapAt(m.map, false, I, m, uv, pl, nl);
+    var tc: vec4<f32>;
+    if (phys && (m.flags & RT_MATF_FILE_COLOR) != 0u) { tc = sampleMap(m.map, uv, false); }
+    else { tc = mapAt(m.map, false, I, m, uv, pl, nl); }
     col = col * tc.rgb;
     alpha = alpha * tc.a;
   }
   var rough = clamp(m.params.x, 0.0, 1.0);
-  if (m.mapRough != RT_NO_MAP) { rough = clamp(m.params.x * lum(mapAt(m.mapRough, true, I, m, uv, pl, nl).rgb) * 2.0, 0.03, 1.0); }
+  var trans = m.ph1.w;
+  if (phys) {
+    if (m.packA != RT_NO_MAP) {
+      let ka = mapAt(m.packA, true, I, m, uv, pl, nl).rgb;
+      rough = ka.r;
+      metal = ka.g;
+      trans = ka.b;
+    }
+    if (m.packB != RT_NO_MAP) { kb = mapAt(m.packB, true, I, m, uv, pl, nl).rgb; }
+    if (m.packC != RT_NO_MAP) { kc = mapAt(m.packC, true, I, m, uv, pl, nl).rgb; }
+  }
+  if (m.mapRough != RT_NO_MAP) { rough = clamp(select(m.params.x, rough, phys) * lum(mapAt(m.mapRough, true, I, m, uv, pl, nl).rgb) * 2.0, 0.03, 1.0); }
   var emis = m.emission.rgb * m.emission.w;
   if (m.mapEmission != RT_NO_MAP) { emis = emis * mapAt(m.mapEmission, false, I, m, uv, pl, nl).rgb; }
+  // the mesh's tangent and bitangent, where it has UVs
+  var meshT = vec3<f32>(0.0);
+  var meshB = vec3<f32>(0.0);
+  if (phys && (I.flags & RT_INST_HAS_UV) != 0u) {
+    let e1 = tr.p1 - tr.p0;
+    let e2 = tr.p2 - tr.p0;
+    let E1 = vec3<f32>(dot(I.w0.xyz, e1), dot(I.w1.xyz, e1), dot(I.w2.xyz, e1));
+    let E2 = vec3<f32>(dot(I.w0.xyz, e2), dot(I.w1.xyz, e2), dot(I.w2.xyz, e2));
+    let du1 = at.c1.uv - at.c0.uv;
+    let du2 = at.c2.uv - at.c0.uv;
+    let r1 = cross(E2, nW);
+    let r2 = cross(nW, E1);
+    let sg = select(-1.0, 1.0, dot(cross(E1, E2), nW) > 0.0);
+    let tt = (r1 * du1.x + r2 * du2.x) * sg;
+    let bb = -(r1 * du1.y + r2 * du2.y) * sg;
+    if (dot(tt, tt) > 1e-20) { meshT = normalize(tt); }
+    if (dot(bb, bb) > 1e-20) { meshB = normalize(bb); }
+  }
+  // a Physical material's baked normal picture (lib/mat-bake.ts), laid on every face the way its other pictures are
+  if (phys && m.mapNormal != RT_NO_MAP && m.uv.w != 0.0) {
+    let F = physFaces(I, m, uv, pl, nl);
+    var z = 0.0;
+    var side = vec3<f32>(0.0);
+    for (var i = 0u; i < 3u; i++) {
+      if (F.w[i] > 0.0) {
+        var at_ = F.a;
+        if (i == 1u) { at_ = F.b; }
+        if (i == 2u) { at_ = F.c; }
+        let tm = sampleMap(m.mapNormal, at_, true).rgb * 2.0 - vec3<f32>(1.0);
+        var U = fromLocal(I, F.U[i]);
+        var V = fromLocal(I, F.V[i]);
+        if (F.uvs) {
+          U = meshT * cos(m.ph6.z) + meshB * sin(m.ph6.z);
+          V = meshB * cos(m.ph6.z) - meshT * sin(m.ph6.z);
+        }
+        side += (U * tm.x + V * tm.y) * F.w[i];
+        z += tm.z * F.w[i];
+      }
+    }
+    let nn = safeUnit(nW * z + side * m.uv.w, nW);
+    if (dot(nn, d) < 0.0) { nW = nn; }
+  }
   // normal map (raster's: OpenGL, green up); a result that faces away from the viewer or is not a number keeps the plain normal
-  if (m.mapNormal != RT_NO_MAP && m.uv.w != 0.0) {
+  if (!phys && m.mapNormal != RT_NO_MAP && m.uv.w != 0.0) {
     var nn = nW;
     if ((I.flags & RT_INST_HAS_UV) != 0u) {
       let tm = sampleMap(m.mapNormal, matUV(m, vec2<f32>(2.0 * uv.x - 1.0, 2.0 * uv.y - 1.0)), true).rgb * 2.0 - vec3<f32>(1.0);
@@ -478,20 +603,16 @@ fn rtSurface(h: Hit, o: vec3<f32>, d: vec3<f32>) -> Surf {
     nn = safeUnit(nn, nW);
     if (dot(nn, d) < 0.0) { nW = nn; }
   }
-  if (m.kind == RT_MAT_PHYSICAL) {
-    S.ph = phUnpack(col, m.params.y, rough, m.ph0, m.ph1, m.ph2, m.ph3, m.ph4, m.ph5, m.ph6);
-    // the tangent the normal picture takes: the mesh's own where it has UVs, else the part's X axis (laid into the surface by phFrame)
-    var T = partAxis(I, 0u);
-    if ((I.flags & RT_INST_HAS_UV) != 0u) {
-      let e1 = tr.p1 - tr.p0;
-      let e2 = tr.p2 - tr.p0;
-      let E1 = vec3<f32>(dot(I.w0.xyz, e1), dot(I.w1.xyz, e1), dot(I.w2.xyz, e1));
-      let E2 = vec3<f32>(dot(I.w0.xyz, e2), dot(I.w1.xyz, e2), dot(I.w2.xyz, e2));
-      let du1 = at.c1.uv - at.c0.uv;
-      let du2 = at.c2.uv - at.c0.uv;
-      let tt = (cross(E2, nW) * du1.x + cross(nW, E1) * du2.x) * select(-1.0, 1.0, dot(cross(E1, E2), nW) > 0.0);
-      if (dot(tt, tt) > 1e-20) { T = normalize(tt); }
-    }
+  if (phys) {
+    S.ph = phUnpack(col, metal, rough, m.ph0, m.ph1, m.ph2, m.ph3, m.ph4, m.ph5, m.ph6);
+    S.ph.trans = trans;
+    if (m.packB != RT_NO_MAP) { S.ph.coat = kb.r; S.ph.coatRough = kb.g; S.ph.sss = kb.b; }
+    if (m.packC != RT_NO_MAP) { S.ph.sheen = kc.r; S.ph.aniso = kc.g; S.ph.spec = kc.b; }
+    // the tangent the normal picture takes: the mesh's own where it has UVs, else the axis the grain runs along
+    let code = u32(m.ph6.w + 0.5);
+    let anyMap = (m.map != RT_NO_MAP && (m.flags & RT_MATF_FILE_COLOR) == 0u) || m.mapNormal != RT_NO_MAP || m.mapRough != RT_NO_MAP || m.mapEmission != RT_NO_MAP || m.packA != RT_NO_MAP || m.packB != RT_NO_MAP || m.packC != RT_NO_MAP;
+    var T = partAxis(I, select(0u, code / 8u, anyMap));
+    if ((I.flags & RT_INST_HAS_UV) != 0u && (!anyMap || (code / 2u) % 4u == 1u) && dot(meshT, meshT) > 0.5) { T = meshT; }
     S.tan = T;
   }
   S.n = nW;
@@ -500,7 +621,7 @@ fn rtSurface(h: Hit, o: vec3<f32>, d: vec3<f32>) -> Surf {
   S.alpha = alpha;
   S.emis = emis;
   S.rough = rough;
-  S.metal = clamp(m.params.y, 0.0, 1.0);
+  S.metal = clamp(metal, 0.0, 1.0);
   S.f0 = mix(vec3<f32>(0.04 * (0.25 + m.params.z)), col, S.metal);
   S.kind = m.kind;
   S.flags = I.flags;

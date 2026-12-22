@@ -542,6 +542,14 @@ export interface MaterialPhys {
   /** Thin film thickness in nanometres, 0 = none. */
   filmThickness: number;
   filmIor: number;
+  /** The number settings a picture is wired into (their numbers above are replaced per pixel). */
+  wired?: string[];
+  /** Where the pictures sit on the surface. Absent: Scene size, Box, grain X, not turned. */
+  mapFrame?: 'scene' | 'object';
+  mapPlace?: 'box' | 'uv' | 'front';
+  mapGrain?: 'x' | 'y' | 'z';
+  /** Degrees. */
+  mapTurn?: number;
 }
 
 export interface MaterialValue {
@@ -566,7 +574,8 @@ export interface MaterialValue {
   skyTop: [number, number, number];
   skyHorizon: [number, number, number];
   skyBottom: [number, number, number];
-  maps: { colorMap: ImageValue | null; normalMap: ImageValue | null; roughnessMap: ImageValue | null; emissionMap: ImageValue | null; matcap: ImageValue | null; environment: ImageValue | null; background: ImageValue | null };
+  /** `packA/B/C`: the Physical material's painted number settings (lib/mat-bake.ts); only present where something is wired. */
+  maps: { colorMap: ImageValue | null; normalMap: ImageValue | null; roughnessMap: ImageValue | null; emissionMap: ImageValue | null; matcap: ImageValue | null; environment: ImageValue | null; background: ImageValue | null; packA?: ImageValue | null; packB?: ImageValue | null; packC?: ImageValue | null };
 }
 
 /** Straight (non-premultiplied) sRGB colour, 0..1. */
@@ -1078,8 +1087,8 @@ interface ParamBase {
   visibleIf?: (params: Record<string, unknown>) => boolean;
   /** Hide the control while this input has a wire (a setting that stands in for what the wire would bring, e.g. the Cloth's "Shape underneath"). Presentation only. */
   hideWhenWired?: string;
-  /** Show the control only while this input has a wire (a setting that only matters once the wire is there, e.g. Simulate Points' Grip). Presentation only. */
-  showWhenWired?: string;
+  /** Show the control only while this input has a wire (a setting that only matters once the wire is there, e.g. Simulate Points' Grip); several = any of them. Presentation only. */
+  showWhenWired?: string | readonly string[];
   hint?: string;
   /**
    * The value for a node that has NO value stored for this param, where that must differ from `default`. A new node gets every
@@ -1104,6 +1113,11 @@ export interface NumberParam extends ParamBase {
   max?: number;
   step?: number;
   unit?: ParamUnit;
+  /**
+   * A picture or mask may be wired into this setting: the node reads it pixel by pixel from `ctx.numberMaps[key]`, brightness 0..1
+   * running from `min` to `softMax` (or `max`). `ctx.params[key]` stays the node's own value; the node decides what to do with the picture.
+   */
+  perPixel?: true;
   /** Round to an integer. */
   integer?: boolean;
   /**
@@ -1443,6 +1457,8 @@ export interface NodeGpu {
    * `releaseScratchTexture` right after the pass that reads it.
    */
   stack(images: readonly { texture: GPUTexture }[], width: number, height: number, fit?: 'stretch' | 'fit' | 'fill'): GPUTexture;
+  /** A copy of a picture with a full mip chain, kept and recycled like any picture. */
+  mipped(image: ImageValue): ImageValue;
   releaseScratchTexture(texture: GPUTexture): void;
   /** Cached default view of a texture (never call `texture.createView()` per frame). */
   view(texture: GPUTexture): GPUTextureView;
@@ -1694,6 +1710,8 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
    * Keys without a wire are absent. Use `colorSources(ctx, keys)` from `lib/color-source.ts` instead of reading this directly.
    */
   readonly colorMaps: Record<string, ImageValue>;
+  /** The pictures wired into number settings declared `perPixel` (`NumberParam.perPixel`). Keys without a wire are absent. */
+  readonly numberMaps?: Record<string, ImageValue>;
   readonly gpu: NodeGpu;
   readonly time: TimeInfo;
   /** The project's work mode (`ProjectSettings.workMode`): 'live' for stream / show / VJ, 'render' for making a file, undefined when not set. */

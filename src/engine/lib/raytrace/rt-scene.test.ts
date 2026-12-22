@@ -221,7 +221,8 @@ describe('rt-scene', () => {
     expect(rtUnsupported([part({ ...m, triangleCount: 2_000_001 }, matrix(1, 1, 0, 0, 0))], {}, null)).toMatch(/triangles/);
     // the normal, roughness and emission pictures count too
     const maps = (k: string) => part(m, matrix(1, 1, 0, 0, 0), { material: { model: 'lambert', maps: { [k]: { texture: {} } } } as never });
-    const extra = [...Array.from({ length: 6 }, () => maps('normalMap')), ...Array.from({ length: 6 }, () => maps('roughnessMap')), ...Array.from({ length: 5 }, () => maps('emissionMap'))];
+    const third = () => ({ length: Math.floor(RT_MAX_TEXTURE_LAYERS / 3) + 1 });
+    const extra = [...Array.from(third(), () => maps('normalMap')), ...Array.from(third(), () => maps('roughnessMap')), ...Array.from(third(), () => maps('emissionMap'))];
     expect(rtUnsupported(extra, {}, null)).toMatch(/too many pictures/);
     const pics = Array.from({ length: RT_MAX_TEXTURE_LAYERS + 1 }, () => part(m, matrix(1, 1, 0, 0, 0), { material: { model: 'lambert', maps: { colorMap: { texture: {} } } } as never }));
     expect(rtUnsupported(pics, {}, null)).toMatch(/too many pictures/);

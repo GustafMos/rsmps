@@ -887,8 +887,20 @@ const FS_PHYSICAL = /* wgsl */ `
 fn phSceneRad(d: vec3f, omega: f32) -> vec3f {
   if (sk.q.x < 0.5) { return phMatRad(d, omega); }
   let size = vec2f(textureDimensions(skyTex));
-  let lod = clamp(0.5 * log2(omega * size.x * size.y / (4.0 * PI)) + 1.2, 0.0, sk.p.w);
-  return skyAt(d, lod);
+  // (0.2, not more: with few directions a wider blur washes the reflection out; a narrower one leaves dots)
+  let lod = clamp(0.5 * log2(omega * size.x * size.y / (4.0 * PI)) + 0.2, 0.0, sk.p.w);
+  var c = skyAt(d, lod);
+  // straight down every column of the panorama meets in one point, which shows as a pinwheel of dots: there, average round the pole
+  let pole = smoothstep(0.75, 0.97, -d.y);
+  if (pole > 0.0) {
+    var round = c;
+    for (var k = 1; k < 8; k++) {
+      let a = f32(k) * (TAU / 8.0);
+      round += skyAt(vec3f(d.x * cos(a) - d.z * sin(a), d.y, d.x * sin(a) + d.z * cos(a)), lod);
+    }
+    c = mix(c, round / 8.0, pole);
+  }
+  return c;
 }
 fn phSceneIrr(n: vec3f) -> vec3f {
   if (sk.q.x < 0.5) { return phMatIrr(n); }
@@ -952,7 +964,18 @@ var<private> gThRough: f32;
 struct PhPixel { lin: vec3f, alpha: f32 }
 fn physPixel(i: VOut, front: bool) -> PhPixel {
   __PROLOGUE__
-  let S = phSurf(base.rgb, n, pl, nl, t0);
+  // pictures are placed on the PART: measured from its own origin (not the scene's middle), in scene units or in the object's own
+  let c0 = ins.model[0].xyz; let c1 = ins.model[1].xyz; let c2 = ins.model[2].xyz;
+  let size = max(vec3f(length(c0), length(c1), length(c2)), vec3f(1e-6));
+  let a0 = c0 / size.x; let a1 = c1 / size.y; let a2 = c2 / size.z;
+  var k = vec3f(1.0);
+  if ((u32(u.ph6.w + 0.5) & 1u) == 1u) { k = 1.0 / size; }
+  let rel = i.wpos - ins.model[3].xyz;
+  let plP = vec3f(dot(a0, rel), dot(a1, rel), dot(a2, rel)) * k;
+  let nlP = vec3f(dot(a0, n), dot(a1, n), dot(a2, n));
+  u.t0 = a0; u.t1 = a1; u.t2 = a2;
+  __GRADS__
+  let S = phSurf(base.rgb, n, plP, nlP, a0);
   let v = phView(S.F, V);
   let sunVis = shadowVis(i.wpos, S.F.n, normalize(fr.light.xyz), i.clip.xy);
   // the sun as strong as the raytraced picture has it
@@ -999,7 +1022,7 @@ function materialDrawWgsl(m: MaterialValue, sky: boolean, through: boolean): str
     // the prologue (colour, normal, object frame, maps, `matSetup`) is the one of the other materials
     const from = FS_MATERIAL.indexOf('  let ins = insts[i.inst];');
     const to = FS_MATERIAL.indexOf('  let s = matShade(');
-    return SHADER + materialRasterWgsl(m, 2, true) + FS_PHYSICAL.replace('__PROLOGUE__', () => FS_MATERIAL.slice(from, to).trim()) + (through ? BEHIND_WGSL + FS_PHYSICAL_GLASS : '');
+    return SHADER + materialRasterWgsl(m, 2, true) + FS_PHYSICAL.replace('__PROLOGUE__', () => FS_MATERIAL.slice(from, to).trim()).replace('__GRADS__', () => (['colorMap', 'normalMap', 'roughnessMap', 'emissionMap', 'packA', 'packB', 'packC'] as const).some((k) => m.maps[k]) ? 'gPlDx = vec3f(dot(a0, dpx), dot(a1, dpx), dot(a2, dpx)) * k;\n  gPlDy = vec3f(dot(a0, dpy), dot(a1, dpy), dot(a2, dpy)) * k;\n  gUvDx = du1; gUvDy = du2;' : '') + (through ? BEHIND_WGSL + FS_PHYSICAL_GLASS : '');
   }
   return SHADER + (sky ? skyMaterialWgsl(materialRasterWgsl(m, 2, true, through)) : materialRasterWgsl(m, 2, true, through)) + (through ? FS_GLASS : FS_MATERIAL);
 }

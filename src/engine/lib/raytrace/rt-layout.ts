@@ -27,9 +27,9 @@ export const RT_TILE_MIN = 64;
 export const RT_TILE_MAX = 1024;
 export const RT_TILE_SLOW_MS = 30;
 export const RT_TILE_FAST_MS = 8;
-/** Colour pictures: one 1024 px texture array, at most 16 layers (more = "too many pictures", raster). */
+/** Pictures: one 1024 px texture array with only the layers in use, at most 48 (more = "too many pictures", raster). */
 export const RT_TEXTURE_SIZE = 1024;
-export const RT_MAX_TEXTURE_LAYERS = 16;
+export const RT_MAX_TEXTURE_LAYERS = 48;
 /** Glass surfaces one path may cross (they do not use up a bounce; the path stops after this many). */
 export const RT_MAX_GLASS = 8;
 /** Most storage buffers the tracer binds (nodes, tris, attrs, insts, mats, accum, cover, lights). Step 3 may add textures only. */
@@ -53,7 +53,7 @@ export const RT_NODE_BYTES = 32;
 export const RT_TRI_BYTES = 48;
 export const RT_ATTR_BYTES = 48;
 export const RT_INST_BYTES = 128;
-export const RT_MAT_BYTES = 240;
+export const RT_MAT_BYTES = 256;
 /** accum: one record per pixel, row-major, row 0 = top: rgb sum (f32 x3), brightness-squared sum (f32). */
 export const RT_ACCUM_BYTES = 16;
 /** cover: one f32 per pixel, row-major: how many passes ended the first segment on a surface (or on the Sky when Sky behind is on). */
@@ -97,7 +97,7 @@ export const RT_INST = {
   tint: 112, // vec4 f32: rgb multiplier, a = opacity
 } as const;
 
-/** mats (240 B). The part from `phys` on is read for RT_MAT_PHYSICAL only. */
+/** mats (256 B). The part from `phys` on is read for RT_MAT_PHYSICAL only. */
 export const RT_MAT = {
   color: 0, // vec4 f32: base rgb (linear), a = opacity
   emission: 16, // vec4 f32: rgb colour, w = strength; emits rgb * w
@@ -114,6 +114,10 @@ export const RT_MAT = {
   spare0: 120,
   spare1: 124,
   phys: 128, // 7 x vec4 f32: the first seven of lib/gen-physical.ts physVectors (ph0..ph6)
+  packA: 240, // u32: layers of the Physical material's painted settings (lib/mat-bake.ts, read raw), RT_NO_MAP = none
+  packB: 244,
+  packC: 248,
+  spare2: 252,
 } as const;
 
 // ---------------------------------------------------------------- flag bits
@@ -143,6 +147,7 @@ export const RT_MATF_TRIPLANAR = 1; // colour map without UVs: project from the 
 export const RT_MATF_DOUBLE_SIDED = 2;
 export const RT_MATF_PLANAR = 4; // no UVs and the Material is not triplanar: project from the front
 export const RT_MATF_ABSORB = 8; // glass whose colour deepens with thickness: second.rgb = absorption per scene unit
+export const RT_MATF_FILE_COLOR = 16; // Physical: the colour picture is the model file's own (its UVs), not placed by the Material
 
 // ---------------------------------------------------------------- types
 /** One mesh's slice of the shared buffers (element numbers; bytes = number * the record size). */
@@ -329,6 +334,7 @@ struct RtMat {
   uv: vec4<f32>, second: vec4<f32>, rim: vec4<f32>,
   mapRough: u32, mapEmission: u32, spare0: u32, spare1: u32,
   ph0: vec4<f32>, ph1: vec4<f32>, ph2: vec4<f32>, ph3: vec4<f32>, ph4: vec4<f32>, ph5: vec4<f32>, ph6: vec4<f32>,
+  packA: u32, packB: u32, packC: u32, spare2: u32,
 }
 `;
 
@@ -368,6 +374,7 @@ const RT_MATF_TRIPLANAR: u32 = ${RT_MATF_TRIPLANAR}u;
 const RT_MATF_DOUBLE_SIDED: u32 = ${RT_MATF_DOUBLE_SIDED}u;
 const RT_MATF_PLANAR: u32 = ${RT_MATF_PLANAR}u;
 const RT_MATF_ABSORB: u32 = ${RT_MATF_ABSORB}u;
+const RT_MATF_FILE_COLOR: u32 = ${RT_MATF_FILE_COLOR}u;
 `;
 
 /** WGSL twin of rtUnpackNormal / rtUnpackColor. */

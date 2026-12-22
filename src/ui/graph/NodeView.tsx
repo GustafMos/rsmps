@@ -621,7 +621,7 @@ function ParamRowView({ row, node, isWired }: { row: ParamRow; node: NodeInstanc
   }
   return (
     <div className="rs-row rs-row--param" data-param-key={row.key} style={{ top: row.y, height: ROW_H }}>
-      {row.socket && <Socket node={node.id} port={row.key} type={row.socket} dir="in" wired={isWired} title={row.socket === 'color' ? colorSocketHint(p.type === 'color' && !!p.perPixel) : undefined} />}
+      {row.socket && <Socket node={node.id} port={row.key} type={row.socket} dir="in" wired={isWired} pix={p.type === 'number' && !!p.perPixel} title={row.socket === 'color' ? colorSocketHint(p.type === 'color' && !!p.perPixel) : p.type === 'number' && p.perPixel ? 'A number, or a picture read pixel by pixel' : undefined} />}
       {control}
     </div>
   );

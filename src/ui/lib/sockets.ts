@@ -1,4 +1,4 @@
-import { canConnect, paramSocketPorts } from '../../engine/define';
+import { canConnect, canConnectPort, paramSocketPorts } from '../../engine/define';
 import type { AnyNodeDef, AssetInfo, InputSchema, OutputSchema, ParamSchema, SocketType } from '../../engine/types';
 
 type AssetKind = AssetInfo['kind'];
@@ -17,7 +17,7 @@ export function inputsAccepting(def: AnyNodeDef, src: SocketType): string[] {
   const looseParams: string[] = [];
   for (const s of paramSocketPorts(def)) {
     if (s.type === src) exactParams.push(s.port);
-    else if (canConnect(src, s.type)) looseParams.push(s.port);
+    else if (canConnectPort(src, s.type, def, s.port)) looseParams.push(s.port);
   }
   return [...exact, ...loose, ...exactParams, ...looseParams];
 }

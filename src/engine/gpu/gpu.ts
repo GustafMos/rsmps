@@ -615,15 +615,17 @@ export class Gpu {
 
   /* ---------------------------- texture lifetime ------------------------ */
 
-  acquire(width: number, height: number, format: Format = 'rgba8unorm'): GPUTexture {
+  acquire(width: number, height: number, format: Format = 'rgba8unorm', mips = 1): GPUTexture {
     const w = Math.max(1, Math.round(width));
     const h = Math.max(1, Math.round(height));
-    const key = `${w}x${h}:${format}`;
+    const key = `${w}x${h}:${format}${mips > 1 ? ':mip' : ''}`;
+    const bytes = Math.ceil(textureBytes(w, h, format) * (mips > 1 ? 4 / 3 : 1));
     let tex = this.pool.get(key)?.pop();
     if (!tex) {
       tex = this.device.createTexture({
         size: [w, h],
         format,
+        mipLevelCount: mips,
         usage:
           GPUTextureUsage.RENDER_ATTACHMENT |
           GPUTextureUsage.TEXTURE_BINDING |
@@ -632,14 +634,14 @@ export class Gpu {
           GPUTextureUsage.STORAGE_BINDING,
       });
       this.counters.texturesCreated++;
-      this.track(tex, 'pooled-texture', textureBytes(w, h, format));
+      this.track(tex, 'pooled-texture', bytes);
       this.pooled.add(tex);
     }
     this.keyUse.set(key, this.useTick);
     const scope = this.fresh[this.fresh.length - 1];
     if (!scope.set.has(tex)) {
       scope.set.add(tex);
-      scope.bytes += textureBytes(w, h, format);
+      scope.bytes += bytes;
     }
     if (this.fresh.length === 1 && scope.set.size === ROOT_SCOPE_WARN && !this.warnedRoot && import.meta.env?.DEV) {
       this.warnedRoot = true;
@@ -791,7 +793,7 @@ export class Gpu {
     // A texture that trim() already destroyed can still be named by an open scope: never put it back into the pool
     // (it would be handed out again and every pass using it would be silently dropped).
     if (!this.pooled.has(tex)) return;
-    const key = `${tex.width}x${tex.height}:${tex.format}`;
+    const key = `${tex.width}x${tex.height}:${tex.format}${tex.mipLevelCount > 1 ? ':mip' : ''}`;
     const list = this.pool.get(key) ?? [];
     if (!list.includes(tex)) list.push(tex);
     this.pool.set(key, list);
@@ -1485,7 +1487,29 @@ ${VERTEX}`;
     return tex;
   }
 
-  private blitInto(image: { texture: GPUTexture }, targetView: GPUTextureView, format: GPUTextureFormat, nearest: boolean, into?: GPUCommandEncoder, rect?: { x: number; y: number; w: number; h: number }, dither = false): void {
+  /**
+   * A copy of a picture with a full mip chain (each level the average of 2 x 2 of the one above), for readers that filter by footprint
+   * (the Physical material's maps). A pooled texture like any other picture: the scope or its owner gives it back.
+   */
+  mipped(image: ImageValue): ImageValue {
+    const { width, height } = image;
+    const format = image.texture.format as Format;
+    const mips = Math.floor(Math.log2(Math.max(width, height))) + 1;
+    const texture = this.acquire(width, height, format, mips);
+    this.flush(); // the source may still wait in the frame's batch
+    const encoder = this.device.createCommandEncoder({ label: 'mips' });
+    let from: { texture: GPUTexture; view?: GPUTextureView } = { texture: image.texture };
+    for (let level = 0; level < mips; level++) {
+      const view = texture.createView({ baseMipLevel: level, mipLevelCount: 1 });
+      this.blitInto(from, view, format, false, encoder);
+      from = { texture, view };
+    }
+    this.device.queue.submit([encoder.finish()]);
+    this.counters.submits++;
+    return { ...image, texture, width: texture.width, height: texture.height };
+  }
+
+  private blitInto(image: { texture: GPUTexture; view?: GPUTextureView }, targetView: GPUTextureView, format: GPUTextureFormat, nearest: boolean, into?: GPUCommandEncoder, rect?: { x: number; y: number; w: number; h: number }, dither = false): void {
     const key = `${format}:${nearest}${dither ? ':dither' : ''}`;
     let entry = this.blitPipelines.get(key);
     if (!entry) {
@@ -1507,7 +1531,7 @@ ${VERTEX}`,
       this.blitPipelines.set(key, entry);
     }
     const bgKey = `blit|${key}|${this.texId(image.texture)}`;
-    let bindGroup = this.bindGroups.get(bgKey);
+    let bindGroup = image.view ? undefined : this.bindGroups.get(bgKey); // one level as a source is not worth caching
     if (bindGroup) this.counters.bindGroupHits++;
     else {
       this.counters.bindGroupMisses++;
@@ -1515,11 +1539,11 @@ ${VERTEX}`,
         layout: entry.layout,
         entries: [
           { binding: 0, resource: nearest ? this.nearest : this.linear },
-          { binding: 1, resource: this.view(image.texture) },
+          { binding: 1, resource: image.view ?? this.view(image.texture) },
         ],
       });
       this.counters.bindGroupsCreated++;
-      this.cacheBindGroup(bgKey, bindGroup, [image.texture]);
+      if (!image.view) this.cacheBindGroup(bgKey, bindGroup, [image.texture]);
     }
     const encoder = into ?? this.device.createCommandEncoder();
     const rp = encoder.beginRenderPass({
@@ -1584,6 +1608,7 @@ ${VERTEX}`,
       releaseScratch: live((b) => this.releaseScratch(b)),
       scratchTexture: live((d) => this.scratchTexture(d)),
       stack: live((images, w, h, fit) => this.stack(images, w, h, fit)),
+      mipped: live((img) => this.mipped(img)),
       releaseScratchTexture: live((t) => this.releaseScratchTexture(t)),
       view: live((t) => this.view(t)),
       computePipeline: live((l, c, e) => this.computePipeline(l, c, e)),

@@ -17,6 +17,11 @@ export const PHYS_DEFAULTS: MaterialPhys = {
   filmThickness: 0, filmIor: 1.33,
 };
 
+/** The placement of the pictures as one number: frame + 2 x place + 8 x grain. */
+export function physPlaceCode(p: MaterialPhys): number {
+  return (p.mapFrame === 'object' ? 1 : 0) + 2 * Math.max(0, ['box', 'uv', 'front'].indexOf(p.mapPlace ?? 'box')) + 8 * Math.max(0, ['x', 'y', 'z'].indexOf(p.mapGrain ?? 'x'));
+}
+
 const clamp = (v: number, lo: number, hi: number): number => (v > lo ? (v < hi ? v : hi) : lo);
 export const physLinear = (c: number): number => {
   const x = clamp(c, 0, 1);
@@ -43,15 +48,16 @@ export function physVectors(p: MaterialPhys): number[] {
     ...lin3(p.sheenTint), clamp(p.sheen, 0, 1),
     // the radius is a length per channel, not a colour: used as it is
     clamp(p.subsurfaceRadius[0], 0, 1), clamp(p.subsurfaceRadius[1], 0, 1), clamp(p.subsurfaceRadius[2], 0, 1), clamp(p.subsurface, 0, 1),
-    clamp(p.sheenRoughness, 0.1, 1), clamp(p.subsurfaceScale, 0, 2), 0, 0,
+    clamp(p.sheenRoughness, 0.1, 1), clamp(p.subsurfaceScale, 0, 2), ((p.mapTurn ?? 0) * Math.PI) / 180, physPlaceCode(p),
     ...physSigma(p), 0,
   ];
 }
 export const PHYS_VEC4 = 8;
 
-/** Which lobes a material has: the structure of its shader (numbers are uniforms). */
+/** Which lobes a material has: the structure of its shader (numbers are uniforms). A setting painted by a picture has its lobe. */
 export function physLobes(p: MaterialPhys): string {
-  return `${p.anisotropy > 0 ? 'a' : ''}${p.coat > 0 ? 'c' : ''}${p.sheen > 0 ? 's' : ''}${p.filmThickness > 0 ? 'f' : ''}${p.transmission > 0 ? 't' : ''}${p.subsurface > 0 ? 'u' : ''}`;
+  const on = (k: 'anisotropy' | 'coat' | 'sheen' | 'transmission' | 'subsurface') => p[k] > 0 || !!p.wired?.includes(k);
+  return `${on('anisotropy') ? 'a' : ''}${on('coat') ? 'c' : ''}${on('sheen') ? 's' : ''}${p.filmThickness > 0 ? 'f' : ''}${on('transmission') ? 't' : ''}${on('subsurface') ? 'u' : ''}`;
 }
 
 /** Which optional lobes the text is built with (all, unless a shader knows its material has fewer). */
@@ -59,6 +65,8 @@ export interface PhysHas {
   coat: boolean;
   sheen: boolean;
   film: boolean;
+  /** An anisotropic highlight takes more samples of the surroundings (normal picture). */
+  aniso: boolean;
 }
 
 /**
@@ -106,7 +114,7 @@ const tableWgsl = (): string => {
 };
 
 /** The shared text. Needs `PI` and `TAU`. */
-export function physWgsl(has: PhysHas = { coat: true, sheen: true, film: true }): string {
+export function physWgsl(has: PhysHas = { coat: true, sheen: true, film: true, aniso: true }): string {
   return /* wgsl */ `
 struct Phys {
   base: vec3<f32>, metal: f32,
@@ -123,6 +131,8 @@ struct PhSmp { l: vec3<f32>, sharp: bool }
 const PH_COAT: bool = ${has.coat};
 const PH_SHEEN: bool = ${has.sheen};
 const PH_FILM: bool = ${has.film};
+/** Directions of the surroundings per pixel (normal picture): a phone cannot take many, the mip blur covers the gaps. */
+const PH_SAMPLES: i32 = ${has.aniso ? 32 : 16};
 /** A lobe this smooth or smoother is not asked for the light of a disc or a sky table in the raytracer: its own rays find them. */
 const PH_SHARP: f32 = 0.1;
 ${tableWgsl()}
@@ -400,7 +410,7 @@ fn phThrough(P: Phys, v: vec3f, sigma: vec3f) -> vec3f {
  */
 export function physEnvWgsl(name: string, rad: string, irr: string): string {
   return /* wgsl */ `
-/** The surroundings, by sampling the same lobes the raytracer samples (a fixed set of 64 directions, so no noise and no flicker). */
+/** The surroundings, by sampling the same lobes the raytracer samples (a fixed set of PH_SAMPLES directions, so no noise and no flicker). */
 fn ${name}(P: Phys, F: PhF, v: vec3f) -> vec3f {
   let nov = max(v.z, 1e-3);
   let a = phAlpha(P.rough, P.aniso);
@@ -408,8 +418,8 @@ fn ${name}(P: Phys, F: PhF, v: vec3f) -> vec3f {
   var acc = vec3f(0.0);
   var accD = vec3f(0.0);
   var accW = 0.0;
-  for (var i = 0; i < 64; i = i + 1) {
-    let h = phVndf(v, a, (f32(i) + 0.5) / 64.0, fract(f32(i) * 0.6180339887 + 0.5));
+  for (var i = 0; i < PH_SAMPLES; i = i + 1) {
+    let h = phVndf(v, a, (f32(i) + 0.5) / f32(PH_SAMPLES), fract(f32(i) * 0.6180339887 + 0.5));
     let vh = max(dot(v, h), 0.0);
     let l = 2.0 * vh * h - v;
     if (!(l.z > 0.0)) { continue; }
@@ -418,14 +428,14 @@ fn ${name}(P: Phys, F: PhF, v: vec3f) -> vec3f {
     var f = fd;
     if (P.metal > 0.0) { f = mix(fd, phFm(P, vh), P.metal); }
     let pdf = phD(h, a) / ((1.0 + lv) * 4.0 * nov);
-    acc = acc + ${rad}(phWorld(F, l), 1.0 / (64.0 * pdf)) * f * w;
+    acc = acc + ${rad}(phWorld(F, l), 1.0 / (f32(PH_SAMPLES) * pdf)) * f * w;
     accD = accD + fd * w;
     accW = accW + w;
   }
   // multiple scattering put back with the albedo of these very samples, so a white surface in white light stays white
-  let ess = max(accW / 64.0, 0.05);
-  let spec = acc / 64.0 * (vec3f(1.0) + phF0mix(P) * (1.0 / ess - 1.0));
-  let eD = min(accD / 64.0 * (vec3f(1.0) + phF0d(P) * (1.0 / ess - 1.0)), vec3f(1.0));
+  let ess = max(accW / f32(PH_SAMPLES), 0.05);
+  let spec = acc / f32(PH_SAMPLES) * (vec3f(1.0) + phF0mix(P) * (1.0 / ess - 1.0));
+  let eD = min(accD / f32(PH_SAMPLES) * (vec3f(1.0) + phF0d(P) * (1.0 / ess - 1.0)), vec3f(1.0));
   var coat = vec3f(0.0);
   if (PH_COAT && P.coat > 0.0) {
     let ac = phAlpha(P.coatRough, 0.0);
