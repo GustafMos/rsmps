@@ -311,6 +311,10 @@ export const ROWS: Row[] = [
 
 /** Nodes that animate or read the clock but cannot or need not auto-loop here. */
 export const OUT_OF_SCOPE: Record<string, string> = {
+  'snow-3d': 'flakes fall in open time, so the loop point shows a jump (a known limit); the same second gives the same picture: nodes/elements/snow-3d.test.ts',
+  spirit: 'a one-off event that starts at Start and leaves: it does not repeat by itself; the same second gives the same picture: nodes/elements/spirit.test.ts',
+  drips: 'drops and stains add up from Start on, so a loop starts clean again (like a simulation); the same second gives the same picture: nodes/generate/drips.test.ts',
+  footprints: 'prints add up as the feet walk, so a loop starts clean again (like a simulation); the same second gives the same picture: nodes/generate/footprints.test.ts',
   'hold-frame': 'it shows an earlier frame of its input while Hold is above 0.5 (found by walking back over the wrapped loop), and adds no motion of its own: nodes/time/hold-frame.test.ts checks freezing and scrubbing',
   'jitter-points': 'its output is a Points wire, not a picture; Every frame shakes each point around a circle between two fixed random offsets, whole turns per loop, so frame 0 equals the loop end: nodes/points/jitter-points.test.ts checks it',
   'keyframes-curve': 'its output is a Curve wire, not a picture; with At the end on the last curve blends back to the first across the loop end, so frame 0 equals the loop end: nodes/math/keyframes-curve.test.ts checks it',
