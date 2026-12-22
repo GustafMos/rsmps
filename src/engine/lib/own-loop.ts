@@ -54,4 +54,4 @@ export function cleanLoopParams(params: Record<string, unknown>): void {
 }
 
 /** Sockets the Loop Group puts on its own loop: everything but sound and MIDI (those follow the transport). */
-export const LOOP_TYPES: readonly SocketType[] = ['number', 'image', 'mask', 'palette', 'color', 'vector', 'motion', 'regions', 'camera', 'material', 'sdf', 'water', 'blast', 'body', 'face', 'model', 'terrain', 'track', 'blocks', 'crowd', 'ragdoll', 'path', 'sky', 'animal', 'letters', 'points'];
+export const LOOP_TYPES: readonly SocketType[] = ['number', 'image', 'mask', 'palette', 'color', 'vector', 'motion', 'regions', 'camera', 'material', 'sdf', 'water', 'blast', 'body', 'face', 'model', 'terrain', 'track', 'blocks', 'crowd', 'ragdoll', 'path', 'sky', 'animal', 'letters', 'points', 'curve', 'plane'];

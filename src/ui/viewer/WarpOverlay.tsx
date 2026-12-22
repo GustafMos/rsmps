@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { MeshKeyButtons, SoftButton, keyStatus } from './MeshKeyTools';
+import { DEFAULT_PLANE_QUAD } from '../../engine/lib/planar-plane';
+import { PlaneOutline, usePlaneTrack } from './planeTrack';
 import { meshKeyInfo, meshKeyPlace, meshShownAt, meshWiredFromElsewhere } from '../lib/meshKeying';
 import { limitMove, meshFolds, meshFor, meshLines, pushMove, regularMesh, UNIT_QUAD, validCorners, type Mesh, type Pt } from '../../engine/lib/warp';
 import { isFalloffShape } from '../../engine/lib/falloff';
@@ -13,11 +15,11 @@ import { clampPt, displaceMesh, meshHitSize, meshWeights, nudgeOf, roundPt, toFr
 type Rect = { l: number; t: number; w: number; h: number; bw: number; bh: number };
 
 /**
- * Handles on the picture for Corner Pin (four numbered corners) and Mesh Warp (one point per mesh crossing). Drag a handle to move it
+ * Handles on the picture for Corner Pin and Planar Track (four numbered corners) and Mesh Warp (one point per mesh crossing). Drag a handle to move it
  * (ONE undo step per drag); with a handle selected the arrow keys nudge it by one picture pixel, Shift by ten. Handles may leave the
  * picture (-0.5 to 1.5). "Reset" in the tool row puts the corners / mesh back as one undo step. It writes the node's own settings only.
  */
-export function WarpOverlay({ nodeId, kind, stage, width, height }: { nodeId: string; kind: 'corner-pin' | 'mesh-warp'; stage: RefObject<HTMLDivElement | null>; width: number; height: number }) {
+export function WarpOverlay({ nodeId, kind, stage, width, height }: { nodeId: string; kind: 'corner-pin' | 'mesh-warp' | 'planar-track'; stage: RefObject<HTMLDivElement | null>; width: number; height: number }) {
   const { ed, io } = useApp();
   const params = useEd((s) => s.level.nodes.find((n) => n.id === nodeId)?.params);
   const level = useEd((s) => s.level);
@@ -27,7 +29,9 @@ export function WarpOverlay({ nodeId, kind, stage, width, height }: { nodeId: st
   const [busy, setBusy] = useState(false);
   const [ring, setRing] = useState<Pt | null>(null); // centre of the falloff circle while dragging with Proportional Edit
   const phone = useIsPhone();
-  const isPin = kind === 'corner-pin';
+  const isPin = kind !== 'mesh-warp';
+  // Planar Track: the corners belong to one frame. Once tracked, the other frames show where the surface went instead of handles.
+  const plane = usePlaneTrack(nodeId, kind === 'planar-track');
 
   // Mesh Warp keys: a Mesh Keyframes node wired into Mesh (made by the Key button) animates the mesh; the handles then show the mesh at the play head
   const keyInfo = useMemo(() => (kind === 'mesh-warp' ? meshKeyInfo(level, nodeId) : null), [level, nodeId, kind]);
@@ -40,7 +44,7 @@ export function WarpOverlay({ nodeId, kind, stage, width, height }: { nodeId: st
   const paramCols = Math.max(2, Math.min(12, Math.round(Number(params?.cols) || 4)));
   const paramRows = Math.max(2, Math.min(12, Math.round(Number(params?.rows) || 4)));
   const smooth = params?.smooth !== 'linear';
-  const corners = validCorners(params?.corners) ?? UNIT_QUAD;
+  const corners = validCorners(params?.corners) ?? (plane ? (DEFAULT_PLANE_QUAD as Pt[]) : UNIT_QUAD);
   const mesh = isPin ? regularMesh(2, 2) : keyInfo ? meshShownAt(keyInfo, clock) : meshFor(params?.mesh, paramCols, paramRows);
   const cols = isPin ? 2 : mesh[0].length;
   const rows = isPin ? 2 : mesh.length;
@@ -49,8 +53,9 @@ export function WarpOverlay({ nodeId, kind, stage, width, height }: { nodeId: st
   const softRadius = Math.min(1.5, Math.max(0.05, Number(params?.softRadius) || 0.6));
   const softShape = isFalloffShape(params?.softShape) ? params.softShape : 'smooth';
   // what the keyboard and the drag see, always the latest
-  const live = useRef({ corners, mesh, soft, softRadius, softShape, smooth, keyed: !!keyInfo, external });
-  live.current = { corners, mesh, soft, softRadius, softShape, smooth, keyed: !!keyInfo, external };
+  const away = !!plane?.away;
+  const live = useRef({ corners, mesh, soft, softRadius, softShape, smooth, keyed: !!keyInfo, external, away });
+  live.current = { corners, mesh, soft, softRadius, softShape, smooth, keyed: !!keyInfo, external, away };
 
   useEffect(() => {
     let raf = 0;
@@ -71,11 +76,16 @@ export function WarpOverlay({ nodeId, kind, stage, width, height }: { nodeId: st
   const count = isPin ? 4 : cols * rows;
   const selIdx = Math.min(sel, count - 1);
   const pointAt = (i: number): Pt => (isPin ? live.current.corners[i] : live.current.mesh[Math.floor(i / cols)][i % cols]);
+  /** Planar Track: new corners belong to the frame shown, in the same edit. */
+  const writeCorners = (next: Pt[]) => {
+    if (kind === 'planar-track') ed.setParams(nodeId, { corners: next, refFrame: ed.playFrame() });
+    else ed.setParam(nodeId, 'corners', next);
+  };
   /** Writes one moved handle to the node's own setting. */
   const writePoint = (i: number, p: Pt) => {
     const q = roundPt(clampPt(p));
     const next = live.current.corners.map((c, k) => (k === i ? q : roundPt(c)));
-    ed.setParam(nodeId, 'corners', next);
+    writeCorners(next);
   };
   /**
    * Mesh Warp: point `i` goes by `d` from `from` (the mesh when the move began); with Proportional Edit the points near it follow. The result
@@ -103,7 +113,7 @@ export function WarpOverlay({ nodeId, kind, stage, width, height }: { nodeId: st
     const key = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
-      if (e.ctrlKey || e.metaKey || e.altKey || live.current.external) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || live.current.external || live.current.away) return;
       const by = nudgeOf(e.key, e.shiftKey, width, height);
       if (!by) return;
       e.preventDefault();
@@ -119,6 +129,7 @@ export function WarpOverlay({ nodeId, kind, stage, width, height }: { nodeId: st
   }, [selIdx, nodeId, width, height, cols, rows, kind]);
 
   if (!rect) return <div ref={root} className="rs-giz" />;
+  if (plane?.away) return <PlaneOutline root={root} rect={rect} plane={plane} />;
 
   const sp = (p: Pt) => ({ x: rect.l + p[0] * rect.w, y: rect.t + p[1] * rect.h });
   const start = (e: ReactPointerEvent, i: number) => {
@@ -156,7 +167,7 @@ export function WarpOverlay({ nodeId, kind, stage, width, height }: { nodeId: st
     });
   };
   const reset = () => {
-    if (isPin) ed.setParam(nodeId, 'corners', UNIT_QUAD.map((p) => [...p]));
+    if (isPin) writeCorners((plane ? DEFAULT_PLANE_QUAD : UNIT_QUAD).map((p) => [p[0], p[1]] as Pt));
     else if (keyInfo) ed.keyMesh(nodeId, regularMesh(cols, rows), height / Math.max(1, width)); // keyed: only the key at the play head goes back to a regular grid
     else ed.setParam(nodeId, 'mesh', []);
     setSel(0);
@@ -182,7 +193,9 @@ export function WarpOverlay({ nodeId, kind, stage, width, height }: { nodeId: st
     handles = external ? [] : mesh.flat().map((p) => ({ p, label: null }));
     hit = meshHitSize(mesh, rect.w, rect.h);
   }
-  const help = isPin
+  const help = plane
+    ? 'Drag the four numbered corners onto the corners of a flat surface (a screen, a wall, a sign), on a frame where it shows well. Select a corner and press the arrow keys to nudge it by one pixel (Shift for ten). Then press Track.'
+    : isPin
     ? 'Drag the four numbered corners onto the corners of the surface. Select a corner and press the arrow keys to nudge it by one pixel (Shift for ten). Corners can go outside the picture.'
     : 'Drag any point to bend the picture. Points stop before the picture would fold over itself. Switch on Proportional Edit (or press O) to pull the points near a dragged point along softly; a pull past that stop pushes the neighbours along instead of stopping. The wheel or a two-finger pinch changes how far it reaches while you drag. Select a point and press the arrow keys to nudge it by one pixel (Shift for ten). Use Columns and Rows in the settings for more points. Press Key to animate the mesh: move the play-head and drag the points, and each new shape is saved as a key.';
 
@@ -218,7 +231,7 @@ export function WarpOverlay({ nodeId, kind, stage, width, height }: { nodeId: st
             <span className="rs-giz__note" role="status">{isPin ? 'Drag the corners' : external ? 'Points come from the wire' : keyPlace ? keyStatus(keyPlace) : 'Drag the points'}</span>
             {!isPin && !external && <MeshKeyButtons place={keyPlace} phone={phone} what="mesh" onKey={keyNow} onJump={jump} onDelete={() => ed.deleteMeshKey(nodeId)} />}
             {!isPin && !external && <SoftButton on={soft} phone={phone} onToggle={toggleSoft} />}
-            {!external && <button className="rs-btn rs-btn--ghost" data-testid="warp-reset" title={isPin ? 'Put the four corners back on the corners of the picture.' : keyInfo ? 'Put the key at the play head back on a regular grid.' : 'Put every point back on a regular grid.'} onClick={reset}>Reset</button>}
+            {!external && <button className="rs-btn rs-btn--ghost" data-testid="warp-reset" title={plane ? 'Put the four corners back in the middle of the picture.' : isPin ? 'Put the four corners back on the corners of the picture.' : keyInfo ? 'Put the key at the play head back on a regular grid.' : 'Put every point back on a regular grid.'} onClick={reset}>Reset</button>}
           </div>
         </div>
       </InDock>
