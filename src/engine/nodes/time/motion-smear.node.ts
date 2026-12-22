@@ -65,7 +65,7 @@ export default defineNode({
     const f = t.loop ? mod(t.frame, total) : Math.max(0, t.frame);
     const R = Math.max(2, Math.round(p.refresh));
     const r = Math.floor(f / R) * R;
-    const opts = { scale: p.resolution, levels: FLOW_DEFAULTS.levels, iterations: FLOW_DEFAULTS.iterations, window: FLOW_DEFAULTS.window };
+    const opts = { scale: p.resolution, levels: FLOW_DEFAULTS.levels, iterations: FLOW_DEFAULTS.iterations, window: FLOW_DEFAULTS.window, fixedWindow: true };
 
     const keyframe = async (): Promise<ImageValue> => {
       const at = p.hold >= 0 ? p.hold : r;

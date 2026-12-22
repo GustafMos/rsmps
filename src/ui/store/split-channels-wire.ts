@@ -3,7 +3,7 @@
  * Alpha, four real wires) -> Join Channels -> target. The picture is unchanged. Pure function on a graph; the editor runs it as ONE undo step.
  */
 import type { Registry } from '../../engine/define';
-import { addNode, connect, disconnect, outputType } from '../../engine/graph';
+import { addNode, connect, reconnect, disconnect, outputType } from '../../engine/graph';
 import type { GraphDoc } from '../../engine/types';
 import { layoutFor, NODE_W } from '../lib/layout';
 
@@ -38,5 +38,5 @@ export function splitIntoChannels(g: GraphDoc, registry: Registry, edgeId: strin
   const join = addNode(split.graph, registry, 'join-channels', joinAt);
   next = connect(join.graph, registry, e.from, { node: split.node.id, port: 'image' });
   for (const ch of CHANNELS) next = connect(next, registry, { node: split.node.id, port: ch }, { node: join.node.id, port: ch });
-  return connect(next, registry, { node: join.node.id, port: 'image' }, e.to);
+  return reconnect(next, registry, { node: join.node.id, port: 'image' }, e);
 }

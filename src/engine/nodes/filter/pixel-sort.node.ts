@@ -11,12 +11,12 @@ const CHUNK = 2048; // longest line sorted in one piece; longer lines are cut in
  * HOW IT SORTS (all on the GPU, exact, no matter how long the span is):
  *  1. An init pass decides for every pixel of a line whether it starts a new span (span detection), and writes a
  *     record (span start, sort key, original index) to a float texture.
- *  2. Pointer jumping (11 passes) turns "start of my span, or my neighbour's" into the true start of every span.
- *  3. A bitonic sorting network (66 passes for 2048 pixels) sorts every line by (span start, key). Because span
+ *  2. Pointer jumping (log4 of the line length) turns "start of my span, or my neighbour's" into the true start of every span.
+ *  3. A bitonic sorting network (30 passes for a 640 pixel line, two stages each) sorts every line by (span start, key). Because span
  *     starts increase along the line, pixels never leave their span, and inside a span they end up ordered by key.
  *     Pixels outside any span are their own span of length one, so they stay where they are.
  *  4. A gather pass reads each pixel's colour from its original index.
- * About 80 passes per frame, each over lineLength x lines texels. Smear mode skips the sorting network.
+ * Each pass covers (line length rounded up to a power of two) x lines texels. Smear mode skips the sorting network.
  */
 export default defineNode({
   id: 'pixel-sort',
@@ -147,7 +147,12 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     const lineCount = vertical && !tilt ? w : h;
     const chunks = Math.ceil(axisLen / CHUNK);
     const lines = lineCount * chunks;
-    assertTextureSize(gpu, CHUNK, lines, 'Pixel Sort');
+    // The network is as long as a line needs: the next power of two (one chunk at most). Padding sorts after every real pixel
+    // and the order (span start, key, index) has no ties, so a shorter network gives the same result.
+    let span = 2;
+    while (span < CHUNK && span < axisLen) span *= 2;
+    const doublings = Math.log2(span);
+    assertTextureSize(gpu, span, lines, 'Pixel Sort');
     const vert = vertical && !tilt;
     const flip = p.mode === 'smear-back';
     const spanIdx = SPANS.indexOf(p.spans);
@@ -180,7 +185,7 @@ fn keyOf(c: vec4f) -> f32 {
   return select(k, 1.0 - k, u.reverse > 0.5);
 }`;
     const uniforms = { chunks, len: axisLen, vert, flip, key: Math.max(0, KEYS.indexOf(p.key)), reverse: p.reverse, spanMode: spanIdx, low, high, invert: p.invertWindow, edge: p.edgeThreshold, avg: Math.max(2, p.spanLength), seed: p.seed * 3.7 };
-    const size = { width: CHUNK, height: lines, unit: 1 };
+    const size = { width: span, height: lines, unit: 1 };
 
     // 1. records: (span start candidate, key, original index)
     let rec = gpu.pass({
@@ -218,8 +223,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 }`,
     });
 
-    // 2. pointer jumping: every pixel learns the start of its span (11 doublings cover 2048)
-    for (let i = 0; i < 11; i++) {
+    // 2. pointer jumping: every pixel learns the start of its span. Each pass follows three hops, so it reaches four times as far.
+    for (let i = 0; i < Math.ceil(doublings / 2); i++) {
       const prev = rec;
       rec = gpu.pass({
         label: 'pixel-sort-jump',
@@ -229,9 +234,9 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
         wgsl: /* wgsl */ `
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let me = textureLoad(rec, vec2i(floor(px)), 0);
-  let r = max(i32(me.r + 0.5), 0);
-  let jump = textureLoad(rec, vec2i(r, i32(floor(px.y))), 0);
-  return vec4f(jump.r, me.g, me.b, me.a);
+  var r = me.r;
+  for (var h = 0; h < 3; h++) { r = textureLoad(rec, vec2i(max(i32(r + 0.5), 0), i32(floor(px.y))), 0).r; }
+  return vec4f(r, me.g, me.b, me.a);
 }`,
       });
       gpu.recycle(prev); // ping-pong: without this all 78 passes of the network stay alive until the render ends (5 GB at 4K)
@@ -239,9 +244,11 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 
     // 3. bitonic sorting network over (start, key, index)
     if (p.mode === 'sort') {
-      for (let k = 2; k <= CHUNK; k *= 2) {
-        for (let j = k / 2; j >= 1; j = Math.floor(j / 2)) {
+      // Two stages of the network per pass (j and j/2): half as many passes, each element from the same four records.
+      for (let k = 2; k <= span; k *= 2) {
+        for (let j = k / 2; j >= 1; j = Math.floor(j / 4)) {
           const prev = rec;
+          const two = j >= 2;
           rec = gpu.pass({
             label: 'pixel-sort-bitonic',
             size,
@@ -254,20 +261,28 @@ fn less(a: vec4f, b: vec4f) -> bool {
   if (a.g != b.g) { return a.g < b.g; }
   return a.b < b.b;
 }
+// what element i holds after comparing it (holding a) with element l (holding b) in a block of this direction
+fn keep(a: vec4f, b: vec4f, i: i32, l: i32) -> vec4f {
+  let wantMin = (i < l) == ((i & i32(u.k)) == 0);
+  let aLess = less(a, b);
+  if (wantMin) { if (!aLess) { return b; } } else { if (aLess) { return b; } }
+  return a;
+}
+${two ? `fn first(i: i32, line: i32) -> vec4f {
+  let l = i ^ i32(u.j);
+  return keep(textureLoad(rec, vec2i(i, line), 0), textureLoad(rec, vec2i(l, line), 0), i, l);
+}
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let i = i32(floor(px.x));
   let line = i32(floor(px.y));
+  let m = i ^ i32(u.j * 0.5);
+  return keep(first(i, line), first(m, line), i, m);
+}` : `fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let i = i32(floor(px.x));
+  let line = i32(floor(px.y));
   let l = i ^ i32(u.j);
-  let a = textureLoad(rec, vec2i(i, line), 0);
-  let b = textureLoad(rec, vec2i(l, line), 0);
-  let up = (i & i32(u.k)) == 0;
-  let lower = i < l;
-  let wantMin = lower == up;
-  let aLess = less(a, b);
-  var r = a;
-  if (wantMin) { if (!aLess) { r = b; } } else { if (aLess) { r = b; } }
-  return r;
-}`,
+  return keep(textureLoad(rec, vec2i(i, line), 0), textureLoad(rec, vec2i(l, line), 0), i, l);
+}`}`,
           });
           gpu.recycle(prev);
         }

@@ -55,7 +55,7 @@ describe('screen-touch', () => {
     expect(asked.every((a) => a.startsWith('wall.abcdefghjk|'))).toBe(true);
   });
 
-  it('first finger: Position in wall space with no picture wired, Touching 1', async () => {
+  it('one finger: Position in wall space with no picture wired, Touching 1', async () => {
     const s = wallState();
     s.apply('a', [{ id: 0, x: 0.5, y: 0.5, down: true }], 0);
     const { out: o } = await run(P, {}, wallHost(s).host);
@@ -80,7 +80,8 @@ describe('screen-touch', () => {
     const topY = cut + 0.2 * (960 / 1080);
     const x = 0.05 + 0.1; // the middle of the phone
     expect((o.position as number[])[0]).toBeCloseTo(x, 5);
-    expect((o.position as number[])[1]).toBeCloseTo(topY, 5);
+    // Position is the newest finger (the bottom one); the points stay oldest first
+    expect((o.position as number[])[1]).toBeCloseTo(cut + 0.8 * (960 / 1080), 5);
     // points: x from -2..2 across the picture, y up, 4 / aspect tall
     expect(pts.P[0]).toBeCloseTo((x - 0.5) * 4, 5);
     expect(pts.P[1]).toBeCloseTo((0.5 - topY) * (4 / (192 / 108)), 5);

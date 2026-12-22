@@ -13,6 +13,11 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 ### Changed
 - Tear Apart's view now stands still while the pieces come apart. Strands and pieces can leave the picture.
 - Without a Shot camera, frozen points stand in the middle of the room facing the camera, so a normal 3D Camera sees them. The Camera input is now called Shot camera.
+- A picture wired into a mask by hand now uses its see-through parts when it has any, and its brightness otherwise ("auto → mask" on the wire). Projects made before keep their brightness masks.
+- A sound dropped on a number (or a number dragged to a sound) now connects: an Envelope Follower is added between them and its loudness drives the number. One Undo takes it back.
+- Screen Touch's Position follows the finger that went down last. When it lifts, the newest finger still down takes over.
+- A wire keeps how it turns one kind into another (for example "alpha → mask") when you insert a node on it, splice a node into the chain, or delete a node and the chain heals. Before, the mask quietly became brightness.
+- The 3D handles work on animated and wired settings. On keyed settings a drag, a typed G / R / S value or Reset sets a key at the play head. On a setting driven by another node (LFO, Math, a vector wire), dragging adds a visible Add node on top of the wire and your drag changes its number; one Undo takes it back. Motion wires (Physics) stay locked. The 2D handles are unchanged.
 
 ### Fixed
 - Icing from Coating and sprinkles from Scatter on Surface now turn with the model instead of sliding round to face up. They also no longer rebuild while the model spins, turns, moves or grows evenly, so it is lighter. For snow that should always lie on top, set "Top is: Straight up" (the old way; on Scatter on Surface it is under advanced). Existing projects with a turned model will look different until you switch.

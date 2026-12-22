@@ -121,13 +121,23 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 }`,
     });
     const cs = colorSources(ctx, ['ink', 'background']);
+    // How far from its cell centre a shape can paint. The shader cuts off at dot(p, p) > 6 in shape units (a stamp ends at sqrt 2), a shape unit
+    // is at most `hs` below, `wide` times that sideways. A hair is added so rounding can never clip a pixel.
+    const cell = Math.max(2, p.cell);
+    const maxTone = 1 - 0.75 * Math.min(0, p.toneScale);
+    const reach = bands.reduce((far, b) => {
+      const wide = Math.max(b.width / 100, 0.1);
+      const hs = Math.min(0.5 * cell * (p.sizePct / 100) * (b.size / 100) * maxTone, (1.5 * cell) / Math.max(1, wide));
+      return Math.max(far, hs * Math.sqrt(6) * Math.max(1, wide));
+    }, 0) * 1.001 + 0.01;
     const image = ctx.gpu.pass({
       label: 'shape-dither',
       size: ctx.in.image,
       textures: { src: ctx.in.image, sA: T(0), sB: T(1), sC: T(2), sD: T(3), info, ...cs.textures },
       uniforms: {
         ...cs.uniforms,
-        cell: Math.max(2, p.cell),
+        cell,
+        reach,
         sizePct: p.sizePct / 100,
         toneScale: p.toneScale,
         offset: p.layout === 'offset',
@@ -234,6 +244,8 @@ fn stampCover(k: i32, p: vec2f) -> f32 {
 fn cellHit(ij: vec2f, shift: f32, px: vec2f) -> vec4f {
   let cs = u.cell;
   let c = vec2f((ij.x + 0.5 + shift) * cs, (ij.y + 0.5) * cs);
+  // no shape of any band reaches this far from its cell centre: skip the cell before reading the picture
+  if (dot2(px - c) > u.reach * u.reach) { return vec4f(0.0); }
   let sc = clamp(c, vec2f(0.5), u.size - vec2f(0.5));
   let h = cs * 0.25;
   var acc = textureSampleLevel(src, smp, sc / u.size, 0.0);

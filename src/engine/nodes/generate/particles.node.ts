@@ -277,9 +277,15 @@ fn layer(uv: vec2f, px: vec2f, L: vec4f, K: vec4f, gk: f32, li: i32, acc: vec4f)
   var out = acc;
   let shape = i32(u.shape);
   let salt = li * 131 + i32(u.seed);
+  // How far from its cell's middle a particle can be (per axis) and how far the biggest one of this layer reaches: a cell farther than that
+  // cannot paint this pixel, so it is skipped before any hashing (half a pixel of margin for rounding).
+  let half = C * (0.25 + 0.2 * abs(u.trav) + 0.2 * abs(u.wander)) + 0.5;
+  let far = max(u.base * 0.5 * u.sizeMul * L.w * (1.0 + abs(u.sizeVar)), 0.5) * u.reachMul + 2.5;
   for (var j = -1; j <= 1; j++) {
     for (var i = -1; i <= 1; i++) {
       let cc = ci + vec2i(i, j);
+      let gap = max(abs(q - (vec2f(cc) + 0.5) * C) - half, vec2f(0.0));
+      if (dot(gap, gap) > far * far) { continue; }
       var kx = cc.x;
       var ky = cc.y;
       if (gk > 0.5) {

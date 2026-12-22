@@ -89,7 +89,7 @@ export default defineNode({
       return clear();
     }
     if (!host.liveFrame) throw new Error(WEBPAGE_LIVE_ONLY);
-    const frame = await host.liveFrame(source, 0, ctx.time.seconds);
+    const frame = await host.liveFrame(source, 0, ctx.time.liveSeconds);
     if (!frame) return clear(); // the first picture is on its way
     return { image: { kind: 'image', texture: frame.texture, width: frame.width, height: frame.height, unit: ctx.unitFor(frame.width, frame.height) } };
   },

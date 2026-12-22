@@ -84,7 +84,8 @@ describe('WallTouchState', () => {
     expect(t.list(2000).map((f) => f.screen)).toEqual([1, 2, 2]);
     expect(t.signal('count', 2000)).toBe(3);
     expect(t.signal('touching', 2000)).toBe(1);
-    near([t.signal('x', 2000), t.signal('y', 2000)], [0.15, 0.5]);
+    near([t.signal('x.0', 2000), t.signal('y.0', 2000)], [0.15, 0.5]);
+    near([t.signal('x', 2000), t.signal('y', 2000)], [t.signal('x.2', 2000), t.signal('y.2', 2000)]);
     near([t.signal('x.1', 2000), t.signal('y.1', 2000)], [0.65, 0.5]);
     expect(t.signal('screen.1', 2000)).toBe(2);
     expect(t.signal('age.0', 2000)).toBeCloseTo(1, 6);
@@ -93,7 +94,26 @@ describe('WallTouchState', () => {
     expect(t.signal('nonsense', 2000)).toBe(0);
     expect(t.signal('x.123', 2000)).toBe(0);
   });
-  it('holds the last place of the first finger when none touches', () => {
+  it('x / y follow the newest finger; when it lifts the newest still down takes over; with none down they stay', () => {
+    const t = state();
+    const xy = (now: number) => [t.signal('x', now), t.signal('y', now)];
+    t.apply('a', [{ id: 0, x: 0.5, y: 0.5, down: true }], 1000);
+    near(xy(1000), [0.15, 0.5]);
+    t.apply('b', [{ id: 0, x: 0.5, y: 0.5, down: true }], 1100);
+    near(xy(1100), [0.65, 0.5]);
+    t.apply('b', [{ id: 1, x: 0, y: 0, down: true }], 1200);
+    near(xy(1200), [0.55, 0.2]);
+    t.apply('a', [{ id: 0, x: 1, y: 1, down: true }], 1300); // an older finger moving does not take the lead
+    near(xy(1300), [0.55, 0.2]);
+    t.apply('b', [{ id: 1, x: 0, y: 0, down: false }], 2000);
+    near(xy(2000), [0.65, 0.5]);
+    t.apply('b', [{ id: 0, x: 0.5, y: 0.5, down: false }], 2100);
+    near(xy(2100), [0.25, 0.8]);
+    t.apply('a', [{ id: 0, x: 1, y: 1, down: false }], 2200);
+    expect(t.signal('count', 2200)).toBe(0);
+    near(xy(2200), [0.25, 0.8]);
+  });
+  it('holds the last place of the finger when none touches', () => {
     const t = state();
     expect(t.signal('touching', 0)).toBe(0);
     t.apply('b', [{ id: 0, x: 0.5, y: 0.5, down: true }], 100);

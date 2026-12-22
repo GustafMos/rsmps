@@ -2,7 +2,7 @@ import { defineNode } from '../../define';
 import { spunRotation, rgba, rotationZYX, spinPhase } from '../../lib/gen-common';
 import { BOX_BOUNDS_WGSL, build3dShader, cameraUniforms, checkFrame, isSpinning, LIGHT_PARAMS, lightVector, marchUniforms, QUALITY_PARAM, resolveCamera, run3d, SHADE_PARAMS, XFORM_PARAMS, type LightP, type XformP } from '../../lib/gen-3d';
 import { DEFORM_PARAMS, deformAnimated, deformFeatures, deformGrow, deformKey, deformStepScale, deformUniforms, deformWgsl, type DeformP, deformPhase } from '../../lib/gen-deform';
-import { gridFor, occupancy, profileMask, SDF2D_WGSL, signedField, signedFieldOfImage } from '../../lib/gen-sdf2d';
+import { occupancy, profileMask, SDF2D_WGSL, signedField, signedFieldOfImage, silhouetteGrid } from '../../lib/gen-sdf2d';
 import { materialKey, materialTextures, materialUniforms, materialWgsl } from '../../lib/gen-material';
 import { buildImageMesh, meshGrid, readCoverage } from '../../lib/image-mesh';
 import { modelPart, modelValue } from '../../lib/model-value';
@@ -81,7 +81,7 @@ export default defineNode({
     },
     depth: { type: 'number', default: 0.3, min: 0.01, max: 4, step: 0.01, softMax: 3, label: 'Thickness', group: 'Solid', hint: 'Scene units. The picture’s longer side is 2 units.', visibleIf: (p) => p.mode === 'extrude' },
     alphaThreshold: { advanced: true, type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Alpha threshold', group: 'Solid', hint: 'Pixels with less alpha than this are holes.' },
-    resolution: { advanced: true, type: 'number', default: 0, min: 0, max: 1024, step: 1, integer: true, softMax: 512, label: 'Silhouette grid', group: 'Solid', hint: '0 = automatic: follows the art grid of a pixelated picture, otherwise up to 1024 cells on the long side (about 2 picture pixels per cell on a 1920 wide canvas), so thin lettering keeps its shape.' },
+    resolution: { advanced: true, type: 'number', default: 0, min: 0, max: 1024, step: 1, integer: true, softMax: 512, label: 'Silhouette grid', group: 'Solid', hint: '0 = automatic: follows the art grid of a pixelated picture; on a live picture up to 256 cells so it keeps up; otherwise up to 1024. Type a number for more precise outlines.' },
     silhouette: { advanced: true,
       type: 'enum',
       default: 'auto',
@@ -150,7 +150,7 @@ export default defineNode({
     const blocky = p.silhouette === 'blocky' || (p.silhouette === 'auto' && (img.cell ?? 1) > 1.001);
 
     // --- silhouette field (cached by the engine with the node result) ---------------------------------
-    const grid = gridFor(img, p.resolution);
+    const grid = silhouetteGrid(img, p.resolution, ctx.inputIsLive('image'));
     const threshold = Math.max(0.001, p.alphaThreshold);
     // The distance field only has to be exact near the edge (as far as the bevel reaches); farther out it is a lower bound that the
     // march only uses for big steps. A deformed object samples it all over, so it keeps the full field.
