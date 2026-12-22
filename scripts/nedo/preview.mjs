@@ -12,7 +12,7 @@
 //
 // Usage (from the repo root; needs ffmpeg on the PATH):
 //   npx tsx scripts/nedo/preview.mjs <hang|flag|limp|drape|all> [--quality phone|normal] [--frames N] [--iterations N]
-//                                    [--weights file.pt] [--out dir] [--fabric silk|cotton|canvas|heavy] [--split]
+//                                    [--weights file.pt] [--out dir] [--fabric silk|cotton|canvas|heavy] [--split] [--bend X]
 // `all` runs every scene as its own process at once. Scenes live in scenes.mjs, numbers in metrics.mjs (table tool: measure.mjs).
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -50,7 +50,7 @@ const { NeuralClothCpu } = await import('../../src/engine/lib/cloth/neural/cpu.t
 const { Cloth } = await import('../../src/engine/lib/cloth/solver.ts');
 const { gridNormals } = await import('../../src/engine/lib/cloth/mesh.ts');
 const { neuralSettings } = await import('../../src/engine/lib/cloth/neural/choose.ts');
-const { buildNeuralModel } = await import('../../src/engine/lib/cloth/neural/model.ts');
+const { buildNeuralModel, neuralMaterialFor } = await import('../../src/engine/lib/cloth/neural/model.ts');
 
 const weights = readNedoCheckpoint(new Uint8Array(readFileSync(weightsFile)));
 // the shipped numbers for this quality (B2): iterations x small steps; `--iterations N` overrides the iterations
@@ -60,7 +60,9 @@ const sc = makeScene(scene, fabric, quality);
 const nFrames = Number(opt('frames', sc.frames));
 const nset = neuralSettings(sc.settings, quality);
 const iterations = Number(opt('iterations', nset.neural.iterations));
-const nmodel = buildNeuralModel(nset);
+// `--bend X` renders another multiple of NeDO's bend stiffness than the shipped one (tuning)
+const material = neuralMaterialFor(nset.density, nset.friction, args.includes('--bend') ? Number(opt('bend')) : undefined);
+const nmodel = buildNeuralModel(nset, material);
 const sagOf = (p) => { // how far the free (last) column is below where it started, for the flag
   if (scene !== 'flag' && scene !== 'limp') return 0;
   let s = 0;
@@ -91,7 +93,7 @@ function simulate(label, make) {
   return { frames, ms: avg(times), unstableAt: bad, maxStretch: Math.max(...stretch), meanStretch: avg(stretch), meanSag: avg(sag), maxSag: Math.max(...sag), folds: summarize(nmodel, frames) };
 }
 const fast = simulate('fast', () => new Cloth(sc.settings));
-const det = simulate('detailed', () => new NeuralClothCpu(nset, weights, { iterations }));
+const det = simulate('detailed', () => new NeuralClothCpu(nset, weights, { iterations, material }));
 const r3 = (v) => Math.round(v * 1000) / 1000;
 const timing = { scene, quality, fabric, grid: [sc.settings.nx, sc.settings.ny], frames: nFrames, iterations, smallSteps: nmodel.substeps, networkRunsPerFrame: iterations * nmodel.substeps, fastMsPerFrame: fast.ms, detailedMsPerFrame: det.ms, detailedUnstableAtFrame: det.unstableAt,
   stretch: { fastMax: r3(fast.maxStretch), fastMean: r3(fast.meanStretch), detailedMax: r3(det.maxStretch), detailedMean: r3(det.meanStretch) },

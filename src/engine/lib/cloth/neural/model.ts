@@ -46,9 +46,10 @@ export const NEURAL_MEMBRANE_SCALE = 10;
 /**
  * B2: bend stiffness is this many times NeDO's trained `edgeKe`, per fabric. NeDO's are garment values for fine meshes; on our coarse grids the
  * cloth then creased at one-cell size and pushed through itself. Picked on the gate scenes at the Phone grid (`scripts/nedo/measure.mjs`:
- * folds past 45 degrees, sharpest fold, stretch, self-crossings). Silk takes more because its own value is 100x below cotton's.
+ * folds past 45 degrees, sharpest fold, stretch, self-crossings). x100 gave a few less sharp folds but looked like stiff paper in the clips.
+ * Silk takes more because its own value is 100x below cotton's.
  */
-export const NEURAL_BEND_SCALE = { silk: 300, cotton: 100, canvas: 100, heavy: 100 } as const;
+export const NEURAL_BEND_SCALE = { silk: 300, cotton: 30, canvas: 30, heavy: 30 } as const;
 /** B1: stiffness (N/m) of the wall that stops stretch beyond `STRAIN_ONSET` (3 %). */
 export const NEURAL_STRAIN_LIMIT_K = 1500;
 /** Added to the model id in the cloth signature: caches made with other numbers go stale. */
