@@ -374,7 +374,7 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
     wire(`${camId}.camera -> ${fog}.camera`);
     image = `${fog}.image`;
   }
-  const rain = input.weather === undefined ? null : typeof input.weather === 'string' ? { amount: 0.5 } : { amount: input.weather.amount ?? 0.5 };
+  const rain = input.weather === undefined ? null : typeof input.weather === 'string' ? {} : input.weather;
   const blur = cam.blur ?? (cam.focus !== undefined ? 0.4 : 0);
   if (blur > 0 || rain) {
     const focus = typeof cam.focus === 'string' ? toScene(world, mid(startBox(cam.focus) ?? frame)) : cam.focus ? toScene(world, cam.focus) : target;
@@ -412,7 +412,20 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
       }
     }
     if (rain) {
-      const r = addNode(b, 'rain', 'rain-on-depth', { amount: Math.round(clamp(rain.amount, 0, 1) * 8000) }).id;
+      // thin, half clear streaks that catch the lamps' light; rings on the wet ground
+      const wet = Object.values(input.parts).some((x) => x.wet !== undefined);
+      const angle = clamp(rain.angle ?? 6, -28, 28);
+      const splash = typeof rain.splashes === 'number' ? clamp(rain.splashes, 0, 1) : rain.splashes === false ? 0 : 0.6;
+      const r = addNode(b, 'rain', 'rain-on-depth', {
+        amount: Math.round(clamp(rain.amount ?? 0.5, 0, 1) * 8000),
+        size: r4(clamp(rain.size ?? 1.4, 0.5, 16)),
+        wind: r4(clamp(Math.tan((angle * Math.PI) / 180) * 1.89, -1, 1)),
+        splash: r4(splash),
+        streak: 1.6,
+        opacity: 0.6,
+        lit: 0.85,
+        ...(wet ? { rings: 0.8 } : {}),
+      }).id;
       wire(`${image} -> ${r}.image`);
       wire(`${depth}.depth -> ${r}.depth`);
       image = `${r}.image`;

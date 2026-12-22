@@ -155,7 +155,7 @@ export interface SceneInput {
   backdrop?: string | [string, string];
   sea?: { y?: number; waves?: number; color?: string; ripples?: number; wind?: number; calm?: boolean; choppy?: boolean };
   haze?: number | { amount?: number; color?: string; from?: number };
-  weather?: 'rain' | { type?: 'rain'; amount?: number };
+  weather?: 'rain' | { type?: 'rain'; amount?: number; size?: number; angle?: number; splashes?: number | boolean };
   camera?: CameraDef;
   finish?: { bloom?: number; grain?: number; exposure?: number; motionBlur?: number };
   nodes?: { id: string; type: string; params?: Record<string, unknown> }[];
