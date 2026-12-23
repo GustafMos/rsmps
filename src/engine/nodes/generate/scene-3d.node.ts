@@ -293,15 +293,16 @@ export default defineNode({
       shadows: p.shadows === true,
       shadowSoftness: typeof p.shadowSoftness === 'number' ? p.shadowSoftness : 0.5,
       fireShadows: p.fireShadows !== false,
-      sharp: p.shadowDetail === 'sharp' && !rt,
-      contact: !rt && typeof p.contactShading === 'number' ? p.contactShading : 0,
+      // these are of the normal picture, which also stands in when the scene cannot be raytraced: it looks as with Raytraced off
+      sharp: p.shadowDetail === 'sharp',
+      contact: typeof p.contactShading === 'number' ? p.contactShading : 0,
       contactFirm: p.contactFirm === true,
       skyMatched: p.skyLight === 'matched',
       air: typeof p.air === 'number' ? p.air : 0,
       raytraced: rt,
       rtPasses: ctx.quality === 'final' ? rtRenderSamples(p) : rtViewSamples(p),
       aa: aaPlan(p.antialiasing, ctx.quality),
-      reflections: !rt && p.reflections === 'floor',
+      reflections: p.reflections === 'floor',
     });
     const wantsDepth = ctx.wants('depth');
     let image = r.image;

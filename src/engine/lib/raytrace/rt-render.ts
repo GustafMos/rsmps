@@ -599,6 +599,7 @@ async function traceNow(ctx: ModelRenderCtx, r: RtRequest): Promise<RtAnswer> {
       note(NOTE_DEEP);
       return null;
     }
+    if (packed.dropped) note(`Raytraced: ${packed.dropped} pictures did not fit, so the smallest parts show their material without them`);
     return packed;
   };
   const upload = async (packed: RtPacked): Promise<RtScene | null> => {

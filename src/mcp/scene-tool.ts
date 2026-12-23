@@ -211,7 +211,7 @@ async function makePlain(ctx: ToolCtx, input: SceneInput, linkOptional: boolean)
     ...(input.jelly ? [{ id: 'jelly', type: 'jelly-3d' }] : []),
     { id: 'sky', type: 'sky', params: { sky: input.light ?? 'studio' } },
     { id: 'cam', type: 'camera', params: { rig: 'orbit', ...angle, distance: distanceFor(half, angle.azimuth, angle.elevation), fov: FOV } },
-    { id: 'scene', type: 'scene-3d', params: { shadows: true, shadowDetail: 'sharp', ...(input.raytraced ? { raytraced: true } : { contactShading: 0.5 }) } },
+    { id: 'scene', type: 'scene-3d', params: { shadows: true, shadowDetail: 'sharp', ...(input.raytraced ? { raytraced: true } : {}), contactShading: 0.5 } },
     { id: 'out', type: 'image-out' },
   ];
   const models = input.jelly ? ['jelly'] : parts.map((p) => p.id);

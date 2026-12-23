@@ -27,9 +27,13 @@ export const RT_TILE_MIN = 64;
 export const RT_TILE_MAX = 1024;
 export const RT_TILE_SLOW_MS = 30;
 export const RT_TILE_FAST_MS = 8;
-/** Pictures: one 1024 px texture array with only the layers in use, at most 48 (more = "too many pictures", raster). */
+/**
+ * Pictures: one texture array with only the layers in use. Up to 48 are 1024 px (192 MB at most); more are made smaller so that they still
+ * fit: 512 px up to 128, 256 px up to 256 layers (every device has that many). Past that, the smallest parts go without theirs.
+ */
 export const RT_TEXTURE_SIZE = 1024;
-export const RT_MAX_TEXTURE_LAYERS = 48;
+export const RT_MAX_TEXTURE_LAYERS = 256;
+export const rtTextureSize = (layers: number): number => (layers <= 48 ? RT_TEXTURE_SIZE : layers <= 128 ? 512 : 256);
 /** Glass surfaces one path may cross (they do not use up a bounce; the path stops after this many). */
 export const RT_MAX_GLASS = 8;
 /** Most storage buffers the tracer binds (nodes, tris, attrs, insts, mats, accum, cover, lights). Step 3 may add textures only. */
@@ -190,6 +194,8 @@ export interface RtPacked {
   /** Part number (input order) -> instance number, -1 when the part is not traced. */
   partInst: Int32Array;
   textures: RtTexture[];
+  /** Pictures that did not fit in RT_MAX_TEXTURE_LAYERS: the smallest parts are drawn without them. */
+  dropped?: number;
   /** Scene box [minx, miny, minz, maxx, maxy, maxz] in scene space. */
   bounds: [number, number, number, number, number, number];
   /** Content hash of everything above (same scene = same string); part of the picture key. */

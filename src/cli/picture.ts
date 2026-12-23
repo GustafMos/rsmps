@@ -172,7 +172,7 @@ export function createPictureRenderer(registry: Registry, o: { device?: () => Pr
         rtExport.last = null;
         rtExport.keep = raytraced ? `${seconds} ${same}` : null;
         const res = await engine.evaluate({ graph: drawn, node: out.id, seconds, item: 0, itemCount: 1, proxy: 1, quality: 'final', deadline });
-        for (const note of res.notes?.values() ?? []) if (/stopped at|no time for|Raytrac.*normal (picture|view)|[Rr]aytrac.*(switched off|too)/.test(note)) warnings.add(note);
+        for (const note of res.notes?.values() ?? []) if (/stopped at|did not fit|no time for|Raytrac.*normal (picture|view)|[Rr]aytrac.*(switched off|too)/.test(note)) warnings.add(note);
         rtExport.keep = null;
         if (raytraced) {
           // nothing was traced: whatever the reason, this is the normal view, and that has to be said

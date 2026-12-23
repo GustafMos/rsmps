@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { MaterialValue, ModelPart } from '../../types';
 import type { ParsedModel } from '../gen-model';
 import { DEFAULT_MATERIAL } from '../gen-model';
-import { RT_INST_BYTES as RT_INST_BYTES_, RT_INST, RT_INST_CATCHER, RT_INST_HIDDEN, RT_MAT_BYTES, RT_MAT_MATTE, RT_MATF_DOUBLE_SIDED, RT_MAT, RT_NO_MAP, RT_MATF_PLANAR, RT_MATF_TRIPLANAR, RT_MATF_ABSORB, RT_MAT_GLASS, RT_MAT_PBR, RT_MAT_SOFT, RT_MAX_TEXTURE_LAYERS, rtU32 } from './rt-layout';
+import { RT_INST_BYTES as RT_INST_BYTES_, RT_INST, RT_INST_CATCHER, RT_INST_HIDDEN, RT_MAT_BYTES, RT_MAT_MATTE, RT_MATF_DOUBLE_SIDED, RT_MAT, RT_NO_MAP, RT_MATF_PLANAR, RT_MATF_TRIPLANAR, RT_MATF_ABSORB, RT_MAT_GLASS, RT_MAT_PBR, RT_MAT_SOFT, RT_MAX_TEXTURE_LAYERS, rtTextureSize, rtU32 } from './rt-layout';
 import { LIQUID_LOOKS } from '../liquid/render';
 import { withPictureColor } from '../gen-material';
 import { liquidSurface } from './rt-liquid';
@@ -219,13 +219,19 @@ describe('rt-scene', () => {
     // the triangles of smoke and overlay parts do not count
     expect(rtUnsupported([part({ ...m, triangleCount: 2_000_001 }, matrix(1, 1, 0, 0, 0), { volume: { fog: {} as never } })], {}, null)).toBeNull();
     expect(rtUnsupported([part({ ...m, triangleCount: 2_000_001 }, matrix(1, 1, 0, 0, 0))], {}, null)).toMatch(/triangles/);
-    // the normal, roughness and emission pictures count too
-    const maps = (k: string) => part(m, matrix(1, 1, 0, 0, 0), { material: { model: 'lambert', maps: { [k]: { texture: {} } } } as never });
-    const third = () => ({ length: Math.floor(RT_MAX_TEXTURE_LAYERS / 3) + 1 });
-    const extra = [...Array.from(third(), () => maps('normalMap')), ...Array.from(third(), () => maps('roughnessMap')), ...Array.from(third(), () => maps('emissionMap'))];
-    expect(rtUnsupported(extra, {}, null)).toMatch(/too many pictures/);
-    const pics = Array.from({ length: RT_MAX_TEXTURE_LAYERS + 1 }, () => part(m, matrix(1, 1, 0, 0, 0), { material: { model: 'lambert', maps: { colorMap: { texture: {} } } } as never }));
-    expect(rtUnsupported(pics, {}, null)).toMatch(/too many pictures/);
+  });
+
+  it('more pictures than the array holds: the smallest parts go without, bumps before colours', () => {
+    const m = soup(1, 10);
+    const map = (k: string, size: number) => part(m, matrix(size, size, 0, 0, 0), { material: { model: 'lambert', base: [1, 1, 1], a: [1, 0, 0, 1], b: [0, 0, 0, 0], c: [0, 0, 0, 0], d: [0.5, 0, 0, 0], e: [0, 0, 0, 0], f: [0, 0, 0, 1], flags: {}, maps: { [k]: { texture: {} } } } as never });
+    const parts = [...Array.from({ length: RT_MAX_TEXTURE_LAYERS }, (_, i) => map('colorMap', 1 + i)), map('normalMap', 1000), map('colorMap', 0.1)];
+    expect(rtUnsupported(parts, {}, null)).toBeNull();
+    const pk = packScene(parts);
+    expect(pk.textures).toHaveLength(RT_MAX_TEXTURE_LAYERS);
+    expect(pk.dropped).toBe(2);
+    expect(rtTextureSize(48)).toBe(1024);
+    expect(rtTextureSize(49)).toBe(512);
+    expect(rtTextureSize(RT_MAX_TEXTURE_LAYERS)).toBe(256);
   });
 
   it('rtRole: who draws each look', () => {
@@ -285,7 +291,7 @@ describe('rt-scene', () => {
 
   it('counts the pictures of file materials too, decoded or not, and a changed colour map is a new picture', () => {
     const m = soup(1, 10, { materials: Array.from({ length: RT_MAX_TEXTURE_LAYERS + 1 }, (_, i) => ({ ...DEFAULT_MATERIAL, texture: { data: new ArrayBuffer(i + 1), mime: 'image/png' } })) });
-    expect(rtUnsupported([part(m, matrix(1, 1, 0, 0, 0))], {}, null)).toMatch(/too many pictures/);
+    expect(packScene([part(m, matrix(1, 1, 0, 0, 0))]).dropped).toBe(1);
     const few = soup(2, 10, { materials: [{ ...DEFAULT_MATERIAL, texture: { data: new ArrayBuffer(1), mime: 'image/png' } }] });
     expect(rtUnsupported([part(few, matrix(1, 1, 0, 0, 0))], {}, null)).toBeNull();
   });
