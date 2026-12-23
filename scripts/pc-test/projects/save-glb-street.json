@@ -1,0 +1,5650 @@
+{
+ "schema": "rsmps/graph",
+ "version": 2,
+ "edition": 1,
+ "madeWith": "0.90.0-beta.54",
+ "name": "Scene",
+ "project": {
+  "width": 1280,
+  "height": 800,
+  "fps": 24,
+  "duration": 4,
+  "loop": false,
+  "lengthMode": "relative",
+  "referenceSide": 1080
+ },
+ "nodes": [
+  {
+   "id": "ground",
+   "type": "modeler-3d",
+   "x": 300,
+   "y": 0,
+   "params": {
+    "mesh": {
+     "v": [
+      -0.5,
+      -0.5,
+      -0.5,
+      0.5,
+      -0.5,
+      -0.5,
+      -0.5,
+      0.5,
+      -0.5,
+      0.5,
+      0.5,
+      -0.5,
+      -0.5,
+      -0.5,
+      0.5,
+      0.5,
+      -0.5,
+      0.5,
+      -0.5,
+      0.5,
+      0.5,
+      0.5,
+      0.5,
+      0.5
+     ],
+     "f": [
+      [
+       0,
+       1,
+       3,
+       2
+      ],
+      [
+       6,
+       7,
+       5,
+       4
+      ],
+      [
+       4,
+       5,
+       1,
+       0
+      ],
+      [
+       2,
+       3,
+       7,
+       6
+      ],
+      [
+       0,
+       2,
+       6,
+       4
+      ],
+      [
+       5,
+       7,
+       3,
+       1
+      ]
+     ]
+    },
+    "startShape": "recipe",
+    "recipe": "box 14 0.1 10 | at 0 -0.05 0 | bevel sharp 0.0187 2",
+    "smooth": 0,
+    "smoothCrease": 180,
+    "smoothSharp": 5,
+    "shading": "angle",
+    "crease": 35,
+    "baseColor": [
+     0.35,
+     0.6,
+     0.95,
+     1
+    ],
+    "wireframe": false,
+    "wireColor": [
+     0,
+     0,
+     0,
+     0.6
+    ],
+    "posX": 0,
+    "posY": 0,
+    "posZ": 0,
+    "objectScale": 1,
+    "stretchX": 1,
+    "stretchY": 1,
+    "stretchZ": 1,
+    "x": 0.5,
+    "y": 0.5,
+    "scale": 0.6,
+    "cameraType": "perspective",
+    "fov": 30,
+    "rotX": 0,
+    "rotY": 0,
+    "rotZ": 0,
+    "spinX": 0,
+    "spinXRate": "loop",
+    "spinY": 0,
+    "spinYRate": "loop",
+    "spinZ": 0,
+    "spinZRate": "loop",
+    "spinAround": "own",
+    "pivotX": 0,
+    "pivotY": 0,
+    "pivotZ": 0,
+    "lightAzimuth": -35,
+    "lightElevation": 40,
+    "ambient": 0.35,
+    "specular": 0.35,
+    "gloss": 32,
+    "cel": false,
+    "celSteps": 3,
+    "lightFromCamera": true,
+    "groundShadow": false,
+    "groundStrength": 0.6,
+    "groundSoftness": 0.35,
+    "groundHeight": 0,
+    "partName": ""
+   },
+   "label": "Ground",
+   "showAdvanced": true
+  },
+  {
+   "id": "cobbles",
+   "type": "group",
+   "x": 0,
+   "y": 0,
+   "params": {
+    "kind": "group",
+    "title": "Cobbles",
+    "color": "generate",
+    "icon": "palette",
+    "description": "A cobbled street: rounded stones of mixed greys with dirt between them.",
+    "guide": {
+     "does": "A cobbled street: rounded stones of mixed greys with dirt between them.",
+     "steps": [
+      "Wire its output into the Material input of a 3D Object.",
+      "Set the few settings here, or swap it with Presets.",
+      "Place on node graph opens the nodes it is made of."
+     ]
+    },
+    "nodes": [
+     {
+      "id": "set",
+      "type": "texture-tiles",
+      "x": 0,
+      "y": 0,
+      "params": {
+       "layout": "cobbles",
+       "columns": 6,
+       "rows": 6,
+       "length": 4,
+       "offset": 0.5,
+       "gap": 0.1,
+       "bevel": 0.6,
+       "rounded": 0.5,
+       "chips": 0.2,
+       "uneven": 0.6,
+       "seed": 1,
+       "size": "1024"
+      }
+     },
+     {
+      "id": "each",
+      "type": "gradient-map",
+      "x": 260,
+      "y": 0,
+      "params": {
+       "palette": [
+        [
+         0.5,
+         0.5,
+         0.52,
+         1
+        ],
+        [
+         0.95,
+         0.9,
+         0.84,
+         1
+        ],
+        [
+         0.72,
+         0.72,
+         0.74,
+         1
+        ],
+        [
+         1,
+         0.98,
+         0.94,
+         1
+        ]
+       ],
+       "stepped": false,
+       "reverse": false,
+       "blend": "mix",
+       "pictureFit": "stretch",
+       "onlyR": true,
+       "onlyG": true,
+       "onlyB": true,
+       "onlyA": true,
+       "onlyFrom": 0,
+       "onlyTo": 1,
+       "onlySoft": 0.05,
+       "onlyInvert": false,
+       "mix": 1
+      }
+     },
+     {
+      "id": "grain",
+      "type": "texture-noise",
+      "x": 260,
+      "y": 300,
+      "params": {
+       "kind": "soft",
+       "scale": 20,
+       "stretchX": 1,
+       "stretchY": 1,
+       "detail": 7,
+       "roughness": 0.5,
+       "distortion": 0,
+       "contrast": 2.2,
+       "brightness": 0,
+       "seed": 1,
+       "evolution": 0,
+       "evolutionRate": "loop",
+       "colorA": [
+        0.6,
+        0.6,
+        0.6,
+        1
+       ],
+       "colorB": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "size": "1024"
+      }
+     },
+     {
+      "id": "color",
+      "type": "picture-math",
+      "x": 520,
+      "y": 0,
+      "params": {
+       "op": "multiply",
+       "amount": 1,
+       "alpha": false,
+       "clamp": true,
+       "onlyR": true,
+       "onlyG": true,
+       "onlyB": true,
+       "onlyA": true,
+       "onlyFrom": 0,
+       "onlyTo": 1,
+       "onlySoft": 0.05,
+       "onlyInvert": false,
+       "mix": 1
+      }
+     },
+     {
+      "id": "soil",
+      "type": "texture-noise",
+      "x": 260,
+      "y": 600,
+      "params": {
+       "kind": "soft",
+       "scale": 40,
+       "stretchX": 1,
+       "stretchY": 1,
+       "detail": 5,
+       "roughness": 0.5,
+       "distortion": 0,
+       "contrast": 2,
+       "brightness": 0,
+       "seed": 7,
+       "evolution": 0,
+       "evolutionRate": "loop",
+       "colorA": [
+        0.45,
+        0.4,
+        0.35,
+        1
+       ],
+       "colorB": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "size": "512"
+      }
+     },
+     {
+      "id": "dirt",
+      "type": "material",
+      "x": 520,
+      "y": 300,
+      "params": {
+       "model": "physical",
+       "baseColor": [
+        0.396,
+        0.341,
+        0.272,
+        1
+       ],
+       "softGlow": [
+        1,
+        0.55,
+        0.25,
+        1
+       ],
+       "softness": 0.6,
+       "softShine": 0.3,
+       "roughness": 0.95,
+       "metallic": 0,
+       "plasticMetallic": 0,
+       "metalMetallic": 1,
+       "specular": 0.5,
+       "opacity": 1,
+       "transmission": 0,
+       "emissionColor": [
+        1,
+        0.8,
+        0.4,
+        1
+       ],
+       "emissionStrength": 0,
+       "rimColor": [
+        0.7,
+        0.9,
+        1,
+        1
+       ],
+       "rimStrength": 0,
+       "rimPower": 3,
+       "toonBands": 3,
+       "outline": 0.25,
+       "scanLines": 10,
+       "holoCycles": 0,
+       "holoCyclesRate": "loop",
+       "wireScale": 5,
+       "wireWidth": 0.08,
+       "refraction": 0.12,
+       "seeThrough": true,
+       "skyTop": [
+        0.55,
+        0.7,
+        0.95,
+        1
+       ],
+       "skyHorizon": [
+        0.85,
+        0.88,
+        0.92,
+        1
+       ],
+       "skyBottom": [
+        0.25,
+        0.22,
+        0.2,
+        1
+       ],
+       "envAmbient": 0,
+       "ior": 1.5,
+       "specularLevel": 0.2,
+       "specularTint": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "anisotropy": 0,
+       "anisotropyAngle": 0,
+       "absorbColor": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "absorbDepth": 1,
+       "subsurface": 0,
+       "subsurfaceRadius": [
+        1,
+        0.35,
+        0.2,
+        1
+       ],
+       "subsurfaceScale": 0.1,
+       "coat": 0,
+       "coatRoughness": 0.05,
+       "coatIor": 1.5,
+       "coatTint": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "sheen": 0,
+       "sheenRoughness": 0.3,
+       "sheenTint": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "filmThickness": 0,
+       "filmIor": 1.33,
+       "mapScale": 0.5,
+       "mapOffsetX": 0,
+       "mapOffsetY": 0,
+       "triplanar": true,
+       "grain": "x",
+       "mapFrame": "scene",
+       "mapPlace": "wrap",
+       "mapTurn": 0,
+       "bumpHeight": 0.014,
+       "reliefScale": 1,
+       "heightMode": "both",
+       "heightLevel": -0.012,
+       "reliefSlope": 56,
+       "normalStrength": 1
+      },
+      "label": "Dirt"
+     },
+     {
+      "id": "rmap",
+      "type": "texture-noise",
+      "x": 520,
+      "y": 600,
+      "params": {
+       "kind": "soft",
+       "scale": 7,
+       "stretchX": 1,
+       "stretchY": 1,
+       "detail": 5,
+       "roughness": 0.5,
+       "distortion": 0,
+       "contrast": 1.8,
+       "brightness": 0,
+       "seed": 21,
+       "evolution": 0,
+       "evolutionRate": "loop",
+       "colorA": [
+        0.32,
+        0.32,
+        0.32,
+        1
+       ],
+       "colorB": [
+        0.6799999999999999,
+        0.6799999999999999,
+        0.6799999999999999,
+        1
+       ],
+       "size": "512"
+      }
+     },
+     {
+      "id": "stone",
+      "type": "material",
+      "x": 780,
+      "y": 0,
+      "params": {
+       "model": "physical",
+       "baseColor": [
+        0.537,
+        0.522,
+        0.501,
+        1
+       ],
+       "softGlow": [
+        1,
+        0.55,
+        0.25,
+        1
+       ],
+       "softness": 0.6,
+       "softShine": 0.3,
+       "roughness": 0.62,
+       "metallic": 0,
+       "plasticMetallic": 0,
+       "metalMetallic": 1,
+       "specular": 0.5,
+       "opacity": 1,
+       "transmission": 0,
+       "emissionColor": [
+        1,
+        0.8,
+        0.4,
+        1
+       ],
+       "emissionStrength": 0,
+       "rimColor": [
+        0.7,
+        0.9,
+        1,
+        1
+       ],
+       "rimStrength": 0,
+       "rimPower": 3,
+       "toonBands": 3,
+       "outline": 0.25,
+       "scanLines": 10,
+       "holoCycles": 0,
+       "holoCyclesRate": "loop",
+       "wireScale": 5,
+       "wireWidth": 0.08,
+       "refraction": 0.12,
+       "seeThrough": true,
+       "skyTop": [
+        0.55,
+        0.7,
+        0.95,
+        1
+       ],
+       "skyHorizon": [
+        0.85,
+        0.88,
+        0.92,
+        1
+       ],
+       "skyBottom": [
+        0.25,
+        0.22,
+        0.2,
+        1
+       ],
+       "envAmbient": 0,
+       "ior": 1.5,
+       "specularLevel": 0.4,
+       "specularTint": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "anisotropy": 0,
+       "anisotropyAngle": 0,
+       "absorbColor": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "absorbDepth": 1,
+       "subsurface": 0,
+       "subsurfaceRadius": [
+        1,
+        0.35,
+        0.2,
+        1
+       ],
+       "subsurfaceScale": 0.1,
+       "coat": 0,
+       "coatRoughness": 0.05,
+       "coatIor": 1.5,
+       "coatTint": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "sheen": 0,
+       "sheenRoughness": 0.3,
+       "sheenTint": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "filmThickness": 0,
+       "filmIor": 1.33,
+       "mapScale": 0.5,
+       "mapOffsetX": 0,
+       "mapOffsetY": 0,
+       "triplanar": true,
+       "grain": "x",
+       "mapFrame": "scene",
+       "mapPlace": "wrap",
+       "mapTurn": 0,
+       "bumpHeight": 0.045,
+       "reliefScale": 1,
+       "heightMode": "both",
+       "heightLevel": -0.006,
+       "reliefSlope": 56,
+       "normalStrength": 1
+      },
+      "label": "Stones"
+     },
+     {
+      "id": "m",
+      "type": "mix-material",
+      "x": 1040,
+      "y": 0,
+      "params": {
+       "mask": 0.5,
+       "heightBlend": 0,
+       "fill": 0,
+       "mirrors": false
+      }
+     },
+     {
+      "id": "size",
+      "type": "value",
+      "x": 0,
+      "y": 300,
+      "params": {
+       "value": 0.9
+      },
+      "label": "Size"
+     },
+     {
+      "id": "per",
+      "type": "math",
+      "x": 260,
+      "y": 900,
+      "params": {
+       "op": "divide",
+       "a": 1,
+       "b": 1,
+       "clamp": false
+      },
+      "label": "Copies per unit"
+     },
+     {
+      "id": "relief",
+      "type": "math",
+      "x": 260,
+      "y": 1200,
+      "params": {
+       "op": "divide",
+       "a": 0,
+       "b": 0.9,
+       "clamp": false
+      },
+      "label": "Relief"
+     }
+    ],
+    "edges": [
+     {
+      "id": "p0",
+      "from": {
+       "node": "set",
+       "port": "random"
+      },
+      "to": {
+       "node": "each",
+       "port": "image"
+      }
+     },
+     {
+      "id": "p1",
+      "from": {
+       "node": "each",
+       "port": "image"
+      },
+      "to": {
+       "node": "color",
+       "port": "image"
+      }
+     },
+     {
+      "id": "p2",
+      "from": {
+       "node": "grain",
+       "port": "image"
+      },
+      "to": {
+       "node": "color",
+       "port": "b"
+      }
+     },
+     {
+      "id": "p3",
+      "from": {
+       "node": "color",
+       "port": "image"
+      },
+      "to": {
+       "node": "stone",
+       "port": "colorMap"
+      }
+     },
+     {
+      "id": "p4",
+      "from": {
+       "node": "set",
+       "port": "image"
+      },
+      "to": {
+       "node": "stone",
+       "port": "heightMap"
+      }
+     },
+     {
+      "id": "p5",
+      "from": {
+       "node": "rmap",
+       "port": "image"
+      },
+      "to": {
+       "node": "stone",
+       "port": "roughnessMap"
+      }
+     },
+     {
+      "id": "p6",
+      "from": {
+       "node": "soil",
+       "port": "image"
+      },
+      "to": {
+       "node": "dirt",
+       "port": "colorMap"
+      }
+     },
+     {
+      "id": "p7",
+      "from": {
+       "node": "set",
+       "port": "image"
+      },
+      "to": {
+       "node": "dirt",
+       "port": "heightMap"
+      }
+     },
+     {
+      "id": "p8",
+      "from": {
+       "node": "dirt",
+       "port": "material"
+      },
+      "to": {
+       "node": "m",
+       "port": "a"
+      }
+     },
+     {
+      "id": "p9",
+      "from": {
+       "node": "stone",
+       "port": "material"
+      },
+      "to": {
+       "node": "m",
+       "port": "b"
+      }
+     },
+     {
+      "id": "p10",
+      "from": {
+       "node": "set",
+       "port": "mask"
+      },
+      "to": {
+       "node": "m",
+       "port": "mask"
+      }
+     },
+     {
+      "id": "p11",
+      "from": {
+       "node": "size",
+       "port": "value"
+      },
+      "to": {
+       "node": "per",
+       "port": "b"
+      }
+     },
+     {
+      "id": "p12",
+      "from": {
+       "node": "per",
+       "port": "value"
+      },
+      "to": {
+       "node": "dirt",
+       "port": "mapScale"
+      }
+     },
+     {
+      "id": "p13",
+      "from": {
+       "node": "per",
+       "port": "value"
+      },
+      "to": {
+       "node": "stone",
+       "port": "mapScale"
+      }
+     },
+     {
+      "id": "p14",
+      "from": {
+       "node": "size",
+       "port": "value"
+      },
+      "to": {
+       "node": "relief",
+       "port": "a"
+      }
+     },
+     {
+      "id": "p15",
+      "from": {
+       "node": "relief",
+       "port": "value"
+      },
+      "to": {
+       "node": "dirt",
+       "port": "reliefScale"
+      }
+     },
+     {
+      "id": "p16",
+      "from": {
+       "node": "relief",
+       "port": "value"
+      },
+      "to": {
+       "node": "stone",
+       "port": "reliefScale"
+      }
+     },
+     {
+      "id": "pout",
+      "from": {
+       "node": "m",
+       "port": "material"
+      },
+      "to": {
+       "node": "@out",
+       "port": "out1"
+      }
+     }
+    ],
+    "inputs": [],
+    "outputs": [
+     {
+      "id": "out1",
+      "name": "Material",
+      "type": "material"
+     }
+    ],
+    "exposed": [
+     {
+      "id": "x1",
+      "label": "Stone color",
+      "node": "stone",
+      "param": "baseColor",
+      "def": {
+       "type": "color",
+       "default": [
+        0.537,
+        0.522,
+        0.501,
+        1
+       ],
+       "label": "Color",
+       "perPixel": true,
+       "hint": "The surface color. On SDF 3D and Image to 3D it multiplies the shapes’ / picture’s own colors; 3D Object ignores its own Color while a Material is wired. Multiplies the color map too. Wire a picture here to wrap it around the object, the same as the Color map input (which wins if both are wired)."
+      }
+     },
+     {
+      "id": "x2",
+      "label": "Dirt color",
+      "node": "dirt",
+      "param": "baseColor",
+      "def": {
+       "type": "color",
+       "default": [
+        0.396,
+        0.341,
+        0.272,
+        1
+       ],
+       "label": "Color",
+       "perPixel": true,
+       "hint": "The surface color. On SDF 3D and Image to 3D it multiplies the shapes’ / picture’s own colors; 3D Object ignores its own Color while a Material is wired. Multiplies the color map too. Wire a picture here to wrap it around the object, the same as the Color map input (which wins if both are wired)."
+      }
+     },
+     {
+      "id": "x3",
+      "label": "Roughness",
+      "node": "stone",
+      "param": "roughness",
+      "def": {
+       "type": "number",
+       "perPixel": true,
+       "default": 0.62,
+       "min": 0,
+       "max": 1,
+       "step": 0.01,
+       "label": "Roughness",
+       "hint": "A picture or mask wired here replaces the slider, pixel by pixel: black = lowest, white = highest. Physical only."
+      }
+     },
+     {
+      "id": "x4",
+      "label": "Gap",
+      "node": "set",
+      "param": "gap",
+      "def": {
+       "type": "number",
+       "default": 0.1,
+       "min": 0.02,
+       "max": 0.35,
+       "step": 0.005,
+       "label": "Gap",
+       "aka": [
+        "mortar",
+        "grout"
+       ]
+      }
+     },
+     {
+      "id": "x5",
+      "label": "Size",
+      "node": "size",
+      "param": "value",
+      "def": {
+       "type": "number",
+       "default": 0.9,
+       "min": 0.02,
+       "max": 4,
+       "step": 0.01,
+       "label": "Number",
+       "hint": "Width of one copy of the pattern, in scene units (1 = 1 m)."
+      }
+     },
+     {
+      "id": "x6",
+      "label": "Depth",
+      "node": "stone",
+      "param": "bumpHeight",
+      "def": {
+       "type": "number",
+       "default": 0.045,
+       "min": 0,
+       "max": 0.1,
+       "step": 0.001,
+       "label": "Bump height",
+       "aka": [
+        "bump strength",
+        "displacement"
+       ],
+       "hint": "Depth at the usual Size: it grows and shrinks with Size.",
+       "showWhenWired": "heightMap"
+      },
+      "advanced": true
+     }
+    ],
+    "preset": {
+     "kind": "material",
+     "id": "cobbles"
+    },
+    "x1": [
+     0.537,
+     0.522,
+     0.501,
+     1
+    ],
+    "x2": [
+     0.396,
+     0.341,
+     0.272,
+     1
+    ],
+    "x3": 0.62,
+    "x4": 0.1,
+    "x5": 0.193,
+    "x6": 0.045
+   }
+  },
+  {
+   "id": "wall",
+   "type": "modeler-3d",
+   "x": 300,
+   "y": 224,
+   "params": {
+    "mesh": {
+     "v": [
+      -0.5,
+      -0.5,
+      -0.5,
+      0.5,
+      -0.5,
+      -0.5,
+      -0.5,
+      0.5,
+      -0.5,
+      0.5,
+      0.5,
+      -0.5,
+      -0.5,
+      -0.5,
+      0.5,
+      0.5,
+      -0.5,
+      0.5,
+      -0.5,
+      0.5,
+      0.5,
+      0.5,
+      0.5,
+      0.5
+     ],
+     "f": [
+      [
+       0,
+       1,
+       3,
+       2
+      ],
+      [
+       6,
+       7,
+       5,
+       4
+      ],
+      [
+       4,
+       5,
+       1,
+       0
+      ],
+      [
+       2,
+       3,
+       7,
+       6
+      ],
+      [
+       0,
+       2,
+       6,
+       4
+      ],
+      [
+       5,
+       7,
+       3,
+       1
+      ]
+     ]
+    },
+    "startShape": "recipe",
+    "recipe": "box 9 3.4 0.3 | at 0 1.7 -2.6 | bevel sharp 0.036 2",
+    "smooth": 0,
+    "smoothCrease": 180,
+    "smoothSharp": 5,
+    "shading": "angle",
+    "crease": 35,
+    "baseColor": [
+     0.35,
+     0.6,
+     0.95,
+     1
+    ],
+    "wireframe": false,
+    "wireColor": [
+     0,
+     0,
+     0,
+     0.6
+    ],
+    "posX": 0,
+    "posY": 0,
+    "posZ": 0,
+    "objectScale": 1,
+    "stretchX": 1,
+    "stretchY": 1,
+    "stretchZ": 1,
+    "x": 0.5,
+    "y": 0.5,
+    "scale": 0.6,
+    "cameraType": "perspective",
+    "fov": 30,
+    "rotX": 0,
+    "rotY": 0,
+    "rotZ": 0,
+    "spinX": 0,
+    "spinXRate": "loop",
+    "spinY": 0,
+    "spinYRate": "loop",
+    "spinZ": 0,
+    "spinZRate": "loop",
+    "spinAround": "own",
+    "pivotX": 0,
+    "pivotY": 0,
+    "pivotZ": 0,
+    "lightAzimuth": -35,
+    "lightElevation": 40,
+    "ambient": 0.35,
+    "specular": 0.35,
+    "gloss": 32,
+    "cel": false,
+    "celSteps": 3,
+    "lightFromCamera": true,
+    "groundShadow": false,
+    "groundStrength": 0.6,
+    "groundSoftness": 0.35,
+    "groundHeight": 0,
+    "partName": ""
+   },
+   "label": "Wall",
+   "showAdvanced": true
+  },
+  {
+   "id": "brick",
+   "type": "group",
+   "x": 0,
+   "y": 200,
+   "params": {
+    "kind": "group",
+    "title": "Brick",
+    "color": "generate",
+    "icon": "palette",
+    "description": "A brick wall: fired clay bricks of uneven color in gritty mortar.",
+    "guide": {
+     "does": "A brick wall: fired clay bricks of uneven color in gritty mortar.",
+     "steps": [
+      "Wire its output into the Material input of a 3D Object.",
+      "Set the few settings here, or swap it with Presets.",
+      "Place on node graph opens the nodes it is made of."
+     ]
+    },
+    "nodes": [
+     {
+      "id": "wall",
+      "type": "texture-tiles",
+      "x": 0,
+      "y": 0,
+      "params": {
+       "layout": "brick",
+       "columns": 4,
+       "rows": 12,
+       "length": 4,
+       "offset": 0.5,
+       "gap": 0.14,
+       "bevel": 0.16,
+       "rounded": 0.08,
+       "chips": 0.35,
+       "uneven": 0.45,
+       "seed": 1,
+       "size": "1024"
+      }
+     },
+     {
+      "id": "each",
+      "type": "gradient-map",
+      "x": 260,
+      "y": 0,
+      "params": {
+       "palette": [
+        [
+         0.55,
+         0.45,
+         0.45,
+         1
+        ],
+        [
+         1,
+         0.92,
+         0.86,
+         1
+        ],
+        [
+         0.78,
+         0.62,
+         0.55,
+         1
+        ],
+        [
+         1,
+         1,
+         1,
+         1
+        ]
+       ],
+       "stepped": false,
+       "reverse": false,
+       "blend": "mix",
+       "pictureFit": "stretch",
+       "onlyR": true,
+       "onlyG": true,
+       "onlyB": true,
+       "onlyA": true,
+       "onlyFrom": 0,
+       "onlyTo": 1,
+       "onlySoft": 0.05,
+       "onlyInvert": false,
+       "mix": 1
+      }
+     },
+     {
+      "id": "grit",
+      "type": "texture-noise",
+      "x": 260,
+      "y": 300,
+      "params": {
+       "kind": "soft",
+       "scale": 24,
+       "stretchX": 1,
+       "stretchY": 1,
+       "detail": 6,
+       "roughness": 0.5,
+       "distortion": 0,
+       "contrast": 2,
+       "brightness": 0,
+       "seed": 1,
+       "evolution": 0,
+       "evolutionRate": "loop",
+       "colorA": [
+        0.68,
+        0.66,
+        0.64,
+        1
+       ],
+       "colorB": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "size": "1024"
+      }
+     },
+     {
+      "id": "color",
+      "type": "picture-math",
+      "x": 520,
+      "y": 0,
+      "params": {
+       "op": "multiply",
+       "amount": 1,
+       "alpha": false,
+       "clamp": true,
+       "onlyR": true,
+       "onlyG": true,
+       "onlyB": true,
+       "onlyA": true,
+       "onlyFrom": 0,
+       "onlyTo": 1,
+       "onlySoft": 0.05,
+       "onlyInvert": false,
+       "mix": 1
+      }
+     },
+     {
+      "id": "sandc",
+      "type": "texture-noise",
+      "x": 260,
+      "y": 600,
+      "params": {
+       "kind": "grain",
+       "scale": 6,
+       "stretchX": 1,
+       "stretchY": 1,
+       "detail": 5,
+       "roughness": 0.5,
+       "distortion": 0,
+       "contrast": 1,
+       "brightness": 0,
+       "seed": 1,
+       "evolution": 0,
+       "evolutionRate": "loop",
+       "colorA": [
+        0.55,
+        0.55,
+        0.55,
+        1
+       ],
+       "colorB": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "size": "512"
+      }
+     },
+     {
+      "id": "sandh",
+      "type": "texture-noise",
+      "x": 260,
+      "y": 900,
+      "params": {
+       "kind": "soft",
+       "scale": 48,
+       "stretchX": 1,
+       "stretchY": 1,
+       "detail": 5,
+       "roughness": 0.5,
+       "distortion": 0,
+       "contrast": 1.5,
+       "brightness": 0,
+       "seed": 4,
+       "evolution": 0,
+       "evolutionRate": "loop",
+       "colorA": [
+        0,
+        0,
+        0,
+        1
+       ],
+       "colorB": [
+        0.25,
+        0.25,
+        0.25,
+        1
+       ],
+       "size": "512"
+      }
+     },
+     {
+      "id": "mortar",
+      "type": "material",
+      "x": 520,
+      "y": 300,
+      "params": {
+       "model": "physical",
+       "baseColor": [
+        0.634,
+        0.61,
+        0.566,
+        1
+       ],
+       "softGlow": [
+        1,
+        0.55,
+        0.25,
+        1
+       ],
+       "softness": 0.6,
+       "softShine": 0.3,
+       "roughness": 0.95,
+       "metallic": 0,
+       "plasticMetallic": 0,
+       "metalMetallic": 1,
+       "specular": 0.5,
+       "opacity": 1,
+       "transmission": 0,
+       "emissionColor": [
+        1,
+        0.8,
+        0.4,
+        1
+       ],
+       "emissionStrength": 0,
+       "rimColor": [
+        0.7,
+        0.9,
+        1,
+        1
+       ],
+       "rimStrength": 0,
+       "rimPower": 3,
+       "toonBands": 3,
+       "outline": 0.25,
+       "scanLines": 10,
+       "holoCycles": 0,
+       "holoCyclesRate": "loop",
+       "wireScale": 5,
+       "wireWidth": 0.08,
+       "refraction": 0.12,
+       "seeThrough": true,
+       "skyTop": [
+        0.55,
+        0.7,
+        0.95,
+        1
+       ],
+       "skyHorizon": [
+        0.85,
+        0.88,
+        0.92,
+        1
+       ],
+       "skyBottom": [
+        0.25,
+        0.22,
+        0.2,
+        1
+       ],
+       "envAmbient": 0,
+       "ior": 1.5,
+       "specularLevel": 0.25,
+       "specularTint": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "anisotropy": 0,
+       "anisotropyAngle": 0,
+       "absorbColor": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "absorbDepth": 1,
+       "subsurface": 0,
+       "subsurfaceRadius": [
+        1,
+        0.35,
+        0.2,
+        1
+       ],
+       "subsurfaceScale": 0.1,
+       "coat": 0,
+       "coatRoughness": 0.05,
+       "coatIor": 1.5,
+       "coatTint": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "sheen": 0,
+       "sheenRoughness": 0.3,
+       "sheenTint": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "filmThickness": 0,
+       "filmIor": 1.33,
+       "mapScale": 0.5,
+       "mapOffsetX": 0,
+       "mapOffsetY": 0,
+       "triplanar": true,
+       "grain": "x",
+       "mapFrame": "scene",
+       "mapPlace": "wrap",
+       "mapTurn": 0,
+       "bumpHeight": 0.006,
+       "reliefScale": 1,
+       "heightMode": "both",
+       "heightLevel": -0.012,
+       "reliefSlope": 56,
+       "normalStrength": 1
+      },
+      "label": "Mortar"
+     },
+     {
+      "id": "brick",
+      "type": "material",
+      "x": 780,
+      "y": 0,
+      "params": {
+       "model": "physical",
+       "baseColor": [
+        0.601,
+        0.332,
+        0.235,
+        1
+       ],
+       "softGlow": [
+        1,
+        0.55,
+        0.25,
+        1
+       ],
+       "softness": 0.6,
+       "softShine": 0.3,
+       "roughness": 0.82,
+       "metallic": 0,
+       "plasticMetallic": 0,
+       "metalMetallic": 1,
+       "specular": 0.5,
+       "opacity": 1,
+       "transmission": 0,
+       "emissionColor": [
+        1,
+        0.8,
+        0.4,
+        1
+       ],
+       "emissionStrength": 0,
+       "rimColor": [
+        0.7,
+        0.9,
+        1,
+        1
+       ],
+       "rimStrength": 0,
+       "rimPower": 3,
+       "toonBands": 3,
+       "outline": 0.25,
+       "scanLines": 10,
+       "holoCycles": 0,
+       "holoCyclesRate": "loop",
+       "wireScale": 5,
+       "wireWidth": 0.08,
+       "refraction": 0.12,
+       "seeThrough": true,
+       "skyTop": [
+        0.55,
+        0.7,
+        0.95,
+        1
+       ],
+       "skyHorizon": [
+        0.85,
+        0.88,
+        0.92,
+        1
+       ],
+       "skyBottom": [
+        0.25,
+        0.22,
+        0.2,
+        1
+       ],
+       "envAmbient": 0,
+       "ior": 1.5,
+       "specularLevel": 0.3,
+       "specularTint": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "anisotropy": 0,
+       "anisotropyAngle": 0,
+       "absorbColor": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "absorbDepth": 1,
+       "subsurface": 0,
+       "subsurfaceRadius": [
+        1,
+        0.35,
+        0.2,
+        1
+       ],
+       "subsurfaceScale": 0.1,
+       "coat": 0,
+       "coatRoughness": 0.05,
+       "coatIor": 1.5,
+       "coatTint": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "sheen": 0,
+       "sheenRoughness": 0.3,
+       "sheenTint": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "filmThickness": 0,
+       "filmIor": 1.33,
+       "mapScale": 0.5,
+       "mapOffsetX": 0,
+       "mapOffsetY": 0,
+       "triplanar": true,
+       "grain": "x",
+       "mapFrame": "scene",
+       "mapPlace": "wrap",
+       "mapTurn": 0,
+       "bumpHeight": 0.016,
+       "reliefScale": 1,
+       "heightMode": "both",
+       "heightLevel": -0.006,
+       "reliefSlope": 56,
+       "normalStrength": 1
+      },
+      "label": "Bricks"
+     },
+     {
+      "id": "m",
+      "type": "mix-material",
+      "x": 1040,
+      "y": 0,
+      "params": {
+       "mask": 0.5,
+       "heightBlend": 0,
+       "fill": 0,
+       "mirrors": false
+      }
+     },
+     {
+      "id": "size",
+      "type": "value",
+      "x": 0,
+      "y": 300,
+      "params": {
+       "value": 1
+      },
+      "label": "Size"
+     },
+     {
+      "id": "per",
+      "type": "math",
+      "x": 260,
+      "y": 1200,
+      "params": {
+       "op": "divide",
+       "a": 1,
+       "b": 1,
+       "clamp": false
+      },
+      "label": "Copies per unit"
+     },
+     {
+      "id": "relief",
+      "type": "math",
+      "x": 260,
+      "y": 1500,
+      "params": {
+       "op": "divide",
+       "a": 0,
+       "b": 1,
+       "clamp": false
+      },
+      "label": "Relief"
+     }
+    ],
+    "edges": [
+     {
+      "id": "p0",
+      "from": {
+       "node": "wall",
+       "port": "random"
+      },
+      "to": {
+       "node": "each",
+       "port": "image"
+      }
+     },
+     {
+      "id": "p1",
+      "from": {
+       "node": "each",
+       "port": "image"
+      },
+      "to": {
+       "node": "color",
+       "port": "image"
+      }
+     },
+     {
+      "id": "p2",
+      "from": {
+       "node": "grit",
+       "port": "image"
+      },
+      "to": {
+       "node": "color",
+       "port": "b"
+      }
+     },
+     {
+      "id": "p3",
+      "from": {
+       "node": "color",
+       "port": "image"
+      },
+      "to": {
+       "node": "brick",
+       "port": "colorMap"
+      }
+     },
+     {
+      "id": "p4",
+      "from": {
+       "node": "wall",
+       "port": "image"
+      },
+      "to": {
+       "node": "brick",
+       "port": "heightMap"
+      }
+     },
+     {
+      "id": "p5",
+      "from": {
+       "node": "sandc",
+       "port": "image"
+      },
+      "to": {
+       "node": "mortar",
+       "port": "colorMap"
+      }
+     },
+     {
+      "id": "p6",
+      "from": {
+       "node": "sandh",
+       "port": "image"
+      },
+      "to": {
+       "node": "mortar",
+       "port": "heightMap"
+      }
+     },
+     {
+      "id": "p7",
+      "from": {
+       "node": "mortar",
+       "port": "material"
+      },
+      "to": {
+       "node": "m",
+       "port": "a"
+      }
+     },
+     {
+      "id": "p8",
+      "from": {
+       "node": "brick",
+       "port": "material"
+      },
+      "to": {
+       "node": "m",
+       "port": "b"
+      }
+     },
+     {
+      "id": "p9",
+      "from": {
+       "node": "wall",
+       "port": "mask"
+      },
+      "to": {
+       "node": "m",
+       "port": "mask"
+      }
+     },
+     {
+      "id": "p10",
+      "from": {
+       "node": "size",
+       "port": "value"
+      },
+      "to": {
+       "node": "per",
+       "port": "b"
+      }
+     },
+     {
+      "id": "p11",
+      "from": {
+       "node": "per",
+       "port": "value"
+      },
+      "to": {
+       "node": "mortar",
+       "port": "mapScale"
+      }
+     },
+     {
+      "id": "p12",
+      "from": {
+       "node": "per",
+       "port": "value"
+      },
+      "to": {
+       "node": "brick",
+       "port": "mapScale"
+      }
+     },
+     {
+      "id": "p13",
+      "from": {
+       "node": "size",
+       "port": "value"
+      },
+      "to": {
+       "node": "relief",
+       "port": "a"
+      }
+     },
+     {
+      "id": "p14",
+      "from": {
+       "node": "relief",
+       "port": "value"
+      },
+      "to": {
+       "node": "mortar",
+       "port": "reliefScale"
+      }
+     },
+     {
+      "id": "p15",
+      "from": {
+       "node": "relief",
+       "port": "value"
+      },
+      "to": {
+       "node": "brick",
+       "port": "reliefScale"
+      }
+     },
+     {
+      "id": "pout",
+      "from": {
+       "node": "m",
+       "port": "material"
+      },
+      "to": {
+       "node": "@out",
+       "port": "out1"
+      }
+     }
+    ],
+    "inputs": [],
+    "outputs": [
+     {
+      "id": "out1",
+      "name": "Material",
+      "type": "material"
+     }
+    ],
+    "exposed": [
+     {
+      "id": "x1",
+      "label": "Brick color",
+      "node": "brick",
+      "param": "baseColor",
+      "def": {
+       "type": "color",
+       "default": [
+        0.601,
+        0.332,
+        0.235,
+        1
+       ],
+       "label": "Color",
+       "perPixel": true,
+       "hint": "The surface color. On SDF 3D and Image to 3D it multiplies the shapes’ / picture’s own colors; 3D Object ignores its own Color while a Material is wired. Multiplies the color map too. Wire a picture here to wrap it around the object, the same as the Color map input (which wins if both are wired)."
+      }
+     },
+     {
+      "id": "x2",
+      "label": "Mortar color",
+      "node": "mortar",
+      "param": "baseColor",
+      "def": {
+       "type": "color",
+       "default": [
+        0.634,
+        0.61,
+        0.566,
+        1
+       ],
+       "label": "Color",
+       "perPixel": true,
+       "hint": "The surface color. On SDF 3D and Image to 3D it multiplies the shapes’ / picture’s own colors; 3D Object ignores its own Color while a Material is wired. Multiplies the color map too. Wire a picture here to wrap it around the object, the same as the Color map input (which wins if both are wired)."
+      }
+     },
+     {
+      "id": "x3",
+      "label": "Mortar width",
+      "node": "wall",
+      "param": "gap",
+      "def": {
+       "type": "number",
+       "default": 0.14,
+       "min": 0.02,
+       "max": 0.35,
+       "step": 0.005,
+       "label": "Gap",
+       "aka": [
+        "mortar",
+        "grout"
+       ]
+      }
+     },
+     {
+      "id": "x4",
+      "label": "Chipped edges",
+      "node": "wall",
+      "param": "chips",
+      "def": {
+       "type": "number",
+       "default": 0.35,
+       "min": 0,
+       "max": 1,
+       "step": 0.01,
+       "label": "Chipped edges"
+      }
+     },
+     {
+      "id": "x5",
+      "label": "Size",
+      "node": "size",
+      "param": "value",
+      "def": {
+       "type": "number",
+       "default": 1,
+       "min": 0.02,
+       "max": 4,
+       "step": 0.01,
+       "label": "Number",
+       "hint": "Width of one copy of the pattern, in scene units (1 = 1 m)."
+      }
+     },
+     {
+      "id": "x6",
+      "label": "Depth",
+      "node": "brick",
+      "param": "bumpHeight",
+      "def": {
+       "type": "number",
+       "default": 0.016,
+       "min": 0,
+       "max": 0.04,
+       "step": 0.001,
+       "label": "Bump height",
+       "aka": [
+        "bump strength",
+        "displacement"
+       ],
+       "hint": "Depth at the usual Size: it grows and shrinks with Size.",
+       "showWhenWired": "heightMap"
+      },
+      "advanced": true
+     },
+     {
+      "id": "x7",
+      "label": "Rows",
+      "node": "wall",
+      "param": "rows",
+      "def": {
+       "type": "number",
+       "default": 12,
+       "min": 2,
+       "max": 32,
+       "step": 1,
+       "integer": true,
+       "label": "Rows"
+      },
+      "advanced": true
+     }
+    ],
+    "preset": {
+     "kind": "material",
+     "id": "brick"
+    },
+    "x1": [
+     0.601,
+     0.332,
+     0.235,
+     1
+    ],
+    "x2": [
+     0.634,
+     0.61,
+     0.566,
+     1
+    ],
+    "x3": 0.14,
+    "x4": 0.35,
+    "x5": 0.214,
+    "x6": 0.016,
+    "x7": 12
+   }
+  },
+  {
+   "id": "rusted_metal",
+   "type": "group",
+   "x": 0,
+   "y": 400,
+   "params": {
+    "kind": "group",
+    "title": "Rusted metal",
+    "color": "generate",
+    "icon": "palette",
+    "description": "Steel eaten by rust: orange crusted patches over scratched dark metal.",
+    "guide": {
+     "does": "Steel eaten by rust: orange crusted patches over scratched dark metal.",
+     "steps": [
+      "Wire its output into the Material input of a 3D Object.",
+      "Set the few settings here, or swap it with Presets.",
+      "Place on node graph opens the nodes it is made of."
+     ]
+    },
+    "nodes": [
+     {
+      "id": "smudge",
+      "type": "texture-noise",
+      "x": 260,
+      "y": 0,
+      "params": {
+       "kind": "soft",
+       "scale": 5,
+       "stretchX": 1,
+       "stretchY": 1,
+       "detail": 6,
+       "roughness": 0.5,
+       "distortion": 0,
+       "contrast": 2,
+       "brightness": 0,
+       "seed": 1,
+       "evolution": 0,
+       "evolutionRate": "loop",
+       "colorA": [
+        0.25,
+        0.25,
+        0.25,
+        1
+       ],
+       "colorB": [
+        0.75,
+        0.75,
+        0.75,
+        1
+       ],
+       "size": "512"
+      }
+     },
+     {
+      "id": "dull",
+      "type": "texture-noise",
+      "x": 260,
+      "y": 300,
+      "params": {
+       "kind": "soft",
+       "scale": 4,
+       "stretchX": 1,
+       "stretchY": 1,
+       "detail": 7,
+       "roughness": 0.5,
+       "distortion": 0,
+       "contrast": 2,
+       "brightness": 0,
+       "seed": 9,
+       "evolution": 0,
+       "evolutionRate": "loop",
+       "colorA": [
+        0.6,
+        0.55,
+        0.5,
+        1
+       ],
+       "colorB": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "size": "512"
+      }
+     },
+     {
+      "id": "steel",
+      "type": "material",
+      "x": 520,
+      "y": 0,
+      "params": {
+       "model": "physical",
+       "baseColor": [
+        0.506,
+        0.485,
+        0.467,
+        1
+       ],
+       "softGlow": [
+        1,
+        0.55,
+        0.25,
+        1
+       ],
+       "softness": 0.6,
+       "softShine": 0.3,
+       "roughness": 0.42,
+       "metallic": 1,
+       "plasticMetallic": 0,
+       "metalMetallic": 1,
+       "specular": 0.5,
+       "opacity": 1,
+       "transmission": 0,
+       "emissionColor": [
+        1,
+        0.8,
+        0.4,
+        1
+       ],
+       "emissionStrength": 0,
+       "rimColor": [
+        0.7,
+        0.9,
+        1,
+        1
+       ],
+       "rimStrength": 0,
+       "rimPower": 3,
+       "toonBands": 3,
+       "outline": 0.25,
+       "scanLines": 10,
+       "holoCycles": 0,
+       "holoCyclesRate": "loop",
+       "wireScale": 5,
+       "wireWidth": 0.08,
+       "refraction": 0.12,
+       "seeThrough": true,
+       "skyTop": [
+        0.55,
+        0.7,
+        0.95,
+        1
+       ],
+       "skyHorizon": [
+        0.85,
+        0.88,
+        0.92,
+        1
+       ],
+       "skyBottom": [
+        0.25,
+        0.22,
+        0.2,
+        1
+       ],
+       "envAmbient": 0,
+       "ior": 1.5,
+       "specularLevel": 0.5,
+       "specularTint": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "anisotropy": 0,
+       "anisotropyAngle": 0,
+       "absorbColor": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "absorbDepth": 1,
+       "subsurface": 0,
+       "subsurfaceRadius": [
+        1,
+        0.35,
+        0.2,
+        1
+       ],
+       "subsurfaceScale": 0.1,
+       "coat": 0,
+       "coatRoughness": 0.05,
+       "coatIor": 1.5,
+       "coatTint": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "sheen": 0,
+       "sheenRoughness": 0.3,
+       "sheenTint": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "filmThickness": 0,
+       "filmIor": 1.33,
+       "mapScale": 0.5,
+       "mapOffsetX": 0,
+       "mapOffsetY": 0,
+       "triplanar": true,
+       "grain": "x",
+       "mapFrame": "scene",
+       "mapPlace": "wrap",
+       "mapTurn": 0,
+       "bumpHeight": 0.01,
+       "reliefScale": 1,
+       "heightMode": "bump",
+       "heightLevel": 0,
+       "reliefSlope": 56,
+       "normalStrength": 1
+      },
+      "label": "Steel"
+     },
+     {
+      "id": "oxide",
+      "type": "gradient-map",
+      "x": 260,
+      "y": 600,
+      "params": {
+       "palette": [
+        [
+         0.3,
+         0.27,
+         0.26,
+         1
+        ],
+        [
+         0.55,
+         0.45,
+         0.38,
+         1
+        ],
+        [
+         0.95,
+         0.74,
+         0.55,
+         1
+        ],
+        [
+         0.55,
+         0.47,
+         0.42,
+         1
+        ],
+        [
+         0.95,
+         0.82,
+         0.6,
+         1
+        ]
+       ],
+       "stepped": false,
+       "reverse": false,
+       "blend": "mix",
+       "pictureFit": "stretch",
+       "onlyR": true,
+       "onlyG": true,
+       "onlyB": true,
+       "onlyA": true,
+       "onlyFrom": 0,
+       "onlyTo": 1,
+       "onlySoft": 0.05,
+       "onlyInvert": false,
+       "mix": 1
+      }
+     },
+     {
+      "id": "crust",
+      "type": "texture-noise",
+      "x": 0,
+      "y": 0,
+      "params": {
+       "kind": "soft",
+       "scale": 9,
+       "stretchX": 1,
+       "stretchY": 1,
+       "detail": 8,
+       "roughness": 0.68,
+       "distortion": 0,
+       "contrast": 2.2,
+       "brightness": 0,
+       "seed": 5,
+       "evolution": 0,
+       "evolutionRate": "loop",
+       "colorA": [
+        0,
+        0,
+        0,
+        1
+       ],
+       "colorB": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "size": "1024"
+      }
+     },
+     {
+      "id": "pits",
+      "type": "texture-noise",
+      "x": 0,
+      "y": 300,
+      "params": {
+       "kind": "grain",
+       "scale": 6,
+       "stretchX": 1,
+       "stretchY": 1,
+       "detail": 5,
+       "roughness": 0.5,
+       "distortion": 0,
+       "contrast": 1,
+       "brightness": 0,
+       "seed": 1,
+       "evolution": 0,
+       "evolutionRate": "loop",
+       "colorA": [
+        0.5,
+        0.5,
+        0.5,
+        1
+       ],
+       "colorB": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "size": "1024"
+      }
+     },
+     {
+      "id": "crusth",
+      "type": "picture-math",
+      "x": 260,
+      "y": 900,
+      "params": {
+       "op": "multiply",
+       "amount": 1,
+       "alpha": false,
+       "clamp": true,
+       "onlyR": true,
+       "onlyG": true,
+       "onlyB": true,
+       "onlyA": true,
+       "onlyFrom": 0,
+       "onlyTo": 1,
+       "onlySoft": 0.05,
+       "onlyInvert": false,
+       "mix": 1
+      }
+     },
+     {
+      "id": "blooms",
+      "type": "texture-noise",
+      "x": 260,
+      "y": 1200,
+      "params": {
+       "kind": "soft",
+       "scale": 4,
+       "stretchX": 1,
+       "stretchY": 1,
+       "detail": 7,
+       "roughness": 0.62,
+       "distortion": 0,
+       "contrast": 3,
+       "brightness": 0,
+       "seed": 33,
+       "evolution": 0,
+       "evolutionRate": "loop",
+       "colorA": [
+        0.52,
+        0.5,
+        0.5,
+        1
+       ],
+       "colorB": [
+        1,
+        0.96,
+        0.9,
+        1
+       ],
+       "size": "1024"
+      }
+     },
+     {
+      "id": "stain",
+      "type": "picture-math",
+      "x": 520,
+      "y": 300,
+      "params": {
+       "op": "multiply",
+       "amount": 1,
+       "alpha": false,
+       "clamp": true,
+       "onlyR": true,
+       "onlyG": true,
+       "onlyB": true,
+       "onlyA": true,
+       "onlyFrom": 0,
+       "onlyTo": 1,
+       "onlySoft": 0.05,
+       "onlyInvert": false,
+       "mix": 1
+      }
+     },
+     {
+      "id": "rust",
+      "type": "material",
+      "x": 780,
+      "y": 0,
+      "params": {
+       "model": "physical",
+       "baseColor": [
+        0.437,
+        0.297,
+        0.209,
+        1
+       ],
+       "softGlow": [
+        1,
+        0.55,
+        0.25,
+        1
+       ],
+       "softness": 0.6,
+       "softShine": 0.3,
+       "roughness": 0.85,
+       "metallic": 0,
+       "plasticMetallic": 0,
+       "metalMetallic": 1,
+       "specular": 0.5,
+       "opacity": 1,
+       "transmission": 0,
+       "emissionColor": [
+        1,
+        0.8,
+        0.4,
+        1
+       ],
+       "emissionStrength": 0,
+       "rimColor": [
+        0.7,
+        0.9,
+        1,
+        1
+       ],
+       "rimStrength": 0,
+       "rimPower": 3,
+       "toonBands": 3,
+       "outline": 0.25,
+       "scanLines": 10,
+       "holoCycles": 0,
+       "holoCyclesRate": "loop",
+       "wireScale": 5,
+       "wireWidth": 0.08,
+       "refraction": 0.12,
+       "seeThrough": true,
+       "skyTop": [
+        0.55,
+        0.7,
+        0.95,
+        1
+       ],
+       "skyHorizon": [
+        0.85,
+        0.88,
+        0.92,
+        1
+       ],
+       "skyBottom": [
+        0.25,
+        0.22,
+        0.2,
+        1
+       ],
+       "envAmbient": 0,
+       "ior": 1.5,
+       "specularLevel": 0.3,
+       "specularTint": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "anisotropy": 0,
+       "anisotropyAngle": 0,
+       "absorbColor": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "absorbDepth": 1,
+       "subsurface": 0,
+       "subsurfaceRadius": [
+        1,
+        0.35,
+        0.2,
+        1
+       ],
+       "subsurfaceScale": 0.1,
+       "coat": 0,
+       "coatRoughness": 0.05,
+       "coatIor": 1.5,
+       "coatTint": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "sheen": 0,
+       "sheenRoughness": 0.3,
+       "sheenTint": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "filmThickness": 0,
+       "filmIor": 1.33,
+       "mapScale": 0.5,
+       "mapOffsetX": 0,
+       "mapOffsetY": 0,
+       "triplanar": true,
+       "grain": "x",
+       "mapFrame": "scene",
+       "mapPlace": "wrap",
+       "mapTurn": 0,
+       "bumpHeight": 0.008,
+       "reliefScale": 1,
+       "heightMode": "bump",
+       "heightLevel": 0,
+       "reliefSlope": 56,
+       "normalStrength": 1
+      },
+      "label": "Rust"
+     },
+     {
+      "id": "where",
+      "type": "texture-noise",
+      "x": 0,
+      "y": 600,
+      "params": {
+       "kind": "soft",
+       "scale": 3,
+       "stretchX": 1,
+       "stretchY": 1,
+       "detail": 8,
+       "roughness": 0.68,
+       "distortion": 0,
+       "contrast": 1.5,
+       "brightness": 0,
+       "seed": 27,
+       "evolution": 0,
+       "evolutionRate": "loop",
+       "colorA": [
+        0,
+        0,
+        0,
+        1
+       ],
+       "colorB": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "size": "1024"
+      }
+     },
+     {
+      "id": "more",
+      "type": "picture-math",
+      "x": 260,
+      "y": 1500,
+      "params": {
+       "op": "add",
+       "amount": 0,
+       "alpha": false,
+       "clamp": true,
+       "onlyR": true,
+       "onlyG": true,
+       "onlyB": true,
+       "onlyA": true,
+       "onlyFrom": 0,
+       "onlyTo": 1,
+       "onlySoft": 0.05,
+       "onlyInvert": false,
+       "mix": 1
+      }
+     },
+     {
+      "id": "edge",
+      "type": "levels",
+      "x": 520,
+      "y": 600,
+      "params": {
+       "inBlack": 0.44,
+       "inWhite": 0.6,
+       "gamma": 1,
+       "outBlack": 0,
+       "outWhite": 1,
+       "onlyR": true,
+       "onlyG": true,
+       "onlyB": true,
+       "onlyA": true,
+       "onlyFrom": 0,
+       "onlyTo": 1,
+       "onlySoft": 0.05,
+       "onlyInvert": false,
+       "mix": 1
+      }
+     },
+     {
+      "id": "m",
+      "type": "mix-material",
+      "x": 1040,
+      "y": 0,
+      "params": {
+       "mask": 0.5,
+       "heightBlend": 0,
+       "fill": 0,
+       "mirrors": false
+      }
+     },
+     {
+      "id": "size",
+      "type": "value",
+      "x": 0,
+      "y": 900,
+      "params": {
+       "value": 0.6
+      },
+      "label": "Size"
+     },
+     {
+      "id": "per",
+      "type": "math",
+      "x": 260,
+      "y": 1800,
+      "params": {
+       "op": "divide",
+       "a": 1,
+       "b": 1,
+       "clamp": false
+      },
+      "label": "Copies per unit"
+     },
+     {
+      "id": "relief",
+      "type": "math",
+      "x": 260,
+      "y": 2100,
+      "params": {
+       "op": "divide",
+       "a": 0,
+       "b": 0.6,
+       "clamp": false
+      },
+      "label": "Relief"
+     }
+    ],
+    "edges": [
+     {
+      "id": "p0",
+      "from": {
+       "node": "smudge",
+       "port": "image"
+      },
+      "to": {
+       "node": "steel",
+       "port": "roughnessMap"
+      }
+     },
+     {
+      "id": "p1",
+      "from": {
+       "node": "dull",
+       "port": "image"
+      },
+      "to": {
+       "node": "steel",
+       "port": "colorMap"
+      }
+     },
+     {
+      "id": "p2",
+      "from": {
+       "node": "crust",
+       "port": "image"
+      },
+      "to": {
+       "node": "oxide",
+       "port": "image"
+      }
+     },
+     {
+      "id": "p3",
+      "from": {
+       "node": "oxide",
+       "port": "image"
+      },
+      "to": {
+       "node": "stain",
+       "port": "image"
+      }
+     },
+     {
+      "id": "p4",
+      "from": {
+       "node": "blooms",
+       "port": "image"
+      },
+      "to": {
+       "node": "stain",
+       "port": "b"
+      }
+     },
+     {
+      "id": "p5",
+      "from": {
+       "node": "stain",
+       "port": "image"
+      },
+      "to": {
+       "node": "rust",
+       "port": "colorMap"
+      }
+     },
+     {
+      "id": "p6",
+      "from": {
+       "node": "crust",
+       "port": "image"
+      },
+      "to": {
+       "node": "crusth",
+       "port": "image"
+      }
+     },
+     {
+      "id": "p7",
+      "from": {
+       "node": "pits",
+       "port": "image"
+      },
+      "to": {
+       "node": "crusth",
+       "port": "b"
+      }
+     },
+     {
+      "id": "p8",
+      "from": {
+       "node": "crusth",
+       "port": "image"
+      },
+      "to": {
+       "node": "rust",
+       "port": "heightMap"
+      }
+     },
+     {
+      "id": "p9",
+      "from": {
+       "node": "where",
+       "port": "image"
+      },
+      "to": {
+       "node": "more",
+       "port": "image"
+      }
+     },
+     {
+      "id": "p10",
+      "from": {
+       "node": "more",
+       "port": "image"
+      },
+      "to": {
+       "node": "edge",
+       "port": "image"
+      }
+     },
+     {
+      "id": "p11",
+      "from": {
+       "node": "edge",
+       "port": "image"
+      },
+      "to": {
+       "node": "m",
+       "port": "mask"
+      }
+     },
+     {
+      "id": "p12",
+      "from": {
+       "node": "steel",
+       "port": "material"
+      },
+      "to": {
+       "node": "m",
+       "port": "a"
+      }
+     },
+     {
+      "id": "p13",
+      "from": {
+       "node": "rust",
+       "port": "material"
+      },
+      "to": {
+       "node": "m",
+       "port": "b"
+      }
+     },
+     {
+      "id": "p14",
+      "from": {
+       "node": "size",
+       "port": "value"
+      },
+      "to": {
+       "node": "per",
+       "port": "b"
+      }
+     },
+     {
+      "id": "p15",
+      "from": {
+       "node": "per",
+       "port": "value"
+      },
+      "to": {
+       "node": "steel",
+       "port": "mapScale"
+      }
+     },
+     {
+      "id": "p16",
+      "from": {
+       "node": "per",
+       "port": "value"
+      },
+      "to": {
+       "node": "rust",
+       "port": "mapScale"
+      }
+     },
+     {
+      "id": "p17",
+      "from": {
+       "node": "size",
+       "port": "value"
+      },
+      "to": {
+       "node": "relief",
+       "port": "a"
+      }
+     },
+     {
+      "id": "p18",
+      "from": {
+       "node": "relief",
+       "port": "value"
+      },
+      "to": {
+       "node": "rust",
+       "port": "reliefScale"
+      }
+     },
+     {
+      "id": "pout",
+      "from": {
+       "node": "m",
+       "port": "material"
+      },
+      "to": {
+       "node": "@out",
+       "port": "out1"
+      }
+     }
+    ],
+    "inputs": [],
+    "outputs": [
+     {
+      "id": "out1",
+      "name": "Material",
+      "type": "material"
+     }
+    ],
+    "exposed": [
+     {
+      "id": "x1",
+      "label": "Wear",
+      "node": "more",
+      "param": "amount",
+      "def": {
+       "type": "number",
+       "default": 0,
+       "min": -0.5,
+       "max": 0.5,
+       "step": 0.01,
+       "label": "B value",
+       "hint": "Higher = more of it."
+      }
+     },
+     {
+      "id": "x2",
+      "label": "Metal color",
+      "node": "steel",
+      "param": "baseColor",
+      "def": {
+       "type": "color",
+       "default": [
+        0.506,
+        0.485,
+        0.467,
+        1
+       ],
+       "label": "Color",
+       "perPixel": true,
+       "hint": "The surface color. On SDF 3D and Image to 3D it multiplies the shapes’ / picture’s own colors; 3D Object ignores its own Color while a Material is wired. Multiplies the color map too. Wire a picture here to wrap it around the object, the same as the Color map input (which wins if both are wired)."
+      }
+     },
+     {
+      "id": "x3",
+      "label": "Rust color",
+      "node": "rust",
+      "param": "baseColor",
+      "def": {
+       "type": "color",
+       "default": [
+        0.437,
+        0.297,
+        0.209,
+        1
+       ],
+       "label": "Color",
+       "perPixel": true,
+       "hint": "The surface color. On SDF 3D and Image to 3D it multiplies the shapes’ / picture’s own colors; 3D Object ignores its own Color while a Material is wired. Multiplies the color map too. Wire a picture here to wrap it around the object, the same as the Color map input (which wins if both are wired)."
+      }
+     },
+     {
+      "id": "x4",
+      "label": "Size",
+      "node": "size",
+      "param": "value",
+      "def": {
+       "type": "number",
+       "default": 0.6,
+       "min": 0.02,
+       "max": 4,
+       "step": 0.01,
+       "label": "Number",
+       "hint": "Width of one copy of the pattern, in scene units (1 = 1 m)."
+      }
+     },
+     {
+      "id": "x5",
+      "label": "Metal roughness",
+      "node": "steel",
+      "param": "roughness",
+      "def": {
+       "type": "number",
+       "perPixel": true,
+       "default": 0.42,
+       "min": 0,
+       "max": 1,
+       "step": 0.01,
+       "label": "Roughness",
+       "hint": "A picture or mask wired here replaces the slider, pixel by pixel: black = lowest, white = highest. Physical only."
+      },
+      "advanced": true
+     },
+     {
+      "id": "x6",
+      "label": "Patch shape",
+      "node": "where",
+      "param": "seed",
+      "def": {
+       "type": "number",
+       "default": 27,
+       "min": 0,
+       "max": 99,
+       "step": 1,
+       "integer": true,
+       "label": "Seed"
+      },
+      "advanced": true
+     }
+    ],
+    "preset": {
+     "kind": "material",
+     "id": "rusted-metal"
+    },
+    "x1": 0,
+    "x2": [
+     0.506,
+     0.485,
+     0.467,
+     1
+    ],
+    "x3": [
+     0.437,
+     0.297,
+     0.209,
+     1
+    ],
+    "x4": 0.129,
+    "x5": 0.42,
+    "x6": 27
+   }
+  },
+  {
+   "id": "trim",
+   "type": "modeler-3d",
+   "x": 300,
+   "y": 672,
+   "params": {
+    "mesh": {
+     "v": [
+      -0.5,
+      -0.5,
+      -0.5,
+      0.5,
+      -0.5,
+      -0.5,
+      -0.5,
+      0.5,
+      -0.5,
+      0.5,
+      0.5,
+      -0.5,
+      -0.5,
+      -0.5,
+      0.5,
+      0.5,
+      -0.5,
+      0.5,
+      -0.5,
+      0.5,
+      0.5,
+      0.5,
+      0.5,
+      0.5
+     ],
+     "f": [
+      [
+       0,
+       1,
+       3,
+       2
+      ],
+      [
+       6,
+       7,
+       5,
+       4
+      ],
+      [
+       4,
+       5,
+       1,
+       0
+      ],
+      [
+       2,
+       3,
+       7,
+       6
+      ],
+      [
+       0,
+       2,
+       6,
+       4
+      ],
+      [
+       5,
+       7,
+       3,
+       1
+      ]
+     ]
+    },
+    "startShape": "recipe",
+    "recipe": "bump = box 0.09 0.11 1.66 | bevel sharp 0.02 2\nbump | at -2.13 0.5 0 | add (bump | at 2.13 0.5 0) | add (box 0.03 0.17 1.3 | at -2.095 0.68 0) | add (box 3.4 0.16 1.3 | at 0 0.32 0) | add (pipe 0.014 (path -0.55,0.98,0.83 -0.5,1.06,0.86 -0.42,1.06,0.86) 6 | mirror z) | add (box 0.12 0.02 0.02 | at 0.1 0.8 0.82 | mirror z) | add (box 0.12 0.02 0.02 | at 0.93 0.8 0.82 | mirror z)",
+    "smooth": 0,
+    "smoothCrease": 180,
+    "smoothSharp": 5,
+    "shading": "angle",
+    "crease": 35,
+    "baseColor": [
+     0.35,
+     0.6,
+     0.95,
+     1
+    ],
+    "wireframe": false,
+    "wireColor": [
+     0,
+     0,
+     0,
+     0.6
+    ],
+    "posX": 0,
+    "posY": 0,
+    "posZ": 0,
+    "objectScale": 1,
+    "stretchX": 1,
+    "stretchY": 1,
+    "stretchZ": 1,
+    "x": 0.5,
+    "y": 0.5,
+    "scale": 0.6,
+    "cameraType": "perspective",
+    "fov": 30,
+    "rotX": 0,
+    "rotY": 0,
+    "rotZ": 0,
+    "spinX": 0,
+    "spinXRate": "loop",
+    "spinY": 0,
+    "spinYRate": "loop",
+    "spinZ": 0,
+    "spinZRate": "loop",
+    "spinAround": "own",
+    "pivotX": 0,
+    "pivotY": 0,
+    "pivotZ": 0,
+    "lightAzimuth": -35,
+    "lightElevation": 40,
+    "ambient": 0.35,
+    "specular": 0.35,
+    "gloss": 32,
+    "cel": false,
+    "celSteps": 3,
+    "lightFromCamera": true,
+    "groundShadow": false,
+    "groundStrength": 0.6,
+    "groundSoftness": 0.35,
+    "groundHeight": 0,
+    "partName": ""
+   },
+   "label": "Trim",
+   "showAdvanced": true
+  },
+  {
+   "id": "brushed_steel",
+   "type": "group",
+   "x": 0,
+   "y": 600,
+   "params": {
+    "kind": "group",
+    "title": "Brushed steel",
+    "color": "generate",
+    "icon": "palette",
+    "description": "Brushed stainless steel: fine lines that stretch the highlights.",
+    "guide": {
+     "does": "Brushed stainless steel: fine lines that stretch the highlights.",
+     "steps": [
+      "Wire its output into the Material input of a 3D Object.",
+      "Set the few settings here, or swap it with Presets.",
+      "Place on node graph opens the nodes it is made of."
+     ]
+    },
+    "nodes": [
+     {
+      "id": "lines",
+      "type": "texture-noise",
+      "x": 0,
+      "y": 0,
+      "params": {
+       "kind": "soft",
+       "scale": 1,
+       "stretchX": 2,
+       "stretchY": 1,
+       "detail": 1,
+       "roughness": 0.5,
+       "distortion": 0,
+       "contrast": 1,
+       "brightness": 0,
+       "seed": 1,
+       "evolution": 0,
+       "evolutionRate": "loop",
+       "colorA": [
+        0.25,
+        0.25,
+        0.25,
+        1
+       ],
+       "colorB": [
+        0.75,
+        0.75,
+        0.75,
+        1
+       ],
+       "size": "1024"
+      }
+     },
+     {
+      "id": "hair",
+      "type": "texture-noise",
+      "x": 0,
+      "y": 300,
+      "params": {
+       "kind": "soft",
+       "scale": 3,
+       "stretchX": 64,
+       "stretchY": 1,
+       "detail": 4,
+       "roughness": 0.8,
+       "distortion": 0,
+       "contrast": 2,
+       "brightness": 0,
+       "seed": 4,
+       "evolution": 0,
+       "evolutionRate": "loop",
+       "colorA": [
+        0.35,
+        0.35,
+        0.35,
+        1
+       ],
+       "colorB": [
+        0.65,
+        0.65,
+        0.65,
+        1
+       ],
+       "size": "2048"
+      }
+     },
+     {
+      "id": "rmap",
+      "type": "picture-math",
+      "x": 260,
+      "y": 0,
+      "params": {
+       "op": "average",
+       "amount": 1,
+       "alpha": false,
+       "clamp": true,
+       "onlyR": true,
+       "onlyG": true,
+       "onlyB": true,
+       "onlyA": true,
+       "onlyFrom": 0,
+       "onlyTo": 1,
+       "onlySoft": 0.05,
+       "onlyInvert": false,
+       "mix": 1
+      }
+     },
+     {
+      "id": "tone",
+      "type": "texture-noise",
+      "x": 260,
+      "y": 300,
+      "params": {
+       "kind": "soft",
+       "scale": 6,
+       "stretchX": 40,
+       "stretchY": 1,
+       "detail": 5,
+       "roughness": 0.5,
+       "distortion": 0,
+       "contrast": 2.5,
+       "brightness": 0,
+       "seed": 4,
+       "evolution": 0,
+       "evolutionRate": "loop",
+       "colorA": [
+        0.9,
+        0.9,
+        0.9,
+        1
+       ],
+       "colorB": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "size": "512"
+      }
+     },
+     {
+      "id": "m",
+      "type": "material",
+      "x": 520,
+      "y": 0,
+      "params": {
+       "model": "physical",
+       "baseColor": [
+        0.774,
+        0.78,
+        0.786,
+        1
+       ],
+       "softGlow": [
+        1,
+        0.55,
+        0.25,
+        1
+       ],
+       "softness": 0.6,
+       "softShine": 0.3,
+       "roughness": 0.34,
+       "metallic": 1,
+       "plasticMetallic": 0,
+       "metalMetallic": 1,
+       "specular": 0.5,
+       "opacity": 1,
+       "transmission": 0,
+       "emissionColor": [
+        1,
+        0.8,
+        0.4,
+        1
+       ],
+       "emissionStrength": 0,
+       "rimColor": [
+        0.7,
+        0.9,
+        1,
+        1
+       ],
+       "rimStrength": 0,
+       "rimPower": 3,
+       "toonBands": 3,
+       "outline": 0.25,
+       "scanLines": 10,
+       "holoCycles": 0,
+       "holoCyclesRate": "loop",
+       "wireScale": 5,
+       "wireWidth": 0.08,
+       "refraction": 0.12,
+       "seeThrough": true,
+       "skyTop": [
+        0.55,
+        0.7,
+        0.95,
+        1
+       ],
+       "skyHorizon": [
+        0.85,
+        0.88,
+        0.92,
+        1
+       ],
+       "skyBottom": [
+        0.25,
+        0.22,
+        0.2,
+        1
+       ],
+       "envAmbient": 0,
+       "ior": 1.5,
+       "specularLevel": 0.5,
+       "specularTint": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "anisotropy": 0.75,
+       "anisotropyAngle": 0,
+       "absorbColor": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "absorbDepth": 1,
+       "subsurface": 0,
+       "subsurfaceRadius": [
+        1,
+        0.35,
+        0.2,
+        1
+       ],
+       "subsurfaceScale": 0.1,
+       "coat": 0,
+       "coatRoughness": 0.05,
+       "coatIor": 1.5,
+       "coatTint": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "sheen": 0,
+       "sheenRoughness": 0.3,
+       "sheenTint": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "filmThickness": 0,
+       "filmIor": 1.33,
+       "mapScale": 0.5,
+       "mapOffsetX": 0,
+       "mapOffsetY": 0,
+       "triplanar": true,
+       "grain": "x",
+       "mapFrame": "scene",
+       "mapPlace": "wrap",
+       "mapTurn": 0,
+       "bumpHeight": 0.0002,
+       "reliefScale": 1,
+       "heightMode": "bump",
+       "heightLevel": 0,
+       "reliefSlope": 56,
+       "normalStrength": 1
+      }
+     },
+     {
+      "id": "size",
+      "type": "value",
+      "x": 0,
+      "y": 600,
+      "params": {
+       "value": 0.4
+      },
+      "label": "Size"
+     },
+     {
+      "id": "per",
+      "type": "math",
+      "x": 260,
+      "y": 600,
+      "params": {
+       "op": "divide",
+       "a": 1,
+       "b": 1,
+       "clamp": false
+      },
+      "label": "Copies per unit"
+     },
+     {
+      "id": "relief",
+      "type": "math",
+      "x": 260,
+      "y": 900,
+      "params": {
+       "op": "divide",
+       "a": 0,
+       "b": 0.4,
+       "clamp": false
+      },
+      "label": "Relief"
+     }
+    ],
+    "edges": [
+     {
+      "id": "p0",
+      "from": {
+       "node": "lines",
+       "port": "image"
+      },
+      "to": {
+       "node": "rmap",
+       "port": "image"
+      }
+     },
+     {
+      "id": "p1",
+      "from": {
+       "node": "hair",
+       "port": "image"
+      },
+      "to": {
+       "node": "rmap",
+       "port": "b"
+      }
+     },
+     {
+      "id": "p2",
+      "from": {
+       "node": "rmap",
+       "port": "image"
+      },
+      "to": {
+       "node": "m",
+       "port": "roughnessMap"
+      }
+     },
+     {
+      "id": "p3",
+      "from": {
+       "node": "tone",
+       "port": "image"
+      },
+      "to": {
+       "node": "m",
+       "port": "colorMap"
+      }
+     },
+     {
+      "id": "p4",
+      "from": {
+       "node": "hair",
+       "port": "image"
+      },
+      "to": {
+       "node": "m",
+       "port": "heightMap"
+      }
+     },
+     {
+      "id": "p5",
+      "from": {
+       "node": "size",
+       "port": "value"
+      },
+      "to": {
+       "node": "per",
+       "port": "b"
+      }
+     },
+     {
+      "id": "p6",
+      "from": {
+       "node": "per",
+       "port": "value"
+      },
+      "to": {
+       "node": "m",
+       "port": "mapScale"
+      }
+     },
+     {
+      "id": "p7",
+      "from": {
+       "node": "size",
+       "port": "value"
+      },
+      "to": {
+       "node": "relief",
+       "port": "a"
+      }
+     },
+     {
+      "id": "p8",
+      "from": {
+       "node": "relief",
+       "port": "value"
+      },
+      "to": {
+       "node": "m",
+       "port": "reliefScale"
+      }
+     },
+     {
+      "id": "pout",
+      "from": {
+       "node": "m",
+       "port": "material"
+      },
+      "to": {
+       "node": "@out",
+       "port": "out1"
+      }
+     }
+    ],
+    "inputs": [],
+    "outputs": [
+     {
+      "id": "out1",
+      "name": "Material",
+      "type": "material"
+     }
+    ],
+    "exposed": [
+     {
+      "id": "x1",
+      "label": "Color",
+      "node": "m",
+      "param": "baseColor",
+      "def": {
+       "type": "color",
+       "default": [
+        0.774,
+        0.78,
+        0.786,
+        1
+       ],
+       "label": "Color",
+       "perPixel": true,
+       "hint": "The surface color. On SDF 3D and Image to 3D it multiplies the shapes’ / picture’s own colors; 3D Object ignores its own Color while a Material is wired. Multiplies the color map too. Wire a picture here to wrap it around the object, the same as the Color map input (which wins if both are wired)."
+      }
+     },
+     {
+      "id": "x2",
+      "label": "Roughness",
+      "node": "m",
+      "param": "roughness",
+      "def": {
+       "type": "number",
+       "perPixel": true,
+       "default": 0.34,
+       "min": 0,
+       "max": 1,
+       "step": 0.01,
+       "label": "Roughness",
+       "hint": "A picture or mask wired here replaces the slider, pixel by pixel: black = lowest, white = highest. Physical only."
+      }
+     },
+     {
+      "id": "x3",
+      "label": "Brushed look",
+      "node": "m",
+      "param": "anisotropy",
+      "def": {
+       "type": "number",
+       "perPixel": true,
+       "default": 0.75,
+       "min": 0,
+       "max": 1,
+       "step": 0.01,
+       "label": "Anisotropy",
+       "aka": [
+        "brushed"
+       ],
+       "hint": "Stretches the highlight as on brushed metal. Needs some Roughness. A picture or mask wired here replaces the slider, pixel by pixel: black = lowest, white = highest. Physical only."
+      }
+     },
+     {
+      "id": "x4",
+      "label": "Brush angle",
+      "node": "m",
+      "param": "anisotropyAngle",
+      "def": {
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 360,
+       "step": 1,
+       "unit": "deg",
+       "label": "Anisotropy angle",
+       "hint": "Turns the brush direction."
+      }
+     },
+     {
+      "id": "x5",
+      "label": "Size",
+      "node": "size",
+      "param": "value",
+      "def": {
+       "type": "number",
+       "default": 0.4,
+       "min": 0.02,
+       "max": 4,
+       "step": 0.01,
+       "label": "Number",
+       "hint": "Width of one copy of the pattern, in scene units (1 = 1 m)."
+      }
+     },
+     {
+      "id": "x6",
+      "label": "Line depth",
+      "node": "m",
+      "param": "bumpHeight",
+      "def": {
+       "type": "number",
+       "default": 0.0002,
+       "min": 0,
+       "max": 0.001,
+       "step": 0.001,
+       "label": "Bump height",
+       "aka": [
+        "bump strength",
+        "displacement"
+       ],
+       "hint": "Depth at the usual Size: it grows and shrinks with Size.",
+       "showWhenWired": "heightMap"
+      },
+      "advanced": true
+     }
+    ],
+    "preset": {
+     "kind": "material",
+     "id": "brushed-steel"
+    },
+    "x1": [
+     0.774,
+     0.78,
+     0.786,
+     1
+    ],
+    "x2": 0.34,
+    "x3": 0.75,
+    "x4": 0,
+    "x5": 0.0857,
+    "x6": 0.0002
+   }
+  },
+  {
+   "id": "wheels",
+   "type": "modeler-3d",
+   "x": 300,
+   "y": 896,
+   "params": {
+    "mesh": {
+     "v": [
+      -0.5,
+      -0.5,
+      -0.5,
+      0.5,
+      -0.5,
+      -0.5,
+      -0.5,
+      0.5,
+      -0.5,
+      0.5,
+      0.5,
+      -0.5,
+      -0.5,
+      -0.5,
+      0.5,
+      0.5,
+      -0.5,
+      0.5,
+      -0.5,
+      0.5,
+      0.5,
+      0.5,
+      0.5,
+      0.5
+     ],
+     "f": [
+      [
+       0,
+       1,
+       3,
+       2
+      ],
+      [
+       6,
+       7,
+       5,
+       4
+      ],
+      [
+       4,
+       5,
+       1,
+       0
+      ],
+      [
+       2,
+       3,
+       7,
+       6
+      ],
+      [
+       0,
+       2,
+       6,
+       4
+      ],
+      [
+       5,
+       7,
+       3,
+       1
+      ]
+     ]
+    },
+    "startShape": "recipe",
+    "recipe": "w = lathe (poly 0.17,-0.08 0.29,-0.085 0.315,-0.06 0.315,0.06 0.29,0.085 0.17,0.08) 28 | rot 90 0 0\nw | at -1.3 0.315 0.7 | add (w | at 1.22 0.315 0.7) | add (w | at -1.3 0.315 -0.7) | add (w | at 1.22 0.315 -0.7) | bevel sharp 0.0126 2",
+    "smooth": 0,
+    "smoothCrease": 180,
+    "smoothSharp": 5,
+    "shading": "angle",
+    "crease": 35,
+    "baseColor": [
+     0.35,
+     0.6,
+     0.95,
+     1
+    ],
+    "wireframe": false,
+    "wireColor": [
+     0,
+     0,
+     0,
+     0.6
+    ],
+    "posX": 0,
+    "posY": 0,
+    "posZ": 0,
+    "objectScale": 1,
+    "stretchX": 1,
+    "stretchY": 1,
+    "stretchZ": 1,
+    "x": 0.5,
+    "y": 0.5,
+    "scale": 0.6,
+    "cameraType": "perspective",
+    "fov": 30,
+    "rotX": 0,
+    "rotY": 0,
+    "rotZ": 0,
+    "spinX": 0,
+    "spinXRate": "loop",
+    "spinY": 0,
+    "spinYRate": "loop",
+    "spinZ": 0,
+    "spinZRate": "loop",
+    "spinAround": "own",
+    "pivotX": 0,
+    "pivotY": 0,
+    "pivotZ": 0,
+    "lightAzimuth": -35,
+    "lightElevation": 40,
+    "ambient": 0.35,
+    "specular": 0.35,
+    "gloss": 32,
+    "cel": false,
+    "celSteps": 3,
+    "lightFromCamera": true,
+    "groundShadow": false,
+    "groundStrength": 0.6,
+    "groundSoftness": 0.35,
+    "groundHeight": 0,
+    "partName": ""
+   },
+   "label": "Wheels",
+   "showAdvanced": true
+  },
+  {
+   "id": "rubber",
+   "type": "material",
+   "x": 0,
+   "y": 800,
+   "params": {
+    "model": "plastic",
+    "baseColor": [
+     0.067,
+     0.067,
+     0.075,
+     1
+    ],
+    "softGlow": [
+     1,
+     0.55,
+     0.25,
+     1
+    ],
+    "softness": 0.6,
+    "softShine": 0.3,
+    "roughness": 0.85,
+    "metallic": 0,
+    "plasticMetallic": 0,
+    "metalMetallic": 1,
+    "specular": 0.2,
+    "opacity": 1,
+    "transmission": 0,
+    "emissionColor": [
+     1,
+     0.8,
+     0.4,
+     1
+    ],
+    "emissionStrength": 0,
+    "rimColor": [
+     0.7,
+     0.9,
+     1,
+     1
+    ],
+    "rimStrength": 0,
+    "rimPower": 3,
+    "toonBands": 3,
+    "outline": 0.25,
+    "scanLines": 10,
+    "holoCycles": 0,
+    "holoCyclesRate": "loop",
+    "wireScale": 5,
+    "wireWidth": 0.08,
+    "refraction": 0.12,
+    "seeThrough": true,
+    "skyTop": [
+     0.55,
+     0.7,
+     0.95,
+     1
+    ],
+    "skyHorizon": [
+     0.85,
+     0.88,
+     0.92,
+     1
+    ],
+    "skyBottom": [
+     0.25,
+     0.22,
+     0.2,
+     1
+    ],
+    "envAmbient": 0,
+    "ior": 1.5,
+    "specularLevel": 0.5,
+    "specularTint": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "anisotropy": 0,
+    "anisotropyAngle": 0,
+    "absorbColor": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "absorbDepth": 1,
+    "subsurface": 0,
+    "subsurfaceRadius": [
+     1,
+     0.35,
+     0.2,
+     1
+    ],
+    "subsurfaceScale": 0.1,
+    "coat": 0,
+    "coatRoughness": 0.05,
+    "coatIor": 1.5,
+    "coatTint": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "sheen": 0,
+    "sheenRoughness": 0.3,
+    "sheenTint": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "filmThickness": 0,
+    "filmIor": 1.33,
+    "mapScale": 0.5,
+    "mapOffsetX": 0,
+    "mapOffsetY": 0,
+    "triplanar": true,
+    "grain": "x",
+    "mapFrame": "scene",
+    "mapPlace": "wrap",
+    "mapTurn": 0,
+    "bumpHeight": 0.01,
+    "reliefScale": 1,
+    "heightMode": "bump",
+    "heightLevel": 0,
+    "reliefSlope": 56,
+    "normalStrength": 1
+   },
+   "label": "Rubber",
+   "showAdvanced": true
+  },
+  {
+   "id": "car",
+   "type": "group-3d",
+   "x": 600,
+   "y": 672,
+   "params": {
+    "moveX": 0,
+    "moveY": 0,
+    "moveZ": 0,
+    "objectScale": 1,
+    "rotX": 0,
+    "rotY": 0,
+    "rotZ": 0,
+    "spinX": 0,
+    "spinXRate": "loop",
+    "spinY": 0,
+    "spinYRate": "loop",
+    "spinZ": 0,
+    "spinZRate": "loop",
+    "spinSteps": 0,
+    "spinOvershoot": 0,
+    "pivot": "origin",
+    "atX": 0,
+    "atY": 0,
+    "atZ": 0,
+    "rollRadius": 0,
+    "distance": 0,
+    "rollAxis": "x",
+    "rocking": 1,
+    "speckle": 0,
+    "speckleSize": 0.02,
+    "unitMetres": 0,
+    "viewAzimuth": 30,
+    "viewElevation": 28,
+    "x": 0.5,
+    "y": 0.5,
+    "scale": 1.1,
+    "cameraType": "perspective",
+    "fov": 30,
+    "lightAzimuth": -35,
+    "lightElevation": 40,
+    "ambient": 0.35,
+    "specular": 0.35,
+    "gloss": 32,
+    "cel": false,
+    "celSteps": 3,
+    "lightFromCamera": true
+   }
+  },
+  {
+   "id": "car_place",
+   "type": "group-3d",
+   "x": 900,
+   "y": 672,
+   "params": {
+    "moveX": 0.3,
+    "moveY": 0,
+    "moveZ": 0,
+    "objectScale": 1,
+    "rotX": 0,
+    "rotY": 0,
+    "rotZ": 0,
+    "spinX": 0,
+    "spinXRate": "loop",
+    "spinY": 0,
+    "spinYRate": "loop",
+    "spinZ": 0,
+    "spinZRate": "loop",
+    "spinSteps": 0,
+    "spinOvershoot": 0,
+    "pivot": "origin",
+    "atX": 0,
+    "atY": 0,
+    "atZ": 0,
+    "rollRadius": 0,
+    "distance": 0,
+    "rollAxis": "x",
+    "rocking": 1,
+    "speckle": 0,
+    "speckleSize": 0.02,
+    "unitMetres": 0,
+    "viewAzimuth": 30,
+    "viewElevation": 28,
+    "x": 0.5,
+    "y": 0.5,
+    "scale": 1.1,
+    "cameraType": "perspective",
+    "fov": 30,
+    "lightAzimuth": -35,
+    "lightElevation": 40,
+    "ambient": 0.35,
+    "specular": 0.35,
+    "gloss": 32,
+    "cel": false,
+    "celSteps": 3,
+    "lightFromCamera": true
+   },
+   "label": "Car place"
+  },
+  {
+   "id": "ball",
+   "type": "modeler-3d",
+   "x": 300,
+   "y": 1164,
+   "params": {
+    "mesh": {
+     "v": [
+      -0.5,
+      -0.5,
+      -0.5,
+      0.5,
+      -0.5,
+      -0.5,
+      -0.5,
+      0.5,
+      -0.5,
+      0.5,
+      0.5,
+      -0.5,
+      -0.5,
+      -0.5,
+      0.5,
+      0.5,
+      -0.5,
+      0.5,
+      -0.5,
+      0.5,
+      0.5,
+      0.5,
+      0.5,
+      0.5
+     ],
+     "f": [
+      [
+       0,
+       1,
+       3,
+       2
+      ],
+      [
+       6,
+       7,
+       5,
+       4
+      ],
+      [
+       4,
+       5,
+       1,
+       0
+      ],
+      [
+       2,
+       3,
+       7,
+       6
+      ],
+      [
+       0,
+       2,
+       6,
+       4
+      ],
+      [
+       5,
+       7,
+       3,
+       1
+      ]
+     ]
+    },
+    "startShape": "recipe",
+    "recipe": "box 1 1 1 | at -2.6 0.5 1.5 | bevel sharp 0.004 2",
+    "smooth": 0,
+    "smoothCrease": 180,
+    "smoothSharp": 5,
+    "shading": "angle",
+    "crease": 35,
+    "baseColor": [
+     0.35,
+     0.6,
+     0.95,
+     1
+    ],
+    "wireframe": false,
+    "wireColor": [
+     0,
+     0,
+     0,
+     0.6
+    ],
+    "posX": 0,
+    "posY": 0,
+    "posZ": 0,
+    "objectScale": 1,
+    "stretchX": 1,
+    "stretchY": 1,
+    "stretchZ": 1,
+    "x": 0.5,
+    "y": 0.5,
+    "scale": 0.6,
+    "cameraType": "perspective",
+    "fov": 30,
+    "rotX": 0,
+    "rotY": 0,
+    "rotZ": 0,
+    "spinX": 0,
+    "spinXRate": "loop",
+    "spinY": 0,
+    "spinYRate": "loop",
+    "spinZ": 0,
+    "spinZRate": "loop",
+    "spinAround": "own",
+    "pivotX": 0,
+    "pivotY": 0,
+    "pivotZ": 0,
+    "lightAzimuth": -35,
+    "lightElevation": 40,
+    "ambient": 0.35,
+    "specular": 0.35,
+    "gloss": 32,
+    "cel": false,
+    "celSteps": 3,
+    "lightFromCamera": true,
+    "groundShadow": false,
+    "groundStrength": 0.6,
+    "groundSoftness": 0.35,
+    "groundHeight": 0,
+    "partName": ""
+   },
+   "label": "Ball",
+   "showAdvanced": true
+  },
+  {
+   "id": "painted_wood",
+   "type": "group",
+   "x": 0,
+   "y": 1164,
+   "params": {
+    "kind": "group",
+    "title": "Painted wood",
+    "color": "generate",
+    "icon": "palette",
+    "description": "Painted boards with the paint worn through to the wood in places.",
+    "guide": {
+     "does": "Painted boards with the paint worn through to the wood in places.",
+     "steps": [
+      "Wire its output into the Material input of a 3D Object.",
+      "Set the few settings here, or swap it with Presets.",
+      "Place on node graph opens the nodes it is made of."
+     ]
+    },
+    "nodes": [
+     {
+      "id": "figure",
+      "type": "texture-wave",
+      "x": 260,
+      "y": 0,
+      "params": {
+       "kind": "wood",
+       "count": 12,
+       "distortion": 0.5,
+       "detail": 4,
+       "sharpness": 0.5,
+       "pores": 0.6,
+       "seed": 1,
+       "evolution": 0,
+       "evolutionRate": "loop",
+       "colorA": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "colorB": [
+        0.55,
+        0.45,
+        0.35,
+        1
+       ],
+       "size": "1024"
+      }
+     },
+     {
+      "id": "bare",
+      "type": "material",
+      "x": 520,
+      "y": 0,
+      "params": {
+       "model": "physical",
+       "baseColor": [
+        0.584,
+        0.461,
+        0.332,
+        1
+       ],
+       "softGlow": [
+        1,
+        0.55,
+        0.25,
+        1
+       ],
+       "softness": 0.6,
+       "softShine": 0.3,
+       "roughness": 0.65,
+       "metallic": 0,
+       "plasticMetallic": 0,
+       "metalMetallic": 1,
+       "specular": 0.5,
+       "opacity": 1,
+       "transmission": 0,
+       "emissionColor": [
+        1,
+        0.8,
+        0.4,
+        1
+       ],
+       "emissionStrength": 0,
+       "rimColor": [
+        0.7,
+        0.9,
+        1,
+        1
+       ],
+       "rimStrength": 0,
+       "rimPower": 3,
+       "toonBands": 3,
+       "outline": 0.25,
+       "scanLines": 10,
+       "holoCycles": 0,
+       "holoCyclesRate": "loop",
+       "wireScale": 5,
+       "wireWidth": 0.08,
+       "refraction": 0.12,
+       "seeThrough": true,
+       "skyTop": [
+        0.55,
+        0.7,
+        0.95,
+        1
+       ],
+       "skyHorizon": [
+        0.85,
+        0.88,
+        0.92,
+        1
+       ],
+       "skyBottom": [
+        0.25,
+        0.22,
+        0.2,
+        1
+       ],
+       "envAmbient": 0,
+       "ior": 1.5,
+       "specularLevel": 0.5,
+       "specularTint": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "anisotropy": 0,
+       "anisotropyAngle": 0,
+       "absorbColor": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "absorbDepth": 1,
+       "subsurface": 0,
+       "subsurfaceRadius": [
+        1,
+        0.35,
+        0.2,
+        1
+       ],
+       "subsurfaceScale": 0.1,
+       "coat": 0,
+       "coatRoughness": 0.05,
+       "coatIor": 1.5,
+       "coatTint": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "sheen": 0,
+       "sheenRoughness": 0.3,
+       "sheenTint": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "filmThickness": 0,
+       "filmIor": 1.33,
+       "mapScale": 0.5,
+       "mapOffsetX": 0,
+       "mapOffsetY": 0,
+       "triplanar": true,
+       "grain": "x",
+       "mapFrame": "scene",
+       "mapPlace": "wrap",
+       "mapTurn": 0,
+       "bumpHeight": 0.002,
+       "reliefScale": 1,
+       "heightMode": "bump",
+       "heightLevel": 0,
+       "reliefSlope": 56,
+       "normalStrength": 1
+      },
+      "label": "Bare wood"
+     },
+     {
+      "id": "brush",
+      "type": "texture-noise",
+      "x": 260,
+      "y": 300,
+      "params": {
+       "kind": "soft",
+       "scale": 4,
+       "stretchX": 16,
+       "stretchY": 1,
+       "detail": 5,
+       "roughness": 0.5,
+       "distortion": 0,
+       "contrast": 2,
+       "brightness": 0,
+       "seed": 1,
+       "evolution": 0,
+       "evolutionRate": "loop",
+       "colorA": [
+        0.9,
+        0.9,
+        0.9,
+        1
+       ],
+       "colorB": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "size": "512"
+      }
+     },
+     {
+      "id": "brushh",
+      "type": "texture-noise",
+      "x": 260,
+      "y": 600,
+      "params": {
+       "kind": "soft",
+       "scale": 8,
+       "stretchX": 24,
+       "stretchY": 1,
+       "detail": 5,
+       "roughness": 0.5,
+       "distortion": 0,
+       "contrast": 1.6,
+       "brightness": 0,
+       "seed": 6,
+       "evolution": 0,
+       "evolutionRate": "loop",
+       "colorA": [
+        0.35,
+        0.35,
+        0.35,
+        1
+       ],
+       "colorB": [
+        0.65,
+        0.65,
+        0.65,
+        1
+       ],
+       "size": "512"
+      }
+     },
+     {
+      "id": "paint",
+      "type": "material",
+      "x": 520,
+      "y": 300,
+      "params": {
+       "model": "physical",
+       "baseColor": [
+        0.332,
+        0.506,
+        0.556,
+        1
+       ],
+       "softGlow": [
+        1,
+        0.55,
+        0.25,
+        1
+       ],
+       "softness": 0.6,
+       "softShine": 0.3,
+       "roughness": 0.42,
+       "metallic": 0,
+       "plasticMetallic": 0,
+       "metalMetallic": 1,
+       "specular": 0.5,
+       "opacity": 1,
+       "transmission": 0,
+       "emissionColor": [
+        1,
+        0.8,
+        0.4,
+        1
+       ],
+       "emissionStrength": 0,
+       "rimColor": [
+        0.7,
+        0.9,
+        1,
+        1
+       ],
+       "rimStrength": 0,
+       "rimPower": 3,
+       "toonBands": 3,
+       "outline": 0.25,
+       "scanLines": 10,
+       "holoCycles": 0,
+       "holoCyclesRate": "loop",
+       "wireScale": 5,
+       "wireWidth": 0.08,
+       "refraction": 0.12,
+       "seeThrough": true,
+       "skyTop": [
+        0.55,
+        0.7,
+        0.95,
+        1
+       ],
+       "skyHorizon": [
+        0.85,
+        0.88,
+        0.92,
+        1
+       ],
+       "skyBottom": [
+        0.25,
+        0.22,
+        0.2,
+        1
+       ],
+       "envAmbient": 0,
+       "ior": 1.5,
+       "specularLevel": 0.5,
+       "specularTint": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "anisotropy": 0,
+       "anisotropyAngle": 0,
+       "absorbColor": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "absorbDepth": 1,
+       "subsurface": 0,
+       "subsurfaceRadius": [
+        1,
+        0.35,
+        0.2,
+        1
+       ],
+       "subsurfaceScale": 0.1,
+       "coat": 0,
+       "coatRoughness": 0.05,
+       "coatIor": 1.5,
+       "coatTint": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "sheen": 0,
+       "sheenRoughness": 0.3,
+       "sheenTint": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "filmThickness": 0,
+       "filmIor": 1.33,
+       "mapScale": 0.5,
+       "mapOffsetX": 0,
+       "mapOffsetY": 0,
+       "triplanar": true,
+       "grain": "x",
+       "mapFrame": "scene",
+       "mapPlace": "wrap",
+       "mapTurn": 0,
+       "bumpHeight": 0.0015,
+       "reliefScale": 1,
+       "heightMode": "bump",
+       "heightLevel": 0,
+       "reliefSlope": 56,
+       "normalStrength": 1
+      },
+      "label": "Paint"
+     },
+     {
+      "id": "chips",
+      "type": "texture-noise",
+      "x": 0,
+      "y": 0,
+      "params": {
+       "kind": "soft",
+       "scale": 4,
+       "stretchX": 3,
+       "stretchY": 1,
+       "detail": 8,
+       "roughness": 0.7,
+       "distortion": 0,
+       "contrast": 1,
+       "brightness": 0,
+       "seed": 17,
+       "evolution": 0,
+       "evolutionRate": "loop",
+       "colorA": [
+        0,
+        0,
+        0,
+        1
+       ],
+       "colorB": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "size": "1024"
+      }
+     },
+     {
+      "id": "wear",
+      "type": "picture-math",
+      "x": 260,
+      "y": 900,
+      "params": {
+       "op": "add",
+       "amount": -0.02,
+       "alpha": false,
+       "clamp": true,
+       "onlyR": true,
+       "onlyG": true,
+       "onlyB": true,
+       "onlyA": true,
+       "onlyFrom": 0,
+       "onlyTo": 1,
+       "onlySoft": 0.05,
+       "onlyInvert": false,
+       "mix": 1
+      }
+     },
+     {
+      "id": "edge",
+      "type": "levels",
+      "x": 520,
+      "y": 600,
+      "params": {
+       "inBlack": 0.56,
+       "inWhite": 0.6,
+       "gamma": 1,
+       "outBlack": 0,
+       "outWhite": 1,
+       "onlyR": true,
+       "onlyG": true,
+       "onlyB": true,
+       "onlyA": true,
+       "onlyFrom": 0,
+       "onlyTo": 1,
+       "onlySoft": 0.05,
+       "onlyInvert": false,
+       "mix": 1
+      }
+     },
+     {
+      "id": "m",
+      "type": "mix-material",
+      "x": 780,
+      "y": 0,
+      "params": {
+       "mask": 0.5,
+       "heightBlend": 0.5,
+       "fill": 0,
+       "mirrors": false
+      }
+     },
+     {
+      "id": "size",
+      "type": "value",
+      "x": 0,
+      "y": 300,
+      "params": {
+       "value": 0.8
+      },
+      "label": "Size"
+     },
+     {
+      "id": "per",
+      "type": "math",
+      "x": 260,
+      "y": 1200,
+      "params": {
+       "op": "divide",
+       "a": 1,
+       "b": 1,
+       "clamp": false
+      },
+      "label": "Copies per unit"
+     },
+     {
+      "id": "relief",
+      "type": "math",
+      "x": 260,
+      "y": 1500,
+      "params": {
+       "op": "divide",
+       "a": 0,
+       "b": 0.8,
+       "clamp": false
+      },
+      "label": "Relief"
+     }
+    ],
+    "edges": [
+     {
+      "id": "p0",
+      "from": {
+       "node": "figure",
+       "port": "image"
+      },
+      "to": {
+       "node": "bare",
+       "port": "colorMap"
+      }
+     },
+     {
+      "id": "p1",
+      "from": {
+       "node": "figure",
+       "port": "image"
+      },
+      "to": {
+       "node": "bare",
+       "port": "heightMap"
+      }
+     },
+     {
+      "id": "p2",
+      "from": {
+       "node": "brush",
+       "port": "image"
+      },
+      "to": {
+       "node": "paint",
+       "port": "colorMap"
+      }
+     },
+     {
+      "id": "p3",
+      "from": {
+       "node": "brushh",
+       "port": "image"
+      },
+      "to": {
+       "node": "paint",
+       "port": "heightMap"
+      }
+     },
+     {
+      "id": "p4",
+      "from": {
+       "node": "chips",
+       "port": "image"
+      },
+      "to": {
+       "node": "wear",
+       "port": "image"
+      }
+     },
+     {
+      "id": "p5",
+      "from": {
+       "node": "wear",
+       "port": "image"
+      },
+      "to": {
+       "node": "edge",
+       "port": "image"
+      }
+     },
+     {
+      "id": "p6",
+      "from": {
+       "node": "edge",
+       "port": "image"
+      },
+      "to": {
+       "node": "m",
+       "port": "mask"
+      }
+     },
+     {
+      "id": "p7",
+      "from": {
+       "node": "paint",
+       "port": "material"
+      },
+      "to": {
+       "node": "m",
+       "port": "a"
+      }
+     },
+     {
+      "id": "p8",
+      "from": {
+       "node": "bare",
+       "port": "material"
+      },
+      "to": {
+       "node": "m",
+       "port": "b"
+      }
+     },
+     {
+      "id": "p9",
+      "from": {
+       "node": "size",
+       "port": "value"
+      },
+      "to": {
+       "node": "per",
+       "port": "b"
+      }
+     },
+     {
+      "id": "p10",
+      "from": {
+       "node": "per",
+       "port": "value"
+      },
+      "to": {
+       "node": "bare",
+       "port": "mapScale"
+      }
+     },
+     {
+      "id": "p11",
+      "from": {
+       "node": "per",
+       "port": "value"
+      },
+      "to": {
+       "node": "paint",
+       "port": "mapScale"
+      }
+     },
+     {
+      "id": "p12",
+      "from": {
+       "node": "size",
+       "port": "value"
+      },
+      "to": {
+       "node": "relief",
+       "port": "a"
+      }
+     },
+     {
+      "id": "p13",
+      "from": {
+       "node": "relief",
+       "port": "value"
+      },
+      "to": {
+       "node": "bare",
+       "port": "reliefScale"
+      }
+     },
+     {
+      "id": "p14",
+      "from": {
+       "node": "relief",
+       "port": "value"
+      },
+      "to": {
+       "node": "paint",
+       "port": "reliefScale"
+      }
+     },
+     {
+      "id": "pout",
+      "from": {
+       "node": "m",
+       "port": "material"
+      },
+      "to": {
+       "node": "@out",
+       "port": "out1"
+      }
+     }
+    ],
+    "inputs": [],
+    "outputs": [
+     {
+      "id": "out1",
+      "name": "Material",
+      "type": "material"
+     }
+    ],
+    "exposed": [
+     {
+      "id": "x1",
+      "label": "Paint color",
+      "node": "paint",
+      "param": "baseColor",
+      "def": {
+       "type": "color",
+       "default": [
+        0.332,
+        0.506,
+        0.556,
+        1
+       ],
+       "label": "Color",
+       "perPixel": true,
+       "hint": "The surface color. On SDF 3D and Image to 3D it multiplies the shapes’ / picture’s own colors; 3D Object ignores its own Color while a Material is wired. Multiplies the color map too. Wire a picture here to wrap it around the object, the same as the Color map input (which wins if both are wired)."
+      }
+     },
+     {
+      "id": "x2",
+      "label": "Wear",
+      "node": "wear",
+      "param": "amount",
+      "def": {
+       "type": "number",
+       "default": -0.02,
+       "min": -0.5,
+       "max": 0.5,
+       "step": 0.01,
+       "label": "B value",
+       "hint": "Higher = more of it."
+      }
+     },
+     {
+      "id": "x3",
+      "label": "Wood color",
+      "node": "bare",
+      "param": "baseColor",
+      "def": {
+       "type": "color",
+       "default": [
+        0.584,
+        0.461,
+        0.332,
+        1
+       ],
+       "label": "Color",
+       "perPixel": true,
+       "hint": "The surface color. On SDF 3D and Image to 3D it multiplies the shapes’ / picture’s own colors; 3D Object ignores its own Color while a Material is wired. Multiplies the color map too. Wire a picture here to wrap it around the object, the same as the Color map input (which wins if both are wired)."
+      }
+     },
+     {
+      "id": "x4",
+      "label": "Size",
+      "node": "size",
+      "param": "value",
+      "def": {
+       "type": "number",
+       "default": 0.8,
+       "min": 0.02,
+       "max": 4,
+       "step": 0.01,
+       "label": "Number",
+       "hint": "Width of one copy of the pattern, in scene units (1 = 1 m)."
+      }
+     },
+     {
+      "id": "x5",
+      "label": "Paint roughness",
+      "node": "paint",
+      "param": "roughness",
+      "def": {
+       "type": "number",
+       "perPixel": true,
+       "default": 0.42,
+       "min": 0,
+       "max": 1,
+       "step": 0.01,
+       "label": "Roughness",
+       "hint": "A picture or mask wired here replaces the slider, pixel by pixel: black = lowest, white = highest. Physical only."
+      },
+      "advanced": true
+     }
+    ],
+    "preset": {
+     "kind": "material",
+     "id": "painted-wood"
+    },
+    "x1": [
+     0.332,
+     0.506,
+     0.556,
+     1
+    ],
+    "x2": -0.02,
+    "x3": [
+     0.584,
+     0.461,
+     0.332,
+     1
+    ],
+    "x4": 0.171,
+    "x5": 0.42
+   }
+  },
+  {
+   "id": "world",
+   "type": "group-3d",
+   "x": 1200,
+   "y": 515,
+   "params": {
+    "moveX": 0,
+    "moveY": -0.35358,
+    "moveZ": 0,
+    "objectScale": 0.21429,
+    "rotX": 0,
+    "rotY": 0,
+    "rotZ": 0,
+    "spinX": 0,
+    "spinXRate": "loop",
+    "spinY": 0,
+    "spinYRate": "loop",
+    "spinZ": 0,
+    "spinZRate": "loop",
+    "spinSteps": 0,
+    "spinOvershoot": 0,
+    "pivot": "origin",
+    "atX": 0,
+    "atY": 0,
+    "atZ": 0,
+    "rollRadius": 0,
+    "distance": 0,
+    "rollAxis": "x",
+    "rocking": 1,
+    "speckle": 0,
+    "speckleSize": 0.02,
+    "unitMetres": 1,
+    "viewAzimuth": 30,
+    "viewElevation": 28,
+    "x": 0.5,
+    "y": 0.5,
+    "scale": 1.1,
+    "cameraType": "perspective",
+    "fov": 30,
+    "lightAzimuth": -35,
+    "lightElevation": 40,
+    "ambient": 0.35,
+    "specular": 0.35,
+    "gloss": 32,
+    "cel": false,
+    "celSteps": 3,
+    "lightFromCamera": true
+   },
+   "label": "World",
+   "showAdvanced": true
+  },
+  {
+   "id": "cam",
+   "type": "camera",
+   "x": 0,
+   "y": 1332,
+   "params": {
+    "projection": "perspective",
+    "rig": "free",
+    "motion": "none",
+    "cycles": 1,
+    "cyclesRate": "loop",
+    "motionAmount": 0.35,
+    "fov": 31.891,
+    "orthoSize": 2.8,
+    "distance": 0,
+    "azimuth": 0,
+    "elevation": 15,
+    "posX": -0.98573,
+    "posY": 0.20358,
+    "posZ": 1.3715,
+    "targetX": -0.085716,
+    "targetY": -0.19286,
+    "targetZ": 0.042858,
+    "follow": false,
+    "roll": 0,
+    "shiftX": 0,
+    "lightOn": false,
+    "lightAzimuth": -35,
+    "lightElevation": 40,
+    "lightAmbient": 0.35,
+    "shiftY": 0
+   },
+   "showAdvanced": true
+  },
+  {
+   "id": "sky",
+   "type": "sky",
+   "x": 0,
+   "y": 1528,
+   "params": {
+    "sky": "studio",
+    "brightness": 1,
+    "turn": 0
+   }
+  },
+  {
+   "id": "scene",
+   "type": "scene-3d",
+   "x": 1500,
+   "y": 1125,
+   "params": {
+    "x": 0.5,
+    "y": 0.5,
+    "scale": 0.8,
+    "cameraType": "perspective",
+    "fov": 30,
+    "skyBehind": false,
+    "sunGlow": true,
+    "sunDisc": 0,
+    "lightAzimuth": -35,
+    "lightElevation": 40,
+    "ambient": 0.35,
+    "specular": 0.35,
+    "gloss": 32,
+    "cel": false,
+    "celSteps": 3,
+    "sun": 1,
+    "sunColor": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "lightFromCamera": true,
+    "air": 0,
+    "raytraced": false,
+    "rtViewSamples": 16,
+    "rtRenderSamples": 256,
+    "rtQuality": "good",
+    "antialiasing": "auto",
+    "shadows": true,
+    "shadowSoftness": 0.5,
+    "contactShading": 0.5,
+    "contactFirm": true,
+    "shadowDetail": "sharp",
+    "skyLight": "matched",
+    "reflections": "floor",
+    "fireShadows": true,
+    "vertexSnap": 0,
+    "textureWarp": 0,
+    "vertexLight": false,
+    "hardPixels": false,
+    "pictureLines": 0,
+    "groundShadow": false,
+    "groundStrength": 0.6,
+    "groundSoftness": 0.35,
+    "groundHeight": 0,
+    "sendLayers": false
+   },
+   "label": "Scene",
+   "showAdvanced": true
+  },
+  {
+   "id": "behind",
+   "type": "merge",
+   "x": 1800,
+   "y": 1425,
+   "params": {
+    "mode": "normal",
+    "opacity": 1,
+    "center": [
+     0.5,
+     0.5
+    ],
+    "scale": 1,
+    "fit": "contain"
+   },
+   "label": "Behind"
+  },
+  {
+   "id": "backdrop",
+   "type": "gradient",
+   "x": 0,
+   "y": 1724,
+   "params": {
+    "kind": "linear",
+    "colors": [
+     [
+      0.34902,
+      0.34902,
+      0.34902
+     ],
+     [
+      0.29412,
+      0.29412,
+      0.29412
+     ]
+    ],
+    "blend": "mix",
+    "pictureFit": "stretch",
+    "angle": 90,
+    "center": [
+     0.5,
+     0.5
+    ],
+    "scale": 1,
+    "repeat": "clamp",
+    "animate": "none",
+    "cycles": 1,
+    "cyclesRate": "loop"
+   },
+   "label": "Backdrop"
+  },
+  {
+   "id": "out",
+   "type": "image-out",
+   "x": 2100,
+   "y": 1425,
+   "params": {
+    "enabled": true,
+    "sendTo": [],
+    "name": "{name}",
+    "kind": "auto",
+    "frame": "project",
+    "orientation": "as-is",
+    "frameWidth": 1920,
+    "frameHeight": 1080,
+    "pixelSize": 1,
+    "exportArtSize": false,
+    "conform": "auto",
+    "conformAnchor": "center",
+    "imageFormat": "png",
+    "quality": 0.92,
+    "videoFor": "general",
+    "codec": "avc",
+    "autoBitrate": true,
+    "bitrate": 12,
+    "allKeys": false,
+    "hapQuality": "fast",
+    "hapSnappy": true,
+    "gifPalette": "local",
+    "gifDither": "ordered",
+    "gifColors": 256,
+    "gifLoop": 0,
+    "scale": 1,
+    "enlarge": "sharp",
+    "columns": 0,
+    "padding": 0,
+    "sheetLayout": "grid",
+    "sheetTrim": false,
+    "extrude": 0,
+    "powerOfTwo": false,
+    "maxSheet": 0,
+    "sheetMeta": "json",
+    "sheetFrom": "clip",
+    "animName": "",
+    "pivotOn": false,
+    "pivot": [
+     0.5,
+     1
+    ],
+    "preset": "generic",
+    "bleed": false,
+    "printPaper": "a4",
+    "printOrientation": "portrait",
+    "printDpi": 300,
+    "printColumns": 3,
+    "printRows": 4,
+    "printFrameWidth": 50,
+    "printMargin": 10,
+    "printGutter": 5,
+    "printGuide": "full",
+    "printGuideOpacity": 35,
+    "printOutput": "pdf",
+    "step": 1,
+    "printStyle": "full",
+    "printStyleStrength": 30,
+    "printOutlineInk": "grey",
+    "printFrameNumbers": false,
+    "printLayers": 1,
+    "printLayerGuide": "first",
+    "printLayout": "grid",
+    "printBinding": "left",
+    "printBindingMm": 10,
+    "printThumbIndex": false,
+    "printDuplex": false,
+    "printKind": "sheets",
+    "printInks": 3,
+    "printHatch": false,
+    "printHatchMm": 1
+   }
+  },
+  {
+   "id": "car_rusted_metal",
+   "type": "modeler-3d",
+   "x": 300,
+   "y": 448,
+   "params": {
+    "mesh": {
+     "v": [
+      -0.5,
+      -0.5,
+      -0.5,
+      0.5,
+      -0.5,
+      -0.5,
+      -0.5,
+      0.5,
+      -0.5,
+      0.5,
+      0.5,
+      -0.5,
+      -0.5,
+      -0.5,
+      0.5,
+      0.5,
+      -0.5,
+      0.5,
+      -0.5,
+      0.5,
+      0.5,
+      0.5,
+      0.5,
+      0.5
+     ],
+     "f": [
+      [
+       0,
+       1,
+       3,
+       2
+      ],
+      [
+       6,
+       7,
+       5,
+       4
+      ],
+      [
+       4,
+       5,
+       1,
+       0
+      ],
+      [
+       2,
+       3,
+       7,
+       6
+      ],
+      [
+       0,
+       2,
+       6,
+       4
+      ],
+      [
+       5,
+       7,
+       3,
+       1
+      ]
+     ]
+    },
+    "startShape": "recipe",
+    "recipe": "b_0 = slab (poly -2.08,0.36 -2.12,0.55 -2.1,0.74 -1.98,0.83 -0.95,0.92 1.2,0.94 1.95,0.88 2.06,0.8 2.1,0.55 2.06,0.36) 1.62 | bevel sharp 0.055 3\narch_0 = cyl 0.37 0.5 28 | rot 90 0 0\nline_0 = box 0.014 0.46 0.05\nshape_0 = b_0 | cut (arch_0 | at -1.3 0.33 0.75 | mirror z) | cut (arch_0 | at 1.22 0.33 0.75 | mirror z) | cut (line_0 | at -0.72 0.66 0.815 | mirror z) | cut (line_0 | at 0.22 0.66 0.815 | mirror z) | cut (line_0 | at 1.05 0.68 0.815 | mirror z) | cut (box 0.014 0.06 1.36 | at -0.98 0.92 0) | cut (box 0.014 0.06 1.36 | at 1.3 0.93 0) | cut (box 3.3 0.02 0.03 | at 0 0.76 0.815 | mirror z)\nout_0 = shape_0\nc_1 = loft (rrect 2.36 1.5 0.1 | at 0.12 0) 0.9 (rrect 2.02 1.4 0.14 | at 0.13 0) 1.12 (rrect 1.42 1.24 0.16 | at 0.16 0) 1.36 (rrect 1.2 1.05 0.2 | at 0.16 0) 1.405\nside_1 = poly -0.62,0.96 0.16,0.96 0.16,1.3 -0.34,1.3\nrear_1 = poly 0.24,0.96 0.98,0.96 0.72,1.3 0.24,1.3\nshape_1 = c_1 | cut (slab side_1 2) | cut (slab rear_1 2) | cut (box 0.9 0.3 1.12 | at -0.72 1.14 0) | cut (box 0.9 0.28 1.08 | at 1.02 1.14 0) | cut (box 1.5 0.3 1.1 | at 0.1 1.1 0)\nout_1 = shape_1\nout_0 | add (out_1)",
+    "smooth": 0,
+    "smoothCrease": 180,
+    "smoothSharp": 5,
+    "shading": "angle",
+    "crease": 35,
+    "baseColor": [
+     0.35,
+     0.6,
+     0.95,
+     1
+    ],
+    "wireframe": false,
+    "wireColor": [
+     0,
+     0,
+     0,
+     0.6
+    ],
+    "posX": 0,
+    "posY": 0,
+    "posZ": 0,
+    "objectScale": 1,
+    "stretchX": 1,
+    "stretchY": 1,
+    "stretchZ": 1,
+    "x": 0.5,
+    "y": 0.5,
+    "scale": 0.6,
+    "cameraType": "perspective",
+    "fov": 30,
+    "rotX": 0,
+    "rotY": 0,
+    "rotZ": 0,
+    "spinX": 0,
+    "spinXRate": "loop",
+    "spinY": 0,
+    "spinYRate": "loop",
+    "spinZ": 0,
+    "spinZRate": "loop",
+    "spinAround": "own",
+    "pivotX": 0,
+    "pivotY": 0,
+    "pivotZ": 0,
+    "lightAzimuth": -35,
+    "lightElevation": 40,
+    "ambient": 0.35,
+    "specular": 0.35,
+    "gloss": 32,
+    "cel": false,
+    "celSteps": 3,
+    "lightFromCamera": true,
+    "groundShadow": false,
+    "groundStrength": 0.6,
+    "groundSoftness": 0.35,
+    "groundHeight": 0,
+    "partName": ""
+   },
+   "label": "Car rusted metal",
+   "showAdvanced": true
+  }
+ ],
+ "edges": [
+  {
+   "id": "e1",
+   "from": {
+    "node": "cobbles",
+    "port": "out1"
+   },
+   "to": {
+    "node": "ground",
+    "port": "material"
+   }
+  },
+  {
+   "id": "e2",
+   "from": {
+    "node": "brick",
+    "port": "out1"
+   },
+   "to": {
+    "node": "wall",
+    "port": "material"
+   }
+  },
+  {
+   "id": "e3",
+   "from": {
+    "node": "brushed_steel",
+    "port": "out1"
+   },
+   "to": {
+    "node": "trim",
+    "port": "material"
+   }
+  },
+  {
+   "id": "e4",
+   "from": {
+    "node": "rubber",
+    "port": "material"
+   },
+   "to": {
+    "node": "wheels",
+    "port": "material"
+   }
+  },
+  {
+   "id": "e5",
+   "from": {
+    "node": "trim",
+    "port": "model"
+   },
+   "to": {
+    "node": "car",
+    "port": "models"
+   }
+  },
+  {
+   "id": "e6",
+   "from": {
+    "node": "wheels",
+    "port": "model"
+   },
+   "to": {
+    "node": "car",
+    "port": "models"
+   }
+  },
+  {
+   "id": "e7",
+   "from": {
+    "node": "car",
+    "port": "model"
+   },
+   "to": {
+    "node": "car_place",
+    "port": "models"
+   }
+  },
+  {
+   "id": "e8",
+   "from": {
+    "node": "painted_wood",
+    "port": "out1"
+   },
+   "to": {
+    "node": "ball",
+    "port": "material"
+   }
+  },
+  {
+   "id": "e9",
+   "from": {
+    "node": "ground",
+    "port": "model"
+   },
+   "to": {
+    "node": "world",
+    "port": "models"
+   }
+  },
+  {
+   "id": "e10",
+   "from": {
+    "node": "wall",
+    "port": "model"
+   },
+   "to": {
+    "node": "world",
+    "port": "models"
+   }
+  },
+  {
+   "id": "e11",
+   "from": {
+    "node": "car_place",
+    "port": "model"
+   },
+   "to": {
+    "node": "world",
+    "port": "models"
+   }
+  },
+  {
+   "id": "e12",
+   "from": {
+    "node": "ball",
+    "port": "model"
+   },
+   "to": {
+    "node": "world",
+    "port": "models"
+   }
+  },
+  {
+   "id": "e13",
+   "from": {
+    "node": "world",
+    "port": "model"
+   },
+   "to": {
+    "node": "scene",
+    "port": "models"
+   }
+  },
+  {
+   "id": "e14",
+   "from": {
+    "node": "sky",
+    "port": "sky"
+   },
+   "to": {
+    "node": "scene",
+    "port": "sky"
+   }
+  },
+  {
+   "id": "e15",
+   "from": {
+    "node": "cam",
+    "port": "camera"
+   },
+   "to": {
+    "node": "scene",
+    "port": "camera"
+   }
+  },
+  {
+   "id": "e16",
+   "from": {
+    "node": "backdrop",
+    "port": "image"
+   },
+   "to": {
+    "node": "behind",
+    "port": "background"
+   }
+  },
+  {
+   "id": "e17",
+   "from": {
+    "node": "scene",
+    "port": "image"
+   },
+   "to": {
+    "node": "behind",
+    "port": "foreground"
+   }
+  },
+  {
+   "id": "e18",
+   "from": {
+    "node": "behind",
+    "port": "image"
+   },
+   "to": {
+    "node": "out",
+    "port": "image"
+   }
+  },
+  {
+   "id": "e19",
+   "from": {
+    "node": "rusted_metal",
+    "port": "out1"
+   },
+   "to": {
+    "node": "car_rusted_metal",
+    "port": "material"
+   }
+  },
+  {
+   "id": "e20",
+   "from": {
+    "node": "car_rusted_metal",
+    "port": "model"
+   },
+   "to": {
+    "node": "car",
+    "port": "models"
+   }
+  }
+ ]
+}
