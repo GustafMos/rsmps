@@ -282,11 +282,15 @@ It needs a graphics device (WebGPU).
 rsmps model save goggles.rsmps.json --out goggles.glb              # everything wired into the 3D Scene
 rsmps model save goggles.rsmps.json --out lens.glb --node Lens     # one node (label or id; group/node inside a group)
 rsmps model save goggles.rsmps.json --out g.glb --time 1.5 --scale 0.1   # the pose at 1.5 s; 1 scene unit = 0.1 m
+rsmps model save car.rsmps.json --out car.glb                      # a scene made with "unit": real size in metres
 ```
 
 Without `--node` it takes the 3D Scene. With several scenes (or no scene and several 3D nodes) it lists them and stops. Each part is one
 named object with its placement; Material pictures are laid on with one projection per triangle, and a Height that moves the surface
-becomes real geometry (at most 300,000 triangles). `--scale` is metres per scene unit (default 1). What the file cannot hold (lights,
+becomes real geometry (at most 300,000 triangles). **Sizes.** A scene made by `model scene` with a `"unit"` (mm, cm, m, in, ft) is saved in metres, with the request's own positions, sizes
+and pivots. In a project built by hand, set **Unit in metres** (an advanced setting) on the Group 3D the models go through; the file then
+has the numbers that went into that group, in metres. With neither, the file is in scene units and the command says so. `--scale` is metres
+per scene unit and wins over both. What the file cannot hold (lights,
 liquids, smoke, shadow catchers, bones, subsurface light, toon and other drawn looks) is listed after saving. The same project gives the
 same file every time.
 

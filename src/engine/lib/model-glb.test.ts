@@ -11,7 +11,9 @@ import type { ParsedModel } from './gen-model';
 import { toPhysical } from './mat-mix';
 import { placement, settingsOf } from './mesh-displace';
 import { partsToGlb, type GlbResult } from './model-glb';
-import { modelPartsOf, namedParts } from './model-save';
+import { modelPartsOf, modelSizeOf, namedParts } from './model-save';
+import { mul4 } from './path-copies';
+import { scaling } from './place-parts';
 import { primitiveMesh } from './primitive-mesh';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -236,5 +238,59 @@ it('writes tangents that point the pictures right and up, as the normal picture 
     // (on a sphere a few triangles are seen nearly edge-on by their projection)
     expect(right / all).toBeGreaterThan(shape === 'cube' ? 0.999 : 0.98);
     expect(up / all).toBeGreaterThan(shape === 'cube' ? 0.999 : 0.98);
+  }
+});
+
+it('real size: parts that pass through a Group 3D with a unit are taken back out of its transform', async () => {
+  let graph = createGraph('sizes');
+  const add = (type: string, params: Record<string, unknown> = {}, label?: string) => {
+    const a = addNode(graph, h.registry, type, { x: 0, y: 0 }, params);
+    graph = a.graph;
+    if (label) graph = { ...graph, nodes: graph.nodes.map((n) => (n.id === a.node.id ? { ...n, label } : n)) };
+    return a.node.id;
+  };
+  const wire = (from: string, to: string) => (graph = connect(graph, h.registry, { node: from, port: 'model' }, { node: to, port: 'models' }));
+  const house = add('object-3d', { shape: 'cube' }, 'House');
+  const place = add('group-3d', { moveX: 300 }, 'House place');
+  // moved, turned, sized and spinning, as a user may leave the World group
+  const world = add('group-3d', { objectScale: 0.004, moveX: -1.2, moveY: 0.3, rotY: 30, spinY: 1, unitMetres: 0.01 }, 'World');
+  const other = add('object-3d', { shape: 'sphere' }, 'Ball');
+  const scene = add('scene-3d');
+  for (const [a, b] of [[house, place], [place, world], [world, scene], [other, scene]]) wire(a, b);
+  const evaluate = (node: string, port: string) => h.engine.evaluate({ graph, node, port, seconds: 0.7 });
+
+  const size = await modelSizeOf(evaluate, graph, h.registry, scene);
+  expect(size.metres).toBe(true);
+  expect(size.notes).toEqual([]);
+  const [part] = await modelPartsOf(evaluate, graph, h.registry, scene);
+  // in the file: what went INTO the group (at 300 units of 1 cm), not where the group put it
+  const [before] = await modelPartsOf(evaluate, graph, h.registry, place);
+  const m = mul4(size.root, part.matrix);
+  mul4(scaling(0.01), before.matrix).forEach((v, i) => expect(m[i]).toBeCloseTo(v, 7));
+  expect([m[12], m[13], m[14]].map((v) => Math.round(v * 1e6) / 1e6)).toEqual([3, 0, 0]);
+
+  // upstream of the group: the numbers are only scaled
+  for (const id of [house, place]) expect((await modelSizeOf(evaluate, graph, h.registry, id)).root).toEqual(scaling(0.01));
+  // not on the way through it
+  expect(await modelSizeOf(evaluate, graph, h.registry, other)).toMatchObject({ metres: false, root: scaling(1) });
+  // inside a group node too
+  const grouped = makeGroup(graph, h.registry, [world]);
+  const inside = await modelSizeOf((node, port) => h.engine.evaluate({ graph: grouped.graph, node, port, seconds: 0.7 }), grouped.graph, h.registry, scene);
+  inside.root.forEach((v, i) => expect(v).toBeCloseTo(size.root[i], 9));
+  // two of them: the nearest wins, and it says so
+  graph = { ...graph, nodes: graph.nodes.map((n) => (n.id === place ? { ...n, params: { ...n.params, unitMetres: 1 } } : n)) };
+  expect((await modelSizeOf(evaluate, graph, h.registry, scene)).notes[0]).toContain('"World"');
+
+  // a spinning group's file has the matrix on the root; a still one plain move and size
+  const turned = open(await save([part]));
+  expect(turned.json.nodes.at(-1).matrix).toBeUndefined();
+  h.gpu.begin('test glb');
+  try {
+    const made = open(await partsToGlb(h.gpu.facade(), [part], { root: size.root }));
+    expect(made.json.nodes.at(-1).matrix).toHaveLength(16);
+    const still = open(await partsToGlb(h.gpu.facade(), [part], { root: [2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 1, 2, 3, 1] }));
+    expect(still.json.nodes.at(-1)).toMatchObject({ translation: [1, 2, -3], scale: [2, 2, 2] });
+  } finally {
+    h.gpu.end();
   }
 });

@@ -2,6 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, expect, it, vi } from 'vitest';
+import { parseGltf } from '../../engine/lib/gen-gltf';
 import { main } from '../main';
 
 const dir = mkdtempSync(join(tmpdir(), 'rsmps-model-'));
@@ -46,5 +47,41 @@ it('rsmps model save writes the 3D of a project as .glb, the same bytes every ti
   } finally {
     log.mockRestore();
     error.mockRestore();
+  }
+}, 120_000);
+
+it('rsmps model save gives a make_scene project its real size in metres', async () => {
+  const lines: string[] = [];
+  const log = vi.spyOn(console, 'log').mockImplementation((s) => void lines.push(String(s)));
+  /** The box of everything in a .glb, in the file's own units. */
+  const extent = (path: string) => {
+    const bytes = readFileSync(path);
+    const m = parseGltf(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
+    return [0, 1, 2].map((k) => {
+      const v = Array.from(m.positions).filter((_, i) => i % 3 === k);
+      return [Math.min(...v), Math.max(...v)];
+    });
+  };
+  try {
+    for (const unit of ['cm', undefined]) {
+      const spec = join(dir, `car-${unit}.json`);
+      const project = join(dir, `car-${unit}.rsmps.json`);
+      writeFileSync(spec, JSON.stringify({ ...(unit ? { unit } : {}), parts: { car: { recipe: 'box 400 100 200 | at 500 50 0', look: 'red plastic' } } }));
+      expect(await main(['model', 'scene', spec, '--out', project])).toBe(0);
+      lines.length = 0;
+      expect(await main(['model', 'save', project, '--out', join(dir, 'car.glb')])).toBe(0);
+      const box = extent(join(dir, 'car.glb'));
+      if (unit) {
+        // 4 x 1 x 2 m, standing 5 m to the right, as the request says
+        [[3, 7], [0, 1], [-1, 1]].forEach((want, k) => want.forEach((v, i) => expect(box[k][i]).toBeCloseTo(v, 2)));
+        expect(lines.join('\n')).not.toContain('scene units');
+        expect(await main(['model', 'save', project, '--out', join(dir, 'half.glb'), '--scale', '1'])).toBe(0);
+        expect(box[0][1] - box[0][0]).not.toBeCloseTo(extent(join(dir, 'half.glb'))[0][1] - extent(join(dir, 'half.glb'))[0][0], 1);
+      } else {
+        expect(lines.filter((l) => l.includes('scene units'))).toHaveLength(1);
+      }
+    }
+  } finally {
+    log.mockRestore();
   }
 }, 120_000);

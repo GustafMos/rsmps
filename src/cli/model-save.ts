@@ -6,7 +6,7 @@ import { Engine } from '../engine/engine';
 import { Gpu, createHeadlessDevice } from '../engine/gpu/gpu';
 import { GROUP_TYPE, groupData, PATH_SEP } from '../engine/group';
 import { partsToGlb } from '../engine/lib/model-glb';
-import { modelPartsOf, modelPorts, partImages, SCENE_TYPE } from '../engine/lib/model-save';
+import { modelPartsOf, modelPorts, modelSizeOf, partImages, SCENE_TYPE } from '../engine/lib/model-save';
 import { loadBooleans } from '../engine/lib/recipe';
 import type { GraphDoc, NodeInstance } from '../engine/types';
 import { one, parseArgs, numberOpt } from './args';
@@ -46,7 +46,8 @@ export async function cmdModelSave(argv: string[]): Promise<number> {
   const out = one(p, 'out');
   if (p.positionals.length !== 1 || !out) throw new Error(USAGE);
   const seconds = numberOpt(p, 'time', 0) ?? 0;
-  const scale = numberOpt(p, 'scale', 1e-9) ?? 1;
+  // a given --scale wins over what the project says about its unit
+  const scale = numberOpt(p, 'scale', 1e-9);
   const registry = createRegistry();
   const graph = loadGraph(p.positionals[0]);
   const id = pickModelNode(graph, registry, one(p, 'node'));
@@ -65,8 +66,10 @@ export async function cmdModelSave(argv: string[]): Promise<number> {
       const assets = node.params.assets;
       if (!node.bypass && Array.isArray(assets)) for (const asset of assets) if (typeof asset === 'string') await host.register(asset);
     }
+    const evaluate = (node: string, port: string) => engine.evaluate({ graph, node, port, seconds, item: 0, itemCount: 1, proxy: 1, quality: 'preview' });
+    const size = scale === undefined ? await modelSizeOf(evaluate, graph, registry, id) : null;
     const parts = await modelPartsOf(
-      (node, port) => engine.evaluate({ graph, node, port, seconds, item: 0, itemCount: 1, proxy: 1, quality: 'preview' }),
+      evaluate,
       graph,
       registry,
       id,
@@ -81,7 +84,7 @@ export async function cmdModelSave(argv: string[]): Promise<number> {
     gpu.begin('save glb');
     try {
       const made = await partsToGlb(gpu.facade(), parts, {
-        scale,
+        ...(size ? { root: size.root } : { scale }),
         name: graph.name,
         decode: async (data) => {
           const { data: raw, info } = await sharp(Buffer.from(data)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
@@ -89,9 +92,10 @@ export async function cmdModelSave(argv: string[]): Promise<number> {
         },
       });
       writeFileSync(out, made.glb);
-      const size = made.glb.length < 1024 * 1024 ? `${Math.ceil(made.glb.length / 1024)} KB` : `${(made.glb.length / (1024 * 1024)).toFixed(1)} MB`;
-      console.log(`Saved ${out}: ${made.parts} part${made.parts === 1 ? '' : 's'}, ${made.triangles.toLocaleString('en-US')} triangles, ${size}.`);
-      for (const note of made.notes) console.log(`- ${note}`);
+      const bytes = made.glb.length < 1024 * 1024 ? `${Math.ceil(made.glb.length / 1024)} KB` : `${(made.glb.length / (1024 * 1024)).toFixed(1)} MB`;
+      console.log(`Saved ${out}: ${made.parts} part${made.parts === 1 ? '' : 's'}, ${made.triangles.toLocaleString('en-US')} triangles, ${bytes}.`);
+      if (size && !size.metres) console.log('The size is in scene units, not metres: no unit is set (--scale <metres per unit> sets it).');
+      for (const note of [...(size?.notes ?? []), ...made.notes]) console.log(`- ${note}`);
     } finally {
       gpu.end();
     }

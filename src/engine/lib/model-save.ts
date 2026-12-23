@@ -1,6 +1,8 @@
 /** Which parts "save as 3D" takes from a project, and what they are called. Shared by the app and the command line. */
 import type { Registry } from '../define';
-import { defOf, flattenGraph, groupData, GROUP_TYPE, nodeAtPath } from '../group';
+import { defOf, flattenGraph, groupData, GROUP_TYPE, nodeAtPath, PATH_SEP } from '../group';
+import { mul4 } from './path-copies';
+import { IDENTITY4, invert4, scaling } from './place-parts';
 import type { GraphDoc, ImageValue, ModelPart, NodeInstance, Value } from '../types';
 
 /** One node's value on a port, as `Engine.evaluate` gives it (the caller sets time and quality). `node` is an id path. */
@@ -46,33 +48,102 @@ export function partImages(parts: readonly ModelPart[]): ImageValue[] {
   return [...out];
 }
 
+type Evaluated = Awaited<ReturnType<ModelEvaluate>>;
+
+/** The parts in one evaluation; throws the node's own message when it failed. */
+function partsIn(graph: GraphDoc, res: Evaluated): ModelPart[] {
+  const value = res.value;
+  if (value && typeof value === 'object' && !Array.isArray(value) && (value as { kind?: string }).kind === 'model') return (value as { kind: 'model'; parts: ModelPart[] }).parts;
+  if (res.errors.size) {
+    const [id, message] = [...res.errors][0];
+    throw new Error(`${nodeAtPath(graph, id)?.label ?? id}: ${message}`);
+  }
+  return [];
+}
+
+/** The outputs whose parts "save the node at `nodeId`" takes: for a 3D Scene what is wired into its 3D Models, else its model outputs. */
+function modelSources(graph: GraphDoc, registry: Pick<Registry, 'get'>, nodeId: string): { node: string; port: string }[] {
+  const node = nodeAtPath(graph, nodeId);
+  if (!node) throw new Error(`There is no node "${nodeId}".`);
+  if (node.type === SCENE_TYPE) {
+    const sources = flattenGraph(graph).graph.edges.filter((e) => e.to.node === nodeId && e.to.port === 'models').map((e) => e.from);
+    if (!sources.length) throw new Error('Nothing is wired into this 3D Scene.');
+    return sources;
+  }
+  const sources = modelPorts(graph, registry, nodeId).map((port) => ({ node: nodeId, port }));
+  if (!sources.length) throw new Error(`"${node.label ?? nodeId}" has no 3D Model output.`);
+  return sources;
+}
+
 /**
  * The parts of the node at `nodeId` (`group/node` inside groups), named: its `model` output, or for a 3D Scene everything wired into its
  * 3D Models, in order. `keep` is called with each value's parts as it arrives, before the next one is worked out.
  */
 export async function modelPartsOf(evaluate: ModelEvaluate, graph: GraphDoc, registry: Pick<Registry, 'get'>, nodeId: string, keep?: (parts: ModelPart[]) => void): Promise<ModelPart[]> {
-  const node = nodeAtPath(graph, nodeId);
-  if (!node) throw new Error(`There is no node "${nodeId}".`);
-  let sources: { node: string; port: string }[];
-  if (node.type === SCENE_TYPE) {
-    sources = flattenGraph(graph).graph.edges.filter((e) => e.to.node === nodeId && e.to.port === 'models').map((e) => e.from);
-    if (!sources.length) throw new Error('Nothing is wired into this 3D Scene.');
-  } else {
-    sources = modelPorts(graph, registry, nodeId).map((port) => ({ node: nodeId, port }));
-    if (!sources.length) throw new Error(`"${node.label ?? nodeId}" has no 3D Model output.`);
-  }
   const parts: ModelPart[] = [];
-  for (const s of sources) {
-    const res = await evaluate(s.node, s.port);
-    const value = res.value;
-    if (value && typeof value === 'object' && !Array.isArray(value) && (value as { kind?: string }).kind === 'model') {
-      const found = (value as { kind: 'model'; parts: ModelPart[] }).parts;
-      keep?.(found);
-      parts.push(...found);
-    } else if (res.errors.size) {
-      const [id, message] = [...res.errors][0];
-      throw new Error(`${nodeAtPath(graph, id)?.label ?? id}: ${message}`);
-    }
+  for (const s of modelSources(graph, registry, nodeId)) {
+    const found = partsIn(graph, await evaluate(s.node, s.port));
+    keep?.(found);
+    parts.push(...found);
   }
   return namedParts(graph, registry, parts);
+}
+
+export interface ModelSize {
+  /** From the scene's numbers to the file's (engine space, column-major), for `partsToGlb`'s `root`. */
+  root: number[];
+  /** False = no Group 3D says how many metres a unit is: the file is in scene units. */
+  metres: boolean;
+  notes: string[];
+}
+
+/**
+ * The real size of what "save the node at `nodeId`" writes, from a Group 3D with "Unit in metres" set. Parts that pass through such a group
+ * are taken back out of its transform (measured on a part before and after it), so the file has the numbers that went INTO the group, in
+ * metres. A node upstream of one is not in it yet: its numbers are only scaled.
+ */
+export async function modelSizeOf(evaluate: ModelEvaluate, graph: GraphDoc, registry: Pick<Registry, 'get'>, nodeId: string): Promise<ModelSize> {
+  const flat = flattenGraph(graph).graph;
+  const byId = new Map(flat.nodes.map((n) => [n.id, n]));
+  const wires = flat.edges.filter((e) => modelPorts(graph, registry, e.from.node).includes(e.from.port));
+  const isScene = nodeAtPath(graph, nodeId)?.type === SCENE_TYPE;
+  const start = isScene ? modelSources(graph, registry, nodeId).map((s) => s.node) : flat.nodes.filter((n) => n.id === nodeId || n.id.startsWith(nodeId + PATH_SEP)).map((n) => n.id);
+  const unitOf = (id: string): number => {
+    const n = byId.get(id);
+    return n?.type === 'group-3d' && !n.bypass && Number(n.params.unitMetres) > 0 ? Number(n.params.unitMetres) : 0;
+  };
+  /** The unit groups met from `start` along the model wires, nearest first. */
+  const walk = (up: boolean): string[] => {
+    const seen = new Set(start);
+    const queue = [...seen];
+    for (let i = 0; i < queue.length; i++) {
+      for (const e of wires) {
+        const [here, next] = up ? [e.to.node, e.from.node] : [e.from.node, e.to.node];
+        if (here === queue[i] && !seen.has(next)) queue.push((seen.add(next), next));
+      }
+    }
+    return queue.filter((id) => unitOf(id));
+  };
+  const through = walk(true);
+  const found = through.length || isScene ? through : walk(false);
+  if (!found.length) return { root: [...IDENTITY4], metres: false, notes: [] };
+  const id = found[0];
+  const unit = unitOf(id);
+  const notes = found.length > 1 ? [`Several Group 3D nodes have "Unit in metres" set; the size follows "${nodeAtPath(graph, id)?.label ?? id}".`] : [];
+  let root = scaling(unit);
+  if (through.length) {
+    // the group's own matrix, whatever made it (move, spin, motion, water): its first part before and after
+    const before: ModelPart[] = [];
+    for (const e of flat.edges) if (e.to.node === id && e.to.port === 'models') before.push(...partsIn(graph, await evaluate(e.from.node, e.from.port)));
+    const after = partsIn(graph, await evaluate(id, 'model'));
+    for (let i = 0; i < before.length && i < after.length; i++) {
+      if (before[i].volume || before[i].liquid) continue;
+      const back = invert4(after[i].matrix);
+      if (!back) continue;
+      // unit x (group matrix)^-1, and (group matrix)^-1 = before x after^-1
+      root = mul4(root, mul4(before[i].matrix, back)).map((v) => (Math.abs(v) < 1e-9 ? 0 : v));
+      break;
+    }
+  }
+  return { root, metres: true, notes };
 }

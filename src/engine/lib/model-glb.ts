@@ -16,11 +16,16 @@ import { DEFAULT_MATERIAL, type ModelMaterial, type ModelTexture, type ParsedMod
 import { writeGlb } from './glb-write';
 import { toPhysical } from './mat-mix';
 import { displaceParts, placement, settingsOf, type DisplaceSettings } from './mesh-displace';
+import { scaling } from './place-parts';
 import { encodePngRgb, encodePngRgba } from './terrain-export';
 
 export interface GlbOptions {
   /** Metres per scene unit (the root node's scale). */
   scale?: number;
+  /** Instead of `scale`: from the scene's numbers to the file's (engine space, column-major, uniform scale): lib/model-save.ts `modelSizeOf`. */
+  root?: number[];
+  /** Checked between parts: give up quietly (an AbortError). */
+  signal?: AbortSignal;
   /** Name of the root node. */
   name?: string;
   /** Turns a mesh texture that is neither PNG nor JPEG (a loaded file's WebP) into a picture. Without it such a texture is left out. */
@@ -148,6 +153,14 @@ function channelStats(p: Pixels, c: number): { mean: number; varies: boolean } {
 const mirrorMatrix = (m: readonly number[]): number[] => m.map((v, i) => (((i >> 2) === 2) !== ((i & 3) === 2) ? -v : v) || 0);
 
 const isIdentity = (m: readonly number[]): boolean => m.every((v, i) => v === (i % 5 === 0 ? 1 : 0));
+
+/** The root node's placement: plain move and size where there is no turn (kinder to other programs), else the matrix. */
+function placed(m: number[]): Json {
+  if (isIdentity(m)) return {};
+  if (![1, 2, 4, 6, 8, 9].every((i) => m[i] === 0) || m[0] <= 0 || m[5] !== m[0] || m[10] !== m[0]) return { matrix: m };
+  const move = [m[12], m[13], m[14]];
+  return { ...(move.some((v) => v) ? { translation: move } : {}), ...(m[0] !== 1 ? { scale: [m[0], m[0], m[0]] } : {}) };
+}
 
 function sheared(m: readonly number[]): boolean {
   const col = (c: number) => [m[c * 4], m[c * 4 + 1], m[c * 4 + 2]];
@@ -329,6 +342,8 @@ function buildGeometry(store: Store, mesh: ParsedModel, flat: boolean, look: Loo
 const FLAT_LOOKS: Partial<Record<MaterialValue['model'], string>> = { toon: 'Toon', hologram: 'Hologram', matcap: 'Matcap', wire: 'Wire grid' };
 
 export async function partsToGlb(gpu: NodeGpu, parts: readonly ModelPart[], opts: GlbOptions = {}): Promise<GlbResult> {
+  const root = opts.root ?? scaling(opts.scale ?? 1);
+  const fileScale = Math.hypot(root[0], root[1], root[2]);
   const notes = new Set<string>();
   const note = (text: string) => void notes.add(text);
   const shown = await displaceParts({ gpu, quality: 'preview', note }, parts);
@@ -549,7 +564,7 @@ export async function partsToGlb(gpu: NodeGpu, parts: readonly ModelPart[], opts
     if (ext.KHR_materials_transmission && size > 0) {
       const absorbs = p.absorbColor.some((c) => c < 0.999);
       // glTF: the thickness is in the mesh's units, the distance in the world's
-      ext.KHR_materials_volume = { thicknessFactor: size, ...(absorbs ? { attenuationColor: p.absorbColor.map((c) => Math.max(0.001, physLinear(c))), attenuationDistance: Math.max(0.001, p.absorbDepth) * (opts.scale ?? 1) } : {}) };
+      ext.KHR_materials_volume = { thicknessFactor: size, ...(absorbs ? { attenuationColor: p.absorbColor.map((c) => Math.max(0.001, physLinear(c))), attenuationDistance: Math.max(0.001, p.absorbDepth) * fileScale } : {}) };
     }
     if (Object.keys(ext).length) {
       for (const k of Object.keys(ext)) used.add(k);
@@ -574,6 +589,7 @@ export async function partsToGlb(gpu: NodeGpu, parts: readonly ModelPart[], opts
     else if (q.catcher) note('Shadow catchers are not saved.');
     if (q.liquid || q.volume || q.light || q.catcher || !q.mesh.triangleCount) continue;
     await yieldNow();
+    opts.signal?.throwIfAborted();
     const mesh = q.mesh;
     if (mesh.liveKey) note('Posed or moving shapes are saved as they are at this moment, without bones.');
     else if (mesh.skin) note('Bones are not saved: a rigged model stays in its rest pose.');
@@ -626,8 +642,7 @@ export async function partsToGlb(gpu: NodeGpu, parts: readonly ModelPart[], opts
   }
   if (!count) throw new Error(`There is nothing to save as 3D: no solid shape is here.${notes.size ? ` ${[...notes].join(' ')}` : ''}`);
 
-  const scale = opts.scale ?? 1;
-  nodes.push({ name: opts.name?.trim() || 'RSMPS', children: nodes.map((_, i) => i), ...(scale !== 1 ? { scale: [scale, scale, scale] } : {}) });
+  nodes.push({ name: opts.name?.trim() || 'RSMPS', children: nodes.map((_, i) => i), ...placed(mirrorMatrix(root)) });
   const extensions = [...used].sort();
   const bin = store.bin();
   const json = {
