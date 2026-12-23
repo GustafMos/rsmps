@@ -40,6 +40,26 @@ const WOODS = [
   wood({ id: 'maple', title: 'Maple', words: ['light', 'pale', 'birch'], desc: 'Maple: pale, fine and tight grained wood with a light varnish.', color: [0.62, 0.43, 0.23], line: rgb(0.8, 0.7, 0.56), count: 22, pores: 0.12, distortion: 0.35, sharpness: 0.3, rough: 0.38, coat: 0.3, bump: 0.0004 }),
 ];
 
+// Boards about 120 mm wide. One long wood figure serves them all, slid by a different amount under each board (the grey per board
+// pushes it), so the grain stops at every joint.
+const PLANKS = material({
+  id: 'wood-planks', title: 'Wood planks', keywords: ['floor', 'deck', 'desk', 'table', 'parquet', 'boards', 'wood', 'timber', 'grain', 'floorboards'], description: 'A floor or table top of wooden boards: thin dark joints, staggered ends and a tone for each board.', size: 1.2,
+  nodes: [
+    tiles('boards', { layout: 'planks', columns: 1, rows: 10, gap: 0.028, bevel: 0.05, rounded: 0, chips: 0, uneven: 0.2, seed: 4, size: '2048' }),
+    wave('figure', { kind: 'wood', count: 28, pores: 0.7, distortion: 0.55, sharpness: 0.45, detail: 5, colorA: WHITE, colorB: rgb(0.6, 0.49, 0.37), size: '2048' }),
+    { id: 'slide', type: 'displace-map', params: { amountX: 1000, amountY: 730, edge: 'wrap' } },
+    gradient('tones', [rgb(0.58, 0.53, 0.49), rgb(1, 0.97, 0.92), rgb(0.74, 0.66, 0.58), rgb(0.9, 0.88, 0.86), rgb(0.66, 0.6, 0.55)]),
+    math('wood', 'multiply'),
+    levels('joint', { outBlack: 0.08 }),
+    math('color', 'multiply'),
+    vary(0.1, 6, { stretchX: 6 }),
+    mat('m', { baseColor: lin(0.27, 0.14, 0.055), roughness: 0.42, coat: 0.3, coatRoughness: 0.2, bumpHeight: 0.002 }),
+  ],
+  wires: ['figure.image -> slide.image', 'boards.random -> slide.map', 'boards.random -> tones.image', 'slide.image -> wood.image', 'tones.image -> wood.b', 'boards.mask -> joint.image', 'wood.image -> color.image', 'joint.image -> color.b', 'color.image -> m.colorMap', 'rmap.image -> m.roughnessMap', 'boards.image -> m.heightMap'],
+  show: [colorShow('m'), roughShow('m'), { node: 'm', param: 'coat', label: 'Varnish' }, { node: 'boards', param: 'gap', label: 'Joint width', min: 0, max: 0.08 }, { node: 'tones', param: 'palette', label: 'Board tones' }, bumpShow('m', 'Joint depth', 0.008, true)],
+  thumb: 0.55,
+});
+
 const PLY = material({
   id: 'ply-edge', title: 'Ply edge', keywords: ['plywood', 'layers', 'laminate', 'edge', 'wood', 'veneer', 'birch', 'deck', 'skateboard'], description: 'The cut edge of plywood: thin layers with dark glue lines.', size: 0.06,
   nodes: [
@@ -77,19 +97,21 @@ const PAINTED = material({
 // ---------------------------------------------------------------- fabric and skin
 
 const LEATHER = material({
-  id: 'leather', title: 'Leather', keywords: ['hide', 'grain', 'sofa', 'bag', 'saddle', 'skin', 'fabric'], description: 'Full grain leather: pebbled cells, creases and a soft sheen.', size: 0.25,
+  id: 'leather', title: 'Leather', keywords: ['hide', 'grain', 'sofa', 'bag', 'saddle', 'skin', 'fabric'], description: 'Full grain leather: pebbled cells, creases and a soft sheen.', size: 0.15,
   nodes: [
-    noise('pebble', grey(0.2), grey(1), { kind: 'cells', scale: 34, detail: 3, roughness: 0.5, contrast: 1.6, brightness: 0.1, size: '1024' }),
-    noise('crease', WHITE, grey(0.45), { kind: 'ridged', scale: 5, detail: 6, distortion: 0.4, contrast: 1.3, seed: 9, size: '1024' }),
+    noise('pebble', grey(0.2), grey(1), { kind: 'cells', scale: 96, detail: 3, roughness: 0.5, contrast: 1.6, brightness: 0.1, size: '1024' }),
+    // (the creases and blotches are fine and soft: anything broad and strong shows the repeat on a ball)
+    noise('crease', WHITE, grey(0.7), { kind: 'ridged', scale: 18, detail: 5, distortion: 0.6, contrast: 1.2, seed: 9, size: '1024' }),
     math('height', 'multiply'),
-    ...mottle(rgb(0.72, 0.68, 0.66), rgb(0.85, 0.83, 0.82), 3),
+    ...mottle(rgb(0.86, 0.85, 0.84), rgb(0.88, 0.87, 0.86), 7),
     math('shade', 'multiply'),
     levels('cavity', { outBlack: 0.62 }),
-    vary(0.13, 9),
-    mat('m', { baseColor: lin(0.16, 0.063, 0.027), roughness: 0.42, bumpHeight: 0.0012, coat: 0.12, coatRoughness: 0.3 }),
+    vary(0.13, 24),
+    mat('m', { baseColor: lin(0.16, 0.063, 0.027), roughness: 0.42, bumpHeight: 0.00035, coat: 0.12, coatRoughness: 0.3 }),
   ],
   wires: ['pebble.image -> height.image', 'crease.image -> height.b', 'height.image -> m.heightMap', ...MOTTLE, 'height.image -> cavity.image', 'color.image -> shade.image', 'cavity.image -> shade.b', 'shade.image -> m.colorMap', 'rmap.image -> m.roughnessMap'],
-  show: [colorShow('m'), roughShow('m'), bumpShow('m', 'Grain depth', 0.004), { node: 'pebble', param: 'scale', label: 'Pebble count', min: 8, max: 96, advanced: true }],
+  show: [colorShow('m'), roughShow('m'), bumpShow('m', 'Grain depth', 0.0015), { node: 'pebble', param: 'scale', label: 'Pebble count', min: 32, max: 192, advanced: true }],
+  thumb: 0.07,
 });
 
 const SUEDE = material({
@@ -648,7 +670,7 @@ const PAPER = material({
 });
 
 export const MATERIAL_PRESETS = [
-  ...WOODS, PLY, PAINTED,
+  ...WOODS, PLANKS, PLY, PAINTED,
   LEATHER, SUEDE, ...CLOTHS, VELVET,
   BRICK, MOSSY, MOSSY_WALL, PLASTER, CONCRETE, ASPHALT, WET, COBBLES, MARBLE, ROCK, SAND, GRASS, ROOF,
   BRUSHED, ...METALS, RUST, CARPAINT,

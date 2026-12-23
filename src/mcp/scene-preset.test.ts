@@ -55,10 +55,12 @@ describe('presets as looks', () => {
       sizePreset(l.params, l.pattern, perUnit, perMetre);
       return l.params;
     };
-    expect(at({}, 0.5, 0.5).Size).toBe(0.03);
-    expect(at({ scale: 3 }, 1, 1).Size).toBe(0.18);
+    expect(at({}, 0.5, 0.5).Size).toBe(0.075);
+    expect(at({ scale: 3 }, 1, 1).Size).toBe(0.45);
     expect(at({ size: 50 }, 0.01, 1).Size).toBe(0.5);
-    expect(at({}, 1, 1)['Grain depth']).toBeCloseTo(0.000288, 6);
+    // the preset keeps the relief in proportion to its Size itself; only an asked "bump" is written
+    expect(at({ scale: 3 }, 1, 1)['Grain depth']).toBeUndefined();
+    expect(at({ scale: 3, bump: 2 }, 1, 1)['Grain depth']).toBeCloseTo(0.0007, 6);
   });
 
   it('says an unknown setting once with the nearest, and takes a wire that went with its node', () => {

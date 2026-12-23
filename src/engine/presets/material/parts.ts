@@ -30,7 +30,7 @@ export const colorShow = (node: string, label = 'Color', param = 'baseColor'): P
 export const roughShow = (node: string, label = 'Roughness', advanced = false): PresetShow => ({ node, param: 'roughness', label, ...(advanced ? { advanced } : {}) });
 /** More or less of a mask: the mask is shifted by -0.5..0.5 before it is used. */
 export const amountShow = (node: string, label: string): PresetShow => ({ node, param: 'amount', label, min: -0.5, max: 0.5, hint: 'Higher = more of it.' });
-export const bumpShow = (node: string, label = 'Bump height', max = 0.03, advanced = false): PresetShow => ({ node, param: 'bumpHeight', label, min: 0, max, ...(advanced ? { advanced } : {}) });
+export const bumpShow = (node: string, label = 'Bump height', max = 0.03, advanced = false): PresetShow => ({ node, param: 'bumpHeight', label, min: 0, max, hint: 'Depth at the usual Size: it grows and shrinks with Size.', ...(advanced ? { advanced } : {}) });
 
 export interface MaterialRecipe extends Omit<NodePresetDef, 'kind' | 'output' | 'nodes' | 'show'> {
   nodes: PresetNode[];
@@ -41,10 +41,14 @@ export interface MaterialRecipe extends Omit<NodePresetDef, 'kind' | 'output' | 
   out?: string;
 }
 
-/** Adds the Size setting: a Value node, turned into "copies per unit" for every Material's Texture scale. */
+/**
+ * Adds the Size setting: a Value node, turned into "copies per unit" for every Material's Texture scale, and into "times the usual
+ * size" for the Relief scale of every Material with a height or normal picture, so the depth follows the Size.
+ */
 export function material(r: MaterialRecipe): NodePresetDef {
   const { size, out = 'm', ...rest } = r;
   const mats = r.nodes.filter((n) => n.type === 'material').map((n) => n.id);
+  const relief = mats.filter((m) => r.wires.some((w) => w.endsWith(`-> ${m}.heightMap`) || w.endsWith(`-> ${m}.normalMap`)));
   const show = [...r.show];
   const first = show.findIndex((s) => s.advanced);
   show.splice(first < 0 ? show.length : first, 0, { node: 'size', param: 'value', label: 'Size', min: 0.02, max: Math.max(4, size * 4), hint: 'Width of one copy of the pattern, in scene units (1 = 1 m).' });
@@ -52,8 +56,13 @@ export function material(r: MaterialRecipe): NodePresetDef {
     ...rest,
     kind: 'material',
     output: `${out}.material`,
-    nodes: [...r.nodes, { id: 'size', type: 'value', params: { value: size }, label: 'Size' }, { id: 'per', type: 'math', params: { op: 'divide', a: 1 }, label: 'Copies per unit' }],
-    wires: [...r.wires, 'size.value -> per.b', ...mats.map((m) => `per.value -> ${m}.mapScale`)],
+    nodes: [
+      ...r.nodes,
+      { id: 'size', type: 'value', params: { value: size }, label: 'Size' },
+      { id: 'per', type: 'math', params: { op: 'divide', a: 1 }, label: 'Copies per unit' },
+      ...(relief.length ? [{ id: 'relief', type: 'math', params: { op: 'divide', b: size }, label: 'Relief' }] : []),
+    ],
+    wires: [...r.wires, 'size.value -> per.b', ...mats.map((m) => `per.value -> ${m}.mapScale`), ...(relief.length ? ['size.value -> relief.a', ...relief.map((m) => `relief.value -> ${m}.reliefScale`)] : [])],
     show,
   };
 }
