@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { defineNode, Registry } from '../define';
 import { createGraph } from '../graph';
-import { bestQualityGraph, bestNote, liveWarnings } from './work-mode';
+import { flattenGraph } from '../group';
+import { registerBuiltins } from '../nodes';
+import { bestQualityChoices, bestQualityGraph, bestNote, liveWarnings } from './work-mode';
 import type { GraphDoc, NodeInstance } from '../types';
 import type { ProcessStatus } from '../process';
 
@@ -77,6 +79,37 @@ describe('bestQualityGraph', () => {
     expect(r.changes.map((c) => c.nodeId)).toEqual(['g1/in1']);
     expect((r.graph.nodes[0].params.nodes as NodeInstance[])[0].params.quality).toBe('ultra');
     expect((grp.params.nodes as NodeInstance[])[0].params.quality).toBe('phone');
+  });
+});
+
+describe('a node kept as it is', () => {
+  const kept = () => node('a', 'heavy-test', { quality: 'phone' }, { keepQuality: true });
+  it('is not raised and has no note, but stays in the list of choices', () => {
+    const g = graphOf([kept(), node('b', 'heavy-test')]);
+    const r = bestQualityGraph(g, registry);
+    expect(r.graph.nodes[0].params.quality).toBe('phone');
+    expect(r.changes.map((c) => c.nodeId)).toEqual(['b']);
+    expect(bestNote(kept(), heavyDef)).toBeNull();
+    expect(bestQualityChoices(g, registry).map((c) => [c.nodeId, c.keep])).toEqual([['a', true], ['b', false]]);
+    expect(bestQualityChoices(g, registry, new Set(['b'])).map((c) => c.nodeId)).toEqual(['b']);
+  });
+  it('is kept inside a group and inside a Repeat too', () => {
+    const grp = (id: string, kind: string) => node(id, 'group', { kind, count: 2, nodes: [kept()], edges: [], inputs: [], outputs: [], exposed: [] });
+    const g = graphOf([grp('g', 'group'), grp('r', 'repeat')]);
+    expect(bestQualityGraph(g, registry).changes).toEqual([]);
+    const flat = flattenGraph(g).graph.nodes;
+    expect(flat.length).toBeGreaterThan(2);
+    expect(flat.every((n) => n.keepQuality)).toBe(true);
+  });
+});
+
+describe('speed settings that a High quality render raises', () => {
+  const builtins = new Registry();
+  registerBuiltins(builtins);
+  it('Live Depth, Depth Smoke and Person Mask', () => {
+    const g = graphOf([node('d', 'depth-live'), node('s', 'smoke-from-depth', { detail: 'phone' }), node('p', 'person-mask')]);
+    const out = bestQualityGraph(g, builtins).graph.nodes;
+    expect(out.map((n) => n.params)).toEqual([{ size: '518' }, { detail: 'high' }, { quality: 'better' }]);
   });
 });
 

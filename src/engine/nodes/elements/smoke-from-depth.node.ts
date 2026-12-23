@@ -359,6 +359,8 @@ export default defineNode({
       ],
     },
   },
+  // opacity is shared out over the particle count, so more of them keep the look
+  heavy: { best: () => ({ detail: 'high' }) },
   noteFix,
   summary: (p, wired) => {
     if (wired && !wired.has('depth')) return 'Wire Depth to smoke your picture';

@@ -1,9 +1,12 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
+import { Registry } from '../define';
+import { validateGraph } from '../graph';
 import { flattenGraph } from '../group';
+import { registerBuiltins } from '../nodes';
 import type { Edge, GraphDoc, NodeInstance } from '../types';
 import { clipSourceTime } from './media-time';
-import { buildTakeGraph, clipParams, findLiveInputs, findMotionInputs, soundPlan, takeFrameTime } from './take-graph';
+import { buildForkGraph, buildTakeGraph, clipParams, findLiveInputs, findMotionInputs, recorderFeeds, soundPlan, takeFrameTime } from './take-graph';
 
 const node = (id: string, type: string, params: Record<string, unknown> = {}, extra: Partial<NodeInstance> = {}): NodeInstance => ({ id, type, x: 0, y: 0, params, ...extra });
 const wire = (from: string, to: string, toPort = 'image', fromPort = 'image'): Edge => ({ id: `${from}>${to}.${toPort}`, from: { node: from, port: fromPort }, to: { node: to, port: toPort } });
@@ -156,5 +159,76 @@ describe('the copy that is rendered', () => {
     const g = doc([node('m', 'phone-motion', { device: 'this', gainX: 2 }), node('cam', 'camera-in'), node('rec', 'recorder')], [wire('cam', 'rec')]);
     const built = buildTakeGraph(g, 'rec', [], { time: 'run', output: OUT, motion: new Map([['m', { v: 1, fps: 25 }]]) })!;
     expect(built.graph.nodes.find((n) => n.id === 'm')!.params).toMatchObject({ device: 'this', gainX: 2, source: 'recorded', take: { v: 1, fps: 25 }, loopTake: false });
+  });
+});
+
+describe('the copy to go on working in', () => {
+  const registry = new Registry();
+  registerBuiltins(registry);
+  const CLIP = { id: 'cam', assetId: 'A', startsAt: -0.04 };
+  const O = { time: 'run' as const, seconds: 10, soundId: 'cam' };
+  const sounds = (g: GraphDoc) => g.edges.filter((e) => e.from.port === 'audio').map((e) => `${e.from.node}>${e.to.node}.${e.to.port}`).sort();
+
+  /** camera + microphone -> effects -> recorder -> out, music and the camera's sound into the speakers. */
+  const live = () =>
+    doc(
+      [node('cam', 'camera-in'), node('mic', 'microphone'), node('blur', 'blur'), node('rec', 'recorder'), node('out', 'image-out'), node('verb', 'reverb'), node('meter', 'reverb'), node('spk', 'audio-out')],
+      [wire('cam', 'blur'), wire('blur', 'rec'), wire('rec', 'out'), wire('cam', 'meter', 'audio', 'audio'), wire('mic', 'verb', 'audio', 'audio'), wire('verb', 'spk', 'audio', 'audio'), wire('cam', 'spk', 'audio', 'audio'), wire('mic', 'rec', 'audio', 'audio')],
+    );
+
+  it('says what feeds a Recorder, by the ids the user sees', () => {
+    expect([...recorderFeeds(plain(), 'rec')].sort()).toEqual(['blur', 'cam', 'mix', 'url']);
+    expect([...recorderFeeds(grouped(), 'rec')].sort()).toEqual(['g/cam', 'g/inv']);
+  });
+
+  it('puts the clip where the camera was and lasts as long as the take, with the loop as long as before', () => {
+    const g = live();
+    const before = JSON.stringify(g);
+    const made = buildForkGraph(g, 'rec', [CLIP], O)!;
+    expect(JSON.stringify(g)).toBe(before);
+    expect(made.nodes.find((n) => n.id === 'cam')).toMatchObject({ type: 'media-in', label: 'Recorded camera', params: { assets: ['A'], offset: 0.04, volume: 0, mute: false } });
+    expect(made.nodes.find((n) => n.id === 'rec')!.type).toBe('recorder');
+    expect(made.project).toMatchObject({ duration: 10, loopLength: 4, loop: false });
+    expect(buildForkGraph(g, 'rec', [CLIP], { ...O, time: 'loop' })!.project.loop).toBe(true);
+    expect(buildForkGraph(g, 'rec', [CLIP], { ...O, seconds: 4 })!.project.loopLength).toBeUndefined();
+    expect(validateGraph(made, registry)).toEqual([]);
+  });
+
+  it('has the recorded sound once: at the speakers and the Recorder, and where a microphone or the camera was listened to', () => {
+    const made = buildForkGraph(live(), 'rec', [CLIP], O)!;
+    expect(sounds(made)).toEqual(['cam>meter.audio', 'cam>rec.audio', 'cam>spk.audio', 'cam>verb.audio']);
+    expect(new Set(made.edges.map((e) => e.id)).size).toBe(made.edges.length);
+    expect(made.nodes.some((n) => n.type === 'microphone')).toBe(false); // nothing listens to it any more
+  });
+
+  it('adds an Audio Output when there is none, and a picture Output when Export would have nothing to make', () => {
+    const g = doc([node('cam', 'camera-in'), node('rec', 'recorder')], [wire('cam', 'rec')]);
+    const made = buildForkGraph(g, 'rec', [CLIP], { ...O, output: { frame: 'project' } })!;
+    expect(sounds(made)).toEqual(['cam>take-audio-out.audio']);
+    expect(made.nodes.map((n) => n.type).sort()).toEqual(['audio-out', 'image-out', 'media-in', 'recorder']);
+    expect(validateGraph(made, registry)).toEqual([]);
+  });
+
+  it('a camera inside a group: the sound comes from a second Media In at the top', () => {
+    const made = buildForkGraph(grouped(), 'rec', [{ ...CLIP, id: 'g/cam' }], { ...O, soundId: 'g/cam' })!;
+    expect(made.nodes.find((n) => n.id === 'take-sound')).toMatchObject({ type: 'media-in', label: 'Recorded sound', params: { assets: ['A'], offset: 0.04, mute: false } });
+    expect(flattenGraph(made).graph.nodes.find((n) => n.id === 'g/cam')).toMatchObject({ type: 'media-in', params: { mute: true } });
+    expect(sounds(made)).toEqual(['take-sound>take-audio-out.audio']);
+    expect(validateGraph(made, registry)).toEqual([]);
+  });
+
+  it('a take without sound only drops the camera sound wires', () => {
+    const made = buildForkGraph(live(), 'rec', [CLIP], { ...O, soundId: null })!;
+    expect(sounds(made)).toEqual(['mic>rec.audio', 'mic>verb.audio', 'verb>spk.audio']);
+    expect(made.nodes.find((n) => n.id === 'cam')!.params.mute).toBe(true);
+    expect(made.nodes).toHaveLength(8);
+  });
+
+  it('writes the motion takes in, and gives up when the Recorder or the camera is gone', () => {
+    const g = doc([node('m', 'phone-motion'), node('cam', 'camera-in'), node('rec', 'recorder')], [wire('cam', 'rec')]);
+    const made = buildForkGraph(g, 'rec', [CLIP], { ...O, motion: new Map([['m', { v: 1 }]]) })!;
+    expect(made.nodes.find((n) => n.id === 'm')!.params).toMatchObject({ source: 'recorded', take: { v: 1 } });
+    expect(buildForkGraph(g, 'gone', [CLIP], O)).toBeNull();
+    expect(buildForkGraph(g, 'rec', [{ ...CLIP, id: 'gone' }], O)).toBeNull();
   });
 });

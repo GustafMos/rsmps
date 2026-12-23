@@ -1,0 +1,6 @@
+/* The rows wrap: what a node is raised from and to must be readable on a narrow screen. */
+.rs-exp__changes.rs-bestlist { padding-left: 0; list-style: none; }
+.rs-bestlist .rs-check { width: 100%; height: auto; min-height: 26px; text-align: left; }
+.rs-bestlist .rs-check__box { flex: none; }
+.rs-bestlist .rs-check__label { white-space: normal; }
+html[data-vp='phone'] .rs-bestlist .rs-check { min-height: 40px; }

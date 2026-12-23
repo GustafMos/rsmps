@@ -281,6 +281,7 @@ export default defineNode({
     farLevel: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Far level', group: 'Output', hint: 'Output value of the farthest depth.' },
     invert: { advanced: true, type: 'bool', default: false, label: 'Invert', group: 'Output', hint: 'Black = near.' },
   },
+  heavy: { best: () => ({ size: '518' }) },
   noteFix: (p, device) => (heavyChoice(p.size, device.light) && modelThere() ? { note: HEAVY, label: 'Use Automatic', set: { size: 'auto' } } : null),
   summary: (p, wired) => {
     if (wired && !wired.has('image')) return 'Wire a video or camera into Video or camera';
