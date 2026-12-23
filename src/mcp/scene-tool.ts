@@ -395,7 +395,7 @@ async function buildFull(ctx: ToolCtx, given: SceneInput, input: SceneInput, key
   const about = [...report(b, tops, stage, width / height), ...overlapReport(b, tops)];
   const fed = feeding(b.nodes, b.wires, ['out']);
   const pointed = new Set([...extra.map((n) => n.id), ...(input.wires ?? []).flatMap((w) => w.split('->').map((end) => end.trim().split('.')[0])), ...b.followers.keys(), ...b.keep]);
-  const used = await mergeShapes(fed.nodes, fed.wires, pointed);
+  const used = input.separate ? { ...fed, merged: 0 } : await mergeShapes(fed.nodes, fed.wires, pointed);
   const tokens = Math.round(JSON.stringify(given).length / 4);
   if (used.nodes.length > MAX_SCENE_NODES) return { ok: false, errors: [tooBig(used.nodes, Object.keys(input.parts), tokens)] };
   const name = input.name?.trim() || 'Scene';
