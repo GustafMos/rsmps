@@ -150,9 +150,12 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
     if (!res.ok) return text(formatResult(res), true);
     if (!saveTo) return text(formatResult(res));
     const s = await save(res, saveTo);
+    if (!s.saved && !res.link) return text(`NOT BUILT. It is too long for a link and ${s.note}`, true);
     // the file holds the whole graph: the long spec is left out of the answer
     return text(`${formatResult(res, { spec: !s.saved })}\n\n${s.note}`);
   };
+  /** With save_to the file is what counts: a graph too long for a link is still made. */
+  const toFile = (a: unknown) => ({ linkOptional: opts.allowFiles && typeof (a as { save_to?: unknown }).save_to === 'string' });
   const picture = opts.allowFiles ? opts.picture : undefined;
   const image = (png: Uint8Array) => ({ type: 'image' as const, data: Buffer.from(png).toString('base64'), mimeType: 'image/png' });
   const saveTo = { save_to: z.string().optional().describe('Also write a .rsmps.json file to this path on this computer (only when the server runs on the same computer).') };
@@ -291,7 +294,7 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
     async ({ clip, ...a }: Record<string, unknown>) => {
       const best = a.picture === 'best';
       if (best) delete a.picture;
-      const r = await makeScene(ctx, a as unknown as SceneInput, { measure: picture?.measure, remember: opts.allowFiles, ...(opts.allowFiles ? { read: (path: string) => readFile(resolve(path), 'utf8') } : {}) });
+      const r = await makeScene(ctx, a as unknown as SceneInput, { measure: picture?.measure, remember: opts.allowFiles, saves: opts.allowFiles && typeof a.save_to === 'string', ...(opts.allowFiles ? { read: (path: string) => readFile(resolve(path), 'utf8') } : {}) });
       if (!r.ok) return text(`NOT MADE:\n${r.errors.join('\n')}`, true);
       let out = r.text;
       let saved = false;
@@ -307,7 +310,10 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
           );
         }
       }
-      if (!saved && r.linkText) out = `${r.linkText}\n${out}`;
+      // a graph too long for a link is only worth anything as the file
+      if (!saved && r.noLink) return text(`NOT MADE:\n${out}`, true);
+      if (r.noLink) out += `\n${r.noLink}`;
+      else if (!saved && r.linkText) out = `${r.linkText}\n${out}`;
       if (jobs && (best || clip)) {
         const file = saved ? `${resolve(a.save_to as string).replace(/(\.rsmps)?\.json$/i, '')}.mp4` : undefined;
         return background(out, r.build.graph, { clip: clip as boolean | ClipOptions | undefined, time: r.time, size: a.picture_size as number | undefined, file });
@@ -377,7 +383,7 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
         'Check a graph and, if it is fine, return a link that opens it in the RSMPS app. All problems are reported at once and no link is made until there are none. Returns the link, what each node does, which media the person must add, warnings and the spec.',
       inputSchema: { name: z.string().optional().describe('Name of the look'), kind: kindShape, project: projectShape, nodes: z.array(nodeShape), wires: wiresShape, ...saveTo },
     },
-    async (a) => finish(buildGraph(ctx, a), (a as { save_to?: string }).save_to),
+    async (a) => finish(buildGraph(ctx, a, undefined, toFile(a)), (a as { save_to?: string }).save_to),
   );
   server.registerTool(
     'edit_graph',
@@ -407,7 +413,7 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
         if ('error' in f) return text(f.error, true);
         graph = f.text;
       }
-      const res = editGraph(ctx, { graph, changes: a.changes as never });
+      const res = editGraph(ctx, { graph, changes: a.changes as never }, toFile(a));
       const said = await finish(res, (a as { save_to?: string }).save_to);
       const draw = a as { picture?: string; times?: number[] };
       if (!picture || !res.ok || !draw.picture || draw.picture === 'none') return said;

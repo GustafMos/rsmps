@@ -21,7 +21,7 @@ import { between, measurePart, short, type PartMeasure } from '../engine/lib/rec
 import type { EditMesh, V3 } from '../engine/lib/mesh-edit';
 import { lookParams, type Look } from './looks';
 import { presetLook, sizePreset, type Pattern } from './scene-preset';
-import { buildGraph, compile, graphToSpec, MAX_SCENE_NODES, type BuildSuccess, type Spec, type SpecNode, type ToolCtx } from './tools';
+import { buildGraph, compile, graphToSpec, MAX_SCENE_NODES, tooLongForLink, type BuildSuccess, type Spec, type SpecNode, type ToolCtx } from './tools';
 
 export const MAKE_SCENE_DESCRIPTION =
   'Makes a whole 3D scene from one request and returns an editable graph, measured sizes and a picture. parts: { name: { recipe (handbook page "recipe", any unit, y up, front -z), look } }; a part can instead be node, terrain, a group (parts) or use, and have at/turn/size, copies, path (moving), on, floats. Also lights, sun, sky, sea, camera, haze, finish. Read handbook page "scene" for every word. Looks: frosted/clear glass, chrome, gold, brushed metal, rubber, matte white, clay, wax, "<colour> plastic|metal|matte|glass", "glowing <colour>", any material preset (list_presets: oak, brick, grip tape...), or {base, color:"#rrggbb", ...}. Presets come out in real size (give unit); they also take scale (times), size (pattern width, your unit), roughness, bump (times) and their own setting labels. Scale, camera and light are done for you; write everything in one unit.';
@@ -30,7 +30,7 @@ export type { SceneInput, View } from './scene-request';
 
 export type SceneResult =
   | { ok: false; errors: string[] }
-  | { ok: true; build: BuildSuccess; text: string; time: number; times?: number[]; request: SceneInput; /** the link and its sentence, to leave out when the graph is saved */ linkText?: string };
+  | { ok: true; build: BuildSuccess; text: string; time: number; times?: number[]; request: SceneInput; /** the link and its sentence, to leave out when the graph is saved */ linkText?: string; /** the graph is too long for a link: the line that says so */ noLink?: string };
 
 /** Longest side of the whole model, in scene units. */
 const FIT = 1.5;
@@ -112,7 +112,7 @@ function floating(parts: Part[], extent: number): string[] {
   return out;
 }
 
-async function makePlain(ctx: ToolCtx, input: SceneInput): Promise<SceneResult> {
+async function makePlain(ctx: ToolCtx, input: SceneInput, linkOptional: boolean): Promise<SceneResult> {
   const names = Object.keys(input.parts ?? {});
   if (!names.length || names.length > MAX_PARTS) return { ok: false, errors: [`give 1 to ${MAX_PARTS} parts as { name: { recipe, look } }`] };
   const errors: string[] = [];
@@ -218,7 +218,7 @@ async function makePlain(ctx: ToolCtx, input: SceneInput): Promise<SceneResult> 
     wires.push(...models.map((id) => `${id}.model -> water.things`), 'water.model -> scene.models');
   }
   const name = input.name?.trim() || 'Scene';
-  let build = buildGraph(ctx, { name, project: PROJECT, nodes, wires });
+  let build = buildGraph(ctx, { name, project: PROJECT, nodes, wires }, undefined, { linkOptional });
   if (build.ok && input.water === 'rain') {
     const rained = rainOn(build.graph, ctx.registry, 'scene', bounds);
     const rename = (id: string) => (id === rained.liquidId ? 'water' : id);
@@ -229,7 +229,7 @@ async function makePlain(ctx: ToolCtx, input: SceneInput): Promise<SceneResult> 
       edges: rained.graph.edges.map((e) => ({ ...e, from: { ...e.from, node: rename(e.from.node) }, to: { ...e.to, node: rename(e.to.node) } })),
     };
     const spec: Spec = graphToSpec(graph, ctx.registry);
-    build = compile(ctx, spec);
+    build = compile(ctx, spec, undefined, { linkOptional });
   }
   if (!build.ok) return { ok: false, errors: build.errors };
 
@@ -243,7 +243,7 @@ async function makePlain(ctx: ToolCtx, input: SceneInput): Promise<SceneResult> 
     `To change it: edit_graph with the link. Nodes: parts ${parts.map((p) => p.id).join(', ')}; materials ${[...materials.keys()].join(', ')}; ${[input.water ? 'water' : '', input.jelly ? 'jelly' : '', 'scene', 'sky', 'cam'].filter(Boolean).join(', ')}.`,
     ...(build.warnings.length || said.size ? ['', ...[...said, ...build.warnings].map((w) => `- ${w}`)] : []),
   ];
-  return { ok: true, build, text: lines.join('\n'), time: input.water || input.jelly ? 1.5 : 0, request: input, linkText: `This link opens the editable graph in the RSMPS app:\n${build.link}\n` };
+  return { ok: true, build, text: lines.join('\n'), time: input.water || input.jelly ? 1.5 : 0, request: input, ...linkOf(build) };
 }
 
 export interface SceneOptions {
@@ -251,6 +251,8 @@ export interface SceneOptions {
   measure?: (graph: GraphDoc, nodes: readonly string[]) => Promise<Map<string, ModelPart[]>>;
   /** Reads a saved .scene.json for "change" (absent: this server does not read files). */
   read?: (path: string) => Promise<string>;
+  /** The caller writes the graph to a file (save_to): one too long for a link is then fine. */
+  saves?: boolean;
   /** false on a shared (hosted) server: nothing is kept between requests, so one person's scene is never another's "last". */
   remember?: boolean;
 }
@@ -279,13 +281,32 @@ async function withChange(input: SceneInput, opts: SceneOptions): Promise<SceneI
 export async function makeScene(ctx: ToolCtx, given: SceneInput, opts: SceneOptions = {}): Promise<SceneResult> {
   const input = await withChange(given, opts);
   if ('error' in input) return { ok: false, errors: [input.error] };
-  const made = isPlain(input) && Object.keys(input.parts ?? {}).length ? await makePlain(ctx, input) : await makeFull(ctx, input, opts);
+  const made = isPlain(input) && Object.keys(input.parts ?? {}).length ? await makePlain(ctx, input, !!opts.saves) : await makeFull(ctx, input, opts);
   if (made.ok) {
     const { save_to: _, picture: __, ...request } = input;
     if (opts.remember !== false) last = request;
     made.request = request;
   }
   return made;
+}
+
+/** The link and its sentence, or the line that says there is none. */
+const linkOf = (build: BuildSuccess): { linkText?: string; noLink?: string } =>
+  build.link ? { linkText: `This link opens the editable graph in the RSMPS app:\n${build.link}\n` } : { noLink: `No link: the graph is too long for one (${build.link_chars} characters); the saved file holds it.` };
+
+/** Whose text a link is made of: each part's own nodes (a material preset counts as the look it is), for the "too big" answer. */
+function textByPart(nodes: SpecNode[], graph: GraphDoc, parts: string[]): [string, number][] {
+  const built = new Map(graph.nodes.map((n) => [n.id, n]));
+  const longest = [...parts].sort((a, b) => b.length - a.length);
+  const by = new Map<string, number>();
+  for (const n of nodes) {
+    const part = longest.find((p) => n.id === p || n.id.startsWith(`${p}_`));
+    const name = part ?? (n.type.startsWith('preset:') ? `the ${n.type.slice(7)} look` : n.id);
+    // a preset's node holds its whole group; a recipe is counted as written for the part, before shapes of one look are joined
+    const held = n.type === 'modeler-3d' ? n.params : (built.get(n.id)?.params ?? n.params);
+    by.set(name, (by.get(name) ?? 0) + JSON.stringify(held ?? {}).length);
+  }
+  return [...by];
 }
 
 /** What to say when the graph would be too big: how big, which parts make it so, what to share. */
@@ -351,15 +372,16 @@ async function makeFull(ctx: ToolCtx, given: SceneInput, opts: SceneOptions): Pr
   const tokens = Math.round(JSON.stringify(given).length / 4);
   if (used.nodes.length > MAX_SCENE_NODES) return { ok: false, errors: [tooBig(used.nodes, Object.keys(input.parts), tokens)] };
   const name = input.name?.trim() || 'Scene';
-  let build = buildGraph(ctx, { name, project, nodes: used.nodes, wires: used.wires }, MAX_SCENE_NODES);
+  let build = buildGraph(ctx, { name, project, nodes: used.nodes, wires: used.wires }, MAX_SCENE_NODES, { linkOptional: true });
   if (build.ok && input.water === 'rain') {
     const a = toScene(stage.world, box.min);
     const c = toScene(stage.world, box.max);
     const rained = rainOn(build.graph, ctx.registry, stage.sceneNode, { min: a, max: c } as Bounds);
     const dry = new Set(build.graph.nodes.filter((n) => n.type === 'light-3d' || n.type === 'water-surface' || /_unit$/.test(n.id)).map((n) => n.id));
-    build = compile(ctx, graphToSpec({ ...rained.graph, edges: rained.graph.edges.filter((e) => !(e.to.port === 'things' && dry.has(e.from.node))) }, ctx.registry), MAX_SCENE_NODES);
+    build = compile(ctx, graphToSpec({ ...rained.graph, edges: rained.graph.edges.filter((e) => !(e.to.port === 'things' && dry.has(e.from.node))) }, ctx.registry), MAX_SCENE_NODES, { linkOptional: true });
   }
   if (!build.ok) return { ok: false, errors: build.errors };
+  if (!build.link && !opts.saves) return { ok: false, errors: [tooLongForLink(build.link_chars, textByPart(fed.nodes, build.graph, Object.keys(input.parts)))] };
   const moving = b.rides.size > 0 || !!input.camera?.move || input.camera?.push !== undefined || !!keyed;
   // with several cameras: the middle of each shot
   const starts = input.cameras ? (input.cuts?.map((c) => c[0]).sort((x, y) => x - y) ?? Object.keys(input.cameras).map((_, i, all) => (i * project.duration) / all.length)) : [];
@@ -369,5 +391,5 @@ async function makeFull(ctx: ToolCtx, given: SceneInput, opts: SceneOptions): Pr
   const lines = [...about, ...inFrame(input, tops, stage, times.slice(0, 4), width / height)];
   const scale = `1 scene unit = ${short(1 / stage.world.k)} of yours (longest framed side ${short(WORLD_FIT / stage.world.k)}).`;
   const text = [`OK: "${build.name}" is ready.`, ...lines, scale, `${build.graph.nodes.length} nodes of ${MAX_SCENE_NODES}${used.merged ? ` (${used.merged} shapes of one look joined into shared 3D Modelers)` : ''}; this request is about ${tokens} tokens. To change it: make_scene {"change":"last" or the saved path, ...only what differs}; null removes.`, ...build.warnings.filter((w) => !/is very (high|low) \(normal use/.test(w)).slice(0, 6).map((w) => `- ${w}`)];
-  return { ok: true, build, text: text.join('\n'), time: times[0], times, request: given, linkText: `This link opens the editable graph in the RSMPS app:\n${build.link}\n` };
+  return { ok: true, build, text: text.join('\n'), time: times[0], times, request: given, ...linkOf(build) };
 }

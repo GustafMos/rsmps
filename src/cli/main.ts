@@ -277,7 +277,7 @@ async function cmdScene(argv: string[]): Promise<number> {
   // land and model nodes are measured on the graphics card; without one their sizes are estimated
   const { createPictureRenderer } = await import('./picture');
   const renderer = createPictureRenderer(registry);
-  const r = await makeScene({ registry, appUrl: one(p, 'app-url') ?? DEFAULT_APP_URL }, input, { measure: renderer.measure, read: async (path) => readFileSync(path, 'utf8') });
+  const r = await makeScene({ registry, appUrl: one(p, 'app-url') ?? DEFAULT_APP_URL }, input, { measure: renderer.measure, saves: true, read: async (path) => readFileSync(path, 'utf8') });
   if (!r.ok) {
     console.error(r.errors.join('\n'));
     return 1;
@@ -285,7 +285,7 @@ async function cmdScene(argv: string[]): Promise<number> {
   writeFileSync(out, fileTextOf(r.build, registry));
   // beside the graph, so that {"change": "<that file>"} can start from it
   writeFileSync(`${out.replace(/(\.rsmps)?\.json$/i, '')}.scene.json`, JSON.stringify(r.request));
-  console.log(r.linkText ? `${r.linkText}\n${r.text}` : r.text);
+  console.log([r.linkText, r.text, r.noLink].filter(Boolean).join('\n'));
   const png = one(p, 'picture');
   if (png) {
     const pic = await renderer(r.build.graph, { times: r.times ?? [r.time], quality: input.picture === 'good' ? 'good' : 'quick', size: input.picture_size ?? 768 });
