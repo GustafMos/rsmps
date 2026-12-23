@@ -34,7 +34,7 @@ import type {
   Host,
   InputDef, ImageValue,
   MaskValue,
-  MaterialValue,
+  MaterialValue, SurfaceMaskValue,
   SkyValue,
   ModelValue,
   MotionValue,
@@ -349,9 +349,16 @@ const isTextureSocket = (type: string): boolean => type === 'image' || type === 
  * background maps) and any picture baked into its mesh materials (Image to 3D and Decal put the wired picture there).
  * stableStringify cannot see inside a GPUTexture, so a part with one of these must be identified by the node that made it.
  */
+/** Every picture a material holds: its own maps, and those of the materials and painted masks laid over it. */
+function materialPictures(m: MaterialValue): ImageValue[] {
+  const out = Object.values(m.maps).filter((v): v is ImageValue => !!v);
+  for (const l of m.layers ?? []) out.push(...materialPictures(l.material), ...maskPictures(l.mask));
+  return out;
+}
+const maskPictures = (v: SurfaceMaskValue): ImageValue[] => v.terms.flatMap((t) => (t.picture ? [t.picture] : []));
+
 function partPictures(part: ModelValue['parts'][number]): ImageValue[] {
-  const out: ImageValue[] = [];
-  if (part.material) for (const m of Object.values(part.material.maps)) if (m) out.push(m as ImageValue);
+  const out: ImageValue[] = part.material ? materialPictures(part.material) : [];
   for (const m of part.mesh.materials ?? []) if (m.texture?.image) out.push(m.texture.image);
   return out;
 }
@@ -402,9 +409,10 @@ function texturesOf(v: unknown): GPUTexture[] {
   }
   if (v && typeof v === 'object' && (v as { kind?: string }).kind === 'material') {
     const out: GPUTexture[] = [];
-    for (const m of Object.values((v as MaterialValue).maps)) if (m && !out.includes(m.texture)) out.push(m.texture);
+    for (const m of materialPictures(v as MaterialValue)) if (!out.includes(m.texture)) out.push(m.texture);
     return out;
   }
+  if (v && typeof v === 'object' && (v as { kind?: string }).kind === 'surfaceMask') return maskPictures(v as SurfaceMaskValue).map((m) => m.texture);
   if (v && typeof v === 'object' && (v as { kind?: string }).kind === 'sdf') {
     const pic = (v as SdfValue).picture;
     return pic ? [pic.texture] : [];
@@ -439,6 +447,7 @@ function modelSig(m: ModelValue): string {
 export function valueSig(v: Value | Value[] | null, sourceKey: string): string {
   if (v === null) return 'null';
   if (!Array.isArray(v) && (v as { kind?: string }).kind === 'material') return `m:${sourceKey}`;
+  if (!Array.isArray(v) && (v as { kind?: string }).kind === 'surfaceMask' && maskPictures(v as SurfaceMaskValue).length) return `sm:${sourceKey}`;
   // a sky is its picture's name plus two plain numbers (the GPU texture and the harmonics follow from the name)
   if (!Array.isArray(v) && (v as { kind?: string }).kind === 'sky') {
     const k = v as SkyValue;
