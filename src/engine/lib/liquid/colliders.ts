@@ -486,6 +486,8 @@ export interface Hit {
   vx: number;
   vy: number;
   vz: number;
+  /** An open sheet's half thickness (0 for a solid). */
+  thick?: number;
 }
 const sgn = (v: number) => (v >= 0 ? 1 : -1);
 
@@ -629,6 +631,7 @@ function shapeHit(col: Float32Array, o: number, field: ShapeField, shell: number
   const cz = Math.min(nz - 1, Math.max(0, gz));
   // an open mesh has a thickness: the margin, or more for a coarse field (col[o + 7] - 1)
   const half = col[o + 7] > 0.5 ? Math.max(shell, col[o + 7] - 1) : 0;
+  h.thick = half;
   // outside the field: the value at its edge plus the way there
   const out = Math.hypot(gx - cx, gy - cy, gz - cz) * voxel;
   h.vx = col[o + 16] + col[o + 21] * qz - col[o + 22] * qy;
@@ -726,7 +729,8 @@ export function pushOut(col: Float32Array, n: PackCounts, margin: number, x: num
 
 /**
  * The velocity of the collider a particle at (x, y, z) touches (within `reach` margins of its surface; the nearest one), written to
- * `out` 0..2; 3..5 the way out of it and 6 the distance, when `out` has room for them.
+ * `out` 0..2; 3..5 the way out of it, 6 the distance
+ * and 7 the half thickness of an open sheet, when `out` has room for them.
  */
 export function contactVelocity(col: Float32Array, n: PackCounts, margin: number, x: number, y: number, z: number, out: Float64Array, reach = 1.5): boolean {
   let best = margin * reach;
@@ -741,8 +745,10 @@ export function contactVelocity(col: Float32Array, n: PackCounts, margin: number
     out[4] = hit.ny;
     out[5] = hit.nz;
     out[6] = hit.sd;
+    out[7] = hit.thick ?? 0;
     found = true;
   };
+  hit.thick = 0;
   for (let i = 0; i < n.boxes; i++) {
     boxHit(col, i * BOX_V4 * 4, x, y, z, hit);
     take();
@@ -755,6 +761,7 @@ export function contactVelocity(col: Float32Array, n: PackCounts, margin: number
     shapeHit(col, (SHAPE0 + i * SHAPE_V4) * 4, n.fields![i], margin, x, y, z, hit);
     take();
   }
+  hit.thick = 0;
   for (let i = 0; i < n.bodies; i++) {
     bodyHit(col, (BODY0 + i * BODY_V4) * 4, x, y, z, hit);
     take();
