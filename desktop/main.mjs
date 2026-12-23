@@ -12,6 +12,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createBackupMirror, MAX_BODY as BACKUP_MAX_BODY } from './backups.mjs';
 import { createPending, loopbackFor, requestFromApp, toSourceList, validChoice } from './capture.mjs';
 import { UNRESPONSIVE_DIALOG, onChildGone, onRendererGone, withSafeParam } from './crash.mjs';
+import { commandInfo, installCommand, refreshCommand, removeCommand } from './command.mjs';
 import { identifyHtml, identifyOptions, isOutputFrame, isPanelFrame, listDisplays, outputWindowOptions as outputOptions } from './displays.mjs';
 import { MAX_MENU_BODY, WINDOW_ACTIONS, macTemplate, nextZoom, validModel } from './menu.mjs';
 import { createDrawWindow } from './draw.mjs';
@@ -254,6 +255,7 @@ async function handleInternal(request, rel, url) {
     return json({ tailscale: phone.settings.tailscale, consent: phone.settings.consent });
   }
   if (rel === '/__rsmps/window') return handleWindow(request);
+  if (rel === '/__rsmps/command') return handleCommand(request);
   if (rel === '/__rsmps/menu') return handleMenu(request);
   if (rel === '/__rsmps/mcp' || rel.startsWith('/__rsmps/mcp/')) return handleMcp(request, rel);
   if (rel === '/__rsmps/update' || rel.startsWith('/__rsmps/update/')) return handleUpdate(request, rel, url);
@@ -516,6 +518,23 @@ async function loadPhone() {
     phone = null; // the app still works; only the phone link is off
     console.warn('Phone link unavailable:', err?.message ?? err);
     return null;
+  }
+}
+
+// ---- the `rsmps` command (desktop/command.mjs) -----------------------------------------------------------------------------
+
+// A development run has no resources/cli, so there it answers "unavailable".
+const commandOptions = () => ({ resourcesPath: app.isPackaged ? process.resourcesPath : '' });
+
+async function handleCommand(request) {
+  if (request.method === 'GET') return json(commandInfo(commandOptions()));
+  if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+  try {
+    const action = (await request.json())?.action;
+    if (action !== 'install' && action !== 'remove') return json({ error: 'Unknown command action.' }, 400);
+    return json((action === 'install' ? installCommand : removeCommand)(commandOptions()));
+  } catch (err) {
+    return json({ error: String(err?.message ?? err) }, 400);
   }
 }
 
@@ -1547,6 +1566,13 @@ if (gotLock) {
     buildMenu();
     const w = createWindow();
     if (smoke) void runSmokeTest(w, phoneMod);
-    else void processAddonRequests();
+    else {
+      void processAddonRequests();
+      try {
+        refreshCommand(commandOptions()); // an update moved the app: the `rsmps` command follows it
+      } catch (err) {
+        console.warn('The rsmps command could not be updated:', err?.message ?? err);
+      }
+    }
   });
 }
