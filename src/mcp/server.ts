@@ -6,16 +6,15 @@
  *   rsmps mcp --app-url <url>     the app the links open (default https://gustafmos.github.io/rsmps/)
  */
 import { whiteParts } from './white-parts';
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { dirname, resolve } from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
 import type { Registry } from '../engine/define';
 import { createRegistry } from '../cli/nodes';
-import { TIME_LIMIT_MS, type PictureRenderer } from '../cli/picture';
+import { MAX_SAVED_SIZE, TIME_LIMIT_MS, type PictureRenderer } from '../io/picture-core';
+import type { ToolFiles } from './files';
 import type { GraphDoc } from '../engine/types';
 import { parseShareText, decodeShareLink, readShareHash } from '../io/share';
 import { describeHeld, holdRemoteNodes } from '../io/remote-hold';
@@ -59,6 +58,9 @@ What to tell the person afterwards (plain words, no jargon: say "effect" not "no
 - Say in short steps what to drop where (the result lists which media slots are empty), and which one to three settings are the most fun to play with and where they are.
 - If you could not do something, say so plainly.`;
 
+/** Added for a server that can both draw and write files. */
+const SAVE_PICTURES = '\n- To give the person a finished picture or video, save it with render_picture save_to (the project: build_graph save_to).';
+
 const nodeShape = z.object({
   id: z.string().describe('Short readable name you choose, letters/numbers/_/- only, e.g. "vhs_look". Used in wires and shown as the node name.'),
   type: z.string().describe('Node type from find_nodes, e.g. "blur" or "media-in".'),
@@ -83,29 +85,32 @@ const graphInput = z.union([z.string(), z.record(z.string(), z.unknown())]).desc
 
 export interface ServerOptions {
   appUrl: string;
-  /** Allow `save_to` (writing files on this machine) and reading graph files. Off for a hosted server. */
-  allowFiles: boolean;
-  /** Headless renderer (src/cli/picture.ts). With allowFiles it adds `render_picture` and pictures from `make_scene`. */
+  /** `save_to` and reading graph files (./files.ts); absent: no reading or writing, as for a hosted server. */
+  files?: ToolFiles;
+  /** One person's own computer: make_scene remembers "last", pictures and jobs are offered. */
+  local?: boolean;
+  /** Headless renderer (src/io/picture-core.ts). With `local` it adds `render_picture` and pictures from `make_scene`. */
   picture?: PictureRenderer;
-  /** Pictures that take their time (./jobs.ts): only for a server that lives as long as its one client (stdio). */
+  /** Pictures that take their time (./jobs.ts): only for a server that outlives one request. */
   jobs?: Jobs;
 }
 
 const MAX_GRAPH_FILE = 4 * 1024 * 1024;
 
 /** A graph given as a path to a .json file, read into its text; anything else is passed on as it is. */
-async function fileInput(input: unknown): Promise<{ text: unknown; path?: string } | { error: string }> {
-  if (typeof input !== 'string') return { text: input };
+async function fileInput(input: unknown, files: ToolFiles | undefined): Promise<{ text: unknown; path?: string } | { error: string }> {
+  if (!files || typeof input !== 'string') return { text: input };
   const t = input.trim();
   if (t.startsWith('{') || t.includes('#') || !/\.json$/i.test(t)) return { text: input };
-  const path = resolve(t);
   try {
-    if ((await stat(path)).size > MAX_GRAPH_FILE) return { error: `${path} is too big to be a graph.` };
-    return { text: await readFile(path, 'utf8'), path };
-  } catch {
-    return { error: `Cannot read the graph file ${path}.` };
+    return await files.readText(t, MAX_GRAPH_FILE);
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : String(err) };
   }
 }
+
+/** A saved project's path without its ending, for the files beside it. */
+const stemOf = (path: string) => path.replace(/(\.rsmps)?\.json$/i, '');
 
 /** The graph to draw: a file or link keeps everything it holds (media, frames), a spec is built. */
 function graphToDraw(ctx: ToolCtx, input: unknown): GraphDoc | { error: string } {
@@ -132,16 +137,16 @@ const asTool = (v: Record<string, unknown> | { error: string }) => ('error' in v
 
 export function createMcpServer(registry: Registry, opts: ServerOptions): McpServer {
   const ctx: ToolCtx = { registry, appUrl: opts.appUrl };
-  const server = new McpServer({ name: 'rsmps', version: pkg.version }, { instructions: SERVER_INSTRUCTIONS });
+  const { files, local } = opts;
+  const picture = local ? opts.picture : undefined;
+  const server = new McpServer({ name: 'rsmps', version: pkg.version }, { instructions: SERVER_INSTRUCTIONS + (files && picture ? SAVE_PICTURES : '') });
 
-  /** Writes the graph file when asked; returns what to say about it. */
-  const save = async (res: BuildSuccess, saveTo: string): Promise<{ saved: boolean; note: string }> => {
-    if (!opts.allowFiles) return { saved: false, note: '(save_to was ignored: this server does not write files.)' };
+  /** Writes the graph file when asked; returns what to say about it, and where it went. */
+  const save = async (res: BuildSuccess, saveTo: string): Promise<{ saved: boolean; note: string; path?: string }> => {
+    if (!files) return { saved: false, note: '(save_to was ignored: this server does not write files.)' };
     try {
-      const path = resolve(saveTo.endsWith('.json') ? saveTo : `${saveTo}.rsmps.json`);
-      await mkdir(dirname(path), { recursive: true });
-      await writeFile(path, fileTextOf(res, registry), 'utf8');
-      return { saved: true, note: `Saved a file the app can open (File > Open, or drag it in): ${path}` };
+      const path = await files.write(saveTo, '.rsmps.json', fileTextOf(res, registry));
+      return { saved: true, path, note: `Saved a file the app can open (File > Open, or drag it in): ${path}` };
     } catch (err) {
       return { saved: false, note: `The file could not be saved: ${err instanceof Error ? err.message : String(err)}` };
     }
@@ -155,10 +160,9 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
     return text(`${formatResult(res, { spec: !s.saved })}\n\n${s.note}`);
   };
   /** With save_to the file is what counts: a graph too long for a link is still made. */
-  const toFile = (a: unknown) => ({ linkOptional: opts.allowFiles && typeof (a as { save_to?: unknown }).save_to === 'string' });
-  const picture = opts.allowFiles ? opts.picture : undefined;
+  const toFile = (a: unknown) => ({ linkOptional: !!files && typeof (a as { save_to?: unknown }).save_to === 'string' });
   const image = (png: Uint8Array) => ({ type: 'image' as const, data: Buffer.from(png).toString('base64'), mimeType: 'image/png' });
-  const saveTo = { save_to: z.string().optional().describe('Also write a .rsmps.json file to this path on this computer (only when the server runs on the same computer).') };
+  const saveTo = { save_to: z.string().optional().describe(`Also write a .rsmps.json file to this path: ${files?.saveHint ?? 'a path on this computer'} (only when the server runs on the same computer).`) };
 
   server.registerTool(
     'find_nodes',
@@ -214,6 +218,7 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
     },
   );
   const jobs = picture ? opts.jobs : undefined;
+  const clips = !!jobs?.clips;
   /** A raytraced picture with hardly any samples is named as such, and the way to a clean one. */
   const few = (s: { done: number } | undefined) =>
     s && s.done < 8 ? `! ${s.done ? `only ${s.done} raytraced samples: grainy and soft` : 'not raytraced: this is the normal view'}.${jobs ? ' For a finished one ask with "picture": "best" (it takes its time).' : ''}` : '';
@@ -226,9 +231,9 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
     .optional()
     .describe('Render the clip to an mp4 (beside save_to) in the background, with a sheet of 8 stills');
   /** Starts a "best" picture or a clip and answers at once, with the normal view so far. */
-  const background = async (out: string, graph: GraphDoc, ask: { clip?: boolean | ClipOptions; time?: number; size?: number; file?: string }) => {
+  const background = async (out: string, graph: GraphDoc, ask: { clip?: boolean | ClipOptions; time?: number; size?: number; path?: string }) => {
     const clip = ask.clip ? (ask.clip === true ? {} : ask.clip) : undefined;
-    const started = jobs!.start({ graph, clip, time: ask.time, size: ask.size, file: ask.file });
+    const started = jobs!.start({ graph, clip, time: ask.time, size: ask.size, ...(files ? { save: { files, path: ask.path } } : {}) });
     let first: Uint8Array | undefined;
     try {
       if ('id' in started) first = (await picture!(withRaytraced(graph, false), { times: [ask.time ?? 0], quality: 'quick', size: Math.min(1600, ask.size ?? 768), byMs: 20_000 })).png;
@@ -285,9 +290,10 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
         nodes: z.array(any).optional().describe('Extra RSMPS nodes, to wire maps into looks'),
         wires: z.array(z.string()).optional(),
         change: z.string().optional().describe('"last" or a saved scene path: send only what differs (request up to 512 KB)'),
+        separate: z.boolean().optional().describe('Every part stays its own node with its name (for saving as .glb)'),
         times: triple.describe('Seconds to draw, up to 4'),
         ...(picture ? { picture: z.enum(jobs ? ['none', 'quick', 'good', 'best'] : ['none', 'quick', 'good']).optional().describe(`default quick${jobs ? '; best = raytraced in the background, returns a job' : ''}`), picture_size: z.number().optional().describe('Longest side, default 768, up to 1600') } : {}),
-        ...(jobs ? { clip: clipShape } : {}),
+        ...(clips ? { clip: clipShape } : {}),
         ...saveTo,
       },
     },
@@ -295,18 +301,17 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
       const asked = performance.now();
       const best = a.picture === 'best';
       if (best) delete a.picture;
-      const r = await makeScene(ctx, a as unknown as SceneInput, { measure: picture?.measure, remember: opts.allowFiles, saves: opts.allowFiles && typeof a.save_to === 'string', ...(opts.allowFiles ? { read: (path: string) => readFile(resolve(path), 'utf8') } : {}) });
+      const r = await makeScene(ctx, a as unknown as SceneInput, { measure: picture?.measure, remember: !!local, saves: !!files && typeof a.save_to === 'string', ...(files ? { read: async (path: string) => (await files.readText(path, MAX_GRAPH_FILE)).text } : {}) });
       if (!r.ok) return text(`NOT MADE:\n${r.errors.join('\n')}`, true);
       let out = r.text;
-      let saved = false;
+      let saved: string | undefined;
       if (typeof a.save_to === 'string') {
         const s = await save(r.build, a.save_to);
-        saved = s.saved;
+        saved = s.path;
         out += `\n\n${s.note}`;
-        if (s.saved) {
-          const path = `${resolve(a.save_to).replace(/(\.rsmps)?\.json$/i, '')}.scene.json`;
-          await writeFile(path, JSON.stringify(r.request), 'utf8').then(
-            () => (out += `\nThe request is beside it: ${path}`),
+        if (files && saved) {
+          await files.write(`${stemOf(saved)}.scene.json`, '.scene.json', JSON.stringify(r.request)).then(
+            (path) => (out += `\nThe request is beside it: ${path}`),
             () => undefined,
           );
         }
@@ -316,8 +321,9 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
       if (r.noLink) out += `\n${r.noLink}`;
       else if (!saved && r.linkText) out = `${r.linkText}\n${out}`;
       if (jobs && (best || clip)) {
-        const file = saved ? `${resolve(a.save_to as string).replace(/(\.rsmps)?\.json$/i, '')}.mp4` : undefined;
-        return background(out, r.build.graph, { clip: clip as boolean | ClipOptions | undefined, time: r.time, size: a.picture_size as number | undefined, file });
+        // only a clip is saved from here; a finished picture is saved with render_picture
+        const path = clip && saved ? stemOf(saved) : undefined;
+        return background(out, r.build.graph, { clip: clip as boolean | ClipOptions | undefined, time: r.time, size: a.picture_size as number | undefined, path });
       }
       if (!picture || a.picture === 'none') return text(out);
       // building the scene counts into the caller's wait: the picture gets what is left of it
@@ -329,28 +335,28 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
     server.registerTool(
       'render_picture',
       {
-        description: 'Render a graph on this computer and see it: returns a PNG. Give a link, file text, spec or a path to a .rsmps.json file.',
+        description: `Render a graph on this computer and see it: returns a PNG. Give a link, file text${files ? ', spec or a path to a .rsmps.json file' : ' or spec'}.`,
         inputSchema: {
           graph: jobs ? graphInput.optional() : graphInput,
           time: z.union([z.number(), z.array(z.number()).max(4)]).optional().describe('Seconds; up to 4 are joined side by side'),
-          size: z.number().optional().describe('Longest side in pixels, default 512'),
+          size: z.number().optional().describe(`Longest side in pixels, default 512${files ? " (with save_to: the project's own size, up to 4096)" : ''}`),
           quality: z.enum(['quick', 'good']).optional(),
           ...(jobs
             ? {
                 picture: z.enum(['best']).optional().describe('Raytraced to the end (256 samples, 10 minutes at most) in the background: returns a job id at once'),
-                clip: clipShape,
-                save_to: z.string().optional().describe('With clip: the mp4 to write'),
+                ...(clips ? { clip: clipShape } : {}),
                 job: z.number().optional().describe('The id of a background picture or clip: waits up to 50 s, returns what there is'),
                 stop: z.boolean().optional().describe('With job: end it'),
               }
             : {}),
+          ...(files ? { save_to: z.string().optional().describe(`Also save it, to ${files.saveHint}: the picture as .png (with "best" when it is finished)${clips ? ', or with clip the mp4' : ''}`) } : {}),
         },
       },
       async (a) => {
         const more = a as { picture?: string; clip?: boolean | ClipOptions; save_to?: string; job?: number; stop?: boolean };
         if (jobs && more.job !== undefined) return jobSaid(more.stop ? await jobs.stop(more.job) : await jobs.status(more.job));
         if (a.graph === undefined) return text('Give "graph" (or "job").', true);
-        const f = await fileInput(a.graph);
+        const f = await fileInput(a.graph, files);
         if ('error' in f) return text(f.error, true);
         try {
           // a file from this computer is read as the CLI reads it (with its media)
@@ -359,14 +365,22 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
           // nobody confirmed the addresses in this graph: nodes that would load from the internet stay off, as when a file is opened in the app
           const { graph: safe, held } = holdRemoteNodes(graph, ctx.registry);
           if (jobs && (more.picture === 'best' || more.clip)) {
-            const beside = more.save_to ?? f.path;
-            const file = beside ? `${resolve(beside).replace(/(\.rsmps)?\.json$|\.mp4$/i, '')}.mp4` : undefined;
-            return background('', safe, { clip: more.clip, time: [a.time ?? 0].flat()[0], size: a.size, file });
+            const path = more.clip ? (more.save_to ?? f.path) : more.save_to;
+            return background('', safe, { clip: more.clip, time: [a.time ?? 0].flat()[0], size: a.size, path });
           }
-          const p = await picture(safe, { times: a.time === undefined ? undefined : [a.time].flat(), size: a.size, quality: a.quality, stepDown: true });
+          const saving = files && more.save_to !== undefined ? more.save_to : undefined;
+          const size = a.size ?? (saving === undefined ? undefined : Math.min(MAX_SAVED_SIZE, Math.max(safe.project.width, safe.project.height)));
+          const p = await picture(safe, { times: a.time === undefined ? undefined : [a.time].flat(), size, quality: a.quality, stepDown: true, ...(saving === undefined ? {} : { maxSize: MAX_SAVED_SIZE, preview: true }) });
+          let kept = '';
+          if (files && saving !== undefined) {
+            kept = await files.write(saving, '.png', p.png).then(
+              (path) => `Saved ${path}`,
+              (err: unknown) => `Not saved: ${err instanceof Error ? err.message : String(err)}`,
+            );
+          }
           const notes = [...p.warnings, ...(held.length ? [`switched off for this picture because they load from the internet: ${describeHeld(held)}`] : [])];
-          const said = [p.tone, notes.length ? `Render notes: ${notes.join('; ')}` : '', few(p.samples)].filter(Boolean).join('\n');
-          return { content: [...(said ? [{ type: 'text' as const, text: said }] : []), image(p.png)] };
+          const said = [kept, p.tone, notes.length ? `Render notes: ${notes.join('; ')}` : '', few(p.samples)].filter(Boolean).join('\n');
+          return { content: [...(said ? [{ type: 'text' as const, text: said }] : []), image(p.preview ?? p.png)] };
         } catch (err) {
           return text(err instanceof Error ? err.message : String(err), true);
         }
@@ -391,7 +405,7 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
   server.registerTool(
     'edit_graph',
     {
-      description: `Change an existing graph and get a new link. Give the graph (link, payload, file text or spec${opts.allowFiles ? ', or a path to a .rsmps.json file' : ''}) and the changes. Wires of a removed node are removed with it.`,
+      description: `Change an existing graph and get a new link. Give the graph (link, payload, file text or spec${files ? ', or a path to a .rsmps.json file' : ''}) and the changes. Wires of a removed node are removed with it.`,
       inputSchema: {
         graph: graphInput,
         changes: z.object({
@@ -410,12 +424,9 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
       },
     },
     async (a) => {
-      let graph: unknown = a.graph;
-      if (opts.allowFiles) {
-        const f = await fileInput(a.graph);
-        if ('error' in f) return text(f.error, true);
-        graph = f.text;
-      }
+      const f = await fileInput(a.graph, files);
+      if ('error' in f) return text(f.error, true);
+      const graph = f.text;
       const res = editGraph(ctx, { graph, changes: a.changes as never }, toFile(a));
       const said = await finish(res, (a as { save_to?: string }).save_to);
       const draw = a as { picture?: string; times?: number[] };
@@ -427,14 +438,11 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
   );
   server.registerTool(
     'check_graph',
-    { description: `Check a graph (link, payload, file text or spec${opts.allowFiles ? ', or a path to a .rsmps.json file' : ''}) and say what each node does and what is missing. Changes nothing.`, inputSchema: { graph: graphInput } },
+    { description: `Check a graph (link, payload, file text or spec${files ? ', or a path to a .rsmps.json file' : ''}) and say what each node does and what is missing. Changes nothing.`, inputSchema: { graph: graphInput } },
     async (a) => {
-      let graph: unknown = a.graph;
-      if (opts.allowFiles) {
-        const f = await fileInput(a.graph);
-        if ('error' in f) return text(f.error, true);
-        graph = f.text;
-      }
+      const f = await fileInput(a.graph, files);
+      if ('error' in f) return text(f.error, true);
+      const graph = f.text;
       const r = checkGraph(ctx, { graph });
       return r.ok ? text(formatResult(r)) : text(formatResult(r), true);
     },
@@ -443,7 +451,8 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
 }
 
 export async function startStdio(opts: ServerOptions): Promise<void> {
-  const jobs = opts.picture && opts.allowFiles ? createJobs(opts.picture) : undefined;
+  // imported here: ffmpeg and sharp are only for this way of running the server
+  const jobs = opts.picture && opts.local ? createJobs(opts.picture, (await import('./clip-node')).createClipMaker(opts.picture)) : undefined;
   // a job ends with the server: nothing is left rendering when the client has gone
   if (jobs) process.stdin.once('end', () => void jobs.close().then(() => process.exit(0)));
   const server = createMcpServer(createRegistry(), { ...opts, jobs });

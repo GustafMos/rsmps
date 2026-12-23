@@ -292,13 +292,15 @@ export interface SceneInput {
   wires?: string[];
   save_to?: string;
   change?: string;
+  /** Every part stays its own node (no joining of shapes of one look): part names and pivots, grain that follows a turned piece. */
+  separate?: boolean;
 }
 
 export const MAX_PARTS_IN_ALL = 400;
 export const MAX_LAMPS = 24;
 export const MAX_REQUEST = 512 * 1024;
 
-export const TOP_KEYS = ['name', 'unit', 'parts', 'water', 'jelly', 'view', 'light', 'raytraced', 'picture', 'picture_size', 'times', 'seconds', 'fps', 'size', 'lights', 'sun', 'ambient', 'sky', 'backdrop', 'sea', 'haze', 'weather', 'camera', 'cameras', 'cuts', 'finish', 'style', 'nodes', 'wires', 'save_to', 'change'] as const;
+export const TOP_KEYS = ['name', 'unit', 'parts', 'water', 'jelly', 'view', 'light', 'raytraced', 'picture', 'picture_size', 'times', 'seconds', 'fps', 'size', 'lights', 'sun', 'ambient', 'sky', 'backdrop', 'sea', 'haze', 'weather', 'camera', 'cameras', 'cuts', 'finish', 'style', 'nodes', 'wires', 'save_to', 'change', 'separate'] as const;
 export const PART_KEYS = ['recipe', 'look', 'wear', 'ivy', 'shading', 'edges', 'node', 'params', 'terrain', 'width', 'height', 'colors', 'parts', 'use', 'at', 'center', 'turn', 'size', 'spin', 'copies', 'path', 'springs', 'roll', 'rollAxis', 'on', 'floats', 'hide', 'wet', 'person', 'spirit'] as const;
 export const COPY_KEYS = ['list', 'scatter', 'area', 'gap', 'seed', 'vary', 'row', 'step', 'grid', 'ring', 'radius', 'steepest', 'lowest', 'highest', 'lean', 'sink', 'along', 'every', 'count'] as const;
 export const STAMP_KEYS = ['recipe', 'at', 'turn', 'use', 'blend'] as const;
@@ -425,6 +427,7 @@ export function checkRequest(input: SceneInput): string[] {
   const size = JSON.stringify(input).length;
   if (size > MAX_REQUEST) return [`request: ${Math.round(size / 1024)} KB is over the 512 KB limit`];
   unknown(input, TOP_KEYS, 'request');
+  if (input.separate !== undefined && typeof input.separate !== 'boolean') errors.push('separate: true or false');
   if (input.unit !== undefined && !(input.unit in UNITS)) errors.push(`unit: ${Object.keys(UNITS).join(', ')}`);
   if (!isObj(input.parts) || !Object.keys(input.parts).length) errors.push('parts: give at least one part as { name: { recipe, look } }');
   let count = 0;

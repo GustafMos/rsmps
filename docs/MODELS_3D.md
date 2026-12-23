@@ -42,6 +42,14 @@ by hand your edit is kept; **Start over** goes back to the recipe. `rsmps model 
 
 Each model node has a **3D Model** output (it shows when you use it). It carries the real shape, not a picture. A 3D Scene's **3D Models** input takes as many as you like (+ add model).
 
+## Save as .glb
+
+Select a 3D Scene, or any node with a **3D Model** output, and press **Save as .glb** in the Inspector (or in the node's menu). One file holds the shape, the part names and the materials; it opens in Blender, on web pages and in game engines.
+
+- A part is named after its node.
+- Real size: a scene made by an assistant with a unit (metres, centimetres...) is saved in metres. In your own project, set **Unit in metres** (advanced, on Group 3D) on the group the models go through. Without it, one scene unit is written as one metre.
+- What the file cannot hold (lights, liquids, smoke, bones, toon and other drawn looks) is listed under the button after saving.
+
 ## Good to know
 
 - 3D Object: your own model file travels as it is; the built-in shapes (cube, sphere, cylinder, cone, torus, pyramid, capsule, octahedron, plane) travel as real meshes. Edge bevel is not part of the shape and Deform is not carried.

@@ -227,6 +227,10 @@ export interface McpInfo {
   url: string;
   /** Start it whenever the app starts. */
   autoStart: boolean;
+  /** The folder assistants may save into; '' = none chosen. */
+  folder: string;
+  /** This build can draw pictures and videos for them. */
+  draws: boolean;
   error?: string;
 }
 
@@ -244,6 +248,8 @@ export function parseMcpInfo(raw: unknown): McpInfo {
     port: typeof o.port === 'number' && Number.isInteger(o.port) ? o.port : 0,
     url: state === 'on' ? str(o.url) : '',
     autoStart: o.autoStart === true,
+    folder: str(o.folder),
+    draws: o.draws === true,
     ...(typeof o.error === 'string' && o.error ? { error: o.error } : {}),
   };
 }
@@ -532,6 +538,11 @@ export class DesktopClient implements FfmpegExportClient {
   /** Change the port (takes effect on the next start; a running server restarts on it) or the start-with-the-app choice. */
   async mcpSettings(patch: { port?: number; autoStart?: boolean }): Promise<McpInfo> {
     return parseMcpInfo(await this.ok('mcp/settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(patch) }));
+  }
+
+  /** The assistants' folder: 'choose' shows the system's folder dialog, 'forget' stops saving (deletes nothing), 'open' shows it. */
+  async mcpFolder(action: 'choose' | 'forget' | 'open'): Promise<McpInfo> {
+    return parseMcpInfo(await this.ok('mcp/folder', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action }) }, 'That folder cannot be used.'));
   }
 
   /* add-ons */

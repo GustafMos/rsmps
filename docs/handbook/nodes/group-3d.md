@@ -43,6 +43,7 @@ Joins 3D Models into one thing: move, turn, size or spin them together, ride the
 - **Rocking** _(advanced)_: With Water wired: how much it tips with the slope of the waves. 0 = only goes up and down. Big hulls already tip less than small things. Starts at 1. Goes from 0 to 2.
 - **Speckle**: Small square patches of darker and lighter color on the surfaces, the same size on everything in the group. For ground and walls that look too flat. Starts at 0. Goes from 0 to 1.
 - **Speckle size**: How wide one patch is, in scene units. Starts at 0.02. Goes from 0 to 10000.
+- **Unit in metres** _(advanced)_: How many metres one unit is for the models wired in: 0.01 if they are built in centimetres. Only used when saving as .glb; the picture does not change. 0 = not set. Starts at 0. Goes from 0 to 1000.
 - **View: turn** _(advanced)_: Which side it is seen from. Ignored when a Camera is wired in. Starts at 30 degrees. Goes from -180 to 180.
 - **View: height** _(advanced)_: How high the built-in camera looks down from. Ignored when a Camera is wired in. Starts at 28 degrees. Goes from -80 to 89.
 - **Frame X** _(advanced)_: Starts at 0.5 of the picture size (0 to 1). Goes from -0.5 to 1.5.

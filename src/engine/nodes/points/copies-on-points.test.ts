@@ -174,10 +174,12 @@ describe('copies-on-points node', () => {
     const t = await harness();
     const p = pts([0, 0, 0, 1, 0, 0], { size: a1([1, 1]) });
     const run = async (params: Record<string, unknown>, points = p) => (await t.run('copies-on-points', params, { points: points as never })).model as unknown as ModelValue;
+    // (every run is a new node, so the model around the parts carries its id; what is worked out inside is the same object)
+    const placed = (m: ModelValue) => m.parts[0].matrix;
     const a = await run({});
-    expect(await run({})).toBe(a);
-    expect(await run({ size: 2 })).not.toBe(a);
     expect(a.parts).toHaveLength(2);
-    expect(await run({}, pts([0, 0, 0, 1, 0, 0], { size: a1([1, 1]) }))).not.toBe(a);
+    expect(placed(await run({}))).toBe(placed(a));
+    expect(placed(await run({ size: 2 }))).not.toBe(placed(a));
+    expect(placed(await run({}, pts([0, 0, 0, 1, 0, 0], { size: a1([1, 1]) })))).not.toBe(placed(a));
   });
 });

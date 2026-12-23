@@ -1033,7 +1033,9 @@ export interface Io {
   freeMemory(): Promise<void>;
   /** Evaluate once, outside the player (thumbnails, node previews). */
   /** `use` runs while the engine still holds the result (needed to read its pixels back). `canvas` renders at this frame size instead of the project's. `onVaries` is told whether the answer changes with time (without `use`). */
-  evaluate(graph: GraphDoc, node: string, opts?: { port?: string; seconds?: number; item?: number; proxy?: number; quality?: 'preview' | 'final'; canvas?: { width: number; height: number }; use?: (value: Value | null) => Promise<void>; onVaries?: (varies: boolean) => void }): Promise<Value | null>;
+  evaluate(graph: GraphDoc, node: string, opts?: { port?: string; seconds?: number; item?: number; proxy?: number; quality?: 'preview' | 'final'; canvas?: { width: number; height: number }; use?: (value: Value | null) => Promise<void>; onVaries?: (varies: boolean) => void; onErrors?: (errors: ReadonlyMap<string, string>) => void }): Promise<Value | null>;
+  /** Run `fn` between evaluations: none runs while it does (GPU work of its own, such as writing a 3D file). `fn` must not call `evaluate`. */
+  exclusive<T>(fn: () => Promise<T>): Promise<T>;
 }
 
 /** Implemented in src/io/index.ts. Throws a readable error when WebGPU is unavailable. */

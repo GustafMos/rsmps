@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DesktopClient, baseName, desktopUrl, errorText, isDesktop, parseAddon, parseAddonList, parseExportFinish, parseExportInfo, parseExportStart, parseLanInfo, phoneSocketUrl } from './desktop';
+import { DesktopClient, baseName, desktopUrl, errorText, isDesktop, parseAddon, parseAddonList, parseExportFinish, parseExportInfo, parseExportStart, parseLanInfo, parseMcpInfo, phoneSocketUrl } from './desktop';
 import { FFMPEG_CODEC_VALUES, ffmpegFallbackCodec, ffmpegOnlyCodec, needsFfmpeg, videoRoute } from './export-codecs';
 import { desktopAddresses, startFailure } from './phone';
 
@@ -185,5 +185,12 @@ describe('go live: what the main process reports', () => {
     await expect(client.liveChunk('S1', new Uint8Array([1, 2]))).rejects.toThrow(/stream key may be wrong/);
     await client.liveStop('S1');
     expect(calls.map((c) => `${c.method} ${c.url.replace('app://rsmps/__rsmps/', '')}`)).toEqual(['POST live/start', 'POST live/chunk?id=S1', 'POST live/stop?id=S1']);
+  });
+});
+
+describe('parseMcpInfo', () => {
+  it('reads the folder and whether pictures can be drawn', () => {
+    expect(parseMcpInfo({ available: true, folder: '/tmp/x', draws: true })).toMatchObject({ folder: '/tmp/x', draws: true });
+    expect(parseMcpInfo({ folder: 5 })).toMatchObject({ folder: '', draws: false });
   });
 });
