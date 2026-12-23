@@ -7,6 +7,8 @@ wired-up graph is there, ready for you to drop your clip into and tweak.
 Nothing is uploaded. The link carries the graph itself (never your media), and every wire in it is a real, visible
 wire you can follow, move or delete.
 
+The installed app also brings the `rsmps` command, so `rsmps mcp` works without Node.js or a copy of the repository ([CLI.md](CLI.md#with-the-desktop-app)).
+
 ## Desktop app: one switch and one folder
 
 In the RSMPS desktop app there is nothing to install.
@@ -147,7 +149,7 @@ Looks are words ("frosted glass", "chrome", "red plastic", "glowing blue"...) or
 ### Whole scenes
 
 The same tool takes a scene, all in one unit of your choice: parts that are groups, other parts again, any 3D model node or
-terrain; copies (list, row, grid, ring, scatter) that can stand on another part; paths that vehicles ride with their wheels on
+terrain; copies (list, row, grid, ring, scatter) that can stand on another part; wear on a part (worn edges, rust, dirt, moss, snow, grime, damp) and ivy; paths that vehicles ride with their wheels on
 the ramp; floating things; lamps (also inside a part), sun, sky, sea, haze, rain, camera moves, depth of field and finish. The
 answer says how big each part is and where it ended up, and warns about what looks wrong. It is all ordinary nodes. Ask for
 `handbook` page `scene` for every word and two full examples. To change a scene send only the difference:

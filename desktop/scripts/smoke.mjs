@@ -1,12 +1,16 @@
 // npm run desktop:smoke: runs the packaged (unpacked) app once with --smoke-test and prints its JSON result.
 // npm run desktop:smoke:phone: same with --smoke-phone (also tests the on-demand phone server end to end).
 // npm run desktop:smoke:assistant: --smoke-assistant (the AI assistant connection saves a project, a picture and a clip into a temp folder).
+// npm run desktop:smoke:command: --smoke-command (the `rsmps` command; see smoke-command.mjs).
 // Build one first: node desktop/scripts/pack.mjs --dir
 // Extra arguments are passed to the app (for example --no-sandbox on a CI runner without the SUID sandbox helper).
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+// The `rsmps` command has no window: its own script.
+if (process.argv.includes('--smoke-command')) await import('./smoke-command.mjs'); // it exits by itself
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const rel = join(root, 'release');

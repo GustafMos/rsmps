@@ -12,7 +12,7 @@ A real 3D model made of meshes.
 
 A wire joins an output to an input of the same type. Sockets are colored by type, and the app refuses a wire that does not fit.
 
-## Nodes that make 3d model (41)
+## Nodes that make 3d model (42)
 
 - [Copies Along Path](../nodes/copies-path.md)
 - [Tube Along Path](../nodes/tube-path.md)
@@ -30,6 +30,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [3D Animal](../nodes/animal-3d.md)
 - [Cape](../nodes/cape.md)
 - [3D Character](../nodes/character-3d.md)
+- [Climbing Plant](../nodes/climbing-plant.md)
 - [Cloth](../nodes/cloth.md)
 - [Coating](../nodes/coating.md)
 - [Drip Trail](../nodes/drips.md)
@@ -56,7 +57,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Surface from Points](../nodes/surface-from-points.md)
 - [Mesh Warp 3D](../nodes/mesh-warp-3d.md)
 
-## Nodes that take 3d model (33)
+## Nodes that take 3d model (35)
 
 - [Copies Along Path](../nodes/copies-path.md)
 - [Explosion 3D](../nodes/explosion-3d.md)
@@ -68,6 +69,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [3D Array](../nodes/array-3d.md)
 - [Cape](../nodes/cape.md)
 - [3D Character](../nodes/character-3d.md)
+- [Climbing Plant](../nodes/climbing-plant.md)
 - [Cloth](../nodes/cloth.md)
 - [Coating](../nodes/coating.md)
 - [Drip Trail](../nodes/drips.md)
@@ -77,6 +79,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Projector Camera](../nodes/projector-camera.md)
 - [Scatter on Surface](../nodes/scatter-surface.md)
 - [3D Scene](../nodes/scene-3d.md)
+- [Wear Mask](../nodes/wear-mask.md)
 - [Relight](../nodes/relight.md)
 - [Group 3D](../nodes/group-3d.md)
 - [Jelly 3D](../nodes/jelly-3d.md)

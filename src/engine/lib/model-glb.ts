@@ -3,6 +3,10 @@
  * the node's matrix and the mesh stays in its own space. Engine space has z into the screen, glTF has it toward the viewer, so z is
  * mirrored (positions, normals, matrices as S M S); the winding stays (as lib/gen-gltf.ts reads it back).
  *
+ * A posed character (lib/character-skin.ts `poseOf`) gets its skeleton back: the node <Name> holds the placement and has the bones and
+ * the skinned mesh under it, with the UNPOSED vertices, so the bones make the pose. With `motion` (lib/model-motion.ts) what moves over
+ * the project's time goes into one animation (LINEAR).
+ *
  * A Material's pictures are placed by three projections in RSMPS; the file gets one per triangle, baked into its UVs
  * (lib/mesh-displace.ts `placement`, the processor's version of the shaders). What a map means follows `phSurf` (lib/gen-material.ts).
  *
@@ -10,6 +14,8 @@
  * with the parts' textures kept alive.
  */
 import type { ImageValue, MaterialValue, ModelPart, NodeGpu } from '../types';
+import { poseOf, type Pose, type PoseOrigin } from './character-skin';
+import type { ModelMotion, PartMotion } from './model-motion';
 import { wrapBounds } from './gen-phys-maps';
 import { PHYS_DEFAULTS, physLinear } from './gen-physical';
 import { DEFAULT_MATERIAL, type ModelMaterial, type ModelTexture, type ParsedModel } from './gen-model';
@@ -27,8 +33,10 @@ export interface GlbOptions {
   root?: number[];
   /** Called between parts: throw here to give up. */
   check?: () => void;
-  /** Name of the root node. */
+  /** Name of the root node (and of the animation). */
   name?: string;
+  /** The parts over time, for parts in this order. null = sampled and nothing moves; absent = one moment on purpose. */
+  motion?: ModelMotion | null;
   /** Turns a mesh texture that is neither PNG nor JPEG (a loaded file's WebP) into a picture. Without it such a texture is left out. */
   decode?: (data: ArrayBuffer, mime: string) => Promise<ImageValue | null>;
 }
@@ -67,8 +75,8 @@ class Store {
   private accessorIds = new Map<string, number>();
   private imageIds = new Map<number, number>();
 
-  view(bytes: Uint8Array, target?: number): number {
-    const key = `${target ?? 0}:${bytes.length}:${hashBytes(bytes)}`;
+  view(bytes: Uint8Array, target?: number, stride = 0): number {
+    const key = `${target ?? 0}:${stride}:${bytes.length}:${hashBytes(bytes)}`;
     let list = this.views.get(key);
     if (!list) this.views.set(key, (list = []));
     const had = list.find((e) => sameBytes(e.bytes, bytes));
@@ -86,13 +94,17 @@ class Store {
     return index;
   }
 
-  accessor(data: Float32Array | Uint16Array | Uint32Array, type: 'SCALAR' | 'VEC2' | 'VEC3' | 'VEC4', target: number, extra: Json = {}): number {
-    const size = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }[type];
+  /** `target` 0 = not vertex data (animation keys, inverse binds). */
+  accessor(data: Float32Array | Uint16Array | Uint32Array, type: 'SCALAR' | 'VEC2' | 'VEC3' | 'VEC4' | 'MAT4', target: number, extra: Json = {}): number {
+    const size = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 }[type];
     const componentType = data instanceof Float32Array ? 5126 : data instanceof Uint16Array ? 5123 : 5125;
-    const a = { bufferView: this.view(new Uint8Array(data.buffer, data.byteOffset, data.byteLength), target), componentType, count: data.length / size, type, ...extra };
+    const stride = target === 34962 ? size * data.BYTES_PER_ELEMENT : 0;
+    const a = { bufferView: this.view(new Uint8Array(data.buffer, data.byteOffset, data.byteLength), target, stride), componentType, count: data.length / size, type, ...extra };
     const key = JSON.stringify(a);
     let id = this.accessorIds.get(key);
     if (id === undefined) {
+      // (glTF: vertex data that two accessors share says its stride)
+      if (stride && this.accessors.some((b) => b.bufferView === a.bufferView)) this.bufferViews[a.bufferView].byteStride = stride;
       this.accessorIds.set(key, (id = this.accessors.length));
       this.accessors.push(a);
     }
@@ -172,6 +184,124 @@ function sheared(m: readonly number[]): boolean {
   });
 }
 
+/** A mirrored placement as move, turn (quaternion) and size. A mirrored one has its minus on x; `was` = the turn to stay near. */
+function decompose(m: readonly number[], was: number[] | null): { t: number[]; r: number[]; s: number[] } {
+  const c = [0, 1, 2].map((i) => [m[i * 4], m[i * 4 + 1], m[i * 4 + 2]]);
+  const size = c.map((v) => Math.hypot(v[0], v[1], v[2]));
+  const cross = (a: number[], b: number[]) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const dot = (a: number[], b: number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  if (dot(c[0], cross(c[1], c[2])) < 0) size[0] = -size[0];
+  const t = [m[12], m[13], m[14]];
+  // no size, no turn: the one before stays
+  if (size.some((v) => Math.abs(v) < 1e-12)) return { t, r: was ?? [0, 0, 0, 1], s: size };
+  const x = c[0].map((v) => v / size[0]);
+  const d = dot(c[1], x);
+  const y = unit3(c[1][0] - d * x[0], c[1][1] - d * x[1], c[1][2] - d * x[2], [0, 1, 0]);
+  const z = cross(x, y);
+  const [m00, m10, m20] = x, [m01, m11, m21] = y, [m02, m12, m22] = z;
+  const tr = m00 + m11 + m22;
+  let q: number[];
+  if (tr > 0) {
+    const k = Math.sqrt(tr + 1) * 2;
+    q = [(m21 - m12) / k, (m02 - m20) / k, (m10 - m01) / k, k / 4];
+  } else if (m00 > m11 && m00 > m22) {
+    const k = Math.sqrt(1 + m00 - m11 - m22) * 2;
+    q = [k / 4, (m01 + m10) / k, (m02 + m20) / k, (m21 - m12) / k];
+  } else if (m11 > m22) {
+    const k = Math.sqrt(1 + m11 - m00 - m22) * 2;
+    q = [(m01 + m10) / k, k / 4, (m12 + m21) / k, (m02 - m20) / k];
+  } else {
+    const k = Math.sqrt(1 + m22 - m00 - m11) * 2;
+    q = [(m02 + m20) / k, (m12 + m21) / k, k / 4, (m10 - m01) / k];
+  }
+  return { t, r: nearTurn(q, was), s: size };
+}
+
+/** A unit quaternion, with the sign nearest `was`. */
+function nearTurn(q: ArrayLike<number>, was: number[] | null): number[] {
+  const l = Math.hypot(q[0], q[1], q[2], q[3]) || 1;
+  const sign = was && q[0] * was[0] + q[1] * was[1] + q[2] * was[2] + q[3] * was[3] < 0 ? -l : l;
+  return [q[0] / sign, q[1] / sign, q[2] / sign, q[3] / sign].map((v) => v || 0);
+}
+
+const varies = (values: number[][]): boolean => values.some((v) => v.some((x, i) => Math.abs(x - values[0][i]) > 1e-6 * Math.max(1e-3, Math.abs(values[0][i]))));
+
+/**
+ * The unposed mesh of a model with bones, in the engine's space (so the writer's mirror gives the file's own vertices back), without
+ * its bones. `liveKey` is the posed mesh's: Material pictures are placed with the bounds the drawing uses.
+ */
+function bindMesh(source: ParsedModel, liveKey: string | undefined): ParsedModel {
+  const skin = source.skin!;
+  const positions = source.positions.slice(), normals = source.normals.slice();
+  for (let v = 0; v < source.vertexCount; v++) {
+    if (!skin.skinned[v]) continue;
+    for (let k = 0; k < 3; k++) {
+      positions[v * 3 + k] = k === 2 ? -skin.rawPositions[v * 3 + k] : skin.rawPositions[v * 3 + k];
+      normals[v * 3 + k] = k === 2 ? -skin.rawNormals[v * 3 + k] : skin.rawNormals[v * 3 + k];
+    }
+  }
+  const { rig: _r, skin: _s, clips: _c, morph: _m, restPositions: _p, liveKey: _l, ...rest } = source;
+  return { ...rest, positions, normals, ...(liveKey !== undefined ? { liveKey } : {}) };
+}
+
+/** A skeleton's joints with every bone once per inverse bind: `remap[j]` = where the model's joint j went. */
+function jointsOf(source: ParsedModel) {
+  const skin = source.skin!;
+  const list: { node: number; inverseBind: number[] }[] = [];
+  const known = new Map<string, number>();
+  const remap = skin.joints.map((node, j) => {
+    const inverseBind = Array.from(skin.inverseBind.subarray(j * 16, j * 16 + 16));
+    const key = `${node}|${inverseBind.join()}`;
+    let id = known.get(key);
+    if (id === undefined) known.set(key, (id = list.push({ node, inverseBind }) - 1));
+    return id;
+  });
+  return { list, remap };
+}
+
+/** JOINTS_0 and WEIGHTS_0 of the written vertices; `still` = the joint of those that follow no bone. */
+function weightsOf(source: ParsedModel, from: readonly number[], remap: readonly number[], still: number) {
+  const skin = source.skin!;
+  const joints = new Uint16Array(from.length * 4), weights = new Float32Array(from.length * 4);
+  from.forEach((i, v) => {
+    const by = new Map<number, number>();
+    if (skin.skinned[i])
+      for (let k = 0; k < 4; k++) {
+        const w = skin.weights[i * 4 + k];
+        if (w <= 0) continue;
+        const j = remap[skin.jointIndices[i * 4 + k]];
+        by.set(j, (by.get(j) ?? 0) + w);
+      }
+    else by.set(still, 1);
+    const sum = [...by.values()].reduce((a, b) => a + b, 0) || 1;
+    [...by].forEach(([j, w], k) => ((joints[v * 4 + k] = j), (weights[v * 4 + k] = w / sum)));
+  });
+  return { joints, weights };
+}
+
+/** Face shapes of the written vertices, only those that are on at some time: their numbers, names and dense offsets. */
+function shapesOf(source: ParsedModel, from: readonly number[], poses: readonly Pose[]) {
+  const shapes = source.morph?.shapes ?? [];
+  const used = shapes.map((_, i) => i).filter((i) => poses.some((p) => !!p.w?.[i]));
+  const normals = used.some((i) => shapes[i].dNrm);
+  const targets = used.map((i) => {
+    const sh = shapes[i];
+    const slot = new Map<number, number>();
+    sh.verts.forEach((v, k) => slot.set(v, k));
+    const pos = new Float32Array(from.length * 3), nrm = normals ? new Float32Array(from.length * 3) : null;
+    from.forEach((v, at) => {
+      const k = slot.get(v);
+      if (k === undefined) return;
+      for (let c = 0; c < 3; c++) {
+        pos[at * 3 + c] = sh.dPos[k * 3 + c];
+        if (nrm && sh.dNrm) nrm[at * 3 + c] = sh.dNrm[k * 3 + c];
+      }
+    });
+    return { pos, nrm };
+  });
+  return { used, names: used.map((i) => shapes[i].name), targets };
+}
+
 /** How a part's colour is put together, as the 3D Scene does (lib/model-render.ts `fs` / `fsMat`): colours in sRGB, multiplied. */
 function partColour(q: ModelPart) {
   const tint = q.tint ?? { mode: 'model' as const, color: [1, 1, 1, 1] };
@@ -191,6 +321,8 @@ interface Geometry {
   attributes: Record<string, number>;
   /** One primitive per material group: the mesh material's index and its triangles. */
   prims: { material: number; indices: number }[];
+  /** The mesh vertex every written vertex is a copy of (the projection splits them). */
+  from: number[];
 }
 
 interface Look {
@@ -237,6 +369,7 @@ function buildGeometry(store: Store, mesh: ParsedModel, flat: boolean, look: Loo
   const pos: number[] = [], nrm: number[] = [], uv: number[] = [], uv1: number[] = [], col: number[] = [];
   /** Per vertex: tangent sum, bitangent sum, normal (engine space). */
   const tan: number[] = [];
+  const from: number[] = [];
   const colorSize = look.colorAlpha ? 4 : 3;
   const lists: { material: number; indices: number[] }[] = [];
 
@@ -295,6 +428,7 @@ function buildGeometry(store: Store, mesh: ParsedModel, flat: boolean, look: Loo
         let id = ids.get(key);
         if (id === undefined) {
           ids.set(key, (id = pos.length / 3));
+          from.push(i);
           pos.push(P[i * 3], P[i * 3 + 1], -P[i * 3 + 2]);
           const m = unit3(n[0], n[1], n[2], [0, 1, 0]);
           nrm.push(m[0], m[1], -m[2]);
@@ -337,7 +471,7 @@ function buildGeometry(store: Store, mesh: ParsedModel, flat: boolean, look: Loo
     attributes.TANGENT = store.accessor(out, 'VEC4', 34962);
   }
   const prims = lists.map((l) => ({ material: l.material, indices: store.accessor(count <= 65535 ? Uint16Array.from(l.indices) : Uint32Array.from(l.indices), 'SCALAR', 34963) }));
-  return { attributes, prims };
+  return { attributes, prims, from };
 }
 
 const FLAT_LOOKS: Partial<Record<MaterialValue['model'], string>> = { toon: 'Toon', hologram: 'Hologram', matcap: 'Matcap', wire: 'Wire grid' };
@@ -359,6 +493,120 @@ export async function partsToGlb(gpu: NodeGpu, parts: readonly ModelPart[], opts
   const used = new Set<string>();
   const names = new Set<string>();
   const geometries = new Map<string, Geometry>();
+  const binds = new Map<ParsedModel, ParsedModel>();
+  const skins: Json[] = [];
+  const top: number[] = [];
+  const motion = opts.motion ?? null;
+  const samplers: Json[] = [];
+  const channels: Json[] = [];
+  let timeKeys: number | undefined;
+  /** One channel of the animation: `values` holds a key per time. */
+  const animate = (node: number, path: 'translation' | 'rotation' | 'scale' | 'weights', values: number[][]) => {
+    if (timeKeys === undefined) {
+      const times = Float32Array.from(motion!.times);
+      timeKeys = store.accessor(times, 'SCALAR', 0, { min: [times[0]], max: [times[times.length - 1]] });
+    }
+    const type = path === 'weights' ? 'SCALAR' : path === 'rotation' ? 'VEC4' : 'VEC3';
+    channels.push({ sampler: samplers.length, target: { node, path } });
+    samplers.push({ input: timeKeys, output: store.accessor(Float32Array.from(values.flat()), type, 0), interpolation: 'LINEAR' });
+  };
+
+  /** A part's placement on its node; what of it moves goes into the animation. */
+  const stand = (node: number, q: ModelPart, m: PartMotion | undefined) => {
+    if (!m?.matrices && !m?.shown) {
+      const matrix = mirrorMatrix(q.matrix);
+      if (!isIdentity(matrix)) nodes[node].matrix = matrix;
+      return;
+    }
+    let turn: number[] | null = null;
+    const keys = motion!.times.map((_, k) => {
+      const matrix = m.matrices?.[k] ?? q.matrix;
+      if (sheared(matrix)) note('A part is skewed (stretched across a turn); some programs show its placement differently.');
+      const d = decompose(mirrorMatrix(matrix), turn);
+      turn = d.r;
+      // not there = no size
+      return m.shown && !m.shown[k] ? { ...d, s: [0, 0, 0] } : d;
+    });
+    for (const [path, key] of [['translation', 't'], ['rotation', 'r'], ['scale', 's']] as const) {
+      const values = keys.map((d) => d[key]);
+      nodes[node][path] = values[0];
+      if (varies(values)) animate(node, path, values);
+    }
+  };
+
+  /** The bones and the skinned mesh of a part, as children of its node. */
+  const skeleton = (node: number, name: string, origin: PoseOrigin, geometry: Geometry, primitives: Json[], m: PartMotion | undefined) => {
+    const source = origin.source;
+    const rig = source.rig!;
+    const rest = origin.pose;
+    const poses = (m?.poses as Pose[] | null | undefined) ?? null;
+    const { list, remap } = jointsOf(source);
+    const needed = new Set<number>();
+    for (const j of list) for (let i = j.node; i >= 0 && !needed.has(i); i = rig.nodes[i].parent) needed.add(i);
+    const at = new Map<number, number>();
+    const child = (parent: number, n: Json): number => {
+      const id = nodes.push(n) - 1;
+      (nodes[parent].children ??= []).push(id);
+      return id;
+    };
+    const part = (p: Pose, i: number, key: 't' | 'r' | 's'): number[] => Array.from(key === 'r' ? p.r.subarray(i * 4, i * 4 + 4) : p[key].subarray(i * 3, i * 3 + 3));
+    for (const i of rig.order) {
+      if (!needed.has(i)) continue;
+      const parent = rig.nodes[i].parent;
+      const id = child(parent < 0 ? node : at.get(parent)!, {
+        ...(rig.nodes[i].name ? { name: rig.nodes[i].name } : {}),
+        translation: part(rest, i, 't'),
+        rotation: nearTurn(part(rest, i, 'r'), null),
+        scale: part(rest, i, 's'),
+      });
+      at.set(i, id);
+      if (!poses) continue;
+      for (const [path, key] of [['translation', 't'], ['rotation', 'r'], ['scale', 's']] as const) {
+        let turn: number[] | null = null;
+        const values = poses.map((p) => (key === 'r' ? (turn = nearTurn(part(p, i, key), turn)) : part(p, i, key)));
+        if (varies(values)) animate(id, path, values);
+      }
+    }
+    // a bone's second inverse bind (another skin of the file) is a child that stands on it
+    const taken = new Set<number>();
+    const joints = list.map((j) => {
+      const id = at.get(j.node)!;
+      if (!taken.has(j.node)) return taken.add(j.node), id;
+      return child(id, rig.nodes[j.node].name ? { name: `${rig.nodes[j.node].name} bind` } : {});
+    });
+    const inverseBind = list.map((j) => j.inverseBind);
+    const stillNeeded = geometry.from.some((i) => !source.skin!.skinned[i]);
+    if (stillNeeded) {
+      joints.push(child(node, { name: `${name} still` }));
+      inverseBind.push([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+    }
+    const w = weightsOf(source, geometry.from, remap, list.length);
+    const skinAttributes = { JOINTS_0: store.accessor(w.joints, 'VEC4', 34962), WEIGHTS_0: store.accessor(w.weights, 'VEC4', 34962) };
+    const shapes = shapesOf(source, geometry.from, poses ?? [rest]);
+    const targets = shapes.targets.map((t) => {
+      const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+      for (let i = 0; i < t.pos.length; i++) (lo[i % 3] = Math.min(lo[i % 3], t.pos[i])), (hi[i % 3] = Math.max(hi[i % 3], t.pos[i]));
+      return { POSITION: store.accessor(t.pos, 'VEC3', 34962, { min: lo, max: hi }), ...(t.nrm ? { NORMAL: store.accessor(t.nrm, 'VEC3', 34962) } : {}) };
+    });
+    const weightsAt = (p: Pose) => shapes.used.map((i) => p.w![i]);
+    const weightKeys = shapes.used.length && poses ? poses.map(weightsAt) : null;
+    const moving = !!weightKeys && varies(weightKeys);
+    const mesh = {
+      name,
+      primitives: primitives.map((p) => ({ ...p, attributes: { ...p.attributes, ...skinAttributes }, ...(targets.length ? { targets } : {}) })),
+      ...(targets.length ? { weights: weightsAt(rest), extras: { targetNames: shapes.names } } : {}),
+    };
+    // (parts whose faces move get a mesh each: a program may keep the weights with the mesh)
+    const meshKey = JSON.stringify([mesh.primitives, mesh.weights, mesh.extras, moving ? node : 0]);
+    let meshId = meshIds.get(meshKey);
+    if (meshId === undefined) {
+      meshIds.set(meshKey, (meshId = meshes.length));
+      meshes.push(mesh);
+    }
+    const skinned = child(node, { name: uniqueName(`${name} mesh`), mesh: meshId, skin: skins.length });
+    skins.push({ inverseBindMatrices: store.accessor(Float32Array.from(inverseBind.flat()), 'MAT4', 0), joints });
+    if (moving) animate(skinned, 'weights', weightKeys!);
+  };
   const objectIds = new WeakMap<object, number>();
   let nextObject = 0;
   const idOf = (o: object): number => {
@@ -591,7 +839,7 @@ export async function partsToGlb(gpu: NodeGpu, parts: readonly ModelPart[], opts
 
   let count = 0;
   let triangles = 0;
-  for (const q of shown) {
+  for (const [index, q] of shown.entries()) {
     if (q.liquid) note('Liquids are not saved.');
     else if (q.volume) note('Smoke, fire and fog are not saved.');
     else if (q.light) note('Lights are not saved.');
@@ -599,9 +847,16 @@ export async function partsToGlb(gpu: NodeGpu, parts: readonly ModelPart[], opts
     if (q.liquid || q.volume || q.light || q.catcher || !q.mesh.triangleCount) continue;
     await yieldNow();
     opts.check?.();
-    const mesh = q.mesh;
-    if (mesh.liveKey) note('Posed or moving shapes are saved as they are at this moment, without bones.');
-    else if (mesh.skin) note('Bones are not saved: a rigged model stays in its rest pose.');
+    const origin = poseOf(q.mesh);
+    let mesh = q.mesh;
+    if (origin) {
+      let bind = binds.get(origin.source);
+      if (!bind) binds.set(origin.source, (bind = bindMesh(origin.source, q.mesh.liveKey)));
+      mesh = bind;
+    } else if (mesh.liveKey) {
+      // (with the movement sampled, what changes is said by name)
+      if (opts.motion === undefined) note('Posed or moving shapes are saved as they are at this moment, without bones.');
+    } else if (mesh.skin) note('Bones are not saved: a rigged model stays in its rest pose.');
     if (q.speckle) note('Speckle is not saved.');
     if (q.sea) note("Water's fine ripples and reflections are not saved.");
     if (sheared(q.matrix)) note('A part is skewed (stretched across a turn); some programs show its placement differently.');
@@ -640,20 +895,29 @@ export async function partsToGlb(gpu: NodeGpu, parts: readonly ModelPart[], opts
       primitives.push({ attributes: geometry.attributes, indices: prim.indices, material: material(made), mode: 4 });
     }
     const name = uniqueName(q.name?.trim() || 'Part');
-    const meshKey = JSON.stringify(primitives);
-    let meshId = meshIds.get(meshKey);
-    if (meshId === undefined) {
-      meshIds.set(meshKey, (meshId = meshes.length));
-      meshes.push({ name, primitives });
+    const m = motion?.parts[index];
+    const node = nodes.push({ name }) - 1;
+    top.push(node);
+    if (origin) {
+      stand(node, q, m);
+      skeleton(node, name, origin, geometry, primitives, m);
+    } else {
+      const meshKey = JSON.stringify(primitives);
+      let meshId = meshIds.get(meshKey);
+      if (meshId === undefined) {
+        meshIds.set(meshKey, (meshId = meshes.length));
+        meshes.push({ name, primitives });
+      }
+      nodes[node].mesh = meshId;
+      stand(node, q, m);
     }
-    const matrix = mirrorMatrix(q.matrix);
-    nodes.push({ name, mesh: meshId, ...(isIdentity(matrix) ? {} : { matrix }) });
     count++;
     triangles += mesh.triangleCount;
   }
   if (!count) throw new Error(`There is nothing to save as 3D: no solid shape is here.${notes.size ? ` ${[...notes].join(' ')}` : ''}`);
 
-  nodes.push({ name: opts.name?.trim() || 'RSMPS', children: nodes.map((_, i) => i), ...placed(mirrorMatrix(root)) });
+  const title = opts.name?.trim() || 'RSMPS';
+  nodes.push({ name: title, children: top, ...placed(mirrorMatrix(root)) });
   const extensions = [...used].sort();
   const bin = store.bin();
   const json = {
@@ -664,6 +928,8 @@ export async function partsToGlb(gpu: NodeGpu, parts: readonly ModelPart[], opts
     nodes,
     meshes,
     materials,
+    ...(skins.length ? { skins } : {}),
+    ...(channels.length ? { animations: [{ name: title, samplers, channels }] } : {}),
     ...(store.textures.length ? { samplers: [{ magFilter: 9729, minFilter: 9987, wrapS: 10497, wrapT: 10497 }], textures: store.textures, images: store.images } : {}),
     accessors: store.accessors,
     bufferViews: store.bufferViews,

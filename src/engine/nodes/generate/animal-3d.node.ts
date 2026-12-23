@@ -3,7 +3,7 @@ import { applyCameraLight } from '../../lib/gen-3d';
 import { renderModel, type LiveModel, type ModelRenderParams } from '../../lib/model-render';
 import { animalMannequin, type AnimalKind, type AnimalRest } from '../../lib/animal-mannequin';
 import { animalAngles, idleAngles, poseAnimal, restAngles, walkSteps } from '../../lib/animal-retarget';
-import { applyPose, newSkeleton, type Skeleton } from '../../lib/character-skin';
+import { applyPose, newSkeleton, rememberPose, type Skeleton } from '../../lib/character-skin';
 import { modelPart, modelValue, namedPart } from '../../lib/model-value';
 import type { ParsedModel } from '../../lib/gen-model';
 
@@ -156,6 +156,7 @@ export default defineNode({
       applyPose(sk);
       const { rig: _r, skin: _s, clips: _c, morph: _m, ...restOfModel } = sk.posed;
       const mesh: ParsedModel = { ...restOfModel, positions: sk.posed.positions.slice(), normals: sk.posed.normals.slice(), liveKey: ctx.path };
+      rememberPose(mesh, rest.model, sk.pose);
       modelOut = modelValue([namedPart(modelPart(mesh, base, ctx.time), NAME[p.kind] ?? 'Animal')]);
     }
     return { image, model: modelOut };

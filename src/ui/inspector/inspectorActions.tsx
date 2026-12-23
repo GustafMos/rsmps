@@ -17,6 +17,9 @@ import { canPutInScene, sceneOf } from '../../engine/lib/scene-setup';
 import { canPlantTrees, scatterOf } from '../../engine/lib/environment/plant-setup';
 import { canStampIntoLand, stampIntoLandscape, stampOf } from '../../engine/lib/terrain-stamp-setup';
 import { canSetOnFire, fireOf } from '../../engine/lib/fire-setup';
+import { canGrowIvy, growIvy } from '../../engine/lib/climbing-setup';
+import { nodeRects } from '../lib/geometry';
+import { addWear, canChooseGrowth, canWear, chooseGrowth, growMaskOf, WEAR_KINDS, WEAR_LABEL, type WearKind } from '../../engine/lib/wear-setup';
 import { canAddTouchInput, touchOf } from '../../engine/lib/touch-setup';
 import { landColorsOf } from '../../engine/lib/terrain-land-colors-setup';
 import { canAddCape, capeOf } from '../../engine/lib/cape-setup';
@@ -73,7 +76,7 @@ export interface InspectorAction {
 }
 
 /** The headings, in the order they appear in a page. */
-export const SECTION_ORDER = ['Color', 'Smooth playback', 'Text', 'Shape', 'Turn into', 'Touch', 'Movement', 'Camera and scene', 'Use it for', 'Land', 'Physics', 'Put in liquid'];
+export const SECTION_ORDER = ['Color', 'Smooth playback', 'Text', 'Shape', 'Turn into', 'Wear and dirt', 'Touch', 'Movement', 'Camera and scene', 'Use it for', 'Land', 'Physics', 'Put in liquid'];
 
 const has = (ed: Editor, type: string) => !!ed.registry.get(type);
 
@@ -462,6 +465,69 @@ function SetOnFire({ id, ed, app }: ActionCtx) {
   );
 }
 
+function WearAndDirt({ id, ed, app }: ActionCtx) {
+  const run = (kind: WearKind) => {
+    let made = '';
+    ed.editLevel((g) => {
+      const r = addWear(g, ed.registry, id, kind, (doc) => nodeRects(doc, ed.registry));
+      made = r.maskId;
+      return r.graph;
+    });
+    if (!made) return;
+    ed.select([made]);
+    frameGraph(app);
+  };
+  return (
+    <div className="rs-insp__sec" data-wear-panel>
+      {WEAR_KINDS.map((k) => (
+        <button key={k} className="rs-btn" data-wear={k} onClick={() => run(k)}>{WEAR_LABEL[k]}</button>
+      ))}
+      <p className="rs-insp__hint">Lays a second material over this one, placed by the model's shape. Adds a Material, a Wear Mask and a Mix Material, wired for you. It shows in a 3D Object's picture and in a 3D Scene.</p>
+    </div>
+  );
+}
+
+function ChooseGrowth({ id, ed, app }: ActionCtx) {
+  const run = () => {
+    let made = '';
+    ed.editLevel((g) => {
+      const r = chooseGrowth(g, ed.registry, id);
+      made = r.maskId;
+      return r.graph;
+    });
+    if (!made) return;
+    ed.select([made]);
+    frameGraph(app);
+  };
+  const has = growMaskOf(ed.level, id) !== null;
+  return (
+    <div className="rs-insp__sec" data-growth-panel>
+      <button className="rs-btn" data-choose-growth onClick={run}>{has ? 'Show its mask' : 'Choose where they grow'}</button>
+      <p className="rs-insp__hint">{has ? 'The Wear Mask says where copies grow. Change Marks on it.' : 'Adds a Wear Mask into Where: copies grow on the upward faces. Change Marks for corners, edges or ledges.'}</p>
+    </div>
+  );
+}
+
+function GrowIvy({ id, ed, app }: ActionCtx) {
+  const run = () => {
+    let made = '';
+    ed.editLevel((g) => {
+      const r = growIvy(g, ed.registry, id);
+      made = r.plantId;
+      return r.graph;
+    });
+    if (!made) return;
+    ed.select([made]);
+    frameGraph(app);
+  };
+  return (
+    <div className="rs-insp__sec" data-ivy-panel>
+      <button className="rs-btn" data-grow-ivy onClick={run}>Grow ivy on it</button>
+      <p className="rs-insp__hint">Adds a Climbing Plant on this model and puts it in the same 3D Scene, wired for you. Set Reach and Leaf size to fit.</p>
+    </div>
+  );
+}
+
 function AddTouchInput({ id, ed, app }: ActionCtx) {
   const done = touchOf(ed.level, ed.registry, id);
   return (
@@ -763,7 +829,7 @@ export const INSPECTOR_ACTIONS: InspectorAction[] = [
   { id: 'follow-surface', page: 'add', section: 'Movement', applies: ({ ed, node }) => canFollowSurface(ed.registry, node), Panel: FollowSurface },
   { id: 'paint-out-area', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canPaintOutArea(ed.registry, node), Panel: PaintOutArea },
   { id: 'track-surface', page: 'add', section: 'Use it for', applies: ({ ed, node }) => offerTrackSurface(ed.registry, ed.level, node, (n) => ed.isVideoNode(n)), Panel: TrackSurface },
-  { id: 'grade-this', page: 'add', section: 'Color', applies: ({ ed, node }) => canGrade(ed.registry, node, ed.level), Panel: GradeThis },
+  { id: 'grade-this', page: 'add', section: 'Color', applies: ({ ed, node }) => node.type !== 'wear-mask' && canGrade(ed.registry, node, ed.level), Panel: GradeThis },
   { id: 'export-lut', page: 'add', section: 'Color', applies: ({ ed, node }) => inGradeFrame(ed.level, node), Panel: ExportLut },
   { id: 'touch-input', page: 'add', section: 'Touch', applies: ({ ed, node }) => canAddTouchInput(ed.registry, node), Panel: AddTouchInput },
   { id: 'cache-shot', page: 'add', section: 'Smooth playback', applies: ({ ed, node }) => canCacheShot({ ed }, node), Panel: CacheShot },
@@ -771,8 +837,11 @@ export const INSPECTOR_ACTIONS: InspectorAction[] = [
   { id: 'cut', page: 'add', section: 'Shape', applies: ({ node }) => canCutWithShape(node), Panel: CutAction },
   { id: 'move-result', page: 'add', section: 'Shape', applies: ({ node }) => canMoveResult(node), Panel: ({ id }) => <MoveResultPanel id={id} /> },
   { id: 'sdf-convert', page: 'add', section: 'Shape', applies: ({ node }) => node.type === 'sdf-3d', Panel: ({ id }) => <SdfConvertPanel id={id} /> },
+  { id: 'wear-dirt', page: 'add', section: 'Wear and dirt', applies: ({ ed, node }) => canWear(ed.level, ed.registry, node), Panel: WearAndDirt },
+  { id: 'choose-growth', page: 'add', section: 'Wear and dirt', applies: ({ ed, node }) => canChooseGrowth(ed.level, ed.registry, node), Panel: ChooseGrowth },
+  { id: 'grow-ivy', page: 'add', section: 'Camera and scene', applies: ({ ed, node }) => canGrowIvy(ed.level, ed.registry, node), Panel: GrowIvy },
   { id: 'turn-into', page: 'add', section: 'Turn into', applies: ({ ed, node }) => ((node.type === 'object-3d' || node.type === 'modeler-3d') && canTurnInto(node, ed.registry)) || canSoften(node, ed.registry), Panel: TurnInto },
-  { id: 'own-loop', page: 'add', section: 'Movement', applies: ({ ed, node }) => canGiveOwnLoop(ed.registry, node), Panel: OwnLoop },
+  { id: 'own-loop', page: 'add', section: 'Movement', applies: ({ ed, node }) => node.type !== 'wear-mask' && canGiveOwnLoop(ed.registry, node), Panel: OwnLoop },
   { id: 'fit-to-loop', page: 'add', section: 'Movement', applies: ({ ed, node }) => canFitToLoop(ed.registry, node, (a) => ed.io.library.assetInfo(a)), Panel: FitToLoop },
   { id: 'along-path', page: 'add', section: 'Movement', applies: ({ ed, node }) => canMoveAlongPath(node) && has(ed, 'follow-path'), Panel: AlongPath },
   { id: 'animation', page: 'add', section: 'Movement', applies: ({ ed, node }) => node.type === 'character-3d' && has(ed, 'animation'), Panel: AddAnimation },

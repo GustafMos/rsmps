@@ -123,6 +123,9 @@ export const createIo: CreateIo = async () => {
 
   const adapterInfo = (device as unknown as { adapterInfo?: { vendor?: string; architecture?: string; description?: string } }).adapterInfo;
   const deviceMemoryGB = (navigator as unknown as { deviceMemory?: number }).deviceMemory;
+  // for when privacy protection hides the adapter info: is this a phone or tablet (a touch-screen laptop's main pointer stays fine)
+  const mobile =
+    (navigator as unknown as { userAgentData?: { mobile?: boolean } }).userAgentData?.mobile === true || window.matchMedia?.('(pointer: coarse)').matches === true;
   governor = new MemoryGovernor(
     {
       gpu,
@@ -146,7 +149,7 @@ export const createIo: CreateIo = async () => {
       engineBytes: () => engine.cachedBytes,
       workingDrops: () => engine.workingDrops,
     },
-    defaultBudget({ vendor: adapterInfo?.vendor, architecture: adapterInfo?.architecture, description: adapterInfo?.description, deviceMemoryGB }),
+    defaultBudget({ vendor: adapterInfo?.vendor, architecture: adapterInfo?.architecture, description: adapterInfo?.description, deviceMemoryGB, mobile, maxBufferSize: device.limits?.maxBufferSize }),
     undefined,
     defaultRamBudget(deviceMemoryGB),
   );
@@ -442,6 +445,7 @@ export const createIo: CreateIo = async () => {
       }
       const res = await gate.evaluateHeld(req);
       try {
+        opts.onVaries?.(!!res.varies);
         opts.onErrors?.(res.errors);
         await opts.use(res.value);
       } finally {

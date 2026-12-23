@@ -25,7 +25,7 @@ const BUILT_IN = '';
  * and "Show in AR", which sets a World AR Camera up for it in one tap. Nothing is wired by dragging.
  */
 export const canShowObjectAr = (node: NodeInstance, registry: Registry): boolean =>
-  canShowInAr(node, registry) || (node.type === 'water-surface' && hasCameraInput(node, registry));
+  node.type !== 'physics' && hasCameraInput(node, registry);
 
 export function ObjectAr({ node }: { node: NodeInstance }) {
   const app = useApp();
@@ -35,8 +35,8 @@ export function ObjectAr({ node }: { node: NodeInstance }) {
   const fullId = useEd((s) => (s.path.length ? [...s.path, node.id].join('/') : node.id));
   const viewed = useEd((s) => s.viewedNodeId === fullId);
   const support = useWorldArSupport();
-  // Water Surface has a camera of its own to pick, but nothing to place in a room: no AR button for it
-  const noAr = node.type === 'water-surface';
+  // the camera can be picked here all the same, only the AR button is left out
+  const noAr = !canShowInAr(node, ed.registry);
   if (!canShowObjectAr(node, ed.registry)) return null;
   const cams = cameraNodes(level, ed.registry);
   const nameOf = (n: NodeInstance) => nodeDisplayName(n, defOf(ed.registry, n));

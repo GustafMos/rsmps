@@ -185,6 +185,8 @@ export interface RtPacked {
   mats: Float32Array;
   nodeCount: number;
   triCount: number;
+  /** Only with layered materials: records in `attrs`, the triangles' first and then the layer numbers (rt-layers.ts). */
+  attrCount?: number;
   instCount: number;
   matCount: number;
   /** Absolute node number of the tree over the placed parts. */

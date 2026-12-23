@@ -90,7 +90,7 @@ jobs:
       # No GPU tests here: the runners have no GPU. The GPU suite runs in ci.yml.
       - run: npm run typecheck
       # The folder an AI assistant may save into: paths and links differ per system, so its limits are tested on each one.
-      - run: npx vitest run src/mcp/files.test.ts desktop/mcp/mcp.test.mjs desktop/draw.test.mjs
+      - run: npx vitest run src/mcp/files.test.ts desktop/mcp/mcp.test.mjs desktop/draw.test.mjs desktop/command.test.mjs
       - run: npm run build
       - name: Package (unsigned)
         if: env.HAS_SIGNING != 'true'
@@ -116,6 +116,10 @@ jobs:
             if [ "$HAS_NOTARY" = "true" ]; then extra="$extra -c.mac.notarize=true"; fi
           fi
           node desktop/scripts/pack.mjs ${{ matrix.target }} --skip-web $extra
+      # The `rsmps` command inside the packaged app, through its launcher in a temporary home. The runners have no graphics card:
+      # a picture that cannot be drawn is allowed, and what happened is printed.
+      - name: Smoke test the rsmps command
+        run: node desktop/scripts/smoke.mjs --smoke-command --gpu-optional
       - uses: actions/upload-artifact@v4
         with:
           name: rsmps-${{ matrix.name }}

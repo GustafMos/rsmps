@@ -531,12 +531,9 @@ export function pieceMesh(mesh: ParsedModel, ratio: [number, number, number]): P
 
 // ---------------------------------------------------------------- the parts that ask for it
 
-/** A Material that may carry more of them over itself (a Mix Material whose mask lies on the surface). */
-type Layered = MaterialValue & { layers?: readonly { material: MaterialValue }[] };
-
 const wants = (m: MaterialValue): boolean => m.model === 'physical' && !m.pictureOnly && m.phys?.mapGrain === 'piece';
 /** The Materials of a part, its layers' included. */
-const stack = (m: Layered | null | undefined): MaterialValue[] => (m ? [m, ...(m.layers ?? []).flatMap((l) => stack(l.material))] : []);
+const stack = (m: MaterialValue | null | undefined): MaterialValue[] => (m ? [m, ...(m.layers ?? []).flatMap((l) => stack(l.material))] : []);
 
 const takesPart = (q: ModelPart): boolean =>
   stack(q.material).some(wants) &&
@@ -557,7 +554,7 @@ function signature(mesh: ParsedModel): string {
 
 const switched = new WeakMap<MaterialValue, Map<string, MaterialValue>>();
 /** The Material (and its layers) read by the mesh's UVs where it asks for it. The same object for the same input: the renderer groups parts by it. */
-function byUvs(m: Layered, size: number, copy: number): MaterialValue {
+function byUvs(m: MaterialValue, size: number, copy: number): MaterialValue {
   if (!stack(m).some(wants)) return m;
   // (every variant of a relief is a finer mesh of its own)
   const variant = copy % (stack(m).some((x) => x.maps.relief) ? 4 : 16);
@@ -567,7 +564,7 @@ function byUvs(m: Layered, size: number, copy: number): MaterialValue {
   let out = by.get(key);
   if (!out) {
     if (by.size >= 512) by.delete(by.keys().next().value!);
-    const next: Layered = { ...m };
+    const next: MaterialValue = { ...m };
     if (m.layers) next.layers = m.layers.map((l) => ({ ...l, material: byUvs(l.material, size, variant) }));
     if (wants(m)) {
       const [k, x, y, w] = m.d;

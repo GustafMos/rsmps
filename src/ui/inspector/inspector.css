@@ -349,3 +349,7 @@ html[data-vp='phone'] .rs-insp__i::after { content: ''; position: absolute; inse
 .rs-insp__loopfit { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); padding: var(--s-2) var(--s-3); border-bottom: 1px solid var(--line); }
 .rs-insp__sec > .rs-insp__loopfit { padding: 0; border-bottom: 0; }
 @media (pointer: coarse) { .rs-insp__loopfit .rs-btn { min-height: var(--touch, 44px); } }
+
+/* Save as .glb: the tick and the progress */
+html[data-vp='phone'] .rs-modelsave__tick .rs-check { min-height: 40px; }
+.rs-modelsave__progress { align-self: center; color: var(--text-dim); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
