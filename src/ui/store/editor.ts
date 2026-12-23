@@ -4860,7 +4860,7 @@ export class Editor {
     this.patch({ toasts: [...rest.slice(-3), { id, kind, text, actions, count: dup ? (dup.count ?? 1) + 1 : undefined }] });
     // a phone shows one message at a time over the project bar: a plain offer (Reopen) does not sit there as long
     const phone = typeof document !== 'undefined' && document.documentElement?.dataset.vp === 'phone';
-    setTimeout(() => this.dismissToast(id), actions ? (phone && kind === 'info' ? 8000 : 20000) : kind === 'error' ? 7000 : 3000);
+    setTimeout(() => this.dismissToast(id), actions ? (phone && kind === 'info' ? 5000 : 20000) : kind === 'error' ? 7000 : 3000);
   }
   dismissToast(id: number): void {
     this.patch({ toasts: this.state.toasts.filter((t) => t.id !== id) });
