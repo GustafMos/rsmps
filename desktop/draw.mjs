@@ -72,6 +72,8 @@ export function createDrawWindow({ BrowserWindow, getSession, url, log = () => u
       focusable: false,
       webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false, session: getSession(), spellcheck: false },
     });
+    // no connection of the page may go around the session's rules
+    win.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
     let reject;
     const slot = { kind, win, busy: 0, idle: null, over: false };
     /** Rejects when this window is gone, so that no call waits for it. */
@@ -138,6 +140,7 @@ export function createDrawWindow({ BrowserWindow, getSession, url, log = () => u
     const { file, ...input } = ask;
     on.progress('starting');
     const { result, out } = await call('clip', input, max.clip, file, async (done, id, page, drop) => {
+      const job = jobs.get(id);
       const started = Date.now();
       let asked = 0;
       let busy = false;
@@ -166,12 +169,19 @@ export function createDrawWindow({ BrowserWindow, getSession, url, log = () => u
         }
       }, max.poll);
       try {
-        return await Promise.race([gaveUp, done]);
+        // once the whole video is here, nothing that happens to the stills afterwards loses it
+        const whole = () => job.out.video === true;
+        const r = await Promise.race([gaveUp, done]).catch((err) => {
+          if (!whole()) throw err;
+          return { error: err.message };
+        });
+        return whole() && (r.stopped || r.error) ? { ext: job.ext, words: 'the video was finished', notes: [] } : r;
       } finally {
         clearInterval(timer);
       }
     });
-    if (result.stopped) return { words: 'stopped before the video was finished, so no video was saved', ext: '.mp4' };
+    if (result.stopped) return { words: 'stopped before the video was finished, so no video was saved', ext: '.mp4', saved: false };
+    if (out.video !== true) throw new Error('No video came back from the drawing window.');
     if (out.sheet) on.picture(out.sheet);
     on.notes(result.notes ?? []);
     return { words: result.words, ext: result.ext === '.webm' ? '.webm' : '.mp4' };
@@ -189,7 +199,7 @@ export function createDrawWindow({ BrowserWindow, getSession, url, log = () => u
     return Buffer.concat(chunks);
   }
 
-  /** The body into the job's own file; false when it is larger than `limit` (nothing of it is left). */
+  /** The body into the job's own file: its size, or null when it is larger than `limit` (nothing of it is left). */
   async function toFile(request, file, limit) {
     const handle = await open(file, 'w');
     try {
@@ -198,11 +208,11 @@ export function createDrawWindow({ BrowserWindow, getSession, url, log = () => u
         size += chunk.byteLength;
         if (size > limit) {
           await handle.truncate(0);
-          return false;
+          return null;
         }
         for (let at = 0; at < chunk.byteLength; ) at += (await handle.write(chunk, at)).bytesWritten;
       }
-      return true;
+      return size;
     } finally {
       await handle.close();
     }
@@ -222,7 +232,12 @@ export function createDrawWindow({ BrowserWindow, getSession, url, log = () => u
     job.out[name] = null; // taken, also while it is still arriving
     try {
       if (name === 'video') {
-        if (!(await toFile(request, job.file, max.video))) return answer(413, 'The video is too large.');
+        const size = await toFile(request, job.file, max.video);
+        if (size === null) return answer(413, 'The video is too large.');
+        // the page says how long it is: a body cut short is not a video
+        const meant = parsed.searchParams.get('size');
+        if (meant !== null && Number(meant) !== size) return answer(400, 'The video did not arrive whole.');
+        job.ext = parsed.searchParams.get('ext') === '.webm' ? '.webm' : '.mp4';
         job.out[name] = true;
       } else {
         const data = await bytes(request, max.picture);

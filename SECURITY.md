@@ -41,7 +41,8 @@ computer can use it while it is on. Requests from web pages are refused.
 - **What it can write:** project, scene, picture and video files (`.rsmps.json`, `.scene.json`, `.png`, `.mp4`, `.webm`, `.glb`),
   only inside the one folder you choose in Settings. Only you can set that folder, with the system's folder dialog.
 - **What it can read:** `.json` files in that folder.
-- **What it refuses:** paths outside the folder, links that lead out of it, hidden and device names, and replacing a file it did
+- **What it refuses:** paths outside the folder, links that lead out of it, hidden and device names (also reached through a link
+  or a short Windows name), saving with less than 1 GB free, saving after you switch it off, and replacing a file it did
   not save itself. A whole drive, your home folder, the app's own folders and (on Windows) system folders cannot be chosen.
 - **Drawing:** what an assistant builds is drawn in hidden windows with no permissions, no downloads and no network.
 

@@ -1506,11 +1506,16 @@ if (gotLock) {
     if (win.isMinimized()) win.restore();
     win.focus();
   });
-  app.on('before-quit', () => {
+  app.on('before-quit', (event) => {
+    // first, so that nothing more is saved; the quit then waits a moment for half-made files to be removed
+    const stopping = mcp && mcp.state !== 'off' ? mcp.stop() : null;
     webpages.closeAll();
     draw?.dispose();
     void phone?.stop();
-    void mcp?.stop();
+    if (stopping) {
+      event.preventDefault();
+      void Promise.race([stopping, new Promise((ok) => setTimeout(ok, 2000))]).finally(() => app.quit());
+    }
     void addons?.exporter.disposeAll();
     addons?.live?.dispose(); // never leave an FFmpeg streaming after the app is gone
     addons?.vcam?.dispose(); // nor the camera helper, nor the virtual microphone
