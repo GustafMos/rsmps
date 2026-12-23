@@ -20,4 +20,6 @@ run([join(root, 'crowd-relay', 'scripts', 'build-phone.mjs')]); // the Crowd Cam
 run([join(root, 'desktop', 'scripts', 'make-icons.mjs')]);
 run([join(root, 'desktop', 'scripts', 'bundle-modules.mjs')]);
 run([join(root, 'desktop', 'scripts', 'stage.mjs')]);
+const target = passthrough.includes('--win') ? 'win32' : passthrough.includes('--mac') ? 'darwin' : passthrough.includes('--linux') ? 'linux' : process.platform;
+run([join(root, 'desktop', 'scripts', 'stage-cli.mjs'), target]); // the `rsmps` command (resources/cli)
 run([join(root, 'node_modules', 'electron-builder', 'cli.js'), '--projectDir', '.desktop-stage', '--config', join(root, 'desktop', 'electron-builder.yml'), `-c.electronVersion=${electronVersion}`, '--publish', 'never', ...passthrough]);

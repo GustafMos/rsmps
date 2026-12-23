@@ -7,6 +7,8 @@ wired-up graph is there, ready for you to drop your clip into and tweak.
 Nothing is uploaded. The link carries the graph itself (never your media), and every wire in it is a real, visible
 wire you can follow, move or delete.
 
+The installed app also brings the `rsmps` command, so `rsmps mcp` works without Node.js or a copy of the repository ([CLI.md](CLI.md#with-the-desktop-app)).
+
 ## Desktop app: one switch and one folder
 
 In the RSMPS desktop app there is nothing to install.

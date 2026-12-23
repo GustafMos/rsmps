@@ -25,6 +25,7 @@ cpSync(join(root, 'desktop', 'capture.mjs'), join(stage, 'capture.mjs')); // Scr
 cpSync(join(root, 'desktop', 'displays.mjs'), join(stage, 'displays.mjs')); // Output window / Display helpers, imported by main.mjs
 cpSync(join(root, 'desktop', 'menu.mjs'), join(stage, 'menu.mjs')); // menu model and window actions, imported by main.mjs
 cpSync(join(root, 'desktop', 'webpage.mjs'), join(stage, 'webpage.mjs')); // Web Page node helpers, imported by main.mjs
+cpSync(join(root, 'desktop', 'command.mjs'), join(stage, 'command.mjs')); // the `rsmps` command's launcher file, imported by main.mjs
 cpSync(join(root, 'desktop', 'draw.mjs'), join(stage, 'draw.mjs')); // hidden drawing windows for AI assistants, imported by main.mjs
 cpSync(join(root, 'desktop', 'smoke-assistant.mjs'), join(stage, 'smoke-assistant.mjs')); // --smoke-assistant
 cpSync(join(root, 'desktop', 'build', 'phone-server.mjs'), join(stage, 'phone-server.mjs'));
@@ -54,8 +55,9 @@ writeFileSync(
   ),
 );
 
-// THIRD_PARTY_LICENSES.txt: production dependencies that end up in the web bundle (sharp and ffmpeg are Node-only).
-const NODE_ONLY = new Set(['sharp', '@ffmpeg-installer/ffmpeg']);
+// THIRD_PARTY_LICENSES.txt: production dependencies that end up in the web bundle, and what the `rsmps` command (stage-cli.mjs) ships
+// beside it: webgpu and sharp (ffmpeg is never shipped).
+const NODE_ONLY = new Set(['@ffmpeg-installer/ffmpeg']);
 const seen = new Map();
 function locate(name, from) {
   for (let dir = from; ; dir = dirname(dir)) {
@@ -73,7 +75,7 @@ function visit(name, from) {
   seen.set(real, { dir, p });
   for (const dep of Object.keys(p.dependencies ?? {})) visit(dep, dir);
 }
-for (const dep of [...Object.keys(pkg.dependencies ?? {}), 'ws', 'selfsigned', 'electron-updater']) if (!NODE_ONLY.has(dep)) visit(dep, root); // ws + selfsigned are bundled into phone-server.mjs, electron-updater into updater.mjs
+for (const dep of [...Object.keys(pkg.dependencies ?? {}), 'ws', 'selfsigned', 'electron-updater', 'webgpu']) if (!NODE_ONLY.has(dep)) visit(dep, root); // ws + selfsigned are bundled into phone-server.mjs, electron-updater into updater.mjs
 
 const parts = [
   `RSMPS ${pkg.version}: third-party software notices`,
@@ -84,6 +86,13 @@ const parts = [
   'COLMAP (BSD-3-Clause) and Brush (Apache-2.0) are NOT distributed with RSMPS either. The optional add-ons for Splat from Video are downloaded by the user on request from their GitHub releases; their licences are shown before the download.',
   '',
 ];
+parts.push(
+  'The `rsmps` command (resources/cli) also contains: Node.js (licence in resources/cli/LICENSE.node.txt); Dawn and Tint inside the webgpu',
+  'package (BSD-3-Clause, the licence printed for webgpu below); sharp (Apache-2.0) with libvips and the libraries it is built with',
+  '(libvips, glib, pango, librsvg, libheif, libexif, fribidi: LGPL-3.0; cairo: MPL-1.1; the others: MIT, BSD, zlib, libpng and similar).',
+  'The list and their licences: https://github.com/lovell/sharp-libvips. They are separate library files and may be replaced.',
+  '',
+);
 const list = [...seen.values()].sort((a, b) => a.p.name.localeCompare(b.p.name));
 for (const { dir, p } of list) {
   const lic = typeof p.license === 'string' ? p.license : (p.license?.type ?? JSON.stringify(p.licenses ?? 'UNKNOWN'));
