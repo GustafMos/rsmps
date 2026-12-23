@@ -200,6 +200,10 @@ export function material(b: Build, look: Look | undefined, at: string, base?: Lo
       if (typeof rest[k] === 'string') maps.push([k, rest[k] as string]);
       delete rest[k];
     }
+    if (typeof rest.material === 'string') {
+      b.errors.push(`${at}.look.material: a look is named with "base", as in {"base": ${JSON.stringify(rest.material)}}`);
+      return null;
+    }
     if (rest.material && typeof rest.material === 'object') Object.assign(rest, rest.material as object);
     delete rest.material;
     wanted = rest;
