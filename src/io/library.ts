@@ -29,6 +29,7 @@ import { HapPresenter, HapReader, type HapFramePlace } from './hap-video';
 import { pcmLayoutOf, readIsoPcm } from './iso-pcm';
 import { encodeWav } from './wav';
 import { idbAll, idbDelete, idbGet, idbPut } from './db';
+import { MediaSaving, tabStorage } from './media-saving';
 import type { PathRouter } from './picture-tap';
 import type { SignalRouter } from './signals';
 import { uploadExternal } from './upload';
@@ -112,6 +113,8 @@ const FRAME_BUDGET_BYTES = 512 * 1024 * 1024;
 /** Forward distance (s) over which the decoder keeps decoding instead of re-seeking. */
 const SEEK_AHEAD_SECONDS = 1;
 const THUMB_SIDE = 160;
+/** Files looked at side by side while importing: enough that a small file does not wait for a big one, few enough for memory. */
+const PROBES_AT_ONCE = 4;
 /** Placeholder thumbnail of a 3D model: a plain cube outline. */
 const MODEL_ICON = `data:image/svg+xml;utf8,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#1e293b"/><g fill="none" stroke="#94a3b8" stroke-width="2.5" stroke-linejoin="round"><path d="M32 10 52 21v22L32 54 12 43V21z"/><path d="M12 21 32 32 52 21M32 32v22"/></g></svg>',
@@ -132,6 +135,33 @@ function forceVideoElement(): boolean {
   }
 }
 
+/** A reader that was asked for nothing this long (ms) is free to prepare the next clip on. */
+const READER_IDLE_MS = 1000;
+/** A reader made ready for a cut stands there this much longer (ms): the player asks up to 2 s ahead (`PREPARE_AHEAD`). */
+const READER_HOLD_MS = 2000;
+/** At most this many second readers are kept, and one unused this long (ms) is closed. */
+const MAX_SPARES = 2;
+const SPARE_KEEP_MS = 10_000;
+
+/** True when a reader last asked for `asked` can go on to `t` without seeking. */
+const continues = (asked: number | null, t: number): boolean => asked !== null && t >= asked - 1e-3 && t - asked <= SEEK_AHEAD_SECONDS;
+
+/**
+ * Of an asset's one or two readers (the main one first), the one that can go on to `t` without a seek: the nearest behind `t`, else the
+ * main one. `asked` = what each was last asked for.
+ */
+export function pickReader(asked: readonly (number | null)[], t: number): number {
+  let best = 0;
+  let from = -Infinity;
+  asked.forEach((a, i) => {
+    if (continues(a, t) && a! > from) {
+      best = i;
+      from = a!;
+    }
+  });
+  return best;
+}
+
 /* ---------------------------------------------------------------------------------------------- */
 /* Video reader: one decoder cursor per asset                                                      */
 /* ---------------------------------------------------------------------------------------------- */
@@ -150,6 +180,9 @@ class VideoReader {
   private exhausted = false;
   private chain: Promise<unknown> = Promise.resolve();
   private scratch: OffscreenCanvas | null = null;
+  /** Clip time last asked of this reader and when (see `pickReader`, `prepareFrame`). Set as the request is queued. */
+  asked: number | null = null;
+  askedAt = -Infinity;
   /** Frames delivered so far: a decode failure before the first one means "use the browser's player instead". */
   served = 0;
 
@@ -316,6 +349,9 @@ export class Library implements MediaLibrary {
   private listeners = new Set<() => void>();
   private frames: TimedFrameStore<Frame>;
   private readers = new Map<string, VideoReader>();
+  /** A second reader for a file that is on screen at one time while another time of it is wanted (see `prepareFrame`). */
+  private spares = new Map<string, VideoReader>();
+  private spareSweeper: ReturnType<typeof setInterval> | null = null;
   /** Videos served through an HTMLVideoElement because WebCodecs cannot decode them. */
   private elementAssets = new Set<string>();
   private pools = new Map<string, ElementPool>();
@@ -325,6 +361,12 @@ export class Library implements MediaLibrary {
   /** Clips found to be HAP only when the video decoder refused them (imported before the app could read HAP). */
   private hapFound = new Set<string>();
   private hapPresenter: HapPresenter | null = null;
+  /** Writes to storage that are not finished yet (see media-saving.ts). */
+  readonly saving = new MediaSaving(tabStorage());
+  /** Set by the UI: a file could not be written to storage. */
+  onNotSaved: ((name: string, err: unknown) => void) | null = null;
+  /** The last `added` stamp given out: stored order is file order, also within one millisecond. */
+  private lastAdded = 0;
   private forceElement = forceVideoElement();
   private poolSweeper: ReturnType<typeof setInterval> | null = null;
   /** True while an export runs: video frames must be frame-exact (seek path only, never real-time playback). */
@@ -424,23 +466,52 @@ export class Library implements MediaLibrary {
     return made;
   }
 
+  private stamp(): number {
+    return (this.lastAdded = Math.max(Date.now(), this.lastAdded + 1));
+  }
+
+  /** The one way an asset is written to storage: guarded until the write is over, and a failure is reported. Never rejects. */
+  private persist(record: AssetRecord, name: string, opts: { begun?: boolean; hidden?: boolean } = {}): Promise<void> {
+    if (!opts.begun) this.saving.begin([{ id: record.id, name, silent: opts.hidden }]);
+    return idbPut('assets', record.id, record)
+      .catch((err) => {
+        console.warn(`"${name}" could not be saved for the next session: ${errorMessage(err)}`);
+        this.onNotSaved?.(name, err);
+      })
+      .finally(() => this.saving.done(record.id));
+  }
+
   async add(files: File[]): Promise<AssetInfo[]> {
-    const added: AssetInfo[] = [];
-    const failures: string[] = [];
-    for (const file of files) {
-      try {
-        const info = await this.probe(file);
-        this.infos.set(info.id, info);
-        this.blobs.set(info.id, file);
-        added.push(info);
-        const record: AssetRecord = { id: info.id, added: Date.now(), info, blob: file };
-        idbPut('assets', info.id, record).catch((err) =>
-          console.warn(`"${file.name}" could not be saved for the next session: ${errorMessage(err)}`),
-        );
-      } catch (err) {
-        failures.push(`${file.name}: ${errorMessage(err)}`);
+    const ids = files.map(() => uniqueId('a'));
+    const stamps = files.map(() => this.stamp());
+    // written down before the first await: a reload from here on is named on the next start
+    this.saving.begin(files.map((f, i) => ({ id: ids[i], name: f.name })));
+    const infos: (AssetInfo | undefined)[] = [];
+    const errors: (string | undefined)[] = [];
+    let next = 0;
+    const work = async () => {
+      while (next < files.length) {
+        const i = next++;
+        const file = files[i];
+        try {
+          const info = await this.probe(file, ids[i]);
+          infos[i] = info;
+          void this.persist({ id: info.id, added: stamps[i], info, blob: file }, file.name, { begun: true });
+        } catch (err) {
+          this.saving.done(ids[i]);
+          errors[i] = `${file.name}: ${errorMessage(err)}`;
+        }
       }
-    }
+    };
+    await Promise.all(Array.from({ length: Math.min(PROBES_AT_ONCE, files.length) }, work));
+    const added: AssetInfo[] = [];
+    infos.forEach((info, i) => {
+      if (!info) return;
+      this.infos.set(info.id, info);
+      this.blobs.set(info.id, files[i]);
+      added.push(info);
+    });
+    const failures = errors.filter(Boolean);
     if (added.length) this.notify();
     if (failures.length) {
       if (!added.length) throw new Error(failures.join('\n'));
@@ -452,6 +523,18 @@ export class Library implements MediaLibrary {
   async addSequence(name: string, frames: Blob[] | ImageBitmap[], fps: number): Promise<AssetInfo> {
     if (frames.length === 0) throw new Error('An image sequence needs at least one frame.');
     const rate = Number.isFinite(fps) && fps > 0 ? fps : 12;
+    const id = uniqueId('a');
+    // listed before the stills are encoded: a reload during that is a loss too
+    this.saving.begin([{ id, name }]);
+    try {
+      return await this.makeSequence(id, name, frames, rate);
+    } catch (err) {
+      this.saving.done(id);
+      throw err;
+    }
+  }
+
+  private async makeSequence(id: string, name: string, frames: Blob[] | ImageBitmap[], rate: number): Promise<AssetInfo> {
     const blobs: Blob[] = [];
     for (const f of frames as (Blob | ImageBitmap)[]) {
       if (f instanceof Blob) blobs.push(f);
@@ -471,12 +554,11 @@ export class Library implements MediaLibrary {
     } catch {
       throw new Error('The first frame of the sequence could not be decoded.');
     }
-    const info: AssetInfo = { id: uniqueId('a'), name, kind: 'video', width, height, duration: blobs.length / rate, fps: rate, hasAudio: false };
+    const info: AssetInfo = { id, name, kind: 'video', width, height, duration: blobs.length / rate, fps: rate, hasAudio: false };
     this.infos.set(info.id, info);
     this.sequences.set(info.id, blobs);
     this.blobs.set(info.id, blobs[0]);
-    const record: AssetRecord = { id: info.id, added: Date.now(), info, blob: blobs[0], frames: blobs };
-    idbPut('assets', info.id, record).catch((err) => console.warn(`"${name}" could not be saved for the next session: ${errorMessage(err)}`));
+    void this.persist({ id: info.id, added: this.stamp(), info, blob: blobs[0], frames: blobs }, name, { begun: true });
     this.notify();
     return info;
   }
@@ -496,14 +578,12 @@ export class Library implements MediaLibrary {
     if (existing) {
       // Same id, new frames: drop everything decoded for the old ones so the engine and player re-render.
       this.frames.dropGroups(`${id}|`);
-      this.readers.get(id)?.dispose();
-      this.readers.delete(id);
+      this.dropReaders(id);
     }
     this.infos.set(id, info);
     this.sequences.set(id, frames);
     this.blobs.set(id, frames[0]);
-    const record: AssetRecord = { id, added: Date.now(), info, blob: frames[0], frames };
-    idbPut('assets', id, record).catch((err) => console.warn(`"${name}" could not be saved for the next session: ${errorMessage(err)}`));
+    void this.persist({ id, added: this.stamp(), info, blob: frames[0], frames }, name, { hidden: true });
     // A NEW sequence cannot be in any cached result yet: only replacing frames under the same id must flush the engine (a finished
     // process then invalidates its own node and downstream through its cache key, not the whole cache).
     if (existing) this.onInvalidate?.();
@@ -522,8 +602,7 @@ export class Library implements MediaLibrary {
     // Serve it to the audio engine right away, without decoding the WAV again.
     this.audio.set(info.id, Promise.resolve({ sampleRate: pcm.sampleRate, channels }));
     this.audioBytes.set(info.id, channels.reduce((s, c) => s + c.byteLength, 0));
-    const record: AssetRecord = { id: info.id, added: Date.now(), info, blob };
-    idbPut('assets', info.id, record).catch((err) => console.warn(`"${name}" could not be saved for the next session: ${errorMessage(err)}`));
+    void this.persist({ id: info.id, added: this.stamp(), info, blob }, name);
     this.notify();
     return info;
   }
@@ -534,8 +613,7 @@ export class Library implements MediaLibrary {
     if (!info) throw new Error('The texture could not be saved.');
     const tagged = { ...info, name, shelf: 'textures' } as AssetInfo & { shelf: string };
     this.infos.set(info.id, tagged);
-    const record: AssetRecord = { id: info.id, added: Date.now(), info: tagged, blob: file };
-    await idbPut('assets', info.id, record).catch((err) => console.warn(`The texture could not be saved for the next session: ${errorMessage(err)}`));
+    await this.persist({ id: info.id, added: this.stamp(), info: tagged, blob: file }, name);
     this.notify();
     return tagged;
   }
@@ -550,11 +628,14 @@ export class Library implements MediaLibrary {
     if (!info || !clean || clean === info.name) return;
     const next = { ...info, name: clean };
     this.infos.set(assetId, next);
+    this.saving.begin([{ id: assetId, name: clean, silent: true }]);
     try {
       const rec = await idbGet<AssetRecord>('assets', assetId);
       if (rec) await idbPut('assets', assetId, { ...rec, info: next });
     } catch (err) {
       console.warn(`The new name of "${clean}" could not be saved for the next session: ${errorMessage(err)}`);
+    } finally {
+      this.saving.done(assetId);
     }
     this.notify();
   }
@@ -578,8 +659,7 @@ export class Library implements MediaLibrary {
     this.bytesSize.delete(id);
     this.infos.set(id, info);
     this.blobs.set(id, blob);
-    const record: AssetRecord = { id, added: Date.now(), info, blob };
-    idbPut('assets', id, record).catch((err) => console.warn(`"${name}" could not be saved for the next session: ${errorMessage(err)}`));
+    void this.persist({ id, added: this.stamp(), info, blob }, name, { hidden: true });
     // No engine flush: a process result's cache key carries its creation time, and the engine's parsed-JSON memo is keyed by it too.
     this.notify();
     return info;
@@ -647,11 +727,11 @@ export class Library implements MediaLibrary {
 
   async remove(assetId: string): Promise<void> {
     if (!this.infos.delete(assetId)) return;
+    this.saving.forget(assetId);
     this.blobs.delete(assetId);
     this.sequences.delete(assetId);
     this.frames.dropGroups(`${assetId}|`);
-    this.readers.get(assetId)?.dispose();
-    this.readers.delete(assetId);
+    this.dropReaders(assetId);
     this.dropHap(assetId);
     this.hapFound.delete(assetId);
     this.dropElements(assetId);
@@ -671,20 +751,19 @@ export class Library implements MediaLibrary {
     this.notify();
   }
 
-  private async probe(file: File): Promise<AssetInfo> {
+  private async probe(file: File, id: string): Promise<AssetInfo> {
     let kind = detectKind(file);
     if (!kind) {
       // Unknown name: a GLB is still recognised by its magic bytes.
       if (isGlbMagic(new Uint8Array(await file.slice(0, 4).arrayBuffer()))) kind = 'model';
       else throw new Error('Unsupported file type. Images, videos, audio, MIDI, 3D models (.glb, .gltf, .vrm, .obj), LUTs (.cube), subtitles (.srt, .vtt) and Gaussian splats (.ply, .splat) can be imported.');
     }
-    if (kind === 'lut' || kind === 'splat' || kind === 'subtitles') return { id: uniqueId('a'), name: file.name, kind, width: 0, height: 0, duration: 0, fps: 0, hasAudio: false };
+    if (kind === 'lut' || kind === 'splat' || kind === 'subtitles') return { id, name: file.name, kind, width: 0, height: 0, duration: 0, fps: 0, hasAudio: false };
     if (kind === 'model') {
       const verdict = sniffModel(extOf(file.name) || 'glb', new Uint8Array(await file.slice(0, 64).arrayBuffer()));
       if (!verdict.ok) throw new Error(verdict.reason);
-      return { id: uniqueId('a'), name: file.name, kind, width: 0, height: 0, duration: 0, fps: 0, hasAudio: false };
+      return { id, name: file.name, kind, width: 0, height: 0, duration: 0, fps: 0, hasAudio: false };
     }
-    const id = uniqueId('a');
     const base: AssetInfo = { id, name: file.name, kind, width: 0, height: 0, duration: 0, fps: 0, hasAudio: false };
     if (kind === 'midi') return base;
     if (kind === 'image') {
@@ -907,14 +986,37 @@ export class Library implements MediaLibrary {
       this.readers.set(info.id, reader);
     }
     if (this.elementAssets.has(info.id) || this.forceElement) return this.elementFrame(info, size, group, t);
-    const r = reader;
-    return r
-      .run(async () => {
-      // Another request queued ahead of us may already have decoded this frame.
+    const main = reader;
+    const spare = this.spares.get(info.id);
+    const r = spare && pickReader([main.asked, spare.asked], t) === 1 ? spare : main;
+    return this.decodeOn(r, info, size, group, t).catch(async (err) => {
+      // the second reader failing says nothing about the file: close it and use the main one
+      if (r !== main) {
+        this.dropSpare(info.id);
+        return this.decodeVideoFrame(info, size, group, t);
+      }
+      // WebCodecs could not decode this video (phone HEVC, 10-bit...) and never produced a frame: use the browser's player.
+      if (r.served > 0 || !this.infos.has(info.id)) throw err;
+      r.dispose();
+      if (this.readers.get(info.id) === r) this.readers.delete(info.id);
+      // ...unless it turns out to be a HAP clip imported before the app could read HAP (its stored label does not say so)
+      if (!this.elementAssets.has(info.id) && (await this.sniffHap(info))) return this.hapFrame(info, size, group, t);
+      this.elementAssets.add(info.id);
+      return this.elementFrame(info, size, group, t);
+    });
+  }
+
+  /** Decode the frame at `t` on one reader, upload it and put it in the frame store. */
+  private decodeOn(r: VideoReader, info: AssetInfo, size: { bucket: number; width: number; height: number }, group: string, t: number, position = false): Promise<Frame | null> {
+    r.asked = t;
+    r.askedAt = performance.now();
+    return r.run(async () => {
+      // Another request queued ahead of us may already have decoded this frame (`position`: the cursor has to get there all the same).
       const again = this.frames.find(group, t);
-      if (again) return again;
+      if (again && !position) return again;
       const got = await r.sampleAt(t);
       if (!got) return null;
+      if (again) return again;
       if (perf.enabled) {
         perf.decode.requests++;
         if (got.seeked) perf.decode.seeks++;
@@ -931,17 +1033,71 @@ export class Library implements MediaLibrary {
       const frame: Frame = { texture, width: size.width, height: size.height };
       if (this.infos.has(info.id)) this.frames.put(group, got.start, got.end, this.bytesOf(frame), frame);
       return frame;
-    })
-      .catch(async (err) => {
-        // WebCodecs could not decode this video (phone HEVC, 10-bit...) and never produced a frame: use the browser's player.
-        if (r.served > 0 || !this.infos.has(info.id)) throw err;
-        r.dispose();
-        if (this.readers.get(info.id) === r) this.readers.delete(info.id);
-        // ...unless it turns out to be a HAP clip imported before the app could read HAP (its stored label does not say so)
-        if (!this.elementAssets.has(info.id) && (await this.sniffHap(info))) return this.hapFrame(info, size, group, t);
-        this.elementAssets.add(info.id);
-        return this.elementFrame(info, size, group, t);
-      });
+    });
+  }
+
+  /**
+   * Have the frame of a clip that is about to start decoded, and a decoder standing there, so the cut does not wait for a file to be
+   * opened and sought into. Only for files the video decoder reads. Never fails into the caller and never changes how a file is read.
+   */
+  async prepareFrame(assetId: string, seconds: number, maxSide: number): Promise<void> {
+    const info = this.infos.get(assetId);
+    const blob = this.blobs.get(assetId);
+    if (!info || !blob || info.kind !== 'video' || !info.width || !info.height) return;
+    if (this.exact || this.sequences.has(assetId) || this.isHap(info) || this.elementAssets.has(assetId) || this.forceElement) return;
+    const size = sizeBucket(info.width, info.height, maxSide, this.gpu.device.limits.maxTextureDimension2D);
+    const group = `${assetId}|${size.bucket}`;
+    const t = Math.max(0, seconds);
+    const main = this.readers.get(assetId);
+    const spare = this.spares.get(assetId);
+    if (this.frames.find(group, t) && (continues(main?.asked ?? null, t) || continues(spare?.asked ?? null, t))) return;
+    const idle = (r: VideoReader) => performance.now() - r.askedAt >= READER_IDLE_MS;
+    let r: VideoReader;
+    if (!main) {
+      r = new VideoReader(blob, info.fps || 24);
+      this.readers.set(assetId, r);
+    } else if (idle(main)) r = main;
+    else if (spare) {
+      if (!idle(spare)) return;
+      r = spare;
+    } else {
+      if (this.spares.size >= MAX_SPARES) {
+        const oldest = [...this.spares].filter(([, s]) => idle(s)).sort((a, b) => a[1].askedAt - b[1].askedAt)[0];
+        if (!oldest) return;
+        this.dropSpare(oldest[0]);
+      }
+      r = new VideoReader(blob, info.fps || 24);
+      this.spares.set(assetId, r);
+      this.spareSweeper ??= setInterval(() => this.sweepSpares(), SPARE_KEEP_MS / 4);
+    }
+    try {
+      const done = this.decodeOn(r, info, size, group, t, true);
+      r.askedAt += READER_HOLD_MS; // it stands there until the cut: not free for another time straight away
+      await done;
+    } catch {
+      // the picture asks again at the cut and handles it then
+      if (this.spares.get(assetId) === r) this.dropSpare(assetId);
+    }
+  }
+
+  private dropSpare(assetId: string): void {
+    this.spares.get(assetId)?.dispose();
+    this.spares.delete(assetId);
+    if (!this.spares.size && this.spareSweeper) {
+      clearInterval(this.spareSweeper);
+      this.spareSweeper = null;
+    }
+  }
+
+  private sweepSpares(): void {
+    for (const [id, r] of [...this.spares]) if (performance.now() - r.askedAt >= SPARE_KEEP_MS) this.dropSpare(id);
+  }
+
+  /** Close the decoders of one asset. */
+  private dropReaders(assetId: string): void {
+    this.readers.get(assetId)?.dispose();
+    this.readers.delete(assetId);
+    this.dropSpare(assetId);
   }
 
   /* ------------------------------ HAP: frames that are already textures ------------------------- */
@@ -1350,8 +1506,7 @@ export class Library implements MediaLibrary {
     for (const id of this.infos.keys()) {
       if (keep.has(id)) continue;
       this.frames.dropGroups(`${id}|`);
-      this.readers.get(id)?.dispose();
-      this.readers.delete(id);
+      this.dropReaders(id);
       this.dropHap(id);
       this.dropElements(id);
       this.bytes.delete(id);
@@ -1487,6 +1642,7 @@ export class Library implements MediaLibrary {
   dispose(): void {
     for (const r of this.readers.values()) r.dispose();
     this.readers.clear();
+    for (const id of [...this.spares.keys()]) this.dropSpare(id);
     for (const id of [...this.hapReaders.keys()]) this.dropHap(id);
     this.hapPresenter?.dispose();
     this.hapPresenter = null;

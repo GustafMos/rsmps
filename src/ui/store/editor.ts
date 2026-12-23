@@ -224,6 +224,8 @@ export interface Toast {
   actions?: { label: string; run: () => void }[];
   /** How many times the same message arrived while it was still on screen (shown as ×N). */
   count?: number;
+  /** Stays until the user closes it. */
+  sticky?: boolean;
 }
 
 export interface UiPrefs {
@@ -4852,13 +4854,15 @@ export class Editor {
   openDialog(d: DialogId): void {
     this.patch({ dialog: d, addMenu: null, contextMenu: null });
   }
-  toast(text: string, kind: Toast['kind'] = 'info', actions?: Toast['actions']): void {
+  toast(text: string, kind: Toast['kind'] = 'info', actions?: Toast['actions'], sticky?: boolean): void {
     const id = ++this.toastId;
     // the same message never stacks: it replaces the one on screen with a ×N counter (and a fresh timer)
     const dup = actions ? undefined : this.state.toasts.find((t) => t.text === text && t.kind === kind && !t.actions);
     const rest = this.state.toasts.filter((t) => t !== dup);
-    this.patch({ toasts: [...rest.slice(-3), { id, kind, text, actions, count: dup ? (dup.count ?? 1) + 1 : undefined }] });
-    setTimeout(() => this.dismissToast(id), actions ? 20000 : kind === 'error' ? 7000 : 3000);
+    // a sticky one is never pushed out by later messages
+    const held = rest.filter((t) => t.sticky);
+    this.patch({ toasts: [...held, ...rest.filter((t) => !t.sticky).slice(-3), { id, kind, text, actions, sticky, count: dup ? (dup.count ?? 1) + 1 : undefined }] });
+    if (!sticky) setTimeout(() => this.dismissToast(id), actions ? 20000 : kind === 'error' ? 7000 : 3000);
   }
   dismissToast(id: number): void {
     this.patch({ toasts: this.state.toasts.filter((t) => t.id !== id) });

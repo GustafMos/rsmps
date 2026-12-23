@@ -20,6 +20,8 @@ import type { Player, PlayerState } from './api';
 import type { AudioBridge } from './audio-bridge';
 import type { PcmAudio } from '../engine/audio/api';
 import { clockOf } from '../engine/lib/clock';
+import { mediaMaxSide } from '../engine/lib/media-time';
+import { upcomingMedia, type UpcomingMedia } from '../engine/lib/upcoming-media';
 import { ProxyController, frameAtTime } from './clock';
 import { PerfAggregator, perf, resetPerf, setPerfEnabled, type PerfSnapshot } from './perf';
 import { lowerProxyCap } from './proxy-cap';
@@ -112,6 +114,8 @@ interface Job {
 
 type Shown = { texture: GPUTexture; width: number; height: number };
 
+/** A clip's first frame is asked for this long (seconds) before the clip shows. */
+const PREPARE_AHEAD = 2;
 /** RAM for packed frames until the governor sets the real budget. */
 const CACHE_BYTES = 256 * 1024 * 1024;
 /** Out-of-memory errors tolerated per frame before the error is shown. */
@@ -199,6 +203,10 @@ export class PlayerImpl implements Player {
   private clockStartFrame = 0;
   private lastCycle = 0;
   private raf = 0;
+  /** Clip starts coming up (see `prepareUpcoming`), the pass each was last asked for in, and the frame last looked at. */
+  private upcoming: { graph: GraphDoc; key: string; list: UpcomingMedia[] } | null = null;
+  private preparedPass = new Map<number, number>();
+  private preparedFrame = -1;
 
   private running = false;
   /** performance.now() when the evaluation in flight began; null while nothing is being rendered. */
@@ -1622,13 +1630,62 @@ export class PlayerImpl implements Player {
     this.clockStartMs = performance.now();
     this.clockStartFrame = this.frame;
     this.lastCycle = 0;
+    this.preparedPass.clear();
+    this.preparedFrame = -1;
   }
 
-  private syncTransport(): void {
+  /**
+   * While playing, have the first frame of every clip that starts within the next two seconds decoded before the picture gets there (opening
+   * a file and seeking into it takes long enough to be seen at the cut). Asked once per pass, outside the gate: the picture never waits.
+   */
+  private prepareUpcoming(frame: number, cycle: number): void {
+    const view = this.view;
+    const { library, router } = this.deps;
+    if (frame === this.preparedFrame || !view || router.exporting || !library.prepareFrame) return;
+    this.preparedFrame = frame;
+    const graph = this.graphOf(view);
+    const ids = [view.node, view.activeOutput, ...this.feedsOn().map((f) => this.feedNodeId(f, view))].filter((id): id is string => !!id);
+    const key = `${ids.join('|')}/${view.item}/${library.version}`;
+    if (this.upcoming?.graph !== graph || this.upcoming.key !== key) {
+      const list = upcomingMedia(graph, ids, view.item, (id) => {
+        const info = library.assetInfo(id);
+        return info?.kind === 'video' ? { duration: info.duration, fps: info.fps } : null;
+      });
+      this.upcoming = { graph, key, list };
+      this.preparedPass.clear();
+    }
+    const list = this.upcoming.list;
+    if (!list.length) return;
+    const { fps, loop } = view.graph.project;
+    const now = frame / fps;
+    const length = this.totalFrames / fps;
+    const loops = loop && !this.runsOn();
+    for (let i = 0; i < list.length; i++) {
+      const m = list[i];
+      let wait = m.at - now;
+      let pass = cycle;
+      if (wait <= 0 && loops) {
+        wait += length; // it comes round again after the wrap
+        pass++;
+      }
+      if (!(wait > 0) || wait > PREPARE_AHEAD || (loops && m.at >= length) || this.preparedPass.get(i) === pass) continue;
+      this.preparedPass.set(i, pass);
+      const info = library.assetInfo(m.asset);
+      if (!info) continue;
+      const spec = this.frameSpecFor(view);
+      const proxy = spec.pixelSize ? 1 / spec.pixelSize : this.currentProxy();
+      library.prepareFrame(m.asset, m.seconds, mediaMaxSide(info, m.fullRes, proxy, spec.canvas ?? view.graph.project))?.catch(() => undefined);
+    }
+  }
+
+  private syncTransport(sync = false): void {
     const p = this.view?.graph.project;
     if (!p) return;
+    let seconds = this.frame / p.fps;
+    // at a wrap the exact clock time, not rounded to a frame
+    if (sync) seconds = ((this.clockStartFrame / p.fps + Math.max(0, performance.now() - this.clockStartMs) / 1000) % (this.totalFrames / p.fps)) % p.duration;
     // running on: the sound does not wrap at the project length either
-    this.deps.audio.setTransport({ playing: this.playing, seconds: this.frame / p.fps, duration: this.runsOn() ? 1e7 : p.duration, loopSeconds: this.runsOn() ? 1e7 : clockOf(p).loopSeconds, loop: this.runsOn() ? false : p.loop, item: this.view?.item ?? 0 });
+    this.deps.audio.setTransport({ playing: this.playing, seconds, ...(sync ? { sync } : {}), duration: this.runsOn() ? 1e7 : p.duration, loopSeconds: this.runsOn() ? 1e7 : clockOf(p).loopSeconds, loop: this.runsOn() ? false : p.loop, item: this.view?.item ?? 0 });
   }
 
   private tick = (now: number): void => {
@@ -1643,7 +1700,7 @@ export class PlayerImpl implements Player {
         this.lastCycle = r.cycle;
         this.frame = r.frame;
         this.signalEvent('wrap');
-        this.syncTransport(); // loop wrap: re-align audio to the start
+        this.syncTransport(true); // loop wrap: the audio wrapped by itself, only a real drift is corrected
         this.kick();
         this.markChanged();
       }
@@ -1669,6 +1726,7 @@ export class PlayerImpl implements Player {
         this.kick();
         this.markChanged();
       }
+      this.prepareUpcoming(r.frame, r.cycle);
     }
     this.raf = requestAnimationFrame(this.tick);
   };

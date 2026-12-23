@@ -265,7 +265,8 @@ export function MediaEditor({ nodeId, onClose, sheet = false }: { nodeId: string
 
   const thr = 8 / pps;
 
-  const dragClip = (e: React.PointerEvent, clip: EditClip, part: 'move' | 'l' | 'r') => {
+  /** `now`: the move that already happened when the drag was recognised (a drag that began on the "+" of a cut). */
+  const dragClip = (e: React.PointerEvent, clip: EditClip, part: 'move' | 'l' | 'r', now?: PointerEvent) => {
     e.preventDefault();
     e.stopPropagation();
     selectClip(clip.id);
@@ -276,22 +277,27 @@ export function MediaEditor({ nodeId, onClose, sheet = false }: { nodeId: string
     const ids = new Set(groupOf(base, clip.id).map((c) => c.id));
     const targets = snapTargets(base, ids, playhead(), marks);
     const snap = (t: number, alt: boolean) => (alt ? t : snapTime(t, targets, thr));
-    dragWindow(
-      (ev) => {
-        const dt = (ev.clientX - x0) / pps;
-        if (part === 'move') {
-          const ns = clip.start + dt;
-          const a = snap(ns, ev.altKey);
-          const b = snap(ns + clip.duration, ev.altKey) - clip.duration;
-          const start = a !== ns ? a : b;
-          const lane = document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>('[data-lane]');
-          const track = lane && lane.dataset.kind === clip.kind ? Number(lane.dataset.track) : undefined;
-          write(moveClip(base, clip.id, start, track));
-        } else if (part === 'l') write(trimStart(base, clip.id, snap(clip.start + dt, ev.altKey)));
-        else write(trimEnd(base, clip.id, snap(clipEnd(clip) + dt, ev.altKey)));
-      },
-      () => ed.endHold(),
-    );
+    const move = (ev: PointerEvent) => {
+      const dt = (ev.clientX - x0) / pps;
+      if (part === 'move') {
+        const ns = clip.start + dt;
+        const a = snap(ns, ev.altKey);
+        const b = snap(ns + clip.duration, ev.altKey) - clip.duration;
+        const start = a !== ns ? a : b;
+        const lane = document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>('[data-lane]');
+        const track = lane && lane.dataset.kind === clip.kind ? Number(lane.dataset.track) : undefined;
+        write(moveClip(base, clip.id, start, track));
+      } else if (part === 'l') write(trimStart(base, clip.id, snap(clip.start + dt, ev.altKey)));
+      else write(trimEnd(base, clip.id, snap(clipEnd(clip) + dt, ev.altKey)));
+    };
+    dragWindow(move, () => ed.endHold());
+    if (now) move(now);
+  };
+
+  /** A drag that began on the "+" of a cut trims the clip on that side of it. */
+  const trimAtCut = (e: React.PointerEvent, incoming: EditClip, side: 'l' | 'r', now: PointerEvent) => {
+    const clip = side === 'l' ? incoming : editRef.current.clips.find((c) => c.id !== incoming.id && c.kind === incoming.kind && c.track === incoming.track && Math.abs(clipEnd(c) - incoming.start) < 1e-3);
+    if (clip) dragClip(e, clip, side, now);
   };
 
   const dragFade = (e: React.PointerEvent, clip: EditClip, part: 'fadeIn' | 'fadeOut' | 'loop') => {
@@ -422,7 +428,7 @@ export function MediaEditor({ nodeId, onClose, sheet = false }: { nodeId: string
                   </div>
                 ))}
                 {l.kind === 'video' && edit.clips.filter((c) => c.kind === 'video' && c.track === l.track && canAddTransition(edit, c.id)).map((c) => (
-                  <CutHandle key={`cut-${c.id}`} clip={c} pps={pps} onOpen={openCutMenu} />
+                  <CutHandle key={`cut-${c.id}`} clip={c} pps={pps} onOpen={openCutMenu} onTrim={trimAtCut} />
                 ))}
                 {l.kind === 'video' && (edit.transitions ?? []).map((tr) => {
                   const inc = edit.clips.find((c) => c.id === tr.at && c.kind === 'video' && c.track === l.track);
@@ -487,7 +493,7 @@ export function MediaEditor({ nodeId, onClose, sheet = false }: { nodeId: string
           onRemove={() => { ed.removeTransition(nodeId, selTr.id); setTrSel(null); ed.toast('Removed the transition from this cut. Its frame stays on the graph.', 'info'); }}
         />
       ) : (
-        <div className="rs-tl__foot rs-insp__hint">Higher video tracks are in front · clips overlapping on one track cross-dissolve · + on a cut adds a transition · drag to move, edges trim, S splits at the playhead, Del removes · Alt = no snapping · dashed line = end of the edit</div>
+        <div className="rs-tl__foot rs-insp__hint">Higher video tracks are in front · clips overlapping on one track cross-dissolve · + on a cut adds a transition (drag it to trim) · drag to move, edges trim, S splits at the playhead, Del removes · Alt = no snapping · dashed line = end of the edit</div>
       ))}
     </div>
   );

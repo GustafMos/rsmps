@@ -43,7 +43,12 @@ export interface TransportUpdate {
   loopSeconds?: number;
   loop?: boolean;
   bpm?: number;
+  /** `seconds` is where the host's clock is now: correct only a real drift (see `setTransport`). */
+  sync?: boolean;
 }
+
+/** A drift up to this much (seconds) after a loop wrap is left alone: a jump is heard, this is not. */
+const SYNC_DRIFT = 0.03;
 
 interface Source {
   node: PlanNode;
@@ -169,6 +174,9 @@ export class AudioGraphRunner {
   private deviceMidiBlock: MidiEvent[] = [];
   private fadeLeft = 0;
   private fadeTotal: number;
+  /** A drift correction waiting (samples), and how far the output is faded down for it (0 = full level, `fadeTotal` = silent). */
+  private jump = 0;
+  private duck = 0;
   private faults = 0;
   private micSlots = new Map<string, number>();
   private recNode: string | null = null;
@@ -212,6 +220,9 @@ export class AudioGraphRunner {
     a.duration = b.duration;
     a.loopSeconds = b.loopSeconds;
     a.item = b.item;
+    // the same fade and jump in the same blocks
+    this.jump = o.jump;
+    this.duck = o.duck;
   }
 
   /** Number of kernels currently running (upstream of an output). */
@@ -240,6 +251,15 @@ export class AudioGraphRunner {
 
   setTransport(t: TransportUpdate): void {
     const tm = this.time;
+    if (t.sync && t.seconds !== undefined && this.keepsTime(t)) {
+      // the clock already wrapped on its exact sample: only correct a real drift, measured the shortest way round the loop
+      const total = Math.round(tm.duration * this.sampleRate);
+      let drift = (((Math.round(t.seconds * this.sampleRate) - tm.sample) % total) + total) % total;
+      if (drift > total / 2) drift -= total;
+      this.jump = Math.abs(drift) > SYNC_DRIFT * this.sampleRate ? drift : 0;
+      return;
+    }
+    if (t.seconds !== undefined || t.playing === false) this.jump = 0;
     if (t.playing !== undefined) tm.playing = t.playing;
     if (t.duration !== undefined) {
       tm.duration = t.duration;
@@ -252,6 +272,15 @@ export class AudioGraphRunner {
       tm.sample = Math.max(0, Math.round(t.seconds * this.sampleRate));
       tm.seconds = tm.sample / this.sampleRate;
     }
+  }
+
+  /** True while looping and nothing but the position differs from what is running. */
+  private keepsTime(t: TransportUpdate): boolean {
+    const tm = this.time;
+    if (!tm.playing || !tm.loop || !(tm.duration > 0) || t.playing === false || t.loop === false) return false;
+    if (t.item !== undefined && t.item !== tm.item) return false;
+    if (t.duration !== undefined) return t.duration === tm.duration && (t.loopSeconds ?? t.duration) === tm.loopSeconds;
+    return t.loopSeconds === undefined || t.loopSeconds === tm.loopSeconds;
   }
 
   /**
@@ -545,6 +574,12 @@ export class AudioGraphRunner {
     if (frames > this.blockSize) throw new Error(`frames ${frames} exceeds block size ${this.blockSize}`);
     const tm = this.time;
     const mic: StereoBlock | null = micL ? [micL, micR ?? micL] : null;
+    // a drift correction jumps between two blocks, once the output is silent
+    if (this.jump && this.duck >= this.fadeTotal) {
+      const total = Math.round(tm.duration * this.sampleRate);
+      if (total > 0) tm.sample = (((tm.sample + this.jump) % total) + total) % total;
+      this.jump = 0;
+    }
 
     // With Loop Groups the block is cut where a loop (or the project) starts over, so the restart is on its exact sample.
     for (let off = 0; off < frames; ) {
@@ -555,10 +590,27 @@ export class AudioGraphRunner {
       off += n;
     }
     this.deviceMidi.length = 0;
+    if (this.jump || this.duck) this.fadeForJump(outL, outR, frames, recL, recR);
 
     if (tm.playing && tm.loop && tm.duration > 0) {
       const total = Math.round(tm.duration * this.sampleRate);
       if (tm.sample >= total) tm.sample -= total;
+    }
+  }
+
+  /** Fade down while a jump waits, back up after it. */
+  private fadeForJump(outL: Float32Array, outR: Float32Array, frames: number, recL?: Float32Array | null, recR?: Float32Array | null): void {
+    for (let i = 0; i < frames; i++) {
+      if (this.jump) {
+        if (this.duck < this.fadeTotal) this.duck++;
+      } else if (this.duck > 0) this.duck--;
+      const g = 1 - this.duck / this.fadeTotal;
+      outL[i] *= g;
+      outR[i] *= g;
+      if (recL && recR) {
+        recL[i] *= g;
+        recR[i] *= g;
+      }
     }
   }
 

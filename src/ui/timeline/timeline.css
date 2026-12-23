@@ -192,7 +192,7 @@
 
 /* Transitions on a cut of the Media Timeline editor: the "+" on the cut, the block, its grips, the hatched covered state.
    Both the "+" and the block keep to the upper part of the lane, so the two clips' trim edges stay reachable below them. */
-.rs-tl__cut { position: absolute; top: 2px; z-index: 4; width: 22px; height: 22px; margin-left: -11px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--bg-3); border: 1px solid var(--accent-hi); color: var(--text); cursor: pointer; touch-action: none; }
+.rs-tl__cut { position: absolute; top: 2px; z-index: 4; width: 18px; height: 18px; margin-left: -9px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--bg-3); border: 1px solid var(--accent-hi); color: var(--text); cursor: pointer; touch-action: none; }
 .rs-tl__cut:hover { background: var(--accent-lo); }
 /* the element is the hit area (at least a tap target wide); .rs-tl__trbody is the block as drawn */
 .rs-tl__tr { position: absolute; top: 2px; height: 55%; z-index: 3; cursor: pointer; touch-action: none; }
