@@ -12,7 +12,7 @@ import type { SceneInput } from './scene-request';
 const BUDGET = 290;
 const NEAR = 0.02;
 
-type Seen = { name: string; w: number; h: number; cut: string[] };
+type Seen = { name: string; w: number; h: number; cut: string[]; around?: boolean };
 
 /** The box's place in the picture (parts of it behind the camera are clipped off); null: none of it is in the picture. */
 function onScreen(lo: V3, hi: V3, view: { position: V3; target: V3; fov: number }, aspect: number): Omit<Seen, 'name'> | null {
@@ -53,7 +53,7 @@ export function inFrame(input: SceneInput, tops: Built[], stage: Stage, times: n
     const size = [0, 1, 2].map((i) => box.max[i] - box.min[i]);
     const wide = Math.max(size[0], size[2]);
     const ground = !!input.parts[t.name]?.terrain || (size[1] < wide * 0.1 && wide > longest * 0.5);
-    return [{ name: t.name, lo: toScene(stage.world, box.min as V3), hi: toScene(stage.world, box.max as V3), ground }];
+    return [{ name: t.name, land: !!input.parts[t.name]?.terrain, lo: toScene(stage.world, box.min as V3), hi: toScene(stage.world, box.max as V3), ground }];
   });
   const things = boxes.some((b) => !b.ground) ? boxes.filter((b) => !b.ground) : boxes;
   const shots = times.map((time) => {
@@ -63,16 +63,18 @@ export function inFrame(input: SceneInput, tops: Built[], stage: Stage, times: n
     for (const b of things) {
       const by = stage.moved(b.name, time);
       const got = onScreen(b.lo.map((v, i) => v + by[i]) as V3, b.hi.map((v, i) => v + by[i]) as V3, view, aspect);
-      if (got) seen.push({ name: b.name, ...got });
+      // its box reaching all over the picture says nothing about its size: land, or cliffs on both sides of the view
+      if (got) seen.push({ name: b.name, ...got, around: got.w >= 0.99 && (got.h >= 0.75 || b.land) });
       else out.push(b.name);
     }
-    seen.sort((x, y) => y.w * y.h - x.w * x.h);
+    // what surrounds the view comes after the things in it
+    seen.sort((x, y) => Number(!!x.around) - Number(!!y.around) || y.w * y.h - x.w * x.h);
     return { time, seen, out };
   });
   const each = Math.floor(BUDGET / Math.max(1, shots.length));
   return shots.map(({ time, seen, out }) => {
     const head = `In frame at ${Math.round(time * 100) / 100} s (% of width x height): `;
-    const items = seen.map((s) => `${s.name} ${Math.max(1, Math.round(s.w * 100))}x${Math.max(1, Math.round(s.h * 100))}${s.cut.length ? ` cut ${s.cut.join('+')}` : ''}`);
+    const items = seen.map((s) => s.around ? `${s.name} around` : `${s.name} ${Math.max(1, Math.round(s.w * 100))}x${Math.max(1, Math.round(s.h * 100))}${s.cut.length ? ` cut ${s.cut.join('+')}` : ''}`);
     const missing = out.length ? `; not in: ${out.slice(0, 3).join(', ')}${out.length > 3 ? ` +${out.length - 3}` : ''}` : '';
     let n = items.length;
     const line = () => head + (items.slice(0, n).join(', ') || 'nothing') + (n < items.length ? ` +${items.length - n} more` : '') + missing;

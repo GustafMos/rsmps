@@ -51,3 +51,10 @@ describe('make_scene: every error in one answer', () => {
     expect(all).toMatch(/Puddles/);
   });
 });
+
+describe('make_scene: what a picture shows', () => {
+  it('names a part that reaches all over the picture "around", after the things in it', async () => {
+    const r = await makeScene(ctx, { camera: { from: [0, 2, 10], to: [0, 2, 0] }, parts: { cliffs: { recipe: 'box 2 30 2 | at -20 0 0 | add (box 2 30 2 | at 20 0 0)' }, post: { recipe: 'box 1 2 1 | at 0 1 0' } } });
+    expect(r.ok && r.text).toMatch(/In frame.*: post \d+x\d+.*, cliffs around/);
+  });
+});
