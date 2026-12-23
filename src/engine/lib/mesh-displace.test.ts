@@ -346,26 +346,32 @@ it('takes the Steepest slope: 56 degrees is the old limit, more keeps steps cris
 });
 
 const worn = { budget: 200_000, tolerance: 1 / 250 };
+/** Enough for what does not depend on the budget, and quick. */
+const few = { budget: 60_000, tolerance: 1 / 250 };
 
 it('Worn edges: 0 changes nothing, and a sphere (no hard edge) stays as it was', () => {
   for (const mode of ['displace', 'both'] as const) {
-    expect(displaceMesh(primitiveMesh('cube')!, BRICKS, set({ mode, round: 0 }), view)).toEqual(displaceMesh(primitiveMesh('cube')!, BRICKS, set({ mode }), view));
-    expect(displaceMesh(primitiveMesh('sphere')!, BRICKS, set({ mode, round: 0.03 }), view)).toEqual(displaceMesh(primitiveMesh('sphere')!, BRICKS, set({ mode }), view));
+    expect(displaceMesh(primitiveMesh('cube')!, BRICKS, set({ mode, round: 0 }), few)).toEqual(displaceMesh(primitiveMesh('cube')!, BRICKS, set({ mode }), few));
+    expect(displaceMesh(primitiveMesh('sphere')!, BRICKS, set({ mode, round: 0.03 }), few)).toEqual(displaceMesh(primitiveMesh('sphere')!, BRICKS, set({ mode }), few));
   }
 });
 
-it('Worn edges: watertight, no face turned over, the same every time, within the budget', () => {
+it('Worn edges: watertight, no face turned over', () => {
   const cube = primitiveMesh('cube')!;
   // no face turned over, with a flat relief raised, level or sunk (one sunk as deep as the radius, or far deeper than a small
   // one, leaves a few hair-thin steps at the edges: under one face in 500)
   for (const round of [0.008, 0.03, 0.1]) {
     for (const h of [0, 0.03, -0.012, -0.03]) {
-      const m = displaceMesh(cube, height(() => h), set({ mode: 'both', round }), worn);
+      const m = displaceMesh(cube, height(() => h), set({ mode: 'both', round }), few);
       const thin = (round < 0.01 && h !== 0) || (round < 0.05 && h <= -round);
       expect(folded(m, cube), `${round} ${h}`).toBeLessThanOrEqual(thin ? 400 : 0);
       expect(edgeUses(m).every((n) => n === 2), `${round} ${h}`).toBe(true);
     }
   }
+});
+
+it('Worn edges on brick: watertight, the same every time, within the budget', () => {
+  const cube = primitiveMesh('cube')!;
   for (const mode of ['displace', 'both'] as const) {
     const s = set({ mode, place: 'wrap', round: 0.03 });
     const m = displaceMesh(cube, BRICKS, s, worn);
