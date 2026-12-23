@@ -8,9 +8,9 @@ import { RecorderController, formatRemaining, recordLabel, recorderSettings, rem
 
 describe('Recorder settings and button', () => {
   it('reads the node settings with defaults', () => {
-    expect(recorderSettings({}, false)).toEqual({ time: 'run', sound: true, download: true, maxSide: 1920, quality: 'smooth', auto: true, detail: 'high', keepRaw: true });
-    expect(recorderSettings({ time: 'loop', sound: false, download: false, size: '1280', keepRaw: false }, false)).toEqual({ time: 'loop', sound: false, download: false, maxSide: 1280, quality: 'smooth', auto: true, detail: 'high', keepRaw: false });
-    expect(recorderSettings({ time: 'x', size: '99999' }, false)).toEqual({ time: 'run', sound: true, download: true, maxSide: 1920, quality: 'smooth', auto: true, detail: 'high', keepRaw: true });
+    expect(recorderSettings({}, false)).toEqual({ time: 'run', sound: true, download: true, maxSide: 1920, quality: 'smooth', auto: true, detail: 'high', keepRaw: true, render: 'best', whenDone: 'render' });
+    expect(recorderSettings({ time: 'loop', sound: false, download: false, size: '1280', keepRaw: false, render: 'preview', whenDone: 'project' }, false)).toEqual({ time: 'loop', sound: false, download: false, maxSide: 1280, quality: 'smooth', auto: true, detail: 'high', keepRaw: false, render: 'preview', whenDone: 'project' });
+    expect(recorderSettings({ time: 'x', size: '99999' }, false)).toEqual({ time: 'run', sound: true, download: true, maxSide: 1920, quality: 'smooth', auto: true, detail: 'high', keepRaw: true, render: 'best', whenDone: 'render' });
   });
   it('"Automatic" quality is the smooth way on a phone or tablet and the instant way on a computer; a choice is kept anywhere', () => {
     expect(recorderSettings({ detail: 'best' }, false).detail).toBe('best');
@@ -100,7 +100,7 @@ function setup(opts: { silentScreen?: boolean; startsOnEnable?: boolean; enableF
   const ctl = new RecorderController(ed, io, env, rec as unknown as LiveRecorder);
   return { ctl, log, toasts, added, timers, rec, started: () => started };
 }
-const RUN: RecorderSettings = { time: 'run', sound: true, download: true, maxSide: 1920, quality: 'seen', auto: false, detail: 'high', keepRaw: true };
+const RUN: RecorderSettings = { time: 'run', sound: true, download: true, maxSide: 1920, quality: 'seen', auto: false, detail: 'high', keepRaw: true, render: 'best', whenDone: 'render' };
 const settle = () => new Promise((r) => setTimeout(r, 10));
 
 describe('Take picture', () => {
@@ -154,7 +154,7 @@ describe('recording a Recorder node', () => {
     expect(t.log.slice(5)).toEqual(['pause', 'runOn false', 'rec.stop', 'file Recorder take 2026-11-18 12.00.00.mp4', 'dispose']);
     expect(t.added.map((f) => f.name)).toEqual(['Recorder take 2026-11-18 12.00.00.mp4']);
     expect(t.toasts.at(-1)).toMatch(/Saved to your downloads and to Media.*0:03, with sound/);
-    expect(t.ctl.store.get()).toMatchObject({ phase: 'idle', nodeId: null, seconds: 0, lastName: 'Recorder take 2026-11-18 12.00.00.mp4', retry: false });
+    expect(t.ctl.store.get()).toMatchObject({ phase: 'idle', nodeId: null, seconds: 0, lastName: 'Recorder take 2026-11-18 12.00.00.mp4', take: null });
     t.ctl.saveLast();
     expect(t.log.at(-1)).toBe('file Recorder take 2026-11-18 12.00.00.mp4');
     expect(t.timers).toHaveLength(0);
@@ -314,7 +314,9 @@ function setupSmooth(opts: SmoothOpts = {}) {
       ...(opts.wired ? [{ id: 's', from: { node: 'synth', port: 'audio' }, to: { node: 'rec1', port: 'audio' } }] : []),
     ],
   } as unknown as GraphDoc;
-  const state = { graph, viewedNodeId: 'mix' as string | null, item: 0, activeOutput: null };
+  const state = { graph, viewedNodeId: 'mix' as string | null, item: 0, activeOutput: null, activeProject: 'p1' };
+  const opened: GraphDoc[] = [];
+  let tabFails = false;
   const ed = {
     state,
     setViewed: (id: string | null) => {
@@ -322,6 +324,12 @@ function setupSmooth(opts: SmoothOpts = {}) {
       log.push(`view ${id}`);
     },
     toast: (m: string) => void toasts.push(m),
+    newProjectTab: async (g: GraphDoc) => {
+      log.push('newProjectTab');
+      if (tabFails) return void toasts.push('Could not create the tab: storage is full');
+      opened.push(g);
+      state.activeProject = 'p2';
+    },
   } as unknown as Editor & { exportBlocked?: string | null };
   const recs: { label: string; fps: number; audio?: () => unknown; orient?: () => unknown; startedAt: number; state: string; seconds: number; opts?: { maxSide?: number; detail?: string }; fail?: boolean; onAutoStop: ((r: 'limit' | 'error', e?: Error) => void) | null }[] = [];
   const session = { recording: false, startRecording: () => void log.push('motion.start'), stopRecording: () => (log.push('motion.stop'), { v: 1, fps: 25 }) };
@@ -412,7 +420,7 @@ function setupSmooth(opts: SmoothOpts = {}) {
     now += 40;
     tick(30);
   };
-  return { ctl, ed, io, log, toasts, added, removed, runs, recs, timers, tick, firstPicture, graph, state, session, advance: (ms: number) => (now += ms), setRender: (r: SmoothOpts['render']) => (render = r ?? 'ok'), setPlaying: (p: boolean) => (playing = p) };
+  return { ctl, ed, io, log, toasts, added, removed, runs, recs, timers, tick, firstPicture, graph, state, session, advance: (ms: number) => (now += ms), setRender: (r: SmoothOpts['render']) => (render = r ?? 'ok'), setPlaying: (p: boolean) => (playing = p), opened, failTabs: (v: boolean) => (tabFails = v) };
 }
 
 describe('smooth recording: the sources are recorded, the effects are rendered afterwards', () => {
@@ -448,8 +456,8 @@ describe('smooth recording: the sources are recorded, the effects are rendered a
     expect(t.added[0]).toBe('Webcam raw take 2026-11-26 10.00.00.mp4');
     expect(t.added[1]).toMatch(/^Recorder take .*\.mp4$/);
     expect(t.removed).toEqual([]); // "Keep raw clips" is on
-    expect(t.toasts.at(-1)).toMatch(/Saved to your downloads and to Media: Recorder take .*with sound.*raw camera clip \(with the sound\) is in Media: Webcam raw take/);
-    expect(t.ctl.store.get()).toMatchObject({ phase: 'idle', nodeId: null, retry: false, smooth: false });
+    expect(t.toasts.at(-1)).toMatch(/Saved to your downloads and to Media: Recorder take .*with sound.*raw camera clip is in Media too/);
+    expect(t.ctl.store.get()).toMatchObject({ phase: 'idle', nodeId: null, take: { nodeId: 'rec1' }, smooth: false });
     expect(t.state.viewedNodeId).toBe('mix'); // the viewer shows what it showed before
     expect(JSON.stringify(t.graph)).toBe(before); // nothing in the project was changed
     expect(t.state.graph).toBe(t.graph);
@@ -484,16 +492,16 @@ describe('smooth recording: the sources are recorded, the effects are rendered a
     t.ctl.cancelRender();
     await settle();
     expect(t.toasts.at(-1)).toMatch(/Rendering was cancelled\. The raw camera clip \(with the sound\) is in Media: Webcam raw take.*Render again/);
-    expect(t.ctl.store.get()).toMatchObject({ phase: 'idle', retry: true });
+    expect(t.ctl.store.get()).toMatchObject({ phase: 'idle', take: { nodeId: 'rec1' } });
     expect((t.ed as { exportBlocked?: string | null }).exportBlocked).toBeNull();
     expect(t.added).toEqual(['Webcam raw take 2026-11-26 10.00.00.mp4']);
     // again, now it works
     t.setRender('ok');
-    t.ctl.renderAgain();
+    t.ctl.renderAgain(SMOOTH);
     await settle();
     expect(t.runs).toHaveLength(2);
     expect(t.added).toHaveLength(2);
-    expect(t.ctl.store.get()).toMatchObject({ phase: 'idle', retry: false });
+    expect(t.ctl.store.get()).toMatchObject({ phase: 'idle', take: { nodeId: 'rec1' } });
   });
 
   it('a rendering that fails says why and where the raw clip is; nothing is removed', async () => {
@@ -503,7 +511,7 @@ describe('smooth recording: the sources are recorded, the effects are rendered a
     await t.ctl.stop();
     expect(t.toasts.at(-1)).toMatch(/could not be rendered: the GPU ran out of memory\. The raw camera clip \(with the sound\) is in Media: Webcam raw take/);
     expect(t.removed).toEqual([]);
-    expect(t.ctl.store.get()).toMatchObject({ phase: 'idle', retry: true });
+    expect(t.ctl.store.get()).toMatchObject({ phase: 'idle', take: { nodeId: 'rec1' } });
     const notes = setupSmooth({ render: 'notes' });
     notes.ctl.toggle('rec1', SMOOTH);
     notes.firstPicture();
@@ -533,7 +541,7 @@ describe('smooth recording: the sources are recorded, the effects are rendered a
     const g = t.runs[0].graph;
     expect(g.nodes.find((n) => n.id === 'cam1')!.params.offset).toBeCloseTo(0.03, 6);
     expect(g.nodes.find((n) => n.id === 'cam2')!.params.offset).toBeCloseTo(-0.47, 6);
-    expect(t.toasts.at(-1)).toMatch(/raw camera clips \(with the sound\) are in Media: Webcam raw take.*, Webcam raw 2 take/);
+    expect(t.toasts.at(-1)).toMatch(/raw camera clips are in Media too/);
   });
 
   it('a looping project is rendered pass by pass: the clock wraps, the clips and the recorded values go on', async () => {
@@ -644,7 +652,7 @@ describe('smooth recording: the sources are recorded, the effects are rendered a
     expect(t.runs).toHaveLength(0);
     expect(t.added).toEqual(['Webcam raw 2 take 2026-11-26 10.00.00.mp4']);
     expect(t.toasts.at(-1)).toMatch(/not saved: no picture was recorded\. What was recorded is in Media: Webcam raw 2 take/);
-    expect(t.ctl.store.get()).toMatchObject({ phase: 'idle', retry: false });
+    expect(t.ctl.store.get()).toMatchObject({ phase: 'idle', take: null });
   });
 
   it('without sound running it says the clip will be silent, and the clip has no sound track', async () => {
@@ -655,5 +663,91 @@ describe('smooth recording: the sources are recorded, the effects are rendered a
     await t.ctl.stop();
     expect(t.runs[0].take!.audio).toBeNull();
     expect(t.toasts.at(-1)).toMatch(/picture only/);
+  });
+});
+
+describe('smooth recording: the take stays usable, and can be opened as a project', () => {
+  beforeEach(() => vi.stubGlobal('File', class { constructor(public parts: unknown[], public name: string, public opts: { type: string }) {} }));
+
+  const record = async (t: ReturnType<typeof setupSmooth>, settings: RecorderSettings) => {
+    t.ctl.toggle('rec1', settings);
+    t.firstPicture();
+    await t.ctl.stop();
+  };
+
+  it('"Same as preview" renders with the settings as they are', async () => {
+    const t = setupSmooth();
+    await record(t, { ...SMOOTH, render: 'preview' });
+    expect(t.runs[0].renderQuality).toBeUndefined();
+  });
+
+  it('"Render again" uses the settings the Recorder has now, and the time and sound of the take', async () => {
+    const t = setupSmooth();
+    await record(t, SMOOTH);
+    t.ctl.renderAgain({ ...SMOOTH, render: 'preview', download: false, time: 'loop', sound: false });
+    await settle();
+    expect(t.runs[1].renderQuality).toBeUndefined();
+    expect(t.runs[1].take!.frames).toBe(t.runs[0].take!.frames);
+    expect(t.runs[1].take!.audio).toBeTruthy();
+    expect(t.log.filter((l) => l.startsWith('file '))).toHaveLength(1); // the second clip was not saved as a file
+  });
+
+  it('forgets the take once the clip is made when the raw clips are not kept, and on a new recording', async () => {
+    const t = setupSmooth();
+    await record(t, { ...SMOOTH, keepRaw: false });
+    expect(t.ctl.store.get().take).toBeNull();
+    const again = setupSmooth();
+    await record(again, SMOOTH);
+    again.ctl.toggle('rec1', SMOOTH);
+    expect(again.ctl.store.get().take).toBeNull();
+    await again.ctl.openAsProject();
+    expect(again.opened).toHaveLength(0);
+  });
+
+  it('does not use a take in another project', async () => {
+    const t = setupSmooth();
+    await record(t, SMOOTH);
+    expect(t.ctl.store.get().take).toEqual({ nodeId: 'rec1', projectId: 'p1' });
+    t.state.activeProject = 'other';
+    t.ctl.renderAgain(SMOOTH);
+    await t.ctl.openAsProject();
+    expect(t.runs).toHaveLength(1);
+    expect(t.opened).toHaveLength(0);
+    expect(t.toasts.at(-1)).toMatch(/recorded in another project/);
+  });
+
+  it('opens a copy with the raw clip in place of the camera, named after the take', async () => {
+    const t = setupSmooth();
+    await record(t, SMOOTH);
+    await t.ctl.openAsProject();
+    const g = t.opened[0];
+    expect(g.name).toMatch(/^live take \d\d\.\d\d$/);
+    expect(g.nodes.find((n) => n.id === 'cam1')).toMatchObject({ type: 'media-in', label: 'Recorded camera', params: { mute: false } });
+    expect(g.media!.project).toEqual(['asset:Webcam raw take 2026-11-26 10.00.00.mp4']);
+    expect(g.project.duration).toBeCloseTo(Math.floor((4 - 0.03) * 25) / 25, 6);
+    expect(g.project.loopLength).toBe(4);
+    expect(t.toasts.at(-1)).toMatch(/^Opened a copy with the recorded clip/);
+    expect(t.graph.nodes.find((n) => n.id === 'cam1')!.type).toBe('camera-in');
+  });
+
+  it('"Open new project" skips the rendering, and keeps the raw clips the copy plays', async () => {
+    const t = setupSmooth();
+    await record(t, { ...SMOOTH, whenDone: 'project', keepRaw: false });
+    expect(t.runs).toHaveLength(0);
+    expect(t.opened).toHaveLength(1);
+    expect(t.removed).toEqual([]);
+    expect(t.ctl.store.get()).toMatchObject({ phase: 'idle', take: { nodeId: 'rec1', projectId: 'p1' } });
+    t.state.activeProject = 'p1';
+    t.ctl.renderAgain(SMOOTH);
+    await settle();
+    expect(t.removed).toEqual([]);
+  });
+
+  it('keeps the take on offer when the copy cannot be opened', async () => {
+    const t = setupSmooth();
+    t.failTabs(true);
+    await record(t, { ...SMOOTH, whenDone: 'project' });
+    expect(t.ctl.store.get()).toMatchObject({ phase: 'idle', take: { nodeId: 'rec1', projectId: 'p1' } });
+    expect(t.toasts.at(-1)).toMatch(/Could not create the tab/);
   });
 });

@@ -3,6 +3,7 @@
  * `DepthAiService` at start (src/io/depth-ai.ts); the command line installs nothing, so a job there fails with a plain sentence; the
  * tests install a fake one. Nothing in this file downloads, fetches or loads anything.
  */
+import { faceChanged } from './face-signal';
 
 /** The one model the node uses. Pinned: the revision is part of the node's process signature, so a different model makes a result stale. */
 export const DEPTH_AI_MODEL = {
@@ -80,7 +81,9 @@ let readyHint: boolean | null = null;
  * (src/io/depth-ai.ts), for what cannot wait for `modelReady()`: a node's summary line, and Live Depth's "ask again now".
  */
 export function setDepthAiReadyHint(v: boolean | null): void {
+  if (v === readyHint) return;
   readyHint = v;
+  faceChanged();
 }
 
 export function depthAiReadyHint(): boolean | null {

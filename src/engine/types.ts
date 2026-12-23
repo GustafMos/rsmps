@@ -2188,6 +2188,14 @@ export interface NodeGuide {
   seeAlso?: string[];
 }
 
+/** The mend `NodeDef.noteFix` offers: what is wrong (the node's own note says the same words), the button and the settings it sets. */
+export interface NoteFix {
+  note: string;
+  /** At most 18 characters. */
+  label: string;
+  set: Record<string, unknown>;
+}
+
 export interface NodeDef<
   P extends ParamSchema = ParamSchema,
   I extends InputSchema = InputSchema,
@@ -2266,6 +2274,12 @@ export interface NodeDef<
   compactBundles?: boolean;
   /** A row label that depends on the node's settings ("Body 3 · box"), or null for the plain label. Presentation only. */
   portLabel?: (dir: 'in' | 'out', port: string, params: Record<string, unknown>) => string | null;
+  /**
+   * A setting that is a poor choice on this device and the one tap that mends it, or null. Pure in the node's own settings and the device
+   * class (it may also read what this computer has, told to the UI by lib/face-signal.ts). The UI shows `note` with a button on the node face,
+   * in the phone node list and under the picture.
+   */
+  noteFix?: (params: ParamsOf<P>, device: { light: boolean }) => NoteFix | null;
   /** Set when `render` does heavy CPU work, so the UI can warn. */
   cpu?: boolean;
   /**
@@ -2470,6 +2484,8 @@ export interface NodeInstance {
   pins?: string[];
   /** "Show all inputs" is on: every setting has its row and dot on the node face. Presentation only. */
   showAll?: boolean;
+  /** The quality set on this node is part of the look: a High quality render leaves it as it is (lib/work-mode.ts). Absent = it may be raised. */
+  keepQuality?: boolean;
 }
 
 export interface Edge {

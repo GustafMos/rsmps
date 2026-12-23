@@ -146,6 +146,7 @@ export default defineNode({
     steady: { type: 'number', default: 0.6, min: 0, max: 1, step: 0.01, advanced: true, label: 'Steady', hint: 'Calms flickering edges and bridges brief holes in the person. Movement is followed at once. 0 is the model as it is.' },
     fillHoles: { type: 'number', default: 0.03, min: 0, max: 1, step: 0.01, advanced: true, label: 'Fill holes', hint: 'Fills gaps inside the person up to this share of their size. Keep it small so a real gap, like an arm on a hip, stays open. 0 is off.' },
   },
+  heavy: { best: () => ({ quality: 'better' }) },
   summary: (_p, wired) => {
     if (wired && !wired.has('image')) return 'Wire a video or camera into Video or camera';
     if (!getPersonMaskService()) return PERSON_MASK_MESSAGES.noRuntime;

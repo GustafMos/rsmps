@@ -293,6 +293,7 @@ class Cleaner {
     if (raw.collapsed === true) out.collapsed = true;
     if (raw.showAdvanced === true) out.showAdvanced = true;
     if (raw.showAll === true) out.showAll = true;
+    if (raw.keepQuality === true) out.keepQuality = true;
     if (Array.isArray(raw.pins)) {
       const pins = raw.pins.filter((k): k is string => typeof k === 'string' && k.length > 0 && k.length <= 80).slice(0, 400);
       if (pins.length || raw.pins.length === 0) out.pins = pins;

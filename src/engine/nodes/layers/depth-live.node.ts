@@ -4,6 +4,7 @@ import { lightDevice } from '../../lib/device-class';
 import { DEPTH_AI_INPUT, depthAiReadyHint, getDepthAiService, type DepthAiService, type DepthEngine, type DepthGpuOutput } from '../../lib/depth-ai-bridge';
 import { modelDims } from '../../lib/depth-ai-math';
 import { depthMaskPass, depthPreviewPass } from '../../lib/depth-heuristic';
+import { faceChanged } from '../../lib/face-signal';
 import { LiveDepthSurface, onLiveDepthClear } from '../../lib/depth-live-gpu';
 import { depthLine, fitLive, steadyDepth, type LiveDepthState, type LivePast, type SteadyOptions } from '../../lib/depth-live-math';
 import { enlargeDepth, quickDepth, remap } from '../../lib/depth-show';
@@ -79,6 +80,15 @@ let modelOnCpu = false;
 /** Did the last run stay on the graphics card? Undefined until one has run. */
 let modelOnCard: boolean | undefined;
 
+/** Keeps the three above, and has the node faces drawn again when one of them changes. */
+function heard(now: { missing?: boolean; cpu?: boolean; card?: boolean }): void {
+  const was = `${modelMissing}|${modelOnCpu}|${modelOnCard}`;
+  modelMissing = now.missing ?? modelMissing;
+  modelOnCpu = now.cpu ?? modelOnCpu;
+  modelOnCard = now.card ?? modelOnCard;
+  if (`${modelMissing}|${modelOnCpu}|${modelOnCard}` !== was) faceChanged();
+}
+
 function runtimeFor(service: DepthAiService, device: GPUDevice): Runtime {
   let byDevice = runtimes.get(service);
   if (!byDevice) runtimes.set(service, (byDevice = new WeakMap()));
@@ -122,7 +132,7 @@ async function modelReady(service: DepthAiService, r: Runtime): Promise<boolean>
     r.ready = await service.modelReady();
     r.checkedAt = Date.now();
   }
-  modelMissing = !r.ready;
+  heard({ missing: !r.ready });
   return r.ready;
 }
 
@@ -152,7 +162,8 @@ function findDepth(gpu: NodeGpu, r: Runtime, node: NodeState, service: DepthAiSe
     rgba ? engine.infer(rgba, small.width, small.height, long) : engine.infer(await node.surface.inputPixels(gpu, input!, dims), dims.width, dims.height, long);
   const seen = (async () => {
     const [rgba, engine] = await Promise.all([readback, service.open()]); // a readable error here shows on the node
-    r.onCpu = modelOnCpu = engine.provider === 'wasm';
+    r.onCpu = engine.provider === 'wasm';
+    heard({ cpu: r.onCpu });
     if (input && engine.inferGpu) {
       try {
         const out = await engine.inferGpu(gpu.device, input, dims.width, dims.height);
@@ -174,7 +185,8 @@ function findDepth(gpu: NodeGpu, r: Runtime, node: NodeState, service: DepthAiSe
     if (job.out) {
       try {
         const found = await onCard(gpu, node, job.out, before, seq, o);
-        r.zeroCopy = modelOnCard = true;
+        r.zeroCopy = true;
+        heard({ card: true });
         return found;
       } catch (e) {
         if (e instanceof DeviceReplacedError) throw e;
@@ -182,7 +194,8 @@ function findDepth(gpu: NodeGpu, r: Runtime, node: NodeState, service: DepthAiSe
       }
       raw = await onProcessor(job.engine, job.rgba);
     }
-    r.zeroCopy = modelOnCard = false;
+    r.zeroCopy = false;
+    heard({ card: false });
     const next = steadyDepth(before?.depth ? (before as LiveDepthState) : null, raw!, o);
     node.past = { ...next, seq };
     return found(node, node.surface.upload(gpu, next.depth, next.width, next.height, node.need), next);
@@ -211,14 +224,19 @@ async function onCard(gpu: NodeGpu, node: NodeState, out: DepthGpuOutput, before
 
 const MISSING = 'Showing a quick guess. Download the AI depth model in Plugins, AI models';
 const NO_RUNTIME = 'Showing a quick guess. AI depth runs only in the app';
-const ON_CPU = 'The model is running on the CPU here, so depth updates slowly';
+const ON_CPU = 'On the CPU: depth updates slowly';
+/** The model runs on the graphics card or elsewhere, but the pictures go to it and back through the processor. */
+const COPIED = 'Pictures are copied: slower';
 const SPEEDS: Record<string, string> = { '252': 'Fast', '392': 'Medium', '518': 'Detailed' };
-const HEAVY = 'Heavy for a phone: set Speed to Automatic';
+const HEAVY = 'Heavy for a phone';
 /** On a phone the model rests this long after a run, so pictures get the graphics processor to themselves (lib/live-detect.ts). */
 const PHONE_REST_MS = 50;
 
 /** Speed as a model size: Automatic is Fast on a phone or weak device, else Medium. */
 const sizeOf = (size: unknown): string => (size === 'auto' ? (lightDevice() ? '252' : '392') : String(size));
+const heavyChoice = (size: unknown, light: boolean): boolean => light && (size === '392' || size === '518');
+/** As far as this computer has told: without the model the quick guess runs, and Speed changes nothing. */
+const modelThere = (): boolean => !!getDepthAiService() && (depthAiReadyHint() ?? !modelMissing);
 
 export default defineNode({
   id: 'depth-live',
@@ -263,6 +281,8 @@ export default defineNode({
     farLevel: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Far level', group: 'Output', hint: 'Output value of the farthest depth.' },
     invert: { advanced: true, type: 'bool', default: false, label: 'Invert', group: 'Output', hint: 'Black = near.' },
   },
+  heavy: { best: () => ({ size: '518' }) },
+  noteFix: (p, device) => (heavyChoice(p.size, device.light) && modelThere() ? { note: HEAVY, label: 'Use Automatic', set: { size: 'auto' } } : null),
   summary: (p, wired) => {
     if (wired && !wired.has('image')) return 'Wire a video or camera into Video or camera';
     // the node face is narrow: short words here, the whole sentence is the note
@@ -280,7 +300,7 @@ export default defineNode({
     const img = ctx.in.image;
     const long = Number(sizeOf(p.size)) || 392;
     const light = lightDevice();
-    const heavy = light && (p.size === '392' || p.size === '518') ? HEAVY : null;
+    const heavy = heavyChoice(p.size, light) ? HEAVY : null;
     const service = getDepthAiService();
     const run = service ? runtimeFor(service, gpu.device) : null;
     let found: Found | null = null;
@@ -322,7 +342,7 @@ export default defineNode({
 
     let up;
     if (found) {
-      const note = [run!.onCpu ? ON_CPU : null, heavy].filter(Boolean).join('. ');
+      const note = [run!.onCpu ? ON_CPU : run!.zeroCopy === false ? COPIED : null, heavy].filter(Boolean).join('. ');
       if (note) ctx.note(note);
       up = enlargeDepth(gpu, found, { w: found.width, h: found.height }, img, { edge: p.edge, edgeReach: EDGE_REACH, snapLong: light && p.size === 'auto' ? SNAP_LONG_PHONE : SNAP_LONG });
     } else {

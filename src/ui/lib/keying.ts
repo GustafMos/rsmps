@@ -66,6 +66,11 @@ export function loopPhase(frame: number, totalFrames: number, project: { duratio
   return (frame % n) / n;
 }
 
+/** Play-head frame -> the scrubber's position (0..1). Keep going and live runs count past the length, so the bar stays full instead of running on. */
+export function scrubPosition(frame: number, totalFrames: number): number {
+  return Math.min(1, Math.max(0, (frame + 0.5) / Math.max(1, totalFrames)));
+}
+
 /** Where in the loop (0..1) a time falls. */
 export const loopPosition = (c: Clock): number => Math.min(1, Math.max(0, c.duration > 0 ? c.seconds / c.duration : 0));
 export const keyTolerance = (c: Clock): number => Math.max(MIN_KEY_GAP, 0.25 / Math.max(1, c.fps * c.duration));

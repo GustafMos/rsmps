@@ -16,7 +16,8 @@ import type { CameraValue, ImageValue, MaskValue, ModelValue } from '../../types
 /** With Light nodes wired into Lights (on or off), the node's own light has nothing to do. */
 const ownLight = (p: Record<string, unknown>) => !(Array.isArray(p.__wired) && (p.__wired as string[]).includes('lights'));
 
-const HEAVY = 'Heavy for a phone: set Quality to Automatic';
+const HEAVY = 'Heavy for a phone';
+const noteFix = (p: { detail?: unknown }, device: { light: boolean }) => (device.light && (p.detail === 'normal' || p.detail === 'high') ? { note: HEAVY, label: 'Use Automatic', set: { detail: 'auto' } } : null);
 
 /** Long side of the depth grid the particles are born on, per Detail. */
 const GRID_LONG = { phone: 480, normal: 720, high: 960 } as const;
@@ -358,6 +359,9 @@ export default defineNode({
       ],
     },
   },
+  // opacity is shared out over the particle count, so more of them keep the look
+  heavy: { best: () => ({ detail: 'high' }) },
+  noteFix,
   summary: (p, wired) => {
     if (wired && !wired.has('depth')) return 'Wire Depth to smoke your picture';
     // how many lamps arrive is only known when rendering: the node's note says it
@@ -374,7 +378,7 @@ export default defineNode({
     const out = pic ?? depthIn ?? ctx.canvas;
     const aspect = out.width / out.height;
     const detail = (p.detail === 'auto' ? (lightDevice() ? 'phone' : 'normal') : p.detail in SMOKE_DETAIL ? p.detail : 'normal') as keyof typeof SMOKE_DETAIL;
-    const heavy = lightDevice() && (p.detail === 'normal' || p.detail === 'high') ? HEAVY : null;
+    const heavy = noteFix(p, { light: lightDevice() })?.note;
     const long = Math.min(GRID_LONG[detail], depthIn ? Math.max(depthIn.width, depthIn.height) : Math.max(out.width, out.height));
     const grid = { width: Math.max(16, Math.round(aspect >= 1 ? long : long * aspect)), height: Math.max(16, Math.round(aspect >= 1 ? long / aspect : long)), unit: 1 };
     const t = ctx.time;
