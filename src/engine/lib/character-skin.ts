@@ -5,7 +5,7 @@
  * garbage per frame.
  */
 import type { ModelClip, ModelMorph, ModelRig } from './character-rig';
-import type { ParsedModel } from './gen-model';
+import { computeBounds, type ParsedModel } from './gen-model';
 
 export type Quat = [number, number, number, number]; // x y z w
 
@@ -201,6 +201,30 @@ export function applyPose(sk: Skeleton): void {
   jointMatrices(sk.model, sk.world, sk.joints);
   applyMorphs(sk);
   skinVertices(sk.model, sk.joints, sk.posed.positions, sk.posed.normals, sk.morphed?.pos, sk.morphed?.nrm);
+}
+
+const fitted = new WeakMap<ParsedModel, ParsedModel>();
+
+/**
+ * Some files keep vertices and bones in different units (cm and m, with the 0.01 in the inverse bind matrices): the unposed box
+ * then says nothing about the body that is drawn. When the rest pose's box differs more than 3x in size, the model comes back with
+ * that box (and its vertex positions). Otherwise it comes back UNCHANGED, the same object, so existing projects keep their size and
+ * place. Cached, so the result has a stable identity.
+ */
+export function fitToRestPose(model: ParsedModel): ParsedModel {
+  let out = fitted.get(model);
+  if (out) return out;
+  out = model;
+  if (model.rig && model.skin) {
+    const sk = newSkeleton(model);
+    applyPose(sk);
+    const rest = computeBounds(sk.posed.positions);
+    const half = (b: ParsedModel['bounds']) => 0.5 * Math.hypot(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]);
+    const now = half(rest), was = half(model.bounds);
+    if (Number.isFinite(now) && now > 0 && (now > 3 * was || was > 3 * now)) out = { ...model, bounds: rest, restPositions: sk.posed.positions };
+  }
+  fitted.set(model, out);
+  return out;
 }
 
 // --- animation ------------------------------------------------------------

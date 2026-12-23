@@ -13,6 +13,7 @@
  */
 import type { HumanoidMap, HumanoidSlot, ModelClip, ModelExpression, ModelMorph, ModelMorphShape, ModelRig, ModelSkin, RigNode } from './character-rig';
 import { HUMANOID_SLOTS } from './character-rig';
+import { newPose, worldMatrices } from './character-skin';
 import {
   DEFAULT_MATERIAL,
   ModelError,
@@ -202,8 +203,15 @@ interface RawPrim {
   world: Mat4;
   /** Which piece (mesh node) this primitive belongs to, for "Split into parts". */
   part: number;
-  /** Index into json.skins when this primitive follows bones (JOINTS_0 + WEIGHTS_0 present), else -1. */
+  /** >= 0 when this primitive follows bones (a usable skin's index, or a rigid part of attachLoose), else -1. */
   skin: number;
+  /** Where its joint numbers start in the combined joint list, and how many it may use. */
+  jointOffset: number;
+  jointCount: number;
+  /** Its mesh node. */
+  node: number;
+  /** It has no usable bone data of its own. */
+  loose: boolean;
   joints: Uint32Array | null;
   weights: Float32Array | null;
   /** Morph targets of a skinned primitive: POSITION / NORMAL offsets per target, and the mesh they belong to. */
@@ -320,7 +328,41 @@ export function parseGltf(buf: ArrayBuffer): ParsedModel {
 
   // --- geometry ----------------------------------------------------------
   const prims: RawPrim[] = [];
-  let usedSkin = -1;
+  // Bones: every skin a mesh uses is added to ONE joint list, in order of first use (the first skin keeps its joint numbers).
+  const jointNodes: number[] = [];
+  const inverseBinds: Float32Array[] = [];
+  /** Where a skin's joints start in the list, or null when it cannot be used. */
+  const skins = new Map<number, { offset: number; count: number } | null>();
+  let primary: boolean | undefined; // whether the first skin is usable: without it the file has no bones
+  const useSkin = (index: number): { offset: number; count: number } | null => {
+    let s = skins.get(index);
+    if (s !== undefined) return s;
+    s = null;
+    const first = primary === undefined;
+    if (first || primary) {
+      try {
+        const def = json.skins[index];
+        const joints: number[] = (def.joints ?? []).map(Number);
+        if (joints.length > 0 && jointNodes.length + joints.length <= 65535) {
+          let ibm: Float32Array;
+          if (def.inverseBindMatrices !== undefined) ibm = reader.readMat4(def.inverseBindMatrices);
+          else {
+            ibm = new Float32Array(joints.length * 16);
+            for (let j = 0; j < joints.length; j++) ibm.set(IDENTITY, j * 16);
+          }
+          if (ibm.length < joints.length * 16) throw new ModelError('Broken glTF: a skin has fewer inverse bind matrices than joints.');
+          s = { offset: jointNodes.length, count: joints.length };
+          for (const j of joints) jointNodes.push(j);
+          inverseBinds.push(ibm.slice(0, joints.length * 16));
+        }
+      } catch (e) {
+        if (first) throw e; // a broken extra skin only leaves its parts unposed
+      }
+    }
+    if (first) primary = s !== null;
+    skins.set(index, s);
+    return s;
+  };
   const partLabels: (string | undefined)[] = [];
   const walk = (nodeIndex: number, parent: Mat4, depth: number) => {
     if (depth > 64) throw new ModelError('Broken glTF: the node hierarchy is too deep (or loops).');
@@ -345,16 +387,23 @@ export function parseGltf(buf: ArrayBuffer): ParsedModel {
         else idx = Uint32Array.from({ length: pos.count }, (_, i) => i);
         for (let i = 0; i < idx.length; i++) if (idx[i] >= pos.count) throw new ModelError('Broken glTF: an index points past the end of the vertex data.');
         const tris = triangulate(mode, idx);
-        // Bones: the first skin used by a mesh drives its vertices; other skins (rare) are shown unposed.
         let skinOf = -1;
+        let jointOffset = 0;
+        let jointCount = 0;
         let jn: ReturnType<Reader['read']> | null = null;
         let wt: ReturnType<Reader['read']> | null = null;
-        if (node.skin !== undefined && json.skins?.[node.skin] && p.attributes.JOINTS_0 !== undefined && p.attributes.WEIGHTS_0 !== undefined && (usedSkin < 0 || usedSkin === node.skin)) {
+        let boneData = false;
+        if (node.skin !== undefined && json.skins?.[node.skin] && p.attributes.JOINTS_0 !== undefined && p.attributes.WEIGHTS_0 !== undefined) {
           jn = reader.read(p.attributes.JOINTS_0);
           wt = reader.read(p.attributes.WEIGHTS_0);
           if (jn.size === 4 && wt.size === 4 && jn.count === pos.count && wt.count === pos.count) {
-            skinOf = node.skin;
-            usedSkin = node.skin;
+            boneData = true;
+            const s = useSkin(node.skin);
+            if (s) {
+              skinOf = node.skin;
+              jointOffset = s.offset;
+              jointCount = s.count;
+            }
           }
         }
         const targets: RawPrim['targets'] = [];
@@ -393,6 +442,11 @@ export function parseGltf(buf: ArrayBuffer): ParsedModel {
           world,
           part: partLabels.length,
           skin: skinOf,
+          jointOffset,
+          jointCount,
+          node: nodeIndex,
+          // a mesh without bone data may still hang on a bone (see below); one of an unusable skin stays put
+          loose: !boneData,
           joints: skinOf >= 0 ? (jn!.data as Uint32Array) : null,
           weights: skinOf >= 0 ? (wt!.data as Float32Array) : null,
           mesh: node.mesh,
@@ -434,9 +488,9 @@ export function parseGltf(buf: ArrayBuffer): ParsedModel {
   let hasColors = false;
   const lists: { material: number; indices: Uint32Array; part: number }[] = [];
   let vo = 0;
-  const skinJson: Json = usedSkin >= 0 ? json.skins[usedSkin] : null;
-  const jointNodes: number[] = skinJson ? (skinJson.joints ?? []).map(Number) : [];
-  const withBones = skinJson !== null && jointNodes.length > 0 && jointNodes.length <= 65535;
+  const withBones = jointNodes.length > 0;
+  const rig: ModelRig | undefined = withBones ? buildRig(json) : undefined;
+  if (rig) attachLoose(json, rig, prims, jointNodes, inverseBinds);
   const skinned = withBones ? new Uint8Array(vertexCount) : null;
   const jointIndices = withBones ? new Uint16Array(vertexCount * 4) : null;
   const weights = withBones ? new Float32Array(vertexCount * 4) : null;
@@ -453,8 +507,8 @@ export function parseGltf(buf: ArrayBuffer): ParsedModel {
         let sum = 0;
         for (let k = 0; k < 4; k++) {
           const j = p.joints[i * 4 + k];
-          const w = j < jointNodes.length && p.weights[i * 4 + k] > 0 ? p.weights[i * 4 + k] : 0;
-          jointIndices![v * 4 + k] = j < jointNodes.length ? j : 0;
+          const w = j < p.jointCount && p.weights[i * 4 + k] > 0 ? p.weights[i * 4 + k] : 0;
+          jointIndices![v * 4 + k] = j < p.jointCount ? p.jointOffset + j : 0;
           weights![v * 4 + k] = w;
           sum += w;
         }
@@ -535,15 +589,16 @@ export function parseGltf(buf: ArrayBuffer): ParsedModel {
   const triPart = new Uint32Array(packed.indices.length / 3);
   let at = 0;
   for (const l of [...lists].sort((a, b) => a.material - b.material)) triPart.fill(l.part, at, (at += l.indices.length / 3));
-  let rig: ModelRig | undefined;
   let skin: ModelSkin | undefined;
   let clips: ModelClip[] | undefined;
   let morph: ModelMorph | undefined;
-  if (withBones) {
-    rig = buildRig(json);
-    const ibm = skinJson.inverseBindMatrices !== undefined ? reader.readMat4(skinJson.inverseBindMatrices) : new Float32Array(jointNodes.length * 16);
-    if (skinJson.inverseBindMatrices === undefined) for (let j = 0; j < jointNodes.length; j++) ibm.set(IDENTITY, j * 16);
-    if (ibm.length < jointNodes.length * 16) throw new ModelError('Broken glTF: a skin has fewer inverse bind matrices than joints.');
+  if (rig) {
+    const ibm = new Float32Array(jointNodes.length * 16);
+    let at = 0;
+    for (const m of inverseBinds) {
+      ibm.set(m, at);
+      at += m.length;
+    }
     skin = { joints: jointNodes, inverseBind: ibm, jointIndices: jointIndices!, weights: weights!, skinned: skinned!, rawPositions: rawPositions!, rawNormals: rawNormals! };
     if (shapeAcc.size) {
       const shapes: ModelMorphShape[] = [...shapeAcc.values()].map((a) => ({
@@ -582,6 +637,43 @@ export function parseGltf(buf: ArrayBuffer): ParsedModel {
     ...(rig ? { rig, skin, clips } : {}),
     ...(morph ? { morph } : {}),
   };
+}
+
+/**
+ * A mesh without bone weights that hangs on a bone or an animated node (a helmet, a sword) follows it rigidly: its node becomes
+ * one more joint with an identity inverse bind matrix and every vertex gets weight 1, so at rest it is where it was.
+ */
+function attachLoose(json: Json, rig: ModelRig, prims: RawPrim[], jointNodes: number[], inverseBinds: Float32Array[]): void {
+  const moving = new Set<number>(jointNodes);
+  for (const a of json.animations ?? [])
+    for (const ch of a.channels ?? []) if (ch.target?.path === 'translation' || ch.target?.path === 'rotation' || ch.target?.path === 'scale') moving.add(ch.target.node);
+  const onBone = (i: number) => {
+    for (let n = i, depth = 0; n >= 0 && depth <= 64; n = rig.nodes[n].parent, depth++) if (moving.has(n)) return true;
+    return false;
+  };
+  const world = new Float32Array(rig.nodes.length * 16);
+  worldMatrices(rig, newPose(rig), world);
+  const jointOf = new Map<number, number>();
+  for (const p of prims) {
+    if (p.skin >= 0 || !p.loose || !onBone(p.node)) continue;
+    // a matrix the bones cannot rebuild (mirrored, sheared) would move the part at rest: leave it where it is
+    if (p.world.some((v, k) => Math.abs(v - world[p.node * 16 + k]) > 1e-4 * (1 + Math.abs(v)))) continue;
+    let j = jointOf.get(p.node);
+    if (j === undefined) {
+      if (jointNodes.length >= 65535) continue;
+      j = jointNodes.push(p.node) - 1;
+      inverseBinds.push(Float32Array.from(IDENTITY));
+      jointOf.set(p.node, j);
+    }
+    const n = p.positions.length / 3;
+    p.skin = 0; // any value >= 0: it follows bones now
+    p.jointOffset = j;
+    p.jointCount = 1;
+    p.joints = new Uint32Array(n * 4);
+    p.weights = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) p.weights[i * 4] = 1;
+    p.targets = [];
+  }
 }
 
 /** The node tree of the whole file (every node, glTF indices), parents before children, plus a VRM humanoid list when there is one. */
