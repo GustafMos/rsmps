@@ -83,7 +83,7 @@ export function PhoneShell() {
   }, [shell.tab, editing, ed]);
 
   const behind = vmode === 'behind';
-  const wiring = useSyncExternalStore(wireStore.subscribe, () => !!wireStore.get().pending); // the eye button would cover the connect bar's Cancel
+  const wiring = useSyncExternalStore(wireStore.subscribe, () => !!wireStore.get().pending); // no eye button while wiring: hiding the nodes would hide the connect bar
   const nodesHidden = behind && shell.nodesHidden;
 
   const scanBody = mode === 'scan' && scanStage === 1;
@@ -141,11 +141,14 @@ export function PhoneShell() {
           )}
           <div className="rs-pshell__main">
             <section className="rs-pshell__pane rs-pshell__pane--graph" hidden={pane !== 'graph'}>
-              <GraphToolbar />
+              {/* the connect bar lies over the toolbar, not over the graph's dots */}
+              <div className="rs-gtbwrap">
+                <GraphToolbar />
+                {!shell.graphList && !nodesHidden && <GraphTouchChip />}
+              </div>
               <div className="rs-pshell__graph">
                 <div className="rs-pshell__canvas" hidden={shell.graphList || nodesHidden}>
                   <GraphView />
-                  <GraphTouchChip />
                 </div>
                 {shell.graphList && <NodeList />}
                 {behind && !timelineNode && !wiring && (

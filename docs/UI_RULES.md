@@ -60,7 +60,9 @@ capped, stepped, and stopped when idle, hidden, off screen, switched off, or und
 - Nothing floats over the picture on a phone. Tool rows (Move / Turn / Size, Orbit view, viewer toolbars) dock in a
   bar under the picture. The docked strip grows by that row's height. The picture never shrinks below about a third of the screen height while it is the thing
   being edited.
-- Messages on a phone show one at a time at the top, never over the picture or the bottom bars.
+- Messages on a phone show one at a time at the top, never over the picture or the bottom bars. They are short and close with a
+  tap on the text, the support prompt is one such row that waits for dialogs and full-screen editors, and the wiring bar goes over
+  the graph toolbar, not over the nodes.
 - The one exception is the Graph tab, where the nodes lie over the picture on purpose (the owner's choice); the eye button hides them.
 - Sheets fit the screen: a bottom sheet holds the common actions without scrolling (about 7 rows); the rest go into
   "More...".

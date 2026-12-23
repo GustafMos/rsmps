@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DoubleTap, edgePanVelocity, evaluationOrder, isTap, phoneFrame } from './pure';
+import { DoubleTap, edgePanVelocity, evaluationOrder, isTap, nearestIndex, phoneFrame } from './pure';
 
 const R = { left: 0, top: 100, right: 400, bottom: 500 };
 
@@ -89,5 +89,17 @@ describe('evaluationOrder', () => {
     const nodes = [n('a', 0), n('b', 100)];
     const edges = [{ from: { node: 'a' }, to: { node: 'b' } }, { from: { node: 'b' }, to: { node: 'a' } }];
     expect(evaluationOrder(nodes, edges).map((x) => x.id).sort()).toEqual(['a', 'b']);
+  });
+});
+
+describe('nearestIndex', () => {
+  it('picks the dot whose centre is closest to the finger', () => {
+    expect(nearestIndex(10, 30, [{ x: 10, y: 0 }, { x: 10, y: 24 }, { x: 10, y: 48 }])).toBe(1);
+  });
+  it('is -1 with nothing to pick', () => {
+    expect(nearestIndex(0, 0, [])).toBe(-1);
+  });
+  it('gives a tie to the first', () => {
+    expect(nearestIndex(0, 0, [{ x: -5, y: 0 }, { x: 5, y: 0 }])).toBe(0);
   });
 });

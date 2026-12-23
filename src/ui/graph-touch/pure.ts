@@ -47,6 +47,20 @@ export function isTap(dtMs: number, moved: number, maxMs = 450, slop = 8): boole
   return dtMs <= maxMs && moved <= slop;
 }
 
+/** The index of the centre nearest to (x, y); -1 when there are none. The first one wins a tie. */
+export function nearestIndex(x: number, y: number, centres: readonly { x: number; y: number }[]): number {
+  let best = -1;
+  let dist = Infinity;
+  centres.forEach((c, i) => {
+    const d = Math.hypot(c.x - x, c.y - y);
+    if (d < dist) {
+      best = i;
+      dist = d;
+    }
+  });
+  return best;
+}
+
 export interface View {
   x: number;
   y: number;

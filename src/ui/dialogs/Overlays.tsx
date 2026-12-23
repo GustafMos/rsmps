@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { Icon } from '../components/Icon';
 import { SUPPORT } from '../supportCopy';
+import { surfaceStore } from '../components/openSurfaces';
+import { useViewport } from '../responsive/viewport';
 import { useApp, useEd } from '../store/context';
 import { formatRemaining, remainingSeconds } from '../store/recorder';
 import { useSelector } from '../store/createStore';
@@ -78,12 +80,26 @@ function DialogSwitch() {
 export function SupportCard() {
   const { ed } = useApp();
   const kind = useEd((s) => s.supportPrompt);
+  const phone = useViewport().cls === 'phone';
+  // phone: it sits where the messages do, so it waits for them, for dialogs and for full-screen editors
+  const busy = useEd((s) => s.toasts.length > 0 || !!s.dialog || !!s.confirm || !!s.addMenu);
+  const covered = useSelector(surfaceStore, (s) => s.open > 0);
+  const shown = !!kind && !(phone && (busy || covered));
   useEffect(() => {
-    if (!kind) return;
-    const t = setTimeout(() => ed.dismissSupport(), 20000);
+    if (!shown) return;
+    const t = setTimeout(() => ed.dismissSupport(), phone ? 10000 : 20000);
     return () => clearTimeout(t);
-  }, [kind, ed]);
-  if (!kind) return null;
+  }, [kind, shown, phone, ed]);
+  if (!kind || !shown) return null;
+  if (phone) {
+    return (
+      <aside className="rs-support" role="complementary" aria-label="Support RSMPS">
+        <p onClick={() => ed.dismissSupport()}>{kind === 'export' ? SUPPORT.exportShort : SUPPORT.closeShort}</p>
+        <a className="rs-btn rs-btn--primary" href={SUPPORT.url} target="_blank" rel="noopener noreferrer" onClick={() => ed.dismissSupport()}>{SUPPORT.button}</a>
+        <button className="rs-btn rs-btn--icon rs-btn--ghost rs-support__x" onClick={() => ed.dismissSupport()} aria-label="Dismiss"><Icon name="close" size={12} /></button>
+      </aside>
+    );
+  }
   return (
     <aside className="rs-support" role="complementary" aria-label="Support RSMPS">
       <img src={`${import.meta.env.BASE_URL}ripscorpy-logo.png`} alt="" width={36} height={36} />
@@ -145,10 +161,13 @@ export function CacheShotBar() {
 export function Toasts() {
   const { ed } = useApp();
   const toasts = useEd((s) => s.toasts);
+  const phone = useViewport().cls === 'phone';
   return (
     <div className="rs-toasts" aria-live="polite">
       {toasts.map((t) => (
-        <div key={t.id} className={`rs-toast rs-toast--${t.kind}`} role={t.kind === 'error' ? 'alert' : 'status'}>
+        <div key={t.id} className={`rs-toast rs-toast--${t.kind}`} role={t.kind === 'error' ? 'alert' : 'status'}
+          // phone: a tap on the message itself (not on its buttons) closes it
+          onClick={phone ? (e) => { if (!(e.target as Element).closest('button')) ed.dismissToast(t.id); } : undefined}>
           <Icon name={t.kind === 'error' ? 'warn' : t.kind === 'ok' ? 'check' : 'help'} size={14} />
           <span>{t.text}{t.count && t.count > 1 ? <b className="rs-toast__n"> ×{t.count}</b> : null}</span>
           {t.actions?.map((a) => (

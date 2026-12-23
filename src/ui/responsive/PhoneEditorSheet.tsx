@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Icon } from '../components/Icon';
+import { useOpenSurface } from '../components/openSurfaces';
 import { useApp, useEd } from '../store/context';
 import { useViewport } from './viewport';
 
@@ -16,6 +17,7 @@ import { useViewport } from './viewport';
  * `.rs-pshell__body`.
  */
 export function PhoneEditorSheet({ title, onDone, preview, children }: { title: string; onDone: () => void; preview?: ReactNode; children: ReactNode }) {
+  useOpenSurface();
   const { ed } = useApp();
   // landscape hides the project bar while an editor is open (responsive.css), so Undo and Redo move into this header
   const { landscape } = useViewport();
