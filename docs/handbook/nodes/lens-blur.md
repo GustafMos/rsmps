@@ -25,6 +25,7 @@ Out-of-focus blur with a real camera look: the blur is a disc or polygon (bokeh)
 - **Quality**: Choices: Draft; Normal; High. Starts as Normal.
 - **Focal distance**: Depth value (0..1) that stays sharp. Only used when a depth image is wired. Starts at 0.5. Goes from 0 to 1.
 - **Depth of field**: Depth band around the focus that stays fully sharp. Starts at 0.1. Goes from 0 to 0.95.
+- **Smooth falloff**: A large Max blur stays smooth where the blur is only slight. Only used with a depth picture. A switch, on to start with.
 - **Clean edges**: What is sharp stays out of the blur behind it: no glowing rim or bright specks along its outline. Only used with a depth picture. A switch, on to start with.
 - **Red**: A switch, on to start with.
 - **Green**: A switch, on to start with.

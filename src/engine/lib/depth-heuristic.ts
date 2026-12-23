@@ -423,25 +423,25 @@ export interface DepthHeuristicCtx {
  * foreground, fade it with distance. Mask Invert selects the background; Mask Levels narrows it to a band of depth.
  */
 /** Depth Remap's pass, shared with 3D Scene's depth layer: 3D distance (r = units, a = hit) to a depth map (white = near, no hit = black) when `toPicture`, or back. */
-export function depthConvertPass(gpu: NodeGpu, src: ImageValue, toPicture: boolean, near: number, far: number, invert: boolean): ImageValue {
+export function depthConvertPass(gpu: NodeGpu, src: ImageValue, toPicture: boolean, near: number, far: number, invert: boolean, disparity = false): ImageValue {
   return gpu.pass({
     label: 'depth-convert',
     size: src,
     format: 'rgba16float',
     textures: { src },
-    uniforms: { toPicture, near, far, inv: invert },
+    uniforms: { toPicture, near, far, inv: invert, disp: disparity },
     wgsl: /* wgsl */ `${DEPTH_WGSL}
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let c = textureSampleLevel(src, smpNearest, uv, 0.0);
   if (u.toPicture > 0.5) {
     // misses (alpha 0) are infinitely far
-    var d = select(0.0, dp_sceneToPicture(c.r, u.near, u.far), c.a > 0.5);
+    var d = select(0.0, select(dp_sceneToPicture(c.r, u.near, u.far), dp_sceneToDisparity(c.r, u.near, u.far), u.disp > 0.5), c.a > 0.5);
     if (u.inv > 0.5) { d = 1.0 - d; }
     return vec4f(d, d, d, 1.0);
   }
   var d = luma(c.rgb / max(c.a, 0.004));
   if (u.inv > 0.5) { d = 1.0 - d; }
-  let z = dp_pictureToScene(d, u.near, u.far);
+  let z = select(dp_pictureToScene(d, u.near, u.far), dp_disparityToScene(d, u.near, u.far), u.disp > 0.5);
   return vec4f(z, z, z, 1.0);
 }`,
   });

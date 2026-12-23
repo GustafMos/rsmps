@@ -259,7 +259,7 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
         unit: z.enum(['mm', 'cm', 'm', 'in', 'ft']).optional().describe('What your numbers are, for real-speed paths'),
         parts: z.record(z.string(), any.nullable()).optional().describe('{ part_name: { recipe|node|terrain|parts|use, look, at, turn, size, copies, path, on, floats, springs, center, hide } }; 400 parts at most'),
         lights: z.record(z.string(), any.nullable()).nullable().optional().describe('{ name: { kind, at, center, aim, color, brightness, reach, cone, in } }; 24 at most'),
-        camera: any.nullable().optional().describe('{ from, to, lens, move, push, follow, focus, blur }'),
+        camera: any.nullable().optional().describe('{ from, to, lens, move, push, follow, focus, blur, fstop }'),
         cameras: any.nullable().optional().describe('Several cameras: { name: { from, to, lens, move, push, follow } }'),
         cuts: z.array(z.unknown()).nullable().optional().describe('[[seconds, camera name], ...]'),
         sun: any.nullable().optional(),

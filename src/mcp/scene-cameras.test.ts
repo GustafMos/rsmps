@@ -107,3 +107,31 @@ describe('make_scene camera aim over time', () => {
     expect(said).toContain('does not go with "follow"');
   });
 });
+
+describe('make_scene camera.fstop', () => {
+  const TABLE: SceneInput = {
+    unit: 'mm',
+    parts: { watch: { recipe: 'cyl 20 10 | at 0 5 0', look: 'chrome' }, cup: { recipe: 'cyl 40 95 | at 0 47 90', look: 'clay' } },
+    camera: { from: [0, 160, -270], to: 'watch', focus: 'watch', lens: 54, fstop: 2.8 },
+  };
+  const lens = async (camera: Record<string, unknown>) => {
+    const m = await made({ ...TABLE, camera: { ...TABLE.camera, ...camera } });
+    return { m, blur: m.nodes.find((n) => n.type === 'lens-blur')!.params, depth: m.nodes.find((n) => n.type === 'depth-convert')!.params };
+  };
+
+  it('blurs as a full-frame camera does at that opening and distance', async () => {
+    const open = await lens({});
+    expect(open.depth.disparity).toBe(true);
+    expect(open.blur.range).toBe(0);
+    // watch about 313 mm away: far things blur by f^2 / (N (s - f)) = 4 mm on a 24 mm sensor, a radius near 67 px of 800
+    expect(open.blur.radius as number).toBeGreaterThan(50);
+    expect(open.blur.radius as number).toBeLessThan(110);
+    const closed = await lens({ fstop: 8 });
+    expect((open.blur.radius as number) / (closed.blur.radius as number)).toBeCloseTo(8 / 2.8, 1);
+  });
+
+  it('needs a unit', async () => {
+    const r = await makeScene(ctx, { ...TABLE, unit: undefined });
+    expect(r.ok).toBe(false);
+  });
+});

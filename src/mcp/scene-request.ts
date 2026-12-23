@@ -221,6 +221,8 @@ export interface CameraDef {
   follow?: string;
   focus?: number[] | string;
   blur?: number;
+  /** The lens opening of a full-frame camera (2.8, 8): depth of field in true size. Wins over blur; needs unit. */
+  fstop?: number;
 }
 
 export interface StyleDef {
@@ -292,7 +294,7 @@ export const COPY_KEYS = ['list', 'scatter', 'area', 'gap', 'seed', 'vary', 'row
 export const STAMP_KEYS = ['recipe', 'at', 'turn', 'use', 'blend'] as const;
 export const PATH_KEYS = ['points', 'ease', 'smooth', 'closed', 'mode', 'laps', 'wheelbase', 'friction', 'up', 'speed', 'push', 'start', 'end', 'poses', 'hold'] as const;
 export const LAMP_KEYS = ['kind', 'at', 'center', 'aim', 'color', 'brightness', 'reach', 'cone', 'size', 'width', 'height', 'flicker', 'shadows', 'in'] as const;
-export const CAMERA_KEYS = ['from', 'to', 'lens', 'move', 'push', 'follow', 'focus', 'blur'] as const;
+export const CAMERA_KEYS = ['from', 'to', 'lens', 'move', 'push', 'follow', 'focus', 'blur', 'fstop'] as const;
 export const MOVE_KEYS = ['points', 'from', 'to', 'ease'] as const;
 export const MAX_CAMERAS = 8;
 
@@ -534,13 +536,18 @@ export function checkRequest(input: SceneInput): string[] {
     for (const [k, v] of [['to', c.to], ['follow', c.follow], ['focus', c.focus]] as const) if (typeof v === 'string' && !(v in (input.parts ?? {}))) errors.push(`${here}.${k}: there is no top-level part "${v}".${didYouMean(v, Object.keys(input.parts ?? {}))}`);
   };
   if (input.camera) checkCamera(input.camera, 'camera');
+  const stop = input.camera?.fstop;
+  if (stop !== undefined) {
+    if (!(typeof stop === 'number' && stop >= 0.7 && stop <= 64)) errors.push('camera.fstop: the lens opening, 0.7 to 64 (2.8 blurs a lot, 8 little)');
+    if (!input.unit) errors.push('camera.fstop: needs "unit" (the size of the blur depends on the real distance)');
+  }
   const shots = Object.entries(input.cameras ?? {});
   if (input.cameras !== undefined) {
     if (input.camera) errors.push('camera and cameras: give one of them');
     if (!isObj(input.cameras) || !shots.length || shots.length > MAX_CAMERAS) errors.push(`cameras: {name: {from, to, lens, move, push, follow}}, 1 to ${MAX_CAMERAS}`);
     for (const [name, c] of shots) {
       checkCamera(c ?? {}, `cameras.${name}`);
-      if (c?.blur !== undefined || c?.focus !== undefined) errors.push(`cameras.${name}: focus and blur are for a single "camera"`);
+      if (c?.blur !== undefined || c?.focus !== undefined || c?.fstop !== undefined) errors.push(`cameras.${name}: focus, blur and fstop are for a single "camera"`);
     }
   }
   if (input.cuts !== undefined) {
