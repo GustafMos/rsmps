@@ -50,13 +50,13 @@ export function createClipMaker(picture: PictureRenderer): ClipMaker {
           on.picture(await sheet(stills));
         }
       }
-      if (writer && !on.aborted()) {
+      if (writer && written === frames && !on.aborted()) {
         await writer.finish();
         await rename(file, ask.file);
         return { words: `${written} of ${frames} frames, ${(written / fps).toFixed(1)} s of video at ${fps} fps`, ext: '.mp4' };
       }
       await writer?.abort();
-      return { words: `${written} of ${frames} frames`, ext: '.mp4' };
+      return { words: `stopped at ${written} of ${frames} frames, so no video was saved`, ext: '.mp4', saved: false };
     } catch (err) {
       await writer?.abort();
       await rm(file, { force: true });

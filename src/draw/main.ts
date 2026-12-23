@@ -97,8 +97,8 @@ async function jobInput<T>(id: string): Promise<T> {
   return (await res.json()) as T;
 }
 
-async function send(id: string, name: 'picture' | 'preview' | 'sheet' | 'video', body: Blob | Uint8Array): Promise<void> {
-  const res = await fetch(`./__draw/out/${id}?name=${name}`, { method: 'POST', body: body as BodyInit });
+async function send(id: string, name: 'picture' | 'preview' | 'sheet' | 'video', body: Blob | Uint8Array, about = ''): Promise<void> {
+  const res = await fetch(`./__draw/out/${id}?name=${name}${about}`, { method: 'POST', body: body as BodyInit });
   if (!res.ok) throw new Error((await res.text()) || 'The file could not be handed over.');
 }
 
@@ -184,7 +184,7 @@ async function main(): Promise<void> {
       if (!video) throw new Error(said.join('; ') || 'No video was made.');
       const notes = missing ? [NO_MEDIA, ...said.filter((l) => !MEDIA_ERROR.test(l))] : said;
       const ext = /\.webm$/i.test(video.name) ? '.webm' : '.mp4';
-      await send(id, 'video', video.blob);
+      await send(id, 'video', video.blob, `&size=${video.blob.size}&ext=${ext}`);
       progress.set(id, 'drawing the stills');
       const seconds = made.graph.project.duration;
       await sheet(id, withRaytraced(ask.graph, ask.raytraced), seconds, ask.fps).catch(() => undefined); // the video is what counts

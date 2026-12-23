@@ -24,7 +24,8 @@ It only works on this computer, and only while RSMPS is open and the switch is o
 other cases, for example when you do not use the desktop app.
 
 The assistant can then draw pictures and videos, and save projects, pictures and videos into that folder. It can
-save nowhere else, and it never replaces a file it did not save itself (it saves "card 2.png" beside yours). Without
+save nowhere else, and it never replaces a file it did not save itself (it saves "card 2.png" beside yours, also when
+another program is holding its own file open). It does not start a save with less than 1 GB free on that disk. Without
 a folder it can still draw and show you pictures. **Stop saving** forgets the folder and deletes nothing.
 
 - "Make a title card that says WINTER SHOW and save the picture as `card`."
@@ -34,7 +35,7 @@ Things to know:
 
 - A project the assistant saved opens with **Open** in the app. Your own clips and pictures are not loaded for the
   assistant: add them in the app.
-- A video the assistant stops half way is not saved.
+- A video the assistant stops half way is not saved. Nothing more is saved once you switch the connection off.
 - The sizes of terrain and imported 3D model nodes are estimated.
 - Drawing uses your graphics card, so turn the switch off during a live show.
 
@@ -123,7 +124,8 @@ one of them, it ticks that box for you, so you can see exactly what was changed.
 Some pictures take longer than a tool call may. The desktop app and the local (stdio) server render those in the background: `"picture": "best"`
 (raytraced, up to 256 samples or 10 minutes) or `"clip": true` (an mp4 next to `save_to`, or `{seconds, fps, size, raytraced}`)
 on `make_scene` or `render_picture` answers at once with a job id and the normal view. `render_picture {"job": 1}` waits up
-to 50 s and returns what there is; `{"job": 1, "stop": true}` ends it. One job at a time, and it ends with the server.
+to 50 s and returns what there is; `{"job": 1, "stop": true}` ends it (a clip that is not finished is not saved). One job at
+a time, and it ends with the server.
 In the desktop app the video is made by the app's own exporter and saved in the chosen folder (`clip.mp4` when no
 name is given; `.webm` where the computer cannot make H.264).
 

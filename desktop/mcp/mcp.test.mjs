@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -87,6 +87,26 @@ describe('desktop MCP service', () => {
     writeFileSync(join(userData, 'mcp-settings.json'), JSON.stringify({ folder: 5, port: 5000 }));
     expect(createMcpService({ userData }).info()).toMatchObject({ folder: '', port: 5000 });
     expect(JSON.parse(readFileSync(join(userData, 'mcp-settings.json'), 'utf8')).folder).toBe(5);
+  });
+
+  it('clears old temporary files from a folder when it is opened for use', async () => {
+    const folder = mkdtempSync(join(dir, 'f'));
+    const left = join(folder, '.rsmps-0123456789abcdef.part');
+    const leave = () => {
+      writeFileSync(left, 'x');
+      const old = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+      utimesSync(left, old, old);
+    };
+    const gone = () => expect.poll(() => existsSync(left)).toBe(false);
+    const svc = createMcpService({ userData: mkdtempSync(join(dir, 'u')) });
+    leave();
+    svc.setFolder(folder);
+    await gone();
+    leave();
+    await svc.setSettings({ port: await freePort() });
+    await svc.start();
+    await gone();
+    await svc.stop();
   });
 
   it('refuses whole drives, the home folder, the app folders and Windows system folders', () => {

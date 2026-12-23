@@ -16,7 +16,7 @@ function setup(page, limits) {
   let draw;
   const request = (rel, name, body, method = body === undefined ? 'GET' : 'POST') => {
     const url = new URL(`app://rsmps${rel}${name ? `?name=${name}` : ''}`);
-    return draw.handle(new Request(url, { method, ...(body === undefined ? {} : { body }) }), url.pathname, url);
+    return draw.handle(new Request(url, { method, ...(body === undefined ? {} : { body, duplex: 'half' }) }), url.pathname, url);
   };
   const cancelled = [];
   function BrowserWindow(opts) {
@@ -28,9 +28,11 @@ function setup(page, limits) {
       loadURL: async (u) => void (win.url = u),
       on: (n, f) => (handlers[n] = f),
       isDestroyed: () => win.destroyed,
+      rtc: null,
       destroy: () => (win.destroyed = true),
       webContents: {
         on: (n, f) => (handlers[n] = f),
+        setWebRTCIPHandlingPolicy: (p) => (win.rtc = p),
         async executeJavaScript(js) {
           if (js.startsWith('window.__rsmpsDraw ?')) return 'ready';
           const [, fn, id] = /__rsmpsDraw\.(\w+)\("([^"]+)"\)/.exec(js);
@@ -76,6 +78,7 @@ describe('the drawing window', () => {
     expect(made[0].opts.show).toBe(false);
     expect(made[0].opts.webPreferences).toMatchObject({ sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false, session: 'ses' });
     expect(made[0].url).toBe('app://rsmps/draw.html');
+    expect(made[0].rtc).toBe('disable_non_proxied_udp');
     draw.close();
     expect(made[0].destroyed).toBe(true);
   });
@@ -156,7 +159,7 @@ describe('the drawing window', () => {
     }, { poll: 5 });
     const { got, on: hooks } = on({ stopped: () => true });
     const made = await draw.clip({ file: join(dir, 'none') }, hooks);
-    expect(made.words).toMatch(/no video was saved/);
+    expect(made).toMatchObject({ words: expect.stringMatching(/no video was saved/), saved: false });
     expect(cancelled).toHaveLength(1);
     expect(got.progress).toContain('starting');
   });
@@ -169,9 +172,43 @@ describe('the drawing window', () => {
     expect(made[1].destroyed).toBe(true);
   });
 
+  it('counts a clip as saved once the whole video is here, however the stills end', async () => {
+    const file = join(dir, 'late.part');
+    for (const end of ['stopped', 'hangs', 'crashes']) {
+      const { draw } = setup(async (kind, id, send, win) => {
+        expect((await send(`/__draw/out/${id}`, 'video&size=5&ext=.webm', 'VIDEO')).status).toBe(200);
+        if (end === 'stopped') return { stopped: true };
+        if (end === 'crashes') setTimeout(() => win.handlers['render-process-gone'](), 5);
+        return new Promise(() => undefined);
+      }, { poll: 5, grace: 30 });
+      const made = await draw.clip({ file }, on({ stopped: () => end === 'hangs' }).on);
+      expect(made, end).toEqual({ words: 'the video was finished', ext: '.webm' });
+    }
+  });
+
+  it('says a video that is cut short or still arriving is not saved', async () => {
+    const file = join(dir, 'cut.part');
+    const { draw } = setup(async (kind, id, send) => {
+      expect((await send(`/__draw/out/${id}`, 'video&size=9', 'VIDEO')).status).toBe(400);
+      return { stopped: true };
+    });
+    expect(await draw.clip({ file }, on().on)).toMatchObject({ saved: false });
+    // the window is thrown away while the body is still coming
+    const slow = setup((kind, id, send) => {
+      void send(`/__draw/out/${id}`, 'video', new ReadableStream({ start: (c) => c.enqueue(new TextEncoder().encode('HALF')) }));
+      return new Promise(() => undefined);
+    }, { poll: 5, grace: 30 });
+    expect(await slow.draw.clip({ file }, on({ stopped: () => true }).on)).toMatchObject({ saved: false });
+  });
+
   it('draws a picture while a clip runs, each in its own window', async () => {
     let finish;
-    const { draw, made } = setup((kind, id, request) => (kind === 'clip' ? new Promise((r) => (finish = r)) : drawsPicture(kind, id, request)));
+    const finished = new Promise((r) => (finish = r));
+    const { draw, made } = setup(async (kind, id, request) => {
+      if (kind !== 'clip') return drawsPicture(kind, id, request);
+      await request(`/__draw/out/${id}`, 'video', 'VIDEO');
+      return finished;
+    });
     const clip = draw.clip({ file: join(dir, 'x') }, on().on);
     await draw.picture({}, {});
     expect(made).toHaveLength(2);

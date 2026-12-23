@@ -1525,11 +1525,19 @@ if (gotLock) {
     if (win.isMinimized()) win.restore();
     win.focus();
   });
-  app.on('before-quit', () => {
+  app.on('before-quit', (event) => {
+    // first, so that nothing more is saved; the quit waits a moment only while something is being made, for its half-made file to be
+    // removed (on macOS a quit that waits also calls off a log out)
+    const making = mcp?.busy;
+    const stopped = mcp?.stop();
+    const stopping = making ? stopped : null;
     webpages.closeAll();
     draw?.dispose();
     void phone?.stop();
-    void mcp?.stop();
+    if (stopping) {
+      event.preventDefault();
+      void Promise.race([stopping, new Promise((ok) => setTimeout(ok, 2000))]).finally(() => app.quit());
+    }
     void addons?.exporter.disposeAll();
     addons?.live?.dispose(); // never leave an FFmpeg streaming after the app is gone
     addons?.vcam?.dispose(); // nor the camera helper, nor the virtual microphone

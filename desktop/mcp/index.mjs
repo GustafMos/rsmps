@@ -3,7 +3,7 @@
 import { mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path, { isAbsolute, join } from 'node:path';
-import { folderFiles } from '../../src/mcp/files';
+import { folderFiles, sweepTemps, whileOpen } from '../../src/mcp/files';
 import { createJobs } from '../../src/mcp/jobs';
 import { startHttp } from '../../src/mcp/server';
 import { DEFAULT_APP_URL } from '../../src/mcp/tools';
@@ -49,6 +49,8 @@ export function createMcpService({ userData, appUrl = DEFAULT_APP_URL, draw, app
   let error = '';
   let server = null;
   let jobs = null;
+  /** The running connection's switch: once closed, nothing of it is saved any more. */
+  let gate = null;
   /** One for the life of this service: it remembers which files it saved, and only those it replaces. */
   const files = folderFiles(() => settings.folder || null);
   let runningPort = 0;
@@ -78,6 +80,7 @@ export function createMcpService({ userData, appUrl = DEFAULT_APP_URL, draw, app
     state = 'starting';
     error = '';
     emit();
+    const mine = (gate = { closed: false });
     const filter = (req) => {
       const host = String(req.headers.host ?? '').toLowerCase();
       if (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`) return 'Forbidden: unexpected Host header';
@@ -89,8 +92,15 @@ export function createMcpService({ userData, appUrl = DEFAULT_APP_URL, draw, app
     };
     try {
       jobs = draw ? createJobs(draw.picture, draw.clip) : null;
-      const options = { appUrl, files, local: true, ...(draw ? { picture: draw.picture, jobs } : {}) };
-      server = await startHttp(port, options, '127.0.0.1', filter, true);
+      if (settings.folder) void sweepTemps(settings.folder);
+      const options = { appUrl, files: whileOpen(files, () => mine.closed), local: true, ...(draw ? { picture: draw.picture, jobs } : {}) };
+      const started = await startHttp(port, options, '127.0.0.1', filter, true);
+      // switched off again while it was starting
+      if (mine.closed) {
+        started.close();
+        return info();
+      }
+      server = started;
       runningPort = port;
       state = 'on';
     } catch (err) {
@@ -103,6 +113,8 @@ export function createMcpService({ userData, appUrl = DEFAULT_APP_URL, draw, app
   }
 
   async function stop() {
+    // first: whatever is still being made must not be saved
+    if (gate) gate.closed = true;
     const s = server;
     server = null;
     const j = jobs;
@@ -171,6 +183,7 @@ export function createMcpService({ userData, appUrl = DEFAULT_APP_URL, draw, app
     }
     settings = { ...settings, folder };
     save();
+    if (folder) void sweepTemps(folder);
     emit();
     return info();
   }
@@ -183,6 +196,7 @@ export function createMcpService({ userData, appUrl = DEFAULT_APP_URL, draw, app
     setFolder,
     get settings() { return { ...settings }; },
     get state() { return state; },
+    get busy() { return jobs?.busy() ?? false; },
     onChange(l) { listeners.add(l); return () => listeners.delete(l); },
   };
 }

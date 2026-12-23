@@ -114,7 +114,8 @@ export class NodeHost implements Host {
         const w = meta.width ?? 0;
         const h = meta.height ?? 0;
         rec = { info: { id, name, kind, width: rotated ? h : w, height: rotated ? w : h, duration: 0, fps: 0, hasAudio: false } };
-      } else if (kind === 'midi') {
+      } else if (kind && kind !== 'video' && kind !== 'audio') {
+        // Read as they are (MIDI, models, LUTs, splats, subtitles): nothing to probe.
         rec = { info: { id, name, kind, width: 0, height: 0, duration: 0, fps: 0, hasAudio: false } };
       } else {
         const p = await probe(id);
@@ -134,10 +135,22 @@ export class NodeHost implements Host {
 
   /** Process mode (`--process`): results of processes run in this run live in RAM; the host answers for them. */
   private processStore: { assetInfo(id: string): AssetInfo | null } | null = null;
-  assetBytes?: (assetId: string) => Promise<ArrayBuffer | null>;
+  /** Files a node reads whole. The same buffer every time: parsed files are cached by it. */
+  private readonly whole = new Map<string, Promise<ArrayBuffer>>();
+  assetBytes: (assetId: string) => Promise<ArrayBuffer | null> = (id) => {
+    if (!this.assets.has(id)) return Promise.resolve(null);
+    let p = this.whole.get(id);
+    if (!p) {
+      p = readFile(id).then((b) => new Uint8Array(b).buffer as ArrayBuffer);
+      this.whole.set(id, p);
+      p.catch(() => this.whole.delete(id));
+    }
+    return p;
+  };
   attachProcessStore(store: { assetInfo(id: string): AssetInfo | null; assetBytes(id: string): Promise<ArrayBuffer | null> }): void {
     this.processStore = store;
-    this.assetBytes = (id) => store.assetBytes(id);
+    const own = this.assetBytes;
+    this.assetBytes = async (id) => (await store.assetBytes(id)) ?? own(id);
   }
 
   private fit(info: AssetInfo, maxSide: number): { w: number; h: number } {
@@ -199,6 +212,32 @@ export class NodeHost implements Host {
     return { data, width: info.width, height: info.height };
   }
 
+  /** Pictures found inside other files (a .glb's texture). The host owns them: one texture per buffer object. */
+  private readonly pictures = new Map<ArrayBuffer, Promise<{ texture: GPUTexture; width: number; height: number } | null>>();
+  private pictureTextures: GPUTexture[] = [];
+  /** Counts dropCaches, so a decode that was in flight then uploads nothing. */
+  private drops = 0;
+
+  decodeImageBytes(bytes: ArrayBuffer): Promise<{ texture: GPUTexture; width: number; height: number } | null> {
+    let p = this.pictures.get(bytes);
+    if (!p) this.pictures.set(bytes, (p = this.decodePicture(bytes)));
+    return p;
+  }
+
+  private async decodePicture(bytes: ArrayBuffer) {
+    const drops = this.drops;
+    try {
+      const { data, info } = await sharp(Buffer.from(bytes), { failOn: 'none' }).rotate().ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+      if (drops !== this.drops) return null;
+      const image = this.gpu.upload(data, info.width, info.height, 1, true);
+      this.gpu.retain(image.texture);
+      this.pictureTextures.push(image.texture);
+      return image;
+    } catch {
+      return null;
+    }
+  }
+
   private async imageFrame(assetId: string, rec: AssetRecord, maxSide: number) {
     const { w, h } = this.fit(rec.info, maxSide);
     const key = `${assetId}|${w}x${h}`;
@@ -225,6 +264,10 @@ export class NodeHost implements Host {
 
   /** Free cached stills (call after engine.clear() between batch items). */
   dropCaches(): void {
+    this.drops++;
+    for (const t of this.pictureTextures) this.gpu.release(t);
+    this.pictureTextures = [];
+    this.pictures.clear();
     for (const v of this.images.values()) this.gpu.release(v.image.texture);
     this.images.clear();
     this.imageBytes = 0;
@@ -232,6 +275,7 @@ export class NodeHost implements Host {
 
   /** Close the decoders and free the cached frames of one asset (when a batch item is done with it). */
   forget(assetId: string): void {
+    this.whole.delete(assetId);
     for (const [k, dec] of this.decoders) {
       if (k.startsWith(`${assetId}|`)) {
         this.spawnsClosed += dec.spawns;

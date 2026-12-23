@@ -58,6 +58,13 @@ unreadable graph.
 Positional inputs (files, folders, globs; quote globs on cmd.exe) go to the **first Media In node**,
 one batch item per file, in natural order (`a2` before `a10`). Put them before the options.
 
+3D models, `.cube` LUTs, `.ply`/`.splat` splats and `.srt`/`.vtt` subtitles go with `--input` to the node that reads
+them; in a folder, each node picks up only the files it can take.
+
+```
+rsmps render graph.rsmps.json --input "Hero=hero.glb" --out out
+```
+
 | Option | Meaning |
 | --- | --- |
 | `--input <node>=<path...>` | assign to a specific node (label or id); repeatable |

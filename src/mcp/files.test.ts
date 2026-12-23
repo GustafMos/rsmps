@@ -1,8 +1,28 @@
 import { existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import type * as FsPromises from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { anyFiles, folderFiles, type ToolFiles } from './files';
+import { join, win32 } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { anyFiles, folderFiles, inNetworkFolder, sweepTemps, whileOpen, type ToolFiles } from './files';
+
+/** What the disk does in a test: a held file (rename fails once), the free bytes. */
+const fault = vi.hoisted(() => ({ rename: '', free: null as number | null }));
+vi.mock('node:fs/promises', async (original) => {
+  const real = await original<typeof FsPromises>();
+  return {
+    ...real,
+    rename: async (from: string, to: string) => {
+      const code = fault.rename;
+      fault.rename = '';
+      if (code) throw Object.assign(new Error(code), { code });
+      return real.rename(from, to);
+    },
+    statfs: async (path: string) => {
+      if (fault.free === -1) throw new Error('no statfs here');
+      return fault.free === null ? real.statfs(path) : { bavail: fault.free, bsize: 1 };
+    },
+  };
+});
 
 let top: string;
 let dir: string;
@@ -10,7 +30,8 @@ let out: string;
 let files: ToolFiles;
 
 beforeEach(() => {
-  top = realpathSync(mkdtempSync(join(tmpdir(), 'rsmps-files-')));
+  // the native one also spells out Windows short names (RUNNER~1), as files.ts does
+  top = realpathSync.native(mkdtempSync(join(tmpdir(), 'rsmps-files-')));
   dir = join(top, 'chosen');
   out = join(top, 'outside');
   mkdirSync(dir);
@@ -18,7 +39,11 @@ beforeEach(() => {
   writeFileSync(join(out, 'secret.json'), '{"secret":1}');
   files = folderFiles(() => dir);
 });
-afterEach(() => rmSync(top, { recursive: true, force: true }));
+afterEach(() => {
+  fault.rename = '';
+  fault.free = null;
+  rmSync(top, { recursive: true, force: true });
+});
 
 const read = (path: string) => files.readText(path, 1000);
 const write = (path: string, ext = '.png', data = 'x') => files.write(path, ext, data);
@@ -82,7 +107,8 @@ describe('the chosen folder', () => {
     ['//server/share/a.json'],
     ['\\\\?\\C:\\a.json'],
     ['\\\\.\\pipe\\a'],
-    ['a\\b.json'],
+    // on Windows a backslash is an ordinary separator
+    ...(process.platform === 'win32' ? [] : [['a\\b.json']]),
     ['.hidden.json'],
     ['.ssh/a.json'],
     ['./a.json'],
@@ -150,6 +176,81 @@ describe('the chosen folder', () => {
     utimesSync(at, new Date(0), new Date(0));
     expect(await write('card', '.png', 'three')).toBe(join(dir, 'card 2.png'));
     expect(readFileSync(at, 'utf8')).toBe('two');
+  });
+
+  it.each(['EPERM', 'EACCES', 'EBUSY'])('takes the next name when its own file is held open (%s)', async (code) => {
+    const at = await write('card', '.png', 'one');
+    fault.rename = code;
+    expect(await write('card', '.png', 'two')).toBe(join(dir, 'card 2.png'));
+    expect(readFileSync(at, 'utf8')).toBe('one');
+    expect(readFileSync(join(dir, 'card 2.png'), 'utf8')).toBe('two');
+    expect(readdirSync(dir).filter((f) => f.endsWith('.part'))).toEqual([]);
+  });
+
+  it('refuses to start a save with less than 1 GB free, and carries on when it cannot tell', async () => {
+    fault.free = 1024 ** 3 - 1;
+    await expect(write('a')).rejects.toThrow(/less than 1 GB free/);
+    expect(readdirSync(dir)).toEqual([]);
+    fault.free = -1;
+    expect(await write('a')).toBe(join(dir, 'a.png'));
+  });
+
+  it('gives a hint for "~" and makes no folder of that name', async () => {
+    for (const path of ['~', '~/x.png', '~\\x.png']) await refused(path, /give a name or a path inside the folder/);
+    expect(readdirSync(dir)).toEqual([]);
+  });
+
+  // 300 bytes in 100 characters: more than Linux takes, though the name is short enough here
+  it.runIf(process.platform === 'linux')('says in words that a name is too long for the disk', async () => {
+    const long = '\u20ac'.repeat(100);
+    await refused(`${long}.json`, /name is too long/);
+    await expect(write(`new/${long}`)).rejects.toThrow(/name is too long/);
+    expect(readdirSync(dir)).toEqual([]);
+  });
+
+  it('does not reach a hidden folder through another name for it', async () => {
+    mkdirSync(join(dir, '.git/hooks'), { recursive: true });
+    writeFileSync(join(dir, '.git/c.json'), '{}');
+    symlinkSync(join(dir, '.git'), join(dir, 'plain'));
+    for (const path of ['plain/c.json', 'plain/new/a.json', 'plain/hooks/a.json']) await refused(path, /hidden names/);
+    expect(readdirSync(join(dir, '.git')).sort()).toEqual(['c.json', 'hooks']);
+    expect(readdirSync(join(dir, '.git/hooks'))).toEqual([]);
+  });
+
+  it('saves nothing once the connection is off, also what was begun before', async () => {
+    let off = false;
+    const open = whileOpen(files, () => off);
+    const made = await open.begin('film', '.mp4');
+    writeFileSync(made.temp, 'video');
+    expect(await open.write('before', '.png', 'x')).toBe(join(dir, 'before.png'));
+    off = true;
+    await expect(made.commit()).rejects.toThrow(/switched off/);
+    await made.abort();
+    await expect(open.write('after', '.png', 'x')).rejects.toThrow(/switched off/);
+    await expect(open.begin('after', '.mp4')).rejects.toThrow(/switched off/);
+    expect(readdirSync(dir)).toEqual(['before.png']);
+  });
+
+  it('removes only its own day-old temporary files', async () => {
+    const old = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+    const stale = '.rsmps-0123456789abcdef.part';
+    const keep = ['.rsmps-fedcba9876543210.part', 'old.part', '.rsmps-0123456789abcdef.part.png', '.rsmps-00.part'];
+    for (const name of [stale, ...keep]) writeFileSync(join(dir, name), 'x');
+    for (const name of [stale, ...keep.slice(1)]) utimesSync(join(dir, name), old, old);
+    const linked = join(dir, '.rsmps-1111111111111111.part');
+    utimesSync(join(out, 'secret.json'), old, old);
+    symlinkSync(join(out, 'secret.json'), linked);
+    await sweepTemps(dir);
+    expect(readdirSync(dir).sort()).toEqual([...keep, '.rsmps-1111111111111111.part'].sort());
+    expect(existsSync(join(out, 'secret.json'))).toBe(true);
+  });
+
+  it('knows a path inside a mapped network folder by its text', () => {
+    const root = '\\\\server\\share\\cards';
+    for (const yes of [root, `${root}\\a.png`, '\\\\SERVER\\Share\\Cards\\sub\\a.png', '//server/share/cards/a.png']) expect(inNetworkFolder(root, yes), yes).toBe(true);
+    for (const no of ['\\\\server\\share\\cards-2\\a', '\\\\server\\share\\a', '\\\\other\\share\\cards\\a', `${root}\\..\\a`, '\\\\?\\C:\\a', '\\\\.\\pipe\\a', '\\\\?\\UNC\\server\\share\\cards\\a', 'C:\\a']) expect(inNetworkFolder(root, no), no).toBe(false);
+    expect(inNetworkFolder('C:\\cards', 'C:\\cards\\a')).toBe(false);
+    expect(inNetworkFolder(win32.join(root, '/'), `${root}\\a`)).toBe(true);
   });
 
   it('does not overwrite what appears while a file is being made', async () => {

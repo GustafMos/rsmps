@@ -39,7 +39,7 @@ export interface JobAsk {
 export type ClipMaker = (
   ask: { graph: GraphDoc; seconds: number; fps: number; size: number; raytraced: boolean; file: string },
   on: { progress(text: string): void; picture(png: Uint8Array): void; notes(lines: string[]): void; stopped(): boolean; aborted(): boolean },
-) => Promise<{ words: string; ext: '.mp4' | '.webm' }>;
+) => Promise<{ words: string; ext: '.mp4' | '.webm'; /** false: the video is not complete and must not be kept. */ saved?: false }>;
 
 interface Job {
   id: number;
@@ -66,6 +66,8 @@ export interface JobReply {
 export interface Jobs {
   /** Whether clips can be made here. */
   readonly clips: boolean;
+  /** Whether one is being made right now. */
+  busy(): boolean;
   start(ask: JobAsk): { id: number } | { error: string };
   status(id: number, waitMs?: number): Promise<JobReply>;
   stop(id: number): Promise<JobReply>;
@@ -77,6 +79,7 @@ const took = (job: Job) => `${Math.round(((job.ended ?? Date.now()) - job.starte
 export function createJobs(picture: PictureRenderer, maker?: ClipMaker): Jobs {
   let job: Job | null = null;
   let count = 0;
+  let closed = false;
 
   const still = async (j: Job, ask: JobAsk) => {
     const graph = withRaytraced(ask.graph, true);
@@ -124,13 +127,14 @@ export function createJobs(picture: PictureRenderer, maker?: ClipMaker): Jobs {
     const temp = out?.temp ?? join(tmpdir(), `rsmps-clip-${process.pid}-${j.id}.mp4`);
     j.progress = 'starting';
     try {
+      if (j.abort) return;
       const made = await maker!(
         { graph: ask.graph, seconds, fps, size, raytraced: o.raytraced === true, file: temp },
         { progress: (t) => (j.progress = t), picture: (png) => (j.picture = png), notes: (lines) => (j.notes = lines), stopped: () => j.stop, aborted: () => j.abort },
       );
       j.progress = made.words;
       const written = await stat(temp).then((s) => s.size, () => 0);
-      if (j.abort || !written) return;
+      if (j.abort || made.saved === false || !written) return;
       let file = temp;
       if (files && path !== undefined) {
         if (made.ext === '.mp4') file = await out!.commit();
@@ -166,7 +170,9 @@ export function createJobs(picture: PictureRenderer, maker?: ClipMaker): Jobs {
 
   return {
     clips: !!maker,
+    busy: () => !!job && job.ended === undefined,
     start(ask) {
+      if (closed) return { error: 'The assistant connection was switched off.' };
       if (job && job.ended === undefined) return { error: `Job ${job.id} is still going (${job.progress}). One at a time: render_picture {"job": ${job.id}, "stop": true} ends it.` };
       if (ask.clip && !maker) return { error: 'Clips cannot be made here.' };
       const j: Job = { id: ++count, kind: ask.clip ? 'clip' : 'still', started: Date.now(), stop: false, abort: false, done: Promise.resolve(), progress: 'starting', notes: [] };
@@ -193,6 +199,7 @@ export function createJobs(picture: PictureRenderer, maker?: ClipMaker): Jobs {
       return this.status(id);
     },
     async close() {
+      closed = true;
       if (!job || job.ended !== undefined) return;
       job.stop = job.abort = true;
       // the slice that is running may take a while: the process does not wait for it
