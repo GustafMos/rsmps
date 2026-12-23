@@ -23,6 +23,7 @@ Converts a depth picture between conventions: the Depth output of the 3D nodes (
 - **Convert**: A depth map is white = near, black = far. 3D distance is the Depth output of 3D Object, SDF 3D and Image to 3D: scene units in red, alpha 1 where something was hit. Choices: 3D distance to depth map; Depth map to 3D distance. Starts as 3D distance to depth map.
 - **Near distance**: Scene units that map to white. Use the same two numbers as Image to Splats. Starts at 3.5. Goes from 0.05 to 100.
 - **Far distance**: Scene units that map to black. Starts at 5.5. Goes from 0.05 to 200.
+- **Lens spacing**: Map steps are even in 1 / distance, as a real lens blurs: near things get most of the range. Turn on before Defocus for a true depth of field. A switch, off to start with.
 - **Invert**: Flip the result (black = near). A switch, off to start with.
 
 ## Wires in

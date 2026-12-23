@@ -35,6 +35,12 @@ export function sceneToPicture(z: number, r: DepthRange): number {
 /** WGSL twins of the two functions above (uniform-driven: pass `near` and `far` as numbers, never bake them into the text). */
 export const DEPTH_WGSL = /* wgsl */ `
 fn dp_pictureToScene(d: f32, near: f32, far: f32) -> f32 { return far + (near - far) * d; }
+fn dp_sceneToDisparity(z: f32, near: f32, far: f32) -> f32 {
+  let span = 1.0 / near - 1.0 / far;
+  if (abs(span) < 1e-9) { return 0.5; }
+  return clamp((1.0 / max(z, 1e-6) - 1.0 / far) / span, 0.0, 1.0);
+}
+fn dp_disparityToScene(d: f32, near: f32, far: f32) -> f32 { return 1.0 / max(1.0 / far + (1.0 / near - 1.0 / far) * d, 1e-6); }
 fn dp_sceneToPicture(z: f32, near: f32, far: f32) -> f32 {
   let span = far - near;
   if (abs(span) < 1e-9) { return 0.5; }

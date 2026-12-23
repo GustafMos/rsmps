@@ -85,6 +85,7 @@ export default defineNode({
     },
     focus: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Focal distance', aka: ['Focus depth'], group: 'Depth map', hint: 'Depth value (0..1) that stays sharp. Only used when a depth image is wired.' },
     range: { type: 'number', default: 0.1, min: 0, max: 0.95, step: 0.01, label: 'Depth of field', aka: ['In-focus range'], group: 'Depth map', hint: 'Depth band around the focus that stays fully sharp.' },
+    smooth: { type: 'bool', default: true, absent: false, label: 'Smooth falloff', aka: ['No blocks'], group: 'Depth map', hint: 'A large Max blur stays smooth where the blur is only slight. Only used with a depth picture.' },
     cleanEdges: { type: 'bool', default: true, absent: false, label: 'Clean edges', aka: ['No halo'], group: 'Depth map', hint: 'What is sharp stays out of the blur behind it: no glowing rim or bright specks along its outline. Only used with a depth picture.' },
   },
   heavy: {
@@ -100,10 +101,6 @@ export default defineNode({
     if (p.radius < 0.5) return { image: src };
     const gpu = ctx.gpu;
 
-    const down = Math.max(1, Math.ceil(p.radius / WORK_RADIUS));
-    const w = Math.max(1, Math.round(src.width / down));
-    const h = Math.max(1, Math.round(src.height / down));
-    const low = { width: w, height: h, unit: src.unit / down };
     const taps = Math.round(QUALITY[p.quality] * (ctx.quality === 'preview' ? 0.5 : 1));
     const depthUniforms = { focus: p.focus, range: p.range, denom: Math.max(Math.max(p.focus, 1 - p.focus) - p.range, 0.05) };
 
@@ -132,6 +129,15 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
         })
       : null;
 
+    // With a depth picture and a large Max blur the slightly blurred places cannot come from the small copy the widest blur is made on
+    // (they would show its blocks). Smooth falloff gathers once per halving of the radius and hands each place the finest that reaches it.
+    const caps = [p.radius];
+    if (depth && p.smooth) while (caps[caps.length - 1] > WORK_RADIUS) caps.push(Math.max(WORK_RADIUS, caps[caps.length - 1] / 2));
+
+    const hasDepth = !!depth;
+    const gatherAt = (cap: number) => {
+    const down = Math.max(1, Math.ceil(cap / WORK_RADIUS));
+    const low = { width: Math.max(1, Math.round(src.width / down)), height: Math.max(1, Math.round(src.height / down)), unit: src.unit / down };
     // 1. linear-light premultiplied copies at working resolution (box filtered): boost-weighted colour+alpha, and the weights.
     //    Weighting is done per full-resolution texel, so small bright lights keep their punch after downsampling.
     const prepWgsl = (out: string) => /* wgsl */ `
@@ -166,7 +172,6 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     const wts = gpu.pass({ ...prepOpts, label: 'lens-weights', wgsl: prepWgsl(clean ? 'return vec4f(wacc, cacc, 0.0, 0.0) / 9.0;' : 'return vec4f(wacc / 9.0);') });
 
     // 2. bounded gather: golden-angle spiral over a disc/polygon, weights boost highlights (and respect depth)
-    const hasDepth = !!depth;
     const gathered = gpu.pass({
       label: 'lens-gather',
       size: low,
@@ -174,6 +179,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       textures: { lin, wts, depth: depth ?? null },
       uniforms: {
         radius: p.radius / down,
+        cap: cap / down,
         taps,
         sides: SIDES[p.shape],
         rot: (p.rotation * Math.PI) / 180,
@@ -200,9 +206,9 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     clean
       ? `let own = textureSampleLevel(wts, smp, uv, 0.0);
   // nothing here is out of focus, yet the pixels of an outline beside it need the background that goes on behind: gather it
-  let rad = select(u.radius * cocOf(own), u.radius, own.r < 0.05);
+  let rad = min(select(u.radius * cocOf(own), u.radius, own.r < 0.05), u.cap);
   if (rad < 0.35) { return centre / max(own.r, 0.000001); }`
-      : `${hasDepth ? 'let rad = u.radius * cocAt(uv);' : 'let rad = u.radius;'}
+      : `${hasDepth ? 'let rad = min(u.radius * cocAt(uv), u.cap);' : 'let rad = u.radius;'}
   if (rad < 0.35) { return centre / max(textureSampleLevel(wts, smp, uv, 0.0).r, 0.0001); }`
   }
   var acc = centre;
@@ -229,6 +235,27 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   return acc / ${clean ? 'max(wsum, 0.000001)' : 'wsum'};
 }`,
     });
+
+    return gathered;
+    };
+
+    let gathered = gatherAt(caps[0]);
+    for (const cap of caps.slice(1)) {
+      const fine = gatherAt(cap);
+      gathered = gpu.pass({
+        label: 'lens-levels',
+        size: fine,
+        format: 'rgba16float',
+        textures: { fine, wide: gathered, depth: depth! },
+        uniforms: { radius: p.radius, cap, ...depthUniforms },
+        wgsl: /* wgsl */ `
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let d = textureSampleLevel(depth, smp, uv, 0.0).r;
+  let r = clamp((abs(d - u.focus) - u.range) / u.denom, 0.0, 1.0) * u.radius;
+  return mix(textureSampleLevel(fine, smp, uv, 0.0), textureSampleLevel(wide, smp, uv, 0.0), smoothstep(0.6 * u.cap, u.cap, r));
+}`,
+      });
+    }
 
     // 3. back to sRGB premultiplied at full size; with depth, blend the sharp original back in where in focus
     const image = gpu.pass({

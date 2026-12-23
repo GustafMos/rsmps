@@ -9,7 +9,7 @@ import { buildRecipe } from '../engine/lib/recipe';
 import { TERRAIN_H_MAX } from '../engine/lib/terrain-render';
 import type { AnyNodeDef } from '../engine/types';
 import { addNode, boxParts, groupMoved, grainAsked, material, r4, ungrained, type Build, type Content } from './scene-build';
-import { didYouMean, type PartDef, type TerrainStamp, type V3 } from './scene-request';
+import { didYouMean, type PartDef, type TerrainStamp, type V3, nearest } from './scene-request';
 
 /** The square Terrain to Mesh makes, before it is scaled to the caller's width. */
 const LAND = 6;
@@ -25,7 +25,7 @@ export async function nodeContent(b: Build, name: string, def: PartDef, at: stri
     b.errors.push(`${at}.node: "${type}" has no 3D Model output`);
     return null;
   }
-  for (const k of Object.keys(def.params ?? {})) if (!nodeDef.params[k]) b.errors.push(`${at}.params: ${type} has no setting "${k}".${didYouMean(k, Object.keys(nodeDef.params))}`);
+  for (const k of Object.keys(def.params ?? {})) if (!nodeDef.params[k]) b.errors.push(`${at}.params: ${type} has no setting "${k}". Nearest: ${nearest(k, Object.keys(nodeDef.params)).join(', ')}.`);
   const node = addNode(b, `${name}_model`, type, { ...(def.params ?? {}) });
   const wires: string[] = [];
   if (def.look !== undefined && nodeDef.inputs.material) {
@@ -57,7 +57,7 @@ export async function landContent(b: Build, name: string, def: PartDef, at: stri
   const problems = b.errors.length;
   const check = (type: string, given: Record<string, unknown>, where: string) => {
     const d = reg.get(type) as AnyNodeDef;
-    for (const k of Object.keys(given)) if (!d.params[k]) b.errors.push(`${where}: ${type} has no setting "${k}".${didYouMean(k, Object.keys(d.params))}`);
+    for (const k of Object.keys(given)) if (!d.params[k]) b.errors.push(`${where}: ${type} has no setting "${k}". Nearest: ${nearest(k, Object.keys(d.params)).join(', ')}.`);
   };
   const shapes = ((reg.get('terrain-shape') as AnyNodeDef).params.shape as { options: { value: string }[] }).options.map((o) => o.value);
   // the sea level first: flat ground and stamps are measured from it (y = 0 of the part)

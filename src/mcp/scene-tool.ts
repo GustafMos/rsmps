@@ -15,14 +15,16 @@ import { addNode, buildParts, newBuild, type Measure } from './scene-build';
 import { checkRequest, isPlain, mergeChange, type SceneInput, type View } from './scene-request';
 import { stripKeys } from './scene-keys';
 import { overlapReport } from './scene-overlap';
+import { inFrame } from './scene-inframe';
 import { buildStage, framed, report, toScene, FIT as WORLD_FIT } from './scene-stage';
 import { between, measurePart, short, type PartMeasure } from '../engine/lib/recipe/measure';
 import type { EditMesh, V3 } from '../engine/lib/mesh-edit';
 import { lookParams, type Look } from './looks';
+import { presetLook, sizePreset, type Pattern } from './scene-preset';
 import { buildGraph, compile, graphToSpec, MAX_SCENE_NODES, type BuildSuccess, type Spec, type SpecNode, type ToolCtx } from './tools';
 
 export const MAKE_SCENE_DESCRIPTION =
-  'Makes a whole 3D scene from one request and returns an editable graph, measured sizes and a picture. parts: { name: { recipe (handbook page "recipe", any unit, y up, front -z), look } }; a part can instead be node, terrain, a group (parts) or use, and have at/turn/size, copies, path (moving), on, floats. Also lights, sun, sky, sea, camera, haze, finish. Read handbook page "scene" for every word. Looks: frosted/clear glass, chrome, gold, brushed metal, rubber, matte white, clay, wax, "<colour> plastic|metal|matte|glass", "glowing <colour>", any material preset (list_presets: oak, brick, grip tape...), or {base, color:"#rrggbb", ...}. Scale, camera and light are done for you; write everything in one unit.';
+  'Makes a whole 3D scene from one request and returns an editable graph, measured sizes and a picture. parts: { name: { recipe (handbook page "recipe", any unit, y up, front -z), look } }; a part can instead be node, terrain, a group (parts) or use, and have at/turn/size, copies, path (moving), on, floats. Also lights, sun, sky, sea, camera, haze, finish. Read handbook page "scene" for every word. Looks: frosted/clear glass, chrome, gold, brushed metal, rubber, matte white, clay, wax, "<colour> plastic|metal|matte|glass", "glowing <colour>", any material preset (list_presets: oak, brick, grip tape...), or {base, color:"#rrggbb", ...}. Presets come out in real size (give unit); they also take scale (times), size (pattern width, your unit), roughness, bump (times) and their own setting labels. Scale, camera and light are done for you; write everything in one unit.';
 
 export type { SceneInput, View } from './scene-request';
 
@@ -118,15 +120,23 @@ async function makePlain(ctx: ToolCtx, input: SceneInput): Promise<SceneResult> 
   const materials = new Map<string, SpecNode>();
   const parts: Part[] = [];
   const matIdOf = new Map<string, string>();
-  const built: { name: string; recipe: string; mesh: EditMesh; key: string; look: { name: string; params: Record<string, unknown>; preset?: string } }[] = [];
+  const built: { name: string; recipe: string; mesh: EditMesh; key: string; look: { name: string; params: Record<string, unknown>; preset?: string; pattern?: Pattern } }[] = [];
+  const said = new Set<string>();
+  const sized: { params: Record<string, unknown>; pattern: Pattern }[] = [];
   for (const name of names) {
     const given = input.parts[name];
-    const look = lookParams(given?.look);
-    if ('error' in look) errors.push(`${name}: ${look.error}`);
+    const got = lookParams(given?.look);
+    let look: (typeof built)[number]['look'] | { error: string } = got;
+    if ('error' in got) errors.push(`${name}: ${got.error}`);
+    else if (got.preset) {
+      const made = presetLook(got.preset, got.params);
+      for (const w of made.warnings) said.add(`${name}.look: ${w}`);
+      look = { ...got, params: made.params, pattern: made.pattern };
+    }
     try {
       const { mesh } = await buildRecipe(typeof given?.recipe === 'string' ? given.recipe : '');
       if (!mesh.f.length) errors.push(`${name}: the recipe makes no faces`);
-      else if (!('error' in look)) built.push({ name, recipe: given.recipe!, mesh, key: JSON.stringify([look.preset, look.params]), look });
+      else if (!('error' in look)) built.push({ name, recipe: given.recipe!, mesh, key: JSON.stringify([look.preset, look.params, look.pattern]), look });
     } catch (e) {
       errors.push(`${name}: recipe error ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -145,6 +155,7 @@ async function makePlain(ctx: ToolCtx, input: SceneInput): Promise<SceneResult> 
       mat = idFrom(b.look.name.toLowerCase(), taken);
       matIdOf.set(b.key, mat);
       materials.set(mat, { id: mat, type: b.look.preset ? `preset:${b.look.preset}` : 'material', params: b.look.params });
+      if (b.look.pattern) sized.push({ params: b.look.params, pattern: b.look.pattern });
     }
     parts[i].material = mat;
   });
@@ -172,6 +183,9 @@ async function makePlain(ctx: ToolCtx, input: SceneInput): Promise<SceneResult> 
     min: [0, 1, 2].map((a) => min[a] * scale + pos[a]) as Bounds['min'],
     max: [0, 1, 2].map((a) => max[a] * scale + pos[a]) as Bounds['max'],
   };
+
+  // the recipe's unit is not known: a preset's size counts in scene units
+  for (const p of sized) sizePreset(p.params, p.pattern, scale, null);
 
   const view: View = input.view && input.view in ANGLES ? input.view : 'threeQuarter';
   const angle = ANGLES[view];
@@ -227,7 +241,7 @@ async function makePlain(ctx: ToolCtx, input: SceneInput): Promise<SceneResult> 
     ...floating(parts, extent).map((l) => `! ${l}`),
     '',
     `To change it: edit_graph with the link. Nodes: parts ${parts.map((p) => p.id).join(', ')}; materials ${[...materials.keys()].join(', ')}; ${[input.water ? 'water' : '', input.jelly ? 'jelly' : '', 'scene', 'sky', 'cam'].filter(Boolean).join(', ')}.`,
-    ...(build.warnings.length ? ['', ...build.warnings.map((w) => `- ${w}`)] : []),
+    ...(build.warnings.length || said.size ? ['', ...[...said, ...build.warnings].map((w) => `- ${w}`)] : []),
   ];
   return { ok: true, build, text: lines.join('\n'), time: input.water || input.jelly ? 1.5 : 0, request: input, linkText: `This link opens the editable graph in the RSMPS app:\n${build.link}\n` };
 }
@@ -350,9 +364,9 @@ async function makeFull(ctx: ToolCtx, given: SceneInput, opts: SceneOptions): Pr
   // with several cameras: the middle of each shot
   const starts = input.cameras ? (input.cuts?.map((c) => c[0]).sort((x, y) => x - y) ?? Object.keys(input.cameras).map((_, i, all) => (i * project.duration) / all.length)) : [];
   const middles = starts.slice(0, 4).map((s, i) => short((s + (starts[i + 1] ?? project.duration)) / 2));
-  const times = input.times?.length ? input.times.slice(0, 4) : middles.length ? middles.map(Number) : moving ? [0, project.duration * 0.5, project.duration * 0.9] : [input.water || input.jelly ? 1.5 : 0];
+  const times = input.times?.length ? input.times : middles.length ? middles.map(Number) : moving ? [0, project.duration * 0.5, project.duration * 0.9] : [input.water || input.jelly ? 1.5 : 0];
   // (parts that float on the sea are moved by it and left out)
-  const lines = about;
+  const lines = [...about, ...inFrame(input, tops, stage, times.slice(0, 4), width / height)];
   const scale = `1 scene unit = ${short(1 / stage.world.k)} of yours (longest framed side ${short(WORLD_FIT / stage.world.k)}).`;
   const text = [`OK: "${build.name}" is ready.`, ...lines, scale, `${build.graph.nodes.length} nodes of ${MAX_SCENE_NODES}${used.merged ? ` (${used.merged} shapes of one look joined into shared 3D Modelers)` : ''}; this request is about ${tokens} tokens. To change it: make_scene {"change":"last" or the saved path, ...only what differs}; null removes.`, ...build.warnings.filter((w) => !/is very (high|low) \(normal use/.test(w)).slice(0, 6).map((w) => `- ${w}`)];
   return { ok: true, build, text: text.join('\n'), time: times[0], times, request: given, linkText: `This link opens the editable graph in the RSMPS app:\n${build.link}\n` };

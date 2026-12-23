@@ -2,6 +2,7 @@
  * make_scene's stage around the parts: the World group that takes the caller's unit to scene units and centres it, lamps, sea, sky,
  * 3D Scene, camera (still, moving, following), and the picture chain after it (backdrop, haze, depth of field, rain, finish).
  */
+import { sizePreset } from './scene-preset';
 import { LOOKS, type CloudLook } from '../engine/lib/environment/clouds';
 import { orbitPosition } from '../engine/lib/gen-camera';
 import { rainParams } from '../engine/lib/liquid-setup';
@@ -111,6 +112,10 @@ export interface Stage {
   camera: { position: V3; target: V3; fov: number };
   world: World;
   sceneNode: string;
+  /** The camera at a second of the clip, in scene units. */
+  view: (seconds: number) => { position: V3; target: V3; fov: number };
+  /** How far a part that moves has gone from its start by a second (still parts: nowhere). */
+  moved: (name: string, seconds: number) => V3;
 }
 
 /** What the psx style switches on in the 3D Scene. Wobble 0.5 snaps to the picture's own lines, 1 to half as many. */
@@ -285,6 +290,7 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
   const extent = longest(frame);
   // grain: one speck is 10 cm, or a 200th of what is framed where that is less (and with no unit given)
   const speck = Math.min(extent / 200, input.unit ? 0.1 * UNITS[input.unit] : Infinity) * world.k;
+  for (const p of b.presets) sizePreset(p.params, p.pattern, world.k, input.unit ? world.k * UNITS[input.unit] : null);
   for (const params of b.grained) params.mapScale = r4(clamp(1 / (256 * speck), 0.02, 8));
   for (const params of b.speckled) params.speckleSize = r4(Math.max(speck, 0.0001));
   const wire = (w: string) => b.wires.push(w);
@@ -417,7 +423,7 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
   /** Where a camera stands and looks, in scene units. */
   const place = (cam: CameraDef, id: string, label: string) => {
     const lens = cam.lens ? clamp(cam.lens, 8, 300) : 0;
-    const fov = lens ? r4((2 * Math.atan(12 / lens) * 180) / Math.PI) : 30;
+    const fov = lens ? r4(Math.max(5, (2 * Math.atan(12 / lens) * 180) / Math.PI)) : 30;
     const look = typeof cam.to === 'string' ? cam.to : cam.follow;
     // with "follow", a point in "to" is how far to aim from that part, not a place
     const aside = cam.follow && Array.isArray(cam.to) ? (cam.to as V3) : null;
@@ -489,6 +495,8 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
   let aimAt: ((t: number) => V3) | null = null;
   /** Where a moving camera is at phase `t` of the clip (null: it stands, or rides along with what it follows). */
   let eyeAt: ((t: number) => V3) | null = null;
+  /** With several cameras: the one that shows at a second. */
+  let shotAt: ((seconds: number) => { position: V3; target: V3; fov: number }) | null = null;
   if (input.cameras) {
     const names = Object.keys(input.cameras);
     const cuts: [number, string][] = input.cuts ? [...input.cuts].sort((x, y) => x[0] - y[0]) : names.map((n, i) => [r4((i * clipSeconds) / names.length), n]);
@@ -508,6 +516,12 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
     camId = addNode(b, 'cam', 'camera-cut', { cuts: list }).id;
     for (const shot of shots) wire(`${shot.camId}.camera -> ${camId}.cameras`);
     ({ fov, target, position } = shots[0].at);
+    shotAt = (seconds) => {
+      const now = [...cuts].reverse().find((c) => c[0] <= seconds) ?? cuts[0];
+      const { at, eyeAt: eye } = shots[order.indexOf(now[1])];
+      const aim = at.ride ? at.ride.pos(seconds / clipSeconds) : at.aimed ? at.aimed.aim(seconds) : at.target;
+      return { position: eye(seconds), target: aim as V3, fov: at.fov };
+    };
   } else {
     const at = place(cam, 'cam', 'camera');
     ({ fov, target, position, look, ride, watched } = at);
@@ -697,7 +711,9 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
   }
   const rain = weather && weather.type !== 'snow' ? weather : null;
   for (const { name, def } of b.spirits) image = spiritLayer(b, name, def, image, { scene, camera: camId, world });
-  const blur = cam.blur ?? (cam.focus !== undefined ? 0.4 : 0);
+  const fstop = cam.fstop;
+  if (fstop !== undefined && cam.blur !== undefined) b.warnings.push('camera: "fstop" sets the depth of field, "blur" is not used');
+  const blur = fstop !== undefined ? 1 : (cam.blur ?? (cam.focus !== undefined ? 0.4 : 0));
   if (blur > 0 || rain) {
     const focus = typeof cam.focus === 'string' ? toScene(world, mid(startBox(cam.focus) ?? frame)) : cam.focus ? toScene(world, cam.focus) : target;
     // when the camera or the thing in focus moves, the focus follows: measure the distances over the clip
@@ -714,12 +730,40 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
       return Math.max(0.1, Math.hypot(...[0, 1, 2].map((i) => eye[i] - to[i])));
     });
     const d = distances[0];
-    const near = r4(clamp(Math.min(...distances) * 0.4, 0.05, 99));
-    const far = r4(clamp(Math.max(...distances) * 2.2, near + 0.1, 200));
-    const depth = addNode(b, 'depth', 'depth-convert', { near, far }).id;
+    let near = r4(clamp(Math.min(...distances) * 0.4, 0.05, 99));
+    let far = r4(clamp(Math.max(...distances) * 2.2, near + 0.1, 200));
+    const linear = { near, far };
+    // a real lens: blur grows with |1 - focus distance / distance|, so the map is even in 1 / distance, out to (nearly) infinity
+    const real = fstop !== undefined;
+    if (real) {
+      // the map begins just before the nearest part, so that Max blur is no larger than what the picture shows
+      const eyes = (follows ? Array.from({ length: 17 }, (_, i) => i / 16) : [0]).map((t) => (eyeAt ? eyeAt(t) : position));
+      const gaps = shown.flatMap((t) => {
+        const box = boxOf(t.parts);
+        if (!box) return [];
+        const [a, c] = [toScene(world, box.min), toScene(world, box.max)];
+        return eyes.map((e) => Math.hypot(...[0, 1, 2].map((i) => Math.max(a[i] - e[i], 0, e[i] - c[i]))));
+      });
+      const least = Math.min(...distances);
+      near = r4(clamp(Math.min(...gaps, least * 0.8) * 0.9, least * 0.35, 99));
+      far = 200;
+    }
+    const toMap = (s: number) => clamp(real ? (1 / s - 1 / far) / (1 / near - 1 / far) : (far - s) / (far - near), 0, 1);
+    const depth = addNode(b, 'depth', 'depth-convert', { near, far, ...(real ? { disparity: true } : {}) }).id;
     wire(`${scene}.depth -> ${depth}.depth`);
     if (blur > 0) {
-      const lb = addNode(b, 'defocus', 'lens-blur', { radius: r4(clamp(blur * 30, 0, 300)), focus: r4(clamp((far - d) / (far - near), 0, 1)), range: 0.08 }).id;
+      let radius = blur * 30;
+      if (real) {
+        // the blur circle of something far behind, on the 24 mm high sensor of a full-frame camera
+        const lens = 12 / Math.tan((fov * Math.PI) / 360);
+        const mm = (d / world.k / UNITS[input.unit!]) * 1000;
+        const circle = (lens * lens) / (fstop! * Math.max(mm - lens, lens * 0.1));
+        // Max blur is reached at the end of the map that lies farther from the focus
+        const at = toMap(d);
+        radius = ((circle / 2 / 24) * project.height * Math.max(at, 1 - at)) / Math.max((1 / d - 1 / far) / (1 / near - 1 / far), 1e-3);
+        if (radius > 300) b.warnings.push('camera.fstop: more blur than Defocus can draw; capped');
+      }
+      const lb = addNode(b, 'defocus', 'lens-blur', { radius: r4(clamp(radius, 0, 300)), focus: r4(toMap(d)), range: real ? 0 : 0.08 }).id;
       wire(`${image} -> ${lb}.image`);
       wire(`${depth}.depth -> ${lb}.depth`);
       image = `${lb}.image`;
@@ -727,8 +771,12 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
         // Focus distance, near..far -> 1..0 (Depth Convert's white is near), into Focal distance
         const on = moving?.id ?? (apart ? followNodes(b, 'focus', [focus, [focus[0], focus[1], r4(focus[2] + 0.001)]], 1, false, { ...RIDE_DEFAULTS, mode: 'once' }).id : null);
         if (on) wire(`${on}.motion -> ${camId}.focusOn`);
-        const map = addNode(b, 'focus_map', 'remap', { fromMin: near, fromMax: far, toMin: 1, toMax: 0 }).id;
-        wire(`${camId}.focusDistance -> ${map}.value`);
+        const map = addNode(b, 'focus_map', 'remap', real ? { fromMin: r4(1 / far), fromMax: r4(1 / near), toMin: 0, toMax: 1 } : { fromMin: near, fromMax: far, toMin: 1, toMax: 0 }).id;
+        if (real) {
+          const inv = addNode(b, 'focus_inverse', 'math', { op: 'divide', a: 1 }).id;
+          wire(`${camId}.focusDistance -> ${inv}.b`);
+          wire(`${inv}.value -> ${map}.value`);
+        } else wire(`${camId}.focusDistance -> ${map}.value`);
         wire(`${map}.value -> ${lb}.focus`);
       }
     }
@@ -750,7 +798,13 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
       }).id;
       animateOne(b, 'rain_amount', clipSeconds, keys?.weather, [`${r}.amount`], (v) => clamp(v, 0, 1) * 8000);
       wire(`${image} -> ${r}.image`);
-      wire(`${depth}.depth -> ${r}.depth`);
+      // the rain falls by even distances
+      let fall = depth;
+      if (real) {
+        fall = addNode(b, 'rain_depth', 'depth-convert', linear).id;
+        wire(`${scene}.depth -> ${fall}.depth`);
+      }
+      wire(`${fall}.depth -> ${r}.depth`);
       image = `${r}.image`;
     }
   }
@@ -774,7 +828,20 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
     step('upscale', 'resize', { mode: 'exact', width: project.width, height: project.height, filter: 'nearest' });
   }
 
-  return { image, camera: { position, target, fov }, world, sceneNode: scene };
+  const viewAt = (seconds: number) => {
+    if (shotAt) return shotAt(seconds);
+    const t = clamp(seconds / clipSeconds, 0, 1);
+    const aim = (ride ? ride.pos(t) : aimAt ? aimAt(t) : target) as V3;
+    const eye = eyeAt ? eyeAt(t) : cam.follow && ride ? ([0, 1, 2].map((i) => position[i] + aim[i] - ride!.first[i]) as V3) : position;
+    return { position: eye, target: aim, fov };
+  };
+  const moved = (name: string, seconds: number): V3 => {
+    const on = rideInScene(name);
+    if (!on) return [0, 0, 0];
+    const [a, c] = [on.pos(0), on.pos(clamp(seconds / clipSeconds, 0, 1))];
+    return [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+  };
+  return { image, camera: { position, target, fov }, world, sceneNode: scene, view: viewAt, moved };
 }
 
 const fmt = (v: number) => String(Number(v.toFixed(Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 1 ? 1 : 3)) || 0);

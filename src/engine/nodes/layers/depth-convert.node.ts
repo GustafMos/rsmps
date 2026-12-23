@@ -24,7 +24,7 @@ export default defineNode({
     ],
     seeAlso: ['depth-estimate', 'depth-ai', 'depth-slice'],
   },
-  keywords: ['depth', 'z depth', 'depth map', 'convert', 'scene depth', 'distance', 'invert depth', 'near far', 'Depth Convert'],
+  keywords: ['depth', 'z depth', 'depth map', 'convert', 'scene depth', 'distance', 'invert depth', 'near far', 'disparity', 'camera depth of field', 'Depth Convert'],
   inputs: { depth: { type: 'image', required: true, label: 'Depth' } },
   outputs: { depth: { type: 'image', label: 'Depth' }, mask: { type: 'mask', label: 'Mask (near = white)' } },
   optionalOutputs: ['mask'],
@@ -41,12 +41,13 @@ export default defineNode({
     },
     near: { type: 'number', default: 3.5, min: 0.05, max: 100, step: 0.01, label: 'Near distance', hint: 'Scene units that map to white. Use the same two numbers as Image to Splats.' },
     far: { type: 'number', default: 5.5, min: 0.05, max: 200, step: 0.01, label: 'Far distance', hint: 'Scene units that map to black.' },
+    disparity: { type: 'bool', default: false, label: 'Lens spacing', aka: ['Disparity', 'Inverse depth'], hint: 'Map steps are even in 1 / distance, as a real lens blurs: near things get most of the range. Turn on before Defocus for a true depth of field.' },
     invert: { type: 'bool', default: false, label: 'Invert', hint: 'Flip the result (black = near).' },
   },
   summary: (p) => (p.mode === 'scene-to-picture' ? `3D to map ${p.near}-${p.far}` : `map to 3D ${p.near}-${p.far}`),
   render(ctx) {
     const p = ctx.params;
-    const depth = depthConvertPass(ctx.gpu, ctx.in.depth, p.mode === 'scene-to-picture', p.near, p.far, p.invert);
+    const depth = depthConvertPass(ctx.gpu, ctx.in.depth, p.mode === 'scene-to-picture', p.near, p.far, p.invert, p.disparity);
     // The mask is always the depth MAP (white = near): the result when converting to a map, the input when converting from one.
     return { depth, mask: ctx.wants('mask') ? depthMaskPass(ctx.gpu, p.mode === 'scene-to-picture' ? depth : ctx.in.depth) : null };
   },

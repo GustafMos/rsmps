@@ -5,6 +5,7 @@
  *   rsmps mcp --http <port>       Streamable HTTP, stateless (every request is independent, so it can be hosted and scaled)
  *   rsmps mcp --app-url <url>     the app the links open (default https://gustafmos.github.io/rsmps/)
  */
+import { whiteParts } from './white-parts';
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { dirname, resolve } from 'node:path';
@@ -239,6 +240,7 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
     try {
       const p = await picture!(graph, { times: o.times, quality: o.quality, size: Math.min(1600, Math.max(64, o.size ?? 768)) });
       if (p.tone) out += `\n\n${p.tone}`;
+      for (const line of whiteParts(graph, p.tone)) out += `\n${line}`;
       if (p.warnings.length) out += `\n\nRender notes: ${p.warnings.join('; ')}`;
       if (few(p.samples)) out += `\n\n${few(p.samples)}`;
       return { content: [{ type: 'text' as const, text: out }, image(p.png)] };
@@ -257,7 +259,7 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
         unit: z.enum(['mm', 'cm', 'm', 'in', 'ft']).optional().describe('What your numbers are, for real-speed paths'),
         parts: z.record(z.string(), any.nullable()).optional().describe('{ part_name: { recipe|node|terrain|parts|use, look, at, turn, size, copies, path, on, floats, springs, center, hide } }; 400 parts at most'),
         lights: z.record(z.string(), any.nullable()).nullable().optional().describe('{ name: { kind, at, center, aim, color, brightness, reach, cone, in } }; 24 at most'),
-        camera: any.nullable().optional().describe('{ from, to, lens, move, push, follow, focus, blur }'),
+        camera: any.nullable().optional().describe('{ from, to, lens, move, push, follow, focus, blur, fstop }'),
         cameras: any.nullable().optional().describe('Several cameras: { name: { from, to, lens, move, push, follow } }'),
         cuts: z.array(z.unknown()).nullable().optional().describe('[[seconds, camera name], ...]'),
         sun: any.nullable().optional(),
@@ -416,9 +418,15 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
   );
   server.registerTool(
     'check_graph',
-    { description: 'Check a graph (link, payload, file text or spec) and say what each node does and what is missing. Changes nothing.', inputSchema: { graph: graphInput } },
+    { description: `Check a graph (link, payload, file text or spec${opts.allowFiles ? ', or a path to a .rsmps.json file' : ''}) and say what each node does and what is missing. Changes nothing.`, inputSchema: { graph: graphInput } },
     async (a) => {
-      const r = checkGraph(ctx, a);
+      let graph: unknown = a.graph;
+      if (opts.allowFiles) {
+        const f = await fileInput(a.graph);
+        if ('error' in f) return text(f.error, true);
+        graph = f.text;
+      }
+      const r = checkGraph(ctx, { graph });
       return r.ok ? text(formatResult(r)) : text(formatResult(r), true);
     },
   );

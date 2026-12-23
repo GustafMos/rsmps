@@ -2168,6 +2168,8 @@ export interface PartsOptions {
   sharp?: boolean;
   /** "Contact shading", 0..1: a soft darkening where things meet (lib/contact-shade.ts). Left out or 0 = no extra pass. */
   contact?: number;
+  /** "Firm contact": the close darkening also under things that curve away from where they touch. */
+  contactFirm?: boolean;
   /** "Sky light: Matched": the Sky's light on materials is added in linear light, as raytraced does. Left out = as before. */
   skyMatched?: boolean;
   /** The biggest fire in the scene casts shadows (6 small depth passes). Left out = off. Smoke shadows follow `shadows` and need no switch. */
@@ -3463,7 +3465,7 @@ async function renderModelPartsBase(
 
   let image = out;
   if (geom) {
-    image = contactShade(gpu, out, geom, cam, contact, reachRegion!.half * 0.09);
+    image = contactShade(gpu, out, geom, cam, contact, reachRegion!.half * 0.09, opts.contactFirm);
     gpu.recycle(out);
     gpu.recycle(geom);
   }

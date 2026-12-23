@@ -33,6 +33,10 @@ export interface Copies {
   vary?: number | VaryDef;
   row?: number;
   step?: number[];
+  /** A line of [x, y, z] the copies stand along, turned with it: one `every` so far, or `count` of them end to end. */
+  along?: V3[];
+  every?: number;
+  count?: number;
   grid?: [number, number];
   ring?: number;
   radius?: number;
@@ -221,6 +225,8 @@ export interface CameraDef {
   follow?: string;
   focus?: number[] | string;
   blur?: number;
+  /** The lens opening of a full-frame camera (2.8, 8): depth of field in true size. Wins over blur; needs unit. */
+  fstop?: number;
 }
 
 export interface StyleDef {
@@ -288,11 +294,11 @@ export const MAX_REQUEST = 512 * 1024;
 
 export const TOP_KEYS = ['name', 'unit', 'parts', 'water', 'jelly', 'view', 'light', 'raytraced', 'picture', 'picture_size', 'times', 'seconds', 'fps', 'size', 'lights', 'sun', 'ambient', 'sky', 'backdrop', 'sea', 'haze', 'weather', 'camera', 'cameras', 'cuts', 'finish', 'style', 'nodes', 'wires', 'save_to', 'change'] as const;
 export const PART_KEYS = ['recipe', 'look', 'shading', 'edges', 'node', 'params', 'terrain', 'width', 'height', 'colors', 'parts', 'use', 'at', 'center', 'turn', 'size', 'spin', 'copies', 'path', 'springs', 'roll', 'rollAxis', 'on', 'floats', 'hide', 'wet', 'person', 'spirit'] as const;
-export const COPY_KEYS = ['list', 'scatter', 'area', 'gap', 'seed', 'vary', 'row', 'step', 'grid', 'ring', 'radius', 'steepest', 'lowest', 'highest', 'lean', 'sink'] as const;
+export const COPY_KEYS = ['list', 'scatter', 'area', 'gap', 'seed', 'vary', 'row', 'step', 'grid', 'ring', 'radius', 'steepest', 'lowest', 'highest', 'lean', 'sink', 'along', 'every', 'count'] as const;
 export const STAMP_KEYS = ['recipe', 'at', 'turn', 'use', 'blend'] as const;
 export const PATH_KEYS = ['points', 'ease', 'smooth', 'closed', 'mode', 'laps', 'wheelbase', 'friction', 'up', 'speed', 'push', 'start', 'end', 'poses', 'hold'] as const;
 export const LAMP_KEYS = ['kind', 'at', 'center', 'aim', 'color', 'brightness', 'reach', 'cone', 'size', 'width', 'height', 'flicker', 'shadows', 'in'] as const;
-export const CAMERA_KEYS = ['from', 'to', 'lens', 'move', 'push', 'follow', 'focus', 'blur'] as const;
+export const CAMERA_KEYS = ['from', 'to', 'lens', 'move', 'push', 'follow', 'focus', 'blur', 'fstop'] as const;
 export const MOVE_KEYS = ['points', 'from', 'to', 'ease'] as const;
 export const MAX_CAMERAS = 8;
 
@@ -306,13 +312,28 @@ export function isPlain(input: SceneInput): boolean {
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
-/** Deep merge for "change": objects merge, null removes, anything else (lists too) replaces. */
-export function mergeChange(base: unknown, patch: unknown): unknown {
+const COPY_FORMS = ['list', 'scatter', 'row', 'grid', 'ring', 'along'];
+
+/**
+ * Deep merge for "change": objects merge, null removes, anything else (lists too) replaces. A look with a new "base" is a new look
+ * (none of the old one's words stay with it), words for a look that was a name go on that name, and copies laid out another way drop the
+ * old layout.
+ */
+export function mergeChange(base: unknown, patch: unknown, key?: string): unknown {
   if (!isObj(patch)) return patch;
-  const out: Record<string, unknown> = isObj(base) ? { ...base } : {};
+  let old: Record<string, unknown> = isObj(base) ? base : {};
+  if (key === 'look') {
+    if (typeof base === 'string') old = { base };
+    if (patch.base !== undefined && patch.base !== null && patch.base !== old.base) old = {};
+  }
+  if (key === 'copies' && COPY_FORMS.some((f) => patch[f] != null && old[f] === undefined)) old = Object.fromEntries(Object.entries(old).filter(([k]) => !COPY_FORMS.includes(k)));
+  // "every" and "count" say the same thing two ways: the new one wins
+  if (key === 'copies' && patch.every != null) delete (old = { ...old }).count;
+  if (key === 'copies' && patch.count != null) delete (old = { ...old }).every;
+  const out: Record<string, unknown> = { ...old };
   for (const [k, v] of Object.entries(patch)) {
     if (v === null) delete out[k];
-    else out[k] = mergeChange(out[k], v);
+    else out[k] = mergeChange(out[k], v, k);
   }
   return out;
 }
@@ -327,6 +348,10 @@ function distance(a: string, b: string): number {
     for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
   return d[a.length][b.length];
 }
+
+/** The `n` names closest to a word. */
+export const nearest = (word: string, known: readonly string[], n = 3): string[] =>
+  known.map((k) => ({ k, d: distance(word.toLowerCase(), k.toLowerCase()) })).sort((a, b) => a.d - b.d).slice(0, n).map((x) => x.k);
 
 export function didYouMean(word: string, known: readonly string[]): string {
   const w = word.toLowerCase();
@@ -460,8 +485,14 @@ export function checkRequest(input: SceneInput): string[] {
           if (o.turn !== undefined && !(typeof o.turn === 'number' && o.turn >= 0 && o.turn <= 180)) errors.push(`${here2}.turn: degrees either way, 0 to 180`);
           if (o.colors !== undefined && !(isObj(o.colors) && Object.values(o.colors).every((l) => Array.isArray(l) && l.length && l.every((x) => typeof x === 'string' && hexRgb(x))))) errors.push(`${here2}.colors: {"part name": ["#c0392b", "#f3d9b1"], ...}`);
         } else if (v !== undefined && !(typeof v === 'number' && v >= 0 && v <= 1)) errors.push(`${here}.copies.vary: 0 to 1, or {${VARY_KEYS.join(', ')}}`);
-        const forms = (['list', 'scatter', 'row', 'grid', 'ring'] as const).filter((k) => c?.[k] !== undefined);
-        if (forms.length !== 1) errors.push(`${here}.copies: give one of list, scatter, row, grid, ring`);
+        const forms = (['list', 'scatter', 'row', 'grid', 'ring', 'along'] as const).filter((k) => c?.[k] !== undefined);
+        if (forms.length !== 1) errors.push(`${here}.copies: give one of list, scatter, row, grid, ring, along`);
+        if (c?.along !== undefined) {
+          if (!(Array.isArray(c.along) && c.along.length >= 2 && c.along.every((r) => vec(r)))) errors.push(`${here}.copies.along: two or more [x, y, z] the copies follow`);
+          if ((c.every === undefined) === (c.count === undefined)) errors.push(`${here}.copies: "along" takes "every" (the distance between copies) or "count"`);
+          if (c.every !== undefined && !(typeof c.every === 'number' && c.every > 0)) errors.push(`${here}.copies.every: a distance above 0`);
+          if (c.count !== undefined && !(Number.isInteger(c.count) && c.count > 0)) errors.push(`${here}.copies.count: a whole number, 1 or more`);
+        } else if (c?.every !== undefined || c?.count !== undefined) errors.push(`${here}.copies: "every" and "count" go with "along"`);
         if (c?.list !== undefined && !(Array.isArray(c.list) && c.list.length && c.list.every((r) => Array.isArray(r) && r.length >= 3 && r.length <= 5 && r.every((x, i) => Number.isFinite(x) || (i === 3 && vec(x)))))) errors.push(`${here}.copies.list: rows of [x, y, z] (turn, as degrees or [x, y, z], and size may follow)`);
         if (c?.grid !== undefined && !vec(c.grid, 2)) errors.push(`${here}.copies.grid: must be [count across, count away]`);
         if (c?.area !== undefined && !vec(c.area, 2)) errors.push(`${here}.copies.area: must be [width, depth]`);
@@ -530,13 +561,18 @@ export function checkRequest(input: SceneInput): string[] {
     for (const [k, v] of [['to', c.to], ['follow', c.follow], ['focus', c.focus]] as const) if (typeof v === 'string' && !(v in (input.parts ?? {}))) errors.push(`${here}.${k}: there is no top-level part "${v}".${didYouMean(v, Object.keys(input.parts ?? {}))}`);
   };
   if (input.camera) checkCamera(input.camera, 'camera');
+  const stop = input.camera?.fstop;
+  if (stop !== undefined) {
+    if (!(typeof stop === 'number' && stop >= 0.7 && stop <= 64)) errors.push('camera.fstop: the lens opening, 0.7 to 64 (2.8 blurs a lot, 8 little)');
+    if (!input.unit) errors.push('camera.fstop: needs "unit" (the size of the blur depends on the real distance)');
+  }
   const shots = Object.entries(input.cameras ?? {});
   if (input.cameras !== undefined) {
     if (input.camera) errors.push('camera and cameras: give one of them');
     if (!isObj(input.cameras) || !shots.length || shots.length > MAX_CAMERAS) errors.push(`cameras: {name: {from, to, lens, move, push, follow}}, 1 to ${MAX_CAMERAS}`);
     for (const [name, c] of shots) {
       checkCamera(c ?? {}, `cameras.${name}`);
-      if (c?.blur !== undefined || c?.focus !== undefined) errors.push(`cameras.${name}: focus and blur are for a single "camera"`);
+      if (c?.blur !== undefined || c?.focus !== undefined || c?.fstop !== undefined) errors.push(`cameras.${name}: focus, blur and fstop are for a single "camera"`);
     }
   }
   if (input.cuts !== undefined) {
