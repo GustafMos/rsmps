@@ -21,6 +21,7 @@ export const weave = (id: string, params: Record<string, unknown>): PresetNode =
 export const scratches = (id: string, params: Record<string, unknown> = {}): PresetNode => ({ id, type: 'texture-scratches', params: { size: '1024', ...params } });
 export const math = (id: string, op: string, params: Record<string, unknown> = {}): PresetNode => ({ id, type: 'picture-math', params: { op, ...params } });
 export const gradient = (id: string, palette: RGBA[]): PresetNode => ({ id, type: 'gradient-map', params: { palette } });
+export const wear = (id: string, params: Record<string, unknown>, label?: string): PresetNode => ({ id, type: 'wear-mask', params, ...(label ? { label } : {}) });
 export const mix = (id: string, params: Record<string, unknown> = {}): PresetNode => ({ id, type: 'mix-material', params });
 
 /** A picture spread between `lo` and `hi`: (picture x (hi - lo)) + lo. */

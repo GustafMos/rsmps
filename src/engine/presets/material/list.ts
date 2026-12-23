@@ -2,7 +2,7 @@
  * The material presets. Albedo and reflectance are measured values written as linear numbers; each surface varies in color and
  * roughness at two sizes or more. Ids never change.
  */
-import { amountShow, bumpShow, colorShow, gradient, grey, levels, lin, mat, material, math, mix, noise, rgb, roughShow, scratches, tiles, wave, weave, type RGBA } from './parts';
+import { amountShow, bumpShow, colorShow, gradient, grey, levels, lin, mat, material, math, mix, noise, rgb, roughShow, scratches, tiles, wave, wear, weave, type RGBA } from './parts';
 
 const WHITE: RGBA = [1, 1, 1, 1];
 const BLACK: RGBA = [0, 0, 0, 1];
@@ -298,7 +298,7 @@ const PLASTER = material({
 // the lip just under 0.57, the bare coat from 0.57, brick from 0.62.
 const at = (id: string, t: number) => levels(id, { inBlack: t, inWhite: t + 0.012 });
 const OLD_PLASTER = material({
-  id: 'old-plaster', title: 'Old plaster', keywords: ['stucco', 'wall', 'brick', 'ruin', 'crumbling', 'peeling', 'damaged', 'weathered', 'facade', 'village', 'cracks', 'render', 'broken', 'displacement'], description: 'An old brick wall whose limewashed plaster has partly fallen off, with cracks and lifting edges.', size: 2.4,
+  id: 'old-plaster', title: 'Old plaster', keywords: ['stucco', 'wall', 'brick', 'ruin', 'crumbling', 'peeling', 'damaged', 'weathered', 'facade', 'village', 'cracks', 'render', 'broken', 'displacement', 'damp', 'rain streaks', 'water stains'], description: 'An old brick wall whose limewashed plaster has partly fallen off, with cracks and lifting edges.', size: 2.4,
   nodes: [
     // ---- the brick wall underneath
     tiles('wall', { layout: 'brick', columns: 10, rows: 32, gap: 0.13, bevel: 0.2, rounded: 0.14, chips: 0.6, uneven: 0.65, size: '1024' }),
@@ -368,6 +368,38 @@ const OLD_PLASTER = material({
     mat('edge', { baseColor: lin(0.68, 0.62, 0.5), roughness: 0.95, specularLevel: 0.15, bumpHeight: 0.02, heightMode: 'both', heightLevel: 0.031, reliefSlope: 56, edgeRound: 0.014 }, 'Broken edge'),
     mix('skin', { heightBlend: 0 }),
     mix('m', { heightBlend: 0 }),
+    // ---- water, laid over the finished wall by the shape of the model (a Wear Mask each). Each look is the wall itself mixed part way
+    // to a tint, so the cracks and the bricks stay visible through it
+    { id: 'damp', type: 'value', params: { value: 0.35 }, label: 'Damp' },
+    { id: 'dampcurve', type: 'math', params: { op: 'power', b: 0.6 } },
+    { id: 'tide', type: 'math', params: { op: 'multiply', b: 0.9 }, label: 'Tide line' },
+    // the salt dries out just above the water: the same border a little higher, mostly covered by the damp
+    { id: 'saltat', type: 'math', params: { op: 'multiply', b: 1.06 }, label: 'Salt line' },
+    { id: 'dampw', type: 'math', params: { op: 'multiply', b: 0.22 } },
+    { id: 'dampb', type: 'math', params: { op: 'multiply', b: 0.2 } },
+    wear('dampmask', { where: 'low', breakup: 0.32, softness: 0.07, seed: 4 }, 'Rising damp'),
+    wear('saltmask', { where: 'low', breakup: 0.32, softness: 0.07, seed: 4 }, 'Salt'),
+    noise('mould', rgb(1, 0.84, 0.68), rgb(0.3, 0.34, 0.24), { scale: 6, detail: 8, roughness: 0.7, contrast: 2.8, seed: 61 }),
+    mat('wet', { baseColor: lin(0.028, 0.02, 0.009), roughness: 0.22, specularLevel: 0.45 }, 'Damp tint'),
+    mat('salt', { baseColor: lin(0.74, 0.72, 0.66), roughness: 0.96, specularLevel: 0.15 }, 'Salt tint'),
+    mix('soaked', { mask: 0.74, heightBlend: 0 }),
+    mix('crust', { mask: 0.6, heightBlend: 0 }),
+    mix('salted', { heightBlend: 0.3 }),
+    mix('damped', { heightBlend: 0.3 }),
+    // lowest down it stays wet, and green grows
+    { id: 'footat', type: 'math', params: { op: 'multiply', b: 0.62 }, label: 'Foot line' },
+    wear('footmask', { where: 'low', breakup: 0.65, softness: 0.45, seed: 9 }, 'Wet foot'),
+    mat('algae', { baseColor: lin(0.018, 0.019, 0.007), roughness: 0.3, specularLevel: 0.4 }, 'Green tint'),
+    mix('mossed', { mask: 0.76, heightBlend: 0 }),
+    mix('footed', { heightBlend: 0.6 }),
+    { id: 'rain', type: 'value', params: { value: 0.4 }, label: 'Rain streaks' },
+    { id: 'rainamount', type: 'math', params: { op: 'power', b: 0.8 } },
+    { id: 'rainw', type: 'math', params: { op: 'multiply', b: 0.14 } },
+    { id: 'rainb', type: 'math', params: { op: 'multiply', b: 0.06 } },
+    wear('rainmask', { where: 'under', streaks: 0.85, breakup: 0.6, softness: 0.3, seed: 2 }, 'Under ledges'),
+    mat('soot', { baseColor: lin(0.035, 0.03, 0.02), roughness: 0.75, specularLevel: 0.2 }, 'Streak tint'),
+    mix('dirty', { mask: 0.88, heightBlend: 0 }),
+    mix('streaked', { heightBlend: 0.2 }),
   ],
   wires: [
     'depth.value -> faceat.a', 'depth.value -> coatat.a', 'faceat.value -> face.heightLevel', 'faceat.value -> edge.heightLevel', 'coatat.value -> coat.heightLevel',
@@ -383,12 +415,26 @@ const OLD_PLASTER = material({
     'faceh.image -> face.heightMap', 'faceh.image -> edge.heightMap', 'chalk.image -> edge.colorMap',
     'face.material -> skin.a', 'edge.material -> skin.b', 'lipmask.image -> skin.mask',
     'skin.material -> m.a', 'under.material -> m.b', 'bare.image -> m.mask',
+    'damp.value -> dampcurve.a', 'dampcurve.value -> tide.a', 'tide.value -> dampmask.strength', 'tide.value -> saltat.a', 'saltat.value -> saltmask.strength',
+    'size.value -> dampw.a', 'dampw.value -> dampmask.width', 'dampw.value -> saltmask.width', 'size.value -> dampb.a', 'dampb.value -> dampmask.breakupSize', 'dampb.value -> saltmask.breakupSize',
+    'mould.image -> wet.colorMap', 'm.material -> soaked.a', 'wet.material -> soaked.b', 'm.material -> crust.a', 'salt.material -> crust.b',
+    'm.material -> salted.a', 'crust.material -> salted.b', 'saltmask.mask -> salted.where',
+    'salted.material -> damped.a', 'soaked.material -> damped.b', 'dampmask.mask -> damped.where',
+    'rain.value -> rainamount.a', 'rainamount.value -> rainmask.strength', 'size.value -> rainw.a', 'rainw.value -> rainmask.width', 'size.value -> rainb.a', 'rainb.value -> rainmask.breakupSize',
+    'm.material -> dirty.a', 'soot.material -> dirty.b',
+    'm.material -> mossed.a', 'algae.material -> mossed.b', 'damped.material -> footed.a', 'mossed.material -> footed.b', 'footmask.mask -> footed.where',
+    'tide.value -> footat.a', 'footat.value -> footmask.strength', 'dampw.value -> footmask.width', 'dampb.value -> footmask.breakupSize',
+    'footed.material -> streaked.a', 'dirty.material -> streaked.b', 'rainmask.mask -> streaked.where',
   ],
+  out: 'streaked',
   show: [
-    colorShow('face', 'Plaster color'), colorShow('brick', 'Brick color'),
+    colorShow('face', 'Plaster color'),
     { node: 'fallen', param: 'value', label: 'Fallen off', min: 0, max: 1, hint: '0 = the whole wall is plastered, 1 = nearly all of it is gone.' },
     { node: 'cracked', param: 'amount', label: 'Cracks', min: 0, max: 1, hint: '0 = none.' },
     { node: 'raised', param: 'value', label: 'Raised edge', min: 0, max: 1, hint: 'How far the plaster lifts off beside a break. 0 = none.' },
+    { node: 'damp', param: 'value', label: 'Damp', min: 0, max: 1, hint: 'Water rising from the ground: higher = a higher tide line. 0 = none.' },
+    { ...colorShow('brick', 'Brick color'), advanced: true },
+    { node: 'rain', param: 'value', label: 'Rain streaks', min: 0, max: 1, hint: 'Dirty runs under sills and other ledges. 0 = none.', advanced: true },
     { ...colorShow('edge', 'Edge color'), advanced: true },
     { node: 'depth', param: 'value', label: 'Plaster depth', min: 0.005, max: 0.05, hint: 'How far the brick sits behind the face, at the usual Size.', advanced: true },
     roughShow('face', 'Roughness', true),

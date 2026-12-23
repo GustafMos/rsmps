@@ -191,6 +191,8 @@ export function mixLayered(
   opts: { mask: SurfaceMaskValue; amount?: number; heightBlend: number; raise?: number; note?: (text: string) => void },
 ): MaterialValue {
   const over = (l: MaterialLayer): MaterialLayer => ({ ...l, material: toPhysical(l.material) });
+  // a mask that can mark nothing (Strength 0) adds no layer: the picture is that of A alone, with its mesh left as it is
+  if (opts.mask.terms.some((t) => t.strength <= 0 && !t.invert && t.where !== 'picture')) return layered(toPhysical(bottomOf(matA)), (matA.layers ?? []).map(over));
   const layers = [
     ...(matA.layers ?? []).map(over),
     { material: toPhysical(bottomOf(matB)), mask: opts.mask, heightBlend: clamp01(opts.heightBlend), ...(opts.raise ? { raise: opts.raise } : {}) },
