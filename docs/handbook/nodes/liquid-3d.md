@@ -68,6 +68,12 @@ A small 3D liquid that pours, splashes and settles: water, honey, slime, lava or
 - [Thing 7](../wires/motion.md): Where a 3D object is and how it is turned (position, rotation, size).
 - [Thing 8](../wires/motion.md): Where a 3D object is and how it is turned (position, rotation, size).
 
+## Known limitations
+
+It cannot loop smoothly: it starts again at every loop.
+
+Without a suitable graphics card it runs on the processor, slower and with at most about 8,000 particles.
+
 ## Connect next
 
 - [3D Object](object-3d.md)

@@ -140,7 +140,7 @@ export default defineNode({
   category: 'time',
   description: 'Shows many frames of a clip at once as panes standing in 3D space, so time becomes a direction you can look along: a stack, a row, a ring, a spiral staircase, a block or a corridor of frames, with a camera that swings or orbits around it.',
   guide: {
-    does: 'Shows many frames of a clip at once as panes standing in 3D space, so time becomes a direction you can look along: a stack, a row, a ring, a spiral staircase, a block or a corridor of.',
+    does: 'Shows many frames of a clip at once as panes standing in 3D space, in a stack, row, ring, spiral, block or corridor.',
     steps: [
       'Wire a picture into Image.',
       'Change Layout, Panes and Spacing in the panel until it looks right. Layout: Stack: one behind the other, time runs into the screen. Grid 3D: a block of panes. Tunnel: the four walls of a corridor.',

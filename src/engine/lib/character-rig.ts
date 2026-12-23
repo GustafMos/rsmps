@@ -36,8 +36,12 @@ export interface ModelRig {
   vrm?: HumanoidMap;
 }
 
+/** All the skins of a file as one: their joint lists (and inverse binds) one after another, in order of first use. */
 export interface ModelSkin {
-  /** Node index of every joint, in the order the vertex joint numbers use. */
+  /**
+   * Node index of every joint, in the order the vertex joint numbers use. A bone shared by several skins appears once per skin.
+   * A mesh without weights that hangs on a bone or an animated node adds its own node (identity inverse bind), so it follows rigidly.
+   */
   joints: number[];
   /** 16 floats (column-major) per joint. */
   inverseBind: Float32Array;

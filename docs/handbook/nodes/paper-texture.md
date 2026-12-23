@@ -2,7 +2,7 @@
 
 _Stylize_
 
-Lays a scanned texture (paper, tape, scribbles, pencil shading) over the picture: multiply, screen or overlay, with scale and an optional hand-made "boil" that shifts the texture a.
+Lays a scanned texture, such as paper, tape or pencil shading, over the picture, with an optional hand-made "boil".
 
 ## How to use
 

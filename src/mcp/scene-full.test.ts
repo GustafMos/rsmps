@@ -116,6 +116,17 @@ describe('make_scene: the full request', () => {
     expect(p(set, 'sky')).toMatchObject({ sky: 'sunset' });
   });
 
+  it('the Studio lights the models but only its plain grey stands behind them', async () => {
+    for (const sky of [undefined, 'studio', { sky: 'studio', brightness: 0.3 }]) {
+      const r = await made({ parts: { a: box }, camera: { from: [3, 2, 5], to: [0, 0, 0] }, ...(sky ? { sky: sky as never } : {}) });
+      expect(p(r, 'scene').skyBehind).toBe(false);
+      expect(wired(r, 'sky.sky', 'scene.sky') && wired(r, 'backdrop.image', 'behind.background')).toBe(true);
+    }
+    // a photographed sky is a place, and a sea needs its horizon
+    expect(p(await made({ parts: { a: box }, camera: { from: [3, 2, 5], to: [0, 0, 0] }, sky: 'sunset' }), 'scene').skyBehind ?? true).toBe(true);
+    expect(p(await made({ parts: { a: box }, camera: { from: [3, 2, 5], to: [0, 0, 0] }, sea: {} }), 'scene').skyBehind ?? true).toBe(true);
+  });
+
   it('the focus follows a moving part and a moving camera; a still one keeps its number', async () => {
     const car = { ...box, path: { points: [[0, 0, -60], [0, 0, 60]] } };
     const r = await made({ parts: { car, rock: { ...box, at: [30, 0, 0] } }, camera: { from: [0, 30, -150], to: 'rock', focus: 'car', blur: 0.4 } });

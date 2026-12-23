@@ -2,7 +2,7 @@
 
 _Filter_
 
-A broken video stream or crashing GPU: macroblocks jump, slices tear and crawl, colors split, lines stick, blocks go to coarse steps or wrong colors, the picture freezes, stutters or.
+Looks like a broken video stream: blocks jump, slices tear, colors split and the picture freezes, in bursts with calm in between.
 
 ## How to use
 

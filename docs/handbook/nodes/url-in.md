@@ -30,6 +30,10 @@ Nothing goes in: this node makes its result by itself.
 
 - [Image](../wires/image.md): A picture (one frame of a picture or video).
 
+## Known limitations
+
+Live preview only: an export has no live picture. Record it first, then use the clip in a Media In.
+
 ## Connect next
 
 - [Browser Source](webpage-in.md)
