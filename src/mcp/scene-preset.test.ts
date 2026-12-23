@@ -34,6 +34,12 @@ describe('presets as looks', () => {
     expect(presets(changed).map((n) => n.type)).toContain('preset:maple');
   });
 
+  it('says so when a look is named with "material" instead of "base"', async () => {
+    const r = await makeScene(ctx, { parts: { a: { recipe: box(0), at: [1, 0, 0], look: { material: 'oak' } } } } as never, {});
+    expect(r.ok).toBe(false);
+    expect(!r.ok && r.errors.join('\n')).toContain('a.look.material: a look is named with "base", as in {"base": "oak"}');
+  });
+
   it('a saved scene keeps the settings of its presets', async () => {
     const r = await made({ unit: 'm', parts: { a: { recipe: box(0), look: 'brick' }, b: { recipe: box(3), look: { base: 'walnut', color: '#335577' } } } });
     const groups = (nodes: { id: string; type: string; params: Record<string, unknown> }[]) => Object.fromEntries(nodes.filter((n) => n.type === 'group').map((n) => [n.id, Object.fromEntries(Object.entries(n.params).filter(([k]) => /^x\d+$/.test(k)))]));
