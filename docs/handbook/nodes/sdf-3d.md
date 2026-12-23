@@ -2,7 +2,7 @@
 
 _Generate_
 
-Build a 3D scene from up to 8 primitives (sphere, box, rounded box, torus, capsule, cylinder, cone, plane, octahedron, or an extruded picture or mask) combined with smooth blends, and.
+Builds a 3D scene from up to 8 simple shapes that blend smoothly into each other: blobs, morphs, twists and endless repeats.
 
 ## How to use
 

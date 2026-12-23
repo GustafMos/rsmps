@@ -16,7 +16,7 @@ export default defineNode({
   description:
     'Guesses how far away every part of a picture is from cheap visual cues (lower in frame is nearer, sharp is nearer, the subject is nearer, haze is farther, motion, brightness, color) and makes a depth map: white = near, black = far. Instant, nothing to download. It is a layered GUESS, not a measurement: good enough to give Image to Splats, Defocus, Depth Slice or Image to 3D relief believable depth from one photo. For depth from a neural model, use AI Depth (optional download, runs on your own GPU).',
   guide: {
-    does: 'Guesses how far away every part of a picture is from cheap visual cues (lower in frame is nearer, sharp is nearer, the subject is nearer, haze is farther, motion, brightness, color).',
+    does: 'Guesses how far away every part of a picture is and makes a depth map: white is near, black is far. Instant, nothing to download.',
     steps: [
       'Wire a picture into Picture.',
       'You can also wire a mask into Subject mask and a mask into Nearer paint (optional).',

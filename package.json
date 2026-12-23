@@ -55,6 +55,7 @@
     "build:wasm": "node scripts/build-wasm.mjs",
     "gen": "node scripts/build-cli.mjs gen",
     "docs:handbook": "npm run gen && node scripts/gen-handbook.mjs",
+    "docs:wiki": "npm run gen && node scripts/gen-wiki.mjs --out dist/wiki",
     "desktop:smoke:phone": "node desktop/scripts/smoke.mjs --smoke-phone",
     "desktop:smoke:addons": "node desktop/scripts/smoke.mjs --smoke-addons",
     "desktop:smoke:assistant": "node desktop/scripts/smoke.mjs --smoke-assistant"

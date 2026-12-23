@@ -119,7 +119,8 @@ function build(model: ParsedModel, map: HumanoidMap, known?: Partial<Record<Huma
   }
   // which humanoid slot each joint belongs to
   const slotOfJoint = new Map<number, HumanoidSlot>();
-  for (const [slot, node] of Object.entries(map) as [HumanoidSlot, number][]) slotOfJoint.set(skin.joints.indexOf(node), slot);
+  // a bone is listed once per skin that uses it
+  for (const [slot, node] of Object.entries(map) as [HumanoidSlot, number][]) skin.joints.forEach((j, i) => j === node && slotOfJoint.set(i, slot));
   const near = new Map<HumanoidSlot, number[]>();
   const headPts: V3[] = [];
   const byPiece = new Map(pieces.map((p) => [p.slot, p]));
@@ -131,7 +132,9 @@ function build(model: ParsedModel, map: HumanoidMap, known?: Partial<Record<Huma
     if (bw < 0.5) continue;
     const slot = slotOfJoint.get(bj);
     if (!slot) continue;
-    const q: V3 = [skin.rawPositions[v * 3], skin.rawPositions[v * 3 + 1], skin.rawPositions[v * 3 + 2]];
+    // where the vertex is beside the bones: unposed, or rest-posed when the two are in other units (z back to glTF)
+    const from = model.restPositions ?? skin.rawPositions;
+    const q: V3 = [from[v * 3], from[v * 3 + 1], model.restPositions ? -from[v * 3 + 2] : from[v * 3 + 2]];
     if (slot === 'head') { headPts.push(q); continue; }
     const p = byPiece.get(slot);
     if (!p) continue;

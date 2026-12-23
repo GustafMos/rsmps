@@ -2,7 +2,7 @@
 
 _Pixel Art_
 
-A hard pixel outline around the alpha silhouette of a sprite: outside, inside or both, 4- or 8-connected (corners), a fixed color, a darkened copy of the neighboring color (selective.
+Draws a hard pixel outline around a sprite: outside, inside or both, in one color or in darker copies of the colors beside it.
 
 ## How to use
 

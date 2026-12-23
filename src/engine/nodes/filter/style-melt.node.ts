@@ -41,7 +41,7 @@ export default defineNode({
   category: 'filter',
   description: 'A transition where picture A is repainted with the texture and colours of picture B, melts into its shapes and settles as B: the look of the "AI style transfer" transitions in music videos, made without a neural network.',
   guide: {
-    does: 'A transition where picture A is repainted with the texture and colours of picture B, melts into its shapes and settles as B: the look of the "AI style transfer" transitions in music.',
+    does: 'A transition where picture A is repainted in the texture and colours of picture B, melts into its shapes and settles as B.',
     steps: [
       'Wire a picture into A (from) and a picture into B (to).',
       'Change Driven by, Progress and Strength in the panel until it looks right. Driven by: Progress setting: move or wire Progress yourself. The other two run the transition over the length of the project.',

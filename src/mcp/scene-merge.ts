@@ -1,11 +1,13 @@
 /**
  * make_scene keeps big scenes small: the recipe shapes of one group that share a Material become ONE 3D Modeler (its recipe holds each
  * shape, sized, turned and moved into place), and equal shapes share one node. Each look stays its own wired Material.
+ * A tipped shape whose pattern turns with it stays a node of its own; a wood that follows each piece may be joined.
  * Works on the finished node list, after sizes and overlaps were measured; a shape anything else points at is left as it is.
  */
 import { buildRecipe } from '../engine/lib/recipe';
 import { MAX_LINES, MAX_TEXT, parse, tokenize } from '../engine/lib/recipe/parse';
 import { hyphenWords } from '../engine/lib/recipe/run';
+import { findPreset } from '../engine/presets';
 import type { SpecNode } from './tools';
 
 /** A group with fewer plain shapes than this is left as written. */
@@ -89,6 +91,23 @@ function bunches<T>(list: T[], shapeOf: (t: T) => Placed): T[][] {
   return out;
 }
 
+/** Nodes whose picture has a direction. */
+const DIRECTED = ['texture-wave', 'texture-tiles', 'texture-weave', 'texture-scratches'];
+
+/** Does this Material's pattern lie along the axes of the model, so that it turns with the model? (Not when it follows each piece.) */
+function turnsWithModel(n: SpecNode | undefined, wired: boolean): boolean {
+  if (!n) return false;
+  if (!n.type.startsWith('preset:')) return wired && n.params?.grain !== 'piece';
+  const d = findPreset('material', n.type.slice(7));
+  if (!d) return true;
+  const label = d.show.find((s) => s.param === 'grain')?.label;
+  const grain = (label !== undefined ? n.params?.[label] : undefined) ?? d.nodes.find((x) => x.type === 'material' && x.params?.grain !== undefined)?.params?.grain;
+  return grain !== 'piece' && d.nodes.some((x) => DIRECTED.includes(x.type) || x.params?.stretchX !== undefined || x.params?.anisotropy !== undefined);
+}
+
+/** Turned so that a pattern would come out another way if it were laid on the group instead. */
+const tipped = (p: Record<string, unknown>): boolean => num(p.rotX) % 180 !== 0 || num(p.rotZ) % 180 !== 0 || num(p.rotY) % 90 !== 0;
+
 export async function mergeShapes(nodes: SpecNode[], wires: string[], keep: ReadonlySet<string>): Promise<{ nodes: SpecNode[]; wires: string[]; merged: number }> {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   let list = wires.map(read);
@@ -128,6 +147,7 @@ export async function mergeShapes(nodes: SpecNode[], wires: string[], keep: Read
       if (!plain(shape)) continue;
       const n = byId.get(shape)!;
       const material = into(shape)[0];
+      if (material && tipped(place) && turnsWithModel(byId.get(material.from), into(material.from).length > 0)) continue;
       children.push({ shape, group, material: material ? `${material.from}.${material.fromPort}` : '', look: { recipe: String(n.params!.recipe), place }, shading: n.params!.shading });
     }
     if (children.length < MANY) continue;
