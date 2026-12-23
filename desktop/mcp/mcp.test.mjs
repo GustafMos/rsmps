@@ -1,10 +1,10 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { createMcpService } from './index.mjs';
+import { createMcpService, folderProblem } from './index.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'rsmps-mcp-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -47,6 +47,12 @@ describe('desktop MCP service', () => {
 
     expect((await post(port, init, { host: 'evil.example' })).status).toBe(403);
     expect((await post(port, init, { origin: 'https://evil.example' })).status).toBe(403);
+    // a sandboxed frame of a web page
+    expect((await post(port, init, { origin: 'null' })).status).toBe(403);
+    expect((await post(port, init, { 'sec-fetch-site': 'none' })).status).toBe(403);
+    expect((await post(port, init, { 'sec-fetch-site': 'same-origin' })).status).toBe(403);
+    expect((await post(port, init, { 'content-type': 'text/plain' })).status).toBe(403);
+    expect((await post(port, init, { 'content-type': 'application/json; charset=utf-8' })).status).toBe(200);
 
     const busy = createMcpService({ userData: mkdtempSync(join(dir, 'b')) });
     await busy.setSettings({ port });
@@ -60,5 +66,35 @@ describe('desktop MCP service', () => {
     const again = await busy.start();
     expect(again.state).toBe('on');
     await busy.stop();
+  });
+
+  it('saves only in the folder chosen here, which settings cannot set', async () => {
+    const userData = mkdtempSync(join(dir, 'u'));
+    const folder = mkdtempSync(join(dir, 'f'));
+    const svc = createMcpService({ userData });
+    expect(svc.info()).toMatchObject({ folder: '', draws: false });
+    await svc.setSettings({ folder });
+    expect(svc.info().folder).toBe('');
+    expect(() => svc.setFolder('relative')).toThrow(/not a folder/);
+    expect(() => svc.setFolder(join(dir, 'nothing-here'))).toThrow(/cannot be opened/);
+    expect(() => svc.setFolder(userData)).toThrow(/RSMPS itself/);
+    expect(() => svc.setFolder(dir)).toThrow(/RSMPS itself/);
+    mkdirSync(join(userData, 'inner'));
+    expect(() => svc.setFolder(join(userData, 'inner'))).toThrow(/RSMPS itself/);
+    expect(svc.setFolder(folder).folder).toBe(folder);
+    expect(createMcpService({ userData }).info().folder).toBe(folder);
+    expect(svc.setFolder('').folder).toBe('');
+    writeFileSync(join(userData, 'mcp-settings.json'), JSON.stringify({ folder: 5, port: 5000 }));
+    expect(createMcpService({ userData }).info()).toMatchObject({ folder: '', port: 5000 });
+    expect(JSON.parse(readFileSync(join(userData, 'mcp-settings.json'), 'utf8')).folder).toBe(5);
+  });
+
+  it('refuses whole drives, the home folder, the app folders and Windows system folders', () => {
+    const o = { home: '/home/ann', protect: ['/home/ann/.config/rsmps', '/opt/RSMPS'], platform: 'linux', env: {} };
+    for (const bad of ['/', '/home/ann', '/home', '/home/ann/.config', '/home/ann/.config/rsmps/x', '/opt/RSMPS/resources', '/opt']) expect(folderProblem(bad, o), bad).toBeTruthy();
+    for (const good of ['/home/ann/Documents', '/home/ann/Documents/cards', '/opt/RSMPS-work']) expect(folderProblem(good, o), good).toBeNull();
+    const win = { home: 'C:\\Users\\Ann', protect: ['C:\\Users\\Ann\\AppData\\Roaming\\RSMPS'], platform: 'win32', env: { WINDIR: 'C:\\Windows', ProgramFiles: 'C:\\Program Files', 'ProgramFiles(x86)': 'C:\\Program Files (x86)' } };
+    for (const bad of ['C:\\', 'D:\\', 'c:\\users\\ann', 'C:\\Users', 'C:\\windows\\System32', 'C:\\Program Files\\x', 'C:\\Program Files (x86)']) expect(folderProblem(bad, win), bad).toBeTruthy();
+    for (const good of ['C:\\Users\\Ann\\Documents', 'D:\\cards']) expect(folderProblem(good, win), good).toBeNull();
   });
 });

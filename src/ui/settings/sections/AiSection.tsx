@@ -31,10 +31,23 @@ function DesktopAi() {
   const line = info?.url ? `claude mcp add --transport http rsmps ${info.url}` : '';
   const copy = (text: string) => void copyText(text).then((ok) => ed.toast(ok ? 'Copied.' : 'Could not copy.', ok ? 'ok' : 'error'));
   return (
-    <Section title="AI assistant" intro="Lets AI assistants that run on this computer look at and edit the project you have open.">
+    <Section title="AI assistant" intro="Lets AI assistants that run on this computer build projects, pictures and videos with RSMPS.">
       <Row label="Let AI assistants use RSMPS" hint={status}>
         <Switch label="Let AI assistants use RSMPS" on={on || info?.state === 'starting'} disabled={!info?.available} onChange={(v) => void run(() => (v ? client.mcpStart() : client.mcpStop()))} />
       </Row>
+      {info?.available && (
+        <Row label="Folder for assistants" hint={info.folder || 'Assistants can save projects, pictures and videos only in a folder you choose. None chosen yet.'}>
+          {info.folder ? (
+            <>
+              <button type="button" className="rs-btn" onClick={() => void run(() => client.mcpFolder('open'))}>Open</button>
+              <button type="button" className="rs-btn" onClick={() => void run(() => client.mcpFolder('choose'))}>Change</button>
+              <button type="button" className="rs-btn" onClick={() => void run(() => client.mcpFolder('forget'))}>Stop saving</button>
+            </>
+          ) : (
+            <button type="button" className="rs-btn" onClick={() => void run(() => client.mcpFolder('choose'))}>Choose folder</button>
+          )}
+        </Row>
+      )}
       <Row label="Start when RSMPS opens" hint="Turns the connection on by itself each time you open the app.">
         <Switch label="Start when RSMPS opens" on={!!info?.autoStart} disabled={!info?.available} onChange={(autoStart) => void run(() => client.mcpSettings({ autoStart }))} />
       </Row>
@@ -46,7 +59,7 @@ function DesktopAi() {
           <div className="rs-set__copy"><code>{line}</code><button type="button" className="rs-btn" onClick={() => copy(line)}>Copy</button></div>
         </Row>
       )}
-      <Note>Only programs on this computer can connect.</Note>
+      <Note>Only programs on this computer can connect. Assistants can save new files in the folder, and never replace yours. Drawing uses your graphics card, so turn this off during a live show.</Note>
     </Section>
   );
 }

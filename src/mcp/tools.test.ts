@@ -290,7 +290,7 @@ describe('games, advanced settings, curves and project settings', () => {
   it('reports the same version as package.json', async () => {
     const { createMcpServer } = await import('./server');
     const pkg = (await import('../../package.json')).default;
-    const s = createMcpServer(registry, { appUrl: 'https://example.test/', allowFiles: false });
+    const s = createMcpServer(registry, { appUrl: 'https://example.test/' });
     const v = (s.server as unknown as { _serverInfo: { version: string } })._serverInfo.version;
     expect(v).toBe(pkg.version);
   });

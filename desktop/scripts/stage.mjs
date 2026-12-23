@@ -25,6 +25,8 @@ cpSync(join(root, 'desktop', 'capture.mjs'), join(stage, 'capture.mjs')); // Scr
 cpSync(join(root, 'desktop', 'displays.mjs'), join(stage, 'displays.mjs')); // Output window / Display helpers, imported by main.mjs
 cpSync(join(root, 'desktop', 'menu.mjs'), join(stage, 'menu.mjs')); // menu model and window actions, imported by main.mjs
 cpSync(join(root, 'desktop', 'webpage.mjs'), join(stage, 'webpage.mjs')); // Web Page node helpers, imported by main.mjs
+cpSync(join(root, 'desktop', 'draw.mjs'), join(stage, 'draw.mjs')); // hidden drawing windows for AI assistants, imported by main.mjs
+cpSync(join(root, 'desktop', 'smoke-assistant.mjs'), join(stage, 'smoke-assistant.mjs')); // --smoke-assistant
 cpSync(join(root, 'desktop', 'build', 'phone-server.mjs'), join(stage, 'phone-server.mjs'));
 cpSync(join(root, 'desktop', 'build', 'mcp-server.mjs'), join(stage, 'mcp-server.mjs')); // built-in MCP server for AI assistants (bundled)
 cpSync(join(root, 'desktop', 'build', 'manifold.wasm'), join(stage, 'manifold.wasm')); // recipe booleans, loaded by mcp-server.mjs

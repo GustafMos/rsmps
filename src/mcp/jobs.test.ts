@@ -1,7 +1,11 @@
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
-import type { PictureRenderer } from '../cli/picture';
+import type { PictureRenderer } from '../io/picture-core';
 import type { GraphDoc } from '../engine/types';
+import { folderFiles } from './files';
 import { createJobs, withRaytraced } from './jobs';
 
 const graph = { version: 2, project: { width: 64, height: 64, fps: 30, duration: 1, loop: true }, nodes: [{ id: 's', type: 'scene-3d', params: {}, x: 0, y: 0 }], edges: [] } as unknown as GraphDoc;
@@ -42,5 +46,18 @@ describe('pictures that take their time', () => {
     expect((await jobs.stop(1)).text).toContain('Stopped.');
     expect(jobs.start({ graph })).toEqual({ id: 2 });
     await jobs.close();
+  });
+
+  it('saves a finished picture and a clip through the files given', async () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'rsmps-jobs-')));
+    const files = folderFiles(() => dir);
+    const jobs = createJobs(await fake(256), async (ask) => (writeFileSync(ask.file, 'video'), { words: 'done', ext: '.webm' }));
+    jobs.start({ graph, save: { files, path: 'still' } });
+    expect((await jobs.status(1)).text).toContain(`Saved ${join(dir, 'still.png')}`);
+    jobs.start({ graph, clip: {}, save: { files } });
+    expect((await jobs.status(2)).text).toContain(`done in ${join(dir, 'clip.webm')}`);
+    expect(readFileSync(join(dir, 'clip.webm'), 'utf8')).toBe('video');
+    expect(createJobs(await fake(1)).start({ graph, clip: {} })).toHaveProperty('error');
+    rmSync(dir, { recursive: true, force: true });
   });
 });

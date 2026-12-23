@@ -12,7 +12,7 @@ import { hasAudioOutput } from '../engine/audio/runner';
 import type { Registry } from '../engine/define';
 import { Engine, defaultParams, statefulNow } from '../engine/engine';
 import { Gpu, createHeadlessDevice } from '../engine/gpu/gpu';
-import { batchCount, outputNodes, upstream } from '../engine/graph';
+import { batchCount, selectOutputs, upstream } from '../engine/graph';
 import { flattenGraph, hasGroups } from '../engine/group';
 import { effectiveWorkMode } from '../engine/lib/project-abilities';
 import { bestQualityGraph } from '../engine/lib/work-mode';
@@ -39,6 +39,8 @@ import { NodeHost } from './host';
 import { pendingProcesses } from '../engine/process';
 import { EvalGate } from '../io/gate';
 import { MemoryProcessLibrary, ProcessRuntime, pendingMessage } from '../io/processes';
+
+export { selectOutputs };
 
 type Img = ImageValue | MaskValue;
 export type Kind = 'image' | 'sequence' | 'video' | 'spritesheet' | 'print';
@@ -194,24 +196,6 @@ function assetIdFor(node: NodeInstance, item: number): string | null {
   if (!Array.isArray(assets) || assets.length === 0) return null;
   const id = assets[item % assets.length];
   return typeof id === 'string' ? id : null;
-}
-
-/** Output nodes this CLI can render, after the --outputs filter. */
-export function selectOutputs(graph: GraphDoc, registry: Registry, filter: string[] = []): { nodes: NodeInstance[]; skipped: string[] } {
-  const skipped: string[] = [];
-  const all = outputNodes(graph, registry);
-  const wanted = filter.map((f) => f.toLowerCase());
-  const nodes: NodeInstance[] = [];
-  for (const n of all) {
-    if (wanted.length && !wanted.includes(n.id.toLowerCase()) && !wanted.includes((n.label ?? '').toLowerCase())) continue;
-    if (n.type !== 'image-out') continue; // audio-out and plugin sinks are not image exports
-    if (!wanted.length && (n.bypass || n.params.enabled === false)) continue; // switched off; name it with --outputs to render it anyway
-    nodes.push(n);
-  }
-  for (const f of wanted) {
-    if (!all.some((n) => n.id.toLowerCase() === f || (n.label ?? '').toLowerCase() === f)) throw new Error(`No output node matches "${f}". Outputs: ${all.map((n) => n.label || n.id).join(', ') || 'none'}`);
-  }
-  return { nodes, skipped };
 }
 
 export async function renderGraphBatch(opts: RenderOptions): Promise<RenderSummary> {

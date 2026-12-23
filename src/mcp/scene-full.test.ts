@@ -207,7 +207,7 @@ describe('make_scene: the full request', () => {
 
   it('over MCP: a small description, the request kept beside a saved graph', async () => {
     const [a, b] = InMemoryTransport.createLinkedPair();
-    await createMcpServer(registry, { appUrl: ctx.appUrl, allowFiles: false }).connect(a);
+    await createMcpServer(registry, { appUrl: ctx.appUrl }).connect(a);
     const c = new Client({ name: 't', version: '1' });
     await c.connect(b);
     const tool = (await c.listTools()).tools.find((t) => t.name === 'make_scene')!;

@@ -33,6 +33,18 @@ This is a one-person project, so help is best effort. We aim to acknowledge your
 - A project file may list the plugins it uses (name, version and a shop address). The address must be https, is only shown, and is opened only when you tap Get it. Opening a project never installs or runs a plugin.
 - Packs are limited in size and file count, and a path with `..` or an absolute path is refused.
 
+## AI assistant connection (desktop app)
+
+Off until you switch it on. It listens on this computer only (127.0.0.1) and has **no sign-in**: any program running on this
+computer can use it while it is on. Requests from web pages are refused.
+
+- **What it can write:** project, scene, picture and video files (`.rsmps.json`, `.scene.json`, `.png`, `.mp4`, `.webm`, `.glb`),
+  only inside the one folder you choose in Settings. Only you can set that folder, with the system's folder dialog.
+- **What it can read:** `.json` files in that folder.
+- **What it refuses:** paths outside the folder, links that lead out of it, hidden and device names, and replacing a file it did
+  not save itself. A whole drive, your home folder, the app's own folders and (on Windows) system folders cannot be chosen.
+- **Drawing:** what an assistant builds is drawn in hidden windows with no permissions, no downloads and no network.
+
 ## Opening project files from others
 
 - Project files are data only. They cannot run scripts.

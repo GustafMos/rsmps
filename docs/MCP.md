@@ -7,18 +7,34 @@ wired-up graph is there, ready for you to drop your clip into and tweak.
 Nothing is uploaded. The link carries the graph itself (never your media), and every wire in it is a real, visible
 wire you can follow, move or delete.
 
-## Desktop app: one switch
+## Desktop app: one switch and one folder
 
 In the RSMPS desktop app there is nothing to install.
 
 1. Open **Settings** (the gear at the top).
 2. Find **AI assistant** and turn on **Let AI assistants use RSMPS**.
-3. For Claude Code, paste this into a terminal once:
+3. Under **Folder for assistants**, press **Choose folder** and pick (or make) a folder.
+4. For Claude Code, paste this into a terminal once:
 
    `claude mcp add --transport http rsmps http://127.0.0.1:47832/mcp`
 
 It only works on this computer, and only while RSMPS is open and the switch is on. The setup below still works for
 other cases, for example when you do not use the desktop app.
+
+The assistant can then draw pictures and videos, and save projects, pictures and videos into that folder. It can
+save nowhere else, and it never replaces a file it did not save itself (it saves "card 2.png" beside yours). Without
+a folder it can still draw and show you pictures. **Stop saving** forgets the folder and deletes nothing.
+
+- "Make a title card that says WINTER SHOW and save the picture as `card`."
+- "Save a 5 second video of it too."
+
+Things to know:
+
+- A project the assistant saved opens with **Open** in the app. Your own clips and pictures are not loaded for the
+  assistant: add them in the app.
+- A video the assistant stops half way is not saved.
+- The sizes of terrain and imported 3D model nodes are estimated.
+- Drawing uses your graphics card, so turn the switch off during a live show.
 
 ## Set it up (once)
 
@@ -74,7 +90,8 @@ You need [Node.js](https://nodejs.org) 20 or newer and a copy of this repository
 If something in the request cannot work (an effect that does not exist, a setting outside its range, a wire that
 does not fit), the assistant is told every problem at once and fixes it before giving you a link.
 
-You can also ask it to save a `.rsmps.json` file on your computer; open it with **Open** in the app.
+You can also ask it to save a `.rsmps.json` file on your computer (in the desktop app: in the folder you chose);
+open it with **Open** in the app.
 
 ## Games
 
@@ -99,12 +116,14 @@ one of them, it ticks that box for you, so you can see exactly what was changed.
 | `check_graph` | Check a graph or link and describe it, without changing anything |
 | `check_model` | Build 3D shapes written as recipes and report their sizes, volumes and the gaps between them, with an optional small picture |
 | `make_scene` | A whole 3D scene from one request (shapes, terrain, groups, copies, moving things, lamps, sea, camera), with sizes and a picture |
-| `render_picture` | A PNG of any graph at one or a few times. Only when the server runs on your computer |
+| `render_picture` | A PNG of any graph at one or a few times; `save_to` keeps it as a file. Only when the server runs on your computer |
 
-Some pictures take longer than a tool call may. The local (stdio) server renders those in the background: `"picture": "best"`
+Some pictures take longer than a tool call may. The desktop app and the local (stdio) server render those in the background: `"picture": "best"`
 (raytraced, up to 256 samples or 10 minutes) or `"clip": true` (an mp4 next to `save_to`, or `{seconds, fps, size, raytraced}`)
 on `make_scene` or `render_picture` answers at once with a job id and the normal view. `render_picture {"job": 1}` waits up
 to 50 s and returns what there is; `{"job": 1, "stop": true}` ends it. One job at a time, and it ends with the server.
+In the desktop app the video is made by the app's own exporter and saved in the chosen folder (`clip.mp4` when no
+name is given; `.webm` where the computer cannot make H.264).
 
 A graph is described as nodes with short names and wires like `"clip.image -> tape.image"`. The server only creates
 the wires that are written down: nothing is connected for you behind the scenes.
@@ -133,7 +152,7 @@ answer says how big each part is and where it ended up, and warns about what loo
 `{ "change": "last", "lights": { "lamp": { "brightness": 2 } } }` (or the path of the saved `.scene.json`). Limits: 200 parts,
 24 lamps, 512 KB. `edit_graph` can also draw the result (`picture`, `times`).
 
-Pictures need WebGPU on the computer the server runs on (over stdio). Without it everything else still works (sizes of
+Pictures need WebGPU on the computer the server runs on. Without it everything else still works (sizes of
 terrain and model nodes are then estimated). One picture is drawn at a time, with a 60 second limit.
 
 ## 3D shapes from text

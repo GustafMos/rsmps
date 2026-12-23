@@ -14,6 +14,7 @@ import { createPending, loopbackFor, requestFromApp, toSourceList, validChoice }
 import { UNRESPONSIVE_DIALOG, onChildGone, onRendererGone, withSafeParam } from './crash.mjs';
 import { identifyHtml, identifyOptions, isOutputFrame, isPanelFrame, listDisplays, outputWindowOptions as outputOptions } from './displays.mjs';
 import { MAX_MENU_BODY, WINDOW_ACTIONS, macTemplate, nextZoom, validModel } from './menu.mjs';
+import { createDrawWindow } from './draw.mjs';
 import { createWebPages, validId, validOpen } from './webpage.mjs';
 import { canSelfUpdate, initialState } from './updater-support.mjs';
 
@@ -31,7 +32,8 @@ const option = (name) => argv.find((a) => a.startsWith(`--${name}=`))?.slice(nam
 
 const smokePhone = flag('smoke-phone');
 const smokeAddons = flag('smoke-addons');
-const smoke = flag('smoke-test') || smokePhone || smokeAddons;
+const smokeAssistant = flag('smoke-assistant');
+const smoke = flag('smoke-test') || smokePhone || smokeAddons || smokeAssistant;
 // A dev server URL is honoured only when running unpackaged (npm run desktop:dev).
 const devUrl = !app.isPackaged ? (option('dev-url') ?? process.env.RSMPS_DEV_URL) : undefined;
 const appOrigin = devUrl ? new URL(devUrl).origin : ORIGIN;
@@ -98,34 +100,89 @@ const csp = () => [
   "form-action 'none'",
 ].join('; ');
 
-function registerAppProtocol() {
+/** The files of the web build, and nothing else. */
+async function serveWeb(request, rel) {
   const root = resolve(join(app.getAppPath(), 'web'));
+  if (rel === '/' || rel === '') rel = '/index.html';
+  const file = resolve(root, '.' + rel);
+  if (!file.startsWith(root + sep)) return new Response('Forbidden', { status: 403 });
+  try {
+    if (!statSync(file).isFile()) throw new Error('not a file');
+  } catch {
+    return new Response('Not found', { status: 404 }); // also what the /__rsmps/lan-info probe gets: phone link stays off
+  }
+  const res = await net.fetch(pathToFileURL(file).toString(), { headers: request.headers });
+  const headers = new Headers(res.headers);
+  headers.set('Content-Type', MIME[extname(file).toLowerCase()] ?? 'application/octet-stream');
+  headers.set('Content-Security-Policy', csp());
+  headers.set('X-Content-Type-Options', 'nosniff');
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
+
+/** The address of an app:// request, or the answer that refuses it. */
+function appRequest(request) {
+  const url = new URL(request.url);
+  if (url.host !== HOST) return { refused: new Response('Not found', { status: 404 }) };
+  try {
+    return { url, rel: decodeURIComponent(url.pathname) };
+  } catch {
+    return { refused: new Response('Bad request', { status: 400 }) };
+  }
+}
+
+function registerAppProtocol() {
   protocol.handle(SCHEME, async (request) => {
-    const url = new URL(request.url);
-    if (url.host !== HOST) return new Response('Not found', { status: 404 });
-    let rel;
-    try {
-      rel = decodeURIComponent(url.pathname);
-    } catch {
-      return new Response('Bad request', { status: 400 });
-    }
+    const { url, rel, refused } = appRequest(request);
+    if (refused) return refused;
     if (rel.startsWith('/__rsmps/')) return handleInternal(request, rel, url);
-    if (rel === '/' || rel === '') rel = '/index.html';
-    const file = resolve(root, '.' + rel);
-    if (!file.startsWith(root + sep)) return new Response('Forbidden', { status: 403 });
-    try {
-      if (!statSync(file).isFile()) throw new Error('not a file');
-    } catch {
-      return new Response('Not found', { status: 404 }); // also what the /__rsmps/lan-info probe gets: phone link stays off
-    }
-    const res = await net.fetch(pathToFileURL(file).toString(), { headers: request.headers });
-    const headers = new Headers(res.headers);
-    headers.set('Content-Type', MIME[extname(file).toLowerCase()] ?? 'application/octet-stream');
-    headers.set('Content-Security-Policy', csp());
-    headers.set('X-Content-Type-Options', 'nosniff');
-    return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+    // the drawing page's own routes belong to its session alone
+    if (rel.startsWith('/__draw/')) return new Response('Not found', { status: 404 });
+    return serveWeb(request, rel);
   });
 }
+
+// ---- drawing for AI assistants (desktop/draw.mjs): hidden windows in a session of their own -------------------------------
+
+const DRAW_PARTITION = 'assistant-draw'; // no "persist:": nothing is kept between runs
+let drawSessionMade = null;
+/** @type {null | ReturnType<typeof createDrawWindow>} */
+let draw = null;
+
+/**
+ * The drawing pages' session. What an assistant builds is drawn here, so nothing in it can reach the network or the main process:
+ * only the app's own files and `/__draw/*`, no permissions, no downloads.
+ */
+function drawSession() {
+  if (drawSessionMade) return drawSessionMade;
+  const ses = session.fromPartition(DRAW_PARTITION);
+  ses.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+  ses.setPermissionCheckHandler(() => false);
+  ses.setDevicePermissionHandler(() => false);
+  ses.setDisplayMediaRequestHandler((_request, callback) => callback({}), { useSystemPicker: false });
+  ses.on('will-download', (e) => e.preventDefault());
+  const dev = devUrl ? new URL(devUrl).host : null;
+  ses.webRequest.onBeforeRequest((details, callback) => {
+    const u = details.url;
+    const ok = u.startsWith(`${ORIGIN}/`) || /^(blob|data|devtools):/.test(u) || (!!dev && /^(https?|wss?):/.test(u) && new URL(u).host === dev);
+    callback({ cancel: !ok });
+  });
+  const handle = async (request) => {
+    const { url, rel, refused } = appRequest(request);
+    if (refused) return refused;
+    if (rel.startsWith('/__draw/')) return draw.handle(request, rel, url);
+    if (rel.startsWith('/__rsmps/')) return new Response('Not found', { status: 404 });
+    return serveWeb(request, rel);
+  };
+  if (dev) {
+    // the dev server serves the page; its /__draw/ requests are answered here
+    ses.protocol.handle('http', (request) => {
+      const url = new URL(request.url);
+      return url.host === dev && url.pathname.startsWith('/__draw/') ? draw.handle(request, url.pathname, url) : net.fetch(request, { bypassCustomProtocolHandlers: true });
+    });
+  } else ses.protocol.handle(SCHEME, handle);
+  return (drawSessionMade = ses);
+}
+const isDrawContents = (contents) => contents.session === session.fromPartition(DRAW_PARTITION);
 
 // ---- phone link (on demand, in this process; see desktop/phone/service.mjs) --------------------------------------------
 
@@ -473,7 +530,8 @@ async function loadMcp() {
   const file = app.isPackaged ? join(app.getAppPath(), 'mcp-server.mjs') : join(dirname(fileURLToPath(import.meta.url)), 'build', 'mcp-server.mjs');
   try {
     const mod = await import(pathToFileURL(file).toString());
-    mcp = mod.createMcpService({ userData: app.getPath('userData') });
+    draw = createDrawWindow({ BrowserWindow, getSession: drawSession, url: devUrl ? new URL('draw.html', devUrl).toString() : `${ORIGIN}/draw.html`, log: (...a) => console.warn('[draw]', ...a) });
+    mcp = mod.createMcpService({ userData: app.getPath('userData'), draw, appDirs: [app.getAppPath(), dirname(app.getPath('exe'))] });
     if (mcp.settings.autoStart && !smoke) void mcp.start();
   } catch (err) {
     mcp = null; // the app still works; only the assistant connection is off
@@ -483,7 +541,7 @@ async function loadMcp() {
 
 async function handleMcp(request, rel) {
   await (mcpLoading ??= loadMcp());
-  const none = { available: false, state: 'off', port: 0, url: '', autoStart: false };
+  const none = { available: false, state: 'off', port: 0, url: '', autoStart: false, folder: '', draws: false };
   if (rel === '/__rsmps/mcp') return request.method === 'GET' ? json(mcp ? mcp.info() : none) : new Response('Method not allowed', { status: 405 });
   if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
   if (!mcp) return json({ error: 'The assistant connection is not available in this build.' }, 400);
@@ -499,10 +557,33 @@ async function handleMcp(request, rel) {
       }
       return json(await mcp.setSettings({ port: body?.port, autoStart: body?.autoStart }));
     }
+    if (rel === '/__rsmps/mcp/folder') {
+      let body = null;
+      try {
+        body = await request.json();
+      } catch {
+        /* refused below */
+      }
+      return json(await mcpFolder(body?.action));
+    }
   } catch (err) {
     return json({ error: String(err?.message ?? err) }, 400);
   }
   return new Response('Not found', { status: 404 });
+}
+
+/** The folder assistants save into: chosen only with the system's own dialog, so the page never names a path. */
+async function mcpFolder(action) {
+  if (action === 'forget') return mcp.setFolder('');
+  if (action === 'open') {
+    const { folder } = mcp.info();
+    if (folder) await shell.openPath(folder);
+    return mcp.info();
+  }
+  if (action !== 'choose') throw new Error('Unknown folder action.');
+  const opts = { title: 'Folder for AI assistants', buttonLabel: 'Use this folder', defaultPath: mcp.info().folder || app.getPath('documents'), properties: ['openDirectory', 'createDirectory'] };
+  const r = await (win ? dialog.showOpenDialog(win, opts) : dialog.showOpenDialog(opts));
+  return r.canceled || !r.filePaths[0] ? mcp.info() : mcp.setFolder(r.filePaths[0]);
 }
 
 // ---- official add-ons and ffmpeg export (desktop/addons/) ---------------------------------------------------------------------
@@ -956,6 +1037,12 @@ app.on('web-contents-created', (_e, contents) => {
     });
     return;
   }
+  // the hidden drawing windows go nowhere else and open nothing, the system browser included
+  if (isDrawContents(contents)) {
+    contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    contents.on('will-navigate', (e) => e.preventDefault());
+    return;
+  }
   contents.setWindowOpenHandler(({ url, frameName, features }) => {
     // The output window (performance mode): the app's own blank popup, opened by the main window only. Nothing else may open a window.
     if (isOutputFrame(frameName) && (url === 'about:blank' || url === '') && contents === win?.webContents) {
@@ -1141,6 +1228,7 @@ function createWindow() {
   });
   win.on('closed', () => {
     webpages.closeAll(); // the hidden page windows must not keep the app alive
+    draw?.close();
     win = null;
     forgetMenuModel(); // its items would have nothing to run in
     for (const w of [...panelWindows]) if (!w.isDestroyed()) w.close();
@@ -1304,7 +1392,7 @@ function buildMenu() {
 
 /** Loads the app, waits for the UI to leave the boot screen, checks WebGPU, prints a JSON result, exits 0 or 1. */
 async function runSmokeTest(w, phoneMod) {
-  const timeoutMs = Number(option('smoke-timeout')) || (smokePhone ? 120000 : 60000);
+  const timeoutMs = Number(option('smoke-timeout')) || (smokeAssistant ? 600000 : smokePhone ? 120000 : 60000);
   const out = option('smoke-out') ?? join(tmpdir(), 'rsmps-smoke.json');
   const started = Date.now();
   const result = { ok: false, version: app.getVersion(), electron: process.versions.electron, chrome: process.versions.chrome, platform: process.platform, arch: process.arch, packaged: app.isPackaged, origin: appOrigin, consoleErrors: [] };
@@ -1392,6 +1480,15 @@ async function runSmokeTest(w, phoneMod) {
         if (!result.addons.ok) result.error ??= 'addon smoke failed: ' + result.addons.failed.join(', ');
       }
     }
+    if (smokeAssistant && state === 'ready') {
+      await (mcpLoading ??= loadMcp());
+      if (!mcp) result.error ??= 'MCP server not loaded';
+      else {
+        const mod = await import(pathToFileURL(join(dirname(fileURLToPath(import.meta.url)), 'smoke-assistant.mjs')).toString());
+        result.assistant = await mod.runAssistantSmoke(mcp, { out: option('smoke-files') });
+        if (!result.assistant.ok) result.error ??= 'assistant smoke failed: ' + result.assistant.failed.join(', ');
+      }
+    }
     if (state !== 'ready') result.error ??= `UI did not become ready (${state})`;
     else if (!result.webgpu.adapter) result.error ??= 'navigator.gpu returned no adapter';
   } catch (err) {
@@ -1411,6 +1508,7 @@ if (gotLock) {
   });
   app.on('before-quit', () => {
     webpages.closeAll();
+    draw?.dispose();
     void phone?.stop();
     void mcp?.stop();
     void addons?.exporter.disposeAll();
@@ -1424,7 +1522,8 @@ if (gotLock) {
     if (process.platform !== 'darwin') app.quit();
   });
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    // not counted by all windows: the hidden drawing and web page windows are not something to come back to
+    if (!win) createWindow();
   });
 
   // No top-level await on whenReady(): in an ES module main, Electron emits `ready` only after the module has loaded.

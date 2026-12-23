@@ -56,7 +56,8 @@
     "gen": "node scripts/build-cli.mjs gen",
     "docs:handbook": "npm run gen && node scripts/gen-handbook.mjs",
     "desktop:smoke:phone": "node desktop/scripts/smoke.mjs --smoke-phone",
-    "desktop:smoke:addons": "node desktop/scripts/smoke.mjs --smoke-addons"
+    "desktop:smoke:addons": "node desktop/scripts/smoke.mjs --smoke-addons",
+    "desktop:smoke:assistant": "node desktop/scripts/smoke.mjs --smoke-assistant"
   },
   "dependencies": {
     "@dimforge/rapier3d-deterministic-compat": "^0.21.0",
