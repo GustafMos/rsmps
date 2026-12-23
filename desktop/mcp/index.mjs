@@ -196,6 +196,7 @@ export function createMcpService({ userData, appUrl = DEFAULT_APP_URL, draw, app
     setFolder,
     get settings() { return { ...settings }; },
     get state() { return state; },
+    get busy() { return jobs?.busy() ?? false; },
     onChange(l) { listeners.add(l); return () => listeners.delete(l); },
   };
 }

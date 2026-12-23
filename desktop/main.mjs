@@ -1507,8 +1507,11 @@ if (gotLock) {
     win.focus();
   });
   app.on('before-quit', (event) => {
-    // first, so that nothing more is saved; the quit then waits a moment for half-made files to be removed
-    const stopping = mcp && mcp.state !== 'off' ? mcp.stop() : null;
+    // first, so that nothing more is saved; the quit waits a moment only while something is being made, for its half-made file to be
+    // removed (on macOS a quit that waits also calls off a log out)
+    const making = mcp?.busy;
+    const stopped = mcp?.stop();
+    const stopping = making ? stopped : null;
     webpages.closeAll();
     draw?.dispose();
     void phone?.stop();

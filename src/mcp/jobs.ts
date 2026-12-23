@@ -66,6 +66,8 @@ export interface JobReply {
 export interface Jobs {
   /** Whether clips can be made here. */
   readonly clips: boolean;
+  /** Whether one is being made right now. */
+  busy(): boolean;
   start(ask: JobAsk): { id: number } | { error: string };
   status(id: number, waitMs?: number): Promise<JobReply>;
   stop(id: number): Promise<JobReply>;
@@ -168,6 +170,7 @@ export function createJobs(picture: PictureRenderer, maker?: ClipMaker): Jobs {
 
   return {
     clips: !!maker,
+    busy: () => !!job && job.ended === undefined,
     start(ask) {
       if (closed) return { error: 'The assistant connection was switched off.' };
       if (job && job.ended === undefined) return { error: `Job ${job.id} is still going (${job.progress}). One at a time: render_picture {"job": ${job.id}, "stop": true} ends it.` };
