@@ -6,6 +6,7 @@
  *    SHA-256 is checked. The package's WebAssembly ships as `mediapipe/` (vite-plugins/mediapipe-files.ts). Nothing loads until a node asks,
  *    and nothing is downloaded from the internet.
  *  - Runs in video mode with rising timestamps; when the frame time jumps back (scrubbing, looping) or another node asks, tracking starts fresh.
+ *    Not on a live input (`liveInput`): there only another node asking starts fresh, since a rebuild takes long enough to freeze the picture.
  *  - Tries the graphics card first, then the processor.
  */
 import { FACE_CAPTURE_MODEL, setFaceCaptureService, type FaceCaptureEngine, type FaceCaptureService } from '../engine/lib/face-capture-bridge';
@@ -137,13 +138,14 @@ export function createFaceCaptureRuntime(opts: FaceCaptureRuntimeOptions = {}): 
       const job = chain.then(async () => {
         let live = await ensure();
         provider = live.provider;
-        const jump = key !== lastKey || timeMs < lastTime || timeMs - lastTime > 1500;
+        // Behind a live source the pictures keep coming in real time, so a jump in project time (the loop restarting) is not one for the tracker.
+        const jump = key !== lastKey || (!o.liveInput && (timeMs < lastTime || timeMs - lastTime > 1500));
         if (jump) {
           // Switching the mode forgets who was being followed, so a new video or a rewind starts from a fresh look.
           await live.lm.setOptions({ runningMode: 'IMAGE', numFaces: o.max });
           await live.lm.setOptions({ runningMode: 'VIDEO' });
           stamp += 33;
-        } else stamp += Math.max(1, Math.round(timeMs - lastTime));
+        } else stamp += o.liveInput && timeMs <= lastTime ? 33 : Math.max(1, Math.round(timeMs - lastTime)); // always rising, as video mode requires
         if (live.numFaces !== o.max) {
           await live.lm.setOptions({ numFaces: o.max });
           live.numFaces = o.max;

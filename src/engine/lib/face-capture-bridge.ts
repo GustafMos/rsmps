@@ -25,6 +25,8 @@ export interface FaceCaptureOptions {
   max: number;
   /** Smallest confidence that a face is there, 0..1. */
   minConfidence: number;
+  /** A live source is wired in: a jump in `timeMs` (the loop restarting) does not restart the tracking. */
+  liveInput?: boolean;
 }
 
 export interface FaceCaptureEngine {
