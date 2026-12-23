@@ -1,7 +1,7 @@
 import { defineNode } from '../../define';
 import { defineAudio } from '../../audio/types';
 import { dbToLin } from '../../audio/dsp';
-import { clipLocal, clipMap, clipSourceTime, type ClipParams } from '../../lib/media-time';
+import { clipLocal, clipMap, clipSourceTime, mediaMaxSide, type ClipParams } from '../../lib/media-time';
 
 const FADE_MS = 4;
 
@@ -75,9 +75,7 @@ export default defineNode({
     }
     // Decode no larger than needed. A 4K clip in a 1080p project is read at project size (a quarter of the
     // memory at every node downstream) unless the user asks for full resolution, e.g. to crop into it.
-    const srcLong = Math.max(info.width, info.height);
-    const wanted = ctx.params.fullRes ? srcLong * ctx.proxy : Math.min(srcLong * ctx.proxy, Math.max(ctx.canvas.width, ctx.canvas.height));
-    const maxSide = wanted < srcLong - 0.5 ? Math.ceil(wanted) : 0;
+    const maxSide = mediaMaxSide(info, ctx.params.fullRes, ctx.proxy, ctx.canvas);
     const frame = await ctx.host.assetFrame(assetId, seconds, maxSide);
     if (!frame) throw new Error(`Could not decode "${info.name}".`);
     return {

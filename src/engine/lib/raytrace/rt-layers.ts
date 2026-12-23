@@ -194,7 +194,6 @@ export function rtLayerKernel(): string {
   out = patchWgsl(out, 'let m = mats[I.matBase + tr.mat];\n  let w = 1.0 - h.bu - h.bv;', 'let m = mats[layMat(I, h, o + d * h.t, d)];\n  let w = 1.0 - h.bu - h.bv;');
   out = patchWgsl(out, 'S.alpha = alpha;', 'S.alpha = select(alpha, 1.0, layPicked);');
   out = patchWgsl(out, 'if (anyHit && clear > 0.0) {', 'if (anyHit && clear > 0.0) { clear = layClear(I, gt, bu, bv, o + d * t, clear); }\n          if (anyHit && clear > 0.0) {');
-  out = patchWgsl(out, 'var S0 = rtSurface(h0, r0.o, r0.d);', 'var S0 = layGuide(h0, r0.o, r0.d);');
-  out = patchWgsl(out, 'S0 = rtSurface(next, on, r0.d);', 'S0 = layGuide(next, on, r0.d);');
+  out = patchWgsl(out, 'S0 = rtSurface(h0, ray.o, ray.d);', 'S0 = layGuide(h0, ray.o, ray.d);');
   return (kernel = `${out}${LAYER_WGSL}`);
 }

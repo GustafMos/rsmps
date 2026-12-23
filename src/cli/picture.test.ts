@@ -27,7 +27,9 @@ describe('headless pictures', () => {
     const rgb = (white: number, black: number) => Uint8Array.from({ length: 300 }, (_, i) => (i < white * 3 ? 255 : i < (white + black) * 3 ? 3 : 128));
     expect(toneLine([toneShares(rgb(2, 30))])).toBeUndefined();
     expect(toneLine([toneShares(rgb(0, 0)), toneShares(rgb(14, 0))])).toContain('! 14% of the picture is blown out to white');
-    expect(toneLine([toneShares(rgb(0, 55))])).toContain('! 55% of the picture is nearly black');
+    expect(toneLine([toneShares(rgb(0, 55))])).toContain('! 55% of the picture is nearly black: raise');
+    // a title card has no sky or sun to change
+    expect(toneLine([toneShares(rgb(0, 100))], false)).toBe('! 100% of the picture is nearly black (fine if that is meant)');
   });
 
   it('reads the built-in skies from disk', async () => {

@@ -93,7 +93,7 @@ export function GraphToolbar() {
       <button className="rs-btn rs-btn--primary rs-gtb__add" onClick={addNode} aria-label="Add a node"><Icon name="plus" size={16} /><span className="rs-gtb__addlabel"> Add</span></button>
       {!list && (
         <>
-          <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={() => frameLegible(app)} aria-label="Frame the graph" title="Frame the graph at a readable size"><Icon name="focus" size={18} /></button>
+          <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={() => frameLegible(app, { whole: true })} aria-label="Frame the graph" title="Frame the graph at a readable size"><Icon name="focus" size={18} /></button>
           <SelectToggle />
         </>
       )}

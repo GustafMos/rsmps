@@ -47,6 +47,20 @@ export function isTap(dtMs: number, moved: number, maxMs = 450, slop = 8): boole
   return dtMs <= maxMs && moved <= slop;
 }
 
+/** The index of the centre nearest to (x, y); -1 when there are none. The first one wins a tie. */
+export function nearestIndex(x: number, y: number, centres: readonly { x: number; y: number }[]): number {
+  let best = -1;
+  let dist = Infinity;
+  centres.forEach((c, i) => {
+    const d = Math.hypot(c.x - x, c.y - y);
+    if (d < dist) {
+      best = i;
+      dist = d;
+    }
+  });
+  return best;
+}
+
 export interface View {
   x: number;
   y: number;
@@ -54,14 +68,32 @@ export interface View {
 }
 
 /**
- * Raise a framed view to a zoom at which node titles can be read, keeping the same point of the graph in the middle of the panel
- * (or `focus`, a point in graph coordinates, when given). A view that is already legible is returned as is.
+ * The view of a phone graph panel: all of the graph when it fits readably (at `wholeFrom` or larger, zoom capped at `maxZoom`);
+ * else a readable `minZoom` around `focus` (a point in graph coordinates; the bounds' centre when null).
+ * Per axis the graph is centred when it fits, otherwise it is kept near the focus with no empty space beside its edges.
  */
-export function legibleView(v: View, panel: { width: number; height: number }, minZoom: number, focus?: { x: number; y: number }): View {
-  if (v.zoom >= minZoom) return v;
-  const cx = focus ? focus.x : (panel.width / 2 - v.x) / v.zoom;
-  const cy = focus ? focus.y : (panel.height / 2 - v.y) / v.zoom;
-  return { zoom: minZoom, x: panel.width / 2 - cx * minZoom, y: panel.height / 2 - cy * minZoom };
+export function phoneFrame(
+  bounds: { x: number; y: number; w: number; h: number },
+  panel: { width: number; height: number },
+  minZoom: number,
+  focus: { x: number; y: number } | null,
+  opts: { pad?: number; maxZoom?: number; wholeFrom?: number } = {},
+): View {
+  const pad = opts.pad ?? 16;
+  const maxZoom = opts.maxZoom ?? 1.2;
+  const wholeFrom = opts.wholeFrom ?? minZoom;
+  const whole = Math.min((panel.width - 2 * pad) / Math.max(1, bounds.w), (panel.height - 2 * pad) / Math.max(1, bounds.h));
+  const zoom = whole >= wholeFrom ? Math.min(maxZoom, whole) : minZoom;
+  const axis = (size: number, b0: number, len: number, c: number): number => {
+    if (len * zoom <= size - 2 * pad) return (size - len * zoom) / 2 - b0 * zoom;
+    const off = size / 2 - c * zoom;
+    return Math.min(pad - b0 * zoom, Math.max(size - pad - (b0 + len) * zoom, off));
+  };
+  return {
+    zoom,
+    x: axis(panel.width, bounds.x, bounds.w, focus ? focus.x : bounds.x + bounds.w / 2),
+    y: axis(panel.height, bounds.y, bounds.h, focus ? focus.y : bounds.y + bounds.h / 2),
+  };
 }
 
 /** Nodes in evaluation order: every node comes after the nodes that feed it. Ties keep the left-to-right, top-to-bottom order. Cycles are tolerated. */

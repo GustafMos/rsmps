@@ -83,6 +83,22 @@ describe('smoke and lamps in a 3D Scene', () => {
       expect(b / r).toBeLessThan(0.7);
     }, T);
 
+    it(`${name}: a pale warm lamp just behind stays warm in every pixel, thin smoke too`, async () => {
+      const color = [1, 0.85, 0.65, 1];
+      const d = await draw({ raytraced, scene: { sun: 0, ambient: 0 }, lamps: [{ ...behind, posZ: 1.2, brightness: 14, color, showLamp: false }] });
+      let seen = 0, wrong = 0;
+      // (the lowest rows show the small floor)
+      for (let i = 0; i < W * Math.round(HT * 0.7) * 4; i += 4) {
+        if (d[i + 3] < 60 || d[i] < 80) continue;
+        seen++;
+        // red > green > blue, as in the lamp: a channel that runs into the limit turns this to yellow and then to white
+        if (d[i + 1] > d[i] * 0.97 || d[i + 2] > d[i] * 0.9) wrong++;
+      }
+      console.log(`warm lamp ${name}: ${wrong} of ${seen} pixels lost its colour`);
+      expect(seen).toBeGreaterThan(300);
+      expect(wrong / seen).toBeLessThan(0.05);
+    }, T);
+
     it(`${name}: Sunlight 0 darkens the smoke, and a sun behind makes it glow`, async () => {
       const on = light(await draw({ raytraced }));
       const off = light(await draw({ raytraced, scene: { sun: 0 } }));

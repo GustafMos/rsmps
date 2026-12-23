@@ -19,7 +19,7 @@ import type { SocketType } from '../../engine/types';
 import { LongPress } from '../responsive/longPress';
 import { createStore } from '../store/createStore';
 import type { AppCtx } from '../store/context';
-import { DoubleTap, edgePanVelocity, isTap } from './pure';
+import { DoubleTap, edgePanVelocity, isTap, nearestIndex } from './pure';
 
 export interface PendingWire {
   side: 'out' | 'in';
@@ -129,6 +129,7 @@ export function installGraphTouch(app: AppCtx, opts: GraphTouchOptions): () => v
     const from = p.side === 'out' ? { node: p.node, port: p.port } : { node: el.dataset.node!, port: el.dataset.port! };
     const to = p.side === 'out' ? { node: el.dataset.node!, port: el.dataset.port! } : { node: p.node, port: p.port };
     setPending(null);
+    swallowNextClick(); // the new wire's conversion label can appear under the finger
     ed.connect(from, to, slot);
   };
   /** A join / add selects the new node and its toolbar can pop up under the finger: the tap's own click must not press it. */
@@ -139,6 +140,21 @@ export function installGraphTouch(app: AppCtx, opts: GraphTouchOptions): () => v
     };
     window.addEventListener('click', stop, true);
     setTimeout(() => window.removeEventListener('click', stop, true), 450);
+  };
+
+  /**
+   * The hit areas of neighbouring sockets overlap, so the element under the finger may not be the dot that was meant: take the one
+   * whose centre is nearest, out of the hit node's sockets and any other socket close by.
+   */
+  const nearestSocket = (hit: HTMLElement, x: number, y: number): HTMLElement => {
+    const found: { el: HTMLElement; x: number; y: number }[] = [];
+    for (const el of sockets()) {
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) continue;
+      const c = { el, x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      if (el.dataset.node === hit.dataset.node || Math.hypot(c.x - x, c.y - y) <= 60) found.push(c);
+    }
+    return found[nearestIndex(x, y, found)]?.el ?? hit;
   };
 
   /* ------------------------------ edge auto-pan ------------------------------ */
@@ -217,13 +233,14 @@ export function installGraphTouch(app: AppCtx, opts: GraphTouchOptions): () => v
     const pending = wireStore.get().pending;
 
     if (sock) {
+      const picked = nearestSocket(sock, e.clientX, e.clientY);
       if (pending) {
         e.stopPropagation();
         e.preventDefault();
-        tapTarget(pending, sock);
+        tapTarget(pending, picked);
         return;
       }
-      sockTap = { el: sock, x: e.clientX, y: e.clientY, t: e.timeStamp, id: e.pointerId };
+      sockTap = { el: picked, x: e.clientX, y: e.clientY, t: e.timeStamp, id: e.pointerId };
       drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
       return; // the normal wire drag starts; a tap is recognised on release
     }

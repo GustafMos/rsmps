@@ -1240,6 +1240,11 @@ function createWindow() {
     },
   });
   hideMenuBar(win);
+  // The page asks to stay while imported files are being written. Electron shows no dialog of its own: it would just not close.
+  win.webContents.on('will-prevent-unload', (event) => {
+    const r = dialog.showMessageBoxSync(win, { type: 'warning', title: 'RSMPS', message: 'Files are still being saved.', detail: 'Closing now may lose the files you just added.', buttons: ['Wait', 'Close anyway'], defaultId: 0, cancelId: 0, noLink: true });
+    if (r === 1) event.preventDefault(); // in Electron this means: go ahead
+  });
   win.once('ready-to-show', () => {
     if (smoke) return;
     if (maximized) win.maximize();

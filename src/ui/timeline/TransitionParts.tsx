@@ -1,9 +1,10 @@
+import { useRef } from 'react';
 import { formatTime, transitionsShadowedAt, type EditClip, type EditTransition, type MediaEdit } from '../../engine/lib/media-edit';
 import { MIN_TRANSITION_SECONDS, maxTransitionSeconds, type TransitionSource } from '../../engine/lib/transition-setup';
 import { Icon } from '../components/Icon';
 import { NumberField } from '../components/NumberField';
 import { dragWindow } from './panel';
-import { transitionBlockLayout } from './transitionLayout';
+import { cutTrimSide, transitionBlockLayout } from './transitionLayout';
 
 /** Transitions that lose to another one on a lower track at the same time (drawn hatched, said in their panel). */
 export function shadowedIds(edit: MediaEdit): Set<string> {
@@ -18,17 +19,51 @@ export function shadowedIds(edit: MediaEdit): Set<string> {
   return out;
 }
 
-/** The small "+" on a cut where a transition can go. 40 px on a finger. */
-export function CutHandle({ clip, pps, onOpen }: { clip: EditClip; pps: number; onOpen: (clip: EditClip, anchor: DOMRect) => void }) {
+/**
+ * The small "+" on a cut where a transition can go. 40 px on a finger. It lies over both clips' trim edges, so a press that moves
+ * trims instead (`onTrim` gets the press and the move that started it); a press that stays opens the transition menu.
+ */
+export function CutHandle({ clip, pps, onOpen, onTrim }: {
+  clip: EditClip;
+  pps: number;
+  onOpen: (clip: EditClip, anchor: DOMRect) => void;
+  onTrim: (e: React.PointerEvent, clip: EditClip, side: 'l' | 'r', now: PointerEvent) => void;
+}) {
+  const dragged = useRef(false);
+  const press = (e: React.PointerEvent) => {
+    e.stopPropagation();
+    dragged.current = false;
+    if (e.button !== 0) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    const x0 = e.clientX;
+    const touch = e.pointerType === 'touch';
+    const stop = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', stop);
+      window.removeEventListener('pointercancel', stop);
+    };
+    // on window: the "+" goes away as soon as the trim opens a gap
+    const move = (ev: PointerEvent) => {
+      const side = cutTrimSide(x0 - (r.left + r.width / 2), ev.clientX - x0, touch);
+      if (!side) return;
+      stop();
+      dragged.current = true;
+      onTrim(e, clip, side, ev);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', stop);
+    window.addEventListener('pointercancel', stop);
+  };
   return (
     <button
       className="rs-tl__cut"
       style={{ left: clip.start * pps }}
       data-cut={clip.id}
       aria-label={`Add transition at ${formatTime(clip.start)}`}
-      title="Add a transition on this cut"
-      onPointerDown={(e) => e.stopPropagation()}
-      onClick={(e) => onOpen(clip, e.currentTarget.getBoundingClientRect())}
+      title="Click: add a transition. Drag: trim the clip"
+      onPointerDown={press}
+      // detail 0 is the keyboard: it opens the menu even after a drag
+      onClick={(e) => { if (!dragged.current || e.detail === 0) onOpen(clip, e.currentTarget.getBoundingClientRect()); }}
     >
       <Icon name="plus" size={12} />
     </button>

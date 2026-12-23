@@ -8,12 +8,17 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 - Phone: **Share this look** is in More, under Export. It shares your nodes and settings without your pictures and videos.
 
 ### Fixed
+- AI assistants: asking for a raytraced picture of any graph works, and a picture without a 3D scene no longer gets advice about its sky and sun.
 - Phone and tablet: tapping an output and then an input connects them again, and long press on the graph always works. When the app started slowly, the graph missed its touch controls.
 - Phone: messages now show one at a time at the top, so they no longer cover the picture, the play bar or the tabs. Opening a template from a blank project no longer says a project was closed.
 - Phone, sideways: Media and Outputs scroll together, video and sound editing have more height with Undo and Redo beside Done, and the tabs, play bar and support card stay in their places.
 - Phone: output rows and the Export window show names in full more often, and a new project's nodes open large enough to read.
 - Phone: the eye button no longer sits on the selection bar, Undo and Redo step aside while you name a project, and node search shows two lines of description.
 - Phone: tapping an output to wire it no longer adds a second message on top of the connect bar, and opening a shared look closes the Share box.
+- Media: files added just before the page reloads or closes are no longer lost without a word. The app asks before you leave while files are still being saved, names any file that did not make it on the next start, and says so when the browser has no room to save one.
+- Media Timeline: dragging the round **+** on a cut now trims the clip on that side. A click still adds a transition.
+- Media Timeline: the next clip is made ready before its cut, so playback waits less at cuts and at the loop restart.
+- Sound starts in step with the picture, and no longer jumps or clicks when the project loop restarts.
 
 ## [0.90.0-beta.55] - 2026-12-23
 

@@ -81,11 +81,12 @@ export function toneShares(rgb: Uint8Array): { white: number; black: number } {
   return { white: white / n, black: black / n };
 }
 
-export function toneLine(shares: { white: number; black: number }[]): string | undefined {
+/** `scene`: the picture is of a 3D scene. Elsewhere white or black is often meant (a title card), and there is no light to change. */
+export function toneLine(shares: { white: number; black: number }[], scene = true): string | undefined {
   const white = Math.max(0, ...shares.map((s) => s.white));
   const black = Math.max(0, ...shares.map((s) => s.black));
-  if (white > 0.03) return `! ${Math.round(white * 100)}% of the picture is blown out to white: lower sky.brightness, sun.strength or finish.exposure`;
-  if (black > 0.4) return `! ${Math.round(black * 100)}% of the picture is nearly black: raise sky.brightness, ambient, sun.strength or finish.exposure`;
+  if (white > 0.03) return `! ${Math.round(white * 100)}% of the picture is blown out to white${scene ? ': lower sky.brightness, sun.strength or finish.exposure' : ' (fine if that is meant)'}`;
+  if (black > 0.4) return `! ${Math.round(black * 100)}% of the picture is nearly black${scene ? ': raise sky.brightness, ambient, sun.strength or finish.exposure' : ' (fine if that is meant)'}`;
   return undefined;
 }
 
@@ -145,8 +146,8 @@ export function createPictureRendererWith(registry: Registry, tools: PictureTool
   };
 
   /** The frames drawn so far side by side (one frame as it is). */
-  const join = async (frames: Uint8Array[], width: number, height: number, warnings: Set<string>, samples?: Picture['samples']): Promise<Picture> => {
-    const tone = toneLine(await Promise.all(frames.map(async (f) => toneShares(await tools.rgb(f)))));
+  const join = async (frames: Uint8Array[], width: number, height: number, scene: boolean, warnings: Set<string>, samples?: Picture['samples']): Promise<Picture> => {
+    const tone = toneLine(await Promise.all(frames.map(async (f) => toneShares(await tools.rgb(f)))), scene);
     const total = width * frames.length + 4 * (frames.length - 1);
     const png = frames.length === 1 ? frames[0] : await tools.join(frames, width, height);
     return { png, width: total, height, warnings: [...warnings], ...(tone ? { tone } : {}), ...(samples ? { samples } : {}) };
@@ -160,6 +161,7 @@ export function createPictureRendererWith(registry: Registry, tools: PictureTool
     const times = asked.slice(0, MAX_TIMES);
     let { graph, width, height, raytraced } = forPicture(input, quality, size);
     const light = opts.stepDown && !raytraced ? lighterScene(graph) : null;
+    const scene = input.nodes.some((n) => n.type === 'scene-3d' && !n.bypass);
     let samples: Picture['samples'];
     // the same graph, moment and size asked again goes on with the samples it has
     const same = JSON.stringify([graph.nodes.map((n) => [n.id, n.type, n.bypass, n.params]), graph.edges, graph.project]);
@@ -190,7 +192,7 @@ export function createPictureRendererWith(registry: Registry, tools: PictureTool
       /** What the picture leaves out to fit the time; said with it. */
       let leftOut: string[] = [];
       const said = (extra: string[] = []) => new Set([...warnings, ...(leftOut.length ? [`left out so the picture fits the time: ${leftOut.join(', ')}`] : []), ...extra]);
-      soFar(() => (frames.length ? join([...frames], width, height, said(frames.length < times.length ? [missed(frames.length)] : []), samples) : null));
+      soFar(() => (frames.length ? join([...frames], width, height, scene, said(frames.length < times.length ? [missed(frames.length)] : []), samples) : null));
       /** One moment of `drawn` as a PNG, and how long its 3D Scene and the read-back took. */
       const frameOf = async (drawn: GraphDoc, t: number, deadline: number): Promise<{ png: Uint8Array; sceneMs: number }> => {
         const seconds = Math.min(Math.max(0, t), drawn.project.duration);
@@ -281,7 +283,7 @@ export function createPictureRendererWith(registry: Registry, tools: PictureTool
         else frames.push((await frameOf(graph, t, started + Math.max(0, by - started) / (times.length - i))).png);
         slowest = Math.max(slowest, performance.now() - started);
       }
-      return await join(frames, width, height, said(), samples);
+      return await join(frames, width, height, scene, said(), samples);
     } finally {
       engine.shouldAbort = null;
       engine.clear();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DoubleTap, edgePanVelocity, evaluationOrder, isTap, legibleView } from './pure';
+import { DoubleTap, edgePanVelocity, evaluationOrder, isTap, nearestIndex, phoneFrame } from './pure';
 
 const R = { left: 0, top: 100, right: 400, bottom: 500 };
 
@@ -48,24 +48,33 @@ describe('isTap', () => {
   });
 });
 
-describe('legibleView', () => {
-  it('raises a tiny framed view and keeps the middle of the panel on the same graph point', () => {
-    const v = { x: 50, y: 40, zoom: 0.2 };
-    const panel = { width: 400, height: 300 };
-    const out = legibleView(v, panel, 0.5);
-    expect(out.zoom).toBe(0.5);
-    const before = { x: (200 - v.x) / v.zoom, y: (150 - v.y) / v.zoom };
-    const after = { x: (200 - out.x) / out.zoom, y: (150 - out.y) / out.zoom };
-    expect(after.x).toBeCloseTo(before.x);
-    expect(after.y).toBeCloseTo(before.y);
+describe('phoneFrame', () => {
+  const panel = { width: 368, height: 210 };
+  it('centres a small graph and caps the zoom at 1.2', () => {
+    const v = phoneFrame({ x: 0, y: 0, w: 100, h: 50 }, panel, 0.8, null);
+    expect(v.zoom).toBe(1.2);
+    expect(v.x).toBeCloseTo((368 - 120) / 2);
+    expect(v.y).toBeCloseTo((210 - 60) / 2);
   });
-  it('centres a given focus point instead', () => {
-    const out = legibleView({ x: 0, y: 0, zoom: 0.2 }, { width: 400, height: 300 }, 0.5, { x: 100, y: 100 });
-    expect(out).toEqual({ zoom: 0.5, x: 150, y: 100 });
+  it('starts a wide graph at the left pad at min zoom', () => {
+    const b = { x: 0, y: 0, w: 1000, h: 100 };
+    const v = phoneFrame(b, panel, 0.8, { x: 50, y: 50 });
+    expect(v.zoom).toBe(0.8);
+    expect(v.x).toBe(16 - 0 * 0.8);
   });
-  it('leaves a legible view alone', () => {
-    const v = { x: 1, y: 2, zoom: 0.8 };
-    expect(legibleView(v, { width: 400, height: 300 }, 0.5)).toBe(v);
+  it('ends a wide graph at the right pad when the focus is on the last node', () => {
+    const b = { x: 0, y: 0, w: 1000, h: 100 };
+    const v = phoneFrame(b, panel, 0.8, { x: 950, y: 50 });
+    expect(v.zoom).toBe(0.8);
+    expect(v.x + 1000 * v.zoom).toBeCloseTo(368 - 16);
+  });
+  it('shows two nodes whole at 0.6 only when wholeFrom is 0.5', () => {
+    const b = { x: 0, y: 0, w: 500, h: 100 };
+    const readable = phoneFrame(b, panel, 0.8, null);
+    expect(readable.zoom).toBe(0.8);
+    const whole = phoneFrame(b, panel, 0.8, null, { wholeFrom: 0.5 });
+    expect(whole.zoom).toBeCloseTo((368 - 32) / 500);
+    expect(whole.x).toBeCloseTo((368 - 500 * whole.zoom) / 2);
   });
 });
 
@@ -80,5 +89,17 @@ describe('evaluationOrder', () => {
     const nodes = [n('a', 0), n('b', 100)];
     const edges = [{ from: { node: 'a' }, to: { node: 'b' } }, { from: { node: 'b' }, to: { node: 'a' } }];
     expect(evaluationOrder(nodes, edges).map((x) => x.id).sort()).toEqual(['a', 'b']);
+  });
+});
+
+describe('nearestIndex', () => {
+  it('picks the dot whose centre is closest to the finger', () => {
+    expect(nearestIndex(10, 30, [{ x: 10, y: 0 }, { x: 10, y: 24 }, { x: 10, y: 48 }])).toBe(1);
+  });
+  it('is -1 with nothing to pick', () => {
+    expect(nearestIndex(0, 0, [])).toBe(-1);
+  });
+  it('gives a tie to the first', () => {
+    expect(nearestIndex(0, 0, [{ x: -5, y: 0 }, { x: 5, y: 0 }])).toBe(0);
   });
 });
