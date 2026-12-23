@@ -1,10 +1,15 @@
-/** "Save 3D as .glb": read back with the repo's own loader and by hand; the UVs are the Material's placement, the pictures its pictures. */
+/**
+ * "Save 3D as .glb": read back with the repo's own loader and by hand; the UVs are the Material's placement, the pictures its pictures.
+ * What moves is read back by a small player (node placements at a time, hierarchy, skinning) and compared with what the engine gives.
+ */
 import sharp from 'sharp';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { addNode, connect, createGraph } from '../graph';
 import { makeGroup } from '../group';
 import { harness } from '../testing';
-import type { MaterialValue, ModelPart } from '../types';
+import type { GraphDoc, Host, MaterialValue, ModelPart } from '../types';
+import { HUMAN_BONES, NAME_SETS, addMesh, addSkin, boxManGlb, boxMesh, morphStripGlb, moveMatrices, pack } from './character-testutil';
+import { applyPose, newSkeleton, poseOf, sampleClip } from './character-skin';
 import { wrapBounds } from './gen-phys-maps';
 import { parseGltf } from './gen-gltf';
 import type { ParsedModel } from './gen-model';
@@ -12,7 +17,7 @@ import { toPhysical } from './mat-mix';
 import { placement, settingsOf } from './mesh-displace';
 import { PHYS_DEFAULTS } from './gen-physical';
 import { partsToGlb, type GlbResult } from './model-glb';
-import { modelPartsOf, modelSizeOf, namedParts } from './model-save';
+import { modelPartsOf, modelSizeOf, movingPartsOf, namedParts, remembered } from './model-save';
 import { pieceParts } from './mesh-pieces';
 import { mul4 } from './path-copies';
 import { scaling } from './place-parts';
@@ -39,9 +44,16 @@ function open(r: GlbResult) {
 
 const at = (x: number, y: number, z: number, s = [1, 1, 1]) => [s[0], 0, 0, 0, 0, s[1], 0, 0, 0, 0, s[2], 0, x, y, z, 1];
 
+/** Model files the tests put into the engine, by id. */
+const files = new Map<string, ArrayBuffer>();
+const host: Host = {
+  assetInfo: (id) => (files.has(id) ? { id, name: id, kind: 'model', width: 0, height: 0, duration: 0, fps: 0, hasAudio: false } : null),
+  assetFrame: async () => null,
+  assetBytes: async (id) => files.get(id) ?? null,
+};
 let h: Awaited<ReturnType<typeof harness>>;
 beforeAll(async () => {
-  h = await harness();
+  h = await harness([], host);
 });
 async function save(parts: ModelPart[], scale?: number) {
   h.gpu.begin('test glb');
@@ -345,4 +357,310 @@ it('grain along each piece: the file has the UVs the picture is drawn with, and 
     expect(along).toBeGreaterThan(0.1);
     expect(across).toBeLessThan(1e-4);
   });
+});
+
+// ---------------------------------------------------------------- what moves
+
+const mirrorZ = (v: number[]) => [v[0], v[1], -v[2]];
+const apply = (m: ArrayLike<number>, v: ArrayLike<number>, w = 1) => [0, 1, 2].map((r) => m[r] * v[0] + m[4 + r] * v[1] + m[8 + r] * v[2] + m[12 + r] * w);
+
+function localMatrix(n: any): number[] {
+  if (n.matrix) return n.matrix;
+  const [x, y, z, w] = n.rotation ?? [0, 0, 0, 1], s = n.scale ?? [1, 1, 1], t = n.translation ?? [0, 0, 0];
+  return [
+    (1 - 2 * (y * y + z * z)) * s[0], 2 * (x * y + w * z) * s[0], 2 * (x * z - w * y) * s[0], 0,
+    2 * (x * y - w * z) * s[1], (1 - 2 * (x * x + z * z)) * s[1], 2 * (y * z + w * x) * s[1], 0,
+    2 * (x * z + w * y) * s[2], 2 * (y * z - w * x) * s[2], (1 - 2 * (x * x + y * y)) * s[2], 0,
+    t[0], t[1], t[2], 1,
+  ];
+}
+
+/** The file at `t` seconds, as any glTF player shows it: the world points (and normals) of every node with a mesh, by node name. */
+function play(file: ReturnType<typeof open>, t: number): Map<string, number[][]> {
+  const { json, read } = file;
+  const nodes: any[] = json.nodes.map((n: any) => ({ ...n }));
+  for (const c of json.animations?.[0].channels ?? []) {
+    const s = json.animations[0].samplers[c.sampler];
+    const times = read(s.input), values = read(s.output);
+    const size = values.length / times.length;
+    let a = 0;
+    while (a < times.length - 2 && times[a + 1] <= t) a++;
+    const f = times.length < 2 ? 0 : Math.min(1, Math.max(0, (t - times[a]) / (times[a + 1] - times[a])));
+    const va = Array.from({ length: size }, (_, i) => values[a * size + i]), vb = Array.from({ length: size }, (_, i) => values[(a + 1) * size + i]);
+    let v = va.map((x, i) => x + (vb[i] - x) * f);
+    if (c.target.path === 'rotation') {
+      const dot = va.reduce((sum, x, i) => sum + x * vb[i], 0);
+      v = va.map((x, i) => x + (vb[i] * Math.sign(dot || 1) - x) * f);
+      const l = Math.hypot(...v);
+      v = v.map((x) => x / l);
+    }
+    expect(nodes[c.target.node].matrix).toBeUndefined(); // (an animated node may not have one)
+    nodes[c.target.node][c.target.path] = v;
+  }
+  const world: number[][] = [];
+  const walk = (i: number, parent: number[]) => {
+    world[i] = mul4(parent, localMatrix(nodes[i]));
+    for (const c of nodes[i].children ?? []) walk(c, world[i]);
+  };
+  for (const r of json.scenes[0].nodes) walk(r, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+  const out = new Map<string, number[][]>();
+  nodes.forEach((n, i) => {
+    if (n.mesh === undefined) return;
+    const mesh = json.meshes[n.mesh];
+    const weights: number[] = n.weights ?? mesh.weights ?? [];
+    const skin = n.skin === undefined ? null : json.skins[n.skin];
+    const ibm = skin ? read(skin.inverseBindMatrices) : null;
+    const joints = skin?.joints.map((j: number, k: number) => mul4(world[j], Array.from({ length: 16 }, (_, c) => ibm![k * 16 + c])));
+    const points: number[][] = [];
+    for (const p of mesh.primitives) {
+      const pos = read(p.attributes.POSITION), nrm = read(p.attributes.NORMAL), idx = read(p.indices);
+      const J = skin ? read(p.attributes.JOINTS_0) : null, W = skin ? read(p.attributes.WEIGHTS_0) : null;
+      const targets = (p.targets ?? []).map((m: any) => ({ pos: read(m.POSITION), nrm: m.NORMAL === undefined ? null : read(m.NORMAL) }));
+      expect(targets.length).toBe(weights.length);
+      for (const v of new Set(Array.from(idx))) {
+        const at = [0, 1, 2].map((c) => pos[v * 3 + c] + targets.reduce((s: number, m: any, k: number) => s + weights[k] * m.pos[v * 3 + c], 0));
+        const nat = [0, 1, 2].map((c) => nrm[v * 3 + c] + targets.reduce((s: number, m: any, k: number) => s + weights[k] * (m.nrm?.[v * 3 + c] ?? 0), 0));
+        let P: number[], N: number[];
+        if (!skin) (P = apply(world[i], at)), (N = apply(world[i], nat, 0));
+        else {
+          let sum = 0;
+          P = [0, 0, 0];
+          N = [0, 0, 0];
+          for (let k = 0; k < 4; k++) {
+            const w = W![v * 4 + k];
+            sum += w;
+            if (!w) continue;
+            const a = apply(joints![J![v * 4 + k]], at), b = apply(joints![J![v * 4 + k]], nat, 0);
+            for (let c = 0; c < 3; c++) (P[c] += w * a[c]), (N[c] += w * b[c]);
+          }
+          expect(sum).toBeCloseTo(1, 5);
+        }
+        const l = Math.hypot(...N) || 1;
+        points.push([...P, ...N.map((x) => x / l)]);
+      }
+    }
+    out.set(n.name.replace(/ mesh$/, ''), points);
+  });
+  return out;
+}
+
+/** What the engine draws, in the file's space: every part's points and normals after its placement and `root`. */
+function drawn(parts: readonly ModelPart[], root: number[]): Map<string, number[][]> {
+  const out = new Map<string, number[][]>();
+  for (const q of parts) {
+    const m = mul4(root, q.matrix);
+    let name = q.name!;
+    for (let n = 2; out.has(name); n++) name = `${q.name} ${n}`;
+    out.set(name, [...new Set(Array.from(q.mesh.indices))].map((i) => {
+      const n = apply(m, q.mesh.normals.subarray(i * 3, i * 3 + 3), 0);
+      const l = Math.hypot(...n) || 1;
+      return [...mirrorZ(apply(m, q.mesh.positions.subarray(i * 3, i * 3 + 3))), ...mirrorZ(n.map((x) => x / l))];
+    }));
+  }
+  return out;
+}
+
+/** The furthest any point of one list is from the nearest of the other (both ways): [distance, difference of the normals there]. */
+function far(a: number[][], b: number[][]): [number, number] {
+  let d = 0, n = 0;
+  for (const [from, to] of [[a, b], [b, a]]) {
+    for (const p of from) {
+      let best = Infinity, score = Infinity, turn = 0;
+      for (const q of to) {
+        const dp = (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2;
+        const dn = (p[3] - q[3]) ** 2 + (p[4] - q[4]) ** 2 + (p[5] - q[5]) ** 2;
+        if (dp + dn * 1e-4 < score) (score = dp + dn * 1e-4), (best = dp), (turn = dn);
+      }
+      d = Math.max(d, Math.sqrt(best));
+      n = Math.max(n, Math.sqrt(turn));
+    }
+  }
+  return [d, n];
+}
+
+type Add = (type: string, params?: Record<string, unknown>, label?: string) => string;
+function build(project: Partial<GraphDoc['project']>, make: (add: Add, wire: (from: string, out: string, to: string, port: string) => void) => string) {
+  let graph = createGraph('Moving things');
+  graph = { ...graph, project: { ...graph.project, fps: 12, duration: 2, loop: true, ...project } };
+  const add: Add = (type, params = {}, label) => {
+    const a = addNode(graph, h.registry, type, { x: 0, y: 0 }, params);
+    graph = a.graph;
+    if (label) graph = { ...graph, nodes: graph.nodes.map((n) => (n.id === a.node.id ? { ...n, label } : n)) };
+    return a.node.id;
+  };
+  const target = make(add, (from, out, to, port) => (graph = connect(graph, h.registry, { node: from, port: out }, { node: to, port })));
+  return { graph, target };
+}
+
+/** What "save as .glb" with movement does, and the engine's own parts at any time to hold the file against. */
+async function moving({ graph, target }: ReturnType<typeof build>) {
+  const at = (seconds: number, g = graph) => (node: string, port: string) => h.engine.evaluate({ graph: g, node, port, seconds });
+  const evaluate = remembered(at(0));
+  const first = await modelPartsOf(evaluate, graph, h.registry, target);
+  const { root } = await modelSizeOf(evaluate, graph, h.registry, target);
+  const made = await movingPartsOf(at, graph, h.registry, target, first);
+  h.gpu.begin('test glb');
+  let r: GlbResult;
+  try {
+    r = await partsToGlb(h.gpu.facade(), made.parts, { root, name: graph.name, motion: made.motion });
+  } finally {
+    h.gpu.end();
+  }
+  // (twice the frame rate, so that the moment half way between two keys can be asked for)
+  const fine = { ...graph, project: { ...graph.project, fps: graph.project.fps * 2 } };
+  const engine = async (seconds: number) => drawn(await modelPartsOf(at(seconds, fine), fine, h.registry, target), root);
+  return { r, file: open(r), made, engine };
+}
+
+/** Every part's points at keys and half way between them, against the engine's. */
+async function same(m: Awaited<ReturnType<typeof moving>>, seconds: number[], between: number, atKey = 1e-4) {
+  for (const t of seconds) {
+    const half = Math.round(t * 24) % 2 === 1;
+    const got = play(m.file, t), want = await m.engine(t);
+    expect([...got.keys()]).toEqual([...want.keys()]);
+    for (const [name, points] of want) {
+      const [d, n] = far(got.get(name)!, points);
+      expect(d, `${name} at ${t} s`).toBeLessThan(half ? between : atKey);
+      if (!half) expect(n, `${name} normals at ${t} s`).toBeLessThan(1e-3);
+    }
+  }
+}
+
+it('a spinning cube in a spinning Group 3D: the file moves as the picture does, between the keys too', async () => {
+  const m = await moving(
+    build({}, (add, wire) => {
+      const cube = add('object-3d', { shape: 'cube', spinX: 1, posX: 2 }, 'Box');
+      const group = add('group-3d', { spinY: 1, moveX: -1, objectScale: 0.5 });
+      wire(cube, 'model', group, 'models');
+      return group;
+    }),
+  );
+  expect(m.file.json.animations.length).toBe(1);
+  expect(m.file.json.animations[0].name).toBe('Moving things');
+  expect(m.file.json.skins).toBeUndefined();
+  expect(m.made.motion!.times.length).toBe(25);
+  expect(m.file.json.animations[0].samplers.every((s: any) => s.interpolation === 'LINEAR')).toBe(true);
+  await same(m, [0, 5 / 12, 13 / 24, 1.5, 47 / 24], 0.02);
+  // the loop closes on the first placement
+  expect(far(play(m.file, 2).get('Box')!, play(m.file, 0).get('Box')!)[0]).toBeLessThan(1e-6);
+});
+
+it('loop on: a jump back is not slid through, the last frame is held to the loop\'s end', async () => {
+  // the cube's place follows the seconds: the loop's end would fly back to the start
+  const m = await moving(
+    build({}, (add, wire) => {
+      const clock = add('time');
+      const cube = add('object-3d', { shape: 'cube' }, 'Box');
+      wire(clock, 'seconds', cube, 'posX');
+      return cube;
+    }),
+  );
+  const x = (t: number) => Math.max(...play(m.file, t).get('Box')!.map((p) => p[0]));
+  expect(x(23 / 12) - x(0)).toBeCloseTo(23 / 12, 4);
+  expect(x(2)).toBeCloseTo(x(23 / 12), 5);
+  await same(m, [0, 1, 3 / 8], 1e-4);
+});
+
+it('two walking mannequins: one shape, a skeleton each, and the same pose as the engine', async () => {
+  const b = build({}, (add, wire) => {
+    const walk = add('animation', { move: 'walk' });
+    const scene = add('scene-3d');
+    for (const [label, posX, rotY] of [['Ann', -1, 0], ['Bob', 1, 40]] as const) {
+      const who = add('character-3d', { posX, rotY }, label);
+      wire(walk, 'body', who, 'pose');
+      wire(who, 'model', scene, 'models');
+    }
+    return scene;
+  });
+  const m = await moving(b);
+  const { json } = m.file;
+  expect(json.skins.length).toBe(2);
+  expect(json.meshes.length).toBe(1);
+  expect(json.nodes.filter((n: any) => n.name === 'Hips').length).toBe(2);
+  expect(new Set(json.skins[0].joints.concat(json.skins[1].joints)).size).toBe(json.skins[0].joints.length * 2);
+  expect(json.animations[0].channels.every((c: any) => c.target.path === 'rotation' || c.target.path === 'translation' || c.target.path === 'scale')).toBe(true);
+  expect(m.r.notes).toEqual([]);
+  await same(m, [0, 7 / 12, 15 / 24, 19 / 12], 0.05);
+}, 60_000);
+
+it('a rigged file with two skins (one bone with two inverse binds) and a loose box: read back and played by 3D Character', async () => {
+  const f = boxManGlb(NAME_SETS.mixamo);
+  // a second skin that lists the hips as the first does and the head with another inverse bind, and a box that follows no bone
+  const head = HUMAN_BONES.indexOf('head');
+  const skin = addSkin(f, [0, head], moveMatrices([[0, -1, 0], [0, -1.4, 0.1]]));
+  const extra = boxMesh([0, 1.6, 0.3], [0.05, 0.05, 0.05]);
+  addMesh(f, { ...extra, skin, joints: [0, 0, 0, 0, 1, 1, 1, 1] });
+  addMesh(f, { ...boxMesh([1.5, 0.1, 0], [0.1, 0.1, 0.1]) });
+  files.set('boxman.glb', pack(f));
+  const b = build({}, (add, wire) => {
+    const wave = add('animation', { move: 'wave' });
+    const who = add('character-3d', { character: ['boxman.glb'], posX: 0.5 }, 'Bo');
+    wire(wave, 'body', who, 'pose');
+    return who;
+  });
+  const m = await moving(b);
+  const { json } = m.file;
+  expect(json.skins.length).toBe(1);
+  const joints: number[] = json.skins[0].joints;
+  expect(new Set(joints).size).toBe(joints.length);
+  // the bones once each, the head's second inverse bind, and the one that stands still
+  expect(joints.length).toBe(HUMAN_BONES.length + 2);
+  expect(joints.map((j) => json.nodes[j].name)).toContain('mixamorig:Head bind');
+  expect(joints.map((j) => json.nodes[j].name)).toContain('boxman still');
+  expect(json.nodes.filter((n: any) => n.name === 'mixamorig:Head').length).toBe(1);
+  await same(m, [0, 5 / 12, 11 / 24, 13 / 12], 0.05);
+
+  // the repo's own loader reads bones, skin and movement, and both it and 3D Character play the same pose
+  const back = m.file.load();
+  expect(back.rig && back.skin).toBeTruthy();
+  expect(back.clips!.length).toBe(1);
+  files.set('saved.glb', m.r.glb.slice().buffer as ArrayBuffer);
+  for (const t of [0, 7 / 12]) {
+    const want = [...(await m.engine(t)).values()].flat();
+    const sk = newSkeleton(back);
+    sampleClip(back.clips![0], t, true, sk.pose);
+    applyPose(sk);
+    const own = [...new Set(Array.from(back.indices))].map((i) => [...mirrorZ(Array.from(sk.posed.positions.subarray(i * 3, i * 3 + 3))), ...mirrorZ(Array.from(sk.posed.normals.subarray(i * 3, i * 3 + 3)))]);
+    expect(far(own, want)[0]).toBeLessThan(1e-4);
+    const played = (await h.run('character-3d', { character: ['saved.glb'] }, {}, { seconds: t, project: { fps: 12, duration: 2, loop: true } })).model as { parts: ModelPart[] } | null;
+    const q = played?.parts[0];
+    if (q) {
+      // (the node stands its character on its own spot and size: compare before that)
+      const got = [...new Set(Array.from(q.mesh.indices))].map((i) => [...mirrorZ(Array.from(q.mesh.positions.subarray(i * 3, i * 3 + 3))), ...mirrorZ(Array.from(q.mesh.normals.subarray(i * 3, i * 3 + 3)))]);
+      expect(far(got, want)[0]).toBeLessThan(1e-4);
+    }
+    expect(q).toBeTruthy();
+  }
+}, 60_000);
+
+it('face shapes: dense morph targets for the ones in use, their weights over time', async () => {
+  files.set('face.glb', morphStripGlb());
+  const m = await moving(build({ duration: 1, loop: false }, (add) => add('character-3d', { character: ['face.glb'] }, 'Face')));
+  const { json, read } = m.file;
+  const mesh = json.meshes[0];
+  // jawOpen is never on
+  expect(mesh.extras.targetNames).toEqual(['blendShape1.EyeBlink_Left']);
+  expect(mesh.primitives[0].targets.length).toBe(1);
+  const weights = json.animations[0].channels.filter((c: any) => c.target.path === 'weights');
+  expect(weights.length).toBe(1);
+  expect(json.nodes[weights[0].target.node].name).toBe('face mesh');
+  expect(read(json.animations[0].samplers[weights[0].sampler].output).length).toBe(13);
+  await same(m, [0, 3 / 12, 7 / 24, 1], 0.02);
+  expect(m.file.load().morph!.shapes.map((s) => s.name)).toEqual(['blendShape1.EyeBlink_Left']);
+});
+
+it('a still character keeps its skeleton without an animation; a changed mesh loses it', async () => {
+  const b = build({}, (add) => add('character-3d'));
+  const evaluate = remembered((node, port) => h.engine.evaluate({ graph: b.graph, node, port }));
+  const parts = await modelPartsOf(evaluate, b.graph, h.registry, b.target);
+  expect(poseOf(parts[0].mesh)).toBeTruthy();
+  const file = open(await save(parts));
+  expect(file.json.skins.length).toBe(1);
+  expect(file.json.animations).toBeUndefined();
+  const got = play(file, 0).get('Mannequin')!;
+  expect(far(got, drawn(parts, scaling(1)).get('Mannequin')!)[0]).toBeLessThan(1e-5);
+  // a copy of the mesh, as a node that changes it makes: no bones, and the file says so
+  const copy = await save([{ ...parts[0], mesh: { ...parts[0].mesh } }]);
+  expect(open(copy).json.skins).toBeUndefined();
+  expect(copy.notes).toEqual(['Posed or moving shapes are saved as they are at this moment, without bones.']);
 });

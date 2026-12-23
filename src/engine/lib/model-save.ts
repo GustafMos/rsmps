@@ -1,6 +1,7 @@
 /** Which parts "save as 3D" takes from a project, and what they are called. Shared by the app and the command line. */
 import type { Registry } from '../define';
 import { defOf, flattenGraph, groupData, GROUP_TYPE, nodeAtPath, PATH_SEP } from '../group';
+import { modelMotion, partKeys, type ModelMotion, type MotionOptions } from './model-motion';
 import { mul4 } from './path-copies';
 import { IDENTITY4, invert4, scaling } from './place-parts';
 import type { GraphDoc, ImageValue, ModelPart, NodeInstance, Value } from '../types';
@@ -98,6 +99,34 @@ export async function modelPartsOf(evaluate: ModelEvaluate, graph: GraphDoc, reg
     parts.push(...found);
   }
   return namedParts(graph, registry, parts);
+}
+
+/**
+ * The parts of the node at `nodeId` over the project's time, for a file that moves (lib/model-motion.ts). `evaluateAt` = evaluation at a
+ * time; `first` = the parts at 0 seconds. `keep` is given parts that come later, as they arrive (like `modelPartsOf`'s).
+ */
+export function movingPartsOf(
+  evaluateAt: (seconds: number) => ModelEvaluate,
+  graph: GraphDoc,
+  registry: Pick<Registry, 'get'>,
+  nodeId: string,
+  first: ModelPart[],
+  opts: MotionOptions & { keep?: (parts: ModelPart[]) => void } = {},
+): Promise<{ motion: ModelMotion | null; parts: ModelPart[]; notes: string[] }> {
+  const known = new Set(partKeys(first));
+  return modelMotion(
+    async (seconds) => {
+      const parts = await modelPartsOf(remembered(evaluateAt(seconds)), graph, registry, nodeId);
+      const keys = partKeys(parts);
+      const late = parts.filter((_, i) => !known.has(keys[i]));
+      for (const k of keys) known.add(k);
+      if (late.length) opts.keep?.(late);
+      return parts;
+    },
+    first,
+    graph.project,
+    opts,
+  );
 }
 
 export interface ModelSize {
