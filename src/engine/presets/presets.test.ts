@@ -5,6 +5,7 @@ import { connectError, createGraph } from '../graph';
 import { defOf, groupData, validateGroupNode } from '../group';
 import type { ParamDef } from '../types';
 import { lookParams } from '../../mcp/looks';
+import { presetLook } from '../../mcp/scene-preset';
 import { makeScene } from '../../mcp/scene-tool';
 import { buildGraph, listPresetsText } from '../../mcp/tools';
 import { visibleParams } from '../../ui/lib/layout';
@@ -97,7 +98,9 @@ it('works as a node of a graph spec, by setting names, and comes back as written
 
 it('is a look in make_scene by name, and the old words keep their settings', async () => {
   expect(lookParams('grip tape')).toMatchObject({ preset: 'grip-tape' });
-  expect(lookParams({ base: 'oak', color: '#aa7744' })).toMatchObject({ preset: 'oak', params: { Color: '#aa7744' } });
+  expect(lookParams({ base: 'oak', color: '#aa7744' })).toMatchObject({ preset: 'oak', params: { color: '#aa7744' } });
+  // the words become the preset's own settings
+  expect(presetLook('oak', { color: '#aa7744' })).toMatchObject({ params: { Color: '#aa7744' }, warnings: [] });
   expect(lookParams('gold')).toMatchObject({ params: { model: 'metal' } });
   const r = await makeScene(ctx, { parts: { block: { recipe: 'box 1 1 1', look: 'oak' } }, picture: 'none' });
   expect(r.ok ? [] : r.errors).toEqual([]);
