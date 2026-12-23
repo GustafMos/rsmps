@@ -159,6 +159,8 @@ it('old plaster: no brick shows at Fallen off 0, almost no plaster is left at 1,
 
 it('old plaster: Damp 0 and Rain streaks 0 change nothing', async () => {
   const h = await harness();
+  // room for every picture: what a full cache drops depends on how long each took, and a dropped material comes back as a new object
+  h.engine.cacheBudget = 4 * 1024 ** 3;
   const data = groupData(presetGroup(findPreset('material', 'old-plaster')!, registry));
   const material = async (node: string, set: Record<string, number>): Promise<MaterialValue> => {
     const nodes = data.nodes.map((n) => (n.id in set ? { ...n, params: { ...n.params, value: set[n.id] } } : n));
