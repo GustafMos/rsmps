@@ -1279,7 +1279,8 @@ export function settingsOf(m: MaterialValue, matrix: number[]): DisplaceSettings
     scale: m.d[0],
     offset: [m.d[1], m.d[2]],
     turn: ((p.mapTurn ?? 0) * Math.PI) / 180,
-    place: p.mapPlace ?? 'box',
+    // (Fit to pieces that lib/mesh-pieces.ts left alone reads as Wrapped box)
+    place: p.mapPlace === 'fit' ? 'wrap' : (p.mapPlace ?? 'box'),
     grain: p.mapGrain ?? 'x',
     frame: p.mapFrame ?? 'scene',
     size,
