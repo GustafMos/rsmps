@@ -6,7 +6,7 @@
  */
 import type { Registry } from '../engine/define';
 import type { GraphDoc, NodeInstance, ParamDef } from '../engine/types';
-import { isLiveSource } from './share';
+import { exposedTarget, isLiveSource } from './share';
 
 /** One node that was switched off. `path` is the ids of the groups it sits in (outermost first). */
 export interface HeldNode {
@@ -41,7 +41,9 @@ function remoteHost(node: NodeInstance, registry: Pick<Registry, 'get'>): string
   const def = registry.get(node.type);
   const declared = (def?.params ?? {}) as Record<string, ParamDef>;
   for (const [key, v] of Object.entries(node.params ?? {})) {
-    if (declared[key]?.type === 'string' && (declared[key] as { remote?: true }).remote && typeof v === 'string') {
+    // a setting shown on a group counts as the inner setting it stands for
+    const p = declared[key] ?? (Array.isArray(node.params.exposed) ? exposedTarget(node.params, key, registry)?.def : undefined);
+    if (p?.type === 'string' && (p as { remote?: true }).remote && typeof v === 'string') {
       const host = hostOf(v);
       if (host) return host;
     } else if (isLiveSource(v)) {

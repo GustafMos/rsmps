@@ -22,8 +22,9 @@ import type { Registry } from '../engine/define';
 import { CONVERSIONS } from '../engine/conversions';
 import { withoutIllegalCycles } from '../engine/cycles';
 import { catchesOf } from '../engine/lib/freeze-catch-list';
-import { GROUP_KEYS, GROUP_MAX_DEPTH, GROUP_TYPE, validateGroupNode } from '../engine/group';
+import { GROUP_KEYS, GROUP_MAX_DEPTH, GROUP_TYPE, defOf, validateGroupNode, type GroupExposed } from '../engine/group';
 import { cleanLoopParams } from '../engine/lib/own-loop';
+import { rateKey, rateParamDef, takesRate } from '../engine/lib/rate-clock';
 import { DEFAULT_PROJECT, type Edge, type FrameBox, type GraphDoc, type NodeInstance, type ParamDef, type ProjectSettings } from '../engine/types';
 
 export const SHARE_VERSION = 1;
@@ -51,6 +52,29 @@ export const SHARE_LIMITS = {
 const BANNED_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const ID_RE = /^[A-Za-z0-9_.-]{1,64}$/;
 const PROCESS_KEY = '__process';
+/** Params that belong to one person (a room, its operator key, a relay address, kept camera pictures): never carried, on the node or through a group around it. */
+const PERSONAL_PARAMS: Record<string, readonly string[]> = {
+  'crowd-cameras': ['session', 'pick', 'relay'],
+  'screen-touch': ['room'],
+  'screen-wall': ['session', 'relay'],
+  'freeze-to-points': ['catches', 'catchTick'],
+};
+
+/**
+ * What a setting shown on a group really is: the param of the inner node it stands for, however many groups deep, declared by the node
+ * itself (the copy of the definition in the file is the sender's word). Undefined when it leads nowhere.
+ */
+export function exposedTarget(groupParams: Record<string, unknown>, id: string, registry: Pick<Reg, 'get'>, depth = 0): { type: string; param: string; def: ParamDef } | undefined {
+  if (depth > GROUP_MAX_DEPTH || BANNED_KEYS.has(id) || GROUP_KEYS.includes(id) || !Array.isArray(groupParams.exposed) || !Array.isArray(groupParams.nodes)) return undefined;
+  const x = (groupParams.exposed as GroupExposed[]).find((e) => isObj(e) && e.id === id);
+  if (!x || typeof x.param !== 'string' || BANNED_KEYS.has(x.param)) return undefined;
+  const inner = (groupParams.nodes as NodeInstance[]).find((n) => isObj(n) && n.id === x.node);
+  if (!inner || !isObj(inner.params)) return undefined;
+  if (inner.type === GROUP_TYPE && !GROUP_KEYS.includes(x.param)) return exposedTarget(inner.params, x.param, registry, depth + 1);
+  const params = defOf(registry, inner)?.params as Record<string, ParamDef> | undefined;
+  const def = params && Object.hasOwn(params, x.param) ? params[x.param] : undefined;
+  return def ? { type: inner.type, param: x.param, def } : undefined;
+}
 
 export class ShareError extends Error {
   constructor(message: string, readonly code: 'format' | 'too-large' | 'corrupt' | 'unsupported' | 'empty' = 'format') {
@@ -212,10 +236,7 @@ class Cleaner {
       for (const key of Object.keys(rawParams)) {
         if (key === PROCESS_KEY) continue;
         if (key === 'ui') continue; // open-view state
-        if (!GROUP_KEYS.includes(key)) {
-          this.droppedKeys++;
-          continue;
-        }
+        if (!GROUP_KEYS.includes(key)) continue; // the values of settings shown on the group: below, once its inside is clean
         if (key === 'nodes') {
           const list = Array.isArray(rawParams.nodes) ? rawParams.nodes : [];
           if (list.length > SHARE_LIMITS.maxNodes) throw new ShareError('A group contains too many nodes.', 'too-large');
@@ -233,6 +254,7 @@ class Cleaner {
         this.note(`a group was removed (${problems[0]})`);
         return null;
       }
+      this.exposedValues(id, rawParams, params);
     } else if (def) {
       const declared = def.params as Record<string, ParamDef>;
       for (const key of Object.keys(rawParams)) {
@@ -305,6 +327,30 @@ class Cleaner {
       if (type === 'custom-shader') this.report.hasShader = true;
     } else if (type === 'custom-shader') this.report.hasShader = true;
     return out;
+  }
+
+  /** The values set on a group for the settings it shows, each checked as the inner setting it stands for. */
+  private exposedValues(id: string, raw: Record<string, unknown>, params: Record<string, unknown>): void {
+    const rates = new Set<string>();
+    for (const x of Array.isArray(params.exposed) ? (params.exposed as GroupExposed[]) : []) if (isObj(x) && typeof x.id === 'string') rates.add(rateKey(x.id));
+    for (const key of Object.keys(raw)) {
+      if (GROUP_KEYS.includes(key) || key === PROCESS_KEY || rates.has(key)) continue;
+      if (BANNED_KEYS.has(key)) {
+        this.budget.notes.push(key);
+        continue;
+      }
+      const target = exposedTarget(params, key, this.registry);
+      if (!target) {
+        this.droppedKeys++;
+        continue;
+      }
+      if (PERSONAL_PARAMS[target.type]?.includes(target.param)) continue;
+      const v = this.param(id, key, target.def, raw[key], target.type);
+      if (v === undefined) continue;
+      params[key] = v; // kept even when it equals the default: the inner node may say something else
+      const rate = raw[rateKey(key)];
+      if (takesRate(target.def) && (rateParamDef(key, '') as { options: readonly { value: string }[] }).options.some((o) => o.value === rate)) params[rateKey(key)] = rate;
+    }
   }
 
   private param(nodeId: string, key: string, p: ParamDef, v: unknown, _type: string): unknown {

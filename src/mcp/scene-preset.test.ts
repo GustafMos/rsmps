@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { createRegistry } from '../cli/nodes';
 import { makeScene } from './scene-tool';
 import { presetLook, sizePreset } from './scene-preset';
-import { checkGraph, editGraph, type ToolCtx } from './tools';
+import { parseShareText } from '../io/share';
+import { checkGraph, editGraph, fileTextOf, type ToolCtx } from './tools';
 import { whiteParts } from './white-parts';
 
 const ctx: ToolCtx = { registry: createRegistry(), appUrl: 'https://example.test/' };
@@ -31,6 +32,14 @@ describe('presets as looks', () => {
     expect(r.build.spec.nodes.some((n) => n.type === 'material')).toBe(false);
     const changed = await made({ ...(r.request as object), parts: { ...(r.request as { parts: object }).parts, a: { recipe: box(0), look: 'maple' } } });
     expect(presets(changed).map((n) => n.type)).toContain('preset:maple');
+  });
+
+  it('a saved scene keeps the settings of its presets', async () => {
+    const r = await made({ unit: 'm', parts: { a: { recipe: box(0), look: 'brick' }, b: { recipe: box(3), look: { base: 'walnut', color: '#335577' } } } });
+    const groups = (nodes: { id: string; type: string; params: Record<string, unknown> }[]) => Object.fromEntries(nodes.filter((n) => n.type === 'group').map((n) => [n.id, Object.fromEntries(Object.entries(n.params).filter(([k]) => /^x\d+$/.test(k)))]));
+    const before = groups(r.build.graph.nodes);
+    expect(Object.values(before).filter((v) => Object.keys(v).length > 1)).toHaveLength(2);
+    expect(groups(parseShareText(fileTextOf(r.build, ctx.registry), ctx.registry).graph.nodes)).toEqual(before);
   });
 
   it('keeps presets on shapes joined into one modeler', async () => {
