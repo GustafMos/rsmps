@@ -5,6 +5,7 @@
  *   rsmps mcp --http <port>       Streamable HTTP, stateless (every request is independent, so it can be hosted and scaled)
  *   rsmps mcp --app-url <url>     the app the links open (default https://gustafmos.github.io/rsmps/)
  */
+import { whiteParts } from './white-parts';
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { dirname, resolve } from 'node:path';
@@ -239,6 +240,7 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
     try {
       const p = await picture!(graph, { times: o.times, quality: o.quality, size: Math.min(1600, Math.max(64, o.size ?? 768)) });
       if (p.tone) out += `\n\n${p.tone}`;
+      for (const line of whiteParts(graph, p.tone)) out += `\n${line}`;
       if (p.warnings.length) out += `\n\nRender notes: ${p.warnings.join('; ')}`;
       if (few(p.samples)) out += `\n\n${few(p.samples)}`;
       return { content: [{ type: 'text' as const, text: out }, image(p.png)] };
@@ -416,9 +418,15 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
   );
   server.registerTool(
     'check_graph',
-    { description: 'Check a graph (link, payload, file text or spec) and say what each node does and what is missing. Changes nothing.', inputSchema: { graph: graphInput } },
+    { description: `Check a graph (link, payload, file text or spec${opts.allowFiles ? ', or a path to a .rsmps.json file' : ''}) and say what each node does and what is missing. Changes nothing.`, inputSchema: { graph: graphInput } },
     async (a) => {
-      const r = checkGraph(ctx, a);
+      let graph: unknown = a.graph;
+      if (opts.allowFiles) {
+        const f = await fileInput(a.graph);
+        if ('error' in f) return text(f.error, true);
+        graph = f.text;
+      }
+      const r = checkGraph(ctx, { graph });
       return r.ok ? text(formatResult(r)) : text(formatResult(r), true);
     },
   );

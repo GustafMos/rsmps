@@ -2,6 +2,7 @@
  * make_scene's stage around the parts: the World group that takes the caller's unit to scene units and centres it, lamps, sea, sky,
  * 3D Scene, camera (still, moving, following), and the picture chain after it (backdrop, haze, depth of field, rain, finish).
  */
+import { sizePreset } from './scene-preset';
 import { LOOKS, type CloudLook } from '../engine/lib/environment/clouds';
 import { orbitPosition } from '../engine/lib/gen-camera';
 import { rainParams } from '../engine/lib/liquid-setup';
@@ -285,6 +286,7 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
   const extent = longest(frame);
   // grain: one speck is 10 cm, or a 200th of what is framed where that is less (and with no unit given)
   const speck = Math.min(extent / 200, input.unit ? 0.1 * UNITS[input.unit] : Infinity) * world.k;
+  for (const p of b.presets) sizePreset(p.params, p.pattern, world.k, input.unit ? world.k * UNITS[input.unit] : null);
   for (const params of b.grained) params.mapScale = r4(clamp(1 / (256 * speck), 0.02, 8));
   for (const params of b.speckled) params.speckleSize = r4(Math.max(speck, 0.0001));
   const wire = (w: string) => b.wires.push(w);

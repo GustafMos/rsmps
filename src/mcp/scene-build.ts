@@ -22,6 +22,8 @@ import { arrayNode } from './scene-copies';
 import { personPart } from './scene-person';
 import { landContent, nodeContent } from './scene-nature';
 import { lookParams, type Look } from './looks';
+import { hexOfRgb, presetLook, type Pattern, type PresetLook } from './scene-preset';
+import { findPreset } from '../engine/presets';
 import { didYouMean, styleOf, UNITS, vec, type LampDef, type PartDef, type SpiritDef, type PathDef, type SceneInput, type V3 } from './scene-request';
 import type { SpecNode, ToolCtx } from './tools';
 
@@ -113,6 +115,8 @@ export interface Build {
   names: Map<string, Set<string>>;
   outs: Map<string, { name: string; turns: boolean }>;
   materials: Map<string, string>;
+  /** Material presets: their Size and relief are written once the size of the world is known. */
+  presets: { params: Record<string, unknown>; pattern: Pattern }[];
   /** Settings of the Materials that carry the grain picture: their Texture scale is set once the size of the world is known. */
   grained: Record<string, unknown>[];
   /** Settings of the groups that carry a Speckle (grain on land): its size is set at the same time. */
@@ -137,7 +141,7 @@ export interface PersonMade {
 }
 
 export function newBuild(ctx: ToolCtx, input: SceneInput, measure: Measure, reserved: string[]): Build {
-  return { ctx, input, nodes: [], wires: [], ids: new Set(reserved), errors: [], warnings: [], measure, lamps: [], spirits: [], people: new Map(), lights: { ...(input.lights ?? {}) }, circles: new Set(), rides: new Map(), keep: new Set(), followers: new Map(), local: new Map(), copies: new Map(), names: new Map(), outs: new Map(), materials: new Map(), grained: [], speckled: [], recipes: [] };
+  return { ctx, input, nodes: [], wires: [], ids: new Set(reserved), errors: [], warnings: [], measure, lamps: [], spirits: [], people: new Map(), lights: { ...(input.lights ?? {}) }, circles: new Set(), rides: new Map(), keep: new Set(), followers: new Map(), local: new Map(), copies: new Map(), names: new Map(), outs: new Map(), materials: new Map(), presets: [], grained: [], speckled: [], recipes: [] };
 }
 
 export function newId(b: Build, want: string): string {
@@ -195,6 +199,7 @@ export function material(b: Build, look: Look | undefined, at: string, base?: Lo
     b.errors.push(`${at}.look: ${got.error}`);
     return null;
   }
+  if (got.preset) return presetMaterial(b, got.preset, got.params, at, maps.length > 0, wet);
   if (wet !== undefined) return wetMaterial(b, got, maps, typeof wet === 'number' ? { amount: wet } : wet);
   // "grain": a small speckled picture, nearest and box-mapped, unless the look has a colour picture of its own
   if (grain > 0 && !maps.some(([k]) => k === 'colorMap')) {
@@ -209,6 +214,36 @@ export function material(b: Build, look: Look | undefined, at: string, base?: Lo
     for (const [k, from] of maps) b.wires.push(`${from.includes('.') ? from : `${from}.image`} -> ${id}.${k}`);
   }
   return id;
+}
+
+/** The preset node of a look, shared between parts with the same settings. It takes no pictures: its own are inside it. */
+function presetMaterial(b: Build, preset: string, words: Record<string, unknown>, at: string, maps: boolean, wet: PartDef['wet']): string {
+  const warn = (w: string) => b.warnings.includes(w) || b.warnings.push(w);
+  const made = presetLook(preset, words);
+  for (const w of made.warnings) warn(`${at}.look: ${w}`);
+  if (maps) warn(`${at}.look: the ${preset} preset takes no picture maps; use a plain look for those`);
+  if (wet !== undefined) wetPreset(made, preset, typeof wet === 'number' ? { amount: wet } : wet, at, warn);
+  const key = JSON.stringify([made.params, made.pattern]);
+  let id = b.materials.get(key);
+  if (!id) {
+    const node = addNode(b, preset.replace(/-/g, '_'), `preset:${preset}`, made.params);
+    b.presets.push({ params: made.params, pattern: made.pattern });
+    b.materials.set(key, (id = node.id));
+  }
+  return id;
+}
+
+/** Wet on a preset: darker and glossier where it has the settings. Standing puddles need a plain look. */
+function wetPreset(made: PresetLook, preset: string, wet: { amount?: number; puddles?: number }, at: string, warn: (w: string) => void): void {
+  const amount = Math.min(1, Math.max(0, wet.amount ?? 0.8));
+  const def = findPreset('material', preset)!;
+  for (const s of def.show) {
+    const usual = def.nodes.find((n) => n.id === s.node)?.params?.[s.param];
+    const given = made.params[s.label] ?? usual;
+    if (s.param === 'baseColor') made.params[s.label] = hexDark(typeof given === 'string' ? given : hexOfRgb(given as number[]), 1 - 0.45 * amount);
+    else if (s.param === 'roughness' && typeof given === 'number') made.params[s.label] = r4(given + (Math.min(given, 0.3) - given) * amount);
+  }
+  if ((wet.puddles ?? 0.5) > 0) warn(`${at}.wet: the ${preset} preset is darkened and glossier, without puddles (for those: a plain look, or "wet-asphalt")`);
 }
 
 /** From this long a piece is "big": 6 m, or 10 units where no unit is given. */

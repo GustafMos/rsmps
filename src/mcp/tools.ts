@@ -9,6 +9,7 @@
  * Rule "Wires are the only connections": the tools only create real, visible wires between the nodes named in the spec. Nothing is
  * wired implicitly and nothing is global.
  */
+import { nearest } from './scene-request';
 import { withCurrentEdition } from '../io/project-upgrade';
 import type { Registry } from '../engine/define';
 import { paramSocketPorts } from '../engine/define';
@@ -713,9 +714,20 @@ function normalizeUrl(appUrl: string): string {
   return base;
 }
 
+/** After "there is no setting": the 3 nearest, and each node type's whole list at most once in the answer. */
+function noSetting(word: string, type: string, names: string[], listed: Set<string>): string {
+  if (!names.length) return ' It has no settings.';
+  const near = ` Nearest: ${nearest(word, names).join(', ')}.`;
+  if (listed.has(type) || names.length <= 3) return near;
+  listed.add(type);
+  return `${near} All of ${type}: ${names.join(', ')}.`;
+}
+
 export function compile(ctx: ToolCtx, spec: Spec, maxNodes = MAX_SPEC_NODES): BuildResult {
   const { registry } = ctx;
   const errors: string[] = [];
+  /** Node types whose settings this answer has listed already. */
+  const listed = new Set<string>();
   const warnings: string[] = [];
   if (!isObj(spec) || !Array.isArray(spec.nodes)) return { ok: false, errors: ['The graph needs a "nodes" list.'], warnings };
   if (spec.kind !== undefined && spec.kind !== 'game') return { ok: false, errors: ['"kind" can only be "game" (leave it out for a normal graph).'], warnings };
@@ -751,7 +763,7 @@ export function compile(ctx: ToolCtx, spec: Spec, maxNodes = MAX_SPEC_NODES): Bu
       return;
     }
     if (raw.type.startsWith(PRESET_TYPE)) {
-      const made = presetNode(raw, at, registry, errors, warnings);
+      const made = presetNode(raw, at, registry, errors, warnings, listed);
       if (made) {
         defs.set(raw.id, groupDefOf(made));
         nodes.push(made);
@@ -776,7 +788,7 @@ export function compile(ctx: ToolCtx, spec: Spec, maxNodes = MAX_SPEC_NODES): Bu
       for (const [k, v] of Object.entries(raw.params ?? {})) {
         const p = def.params[k] as ParamDef | undefined;
         if (!p) {
-          errors.push(`${at} (${def.id}): there is no setting "${k}".${didYouMean(k, names)} Settings of ${def.id}: ${names.join(', ') || 'none'}.`);
+          errors.push(`${at} (${def.id}): there is no setting "${k}".${noSetting(k, def.id, names, listed)}`);
           continue;
         }
         // a speed counted per second may be a fraction (the engine does not round it either)
@@ -939,7 +951,7 @@ export function compile(ctx: ToolCtx, spec: Spec, maxNodes = MAX_SPEC_NODES): Bu
 const PRESET_TYPE = 'preset:';
 const presetIds = (): string[] => listPresets().map((p) => p.id);
 
-function presetNode(raw: SpecNode, at: string, registry: Registry, errors: string[], warnings: string[]): NodeInstance | null {
+function presetNode(raw: SpecNode, at: string, registry: Registry, errors: string[], warnings: string[], listed: Set<string>): NodeInstance | null {
   const id = raw.type.slice(PRESET_TYPE.length);
   const preset = listPresets().find((p) => p.id === id);
   if (!preset) {
@@ -949,7 +961,7 @@ function presetNode(raw: SpecNode, at: string, registry: Registry, errors: strin
   const group = presetGroup(preset, registry);
   const given = isObj(raw.params) ? raw.params : {};
   const values = presetValues(group, given);
-  for (const k of values.unknown) errors.push(`${at} (${raw.type}): there is no setting "${k}". Settings: ${values.labels.join(', ')}.`);
+  for (const k of values.unknown) errors.push(`${at} (${raw.type}): there is no setting "${k}".${noSetting(k, raw.type, values.labels, listed)}`);
   const def = groupDefOf(group);
   const params: Record<string, unknown> = { ...group.params };
   for (const [k, v] of Object.entries(values.params)) {
@@ -1048,6 +1060,9 @@ export function applyChanges(spec: Spec, changes: Changes, registry: Registry): 
       errors.push(`remove_wires: ${pw}`);
       continue;
     }
+    // removing its node took the wire away already
+    const removed = changes.remove_nodes ?? [];
+    if (removed.includes(pw.from.node) || removed.includes(pw.to.node)) continue;
     // A wire written without ports matches any ports between those two nodes.
     const match = (other: ParsedWire): boolean =>
       other.from.node === pw.from.node && other.to.node === pw.to.node && (!pw.from.port || other.from.port === pw.from.port) && (!pw.to.port || other.to.port === pw.to.port);

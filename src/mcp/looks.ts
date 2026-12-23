@@ -78,10 +78,7 @@ const presetWord = (word: string): string | null => {
   const w = word.toLowerCase().replace(/[_-]+/g, ' ').trim();
   return listPresets('material').find((p) => p.id.replace(/-/g, ' ') === w || p.title.toLowerCase() === w)?.id ?? null;
 };
-/** Material setting names, as the settings a preset shows. */
-const PRESET_SETTING: Record<string, string> = { color: 'Color', baseColor: 'Color', roughness: 'Roughness', size: 'Size' };
-
-/** The settings of a look and a short name for it (a Material's, or with `preset` that preset's), or what is wrong. */
+/** The settings of a look and a short name for it, or what is wrong. With `preset`, `params` are the look's words (scene-preset.ts). */
 export function lookParams(look: Look | undefined): { name: string; params: Params; preset?: string } | { error: string } {
   if (look === undefined) return { name: 'matte white', params: { ...LOOKS['matte white'] } };
   const unknown = (w: unknown) => ({ error: `unknown look ${JSON.stringify(w)}.${GLOW_HINT.test(String(w)) ? ' For something that shines: "glowing <colour>", or {"base": "glowing orange", "emissionStrength": 2}.' : ''} Known: ${lookWords()}` });
@@ -89,7 +86,7 @@ export function lookParams(look: Look | undefined): { name: string; params: Para
     const p = fromWord(look);
     if (p) return { name: look, params: p };
     const preset = presetWord(look);
-    return preset ? { name: look, params: {}, preset } : unknown(look);
+    return preset ? { name: preset, params: {}, preset } : unknown(look);
   }
   const { base, color, ...rest } = look;
   const glow = Object.keys(rest).find((k) => GLOW_WORDS.includes(k.toLowerCase()));
@@ -99,8 +96,7 @@ export function lookParams(look: Look | undefined): { name: string; params: Para
   if (!p) {
     const preset = presetWord(word);
     if (!preset) return unknown(base);
-    const values = Object.fromEntries(Object.entries({ ...rest, ...(color !== undefined ? { color } : {}) }).map(([k, v]) => [PRESET_SETTING[k] ?? k, v]));
-    return { name: word, params: values, preset };
+    return { name: preset, params: { ...rest, ...(color !== undefined ? { color } : {}) }, preset };
   }
   // a colour on something that shines is the colour of its light
   return { name: word, params: { ...p, ...(color !== undefined ? (p.model === 'emissive' ? { baseColor: typeof color === 'string' ? dim(color) : color, emissionColor: color } : { baseColor: color }) : {}), ...rest } };

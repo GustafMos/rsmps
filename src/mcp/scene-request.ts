@@ -328,6 +328,10 @@ function distance(a: string, b: string): number {
   return d[a.length][b.length];
 }
 
+/** The `n` names closest to a word. */
+export const nearest = (word: string, known: readonly string[], n = 3): string[] =>
+  known.map((k) => ({ k, d: distance(word.toLowerCase(), k.toLowerCase()) })).sort((a, b) => a.d - b.d).slice(0, n).map((x) => x.k);
+
 export function didYouMean(word: string, known: readonly string[]): string {
   const w = word.toLowerCase();
   const best = known.map((k) => ({ k, d: distance(w, k.toLowerCase()) })).sort((a, b) => a.d - b.d)[0];
