@@ -42,7 +42,8 @@ export interface DisplaceSettings {
   offset: [number, number];
   turn: number;
   place: 'box' | 'uv' | 'front' | 'wrap';
-  grain: 'x' | 'y' | 'z';
+  /** 'piece' that lib/mesh-pieces.ts left alone reads as X. */
+  grain: 'x' | 'y' | 'z' | 'piece';
   frame: 'scene' | 'object';
   /** The part's size along its own axes. */
   size: [number, number, number];

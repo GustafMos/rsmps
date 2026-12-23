@@ -575,7 +575,7 @@ export interface MaterialPhys {
   /** Where the pictures sit on the surface. Absent: Scene size, Box, grain X, not turned. */
   mapFrame?: 'scene' | 'object';
   mapPlace?: 'box' | 'uv' | 'front' | 'wrap';
-  mapGrain?: 'x' | 'y' | 'z';
+  mapGrain?: 'x' | 'y' | 'z' | 'piece';
   /** Degrees. */
   mapTurn?: number;
   /** Set with `maps.relief`: the surface is moved (lib/mesh-displace.ts); 'both' also keeps the shape's own normals and bumps them. */
