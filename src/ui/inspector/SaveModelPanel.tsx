@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { NodeInstance } from '../../engine/types';
 import { CheckField } from '../components/fields';
 import { Icon } from '../components/Icon';
 import { formatBytes } from '../lib/bake';
 import { useApp, useEd } from '../store/context';
-import { modelSaveBlocker, movementChoice, saveModelFile, type SavedModel } from '../store/modelSave';
+import { canKeepOwnSize, modelSaveBlocker, movementChoice, ownSizeChoice, saveModelFile, type SavedModel } from '../store/modelSave';
 
 /** Notes shown before "and N more". */
 const SHOWN = 4;
@@ -12,10 +12,11 @@ const SHOWN = 4;
 /** Inspector section of every node with 3D: "Save as .glb", then the file's size and what it does not hold. */
 export function SaveModelPanel({ node }: { node: NodeInstance }) {
   const app = useApp();
-  useEd((s) => s.graph); // the reason below follows the wires
+  const graph = useEd((s) => s.graph); // the reason below follows the wires
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
   const [movement, setMovement] = useState(movementChoice.on);
+  const [ownSize, setOwnSize] = useState(ownSizeChoice.on);
   const [done, setDone] = useState<SavedModel | null>(null);
   const abort = useRef<AbortController | null>(null);
   const mounted = useRef(true);
@@ -26,13 +27,14 @@ export function SaveModelPanel({ node }: { node: NodeInstance }) {
     };
   }, []);
   const blocked = modelSaveBlocker(app, node);
+  const oneFile = useMemo(() => canKeepOwnSize(app, node), [graph, node.id]);
   const save = async () => {
     const ac = new AbortController();
     abort.current = ac;
     setDone(null);
     setProgress(null);
     setBusy(true);
-    const saved = await saveModelFile(app, node, ac.signal, { movement, onProgress: (v) => mounted.current && setProgress(v) });
+    const saved = await saveModelFile(app, node, ac.signal, { movement, ownSize, onProgress: (v) => mounted.current && setProgress(v) });
     if (!mounted.current) return;
     setBusy(false);
     setDone(saved);
@@ -51,6 +53,17 @@ export function SaveModelPanel({ node }: { node: NodeInstance }) {
               setMovement(v);
             }}
           />
+          {oneFile && (
+            <CheckField
+              value={ownSize}
+              label="File's own size"
+              title="The loaded model keeps the size and the origin it has in its own file. Off: as it stands in the scene."
+              onChange={(v) => {
+                ownSizeChoice.on = v;
+                setOwnSize(v);
+              }}
+            />
+          )}
         </div>
       )}
       <div className="rs-insp__actions">

@@ -6,7 +6,7 @@ import { Engine } from '../engine/engine';
 import { Gpu, createHeadlessDevice } from '../engine/gpu/gpu';
 import { GROUP_TYPE, groupData, PATH_SEP } from '../engine/group';
 import { partsToGlb } from '../engine/lib/model-glb';
-import { materialNamer, modelPartsOf, modelPorts, modelSizeOf, movingPartsOf, partImages, remembered, SCENE_TYPE } from '../engine/lib/model-save';
+import { builtInFigureNotes, materialNamer, modelPartsOf, modelPorts, modelSizeOf, movingPartsOf, ownSizeOf, partImages, remembered, SCENE_TYPE } from '../engine/lib/model-save';
 import { loadBooleans } from '../engine/lib/recipe';
 import type { GraphDoc, ModelPart, NodeInstance } from '../engine/types';
 import { one, parseArgs, numberOpt } from './args';
@@ -14,7 +14,7 @@ import { NodeHost } from './host';
 import { createRegistry } from './nodes';
 import { assignInputs, inputFlags, loadGraph, nodeFiles } from './prepare';
 
-const USAGE = 'Usage: rsmps model save <project.rsmps.json> --out <file.glb> [--input <node>=<file>] [--node <label or id>] [--time <s>] [--still] [--scale <metres per unit>]';
+const USAGE = 'Usage: rsmps model save <project.rsmps.json> --out <file.glb> [--input <node>=<file>] [--node <label or id>] [--time <s>] [--still] [--scale <metres per unit>] [--own-size]';
 
 /** Every node with its id path, groups' insides included. */
 function allNodes(nodes: readonly NodeInstance[], prefix = ''): { id: string; node: NodeInstance }[] {
@@ -42,7 +42,7 @@ export function pickModelNode(graph: GraphDoc, registry: Registry, ref: string |
 }
 
 export async function cmdModelSave(argv: string[]): Promise<number> {
-  const p = parseArgs(argv, { out: { value: true, alias: 'o' }, input: { value: true, repeat: true }, node: { value: true }, time: { value: true }, still: {}, scale: { value: true } });
+  const p = parseArgs(argv, { out: { value: true, alias: 'o' }, input: { value: true, repeat: true }, node: { value: true }, time: { value: true }, still: {}, scale: { value: true }, 'own-size': {} });
   const out = one(p, 'out');
   if (p.positionals.length !== 1 || !out) throw new Error(USAGE);
   const seconds = numberOpt(p, 'time', 0) ?? 0;
@@ -50,6 +50,8 @@ export async function cmdModelSave(argv: string[]): Promise<number> {
   const moves = !p.flags.has('still') && one(p, 'time') === undefined;
   // a given --scale wins over what the project says about its unit
   const scale = numberOpt(p, 'scale', 1e-9);
+  const ownSize = p.flags.has('own-size');
+  if (ownSize && scale !== undefined) throw new Error('Use --own-size or --scale, not both.');
   const registry = createRegistry();
   const { graph, assigned } = assignInputs(loadGraph(p.positionals[0]), registry, { positional: [], targeted: inputFlags(p.values.get('input')) });
   for (const a of assigned) if (a.skipped.length) console.log(`- ${a.node} cannot take ${a.skipped.map((f) => basename(f)).join(', ')}: skipped.`);
@@ -81,7 +83,7 @@ export async function cmdModelSave(argv: string[]): Promise<number> {
       }
     };
     const first = await modelPartsOf(evaluate, graph, registry, id, keep);
-    const size = scale === undefined ? await modelSizeOf(evaluate, graph, registry, id) : null;
+    const size = ownSize ? await ownSizeOf(evaluate, graph, registry, id, first) : scale === undefined ? await modelSizeOf(evaluate, graph, registry, id) : null;
     const sampled = moves && varies ? await movingPartsOf(at, graph, registry, id, first, { keep }) : null;
     const parts = sampled?.parts ?? first;
     gpu.begin('save glb');
@@ -102,8 +104,9 @@ export async function cmdModelSave(argv: string[]): Promise<number> {
       const bytes = made.glb.length < 1024 * 1024 ? `${Math.ceil(made.glb.length / 1024)} KB` : `${(made.glb.length / (1024 * 1024)).toFixed(1)} MB`;
       console.log(`Saved ${out}: ${made.parts} part${made.parts === 1 ? '' : 's'}, ${made.triangles.toLocaleString('en-US')} triangles, ${bytes}.`);
       if (sampled?.motion) console.log(`Movement: ${Math.round(sampled.motion.times.at(-1)! * 100) / 100} s, ${sampled.motion.times.length} keys.`);
+      if (ownSize) console.log("The size and origin are the loaded file's own.");
       if (size && !size.metres) console.log('The size is in scene units, not metres: no unit is set (--scale <metres per unit> sets it).');
-      for (const note of new Set([...(size?.notes ?? []), ...(sampled?.notes ?? []), ...made.notes])) console.log(`- ${note}`);
+      for (const note of new Set([...builtInFigureNotes(graph, parts), ...(size?.notes ?? []), ...(sampled?.notes ?? []), ...made.notes])) console.log(`- ${note}`);
     } finally {
       gpu.end();
     }
