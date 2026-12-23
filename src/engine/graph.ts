@@ -195,6 +195,24 @@ export function exportCount(graph: GraphDoc, registry: Registry): number {
   return enabledOutputs(graph, registry).reduce((s, n) => s + (n.type === 'image-out' ? destinationCount(n) : 1), 0);
 }
 
+/** Output nodes that can be drawn without the app (command line, headless pictures), after the --outputs filter. */
+export function selectOutputs(graph: GraphDoc, registry: Registry, filter: string[] = []): { nodes: NodeInstance[]; skipped: string[] } {
+  const skipped: string[] = [];
+  const all = outputNodes(graph, registry);
+  const wanted = filter.map((f) => f.toLowerCase());
+  const nodes: NodeInstance[] = [];
+  for (const n of all) {
+    if (wanted.length && !wanted.includes(n.id.toLowerCase()) && !wanted.includes((n.label ?? '').toLowerCase())) continue;
+    if (n.type !== 'image-out') continue; // audio-out and plugin sinks are not image exports
+    if (!wanted.length && (n.bypass || n.params.enabled === false)) continue; // switched off; name it with --outputs to render it anyway
+    nodes.push(n);
+  }
+  for (const f of wanted) {
+    if (!all.some((n) => n.id.toLowerCase() === f || (n.label ?? '').toLowerCase() === f)) throw new Error(`No output node matches "${f}". Outputs: ${all.map((n) => n.label || n.id).join(', ') || 'none'}`);
+  }
+  return { nodes, skipped };
+}
+
 /** Biggest batch a node may ask for with `NodeDef.batchSize` (a runaway value would make every export and viewer scrub absurd). */
 export const BATCH_SIZE_MAX = 100000;
 

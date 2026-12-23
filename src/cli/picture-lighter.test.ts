@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { listPresets } from '../engine/presets';
 import { buildGraph, type ToolCtx } from '../mcp/tools';
 import { createRegistry } from './nodes';
-import { HEAVY_NODES, lighterScene, plainLooks } from './picture-lighter';
+import { HEAVY_NODES, lighterScene, plainLooks } from '../io/picture-lighter';
 
 const registry = createRegistry();
 const ctx: ToolCtx = { registry, appUrl: 'https://example.test/app/' };

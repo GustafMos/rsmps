@@ -214,6 +214,8 @@ export class VideoWriter {
   /** Abort and delete the partial file. */
   async abort(): Promise<void> {
     try {
+      // ffmpeg waiting for the next frame does not leave on the signal alone: end its input too
+      this.proc.stdin?.destroy();
       this.proc.kill();
     } catch {
       /* gone */
