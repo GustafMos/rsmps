@@ -341,6 +341,7 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
           time: z.union([z.number(), z.array(z.number()).max(4)]).optional().describe('Seconds; up to 4 are joined side by side'),
           size: z.number().optional().describe(`Longest side in pixels, default 512${files ? " (with save_to: the project's own size, up to 4096)" : ''}`),
           quality: z.enum(['quick', 'good']).optional(),
+          raytraced: z.boolean().optional().describe('Draw its 3D scenes raytraced, or not; default: as the graph says'),
           ...(jobs
             ? {
                 picture: z.enum(['best']).optional().describe('Raytraced to the end (256 samples, 10 minutes at most) in the background: returns a job id at once'),
@@ -363,10 +364,12 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
           const graph = f.path ? (await import('../cli/prepare')).parseGraph(JSON.parse(String(f.text))) : graphToDraw(ctx, f.text);
           if ('error' in graph) return text(graph.error, true);
           // nobody confirmed the addresses in this graph: nodes that would load from the internet stay off, as when a file is opened in the app
-          const { graph: safe, held } = holdRemoteNodes(graph, ctx.registry);
+          const { graph: asIs, held } = holdRemoteNodes(graph, ctx.registry);
+          const safe = a.raytraced === undefined ? asIs : withRaytraced(asIs, a.raytraced);
+          const flat = a.raytraced && !safe.nodes.some((n) => n.type === 'scene-3d') ? 'raytraced changes nothing here: the graph has no 3D scene (scene-3d)' : '';
           if (jobs && (more.picture === 'best' || more.clip)) {
             const path = more.clip ? (more.save_to ?? f.path) : more.save_to;
-            return background('', safe, { clip: more.clip, time: [a.time ?? 0].flat()[0], size: a.size, path });
+            return background(flat, safe, { clip: more.clip && a.raytraced !== undefined ? { raytraced: a.raytraced, ...(more.clip === true ? {} : more.clip) } : more.clip, time: [a.time ?? 0].flat()[0], size: a.size, path });
           }
           const saving = files && more.save_to !== undefined ? more.save_to : undefined;
           const size = a.size ?? (saving === undefined ? undefined : Math.min(MAX_SAVED_SIZE, Math.max(safe.project.width, safe.project.height)));
@@ -378,7 +381,7 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
               (err: unknown) => `Not saved: ${err instanceof Error ? err.message : String(err)}`,
             );
           }
-          const notes = [...p.warnings, ...(held.length ? [`switched off for this picture because they load from the internet: ${describeHeld(held)}`] : [])];
+          const notes = [...p.warnings, ...(flat ? [flat] : []), ...(held.length ? [`switched off for this picture because they load from the internet: ${describeHeld(held)}`] : [])];
           const said = [kept, p.tone, notes.length ? `Render notes: ${notes.join('; ')}` : '', few(p.samples)].filter(Boolean).join('\n');
           return { content: [...(said ? [{ type: 'text' as const, text: said }] : []), image(p.preview ?? p.png)] };
         } catch (err) {
