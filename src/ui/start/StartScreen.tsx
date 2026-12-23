@@ -45,7 +45,7 @@ export async function openTemplate(app: ReturnType<typeof useApp>, t: Template):
       ed.toast(`${t.title}: ${err instanceof Error ? err.message : String(err)}`, 'error');
     }
   } else await ed.newProjectTab(t.pack ? parseGraph(templateGraph(t)) : templateGraph(t), t.kind === 'game' ? 'game' : 'graph');
-  if (blank && before && ed.state.activeProject !== before) await ed.closeTab(before).catch(() => undefined);
+  if (blank && before && ed.state.activeProject !== before) await ed.closeTab(before, true, false).catch(() => undefined);
   if (t.view && ed.state.graph.nodes.some((n) => n.id === t.view)) {
     // a web page template opens as the page itself
     ed.select([t.view]);
@@ -62,7 +62,7 @@ export async function startBare(app: ReturnType<typeof useApp>, opts: { live?: b
   const blank = !!before && isBlankGraph(g, io.registry);
   dismissStart(); // the new project is blank too: without this the start screen would cover it again at once
   await ed.newProjectTab(withCurrentEdition({ schema: 'rsmps/graph', version: 2, name: 'Untitled', project: { ...g.project }, nodes: [{ id: 'out', type: 'image-out', x: 0, y: 0, params: opts.live ? { enabled: false, sendTo: [{ id: 'd1', kind: 'stream', on: true }] } : {} }], edges: [] }));
-  if (blank && before && ed.state.activeProject !== before) await ed.closeTab(before).catch(() => undefined);
+  if (blank && before && ed.state.activeProject !== before) await ed.closeTab(before, true, false).catch(() => undefined);
   if (opts.live) ed.toast('Add a live picture (Camera In, Screen, Browser Source), wire it to the Output, then press Go live in the player controls.', 'info');
 }
 

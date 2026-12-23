@@ -882,3 +882,10 @@ html[data-look='float'] .rs-tries__pill { background: var(--card); border: 1px s
 html[data-look='float'][data-vp='phone'] .rs-more__proj { background: transparent; border-bottom-color: var(--card-line); }
 html[data-look='float'][data-vp='phone'] .rs-more__proj.is-active { background: var(--on-soft); }
 html[data-look='float'][data-vp='phone'] .rs-more__proj.is-active .rs-more__projdot { background: var(--on); }
+/* the narrowest phones (360 px): the graph bar and the play bar with its Sound button end inside their cards */
+@media (max-width: 379px) {
+  html[data-look='float'][data-vp='phone'] .rs-gtb { gap: 6px; }
+  html[data-look='float'][data-vp='phone'] .rs-ptp { gap: 4px; }
+  html[data-look='float'][data-vp='phone'] .rs-ptp .rs-ptp__audio { padding: 0 6px; }
+  html[data-look='float'][data-vp='phone'] .rs-ptp .rs-tp__scrub { margin: 0 var(--s-1); }
+}

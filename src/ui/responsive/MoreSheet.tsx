@@ -21,7 +21,7 @@ import { usePluginHost } from '../plugins/hooks';
 import { pageIcon } from '../plugins/PageHost';
 import { IMPORT_EDIT_LIST_LABEL, pickEditList } from '../dialogs/openEditList';
 
-function Row({ icon, label, hint, onClick, href }: { icon: IconName; label: string; hint?: string; onClick?: () => void; href?: string }) {
+function Row({ icon, label, hint, onClick, href, pressed }: { icon: IconName; label: string; hint?: string; onClick?: () => void; href?: string; pressed?: boolean }) {
   const body = (
     <>
       <Icon name={icon} size={20} />
@@ -33,7 +33,7 @@ function Row({ icon, label, hint, onClick, href }: { icon: IconName; label: stri
   return href ? (
     <a className="rs-more__row" href={href} target="_blank" rel="noopener noreferrer">{body}</a>
   ) : (
-    <button className="rs-more__row" onClick={onClick}>{body}</button>
+    <button className="rs-more__row" onClick={onClick} aria-pressed={pressed}>{body}</button>
   );
 }
 
@@ -133,6 +133,7 @@ export function MoreSheet() {
       </Group>
       <Group title="Export">
         <Row icon="export" label="Export…" hint="formats and options" onClick={() => ed.openDialog('export')} />
+        <Row icon="copy" label="Share this look…" hint="without your media" onClick={() => openFeature('share')} />
       </Group>
       <Group title="Project">
         <Row icon="stack" label="Layers" hint="stack pictures" onClick={() => openLayers(app, null, 'phone')} />
@@ -166,8 +167,9 @@ export function MoreSheet() {
       <Group title="Performance">
         <Row
           icon="check"
-          label={perfOn ? 'Performance readout: on (tap to turn off)' : 'Performance readout: off (tap to turn on)'}
-          hint="shows on the Viewer while it plays"
+          label="Performance readout"
+          hint={perfOn ? 'On' : 'Off'}
+          pressed={perfOn}
           onClick={() => {
             setPerfPanel(io, !perfOn);
             if (!perfOn) ed.toast('Performance readout is on. Open the Viewer, press play, and the numbers appear over the picture.', 'ok');
