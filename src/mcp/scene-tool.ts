@@ -15,6 +15,7 @@ import { addNode, buildParts, newBuild, type Measure } from './scene-build';
 import { checkRequest, isPlain, mergeChange, type SceneInput, type View } from './scene-request';
 import { stripKeys } from './scene-keys';
 import { overlapReport } from './scene-overlap';
+import { inFrame } from './scene-inframe';
 import { buildStage, framed, report, toScene, FIT as WORLD_FIT } from './scene-stage';
 import { between, measurePart, short, type PartMeasure } from '../engine/lib/recipe/measure';
 import type { EditMesh, V3 } from '../engine/lib/mesh-edit';
@@ -363,9 +364,9 @@ async function makeFull(ctx: ToolCtx, given: SceneInput, opts: SceneOptions): Pr
   // with several cameras: the middle of each shot
   const starts = input.cameras ? (input.cuts?.map((c) => c[0]).sort((x, y) => x - y) ?? Object.keys(input.cameras).map((_, i, all) => (i * project.duration) / all.length)) : [];
   const middles = starts.slice(0, 4).map((s, i) => short((s + (starts[i + 1] ?? project.duration)) / 2));
-  const times = input.times?.length ? input.times.slice(0, 4) : middles.length ? middles.map(Number) : moving ? [0, project.duration * 0.5, project.duration * 0.9] : [input.water || input.jelly ? 1.5 : 0];
+  const times = input.times?.length ? input.times : middles.length ? middles.map(Number) : moving ? [0, project.duration * 0.5, project.duration * 0.9] : [input.water || input.jelly ? 1.5 : 0];
   // (parts that float on the sea are moved by it and left out)
-  const lines = about;
+  const lines = [...about, ...inFrame(input, tops, stage, times.slice(0, 4), width / height)];
   const scale = `1 scene unit = ${short(1 / stage.world.k)} of yours (longest framed side ${short(WORLD_FIT / stage.world.k)}).`;
   const text = [`OK: "${build.name}" is ready.`, ...lines, scale, `${build.graph.nodes.length} nodes of ${MAX_SCENE_NODES}${used.merged ? ` (${used.merged} shapes of one look joined into shared 3D Modelers)` : ''}; this request is about ${tokens} tokens. To change it: make_scene {"change":"last" or the saved path, ...only what differs}; null removes.`, ...build.warnings.filter((w) => !/is very (high|low) \(normal use/.test(w)).slice(0, 6).map((w) => `- ${w}`)];
   return { ok: true, build, text: text.join('\n'), time: times[0], times, request: given, linkText: `This link opens the editable graph in the RSMPS app:\n${build.link}\n` };

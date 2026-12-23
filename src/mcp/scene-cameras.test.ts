@@ -135,3 +135,15 @@ describe('make_scene camera.fstop', () => {
     expect(r.ok).toBe(false);
   });
 });
+
+describe('make_scene says what each picture shows', () => {
+  it('lists the named parts in the frame, their share of it and the edges that cut them, at each time', async () => {
+    const m = await made({ ...YARD, cameras: undefined, cuts: undefined, camera: { from: [0, 1, 8], to: [0, 1, 0], lens: 35, move: [[0, 1, 1]] }, times: [0, 9] });
+    const lines = m.r.ok ? m.r.text.split('\n').filter((l) => l.startsWith('In frame')) : [];
+    expect(lines).toHaveLength(2);
+    expect(lines.join('').length).toBeLessThan(300);
+    expect(lines[0]).toMatch(/at 0 s .*post \d+x\d+(,|$)/);
+    expect(lines[0]).not.toContain('ground');
+    expect(lines[1]).toMatch(/post \d+x100 cut .*top/);
+  });
+});

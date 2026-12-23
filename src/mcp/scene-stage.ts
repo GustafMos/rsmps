@@ -112,6 +112,10 @@ export interface Stage {
   camera: { position: V3; target: V3; fov: number };
   world: World;
   sceneNode: string;
+  /** The camera at a second of the clip, in scene units. */
+  view: (seconds: number) => { position: V3; target: V3; fov: number };
+  /** How far a part that moves has gone from its start by a second (still parts: nowhere). */
+  moved: (name: string, seconds: number) => V3;
 }
 
 /** What the psx style switches on in the 3D Scene. Wobble 0.5 snaps to the picture's own lines, 1 to half as many. */
@@ -491,6 +495,8 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
   let aimAt: ((t: number) => V3) | null = null;
   /** Where a moving camera is at phase `t` of the clip (null: it stands, or rides along with what it follows). */
   let eyeAt: ((t: number) => V3) | null = null;
+  /** With several cameras: the one that shows at a second. */
+  let shotAt: ((seconds: number) => { position: V3; target: V3; fov: number }) | null = null;
   if (input.cameras) {
     const names = Object.keys(input.cameras);
     const cuts: [number, string][] = input.cuts ? [...input.cuts].sort((x, y) => x[0] - y[0]) : names.map((n, i) => [r4((i * clipSeconds) / names.length), n]);
@@ -510,6 +516,12 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
     camId = addNode(b, 'cam', 'camera-cut', { cuts: list }).id;
     for (const shot of shots) wire(`${shot.camId}.camera -> ${camId}.cameras`);
     ({ fov, target, position } = shots[0].at);
+    shotAt = (seconds) => {
+      const now = [...cuts].reverse().find((c) => c[0] <= seconds) ?? cuts[0];
+      const { at, eyeAt: eye } = shots[order.indexOf(now[1])];
+      const aim = at.ride ? at.ride.pos(seconds / clipSeconds) : at.aimed ? at.aimed.aim(seconds) : at.target;
+      return { position: eye(seconds), target: aim as V3, fov: at.fov };
+    };
   } else {
     const at = place(cam, 'cam', 'camera');
     ({ fov, target, position, look, ride, watched } = at);
@@ -816,7 +828,20 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
     step('upscale', 'resize', { mode: 'exact', width: project.width, height: project.height, filter: 'nearest' });
   }
 
-  return { image, camera: { position, target, fov }, world, sceneNode: scene };
+  const viewAt = (seconds: number) => {
+    if (shotAt) return shotAt(seconds);
+    const t = clamp(seconds / clipSeconds, 0, 1);
+    const aim = (ride ? ride.pos(t) : aimAt ? aimAt(t) : target) as V3;
+    const eye = eyeAt ? eyeAt(t) : cam.follow && ride ? ([0, 1, 2].map((i) => position[i] + aim[i] - ride!.first[i]) as V3) : position;
+    return { position: eye, target: aim, fov };
+  };
+  const moved = (name: string, seconds: number): V3 => {
+    const on = rideInScene(name);
+    if (!on) return [0, 0, 0];
+    const [a, c] = [on.pos(0), on.pos(clamp(seconds / clipSeconds, 0, 1))];
+    return [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+  };
+  return { image, camera: { position, target, fov }, world, sceneNode: scene, view: viewAt, moved };
 }
 
 const fmt = (v: number) => String(Number(v.toFixed(Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 1 ? 1 : 3)) || 0);
