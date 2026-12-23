@@ -137,6 +137,18 @@ describe('the server', () => {
     expect(drawn.find((n) => n.type === 'url-in')!.bypass).toBe(true);
     expect((res.content as Content[])[0].text).toContain('example.com');
   });
+  it('render_picture raytraced beside the graph reaches its 3D scenes, and is named when there are none', async () => {
+    let drawn: { type: string; params: Record<string, unknown> }[] = [];
+    const c = await client({ files: anyFiles(), local: true, picture: async (g) => ((drawn = g.nodes), { png: new Uint8Array([1]), width: 1, height: 1, warnings: [] }) });
+    const call = async (first: object, wire: string, more: object) => (await c.callTool({ name: 'render_picture', arguments: { graph: { nodes: [first, { id: 'out', type: 'image-out' }], wires: [wire] }, ...more } })).content as Content[];
+    const scene = { id: 's', type: 'scene-3d' };
+    await call(scene, 's.image -> out.image', {});
+    expect(drawn.find((n) => n.type === 'scene-3d')!.params.raytraced).not.toBe(true);
+    await call(scene, 's.image -> out.image', { raytraced: true });
+    expect(drawn.find((n) => n.type === 'scene-3d')!.params.raytraced).toBe(true);
+    const said = await call({ id: 't', type: 'text' }, 't.image -> out.image', { raytraced: true });
+    expect(said[0].text).toContain('no 3D scene');
+  });
   it('render_picture save_to keeps a .png in the chosen folder, and says when it cannot', async () => {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), 'rsmps-save-')));
     let folder: string | null = dir;

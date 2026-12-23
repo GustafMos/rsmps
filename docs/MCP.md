@@ -119,7 +119,7 @@ one of them, it ticks that box for you, so you can see exactly what was changed.
 | `check_graph` | Check a graph or link and describe it, without changing anything |
 | `check_model` | Build 3D shapes written as recipes and report their sizes, volumes and the gaps between them, with an optional small picture |
 | `make_scene` | A whole 3D scene from one request (shapes, terrain, groups, copies, moving things, lamps, sea, camera), with sizes and a picture |
-| `render_picture` | A PNG of any graph at one or a few times; `save_to` keeps it as a file. Only when the server runs on your computer |
+| `render_picture` | A PNG of any graph at one or a few times; `save_to` keeps it as a file, `raytraced` draws its 3D scenes raytraced. Only when the server runs on your computer |
 
 Some pictures take longer than a tool call may. The desktop app and the local (stdio) server render those in the background: `"picture": "best"`
 (raytraced, up to 256 samples or 10 minutes) or `"clip": true` (an mp4 next to `save_to`, or `{seconds, fps, size, raytraced}`)
