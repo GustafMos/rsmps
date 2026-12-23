@@ -227,6 +227,26 @@ export function fitToRestPose(model: ParsedModel): ParsedModel {
   return out;
 }
 
+// --- where a posed mesh came from -----------------------------------------
+
+export interface PoseOrigin {
+  /** The model with its rig, skin and face shapes. */
+  source: ParsedModel;
+  pose: Pose;
+}
+
+const origins = new WeakMap<ParsedModel, PoseOrigin>();
+
+/**
+ * Remember that the mesh `posed` is `source` in `pose` (copied), so that a saved file can keep the skeleton (lib/model-glb.ts).
+ * Kept on the mesh object on purpose: a node that changes the mesh makes a new object, and so honestly loses its skeleton.
+ */
+export function rememberPose(posed: ParsedModel, source: ParsedModel, pose: Pose): void {
+  origins.set(posed, { source, pose: { t: pose.t.slice(), r: pose.r.slice(), s: pose.s.slice(), ...(pose.w ? { w: pose.w.slice() } : {}) } });
+}
+
+export const poseOf = (mesh: ParsedModel): PoseOrigin | null => origins.get(mesh) ?? null;
+
 // --- animation ------------------------------------------------------------
 
 /** Pose the clip at `time` seconds (looped when `loop`). Nodes the clip does not touch keep what is in `pose`. */
