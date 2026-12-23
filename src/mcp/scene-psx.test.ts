@@ -72,7 +72,7 @@ describe('make_scene style psx', () => {
     expect(said).toContain('wobble');
   });
 
-  it('PSX look sets the scene and adds the two nodes in front of the Output once', async () => {
+  it('Retro 3D look sets the scene and adds the two nodes in front of the Output once', async () => {
     const r = await makeScene(ctx, { ...YARD, style: undefined, haze: undefined, backdrop: undefined });
     if (!r.ok) throw new Error(r.errors.join('\n'));
     const scene = r.build.graph.nodes.find((n) => n.type === 'scene-3d')!.id;

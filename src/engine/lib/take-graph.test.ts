@@ -224,6 +224,16 @@ describe('the copy to go on working in', () => {
     expect(made.nodes).toHaveLength(8);
   });
 
+  it('keeps the clip in the frame of the camera, and leaves the list of a test project behind', () => {
+    const g = live();
+    g.nodes = g.nodes.map((n) => (n.id === 'cam' ? { ...n, frame: 'f1' } : n));
+    g.whatsNew = { version: '1', tries: [] } as unknown as GraphDoc['whatsNew'];
+    const made = buildForkGraph(g, 'rec', [CLIP], O)!;
+    expect(made.nodes.find((n) => n.id === 'cam')!.frame).toBe('f1');
+    expect(made.whatsNew).toBeUndefined();
+    expect(g.whatsNew).toBeDefined();
+  });
+
   it('writes the motion takes in, and gives up when the Recorder or the camera is gone', () => {
     const g = doc([node('m', 'phone-motion'), node('cam', 'camera-in'), node('rec', 'recorder')], [wire('cam', 'rec')]);
     const made = buildForkGraph(g, 'rec', [CLIP], { ...O, motion: new Map([['m', { v: 1 }]]) })!;
