@@ -85,6 +85,9 @@ export interface ParsedModel {
   skin?: ModelSkin;
   /** The file's animation clips (empty or absent: none). */
   clips?: ModelClip[];
+  /** Set by `fitToRestPose` only, for files whose unposed vertices are in another unit than their bones: the rest-posed
+   *  vertex positions (engine space). `bounds` is their box. */
+  restPositions?: Float32Array;
   /** Face shapes (glTF morph targets) of the skinned meshes, and VRM expressions made of them. Absent when the file has none. */
   morph?: ModelMorph;
   /**

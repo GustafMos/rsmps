@@ -290,3 +290,127 @@ export function morphStripGlb(opts: { vrm?: '1' | '0'; extrasOn?: 'mesh' | 'prim
   }
   return toGlb(json, b.bytes());
 }
+
+// --- editing a test file --------------------------------------------------
+
+/** A .glb taken apart, so that a test can add to it or change its numbers. `bin` views stay valid until `pack`. */
+export interface GlbEdit {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  json: any;
+  bin: Uint8Array;
+}
+
+export function unpack(glb: ArrayBuffer): GlbEdit {
+  const dv = new DataView(glb);
+  const n = dv.getUint32(12, true);
+  return { json: JSON.parse(new TextDecoder().decode(new Uint8Array(glb, 20, n))), bin: new Uint8Array(glb.slice(28 + n)) };
+}
+
+export const pack = (f: GlbEdit): ArrayBuffer => toGlb({ ...f.json, buffers: [{ byteLength: f.bin.length }] }, f.bin);
+
+function addAccessor(f: GlbEdit, data: Float32Array | Uint8Array | Uint16Array, type: 'SCALAR' | 'VEC3' | 'VEC4' | 'MAT4'): number {
+  const per = { SCALAR: 1, VEC3: 3, VEC4: 4, MAT4: 16 }[type];
+  const at = (f.bin.length + 3) & ~3;
+  const bin = new Uint8Array(at + data.byteLength);
+  bin.set(f.bin);
+  bin.set(new Uint8Array(data.buffer, data.byteOffset, data.byteLength), at);
+  f.bin = bin;
+  f.json.bufferViews.push({ buffer: 0, byteOffset: at, byteLength: data.byteLength });
+  f.json.accessors.push({ bufferView: f.json.bufferViews.length - 1, componentType: data instanceof Float32Array ? 5126 : data instanceof Uint16Array ? 5123 : 5121, count: data.length / per, type });
+  return f.json.accessors.length - 1;
+}
+
+/** A column-major translation matrix for every entry of `moves`. */
+export function moveMatrices(moves: [number, number, number][]): Float32Array {
+  const out = new Float32Array(moves.length * 16);
+  moves.forEach((m, i) => out.set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, ...m, 1], i * 16));
+  return out;
+}
+
+/** Add a skin; returns its number. `inverseBind` left out = none in the file. */
+export function addSkin(f: GlbEdit, joints: number[], inverseBind?: Float32Array): number {
+  f.json.skins.push({ joints, ...(inverseBind ? { inverseBindMatrices: addAccessor(f, inverseBind, 'MAT4') } : {}) });
+  return f.json.skins.length - 1;
+}
+
+/**
+ * Add a mesh node with one triangle-list primitive: a child of node `parent`, or a root of the scene. With `skin`, vertex k follows
+ * joint `joints[k]` of it fully. `target` is one morph target (offsets per vertex). Returns the node number.
+ */
+export function addMesh(
+  f: GlbEdit,
+  o: { pos: number[]; idx: number[]; skin?: number; joints?: number[]; parent?: number; translation?: number[]; target?: number[] },
+): number {
+  const n = o.pos.length / 3;
+  const attributes: Record<string, number> = { POSITION: addAccessor(f, new Float32Array(o.pos), 'VEC3') };
+  if (o.skin !== undefined) {
+    const jn = new Uint8Array(n * 4), wt = new Float32Array(n * 4);
+    for (let k = 0; k < n; k++) {
+      jn[k * 4] = o.joints![k];
+      wt[k * 4] = 1;
+    }
+    attributes.JOINTS_0 = addAccessor(f, jn, 'VEC4');
+    attributes.WEIGHTS_0 = addAccessor(f, wt, 'VEC4');
+  }
+  const targets = o.target ? { targets: [{ POSITION: addAccessor(f, new Float32Array(o.target), 'VEC3') }] } : {};
+  f.json.meshes.push({ primitives: [{ attributes, indices: addAccessor(f, new Uint16Array(o.idx), 'SCALAR'), ...targets }] });
+  const node = f.json.nodes.length;
+  f.json.nodes.push({ mesh: f.json.meshes.length - 1, ...(o.skin !== undefined ? { skin: o.skin } : {}), ...(o.translation ? { translation: o.translation } : {}) });
+  if (o.parent === undefined) f.json.scenes[0].nodes.push(node);
+  else (f.json.nodes[o.parent].children ??= []).push(node);
+  return node;
+}
+
+/** A closed box: 8 corners, 12 triangles. */
+export function boxMesh(c: [number, number, number], h: [number, number, number]): { pos: number[]; idx: number[] } {
+  const pos: number[] = [];
+  for (let k = 0; k < 8; k++) pos.push(c[0] + (k & 1 ? h[0] : -h[0]), c[1] + (k & 2 ? h[1] : -h[1]), c[2] + (k & 4 ? h[2] : -h[2]));
+  const idx = [0, 2, 1, 1, 2, 3, 4, 5, 6, 5, 7, 6, 0, 1, 4, 1, 5, 4, 2, 6, 3, 3, 6, 7, 0, 4, 2, 2, 4, 6, 1, 3, 5, 3, 7, 5];
+  return { pos, idx };
+}
+
+/**
+ * `humanGlb` with a box of body around every bone, so that it looks like somebody. With `secondSkin` the boxes follow a second
+ * skin that lists the same bones backwards.
+ */
+export function boxManGlb(names: Record<HumanBone, string>, opts: { secondSkin?: boolean } = {}): GlbEdit {
+  const f = unpack(humanGlb(names));
+  const n = HUMAN_BONES.length;
+  const skin = opts.secondSkin ? addSkin(f, HUMAN_BONES.map((_, i) => n - 1 - i), moveMatrices(HUMAN_BONES.map((_, i) => REST[HUMAN_BONES[n - 1 - i]].at.map((v) => -v) as [number, number, number]))) : 0;
+  const pos: number[] = [], idx: number[] = [], joints: number[] = [];
+  HUMAN_BONES.forEach((k, i) => {
+    const b = boxMesh(REST[k].at, [0.06, 0.08, 0.05]);
+    idx.push(...b.idx.map((v) => v + pos.length / 3));
+    pos.push(...b.pos);
+    for (let v = 0; v < 8; v++) joints.push(opts.secondSkin ? n - 1 - i : i);
+  });
+  addMesh(f, { pos, idx, joints, skin });
+  return f;
+}
+
+/** The same file with its vertices in cm while the bones stay in m: the 0.01 goes into the inverse bind matrices. */
+export function inCentimetres(glb: ArrayBuffer): ArrayBuffer {
+  const f = unpack(glb);
+  const floats = (acc: number) => {
+    const a = f.json.accessors[acc];
+    const per = a.type === 'MAT4' ? 16 : 3;
+    return new Float32Array(f.bin.buffer, f.json.bufferViews[a.bufferView].byteOffset, a.count * per);
+  };
+  const done = new Set<number>();
+  for (const mesh of f.json.meshes)
+    for (const p of mesh.primitives) {
+      const acc = p.attributes.POSITION;
+      if (done.has(acc)) continue;
+      done.add(acc);
+      const d = floats(acc);
+      for (let i = 0; i < d.length; i++) d[i] *= 100;
+      const a = f.json.accessors[acc];
+      if (a.min) a.min = a.min.map((v: number) => v * 100);
+      if (a.max) a.max = a.max.map((v: number) => v * 100);
+    }
+  for (const s of f.json.skins) {
+    const d = floats(s.inverseBindMatrices);
+    for (let i = 0; i < d.length; i++) if (i % 16 < 12) d[i] *= 0.01;
+  }
+  return pack(f);
+}
