@@ -27,10 +27,10 @@ const wood = (w: Wood) =>
       math('color', 'multiply'),
       vary(0.14, 3, { stretchX: 8 }),
       wave('height', { kind: 'wood', count: w.count, pores: w.pores, distortion: w.distortion, sharpness: w.sharpness, detail: 5, colorA: WHITE, colorB: grey(0.2) }),
-      mat('m', { baseColor: lin(...w.color), roughness: w.rough, coat: w.coat, coatRoughness: 0.18, bumpHeight: w.bump }),
+      mat('m', { baseColor: lin(...w.color), roughness: w.rough, coat: w.coat, coatRoughness: 0.18, bumpHeight: w.bump, grain: 'piece' }),
     ],
     wires: ['figure.image -> color.image', 'boards.image -> color.b', 'color.image -> m.colorMap', 'rmap.image -> m.roughnessMap', 'height.image -> m.heightMap'],
-    show: [colorShow('m'), roughShow('m'), { node: 'm', param: 'coat', label: 'Varnish' }, { node: 'figure', param: 'count', label: 'Grain count', advanced: true }, bumpShow('m', 'Grain depth', 0.01, true)],
+    show: [colorShow('m'), roughShow('m'), { node: 'm', param: 'coat', label: 'Varnish' }, { node: 'figure', param: 'count', label: 'Grain count', advanced: true }, bumpShow('m', 'Grain depth', 0.01, true), { node: 'm', param: 'grain', label: 'Texture runs along', advanced: true }],
     thumb: 0.45,
   });
 

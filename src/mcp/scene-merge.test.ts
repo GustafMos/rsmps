@@ -46,3 +46,21 @@ it('"separate": true keeps five turned oak posts as five named Modelers, also th
   expect((await labels({ ...request, separate: true })).sort()).toEqual(five);
   expect((await labels({ change: 'last', parts: {}, seconds: 3 })).sort()).toEqual(five);
 });
+
+it('a tipped shape is joined only when its pattern does not depend on the way the model stands', async () => {
+  const joined = async (look: SpecNode, turn: Record<string, number>) => {
+    const nodes: SpecNode[] = [{ id: 'frame', type: 'group-3d', params: {} }, look];
+    const wires: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      nodes.push({ id: `w${i}`, type: 'modeler-3d', params: { startShape: 'recipe', recipe: `box ${i + 1} 0.2 0.2`, shading: 'angle' } }, { id: `w${i}_place`, type: 'group-3d', params: { moveY: i, ...turn } });
+      wires.push(`look.material -> w${i}.material`, `w${i}.model -> w${i}_place.models`, `w${i}_place.model -> frame.models`);
+    }
+    return (await mergeShapes(nodes, wires, new Set())).merged;
+  };
+  const look = (type: string, params?: Record<string, unknown>): SpecNode => ({ id: 'look', type, params });
+  expect(await joined(look('preset:oak'), { rotZ: 90 })).toBe(4);
+  expect(await joined(look('preset:oak', { 'Texture runs along': 'x' }), { rotZ: 90 })).toBe(0);
+  expect(await joined(look('preset:brick'), { rotZ: 90 })).toBe(0);
+  expect(await joined(look('preset:brick'), { rotY: 90 })).toBe(4);
+  expect(await joined(look('material', { model: 'plastic' }), { rotZ: 90 })).toBe(4);
+});

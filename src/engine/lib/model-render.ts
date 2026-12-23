@@ -1,5 +1,6 @@
 import { cameraBasis, PROJECTION_ID, simpleCamera } from './gen-camera';
 import { displaceParts } from './mesh-displace';
+import { pieceParts } from './mesh-pieces';
 import { spunRotation, rgba, rotationZYX, spinPhase } from './gen-common';
 import { ModelError, type ParsedModel } from './gen-model';
 import { parseModelBytes } from './gen-model-load';
@@ -1887,6 +1888,14 @@ export async function renderModel(
   // --- transforms -----------------------------------------------------
   const { R, pe, bc, radius, fit, c, rows, t, modelM, rotM, centerW, radiusW } = modelPlacement(model.bounds, p, ctx.time);
   const { min, max } = model.bounds;
+  // a Material that runs along each piece: the mesh with those UVs (a still model only)
+  if (material && !deform && !textureOverride && !live?.prepare && !model.liveKey) {
+    const [q] = pieceParts([{ mesh: model, matrix: modelM, material }]);
+    if (q.mesh !== model) {
+      model = bytes = q.mesh;
+      material = q.material!;
+    }
+  }
 
   // --- camera ---------------------------------------------------------
   const cam = camera ?? simpleCamera({ ortho: p.cameraType === 'orthographic', fovDeg: p.fov, frameSize: p.scale, x: p.x, y: p.y, width: W, height: H });
@@ -2454,6 +2463,8 @@ export async function renderModelPartsFull(
   opts: PartsOptions = {},
 ): Promise<{ image: ImageValue; depth: ImageValue | null; normal: ImageValue | null; cam: CameraValue | null }> {
   // surfaces a Material moves get their finer mesh before anything looks at them (framing, shadows, rays, depth)
+  // (Texture runs along: Each piece; first, so that displacement reads the new UVs)
+  allParts = pieceParts(allParts);
   allParts = await displaceParts(ctx, allParts);
   const glowing = opts.lightView !== true && (opts.air ?? 0) > 0 ? lampsOf(allParts).filter((l) => l.kind !== 'sun') : [];
   const seen: { cam: CameraValue | null } = { cam: null };

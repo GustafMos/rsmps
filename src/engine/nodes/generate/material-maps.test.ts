@@ -171,6 +171,23 @@ it('grain turns the picture: X, Y and Z on a box', T, async () => {
   }
 });
 
+it('grain Each piece: the picture runs along a bar, upright or lying', T, async () => {
+  const h = await H();
+  const stripes = h.fromFn(64, 64, (x) => (x % 32 < 16 ? [255, 255, 255, 255] : [0, 0, 0, 255]));
+  for (const rt of [false, true]) {
+    const see = async (obj: Record<string, unknown>) => {
+      const d = await shot({ mat: { ...GLOW, mapScale: 3, grain: 'piece' }, pictures: { emissionMap: stripes }, obj, cam: { orthoSize: 4 }, rt });
+      return [flips(d, 'row', 61, 58, 70), flips(d, 'column', 61, 58, 70), flips(d, 'row', 61, 40, 88), flips(d, 'column', 61, 40, 88)];
+    };
+    const up = await see({ stretchX: 0.5, stretchY: 2.5, stretchZ: 0.5 });
+    const lying = await see({ stretchX: 2.5, stretchY: 0.5, stretchZ: 0.5 });
+    console.log(`grain piece rt=${rt}: upright ${up}, lying ${lying} (edges along row, column; short and long span)`);
+    // upright: the stripes cross the bar (flips up the column), none across its width
+    expect(up[0]).toBe(0); expect(up[3]).toBeGreaterThan(3);
+    expect(lying[1]).toBe(0); expect(lying[2]).toBeGreaterThan(3);
+  }
+});
+
 it('a ramp on Height map tilts the surface by the angle its height and size give', T, async () => {
   const h = await H();
   const ramp = h.fromFn(256, 256, (x) => [x, x, x, 255]);

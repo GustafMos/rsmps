@@ -16,6 +16,7 @@ import { DEFAULT_MATERIAL, type ModelMaterial, type ModelTexture, type ParsedMod
 import { writeGlb } from './glb-write';
 import { toPhysical } from './mat-mix';
 import { displaceParts, placement, settingsOf, type DisplaceSettings } from './mesh-displace';
+import { pieceParts } from './mesh-pieces';
 import { scaling } from './place-parts';
 import { encodePngRgb, encodePngRgba } from './terrain-export';
 
@@ -346,7 +347,8 @@ export async function partsToGlb(gpu: NodeGpu, parts: readonly ModelPart[], opts
   const fileScale = Math.hypot(root[0], root[1], root[2]);
   const notes = new Set<string>();
   const note = (text: string) => void notes.add(text);
-  const shown = await displaceParts({ gpu, quality: 'preview', note }, parts);
+  // (a grain that follows each piece becomes the mesh's own UVs first, as before drawing)
+  const shown = await displaceParts({ gpu, quality: 'preview', note }, pieceParts(parts));
 
   const store = new Store();
   const materials: Json[] = [];
@@ -440,6 +442,7 @@ export async function partsToGlb(gpu: NodeGpu, parts: readonly ModelPart[], opts
     if (!made) surfaces.set(source, (made = makeSurface(source)));
     return made;
   };
+  const roughMetal = new Map<string, number>();
   const makeSurface = async (source: MaterialValue) => {
     const flatLook = FLAT_LOOKS[source.model];
     if (flatLook) note(`${flatLook} looks are saved with their plain colour.`);
@@ -471,20 +474,26 @@ export async function partsToGlb(gpu: NodeGpu, parts: readonly ModelPart[], opts
     // ---- roughness and metal (G and B of one picture)
     const roughMap = m.maps.roughnessMap ? await read(m.maps.roughnessMap) : null;
     if (packA || roughMap) {
-      const width = Math.max(packA?.width ?? 1, roughMap?.width ?? 1), height = Math.max(packA?.height ?? 1, roughMap?.height ?? 1);
-      const data = new Uint8ClampedArray(width * height * 4);
-      for (let y = 0; y < height; y++) {
-        for (let x = 0; x < width; x++) {
-          const u = (x + 0.5) / width, v = (y + 0.5) / height;
-          let rough = packA ? sample(packA, u, v, 0) : clamp01(m.a[0]);
-          if (roughMap) {
-            const luma = 0.2126 * sample(roughMap, u, v, 0) + 0.7152 * sample(roughMap, u, v, 1) + 0.0722 * sample(roughMap, u, v, 2);
-            rough = Math.min(1, Math.max(0.03, rough * luma * 2));
+      // (Materials that differ only in where the pictures lie share it)
+      const key = [m.maps.packA ? idOf(m.maps.packA) : 0, m.maps.roughnessMap ? idOf(m.maps.roughnessMap) : 0, m.a[0], m.a[1]].join();
+      let id = roughMetal.get(key);
+      if (id === undefined) {
+        const width = Math.max(packA?.width ?? 1, roughMap?.width ?? 1), height = Math.max(packA?.height ?? 1, roughMap?.height ?? 1);
+        const data = new Uint8ClampedArray(width * height * 4);
+        for (let y = 0; y < height; y++) {
+          for (let x = 0; x < width; x++) {
+            const u = (x + 0.5) / width, v = (y + 0.5) / height;
+            let rough = packA ? sample(packA, u, v, 0) : clamp01(m.a[0]);
+            if (roughMap) {
+              const luma = 0.2126 * sample(roughMap, u, v, 0) + 0.7152 * sample(roughMap, u, v, 1) + 0.0722 * sample(roughMap, u, v, 2);
+              rough = Math.min(1, Math.max(0.03, rough * luma * 2));
+            }
+            data.set([255, rough * 255, (packA ? sample(packA, u, v, 1) : clamp01(m.a[1])) * 255, 255], (y * width + x) * 4);
           }
-          data.set([255, rough * 255, (packA ? sample(packA, u, v, 1) : clamp01(m.a[1])) * 255, 255], (y * width + x) * 4);
         }
+        roughMetal.set(key, (id = store.texture(await encodePngRgb(data, width, height), 'image/png')));
       }
-      pbr.metallicRoughnessTexture = { index: store.texture(await encodePngRgb(data, width, height), 'image/png') };
+      pbr.metallicRoughnessTexture = { index: id };
       pbr.metallicFactor = 1;
       pbr.roughnessFactor = 1;
     } else {

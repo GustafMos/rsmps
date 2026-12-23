@@ -10,8 +10,10 @@ import { parseGltf } from './gen-gltf';
 import type { ParsedModel } from './gen-model';
 import { toPhysical } from './mat-mix';
 import { placement, settingsOf } from './mesh-displace';
+import { PHYS_DEFAULTS } from './gen-physical';
 import { partsToGlb, type GlbResult } from './model-glb';
 import { modelPartsOf, modelSizeOf, namedParts } from './model-save';
+import { pieceParts } from './mesh-pieces';
 import { mul4 } from './path-copies';
 import { scaling } from './place-parts';
 import { primitiveMesh } from './primitive-mesh';
@@ -312,4 +314,35 @@ it('an older kind of material reads its pictures by the mesh UVs, as it is drawn
     expect(uv[idx[t] * 2]).toBeCloseTo((uvs[i * 2] * 2 - 1) * k + ox, 5);
     expect(uv[idx[t] * 2 + 1]).toBeCloseTo((uvs[i * 2 + 1] * 2 - 1) * k + oy, 5);
   }
+});
+
+it('grain along each piece: the file has the UVs the picture is drawn with, and equal boards share their pictures', async () => {
+  const made = await material({});
+  const m: MaterialValue = { ...made, phys: { ...PHYS_DEFAULTS, ...made.phys, mapGrain: 'piece' } };
+  const mesh = primitiveMesh('cube')!;
+  const parts: ModelPart[] = [0, 1, 2].map((i) => ({ name: 'Board', mesh, matrix: at(i * 3, 0, 0, [1, 4, 1]), material: m }));
+  const drawn = pieceParts(parts);
+  expect(drawn[0].material!.phys!.mapPlace).toBe('uv');
+  const file = open(await save(parts));
+  expect(file.json.nodes.slice(0, 3).map((n: any) => n.name)).toEqual(['Board', 'Board 2', 'Board 3']);
+  expect(file.json.materials.length).toBe(1);
+  expect(file.json.meshes.length).toBe(3); // each board has its own stretch of wood
+  drawn.forEach((_, i) => {
+    const prim = file.json.meshes[file.json.nodes[i].mesh].primitives[0];
+    const P = file.read(prim.attributes.POSITION), uv = file.read(prim.attributes.TEXCOORD_0), I = file.read(prim.indices);
+    // the pictures' right runs along the long side (y) on the four long faces: u changes with y, v does not
+    let along = 0, across = 0;
+    for (let t = 0; t < I.length; t += 3) {
+      const [a, b, c] = [I[t], I[t + 1], I[t + 2]];
+      if (Math.abs(P[a * 3 + 1] - P[b * 3 + 1]) + Math.abs(P[a * 3 + 1] - P[c * 3 + 1]) < 1e-6) continue; // an end
+      for (const [p, q] of [[a, b], [b, c], [c, a]]) {
+        const level = Math.abs(P[p * 3] - P[q * 3]) + Math.abs(P[p * 3 + 2] - P[q * 3 + 2]) < 1e-6;
+        if (!level) continue;
+        along = Math.max(along, Math.abs(uv[p * 2] - uv[q * 2]));
+        across = Math.max(across, Math.abs(uv[p * 2 + 1] - uv[q * 2 + 1]));
+      }
+    }
+    expect(along).toBeGreaterThan(0.1);
+    expect(across).toBeLessThan(1e-4);
+  });
 });
