@@ -2,13 +2,18 @@
 import { startMesh, validMesh, type EditMesh } from '../mesh-edit';
 import { recipeState } from './index';
 
-const UNTOUCHED = JSON.stringify(startMesh('cube'));
+const CUBE = startMesh('cube');
+const same = (a: unknown, b: readonly number[]) => Array.isArray(a) && a.length === b.length && b.every((n, i) => a[i] === n);
 
-/** Has the shape been edited by hand? A new node holds the plain cube (Start over puts it back). */
+/**
+ * Has the shape been edited by hand? A new node holds the plain cube (Start over puts it back). By its numbers, not its text: a program
+ * that writes a project file again may order the keys another way.
+ */
 export function handEdited(mesh: unknown): boolean {
-  const m = mesh as { v?: unknown[]; f?: unknown[] } | null | undefined;
+  const m = mesh as { v?: unknown; f?: unknown; c?: object } | null | undefined;
   if (m === null || m === undefined) return false;
-  return !(m.v?.length === 24 && m.f?.length === 6 && JSON.stringify(m) === UNTOUCHED);
+  const creased = !!m.c && Object.keys(m.c).length > 0;
+  return creased || !same(m.v, CUBE.v) || !Array.isArray(m.f) || m.f.length !== CUBE.f.length || !CUBE.f.every((f, i) => same((m.f as unknown[])[i], f));
 }
 
 export interface ModelerShape {

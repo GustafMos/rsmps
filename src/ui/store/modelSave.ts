@@ -4,7 +4,7 @@
  */
 import { defOf, nodeAtPath } from '../../engine/group';
 import { partsToGlb } from '../../engine/lib/model-glb';
-import { modelPartsOf, modelPorts, modelSizeOf, movingPartsOf, partImages, remembered, SCENE_TYPE, type ModelEvaluate } from '../../engine/lib/model-save';
+import { materialNamer, modelPartsOf, modelPorts, modelSizeOf, movingPartsOf, partImages, remembered, SCENE_TYPE, type ModelEvaluate } from '../../engine/lib/model-save';
 import type { ImageValue, InputDef, ModelPart, NodeInstance } from '../../engine/types';
 import { formatBytes } from '../lib/bake';
 import { download } from '../palette/formats';
@@ -136,6 +136,7 @@ export async function saveModelFile(app: Ctx, node: NodeInstance, signal: AbortS
         partsToGlb(gpu.facade(), parts, {
           root: size.root,
           name: graph.name,
+          materialName: materialNamer(graph, ed.registry),
           ...(sampled ? { motion: sampled.motion } : {}),
           check,
           decode: async (data, mime): Promise<ImageValue | null> => {

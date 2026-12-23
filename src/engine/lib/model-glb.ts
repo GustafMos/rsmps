@@ -18,7 +18,7 @@ import { poseOf, type Pose, type PoseOrigin } from './character-skin';
 import type { ModelMotion, PartMotion } from './model-motion';
 import { wrapBounds } from './gen-phys-maps';
 import { PHYS_DEFAULTS, physLinear } from './gen-physical';
-import { DEFAULT_MATERIAL, type ModelMaterial, type ModelTexture, type ParsedModel } from './gen-model';
+import { DEFAULT_MATERIAL, type FilePicture, type ModelMaterial, type ModelTexture, type ParsedModel } from './gen-model';
 import { writeGlb } from './glb-write';
 import { toPhysical } from './mat-mix';
 import { displaceParts, placement, settingsOf, type DisplaceSettings } from './mesh-displace';
@@ -35,6 +35,8 @@ export interface GlbOptions {
   check?: () => void;
   /** Name of the root node (and of the animation). */
   name?: string;
+  /** The name of the Material made by the node `from` (lib/model-save.ts `materialNamer`). Absent: Materials have no name in the file. */
+  materialName?: (from: string) => string | undefined;
   /** The parts over time, for parts in this order. null = sampled and nothing moves; absent = one moment on purpose. */
   motion?: ModelMotion | null;
   /** Turns a mesh texture that is neither PNG nor JPEG (a loaded file's WebP) into a picture. Without it such a texture is left out. */
@@ -643,14 +645,56 @@ export async function partsToGlb(gpu: NodeGpu, parts: readonly ModelPart[], opts
     note(`A texture of the kind ${t.mime} could not be saved.`);
     return null;
   };
-  const material = (m: Json): number => {
-    const key = JSON.stringify(m);
+  const materialNames = new Set<string>();
+  /** One material per look and name: the same look under two names stays two. */
+  const material = (m: Json, name: string | undefined): number => {
+    const key = JSON.stringify([name ?? null, m]);
     let id = materialIds.get(key);
     if (id === undefined) {
       materialIds.set(key, (id = materials.length));
-      materials.push(m);
+      let own = name;
+      for (let n = 2; own && materialNames.has(own); n++) own = `${name} ${n}`;
+      if (own) materialNames.add(own);
+      materials.push(own ? { name: own, ...m } : m);
     }
     return id;
+  };
+  /** A loaded file's own picture (normal, roughness...), kept though it is not drawn. */
+  const kept = new Map<FilePicture, Promise<number | null>>();
+  const fileTexture = (p: FilePicture): Promise<number | null> => {
+    let made = kept.get(p);
+    if (!made) {
+      // (only what is decoded needs a buffer of its own)
+      const plain = p.mime === 'image/png' || p.mime === 'image/jpeg';
+      kept.set(p, (made = plain ? Promise.resolve(store.texture(p.bytes, p.mime)) : meshTexture({ data: p.bytes.slice().buffer as ArrayBuffer, mime: p.mime }, false)));
+    }
+    return made;
+  };
+  /** The surface the file came with, on top of its colour. */
+  const fileSurface = async (out: Json, mat: ModelMaterial, hasUVs: boolean): Promise<void> => {
+    const f = mat.file!;
+    const add = async (into: Json, key: string, p: FilePicture | undefined, extra: Json = {}): Promise<boolean> => {
+      const id = p && hasUVs ? await fileTexture(p) : null;
+      if (id !== null) into[key] = { index: id, ...extra };
+      return id !== null;
+    };
+    const pbr = out.pbrMetallicRoughness;
+    const { pictures } = f;
+    // (numbers that only scaled a picture that is not written would say something else)
+    if ((await add(pbr, 'metallicRoughnessTexture', pictures.metallicRoughness)) || !pictures.metallicRoughness) {
+      pbr.metallicFactor = f.metallic;
+      pbr.roughnessFactor = f.roughness;
+    }
+    await add(out, 'normalTexture', pictures.normal, f.normalScale !== undefined ? { scale: f.normalScale } : {});
+    await add(out, 'occlusionTexture', pictures.occlusion, f.occlusionStrength !== undefined ? { strength: f.occlusionStrength } : {});
+    if (!f.emissive) return;
+    if (!(await add(out, 'emissiveTexture', pictures.emissive)) && pictures.emissive) return;
+    const strength = f.emissiveStrength ?? 1;
+    out.emissiveFactor = f.emissive.map((v) => v * Math.min(1, strength));
+    if (strength > 1) {
+      used.add('KHR_materials_emissive_strength');
+      out.extensions = { KHR_materials_emissive_strength: { emissiveStrength: strength } };
+    }
   };
   const alphaFields = (out: Json, blend: boolean, mesh: ModelMaterial | null) => {
     if (blend) out.alphaMode = 'BLEND';
@@ -662,7 +706,7 @@ export async function partsToGlb(gpu: NodeGpu, parts: readonly ModelPart[], opts
   };
 
   /** A mesh material of a part that has no Material (or only a picture). */
-  const plainMaterial = async (q: ModelPart, mat: ModelMaterial): Promise<Json> => {
+  const plainMaterial = async (q: ModelPart, mat: ModelMaterial, hasUVs: boolean): Promise<Json> => {
     const colour = partColour(q);
     const picture = q.material?.pictureOnly ? q.material.maps.colorMap : null;
     const source: ModelTexture | null = colour.override ? null : picture ? { data: new ArrayBuffer(0), mime: 'image/png', image: picture } : mat.texture;
@@ -679,7 +723,7 @@ export async function partsToGlb(gpu: NodeGpu, parts: readonly ModelPart[], opts
     if (q.shading === 'unlit') {
       used.add('KHR_materials_unlit');
       out.extensions = { KHR_materials_unlit: {} };
-    }
+    } else if (mat.file && !colour.override) await fileSurface(out, mat, hasUVs);
     return out;
   };
 
@@ -891,8 +935,9 @@ export async function partsToGlb(gpu: NodeGpu, parts: readonly ModelPart[], opts
     const primitives: Json[] = [];
     for (const prim of geometry.prims) {
       const mat = slot(prim.material);
-      const made = source ? await materialOf(q, mat, look.meshUv ? 1 : 0, size) : await plainMaterial(q, mat);
-      primitives.push({ attributes: geometry.attributes, indices: prim.indices, material: material(made), mode: 4 });
+      const made = source ? await materialOf(q, mat, look.meshUv ? 1 : 0, size) : await plainMaterial(q, mat, mesh.hasUVs);
+      const called = source ? (source.from !== undefined ? opts.materialName?.(source.from) : undefined) : mat.name;
+      primitives.push({ attributes: geometry.attributes, indices: prim.indices, material: material(made, called?.trim() || undefined), mode: 4 });
     }
     const name = uniqueName(q.name?.trim() || 'Part');
     const m = motion?.parts[index];

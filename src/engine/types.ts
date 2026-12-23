@@ -593,6 +593,11 @@ export interface MaterialPhys {
 
 export interface MaterialValue {
   kind: 'material';
+  /**
+   * The id path of the node that made the material (`group/node` inside groups), stamped by the engine as `ModelPart.from` is. Used to name
+   * the material in a saved 3D file (lib/model-save.ts `materialNamer`).
+   */
+  from?: string;
   /** Shading model: physical, lambert (matte, clay), soft (food, skin, wax), pbr (plastic, metal), glass, toon, emissive, hologram, matcap, wire. */
   model: 'physical' | 'lambert' | 'soft' | 'pbr' | 'glass' | 'toon' | 'emissive' | 'hologram' | 'matcap' | 'wire';
   /** The physical model's numbers; base, `a` = [roughness, metallic, specular level, opacity], emission and maps are shared with the others. */

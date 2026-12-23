@@ -289,6 +289,7 @@ It needs a graphics device (WebGPU).
 rsmps model save goggles.rsmps.json --out goggles.glb              # everything wired into the 3D Scene
 rsmps model save goggles.rsmps.json --out lens.glb --node Lens     # one node (label or id; group/node inside a group)
 rsmps model save goggles.rsmps.json --out g.glb --time 1.5 --scale 0.1   # the pose at 1.5 s; 1 scene unit = 0.1 m
+rsmps model save hero.rsmps.json --out hero.glb --input Hero=knight.glb    # a file for a node, as in render
 rsmps model save walk.rsmps.json --out walk.glb --still                    # one pose, no animation
 rsmps model save car.rsmps.json --out car.glb                      # a scene made with "unit": real size in metres
 ```
@@ -309,7 +310,9 @@ and pivots. In a project built by hand, set **Unit in metres** (an advanced sett
 has the numbers that went into that group, in metres. With neither, the file is in scene units and the command says so. `--scale` is metres
 per scene unit and wins over both.
 
-**Part names.** `make_scene` joins four or more shapes of one look in a group into one 3D Modeler. `"separate": true` at the top of the
+**Names.** A part is named after its node's label, else the id someone gave the node; copies count on (`Wheels 1`, `Wheels 2`). A material is
+named after the Material node or preset that made it, or keeps the name it had in a loaded file. A loaded file's own normal, roughness,
+metal and glow pictures go back into the file, although RSMPS does not draw them. `make_scene` joins four or more shapes of one look in a group into one 3D Modeler. `"separate": true` at the top of the
 request keeps every part its own, with its name and pivot (and wood grain that follows a turned piece).
 
 ## Recipes

@@ -17,7 +17,7 @@ import { formatText, listFormats } from './formats';
 import { findFfmpeg } from './ffmpeg';
 import { missingEncoderMessage } from '../io/ffmpeg-encoders';
 import { createRegistry, loadPlugins } from './nodes';
-import { applyOverrides, assignInputs, loadGraph, parseItemRange } from './prepare';
+import { applyOverrides, assignInputs, inputFlags, loadGraph, parseItemRange } from './prepare';
 import { renderGraphBatch, selectOutputs, type Kind, type Overrides, type Reporter } from './render';
 import { batchCount, validateGraph } from '../engine/graph';
 import { cmdPrintBlank } from './print-blank';
@@ -355,13 +355,7 @@ async function cmdRender(argv: string[]): Promise<number> {
   });
 
   // Inputs.
-  const targeted = (p.values.get('input') ?? []).reduce<{ node: string; paths: string[] }[]>((acc, v) => {
-    const eq = v.indexOf('=');
-    if (eq > 0 && !/^[a-zA-Z]:[\\/]/.test(v.slice(0, eq + 1))) acc.push({ node: v.slice(0, eq), paths: [v.slice(eq + 1)] });
-    else if (acc.length) acc[acc.length - 1].paths.push(v);
-    else throw new Error(`Bad --input "${v}": expected <node>=<path>.`);
-    return acc;
-  }, []);
+  const targeted = inputFlags(p.values.get('input'));
   const assigned = assignInputs(graph, registry, { positional: p.positionals.slice(1), targeted, recursive: p.flags.has('recursive'), sequence: p.flags.has('sequence') });
   graph = assigned.graph;
   for (const a of assigned.assigned) {

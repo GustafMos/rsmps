@@ -44,7 +44,7 @@ Each model node has a **3D Model** output (it shows when you use it). It carries
 
 ## Save as .glb
 
-Select a 3D Scene, or any node with a **3D Model** output, and press **Save as .glb** in the Inspector (or in the node's menu). One file holds the shape, the part names, the materials and the movement; it opens in Blender, on web pages and in game engines.
+Select a 3D Scene, or any node with a **3D Model** output, and press **Save as .glb** in the Inspector (or in the node's menu). One file holds the shape, the part names, the materials and the movement; it opens in Blender, on web pages and in game engines. A material is named after the Material node or preset that made it, or keeps its name from the loaded file. A loaded character's own normal, roughness, metal and glow pictures stay in the file, although RSMPS doesn't draw them.
 
 - A part is named after its node.
 - Real size: a scene made by an assistant with a unit (metres, centimetres...) is saved in metres. In your own project, set **Unit in metres** (advanced, on Group 3D) on the group the models go through. Without it, one scene unit is written as one metre.

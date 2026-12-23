@@ -158,6 +158,36 @@ describe('glTF loader', () => {
     expect(m.notes.join(' ')).toMatch(/cut-outs/);
   });
 
+  it('keeps names and the surface for saving: pictures as views, one it cannot have is left out', () => {
+    const png = new Uint8Array([137, 80, 78, 71, 1, 2, 3, 4]);
+    const { json, bin } = buildGltfParts([
+      quadMesh(0, 1, { name: ' Skin ', pbrMetallicRoughness: { metallicFactor: 0.25, metallicRoughnessTexture: { index: 0 } }, normalTexture: { index: 0, scale: 0.5 }, emissiveFactor: [1, 0, 0], emissiveTexture: { index: 0, texCoord: 1 } }),
+      quadMesh(1, 1, { normalTexture: { index: 1 }, occlusionTexture: { index: 0, extensions: { KHR_texture_transform: {} } }, pbrMetallicRoughness: { metallicRoughnessTexture: { index: 1 } } }),
+      quadMesh(2, 1, { extensions: { KHR_materials_unlit: {} } }),
+    ]);
+    const joined = new Uint8Array(bin.length + 8);
+    joined.set(bin);
+    joined.set(png, bin.length);
+    json.bufferViews.push({ buffer: 0, byteOffset: bin.length, byteLength: 8 });
+    json.buffers[0].byteLength = joined.length;
+    json.images = [{ bufferView: json.bufferViews.length - 1, mimeType: 'image/png' }, { uri: 'normal.png' }];
+    json.textures = [{ source: 0 }, { source: 1 }];
+    const file = toGlb(json, joined);
+    const [a, b, c] = parseGltf(file).materials;
+    expect(a.name).toBe('Skin');
+    expect(a.file).toMatchObject({ metallic: 0.25, roughness: 1, normalScale: 0.5 });
+    expect(Array.from(a.file!.pictures.normal!.bytes)).toEqual(Array.from(png));
+    expect(a.file!.pictures.normal!.bytes.buffer).toBe(file);
+    expect(a.file!.pictures.metallicRoughness).toBe(a.file!.pictures.normal);
+    // a glow whose picture is on other UVs: no glow rather than a flat one
+    expect(a.file!.pictures.emissive).toBeUndefined();
+    expect(a.file!.emissive).toBeUndefined();
+    // an external picture or a moved one is skipped, without an error
+    expect(b.name).toBeUndefined();
+    expect(b.file).toEqual({ metallic: 0, roughness: 0.8, pictures: {} });
+    expect(c.file).toBeUndefined();
+  });
+
   it('groups triangles by material', () => {
     const m = parseGltf(meshGlb([quadMesh(0, 1, { doubleSided: false }), quadMesh(1, 1, { doubleSided: true })]));
     expect(m.groups.length).toBe(2);

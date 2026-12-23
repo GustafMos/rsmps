@@ -1,11 +1,13 @@
 /** `--input` with files that nodes read whole: 3D models, LUTs, splats, subtitles. */
-import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import sharp from 'sharp';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Gpu } from '../../engine/gpu/gpu';
 import { skinnedStripGlb } from '../../engine/lib/character-testutil';
+import { makeGroup } from '../../engine/group';
 import { cubeText } from '../../engine/lib/color-math';
+import { parseGltf } from '../../engine/lib/gen-gltf';
 import { buildGltfParts, cubeMesh, toGlb } from '../../engine/lib/gen-model-testutil';
 import { testGpu } from '../../engine/testing';
 import type { GraphDoc } from '../../engine/types';
@@ -92,6 +94,26 @@ describe('data files as inputs', () => {
     const part = give([join(dir, 'hero.glb'), join(dir, 'clip.png')]);
     expect(part.assigned[0].count).toBe(1);
     expect(part.assigned[0].skipped.map((f) => basename(f))).toEqual(['clip.png']);
+  });
+
+  it('`model save` reads a character from the project, inside a group too, and from --input', async () => {
+    const dir = await mixedFolder();
+    const file = join(dir, 'graph.json');
+    const out = join(dir, 'out.glb');
+    const said = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const given = assignInputs(hero(), registry, { positional: [], targeted: [{ node: 'Hero', paths: [join(dir, 'hero.glb')] }] }).graph;
+    const id = given.nodes.find((n) => n.label === 'Hero')!.id;
+    const inGroup = makeGroup(given, registry, [id]);
+    const save = async (graph: GraphDoc, ...more: string[]) => {
+      writeFileSync(file, JSON.stringify(graph));
+      expect(await main(['model', 'save', file, '--out', out, ...more])).toBe(0);
+      return parseGltf(new Uint8Array(readFileSync(out)).buffer).triangleCount;
+    };
+    const own = parseGltf(skinnedStripGlb()).triangleCount;
+    expect(await save(given)).toBe(own);
+    expect(await save(inGroup.graph, '--node', `${inGroup.group.id}/${id}`)).toBe(own);
+    expect(await save(hero(), '--input', `Hero=${join(dir, 'hero.glb')}`)).toBe(own);
+    said.mockRestore();
   });
 
   it('`render --input Hero=hero.glb` loads the model', async () => {

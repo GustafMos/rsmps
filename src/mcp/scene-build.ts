@@ -25,7 +25,7 @@ import { lookParams, type Look } from './looks';
 import { hexOfRgb, presetLook, type Pattern, type PresetLook } from './scene-preset';
 import { findPreset } from '../engine/presets';
 import { didYouMean, styleOf, UNITS, vec, type LampDef, type PartDef, type SpiritDef, type PathDef, type SceneInput, type V3 } from './scene-request';
-import type { SpecNode, ToolCtx } from './tools';
+import { humanize, type SpecNode, type ToolCtx } from './tools';
 
 export type Measure = (nodes: SpecNode[], wires: string[], ids: string[]) => Promise<Map<string, ModelPart[]> | null>;
 
@@ -830,6 +830,7 @@ async function contentOf(b: Build, level: Level, name: string, def: PartDef, at:
     }
     const shading = def.shading ?? (/(^|[\n|;(]\s*)ground\b/.test(def.recipe) ? 'flat' : 'angle');
     const node = addNode(b, name, 'modeler-3d', { startShape: 'recipe', recipe: def.recipe, shading, objectScale: 1, rotX: 0, rotY: 0, rotZ: 0 });
+    node.label = humanize(name);
     // a big single piece (ground, a road, a long wall) wears its grain as a Speckle: a picture there shows waves far off and
     // runs into streaks near the camera with Retro 3D's texture warp
     const big = !def.copies && !def.on && !def.hide && def.wet === undefined && longSide(mesh) >= (b.input.unit ? BIG_M * UNITS[b.input.unit] : BIG_UNITS);
@@ -852,6 +853,7 @@ async function contentOf(b: Build, level: Level, name: string, def: PartDef, at:
       return null;
     }
     const node = addNode(b, name, 'group-3d');
+    node.label = humanize(name);
     for (const k of kids) b.wires.push(`${k.out}.model -> ${node.id}.models`);
     return { ...one, out: node.id, parts: kids.flatMap((k) => k.parts), estimated: kids.some((k) => k.estimated), kids: inner.done };
   }
