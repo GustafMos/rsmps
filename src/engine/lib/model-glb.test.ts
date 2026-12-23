@@ -4,7 +4,7 @@
  */
 import sharp from 'sharp';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { addNode, connect, createGraph } from '../graph';
+import { addNode, connect, createGraph, uid } from '../graph';
 import { makeGroup } from '../group';
 import { harness } from '../testing';
 import type { GraphDoc, Host, MaterialValue, ModelPart } from '../types';
@@ -12,12 +12,13 @@ import { HUMAN_BONES, NAME_SETS, addMesh, addSkin, boxManGlb, boxMesh, morphStri
 import { applyPose, newSkeleton, poseOf, sampleClip } from './character-skin';
 import { wrapBounds } from './gen-phys-maps';
 import { parseGltf } from './gen-gltf';
+import { buildGltfParts, quadMesh, toGlb } from './gen-model-testutil';
 import type { ParsedModel } from './gen-model';
 import { toPhysical } from './mat-mix';
 import { placement, settingsOf } from './mesh-displace';
 import { PHYS_DEFAULTS } from './gen-physical';
 import { partsToGlb, type GlbResult } from './model-glb';
-import { modelPartsOf, modelSizeOf, movingPartsOf, namedParts, remembered } from './model-save';
+import { materialNamer, modelPartsOf, modelSizeOf, movingPartsOf, namedParts, remembered } from './model-save';
 import { pieceParts } from './mesh-pieces';
 import { mul4 } from './path-copies';
 import { scaling } from './place-parts';
@@ -195,6 +196,98 @@ it('writes glass, coat and see-through only where they do something', async () =
   expect(file.json.extensionsRequired).toBeUndefined();
 });
 
+it('a loaded surface is saved again: the same picture bytes, numbers and name, unless the look is replaced', async () => {
+  const picture = async (r: number) => new Uint8Array(await sharp({ create: { width: 4, height: 4, channels: 3, background: { r, g: 128, b: 255 } } }).png().toBuffer());
+  const images = [await picture(128), await picture(20)];
+  const { json, bin } = buildGltfParts([
+    { ...quadMesh(0, 1, { name: 'Skin', pbrMetallicRoughness: { metallicFactor: 0.3, roughnessFactor: 0.6, metallicRoughnessTexture: { index: 1 } }, normalTexture: { index: 0, scale: 0.7 }, occlusionTexture: { index: 1, strength: 0.4 }, emissiveFactor: [1, 0.5, 0], extensions: { KHR_materials_emissive_strength: { emissiveStrength: 3 } } }), uvs: [0, 0, 1, 0, 1, 1, 0, 1] },
+  ]);
+  const chunks = [bin, ...images];
+  const joined = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0));
+  let offset = 0;
+  for (const c of chunks) {
+    if (c !== bin) json.bufferViews.push({ buffer: 0, byteOffset: offset, byteLength: c.length });
+    joined.set(c, offset);
+    offset += c.length;
+  }
+  json.buffers[0].byteLength = joined.length;
+  json.images = [1, 0].map((back) => ({ bufferView: json.bufferViews.length - 1 - back, mimeType: 'image/png' }));
+  json.textures = [{ source: 0 }, { source: 1 }];
+  const mesh = parseGltf(toGlb(json, joined));
+  const file = open(await save([{ mesh, matrix: at(0, 0, 0) }]));
+  const [m] = file.json.materials;
+  expect(Object.keys(m)[0]).toBe('name');
+  expect(m.name).toBe('Skin');
+  expect(m.pbrMetallicRoughness).toMatchObject({ metallicFactor: 0.3, roughnessFactor: 0.6 });
+  expect(m.normalTexture.scale).toBe(0.7);
+  expect(m.occlusionTexture).toEqual({ index: m.pbrMetallicRoughness.metallicRoughnessTexture.index, strength: 0.4 });
+  expect(m.emissiveFactor).toEqual([1, 0.5, 0]);
+  expect(m.extensions.KHR_materials_emissive_strength.emissiveStrength).toBe(3);
+  expect(file.json.extensionsUsed).toContain('KHR_materials_emissive_strength');
+  const back = file.load().materials[0].file!.pictures;
+  expect(Array.from(back.normal!.bytes)).toEqual(Array.from(images[0]));
+  expect(Array.from(back.metallicRoughness!.bytes)).toEqual(Array.from(images[1]));
+
+  // an override colour or a Material: nothing of the file's surface
+  for (const part of [{ tint: { mode: 'override', color: [1, 0, 0, 1] } }, { material: await material({}) }] as Partial<ModelPart>[]) {
+    const [other] = open(await save([{ mesh, matrix: at(0, 0, 0), ...part }])).json.materials;
+    expect(other.occlusionTexture).toBeUndefined();
+    expect(other.normalTexture).toBeUndefined();
+    expect(other.emissiveFactor).toBeUndefined();
+  }
+});
+
+it('names materials after their node or preset group; the same look under two names stays two', async () => {
+  let graph = createGraph('materials');
+  const add = (type: string, params: Record<string, unknown> = {}, label?: string) => {
+    const a = addNode(graph, h.registry, type, { x: 0, y: 0 }, params);
+    graph = a.graph;
+    if (label) graph = { ...graph, nodes: graph.nodes.map((n) => (n.id === a.node.id ? { ...n, label } : n)) };
+    return a.node.id;
+  };
+  const red = add('material', {}, 'Paint');
+  const same = add('material', {}, 'Paint');
+  const other = add('material');
+  const scene = add('scene-3d');
+  // equal settings everywhere: the engine shares what it keeps, the names must not be shared
+  for (const from of [red, same, other]) {
+    const cube = add('object-3d', { shape: 'cube' });
+    graph = connect(graph, h.registry, { node: from, port: 'material' }, { node: cube, port: 'material' });
+    graph = connect(graph, h.registry, { node: cube, port: 'model' }, { node: scene, port: 'models' });
+  }
+  const run = async (g: GraphDoc) => {
+    const parts = await modelPartsOf((node, port) => h.engine.evaluate({ graph: g, node, port }), g, h.registry, scene);
+    h.gpu.begin('test glb');
+    try {
+      return { parts, json: open(await partsToGlb(h.gpu.facade(), parts, { materialName: materialNamer(g, h.registry) })).json };
+    } finally {
+      h.gpu.end();
+    }
+  };
+  const flat = await run(graph);
+  expect(flat.parts.map((q) => q.material!.from)).toEqual([red, same, other]);
+  // one look, one name = one material; the same look under another name is its own
+  expect(flat.json.materials.map((m: any) => m.name)).toEqual(['Paint', 'Material']);
+
+  // the engine stamps on the way out: the same object each time, and what it keeps stays unmarked
+  const value = async (node: string) => (await h.engine.evaluate({ graph, node, port: 'material' })).value as MaterialValue;
+  const first = await value(red);
+  expect(await value(red)).toBe(first);
+  expect(first.from).toBe(red);
+  expect((await value(same)).from).toBe(same);
+
+  // a group that gives a Material (as a preset does) is what the user sees
+  const grouped = makeGroup(graph, h.registry, [other]);
+  const oak = { ...grouped.graph, nodes: grouped.graph.nodes.map((n) => (n.id === grouped.group.id ? { ...n, label: 'Oak' } : n)) };
+  expect((await run(oak)).json.materials.map((m: any) => m.name)).toEqual(['Paint', 'Oak']);
+  expect(materialNamer(oak, h.registry)(`${grouped.group.id}/${other}`)).toBe('Oak');
+  expect(materialNamer(oak, h.registry)('gone')).toBeUndefined();
+
+  // two different Materials under one name are numbered
+  const rough = { ...graph, nodes: graph.nodes.map((n) => (n.id === same ? { ...n, params: { ...n.params, roughness: 0.9 } } : n)) };
+  expect((await run(rough)).json.materials.map((m: any) => m.name)).toEqual(['Paint', 'Paint 2', 'Material']);
+});
+
 it('says in plain words when there is nothing to save', async () => {
   await expect(save([])).rejects.toThrow(/nothing to save as 3D/);
 });
@@ -224,6 +317,28 @@ it('names parts after their node, inside groups too, and keeps two identical nod
   expect(inside.map((q) => q.name)).toEqual(['Left', 'Right']);
   expect(inside[0].from).toBe(`${grouped.group.id}/${one}`);
   expect(namedParts(graph, h.registry, [{ mesh: primitiveMesh('cube') as ParsedModel, matrix: at(0, 0, 0) }])[0].name).toBeUndefined();
+});
+
+it('names copies after the shape they copy, and a node without a label after an id someone wrote', async () => {
+  const run = async (label: string | undefined, id: string) => {
+    let graph = createGraph('copies');
+    const add = (type: string, params: Record<string, unknown> = {}) => {
+      const a = addNode(graph, h.registry, type, { x: 0, y: 0 }, params);
+      graph = a.graph;
+      return a.node.id;
+    };
+    const wheel = add('modeler-3d', { startShape: 'recipe', recipe: 'cyl 0.2 0.1 12' });
+    const copies = add('model-array');
+    graph = connect(graph, h.registry, { node: wheel, port: 'model' }, { node: copies, port: 'model' });
+    // (as in a file written by hand)
+    graph = JSON.parse(JSON.stringify(graph).replaceAll(wheel, id));
+    graph = { ...graph, nodes: graph.nodes.map((n) => (n.id === id ? { ...n, label } : n)) };
+    const parts = await modelPartsOf((node, port) => h.engine.evaluate({ graph, node, port }), graph, h.registry, copies);
+    return parts.slice(0, 2).map((q) => q.name);
+  };
+  expect(await run('Wheels', 'a')).toEqual(['Wheels 1', 'Wheels 2']);
+  expect(await run(undefined, 'back_wheel')).toEqual(['Back wheel 1', 'Back wheel 2']);
+  expect(await run(undefined, uid('n'))).toEqual(['3D Modeler 1', '3D Modeler 2']);
 });
 
 it('writes tangents that point the pictures right and up, as the normal picture is read', async () => {

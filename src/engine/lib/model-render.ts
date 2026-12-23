@@ -10,10 +10,10 @@ import { parseModelBytes } from './gen-model-load';
 import { PRELUDE } from '../gpu/prelude';
 import { deformPhase, deformUniforms, type DeformFeat, type DeformP, deformFeatures } from './gen-deform';
 import { physEnvWgsl } from './gen-physical';
-import { materialKey, materialRasterData, materialRasterGroup, materialRasterLayout, materialRasterWgsl, MATERIAL_RASTER_BYTES } from './gen-material';
+import { materialKey, materialRasterData, materialRasterGroup, materialRasterLayout, materialRasterWgsl, MATERIAL_AMBIENT_OFFSET, MATERIAL_RASTER_BYTES } from './gen-material';
 import { wrapBounds } from './gen-phys-maps';
 import { cameraUniforms, FRAME_WGSL, groundUniforms, pivotedPos, RAY_WGSL, stretchOf, type GroundP, type StretchP } from './gen-3d';
-import { skyToDisplay } from './sky';
+import { skyEvenLight } from './sky';
 import { renderRaytraced, rtTracedGases } from './raytrace/rt-render';
 import { rtRole } from './raytrace/rt-scene';
 import { drawStreaks, renderLiquid } from './liquid/render';
@@ -3004,9 +3004,12 @@ async function renderModelPartsBase(
   const late: GPUBuffer[] = [];
   // the Sky uniform (one for the whole scene)
   let skyBuf: GPUBuffer = pl.noSky;
+  // a sky made of a wired picture has its light on the GPU: copied into the uniforms below, never read back
+  let skyLightBuf: GPUBuffer | null = null;
   if (sky) {
     const f = new Float32Array(SKY_BYTES / 4);
-    for (let k = 0; k < 9; k++) f.set([sky.sh[k * 3], sky.sh[k * 3 + 1], sky.sh[k * 3 + 2], 0], k * 4);
+    const sh = sky.sh;
+    if (sh) for (let k = 0; k < 9; k++) f.set([sh[k * 3], sh[k * 3 + 1], sh[k * 3 + 2], 0], k * 4);
     const rough = Math.sqrt(2 / (Math.max(2, p.gloss) + 2));
     f.set([sky.strength, Math.cos(sky.turn), Math.sin(sky.turn), sky.mips - 1], 36);
     f.set([1, 0.04 + 0.12 * Math.min(1, Math.max(0, p.specular)), Math.min(1, rough), 0.7], 40);
@@ -3014,13 +3017,19 @@ async function renderModelPartsBase(
     skyBuf = gpu.scratch(SKY_BYTES, GPUBufferUsage.UNIFORM, 'model-3d sky');
     device.queue.writeBuffer(skyBuf, 0, f);
     temp.push(skyBuf);
+    if (!sh && sky.light) {
+      skyLightBuf = gpu.scratch(160, GPUBufferUsage.COPY_SRC, 'model-3d sky light');
+      temp.push(skyLightBuf);
+      const e = device.createCommandEncoder({ label: 'model-3d sky light' });
+      e.copyTextureToBuffer({ texture: sky.light }, { buffer: skyLightBuf }, [10, 1]);
+      e.copyBufferToBuffer(skyLightBuf, 0, skyBuf, 0, 144);
+      device.queue.submit([e.finish()]);
+      // the fourth number of the first harmonic is the switch of `skyFill`
+      device.queue.writeBuffer(skyBuf, 12, new Float32Array([opts.skyMatched ? 1 : 0]));
+    }
   }
   // with a sky, a Material gets the sky's overall brightness as its ambient light
-  let skyAmbient = p.ambient;
-  if (sky) {
-    const avg = (sky.sh[0] + sky.sh[1] + sky.sh[2]) / 3 * 0.282095 * 3.5449 * sky.strength;
-    skyAmbient = Math.min(0.75, Math.max(0.3, skyToDisplay(avg) * 0.9));
-  }
+  const skyAmbient = sky?.sh ? skyEvenLight(sky.sh, sky.strength) : p.ambient;
   // the sun's shadow map: an orthographic camera looking along the light, fitted to the box of all parts
   const shadowsOn = (opts.shadows === true || parts.some((q) => q.catcher)) && !lightView && light[1] > -0.999;
   let shadowCam: CameraValue | null = null;
@@ -3269,6 +3278,11 @@ async function renderModelPartsBase(
     if (q.material && !q.material.pictureOnly && mp) {
       const mbuf = gpu.scratch(MATERIAL_RASTER_BYTES, GPUBufferUsage.UNIFORM, 'model-3d scene material frame');
       device.queue.writeBuffer(mbuf, 0, materialRasterData(q.material, { light, ambient: skyAmbient, cel: p.cel, steps: p.celSteps, width: W, height: H, wrap: wrapBounds(q.mesh) }));
+      if (skyLightBuf) {
+        const e = device.createCommandEncoder({ label: 'model-3d sky light' });
+        e.copyBufferToBuffer(skyLightBuf, 144, mbuf, MATERIAL_AMBIENT_OFFSET, 4);
+        device.queue.submit([e.finish()]);
+      }
       temp.push(mbuf);
       const variant = variants[i];
       let extra: GPUBindGroupEntry[] = [];

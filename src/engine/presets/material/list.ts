@@ -65,6 +65,28 @@ const PLANKS = material({
   thumb: 0.55,
 });
 
+// Flat: the figure is only colour. What reads as rough is fine fibre, open pores, an uneven sheen and hairline scratches.
+const TABLETOP = material({
+  id: 'worn-tabletop', title: 'Worn tabletop', keywords: ['desk', 'table', 'workbench', 'counter', 'used', 'scratched', 'wood', 'timber', 'grain', 'matte'], description: 'A flat wooden desk or table top in daily use: fine grain, a dull uneven sheen and hairline scratches.', size: 0.6,
+  nodes: [
+    wave('figure', { kind: 'wood', count: 17, pores: 0.5, distortion: 0.45, sharpness: 0.4, detail: 6, colorA: WHITE, colorB: rgb(0.66, 0.56, 0.46), size: '2048' }),
+    noise('fibre', rgb(0.7, 0.66, 0.62), WHITE, { scale: 200, stretchX: 40, detail: 3, contrast: 1.7, seed: 12, size: '2048' }),
+    math('wood', 'multiply'),
+    scratches('pores', { count: 2000, length: 0.022, width: 1, direction: 0, spread: 3, curve: 0.1, seed: 9, size: '2048' }),
+    levels('open', { outBlack: 1, outWhite: 0.5 }),
+    math('grained', 'multiply'),
+    noise('use', rgb(0.8, 0.77, 0.74), WHITE, { scale: 4, stretchX: 2, detail: 7, contrast: 1.7, seed: 15 }),
+    math('color', 'multiply'),
+    noise('sheen', grey(0.34), grey(0.66), { scale: 5, detail: 8, roughness: 0.62, contrast: 1.9, seed: 21, size: '1024' }),
+    scratches('marks', { count: 520, length: 0.045, width: 0.6, curve: 0.25, seed: 6, size: '2048' }),
+    math('rmap', 'add', { amount: 0.3 }),
+    mat('m', { baseColor: lin(0.25, 0.135, 0.062), roughness: 0.56, coat: 0.1, coatRoughness: 0.35, bumpHeight: 0.00008, grain: 'piece' }),
+  ],
+  wires: ['figure.image -> wood.image', 'fibre.image -> wood.b', 'pores.image -> open.image', 'wood.image -> grained.image', 'open.image -> grained.b', 'grained.image -> color.image', 'use.image -> color.b', 'color.image -> m.colorMap', 'sheen.image -> rmap.image', 'marks.image -> rmap.b', 'rmap.image -> m.roughnessMap', 'fibre.image -> m.heightMap'],
+  show: [colorShow('m'), roughShow('m'), { node: 'rmap', param: 'amount', label: 'Scratches' }, { node: 'm', param: 'coat', label: 'Varnish' }, { node: 'figure', param: 'count', label: 'Grain count', advanced: true }, { node: 'm', param: 'grain', label: 'Texture runs along', advanced: true }],
+  thumb: 0.45,
+});
+
 const PLY = material({
   id: 'ply-edge', title: 'Ply edge', keywords: ['plywood', 'layers', 'laminate', 'edge', 'wood', 'veneer', 'birch', 'deck', 'skateboard'], description: 'The cut edge of plywood: thin layers with dark glue lines.', size: 0.06,
   nodes: [
@@ -845,7 +867,7 @@ const PAPER = material({
 });
 
 export const MATERIAL_PRESETS = [
-  ...WOODS, PLANKS, PLY, PAINTED,
+  ...WOODS, PLANKS, TABLETOP, PLY, PAINTED,
   LEATHER, SUEDE, ...CLOTHS, VELVET,
   BRICK, MOSSY, MOSSY_WALL, PLASTER, OLD_PLASTER, CONCRETE, ASPHALT, WET, COBBLES, SETTS, MARBLE, ROCK, SAND, GRASS, ROOF,
   BRUSHED, ...METALS, RUST, CARPAINT,

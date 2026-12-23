@@ -4,26 +4,55 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+## [0.90.0-beta.55] - 2026-12-23
+
+Take your 3D models out of the app with their materials on. Wood grain follows every board, water fills the joints between stones, edges wear and ivy climbs, and an AI assistant can save pictures and videos for you.
+
 ### Added
+- **Save as .glb**: a 3D Scene, and every node with a 3D Model, saves as one file with its shape, part names and materials, for Blender, web pages and game engines. The button is in the Inspector and in the node's menu.
+- Save as .glb: **With movement.** What moves in the project is saved as an animation, and a 3D Character or Animal 3D keeps its bones and the face shapes it uses. Untick it for one pose. Cloth, water and other shapes that change are saved as they are at the start. Lights and cameras are not saved.
+- Group 3D: **Unit in metres** (Advanced settings) gives a saved .glb its real size.
+- Material: **Texture runs along: Each piece.** Wood grain runs along the longest side of every separate board or beam, tilted ones too, and no two boards look the same. Oak, Walnut and Maple do this by themselves when you add them.
 - **Wear Mask** (new node): finds a model's worn edges, inner corners, upward faces, the places near the ground and under ledges, from its shape. Wire it into **Where**. Inner corners and under ledges also see the other objects of the same 3D Scene (**Other objects too**), so dirt gathers where they meet.
 - **Layered materials:** several Mix Materials can lie on one another, each in its own places. A 3D Scene draws them, also Raytraced.
 - **Where** on Mix Material (two materials by place, with Edge height for moss on top or chipped paint) and on Scatter on Surface (copies grow only there).
 - One-step setups on a Material: **Worn edges**, **Dirt in corners**, **Moss on top**, **Grime below ledges**. **Choose where they grow** on a Scatter on Surface, **Grow ivy on it** on a model in a 3D Scene.
 - **Climbing Plant** (new node): ivy that creeps over a 3D model, round corners and over ledges. Animate Growth to watch it spread.
-- AI assistant: a part of a scene can have wear (worn edges, rust, dirt, moss, snow, grime, damp) and ivy.
+- New material presets: **Wood planks**, **Stone setts** (flat city paving in tight rows) and **Old plaster** (a brick wall with its plaster coming off, with sliders for how much has fallen, the cracks and the raised edge).
+- Mix Material: **Fill low spots.** The second material lies like water, sand or snow: joints and dents fill first, the tops stay dry longest. **Puddles mirror** makes puddles smooth, still water while the ground between them keeps its look.
+- Material: Relief scale (Advanced settings) makes all of its relief deeper or flatter at once.
+- 3D Scene: **Firm contact**, stronger contact shadows under round shapes, so a ball no longer seems to float. Saved scenes keep theirs.
+- Defocus: Smooth falloff. Depth Remap: Lens spacing.
 - Desktop app: the **rsmps command** comes with it. A terminal or another program can render, check graphs, build 3D projects and run the assistant server without Node.js. The Windows installer adds it; elsewhere press Install in Settings, AI assistant, Command line.
 - Desktop app: **Folder for assistants** (Settings, AI assistant). Choose a folder and an AI assistant can save projects there. It can save nowhere else and never replaces your files.
 - Desktop app: AI assistants can now draw pictures and videos, and save them in that folder.
+- AI assistant: every material preset works by name in a scene, takes a color and comes out in real-world size. New: real background blur from a camera f-stop, copies along a path, puddle size, copies that glow or turn to dark glass by chance (lit windows), and parts that keep their own names.
+- AI assistant: a part of a scene can have wear (worn edges, rust, dirt, moss, snow, grime, damp) and ivy.
+- Command line: `--input` loads 3D models (.glb, .gltf, .vrm, .obj), .cube LUTs, splats and subtitles, for example `--input "Hero=hero.glb"`. A file the node cannot take is named instead of dropped.
+- Command line: `rsmps model save project.rsmps.json --out car.glb` saves a model (`--still` leaves the movement out), and `rsmps render --range 23.5-34` writes only a part of the timeline.
 - **Wiki.** Short guides and a page for every node (what it does, when it was added and last changed, known limitations) at https://github.com/GustafMos/rsmps/wiki.
 - Help: node pages list the node's known limitations.
 
 ### Changed
+- Desktop app: the download is about 57 MB bigger on Windows, 72 MB on Linux and 95 MB on Mac, because the rsmps command comes with it.
+- Graphics memory: when the browser hides the graphics card's name, a computer now gets 1024 MB instead of 384 MB.
+- 3D Modeler: its Save as .glb is now the same button as everywhere else, with materials. Save as .obj stays.
 - **Ivy on a wall** template: the wall is built like a real one, with whole stones, cap stones, a stone sill and a lintel.
+- Material presets: the depth follows the Size setting. Leather has a finer, real-size grain.
+- Footprints and Drip Trail no longer slow down as a scene gets longer (up to 8 times faster after 40 seconds).
+- AI assistant: a scene in the Studio light stands before plain grey, the white lamp panels only show in reflections. A scene too long for a link is saved as a file, a heavy picture steps down in quality and says so, and all mistakes come in one answer.
 
 ### Fixed
+- **Settings changed on a group or preset node, such as Brick color, were lost** in a shared file, a share link and a scene saved by an AI assistant. Files made before this fix need those settings set again.
+- 3D Character: files that keep the body in centimetres and the bones in metres get their real size (Correct size, in Advanced settings; off in saved projects, so nothing already placed changes).
+- 3D Character: every skin of a file moves, and a helmet or sword that hangs on a bone goes with it.
 - A setting that goes by a wire, such as Edge height on Mix Material, now shows or hides on the node as it does in the settings panel.
-- Help: the first line of 16 node pages, such as CRT Display, no longer stops in the middle of a sentence.
+- Body Pose and Face Capture behind a live camera no longer freeze the picture for about a second each time the loop restarts.
+- Sky: light from a moving picture follows it on every frame of a render. It froze at the first frame.
 - Desktop app: the AI assistant connection works again in the installed app. Settings said this version had none.
+- AI assistant: tipped shapes keep the direction of their pattern when a group has many shapes, and a look written with the wrong word says so instead of coming out white.
+- Command line: videos 1920, 1280 or 640 pixels wide can be read again, and upright phone videos are read upright with newer ffmpeg versions.
+- Help: the first line of 16 node pages, such as CRT Display, no longer stops in the middle of a sentence.
 
 ## [0.90.0-beta.54] - 2026-12-23
 

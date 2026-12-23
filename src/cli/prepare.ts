@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import type { Registry } from '../engine/define';
 import { setParam, withEffectiveDuration } from '../engine/graph';
+import { GROUP_TYPE, groupData } from '../engine/group';
 import { DEFAULT_PROJECT, type AssetsParam, type GraphDoc, type NodeInstance, type ParamDef } from '../engine/types';
 import { EDITION_MAX, MADE_WITH_RE, currentEdition } from '../io/project-upgrade';
 import { expandInputs } from './media';
@@ -133,6 +134,34 @@ const TAKES: Record<AssetsParam['accept'], string> = {
   subtitles: 'subtitles (.srt, .vtt)',
   any: 'media and data files',
 };
+
+/** `--input` flags as written: `<node>=<path>`, and further paths for the same node. */
+export function inputFlags(values: readonly string[] | undefined): InputAssignment['targeted'] {
+  const out: InputAssignment['targeted'] = [];
+  for (const v of values ?? []) {
+    const eq = v.indexOf('=');
+    if (eq > 0 && !/^[a-zA-Z]:[\\/]/.test(v.slice(0, eq + 1))) out.push({ node: v.slice(0, eq), paths: [v.slice(eq + 1)] });
+    else if (out.length) out[out.length - 1].paths.push(v);
+    else throw new Error(`Bad --input "${v}": expected <node>=<path>.`);
+  }
+  return out;
+}
+
+/** Every file the nodes' settings name, whatever the setting is called, groups' insides included. Bypassed nodes read nothing. */
+export function nodeFiles(nodes: readonly NodeInstance[], registry: Registry): Set<string> {
+  const files = new Set<string>();
+  for (const n of nodes) {
+    if (n.bypass) continue;
+    if (n.type === GROUP_TYPE) for (const file of nodeFiles(groupData(n).nodes, registry)) files.add(file);
+    const def = registry.get(n.type);
+    if (!def) continue;
+    for (const [key, p] of Object.entries(def.params)) {
+      const list = (p as ParamDef).type === 'assets' ? n.params[key] : undefined;
+      if (Array.isArray(list)) for (const id of list) if (typeof id === 'string') files.add(id);
+    }
+  }
+  return files;
+}
 
 export interface Assigned {
   node: string;

@@ -1,9 +1,10 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { MESH_OPS } from '../mesh-tools';
 import { checkMesh, isClosed, volume } from '../mesh-tools.testing';
-import { faceNormal, type EditMesh } from '../mesh-edit';
+import { faceNormal, startMesh, type EditMesh } from '../mesh-edit';
 import { EXAMPLES, buildRecipe, loadBooleans, recipeReference, runRecipe } from './index';
 import { detailed } from './detail';
+import { handEdited, modelerShape } from './node';
 import { RecipeError } from './parse';
 import { SHAPES, SOLID_OPS, recipeMeshOps } from './run';
 import { rimEdges, sharpEdges, sideFaces } from './select';
@@ -290,4 +291,18 @@ describe('soft joins', () => {
       }
     }
   });
+});
+
+it('a project file written with its keys in another order still shows the recipe; a hand edit still wins', () => {
+  const { v, f } = startMesh('cube');
+  const recipe = 'cyl 1 2 12';
+  for (const cube of [{ v, f }, { f, v }, { c: {}, f, v }]) {
+    expect(handEdited(cube)).toBe(false);
+    expect(modelerShape({ mesh: JSON.parse(JSON.stringify(cube)), startShape: 'recipe', recipe }).fromRecipe).toBe(true);
+  }
+  const moved = [...v];
+  moved[4] += 0.001;
+  const turned = [...f.slice(1), f[0]];
+  for (const edited of [{ v: moved, f }, { v, f: turned }, { v, f, c: { '0_1': 1 } }, { v, f: f.slice(1) }, {}]) expect(handEdited(edited)).toBe(true);
+  expect(handEdited(null)).toBe(false);
 });

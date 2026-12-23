@@ -7,6 +7,8 @@
  * the skinned mesh under it, with the UNPOSED vertices, so the bones make the pose. With `motion` (lib/model-motion.ts) what moves over
  * the project's time goes into one animation (LINEAR).
  *
+ * Layered materials (Mix Material with a surface mask) are baked into pictures of the part's own, on an atlas (lib/glb-layers.ts).
+ *
  * A Material's pictures are placed by three projections in RSMPS; the file gets one per triangle, baked into its UVs
  * (lib/mesh-displace.ts `placement`, the processor's version of the shaders). What a map means follows `phSurf` (lib/gen-material.ts).
  *
@@ -17,12 +19,16 @@ import type { ImageValue, MaterialValue, ModelPart, NodeGpu } from '../types';
 import { poseOf, type Pose, type PoseOrigin } from './character-skin';
 import type { ModelMotion, PartMotion } from './model-motion';
 import { wrapBounds } from './gen-phys-maps';
+import { ATLAS_BUDGET, ATLAS_MIN, bakeLayers, pacer, texelFor, unwrap, type Baked, type Paint, type Pixels, type Unwrap } from './glb-layers';
 import { PHYS_DEFAULTS, physLinear } from './gen-physical';
-import { DEFAULT_MATERIAL, type ModelMaterial, type ModelTexture, type ParsedModel } from './gen-model';
+import { DEFAULT_MATERIAL, type FilePicture, type ModelMaterial, type ModelTexture, type ParsedModel } from './gen-model';
 import { writeGlb } from './glb-write';
 import { toPhysical } from './mat-mix';
 import { displaceParts, placement, settingsOf, type DisplaceSettings } from './mesh-displace';
 import { pieceParts } from './mesh-pieces';
+import { layerTerms, upOf, type V3 } from './surface-mask';
+import { pictureData, surfaceMaskParts } from './surface-mask-parts';
+import { surfaceReach } from './surface-reach';
 import { scaling } from './place-parts';
 import { encodePngRgb, encodePngRgba } from './terrain-export';
 
@@ -35,6 +41,8 @@ export interface GlbOptions {
   check?: () => void;
   /** Name of the root node (and of the animation). */
   name?: string;
+  /** The name of the Material made by the node `from` (lib/model-save.ts `materialNamer`). Absent: Materials have no name in the file. */
+  materialName?: (from: string) => string | undefined;
   /** The parts over time, for parts in this order. null = sampled and nothing moves; absent = one moment on purpose. */
   motion?: ModelMotion | null;
   /** Turns a mesh texture that is neither PNG nor JPEG (a loaded file's WebP) into a picture. Without it such a texture is left out. */
@@ -132,13 +140,6 @@ class Store {
     }
     return out;
   }
-}
-
-/** A picture's straight RGBA8. */
-interface Pixels {
-  data: Uint8ClampedArray;
-  width: number;
-  height: number;
 }
 
 /** Bilinear, wrapping, at picture coordinates (0, 0 = top left). */
@@ -474,6 +475,58 @@ function buildGeometry(store: Store, mesh: ParsedModel, flat: boolean, look: Loo
   return { attributes, prims, from };
 }
 
+/** The vertex arrays of a baked part: its atlas UVs, and as tangent each chart's u direction (what lib/glb-layers.ts baked for). */
+function atlasGeometry(store: Store, atlas: Unwrap, size: V3, tangents: boolean): Geometry {
+  const { mesh, chart, axisU, axisV } = atlas;
+  const P = mesh.positions, N = mesh.normals, I = mesh.indices;
+  const n = mesh.vertexCount;
+  const position = new Float32Array(n * 3), normal = new Float32Array(n * 3), tangent = new Float32Array(n * 4);
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let v = 0; v < n; v++) {
+    for (let k = 0; k < 3; k++) {
+      const x = k === 2 ? -P[v * 3 + k] : P[v * 3 + k];
+      position[v * 3 + k] = x;
+      lo[k] = Math.min(lo[k], position[v * 3 + k]);
+      hi[k] = Math.max(hi[k], position[v * 3 + k]);
+    }
+    const m = unit3(N[v * 3], N[v * 3 + 1], N[v * 3 + 2], [0, 1, 0]);
+    normal.set([m[0], m[1], -m[2]], v * 3);
+    if (!tangents) continue;
+    const c = chart[v] * 3;
+    // (the u direction is in scene units along the part's axes: back into the mesh's own numbers)
+    const t = inPlane(m, [axisU[c] / size[0], axisU[c + 1] / size[1], axisU[c + 2] / size[2]]);
+    const up = [-axisV[c] / size[0], -axisV[c + 1] / size[1], -axisV[c + 2] / size[2]];
+    tangent.set([t[0], t[1], -t[2] || 0, sign3(m, t, up) < 0 ? 1 : -1], v * 4);
+  }
+  const attributes: Record<string, number> = {
+    POSITION: store.accessor(position, 'VEC3', 34962, { min: lo, max: hi }),
+    NORMAL: store.accessor(normal, 'VEC3', 34962),
+    TEXCOORD_0: store.accessor(mesh.uvs.slice(), 'VEC2', 34962),
+  };
+  if (tangents) attributes.TANGENT = store.accessor(tangent, 'VEC4', 34962);
+  const prims = groupsOf(mesh).map((g) => {
+    const list = I.subarray(g.start, g.start + g.count);
+    return { material: g.material, indices: store.accessor(n <= 65535 ? Uint16Array.from(list) : Uint32Array.from(list), 'SCALAR', 34963) };
+  }).filter((_, k) => groupsOf(mesh)[k].count > 0);
+  return { attributes, prims, from: Array.from(atlas.from) };
+}
+
+/** A layered part's baked pictures and the atlas they lie on. Copies that look alike share one. */
+interface Worn {
+  atlas: Unwrap;
+  baked: Baked;
+  /** The textures, once written. */
+  maps: { color: number; metalRough?: number; normal?: number; emissive?: number };
+  /** What the material's factor still multiplies the colour by (tint and variety). */
+  factor: number[];
+}
+
+/** Layered materials that can be baked: still, solid models (lib/surface-mask-parts.ts leaves the others with their bottom material). */
+const bakes = (q: ModelPart): boolean =>
+  !!q.material?.layers?.length && !q.material.pictureOnly && !q.catcher && !q.liquid && !q.volume && !q.light && q.mesh.triangleCount > 0 && q.matrix.length === 16 && !q.mesh.liveKey && !q.mesh.skin;
+
+const sizeOfMatrix = (m: readonly number[]): V3 => [Math.hypot(m[0], m[1], m[2]) || 1e-6, Math.hypot(m[4], m[5], m[6]) || 1e-6, Math.hypot(m[8], m[9], m[10]) || 1e-6];
+
 const FLAT_LOOKS: Partial<Record<MaterialValue['model'], string>> = { toon: 'Toon', hologram: 'Hologram', matcap: 'Matcap', wire: 'Wire grid' };
 
 export async function partsToGlb(gpu: NodeGpu, parts: readonly ModelPart[], opts: GlbOptions = {}): Promise<GlbResult> {
@@ -482,7 +535,8 @@ export async function partsToGlb(gpu: NodeGpu, parts: readonly ModelPart[], opts
   const notes = new Set<string>();
   const note = (text: string) => void notes.add(text);
   // (a grain that follows each piece becomes the mesh's own UVs first, as before drawing)
-  const shown = await displaceParts({ gpu, quality: 'preview', note }, pieceParts(parts));
+  const pieced = pieceParts(parts);
+  const shown = await displaceParts({ gpu, quality: 'preview', note }, pieced);
 
   const store = new Store();
   const materials: Json[] = [];
@@ -643,14 +697,56 @@ export async function partsToGlb(gpu: NodeGpu, parts: readonly ModelPart[], opts
     note(`A texture of the kind ${t.mime} could not be saved.`);
     return null;
   };
-  const material = (m: Json): number => {
-    const key = JSON.stringify(m);
+  const materialNames = new Set<string>();
+  /** One material per look and name: the same look under two names stays two. */
+  const material = (m: Json, name: string | undefined): number => {
+    const key = JSON.stringify([name ?? null, m]);
     let id = materialIds.get(key);
     if (id === undefined) {
       materialIds.set(key, (id = materials.length));
-      materials.push(m);
+      let own = name;
+      for (let n = 2; own && materialNames.has(own); n++) own = `${name} ${n}`;
+      if (own) materialNames.add(own);
+      materials.push(own ? { name: own, ...m } : m);
     }
     return id;
+  };
+  /** A loaded file's own picture (normal, roughness...), kept though it is not drawn. */
+  const kept = new Map<FilePicture, Promise<number | null>>();
+  const fileTexture = (p: FilePicture): Promise<number | null> => {
+    let made = kept.get(p);
+    if (!made) {
+      // (only what is decoded needs a buffer of its own)
+      const plain = p.mime === 'image/png' || p.mime === 'image/jpeg';
+      kept.set(p, (made = plain ? Promise.resolve(store.texture(p.bytes, p.mime)) : meshTexture({ data: p.bytes.slice().buffer as ArrayBuffer, mime: p.mime }, false)));
+    }
+    return made;
+  };
+  /** The surface the file came with, on top of its colour. */
+  const fileSurface = async (out: Json, mat: ModelMaterial, hasUVs: boolean): Promise<void> => {
+    const f = mat.file!;
+    const add = async (into: Json, key: string, p: FilePicture | undefined, extra: Json = {}): Promise<boolean> => {
+      const id = p && hasUVs ? await fileTexture(p) : null;
+      if (id !== null) into[key] = { index: id, ...extra };
+      return id !== null;
+    };
+    const pbr = out.pbrMetallicRoughness;
+    const { pictures } = f;
+    // (numbers that only scaled a picture that is not written would say something else)
+    if ((await add(pbr, 'metallicRoughnessTexture', pictures.metallicRoughness)) || !pictures.metallicRoughness) {
+      pbr.metallicFactor = f.metallic;
+      pbr.roughnessFactor = f.roughness;
+    }
+    await add(out, 'normalTexture', pictures.normal, f.normalScale !== undefined ? { scale: f.normalScale } : {});
+    await add(out, 'occlusionTexture', pictures.occlusion, f.occlusionStrength !== undefined ? { strength: f.occlusionStrength } : {});
+    if (!f.emissive) return;
+    if (!(await add(out, 'emissiveTexture', pictures.emissive)) && pictures.emissive) return;
+    const strength = f.emissiveStrength ?? 1;
+    out.emissiveFactor = f.emissive.map((v) => v * Math.min(1, strength));
+    if (strength > 1) {
+      used.add('KHR_materials_emissive_strength');
+      out.extensions = { KHR_materials_emissive_strength: { emissiveStrength: strength } };
+    }
   };
   const alphaFields = (out: Json, blend: boolean, mesh: ModelMaterial | null) => {
     if (blend) out.alphaMode = 'BLEND';
@@ -662,7 +758,7 @@ export async function partsToGlb(gpu: NodeGpu, parts: readonly ModelPart[], opts
   };
 
   /** A mesh material of a part that has no Material (or only a picture). */
-  const plainMaterial = async (q: ModelPart, mat: ModelMaterial): Promise<Json> => {
+  const plainMaterial = async (q: ModelPart, mat: ModelMaterial, hasUVs: boolean): Promise<Json> => {
     const colour = partColour(q);
     const picture = q.material?.pictureOnly ? q.material.maps.colorMap : null;
     const source: ModelTexture | null = colour.override ? null : picture ? { data: new ArrayBuffer(0), mime: 'image/png', image: picture } : mat.texture;
@@ -679,7 +775,7 @@ export async function partsToGlb(gpu: NodeGpu, parts: readonly ModelPart[], opts
     if (q.shading === 'unlit') {
       used.add('KHR_materials_unlit');
       out.extensions = { KHR_materials_unlit: {} };
-    }
+    } else if (mat.file && !colour.override) await fileSurface(out, mat, hasUVs);
     return out;
   };
 
@@ -691,7 +787,8 @@ export async function partsToGlb(gpu: NodeGpu, parts: readonly ModelPart[], opts
     return made;
   };
   const roughMetal = new Map<string, number>();
-  const makeSurface = async (source: MaterialValue) => {
+  /** `bare`: no textures, only the notes and what is not a per-texel value (the textures of a layered part are baked). */
+  const makeSurface = async (source: MaterialValue, bare = false) => {
     const flatLook = FLAT_LOOKS[source.model];
     if (flatLook) note(`${flatLook} looks are saved with their plain colour.`);
     if (source.solidGlass) note('Glass that hides what is behind it is saved see-through.');
@@ -721,7 +818,9 @@ export async function partsToGlb(gpu: NodeGpu, parts: readonly ModelPart[], opts
 
     // ---- roughness and metal (G and B of one picture)
     const roughMap = m.maps.roughnessMap ? await read(m.maps.roughnessMap) : null;
-    if (packA || roughMap) {
+    if (bare) {
+      // (nothing: the baked pictures hold roughness and metal)
+    } else if (packA || roughMap) {
       // (Materials that differ only in where the pictures lie share it)
       const key = [m.maps.packA ? idOf(m.maps.packA) : 0, m.maps.roughnessMap ? idOf(m.maps.roughnessMap) : 0, m.a[0], m.a[1]].join();
       let id = roughMetal.get(key);
@@ -750,7 +849,7 @@ export async function partsToGlb(gpu: NodeGpu, parts: readonly ModelPart[], opts
     }
 
     let colorAlpha = false;
-    if (m.maps.colorMap) {
+    if (!bare && m.maps.colorMap) {
       const img = await read(m.maps.colorMap);
       for (let i = 3; i < img.data.length; i += 4) {
         if (img.data[i] < 255) {
@@ -760,9 +859,9 @@ export async function partsToGlb(gpu: NodeGpu, parts: readonly ModelPart[], opts
       }
       pbr.baseColorTexture = { index: await pictureTexture(m.maps.colorMap, colorAlpha) };
     }
-    if (m.maps.normalMap) out.normalTexture = { index: await pictureTexture(m.maps.normalMap, false), ...(m.f[2] !== 1 ? { scale: m.f[2] } : {}) };
+    if (!bare && m.maps.normalMap) out.normalTexture = { index: await pictureTexture(m.maps.normalMap, false), ...(m.f[2] !== 1 ? { scale: m.f[2] } : {}) };
 
-    if (m.flags.emission) {
+    if (!bare && m.flags.emission) {
       const e = [0, 1, 2].map((i) => physLinear(m.b[i]) * Math.max(0, m.b[3]));
       const top = Math.max(...e);
       if (top > 0) {
@@ -830,12 +929,162 @@ export async function partsToGlb(gpu: NodeGpu, parts: readonly ModelPart[], opts
     return out;
   };
 
+  // ---- layered parts: one set of pictures each, baked
+  const paintOf = async (m: MaterialValue, matrix: number[]): Promise<Paint> => {
+    const map = async (image: ImageValue | null | undefined): Promise<Pixels | undefined> => (image ? read(image) : undefined);
+    const paint: Paint = {
+      m,
+      color: await map(m.maps.colorMap),
+      normal: await map(m.maps.normalMap),
+      rough: await map(m.maps.roughnessMap),
+      packA: await map(m.maps.packA),
+      emission: await map(m.maps.emissionMap),
+      height: await map(m.maps.height),
+      place: null,
+    };
+    if (paint.color || paint.normal || paint.rough || paint.packA || paint.emission || paint.height) paint.place = settingsOf(m, matrix);
+    return paint;
+  };
+  const worn = new Map<number, Worn>();
+  const bakeWorn = async (): Promise<void> => {
+    const layered = shown.map((q, i) => (bakes(q) ? i : -1)).filter((i) => i >= 0);
+    const moving = shown.some((q) => q.material?.layers?.length && (q.mesh.liveKey || q.mesh.skin));
+    if (!layered.length && !moving) return;
+    const pace = pacer(opts.check);
+    const atlases = new Map<string, Unwrap>();
+    const atlasOf = new Map<number, Unwrap>();
+    for (const i of layered) {
+      const q = shown[i];
+      const size = sizeOfMatrix(q.matrix);
+      const materials = [q.material!, ...q.material!.layers!.map((l) => l.material)].map(toPhysical);
+      const texel = texelFor(layerTerms(q.material!.layers!).reaches, materials, size);
+      const flat = q.shading === 'flat';
+      const key = `${idOf(q.mesh)}|${size.map((v) => v.toFixed(5))}|${texel.toFixed(5)}|${flat}`;
+      let atlas = atlases.get(key);
+      if (!atlas) atlases.set(key, (atlas = await unwrap(q.mesh, size, { texel, flat, pace })));
+      atlasOf.set(i, atlas);
+      opts.check?.();
+    }
+    // every part at once, so that "Other objects too" sees its neighbours; the shape is read on the meshes as they came
+    const input = shown.map((q, i) => (atlasOf.has(i) ? { ...q, mesh: atlasOf.get(i)!.mesh } : q));
+    const spread = await surfaceMaskParts({ gpu, quality: 'final', note }, input, pieced);
+    opts.check?.();
+
+    // what differs between two parts' pictures (copies share the finer mesh's reaches)
+    interface Job { atlas: Unwrap; q: ModelPart; bottom: MaterialValue; overs: ModelPart[]; refined: ModelPart['mesh']; factor: number[]; mul: number[]; override: boolean; parts: number[]; side: number }
+    const jobs = new Map<string, Job>();
+    let at = 0;
+    for (let i = 0; i < shown.length; i++) {
+      const under = spread[at++];
+      const overs: ModelPart[] = [];
+      while (spread[at]?.over) overs.push(spread[at++]);
+      const atlas = atlasOf.get(i);
+      if (!atlas) continue;
+      const q = shown[i];
+      const colour = partColour(q);
+      const mul = colour.rgb({ ...DEFAULT_MATERIAL, baseColor: [1, 1, 1, 1] });
+      // tint and variety go into the material's factor, so copies that only differ by them share the pictures
+      const inFactor = mul.every((v) => v <= 1);
+      const key = [idOf(atlas), idOf(overs[0]?.over!.reach ?? under.mesh), idOf(q.material!), colour.override, inFactor ? '' : mul.join()].join();
+      let job = jobs.get(key);
+      if (!job) jobs.set(key, (job = { atlas, q, bottom: under.material!, overs, refined: under.mesh, factor: inFactor ? mul : [1, 1, 1], mul: inFactor ? [1, 1, 1] : mul, override: colour.override, parts: [], side: atlas.side }));
+      job.parts.push(i);
+    }
+
+    // one budget of texels for the file
+    const list = [...jobs.values()];
+    for (let total = list.reduce((a, j) => a + j.side * j.side, 0); total > ATLAS_BUDGET; ) {
+      const big = list.reduce((a, j) => (j.side > a.side ? j : a));
+      if (big.side <= ATLAS_MIN) break;
+      total -= (big.side * big.side * 3) / 4;
+      big.side /= 2;
+    }
+
+    for (const job of list) {
+      const { atlas, q, bottom, overs } = job;
+      const source = shown[job.parts[0]].mesh;
+      const size = sizeOfMatrix(q.matrix);
+      // (the layers that survived, in order: one whose rules were all left out has no part)
+      const terms = layerTerms(q.material!.layers!);
+      const kept = terms.layers.filter((l) => l.terms.length || !l.layer.mask.terms.length);
+      const layers = [];
+      for (let k = 0; k < overs.length; k++) {
+        const over = overs[k].over!;
+        const own = [];
+        for (let n = 0; n < over.terms.length; n++) {
+          const t = kept[k].terms[n].term;
+          const picture = t.where === 'picture' && t.picture ? await pictureData(gpu, t.picture) : null;
+          // a painted mask is read by the model's own UVs, not the atlas's
+          own.push({ ...over.terms[n], ...(picture ? { picture: surfaceReach(source, size, t, upOf(t, q.matrix, size), picture).at } : {}) });
+        }
+        layers.push({ ...(await paintOf(overs[k].material!, q.matrix)), terms: own, heightBlend: over.heightBlend, ...(over.raise ? { raise: over.raise } : {}) });
+        const mine = overs[k].material!.phys ?? PHYS_DEFAULTS, theirs = bottom.phys ?? PHYS_DEFAULTS;
+        if ((['transmission', 'coat', 'sheen'] as const).some((n) => mine[n] > 0.001 && Math.abs(mine[n] - theirs[n]) > 0.001)) note('Glass, clear coat or sheen of a layer is not saved: the file has those of the material underneath.');
+      }
+      const slots = [];
+      for (const g of groupsOf(source)) {
+        const mat = source.materials[g.material] ?? DEFAULT_MATERIAL;
+        let texture: Pixels | undefined;
+        if (mat.texture && !job.override) {
+          const image = mat.texture.image ?? (await opts.decode?.(mat.texture.data, mat.texture.mime));
+          if (image) texture = await read(image);
+          else note(`A texture of the kind ${mat.texture.mime} could not be saved.`);
+        }
+        slots.push({ material: mat, ...(texture ? { texture } : {}) });
+      }
+      const baked = await bakeLayers({ atlas, refined: job.refined, reach: overs[0]?.over!.reach ?? new Float32Array(job.refined.vertexCount * 4), source, size, bottom: await paintOf(bottom, q.matrix), layers, slots, override: job.override, mul: job.mul, side: job.side, pace });
+      opts.check?.();
+      const texture = async (data: Uint8ClampedArray, alpha: boolean) => store.texture(await (alpha ? encodePngRgba : encodePngRgb)(data, baked.side, baked.side), 'image/png');
+      const maps: Worn['maps'] = { color: await texture(baked.color, baked.cut || baked.blend) };
+      if (baked.metalRough) maps.metalRough = await texture(baked.metalRough, false);
+      if (baked.normal && q.shading !== 'unlit') maps.normal = await texture(baked.normal, false);
+      if (baked.emissive) maps.emissive = await texture(baked.emissive, false);
+      for (const i of job.parts) worn.set(i, { atlas, baked, maps, factor: job.factor });
+    }
+  };
+
+  /** A layered part's material: the baked pictures, and from the bottom material what is not a per-texel value. */
+  const wornMaterial = async (q: ModelPart, w: Worn, mat: ModelMaterial, size: number): Promise<Json> => {
+    const colour = partColour(q);
+    const { baked, maps } = w;
+    const unlit = q.shading === 'unlit';
+    const bottom = toPhysical(q.material!);
+    const s = await makeSurface(bottom, true);
+    const p = bottom.phys ?? PHYS_DEFAULTS;
+    const blend = baked.blend || colour.alpha < 0.999;
+    const pbr: Json = { baseColorFactor: [...w.factor.map(physLinear), blend || baked.cut ? clamp01(colour.alpha) : 1], baseColorTexture: { index: maps.color } };
+    if (maps.metalRough !== undefined) Object.assign(pbr, { metallicRoughnessTexture: { index: maps.metalRough }, metallicFactor: 1, roughnessFactor: 1 });
+    else Object.assign(pbr, { metallicFactor: baked.metal, roughnessFactor: baked.rough });
+    const out: Json = { pbrMetallicRoughness: pbr };
+    if (maps.normal !== undefined) out.normalTexture = { index: maps.normal };
+    const ext: Record<string, Json> = unlit ? { KHR_materials_unlit: {} } : { ...s.ext };
+    if (maps.emissive !== undefined && !unlit) {
+      out.emissiveTexture = { index: maps.emissive };
+      out.emissiveFactor = [1, 1, 1];
+      if (baked.strength > 1) ext.KHR_materials_emissive_strength = { emissiveStrength: baked.strength };
+    }
+    if (blend) out.alphaMode = 'BLEND';
+    else if (baked.cut) Object.assign(out, { alphaMode: 'MASK', alphaCutoff: 0.5 });
+    if (mat.doubleSided) out.doubleSided = true;
+    if (ext.KHR_materials_transmission && size > 0) {
+      const absorbs = p.absorbColor.some((c) => c < 0.999);
+      ext.KHR_materials_volume = { thicknessFactor: size, ...(absorbs ? { attenuationColor: p.absorbColor.map((c) => Math.max(0.001, physLinear(c))), attenuationDistance: Math.max(0.001, p.absorbDepth) * fileScale } : {}) };
+    }
+    if (Object.keys(ext).length) {
+      for (const k of Object.keys(ext)) used.add(k);
+      out.extensions = ext;
+    }
+    return out;
+  };
+
   const uniqueName = (base: string): string => {
     let name = base;
     for (let n = 2; names.has(name); n++) name = `${base} ${n}`;
     names.add(name);
     return name;
   };
+
+  await bakeWorn();
 
   let count = 0;
   let triangles = 0;
@@ -848,7 +1097,8 @@ export async function partsToGlb(gpu: NodeGpu, parts: readonly ModelPart[], opts
     await yieldNow();
     opts.check?.();
     const origin = poseOf(q.mesh);
-    let mesh = q.mesh;
+    const baked = worn.get(index);
+    let mesh = baked ? baked.atlas.mesh : q.mesh;
     if (origin) {
       let bind = binds.get(origin.source);
       if (!bind) binds.set(origin.source, (bind = bindMesh(origin.source, q.mesh.liveKey)));
@@ -881,8 +1131,11 @@ export async function partsToGlb(gpu: NodeGpu, parts: readonly ModelPart[], opts
       meshUv: !!place && textured && !physical!.maps.colorMap,
     };
     const { mode: _mode, slope: _slope, ...where } = place ?? ({} as Partial<DisplaceSettings>);
-    const key = `${idOf(mesh)}|${flat}|${JSON.stringify([where, look.tangents, look.colors, look.colorAlpha, look.meshUv])}`;
+    const key = baked
+      ? `worn|${idOf(mesh)}|${q.shading !== 'unlit' && baked.maps.normal !== undefined}`
+      : `${idOf(mesh)}|${flat}|${JSON.stringify([where, look.tangents, look.colors, look.colorAlpha, look.meshUv])}`;
     let geometry = geometries.get(key);
+    if (!geometry && baked) geometries.set(key, (geometry = atlasGeometry(store, baked.atlas, sizeOfMatrix(q.matrix), baked.maps.normal !== undefined && q.shading !== 'unlit')));
     if (!geometry) geometries.set(key, (geometry = buildGeometry(store, mesh, flat, look, () => place && hasPictures && note('Curved or slanted surfaces: RSMPS blends a picture from three sides, the file uses one per face, so a seam can show.'))));
     if (!geometry.prims.length) continue;
 
@@ -891,8 +1144,9 @@ export async function partsToGlb(gpu: NodeGpu, parts: readonly ModelPart[], opts
     const primitives: Json[] = [];
     for (const prim of geometry.prims) {
       const mat = slot(prim.material);
-      const made = source ? await materialOf(q, mat, look.meshUv ? 1 : 0, size) : await plainMaterial(q, mat);
-      primitives.push({ attributes: geometry.attributes, indices: prim.indices, material: material(made), mode: 4 });
+      const made = baked ? await wornMaterial(q, baked, mat, size) : source ? await materialOf(q, mat, look.meshUv ? 1 : 0, size) : await plainMaterial(q, mat, mesh.hasUVs);
+      const called = source ? (source.from !== undefined ? opts.materialName?.(source.from) : undefined) : mat.name;
+      primitives.push({ attributes: geometry.attributes, indices: prim.indices, material: material(made, called?.trim() || undefined), mode: 4 });
     }
     const name = uniqueName(q.name?.trim() || 'Part');
     const m = motion?.parts[index];

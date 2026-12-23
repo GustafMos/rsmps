@@ -46,11 +46,13 @@ describe('headless pictures', () => {
 
   it('a best picture asked for again goes on with the samples it has', async () => {
     const render = createPictureRenderer(registry);
+    // the device and the tracer's shaders: on a busy build machine they alone can take the 8 s below
+    await render(scene({ raytraced: true }), { size: 64, quality: 'quick', limitMs: 60000 });
     const ask = { size: 96, quality: 'best' as const, byMs: 8000, limitMs: 60000 };
     const first = await render(scene({ raytraced: true }), ask);
     const second = await render(scene({ raytraced: true }), ask);
     expect(first.samples?.asked).toBe(256);
     expect(first.samples!.done).toBeGreaterThan(0);
     expect(second.samples!.done).toBeGreaterThan(Math.min(255, first.samples!.done));
-  }, 120000);
+  }, 180000);
 });

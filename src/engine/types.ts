@@ -410,8 +410,13 @@ export interface SkyValue {
   turn: number;
   /** Which picture this is (a built-in sky's name, or the identity of the wired picture). */
   key: string;
-  /** Second-order spherical harmonics of the picture's light (9 linear rgb triples, strength 1, turn 0): the soft light from all around. */
-  sh: number[];
+  /** Second-order spherical harmonics of the picture's light (9 linear rgb triples, strength 1, turn 0): the soft light from all around. Absent = in `light`. */
+  sh?: number[];
+  /**
+   * A sky made of a wired picture: the same light worked out on the GPU, a 10 x 1 rgba32float row (9 harmonics, then the even light of a
+   * Material at this strength). `texture` and `light` are pooled ones made for this value then, and the kernel keeps them as long as it.
+   */
+  light?: GPUTexture;
   /** Number of mip levels of `texture`. */
   mips: number;
 }
@@ -648,6 +653,11 @@ export interface MaterialLayer {
 
 export interface MaterialValue {
   kind: 'material';
+  /**
+   * The id path of the node that made the material (`group/node` inside groups), stamped by the engine as `ModelPart.from` is. Used to name
+   * the material in a saved 3D file (lib/model-save.ts `materialNamer`).
+   */
+  from?: string;
   /**
    * More materials laid over this one by surface masks, bottom to top (Mix Material with a surface mask). They never have layers of
    * their own. Whoever cannot draw them shows this material alone. Drawn by lib/model-render.ts through lib/surface-mask-parts.ts.

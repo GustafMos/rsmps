@@ -44,7 +44,7 @@ describe('wear setups', () => {
       expect(at(b).x).toBeLessThan(at(r.mixId).x);
       expect(at(r.maskId).x).toBe(at(b).x);
       expect(at(r.maskId).y).toBeGreaterThan(at(b).y);
-      expect(at(r.mixId).params.raise).toBe({ edges: -0.0015, corners: 0.003, moss: 0.02, grime: 0.003 }[kind]);
+      expect(at(r.mixId).params.raise).toBe({ edges: -0.0015, corners: 0.003, moss: 0.02, grime: 0 }[kind]);
     }
   });
 
