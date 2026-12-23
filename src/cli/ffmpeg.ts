@@ -82,7 +82,8 @@ export async function probe(file: string): Promise<ProbeResult> {
   let height = 0;
   let fps = 0;
   if (vLine) {
-    const body = vLine.replace(/0x[0-9a-f]+/gi, '').replace(/\[[^\]]*\]/g, '');
+    // hex codes (avc1 / 0x31637661, [0x1]) go; the \b keeps the "0x1080" of 1920x1080
+    const body = vLine.replace(/\b0x[0-9a-f]+/gi, '').replace(/\[[^\]]*\]/g, '');
     const size = /,\s*(\d{2,5})x(\d{2,5})/.exec(body);
     if (size) {
       width = Number(size[1]);
@@ -90,7 +91,8 @@ export async function probe(file: string): Promise<ProbeResult> {
     }
     const f = /(\d+(?:\.\d+)?)\s*fps/.exec(body) ?? /(\d+(?:\.\d+)?)\s*tbr/.exec(body);
     if (f) fps = Number(f[1]);
-    const rot = /rotate\s*:\s*(-?\d+)/.exec(stderr);
+    // older ffmpeg prints "rotate : 90", newer ones "displaymatrix: rotation of -90.00 degrees"; frames come out already turned
+    const rot = /rotate\s*:\s*(-?\d+)/.exec(stderr) ?? /rotation of (-?\d+)/.exec(stderr);
     if (rot && Math.abs(Number(rot[1])) % 180 === 90) [width, height] = [height, width];
   }
   if (!fps || !Number.isFinite(fps)) fps = 24;

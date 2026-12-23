@@ -179,7 +179,7 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
   server.registerTool(
     'list_presets',
     {
-      description: 'Ready-made node setups, such as 43 materials (oak, brick, leather, rusted metal, wet asphalt, glass...) with their few settings. Use one as a node of type "preset:<id>".',
+      description: 'Ready-made node setups, such as 44 materials (oak, brick, leather, rusted metal, wet asphalt, glass...) with their few settings. Use one as a node of type "preset:<id>".',
       inputSchema: { kind: z.string().optional().describe('What it makes: "material"'), search: z.string().optional().describe('Words, e.g. "wood", "wet road"') },
     },
     async (a) => text(listPresetsText(ctx, a)),
