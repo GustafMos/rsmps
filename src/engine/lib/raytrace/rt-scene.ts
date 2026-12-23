@@ -17,6 +17,7 @@ import {
   rtI32, rtPackColor, rtPackNormal, rtU32,
   type RtMeshRange, type RtPacked, type RtTexture, type RtUnsupported,
 } from './rt-layout';
+import { RT_LAYER_SHIFT, rtLayerHeader, rtReachBlock, type RtLayerData } from './rt-layers';
 import { PHYS_DEFAULTS, physVectors } from '../gen-physical';
 import { wrapBounds } from '../gen-phys-maps';
 
@@ -66,6 +67,8 @@ function partPictureIds(q: ModelPart): { colour: number[]; other: number[] } {
       const t = fm.texture;
       if (t) colour.push(idOf(t.image ?? t.data));
     }
+  // the Height maps that shape a layer's border
+  if (q.over && q.over.heightBlend > 0) for (const im of [q.over.under.maps.height, m?.maps.height]) if (im) other.push(idOf(im));
   return { colour, other };
 }
 
@@ -118,6 +121,8 @@ export function rtUnsupported(parts: readonly ModelPart[], p: Record<string, unk
 }
 
 // ---------------------------------------------------------------- small maths
+
+const mapOrNone = (layer: number): number => (layer === RT_NO_MAP ? -1 : layer);
 
 const srgbToLin = (c: number): number => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
 
@@ -360,6 +365,8 @@ interface InstDraft {
   mats: MatSet;
   box: number[];
   ground?: boolean;
+  /** The layers over this part's material (`ModelPart.over`), bottom to top. */
+  layers?: { reach: Float32Array; underHeight: ImageValue | null | undefined; data: RtLayerData[] };
 }
 
 const KIND = { physical: RT_MAT_PHYSICAL, lambert: RT_MAT_MATTE, soft: RT_MAT_SOFT, pbr: RT_MAT_PBR, glass: RT_MAT_GLASS, emissive: RT_MAT_EMISSIVE } as const;
@@ -405,8 +412,14 @@ export function packScene(realParts: readonly ModelPart[], opts: PackOptions = {
     return l;
   };
 
+  /** The part the layers that follow lie on. */
+  let under: { draft: InstDraft; mesh: ModelPart['mesh'] } | null = null;
+
   for (let pi = 0; pi < parts.length; pi++) {
     const q0 = parts[pi];
+    const base = q0.over && under?.mesh === q0.mesh ? under : null;
+    if (!q0.over) under = null;
+    else if (!base) continue;
     if (q0.volume || rtRole(q0) === 'over') continue;
     // a liquid: its surface mesh, placed by the move of its matrix only (the normal picture uses only the move), smooth, one-sided
     const q: ModelPart = q0.liquid ? { ...q0, mesh: liquidSurface(q0.liquid.positions, q0.liquid.spacing), matrix: q0.matrix.length >= 16 ? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, q0.matrix[12], q0.matrix[13], q0.matrix[14], 1] : q0.matrix, shading: 'smooth', material: undefined, tint: undefined } : q0;
@@ -502,6 +515,15 @@ export function packScene(realParts: readonly ModelPart[], opts: PackOptions = {
       if (!firstSet.has(mesh.key) || !m) firstSet.set(mesh.key, set);
     }
 
+    // a layer is no instance of its own: it lies on the triangles of the part before it
+    if (q.over) {
+      const o = q.over;
+      const L = (base!.draft.layers ??= { reach: o.reach, underHeight: o.under.maps.height, data: [] });
+      const tall = o.heightBlend > 0 && !!o.under.maps.height && !!o.under.phys;
+      L.data.push({ mats: set.offset, terms: o.terms, heightBlend: tall ? o.heightBlend : 0, height: tall ? mapOrNone(layerFor(m?.maps.height)) : -1 });
+      continue;
+    }
+
     // ---- instance
     let flags = 0;
     if (q.shading === 'flat') flags |= RT_INST_FLAT;
@@ -535,7 +557,9 @@ export function packScene(realParts: readonly ModelPart[], opts: PackOptions = {
         if (v > hi[r]) hi[r] = v;
       }
     }
-    drafts.push({ part: pi, mesh, toMesh: inv.inv, toScene, flags, tint: itint, mats: set, box: [...lo, ...hi], ground: q === groundPart });
+    const draft: InstDraft = { part: pi, mesh, toMesh: inv.inv, toScene, flags, tint: itint, mats: set, box: [...lo, ...hi], ground: q === groundPart };
+    drafts.push(draft);
+    under = { draft, mesh: q0.mesh };
   }
 
   // ---- mesh ranges
@@ -585,6 +609,30 @@ export function packScene(realParts: readonly ModelPart[], opts: PackOptions = {
   for (const d of drafts.some((x) => !x.ground) ? drafts.filter((x) => !x.ground) : drafts) { for (let k = 0; k < 3; k++) { sceneBox[k] = Math.min(sceneBox[k], d.box[k]); sceneBox[3 + k] = Math.max(sceneBox[3 + k], d.box[3 + k]); } }
   if (!n) sceneBox.fill(0);
 
+  // ---- layered materials: their numbers go behind the triangles' records (rt-layers.ts)
+  const tail: Float32Array[] = [];
+  const headerAt = new Map<InstDraft, number>();
+  let records = triTotal;
+  const append = (a: Float32Array): number => {
+    const at = records;
+    tail.push(a);
+    records += a.length / (RT_ATTR_BYTES / 4);
+    return at;
+  };
+  const reachAt = new Map<string, number>();
+  for (const d of drafts) {
+    const L = d.layers;
+    if (!L) continue;
+    const key = `${d.mesh.key}|${idOf(L.reach)}`;
+    let at = reachAt.get(key);
+    if (at === undefined) {
+      const tu = rtU32(d.mesh.tris);
+      reachAt.set(key, (at = append(rtReachBlock(Array.from({ length: d.mesh.triCount }, (_, s) => tu[s * 12 + 7]), d.mesh.source.indices, L.reach))));
+    }
+    const underTex = L.data.some((l) => l.heightBlend > 0) ? mapOrNone(layerFor(L.underHeight)) : -1;
+    headerAt.set(d, append(rtLayerHeader(at, underTex, L.data)));
+  }
+
   // ---- write the buffers
   const sigs: MeshSig[] = meshOrder.map((m) => ({ key: m.key, hash: m.hash, triCount: m.triCount }));
   const prevSigs = prev ? meshLists.get(prev) : undefined;
@@ -593,7 +641,7 @@ export function packScene(realParts: readonly ModelPart[], opts: PackOptions = {
   let tris: Float32Array, attrs: Float32Array;
   if (sameMeshes) {
     tris = prev!.tris;
-    attrs = prev!.attrs;
+    attrs = prev!.attrs.length === triTotal * (RT_ATTR_BYTES / 4) ? prev!.attrs : prev!.attrs.slice(0, triTotal * (RT_ATTR_BYTES / 4));
     // only the mesh part of the nodes is copied (the tree over the parts is written below)
     nodes.set(prev!.nodes.subarray(0, nodeTotal * 8));
   } else {
@@ -604,6 +652,13 @@ export function packScene(realParts: readonly ModelPart[], opts: PackOptions = {
       tris.set(meshOrder[i].tris, meshes[i].triOffset * 12);
       attrs.set(meshOrder[i].attrs, meshes[i].triOffset * 12);
     }
+  }
+  if (tail.length) {
+    const all = new Float32Array(records * (RT_ATTR_BYTES / 4));
+    all.set(attrs.subarray(0, triTotal * (RT_ATTR_BYTES / 4)));
+    let at = triTotal * (RT_ATTR_BYTES / 4);
+    for (const a of tail) { all.set(a, at); at += a.length; }
+    attrs = all;
   }
   const ni = rtI32(nodes);
   for (let k = 0; k < tl.length; k++) {
@@ -630,7 +685,7 @@ export function packScene(realParts: readonly ModelPart[], opts: PackOptions = {
     iu[o + RT_INST.nodeOffset / 4] = range.nodeOffset;
     iu[o + RT_INST.triOffset / 4] = range.triOffset;
     iu[o + RT_INST.matBase / 4] = d.mats.offset;
-    iu[o + RT_INST.flags / 4] = d.flags;
+    iu[o + RT_INST.flags / 4] = (d.flags | ((headerAt.get(d) ?? 0) << RT_LAYER_SHIFT)) >>> 0;
     for (let c = 0; c < 4; c++) insts[o + RT_INST.tint / 4 + c] = d.tint[c];
   }
 
@@ -639,13 +694,14 @@ export function packScene(realParts: readonly ModelPart[], opts: PackOptions = {
   for (const mesh of meshOrder) h = hashWords(new Uint32Array([mesh.hash, mesh.triCount]), h);
   for (const t of textures) h = hashWords(new Uint32Array([+t.key.slice(1), t.layer]), h);
   h = hashWords(rtU32(nodes.subarray(tlasBase * 8)), h);
+  for (const a of tail) h = hashWords(rtU32(a), h);
   const key = `rt${n}.${triTotal}.${h.toString(36)}`;
 
   let maxDepth = treeDepth(ni, tlasBase, tl.length);
   for (const m of meshOrder) maxDepth = Math.max(maxDepth, m.depth);
   const packed: RtPacked = {
     nodes, tris, attrs, insts, mats,
-    nodeCount, triCount: triTotal, instCount: n, matCount: matTotal,
+    nodeCount, triCount: triTotal, ...(tail.length ? { attrCount: records } : {}), instCount: n, matCount: matTotal,
     tlasRoot: tlasBase,
     meshes, partInst, textures, ...(over ? { dropped: over.dropped } : {}),
     bounds: sceneBox as RtPacked['bounds'],

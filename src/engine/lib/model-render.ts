@@ -2782,23 +2782,19 @@ async function renderModelPartsBase(
     return { image, depth: sceneDepth };
   };
 
-  // the tracer does not draw layers yet: it gets the parts without them, which wear the bottom material
-  const rtParts = opts.raytraced === true && allParts.some((q) => q.over) ? allParts.filter((q) => !q.over) : allParts;
-  if (opts.raytraced === true && rtParts !== allParts) ctx.note?.('Raytraced pictures show only the bottom material of a layered one for now.');
-
   // Raytraced: the traced picture, or (while it is not ready, or cannot be made) the normal one below. Never in the light's view of a ground shadow.
-  if (opts.raytraced === true && !lightView && rtParts.some((q) => { const k = rtRole(q); return k === 'traced' || k === 'standIn' || k === 'liquid'; })) { // a liquid is traced as a surface
+  if (opts.raytraced === true && !lightView && allParts.some((q) => { const k = rtRole(q); return k === 'traced' || k === 'standIn' || k === 'liquid'; })) { // a liquid is traced as a surface
     // what the tracer does not draw: Toon / Matcap (real look), Hologram, Wire go on top; smoke, fire and fog are marched over the picture
-    const overlay = rtParts.filter((q) => { const k = rtRole(q); return (k === 'standIn' || k === 'over') && q.mesh.triangleCount > 0 && q.matrix.length === 16; });
+    const overlay = allParts.filter((q) => { const k = rtRole(q); return (k === 'standIn' || k === 'over') && q.mesh.triangleCount > 0 && q.matrix.length === 16; });
     // smoke and fire the tracer draws itself (the biggest boxes) are not marched again on top; any further box and the fogs are
-    const tracedGas = new Set(rtTracedGases(rtParts));
+    const tracedGas = new Set(rtTracedGases(allParts));
     const overGases = gases.filter((q) => !tracedGas.has(q));
     // rain's falling drops are not traced: they go on top, hidden by the traced distance
     const streaked = liquids.filter((q) => q.liquid!.streaks?.data.length);
     const needDepth = wantDepth || overlay.length > 0 || overGases.length > 0 || fogs.length > 0 || streaked.length > 0;
     // fire lights and lamps, made as the normal picture makes them, for this ask only
     const rtFire = fireSourcesOf(gases);
-    const rtLamps = lampsOf(rtParts, MAX_LIGHTS - rtFire.length);
+    const rtLamps = lampsOf(allParts, MAX_LIGHTS - rtFire.length);
     let rtLights: GPUBuffer | null = null;
     const rtTemp: GPUBuffer[] = [];
     if (rtFire.length || rtLamps.length) {
@@ -2818,7 +2814,7 @@ async function renderModelPartsBase(
         height: H,
         unit: size.unit ?? 1,
         camera: cam,
-        parts: rtParts,
+        parts: allParts,
         light: light as [number, number, number],
         sky,
         skyBehind: opts.skyBehind === true,
@@ -2925,7 +2921,7 @@ async function renderModelPartsBase(
         let byShade = byMat.get(mk);
         if (!byShade) byMat.set(mk, (byShade = new Map()));
         const gk = (q.catcher ? `${shading}#catch` : q.lampBody ? `${shading}#lamp` : shading) + (q.speckle ? `#${q.speckle.amount},${q.speckle.size}` : '')
-          + (q.over ? `#over${layer}:${overIdOf(q.over.reach)}:${overIdOf(q.over.under)}:${q.over.heightBlend}:${q.over.terms.map((t) => `${t.slot},${t.high},${t.numbers.join()}`).join(';')}` : '');
+          + (q.over ? `#over${layer}:${overIdOf(q.over.reach)}:${overIdOf(q.over.under)}:${q.over.heightBlend}:${q.over.raise ?? 0}:${q.over.terms.map((t) => `${t.slot},${t.high},${t.numbers.join()}`).join(';')}` : '');
         grp = byShade.get(gk);
         if (!grp) byShade.set(gk, (grp = { q, shading, members: [], layer }));
       } else {

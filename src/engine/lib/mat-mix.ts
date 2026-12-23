@@ -187,12 +187,12 @@ export function mixLayered(
   _gpu: NodeGpu,
   matA: MaterialValue,
   matB: MaterialValue,
-  opts: { mask: SurfaceMaskValue; amount?: number; heightBlend: number; note?: (text: string) => void },
+  opts: { mask: SurfaceMaskValue; amount?: number; heightBlend: number; raise?: number; note?: (text: string) => void },
 ): MaterialValue {
   const over = (l: MaterialLayer): MaterialLayer => ({ ...l, material: toPhysical(l.material) });
   const layers = [
     ...(matA.layers ?? []).map(over),
-    { material: toPhysical(bottomOf(matB)), mask: opts.mask, heightBlend: clamp01(opts.heightBlend) },
+    { material: toPhysical(bottomOf(matB)), mask: opts.mask, heightBlend: clamp01(opts.heightBlend), ...(opts.raise ? { raise: opts.raise } : {}) },
     ...(matB.layers ?? []).map((l) => ({ ...over(l), mask: maskAnd(opts.mask, l.mask) })),
   ];
   return layered(toPhysical(bottomOf(matA)), capped(layers, opts.note));

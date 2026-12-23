@@ -7,6 +7,7 @@
  */
 import type { Registry } from '../define';
 import { addNode, connect } from '../graph';
+import type { Rect } from '../../ui/lib/geometry';
 import type { GraphDoc, NodeInstance } from '../types';
 import { downstreamOf } from './boolean-setup';
 
@@ -21,6 +22,9 @@ const MASKS: Record<WearKind, Record<string, unknown>> = {
   moss: { where: 'top', up: 'world', strength: 0.6, breakup: 0.75, breakupSize: 0.15 },
   grime: { where: 'under', width: 0.12, strength: 0.6, breakup: 0.6, streaks: 0.7 },
 };
+
+/** How high each one lies (Mix Material's Edge height, scene units): paint chipped down, moss thick, dirt a skin. */
+const RAISE: Record<WearKind, number> = { edges: -0.004, corners: 0.003, moss: 0.02, grime: 0.003 };
 
 /** The second material of each. Worn edges: bare metal under paint on a metal, otherwise the light wood or plaster underneath. */
 function overMaterial(kind: WearKind, metal: boolean): Record<string, unknown> {
@@ -52,22 +56,46 @@ function isMetal(g: GraphDoc, id: string, seen = new Set<string>()): boolean {
 }
 
 const STEP = 320;
+/** Room left round a node that is put on the graph. */
+const GAP = 40;
 
-export function addWear(g: GraphDoc, registry: Registry, id: string, kind: WearKind): { graph: GraphDoc; maskId: string; mixId: string } {
+/** How far down a `w` x `h` node at column `x` has to go from `y` to lie on no other node. */
+function clearY(rects: Iterable<Rect>, x: number, y: number, w: number, h: number): number {
+  const column = [...rects].filter((r) => r.x < x + w + GAP && r.x + r.w + GAP > x).sort((a, b) => a.y - b.y);
+  for (const r of column) if (r.y < y + h + GAP && r.y + r.h + GAP > y) y = r.y + r.h + GAP;
+  return y;
+}
+
+/** `measure` = the boxes of a graph's nodes as they are drawn (ui/lib/geometry `nodeRects`): the new nodes go clear of all of them. */
+export function addWear(g: GraphDoc, registry: Registry, id: string, kind: WearKind, measure: (g: GraphDoc) => Map<string, Rect>): { graph: GraphDoc; maskId: string; mixId: string } {
   const node = g.nodes.find((n) => n.id === id);
   if (!node || !canWear(g, registry, node)) throw new Error('Select a Material that is wired into something, to add wear to it.');
   const out = takes(g, id);
   // make room for the Mix Material between this node and what takes its material
   const down = downstreamOf(g, id);
   const spaced: GraphDoc = { ...g, nodes: g.nodes.map((n) => (down.has(n.id) && n.x >= node.x ? { ...n, x: n.x + STEP } : n)) };
-  const over = addNode(spaced, registry, 'material', { x: node.x, y: node.y + 260 }, overMaterial(kind, isMetal(g, id)));
-  const mask = addNode(over.graph, registry, 'wear-mask', { x: node.x, y: node.y + 560 }, MASKS[kind]);
-  const mix = addNode(mask.graph, registry, 'mix-material', { x: node.x + STEP, y: node.y });
+  const mix = addNode(spaced, registry, 'mix-material', { x: node.x + STEP, y: node.y });
+  const over = addNode(mix.graph, registry, 'material', { x: node.x, y: node.y }, overMaterial(kind, isMetal(g, id)));
+  const mask = addNode(over.graph, registry, 'wear-mask', { x: node.x, y: node.y }, MASKS[kind]);
   const moved = new Set(out.map((e) => e.id));
-  let next: GraphDoc = { ...mix.graph, edges: mix.graph.edges.map((e) => (moved.has(e.id) ? { ...e, from: { node: mix.node.id, port: 'material' } } : e)) };
+  let next: GraphDoc = { ...mask.graph, edges: mask.graph.edges.map((e) => (moved.has(e.id) ? { ...e, from: { node: mix.node.id, port: 'material' } } : e)) };
+  next = { ...next, nodes: next.nodes.map((n) => (n.id === mix.node.id ? { ...n, params: { ...n.params, raise: RAISE[kind] } } : n)) };
   next = connect(next, registry, { node: id, port: 'material' }, { node: mix.node.id, port: 'a' });
   next = connect(next, registry, { node: over.node.id, port: 'material' }, { node: mix.node.id, port: 'b' });
   next = connect(next, registry, { node: mask.node.id, port: 'mask' }, { node: mix.node.id, port: 'where' });
+  // with the wires in, the nodes have their real heights: the Mix Material first, then the two new ones one under the other to its left
+  const place = (graph: GraphDoc, nid: string, x: number, from: number, placed: Set<string>): GraphDoc => {
+    const rects = measure(graph);
+    const own = rects.get(nid)!;
+    const others = [...rects].filter(([k]) => k !== nid && !placed.has(k)).map(([, r]) => r);
+    const y = clearY(others, x, from, own.w, own.h);
+    return { ...graph, nodes: graph.nodes.map((n) => (n.id === nid ? { ...n, x, y } : n)) };
+  };
+  next = place(next, mix.node.id, node.x + STEP, node.y, new Set([over.node.id, mask.node.id]));
+  const below = measure(next).get(id)!;
+  next = place(next, over.node.id, node.x, below.y + below.h + GAP, new Set([mask.node.id]));
+  const above = measure(next).get(over.node.id)!;
+  next = place(next, mask.node.id, node.x, above.y + above.h + GAP, new Set());
   return { graph: next, maskId: mask.node.id, mixId: mix.node.id };
 }
 

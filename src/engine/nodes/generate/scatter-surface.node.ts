@@ -3,6 +3,7 @@ import { meshId, MeshCache } from '../../lib/mesh-ops';
 import { frameFor, partsKey, type UpMode } from '../../lib/model-frame';
 import { renderModelParts } from '../../lib/model-render';
 import { modelValue } from '../../lib/model-value';
+import { pictureData } from '../../lib/surface-mask-parts';
 import { MAX_SCATTER_COPIES, maskOnSurface, scatterOnSurface, sprinkleThing, surfaceTriangles, thingsFromModel, type Lie, type ScatterParams, type SurfaceTris, type Thing } from '../../lib/scatter-surface';
 import type { ParsedModel } from '../../lib/gen-model';
 import type { PictureData } from '../../lib/surface-reach';
@@ -20,34 +21,6 @@ const cache = new MeshCache<Built>(2); // few: one result can be 2M triangles
 const tris = new MeshCache<SurfaceTris>(2);
 const things = new WeakMap<ModelValue, Thing[]>();
 let sprinkle: Thing | null = null;
-const pictures = new WeakMap<ImageValue, Promise<PictureData>>();
-const PICTURE_SIDE = 512;
-
-/** A painted mask's picture on the processor, at most 512 a side; read back once per picture. */
-function pictureData(gpu: NodeGpu, image: ImageValue): Promise<PictureData> {
-  let p = pictures.get(image);
-  if (!p) {
-    p = (async () => {
-      let from = image;
-      const long = Math.max(image.width, image.height);
-      if (long > PICTURE_SIDE) {
-        from = gpu.pass({
-          label: 'scatter mask picture',
-          size: { width: Math.max(1, Math.round((image.width * PICTURE_SIDE) / long)), height: Math.max(1, Math.round((image.height * PICTURE_SIDE) / long)), unit: 1 },
-          textures: { src: image },
-          wgsl: 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return textureSampleLevel(src, smp, uv, 0.0); }',
-        });
-      }
-      const data = await gpu.read(from);
-      const out = { data: new Uint8Array(data), width: from.width, height: from.height };
-      if (from !== image) gpu.recycle(from);
-      return out;
-    })();
-    pictures.set(image, p);
-    p.catch(() => pictures.delete(image));
-  }
-  return p;
-}
 
 /** A surface mask with its painted pictures read back, ready to be asked point by point. */
 interface Where { mask: SurfaceMaskValue; pictures: (PictureData | undefined)[]; placed: readonly ModelPart[] }

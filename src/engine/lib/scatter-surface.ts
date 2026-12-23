@@ -1,6 +1,6 @@
 import { computeBounds, DEFAULT_MATERIAL, type ParsedModel } from './gen-model';
 import type { ModelPart, ModelValue, PaletteValue, SurfaceMaskTerm, SurfaceMaskValue } from '../types';
-import { maskAmount, termNumbers, type V3 as MaskV3 } from './surface-mask';
+import { maskAmount, termNumbers, upOf, type V3 as MaskV3 } from './surface-mask';
 import { surfaceReach, type PictureData } from './surface-reach';
 import { smoothstep } from './num';
 import { mulberry32 } from './prng';
@@ -183,9 +183,6 @@ export function surfaceTriangles(parts: readonly ModelPart[]): SurfaceTris {
 
 /** The chance (0..1) that a copy may sit at a point of `surfaceTriangles`: triangle number and the weights of its 2nd, 3rd and 1st corner. */
 export type PointMask = (tri: number, u: number, v: number, w: number) => number;
-
-/** Which way is up for a term, in the part's frame: the model's own y, or the scene's turned into that frame (as the 3D Scene does it). */
-const upOf = (t: SurfaceMaskTerm, m: readonly number[], size: MaskV3): MaskV3 => (t.up !== 'world' ? [0, 1, 0] : [m[1] / size[0], m[5] / size[1], m[9] / size[2]]);
 
 /**
  * A surface mask read at any point of the flattened surface. `parts` are the parts given to `surfaceTriangles`, in the same order;

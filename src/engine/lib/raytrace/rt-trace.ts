@@ -18,6 +18,7 @@ import {
   RT_NODE_BYTES, RT_SKY_COLS, RT_SKY_ROWS, rtTextureSize, RT_TILE_FAST_MS, RT_TILE_MAX, RT_TILE_MIN, RT_TILE_SLOW_MS, RT_TILE_START, RT_TRI_BYTES,
   type RtFrame, type RtPacked, type RtVolume,
 } from './rt-layout';
+import { rtLayerKernel } from './rt-layers';
 import { RtGpuError, rtDeviceLost, rtGuard } from './rt-guard';
 import { RT_KERNEL, RT_UNIFORM_BYTES, RT_UNIFORM_FLOATS, RT_UNIFORM_TILE_AT } from './rt-wgsl';
 
@@ -41,7 +42,7 @@ const REC: Record<BufName, number> = { nodes: RT_NODE_BYTES, tris: RT_TRI_BYTES,
 const COUNT: Record<BufName, (p: RtPacked) => number> = {
   nodes: (p) => p.nodeCount,
   tris: (p) => p.triCount,
-  attrs: (p) => p.triCount,
+  attrs: (p) => p.attrCount ?? p.triCount,
   insts: (p) => p.instCount,
   mats: (p) => p.matCount,
 };
@@ -346,20 +347,23 @@ function volsUniform(f: RtFrame): { data: ArrayBuffer; boxes: RtVolume[] } {
 
 interface PipeState { pipeline: GPUComputePipeline | null; error: unknown; failed: boolean; promise: Promise<GPUComputePipeline> }
 const pipes = new WeakMap<GPUDevice, PipeState>();
+/** The kernel for scenes with layered materials (rt-layers.ts), built only when one is asked for. */
+const layerPipes = new WeakMap<GPUDevice, PipeState>();
 
 /**
  * The raytrace kernel is big: building it synchronously stalls the whole graphics process for seconds (and on some cards for so long
  * that the browser kills it). It is built with `createComputePipelineAsync`, once per device (a lost device is a new object, so it gets
  * its own), inside the fail-safe scopes; a refusal is remembered and thrown as an RtGpuError.
  */
-export function rtPipeline(gpu: NodeGpu): Promise<GPUComputePipeline> {
+export function rtPipeline(gpu: NodeGpu, layered = false): Promise<GPUComputePipeline> {
   const dev = gpu.device;
-  let st = pipes.get(dev);
+  const cache = layered ? layerPipes : pipes;
+  let st = cache.get(dev);
   if (st?.failed) st = undefined; // a refused build is not kept for the next try (`rtPipelineReady` reports it first)
   if (!st) {
     const made: PipeState = { pipeline: null, error: undefined, failed: false, promise: undefined as unknown as Promise<GPUComputePipeline> };
     made.promise = rtGuard(dev, () => {
-      const module = dev.createShaderModule({ label: 'raytrace', code: RT_KERNEL });
+      const module = dev.createShaderModule({ label: 'raytrace', code: layered ? rtLayerKernel() : RT_KERNEL });
       return dev.createComputePipelineAsync({ label: 'raytrace', layout: 'auto', compute: { module, entryPoint: 'main' } });
     }).then(
       (p) => (made.pipeline = p),
@@ -370,7 +374,7 @@ export function rtPipeline(gpu: NodeGpu): Promise<GPUComputePipeline> {
       },
     );
     made.promise.catch(() => undefined); // read through `rtPipelineReady` / the awaiting caller, never "unhandled"
-    pipes.set(dev, (st = made));
+    cache.set(dev, (st = made));
   }
   return st.promise;
 }
@@ -378,17 +382,19 @@ export function rtPipeline(gpu: NodeGpu): Promise<GPUComputePipeline> {
 /** Forget the built kernel of a device (tests; a lost device needs nothing, it is a new object). */
 export function rtPipelineForget(dev: GPUDevice): void {
   pipes.delete(dev);
+  layerPipes.delete(dev);
 }
 
 /** The pipeline when it is built, null while it is still building (this starts the build); throws when the card refused it. */
-export function rtPipelineReady(gpu: NodeGpu): GPUComputePipeline | null {
-  const old = pipes.get(gpu.device);
+export function rtPipelineReady(gpu: NodeGpu, layered = false): GPUComputePipeline | null {
+  const cache = layered ? layerPipes : pipes;
+  const old = cache.get(gpu.device);
   if (old?.failed) {
-    pipes.delete(gpu.device); // reported once: unticking Raytraced and ticking again builds it afresh
+    cache.delete(gpu.device); // reported once: unticking Raytraced and ticking again builds it afresh
     throw old.error;
   }
-  void rtPipeline(gpu);
-  return pipes.get(gpu.device)!.pipeline;
+  void rtPipeline(gpu, layered);
+  return cache.get(gpu.device)!.pipeline;
 }
 
 /**
@@ -414,7 +420,7 @@ export async function tracePasses(
   let ubo!: GPUBuffer;
   let vbo!: GPUBuffer;
   // pipeline, uniforms and bind group inside error scopes: a card that refuses the kernel gives an RtGpuError here, nothing uncaptured
-  const pipeline = await rtPipeline(gpu); // compiled off the main stretch, once per device (see rtPipelineReady)
+  const pipeline = await rtPipeline(gpu, scene.packed.attrCount !== undefined); // compiled off the main stretch, once per device (see rtPipelineReady)
   const { bind } = await rtGuard(dev, () => {
   ubo = gpu.scratch(RT_UNIFORM_BYTES, GPUBufferUsage.UNIFORM, 'rt-frame');
   dev.queue.writeBuffer(ubo, 0, data);

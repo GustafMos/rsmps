@@ -7,7 +7,7 @@
  */
 import type { SurfaceMaskTerm } from '../types';
 import type { ModelGroup, ParsedModel } from './gen-model';
-import { reachKey, type V3 } from './surface-mask';
+import { bendCurve, reachKey, type V3 } from './surface-mask';
 import { buildTriangleBvh, rayOnSurface, type SurfaceHit, type TriangleBvh } from './triangle-bvh';
 
 /** A picture already read back (premultiplied rgba8, top row first). */
@@ -26,7 +26,19 @@ export interface SurfaceReach {
   lines?(x: number, y: number, z: number, radius: number): boolean;
   /** The shortest edge worth splitting to show it, scene units. */
   step?: number;
+  /**
+   * Where the finer mesh keeps a smoother number than the reach itself, for the pixel to bend into it: `raw` is that number and
+   * `curve` turns it into the reach (`at` = curve(raw)). A smooth number needs far fewer triangles to stay true between vertices.
+   */
+  raw?: SurfaceReach['at'];
+  curve?: (raw: number) => number;
 }
+
+/**
+ * The bend total (0..1) as something like a distance: beside one straight corner the total is (1 - (d / r)^2)^1.5, so this is
+ * 1 - d / r there, a straight line, which the triangles keep exactly however large they are.
+ */
+const bendRaw = (total: number): number => 1 - Math.sqrt(Math.max(0, 1 - Math.cbrt(total * total)));
 
 const clamp01 = (v: number): number => (v > 0 ? (v < 1 ? v : 1) : 0);
 const smooth = (a: number, b: number, x: number): number => {
@@ -520,17 +532,28 @@ function nearness(list: Segment[]): (px: number, py: number, pz: number, d: numb
 // ---------------------------------------------------------------- the reach
 
 /** How much the surface bends inside a ball of radius r, outward (1) or inward (-1). */
-function bends(shape: Shape, size: V3, r: number, way: 1 | -1): SurfaceReach {
+function bends(shape: Shape, size: V3, r: number, way: 1 | -1, up: V3): SurfaceReach {
   // (real edges that bend the other way play no part)
   const all = (way > 0 ? shape.edges : shape.edges.concat(shape.meets)).filter((s) => s[9] * way > 0 || Math.abs(s[9]) < WEAK);
-  const S = pack(gathered(all, r));
+  let list = gathered(all, r);
+  // an inward corner that opens downward (under an overhanging cap) gathers little dirt: it counts for a third
+  if (way < 0) {
+    list = list.map((s) => {
+      const down = -(s[6] * up[0] + s[7] * up[1] + s[8] * up[2]);
+      if (!(down > 0.1)) return s;
+      const out = [...s] as Segment;
+      out[10] = (s[10] ?? 1) * (1 - (2 / 3) * smooth(0.1, 0.6, down));
+      return out;
+    });
+  }
+  const S = pack(list);
   const { cellStart, items, lo, cell, dim } = gridOf(S, r);
   const strong = nearness(all.filter((s) => s[9] * way >= WEAK));
   const [sx, sy, sz] = size;
   const r2 = r * r;
   const near = (x: number, y: number, z: number, radius: number) => strong(x * sx, y * sy, z * sz, radius + r);
-  return {
-    at(x, y, z, nx, ny, nz) {
+  const out = {
+    raw(x: number, y: number, z: number, nx: number, ny: number, nz: number) {
       const px = x * sx, py = y * sy, pz = z * sz;
       const cx = Math.floor((px - lo[0]) / cell), cy = Math.floor((py - lo[1]) / cell), cz = Math.floor((pz - lo[2]) / cell);
       if (!(cx >= 0 && cy >= 0 && cz >= 0 && cx < dim[0] && cy < dim[1] && cz < dim[2])) return 0;
@@ -561,12 +584,14 @@ function bends(shape: Shape, size: V3, r: number, way: 1 | -1): SurfaceReach {
         else strongSum += beta * way * sum;
       }
       const total = (strongSum + Math.max(0, way * weakSum)) / ((4 / 3) * r) / (Math.PI / 2);
-      return smooth(0.12, 0.75, total > 1 ? 1 : total);
+      return bendRaw(total > 1 ? 1 : total < 0 ? 0 : total);
     },
+    curve: bendCurve,
     near,
     lines: near,
     step: r / 4,
   };
+  return { ...out, at: (x, y, z, nx, ny, nz) => bendCurve(out.raw(x, y, z, nx, ny, nz)) };
 }
 
 /** Sheltered or run down from something that sticks out: rays upward from just off the surface. */
@@ -698,7 +723,7 @@ function makeReach(mesh: ParsedModel, size: V3, term: SurfaceMaskTerm, up: V3): 
       step: width / 4,
     };
   }
-  return bends(shapeOf(mesh, size), size, width, term.where === 'corners' ? -1 : 1);
+  return bends(shapeOf(mesh, size), size, width, term.where === 'corners' ? -1 : 1, up);
 }
 
 // ---------------------------------------------------------------- the finer mesh
@@ -749,7 +774,7 @@ export function refineForMask(mesh: ParsedModel, size: V3, reaches: RefineReach[
   vc.set(mesh.colors.subarray(0, V0 * 4));
   let vr = new Float32Array(V0 * 4);
   const readVertex = (v: number): void => {
-    for (let k = 0; k < list.length; k++) vr[v * 4 + k] = list[k].at(vp[v * 3], vp[v * 3 + 1], vp[v * 3 + 2], vn[v * 3], vn[v * 3 + 1], vn[v * 3 + 2], vt[v * 2], vt[v * 2 + 1]);
+    for (let k = 0; k < list.length; k++) vr[v * 4 + k] = (list[k].raw ?? list[k].at)(vp[v * 3], vp[v * 3 + 1], vp[v * 3 + 2], vn[v * 3], vn[v * 3 + 1], vn[v * 3 + 2], vt[v * 2], vt[v * 2 + 1]);
   };
   for (let v = 0; v < V0; v++) readVertex(v);
 
@@ -832,8 +857,10 @@ export function refineForMask(mesh: ParsedModel, size: V3, reaches: RefineReach[
         let x = vn[a * 3] * (1 - t) + vn[b * 3] * t, y = vn[a * 3 + 1] * (1 - t) + vn[b * 3 + 1] * t, z = vn[a * 3 + 2] * (1 - t) + vn[b * 3 + 2] * t;
         const l = Math.sqrt(x * x + y * y + z * z);
         if (l > 1e-9) { x /= l; y /= l; z /= l; } else { x = vn[a * 3]; y = vn[a * 3 + 1]; z = vn[a * 3 + 2]; }
-        const h = r.at(ax + dx * t, ay + dy * t, az + dz * t, x, y, z, vt[a * 2] * (1 - t) + vt[b * 2] * t, vt[a * 2 + 1] * (1 - t) + vt[b * 2 + 1] * t);
-        dev = Math.max(dev, Math.abs(h - va - (vb - va) * t));
+        const h = (r.raw ?? r.at)(ax + dx * t, ay + dy * t, az + dz * t, x, y, z, vt[a * 2] * (1 - t) + vt[b * 2] * t, vt[a * 2 + 1] * (1 - t) + vt[b * 2 + 1] * t);
+        // (where the pixel bends the number into the reach, the miss is measured after the bend)
+        const straight = va + (vb - va) * t;
+        dev = Math.max(dev, r.curve ? Math.abs(r.curve(h) - r.curve(straight)) : Math.abs(h - straight));
       }
       if (L > coarse && (dev > 0.001 || Math.abs(va - vb) > 0.001)) return 1e4 * L;
       if (dev > tol) best = Math.max(best, Math.min(8, dev / tol) * L);
@@ -873,7 +900,12 @@ export function refineForMask(mesh: ParsedModel, size: V3, reaches: RefineReach[
         if (m === 3) continue;
         let l = elen[b] > elen[a] ? b : a;
         if (elen[c] > elen[l]) l = c;
-        if (!mark[l]) { mark[l] = 1; again = true; }
+        if (!mark[l]) {
+          // (up to twice as long as the shortest marked one, a longest edge may stay: thin triangles along an edge are fine here)
+          let short = Infinity;
+          for (const e of [a, b, c]) if (mark[e] && elen[e] < short) short = elen[e];
+          if (elen[l] > 4 * short) { mark[l] = 1; again = true; }
+        }
       }
     }
     return total;

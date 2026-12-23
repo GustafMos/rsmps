@@ -22,7 +22,7 @@ export const MASK_DEFAULTS: SurfaceMaskTerm = {
 };
 
 /** Everything that decides a term's REACH (not its amount): equal strings may share one number per vertex. */
-export const reachKey = (t: SurfaceMaskTerm): string => `${t.where}|${t.where === 'top' || t.where === 'picture' ? 0 : t.width}|${t.where === 'top' || t.where === 'low' || t.where === 'under' ? t.up : ''}`;
+export const reachKey = (t: SurfaceMaskTerm): string => `${t.where}|${t.where === 'top' || t.where === 'picture' ? 0 : t.width}|${t.where === 'edges' || t.where === 'picture' ? '' : t.up}`;
 
 const clamp01 = (v: number): number => (v > 0 ? (v < 1 ? v : 1) : 0);
 const smooth = (a: number, b: number, x: number): number => {
@@ -45,16 +45,55 @@ function noise3(x: number, y: number, z: number): number {
   return mix(mix(row(0, 0), row(1, 0), v), mix(row(0, 1), row(1, 1), v), w);
 }
 
-/** The two vec4 of a term: (threshold, border half width, breakup, 1 / breakup size), (up x y z times how much of it is squeezed, seed; negative = inverted). `up` is a unit vector in the part's frame. */
+/** Which way is up for a term, in the part's frame: the model's own y, or the scene's turned into that frame. `m` = where the part stands. */
+export const upOf = (t: SurfaceMaskTerm, m: readonly number[], size: V3): V3 => (t.up !== 'world' ? [0, 1, 0] : [m[1] / size[0], m[5] / size[1], m[9] / size[2]]);
+
+/**
+ * The two vec4 of a term: (threshold, border half width, breakup, 1 / breakup size; negative = the breakup moves the border of a band
+ * up and down), (up x y z times how much of it is squeezed, seed; negative = inverted). `up` is a unit vector in the part's frame.
+ */
 export function termNumbers(t: SurfaceMaskTerm, up: V3): number[] {
   const b = clamp01(t.breakup), s = 0.02 + 0.4 * clamp01(t.softness);
   const strength = clamp01(t.strength);
   // strength 0: above anything the reach can give; 1: just above nothing
-  const at = strength <= 0 ? 9 : (1 + b + s) * (1 - strength) + (s + 0.02) * strength;
+  // low and under are bands: their breakup moves the border (tongues, rising damp) and never lifts the reach over its own top
+  const band = t.where === 'low' || t.where === 'under';
+  const at = strength <= 0 ? 9 : (1 + (band ? 0 : b) + s) * (1 - strength) + (s + 0.02) * strength;
   // drawn out: the pattern is read up to 12 times slower along up
-  const k = 1 - 1 / (1 + 11 * clamp01(t.streaks));
+  // (a band is always drawn out somewhat, so that its border goes up and down rather than breaking into islands)
+  const k = Math.max(band ? 0.65 : 0, 1 - 1 / (1 + 11 * clamp01(t.streaks)));
   const seed = 1 + (Math.abs(Math.round(t.seed)) % 997);
-  return [at, s, b, 1 / Math.max(1e-4, t.breakupSize), up[0] * k, up[1] * k, up[2] * k, t.invert ? -seed : seed];
+  return [at, s, b, (band ? -1 : 1) / Math.max(1e-4, t.breakupSize), up[0] * k, up[1] * k, up[2] * k, t.invert ? -seed : seed];
+}
+
+/** The curve of the edges' and inner corners' reach (see `raw` in lib/surface-reach.ts). */
+export const bendCurve = (raw: number): number => {
+  const near = 1 - (1 - clamp01(raw)) * (1 - clamp01(raw));
+  return smooth(0.12, 0.75, near * Math.sqrt(near));
+};
+
+/**
+ * The number that is held against a term's threshold: its reach, made ragged. Three things move it, all fixed to the model: a middle
+ * sized noise (the raggedness itself), a much larger one (long stretches that are barely worn next to wide ones) and small sharp chips.
+ * A band (low, under) has its border moved; the others have their reach scaled. A border half width below 0 says that `reach` is the
+ * finer mesh's raw number, still to be bent into the reach (lib/surface-mask-parts.ts turns it so for edges and inner corners).
+ */
+export function maskValue(raw: number, n: readonly number[], p: V3, push = 0): number {
+  const reach = n[1] < 0 ? bendCurve(raw) : raw;
+  if (!(reach > 0)) return 0;
+  const l2 = n[4] * n[4] + n[5] * n[5] + n[6] * n[6];
+  // k * up, with k in 0..1: p - up * (p . up) * k
+  const d = l2 > 0 ? (p[0] * n[4] + p[1] * n[5] + p[2] * n[6]) / Math.sqrt(l2) : 0;
+  const f = Math.abs(n[3]), seed = Math.abs(n[7]) * 17.13;
+  const x = (p[0] - n[4] * d) * f + seed, y = (p[1] - n[5] * d) * f + seed * 0.7, z = (p[2] - n[6] * d) * f - seed * 1.3;
+  const noise = noise3(x, y, z) * 0.55 + noise3(x * 2.3 + 11.5, y * 2.3, z * 2.3) * 0.29 + noise3(x * 5.1, y * 5.1 + 7.5, z * 5.1) * 0.16;
+  const mid = clamp01(noise * 1.6 - 0.3) * 2 - 1;
+  const long = Math.max(-1, Math.min(1, (noise3(x * 0.21 + 31.7, y * 0.21, z * 0.21) - 0.5) * 3));
+  const at = noise3(x * 4.3, y * 4.3 + 19.3, z * 4.3);
+  const chip = smooth(0.72, 0.76, at) - smooth(0.72, 0.76, 1 - at);
+  const b = n[2];
+  if (n[3] < 0) return reach + b * (mid + 0.6 * long + 0.25 * chip) * clamp01(reach * 3) * clamp01(1 - reach) + reach * push;
+  return reach * ((1 + b * (0.7 * mid + 0.25 * chip)) * (1 + 0.85 * b * long) + push);
 }
 
 /**
@@ -62,16 +101,7 @@ export function termNumbers(t: SurfaceMaskTerm, up: V3): number[] {
  * height map under it adds to the reach (0 = none).
  */
 export function maskAmount(reach: number, n: readonly number[], p: V3, push = 0): number {
-  let v = 0;
-  if (reach > 0) {
-    const l2 = n[4] * n[4] + n[5] * n[5] + n[6] * n[6];
-    // k * up, with k in 0..1: p - up * (p . up) * k
-    const d = l2 > 0 ? (p[0] * n[4] + p[1] * n[5] + p[2] * n[6]) / Math.sqrt(l2) : 0;
-    const f = n[3], seed = Math.abs(n[7]) * 17.13;
-    const x = (p[0] - n[4] * d) * f + seed, y = (p[1] - n[5] * d) * f + seed * 0.7, z = (p[2] - n[6] * d) * f - seed * 1.3;
-    const noise = noise3(x, y, z) * 0.55 + noise3(x * 2.3 + 11.5, y * 2.3, z * 2.3) * 0.29 + noise3(x * 5.1, y * 5.1 + 7.5, z * 5.1) * 0.16;
-    v = smooth(n[0] - n[1], n[0] + n[1], reach * (1 + n[2] * (clamp01(noise * 1.6 - 0.3) * 2 - 1) + push));
-  }
+  const v = reach > 0 ? smooth(n[0] - Math.abs(n[1]), n[0] + Math.abs(n[1]), maskValue(reach, n, p, push)) : 0;
   return n[7] < 0 ? 1 - v : v;
 }
 
@@ -90,18 +120,31 @@ fn smNoise(p: vec3f) -> f32 {
     mix(mix(smHash(i), smHash(i + vec3i(1, 0, 0)), w.x), mix(smHash(i + vec3i(0, 1, 0)), smHash(i + vec3i(1, 1, 0)), w.x), w.y),
     mix(mix(smHash(i + vec3i(0, 0, 1)), smHash(i + vec3i(1, 0, 1)), w.x), mix(smHash(i + vec3i(0, 1, 1)), smHash(i + vec3i(1, 1, 1)), w.x), w.y), w.z);
 }
-/** As maskAmount in lib/surface-mask.ts: a, b = the term's two vec4. */
+/** As maskValue in lib/surface-mask.ts: a, b = the term's two vec4. chips 0 leaves the sharp chips out (for a smooth height). */
+fn maskValue(raw: f32, a: vec4f, b: vec4f, p: vec3f, push: f32, chips: f32) -> f32 {
+  var reach = raw;
+  if (a.y < 0.0) {
+    let near = 1.0 - (1.0 - clamp(raw, 0.0, 1.0)) * (1.0 - clamp(raw, 0.0, 1.0));
+    reach = smoothstep(0.12, 0.75, near * sqrt(near));
+  }
+  if (!(reach > 0.0)) { return 0.0; }
+  let l2 = dot(b.xyz, b.xyz);
+  var d = 0.0;
+  if (l2 > 0.0) { d = dot(p, b.xyz) / sqrt(l2); }
+  let seed = abs(b.w) * 17.13;
+  let q = (p - b.xyz * d) * abs(a.w) + vec3f(seed, seed * 0.7, -seed * 1.3);
+  let n = smNoise(q) * 0.55 + smNoise(q * 2.3 + vec3f(11.5, 0.0, 0.0)) * 0.29 + smNoise(q * 5.1 + vec3f(0.0, 7.5, 0.0)) * 0.16;
+  let mid = clamp(n * 1.6 - 0.3, 0.0, 1.0) * 2.0 - 1.0;
+  let long = clamp((smNoise(q * 0.21 + vec3f(31.7, 0.0, 0.0)) - 0.5) * 3.0, -1.0, 1.0);
+  let at = smNoise(q * 4.3 + vec3f(0.0, 19.3, 0.0));
+  let chip = chips * (smoothstep(0.72, 0.76, at) - smoothstep(0.72, 0.76, 1.0 - at));
+  if (a.w < 0.0) { return reach + a.z * (mid + 0.6 * long + 0.25 * chip) * clamp(reach * 3.0, 0.0, 1.0) * clamp(1.0 - reach, 0.0, 1.0) + reach * push; }
+  return reach * ((1.0 + a.z * (0.7 * mid + 0.25 * chip)) * (1.0 + 0.85 * a.z * long) + push);
+}
+/** As maskAmount in lib/surface-mask.ts. */
 fn maskAmount(reach: f32, a: vec4f, b: vec4f, p: vec3f, push: f32) -> f32 {
   var v = 0.0;
-  if (reach > 0.0) {
-    let l2 = dot(b.xyz, b.xyz);
-    var d = 0.0;
-    if (l2 > 0.0) { d = dot(p, b.xyz) / sqrt(l2); }
-    let seed = abs(b.w) * 17.13;
-    let q = (p - b.xyz * d) * a.w + vec3f(seed, seed * 0.7, -seed * 1.3);
-    let n = smNoise(q) * 0.55 + smNoise(q * 2.3 + vec3f(11.5, 0.0, 0.0)) * 0.29 + smNoise(q * 5.1 + vec3f(0.0, 7.5, 0.0)) * 0.16;
-    v = smoothstep(a.x - a.y, a.x + a.y, reach * (1.0 + a.z * (clamp(n * 1.6 - 0.3, 0.0, 1.0) * 2.0 - 1.0) + push));
-  }
+  if (reach > 0.0) { v = smoothstep(a.x - abs(a.y), a.x + abs(a.y), maskValue(reach, a, b, p, push, 1.0)); }
   return select(v, 1.0 - v, b.w < 0.0);
 }
 `;

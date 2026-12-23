@@ -5,7 +5,7 @@
  */
 import { refineForMask, surfaceReach, type PictureData, type RefineReach } from './surface-reach';
 import { toPhysical } from './mat-mix';
-import { bottomOf, layerTerms, MAX_TERMS, reachKey, termNumbers, type V3 } from './surface-mask';
+import { bottomOf, layerTerms, MAX_TERMS, reachKey, termNumbers, upOf, type V3 } from './surface-mask';
 import type { ImageValue, MaterialValue, ModelPart, NodeGpu, SurfaceMaskTerm } from '../types';
 
 export interface MaskPartsCtx {
@@ -41,7 +41,7 @@ function materialsOf(m: MaterialValue): { bottom: MaterialValue; layers: Materia
 }
 
 /** A painted mask's picture on the processor, at most 512 a side; read once per picture. */
-function pictureData(gpu: NodeGpu, image: ImageValue): Promise<PictureData> {
+export function pictureData(gpu: NodeGpu, image: ImageValue): Promise<PictureData> {
   let p = pictures.get(image);
   if (!p) {
     p = (async () => {
@@ -64,12 +64,6 @@ function pictureData(gpu: NodeGpu, image: ImageValue): Promise<PictureData> {
     p.catch(() => pictures.delete(image));
   }
   return p;
-}
-
-/** Which way is up for a term, in the part's frame: the model's own y, or the scene's turned into the part's frame. */
-function upOf(t: SurfaceMaskTerm, m: readonly number[], size: V3): V3 {
-  if (t.up !== 'world') return [0, 1, 0];
-  return [m[1] / size[0], m[5] / size[1], m[9] / size[2]];
 }
 
 /**
@@ -138,8 +132,14 @@ export async function surfaceMaskParts(ctx: MaskPartsCtx, parts: readonly ModelP
         material: materials[k],
         over: {
           reach: r.reach,
-          terms: l.terms.map(({ term, slot }) => ({ slot, numbers: termNumbers(term, upOf(term, m, size)), high: term.where === 'edges' || term.where === 'top' })),
+          terms: l.terms.map(({ term, slot }) => {
+            const numbers = termNumbers(term, upOf(term, m, size));
+            // the finer mesh holds a raw number for edges and inner corners: the pixel bends it (surface-mask.ts `maskValue`)
+            if (term.where === 'edges' || term.where === 'corners') numbers[1] = -numbers[1];
+            return { slot, numbers, high: term.where === 'edges' || term.where === 'top' };
+          }),
           heightBlend: l.layer.heightBlend,
+          ...(l.layer.raise ? { raise: l.layer.raise } : {}),
           under: bottom,
         },
       });

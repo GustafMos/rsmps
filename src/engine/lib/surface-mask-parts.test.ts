@@ -36,10 +36,12 @@ interface Shot {
   /** A wide floor under the box. */
   floor?: boolean;
   heightBlend?: number;
+  /** Mix Material's Edge height. */
+  raise?: number;
   /** Three copies of the box side by side (Model Array), drawn together. */
   copies?: boolean;
 }
-function graph({ cam = {}, mask = EDGES, a = matte(RED), b = matte(BLUE), scene = {}, plain = false, outer, obj = {}, pictures = [], floor = false, heightBlend = 0.5, copies = false }: Shot, source: (image: ImageValue) => string): GraphDoc {
+function graph({ cam = {}, mask = EDGES, a = matte(RED), b = matte(BLUE), scene = {}, plain = false, outer, obj = {}, pictures = [], floor = false, heightBlend = 0.5, raise, copies = false }: Shot, source: (image: ImageValue) => string): GraphDoc {
   const nodes = [
     node('o', 'object-3d', { shape: 'cube', rotX: 0, rotY: 0, rotZ: 0, bevel: 0, ...obj }),
     node('c', 'camera', { projection: 'orthographic', orthoSize: 2.4, azimuth: 0, elevation: 0, ...cam }),
@@ -47,7 +49,7 @@ function graph({ cam = {}, mask = EDGES, a = matte(RED), b = matte(BLUE), scene 
     node('ma', 'material', a),
     node('mb', 'material', b),
     node('w', 'wear-mask', mask),
-    node('x', 'mix-material', { heightBlend }),
+    node('x', 'mix-material', { heightBlend, ...(raise === undefined ? {} : { raise }) }),
   ];
   let n = 0;
   const edges: Edge[] = [wire(n++, 'o', 'model', 's', 'models'), wire(n++, 'c', 'camera', 's', 'camera'), wire(n++, 'ma', 'material', 'x', 'a'), wire(n++, 'mb', 'material', 'x', 'b'), wire(n++, 'w', 'mask', 'x', 'where')];
@@ -203,4 +205,20 @@ it('3D Object draws the layers in its own picture too', T, async () => {
   expect(isRed(px(d, SIZE / 2, SIZE / 2))).toBe(true);
   expect(isBlue(px(d, lo + 2, SIZE / 2))).toBe(true);
   expect(isBlue(px(d, hi - 2, SIZE / 2))).toBe(true);
+});
+
+it('Edge height: 0 changes nothing, above and below tilt the edge and shade beside it, and compiles nothing', T, async () => {
+  // a border that runs across the faces, lit from the side
+  const s: Shot = { mask: { ...EDGES, width: 0.25, strength: 0.6 }, b: matte(RED), scene: { lightAzimuth: 60, lightElevation: 25 } };
+  const unset = await shot(s);
+  expect(worst(unset, await shot({ ...s, raise: 0 }))).toBe(0);
+  const flat = await shot({ ...s, raise: 1e-7 });
+  const pipes = modelMaterialDebug.pipelines;
+  const up = await shot({ ...s, raise: 0.02 });
+  const down = await shot({ ...s, raise: -0.02 });
+  expect(modelMaterialDebug.pipelines).toBe(pipes);
+  // the layer looks like its base: everything that differs from flat is the edge
+  expect(worst(flat, up)).toBeGreaterThan(25);
+  expect(worst(flat, down)).toBeGreaterThan(25);
+  expect(worst(up, down)).toBeGreaterThan(25);
 });

@@ -276,7 +276,7 @@ export interface ModelPart {
    * lib/surface-mask-parts.ts, for the renderer. `reach` = 4 numbers per vertex, one per distinct term; `terms` say which of them this
    * layer multiplies (`high` = edges or top), `under` = the bottom material, for its Height map.
    */
-  over?: { reach: Float32Array; terms: { slot: number; numbers: number[]; high: boolean }[]; heightBlend: number; under: MaterialValue };
+  over?: { reach: Float32Array; terms: { slot: number; numbers: number[]; high: boolean }[]; heightBlend: number; raise?: number; under: MaterialValue };
   /** A sea (Water Surface's 3D Model): the 3D Scene mirrors in it about its calm level and adds its fine ripples. */
   sea?: SeaDetail;
   /**
@@ -631,6 +631,8 @@ export interface MaterialLayer {
   mask: SurfaceMaskValue;
   /** 0..1: how much the Height map of the material underneath shapes the border (edges and top: its high places first; the others: its low places first). */
   heightBlend: number;
+  /** Scene units: above 0 the layer lies on top with a thick edge, below 0 it lies deeper (chipped paint). Absent or 0: flat. Only the shading shows it. */
+  raise?: number;
 }
 
 export interface MaterialValue {

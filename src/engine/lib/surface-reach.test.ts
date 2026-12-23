@@ -177,7 +177,11 @@ describe('where the places are', () => {
     expect(at(r, [0, 1.6, 0], n)).toBeLessThan(at(r, [0, 1.9, 0], n));
     expect(at(r, [2, 1.9, 0], n)).toBe(0);
     expect(at(r, [0, 2.5, 0], n)).toBe(0);
-    expect(at(read(wall, 'corners', 0.1), [0, 2, 0], n)).toBeGreaterThan(0.95);
+    // the crease under the sill opens downward and gathers about a third; the one on top of the sill gathers in full
+    const corners = read(wall, 'corners', 0.1);
+    expect(at(corners, [0, 2, 0], n)).toBeLessThan(0.5);
+    expect(at(corners, [0, 2, 0], n)).toBeGreaterThan(0.05);
+    expect(at(corners, [0, 2.1, 0], n)).toBeGreaterThan(0.95);
   });
 
   it('picture: by UVs, or from the front', () => {
@@ -240,7 +244,7 @@ function errors(m: ParsedModel, reach: Float32Array, k: number, r: SurfaceReach,
       for (let j = 0; j < 3; j++) { q[j] += m.positions[vi * 3 + j] * w[c]; n[j] += m.normals[vi * 3 + j] * w[c]; }
       straight += reach[vi * 4 + k] * w[c];
     }
-    const off = Math.abs(straight - at(r, q as V3, unit(n as V3)));
+    const off = Math.abs((r.curve ? r.curve(straight) : straight) - at(r, q as V3, unit(n as V3)));
     worst = Math.max(worst, off);
     if (off > 0.1) over++;
   }
