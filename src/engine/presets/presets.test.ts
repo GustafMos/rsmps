@@ -3,7 +3,8 @@ import { expect, it } from 'vitest';
 import { createRegistry } from '../../cli/nodes';
 import { connectError, createGraph } from '../graph';
 import { defOf, groupData, validateGroupNode } from '../group';
-import type { ParamDef } from '../types';
+import { harness } from '../testing';
+import type { ImageValue, ParamDef } from '../types';
 import { lookParams } from '../../mcp/looks';
 import { presetLook } from '../../mcp/scene-preset';
 import { makeScene } from '../../mcp/scene-tool';
@@ -125,3 +126,33 @@ it('every setting a preset offers can be seen on the placed node, also one that 
     expect([...p.show.map((s) => s.label)].filter((l) => l && !seen.has(l)), p.id).toEqual([]);
   }
 });
+
+// Old plaster: the amounts mean what they say. The inner pictures are read, not the lit wall.
+it('old plaster: no brick shows at Fallen off 0, almost no plaster is left at 1, and 0 means no cracks or lip', async () => {
+  const h = await harness();
+  const data = groupData(presetGroup(findPreset('material', 'old-plaster')!, registry));
+  /** The share of an inner picture that is white, with inner settings changed. */
+  const share = async (node: string, set: Record<string, number>): Promise<{ on: number; max: number }> => {
+    const nodes = data.nodes.map((n) => ({ ...n, params: { ...n.params, ...(n.id in set ? { [n.id === 'cracked' ? 'amount' : 'value']: set[n.id] } : {}) } }));
+    const graph = { ...createGraph('t'), nodes, edges: data.edges.filter((e) => nodes.some((n) => n.id === e.to.node) && nodes.some((n) => n.id === e.from.node)) };
+    const r = await h.engine.evaluate({ graph, node, port: 'image' });
+    expect([...r.errors.values()]).toEqual([]);
+    const px = (await h.pixels(r.value as ImageValue)).data;
+    let on = 0;
+    let max = 0;
+    for (let i = 0; i < px.length; i += 4) {
+      on += px[i] / 255;
+      max = Math.max(max, px[i]);
+    }
+    return { on: on / (px.length / 4), max };
+  };
+  expect((await share('hole', { fallen: 0 })).max).toBe(0);
+  expect((await share('bare', { fallen: 0 })).max).toBe(0);
+  expect((await share('bare', { fallen: 1 })).on).toBeGreaterThan(0.97);
+  const usual = (await share('hole', {})).on;
+  expect(usual).toBeGreaterThan(0.1);
+  expect(usual).toBeLessThan(0.45);
+  expect((await share('cracked', { cracked: 0 })).max).toBe(0);
+  expect((await share('raise', { raised: 0 })).max).toBe(0);
+  expect((await share('lipmask', { raised: 0 })).max).toBe(0);
+}, 300_000);

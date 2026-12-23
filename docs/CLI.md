@@ -9,7 +9,24 @@ Source: `src/cli/`. Requires Node 20+. Video, audio and GIF input need ffmpeg (t
 `@ffmpeg-installer/ffmpeg`, else `ffmpeg` on PATH, else `$FFMPEG_PATH`), and so does output in the formats marked FFmpeg below (H.264 and the
 other codecs the browser writes, ProRes-compatible, DXV-compatible ...). The formats the app writes itself, still images, image sequences and sprite sheets do not need ffmpeg.
 
-## Running
+## With the desktop app
+
+The installed app brings the whole command with it. You need no Node.js and no copy of this repository.
+
+1. Windows: the installer adds the command. Otherwise (macOS, Linux, the Windows zip), open RSMPS, go to **Settings > AI assistant** and press **Install** beside **Command line**.
+2. Open a **new** terminal.
+3. Type `rsmps --help`.
+
+- If the terminal does not find `rsmps` (macOS or Linux), the same Settings row shows the line to add to your PATH.
+- **Remove** in Settings takes the command away. Updating on Windows with the installer adds it again.
+- It never replaces another program's file called `rsmps`.
+- Video, audio and GIF input, and the formats marked FFmpeg, use the app's FFmpeg add-on if it is installed, else your own FFmpeg.
+- No window or display is needed. Pictures need graphics that WebGPU can use.
+- **For programs:** on Windows the command is `rsmps.cmd`. A program that starts it without a shell must call it through `cmd /c`, for example `cmd /c rsmps.cmd render graph.rsmps.json --out out`.
+
+Where the launcher is: `%LOCALAPPDATA%\Microsoft\WindowsApps\rsmps.cmd` (Windows), `~/.local/bin/rsmps` (Linux), `/usr/local/bin/rsmps` or `~/.local/bin/rsmps` (macOS). It runs the Node.js in the app's `resources/cli` folder.
+
+## From the repository
 
 ```
 npm run build:cli                       # bundles src/cli into dist-cli/rsmps.mjs

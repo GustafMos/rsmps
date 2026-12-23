@@ -35,18 +35,28 @@ export interface AdapterHints {
   description?: string;
   /** navigator.deviceMemory in GB (rounded, max 8), if the browser reports it. */
   deviceMemoryGB?: number;
+  /** A phone or tablet (touch-first). Only used when the adapter info says nothing. */
+  mobile?: boolean;
+  /** `device.limits.maxBufferSize`. Only used when the adapter info says nothing. */
+  maxBufferSize?: number;
 }
 
 /**
  * 2 GB for what looks like a discrete GPU, 384 MB for integrated or unknown (those share the system's RAM). The reported RAM
  * (`deviceMemoryGB`) is not used: browsers round, cap (8) and falsify it (Brave says 4 on a 32 GB machine), and it says nothing
  * about a discrete card's own memory.
+ *
+ * Privacy protection (Brave) can empty the adapter info altogether, which says nothing about the card. A desktop then gets 1 GB and a
+ * phone or tablet 384 MB. Limits cannot tell discrete from integrated (Chromium rounds them to a few tiers, and strong integrated
+ * chips reach the top ones), so they only rule a desktop out: under 1 GB of `maxBufferSize` is a weak card or a plain default device.
  */
 export function defaultBudget(h: AdapterHints): number {
   const text = `${h.vendor ?? ''} ${h.architecture ?? ''} ${h.description ?? ''}`.toLowerCase();
   const integrated = /intel|uhd|iris|apple|adreno|mali|powervr|integrated|graphics \d/.test(text) && !/arc|rtx|gtx|radeon rx|geforce/.test(text);
   const discrete = /nvidia|geforce|rtx|gtx|radeon rx|radeon pro|arc a/.test(text);
   if (discrete && !integrated) return 2048 * MB;
+  const hidden = text.trim() === '';
+  if (hidden && !h.mobile && (h.maxBufferSize ?? 0) >= 1024 * MB) return 1024 * MB;
   return 384 * MB;
 }
 
