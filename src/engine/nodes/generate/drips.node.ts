@@ -5,6 +5,7 @@ import { rotationZYX } from '../../lib/gen-common';
 import { groundOf, type Ground } from '../../lib/ground-of';
 import { renderModelParts } from '../../lib/model-render';
 import { modelValue } from '../../lib/model-value';
+import { pastMotion } from '../../lib/past-motion';
 import { VIEW_PARAMS } from '../../lib/path-model-draw';
 import type { ModelValue, MotionValue, Vec3 } from '../../types';
 
@@ -71,8 +72,9 @@ export default defineNode({
     const now = ctx.time.seconds;
     const falls: Fall[] = [];
     const times = dripTimes(settings, now);
+    const was = motion ? pastMotion(ctx, 'motion') : null;
     for (let k = 0; k < times.length; k++) {
-      const m = motion ? (((await ctx.pull('motion', { seconds: times[k], fractional: true })) as MotionValue | null) ?? motion) : REST;
+      const m = was ? ((await was(times[k])) ?? motion!) : REST;
       let at: Vec3 = m.pos;
       if (p.forward || p.side || p.up) {
         const R = rotationZYX(m.rot[0], m.rot[1], m.rot[2]);

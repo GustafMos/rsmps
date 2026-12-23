@@ -5,8 +5,9 @@ import { applyCameraLight } from '../../lib/gen-3d';
 import { groundOf, type Ground } from '../../lib/ground-of';
 import { renderModelParts } from '../../lib/model-render';
 import { modelValue } from '../../lib/model-value';
+import { pastMotion } from '../../lib/past-motion';
 import { VIEW_PARAMS } from '../../lib/path-model-draw';
-import type { ModelPart, ModelValue, MotionValue, Vec3 } from '../../types';
+import type { ModelPart, ModelValue, Vec3 } from '../../types';
 
 /**
  * Footprints: the marks two feet leave on the ground (lib/footprints.ts). It asks the feet's Motions where they were at every step of the
@@ -70,8 +71,9 @@ export default defineNode({
     for (const port of ['leftFoot', 'rightFoot'] as const) {
       if (!ctx.in[port]) continue;
       const places: Vec3[] = [];
+      const was = pastMotion(ctx, port);
       for (let k = 0; k * STEP <= now + 1e-6; k++) {
-        const m = (await ctx.pull(port, { seconds: k * STEP, fractional: true })) as MotionValue | null;
+        const m = await was(k * STEP);
         if (m) places.push(m.pos);
       }
       for (const mark of footMarks(places, (at) => at[1] - under(at).y, { size: p.printSize, drag: p.drag })) {
