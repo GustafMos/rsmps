@@ -34,7 +34,7 @@ export async function openWhatsNew(app: ReturnType<typeof useApp>): Promise<void
   resultsStore.set({ version: APP_VERSION, results: loadResults(APP_VERSION) });
   const first = triesFor(APP_VERSION).find((t) => !resultsStore.get().results[t.id]?.result) ?? triesFor(APP_VERSION)[0];
   await ed.newProjectTab(buildWhatsNewProject(APP_VERSION, io.registry, first?.id), 'graph');
-  if (blank && before && ed.state.activeProject !== before) await ed.closeTab(before).catch(() => undefined);
+  if (blank && before && ed.state.activeProject !== before) await ed.closeTab(before, true, false).catch(() => undefined);
   setCurrentTry(first?.id ?? null);
   expandTries();
   if (first) await showWhenReady(app, first);

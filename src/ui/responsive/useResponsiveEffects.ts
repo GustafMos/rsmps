@@ -64,21 +64,22 @@ export function useResponsiveEffects(): void {
   useEffect(() => {
     if (!touchy) return;
     let stop: (() => void) | undefined;
-    let tries = 0;
-    let raf = 0;
     const focusNode = (id: string) => {
       ed.select([id]);
       if (vp.cls === 'phone') showTab('inspector');
       else if (vp.cls === 'tablet') dispatchShell({ type: 'panel', side: 'right', op: 'open' });
       else setPanelOpen('inspector', true);
     };
-    const attempt = () => {
+    // installed again whenever the graph's root element appears or changes (it may mount later, or remount)
+    const attach = () => {
+      stop?.();
+      stop = undefined;
       if (ctl.root) stop = installGraphTouch(app, { selectMode: () => shellStore.get().selectMode, onFocusNode: focusNode });
-      else if (tries++ < 40) raf = requestAnimationFrame(attempt);
     };
-    attempt();
+    attach();
+    ctl.rootListeners.add(attach);
     return () => {
-      cancelAnimationFrame(raf);
+      ctl.rootListeners.delete(attach);
       stop?.();
     };
   }, [touchy, vp.cls, app, ed, ctl, mode, scanStage]);

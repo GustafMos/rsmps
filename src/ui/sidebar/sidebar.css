@@ -127,3 +127,19 @@ html[data-vp='phone'] .rs-side__chkhit .rs-side__chk { margin: 0; }
 .rs-media__type { flex: none; display: grid; color: var(--text-faint); }
 .rs-side__outrow--dest { padding-left: var(--s-4); }
 .rs-side__outrow--dest .rs-side__name { flex: 1; min-width: 0; font-size: var(--fs-xs); color: var(--text-faint); }
+
+/* ---- phone ---- */
+/* landscape Media tab: too short to pin Outputs under the list, so the whole panel scrolls */
+html[data-vp='phone'][data-orient='landscape'] .rs-pshell__pane--media .rs-left > .rs-side { overflow-x: hidden; overflow-y: auto; }
+html[data-vp='phone'][data-orient='landscape'] .rs-pshell__pane--media :is(.rs-side__media, .rs-side__outputs, .rs-side__outputs .rs-side__list) { flex: none; }
+html[data-vp='phone'][data-orient='landscape'] .rs-pshell__pane--media .rs-side__outputs { max-height: none; }
+html[data-vp='phone'][data-orient='landscape'] .rs-pshell__pane--media .rs-media__scroll { flex: none; height: 220px; }
+/* output rows: the name gets the room (Export is in the row's menu) */
+html[data-vp='phone'] .rs-side__outrow :is(.rs-side__active, .rs-side__exp) { display: none; }
+html[data-vp='phone'] .rs-side__outrow .rs-side__kind { height: 40px; }
+html[data-vp='phone'] .rs-side__outrow .rs-btn--icon { width: 40px; min-width: 40px; height: 40px; }
+/* export dialog rows: name and switch, the type on the right, the facts on their own line */
+html[data-vp='phone'] .rs-exp__row { flex-wrap: wrap; }
+html[data-vp='phone'] .rs-exp__row > :first-child { flex: 1 1 0; min-width: 0; }
+html[data-vp='phone'] .rs-exp__row > .rs-side__kind { width: 110px; height: 40px; }
+html[data-vp='phone'] .rs-exp__row > .rs-exp__info { flex: 1 0 100%; max-width: none; }

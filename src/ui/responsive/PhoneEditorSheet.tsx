@@ -1,4 +1,7 @@
 import type { ReactNode } from 'react';
+import { Icon } from '../components/Icon';
+import { useApp, useEd } from '../store/context';
+import { useViewport } from './viewport';
 
 /**
  * Full-screen shell for an editor on a phone (UI_RULES 3: "one thing at a time"). It fills the area between the top bar and the
@@ -13,10 +16,21 @@ import type { ReactNode } from 'react';
  * `.rs-pshell__body`.
  */
 export function PhoneEditorSheet({ title, onDone, preview, children }: { title: string; onDone: () => void; preview?: ReactNode; children: ReactNode }) {
+  const { ed } = useApp();
+  // landscape hides the project bar while an editor is open (responsive.css), so Undo and Redo move into this header
+  const { landscape } = useViewport();
+  const canUndo = useEd((s) => s.canUndo);
+  const canRedo = useEd((s) => s.canRedo);
   return (
     <div className="rs-esheet" role="dialog" aria-label={title}>
       <header className="rs-esheet__head">
         <span className="rs-esheet__title">{title}</span>
+        {landscape && (
+          <>
+            <button className="rs-btn rs-btn--icon rs-btn--ghost" disabled={!canUndo} onClick={() => ed.undo()} aria-label="Undo"><Icon name="undo" size={18} /></button>
+            <button className="rs-btn rs-btn--icon rs-btn--ghost" disabled={!canRedo} onClick={() => ed.redo()} aria-label="Redo"><Icon name="redo" size={18} /></button>
+          </>
+        )}
         <button className="rs-btn rs-btn--primary rs-esheet__done" onClick={onDone}>Done</button>
       </header>
       {preview && <div className="rs-esheet__preview">{preview}</div>}

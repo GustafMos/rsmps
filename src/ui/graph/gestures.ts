@@ -540,7 +540,8 @@ export function createGestures(app: AppCtx) {
         if (!moved) {
           if (fixed.side === 'out' && !detached) {
             ctl.pendingOut = { node: fixed.node, port: fixed.port };
-            ed.toast('Click another output to join the two, or a node to add this to it.', 'info');
+            // a finger or pen has the connect bar (graph-touch), which already says what to do
+            if (e.pointerType === 'mouse') ed.toast('Click another output to join the two, or a node to add this to it.', 'info');
           }
           return;
         }

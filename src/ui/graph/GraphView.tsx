@@ -156,6 +156,7 @@ export function GraphView() {
         ctl.takeFit();
         frameGraph(app);
         ctl.fitView = { ...ctl.view };
+        if (document.documentElement.dataset.vp === 'phone') frameLegible(app); // nodes must not open tiny (it clears fitView when it zooms in)
       }
     });
     return () => cancelAnimationFrame(id);

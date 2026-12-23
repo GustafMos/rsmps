@@ -48,7 +48,7 @@ export function PhoneTransport() {
           aria-label={audio.micNodes > 0 ? 'Enable audio and microphone' : 'Enable audio'}
           title={audio.micNodes > 0 ? 'Turn on sound and the microphone (the browser will ask to allow it)' : 'Turn on sound'}
         >
-          <Icon name="volume" size={18} /> {audio.micNodes > 0 && !audio.interrupted ? 'Mic' : 'Sound'}
+          <Icon name="volume" size={18} /> <span className="rs-ptp__audioword">{audio.micNodes > 0 && !audio.interrupted ? 'Mic' : 'Sound'}</span>
         </button>
       )}
       <Readout />
@@ -86,8 +86,10 @@ function TransportSheet({ onClose }: { onClose: () => void }) {
             <NumberField label="Length" value={view.length.value} min={0.1} max={600} step={0.1} unit="s" defaultValue={view.loopSeconds} disabled={lengthSet} title={lengthHint(false, lengthSet)} onChange={(v) => ed.setProject({ duration: v })} />
           )}
         </div>
-        <NumberField label="Frames" value={Math.max(1, Math.round(project.duration * project.fps))} min={1} max={600 * project.fps} integer defaultValue={4 * project.fps} disabled={lengthSet} title={lengthSet ? 'The length follows the Media Timeline' : 'The project length counted in frames'} onChange={(v) => ed.setProject({ duration: v / project.fps })} />
-        {(project.loops ?? 1) > 1 && <NumberField label="Export x" value={project.loops ?? 1} min={1} max={100} integer unit="cycles" defaultValue={1} title="An older setting: how many times the project plays in an exported video or sound file. It multiplies the Length." onChange={(v) => ed.setProject({ loops: v })} />}
+        <div className="rs-sheet__span">
+          <NumberField label="Frames" value={Math.max(1, Math.round(project.duration * project.fps))} min={1} max={600 * project.fps} integer defaultValue={4 * project.fps} disabled={lengthSet} title={lengthSet ? 'The length follows the Media Timeline' : 'The project length counted in frames'} onChange={(v) => ed.setProject({ duration: v / project.fps })} />
+        </div>
+        {(project.loops ?? 1) > 1 && <div className="rs-sheet__span"><NumberField label="Export x" value={project.loops ?? 1} min={1} max={100} integer unit="cycles" defaultValue={1} title="An older setting: how many times the project plays in an exported video or sound file. It multiplies the Length." onChange={(v) => ed.setProject({ loops: v })} /></div>}
       </div>
       <p className="rs-insp__hint">{view.length.whole ? 'Loop is how long one loop lasts. Length is how many loops the project runs. Changing fps does not change the speed.' : 'Loop is how long one loop lasts. This length is not a whole number of loops (an older project, or the Media Timeline sets it), so it is shown in seconds.'}</p>
       <div className="rs-sheet__row">

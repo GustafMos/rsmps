@@ -4477,7 +4477,7 @@ export class Editor {
   }
 
   /** `quiet`: no "Closed …" note (Close all says it once). The project stays saved either way and can be reopened. */
-  async closeTab(id: string, quiet = false): Promise<void> {
+  async closeTab(id: string, quiet = false, support = true): Promise<void> {
     const s = this.state;
     if (s.switching) return;
     const closing = s.projects.find((p) => p.id === id);
@@ -4495,7 +4495,7 @@ export class Editor {
         }
       } else await this.refreshProjects();
       if (!quiet) this.toast(`Closed "${closing?.name ?? 'project'}"`, 'info', [{ label: 'Reopen', run: () => void this.reopenProject(id) }]);
-      setTimeout(() => this.maybeSupport('close'), 600);
+      if (support) setTimeout(() => this.maybeSupport('close'), 600);
     } catch (err) {
       this.toast(`Could not close the tab: ${err instanceof Error ? err.message : String(err)}`, 'error');
     }
@@ -4858,7 +4858,9 @@ export class Editor {
     const dup = actions ? undefined : this.state.toasts.find((t) => t.text === text && t.kind === kind && !t.actions);
     const rest = this.state.toasts.filter((t) => t !== dup);
     this.patch({ toasts: [...rest.slice(-3), { id, kind, text, actions, count: dup ? (dup.count ?? 1) + 1 : undefined }] });
-    setTimeout(() => this.dismissToast(id), actions ? 20000 : kind === 'error' ? 7000 : 3000);
+    // a phone shows one message at a time over the project bar: a plain offer (Reopen) does not sit there as long
+    const phone = typeof document !== 'undefined' && document.documentElement?.dataset.vp === 'phone';
+    setTimeout(() => this.dismissToast(id), actions ? (phone && kind === 'info' ? 8000 : 20000) : kind === 'error' ? 7000 : 3000);
   }
   dismissToast(id: number): void {
     this.patch({ toasts: this.state.toasts.filter((t) => t.id !== id) });
