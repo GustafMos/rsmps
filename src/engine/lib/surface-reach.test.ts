@@ -73,6 +73,14 @@ describe('where the places are', () => {
     expect(at(read(CUBE, 'corners'), [0.5, 0.5, 0.1], UP)).toBe(0);
   });
 
+  it('cube: the raw number goes above 1 where three edges meet, the reach does not', () => {
+    const r = read(CUBE, 'edges');
+    const raw = (p: V3) => r.raw!(p[0], p[1], p[2], 0, 1, 0, 0, 0);
+    expect(raw([0.5, 0.5, 0.5])).toBeGreaterThan(1.3);
+    expect(raw([0.5, 0.5, 0])).toBeCloseTo(1, 3);
+    expect(at(r, [0.5, 0.5, 0.5], UP)).toBeCloseTo(1, 6);
+  });
+
   it('cube with a bevel of three steps: worn about as a sharp one', () => {
     const c = 0.02, a = c * (1 - Math.tan((15 * Math.PI) / 180));
     // from the right side up to the top through faces turned 30 and 60 degrees

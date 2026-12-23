@@ -16,7 +16,7 @@ export type WearKind = (typeof WEAR_KINDS)[number];
 export const WEAR_LABEL: Record<WearKind, string> = { edges: 'Worn edges', corners: 'Dirt in corners', moss: 'Moss on top', grime: 'Grime below ledges' };
 
 const MASKS: Record<WearKind, Record<string, unknown>> = {
-  edges: { where: 'edges', width: 0.06, strength: 0.6, breakup: 0.6 },
+  edges: { where: 'edges', width: 0.06, strength: 0.6, breakup: 0.5 },
   corners: { where: 'corners', width: 0.12, strength: 0.65, breakup: 0.5 },
   // moss grows where the sky is, whichever way the thing was turned
   moss: { where: 'top', up: 'world', strength: 0.6, breakup: 0.75, breakupSize: 0.15 },
@@ -24,7 +24,7 @@ const MASKS: Record<WearKind, Record<string, unknown>> = {
 };
 
 /** How high each one lies (Mix Material's Edge height, scene units): paint chipped down, moss thick, dirt a skin. */
-const RAISE: Record<WearKind, number> = { edges: -0.004, corners: 0.003, moss: 0.02, grime: 0.003 };
+const RAISE: Record<WearKind, number> = { edges: -0.0015, corners: 0.003, moss: 0.02, grime: 0.003 };
 
 /** The second material of each. Worn edges: bare metal under paint on a metal, otherwise the light wood or plaster underneath. */
 function overMaterial(kind: WearKind, metal: boolean): Record<string, unknown> {

@@ -39,11 +39,18 @@ describe('make_scene: wear', () => {
   it('rust starts low: edges and seams within reach of the ground, with few shape rules', async () => {
     const r = await made({ unit: 'm', parts: { a: { recipe: box(0), wear: ['rust', { kind: 'dirt', where: 'low' }] } } });
     const masks = of(r, 'wear-mask');
-    expect(new Set(masks.map((m) => m.params!.where ?? 'edges'))).toEqual(new Set(['edges', 'low', 'corners', 'top']));
+    expect(new Set(masks.map((m) => m.params!.where ?? 'edges'))).toEqual(new Set(['edges', 'low']));
     expect(wires(r, 'within').length).toBeGreaterThanOrEqual(3);
-    expect(new Set(masks.filter((m) => m.params!.where === 'low').map((m) => m.params!.width)).size).toBe(1);
+    // (rust reaches higher than the dirt round it: two reaches near the ground)
+    expect(new Set(masks.filter((m) => m.params!.where === 'low').map((m) => m.params!.width)).size).toBe(2);
     expect(r.build.warnings.join()).not.toContain('different places');
     expect(r.text).not.toContain('different places');
+  });
+
+  it('rust and dirt together still fit the shape rules of one part', async () => {
+    const r = await made({ unit: 'm', parts: { a: { recipe: box(0), wear: ['rust', 'dirt'] } } });
+    expect(r.build.warnings.join()).not.toContain('different places');
+    expect(r.build.warnings.join()).not.toContain('layers of wear');
   });
 
   it('where with a list is all at once; amount 0 is none', async () => {

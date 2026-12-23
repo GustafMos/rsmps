@@ -96,16 +96,16 @@ const shade = (hex: string, to: number, by: number): string => `#${[1, 3, 5].map
 
 /** Each word as layers, bottom first: a looked-after thing that has been used, not a wreck. */
 const KINDS: Record<WearWord, (under: Under) => Layer[]> = {
-  'worn edges': (u) => [{ look: u.metal ? { base: 'metal', color: '#c2c5cc', roughness: 0.32 } : paint(u.color ? shade(u.color, 215, 0.45) : '#b59b74', 0.7), masks: [mask('edges', { strength: 0.45, breakup: 0.65 })], raise: metres(-0.002) }],
-  // where rust really starts: edges near the ground, the seams there, and a few stone chips on edges that face up
+  'worn edges': (u) => [{ look: u.metal ? { base: 'metal', color: '#c2c5cc', roughness: 0.32 } : paint(u.color ? shade(u.color, 215, 0.45) : '#b59b74', 0.7), masks: [mask('edges', { strength: 0.45, breakup: 0.5 })], raise: metres(-0.0012) }],
+  // where rust really starts: the edges and seams near the ground, feathered and creeping, some way up the wheel arches
   rust: () => {
-    const low = (seed: number) => mask('low', { strength: 0.68, breakup: 0.45, seed, softness: 0.1 });
-    const edges = (strength: number) => mask('edges', { width: metres(0.08), strength, breakup: 0.75, size: metres(0.09) });
+    // (one width for all of them, so that they are one shape rule: the strength says how high each comes)
+    const low = (strength: number, seed: number) => mask('low', { width: metres(0.45), strength, breakup: 0.45, seed, softness: 0.3 });
+    const edges = (strength: number, more: Partial<Mask> = {}) => mask('edges', { width: metres(0.08), strength, breakup: 0.8, size: metres(0.09), softness: 0.45, ...more });
     return [
-      { look: PRIMER, masks: [edges(0.63), low(1)], raise: metres(0) },
-      { look: RUST, masks: [edges(0.54), low(1)], raise: metres(-0.001) },
-      { look: RUST, masks: [mask('corners', { strength: 0.43, breakup: 0.75 }), low(2)], raise: metres(0) },
-      { look: RUST, masks: [mask('edges', { width: metres(0.08), strength: 0.19, breakup: 1, size: metres(0.015), seed: 5 }), mask('top', { strength: 0.85, breakup: 0 })], raise: metres(-0.001) },
+      { look: PRIMER, masks: [edges(0.55), low(0.45, 1)], raise: metres(0) },
+      { look: RUST, masks: [edges(0.47), low(0.45, 1)], raise: metres(-0.001) },
+      { look: RUST, masks: [edges(0.42, { seed: 7, size: metres(0.13) }), low(0.85, 2)], raise: metres(-0.001) },
     ];
   },
   dirt: () => [

@@ -24,6 +24,7 @@ A 3D character with bones that copies the movement of a body found in a camera o
 - **Play animation**: When no Body Pose is wired and the file has animations, play one of them over and over. A wired Body Pose always wins. A switch, on to start with.
 - **Animation number**: Which animation of the file to play (1 = the first). Starts at 1. Goes from 1 to 64, whole numbers only.
 - **Face the way ahead** _(advanced)_: With a Motion wired: the character faces where it is going. Off: turned the other way round. A switch, on to start with.
+- **Correct size** _(advanced)_: Some files keep the body in centimetres and the bones in metres, and came out about 100 times too small. On: such a character gets its real size. Other files are not changed. A switch, on to start with.
 - **Move X**: Scene units. Starts at 0. Goes from -20 to 20.
 - **Move Y**: Up is positive. Starts at 0. Goes from -20 to 20.
 - **Move Z**: Away from the camera is positive. Starts at 0. Goes from -20 to 20.

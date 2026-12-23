@@ -584,7 +584,9 @@ function bends(shape: Shape, size: V3, r: number, way: 1 | -1, up: V3): SurfaceR
         else strongSum += beta * way * sum;
       }
       const total = (strongSum + Math.max(0, way * weakSum)) / ((4 / 3) * r) / (Math.PI / 2);
-      return bendRaw(total > 1 ? 1 : total < 0 ? 0 : total);
+      // above 1: edges meet here (a box corner gives 1.5). The curve reads it as 1; the chips of an edges mask knock such places most
+      if (total > 1) return way > 0 ? Math.min(2, total) : 1;
+      return bendRaw(total < 0 ? 0 : total);
     },
     curve: bendCurve,
     near,
