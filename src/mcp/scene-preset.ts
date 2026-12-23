@@ -99,6 +99,13 @@ export function presetLook(id: string, words: Params): PresetLook {
   return { params, pattern, warnings };
 }
 
+/** How wide one copy of a preset's pictures is in the scene, as `sizePreset` left it. */
+export function patternWidth(params: Params, pattern: Pattern): number {
+  const d = findPreset('material', pattern.preset)!;
+  const size = d.show.find((s) => s.node === 'size')!;
+  return (params[size.label] as number | undefined) ?? (usual(d, size) as number);
+}
+
 /**
  * Writes Size and the relief into `params`. `perUnit` = scene units per unit of the caller, `perMetre` = per metre (null without
  * "unit": the preset's own size then counts in scene units). Relief keeps its proportion to the pattern.

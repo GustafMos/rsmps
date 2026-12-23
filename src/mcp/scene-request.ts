@@ -117,8 +117,8 @@ export interface PartDef {
   rollAxis?: 'x' | 'y' | 'z';
   on?: string;
   floats?: boolean;
-  /** A wet ground or street: how wet 0..1, or with how much of it is puddles and which pattern. */
-  wet?: number | { amount?: number; puddles?: number; seed?: number };
+  /** A wet ground or street: how wet 0..1, or with how much of it is puddles, how big they are and which pattern. */
+  wet?: number | { amount?: number; puddles?: number; puddleSize?: number; seed?: number };
   hide?: boolean;
   /** A person who walks a path and acts (scene-person.ts). */
   person?: PersonDef;
@@ -519,7 +519,7 @@ export function checkRequest(input: SceneInput): string[] {
       if (p.floats && at !== 'parts') errors.push(`${here}.floats: only a top-level part can float`);
       if (p.wet !== undefined) {
         const w = typeof p.wet === 'number' ? { amount: p.wet } : p.wet;
-        if (p.recipe === undefined || !w || typeof w !== 'object' || Object.entries(w).some(([k, v]) => !['amount', 'puddles', 'seed'].includes(k) || typeof v !== 'number')) errors.push(`${here}.wet: on a recipe part (a ground or street), 0..1 or {"amount", "puddles", "seed"}`);
+        if (p.recipe === undefined || !w || typeof w !== 'object' || Object.entries(w).some(([k, v]) => !['amount', 'puddles', 'puddleSize', 'seed'].includes(k) || typeof v !== 'number')) errors.push(`${here}.wet: on a recipe part (a ground or street), 0..1 or {"amount", "puddles", "puddleSize", "seed"}`);
       }
       if (p.floats && !input.sea) errors.push(`${here}.floats: needs "sea"`);
       if (isObj(p.parts)) walk(p.parts as Record<string, PartDef>, `${here}.parts`, ofPerson);

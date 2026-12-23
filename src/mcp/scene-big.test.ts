@@ -58,3 +58,33 @@ describe('make_scene: what a picture shows', () => {
     expect(r.ok && r.text).toMatch(/In frame.*: post \d+x\d+.*, cliffs around/);
   });
 });
+
+describe('make_scene: puddles on a preset', () => {
+  const road = async (look: string, wet?: unknown) => {
+    const r = await makeScene(ctx, { unit: 'm', parts: { road: { recipe: 'box 20 0.1 8', look, ...(wet === undefined ? {} : { wet: wet as number }) }, post: { recipe: 'box 0.2 2 0.2 | at 0 1 0' } } });
+    if (!r.ok) throw new Error(r.errors.join('\n'));
+    const of = (type: string) => r.build.graph.nodes.filter((n) => n.type === type);
+    return { r, of };
+  };
+
+  it('lays soft-edged water over it, sized in the caller unit, and the scene can mirror in it', async () => {
+    const small = await road('cobbles', { puddles: 0.5, puddleSize: 0.4 });
+    const big = await road('cobbles', { puddles: 0.5, puddleSize: 2 });
+    for (const { r, of } of [small, big]) {
+      expect(of('mix-material')[0].params.mirrors).toBe(true);
+      expect(of('texture-noise')).toHaveLength(1);
+      expect(r.text).not.toMatch(/without puddles/);
+      const shore = of('levels')[0].params as { inBlack: number; inWhite: number };
+      expect(shore.inWhite - shore.inBlack).toBeGreaterThan(0.05);
+    }
+    // puddles per tile x tiles per scene unit: more of them per unit of ground when they are small
+    const per = (s: typeof small) => (s.of('texture-noise')[0].params.scale as number) * (s.of('material').find((n) => n.params.roughness !== undefined)!.params.mapScale as number);
+    expect(per(small)).toBeGreaterThan(per(big) * 2);
+  });
+
+  it('wet asphalt gets the same in place of its speckled own; puddles 0 gives none', async () => {
+    const { of } = await road('wet-asphalt');
+    expect(of('mix-material')).toHaveLength(1);
+    expect((await road('cobbles', { puddles: 0 })).of('mix-material')).toHaveLength(0);
+  });
+});

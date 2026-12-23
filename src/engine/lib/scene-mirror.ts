@@ -3,7 +3,8 @@
  * drawn once more, at half size, by the camera mirrored in that surface's plane, with everything under the plane cut away; the surface
  * reads that picture at the same place on the screen, upside down, pushed about by its waves and blurred by its roughness.
  * Which surface: decided by the Material on the wire (plastic or metal with roughness below 0.45, or with a roughness picture) and the
- * shape (flat and level), never by a name. The largest one wins; others at the same height mirror with it.
+ * shape (flat and level), never by a name. A Mix Material with "Puddles mirror" mirrors whatever its ground is like (each place by its
+ * own roughness). The largest one wins; others at the same height mirror with it.
  */
 import type { CameraValue, ImageValue, ModelPart, NodeGpu } from '../types';
 
@@ -28,6 +29,7 @@ export interface Mirror {
 
 const glossy = (q: ModelPart): boolean => {
   const m = q.material;
+  if (m?.model === 'physical' && m.flags.mirrors && !q.catcher && !q.lampBody && !m.pictureOnly) return true;
   if (m?.model === 'physical' && ((m.phys?.transmission ?? 0) > 0 || m.maps.relief)) return false; // glass, or a surface that is not flat
   return !!m && (m.model === 'pbr' || m.model === 'physical') && !q.catcher && !q.lampBody && !m.pictureOnly && (m.a[0] < MIRROR_ROUGHNESS || !!m.maps.roughnessMap);
 };

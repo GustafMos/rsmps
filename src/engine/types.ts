@@ -597,7 +597,7 @@ export interface MaterialValue {
   /** Glass that hides what stands behind it in the 3D Scene's normal picture (the Material's See-through is off: projects from before it). */
   solidGlass?: true;
   /** Structure flags that select the generated shader. */
-  flags: { clay: boolean; triplanar: boolean; emission: boolean; rim: boolean; sky: boolean; envAmbient: boolean };
+  flags: { clay: boolean; triplanar: boolean; emission: boolean; rim: boolean; sky: boolean; envAmbient: boolean; mirrors?: boolean };
   base: [number, number, number];
   a: [number, number, number, number];
   b: [number, number, number, number];
