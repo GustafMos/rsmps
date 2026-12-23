@@ -4,7 +4,12 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+### Added
+- **Wiki.** Short guides and a page for every node (what it does, when it was added and last changed, known limitations) at https://github.com/GustafMos/rsmps/wiki.
+- Help: node pages list the node's known limitations.
+
 ### Fixed
+- Help: the first line of 16 node pages, such as CRT Display, no longer stops in the middle of a sentence.
 - Desktop app: the AI assistant connection works again in the installed app. Settings said this version had none.
 
 ## [0.90.0-beta.54] - 2026-12-23

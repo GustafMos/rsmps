@@ -42,7 +42,7 @@ export default defineNode({
   description:
     'Folds a picture into mirrored wedges (kaleidoscope), mirrored tiles, a polar warp (the picture wrapped around a point) or a log-polar spiral tunnel (the picture repeating inwards forever, the spiral version of the infinite fall). Spins and falls in perfect loops.',
   guide: {
-    does: 'Folds a picture into mirrored wedges (kaleidoscope), mirrored tiles, a polar warp (the picture wrapped around a point) or a log-polar spiral tunnel (the picture repeating inwards.',
+    does: 'Folds a picture into mirrored wedges or tiles, wraps it around a point, or turns it into an endless spiral tunnel.',
     steps: [
       'Wire a picture into Image.',
       'Change Mode, Segments and Center in the panel until it looks right. Segments: Kaleidoscope: wedges around the center. Log-polar: spiral arms.',

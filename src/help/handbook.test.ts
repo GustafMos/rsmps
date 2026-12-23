@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createRegistry } from '../cli/nodes';
 import { TEMPLATES } from '../io/templates';
 import { buildHandbook, fileFor, linksOf, pageIdForNode, pageToHtml, pageToMarkdown, relLink, resolveTopic, searchHandbook } from './handbook';
+import { NODE_LIMITS } from './limits';
 
 const registry = createRegistry();
 const hb = buildHandbook(registry, TEMPLATES);
@@ -46,6 +47,19 @@ describe('handbook', () => {
   it('shows a template that uses the node', () => {
     const used = TEMPLATES.flatMap((t) => t.graph.nodes.map((n) => n.type)).find((t) => registry.get(t));
     expect(hb.get(pageIdForNode(used!))!.sections.some((s) => s.templates?.length)).toBe(true);
+  });
+
+  it('keeps known limitations on real nodes, and shows them before "Connect next"', () => {
+    for (const [id, lines] of Object.entries(NODE_LIMITS)) {
+      expect(registry.get(id), `limits.ts names an unknown node: ${id}`).toBeTruthy();
+      expect(lines.length, id).toBeGreaterThan(0);
+      for (const line of lines) expect(line.trim(), id).not.toBe('');
+    }
+    const p = hb.get('node/phone-link')!;
+    const headings = p.sections.map((s) => s.heading);
+    expect(p.sections.find((s) => s.heading === 'Known limitations')?.text?.[0]).toMatch(/hosted web version/);
+    expect(headings.indexOf('Known limitations')).toBeGreaterThan(headings.indexOf('Wires out'));
+    if (headings.includes('Connect next')) expect(headings.indexOf('Known limitations')).toBeLessThan(headings.indexOf('Connect next'));
   });
 
   it('searches by title and by words, and resolves help topics', () => {

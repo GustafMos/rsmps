@@ -61,6 +61,14 @@ A 3D character with bones that copies the movement of a body found in a camera o
 - [Left foot](../wires/motion.md): Where a 3D object is and how it is turned (position, rotation, size).
 - [Right foot](../wires/motion.md): Where a 3D object is and how it is turned (position, rotation, size).
 
+## Known limitations
+
+A file needs a human skeleton (hips, arms and legs) to copy a body pose.
+
+Draco or meshopt compressed files, and files with separate .bin or picture files, are not supported. Export as one .glb.
+
+Only rotations are copied from a body pose: the character stays in place.
+
 ## Connect next
 
 - [3D Object](object-3d.md)

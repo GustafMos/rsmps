@@ -2,7 +2,7 @@
 
 _Composite_
 
-Guesses how far away every part of a picture is from cheap visual cues (lower in frame is nearer, sharp is nearer, the subject is nearer, haze is farther, motion, brightness, color).
+Guesses how far away every part of a picture is and makes a depth map: white is near, black is far. Instant, nothing to download.
 
 ## How to use
 
@@ -65,6 +65,10 @@ Guesses how far away every part of a picture is from cheap visual cues (lower in
 - [Depth](../wires/image.md): A picture (one frame of a picture or video).
 - [Preview](../wires/image.md): A picture (one frame of a picture or video).
 - [Mask (near = white)](../wires/mask.md): A black and white picture that says where an effect applies (white = yes).
+
+## Known limitations
+
+A quick guess from the picture, not an AI model. Use AI Depth for real depth.
 
 ## Connect next
 

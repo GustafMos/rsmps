@@ -41,6 +41,12 @@ Finds a face in a video or live camera and tells the nodes after it how it moves
 - [Picture with face outline](../wires/image.md): A picture (one frame of a picture or video).
 - [Face drawing](../wires/image.md): A picture (one frame of a picture or video).
 
+## Known limitations
+
+The turn of the head is measured, but not where the head is in the room.
+
+The command line cannot run it: it finds no faces there.
+
 ## Connect next
 
 - [3D Character](character-3d.md)

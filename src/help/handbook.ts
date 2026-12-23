@@ -8,11 +8,12 @@
  *
  * Page ids: `index`, `wires` (the list of wire types), `node/<node id>`, `wire/<socket type>`.
  */
-import { CATEGORIES, type AnyNodeDef, type InputDef, type OutputDef, type ParamDef, type SocketType } from '../engine/types';
+import { CATEGORIES, type AnyNodeDef, type Capability, type InputDef, type OutputDef, type ParamDef, type SocketType } from '../engine/types';
 import type { Registry } from '../engine/define';
 import type { Template } from '../io/templates';
 import { SOCKET_WORDS } from '../mcp/tools';
 import { KIND_INFO } from '../engine/families';
+import { NODE_LIMITS } from './limits';
 
 export interface HbItem {
   name: string;
@@ -61,6 +62,7 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const num = (n: number) => String(Math.round(n * 1000) / 1000);
 const sentence = (s: string) => (/[.!?)]$/.test(s.trim()) ? s.trim() : `${s.trim()}.`);
 
+export const LIMITS_HEADING = 'Known limitations';
 export const pageIdForNode = (type: string) => `node/${type}`;
 export const pageIdForWire = (t: string) => `wire/${t}`;
 
@@ -123,6 +125,17 @@ export function paramFacts(p: ParamDef): string {
   return parts.join(' ');
 }
 
+/** What a node's `requires` means for the reader (the app's own wording is in src/ui/lib/requirements.ts). */
+const REQUIRES_LIMITS: Record<Capability, string> = {
+  desktop: 'Works only in the desktop app.',
+  'local-server': 'Needs the desktop app or a local copy of RSMPS run with its local server (npm run dev:lan); the hosted web version cannot run it.',
+};
+
+/** Everything known to limit a node: what the host must offer, then the hand-kept lines in limits.ts. */
+export function limitsOf(def: Pick<AnyNodeDef, 'id' | 'requires'>): string[] {
+  return [...(def.requires ?? []).map((c) => REQUIRES_LIMITS[c]), ...(NODE_LIMITS[def.id] ?? [])];
+}
+
 function settingItems(def: AnyNodeDef): HbItem[] {
   const out: HbItem[] = [];
   for (const [key, p] of Object.entries(def.params as Record<string, ParamDef>)) {
@@ -183,6 +196,8 @@ function nodePage(def: AnyNodeDef, all: AnyNodeDef[], ids: Set<string>, template
   const outs = Object.entries(def.outputs as Record<string, OutputDef>);
   sections.push({ heading: 'Wires in', text: ins.length ? undefined : ['Nothing goes in: this node makes its result by itself.'], items: ins.length || stopIns.length ? [...socketItems(ins, true), ...(stopIns.length ? [{ name: 'Color rows', text: `A picture or a color wired into the dot on a color row replaces that color (up to ${stopIns.length} rows).`, link: pageIdForWire('image'), anchor: `socket-${stopIns[0][0]}`, tag: 'optional' }] : [])] : undefined });
   sections.push({ heading: 'Wires out', text: outs.length ? undefined : ['Nothing comes out: this node is an end point (it shows or saves what it gets).'], items: outs.length ? socketItems(outs, false) : undefined });
+  const limits = limitsOf(def);
+  if (limits.length) sections.push({ heading: LIMITS_HEADING, text: limits });
   const next = (g?.seeAlso?.length ? g.seeAlso : relatedByWords(def, all, 4)).filter((id) => ids.has(id));
   if (next.length) sections.push({ heading: 'Connect next', links: next.map((id) => ({ id: pageIdForNode(id), label: all.find((d) => d.id === id)!.title })) });
   const tpl = templates.filter((t) => t.graph.nodes.some((n) => n.type === def.id)).slice(0, 3);

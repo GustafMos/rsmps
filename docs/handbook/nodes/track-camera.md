@@ -42,6 +42,12 @@ Finds where the camera was in a clip (camera tracking, match moving) so you can 
 - [Camera](../wires/camera.md): A 3D camera: the point of view, field of view and what it carries with it.
 - [Room points](../wires/points.md): A list of points in 3D, each carrying named values (color, size and any value you name); 3D models, paths, landscapes and pictures can all become points.
 
+## Known limitations
+
+Works only in the desktop app.
+
+Needs the COLMAP add-on, which you install in Plugins.
+
 ## Connect next
 
 - [Splat from Video](splat-train.md)

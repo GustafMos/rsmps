@@ -36,6 +36,10 @@ Draws text on a transparent image, with optional outline. Needs the app to raste
 
 - [Image](../wires/image.md): A picture (one frame of a picture or video).
 
+## Known limitations
+
+The command line cannot draw fonts: the text comes out empty there. Export from the app instead.
+
 ## Connect next
 
 - [Subtitles](subtitles.md)

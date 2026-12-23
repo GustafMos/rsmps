@@ -13,7 +13,7 @@ export default defineNode({
   description:
     'Adds a shadow behind a sprite: a flat drop shadow (the silhouette moved by an offset), a ground shadow (the silhouette flattened and skewed along a ground line) or a contact blob (an ellipse under the feet). Hard pixels; transparency can be solid or a retro dither pattern. Works on the art grid.',
   guide: {
-    does: 'Adds a shadow behind a sprite: a flat drop shadow (the silhouette moved by an offset), a ground shadow (the silhouette flattened and skewed along a ground line) or a contact blob (an.',
+    does: 'Adds a hard-pixel shadow behind a sprite: a drop shadow, a shadow lying on the ground, or a blob under the feet.',
     steps: [
       'Wire a picture into Image.',
       'You can also wire a mask into Mask (optional).',

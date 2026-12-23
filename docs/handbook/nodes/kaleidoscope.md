@@ -2,7 +2,7 @@
 
 _Transform_
 
-Folds a picture into mirrored wedges (kaleidoscope), mirrored tiles, a polar warp (the picture wrapped around a point) or a log-polar spiral tunnel (the picture repeating inwards.
+Folds a picture into mirrored wedges or tiles, wraps it around a point, or turns it into an endless spiral tunnel.
 
 ## How to use
 

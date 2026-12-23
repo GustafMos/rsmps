@@ -122,7 +122,7 @@ export default defineNode({
   description:
     'Build a 3D scene from up to 8 primitives (sphere, box, rounded box, torus, capsule, cylinder, cone, plane, octahedron, or an extruded picture or mask) combined with smooth blends, and render it by sphere tracing in one fast pass. Blobs, metaballs, morphing, endless repeated worlds, twist, bend and noise. The shader is generated for exactly the shapes you use. For moving shapes separately, use an SDF Scene: the Convert to SDF Scene button in this node turns it into one.',
   guide: {
-    does: 'Build a 3D scene from up to 8 primitives (sphere, box, rounded box, torus, capsule, cylinder, cone, plane, octahedron, or an extruded picture or mask) combined with smooth blends, and.',
+    does: 'Builds a 3D scene from up to 8 simple shapes that blend smoothly into each other: blobs, morphs, twists and endless repeats.',
     steps: [
       'It already works on its own. To feed it, wire a picture into 2D shape.',
       'Change Shape 1, Shape 2 and Shape 3 in the panel until it looks right.',
