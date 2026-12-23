@@ -358,6 +358,8 @@ export default defineNode({
       ],
     },
   },
+  // opacity is shared out over the particle count, so more of them keep the look
+  heavy: { best: () => ({ detail: 'high' }) },
   summary: (p, wired) => {
     if (wired && !wired.has('depth')) return 'Wire Depth to smoke your picture';
     // how many lamps arrive is only known when rendering: the node's note says it

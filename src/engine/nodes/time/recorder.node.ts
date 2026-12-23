@@ -14,6 +14,9 @@ import { defineAudio } from '../../audio/types';
  *    onto them when the recording stops, every frame at the time it was seen at. Smooth on a slow device; the rendering takes a while;
  *  - auto: smooth when a camera or live stream feeds the Recorder (on every device), as seen otherwise (quietly).
  *
+ * For smooth takes, `render` picks the settings the clip is made with (every node at its finest, or as they are in the preview), and
+ * `whenDone` whether the clip is made at all or a copy of the project is opened with the raw clips in place of the cameras.
+ *
  * `time` decides what the clock does while recording:
  *  - loop: the project plays as usual, repeating at its length;
  *  - run: time runs on past the project length until Stop (the player's "run on" mode, Loop off): motion that follows the clock
@@ -52,6 +55,28 @@ export default defineNode({
         { value: 'seen', label: 'As seen, instant' },
       ],
       hint: 'Smooth, effects after: records the camera itself at its full frame rate and renders the effects onto it when you stop. The clip is smooth even when the preview stutters; the rendering takes a while. As seen, instant: records exactly what the viewer shows, stutters included; changes you make while recording are in the clip. Automatic: smooth when a camera or live stream feeds the Recorder, as seen otherwise.',
+    },
+    render: {
+      type: 'enum',
+      default: 'best',
+      label: 'Render quality',
+      options: [
+        { value: 'best', label: 'Best' },
+        { value: 'preview', label: 'Same as preview' },
+      ],
+      hint: 'Best: when you stop, the clip is made with every node at its finest settings, however low you set them to keep the preview smooth; it takes longer. Switch a node off in the list to keep its setting, when the low quality is the look. Same as preview: made with exactly the settings you have now, quicker.',
+      visibleIf: (p) => p.quality !== 'seen',
+    },
+    whenDone: {
+      type: 'enum',
+      default: 'render',
+      label: 'When you stop',
+      options: [
+        { value: 'render', label: 'Make the clip' },
+        { value: 'project', label: 'Open new project' },
+      ],
+      hint: 'Make the clip renders it right away. Open new project: skips the rendering and opens a copy of this project where the camera is replaced by the clip it recorded, so you can change effects and export at the best quality later.',
+      visibleIf: (p) => p.quality !== 'seen',
     },
     time: {
       type: 'enum',

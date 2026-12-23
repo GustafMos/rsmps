@@ -3,6 +3,7 @@
  * Pure (no UI, no GPU, no io). Contract: docs/ENGINE.md (Pending rules, "Heavy nodes"), `NodeDef.heavy`.
  *
  * Nothing here changes the user's project: `bestQualityGraph` returns a COPY, and nodes still only see what is wired into them.
+ * A node with `keepQuality` is left as it is: its low quality is the look.
  */
 import type { AnyNodeDef, GraphDoc, NodeInstance, ParamDef } from '../types';
 import type { Registry } from '../define';
@@ -70,25 +71,52 @@ export function bestChanges(node: Pick<NodeInstance, 'params' | 'type'>, def: An
   return { patch, texts };
 }
 
+/** A node whose `heavy.best` would change something. */
+interface Raisable {
+  id: string;
+  node: NodeInstance;
+  patch: Record<string, unknown>;
+  texts: string[];
+}
+
 /**
- * A copy of `graph` where every node's `heavy.best(params)` is merged into its params, only where it changes something.
- * Bypassed nodes are skipped. Goes into groups (a Repeat's inside is a group too). `changes` lists what was raised, in plain words.
+ * Every node `heavy.best` would change, kept ones included. Bypassed nodes are skipped. Goes into groups (a Repeat's inside is a group
+ * too). `only`: look at these path ids and no others.
  */
-export function bestQualityGraph(graph: GraphDoc, registry: Registry): { graph: GraphDoc; changes: WorkModeNote[] } {
-  let out = graph;
-  const changes: WorkModeNote[] = [];
+function raisableNodes(graph: GraphDoc, registry: Registry, only?: ReadonlySet<string>): Raisable[] {
+  const out: Raisable[] = [];
   for (const id of allNodePaths(graph)) {
+    if (only && !only.has(id)) continue;
     const node = nodeAtPath(graph, id);
     if (!node || node.bypass) continue;
     // A node inside a bypassed group does not run either.
     if (id.includes('/') && insideBypassed(graph, id)) continue;
-    const def = defOf(registry, node);
-    const { patch, texts } = bestChanges(node, def);
-    if (!texts.length) continue;
-    out = updateNodeAtPath(out, id, (n) => ({ ...n, params: { ...n.params, ...patch } }));
-    changes.push({ nodeId: id, title: titleOf(graph, registry, id), text: texts.join(', ') });
+    const { patch, texts } = bestChanges(node, defOf(registry, node));
+    if (texts.length) out.push({ id, node, patch, texts });
+  }
+  return out;
+}
+
+const noteOf = (graph: GraphDoc, registry: Registry, r: Raisable): WorkModeNote => ({ nodeId: r.id, title: titleOf(graph, registry, r.id), text: r.texts.join(', ') });
+
+/**
+ * A copy of `graph` where every node's `heavy.best(params)` is merged into its params, only where it changes something.
+ * Bypassed and kept (`keepQuality`) nodes are skipped. `changes` lists what was raised, in plain words.
+ */
+export function bestQualityGraph(graph: GraphDoc, registry: Registry): { graph: GraphDoc; changes: WorkModeNote[] } {
+  let out = graph;
+  const changes: WorkModeNote[] = [];
+  for (const r of raisableNodes(graph, registry)) {
+    if (r.node.keepQuality) continue;
+    out = updateNodeAtPath(out, r.id, (n) => ({ ...n, params: { ...n.params, ...r.patch } }));
+    changes.push(noteOf(graph, registry, r));
   }
   return { graph: out, changes };
+}
+
+/** What a High quality render could raise, with the nodes the user keeps as they are (`keep`): the tick list. `only` as in `raisableNodes`. */
+export function bestQualityChoices(graph: GraphDoc, registry: Registry, only?: ReadonlySet<string>): (WorkModeNote & { keep: boolean })[] {
+  return raisableNodes(graph, registry, only).map((r) => ({ ...noteOf(graph, registry, r), keep: !!r.node.keepQuality }));
 }
 
 function insideBypassed(graph: GraphDoc, id: string): boolean {
@@ -148,8 +176,8 @@ export function liveNote(node: Pick<NodeInstance, 'params' | 'type' | 'bypass'>,
 }
 
 /** Plain sentence for the inspector in a Render project: what the final High quality render uses for this node, or null. */
-export function bestNote(node: Pick<NodeInstance, 'params' | 'type' | 'bypass'>, def: AnyNodeDef | undefined): string | null {
-  if (node.bypass) return null;
+export function bestNote(node: Pick<NodeInstance, 'params' | 'type' | 'bypass' | 'keepQuality'>, def: AnyNodeDef | undefined): string | null {
+  if (node.bypass || node.keepQuality) return null;
   const { texts } = bestChanges(node, def);
   if (!texts.length) return null;
   return `Final High quality render uses: ${texts.map((t) => t.replace(/^(.*?): .* → (.*)$/, '$1 $2')).join(', ')}.`;

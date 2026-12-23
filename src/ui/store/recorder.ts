@@ -9,6 +9,10 @@
  *    in place of the live inputs (src/engine/lib/take-graph.ts, the exporter's `take`). Every frame is rendered at the time it was
  *    seen at, so the clip is smooth however slow the device is; only the waiting is longer.
  *
+ * A smooth take is rendered with every node at its finest settings (`render: 'best'`, lib/work-mode.ts) or as the preview has them.
+ * While its raw clips are kept it can be rendered again, or opened as a new project with the clips in place of the cameras
+ * (`openAsProject`; `whenDone: 'project'` does that instead of rendering).
+ *
  * The encoding is `LiveRecorder` (src/io/live-record.ts), the same one the Camera In's Record uses.
  */
 import { clockOf } from '../../engine/lib/clock';
@@ -16,12 +20,13 @@ import { nodeAtPath } from '../../engine/group';
 import { defaultParams } from '../../engine/engine';
 import { liveOrientOfNode, liveSourceOfNode, liveTakeLabel } from '../../engine/lib/live-source';
 import { motionSession } from '../../engine/lib/motion-source';
-import { MAX_TAKE_SOURCES, TAKE_OUTPUT_LABEL, buildTakeGraph, findLiveInputs, findMotionInputs, soundPlan, takeFrameTime, type TakeClip } from '../../engine/lib/take-graph';
+import { MAX_TAKE_SOURCES, TAKE_OUTPUT_LABEL, buildForkGraph, buildTakeGraph, findLiveInputs, findMotionInputs, soundPlan, takeFrameTime, type TakeClip } from '../../engine/lib/take-graph';
 import type { GraphDoc } from '../../engine/types';
 import type { Io } from '../../io/api';
 import { readFrameParams, resolveFrame } from '../../io/frame';
 import { LiveRecorder, formatElapsed, recordBitrate, streamFrameRate, pictureFileName, takeFileName, type RecordDetail } from '../../io/live-record';
 import type { SignalCapture } from '../../io/signals';
+import { addToProject, normalizeOrg } from '../lib/mediaOrg';
 import { resolveProgramOutput, type Editor } from './editor';
 import { createStore, type Store } from './createStore';
 
@@ -38,15 +43,15 @@ export interface RecorderUi {
   /** Rendering: 0..1, and the seconds it still needs as far as can be told (null: too early to say). */
   progress: number;
   remaining: number | null;
-  /** A take whose raw clips are in Media but whose clip was not rendered (cancelled, or it failed): it can be rendered again. */
-  retry: boolean;
+  /** The last smooth take whose raw clips are still at hand (to render again or open as a project): its Recorder and its project. */
+  take: { nodeId: string; projectId: string | null } | null;
   /** Things of the running take that will not be in the clip the way they are seen now, in plain words. */
   notes: readonly string[];
   /** One still picture is being saved (the camera button). It works beside a recording, so it is not a phase. */
   picture: boolean;
 }
 
-const IDLE: RecorderUi = { phase: 'idle', nodeId: null, seconds: 0, lastName: null, smooth: false, progress: 0, remaining: null, retry: false, notes: [], picture: false };
+const IDLE: RecorderUi = { phase: 'idle', nodeId: null, seconds: 0, lastName: null, smooth: false, progress: 0, remaining: null, take: null, notes: [], picture: false };
 
 export interface RecorderSettings {
   time: 'run' | 'loop';
@@ -63,6 +68,10 @@ export interface RecorderSettings {
   detail: RecordDetail;
   /** Smooth takes: keep the raw clips in Media after the clip was rendered. */
   keepRaw: boolean;
+  /** Smooth takes: render with every node at its finest settings, or as the preview has them. */
+  render: 'best' | 'preview';
+  /** Smooth takes: render the clip on Stop, or open a copy of the project with the raw clips in it. */
+  whenDone: 'render' | 'project';
 }
 
 /**
@@ -81,6 +90,8 @@ export function recorderSettings(params: Readonly<Record<string, unknown>>, _han
     auto: params.quality !== 'smooth' && params.quality !== 'seen',
     detail: params.detail === 'standard' || params.detail === 'best' ? params.detail : 'high',
     keepRaw: params.keepRaw !== false,
+    render: params.render === 'preview' ? 'preview' : 'best',
+    whenDone: params.whenDone === 'project' ? 'project' : 'render',
   };
 }
 
@@ -214,6 +225,8 @@ interface SmoothTake {
   /** Project length in frames when the clock wraps there, else null. */
   loopFrames: number | null;
   askedAt: number;
+  /** The project it is recorded in. */
+  projectId: string | null;
   /** `env.now()` when the clock started (0 = still waiting for the first picture). */
   playAt: number;
   date: Date;
@@ -224,9 +237,14 @@ interface SmoothTake {
   wasPlaying: boolean;
 }
 
-/** A recorded smooth take: everything needed to render it (again). */
+/** A recorded smooth take: everything needed to render it (again) or to open it as a project. */
 interface PendingRender {
   nodeId: string;
+  projectId: string | null;
+  /** How time went while it was recorded. */
+  time: 'run' | 'loop';
+  /** A project was opened that plays the raw clips: they must stay in Media. */
+  forked: boolean;
   settings: RecorderSettings;
   clips: TakeClip[];
   rawNames: string[];
@@ -254,7 +272,7 @@ export class RecorderController {
   /** The last finished clip, kept so it can be saved as a file again (or for the first time). */
   private last: File | null = null;
   private smooth: SmoothTake | null = null;
-  /** The last smooth take whose clip is not rendered yet (its raw clips are in Media). */
+  /** The last smooth take whose raw clips are in Media. */
   private pending: PendingRender | null = null;
   private renderAbort: AbortController | null = null;
 
@@ -386,7 +404,8 @@ export class RecorderController {
     const want = Math.min(settings.maxSide, Math.max(project.width, project.height));
     const have = Math.max(canvas.width, canvas.height);
     if (have > 0 && have < want - 2) notes.push(`The preview is shown at ${Math.max(1, Math.round((have / want) * 100))} % size, so this clip is too. For a full-size clip choose Smooth, effects after.`);
-    this.store.set((s) => ({ ...IDLE, picture: s.picture, phase: 'recording', nodeId, lastName: s.lastName, retry: s.retry, notes }));
+    this.pending = null; // a new recording replaces the take
+    this.store.set((s) => ({ ...IDLE, picture: s.picture, phase: 'recording', nodeId, lastName: s.lastName, notes }));
     if (plan !== 'none' && !io.stream.audioStream()) ed.toast('Recording without sound: the sound could not be started. Press Enable audio and record again to include it.', 'info');
     else if (plan === 'mix') ed.toast('Recording the sound that is playing. To record one particular sound, wire it into the Recorder\'s Sound input.', 'info');
   }
@@ -423,7 +442,7 @@ export class RecorderController {
         this.ed.toast(`The recording was not saved: ${(error ?? (err instanceof Error ? err : new Error(String(err)))).message}`, 'error');
       }
       for (const off of this.stops.splice(0)) off();
-      this.store.set((s) => ({ ...IDLE, picture: s.picture, lastName: s.lastName, retry: s.retry }));
+      this.rest();
       this.finishing = null;
     };
     this.finishing = run();
@@ -498,7 +517,7 @@ export class RecorderController {
       return true;
     }
     const loopFrames = settings.time === 'loop' && graph.project.loop ? clockOf({ ...graph.project, fps }).loopFrames : null;
-    const take: SmoothTake = { nodeId, settings, inputs: made, fps, loopFrames, askedAt: env.now(), playAt: 0, date: new Date(), stopSignals: null, motion: [], prevViewed, wasPlaying };
+    const take: SmoothTake = { nodeId, settings, inputs: made, fps, loopFrames, askedAt: env.now(), projectId: this.projectId(), playAt: 0, date: new Date(), stopSignals: null, motion: [], prevViewed, wasPlaying };
     this.smooth = take;
     this.download = settings.download;
     this.ranOn = settings.time === 'run';
@@ -523,8 +542,19 @@ export class RecorderController {
       }),
       env.every(500, () => this.store.set((s) => (s.phase === 'recording' && take.playAt ? { ...s, seconds: Math.max(0, (env.now() - take.playAt) / 1000) } : s))),
     );
+    this.pending = null; // a new recording replaces the take
     this.store.set((s) => ({ ...IDLE, picture: s.picture, phase: 'recording', nodeId, lastName: s.lastName, smooth: true, notes }));
     return true;
+  }
+
+  private projectId(): string | null {
+    return (this.ed.state as { activeProject?: string | null }).activeProject ?? null;
+  }
+
+  /** Back to idle: what is left of this session is the last clip and the take. */
+  private rest(): void {
+    const p = this.pending;
+    this.store.set((s) => ({ ...IDLE, picture: s.picture, lastName: s.lastName, take: p ? { nodeId: p.nodeId, projectId: p.projectId } : null }));
   }
 
   /** The first picture is recorded: start the clock, and with it everything else that is recorded along. */
@@ -572,7 +602,7 @@ export class RecorderController {
     const idle = () => {
       ed.setViewed(take.prevViewed);
       if (take.wasPlaying) io.player.play();
-      this.store.set((s) => ({ ...IDLE, picture: s.picture, lastName: s.lastName, retry: !!this.pending }));
+      this.rest();
     };
     if (!started) {
       for (const i of take.inputs) await i.rec.cancel().catch(() => undefined);
@@ -609,6 +639,9 @@ export class RecorderController {
     }
     this.pending = {
       nodeId: take.nodeId,
+      projectId: take.projectId,
+      time: take.loopFrames ? 'loop' : 'run',
+      forked: false,
       settings: take.settings,
       clips,
       rawNames,
@@ -624,8 +657,73 @@ export class RecorderController {
       wasPlaying: take.wasPlaying,
     };
     if (note) ed.toast(note, 'info');
-    else if (error) ed.toast(`The recording stopped early: ${error.message}. What was recorded is rendered now.`, 'info');
-    await this.render(this.pending);
+    else if (error) ed.toast(`The recording stopped early: ${error.message}. What was recorded is ${take.settings.whenDone === 'project' ? 'opened' : 'rendered'} now.`, 'info');
+    if (take.settings.whenDone !== 'project') return this.render(this.pending);
+    ed.setViewed(take.prevViewed); // this project is left as it was; playback stays paused, the new one opens
+    if (!(await this.fork(this.pending))) this.rest();
+  }
+
+  /* ------------------------------------- smooth: go on working with the clips ------------------------------------- */
+
+  /** Open a copy of the project with the raw clips of the last take in place of the cameras. */
+  async openAsProject(): Promise<void> {
+    const p = this.pending;
+    if (!p || this.store.get().phase !== 'idle') return;
+    await this.fork(p);
+  }
+
+  /** True when the take's raw clips can be used here and now; says why not otherwise. */
+  private takeUsable(p: PendingRender): boolean {
+    if (p.projectId !== this.projectId()) {
+      this.ed.toast('That take was recorded in another project. Open that one to use it.', 'info');
+      return false;
+    }
+    if (p.clips.some((c) => !this.io.library.assetInfo(c.assetId))) {
+      this.pending = null;
+      this.rest();
+      this.ed.toast('The raw clips of that take are no longer in Media.', 'error');
+      return false;
+    }
+    return true;
+  }
+
+  /** The work of `openAsProject`. False when no project was opened; the take then stays. */
+  private async fork(p: PendingRender): Promise<boolean> {
+    const { ed, io } = this;
+    if (!this.takeUsable(p)) return false;
+    const source: GraphDoc = ed.state.graph;
+    const two = (v: number) => String(v).padStart(2, '0');
+    const made = buildForkGraph(source, p.nodeId, p.clips, {
+      time: p.time,
+      seconds: p.frames / p.fps,
+      soundId: p.clips.find((c) => c.assetId === p.soundAsset)?.id ?? null,
+      motion: p.motion,
+      output: takeOutputParams(null, source.project, p.settings.maxSide, p.settings.detail),
+    });
+    if (!made) {
+      ed.toast('The camera or the Recorder of that take is no longer in the project.', 'error');
+      return false;
+    }
+    const graph: GraphDoc = {
+      ...made,
+      name: `${source.name} take ${two(p.date.getHours())}.${two(p.date.getMinutes())}`,
+      media: addToProject(normalizeOrg(made.media), p.clips.map((c) => c.assetId)),
+    };
+    const before = this.projectId();
+    this.store.set((s) => ({ ...s, phase: 'saving', nodeId: p.nodeId }));
+    try {
+      await ed.newProjectTab(graph);
+    } catch (err) {
+      ed.toast(`The copy could not be opened: ${err instanceof Error ? err.message : String(err)}`, 'error');
+    }
+    const opened = this.projectId() !== before; // newProjectTab says itself why it could not
+    if (opened) {
+      p.forked = true;
+      io.player.seek(0);
+    }
+    this.rest();
+    if (opened) ed.toast('Opened a copy with the recorded clip in place of the camera. Change what you like, then press Export for the best quality.', 'ok');
+    return opened;
   }
 
   /* ------------------------------------- smooth: render the effects ------------------------------------- */
@@ -637,13 +735,19 @@ export class RecorderController {
    */
   private async render(p: PendingRender): Promise<void> {
     const { ed, io, env } = this;
+    // another rendering (an export, a World AR video) holds the GPU, or the project was changed while recording: the raw clips are
+    // kept and this take waits for "Render again"
     const elsewhere = (ed as unknown as { exportBusy?: string | null }).exportBusy;
-    if (elsewhere) {
-      // another rendering (an export, a World AR video) holds the GPU: the raw clips are kept and this take waits for "Render again"
-      ed.toast(`${elsewhere} The raw camera clips are in Media: ${p.rawNames.join(', ')}. Press "Render again" on the Recorder when it has finished.`, 'info');
+    const wait = elsewhere
+      ? `${elsewhere} The raw camera clips are in Media: ${p.rawNames.join(', ')}. Press "Render again" on the Recorder when it has finished.`
+      : p.projectId !== this.projectId()
+        ? `The raw camera clips are in Media: ${p.rawNames.join(', ')}. Open the project they were recorded in and press "Render again" on the Recorder.`
+        : null;
+    if (wait) {
+      ed.toast(wait, 'info');
       ed.setViewed(p.prevViewed);
       if (p.wasPlaying) io.player.play();
-      this.store.set((s) => ({ ...IDLE, picture: s.picture, lastName: s.lastName, retry: !!this.pending }));
+      this.rest();
       return;
     }
     const began = env.now();
@@ -679,8 +783,8 @@ export class RecorderController {
         signal: ac.signal,
         // an analysis the live preview could only show a stand-in for can run on the recorded clip
         runProcesses: true,
-        // heavy nodes use their best settings in the recorded clip, as in an export
-        renderQuality: 'high',
+        // "Best": heavy nodes use their best settings in the recorded clip, as in an export
+        renderQuality: p.settings.render === 'best' ? 'high' : undefined,
         onProgress: (pr) => this.store.set((s) => (s.phase === 'rendering' ? { ...s, progress: pr.fraction, remaining: remainingSeconds((env.now() - began) / 1000, pr.fraction) } : s)),
         take: {
           frames: p.frames,
@@ -706,19 +810,20 @@ export class RecorderController {
       const ext = /\.([a-z0-9]+)$/i.exec(video.name)?.[1].toLowerCase() ?? 'mp4';
       const file = new File([video.blob], takeFileName('Recorder', p.date, ext), { type: video.blob.type });
       this.last = file;
-      this.pending = null;
       this.store.set((s) => ({ ...s, phase: 'saving', lastName: file.name }));
       // the file first: it does not depend on the library, so the clip is on the device even if Media refuses it
       if (p.settings.download) env.saveFile(file);
       const [asset] = await io.library.add([file]);
       if (!asset) throw new Error('the clip could not be added to Media');
-      let rawNote = ` ${rawWhere}`;
-      if (!p.settings.keepRaw) {
+      let rawNote = ` The raw camera ${many ? 'clips are' : 'clip is'} in Media too.`;
+      // clips a copy of the project plays are never removed
+      if (!p.settings.keepRaw && !p.forked) {
+        this.pending = null;
         for (const c of p.clips) await io.library.remove(c.assetId).catch(() => undefined);
         rawNote = '';
       }
       const where = p.settings.download ? 'Saved to your downloads and to Media' : 'Saved to Media';
-      ed.toast(`${where}: ${file.name} (${formatElapsed(p.frames / p.fps)}${sound ? ', with sound' : ', picture only'}).${rawNote}`, 'ok');
+      ed.toast(`${where}: ${file.name} (${formatElapsed(p.frames / p.fps)}${sound ? ', with sound' : ', picture only'}).${rawNote}`, 'ok', this.pending ? [{ label: 'Open as new project', run: () => void this.openAsProject() }] : undefined);
     } catch (err) {
       const again = this.pending ? ' Press "Render again" on the Recorder to make the clip from it.' : '';
       if (ac.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) ed.toast(`Rendering was cancelled. ${rawWhere}${again}`, 'info');
@@ -728,7 +833,7 @@ export class RecorderController {
       blocked.exportBlocked = null;
       ed.setViewed(p.prevViewed);
       if (p.wasPlaying) io.player.play();
-      this.store.set((s) => ({ ...IDLE, picture: s.picture, lastName: s.lastName, retry: !!this.pending }));
+      this.rest();
     }
   }
 
@@ -737,15 +842,14 @@ export class RecorderController {
     this.renderAbort?.abort();
   }
 
-  /** Render the last smooth take again from its raw clips, with the effects as they are now. */
-  renderAgain(): void {
+  /**
+   * Render the last smooth take again from its raw clips, with the effects as they are now and the Recorder's settings of now
+   * (`settings`: quality, size, detail, save as a file). What was recorded (time, sound) is the take's.
+   */
+  renderAgain(settings: RecorderSettings): void {
     const p = this.pending;
-    if (!p || this.store.get().phase !== 'idle') return;
-    if (p.clips.some((c) => !this.io.library.assetInfo(c.assetId))) {
-      this.pending = null;
-      this.store.set((s) => ({ ...s, retry: false }));
-      return this.ed.toast('The raw clips of that take are no longer in Media.', 'error');
-    }
+    if (!p || this.store.get().phase !== 'idle' || !this.takeUsable(p)) return;
+    p.settings = { ...p.settings, render: settings.render, maxSide: settings.maxSide, detail: settings.detail, download: settings.download };
     p.prevViewed = (this.ed.state as { viewedNodeId?: string | null }).viewedNodeId ?? null;
     p.wasPlaying = this.io.player.getState().playing;
     void this.render(p);

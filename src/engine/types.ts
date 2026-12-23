@@ -2464,6 +2464,8 @@ export interface NodeInstance {
   pins?: string[];
   /** "Show all inputs" is on: every setting has its row and dot on the node face. Presentation only. */
   showAll?: boolean;
+  /** The quality set on this node is part of the look: a High quality render leaves it as it is (lib/work-mode.ts). Absent = it may be raised. */
+  keepQuality?: boolean;
 }
 
 export interface Edge {

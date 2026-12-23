@@ -1,4 +1,4 @@
-import { bestQualityGraph } from '../../engine/lib/work-mode';
+import { bestQualityChoices } from '../../engine/lib/work-mode';
 import { batchCount, enabledOutputs, outputNodes } from '../../engine/graph';
 import { CheckField } from '../components/fields';
 import { NumberField } from '../components/NumberField';
@@ -13,6 +13,7 @@ import { loopsOf } from '../../io/util';
 import { webGameLiveNodes } from '../../io/web-game';
 import { ffmpegInstalled, useAddons } from './AddonsSection';
 import { Dialog } from './Dialog';
+import { RenderQualityList } from '../inspector/RenderQualityList';
 
 /** Export dialog. The per-output checkboxes ARE the outputs' `enabled` param, so the choice lives in the project. */
 export function ExportDialog() {
@@ -54,7 +55,7 @@ export function ExportDialog() {
   };
 
   const quality = prefs.renderQuality;
-  const bestChanges = quality === 'high' ? bestQualityGraph(graph, io.registry).changes : [];
+  const bestChoices = quality === 'high' ? bestQualityChoices(graph, io.registry) : [];
 
   const start = () => {
     ed.openDialog(null);
@@ -150,14 +151,12 @@ export function ExportDialog() {
             </div>
             {quality === 'proxy' ? (
               <p className="rs-dlg__note">Half resolution inside, uses your caches and current settings. Good for checking timing. The file still has the full size.</p>
-            ) : bestChanges.length === 0 ? (
+            ) : bestChoices.length === 0 ? (
               <p className="rs-dlg__note">Everything is already at its best settings.</p>
             ) : (
               <>
-                <p className="rs-dlg__note">For this render only, nothing in your project changes:</p>
-                <ul className="rs-exp__changes">
-                  {bestChanges.map((c) => <li key={c.nodeId}><strong>{c.title}</strong>: {c.text}</li>)}
-                </ul>
+                <p className="rs-dlg__note">Raised for this render only, your settings stay. Switch one off if its low quality is the look:</p>
+                <RenderQualityList choices={bestChoices} />
               </>
             )}
           </div>

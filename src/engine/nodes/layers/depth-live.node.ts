@@ -263,6 +263,7 @@ export default defineNode({
     farLevel: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Far level', group: 'Output', hint: 'Output value of the farthest depth.' },
     invert: { advanced: true, type: 'bool', default: false, label: 'Invert', group: 'Output', hint: 'Black = near.' },
   },
+  heavy: { best: () => ({ size: '518' }) },
   summary: (p, wired) => {
     if (wired && !wired.has('image')) return 'Wire a video or camera into Video or camera';
     // the node face is narrow: short words here, the whole sentence is the note

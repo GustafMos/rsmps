@@ -393,3 +393,13 @@ describe('share: master loop length', () => {
     expect(clampProject({ duration: 20, loopLength: -3 }).loopLength).toBe(0.01);
   });
 });
+
+describe('share: a node kept as it is for High quality', () => {
+  it('travels with the project; anything but true does not', () => {
+    const g = graph();
+    g.nodes[1] = { ...g.nodes[1], keepQuality: true };
+    g.nodes[2] = { ...g.nodes[2], keepQuality: 'yes' as never };
+    const back = parseShareText(shareFileText(g, registry).text, registry).graph.nodes;
+    expect(back.map((n) => n.keepQuality)).toEqual([undefined, true, undefined]);
+  });
+});
