@@ -51,6 +51,7 @@
 .rs-wire--path { stroke: var(--sock-path); }
 .rs-wire--sky { stroke: var(--sock-sky); }
 .rs-wire--page { stroke: var(--sock-page); }
+.rs-wire--surface { stroke: var(--sock-surface); }
 .rs-wire--animal { stroke: var(--sock-animal); }
 .rs-wire--letters { stroke: var(--sock-letters); }
 .rs-wire--curve { stroke: var(--sock-curve); }

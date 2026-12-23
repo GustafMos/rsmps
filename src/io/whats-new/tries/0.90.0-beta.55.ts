@@ -2,6 +2,7 @@ import type { Try, TrySpec } from '../types';
 import { Registry } from '../../../engine/define';
 import { registerBuiltins } from '../../../engine/nodes';
 import { findPreset, presetGroup } from '../../../engine/presets';
+import { TEMPLATES } from '../../templates';
 
 let presetRegistry: Registry | null = null;
 /**
@@ -43,6 +44,31 @@ const backdrop = (x: number, y: number, top: number[], bottom: number[]): TrySpe
 ];
 const BACKDROP_WIRES = ['sky>back.background', 'scene>back.foreground'];
 const DUSK: [number[], number[]] = [[0.1, 0.12, 0.18, 1], [0.3, 0.34, 0.44, 1]];
+
+/** The "Ivy on a wall" template's own nodes and wires, with its Output off. Read when the try is, not when this file loads. */
+const ivyWall = () => TEMPLATES.find((t) => t.id === 'ivy-on-a-wall')!.graph;
+const ivyNodes = (): TrySpec[] => {
+  const g = ivyWall();
+  const top = Math.min(...g.nodes.map((n) => n.y));
+  // a try draws its nodes taller than the template lays them: spread the rows
+  return g.nodes.map((n) => ({
+    id: n.id,
+    type: n.type,
+    at: [n.x, (n.y - top) * 2.2],
+    ...(n.label ? { label: n.label } : {}),
+    params: n.type === 'image-out' ? { enabled: false } : n.id === 'scene' ? { ...n.params, reflections: 'off' } : n.params,
+  }));
+};
+const ivyWires = (): string[] => ivyWall().edges.map((e) => `${e.from.node}.${e.from.port}>${e.to.node}.${e.to.port}`);
+
+const CRATE = [
+  'body = box 1.2 1.2 1.2 | at 0 0.66 0',
+  'post = box 0.18 1.34 0.18 | bevel sharp 0.015 1',
+  'wide = box 1.38 0.18 0.18 | bevel sharp 0.015 1',
+  'deep = box 0.18 0.18 1.38 | bevel sharp 0.015 1',
+  'brace = box 1.45 0.16 0.08 | bevel sharp 0.012 1 | rot 0 0 45',
+  'body | join (post | at -0.6 0.67 -0.6) | join (post | at 0.6 0.67 -0.6) | join (post | at -0.6 0.67 0.6) | join (post | at 0.6 0.67 0.6) | join (wide | at 0 0.1 -0.6) | join (wide | at 0 1.24 -0.6) | join (wide | at 0 0.1 0.6) | join (wide | at 0 1.24 0.6) | join (deep | at -0.6 0.1 0) | join (deep | at -0.6 1.24 0) | join (deep | at 0.6 0.1 0) | join (deep | at 0.6 1.24 0) | join (brace | at 0 0.67 -0.62)',
+].join('\n');
 
 export const TRIES: Try[] = [
   {
@@ -98,6 +124,49 @@ export const TRIES: Try[] = [
     ],
     wires: ['planks.out1>top.material', 'top.model>scene.models', 'cam.camera>scene.camera', ...BACKDROP_WIRES],
     focus: 'back',
+  },
+  {
+    id: 'b90-55-wear',
+    version: '0.90.0-beta.55',
+    title: 'Wear on a crate',
+    steps: [
+      'Select Wear Mask and drag Strength up and down.',
+      'Drag Breakup.',
+      'Select Mix Material and set Edge height to -0.01.',
+      'Select Painted wood, open Do more and press Moss on top.',
+    ],
+    expect: 'Bare metal along the edges of the crate: more or less of it, more ragged, then sunk below the paint. Last, moss on the top faces.',
+    nodes: [
+      { id: 'paint', type: 'material', at: [0, 0], label: 'Painted wood', params: { model: 'physical', baseColor: [0.1, 0.32, 0.42, 1], metallic: 0, roughness: 0.6 } },
+      { id: 'metal', type: 'material', at: [0, 800], label: 'Bare metal', params: { model: 'physical', baseColor: [0.78, 0.74, 0.68, 1], metallic: 1, roughness: 0.32 } },
+      { id: 'wear', type: 'wear-mask', at: [0, 1600], label: 'Wear Mask', params: { where: 'edges', width: 0.07, strength: 0.6, breakup: 0.5 } },
+      { id: 'mix', type: 'mix-material', at: [320, 0], label: 'Mix Material' },
+      { id: 'crate', type: 'modeler-3d', at: [640, 0], label: 'Crate', params: { startShape: 'recipe', recipe: CRATE, objectScale: 1, rotX: 0, rotY: 0, rotZ: 0 } },
+      { id: 'cam', type: 'camera', at: [640, 800], label: 'Camera', params: { rig: 'free', posX: 1.9, posY: 2.5, posZ: -3.2, targetY: 0.66, fov: 34 } },
+      { id: 'scene', type: 'scene-3d', at: [960, 0], label: '3D Scene', params: { reflections: 'off', antialiasing: 'auto', shadows: true, shadowDetail: 'sharp', lightAzimuth: -30, lightElevation: 50 } },
+      ...backdrop(1280, 800, ...DUSK),
+    ],
+    wires: ['paint.material>mix.a', 'metal.material>mix.b', 'wear.mask>mix.where', 'mix.material>crate.material', 'crate.model>scene.models', 'cam.camera>scene.camera', ...BACKDROP_WIRES],
+    focus: 'back',
+  },
+  {
+    id: 'b90-55-ivy',
+    version: '0.90.0-beta.55',
+    title: 'Ivy on a wall',
+    steps: [
+      'Select Ivy, drag Growth down to 0, then slowly up to 1.',
+      'Change Seed.',
+      'Change Plants.',
+      'Select Camera and drag Angle around to about 55, to look at a corner.',
+    ],
+    expect: 'Ivy creeps up the wall, round the window and over the sill to the cap stones, and each Seed gives another plant. The stone courses run round the corner; the window, sill and lintel sit on the joints.',
+    get nodes() {
+      return ivyNodes();
+    },
+    get wires() {
+      return ivyWires();
+    },
+    focus: 'out',
   },
   {
     id: 'b90-55-setts',

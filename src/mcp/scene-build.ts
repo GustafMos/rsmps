@@ -24,6 +24,7 @@ import { landContent, nodeContent } from './scene-nature';
 import { lookParams, type Look } from './looks';
 import { hexOfRgb, presetLook, type Pattern, type PresetLook } from './scene-preset';
 import { findPreset } from '../engine/presets';
+import { ivyDef, ivyNodes, wearChain, type IvyDef, type WearBuild } from './scene-wear';
 import { didYouMean, styleOf, UNITS, vec, type LampDef, type PartDef, type SpiritDef, type PathDef, type SceneInput, type V3 } from './scene-request';
 import type { SpecNode, ToolCtx } from './tools';
 
@@ -126,6 +127,10 @@ export interface Build {
   speckled: Record<string, unknown>[];
   /** Every recipe shape node: how much its part is resized, and whether many of it are drawn (for `roundEnough`). */
   recipes: { node: SpecNode; size: number; copies: boolean; edges?: number | false }[];
+  /** Lengths of wear and ivy, written once the scale of the scene is known. */
+  wearSizes: WearBuild['wearSizes'];
+  /** The Group 3D pairs that take a part into scene units for its ivy and the ivy back again. */
+  ivies: { to: SpecNode; back: SpecNode; size: number }[];
 }
 
 /** The nodes of a built person, and how they were put in their place. */
@@ -144,7 +149,7 @@ export interface PersonMade {
 }
 
 export function newBuild(ctx: ToolCtx, input: SceneInput, measure: Measure, reserved: string[]): Build {
-  return { ctx, input, nodes: [], wires: [], ids: new Set(reserved), errors: [], warnings: [], measure, lamps: [], spirits: [], people: new Map(), lights: { ...(input.lights ?? {}) }, circles: new Set(), rides: new Map(), keep: new Set(), followers: new Map(), local: new Map(), copies: new Map(), names: new Map(), outs: new Map(), materials: new Map(), presets: [], puddles: [], pools: [], grained: [], speckled: [], recipes: [] };
+  return { ctx, input, nodes: [], wires: [], ids: new Set(reserved), errors: [], warnings: [], measure, lamps: [], spirits: [], people: new Map(), lights: { ...(input.lights ?? {}) }, circles: new Set(), rides: new Map(), keep: new Set(), followers: new Map(), local: new Map(), copies: new Map(), names: new Map(), outs: new Map(), materials: new Map(), presets: [], puddles: [], pools: [], grained: [], speckled: [], recipes: [], wearSizes: [], ivies: [] };
 }
 
 export function newId(b: Build, want: string): string {
@@ -652,10 +657,33 @@ async function place(b: Build, level: Level, name: string, def: PartDef, at: str
     }
   }
 
+  const ivy = hidden ? null : ivyDef(def.ivy);
+  if (ivy) {
+    out = ivyOn(b, name, ivy, out, level.size, at);
+    array = undefined;
+  }
+
   const built: Built = { name, out, parts, sweep, asked, placed: placedCount, hidden, floats: def.floats === true, estimated: c.estimated, shore: c.shore, raised: def.on ? ay : 0, on: def.on, matrix, centre: arrayed ? midOf(parts) : (applyPoint(matrix, own) as V3), kids: c.kids, ...(array && array.id === out ? { array } : {}) };
   level.done.set(name, built);
   b.outs.set(built.out, { name, turns: !!def.roll || spin.some((v) => v) });
   return built;
+}
+
+/**
+ * A Climbing Plant on a placed part, in the same scene: its sizes are in scene units, so the part is brought there for it and the
+ * plant back (the way a lamp is), and the two come out as one.
+ */
+function ivyOn(b: Build, name: string, def: IvyDef, out: string, size: number, at: string): string {
+  const to = addNode(b, `${name}_ivy_size`, 'group-3d');
+  b.wires.push(`${out}.model -> ${to.id}.models`);
+  const add = (id: string, type: string, params?: Record<string, unknown>) => addNode(b, id, type, params);
+  const plant = ivyNodes(b, add, name, def, to.id, `${at}.ivy`);
+  const back = addNode(b, `${name}_ivy_unit`, 'group-3d');
+  b.wires.push(`${plant}.model -> ${back.id}.models`);
+  const both = addNode(b, `${name}_with_ivy`, 'group-3d');
+  b.wires.push(`${out}.model -> ${both.id}.models`, `${back.id}.model -> ${both.id}.models`);
+  b.ivies.push({ to, back, size });
+  return both.id;
 }
 
 /** The clock of the scene at this point of the clip (0..1). */
@@ -778,7 +806,7 @@ function nameParts(b: Build, array: string, keys: string[], at: string): void {
 /** The shapes copies choose from: each part named by `use` (several), else the part's own content. */
 function shapesOfUse(level: Level, def: PartDef, parts: ModelPart[]): { out: string; parts: ModelPart[] }[] {
   const names = [def.use ?? []].flat();
-  if (names.length < 2 || def.look !== undefined) return [{ out: '', parts }];
+  if (names.length < 2 || def.look !== undefined || def.wear !== undefined) return [{ out: '', parts }];
   return names.map((n) => level.contents.get(n)!).filter(Boolean);
 }
 
@@ -834,16 +862,22 @@ async function contentOf(b: Build, level: Level, name: string, def: PartDef, at:
     // runs into streaks near the camera with Retro 3D's texture warp
     const big = !def.copies && !def.on && !def.hide && def.wet === undefined && longSide(mesh) >= (b.input.unit ? BIG_M * UNITS[b.input.unit] : BIG_UNITS);
     const grain = big ? grainAsked(b, def.look) : 0;
-    const mat = material(b, grain ? ungrained(def.look) : def.look, at, undefined, def.wet);
+    let mat = material(b, grain ? ungrained(def.look) : def.look, at, undefined, def.wet);
+    if (mat && def.wear !== undefined) {
+      const add = (id: string, type: string, params?: Record<string, unknown>) => addNode(b, id, type, params);
+      mat = wearChain(b, add, mat, def.wear, def.look, (look) => material(b, look, `${at}.wear`), `${at}.wear`);
+    }
     if (mat) b.wires.push(`${mat}.material -> ${node.id}.material`);
     b.recipes.push({ node, size: level.size, copies: !!def.copies || !!def.on, edges: def.edges });
     return { ...one, out: node.id, parts: [meshPart(mesh)], ...(grain ? { speckle: grain } : {}) };
   }
   if (def.use !== undefined) return useContent(b, level, name, def, at);
   if (def.parts) {
-    const inner: Level = { ...level, defs: def.parts, path: `${at}.parts`, done: new Map(), contents: new Map() };
+    // a group's wear goes to its parts that have none of their own
+    const defs = def.wear === undefined ? def.parts : Object.fromEntries(Object.entries(def.parts).map(([n, p]) => [n, p.wear === undefined && !p.person && !p.node && !p.terrain ? { ...p, wear: def.wear } : p]));
+    const inner: Level = { ...level, defs, path: `${at}.parts`, done: new Map(), contents: new Map() };
     const kids: Built[] = [];
-    for (const n of Object.keys(def.parts)) {
+    for (const n of Object.keys(defs)) {
       const k = await placed(b, inner, n);
       if (k && !k.hidden) kids.push(k);
     }
@@ -866,9 +900,9 @@ async function useContent(b: Build, level: Level, name: string, def: PartDef, at
     const own = n in level.defs && level.defs[n] !== def;
     const defs = own ? level.defs : b.input.parts;
     const source = defs[n];
-    if (def.look !== undefined) {
-      // another look: the shape is made again with it
-      const c = await inChain(b, level, n, source, `${at}.use`, () => content(b, level, `${name}_${n}`, { ...source, look: def.look }, at));
+    if (def.look !== undefined || def.wear !== undefined) {
+      // another look or wear: the shape is made again with it
+      const c = await inChain(b, level, n, source, `${at}.use`, () => content(b, level, `${name}_${n}`, { ...source, ...(def.look !== undefined ? { look: def.look } : {}), ...(def.wear !== undefined ? { wear: def.wear } : {}) }, at));
       if (c) {
         for (const id of modelersInto(b, c.out)) b.names.get(id)?.add(n);
         found.push(c);

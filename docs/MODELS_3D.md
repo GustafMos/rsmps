@@ -59,3 +59,17 @@ Select a 3D Scene, or any node with a **3D Model** output, and press **Save as .
 - 3D Modeler: your shape with Smooth applied.
 - A Material wired into a model is used by the scene; the node's own Color is then not used (on 3D Object shapes and the 3D Modeler).
 - Glass shows what is behind it, frosted when rough. Up to 4 layers of glass are told apart (farther ones share one). Water, smoke and the Ground shadow are not seen through glass unless Raytraced is on. Glass saved before this keeps hiding what is behind it: turn on **See-through** in the Material's Advanced settings.
+
+## Wear, dirt and growth
+
+Worn paint, dirt, moss and ivy are placed by the model's shape, so the same setup fits whatever model you put it on. All of it is ordinary nodes and wires.
+
+- **Wear Mask** works out the places: outer edges, inner corners, faces looking up, near the ground or under ledges. **Only within** keeps one mask inside another, and **Show on** previews it on your model. **Other objects too** (inner corners and under ledges) also counts the other still, solid objects of the same 3D Scene, so dirt gathers where a cap stone or a floor meets the wall.
+- **Where** on a Mix Material takes the mask: material B shows only in the white places. **Edge height** above 0 makes B lie on top, like moss; below 0 it lies deeper, like chipped paint. Stack several Mix Materials for several kinds of wear.
+- **Where** on a Scatter on Surface grows the copies only there.
+- One-step setups: select a Material that is wired into something and press **Worn edges**, **Dirt in corners**, **Moss on top** or **Grime below ledges**. On a model that stands in a 3D Scene, **Grow ivy on it** adds a Climbing Plant.
+- **Climbing Plant** creeps over the model in **Climbs on**. Animate Growth to watch it spread. Wire window glass into **Keep off**. To cover several models, join them with a Group 3D and wire that in.
+
+A mask reads only the model it is on. A cap stone that is its own model leaves no dirt on the wall under it: a corner counts only where both sides belong to the same model.
+
+For walls, give each kind of stone its own model and material (wall, cap stones, sill, lintel). Make the wall whole stones long and whole courses high, pick **Wrapped box** on its Material so the courses run round the corners, and set Texture scale and Offset so a mortar joint sits on the ground and on the corners. The **Ivy on a wall** template is built that way.

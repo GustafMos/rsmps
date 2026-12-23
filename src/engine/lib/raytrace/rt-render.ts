@@ -319,6 +319,11 @@ function requestHash(r: RtRequest, parts: readonly ModelPart[]): { key: string; 
     hh.nums(q.matrix); hh.str(q.shading ?? 'smooth'); hh.num(q.catcher ? 1 : 0);
     if (q.tint) { hh.str(q.tint.mode); hh.nums(q.tint.color); }
     if (q.vary) hh.nums(q.vary);
+    if (q.over) {
+      hh.id(q.over.reach); hh.num(q.over.heightBlend);
+      for (const t of q.over.terms) { hh.num(t.slot); hh.num(t.high ? 1 : 0); hh.nums(t.numbers); }
+      hh.id(q.over.under.maps.height ?? null); hh.id(q.material?.maps.height ?? null);
+    }
     const m = q.material;
     if (m) {
       hh.str(m.model); hh.nums(m.base); hh.nums(m.a); hh.nums(m.b); hh.num(m.flags.emission ? 1 : 0); hh.num(m.flags.triplanar ? 1 : 0); hh.num(m.pictureOnly ? 1 : 0);
@@ -580,8 +585,9 @@ async function traceNow(ctx: ModelRenderCtx, r: RtRequest): Promise<RtAnswer> {
     return raster;
   }
   // the kernel is built in the background; until then the normal picture stands in (a refusal throws into the fail-safe above)
-  if (ctx.quality === 'final') await rtPipeline(gpu);
-  else if (!rtPipelineReady(gpu)) {
+  const layered = tparts.some((q) => q.over);
+  if (ctx.quality === 'final') await rtPipeline(gpu, layered);
+  else if (!rtPipelineReady(gpu, layered)) {
     ctx.provisional?.('Raytraced · preparing');
     return raster;
   }
