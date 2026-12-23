@@ -30,6 +30,7 @@ export default defineNode({
   params: {
     mask: { type: 'number', perPixel: true, default: 0.5, min: 0, max: 1, step: 0.01, label: 'Mix', hint: '0 = all A, 1 = all B. A picture or mask wired here decides it pixel by pixel over one texture tile: black = A, white = B. Settings without a picture of their own, such as IOR and tints, take the average.' },
     heightBlend: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Blend by height', hint: 'Where both materials have a Height map, the higher one wins near the edge of the mix.' },
+    fill: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Fill low spots', aka: ['water level', 'flood', 'puddle', 'gaps', 'sand', 'snow'], hint: 'B lies on A like water: Mix is its level, so joints and dents fill first and the tops stay dry longest. Needs a Height map on A. 0 = off.' },
     mirrors: { type: 'bool', default: false, label: 'Puddles mirror', aka: ['wet', 'puddle', 'water', 'reflective ground'], hint: "For water over a ground: a 3D Scene's Reflections mirrors in the smooth places, even where the ground itself is rough or bumped." },
   },
   summary: (p, wired) => {
@@ -42,7 +43,7 @@ export default defineNode({
     const b = ctx.in.b as MaterialValue | null;
     // with one side missing the other passes through
     if (!a || !b) return { material: (a ?? b)! };
-    const material = await mixMaterials(ctx.gpu, a, b, { amount: ctx.params.mask, mask: ctx.numberMaps?.mask ?? null, heightBlend: ctx.params.heightBlend, maskMoves: ctx.inputVaries('mask' as never) });
+    const material = await mixMaterials(ctx.gpu, a, b, { amount: ctx.params.mask, mask: ctx.numberMaps?.mask ?? null, heightBlend: ctx.params.heightBlend, fill: ctx.params.fill, maskMoves: ctx.inputVaries('mask' as never) });
     return { material: ctx.params.mirrors ? { ...material, flags: { ...material.flags, mirrors: true } } : material };
   },
 });
