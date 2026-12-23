@@ -34,6 +34,8 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: npm run build:cli
+      # fails when a desktop module needs a package the packaged app does not have
+      - run: node desktop/scripts/bundle-modules.mjs
 
   # Node tests render on the GPU through headless WebGPU. Hosted runners have no GPU, so they use Mesa's software
   # Vulkan, which is slow (about 28 minutes on one runner). The suite is split over four runners that work side by side.
