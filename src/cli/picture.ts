@@ -124,7 +124,8 @@ export function createPictureRenderer(registry: Registry, o: { device?: () => Pr
   const render = async (input: GraphDoc, opts: PictureOptions, by: number, over: () => boolean, soFar: (make: () => Promise<Picture> | null) => void): Promise<Picture> => {
     const quality = opts.quality ?? 'quick';
     const size = Math.min(MAX_SIZE, Math.max(64, Math.round(opts.size ?? 512)));
-    const times = (opts.times?.length ? opts.times : [0]).slice(0, MAX_TIMES);
+    const asked = opts.times?.length ? opts.times : [0];
+    const times = asked.slice(0, MAX_TIMES);
     const { graph, width, height, raytraced } = forPicture(input, quality, size);
     let samples: Picture['samples'];
     // the same graph, moment and size asked again goes on with the samples it has
@@ -136,6 +137,11 @@ export function createPictureRenderer(registry: Registry, o: { device?: () => Pr
     const host = new NodeHost(dev, { sequenceFps: graph.project.fps });
     const engine = new Engine(dev, registry, host);
     const warnings = new Set<string>();
+    // no time is left out or moved without saying so
+    if (asked.length > times.length) warnings.add(`at most ${MAX_TIMES} times: ${asked.slice(MAX_TIMES).join(', ')} s not drawn`);
+    const beyond = times.filter((t) => t < 0 || t > graph.project.duration);
+    if (beyond.length) warnings.add(`${beyond.join(', ')} s is outside the ${graph.project.duration} s clip: the nearest end is drawn`);
+    const missed = (drawn: number) => `only ${drawn} of ${times.length} times were drawn in time (not ${times.slice(drawn).join(', ')} s; a picture has a time limit: ask for fewer times, a smaller picture_size or picture "quick")`;
     try {
       for (const n of graph.nodes) {
         const assets = n.params.assets;
@@ -152,14 +158,14 @@ export function createPictureRenderer(registry: Registry, o: { device?: () => Pr
         if (shape.error) warnings.add(`${n.label ?? n.id}: recipe error, a plain cube is drawn instead: ${shape.error}`);
       }
       const frames: Buffer[] = [];
-      soFar(() => (frames.length ? join([...frames], width, height, new Set([...warnings, `only ${frames.length} of ${times.length} times were drawn in time`]), samples) : null));
+      soFar(() => (frames.length ? join([...frames], width, height, new Set([...warnings, missed(frames.length)]), samples) : null));
       let slowest = 0;
       for (const [i, t] of times.entries()) {
         if (over()) break;
         const started = performance.now();
         // not another one when the ones so far took longer than what is left
         if (frames.length && started + slowest * 0.8 > by) {
-          warnings.add(`only ${frames.length} of ${times.length} times were drawn in time`);
+          warnings.add(missed(frames.length));
           break;
         }
         const seconds = Math.min(Math.max(0, t), graph.project.duration);
