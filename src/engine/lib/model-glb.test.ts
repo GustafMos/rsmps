@@ -664,3 +664,24 @@ it('a still character keeps its skeleton without an animation; a changed mesh lo
   expect(open(copy).json.skins).toBeUndefined();
   expect(copy.notes).toEqual(['Posed or moving shapes are saved as they are at this moment, without bones.']);
 });
+
+it('a mirrored part turns the right way, and a part that is not there has no size', async () => {
+  const cube = primitiveMesh('cube')!;
+  const turn = (a: number) => [-2 * Math.cos(a), 0, -2 * -Math.sin(a), 0, 0, 1, 0, 0, Math.sin(a), 0, Math.cos(a), 0, a, 1, 0, 1];
+  const parts: ModelPart[] = [{ name: 'Mirrored', mesh: cube, matrix: turn(0) }, { name: 'Late', mesh: cube, matrix: at(0, 0, 0) }];
+  const angles = [0, 1.2, 2.4, 3.6, 4.8];
+  const motion = { times: [0, 1, 2, 3, 4], parts: [{ matrices: angles.map(turn), poses: null, shown: null }, { matrices: null, poses: null, shown: [false, false, true, true, false] }], notes: [] };
+  h.gpu.begin('test glb');
+  let file: ReturnType<typeof open>;
+  try {
+    file = open(await partsToGlb(h.gpu.facade(), parts, { motion }));
+  } finally {
+    h.gpu.end();
+  }
+  angles.forEach((a, k) => expect(far(play(file, k).get('Mirrored')!, drawn([{ ...parts[0], matrix: turn(a) }], scaling(1)).get('Mirrored')!)[0]).toBeLessThan(1e-5));
+  // (the minus stays on one axis the whole way)
+  expect(file.json.nodes[0].scale[0]).toBeCloseTo(-2, 6);
+  const size = (k: number) => Math.max(...play(file, k).get('Late')!.map((p) => Math.hypot(p[0], p[1], p[2])));
+  expect([0, 1, 2, 3, 4].map((k) => size(k) > 0.1)).toEqual([false, false, true, true, false]);
+  expect(file.json.nodes[1].scale).toEqual([0, 0, 0]);
+});
