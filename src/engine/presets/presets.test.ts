@@ -4,7 +4,7 @@ import { createRegistry } from '../../cli/nodes';
 import { connectError, createGraph } from '../graph';
 import { defOf, groupData, validateGroupNode } from '../group';
 import { harness } from '../testing';
-import type { ImageValue, ParamDef } from '../types';
+import type { ImageValue, MaterialValue, ParamDef } from '../types';
 import { lookParams } from '../../mcp/looks';
 import { presetLook } from '../../mcp/scene-preset';
 import { makeScene } from '../../mcp/scene-tool';
@@ -155,4 +155,22 @@ it('old plaster: no brick shows at Fallen off 0, almost no plaster is left at 1,
   expect((await share('cracked', { cracked: 0 })).max).toBe(0);
   expect((await share('raise', { raised: 0 })).max).toBe(0);
   expect((await share('lipmask', { raised: 0 })).max).toBe(0);
+}, 300_000);
+
+it('old plaster: Damp 0 and Rain streaks 0 change nothing', async () => {
+  const h = await harness();
+  const data = groupData(presetGroup(findPreset('material', 'old-plaster')!, registry));
+  const material = async (node: string, set: Record<string, number>): Promise<MaterialValue> => {
+    const nodes = data.nodes.map((n) => (n.id in set ? { ...n, params: { ...n.params, value: set[n.id] } } : n));
+    const graph = { ...createGraph('t'), nodes, edges: data.edges.filter((e) => nodes.some((n) => n.id === e.to.node) && nodes.some((n) => n.id === e.from.node)) };
+    const r = await h.engine.evaluate({ graph, node, port: 'material' });
+    expect([...r.errors.values()]).toEqual([]);
+    return r.value as MaterialValue;
+  };
+  const off = { damp: 0, rain: 0 };
+  // the very material of the wall before any water: no layer, so the same shaders on the same mesh
+  expect(await material('streaked', off)).toBe(await material('m', off));
+  expect((await material('streaked', {})).layers?.length).toBe(4);
+  expect((await material('streaked', { damp: 0 })).layers?.length).toBe(1);
+  expect((await material('streaked', { rain: 0 })).layers?.length).toBe(3);
 }, 300_000);

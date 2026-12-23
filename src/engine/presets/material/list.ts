@@ -2,9 +2,10 @@
  * The material presets. Albedo and reflectance are measured values written as linear numbers; each surface varies in color and
  * roughness at two sizes or more. Ids never change.
  */
-import { amountShow, bumpShow, colorShow, gradient, grey, levels, lin, mat, material, math, mix, noise, rgb, roughShow, scratches, tiles, wave, weave, type RGBA } from './parts';
+import { amountShow, bumpShow, colorShow, gradient, grey, levels, lin, mat, material, math, mix, noise, rgb, roughShow, scratches, tiles, wave, wear, weave, type RGBA } from './parts';
 
 const WHITE: RGBA = [1, 1, 1, 1];
+const BLACK: RGBA = [0, 0, 0, 1];
 /** Two sizes of soft variation multiplied together: color blotches, then finer mottling. */
 const mottle = (lo: RGBA, fine: RGBA, scale = 3, more: Record<string, unknown> = {}) => [
   noise('big', lo, WHITE, { scale, contrast: 2, seed: 3, ...more }),
@@ -17,7 +18,7 @@ const vary = (k: number, scale = 5, more: Record<string, unknown> = {}, id = 'rm
 
 // ---------------------------------------------------------------- wood
 
-interface Wood { id: string; title: string; words: string[]; desc: string; color: [number, number, number]; line: RGBA; count: number; pores: number; distortion: number; sharpness: number; rough: number; coat: number; bump: number }
+interface Wood { id: string; title: string; words: string[]; desc: string; color: [number, number, number]; line: RGBA; count: number; pores: number; distortion: number; sharpness: number; rough: number; coat: number; bump: number; open: number }
 const wood = (w: Wood) =>
   material({
     id: w.id, title: w.title, keywords: ['wood', 'timber', 'board', 'grain', 'furniture', ...w.words], description: w.desc, size: 0.6,
@@ -25,19 +26,23 @@ const wood = (w: Wood) =>
       wave('figure', { kind: 'wood', count: w.count, pores: w.pores, distortion: w.distortion, sharpness: w.sharpness, detail: 5, colorA: WHITE, colorB: w.line }),
       noise('boards', rgb(0.82, 0.78, 0.74), WHITE, { scale: 2, stretchX: 6, contrast: 2, seed: 4 }),
       math('color', 'multiply'),
-      vary(0.14, 3, { stretchX: 8 }),
-      wave('height', { kind: 'wood', count: w.count, pores: w.pores, distortion: w.distortion, sharpness: w.sharpness, detail: 5, colorA: WHITE, colorB: grey(0.2) }),
+      // the uneven sheen, and the figure's dark bands a little rougher
+      noise('sheen', grey(0.34), grey(0.62), { scale: 3, stretchX: 8, contrast: 1.8, seed: 21 }),
+      levels('bands', { inBlack: 0.35, outBlack: 0.09, outWhite: 0 }),
+      math('rmap', 'add'),
+      // Height is only the open pores, thin dashes along the grain (under 1 mm wide at the usual Size): the figure stays flat
+      noise('height', BLACK, WHITE, { scale: 100, stretchX: 8, detail: 2, contrast: 3.5, brightness: w.open, seed: 9, size: '2048' }),
       mat('m', { baseColor: lin(...w.color), roughness: w.rough, coat: w.coat, coatRoughness: 0.18, bumpHeight: w.bump, grain: 'piece' }),
     ],
-    wires: ['figure.image -> color.image', 'boards.image -> color.b', 'color.image -> m.colorMap', 'rmap.image -> m.roughnessMap', 'height.image -> m.heightMap'],
-    show: [colorShow('m'), roughShow('m'), { node: 'm', param: 'coat', label: 'Varnish' }, { node: 'figure', param: 'count', label: 'Grain count', advanced: true }, bumpShow('m', 'Grain depth', 0.01, true), { node: 'm', param: 'grain', label: 'Texture runs along', advanced: true }],
+    wires: ['figure.image -> color.image', 'boards.image -> color.b', 'color.image -> m.colorMap', 'figure.image -> bands.image', 'bands.image -> rmap.image', 'sheen.image -> rmap.b', 'rmap.image -> m.roughnessMap', 'height.image -> m.heightMap'],
+    show: [colorShow('m'), roughShow('m'), { node: 'm', param: 'coat', label: 'Varnish' }, { node: 'figure', param: 'count', label: 'Grain count', advanced: true }, bumpShow('m', 'Grain depth', 0.0005, true), { node: 'm', param: 'grain', label: 'Texture runs along', advanced: true }],
     thumb: 0.45,
   });
 
 const WOODS = [
-  wood({ id: 'oak', title: 'Oak', words: ['floor', 'brown'], desc: 'Oak: warm tan boards with open pores and bold rings.', color: [0.36, 0.2, 0.085], line: rgb(0.56, 0.45, 0.33), count: 14, pores: 0.85, distortion: 0.5, sharpness: 0.55, rough: 0.45, coat: 0.15, bump: 0.0015 }),
-  wood({ id: 'walnut', title: 'Walnut', words: ['dark', 'brown'], desc: 'Walnut: dark chocolate wood with a flowing figure and satin varnish.', color: [0.11, 0.052, 0.027], line: rgb(0.45, 0.38, 0.34), count: 9, pores: 0.45, distortion: 0.85, sharpness: 0.35, rough: 0.35, coat: 0.5, bump: 0.0008 }),
-  wood({ id: 'maple', title: 'Maple', words: ['light', 'pale', 'birch'], desc: 'Maple: pale, fine and tight grained wood with a light varnish.', color: [0.62, 0.43, 0.23], line: rgb(0.8, 0.7, 0.56), count: 22, pores: 0.12, distortion: 0.35, sharpness: 0.3, rough: 0.38, coat: 0.3, bump: 0.0004 }),
+  wood({ id: 'oak', title: 'Oak', words: ['floor', 'brown'], desc: 'Oak: warm tan boards with open pores and bold rings.', color: [0.36, 0.2, 0.085], line: rgb(0.56, 0.45, 0.33), count: 14, pores: 0.85, distortion: 0.5, sharpness: 0.55, rough: 0.45, coat: 0.15, bump: 0.0001, open: 0.2 }),
+  wood({ id: 'walnut', title: 'Walnut', words: ['dark', 'brown'], desc: 'Walnut: dark chocolate wood with a flowing figure and satin varnish.', color: [0.11, 0.052, 0.027], line: rgb(0.45, 0.38, 0.34), count: 9, pores: 0.45, distortion: 0.85, sharpness: 0.35, rough: 0.35, coat: 0.5, bump: 0.00007, open: 0.3 }),
+  wood({ id: 'maple', title: 'Maple', words: ['light', 'pale', 'birch'], desc: 'Maple: pale, fine and tight grained wood with a light varnish.', color: [0.62, 0.43, 0.23], line: rgb(0.8, 0.7, 0.56), count: 22, pores: 0.12, distortion: 0.35, sharpness: 0.3, rough: 0.38, coat: 0.3, bump: 0.00005, open: 0.45 }),
 ];
 
 // Boards about 120 mm wide. One long wood figure serves them all, slid by a different amount under each board (the grey per board
@@ -200,8 +205,8 @@ const BRICK = material({
     math('color', 'multiply'),
     noise('sandc', grey(0.55), WHITE, { kind: 'grain', size: '512' }),
     noise('sandh', grey(0), grey(0.25), { scale: 48, detail: 5, contrast: 1.5, seed: 4 }),
-    mat('mortar', { baseColor: lin(0.36, 0.33, 0.28), roughness: 0.95, specularLevel: 0.25, bumpHeight: 0.006, heightMode: 'both', heightLevel: -0.012 }, 'Mortar'),
-    mat('brick', { baseColor: lin(0.32, 0.09, 0.045), roughness: 0.82, specularLevel: 0.3, bumpHeight: 0.016, heightMode: 'both', heightLevel: -0.006 }, 'Bricks'),
+    mat('mortar', { baseColor: lin(0.36, 0.33, 0.28), roughness: 0.95, specularLevel: 0.25, bumpHeight: 0.006, heightMode: 'both', heightLevel: -0.012, edgeRound: 0.012 }, 'Mortar'),
+    mat('brick', { baseColor: lin(0.32, 0.09, 0.045), roughness: 0.82, specularLevel: 0.3, bumpHeight: 0.016, heightMode: 'both', heightLevel: -0.006, edgeRound: 0.012 }, 'Bricks'),
     mix('m', { heightBlend: 0 }),
   ],
   wires: ['wall.random -> each.image', 'each.image -> color.image', 'grit.image -> color.b', 'color.image -> brick.colorMap', 'wall.image -> brick.heightMap', 'sandc.image -> mortar.colorMap', 'sandh.image -> mortar.heightMap', 'mortar.material -> m.a', 'brick.material -> m.b', 'wall.mask -> m.mask'],
@@ -220,10 +225,10 @@ const MOSSY = material({
     { id: 'mortar', type: 'texture-noise', params: { kind: 'soft', scale: 48, detail: 4, colorA: rgb(0.48, 0.45, 0.4), colorB: rgb(0.68, 0.65, 0.58) } },
     { id: 'color', type: 'merge', params: { fit: 'stretch' } },
     { id: 'joints', type: 'invert', params: {} },
-    mat('brick', { baseColor: WHITE, roughness: 0.85, bumpHeight: 0.08, heightMode: 'both', heightLevel: 0.04, reliefSlope: 78 }, 'Bricks'),
+    mat('brick', { baseColor: WHITE, roughness: 0.85, bumpHeight: 0.08, heightMode: 'both', heightLevel: 0.04, reliefSlope: 78, edgeRound: 0.03 }, 'Bricks'),
     { id: 'leaves', type: 'texture-noise', params: { kind: 'billow', scale: 28, detail: 6, roughness: 0.7, contrast: 1.6, colorA: rgb(0.04, 0.09, 0.02), colorB: rgb(0.22, 0.31, 0.06), seed: 3 } },
     { id: 'clumps', type: 'texture-noise', params: { kind: 'billow', scale: 20, detail: 6, roughness: 0.6, brightness: -0.02, seed: 3 } },
-    mat('moss', { baseColor: WHITE, roughness: 0.95, specularLevel: 0.2, sheen: 0.4, sheenTint: rgb(0.6, 0.8, 0.3), bumpHeight: 0.05, heightMode: 'both', heightLevel: 0.04, reliefSlope: 78 }, 'Moss'),
+    mat('moss', { baseColor: WHITE, roughness: 0.95, specularLevel: 0.2, sheen: 0.4, sheenTint: rgb(0.6, 0.8, 0.3), bumpHeight: 0.05, heightMode: 'both', heightLevel: 0.04, reliefSlope: 78, edgeRound: 0.03 }, 'Moss'),
     { id: 'patch', type: 'texture-noise', params: { kind: 'soft', scale: 3, detail: 7, roughness: 0.65, contrast: 3.5, brightness: -0.04, seed: 8 } },
     mix('m', { heightBlend: 0.8 }),
   ],
@@ -250,8 +255,8 @@ const MOSSY_WALL = material({
     math('brickh', 'multiply'),
     noise('sandc', grey(0.55), WHITE, { kind: 'grain', size: '512' }),
     noise('sandh', grey(0.2), grey(0.8), { scale: 48, detail: 5, contrast: 1.8, seed: 4, size: '1024' }),
-    mat('mortar', { baseColor: lin(0.3, 0.27, 0.22), roughness: 0.95, specularLevel: 0.2, bumpHeight: 0.008, heightMode: 'both', heightLevel: -0.02 }, 'Mortar'),
-    mat('brick', { baseColor: lin(0.32, 0.09, 0.045), roughness: 0.82, specularLevel: 0.3, bumpHeight: 0.022, heightMode: 'both', heightLevel: -0.008 }, 'Bricks'),
+    mat('mortar', { baseColor: lin(0.3, 0.27, 0.22), roughness: 0.95, specularLevel: 0.2, bumpHeight: 0.008, heightMode: 'both', heightLevel: -0.02, edgeRound: 0.012 }, 'Mortar'),
+    mat('brick', { baseColor: lin(0.32, 0.09, 0.045), roughness: 0.82, specularLevel: 0.3, bumpHeight: 0.022, heightMode: 'both', heightLevel: -0.008, edgeRound: 0.012 }, 'Bricks'),
     mix('laid', { heightBlend: 0 }),
     // where the moss grows: in the joints and on the top edges of the bricks under them (one soft band, a little low), thinning out
     // over the faces, in big patches with bare wall between them
@@ -275,7 +280,7 @@ const MOSSY_WALL = material({
     gradient('greens', [rgb(0.42, 0.47, 0.47), rgb(0.55, 0.61, 0.6), rgb(0.72, 0.77, 0.74), rgb(1, 1, 1)]),
     noise('age', rgb(0.74, 0.76, 0.74), WHITE, { scale: 6, detail: 6, contrast: 2.5, seed: 29 }),
     math('mossc', 'multiply'),
-    mat('moss', { baseColor: lin(0.11, 0.15, 0.03), roughness: 1, specularLevel: 0.04, sheen: 0.08, sheenRoughness: 0.5, sheenTint: rgb(0.5, 0.58, 0.25), bumpHeight: 0.008, heightMode: 'both', heightLevel: 0.004 }, 'Moss'),
+    mat('moss', { baseColor: lin(0.11, 0.15, 0.03), roughness: 1, specularLevel: 0.04, sheen: 0.08, sheenRoughness: 0.5, sheenTint: rgb(0.5, 0.58, 0.25), bumpHeight: 0.008, heightMode: 'both', heightLevel: 0.004, edgeRound: 0.012 }, 'Moss'),
     mix('m', { heightBlend: 0 }),
   ],
   wires: [
@@ -315,7 +320,7 @@ const PLASTER = material({
 // the lip just under 0.57, the bare coat from 0.57, brick from 0.62.
 const at = (id: string, t: number) => levels(id, { inBlack: t, inWhite: t + 0.012 });
 const OLD_PLASTER = material({
-  id: 'old-plaster', title: 'Old plaster', keywords: ['stucco', 'wall', 'brick', 'ruin', 'crumbling', 'peeling', 'damaged', 'weathered', 'facade', 'village', 'cracks', 'render', 'broken', 'displacement'], description: 'An old brick wall whose limewashed plaster has partly fallen off, with cracks and lifting edges.', size: 2.4,
+  id: 'old-plaster', title: 'Old plaster', keywords: ['stucco', 'wall', 'brick', 'ruin', 'crumbling', 'peeling', 'damaged', 'weathered', 'facade', 'village', 'cracks', 'render', 'broken', 'displacement', 'damp', 'rain streaks', 'water stains'], description: 'An old brick wall whose limewashed plaster has partly fallen off, with cracks and lifting edges.', size: 2.4,
   nodes: [
     // ---- the brick wall underneath
     tiles('wall', { layout: 'brick', columns: 10, rows: 32, gap: 0.13, bevel: 0.2, rounded: 0.14, chips: 0.6, uneven: 0.65, size: '1024' }),
@@ -327,8 +332,8 @@ const OLD_PLASTER = material({
     // old mortar and plaster dust left smeared on the faces
     noise('dust', grey(1), grey(0.45), { scale: 10, detail: 6, roughness: 0.6, contrast: 2.5, seed: 31, size: '1024' }),
     math('bricks', 'multiply'),
-    mat('mortar', { baseColor: lin(0.34, 0.285, 0.2), roughness: 0.95, specularLevel: 0.2, bumpHeight: 0.008, heightMode: 'both', heightLevel: 0.002, reliefSlope: 56 }, 'Mortar'),
-    mat('brick', { baseColor: lin(0.25, 0.115, 0.07), roughness: 0.86, specularLevel: 0.25, bumpHeight: 0.012, heightMode: 'both', heightLevel: 0.006, reliefSlope: 56 }, 'Bricks'),
+    mat('mortar', { baseColor: lin(0.34, 0.285, 0.2), roughness: 0.95, specularLevel: 0.2, bumpHeight: 0.008, heightMode: 'both', heightLevel: 0.002, reliefSlope: 56, edgeRound: 0.014 }, 'Mortar'),
+    mat('brick', { baseColor: lin(0.25, 0.115, 0.07), roughness: 0.86, specularLevel: 0.25, bumpHeight: 0.012, heightMode: 'both', heightLevel: 0.006, reliefSlope: 56, edgeRound: 0.014 }, 'Bricks'),
     mix('laid', { heightBlend: 0 }),
     // how far the brick face sits behind the plaster face. The wall only grows outward (the brick on the shape, the coats proud of it),
     // so a break at the corner of a box shows as a notch: relief that sinks there runs out flat.
@@ -348,7 +353,7 @@ const OLD_PLASTER = material({
     // ---- the browner base coat beside the holes
     noise('coatc', rgb(0.7, 0.68, 0.64), WHITE, { scale: 24, detail: 7, roughness: 0.65, contrast: 2, seed: 19, size: '1024' }),
     noise('coath', grey(0.15), grey(0.85), { scale: 40, detail: 6, roughness: 0.7, contrast: 1.6, seed: 23, size: '1024' }),
-    mat('coat', { baseColor: lin(0.2, 0.135, 0.075), roughness: 0.97, specularLevel: 0.15, bumpHeight: 0.006, heightMode: 'both', heightLevel: 0.021, reliefSlope: 56 }, 'Base coat'),
+    mat('coat', { baseColor: lin(0.2, 0.135, 0.075), roughness: 0.97, specularLevel: 0.15, bumpHeight: 0.006, heightMode: 'both', heightLevel: 0.021, reliefSlope: 56, edgeRound: 0.014 }, 'Base coat'),
     mix('under', { heightBlend: 0 }),
     // ---- the lip: the face lifts toward the break, and shows its pale thickness at the very edge
     levels('ramp', { inBlack: 0.515, inWhite: 0.57 }),
@@ -381,10 +386,42 @@ const OLD_PLASTER = material({
     math('lifted', 'add'),
     levels('sunk', { outWhite: 0.5 }),
     math('faceh', 'subtract'),
-    mat('face', { baseColor: lin(0.5, 0.385, 0.235), roughness: 0.93, specularLevel: 0.15, bumpHeight: 0.02, heightMode: 'both', heightLevel: 0.031, reliefSlope: 56 }, 'Plaster'),
-    mat('edge', { baseColor: lin(0.68, 0.62, 0.5), roughness: 0.95, specularLevel: 0.15, bumpHeight: 0.02, heightMode: 'both', heightLevel: 0.031, reliefSlope: 56 }, 'Broken edge'),
+    mat('face', { baseColor: lin(0.5, 0.385, 0.235), roughness: 0.93, specularLevel: 0.15, bumpHeight: 0.02, heightMode: 'both', heightLevel: 0.031, reliefSlope: 56, edgeRound: 0.014 }, 'Plaster'),
+    mat('edge', { baseColor: lin(0.68, 0.62, 0.5), roughness: 0.95, specularLevel: 0.15, bumpHeight: 0.02, heightMode: 'both', heightLevel: 0.031, reliefSlope: 56, edgeRound: 0.014 }, 'Broken edge'),
     mix('skin', { heightBlend: 0 }),
     mix('m', { heightBlend: 0 }),
+    // ---- water, laid over the finished wall by the shape of the model (a Wear Mask each). Each look is the wall itself mixed part way
+    // to a tint, so the cracks and the bricks stay visible through it
+    { id: 'damp', type: 'value', params: { value: 0.35 }, label: 'Damp' },
+    { id: 'dampcurve', type: 'math', params: { op: 'power', b: 0.6 } },
+    { id: 'tide', type: 'math', params: { op: 'multiply', b: 0.9 }, label: 'Tide line' },
+    // the salt dries out just above the water: the same border a little higher, mostly covered by the damp
+    { id: 'saltat', type: 'math', params: { op: 'multiply', b: 1.06 }, label: 'Salt line' },
+    { id: 'dampw', type: 'math', params: { op: 'multiply', b: 0.22 } },
+    { id: 'dampb', type: 'math', params: { op: 'multiply', b: 0.2 } },
+    wear('dampmask', { where: 'low', breakup: 0.6, softness: 0.3, seed: 4 }, 'Rising damp'),
+    wear('saltmask', { where: 'low', breakup: 0.6, softness: 0.3, seed: 4 }, 'Salt'),
+    noise('mould', rgb(1, 0.93, 0.84), rgb(0.62, 0.62, 0.54), { scale: 6, detail: 8, roughness: 0.7, contrast: 1.6, seed: 61 }),
+    mat('wet', { baseColor: lin(0.028, 0.02, 0.009), roughness: 0.22, specularLevel: 0.45 }, 'Damp tint'),
+    mat('salt', { baseColor: lin(0.74, 0.72, 0.66), roughness: 0.96, specularLevel: 0.15 }, 'Salt tint'),
+    mix('soaked', { mask: 0.6, heightBlend: 0 }),
+    mix('crust', { mask: 0.3, heightBlend: 0 }),
+    mix('salted', { heightBlend: 0.3 }),
+    mix('damped', { heightBlend: 0.3 }),
+    // lowest down it stays wet, and green grows
+    { id: 'footat', type: 'math', params: { op: 'multiply', b: 0.62 }, label: 'Foot line' },
+    wear('footmask', { where: 'low', breakup: 0.65, softness: 0.45, seed: 9 }, 'Wet foot'),
+    mat('algae', { baseColor: lin(0.018, 0.019, 0.007), roughness: 0.3, specularLevel: 0.4 }, 'Green tint'),
+    mix('mossed', { mask: 0.62, heightBlend: 0 }),
+    mix('footed', { heightBlend: 0.6 }),
+    { id: 'rain', type: 'value', params: { value: 0.4 }, label: 'Rain streaks' },
+    { id: 'rainamount', type: 'math', params: { op: 'power', b: 0.8 } },
+    { id: 'rainw', type: 'math', params: { op: 'multiply', b: 0.14 } },
+    { id: 'rainb', type: 'math', params: { op: 'multiply', b: 0.06 } },
+    wear('rainmask', { where: 'under', streaks: 0.85, breakup: 0.6, softness: 0.3, seed: 2 }, 'Under ledges'),
+    mat('soot', { baseColor: lin(0.102, 0.072, 0.042), roughness: 0.8, specularLevel: 0.2 }, 'Streak tint'),
+    mix('dirty', { mask: 0.88, heightBlend: 0 }),
+    mix('streaked', { heightBlend: 0.2 }),
   ],
   wires: [
     'depth.value -> faceat.a', 'depth.value -> coatat.a', 'faceat.value -> face.heightLevel', 'faceat.value -> edge.heightLevel', 'coatat.value -> coat.heightLevel',
@@ -400,12 +437,26 @@ const OLD_PLASTER = material({
     'faceh.image -> face.heightMap', 'faceh.image -> edge.heightMap', 'chalk.image -> edge.colorMap',
     'face.material -> skin.a', 'edge.material -> skin.b', 'lipmask.image -> skin.mask',
     'skin.material -> m.a', 'under.material -> m.b', 'bare.image -> m.mask',
+    'damp.value -> dampcurve.a', 'dampcurve.value -> tide.a', 'tide.value -> dampmask.strength', 'tide.value -> saltat.a', 'saltat.value -> saltmask.strength',
+    'size.value -> dampw.a', 'dampw.value -> dampmask.width', 'dampw.value -> saltmask.width', 'size.value -> dampb.a', 'dampb.value -> dampmask.breakupSize', 'dampb.value -> saltmask.breakupSize',
+    'mould.image -> wet.colorMap', 'm.material -> soaked.a', 'wet.material -> soaked.b', 'm.material -> crust.a', 'salt.material -> crust.b',
+    'm.material -> salted.a', 'crust.material -> salted.b', 'saltmask.mask -> salted.where',
+    'salted.material -> damped.a', 'soaked.material -> damped.b', 'dampmask.mask -> damped.where',
+    'rain.value -> rainamount.a', 'rainamount.value -> rainmask.strength', 'size.value -> rainw.a', 'rainw.value -> rainmask.width', 'size.value -> rainb.a', 'rainb.value -> rainmask.breakupSize',
+    'm.material -> dirty.a', 'soot.material -> dirty.b',
+    'm.material -> mossed.a', 'algae.material -> mossed.b', 'damped.material -> footed.a', 'mossed.material -> footed.b', 'footmask.mask -> footed.where',
+    'tide.value -> footat.a', 'footat.value -> footmask.strength', 'dampw.value -> footmask.width', 'dampb.value -> footmask.breakupSize',
+    'footed.material -> streaked.a', 'dirty.material -> streaked.b', 'rainmask.mask -> streaked.where',
   ],
+  out: 'streaked',
   show: [
-    colorShow('face', 'Plaster color'), colorShow('brick', 'Brick color'),
+    colorShow('face', 'Plaster color'),
     { node: 'fallen', param: 'value', label: 'Fallen off', min: 0, max: 1, hint: '0 = the whole wall is plastered, 1 = nearly all of it is gone.' },
     { node: 'cracked', param: 'amount', label: 'Cracks', min: 0, max: 1, hint: '0 = none.' },
     { node: 'raised', param: 'value', label: 'Raised edge', min: 0, max: 1, hint: 'How far the plaster lifts off beside a break. 0 = none.' },
+    { node: 'damp', param: 'value', label: 'Damp', min: 0, max: 1, hint: 'Water rising from the ground: higher = a higher tide line. 0 = none.' },
+    { ...colorShow('brick', 'Brick color'), advanced: true },
+    { node: 'rain', param: 'value', label: 'Rain streaks', min: 0, max: 1, hint: 'Dirty runs under sills and other ledges. 0 = none.', advanced: true },
     { ...colorShow('edge', 'Edge color'), advanced: true },
     { node: 'depth', param: 'value', label: 'Plaster depth', min: 0.005, max: 0.05, hint: 'How far the brick sits behind the face, at the usual Size.', advanced: true },
     roughShow('face', 'Roughness', true),
@@ -543,7 +594,7 @@ const ROCK = material({
     levels('tint', { outBlack: 0.35 }),
     math('shaded', 'multiply'),
     vary(0.12, 5),
-    mat('m', { baseColor: lin(0.18, 0.155, 0.13), roughness: 0.82, specularLevel: 0.35, bumpHeight: 0.05, heightMode: 'both' }),
+    mat('m', { baseColor: lin(0.18, 0.155, 0.13), roughness: 0.82, specularLevel: 0.35, bumpHeight: 0.05, heightMode: 'both', edgeRound: 0.03 }),
   ],
   wires: ['ridges.image -> height.image', 'cracks.image -> split.image', 'split.image -> height.b', 'height.image -> m.heightMap', 'ridges.image -> strata.image', 'strata.image -> color.image', 'speck.image -> color.b', 'split.image -> tint.image', 'color.image -> shaded.image', 'tint.image -> shaded.b', 'shaded.image -> m.colorMap', 'rmap.image -> m.roughnessMap'],
   show: [colorShow('m'), bumpShow('m', 'Depth', 0.2), roughShow('m'), { node: 'ridges', param: 'seed', label: 'Shape', min: 0, max: 99, advanced: true }],

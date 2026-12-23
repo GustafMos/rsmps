@@ -485,6 +485,7 @@ export function packScene(realParts: readonly ModelPart[], opts: PackOptions = {
           const v = physVectors(phys);
           rec.set(v.slice(0, 28), RT_MAT.phys / 4);
           rec.set([v[28], v[29], v[30], Math.max(1, v[0])], RT_MAT.second / 4);
+          rec[RT_MAT.worn / 4] = v[31];
           if ((phys.transmission > 0 || phys.wired?.includes('transmission')) && v[28] + v[29] + v[30] > 0) ru[14] |= RT_MATF_ABSORB;
           if (phys.mapPlace === 'wrap') rec.set(wrapBounds(q.mesh), RT_MAT.wrap / 4);
         }

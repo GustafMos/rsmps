@@ -49,7 +49,7 @@ export function physVectors(p: MaterialPhys): number[] {
     // the radius is a length per channel, not a colour: used as it is
     clamp(p.subsurfaceRadius[0], 0, 1), clamp(p.subsurfaceRadius[1], 0, 1), clamp(p.subsurfaceRadius[2], 0, 1), clamp(p.subsurface, 0, 1),
     clamp(p.sheenRoughness, 0.1, 1), clamp(p.subsurfaceScale, 0, 2), ((p.mapTurn ?? 0) * Math.PI) / 180, physPlaceCode(p),
-    ...physSigma(p), 0,
+    ...physSigma(p), p.edgeRound ?? 0,
   ];
 }
 export const PHYS_VEC4 = 8;

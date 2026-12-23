@@ -115,7 +115,7 @@ export const RT_MAT = {
   rim: 96, // vec4 f32: rgb = rim colour x strength (linear), w = rim power; all 0 = no rim
   mapRough: 112, // u32: roughness map layer (raw)
   mapEmission: 116, // u32: emission map layer (sRGB)
-  spare0: 120,
+  worn: 120, // f32: Worn edges' radius (Physical), 0 = none
   spare1: 124,
   phys: 128, // 7 x vec4 f32: the first seven of lib/gen-physical.ts physVectors (ph0..ph6)
   packA: 240, // u32: layers of the Physical material's painted settings (lib/mat-bake.ts, read raw), RT_NO_MAP = none
@@ -344,7 +344,7 @@ struct RtMat {
   color: vec4<f32>, emission: vec4<f32>, params: vec4<f32>,
   kind: u32, map: u32, flags: u32, mapNormal: u32,
   uv: vec4<f32>, second: vec4<f32>, rim: vec4<f32>,
-  mapRough: u32, mapEmission: u32, spare0: u32, spare1: u32,
+  mapRough: u32, mapEmission: u32, worn: f32, spare1: u32,
   ph0: vec4<f32>, ph1: vec4<f32>, ph2: vec4<f32>, ph3: vec4<f32>, ph4: vec4<f32>, ph5: vec4<f32>, ph6: vec4<f32>,
   packA: u32, packB: u32, packC: u32, spare2: u32,
   wrapA: vec4<f32>, wrapB: vec4<f32>,

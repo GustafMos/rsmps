@@ -11,6 +11,7 @@
  *    picture is not touched.
  *  - Next to a hard edge of the mesh the surface does not move to the side that would fold the faces over each other
  *    (holdAtEdges): a relief sinking at the edge of a box runs out flat there.
+ *  - Worn edges (the Material's `edgeRound`): the hard convex edges are rounded and chipped (wornEdges), unevenly along their length.
  *  - The height is read where lib/gen-phys-maps.ts `phPlace` puts the Material's pictures (keep the two in step).
  */
 import type { ImageValue, MaterialValue, ModelPart, NodeGpu } from '../types';
@@ -49,6 +50,8 @@ export interface DisplaceSettings {
   size: [number, number, number];
   /** The steepest the moved surface runs (rise over distance). Absent: `SLOPE`. */
   slope?: number;
+  /** Radius by which hard convex edges are worn round, scene units. Absent or 0: they stay square. */
+  round?: number;
 }
 
 // ---------------------------------------------------------------- no cliffs
@@ -306,7 +309,7 @@ export const EDGE_SLOPE = 0.7;
  * The hard edges of a welded mesh, as triples: two points, then 1 (convex: sinking folds) or -1 (concave: raising folds).
  * `te` numbers the edge of every corner; `flip` = 1 where a triangle's winding disagrees with its normals.
  */
-function hardEdges(nt: number, edges: number, tri: Int32Array, te: Int32Array, tg: Int32Array, weld: Int32Array, wp: Float64Array, vn: Float32Array, size: [number, number, number]): number[] {
+function hardEdges(nt: number, edges: number, tri: Int32Array, te: Int32Array, tg: Int32Array, weld: Int32Array, wp: Float64Array, vn: Float32Array, size: [number, number, number], normals?: number[]): number[] {
   const [sx, sy, sz] = size;
   const face = new Float32Array(nt * 3);
   for (let t = 0; t < nt; t++) {
@@ -338,8 +341,15 @@ function hardEdges(nt: number, edges: number, tri: Int32Array, te: Int32Array, t
     const cx = (wp[r] - wp[p]) * sx, cy = (wp[r + 1] - wp[p + 1]) * sy, cz = (wp[r + 2] - wp[p + 2]) * sz;
     const below = nx * cx + ny * cy + nz * cz;
     const flat = 1e-3 * Math.sqrt(cx * cx + cy * cy + cz * cz);
-    if (below < -flat) out.push(weld[a], weld[b], 1);
-    else if (below > flat) out.push(weld[a], weld[b], -1);
+    if (below < -flat) {
+      out.push(weld[a], weld[b], 1);
+      // (worn edges: the two faces' directions, one entry per edge of `out`)
+      normals?.push(nx, ny, nz, face[t * 3], face[t * 3 + 1], face[t * 3 + 2]);
+    }
+    else if (below > flat) {
+      out.push(weld[a], weld[b], -1);
+      normals?.push(0, 0, 0, 0, 0, 0);
+    }
   }
   return out;
 }
@@ -348,8 +358,9 @@ function hardEdges(nt: number, edges: number, tri: Int32Array, te: Int32Array, t
  * `height` held back near the hard edges: h >= -EDGE_SLOPE * distance to a convex one, h <= EDGE_SLOPE * distance to a concave one.
  * Only points closer than the largest move / EDGE_SLOPE can be concerned: the edges are put in a grid of that reach, and each
  * point looks in its own cell.
+ * `give` (worn edges, per point): how far a point may sink at a rounded convex edge itself, so that joints notch the corner.
  */
-function holdAtEdges(height: Float64Array, nw: number, wp: Float64Array, size: [number, number, number], edges: number[]): void {
+function holdAtEdges(height: Float64Array, nw: number, wp: Float64Array, size: [number, number, number], edges: number[], give?: Float64Array): void {
   let least = 0, most = 0;
   for (let i = 0; i < nw; i++) {
     if (height[i] < least) least = height[i];
@@ -414,8 +425,213 @@ function holdAtEdges(height: Float64Array, nw: number, wp: Float64Array, size: [
         near = true;
       }
     }
-    if (near) height[i] = -kind * EDGE_SLOPE * Math.sqrt(best);
+    if (!near) continue;
+    const d = Math.sqrt(best);
+    let allow = EDGE_SLOPE * d;
+    // (less than the radius everywhere it reaches: the surface cannot pass through the other face)
+    if (give && kind > 0) allow = Math.max(allow, give[i] + 0.4 * d);
+    if (kind > 0 ? h < -allow : h > allow) height[i] = -kind * allow;
   }
+}
+
+// ---------------------------------------------------------------- worn edges
+
+/** The radius along an edge is between these shares of the setting, and at most `WORN_DEEP` of it where a chip is out. */
+const WORN_MIN = 0.3, WORN_MAX = 1.7, WORN_DEEP = 3;
+/** Smooth noise in -1..1 by position (lattice of 1), the same every time. */
+function noise3(x: number, y: number, z: number, seed: number): number {
+  const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
+  const fx = x - ix, fy = y - iy, fz = z - iz;
+  const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy), uz = fz * fz * (3 - 2 * fz);
+  const at = (a: number, b: number, c: number): number => {
+    let h = Math.imul(a, 0x27d4eb2d) ^ Math.imul(b, 0x165667b1) ^ Math.imul(c, 0x9e3779b1) ^ seed;
+    h = Math.imul(h ^ (h >>> 15), 0x85ebca77);
+    h = Math.imul(h ^ (h >>> 13), 0xc2b2ae3d);
+    return ((h ^ (h >>> 16)) >>> 0) / 2147483647.5 - 1;
+  };
+  const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
+  return mix(
+    mix(mix(at(ix, iy, iz), at(ix + 1, iy, iz), ux), mix(at(ix, iy + 1, iz), at(ix + 1, iy + 1, iz), ux), uy),
+    mix(mix(at(ix, iy, iz + 1), at(ix + 1, iy, iz + 1), ux), mix(at(ix, iy + 1, iz + 1), at(ix + 1, iy + 1, iz + 1), ux), uy),
+    uz,
+  );
+}
+
+/** The radius of the wear at a place (scene units): slow and quick unevenness. Position only, so both faces of an edge agree. */
+function wornRadius(x: number, y: number, z: number, r: number): number {
+  const slow = 1 / (12 * r), quick = 1 / (3 * r);
+  const k = 1 + 0.9 * noise3(x * slow, y * slow, z * slow, 11) + 0.7 * noise3(x * quick, y * quick, z * quick, 23);
+  // a few deeper chips, with a fairly sharp rim
+  const q = 1 / (4 * r);
+  const c = Math.min(1, Math.max(0, (noise3(x * q, y * q, z * q, 41) - 0.15) / 0.4));
+  return r * Math.min(WORN_DEEP, Math.min(WORN_MAX, Math.max(WORN_MIN, k)) + 1.6 * c * c * (3 - 2 * c));
+}
+
+/** The hard convex edges in a grid: `near(x, y, z, reach, visit)` calls `visit` with each edge that may be within `reach`. */
+function edgeGrid(edges: number[], wp: Float64Array, size: [number, number, number], least: number) {
+  const [sx, sy, sz] = size;
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  const convex: number[] = [];
+  let length = 0;
+  for (let e = 0; e < edges.length; e += 3) {
+    if (edges[e + 2] < 0) continue;
+    convex.push(e);
+    let l = 0;
+    for (let r = 0; r < 3; r++) {
+      const a = wp[edges[e] * 3 + r] * size[r], b = wp[edges[e + 1] * 3 + r] * size[r];
+      lo[r] = Math.min(lo[r], a, b);
+      hi[r] = Math.max(hi[r], a, b);
+      l += (b - a) * (b - a);
+    }
+    length += Math.sqrt(l);
+  }
+  const cell = Math.max(least, Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 64, 1e-9);
+  const cells = new Map<number, number[]>();
+  const key = (x: number, y: number, z: number): number => ((z + 3) * 137 + y + 3) * 137 + x + 3;
+  const index = (v: number, r: number): number => Math.max(-2, Math.min(66, Math.floor((v - lo[r]) / cell)));
+  // Each edge goes into the cells it passes and those around them: a point looks only in its own cell for anything within
+  // three quarters of a cell (samples along an edge are half a cell apart).
+  for (const e of convex) {
+    const a = edges[e] * 3, b = edges[e + 1] * 3;
+    const ax = wp[a] * sx, ay = wp[a + 1] * sy, az = wp[a + 2] * sz;
+    const dx = wp[b] * sx - ax, dy = wp[b + 1] * sy - ay, dz = wp[b + 2] * sz - az;
+    const steps = Math.ceil((2 * Math.sqrt(dx * dx + dy * dy + dz * dz)) / cell) || 1;
+    for (let s = 0; s <= steps; s++) {
+      const cx = index(ax + (dx * s) / steps, 0), cy = index(ay + (dy * s) / steps, 1), cz = index(az + (dz * s) / steps, 2);
+      for (let k = cz - 1; k <= cz + 1; k++) {
+        for (let j = cy - 1; j <= cy + 1; j++) {
+          for (let i = cx - 1; i <= cx + 1; i++) {
+            const list = cells.get(key(i, j, k));
+            if (!list) cells.set(key(i, j, k), [e]);
+            else if (list[list.length - 1] !== e) list.push(e);
+          }
+        }
+      }
+    }
+  }
+  const seen = new Int32Array(edges.length);
+  let stamp = 0;
+  return {
+    length,
+    any: convex.length > 0,
+    near(x: number, y: number, z: number, reach: number, visit: (e: number) => void): void {
+      const m = Math.max(0, reach - 0.75 * cell);
+      const x1 = index(x + m, 0), y1 = index(y + m, 1), z1 = index(z + m, 2);
+      stamp++;
+      for (let k = index(z - m, 2); k <= z1; k++) {
+        for (let j = index(y - m, 1); j <= y1; j++) {
+          for (let i = index(x - m, 0); i <= x1; i++) {
+            const list = cells.get(key(i, j, k));
+            if (!list) continue;
+            for (const e of list) {
+              if (seen[e] === stamp) continue;
+              seen[e] = stamp;
+              visit(e);
+            }
+          }
+        }
+      }
+    },
+  };
+}
+type EdgeGrid = ReturnType<typeof edgeGrid>;
+
+/** Squared distance from a point to edge `e` (scene units). */
+function toEdge(x: number, y: number, z: number, e: number, edges: number[], wp: Float64Array, size: [number, number, number]): number {
+  const a = edges[e] * 3, b = edges[e + 1] * 3;
+  const ax = wp[a] * size[0], ay = wp[a + 1] * size[1], az = wp[a + 2] * size[2];
+  const dx = wp[b] * size[0] - ax, dy = wp[b + 1] * size[1] - ay, dz = wp[b + 2] * size[2] - az;
+  let t = ((x - ax) * dx + (y - ay) * dy + (z - az) * dz) / (dx * dx + dy * dy + dz * dz || 1);
+  t = t < 0 ? 0 : t > 1 ? 1 : t;
+  const px = x - ax - dx * t, py = y - ay - dy * t, pz = z - az - dz * t;
+  return px * px + py * py + pz * pz;
+}
+
+/**
+ * The wear at every point near a hard convex edge: `cut` = how the point of the flat shape moves (scene units), `dir` = the way the
+ * worn surface faces there, where the relief then moves it (all 0: the point is not in the worn zone).
+ * The round: the faces near the point are set back by the radius, and the point goes to that radius from the closest place inside
+ * them (two faces make a rounded edge, three a rounded corner; a point on one face alone stays where it was). On top of it: deeper
+ * chips here and there, a broken surface, and more taken off where the relief is low (joints notch the outline).
+ */
+function wornEdges(nw: number, wp: Float64Array, size: [number, number, number], edges: number[], normals: number[], grid: EdgeGrid, round: number, height: Float64Array, low: number, high: number) {
+  const cut = new Float64Array(nw * 3), dir = new Float64Array(nw * 3);
+  // how far a point may sink at the rounded edge itself (holdAtEdges): under the radius there, so the faces cannot cross
+  const give = new Float64Array(nw);
+  const reach = 1.6 * WORN_DEEP * round;
+  // the face directions near a point (those turned less than 25 degrees count as one: the nearest)
+  const MAX = 6;
+  const n = new Float64Array(MAX * 3), o = new Float64Array(MAX), far = new Float64Array(MAX), dyk = new Float64Array(MAX * 3);
+  let count = 0, px = 0, py = 0, pz = 0, r = 0;
+  const visit = (e: number): void => {
+    const d = toEdge(px, py, pz, e, edges, wp, size);
+    if (d > reach * reach) return;
+    const a = edges[e] * 3, k = (e / 3) * 6;
+    for (let side = 0; side < 2; side++) {
+      const x = normals[k + side * 3], y = normals[k + side * 3 + 1], z = normals[k + side * 3 + 2];
+      const at = wp[a] * size[0] * x + wp[a + 1] * size[1] * y + wp[a + 2] * size[2] * z;
+      // (a place in front of this face belongs to something else)
+      if (at - (px * x + py * y + pz * z) < -0.2 * r) return;
+    }
+    for (let side = 0; side < 2; side++) {
+      const x = normals[k + side * 3], y = normals[k + side * 3 + 1], z = normals[k + side * 3 + 2];
+      let i = 0;
+      while (i < count && n[i * 3] * x + n[i * 3 + 1] * y + n[i * 3 + 2] * z < 0.9) i++;
+      if (i === count) {
+        if (count === MAX) continue;
+        count++;
+        far[i] = Infinity;
+      }
+      if (d >= far[i]) continue;
+      far[i] = d;
+      n[i * 3] = x; n[i * 3 + 1] = y; n[i * 3 + 2] = z;
+      o[i] = wp[a] * size[0] * x + wp[a + 1] * size[1] * y + wp[a + 2] * size[2] * z;
+    }
+  };
+  /** The closest place (x, y, z) inside all faces set back by `by` (Dykstra: exact in one round for square edges). */
+  let x = 0, y = 0, z = 0;
+  const setBack = (by: number): void => {
+    x = px; y = py; z = pz;
+    dyk.fill(0);
+    for (let turn = 0; turn < 24; turn++) {
+      let moved = 0;
+      for (let f = 0; f < count; f++) {
+        const nx = n[f * 3], ny = n[f * 3 + 1], nz = n[f * 3 + 2];
+        const tx = x + dyk[f * 3], ty = y + dyk[f * 3 + 1], tz = z + dyk[f * 3 + 2];
+        const over = Math.max(0, tx * nx + ty * ny + tz * nz - (o[f] - by));
+        const qx = tx - nx * over, qy = ty - ny * over, qz = tz - nz * over;
+        dyk[f * 3] = tx - qx; dyk[f * 3 + 1] = ty - qy; dyk[f * 3 + 2] = tz - qz;
+        moved += Math.abs(qx - x) + Math.abs(qy - y) + Math.abs(qz - z);
+        x = qx; y = qy; z = qz;
+      }
+      if (moved < 1e-6 * by) break;
+    }
+  };
+  for (let i = 0; i < nw; i++) {
+    px = wp[i * 3] * size[0]; py = wp[i * 3 + 1] * size[1]; pz = wp[i * 3 + 2] * size[2];
+    count = 0;
+    r = round;
+    grid.near(px, py, pz, reach, visit);
+    if (count < 2) continue;
+    // Where along the edge the point is: set back further than any radius, the whole cross section of an edge meets in one point,
+    // so the unevenness read there is the same all the way across (no folds).
+    setBack(WORN_DEEP * round);
+    // broken, not turned on a lathe; and joints are worn further in (both as a wider round, which leaves no crease of its own)
+    const b = 1 / (1.5 * round), c = 1 / (3 * round);
+    const rough = 0.35 * noise3(px * b, py * b, pz * b, 57) + 0.4 * noise3(px * c, py * c, pz * c, 61);
+    const sunk = high - low > 1e-9 ? (high - height[i]) / (high - low) : 0;
+    r = Math.min(WORN_DEEP * round, wornRadius(x, y, z, round) * (1 + rough + 0.45 * sunk));
+    give[i] = Math.min(0.3 * r, 0.6 * round);
+    setBack(r);
+    let ux = px - x, uy = py - y, uz = pz - z;
+    const l = Math.sqrt(ux * ux + uy * uy + uz * uz);
+    const taken = l - r;
+    if (!(taken > 1e-6 * r)) continue;
+    ux /= l; uy /= l; uz /= l;
+    cut[i * 3] = -ux * taken; cut[i * 3 + 1] = -uy * taken; cut[i * 3 + 2] = -uz * taken;
+    dir[i * 3] = ux; dir[i * 3 + 1] = uy; dir[i * 3 + 2] = uz;
+  }
+  return { cut, dir, give };
 }
 
 // ---------------------------------------------------------------- the displaced mesh
@@ -428,6 +644,9 @@ export interface DisplaceOptions {
 
 /** A moved face turned more than this from its neighbour is a hard edge in the shading (Displacement). */
 const CREASE = Math.cos((50 * Math.PI) / 180);
+
+/** How far (as a length added to a unit normal) worn edges' chips may lean the shading from the round: about 25 degrees. */
+const LEAN = 0.45;
 
 /** `mesh` split and moved by the height (a new mesh; `mesh` is not touched). */
 export function displaceMesh(mesh: ParsedModel, relief: HeightData, s: DisplaceSettings, opts: DisplaceOptions): ParsedModel {
@@ -542,12 +761,30 @@ export function displaceMesh(mesh: ParsedModel, relief: HeightData, s: DisplaceS
     }
   }
   // (found on the mesh as it came: splitting adds no edge between turned faces)
-  const hard = hardEdges(nt, ne, tri, te, tg, weld, wp, vn, size);
+  const round = Math.min(s.round ?? 0, 0.2 * Math.min(...[0, 1, 2].map((r) => (max[r] - min[r]) * size[r])));
+  const worn = round > 1e-5;
+  const faces: number[] = [];
+  const hard = hardEdges(nt, ne, tri, te, tg, weld, wp, vn, size, worn ? faces : undefined);
+  // worn edges: the zone beside them is split to about a third of the radius (longer where the budget could not hold that)
+  const grid = worn ? edgeGrid(hard, wp, size, 6.5 * round) : null;
+  const fine = grid?.any ? Math.max(round / 2.5, Math.sqrt((grid.length * 4 * round) / (0.2 * Math.max(budget, 1)))) : 0;
+  const inZone = (a: number, b: number): number => {
+    const wa = weld[a] * 3, wb = weld[b] * 3;
+    const l = Math.sqrt(((wp[wb] - wp[wa]) * sx) ** 2 + ((wp[wb + 1] - wp[wa + 1]) * sy) ** 2 + ((wp[wb + 2] - wp[wa + 2]) * sz) ** 2);
+    if (l <= fine) return 0;
+    const x = ((wp[wa] + wp[wb]) / 2) * sx, y = ((wp[wa + 1] + wp[wb + 1]) / 2) * sy, z = ((wp[wa + 2] + wp[wb + 2]) / 2) * sz;
+    const reach = 1.8 * round + l / 2;
+    let near = false;
+    grid!.near(x, y, z, reach, (e) => {
+      if (!near && toEdge(x, y, z, e, hard, wp, size) < reach * reach) near = true;
+    });
+    return near ? 8 * l * s.scale : 0;
+  };
 
   // the height along one edge
   const line = new Float64Array(34);
-  /** How much the edge between vertices a and b wants to be split; 0 = not at all. */
-  const priority = (a: number, b: number): number => {
+  /** How much the edge between vertices a and b wants to be split for the relief; 0 = not at all. */
+  const forHeight = (a: number, b: number): number => {
     const wa = weld[a] * 3, wb = weld[b] * 3;
     const ax = wp[wa], ay = wp[wa + 1], az = wp[wa + 2];
     const dx = wp[wb] - ax, dy = wp[wb + 1] - ay, dz = wp[wb + 2] - az;
@@ -595,6 +832,9 @@ export function displaceMesh(mesh: ParsedModel, relief: HeightData, s: DisplaceS
     }
     return dev > tol ? Math.min(4, dev / tol) * copies : 0;
   };
+
+  /** The same, worn edges included. */
+  const priority = fine ? (a: number, b: number): number => Math.max(forHeight(a, b), inZone(a, b)) : forHeight;
 
   // one triangle written over the one being split, or added at the end
   let slot = 0, from = 0;
@@ -762,6 +1002,37 @@ export function displaceMesh(mesh: ParsedModel, relief: HeightData, s: DisplaceS
     if (last) break;
   }
 
+  /** Worn edges: the shading turns smoothly over them, as the worn shape without its relief faces (both faces of an edge alike). */
+  const wornNormals = (cut: Float64Array, dir: Float64Array): void => {
+    const at = new Float64Array(nw * 3);
+    for (let i = 0; i < nw * 3; i++) at[i] = wp[i] + cut[i] / size[i % 3];
+    const sum = new Float64Array(nw * 3);
+    for (let t = 0; t < nt; t++) {
+      const i = weld[tri[t * 3]] * 3, j = weld[tri[t * 3 + 1]] * 3, k = weld[tri[t * 3 + 2]] * 3;
+      const ux = at[j] - at[i], uy = at[j + 1] - at[i + 1], uz = at[j + 2] - at[i + 2];
+      const vx = at[k] - at[i], vy = at[k + 1] - at[i + 1], vz = at[k + 2] - at[i + 2];
+      const sign = tg[t] & 1 ? -1 : 1;
+      const x = sign * (uy * vz - uz * vy), y = sign * (uz * vx - ux * vz), z = sign * (ux * vy - uy * vx);
+      for (const p of [i, j, k]) { sum[p] += x; sum[p + 1] += y; sum[p + 2] += z; }
+    }
+    for (let v = 0; v < nv; v++) {
+      const p = weld[v] * 3;
+      const moved = Math.abs(cut[p]) + Math.abs(cut[p + 1]) + Math.abs(cut[p + 2]);
+      const l = Math.hypot(sum[p], sum[p + 1], sum[p + 2]);
+      if (!(moved > 0) || !(l > 1e-20)) continue;
+      // the way the round faces there (no part along the edge), leant toward the broken shape by no more than 25 degrees: a
+      // normal turned further would have the pictures read from another side, and chips would show foreign spots
+      const fx = dir[p] * sx, fy = dir[p + 1] * sy, fz = dir[p + 2] * sz;
+      const f = 1 / (Math.hypot(fx, fy, fz) || 1);
+      let ax = sum[p] / l - fx * f, ay = sum[p + 1] / l - fy * f, az = sum[p + 2] / l - fz * f;
+      const lean = Math.min(1, LEAN / (Math.hypot(ax, ay, az) || 1));
+      let x = fx * f + ax * lean, y = fy * f + ay * lean, z = fz * f + az * lean;
+      const m = Math.hypot(x, y, z) || 1;
+      x /= m; y /= m; z /= m;
+      vn[v * 3] = x; vn[v * 3 + 1] = y; vn[v * 3 + 2] = z;
+    }
+  };
+
   // ---- which way each point moves: the normals there, each by the angle its face takes
   const sum = new Float64Array(nw * 3), angle = new Float64Array(nw);
   for (let t = 0; t < nt; t++) {
@@ -789,7 +1060,17 @@ export function displaceMesh(mesh: ParsedModel, relief: HeightData, s: DisplaceS
   } else {
     for (let i = 0; i < nw; i++) height[i] = sample(wp[i * 3], wp[i * 3 + 1], wp[i * 3 + 2], sum[i * 3], sum[i * 3 + 1], sum[i * 3 + 2], 0, 0);
   }
-  holdAtEdges(height, nw, wp, size, hard);
+  let wear: ReturnType<typeof wornEdges> | null = null;
+  if (grid?.any) {
+    let low = Infinity, high = -Infinity;
+    for (let i = 0; i < nw; i++) {
+      if (height[i] < low) low = height[i];
+      if (height[i] > high) high = height[i];
+    }
+    wear = wornEdges(nw, wp, size, hard, faces, grid, round, height, low, high);
+    holdAtEdges(height, nw, wp, size, hard, wear.give);
+    wornNormals(wear.cut, wear.dir);
+  } else holdAtEdges(height, nw, wp, size, hard);
   // a plate thinner than its relief (the Plane): its underside follows the top instead of going the other way and through it
   const reach = Math.max(Math.abs(h.min), Math.abs(h.max));
   const plate = [0, 1, 2].map((r) => (max[r] - min[r]) * size[r] < 2 * reach);
@@ -800,10 +1081,12 @@ export function displaceMesh(mesh: ParsedModel, relief: HeightData, s: DisplaceS
     const l = Math.sqrt(x * x + y * y + z * z);
     // (angle / l is 1 on a smooth surface and more at a hard edge: the point where the two moved faces meet)
     const f = l > 1e-9 ? (height[i] * Math.min(2, angle[i] / l)) / l : 0;
+    const inWear = !!wear && (wear.dir[i * 3] !== 0 || wear.dir[i * 3 + 1] !== 0 || wear.dir[i * 3 + 2] !== 0);
     for (let r = 0; r < 3; r++) {
       let d = r === 0 ? x : r === 1 ? y : z;
       if (plate[r]) d = Math.abs(d);
-      const p = wp[i * 3 + r] + (d * f) / size[r];
+      // (on a worn edge the relief moves along the rounded surface's own direction)
+      const p = wp[i * 3 + r] + (inWear ? (wear!.cut[i * 3 + r] + height[i] * wear!.dir[i * 3 + r]) / size[r] : (d * f) / size[r]);
       moved[i * 3 + r] = p;
       if (angle[i] > 0) {
         if (p < lo[r]) lo[r] = p;
@@ -1001,6 +1284,7 @@ export function settingsOf(m: MaterialValue, matrix: number[]): DisplaceSettings
     frame: p.mapFrame ?? 'scene',
     size,
     slope: slopeOf(p.reliefSlope),
+    round: p.edgeRound ?? 0,
   };
 }
 
@@ -1051,7 +1335,7 @@ export async function displaceParts(ctx: DisplaceCtx, parts: readonly ModelPart[
     const settings = settingsOf(q.material!, q.matrix);
     const budget = Math.floor(total / count);
     const tolerance = final ? 1 / 600 : 1 / 250;
-    const keyFor = (triangles: number) => [settings.mode, settings.scale, ...settings.offset, settings.turn, settings.place, settings.grain, settings.frame, ...settings.size, settings.slope, triangles, tolerance].join();
+    const keyFor = (triangles: number) => [settings.mode, settings.scale, ...settings.offset, settings.turn, settings.place, settings.grain, settings.frame, ...settings.size, settings.slope, settings.round, triangles, tolerance].join();
     const key = keyFor(budget);
     let byRelief = cache.get(q.mesh);
     if (!byRelief) cache.set(q.mesh, (byRelief = new WeakMap()));
