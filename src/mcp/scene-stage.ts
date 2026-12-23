@@ -3,6 +3,7 @@
  * 3D Scene, camera (still, moving, following), and the picture chain after it (backdrop, haze, depth of field, rain, finish).
  */
 import { patternWidth, sizePreset } from './scene-preset';
+import { sizeWear } from './scene-wear';
 import { LOOKS, type CloudLook } from '../engine/lib/environment/clouds';
 import { orbitPosition } from '../engine/lib/gen-camera';
 import { rainParams } from '../engine/lib/liquid-setup';
@@ -334,6 +335,12 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
   const speck = Math.min(extent / 200, input.unit ? 0.1 * UNITS[input.unit] : Infinity) * world.k;
   for (const p of b.presets) sizePreset(p.params, p.pattern, world.k, input.unit ? world.k * UNITS[input.unit] : null);
   sizePuddles(b, world.k, input.unit ? UNITS[input.unit] : null);
+  // with no unit a "metre" is a quarter of what is framed: the thing is taken to be some 4 m
+  sizeWear(b, world.k, input.unit ? UNITS[input.unit] : extent / 4);
+  for (const v of b.ivies) {
+    v.to.params = { objectScale: r4(world.k * v.size) };
+    v.back.params = { objectScale: r4(1 / (world.k * v.size)) };
+  }
   for (const params of b.grained) params.mapScale = r4(clamp(1 / (256 * speck), 0.02, 8));
   for (const params of b.speckled) params.speckleSize = r4(Math.max(speck, 0.0001));
   const wire = (w: string) => b.wires.push(w);

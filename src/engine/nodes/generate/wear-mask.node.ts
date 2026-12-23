@@ -108,7 +108,7 @@ export default defineNode({
     width: { type: 'number', default: 0.08, min: 0.005, max: 5, softMax: 0.5, step: 0.005, label: 'Width', hint: 'How far the marks reach from an edge or corner, in scene units. From the ground and under ledges they reach three times as far.', visibleIf: (p) => p.where !== 'top' },
     strength: { type: 'number', default: 0.6, min: 0, max: 1, step: 0.01, label: 'Strength', hint: 'How much of that reach is covered. 0 = nothing.' },
     breakup: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Breakup', aka: ['roughness', 'ragged'], hint: 'How ragged and patchy the border is.' },
-    streaks: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Streaks', aka: ['drips', 'runs'], hint: 'Draws the raggedness out up and down, like runs of rain.', visibleIf: (p) => p.where === 'low' || p.where === 'under' },
+    streaks: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Streaks', aka: ['drips', 'runs'], hint: 'Draws the raggedness out up and down, like runs of rain. Under ledges, from 0.5 up: separate thin runs that fade out downward.', visibleIf: (p) => p.where === 'low' || p.where === 'under' },
     breakupSize: { type: 'number', default: 0.08, min: 0.005, max: 2, softMax: 0.5, step: 0.005, label: 'Breakup size', advanced: true, hint: 'Size of the patches and ragged bits, in scene units.' },
     softness: { type: 'number', default: 0.2, min: 0, max: 1, step: 0.01, label: 'Softness', advanced: true, hint: 'How soft the border is.' },
     invert: { type: 'bool', default: false, label: 'Invert', advanced: true, hint: 'Marks everything except these places.' },

@@ -8,6 +8,7 @@ import { parseActions } from '../engine/lib/action-sequence';
 import { CLIP_LIST } from '../engine/lib/anim-library';
 import { CLOUD_LOOKS, type CloudLook } from '../engine/lib/environment/clouds';
 import type { Look } from './looks';
+import { checkWear, type IvyDef, type Wear } from './scene-wear';
 
 export type V3 = [number, number, number];
 export type View = 'front' | 'threeQuarter' | 'side' | 'top';
@@ -92,6 +93,10 @@ export interface TerrainDef {
 export interface PartDef {
   recipe?: string;
   look?: Look;
+  /** Worn edges, rust, dirt and the like laid over the look (scene-wear.ts). */
+  wear?: Wear;
+  /** Ivy that climbs on this part. */
+  ivy?: boolean | IvyDef;
   shading?: 'smooth' | 'flat' | 'auto' | 'angle';
   /** Recipe parts: radius of the rounding on hard edges (absent: a tiny one), or false for dead sharp. */
   edges?: number | false;
@@ -294,7 +299,7 @@ export const MAX_LAMPS = 24;
 export const MAX_REQUEST = 512 * 1024;
 
 export const TOP_KEYS = ['name', 'unit', 'parts', 'water', 'jelly', 'view', 'light', 'raytraced', 'picture', 'picture_size', 'times', 'seconds', 'fps', 'size', 'lights', 'sun', 'ambient', 'sky', 'backdrop', 'sea', 'haze', 'weather', 'camera', 'cameras', 'cuts', 'finish', 'style', 'nodes', 'wires', 'save_to', 'change'] as const;
-export const PART_KEYS = ['recipe', 'look', 'shading', 'edges', 'node', 'params', 'terrain', 'width', 'height', 'colors', 'parts', 'use', 'at', 'center', 'turn', 'size', 'spin', 'copies', 'path', 'springs', 'roll', 'rollAxis', 'on', 'floats', 'hide', 'wet', 'person', 'spirit'] as const;
+export const PART_KEYS = ['recipe', 'look', 'wear', 'ivy', 'shading', 'edges', 'node', 'params', 'terrain', 'width', 'height', 'colors', 'parts', 'use', 'at', 'center', 'turn', 'size', 'spin', 'copies', 'path', 'springs', 'roll', 'rollAxis', 'on', 'floats', 'hide', 'wet', 'person', 'spirit'] as const;
 export const COPY_KEYS = ['list', 'scatter', 'area', 'gap', 'seed', 'vary', 'row', 'step', 'grid', 'ring', 'radius', 'steepest', 'lowest', 'highest', 'lean', 'sink', 'along', 'every', 'count'] as const;
 export const STAMP_KEYS = ['recipe', 'at', 'turn', 'use', 'blend'] as const;
 export const PATH_KEYS = ['points', 'ease', 'smooth', 'closed', 'mode', 'laps', 'wheelbase', 'friction', 'up', 'speed', 'push', 'start', 'end', 'poses', 'hold'] as const;
@@ -323,6 +328,8 @@ const COPY_FORMS = ['list', 'scatter', 'row', 'grid', 'ring', 'along'];
 export function mergeChange(base: unknown, patch: unknown, key?: string): unknown {
   if (!isObj(patch)) return patch;
   let old: Record<string, unknown> = isObj(base) ? base : {};
+  // "wear": "rust" then {"amount": 0.3} keeps the word
+  if (key === 'wear' && typeof base === 'string' && patch.kind === undefined) old = { kind: base };
   if (key === 'look') {
     if (typeof base === 'string') old = { base };
     if (patch.base !== undefined && patch.base !== null && patch.base !== old.base) old = {};
@@ -434,6 +441,7 @@ export function checkRequest(input: SceneInput): string[] {
       }
       const p = part as PartDef;
       unknown(p, PART_KEYS, here);
+      checkWear(p, here, errors);
       if (p.spirit !== undefined) checkSpirit(p, here, at === 'parts', (input.parts ?? {}) as Record<string, PartDef>, unknown, errors);
       const kinds = (['recipe', 'node', 'terrain', 'parts', 'use', 'person', 'spirit'] as const).filter((k) => p[k] !== undefined);
       if (kinds.length !== 1) errors.push(`${here}: needs exactly one of recipe, node, terrain, parts, use, person, spirit (has ${kinds.join(', ') || 'none'})`);

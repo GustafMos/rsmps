@@ -119,6 +119,34 @@ export class Surface {
     return dot(n, toward) < 0 ? mul(n, -1) : n;
   }
 
+  private solids: TriangleBvhBox[] | null = null;
+
+  /** Is the place inside one of the closed pieces a model is put together from (overlapping boxes)? Ivy stays off the faces in there. */
+  buried(p: V3): boolean {
+    this.solids ??= closedPieces(this.tris);
+    for (const s of this.solids) {
+      if (p[0] <= s.min[0] || p[0] >= s.max[0] || p[1] <= s.min[1] || p[1] >= s.max[1] || p[2] <= s.min[2] || p[2] >= s.max[2]) continue;
+      // odd number of crossings on the way out: inside
+      let at = p, crossings = 0;
+      const d: V3 = [0.5773, 0.5801, 0.5747];
+      for (let i = 0; i < 64; i++) {
+        const h = this.hit;
+        if (!rayOnSurface(s.bvh, at[0], at[1], at[2], d[0], d[1], d[2], Infinity, h)) break;
+        crossings++;
+        at = [h.x + d[0] * s.eps, h.y + d[1] * s.eps, h.z + d[2] * s.eps];
+      }
+      if (crossings & 1) return true;
+    }
+    return false;
+  }
+
+  /** Does the straight way from a to b go through the surface? */
+  crosses(a: V3, b: V3): boolean {
+    const v = sub(b, a);
+    const l = len(v);
+    return l > 1e-7 && !!this.ray(a, mul(v, 1 / l), l);
+  }
+
   /** First hit of a ray, with the face's direction turned back toward where the ray came from. */
   ray(o: V3, d: V3, max: number): { p: V3; n: V3; t: number; tri: number; u: number; v: number } | null {
     const h = this.hit;
@@ -135,6 +163,72 @@ export class Surface {
     const d = len(away);
     return { p: q, n: d > 1e-7 ? mul(away, 1 / d) : this.face(h.tri, [0, 1, 0]), d, tri: h.tri, u: h.u, v: h.v };
   }
+}
+
+interface TriangleBvhBox {
+  bvh: TriangleBvh;
+  min: V3;
+  max: V3;
+  eps: number;
+}
+
+/** The closed pieces of a surface made of several (none when it is one piece: nothing can be buried then). */
+function closedPieces(tris: SurfaceTris): TriangleBvhBox[] {
+  const P = tris.pos, n = tris.count;
+  const size = Math.max(1e-9, tris.max[0] - tris.min[0], tris.max[1] - tris.min[1], tris.max[2] - tris.min[2]);
+  const q = 1e5 / size;
+  const ids = new Map<string, number>();
+  const corner = new Int32Array(n * 3);
+  for (let i = 0; i < n * 3; i++) {
+    const k = `${Math.round(P[i * 3] * q)},${Math.round(P[i * 3 + 1] * q)},${Math.round(P[i * 3 + 2] * q)}`;
+    let id = ids.get(k);
+    if (id === undefined) ids.set(k, (id = ids.size));
+    corner[i] = id;
+  }
+  const up = Int32Array.from({ length: ids.size }, (_, i) => i);
+  const root = (i: number): number => {
+    while (up[i] !== i) i = up[i] = up[up[i]];
+    return i;
+  };
+  for (let t = 0; t < n; t++) {
+    up[root(corner[t * 3 + 1])] = root(corner[t * 3]);
+    up[root(corner[t * 3 + 2])] = root(corner[t * 3]);
+  }
+  const pieces = new Map<number, number[]>();
+  for (let t = 0; t < n; t++) {
+    const r = root(corner[t * 3]);
+    const l = pieces.get(r);
+    if (l) l.push(t);
+    else pieces.set(r, [t]);
+  }
+  if (pieces.size < 2) return [];
+  const out: TriangleBvhBox[] = [];
+  for (const list of pieces.values()) {
+    // closed: every edge has a face on both sides
+    const edges = new Map<string, number>();
+    for (const t of list)
+      for (let k = 0; k < 3; k++) {
+        const a = corner[t * 3 + k], b = corner[t * 3 + ((k + 1) % 3)];
+        if (a === b) continue;
+        const key = a < b ? `${a}_${b}` : `${b}_${a}`;
+        edges.set(key, (edges.get(key) ?? 0) + 1);
+      }
+    if (list.length < 4 || [...edges.values()].some((c) => c % 2 !== 0)) continue;
+    const pos = new Float32Array(list.length * 9);
+    const min: V3 = [Infinity, Infinity, Infinity], max: V3 = [-Infinity, -Infinity, -Infinity];
+    list.forEach((t, i) => {
+      for (let k = 0; k < 9; k++) {
+        const v = P[t * 9 + k];
+        pos[i * 9 + k] = v;
+        min[k % 3] = Math.min(min[k % 3], v);
+        max[k % 3] = Math.max(max[k % 3], v);
+      }
+    });
+    const idx = new Uint32Array(list.length * 3);
+    for (let i = 0; i < idx.length; i++) idx[i] = i;
+    out.push({ bvh: buildTriangleBvh(pos, idx), min, max, eps: size * 2e-6 });
+  }
+  return out;
 }
 
 /** Points already grown, to find where it is crowded. */
@@ -183,7 +277,7 @@ class Crowd {
 function roots(s: Surface, count: number, size: number, leaf: number, seed: number, mask?: PointMask): { p: V3; n: V3 }[] {
   const all = scatterPoints(s.tris, 6000, { seed: seed * 31 + 5, onlyOnTop: 0, minDist: 0, mask });
   // nothing may sit against something else (the underside of a wall on the ground)
-  const open = all.filter((c) => !s.ray(add(c.p, c.n, leaf * 0.05), c.n, leaf * 1.5));
+  const open = all.filter((c) => !s.ray(add(c.p, c.n, leaf * 0.05), c.n, leaf * 1.5) && !s.buried(add(c.p, c.n, leaf * 0.12)));
   if (!open.length) return [];
   const steep = open.filter((c) => Math.abs(c.n[1]) < 0.6);
   const from = steep.length >= 20 ? steep : open;
@@ -235,7 +329,8 @@ interface Tip {
 
 export const MAX_POINTS = 40_000;
 
-export function growPlant(s: Surface, o: GrowSettings, mask?: PointMask): Plant {
+/** `keepOff`: things the plant grows up to and no further (window glass). */
+export function growPlant(s: Surface, o: GrowSettings, mask?: PointMask, keepOff?: Surface): Plant {
   const leaf = o.leafSize;
   const step = leaf * 0.5;
   const h = leaf * 0.12;
@@ -414,17 +509,45 @@ export function growPlant(s: Surface, o: GrowSettings, mask?: PointMask): Plant 
     return true;
   };
 
+  /** Cuts the new part of a shoot short where it went into a solid or through a thing to keep off; false when it was cut. */
+  const stayedOut = (t: Tip, from: number): boolean => {
+    const points = shoots[t.shoot].points;
+    for (let i = from; i < points.length; i++) {
+      const here = stemAt(points[i], h);
+      if (!s.buried(here) && !keepOff?.crosses(stemAt(points[i - 1], h), here)) continue;
+      points.length = i;
+      return false;
+    }
+    return true;
+  };
+
+  /** A strand that leaves the underside of a ledge: out along it to just past its lip, then hanging free, where it can be seen. */
+  const dangle = (t: Tip, out: V3, at: number, here: StemPoint): void => {
+    const from = stemAt(here, h);
+    let k = 1;
+    while (k < 12 && s.ray(add(from, out, k * step * 0.5), [0, 1, 0], leaf * 4)) k++;
+    const lip = add(from, out, k * step * 0.5 + rnd() * leaf * 0.4);
+    if (k >= 12 || s.crosses(from, lip) || s.buried(lip) || keepOff?.crosses(from, lip)) return;
+    const d = unit(add(add(mul(out, 0.4), [0, -0.7 - rnd() * 0.3, 0]), [rnd() - 0.5, 0, rnd() - 0.5], 0.4));
+    start({ c: t.c, n: t.n, d, dist: here.dist }, leaf * (2.5 + rnd() * 6), 3, t.shoot, at, true, { ...here });
+    shoots[shoots.length - 1].points.push({ base: lip, m: t.n, n: t.n, d, dist: here.dist + len(sub(lip, from)), loose: true });
+  };
+
   // all shoots take one step in turn, so the plants grow together and keep out of each other's way
   const alive = (t: Tip): boolean => {
     if (t.grown >= t.length || total >= MAX_POINTS) return false;
-    if (!advance(t)) return false;
     const shoot = shoots[t.shoot];
+    const from = shoot.points.length;
+    const went = advance(t);
+    if (!stayedOut(t, from) || !went) return false;
     const at = shoot.points.length - 1;
     const here = shoot.points[at];
     if (mask && !t.loose) {
       t.outside = maskAt(t.c, t.n) < 0.5 ? t.outside + 1 : 0;
       if (t.outside > 2) return false;
     }
+    // from under a ledge (a sill, a roof edge) a strand now and then hangs free
+    if (!t.loose && t.wall && t.n[1] < -0.6 && rnd() < o.hang * 0.35) dangle(t, t.wall, at, here);
     if (!t.loose && --t.branchIn <= 0) {
       t.branchIn = gap();
       t.side = -t.side;
@@ -468,6 +591,8 @@ interface Bit {
   count: number;
   anchor: V3;
   born: number;
+  /** A leaf's size, squared. */
+  area?: number;
 }
 interface Ring extends Bit {
   /** The ring before it in the stem, for the growing tip. */
@@ -483,6 +608,8 @@ export interface BuiltPlant {
   /** Length of plant over which a leaf or the tip of a stem comes to its full size. */
   ease: number;
   maxDist: number;
+  /** For Growth 0, 0.05 .. 1: the length along the plant up to which it is grown, so that each step brings about as much new leaf. */
+  spread: number[];
   leafCount: number;
   /** Leaves left out to stay under the triangle limit. */
   leftOut: number;
@@ -497,6 +624,8 @@ interface Buf {
 const buf = (): Buf => ({ pos: [], nrm: [], col: [], idx: [] });
 const byte = (v: number): number => Math.max(0, Math.min(255, Math.round(v * 255)));
 
+/** Note on winding: the app's space is a mirror of the right-handed one, so a front face's corners give a cross product that points AWAY
+ * from its normal (lib/mesh-edit.ts). Wound the other way, the renderer takes every leaf for its own back and the sun never lights it. */
 function model(b: Buf): ParsedModel {
   const positions = new Float32Array(b.pos);
   const vertexCount = positions.length / 3;
@@ -546,7 +675,7 @@ function carried(plant: Plant): number[][] {
   return load;
 }
 
-export function buildPlant(plant: Plant, s: Surface, o: GrowSettings, look: LookSettings, maxTriangles: number, own: Thing | null): BuiltPlant {
+export function buildPlant(plant: Plant, s: Surface, o: GrowSettings, look: LookSettings, maxTriangles: number, own: Thing | null, keepOff?: Surface): BuiltPlant {
   const leaf = o.leafSize;
   const h = leaf * 0.12;
   const rnd = mulberry32(o.seed * 4027 + 3);
@@ -578,7 +707,7 @@ export function buildPlant(plant: Plant, s: Surface, o: GrowSettings, look: Look
       if (prevStart >= 0) {
         for (let j = 0; j < SIDES; j++) {
           const a = prevStart + j, b = prevStart + ((j + 1) % SIDES), c2 = start + j, d = start + ((j + 1) % SIDES);
-          stems.idx.push(a, b, c2, b, d, c2);
+          stems.idx.push(a, c2, b, b, c2, d);
         }
       }
       prevStart = start;
@@ -639,24 +768,24 @@ export function buildPlant(plant: Plant, s: Surface, o: GrowSettings, look: Look
     const along = (rnd() - 0.35) * leaf * 0.7;
     const stalkTo = (k: number): V3 => add(add(add(stem, across, k * sp.reach), p.d, along), n, lift);
     let at = stalkTo(side);
-    const blocked = (to: V3): boolean => {
-      const v = sub(to, stem);
-      const l = len(v);
-      return l > 1e-6 && !!s.ray(stem, mul(v, 1 / l), l);
-    };
+    const blocked = (to: V3): boolean => s.crosses(stem, to);
     if (blocked(at)) {
       side = -side;
       at = stalkTo(side);
       if (blocked(at)) at = add(stem, n, lift * 0.5);
     }
 
-    // out of the wall and a little up to the light; the tip hangs down
-    const N = unit(add(add(n, [0, 0.42, 0]), [rnd() - 0.5, rnd() - 0.5, rnd() - 0.5], 0.65), n);
+    // out of the wall and a little up to the light; the tip hangs down. Each leaf leans its own way: seen edge-on (round a corner)
+    // leaves that all lie alike line up like the teeth of a comb
+    let N = unit(add(add(n, [0, 0.15 + rnd() * 0.55, 0]), [rnd() - 0.5, rnd() - 0.5, rnd() - 0.5], 1.15), n);
+    if (dot(N, n) < 0.25) N = unit(add(N, n, 0.25 - dot(N, n) + 0.2), n);
     let T = flat([0, -1, 0], N);
     if (len(T) < 0.35) T = add(T, flat(add(mul(across, side), p.d, rnd() - 0.5), N), 1);
     T = unit(T, across);
     let X = cross(T, N);
-    const spin = (rnd() - 0.5) * 1.7 + side * 0.3 * Math.sign(dot(across, X) || 1);
+    const spin = (rnd() - 0.5) * 2.5 + side * 0.3 * Math.sign(dot(across, X) || 1);
+    // how much it is folded and curled
+    const curl = 0.6 + rnd() * 1.1;
     T = unit(add(mul(T, Math.cos(spin)), X, Math.sin(spin)));
     X = cross(T, N);
     const size = leaf * sp.scale * 1.08;
@@ -679,6 +808,7 @@ export function buildPlant(plant: Plant, s: Surface, o: GrowSettings, look: Look
     const wide = size * fit;
 
     const start = out.pos.length / 3;
+    const firstIndex = out.idx.length;
     const faces: V3[] = p.loose ? [] : (p.faces ?? [n]);
     // keeps what would reach into the surface just out of it
     const put = (x: number, y: number, z: number): void => {
@@ -708,7 +838,7 @@ export function buildPlant(plant: Plant, s: Surface, o: GrowSettings, look: Look
       }
       for (let k = 0; k < 3; k++) {
         const a0 = start + k, b0 = start + ((k + 1) % 3), a1 = a0 + 3, b1 = b0 + 3;
-        out.idx.push(a0, b0, a1, b0, b1, a1);
+        out.idx.push(a0, a1, b0, b0, a1, b1);
       }
     }
 
@@ -736,24 +866,53 @@ export function buildPlant(plant: Plant, s: Surface, o: GrowSettings, look: Look
       for (const i of own.indices) out.idx.push(first + i);
     } else {
       for (let i = 0; i < shape.tone.length; i++) {
-        const q = turned(shape.positions[i * 3] * wide, shape.positions[i * 3 + 1] * wide, shape.positions[i * 3 + 2] * wide);
+        const q = turned(shape.positions[i * 3] * wide, shape.positions[i * 3 + 1] * wide, shape.positions[i * 3 + 2] * wide * curl);
         put(at[0] + q[0], at[1] + q[1], at[2] + q[2]);
-        const nq = turned(shape.normals[i * 3], shape.normals[i * 3 + 1], shape.normals[i * 3 + 2]);
+        const nq = unit(turned(shape.normals[i * 3] * curl, shape.normals[i * 3 + 1] * curl, shape.normals[i * 3 + 2]), N);
         out.nrm.push(nq[0], nq[1], nq[2]);
         const t = shape.tone[i], r = shape.rib[i];
+        // veins are a pale yellow green of their own, much the same on dark and light leaves
         out.col.push(
-          byte(base[0] * t * (1 - r) + Math.min(1, base[0] * 2.1) * r),
-          byte(base[1] * t * (1 - r) + Math.min(1, base[1] * 1.55) * r),
-          byte(base[2] * t * (1 - r) + base[2] * 1.2 * r),
+          byte(base[0] * t * (1 - r) + (base[0] * 1.6 + 0.2) * r),
+          byte(base[1] * t * (1 - r) + (base[1] * 1.25 + 0.2) * r),
+          byte(base[2] * t * (1 - r) + (base[2] * 1.3 + 0.08) * r),
           255,
         );
       }
-      for (const i of shape.indices) out.idx.push(first + i);
+      for (let i = 0; i < shape.indices.length; i += 3) out.idx.push(first + shape.indices[i], first + shape.indices[i + 2], first + shape.indices[i + 1]);
     }
-    bits.push({ start, count: out.pos.length / 3 - start, anchor: stem, born: sp.born });
+    // a leaf that would be in a solid, or reach through a thing to keep off, is left away
+    let gone = s.buried(at);
+    for (let i = first; !gone && keepOff && i < out.pos.length / 3; i++) gone = keepOff.crosses(stem, [out.pos[i * 3], out.pos[i * 3 + 1], out.pos[i * 3 + 2]]);
+    if (gone) {
+      out.pos.length = out.nrm.length = start * 3;
+      out.col.length = start * 4;
+      out.idx.length = firstIndex;
+      continue;
+    }
+    bits.push({ start, count: out.pos.length / 3 - start, anchor: stem, born: sp.born, area: wide * wide });
   }
 
-  return { stems: model(stems), leaves: model(out), rings, bits, ease: leaf * 3, maxDist: plant.maxDist + leaf, leafCount: bits.length, leftOut: spots.length - keep.length };
+  return { stems: model(stems), leaves: model(out), rings, bits, spread: spreadOf(bits, plant.maxDist + leaf), ease: leaf * 3, maxDist: plant.maxDist + leaf, leafCount: bits.length, leftOut: spots.length - keep.length };
+}
+
+const SPREAD = 20;
+
+/** Most of a plant lies near its roots, so Growth by plain length would be all but done at 0.75: go by leaf area instead. */
+function spreadOf(bits: Bit[], maxDist: number): number[] {
+  const byAge = [...bits].sort((a, b) => a.born - b.born);
+  const total = byAge.reduce((sum, b) => sum + (b.area ?? 0), 0);
+  const out = [0];
+  let sum = 0, i = 0;
+  for (let k = 1; k < SPREAD; k++) {
+    const want = (total * k) / SPREAD;
+    while (i < byAge.length && sum < want) sum += byAge[i++].area ?? 0;
+    // a little of the plain length as well, so the last long runners do not all shoot out at the end
+    const along = total > 0 && i > 0 ? byAge[i - 1].born : (maxDist * k) / SPREAD;
+    out.push(Math.max(out[k - 1], along * 0.85 + ((maxDist * k) / SPREAD) * 0.15));
+  }
+  out.push(maxDist);
+  return out;
 }
 
 /** Pulls the vertices of one thing toward `to` (0 = all there, 1 = as built, about its own anchor). */
@@ -772,7 +931,9 @@ function shrink(out: Float32Array, src: Float32Array, b: Bit, to: V3, k: number)
 export function cutPlant(built: BuiltPlant, growth: number): { stems: ParsedModel; leaves: ParsedModel } {
   if (growth >= 1) return { stems: built.stems, leaves: built.leaves };
   const { ease } = built;
-  const upTo = clamp01(growth) * (built.maxDist + ease);
+  const at = clamp01(growth) * SPREAD;
+  const k = Math.min(SPREAD - 1, Math.floor(at));
+  const upTo = built.spread[k] + (built.spread[k + 1] - built.spread[k]) * (at - k) + clamp01(growth) * ease;
   const sp = built.stems.positions.slice();
   for (const r of built.rings) {
     const left = upTo - r.born;

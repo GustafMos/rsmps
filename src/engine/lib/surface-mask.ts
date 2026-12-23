@@ -51,6 +51,7 @@ export const upOf = (t: SurfaceMaskTerm, m: readonly number[], size: V3): V3 => 
 /**
  * The two vec4 of a term: (threshold, border half width, breakup, 1 / breakup size; negative = the breakup moves the border of a band
  * up and down), (up x y z times how much of it is squeezed, seed; negative = inverted). `up` is a unit vector in the part's frame.
+ * A threshold below 0 says that the term is RUNS (`isRuns`): then it is minus the strength, and `maskValue` gives the amount itself.
  */
 export function termNumbers(t: SurfaceMaskTerm, up: V3): number[] {
   const b = clamp01(t.breakup), s = 0.02 + 0.4 * clamp01(t.softness);
@@ -63,7 +64,32 @@ export function termNumbers(t: SurfaceMaskTerm, up: V3): number[] {
   // (a band is always drawn out somewhat, so that its border goes up and down rather than breaking into islands)
   const k = Math.max(band ? 0.65 : 0, 1 - 1 / (1 + 11 * clamp01(t.streaks)));
   const seed = 1 + (Math.abs(Math.round(t.seed)) % 997);
-  return [at, s, b, (band ? -1 : 1) / Math.max(1e-4, t.breakupSize), up[0] * k, up[1] * k, up[2] * k, t.invert ? -seed : seed];
+  return [isRuns(t) ? -(0.001 + strength) : at, s, b, (band ? -1 : 1) / Math.max(1e-4, t.breakupSize), up[0] * k, up[1] * k, up[2] * k, t.invert ? -seed : seed];
+}
+
+/** Below a ledge with Streaks at half or more: separate thin runs of water dirt that fade out downward, not one band with a border. */
+export const isRuns = (t: SurfaceMaskTerm): boolean => t.where === 'under' && t.streaks >= 0.5;
+
+/** The runs below a ledge: their amount (0..1) at a place. `reach` is 1 right under the ledge and falls off going down. */
+function runs(reach: number, n: readonly number[], p: V3, push: number): number {
+  const l = Math.hypot(n[4], n[5], n[6]) || 1;
+  const u: V3 = [n[4] / l, n[5] / l, n[6] / l];
+  const d = p[0] * u[0] + p[1] * u[1] + p[2] * u[2];
+  const f = Math.abs(n[3]), seed = Math.abs(n[7]) * 17.13, strength = Math.min(1, -n[0]), soft = n[1] * 0.4;
+  // across the wall only: one value all the way down, so what is picked out is a line. It wanders a very little
+  const x = (p[0] - u[0] * d) * f, y = (p[1] - u[1] * d) * f, z = (p[2] - u[2] * d) * f, w = d * f * 0.05;
+  const line = Math.max(
+    smooth(0.56 - soft, 0.74 + soft, noise3(x * 2.1 + seed + w, y * 2.1, z * 2.1 - w)),
+    0.7 * smooth(0.62 - soft, 0.8 + soft, noise3(x * 5.3 - w + seed, y * 5.3 + 7.5, z * 5.3 + w)),
+  );
+  // each run has its own length, and breaks now and then
+  const length = 0.25 + smooth(0.25, 0.75, noise3(x * 1.7 + 31.7 + seed, y * 1.7, z * 1.7)) * (0.55 + 0.4 * n[2]);
+  const depth = 1 - clamp01(reach / 0.75);
+  const fade = clamp01(1 - depth / length);
+  const gap = 0.25 + 0.75 * smooth(0.3, 0.55, noise3(x * 2 + u[0] * d * f * 0.8 + 53.1, y * 2 + u[1] * d * f * 0.8, z * 2 + u[2] * d * f * 0.8 + seed));
+  // a soft film right under the ledge, where the runs start
+  const top = smooth(0.7, 1, reach) * (0.25 + 0.5 * noise3(x * 0.9 + 11.5, y * 0.9 + seed, z * 0.9));
+  return clamp01((line * fade * gap + top * 0.6) * strength * 1.5 * (1 + push));
 }
 
 /** The curve of the edges' and inner corners' reach (see `raw` in lib/surface-reach.ts). */
@@ -81,6 +107,7 @@ export const bendCurve = (raw: number): number => {
 export function maskValue(raw: number, n: readonly number[], p: V3, push = 0): number {
   const reach = n[1] < 0 ? bendCurve(raw) : raw;
   if (!(reach > 0)) return 0;
+  if (n[0] < 0) return runs(reach, n, p, push);
   const l2 = n[4] * n[4] + n[5] * n[5] + n[6] * n[6];
   // k * up, with k in 0..1: p - up * (p . up) * k
   const d = l2 > 0 ? (p[0] * n[4] + p[1] * n[5] + p[2] * n[6]) / Math.sqrt(l2) : 0;
@@ -93,7 +120,10 @@ export function maskValue(raw: number, n: readonly number[], p: V3, push = 0): n
   const chip = smooth(0.72, 0.76, at) - smooth(0.72, 0.76, 1 - at);
   const b = n[2];
   if (n[3] < 0) return reach + b * (mid + 0.6 * long + 0.25 * chip) * clamp01(reach * 3) * clamp01(1 - reach) + reach * push;
-  return reach * ((1 + b * (0.7 * mid + 0.25 * chip)) * (1 + 0.85 * b * long) + push);
+  // breaks, and a fine waver: without them a border next to a long straight edge can run ruler straight along it
+  const cut = 1 - 0.65 * b * smooth(0.55, 0.68, noise3(x * 1.7 + 5.2, y * 1.7 + 13.1, z * 1.7 + 2.9));
+  const waver = 1 + 0.45 * b * (noise3(x * 3.1 + 41.3, y * 3.1 + 3.7, z * 3.1) - 0.5);
+  return reach * ((1 + b * (0.7 * mid + 0.25 * chip)) * (1 + 0.85 * b * long) * cut * waver + push);
 }
 
 /**
@@ -101,7 +131,7 @@ export function maskValue(raw: number, n: readonly number[], p: V3, push = 0): n
  * height map under it adds to the reach (0 = none).
  */
 export function maskAmount(reach: number, n: readonly number[], p: V3, push = 0): number {
-  const v = reach > 0 ? smooth(n[0] - Math.abs(n[1]), n[0] + Math.abs(n[1]), maskValue(reach, n, p, push)) : 0;
+  const v = !(reach > 0) ? 0 : n[0] < 0 ? maskValue(reach, n, p, push) : smooth(n[0] - Math.abs(n[1]), n[0] + Math.abs(n[1]), maskValue(reach, n, p, push));
   return n[7] < 0 ? 1 - v : v;
 }
 
@@ -120,6 +150,28 @@ fn smNoise(p: vec3f) -> f32 {
     mix(mix(smHash(i), smHash(i + vec3i(1, 0, 0)), w.x), mix(smHash(i + vec3i(0, 1, 0)), smHash(i + vec3i(1, 1, 0)), w.x), w.y),
     mix(mix(smHash(i + vec3i(0, 0, 1)), smHash(i + vec3i(1, 0, 1)), w.x), mix(smHash(i + vec3i(0, 1, 1)), smHash(i + vec3i(1, 1, 1)), w.x), w.y), w.z);
 }
+/** As runs in lib/surface-mask.ts. */
+fn smRuns(reach: f32, a: vec4f, b: vec4f, p: vec3f, push: f32) -> f32 {
+  var l = length(b.xyz);
+  if (l <= 0.0) { l = 1.0; }
+  let u = b.xyz / l;
+  let d = dot(p, u);
+  let f = abs(a.w);
+  let seed = abs(b.w) * 17.13;
+  let strength = min(1.0, -a.x);
+  let soft = a.y * 0.4;
+  let h = (p - u * d) * f;
+  let w = d * f * 0.05;
+  let line = max(
+    smoothstep(0.56 - soft, 0.74 + soft, smNoise(h * 2.1 + vec3f(seed + w, 0.0, -w))),
+    0.7 * smoothstep(0.62 - soft, 0.8 + soft, smNoise(h * 5.3 + vec3f(seed - w, 7.5, w))));
+  let len = 0.25 + smoothstep(0.25, 0.75, smNoise(h * 1.7 + vec3f(31.7 + seed, 0.0, 0.0))) * (0.55 + 0.4 * a.z);
+  let depth = 1.0 - clamp(reach / 0.75, 0.0, 1.0);
+  let fade = clamp(1.0 - depth / len, 0.0, 1.0);
+  let gap = 0.25 + 0.75 * smoothstep(0.3, 0.55, smNoise(h * 2.0 + u * (d * f * 0.8) + vec3f(53.1, 0.0, seed)));
+  let top = smoothstep(0.7, 1.0, reach) * (0.25 + 0.5 * smNoise(h * 0.9 + vec3f(11.5, seed, 0.0)));
+  return clamp((line * fade * gap + top * 0.6) * strength * 1.5 * (1.0 + push), 0.0, 1.0);
+}
 /** As maskValue in lib/surface-mask.ts: a, b = the term's two vec4. chips 0 leaves the sharp chips out (for a smooth height). */
 fn maskValue(raw: f32, a: vec4f, b: vec4f, p: vec3f, push: f32, chips: f32) -> f32 {
   var reach = raw;
@@ -128,6 +180,7 @@ fn maskValue(raw: f32, a: vec4f, b: vec4f, p: vec3f, push: f32, chips: f32) -> f
     reach = smoothstep(0.12, 0.75, near * sqrt(near));
   }
   if (!(reach > 0.0)) { return 0.0; }
+  if (a.x < 0.0) { return smRuns(reach, a, b, p, push); }
   let l2 = dot(b.xyz, b.xyz);
   var d = 0.0;
   if (l2 > 0.0) { d = dot(p, b.xyz) / sqrt(l2); }
@@ -139,12 +192,17 @@ fn maskValue(raw: f32, a: vec4f, b: vec4f, p: vec3f, push: f32, chips: f32) -> f
   let at = smNoise(q * 4.3 + vec3f(0.0, 19.3, 0.0));
   let chip = chips * (smoothstep(0.72, 0.76, at) - smoothstep(0.72, 0.76, 1.0 - at));
   if (a.w < 0.0) { return reach + a.z * (mid + 0.6 * long + 0.25 * chip) * clamp(reach * 3.0, 0.0, 1.0) * clamp(1.0 - reach, 0.0, 1.0) + reach * push; }
-  return reach * ((1.0 + a.z * (0.7 * mid + 0.25 * chip)) * (1.0 + 0.85 * a.z * long) + push);
+  let cut = 1.0 - 0.65 * a.z * smoothstep(0.55, 0.68, smNoise(q * 1.7 + vec3f(5.2, 13.1, 2.9)));
+  let waver = 1.0 + 0.45 * a.z * (smNoise(q * 3.1 + vec3f(41.3, 3.7, 0.0)) - 0.5);
+  return reach * ((1.0 + a.z * (0.7 * mid + 0.25 * chip)) * (1.0 + 0.85 * a.z * long) * cut * waver + push);
 }
 /** As maskAmount in lib/surface-mask.ts. */
 fn maskAmount(reach: f32, a: vec4f, b: vec4f, p: vec3f, push: f32) -> f32 {
   var v = 0.0;
-  if (reach > 0.0) { v = smoothstep(a.x - abs(a.y), a.x + abs(a.y), maskValue(reach, a, b, p, push, 1.0)); }
+  if (reach > 0.0) {
+    let value = maskValue(reach, a, b, p, push, 1.0);
+    if (a.x < 0.0) { v = value; } else { v = smoothstep(a.x - abs(a.y), a.x + abs(a.y), value); }
+  }
   return select(v, 1.0 - v, b.w < 0.0);
 }
 `;

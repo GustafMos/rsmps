@@ -20,7 +20,7 @@ const MASKS: Record<WearKind, Record<string, unknown>> = {
   corners: { where: 'corners', width: 0.12, strength: 0.65, breakup: 0.5 },
   // moss grows where the sky is, whichever way the thing was turned
   moss: { where: 'top', up: 'world', strength: 0.6, breakup: 0.75, breakupSize: 0.15 },
-  grime: { where: 'under', width: 0.12, strength: 0.6, breakup: 0.6, streaks: 0.7 },
+  grime: { where: 'under', width: 0.14, strength: 0.6, breakup: 0.6, streaks: 0.7 },
 };
 
 /** How high each one lies (Mix Material's Edge height, scene units): paint chipped down, moss thick, dirt a skin. */

@@ -64,6 +64,17 @@ function pictureData(gpu: NodeGpu, image: ImageValue): Promise<PictureData> {
   return p;
 }
 
+/** A part's matrix seen from inside `f` (a turn, one scale and a move, as frameFor gives). */
+function intoFrame(f: readonly number[], m: readonly number[]): number[] {
+  const k = 1 / (f[0] * f[0] + f[1] * f[1] + f[2] * f[2] || 1);
+  const out = IDENTITY.slice();
+  for (let c = 0; c < 4; c++) {
+    const v = c === 3 ? [m[12] - f[12], m[13] - f[13], m[14] - f[14]] : [m[c * 4], m[c * 4 + 1], m[c * 4 + 2]];
+    for (let row = 0; row < 3; row++) out[c * 4 + row] = (f[row * 4] * v[0] + f[row * 4 + 1] * v[1] + f[row * 4 + 2] * v[2]) * k;
+  }
+  return out;
+}
+
 /** A physical material that takes its colour from the mesh. `light` lets a little light through, as a thin leaf does. */
 const material = (roughness: number, specular: number, light: number): MaterialValue => ({
   kind: 'material',
@@ -82,7 +93,8 @@ const material = (roughness: number, specular: number, light: number): MaterialV
   skyBottom: [0.25, 0.22, 0.2],
   maps: { colorMap: null, normalMap: null, roughnessMap: null, emissionMap: null, matcap: null, environment: null, background: null },
 });
-const LEAF_MATERIAL = material(0.48, 0.18, 0.12);
+// a little waxy: smooth enough to catch the light in places
+const LEAF_MATERIAL = material(0.36, 0.25, 0.12);
 const STEM_MATERIAL = material(0.85, 0.25, 0);
 
 const SIM = { lightAzimuth: -35, lightElevation: 45, ambient: 0.4, specular: 0.2, gloss: 24, cel: false, celSteps: 3, cameraType: 'perspective', fov: 30, x: 0.5, y: 0.5, scale: 0.8, viewAzimuth: 28, viewElevation: 14 };
@@ -92,7 +104,7 @@ export default defineNode({
   title: 'Climbing Plant',
   category: 'generate',
   description:
-    'Ivy that creeps over a 3D model: stems start low, climb, turn round corners and over ledges, branch and carry leaves on both sides. Where takes a Wear Mask or a painted mask and keeps the plant to the white. Animate Growth to watch it spread. Its 3D Model output is only the plant: wire it into the same 3D Scene as the thing it climbs on.',
+    'Ivy that creeps over a 3D model: stems start low, climb, turn round corners and over ledges, branch and carry leaves on both sides. Where takes a Wear Mask or a painted mask and keeps the plant to the white. Wire window glass into Keep off so no leaf reaches through it. Animate Growth to watch it spread. Its 3D Model output is only the plant: wire it into the same 3D Scene as the thing it climbs on.',
   keywords: ['ivy', 'vine', 'creeper', 'climber', 'climbing plant', 'overgrown', 'wall plant', 'foliage', 'leaves', 'grow', 'nature', 'ruin'],
   guide: {
     does: 'Grows ivy over a 3D model. It shows on an example block until you wire your own in.',
@@ -108,6 +120,7 @@ export default defineNode({
     surface: { type: 'model', label: 'Climbs on' },
     where: { type: 'surface', label: 'Where' },
     leaf: { type: 'model', label: 'Own leaf', advanced: true },
+    keepOff: { type: 'model', label: 'Keep off', advanced: true, hint: 'Window glass or anything the ivy must not reach through.' },
     camera: { type: 'camera', label: 'Camera' },
   },
   outputs: { model: { type: 'model', label: '3D Model' }, image: { type: 'image', label: 'Image' } },
@@ -160,6 +173,9 @@ export default defineNode({
     if (leafModel && !things.has(leafModel)) things.set(leafModel, thingFromModel(leafModel));
     const own = leafModel ? (things.get(leafModel) ?? null) : null;
     const mask = ctx.in.where as SurfaceMaskValue | null;
+    // Keep off, brought into the plant's own space
+    const off = (ctx.in.keepOff as ModelValue | null)?.parts.filter((q) => q.mesh.triangleCount > 0) ?? [];
+    const offLocal = off.map((q): ModelPart => ({ ...q, matrix: intoFrame(frame, q.matrix) }));
     const read: (PictureData | undefined)[] = [];
     for (const t of mask?.terms ?? []) read.push(t.picture ? await pictureData(ctx.gpu, t.picture) : undefined);
 
@@ -171,12 +187,13 @@ export default defineNode({
       const where = mask?.terms.length
         ? JSON.stringify([mask.terms.map(({ picture: _picture, ...t }) => t), read.map((x) => (x ? meshId(x) : 0)), surface.map((q) => q.matrix.map((v) => Math.round(v * 1e4)))])
         : '';
-      const key = `${on.key}|${JSON.stringify([settings, look, p.maxTriangles])}|${own ? meshId(own) : 0}|${where}`;
+      const key = `${on.key}|${JSON.stringify([settings, look, p.maxTriangles])}|${own ? meshId(own) : 0}|${where}|${partsKey(offLocal).key}`;
       const entry = cache.get(on.mesh, key, () => {
         const s = surfaces.get(on.mesh!, on.key, () => new Surface(surfaceTriangles(local)));
         const whiteness = mask?.terms.length ? maskOnSurface(local, surface, mask, read) : undefined;
-        const plant = growPlant(s, settings, whiteness);
-        return { built: buildPlant(plant, s, settings, look, p.maxTriangles, own), growth: -1, meshes: null };
+        const keepOff = offLocal.length ? new Surface(surfaceTriangles(offLocal)) : undefined;
+        const plant = growPlant(s, settings, whiteness, keepOff);
+        return { built: buildPlant(plant, s, settings, look, p.maxTriangles, own, keepOff), growth: -1, meshes: null };
       });
       const { built } = entry;
       if (!entry.meshes || entry.growth !== growth) {

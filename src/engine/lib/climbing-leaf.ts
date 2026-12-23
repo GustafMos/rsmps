@@ -26,7 +26,9 @@ const OUTLINE: [number, number][] = [
 ];
 /** The rib, from the stalk to the tip. */
 const RIB: number[] = [0.07, 0.33, 0.6, 1.0];
-const FOLD = 0.3, CURL = 0.34, ARCH = 0.16;
+const FOLD = 0.3, CURL = 0.48, ARCH = 0.3;
+/** Half width of a vein where it starts, and how far it lies over the leaf. */
+const VEIN = 0.012, OVER = 0.007;
 
 const height = (x: number, y: number): number => FOLD * Math.abs(x) - CURL * x * x - ARCH * (y - 0.35) * (y - 0.35);
 const slopeX = (x: number): number => FOLD * Math.sign(x) - 2 * CURL * x;
@@ -45,12 +47,31 @@ export function ivyLeaf(): LeafShape {
     rib.push(r);
     return pos.length / 3 - 1;
   };
-  const mid = RIB.map((y, k) => vertex(0, y, k === 3 ? 0.95 : 1.2, k === 3 ? 0.15 : 0.75 - k * 0.12));
+  const mid = RIB.map((y, k) => vertex(0, y, k === 3 ? 0.95 : 1.08, k === 3 ? 0.1 : 0.2));
+  /** A thin pale strip along an edge of the leaf's triangles, from a vertex to another, ending narrower. */
+  const vein = (from: number, to: number, w0: number, w1: number): void => {
+    const at = (v: number): number[] => [pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2], nrm[v * 3], nrm[v * 3 + 1], nrm[v * 3 + 2]];
+    const a = at(from), b = at(to);
+    const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy);
+    const first = pos.length / 3;
+    for (const [p, w, r] of [[a, w0, 0.6], [b, w1, 0.35]] as [number[], number, number][]) {
+      for (const k of [1, -1]) {
+        pos.push(p[0] - (dy / l) * w * k + p[3] * OVER, p[1] + (dx / l) * w * k + p[4] * OVER, p[2] + p[5] * OVER);
+        nrm.push(p[3], p[4], p[5]);
+        tone.push(1);
+        rib.push(r);
+      }
+    }
+    idx.push(first, first + 1, first + 2, first + 1, first + 3, first + 2);
+  };
+  for (let k = 0; k < 3; k++) vein(mid[k], mid[k + 1], VEIN * (1 - k * 0.28), VEIN * (0.72 - k * 0.28));
   for (const side of [1, -1]) {
-    // the lobe tips carry a little of the rib colour: the veins run out to them
-    const [b, s1, l, s2, sh] = OUTLINE.map(([x, y], k) => vertex(side * x, y, k === 1 || k === 3 ? 0.9 : 0.98, k === 2 ? 0.25 : 0));
+    const [b, s1, l, s2, sh] = OUTLINE.map(([x, y], k) => vertex(side * x, y, k === 1 || k === 3 ? 0.9 : 0.98, 0));
+    // the veins out to the lower and side lobes, along edges of the triangles
+    vein(mid[0], b, VEIN * 0.7, 0.002);
+    vein(mid[0], l, VEIN * 0.7, 0.002);
     const tris = [
-      [mid[0], b, s1], [mid[0], s1, mid[1]], [mid[1], s1, l], [mid[1], l, s2], [mid[1], s2, mid[2]], [mid[2], s2, sh], [mid[2], sh, mid[3]],
+      [mid[0], b, s1], [mid[0], s1, l], [mid[0], l, mid[1]], [mid[1], l, s2], [mid[1], s2, mid[2]], [mid[2], s2, sh], [mid[2], sh, mid[3]],
     ];
     for (const [a, c, d] of tris) {
       if (side > 0) idx.push(a, c, d);

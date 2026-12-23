@@ -11,6 +11,7 @@ const TERMS: [string, Partial<SurfaceMaskTerm>, V3, number][] = [
   ['streaks', { streaks: 1, strength: 0.7, seed: 5 }, [0, 1, 0], 0],
   ['streaks along a tilted up, inverted', { streaks: 0.5, invert: true, seed: 997, softness: 1 }, [0.6, 0.8, 0], 0],
   ['pushed by a height map', { strength: 0.5, breakup: 0.3 }, [0, 0, 1], 0.3],
+  ['runs below a ledge', { where: 'under', streaks: 0.8, strength: 0.8, breakupSize: 0.07, seed: 3 }, [0, 1, 0], 0],
 ];
 
 it('gives the same amount on the CPU and on the GPU', async () => {

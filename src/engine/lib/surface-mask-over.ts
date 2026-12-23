@@ -123,6 +123,8 @@ fn overEdge(i: VOut, pl: vec3f, dpl1: vec3f, dpl2: vec3f, push: f32) -> vec2f {
   for (var k = 0; k < i32(ov.info.x); k++) {
     let s = i32(ov.slot[k]);
     let a = ov.n[2 * k]; let b = ov.n[2 * k + 1];
+    // runs are a faint film: no edge of their own to light
+    if (a.x < 0.0) { near = 0.0; continue; }
     let r = i.reach[s];
     // how the reach goes along the two directions (a number per vertex: straight inside each triangle)
     let g = (dr1[s] * q1 + dr2[s] * q2) / det;

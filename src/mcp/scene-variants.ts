@@ -21,7 +21,7 @@ export const lookProblem = (x: unknown): string | null => {
 type Parts = Record<string, PartDef>;
 
 /** Keys that say where and how often; the rest of a part says what it is. */
-const PLACING = ['at', 'turn', 'size', 'copies', 'on', 'path', 'springs', 'roll', 'rollAxis', 'spin', 'floats', 'center', 'hide'] as const;
+const PLACING = ['at', 'ivy', 'turn', 'size', 'copies', 'on', 'path', 'springs', 'roll', 'rollAxis', 'spin', 'floats', 'center', 'hide'] as const;
 
 /** `def` with the looks of the parts named in `looks` replaced, looked for in its groups and in what it uses. */
 function dressed(name: string, def: PartDef, looks: Record<string, unknown>, siblings: Parts, top: Parts, found: Set<string>, seen: Set<PartDef>): { def: PartDef; changed: boolean } {
@@ -106,7 +106,7 @@ export function lookVariants(parts: Parts, errors: string[]): Parts {
       for (const [k] of looks) if (!found.has(k)) errors.push(`${where}: no part is called ${k} in what is copied`);
       const colors = Object.fromEntries(Object.entries(vary!.colors!).filter(([, l]) => !isLookList(l)));
       const placed = { ...def } as Record<string, unknown>;
-      for (const k of ['recipe', 'look', 'shading', 'edges', 'parts', 'use', 'terrain', 'node', 'params', 'wet'] as const) delete placed[k];
+      for (const k of ['recipe', 'look', 'wear', 'shading', 'edges', 'parts', 'use', 'terrain', 'node', 'params', 'wet'] as const) delete placed[k];
       out[name] = { ...(placed as PartDef), use: variants, copies: { ...def.copies!, vary: { ...vary!, colors: Object.keys(colors).length ? (colors as VaryDef["colors"]) : undefined } } };
     }
     return out;
