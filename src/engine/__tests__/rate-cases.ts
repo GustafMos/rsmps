@@ -74,7 +74,8 @@ async function render(t: Harness, def: AnyNodeDef, rate: number, seconds: number
     else values.push(v);
   }
   const text = JSON.stringify(values, (k, x) => {
-    if (k === 'id' || k === 'key' || k === 'liveKey') return undefined;
+    // (ids are new in every graph; a model part's `from` is the id of the node that made it)
+    if (k === 'id' || k === 'key' || k === 'liveKey' || k === 'from') return undefined;
     if (ArrayBuffer.isView(x)) return Array.from(x as unknown as ArrayLike<number>).slice(0, 200).map((n) => Math.round(n * 1e4) / 1e4);
     return typeof x === 'number' ? Math.round(x * 1e4) / 1e4 : typeof x === 'bigint' ? 0 : x;
   });
