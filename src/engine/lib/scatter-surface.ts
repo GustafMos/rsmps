@@ -1,5 +1,7 @@
 import { computeBounds, DEFAULT_MATERIAL, type ParsedModel } from './gen-model';
-import type { ModelPart, ModelValue, PaletteValue } from '../types';
+import type { ModelPart, ModelValue, PaletteValue, SurfaceMaskTerm, SurfaceMaskValue } from '../types';
+import { maskAmount, termNumbers, upOf, type V3 as MaskV3 } from './surface-mask';
+import { surfaceReach, type PictureData } from './surface-reach';
 import { smoothstep } from './num';
 import { mulberry32 } from './prng';
 import { getCore, scratch, view } from '../../wasm/core';
@@ -179,6 +181,49 @@ export function surfaceTriangles(parts: readonly ModelPart[]): SurfaceTris {
   return { pos, nrm, cum, total, count: n, min, max };
 }
 
+/** The chance (0..1) that a copy may sit at a point of `surfaceTriangles`: triangle number and the weights of its 2nd, 3rd and 1st corner. */
+export type PointMask = (tri: number, u: number, v: number, w: number) => number;
+
+/**
+ * A surface mask read at any point of the flattened surface. `parts` are the parts given to `surfaceTriangles`, in the same order;
+ * `placed` are the same parts where they stand in the scene, which is what decides their size in scene units and which way is up.
+ * `pictures` holds, per term, the read back picture of a painted one.
+ */
+export function maskOnSurface(parts: readonly ModelPart[], placed: readonly ModelPart[], mask: SurfaceMaskValue, pictures: readonly (PictureData | undefined)[]): PointMask {
+  let start = 0;
+  const ranges = parts.map((part, i) => {
+    const mesh = part.mesh;
+    const m = placed[i].matrix.length === 16 ? placed[i].matrix : [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+    const size: MaskV3 = [Math.hypot(m[0], m[1], m[2]) || 1e-6, Math.hypot(m[4], m[5], m[6]) || 1e-6, Math.hypot(m[8], m[9], m[10]) || 1e-6];
+    const terms = mesh.triangleCount
+      ? mask.terms.map((t, k) => {
+          const up = upOf(t, m, size);
+          return { reach: surfaceReach(mesh, size, t, up, pictures[k]), numbers: termNumbers(t, up) };
+        })
+      : [];
+    const range = { mesh, size, terms, start, end: start + mesh.triangleCount };
+    start = range.end;
+    return range;
+  });
+  return (tri, u, v, w) => {
+    const r = ranges.find((x) => tri < x.end)!;
+    const { positions: P, normals: N, uvs: T, indices: I } = r.mesh;
+    const k = (tri - r.start) * 3;
+    const a = I[k], b = I[k + 1], c = I[k + 2];
+    const mix = (data: Float32Array, step: number, axis: number) => data[a * step + axis] * w + data[b * step + axis] * u + data[c * step + axis] * v;
+    const x = mix(P, 3, 0), y = mix(P, 3, 1), z = mix(P, 3, 2);
+    const n = norm3(mix(N, 3, 0), mix(N, 3, 1), mix(N, 3, 2));
+    const s = r.mesh.hasUVs ? mix(T, 2, 0) : 0, t = r.mesh.hasUVs ? mix(T, 2, 1) : 0;
+    const at: MaskV3 = [x * r.size[0], y * r.size[1], z * r.size[2]];
+    let amount = 1;
+    for (const term of r.terms) {
+      amount *= maskAmount(term.reach.at(x, y, z, n[0], n[1], n[2], s, t), term.numbers, at);
+      if (amount <= 0) return 0;
+    }
+    return amount;
+  };
+}
+
 /** Longest side of the box around the surface. */
 export const surfaceSize = (s: SurfaceTris): number => (s.count ? Math.max(s.max[0] - s.min[0], s.max[1] - s.min[1], s.max[2] - s.min[2]) : 0);
 
@@ -197,9 +242,10 @@ export function topWeight(onlyOnTop: number, ny: number): number {
 
 /**
  * Random points on the surface, area weighted, with their (interpolated) normals. `minDist` > 0 rejects a point that is closer than that
- * to an accepted one. Stops after a limited number of throws, so it may return fewer than `count`.
+ * to an accepted one. Stops after a limited number of throws, so it may return fewer than `count`. With a `mask` a point is kept with
+ * the mask's amount as its chance, and more are thrown (up to 400 per copy) because the mask may leave little room.
  */
-export function scatterPoints(s: SurfaceTris, count: number, o: { seed: number; onlyOnTop: number; minDist: number }): SurfacePoint[] {
+export function scatterPoints(s: SurfaceTris, count: number, o: { seed: number; onlyOnTop: number; minDist: number; mask?: PointMask }): SurfacePoint[] {
   const out: SurfacePoint[] = [];
   if (!s.count || s.total <= 0 || count <= 0) return out;
   const rnd = mulberry32(o.seed * 7919 + 13);
@@ -207,8 +253,10 @@ export function scatterPoints(s: SurfaceTris, count: number, o: { seed: number; 
   const cell = o.minDist;
   const d2 = o.minDist * o.minDist;
   const key = (i: number, j: number, k: number) => ((i + 512) * 1024 + (j + 512)) * 1024 + (k + 512);
-  const maxThrows = count * 40 + 1000;
+  // (the ceiling keeps the longest wait short when thousands of copies are asked for)
+  const maxThrows = o.mask ? Math.max(count * 40 + 1000, Math.min(count * 400 + 1000, 1_500_000)) : count * 40 + 1000;
   for (let throws = 0; throws < maxThrows && out.length < count; throws++) {
+    if (o.mask && throws === 100_000 && !out.length) break; // nowhere at all
     // pick a triangle by area (binary search on the cumulative areas)
     const target = rnd() * s.total;
     let lo = 0, hi = s.count - 1;
@@ -235,6 +283,8 @@ export function scatterPoints(s: SurfaceTris, count: number, o: { seed: number; 
     const keep = topWeight(o.onlyOnTop, n[1]);
     const roll = rnd(); // always drawn, so a setting that keeps everything does not shift the stream
     if (keep < 1 && roll >= keep) continue;
+    // the same roll: below `keep` it is evenly spread, so this keeps with the chance keep * mask
+    if (o.mask && roll >= keep * o.mask(lo, u, v, w)) continue;
     if (grid) {
       const ci = Math.floor(p[0] / cell), cj = Math.floor(p[1] / cell), ck = Math.floor(p[2] / cell);
       let clash = false;
@@ -444,7 +494,7 @@ function frame(long: number, up: number, wl: V3, wu: V3): number[] {
  * `things` is one Thing, or a list of wires, each a list of variants. Every copy picks one wire at random, then one variant of it
  * (seeded, from its own random stream, so a single thing gives exactly the same result as before).
  */
-export function scatterOnSurface(surface: SurfaceTris, things: Thing | readonly (readonly Thing[])[], palette: PaletteValue | null, p: ScatterParams): ScatterResult {
+export function scatterOnSurface(surface: SurfaceTris, things: Thing | readonly (readonly Thing[])[], palette: PaletteValue | null, p: ScatterParams, mask?: PointMask): ScatterResult {
   const wires: readonly (readonly Thing[])[] = Array.isArray(things) ? (things as readonly (readonly Thing[])[]).filter((w) => w.length) : [[things as Thing]];
   if (!wires.length) return { model: null, placed: 0, cappedByTriangles: false, noRoom: false };
   const all = wires.flat();
@@ -456,7 +506,7 @@ export function scatterOnSurface(surface: SurfaceTris, things: Thing | readonly 
   const cap = Math.max(1, Math.floor(MAX_SCATTER_TRIANGLES / Math.max(1, trisPer)));
   const cappedByTriangles = want > cap;
   if (cappedByTriangles) want = cap;
-  const pts = scatterPoints(surface, want, { seed: p.seed, onlyOnTop: p.onlyOnTop, minDist: p.spacing > 0 ? p.spacing * copyLen : 0 });
+  const pts = scatterPoints(surface, want, { seed: p.seed, onlyOnTop: p.onlyOnTop, minDist: p.spacing > 0 ? p.spacing * copyLen : 0, mask });
   const noRoom = pts.length < want;
   if (!pts.length) return { model: null, placed: 0, cappedByTriangles, noRoom };
 

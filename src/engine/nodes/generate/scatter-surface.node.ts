@@ -3,9 +3,11 @@ import { meshId, MeshCache } from '../../lib/mesh-ops';
 import { frameFor, partsKey, type UpMode } from '../../lib/model-frame';
 import { renderModelParts } from '../../lib/model-render';
 import { modelValue } from '../../lib/model-value';
-import { MAX_SCATTER_COPIES, scatterOnSurface, sprinkleThing, surfaceTriangles, thingsFromModel, type Lie, type ScatterParams, type SurfaceTris, type Thing } from '../../lib/scatter-surface';
+import { pictureData } from '../../lib/surface-mask-parts';
+import { MAX_SCATTER_COPIES, maskOnSurface, scatterOnSurface, sprinkleThing, surfaceTriangles, thingsFromModel, type Lie, type ScatterParams, type SurfaceTris, type Thing } from '../../lib/scatter-surface';
 import type { ParsedModel } from '../../lib/gen-model';
-import type { ModelValue, ModelPart, PaletteValue } from '../../types';
+import type { PictureData } from '../../lib/surface-reach';
+import type { ImageValue, ModelValue, ModelPart, NodeGpu, PaletteValue, SurfaceMaskValue } from '../../types';
 
 /**
  * Scatter on Surface: copies of a small 3D thing placed on the surface of another 3D model (sprinkles on icing, pebbles on a rock).
@@ -14,19 +16,32 @@ import type { ModelValue, ModelPart, PaletteValue } from '../../types';
  * turn with it (lib/model-frame.ts), otherwise in world space. Results are cached by (surface meshes and their matrices in that
  * space, thing, palette, settings), so a turning surface does not place them again.
  */
-const cache = new MeshCache<ParsedModel | null>(2); // few: one result can be 2M triangles
+interface Built { model: ParsedModel | null; placed: number; wanted: number }
+const cache = new MeshCache<Built>(2); // few: one result can be 2M triangles
 const tris = new MeshCache<SurfaceTris>(2);
 const things = new WeakMap<ModelValue, Thing[]>();
 let sprinkle: Thing | null = null;
 
+/** A surface mask with its painted pictures read back, ready to be asked point by point. */
+interface Where { mask: SurfaceMaskValue; pictures: (PictureData | undefined)[]; placed: readonly ModelPart[] }
+
+/** What a placement depends on because of the mask: its rules, its pictures and where the parts really stand (size and up). */
+const whereKey = (w: Where): string =>
+  JSON.stringify([
+    w.mask.terms.map(({ picture: _picture, ...t }) => t),
+    w.pictures.map((p) => (p ? meshId(p) : 0)),
+    w.placed.map((q) => q.matrix.map((v) => Math.round(v * 1e4))),
+  ]);
+
 const SIM = { lightAzimuth: -35, lightElevation: 40, ambient: 0.35, specular: 0.35, gloss: 32, cel: false, celSteps: 3, cameraType: 'perspective', fov: 30, x: 0.5, y: 0.5, scale: 0.8 };
 
 /** The merged copies on these surface parts (in the parts' space), or null when there is nothing to place. */
-function build(surface: readonly ModelPart[], thingIn: readonly ModelValue[], palette: PaletteValue | null, sp: ScatterParams): ParsedModel | null {
+function build(surface: readonly ModelPart[], thingIn: readonly ModelValue[], palette: PaletteValue | null, sp: ScatterParams, where: Where | null): Built {
   const on = partsKey(surface);
-  if (!on.mesh) return null;
+  const none = { model: null, placed: 0, wanted: 0 };
+  if (!on.mesh) return none;
   const mesh = on.mesh;
-  const key = `${on.key}|${JSON.stringify(sp)}|${thingIn.map(meshId).join(',')}|${palette ? meshId(palette) : 0}`;
+  const key = `${on.key}|${JSON.stringify(sp)}|${thingIn.map(meshId).join(',')}|${palette ? meshId(palette) : 0}|${where ? whereKey(where) : ''}`;
   return cache.get(mesh, key, () => {
     const st = tris.get(mesh, on.key, () => surfaceTriangles(surface));
     let thing: Thing | Thing[][] | null;
@@ -35,7 +50,10 @@ function build(surface: readonly ModelPart[], thingIn: readonly ModelValue[], pa
       const wires = thingIn.map((m) => things.get(m) ?? []).filter((w) => w.length);
       thing = wires.length ? wires : null;
     } else thing = sprinkle ??= sprinkleThing();
-    return thing && st.count > 0 ? scatterOnSurface(st, thing, palette, sp).model : null;
+    if (!thing || st.count === 0) return none;
+    const mask = where ? maskOnSurface(surface, where.placed, where.mask, where.pictures) : undefined;
+    const r = scatterOnSurface(st, thing, palette, sp, mask);
+    return { model: r.model, placed: r.placed, wanted: Math.min(sp.count, MAX_SCATTER_COPIES) };
   });
 }
 
@@ -43,14 +61,14 @@ export default defineNode({
   id: 'scatter-surface',
   title: 'Scatter on Surface',
   category: 'generate',
-  description: 'Puts many copies of a small 3D object onto the surface of a 3D model: sprinkles on icing, pebbles on a rock, flowers on a hill. Wire several objects to mix them, or a Tree with Variants for different trees. Without your own object it scatters tiny colorful sprinkles.',
-  keywords: ['scatter', 'sprinkles', 'surface', 'instances', 'distribute', 'populate', 'copies', 'grass', 'pebbles', 'donut'],
+  description: 'Puts many copies of a small 3D object onto the surface of a 3D model: sprinkles on icing, pebbles on a rock, flowers on a hill. Wire several objects to mix them, or a Tree with Variants for different trees. Without your own object it scatters tiny colorful sprinkles. Where takes a Wear Mask or a painted mask: copies grow only where it is white.',
+  keywords: ['scatter', 'sprinkles', 'surface', 'instances', 'distribute', 'populate', 'copies', 'grass', 'pebbles', 'donut', 'moss', 'ivy', 'mushrooms', 'barnacles'],
   guide: {
     does: 'Covers the surface of a 3D model with many small copies of a thing, like sprinkles on a donut.',
     steps: [
       'Wire the 3D Model output of your model (for example a 3D Object) into Surface.',
-      'Optional: wire your own small 3D object into Things to scatter. Without one you get colorful sprinkles. Wire a Palette into Colors to pick the colors.',
-      'Wire several things to mix them (for example trees and rocks): each copy picks one at random. A Tree with Variants gives a different tree on each copy.',
+      'Optional: wire your own 3D object (or several, mixed at random) into Things to scatter. A Palette in Colors picks the colors.',
+      'Optional: wire a Wear Mask or a painted mask into Where: copies grow only where it is white (moss in corners, barnacles near the ground).',
       'Change How many, Size, Lie flat / Stand up, and Only on top (1 = only the upward facing parts). Seed gives a different random layout. The copies turn with the surface; Top is, under advanced, can keep the top facing straight up. Wire this node\'s 3D Model output into the same 3D Scene as the surface, so both are drawn together.',
     ],
     needs: [{ input: 'surface', hint: 'Wire a 3D Model in (for example a 3D Object\'s 3D Model output).' }],
@@ -60,6 +78,7 @@ export default defineNode({
     surface: { type: 'model', required: true, label: 'Surface' },
     thing: { type: 'model', label: 'Things to scatter', multi: true, addLabel: '+ add thing' },
     colors: { type: 'palette', label: 'Colors' },
+    where: { type: 'surface', label: 'Where' },
     camera: { type: 'camera', label: 'Camera' },
   },
   outputs: { model: { type: 'model', label: '3D Model' }, image: { type: 'image', label: 'Image' } },
@@ -100,14 +119,25 @@ export default defineNode({
   summary: (p, wired) => {
     if (!wired?.has('surface')) return 'Wire a 3D Model into Surface';
     const mine = wired.has('thing') ? 'copies' : 'sprinkles';
-    return `${Number(p.count).toLocaleString('en-US')} ${mine} on the surface`;
+    return `${Number(p.count).toLocaleString('en-US')} ${mine} ${wired.has('where') ? 'where the mask is white' : 'on the surface'}`;
   },
   async render(ctx) {
     const surface: ModelValue = ctx.in.surface;
     const p = ctx.params;
     const sp: ScatterParams = { count: p.count, size: p.size, sizeVariety: p.sizeVariety, lie: p.lie as Lie, onlyOnTop: p.onlyOnTop, spacing: p.spacing, seed: p.seed, sink: p.sink, turnVariety: p.turnVariety };
     const { frame, local } = frameFor(surface.parts, p.up as UpMode);
-    const copies = build(local, (ctx.in.thing ?? []).filter((m) => m && m.kind === 'model'), ctx.in.colors ?? null, sp);
+    const mask = ctx.in.where as SurfaceMaskValue | null;
+    let where: Where | null = null;
+    if (mask?.terms.length) {
+      const read = [];
+      for (const t of mask.terms) read.push(t.picture ? await pictureData(ctx.gpu, t.picture) : undefined);
+      where = { mask, pictures: read, placed: surface.parts };
+    }
+    const built = build(local, (ctx.in.thing ?? []).filter((m) => m && m.kind === 'model'), ctx.in.colors ?? null, sp, where);
+    const copies = built.model;
+    if (where && built.placed < built.wanted * 0.8) {
+      ctx.note(built.placed ? `Only ${built.placed.toLocaleString('en-US')} of ${built.wanted.toLocaleString('en-US')} copies fit where the mask is white. Raise its Strength or Width.` : 'The mask leaves no room for copies. Raise its Strength or Width.');
+    }
     const model = modelValue(copies ? [{ mesh: copies, matrix: frame, shading: 'smooth', tint: { mode: 'model', color: [1, 1, 1, 1] } }] : []);
     const image = ctx.wants('image')
       ? await renderModelParts(ctx, SIM, ctx.canvas, ctx.in.camera ?? null, [...surface.parts, ...model.parts])

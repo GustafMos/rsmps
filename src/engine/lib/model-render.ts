@@ -1,5 +1,8 @@
 import { cameraBasis, PROJECTION_ID, simpleCamera } from './gen-camera';
 import { displaceParts } from './mesh-displace';
+import { surfaceMaskParts } from './surface-mask-parts';
+import { clearGlass } from './surface-near';
+import { OVER_UNIFORM_BYTES, overExtraEntries, overShader, overUniformData, overVariantOf, overVariantKey, type OverVariant } from './surface-mask-over';
 import { pieceParts } from './mesh-pieces';
 import { spunRotation, rgba, rotationZYX, spinPhase } from './gen-common';
 import { ModelError, type ParsedModel } from './gen-model';
@@ -62,6 +65,8 @@ interface CachedModel extends GpuModel {
   bytes: number;
   /** Live (per-frame deformed) models only: the interleaved vertex data, kept so a frame rewrites positions and normals in place. */
   staging?: Float32Array;
+  /** Surface mask reaches drawn with this mesh (4 numbers per vertex), one buffer per array. */
+  reaches?: Map<Float32Array, GPUBuffer>;
   /** Live models: the mesh whose positions and normals the buffer holds now (skips the write when the same mesh is drawn twice). */
   written?: ParsedModel;
 }
@@ -75,7 +80,7 @@ const liveKeys = new Map<string, object>();
 const MAX_GPU_MODEL_BYTES = 384 * 1024 * 1024;
 
 function destroyModel(m: CachedModel): void {
-  for (const b of [m.vertex, m.index, m.wire]) if (b) m.gpu.destroyBuffer(b);
+  for (const b of [m.vertex, m.index, m.wire, ...(m.reaches?.values() ?? [])]) if (b) m.gpu.destroyBuffer(b);
 }
 
 /** Drop the least recently used models until the cache fits (never keep). */
@@ -1336,7 +1341,8 @@ interface MaterialPipes {
   layout: GPUBindGroupLayout;
 }
 const materialPipes = new WeakMap<GPUDevice, Map<string, Promise<MaterialPipes>>>();
-const MAX_MATERIAL_PIPES = 12;
+// (a layered material takes one for the bottom and one for each different layer)
+const MAX_MATERIAL_PIPES = 32;
 /** Number of material pipelines created so far (tests: a slider must not add one). */
 export const modelMaterialDebug = { pipelines: 0 };
 
@@ -1360,10 +1366,10 @@ function mirrorSurfaceWgsl(m: MaterialValue): string {
 }
 
 /** One pipeline pair per material STRUCTURE (model + wired pictures + flags): every slider is a uniform, so moving one compiles nothing. */
-function getMaterialPipelines(device: GPUDevice, m: MaterialValue, base: Pipelines, sky = false, through = false): Promise<MaterialPipes> {
+function getMaterialPipelines(device: GPUDevice, m: MaterialValue, base: Pipelines, sky = false, through = false, over: OverVariant | null = null): Promise<MaterialPipes> {
   let byKey = materialPipes.get(device);
   if (!byKey) materialPipes.set(device, (byKey = new Map()));
-  const key = materialKey(m) + (sky ? '|sky' : '') + (through ? '|through' : '');
+  const key = materialKey(m) + (sky ? '|sky' : '') + (through ? '|through' : '') + (over ? overVariantKey(over) : '');
   let p = byKey.get(key);
   if (p) {
     byKey.delete(key); // refresh LRU position
@@ -1372,11 +1378,11 @@ function getMaterialPipelines(device: GPUDevice, m: MaterialValue, base: Pipelin
   }
   p = (async () => {
     modelMaterialDebug.pipelines++;
-    const module = device.createShaderModule({ label: 'model-3d material ' + key, code: materialDrawWgsl(m, sky, through) });
+    const module = device.createShaderModule({ label: 'model-3d material ' + key, code: over ? overShader(materialDrawWgsl(m, sky, false), m, over) : materialDrawWgsl(m, sky, through) });
     const info = await module.getCompilationInfo();
     const errors = info.messages.filter((e) => e.type === 'error');
     if (errors.length) throw new Error('model-3d material shader failed to compile: ' + errors.map((e) => 'line ' + e.lineNum + ': ' + e.message).join('; '));
-    const layout = materialRasterLayout(device, m);
+    const layout = materialRasterLayout(device, m, over ? overExtraEntries(over) : []);
     const pipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [base.frameLayout, base.matLayout, layout, ...(through ? [base.behindLayout] : [])] });
     const buffers: GPUVertexBufferLayout[] = [
       {
@@ -1388,15 +1394,24 @@ function getMaterialPipelines(device: GPUDevice, m: MaterialValue, base: Pipelin
           { shaderLocation: 3, offset: 32, format: 'unorm8x4' },
         ],
       },
+      // a layer's surface mask: how far each rule reaches at every vertex
+      ...(over ? [{ arrayStride: 16, attributes: [{ shaderLocation: 4, offset: 0, format: 'float32x4' }] } as GPUVertexBufferLayout] : []),
     ];
+    // a layer is blended over its base, which already wrote the depth of these same triangles (the small pull toward the camera
+    // keeps a graphics card that sums the two vertex shaders a hair differently from flickering)
+    const blend: GPUBlendComponent = { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' };
+    const target: GPUColorTargetState = { format: 'rgba8unorm', ...(over ? { blend: { color: blend, alpha: blend } } : {}) };
+    const depthStencil: GPUDepthStencilState = over
+      ? { format: 'depth24plus', depthWriteEnabled: false, depthCompare: 'less-equal', depthBias: -2, depthBiasSlopeScale: -0.5 }
+      : { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less-equal' };
     const make = (cull: GPUCullMode) =>
       device.createRenderPipelineAsync({
         label: 'model-3d material ' + cull,
         layout: pipelineLayout,
         vertex: { module, entryPoint: 'vs', buffers },
-        fragment: { module, entryPoint: through ? 'fsGlass' : 'fsMat', targets: [{ format: 'rgba8unorm' }] },
+        fragment: { module, entryPoint: through ? 'fsGlass' : 'fsMat', targets: [target] },
         primitive: { topology: 'triangle-list', frontFace: 'ccw', cullMode: cull },
-        depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less-equal' },
+        depthStencil,
         multisample: { count: 4 },
       });
     const [cull, both] = await Promise.all([make('back'), make('none')]);
@@ -1481,6 +1496,29 @@ function uploadModel(gpu: NodeGpu, key: object, m: ParsedModel, wantWire: boolea
     g.bytes += edges.byteLength;
   }
   return g;
+}
+
+/** The vertex buffer of one mask reach, kept beside the mesh it belongs to. `used` = those this picture draws with (never dropped). */
+function reachBuffer(gpu: NodeGpu, g: CachedModel, reach: Float32Array, used: Set<GPUBuffer>): GPUBuffer {
+  const map = (g.reaches ??= new Map());
+  let b = map.get(reach);
+  if (b) map.delete(reach);
+  else {
+    b = gpu.createBuffer({ label: 'model-3d mask reach', size: Math.max(16, reach.byteLength), usage: GPUBufferUsage.VERTEX, mappedAtCreation: true }, 'vertex-buffer');
+    new Float32Array(b.getMappedRange()).set(reach);
+    b.unmap();
+    g.bytes += reach.byteLength;
+  }
+  map.set(reach, b);
+  used.add(b);
+  for (const [k, old] of map) {
+    if (map.size <= 4) break;
+    if (used.has(old)) continue;
+    gpu.destroyBuffer(old);
+    g.bytes -= k.byteLength;
+    map.delete(k);
+  }
+  return b;
 }
 
 /** Copy the model's current (deformed) positions and normals into a live model's vertex buffer. Synchronous: call it right before submitting the frame. */
@@ -1809,7 +1847,16 @@ interface SceneGroup {
   q: ModelPart;
   shading: 'smooth' | 'flat' | 'unlit';
   members: ModelPart[];
+  /** 0 = a part itself; 1.. = the layer of a layered material, bottom to top (`ModelPart.over`). */
+  layer: number;
 }
+const overIds = new WeakMap<object, number>();
+let overId = 0;
+const overIdOf = (o: object): number => {
+  let n = overIds.get(o);
+  if (n === undefined) overIds.set(o, (n = ++overId));
+  return n;
+};
 /** How many layers of clear glass are told apart (see the draw): more share the farthest one. */
 const CLEAR_LAYERS = 4;
 /** Tests: `maxPerBuffer` caps instances per storage buffer (to exercise the chunking without 800k copies). */
@@ -2465,7 +2512,8 @@ export async function renderModelPartsFull(
   // surfaces a Material moves get their finer mesh before anything looks at them (framing, shadows, rays, depth)
   // (Texture runs along: Each piece; first, so that displacement reads the new UVs)
   allParts = pieceParts(allParts);
-  allParts = await displaceParts(ctx, allParts);
+  // (then layered materials become one part per layer, their shape read on the meshes from before the relief)
+  allParts = await surfaceMaskParts(ctx, await displaceParts(ctx, allParts), allParts);
   const glowing = opts.lightView !== true && (opts.air ?? 0) > 0 ? lampsOf(allParts).filter((l) => l.kind !== 'sun') : [];
   const seen: { cam: CameraValue | null } = { cam: null };
   // the picture with the lamps' glow in the air over it (needs the depth and the camera)
@@ -2619,8 +2667,9 @@ async function renderModelPartsBase(
   const W = out.width;
   const H = out.height;
   const parts = allParts.filter((q) => q.mesh.triangleCount > 0 && q.matrix.length === 16 && !q.liquid);
-  // the bodies of shown lamps are drawn like any part, but they neither frame the view nor cast or catch a shadow
-  const solids = parts.filter((q) => !q.lampBody);
+  // the bodies of shown lamps are drawn like any part, but they neither frame the view nor cast or catch a shadow. A layer of a
+  // layered material is its base's own triangles again: only the colour passes draw it.
+  const solids = parts.filter((q) => !q.lampBody && !q.over);
   const airAsked = (opts.air ?? 0) > 0 && !lightView && lampsOf(allParts).some((l) => l.kind !== 'sun');
   // liquids (a Liquid 3D's part) are drawn after the models, over them, by the liquid renderer (not in the light's view of a ground shadow)
   const liquids = lightView ? [] : allParts.filter((q) => q.liquid && q.matrix.length === 16);
@@ -2869,8 +2918,11 @@ async function renderModelPartsBase(
   const sceneGroups: SceneGroup[] = [];
   {
     const byMesh = new Map<object, Map<unknown, Map<string, SceneGroup>>>();
+    let layer = 0;
     for (const q of parts) {
       const shading = q.shading ?? 'smooth';
+      // a part's layers follow it in the list, bottom to top
+      layer = q.over ? layer + 1 : 0;
       let grp: SceneGroup | undefined;
       if (!q.mesh.liveKey) {
         let byMat = byMesh.get(q.mesh);
@@ -2878,11 +2930,12 @@ async function renderModelPartsBase(
         const mk = q.material ?? null;
         let byShade = byMat.get(mk);
         if (!byShade) byMat.set(mk, (byShade = new Map()));
-        const gk = (q.catcher ? `${shading}#catch` : q.lampBody ? `${shading}#lamp` : shading) + (q.speckle ? `#${q.speckle.amount},${q.speckle.size}` : '');
+        const gk = (q.catcher ? `${shading}#catch` : q.lampBody ? `${shading}#lamp` : shading) + (q.speckle ? `#${q.speckle.amount},${q.speckle.size}` : '')
+          + (q.over ? `#over${layer}:${overIdOf(q.over.reach)}:${overIdOf(q.over.under)}:${q.over.heightBlend}:${q.over.raise ?? 0}:${q.over.terms.map((t) => `${t.slot},${t.high},${t.numbers.join()}`).join(';')}` : '');
         grp = byShade.get(gk);
-        if (!grp) byShade.set(gk, (grp = { q, shading, members: [] }));
+        if (!grp) byShade.set(gk, (grp = { q, shading, members: [], layer }));
       } else {
-        grp = { q, shading, members: [] };
+        grp = { q, shading, members: [], layer };
       }
       if (!grp.members.length) sceneGroups.push(grp);
       grp.members.push(q);
@@ -2893,10 +2946,13 @@ async function renderModelPartsBase(
   const contact = !lightView && sceneGroups.length > 0 ? Math.min(1, Math.max(0, opts.contact ?? 0)) : 0;
   const dp = needDepth || contact > 0 ? await getDepthPipelines(device, pl) : null;
   // clear glass (no Background picture of its own) is drawn after everything else, over it, so what is behind shows through
-  const clear = sceneGroups.map(({ q }) => !lightView && !!q.material && (q.material.model === 'glass' || (q.material.model === 'physical' && (q.material.phys?.transmission ?? 0) > 0)) && !q.material.solidGlass && !q.material.pictureOnly && !q.catcher && !q.material.maps.background);
+  // (a layer is never see-through itself; over a clear base it is drawn after the glass)
+  const clear = sceneGroups.map(({ q }) => !lightView && !q.over && !!q.material && !q.catcher && clearGlass(q.material));
+  const lateLayer = sceneGroups.map(({ q }) => !lightView && !!q.over && clearGlass(q.over.under));
   const hasClear = clear.includes(true);
+  const variants = sceneGroups.map(({ q }) => (q.over ? overVariantOf(device, q.material!, q.over.under) : null));
   // pipelines of every group's Material (one per material structure)
-  const matPipes = await Promise.all(sceneGroups.map((g, i) => (g.q.material && !g.q.material.pictureOnly && !g.q.catcher ? getMaterialPipelines(device, g.q.material, pl, !!sky, clear[i]) : null)));
+  const matPipes = await Promise.all(sceneGroups.map((g, i) => (g.q.material && !g.q.material.pictureOnly && !g.q.catcher ? getMaterialPipelines(device, g.q.material, pl, !!sky, clear[i], variants[i]) : null)));
   const downsample = 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return textureSampleLevel(src, smp, uv, 0.0); }';
   // textures of every material of every group's mesh (decoded once per file by the host)
   const textures: ({ texture: GPUTexture } | null)[][] = [];
@@ -2914,9 +2970,12 @@ async function renderModelPartsBase(
   // Reflections: the scene once more from under the mirroring surface, at half size, before this picture's own uploads
   let mirror = opts.reflections && !lightView ? findMirror(solids, partBox) : null;
   if (mirror && !mirrorSeen(cam, mirror)) mirror = null;
+  // the layers of a mirroring part mirror with it (they share its matrix)
+  const mirrorPlaces = new Set<number[]>([...(mirror?.members ?? [])].map((q) => q.matrix));
+  const isMirror = (q: ModelPart) => !!mirror && (mirror.members.has(q) || (!!q.over && mirrorPlaces.has(q.matrix)));
   let mirrorTex: GPUTexture | null = null;
   if (mirror) {
-    const seen = mirroredParts(allParts, mirror, partBox);
+    const seen = mirroredParts(allParts, mirror, partBox).filter((q) => !(q.over && mirrorPlaces.has(q.matrix)));
     const half = { width: Math.max(1, Math.ceil(W / 2)), height: Math.max(1, Math.ceil(H / 2)), unit: size.unit ?? 1 };
     const view = await renderModelPartsBase(ctx, p, half, mirroredCamera(cam, mirror.height), seen, {
       sky, shadows: opts.shadows, shadowSoftness: opts.shadowSoftness, fireShadows: opts.fireShadows, skyMatched: opts.skyMatched, psx: opts.psx,
@@ -3100,7 +3159,7 @@ async function renderModelPartsBase(
   let shadowed = shadowLamps(lamps);
   if ((fireShadowed || shadowed.length) && pl.cube && !lightView) {
     let tris = 0;
-    for (const grp of sceneGroups) tris += grp.members.length * grp.q.mesh.triangleCount;
+    for (const grp of sceneGroups) if (!grp.q.over) tris += grp.members.length * grp.q.mesh.triangleCount;
     if (tris > 0 && tris <= FIRE_SHADOW_MAX_TRIANGLES) {
       const layers = (fireShadowed ? 6 : 0) + shadowed.reduce((n, i) => n + shadowLayerCount(lamps[i], sunLayers), 0);
       // at least two layers: one alone would be viewed as a plain texture, not as an array
@@ -3186,6 +3245,7 @@ async function renderModelPartsBase(
     });
 
   // per group: its mesh upload, material binds and Material bind (shared by all copies)
+  const reachesUsed = new Set<GPUBuffer>();
   const groupRes = sceneGroups.map((grp, i) => {
     const q = grp.q;
     const g = uploaded[i];
@@ -3210,14 +3270,25 @@ async function renderModelPartsBase(
       const mbuf = gpu.scratch(MATERIAL_RASTER_BYTES, GPUBufferUsage.UNIFORM, 'model-3d scene material frame');
       device.queue.writeBuffer(mbuf, 0, materialRasterData(q.material, { light, ambient: skyAmbient, cel: p.cel, steps: p.celSteps, width: W, height: H, wrap: wrapBounds(q.mesh) }));
       temp.push(mbuf);
+      const variant = variants[i];
+      let extra: GPUBindGroupEntry[] = [];
+      if (variant && q.over) {
+        const ub = gpu.scratch(OVER_UNIFORM_BYTES, GPUBufferUsage.UNIFORM, 'model-3d layer mask');
+        device.queue.writeBuffer(ub, 0, overUniformData(q.over, q.material, variant));
+        temp.push(ub);
+        extra = [{ binding: 13, resource: { buffer: ub, size: OVER_UNIFORM_BYTES } }];
+        if (variant.underHeight) extra.push({ binding: 14, resource: gpu.view(q.over.under.maps.height!.texture) });
+        if (variant.ownHeight) extra.push({ binding: 15, resource: gpu.view(q.material.maps.height!.texture) });
+      }
       materialBind = materialRasterGroup(device, mp.layout, q.material, mbuf, hard ? pl.nearest : improved ? pl.aniso : pl.linear, (t) => {
         if (q.material!.model === 'physical') return gpu.view(t); // its pictures have their own mips (lib/mat-bake.ts)
         const maps = q.material!.maps;
         const image = Object.values(maps).find((m) => m?.texture === t);
         return gpu.view(image ? filtered(image, image !== maps.normalMap && image !== maps.roughnessMap) : t);
-      });
+      }, extra);
     }
-    return { q, g, matBinds, mp, materialBind };
+    const reach = q.over ? reachBuffer(gpu, g, q.over.reach, reachesUsed) : null;
+    return { q, g, matBinds, mp, materialBind, reach };
   });
 
   // instance buffers: every copy of every group in order, split into buffers the device can bind
@@ -3260,7 +3331,7 @@ async function renderModelPartsBase(
           color = mode === 0 ? [v[0], v[1], v[2], 1] : [color[0] * v[0], color[1] * v[1], color[2] * v[2], color[3]];
           mode = mode || 1;
         }
-        writeInstance(data, k * INST_FLOATS, q.matrix, rotationOf(q.matrix), color, mode, { smooth: 0, flat: 1, unlit: 2 }[q.shading ?? 'smooth'], q.catcher ? 1 : 0, (mirror?.members.has(q) ? 1 : 0) + (q.sea && q.sea.ripples > 0 ? 2 : 0) + (q.sea ? 4 : 0));
+        writeInstance(data, k * INST_FLOATS, q.matrix, rotationOf(q.matrix), color, mode, { smooth: 0, flat: 1, unlit: 2 }[q.shading ?? 'smooth'], q.catcher ? 1 : 0, (isMirror(q) ? 1 : 0) + (q.sea && q.sea.ripples > 0 ? 2 : 0) + (q.sea ? 4 : 0));
       });
       const ibuf = gpu.scratch(bytes, GPUBufferUsage.STORAGE, 'model-3d instances');
       device.queue.writeBuffer(ibuf, 0, data);
@@ -3293,7 +3364,7 @@ async function renderModelPartsBase(
         cp.setBindGroup(0, c.cubeBinds[f]);
         for (const d of c.draws) {
           // a lamp's light goes through clear glass; a shown lamp never blocks a light
-          if ((lamp >= 0 && clear[d.gi]) || sceneGroups[d.gi].q.lampBody) continue;
+          if ((lamp >= 0 && clear[d.gi]) || sceneGroups[d.gi].q.lampBody || sceneGroups[d.gi].q.over) continue;
           const list = c.list.slice(d.first, d.first + d.count);
           if (lamp < 0 ? list.every(beyondFire) : list.every((q) => beyondLamp(q, lamps[lamp]))) continue;
           const r = groupRes[d.gi];
@@ -3315,7 +3386,7 @@ async function renderModelPartsBase(
     for (const c of chunks) {
       sp.setBindGroup(0, (map === nearTex ? c.nearBind : c.shadowBind)!);
       for (const d of c.draws) {
-        if (sceneGroups[d.gi].q.lampBody) continue;
+        if (sceneGroups[d.gi].q.lampBody || sceneGroups[d.gi].q.over) continue;
         const r = groupRes[d.gi];
         sp.setVertexBuffer(0, r.g.vertex);
         sp.setIndexBuffer(r.g.index, 'uint32');
@@ -3329,6 +3400,7 @@ async function renderModelPartsBase(
     const r = groupRes[gi];
     pass.setVertexBuffer(0, r.g.vertex);
     pass.setIndexBuffer(r.g.index, 'uint32');
+    if (r.reach) pass.setVertexBuffer(1, r.reach);
     for (const grp of r.q.mesh.groups) {
       const dbl = r.q.mesh.materials[grp.material].doubleSided || r.q.catcher === true;
       pass.setPipeline(r.mp ? (dbl ? r.mp.both : r.mp.cull) : dbl ? pl.both : pl.cull);
@@ -3344,7 +3416,14 @@ async function renderModelPartsBase(
   });
   for (const c of chunks) {
     rp.setBindGroup(0, c.frameBind);
-    for (const d of c.draws) if (!clear[d.gi]) drawPart(rp, d.gi, d.first, d.count);
+    for (const d of c.draws) if (!clear[d.gi] && !sceneGroups[d.gi].q.over) drawPart(rp, d.gi, d.first, d.count);
+  }
+  // then the layers over them, the lowest first
+  const layerDraws = chunks.flatMap((c) => c.draws.filter((d) => sceneGroups[d.gi].q.over).map((d) => ({ c, d }))).sort((x, y) => sceneGroups[x.d.gi].layer - sceneGroups[y.d.gi].layer);
+  for (const { c, d } of layerDraws) {
+    if (lateLayer[d.gi]) continue;
+    rp.setBindGroup(0, c.frameBind);
+    drawPart(rp, d.gi, d.first, d.count);
   }
   rp.end();
   if (hasClear) {
@@ -3406,6 +3485,16 @@ async function renderModelPartsBase(
         gp.setBindGroup(0, r.c.frameBind);
         drawPart(gp, r.gi, r.at, r.count);
       }
+      // the layers over the panes of this step
+      const panes = new Set(layer.map((it) => it.c.list[it.at].matrix));
+      for (const { c, d } of layerDraws) {
+        if (!lateLayer[d.gi]) continue;
+        for (let k = 0; k < d.count; k++) {
+          if (!panes.has(c.list[d.first + k].matrix)) continue;
+          gp.setBindGroup(0, c.frameBind);
+          drawPart(gp, d.gi, d.first + k, 1);
+        }
+      }
       gp.end();
       device.queue.submit([e.finish()]);
     }
@@ -3431,6 +3520,7 @@ async function renderModelPartsBase(
       gpass.setBindGroup(0, c.frameBind);
       for (const d of c.draws) {
         const r = groupRes[d.gi];
+        if (r.q.over) continue;
         const none = clear[d.gi] || r.q.lampBody === true;
         gpass.setVertexBuffer(0, r.g.vertex);
         gpass.setIndexBuffer(r.g.index, 'uint32');
@@ -3454,6 +3544,7 @@ async function renderModelPartsBase(
       dpass.setBindGroup(0, c.frameBind);
       for (const d of c.draws) {
         const r = groupRes[d.gi];
+        if (r.q.over) continue;
         dpass.setVertexBuffer(0, r.g.vertex);
         dpass.setIndexBuffer(r.g.index, 'uint32');
         for (const grp of r.q.mesh.groups) {

@@ -459,6 +459,7 @@ A wire may carry `Edge.convert` (a way id, `/^[a-z0-9-]{1,40}$/`) to pick anothe
   fed by a way for which `readsPerPixel` is true takes the picture itself (`ctx.colorMaps`) instead of a converted value.
 - To add a new pair or way: add the row in `conversions.ts` (Points rows in `lib/points-rules.ts`) and a runner under the same way id (`convert-run.ts`, Points runners in `lib/points-convert.ts`). No engine change.
   Never rename a shipped way id: it is saved in projects. `conversions.test.ts` checks the table.
+- **Painted surface masks** (`mask -> surface` way `painted-surface`, `image -> surface` way `picture-surface`): the picture becomes a surface mask with one `picture` term (white = on, mid grey = half, black = off), laid on by the model's UVs, or from the front when it has none.
 - **Picture → mask** (`image -> mask`, runners in `convert-run.ts`, pixels from `lib/image-to-mask.ts`, shared with the Image to Mask node). A channel is a mask: any picture wire may go into any Mask input (also the Mask socket the kernel adds for Only affect).
 
   | wire | way id | chip | what it does |

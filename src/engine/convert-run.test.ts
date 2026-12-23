@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { runConversion } from './convert-run';
 import { conversionWay } from './conversions';
+import { maskAmount, termNumbers } from './lib/surface-mask';
+import type { SurfaceMaskValue } from './types';
 import { harness } from './testing';
 
 describe('picture → mask ways', () => {
@@ -75,5 +77,19 @@ describe("picture → mask, 'picture-auto' (see-through parts first, else bright
     expect(conversionWay('image', 'mask')!.id).toBe('picture-brightness');
     const image = picture(t, 8, 8, { x: 1, y: 1, alpha: 0 });
     expect(await run(t, undefined, image)).toEqual(await run(t, 'picture-brightness', image));
+  });
+});
+
+describe('painted → surface', () => {
+  it('a picture becomes one picture term where mid grey is half', async () => {
+    const t = await harness();
+    const image = t.solid(2, 2, [255, 255, 255, 255]);
+    for (const [from, way] of [['image', 'picture-surface'], ['mask', 'painted-surface']] as const) {
+      expect(conversionWay(from, 'surface')!.id).toBe(way);
+      const m = (await runConversion(way, image, { gpu: t.gpu, key: 's' })) as SurfaceMaskValue;
+      expect(m.terms.map((x) => x.where)).toEqual(['picture']);
+      const n = termNumbers(m.terms[0], [0, 1, 0]);
+      for (const [grey, out] of [[0, 0], [0.5, 0.5], [1, 1]]) expect(maskAmount(grey, n, [0, 0, 0])).toBeCloseTo(out, 3);
+    }
   });
 });

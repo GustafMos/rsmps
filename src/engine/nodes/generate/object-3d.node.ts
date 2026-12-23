@@ -4,7 +4,7 @@ import { applyCameraLight, GROUND_PARAMS, GROUND_WGSL, groundOn, groundUniforms,
 import { withPictureColor, materialKey, materialShadowFactor, materialTextures, materialUniforms, materialWgsl } from '../../lib/gen-material';
 import { DEFORM_PARAMS, deformAnimated, deformFeatures, deformGrow, deformUniforms, deformWgsl, deformStepScale, deformAny, type DeformP, deformPhase } from '../../lib/gen-deform';
 import { SPIN_AROUND_PARAM, spunRotation, rgba, rotationZYX, spinPhase } from '../../lib/gen-common';
-import { loadParsedModel, modelFilesSummary, modelNameSuffix, renderModel } from '../../lib/model-render';
+import { loadParsedModel, modelFilesSummary, modelNameSuffix, renderModel, renderModelParts } from '../../lib/model-render';
 import { modelPart, modelValue } from '../../lib/model-value';
 import { splitParts } from '../../lib/model-split';
 import { primitiveMesh } from '../../lib/primitive-mesh';
@@ -195,9 +195,10 @@ export default defineNode({
       // Same renderer as the legacy 3D Model node (lib/model-render.ts): imported mesh, same camera and lighting params.
       // Deform runs in its vertex shader. The depth output is not produced for custom models (rasterised, no ray distance).
       // A wired Material is applied in the rasteriser's fragment stage (the model's own UVs when it has them, triplanar otherwise).
-      const image = !ctx.wants('image') ? null : p.catcher ? clearedImage(ctx, size) : await renderModel(ctx, pic ? { ...p, baseColor: [1, 1, 1, p.baseColor[3] ?? 1] } : p, size, ctx.in.camera, null, hasDf ? { p: dp, map: feat.map ? ctx.in.displaceMap : null } : null, mat);
       let model = null;
-      if (ctx.wants('model')) {
+      // a layered material (worn edges, dirt) is drawn from the model part, which the single-model draw cannot do
+      const layered = !!mat?.layers && !hasDf && !p.catcher && ctx.wants('image');
+      if (ctx.wants('model') || layered) {
         // The loaded file, placed exactly as the picture places it (Fit to view, Move, scale, rotation, spin, pivot).
         const file = p.model.length ? await loadParsedModel(ctx.host, p.model[ctx.item.index % p.model.length]) : null;
         const fileName = file ? ctx.host.assetInfo(p.model[ctx.item.index % p.model.length])?.name?.replace(/\.[^.]*$/, '').trim() : '';
@@ -205,6 +206,9 @@ export default defineNode({
         if (file && pieces.length) model = modelValue(pieces.map((q) => ({ ...catchIf(p, modelPart(q.mesh, p, ctx.time, mat, file.model.bounds)), name: q.name })));
         else model = modelValue(file ? [{ ...catchIf(p, modelPart(file.model, p, ctx.time, mat)), ...(fileName ? { name: fileName } : {}) }] : []);
       }
+      const image = !ctx.wants('image') ? null : p.catcher ? clearedImage(ctx, size)
+        : layered && model ? await renderModelParts(ctx, p, size, ctx.in.camera ?? simpleCamera({ ortho: p.cameraType === 'orthographic', fovDeg: p.fov, frameSize: p.scale, x: p.x, y: p.y, width: size.width, height: size.height }), model.parts)
+        : await renderModel(ctx, pic ? { ...p, baseColor: [1, 1, 1, p.baseColor[3] ?? 1] } : p, size, ctx.in.camera, null, hasDf ? { p: dp, map: feat.map ? ctx.in.displaceMap : null } : null, mat);
       return { image, depth: null, solid: ctx.wants('solid') ? sdfValue(null) : null, model };
     }
     const spinning = p.spinX !== 0 || p.spinY !== 0 || p.spinZ !== 0;
@@ -452,7 +456,16 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 }`;
     // the Displace map picture is bound as `dmap` whenever the deform shader samples it (without it the shader does not compile)
     const textures = mat || feat.map ? { ...(mat ? materialTextures(mat) : {}), dmap: feat.map ? ctx.in.displaceMap : null } : undefined;
-    const image = !ctx.wants('image') ? null : p.catcher ? clearedImage(ctx, size) : ctx.gpu.pass({ label: mat ? `object-3d ${materialKey(mat)}` : 'object-3d', size, uniforms, textures, wgsl });
+    // The primitive as a real mesh, placed as drawn here (Edge bevel and Deform are not part of the mesh)
+    const meshPart = (): ModelPart | null => {
+      const mesh = primitiveMesh(p.shape);
+      return mesh ? { name: p.shape.replace(/^./, (c) => c.toUpperCase()), ...catchIf(p, modelPart(mesh, { ...p, autoFit: false, objectScale: Math.max(0.001, p.objectScale), colorMode: 'override', shading: 'smooth', ...(mat ? { baseColor: [1, 1, 1, rgba(p.baseColor)[3]] } : {}) }, ctx.time, mat)) } : null;
+    };
+    // Layers placed by shape (Mix Material with a Wear Mask) need the mesh: the picture is then drawn from it, unless something here
+    // only the raymarcher has is on
+    const layered = !!mat?.layers && !hasDf && !ground && !water && !p.catcher && ctx.wants('image') ? meshPart() : null;
+    if (mat?.layers && !layered && !p.catcher && ctx.wants('image')) ctx.note('Layers placed by shape do not show with Deform, a floor or water: use a 3D Scene.');
+    const image = !ctx.wants('image') ? null : p.catcher ? clearedImage(ctx, size) : layered ? await renderModelParts(ctx, p, size, cam, [layered]) : ctx.gpu.pass({ label: mat ? `object-3d ${materialKey(mat)}` : 'object-3d', size, uniforms, textures, wgsl });
     // depth: rgba16float, r = g = b = distance from the camera along the ray (scene units), a = 1 on a hit (see lib/gen-3d.ts)
     const depth = ctx.wants('depth') ? ctx.gpu.pass({ label: 'object-3d depth', size, uniforms, textures, wgsl: wgsl.slice(0, wgsl.indexOf('fn fx(uv: vec2f, px: vec2f)')) + depthFx, format: 'rgba16float' }) : null;
     // Solid: the same primitive as a shape tree for 3D Boolean (position, spun rotation, scale and colour as drawn; bevel and deform are not part of it)
@@ -463,11 +476,10 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       const shape = sd ? sdfShape(ctx.path, sd.kind, { size: sd.size, color: [c[0], c[1], c[2]] }) : null;
       solid = sdfValue(shape ? sdfMove(`${ctx.path}/solid`, shape, { pos: pw, scale: Math.max(0.001, p.objectScale), stretch, matrix: [...R] }) : null);
     }
-    // 3D Model: the primitive as a real mesh, placed as drawn above (Edge bevel and Deform are not part of the mesh)
     let model = null;
     if (ctx.wants('model')) {
-      const mesh = primitiveMesh(p.shape);
-      model = modelValue(mesh ? [{ name: p.shape.replace(/^./, (c) => c.toUpperCase()), ...catchIf(p, modelPart(mesh, { ...p, autoFit: false, objectScale: Math.max(0.001, p.objectScale), colorMode: 'override', shading: 'smooth', ...(mat ? { baseColor: [1, 1, 1, rgba(p.baseColor)[3]] } : {}) }, ctx.time, mat)) }] : []);
+      const part = layered ?? meshPart();
+      model = modelValue(part ? [part] : []);
     }
     return { image, depth, solid, model };
   },

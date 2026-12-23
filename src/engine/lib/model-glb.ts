@@ -901,6 +901,7 @@ export async function partsToGlb(gpu: NodeGpu, parts: readonly ModelPart[], opts
       // (with the movement sampled, what changes is said by name)
       if (opts.motion === undefined) note('Posed or moving shapes are saved as they are at this moment, without bones.');
     } else if (mesh.skin) note('Bones are not saved: a rigged model stays in its rest pose.');
+    if (q.material?.layers?.length) note('Wear, dirt and other layers placed by a Wear Mask are not saved: the file has the material underneath.');
     if (q.speckle) note('Speckle is not saved.');
     if (q.sea) note("Water's fine ripples and reflections are not saved.");
     if (sheared(q.matrix)) note('A part is skewed (stretched across a turn); some programs show its placement differently.');
