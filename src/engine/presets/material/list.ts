@@ -478,6 +478,23 @@ const COBBLES = material({
   show: [colorShow('stone', 'Stone color'), colorShow('dirt', 'Dirt color'), roughShow('stone'), { node: 'set', param: 'gap', label: 'Gap', min: 0.02, max: 0.35 }, bumpShow('stone', 'Depth', 0.1, true)],
 });
 
+const SETTS = material({
+  id: 'stone-setts', title: 'Stone setts', keywords: ['cobblestone', 'cobbles', 'paving', 'pavement', 'street', 'road', 'sidewalk', 'square', 'granite', 'blocks', 'city', 'ground'], description: 'City paving: flat cut stones in tight staggered rows, with worn edges and sand in the joints.', size: 1,
+  nodes: [
+    tiles('set', { layout: 'brick', columns: 7, rows: 9, gap: 0.05, bevel: 0.16, rounded: 0.3, chips: 0.28, uneven: 0.3, seed: 3, size: '2048' }),
+    gradient('each', [rgb(0.62, 0.62, 0.64), rgb(0.96, 0.93, 0.88), rgb(0.78, 0.78, 0.8), rgb(1, 0.98, 0.95), rgb(0.7, 0.68, 0.67)]),
+    noise('grain', rgb(0.66, 0.66, 0.66), WHITE, { scale: 34, detail: 6, contrast: 2.2, size: '1024' }),
+    math('color', 'multiply'),
+    noise('soil', rgb(0.5, 0.46, 0.4), WHITE, { scale: 50, contrast: 2, seed: 7 }),
+    mat('dirt', { baseColor: lin(0.075, 0.065, 0.052), roughness: 0.92, specularLevel: 0.25, bumpHeight: 0.009, heightMode: 'both', heightLevel: -0.006 }, 'Joints'),
+    vary(0.16, 7),
+    mat('stone', { baseColor: lin(0.2, 0.2, 0.205), roughness: 0.55, specularLevel: 0.45, bumpHeight: 0.009, heightMode: 'both', heightLevel: -0.002 }, 'Stones'),
+    mix('m', { heightBlend: 0 }),
+  ],
+  wires: ['set.random -> each.image', 'each.image -> color.image', 'grain.image -> color.b', 'color.image -> stone.colorMap', 'set.image -> stone.heightMap', 'rmap.image -> stone.roughnessMap', 'soil.image -> dirt.colorMap', 'set.image -> dirt.heightMap', 'dirt.material -> m.a', 'stone.material -> m.b', 'set.mask -> m.mask'],
+  show: [colorShow('stone', 'Stone color'), colorShow('dirt', 'Joint color'), roughShow('stone'), { node: 'set', param: 'gap', label: 'Joint width', min: 0.02, max: 0.25 }, bumpShow('stone', 'Depth', 0.03, true)],
+});
+
 const MARBLE = material({
   id: 'marble', title: 'Marble', keywords: ['stone', 'veins', 'carrara', 'white', 'polished', 'floor', 'statue'], description: 'Polished white marble with soft grey veins and a slight glow inside.', size: 1,
   nodes: [
@@ -777,7 +794,7 @@ const PAPER = material({
 export const MATERIAL_PRESETS = [
   ...WOODS, PLANKS, PLY, PAINTED,
   LEATHER, SUEDE, ...CLOTHS, VELVET,
-  BRICK, MOSSY, MOSSY_WALL, PLASTER, OLD_PLASTER, CONCRETE, ASPHALT, WET, COBBLES, MARBLE, ROCK, SAND, GRASS, ROOF,
+  BRICK, MOSSY, MOSSY_WALL, PLASTER, OLD_PLASTER, CONCRETE, ASPHALT, WET, COBBLES, SETTS, MARBLE, ROCK, SAND, GRASS, ROOF,
   BRUSHED, ...METALS, RUST, CARPAINT,
   ...CLEAR,
   GRIP, RUBBER, ...PLASTICS, CERAMIC, SKIN, WAX, PAPER,
