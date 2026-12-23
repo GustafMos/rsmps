@@ -1841,6 +1841,12 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
    */
   inputsKey?(): string | null;
   /**
+   * The identity of what arrived on one input this time: equal text means equal content, and it changes whenever the content does (a
+   * moving picture: every frame it differs). The key to keep something made FROM a picture by. Not `inputSignature`, which only names
+   * the wiring and so stands still while a wired picture moves. Empty when nothing arrived.
+   */
+  inputKey?(input: keyof I): string;
+  /**
    * True when what is wired into this input comes, directly or through other nodes, from a live source (camera, screen, phone, live
    * address). False when the input is not wired. Only about the node's own inputs.
    */

@@ -54,6 +54,7 @@ one batch item per file, in natural order (`a2` before `a10`). Put them before t
 | `--out`, `-o <dir>` | output folder (default `./out`) |
 | `--outputs <a,b>` | only these Output nodes (ids or labels) |
 | `--items <range>` | batch items, 1-based: `1-5,8,10-` |
+| `--range <from>-<to>` | write only this part of the timeline, in seconds: `23.5-36`, `23.5-`, `-7` (see below) |
 | `--set <node>.<param>=<json>` | override a param (repeatable). Output node params work too: `--set Out.columns=8` |
 | `--fps`, `--size WxH`, `--loop` / `--no-loop` | project overrides |
 | `--duration <s\|auto>` | project length; `auto` = the length of each item's source video |
@@ -64,6 +65,19 @@ one batch item per file, in natural order (`a2` before `a10`). Put them before t
 | `--render-quality <proxy\|high>` | **high (default)**: heavy nodes (Liquid 3D, Smoke & Fire 3D, cloth, Defocus...) use their best detail for this render only; the graph file is never changed. **proxy**: the settings as saved. The CLI always writes full-size files. `--quality proxy` / `--quality high` mean the same. |
 | `--plugin <file.js>` | load node definitions (default/named exports; objects or arrays); repeatable |
 | `--quiet`, `--json`, `--dry-run` | no progress / JSON lines / list what would be written |
+
+### Part of the timeline
+
+`--range` changes only what is written. The frames are those of a full render at the same times (keyframes, cuts, seeds), from
+`from` up to but not including `to` (times are rounded to whole frames), and the sound is cut to match. PNG sequences keep the frame
+numbers of the full render, so a redone stretch drops straight into it. It applies to videos, sequences, sprite sheets, print
+sheets and sound files; a still picture is not affected. Simulations run up to the first frame by themselves. A graph that builds on
+earlier frames (Feedback, Previous Value, game state) is drawn from 0 without writing, so there the start of the range saves only
+the writing.
+
+```
+rsmps render film.rsmps.json --range 23.5-36 --out ./fix
+```
 
 Without overrides each Output node's own params decide (`kind`, `imageFormat`, `scale`, `columns`,
 `padding`, `name`). `kind: auto` becomes a video when a source is a video or the picture changes between

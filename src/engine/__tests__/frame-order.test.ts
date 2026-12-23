@@ -36,6 +36,25 @@ const specs: Spec[] = [
   { name: 'object-3d spin -> scene-3d', nodes: { o: ['object-3d', { shape: 'torus', spinX: 1 }], s: ['scene-3d', {}] }, edges: [['o', 'model', 's', 'models']], out: 's', moves: true },
   { name: 'animated picture -> image-to-3d model -> scene-3d', nodes: { n: ['gradient', { animate: 'rotate', cycles: 1 }], i: ['image-to-3d', {}], s: ['scene-3d', {}] }, edges: [['n', 'image', 'i', 'image'], ['i', 'model', 's', 'models']], out: 's', moves: true },
   { name: 'animated picture -> picture-on-surface model -> scene-3d', nodes: { n: ['gradient', { animate: 'rotate', cycles: 1 }], o: ['object-3d', { shape: 'sphere' }], p: ['picture-on-surface', { size: 1 }], s: ['scene-3d', {}] }, edges: [['o', 'model', 'p', 'surface'], ['n', 'image', 'p', 'picture'], ['p', 'model', 's', 'models']], out: 's', moves: true },
+  // what leaves marks behind keeps where its Motion was at earlier moments (lib/past-motion.ts)
+  { name: 'walking character -> footprints and drips -> scene-3d', nodes: { p: ['path-3d', { shape: 'points', points: '0, 0, 0\n0, 0, 1.2' }], w: ['follow-path', { mode: 'once' }], a: ['action-sequence', { actions: '0 walk' }], c: ['character-3d', {}], f: ['footprints', {}], d: ['drips', { every: 0.1 }], s: ['scene-3d', {}] }, edges: [['p', 'path', 'w', 'path'], ['w', 'motion', 'a', 'motion'], ['a', 'body', 'c', 'pose'], ['w', 'motion', 'c', 'motion'], ['c', 'leftFoot', 'f', 'leftFoot'], ['c', 'rightFoot', 'f', 'rightFoot'], ['w', 'motion', 'd', 'motion'], ['c', 'model', 's', 'models'], ['f', 'model', 's', 'models'], ['d', 'model', 's', 'models']], out: 's', moves: true },
+  // a Sky made of a moving picture: everything taken from it (light on matte, haze, the mirrored and the traced picture) follows the frame
+  ...([['classic', {}, false], ['matched', { skyLight: 'matched' }, false], ['matched, haze', { skyLight: 'matched' }, true], ['matched, floor reflections', { skyLight: 'matched', reflections: 'floor' }, false], ['raytraced', { raytraced: true, rtViewSamples: 2, rtRenderSamples: 2 }, false]] as const).map(([what, scene, haze]): Spec => ({
+    name: `moving sky picture and brightness, ${what} -> scene-3d`,
+    // (in "classic" only the picture moves, the brightness stands: a sky kept from the first frame would leave every frame alike)
+    nodes: {
+      n: ['gradient', { animate: 'rotate', cycles: 1 }],
+      b: ['keyframes', { curve: { keys: [{ t: 0, v: 0.2, interp: 'linear' }, { t: 1, v: 1.6, interp: 'linear' }] } }],
+      k: ['sky', { sky: 'own' }],
+      o: ['object-3d', { shape: 'sphere' }],
+      floor: ['object-3d', { shape: 'plane', posY: -0.6, objectScale: 3 }],
+      s: ['scene-3d', scene],
+      ...(haze ? { h: ['fog-3d', { density: 0.4 }] as [string, Record<string, unknown>] } : {}),
+    },
+    edges: [['n', 'image', 'k', 'picture'], ...(what === 'classic' ? [] : [['b', 'value', 'k', 'brightness'] as [string, string, string, string]]), ['k', 'sky', 's', 'sky'], ['o', 'model', 's', 'models'], ['floor', 'model', 's', 'models'], ...(haze ? [['s', 'image', 'h', 'picture'], ['s', 'depth', 'h', 'depth']] as [string, string, string, string][] : [])],
+    out: haze ? 'h' : 's',
+    moves: true,
+  })),
 ];
 
 function build(t: Awaited<ReturnType<typeof harness>>, spec: Spec): GraphDoc {
@@ -51,9 +70,10 @@ function build(t: Awaited<ReturnType<typeof harness>>, spec: Spec): GraphDoc {
   return { ...base, project: { ...base.project, width: SIZE, height: SIZE, fps: FPS, duration: FRAMES / FPS, loop: true }, nodes, edges } as unknown as GraphDoc;
 }
 
-async function shot(t: Awaited<ReturnType<typeof harness>>, g: GraphDoc, spec: Spec, f: number): Promise<string> {
+async function shot(t: Awaited<ReturnType<typeof harness>>, g: GraphDoc, spec: Spec, f: number, quality?: 'final'): Promise<string> {
   // a 3D Scene first answers with a quick picture (marked provisional) and sharpens it on later asks: compare what it settles on
-  const ask = () => t.engine.evaluate({ graph: g, node: spec.out, port: spec.port, seconds: f / FPS });
+  // (a traced picture in the view waits for its program to be built: ask for it as an export does)
+  const ask = () => t.engine.evaluate({ graph: g, node: spec.out, port: spec.port, seconds: f / FPS, quality: spec.name.includes('raytraced') ? 'final' : quality });
   let r = await ask();
   for (let n = 0; r.provisional?.size && n < 20; n++) r = await ask();
   expect(r.provisional?.size ?? 0, 'the picture settles').toBe(0);
@@ -83,6 +103,17 @@ describe('frames do not depend on the order they are asked for', () => {
       if (!spec.stateful) for (let f = 0; f < FRAMES; f++) { const T = await harness(); truth.push(await shot(T, build(T, spec), spec, f)); }
       const distinct = new Set(truth.length ? truth : ref).size;
       const bad: string[] = [];
+      // an export: every frame in order, final quality, on one engine, against that frame alone
+      if (spec.name.startsWith('moving sky')) {
+        const E = await harness();
+        const gE = build(E, spec);
+        for (let f = 0; f < FRAMES; f++) {
+          const inOrder = await shot(E, gE, spec, f, 'final');
+          if (f % 3) continue;
+          const F = await harness();
+          if (inOrder !== await shot(F, build(F, spec), spec, f, 'final')) bad.push(`final-in-order#${f}`);
+        }
+      }
       const note = (label: string, f: number, got: string) => {
         if (got !== ref[f]) bad.push(`${label}#${f}${ref.indexOf(got) >= 0 ? `(=in-order #${ref.indexOf(got)})` : ''}`);
       };

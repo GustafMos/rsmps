@@ -51,7 +51,8 @@ export default defineNode({
     let data;
     if (p.sky === OWN && ctx.in.picture) {
       const pic = ctx.in.picture;
-      const key = `own:${ctx.inputSignature('picture')}`;
+      // by what arrived, not by the wiring: a moving picture is a new sky every frame, a still one is built once
+      const key = `own:${ctx.inputKey?.('picture') || ctx.inputSignature('picture')}`;
       data = await skyData(key, async () => {
         // shrink on the GPU first (a 360 picture can be huge), then read the small copy
         const small = ctx.gpu.pass({

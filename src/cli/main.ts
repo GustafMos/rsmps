@@ -10,7 +10,7 @@
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
-import { parseArgs, parseForFlag, numberOpt, one, type OptionSpec } from './args';
+import { parseArgs, parseForFlag, parseTimeRange, numberOpt, one, type OptionSpec } from './args';
 import { CODEC_NAMES, CODECS, availableEncoders, requireEncoder, parseCodec } from './encode';
 import { audioRow, stillRow, STILL_ROWS, AUDIO_ROWS } from '../io/export-codecs';
 import { formatText, listFormats } from './formats';
@@ -49,6 +49,9 @@ Options (render)
   --out, -o <dir>            output folder (default ./out)
   --outputs <a,b>            only these Output nodes (ids or labels)
   --items <range>            batch items, 1-based: 1-5,8,10-
+  --range <from>-<to>        write only this part of the timeline, in seconds: 23.5-36, 23.5- or -7 (video, sequence, sprite sheet,
+                             print and sound). The frames equal those of a full render. A graph that builds on earlier frames
+                             (Feedback, game state) is drawn from 0 without writing, so it starts no sooner.
   --set <node>.<param>=<json>  override a param; repeatable. Output params work too: --set Out.columns=8
   --fps <n>                  project fps (and the fps of image-sequence inputs)
   --duration <s|auto>        project duration in seconds; 'auto' = length of each item's source video
@@ -91,6 +94,7 @@ const RENDER_SPEC: Record<string, OptionSpec> = {
   out: { value: true, alias: 'o' },
   outputs: { value: true },
   items: { value: true },
+  range: { value: true },
   set: { value: true, repeat: true },
   input: { value: true, repeat: true, greedy: true },
   fps: { value: true },
@@ -429,6 +433,7 @@ async function cmdRender(argv: string[]): Promise<number> {
   const outDir = resolve(one(p, 'out') ?? 'out');
   const count = batchCount(graph, registry);
   const items = one(p, 'items') ? parseItemRange(one(p, 'items')!, count) : undefined;
+  const range = one(p, 'range') === undefined ? undefined : parseTimeRange(one(p, 'range')!);
   const dry = p.flags.has('dry-run');
   const outputs = (one(p, 'outputs') ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 
@@ -449,6 +454,7 @@ async function cmdRender(argv: string[]): Promise<number> {
     outDir,
     outputs,
     items,
+    range,
     overrides: ov,
     durationFromSource: durationAuto,
     sequenceFps: fps ?? graph.project.fps,

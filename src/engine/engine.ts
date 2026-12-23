@@ -331,7 +331,8 @@ function variantMemo(scope: Scope, full: boolean, skipLive: boolean, loose: bool
 }
 
 function isTextured(v: unknown): v is ImageValue | MaskValue {
-  return !!v && typeof v === 'object' && 'texture' in (v as object);
+  // (a sky has a texture too, but lib/sky.ts owns it and makes it again on demand: asking for it here would only upload it)
+  return !!v && typeof v === 'object' && 'texture' in (v as object) && (v as { kind?: string }).kind !== 'sky';
 }
 
 /** Sockets whose values are GPU textures; every other output (regions, numbers, colours...) is a small CPU value. */
@@ -2004,6 +2005,10 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
           return !!edge && this.dependsOnLive(edge.from.node, scope, gidx.slot.has(edge) ? 'slot' : undefined);
         },
         inputsKey: () => (this.provisionalNotes.size ? null : `e${this.id}|${sortByPort(sigs).join('|')}|f${scope.frame}#${scope.item}`),
+        inputKey: (input: string) => {
+          const got = sigs.find((s) => s.startsWith(`${input}=`));
+          return got ? `e${this.id}|${got}` : '';
+        },
         inputSignature: (input: string, opts?: { ignoreLiveTick?: boolean }) => {
           const edge = edges.find((e) => e.to.port === input);
           const skipLive = !!opts?.ignoreLiveTick;
