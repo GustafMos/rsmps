@@ -442,6 +442,7 @@ export const createIo: CreateIo = async () => {
       }
       const res = await gate.evaluateHeld(req);
       try {
+        opts.onVaries?.(!!res.varies);
         opts.onErrors?.(res.errors);
         await opts.use(res.value);
       } finally {

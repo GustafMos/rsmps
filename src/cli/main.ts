@@ -35,8 +35,8 @@ Usage
                                                measure 3D shapes written as recipes ("rsmps model help": the language)
   rsmps model  scene <spec.json> --out <file.rsmps.json> [--picture out.png]
                                                parts with recipes and looks -> a finished 3D project (the make_scene tool; docs/CLI.md)
-  rsmps model  save <project.rsmps.json> --out <file.glb> [--node <label or id>] [--time <s>] [--scale <metres per unit>]
-                                               a project's 3D as one .glb file with its look (docs/CLI.md)
+  rsmps model  save <project.rsmps.json> --out <file.glb> [--node <label or id>] [--time <s>] [--still] [--scale <metres per unit>]
+                                               a project's 3D as one .glb file with its look and movement (docs/CLI.md)
   rsmps formats [--json]                       every output format, who writes it, and whether it works on this machine
   rsmps print-blank --out <dir> (--frames <n> | --seconds <s>) [options]   blank sheets for paper animation (--help)
 

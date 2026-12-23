@@ -50,6 +50,40 @@ it('rsmps model save writes the 3D of a project as .glb, the same bytes every ti
   }
 }, 120_000);
 
+it('rsmps model save saves what moves; --still and a still project give one pose', async () => {
+  const lines: string[] = [];
+  const log = vi.spyOn(console, 'log').mockImplementation((s) => void lines.push(String(s)));
+  const spec = join(dir, 'spin.json');
+  const project = join(dir, 'spin.rsmps.json');
+  try {
+    writeFileSync(spec, JSON.stringify({ parts: { crate: { recipe: 'box 0.4 0.4 0.4', look: 'oak' } } }));
+    expect(await main(['model', 'scene', spec, '--out', project])).toBe(0);
+    // nothing moves: the same file with and without --still
+    for (const [out, ...more] of [['s1.glb'], ['s2.glb', '--still']]) expect(await main(['model', 'save', project, '--out', join(dir, out), ...more])).toBe(0);
+    expect(readFileSync(join(dir, 's1.glb')).equals(readFileSync(join(dir, 's2.glb')))).toBe(true);
+    expect(lines.join('\n')).not.toContain('Movement:');
+    // now the crate spins
+    const doc = JSON.parse(readFileSync(project, 'utf8'));
+    const graph = doc.graph ?? doc;
+    graph.project = { ...graph.project, fps: 24, duration: 4, loop: true };
+    const crate = graph.nodes.find((n: { type: string }) => n.type === 'modeler-3d' || n.type === 'object-3d');
+    crate.params.spinY = 1;
+    writeFileSync(project, JSON.stringify(doc));
+    lines.length = 0;
+    expect(await main(['model', 'save', project, '--out', join(dir, 'm.glb')])).toBe(0);
+    expect(lines.join('\n')).toContain('Movement: 4 s, 97 keys.');
+    expect(await main(['model', 'save', project, '--out', join(dir, 't.glb'), '--still'])).toBe(0);
+    const json = (name: string) => {
+      const b = readFileSync(join(dir, name));
+      return JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString());
+    };
+    expect(json('m.glb').animations).toHaveLength(1);
+    expect(json('t.glb').animations).toBeUndefined();
+  } finally {
+    log.mockRestore();
+  }
+}, 120_000);
+
 it('rsmps model save gives a make_scene project its real size in metres', async () => {
   const lines: string[] = [];
   const log = vi.spyOn(console, 'log').mockImplementation((s) => void lines.push(String(s)));

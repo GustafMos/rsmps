@@ -282,20 +282,27 @@ graph as `<name>.scene.json`; `{ "change": "goggles.scene.json", ... }` starts f
 rsmps model scene goggles.json --out goggles.rsmps.json --picture goggles.png
 ```
 
-`model save` writes a project's 3D as one `.glb` file (binary glTF 2.0) with its look, for Blender, game engines and other 3D programs.
+`model save` writes a project's 3D as one `.glb` file (binary glTF 2.0) with its look and movement, for Blender, game engines and other 3D programs.
 It needs a graphics device (WebGPU).
 
 ```
 rsmps model save goggles.rsmps.json --out goggles.glb              # everything wired into the 3D Scene
 rsmps model save goggles.rsmps.json --out lens.glb --node Lens     # one node (label or id; group/node inside a group)
 rsmps model save goggles.rsmps.json --out g.glb --time 1.5 --scale 0.1   # the pose at 1.5 s; 1 scene unit = 0.1 m
+rsmps model save walk.rsmps.json --out walk.glb --still                    # one pose, no animation
 rsmps model save car.rsmps.json --out car.glb                      # a scene made with "unit": real size in metres
 ```
 
 Without `--node` it takes the 3D Scene. With several scenes (or no scene and several 3D nodes) it lists them and stops. Each part is one
 named object with its placement; Material pictures are laid on with one projection per triangle, and a Height that moves the surface
-becomes real geometry (at most 300,000 triangles). What the file cannot hold (lights, liquids, smoke, shadow catchers, bones, subsurface
-light, toon and other drawn looks) is listed after saving. The same project gives the same file every time.
+becomes real geometry (at most 300,000 triangles). What the file cannot hold is listed after saving: lights, liquids, smoke, shadow
+catchers, subsurface light, toon and other drawn looks, shapes that change over time, colours or Material settings that change over time,
+and the bones of a rigged model that no 3D Character poses. The same project gives the same file every time.
+
+**Movement.** A project that moves is saved with one animation (LINEAR keys): one loop with Loop on, else the whole length, one sample per
+frame, at most 30 a second and 3000 in all. The command prints it (`Movement: 4 s, 97 keys.`). `--still` or `--time <s>` saves one pose.
+A posed 3D Character or Animal 3D has its skeleton in the file either way. Parts that move as a whole move by their node; a mesh that
+changes its shape (cloth, water, a bent model) stays as it is at the start. A live source (camera, microphone) gives nothing here.
 
 **Sizes.** A scene made by `model scene` with a `"unit"` (mm, cm, m, in, ft) is saved in metres, with the request's own positions, sizes
 and pivots. In a project built by hand, set **Unit in metres** (an advanced setting) on the Group 3D the models go through; the file then
