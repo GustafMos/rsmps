@@ -344,3 +344,55 @@ it('takes the Steepest slope: 56 degrees is the old limit, more keeps steps cris
   const at = (h: HeightData) => h.data[Math.round(0.31 * SIZE)];
   expect(at(limitSlope(step, 1 / SIZE, 1 / SIZE, slopeOf(78)))).toBeGreaterThan(at(limitSlope(step, 1 / SIZE, 1 / SIZE)) + 0.01);
 });
+
+const worn = { budget: 200_000, tolerance: 1 / 250 };
+
+it('Worn edges: 0 changes nothing, and a sphere (no hard edge) stays as it was', () => {
+  for (const mode of ['displace', 'both'] as const) {
+    expect(displaceMesh(primitiveMesh('cube')!, BRICKS, set({ mode, round: 0 }), view)).toEqual(displaceMesh(primitiveMesh('cube')!, BRICKS, set({ mode }), view));
+    expect(displaceMesh(primitiveMesh('sphere')!, BRICKS, set({ mode, round: 0.03 }), view)).toEqual(displaceMesh(primitiveMesh('sphere')!, BRICKS, set({ mode }), view));
+  }
+});
+
+it('Worn edges: watertight, no face turned over, the same every time, within the budget', () => {
+  const cube = primitiveMesh('cube')!;
+  // no face turned over, with a flat relief raised, level or sunk (one sunk as deep as the radius, or far deeper than a small
+  // one, leaves a few hair-thin steps at the edges: under one face in 500)
+  for (const round of [0.008, 0.03, 0.1]) {
+    for (const h of [0, 0.03, -0.012, -0.03]) {
+      const m = displaceMesh(cube, height(() => h), set({ mode: 'both', round }), worn);
+      const thin = (round < 0.01 && h !== 0) || (round < 0.05 && h <= -round);
+      expect(folded(m, cube), `${round} ${h}`).toBeLessThanOrEqual(thin ? 400 : 0);
+      expect(edgeUses(m).every((n) => n === 2), `${round} ${h}`).toBe(true);
+    }
+  }
+  for (const mode of ['displace', 'both'] as const) {
+    const s = set({ mode, place: 'wrap', round: 0.03 });
+    const m = displaceMesh(cube, BRICKS, s, worn);
+    expect(edgeUses(m).every((n) => n === 2)).toBe(true);
+    expect(m.triangleCount).toBeLessThanOrEqual(worn.budget);
+    expect(m.normals.every(Number.isFinite) && m.positions.every(Number.isFinite)).toBe(true);
+    expect(displaceMesh(cube, BRICKS, s, worn).positions).toEqual(m.positions);
+  }
+  const small = displaceMesh(primitiveMesh('cube')!, BRICKS, set({ round: 0.008 }), { budget: 20_000, tolerance: 1 / 250 });
+  expect(small.triangleCount).toBeLessThanOrEqual(20_000);
+  expect(edgeUses(small).every((n) => n === 2)).toBe(true);
+});
+
+it('Worn edges: takes the edges and corners off unevenly, and leaves the faces', () => {
+  const cube = primitiveMesh('cube')!;
+  const half = cube.bounds.max[0], r = 0.03;
+  const m = displaceMesh(cube, height(() => 0), set({ mode: 'both', round: r }), worn);
+  const cuts: number[] = [];
+  for (let v = 0; v < m.vertexCount; v++) {
+    const depth = [0, 1, 2].map((k) => half - Math.abs(m.positions[v * 3 + k])).sort((a, b) => a - b);
+    expect(depth[0]).toBeGreaterThan(-1e-6);
+    // away from every edge (1.7 r, and further where a chip reaches: 3 r at most): still on the cube
+    if (Math.hypot(depth[0], depth[1]) > 3.1 * r) expect(depth[0]).toBeLessThan(1e-6);
+    else if (depth[1] < r && depth[2] > 3 * r) cuts.push(depth[0] + depth[1]);
+  }
+  // no point is left on the sharp edge, and how much is gone differs along it
+  expect(Math.min(...cuts)).toBeGreaterThan(0.05 * r);
+  expect(Math.max(...cuts)).toBeGreaterThan(3 * Math.min(...cuts));
+  expect(m.bounds.max[0]).toBeCloseTo(half, 6);
+});

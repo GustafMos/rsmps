@@ -582,6 +582,8 @@ export interface MaterialPhys {
   reliefMode?: 'displace' | 'both';
   /** The steepest the moved surface runs, in degrees. Absent: 56. */
   reliefSlope?: number;
+  /** Radius by which the hard convex edges of the moved surface are worn round, scene units. Absent: 0. */
+  edgeRound?: number;
   /** The relief changes with time: the displaced mesh is made coarser in the viewer. */
   reliefMoves?: boolean;
 }

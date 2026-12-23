@@ -81,7 +81,7 @@ fn phSurf(base: vec3f, n0: vec3f, pl: vec3f, nl: vec3f, tanW: vec3f) -> PhSurf {
   var alpha = u.mA.w;
   var p0 = u.ph0; var p1 = u.ph1; var p2 = u.ph2; var p4 = u.ph4; var p5 = u.ph5;
   var spread = 0.0;
-  ${anyMap ? 'phPlace(pl, nl);' : ''}
+  ${anyMap ? 'gWorn = u.ph7.w;\n  phPlace(pl, nl);' : ''}
   ${has('colorMap') ? 'let tc = phRead(matColor);\n  alb = alb * tc.rgb;\n  alpha = alpha * tc.a;' : ''}
   ${has('packA') ? 'let ka = phRead(matPackA);\n  rough = ka.r;\n  metal = ka.g;\n  p1.w = ka.b;' : ''}
   ${has('packB') ? 'let kb = phRead(matPackB);\n  p2.x = kb.r;\n  p2.y = kb.g;\n  p5.w = kb.b;' : ''}

@@ -341,6 +341,8 @@ ${body}`,
 
   // ---- how far the surface moves: both sides in scene units (a side that does not move it stays at 0)
   const reliefMode = A.maps.relief || B.maps.relief ? (pa.reliefMode === 'both' || pb.reliefMode === 'both' ? 'both' : 'displace') : null;
+  const edgeRound = Math.max(...[pa, pb].map((q) => (q.reliefMode ? (q.edgeRound ?? 0) : 0)));
+  const worn = edgeRound > 0 ? { edgeRound } : {};
   const reliefRead = (textures: Record<string, ImageValue>): string =>
     ([[A, 'a'], [B, 'b']] as const).map(([m, n]) => {
       if (!m.maps.relief) return `fn rel_${n}(uv: vec2f) -> f32 { return 0.0; }`;
@@ -469,8 +471,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return vec4f(mix(rel_a(uv), rel_b(uv), mw
     filmIor: lerp(pa.filmIor, pb.filmIor, mean),
     wired: [...wired].sort(),
     mapFrame: h.mapFrame, mapPlace: h.mapPlace, mapGrain: h.mapGrain, mapTurn: h.mapTurn,
-    // Steepest slope: the larger of the two that move the surface
-    ...(reliefMode ? { reliefMode, reliefSlope: Math.max(...[pa, pb].filter((q) => q.reliefMode).map((q) => q.reliefSlope ?? 56)), ...(pa.reliefMoves || pb.reliefMoves || opts.maskMoves ? { reliefMoves: true } : {}) } : {}),
+    // Steepest slope and Worn edges: the larger of the two that move the surface
+    ...(reliefMode ? { reliefMode, reliefSlope: Math.max(...[pa, pb].filter((q) => q.reliefMode).map((q) => q.reliefSlope ?? 56)), ...(pa.reliefMoves || pb.reliefMoves || opts.maskMoves ? { reliefMoves: true } : {}), ...worn } : {}),
   };
   return {
     kind: 'material',

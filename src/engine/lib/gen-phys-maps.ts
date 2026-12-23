@@ -32,6 +32,24 @@ fn phWrapFace(axis: u32, nl: vec3f, A: vec4f, y: vec2f) -> PhWrap {
   if (nl.y >= 0.0) { return PhWrap(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 0.0, 1.0), vec2f(-A.z, y.y + c - A.w)); }
   return PhWrap(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 0.0, -1.0), vec2f(-A.z, y.x - c + A.w));
 }
+/**
+ * Worn edges (r = their radius, 0 = none): a moved, rounded corner stands in or out of the box, so where the two sides of it are
+ * blended (the surface faces half way between them, nl) they would read different places of their pictures and show both, doubled.
+ * There the place is taken back by how far the surface stands out of the box (the mean of the two sides' distances): on the middle
+ * of the edge both then read the edge itself. Away from the blend nothing moves.
+ */
+fn phWornPos(p: vec3f, nl: vec3f, A: vec4f, y: vec2f, r: f32) -> vec3f {
+  if (!(r > 0.0)) { return p; }
+  let rel = p - vec3f(A.z, 0.5 * (y.x + y.y), A.w);
+  let d = abs(rel) - vec3f(A.x, 0.5 * (y.y - y.x), A.y);
+  let R = max(8.0 * r, 0.12);
+  let n = abs(nl) + vec3f(1e-4);
+  let even = min(n, n.yzx) / max(n, n.yzx); // the pairs xy, yz, zx: 1 = half way
+  var q = smoothstep(vec3f(0.35), vec3f(1.0), even) * clamp(vec3f(1.0) + min(d, d.yzx) / R, vec3f(0.0), vec3f(1.0));
+  q = q / max(q.x + q.y + q.z, 1.0);
+  let c = 0.5 * (d + d.yzx) * q;
+  return p - sign(rel) * (c + c.zxy);
+}
 /** How much the way round is stretched so that a whole number of copies closes it (at most 13 %, quarter turns only; else 1). */
 fn phWrapStretch(A: vec4f, k: f32, turn: f32) -> f32 {
   let n = 4.0 * (A.x + A.y) * abs(k);
@@ -56,6 +74,7 @@ export const PH_WRAP_VARS = /* wgsl */ `
 var<private> gWrapA: vec4f;
 var<private> gWrapB: vec4f;
 var<private> gWrapSize: vec3f;
+var<private> gWorn: f32; // Worn edges' radius, 0 = none
 fn phWrapOn() -> bool { return (u32(u.ph6.w + 0.5) / 2u) % 4u == 3u && gWrapB.z > 0.5; }
 `;
 
@@ -163,7 +182,8 @@ fn phPlace(pl: vec3f, nl: vec3f) {
     let A = gWrapA * gWrapSize.xzxz;
     let y = gWrapB.xy * gWrapSize.y;
     let f = phWrapStretch(A, u.mD.x, u.ph6.z);
-    gTap = array<PhTap, 3>(phWrapTap(0u, pl, nl, A, y, f, w.x), phWrapTap(1u, pl, nl, A, y, f, w.y), phWrapTap(2u, pl, nl, A, y, f, w.z));
+    let q = phWornPos(pl, nl, A, y, gWorn);
+    gTap = array<PhTap, 3>(phWrapTap(0u, q, nl, A, y, f, w.x), phWrapTap(1u, q, nl, A, y, f, w.y), phWrapTap(2u, q, nl, A, y, f, w.z));
     return;
   }
   gTap = array<PhTap, 3>(phTap(pl, Ux, Vx, w.x), phTap(pl, Uy, Vy, w.y), phTap(pl, Uz, Vz, w.z));
