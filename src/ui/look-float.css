@@ -465,7 +465,7 @@ html[data-look='float'] .rs-node--terrain .rs-row__label, html[data-look='float'
 html[data-look='float'] .rs-node__err { color: var(--danger); }
 html[data-look='float'] .rs-node__req { border-radius: var(--r-ctl); background: transparent; }
 html[data-look='float'] .rs-node__ms { font-variant-numeric: tabular-nums; }
-html[data-look='float'] .rs-node__errtext, html[data-look='float'] .rs-node__warntext { border-radius: var(--r-field); padding: 4px var(--s-3); }
+html[data-look='float'] .rs-node__fix, html[data-look='float'] .rs-node__errtext, html[data-look='float'] .rs-node__warntext { border-radius: var(--r-field); padding: 4px var(--s-3); }
 html[data-look='float'] .rs-node__warntext { background: rgba(245, 197, 66, 0.1); }
 /* working: a thin 3 px accent line along the bottom edge, filled by --p (the badge shows the percent); the existing meter is that line */
 html[data-look='float'] .rs-node__meter { left: 0; right: 0; bottom: 0; height: 3px; border-radius: 0 0 var(--r-node) var(--r-node); overflow: hidden; background: transparent; }

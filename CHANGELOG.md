@@ -4,6 +4,9 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+### Fixed
+- **The timeline line stays inside its bar.** With Keep going on, or while live, it ran on over the Loop and "…" buttons once the time passed the project's length. It now stays full.
+
 ## [0.90.0-beta.53] - 2026-12-22
 
 Materials that behave like real ones, 42 ready to use, and bricks you can feel. Big 3D scenes open and play much faster.

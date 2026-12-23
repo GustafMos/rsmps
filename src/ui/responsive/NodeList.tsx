@@ -12,6 +12,7 @@ import { micStatusLine } from '../lib/mic-status';
 import { missingInputs, summaryLine } from '../lib/guide';
 import { fedByLiveDepth } from '../lib/depthGuess';
 import { GUESS_SUMMARY, useDepthGuess } from '../lib/useDepthModel';
+import { applyFixes, fixFor, useFaceVersion } from '../lib/noteFix';
 
 /**
  * The graph as a list: nodes in evaluation order with their one-line summaries. For when wiring is not the task: tap selects, the
@@ -29,6 +30,7 @@ export function NodeList() {
   const errors = usePlayer((s) => s.errors);
   const audio = usePlayer((s) => s.audio);
   const guess = useDepthGuess();
+  useFaceVersion(); // the lines below are read again when a node has something new to say
   const graph = useEd((s) => s.graph);
   const ordered = useMemo(() => evaluationOrder(nodes, edges), [nodes, edges]);
   const wiredOf = useMemo(() => {
@@ -72,6 +74,7 @@ export function NodeList() {
           const viewed = viewedId === fullId(n.id);
           const err = errors.get(fullId(n.id));
           const sum = summaryOf(n.id);
+          const fix = fixFor(def, n);
           return (
             <li key={n.id} className={`rs-nlist__item${sel ? ' is-selected' : ''}${n.bypass ? ' is-bypassed' : ''}${err ? ' has-error' : ''}`}>
               <button
@@ -100,6 +103,12 @@ export function NodeList() {
                 <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={() => { ed.select([n.id]); showTab('inspector'); }} aria-label="Edit parameters">
                   <Icon name="chevronRight" size={18} />
                 </button>
+              )}
+              {fix && !err && (
+                <div className="rs-nlist__fix" role="note">
+                  <span>{fix.note}</span>
+                  <button className="rs-btn" onClick={() => applyFixes(ed, [{ path: [...path, n.id], fix }])}>{fix.label}</button>
+                </div>
               )}
             </li>
           );

@@ -336,6 +336,10 @@ html[data-vp='phone'] .rs-graph__crumbs { top: var(--s-2); }
 .rs-nlist__title { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rs-nlist__sum { font-size: 12px; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rs-nlist__item > .rs-btn { align-self: center; }
+/* a one-tap mend (NodeDef.noteFix): its own row under the node */
+.rs-nlist__item:has(> .rs-nlist__fix) { flex-wrap: wrap; }
+.rs-nlist__fix { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); padding: 0 var(--s-3) var(--s-2); font-size: var(--fs-sm); color: var(--text); }
+.rs-nlist__fix .rs-btn { min-height: 40px; }
 
 /* More tab */
 .rs-more { flex: 1; overflow-y: auto; padding: var(--s-2) 0 var(--s-6); background: var(--bg-1); -webkit-overflow-scrolling: touch; }

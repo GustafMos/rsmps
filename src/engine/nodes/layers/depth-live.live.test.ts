@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Gpu } from '../../gpu/gpu';
 import { setDepthAiService, type DepthAiService } from '../../lib/depth-ai-bridge';
 import { setLightDevice } from '../../lib/device-class';
+import { onFaceChange } from '../../lib/face-signal';
 import { setLiveDetectClock } from '../../lib/live-detect';
 import { addNode, connect, createGraph } from '../../graph';
 import { harness } from '../../testing';
@@ -173,17 +174,18 @@ describe('depth-live Speed on Automatic', () => {
     const computer = await once('auto', false);
     const old = await once(undefined, true);
     expect([phone.ran, computer.ran, old.ran]).toEqual([252, 392, 392]);
-    expect([phone.note, computer.note]).toEqual([undefined, undefined]);
+    // the fake engine takes pictures through the processor: that is said on any device
+    expect([phone.note, computer.note]).toEqual(['Pictures are copied: slower', 'Pictures are copied: slower']);
     expect(phone.face).toContain('Fast');
     expect(computer.face).toContain('Medium');
   });
 
   it('a heavy choice says so on a phone, and the CPU is said too', async () => {
-    expect((await once('392', true)).note).toBe('Heavy for a phone: set Speed to Automatic');
-    expect((await once('518', false)).note).toBeUndefined();
-    expect((await once('252', true)).note).toBeUndefined();
+    expect((await once('392', true)).note).toBe('Pictures are copied: slower. Heavy for a phone');
+    expect((await once('518', false)).note).toBe('Pictures are copied: slower');
+    expect((await once('252', true)).note).toBe('Pictures are copied: slower');
     const cpu = await once('518', true, 'wasm');
-    expect(cpu.note).toBe('The model is running on the CPU here, so depth updates slowly. Heavy for a phone: set Speed to Automatic');
+    expect(cpu.note).toBe('On the CPU: depth updates slowly. Heavy for a phone');
     expect(cpu.face).toBe('On the CPU, slow');
   });
 });
@@ -213,5 +215,37 @@ describe('depth-live edge snap on a phone', () => {
     expect(await snappedAt('auto', true)).toEqual([480]);
     expect(await snappedAt('auto', false)).toEqual([640]);
     expect(await snappedAt('252', true)).toEqual([640]);
+  });
+});
+
+describe('depth-live node face', () => {
+  it('is told again as soon as a run has finished, and only when something changed', async () => {
+    const face = () => depthLive.summary!({ size: '392' } as never, new Set(['image']));
+    /** One run of a model of that kind; what the face was told during it. */
+    const run = async (card: 'none' | 'works') => {
+      const f = fake(true, card);
+      f.release();
+      const s = await scene();
+      const told: string[] = [];
+      const stop = onFaceChange(() => told.push(face()));
+      await s.at(0, 'final');
+      stop();
+      return told;
+    };
+    await run('works');
+    expect(face()).toBe('Live depth · Medium · on the GPU');
+    expect((await run('none')).at(-1)).toBe('Medium · via the processor, slower');
+    expect(await run('none')).toEqual([]);
+  });
+
+  it('offers Use Automatic for a heavy Speed on a phone only, and only with the model', async () => {
+    fake();
+    const s = await scene();
+    await s.at(0, 'final');
+    const fix = (size: string, light: boolean) => depthLive.noteFix!({ size } as never, { light });
+    expect(fix('392', true)).toEqual({ note: 'Heavy for a phone', label: 'Use Automatic', set: { size: 'auto' } });
+    expect([fix('518', false), fix('252', true), fix('auto', true)]).toEqual([null, null, null]);
+    setDepthAiService(null);
+    expect(fix('392', true)).toBeNull();
   });
 });
