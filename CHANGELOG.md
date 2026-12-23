@@ -4,15 +4,42 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+## [0.90.0-beta.55] - 2026-12-23
+
+Take your 3D models out of the app with their materials on. Wood grain follows every board, water fills the joints between stones, and an AI assistant can save pictures and videos for you.
+
 ### Added
+- **Save as .glb**: a 3D Scene, and every node with a 3D Model, saves as one file with its shape, part names and materials, for Blender, web pages and game engines. The button is in the Inspector and in the node's menu.
+- Group 3D: **Unit in metres** (Advanced settings) gives a saved .glb its real size.
+- Material: **Texture runs along: Each piece.** Wood grain runs along the longest side of every separate board or beam, tilted ones too, and no two boards look the same. Oak, Walnut and Maple do this by themselves when you add them.
+- New material presets: **Wood planks** and **Stone setts** (flat city paving in tight rows).
+- Mix Material: **Fill low spots.** The second material lies like water, sand or snow: joints and dents fill first, the tops stay dry longest. **Puddles mirror** makes puddles smooth, still water while the ground between them keeps its look.
+- Material: Relief scale (Advanced settings) makes all of its relief deeper or flatter at once.
+- 3D Scene: **Firm contact**, stronger contact shadows under round shapes, so a ball no longer seems to float. Saved scenes keep theirs.
+- Defocus: Smooth falloff. Depth Remap: Lens spacing.
 - Desktop app: **Folder for assistants** (Settings, AI assistant). Choose a folder and an AI assistant can save projects there. It can save nowhere else and never replaces your files.
 - Desktop app: AI assistants can now draw pictures and videos, and save them in that folder.
+- AI assistant: every material preset works by name in a scene, takes a color and comes out in real-world size. New: real background blur from a camera f-stop, copies along a path, puddle size, copies that glow or turn to dark glass by chance (lit windows), and parts that keep their own names.
+- Command line: `--input` loads 3D models (.glb, .gltf, .vrm, .obj), .cube LUTs, splats and subtitles, for example `--input "Hero=hero.glb"`. A file the node cannot take is named instead of dropped.
+- Command line: `rsmps model save project.rsmps.json --out car.glb` saves a model, and `rsmps render --range 23.5-34` writes only a part of the timeline.
 - **Wiki.** Short guides and a page for every node (what it does, when it was added and last changed, known limitations) at https://github.com/GustafMos/rsmps/wiki.
 - Help: node pages list the node's known limitations.
 
+### Changed
+- 3D Modeler: its Save as .glb is now the same button as everywhere else, with materials. Save as .obj stays.
+- Material presets: the depth follows the Size setting. Leather has a finer, real-size grain.
+- Footprints and Drip Trail no longer slow down as a scene gets longer (up to 8 times faster after 40 seconds).
+- AI assistant: a scene in the Studio light stands before plain grey, the white lamp panels only show in reflections. A scene too long for a link is saved as a file, a heavy picture steps down in quality and says so, and all mistakes come in one answer.
+
 ### Fixed
-- Help: the first line of 16 node pages, such as CRT Display, no longer stops in the middle of a sentence.
+- **Settings changed on a group or preset node, such as Brick color, were lost** in a shared file, a share link and a scene saved by an AI assistant. Files made before this fix need those settings set again.
+- 3D Character: files that keep the body in centimetres and the bones in metres get their real size (Correct size, in Advanced settings; off in saved projects, so nothing already placed changes).
+- 3D Character: every skin of a file moves, and a helmet or sword that hangs on a bone goes with it.
+- Sky: light from a moving picture follows it on every frame of a render. It froze at the first frame.
 - Desktop app: the AI assistant connection works again in the installed app. Settings said this version had none.
+- AI assistant: tipped shapes keep the direction of their pattern when a group has many shapes, and a look written with the wrong word says so instead of coming out white.
+- Command line: videos 1920, 1280 or 640 pixels wide can be read again, and upright phone videos are read upright with newer ffmpeg versions.
+- Help: the first line of 16 node pages, such as CRT Display, no longer stops in the middle of a sentence.
 
 ## [0.90.0-beta.54] - 2026-12-23
 

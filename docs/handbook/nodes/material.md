@@ -69,7 +69,7 @@ A surface look for 3D nodes: a physical surface (color, metallic, roughness, gla
 - **Texture offset X** _(advanced)_: Starts at 0. Goes from -2 to 2.
 - **Texture offset Y** _(advanced)_: Starts at 0. Goes from -2 to 2.
 - **Triplanar mapping** _(advanced)_: Project the pictures from three sides: right for shapes without UV coordinates (SDF, extrusions). Off = projected from the front only. A switch, on to start with.
-- **Texture runs along**: Which of the object's axes the picture's left-to-right runs along, on the faces that hold that axis. Wood grain, brush marks, planks. Choices: X; Y; Z. Starts as X.
+- **Texture runs along**: Which way the picture's left-to-right runs (wood grain, brush marks): along an axis of the object. Each piece: along the longest side of every separate piece, for things built of boards and beams. Choices: X; Y; Z; Each piece. Starts as X.
 - **Texture size from** _(advanced)_: Scene: the picture keeps its real size (1 copy every 1 / Texture scale units) however big the object is. Object: it grows with the object. Choices: Scene; Object. Starts as Scene.
 - **Texture placed by** _(advanced)_: Wrapped box: the pictures run round the corners of the upright sides. Box: each side on its own. Model UVs: the model's own layout (Box where it has none). Front: from the front only. Choices: Wrapped box; Box; Model UVs; Front. Starts as Wrapped box.
 - **Texture turn** _(advanced)_: Starts at 0 degrees. Goes from 0 to 360.
