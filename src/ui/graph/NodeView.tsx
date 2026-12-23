@@ -51,6 +51,7 @@ import './node.css';
 import './bake.css';
 import '../layers.css';
 import { rateSwitch } from '../lib/rateSwitch';
+import { applyFixes, fixFor, noteWithout, useFaceVersion } from '../lib/noteFix';
 
 /** Equal when every value of two plain records is the same (one subscription per node, so a change elsewhere does not re-render it). */
 const shallowRecordEqual = <T extends Record<string, unknown>>(a: T, b: T) => {
@@ -144,6 +145,8 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
   const audioInfo = usePlayer((st) => st.audio, (a, b) => a === b);
   // fed by a Live Depth that is only guessing: the node says so instead of its usual line
   const guessLine = useGuessSummary(fullId, wired);
+  // a summary may tell what the last run found (Live Depth): it is asked again when that changes
+  const faceVersion = useFaceVersion();
   const baseSummary = useMemo(() => {
     if (!def?.summary && !missingInputs(def, wired).length) return '';
     try {
@@ -154,13 +157,15 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
     } catch {
       return '';
     }
-  }, [def, node.params, wired, clockKey, guessLine]);
+  }, [def, node.params, wired, clockKey, guessLine, faceVersion]);
   // a Microphone says whether sound is really coming in, not just what it is set to
   const usualSummary = node.type === 'microphone' && !node.bypass && !missingInputs(def, wired).length ? micStatusLine(baseSummary, audioInfo.running, audioInfo.micState) : baseSummary;
   const shownSummary = guessLine && !node.bypass && !missingInputs(def, wired).length ? guessLine : usualSummary;
   // a live simulation still stepping toward the frame asked for says so ("Catching up · frame 12 of 90") in front of its usual line
   const catchUp = usePlayer((st) => st.notes.get(fullId));
-  const summary = catchUp && shownSummary ? `${catchUp} · ${shownSummary}` : shownSummary;
+  const fix = fixFor(def, node);
+  const note = catchUp && fix ? noteWithout(catchUp, fix.note) : catchUp;
+  const summary = note && shownSummary ? `${note} · ${shownSummary}` : shownSummary;
 
   const missing = !def;
   const hasAudioOut = !!def && Object.values(def.outputs as OutputSchema).some((o) => o.type === 'audio');
@@ -299,11 +304,23 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
       {!node.collapsed && node.type === WALL_NODE && layout.summaryY !== null && <div style={{ position: 'absolute', left: 0, right: 0, top: layout.summaryY, height: SUMMARY_H }}><WallChip node={node} /></div>}
       {!node.collapsed && summary && layout.summaryY !== null && !hasSessionParam(def) && node.type !== CROWD_NODE && node.type !== WALL_NODE && (
         <div className="rs-node__summary" style={{ top: layout.summaryY, height: SUMMARY_H }} title={summary}>
-          {frameTxt ? `${frameTxt} · ${summary}` : summary}
+          <span>{frameTxt ? `${frameTxt} · ${summary}` : summary}</span>
         </div>
       )}
       {error && !node.collapsed && <div className="rs-node__errtext" role="alert" title={error}>{error}</div>}
-      {liveWarn && !error && !node.collapsed && <div className="rs-node__warntext" role="note" title={liveWarn}>{liveWarn}</div>}
+      {(liveWarn || fix) && !error && !node.collapsed && (
+        <div className="rs-node__below">
+          {fix && (
+            <div className="rs-node__fix" role="note">
+              <span>{fix.note}</span>
+              <button className="rs-btn rs-node__fixbtn" data-nodrag onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); applyFixes(ed, [{ path: fullId.split(PATH_SEP), fix }]); }}>
+                {fix.label}
+              </button>
+            </div>
+          )}
+          {liveWarn && <div className="rs-node__warntext" role="note" title={liveWarn}>{liveWarn}</div>}
+        </div>
+      )}
       {boundary && (
         <div className="rs-row rs-row--io rs-node__newport" style={{ top: layout.height + 2, height: ROW_H }} title={node.type === GROUP_INPUT_TYPE ? 'Drag a wire from an inner input here to add a group input' : 'Drag a wire from an inner output here to add a group output'}>
           {node.type === GROUP_INPUT_TYPE ? (
