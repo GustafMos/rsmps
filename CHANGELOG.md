@@ -5,7 +5,7 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 ## [Unreleased]
 
 ### Added
-- **Wear Mask** (new node): finds a model's worn edges, inner corners, upward faces, the places near the ground and under ledges, from its shape. Wire it into **Where**.
+- **Wear Mask** (new node): finds a model's worn edges, inner corners, upward faces, the places near the ground and under ledges, from its shape. Wire it into **Where**. Inner corners and under ledges also see the other objects of the same 3D Scene (**Other objects too**), so dirt gathers where they meet.
 - **Layered materials:** several Mix Materials can lie on one another, each in its own places. A 3D Scene draws them, also Raytraced.
 - **Where** on Mix Material (two materials by place, with Edge height for moss on top or chipped paint) and on Scatter on Surface (copies grow only there).
 - One-step setups on a Material: **Worn edges**, **Dirt in corners**, **Moss on top**, **Grime below ledges**. **Choose where they grow** on a Scatter on Surface, **Grow ivy on it** on a model in a 3D Scene.

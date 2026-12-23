@@ -5,6 +5,7 @@
  */
 import { refineForMask, surfaceReach, type PictureData, type RefineReach } from './surface-reach';
 import { toPhysical } from './mat-mix';
+import { joinedWith, neighbourKey, neighboursOf } from './surface-near';
 import { bottomOf, layerTerms, MAX_TERMS, reachKey, termNumbers, upOf, type V3 } from './surface-mask';
 import type { ImageValue, MaterialValue, ModelPart, NodeGpu, SurfaceMaskTerm } from '../types';
 
@@ -13,16 +14,22 @@ export interface MaskPartsCtx {
   quality?: string;
   host?: { canRaytrace?: () => boolean };
   note?: (text: string) => void;
+  /** The picture will be asked for again: lets a moving neighbour's dirt catch up once it stands. */
+  provisional?: (note: string) => void;
 }
 
 /** Triangles all layered parts of a picture share: the viewer, a phone, a finished export. A part never gets fewer than it has. */
 export const MASK_BUDGET = { view: 200_000, phone: 80_000, final: 600_000 };
 const PICTURE_SIDE = 512;
 const KEPT = 8;
+/** Above this many parts of one mesh they are read alone: each would need a reading and a mesh of its own. */
+const MAX_NEAR_COPIES = 32;
 
 type Mesh = ModelPart['mesh'];
 interface Refined { mesh: Mesh; reach: Float32Array }
 const refined = new WeakMap<Mesh, Map<string, Refined>>();
+/** Per part (its mesh, which copy of it, and all of it but the neighbours): what its last picture showed and asked for. */
+const last = new WeakMap<Mesh, Map<string, { r: Refined; asked: string }>>();
 const pictures = new WeakMap<ImageValue, Promise<PictureData>>();
 const split = new WeakMap<MaterialValue, { bottom: MaterialValue; layers: MaterialValue[] }>();
 const ids = new WeakMap<object, number>();
@@ -78,6 +85,10 @@ export async function surfaceMaskParts(ctx: MaskPartsCtx, parts: readonly ModelP
   const total = ctx.quality === 'final' ? MASK_BUDGET.final : ctx.host?.canRaytrace?.() === false ? MASK_BUDGET.phone : MASK_BUDGET.view;
   const tolerance = ctx.quality === 'final' ? 0.03 : 0.045;
   const out: ModelPart[] = [];
+  const shapes = sources.map((q) => q.mesh);
+  const copies = new Map<Mesh, number>();
+  const sharing = new Map<Mesh, number>();
+  for (const q of parts) sharing.set(q.mesh, (sharing.get(q.mesh) ?? 0) + 1);
   for (let i = 0; i < parts.length; i++) {
     const q = parts[i];
     if (!layeredPart(q)) {
@@ -98,24 +109,43 @@ export async function surfaceMaskParts(ctx: MaskPartsCtx, parts: readonly ModelP
     if (dropped) ctx.note?.(`One model can follow ${MAX_TERMS} different shape rules at once: further ones are left out.`);
     const ups = terms.reaches.map((t) => upOf(t, m, size));
     const budget = Math.max(q.mesh.triangleCount, Math.floor(total / count));
-    const key = [idOf(source), ...size, budget, tolerance, ...terms.reaches.map((t, k) => `${reachKey(t)}|${ups[k].map((v) => v.toFixed(4)).join()}|${t.picture ? idOf(t.picture) : ''}`)].join(';');
+    const own = [idOf(source), ...size, budget, tolerance, ...terms.reaches.map((t, k) => `${reachKey(t)}|${ups[k].map((v) => v.toFixed(4)).join()}|${t.picture ? idOf(t.picture) : ''}`)].join(';');
+    // the other objects near enough to be met, per term that looks for them (a gap of a tenth of the width still touches)
+    const neighbours = terms.reaches.map((t) => (t.near && sharing.get(q.mesh)! <= MAX_NEAR_COPIES && (t.where === 'corners' || t.where === 'under') && t.width > 0 ? neighboursOf(parts, shapes, i, size, t.width * 1.1) : []));
+    const key = [own, ...neighbours.map(neighbourKey)].join(';');
+    const copy = copies.get(q.mesh) ?? 0;
+    copies.set(q.mesh, copy + 1);
     let byMesh = refined.get(q.mesh);
     if (!byMesh) refined.set(q.mesh, (byMesh = new Map()));
     let r = byMesh.get(key);
-    if (!r) {
+    let byPart = last.get(q.mesh);
+    if (!byPart) last.set(q.mesh, (byPart = new Map()));
+    const part = `${copy};${own}`;
+    const before = byPart.get(part);
+    // Reading the shape again takes too long for every frame of a moving neighbour. So a new placement first shows what this part
+    // had, and is worked out when it is asked for a second time: playing never stutters, a standing picture catches up, an export is exact.
+    if (!r && before && before.asked !== key && ctx.quality !== 'final' && ctx.provisional) {
+      r = before.r;
+      ctx.provisional('Dirt between objects is catching up');
+    } else if (!r) {
       const reaches: RefineReach[] = [];
       for (let k = 0; k < terms.reaches.length; k++) {
         const t = terms.reaches[k];
         const picture = t.picture ? await pictureData(ctx.gpu, t.picture) : undefined;
-        reaches.push({ ...surfaceReach(source, size, t, ups[k], picture), width: t.width });
+        const shape = neighbours[k].length ? joinedWith(source, size, neighbours[k], t.width, t.where as 'corners' | 'under') : source;
+        reaches.push({ ...surfaceReach(shape, size, t, ups[k], picture), width: t.width });
       }
       r = refineForMask(q.mesh, size, reaches, { budget, tolerance });
-      if (byMesh.size >= KEPT) byMesh.delete(byMesh.keys().next().value!);
+      // (copies each have their own neighbours: room for all of them)
+      const room = Math.max(KEPT, 2 * Math.min(MAX_NEAR_COPIES, sharing.get(q.mesh)!));
+      if (byMesh.size >= room) byMesh.delete(byMesh.keys().next().value!);
       byMesh.set(key, r);
-    } else {
+    } else if (byMesh.has(key)) {
       byMesh.delete(key);
       byMesh.set(key, r);
     }
+    if (byPart.size >= 4 * KEPT && !byPart.has(part)) byPart.delete(byPart.keys().next().value!);
+    byPart.set(part, { r, asked: key });
     const { lod: _lod, ...rest } = q;
     out.push({ ...rest, mesh: r.mesh, material: bottom });
     terms.layers.forEach((l, k) => {

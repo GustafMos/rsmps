@@ -617,6 +617,8 @@ export interface SurfaceMaskTerm {
   invert: boolean;
   /** What top, low and under call up: the model's own top (turns with it) or the scene's. */
   up: 'model' | 'world';
+  /** corners and under only: the other still solid parts of the same scene count too (lib/surface-near.ts). Absent: off. */
+  near?: boolean;
   /** where = picture only: laid on by the model's UVs, or from the front over the model's bounds when it has none. */
   picture?: ImageValue;
 }

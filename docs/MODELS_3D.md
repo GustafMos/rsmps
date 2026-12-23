@@ -62,7 +62,7 @@ Select a 3D Scene, or any node with a **3D Model** output, and press **Save as .
 
 Worn paint, dirt, moss and ivy are placed by the model's shape, so the same setup fits whatever model you put it on. All of it is ordinary nodes and wires.
 
-- **Wear Mask** works out the places: outer edges, inner corners, faces looking up, near the ground or under ledges. **Only within** keeps one mask inside another, and **Show on** previews it on your model.
+- **Wear Mask** works out the places: outer edges, inner corners, faces looking up, near the ground or under ledges. **Only within** keeps one mask inside another, and **Show on** previews it on your model. **Other objects too** (inner corners and under ledges) also counts the other still, solid objects of the same 3D Scene, so dirt gathers where a cap stone or a floor meets the wall.
 - **Where** on a Mix Material takes the mask: material B shows only in the white places. **Edge height** above 0 makes B lie on top, like moss; below 0 it lies deeper, like chipped paint. Stack several Mix Materials for several kinds of wear.
 - **Where** on a Scatter on Surface grows the copies only there.
 - One-step setups: select a Material that is wired into something and press **Worn edges**, **Dirt in corners**, **Moss on top** or **Grime below ledges**. On a model that stands in a 3D Scene, **Grow ivy on it** adds a Climbing Plant.

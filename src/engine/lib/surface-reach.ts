@@ -52,6 +52,8 @@ const WEAK = 15 * RAD;
 const NONE = 0.5 * RAD;
 /** Meshes above these are not searched for places where their pieces run into each other. */
 const MAX_PIECES = 400, MAX_PIECE_TRIS = 60_000;
+/** Meshes joined with their neighbours (lib/surface-near.ts): where they meet is the point, so many more pieces are searched. */
+export const joinedShapes = new WeakSet<ParsedModel>();
 
 // ---------------------------------------------------------------- welding
 
@@ -229,7 +231,8 @@ function readShape(mesh: ParsedModel, size: V3): Shape {
     piece[t] = id;
   }
   const pieces = pieceId.size;
-  if (pieces < 2 || pieces > MAX_PIECES || nt > MAX_PIECE_TRIS) return { edges, meets: [] };
+  const more = joinedShapes.has(mesh) ? 8 : 1;
+  if (pieces < 2 || pieces > MAX_PIECES * more || nt > MAX_PIECE_TRIS * (more > 1 ? 2 : 1)) return { edges, meets: [] };
   const bvh = buildTriangleBvh(Q, Uint32Array.from(tris));
   const closed = new Uint8Array(pieces).fill(1);
   for (const a of open) closed[pieceId.get(root(a))!] = 0;
@@ -244,7 +247,8 @@ function readShape(mesh: ParsedModel, size: V3): Shape {
   }
   const side = longestSide(mesh, size);
   const meets = meetings(bvh, tris, face, piece, side * 1e-6);
-  return { edges: uncovered(edges, bvh, piece, closed, box, side), meets };
+  // (joined meshes are read for inner corners and ledges only: no outward edge is looked for, so none has to be found hidden)
+  return { edges: more > 1 ? edges : uncovered(edges, bvh, piece, closed, box, side), meets };
 }
 
 /** The outward edges without the stretches that lie inside (or against) another closed piece: there is no edge to see there. */

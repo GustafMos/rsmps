@@ -125,6 +125,7 @@ export default defineNode({
       hint: 'The model\u2019s top turns with the model. Straight up always faces up in the scene (snow).',
       visibleIf: (p) => p.where === 'top' || p.where === 'low' || p.where === 'under',
     },
+    near: { type: 'bool', default: true, label: 'Other objects too', advanced: true, hint: 'Dirt also gathers where another object in the same 3D Scene touches this one.', visibleIf: (p) => p.where === 'corners' || p.where === 'under' },
   },
   summary: (p) => {
     const where = p.where as Marks;
@@ -146,6 +147,7 @@ export default defineNode({
       seed: p.seed,
       invert: p.invert,
       up: p.up as SurfaceMaskTerm['up'],
+      ...((where === 'corners' || where === 'under') && p.near ? { near: true } : {}),
     };
     let mask: SurfaceMaskValue = { kind: 'surfaceMask', terms: [own] };
     const painted = ctx.in.painted;

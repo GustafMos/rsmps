@@ -1,6 +1,7 @@
 import { cameraBasis, PROJECTION_ID, simpleCamera } from './gen-camera';
 import { displaceParts } from './mesh-displace';
 import { surfaceMaskParts } from './surface-mask-parts';
+import { clearGlass } from './surface-near';
 import { OVER_UNIFORM_BYTES, overExtraEntries, overShader, overUniformData, overVariantOf, overVariantKey, type OverVariant } from './surface-mask-over';
 import { pieceParts } from './mesh-pieces';
 import { spunRotation, rgba, rotationZYX, spinPhase } from './gen-common';
@@ -1850,7 +1851,6 @@ interface SceneGroup {
   layer: number;
 }
 /** Glass you see through: drawn after everything else. */
-const clearGlass = (m: MaterialValue): boolean => (m.model === 'glass' || (m.model === 'physical' && (m.phys?.transmission ?? 0) > 0)) && !m.solidGlass && !m.pictureOnly && !m.maps.background;
 const overIds = new WeakMap<object, number>();
 let overId = 0;
 const overIdOf = (o: object): number => {

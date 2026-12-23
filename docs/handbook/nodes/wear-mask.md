@@ -27,6 +27,7 @@ Marks the places of a 3D model where wear, dirt or growth would be, worked out f
 - **Invert** _(advanced)_: Marks everything except these places. A switch, off to start with.
 - **Seed** _(advanced)_: Another pattern of breakup. Starts at 1. Goes from 0 to 996, whole numbers only.
 - **Top is** _(advanced)_: The model’s top turns with the model. Straight up always faces up in the scene (snow). Choices: The model’s top; Straight up. Starts as The model’s top.
+- **Other objects too** _(advanced)_: Dirt also gathers where another object in the same 3D Scene touches this one. A switch, on to start with.
 
 ## Wires in
 

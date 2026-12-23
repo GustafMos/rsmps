@@ -22,7 +22,7 @@ export const MASK_DEFAULTS: SurfaceMaskTerm = {
 };
 
 /** Everything that decides a term's REACH (not its amount): equal strings may share one number per vertex. */
-export const reachKey = (t: SurfaceMaskTerm): string => `${t.where}|${t.where === 'top' || t.where === 'picture' ? 0 : t.width}|${t.where === 'edges' || t.where === 'picture' ? '' : t.up}`;
+export const reachKey = (t: SurfaceMaskTerm): string => `${t.where}|${t.where === 'top' || t.where === 'picture' ? 0 : t.width}|${t.where === 'edges' || t.where === 'picture' ? '' : t.up}${t.near ? '|near' : ''}`;
 
 const clamp01 = (v: number): number => (v > 0 ? (v < 1 ? v : 1) : 0);
 const smooth = (a: number, b: number, x: number): number => {
