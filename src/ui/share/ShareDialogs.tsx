@@ -180,7 +180,7 @@ export function IncomingShareDialog() {
       footer={
         <>
           <button className="rs-btn" onClick={done}>Cancel</button>
-          <button className="rs-btn rs-btn--primary" onClick={() => { done(); void ed.newProjectTab(graph, incoming.kind === 'game' ? 'game' : 'graph'); }}>Open in a new tab</button>
+          <button className="rs-btn rs-btn--primary" onClick={() => { done(); openFeature(null); void ed.newProjectTab(graph, incoming.kind === 'game' ? 'game' : 'graph'); }}>Open in a new tab</button>
         </>
       }
     >

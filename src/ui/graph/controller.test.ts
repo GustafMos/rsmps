@@ -47,3 +47,18 @@ describe('a fit asked for while the graph is hidden', () => {
     expect(ctl.takeFit()).toBeNull();
   });
 });
+
+describe('the graph root listeners', () => {
+  it('fire when the root is set, not for the same element, and for null', () => {
+    const ctl = new GraphController();
+    let calls = 0;
+    ctl.rootListeners.add(() => calls++);
+    const el = {} as HTMLElement;
+    ctl.root = el;
+    expect(calls).toBe(1);
+    ctl.root = el;
+    expect(calls).toBe(1);
+    ctl.root = null;
+    expect(calls).toBe(2);
+  });
+});

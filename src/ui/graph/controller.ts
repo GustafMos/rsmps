@@ -28,7 +28,18 @@ export function saveWireStyle(style: WireStyle): void {
  */
 export class GraphController {
   view = { x: 60, y: 60, zoom: 1 };
-  root: HTMLElement | null = null;
+  private _root: HTMLElement | null = null;
+  /** The graph's root element (null while unmounted). Setting a different element calls every `rootListeners` entry. */
+  get root(): HTMLElement | null {
+    return this._root;
+  }
+  set root(el: HTMLElement | null) {
+    if (el === this._root) return;
+    this._root = el;
+    this.rootListeners.forEach((l) => l());
+  }
+  /** Called whenever `root` changes (e.g. the graph panel mounts later, or remounts with a new element). */
+  readonly rootListeners = new Set<() => void>();
   layer: HTMLElement | null = null;
   pending: SVGPathElement | null = null;
   hint: HTMLElement | null = null;
