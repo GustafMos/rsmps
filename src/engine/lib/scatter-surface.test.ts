@@ -100,3 +100,19 @@ describe('scatter on surface', () => {
     for (let v = 0; v < r.model!.vertexCount; v++) expect(Math.abs(r.model!.positions[v * 3 + 1])).toBeLessThan(surf.max[1] + 1);
   });
 });
+
+describe('scatterPoints with a mask', () => {
+  const tri = (): ReturnType<typeof surfaceTriangles> => ({
+    pos: new Float32Array([0, 0, 0, 1, 0, 0, 0, 0, 1]), nrm: new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0]), cum: new Float64Array([0.5]), total: 0.5, count: 1, min: [0, 0, 0], max: [1, 0, 1],
+  });
+  const o = { seed: 3, onlyOnTop: 0.5, minDist: 0.02 };
+  it('a mask that is white everywhere places exactly the same points', () => {
+    expect(scatterPoints(tri(), 100, { ...o, mask: () => 1 })).toEqual(scatterPoints(tri(), 100, o));
+  });
+  it('keeps to the white places, throwing more, and gives up when there are none', () => {
+    const half = scatterPoints(tri(), 100, { seed: 1, onlyOnTop: 0, minDist: 0, mask: (_t, u) => (u < 0.1 ? 1 : 0) });
+    expect(half).toHaveLength(100);
+    expect(half.every((p) => p.p[0] < 0.1)).toBe(true);
+    expect(scatterPoints(tri(), 100, { ...o, mask: () => 0 })).toEqual([]);
+  });
+});

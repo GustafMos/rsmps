@@ -28,6 +28,8 @@ export interface Conversion {
   ways: ConversionWay[];
 }
 
+const PAINTED_WORDS = 'The picture is laid on the model by its own texture layout, or from the front if it has none. White is where it applies.';
+
 /** The table. Same-kind wires are not listed (they never convert). Keep it sorted by `from`; add new pairs only here (plus a runner in convert-run.ts). */
 export const CONVERSIONS: Conversion[] = [
   {
@@ -72,6 +74,16 @@ export const CONVERSIONS: Conversion[] = [
     from: 'mask',
     to: 'image',
     ways: [{ id: 'mask-picture', chip: 'mask → picture', describe: 'The mask is used as a grey picture.' }],
+  },
+  {
+    from: 'mask',
+    to: 'surface',
+    ways: [{ id: 'painted-surface', chip: 'painted → surface', describe: PAINTED_WORDS }],
+  },
+  {
+    from: 'image',
+    to: 'surface',
+    ways: [{ id: 'picture-surface', chip: 'painted → surface', describe: PAINTED_WORDS }],
   },
   ...POINTS_CONVERSIONS,
 ];

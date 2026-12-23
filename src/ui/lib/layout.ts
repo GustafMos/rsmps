@@ -223,8 +223,11 @@ export function layoutNode(node: NodeInstance, def: AnyNodeDef | undefined, miss
     }
     // an advanced setting has no row on the node while the Advanced settings box is unticked, unless it is wired or pinned
     const pinnedExplicit = new Set(view.pinned ?? def.defaultPins ?? []);
-    const params = visibleParams(def, node.params, new Set([...Object.keys(counts).filter((k) => counts[k] > 0), ...view.wired])).filter(([k, p]) => !(kindRow && k === 'kind') && (node.showAdvanced || !isAdvancedParam(p) || wiredSet.has(k) || pinnedExplicit.has(k)));
-    const pinnedSet = new Set(view.pinned ?? basicPins(def, node.params, node.showAdvanced));
+    // inputs count too: a setting may hide or show by what is wired into the node (Mix Material's Where)
+    const wiredIn = (view.wiredIo ?? []).filter((k) => k.startsWith('in:')).map((k) => k.slice(3));
+    const wiredAll = new Set([...Object.keys(counts).filter((k) => counts[k] > 0), ...view.wired, ...wiredIn]);
+    const params = visibleParams(def, node.params, wiredAll).filter(([k, p]) => !(kindRow && k === 'kind') && (node.showAdvanced || !isAdvancedParam(p) || wiredSet.has(k) || pinnedExplicit.has(k)));
+    const pinnedSet = new Set(view.pinned ?? basicPins(def, node.params, node.showAdvanced, wiredAll));
     const shown = params.filter(([k]) => view.expanded || pinnedSet.has(k) || wiredSet.has(k) || stopWired.has(k));
     const hidden = params.filter(([k]) => !shown.some(([s]) => s === k));
     // Bundle sockets (one vector wire for an X / Y / Z group) take a row of their own right above their members, but only
@@ -389,9 +392,10 @@ export function bodyPins(def: AnyNodeDef, node: NodeInstance, legacy: string[] |
   return [...new Set([...(base ?? basicPins(def, node.params, node.showAdvanced)), ...near])];
 }
 
-/** `in:port` / `out:port` of the wires on a node, but only when the node has sockets that hide while unused (otherwise empty, so layouts of other nodes stay as they were). */
+/** `in:port` / `out:port` of the wires on a node, but only when the node has sockets that hide while unused or settings that go by a wire (otherwise empty, so layouts of other nodes stay as they were). */
 export function wiredIoOf(def: AnyNodeDef, nodeId: string, edges: Edge[]): string[] {
-  const hides = Object.values(def.inputs as InputSchema).some((d) => d.visibleIf) || Object.values(def.outputs as OutputSchema).some((d) => d.visibleIf);
+  const hides = Object.values(def.inputs as InputSchema).some((d) => d.visibleIf) || Object.values(def.outputs as OutputSchema).some((d) => d.visibleIf)
+    || Object.values(def.params as Record<string, ParamDef>).some((p) => p.hideWhenWired || p.showWhenWired);
   if (!hides) return [];
   const out = new Set<string>();
   for (const e of edges) {
@@ -414,12 +418,12 @@ export const BASIC_PLAIN = 3;
 export const BASIC_ROWS = 6;
 
 /** The settings in the node's basic set, in node order. */
-export function basicPins(def: AnyNodeDef, params: Record<string, unknown>, showAdvanced?: boolean): string[] {
+export function basicPins(def: AnyNodeDef, params: Record<string, unknown>, showAdvanced?: boolean, wiredInputs?: ReadonlySet<string>): string[] {
   if (def.defaultPins) return [...def.defaultPins];
   const out: string[] = [];
   let wired = 0;
   let plain = 0;
-  for (const [key, p] of visibleParams(def, params)) {
+  for (const [key, p] of visibleParams(def, params, wiredInputs)) {
     if (!showAdvanced && isAdvancedParam(p)) continue;
     const flag = (p as ParamDef).wire;
     if (flag === 'rare') continue;
