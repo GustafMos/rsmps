@@ -4,6 +4,9 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+### Fixed
+- Desktop app: the AI assistant connection works again in the installed app. Settings said this version had none.
+
 ## [0.90.0-beta.54] - 2026-12-23
 
 Keep the preview light and still get the best clip, then open what you recorded as a project of its own. People in 3D scenes can act, and it can snow on them.

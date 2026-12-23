@@ -362,7 +362,10 @@ async function cmdRender(argv: string[]): Promise<number> {
   }, []);
   const assigned = assignInputs(graph, registry, { positional: p.positionals.slice(1), targeted, recursive: p.flags.has('recursive'), sequence: p.flags.has('sequence') });
   graph = assigned.graph;
-  for (const a of assigned.assigned) rep.info(`${a.count} input(s) → ${a.node}`);
+  for (const a of assigned.assigned) {
+    rep.info(`${a.count} input(s) → ${a.node}`);
+    if (a.skipped.length) rep.warn(`${a.node} cannot take ${a.skipped.map((f) => basename(f)).join(', ')}: skipped.`);
+  }
 
   // Export overrides.
   const ov: Overrides = {};

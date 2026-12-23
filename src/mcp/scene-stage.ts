@@ -71,6 +71,14 @@ function skyInput(shown: number): number {
   return r4(x <= 0.0031308 ? x * 12.92 : 1.055 * x ** (1 / 2.4) - 0.055);
 }
 
+/** The Studio sky's walls, high and level (linear light, as in studioPanorama). */
+const STUDIO_GREY = [0.1, 0.07];
+const greyHex = (linear: number): string => {
+  const v = Math.min(1, linear);
+  const c = Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)).toString(16).padStart(2, '0');
+  return `#${c}${c}${c}`;
+};
+
 /** The cloud colours of a look with the sky's top and low colour taken from the backdrop. */
 function cloudInks(look: CloudLook, backdrop: string[]): Record<string, number[]> {
   const l = LOOKS[look];
@@ -286,6 +294,8 @@ function spiritLayer(b: Build, name: string, def: SpiritDef, image: string, to: 
 /** A puddle is this far across unless "puddleSize" says: in metres, or in scene units when the unit is not known. */
 const PUDDLE_M = 0.8;
 const PUDDLE_SCENE = 0.2;
+/** How full the joints of a wet paving stand away from the puddles (0..1 of the stones' height). */
+const JOINT_WATER = 0.12;
 /** An edge fades over about this much: metres. */
 const SHORE_M = 0.09;
 
@@ -304,6 +314,12 @@ function sizePuddles(b: Build, k: number, metre: number | null): void {
     const fade = metre ? clamp((SHORE_M * metre * k) / (tile / cells) / 1.5, 0.015, 0.12) : 0.04;
     p.mask.inBlack = r4(1 - level - fade);
     p.mask.inWhite = r4(1 - level + fade);
+    if (p.joints) {
+      // the mask is how deep the water stands: shallow at the shore, and a little in every joint
+      p.mask.inBlack = r4(Math.max(0, 1 - level - 2 * fade));
+      p.mask.inWhite = r4(Math.min(1, 1 - level + 3 * fade));
+      p.mask.outBlack = JOINT_WATER;
+    }
   }
   // a plain wet ground: its Noise is 230 px for puddles about 0.8 scene units across
   for (const p of b.pools) p.params.scale = Math.round(clamp((230 * p.size * k) / 0.8, 8, 4000));
@@ -596,6 +612,9 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
       }).id
     : null;
   const painted = !clouds && skyDef.sky === 'backdrop' && !!backdrop;
+  // the Studio's big white lamp panels are for the light and the reflections: behind the models stands its plain grey (a sea shows its own horizon)
+  const room = !clouds && !backdrop && skyDef.sky === 'studio' && !input.sea;
+  const behindColors = room ? STUDIO_GREY.map((v) => greyHex(v * clamp(skyDef.brightness ?? 1, 0, 8))) : backdrop;
   const sky = clouds
     ? addNode(b, 'sky', 'sky', { sky: 'own' }).id
     : skyDef.sky === 'none' ? null : addNode(b, 'sky', 'sky', { sky: painted ? 'own' : skyDef.sky === 'backdrop' ? 'studio' : skyDef.sky, ...(skyDef.brightness !== undefined ? { brightness: skyDef.brightness } : {}), ...(skyDef.turn !== undefined ? { turn: skyDef.turn } : {}) }).id;
@@ -665,7 +684,7 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
     ...(sun?.strength !== undefined ? { sun: clamp(sun.strength, 0, 1) } : {}),
     ...(sun?.from ? { lightAzimuth: clamp(sun.from[0], -180, 180), lightElevation: clamp(sun.from[1], -90, 90) } : {}),
     ...(sun?.color && sun.color.toLowerCase() !== '#ffffff' ? { sunColor: [...hexRgb(sun.color), 1] } : {}),
-    ...((backdrop && sky && !painted) || clouds ? { skyBehind: false } : {}),
+    ...((backdrop && sky && !painted) || clouds || room ? { skyBehind: false } : {}),
     ...(disc ? { sunDisc: r4(disc) } : {}),
   }).id;
   if (sunKeys) {
@@ -690,8 +709,8 @@ export function buildStage(b: Build, tops: Built[], project: { width: number; he
 
   // the picture chain
   let image = `${scene}.image`;
-  if (clouds || (backdrop && !painted)) {
-    const colors = (backdrop ?? []).map(hexRgb);
+  if (clouds || (behindColors && !painted)) {
+    const colors = (behindColors ?? []).map(hexRgb);
     const two = (c: number[][]) => (c.length > 1 ? c : [c[0], c[0]]);
     const m = addNode(b, 'behind', 'merge').id;
     let behind: string;

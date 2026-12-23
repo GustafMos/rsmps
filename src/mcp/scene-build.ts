@@ -184,6 +184,8 @@ export interface Puddles {
   mask: Record<string, unknown>;
   water: Record<string, unknown>;
   puddles: number;
+  /** Laid stones: the water fills the joints first. */
+  joints: boolean;
   /** How far across one puddle is, in the caller's unit. */
   size?: number;
 }
@@ -274,10 +276,12 @@ function puddleNodes(b: Build, ground: string, made: PresetLook, wet: { puddles:
   const places = addNode(b, `${ground}_places`, 'texture-noise', { kind: 'soft', scale: 6, detail: 2, seed, size: '1024', colorA: [1, 1, 1, 1], colorB: [0, 0, 0, 1] });
   const mask = addNode(b, `${ground}_shore`, 'levels', { inBlack: 0.6, inWhite: 0.66 });
   const water = addNode(b, `${ground}_water`, 'material', { model: 'pbr', baseColor: '#16181c', roughness: r4(Math.min(0.2, Math.max(0.03, wet.rough))), mapScale: 0.2 });
-  const mixed = addNode(b, `wet_${ground}`, 'mix-material', { heightBlend: 0, mirrors: true });
+  // between laid stones the water runs into the joints first; on a ground of small grain that would only speckle
+  const joints = !!findPreset('material', made.pattern.preset)?.nodes.some((n) => n.type === 'texture-tiles');
+  const mixed = addNode(b, `wet_${ground}`, 'mix-material', { heightBlend: 0, mirrors: true, ...(joints ? { fill: 1 } : {}) });
   // the mask on the water's colour too (white in the puddles) gives the water a tile of its own, wider than the ground's
   b.wires.push(`${places.id}.image -> ${mask.id}.image`, `${mask.id}.image -> ${water.id}.colorMap`, `${ground}.material -> ${mixed.id}.a`, `${water.id}.material -> ${mixed.id}.b`, `${mask.id}.image -> ${mixed.id}.mask`);
-  b.puddles.push({ pattern: made.pattern, ground: made.params, places: places.params!, mask: mask.params!, water: water.params!, puddles: wet.puddles, size: wet.puddleSize });
+  b.puddles.push({ pattern: made.pattern, ground: made.params, places: places.params!, mask: mask.params!, water: water.params!, puddles: wet.puddles, size: wet.puddleSize, joints });
   return mixed.id;
 }
 
