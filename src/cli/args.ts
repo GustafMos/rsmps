@@ -79,3 +79,13 @@ export function parseForFlag(name: string): { preset?: string; videoFor?: string
   if (!sheetFor.includes(name) && !videoFor.includes(name)) throw new Error(`Unknown --for "${name}" (${[...sheetFor, 'vj', 'editing'].join(', ')}).`);
   return { ...(sheetFor.includes(name) ? { preset: name } : {}), ...(videoFor.includes(name) ? { videoFor: name } : {}) };
 }
+
+/** `--range <from>-<to>` in seconds; one side may be left out: `23.5-36`, `23.5-`, `-7`. */
+export function parseTimeRange(text: string): { from?: number; to?: number } {
+  const m = /^\s*(\d+(?:\.\d*)?|\.\d+)?\s*-\s*(\d+(?:\.\d*)?|\.\d+)?\s*$/.exec(text);
+  if (!m || (m[1] === undefined && m[2] === undefined)) throw new Error(`Bad --range "${text}": give seconds as <from>-<to>, for example 23.5-36, 23.5- or -7.`);
+  const from = m[1] === undefined ? undefined : Number(m[1]);
+  const to = m[2] === undefined ? undefined : Number(m[2]);
+  if (to !== undefined && to <= (from ?? 0)) throw new Error(`Bad --range "${text}": the end must be after the start.`);
+  return { ...(from !== undefined ? { from } : {}), ...(to !== undefined ? { to } : {}) };
+}

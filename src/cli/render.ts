@@ -10,9 +10,12 @@ import type { PcmAudio } from '../engine/audio/api';
 import { renderAudioOffline } from '../engine/audio/offline';
 import { hasAudioOutput } from '../engine/audio/runner';
 import type { Registry } from '../engine/define';
-import { Engine, defaultParams } from '../engine/engine';
+import { Engine, defaultParams, statefulNow } from '../engine/engine';
 import { Gpu, createHeadlessDevice } from '../engine/gpu/gpu';
 import { batchCount, outputNodes, upstream } from '../engine/graph';
+import { flattenGraph, hasGroups } from '../engine/group';
+import { effectiveWorkMode } from '../engine/lib/project-abilities';
+import { bestQualityGraph } from '../engine/lib/work-mode';
 import type { AssetInfo, GraphDoc, ImageValue, MaskValue, NodeInstance } from '../engine/types';
 import { fitAudio } from '../io/audio-util';
 import { resolvePattern, sanitizeFileName, sequencePattern, uniqueName, type NameTokens } from '../io/naming';
@@ -33,7 +36,6 @@ import { beginOwnVideo, encodeAudioOwn, frameModeOf, hapFormatOf } from '../io/o
 import { fileTimestamps, isReordered } from '../io/encode-order';
 import { readFileSync } from 'node:fs';
 import { NodeHost } from './host';
-import { bestQualityGraph } from '../engine/lib/work-mode';
 import { pendingProcesses } from '../engine/process';
 import { EvalGate } from '../io/gate';
 import { MemoryProcessLibrary, ProcessRuntime, pendingMessage } from '../io/processes';
@@ -93,6 +95,22 @@ export interface RenderOptions {
    * 'proxy' or absent: the settings as saved. The headless render always writes full-size files, so proxy only means "no raising".
    */
   renderQuality?: 'proxy' | 'high';
+  /** Write only this part of the timeline (`--range`), in seconds; an absent end is the start or end of the timeline. */
+  range?: TimeRange;
+}
+
+export interface TimeRange {
+  from?: number;
+  to?: number;
+}
+
+/** The frames a range writes: `first` up to but not including `end`, of a timeline of `frames`. */
+export function rangeFrames(range: TimeRange | undefined, frames: number, fps: number): { first: number; end: number } {
+  if (!range) return { first: 0, end: frames };
+  const first = Math.round((range.from ?? 0) * fps);
+  const end = range.to === undefined ? frames : Math.min(frames, Math.round(range.to * fps));
+  if (end <= first) throw new Error(`--range holds no frame: the timeline is ${+(frames / fps).toFixed(3)} s long (${frames} frames at ${fps} fps).`);
+  return { first, end };
 }
 
 export interface PlannedFile {
@@ -304,7 +322,7 @@ Run them in the app, or pass --process to run them first (headless, results are 
         rep.event({ event: 'job-start', item: item + 1, output: 'sound', job: jobNo, jobs: items.length });
         try {
           if (prepError) throw new Error(prepError);
-          const written = await exportSound({ graph, registry, host, row: ov.sound, outDir: opts.outDir, tmp: tmp ?? tmpdir(), used, item, count, rep, where });
+          const written = await exportSound({ range: opts.range, graph, registry, host, row: ov.sound, outDir: opts.outDir, tmp: tmp ?? tmpdir(), used, item, count, rep, where });
           for (const f of written) {
             summary.files.push(f);
             rep.event({ event: 'file', item: item + 1, output: 'sound', path: f });
@@ -381,14 +399,18 @@ Run them in the app, or pass --process to run them first (headless, results are 
             if (r.note) rep.warn(`${where}: ${r.note}`);
           }
 
+          // A still is the timeline's first frame whatever the range says.
+          if (kind === 'image' && opts.range) rep.warn(`${where}: --range does not change a still picture.`);
+          const { first, end } = rangeFrames(kind === 'image' ? undefined : opts.range, frames, itemGraph.project.fps);
+
           if (dry) {
-            const planned = planFiles(kind, params, codec, tokens, frames, sw, sh, used);
-            summary.plan.push({ item: item + 1, output: label, kind: kind === 'video' ? `video (${codec.label})` : kind, frames: kind === 'image' ? 1 : frames, width: sw, height: sh, ...planned });
+            const planned = planFiles(kind, params, codec, tokens, frames, sw, sh, used, first, end - first);
+            summary.plan.push({ item: item + 1, output: label, kind: kind === 'video' ? `video (${codec.label})` : kind, frames: kind === 'image' ? 1 : end - first, width: sw, height: sh, ...planned });
             continue;
           }
 
           const ctx: JobCtx = {
-            engine: engine!, gpu: gpu as Gpu, host, graph: itemGraph, out, item, count, frames, params, tokens, used, outDir: opts.outDir, tmp: tmp!, rep, firstVideo, registry, label, where,
+            engine: engine!, gpu: gpu as Gpu, host, graph: itemGraph, out, item, count, frames, first, end, params, tokens, used, outDir: opts.outDir, tmp: tmp!, rep, firstVideo, registry, label, where,
             report: opts.report ? summary.report : null,
             allItems: items,
             prepareItem: async (i) => {
@@ -470,7 +492,10 @@ interface JobCtx {
   out: NodeInstance;
   item: number;
   count: number;
+  /** Frames of the whole timeline; only `first` up to `end` are written (see `rangeFrames`). */
   frames: number;
+  first: number;
+  end: number;
   params: OutParams;
   tokens: (w: number, h: number, frame?: number, frameCount?: number) => NameTokens;
   used: Set<string>;
@@ -530,7 +555,7 @@ async function writePng(file: string, data: Uint8ClampedArray, width: number, he
   writeFileSync(file, await encodePngRgba(data, width, height));
 }
 
-function planFiles(kind: Kind, p: OutParams, codec: CodecSpec, tokens: JobCtx['tokens'], frames: number, w: number, h: number, used: Set<string>): { path: string; note?: string } {
+function planFiles(kind: Kind, p: OutParams, codec: CodecSpec, tokens: JobCtx['tokens'], frames: number, w: number, h: number, used: Set<string>, first: number, written: number): { path: string; note?: string } {
   switch (kind) {
     case 'image':
       return { path: uniqueName(used, `${resolvePattern(p.name, tokens(w, h))}.${imageExt(p.imageFormat)}`) };
@@ -544,7 +569,7 @@ function planFiles(kind: Kind, p: OutParams, codec: CodecSpec, tokens: JobCtx['t
     }
     case 'sequence': {
       const dir = uniqueName(used, sequenceDir(p.name, tokens(w, h)));
-      return { path: `${dir}/${resolvePattern(sequencePattern(p.name), tokens(w, h, 0, frames))}.${imageExt(p.imageFormat)}`, note: `${frames} files` };
+      return { path: `${dir}/${resolvePattern(sequencePattern(p.name), tokens(w, h, first, frames))}.${imageExt(p.imageFormat)}`, note: `${written} files` };
     }
   }
 }
@@ -576,6 +601,32 @@ async function renderFrame(c: JobCtx, frame: number): Promise<Img> {
 function nodeLabel(g: GraphDoc, id: string): string {
   const n = g.nodes.find((x) => x.id === id);
   return n ? n.label || n.type : id;
+}
+
+/**
+ * True when a frame upstream of the Output depends on the frames drawn before it (Feedback, Previous Value, a node that keeps state, a delayed
+ * wire). Simulations are not among them: they run up from frame 0 by themselves, whatever frame is asked for.
+ */
+function dependsOnHistory(graph: GraphDoc, registry: Registry, out: string): boolean {
+  const flat = hasGroups(graph) ? flattenGraph(graph).graph : graph;
+  const up = upstream(flat, out);
+  const project = { ...flat.project, workMode: effectiveWorkMode(graph, registry) };
+  return flat.nodes.some((n) => {
+    const def = registry.get(n.type);
+    if (!def || !up.has(n.id)) return false;
+    return !!def.usesPrevious || !!def.feedback || statefulNow(def, project) || flat.edges.some((e) => e.from.node === n.id && def.outputs[e.from.port]?.delayed);
+  });
+}
+
+/** Before a range that starts in the middle: draw the earlier frames without writing them, where the picture needs that. */
+async function warmUp(c: JobCtx): Promise<void> {
+  if (!c.first || !dependsOnHistory(c.graph, c.registry, c.out.id)) return;
+  c.rep.info(`${c.where}: drawing the ${c.first} frames before the range first (not written): this graph builds on earlier frames.`);
+  for (let f = 0; f < c.first; f++) {
+    const img = await renderFrame(c, f);
+    c.gpu.release(img.texture);
+    c.rep.progress(`${c.label} (before the range)`, f + 1, c.first);
+  }
 }
 
 /** Cheap motion test for kind 'auto': do frames 0, 1 and the middle differ? */
@@ -661,13 +712,14 @@ function rel(c: JobCtx, abs: string): string {
 export async function exportPrintSheets(c: JobCtx): Promise<string[]> {
   const p = c.params;
   const title = sanitizeFileName(resolvePattern(p.name, c.tokens(c.graph.project.width, c.graph.project.height)));
+  await warmUp(c);
   const files = await exportPrint({
     params: p.print,
     title,
-    frames: c.frames,
+    frames: c.end - c.first,
     fps: c.graph.project.fps,
     renderFrame: async (f) => {
-      const px = await frameBytes(c, f, 1, false, true);
+      const px = await frameBytes(c, c.first + f, 1, false, true);
       return { width: px.width, height: px.height, data: px.data };
     },
     progress: (fraction) => c.rep.progress(c.label, Math.round(fraction * 100), 100),
@@ -732,7 +784,8 @@ async function exportSequence(c: JobCtx): Promise<string[]> {
   const float = stillRow(p.imageFormat)?.float === true;
   const files: string[] = [];
   let dir = '';
-  for (let f = 0; f < c.frames; f++) {
+  await warmUp(c);
+  for (let f = c.first; f < c.end; f++) {
     if (float) {
       const h = await frameHalf(c, f, p.scale);
       if (!dir) dir = uniqueName(c.used, sequenceDir(p.name, c.tokens(h.width, h.height)));
@@ -740,7 +793,7 @@ async function exportSequence(c: JobCtx): Promise<string[]> {
       await writeStillFloat(join(c.outDir, fname), h.half, h.width, h.height, p.imageFormat);
       await addReport(c, { files: [fname], kind: 'sequence', item: c.item + 1, width: h.width, height: h.height, frames: 1, colors: 0 });
       files.push(fname);
-      c.rep.progress(c.label, f + 1, c.frames);
+      c.rep.progress(c.label, f + 1 - c.first, c.end - c.first);
       continue;
     }
     const px = await frameBytes(c, f, p.scale, false, !opaque);
@@ -751,7 +804,7 @@ async function exportSequence(c: JobCtx): Promise<string[]> {
     else await writeStill(join(c.outDir, name), px.data, px.width, px.height, p.imageFormat, p.quality);
     await addReport(c, { files: [name], kind: 'sequence', item: c.item + 1, width: px.width, height: px.height, frames: 1, colors });
     files.push(name);
-    c.rep.progress(c.label, f + 1, c.frames);
+    c.rep.progress(c.label, f + 1 - c.first, c.end - c.first);
   }
   return files;
 }
@@ -771,12 +824,14 @@ async function exportSheet(c: JobCtx): Promise<string[]> {
     try {
       const cc: JobCtx = { ...c, item };
       const name = batch ? sanitizeFileName(c.itemName(item) ?? `item${item + 1}`) : sourceName;
-      if (!batch) clips.push({ name: sp.animName || sanitizeFileName(name), frames: c.frames });
-      else clips.push({ name: sp.animName ? `${sp.animName}_${name}` : name, frames: c.frames });
-      for (let f = 0; f < c.frames; f++) {
+      const n = c.end - c.first;
+      if (!batch) clips.push({ name: sp.animName || sanitizeFileName(name), frames: n });
+      else clips.push({ name: sp.animName ? `${sp.animName}_${name}` : name, frames: n });
+      await warmUp(cc);
+      for (let f = c.first; f < c.end; f++) {
         const px = await frameBytes(cc, f, p.scale, false, true);
         bitmaps.push({ width: px.width, height: px.height, data: px.data });
-        c.rep.progress(c.label, bitmaps.length, c.frames * itemList.length);
+        c.rep.progress(c.label, bitmaps.length, (c.end - c.first) * itemList.length);
       }
     } finally {
       drop?.();
@@ -817,6 +872,14 @@ async function exportSheet(c: JobCtx): Promise<string[]> {
   const first = build.pages[0];
   await addReport(c, { files: images, kind: 'spritesheet', item: c.item + 1, width: first.width, height: first.height, frames: bitmaps.length, colors: colorSet.size, pages: build.pages.length });
   return written;
+}
+
+/** The sound of a video export: that of the whole timeline, cut to the frames written. */
+async function rangeAudio(c: JobCtx): Promise<PcmAudio | null> {
+  const fps = c.graph.project.fps;
+  const pcm = await videoAudio(c, c.frames / fps);
+  if (!pcm || (c.first === 0 && c.end === c.frames)) return pcm;
+  return fitAudio(pcm, c.first / fps, (c.end - c.first) / fps, false);
 }
 
 /** Audio for a video export: the graph's audio output, else the first source video's own sound, else none. */
@@ -879,8 +942,10 @@ async function exportVideoOwn(c: JobCtx, codec: CodecSpec): Promise<string[]> {
       audioPos += n;
     }
   };
+  const count = c.end - c.first;
   try {
-    for (let f = 0; f < c.frames; f++) {
+    await warmUp(c);
+    for (let f = c.first; f < c.end; f++) {
       const img = await renderFrame(c, f);
       gpu.begin();
       try {
@@ -899,7 +964,7 @@ async function exportVideoOwn(c: JobCtx, codec: CodecSpec): Promise<string[]> {
                 mode = frameModeOf(row, { hapQuality: 'better' }, false);
               }
             }
-            pcm = row.audio && row.kind === 'video' ? await videoAudio(c, c.frames / fps) : null;
+            pcm = row.audio && row.kind === 'video' ? await rangeAudio(c) : null;
             name = uniqueName(c.used, `${resolvePattern(p.name, c.tokens(width, height))}.${row.ext}`);
             if (row.kind === 'video') sink = new NodeFileSink(join(c.outDir, name));
             session = beginOwnVideo({
@@ -907,7 +972,7 @@ async function exportVideoOwn(c: JobCtx, codec: CodecSpec): Promise<string[]> {
               width,
               height,
               fps,
-              frames: c.frames,
+              frames: count,
               hapQuality: p.hapQuality,
               hapSnappy: p.hapSnappy,
               gif: { palette: p.gifPalette, dither: p.gifDither, colors: p.gifColors, loop: p.gifLoop },
@@ -935,8 +1000,8 @@ async function exportVideoOwn(c: JobCtx, codec: CodecSpec): Promise<string[]> {
         gpu.end();
         gpu.release(img.texture);
       }
-      await pushAudio((f + 1) / fps + 0.1);
-      c.rep.progress(c.label, f + 1, c.frames);
+      await pushAudio((f + 1 - c.first) / fps + 0.1);
+      c.rep.progress(c.label, f + 1 - c.first, count);
     }
     if (!session) throw new Error('No frames were rendered.');
     await pushAudio(0, true);
@@ -960,7 +1025,7 @@ async function exportVideoOwn(c: JobCtx, codec: CodecSpec): Promise<string[]> {
             console.error = log.error;
             console.warn = log.warn;
           }
-          if (stamps.length !== c.frames) c.rep.warn(`${c.where}: the written file holds ${stamps.length} frames, ${c.frames} were rendered.`);
+          if (stamps.length !== count) c.rep.warn(`${c.where}: the written file holds ${stamps.length} frames, ${count} were rendered.`);
           else if (isReordered(stamps)) c.rep.warn(`${c.where}: the written file stores its frames out of order.`);
         } catch {
           /* advisory */
@@ -979,13 +1044,14 @@ async function exportVideoOwn(c: JobCtx, codec: CodecSpec): Promise<string[]> {
 }
 
 /** Sound only: the graph's Audio Output mix of one batch item as a sound file (own encoders, FFmpeg for the rest). */
-async function exportSound(o: { graph: GraphDoc; registry: Registry; host: NodeHost; row: CodecRow; outDir: string; tmp: string; used: Set<string>; item: number; count: number; rep: Reporter; where: string }): Promise<string[]> {
+async function exportSound(o: { graph: GraphDoc; registry: Registry; host: NodeHost; row: CodecRow; outDir: string; tmp: string; used: Set<string>; item: number; count: number; rep: Reporter; where: string; range?: TimeRange }): Promise<string[]> {
   const { graph, registry, host, row } = o;
   if (!hasAudioOutput(graph, registry)) throw new Error('This graph has no Audio Output with sound wired to it.');
   const duration = totalFramesOf(graph.project) / graph.project.fps;
   const rendered = await renderAudioOffline(graph, registry, (id) => host.assetAudio(id), { duration, loop: graph.project.loop, item: o.item });
   if (!rendered || !rendered.channels.length || !rendered.channels[0].length) throw new Error('There is no enabled Audio Output with sound wired to it.');
-  const pcm = fitAudio(rendered, 0, duration, false);
+  const { first, end } = rangeFrames(o.range, totalFramesOf(graph.project), graph.project.fps);
+  const pcm = fitAudio(rendered, first / graph.project.fps, (end - first) / graph.project.fps, false);
   let base = graph.name || 'audio';
   for (const n of graph.nodes) {
     const id = n.type === 'media-in' ? assetIdFor(n, o.item) : null;
@@ -1016,11 +1082,12 @@ async function exportVideo(c: JobCtx, codec: CodecSpec): Promise<string[]> {
   let writer: VideoWriter | null = null;
   let name = '';
   try {
-    for (let f = 0; f < c.frames; f++) {
+    await warmUp(c);
+    for (let f = c.first; f < c.end; f++) {
       const px = await frameBytes(c, f, p.scale, codec.even, codec.alpha);
       if (!writer) {
         name = uniqueName(c.used, `${resolvePattern(p.name, c.tokens(px.width, px.height))}.${codec.ext}`);
-        const pcm = await videoAudio(c, c.frames / fps);
+        const pcm = await rangeAudio(c);
         let audio: { file: string; sampleRate: number; channels: number } | undefined;
         if (pcm) {
           const file = join(c.tmp, `audio-${c.item}-${Date.now()}.f32`);
@@ -1031,7 +1098,7 @@ async function exportVideo(c: JobCtx, codec: CodecSpec): Promise<string[]> {
       }
       if (!codec.alpha) for (let i = 3; i < px.data.length; i += 4) px.data[i] = 255; // premultiplied = composited over black
       await writer.write(px.data);
-      c.rep.progress(c.label, f + 1, c.frames);
+      c.rep.progress(c.label, f + 1 - c.first, c.end - c.first);
     }
     await writer!.finish();
     return [name];
