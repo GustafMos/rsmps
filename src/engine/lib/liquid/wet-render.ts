@@ -213,6 +213,9 @@ fn fsTrail(in: VOut) -> FOut {
   let ab = in.b - in.a;
   let h = dot(P0 - in.a, ab) / max(dot(ab, ab), 1e-12);
   var v = P0 - (in.a + ab * clamp(h, 0.0, 1.0));
+  // the distance picture is in half floats: its steps along the view are not the surface's
+  let step = 0.0015 * dp.r;
+  v -= rd * clamp(dot(v, rd), -step, step);
   v += bend(P0 / w * 0.7) * (0.25 * w);
   let q2 = dot(v, v) / (w * w);
   if (q2 >= 1.0) { discard; }
@@ -285,8 +288,11 @@ fn around(d: vec3f, wide: f32) -> vec3f {
   }
   return c;
 }
-// as a reflection: below the horizon it stays dark
-fn skyAt(d: vec3f, wide: f32) -> vec3f { return around(d, wide) * mix(${GROUND}, 1.0, smoothstep(-0.15 - wide, 0.1 + wide, d.y)); }
+// as a reflection: below the horizon it stays dark, and what stands there is taken to look like the thing itself
+fn skyAt(d: vec3f, wide: f32, near: vec3f) -> vec3f {
+  let up = smoothstep(-0.15 - wide, 0.1 + wide, d.y);
+  return around(d, wide) * mix(${GROUND}, 1.0, up) + near * (1.0 - up);
+}
 // a glint as wide as one pixel at least
 fn glint(x: f32, wide: f32) -> f32 {
   let p = 1.0 / (1.0 / ${GLINT_POWER}.0 + 0.5 * wide * wide);
@@ -373,7 +379,7 @@ fn waterAt(px: vec2f, at0: vec2f, bg: vec4f, dp: vec4f) -> vec4f {
   back *= 1.0 - ${FILM_DARK} * film;
   if (film > 0.001) {
     let Ff = 0.02 + 0.98 * pow(1.0 - clamp(dot(n, V), 0.0, 1.0), 5.0);
-    back += ${FILM_SHINE} * shown(Ff * ${SHINE} * skyAt(reflect(rd, n), 0.1)) * film;
+    back += ${FILM_SHINE} * shown(Ff * ${SHINE} * skyAt(reflect(rd, n), 0.1, vec3f(0.0))) * film;
   }
   // a drop's shadow, beside it and away from the light
   if (phi > ${SHADOW_FROM} && gl > 1e-5) {
@@ -410,7 +416,7 @@ fn waterAt(px: vec2f, at0: vec2f, bg: vec4f, dp: vec4f) -> vec4f {
     base *= 1.0 + ${GATHER} * smoothstep(0.2, 0.9, dot(lean, away)) * min(1.0, len);
     base *= 1.0 - ${RIM} * smoothstep(1.0, ${MAX_SLOPE}, len);
     let F = 0.02 + 0.98 * pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 5.0);
-    var c = base * (1.0 - F) + shown(F * ${SHINE} * skyAt(reflect(rd, N), 2.0 * wide));
+    var c = base * (1.0 - F) + shown(F * ${SHINE} * skyAt(reflect(rd, N), 2.0 * wide, base * 0.8));
     let H = normalize(L + V);
     c += vec3f(1.0, 0.96, 0.9) * step(0.0, dot(n, L)) * glint(dot(N, H), wide);
     ${lamps}
